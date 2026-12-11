@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`HTML_BUILD`](../sig/HTML_BUILD.md) |
 | Status | required |
-| Members | 146 |
+| Members | 147 |
 | Tests | not listed |
 | Source | [lib/html/html\_build.sml](../../../../lib/html/html_build.sml) |
 
@@ -132,6 +132,7 @@ What each means is on [`HTML_BUILD`](../sig/HTML_BUILD.md); the types are this s
 | val | [`section`](../sig/HTML_BUILD.md#val-section) | `{localName : string, ns : Html.attr_ns, prefix : string option, value : string} list -> Html.node list -> Html.node` |
 | val | [`select`](../sig/HTML_BUILD.md#val-select) | `{localName : string, ns : Html.attr_ns, prefix : string option, value : string} list -> Html.node list -> Html.node` |
 | val | [`selected`](../sig/HTML_BUILD.md#val-selected) | `{localName : string, ns : Html.attr_ns, prefix : string option, value : string}` |
+| val | [`selectedcontent`](../sig/HTML_BUILD.md#val-selectedcontent) | `{localName : string, ns : Html.attr_ns, prefix : string option, value : string} list -> Html.node` |
 | val | [`slot`](../sig/HTML_BUILD.md#val-slot) | `{localName : string, ns : Html.attr_ns, prefix : string option, value : string} list -> Html.node list -> Html.node` |
 | val | [`small`](../sig/HTML_BUILD.md#val-small) | `{localName : string, ns : Html.attr_ns, prefix : string option, value : string} list -> Html.node list -> Html.node` |
 | val | [`source`](../sig/HTML_BUILD.md#val-source) | `{localName : string, ns : Html.attr_ns, prefix : string option, value : string} list -> Html.node` |

@@ -213,6 +213,146 @@ struct
               lines ["| <u>", "|   id=\"x\"", "| <h1>", "|   <u>", "|     id=\"x\"", "|     \"1\"",
                      "|     <dt>", "|       \"w\""]))
 
+  (* Foreign content (WHATWG 13.2.6.5) with the tokenizer driven by the tree
+     builder: integration points, CDATA, breakout tags and case adjustment. *)
+  fun testForeignContentRules () =
+    let
+      fun doc tree = lines (["| <html>", "|   <head>", "|   <body>"] @ tree)
+      fun t (name, src, tree) = check (name, dumpDoc (false, src) = doc tree)
+    in
+      t ("svg title is an HTML integration point", "<svg><title><b>x</b></title></svg>",
+         ["|     <svg svg>", "|       <svg title>", "|         <b>", "|           \"x\""]);
+      t ("svg style is parsed as markup", "<svg><style>a &amp; <rect/></style></svg>",
+         ["|     <svg svg>", "|       <svg style>", "|         \"a & \"", "|         <svg rect>"]);
+      t ("CDATA section in MathML is text", "<math><mi><![CDATA[x<y]]></mi></math>",
+         ["|     <math math>", "|       <math mi>", "|         \"x<y\""]);
+      t ("CDATA section in HTML is a bogus comment", "<div><![CDATA[x]]></div>",
+         ["|     <div>", "|       <!-- [CDATA[x]] -->"]);
+      t ("style in foreignObject is raw text", "<svg><foreignObject><style>a<b</style></foreignObject></svg>",
+         ["|     <svg svg>", "|       <svg foreignObject>", "|         <style>", "|           \"a<b\""]);
+      t ("SVG and MathML names are case-adjusted",
+         "<svg><clippath viewbox=\"0 0 1 1\"/></svg><math definitionurl=\"u\"></math>",
+         ["|     <svg svg>", "|       <svg clipPath>", "|         viewBox=\"0 0 1 1\"",
+          "|     <math math>", "|       definitionURL=\"u\""]);
+      t ("foreign attributes get namespaces on foreign elements only",
+         "<a xlink:href=\"x\"></a><svg xlink:href=\"y\" xml:lang=\"en\"></svg>",
+         ["|     <a>", "|       xlink:href=\"x\"", "|     <svg svg>", "|       xlink href=\"y\"",
+          "|       xml lang=\"en\""]);
+      t ("</script> closes an svg script", "<svg><script>a</script>b</svg>",
+         ["|     <svg svg>", "|       <svg script>", "|         \"a\"", "|       \"b\""]);
+      t ("font with color breaks out of svg", "<svg><font color=\"red\">x</font></svg>",
+         ["|     <svg svg>", "|     <font>", "|       color=\"red\"", "|       \"x\""]);
+      t ("font without attributes stays in svg", "<svg><font>x</font></svg>",
+         ["|     <svg svg>", "|       <svg font>", "|         \"x\""]);
+      t ("annotation-xml with encoding=text/html holds HTML",
+         "<math><annotation-xml encoding=\"text/html\"><div>x</div></annotation-xml></math>",
+         ["|     <math math>", "|       <math annotation-xml>", "|         encoding=\"text/html\"",
+          "|         <div>", "|           \"x\""]);
+      t ("div breaks out of plain annotation-xml", "<math><annotation-xml><div>x</div></annotation-xml></math>",
+         ["|     <math math>", "|       <math annotation-xml>", "|     <div>", "|       \"x\""]);
+      t ("svg inside annotation-xml", "<math><annotation-xml><svg><rect/></svg></annotation-xml></math>",
+         ["|     <math math>", "|       <math annotation-xml>", "|         <svg svg>", "|           <svg rect>"]);
+      t ("</p> in svg is reprocessed in HTML", "<svg></p><p>x</svg>",
+         ["|     <svg svg>", "|     <p>", "|     <p>", "|       \"x\""]);
+      check ("svg fragment context: title holds HTML",
+             Html.html5libFragmentFormat
+               (Html.parseFragment HtmlConfig.default {contextNs = Html.SvgNs, contextTag = "svg"}
+                  "<path/><title><b>t</b></title>")
+             = lines ["| <svg path>", "| <svg title>", "|   <b>", "|     \"t\""])
+    end
+
+  (* Customizable select (WHATWG 13.2.6.4.7 as of December 2026): select
+     content is parsed with the "in body" rules. *)
+  fun testCustomizableSelect () =
+    let
+      fun doc tree = lines (["| <html>", "|   <head>", "|   <body>"] @ tree)
+      fun t (name, src, tree) = check (name, dumpDoc (false, src) = doc tree)
+    in
+      t ("selectedcontent clones the selected option",
+         "<select><button><selectedcontent></selectedcontent></button><option>A</option>\
+         \<option selected><b>B</b></option></select>",
+         ["|     <select>", "|       <button>", "|         <selectedcontent>", "|           <b>",
+          "|             \"B\"", "|       <option>", "|         \"A\"", "|       <option>",
+          "|         selected=\"\"", "|         <b>", "|           \"B\""]);
+      t ("selectedcontent clones the first option without selected",
+         "<select><button><selectedcontent></selectedcontent></button><option>A<option>B</select>",
+         ["|     <select>", "|       <button>", "|         <selectedcontent>", "|           \"A\"",
+          "|       <option>", "|         \"A\"", "|       <option>", "|         \"B\""]);
+      t ("nested select start tag closes the select", "<select><option>A<select><option>B</select>",
+         ["|     <select>", "|       <option>", "|         \"A\"", "|     <option>", "|       \"B\""]);
+      t ("multiple: selectedcontent clones every option",
+         "<select multiple><button><selectedcontent></selectedcontent></button><option>A\
+         \<option selected id=b>B<script>x</script></select>",
+         ["|     <select>", "|       multiple=\"\"", "|       <button>", "|         <selectedcontent>",
+          "|           <option>", "|             \"A\"", "|           <option>", "|             id=\"b\"",
+          "|             selected=\"\"", "|             \"B\"", "|       <option>", "|         \"A\"",
+          "|       <option>", "|         id=\"b\"", "|         selected=\"\"", "|         \"B\"",
+          "|         <script>", "|           \"x\""]);
+      t ("an option ancestor disables selectedcontent",
+         "<option><select><button><selectedcontent></selectedcontent></button><option>X</select>",
+         ["|     <option>", "|       <select>", "|         <button>", "|           <selectedcontent>",
+          "|         <option>", "|           \"X\""]);
+      t ("a disabled optgroup's option is not chosen by default",
+         "<select><button><selectedcontent></selectedcontent></button><optgroup disabled><option>A</optgroup>\
+         \<option>B</select>",
+         ["|     <select>", "|       <button>", "|         <selectedcontent>", "|           \"B\"",
+          "|       <optgroup>", "|         disabled=\"\"", "|         <option>", "|           \"A\"",
+          "|       <option>", "|         \"B\""]);
+      t ("display size above 1 chooses no option", "<select size=3><button><selectedcontent></selectedcontent></button><option>A</select>",
+         ["|     <select>", "|       size=\"3\"", "|       <button>", "|         <selectedcontent>",
+          "|       <option>", "|         \"A\""]);
+      t ("iframe and object are left out of the clone",
+         "<select><button><selectedcontent></selectedcontent></button><option>A<iframe></iframe><object></object>B</select>",
+         ["|     <select>", "|       <button>", "|         <selectedcontent>", "|           \"AB\"",
+          "|       <option>", "|         \"A\"", "|         <iframe>", "|         <object>", "|         \"B\""]);
+      check ("selectedcontent in template contents is left alone",
+             dumpDoc (false, "<template><select><button><selectedcontent></selectedcontent></button><option>A</select></template>")
+             = lines ["| <html>", "|   <head>", "|     <template>", "|       content", "|         <select>",
+                      "|           <button>", "|             <selectedcontent>", "|           <option>",
+                      "|             \"A\"", "|   <body>"]);
+      t ("input closes the select", "<select><option>A<input>",
+         ["|     <select>", "|       <option>", "|         \"A\"", "|     <input>"]);
+      t ("hr closes the option and stays in the select", "<select><option>A<hr><option>B</select>",
+         ["|     <select>", "|       <option>", "|         \"A\"", "|       <hr>", "|       <option>",
+          "|         \"B\""]);
+      t ("</table> closes a select in a cell", "<table><tr><td><select><option>A</table>x",
+         ["|     <table>", "|       <tbody>", "|         <tr>", "|           <td>", "|             <select>",
+          "|               <option>", "|                 \"A\"", "|     \"x\""]);
+      t ("div and legend are kept",
+         "<select><div><option>A</option></div><optgroup><legend>L</legend><option>B</optgroup></select>",
+         ["|     <select>", "|       <div>", "|         <option>", "|           \"A\"", "|       <optgroup>",
+          "|         <legend>", "|           \"L\"", "|         <option>", "|           \"B\""]);
+      check ("select context: select and input are ignored",
+             dumpFrag ("select", "<option>a<select>b<input><option>c")
+             = lines ["| <option>", "|   \"ab\"", "| <option>", "|   \"c\""])
+    end
+
+  (* Markup declarations and the DOCTYPE quirks lists (13.2.5.42, 13.2.6.4.1). *)
+  fun testDoctypesAndDeclarations () =
+    let
+      fun quirksOf s = #quirks (Html.parse s)
+    in
+      check ("a misspelt DOCTYPE is a bogus comment with its name",
+             dumpDoc (false, "<!docx><p>")
+             = lines ["| <!-- docx -->", "| <html>", "|   <head>", "|   <body>", "|     <p>"]);
+      check ("XHTML 1.0 Strict is no-quirks",
+             quirksOf "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\" \
+                      \\"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd\">" = Html.NoQuirks);
+      check ("XHTML 1.0 Transitional is limited-quirks",
+             quirksOf "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Transitional//EN\" \
+                      \\"http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd\">" = Html.LimitedQuirks);
+      check ("HTML 4.01 Transitional without a system id is quirks",
+             quirksOf "<!DOCTYPE html PUBLIC \"-//W3C//DTD HTML 4.01 Transitional//EN\">" = Html.Quirks);
+      check ("HTML 4.01 Transitional with a system id is limited-quirks",
+             quirksOf "<!DOCTYPE html PUBLIC \"-//W3C//DTD HTML 4.01 Transitional//EN\" \
+                      \\"http://www.w3.org/TR/html4/loose.dtd\">" = Html.LimitedQuirks);
+      check ("a public id prefix of the list is quirks",
+             quirksOf "<!DOCTYPE html PUBLIC \"-//W3O//DTD W3 HTML 3.0//EN//\">" = Html.Quirks);
+      check ("the IBM system id is quirks",
+             quirksOf "<!DOCTYPE html SYSTEM \"http://www.ibm.com/data/dtd/v11/ibmxhtml1-transitional.dtd\">"
+             = Html.Quirks)
+    end
+
   val tests =
     Test.describe "html/tree"
       [Test.it "simple-document" testSimpleDocument,
@@ -223,7 +363,10 @@ struct
        Test.it "fragment-parsing" testFragmentParsing,
        Test.it "quirks-mode" testQuirksMode,
        Test.it "in-body-regressions" testInBodyRegressions,
-       Test.it "fragment-regressions" testFragmentRegressions]
+       Test.it "fragment-regressions" testFragmentRegressions,
+       Test.it "foreign-content-rules" testForeignContentRules,
+       Test.it "customizable-select" testCustomizableSelect,
+       Test.it "doctypes-and-declarations" testDoctypesAndDeclarations]
 end
 
 structure HtmlTreeTestsMain = Main (struct val name = "html/tree" val tests = HtmlTreeTests.tests end)

@@ -630,7 +630,10 @@ struct
 
   fun runEncodingTest (t : encoding_test) : bool * string option =
     let
-      val res = Html.parseBytes HtmlConfig.default (#data t)
+      (* The encoding tests hold the encoding sniffing algorithm (13.2.3.2),
+         so a late <meta> must not re-parse (13.2.3.4) here. *)
+      val cfg = HtmlConfig.withAllowMetaEncodingChange false HtmlConfig.default
+      val res = Html.parseBytes cfg (#data t)
       val actualEnc = #encoding res
       val actualName = String.map Char.toLower (WhatwgEncoding.name actualEnc)
       val expName = String.map Char.toLower (trim (#expectedEncoding t))
@@ -782,7 +785,7 @@ struct
     "        lines.append(indent + \"\\\"\" + node.data + \"\\\"\")\n" ^
     "    elif node.nodeType == xml.dom.minidom.Node.ELEMENT_NODE:\n" ^
     "        ns = node.namespaceURI\n" ^
-    "        tag = node.localName or node.tagName\n" ^
+    "        tag = node.tagName\n" ^
     "        if ns == \"http://www.w3.org/2000/svg\":\n" ^
     "            tag_str = \"<svg \" + tag + \">\"\n" ^
     "        elif ns == \"http://www.w3.org/1998/Math/MathML\":\n" ^
@@ -807,7 +810,7 @@ struct
     "                    else:\n" ^
     "                        qname = \"xmlns\"\n" ^
     "                else:\n" ^
-    "                    qname = aname\n" ^
+    "                    qname = attr.name\n" ^
     "                attrs.append(attr_indent + qname + \"=\\\"\" + attr.value + \"\\\"\")\n" ^
     "        attrs.sort()\n" ^
     "        lines.extend(attrs)\n" ^
@@ -908,8 +911,9 @@ struct
     "                results.append({\"id\": cid, \"surface\": surf, \"tokens\": normalize_tokens(t)})\n" ^
     "            elif surf == \"sniff\":\n" ^
     "                raw_bytes = bytes.fromhex(c[\"bytesHex\"])\n" ^
-    "                stream = inp.HTMLBinaryInputStream(raw_bytes)\n" ^
-    "                enc_name = stream.charEncoding[0].name.upper() if stream.charEncoding else \"UTF-8\"\n" ^
+    "                p2 = html5lib.HTMLParser(tree=html5lib.getTreeBuilder(\"dom\"))\n" ^
+    "                p2.parse(raw_bytes, useChardet=False)\n" ^
+    "                enc_name = p2.documentEncoding.upper() if p2.documentEncoding else \"UTF-8\"\n" ^
     "                results.append({\"id\": cid, \"surface\": surf, \"encoding\": enc_name})\n" ^
     "        except Exception as ex:\n" ^
     "            results.append({\"id\": cid, \"surface\": surf, \"error\": str(ex)})\n" ^
@@ -989,7 +993,10 @@ struct
     "h1", "h2", "h3", "ul", "ol", "li", "dl", "dt", "dd", "table",
     "thead", "tbody", "tfoot", "tr", "td", "th", "caption", "colgroup", "col",
     "select", "optgroup", "option", "form", "input", "button", "textarea",
-    "pre", "blockquote", "hr", "br", "a", "img"
+    "pre", "blockquote", "hr", "br", "a", "img",
+    (* foreign content (docs/plans/lib/html-tokenizer.md, F7) *)
+    "svg", "math", "title", "style", "foreignObject", "annotation-xml", "mi",
+    "desc", "clipPath", "font", "path"
   ]
 
   val containerPool = Vector.fromList [
@@ -998,17 +1005,19 @@ struct
   ]
 
   val attrPool = Vector.fromList [
-    "class", "id", "title", "data-x", "lang", "dir", "tabindex", "hidden"
+    "class", "id", "title", "data-x", "lang", "dir", "tabindex", "hidden",
+    "viewBox", "xlink:href", "definitionURL", "color", "encoding"
   ]
 
   val valPool = Vector.fromList [
-    "a", "test", "main", "bold", "123", "v_1", "item-row"
+    "a", "test", "main", "bold", "123", "v_1", "item-row", "text/html"
   ]
 
   val textPool = Vector.fromList [
     "Hello", "world", "foo &amp; bar", "1 < 2", "x &gt; y",
     "text with \"quotes\"", "line 1\nline 2", "  spaces  ",
-    "&copy; 2026", "&#x20AC; euro", "<!-- comment -->", ""
+    "&copy; 2026", "&#x20AC; euro", "<!-- comment -->", "",
+    "<![CDATA[x<y]]>"
   ]
 
   val statePool = Vector.fromList [
@@ -1179,7 +1188,14 @@ struct
         Byte.stringToBytes "<!-- <meta charset=\"utf-8\"> --><meta charset=\"windows-1251\">",
         Byte.stringToBytes "<meta charset=\"utf-16\">",
         Byte.stringToBytes "<meta charset=\"x-user-defined\">",
-        Byte.stringToBytes "<meta charset=\"replacement\">"
+        Byte.stringToBytes "<meta charset=\"replacement\">",
+        (* late <meta>: the parse restarts in the encoding it names (13.2.3.4) *)
+        Word8Vector.concat [Byte.stringToBytes "<title>", Word8Vector.fromList [0wxE9],
+                            Byte.stringToBytes ("</title>" ^ CharVector.tabulate (1100, fn _ => #" ")
+                                                ^ "<meta charset=\"windows-1251\">")],
+        Byte.stringToBytes (CharVector.tabulate (1100, fn _ => #" ")
+                            ^ "<meta http-equiv=\"Content-Type\" content=\"text/html; charset=koi8-r\">"),
+        Byte.stringToBytes (CharVector.tabulate (1100, fn _ => #" ") ^ "<meta charset=\"utf-16\">")
       ]
 
       val sniffCurated =
@@ -1295,11 +1311,18 @@ struct
        when the scripting flag is disabled.
      - <meta charset="replacement">: html5lib 1.1 ignores the label;
        WHATWG §13.2.3.2 prescan returns the replacement encoding.
+      - <meta charset="x-user-defined">: html5lib 1.1 keeps the label; the
+        WHATWG prescan (13.2.3.2) and change of encoding (13.2.3.4) turn it
+        into windows-1252.
+      - a late <meta> naming UTF-16: html5lib 1.1's changeEncoding maps it to
+        UTF-8 and then neither restarts nor marks the encoding certain;
+        WHATWG 13.2.3.4 changes to UTF-8.
      - nested <table> start tag in a fragment: html5lib 1.1 closes the open
        table but does not reprocess the token in the fragment case; WHATWG
        §13.2.6.4.9 reprocesses it unconditionally.
-     - <hr> in <select>: html5lib 1.1 ignores it; WHATWG §13.2.6.4.16
-       inserts it.
+     - <select>: the current standard removed the "in select" and "in select
+       in table" insertion modes and parses select content with the "in body"
+       rules (customizable select); html5lib 1.1 implements the old modes.
      - <textarea> while formatting elements are open: html5lib 1.1 keeps the
        "in body" mode and reconstructs the formatting elements inside the
        textarea; WHATWG §13.2.6.4.7 switches to the "text" mode. *)
@@ -1314,7 +1337,7 @@ struct
     end
 
   fun otherDelta (input : string) : string option =
-    if String.isSubstring "<select" input andalso String.isSubstring "<hr" input then SOME "hr in select"
+    if String.isSubstring "<select" input then SOME "select (customizable select parsing)"
     else if String.isSubstring "<textarea" input andalso formattingBefore ("<textarea", input) then
       SOME "textarea with open formatting elements"
     else NONE
@@ -1337,10 +1360,14 @@ struct
           if container = "noscript" andalso not scripting then SOME "noscript fragment with scripting off"
           else if String.isSubstring "<template" input then SOME "template contents"
           else if countSub ("<table", input) >= 2 then SOME "nested table in fragment"
-          else if container = "select" andalso String.isSubstring "<hr" input then SOME "hr in select"
+          else if container = "select" then SOME "select (customizable select parsing)"
           else otherDelta input
       | CaseSniff {bytes, ...} =>
-          if String.isSubstring "replacement" (Byte.bytesToString bytes) then SOME "replacement label" else NONE
+          if String.isSubstring "replacement" (Byte.bytesToString bytes) then SOME "replacement label"
+          else if String.isSubstring "x-user-defined" (Byte.bytesToString bytes) then SOME "x-user-defined label"
+          else if Word8Vector.length bytes > 1024 andalso String.isSubstring "utf-16" (Byte.bytesToString bytes)
+          then SOME "late UTF-16 meta"
+          else NONE
       | CaseTok _ => NONE
 
   fun runDifferentialOracle (oracleCheck : bool, noOracle : bool, fuzzN : int, seedWord : Word.word) : int * int * string list =
@@ -1591,7 +1618,7 @@ struct
                        | SOME resItem =>
                            let
                              val expEnc = Option.getOpt (getJsonString (resItem, "encoding"), "UTF-8")
-                             val doc = Html.parseBytes HtmlConfig.default bytes
+                             val doc = Html.parseBytes (HtmlConfig.withFallbackEncoding WhatwgEncoding.Windows1252 HtmlConfig.default) bytes
                              val actEnc = String.map Char.toUpper (WhatwgEncoding.name (#encoding doc))
                            in
                              if actEnc = expEnc then passN := !passN + 1

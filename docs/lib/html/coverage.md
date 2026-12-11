@@ -7,7 +7,7 @@ documented when a comment describes it, alone or together with the entry before 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
 | [`HTML`](sig/HTML.md) | 58 | 58 | 100% | 37 | 37 |
-| [`HTML_BUILD`](sig/HTML_BUILD.md) | 146 | 146 | 100% | 134 | 134 |
+| [`HTML_BUILD`](sig/HTML_BUILD.md) | 147 | 147 | 100% | 135 | 135 |
 | [`HTML_CONFIG`](sig/HTML_CONFIG.md) | 25 | 25 | 100% | 20 | 20 |
 | [`HTML_CURSOR`](sig/HTML_CURSOR.md) | 40 | 40 | 100% | 39 | 39 |
 | [`HTML_POS`](sig/HTML_POS.md) | 8 | 8 | 100% | 2 | 2 |
@@ -15,7 +15,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`HTML_SELECT`](sig/HTML_SELECT.md) | 11 | 11 | 100% | 9 | 9 |
 | [`HTML_STREAM`](sig/HTML_STREAM.md) | 30 | 30 | 100% | 20 | 20 |
 | [`HTML_VALIDATE`](sig/HTML_VALIDATE.md) | 11 | 11 | 100% | 6 | 6 |
-| **all** | 352 | 352 | 100% | 286 | 286 |
+| **all** | 353 | 353 | 100% | 287 | 287 |
 
 ## Members a signature describes
 
@@ -24,12 +24,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-9 structures have a page, with 352 members, of which 352 (100%) are described by a signature.
+9 structures have a page, with 353 members, of which 353 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 23 of them, in [`HTML_CONFIG`](sig/HTML_CONFIG.md) (13), [`HTML_POS`](sig/HTML_POS.md) (3), [`HTML_VALIDATE`](sig/HTML_VALIDATE.md) (7).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 24 of them, in [`HTML_BUILD`](sig/HTML_BUILD.md) (1), [`HTML_CONFIG`](sig/HTML_CONFIG.md) (13), [`HTML_POS`](sig/HTML_POS.md) (3), [`HTML_VALIDATE`](sig/HTML_VALIDATE.md) (7).
 
 ---
 

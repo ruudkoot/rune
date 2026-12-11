@@ -1,7 +1,9 @@
 (* libraries: test/unit html encoding *)
 (* Unit tests for HtmlStream: WHATWG §13.2.5 80-state tokenizer (pull reader,
    push decoder), character references, script escape states, chunk equivalence,
-   and streaming writer. *)
+   and streaming writer. The `TrackContext` cases hold the streaming heuristic
+   only: `Html.parse` drives the tokenizer from tree construction instead
+   (docs/plans/lib/html-tokenizer.md), which tests/lib/html/tree.sml holds. *)
 
 structure HtmlTokenizerTests =
 struct

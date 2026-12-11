@@ -49,6 +49,16 @@ sig
 
   (* `validate doc` validates document `doc` against HTML Living Standard rules using `defaultOptions`.
 
+     Content models follow the standard as of December 2026, customizable
+     select included: a `select` holds an optional leading `button`, then
+     `option`, `optgroup`, `hr`, `div`, `noscript`, `script` and `template`;
+     an `optgroup` an optional leading `legend`, then `option`, `div`,
+     `noscript`, `script` and `template`; an `option` phrasing content or
+     `div`, or no elements when it has a `label`. A `selectedcontent` outside
+     the `button` child of a `select` is the error `misplaced-selectedcontent`;
+     its children are not checked, since the parser fills it with a clone of
+     the selected option.
+
      Example: `List.null (HtmlValidate.validate (Html.parse "<!DOCTYPE html><html><head><title>T</title></head><body><p>Hi</p></body></html>"))` *)
   val validate : Html.document -> diagnostic list
 

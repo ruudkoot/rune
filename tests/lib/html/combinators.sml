@@ -50,6 +50,9 @@ struct
       val () = check ("disabled", #localName HtmlBuild.disabled = "disabled")
       val () = check ("checked", #localName HtmlBuild.checked = "checked")
       val () = check ("selected", #localName HtmlBuild.selected = "selected")
+      val () = check ("selectedcontent is empty",
+                      Html.writeNode Html.defaultWriteConfig (HtmlBuild.selectedcontent [])
+                      = "<selectedcontent></selectedcontent>")
       val () = check ("required", #localName HtmlBuild.required = "required")
       val () = check ("readonly", #localName HtmlBuild.readonly = "readonly")
       val () = check ("hidden", #localName HtmlBuild.hidden = "hidden")

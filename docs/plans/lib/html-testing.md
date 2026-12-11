@@ -84,7 +84,9 @@ states itself, so a raw-text start tag that tree construction ignores (for
 example `<textarea>` in a `select` fragment) or that is foreign content
 (`<svg><title>`, `<svg><style>`, `<![CDATA[` in MathML/SVG) is tokenized as if
 it were HTML. Fixing it needs tree construction to drive the tokenizer state
-token by token, a follow-up beyond this roadmap.
+token by token, a follow-up beyond this roadmap; [html-tokenizer.md](html-tokenizer.md)
+did that (and replaced the "in select" rules above with the current customizable
+`<select>` parsing).
 
 Not run in this worktree's sandbox: `make test-lib-hosts` (only an empty MLton
 host directory is visible; `lib/entities` is unchanged by this roadmap) and the

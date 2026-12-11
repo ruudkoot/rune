@@ -5,6 +5,8 @@ structure HtmlTree =
 struct
   open HtmlDom
 
+  structure Tok = HtmlTokenizer
+
   type node_id = int
 
   datatype arena_entry =
@@ -39,8 +41,6 @@ struct
     | InTableBody
     | InRow
     | InCell
-    | InSelect
-    | InSelectInTable
     | InTemplate
     | AfterBody
     | InFrameset
@@ -49,7 +49,7 @@ struct
     | AfterAfterFrameset
 
   datatype format_entry =
-      Entry of node_id * HtmlStream.raw_attr list
+      Entry of node_id * Tok.raw_attr list
     | Marker
 
   type tree_builder = {
@@ -69,7 +69,10 @@ struct
     pendingTableText : string list ref,
     skipNextNewline : bool ref,
     fragmentRoot : (node_id * node_id) option ref,
-    errors : HtmlPos.error list ref
+    errors : HtmlPos.error list ref,
+    pendingSwitch : Tok.initial_state option ref,
+    encTentative : bool ref,
+    curEncoding : WhatwgEncoding.encoding ref
   }
 
   val dummySpan : HtmlPos.span = {
@@ -131,21 +134,28 @@ struct
       #errors tb := err :: !(#errors tb)
     end
 
-  fun rawAttrToAttribute (raw : HtmlStream.raw_attr) : attribute =
+  (* An attribute as the tokenizer gave it: no namespace, literal name. *)
+  fun rawAttrToAttribute (raw : Tok.raw_attr) : attribute =
+    {ns = NoNs, prefix = NONE, localName = #name raw, value = #value raw}
+
+  (* WHATWG §13.2.6.1 "adjust foreign attributes", for SVG and MathML elements. *)
+  fun adjustForeignAttr (a : attribute) : attribute =
     let
-      val name = #name raw
-      val v = #value raw
+      fun mk (ns, pfx, lname) = {ns = ns, prefix = pfx, localName = lname, value = #value a}
     in
-      if String.isPrefix "xml:" name then
-        {ns = XmlNs, prefix = SOME "xml", localName = String.extract (name, 4, NONE), value = v}
-      else if name = "xmlns" then
-        {ns = XmlnsNs, prefix = NONE, localName = "xmlns", value = v}
-      else if String.isPrefix "xmlns:" name then
-        {ns = XmlnsNs, prefix = SOME "xmlns", localName = String.extract (name, 6, NONE), value = v}
-      else if String.isPrefix "xlink:" name then
-        {ns = XlinkNs, prefix = SOME "xlink", localName = String.extract (name, 6, NONE), value = v}
-      else
-        {ns = NoNs, prefix = NONE, localName = name, value = v}
+      case #localName a of
+          "xlink:actuate" => mk (XlinkNs, SOME "xlink", "actuate")
+        | "xlink:arcrole" => mk (XlinkNs, SOME "xlink", "arcrole")
+        | "xlink:href" => mk (XlinkNs, SOME "xlink", "href")
+        | "xlink:role" => mk (XlinkNs, SOME "xlink", "role")
+        | "xlink:show" => mk (XlinkNs, SOME "xlink", "show")
+        | "xlink:title" => mk (XlinkNs, SOME "xlink", "title")
+        | "xlink:type" => mk (XlinkNs, SOME "xlink", "type")
+        | "xml:lang" => mk (XmlNs, SOME "xml", "lang")
+        | "xml:space" => mk (XmlNs, SOME "xml", "space")
+        | "xmlns" => mk (XmlnsNs, NONE, "xmlns")
+        | "xmlns:xlink" => mk (XmlnsNs, SOME "xmlns", "xlink")
+        | _ => a
     end
 
   fun getChildrenRef (tb : tree_builder, id : node_id) : node_id list ref =
@@ -367,28 +377,22 @@ struct
       end
 
   fun adjustSvgAttr (a : attribute) : attribute =
-    case #localName a of
-        "viewbox" => {ns = #ns a, prefix = #prefix a, localName = "viewBox", value = #value a}
-      | _ => a
+    {ns = #ns a, prefix = #prefix a, localName = HtmlTables.adjustSvgAttrName (#localName a), value = #value a}
 
   fun adjustMathMlAttr (a : attribute) : attribute =
     case #localName a of
         "definitionurl" => {ns = #ns a, prefix = #prefix a, localName = "definitionURL", value = #value a}
       | _ => a
 
-  fun adjustSvgTag (tag : string) : string =
-    case tag of
-        "foreignobject" => "foreignObject"
-      | _ => tag
-
-  fun createElement (tb : tree_builder, ns : namespace, tag : string, rawAttrs : HtmlStream.raw_attr list) : node_id =
+  fun createElement (tb : tree_builder, ns : namespace, tag : string, rawAttrs : Tok.raw_attr list) : node_id =
     let
-      val actualTag = if ns = SvgNs then adjustSvgTag tag else tag
+      val actualTag = if ns = SvgNs then HtmlTables.adjustSvgTagName tag else tag
       val baseAttrs = List.map rawAttrToAttribute rawAttrs
       val attrs =
-        if ns = SvgNs then List.map adjustSvgAttr baseAttrs
-        else if ns = MathMlNs then List.map adjustMathMlAttr baseAttrs
-        else baseAttrs
+        case ns of
+            SvgNs => List.map (adjustForeignAttr o adjustSvgAttr) baseAttrs
+          | MathMlNs => List.map (adjustForeignAttr o adjustMathMlAttr) baseAttrs
+          | HtmlNs => baseAttrs
       val isTemplate = (ns = HtmlNs andalso actualTag = "template")
       val templateContent = if isTemplate then SOME (ref []) else NONE
       val entry = AE_Element {
@@ -402,7 +406,7 @@ struct
       allocNode (tb, entry)
     end
 
-  fun insertElement (tb : tree_builder, ns : namespace, tag : string, rawAttrs : HtmlStream.raw_attr list) : node_id =
+  fun insertElement (tb : tree_builder, ns : namespace, tag : string, rawAttrs : Tok.raw_attr list) : node_id =
     let
       val eid = createElement (tb, ns, tag, rawAttrs)
     in
@@ -434,7 +438,7 @@ struct
       loop ()
     end
 
-  fun mergeBodyAttrs (tb : tree_builder, rawAttrs : HtmlStream.raw_attr list) : unit =
+  fun mergeBodyAttrs (tb : tree_builder, rawAttrs : Tok.raw_attr list) : unit =
     let
       fun findBody [] = NONE
         | findBody (id :: rest) =
@@ -458,7 +462,7 @@ struct
             end
     end
 
-  fun mergeHtmlAttrs (tb : tree_builder, rawAttrs : HtmlStream.raw_attr list) : unit =
+  fun mergeHtmlAttrs (tb : tree_builder, rawAttrs : Tok.raw_attr list) : unit =
     let
       val stack = ! (#openStack tb)
       val rootId = case List.rev stack of root :: _ => SOME root | [] => NONE
@@ -482,9 +486,19 @@ struct
               | _ => ()
     end
 
+  (* WHATWG §13.2.4.2 "has an element in scope": the element types that end
+     the search (the button and list item scopes add to these). *)
+  fun isScopeBoundary (tb : tree_builder, id : node_id) : bool =
+    let val t = elementTag (tb, id)
+    in
+      case elementNs (tb, id) of
+          HtmlNs => List.exists (fn s => s = t) ["applet", "caption", "html", "table", "td", "th", "marquee", "object", "select", "template"]
+        | MathMlNs => List.exists (fn s => s = t) ["mi", "mo", "mn", "ms", "mtext", "annotation-xml"]
+        | SvgNs => List.exists (fn s => s = t) ["foreignObject", "desc", "title"]
+    end
+
   fun hasElementInScope (tb : tree_builder, targetTag : string, targetNs : namespace) : bool =
     let
-      val scopeTags = ["applet", "caption", "html", "table", "td", "th", "marquee", "object", "template"]
       fun check [] = false
         | check (id :: rest) =
             let
@@ -493,7 +507,7 @@ struct
             in
               if isContextNode (tb, id) then false
               else if t = targetTag andalso ns = targetNs then true
-              else if ns = HtmlNs andalso List.exists (fn s => s = t) scopeTags then false
+              else if isScopeBoundary (tb, id) then false
               else check rest
             end
     in
@@ -510,7 +524,7 @@ struct
             in
               if isContextNode (tb, id) then false
               else if t = targetTag andalso ns = HtmlNs then true
-              else if ns = HtmlNs andalso (t = "button" orelse t = "applet" orelse t = "caption" orelse t = "html" orelse t = "table" orelse t = "td" orelse t = "th" orelse t = "marquee" orelse t = "object" orelse t = "template") then false
+              else if (ns = HtmlNs andalso t = "button") orelse isScopeBoundary (tb, id) then false
               else check rest
             end
     in
@@ -528,23 +542,6 @@ struct
               if isContextNode (tb, id) then false
               else if t = targetTag andalso ns = HtmlNs then true
               else if ns = HtmlNs andalso (t = "html" orelse t = "table" orelse t = "template") then false
-              else check rest
-            end
-    in
-      check (!(#openStack tb))
-    end
-
-  fun hasElementInSelectScope (tb : tree_builder, targetTag : string) : bool =
-    let
-      fun check [] = false
-        | check (id :: rest) =
-            let
-              val t = elementTag (tb, id)
-              val ns = elementNs (tb, id)
-            in
-              if isContextNode (tb, id) then false
-              else if t = targetTag andalso ns = HtmlNs then true
-              else if ns = HtmlNs andalso (t <> "optgroup" andalso t <> "option") then false
               else check rest
             end
     in
@@ -770,7 +767,7 @@ struct
         | check (id :: rest) =
             if isContextNode (tb, id) then false
             else if id = target then true
-            else if elementNs (tb, id) = HtmlNs andalso List.exists (fn s => s = elementTag (tb, id)) scopeTags then false
+            else if isScopeBoundary (tb, id) then false
             else check rest
     in
       check (!(#openStack tb))
@@ -787,7 +784,7 @@ struct
             in
               if isContextNode (tb, id) then false
               else if t = targetTag andalso ns = HtmlNs then true
-              else if ns = HtmlNs andalso List.exists (fn s => s = t) scopeTags then false
+              else if (ns = HtmlNs andalso (t = "ol" orelse t = "ul")) orelse isScopeBoundary (tb, id) then false
               else check rest
             end
     in
@@ -841,13 +838,29 @@ struct
       loop (!(#openStack tb))
     end
 
-  (* The select insertion mode, approximating "in select in table" by whether a
-     table is in table scope above the select. *)
-  fun selectMode (tb : tree_builder) : insertion_mode =
-    if hasElementInTableScope (tb, "table") then InSelectInTable else InSelect
-
-  fun pushActiveFormatting (tb : tree_builder, eid : node_id, attrs : HtmlStream.raw_attr list) =
-    #activeFormatting tb := Entry (eid, attrs) :: !(#activeFormatting tb)
+  (* Push onto the list of active formatting elements with the Noah's Ark
+     clause (WHATWG §13.2.4.3): at most three entries after the last marker
+     with the same tag name, namespace and attributes. *)
+  fun pushActiveFormatting (tb : tree_builder, eid : node_id, attrs : Tok.raw_attr list) =
+    let
+      fun insertSorted (x : string * string, []) = [x]
+        | insertSorted (x, y :: ys) = if #1 x <= #1 y then x :: y :: ys else y :: insertSorted (x, ys)
+      fun norm (xs : Tok.raw_attr list) =
+        List.foldl insertSorted [] (List.map (fn {name, value} => (name, value)) xs)
+      val key = (elementTag (tb, eid), elementNs (tb, eid), norm attrs)
+      fun same (id, a) = (elementTag (tb, id), elementNs (tb, id), norm a) = key
+      fun matches (Marker :: _) = []
+        | matches (Entry (id, a) :: rest) = (if same (id, a) then [id] else []) @ matches rest
+        | matches [] = []
+      val ms = matches (!(#activeFormatting tb))
+      val afe =
+        if List.length ms >= 3 then
+          let val oldest = List.last ms
+          in List.filter (fn Entry (id, _) => id <> oldest | Marker => true) (!(#activeFormatting tb)) end
+        else !(#activeFormatting tb)
+    in
+      #activeFormatting tb := Entry (eid, attrs) :: afe
+    end
 
   fun pushMarker (tb : tree_builder) =
     #activeFormatting tb := Marker :: !(#activeFormatting tb)
@@ -879,10 +892,10 @@ struct
       fromRef := []
     end
 
-  fun cloneFormattingElement (tb : tree_builder, origId : node_id, rawAttrs : HtmlStream.raw_attr list) : node_id =
+  fun cloneFormattingElement (tb : tree_builder, origId : node_id, rawAttrs : Tok.raw_attr list) : node_id =
     createElement (tb, elementNs (tb, origId), elementTag (tb, origId), rawAttrs)
 
-  fun findFormattingElement (tb : tree_builder, targetTag : string) : (node_id * HtmlStream.raw_attr list) option =
+  fun findFormattingElement (tb : tree_builder, targetTag : string) : (node_id * Tok.raw_attr list) option =
     let
       fun search [] = NONE
         | search (Marker :: _) = NONE
@@ -1066,8 +1079,7 @@ struct
               val isLast = List.null rest orelse isContextNode (tb, id)
             in
               case tag of
-                  "select" => #mode tb := InSelect
-                | "td" => if not isLast then #mode tb := InCell else #mode tb := InBody
+                  "td" => if not isLast then #mode tb := InCell else #mode tb := InBody
                 | "th" => if not isLast then #mode tb := InCell else #mode tb := InBody
                 | "tr" => #mode tb := InRow
                 | "tbody" => #mode tb := InTableBody
@@ -1121,6 +1133,264 @@ struct
       loop 0
     end
 
+  (* ==== WHATWG §13.2.6 tree construction ==== *)
+
+  exception Reparse of WhatwgEncoding.encoding
+
+  fun isWsChar c = c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r" orelse c = #"\012"
+
+  (* `splitWs s` is the leading run of ASCII whitespace of `s` and the rest. *)
+  fun splitWs (s : string) : string * string =
+    let
+      val n = size s
+      fun go i = if i < n andalso isWsChar (String.sub (s, i)) then go (i + 1) else i
+      val k = go 0
+    in
+      (String.substring (s, 0, k), String.extract (s, k, NONE))
+    end
+
+  fun onlyWs (s : string) : string = String.implode (List.filter isWsChar (String.explode s))
+
+  fun dropNulls (tb : tree_builder, s : string) : string =
+    if CharVector.exists (fn c => c = #"\000") s then
+      (addError (tb, "unexpected-null-character", "NULL character ignored");
+       String.implode (List.filter (fn c => c <> #"\000") (String.explode s)))
+    else s
+
+  fun replaceNulls (tb : tree_builder, s : string) : string =
+    if CharVector.exists (fn c => c = #"\000") s then
+      (addError (tb, "unexpected-null-character", "NULL character replaced");
+       String.translate (fn #"\000" => "\239\191\189" | c => str c) s)
+    else s
+
+  fun attrValue (attrs : Tok.raw_attr list, name : string) : string option =
+    case List.find (fn ({name = n, ...} : Tok.raw_attr) => n = name) attrs of
+        SOME {value, ...} => SOME value
+      | NONE => NONE
+
+  fun isHtmlEl (tb : tree_builder, id : node_id, tag : string) : bool =
+    not (isContextNode (tb, id)) andalso elementNs (tb, id) = HtmlNs andalso elementTag (tb, id) = tag
+
+  fun currentIs (tb : tree_builder, tag : string) : bool =
+    case !(#openStack tb) of
+        id :: _ => isHtmlEl (tb, id, tag)
+      | [] => false
+
+  fun contextTag (tb : tree_builder) : string option =
+    case !(#fragmentRoot tb) of
+        SOME (_, cid) => if elementNs (tb, cid) = HtmlNs then SOME (elementTag (tb, cid)) else NONE
+      | NONE => NONE
+
+  fun attrsOf (tb : tree_builder, id : node_id) : attribute list =
+    case getNode (tb, id) of
+        AE_Element {attributes, ...} => !attributes
+      | _ => []
+
+  (* §13.2.6.5 HTML integration points and MathML text integration points. *)
+  fun isHtmlIntegrationPoint (tb : tree_builder, id : node_id) : bool =
+    case (elementNs (tb, id), elementTag (tb, id)) of
+        (SvgNs, "foreignObject") => true
+      | (SvgNs, "desc") => true
+      | (SvgNs, "title") => true
+      | (MathMlNs, "annotation-xml") =>
+          List.exists (fn (a : attribute) =>
+                         #ns a = NoNs andalso #localName a = "encoding" andalso
+                         (HtmlTables.lowerStr (#value a) = "text/html" orelse
+                          HtmlTables.lowerStr (#value a) = "application/xhtml+xml"))
+                      (attrsOf (tb, id))
+      | _ => false
+
+  fun isMathMlTextIntegrationPoint (tb : tree_builder, id : node_id) : bool =
+    elementNs (tb, id) = MathMlNs andalso
+    (case elementTag (tb, id) of
+         "mi" => true | "mo" => true | "mn" => true | "ms" => true | "mtext" => true
+       | _ => false)
+
+  (* §13.2.6.2 generic raw text and RCDATA element parsing; the tokenizer switch
+     is applied by the driving sink after the token is processed. *)
+  fun genericText (tb : tree_builder, name : string, attrs : Tok.raw_attr list, state : Tok.initial_state) =
+    (ignore (insertElement (tb, HtmlNs, name, attrs));
+     #pendingSwitch tb := SOME state;
+     #origMode tb := !(#mode tb);
+     #mode tb := TextMode)
+
+  fun generateAllImpliedEndTagsThoroughly (tb : tree_builder) =
+    let
+      fun implied t =
+        List.exists (fn s => s = t)
+          ["caption", "colgroup", "dd", "dt", "li", "optgroup", "option", "p", "rb", "rp", "rt", "rtc",
+           "tbody", "td", "tfoot", "th", "thead", "tr"]
+      fun loop () =
+        case !(#openStack tb) of
+            id :: _ =>
+              if not (isContextNode (tb, id)) andalso elementNs (tb, id) = HtmlNs andalso implied (elementTag (tb, id))
+              then (case popElement tb of NONE => () | SOME _ => loop ())
+              else ()
+          | [] => ()
+    in
+      loop ()
+    end
+
+  fun popTemplateMode (tb : tree_builder) =
+    case !(#templateModes tb) of _ :: rest => #templateModes tb := rest | [] => ()
+
+  fun pushTemplateMode (tb : tree_builder, m : insertion_mode) =
+    #templateModes tb := m :: !(#templateModes tb)
+
+  fun templateEndTag (tb : tree_builder) =
+    if not (hasTemplateOnStack tb) then
+      addError (tb, "unexpected-end-tag", "unexpected </template>")
+    else
+      (generateAllImpliedEndTagsThoroughly tb;
+       if not (currentIs (tb, "template")) then addError (tb, "end-tag-too-early", "</template> closes open elements") else ();
+       popUntil (tb, "template", HtmlNs);
+       clearActiveFormattingToMarker tb;
+       popTemplateMode tb;
+       resetInsertionMode tb)
+
+  fun templateStartTag (tb : tree_builder, attrs : Tok.raw_attr list) =
+    (ignore (insertElement (tb, HtmlNs, "template", attrs));
+     pushMarker tb;
+     #framesetOk tb := false;
+     #mode tb := InTemplate;
+     pushTemplateMode (tb, InTemplate))
+
+  (* §13.2.3.4 changing the encoding while parsing. *)
+  fun changeEncoding (tb : tree_builder, newEnc : WhatwgEncoding.encoding) =
+    let
+      val cur = !(#curEncoding tb)
+    in
+      if not (!(#encTentative tb)) then ()
+      else if cur = WhatwgEncoding.Utf16BE orelse cur = WhatwgEncoding.Utf16LE then
+        #encTentative tb := false
+      else
+        let
+          val enc =
+            case newEnc of
+                WhatwgEncoding.Utf16BE => WhatwgEncoding.Utf8
+              | WhatwgEncoding.Utf16LE => WhatwgEncoding.Utf8
+              | WhatwgEncoding.XUserDefined => WhatwgEncoding.Windows1252
+              | e => e
+        in
+          if enc = cur then #encTentative tb := false
+          else raise Reparse enc
+        end
+    end
+
+  fun metaEncoding (tb : tree_builder, attrs : Tok.raw_attr list) =
+    if not (!(#encTentative tb)) then ()
+    else
+      case attrValue (attrs, "charset") of
+          SOME label =>
+            (case WhatwgEncoding.fromLabel label of SOME e => changeEncoding (tb, e) | NONE => ())
+        | NONE =>
+            (case (attrValue (attrs, "http-equiv"), attrValue (attrs, "content")) of
+                 (SOME he, SOME content) =>
+                   if HtmlTables.lowerStr he = "content-type" then
+                     (case HtmlEncoding.extractCharsetFromContent content of
+                          SOME label =>
+                            (case WhatwgEncoding.fromLabel label of SOME e => changeEncoding (tb, e) | NONE => ())
+                        | NONE => ())
+                   else ()
+               | _ => ())
+
+  (* §13.2.6.4.1 quirks mode from the DOCTYPE token. *)
+  fun doctypeQuirks (name : string option, publicId : string option, systemId : string option, forceQuirks : bool) : quirks_mode =
+    let
+      val pub = Option.map HtmlTables.lowerStr publicId
+      val sys = Option.map HtmlTables.lowerStr systemId
+      fun pubIs s = pub = SOME s
+      fun pubStarts ps = case pub of SOME p => List.exists (fn x => String.isPrefix x p) ps | NONE => false
+      val quirkPrefixes = List.map HtmlTables.lowerStr
+        ["+//Silmaril//dtd html Pro v0r11 19970101//", "-//AS//DTD HTML 3.0 asWedit + extensions//",
+         "-//AdvaSoft Ltd//DTD HTML 3.0 asWedit + extensions//", "-//IETF//DTD HTML 2.0 Level 1//",
+         "-//IETF//DTD HTML 2.0 Level 2//", "-//IETF//DTD HTML 2.0 Strict Level 1//",
+         "-//IETF//DTD HTML 2.0 Strict Level 2//", "-//IETF//DTD HTML 2.0 Strict//", "-//IETF//DTD HTML 2.0//",
+         "-//IETF//DTD HTML 2.1E//", "-//IETF//DTD HTML 3.0//", "-//IETF//DTD HTML 3.2 Final//",
+         "-//IETF//DTD HTML 3.2//", "-//IETF//DTD HTML 3//", "-//IETF//DTD HTML Level 0//",
+         "-//IETF//DTD HTML Level 1//", "-//IETF//DTD HTML Level 2//", "-//IETF//DTD HTML Level 3//",
+         "-//IETF//DTD HTML Strict Level 0//", "-//IETF//DTD HTML Strict Level 1//",
+         "-//IETF//DTD HTML Strict Level 2//", "-//IETF//DTD HTML Strict Level 3//", "-//IETF//DTD HTML Strict//",
+         "-//IETF//DTD HTML//", "-//Metrius//DTD Metrius Presentational//",
+         "-//Microsoft//DTD Internet Explorer 2.0 HTML Strict//", "-//Microsoft//DTD Internet Explorer 2.0 HTML//",
+         "-//Microsoft//DTD Internet Explorer 2.0 Tables//", "-//Microsoft//DTD Internet Explorer 3.0 HTML Strict//",
+         "-//Microsoft//DTD Internet Explorer 3.0 HTML//", "-//Microsoft//DTD Internet Explorer 3.0 Tables//",
+         "-//Netscape Comm. Corp.//DTD HTML//", "-//Netscape Comm. Corp.//DTD Strict HTML//",
+         "-//O'Reilly and Associates//DTD HTML 2.0//", "-//O'Reilly and Associates//DTD HTML Extended 1.0//",
+         "-//O'Reilly and Associates//DTD HTML Extended Relaxed 1.0//",
+         "-//SQ//DTD HTML 2.0 HoTMetaL + extensions//",
+         "-//SoftQuad Software//DTD HoTMetaL PRO 6.0::19990601::extensions to HTML 4.0//",
+         "-//SoftQuad//DTD HoTMetaL PRO 4.0::19971010::extensions to HTML 4.0//",
+         "-//Spyglass//DTD HTML 2.0 Extended//", "-//Sun Microsystems Corp.//DTD HotJava HTML//",
+         "-//Sun Microsystems Corp.//DTD HotJava Strict HTML//", "-//W3C//DTD HTML 3 1995-03-24//",
+         "-//W3C//DTD HTML 3.2 Draft//", "-//W3C//DTD HTML 3.2 Final//", "-//W3C//DTD HTML 3.2//",
+         "-//W3C//DTD HTML 3.2S Draft//", "-//W3C//DTD HTML 4.0 Frameset//", "-//W3C//DTD HTML 4.0 Transitional//",
+         "-//W3C//DTD HTML Experimental 19960712//", "-//W3C//DTD HTML Experimental 970421//",
+         "-//W3C//DTD W3 HTML//", "-//W3O//DTD W3 HTML 3.0//", "-//WebTechs//DTD Mozilla HTML 2.0//",
+         "-//WebTechs//DTD Mozilla HTML//"]
+      val html401 = ["-//w3c//dtd html 4.01 frameset//", "-//w3c//dtd html 4.01 transitional//"]
+    in
+      if forceQuirks orelse name <> SOME "html" then Quirks
+      else if pubIs "-//w3o//dtd w3 html strict 3.0//en//" orelse pubIs "-/w3c/dtd html 4.0 transitional/en"
+              orelse pubIs "html" then Quirks
+      else if sys = SOME "http://www.ibm.com/data/dtd/v11/ibmxhtml1-transitional.dtd" then Quirks
+      else if pubStarts quirkPrefixes then Quirks
+      else if systemId = NONE andalso pubStarts html401 then Quirks
+      else if pubStarts ["-//w3c//dtd xhtml 1.0 frameset//", "-//w3c//dtd xhtml 1.0 transitional//"] then LimitedQuirks
+      else if systemId <> NONE andalso pubStarts html401 then LimitedQuirks
+      else NoQuirks
+    end
+
+  fun setDocQuirks (tb : tree_builder, q : quirks_mode) =
+    case getNode (tb, #docId tb) of
+        AE_Doc {quirks, ...} => quirks := q
+      | _ => ()
+
+  (* Insert a foreign element (§13.2.6.1 "insert a foreign element"); the
+     tag and attribute adjustments happen in createElement. *)
+  fun insertForeign (tb : tree_builder, ns : namespace, name : string, attrs : Tok.raw_attr list, selfClosing : bool) =
+    (ignore (insertElement (tb, ns, name, attrs));
+     if selfClosing then ignore (popElement tb) else ())
+
+  fun isForeignBreakout (name : string, attrs : Tok.raw_attr list) : bool =
+    List.exists (fn s => s = name)
+      ["b", "big", "blockquote", "body", "br", "center", "code", "dd", "div", "dl", "dt", "em", "embed",
+       "h1", "h2", "h3", "h4", "h5", "h6", "head", "hr", "i", "img", "li", "listing", "menu", "meta", "nobr",
+       "ol", "p", "pre", "ruby", "s", "small", "span", "strong", "strike", "sub", "sup", "table", "tt", "u",
+       "ul", "var"]
+    orelse (name = "font" andalso
+            List.exists (fn ({name = n, ...} : Tok.raw_attr) => n = "color" orelse n = "face" orelse n = "size") attrs)
+
+  (* Pop until the current node is an HTML element, a MathML text integration
+     point, an HTML integration point, or the fragment context. *)
+  fun popToHtmlContent (tb : tree_builder) =
+    case !(#openStack tb) of
+        id :: _ =>
+          if isContextNode (tb, id) orelse elementNs (tb, id) = HtmlNs
+             orelse isMathMlTextIntegrationPoint (tb, id) orelse isHtmlIntegrationPoint (tb, id) then ()
+          else (case popElement tb of NONE => () | SOME _ => popToHtmlContent tb)
+      | [] => ()
+
+  (* "in body" li / dd / dt start tags (§13.2.6.4.7). *)
+  fun closeListItems (tb : tree_builder, targets : string list) =
+    let
+      fun loop [] = ()
+        | loop (id :: rest) =
+            if isContextNode (tb, id) then ()
+            else
+              let val t = elementTag (tb, id)
+              in
+                if elementNs (tb, id) = HtmlNs andalso List.exists (fn x => x = t) targets then
+                  (generateImpliedEndTags (tb, SOME t);
+                   if not (currentIs (tb, t)) then addError (tb, "end-tag-too-early", "implied </" ^ t ^ "> closes open elements") else ();
+                   popUntil (tb, t, HtmlNs))
+                else if isSpecialElement (t, elementNs (tb, id)) andalso t <> "address" andalso t <> "div" andalso t <> "p" then ()
+                else loop rest
+              end
+    in
+      loop (!(#openStack tb))
+    end
+
   (* §13.2.6.4.7 end tags in body for HTML elements (other than body, html, p). *)
   fun htmlEndTag (tb : tree_builder, name : string) =
     let
@@ -1128,12 +1398,15 @@ struct
         List.exists (fn s => s = n)
           ["address", "article", "aside", "blockquote", "button", "center", "details", "dialog",
            "dir", "div", "dl", "fieldset", "figcaption", "figure", "footer", "header", "hgroup",
-           "listing", "main", "menu", "nav", "ol", "pre", "search", "section", "summary", "ul"]
-      fun err () = addError (tb, "unexpected-end-tag-in-body", "unexpected end tag: </" ^ name ^ ">")
+           "listing", "main", "menu", "nav", "ol", "pre", "search", "section", "select", "summary", "ul"]
+      fun err () = addError (tb, "unexpected-end-tag", "unexpected end tag: </" ^ name ^ ">")
     in
       if isBlockEnd name then
         if not (hasElementInScope (tb, name, HtmlNs)) then err ()
-        else (generateImpliedEndTags (tb, NONE); popUntil (tb, name, HtmlNs))
+        else
+          (generateImpliedEndTags (tb, NONE);
+           if not (currentIs (tb, name)) then err () else ();
+           popUntil (tb, name, HtmlNs))
       else if name = "form" then
         if hasTemplateOnStack tb then
           if not (hasElementInScope (tb, "form", HtmlNs)) then err ()
@@ -1186,991 +1459,1061 @@ struct
         anyOtherEndTag (tb, name)
     end
 
-  fun processToken (tb : tree_builder, tok : HtmlStream.token) : unit =
+  (* ---- The dispatcher and the insertion modes ---- *)
+
+  fun processToken (tb : tree_builder, tok : Tok.token) : unit =
     if !(#skipNextNewline tb) then
       let
         val () = #skipNextNewline tb := false
       in
         case tok of
-            HtmlStream.Characters s =>
+            Tok.Characters s =>
               let
                 val s' = if String.isPrefix "\n" s then String.extract (s, 1, NONE) else s
               in
-                if s' = "" then ()
-                else processTokenLoop (tb, HtmlStream.Characters s')
+                if s' = "" then () else dispatch (tb, Tok.Characters s')
               end
-          | other => processTokenLoop (tb, other)
+          | other => dispatch (tb, other)
       end
     else
-      processTokenLoop (tb, tok)
+      dispatch (tb, tok)
 
-  and processTokenLoop (tb : tree_builder, tok : HtmlStream.token) : unit =
-    case !(#mode tb) of
-        Initial =>
-          (case tok of
-               HtmlStream.Doctype {name, publicId, systemId, forceQuirks} =>
-                 let
-                   val dt : doctype = {name = name, publicId = publicId, systemId = systemId}
-                   val q =
-                     if forceQuirks orelse name <> SOME "html" then Quirks
-                     else
-                       (case publicId of
-                            SOME p =>
-                              let val pl = HtmlTables.lowerStr p
-                              in
-                                if String.isPrefix "+//silmaril" pl
-                                   orelse String.isPrefix "-//as" pl
-                                   orelse String.isPrefix "-//ietf" pl
-                                   orelse String.isPrefix "-//w3c//dtd html 3" pl
-                                   orelse String.isPrefix "-//w3c//dtd html 4.0 transitional" pl
-                                   orelse String.isPrefix "-//w3c//dtd html 4.0 frameset" pl
-                                   orelse (systemId = NONE andalso
-                                           (String.isPrefix "-//w3c//dtd html 4.01 transitional" pl
-                                            orelse String.isPrefix "-//w3c//dtd html 4.01 frameset" pl)) then Quirks
-                                else if String.isPrefix "-//w3c//dtd xhtml 1.0" pl
-                                        orelse (systemId <> NONE andalso
-                                                (String.isPrefix "-//w3c//dtd html 4.01 transitional" pl
-                                                 orelse String.isPrefix "-//w3c//dtd html 4.01 frameset" pl)) then LimitedQuirks
-                                else NoQuirks
-                              end
-                          | NONE =>
-                              (case systemId of
-                                   SOME sys =>
-                                     let val sysl = HtmlTables.lowerStr sys
-                                     in
-                                       if sysl = "http://www.ibm.com/data/dtd/v11/ibmxhtml1-transitional.dtd"
-                                          orelse sysl = "http://www.ibm.com/data/dtd/v11/ibmxhtml10.dtd"
-                                          orelse sysl = "http://www.ibm.com/data/dtd/v11/ibmxhtml.dtd" then Quirks
-                                       else NoQuirks
-                                     end
-                                 | NONE => NoQuirks))
-                   val did = allocNode (tb, AE_Doctype dt)
-                 in
-                   appendChild (tb, #docId tb, did);
-                   (case getNode (tb, #docId tb) of
-                        AE_Doc {quirks, ...} => quirks := q
-                      | _ => ());
-                   #mode tb := BeforeHtml
-                 end
-             | HtmlStream.Comment s => insertCommentToDoc (tb, s)
-             | HtmlStream.Characters s =>
-                 if isAllWhitespace s then ()
-                 else
-                   ((case getNode (tb, #docId tb) of
-                         AE_Doc {quirks, ...} => quirks := Quirks
-                       | _ => ());
-                    addError (tb, "expected-doctype-but-got-chars", "missing doctype");
-                    #mode tb := BeforeHtml;
-                    processToken (tb, tok))
-             | _ =>
-                 ((case getNode (tb, #docId tb) of
-                       AE_Doc {quirks, ...} => quirks := Quirks
-                     | _ => ());
-                  addError (tb, "expected-doctype-but-got-other", "missing doctype");
-                  #mode tb := BeforeHtml;
-                  processToken (tb, tok)))
+  (* §13.2.6 tree construction dispatcher: HTML content or foreign content. *)
+  and dispatch (tb : tree_builder, tok : Tok.token) : unit =
+    let
+      val acn = currentElement tb
+      val ns = if List.null (!(#openStack tb)) then HtmlNs else elementNs (tb, acn)
+      fun html () = processWithRules (tb, !(#mode tb), tok)
+    in
+      if ns = HtmlNs then html ()
+      else
+        case tok of
+            Tok.StartTag {name, ...} =>
+              if isMathMlTextIntegrationPoint (tb, acn) andalso name <> "mglyph" andalso name <> "malignmark" then html ()
+              else if ns = MathMlNs andalso elementTag (tb, acn) = "annotation-xml" andalso name = "svg" then html ()
+              else if isHtmlIntegrationPoint (tb, acn) then html ()
+              else inForeignContent (tb, tok)
+          | Tok.Characters _ =>
+              if isMathMlTextIntegrationPoint (tb, acn) orelse isHtmlIntegrationPoint (tb, acn) then html ()
+              else inForeignContent (tb, tok)
+          | Tok.Eof => html ()
+          | _ => inForeignContent (tb, tok)
+    end
 
-      | BeforeHtml =>
-          (case tok of
-               HtmlStream.Comment s => insertCommentToDoc (tb, s)
-             | HtmlStream.Characters s =>
-                 let val s' = dropLeadingWhitespace s
-                 in
-                   if s' = "" then ()
-                   else
-                     let val hid = insertElement (tb, HtmlNs, "html", [])
-                     in #mode tb := BeforeHead; processToken (tb, HtmlStream.Characters s') end
-                 end
-             | HtmlStream.StartTag {name = "html", attributes, ...} =>
-                 let
-                   val hid = insertElement (tb, HtmlNs, "html", attributes)
-                 in
-                   #mode tb := BeforeHead
-                 end
-             | HtmlStream.EndTag {name, ...} =>
-                 if name = "head" orelse name = "body" orelse name = "html" orelse name = "br" then
-                   let val hid = insertElement (tb, HtmlNs, "html", [])
-                   in #mode tb := BeforeHead; processToken (tb, tok) end
-                 else
-                   addError (tb, "unexpected-end-tag-before-html", "unexpected end tag")
-             | _ =>
-                 let val hid = insertElement (tb, HtmlNs, "html", [])
-                 in #mode tb := BeforeHead; processToken (tb, tok) end)
+  (* "Process the token using the rules for" a mode: the insertion mode itself
+     does not change. *)
+  and processWithRules (tb : tree_builder, rules : insertion_mode, tok : Tok.token) : unit =
+    case rules of
+        Initial => initial (tb, tok)
+      | BeforeHtml => beforeHtml (tb, tok)
+      | BeforeHead => beforeHead (tb, tok)
+      | InHead => inHead (tb, tok)
+      | InHeadNoscript => inHeadNoscript (tb, tok)
+      | AfterHead => afterHead (tb, tok)
+      | InBody => inBody (tb, tok)
+      | TextMode => textMode (tb, tok)
+      | InTable => inTable (tb, tok)
+      | InTableText => inTableText (tb, tok)
+      | InCaption => inCaption (tb, tok)
+      | InColumnGroup => inColumnGroup (tb, tok)
+      | InTableBody => inTableBody (tb, tok)
+      | InRow => inRow (tb, tok)
+      | InCell => inCell (tb, tok)
+      | InTemplate => inTemplate (tb, tok)
+      | AfterBody => afterBody (tb, tok)
+      | InFrameset => inFrameset (tb, tok)
+      | AfterFrameset => afterFrameset (tb, tok)
+      | AfterAfterBody => afterAfterBody (tb, tok)
+      | AfterAfterFrameset => afterAfterFrameset (tb, tok)
 
-      | BeforeHead =>
-          (case tok of
-               HtmlStream.Comment s => insertComment (tb, s)
-             | HtmlStream.Characters s =>
-                 let val s' = dropLeadingWhitespace s
-                 in
-                   if s' = "" then ()
-                   else
-                     let val hid = insertElement (tb, HtmlNs, "head", [])
-                     in #headId tb := SOME hid; #mode tb := InHead; processToken (tb, HtmlStream.Characters s') end
-                 end
-             | HtmlStream.StartTag {name = "head", attributes, ...} =>
-                 let
-                   val hid = insertElement (tb, HtmlNs, "head", attributes)
-                 in
-                   #headId tb := SOME hid;
-                   #mode tb := InHead
-                 end
-             | HtmlStream.EndTag {name, ...} =>
-                 if name = "head" orelse name = "body" orelse name = "html" orelse name = "br" then
-                   let val hid = insertElement (tb, HtmlNs, "head", [])
-                   in #headId tb := SOME hid; #mode tb := InHead; processToken (tb, tok) end
-                 else
-                   addError (tb, "unexpected-end-tag-before-head", "unexpected end tag")
-             | _ =>
-                 let val hid = insertElement (tb, HtmlNs, "head", [])
-                 in #headId tb := SOME hid; #mode tb := InHead; processToken (tb, tok) end)
-
-      | InHead =>
-          (case tok of
-               HtmlStream.Comment s => insertComment (tb, s)
-             | HtmlStream.Characters s =>
-                 if isAllWhitespace s then insertText (tb, s)
-                 else (ignore (popElement tb); #mode tb := AfterHead; processToken (tb, tok))
-             | HtmlStream.StartTag {name = "base", attributes, ...} =>
-                 let val eid = insertElement (tb, HtmlNs, "base", attributes)
-                 in ignore (popElement tb) end
-             | HtmlStream.StartTag {name = "link", attributes, ...} =>
-                 let val eid = insertElement (tb, HtmlNs, "link", attributes)
-                 in ignore (popElement tb) end
-             | HtmlStream.StartTag {name = "meta", attributes, ...} =>
-                 let val eid = insertElement (tb, HtmlNs, "meta", attributes)
-                 in ignore (popElement tb) end
-             | HtmlStream.StartTag {name = "title", attributes, ...} =>
-                 let val eid = insertElement (tb, HtmlNs, "title", attributes)
-                 in #origMode tb := InHead; #mode tb := TextMode end
-             | HtmlStream.StartTag {name = "style", attributes, ...} =>
-                 let val eid = insertElement (tb, HtmlNs, "style", attributes)
-                 in #origMode tb := InHead; #mode tb := TextMode end
-             | HtmlStream.StartTag {name = "script", attributes, ...} =>
-                 let val eid = insertElement (tb, HtmlNs, "script", attributes)
-                 in #origMode tb := InHead; #mode tb := TextMode end
-             | HtmlStream.StartTag {name = "noscript", attributes, ...} =>
-                 if HtmlConfig.scriptingOf (#cfg tb) then
-                   let val eid = insertElement (tb, HtmlNs, "noscript", attributes)
-                   in #origMode tb := InHead; #mode tb := TextMode end
-                 else
-                   let val eid = insertElement (tb, HtmlNs, "noscript", attributes)
-                   in #mode tb := InHeadNoscript end
-             | HtmlStream.StartTag {name = "template", attributes, ...} =>
-                 let val eid = insertElement (tb, HtmlNs, "template", attributes)
-                 in pushMarker tb; #templateModes tb := InTemplate :: !(#templateModes tb); #mode tb := InTemplate end
-             | HtmlStream.EndTag {name = "head", ...} =>
-                 (ignore (popElement tb); #mode tb := AfterHead)
-             | HtmlStream.EndTag {name = "template", ...} =>
-                 if hasElementInScope (tb, "template", HtmlNs) then
-                   (popUntil (tb, "template", HtmlNs);
-                    clearActiveFormattingToMarker tb;
-                    (case !(#templateModes tb) of _ :: rest => #templateModes tb := rest | [] => ());
-                    resetInsertionMode tb)
-                 else addError (tb, "unexpected-end-tag-in-head", "unexpected template end tag")
-             | _ => (ignore (popElement tb); #mode tb := AfterHead; processToken (tb, tok)))
-
-      | InHeadNoscript =>
-          (case tok of
-               HtmlStream.Comment s => insertComment (tb, s)
-             | HtmlStream.Characters s =>
-                 if isAllWhitespace s then insertText (tb, s)
-                 else
-                   (addError (tb, "unexpected-token-in-head-noscript", "unexpected token in noscript");
-                    ignore (popElement tb);
-                    #mode tb := InHead;
-                    processToken (tb, tok))
-             | HtmlStream.StartTag {name = "link", attributes, ...} =>
-                 let val eid = insertElement (tb, HtmlNs, "link", attributes)
-                 in ignore (popElement tb) end
-             | HtmlStream.StartTag {name = "meta", attributes, ...} =>
-                 let val eid = insertElement (tb, HtmlNs, "meta", attributes)
-                 in ignore (popElement tb) end
-             | HtmlStream.StartTag {name = "style", attributes, ...} =>
-                 let val eid = insertElement (tb, HtmlNs, "style", attributes)
-                 in #origMode tb := InHeadNoscript; #mode tb := TextMode end
-             | HtmlStream.EndTag {name = "noscript", ...} =>
-                 (ignore (popElement tb); #mode tb := InHead)
-             | _ =>
-                 (addError (tb, "unexpected-token-in-head-noscript", "unexpected token in noscript");
-                  ignore (popElement tb);
-                  #mode tb := InHead;
-                  processToken (tb, tok)))
-
-      | AfterHead =>
-          (case tok of
-               HtmlStream.Comment s => insertComment (tb, s)
-             | HtmlStream.Characters s =>
-                 if isAllWhitespace s then insertText (tb, s)
-                 else
-                   let val bid = insertElement (tb, HtmlNs, "body", [])
-                   in #mode tb := InBody; processToken (tb, tok) end
-             | HtmlStream.StartTag {name = "body", attributes, ...} =>
-                 let val bid = insertElement (tb, HtmlNs, "body", attributes)
-                 in #mode tb := InBody end
-             | HtmlStream.StartTag {name = "frameset", attributes, ...} =>
-                 let val fid = insertElement (tb, HtmlNs, "frameset", attributes)
-                 in #mode tb := InFrameset end
-             | _ =>
-                 let val bid = insertElement (tb, HtmlNs, "body", [])
-                 in #mode tb := InBody; processToken (tb, tok) end)
-
-      | InBody =>
-          if (currentNamespace tb = SvgNs orelse currentNamespace tb = MathMlNs) andalso
-             (case tok of HtmlStream.StartTag {name, ...} => isBreakoutTag name | _ => false) then
-            (popUntilHtmlContext tb; processToken (tb, tok))
+  (* §13.2.6.5 the rules for parsing tokens in foreign content. *)
+  and inForeignContent (tb : tree_builder, tok : Tok.token) : unit =
+    case tok of
+        Tok.Characters s =>
+          let val s' = replaceNulls (tb, s)
+          in insertText (tb, s'); if isAllWhitespace s' then () else #framesetOk tb := false end
+      | Tok.Comment s => insertComment (tb, s)
+      | Tok.Doctype _ => addError (tb, "unexpected-doctype", "DOCTYPE in foreign content")
+      | Tok.StartTag {name, attributes, selfClosing} =>
+          if isForeignBreakout (name, attributes) then
+            (addError (tb, "unexpected-html-element-in-foreign-content", "<" ^ name ^ "> breaks out of foreign content");
+             popToHtmlContent tb;
+             processWithRules (tb, !(#mode tb), tok))
           else
-          (case tok of
-               HtmlStream.Comment s => insertComment (tb, s)
-             | HtmlStream.Characters s =>
-                 if isAllWhitespace s then insertText (tb, s)
-                 else (reconstructActiveFormattingElements tb; insertText (tb, s))
-             | HtmlStream.StartTag {name = "html", attributes, ...} =>
-                 (addError (tb, "unexpected-html-start-tag", "unexpected <html> in body");
-                  mergeHtmlAttrs (tb, attributes))
-             | HtmlStream.StartTag {name = "body", attributes, ...} =>
-                 (addError (tb, "unexpected-body-start-tag", "unexpected <body> in body");
-                  mergeBodyAttrs (tb, attributes))
-             | HtmlStream.StartTag {name = "head", ...} =>
-                 addError (tb, "unexpected-head-start-tag", "unexpected <head> in body")
-             | HtmlStream.StartTag {name, attributes, selfClosing} =>
-                 let
-                   fun closeP () = if hasElementInButtonScope (tb, "p") then closePElement tb else ()
-                   fun insert n = insertElement (tb, HtmlNs, n, attributes)
-                   fun insertVoid n = (ignore (insert n); ignore (popElement tb))
-                   fun isClosePBlock n =
-                     List.exists (fn s => s = n)
-                       ["address", "article", "aside", "blockquote", "center", "details", "dialog",
-                        "dir", "div", "dl", "fieldset", "figcaption", "figure", "footer", "header",
-                        "hgroup", "main", "menu", "nav", "ol", "p", "search", "section", "summary", "ul"]
-                 in
-                   if currentNamespace tb <> HtmlNs andalso name <> "svg" andalso name <> "math" then
-                     (* Foreign content that is not a breakout tag stays in its namespace. *)
-                     let
-                       val ns = currentNamespace tb
-                       val eid = insertElement (tb, ns, name, attributes)
-                     in
-                       if selfClosing then ignore (popElement tb) else ()
-                     end
-                   else if name = "svg" orelse name = "math" then
-                     (reconstructActiveFormattingElements tb;
-                      let val eid = insertElement (tb, if name = "svg" then SvgNs else MathMlNs, name, attributes)
-                      in if selfClosing then ignore (popElement tb) else () end)
-                   else if isClosePBlock name then
-                     (closeP (); ignore (insert name))
-                   else if isHeadingTag name then
-                     (closeP ();
-                      if isHeadingTag (elementTag (tb, currentElement tb)) andalso elementNs (tb, currentElement tb) = HtmlNs then
-                        (addError (tb, "nested-heading", "heading inside heading"); ignore (popElement tb))
-                      else ();
-                      ignore (insert name))
-                   else if name = "pre" orelse name = "listing" then
-                     (closeP ();
-                      ignore (insert name);
-                      #framesetOk tb := false;
-                      #skipNextNewline tb := true)
-                   else if name = "form" then
-                     if Option.isSome (!(#formId tb)) andalso not (hasTemplateOnStack tb) then
-                       addError (tb, "unexpected-form-start-tag", "nested <form> ignored")
-                     else
-                       (closeP ();
-                        let val fid = insert "form"
-                        in if hasTemplateOnStack tb then () else #formId tb := SOME fid end)
-                   else if name = "li" then
-                     (#framesetOk tb := false; closeLiElement tb; closeP (); ignore (insert "li"))
-                   else if name = "dd" orelse name = "dt" then
-                     (#framesetOk tb := false; closeDdOrDtElement tb; closeP (); ignore (insert name))
-                   else if name = "plaintext" then
-                     (closeP (); ignore (insert "plaintext"))
-                   else if name = "button" then
-                     ((if hasElementInScope (tb, "button", HtmlNs) then
-                         (addError (tb, "nested-button", "nested <button>");
-                          generateImpliedEndTags (tb, NONE);
-                          popUntil (tb, "button", HtmlNs))
-                       else ());
-                      reconstructActiveFormattingElements tb;
-                      ignore (insert "button");
-                      #framesetOk tb := false)
-                   else if name = "a" then
-                     ((case findFormattingElement (tb, "a") of
-                           SOME (aid, _) =>
-                             (addError (tb, "unexpected-start-tag-implies-end-tag", "nested <a>");
-                              adoptionAgency (tb, "a");
-                              removeFormattingElement (tb, aid);
-                              removeFromStack (tb, aid))
-                         | NONE => ());
-                      reconstructActiveFormattingElements tb;
-                      let val eid = insert "a"
-                      in pushActiveFormatting (tb, eid, attributes) end)
-                   else if name = "nobr" then
-                     (reconstructActiveFormattingElements tb;
-                      if hasElementInScope (tb, "nobr", HtmlNs) then
-                        (addError (tb, "unexpected-start-tag-implies-end-tag", "nested <nobr>");
-                         adoptionAgency (tb, "nobr");
-                         reconstructActiveFormattingElements tb)
-                      else ();
-                      let val eid = insert "nobr"
-                      in pushActiveFormatting (tb, eid, attributes) end)
-                   else if isFormattingTag name then
-                     (reconstructActiveFormattingElements tb;
-                      let val eid = insert name
-                      in pushActiveFormatting (tb, eid, attributes) end)
-                   else if name = "applet" orelse name = "marquee" orelse name = "object" then
-                     (reconstructActiveFormattingElements tb;
-                      ignore (insert name);
-                      pushMarker tb;
-                      #framesetOk tb := false)
-                   else if name = "table" then
-                     ((if docQuirks tb <> Quirks then closeP () else ());
-                      ignore (insert "table");
-                      #framesetOk tb := false;
-                      #mode tb := InTable)
-                   else if name = "area" orelse name = "br" orelse name = "embed" orelse name = "img"
-                           orelse name = "keygen" orelse name = "wbr" orelse name = "input" then
-                     (reconstructActiveFormattingElements tb;
-                      insertVoid name;
-                      #framesetOk tb := false)
-                   else if name = "image" then
-                     (addError (tb, "image-start-tag", "<image> treated as <img>");
-                      reconstructActiveFormattingElements tb;
-                      insertVoid "img";
-                      #framesetOk tb := false)
-                   else if name = "param" orelse name = "source" orelse name = "track"
-                           orelse name = "base" orelse name = "basefont" orelse name = "bgsound"
-                           orelse name = "link" orelse name = "meta" then
-                     insertVoid name
-                   else if name = "hr" then
-                     (closeP (); insertVoid "hr"; #framesetOk tb := false)
-                   else if name = "textarea" then
-                     (ignore (insert "textarea");
-                      #origMode tb := InBody;
-                      #mode tb := TextMode;
-                      #framesetOk tb := false;
-                      #skipNextNewline tb := true)
-                   else if name = "xmp" then
-                     (closeP ();
-                      reconstructActiveFormattingElements tb;
-                      #framesetOk tb := false;
-                      ignore (insert "xmp"))
-                   else if name = "iframe" then
-                     (#framesetOk tb := false; ignore (insert "iframe"))
-                   else if name = "select" then
-                     (reconstructActiveFormattingElements tb;
-                      ignore (insert "select");
-                      #framesetOk tb := false;
-                      #mode tb := selectMode tb)
-                   else if name = "optgroup" orelse name = "option" then
-                     ((if elementTag (tb, currentElement tb) = "option" andalso elementNs (tb, currentElement tb) = HtmlNs
-                       then ignore (popElement tb) else ());
-                      reconstructActiveFormattingElements tb;
-                      ignore (insert name))
-                   else if name = "template" then
-                     (ignore (insert "template");
-                      pushMarker tb;
-                      #templateModes tb := InTemplate :: !(#templateModes tb);
-                      #mode tb := InTemplate)
-                   else if name = "caption" orelse name = "col" orelse name = "colgroup"
-                           orelse name = "frame" orelse name = "head" orelse name = "tbody"
-                           orelse name = "td" orelse name = "tfoot" orelse name = "th"
-                           orelse name = "thead" orelse name = "tr" orelse name = "frameset" then
-                     addError (tb, "unexpected-start-tag-in-body", "unexpected <" ^ name ^ "> in body")
-                   else if name = "script" orelse name = "style" orelse name = "title"
-                           orelse name = "noframes" orelse name = "noembed" orelse name = "noscript" then
-                     (* Raw-text content is tokenized by the context-tracking tokenizer;
-                        the end tag closes the element through "any other end tag". *)
-                     ignore (insert name)
-                   else
-                     (reconstructActiveFormattingElements tb;
-                      ignore (insert name))
-                 end
-             | HtmlStream.EndTag {name = "body", ...} =>
-                 if isFragment tb then addError (tb, "unexpected-end-tag-in-body", "unexpected </body>")
-                 else if hasElementInScope (tb, "body", HtmlNs) then
-                   #mode tb := AfterBody
-                 else addError (tb, "unexpected-end-tag-in-body", "unexpected </body>")
-             | HtmlStream.EndTag {name = "html", ...} =>
-                 if isFragment tb then addError (tb, "unexpected-end-tag-in-body", "unexpected </html>")
-                 else if hasElementInScope (tb, "body", HtmlNs) then
-                   (#mode tb := AfterBody; processToken (tb, tok))
-                 else addError (tb, "unexpected-end-tag-in-body", "unexpected </html>")
-             | HtmlStream.EndTag {name = "p", ...} =>
-                 if hasElementInButtonScope (tb, "p") then
-                   closePElement tb
+            insertForeign (tb, elementNs (tb, currentElement tb), name, attributes, selfClosing)
+      | Tok.EndTag {name, ...} =>
+          if name = "br" orelse name = "p" then
+            (addError (tb, "unexpected-html-element-in-foreign-content", "</" ^ name ^ "> in foreign content");
+             popToHtmlContent tb;
+             processWithRules (tb, !(#mode tb), tok))
+          else if name = "script" andalso elementNs (tb, currentElement tb) = SvgNs
+                  andalso elementTag (tb, currentElement tb) = "script" then
+            ignore (popElement tb)
+          else
+            let
+              val stack = !(#openStack tb)
+              val () =
+                case stack of
+                    id :: _ =>
+                      if HtmlTables.lowerStr (elementTag (tb, id)) <> name then
+                        addError (tb, "unexpected-end-tag", "unexpected end tag in foreign content: </" ^ name ^ ">")
+                      else ()
+                  | [] => ()
+              fun loop [] = ()
+                | loop [_] = ()
+                | loop (id :: rest) =
+                    if isContextNode (tb, id) then ()
+                    else if HtmlTables.lowerStr (elementTag (tb, id)) = name then popUntilId (tb, id)
+                    else
+                      (case rest of
+                           next :: _ =>
+                             if not (isContextNode (tb, next)) andalso elementNs (tb, next) = HtmlNs then
+                               processWithRules (tb, !(#mode tb), tok)
+                             else loop rest
+                         | [] => ())
+            in
+              loop stack
+            end
+      | Tok.Eof => processWithRules (tb, !(#mode tb), tok)
+
+  and initial (tb : tree_builder, tok : Tok.token) : unit =
+    case tok of
+        Tok.Characters s =>
+          let val (_, rest) = splitWs s
+          in
+            if rest = "" then ()
+            else
+              (addError (tb, "expected-doctype-but-got-chars", "missing DOCTYPE");
+               setDocQuirks (tb, Quirks);
+               #mode tb := BeforeHtml;
+               processToken (tb, Tok.Characters rest))
+          end
+      | Tok.Comment s => insertCommentToDoc (tb, s)
+      | Tok.Doctype {name, publicId, systemId, forceQuirks} =>
+          let
+            val did = allocNode (tb, AE_Doctype {name = name, publicId = publicId, systemId = systemId})
+          in
+            appendChild (tb, #docId tb, did);
+            setDocQuirks (tb, doctypeQuirks (name, publicId, systemId, forceQuirks));
+            #mode tb := BeforeHtml
+          end
+      | _ =>
+          (addError (tb, "expected-doctype-but-got-other", "missing DOCTYPE");
+           setDocQuirks (tb, Quirks);
+           #mode tb := BeforeHtml;
+           processToken (tb, tok))
+
+  and beforeHtml (tb : tree_builder, tok : Tok.token) : unit =
+    let
+      fun anythingElse t =
+        (ignore (insertElement (tb, HtmlNs, "html", []));
+         #mode tb := BeforeHead;
+         processToken (tb, t))
+    in
+      case tok of
+          Tok.Doctype _ => addError (tb, "unexpected-doctype", "unexpected DOCTYPE")
+        | Tok.Comment s => insertCommentToDoc (tb, s)
+        | Tok.Characters s =>
+            let val (_, rest) = splitWs s
+            in if rest = "" then () else anythingElse (Tok.Characters rest) end
+        | Tok.StartTag {name = "html", attributes, ...} =>
+            (ignore (insertElement (tb, HtmlNs, "html", attributes)); #mode tb := BeforeHead)
+        | Tok.EndTag {name, ...} =>
+            if name = "head" orelse name = "body" orelse name = "html" orelse name = "br" then anythingElse tok
+            else addError (tb, "unexpected-end-tag", "unexpected end tag before <html>")
+        | _ => anythingElse tok
+    end
+
+  and beforeHead (tb : tree_builder, tok : Tok.token) : unit =
+    let
+      fun anythingElse t =
+        let val hid = insertElement (tb, HtmlNs, "head", [])
+        in #headId tb := SOME hid; #mode tb := InHead; processToken (tb, t) end
+    in
+      case tok of
+          Tok.Characters s =>
+            let val (_, rest) = splitWs s
+            in if rest = "" then () else anythingElse (Tok.Characters rest) end
+        | Tok.Comment s => insertComment (tb, s)
+        | Tok.Doctype _ => addError (tb, "unexpected-doctype", "unexpected DOCTYPE")
+        | Tok.StartTag {name = "html", ...} => inBody (tb, tok)
+        | Tok.StartTag {name = "head", attributes, ...} =>
+            let val hid = insertElement (tb, HtmlNs, "head", attributes)
+            in #headId tb := SOME hid; #mode tb := InHead end
+        | Tok.EndTag {name, ...} =>
+            if name = "head" orelse name = "body" orelse name = "html" orelse name = "br" then anythingElse tok
+            else addError (tb, "unexpected-end-tag", "unexpected end tag before <head>")
+        | _ => anythingElse tok
+    end
+
+  and inHead (tb : tree_builder, tok : Tok.token) : unit =
+    let
+      fun anythingElse t =
+        (ignore (popElement tb); #mode tb := AfterHead; processToken (tb, t))
+    in
+      case tok of
+          Tok.Characters s =>
+            let val (ws, rest) = splitWs s
+            in insertText (tb, ws); if rest = "" then () else anythingElse (Tok.Characters rest) end
+        | Tok.Comment s => insertComment (tb, s)
+        | Tok.Doctype _ => addError (tb, "unexpected-doctype", "unexpected DOCTYPE")
+        | Tok.StartTag {name, attributes, ...} =>
+            (case name of
+                 "html" => inBody (tb, tok)
+               | "base" => (ignore (insertElement (tb, HtmlNs, name, attributes)); ignore (popElement tb))
+               | "basefont" => (ignore (insertElement (tb, HtmlNs, name, attributes)); ignore (popElement tb))
+               | "bgsound" => (ignore (insertElement (tb, HtmlNs, name, attributes)); ignore (popElement tb))
+               | "link" => (ignore (insertElement (tb, HtmlNs, name, attributes)); ignore (popElement tb))
+               | "meta" =>
+                   (ignore (insertElement (tb, HtmlNs, "meta", attributes));
+                    ignore (popElement tb);
+                    metaEncoding (tb, attributes))
+               | "title" => genericText (tb, "title", attributes, Tok.RcdataState)
+               | "noscript" =>
+                   if HtmlConfig.scriptingOf (#cfg tb) then genericText (tb, "noscript", attributes, Tok.RawtextState)
+                   else (ignore (insertElement (tb, HtmlNs, "noscript", attributes)); #mode tb := InHeadNoscript)
+               | "noframes" => genericText (tb, name, attributes, Tok.RawtextState)
+               | "style" => genericText (tb, name, attributes, Tok.RawtextState)
+               | "script" => genericText (tb, "script", attributes, Tok.ScriptDataState)
+               | "template" => templateStartTag (tb, attributes)
+               | "head" => addError (tb, "unexpected-start-tag", "unexpected <head>")
+               | _ => anythingElse tok)
+        | Tok.EndTag {name, ...} =>
+            (case name of
+                 "head" => (ignore (popElement tb); #mode tb := AfterHead)
+               | "body" => anythingElse tok
+               | "html" => anythingElse tok
+               | "br" => anythingElse tok
+               | "template" => templateEndTag tb
+               | _ => addError (tb, "unexpected-end-tag", "unexpected end tag in <head>"))
+        | Tok.Eof => anythingElse tok
+    end
+
+  and inHeadNoscript (tb : tree_builder, tok : Tok.token) : unit =
+    let
+      fun anythingElse t =
+        (addError (tb, "unexpected-token-in-head-noscript", "unexpected token in <noscript>");
+         ignore (popElement tb);
+         #mode tb := InHead;
+         processToken (tb, t))
+    in
+      case tok of
+          Tok.Doctype _ => addError (tb, "unexpected-doctype", "unexpected DOCTYPE")
+        | Tok.StartTag {name = "html", ...} => inBody (tb, tok)
+        | Tok.EndTag {name = "noscript", ...} => (ignore (popElement tb); #mode tb := InHead)
+        | Tok.Characters s =>
+            let val (ws, rest) = splitWs s
+            in inHead (tb, Tok.Characters ws); if rest = "" then () else anythingElse (Tok.Characters rest) end
+        | Tok.Comment _ => inHead (tb, tok)
+        | Tok.StartTag {name, ...} =>
+            if List.exists (fn s => s = name) ["basefont", "bgsound", "link", "meta", "noframes", "style"] then inHead (tb, tok)
+            else if name = "head" orelse name = "noscript" then addError (tb, "unexpected-start-tag", "unexpected <" ^ name ^ ">")
+            else anythingElse tok
+        | Tok.EndTag {name = "br", ...} => anythingElse tok
+        | Tok.EndTag _ => addError (tb, "unexpected-end-tag", "unexpected end tag in <noscript>")
+        | Tok.Eof => anythingElse tok
+    end
+
+  and afterHead (tb : tree_builder, tok : Tok.token) : unit =
+    let
+      fun anythingElse t =
+        (ignore (insertElement (tb, HtmlNs, "body", [])); #mode tb := InBody; processToken (tb, t))
+    in
+      case tok of
+          Tok.Characters s =>
+            let val (ws, rest) = splitWs s
+            in insertText (tb, ws); if rest = "" then () else anythingElse (Tok.Characters rest) end
+        | Tok.Comment s => insertComment (tb, s)
+        | Tok.Doctype _ => addError (tb, "unexpected-doctype", "unexpected DOCTYPE")
+        | Tok.StartTag {name, attributes, ...} =>
+            if name = "html" then inBody (tb, tok)
+            else if name = "body" then
+              (ignore (insertElement (tb, HtmlNs, "body", attributes)); #framesetOk tb := false; #mode tb := InBody)
+            else if name = "frameset" then
+              (ignore (insertElement (tb, HtmlNs, "frameset", attributes)); #mode tb := InFrameset)
+            else if List.exists (fn s => s = name)
+                      ["base", "basefont", "bgsound", "link", "meta", "noframes", "script", "style", "template", "title"] then
+              (addError (tb, "unexpected-start-tag", "<" ^ name ^ "> after </head>");
+               case !(#headId tb) of
+                   SOME hid =>
+                     (#openStack tb := hid :: !(#openStack tb);
+                      inHead (tb, tok);
+                      removeFromStack (tb, hid))
+                 | NONE => inHead (tb, tok))
+            else if name = "head" then addError (tb, "unexpected-start-tag", "unexpected <head>")
+            else anythingElse tok
+        | Tok.EndTag {name, ...} =>
+            if name = "template" then inHead (tb, tok)
+            else if name = "body" orelse name = "html" orelse name = "br" then anythingElse tok
+            else addError (tb, "unexpected-end-tag", "unexpected end tag after </head>")
+        | Tok.Eof => anythingElse tok
+    end
+
+  and inBody (tb : tree_builder, tok : Tok.token) : unit =
+    case tok of
+        Tok.Characters s0 =>
+          let val s = dropNulls (tb, s0)
+          in
+            if s = "" then ()
+            else
+              (reconstructActiveFormattingElements tb;
+               insertText (tb, s);
+               if isAllWhitespace s then () else #framesetOk tb := false)
+          end
+      | Tok.Comment s => insertComment (tb, s)
+      | Tok.Doctype _ => addError (tb, "unexpected-doctype", "unexpected DOCTYPE")
+      | Tok.Eof =>
+          if not (List.null (!(#templateModes tb))) then inTemplate (tb, tok) else ()
+      | Tok.StartTag {name, attributes, selfClosing} => inBodyStart (tb, tok, name, attributes, selfClosing)
+      | Tok.EndTag {name, ...} =>
+          (case name of
+               "template" => inHead (tb, tok)
+             | "body" =>
+                 if not (hasElementInScope (tb, "body", HtmlNs)) then
+                   addError (tb, "unexpected-end-tag", "unexpected </body>")
+                 else #mode tb := AfterBody
+             | "html" =>
+                 if not (hasElementInScope (tb, "body", HtmlNs)) then
+                   addError (tb, "unexpected-end-tag", "unexpected </html>")
+                 else (#mode tb := AfterBody; processToken (tb, tok))
+             | "p" =>
+                 if hasElementInButtonScope (tb, "p") then closePElement tb
                  else
-                   (addError (tb, "unexpected-end-tag-in-body", "unexpected </p>");
+                   (addError (tb, "unexpected-end-tag", "unexpected </p>");
                     ignore (insertElement (tb, HtmlNs, "p", []));
                     closePElement tb)
-             | HtmlStream.EndTag {name, ...} =>
-                 if elementNs (tb, currentElement tb) <> HtmlNs then
-                   (* §13.2.6.5 any other end tag in foreign content *)
-                   let
-                     fun loop [] = ()
-                       | loop (id :: rest) =
-                           if isContextNode (tb, id) then ()
-                           else if elementNs (tb, id) = HtmlNs then htmlEndTag (tb, name)
-                           else if HtmlTables.lowerStr (elementTag (tb, id)) = name then popUntilId (tb, id)
-                           else loop rest
-                   in
-                     loop (!(#openStack tb))
-                   end
-                 else htmlEndTag (tb, name)
-             | _ => ())
+             | _ => htmlEndTag (tb, name))
 
-      | TextMode =>
-          (case tok of
-               HtmlStream.Characters s => insertText (tb, s)
-             | HtmlStream.EndTag _ =>
-                 (ignore (popElement tb); #mode tb := !(#origMode tb))
-             | _ =>
-                 (ignore (popElement tb); #mode tb := !(#origMode tb); processToken (tb, tok)))
+  and inBodyStart (tb : tree_builder, tok : Tok.token, name : string, attributes : Tok.raw_attr list, selfClosing : bool) : unit =
+    let
+      fun closeP () = if hasElementInButtonScope (tb, "p") then closePElement tb else ()
+      fun insert n = insertElement (tb, HtmlNs, n, attributes)
+      fun insertVoid n = (ignore (insert n); ignore (popElement tb))
+      fun isClosePBlock n =
+        List.exists (fn s => s = n)
+          ["address", "article", "aside", "blockquote", "center", "details", "dialog",
+           "dir", "div", "dl", "fieldset", "figcaption", "figure", "footer", "header",
+           "hgroup", "main", "menu", "nav", "ol", "p", "search", "section", "summary", "ul"]
+      fun inSelectScope () = hasElementInScope (tb, "select", HtmlNs)
+      fun stackLength () = List.length (List.filter (fn id => not (isContextNode (tb, id))) (!(#openStack tb)))
+      fun secondIsBody () =
+        case List.rev (List.filter (fn id => not (isContextNode (tb, id))) (!(#openStack tb))) of
+            _ :: second :: _ => isHtmlEl (tb, second, "body")
+          | _ => false
+    in
+      if name = "html" then
+        (addError (tb, "unexpected-start-tag", "unexpected <html>");
+         if hasTemplateOnStack tb then () else mergeHtmlAttrs (tb, attributes))
+      else if List.exists (fn s => s = name)
+                ["base", "basefont", "bgsound", "link", "meta", "noframes", "script", "style", "template", "title"] then
+        inHead (tb, tok)
+      else if name = "body" then
+        (addError (tb, "unexpected-start-tag", "unexpected <body>");
+         if stackLength () < 2 orelse not (secondIsBody ()) orelse hasTemplateOnStack tb then ()
+         else (#framesetOk tb := false; mergeBodyAttrs (tb, attributes)))
+      else if name = "frameset" then
+        (addError (tb, "unexpected-start-tag", "unexpected <frameset>");
+         if stackLength () < 2 orelse not (secondIsBody ()) orelse not (!(#framesetOk tb)) then ()
+         else
+           let
+             val stack = List.filter (fn id => not (isContextNode (tb, id))) (!(#openStack tb))
+             val bodyId = List.nth (List.rev stack, 1)
+             val () = case findParent (tb, bodyId) of SOME p => removeChild (tb, p, bodyId) | NONE => ()
+             fun popToRoot () =
+               case !(#openStack tb) of
+                   [_] => ()
+                 | id :: _ => if isContextNode (tb, id) then () else (ignore (popElement tb); popToRoot ())
+                 | [] => ()
+           in
+             popToRoot ();
+             ignore (insert "frameset");
+             #mode tb := InFrameset
+           end)
+      else if isClosePBlock name then
+        (closeP (); ignore (insert name))
+      else if isHeadingTag name then
+        (closeP ();
+         if isHeadingTag (elementTag (tb, currentElement tb)) andalso elementNs (tb, currentElement tb) = HtmlNs
+            andalso not (isContextNode (tb, currentElement tb)) then
+           (addError (tb, "nested-heading", "heading inside heading"); ignore (popElement tb))
+         else ();
+         ignore (insert name))
+      else if name = "pre" orelse name = "listing" then
+        (closeP (); ignore (insert name); #skipNextNewline tb := true; #framesetOk tb := false)
+      else if name = "form" then
+        if Option.isSome (!(#formId tb)) andalso not (hasTemplateOnStack tb) then
+          addError (tb, "unexpected-start-tag", "nested <form> ignored")
+        else
+          (closeP ();
+           let val fid = insert "form"
+           in if hasTemplateOnStack tb then () else #formId tb := SOME fid end)
+      else if name = "li" then
+        (#framesetOk tb := false; closeListItems (tb, ["li"]); closeP (); ignore (insert "li"))
+      else if name = "dd" orelse name = "dt" then
+        (#framesetOk tb := false; closeListItems (tb, ["dd", "dt"]); closeP (); ignore (insert name))
+      else if name = "plaintext" then
+        (closeP (); ignore (insert "plaintext"); #pendingSwitch tb := SOME Tok.PlaintextState)
+      else if name = "button" then
+        ((if hasElementInScope (tb, "button", HtmlNs) then
+            (addError (tb, "unexpected-start-tag", "nested <button>");
+             generateImpliedEndTags (tb, NONE);
+             popUntil (tb, "button", HtmlNs))
+          else ());
+         reconstructActiveFormattingElements tb;
+         ignore (insert "button");
+         #framesetOk tb := false)
+      else if name = "a" then
+        ((case findFormattingElement (tb, "a") of
+              SOME (aid, _) =>
+                (addError (tb, "unexpected-start-tag-implies-end-tag", "nested <a>");
+                 adoptionAgency (tb, "a");
+                 removeFormattingElement (tb, aid);
+                 removeFromStack (tb, aid))
+            | NONE => ());
+         reconstructActiveFormattingElements tb;
+         let val eid = insert "a" in pushActiveFormatting (tb, eid, attributes) end)
+      else if name = "nobr" then
+        (reconstructActiveFormattingElements tb;
+         if hasElementInScope (tb, "nobr", HtmlNs) then
+           (addError (tb, "unexpected-start-tag-implies-end-tag", "nested <nobr>");
+            adoptionAgency (tb, "nobr");
+            reconstructActiveFormattingElements tb)
+         else ();
+         let val eid = insert "nobr" in pushActiveFormatting (tb, eid, attributes) end)
+      else if isFormattingTag name then
+        (reconstructActiveFormattingElements tb;
+         let val eid = insert name in pushActiveFormatting (tb, eid, attributes) end)
+      else if name = "applet" orelse name = "marquee" orelse name = "object" then
+        (reconstructActiveFormattingElements tb;
+         ignore (insert name);
+         pushMarker tb;
+         #framesetOk tb := false)
+      else if name = "table" then
+        ((if docQuirks tb <> Quirks then closeP () else ());
+         ignore (insert "table");
+         #framesetOk tb := false;
+         #mode tb := InTable)
+      else if name = "area" orelse name = "br" orelse name = "embed" orelse name = "img"
+              orelse name = "keygen" orelse name = "wbr" then
+        (reconstructActiveFormattingElements tb; insertVoid name; #framesetOk tb := false)
+      else if name = "input" then
+        if contextTag tb = SOME "select" then
+          addError (tb, "unexpected-start-tag", "<input> in a select fragment")
+        else
+          ((if inSelectScope () then
+              (addError (tb, "unexpected-start-tag", "<input> closes <select>");
+               popUntil (tb, "select", HtmlNs))
+            else ());
+           reconstructActiveFormattingElements tb;
+           insertVoid "input";
+           case attrValue (attributes, "type") of
+               SOME t => if HtmlTables.lowerStr t = "hidden" then () else #framesetOk tb := false
+             | NONE => #framesetOk tb := false)
+      else if name = "param" orelse name = "source" orelse name = "track" then
+        insertVoid name
+      else if name = "hr" then
+        (closeP ();
+         (if inSelectScope () then
+            (generateImpliedEndTags (tb, NONE);
+             if hasElementInScope (tb, "option", HtmlNs) orelse hasElementInScope (tb, "optgroup", HtmlNs) then
+               addError (tb, "unexpected-start-tag", "<hr> inside an open option")
+             else ())
+          else ());
+         insertVoid "hr";
+         #framesetOk tb := false)
+      else if name = "image" then
+        (addError (tb, "unexpected-start-tag", "<image> treated as <img>");
+         inBodyStart (tb, Tok.StartTag {name = "img", attributes = attributes, selfClosing = selfClosing},
+                      "img", attributes, selfClosing))
+      else if name = "textarea" then
+        (ignore (insert "textarea");
+         #skipNextNewline tb := true;
+         #pendingSwitch tb := SOME Tok.RcdataState;
+         #origMode tb := !(#mode tb);
+         #framesetOk tb := false;
+         #mode tb := TextMode)
+      else if name = "xmp" then
+        (closeP ();
+         reconstructActiveFormattingElements tb;
+         #framesetOk tb := false;
+         genericText (tb, "xmp", attributes, Tok.RawtextState))
+      else if name = "iframe" then
+        (#framesetOk tb := false; genericText (tb, "iframe", attributes, Tok.RawtextState))
+      else if name = "noembed" orelse (name = "noscript" andalso HtmlConfig.scriptingOf (#cfg tb)) then
+        genericText (tb, name, attributes, Tok.RawtextState)
+      else if name = "select" then
+        if contextTag tb = SOME "select" then
+          addError (tb, "unexpected-start-tag", "<select> in a select fragment")
+        else if inSelectScope () then
+          (addError (tb, "unexpected-start-tag", "nested <select>");
+           popUntil (tb, "select", HtmlNs))
+        else
+          (reconstructActiveFormattingElements tb;
+           ignore (insert "select");
+           #framesetOk tb := false)
+      else if name = "option" then
+        ((if inSelectScope () then
+            (generateImpliedEndTags (tb, SOME "optgroup");
+             if hasElementInScope (tb, "option", HtmlNs) then
+               addError (tb, "unexpected-start-tag", "<option> inside an open option")
+             else ())
+          else if currentIs (tb, "option") then ignore (popElement tb)
+          else ());
+         reconstructActiveFormattingElements tb;
+         ignore (insert "option"))
+      else if name = "optgroup" then
+        ((if inSelectScope () then
+            (generateImpliedEndTags (tb, NONE);
+             if hasElementInScope (tb, "option", HtmlNs) orelse hasElementInScope (tb, "optgroup", HtmlNs) then
+               addError (tb, "unexpected-start-tag", "<optgroup> inside an open option or optgroup")
+             else ())
+          else if currentIs (tb, "option") then ignore (popElement tb)
+          else ());
+         reconstructActiveFormattingElements tb;
+         ignore (insert "optgroup"))
+      else if name = "rb" orelse name = "rtc" then
+        ((if hasElementInScope (tb, "ruby", HtmlNs) then
+            (generateImpliedEndTags (tb, NONE);
+             if currentIs (tb, "ruby") then () else addError (tb, "unexpected-start-tag", "<" ^ name ^ "> outside <ruby>"))
+          else ());
+         ignore (insert name))
+      else if name = "rp" orelse name = "rt" then
+        ((if hasElementInScope (tb, "ruby", HtmlNs) then
+            (generateImpliedEndTags (tb, SOME "rtc");
+             if currentIs (tb, "rtc") orelse currentIs (tb, "ruby") then ()
+             else addError (tb, "unexpected-start-tag", "<" ^ name ^ "> outside <ruby>"))
+          else ());
+         ignore (insert name))
+      else if name = "math" then
+        (reconstructActiveFormattingElements tb; insertForeign (tb, MathMlNs, "math", attributes, selfClosing))
+      else if name = "svg" then
+        (reconstructActiveFormattingElements tb; insertForeign (tb, SvgNs, "svg", attributes, selfClosing))
+      else if List.exists (fn s => s = name)
+                ["caption", "col", "colgroup", "frame", "head", "tbody", "td", "tfoot", "th", "thead", "tr"] then
+        addError (tb, "unexpected-start-tag", "unexpected <" ^ name ^ "> in body")
+      else
+        (reconstructActiveFormattingElements tb; ignore (insert name))
+    end
 
-      | InTable =>
-          (case tok of
-               HtmlStream.Characters s =>
-                 if isAllWhitespace s then insertText (tb, s)
-                 else
-                   (#pendingTableText tb := [s];
-                    #origMode tb := InTable;
-                    #mode tb := InTableText)
-             | HtmlStream.Comment s => insertComment (tb, s)
-             | HtmlStream.StartTag {name = "caption", attributes, ...} =>
-                 (clearStackToTableContext tb;
-                  pushMarker tb;
-                  ignore (insertElement (tb, HtmlNs, "caption", attributes));
-                  #mode tb := InCaption)
-             | HtmlStream.StartTag {name = "colgroup", attributes, ...} =>
-                 (clearStackToTableContext tb;
-                  ignore (insertElement (tb, HtmlNs, "colgroup", attributes));
-                  #mode tb := InColumnGroup)
-             | HtmlStream.StartTag {name = "col", ...} =>
-                 (clearStackToTableContext tb;
-                  ignore (insertElement (tb, HtmlNs, "colgroup", []));
-                  #mode tb := InColumnGroup;
-                  processToken (tb, tok))
-             | HtmlStream.StartTag {name = "table", ...} =>
-                 (addError (tb, "unexpected-table-in-table", "nested <table>");
-                  if hasElementInTableScope (tb, "table") then
-                    (popUntil (tb, "table", HtmlNs); resetInsertionMode tb; processToken (tb, tok))
-                  else ())
-             | HtmlStream.StartTag {name = "style", attributes, ...} =>
-                 ignore (insertElement (tb, HtmlNs, "style", attributes))
-             | HtmlStream.StartTag {name = "script", attributes, ...} =>
-                 ignore (insertElement (tb, HtmlNs, "script", attributes))
-             | HtmlStream.StartTag {name = "template", attributes, ...} =>
-                 (ignore (insertElement (tb, HtmlNs, "template", attributes));
-                  pushMarker tb;
-                  #templateModes tb := InTemplate :: !(#templateModes tb);
-                  #mode tb := InTemplate)
-             | HtmlStream.StartTag {name = "input", attributes, ...} =>
-                 if List.exists (fn ({name = n, value = v} : HtmlStream.raw_attr) =>
-                                    n = "type" andalso HtmlTables.lowerStr v = "hidden") attributes then
-                   (addError (tb, "unexpected-hidden-input-in-table", "hidden <input> in table");
-                    ignore (insertElement (tb, HtmlNs, "input", attributes));
-                    ignore (popElement tb))
-                 else
-                   let val saved = !(#mode tb)
-                   in
-                     #fosterParenting tb := true;
-                     #mode tb := InBody;
-                     processToken (tb, tok);
-                     #fosterParenting tb := false;
-                     if !(#mode tb) = InBody then #mode tb := saved else ()
-                   end
-             | HtmlStream.StartTag {name = "form", attributes, ...} =>
-                 (case (if hasTemplateOnStack tb then SOME 0 else Option.map (fn _ => 0) (!(#formId tb))) of
-                      SOME _ => addError (tb, "unexpected-form-in-table", "unexpected <form> in table")
-                    | NONE =>
-                        let
-                          val fid = insertElement (tb, HtmlNs, "form", attributes)
-                        in
-                          #formId tb := SOME fid;
-                          ignore (popElement tb)
-                        end)
-             | HtmlStream.StartTag {name, attributes, ...} =>
-                 if name = "tbody" orelse name = "thead" orelse name = "tfoot" then
+  and textMode (tb : tree_builder, tok : Tok.token) : unit =
+    case tok of
+        Tok.Characters s => insertText (tb, s)
+      | Tok.Eof =>
+          (addError (tb, "eof-in-element", "end of file in raw text");
+           ignore (popElement tb);
+           #mode tb := !(#origMode tb);
+           processToken (tb, tok))
+      | Tok.EndTag _ => (ignore (popElement tb); #mode tb := !(#origMode tb))
+      | _ => (ignore (popElement tb); #mode tb := !(#origMode tb); processToken (tb, tok))
+
+  and inTable (tb : tree_builder, tok : Tok.token) : unit =
+    let
+      fun anythingElse () =
+        (addError (tb, "unexpected-token-in-table", "token foster-parented out of <table>");
+         #fosterParenting tb := true;
+         inBody (tb, tok);
+         #fosterParenting tb := false)
+      fun currentIsTableish () =
+        case !(#openStack tb) of
+            id :: _ =>
+              not (isContextNode (tb, id)) andalso elementNs (tb, id) = HtmlNs andalso
+              List.exists (fn s => s = elementTag (tb, id)) ["table", "tbody", "template", "tfoot", "thead", "tr"]
+          | [] => false
+    in
+      case tok of
+          Tok.Characters _ =>
+            if currentIsTableish () then
+              (#pendingTableText tb := [];
+               #origMode tb := !(#mode tb);
+               #mode tb := InTableText;
+               processToken (tb, tok))
+            else anythingElse ()
+        | Tok.Comment s => insertComment (tb, s)
+        | Tok.Doctype _ => addError (tb, "unexpected-doctype", "unexpected DOCTYPE")
+        | Tok.StartTag {name, attributes, ...} =>
+            (case name of
+                 "caption" =>
+                   (clearStackToTableContext tb; pushMarker tb;
+                    ignore (insertElement (tb, HtmlNs, "caption", attributes)); #mode tb := InCaption)
+               | "colgroup" =>
                    (clearStackToTableContext tb;
-                    ignore (insertElement (tb, HtmlNs, name, attributes));
-                    #mode tb := InTableBody)
-                 else if name = "tr" then
-                   (clearStackToTableContext tb;
-                    ignore (insertElement (tb, HtmlNs, "tbody", []));
-                    #mode tb := InTableBody;
-                    processToken (tb, tok))
-                 else if name = "td" orelse name = "th" then
-                   (clearStackToTableContext tb;
-                    ignore (insertElement (tb, HtmlNs, "tbody", []));
-                    #mode tb := InTableBody;
-                    processToken (tb, tok))
-                 else
-                   (* Foster parenting *)
-                   let val saved = !(#mode tb)
-                   in
-                     #fosterParenting tb := true;
-                     #mode tb := InBody;
-                     processToken (tb, tok);
-                     #fosterParenting tb := false;
-                     if !(#mode tb) = InBody then #mode tb := saved else ()
-                   end
-             | HtmlStream.EndTag {name = "table", ...} =>
-                 if hasElementInTableScope (tb, "table") then
-                   (popUntil (tb, "table", HtmlNs); resetInsertionMode tb)
-                 else addError (tb, "unexpected-end-tag-in-table", "unexpected </table>")
-             | HtmlStream.EndTag {name, ...} =>
-                 if name = "body" orelse name = "caption" orelse name = "col" orelse name = "colgroup"
-                    orelse name = "html" orelse name = "tbody" orelse name = "td" orelse name = "tfoot"
-                    orelse name = "th" orelse name = "thead" orelse name = "tr" then
-                   addError (tb, "unexpected-end-tag-in-table", "unexpected </" ^ name ^ "> in table")
-                 else
-                   (#fosterParenting tb := true;
-                    #mode tb := InBody;
-                    processToken (tb, tok);
-                    #fosterParenting tb := false;
-                    if !(#mode tb) = InBody then #mode tb := InTable else ())
-             | _ =>
-                 (#fosterParenting tb := true;
-                  #mode tb := InBody;
-                  processToken (tb, tok);
-                  #fosterParenting tb := false;
-                  if !(#mode tb) = InBody then #mode tb := InTable else ()))
+                    ignore (insertElement (tb, HtmlNs, "colgroup", attributes)); #mode tb := InColumnGroup)
+               | "col" =>
+                   (clearStackToTableContext tb; ignore (insertElement (tb, HtmlNs, "colgroup", []));
+                    #mode tb := InColumnGroup; processToken (tb, tok))
+               | "tbody" => (clearStackToTableContext tb; ignore (insertElement (tb, HtmlNs, name, attributes)); #mode tb := InTableBody)
+               | "tfoot" => (clearStackToTableContext tb; ignore (insertElement (tb, HtmlNs, name, attributes)); #mode tb := InTableBody)
+               | "thead" => (clearStackToTableContext tb; ignore (insertElement (tb, HtmlNs, name, attributes)); #mode tb := InTableBody)
+               | "td" => (clearStackToTableContext tb; ignore (insertElement (tb, HtmlNs, "tbody", [])); #mode tb := InTableBody; processToken (tb, tok))
+               | "th" => (clearStackToTableContext tb; ignore (insertElement (tb, HtmlNs, "tbody", [])); #mode tb := InTableBody; processToken (tb, tok))
+               | "tr" => (clearStackToTableContext tb; ignore (insertElement (tb, HtmlNs, "tbody", [])); #mode tb := InTableBody; processToken (tb, tok))
+               | "table" =>
+                   (addError (tb, "unexpected-start-tag", "nested <table>");
+                    if hasElementInTableScope (tb, "table") then
+                      (popUntil (tb, "table", HtmlNs); resetInsertionMode tb; processToken (tb, tok))
+                    else ())
+               | "style" => inHead (tb, tok)
+               | "script" => inHead (tb, tok)
+               | "template" => inHead (tb, tok)
+               | "input" =>
+                   (case attrValue (attributes, "type") of
+                        SOME t =>
+                          if HtmlTables.lowerStr t = "hidden" then
+                            (addError (tb, "unexpected-hidden-input-in-table", "hidden <input> in <table>");
+                             ignore (insertElement (tb, HtmlNs, "input", attributes));
+                             ignore (popElement tb))
+                          else anythingElse ()
+                      | NONE => anythingElse ())
+               | "form" =>
+                   (addError (tb, "unexpected-start-tag", "<form> in <table>");
+                    if hasTemplateOnStack tb orelse Option.isSome (!(#formId tb)) then ()
+                    else
+                      let val fid = insertElement (tb, HtmlNs, "form", attributes)
+                      in #formId tb := SOME fid; ignore (popElement tb) end)
+               | _ => anythingElse ())
+        | Tok.EndTag {name, ...} =>
+            if name = "table" then
+              if not (hasElementInTableScope (tb, "table")) then addError (tb, "unexpected-end-tag", "unexpected </table>")
+              else (popUntil (tb, "table", HtmlNs); resetInsertionMode tb)
+            else if List.exists (fn s => s = name)
+                      ["body", "caption", "col", "colgroup", "html", "tbody", "td", "tfoot", "th", "thead", "tr"] then
+              addError (tb, "unexpected-end-tag", "unexpected </" ^ name ^ "> in <table>")
+            else if name = "template" then inHead (tb, tok)
+            else anythingElse ()
+        | Tok.Eof => inBody (tb, tok)
+    end
 
-      | InTableText =>
-          (case tok of
-               HtmlStream.Characters s => #pendingTableText tb := s :: !(#pendingTableText tb)
-             | _ =>
-                 let
-                   val text = String.concat (List.rev (!(#pendingTableText tb)))
-                   val () = #pendingTableText tb := []
-                 in
-                   #mode tb := !(#origMode tb);
-                   if isAllWhitespace text then insertText (tb, text)
-                   else
-                     (* §13.2.6.4.10: non-whitespace table text is processed with
-                        the "in body" character rules under foster parenting. *)
-                     (#fosterParenting tb := true;
-                      reconstructActiveFormattingElements tb;
-                      insertText (tb, text);
-                      #fosterParenting tb := false);
-                   processToken (tb, tok)
-                 end)
-
-      | InCaption =>
-          (case tok of
-               HtmlStream.EndTag {name = "caption", ...} =>
-                 if hasElementInTableScope (tb, "caption") then
-                   (popUntil (tb, "caption", HtmlNs); clearActiveFormattingToMarker tb; #mode tb := InTable)
-                 else addError (tb, "unexpected-end-tag-in-caption", "unexpected </caption")
-             | HtmlStream.StartTag {name, ...} =>
-                 if name = "caption" orelse name = "col" orelse name = "colgroup"
-                    orelse name = "tbody" orelse name = "td" orelse name = "tfoot"
-                    orelse name = "th" orelse name = "thead" orelse name = "tr" then
-                   if hasElementInTableScope (tb, "caption") then
-                     (popUntil (tb, "caption", HtmlNs);
-                      clearActiveFormattingToMarker tb;
-                      #mode tb := InTable;
-                      processToken (tb, tok))
-                   else
-                     addError (tb, "unexpected-token-in-caption", "unexpected token in caption")
-                 else
-                   let val saved = !(#mode tb)
-                   in
-                     #mode tb := InBody;
-                     processToken (tb, tok);
-                     if !(#mode tb) = InBody then #mode tb := saved else ()
-                   end
-             | HtmlStream.EndTag {name = "table", ...} =>
-                 if hasElementInTableScope (tb, "caption") then
-                   (popUntil (tb, "caption", HtmlNs);
-                    clearActiveFormattingToMarker tb;
-                    #mode tb := InTable;
-                    processToken (tb, tok))
-                 else
-                   addError (tb, "unexpected-end-tag-in-caption", "unexpected </table> in caption")
-             | HtmlStream.EndTag {name, ...} =>
-                 if name = "body" orelse name = "col" orelse name = "colgroup"
-                    orelse name = "html" orelse name = "tbody" orelse name = "td"
-                    orelse name = "tfoot" orelse name = "th" orelse name = "thead"
-                    orelse name = "tr" then
-                   addError (tb, "unexpected-end-tag-in-caption", "unexpected end tag in caption: </" ^ name ^ ">")
-                 else
-                   let val saved = !(#mode tb)
-                   in
-                     #mode tb := InBody;
-                     processToken (tb, tok);
-                     if !(#mode tb) = InBody then #mode tb := saved else ()
-                   end
-             | _ =>
-                 let val saved = !(#mode tb)
-                 in
-                   #mode tb := InBody;
-                   processToken (tb, tok);
-                   if !(#mode tb) = InBody then #mode tb := saved else ()
-                 end)
-
-      | InColumnGroup =>
-          (case tok of
-               HtmlStream.Characters s =>
-                 if isAllWhitespace s then insertText (tb, s)
-                 else
-                   let
-                     val n = String.size s
-                     fun wsPrefix i =
-                       if i < n andalso (case String.sub (s, i) of
-                                             #" " => true | #"\t" => true | #"\n" => true
-                                           | #"\r" => true | #"\012" => true | _ => false)
-                       then wsPrefix (i + 1) else i
-                     val k = wsPrefix 0
-                   in
-                     insertText (tb, String.substring (s, 0, k));
-                     if elementTag (tb, currentElement tb) = "colgroup" andalso not (isContextNode (tb, currentElement tb)) then
-                       (ignore (popElement tb); #mode tb := InTable; processToken (tb, HtmlStream.Characters (String.extract (s, k, NONE))))
-                     else addError (tb, "unexpected-characters-in-column-group", "unexpected text in <colgroup>")
-                   end
-             | HtmlStream.Comment s => insertComment (tb, s)
-             | HtmlStream.StartTag {name = "col", attributes, ...} =>
-                 let val eid = insertElement (tb, HtmlNs, "col", attributes)
-                 in ignore (popElement tb) end
-             | HtmlStream.StartTag {name = "template", attributes, ...} =>
-                 (ignore (insertElement (tb, HtmlNs, "template", attributes));
-                  pushMarker tb;
-                  #templateModes tb := InTemplate :: !(#templateModes tb);
-                  #mode tb := InTemplate)
-             | HtmlStream.EndTag {name = "colgroup", ...} =>
-                 if elementTag (tb, currentElement tb) = "colgroup" andalso not (isContextNode (tb, currentElement tb)) then
-                   (ignore (popElement tb); #mode tb := InTable)
-                 else addError (tb, "unexpected-end-tag-in-column-group", "unexpected </colgroup>")
-             | HtmlStream.EndTag {name = "col", ...} =>
-                 addError (tb, "unexpected-end-tag-in-column-group", "unexpected </col>")
-             | HtmlStream.Eof => ()
-             | _ =>
-                 if elementTag (tb, currentElement tb) = "colgroup" andalso not (isContextNode (tb, currentElement tb)) then
-                   (ignore (popElement tb); #mode tb := InTable; processToken (tb, tok))
-                 else addError (tb, "unexpected-token-in-column-group", "unexpected token in <colgroup>"))
-
-      | InTableBody =>
-          (case tok of
-               HtmlStream.Characters s =>
-                 if isAllWhitespace s then insertText (tb, s)
-                 else
-                   (#pendingTableText tb := [s];
-                    #origMode tb := InTableBody;
-                    #mode tb := InTableText)
-             | HtmlStream.Comment s => insertComment (tb, s)
-             | HtmlStream.StartTag {name = "tr", attributes, ...} =>
-                 (clearStackToTableBodyContext tb;
-                  ignore (insertElement (tb, HtmlNs, "tr", attributes));
-                  #mode tb := InRow)
-             | HtmlStream.StartTag {name, ...} =>
-                 if name = "th" orelse name = "td" then
-                   (clearStackToTableBodyContext tb;
-                    ignore (insertElement (tb, HtmlNs, "tr", []));
-                    #mode tb := InRow;
-                    processToken (tb, tok))
-                 else if name = "caption" orelse name = "col" orelse name = "colgroup"
-                         orelse name = "tbody" orelse name = "tfoot" orelse name = "thead" then
-                   if hasElementInTableScope (tb, "tbody") orelse hasElementInTableScope (tb, "thead") orelse hasElementInTableScope (tb, "tfoot") then
-                     (clearStackToTableBodyContext tb;
-                      ignore (popElement tb);
-                      #mode tb := InTable;
-                      processToken (tb, tok))
-                   else
-                     addError (tb, "unexpected-table-subtag-in-table-body", "unexpected start tag in table body: <" ^ name ^ ">")
-                 else
-                   let val saved = !(#mode tb)
-                   in
-                     #mode tb := InTable;
-                     processToken (tb, tok);
-                     if !(#mode tb) = InTable then #mode tb := saved else ()
-                   end
-             | HtmlStream.EndTag {name, ...} =>
-                 if name = "tbody" orelse name = "thead" orelse name = "tfoot" then
-                   if hasElementInTableScope (tb, name) then
-                     (clearStackToTableBodyContext tb; ignore (popElement tb); #mode tb := InTable)
-                   else addError (tb, "unexpected-end-tag-in-table-body", "unexpected end tag")
-                 else if name = "table" then
-                   if hasElementInTableScope (tb, "tbody") orelse hasElementInTableScope (tb, "thead") orelse hasElementInTableScope (tb, "tfoot") then
-                     (clearStackToTableBodyContext tb; ignore (popElement tb); #mode tb := InTable; processToken (tb, tok))
-                   else addError (tb, "unexpected-end-tag-in-table-body", "unexpected end tag")
-                 else if name = "body" orelse name = "caption" orelse name = "col" orelse name = "colgroup"
-                         orelse name = "html" orelse name = "td" orelse name = "th" orelse name = "tr" then
-                   addError (tb, "unexpected-end-tag-in-table-body", "unexpected end tag")
-                 else
-                   let val saved = !(#mode tb)
-                   in
-                     #mode tb := InTable;
-                     processToken (tb, tok);
-                     if !(#mode tb) = InTable then #mode tb := saved else ()
-                   end
-             | _ =>
-                 let val saved = !(#mode tb)
-                 in
-                   #mode tb := InTable;
-                   processToken (tb, tok);
-                   if !(#mode tb) = InTable then #mode tb := saved else ()
-                 end)
-
-      | InRow =>
+  and inTableText (tb : tree_builder, tok : Tok.token) : unit =
+    case tok of
+        Tok.Characters s0 =>
+          let val s = dropNulls (tb, s0)
+          in if s = "" then () else #pendingTableText tb := s :: !(#pendingTableText tb) end
+      | _ =>
           let
-            (* clear the stack back to a table row context *)
-            fun clearToRow () =
-              case !(#openStack tb) of
-                  id :: _ =>
-                    if isContextNode (tb, id) then ()
-                    else
-                      (case elementTag (tb, id) of
-                           "tr" => () | "template" => () | "html" => ()
-                         | _ => (case popElement tb of NONE => () | SOME _ => clearToRow ()))
-                | [] => ()
-            fun closeRow () =
-              (clearToRow ();
-               (if elementTag (tb, currentElement tb) = "tr" andalso not (isContextNode (tb, currentElement tb))
-                then ignore (popElement tb) else ());
-               #mode tb := InTableBody)
-            fun asInTable () =
-              let val saved = !(#mode tb)
-              in
-                #mode tb := InTable;
-                processToken (tb, tok);
-                if !(#mode tb) = InTable then #mode tb := saved else ()
-              end
+            val text = String.concat (List.rev (!(#pendingTableText tb)))
+            val () = #pendingTableText tb := []
           in
-            case tok of
-                HtmlStream.Characters s =>
-                  if isAllWhitespace s then insertText (tb, s)
-                  else
-                    (#pendingTableText tb := [s];
-                     #origMode tb := InRow;
-                     #mode tb := InTableText)
-              | HtmlStream.Comment s => insertComment (tb, s)
-              | HtmlStream.StartTag {name, attributes, ...} =>
-                  if name = "th" orelse name = "td" then
-                    (clearToRow ();
-                     ignore (insertElement (tb, HtmlNs, name, attributes));
-                     #mode tb := InCell;
-                     pushMarker tb)
-                  else if name = "caption" orelse name = "col" orelse name = "colgroup"
-                          orelse name = "tbody" orelse name = "tfoot" orelse name = "thead"
-                          orelse name = "tr" then
-                    if hasElementInTableScope (tb, "tr") then
-                      (closeRow (); processToken (tb, tok))
-                    else
-                      addError (tb, "unexpected-table-subtag-in-row", "unexpected <" ^ name ^ "> in row")
-                  else asInTable ()
-              | HtmlStream.EndTag {name = "tr", ...} =>
-                  if hasElementInTableScope (tb, "tr") then closeRow ()
-                  else addError (tb, "unexpected-end-tag-in-row", "unexpected </tr>")
-              | HtmlStream.EndTag {name = "table", ...} =>
-                  if hasElementInTableScope (tb, "tr") then (closeRow (); processToken (tb, tok))
-                  else addError (tb, "unexpected-end-tag-in-row", "unexpected </table>")
-              | HtmlStream.EndTag {name, ...} =>
-                  if name = "tbody" orelse name = "tfoot" orelse name = "thead" then
-                    if not (hasElementInTableScope (tb, name)) then
-                      addError (tb, "unexpected-end-tag-in-row", "unexpected </" ^ name ^ ">")
-                    else if not (hasElementInTableScope (tb, "tr")) then ()
-                    else (closeRow (); processToken (tb, tok))
-                  else if name = "body" orelse name = "caption" orelse name = "col" orelse name = "colgroup"
-                          orelse name = "html" orelse name = "td" orelse name = "th" then
-                    addError (tb, "unexpected-end-tag-in-row", "unexpected </" ^ name ^ ">")
-                  else asInTable ()
-              | _ => asInTable ()
+            (if text = "" then ()
+             else if isAllWhitespace text then insertText (tb, text)
+             else
+               (addError (tb, "unexpected-character-in-table", "text foster-parented out of <table>");
+                #fosterParenting tb := true;
+                inBody (tb, Tok.Characters text);
+                #fosterParenting tb := false));
+            #mode tb := !(#origMode tb);
+            processToken (tb, tok)
           end
 
-      | InCell =>
-          (case tok of
-               HtmlStream.StartTag {name, ...} =>
-                 if name = "caption" orelse name = "col" orelse name = "colgroup"
-                    orelse name = "tbody" orelse name = "td" orelse name = "tfoot"
-                    orelse name = "th" orelse name = "thead" orelse name = "tr" then
-                   if (hasElementInTableScope (tb, "td") orelse hasElementInTableScope (tb, "th")) then
-                     (generateImpliedEndTags (tb, NONE);
-                      if hasElementInTableScope (tb, "td") then popUntil (tb, "td", HtmlNs)
-                      else popUntil (tb, "th", HtmlNs);
-                      clearActiveFormattingToMarker tb;
-                      #mode tb := InRow;
-                      processToken (tb, tok))
-                   else
-                     addError (tb, "unexpected-table-element-in-cell", "unexpected start tag in cell: <" ^ name ^ ">")
-                 else
-                   let
-                     val oldMode = !(#mode tb)
-                     val () = #mode tb := InBody
-                     val () = processToken (tb, tok)
-                   in
-                     if !(#mode tb) = InBody then #mode tb := oldMode else ()
-                   end
-             | HtmlStream.EndTag {name, ...} =>
-                 if name = "td" orelse name = "th" then
-                   if hasElementInTableScope (tb, name) then
-                     (popUntil (tb, name, HtmlNs); clearActiveFormattingToMarker tb; #mode tb := InRow)
-                   else addError (tb, "unexpected-end-tag-in-cell", "unexpected end tag")
-                 else if name = "tr" orelse name = "tbody" orelse name = "thead" orelse name = "tfoot" orelse name = "table" then
-                   if hasElementInTableScope (tb, name) then
-                     (if hasElementInTableScope (tb, "td") then popUntil (tb, "td", HtmlNs)
-                      else if hasElementInTableScope (tb, "th") then popUntil (tb, "th", HtmlNs)
-                      else ();
-                      clearActiveFormattingToMarker tb;
-                      #mode tb := InRow;
-                      processToken (tb, tok))
-                   else addError (tb, "unexpected-end-tag-in-cell", "unexpected end tag")
-                 else if name = "body" orelse name = "caption" orelse name = "col" orelse name = "colgroup" orelse name = "html" then
-                   addError (tb, "unexpected-end-tag-in-cell", "unexpected end tag")
-                 else
-                   let
-                     val oldMode = !(#mode tb)
-                     val () = #mode tb := InBody
-                     val () = processToken (tb, tok)
-                   in
-                     if !(#mode tb) = InBody then #mode tb := oldMode else ()
-                   end
-             | _ =>
-                   let
-                     val oldMode = !(#mode tb)
-                     val () = #mode tb := InBody
-                     val () = processToken (tb, tok)
-                   in
-                     if !(#mode tb) = InBody then #mode tb := oldMode else ()
-                   end)
+  and inCaption (tb : tree_builder, tok : Tok.token) : unit =
+    let
+      fun closeCaption () =
+        (generateImpliedEndTags (tb, NONE);
+         if currentIs (tb, "caption") then () else addError (tb, "end-tag-too-early", "</caption> closes open elements");
+         popUntil (tb, "caption", HtmlNs);
+         clearActiveFormattingToMarker tb;
+         #mode tb := InTable)
+    in
+      case tok of
+          Tok.EndTag {name = "caption", ...} =>
+            if not (hasElementInTableScope (tb, "caption")) then addError (tb, "unexpected-end-tag", "unexpected </caption>")
+            else closeCaption ()
+        | Tok.StartTag {name, ...} =>
+            if List.exists (fn s => s = name) ["caption", "col", "colgroup", "tbody", "td", "tfoot", "th", "thead", "tr"] then
+              if not (hasElementInTableScope (tb, "caption")) then addError (tb, "unexpected-start-tag", "unexpected <" ^ name ^ ">")
+              else (closeCaption (); processToken (tb, tok))
+            else inBody (tb, tok)
+        | Tok.EndTag {name = "table", ...} =>
+            if not (hasElementInTableScope (tb, "caption")) then addError (tb, "unexpected-end-tag", "unexpected </table>")
+            else (closeCaption (); processToken (tb, tok))
+        | Tok.EndTag {name, ...} =>
+            if List.exists (fn s => s = name) ["body", "col", "colgroup", "html", "tbody", "td", "tfoot", "th", "thead", "tr"] then
+              addError (tb, "unexpected-end-tag", "unexpected </" ^ name ^ "> in <caption>")
+            else inBody (tb, tok)
+        | _ => inBody (tb, tok)
+    end
 
-      | InSelect =>
-          (case tok of
-               HtmlStream.Characters s => insertText (tb, s)
-             | HtmlStream.Comment s => insertComment (tb, s)
-             | HtmlStream.StartTag {name = "option", attributes, ...} =>
-                 (if elementTag (tb, currentElement tb) = "option" then ignore (popElement tb) else ();
-                  ignore (insertElement (tb, HtmlNs, "option", attributes)))
-             | HtmlStream.StartTag {name = "optgroup", attributes, ...} =>
-                 (if elementTag (tb, currentElement tb) = "option" then ignore (popElement tb) else ();
-                  if elementTag (tb, currentElement tb) = "optgroup" then ignore (popElement tb) else ();
-                  ignore (insertElement (tb, HtmlNs, "optgroup", attributes)))
-             | HtmlStream.StartTag {name = "select", ...} =>
-                 (addError (tb, "unexpected-select-in-select", "nested <select>");
-                  if hasElementInSelectScope (tb, "select") then
-                    (popUntil (tb, "select", HtmlNs); resetInsertionMode tb)
-                  else ())
-             | HtmlStream.StartTag {name = "hr", attributes, ...} =>
-                 (if elementTag (tb, currentElement tb) = "option" then ignore (popElement tb) else ();
-                  if elementTag (tb, currentElement tb) = "optgroup" then ignore (popElement tb) else ();
-                  ignore (insertElement (tb, HtmlNs, "hr", attributes));
-                  ignore (popElement tb))
-             | HtmlStream.StartTag {name = "script", attributes, ...} =>
-                 (ignore (insertElement (tb, HtmlNs, "script", attributes));
-                  #origMode tb := selectMode tb;
-                  #mode tb := TextMode)
-             | HtmlStream.StartTag {name = "template", attributes, ...} =>
-                 (ignore (insertElement (tb, HtmlNs, "template", attributes));
-                  pushMarker tb;
-                  #templateModes tb := InTemplate :: !(#templateModes tb);
-                  #mode tb := InTemplate)
-             | HtmlStream.EndTag {name = "template", ...} =>
-                 if hasElementInScope (tb, "template", HtmlNs) then
-                   (popUntil (tb, "template", HtmlNs);
-                    clearActiveFormattingToMarker tb;
-                    (case !(#templateModes tb) of _ :: rest => #templateModes tb := rest | [] => ());
-                    resetInsertionMode tb)
-                 else addError (tb, "unexpected-end-tag-in-select", "unexpected </template>")
-             | HtmlStream.StartTag {name, ...} =>
-                 if name = "input" orelse name = "keygen" orelse name = "textarea" then
-                   if hasElementInSelectScope (tb, "select") then
-                     (popUntil (tb, "select", HtmlNs);
-                      resetInsertionMode tb;
-                      processToken (tb, tok))
-                   else
-                     addError (tb, "unexpected-start-tag-in-select", "unexpected <" ^ name ^ "> in select")
-                 else
-                   addError (tb, "unexpected-start-tag-in-select", "unexpected start tag in select: <" ^ name ^ ">")
-             | HtmlStream.EndTag {name = "select", ...} =>
-                 if hasElementInSelectScope (tb, "select") then
-                   (popUntil (tb, "select", HtmlNs); resetInsertionMode tb)
-                 else addError (tb, "unexpected-end-tag-in-select", "unexpected </select>")
-             | HtmlStream.EndTag {name = "option", ...} =>
-                 if elementTag (tb, currentElement tb) = "option" then ignore (popElement tb) else ()
-             | HtmlStream.EndTag {name = "optgroup", ...} =>
-                 (if elementTag (tb, currentElement tb) = "option" then ignore (popElement tb) else ();
-                  if elementTag (tb, currentElement tb) = "optgroup" then ignore (popElement tb) else ())
-             | _ => addError (tb, "unexpected-token-in-select", "unexpected token"))
+  and inColumnGroup (tb : tree_builder, tok : Tok.token) : unit =
+    let
+      fun anythingElse t =
+        if currentIs (tb, "colgroup") then (ignore (popElement tb); #mode tb := InTable; processToken (tb, t))
+        else addError (tb, "unexpected-token-in-column-group", "unexpected token in <colgroup>")
+    in
+      case tok of
+          Tok.Characters s =>
+            let val (ws, rest) = splitWs s
+            in insertText (tb, ws); if rest = "" then () else anythingElse (Tok.Characters rest) end
+        | Tok.Comment s => insertComment (tb, s)
+        | Tok.Doctype _ => addError (tb, "unexpected-doctype", "unexpected DOCTYPE")
+        | Tok.StartTag {name = "html", ...} => inBody (tb, tok)
+        | Tok.StartTag {name = "col", attributes, ...} =>
+            (ignore (insertElement (tb, HtmlNs, "col", attributes)); ignore (popElement tb))
+        | Tok.EndTag {name = "colgroup", ...} =>
+            if currentIs (tb, "colgroup") then (ignore (popElement tb); #mode tb := InTable)
+            else addError (tb, "unexpected-end-tag", "unexpected </colgroup>")
+        | Tok.EndTag {name = "col", ...} => addError (tb, "unexpected-end-tag", "unexpected </col>")
+        | Tok.StartTag {name = "template", ...} => inHead (tb, tok)
+        | Tok.EndTag {name = "template", ...} => inHead (tb, tok)
+        | Tok.Eof => inBody (tb, tok)
+        | _ => anythingElse tok
+    end
 
-      | InSelectInTable =>
-          (case tok of
-               HtmlStream.StartTag {name, ...} =>
-                 if name = "caption" orelse name = "table" orelse name = "tbody" orelse name = "tfoot" orelse name = "thead" orelse name = "tr" orelse name = "td" orelse name = "th" then
-                   (popUntil (tb, "select", HtmlNs); resetInsertionMode tb; processToken (tb, tok))
-                 else
-                   let val saved = !(#mode tb)
-                   in #mode tb := InSelect; processToken (tb, tok); if !(#mode tb) = InSelect then #mode tb := saved else () end
-             | HtmlStream.EndTag {name, ...} =>
-                 if name = "caption" orelse name = "table" orelse name = "tbody" orelse name = "tfoot" orelse name = "thead" orelse name = "tr" orelse name = "td" orelse name = "th" then
-                   (popUntil (tb, "select", HtmlNs); resetInsertionMode tb; processToken (tb, tok))
-                 else
-                   let val saved = !(#mode tb)
-                   in #mode tb := InSelect; processToken (tb, tok); if !(#mode tb) = InSelect then #mode tb := saved else () end
-             | _ =>
-                 let val saved = !(#mode tb)
-                 in #mode tb := InSelect; processToken (tb, tok); if !(#mode tb) = InSelect then #mode tb := saved else () end)
+  and inTableBody (tb : tree_builder, tok : Tok.token) : unit =
+    let
+      fun anyBodySection () =
+        hasElementInTableScope (tb, "tbody") orelse hasElementInTableScope (tb, "thead") orelse hasElementInTableScope (tb, "tfoot")
+    in
+      case tok of
+          Tok.StartTag {name = "tr", attributes, ...} =>
+            (clearStackToTableBodyContext tb; ignore (insertElement (tb, HtmlNs, "tr", attributes)); #mode tb := InRow)
+        | Tok.StartTag {name, ...} =>
+            if name = "th" orelse name = "td" then
+              (addError (tb, "unexpected-cell-in-table-body", "<" ^ name ^ "> without <tr>");
+               clearStackToTableBodyContext tb;
+               ignore (insertElement (tb, HtmlNs, "tr", []));
+               #mode tb := InRow;
+               processToken (tb, tok))
+            else if List.exists (fn s => s = name) ["caption", "col", "colgroup", "tbody", "tfoot", "thead"] then
+              if not (anyBodySection ()) then addError (tb, "unexpected-start-tag", "unexpected <" ^ name ^ ">")
+              else (clearStackToTableBodyContext tb; ignore (popElement tb); #mode tb := InTable; processToken (tb, tok))
+            else inTable (tb, tok)
+        | Tok.EndTag {name, ...} =>
+            if name = "tbody" orelse name = "tfoot" orelse name = "thead" then
+              if not (hasElementInTableScope (tb, name)) then addError (tb, "unexpected-end-tag", "unexpected </" ^ name ^ ">")
+              else (clearStackToTableBodyContext tb; ignore (popElement tb); #mode tb := InTable)
+            else if name = "table" then
+              if not (anyBodySection ()) then addError (tb, "unexpected-end-tag", "unexpected </table>")
+              else (clearStackToTableBodyContext tb; ignore (popElement tb); #mode tb := InTable; processToken (tb, tok))
+            else if List.exists (fn s => s = name) ["body", "caption", "col", "colgroup", "html", "td", "th", "tr"] then
+              addError (tb, "unexpected-end-tag", "unexpected </" ^ name ^ "> in table body")
+            else inTable (tb, tok)
+        | _ => inTable (tb, tok)
+    end
 
-      | InTemplate =>
-          (case tok of
-               HtmlStream.StartTag {name = "template", attributes, ...} =>
-                 (ignore (insertElement (tb, HtmlNs, "template", attributes));
-                  pushMarker tb;
-                  #templateModes tb := InTemplate :: !(#templateModes tb))
-             | HtmlStream.EndTag {name = "template", ...} =>
-                 if hasElementInScope (tb, "template", HtmlNs) then
-                   (popUntil (tb, "template", HtmlNs);
-                    clearActiveFormattingToMarker tb;
-                    (case !(#templateModes tb) of _ :: rest => #templateModes tb := rest | [] => ());
-                    resetInsertionMode tb)
-                 else addError (tb, "unexpected-end-tag-in-template", "unexpected </template>")
-             | _ =>
-                 let val saved = !(#mode tb)
-                 in #mode tb := InBody; processToken (tb, tok); #mode tb := saved end)
+  and inRow (tb : tree_builder, tok : Tok.token) : unit =
+    let
+      fun clearToRow () =
+        case !(#openStack tb) of
+            id :: _ =>
+              if isContextNode (tb, id) then ()
+              else
+                (case elementTag (tb, id) of
+                     "tr" => () | "template" => () | "html" => ()
+                   | _ => (case popElement tb of NONE => () | SOME _ => clearToRow ()))
+          | [] => ()
+      fun closeRow () =
+        (clearToRow ();
+         if currentIs (tb, "tr") then ignore (popElement tb) else ();
+         #mode tb := InTableBody)
+    in
+      case tok of
+          Tok.StartTag {name, attributes, ...} =>
+            if name = "th" orelse name = "td" then
+              (clearToRow ();
+               ignore (insertElement (tb, HtmlNs, name, attributes));
+               #mode tb := InCell;
+               pushMarker tb)
+            else if List.exists (fn s => s = name) ["caption", "col", "colgroup", "tbody", "tfoot", "thead", "tr"] then
+              if hasElementInTableScope (tb, "tr") then (closeRow (); processToken (tb, tok))
+              else addError (tb, "unexpected-start-tag", "unexpected <" ^ name ^ "> in row")
+            else inTable (tb, tok)
+        | Tok.EndTag {name = "tr", ...} =>
+            if hasElementInTableScope (tb, "tr") then closeRow ()
+            else addError (tb, "unexpected-end-tag", "unexpected </tr>")
+        | Tok.EndTag {name = "table", ...} =>
+            if hasElementInTableScope (tb, "tr") then (closeRow (); processToken (tb, tok))
+            else addError (tb, "unexpected-end-tag", "unexpected </table>")
+        | Tok.EndTag {name, ...} =>
+            if name = "tbody" orelse name = "tfoot" orelse name = "thead" then
+              if not (hasElementInTableScope (tb, name)) then addError (tb, "unexpected-end-tag", "unexpected </" ^ name ^ ">")
+              else if not (hasElementInTableScope (tb, "tr")) then ()
+              else (closeRow (); processToken (tb, tok))
+            else if List.exists (fn s => s = name) ["body", "caption", "col", "colgroup", "html", "td", "th"] then
+              addError (tb, "unexpected-end-tag", "unexpected </" ^ name ^ "> in row")
+            else inTable (tb, tok)
+        | _ => inTable (tb, tok)
+    end
 
-      | AfterBody =>
-          (case tok of
-               HtmlStream.Comment s => insertComment (tb, s)
-             | HtmlStream.Characters s =>
-                 (#mode tb := InBody; processToken (tb, tok))
-             | HtmlStream.EndTag {name = "html", ...} =>
-                 if isFragment tb then addError (tb, "unexpected-end-tag-after-body", "unexpected </html>")
-                 else #mode tb := AfterAfterBody
-             | HtmlStream.Eof => ()
-             | _ => (#mode tb := InBody; processToken (tb, tok)))
+  and inCell (tb : tree_builder, tok : Tok.token) : unit =
+    let
+      fun closeCell () =
+        (generateImpliedEndTags (tb, NONE);
+         if currentIs (tb, "td") orelse currentIs (tb, "th") then ()
+         else addError (tb, "end-tag-too-early", "cell closed with open elements");
+         (if hasElementInTableScope (tb, "td") then popUntil (tb, "td", HtmlNs) else popUntil (tb, "th", HtmlNs));
+         clearActiveFormattingToMarker tb;
+         #mode tb := InRow)
+    in
+      case tok of
+          Tok.EndTag {name, ...} =>
+            if name = "td" orelse name = "th" then
+              if not (hasElementInTableScope (tb, name)) then addError (tb, "unexpected-end-tag", "unexpected </" ^ name ^ ">")
+              else
+                (generateImpliedEndTags (tb, NONE);
+                 if currentIs (tb, name) then () else addError (tb, "end-tag-too-early", "</" ^ name ^ "> closes open elements");
+                 popUntil (tb, name, HtmlNs);
+                 clearActiveFormattingToMarker tb;
+                 #mode tb := InRow)
+            else if List.exists (fn s => s = name) ["body", "caption", "col", "colgroup", "html"] then
+              addError (tb, "unexpected-end-tag", "unexpected </" ^ name ^ "> in cell")
+            else if List.exists (fn s => s = name) ["table", "tbody", "tfoot", "thead", "tr"] then
+              if not (hasElementInTableScope (tb, name)) then addError (tb, "unexpected-end-tag", "unexpected </" ^ name ^ ">")
+              else (closeCell (); processToken (tb, tok))
+            else inBody (tb, tok)
+        | Tok.StartTag {name, ...} =>
+            if List.exists (fn s => s = name) ["caption", "col", "colgroup", "tbody", "td", "tfoot", "th", "thead", "tr"] then
+              if hasElementInTableScope (tb, "td") orelse hasElementInTableScope (tb, "th") then
+                (closeCell (); processToken (tb, tok))
+              else addError (tb, "unexpected-start-tag", "unexpected <" ^ name ^ "> in cell")
+            else inBody (tb, tok)
+        | _ => inBody (tb, tok)
+    end
 
-      | InFrameset =>
-          (case tok of
-               HtmlStream.StartTag {name = "frame", attributes, ...} =>
-                 let val eid = insertElement (tb, HtmlNs, "frame", attributes)
-                 in ignore (popElement tb) end
-             | HtmlStream.StartTag {name = "frameset", attributes, ...} =>
-                 ignore (insertElement (tb, HtmlNs, "frameset", attributes))
-             | HtmlStream.StartTag {name = "noframes", attributes, ...} =>
-                 let val eid = insertElement (tb, HtmlNs, "noframes", attributes)
-                 in #origMode tb := InFrameset; #mode tb := TextMode end
-             | HtmlStream.EndTag {name = "frameset", ...} =>
-                 (ignore (popElement tb);
-                  if elementTag (tb, currentElement tb) <> "frameset" then #mode tb := AfterFrameset else ())
-             | _ => ())
+  and inTemplate (tb : tree_builder, tok : Tok.token) : unit =
+    let
+      fun switchTo m = (popTemplateMode tb; pushTemplateMode (tb, m); #mode tb := m; processToken (tb, tok))
+    in
+      case tok of
+          Tok.Characters _ => inBody (tb, tok)
+        | Tok.Comment _ => inBody (tb, tok)
+        | Tok.Doctype _ => inBody (tb, tok)
+        | Tok.StartTag {name, ...} =>
+            if List.exists (fn s => s = name)
+                 ["base", "basefont", "bgsound", "link", "meta", "noframes", "script", "style", "template", "title"] then
+              inHead (tb, tok)
+            else if List.exists (fn s => s = name) ["caption", "colgroup", "tbody", "tfoot", "thead"] then switchTo InTable
+            else if name = "col" then switchTo InColumnGroup
+            else if name = "tr" then switchTo InTableBody
+            else if name = "td" orelse name = "th" then switchTo InRow
+            else switchTo InBody
+        | Tok.EndTag {name = "template", ...} => inHead (tb, tok)
+        | Tok.EndTag _ => addError (tb, "unexpected-end-tag", "unexpected end tag in <template>")
+        | Tok.Eof =>
+            if not (hasTemplateOnStack tb) then ()
+            else
+              (addError (tb, "eof-in-template", "end of file in <template>");
+               popUntil (tb, "template", HtmlNs);
+               clearActiveFormattingToMarker tb;
+               popTemplateMode tb;
+               resetInsertionMode tb;
+               processToken (tb, tok))
+    end
 
-      | AfterFrameset =>
-          (case tok of
-               HtmlStream.EndTag {name = "html", ...} => #mode tb := AfterAfterFrameset
-             | HtmlStream.Eof => ()
-             | _ => ())
+  and afterBody (tb : tree_builder, tok : Tok.token) : unit =
+    let
+      fun anythingElse t = (addError (tb, "unexpected-token-after-body", "content after </body>"); #mode tb := InBody; processToken (tb, t))
+    in
+      case tok of
+          Tok.Characters s =>
+            let val (ws, rest) = splitWs s
+            in (if ws = "" then () else inBody (tb, Tok.Characters ws));
+               if rest = "" then () else anythingElse (Tok.Characters rest)
+            end
+        | Tok.Comment s =>
+            let
+              val cid = allocNode (tb, AE_Comment s)
+              val root = List.last (!(#openStack tb)) handle List.Empty => #docId tb
+            in
+              appendChild (tb, root, cid)
+            end
+        | Tok.Doctype _ => addError (tb, "unexpected-doctype", "unexpected DOCTYPE")
+        | Tok.StartTag {name = "html", ...} => inBody (tb, tok)
+        | Tok.EndTag {name = "html", ...} =>
+            if isFragment tb then addError (tb, "unexpected-end-tag", "unexpected </html>")
+            else #mode tb := AfterAfterBody
+        | Tok.Eof => ()
+        | _ => anythingElse tok
+    end
 
-      | AfterAfterBody =>
-          (case tok of
-               HtmlStream.Comment s => insertCommentToDoc (tb, s)
-             | HtmlStream.Characters s =>
-                 if isAllWhitespace s then insertText (tb, s)
-                 else
-                   let val bid = insertElement (tb, HtmlNs, "body", [])
-                   in #mode tb := InBody; processToken (tb, tok) end
-             | HtmlStream.Eof => ()
-             | _ => (#mode tb := InBody; processToken (tb, tok)))
+  and inFrameset (tb : tree_builder, tok : Tok.token) : unit =
+    case tok of
+        Tok.Characters s => insertText (tb, onlyWs s)
+      | Tok.Comment s => insertComment (tb, s)
+      | Tok.Doctype _ => addError (tb, "unexpected-doctype", "unexpected DOCTYPE")
+      | Tok.StartTag {name = "html", ...} => inBody (tb, tok)
+      | Tok.StartTag {name = "frameset", attributes, ...} => ignore (insertElement (tb, HtmlNs, "frameset", attributes))
+      | Tok.EndTag {name = "frameset", ...} =>
+          if currentIs (tb, "html") orelse isContextNode (tb, currentElement tb) then
+            addError (tb, "unexpected-end-tag", "unexpected </frameset>")
+          else
+            (ignore (popElement tb);
+             if not (isFragment tb) andalso not (currentIs (tb, "frameset")) then #mode tb := AfterFrameset else ())
+      | Tok.StartTag {name = "frame", attributes, ...} =>
+          (ignore (insertElement (tb, HtmlNs, "frame", attributes)); ignore (popElement tb))
+      | Tok.StartTag {name = "noframes", ...} => inHead (tb, tok)
+      | Tok.Eof => ()
+      | _ => addError (tb, "unexpected-token-in-frameset", "unexpected token in <frameset>")
 
-      | AfterAfterFrameset =>
-          (case tok of
-               HtmlStream.Comment s => insertCommentToDoc (tb, s)
-             | HtmlStream.Eof => ()
-             | _ => ())
+  and afterFrameset (tb : tree_builder, tok : Tok.token) : unit =
+    case tok of
+        Tok.Characters s => insertText (tb, onlyWs s)
+      | Tok.Comment s => insertComment (tb, s)
+      | Tok.Doctype _ => addError (tb, "unexpected-doctype", "unexpected DOCTYPE")
+      | Tok.StartTag {name = "html", ...} => inBody (tb, tok)
+      | Tok.EndTag {name = "html", ...} => #mode tb := AfterAfterFrameset
+      | Tok.StartTag {name = "noframes", ...} => inHead (tb, tok)
+      | Tok.Eof => ()
+      | _ => addError (tb, "unexpected-token-after-frameset", "unexpected token after </frameset>")
+
+  and afterAfterBody (tb : tree_builder, tok : Tok.token) : unit =
+    case tok of
+        Tok.Comment s => insertCommentToDoc (tb, s)
+      | Tok.Doctype _ => inBody (tb, tok)
+      | Tok.StartTag {name = "html", ...} => inBody (tb, tok)
+      | Tok.Eof => ()
+      | Tok.Characters s =>
+          let val (ws, rest) = splitWs s
+          in
+            (if ws = "" then () else inBody (tb, Tok.Characters ws));
+            if rest = "" then ()
+            else (addError (tb, "unexpected-token-after-body", "content after </html>");
+                  #mode tb := InBody; processToken (tb, Tok.Characters rest))
+          end
+      | _ => (addError (tb, "unexpected-token-after-body", "content after </html>"); #mode tb := InBody; processToken (tb, tok))
+
+  and afterAfterFrameset (tb : tree_builder, tok : Tok.token) : unit =
+    case tok of
+        Tok.Comment s => insertCommentToDoc (tb, s)
+      | Tok.Doctype _ => inBody (tb, tok)
+      | Tok.StartTag {name = "html", ...} => inBody (tb, tok)
+      | Tok.Characters s => let val ws = onlyWs s in if ws = "" then () else inBody (tb, Tok.Characters ws) end
+      | Tok.StartTag {name = "noframes", ...} => inHead (tb, tok)
+      | Tok.Eof => ()
+      | _ => addError (tb, "unexpected-token-after-frameset", "unexpected token after </html>")
+
+  (* ---- Customizable select: selectedcontent (WHATWG §4.10.17) ----
+
+     The parser runs the option and select "children parsed" steps when it
+     pops those elements; for a parse with no script the result is that each
+     enabled selectedcontent of a select holds a copy of the selected option's
+     children (or, for select multiple, a copy of every option). It is applied
+     once, to the finished tree. *)
+
+  fun elementAttrs (tb : tree_builder, id : node_id) : attribute list =
+    case getNode (tb, id) of
+        AE_Element {attributes, ...} => !attributes
+      | _ => []
+
+  fun hasPlainAttr (tb : tree_builder, id : node_id, name : string) : bool =
+    List.exists (fn (a : attribute) => #ns a = NoNs andalso #localName a = name) (elementAttrs (tb, id))
+
+  fun plainChildren (tb : tree_builder, id : node_id) : node_id list =
+    case getNode (tb, id) of
+        AE_Element {children, ...} => !children
+      | AE_Doc {children, ...} => !children
+      | _ => []
+
+  fun isExcludedFromSelectedcontent (tb : tree_builder, id : node_id) : bool =
+    case getNode (tb, id) of
+        AE_Element {ns = HtmlNs, tag, ...} =>
+          List.exists (fn t => t = tag) ["script", "frame", "iframe", "embed", "object"]
+      | AE_Element {ns = SvgNs, tag = "script", ...} => true
+      | _ => false
+
+  (* A deep copy that leaves out the excluded elements and their subtrees. *)
+  fun cloneForSelectedcontent (tb : tree_builder, id : node_id) : node_id =
+    case getNode (tb, id) of
+        AE_Element {ns, tag, attributes, children, templateContent} =>
+          let
+            fun cloneList ids =
+              List.map (fn c => cloneForSelectedcontent (tb, c))
+                       (List.filter (fn c => not (isExcludedFromSelectedcontent (tb, c))) ids)
+          in
+            allocNode (tb, AE_Element {
+              ns = ns, tag = tag, attributes = ref (!attributes),
+              children = ref (cloneList (!children)),
+              templateContent = Option.map (fn r => ref (cloneList (!r))) templateContent
+            })
+          end
+      | AE_Text r => allocNode (tb, AE_Text (ref (!r)))
+      | AE_Comment s => allocNode (tb, AE_Comment s)
+      | other => allocNode (tb, other)
+
+  (* The selectedcontent elements (WHATWG 4.10.17, as of 11 December 2026),
+     as they stand when the parser has finished. The standard updates them as
+     options and selectedcontent elements are inserted and as an option's
+     children are parsed; the clones end up those of the options' final
+     children, so one pass over the finished tree gives the same result.
+
+     A selectedcontent is enabled when it has exactly one select ancestor and
+     no option or selectedcontent ancestor ("recalculate a selectedcontent
+     element's disabledness"). Template contents are not connected, so
+     nothing in them is updated. An enabled one reflects its select:
+     - with `multiple`, a clone of every option of the select's list of
+       options ("clone multiple options into a selectedcontent");
+     - otherwise the children of the first option whose selectedness is true
+       ("update a selectedcontent"): the last option with a `selected`
+       attribute, or else, when the display size is 1, the first option that
+       is not disabled ("selectedness setting algorithm"); with none, it is
+       emptied.
+     Clones leave out what "is excluded from a selectedcontent". *)
+  fun applySelectedcontent (tb : tree_builder, root : node_id) =
+    let
+      fun isHtml (id, t) =
+        case getNode (tb, id) of
+            AE_Element {ns = HtmlNs, tag, ...} => tag = t
+          | _ => false
+      (* "list of options", paired with whether each option is disabled
+         (its own attribute, or a disabled optgroup parent) *)
+      fun listOfOptions sel =
+        let
+          fun walk (id, parentDisabledOptgroup, inOptgroup) =
+            List.concat (List.map (fn c =>
+              if isHtml (c, "option") then
+                [(c, parentDisabledOptgroup orelse hasPlainAttr (tb, c, "disabled"))]
+              else if isHtml (c, "select") orelse isHtml (c, "hr") orelse isHtml (c, "datalist")
+                      orelse isHtml (c, "selectedcontent") then []
+              else if isHtml (c, "optgroup") then
+                if inOptgroup then [] else walk (c, hasPlainAttr (tb, c, "disabled"), true)
+              else walk (c, false, inOptgroup)) (plainChildren (tb, id)))
+        in
+          walk (sel, false, false)
+        end
+      fun replaceChildren (sc, ids) =
+        case getNode (tb, sc) of
+            AE_Element {children, ...} => children := ids
+          | _ => ()
+      fun cloneChildren opt =
+        List.map (fn c => cloneForSelectedcontent (tb, c))
+                 (List.filter (fn c => not (isExcludedFromSelectedcontent (tb, c))) (plainChildren (tb, opt)))
+      fun displaySizeOne sel =
+        case List.find (fn (a : attribute) => #ns a = NoNs andalso #localName a = "size") (elementAttrs (tb, sel)) of
+            SOME a => (case Int.fromString (#value a) of SOME n => n <= 1 | NONE => true)
+          | NONE => true
+      fun update (sel, sc) =
+        let
+          val opts = listOfOptions sel
+        in
+          if hasPlainAttr (tb, sel, "multiple") then
+            replaceChildren (sc, List.map (fn (opt, _) => cloneForSelectedcontent (tb, opt)) opts)
+          else
+            let
+              val chosen =
+                case List.rev (List.filter (fn (opt, _) => hasPlainAttr (tb, opt, "selected")) opts) of
+                    (opt, _) :: _ => SOME opt
+                  | [] =>
+                      if displaySizeOne sel then
+                        Option.map #1 (List.find (fn (_, disabled) => not disabled) opts)
+                      else NONE
+            in
+              replaceChildren (sc, case chosen of SOME opt => cloneChildren opt | NONE => [])
+            end
+        end
+      (* `selects`: the select ancestors, innermost first; `blocked`: an option
+         ancestor was seen *)
+      fun visit (id, selects, blocked) =
+        List.app (fn c =>
+          if isHtml (c, "selectedcontent") then
+            (* nothing below has an enabled selectedcontent *)
+            (case (selects, blocked) of
+                 ([sel], false) => update (sel, c)
+               | _ => ())
+          else
+            visit (c, if isHtml (c, "select") then c :: selects else selects,
+                   blocked orelse isHtml (c, "option")))
+          (plainChildren (tb, id))
+    in
+      visit (root, [], false)
+    end
 
   (* The parser never leaves adjacent text siblings (WHATWG §13.2.6.1 inserts a
      character into a preceding Text node); foster parenting and adoption can
@@ -2230,6 +2573,7 @@ struct
 
   fun freezeDocument (tb : tree_builder, encoding : WhatwgEncoding.encoding) : document =
     let
+      val () = applySelectedcontent (tb, #docId tb)
       val (q, ch) =
         case getNode (tb, #docId tb) of
             AE_Doc {quirks, children} => (!quirks, !children)
@@ -2247,7 +2591,6 @@ struct
   fun createBuilder (cfg : HtmlConfig.config) : tree_builder =
     let
       val (arenaArr, arenaCnt) = newArena ()
-      val dummyEntry = AE_Comment ""
       val tb : tree_builder = {
         cfg = cfg,
         arena = arenaArr,
@@ -2265,57 +2608,63 @@ struct
         pendingTableText = ref [],
         skipNextNewline = ref false,
         fragmentRoot = ref NONE,
-        errors = ref []
+        errors = ref [],
+        pendingSwitch = ref NONE,
+        encTentative = ref false,
+        curEncoding = ref WhatwgEncoding.Utf8
       }
       val docEntry = AE_Doc {quirks = ref NoQuirks, children = ref []}
-      val did = allocNode (tb, docEntry)
+      val _ = allocNode (tb, docEntry)
     in
       tb
     end
 
-  fun parseWithReader (cfg : HtmlConfig.config, reader : HtmlStream.reader, enc : WhatwgEncoding.encoding) : parse_result =
-    let
-      val tb = createBuilder cfg
-      fun loop () =
-        case HtmlStream.next reader of
-            NONE => ()
-          | SOME (HtmlStream.Eof, _) => processToken (tb, HtmlStream.Eof)
-          | SOME (tok, _) => (processToken (tb, tok); loop ())
-      val () = loop ()
-      val doc = freezeDocument (tb, enc)
-      val allErrors = List.revAppend (!(#errors tb), HtmlStream.errors reader)
-    in
-      {
-        document = doc,
-        errors = allErrors
-      }
-    end
+  (* Runs the tokenizer with tree construction as its sink: after each token
+     the tree builder may switch the tokenizer state (§13.2.6.2 and friends),
+     and CDATA sections are allowed exactly when the adjusted current node is
+     not an HTML element (§13.2.5.42). *)
+  fun runDriven (tb : tree_builder, initial : Tok.initial_state, input : Tok.drive_input) : HtmlPos.error list =
+    Tok.drive (#cfg tb, initial, input, fn (ctl : Tok.control) => fn (tok, _) =>
+      (processToken (tb, tok);
+       (case !(#pendingSwitch tb) of
+            SOME st => (#setState ctl st; #pendingSwitch tb := NONE)
+          | NONE => ());
+       #setAllowCdata ctl (not (List.null (!(#openStack tb))) andalso elementNs (tb, currentElement tb) <> HtmlNs)))
 
+  (* String input is already decoded: its encoding confidence is irrelevant,
+     so a <meta> does not change anything (§13.2.3.4). The reported encoding
+     is what sniffing the bytes would give, as before. *)
   fun parseWithErrors (cfg : HtmlConfig.config) (s : string) : parse_result =
     let
-      val bv = Byte.stringToBytes s
-      val sniffRes = HtmlEncoding.sniff (cfg, bv)
-      val enc = #encoding sniffRes
-      val r = HtmlStream.fromString cfg s
+      val tb = createBuilder cfg
+      val enc = #encoding (HtmlEncoding.sniff (cfg, Byte.stringToBytes s))
+      val tokErrors = runDriven (tb, Tok.DataState, Tok.DriveString s)
     in
-      parseWithReader (cfg, r, enc)
+      {document = freezeDocument (tb, enc), errors = List.revAppend (!(#errors tb), tokErrors)}
     end
 
+  (* Byte input follows §13.2.3: sniffing gives the encoding and its
+     confidence; a <meta> seen while the confidence is tentative may change
+     the encoding, in which case the bytes are parsed again with the new
+     encoding and confidence certain. *)
   fun parseBytesWithErrors (cfg : HtmlConfig.config) (bytes : Word8Vector.vector) : parse_result =
     let
       val sniffRes = HtmlEncoding.sniff (cfg, bytes)
-      val enc = #encoding sniffRes
-      val r = HtmlStream.fromBytes cfg bytes
+      val tb = createBuilder cfg
+      val () = #curEncoding tb := #encoding sniffRes
+      val () = #encTentative tb := (#confidence sniffRes = HtmlEncoding.Tentative andalso HtmlConfig.allowMetaEncodingChangeOf cfg)
+      val input = Tok.DriveBytes {bytes = bytes, encoding = #encoding sniffRes, skipBytes = #skipBytes sniffRes}
     in
-      parseWithReader (cfg, r, enc)
+      let
+        val tokErrors = runDriven (tb, Tok.DataState, input)
+      in
+        {document = freezeDocument (tb, #encoding sniffRes), errors = List.revAppend (!(#errors tb), tokErrors)}
+      end
+      handle Reparse enc => parseBytesWithErrors (HtmlConfig.withEncoding (SOME enc) cfg) bytes
     end
 
   fun parseBinStreamWithErrors (cfg : HtmlConfig.config) (strm : BinIO.instream) : parse_result =
-    let
-      val bytes = BinIO.inputAll strm
-    in
-      parseBytesWithErrors cfg bytes
-    end
+    parseBytesWithErrors cfg (BinIO.inputAll strm)
 
   fun parseFileWithErrors (cfg : HtmlConfig.config) (path : string) : parse_result =
     let
@@ -2326,6 +2675,7 @@ struct
       res
     end
 
+  (* §13.4 the HTML fragment parsing algorithm. *)
   fun parseFragmentWithErrors (cfg : HtmlConfig.config) ({contextNs, contextTag} : {contextNs : namespace, contextTag : string}) (s : string) : fragment_result =
     let
       val tb = createBuilder cfg
@@ -2333,62 +2683,28 @@ struct
       val contextId = createElement (tb, contextNs, contextTag, [])
       val () = #openStack tb := [contextId, rootId]
       val () = #fragmentRoot tb := SOME (rootId, contextId)
-      val () =
-        case contextTag of
-            "title" => (#origMode tb := InBody; #mode tb := TextMode)
-          | "textarea" => (#origMode tb := InBody; #mode tb := TextMode)
-          | "style" => (#origMode tb := InBody; #mode tb := TextMode)
-          | "xmp" => (#origMode tb := InBody; #mode tb := TextMode)
-          | "iframe" => (#origMode tb := InBody; #mode tb := TextMode)
-          | "noembed" => (#origMode tb := InBody; #mode tb := TextMode)
-          | "noframes" => (#origMode tb := InBody; #mode tb := TextMode)
-          | "script" => (#origMode tb := InBody; #mode tb := TextMode)
-          | "select" => #mode tb := InSelect
-          | "td" => #mode tb := InCell
-          | "th" => #mode tb := InCell
-          | "tr" => #mode tb := InRow
-          | "tbody" => #mode tb := InTableBody
-          | "thead" => #mode tb := InTableBody
-          | "tfoot" => #mode tb := InTableBody
-          | "caption" => #mode tb := InCaption
-          | "colgroup" => #mode tb := InColumnGroup
-          | "table" => #mode tb := InTable
-          | "head" => #mode tb := InHead
-          | "template" => (#mode tb := InTemplate; #templateModes tb := [InTemplate])
-          | _ => #mode tb := InBody
-
-      val initMode =
-        case contextTag of
-            "title" => HtmlStream.RawSpec {initialState = HtmlStream.RcdataState, lastStartTag = NONE, allowCdata = false}
-          | "textarea" => HtmlStream.RawSpec {initialState = HtmlStream.RcdataState, lastStartTag = NONE, allowCdata = false}
-          | "style" => HtmlStream.RawSpec {initialState = HtmlStream.RawtextState, lastStartTag = NONE, allowCdata = false}
-          | "xmp" => HtmlStream.RawSpec {initialState = HtmlStream.RawtextState, lastStartTag = NONE, allowCdata = false}
-          | "iframe" => HtmlStream.RawSpec {initialState = HtmlStream.RawtextState, lastStartTag = NONE, allowCdata = false}
-          | "noembed" => HtmlStream.RawSpec {initialState = HtmlStream.RawtextState, lastStartTag = NONE, allowCdata = false}
-          | "noframes" => HtmlStream.RawSpec {initialState = HtmlStream.RawtextState, lastStartTag = NONE, allowCdata = false}
-          | "script" => HtmlStream.RawSpec {initialState = HtmlStream.ScriptDataState, lastStartTag = NONE, allowCdata = false}
-          | "plaintext" => HtmlStream.RawSpec {initialState = HtmlStream.PlaintextState, lastStartTag = NONE, allowCdata = false}
-          | "noscript" =>
-              if HtmlConfig.scriptingOf cfg then
-                HtmlStream.RawSpec {initialState = HtmlStream.RawtextState, lastStartTag = NONE, allowCdata = false}
-              else HtmlStream.TrackContext
-          | _ => HtmlStream.TrackContext
-      val r = HtmlStream.fromStringWith cfg initMode s
-      val () = if contextTag = "textarea" orelse contextTag = "pre" orelse contextTag = "listing" then #skipNextNewline tb := true else ()
-      fun loop () =
-        case HtmlStream.next r of
-            NONE => ()
-          | SOME (HtmlStream.Eof, _) => processToken (tb, HtmlStream.Eof)
-          | SOME (tok, _) => (processToken (tb, tok); loop ())
-      val () = loop ()
-
+      val () = if contextNs = HtmlNs andalso contextTag = "template" then #templateModes tb := [InTemplate] else ()
+      val () = resetInsertionMode tb
+      val initial =
+        if contextNs <> HtmlNs then Tok.DataState
+        else
+          case contextTag of
+              "title" => Tok.RcdataState
+            | "textarea" => Tok.RcdataState
+            | "style" => Tok.RawtextState
+            | "xmp" => Tok.RawtextState
+            | "iframe" => Tok.RawtextState
+            | "noembed" => Tok.RawtextState
+            | "noframes" => Tok.RawtextState
+            | "script" => Tok.ScriptDataState
+            | "noscript" => if HtmlConfig.scriptingOf cfg then Tok.RawtextState else Tok.DataState
+            | "plaintext" => Tok.PlaintextState
+            | _ => Tok.DataState
+      val tokErrors = runDriven (tb, initial, Tok.DriveString s)
+      val () = applySelectedcontent (tb, rootId)
       val rootChildren = !(getChildrenRef (tb, rootId))
       val fragmentNodes = coalesceTexts (List.mapPartial (fn id => freezeNode (tb, id)) rootChildren)
-      val allErrors = List.revAppend (!(#errors tb), HtmlStream.errors r)
     in
-      {
-        nodes = fragmentNodes,
-        errors = allErrors
-      }
+      {nodes = fragmentNodes, errors = List.revAppend (!(#errors tb), tokErrors)}
     end
 end

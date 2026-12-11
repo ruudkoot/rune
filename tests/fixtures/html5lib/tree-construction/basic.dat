@@ -143,3 +143,78 @@ math math
 |     <noscript>
 |       "<p>script on</p>"
 |   <body>
+
+#data
+<svg><title><b>x</b></title></svg>
+#errors
+#document
+| <html>
+|   <head>
+|   <body>
+|     <svg svg>
+|       <svg title>
+|         <b>
+|           "x"
+
+#data
+<math><mi><![CDATA[x<y]]></mi></math>
+#errors
+#document
+| <html>
+|   <head>
+|   <body>
+|     <math math>
+|       <math mi>
+|         "x<y"
+
+#data
+<div><![CDATA[x]]></div>
+#errors
+#document
+| <html>
+|   <head>
+|   <body>
+|     <div>
+|       <!-- [CDATA[x]] -->
+
+#data
+<svg><foreignObject><style>a<b</style></foreignObject></svg>
+#errors
+#document
+| <html>
+|   <head>
+|   <body>
+|     <svg svg>
+|       <svg foreignObject>
+|         <style>
+|           "a<b"
+
+#data
+<path/><title><b>t</b></title>
+#errors
+#document-fragment
+svg path
+#document
+| <svg path>
+| <svg title>
+|   <b>
+|     "t"
+
+#data
+<select><button><selectedcontent></selectedcontent></button><option>A</option><option selected><b>B</b></option></select>
+#errors
+#document
+| <html>
+|   <head>
+|   <body>
+|     <select>
+|       <button>
+|         <selectedcontent>
+|           <b>
+|             "B"
+|       <option>
+|         "A"
+|       <option>
+|         selected=""
+|         <b>
+|           "B"

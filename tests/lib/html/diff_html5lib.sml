@@ -207,7 +207,7 @@ struct
     "        lines.append(indent + \"\\\"\" + node.data + \"\\\"\")\n" ^
     "    elif node.nodeType == xml.dom.minidom.Node.ELEMENT_NODE:\n" ^
     "        ns = node.namespaceURI\n" ^
-    "        tag = node.localName or node.tagName\n" ^
+    "        tag = node.tagName\n" ^
     "        if ns == \"http://www.w3.org/2000/svg\":\n" ^
     "            tag_str = \"<svg \" + tag + \">\"\n" ^
     "        elif ns == \"http://www.w3.org/1998/Math/MathML\":\n" ^
@@ -232,7 +232,7 @@ struct
     "                    else:\n" ^
     "                        qname = \"xmlns\"\n" ^
     "                else:\n" ^
-    "                    qname = aname\n" ^
+    "                    qname = attr.name\n" ^
     "                attrs.append(attr_indent + qname + \"=\\\"\" + attr.value + \"\\\"\")\n" ^
     "        attrs.sort()\n" ^
     "        lines.extend(attrs)\n" ^
@@ -332,8 +332,9 @@ struct
     "                    t.currentToken = {\"type\": tok.tokenTypes[\"StartTag\"], \"name\": last_tag, \"data\": []}\n" ^
     "                results.append({\"id\": cid, \"surface\": surf, \"tokens\": normalize_tokens(t)})\n" ^
     "            elif surf == \"sniff\":\n" ^
-    "                s = inp.HTMLBinaryInputStream(bytes.fromhex(c[\"bytesHex\"]))\n" ^
-    "                results.append({\"id\": cid, \"surface\": surf, \"encoding\": s.charEncoding[0].name})\n" ^
+    "                p2 = html5lib.HTMLParser(tree=html5lib.getTreeBuilder(\"dom\"))\n" ^
+    "                p2.parse(bytes.fromhex(c[\"bytesHex\"]), useChardet=False)\n" ^
+    "                results.append({\"id\": cid, \"surface\": surf, \"encoding\": p2.documentEncoding})\n" ^
     "        except Exception as e:\n" ^
     "            results.append({\"id\": cid, \"surface\": surf, \"error\": str(e)})\n" ^
     "    with open(sys.argv[2], \"w\", encoding=\"utf-8\") as f:\n" ^
@@ -341,6 +342,58 @@ struct
     "\n" ^
     "if __name__ == \"__main__\":\n" ^
     "    main()\n"
+
+  (* Verified deltas between Python html5lib 1.1 (2020) and the current WHATWG
+     HTML Living Standard, which lib/html follows; the same table as
+     tests/runner/html5libconf.sml (`knownHtml5lib11Delta`). Matching tree and
+     fragment cases are not compared; tests/lib/html/tree.sml holds them.
+     - <select>: the current standard parses select content with the "in body"
+       rules (customizable select); html5lib 1.1 has the removed "in select"
+       insertion modes.
+     - <template>: html5lib 1.1's dom tree builder has no template contents.
+     - noscript fragment context with scripting disabled: html5lib 1.1 starts
+       in RAWTEXT; WHATWG §13.4 stays in the data state.
+     - nested <table> start tag in a fragment: html5lib 1.1 does not reprocess
+       it in the fragment case.
+     - <textarea> with open formatting elements: html5lib 1.1 stays "in body"
+       and reconstructs them inside the textarea.
+     - a late <meta> naming UTF-16 (sniff surface, `lateUtf16Meta`): html5lib
+       1.1's changeEncoding maps it to UTF-8 and then neither restarts nor
+       marks the encoding certain; WHATWG 13.2.3.4 changes to UTF-8. *)
+  fun lateUtf16Meta (bytes : Word8Vector.vector) : bool =
+    Word8Vector.length bytes > 1024
+    andalso String.isSubstring "utf-16" (Byte.bytesToString bytes)
+
+  fun knownDelta (frag : (string * bool) option, input : string) : string option =
+    let
+      fun countSub (needle, hay) =
+        let
+          val n = size needle
+          fun loop (i, acc) =
+            if i + n > size hay then acc
+            else if String.substring (hay, i, n) = needle then loop (i + n, acc + 1)
+            else loop (i + 1, acc)
+        in loop (0, 0) end
+      fun formattingBefore needle =
+        let val (pre, _) = Substring.position needle (Substring.full input)
+        in
+          List.exists (fn t => String.isSubstring t (Substring.string pre))
+            ["<a ", "<a>", "<b ", "<b>", "<big", "<code", "<em", "<font", "<i ", "<i>", "<nobr",
+             "<s ", "<s>", "<small", "<strike", "<strong", "<tt", "<u ", "<u>"]
+        end
+    in
+      if String.isSubstring "<select" input then SOME "select"
+      else if String.isSubstring "<template" input then SOME "template"
+      else if String.isSubstring "<textarea" input andalso formattingBefore "<textarea" then SOME "textarea"
+      else
+        case frag of
+            SOME (container, scripting) =>
+              if container = "select" then SOME "select"
+              else if container = "noscript" andalso not scripting then SOME "noscript"
+              else if countSub ("<table", input) >= 2 then SOME "nested table"
+              else NONE
+          | NONE => NONE
+    end
 
   (* ---- Case Types and Generators ---- *)
 
@@ -388,7 +441,10 @@ struct
     "h1", "h2", "h3", "ul", "ol", "li", "dl", "dt", "dd", "table",
     "thead", "tbody", "tfoot", "tr", "td", "th", "caption", "colgroup", "col",
     "select", "optgroup", "option", "form", "input", "button", "textarea",
-    "pre", "blockquote", "hr", "br", "a", "img"
+    "pre", "blockquote", "hr", "br", "a", "img",
+    (* foreign content (docs/plans/lib/html-tokenizer.md, F7) *)
+    "svg", "math", "title", "style", "foreignObject", "annotation-xml", "mi",
+    "desc", "clipPath", "font", "path"
   ]
 
   val containerPool = Vector.fromList [
@@ -397,17 +453,19 @@ struct
   ]
 
   val attrPool = Vector.fromList [
-    "class", "id", "title", "data-x", "lang", "dir", "tabindex", "hidden"
+    "class", "id", "title", "data-x", "lang", "dir", "tabindex", "hidden",
+    "viewBox", "xlink:href", "definitionURL", "color", "encoding"
   ]
 
   val valPool = Vector.fromList [
-    "a", "test", "main", "bold", "123", "v_1", "item-row"
+    "a", "test", "main", "bold", "123", "v_1", "item-row", "text/html"
   ]
 
   val textPool = Vector.fromList [
     "Hello", "world", "foo &amp; bar", "1 < 2", "x &gt; y",
     "text with \"quotes\"", "line 1\nline 2", "  spaces  ",
-    "&copy; 2026", "&#x20AC; euro", "<!-- comment -->", ""
+    "&copy; 2026", "&#x20AC; euro", "<!-- comment -->", "",
+    "<![CDATA[x<y]]>"
   ]
 
   val statePool = Vector.fromList [
@@ -714,7 +772,14 @@ struct
 
     (* 1024-byte boundary *)
     concatBytes (makeSpaces 500, strToBytes "<meta charset=\"shift_jis\">"),
-    concatBytes (makeSpaces 1050, strToBytes "<meta charset=\"shift_jis\">")
+    concatBytes (makeSpaces 1050, strToBytes "<meta charset=\"shift_jis\">"),
+
+    (* late <meta>: the parse restarts in the encoding it names (13.2.3.4) *)
+    concatBytes (concatBytes (strToBytes "<title>", Word8Vector.fromList [0wxE9]),
+                 concatBytes (strToBytes "</title>", concatBytes (makeSpaces 1100, strToBytes "<meta charset=\"windows-1251\">"))),
+    concatBytes (makeSpaces 1100, strToBytes "<meta http-equiv=\"Content-Type\" content=\"text/html; charset=koi8-r\">"),
+    concatBytes (makeSpaces 1100, strToBytes "<meta charset=\"utf-16\">"),
+    concatBytes (makeSpaces 1100, strToBytes "<meta charset=\"windows-1252\">")
   ]
 
   (* Generate all ~540 cases across 4 surfaces *)
@@ -897,6 +962,7 @@ struct
           let
             val treeCases = List.filter (fn CaseTree _ => true | _ => false) allCases
             val () = check ("tree cases generated count >= 200", List.length treeCases >= 200)
+            val treeCases = List.filter (fn CaseTree {input, ...} => not (Option.isSome (knownDelta (NONE, input))) | _ => false) treeCases
 
             fun runOne (CaseTree {id, input, scripting}) =
                   let
@@ -946,6 +1012,10 @@ struct
           let
             val fragCases = List.filter (fn CaseFrag _ => true | _ => false) allCases
             val () = check ("fragment cases generated count >= 100", List.length fragCases >= 100)
+            val fragCases =
+              List.filter (fn CaseFrag {container, input, scripting, ...} =>
+                                not (Option.isSome (knownDelta (SOME (container, scripting), input)))
+                            | _ => false) fragCases
 
             fun runOne (CaseFrag {id, container, input, scripting}) =
                   let
@@ -1026,6 +1096,8 @@ struct
             val () = check ("sniffing cases generated count >= 70", List.length sniffCases >= 70)
 
             fun runOne (CaseSniff {id, bytes}) =
+                  if lateUtf16Meta bytes then ()  (* verified html5lib 1.1 delta, see knownDelta *)
+                  else
                   let
                     val oracleItem =
                       case List.find (fn (cid, _) => cid = id) resultsMap of

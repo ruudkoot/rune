@@ -140,11 +140,72 @@ struct
       ()
     end
 
+  (* Changing the encoding while parsing (WHATWG 13.2.3.4): a <meta> the
+     prescan did not reach, met while the confidence is tentative, re-parses
+     the document from the start in the encoding it names. *)
+  fun testLateMetaReparse () =
+    let
+      val pad = "<!--" ^ CharVector.tabulate (1100, fn _ => #"-") ^ "-->"
+      fun bytes parts = Word8Vector.concat parts
+      fun s str = Byte.stringToBytes str
+      fun b ws = Word8Vector.fromList ws
+      fun parse cfg v = Html.parseBytes cfg v
+      fun bodyText (d : Html.document) =
+        case Html.bodyElement d of SOME e => Html.elementText e | NONE => ""
+      val cfg = HtmlConfig.default
+
+      val d1 = parse cfg (bytes [s ("<head>" ^ pad ^ "<meta charset=\"windows-1251\"></head><p>"), b [0wxE0], s "</p>"])
+      val () = check ("late meta re-parses in the named encoding", #encoding d1 = WhatwgEncoding.Windows1251)
+      val () = check ("late meta: body decoded as windows-1251", bodyText d1 = "\208\176")
+
+      val d2 = parse cfg (bytes [s "<head><title>", b [0wxE9], s ("</title>" ^ pad ^ "<meta charset=windows-1252></head>")])
+      val () = check ("bytes before the late meta are decoded again",
+                      #encoding d2 = WhatwgEncoding.Windows1252 andalso Html.titleText d2 = SOME "\195\169")
+
+      val d3 = parse cfg (bytes [s ("<head>" ^ pad ^ "<meta charset=utf-8></head><p>"), b [0wxC3, 0wxA9], s "</p>"])
+      val () = check ("late meta naming the current encoding changes nothing",
+                      #encoding d3 = WhatwgEncoding.Utf8 andalso bodyText d3 = "\195\169")
+
+      val cfg1252 = HtmlConfig.withFallbackEncoding WhatwgEncoding.Windows1252 cfg
+      val d4 = parse cfg1252 (bytes [s ("<head>" ^ pad ^ "<meta charset=utf-16></head><p>"), b [0wxC3, 0wxA9], s "</p>"])
+      val () = check ("late meta naming UTF-16 switches to UTF-8",
+                      #encoding d4 = WhatwgEncoding.Utf8 andalso bodyText d4 = "\195\169")
+
+      val d5 = parse cfg (bytes [s ("<head>" ^ pad ^ "<meta charset=x-user-defined></head><p>"), b [0wxE9], s "</p>"])
+      val () = check ("late meta naming x-user-defined switches to windows-1252",
+                      #encoding d5 = WhatwgEncoding.Windows1252 andalso bodyText d5 = "\195\169")
+
+      val d6 = parse cfg (bytes [s ("<head>" ^ pad ^ "<meta http-equiv=\"Content-Type\" \
+                                                  \content=\"text/html; charset=koi8-r\"></head>")])
+      val () = check ("late http-equiv meta re-parses", #encoding d6 = WhatwgEncoding.Koi8R)
+
+      val d7 = parse (HtmlConfig.withAllowMetaEncodingChange false cfg)
+                     (bytes [s ("<head>" ^ pad ^ "<meta charset=\"windows-1251\"></head><p>"), b [0wxE0], s "</p>"])
+      val () = check ("withAllowMetaEncodingChange false keeps the sniffed encoding",
+                      #encoding d7 = WhatwgEncoding.Utf8 andalso bodyText d7 = "\239\191\189")
+
+      val d8 = parse cfg (bytes [b [0wxEF, 0wxBB, 0wxBF], s ("<head>" ^ pad ^ "<meta charset=\"windows-1251\"></head><p>"),
+                                 b [0wxC3, 0wxA9], s "</p>"])
+      val () = check ("a BOM makes the encoding certain",
+                      #encoding d8 = WhatwgEncoding.Utf8 andalso bodyText d8 = "\195\169")
+
+      val d9 = parse (HtmlConfig.withEncoding (SOME WhatwgEncoding.Windows1252) cfg)
+                     (bytes [s ("<head>" ^ pad ^ "<meta charset=\"windows-1251\"></head><p>"), b [0wxE9], s "</p>"])
+      val () = check ("a transport encoding is certain",
+                      #encoding d9 = WhatwgEncoding.Windows1252 andalso bodyText d9 = "\195\169")
+
+      val d10 = Html.parse ("<head>" ^ pad ^ "<meta charset=\"windows-1251\"></head><p>\195\169</p>")
+      val () = check ("string input is never re-parsed", bodyText d10 = "\195\169")
+    in
+      ()
+    end
+
   val tests =
     Test.describe "html/encoding_sniff"
       [Test.it "bom-sniffing" testBomSniffing,
        Test.it "meta-prescan" testMetaPrescan,
-       Test.it "fallback-and-override" testFallbackAndConfigOverride]
+       Test.it "fallback-and-override" testFallbackAndConfigOverride,
+       Test.it "late-meta-reparse" testLateMetaReparse]
 end
 
 structure HtmlEncodingSniffTestsMain = Main (struct val name = "html/encoding_sniff" val tests = HtmlEncodingSniffTests.tests end)

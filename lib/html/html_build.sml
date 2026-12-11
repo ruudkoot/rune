@@ -326,6 +326,7 @@ struct
   fun select attrs children = el "select" attrs children
   fun optgroup attrs children = el "optgroup" attrs children
   fun option attrs children = el "option" attrs children
+  fun selectedcontent attrs = el "selectedcontent" attrs []
   fun textarea attrs s = el "textarea" attrs [txt s]
   fun details attrs children = el "details" attrs children
   fun summary attrs children = el "summary" attrs children

@@ -426,6 +426,41 @@ struct
       ()
     end
 
+  (* Customizable select (WHATWG 4.10.7, 4.10.17): content models of select,
+     optgroup, option, and where selectedcontent belongs. *)
+  fun testCustomizableSelect () =
+    let
+      fun docOf body =
+        Html.parse ("<!DOCTYPE html><html lang=\"en\"><head><title>T</title></head><body>"
+                    ^ body ^ "</body></html>")
+      fun diagsOf body = HtmlValidate.validate (docOf body)
+      val rich = diagsOf "<select><button><selectedcontent></selectedcontent></button>\
+                         \<option><img src=\"a.png\" alt=\"\"><span>A</span></option>\
+                         \<hr><optgroup><legend>G</legend><option>B</option></optgroup>\
+                         \<div><option>C</option></div></select>"
+      val () = check ("rich select content is valid", List.null rich)
+      val () = check ("classic select is valid",
+                      List.null (diagsOf "<select><option>A</option><optgroup label=\"g\"><option>B</option></optgroup></select>"))
+      val () = check ("text in select is an error",
+                      hasCode "disallowed-child" (diagsOf "<select>x<option>A</option></select>"))
+      val () = check ("span child of select is an error",
+                      hasCode "disallowed-child" (diagsOf "<select><span>x</span><option>A</option></select>"))
+      val () = check ("button after an option is an error",
+                      hasCode "disallowed-child" (diagsOf "<select><option>A</option><button>b</button></select>"))
+      val () = check ("legend after an option in optgroup is an error",
+                      hasCode "disallowed-child" (diagsOf "<select><optgroup><option>A</option><legend>L</legend></optgroup></select>"))
+      val () = check ("option with label holds no elements",
+                      hasCode "disallowed-child" (diagsOf "<select><option label=\"a\"><b>A</b></option></select>"))
+      val () = check ("option holds a div",
+                      List.null (diagsOf "<select><option><div>A</div></option></select>"))
+      val () = check ("selectedcontent outside a select button is an error",
+                      hasCode "misplaced-selectedcontent" (diagsOf "<p><selectedcontent></selectedcontent></p>"))
+      val () = check ("selectedcontent in a button outside select is an error",
+                      hasCode "misplaced-selectedcontent" (diagsOf "<button><selectedcontent></selectedcontent></button>"))
+    in
+      ()
+    end
+
   val tests =
     Test.describe "html/validate"
       [Test.it "valid-document" testValidDocument,
@@ -437,7 +472,8 @@ struct
        Test.it "obsolete-features" testObsoleteFeatures,
        Test.it "attributes-and-microsyntaxes" testAttributesAndMicrosyntaxes,
        Test.it "fragments-and-formatting" testFragmentsAndFormatting,
-       Test.it "option-toggle-regressions" testOptionToggleRegressions]
+       Test.it "option-toggle-regressions" testOptionToggleRegressions,
+       Test.it "customizable-select" testCustomizableSelect]
 end
 
 structure HtmlValidateTestsMain = Main (struct val name = "html/validate" val tests = HtmlValidateTests.tests end)

@@ -462,6 +462,16 @@ sig
   (* `option attrs children` constructs an `<option>` element node. *)
   val option : Html.attribute list -> Html.node list -> Html.node
 
+  (* `selectedcontent attrs` constructs an empty `<selectedcontent>` element node.
+
+     Belongs in the `<button>` that is the first child of a `<select>`
+     (customizable select). Its content model is nothing: the parser fills
+     it with a clone of the selected option's children, so the node is built
+     empty and gets its content when the serialized document is parsed.
+
+     Example: `Html.writeNode Html.defaultWriteConfig (HtmlBuild.selectedcontent []) = "<selectedcontent></selectedcontent>"` *)
+  val selectedcontent : Html.attribute list -> Html.node
+
   (* `textarea attrs s` constructs a `<textarea>` element node containing text `s`. *)
   val textarea : Html.attribute list -> string -> Html.node
 

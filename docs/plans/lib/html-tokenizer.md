@@ -19,14 +19,14 @@ html5lib and `html5lib-tests` handle these cases.
 | Milestone | What | Depends on | State |
 |---|---|---|---|
 | F0 | This roadmap | none | complete |
-| F1 | Split the tokenizer into an internal `HtmlTokenizer`; `HtmlStream` wraps it unchanged | F0 | pending |
-| F2 | Driven tokenization: a synchronous token sink and state controls in `HtmlTokenizer` | F1 | pending |
-| F3 | Tree construction drives the tokenizer; "process using the rules for" without mode save/restore | F2 | pending |
-| F4 | Foreign content: SVG/MathML adjustment tables, attribute namespaces, `</script>` and `<font>` in foreign content, integration points | F3 | pending |
-| F5 | Changing the encoding while parsing: late `<meta>` switches or restarts the parse (§13.2.3.4) | F3 | pending |
-| F6 | Customizable `<select>`: transcribe the current rules, parse `select` content with "in body", `selectedcontent` cloning, and the DOM-level consumers (validator, sanitizer, combinators) | F3 | pending |
-| F7 | Tests: regressions, fixtures, fuzz alphabets, the delta table, a re-parse oracle surface, and the external `html5lib-tests` corpus | F4, F5, F6 | pending |
-| F8 | Docs and verification gates | F7 | pending |
+| F1 | Split the tokenizer into an internal `HtmlTokenizer`; `HtmlStream` wraps it unchanged | F0 | complete |
+| F2 | Driven tokenization: a synchronous token sink and state controls in `HtmlTokenizer` | F1 | complete |
+| F3 | Tree construction drives the tokenizer; "process using the rules for" without mode save/restore | F2 | complete |
+| F4 | Foreign content: SVG/MathML adjustment tables, attribute namespaces, `</script>` and `<font>` in foreign content, integration points | F3 | complete |
+| F5 | Changing the encoding while parsing: a late `<meta>` restarts the parse (§13.2.3.4) | F3 | complete |
+| F6 | Customizable `<select>`: transcribe the current rules, parse `select` content with "in body", `selectedcontent` cloning, and the DOM-level consumers (validator, sanitizer, combinators) | F3 | complete |
+| F7 | Tests: regressions, fixtures, fuzz alphabets, the delta table, a re-parse oracle surface, and the external `html5lib-tests` corpus | F4, F5, F6 | complete but for the external corpus (see Outcome) |
+| F8 | Docs and verification gates | F7 | complete in the sandbox (see Outcome) |
 
 ## The problem
 
@@ -187,9 +187,10 @@ already has `withAllowMetaEncodingChange` (default on) and documents the restart
   §2.6 "extracting a character encoding from a meta element" algorithm (shared with the
   prescan's `extractCharsetFromContent`).
 - Change the encoding (§13.2.3.4): UTF-16BE/LE become UTF-8, `x-user-defined` becomes
-  `windows-1252`; the same encoding makes the confidence certain; if every byte decoded
-  so far is ASCII (so it decodes identically in any ASCII-compatible encoding), switch
-  the byte decoder in place; otherwise raise an internal restart exception.
+  `windows-1252`; the same encoding makes the confidence certain; otherwise raise an
+  internal restart exception. (Implemented: always restart, as html5lib does. The
+  standard permits switching decoders in place when the bytes so far decode the same;
+  a restart gives the same document, so the in-place switch was left out.)
 - The parse entry points catch it, rebuild the tokenizer and tree builder, and parse the
   same bytes again with the new encoding and confidence certain; the result's
   `encoding` is the final one. At most one restart (confidence is certain afterwards).
@@ -282,6 +283,75 @@ and the parser clones the selected option's content into `selectedcontent`.
   examples/html html5lib`; `bin/rune-external html5lib --oracle-check` and the fuzz
   seeds above; `make check-docs`; full `make check` where the host compilers are
   available (they are not visible in this worktree's sandbox).
+
+## Outcome
+
+Implemented on 2026-12-11; spec text as of the WHATWG HTML Living Standard "Last
+Updated 11 December 2026".
+
+- **F1–F3.** `lib/html/html_tokenizer.sml` is the internal `HtmlTokenizer`;
+  `HtmlStream` opens it and adds the writer. `HtmlTokenizer.drive` runs the push
+  decoder with a synchronous sink and a `control` record (`setState`,
+  `setAllowCdata`); a start tag settles the next state and the last start tag before it
+  is delivered, so the sink can override them. `HtmlTree` dispatches every token through
+  the §13.2.6 tree-construction dispatcher and `processWithRules (tb, mode, tok)`; the
+  raw-text and RCDATA algorithms set a pending switch the driver applies, and the
+  driver allows CDATA when the adjusted current node is not HTML.
+- **F4.** `HtmlTables.adjustSvgTagName`/`adjustSvgAttrName` (37 tags, 58 attributes),
+  MathML `definitionURL`, foreign attribute namespaces only on SVG/MathML elements, the
+  breakout list with `font` `color`/`face`/`size`, `</script>` in SVG, `annotation-xml`
+  encodings and MathML text integration points.
+- **F5.** `parseBytesWithErrors` (and `parseBinStream`, `parseFile*`, which read all
+  bytes) parse with the sniffed confidence; a late `<meta>` naming another encoding while
+  the confidence is tentative raises an internal `Reparse` and the parse runs again with
+  that encoding as the transport encoding (certain). Strings and `HtmlStream` never
+  restart.
+- **F6.1 transcription summary.** The "in select" and "in select in table" modes and the
+  select scope are gone (21 insertion modes); `select` is in the default scope list.
+  "In body": `select` start tag ignored in a `select` fragment, else with a `select` in
+  scope a parse error that pops to it, else inserted; `option` and `optgroup` with a
+  `select` in scope generate implied end tags (except `optgroup` for `option`), else pop
+  a current `option`; `hr` with a `select` in scope generates implied end tags; `input`
+  ignored in a `select` fragment, else with a `select` in scope pops to it; `</select>`
+  is in the block end-tag list. The `selectedcontent` algorithms ("update a select's
+  descendant selectedcontent elements", "clone multiple options into a
+  selectedcontent", "recalculate a selectedcontent element's disabledness", the
+  "list of options" and the selectedness setting algorithm) were transcribed verbatim.
+- **F6.2 `selectedcontent`.** The standard updates `selectedcontent` from the option and
+  `selectedcontent` insertion, post-connection and children-parsed steps. Their final
+  effect is computed in one pass over the finished tree (`applySelectedcontent`, before
+  freezing): an enabled `selectedcontent` (exactly one `select` ancestor, no `option` or
+  `selectedcontent` ancestor, not in template contents) gets the children of the first
+  option with selectedness true, or with `multiple` a clone of every option of the list
+  of options; clones leave out `script`, SVG `script`, `frame`, `iframe`, `embed` and
+  `object`. A tree the adoption agency or foster parenting changes after an option's
+  children were parsed could differ; no such case is known.
+- **F6.3.** `HtmlValidate` checks the new `select`, `optgroup` and `option` content
+  models and `misplaced-selectedcontent`; `HtmlBuild.selectedcontent`; `HtmlSanitize`
+  needed no change (a test holds the clone to the sanitized option).
+- **F6.4 and the delta table.** Cases with `<select` or a `select` container are
+  excluded from the differential comparison; `x-user-defined` sniffing was added (html5lib
+  1.1 keeps the label; the standard maps it to windows-1252), and so was a late `<meta>`
+  naming UTF-16 (html5lib 1.1's `changeEncoding` maps it to UTF-8, then neither restarts
+  nor marks the encoding certain; the standard changes to UTF-8). The fixture runner's
+  encoding tests now parse with `withAllowMetaEncodingChange false`, since they hold the
+  sniffing algorithm, not the restart.
+- **F7.** Foreign-content, customizable-select, DOCTYPE and re-parse groups in
+  `tests/lib/html/tree.sml` and `encoding_sniff.sml`; validator, sanitizer and
+  combinator cases; six fixtures in `tree-construction/basic.dat`; foreign tags,
+  attributes and CDATA in both fuzz alphabets; late-`<meta>` cases on the sniff surface
+  (which compares the final encoding with html5lib's `documentEncoding` after its
+  restart). The oracle's minidom serializer printed `href` for an HTML element's
+  `xlink:href` (minidom splits the qualified name); it now prints the qualified name.
+  `--oracle-check` and the 19 fuzz seeds at `--fuzz 800` pass with no foreign-content
+  delta.
+- **Not done.** The external `html5lib-tests` corpus was not run: it is not in the tree
+  and fetching it needs the owner's go-ahead. The re-parse surface compares encodings,
+  not trees. `make check-docs`, `make test-lib-hosts` and `make check` need the host
+  compilers, which this worktree's sandbox does not have; their parts that run without
+  them (`runedoc --check`, `rune-doc-check docs-claims`/`docs-notes`, the
+  `docs-consistency` tier but for its `docs/figures` plot artifacts, which fail in
+  this sandbox before and after this work) pass.
 
 ## Risks
 

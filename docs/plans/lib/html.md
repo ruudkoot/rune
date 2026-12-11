@@ -38,7 +38,7 @@ companion extensions** to `lib/encoding` and `lib/entities`:
     context-tracking mode for bounded-memory streaming extraction) exposed as a
     pull reader, pure incremental `push_decoder`, and symmetric bounded-memory
     streaming `writer`.
-  - Complete **§13.2.6 tree construction** (all 23 insertion modes, stack of
+  - Complete **§13.2.6 tree construction** (all 21 insertion modes, stack of
     open elements, list of active formatting elements with Noah's Ark clause,
     Adoption Agency Algorithm, foster parenting, foreign SVG and MathML
     namespaces with tag/attribute case adjustments and integration points,
@@ -113,7 +113,7 @@ What it rests on:
 | M1 | `lib/entities` HTML5 §13.5 extension (106 legacy references + longest-prefix lookup; 6-host portable) | M0 | complete |
 | M2 | `lib/encoding` `WhatwgEncoding` module (all 40 WHATWG encodings, single-byte + CJK tables, labels, streaming codecs) | M0 | complete |
 | M3 | `lib/html` core foundations: `HtmlPos`, `HtmlConfig`, input preprocessing, §13.2.3 encoding sniffing, and §13.2.5 streaming `HtmlStream` tokenizer + writer | M1, M2 | complete |
-| M4 | `lib/html` DOM ADT (`Html`) and full §13.2.6 / §13.4 WHATWG tree builder (23 insertion modes, Adoption Agency, foster parenting, SVG/MathML, `<template>`, quirks, all §13.2.2 parse errors) | M3 | complete |
+| M4 | `lib/html` DOM ADT (`Html`) and full §13.2.6 / §13.4 WHATWG tree builder (21 insertion modes, Adoption Agency, foster parenting, SVG/MathML, `<template>`, quirks, all §13.2.2 parse errors) | M3 | complete |
 | M5 | `Html` §13.3 serializer, `lib/pretty` layout, `html5libTreeFormat`, and `toXml` / `toXmlCoerce` / `fromXml` interop | M4 | complete |
 | M6 | `HtmlBuild` generic + named HTML5 combinators and `HtmlCursor` pure Huet zipper | M4, M5 | complete |
 | M7 | `HtmlSelect` HTML & quirks-mode CSS selector matcher over `CssSelect` and `HtmlCursor` | M6 | complete |
@@ -300,12 +300,15 @@ The WHATWG Encoding Standard (https://encoding.spec.whatwg.org/) defines:
     surrogates & `> 0x10FFFF` → `U+FFFD`, emitting exact parse error codes).
   - Duplicate attributes on a start tag: first value wins, later duplicates are
     dropped with `duplicate-attribute` parse error.
-- **§13.2.6 Tree Construction (23 insertion modes):**
+- **§13.2.6 Tree Construction (21 insertion modes):**
   - Modes: `Initial`, `BeforeHtml`, `BeforeHead`, `InHead`, `InHeadNoscript`,
     `AfterHead`, `InBody`, `Text`, `InTable`, `InTableText`, `InCaption`,
-    `InColumnGroup`, `InTableBody`, `InRow`, `InCell`, `InSelect`,
-    `InSelectInTable`, `InTemplate`, `AfterBody`, `InFrameset`,
-    `AfterFrameset`, `AfterAfterBody`, `AfterAfterFrameset`.
+    `InColumnGroup`, `InTableBody`, `InRow`, `InCell`, `InTemplate`,
+    `AfterBody`, `InFrameset`, `AfterFrameset`, `AfterAfterBody`,
+    `AfterAfterFrameset`. (The standard removed "in select" and "in select in
+    table" for customizable `<select>`; tree construction drives the tokenizer
+    and parses foreign content and late `<meta>` encoding changes as
+    [html-tokenizer.md](html-tokenizer.md) describes.)
   - **Quirks detection (§13.2.6.4.1):** Exact PUBLIC/SYSTEM prefix & exact
     identifier tables setting `NoQuirks`, `LimitedQuirks`, or `Quirks`.
   - **Active Formatting Elements & Adoption Agency Algorithm (§13.2.6.4.7):**
@@ -467,8 +470,9 @@ exports (structure HtmlPos, signature HTML_POS,
 | `html_encoding.sml` | internal | HTML §13.2.3 encoding sniffing (BOM, 1024-byte `<meta>` prescan, late-`<meta>` detection) |
 | `html_input.sml` | internal | Streaming UTF-8/byte input preprocessor (CR/CRLF→LF, surrogate/control/nonchar diagnostics, byte/line/col tracking) |
 | `html_stream_sig.sml`, `html_stream.sml` | `HtmlStream` | Full §13.2.5 80-state pull & push tokenizer (raw + context-tracked modes) and bounded-memory streaming writer |
+| `html_tokenizer.sml` | internal | `HtmlTokenizer`: the tokenizer `HtmlStream` wraps, plus `drive`, the synchronous sink tree construction steers ([html-tokenizer.md](html-tokenizer.md)) |
 | `html_sig.sml` | `HTML` | DOM ADT, parsing, serialization, `Pretty`, `html5libTreeFormat`, `toXml`/`toXmlCoerce`/`fromXml` |
-| `html_tree.sml` | internal | Arena-backed §13.2.6 / §13.4 tree builder (23 modes, Adoption Agency, foster parenting, foreign content, `<template>`, freeze) |
+| `html_tree.sml` | internal | Arena-backed §13.2.6 / §13.4 tree builder (21 modes, drives `HtmlTokenizer`, Adoption Agency, foster parenting, foreign content, `<template>`, `selectedcontent`, re-parse on a late `<meta>`, freeze) |
 | `html.sml` | `Html` | Top-level parsing, DOM helpers, §13.3 serializer, `Pretty` renderer, `html5lib` dump, XML bridge |
 | `html_build_sig.sml`, `html_build.sml` | `HtmlBuild` | Validated generic + named HTML5 element & attribute combinators |
 | `html_cursor_sig.sml`, `html_cursor.sml` | `HtmlCursor` | Pure Huet zipper over `Html.document`, `Html.element`, and `<template>` fragments |

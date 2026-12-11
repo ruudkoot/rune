@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 146 of 146 entries documented |
+| Documentation | 147 of 147 entries documented |
 | Tests | not listed |
 | Source | [lib/html/html\_build\_sig.sml](../../../../lib/html/html_build_sig.sml) |
 
@@ -190,6 +190,7 @@ sig
   val <a href="#val-select">select</a> : Html.attribute list -&gt; Html.node list -&gt; Html.node
   val <a href="#val-optgroup">optgroup</a> : Html.attribute list -&gt; Html.node list -&gt; Html.node
   val <a href="#val-option">option</a> : Html.attribute list -&gt; Html.node list -&gt; Html.node
+  val <a href="#val-selectedcontent">selectedcontent</a> : Html.attribute list -&gt; Html.node
   val <a href="#val-textarea">textarea</a> : Html.attribute list -&gt; string -&gt; Html.node
   val <a href="#val-details">details</a> : Html.attribute list -&gt; Html.node list -&gt; Html.node
   val <a href="#val-summary">summary</a> : Html.attribute list -&gt; Html.node list -&gt; Html.node
@@ -1376,6 +1377,21 @@ val option : Html.attribute list -> Html.node list -> Html.node
 ```
 
 `option attrs children` constructs an `<option>` element node.
+
+### <a name="val-selectedcontent"></a>`selectedcontent`
+
+```sml
+val selectedcontent : Html.attribute list -> Html.node
+```
+
+`selectedcontent attrs` constructs an empty `<selectedcontent>` element node.
+
+Belongs in the `<button>` that is the first child of a `<select>`
+(customizable select). Its content model is nothing: the parser fills
+it with a clone of the selected option's children, so the node is built
+empty and gets its content when the serialized document is parsed.
+
+**Example** `Html.writeNode Html.defaultWriteConfig (HtmlBuild.selectedcontent []) = "<selectedcontent></selectedcontent>"`
 
 ### <a name="val-textarea"></a>`textarea`
 

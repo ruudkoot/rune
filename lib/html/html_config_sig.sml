@@ -64,12 +64,16 @@ sig
 
   (* `withAllowMetaEncodingChange allow cfg` enables late `<meta>` encoding changes.
 
-     Follows WHATWG §13.2.3.4 (default: true). The parser buffers input bytes
-     up to the end of `<head>` or 1,024 bytes (bounded by `maxTokenBytes`). If
-     the stream is non-seekable and cannot be rewound after processing
-     non-ASCII bytes, the encoding switch is ignored, parsing continues under
-     the current encoding, and an `HtmlPos.error` with category `Encoding` and
-     code `"late-meta-encoding-ignored"` is emitted.
+     Follows WHATWG §13.2.3.4 (default: true). When `Html.parseBytes` and the
+     other byte entry points sniffed the encoding with tentative confidence
+     (no BOM, no `withEncoding`), a `<meta charset>` or `<meta http-equiv>`
+     that the 1,024-byte prescan did not reach and that names another
+     encoding restarts the parse from the first byte in that encoding, which
+     is then certain. UTF-16 labels mean UTF-8 and `x-user-defined` means
+     windows-1252. The standard allows switching in place when the bytes so
+     far decode the same; the parser always restarts, which gives the same
+     document. String input is decoded as UTF-8 and never restarts, and
+     neither does `HtmlStream`. With `false` the sniffed encoding is kept.
 
      Example: `HtmlConfig.allowMetaEncodingChangeOf (HtmlConfig.withAllowMetaEncodingChange false HtmlConfig.default) = false` *)
   val withAllowMetaEncodingChange : bool -> config -> config

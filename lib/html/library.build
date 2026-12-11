@@ -19,6 +19,7 @@ annotate "demand" in
   html_tables.sml
   html_input.sml
   html_encoding.sml
+  html_tokenizer.sml
   html_stream_sig.sml
   html_stream.sml
   html_sig.sml

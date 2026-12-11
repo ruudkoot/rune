@@ -297,9 +297,12 @@ struct
   (* 11. mXSS Corpus *)
   fun testMxssCorpus () =
     let
-      (* SVG foreign mXSS *)
+      (* SVG foreign mXSS: <style> in SVG is not raw text, so <img> breaks
+         out of the SVG as a real element (WHATWG §13.2.6.5); the sanitizer
+         drops the SVG and strips the handler. *)
       val s1 = HtmlSanitize.sanitize "<svg><style><img src=x onerror=alert(1)></style></svg>"
-      val () = check ("svg foreign mXSS blocked", s1 = "")
+      val () = check ("svg foreign mXSS blocked",
+                      s1 = "<img src=\"x\">" andalso not (String.isSubstring "onerror" s1))
 
       (* MathML foreign mXSS *)
       val s2 = HtmlSanitize.sanitize "<math><mtext><style><img src=x onerror=alert(1)></style></mtext></math>"
@@ -378,6 +381,27 @@ struct
       List.app testVector vectors
     end
 
+  (* Customizable select: the parser clones the selected option into
+     <selectedcontent>; the clone is sanitized like the option, and the
+     output parses back to itself. *)
+  fun testSelectedcontent () =
+    let
+      val p = HtmlSanitize.allowElements ["select", "button", "selectedcontent", "option"]
+                HtmlSanitize.defaultPolicy
+      val src = "<select><button><selectedcontent></selectedcontent></button>\
+                \<option><img src=\"x\" onerror=\"alert(1)\">A</option></select>"
+      val s = HtmlSanitize.sanitizeHtml p src
+      val expected = "<select><button><selectedcontent><img src=\"x\">A</selectedcontent></button>\
+                     \<option><img src=\"x\">A</option></select>"
+      val () = check ("selectedcontent clone is sanitized", s = expected)
+      val () = check ("sanitized select is stable", HtmlSanitize.sanitizeHtml p s = s)
+      val d = HtmlSanitize.sanitizeHtml HtmlSanitize.defaultPolicy src
+      val () = check ("default policy unwraps select", not (String.isSubstring "onerror" d)
+                                                       andalso not (String.isSubstring "<select" d))
+    in
+      ()
+    end
+
   val tests =
     Test.describe "html/sanitize"
       [Test.it "script-stripping" testScriptStripping,
@@ -392,7 +416,8 @@ struct
        Test.it "strict-and-empty-policies" testStrictAndEmptyPolicies,
        Test.it "mxss-corpus" testMxssCorpus,
        Test.it "document-and-fragment-sanitization" testDocumentAndFragmentSanitization,
-       Test.it "sanitizer-idempotency" testSanitizerIdempotency]
+       Test.it "sanitizer-idempotency" testSanitizerIdempotency,
+       Test.it "selectedcontent" testSelectedcontent]
 end
 
 structure HtmlSanitizeTestsMain = Main (struct val name = "html/sanitize" val tests = HtmlSanitizeTests.tests end)

@@ -111,7 +111,15 @@ sig
   (* `parseWithErrors cfg s` parses `s`, returning both the `document` and any accumulated errors. *)
   val parseWithErrors : HtmlConfig.config -> string -> parse_result
 
-  (* `parseBytes cfg bytes` parses raw byte vector `bytes` with automatic encoding detection. *)
+  (* `parseBytes cfg bytes` parses raw byte vector `bytes` with automatic encoding detection.
+
+     The encoding comes from `HtmlConfig.withEncoding`, a BOM, the `<meta>`
+     prescan of the first 1,024 bytes, or the fallback (WHATWG §13.2.3). A
+     later `<meta>` naming another encoding restarts the parse in it unless
+     the encoding was certain or `HtmlConfig.withAllowMetaEncodingChange
+     false`; `#encoding` of the result is the encoding the document was
+     finally decoded with. `parseBytesWithErrors`, `parseBinStream`,
+     `parseFile` and `parseFileWithErrors` do the same. *)
   val parseBytes : HtmlConfig.config -> Word8Vector.vector -> document
 
   (* `parseBytesWithErrors cfg bytes` parses `bytes`, returning the document and accumulated errors. *)

@@ -148,7 +148,7 @@
      "kind": "val",
      "name": "parseBytes",
      "spec": "val parseBytes : HtmlConfig.config -> Word8Vector.vector -> document",
-     "doc": "`parseBytes cfg bytes` parses raw byte vector `bytes` with automatic encoding detection.\n\n",
+     "doc": "`parseBytes cfg bytes` parses raw byte vector `bytes` with automatic encoding detection.\n\nThe encoding comes from `HtmlConfig.withEncoding`, a BOM, the `<meta>`\nprescan of the first 1,024 bytes, or the fallback (WHATWG §13.2.3). A\nlater `<meta>` naming another encoding restarts the parse in it unless\nthe encoding was certain or `HtmlConfig.withAllowMetaEncodingChange false`; `#encoding` of the result is the encoding the document was\nfinally decoded with. `parseBytesWithErrors`, `parseBinStream`,\n`parseFile` and `parseFileWithErrors` do the same.\n\n",
      "page": "sig/HTML.md#val-parsebytes"
     },
     {
@@ -1405,6 +1405,13 @@
     },
     {
      "kind": "val",
+     "name": "selectedcontent",
+     "spec": "val selectedcontent : Html.attribute list -> Html.node",
+     "doc": "`selectedcontent attrs` constructs an empty `<selectedcontent>` element node.\n\nBelongs in the `<button>` that is the first child of a `<select>`\n(customizable select). Its content model is nothing: the parser fills\nit with a clone of the selected option's children, so the node is built\nempty and gets its content when the serialized document is parsed.\n\n**Example** `Html.writeNode Html.defaultWriteConfig (HtmlBuild.selectedcontent []) = \"<selectedcontent></selectedcontent>\"`\n\n",
+     "page": "sig/HTML_BUILD.md#val-selectedcontent"
+    },
+    {
+     "kind": "val",
      "name": "textarea",
      "spec": "val textarea : Html.attribute list -> string -> Html.node",
      "doc": "`textarea attrs s` constructs a `<textarea>` element node containing text `s`.\n\n",
@@ -1518,7 +1525,7 @@
      "kind": "val",
      "name": "withAllowMetaEncodingChange",
      "spec": "val withAllowMetaEncodingChange : bool -> config -> config",
-     "doc": "`withAllowMetaEncodingChange allow cfg` enables late `<meta>` encoding changes.\n\nFollows WHATWG §13.2.3.4 (default: true). The parser buffers input bytes\nup to the end of `<head>` or 1,024 bytes (bounded by `maxTokenBytes`). If\nthe stream is non-seekable and cannot be rewound after processing\nnon-ASCII bytes, the encoding switch is ignored, parsing continues under\nthe current encoding, and an `HtmlPos.error` with category `Encoding` and\ncode `\"late-meta-encoding-ignored\"` is emitted.\n\n**Example** `HtmlConfig.allowMetaEncodingChangeOf (HtmlConfig.withAllowMetaEncodingChange false HtmlConfig.default) = false`\n\n",
+     "doc": "`withAllowMetaEncodingChange allow cfg` enables late `<meta>` encoding changes.\n\nFollows WHATWG §13.2.3.4 (default: true). When `Html.parseBytes` and the\nother byte entry points sniffed the encoding with tentative confidence\n(no BOM, no `withEncoding`), a `<meta charset>` or `<meta http-equiv>`\nthat the 1,024-byte prescan did not reach and that names another\nencoding restarts the parse from the first byte in that encoding, which\nis then certain. UTF-16 labels mean UTF-8 and `x-user-defined` means\nwindows-1252. The standard allows switching in place when the bytes so\nfar decode the same; the parser always restarts, which gives the same\ndocument. String input is decoded as UTF-8 and never restarts, and\nneither does `HtmlStream`. With `false` the sniffed encoding is kept.\n\n**Example** `HtmlConfig.allowMetaEncodingChangeOf (HtmlConfig.withAllowMetaEncodingChange false HtmlConfig.default) = false`\n\n",
      "page": "sig/HTML_CONFIG.md#val-withallowmetaencodingchange"
     },
     {
@@ -1984,7 +1991,7 @@
      "kind": "val",
      "name": "defaultPolicy",
      "spec": "val defaultPolicy : policy",
-     "doc": "`defaultPolicy` is the safe rich-text policy allowing standard text formatting,\nlinks, images, and tables while dropping active content.\n\n**Example** String.size (HtmlSanitize.sanitizeHtml HtmlSanitize.defaultPolicy \"\\<b\\>safe\\</b\\>\") \\> 0\n\n",
+     "doc": "`defaultPolicy` is the safe rich-text policy allowing standard text formatting,\nlinks, images, and tables while dropping active content.\n\nForm controls are not allowed. A policy that allows `select`, `button`,\n`option` and `selectedcontent` stays safe: the parser's clone of the\nselected option in `selectedcontent` is sanitized like the option, and\nparsing the output clones the sanitized option again.\n\n**Example** String.size (HtmlSanitize.sanitizeHtml HtmlSanitize.defaultPolicy \"\\<b\\>safe\\</b\\>\") \\> 0\n\n",
      "page": "sig/HTML_SANITIZE.md#val-defaultpolicy"
     },
     {
@@ -2234,7 +2241,7 @@
      "kind": "datatype",
      "name": "token_mode",
      "spec": "datatype token_mode =\n    TrackContext\n  | RawSpec of {\n      initialState : initial_state,\n      lastStartTag : string option,\n      allowCdata : bool\n    }",
-     "doc": "Tokenization mode controlling state switches and context awareness.\n\n",
+     "doc": "Tokenization mode controlling state switches and context awareness.\n\n`TrackContext` approximates tree construction from the tag names alone:\nafter the start tag of `script`, of an RCDATA element (`title`,\n`textarea`), of a raw text element (`style`, `xmp`, `iframe`, `noembed`,\n`noframes`, and `noscript` when scripting is enabled) or of `plaintext`\nthe tokenizer switches to that state, and a CDATA section is a bogus\ncomment. It does not know foreign content, so `<svg><style>` starts raw\ntext here. `Html.parse` does not use it: its tree construction drives the\ntokenizer itself (WHATWG §13.2.6), switching states and allowing CDATA\nsections in SVG and MathML exactly. `RawSpec` never switches and is the\nmode of the html5lib tokenizer tests.\n\n",
      "page": "sig/HTML_STREAM.md#type-token_mode"
     },
     {
@@ -2478,7 +2485,7 @@
      "kind": "val",
      "name": "validate",
      "spec": "val validate : Html.document -> diagnostic list",
-     "doc": "`validate doc` validates document `doc` against HTML Living Standard rules using `defaultOptions`.\n\n**Example** `List.null (HtmlValidate.validate (Html.parse \"<!DOCTYPE html><html><head><title>T</title></head><body><p>Hi</p></body></html>\"))`\n\n",
+     "doc": "`validate doc` validates document `doc` against HTML Living Standard rules using `defaultOptions`.\n\nContent models follow the standard as of December 2026, customizable\nselect included: a `select` holds an optional leading `button`, then\n`option`, `optgroup`, `hr`, `div`, `noscript`, `script` and `template`;\nan `optgroup` an optional leading `legend`, then `option`, `div`,\n`noscript`, `script` and `template`; an `option` phrasing content or\n`div`, or no elements when it has a `label`. A `selectedcontent` outside\nthe `button` child of a `select` is the error `misplaced-selectedcontent`;\nits children are not checked, since the parser fills it with a clone of\nthe selected option.\n\n**Example** `List.null (HtmlValidate.validate (Html.parse \"<!DOCTYPE html><html><head><title>T</title></head><body><p>Hi</p></body></html>\"))`\n\n",
      "page": "sig/HTML_VALIDATE.md#val-validate"
     },
     {

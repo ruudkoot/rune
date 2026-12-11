@@ -442,6 +442,13 @@ val parseBytes : HtmlConfig.config -> Word8Vector.vector -> document
 
 `parseBytes cfg bytes` parses raw byte vector `bytes` with automatic encoding detection.
 
+The encoding comes from [`HtmlConfig.withEncoding`](../sig/HTML_CONFIG.md#val-withencoding), a BOM, the `<meta>`
+prescan of the first 1,024 bytes, or the fallback (WHATWG §13.2.3). A
+later `<meta>` naming another encoding restarts the parse in it unless
+the encoding was certain or `HtmlConfig.withAllowMetaEncodingChange false`; `#encoding` of the result is the encoding the document was
+finally decoded with. [`parseBytesWithErrors`](#val-parsebyteswitherrors), [`parseBinStream`](#val-parsebinstream),
+[`parseFile`](#val-parsefile) and [`parseFileWithErrors`](#val-parsefilewitherrors) do the same.
+
 ### <a name="val-parsebyteswitherrors"></a>`parseBytesWithErrors`
 
 ```sml

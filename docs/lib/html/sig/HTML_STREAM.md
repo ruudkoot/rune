@@ -150,6 +150,17 @@ datatype token_mode =
 
 Tokenization mode controlling state switches and context awareness.
 
+[`TrackContext`](#con-trackcontext) approximates tree construction from the tag names alone:
+after the start tag of `script`, of an RCDATA element (`title`,
+`textarea`), of a raw text element (`style`, `xmp`, `iframe`, `noembed`,
+`noframes`, and `noscript` when scripting is enabled) or of `plaintext`
+the tokenizer switches to that state, and a CDATA section is a bogus
+comment. It does not know foreign content, so `<svg><style>` starts raw
+text here. [`Html.parse`](../sig/HTML.md#val-parse) does not use it: its tree construction drives the
+tokenizer itself (WHATWG §13.2.6), switching states and allowing CDATA
+sections in SVG and MathML exactly. [`RawSpec`](#con-rawspec) never switches and is the
+mode of the html5lib tokenizer tests.
+
 | Constructor | Argument | Description |
 | --- | --- | --- |
 | <a name="con-trackcontext"></a>`TrackContext` |  |  |

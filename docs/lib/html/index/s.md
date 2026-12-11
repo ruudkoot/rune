@@ -18,6 +18,7 @@
 - `select` (val): [HTML_BUILD](../sig/HTML_BUILD.md#val-select), [HTML_SELECT](../sig/HTML_SELECT.md#val-select)
 - `selectCursor` (val): [HTML_SELECT](../sig/HTML_SELECT.md#val-selectcursor)
 - `selected` (val): [HTML_BUILD](../sig/HTML_BUILD.md#val-selected)
+- `selectedcontent` (val): [HTML_BUILD](../sig/HTML_BUILD.md#val-selectedcontent)
 - `selectFirst` (val): [HTML_SELECT](../sig/HTML_SELECT.md#val-selectfirst)
 - `selectFirstCursor` (val): [HTML_SELECT](../sig/HTML_SELECT.md#val-selectfirstcursor)
 - `Serialization` (con): [HTML_POS](../sig/HTML_POS.md#con-serialization)

@@ -173,6 +173,7 @@ struct
       | "samp" => true
       | "script" => true
       | "select" => true
+      | "selectedcontent" => true
       | "slot" => true
       | "small" => true
       | "span" => true
@@ -349,6 +350,11 @@ struct
     | NoCaptionTable
     | NoProgress
     | NoMeter
+    (* Markers rather than restrictions: the element is a child of a
+       `select`, or inside the `button` that is the first child of one
+       (where `selectedcontent` belongs). *)
+    | SelectChild
+    | SelectButton
 
   (* Context content model expectation for children *)
   datatype context_model =
@@ -621,7 +627,17 @@ struct
                     emit (Error, ContentModel, "forbidden-descendant",
                           "<meter> cannot be a descendant of <meter>")
                   else ()
+              | SelectChild => ()
+              | SelectButton => ()
           ) restrictions
+        else ()
+
+      (* 3b. `selectedcontent` belongs in the button of a select *)
+      val () =
+        if #checkContentModels opts andalso lowerTag = "selectedcontent"
+           andalso not (List.exists (fn r => r = SelectButton) restrictions) then
+          emit (Error, ContentModel, "misplaced-selectedcontent",
+                "<selectedcontent> must be inside the <button> child of a <select>")
         else ()
 
       (* 4. Content model compliance with enclosing context *)
@@ -652,6 +668,34 @@ struct
             else ()
           end
         else ()
+
+      (* `checkListLike (name, first, allowed)`: the element children are an
+         optional leading `first` and then elements of `allowed`; text must
+         be whitespace. *)
+      fun checkListLike (name, first, allowed) =
+        let
+          fun go (_, []) = ()
+            | go (atStart, node :: rest) =
+                case node of
+                    Html.Element child =>
+                      let val ctag = lowerStr (#tag child) in
+                        if atStart andalso ctag = first then ()
+                        else if List.exists (fn t => t = ctag) allowed then ()
+                        else
+                          emit (Error, ContentModel, "disallowed-child",
+                                "<" ^ name ^ "> cannot contain <" ^ #tag child ^ ">"
+                                ^ (if ctag = first then " except as its first child" else ""));
+                        go (false, rest)
+                      end
+                  | Html.Text s =>
+                      (if isAllWhitespace s then ()
+                       else emit (Error, ContentModel, "disallowed-child",
+                                  "<" ^ name ^ "> cannot contain non-whitespace text");
+                       go (atStart, rest))
+                  | Html.Comment _ => go (atStart, rest)
+        in
+          go (true, children)
+        end
 
       (* 6. Specific container parent-child checks *)
       val () =
@@ -738,28 +782,37 @@ struct
                         end
                     | _ => ()) children
             | "select" =>
-                List.app (fn node =>
-                  case node of
-                      Html.Element child =>
-                        let val ctag = lowerStr (#tag child) in
-                          if ctag <> "option" andalso ctag <> "optgroup" andalso ctag <> "script"
-                             andalso ctag <> "template" then
-                            emit (Error, ContentModel, "disallowed-child",
-                                  "<select> can only contain <option>, <optgroup>, <script>, or <template>")
-                          else ()
-                        end
-                    | _ => ()) children
+                (* An optional leading button, then options, optgroups,
+                   hr, script-supporting elements, noscript and div. *)
+                checkListLike ("select", "button",
+                               ["option", "optgroup", "hr", "script", "template",
+                                "noscript", "div"])
             | "optgroup" =>
-                List.app (fn node =>
-                  case node of
-                      Html.Element child =>
-                        let val ctag = lowerStr (#tag child) in
-                          if ctag <> "option" andalso ctag <> "script" andalso ctag <> "template" then
-                            emit (Error, ContentModel, "disallowed-child",
-                                  "<optgroup> can only contain <option>, <script>, or <template>")
-                          else ()
-                        end
-                    | _ => ()) children
+                checkListLike ("optgroup", "legend",
+                               ["option", "script", "template", "noscript", "div"])
+            | "option" =>
+                if List.exists (fn a => lowerStr (#localName a) = "label") attrs then
+                  List.app (fn node =>
+                    case node of
+                        Html.Element child =>
+                          emit (Error, ContentModel, "disallowed-child",
+                                "<option> with a label attribute cannot contain <"
+                                ^ #tag child ^ ">")
+                      | _ => ()) children
+                else
+                  List.app (fn node =>
+                    case node of
+                        Html.Element child =>
+                          let val ctag = lowerStr (#tag child) in
+                            if not (isPhrasingElement ctag) andalso ctag <> "div" then
+                              emit (Error, ContentModel, "disallowed-child",
+                                    "<option> can only contain phrasing content or <div>")
+                            else ()
+                          end
+                      | _ => ()) children
+            (* `selectedcontent`'s content model is nothing, but a parsed
+               DOM holds the clone of the selected option the parser put in
+               it, so its children are not checked. *)
             | _ => ()
         else ()
 
@@ -779,14 +832,21 @@ struct
           val r7 = if lowerTag = "caption" then NoCaptionTable :: r6 else r6
           val r8 = if lowerTag = "progress" then NoProgress :: r7 else r7
           val r9 = if lowerTag = "meter" then NoMeter :: r8 else r8
+          val inSelect = List.exists (fn r => r = SelectChild) base
+          val r10 = List.filter (fn r => r <> SelectChild) r9
+          val r11 = if lowerTag = "select" then SelectChild :: r10
+                    else if lowerTag = "button" andalso inSelect then SelectButton :: r10
+                    else r10
         in
-          r9
+          r11
         end
 
       (* 9. Determine context model for children *)
       val nextContextModel =
         if isTransparentElement lowerTag then
           contextModel
+        else if lowerTag = "select" orelse lowerTag = "optgroup" orelse lowerTag = "option" then
+          AnyContent  (* checked by step 6 *)
         else if lowerTag = "p" then
           PhrasingContent
         else if lowerTag = "button" orelse lowerTag = "h1" orelse lowerTag = "h2"

@@ -74,6 +74,11 @@ val defaultPolicy : policy
 [`defaultPolicy`](#val-defaultpolicy) is the safe rich-text policy allowing standard text formatting,
 links, images, and tables while dropping active content.
 
+Form controls are not allowed. A policy that allows `select`, `button`,
+[`option`](../../basis/sig/OPTION.md#type-option) and `selectedcontent` stays safe: the parser's clone of the
+selected option in `selectedcontent` is sanitized like the option, and
+parsing the output clones the sanitized option again.
+
 **Example** String.size (HtmlSanitize.sanitizeHtml HtmlSanitize.defaultPolicy "\<b\>safe\</b\>") \> 0
 
 ### <a name="val-strictpolicy"></a>`strictPolicy`
