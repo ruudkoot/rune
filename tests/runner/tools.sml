@@ -664,6 +664,44 @@ struct
       else fail ("lib.yaml: bounded-memory streaming check failed: " ^ firstLine out)
     end
 
+  fun libTomlBombBound () =
+    let
+      val rbc = libOut ^ "/toml-bomb-bound.rbc"
+      val cerr = libOut ^ "/toml-bomb-bound.cerr"
+      val out = libOut ^ "/toml-bomb-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "toml",
+                      fromRoot "tests/runner/toml-bomb-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.toml: bomb-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.toml: bounded-memory bomb check failed: " ^ firstLine out)
+    end
+
+  fun libTomlStreamBound () =
+    let
+      val rbc = libOut ^ "/toml-stream-bound.rbc"
+      val cerr = libOut ^ "/toml-stream-bound.cerr"
+      val out = libOut ^ "/toml-stream-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "toml",
+                      fromRoot "tests/runner/toml-stream-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.toml: stream-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc, "32"],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.toml: bounded-memory streaming check failed: " ^ firstLine out)
+    end
+
   fun libRuneOnlyExample build =
     case ExampleProjects.find build of
       NONE => fail ("lib.examples: unknown example project " ^ build)
@@ -2040,6 +2078,8 @@ struct
     | ["lib-realinf-bomb-bound"] => SOME libRealinfBombBound
     | ["lib-yaml-bomb-bound"] => SOME libYamlBombBound
     | ["lib-yaml-stream-bound"] => SOME libYamlStreamBound
+    | ["lib-toml-bomb-bound"] => SOME libTomlBombBound
+    | ["lib-toml-stream-bound"] => SOME libTomlStreamBound
     | ["lib-rune-only-example", build] => SOME (fn () => libRuneOnlyExample build)
     | ["flexrec-one", mode, p, how] => SOME (fn () => flexrecOne (mode, p, how))
     | ["flexrec-repl", p] => SOME (fn () => flexrecRepl p)
@@ -2123,8 +2163,9 @@ struct
     | "sqlite" => ["pretty"]
     | "realinf" => ["rational"]
     | "yaml" => ["collections", "binary", "unicode", "encoding", "json", "pretty", "calendar"]
+    | "toml" => ["collections", "unicode", "json", "pretty", "calendar"]
     | _ => []
-  val replLibs = ["collections", "binary", "unicode", "encoding", "uri", "entities", "json", "yaml", "terminal", "digest", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "xquery", "xslt", "xproc", "compress", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "pdf", "calendar", "plot", "finance", "logic", "sqlite", "zmtp", "jupyter", "lsp", "rational", "realinf", "bdd", "simplex", "fd", "language/c", "language/haskell", "language/prolog", "language/scheme", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common"]
+  val replLibs = ["collections", "binary", "unicode", "encoding", "uri", "entities", "json", "yaml", "toml", "terminal", "digest", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "xquery", "xslt", "xproc", "compress", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "pdf", "calendar", "plot", "finance", "logic", "sqlite", "zmtp", "jupyter", "lsp", "rational", "realinf", "bdd", "simplex", "fd", "language/c", "language/haskell", "language/prolog", "language/scheme", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common"]
   val native = case OS.Process.getEnv "NATIVE_HOST" of SOME v => v = "yes" | NONE => exists "bin/runevm-native"
 
   val tree =
@@ -2198,6 +2239,9 @@ struct
                                            else if lib="yaml"
                                            then [job ("yaml/@bomb-bound", ["lib-yaml-bomb-bound"], [], 300, 600),
                                                  job ("yaml/@stream-bound", ["lib-yaml-stream-bound"], [], 300, 600)]
+                                           else if lib="toml"
+                                           then [job ("toml/@bomb-bound", ["lib-toml-bomb-bound"], [], 300, 600),
+                                                 job ("toml/@stream-bound", ["lib-toml-stream-bound"], [], 300, 600)]
                                            else [])
                                         @ [job (lib ^ "/@check", ["lib-basis-check", lib], [], 300, 600),
                                            job (lib ^ "/@examples", ["lib-examples", lib, "guarded"] @ exampleLibraries lib, [], 300, 600)])

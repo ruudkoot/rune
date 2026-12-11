@@ -1,0 +1,40 @@
+(* The TOML library (docs/plans/lib/toml.md): TOML 1.1.0 and strict TOML 1.0.0
+   streaming parser and writer, native lib/calendar temporal types, typed
+   Standard ML '97 data model with JSON and toml-test bridges, validating
+   creation combinators, path expressions, lossless span-preserving CST
+   minimal-diff document editor, and pure Huet zipper cursor. *)
+requires collections unicode json pretty calendar end
+exports (structure TomlPos, signature TOML_POS,
+         structure TomlConfig, signature TOML_CONFIG,
+         structure TomlDateTime, signature TOML_DATE_TIME,
+         structure TomlStream, signature TOML_STREAM,
+         structure Toml, signature TOML,
+         structure TomlBuild, signature TOML_BUILD,
+         structure TomlPath, signature TOML_PATH,
+         structure TomlDoc, signature TOML_DOC,
+         structure TomlCursor, signature TOML_CURSOR)
+annotate "demand" in
+  toml_pos_sig.sml
+  toml_pos.sml
+  toml_config_sig.sml
+  toml_config.sml
+  toml_datetime_sig.sml
+  toml_datetime.sml
+  toml_lexer.sml
+  toml_table_state.sml
+  toml_parser.sml
+  toml_emitter.sml
+  toml_stream_sig.sml
+  toml_stream.sml
+  toml_sig.sml
+  toml.sml
+  toml_build_sig.sml
+  toml_build.sml
+  toml_path_sig.sml
+  toml_path.sml
+  toml_cst.sml
+  toml_doc_sig.sml
+  toml_doc.sml
+  toml_cursor_sig.sml
+  toml_cursor.sml
+end
