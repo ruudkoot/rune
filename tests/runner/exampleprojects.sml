@@ -54,7 +54,10 @@ struct
      {build="examples/sqlite/query_plan_and_storage_viz.build",libraries=["sqlite","color","geom2d","math","opentype","image","png","svg","pdf","font","draw","plot"],sources=["examples/sqlite/query_plan_and_storage_viz.sml"],gate=RuneOnly},
      {build="examples/realinf/constants_cancellation_and_precision.build",libraries=["rational","realinf"],sources=["examples/realinf/constants_cancellation_and_precision.sml"],gate=RuneOnly},
      {build="examples/realinf/special_functions_and_complex_plane.build",libraries=["rational","realinf","color","geom2d","opentype","image","png","svg","pdf","font","draw","plot"],sources=["examples/realinf/special_functions_and_complex_plane.sml"],gate=RuneOnly},
-     {build="examples/realinf/cas_numerical_engine.build",libraries=["rational","realinf","color","geom2d","opentype","image","png","svg","pdf","font","draw","plot"],sources=["examples/realinf/cas_numerical_engine.sml"],gate=RuneOnly}]
+     {build="examples/realinf/cas_numerical_engine.build",libraries=["rational","realinf","color","geom2d","opentype","image","png","svg","pdf","font","draw","plot"],sources=["examples/realinf/cas_numerical_engine.sml"],gate=RuneOnly},
+     {build="examples/yaml/inspect_and_convert.build",libraries=["json","pretty","yaml"],sources=["examples/yaml/inspect_and_convert.sml"],gate=RuneOnly},
+     {build="examples/yaml/config_updater.build",libraries=["yaml"],sources=["examples/yaml/config_updater.sml"],gate=RuneOnly},
+     {build="examples/yaml/stream_filter.build",libraries=["collections","encoding","yaml"],sources=["examples/yaml/stream_filter.sml"],gate=RuneOnly}]
   fun need(ok,message)=if ok then () else raise Fail("example inventory: " ^ message)
   fun member value values=List.exists(fn other=>other=value)values
   fun paths suffix=

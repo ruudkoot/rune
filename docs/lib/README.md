@@ -67,6 +67,12 @@ Library is what every program starts with.
 | [ZMTP](zmtp/README.md) `zmtp` | ZeroMQ's sockets over ZMTP 3.1 with the NULL mechanism, on the Basis's TCP sockets, and the bytes of that protocol: the greeting, the frames and the commands. |
 | [Jupyter](jupyter/README.md) `jupyter` | Jupyter's messaging protocol for a kernel: the connection file, the signed messages of the wire, and a kernel's loop on its five channels, the language's part given as handlers. |
 
+## Data formats
+
+| Library |  |
+| --- | --- |
+| [YAML](yaml/README.md) `yaml` | Strict YAML 1.2.2 and opt-in YAML 1.1 streaming parser and writer, cycle-safe representation graph, typed Standard ML '97 data model with JSON and Calendar bridges, validating creation combinators, path expressions, lossless span-preserving CST minimal-diff document editor, and pure Huet zipper cursor. |
+
 ## Compiler tools
 
 | Library |  |
