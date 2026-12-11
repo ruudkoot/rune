@@ -44,6 +44,31 @@ struct
       check 0
     end
 
+  fun validateXmlComment (s : string) : unit =
+    let
+      val () = validateXmlText s
+      val () =
+        if String.isSubstring "--" s then
+          raise HtmlPos.HtmlError {
+            category = HtmlPos.Validation,
+            code = "invalid-xml-comment",
+            message = "XML comment contains '--': " ^ s,
+            span = dummySpan
+          }
+        else ()
+      val () =
+        if String.size s > 0 andalso String.sub (s, String.size s - 1) = #"-" then
+          raise HtmlPos.HtmlError {
+            category = HtmlPos.Validation,
+            code = "invalid-xml-comment",
+            message = "XML comment ends with '-': " ^ s,
+            span = dummySpan
+          }
+        else ()
+    in
+      ()
+    end
+
   fun coerceName (s : string) : string =
     let
       val n = String.size s
@@ -83,6 +108,25 @@ struct
           end
     in
       loop (0, [])
+    end
+
+  fun sanitizeCommentText (s : string) : string =
+    let
+      val s' = coerceText s
+      val n = String.size s'
+      fun fixDashes (i, acc) =
+        if i >= n then String.concat (List.rev acc)
+        else if i + 1 < n andalso String.sub (s', i) = #"-" andalso String.sub (s', i + 1) = #"-" then
+          fixDashes (i + 1, "- " :: acc)
+        else
+          fixDashes (i + 1, str (String.sub (s', i)) :: acc)
+      val fixed = fixDashes (0, [])
+      val final =
+        if String.size fixed > 0 andalso String.sub (fixed, String.size fixed - 1) = #"-" then
+          fixed ^ " "
+        else fixed
+    in
+      final
     end
 
   fun convertAttrStrict (a : attribute) : Xml.attribute =
@@ -153,6 +197,27 @@ struct
            {prefix = SOME "svg", uri = svgNamespace},
            {prefix = SOME "math", uri = mathMlNamespace}]
         else []
+      val initSeen =
+        if isRoot then ["xmlns", "xmlns:svg", "xmlns:math"]
+        else []
+      fun checkDups ([], _) = ()
+        | checkDups (a :: rest, seen) =
+            let
+              val aq = #name a
+              val qstr = case #prefix aq of SOME p => p ^ ":" ^ #localName aq | NONE => #localName aq
+              val expKey = (case #uri aq of SOME u => u | NONE => "") ^ ":" ^ #localName aq
+            in
+              if List.exists (fn s => s = qstr orelse s = expKey) seen then
+                raise HtmlPos.HtmlError {
+                  category = HtmlPos.Validation,
+                  code = "duplicate-xml-attribute",
+                  message = "Duplicate attribute on XML element: " ^ qstr,
+                  span = dummySpan
+                }
+              else
+                checkDups (rest, qstr :: expKey :: seen)
+            end
+      val () = checkDups (attrs, initSeen)
       val childrenToConvert =
         case #templateContent el of
             SOME tcontent => tcontent
@@ -172,7 +237,7 @@ struct
         Text s =>
           (validateXmlText s; SOME (Xml.Text s))
       | Comment s =>
-          (validateXmlText s; SOME (Xml.Comment s))
+          (validateXmlComment s; SOME (Xml.Comment s))
       | Element el =>
           SOME (Xml.Element (convertElementStrict false el))
 
@@ -189,13 +254,29 @@ struct
         prefix = pfx,
         localName = coercedTag
       }
-      val attrs = List.map convertAttrCoerce (#attributes el)
       val nsDecls =
         if isRoot then
           [{prefix = NONE, uri = htmlNamespace},
            {prefix = SOME "svg", uri = svgNamespace},
            {prefix = SOME "math", uri = mathMlNamespace}]
         else []
+      val initSeen =
+        if isRoot then ["xmlns", "xmlns:svg", "xmlns:math"]
+        else []
+      fun dedupeAttrs ([], _, acc) = List.rev acc
+        | dedupeAttrs (a :: rest, seen, acc) =
+            let
+              val xmlAttr = convertAttrCoerce a
+              val aq = #name xmlAttr
+              val qstr = case #prefix aq of SOME p => p ^ ":" ^ #localName aq | NONE => #localName aq
+              val expKey = (case #uri aq of SOME u => u | NONE => "") ^ ":" ^ #localName aq
+            in
+              if List.exists (fn s => s = qstr orelse s = expKey) seen then
+                dedupeAttrs (rest, seen, acc)
+              else
+                dedupeAttrs (rest, qstr :: expKey :: seen, xmlAttr :: acc)
+            end
+      val attrs = dedupeAttrs (#attributes el, initSeen, [])
       val childrenToConvert =
         case #templateContent el of
             SOME tcontent => tcontent
@@ -215,7 +296,7 @@ struct
         Text s =>
           SOME (Xml.Text (coerceText s))
       | Comment s =>
-          SOME (Xml.Comment (coerceText s))
+          SOME (Xml.Comment (sanitizeCommentText s))
       | Element el =>
           SOME (Xml.Element (convertElementCoerce false el))
 
@@ -239,6 +320,8 @@ struct
   fun toXml (doc : document) : Xml.document =
     let
       val (dtOpt, prolog, rootOpt, epilog) = partitionDocNodes (#nodes doc)
+      val () = List.app (fn Xml.PrologComment s => validateXmlComment s | _ => ()) prolog
+      val () = List.app (fn Xml.PrologComment s => validateXmlComment s | _ => ()) epilog
       val rootEl =
         case rootOpt of
             SOME el => convertElementStrict true el
@@ -276,8 +359,8 @@ struct
   fun toXmlCoerce (doc : document) : Xml.document =
     let
       val (dtOpt, prolog, rootOpt, epilog) = partitionDocNodes (#nodes doc)
-      val coercedProlog = List.map (fn Xml.PrologComment s => Xml.PrologComment (coerceText s) | pi => pi) prolog
-      val coercedEpilog = List.map (fn Xml.PrologComment s => Xml.PrologComment (coerceText s) | pi => pi) epilog
+      val coercedProlog = List.map (fn Xml.PrologComment s => Xml.PrologComment (sanitizeCommentText s) | pi => pi) prolog
+      val coercedEpilog = List.map (fn Xml.PrologComment s => Xml.PrologComment (sanitizeCommentText s) | pi => pi) epilog
       val rootEl =
         case rootOpt of
             SOME el => convertElementCoerce true el

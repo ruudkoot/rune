@@ -103,6 +103,88 @@ struct
       ()
     end
 
+  fun testWhitespaceSensitiveElements () =
+    let
+      val src = "<!DOCTYPE html><html><head><title>WS</title><style>body { margin: 0; }</style><script>var x = 1 < 2;</script></head><body><pre>  line 1\n  line 2  </pre><textarea>  text  </textarea><listing>  listing  </listing><xmp>  <b>raw</b>  </xmp></body></html>"
+      val doc = Html.parse src
+      val widths = [20, 40, 80, 120]
+      fun verifyWidth w =
+        let
+          val pstr = Html.pretty w doc
+          val pdoc = Html.parse pstr
+          val preText =
+            case HtmlSelect.selectFirst "pre" pdoc of
+                SOME c => Html.textContent (HtmlCursor.current c)
+              | NONE => ""
+          val taText =
+            case HtmlSelect.selectFirst "textarea" pdoc of
+                SOME c => Html.textContent (HtmlCursor.current c)
+              | NONE => ""
+          val scriptText =
+            case HtmlSelect.selectFirst "script" pdoc of
+                SOME c => Html.textContent (HtmlCursor.current c)
+              | NONE => ""
+          val styleText =
+            case HtmlSelect.selectFirst "style" pdoc of
+                SOME c => Html.textContent (HtmlCursor.current c)
+              | NONE => ""
+        in
+          check ("pre text preserved at width " ^ Int.toString w, preText = "  line 1\n  line 2  ");
+          check ("textarea text preserved at width " ^ Int.toString w, taText = "  text  ");
+          check ("script text preserved at width " ^ Int.toString w, scriptText = "var x = 1 < 2;");
+          check ("style text preserved at width " ^ Int.toString w, styleText = "body { margin: 0; }")
+        end
+      val () = List.app verifyWidth widths
+    in
+      ()
+    end
+
+  fun testInlinePhrasingWhitespace () =
+    let
+      val src = "<!DOCTYPE html><html><head><title>P</title></head><body><p>Hello <b>world</b>!</p></body></html>"
+      val doc = Html.parse src
+      val pstr = Html.pretty 80 doc
+      val () = check ("no unwanted space before punctuation or inside b",
+                      String.isSubstring "<p>Hello <b>world</b>!</p>" pstr)
+    in
+      ()
+    end
+
+  fun testXmlCommentAndAttrSanitization () =
+    let
+      val src = "<!DOCTYPE html><html><!-- prolog -- comment - --><body><!-- inside -- comment ---><div 1=\"first\" 1=\"second\" a=\"x\" a=\"y\"><p>Text</p></div></body><!-- epilog -- - --></html>"
+      val doc = Html.parse src
+      val xdoc = Html.toXmlCoerce doc
+      val xstr = Xml.toString xdoc
+      val reparsed = Xml.parse xstr
+      val () = check ("coerced xml parsed without error", #localName (#name (#root reparsed)) = "html")
+
+      (* Strict rejection *)
+      val badCommentDoc = Html.parse "<!DOCTYPE html><html><!-- bad -- comment --><body><p>Hi</p></body></html>"
+      val strictFailedComment =
+        (Html.toXml badCommentDoc; false) handle HtmlPos.HtmlError _ => true
+      val () = check ("strict toXml rejects comment with --", strictFailedComment)
+
+      val badCommentTrailingDoc : Html.document = {
+        quirks = Html.NoQuirks,
+        encoding = WhatwgEncoding.Utf8,
+        baseUri = NONE,
+        nodes = [Html.DocComment "bad comment-",
+                 Html.DocElement {
+                   ns = Html.HtmlNs,
+                   tag = "html",
+                   attributes = [],
+                   children = [],
+                   templateContent = NONE
+                 }]
+      }
+      val strictFailedTrailing =
+        (Html.toXml badCommentTrailingDoc; false) handle HtmlPos.HtmlError _ => true
+      val () = check ("strict toXml rejects comment ending with -", strictFailedTrailing)
+    in
+      ()
+    end
+
   val tests =
     Test.describe "html/print"
       [Test.it "serialization-basic" testSerializationBasic,
@@ -110,7 +192,10 @@ struct
        Test.it "write-fragment-and-element" testWriteFragmentAndElement,
        Test.it "pretty-printing" testPrettyPrinting,
        Test.it "html5lib-tree-format" testHtml5libTreeFormat,
-       Test.it "xml-interop" testXmlInterop]
+       Test.it "xml-interop" testXmlInterop,
+       Test.it "whitespace-sensitive-elements" testWhitespaceSensitiveElements,
+       Test.it "inline-phrasing-whitespace" testInlinePhrasingWhitespace,
+       Test.it "xml-comment-and-attr-sanitization" testXmlCommentAndAttrSanitization]
 end
 
 structure HtmlPrintTestsMain = Main (struct val name = "html/print" val tests = HtmlPrintTests.tests end)

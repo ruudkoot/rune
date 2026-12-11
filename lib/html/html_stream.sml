@@ -186,6 +186,7 @@ struct
     numRefCode : int ref,
     lastStartTag : string option ref,
     allowCdata : bool ref,
+    inHead : bool ref,
     bytesProcessed : int ref
   }
 
@@ -218,6 +219,7 @@ struct
       numRefCode = ref (!(#numRefCode dec)),
       lastStartTag = ref (!(#lastStartTag dec)),
       allowCdata = ref (!(#allowCdata dec)),
+      inHead = ref (!(#inHead dec)),
       bytesProcessed = ref (!(#bytesProcessed dec))
     }
 
@@ -264,6 +266,7 @@ struct
         numRefCode = ref 0,
         lastStartTag = ref lTag,
         allowCdata = ref cdata,
+        inHead = ref false,
         bytesProcessed = ref 0
       }
     end
@@ -378,6 +381,10 @@ struct
           StartTag {name = tagName, attributes = attrs, selfClosing = !(#curSelfClosing dec)}
 
       val () = emitToken (dec, tok)
+      val () =
+        if tagName = "head" then #inHead dec := not isEnd
+        else if tagName = "body" andalso not isEnd then #inHead dec := false
+        else ()
 
       val nextState =
         case #mode dec of
@@ -385,7 +392,7 @@ struct
               if not isEnd then
                 if HtmlTables.isScriptElement tagName then S_ScriptData
                 else if HtmlTables.isRcdataElement tagName then S_Rcdata
-                else if HtmlTables.isRawTextElement tagName then S_Rawtext
+                else if HtmlTables.isRawTextElement tagName orelse (tagName = "noscript" andalso HtmlConfig.scriptingOf (#cfg dec)) then S_Rawtext
                 else if HtmlTables.isPlaintextElement tagName then S_Plaintext
                 else S_Data
               else S_Data
@@ -492,7 +499,7 @@ struct
             else if ch = #"?" then
               (addError (dec, "unexpected-question-mark-instead-of-tag-name", "bogus comment");
                #state dec := S_BogusComment;
-               #curComment dec := ""; false)
+               #curComment dec := ""; true)
             else
               (addError (dec, "invalid-first-character-of-tag-name", "invalid first char of tag name");
                appendChar (dec, #"<");

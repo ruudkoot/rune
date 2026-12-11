@@ -370,6 +370,62 @@ struct
       ()
     end
 
+  (* 10. Option Toggle Monotonicity and Category Isolation Regressions *)
+  fun testOptionToggleRegressions () =
+    let
+      val srcEmptyId = "<!DOCTYPE html><html lang=\"en\"><head><title>T</title></head><body><div id=\"\"></div></body></html>"
+      val docEmptyId = Html.parse srcEmptyId
+
+      (* With defaultOptions: empty-id (Attribute) is detected *)
+      val diagsAll = HtmlValidate.validate docEmptyId
+      val () = check ("default options detects empty-id", hasCode "empty-id" diagsAll)
+
+      (* With checkAttributes = false, checkDuplicateIds = true: empty-id must NOT be emitted *)
+      val optsNoAttr = {
+        checkQuirks = true,
+        checkContentModels = true,
+        checkAttributes = false,
+        checkDuplicateIds = true,
+        checkObsolete = true,
+        checkMicrosyntaxes = true,
+        allowCustomElements = true
+      }
+      val diagsNoAttr = HtmlValidate.validateWith optsNoAttr docEmptyId
+      val () = check ("checkAttributes=false suppresses empty-id", not (hasCode "empty-id" diagsNoAttr))
+      val () = check ("checkAttributes=false suppresses all Attribute diags", not (hasCategory HtmlValidate.Attribute diagsNoAttr))
+
+      (* With checkAttributes = true, checkDuplicateIds = false: empty-id MUST still be emitted! *)
+      val optsNoDup = {
+        checkQuirks = true,
+        checkContentModels = true,
+        checkAttributes = true,
+        checkDuplicateIds = false,
+        checkObsolete = true,
+        checkMicrosyntaxes = true,
+        allowCustomElements = true
+      }
+      val diagsNoDup = HtmlValidate.validateWith optsNoDup docEmptyId
+      val () = check ("checkDuplicateIds=false preserves empty-id", hasCode "empty-id" diagsNoDup)
+
+      (* Missing doctype with checkQuirks = false: missing-doctype (Structure) is preserved *)
+      val srcNoDt = "<html><head><title>T</title></head><body><p>P</p></body></html>"
+      val docNoDt = Html.parse srcNoDt
+      val optsNoQuirks = {
+        checkQuirks = false,
+        checkContentModels = true,
+        checkAttributes = true,
+        checkDuplicateIds = true,
+        checkObsolete = true,
+        checkMicrosyntaxes = true,
+        allowCustomElements = true
+      }
+      val diagsNoQuirks = HtmlValidate.validateWith optsNoQuirks docNoDt
+      val () = check ("checkQuirks=false suppresses quirks-mode", not (hasCategory HtmlValidate.QuirksMode diagsNoQuirks))
+      val () = check ("checkQuirks=false preserves missing-doctype", hasCode "missing-doctype" diagsNoQuirks)
+    in
+      ()
+    end
+
   val tests =
     Test.describe "html/validate"
       [Test.it "valid-document" testValidDocument,
@@ -380,7 +436,8 @@ struct
        Test.it "forbidden-descendants" testForbiddenDescendants,
        Test.it "obsolete-features" testObsoleteFeatures,
        Test.it "attributes-and-microsyntaxes" testAttributesAndMicrosyntaxes,
-       Test.it "fragments-and-formatting" testFragmentsAndFormatting]
+       Test.it "fragments-and-formatting" testFragmentsAndFormatting,
+       Test.it "option-toggle-regressions" testOptionToggleRegressions]
 end
 
 structure HtmlValidateTestsMain = Main (struct val name = "html/validate" val tests = HtmlValidateTests.tests end)

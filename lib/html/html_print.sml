@@ -184,6 +184,101 @@ struct
         scripting = false
       }
 
+      fun isWhitespaceSensitive tag =
+        case HtmlTables.lowerStr tag of
+            "pre" => true
+          | "textarea" => true
+          | "script" => true
+          | "style" => true
+          | "xmp" => true
+          | "plaintext" => true
+          | "listing" => true
+          | _ => false
+
+      fun isRawTextTag tag =
+        HtmlTables.isRawTextElement tag orelse HtmlTables.isScriptElement tag orelse HtmlTables.isPlaintextElement tag
+
+      fun isInlineTag tag =
+        case HtmlTables.lowerStr tag of
+            "a" => true
+          | "abbr" => true
+          | "b" => true
+          | "bdi" => true
+          | "bdo" => true
+          | "br" => true
+          | "cite" => true
+          | "code" => true
+          | "data" => true
+          | "dfn" => true
+          | "em" => true
+          | "i" => true
+          | "kbd" => true
+          | "mark" => true
+          | "q" => true
+          | "rp" => true
+          | "rt" => true
+          | "ruby" => true
+          | "s" => true
+          | "samp" => true
+          | "small" => true
+          | "span" => true
+          | "strong" => true
+          | "sub" => true
+          | "sup" => true
+          | "time" => true
+          | "u" => true
+          | "var" => true
+          | "wbr" => true
+          | "img" => true
+          | "input" => true
+          | "label" => true
+          | "button" => true
+          | _ => false
+
+      fun isBlockContainer tag =
+        case HtmlTables.lowerStr tag of
+            "html" => true
+          | "head" => true
+          | "body" => true
+          | "div" => true
+          | "section" => true
+          | "article" => true
+          | "aside" => true
+          | "nav" => true
+          | "header" => true
+          | "footer" => true
+          | "main" => true
+          | "ul" => true
+          | "ol" => true
+          | "dl" => true
+          | "table" => true
+          | "thead" => true
+          | "tbody" => true
+          | "tfoot" => true
+          | "tr" => true
+          | "template" => true
+          | "form" => true
+          | "fieldset" => true
+          | "blockquote" => true
+          | "figure" => true
+          | _ => false
+
+      fun isAllSpace s =
+        let
+          val n = String.size s
+          fun loop i =
+            if i >= n then true
+            else
+              let val c = String.sub (s, i)
+              in
+                if c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r" orelse c = #"\012" then
+                  loop (i + 1)
+                else false
+              end
+        in
+          loop 0
+        end
+
       fun docAttr (a : attribute) : role Pretty.doc =
         let
           val name = attrNameStr a
@@ -201,7 +296,7 @@ struct
             ]
         end
 
-      fun docElement (el : element) : role Pretty.doc =
+      fun docElement (preserveIn : bool, el : element) : role Pretty.doc =
         let
           val tag = #tag el
           val attrsDocs = List.map docAttr (#attributes el)
@@ -216,34 +311,74 @@ struct
           else
             let
               val closeTag = Pretty.annotate (TagRole, Pretty.text ("</" ^ tag ^ ">"))
+              val isRaw = (#ns el = HtmlNs andalso isRawTextTag tag)
+              val preserve = preserveIn orelse isWhitespaceSensitive tag
               val children =
                 if #ns el = HtmlNs andalso tag = "template" then
                   case #templateContent el of
                       SOME tchildren => tchildren
                     | NONE => #children el
                 else #children el
-              val childDocs = List.map docNode children
             in
               if List.null children then
                 Pretty.concat [openTag, closeTag]
-              else
-                Pretty.group (Pretty.concat [
+              else if preserve then
+                Pretty.concat [
                   openTag,
-                  Pretty.nest (#indent cfg) (Pretty.concat [Pretty.line, Pretty.concat childDocs]),
-                  Pretty.line,
+                  Pretty.concat (List.map (docNode (true, isRaw)) children),
                   closeTag
-                ])
+                ]
+              else
+                let
+                  val hasNonWsText =
+                    List.exists (fn Text s => not (isAllSpace s) | _ => false) children
+                  val hasInlineChild =
+                    List.exists (fn Element cel => isInlineTag (#tag cel) | _ => false) children
+                  val canIndent =
+                    isBlockContainer tag andalso not hasNonWsText andalso not hasInlineChild
+                in
+                  if canIndent then
+                    let
+                      val kept =
+                        if #trimIgnorableWhitespace cfg then
+                          List.filter (fn Text s => not (isAllSpace s) | _ => true) children
+                        else children
+                    in
+                      if List.null kept then
+                        Pretty.concat [openTag, closeTag]
+                      else
+                        let
+                          val childDocs = List.map (fn c => Pretty.concat [Pretty.hardline, docNode (false, false) c]) kept
+                        in
+                          Pretty.concat [
+                            openTag,
+                            Pretty.nest (#indent cfg) (Pretty.concat childDocs),
+                            Pretty.hardline,
+                            closeTag
+                          ]
+                        end
+                    end
+                  else
+                    Pretty.concat [
+                      openTag,
+                      Pretty.concat (List.map (docNode (false, false)) children),
+                      closeTag
+                    ]
+                end
             end
         end
 
-      and docNode (n : node) : role Pretty.doc =
+      and docNode (preserve : bool, inRaw : bool) (n : node) : role Pretty.doc =
         case n of
             Text s =>
-              Pretty.text (escapeText wcfg s)
+              if inRaw then
+                Pretty.annotate (RawTextRole, Pretty.text s)
+              else
+                Pretty.text (escapeText wcfg s)
           | Comment s =>
               Pretty.annotate (CommentRole, Pretty.text ("<!--" ^ s ^ "-->"))
           | Element el =>
-              docElement el
+              docElement (preserve, el)
 
       fun docTopNode (dn : doc_node) : role Pretty.doc =
         case dn of
@@ -252,12 +387,12 @@ struct
           | DocComment s =>
               Pretty.annotate (CommentRole, Pretty.text ("<!--" ^ s ^ "-->"))
           | DocElement el =>
-              docElement el
+              docElement (false, el)
 
       val topDocs = List.map docTopNode (#nodes doc)
       fun joinDocs [] = Pretty.empty
         | joinDocs [d] = d
-        | joinDocs (d :: ds) = Pretty.concat [d, Pretty.line, joinDocs ds]
+        | joinDocs (d :: ds) = Pretty.concat [d, Pretty.hardline, joinDocs ds]
     in
       joinDocs topDocs
     end

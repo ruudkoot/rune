@@ -309,9 +309,12 @@ struct
       val s3 = HtmlSanitize.sanitize "<table><form><input type=\"text\"></table></form>"
       val () = check ("misnested table handled safely", String.size s3 >= 0)
 
-      (* Noscript differential *)
+      (* Noscript differential: with scripting enabled (as in browsers) the
+         noscript content is raw text, so the <img> is a real element; the
+         sanitizer must drop the noscript and strip the handler. *)
       val s4 = HtmlSanitize.sanitize "<noscript><p title=\"</noscript><img src=x onerror=alert(1)>\">"
-      val () = check ("noscript differential blocked", s4 = "")
+      val () = check ("noscript differential blocked",
+                      s4 = "<img src=\"x\">\"&gt;" andalso not (String.isSubstring "onerror" s4))
 
       (* Comment breakout *)
       val s5 = HtmlSanitize.sanitize "<!-- --!><img src=x onerror=alert(1)> -->"

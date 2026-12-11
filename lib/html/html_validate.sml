@@ -446,6 +446,17 @@ struct
             end) attrs
         else ()
 
+      (* Check id attribute *)
+      val () =
+        if #checkAttributes opts then
+          case List.find (fn a => lowerStr (#localName a) = "id") attrs of
+              SOME a =>
+                if #value a = "" then
+                  emit (Error, Attribute, "empty-id", "Attribute id must not be empty")
+                else ()
+            | NONE => ()
+        else ()
+
       (* Check enum attribute values *)
       val () =
         if #checkAttributes opts then
@@ -549,12 +560,12 @@ struct
           case List.find (fn a => lowerStr (#localName a) = "id") attrs of
               SOME a =>
                 let val idVal = #value a in
-                  if idVal = "" then
-                    emit (Error, Attribute, "empty-id", "Attribute id must not be empty")
-                  else if idSetMember (idVal, !idsRef) then
-                    emit (Error, DuplicateId, "duplicate-id", "Duplicate element ID: \"" ^ idVal ^ "\"")
-                  else
-                    idsRef := idSetAdd (idVal, !idsRef)
+                  if idVal <> "" then
+                    if idSetMember (idVal, !idsRef) then
+                      emit (Error, DuplicateId, "duplicate-id", "Duplicate element ID: \"" ^ idVal ^ "\"")
+                    else
+                      idsRef := idSetAdd (idVal, !idsRef)
+                  else ()
                 end
             | NONE => ()
         else ()
@@ -852,10 +863,8 @@ struct
       val () =
         case Html.doctypeOf doc of
             NONE =>
-              if #checkQuirks opts then
-                emit (Error, Structure, "missing-doctype", "html", SOME "html",
-                      "Document is missing a <!DOCTYPE html> declaration")
-              else ()
+              emit (Error, Structure, "missing-doctype", "html", SOME "html",
+                    "Document is missing a <!DOCTYPE html> declaration")
           | SOME dt =>
               let
                 val name = case #name dt of SOME n => lowerStr n | NONE => ""

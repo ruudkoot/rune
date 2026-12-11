@@ -146,10 +146,72 @@ struct
       val () = check ("standards mode is NoQuirks", #quirks stdDoc = Html.NoQuirks)
 
       val quirksDoc = Html.parse "<html><body>No doctype</body></html>"
-      val () = check ("missing doctype is Quirks or NoQuirks", true)
+      val () = check ("missing doctype is Quirks", #quirks quirksDoc = Html.Quirks)
     in
       ()
     end
+
+  (* Regressions found by the html5lib differential oracle
+     (tests/runner/html5libconf.sml --oracle-check); expected trees follow
+     WHATWG §13.2.6 and agree with Python html5lib 1.1. *)
+  fun dumpDoc (scripting, s) =
+    Html.html5libTreeFormat (Html.parseWith (HtmlConfig.withScripting scripting HtmlConfig.default) s)
+
+  fun dumpFrag (ctx, s) =
+    Html.html5libFragmentFormat
+      (Html.parseFragment (HtmlConfig.withScripting false HtmlConfig.default) {contextNs = Html.HtmlNs, contextTag = ctx} s)
+
+  fun lines ls = String.concat (List.map (fn l => l ^ "\n") ls)
+
+  fun testInBodyRegressions () =
+    (check ("noscript in head is raw text when scripting is enabled",
+            dumpDoc (true, "<noscript><p>x</p></noscript>") =
+              lines ["| <html>", "|   <head>", "|     <noscript>", "|       \"<p>x</p>\"", "|   <body>"]);
+     check ("end tag stops at a special element (any other end tag)",
+            dumpDoc (false, "<div><span>a<div>b</span>c</div>") =
+              lines ["| <html>", "|   <head>", "|   <body>", "|     <div>", "|       <span>",
+                     "|         \"a\"", "|         <div>", "|           \"bc\""]);
+     check ("table does not close p in quirks mode",
+            dumpDoc (false, "<p><table><tr><td>foo</table>bar") =
+              lines ["| <html>", "|   <head>", "|   <body>", "|     <p>", "|       <table>", "|         <tbody>",
+                     "|           <tr>", "|             <td>", "|               \"foo\"", "|       \"bar\""]);
+     check ("table closes p in no-quirks mode",
+            dumpDoc (false, "<!DOCTYPE html><p><table></table>") =
+              lines ["| <!DOCTYPE html>", "| <html>", "|   <head>", "|   <body>", "|     <p>", "|     <table>"]);
+     check ("ul closes an open p",
+            dumpDoc (false, "<p><ul><li>one<li>two</ul>three") =
+              lines ["| <html>", "|   <head>", "|   <body>", "|     <p>", "|     <ul>", "|       <li>",
+                     "|         \"one\"", "|       <li>", "|         \"two\"", "|     \"three\""]);
+     check ("nested form is ignored and </form> uses the form pointer",
+            dumpDoc (false, "<form><p><input><form><input></form></p></form>") =
+              lines ["| <html>", "|   <head>", "|   <body>", "|     <form>", "|       <p>", "|         <input>",
+                     "|         <input>", "|     <p>"]))
+
+  fun testFragmentRegressions () =
+    (check ("td context: <tr>, <td> and </td> are ignored",
+            dumpFrag ("td", "<tr><td>cell 1</td><td>cell 2</td></tr>") = lines ["| \"cell 1cell 2\""]);
+     check ("select context: <script> is inserted",
+            dumpFrag ("select", "<script>var x = 1;</script>") = lines ["| <script>", "|   \"var x = 1;\""]);
+     check ("textarea context: no end tag is appropriate",
+            dumpFrag ("textarea", "a</textarea>b") = lines ["| \"a</textarea>b\""]);
+     check ("p context: </table> resets to in body, not before head",
+            dumpFrag ("p", "<table></table>x") = lines ["| <table>", "| \"x\""]);
+     check ("table context: foster parenting goes to the root and text runs merge",
+            dumpFrag ("table", "<dl><tr>a<tr>b</dl>") =
+              lines ["| <dl>", "| <tbody>", "|   <tr>", "|   <tr>", "| \"ab\""]);
+     check ("table context: <caption> clears the stack back to the table",
+            dumpFrag ("table", "<em><ol>x<caption>y</caption>") =
+              lines ["| <em>", "|   <ol>", "|     \"x\"", "| <caption>", "|   \"y\""]);
+     check ("table context: comments stay inside <colgroup>",
+            dumpFrag ("table", "<colgroup><!--c-->x</colgroup>") =
+              lines ["| <colgroup>", "|   <!-- c -->", "| \"x\""]);
+     check ("tr context: <th> closes the open cell without a table on the stack",
+            dumpFrag ("tr", "<td><select>a</select><th>b") =
+              lines ["| <td>", "|   <select>", "|     \"a\"", "| <th>", "|   \"b\""]);
+     check ("td context: adoption agency keeps content under the context",
+            dumpFrag ("td", "<u id=\"x\"><h1>1<dt>w</dt></u>") =
+              lines ["| <u>", "|   id=\"x\"", "| <h1>", "|   <u>", "|     id=\"x\"", "|     \"1\"",
+                     "|     <dt>", "|       \"w\""]))
 
   val tests =
     Test.describe "html/tree"
@@ -159,7 +221,9 @@ struct
        Test.it "template-content" testTemplateContent,
        Test.it "foreign-content" testForeignContent,
        Test.it "fragment-parsing" testFragmentParsing,
-       Test.it "quirks-mode" testQuirksMode]
+       Test.it "quirks-mode" testQuirksMode,
+       Test.it "in-body-regressions" testInBodyRegressions,
+       Test.it "fragment-regressions" testFragmentRegressions]
 end
 
 structure HtmlTreeTestsMain = Main (struct val name = "html/tree" val tests = HtmlTreeTests.tests end)
