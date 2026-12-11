@@ -54,14 +54,22 @@ struct
      {build="examples/sqlite/query_plan_and_storage_viz.build",libraries=["sqlite","color","geom2d","math","opentype","image","png","svg","pdf","font","draw","plot"],sources=["examples/sqlite/query_plan_and_storage_viz.sml"],gate=RuneOnly},
      {build="examples/realinf/constants_cancellation_and_precision.build",libraries=["rational","realinf"],sources=["examples/realinf/constants_cancellation_and_precision.sml"],gate=RuneOnly},
      {build="examples/realinf/special_functions_and_complex_plane.build",libraries=["rational","realinf","color","geom2d","opentype","image","png","svg","pdf","font","draw","plot"],sources=["examples/realinf/special_functions_and_complex_plane.sml"],gate=RuneOnly},
-     {build="examples/realinf/cas_numerical_engine.build",libraries=["rational","realinf","color","geom2d","opentype","image","png","svg","pdf","font","draw","plot"],sources=["examples/realinf/cas_numerical_engine.sml"],gate=RuneOnly}]
+     {build="examples/realinf/cas_numerical_engine.build",libraries=["rational","realinf","color","geom2d","opentype","image","png","svg","pdf","font","draw","plot"],sources=["examples/realinf/cas_numerical_engine.sml"],gate=RuneOnly},
+     {build="examples/html/scrape/scrape.build",libraries=["html","css","uri"],sources=["examples/html/scrape/main.sml"],gate=RuneOnly},
+     {build="examples/html/sanitize/sanitize.build",libraries=["html"],sources=["examples/html/sanitize/main.sml"],gate=RuneOnly},
+     {build="examples/html/transform/transform.build",libraries=["html","uri"],sources=["examples/html/transform/main.sml"],gate=RuneOnly},
+     {build="examples/html/validate/validate.build",libraries=["html"],sources=["examples/html/validate/main.sml"],gate=RuneOnly}]
   fun need(ok,message)=if ok then () else raise Fail("example inventory: " ^ message)
   fun member value values=List.exists(fn other=>other=value)values
   fun paths suffix=
     let fun files directory=List.map(fn path=>directory ^ "/" ^ OS.Path.file path)
           (glob(fromRoot directory,suffix))
-    in files "examples" @ List.concat(List.map(fn directory=>files("examples/" ^ directory))
-      (List.filter(fn directory=>isDir(fromRoot("examples/" ^ directory)))(sort(entries(fromRoot "examples"))))) end
+        val htmlDirs = List.map (fn d => "examples/html/" ^ d)
+          (List.filter (fn d => isDir(fromRoot("examples/html/" ^ d))) (sort (entries (fromRoot "examples/html"))))
+          handle OS.SysErr _ => []
+        val oneDeep = List.map (fn d => "examples/" ^ d)
+          (List.filter (fn d => isDir(fromRoot("examples/" ^ d))) (sort (entries (fromRoot "examples"))))
+    in files "examples" @ List.concat (List.map files (oneDeep @ htmlDirs)) end
   fun find build=List.find(fn p:project=> #build p=build)projects
   fun name path=OS.Path.concat(OS.Path.dir path,OS.Path.base(OS.Path.file path))
   fun arguments(p:project)=List.concat(List.map(fn library=>["--library",library])(#libraries p)) @ ["--build",#build p]

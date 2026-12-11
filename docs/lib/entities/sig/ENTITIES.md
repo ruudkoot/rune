@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 7 of 7 entries documented |
+| Documentation | 11 of 11 entries documented |
 | Tests | not listed |
 | Source | [lib/entities/entities\_sig.sml](../../../../lib/entities/entities_sig.sml) |
 
@@ -33,6 +33,10 @@ HTML5 and CommonMark; [`setEntries`](#val-setentries) and [`lookupIn`](#val-look
 expansion preserve the leading space that W3C `.ent` files prepend to the
 four combining-mark entities (`DotDot`, `DownBreve`, `TripleDot`, `tdot`)
 for XML 1.1 full-normalization safety.
+
+## Contents
+
+[WHATWG HTML5 §13.5 Character Reference Additions](#whatwg-html5-ua7135-character-reference-additions)
 
 ## Interface
 
@@ -72,6 +76,15 @@ sig
   val <a href="#val-entries">entries</a> : (string * string) vector
   val <a href="#val-setentries">setEntries</a> : set -&gt; (string * string) vector
   val <a href="#val-resolvecatalog">resolveCatalog</a> : {<a href="#fld-resolvecatalog.publicid">publicId</a> : string option, <a href="#fld-resolvecatalog.systemid">systemId</a> : string} -&gt; set option
+  type <a href="#type-html_match">html_match</a> = {
+    <a href="#fld-html_match.name">name</a> : string,
+    <a href="#fld-html_match.value">value</a> : string,
+    <a href="#fld-html_match.consumed">consumed</a> : int,
+    <a href="#fld-html_match.terminated">terminated</a> : bool
+  }
+  val <a href="#val-lookuphtmllegacy">lookupHtmlLegacy</a> : string -&gt; string option
+  val <a href="#val-htmllegacyentries">htmlLegacyEntries</a> : (string * string) vector
+  val <a href="#val-matchhtmlprefix">matchHtmlPrefix</a> : string * int -&gt; html_match option
 end
 </pre>
 
@@ -209,6 +222,65 @@ Recognises W3C Public IDs and `http://www.w3.org/2003/entities/2007/*.ent`
 | --- | --- | --- |
 | <a name="fld-resolvecatalog.publicid"></a>`publicId` | `string option` |  |
 | <a name="fld-resolvecatalog.systemid"></a>`systemId` | `string` |  |
+
+## WHATWG HTML5 §13.5 Character Reference Additions
+
+### <a name="type-html_match"></a>`html_match`
+
+```sml
+type html_match = {
+  name : string,
+  value : string,
+  consumed : int,
+  terminated : bool
+}
+```
+
+Result of matching an HTML5 named character reference after `&`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-html_match.name"></a>`name` | `string` |  |
+| <a name="fld-html_match.value"></a>`value` | `string` |  |
+| <a name="fld-html_match.consumed"></a>`consumed` | `int` |  |
+| <a name="fld-html_match.terminated"></a>`terminated` | `bool` |  |
+
+### <a name="val-lookuphtmllegacy"></a>`lookupHtmlLegacy`
+
+```sml
+val lookupHtmlLegacy : string -> string option
+```
+
+`lookupHtmlLegacy name` is the UTF-8 string of legacy reference `name`.
+
+Matches one of the 106 HTML5 legacy entries permitted without `;`,
+or returns `NONE` if `name` requires a semicolon or is unknown.
+
+**Example** `lookupHtmlLegacy "copy" = SOME "\194\169" andalso lookupHtmlLegacy "notin" = NONE`
+
+### <a name="val-htmllegacyentries"></a>`htmlLegacyEntries`
+
+```sml
+val htmlLegacyEntries : (string * string) vector
+```
+
+All 106 legacy semicolon-less `(name, utf8Value)` pairs, sorted by `name`.
+
+**Example** `Vector.length htmlLegacyEntries = 106`
+
+### <a name="val-matchhtmlprefix"></a>`matchHtmlPrefix`
+
+```sml
+val matchHtmlPrefix : string * int -> html_match option
+```
+
+`matchHtmlPrefix (s, offset)` finds the longest HTML5 named reference.
+
+Matches `s` starting at byte index `offset` (immediately after `&`),
+checking all 2,231 WHATWG HTML §13.5 entries (2,125 semicolon-terminated
+and 106 legacy semicolon-less).
+
+**Example** `case matchHtmlPrefix ("notit;rest", 0) of SOME m => #name m = "not" andalso not (#terminated m) andalso #consumed m = 3 | NONE => false`
 
 ---
 

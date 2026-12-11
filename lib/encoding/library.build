@@ -2,8 +2,12 @@
    whole-buffer byte codecs over lib/unicode, BOM detection and IANA charset
    name lookup; its files in load order, in the form of lib/basis/library.build. *)
 requires unicode end
-exports (structure Encoding, signature ENCODING)
+exports (structure Encoding, signature ENCODING, structure WhatwgEncoding, signature WHATWG_ENCODING)
 annotate "demand" in
   encoding_sig.sml
   encoding.sml
+  whatwg_single_byte_data.sml
+  whatwg_cjk_data.sml
+  whatwg_encoding_sig.sml
+  whatwg_encoding.sml
 end

@@ -1,9 +1,24 @@
 # Index: I
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [d](d.md) [e](e.md) [f](f.md) **i** [m](m.md) [n](n.md) [r](r.md) [s](s.md) [u](u.md) [w](w.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) **i** [k](k.md) [m](m.md) [n](n.md) [r](r.md) [s](s.md) [u](u.md) [w](w.md) [x](x.md)
 
+- `Ibm866` (con): [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#con-ibm866)
+- `isAsciiCompatible` (val): [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#val-isasciicompatible)
+- `Iso2022Jp` (con): [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#con-iso2022jp)
 - `Iso8859_1` (con): [ENCODING](../sig/ENCODING.md#con-iso8859_1)
-- `Iso8859_15` (con): [ENCODING](../sig/ENCODING.md#con-iso8859_15)
+- `Iso8859_10` (con): [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#con-iso8859_10)
+- `Iso8859_13` (con): [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#con-iso8859_13)
+- `Iso8859_14` (con): [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#con-iso8859_14)
+- `Iso8859_15` (con): [ENCODING](../sig/ENCODING.md#con-iso8859_15), [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#con-iso8859_15)
+- `Iso8859_16` (con): [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#con-iso8859_16)
+- `Iso8859_2` (con): [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#con-iso8859_2)
+- `Iso8859_3` (con): [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#con-iso8859_3)
+- `Iso8859_4` (con): [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#con-iso8859_4)
+- `Iso8859_5` (con): [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#con-iso8859_5)
+- `Iso8859_6` (con): [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#con-iso8859_6)
+- `Iso8859_7` (con): [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#con-iso8859_7)
+- `Iso8859_8` (con): [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#con-iso8859_8)
+- `Iso8859_8I` (con): [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#con-iso8859_8i)
 
 ---
 

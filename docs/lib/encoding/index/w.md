@@ -1,8 +1,18 @@
 # Index: W
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [d](d.md) [e](e.md) [f](f.md) [i](i.md) [m](m.md) [n](n.md) [r](r.md) [s](s.md) [u](u.md) **w**
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [i](i.md) [k](k.md) [m](m.md) [n](n.md) [r](r.md) [s](s.md) [u](u.md) **w** [x](x.md)
 
-- `Windows1252` (con): [ENCODING](../sig/ENCODING.md#con-windows1252)
+- `WhatwgEncodingError` (exn): [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#exn-whatwgencodingerror)
+- `Windows1250` (con): [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#con-windows1250)
+- `Windows1251` (con): [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#con-windows1251)
+- `Windows1252` (con): [ENCODING](../sig/ENCODING.md#con-windows1252), [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#con-windows1252)
+- `Windows1253` (con): [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#con-windows1253)
+- `Windows1254` (con): [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#con-windows1254)
+- `Windows1255` (con): [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#con-windows1255)
+- `Windows1256` (con): [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#con-windows1256)
+- `Windows1257` (con): [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#con-windows1257)
+- `Windows1258` (con): [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#con-windows1258)
+- `Windows874` (con): [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#con-windows874)
 
 ---
 

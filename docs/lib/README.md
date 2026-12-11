@@ -55,6 +55,7 @@ Library is what every program starts with.
 | [XSLT](xslt/README.md) `xslt` | XSL Transformations (XSLT) 3.0 compiler, package linker, and transformation engine over `lib/xml`, `lib/xdm`, and `lib/xpath`. |
 | [XProc](xproc/README.md) `xproc` | XProc 3.0 XML Pipeline Language compiler, multi-content-type port scheduler, and Standard Step Library over `lib/xml`, `lib/xinclude`, `lib/xdm`, `lib/xpath`, `lib/xsd`, `lib/xquery`, and `lib/xslt`. |
 | [CSS](css/README.md) `css` | Non-rendering W3C CSS parsing, value evaluation, selector matching, media query evaluation, structured stylesheets, and Level 4 cascading over `Xml.document`. |
+| [HTML](html/README.md) `html` | WHATWG HTML Living Standard reading, DOM inspection, CSS selector matching, conformance validation, combinator construction, XSS sanitization, and serialization. |
 
 ## Protocols
 

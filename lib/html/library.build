@@ -1,0 +1,40 @@
+(* The HTML Living Standard library (WHATWG HTML5): streaming tokenizer,
+   tree builder, pure immutable DOM ADT, serialization, combinators,
+   CSS selectors, conformance validator, and XSS sanitizer. *)
+requires collections unicode encoding entities pretty xml uri css end
+exports (structure HtmlPos, signature HTML_POS,
+         structure HtmlConfig, signature HTML_CONFIG,
+         structure HtmlStream, signature HTML_STREAM,
+         structure Html, signature HTML,
+         structure HtmlBuild, signature HTML_BUILD,
+         structure HtmlCursor, signature HTML_CURSOR,
+         structure HtmlSelect, signature HTML_SELECT,
+         structure HtmlValidate, signature HTML_VALIDATE,
+         structure HtmlSanitize, signature HTML_SANITIZE)
+annotate "demand" in
+  html_pos_sig.sml
+  html_pos.sml
+  html_config_sig.sml
+  html_config.sml
+  html_tables.sml
+  html_input.sml
+  html_encoding.sml
+  html_stream_sig.sml
+  html_stream.sml
+  html_sig.sml
+  html_dom.sml
+  html_tree.sml
+  html_print.sml
+  html_xml.sml
+  html.sml
+  html_build_sig.sml
+  html_build.sml
+  html_cursor_sig.sml
+  html_cursor.sml
+  html_select_sig.sml
+  html_select.sml
+  html_validate_sig.sml
+  html_validate.sml
+  html_sanitize_sig.sml
+  html_sanitize.sml
+end

@@ -445,6 +445,36 @@ struct
       else fail ("lib.xslt: bounded-memory streaming check failed: " ^ firstLine out)
     end
 
+  fun libHtmlStreamBound () =
+    let
+      val rbc = libOut ^ "/html-stream-bound.rbc"
+      val cerr = libOut ^ "/html-stream-bound.cerr"
+      val out = libOut ^ "/html-stream-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2", "--library", "html", fromRoot "tests/runner/html-stream-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.html: stream-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc, "32"],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.html: bounded-memory streaming check failed: " ^ firstLine out)
+    end
+
+  fun runHtml5libConf () =
+    let
+      val out = libOut ^ "/html5lib.out"
+      val err = libOut ^ "/html5lib.err"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune-external", "html5lib"],
+               dir = NONE, stdin = "", stdout = out, stderr = err, timeout = 0} <> 0
+      then fail ("html5lib: conformance run failed: " ^ firstLine (if exists out andalso read out <> "" then out else err))
+      else if exists out then say (read out)
+      else ()
+    end
+
   fun libImageBombBound () =
     let
       val rbc = libOut ^ "/image-bomb-bound.rbc"
@@ -1991,6 +2021,8 @@ struct
     | ["lib-interop", lib] => SOME (fn () => libInterop lib)
     | ["lib-xml-stream-bound"] => SOME libXmlStreamBound
     | ["lib-xslt-stream-bound"] => SOME libXsltStreamBound
+    | ["lib-html-stream-bound"] => SOME libHtmlStreamBound
+    | ["html5lib"] => SOME runHtml5libConf
     | ["lib-image-bomb-bound"] => SOME libImageBombBound
     | ["lib-pdf-bomb-bound"] => SOME libPdfBombBound
     | ["lib-plot-bomb-bound"] => SOME libPlotBombBound
@@ -2082,14 +2114,17 @@ struct
     | "regex" => ["collections", "unicode"]
     | "sqlite" => ["pretty"]
     | "realinf" => ["rational"]
+    | "html" => ["unicode", "entities", "encoding", "xml", "css", "pretty", "uri"]
     | _ => []
-  val replLibs = ["collections", "binary", "unicode", "encoding", "uri", "entities", "json", "terminal", "digest", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "xquery", "xslt", "xproc", "compress", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "pdf", "calendar", "plot", "finance", "logic", "sqlite", "zmtp", "jupyter", "lsp", "rational", "realinf", "bdd", "simplex", "fd", "language/c", "language/haskell", "language/prolog", "language/scheme", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common"]
+  val replLibs = ["collections", "binary", "unicode", "encoding", "uri", "entities", "json", "terminal", "digest", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "xquery", "xslt", "xproc", "compress", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "pdf", "calendar", "plot", "finance", "logic", "sqlite", "zmtp", "jupyter", "lsp", "rational", "realinf", "bdd", "simplex", "fd", "language/c", "language/haskell", "language/prolog", "language/scheme", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common", "html"]
   val native = case OS.Process.getEnv "NATIVE_HOST" of SOME v => v = "yes" | NONE => exists "bin/runevm-native"
 
   val tree =
     Test.describe ""
       [tagged ["check", "quick"]
          (Test.resources {cpus = 2, memory = 256} (job ("compiler/build-generators", ["build-generators"], [], 256, 120))),
+       tagged ["test-external", "html5lib"]
+         (job ("html5lib", ["html5lib"], [], 1000, 1800)),
        tagged ["check", "test-diagnostics", "covers:tests/color/*"]
          (Test.describe "colour" [job ("contrast", ["colour-contrast"], [], 300, 300),
                                   job ("planted-fault", ["colour-contrast-fault"], [], 300, 300)]),
@@ -2136,6 +2171,8 @@ struct
                                            then [job ("xml/@stream-bound", ["lib-xml-stream-bound"], [], 300, 600)]
                                            else if lib="xslt"
                                            then [job ("xslt/@stream-bound", ["lib-xslt-stream-bound"], [], 300, 600)]
+                                           else if lib="html"
+                                           then [job ("html/@stream-bound", ["lib-html-stream-bound"], [], 300, 600)]
                                            else if lib="image"
                                            then [job ("image/@bomb-bound", ["lib-image-bomb-bound"], [], 300, 600)]
                                            else if lib="pdf"

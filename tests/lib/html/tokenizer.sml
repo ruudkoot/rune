@@ -1,0 +1,233 @@
+(* libraries: test/unit html encoding *)
+(* Unit tests for HtmlStream: WHATWG §13.2.5 80-state tokenizer (pull reader,
+   push decoder), character references, script escape states, chunk equivalence,
+   and streaming writer. *)
+
+structure HtmlTokenizerTests =
+struct
+  val check = Expect.that
+
+  fun collectTokens r =
+    List.rev (HtmlStream.fold (fn (t, _, acc) => t :: acc) [] r)
+
+  fun feedInChunks cfg (strVal : string, chunkSize : int) : (HtmlStream.token * HtmlPos.span) list =
+    let
+      val bv = Byte.stringToBytes strVal
+      val n = Word8Vector.length bv
+      fun loop (i, dec, accRev) =
+        if i >= n then
+          let val (tail, _) = HtmlStream.finishPush dec
+          in List.revAppend (accRev, tail) end
+        else
+          let
+            val sz = if i + chunkSize <= n then chunkSize else n - i
+            val sl = Word8VectorSlice.slice (bv, i, SOME sz)
+            val (toks, dec') = HtmlStream.feed (dec, sl)
+          in
+            loop (i + sz, dec', List.revAppend (toks, accRev))
+          end
+    in
+      loop (0, HtmlStream.pushDecoder cfg, [])
+    end
+
+  fun testDoctypes () =
+    let
+      val cfg = HtmlConfig.default
+      val toks1 = collectTokens (HtmlStream.fromString cfg "<!DOCTYPE html>")
+      val () = check ("simple doctype",
+        case toks1 of
+            [HtmlStream.Doctype {name = SOME "html", publicId = NONE, systemId = NONE, forceQuirks = false}, HtmlStream.Eof] => true
+          | _ => false)
+
+      val toks2 = collectTokens (HtmlStream.fromString cfg "<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"http://www.w3.org/TR/html4/strict.dtd\">")
+      val () = check ("doctype with public and system",
+        case toks2 of
+            [HtmlStream.Doctype {name = SOME "html", publicId = SOME "-//W3C//DTD HTML 4.01//EN", systemId = SOME "http://www.w3.org/TR/html4/strict.dtd", forceQuirks = false}, HtmlStream.Eof] => true
+          | _ => false)
+
+      val toks3 = collectTokens (HtmlStream.fromString cfg "<!DOCTYPE html SYSTEM \"about:legacy-compat\">")
+      val () = check ("doctype with system only",
+        case toks3 of
+            [HtmlStream.Doctype {name = SOME "html", publicId = NONE, systemId = SOME "about:legacy-compat", forceQuirks = false}, HtmlStream.Eof] => true
+          | _ => false)
+    in
+      ()
+    end
+
+  fun testTagsAndAttributes () =
+    let
+      val cfg = HtmlConfig.default
+      val s = "<div id=\"main\" class='test' data-x=123 hidden>Hello</div>"
+      val toks = collectTokens (HtmlStream.fromString cfg s)
+      val () = check ("start tag with attributes",
+        case toks of
+            [HtmlStream.StartTag {name = "div", attributes = attrs, selfClosing = false},
+             HtmlStream.Characters "Hello",
+             HtmlStream.EndTag {name = "div", ...},
+             HtmlStream.Eof] =>
+              List.length attrs = 4 andalso
+              List.exists (fn a => #name a = "id" andalso #value a = "main") attrs andalso
+              List.exists (fn a => #name a = "class" andalso #value a = "test") attrs andalso
+              List.exists (fn a => #name a = "data-x" andalso #value a = "123") attrs andalso
+              List.exists (fn a => #name a = "hidden" andalso #value a = "") attrs
+          | _ => false)
+
+      (* Duplicate attributes: first attribute wins *)
+      val dupInput = "<a href=\"first\" href=\"second\">"
+      val dupToks = collectTokens (HtmlStream.fromString cfg dupInput)
+      val () = check ("duplicate attribute first wins",
+        case dupToks of
+            [HtmlStream.StartTag {name = "a", attributes = [{name = "href", value = "first"}], ...}, HtmlStream.Eof] => true
+          | _ => false)
+
+      (* Self-closing tag *)
+      val scInput = "<br/>"
+      val scToks = collectTokens (HtmlStream.fromString cfg scInput)
+      val () = check ("self closing tag",
+        case scToks of
+            [HtmlStream.StartTag {name = "br", selfClosing = true, ...}, HtmlStream.Eof] => true
+          | _ => false)
+    in
+      ()
+    end
+
+  fun testCharacterReferences () =
+    let
+      val cfg = HtmlConfig.default
+
+      (* Named reference *)
+      val s1 = "<p>&copy; 2026 &amp; &lt;&gt;</p>"
+      val toks1 = collectTokens (HtmlStream.fromString cfg s1)
+      val () = check ("named char refs",
+        case toks1 of
+            [HtmlStream.StartTag {name = "p", ...},
+             HtmlStream.Characters "\194\169 2026 & <>",
+             HtmlStream.EndTag {name = "p", ...},
+             HtmlStream.Eof] => true
+          | _ => false)
+
+      (* Numeric references *)
+      val s2 = "<p>&#65;&#x42;&#x20AC;</p>"
+      val toks2 = collectTokens (HtmlStream.fromString cfg s2)
+      val () = check ("numeric char refs",
+        case toks2 of
+            [HtmlStream.StartTag {name = "p", ...},
+             HtmlStream.Characters "AB\226\130\172",
+             HtmlStream.EndTag {name = "p", ...},
+             HtmlStream.Eof] => true
+          | _ => false)
+
+      (* Windows-1252 remapping for control chars (0x80 -> 0x20AC Euro) *)
+      val s3 = "<p>&#128;</p>"
+      val toks3 = collectTokens (HtmlStream.fromString cfg s3)
+      val () = check ("windows-1252 euro remapping",
+        case toks3 of
+            [HtmlStream.StartTag {name = "p", ...},
+             HtmlStream.Characters "\226\130\172",
+             HtmlStream.EndTag {name = "p", ...},
+             HtmlStream.Eof] => true
+          | _ => false)
+    in
+      ()
+    end
+
+  fun testRawAndScriptStates () =
+    let
+      val cfg = HtmlConfig.default
+
+      (* RCDATA title: entities expanded, tags ignored *)
+      val s1 = "<title>Hello &amp; <b>World</b></title>"
+      val toks1 = collectTokens (HtmlStream.fromString cfg s1)
+      val () = check ("title rcdata content",
+        case toks1 of
+            [HtmlStream.StartTag {name = "title", ...},
+             HtmlStream.Characters "Hello & <b>World</b>",
+             HtmlStream.EndTag {name = "title", ...},
+             HtmlStream.Eof] => true
+          | _ => false)
+
+      (* RAWTEXT style: entities not expanded, tags ignored *)
+      val s2 = "<style>body { color: red; } &amp; <b></style>"
+      val toks2 = collectTokens (HtmlStream.fromString cfg s2)
+      val () = check ("style rawtext content",
+        case toks2 of
+            [HtmlStream.StartTag {name = "style", ...},
+             HtmlStream.Characters "body { color: red; } &amp; <b>",
+             HtmlStream.EndTag {name = "style", ...},
+             HtmlStream.Eof] => true
+          | _ => false)
+
+      (* Script with escaped comment and double escaped script tag *)
+      val s3 = "<script><!-- <script>var x = 1;</script> -->alert(1);</script>"
+      val toks3 = collectTokens (HtmlStream.fromString cfg s3)
+      val () = check ("script double escaped",
+        case toks3 of
+            [HtmlStream.StartTag {name = "script", ...},
+             HtmlStream.Characters "<!-- <script>var x = 1;</script> -->alert(1);",
+             HtmlStream.EndTag {name = "script", ...},
+             HtmlStream.Eof] => true
+          | _ => false)
+    in
+      ()
+    end
+
+  fun testChunkEquivalence () =
+    let
+      val cfg = HtmlConfig.default
+      val doc = "<!DOCTYPE html><html><head><title>Test &amp; Page</title></head><body><div class=\"c1\"><!-- comment -->Hello world!</div></body></html>"
+      val pullToks = List.rev (List.map #1 (HtmlStream.fold (fn (t, sp, acc) => (t, sp) :: acc) [] (HtmlStream.fromString cfg doc)))
+
+      fun checkChunkSize sz =
+        let
+          val chunkToks = List.map #1 (feedInChunks cfg (doc, sz))
+        in
+          check ("chunk size " ^ Int.toString sz ^ " equivalence", pullToks = chunkToks)
+        end
+    in
+      checkChunkSize 1;
+      checkChunkSize 2;
+      checkChunkSize 3;
+      checkChunkSize 5;
+      checkChunkSize 16
+    end
+
+  fun testWriter () =
+    let
+      val opts = HtmlStream.defaultWriteOptions
+      val outParts = ref []
+      val w = HtmlStream.writerToSink opts (fn s => outParts := s :: !outParts)
+
+      val () = HtmlStream.writeEvent (w, HtmlStream.WriteDoctype {name = SOME "html", publicId = NONE, systemId = NONE})
+      val () = HtmlStream.writeEvent (w, HtmlStream.WriteStartTag {name = "div", attributes = [("class", "container"), ("hidden", "hidden")]})
+      val () = HtmlStream.writeEvent (w, HtmlStream.WriteText "5 < 10 & 10 > 5")
+      val () = HtmlStream.writeEvent (w, HtmlStream.WriteVoidTag {name = "br", attributes = []})
+      val () = HtmlStream.writeEvent (w, HtmlStream.WriteComment "a note")
+      val () = HtmlStream.writeEvent (w, HtmlStream.WriteEndTag "div")
+      val () = HtmlStream.finishWriter w
+
+      val result = String.concat (List.rev (!outParts))
+      val expected = "<!DOCTYPE html><div class=\"container\" hidden>5 &lt; 10 &amp; 10 &gt; 5<br><!--a note--></div>"
+      val () = check ("writer output matches expected", result = expected)
+
+      (* Unbalanced tags reject *)
+      val badWriter = HtmlStream.writerToSink opts (fn _ => ())
+      val () = HtmlStream.writeEvent (badWriter, HtmlStream.WriteStartTag {name = "p", attributes = []})
+      val caught = ref false
+      val () = (HtmlStream.writeEvent (badWriter, HtmlStream.WriteEndTag "div") handle HtmlPos.HtmlError _ => caught := true)
+      val () = check ("unbalanced tag error", !caught)
+    in
+      ()
+    end
+
+  val tests =
+    Test.describe "html/tokenizer"
+      [Test.it "doctypes" testDoctypes,
+       Test.it "tags-and-attributes" testTagsAndAttributes,
+       Test.it "character-references" testCharacterReferences,
+       Test.it "raw-and-script-states" testRawAndScriptStates,
+       Test.it "chunk-equivalence" testChunkEquivalence,
+       Test.it "writer" testWriter]
+end
+
+structure HtmlTokenizerTestsMain = Main (struct val name = "html/tokenizer" val tests = HtmlTokenizerTests.tests end)
+val () = HtmlTokenizerTestsMain.main ()

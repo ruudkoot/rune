@@ -1,0 +1,1981 @@
+(* Full WHATWG HTML Living Standard §13.2.5 80-state streaming tokenizer
+   (pull reader, pure incremental push decoder) and symmetric bounded-memory
+   streaming writer. *)
+
+structure HtmlStream :> HTML_STREAM =
+struct
+  datatype initial_state =
+      DataState
+    | RcdataState
+    | RawtextState
+    | ScriptDataState
+    | PlaintextState
+    | CdataSectionState
+
+  datatype token_mode =
+      TrackContext
+    | RawSpec of {
+        initialState : initial_state,
+        lastStartTag : string option,
+        allowCdata : bool
+      }
+
+  type raw_attr = {name : string, value : string}
+
+  datatype token =
+      Doctype of {
+        name : string option,
+        publicId : string option,
+        systemId : string option,
+        forceQuirks : bool
+      }
+    | StartTag of {
+        name : string,
+        attributes : raw_attr list,
+        selfClosing : bool
+      }
+    | EndTag of {
+        name : string,
+        attributes : raw_attr list,
+        selfClosing : bool
+      }
+    | Comment of string
+    | Characters of string
+    | Eof
+
+  datatype state =
+      S_Data
+    | S_Rcdata
+    | S_Rawtext
+    | S_ScriptData
+    | S_Plaintext
+    | S_TagOpen
+    | S_EndTagOpen
+    | S_TagName
+    | S_RcdataLessThanSign
+    | S_RcdataEndTagOpen
+    | S_RcdataEndTagName
+    | S_RawtextLessThanSign
+    | S_RawtextEndTagOpen
+    | S_RawtextEndTagName
+    | S_ScriptDataLessThanSign
+    | S_ScriptDataEndTagOpen
+    | S_ScriptDataEndTagName
+    | S_ScriptDataEscapeStart
+    | S_ScriptDataEscapeStartDash
+    | S_ScriptDataEscaped
+    | S_ScriptDataEscapedDash
+    | S_ScriptDataEscapedDashDash
+    | S_ScriptDataEscapedLessThanSign
+    | S_ScriptDataEscapedEndTagOpen
+    | S_ScriptDataEscapedEndTagName
+    | S_ScriptDataDoubleEscapeStart
+    | S_ScriptDataDoubleEscaped
+    | S_ScriptDataDoubleEscapedDash
+    | S_ScriptDataDoubleEscapedDashDash
+    | S_ScriptDataDoubleEscapedLessThanSign
+    | S_ScriptDataDoubleEscapeEnd
+    | S_BeforeAttributeName
+    | S_AttributeName
+    | S_AfterAttributeName
+    | S_BeforeAttributeValue
+    | S_AttributeValueDoubleQuoted
+    | S_AttributeValueSingleQuoted
+    | S_AttributeValueUnquoted
+    | S_AfterAttributeValueQuoted
+    | S_SelfClosingStartTag
+    | S_BogusComment
+    | S_MarkupDeclarationOpen
+    | S_CommentStart
+    | S_CommentStartDash
+    | S_Comment
+    | S_CommentLessThanSign
+    | S_CommentLessThanSignBang
+    | S_CommentLessThanSignBangDash
+    | S_CommentLessThanSignBangDashDash
+    | S_CommentEndDash
+    | S_CommentEnd
+    | S_CommentEndBang
+    | S_Doctype
+    | S_BeforeDoctypeName
+    | S_DoctypeName
+    | S_AfterDoctypeName
+    | S_AfterDoctypePublicKeyword
+    | S_BeforeDoctypePublicId
+    | S_DoctypePublicIdDoubleQuoted
+    | S_DoctypePublicIdSingleQuoted
+    | S_AfterDoctypePublicId
+    | S_BetweenDoctypePublicAndSystemIds
+    | S_AfterDoctypeSystemKeyword
+    | S_BeforeDoctypeSystemId
+    | S_DoctypeSystemIdDoubleQuoted
+    | S_DoctypeSystemIdSingleQuoted
+    | S_AfterDoctypeSystemId
+    | S_BogusDoctype
+    | S_CdataSection
+    | S_CdataSectionBracket
+    | S_CdataSectionEnd
+    | S_CharacterReference
+    | S_NamedCharacterReference
+    | S_AmbiguousAmpersand
+    | S_NumericCharacterReference
+    | S_HexCharacterReferenceStart
+    | S_DecCharacterReferenceStart
+    | S_HexCharacterReference
+    | S_DecCharacterReference
+    | S_NumericCharacterReferenceEnd
+
+  fun stateFromInitial s =
+    case s of
+        DataState => S_Data
+      | RcdataState => S_Rcdata
+      | RawtextState => S_Rawtext
+      | ScriptDataState => S_ScriptData
+      | PlaintextState => S_Plaintext
+      | CdataSectionState => S_CdataSection
+
+  fun isAlpha c =
+    (c >= #"a" andalso c <= #"z") orelse (c >= #"A" andalso c <= #"Z")
+
+  fun isDigit c =
+    c >= #"0" andalso c <= #"9"
+
+  fun isHexDigit c =
+    isDigit c orelse (c >= #"a" andalso c <= #"f") orelse (c >= #"A" andalso c <= #"F")
+
+  fun hexVal c =
+    if isDigit c then ord c - ord #"0"
+    else if c >= #"a" andalso c <= #"f" then ord c - ord #"a" + 10
+    else if c >= #"A" andalso c <= #"F" then ord c - ord #"A" + 10
+    else 0
+
+  fun toLowerChar c =
+    if c >= #"A" andalso c <= #"Z" then chr (ord c + 32) else c
+
+  fun toLowerStr s =
+    String.map toLowerChar s
+
+  fun isWhitespace c =
+    c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\f"
+
+  type push_decoder = {
+    cfg : HtmlConfig.config,
+    mode : token_mode,
+    byteDecoder : WhatwgEncoding.decoder ref,
+    enc : WhatwgEncoding.encoding ref,
+    state : state ref,
+    returnState : state ref,
+    pos : HtmlPos.pos ref,
+    spanStart : HtmlPos.pos ref,
+    sawCR : bool ref,
+    pendingTokens : (token * HtmlPos.span) list ref,
+    errors : HtmlPos.error list ref,
+    curTagName : string ref,
+    curIsEndTag : bool ref,
+    curAttrs : (string * string) list ref,
+    curAttrName : string ref,
+    curAttrVal : string ref,
+    curSelfClosing : bool ref,
+    curComment : string ref,
+    curDoctypeName : string option ref,
+    curPublicId : string option ref,
+    curSystemId : string option ref,
+    curForceQuirks : bool ref,
+    tempBuffer : string ref,
+    charBuf : string ref,
+    numRefCode : int ref,
+    lastStartTag : string option ref,
+    allowCdata : bool ref,
+    bytesProcessed : int ref
+  }
+
+  fun cloneDecoder (dec : push_decoder) : push_decoder =
+    {
+      cfg = #cfg dec,
+      mode = #mode dec,
+      byteDecoder = ref (!(#byteDecoder dec)),
+      enc = ref (!(#enc dec)),
+      state = ref (!(#state dec)),
+      returnState = ref (!(#returnState dec)),
+      pos = ref (!(#pos dec)),
+      spanStart = ref (!(#spanStart dec)),
+      sawCR = ref (!(#sawCR dec)),
+      pendingTokens = ref (!(#pendingTokens dec)),
+      errors = ref (!(#errors dec)),
+      curTagName = ref (!(#curTagName dec)),
+      curIsEndTag = ref (!(#curIsEndTag dec)),
+      curAttrs = ref (!(#curAttrs dec)),
+      curAttrName = ref (!(#curAttrName dec)),
+      curAttrVal = ref (!(#curAttrVal dec)),
+      curSelfClosing = ref (!(#curSelfClosing dec)),
+      curComment = ref (!(#curComment dec)),
+      curDoctypeName = ref (!(#curDoctypeName dec)),
+      curPublicId = ref (!(#curPublicId dec)),
+      curSystemId = ref (!(#curSystemId dec)),
+      curForceQuirks = ref (!(#curForceQuirks dec)),
+      tempBuffer = ref (!(#tempBuffer dec)),
+      charBuf = ref (!(#charBuf dec)),
+      numRefCode = ref (!(#numRefCode dec)),
+      lastStartTag = ref (!(#lastStartTag dec)),
+      allowCdata = ref (!(#allowCdata dec)),
+      bytesProcessed = ref (!(#bytesProcessed dec))
+    }
+
+  fun makeSpan (src, p1, p2) : HtmlPos.span =
+    {source = src, startPos = p1, endPos = p2}
+
+  fun initialDecoder (cfg : HtmlConfig.config, mode : token_mode) : push_decoder =
+    let
+      val enc = case HtmlConfig.encodingOf cfg of
+                    SOME e => e
+                  | NONE => HtmlConfig.fallbackEncodingOf cfg
+      val byteDec = WhatwgEncoding.decoder enc
+      val (initState, lTag, cdata) =
+        case mode of
+            TrackContext => (S_Data, NONE, false)
+          | RawSpec {initialState, lastStartTag, allowCdata} =>
+              (stateFromInitial initialState, lastStartTag, allowCdata)
+    in
+      {
+        cfg = cfg,
+        mode = mode,
+        byteDecoder = ref byteDec,
+        enc = ref enc,
+        state = ref initState,
+        returnState = ref S_Data,
+        pos = ref HtmlPos.start,
+        spanStart = ref HtmlPos.start,
+        sawCR = ref false,
+        pendingTokens = ref [],
+        errors = ref [],
+        curTagName = ref "",
+        curIsEndTag = ref false,
+        curAttrs = ref [],
+        curAttrName = ref "",
+        curAttrVal = ref "",
+        curSelfClosing = ref false,
+        curComment = ref "",
+        curDoctypeName = ref NONE,
+        curPublicId = ref NONE,
+        curSystemId = ref NONE,
+        curForceQuirks = ref false,
+        tempBuffer = ref "",
+        charBuf = ref "",
+        numRefCode = ref 0,
+        lastStartTag = ref lTag,
+        allowCdata = ref cdata,
+        bytesProcessed = ref 0
+      }
+    end
+
+  fun pushDecoder cfg = initialDecoder (cfg, TrackContext)
+  fun pushDecoderWith cfg mode = initialDecoder (cfg, mode)
+
+  fun addError (dec : push_decoder, code, msg) : unit =
+    let
+      val p = !(#pos dec)
+      val sp = makeSpan (HtmlConfig.sourceNameOf (#cfg dec), p, p)
+      val err : HtmlPos.error = {
+        category = HtmlPos.Tokenize,
+        code = code,
+        message = msg,
+        span = sp
+      }
+    in
+      if HtmlConfig.strictErrorsOf (#cfg dec) then
+        raise HtmlPos.HtmlError err
+      else if HtmlConfig.collectErrorsOf (#cfg dec) then
+        let
+          val curErrs = !(#errors dec)
+          val maxErrs = #maxErrors (HtmlConfig.limitsOf (#cfg dec))
+        in
+          case maxErrs of
+              SOME m =>
+                if List.length curErrs >= m then
+                  raise HtmlPos.HtmlError {
+                    category = HtmlPos.Limit,
+                    code = "max-errors-exceeded",
+                    message = "maximum parse errors exceeded",
+                    span = sp
+                  }
+                else
+                  #errors dec := err :: curErrs
+            | NONE =>
+                #errors dec := err :: curErrs
+        end
+      else ()
+    end
+
+  fun flushChars (dec : push_decoder) : unit =
+    if size (!(#charBuf dec)) = 0 then ()
+    else
+      let
+        val tok = Characters (!(#charBuf dec))
+        val sp = makeSpan (HtmlConfig.sourceNameOf (#cfg dec), !(#spanStart dec), !(#pos dec))
+      in
+        #pendingTokens dec := (tok, sp) :: !(#pendingTokens dec);
+        #charBuf dec := "";
+        #spanStart dec := !(#pos dec)
+      end
+
+  fun appendChar (dec : push_decoder, c : char) : unit =
+    let
+      val s = !(#charBuf dec)
+    in
+      if size s = 0 then #spanStart dec := !(#pos dec) else ();
+      #charBuf dec := s ^ str c
+    end
+
+  fun appendString (dec : push_decoder, strVal : string) : unit =
+    let
+      val s = !(#charBuf dec)
+    in
+      if size s = 0 then #spanStart dec := !(#pos dec) else ();
+      #charBuf dec := s ^ strVal
+    end
+
+  fun emitToken (dec : push_decoder, tok : token) : unit =
+    let
+      val () = flushChars dec
+      val sp = makeSpan (HtmlConfig.sourceNameOf (#cfg dec), !(#spanStart dec), !(#pos dec))
+    in
+      #pendingTokens dec := (tok, sp) :: !(#pendingTokens dec);
+      #spanStart dec := !(#pos dec)
+    end
+
+  fun commitCurrentAttr (dec : push_decoder) : unit =
+    if !(#curAttrName dec) = "" then ()
+    else
+      let
+        val name = !(#curAttrName dec)
+        val value = !(#curAttrVal dec)
+      in
+        #curAttrs dec := (name, value) :: !(#curAttrs dec);
+        #curAttrName dec := "";
+        #curAttrVal dec := ""
+      end
+
+  fun finishTagToken (dec : push_decoder) : unit =
+    let
+      val () = commitCurrentAttr dec
+      val rawAttrs = List.rev (!(#curAttrs dec))
+      fun filterDup ([], seen, acc) = (List.rev acc, false)
+        | filterDup ((a : string * string) :: rest, seen, acc) =
+            let val name = #1 a in
+              if List.exists (fn s => s = name) seen then
+                let val (res, _) = filterDup (rest, seen, acc) in (res, true) end
+              else
+                filterDup (rest, name :: seen, {name = name, value = #2 a} :: acc)
+            end
+      val (attrs, hadDup) = filterDup (rawAttrs, [], [])
+      val () = if hadDup then addError (dec, "duplicate-attribute", "duplicate attribute name") else ()
+      val tagName = !(#curTagName dec)
+      val isEnd = !(#curIsEndTag dec)
+      val tok =
+        if isEnd then
+          EndTag {name = tagName, attributes = attrs, selfClosing = !(#curSelfClosing dec)}
+        else
+          StartTag {name = tagName, attributes = attrs, selfClosing = !(#curSelfClosing dec)}
+
+      val () = emitToken (dec, tok)
+
+      val nextState =
+        case #mode dec of
+            TrackContext =>
+              if not isEnd then
+                if HtmlTables.isScriptElement tagName then S_ScriptData
+                else if HtmlTables.isRcdataElement tagName then S_Rcdata
+                else if HtmlTables.isRawTextElement tagName then S_Rawtext
+                else if HtmlTables.isPlaintextElement tagName then S_Plaintext
+                else S_Data
+              else S_Data
+          | _ => S_Data
+    in
+      #state dec := nextState;
+      #curTagName dec := "";
+      #curIsEndTag dec := false;
+      #curAttrs dec := [];
+      #curAttrName dec := "";
+      #curAttrVal dec := "";
+      #curSelfClosing dec := false;
+      #tempBuffer dec := "";
+      if not isEnd then #lastStartTag dec := SOME tagName else ()
+    end
+
+  fun isAppropriateEndTag (dec : push_decoder) : bool =
+    case !(#lastStartTag dec) of
+        SOME lTag => toLowerStr (!(#curTagName dec)) = toLowerStr lTag
+      | NONE => false
+
+  (* Step the state machine on a single Unicode code point.
+     Returns reconsumeFlag. *)
+  fun step (dec : push_decoder, cp : int) : bool =
+    let
+      val ch = if cp >= 0 andalso cp < 128 then chr cp else #"\000"
+      val isEof = cp < 0
+    in
+      case !(#state dec) of
+          S_Data =>
+            if isEof then
+              (emitToken (dec, Eof); false)
+            else if ch = #"&" then
+              (#returnState dec := S_Data; #state dec := S_CharacterReference; false)
+            else if ch = #"<" then
+              (#state dec := S_TagOpen; #spanStart dec := !(#pos dec); false)
+            else if cp = 0 then
+              (addError (dec, "unexpected-null-character", "null character in data");
+               appendChar (dec, #"\000"); false)
+            else
+              (if cp < 128 then appendChar (dec, ch) else appendString (dec, Utf8.encode cp); false)
+
+        | S_Rcdata =>
+            if isEof then
+              (emitToken (dec, Eof); false)
+            else if ch = #"&" then
+              (#returnState dec := S_Rcdata; #state dec := S_CharacterReference; false)
+            else if ch = #"<" then
+              (#state dec := S_RcdataLessThanSign; false)
+            else if cp = 0 then
+              (addError (dec, "unexpected-null-character", "null character in rcdata");
+               appendString (dec, "\239\191\189"); false)
+            else
+              (if cp < 128 then appendChar (dec, ch) else appendString (dec, Utf8.encode cp); false)
+
+        | S_Rawtext =>
+            if isEof then
+              (emitToken (dec, Eof); false)
+            else if ch = #"<" then
+              (#state dec := S_RawtextLessThanSign; false)
+            else if cp = 0 then
+              (addError (dec, "unexpected-null-character", "null character in rawtext");
+               appendString (dec, "\239\191\189"); false)
+            else
+              (if cp < 128 then appendChar (dec, ch) else appendString (dec, Utf8.encode cp); false)
+
+        | S_ScriptData =>
+            if isEof then
+              (emitToken (dec, Eof); false)
+            else if ch = #"<" then
+              (#state dec := S_ScriptDataLessThanSign; false)
+            else if cp = 0 then
+              (addError (dec, "unexpected-null-character", "null character in script");
+               appendString (dec, "\239\191\189"); false)
+            else
+              (if cp < 128 then appendChar (dec, ch) else appendString (dec, Utf8.encode cp); false)
+
+        | S_Plaintext =>
+            if isEof then
+              (emitToken (dec, Eof); false)
+            else if cp = 0 then
+              (addError (dec, "unexpected-null-character", "null character in plaintext");
+               appendString (dec, "\239\191\189"); false)
+            else
+              (if cp < 128 then appendChar (dec, ch) else appendString (dec, Utf8.encode cp); false)
+
+        | S_TagOpen =>
+            if isEof then
+              (addError (dec, "eof-before-tag-name", "EOF before tag name");
+               appendChar (dec, #"<");
+               emitToken (dec, Eof); false)
+            else if ch = #"!" then
+              (#state dec := S_MarkupDeclarationOpen; false)
+            else if ch = #"/" then
+              (#state dec := S_EndTagOpen; false)
+            else if isAlpha ch then
+              (#state dec := S_TagName;
+               #curTagName dec := str (toLowerChar ch);
+               #curIsEndTag dec := false;
+               #curAttrs dec := [];
+               #curAttrName dec := "";
+               #curAttrVal dec := "";
+               #curSelfClosing dec := false; false)
+            else if ch = #"?" then
+              (addError (dec, "unexpected-question-mark-instead-of-tag-name", "bogus comment");
+               #state dec := S_BogusComment;
+               #curComment dec := ""; false)
+            else
+              (addError (dec, "invalid-first-character-of-tag-name", "invalid first char of tag name");
+               appendChar (dec, #"<");
+               #state dec := S_Data; true)
+
+        | S_EndTagOpen =>
+            if isEof then
+              (addError (dec, "eof-before-tag-name", "EOF before end tag name");
+               appendString (dec, "</");
+               emitToken (dec, Eof); false)
+            else if ch = #">" then
+              (addError (dec, "missing-end-tag-name", "missing end tag name");
+               #state dec := S_Data; false)
+            else if isAlpha ch then
+              (#state dec := S_TagName;
+               #curTagName dec := str (toLowerChar ch);
+               #curIsEndTag dec := true;
+               #curAttrs dec := [];
+               #curAttrName dec := "";
+               #curAttrVal dec := "";
+               #curSelfClosing dec := false; false)
+            else
+              (addError (dec, "invalid-first-character-of-tag-name", "invalid char after end tag");
+               #state dec := S_BogusComment;
+               #curComment dec := ""; true)
+
+        | S_TagName =>
+            if isEof then
+              (addError (dec, "eof-in-tag", "EOF in tag name");
+               emitToken (dec, Eof); false)
+            else if isWhitespace ch then
+              (#state dec := S_BeforeAttributeName; false)
+            else if ch = #"/" then
+              (#state dec := S_SelfClosingStartTag; false)
+            else if ch = #">" then
+              (finishTagToken dec; false)
+            else if isAlpha ch then
+              (#curTagName dec := !(#curTagName dec) ^ str (toLowerChar ch); false)
+            else if cp = 0 then
+              (addError (dec, "unexpected-null-character", "null character in tag name");
+               #curTagName dec := !(#curTagName dec) ^ "\239\191\189"; false)
+            else
+              (#curTagName dec := !(#curTagName dec) ^ (if cp < 128 then str ch else Utf8.encode cp); false)
+
+        | S_RcdataLessThanSign =>
+            if ch = #"/" then
+              (#state dec := S_RcdataEndTagOpen; #tempBuffer dec := ""; false)
+            else
+              (appendChar (dec, #"<"); #state dec := S_Rcdata; true)
+
+        | S_RcdataEndTagOpen =>
+            if isAlpha ch then
+              (#state dec := S_RcdataEndTagName;
+               #curTagName dec := str (toLowerChar ch);
+               #curIsEndTag dec := true;
+               #tempBuffer dec := str ch; false)
+            else
+              (appendString (dec, "</"); #state dec := S_Rcdata; true)
+
+        | S_RcdataEndTagName =>
+            if isAlpha ch then
+              (#curTagName dec := !(#curTagName dec) ^ str (toLowerChar ch);
+               #tempBuffer dec := !(#tempBuffer dec) ^ str ch; false)
+            else if isAppropriateEndTag dec andalso isWhitespace ch then
+              (#state dec := S_BeforeAttributeName; false)
+            else if isAppropriateEndTag dec andalso ch = #"/" then
+              (#state dec := S_SelfClosingStartTag; false)
+            else if isAppropriateEndTag dec andalso ch = #">" then
+              (finishTagToken dec; false)
+            else
+              (appendString (dec, "</" ^ !(#tempBuffer dec)); #state dec := S_Rcdata; true)
+
+        | S_RawtextLessThanSign =>
+            if ch = #"/" then
+              (#state dec := S_RawtextEndTagOpen; #tempBuffer dec := ""; false)
+            else
+              (appendChar (dec, #"<"); #state dec := S_Rawtext; true)
+
+        | S_RawtextEndTagOpen =>
+            if isAlpha ch then
+              (#state dec := S_RawtextEndTagName;
+               #curTagName dec := str (toLowerChar ch);
+               #curIsEndTag dec := true;
+               #tempBuffer dec := str ch; false)
+            else
+              (appendString (dec, "</"); #state dec := S_Rawtext; true)
+
+        | S_RawtextEndTagName =>
+            if isAlpha ch then
+              (#curTagName dec := !(#curTagName dec) ^ str (toLowerChar ch);
+               #tempBuffer dec := !(#tempBuffer dec) ^ str ch; false)
+            else if isAppropriateEndTag dec andalso isWhitespace ch then
+              (#state dec := S_BeforeAttributeName; false)
+            else if isAppropriateEndTag dec andalso ch = #"/" then
+              (#state dec := S_SelfClosingStartTag; false)
+            else if isAppropriateEndTag dec andalso ch = #">" then
+              (finishTagToken dec; false)
+            else
+              (appendString (dec, "</" ^ !(#tempBuffer dec)); #state dec := S_Rawtext; true)
+
+        | S_ScriptDataLessThanSign =>
+            if ch = #"/" then
+              (#state dec := S_ScriptDataEndTagOpen; #tempBuffer dec := ""; false)
+            else if ch = #"!" then
+              (appendString (dec, "<!"); #state dec := S_ScriptDataEscapeStart; false)
+            else
+              (appendChar (dec, #"<"); #state dec := S_ScriptData; true)
+
+        | S_ScriptDataEndTagOpen =>
+            if isAlpha ch then
+              (#state dec := S_ScriptDataEndTagName;
+               #curTagName dec := str (toLowerChar ch);
+               #curIsEndTag dec := true;
+               #tempBuffer dec := str ch; false)
+            else
+              (appendString (dec, "</"); #state dec := S_ScriptData; true)
+
+        | S_ScriptDataEndTagName =>
+            if isAlpha ch then
+              (#curTagName dec := !(#curTagName dec) ^ str (toLowerChar ch);
+               #tempBuffer dec := !(#tempBuffer dec) ^ str ch; false)
+            else if isAppropriateEndTag dec andalso isWhitespace ch then
+              (#state dec := S_BeforeAttributeName; false)
+            else if isAppropriateEndTag dec andalso ch = #"/" then
+              (#state dec := S_SelfClosingStartTag; false)
+            else if isAppropriateEndTag dec andalso ch = #">" then
+              (finishTagToken dec; false)
+            else
+              (appendString (dec, "</" ^ !(#tempBuffer dec)); #state dec := S_ScriptData; true)
+
+        | S_ScriptDataEscapeStart =>
+            if ch = #"-" then
+              (appendChar (dec, #"-"); #state dec := S_ScriptDataEscapeStartDash; false)
+            else
+              (#state dec := S_ScriptData; true)
+
+        | S_ScriptDataEscapeStartDash =>
+            if ch = #"-" then
+              (appendChar (dec, #"-"); #state dec := S_ScriptDataEscapedDashDash; false)
+            else
+              (#state dec := S_ScriptData; true)
+
+        | S_ScriptDataEscaped =>
+            if isEof then
+              (addError (dec, "eof-in-script-html-comment-like-text", "EOF in script comment");
+               emitToken (dec, Eof); false)
+            else if ch = #"-" then
+              (appendChar (dec, #"-"); #state dec := S_ScriptDataEscapedDash; false)
+            else if ch = #"<" then
+              (#state dec := S_ScriptDataEscapedLessThanSign; false)
+            else if cp = 0 then
+              (addError (dec, "unexpected-null-character", "null character");
+               appendString (dec, "\239\191\189"); false)
+            else
+              (if cp < 128 then appendChar (dec, ch) else appendString (dec, Utf8.encode cp); false)
+
+        | S_ScriptDataEscapedDash =>
+            if isEof then
+              (addError (dec, "eof-in-script-html-comment-like-text", "EOF in script comment");
+               emitToken (dec, Eof); false)
+            else if ch = #"-" then
+              (appendChar (dec, #"-"); #state dec := S_ScriptDataEscapedDashDash; false)
+            else if ch = #"<" then
+              (#state dec := S_ScriptDataEscapedLessThanSign; false)
+            else
+              (appendChar (dec, ch); #state dec := S_ScriptDataEscaped; false)
+
+        | S_ScriptDataEscapedDashDash =>
+            if isEof then
+              (addError (dec, "eof-in-script-html-comment-like-text", "EOF in script comment");
+               emitToken (dec, Eof); false)
+            else if ch = #"-" then
+              (appendChar (dec, #"-"); false)
+            else if ch = #"<" then
+              (#state dec := S_ScriptDataEscapedLessThanSign; false)
+            else if ch = #">" then
+              (appendChar (dec, #">"); #state dec := S_ScriptData; false)
+            else
+              (appendChar (dec, ch); #state dec := S_ScriptDataEscaped; false)
+
+        | S_ScriptDataEscapedLessThanSign =>
+            if ch = #"/" then
+              (#state dec := S_ScriptDataEscapedEndTagOpen; #tempBuffer dec := ""; false)
+            else if isAlpha ch then
+              (appendString (dec, "<" ^ str ch);
+               #state dec := S_ScriptDataDoubleEscapeStart;
+               #tempBuffer dec := str (toLowerChar ch); false)
+            else
+              (appendChar (dec, #"<"); #state dec := S_ScriptDataEscaped; true)
+
+        | S_ScriptDataEscapedEndTagOpen =>
+            if isAlpha ch then
+              (#state dec := S_ScriptDataEscapedEndTagName;
+               #curTagName dec := str (toLowerChar ch);
+               #curIsEndTag dec := true;
+               #tempBuffer dec := str ch; false)
+            else
+              (appendString (dec, "</"); #state dec := S_ScriptDataEscaped; true)
+
+        | S_ScriptDataEscapedEndTagName =>
+            if isAlpha ch then
+              (#curTagName dec := !(#curTagName dec) ^ str (toLowerChar ch);
+               #tempBuffer dec := !(#tempBuffer dec) ^ str ch; false)
+            else if isAppropriateEndTag dec andalso isWhitespace ch then
+              (#state dec := S_BeforeAttributeName; false)
+            else if isAppropriateEndTag dec andalso ch = #"/" then
+              (#state dec := S_SelfClosingStartTag; false)
+            else if isAppropriateEndTag dec andalso ch = #">" then
+              (finishTagToken dec; false)
+            else
+              (appendString (dec, "</" ^ !(#tempBuffer dec)); #state dec := S_ScriptDataEscaped; true)
+
+        | S_ScriptDataDoubleEscapeStart =>
+            if isWhitespace ch orelse ch = #"/" orelse ch = #">" then
+              let val st = if !(#tempBuffer dec) = "script" then S_ScriptDataDoubleEscaped else S_ScriptDataEscaped
+              in appendChar (dec, ch); #state dec := st; false end
+            else if isAlpha ch then
+              (appendChar (dec, ch); #tempBuffer dec := !(#tempBuffer dec) ^ str (toLowerChar ch); false)
+            else
+              (#state dec := S_ScriptDataEscaped; true)
+
+        | S_ScriptDataDoubleEscaped =>
+            if isEof then
+              (addError (dec, "eof-in-script-html-comment-like-text", "EOF in double escaped script");
+               emitToken (dec, Eof); false)
+            else if ch = #"-" then
+              (appendChar (dec, #"-"); #state dec := S_ScriptDataDoubleEscapedDash; false)
+            else if ch = #"<" then
+              (appendChar (dec, #"<"); #state dec := S_ScriptDataDoubleEscapedLessThanSign; false)
+            else
+              (if cp < 128 then appendChar (dec, ch) else appendString (dec, Utf8.encode cp); false)
+
+        | S_ScriptDataDoubleEscapedDash =>
+            if isEof then
+              (addError (dec, "eof-in-script-html-comment-like-text", "EOF in double escaped script");
+               emitToken (dec, Eof); false)
+            else if ch = #"-" then
+              (appendChar (dec, #"-"); #state dec := S_ScriptDataDoubleEscapedDashDash; false)
+            else if ch = #"<" then
+              (appendChar (dec, #"<"); #state dec := S_ScriptDataDoubleEscapedLessThanSign; false)
+            else
+              (appendChar (dec, ch); #state dec := S_ScriptDataDoubleEscaped; false)
+
+        | S_ScriptDataDoubleEscapedDashDash =>
+            if isEof then
+              (addError (dec, "eof-in-script-html-comment-like-text", "EOF in double escaped script");
+               emitToken (dec, Eof); false)
+            else if ch = #"-" then
+              (appendChar (dec, #"-"); false)
+            else if ch = #"<" then
+              (appendChar (dec, #"<"); #state dec := S_ScriptDataDoubleEscapedLessThanSign; false)
+            else if ch = #">" then
+              (appendChar (dec, #">"); #state dec := S_ScriptData; false)
+            else
+              (appendChar (dec, ch); #state dec := S_ScriptDataDoubleEscaped; false)
+
+        | S_ScriptDataDoubleEscapedLessThanSign =>
+            if ch = #"/" then
+              (appendChar (dec, #"/"); #state dec := S_ScriptDataDoubleEscapeEnd; #tempBuffer dec := ""; false)
+            else
+              (#state dec := S_ScriptDataDoubleEscaped; true)
+
+        | S_ScriptDataDoubleEscapeEnd =>
+            if isWhitespace ch orelse ch = #"/" orelse ch = #">" then
+              let val st = if !(#tempBuffer dec) = "script" then S_ScriptDataEscaped else S_ScriptDataDoubleEscaped
+              in appendChar (dec, ch); #state dec := st; false end
+            else if isAlpha ch then
+              (appendChar (dec, ch); #tempBuffer dec := !(#tempBuffer dec) ^ str (toLowerChar ch); false)
+            else
+              (#state dec := S_ScriptDataDoubleEscaped; true)
+
+        | S_BeforeAttributeName =>
+            if isEof orelse ch = #"/" orelse ch = #">" then
+              (#state dec := S_AfterAttributeName; true)
+            else if isWhitespace ch then
+              false
+            else if ch = #"=" then
+              (addError (dec, "unexpected-equals-sign-before-attribute-name", "unexpected = before attr");
+               #state dec := S_AttributeName;
+               #curAttrName dec := "=";
+               #curAttrVal dec := ""; false)
+            else
+              (commitCurrentAttr dec;
+               #state dec := S_AttributeName;
+               #curAttrName dec := "";
+               #curAttrVal dec := ""; true)
+
+        | S_AttributeName =>
+            if isEof orelse isWhitespace ch orelse ch = #"/" orelse ch = #">" then
+              (commitCurrentAttr dec; #state dec := S_AfterAttributeName; true)
+            else if ch = #"=" then
+              (#state dec := S_BeforeAttributeValue; false)
+            else if isAlpha ch then
+              (#curAttrName dec := !(#curAttrName dec) ^ str (toLowerChar ch); false)
+            else if cp = 0 then
+              (addError (dec, "unexpected-null-character", "null character in attr name");
+               #curAttrName dec := !(#curAttrName dec) ^ "\239\191\189"; false)
+            else if ch = #"\"" orelse ch = #"'" orelse ch = #"<" then
+              (addError (dec, "unexpected-character-in-attribute-name", "unexpected char in attr name");
+               #curAttrName dec := !(#curAttrName dec) ^ str ch; false)
+            else
+              (#curAttrName dec := !(#curAttrName dec) ^ (if cp < 128 then str ch else Utf8.encode cp); false)
+
+        | S_AfterAttributeName =>
+            if isWhitespace ch then
+              false
+            else if ch = #"/" then
+              (#state dec := S_SelfClosingStartTag; false)
+            else if ch = #"=" then
+              (#state dec := S_BeforeAttributeValue; false)
+            else if ch = #">" then
+              (finishTagToken dec; false)
+            else if isEof then
+              (addError (dec, "eof-in-tag", "EOF in tag"); emitToken (dec, Eof); false)
+            else
+              (commitCurrentAttr dec;
+               #state dec := S_AttributeName;
+               #curAttrName dec := "";
+               #curAttrVal dec := ""; true)
+
+        | S_BeforeAttributeValue =>
+            if isWhitespace ch then
+              false
+            else if ch = #"\"" then
+              (#state dec := S_AttributeValueDoubleQuoted; false)
+            else if ch = #"'" then
+              (#state dec := S_AttributeValueSingleQuoted; false)
+            else if ch = #">" then
+              (addError (dec, "missing-attribute-value", "missing attribute value");
+               finishTagToken dec; false)
+            else
+              (#state dec := S_AttributeValueUnquoted; true)
+
+        | S_AttributeValueDoubleQuoted =>
+            if isEof then
+              (addError (dec, "eof-in-tag", "EOF in attr value"); emitToken (dec, Eof); false)
+            else if ch = #"\"" then
+              (commitCurrentAttr dec; #state dec := S_AfterAttributeValueQuoted; false)
+            else if ch = #"&" then
+              (#returnState dec := S_AttributeValueDoubleQuoted; #state dec := S_CharacterReference; false)
+            else if cp = 0 then
+              (addError (dec, "unexpected-null-character", "null in attr value");
+               #curAttrVal dec := !(#curAttrVal dec) ^ "\239\191\189"; false)
+            else
+              (#curAttrVal dec := !(#curAttrVal dec) ^ (if cp < 128 then str ch else Utf8.encode cp); false)
+
+        | S_AttributeValueSingleQuoted =>
+            if isEof then
+              (addError (dec, "eof-in-tag", "EOF in attr value"); emitToken (dec, Eof); false)
+            else if ch = #"'" then
+              (commitCurrentAttr dec; #state dec := S_AfterAttributeValueQuoted; false)
+            else if ch = #"&" then
+              (#returnState dec := S_AttributeValueSingleQuoted; #state dec := S_CharacterReference; false)
+            else if cp = 0 then
+              (addError (dec, "unexpected-null-character", "null in attr value");
+               #curAttrVal dec := !(#curAttrVal dec) ^ "\239\191\189"; false)
+            else
+              (#curAttrVal dec := !(#curAttrVal dec) ^ (if cp < 128 then str ch else Utf8.encode cp); false)
+
+        | S_AttributeValueUnquoted =>
+            if isWhitespace ch then
+              (commitCurrentAttr dec; #state dec := S_BeforeAttributeName; false)
+            else if ch = #"&" then
+              (#returnState dec := S_AttributeValueUnquoted; #state dec := S_CharacterReference; false)
+            else if ch = #">" then
+              (commitCurrentAttr dec; finishTagToken dec; false)
+            else if isEof then
+              (addError (dec, "eof-in-tag", "EOF in attr value"); emitToken (dec, Eof); false)
+            else if cp = 0 then
+              (addError (dec, "unexpected-null-character", "null in attr value");
+               #curAttrVal dec := !(#curAttrVal dec) ^ "\239\191\189"; false)
+            else if ch = #"\"" orelse ch = #"'" orelse ch = #"<" orelse ch = #"=" orelse ch = #"`" then
+              (addError (dec, "unexpected-character-in-unquoted-attribute-value", "unexpected char in unquoted attr");
+               #curAttrVal dec := !(#curAttrVal dec) ^ str ch; false)
+            else
+              (#curAttrVal dec := !(#curAttrVal dec) ^ (if cp < 128 then str ch else Utf8.encode cp); false)
+
+        | S_AfterAttributeValueQuoted =>
+            if isWhitespace ch then
+              (#state dec := S_BeforeAttributeName; false)
+            else if ch = #"/" then
+              (#state dec := S_SelfClosingStartTag; false)
+            else if ch = #">" then
+              (finishTagToken dec; false)
+            else if isEof then
+              (addError (dec, "eof-in-tag", "EOF in tag"); emitToken (dec, Eof); false)
+            else
+              (addError (dec, "missing-whitespace-between-attributes", "missing whitespace between attributes");
+               #state dec := S_BeforeAttributeName; true)
+
+        | S_SelfClosingStartTag =>
+            if ch = #">" then
+              (#curSelfClosing dec := true; finishTagToken dec; false)
+            else if isEof then
+              (addError (dec, "eof-in-tag", "EOF in tag"); emitToken (dec, Eof); false)
+            else
+              (addError (dec, "unexpected-solidus-in-tag", "unexpected solidus");
+               #state dec := S_BeforeAttributeName; true)
+
+        | S_BogusComment =>
+            if isEof then
+              (emitToken (dec, Comment (!(#curComment dec))); emitToken (dec, Eof); false)
+            else if ch = #">" then
+              (emitToken (dec, Comment (!(#curComment dec)));
+               #state dec := S_Data; #curComment dec := ""; false)
+            else if cp = 0 then
+              (addError (dec, "unexpected-null-character", "null in comment");
+               #curComment dec := !(#curComment dec) ^ "\239\191\189"; false)
+            else
+              (#curComment dec := !(#curComment dec) ^ (if cp < 128 then str ch else Utf8.encode cp); false)
+
+        | S_MarkupDeclarationOpen =>
+            if ch = #"-" then
+              if !(#tempBuffer dec) = "-" then
+                (#state dec := S_CommentStart; #tempBuffer dec := ""; #curComment dec := ""; false)
+              else
+                (#tempBuffer dec := "-"; false)
+            else if ch = #"[" orelse isAlpha ch then
+              let
+                val buf = !(#tempBuffer dec) ^ str (toLowerChar ch)
+                val () = #tempBuffer dec := buf
+              in
+                if buf = "doctype" then
+                  (#state dec := S_Doctype; #tempBuffer dec := ""; false)
+                else if buf = "[cdata[" then
+                  if !(#allowCdata dec) then
+                    (#state dec := S_CdataSection; #tempBuffer dec := ""; false)
+                  else
+                    (addError (dec, "cdata-in-html-content", "cdata in html");
+                     #state dec := S_BogusComment; #curComment dec := "[CDATA["; #tempBuffer dec := ""; false)
+                else if String.isPrefix buf "doctype" orelse String.isPrefix buf "[cdata[" then
+                  false
+                else
+                  (addError (dec, "incorrectly-opened-comment", "incorrect comment opening");
+                   #state dec := S_BogusComment; #curComment dec := ""; #tempBuffer dec := ""; true)
+              end
+            else
+              (addError (dec, "incorrectly-opened-comment", "incorrect comment opening");
+               #state dec := S_BogusComment; #curComment dec := ""; #tempBuffer dec := ""; true)
+
+        | S_CommentStart =>
+            if ch = #"-" then
+              (#state dec := S_CommentStartDash; false)
+            else if ch = #">" then
+              (addError (dec, "abrupt-closing-of-empty-comment", "abrupt empty comment closing");
+               emitToken (dec, Comment "");
+               #state dec := S_Data; false)
+            else
+              (#state dec := S_Comment; true)
+
+        | S_CommentStartDash =>
+            if ch = #"-" then
+              (#state dec := S_CommentEnd; false)
+            else if ch = #">" then
+              (addError (dec, "abrupt-closing-of-empty-comment", "abrupt empty comment closing");
+               emitToken (dec, Comment "");
+               #state dec := S_Data; false)
+            else if isEof then
+              (addError (dec, "eof-in-comment", "EOF in comment");
+               emitToken (dec, Comment (!(#curComment dec)));
+               emitToken (dec, Eof); false)
+            else
+              (#curComment dec := !(#curComment dec) ^ "-";
+               #state dec := S_Comment; true)
+
+        | S_Comment =>
+            if isEof then
+              (addError (dec, "eof-in-comment", "EOF in comment");
+               emitToken (dec, Comment (!(#curComment dec)));
+               emitToken (dec, Eof); false)
+            else if ch = #"<" then
+              (#curComment dec := !(#curComment dec) ^ "<";
+               #state dec := S_CommentLessThanSign; false)
+            else if ch = #"-" then
+              (#state dec := S_CommentEndDash; false)
+            else if cp = 0 then
+              (addError (dec, "unexpected-null-character", "null in comment");
+               #curComment dec := !(#curComment dec) ^ "\239\191\189"; false)
+            else
+              (#curComment dec := !(#curComment dec) ^ (if cp < 128 then str ch else Utf8.encode cp); false)
+
+        | S_CommentLessThanSign =>
+            if ch = #"!" then
+              (#curComment dec := !(#curComment dec) ^ "!";
+               #state dec := S_CommentLessThanSignBang; false)
+            else if ch = #"<" then
+              (#curComment dec := !(#curComment dec) ^ "<"; false)
+            else
+              (#state dec := S_Comment; true)
+
+        | S_CommentLessThanSignBang =>
+            if ch = #"-" then
+              (#state dec := S_CommentLessThanSignBangDash; false)
+            else
+              (#state dec := S_Comment; true)
+
+        | S_CommentLessThanSignBangDash =>
+            if ch = #"-" then
+              (#state dec := S_CommentLessThanSignBangDashDash; false)
+            else
+              (#state dec := S_Comment; true)
+
+        | S_CommentLessThanSignBangDashDash =>
+            if ch = #">" orelse isEof then
+              (#state dec := S_CommentEnd; true)
+            else
+              (addError (dec, "nested-comment", "nested comment");
+               #state dec := S_CommentEnd; true)
+
+        | S_CommentEndDash =>
+            if ch = #"-" then
+              (#state dec := S_CommentEnd; false)
+            else if isEof then
+              (addError (dec, "eof-in-comment", "EOF in comment");
+               emitToken (dec, Comment (!(#curComment dec)));
+               emitToken (dec, Eof); false)
+            else
+              (#curComment dec := !(#curComment dec) ^ "-";
+               #state dec := S_Comment; true)
+
+        | S_CommentEnd =>
+            if ch = #">" then
+              (emitToken (dec, Comment (!(#curComment dec)));
+               #state dec := S_Data; #curComment dec := ""; false)
+            else if ch = #"!" then
+              (#state dec := S_CommentEndBang; false)
+            else if ch = #"-" then
+              (#curComment dec := !(#curComment dec) ^ "-"; false)
+            else if isEof then
+              (addError (dec, "eof-in-comment", "EOF in comment");
+               emitToken (dec, Comment (!(#curComment dec)));
+               emitToken (dec, Eof); false)
+            else
+              (#curComment dec := !(#curComment dec) ^ "--";
+               #state dec := S_Comment; true)
+
+        | S_CommentEndBang =>
+            if ch = #"-" then
+              (#curComment dec := !(#curComment dec) ^ "--!";
+               #state dec := S_CommentEndDash; false)
+            else if ch = #">" then
+              (addError (dec, "incorrectly-closed-comment", "incorrect comment closing");
+               emitToken (dec, Comment (!(#curComment dec)));
+               #state dec := S_Data; #curComment dec := ""; false)
+            else if isEof then
+              (addError (dec, "eof-in-comment", "EOF in comment");
+               emitToken (dec, Comment (!(#curComment dec)));
+               emitToken (dec, Eof); false)
+            else
+              (#curComment dec := !(#curComment dec) ^ "--!";
+               #state dec := S_Comment; true)
+
+        | S_Doctype =>
+            if isWhitespace ch then
+              (#state dec := S_BeforeDoctypeName; false)
+            else if ch = #">" then
+              (#state dec := S_BeforeDoctypeName; true)
+            else if isEof then
+              (addError (dec, "eof-in-doctype", "EOF in doctype");
+               emitToken (dec, Doctype {name = NONE, publicId = NONE, systemId = NONE, forceQuirks = true});
+               emitToken (dec, Eof); false)
+            else
+              (addError (dec, "missing-whitespace-before-doctype-name", "missing whitespace");
+               #state dec := S_BeforeDoctypeName; true)
+
+        | S_BeforeDoctypeName =>
+            if isWhitespace ch then
+              false
+            else if isAlpha ch then
+              (#state dec := S_DoctypeName;
+               #curDoctypeName dec := SOME (str (toLowerChar ch));
+               #curPublicId dec := NONE;
+               #curSystemId dec := NONE;
+               #curForceQuirks dec := false; false)
+            else if ch = #">" then
+              (addError (dec, "missing-doctype-name", "missing doctype name");
+               emitToken (dec, Doctype {name = NONE, publicId = NONE, systemId = NONE, forceQuirks = true});
+               #state dec := S_Data; false)
+            else if isEof then
+              (addError (dec, "eof-in-doctype", "EOF in doctype");
+               emitToken (dec, Doctype {name = NONE, publicId = NONE, systemId = NONE, forceQuirks = true});
+               emitToken (dec, Eof); false)
+            else
+              (#state dec := S_DoctypeName;
+               #curDoctypeName dec := SOME (str ch);
+               #curPublicId dec := NONE;
+               #curSystemId dec := NONE;
+               #curForceQuirks dec := false; false)
+
+        | S_DoctypeName =>
+            if isWhitespace ch then
+              (#state dec := S_AfterDoctypeName; false)
+            else if ch = #">" then
+              (emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = !(#curPublicId dec),
+                                        systemId = !(#curSystemId dec), forceQuirks = !(#curForceQuirks dec)});
+               #state dec := S_Data; false)
+            else if isAlpha ch then
+              (let val cur = case !(#curDoctypeName dec) of SOME n => n | NONE => ""
+               in #curDoctypeName dec := SOME (cur ^ str (toLowerChar ch)); false end)
+            else if isEof then
+              (addError (dec, "eof-in-doctype", "EOF in doctype");
+               emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = !(#curPublicId dec),
+                                        systemId = !(#curSystemId dec), forceQuirks = true});
+               emitToken (dec, Eof); false)
+            else
+              (let val cur = case !(#curDoctypeName dec) of SOME n => n | NONE => ""
+               in #curDoctypeName dec := SOME (cur ^ str ch); false end)
+
+        | S_AfterDoctypeName =>
+            if isWhitespace ch then
+              false
+            else if ch = #">" then
+              (emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = !(#curPublicId dec),
+                                        systemId = !(#curSystemId dec), forceQuirks = !(#curForceQuirks dec)});
+               #state dec := S_Data; false)
+            else if isEof then
+              (addError (dec, "eof-in-doctype", "EOF in doctype");
+               emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = !(#curPublicId dec),
+                                        systemId = !(#curSystemId dec), forceQuirks = true});
+               emitToken (dec, Eof); false)
+            else if isAlpha ch then
+              let
+                val buf = !(#tempBuffer dec) ^ str (toLowerChar ch)
+                val () = #tempBuffer dec := buf
+              in
+                if buf = "public" then
+                  (#state dec := S_AfterDoctypePublicKeyword; #tempBuffer dec := ""; false)
+                else if buf = "system" then
+                  (#state dec := S_AfterDoctypeSystemKeyword; #tempBuffer dec := ""; false)
+                else if String.isPrefix buf "public" orelse String.isPrefix buf "system" then
+                  false
+                else
+                  (addError (dec, "invalid-character-sequence-after-doctype-name", "invalid char after doctype name");
+                   #curForceQuirks dec := true;
+                   #state dec := S_BogusDoctype; false)
+              end
+            else
+              (addError (dec, "invalid-character-sequence-after-doctype-name", "invalid char after doctype name");
+               #curForceQuirks dec := true;
+               #state dec := S_BogusDoctype; false)
+
+        | S_AfterDoctypePublicKeyword =>
+            if isWhitespace ch then
+              (#state dec := S_BeforeDoctypePublicId; false)
+            else if ch = #"\"" then
+              (addError (dec, "missing-whitespace-after-doctype-public-keyword", "missing whitespace");
+               #curPublicId dec := SOME "";
+               #state dec := S_DoctypePublicIdDoubleQuoted; false)
+            else if ch = #"'" then
+              (addError (dec, "missing-whitespace-after-doctype-public-keyword", "missing whitespace");
+               #curPublicId dec := SOME "";
+               #state dec := S_DoctypePublicIdSingleQuoted; false)
+            else if ch = #">" then
+              (addError (dec, "missing-doctype-public-identifier", "missing public id");
+               emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = NONE, systemId = NONE, forceQuirks = true});
+               #state dec := S_Data; false)
+            else if isEof then
+              (addError (dec, "eof-in-doctype", "EOF in doctype");
+               emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = NONE, systemId = NONE, forceQuirks = true});
+               emitToken (dec, Eof); false)
+            else
+              (addError (dec, "missing-quote-before-doctype-public-identifier", "missing quote");
+               #curForceQuirks dec := true;
+               #state dec := S_BogusDoctype; true)
+
+        | S_BeforeDoctypePublicId =>
+            if isWhitespace ch then
+              false
+            else if ch = #"\"" then
+              (#curPublicId dec := SOME ""; #state dec := S_DoctypePublicIdDoubleQuoted; false)
+            else if ch = #"'" then
+              (#curPublicId dec := SOME ""; #state dec := S_DoctypePublicIdSingleQuoted; false)
+            else if ch = #">" then
+              (addError (dec, "missing-doctype-public-identifier", "missing public id");
+               emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = NONE, systemId = NONE, forceQuirks = true});
+               #state dec := S_Data; false)
+            else if isEof then
+              (addError (dec, "eof-in-doctype", "EOF in doctype");
+               emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = NONE, systemId = NONE, forceQuirks = true});
+               emitToken (dec, Eof); false)
+            else
+              (addError (dec, "missing-quote-before-doctype-public-identifier", "missing quote");
+               #curForceQuirks dec := true;
+               #state dec := S_BogusDoctype; true)
+
+        | S_DoctypePublicIdDoubleQuoted =>
+            if ch = #"\"" then
+              (#state dec := S_AfterDoctypePublicId; false)
+            else if ch = #">" then
+              (addError (dec, "abrupt-doctype-public-identifier", "abrupt doctype public id");
+               emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = !(#curPublicId dec), systemId = NONE, forceQuirks = true});
+               #state dec := S_Data; false)
+            else if isEof then
+              (addError (dec, "eof-in-doctype", "EOF in doctype");
+               emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = !(#curPublicId dec), systemId = NONE, forceQuirks = true});
+               emitToken (dec, Eof); false)
+            else
+              (let val cur = case !(#curPublicId dec) of SOME s => s | NONE => ""
+               in #curPublicId dec := SOME (cur ^ str ch); false end)
+
+        | S_DoctypePublicIdSingleQuoted =>
+            if ch = #"'" then
+              (#state dec := S_AfterDoctypePublicId; false)
+            else if ch = #">" then
+              (addError (dec, "abrupt-doctype-public-identifier", "abrupt doctype public id");
+               emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = !(#curPublicId dec), systemId = NONE, forceQuirks = true});
+               #state dec := S_Data; false)
+            else if isEof then
+              (addError (dec, "eof-in-doctype", "EOF in doctype");
+               emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = !(#curPublicId dec), systemId = NONE, forceQuirks = true});
+               emitToken (dec, Eof); false)
+            else
+              (let val cur = case !(#curPublicId dec) of SOME s => s | NONE => ""
+               in #curPublicId dec := SOME (cur ^ str ch); false end)
+
+        | S_AfterDoctypePublicId =>
+            if isWhitespace ch then
+              (#state dec := S_BetweenDoctypePublicAndSystemIds; false)
+            else if ch = #">" then
+              (emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = !(#curPublicId dec),
+                                        systemId = !(#curSystemId dec), forceQuirks = !(#curForceQuirks dec)});
+               #state dec := S_Data; false)
+            else if ch = #"\"" then
+              (addError (dec, "missing-whitespace-between-doctype-public-and-system-identifiers", "missing whitespace");
+               #curSystemId dec := SOME "";
+               #state dec := S_DoctypeSystemIdDoubleQuoted; false)
+            else if ch = #"'" then
+              (addError (dec, "missing-whitespace-between-doctype-public-and-system-identifiers", "missing whitespace");
+               #curSystemId dec := SOME "";
+               #state dec := S_DoctypeSystemIdSingleQuoted; false)
+            else if isEof then
+              (addError (dec, "eof-in-doctype", "EOF in doctype");
+               emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = !(#curPublicId dec), systemId = NONE, forceQuirks = true});
+               emitToken (dec, Eof); false)
+            else
+              (addError (dec, "missing-quote-before-doctype-system-identifier", "missing quote");
+               #curForceQuirks dec := true;
+               #state dec := S_BogusDoctype; true)
+
+        | S_BetweenDoctypePublicAndSystemIds =>
+            if isWhitespace ch then
+              false
+            else if ch = #">" then
+              (emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = !(#curPublicId dec),
+                                        systemId = !(#curSystemId dec), forceQuirks = !(#curForceQuirks dec)});
+               #state dec := S_Data; false)
+            else if ch = #"\"" then
+              (#curSystemId dec := SOME ""; #state dec := S_DoctypeSystemIdDoubleQuoted; false)
+            else if ch = #"'" then
+              (#curSystemId dec := SOME ""; #state dec := S_DoctypeSystemIdSingleQuoted; false)
+            else if isEof then
+              (addError (dec, "eof-in-doctype", "EOF in doctype");
+               emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = !(#curPublicId dec), systemId = NONE, forceQuirks = true});
+               emitToken (dec, Eof); false)
+            else
+              (addError (dec, "missing-quote-before-doctype-system-identifier", "missing quote");
+               #curForceQuirks dec := true;
+               #state dec := S_BogusDoctype; true)
+
+        | S_AfterDoctypeSystemKeyword =>
+            if isWhitespace ch then
+              (#state dec := S_BeforeDoctypeSystemId; false)
+            else if ch = #"\"" then
+              (addError (dec, "missing-whitespace-after-doctype-system-keyword", "missing whitespace");
+               #curSystemId dec := SOME "";
+               #state dec := S_DoctypeSystemIdDoubleQuoted; false)
+            else if ch = #"'" then
+              (addError (dec, "missing-whitespace-after-doctype-system-keyword", "missing whitespace");
+               #curSystemId dec := SOME "";
+               #state dec := S_DoctypeSystemIdSingleQuoted; false)
+            else if ch = #">" then
+              (addError (dec, "missing-doctype-system-identifier", "missing system id");
+               emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = NONE, systemId = NONE, forceQuirks = true});
+               #state dec := S_Data; false)
+            else if isEof then
+              (addError (dec, "eof-in-doctype", "EOF in doctype");
+               emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = NONE, systemId = NONE, forceQuirks = true});
+               emitToken (dec, Eof); false)
+            else
+              (addError (dec, "missing-quote-before-doctype-system-identifier", "missing quote");
+               #curForceQuirks dec := true;
+               #state dec := S_BogusDoctype; true)
+
+        | S_BeforeDoctypeSystemId =>
+            if isWhitespace ch then
+              false
+            else if ch = #"\"" then
+              (#curSystemId dec := SOME ""; #state dec := S_DoctypeSystemIdDoubleQuoted; false)
+            else if ch = #"'" then
+              (#curSystemId dec := SOME ""; #state dec := S_DoctypeSystemIdSingleQuoted; false)
+            else if ch = #">" then
+              (addError (dec, "missing-doctype-system-identifier", "missing system id");
+               emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = NONE, systemId = NONE, forceQuirks = true});
+               #state dec := S_Data; false)
+            else if isEof then
+              (addError (dec, "eof-in-doctype", "EOF in doctype");
+               emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = NONE, systemId = NONE, forceQuirks = true});
+               emitToken (dec, Eof); false)
+            else
+              (addError (dec, "missing-quote-before-doctype-system-identifier", "missing quote");
+               #curForceQuirks dec := true;
+               #state dec := S_BogusDoctype; true)
+
+        | S_DoctypeSystemIdDoubleQuoted =>
+            if ch = #"\"" then
+              (#state dec := S_AfterDoctypeSystemId; false)
+            else if ch = #">" then
+              (addError (dec, "abrupt-doctype-system-identifier", "abrupt system id");
+               emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = !(#curPublicId dec), systemId = !(#curSystemId dec), forceQuirks = true});
+               #state dec := S_Data; false)
+            else if isEof then
+              (addError (dec, "eof-in-doctype", "EOF in doctype");
+               emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = !(#curPublicId dec), systemId = !(#curSystemId dec), forceQuirks = true});
+               emitToken (dec, Eof); false)
+            else
+              (let val cur = case !(#curSystemId dec) of SOME s => s | NONE => ""
+               in #curSystemId dec := SOME (cur ^ str ch); false end)
+
+        | S_DoctypeSystemIdSingleQuoted =>
+            if ch = #"'" then
+              (#state dec := S_AfterDoctypeSystemId; false)
+            else if ch = #">" then
+              (addError (dec, "abrupt-doctype-system-identifier", "abrupt system id");
+               emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = !(#curPublicId dec), systemId = !(#curSystemId dec), forceQuirks = true});
+               #state dec := S_Data; false)
+            else if isEof then
+              (addError (dec, "eof-in-doctype", "EOF in doctype");
+               emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = !(#curPublicId dec), systemId = !(#curSystemId dec), forceQuirks = true});
+               emitToken (dec, Eof); false)
+            else
+              (let val cur = case !(#curSystemId dec) of SOME s => s | NONE => ""
+               in #curSystemId dec := SOME (cur ^ str ch); false end)
+
+        | S_AfterDoctypeSystemId =>
+            if isWhitespace ch then
+              false
+            else if ch = #">" then
+              (emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = !(#curPublicId dec),
+                                        systemId = !(#curSystemId dec), forceQuirks = !(#curForceQuirks dec)});
+               #state dec := S_Data; false)
+            else if isEof then
+              (addError (dec, "eof-in-doctype", "EOF in doctype");
+               emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = !(#curPublicId dec),
+                                        systemId = !(#curSystemId dec), forceQuirks = true});
+               emitToken (dec, Eof); false)
+            else
+              (addError (dec, "unexpected-character-after-doctype-system-identifier", "unexpected char after system id");
+               #state dec := S_BogusDoctype; true)
+
+        | S_BogusDoctype =>
+            if ch = #">" then
+              (emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = !(#curPublicId dec),
+                                        systemId = !(#curSystemId dec), forceQuirks = !(#curForceQuirks dec)});
+               #state dec := S_Data; false)
+            else if isEof then
+              (emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = !(#curPublicId dec),
+                                        systemId = !(#curSystemId dec), forceQuirks = !(#curForceQuirks dec)});
+               emitToken (dec, Eof); false)
+            else
+              false
+
+        | S_CdataSection =>
+            if isEof then
+              (addError (dec, "eof-in-cdata", "EOF in CDATA"); emitToken (dec, Eof); false)
+            else if ch = #"]" then
+              (#state dec := S_CdataSectionBracket; false)
+            else
+              (if cp < 128 then appendChar (dec, ch) else appendString (dec, Utf8.encode cp); false)
+
+        | S_CdataSectionBracket =>
+            if ch = #"]" then
+              (#state dec := S_CdataSectionEnd; false)
+            else
+              (appendChar (dec, #"]"); #state dec := S_CdataSection; true)
+
+        | S_CdataSectionEnd =>
+            if ch = #">" then
+              (#state dec := S_Data; false)
+            else if ch = #"]" then
+              (appendChar (dec, #"]"); false)
+            else
+              (appendString (dec, "]]"); #state dec := S_CdataSection; true)
+
+        | S_CharacterReference =>
+            if ch = #"#" then
+              (#state dec := S_NumericCharacterReference; #tempBuffer dec := ""; false)
+            else if isAlpha ch orelse isDigit ch then
+              (#state dec := S_NamedCharacterReference; #tempBuffer dec := str ch; false)
+            else
+              let val targetState = !(#returnState dec)
+                  fun appendAmp () =
+                    case targetState of
+                        S_AttributeValueDoubleQuoted => #curAttrVal dec := !(#curAttrVal dec) ^ "&"
+                      | S_AttributeValueSingleQuoted => #curAttrVal dec := !(#curAttrVal dec) ^ "&"
+                      | S_AttributeValueUnquoted => #curAttrVal dec := !(#curAttrVal dec) ^ "&"
+                      | _ => appendChar (dec, #"&")
+              in
+                appendAmp ();
+                #state dec := targetState; true
+              end
+
+        | S_NamedCharacterReference =>
+            let
+              val currentBuf = !(#tempBuffer dec)
+              val targetState = !(#returnState dec)
+              val inAttr =
+                case targetState of
+                    S_AttributeValueDoubleQuoted => true
+                  | S_AttributeValueSingleQuoted => true
+                  | S_AttributeValueUnquoted => true
+                  | _ => false
+
+              fun appendTarget s =
+                case targetState of
+                    S_AttributeValueDoubleQuoted => #curAttrVal dec := !(#curAttrVal dec) ^ s
+                  | S_AttributeValueSingleQuoted => #curAttrVal dec := !(#curAttrVal dec) ^ s
+                  | S_AttributeValueUnquoted => #curAttrVal dec := !(#curAttrVal dec) ^ s
+                  | _ => appendString (dec, s)
+            in
+              if ch = #";" then
+                case Entities.lookup currentBuf of
+                    SOME repl =>
+                      (appendTarget repl; #state dec := targetState; #tempBuffer dec := ""; false)
+                  | NONE =>
+                      (case Entities.matchHtmlPrefix (currentBuf ^ ";", 0) of
+                           SOME m =>
+                             (appendTarget (#value m); #state dec := targetState; #tempBuffer dec := ""; false)
+                         | NONE =>
+                             (case Entities.lookupHtmlLegacy currentBuf of
+                                  SOME repl =>
+                                    (appendTarget repl; #state dec := targetState; #tempBuffer dec := ""; false)
+                                | NONE =>
+                                    (addError (dec, "unknown-named-character-reference", "unknown entity");
+                                     appendTarget ("&" ^ currentBuf ^ ";");
+                                     #state dec := targetState; #tempBuffer dec := ""; false)))
+              else if isAlpha ch orelse isDigit ch then
+                (#tempBuffer dec := currentBuf ^ str ch; false)
+              else
+                case Entities.matchHtmlPrefix (currentBuf, 0) of
+                    SOME m =>
+                      if inAttr andalso (ch = #"=" orelse isAlpha ch orelse isDigit ch) then
+                        (appendTarget ("&" ^ currentBuf);
+                         #state dec := targetState; #tempBuffer dec := ""; true)
+                      else
+                        let
+                          val matchedVal = #value m
+                          val remainder = String.extract (currentBuf, #consumed m, NONE)
+                        in
+                          if not (#terminated m) then
+                            addError (dec, "missing-semicolon-after-character-reference", "missing ;")
+                          else ();
+                          appendTarget (matchedVal ^ remainder);
+                          #state dec := targetState; #tempBuffer dec := ""; true
+                        end
+                  | NONE =>
+                      case Entities.lookupHtmlLegacy currentBuf of
+                          SOME repl =>
+                            if inAttr andalso (ch = #"=" orelse isAlpha ch orelse isDigit ch) then
+                              (appendTarget ("&" ^ currentBuf);
+                               #state dec := targetState; #tempBuffer dec := ""; true)
+                            else
+                              (addError (dec, "missing-semicolon-after-character-reference", "missing ;");
+                               appendTarget repl;
+                               #state dec := targetState; #tempBuffer dec := ""; true)
+                        | NONE =>
+                            let
+                              val () = appendTarget ("&" ^ currentBuf)
+                              val nextSt = if inAttr andalso (isAlpha ch orelse isDigit ch) then S_AmbiguousAmpersand else targetState
+                            in
+                              #state dec := nextSt; #tempBuffer dec := ""; true
+                            end
+            end
+
+        | S_AmbiguousAmpersand =>
+            if isAlpha ch orelse isDigit ch then
+              let
+                val targetState = !(#returnState dec)
+                fun appendTarget s =
+                  case targetState of
+                      S_AttributeValueDoubleQuoted => #curAttrVal dec := !(#curAttrVal dec) ^ s
+                    | S_AttributeValueSingleQuoted => #curAttrVal dec := !(#curAttrVal dec) ^ s
+                    | S_AttributeValueUnquoted => #curAttrVal dec := !(#curAttrVal dec) ^ s
+                    | _ => appendString (dec, s)
+              in
+                appendTarget (str ch); false
+              end
+            else if ch = #";" then
+              (addError (dec, "unknown-named-character-reference", "unknown named reference");
+               #state dec := !(#returnState dec); false)
+            else
+              (#state dec := !(#returnState dec); true)
+
+        | S_NumericCharacterReference =>
+            if ch = #"x" orelse ch = #"X" then
+              (#state dec := S_HexCharacterReferenceStart; #numRefCode dec := 0; false)
+            else
+              (#state dec := S_DecCharacterReferenceStart; #numRefCode dec := 0; true)
+
+        | S_HexCharacterReferenceStart =>
+            if isHexDigit ch then
+              (#state dec := S_HexCharacterReference; true)
+            else
+              let
+                val targetState = !(#returnState dec)
+                fun appendTarget s =
+                  case targetState of
+                      S_AttributeValueDoubleQuoted => #curAttrVal dec := !(#curAttrVal dec) ^ s
+                    | S_AttributeValueSingleQuoted => #curAttrVal dec := !(#curAttrVal dec) ^ s
+                    | S_AttributeValueUnquoted => #curAttrVal dec := !(#curAttrVal dec) ^ s
+                    | _ => appendString (dec, s)
+              in
+                addError (dec, "absence-of-digits-in-numeric-character-reference", "missing hex digits");
+                appendTarget "&#x";
+                #state dec := targetState; true
+              end
+
+        | S_DecCharacterReferenceStart =>
+            if isDigit ch then
+              (#state dec := S_DecCharacterReference; true)
+            else
+              let
+                val targetState = !(#returnState dec)
+                fun appendTarget s =
+                  case targetState of
+                      S_AttributeValueDoubleQuoted => #curAttrVal dec := !(#curAttrVal dec) ^ s
+                    | S_AttributeValueSingleQuoted => #curAttrVal dec := !(#curAttrVal dec) ^ s
+                    | S_AttributeValueUnquoted => #curAttrVal dec := !(#curAttrVal dec) ^ s
+                    | _ => appendString (dec, s)
+              in
+                addError (dec, "absence-of-digits-in-numeric-character-reference", "missing digits");
+                appendTarget "&#";
+                #state dec := targetState; true
+              end
+
+        | S_HexCharacterReference =>
+            if isHexDigit ch then
+              (#numRefCode dec := !(#numRefCode dec) * 16 + hexVal ch; false)
+            else if ch = #";" then
+              (#state dec := S_NumericCharacterReferenceEnd; false)
+            else
+              (addError (dec, "missing-semicolon-after-character-reference", "missing ;");
+               #state dec := S_NumericCharacterReferenceEnd; true)
+
+        | S_DecCharacterReference =>
+            if isDigit ch then
+              (#numRefCode dec := !(#numRefCode dec) * 10 + (ord ch - ord #"0"); false)
+            else if ch = #";" then
+              (#state dec := S_NumericCharacterReferenceEnd; false)
+            else
+              (addError (dec, "missing-semicolon-after-character-reference", "missing ;");
+               #state dec := S_NumericCharacterReferenceEnd; true)
+
+        | S_NumericCharacterReferenceEnd =>
+            let
+              val code = !(#numRefCode dec)
+              val targetState = !(#returnState dec)
+              val finalCp =
+                if code = 0 then
+                  (addError (dec, "null-character-reference", "null char ref"); 0xFFFD)
+                else if code > 0x10FFFF then
+                  (addError (dec, "character-reference-outside-unicode-range", "char ref outside range"); 0xFFFD)
+                else if HtmlInput.isSurrogate code then
+                  (addError (dec, "surrogate-character-reference", "surrogate ref"); 0xFFFD)
+                else if HtmlInput.isNonCharacter code then
+                  (addError (dec, "noncharacter-character-reference", "noncharacter ref"); code)
+                else if code = 0x0D orelse HtmlInput.isControl code then
+                  let
+                    val () = addError (dec, "control-character-reference", "control char ref")
+                  in
+                    case HtmlTables.lookupWindows1252 code of SOME r => r | NONE => code
+                  end
+                else code
+
+              val replStr = Utf8.encode finalCp
+              fun appendTarget s =
+                case targetState of
+                    S_AttributeValueDoubleQuoted => #curAttrVal dec := !(#curAttrVal dec) ^ s
+                  | S_AttributeValueSingleQuoted => #curAttrVal dec := !(#curAttrVal dec) ^ s
+                  | S_AttributeValueUnquoted => #curAttrVal dec := !(#curAttrVal dec) ^ s
+                  | _ => appendString (dec, s)
+            in
+              appendTarget replStr;
+              #state dec := targetState; true
+            end
+    end
+
+  fun stepCodepoint (dec : push_decoder, cp : int) : unit =
+    let
+      fun run c =
+        if step (dec, c) then run c else ()
+    in
+      run cp
+    end
+
+  fun feedDecodedString (dec : push_decoder, text : string) : unit =
+    let
+      val n = size text
+      fun loop i =
+        if i >= n then ()
+        else
+          let val c = String.sub (text, i) in
+            if c = #"\r" then
+              let
+                val nextIsLf = (i + 1 < n andalso String.sub (text, i + 1) = #"\n")
+                val skip = if nextIsLf then 2 else 1
+                val p = !(#pos dec)
+                val pNext = {byteOffset = #byteOffset p + skip, line = #line p + 1, column = 1}
+              in
+                #pos dec := pNext;
+                #sawCR dec := not nextIsLf;
+                stepCodepoint (dec, ord #"\n");
+                loop (i + skip)
+              end
+            else if c = #"\n" then
+              if !(#sawCR dec) then
+                let
+                  val p = !(#pos dec)
+                  val pNext = {byteOffset = #byteOffset p + 1, line = #line p, column = #column p}
+                in
+                  #pos dec := pNext;
+                  #sawCR dec := false;
+                  loop (i + 1)
+                end
+              else
+                let
+                  val p = !(#pos dec)
+                  val pNext = {byteOffset = #byteOffset p + 1, line = #line p + 1, column = 1}
+                in
+                  #pos dec := pNext;
+                  #sawCR dec := false;
+                  stepCodepoint (dec, ord #"\n");
+                  loop (i + 1)
+                end
+            else
+              let
+                val (cp, width) =
+                  case Utf8.decode (text, i) of
+                      SOME (v, w) => (v, w)
+                    | NONE => (Utf8.replacement, 1)
+                val p = !(#pos dec)
+                val pNext = HtmlInput.advancePosCp (p, cp, width)
+              in
+                #pos dec := pNext;
+                #sawCR dec := false;
+                stepCodepoint (dec, cp);
+                loop (i + width)
+              end
+          end
+    in
+      loop 0
+    end
+
+  fun feed (dec : push_decoder, slice : Word8VectorSlice.slice) : (token * HtmlPos.span) list * push_decoder =
+    let
+      val dec' = cloneDecoder dec
+      val (chunkText, nextByteDec) = WhatwgEncoding.decodeChunk (! (#byteDecoder dec'), slice)
+      val () = #byteDecoder dec' := nextByteDec
+      val () = #bytesProcessed dec' := !(#bytesProcessed dec') + Word8VectorSlice.length slice
+      val () = #pendingTokens dec' := []
+      val () = feedDecodedString (dec', chunkText)
+      val tokens = List.rev (! (#pendingTokens dec'))
+      val () = #pendingTokens dec' := []
+    in
+      (tokens, dec')
+    end
+
+  fun finishPush (dec : push_decoder) : (token * HtmlPos.span) list * HtmlPos.error list =
+    let
+      val dec' = cloneDecoder dec
+      val tailText = WhatwgEncoding.finishDecode (! (#byteDecoder dec'))
+      val () = #pendingTokens dec' := []
+      val () = feedDecodedString (dec', tailText)
+      val () = stepCodepoint (dec', ~1)
+      val () = flushChars dec'
+      val tokens = List.rev (! (#pendingTokens dec'))
+      val errs = List.rev (! (#errors dec'))
+    in
+      (tokens, errs)
+    end
+
+  (* ---- Pull Reader ---- *)
+
+  datatype reader_state =
+      Active of {
+        decoder : push_decoder,
+        buffered : (token * HtmlPos.span) list,
+        getChunk : unit -> Word8VectorSlice.slice option,
+        finished : bool,
+        finalErrors : HtmlPos.error list
+      }
+
+  type reader = reader_state ref
+
+  fun fromChunks cfg getChunk =
+    ref (Active {
+      decoder = pushDecoder cfg,
+      buffered = [],
+      getChunk = getChunk,
+      finished = false,
+      finalErrors = []
+    })
+
+  fun fromBytes cfg bytes =
+    let
+      val sniffRes = HtmlEncoding.sniff (cfg, bytes)
+      val enc = #encoding sniffRes
+      val skip = #skipBytes sniffRes
+      val effectiveBytes =
+        if skip > 0 then
+          Word8VectorSlice.vector (Word8VectorSlice.slice (bytes, skip, NONE))
+        else bytes
+      val byteDec = WhatwgEncoding.decoder enc
+      val delivered = ref false
+      fun getChunk () =
+        if !delivered then NONE
+        else (delivered := true; SOME (Word8VectorSlice.full effectiveBytes))
+      val dec = pushDecoderWith cfg TrackContext
+      val () = #byteDecoder dec := byteDec
+      val () = #enc dec := enc
+    in
+      ref (Active {
+        decoder = dec,
+        buffered = [],
+        getChunk = getChunk,
+        finished = false,
+        finalErrors = []
+      })
+    end
+
+  fun fromStringWith cfg mode strVal =
+    let
+      val delivered = ref false
+      val bytes = Byte.stringToBytes strVal
+      fun getChunk () =
+        if !delivered then NONE
+        else (delivered := true; SOME (Word8VectorSlice.full bytes))
+    in
+      ref (Active {
+        decoder = pushDecoderWith cfg mode,
+        buffered = [],
+        getChunk = getChunk,
+        finished = false,
+        finalErrors = []
+      })
+    end
+
+  fun fromString cfg strVal = fromStringWith cfg TrackContext strVal
+
+  fun fromSubstring cfg ss = fromString cfg (Substring.string ss)
+
+  fun fromBinStream cfg strm =
+    let
+      fun getChunk () =
+        let val v = BinIO.inputN (strm, 4096) in
+          if Word8Vector.length v = 0 then NONE
+          else SOME (Word8VectorSlice.full v)
+        end
+    in
+      fromChunks cfg getChunk
+    end
+
+  fun fromTextStream cfg strm =
+    let
+      fun getChunk () =
+        let val s = TextIO.inputN (strm, 4096) in
+          if size s = 0 then NONE
+          else SOME (Word8VectorSlice.full (Byte.stringToBytes s))
+        end
+    in
+      fromChunks cfg getChunk
+    end
+
+  fun next (r : reader) : (token * HtmlPos.span) option =
+    case !r of
+        Active {buffered = t :: ts, decoder, getChunk, finished, finalErrors} =>
+          (r := Active {buffered = ts, decoder = decoder, getChunk = getChunk,
+                        finished = finished, finalErrors = finalErrors};
+           SOME t)
+      | Active {buffered = [], decoder, getChunk, finished = true, finalErrors} =>
+          NONE
+      | Active {buffered = [], decoder, getChunk, finished = false, finalErrors} =>
+          case getChunk () of
+              SOME sl =>
+                let
+                  val (toks, nextDec) = feed (decoder, sl)
+                in
+                  r := Active {buffered = toks, decoder = nextDec, getChunk = getChunk,
+                               finished = false, finalErrors = finalErrors};
+                  next r
+                end
+            | NONE =>
+                let
+                  val (toks, errs) = finishPush decoder
+                in
+                  r := Active {buffered = toks, decoder = decoder, getChunk = getChunk,
+                               finished = true, finalErrors = errs};
+                  next r
+                end
+
+  fun errors (r : reader) : HtmlPos.error list =
+    case !r of
+        Active {decoder, finished, finalErrors, ...} =>
+          if finished then finalErrors else List.rev (! (#errors decoder))
+
+  fun fold f init r =
+    case next r of
+        SOME (tok, sp) => fold f (f (tok, sp, init)) r
+      | NONE => init
+
+  fun app f r =
+    case next r of
+        SOME item => (f item; app f r)
+      | NONE => ()
+
+  (* ---- Streaming HTML Writer ---- *)
+
+  datatype write_event =
+      WriteDoctype of {name : string option, publicId : string option, systemId : string option}
+    | WriteStartTag of {name : string, attributes : (string * string) list}
+    | WriteVoidTag of {name : string, attributes : (string * string) list}
+    | WriteEndTag of string
+    | WriteText of string
+    | WriteRawText of string
+    | WriteComment of string
+
+  type write_options = {
+    encoding : WhatwgEncoding.encoding,
+    escapeNbsp : bool,
+    escapeNonAscii : bool,
+    minimizeBooleanAttrs : bool,
+    validateBalance : bool
+  }
+
+  val defaultWriteOptions : write_options = {
+    encoding = WhatwgEncoding.Utf8,
+    escapeNbsp = false,
+    escapeNonAscii = false,
+    minimizeBooleanAttrs = true,
+    validateBalance = true
+  }
+
+  type writer = {
+    options : write_options,
+    sink : string -> unit,
+    tagStack : string list ref
+  }
+
+  fun escapeText (opts : write_options, s : string) : string =
+    let
+      val n = size s
+      val buf = CharBuf.new (n + 16)
+      fun loop i =
+        if i >= n then CharBuf.contents buf
+        else
+          let val c = String.sub (s, i) in
+            if c = #"&" then (CharBuf.pushString (buf, "&amp;"); loop (i + 1))
+            else if c = #"<" then (CharBuf.pushString (buf, "&lt;"); loop (i + 1))
+            else if c = #">" then (CharBuf.pushString (buf, "&gt;"); loop (i + 1))
+            else if #escapeNbsp opts andalso i + 1 < n andalso
+                    String.sub (s, i) = #"\194" andalso String.sub (s, i + 1) = #"\160" then
+              (CharBuf.pushString (buf, "&nbsp;"); loop (i + 2))
+            else if #escapeNonAscii opts andalso ord c >= 128 then
+              let
+                val (cp, width) = case Utf8.decode (s, i) of SOME v => v | NONE => (ord c, 1)
+              in
+                CharBuf.pushString (buf, "&#x" ^ Int.fmt StringCvt.HEX cp ^ ";");
+                loop (i + width)
+              end
+            else
+              (CharBuf.pushChar (buf, c); loop (i + 1))
+          end
+    in
+      loop 0
+    end
+
+  fun escapeAttr (opts : write_options, s : string) : string =
+    let
+      val n = size s
+      val buf = CharBuf.new (n + 16)
+      fun loop i =
+        if i >= n then CharBuf.contents buf
+        else
+          let val c = String.sub (s, i) in
+            if c = #"&" then (CharBuf.pushString (buf, "&amp;"); loop (i + 1))
+            else if c = #"\"" then (CharBuf.pushString (buf, "&quot;"); loop (i + 1))
+            else if #escapeNbsp opts andalso i + 1 < n andalso
+                    String.sub (s, i) = #"\194" andalso String.sub (s, i + 1) = #"\160" then
+              (CharBuf.pushString (buf, "&nbsp;"); loop (i + 2))
+            else
+              (CharBuf.pushChar (buf, c); loop (i + 1))
+          end
+    in
+      loop 0
+    end
+
+  fun formatAttrs (opts : write_options, attrs : (string * string) list) : string =
+    String.concat
+      (List.map
+        (fn (k, v) =>
+          if #minimizeBooleanAttrs opts andalso HtmlTables.isBooleanAttr k andalso
+             (v = "" orelse toLowerStr v = toLowerStr k) then
+            " " ^ k
+          else
+            " " ^ k ^ "=\"" ^ escapeAttr (opts, v) ^ "\"")
+        attrs)
+
+  fun writerToSink opts sink =
+    {options = opts, sink = sink, tagStack = ref []}
+
+  fun writerToTextStream opts strm =
+    writerToSink opts (fn s => TextIO.output (strm, s))
+
+  fun writerToBinStream opts strm =
+    writerToSink opts (fn s => BinIO.output (strm, Byte.stringToBytes s))
+
+  fun writeEvent (w : writer, ev : write_event) : unit =
+    let
+      val opts = #options w
+      val emit = #sink w
+      val stack = #tagStack w
+    in
+      case ev of
+          WriteDoctype {name, publicId, systemId} =>
+            let
+              val n = case name of SOME s => s | NONE => "html"
+              val pub = case publicId of SOME p => " PUBLIC \"" ^ p ^ "\"" | NONE => ""
+              val sys = case systemId of SOME s => (if pub = "" then " SYSTEM \"" else " \"") ^ s ^ "\"" | NONE => ""
+            in
+              emit ("<!DOCTYPE " ^ n ^ pub ^ sys ^ ">")
+            end
+        | WriteStartTag {name, attributes} =>
+            let
+              val () = if #validateBalance opts then stack := name :: (!stack) else ()
+            in
+              emit ("<" ^ name ^ formatAttrs (opts, attributes) ^ ">")
+            end
+        | WriteVoidTag {name, attributes} =>
+            emit ("<" ^ name ^ formatAttrs (opts, attributes) ^ ">")
+        | WriteEndTag name =>
+            let
+              val () =
+                if #validateBalance opts then
+                  case !stack of
+                      [] => raise HtmlPos.HtmlError {
+                              category = HtmlPos.Serialization,
+                              code = "unbalanced-tag",
+                              message = "unexpected end tag: " ^ name,
+                              span = {source = NONE, startPos = HtmlPos.start, endPos = HtmlPos.start}
+                            }
+                    | top :: rest =>
+                        if toLowerStr top <> toLowerStr name then
+                          raise HtmlPos.HtmlError {
+                            category = HtmlPos.Serialization,
+                            code = "unbalanced-tag",
+                            message = "mismatched end tag: expected " ^ top ^ ", got " ^ name,
+                            span = {source = NONE, startPos = HtmlPos.start, endPos = HtmlPos.start}
+                          }
+                        else
+                          stack := rest
+                else ()
+            in
+              emit ("</" ^ name ^ ">")
+            end
+        | WriteText s =>
+            emit (escapeText (opts, s))
+        | WriteRawText s =>
+            emit s
+        | WriteComment s =>
+            emit ("<!--" ^ s ^ "-->")
+    end
+
+  fun finishWriter (w : writer) : unit =
+    let
+      val opts = #options w
+      val stack = #tagStack w
+    in
+      if #validateBalance opts andalso not (List.null (!stack)) then
+        raise HtmlPos.HtmlError {
+          category = HtmlPos.Serialization,
+          code = "unclosed-tags",
+          message = "unclosed tags remaining in writer: " ^ String.concatWith ", " (!stack),
+          span = {source = NONE, startPos = HtmlPos.start, endPos = HtmlPos.start}
+        }
+      else ()
+    end
+end

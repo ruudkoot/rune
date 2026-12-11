@@ -1,3 +1,5 @@
 name	kind	signature	realisations	status	origin	source
 ENCODING	signature			required	declared	lib/encoding/encoding_sig.sml
+WHATWG_ENCODING	signature			required	declared	lib/encoding/whatwg_encoding_sig.sml
 Encoding	structure	ENCODING		required	claimed	lib/encoding/encoding.sml
+WhatwgEncoding	structure	WHATWG_ENCODING		required	claimed	lib/encoding/whatwg_encoding.sml

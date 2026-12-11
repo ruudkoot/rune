@@ -2,6 +2,7 @@
 
 [Overview](../README.md) &middot; [e](e.md) [h](h.md) [i](i.md) [l](l.md) **m** [r](r.md) [s](s.md) [v](v.md) [w](w.md) [x](x.md)
 
+- `matchHtmlPrefix` (val): [ENTITIES](../sig/ENTITIES.md#val-matchhtmlprefix)
 - `MmlAlias` (con): [ENTITIES](../sig/ENTITIES.md#con-mmlalias)
 - `MmlExtra` (con): [ENTITIES](../sig/ENTITIES.md#con-mmlextra)
 

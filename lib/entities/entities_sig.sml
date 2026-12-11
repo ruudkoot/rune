@@ -79,4 +79,36 @@ sig
 
      Example: `resolveCatalog {publicId = SOME "-//W3C//ENTITIES Combined Set//EN//XML", systemId = ""} = SOME W3cAll` *)
   val resolveCatalog : {publicId : string option, systemId : string} -> set option
+
+  (* ---- WHATWG HTML5 §13.5 Character Reference Additions ---- *)
+
+  (* Result of matching an HTML5 named character reference after `&`. *)
+  type html_match = {
+    name : string,
+    value : string,
+    consumed : int,
+    terminated : bool
+  }
+
+  (* `lookupHtmlLegacy name` is the UTF-8 string of legacy reference `name`.
+
+     Matches one of the 106 HTML5 legacy entries permitted without `;`,
+     or returns `NONE` if `name` requires a semicolon or is unknown.
+
+     Example: `lookupHtmlLegacy "copy" = SOME "\194\169" andalso lookupHtmlLegacy "notin" = NONE` *)
+  val lookupHtmlLegacy : string -> string option
+
+  (* All 106 legacy semicolon-less `(name, utf8Value)` pairs, sorted by `name`.
+
+     Example: `Vector.length htmlLegacyEntries = 106` *)
+  val htmlLegacyEntries : (string * string) vector
+
+  (* `matchHtmlPrefix (s, offset)` finds the longest HTML5 named reference.
+
+     Matches `s` starting at byte index `offset` (immediately after `&`),
+     checking all 2,231 WHATWG HTML §13.5 entries (2,125 semicolon-terminated
+     and 106 legacy semicolon-less).
+
+     Example: `case matchHtmlPrefix ("notit;rest", 0) of SOME m => #name m = "not" andalso not (#terminated m) andalso #consumed m = 3 | NONE => false` *)
+  val matchHtmlPrefix : string * int -> html_match option
 end

@@ -1,7 +1,8 @@
 # Index: B
 
-[Overview](../README.md) &middot; [a](a.md) **b** [d](d.md) [e](e.md) [f](f.md) [i](i.md) [m](m.md) [n](n.md) [r](r.md) [s](s.md) [u](u.md) [w](w.md)
+[Overview](../README.md) &middot; [a](a.md) **b** [d](d.md) [e](e.md) [f](f.md) [g](g.md) [i](i.md) [k](k.md) [m](m.md) [n](n.md) [r](r.md) [s](s.md) [u](u.md) [w](w.md) [x](x.md)
 
+- `Big5` (con): [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#con-big5)
 - `bom` (type): [ENCODING](../sig/ENCODING.md#type-bom)
 - `BomUtf16BE` (con): [ENCODING](../sig/ENCODING.md#con-bomutf16be)
 - `BomUtf16LE` (con): [ENCODING](../sig/ENCODING.md#con-bomutf16le)

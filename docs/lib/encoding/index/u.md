@@ -1,14 +1,14 @@
 # Index: U
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [d](d.md) [e](e.md) [f](f.md) [i](i.md) [m](m.md) [n](n.md) [r](r.md) [s](s.md) **u** [w](w.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [i](i.md) [k](k.md) [m](m.md) [n](n.md) [r](r.md) [s](s.md) **u** [w](w.md) [x](x.md)
 
 - `Utf16` (con): [ENCODING](../sig/ENCODING.md#con-utf16)
-- `Utf16BE` (con): [ENCODING](../sig/ENCODING.md#con-utf16be)
-- `Utf16LE` (con): [ENCODING](../sig/ENCODING.md#con-utf16le)
+- `Utf16BE` (con): [ENCODING](../sig/ENCODING.md#con-utf16be), [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#con-utf16be)
+- `Utf16LE` (con): [ENCODING](../sig/ENCODING.md#con-utf16le), [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#con-utf16le)
 - `Utf32` (con): [ENCODING](../sig/ENCODING.md#con-utf32)
 - `Utf32BE` (con): [ENCODING](../sig/ENCODING.md#con-utf32be)
 - `Utf32LE` (con): [ENCODING](../sig/ENCODING.md#con-utf32le)
-- `Utf8` (con): [ENCODING](../sig/ENCODING.md#con-utf8)
+- `Utf8` (con): [ENCODING](../sig/ENCODING.md#con-utf8), [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#con-utf8)
 
 ---
 

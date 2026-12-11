@@ -1,0 +1,385 @@
+(* Bi-directional XML interop between Html and Xml libraries.
+   Converts between immutable Html.document and Xml.document representations. *)
+
+structure HtmlXml =
+struct
+  open HtmlDom
+
+  val dummySpan : HtmlPos.span = {
+    source = NONE,
+    startPos = HtmlPos.start,
+    endPos = HtmlPos.start
+  }
+
+  fun validateXmlName (name : string) : unit =
+    if XmlName.isNCName name then ()
+    else
+      raise HtmlPos.HtmlError {
+        category = HtmlPos.Validation,
+        code = "invalid-xml-name",
+        message = "Element or attribute name is not a valid XML NCName: " ^ name,
+        span = dummySpan
+      }
+
+  fun validateXmlText (s : string) : unit =
+    let
+      val n = String.size s
+      fun check i =
+        if i >= n then ()
+        else
+          let
+            val (cp, sz) = Utf8.next (s, i)
+          in
+            if XmlName.isChar (XmlName.V1_0, cp) then
+              check (i + sz)
+            else
+              raise HtmlPos.HtmlError {
+                category = HtmlPos.Validation,
+                code = "invalid-xml-char",
+                message = "Invalid XML 1.0 character code point: " ^ Int.toString cp,
+                span = dummySpan
+              }
+          end
+    in
+      check 0
+    end
+
+  fun coerceName (s : string) : string =
+    let
+      val n = String.size s
+      fun fixChar c =
+        if (c >= #"a" andalso c <= #"z") orelse (c >= #"A" andalso c <= #"Z") orelse (c >= #"0" andalso c <= #"9") orelse c = #"_" orelse c = #"-" orelse c = #"." then
+          str c
+        else
+          "_"
+      val fixed = String.concat (List.map fixChar (String.explode s))
+      val final =
+        if fixed = "" then "elem"
+        else
+          let val c0 = String.sub (fixed, 0)
+          in
+            if (c0 >= #"a" andalso c0 <= #"z") orelse (c0 >= #"A" andalso c0 <= #"Z") orelse c0 = #"_" then
+              fixed
+            else
+              "_" ^ fixed
+          end
+    in
+      final
+    end
+
+  fun coerceText (s : string) : string =
+    let
+      val n = String.size s
+      fun loop (i, acc) =
+        if i >= n then String.concat (List.rev acc)
+        else
+          let
+            val (cp, sz) = Utf8.next (s, i)
+          in
+            if XmlName.isChar (XmlName.V1_0, cp) then
+              loop (i + sz, String.substring (s, i, sz) :: acc)
+            else
+              loop (i + sz, " " :: acc)
+          end
+    in
+      loop (0, [])
+    end
+
+  fun convertAttrStrict (a : attribute) : Xml.attribute =
+    let
+      val () = validateXmlName (#localName a)
+      val () = validateXmlText (#value a)
+      val (uri, pfx) =
+        case #ns a of
+            NoNs => (NONE, NONE)
+          | XmlNs => (SOME XmlName.xmlNamespace, SOME "xml")
+          | XmlnsNs => (SOME XmlName.xmlnsNamespace, #prefix a)
+          | XlinkNs => (SOME xlinkNamespace, SOME "xlink")
+      val qname : XmlName.qname = {
+        uri = uri,
+        prefix = pfx,
+        localName = #localName a
+      }
+    in
+      {
+        name = qname,
+        value = #value a,
+        attrType = XmlDtd.CData,
+        specified = true
+      }
+    end
+
+  fun convertAttrCoerce (a : attribute) : Xml.attribute =
+    let
+      val coercedName = coerceName (#localName a)
+      val coercedVal = coerceText (#value a)
+      val (uri, pfx) =
+        case #ns a of
+            NoNs => (NONE, NONE)
+          | XmlNs => (SOME XmlName.xmlNamespace, SOME "xml")
+          | XmlnsNs => (SOME XmlName.xmlnsNamespace, #prefix a)
+          | XlinkNs => (SOME xlinkNamespace, SOME "xlink")
+      val qname : XmlName.qname = {
+        uri = uri,
+        prefix = pfx,
+        localName = coercedName
+      }
+    in
+      {
+        name = qname,
+        value = coercedVal,
+        attrType = XmlDtd.CData,
+        specified = true
+      }
+    end
+
+  fun convertElementStrict (isRoot : bool) (el : element) : Xml.element =
+    let
+      val () = validateXmlName (#tag el)
+      val (uri, pfx) =
+        case #ns el of
+            HtmlNs => (SOME htmlNamespace, NONE)
+          | SvgNs => (SOME svgNamespace, SOME "svg")
+          | MathMlNs => (SOME mathMlNamespace, SOME "math")
+      val qname : XmlName.qname = {
+        uri = uri,
+        prefix = pfx,
+        localName = #tag el
+      }
+      val attrs = List.map convertAttrStrict (#attributes el)
+      val nsDecls =
+        if isRoot then
+          [{prefix = NONE, uri = htmlNamespace},
+           {prefix = SOME "svg", uri = svgNamespace},
+           {prefix = SOME "math", uri = mathMlNamespace}]
+        else []
+      val childrenToConvert =
+        case #templateContent el of
+            SOME tcontent => tcontent
+          | NONE => #children el
+      val xmlChildren = List.mapPartial (convertNodeStrict) childrenToConvert
+    in
+      {
+        name = qname,
+        namespaces = nsDecls,
+        attributes = attrs,
+        children = xmlChildren
+      }
+    end
+
+  and convertNodeStrict (n : node) : Xml.node option =
+    case n of
+        Text s =>
+          (validateXmlText s; SOME (Xml.Text s))
+      | Comment s =>
+          (validateXmlText s; SOME (Xml.Comment s))
+      | Element el =>
+          SOME (Xml.Element (convertElementStrict false el))
+
+  fun convertElementCoerce (isRoot : bool) (el : element) : Xml.element =
+    let
+      val coercedTag = coerceName (#tag el)
+      val (uri, pfx) =
+        case #ns el of
+            HtmlNs => (SOME htmlNamespace, NONE)
+          | SvgNs => (SOME svgNamespace, SOME "svg")
+          | MathMlNs => (SOME mathMlNamespace, SOME "math")
+      val qname : XmlName.qname = {
+        uri = uri,
+        prefix = pfx,
+        localName = coercedTag
+      }
+      val attrs = List.map convertAttrCoerce (#attributes el)
+      val nsDecls =
+        if isRoot then
+          [{prefix = NONE, uri = htmlNamespace},
+           {prefix = SOME "svg", uri = svgNamespace},
+           {prefix = SOME "math", uri = mathMlNamespace}]
+        else []
+      val childrenToConvert =
+        case #templateContent el of
+            SOME tcontent => tcontent
+          | NONE => #children el
+      val xmlChildren = List.mapPartial (convertNodeCoerce) childrenToConvert
+    in
+      {
+        name = qname,
+        namespaces = nsDecls,
+        attributes = attrs,
+        children = xmlChildren
+      }
+    end
+
+  and convertNodeCoerce (n : node) : Xml.node option =
+    case n of
+        Text s =>
+          SOME (Xml.Text (coerceText s))
+      | Comment s =>
+          SOME (Xml.Comment (coerceText s))
+      | Element el =>
+          SOME (Xml.Element (convertElementCoerce false el))
+
+  fun partitionDocNodes (nodes : doc_node list) =
+    let
+      fun walk ([], dopt, prolog, rootOpt, epilog) = (dopt, List.rev prolog, rootOpt, List.rev epilog)
+        | walk (DocDoctype dt :: rest, dopt, prolog, rootOpt, epilog) =
+            walk (rest, SOME dt, prolog, rootOpt, epilog)
+        | walk (DocComment s :: rest, dopt, prolog, NONE, epilog) =
+            walk (rest, dopt, Xml.PrologComment s :: prolog, NONE, epilog)
+        | walk (DocComment s :: rest, dopt, prolog, SOME r, epilog) =
+            walk (rest, dopt, prolog, SOME r, Xml.PrologComment s :: epilog)
+        | walk (DocElement el :: rest, dopt, prolog, NONE, epilog) =
+            walk (rest, dopt, prolog, SOME el, epilog)
+        | walk (DocElement _ :: rest, dopt, prolog, SOME r, epilog) =
+            walk (rest, dopt, prolog, SOME r, epilog)
+    in
+      walk (nodes, NONE, [], NONE, [])
+    end
+
+  fun toXml (doc : document) : Xml.document =
+    let
+      val (dtOpt, prolog, rootOpt, epilog) = partitionDocNodes (#nodes doc)
+      val rootEl =
+        case rootOpt of
+            SOME el => convertElementStrict true el
+          | NONE =>
+              {
+                name = {uri = SOME htmlNamespace, prefix = NONE, localName = "html"},
+                namespaces = [{prefix = NONE, uri = htmlNamespace}],
+                attributes = [],
+                children = []
+              }
+      val dtdDecl =
+        case dtOpt of
+            SOME dt =>
+              SOME {
+                name = Option.getOpt (#name dt, "html"),
+                publicId = #publicId dt,
+                systemId = #systemId dt,
+                notations = [],
+                unparsedEntities = []
+              }
+          | NONE => NONE
+    in
+      {
+        version = XmlName.V1_0,
+        encoding = SOME "UTF-8",
+        standalone = NONE,
+        baseUri = #baseUri doc,
+        prolog = prolog,
+        doctype = dtdDecl,
+        root = rootEl,
+        epilog = epilog
+      }
+    end
+
+  fun toXmlCoerce (doc : document) : Xml.document =
+    let
+      val (dtOpt, prolog, rootOpt, epilog) = partitionDocNodes (#nodes doc)
+      val coercedProlog = List.map (fn Xml.PrologComment s => Xml.PrologComment (coerceText s) | pi => pi) prolog
+      val coercedEpilog = List.map (fn Xml.PrologComment s => Xml.PrologComment (coerceText s) | pi => pi) epilog
+      val rootEl =
+        case rootOpt of
+            SOME el => convertElementCoerce true el
+          | NONE =>
+              {
+                name = {uri = SOME htmlNamespace, prefix = NONE, localName = "html"},
+                namespaces = [{prefix = NONE, uri = htmlNamespace}],
+                attributes = [],
+                children = []
+              }
+      val dtdDecl =
+        case dtOpt of
+            SOME dt =>
+              SOME {
+                name = coerceName (Option.getOpt (#name dt, "html")),
+                publicId = #publicId dt,
+                systemId = #systemId dt,
+                notations = [],
+                unparsedEntities = []
+              }
+          | NONE => NONE
+    in
+      {
+        version = XmlName.V1_0,
+        encoding = SOME "UTF-8",
+        standalone = NONE,
+        baseUri = #baseUri doc,
+        prolog = coercedProlog,
+        doctype = dtdDecl,
+        root = rootEl,
+        epilog = coercedEpilog
+      }
+    end
+
+  fun fromXmlElement (el : Xml.element) : element =
+    let
+      val q = #name el
+      val ns =
+        case #uri q of
+            SOME u =>
+              if u = svgNamespace then SvgNs
+              else if u = mathMlNamespace then MathMlNs
+              else HtmlNs
+          | NONE => HtmlNs
+      fun convAttr (a : Xml.attribute) : attribute =
+        let
+          val aq = #name a
+          val ans =
+            case #uri aq of
+                SOME u =>
+                  if u = XmlName.xmlNamespace then XmlNs
+                  else if u = XmlName.xmlnsNamespace then XmlnsNs
+                  else if u = xlinkNamespace then XlinkNs
+                  else NoNs
+              | NONE => NoNs
+        in
+          {
+            ns = ans,
+            prefix = #prefix aq,
+            localName = #localName aq,
+            value = #value a
+          }
+        end
+      fun convChild (Xml.Element cel) = SOME (Element (fromXmlElement cel))
+        | convChild (Xml.Text s) = SOME (Text s)
+        | convChild (Xml.Comment s) = SOME (Comment s)
+        | convChild _ = NONE
+      val hchildren = List.mapPartial convChild (#children el)
+    in
+      {
+        ns = ns,
+        tag = #localName q,
+        attributes = List.map convAttr (#attributes el),
+        children = hchildren,
+        templateContent = NONE
+      }
+    end
+
+  fun fromXml (xmlDoc : Xml.document) : document =
+    let
+      val dtNode =
+        case #doctype xmlDoc of
+            SOME dt =>
+              [DocDoctype {
+                name = SOME (#name dt),
+                publicId = #publicId dt,
+                systemId = #systemId dt
+              }]
+          | NONE => []
+      fun convProlog (Xml.PrologComment s) = SOME (DocComment s)
+        | convProlog _ = NONE
+      val prologNodes = List.mapPartial convProlog (#prolog xmlDoc)
+      val rootNode = [DocElement (fromXmlElement (#root xmlDoc))]
+      fun convEpilog (Xml.PrologComment s) = SOME (DocComment s)
+        | convEpilog _ = NONE
+      val epilogNodes = List.mapPartial convEpilog (#epilog xmlDoc)
+    in
+      {
+        quirks = NoQuirks,
+        encoding = WhatwgEncoding.Utf8,
+        baseUri = #baseUri xmlDoc,
+        nodes = dtNode @ prologNodes @ rootNode @ epilogNodes
+      }
+    end
+end

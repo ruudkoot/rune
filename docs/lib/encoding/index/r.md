@@ -1,8 +1,9 @@
 # Index: R
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [d](d.md) [e](e.md) [f](f.md) [i](i.md) [m](m.md) [n](n.md) **r** [s](s.md) [u](u.md) [w](w.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [i](i.md) [k](k.md) [m](m.md) [n](n.md) **r** [s](s.md) [u](u.md) [w](w.md) [x](x.md)
 
-- `Replace` (con): [ENCODING](../sig/ENCODING.md#con-replace)
+- `Replace` (con): [ENCODING](../sig/ENCODING.md#con-replace), [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#con-replace)
+- `Replacement` (con): [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#con-replacement)
 
 ---
 

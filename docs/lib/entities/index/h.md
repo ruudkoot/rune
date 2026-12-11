@@ -2,6 +2,8 @@
 
 [Overview](../README.md) &middot; [e](e.md) **h** [i](i.md) [l](l.md) [m](m.md) [r](r.md) [s](s.md) [v](v.md) [w](w.md) [x](x.md)
 
+- `html_match` (type): [ENTITIES](../sig/ENTITIES.md#type-html_match)
+- `htmlLegacyEntries` (val): [ENTITIES](../sig/ENTITIES.md#val-htmllegacyentries)
 - `HtmlMathMl` (con): [ENTITIES](../sig/ENTITIES.md#con-htmlmathml)
 
 ---

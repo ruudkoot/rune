@@ -225,4 +225,9 @@ struct
            SOME s => SOME s
          | NONE => matchSystem systemId)
     | NONE => matchSystem systemId
+
+  type html_match = EntitiesHtml.html_match
+  val lookupHtmlLegacy = EntitiesHtml.lookupHtmlLegacy
+  val htmlLegacyEntries = EntitiesHtml.htmlLegacyEntries
+  val matchHtmlPrefix = EntitiesHtml.matchHtmlPrefix
 end

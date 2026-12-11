@@ -1,0 +1,371 @@
+(* WHATWG HTML Living Standard §13.3 serialization, Wadler-Lindig pretty printing,
+   and html5lib test tree formatting. *)
+
+structure HtmlPrint =
+struct
+  open HtmlDom
+
+  type write_config = {
+    escapeNbsp : bool,
+    escapeNonAscii : bool,
+    minimizeBooleanAttrs : bool,
+    preservePreNewline : bool,
+    scripting : bool
+  }
+
+  val defaultWriteConfig : write_config = {
+    escapeNbsp = false,
+    escapeNonAscii = false,
+    minimizeBooleanAttrs = true,
+    preservePreNewline = false,
+    scripting = false
+  }
+
+  fun escapeText (cfg : write_config) (s : string) : string =
+    let
+      val n = String.size s
+      fun loop (i, acc) =
+        if i >= n then String.concat (List.rev acc)
+        else
+          let val c = String.sub (s, i)
+          in
+            case c of
+                #"&" => loop (i + 1, "&amp;" :: acc)
+              | #"<" => loop (i + 1, "&lt;" :: acc)
+              | #">" => loop (i + 1, "&gt;" :: acc)
+              | _ =>
+                  if #escapeNbsp cfg andalso i + 1 < n andalso ord c = 194 andalso ord (String.sub (s, i + 1)) = 160 then
+                    loop (i + 2, "&nbsp;" :: acc)
+                  else
+                    loop (i + 1, str c :: acc)
+          end
+    in
+      loop (0, [])
+    end
+
+  fun escapeAttrValue (cfg : write_config) (s : string) : string =
+    let
+      val n = String.size s
+      fun loop (i, acc) =
+        if i >= n then String.concat (List.rev acc)
+        else
+          let val c = String.sub (s, i)
+          in
+            case c of
+                #"&" => loop (i + 1, "&amp;" :: acc)
+              | #"\"" => loop (i + 1, "&quot;" :: acc)
+              | _ =>
+                  if #escapeNbsp cfg andalso i + 1 < n andalso ord c = 194 andalso ord (String.sub (s, i + 1)) = 160 then
+                    loop (i + 2, "&nbsp;" :: acc)
+                  else
+                    loop (i + 1, str c :: acc)
+          end
+    in
+      loop (0, [])
+    end
+
+  fun attrNameStr (a : attribute) : string =
+    case #prefix a of
+        SOME p => p ^ ":" ^ #localName a
+      | NONE => #localName a
+
+  fun serializeAttr (cfg : write_config) (a : attribute) : string =
+    let
+      val name = attrNameStr a
+      val v = #value a
+    in
+      if #minimizeBooleanAttrs cfg andalso HtmlTables.isBooleanAttr (#localName a) andalso (v = "" orelse v = #localName a) then
+        " " ^ name
+      else
+        " " ^ name ^ "=\"" ^ escapeAttrValue cfg v ^ "\""
+    end
+
+  fun serializeElement (cfg : write_config) (el : element) : string =
+    let
+      val tag = #tag el
+      val attrsStr = String.concat (List.map (serializeAttr cfg) (#attributes el))
+      val isVoid = (#ns el = HtmlNs andalso HtmlTables.isVoidElement tag)
+    in
+      if isVoid then
+        "<" ^ tag ^ attrsStr ^ ">"
+      else
+        let
+          val rawContent = (#ns el = HtmlNs andalso (HtmlTables.isRawTextElement tag orelse HtmlTables.isScriptElement tag orelse HtmlTables.isPlaintextElement tag))
+          val childrenToSerialize =
+            if #ns el = HtmlNs andalso tag = "template" then
+              case #templateContent el of
+                  SOME tchildren => tchildren
+                | NONE => #children el
+            else
+              #children el
+          fun serChild (Text s) = if rawContent then s else escapeText cfg s
+            | serChild (Comment s) = "<!--" ^ s ^ "-->"
+            | serChild (Element cel) = serializeElement cfg cel
+          val body = String.concat (List.map serChild childrenToSerialize)
+        in
+          "<" ^ tag ^ attrsStr ^ ">" ^ body ^ "</" ^ tag ^ ">"
+        end
+    end
+
+  fun serializeNode (cfg : write_config) (n : node) : string =
+    case n of
+        Text s => escapeText cfg s
+      | Comment s => "<!--" ^ s ^ "-->"
+      | Element el => serializeElement cfg el
+
+  fun serializeDoctype (dt : doctype) : string =
+    let
+      val name = Option.getOpt (#name dt, "html")
+      val pub = #publicId dt
+      val sys = #systemId dt
+    in
+      case (pub, sys) of
+          (SOME p, SOME s) => "<!DOCTYPE " ^ name ^ " PUBLIC \"" ^ p ^ "\" \"" ^ s ^ "\">"
+        | (SOME p, NONE) => "<!DOCTYPE " ^ name ^ " PUBLIC \"" ^ p ^ "\">"
+        | (NONE, SOME s) => "<!DOCTYPE " ^ name ^ " SYSTEM \"" ^ s ^ "\">"
+        | (NONE, NONE) => "<!DOCTYPE " ^ name ^ ">"
+    end
+
+  fun serializeDocNode (cfg : write_config) (dn : doc_node) : string =
+    case dn of
+        DocDoctype dt => serializeDoctype dt
+      | DocComment s => "<!--" ^ s ^ "-->"
+      | DocElement el => serializeElement cfg el
+
+  fun write (cfg : write_config) (doc : document) : string =
+    String.concat (List.map (serializeDocNode cfg) (#nodes doc))
+
+  fun toString (doc : document) : string =
+    write defaultWriteConfig doc
+
+  fun writeElement (cfg : write_config) (el : element) : string =
+    serializeElement cfg el
+
+  fun writeNode (cfg : write_config) (n : node) : string =
+    serializeNode cfg n
+
+  fun writeFragment (cfg : write_config) (nodes : node list) : string =
+    String.concat (List.map (serializeNode cfg) nodes)
+
+  fun writeTo (cfg : write_config, out : TextIO.outstream, doc : document) : unit =
+    TextIO.output (out, write cfg doc)
+
+  (* ---- Wadler-Lindig Pretty Printing ---- *)
+
+  datatype role =
+      TagRole
+    | AttrNameRole
+    | AttrValueRole
+    | CommentRole
+    | DoctypeRole
+    | RawTextRole
+
+  type pretty_config = {
+    indent : int,
+    escapeNbsp : bool,
+    minimizeBooleanAttrs : bool,
+    trimIgnorableWhitespace : bool
+  }
+
+  val defaultPrettyConfig : pretty_config = {
+    indent = 2,
+    escapeNbsp = false,
+    minimizeBooleanAttrs = true,
+    trimIgnorableWhitespace = true
+  }
+
+  fun toDoc (cfg : pretty_config) (doc : document) : role Pretty.doc =
+    let
+      val wcfg : write_config = {
+        escapeNbsp = #escapeNbsp cfg,
+        escapeNonAscii = false,
+        minimizeBooleanAttrs = #minimizeBooleanAttrs cfg,
+        preservePreNewline = false,
+        scripting = false
+      }
+
+      fun docAttr (a : attribute) : role Pretty.doc =
+        let
+          val name = attrNameStr a
+          val v = #value a
+        in
+          if #minimizeBooleanAttrs cfg andalso HtmlTables.isBooleanAttr (#localName a) andalso (v = "" orelse v = #localName a) then
+            Pretty.concat [Pretty.text " ", Pretty.annotate (AttrNameRole, Pretty.text name)]
+          else
+            Pretty.concat [
+              Pretty.text " ",
+              Pretty.annotate (AttrNameRole, Pretty.text name),
+              Pretty.text "=\"",
+              Pretty.annotate (AttrValueRole, Pretty.text (escapeAttrValue wcfg v)),
+              Pretty.text "\""
+            ]
+        end
+
+      fun docElement (el : element) : role Pretty.doc =
+        let
+          val tag = #tag el
+          val attrsDocs = List.map docAttr (#attributes el)
+          val openTag = Pretty.concat [
+            Pretty.annotate (TagRole, Pretty.text ("<" ^ tag)),
+            Pretty.concat attrsDocs,
+            Pretty.annotate (TagRole, Pretty.text ">")
+          ]
+          val isVoid = (#ns el = HtmlNs andalso HtmlTables.isVoidElement tag)
+        in
+          if isVoid then openTag
+          else
+            let
+              val closeTag = Pretty.annotate (TagRole, Pretty.text ("</" ^ tag ^ ">"))
+              val children =
+                if #ns el = HtmlNs andalso tag = "template" then
+                  case #templateContent el of
+                      SOME tchildren => tchildren
+                    | NONE => #children el
+                else #children el
+              val childDocs = List.map docNode children
+            in
+              if List.null children then
+                Pretty.concat [openTag, closeTag]
+              else
+                Pretty.group (Pretty.concat [
+                  openTag,
+                  Pretty.nest (#indent cfg) (Pretty.concat [Pretty.line, Pretty.concat childDocs]),
+                  Pretty.line,
+                  closeTag
+                ])
+            end
+        end
+
+      and docNode (n : node) : role Pretty.doc =
+        case n of
+            Text s =>
+              Pretty.text (escapeText wcfg s)
+          | Comment s =>
+              Pretty.annotate (CommentRole, Pretty.text ("<!--" ^ s ^ "-->"))
+          | Element el =>
+              docElement el
+
+      fun docTopNode (dn : doc_node) : role Pretty.doc =
+        case dn of
+            DocDoctype dt =>
+              Pretty.annotate (DoctypeRole, Pretty.text (serializeDoctype dt))
+          | DocComment s =>
+              Pretty.annotate (CommentRole, Pretty.text ("<!--" ^ s ^ "-->"))
+          | DocElement el =>
+              docElement el
+
+      val topDocs = List.map docTopNode (#nodes doc)
+      fun joinDocs [] = Pretty.empty
+        | joinDocs [d] = d
+        | joinDocs (d :: ds) = Pretty.concat [d, Pretty.line, joinDocs ds]
+    in
+      joinDocs topDocs
+    end
+
+  fun prettyWith (cfg : pretty_config) (width : int) (doc : document) : string =
+    Pretty.render width (toDoc cfg doc)
+
+  fun pretty (width : int) (doc : document) : string =
+    prettyWith defaultPrettyConfig width doc
+
+  (* ---- Conformance Dump (html5lib-tests format) ---- *)
+
+  fun indentPrefix (depth : int) : string =
+    "| " ^ CharVector.tabulate (depth * 2, fn _ => #" ")
+
+  fun sortStrings [] : string list = []
+    | sortStrings [x] = [x]
+    | sortStrings xs =
+        let
+          fun split ([], l1, l2) = (l1, l2)
+            | split ([x], l1, l2) = (x :: l1, l2)
+            | split (x :: y :: rest, l1, l2) = split (rest, x :: l1, y :: l2)
+          val (left, right) = split (xs, [], [])
+          fun merge ([], ys) = ys
+            | merge (xs, []) = xs
+            | merge (x :: xs, y :: ys) =
+                if String.<= (x, y) then x :: merge (xs, y :: ys)
+                else y :: merge (x :: xs, ys)
+        in
+          merge (sortStrings left, sortStrings right)
+        end
+
+  fun dumpNode (depth : int) (n : node) : string list =
+    case n of
+        Text s =>
+          [indentPrefix depth ^ "\"" ^ s ^ "\"\n"]
+      | Comment s =>
+          [indentPrefix depth ^ "<!-- " ^ s ^ " -->\n"]
+      | Element el =>
+          dumpElement depth el
+
+  and dumpElement (depth : int) (el : element) : string list =
+    let
+      val prefix = indentPrefix depth
+      val tagLine =
+        case #ns el of
+            HtmlNs => prefix ^ "<" ^ #tag el ^ ">\n"
+          | SvgNs => prefix ^ "<svg " ^ #tag el ^ ">\n"
+          | MathMlNs => prefix ^ "<math " ^ #tag el ^ ">\n"
+
+      val attrIndent = indentPrefix (depth + 1)
+      fun formatAttr (a : attribute) =
+        let
+          val name =
+            case #ns a of
+                XlinkNs => "xlink " ^ #localName a
+              | XmlNs => "xml " ^ #localName a
+              | XmlnsNs =>
+                  (case #prefix a of
+                       SOME _ => "xmlns " ^ #localName a
+                     | NONE => "xmlns")
+              | NoNs => #localName a
+        in
+          attrIndent ^ name ^ "=\"" ^ #value a ^ "\"\n"
+        end
+
+      (* Sort attributes lexicographically by formatted string *)
+      val sortedAttrs = sortStrings (List.map formatAttr (#attributes el))
+
+      val childrenLines =
+        case #templateContent el of
+            SOME tcontent =>
+              let
+                val contentLine = [indentPrefix (depth + 1) ^ "content\n"]
+                val contentChildren = List.concat (List.map (dumpNode (depth + 2)) tcontent)
+              in
+                contentLine @ contentChildren
+              end
+          | NONE =>
+              List.concat (List.map (dumpNode (depth + 1)) (#children el))
+    in
+      tagLine :: sortedAttrs @ childrenLines
+    end
+
+  fun dumpDocNode (depth : int) (dn : doc_node) : string list =
+    case dn of
+        DocDoctype dt =>
+          let
+            val name = Option.getOpt (#name dt, "")
+            val pub = #publicId dt
+            val sys = #systemId dt
+            val s =
+              case (pub, sys) of
+                  (NONE, NONE) => "<!DOCTYPE " ^ name ^ ">"
+                | (SOME p, SOME sy) => "<!DOCTYPE " ^ name ^ " \"" ^ p ^ "\" \"" ^ sy ^ "\">"
+                | (SOME p, NONE) => "<!DOCTYPE " ^ name ^ " \"" ^ p ^ "\" \"\">"
+                | (NONE, SOME sy) => "<!DOCTYPE " ^ name ^ " \"\" \"" ^ sy ^ "\">"
+          in
+            [indentPrefix depth ^ s ^ "\n"]
+          end
+      | DocComment s =>
+          [indentPrefix depth ^ "<!-- " ^ s ^ " -->\n"]
+      | DocElement el =>
+          dumpElement depth el
+
+  fun html5libTreeFormat (doc : document) : string =
+    String.concat (List.concat (List.map (dumpDocNode 0) (#nodes doc)))
+
+  fun html5libFragmentFormat (nodes : node list) : string =
+    String.concat (List.concat (List.map (dumpNode 0) nodes))
+end

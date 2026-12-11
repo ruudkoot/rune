@@ -1,10 +1,16 @@
 # Index: E
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [d](d.md) **e** [f](f.md) [i](i.md) [m](m.md) [n](n.md) [r](r.md) [s](s.md) [u](u.md) [w](w.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [d](d.md) **e** [f](f.md) [g](g.md) [i](i.md) [k](k.md) [m](m.md) [n](n.md) [r](r.md) [s](s.md) [u](u.md) [w](w.md) [x](x.md)
 
-- `encodeString` (val): [ENCODING](../sig/ENCODING.md#val-encodestring)
+- `encode_error_mode` (type): [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#type-encode_error_mode)
+- `EncodeFatal` (con): [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#con-encodefatal)
+- `EncodeHtmlNumeric` (con): [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#con-encodehtmlnumeric)
+- `encodeString` (val): [ENCODING](../sig/ENCODING.md#val-encodestring), [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#val-encodestring)
+- `encoding` (type): [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#type-encoding)
 - `EncodingError` (exn): [ENCODING](../sig/ENCODING.md#exn-encodingerror)
-- `error_mode` (type): [ENCODING](../sig/ENCODING.md#type-error_mode)
+- `error_mode` (type): [ENCODING](../sig/ENCODING.md#type-error_mode), [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#type-error_mode)
+- `EucJp` (con): [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#con-eucjp)
+- `EucKr` (con): [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#con-euckr)
 
 ---
 
