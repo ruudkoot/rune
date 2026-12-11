@@ -702,6 +702,44 @@ struct
       else fail ("lib.toml: bounded-memory streaming check failed: " ^ firstLine out)
     end
 
+  fun libMdBombBound () =
+    let
+      val rbc = libOut ^ "/md-bomb-bound.rbc"
+      val cerr = libOut ^ "/md-bomb-bound.cerr"
+      val out = libOut ^ "/md-bomb-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "markdown",
+                      fromRoot "tests/runner/md-bomb-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.markdown: bomb-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.markdown: bounded-memory bomb check failed: " ^ firstLine out)
+    end
+
+  fun libMdStreamBound () =
+    let
+      val rbc = libOut ^ "/md-stream-bound.rbc"
+      val cerr = libOut ^ "/md-stream-bound.cerr"
+      val out = libOut ^ "/md-stream-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "markdown",
+                      fromRoot "tests/runner/md-stream-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.markdown: stream-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc, "32"],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.markdown: bounded-memory streaming check failed: " ^ firstLine out)
+    end
+
   fun libRuneOnlyExample build =
     case ExampleProjects.find build of
       NONE => fail ("lib.examples: unknown example project " ^ build)
@@ -2080,6 +2118,8 @@ struct
     | ["lib-yaml-stream-bound"] => SOME libYamlStreamBound
     | ["lib-toml-bomb-bound"] => SOME libTomlBombBound
     | ["lib-toml-stream-bound"] => SOME libTomlStreamBound
+    | ["lib-md-bomb-bound"] => SOME libMdBombBound
+    | ["lib-md-stream-bound"] => SOME libMdStreamBound
     | ["lib-rune-only-example", build] => SOME (fn () => libRuneOnlyExample build)
     | ["flexrec-one", mode, p, how] => SOME (fn () => flexrecOne (mode, p, how))
     | ["flexrec-repl", p] => SOME (fn () => flexrecRepl p)
@@ -2158,7 +2198,7 @@ struct
     | "zmtp" => ["binary"]
     | "compress" => ["binary", "collections"]
     | "exif" => ["binary", "collections"]
-    | "markdown" => ["collections", "pretty", "unicode", "entities"]
+    | "markdown" => ["collections", "pretty", "unicode", "entities", "uri", "json", "yaml", "toml"]
     | "regex" => ["collections", "unicode"]
     | "sqlite" => ["pretty"]
     | "realinf" => ["rational"]
@@ -2242,6 +2282,9 @@ struct
                                            else if lib="toml"
                                            then [job ("toml/@bomb-bound", ["lib-toml-bomb-bound"], [], 300, 600),
                                                  job ("toml/@stream-bound", ["lib-toml-stream-bound"], [], 300, 600)]
+                                           else if lib="markdown"
+                                           then [job ("markdown/@bomb-bound", ["lib-md-bomb-bound"], [], 300, 600),
+                                                 job ("markdown/@stream-bound", ["lib-md-stream-bound"], [], 300, 600)]
                                            else [])
                                         @ [job (lib ^ "/@check", ["lib-basis-check", lib], [], 300, 600),
                                            job (lib ^ "/@examples", ["lib-examples", lib, "guarded"] @ exampleLibraries lib, [], 300, 600)])

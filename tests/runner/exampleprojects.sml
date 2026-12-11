@@ -60,7 +60,10 @@ struct
      {build="examples/yaml/stream_filter.build",libraries=["collections","encoding","yaml"],sources=["examples/yaml/stream_filter.sml"],gate=RuneOnly},
      {build="examples/toml/inspect_and_convert.build",libraries=["json","pretty","toml"],sources=["examples/toml/inspect_and_convert.sml"],gate=RuneOnly},
      {build="examples/toml/cargo_updater.build",libraries=["toml"],sources=["examples/toml/cargo_updater.sml"],gate=RuneOnly},
-     {build="examples/toml/stream_filter.build",libraries=["toml"],sources=["examples/toml/stream_filter.sml"],gate=RuneOnly}]
+     {build="examples/toml/stream_filter.build",libraries=["toml"],sources=["examples/toml/stream_filter.sml"],gate=RuneOnly},
+     {build="examples/markdown/site_frontmatter.build",libraries=["yaml","toml","markdown"],sources=["examples/markdown/site_frontmatter.sml"],gate=RuneOnly},
+     {build="examples/markdown/doc_updater.build",libraries=["markdown"],sources=["examples/markdown/doc_updater.sml"],gate=RuneOnly},
+     {build="examples/markdown/stream_outline.build",libraries=["markdown"],sources=["examples/markdown/stream_outline.sml"],gate=RuneOnly}]
   fun need(ok,message)=if ok then () else raise Fail("example inventory: " ^ message)
   fun member value values=List.exists(fn other=>other=value)values
   fun paths suffix=

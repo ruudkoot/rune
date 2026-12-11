@@ -49,7 +49,6 @@ struct
        ("compiler.analysis", ["unicode", "json", "compiler"], "compiler/analysis"),
        ("dap.dap", ["unicode", "json", "jsonrpc", "dap"], "dap/dap"),
        ("pretty.pretty", ["unicode", "pretty"], "pretty/pretty"),
-       ("markdown.spec", ["collections", "unicode", "json", "pretty", "entities", "markdown"], "markdown/spec"),
        ("zmtp.zmtp", ["binary", "zmtp"], "zmtp/zmtp"),
        ("jupyter.jupyter", ["unicode", "json", "binary", "digest", "zmtp", "jupyter"], "jupyter/jupyter"),
        ("language.c.frontend", ["collections", "language/c"], "language/c/frontend"),
