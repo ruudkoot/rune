@@ -1,7 +1,7 @@
 -> {"jsonrpc":"2.0","id":1,"method":"eval","params":{"text":"1;"}}
 <- {"error": {"code": -32002, "message": "initialize first"}, "id": 1, "jsonrpc": "2.0"}
 -> (raw) {"jsonrpc":\n
-<- {"error": {"code": -32700, "message": "Parse error: expected a value"}, "id": null, "jsonrpc": "2.0"}
+<- {"error": {"code": -32700, "message": "Parse error: unexpected end of input while expecting a value"}, "id": null, "jsonrpc": "2.0"}
 -> {"jsonrpc":"2.0","id":2,"method":"initialize","params":{"protocol":2}}
 <- {"error": {"code": -32001, "message": "this engine speaks protocol 1"}, "id": 2, "jsonrpc": "2.0"}
 -> {"jsonrpc":"2.0","id":3,"method":"initialize","params":{"protocol":1}}
