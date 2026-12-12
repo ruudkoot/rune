@@ -179,7 +179,7 @@ struct
   val covers = ["covers:tests/runner/hsdesugar.sml", "covers:tests/hs/desugar/*", "covers:lib/language/haskell/*",
                 "covers:src/rhc/*"]
 
-  fun job (kind, name) = Test.requires ["rhc"] (Oracles.job (name, ["hs-desugar", kind, name], [], 1, 600, 1800))
+  fun job (kind, name) = Test.needs ["bin/rhc"] (Oracles.job (name, ["hs-desugar", kind, name], [], 1, 600, 1800))
 
   fun tree () =
     let

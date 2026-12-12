@@ -186,10 +186,10 @@ struct
            let val path = directory () ^ "/runs/" ^ file ^ "-" ^ Int.toString (List.nth (ks, ordinal)) ^ ".verdict"
            in need (exists path, "missing mutant verdict"); say (read path) end end))
     | command _ = NONE
-  fun job (name, args, after, judge) = Test.it name {program = "/bin/sh", args = ["sh", "-c",
+  fun job (name, args, after, judge) = Test.needs DocChecks.made (Test.it name {program = "/bin/sh", args = ["sh", "-c",
        "exec \"$RUNE_TEST_ROOT\"/bin/rune-doc-check " ^ String.concatWith " " (List.map quote args)],
        env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds 14400, cap = 0, cpus = 1,
-       memory = 4500, pools = [], exclusive = false, after = after, judge = judge} : Run.command Test.tree
+       memory = 4500, pools = [], exclusive = false, after = after, judge = judge} : Run.command Test.tree)
   fun mutantJudge (result, files) = case failLines (result, files) of SOME why => SOME why | NONE =>
     if String.isPrefix "SURVIVED " (read (#stdout files)) then SOME ("FAIL", firstNonEmpty (#stdout files)) else
     if String.isPrefix "UNUSED " (read (#stdout files)) then SOME ("SKIP", "fewer mutation sites than sample slots") else NONE

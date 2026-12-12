@@ -232,7 +232,7 @@ struct
     let
       val ms = List.map #id (selected ())
       val job = CompilerMutants.job
-      val nightly = Test.tag "test-rhc-mutants" o Test.requires ["rhc"]
+      val nightly = Test.tag "test-rhc-mutants" o Test.needs ["bin/rhc"]
     in
       List.foldl (fn (c, t) => Test.tag c t)
         (Test.describe "hs-mutants"

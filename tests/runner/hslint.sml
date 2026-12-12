@@ -412,7 +412,7 @@ struct
     in
       Test.describe "hs/hslint"
         [tagged (["hs"] @ covers)
-           (Test.requires ["rhc"]
+           (Test.needs ["bin/rhc"]
               (Test.describe ""
                  (List.map (Test.tag "check")
                     (dumps @ [job ("faults", cmd ^ "hs-hslint-faults", 1200), job ("levels", cmd ^ "hs-hslint-levels", 1800)])

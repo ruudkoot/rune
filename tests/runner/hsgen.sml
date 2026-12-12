@@ -304,7 +304,7 @@ struct
   val covers = ["covers:tests/runner/hsgen.sml", "covers:lib/language/haskell/*", "covers:src/rhc/*"]
   fun tree () =
     let
-      fun job (name, args, timeout) = Test.requires ["rhc"] (Oracles.jobIn ("", name, args, [], 1, 800, timeout))
+      fun job (name, args, timeout) = Test.needs ["bin/rhc"] (Oracles.jobIn ("", name, args, [], 1, 800, timeout))
       fun held t = case HsConformance.pendingUntil rows of SOME w => Test.pending w t | NONE => t
     in
       List.foldl (fn (c, t) => Test.tag c t)

@@ -400,17 +400,17 @@ struct
         List.map (fn src =>
                     let val n = OS.Path.base (OS.Path.file src)
                     in hold (case HsConformance.pendingFile src of SOME w => SOME w | NONE => HsConformance.pendingUntil rows,
-                             Test.requires ["rhc"] (job (relation ^ "/" ^ n, ["hs-meta", relation, src])))
+                             Test.needs ["bin/rhc"] (job (relation ^ "/" ^ n, ["hs-meta", relation, src])))
                     end) srcs
       val mech = mechOf progs
       fun base src = OS.Path.base (OS.Path.file src)
       (* rhc's names on an even sample, which runs today *)
       fun names relation =
-        List.map (fn src => Test.requires ["rhc"] (job ("names/" ^ relation ^ "/" ^ OS.Path.base (OS.Path.file src), ["hs-meta-names", relation, src])))
+        List.map (fn src => Test.needs ["bin/rhc"] (job ("names/" ^ relation ^ "/" ^ OS.Path.base (OS.Path.file src), ["hs-meta-names", relation, src])))
                  (CompilerMutants.evenSample (progs, 30))
       fun pair src =
         let val n = OS.Path.base (OS.Path.file src)
-        in hold (HsConformance.pendingUntil (rowsOf src), Test.requires ["rhc"] (job ("pairs/" ^ n, ["hs-meta-pair", src]))) end
+        in hold (HsConformance.pendingUntil (rowsOf src), Test.needs ["bin/rhc"] (job ("pairs/" ^ n, ["hs-meta-pair", src]))) end
       (* make check's: one mechanical relation (braces) on the sample of
          ruling 47 (HsLang.sampled, never a program of lang-nightly.txt), the
          pairs and one relation of names (reorder); nightly every program in

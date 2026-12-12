@@ -817,13 +817,14 @@ compatibility rules. The generated specification inventory describes the
 entire upstream protocol; it does not advertise unimplemented providers.
 
 ```
-make test-lsp-protocol
+bin/rune-test run --tier test-lsp-protocol
 make check-lsp-protocol
 ```
 
-The first target runs portable wire-value/request-ownership tests and
+The first runs portable wire-value/request-ownership tests and
 independent stdio transcripts, including an interactive client that keeps
-its input open. The second checks the pinned generated inventory. The
+its input open, as tests of the runner (`lsp/*`; `make test-lsp-protocol`
+is an alias for one release), each making what it needs first. The second checks the pinned generated inventory. The
 [test and measurement guide](../tests/lsp/README.md) describes fixtures and
 the recorded initial baseline. Native editor/platform acceptance is
 recorded separately as it is performed.

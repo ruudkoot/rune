@@ -488,5 +488,5 @@ struct
              Tools.job ("@generated", ["hs-core-generated", "32"], [], 300, 1200),
              Tools.job ("@silent", ["hs-core-silent"], [], 100, 60)])),
       tagged (["check", "test-rhc", "covers:src/rhc/options.sml", "covers:docs/rhc.md", "covers:tests/runner/hscore.sml"])
-        (Test.requires ["rhc"] (Test.describe "hs/docs" [Tools.job ("help", ["hs-docs-help"], [], 100, 120)]))]
+        (Test.needs ["bin/rhc"] (Test.describe "hs/docs" [Tools.job ("help", ["hs-docs-help"], [], 100, 120)]))]
 end

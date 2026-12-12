@@ -330,7 +330,12 @@ keep these invariants:
   passing test prints nothing, a failure prints a block with its reason, the
   directory its output is kept in and the command that reruns it, and the
   last line begins `RESULT:` (`docs/testing.md`, *Running the tests*).
-  `bin/rune-test run --failed` runs again what failed last time. While
+  `make check` is `make` and then the runner, which makes what each test
+  needs before it starts (`Test.needs`; `docs/testing.md`, *What a test
+  needs made*): after `make` a filtered run builds only what its tests
+  need, `--no-build` makes nothing and turns a missing or stale target into
+  an error that names `make TARGET`, and `--dry-run` says what a run would
+  make and run. `bin/rune-test run --failed` runs again what failed last time. While
   iterating, `bin/rune-test run --affected` runs the tests that cover what
   changed since `HEAD` (all of them when a change is to the compiler, the
   runtime or the Basis), `make quick` the tier `quick` (`tests/lang` in its

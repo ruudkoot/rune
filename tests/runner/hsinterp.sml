@@ -116,7 +116,7 @@ struct
       (Test.tag "hs" (Test.describe "hs/interp-vm"
          (List.map (fn (p : Lang.program) =>
                       let val t = HsLang.tagAll (HsLang.sampleTags (#name p))
-                                    (Test.requires ["rhc"] (Oracles.jobIn ("", #name p, ["hs-interp-vm", #name p],
+                                    (Test.needs ["bin/rhc"] (Oracles.jobIn ("", #name p, ["hs-interp-vm", #name p],
                                                                            ["hs/compile/register/" ^ #name p], 1, 600, 1800)))
                       in case HsConformance.pending p of SOME why => Test.pending why t | NONE => t end)
                    (programs ()))))

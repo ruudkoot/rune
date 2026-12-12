@@ -489,10 +489,10 @@ struct
              val e = setEnv ("LAWS_HOST_SELECTED", String.concatWith "," names) (Posix.ProcEnv.environ ())
          in Posix.Process.exece (vm, [vm, fromRoot "bin/rune-test.rbc", "run", "--tier", "test-laws-hosts"], e) end end
   fun job (name, args, after, memory, pools, judge) =
-    Test.it name {program = "/bin/sh", args = ["sh", "-c", "exec \"$RUNE_TEST_ROOT\"/bin/rune-laws-hosts "
+    Test.needs ["bin/rune-laws-hosts", "bin/rune", "bin/runevm", "bin/runedoc"] (Test.it name {program = "/bin/sh", args = ["sh", "-c", "exec \"$RUNE_TEST_ROOT\"/bin/rune-laws-hosts "
           ^ String.concatWith " " (List.map quote args)], env = NONE, dir = SOME ".", stdin = NONE,
       timeout = Time.fromSeconds 43200, cap = 0, cpus = 1, memory = memory, pools = pools, exclusive = false,
-      after = after, judge = judge} : Run.command Test.tree
+      after = after, judge = judge} : Run.command Test.tree)
   fun hostJudge host (result, files) =
     case failLines (result, files) of SOME why => SOME why | NONE =>
       if String.isSubstring "UNAVAILABLE " (read (#stdout files)) then

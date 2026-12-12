@@ -433,10 +433,12 @@ struct
     | command ["docs-notes"] = SOME (protect "notes" (fn () => notes (fromRoot "docs/lib/basis/notes.tsv") (fromRoot "docs/lib/basis/claims.tsv")))
     | command ["docs-notes", file, claimsFile] = SOME (protect "notes" (fn () => notes file claimsFile))
     | command _ = NONE
-  fun job (name, args, after) = Test.it name {program = "/bin/sh", args = ["sh", "-c",
+  (* what bin/rune-doc-check runs, besides itself *)
+  val made = ["bin/rune-doc-check", "bin/rune", "bin/runevm", "bin/runedoc"]
+  fun job (name, args, after) = Test.needs made (Test.it name {program = "/bin/sh", args = ["sh", "-c",
        "exec \"$RUNE_TEST_ROOT\"/bin/rune-doc-check " ^ String.concatWith " " (List.map quote args)],
        env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds 1800, cap = 0, cpus = 1,
-       memory = 1000, pools = [], exclusive = false, after = after, judge = failLines} : Run.command Test.tree
+       memory = 1000, pools = [], exclusive = false, after = after, judge = failLines} : Run.command Test.tree)
   val documentationTree = List.foldl (fn (tag, tree) => Test.tag tag tree)
       (Test.describe "documentation" (List.map (fn name => job (name, ["docs-" ^ name], []))
                       ["features", "signatures", "claims", "notes", "annotations"]

@@ -160,10 +160,11 @@ struct
     | command ["matrix-recovery-fixture"] = SOME (protect MatrixExecutionFaults.fixture)
     | command ["matrix-execution-faults"] = SOME (protect MatrixExecutionFaults.one)
     | command _ = NONE
-  fun job (name, args, after, memory, pools, seconds, judge) = Test.it name {program = "/bin/sh",
+  fun job (name, args, after, memory, pools, seconds, judge) =
+    Test.needs ["bin/rune-matrix", "bin/rune", "bin/runevm", "bin/rune-stack", "bin/runevm-stack"] (Test.it name {program = "/bin/sh",
     args = ["sh", "-c", "exec \"$RUNE_TEST_ROOT\"/bin/rune-matrix " ^ String.concatWith " " (List.map quote args)],
     env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds seconds, cap = 0, cpus = 1,
-    memory = memory, pools = pools, exclusive = env ("RUNE_MATRIX_PERF", "0") = "1", after = after, judge = judge} : Run.command Test.tree
+    memory = memory, pools = pools, exclusive = env ("RUNE_MATRIX_PERF", "0") = "1", after = after, judge = judge} : Run.command Test.tree)
   fun unavailable (result, files) = case failLines (result, files) of SOME why => SOME why | NONE =>
        if String.isPrefix "UNAVAILABLE " (read (#stdout files)) then SOME ("SKIP", firstNonEmpty (#stdout files)) else NONE
   fun tree () =

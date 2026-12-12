@@ -212,7 +212,7 @@ struct
     in
       Test.tag "covers:tests/hs/corpus/*" (Test.tag "covers:tests/hs/rhc-corpus.txt"
         (Test.tag "covers:tests/runner/hsrhccorpus.sml" (Test.tag "nightly"
-          (Test.requires ["rhc", "hs-corpus"]
+          ((Test.requires ["hs-corpus"] o Test.needs ["bin/rhc"])
             (Test.describe "hs-rhc-corpus"
               (jobs @ [HsOracles.job ("@stale", ["hs-rhc-corpus", "stale"], List.map (fn n => "hs-rhc-corpus/" ^ n) names,
                                       300, 100)]))))))

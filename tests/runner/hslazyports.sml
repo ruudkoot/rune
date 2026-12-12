@@ -123,7 +123,7 @@ struct
     in
       Test.tag "covers:tests/hs/lazy-ports.tsv" (Test.tag "covers:tests/runner/hslazyports.sml"
         (Test.tag "covers:examples/benchmarks/*" (Test.tag "nightly"
-          (Test.requires ["rhc", "rhc-compiles"]
+          ((Test.requires ["rhc-compiles"] o Test.needs ["bin/rhc"])
             (Test.describe "hs-lazy-ports"
               (jobs @ [HsOracles.job ("@stale", ["hs-rhc-corpus", "stale"],
                                       List.map (fn r => "hs-lazy-ports/" ^ #port r) rs, 300, 100)]))))))

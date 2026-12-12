@@ -4,8 +4,10 @@ structure Native =
 struct
   open Sh
   fun tagged tags tree = List.foldl (fn (tag, tree) => Test.tag tag tree) tree tags
+  (* what bin/rune-native-check runs, besides itself *)
+  val made = ["bin/rune-native-check", "bin/rune-stack", "bin/runevm-stack", "bin/rune.stack.rbc", "bin/runedoc.stack.rbc", "bin/runeopt", "bin/runeopt-templates", "bin/runevm-native", "build/librune.a"]
   fun job (name, args, after) =
-    Test.requires ["native-host"] (Test.it name {program = "/bin/sh",
+    (Test.requires ["native-host"] o Test.needs made) (Test.it name {program = "/bin/sh",
       args = ["sh", "-c", "exec \"$RUNE_TEST_ROOT\"/bin/rune-native-check " ^ String.concatWith " " (List.map quote args)],
       env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds 1800,
       cap = 0, cpus = 1, memory = 300, pools = [], exclusive = false, after = after,
@@ -59,7 +61,7 @@ struct
     in NativeChecks.require (status = 0, "Basis stress selection failed; see " ^ dir) end
   fun basisJob native =
     let val name = if native then "native" else "stack"
-    in Test.resources {cpus = Runtime.processors (), memory = 4000}
+    in (Test.resources {cpus = Runtime.processors (), memory = 4000} o Test.needs ["bin/rune-matrix", "bin/rune-stack", "bin/runevm-stack"])
       (Test.it name {program = "/bin/sh", args = ["sh", "-c", "exec \"$RUNE_TEST_ROOT\"/bin/rune-test native-basis-stress " ^ name],
        env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds 3600,
        cap = 0, cpus = 1, memory = 4000, pools = ["lang", "matrix"], exclusive = false, after = [], judge = failLines}) end

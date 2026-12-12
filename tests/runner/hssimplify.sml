@@ -408,7 +408,7 @@ struct
   val covers = ["covers:tests/runner/hssimplify.sml", "covers:tests/hs/simplify/*", "covers:lib/language/haskell/*",
                 "covers:src/rhc/*"]
 
-  fun job (kind, name) = Test.requires ["rhc"] (Oracles.job (name, ["hs-simplify", kind, name], [], 1, 600, 1800))
+  fun job (kind, name) = Test.needs ["bin/rhc"] (Oracles.job (name, ["hs-simplify", kind, name], [], 1, 600, 1800))
 
   fun tree () =
     let

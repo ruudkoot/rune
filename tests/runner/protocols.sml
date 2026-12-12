@@ -414,21 +414,42 @@ struct
     end
 
   (* ---- the tree *)
+  (* what a command of the runner's runs, made first (Test.needs): the REPL's
+     image, or the compiler *)
+  fun made ("repl" :: _) = ["bin/runevm", "bin/rune-repl.img"]
+    | made ("repl-status" :: _) = ["bin/runevm", "bin/rune-repl.img"]
+    | made _ = ["bin/rune"]
   fun jobIn pools (path, args, after, memory, timeout) =
-    Test.it path
+    Test.needs (made args) (Test.it path
       {program = "/bin/sh",
        args = ["sh", "-c", "exec \"$RUNE_TEST_ROOT\"/bin/rune-test " ^ String.concatWith " " (List.map quote args)],
        env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds timeout, cap = 0, cpus = 1, memory = memory,
-       pools = pools, exclusive = false, after = after, judge = failLines} : Run.command Test.tree
+       pools = pools, exclusive = false, after = after, judge = failLines}) : Run.command Test.tree
   fun job x = jobIn [] x
+
+  (* what a driver's script runs, made first: the programs of bin/ it
+     names, and the one bin/rune-protocol-check drives *)
+  fun driven script =
+    let
+      val words = String.tokens Char.isSpace script
+      fun drives "repl" = ["bin/rune-repl"]
+        | drives "faults" = ["bin/rune-repl"]
+        | drives "dap" = ["bin/rune-dap"]
+        | drives "kernel" = ["bin/rune-kernel"]
+        | drives "notebook" = ["bin/rune-kernel"]
+        | drives _ = []
+    in
+      List.filter (String.isPrefix "bin/") words
+      @ (if List.exists (fn w => w = "bin/rune-protocol-check") words then List.concat (List.map drives words) else [])
+    end
 
   (* a driver that stays, run as a job: it exits 0 when it passed; the
      drivers of a pool write one directory of tests/out, one at a time *)
   fun driverIn pools (path, script) =
-    Test.it path
+    Test.needs (driven script) (Test.it path
       {program = "/bin/sh", args = ["sh", "-c", script], env = NONE, dir = SOME ".", stdin = NONE,
        timeout = Time.fromSeconds 1800, cap = 0, cpus = 1, memory = 1500, pools = pools, exclusive = false, after = [],
-       judge = Run.exitZero} : Run.command Test.tree
+       judge = Run.exitZero}) : Run.command Test.tree
   fun driver x = driverIn [] x
 
   (* a build outside the tree that the layers tier checks (RUNE_LAYER_TREES):
@@ -436,10 +457,10 @@ struct
      compile and two analyses, each held to 3000 s (LayerChecks.tree): MLton's
      606 files take some 45 minutes, past a driver's 30 *)
   fun layerTree build =
-    Test.it ("tree-" ^ OS.Path.base (OS.Path.file build))
+    Test.needs ["bin/rune-incremental"] (Test.it ("tree-" ^ OS.Path.base (OS.Path.file build))
       {program = "/bin/sh", args = ["sh", "-c", "exec bin/rune-incremental layers-tree " ^ quote build], env = NONE,
        dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds 9600, cap = 0, cpus = 1, memory = 12000, pools = [],
-       exclusive = true, after = [], judge = Run.exitZero} : Run.command Test.tree
+       exclusive = true, after = [], judge = Run.exitZero}) : Run.command Test.tree
 
   fun command args =
     case args of

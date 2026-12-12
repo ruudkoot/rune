@@ -128,7 +128,7 @@ struct
     in
       Test.describe "hs/iface"
         [HsSnapshotJobs.tagged (["hs"] @ covers)
-           (Test.requires ["rhc"]
+           (Test.needs ["bin/rhc"]
               (Test.describe ""
                  (List.map (fn c => Test.tag "check" (job ("fingerprints/" ^ c, cmd ^ "hs-iface-fingerprints " ^ quote c, 600)))
                      (fingerprintCases ())

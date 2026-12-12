@@ -346,18 +346,10 @@ bin/rune-compiler-store-tests.rbc: $(RUNE) $(STORE_TEST_SRCS) FORCE
 # the syntax's node ids, the elaborator's witnesses and SourceTy (the linting roadmap's M11)
 bin/rune-compiler-witness-tests.rbc: $(RUNE) tests/compiler/witness-tests.build FORCE
 	$(RUNE) --build tests/compiler/witness-tests.build -o $@
-test-compiler-state: bin/rune-compiler-state-audit bin/rune-compiler-state-model.rbc bin/rune-compiler-state-duplicate.rbc bin/rune-compiler-state-tests.rbc \
-                     bin/rune-compiler-witness-tests.rbc bin/rune-compiler-store-tests.rbc
-	bin/rune-compiler-state-audit --self-test $(wildcard lib/compiler/*.sml lib/compiler/*/*.sml)
-	bin/runevm bin/rune-compiler-state-model.rbc
-	bin/runevm --jit=all bin/rune-compiler-state-model.rbc
-	bin/runevm bin/rune-compiler-state-duplicate.rbc
-	bin/runevm --jit=all bin/rune-compiler-state-duplicate.rbc
-	bin/runevm bin/rune-compiler-state-tests.rbc
-	bin/runevm --jit=all bin/rune-compiler-state-tests.rbc
-	bin/runevm bin/rune-compiler-witness-tests.rbc
-	bin/runevm bin/rune-compiler-store-tests.rbc
-	bin/runevm --jit=all bin/rune-compiler-store-tests.rbc
+# Its programs are tests of the runner now (tests/runner/main.sml), which makes
+# what they need: this target is their alias, for one release.
+test-compiler-state: bin/rune-test
+	$(RUNE_TEST) --tier test-compiler-state
 
 # Frontend baselines and edit traces for the language-server roadmap.
 .PHONY: lsp-bench test-lsp-bench
@@ -369,9 +361,8 @@ bin/rune-lsp-bench: bin/rune-lsp-bench.rbc bin/runevm Makefile
 	chmod +x $@
 bin/rune-lsp-bench-tests.rbc: $(RUNE) tests/runner/sh.sml tests/lsp/bench-tests.sml FORCE
 	$(RUNE) --library test/runner --library json tests/runner/sh.sml tests/lsp/bench-tests.sml -o $@
-test-lsp-bench: bin/rune-lsp-bench bin/rune-lsp-bench-tests.rbc bin/rune
-	bin/rune-lsp-bench --self-test
-	bin/runevm bin/rune-lsp-bench-tests.rbc
+test-lsp-bench: bin/rune-test
+	$(RUNE_TEST) --tier test-lsp-bench
 
 bin/rune-lsp-protocol.rbc: $(RUNE) tools/lsp/protocol-gen.sml FORCE
 	$(RUNE) --library json --library binary --library digest tools/lsp/protocol-gen.sml -o $@
@@ -411,36 +402,27 @@ bin/rune-lsp-worker-echo.rbc: $(RUNE) src/lsp/worker-wire.sml tests/lsp/worker-e
 	$(RUNE) --library lsp --library json --library jsonrpc src/lsp/worker-wire.sml tests/lsp/worker-echo.sml -o $@
 bin/rune-lsp-worker-process-tests.rbc: $(RUNE) src/lsp/worker-wire.sml src/lsp/worker-process.sml tests/lsp/worker-process-tests.sml FORCE
 	$(RUNE) --library test/unit --library lsp --library json --library jsonrpc src/lsp/worker-wire.sml src/lsp/worker-process.sml tests/lsp/worker-process-tests.sml -o $@
-test-lsp-worker: bin/rune-lsp-worker-wire-tests.rbc bin/rune-lsp-worker-process-tests.rbc bin/rune-lsp-worker-echo.rbc bin/rune-lsp-worker-analysis-tests.rbc bin/rune-lsp-analysis-worker.rbc bin/rune-lsp-jobs-tests.rbc
-	bin/runevm bin/rune-lsp-worker-wire-tests.rbc
-	bin/runevm bin/rune-lsp-worker-process-tests.rbc bin/runevm bin/rune-lsp-worker-echo.rbc
-	bin/runevm --jit=all bin/rune-lsp-worker-process-tests.rbc bin/runevm bin/rune-lsp-worker-echo.rbc
-	bin/runevm bin/rune-lsp-worker-analysis-tests.rbc bin/runevm bin/rune-lsp-analysis-worker.rbc
-	bin/runevm bin/rune-lsp-jobs-tests.rbc bin/runevm bin/rune-lsp-analysis-worker.rbc
+test-lsp-worker: bin/rune-test
+	$(RUNE_TEST) --tier test-lsp-worker
 bin/rune-compiler-analysis-tests.rbc: $(RUNE) tests/lib/compiler/analysis.sml FORCE
 	$(RUNE) --library test/unit --library compiler tests/lib/compiler/analysis.sml -o $@
-test-lsp-analysis: bin/rune-compiler-analysis-tests.rbc
-	bin/runevm bin/rune-compiler-analysis-tests.rbc
-	bin/runevm --jit=all bin/rune-compiler-analysis-tests.rbc
+test-lsp-analysis: bin/rune-test
+	$(RUNE_TEST) --tier test-lsp-analysis
 bin/rune-lsp-syntax-bench.rbc: $(RUNE) tools/lsp/syntax-bench.build tools/lsp/syntax-bench.sml src/main/lsp-syntax-bench-main.sml $(wildcard lib/compiler/syntax/*.sml) FORCE
 	$(RUNE) --build tools/lsp/syntax-bench.build -o $@
 bin/rune-compiler-syntax-tests.rbc: $(RUNE) tests/lib/compiler/syntax.sml FORCE
 	$(RUNE) --library test/unit --library compiler tests/lib/compiler/syntax.sml -o $@
 bin/rune-lsp-syntax-tests.rbc: $(RUNE) tests/lsp/syntax-tests.build tests/lsp/syntax-tests.sml $(wildcard lib/compiler/syntax/*.sml) FORCE
 	$(RUNE) --build tests/lsp/syntax-tests.build -o $@
-test-lsp-syntax: bin/rune-compiler-syntax-tests.rbc bin/rune-lsp-syntax-tests.rbc
-	bin/runevm bin/rune-compiler-syntax-tests.rbc
-	bin/runevm --jit=all bin/rune-compiler-syntax-tests.rbc
-	bin/runevm bin/rune-lsp-syntax-tests.rbc
-	bin/runevm --jit=all bin/rune-lsp-syntax-tests.rbc
+test-lsp-syntax: bin/rune-test
+	$(RUNE_TEST) --tier test-lsp-syntax
 bin/rune-lsp-documents-bench.rbc: $(RUNE) tools/lsp/documents-bench.sml src/main/lsp-documents-bench-main.sml tools/lsp/documents-bench.build FORCE
 	$(RUNE) --build tools/lsp/documents-bench.build -o $@
 test-lsp: test-lsp-protocol
 bin/rune-lsp-documents-tests.rbc: $(RUNE) src/lsp/documents.sml src/lsp/sync.sml tests/lsp/edit-traces.sml tests/lsp/documents-tests.sml FORCE
 	$(RUNE) --library test/unit --library lsp --library unicode --library json src/lsp/documents.sml src/lsp/sync.sml tests/lsp/edit-traces.sml tests/lsp/documents-tests.sml -o $@
-test-lsp-documents: bin/rune-lsp-documents-tests.rbc
-	bin/runevm bin/rune-lsp-documents-tests.rbc
-	bin/runevm --jit=all bin/rune-lsp-documents-tests.rbc
+test-lsp-documents: bin/rune-test
+	$(RUNE_TEST) --tier test-lsp-documents
 bin/rune-lsp-workspace-tests.rbc: $(RUNE) src/lsp/documents.sml src/lsp/sync.sml src/lsp/workspace.sml tests/lsp/workspace-tests.sml FORCE
 	$(RUNE) --library test/unit --library lsp --library compiler --library unicode --library json src/lsp/documents.sml src/lsp/sync.sml src/lsp/workspace.sml tests/lsp/workspace-tests.sml -o $@
 bin/rune-lsp-controller-tests.rbc: $(RUNE) src/lsp/documents.sml src/lsp/sync.sml src/lsp/workspace.sml src/lsp/worker-wire.sml src/lsp/controller.sml tests/lsp/controller-tests.sml FORCE
@@ -449,26 +431,23 @@ bin/rune-lsp-controller-tests.rbc: $(RUNE) src/lsp/documents.sml src/lsp/sync.sm
 bin/rune-lsp-seconds-tests.rbc: $(RUNE) tools/lsp/seconds.sml tests/lsp/seconds-tests.sml FORCE
 	$(RUNE) --library test/unit --library json tools/lsp/seconds.sml tests/lsp/seconds-tests.sml -o $@
 .PHONY: test-lsp-seconds
-test-lsp-seconds: bin/rune-lsp-seconds-tests.rbc
-	bin/runevm bin/rune-lsp-seconds-tests.rbc
-test-lsp-workspace: bin/rune-lsp-workspace-tests.rbc bin/rune-lsp-controller-tests.rbc
-	bin/runevm bin/rune-lsp-workspace-tests.rbc
-	bin/runevm --jit=all bin/rune-lsp-workspace-tests.rbc
-	bin/runevm bin/rune-lsp-controller-tests.rbc
-	bin/runevm --jit=all bin/rune-lsp-controller-tests.rbc
+test-lsp-seconds: bin/rune-test
+	$(RUNE_TEST) --tier test-lsp-seconds
+test-lsp-workspace: bin/rune-test
+	$(RUNE_TEST) --tier test-lsp-workspace
 # runelsp's own files, less its entry point
 bin/rune-lsp-service-tests.rbc: $(RUNE) runelsp.build tests/lsp/service-tests.sml FORCE
 	$(RUNE) --library test/unit --library compiler --library lsp --library binary --library digest --library json --library jsonrpc --library unicode \
 	  $$($(RUNE) --plan runelsp.build | awk '$$1 == "program" { p = 1 } p && $$1 == "unit" && $$3 !~ /^src\/main\// { print $$3 }') \
 	  tests/lsp/service-tests.sml -o $@
 .PHONY: test-lsp-service
-test-lsp-service: bin/rune-lsp-service-tests.rbc
-	bin/runevm bin/rune-lsp-service-tests.rbc
-	bin/runevm --jit=all bin/rune-lsp-service-tests.rbc
-test-lsp-protocol: bin/runelsp bin/rune-lsp-tests.rbc bin/rune-lsp-wire-tests.rbc bin/rune-lsp-semantic-tests.rbc check-lsp-protocol test-lsp-documents test-lsp-workspace test-lsp-syntax test-lsp-analysis test-lsp-worker test-lsp-service test-lsp-replay test-lsp-seconds
-	bin/runevm bin/rune-lsp-tests.rbc
-	bin/runevm bin/rune-lsp-wire-tests.rbc
-	bin/runevm bin/rune-lsp-semantic-tests.rbc bin/runevm bin/runelsp.rbc
+test-lsp-service: bin/rune-test
+	$(RUNE_TEST) --tier test-lsp-service
+# The programs of the language server's tests, each a test of the runner
+# (tests/runner/main.sml, lsp/*), which makes what they need: this target and
+# the test-lsp-* ones it ran are their aliases, for one release.
+test-lsp-protocol: bin/rune-test
+	$(RUNE_TEST) --tier test-lsp-protocol
 # A kept analysis against a fresh one, edit by edit (tools/lsp/oracle.sml),
 # every unit compared: the compiler's own build in make check, the third run
 # cold from a store a compile of it made at -O0 (build/lsp/store,
@@ -580,9 +559,8 @@ test-lsp-scale-times: bin/runelsp bin/rune-lsp-replay.rbc bin/rune-lsp-plan-benc
 	  "$(abspath $(SCALE)/f100k/apps/all.build)" "$(abspath $(SCALE)/f100k/apps/all.sml)" $(SCALE)/replay.json 1 34 \
 	  --comments 20 --body 8 'val total = ref 0' 'val total = ref $$N' --limit comment 0.25 --limit hover 0.05 --limit edit-hover 0.05
 .PHONY: test-lsp-replay
-test-lsp-replay: bin/runelsp bin/rune-lsp-project-replay.rbc
-	@mkdir -p build/lsp
-	bin/runevm bin/rune-lsp-project-replay.rbc "$(abspath bin/runevm)" "$(abspath bin/runelsp.rbc)" "$(CURDIR)" "$(abspath build/lsp/project-replay.json)"
+test-lsp-replay: bin/rune-test
+	$(RUNE_TEST) --tier test-lsp-replay
 
 # The frozen Basis and compiler libraries (docs/units.md, The cache): every unit of
 # lib/basis compiled once, for each bytecode, into lib/cache, which every
@@ -663,11 +641,9 @@ ISA_OUT := runtime/stack/opcodes.def runtime/prims.def $(GEN_C) $(GEN_SML)
 isa: bin/runeisa-mlton
 	bin/runeisa-mlton --root .
 
-check-isa: bin/runeisa-mlton bin/runeisa.rbc vm
-	bin/runeisa-mlton --root . --check
-	$(RUNEVM) bin/runeisa.rbc --root . --check
-	bin/runeisa-mlton --test
-	$(RUNEVM) bin/runeisa.rbc --test
+# (tests/runner/main.sml, isa/*; this target is their alias, for one release)
+check-isa: bin/rune-test
+	$(RUNE_TEST) --tier check-isa
 
 bin/runeisa-mlton.bin: $(BUILDGEN) $(SOURCES_ISA) src/main/runeisa-mlton-main.sml | build/.doctor-mlton
 	@mkdir -p bin
@@ -1594,14 +1570,13 @@ RUNE_TEST = GC_STRESS=$(GC_STRESS) $(if $(filter command line environment,$(orig
             bin/rune-test run $(if $(filter command line environment,$(origin JOBS)),-j $(JOBS))
 LOW_LEVEL_BINS := build/heap_test build/heap_test-gcbits build/heap_test-cards \
                   build/register/x64_test build/register/x64_fail_test build/register/a64_test build/register/a64_fail_test build/register/masm_test build/register/divconst_test
-.PHONY: $(LOW_LEVEL_BINS)
-build/heap_test: tests/runtime/heap_test.c $(RT_SRCS) runtime/sys/sys_$(SYS).c $(VM_HDRS) Makefile
+build/heap_test: tests/runtime/heap_test.c $(RT_SRCS) runtime/sys/sys_$(SYS).c $(VM_HDRS) runtime/census/census.h Makefile
 	@mkdir -p build
 	$(CC) $(CFLAGS) $(RT_INC) -o $@ tests/runtime/heap_test.c $(RT_SRCS) runtime/sys/sys_$(SYS).c $(VM_LIBS)
-build/heap_test-gcbits: tests/runtime/heap_test.c $(RT_SRCS) runtime/sys/sys_$(SYS).c $(VM_HDRS) Makefile
+build/heap_test-gcbits: tests/runtime/heap_test.c $(RT_SRCS) runtime/sys/sys_$(SYS).c $(VM_HDRS) runtime/census/census.h Makefile
 	@mkdir -p build
 	$(CC) $(CFLAGS) -DRUNE_GC_BITS $(RT_INC) -o $@ tests/runtime/heap_test.c $(RT_SRCS) runtime/sys/sys_$(SYS).c $(VM_LIBS)
-build/heap_test-cards: tests/runtime/heap_test.c $(RT_SRCS) runtime/sys/sys_$(SYS).c $(VM_HDRS) Makefile
+build/heap_test-cards: tests/runtime/heap_test.c $(RT_SRCS) runtime/sys/sys_$(SYS).c $(VM_HDRS) runtime/census/census.h Makefile
 	@mkdir -p build
 	$(CC) $(CFLAGS) -DRUNE_BARRIER_CARDS $(RT_INC) -o $@ tests/runtime/heap_test.c $(RT_SRCS) runtime/sys/sys_$(SYS).c $(VM_LIBS)
 test-steps: $(RUNE) vm bin/rune-windows bin/rune-test build/heap_test | build/.doctor-check
@@ -2343,7 +2318,7 @@ test-register: bin/runevm $(RUNE) vm bin/rune.stack.rbc bin/rune-test
 # and a recursion 200,000 deep under a machine stack of 1 MB, which holds
 # the driver to never nesting, compiled at load and while tiering up and
 # invalidating (M6).
-build/register/x64_test: tests/register/x64_test.c runtime/register/jit/x64.c runtime/sys/sys_$(SYS).c $(VM_HDRS) Makefile
+build/register/x64_test: tests/register/x64_test.c runtime/register/jit/x64.c runtime/register/jit/x64.h runtime/sys/sys_$(SYS).c $(VM_HDRS) Makefile
 	@mkdir -p build/register
 	$(CC) $(CFLAGS) $(RT_INC) -o $@ tests/register/x64_test.c runtime/register/jit/x64.c runtime/sys/sys_$(SYS).c
 build/register/x64_fail_test: tests/register/x64_fail_test.c tests/register/allocation_probe.h tests/register/trampoline_probe.h runtime/register/jit/x64.c runtime/register/jit/x64.h runtime/register/jit/asm_x64.c runtime/register/jit/asm.h Makefile
@@ -2352,16 +2327,16 @@ build/register/x64_fail_test: tests/register/x64_fail_test.c tests/register/allo
 build/register/a64_fail_test: tests/register/a64_fail_test.c tests/register/allocation_probe.h tests/register/trampoline_probe.h runtime/register/jit/a64.c runtime/register/jit/a64.h runtime/register/jit/asm_a64.c runtime/register/jit/asm.h Makefile
 	@mkdir -p build/register
 	$(CC) $(CFLAGS) $(RT_INC) -o $@ tests/register/a64_fail_test.c
-build/register/a64_test: tests/register/a64_test.c runtime/register/jit/a64.c $(VM_HDRS) Makefile
+build/register/a64_test: tests/register/a64_test.c runtime/register/jit/a64.c runtime/register/jit/a64.h $(VM_HDRS) Makefile
 	@mkdir -p build/register
 	$(CC) $(CFLAGS) $(RT_INC) -o $@ tests/register/a64_test.c runtime/register/jit/a64.c
-build/register/masm_test: tests/register/masm_test.c runtime/register/jit/masm.c runtime/register/jit/x64.c runtime/register/jit/asm_x64.c runtime/sys/sys_$(SYS).c $(VM_HDRS) Makefile
+build/register/masm_test: tests/register/masm_test.c runtime/register/jit/masm.c runtime/register/jit/x64.c runtime/register/jit/asm_x64.c runtime/sys/sys_$(SYS).c $(VM_HDRS) $(JIT_HDRS) runtime/census/census.h Makefile
 	@mkdir -p build/register
 	$(CC) $(CFLAGS) $(RT_INC) -o $@ tests/register/masm_test.c runtime/register/jit/masm.c runtime/register/jit/x64.c runtime/register/jit/asm_x64.c runtime/sys/sys_$(SYS).c
 # division by a constant (functors-units M1): the plans' steps run against
 # C's division, on this machine and, built as the aarch64 VM is, under qemu
 # (make portability, make test-portability)
-build/register/divconst_test: tests/register/divconst_test.c runtime/register/jit/divplan.h runtime/register/jit/masm.c runtime/register/jit/x64.c runtime/register/jit/asm_x64.c runtime/sys/sys_$(SYS).c $(VM_HDRS) Makefile
+build/register/divconst_test: tests/register/divconst_test.c runtime/register/jit/divplan.h runtime/register/jit/masm.c runtime/register/jit/x64.c runtime/register/jit/asm_x64.c runtime/sys/sys_$(SYS).c $(VM_HDRS) $(JIT_HDRS) runtime/census/census.h Makefile
 	@mkdir -p build/register
 	$(CC) $(CFLAGS) $(RT_INC) -o $@ tests/register/divconst_test.c runtime/register/jit/masm.c runtime/register/jit/x64.c runtime/register/jit/asm_x64.c runtime/sys/sys_$(SYS).c
 build/register/divconst_test-aarch64.bin: tests/register/divconst_test.c runtime/register/jit/divplan.h runtime/register/jit/masm.c runtime/register/jit/a64.c runtime/register/jit/asm_a64.c runtime/sys/sys_$(SYS).c $(VM_HDRS) Makefile | build/.doctor-portability
@@ -2548,9 +2523,10 @@ bin/rune-matrix: bin/rune-matrix.rbc bin/runevm Makefile bin/rune-generate bin/r
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-matrix.rbc" "$$@"\n' > $@
 	chmod +x $@
 
-# Everything a step of make check needs, built before the runner starts, so
-# that two steps that run at once never build one file (each step is a make
-# of its own).
+# Everything the tests of make check need: an alias, for one release, of what
+# the runner makes now, each test naming the targets it needs (Test.needs;
+# docs/testing.md, What a test needs made). The check-tools: lines beside the
+# tools add theirs.
 CHECK_TOOLS := host-builds vm boot runedoc runeopt basis-cache all repl dap kernel mlton smlnj-legacy \
                bin/runelsp bin/rune-lsp-tests.rbc bin/rune-lsp-wire-tests.rbc bin/rune-lsp-documents-tests.rbc \
                bin/rune-lsp-workspace-tests.rbc bin/rune-lsp-controller-tests.rbc bin/rune-lsp-bench bin/rune-lsp-bench-tests.rbc \
@@ -2570,22 +2546,19 @@ check-tools: $(LOW_LEVEL_BINS) bin/runevm-jit bin/runevm-opt bin/rune-build bin/
 
 # The tier quick: tests/lang in its first way, the libraries, tests/doc and
 # the canaries, under a minute (docs/testing.md, Tiers, profiles and what
-# changed). QUICK_TOOLS is what else its tests run: rhc's programs and the
-# syntax's, the libraries' interop, and the runner's own checks of the heap,
-# the matrix, the laws of the hosts, the benchmarks and native code's launcher.
-QUICK_TOOLS := bin/rhc bin/rune-hs-syntax bin/rune-protocol-check bin/rune-heap-check bin/rune-matrix bin/rune-laws-hosts \
-               bin/rune-measure bin/rune-bench-check bin/rune-budget.rbc \
-               $(if $(filter yes,$(NATIVE_HOST)),bin/runevm-native bin/rune-native-check $(RUNEOPT))
-quick: $(RUNE) vm runedoc $(QUICK_TOOLS) bin/rune-test | build/.doctor-check
+# changed). The runner makes what else its tests run.
+quick: $(RUNE) vm runedoc bin/rune-test | build/.doctor-check
 	$(RUNE_TEST) --tier quick
 
 # The tests of the tier check, each step of the old recipe a test of the
 # runner, run at once where they share no files (tests/runner/main.sml), on
 # the CPUs of the machine less its load from outside, or on JOBS when it is
-# set. Each step is a make of its own, by the make that runs this one (named
-# through a variable of its own, or make would take the runner for a make).
+# set: make, then the runner, which makes what its tests need first (each test
+# names its targets) by the make that runs this one, as each of the steps that
+# are makes of their own (named through a variable of its own, or make would
+# take the runner for a make).
 CHECK_MAKE := $(MAKE)
-check: check-tools
+check: all bin/rune-test | build/.doctor-check
 	$(RUNE_TEST) --tier check
 
 # The caches compiles write (.rune; the frozen lib/cache stays until the next
@@ -2735,8 +2708,8 @@ build/bench-coverage.rbc: examples/benchmarks/shared/catalog.sml examples/benchm
 	$(RUNE) --lint examples/benchmarks/shared/catalog.sml examples/benchmarks/shared/coverage.sml examples/benchmarks/shared/coverage-main.sml -o $@
 
 .PHONY: bench-coverage
-bench-coverage: build/bench-coverage.rbc vm
-	bin/runevm build/bench-coverage.rbc --check
+bench-coverage: bin/rune-test
+	$(RUNE_TEST) --tier bench-coverage
 
 bench-check: build/bench-catalog.rbc vm bin/rune-test bin/rune-bench-check
 	bin/runevm-stack build/bench-catalog.rbc --check

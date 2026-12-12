@@ -321,10 +321,10 @@ struct
   (* ---- the tree ---- *)
 
   fun job (name, cmd, timeout) =
-    Test.it name
+    Test.needs ("bin/runevm" :: List.filter (String.isPrefix "bin/") (String.tokens Char.isSpace cmd)) (Test.it name
       {program = "/bin/sh", args = ["sh", "-c", "exec " ^ cmd],
        env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds timeout, cap = 0, cpus = 1, memory = 500,
-       pools = [], exclusive = false, after = [], judge = failLines} : Run.command Test.tree
+       pools = [], exclusive = false, after = [], judge = failLines} : Run.command Test.tree)
 
   fun tagged tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
 

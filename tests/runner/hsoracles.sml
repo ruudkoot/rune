@@ -589,7 +589,7 @@ struct
             :: List.map oracleTree oracles
             (* rhc on E7's conformance tests, as the oracles are judged, its
                failures explained by lines of way rhc (G2) *)
-            @ [Test.requires ["rhc", "hs-corpus"]
+            @ [(Test.requires ["hs-corpus"] o Test.needs ["bin/rhc"])
                  (Test.describe "rhc"
                     [job ("conformance", ["hs-oracle", "conformance", "rhc"], [], 3600, 2000),
                      job ("@stale", ["hs-oracle", "stale", "rhc"], ["hs-oracles/rhc/conformance"], 300, 100)])])),

@@ -1346,12 +1346,33 @@ struct
     | _ => NONE
 
   (* ---- the tree *)
+  (* the targets of make a subcommand runs (Test.needs): those its
+     arguments name, and those its code runs *)
+  fun made args =
+    let
+      val stack = ["bin/rune-stack", "bin/runevm-stack"]
+      fun starts ps c = List.exists (fn p => String.isPrefix p c) ps
+      val code =
+        case args of
+          ["cross-one", _] => List.map (fn h => "bin/rune-" ^ h) hostBuilds
+        | ["opt-cross"] => List.map (fn h => "bin/runeopt-" ^ h) hostBuilds
+                           @ ["bin/rune.stack.rbc", "bin/runedoc.stack.rbc", "bin/runeopt.stack.rbc"] @ stack
+        | ["thunks-one", _] => ["bin/runevm-gcbits", "bin/runevm-census"] @ stack
+                               @ (if Lang.native then ["bin/runevm-native"] else [])
+        | c :: _ => if starts ["positions", "register", "jit", "rbccheck", "regverify", "units", "call-index"] c then stack
+                    else if starts ["bootstrap", "units-bootstrap", "repro", "compiler-stress"] c
+                    then ["bin/rune-boot", "bin/rune.rbc", "bin/rune.stack.rbc"] @ stack
+                    else []
+        | [] => []
+      val named = List.filter (fn a => String.isPrefix "bin/" a andalso not (List.exists (fn c => c = a) code)) args
+    in ["bin/rune", "bin/runevm"] @ List.filter (fn c => c <> "bin/rune" andalso c <> "bin/runevm") (code @ named) end
+
   fun jobIn (prefix, path, args, after, cpus, memory, timeout) =
-    Test.it path
+    Test.needs (made args) (Test.it path
       {program = "/bin/sh",
        args = ["sh", "-c", prefix ^ "exec \"$RUNE_TEST_ROOT\"/bin/rune-test " ^ String.concatWith " " (List.map quote args)],
        env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds timeout, cap = 0, cpus = cpus, memory = memory,
-       pools = [], exclusive = false, after = after, judge = failLines} : Run.command Test.tree
+       pools = [], exclusive = false, after = after, judge = failLines} : Run.command Test.tree)
   fun job (path, args, after, cpus, memory, timeout) = jobIn ("", path, args, after, cpus, memory, timeout)
 
   (* the JIT's checks on a VM, under NAME: every program in every mode, every
@@ -1384,11 +1405,11 @@ struct
   (* a command of bin/rune-functor-gen, which exits 0 when it passed; its
      output in the job's directory *)
   fun functorGen (path, args, out, timeout) =
-    Test.it path
+    Test.needs ["bin/rune-functor-gen", "bin/rune", "bin/runevm", "bin/rune-stack", "bin/runevm-stack"] (Test.it path
       {program = "/bin/sh",
        args = ["sh", "-c", "exec bin/rune-functor-gen " ^ String.concatWith " " (List.map quote args) ^ " --out \"$RUNE_TEST_RUN/" ^ out ^ "\""],
        env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds timeout, cap = 0, cpus = 1, memory = 1500,
-       pools = [], exclusive = false, after = [], judge = Run.exitZero} : Run.command Test.tree
+       pools = [], exclusive = false, after = [], judge = Run.exitZero} : Run.command Test.tree)
 
   val tree =
     Test.describe ""

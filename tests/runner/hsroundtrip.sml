@@ -369,11 +369,11 @@ struct
                           (sort (entries dir)))
   fun rhcInputs () = List.concat (List.map filesUnder ["tests/hs/lang", "tests/hs/accept", "tests/hs/roundtrip"])
   fun job (path, args, timeout) =
-    Test.it path
+    Test.needs ["bin/rune-hs-syntax", "bin/runevm"] (Test.it path
       {program = "/bin/sh",
        args = ["sh", "-c", "exec \"$RUNE_TEST_ROOT\"/bin/rune-test " ^ String.concatWith " " (List.map quote args)],
        env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds timeout, cap = 0, cpus = 1, memory = 500,
-       pools = [], exclusive = false, after = [], judge = failLines} : Run.command Test.tree
+       pools = [], exclusive = false, after = [], judge = failLines} : Run.command Test.tree)
   fun tagged tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
   (* a file's job, under its path from tests/hs *)
   fun relPath file = if String.isPrefix "tests/hs/" file then String.extract (file, size "tests/hs/", NONE) else file
@@ -390,7 +390,7 @@ struct
   fun tree () =
    let val rhcInputs = rhcInputs () in
     Test.describe "hs/roundtrip"
-      [Test.requires ["rhc"]
+      [Test.needs ["bin/rhc"]
          (tagged (["hs"] @ rhcCovers)
             (Test.describe "rhc"
                (List.map (fn file =>
@@ -401,7 +401,7 @@ struct
                 @ (case #generate rhc of
                      SOME _ => [tagged ["check", "quick"] (job ("@generated", ["hs-roundtrip-generated", "rhc", "1", "64"], 1800))]
                    | NONE => [])))),
-       Test.requires ["rhc"]
+       Test.needs ["bin/rhc"]
          (tagged (["nightly", "hs"] @ rhcCovers)
             (Test.describe "rhc-printers"
                (List.map (fn file => held file (fileJobOf ("hs-roundtrip-printers", rhc) file)) rhcInputs))),

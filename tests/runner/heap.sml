@@ -4,11 +4,22 @@ structure Heap =
 struct
   open Sh
   fun tagged tags tree = List.foldl (fn (tag, tree) => Test.tag tag tree) tree tags
+  (* what a command of bin/rune-heap-check runs besides it, made first
+     (Test.needs) *)
+  fun made ("heap-census" :: _) = ["bin/rune", "bin/runevm", "bin/runevm-census"]
+    | made ("heap-synthetic" :: _) = ["bin/heapsim", "bin/heapsim-gen"]
+    | made ("heap-coverage" :: _) = ["bin/heapsim"]
+    | made ("heap-gcsim" :: _) = ["bin/heapsim", "bin/heapsim-gen", "bin/gcsim"]
+    | made ("heap-produce" :: _) = ["bin/rune", "bin/runevm", "bin/runevm-census", "bin/rune.rbc", "bin/runedoc.rbc"]
+    | made ("heap-replay" :: _) = ["bin/heapsim", "bin/rune-measure", "bin/rune.rbc", "bin/runedoc.rbc"]
+    | made ("heap-jitdump" :: _) = ["bin/rune", "bin/runevm"]
+    | made ("heap-jitdump-analysis" :: _) = ["bin/rune-measure"]
+    | made _ = []
   fun jobIn pools (name, args, after, memory) =
-    Test.it name {program = "/bin/sh",
+    Test.needs ("bin/rune-heap-check" :: made args) (Test.it name {program = "/bin/sh",
       args = ["sh", "-c", "exec \"$RUNE_TEST_ROOT\"/bin/rune-heap-check " ^ String.concatWith " " (List.map quote args)],
       env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds 1800, cap = 0,
-      cpus = 1, memory = memory, pools = pools, exclusive = false, after = after, judge = failLines} : Run.command Test.tree
+      cpus = 1, memory = memory, pools = pools, exclusive = false, after = after, judge = failLines}) : Run.command Test.tree
   fun job args = jobIn [] args
   fun prepare which () =
     let val dir = HeapChecks.directory ("prepare-" ^ which)

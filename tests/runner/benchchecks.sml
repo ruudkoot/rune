@@ -48,15 +48,22 @@ struct
   fun command ["bench-case", name, index, spec] = SOME (protect (stage name index spec))
     | command ["bench-exec", name, index, spec] = SOME (protect (execute name index spec))
     | command _ = NONE
+  (* what bin/rune-bench-check runs, besides itself; and native code's
+     tools where a case requires native-host *)
+  fun made requires =
+    ["bin/rune-bench-check", "bin/rune", "bin/runevm", "bin/rune-stack", "bin/runevm-stack", "build/bench-catalog.rbc",
+     "bin/rune-budget", "bin/rune-measure", "bin/rune-inventory", "bin/rune-generate"]
+    @ (if List.exists (fn r => r = "native-host") requires
+       then ["bin/runevm-native", "bin/runeopt", "bin/runeopt-templates", "build/librune.a"] else [])
   fun job (group : BenchCases.group) (i, mode : BenchCases.mode) spec =
     let val name = #name group ^ "/" ^ Int.toString i ^ "/" ^ MatrixSuite.path spec
         val memory = getOpt (#memoryKiB mode, 4194304) div 1024
         val requires = case String.fields (fn c => c = #":") spec of ["native", host] => ["host:" ^ host]
                                      | ["rune", "opt"] => ["native-host"] | _ => []
-    in Test.requires requires (Test.it name {program = "/bin/sh", args = ["sh", "-c",
+    in Test.requires requires (Test.needs (made requires) (Test.it name {program = "/bin/sh", args = ["sh", "-c",
          "exec \"$RUNE_TEST_ROOT\"/bin/rune-bench-check bench-case " ^ quote (#name group) ^ " " ^ Int.toString i ^ " " ^ quote spec],
          env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds 3600, cap = 0, cpus = 1,
-         memory = memory, pools = [], exclusive = false, after = [], judge = failLines} : Run.command Test.tree) end
+         memory = memory, pools = [], exclusive = false, after = [], judge = failLines} : Run.command Test.tree)) end
   fun tree () =
     let fun group (g : BenchCases.group) = List.concat (List.map (fn (i, m) =>
                   List.map (job g (i, m)) (MatrixModel.expand (BenchCases.configurations g m)))

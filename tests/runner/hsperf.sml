@@ -73,7 +73,7 @@ struct
       (Test.tag "covers:tests/hs/perf/*"
         (Test.tag "check" (Test.tag "hs" (Test.describe "hs/perf"
            (List.map (fn n =>
-                        let val t = Test.requires ["rhc"] (Oracles.jobIn ("", n, ["hs-perf", n], [], 1, 800, 3600))
+                        let val t = Test.needs ["bin/rhc"] (Oracles.jobIn ("", n, ["hs-perf", n], [], 1, 800, 3600))
                         in case HsConformance.pendingUntil [n] of SOME why => Test.pending why t | NONE => t end)
                      (names ()))))))
 end

@@ -3,7 +3,7 @@
    and D13): what tests/basis/run-laws.sh did.
 
    `runedoc --laws` writes a program for each signature with a law into
-   build/laws (make check-tools), holding every law at every structure that
+   build/laws (make build/laws/.done, which the tests need), holding every law at every structure that
    implements the signature. Each is compiled with `--library
    test/property/basis --library test/property` (`laws-compile/NAME`): the
    arbitraries, and Check, Gen and Prop, which the first requires and, with a
@@ -147,7 +147,7 @@ struct
         | go xs = let val (a, b) = split xs in merge (go a, go b) end
     in go xs end
 
-  val programs =
+  fun programs () =
     let
       val d = OS.FileSys.openDir "build/laws"
       fun go acc = case OS.FileSys.readDir d of
@@ -179,10 +179,10 @@ struct
      after = after, judge = judge} : Run.command
 
   fun compile name =
-    Test.it name
+    Test.needs ["bin/rune", "build/laws/.done"] (Test.it name
       (shell ("mkdir -p \"$RUNE_TEST_RUN\"/laws && exec bin/rune --library test/property/basis --library test/property build/laws/"
               ^ name ^ ".sml -o \"$RUNE_TEST_RUN\"/laws/" ^ name ^ ".rbc",
-              SOME ".", 600, 500, [], Run.exitZero))
+              SOME ".", 600, 500, [], Run.exitZero)))
 
   fun judge (r : Supervisor.result, files as {stdout, ...}) =
     case #outcome r of
@@ -203,13 +203,25 @@ struct
     | _ => Run.exitZero (r, files)
 
   fun run name st =
-    Test.it (name ^ "@" ^ st)
+    Test.needs ["bin/runevm", "build/laws/.done"] (Test.it (name ^ "@" ^ st)
       (shell ("exec \"$RUNE_TEST_ROOT\"/bin/rune-test laws-one \"$RUNE_TEST_RUN\"/laws/" ^ name ^ ".rbc " ^ st,
-              NONE, 3600, 4200, ["laws-compile/" ^ name], judge))
+              NONE, 3600, 4200, ["laws-compile/" ^ name], judge)))
 
-  val tree =
+  (* while build/laws is not made, its programs are not known: a test in
+     their place needs it, which a run makes and then reads the inventory
+     again (Cli.mainWith's listed) *)
+  val unmade =
+    Test.needs ["build/laws/.done"] (Test.it "@made"
+      (shell ("test -e build/laws/.done || { echo 'build/laws is not made: make build/laws/.done' >&2; exit 1; }",
+              SOME ".", 60, 10, [], Run.exitZero)))
+
+  fun tree () =
+    let val programs = programs ()
+    in
     Test.tag "check" (Test.tag "test-laws" (Test.tag "covers:tests/basis/law-skips.txt"
       (Test.describe ""
          [Test.describe "laws-compile" (List.map compile programs),
-          Test.describe "laws" (List.concat (List.map (fn p => List.map (run p) (structures p)) programs))])))
+          Test.describe "laws" (List.concat (List.map (fn p => List.map (run p) (structures p)) programs)
+                                @ (if OS.FileSys.access ("build/laws/.done", []) then [] else [unmade]))])))
+    end
 end

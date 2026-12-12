@@ -2,9 +2,10 @@ structure ForeignModelJobs =
 struct
   fun job name args tags after =
     List.foldl(fn(tag,tree)=>Test.tag tag tree)
-      (Test.it name {program="/bin/sh",args=["sh","-c","exec bin/rune-ffi-model-check " ^ args],
+      (Test.needs ["bin/rune-ffi-model-check","bin/rune-ffi-model","bin/rune","bin/runevm","bin/rune-generate"]
+       (Test.it name {program="/bin/sh",args=["sh","-c","exec bin/rune-ffi-model-check " ^ args],
         env=NONE,dir=SOME ".",stdin=NONE,timeout=Time.fromSeconds 1800,cap=0,cpus=1,memory=2500,
-        pools=if String.isSuffix "mlkit" args orelse String.isSuffix "-nori" args then ["matrix"] else [],exclusive=false,after=after,judge=Sh.failLines}:Run.command Test.tree)
+        pools=if String.isSuffix "mlkit" args orelse String.isSuffix "-nori" args then ["matrix"] else [],exclusive=false,after=after,judge=Sh.failLines}:Run.command Test.tree))
       (tags @ ["covers:lib/ffi/model/*","covers:tests/ffi/*","covers:ffi/*"])
   val tree=Test.describe "ffi/model"
     [Test.requires["cc"](job "native" "native" ["check","test-ffi-model"] []),
@@ -17,9 +18,10 @@ struct
        (job name ("goldens " ^ name) ["test-ffi-model-hosts","library","nightly"] ["ffi/model/prepare-goldens"])) Hosts.names)]
   fun generatorJob name arguments tags=
     List.foldl(fn(tag,tree)=>Test.tag tag tree)
-      (Test.it name {program="/bin/sh",args=["sh","-c","exec bin/rune-ffi-generator-check " ^ arguments],
+      (Test.needs ["bin/rune-ffi-generator-check","bin/runeffi","bin/rune","bin/runevm","bin/runevm-stack","bin/runeopt"]
+       (Test.it name {program="/bin/sh",args=["sh","-c","exec bin/rune-ffi-generator-check " ^ arguments],
         env=NONE,dir=SOME ".",stdin=NONE,timeout=Time.fromSeconds 1800,cap=0,cpus=1,memory=3000,
-        pools=["matrix"],exclusive=false,after=[],judge=Sh.failLines}:Run.command Test.tree)
+        pools=["matrix"],exclusive=false,after=[],judge=Sh.failLines}:Run.command Test.tree))
       (tags @ ["covers:src/ffi/*","covers:lib/ffi/model/*","covers:lib/ffi/runtime/*","covers:tests/ffi/generator/*"])
   val executionCheck=if RuneForeign.available() then ["check"] else []
   val tree=Test.describe ""

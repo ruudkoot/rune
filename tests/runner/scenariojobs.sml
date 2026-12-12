@@ -40,10 +40,22 @@ struct
     case failLines (result, files) of
       SOME failure => SOME failure
     | NONE => if String.isPrefix "SKIP " (read (#stdout files)) then SOME ("SKIP", firstNonEmpty (#stdout files)) else NONE
-  fun job name args after pools = Test.it name {program = "/bin/sh",
+  (* the targets of make a scenario runs (Test.needs): the distribution's
+     programs for dist and vscode, a host's build for install *)
+  fun made args =
+    ["bin/rune-scenarios", "bin/rune", "bin/runevm", "bin/runevm-stack", "bin/rune-build", "bin/rune.rbc"]
+    @ (case args of
+         c :: rest =>
+           if String.isPrefix "scenario-dist" c
+           then ["bin/rhc", "bin/rscheme", "bin/rprolog", "bin/rune-repl", "bin/runeffi", "bin/runedoc", "bin/runeopt"]
+           else if String.isPrefix "scenario-vscode" c then ["bin/runelsp.rbc", "bin/dist/runevm"]
+           else if c = "scenario-install" then (case rest of [h] => if h = "rbc" then [] else ["bin/rune-" ^ h] | _ => [])
+           else []
+       | [] => [])
+  fun job name args after pools = Test.needs (made args) (Test.it name {program = "/bin/sh",
     args = ["sh", "-c", "exec \"$RUNE_TEST_ROOT\"/bin/rune-scenarios " ^ String.concatWith " " (List.map quote args)],
     env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds 3600, cap = 0, cpus = 1,
-    memory = 1000, pools = pools, exclusive = false, after = after, judge = skipping} : Run.command Test.tree
+    memory = 1000, pools = pools, exclusive = false, after = after, judge = skipping} : Run.command Test.tree)
   fun group name tag covers nodes = tagged ["check", tag, "scenarios-" ^ name, "covers:" ^ covers]
                                            (Test.describe name nodes)
   fun tree () =
@@ -102,8 +114,8 @@ struct
         val vscode=tagged ["check","test-vscode","covers:editors/vscode/*","covers:tools/builder/vscode.sml"]
           (Test.describe "vscode"
             [job "staging" ["scenario-vscode-stage"] [] [],
-             Test.it "versions" {program=fromRoot "bin/rune-build",args=["rune-build","package-lsp","--self-test"],env=NONE,dir=SOME ".",
-               stdin=NONE,timeout=Time.fromSeconds 30,cap=0,cpus=1,memory=128,pools=[],exclusive=false,after=[],judge=failLines},
+             Test.needs ["bin/rune-build"] (Test.it "versions" {program=fromRoot "bin/rune-build",args=["rune-build","package-lsp","--self-test"],env=NONE,dir=SOME ".",
+               stdin=NONE,timeout=Time.fromSeconds 30,cap=0,cpus=1,memory=128,pools=[],exclusive=false,after=[],judge=failLines}),
              Test.requires ["vscode-node"] (Test.it "client" {program="/bin/sh",args=["sh","-c","exec node \"$RUNE_TEST_ROOT\"/editors/vscode/test/client.test.cjs"],
                env=NONE,dir=SOME ".",stdin=NONE,timeout=Time.fromSeconds 30,cap=0,cpus=1,memory=256,
                pools=[],exclusive=false,after=[],judge=failLines})])
@@ -113,6 +125,6 @@ struct
      {name = "gzip", probe = "command -v gzip", hint = "install gzip for distribution decoding"},
      {name = "unzip", probe = "command -v unzip", hint = "install unzip for distribution decoding"},
      {name = "tar", probe = "command -v tar", hint = "install tar for distribution extraction"},
-     {name = "windows-installer", probe = "command -v cmd.exe && bin/rune-windows directory",
+     {name = "windows-installer", probe = "command -v cmd.exe && bin/rune-test windows-directory",
       hint = "Windows interop and a staging directory from RUNE_WINDOWS_DIR"}]
 end
