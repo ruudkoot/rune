@@ -72,7 +72,10 @@ struct
      {build="examples/asn1/telecom_per_oer_schema_updater.build",libraries=["asn1"],sources=["examples/asn1/telecom_per_oer_schema_updater.sml"],gate=RuneOnly},
      {build="examples/ini/inspect_and_convert.build",libraries=["json","pretty","ini"],sources=["examples/ini/inspect_and_convert.sml"],gate=RuneOnly},
      {build="examples/ini/gitconfig_and_desktop_updater.build",libraries=["ini"],sources=["examples/ini/gitconfig_and_desktop_updater.sml"],gate=RuneOnly},
-     {build="examples/ini/stream_filter.build",libraries=["ini"],sources=["examples/ini/stream_filter.sml"],gate=RuneOnly}]
+     {build="examples/ini/stream_filter.build",libraries=["ini"],sources=["examples/ini/stream_filter.sml"],gate=RuneOnly},
+     {build="examples/sgml/sgml_validate_and_rast.build",libraries=["sgml"],sources=["examples/sgml/sgml_validate_and_rast.sml"],gate=RuneOnly},
+     {build="examples/sgml/sgml_to_xml_and_pretty.build",libraries=["xml","sgml"],sources=["examples/sgml/sgml_to_xml_and_pretty.sml"],gate=RuneOnly},
+     {build="examples/sgml/sgml_doc_updater.build",libraries=["sgml"],sources=["examples/sgml/sgml_doc_updater.sml"],gate=RuneOnly}]
   fun need(ok,message)=if ok then () else raise Fail("example inventory: " ^ message)
   fun member value values=List.exists(fn other=>other=value)values
   fun paths suffix=
