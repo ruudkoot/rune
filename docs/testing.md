@@ -132,11 +132,14 @@ The Basis and the compiler library of `lib/cache` are compiled with
 `--lint` (`make basis-cache`).
 
 * `bin/rune-test list [FILTER]` lists the tests (`make/*`,
-  `tag:check & !runner/*`), and `explain FILTER` shows each one's command,
-  directory, CPUs and memory, pools, edges, the capabilities it requires and
-  its timeout;
+  `tag:check & !runner/*`), with `--needs` what each needs made and
+  requires, and `explain FILTER` shows each one's command, directory, CPUs
+  and memory, pools, edges, the capabilities it requires, the targets it
+  needs made and its timeout;
 * `bin/rune-test run [FILTER] [--tier T]` runs them; `--failed` runs those
   that failed last time and `--keep` keeps the directory of every test;
+  `--no-build` makes nothing, and `--dry-run` makes and runs nothing but
+  says what the run would make and run;
 * `bin/rune-test stats [RUN]` says what a run cost, per suite and per tag,
   and its critical path, and `bin/rune-test slow [RUN]` which of its tests
   break the limits on a test's CPU (*What a run cost*, below).
@@ -169,6 +172,39 @@ saved when a test fails too; the workflows run at `-j 2`, said rather than
 left to the runner, which would take the processors less the load it finds,
 and `check.yml` keeps every run's `events.jsonl` and `summary.md` for 14
 days, failed or not.
+
+### What a test needs made
+
+A test names the targets of the Makefile it needs made (`Test.needs`,
+beside `Test.requires`; a group's add up as its tags do): the programs its
+command runs and those they run in turn, `bin/rune-heap-check` and the VMs
+of `heap/*`, `bin/rhc` of rhc's tests, a host's build `bin/rune-mlton` of
+the tests that require `mlton`, `build/basis-examples/.done` of the Basis
+Library's examples. A test that only needs what `make` builds names that
+too, so that a run in a tree of an older build makes it again. Before the
+first test starts, the run asks make which of the targets of the tests it
+will run (those whose capabilities the machine has) are missing or out of
+date (`make -n --debug=b`, each of the Makefile's forcing phony targets
+`FORCE`, `gmp-force` and `foreign-select` taken as old, so that a target is
+stale when it is older than what it is made from), and makes them in one
+make, `-k` and on the run's processors: `MAKE`, which make sets for the
+targets that start the runner, else `make` (`rune-test: making N targets
+...`, its output in the run's `make.log`). Makes are one at a time in a tree,
+among runs too (a lock on `build/rune-test-make.lock`). A target that make
+could not make turns the tests that need it into errors, each with the
+command that makes it (`make TARGET`) and the end of make's output; the
+other tests run. A filtered run makes only what its tests need:
+`bin/rune-test run 'heap/*'` makes `bin/rune-heap-check` and the VMs its
+tests run, not rhc. Ctrl-C during the make ends the run.
+
+With `--no-build` the run makes nothing: a target that is missing or out
+of date is an error of the tests that need it, which prints `make TARGET`.
+`--dry-run` makes and runs nothing and prints, for the run the same words
+would start, each target needed (`make T  (up to date)` or `(missing or
+out of date)`), and each test, with the targets it needs, or why it would
+be skipped or an error. A make the runner starts can not see its own
+progress, and `bin/rune-test` started by make says so (`rune-test: make
+runs bin/rune-test ...`), the line to run it again without make.
 
 ### Tiers, profiles and what changed
 

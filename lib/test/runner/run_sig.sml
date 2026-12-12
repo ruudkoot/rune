@@ -55,9 +55,41 @@ sig
      `ACCEPTED`. It is `false` unless the command line sets it. *)
   val accept : bool ref
 
+  (* How a run gets the targets of the tree's Makefile that its tests need
+     (`Test.needs`; testing-time M8).
+
+     `command` is the make that started the runner (`MAKE`, which the
+     Makefile sets) or `make`, as the shell splits it; `forced` the phony
+     targets of the Makefile that make a rule run every time, whose rules
+     write their files only when what is in them changes (as `FORCE`); and
+     `build` whether the run makes the targets, or only asks make whether
+     they are up to date (`--no-build`). *)
+  type make = {command : string, forced : string list, build : bool}
+
+  (* `stale {make, root, targets, log}` is the targets of `targets` that
+     make would make in the tree `root`: missing, or older than what they
+     are made of. Nothing is made.
+
+     Make says, as `make -n -k --debug=b`, with each target of `forced`
+     taken as old (`-o`), so that a file a forced rule writes counts as it
+     is; its output goes to the file `log`. A target whose staleness only
+     the program that makes it decides, a forced one, is up to date when
+     it is newer than the prerequisites the Makefile names. When make
+     cannot read the Makefile, every target is stale. *)
+  val stale : {make : make, root : string, targets : string list, log : string} -> string list
+
+  (* `makeFirst {make, root, cpus, targets}` makes the targets of
+     `targets` that are missing or out of date, and is whether there were any.
+
+     They are those whose files the inventory reads to know its tests, such
+     as the examples runedoc writes, made before a run reads it again. The
+     output of make goes to build/rune-test-first.log. A target it could not
+     make is left to the run, whose tests it turns into errors. *)
+  val makeFirst : {make : make, root : string, cpus : int, targets : string list} -> bool
+
   (* `run {tests, root, out, history, cpus, memory, keep, reader,
-     capabilities, strict, quarantine}` runs `tests` under `out`, and is
-     whether every test passed.
+     capabilities, strict, quarantine, make}` runs `tests` under `out`, and
+     is whether every test passed.
 
      Each run has a new directory under `out`. Retention removes only
      finished runs, keeping the last five including this run. Active and
@@ -70,11 +102,22 @@ sig
      skipped with the capability's hint, or is an ERROR when `strict`, and
      the tests that wait for it do not start.
 
+     Before any test starts, the run makes the targets its tests need
+     (those of the tests that run), each once, in one make of them all
+     (`-k`, on `cpus` processors) as `make` says, its output in the file
+     make.log of the run's directory, while it holds a lock on the file
+     `build/rune-test-make.lock` of the tree, so that one make at a time
+     runs there. With `make` that does not build, it asks make which of
+     them are missing or out of date (`stale`). A test that needs a target
+     not made, or not up to date, does not run and is an ERROR that names
+     the make that would make it. Ctrl-C in the make ends the run.
+
      A test tagged `flaky` that fails runs once more, and is `FLAKY` (no
      failure) when it passes then. A failure that a line of `quarantine`
      covers, of the way `rune-test` and the test's path, is `QUARANTINED`
      until the line's date, and a failure again after it. *)
   val run : {tests : (string * Test.meta * command) list, root : string, out : string, history : string,
              cpus : int, memory : int, keep : bool, reader : Report.reader,
-             capabilities : Requirements.capability list, strict : bool, quarantine : Expectations.line list} -> bool
+             capabilities : Requirements.capability list, strict : bool, quarantine : Expectations.line list,
+             make : make} -> bool
 end

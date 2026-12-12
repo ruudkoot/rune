@@ -8,7 +8,7 @@
 - `Skip` (con): [EXPECTATIONS](../sig/EXPECTATIONS.md#con-skip)
 - `skipped` (val): [EXPECTATIONS](../sig/EXPECTATIONS.md#val-skipped)
 - `slow` (val): [COSTS](../sig/COSTS.md#val-slow)
-- `stale` (val): [EXPECTATIONS](../sig/EXPECTATIONS.md#val-stale)
+- `stale` (val): [EXPECTATIONS](../sig/EXPECTATIONS.md#val-stale), [RUN](../sig/RUN.md#val-stale)
 - `start` (val): [REPORT](../sig/REPORT.md#val-start), [SCHEDULER](../sig/SCHEDULER.md#val-start)
 - `state` (type): [SCHEDULER](../sig/SCHEDULER.md#type-state)
 - `stats` (val): [COSTS](../sig/COSTS.md#val-stats)

@@ -308,5 +308,9 @@ val () =
                     | NONE =>
                   case Portability.command args of
                     SOME f => f ()
-                  | NONE => Cli.mainWith {tests = Inventory.tests (), capabilities = Inventory.capabilities,
-                                            quarantine = "tests/runner/quarantine.txt"}
+                  | NONE => Cli.mainWith {tests = Inventory.tests, capabilities = Inventory.capabilities,
+                                            quarantine = "tests/runner/quarantine.txt",
+                                            (* the Makefile's targets that run a rule every time *)
+                                            forced = ["FORCE", "gmp-force", "foreign-select"],
+                                            (* what the inventory reads to know its tests *)
+                                            listed = []}

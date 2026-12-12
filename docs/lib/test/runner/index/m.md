@@ -4,6 +4,8 @@
 
 - `main` (val): [CLI](../sig/CLI.md#val-main)
 - `mainWith` (val): [CLI](../sig/CLI.md#val-mainwith)
+- `make` (type): [RUN](../sig/RUN.md#type-make)
+- `makeFirst` (val): [RUN](../sig/RUN.md#val-makefirst)
 - `meaning` (type): [EXPECTATIONS](../sig/EXPECTATIONS.md#type-meaning)
 - `meaning` (val): [EXPECTATIONS](../sig/EXPECTATIONS.md#val-meaning)
 - `missing` (val): [REQUIREMENTS](../sig/REQUIREMENTS.md#val-missing)

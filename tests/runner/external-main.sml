@@ -57,7 +57,8 @@ struct
         val tests = Test.leaves (Test.describe "external" (prepare @ jobs))
         val ok = Run.run {tests=List.map (fn {path,meta,leaf} => (path,meta,leaf)) tests, root=root,
                  out=ExternalChecks.output () ^ "/receipts", history=fromRoot "build/external-history.tsv", cpus=cpus,
-                 memory=Int.max (4000,cpus*1500), keep=false, reader=Report.reader (), capabilities=[], strict=true, quarantine=[]}
+                 memory=Int.max (4000,cpus*1500), keep=false, reader=Report.reader (), capabilities=[], strict=true, quarantine=[],
+                 make={command="make", forced=[], build=false}}
         val () = if suite <> "probe" then () else
           let val rows = List.map (fn file => read (ExternalChecks.output () ^ "/probe-" ^ CachePlant.contentHash file ^ ".result")) names
               val () = write (ExternalChecks.output () ^ "/host-basis.tsv",String.concat rows)

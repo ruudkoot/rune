@@ -12,10 +12,10 @@ documented when a comment describes it, alone or together with the entry before 
 | [`HISTORY`](sig/HISTORY.md) | 9 | 9 | 100% | 6 | 6 |
 | [`REPORT`](sig/REPORT.md) | 8 | 8 | 100% | 5 | 5 |
 | [`REQUIREMENTS`](sig/REQUIREMENTS.md) | 3 | 3 | 100% | 2 | 2 |
-| [`RUN`](sig/RUN.md) | 7 | 7 | 100% | 5 | 5 |
+| [`RUN`](sig/RUN.md) | 10 | 10 | 100% | 7 | 7 |
 | [`SCHEDULER`](sig/SCHEDULER.md) | 11 | 11 | 100% | 8 | 8 |
 | [`SUPERVISOR`](sig/SUPERVISOR.md) | 6 | 6 | 100% | 2 | 2 |
-| **all** | 75 | 75 | 100% | 51 | 51 |
+| **all** | 78 | 78 | 100% | 53 | 53 |
 
 ## Members a signature describes
 
@@ -24,7 +24,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-9 structures have a page, with 75 members, of which 75 (100%) are described by a signature.
+9 structures have a page, with 78 members, of which 78 (100%) are described by a signature.
 
 ## Examples that are run
 
