@@ -5,7 +5,8 @@
 # the mutants' cheapest catchers, E3's pairs and order: docs/plans/testing/testing-time.md, D4 and M4).
 # From: the CPU of record of the testing-time roadmap's E1 (the run of 2026-11-30 for check, the nightly
 # medians for nightly), and the run of 2026-12-12 scaled by 1/1.154 for the 1,321 tests the first lacks;
-# 2 small tests of check no run measured are in the base.
+# for the tests M7 split or made cheaper, its runs of 2026-12-12 scaled so too; 1 small test of check no run
+# measured (runner/levels) is in the base.
 budget	11500.0
 threshold	4.0
 # suite NAME, its tests in the base and their CPU, its tests of the level nightly and their CPU
@@ -28,64 +29,65 @@ suite	doc	34	26.3	35	200.3
 suite	docs	0	0.0	1	88.8
 suite	documentation	3	0.2	6	52.2
 suite	equality	0	0.0	2	91.2
-suite	errors	663	124.8	1989	994.6
-suite	expectations	9	0.5	9	0.5
+suite	errors	663	109.2	1989	233.5
+suite	expectations	11	0.8	11	0.8
 suite	faults	88	80.1	89	84.2
 suite	ffi	8	7.7	49	456.5
 suite	flexrec	53	53.7	53	53.7
-suite	functors	0	0.0	2	198.7
+suite	functors	0	0.0	3	248.9
 suite	gc-log	3	4.5	3	4.5
 suite	gmp	2	0.6	2	0.6
 suite	heap	167	30.8	206	441.0
 suite	heap-stack	3	7.2	3	7.2
-suite	hs	4852	3623.4	13994	25707.0
+suite	hs	4852	3623.4	13995	25725.3
 suite	hs-corpus	3	4.8	4	4.8
 suite	hs-corpus-run	50	150.1	508	1116.7
 suite	hs-lazy-ports	0	0.0	48	321.2
 suite	hs-mutants	1	0.5	2	17.3
 suite	hs-oracles	0	0.0	56	0.0
 suite	hs-rhc-corpus	0	0.0	26	56.8
-suite	incremental	160	340.5	225	1692.9
+suite	incremental	160	340.5	227	1856.9
 suite	intinf	5	5.8	9	50.9
 suite	ir	72	78.4	73	82.5
-suite	jit	6	5.2	440	1122.8
+suite	jit	6	5.2	441	1135.8
 suite	kernel	1	3.8	4	18.2
 suite	lang	818	194.1	23145	5845.6
 suite	laws	61	20.8	177	320.2
 suite	laws-compile	36	124.0	48	192.0
 suite	layers	0	0.0	1	116.8
-suite	levels	0	0.0	425	5473.4
-suite	lib	176	393.1	620	7420.7
+suite	levels	0	0.0	427	5515.8
+suite	lib	176	393.1	629	6938.7
 suite	lib-hosts	0	0.0	254	2954.0
 suite	limits	0	0.0	3	27.9
 suite	low-level	20	8.5	28	841.6
-suite	make	3	7.9	13	3659.4
+suite	lsp-oracle	0	0.0	8	839.0
+suite	make	3	7.9	12	2731.7
 suite	matrix	0	0.0	6267	7187.9
 suite	measurement	1	0.1	1	0.1
 suite	native	1887	308.4	1915	907.5
 suite	overloading	154	171.6	155	178.9
-suite	pl	1	0.4	18	607.9
+suite	pl	1	0.4	18	645.7
 suite	platform	2	0.1	3	6.5
 suite	port-divconst	0	0.0	1	0.5
-suite	port-jit	0	0.0	426	1066.0
+suite	port-jit	0	0.0	426	955.3
 suite	portability	0	0.0	18	852.7
 suite	positions	16	36.0	444	667.8
 suite	register	15	31.5	441	1108.0
 suite	repl	1	2.0	5	193.2
 suite	repl-protocol	7	4.4	8	14.9
 suite	reproducible	2	3.3	14	202.1
-suite	runner	11	7.1	13	13.8
+suite	runner	10	5.3	14	24.1
 suite	scale	109	272.0	162	710.0
 suite	scenarios	109	85.2	199	686.4
-suite	scm	3	6.2	56	6892.4
+suite	scm	10	19.2	78	7200.9
 suite	serve	1	1.2	1	1.2
 suite	sizes	0	0.0	3	17.4
 suite	stack	9	9.9	9	9.9
 suite	tags	0	0.0	3	38.8
 suite	terminal	0	0.0	54	23.2
-suite	thunks	2	4.3	26	846.3
-suite	units	1	2.1	426	3024.3
-suite	units-stack	1	2.0	426	2971.7
+suite	thunks	2	4.1	26	341.2
+suite	units	1	2.2	426	2989.7
+suite	units-stack	1	3.1	427	2954.6
 suite	windows	0	0.0	2845	0.0
 # slow PATH CPU: a small test of check out of the base: its CPU, with what it waits for outside the base, is
 # the threshold or more
@@ -288,8 +290,8 @@ slow	ffi/headers/sdl-linux	10.9
 slow	ffi/model/native	24.5
 slow	ffi/runtime	77.7
 slow	ffi/shims/native	7.9
-slow	functors/@generated	175.5
-slow	functors/@regressions	23.2
+slow	functors/@generated-short	35.1
+slow	functors/@regressions	23.8
 slow	heap/gcbench/alloc-test	0.8
 slow	heap/gcbench/h1	0.1
 slow	heap/gcbench/h10	0.3
@@ -501,7 +503,7 @@ slow	hs/meta/braces/tr.seq.from	4.2
 slow	hs/meta/pairs/rename.locals	4.9
 slow	hs/perf/io.appendfile	4.1
 slow	hs/perf/io.readfile.lazy	4.8
-slow	hs/roundtrip/rhc/@generated	123.3
+slow	hs/roundtrip/rhc/@generated-short	12.7
 slow	hs/roundtrip/stub/runner/roundtrip/words.hs	4.0
 slow	hs/selectors/count	32.2
 slow	hs/selectors/generalised	12.1
@@ -591,9 +593,9 @@ slow	hs/units/verify-order	17.0
 slow	hs/units/verify-scopes	9.2
 slow	hs/units/warm	8.8
 slow	hs/units/warm-whole	6.6
-slow	incremental/@mutate	311.1
-slow	incremental/@mutate-v1	105.6
-slow	incremental/@mutate-verify	251.6
+slow	incremental/@mutate-short	49.2
+slow	incremental/@mutate-v1	101.9
+slow	incremental/@mutate-verify-short	39.6
 slow	incremental/@soundness	16.8
 slow	incremental/@soundness-weak	6.6
 slow	incremental/S121	4.0
@@ -661,14 +663,11 @@ slow	intinf/faults	16.2
 slow	intinf/hardening/gmp-free	4.2
 slow	intinf/hardening/runtime	9.0
 slow	ir/hs-nest-eq.mid	4.1
-slow	jit/@boot-all	33.9
-slow	jit/@boot-baseline	37.6
-slow	jit/@boot-compare	1.2
-slow	jit/@boot-compile	30.6
-slow	jit/@boot-deopt	130.7
-slow	jit/@boot-odd	97.9
-slow	jit/@boot-off	111.7
-slow	jit/@boot-opt	30.4
+slow	jit/@boot-all	35.3
+slow	jit/@boot-baseline	38.1
+slow	jit/@boot-compare-jit	1.0
+slow	jit/@boot-compile	26.1
+slow	jit/@boot-opt	29.9
 slow	jit/@every-instruction	1.2
 slow	kernel/connection	4.1
 slow	kernel/notebook-connection	4.5
@@ -803,7 +802,7 @@ slow	laws/STREAM_IO@WideTextIO.StreamIO	0.2
 slow	laws/WORD@Word16	4.1
 slow	layers/static	116.8
 slow	lib/asn1/@bomb-bound	10.4
-slow	lib/asn1/@examples	27.2
+slow	lib/asn1/@examples	28.8
 slow	lib/asn1/@stream-bound	5.2
 slow	lib/asn1/bench	11.1
 slow	lib/asn1/combinators	6.3
@@ -881,14 +880,11 @@ slow	lib/examples/markdown/doc_updater	6.3
 slow	lib/examples/markdown/site_frontmatter	8.2
 slow	lib/examples/plot/math_gallery	17.7
 slow	lib/examples/plot/stats_gallery	12.0
-slow	lib/examples/realinf/cas_numerical_engine	36.7
 slow	lib/examples/realinf/constants_cancellation_and_precision	8.0
-slow	lib/examples/realinf/special_functions_and_complex_plane	168.9
 slow	lib/examples/sgml/sgml_doc_updater	8.8
 slow	lib/examples/sgml/sgml_to_xml_and_pretty	7.8
 slow	lib/examples/sgml/sgml_validate_and_rast	7.4
 slow	lib/examples/sqlite/ledger_and_wal	22.5
-slow	lib/examples/sqlite/query_plan_and_storage_viz	64.4
 slow	lib/examples/sqlite/search_geo_json	21.2
 slow	lib/examples/toml/inspect_and_convert	4.2
 slow	lib/examples/yaml/inspect_and_convert	4.9
@@ -902,11 +898,12 @@ slow	lib/fd/fd	4.8
 slow	lib/fd/props	5.5
 slow	lib/ffi/model/generate	6.3
 slow	lib/finance/@bomb-bound	10.1
-slow	lib/finance/@examples	74.5
+slow	lib/finance/@examples/1of2	31.1
+slow	lib/finance/@examples/2of2	29.2
 slow	lib/finance/bench	13.3
 slow	lib/finance/instruments	8.1
 slow	lib/finance/legal_contracts	6.0
-slow	lib/finance/mc_xva_risk	37.0
+slow	lib/finance/mc_xva_risk	36.2
 slow	lib/finance/money_curves	6.1
 slow	lib/finance/monte_carlo_test	14.7
 slow	lib/finance/pricing_engines	14.6
@@ -914,7 +911,8 @@ slow	lib/finance/props	17.1
 slow	lib/finance/security	11.9
 slow	lib/finance/vol_market	10.9
 slow	lib/finance/vol_surface_test	7.0
-slow	lib/font/@examples	52.1
+slow	lib/font/@examples/1of2	19.7
+slow	lib/font/@examples/2of2	23.7
 slow	lib/font/bidi_linebreak	5.1
 slow	lib/font/book_builtin	10.9
 slow	lib/font/diff_oracles	18.6
@@ -954,7 +952,7 @@ slow	lib/image/layout	5.7
 slow	lib/image/props	7.8
 slow	lib/image/quant	7.2
 slow	lib/image/spaces	7.2
-slow	lib/ini/@examples	26.6
+slow	lib/ini/@examples	29.7
 slow	lib/ini/@stream-bound	6.9
 slow	lib/ini/bench	6.7
 slow	lib/ini/combinators	6.1
@@ -986,7 +984,7 @@ slow	lib/language/haskell/coreruntime	68.4
 slow	lib/language/haskell/coreunits	4.9
 slow	lib/language/haskell/hsiface	6.5
 slow	lib/logic/@bomb-bound	11.2
-slow	lib/logic/@examples	48.5
+slow	lib/logic/@examples	45.4
 slow	lib/logic/bench	12.2
 slow	lib/logic/fol_modal_test	6.5
 slow	lib/logic/groebner_test	8.2
@@ -1009,7 +1007,6 @@ slow	lib/markdown/combinators	10.0
 slow	lib/markdown/emit	8.9
 slow	lib/markdown/extensions	11.0
 slow	lib/markdown/gfm	5.4
-slow	lib/markdown/gfm_figures	61.8
 slow	lib/markdown/props	11.9
 slow	lib/markdown/spec	6.1
 slow	lib/markdown/update	10.7
@@ -1034,7 +1031,10 @@ slow	lib/opentype/security	8.1
 slow	lib/opentype/sfnt_ttc	7.8
 slow	lib/opentype/subset	7.4
 slow	lib/pdf/@bomb-bound	16.7
-slow	lib/pdf/@examples	77.2
+slow	lib/pdf/@examples/1of4	26.2
+slow	lib/pdf/@examples/2of4	21.0
+slow	lib/pdf/@examples/3of4	9.1
+slow	lib/pdf/@examples/4of4	23.6
 slow	lib/pdf/bench	22.7
 slow	lib/pdf/content	6.0
 slow	lib/pdf/cos	4.6
@@ -1049,9 +1049,9 @@ slow	lib/pdf/props	19.4
 slow	lib/pdf/security	16.5
 slow	lib/pdf/validate	18.2
 slow	lib/pdf/xref_objstm	18.1
-slow	lib/plot/@bomb-bound	36.1
-slow	lib/plot/@examples	44.8
-slow	lib/plot/bench	34.5
+slow	lib/plot/@bomb-bound	32.4
+slow	lib/plot/@examples	44.9
+slow	lib/plot/bench	34.1
 slow	lib/plot/contours_stream_ode	16.3
 slow	lib/plot/diff_matplotlib	27.6
 slow	lib/plot/plot3d	18.3
@@ -1076,25 +1076,27 @@ slow	lib/property-instances	10.0
 slow	lib/property-mutants	8.5
 slow	lib/rational/props	7.1
 slow	lib/rational/rational	4.4
-slow	lib/realinf/@bomb-bound	330.1
-slow	lib/realinf/@examples	33.5
-slow	lib/realinf/balls_const	32.0
+slow	lib/realinf/@bomb-bound	28.8
+slow	lib/realinf/@examples	41.4
+slow	lib/realinf/balls_const	26.2
 slow	lib/realinf/bench	10.4
 slow	lib/realinf/elem_series	12.5
-slow	lib/realinf/linalg_calc	40.8
+slow	lib/realinf/linalg_calc	43.4
 slow	lib/realinf/mag_bigfloat	4.8
 slow	lib/realinf/props	17.2
 slow	lib/realinf/realinf_complexinf	26.4
 slow	lib/realinf/regressions	12.1
 slow	lib/realinf/regressions_layer12	9.8
-slow	lib/realinf/security	330.7
+slow	lib/realinf/security	29.7
 slow	lib/realinf/special_part1	11.8
-slow	lib/realinf/special_part2	34.8
+slow	lib/realinf/special_part2	41.7
 slow	lib/realinf/special_part3	13.4
-slow	lib/runner-props	5.8
+slow	lib/runner-props	8.2
 slow	lib/sgml/@bomb-bound	9.7
-slow	lib/sgml/@examples	61.1
-slow	lib/sgml/@stream-bound	46.0
+slow	lib/sgml/@examples/1of3	24.2
+slow	lib/sgml/@examples/2of3	36.9
+slow	lib/sgml/@examples/3of3	17.6
+slow	lib/sgml/@stream-bound	44.9
 slow	lib/sgml/bench	10.0
 slow	lib/sgml/combinators	11.5
 slow	lib/sgml/decl_dtd_suite	11.5
@@ -1103,27 +1105,27 @@ slow	lib/sgml/props	11.8
 slow	lib/sgml/update_suite	10.2
 slow	lib/sgml/websgml_suite	10.7
 slow	lib/simplex/simplex	4.2
-slow	lib/sqlite/@bomb-bound	54.0
-slow	lib/sqlite/@examples	26.0
-slow	lib/sqlite/api	30.9
-slow	lib/sqlite/bench	27.8
+slow	lib/sqlite/@examples	24.8
+slow	lib/sqlite/api	25.8
+slow	lib/sqlite/bench	27.0
 slow	lib/sqlite/btree	25.2
-slow	lib/sqlite/builtins	28.2
-slow	lib/sqlite/ddl_expr	28.8
-slow	lib/sqlite/dml_fk_triggers	47.6
+slow	lib/sqlite/builtins	26.0
+slow	lib/sqlite/ddl_expr	25.7
+slow	lib/sqlite/dml_fk_triggers	24.5
 slow	lib/sqlite/format	5.0
-slow	lib/sqlite/fts5	26.7
+slow	lib/sqlite/fts5	25.4
 slow	lib/sqlite/pager	6.3
-slow	lib/sqlite/planner	24.7
-slow	lib/sqlite/rtree	58.2
-slow	lib/sqlite/sim_faults	42.5
+slow	lib/sqlite/planner	22.2
+slow	lib/sqlite/sim_faults	36.3
 slow	lib/sqlite/sql_parser	6.7
 slow	lib/sqlite/vfs	6.6
-slow	lib/sqlite/vtab	32.0
+slow	lib/sqlite/vtab	24.1
 slow	lib/sqlite/wal	10.8
-slow	lib/sqlite/wal_regressions	24.8
-slow	lib/sqlite/window_cte	24.7
-slow	lib/svg/@examples	81.9
+slow	lib/sqlite/wal_regressions	22.3
+slow	lib/sqlite/window_cte	23.4
+slow	lib/svg/@examples/1of3	27.8
+slow	lib/svg/@examples/2of3	16.3
+slow	lib/svg/@examples/3of3	47.6
 slow	lib/svg/bounds	14.5
 slow	lib/svg/build	16.2
 slow	lib/svg/diff_oracles	39.2
@@ -1132,9 +1134,9 @@ slow	lib/svg/edit	20.8
 slow	lib/svg/path	6.0
 slow	lib/svg/props	23.8
 slow	lib/svg/sanitize	18.8
-slow	lib/svg/static_export	36.4
+slow	lib/svg/static_export	27.5
 slow	lib/svg/style	8.2
-slow	lib/svg/svg_draw	32.1
+slow	lib/svg/svg_draw	28.1
 slow	lib/svg/svgz	13.9
 slow	lib/svg/validate	12.2
 slow	lib/terminal/@examples	11.3
@@ -1184,7 +1186,7 @@ slow	lib/xinclude/@examples	5.8
 slow	lib/xinclude/suite	6.7
 slow	lib/xlink/@examples	4.9
 slow	lib/xlink/suite	6.6
-slow	lib/xml/@examples	24.3
+slow	lib/xml/@examples	25.7
 slow	lib/xml/@stream-bound	10.9
 slow	lib/xml/combinators	6.2
 slow	lib/xml/conformance	5.6
@@ -1225,7 +1227,6 @@ slow	lib/xsd/psvi	16.4
 slow	lib/xsd/structures	17.1
 slow	lib/xsd/upa	19.1
 slow	lib/xslt/@examples	22.8
-slow	lib/xslt/@stream-bound	83.8
 slow	lib/xslt/accumulators	39.8
 slow	lib/xslt/grouping	34.4
 slow	lib/xslt/iterate	32.5
@@ -1236,8 +1237,8 @@ slow	lib/xslt/schema_aware	28.7
 slow	lib/xslt/streaming	24.5
 slow	lib/xslt/templates	29.4
 slow	lib/yaml/@bomb-bound	7.1
-slow	lib/yaml/@examples	31.6
-slow	lib/yaml/@stream-bound	30.0
+slow	lib/yaml/@examples	35.0
+slow	lib/yaml/@stream-bound	33.4
 slow	lib/yaml/bench	8.9
 slow	lib/yaml/combinators	8.8
 slow	lib/yaml/encoding	7.8
@@ -1257,12 +1258,17 @@ slow	low-level/migrate	11.4
 slow	low-level/namespaces	77.3
 slow	low-level/plan-round-trip	58.8
 slow	low-level/virtual-libraries	240.3
+slow	lsp-oracle/walk/cancelled-datatype	120.0
+slow	lsp-oracle/walk/cold	106.4
+slow	lsp-oracle/walk/leaf-add	86.4
+slow	lsp-oracle/walk/leaf-type	83.8
+slow	lsp-oracle/walk/mid-body	81.2
+slow	lsp-oracle/walk/mid-comment-start	110.7
+slow	lsp-oracle/walk/mid-datatype	119.7
+slow	lsp-oracle/walk/mid-syntax	130.7
 slow	make/check-docs-generated	31.6
 slow	make/test-compiler-state	20.6
 slow	make/test-lsp-bench	11.5
-slow	make/test-lsp-oracle-focus	901.6
-slow	make/test-lsp-oracle-store	932.9
-slow	make/test-lsp-oracle-walk	927.6
 slow	make/test-lsp-protocol	411.5
 slow	make/test-lsp-scale	179.8
 slow	native/code/bootstrap	114.0
@@ -1290,7 +1296,7 @@ slow	native/opt/disasm/compiler	7.0
 slow	native/opt/disasm/extra-programs	0.4
 slow	native/opt/images	4.3
 slow	overloading/cache	7.4
-slow	pl/abi/support-abi	47.2
+slow	pl/abi/support-abi	72.7
 slow	pl/ext/ext_chr	59.6
 slow	pl/ext/ext_clp	102.2
 slow	pl/ext/ext_delimited_attvar	50.2
@@ -1301,7 +1307,7 @@ slow	pl/repl/emulator	4.0
 slow	pl/repl/pty	4.6
 slow	pl/repl/transcript	23.1
 slow	pl/unit/compile	13.3
-slow	pl/unit/driver	24.3
+slow	pl/unit/driver	36.6
 slow	pl/unit/modules_expand	6.8
 slow	pl/unit/runtime	14.3
 slow	pl/unit/syntax	4.8
@@ -1345,7 +1351,9 @@ slow	reproducible/whole-copy	12.4
 slow	reproducible/whole-nocache	44.7
 slow	reproducible/whole-warm	26.2
 slow	reproducible/whole-warm-j	14.7
-slow	runner/matrix-controller-faults	4.6
+slow	runner/check-requirements	4.5
+slow	runner/components	5.4
+slow	runner/matrix-controller-faults	5.9
 slow	scale/args/O0lint2	4.8
 slow	scale/args/lint2	5.2
 slow	scale/args/lsp	8.4
@@ -1486,32 +1494,25 @@ slow	scenarios/units/twice/warm/registers	0.4
 slow	scenarios/units/twice/warm/stack	0.4
 slow	scenarios/units/twice/whole/registers	0.7
 slow	scenarios/units/twice/whole/stack	0.6
-slow	scm/abi/support-abi	28.1
-slow	scm/ieee/core_forms	40.7
-slow	scm/ieee/data_types	52.3
-slow	scm/ieee/io_and_syntax	78.5
-slow	scm/ieee/numeric_tower	45.4
+slow	scm/abi/support-abi	32.2
+slow	scm/ieee/core_forms	35.4
+slow	scm/ieee/io_and_syntax@interp	4.6
+slow	scm/ieee/numeric_tower	50.7
 slow	scm/ieee/rejections	9.2
 slow	scm/oracles/smoke/chibi	5.9
 slow	scm/oracles/smoke/required	16.4
-slow	scm/r4rs/core_and_data	42.2
-slow	scm/r4rs/io_interp	57.8
-slow	scm/r4rs/macros_ext	43.0
-slow	scm/r4rs/r4rstest	134.5
-slow	scm/r5rs/control_eval_r5rs	63.6
-slow	scm/r5rs/core_r5rs	63.0
-slow	scm/r5rs/diff_legacy	87.1
+slow	scm/r4rs/core_and_data	40.3
+slow	scm/r4rs/macros_ext	41.0
 slow	scm/r5rs/differential	8.2
-slow	scm/r5rs/io_interp	67.7
-slow	scm/r5rs/macros_r5rs	37.4
-slow	scm/r5rs/r5rstest	115.6
+slow	scm/r5rs/macros_r5rs	41.8
+slow	scm/r5rs/r5rstest@interp	4.2
 slow	scm/r5rs/rejections	17.6
 slow	scm/r6rs/core	4.9
-slow	scm/r6rs/data	154.0
+slow	scm/r6rs/data@short	32.8
 slow	scm/r6rs/differential	476.5
-slow	scm/r6rs/io	107.6
-slow	scm/r6rs/num_bv_uni	117.3
-slow	scm/r6rs/plt_larceny_r6rs	501.2
+slow	scm/r6rs/io@short	24.1
+slow	scm/r6rs/num_bv_uni@short	36.8
+slow	scm/r6rs/plt_larceny_r6rs@interp	44.5
 slow	scm/r6rs/rejections	197.5
 slow	scm/r6rs/vm_equiv_data	4.8
 slow	scm/r6rs/vm_equiv_io	4.7
@@ -1519,25 +1520,24 @@ slow	scm/r6rs/vm_equiv_num_bv_uni	4.8
 slow	scm/r7rs/core	29.2
 slow	scm/r7rs/differential	197.0
 slow	scm/r7rs/differential-chibi	30.4
-slow	scm/r7rs/libs	373.5
-slow	scm/r7rs/r7rs_tests	304.6
-slow	scm/r7rs/rejections	156.8
+slow	scm/r7rs/libs@short	26.6
+slow	scm/r7rs/r7rs_tests@interp	18.7
+slow	scm/r7rs/rejections@short	28.5
 slow	scm/repl/emulator	5.0
 slow	scm/repl/pty	6.4
 slow	scm/repl/transcript	25.6
 slow	scm/srfi/differential	263.2
 slow	scm/srfi/differential-chibi	260.4
-slow	scm/srfi/gating	232.8
-slow	scm/srfi/r6rs	785.6
-slow	scm/srfi/r7rs	345.1
+slow	scm/srfi/gating@short	49.3
+slow	scm/srfi/r6rs@interp	28.0
+slow	scm/srfi/r7rs@interp	5.0
 slow	scm/unit/core	5.2
-slow	scm/unit/driver	371.2
-slow	scm/unit/eval_layer	54.9
+slow	scm/unit/driver@short	19.5
+slow	scm/unit/eval_layer@short	33.0
 slow	scm/unit/expand	21.4
-slow	scm/unit/library_r6rs	126.8
+slow	scm/unit/library_r6rs@short	33.5
 slow	scm/unit/library_r7rs	19.4
 slow	scm/unit/runtime	5.3
-slow	scm/unit/store	674.4
 slow	scm/unit/syntax	5.0
 slow	sizes/native	6.7
 slow	sizes/register	6.6
@@ -1570,30 +1570,30 @@ slow	terminal/runner-display	0.3
 slow	terminal/term-keys	0.1
 slow	terminal/term-resize	0.1
 slow	terminal/term-restore	0.1
-slow	thunks/barrier	12.4
-slow	thunks/caf	58.7
-slow	thunks/cafcycle	17.4
-slow	thunks/cafnary	10.2
-slow	thunks/cast	7.0
-slow	thunks/castin	8.2
-slow	thunks/chain	17.2
-slow	thunks/image	7.3
-slow	thunks/k_nested	208.5
-slow	thunks/k_outlive	109.7
-slow	thunks/k_outlive_int	93.4
-slow	thunks/k_outlive_raise	94.8
-slow	thunks/k_outlive_three	60.4
-slow	thunks/knot	9.5
-slow	thunks/last	10.4
-slow	thunks/leak	10.0
-slow	thunks/loopcatch	8.6
-slow	thunks/nullary_make	8.3
-slow	thunks/outlive_nullary	52.1
-slow	thunks/overtail	7.9
-slow	thunks/reenter	6.7
-slow	thunks/results	8.3
-slow	thunks/share	7.5
-slow	thunks/tailchain	7.5
+slow	thunks/barrier	12.9
+slow	thunks/caf	41.1
+slow	thunks/cafcycle	10.1
+slow	thunks/cafnary	6.1
+slow	thunks/cast	6.4
+slow	thunks/castin	7.3
+slow	thunks/chain	18.4
+slow	thunks/image	8.7
+slow	thunks/k_nested	27.3
+slow	thunks/k_outlive	25.9
+slow	thunks/k_outlive_int	24.1
+slow	thunks/k_outlive_raise	23.7
+slow	thunks/k_outlive_three	20.8
+slow	thunks/knot	11.8
+slow	thunks/last	9.8
+slow	thunks/leak	9.1
+slow	thunks/loopcatch	7.7
+slow	thunks/nullary_make	6.2
+slow	thunks/outlive_nullary	19.5
+slow	thunks/overtail	5.6
+slow	thunks/reenter	8.9
+slow	thunks/results	7.2
+slow	thunks/share	9.6
+slow	thunks/tailchain	8.9
 # fault PATH CPU IDS: a test of check that failed in the catalogued faults IDS
 fault	basis/rune-opt/mono.int32	14.4	G09
 fault	bootstrap/stack	49.6	T03
@@ -2298,7 +2298,6 @@ pair	lang/register-gcbits-stress/rt.restore_world	0.1
 pair	lang/register-escape-nursery0/rt.size_caps	0.0
 pair	lang/register-gcbits-stress/basis.word64_ops	0.0
 pair	lang/register-escape-segfit/rt.deeprec_closure	0.1
-pair	lang/register-gc-low-pause-stress/rt.limit_heap	0.4
 pair	lang/register-gcbits/rt.size_primitives	0.1
 pair	lang/gc-low-pause/rt.save_restore_cross	0.0
 pair	lang/register-verify/rt.size_vector	0.2
@@ -2339,14 +2338,14 @@ pair	lang/register-verify/rt.gc_huge-chunks	1.9
 pair	lang/register-gc-low-pause-cycles/rt.gc_huge-chunks	4.1
 pair	lang/register-escape-interp/rt.size_escape	4.2
 # order PROGRAM CPU: E3's greedy order of the differential checks, first first
-order	rt.equality_interrupt	70.7
+order	rt.equality_interrupt	72.9
 order	mod.dynamic.functor_export	62.6
 order	basis.runeforeign_callbackstatus	43.0
 order	dec.infix_directives	24.0
 order	dec.fun.clauses_astra-function-clause-warnings	22.6
 order	rt.size_caps	49.5
 order	lex.bidi_marks	39.8
-order	basis.windows_codes	71.4
+order	basis.windows_codes	73.2
 order	exp.record_fields	23.4
 order	mod.functor.functions_sets	33.2
 order	exp.let_astra-empty-let	11.3
@@ -2361,11 +2360,11 @@ rotate	basis.time_arithmetic	35.2
 rotate	basis.date_local_before_1970	34.7
 rotate	basis.charvector_long	47.5
 rotate	ty.infer.letpoly_id	24.7
-rotate	rt.fork_image	122.4
+rotate	rt.fork_image	121.9
 rotate	rt.overflow_checked	28.1
 rotate	basis.os.process_status	34.4
 rotate	mod.functor.functions_capture	31.1
-rotate	basis.subprocess	75.1
+rotate	basis.subprocess	79.0
 rotate	dispatch_ofint	36.7
 rotate	dec.fun.clauses_astra-factorial	23.6
 rotate	basis.commandline_args	27.3
@@ -2408,14 +2407,14 @@ rotate	dec.fun.infix_defs	22.3
 rotate	dec.datatype_int-payload-lint	22.7
 rotate	hash_mod	31.5
 rotate	rt.limit_stack-once	60.3
-rotate	rt.gc_huge-chunks	80.8
+rotate	rt.gc_huge-chunks	79.7
 rotate	mod.sharing_runs	25.0
 rotate	rt.div_constant	56.9
-rotate	rt.size_read-short	84.8
+rotate	rt.size_read-short	83.2
 rotate	rt.exn.uncaught_astra-match-list-fn	12.0
 rotate	dec.structure_namespace	23.1
 rotate	mod.strdec.local_basis-name	30.7
-rotate	rt.save_restore_cross	90.4
+rotate	rt.save_restore_cross	91.1
 rotate	basis.socket_loopback	53.5
 rotate	basis.listpair_ops	28.6
 rotate	rt.gc_astra-gc-closures	22.8
@@ -2511,7 +2510,7 @@ rotate	pat.var_binding	22.7
 rotate	dec.fun.clauses_astra-refutable-functions	22.6
 rotate	dec.val_simple	23.9
 rotate	lex.ident_kinds	24.1
-rotate	rt.interrupt_self	69.7
+rotate	rt.interrupt_self	69.9
 rotate	lex.ident_lintmixedoff	27.2
 rotate	basis.os.filesys_unicode	67.6
 rotate	mod.functor.functions_trace	59.8
@@ -2579,7 +2578,7 @@ rotate	exp.fn_lambda	23.1
 rotate	basis.os.path_windows	37.0
 rotate	rt.int64_overflow	29.6
 rotate	exp.infix_astra-comparison	12.2
-rotate	ty.exhaustive_constructors-1000	179.3
+rotate	ty.exhaustive_constructors-1000	51.8
 rotate	rt.exit_status	65.6
 rotate	exp.infix_astra-arithmetic	22.8
 rotate	mod.dynamic_export_order	63.1
@@ -2638,7 +2637,7 @@ rotate	exp.case_int_switch	31.8
 rotate	pat.or_warnings	24.8
 rotate	exp.let_astra-shadowing	24.5
 rotate	rt.gc_stale-header	24.5
-rotate	basis.unix_pipes	73.8
+rotate	basis.unix_pipes	76.8
 rotate	rt.gc_pointer-homes	33.4
 rotate	dec.fun.clauses_astra-datatypes	22.4
 rotate	mod.functor.functions_layout	25.3
@@ -2655,7 +2654,7 @@ rotate	rt.trace_frames	58.8
 rotate	dec.datatype.poly_astra-list-evaluation	23.8
 rotate	dec.datatype.poly_astra-list-warnings	24.0
 rotate	mod.functor.functions_expand	38.4
-rotate	rt.size_escape	257.0
+rotate	rt.size_escape	156.3
 rotate	rt.save_first	56.7
 rotate	basis.real_round	31.9
 rotate	basis.date_calendar	37.1
@@ -2707,7 +2706,7 @@ rotate	dec.valrec_andrec	22.2
 rotate	ty.exhaustive_clean	24.2
 rotate	rt.gc_astra-gc-roots	23.2
 rotate	basis.date_year_of_c	34.6
-rotate	rt.size_read-long	92.9
+rotate	rt.size_read-long	93.5
 rotate	dec.fun.clauses_astra-function-clause-poly-equality	13.3
 rotate	dec.datatype_free-tyvar	27.0
 rotate	ty.overload.default_int64	27.1
@@ -2740,7 +2739,7 @@ rotate	rt.exn.uncaught_astra-zero-div	11.9
 rotate	mod.include_basic	26.8
 rotate	dec.type_abbrev	22.2
 rotate	intinf_fact	29.0
-rotate	rt.save_interrupt	72.0
+rotate	rt.save_interrupt	70.7
 rotate	pat.tuple_destructure	24.9
 rotate	ty.overload.literal_real32	35.8
 rotate	pat.annot_typed	29.5

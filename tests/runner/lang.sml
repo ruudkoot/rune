@@ -401,10 +401,31 @@ struct
                          else if tag = "test-native-stress" orelse tag = "test-native-asan" then ["nightly"] else [])
   (* a way of another machine is not make check's, and one under qemu needs qemu *)
   fun portable (w : way) = #tag w = "test-portability"
+  (* the ways that verify the heap at every collection or collect every
+     101 allocations, and the programs that allocate hundreds of MB on
+     purpose: such a program runs in those ways nightly, and in make check in
+     the others (tests/lang/gc-nightly.txt; the testing-time roadmap's E6) *)
+  val gcWays = ["register-verify", "register-escape-low-pause", "register-escape-compact", "register-gc-throughput",
+                "register-gc-low-pause", "gc-throughput", "gc-low-pause", "register-gc-low-pause-stress",
+                "register-gc-low-pause-cycles", "gc-low-pause-cycles", "register-gc-throughput-compact",
+                "register-gc-low-pause-compact"]
+  val gcNightly =
+    List.mapPartial (fn l => case String.tokens Char.isSpace l of n :: _ => if String.isPrefix "#" n then NONE else SOME n | [] => NONE)
+      (String.fields (fn c => c = #"\n") (let val i = TextIO.openIn "tests/lang/gc-nightly.txt" in TextIO.inputAll i before TextIO.closeIn i end
+                                         handle IO.Io _ => ""))
+  fun isGcWay (w : way) = List.exists (fn n => n = #name w) gcWays
   fun wayTags (w : way) =
     (if List.exists (fn tag => tag = #tag w)
         ["test-portability", "test-stress", "test-register-asan", "test-native-stress", "test-native-asan"]
+        orelse isGcWay w
      then [] else ["check"]) @ [#tag w] @ extraTags (#tag w)
+  (* a program's own tier in a way of gcWays: nightly where it is listed
+     (and the campaign's, the level above make check's, for the testing-time
+     roadmap's M4) *)
+  fun gcTier kind (p : program) =
+    if List.exists (fn n => kind = "lang/" ^ n) gcWays
+    then (if List.exists (fn n => n = #name p) gcNightly then ["nightly", "campaign-only"] else ["check"])
+    else []
   fun wayNeeds (w : way) t =
     if portable w andalso (String.isSubstring "ppc64" (#vm w) orelse String.isSubstring "aarch64" (#vm w))
     then Test.requires ["qemu"] t else t
@@ -490,7 +511,7 @@ struct
      typecheck = SOME "bin/rune --typecheck-only", stackDone = true, components = runeComponents,
      compileTags = ["check"], errorTags = errorTags, typecheckTags = ["check", "test"],
      wayTags = wayTags, needs = needs, wayNeeds = wayNeeds, selected = selectedName, pending = fn _ => NONE,
-     programTags = fn _ => fn _ => []}
+     programTags = gcTier}
 
   fun tests () = tree rune
 end
