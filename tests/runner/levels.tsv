@@ -3,10 +3,11 @@
 # bin/rune-test levels predicts each level's CPU. Written by bin/rune-test levels --write; the lines fault,
 # catch, pair, order and rotate are kept from the file before, their CPU made anew (the catalogued faults,
 # the mutants' cheapest catchers, E3's pairs and order: docs/plans/testing/testing-time.md, D4 and M4).
-# From: the CPU of record of the testing-time roadmap's E1 (the run of 2026-11-30 for check, the nightly
-# medians for nightly), and the run of 2026-12-12 scaled by 1/1.154 for the 1,321 tests the first lacks;
-# for the tests M7 split or made cheaper, its runs of 2026-12-12 scaled so too; 1 small test of check no run
-# measured (runner/levels) is in the base.
+# From, in this machine's units: the testing-time roadmap's E1 (the run of 2026-11-30 for check); the run of
+# 2026-12-12 scaled by 1/1.154 for the 1,321 tests the first lacks; E1's nightly medians, CPU in CI, divided by
+# 0.2026, what the check tier's CPU in CI (check.yml #197, master, 2026-12-12) is of its CPU here; and, scaled by
+# 1/1.154 too, the runs of 2026-12-12 of what M1 and M7 changed. The runner's own small tests no run measured
+# (runner/levels, runner/shards) are in the base.
 budget	11500.0
 threshold	4.0
 # suite NAME, its tests in the base and their CPU, its tests of the level nightly and their CPU
@@ -17,7 +18,7 @@ suite	benchmark-catalogue	17	35.8	17	35.8
 suite	benchmark-controller	4	1.3	5	9.8
 suite	bootstrap	0	0.0	3	167.8
 suite	budgets	48	35.2	55	219.8
-suite	cache-random	0	0.0	2	635.7
+suite	cache-random	0	0.0	2	3137.4
 suite	colour	2	4.8	2	4.8
 suite	compile	819	641.4	3273	1736.1
 suite	compiler	2	5.5	13	85.3
@@ -32,45 +33,45 @@ suite	equality	0	0.0	2	91.2
 suite	errors	663	109.2	1989	233.5
 suite	expectations	11	0.8	11	0.8
 suite	faults	88	80.1	89	84.2
-suite	ffi	8	7.7	49	456.5
+suite	ffi	8	7.7	49	1596.9
 suite	flexrec	53	53.7	53	53.7
 suite	functors	0	0.0	3	248.9
 suite	gc-log	3	4.5	3	4.5
 suite	gmp	2	0.6	2	0.6
 suite	heap	167	30.8	206	441.0
 suite	heap-stack	3	7.2	3	7.2
-suite	hs	4852	3623.4	13995	25725.3
+suite	hs	4851	3621.7	13995	50790.0
 suite	hs-corpus	3	4.8	4	4.8
-suite	hs-corpus-run	50	150.1	508	1116.7
-suite	hs-lazy-ports	0	0.0	48	321.2
+suite	hs-corpus-run	50	150.1	508	3303.2
+suite	hs-lazy-ports	0	0.0	48	1585.1
 suite	hs-mutants	1	0.5	2	17.3
 suite	hs-oracles	0	0.0	56	0.0
-suite	hs-rhc-corpus	0	0.0	26	56.8
+suite	hs-rhc-corpus	0	0.0	26	165.1
 suite	incremental	160	340.5	227	1856.9
 suite	intinf	5	5.8	9	50.9
 suite	ir	72	78.4	73	82.5
 suite	jit	6	5.2	441	1135.8
 suite	kernel	1	3.8	4	18.2
-suite	lang	818	194.1	23145	5845.6
+suite	lang	818	194.1	23145	7693.4
 suite	laws	61	20.8	177	320.2
 suite	laws-compile	36	124.0	48	192.0
 suite	layers	0	0.0	1	116.8
 suite	levels	0	0.0	427	5515.8
 suite	lib	176	393.1	629	6938.7
-suite	lib-hosts	0	0.0	254	2954.0
+suite	lib-hosts	0	0.0	254	14578.7
 suite	limits	0	0.0	3	27.9
 suite	low-level	20	8.5	28	841.6
 suite	lsp-oracle	0	0.0	8	839.0
-suite	make	3	7.9	12	2731.7
-suite	matrix	0	0.0	6267	7187.9
+suite	make	3	7.9	12	3654.1
+suite	matrix	0	0.0	6273	35402.3
 suite	measurement	1	0.1	1	0.1
-suite	native	1887	308.4	1915	907.5
+suite	native	1887	308.4	1915	2455.7
 suite	overloading	154	171.6	155	178.9
 suite	pl	1	0.4	18	645.7
 suite	platform	2	0.1	3	6.5
-suite	port-divconst	0	0.0	1	0.5
-suite	port-jit	0	0.0	426	955.3
-suite	portability	0	0.0	18	852.7
+suite	port-divconst	0	0.0	1	2.5
+suite	port-jit	0	0.0	426	4585.2
+suite	portability	0	0.0	18	4208.4
 suite	positions	16	36.0	444	667.8
 suite	register	15	31.5	441	1108.0
 suite	repl	1	2.0	5	193.2
@@ -423,7 +424,7 @@ slow	hs/core/vm/nest2	4.2
 slow	hs/core/vm/prims-float	33.5
 slow	hs/core/vm/prims-sys	7.2
 slow	hs/core/vm/runtime-unicode	6.8
-slow	hs/desugar/orders/der.show.neg.float_paren	5.2
+slow	hs/desugar/orders/der.show.neg.float_paren	4.9
 slow	hs/generated/@parse	7.2
 slow	hs/generated/@run	27.6
 slow	hs/hslint/accept/sample	13.7
@@ -511,49 +512,50 @@ slow	hs/selectors/lib.complex.realpart_literal	5.6
 slow	hs/selectors/lib.numeric.showsigned_literal	12.0
 slow	hs/selectors/nursery	26.8
 slow	hs/selectors/shapes	29.9
-slow	hs/simplify/budget/share	8.2
-slow	hs/simplify/eta/eta	6.4
-slow	hs/simplify/fuel/cases	20.0
-slow	hs/simplify/fuel/dicts	43.6
-slow	hs/simplify/fuel/io	17.8
-slow	hs/simplify/fuel/local	34.0
-slow	hs/simplify/fuel/monad	16.8
-slow	hs/simplify/objects/nomatch	6.2
-slow	hs/simplify/run/cases	9.3
-slow	hs/simplify/run/cheap	14.6
-slow	hs/simplify/run/cheapnewtype	14.3
-slow	hs/simplify/run/dicts	24.2
-slow	hs/simplify/run/eta	6.7
-slow	hs/simplify/run/etavalue	7.5
-slow	hs/simplify/run/io	7.6
-slow	hs/simplify/run/keepnewtype	12.9
-slow	hs/simplify/run/lazy	8.6
-slow	hs/simplify/run/literals	18.8
-slow	hs/simplify/run/local	15.5
-slow	hs/simplify/run/monad	9.2
-slow	hs/simplify/run/newtypes	9.9
-slow	hs/simplify/run/nomatch	18.3
-slow	hs/simplify/run/polyrec	12.1
-slow	hs/simplify/run/sestoft-arity	6.6
-slow	hs/simplify/run/sestoft-bottom	6.6
-slow	hs/simplify/run/sestoft-eq	7.8
-slow	hs/simplify/run/sestoft-guards	7.9
-slow	hs/simplify/run/sestoft-lazy	6.2
-slow	hs/simplify/run/sestoft-nk	7.4
-slow	hs/simplify/run/sestoft-refuted	7.5
-slow	hs/simplify/run/share	18.6
-slow	hs/simplify/run/strict_lazy	14.8
-slow	hs/simplify/run/strict_order	8.9
-slow	hs/simplify/sestoft/sestoft-arity	5.5
-slow	hs/simplify/sestoft/sestoft-bottom	5.2
-slow	hs/simplify/sestoft/sestoft-eq	5.9
-slow	hs/simplify/sestoft/sestoft-guards	5.1
-slow	hs/simplify/sestoft/sestoft-lazy	5.8
-slow	hs/simplify/sestoft/sestoft-nk	5.3
-slow	hs/simplify/sestoft/sestoft-refuted	6.1
+slow	hs/simplify/budget/share	10.3
+slow	hs/simplify/dump/dicts	4.4
+slow	hs/simplify/eta/eta	5.6
+slow	hs/simplify/fuel/cases	21.7
+slow	hs/simplify/fuel/dicts	44.2
+slow	hs/simplify/fuel/io	17.0
+slow	hs/simplify/fuel/local	37.6
+slow	hs/simplify/fuel/monad	19.6
+slow	hs/simplify/objects/nomatch	6.7
+slow	hs/simplify/run/cases	10.7
+slow	hs/simplify/run/cheap	13.5
+slow	hs/simplify/run/cheapnewtype	13.4
+slow	hs/simplify/run/dicts	27.2
+slow	hs/simplify/run/eta	7.1
+slow	hs/simplify/run/etavalue	8.3
+slow	hs/simplify/run/io	7.4
+slow	hs/simplify/run/keepnewtype	13.8
+slow	hs/simplify/run/lazy	9.0
+slow	hs/simplify/run/literals	22.8
+slow	hs/simplify/run/local	17.9
+slow	hs/simplify/run/monad	10.0
+slow	hs/simplify/run/newtypes	10.8
+slow	hs/simplify/run/nomatch	17.3
+slow	hs/simplify/run/polyrec	12.7
+slow	hs/simplify/run/sestoft-arity	8.0
+slow	hs/simplify/run/sestoft-bottom	7.3
+slow	hs/simplify/run/sestoft-eq	9.3
+slow	hs/simplify/run/sestoft-guards	8.8
+slow	hs/simplify/run/sestoft-lazy	7.4
+slow	hs/simplify/run/sestoft-nk	8.4
+slow	hs/simplify/run/sestoft-refuted	8.3
+slow	hs/simplify/run/share	16.4
+slow	hs/simplify/run/strict_lazy	16.6
+slow	hs/simplify/run/strict_order	9.4
+slow	hs/simplify/sestoft/sestoft-arity	7.5
+slow	hs/simplify/sestoft/sestoft-bottom	5.9
+slow	hs/simplify/sestoft/sestoft-eq	6.8
+slow	hs/simplify/sestoft/sestoft-guards	6.4
+slow	hs/simplify/sestoft/sestoft-lazy	5.4
+slow	hs/simplify/sestoft/sestoft-nk	6.3
+slow	hs/simplify/sestoft/sestoft-refuted	4.6
 slow	hs/snapshot/accept/sample	20.6
 slow	hs/snapshot/errors/sample	49.2
-slow	hs/snapshot/lang/sample	114.1
+slow	hs/snapshot/lang/sample	112.3
 slow	hs/syntax/mutants	27.3
 slow	hs/units/concurrent	12.1
 slow	hs/units/configs	45.7
@@ -2110,8 +2112,8 @@ fault	terminal/repl-prompt	0.4	T03
 fault	terminal/repl-quiet	0.5	T03
 # catch PATH CPU IDS: the cheapest test of check that killed the mutants IDS the rest does not
 catch	hs/iface/fingerprints/default	5.0	HU12
-catch	hs/simplify/budget/share	8.2	HS01
-catch	hs/simplify/run/strict_order	8.9	HW01
+catch	hs/simplify/budget/share	10.3	HS01
+catch	hs/simplify/run/strict_order	9.4	HW01
 catch	hs/units/holes/a-fixity	14.8	HU19
 catch	hs/units/holes/a-shadow	14.3	HU18
 catch	hs/units/holes/fresh-names	10.5	HU16

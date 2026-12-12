@@ -326,7 +326,7 @@ keep these invariants:
   catalogued fault, and differential checks as its budget leaves. At a
   campaign's close, before it merges, run `make check-campaign`, the level
   campaign (every test of the tags `check` and `nightly` but the hosts' and
-  `measure`; about 2 h here), and the hosts' tests, `bin/rune-test run
+  `measure`; about 2.5 h here), and the hosts' tests, `bin/rune-test run
   --level nightly '!tag:campaign'`. The levels hold the tests of the old
   recipe's steps (`test`, `bootstrap`,
   `test-doc`, `test-lib`, `test-all`, `test-basis`, `test-opt`, `test-ir`,
