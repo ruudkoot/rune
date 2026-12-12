@@ -13,9 +13,10 @@
 
    The limits are on a test's CPU, user and system together (D10): a test
    of the level `check` of 10 s or more says why, with a tag `slow:REASON`;
-   no test of `check` takes 60 s or more; and a test of 300 s or more is
-   in no level but `nightly`. They are reported and fail nothing, since a
-   test's CPU depends on the machine and its load.
+   no test of `check` takes 60 s or more; no test of `quick` takes 5 s or
+   more (D1: the tier is a smoke test of under a minute); and a test of
+   300 s or more is in no level but `nightly`. They are reported and fail
+   nothing, since a test's CPU depends on the machine and its load.
 
    Area: Running tests *)
 signature COSTS =
@@ -120,6 +121,7 @@ sig
   datatype breach =
       Night        (* 300 s or more, in a level besides `nightly` *)
     | Most         (* 60 s or more, in `check` *)
+    | Quick        (* 5 s or more, in `quick` *)
     | Unexplained  (* 10 s or more, in `check`, without a reason *)
     | Unknown      (* 10 s or more, its levels not known *)
 
@@ -128,7 +130,9 @@ sig
      A test whose tags are not known is `Unknown` from the least of the
      limits on.
 
-     Example: `breach {path = "a", verdict = "PASS", wall = 70.0, cpu = 70.0, suite = "a", tags = SOME ["check", "slow:it must"], after = []} = SOME Most` *)
+     Example: `breach {path = "a", verdict = "PASS", wall = 70.0, cpu = 70.0, suite = "a", tags = SOME ["check", "slow:it must"], after = []} = SOME Most`
+
+     Example: `breach {path = "a", verdict = "PASS", wall = 6.0, cpu = 6.0, suite = "a", tags = SOME ["check", "quick"], after = []} = SOME Quick` *)
   val breach : test -> breach option
 
   (* ---- The reports *)

@@ -335,7 +335,8 @@ keep these invariants:
   a change since `HEAD` touched (`tests/runner/components.tsv`, and the
   components whose build files reach it; `--component NAME` those of one),
   `make quick` the tier `quick` (`tests/lang` in its
-  first way, the libraries, `tests/doc`; under a minute), and a filter any
+  first way, a smoke test of each library, `tests/doc`; under a minute, no
+  test of 5 s or more), and a filter any
   test (`bin/rune-test list` names them). A profile adds what a kind of
   change also needs beyond `make check`: `bin/rune-test run --profile vm`
   (`runtime/register` and the VMs: the sanitizers, stress, Windows,

@@ -179,7 +179,7 @@ A tier or a profile is a tag (`--tier T`, `--profile P`):
 
 | Tag | What it selects |
 |---|---|
-| `quick` | `tests/lang` and `tests/errors` compiled by `bin/rune-stack` and run on `bin/runevm-stack`, the libraries' suites, the documentation generator's, the canaries, and every test that failed last time or whose verdict has changed between runs (the history; `--informed` adds those to any selection): under a minute (`make quick`) |
+| `quick` | a smoke test of under a minute (*The tier quick* below; `make quick`): `tests/lang` and `tests/errors` compiled by `bin/rune-stack` and run on `bin/runevm-stack`, each library's cheapest suite, a sample of rhc's programs, the documentation generator's tests, the canaries, and every test that failed last time or whose verdict has changed between runs (the history; `--informed` adds those to any selection) |
 | `check` | all of `make check` |
 | `test`, `test-heap`, `test-gc`, `test-all`, `test-native`, `test-register`, `test-register-jit` | the ways of `tests/lang` of that make target |
 | `vm` | `make test-register-asan`, `test-stress`, `test-windows` and `test-portability`, for a change to `runtime/register` or the VMs |
@@ -196,6 +196,42 @@ A tier or a profile is a tag (`--tier T`, `--profile P`):
 
 The profiles `vm` and `library` hold what `make check` does not run; the
 others are parts of it, to run alone while iterating.
+
+#### The tier quick
+
+`quick` is for while editing, any time: a smoke test that promises
+nothing more, under a minute of wall on a quiet machine of 16 processors,
+about 900 s of CPU in all (the testing-time roadmap's D1 and D10). So a
+test of `quick` takes under 5 s of CPU (`bin/rune-test slow` reports one
+that takes more), and every test of `quick` is in `check`, which runs
+everything `quick` leaves out. It holds:
+
+* `tests/lang` and `tests/errors` compiled by `bin/rune-stack` and run on
+  `bin/runevm-stack` (`compile/stack/*`, `errors/stack/*`, `lang/test/*`),
+  but `lang/test/rt.size_escape`, 9 s (`tests/runner/lang.sml`,
+  `notQuick`);
+* each library's smoke test, the cheapest of its suites, named in
+  `tests/lib/quick.txt` with its CPU (`expectations/lib-quick` checks
+  that each line names a test of `lib`, and no second of one library); a
+  library whose cheapest suite took 5 s or more has none, and its suites,
+  `@check`, `@examples`, bounds and example projects are `check`'s;
+* rhc's programs in the sample of the lead's ruling 47 (one in
+  `HsLang.sampleOneIn`, the same as `check`'s samples): their register
+  way and compile and the refused ones (*rhc's tests* below; their round
+  trips are `check`'s), and the runner's own checks of rhc's machinery
+  under 5 s;
+* the documentation generator's tests but `doc/figures-lifecycle` (210 s),
+  the conformance tables' audits, the canaries and the runner's fault
+  checks under 5 s.
+
+The history adds the tests that failed last time. In `make quick` of
+2026-12-12 at `-j 12`, the tier was 3,663 tests, 9,714 s of CPU and
+1,195 s of wall before this rule (load 13 to 30), and 1,297 tests, 807 s
+of CPU and 136 s of wall with it (load 11 to 22, a history of passing
+tests): `tests/lang`'s compiles 351 s, rhc's tests 162 s, the libraries'
+165 s, `tests/errors` 44 s and the documentation's 38 s. A library's
+smoke test compiles the library, 3 to 7 s of CPU by the load, and `slow`
+lists those of 5 s or more.
 
 A test of `make check` takes at most a minute of CPU, and one over ten
 seconds has a reason to; a test of more runs at night
@@ -271,7 +307,7 @@ in `tests/runner/*.sml` (`Components.tag ["rhc"]`; the make targets of
 `bin/rune-test components` prints the paths and tests of each component
 and a line `FAIL` for each path no line or two lines match, each line no
 path matches, each test that names no component and each that names one
-the map does not have; `runner/components` (tier `quick`) fails on any.
+the map does not have; `runner/components` (tier `check`) fails on any.
 
 `--component NAME[,NAME]` keeps the tests of those components
 (`bin/rune-test list --component rhc`). `--changed [REV]` keeps the tests a
@@ -421,6 +457,7 @@ test's CPU (user and system):
 |---|---|
 | 10 s in `check` | a test of the tier `check` of 10 s or more that does not say why |
 | 60 s in `check` | a test of the tier `check` of 60 s or more, whatever its reason |
+| 5 s in `quick` | a test of the tier `quick` of 5 s or more (*The tier quick*, below) |
 | 300 s outside the nightly | a test of 300 s or more tagged `check` or `quick` |
 
 Each test that breaks one is listed once, under the gravest, with its CPU,
@@ -746,7 +783,7 @@ directory (`hs/units/*`, `hs/hslint/faults`'s units), or unsets
   measured time), when all its jobs are `nightly`, in every family;
   `hs/errors/register/NAME` is `check` and `hs/errors/typecheck/NAME`
   `nightly`; `hs/accept/NAME` is `check`. The register way and the refused
-  programs are also `quick`. The families that repeat a program
+  programs of the sample below (ruling 47's) are also `quick`. The families that repeat a program
   (`hs/desugar/orders`, `hs/meta`'s relations, `hs/roundtrip/rhc`,
   `hs/interp-vm`, and the shards of `hs/snapshot` and `hs/hslint`) run in
   `check` a fixed sample, one program in `HsLang.sampleOneIn` (16), those
@@ -795,8 +832,8 @@ directory (`hs/units/*`, `hs/hslint/faults`'s units), or unsets
 **Round trips** (the roadmap's D28; `tests/runner/hsroundtrip.sml`). On every
 file of `tests/hs/lang`, `tests/hs/accept` and `tests/hs/roundtrip`
 (`hs/roundtrip/rhc/PATH`, from `tests/hs`, with the explicit print's two tests,
-`nightly`, and in `check` (and `quick`) the sample of ruling 47 by the file's
-base name; `hs/roundtrip/rhc-printers/PATH` with the implicit and exact
+`nightly`, and in `check` the sample of ruling 47 by the file's base
+name; `hs/roundtrip/rhc-printers/PATH` with the implicit and exact
 prints', `nightly`):
 
 * the **tree test:** the file printed with explicit braces parses to the

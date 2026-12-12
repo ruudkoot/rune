@@ -25,7 +25,7 @@ What each means is on [`COSTS`](../sig/COSTS.md); the types are this structure's
 
 |  | Member | Is |
 | --- | --- | --- |
-| datatype | [`breach`](../sig/COSTS.md#type-breach) | `Night` &#124; `Most` &#124; `Unexplained` &#124; `Unknown` |
+| datatype | [`breach`](../sig/COSTS.md#type-breach) | `Night` &#124; `Most` &#124; `Quick` &#124; `Unexplained` &#124; `Unknown` |
 | type | [`event`](../sig/COSTS.md#type-event) | `{cpu : real, path : string, suite : string option, tags : string list option, verdict : string, wall : real}` |
 | type | [`test`](../sig/COSTS.md#type-test) | `{after : string list, cpu : real, path : string, suite : string, tags : string list option, verdict : string, wall : real}` |
 | type | [`total`](../sig/COSTS.md#type-total) | `{cpu : real, name : string, tests : int, wall : real}` |

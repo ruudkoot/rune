@@ -2484,10 +2484,10 @@ struct
          (check (Test.tag "quick" (job ("conformance-audit", ["scm-conformance-audit", "--strict"], 128, 60)))
           :: Test.describe "unit"
             (List.map check
-            [Test.tag "quick" (job ("syntax", ["scm-unit", "syntax"], 512, 120)),
-             Test.tag "quick" (job ("expand", ["scm-unit", "expand"], 512, 120)),
-             Test.tag "quick" (job ("core", ["scm-unit", "core"], 512, 120)),
-             Test.tag "quick" (job ("runtime", ["scm-unit", "runtime"], 512, 180)),
+            [job ("syntax", ["scm-unit", "syntax"], 512, 120),
+             job ("expand", ["scm-unit", "expand"], 512, 120),
+             job ("core", ["scm-unit", "core"], 512, 120),
+             job ("runtime", ["scm-unit", "runtime"], 512, 180),
              job ("lower", ["scm-unit", "lower"], 1024, 540),
              job ("driver@short", ["scm-unit", "driver@short"], 1024, 600),
              job ("eval_layer@short", ["scm-unit", "eval_layer@short"], 512, 240),

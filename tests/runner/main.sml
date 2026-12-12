@@ -207,7 +207,9 @@ struct
      the way it names: tests/lang/gc-nightly.txt those of tests/lang
      (tests/runner/lang.sml), tests/lang/levels-nightly.txt those of
      tests/lang and tests/perf in levels, units or units-stack, compiles or
-     nightly (tests/runner/oracles.sml) *)
+     nightly (tests/runner/oracles.sml); and tests/lib/quick.txt, the
+     tier quick's smoke test of each library, tests of lib, one a library
+     (tests/runner/tools.sml) *)
   fun listed (name, file, components, stale) =
     Test.tag "check"
       (Components.tag components
@@ -228,10 +230,25 @@ struct
                          then SOME ("not a program of tests/lang or tests/perf: " ^ n)
                          else NONE)
                       Oracles.heavy)
+  val libQuick =
+    listed ("lib-quick", "tests/lib/quick.txt", ["build"], fn () =>
+      let
+        val paths = List.map #path (Test.leaves Tools.tree)
+        fun library n = case String.tokens (fn c => c = #"/") n of
+                          [_] => n
+                        | ps => String.concatWith "/" (List.take (ps, length ps - 1))
+        fun second (n, (seen, bad)) =
+          if List.exists (fn l => l = library n) seen then (seen, bad @ ["a second test of " ^ library n ^ ": " ^ n])
+          else (library n :: seen, bad)
+      in
+        List.mapPartial (fn n => if List.exists (fn p => p = "lib/" ^ n) paths then NONE else SOME ("not a test of lib: " ^ n))
+                        Tools.libQuick
+        @ #2 (List.foldl second ([], []) Tools.libQuick)
+      end)
 
   val expected =
     Test.describe "expectations"
-      [gcNightly, levelsNightly,
+      [gcNightly, levelsNightly, libQuick,
        expectations ("opt-skip", "tests/opt-skip.txt", ["lang"], SOME Lang.langPrograms),
        expectations ("basis-deviations", "tests/basis/deviations.txt", ["basis"], NONE),
        expectations ("windows-skip", "tests/windows-skip.txt", ["windows", "lang"], SOME Lang.langPrograms),
@@ -241,16 +258,16 @@ struct
        expectations ("lib-deviations", "tests/lib/deviations.txt", ["hosts"], NONE),
        expectations ("quarantine", "tests/runner/quarantine.txt", ["build"], NONE)]
 
-  val matrixFaults = Test.tag "check" (Test.tag "quick" (Components.tag ["basis", "hosts"]
-      (Test.requires ["grep-pcre"] (Test.describe "runner" [LibHosts.job ("matrix-controller-faults", ["matrix-controller-faults"], [], 300)]))))
+  val matrixFaults = Test.tag "check" (Components.tag ["basis", "hosts"]
+      (Test.requires ["grep-pcre"] (Test.describe "runner" [LibHosts.job ("matrix-controller-faults", ["matrix-controller-faults"], [], 300)])))
   val checkRequirements = List.foldl (fn (tag, tree) => Test.tag tag tree)
     (Test.describe "runner" [LibHosts.job ("check-requirements", ["check-requirements"], [], 300)])
     ["check", "quick", "component:build"]
   (* the map of the tree's paths to components holds: every path git
      tracks in one, every test in one it names (docs/testing.md,
      Components) *)
-  val componentsCheck = Test.tag "check" (Test.tag "quick" (Components.tag ["build", "runner"]
-    (Test.describe "runner" [LibHosts.job ("components", ["components"], [], 1500)])))
+  val componentsCheck = Test.tag "check" (Components.tag ["build", "runner"]
+    (Test.describe "runner" [LibHosts.job ("components", ["components"], [], 1500)]))
   (* built when asked, not when the runner starts: a command of a job
      (bin/rune-test hs-roundtrip-one ...) needs none of it *)
   fun tests () =

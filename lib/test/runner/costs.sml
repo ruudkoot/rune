@@ -238,12 +238,14 @@ struct
     end
 
   (* ---- The limits (D10), in seconds of CPU: a test of `level` of
-     `reasoned` or more says why, none of `most` or more is of `level`, and
-     one of `night` or more is of no level of `day` *)
-  datatype breach = Night | Most | Unexplained | Unknown
+     `reasoned` or more says why, none of `most` or more is of `level`,
+     none of `smoke` or more is of the tier quick (D1: under a minute in
+     all), and one of `night` or more is of no level of `day` *)
+  datatype breach = Night | Most | Quick | Unexplained | Unknown
   val level = "check"
   val reasoned = 10.0
   val most = 60.0
+  val smoke = 5.0
   val night = 300.0
   val day = ["quick", "check"]
   (* the levels a report names *)
@@ -257,6 +259,7 @@ struct
     | SOME tags =>
         if cpu >= night andalso List.exists (fn d => has (tags, d)) day then SOME Night
         else if cpu >= most andalso has (tags, level) then SOME Most
+        else if cpu >= smoke andalso has (tags, "quick") then SOME Quick
         else if cpu >= reasoned andalso has (tags, level) andalso not (isSome (reason tags)) then SOME Unexplained
         else NONE
 
@@ -361,10 +364,12 @@ struct
 
   fun describe Night = "300 s or more of CPU, in a level besides nightly"
     | describe Most = "60 s or more of CPU, in check"
+    | describe Quick = "5 s or more of CPU, in quick"
     | describe Unexplained = "10 s or more of CPU, in check, without a reason"
     | describe Unknown = "10 s or more of CPU, its levels unknown (not in today's inventory)"
   fun word Night = "night"
     | word Most = "most"
+    | word Quick = "quick"
     | word Unexplained = "unexplained"
     | word Unknown = "unknown"
 
@@ -379,7 +384,7 @@ struct
                       ListSort.sort byCost (List.filter (fn t : test => #cpu t >= s) tests))]
         | NONE =>
             List.map (fn b => (word b, describe b, ListSort.sort byCost (List.filter (fn t => breach t = SOME b) tests)))
-                     [Night, Most, Unexplained, Unknown]
+                     [Night, Most, Quick, Unexplained, Unknown]
       fun levelsOf (t : test) = case #tags t of
                                   NONE => "?"
                                 | SOME tags => String.concatWith "," (List.filter (fn l => has (tags, l)) levels)

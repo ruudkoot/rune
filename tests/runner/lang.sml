@@ -395,7 +395,7 @@ struct
      | _ => ["compiler"])
   (* a host's compiler needs the host's build *)
   fun needs compiler t = if List.exists (fn h => h = compiler) hosts then Test.requires [compiler] t else t
-  fun extraTags tag = (if tag = "test" then ["quick"] else []) @ (if tag = "test-heap" then ["layout"] else [])
+  fun extraTags tag = (if tag = "test-heap" then ["layout"] else [])
                       @ (if tag = "test-portability" then ["portability", "vm", "nightly"]
                          else if tag = "test-stress" orelse tag = "test-register-asan" then ["vm", "nightly"]
                          else if tag = "test-native-stress" orelse tag = "test-native-asan" then ["nightly"] else [])
@@ -434,7 +434,15 @@ struct
     ["check", tag]
     @ (if c = stackCompiler then ["test-stress", "test-native-stress", "test-native-asan", "nightly", "vm"]
        else if c = "register" then ["test-stress", "test-register-asan", "nightly", "vm"] else [])
-    @ extraTags tag
+    @ extraTags tag @ (if tag = "test" then ["quick"] else [])
+
+  (* the tier quick (docs/testing.md, The tier quick): the stack way's run
+     of each program but these, over quick's 5 s of CPU a test
+     (rt.size_escape, 9.1 s in make quick of 2026-12-12) *)
+  val notQuick = ["rt.size_escape"]
+  fun programTiers kind (p : program) =
+    gcTier kind p
+    @ (if kind = "lang/test" andalso not (List.exists (fn n => n = #name p) notQuick) then ["quick"] else [])
 
   (* the jobs of a suite: `compile/COMPILER/NAME`, `errors/COMPILER/NAME`,
      `lang/WAY/NAME`, with `errors/typecheck/NAME` and `lang/typecheck/NAME`
@@ -511,7 +519,7 @@ struct
      typecheck = SOME "bin/rune --typecheck-only", stackDone = true, components = runeComponents,
      compileTags = ["check"], errorTags = errorTags, typecheckTags = ["check", "test"],
      wayTags = wayTags, needs = needs, wayNeeds = wayNeeds, selected = selectedName, pending = fn _ => NONE,
-     programTags = gcTier}
+     programTags = programTiers}
 
   fun tests () = tree rune
 end

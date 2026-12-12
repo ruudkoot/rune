@@ -405,6 +405,11 @@ struct
                                                    andalso b (400.0, SOME ["quick"]) = SOME Costs.Night);
          Expect.that ("at night it may", b (900.0, SOME ["nightly"]) = NONE);
          Expect.that ("60 s in check, with a reason or not", b (60.0, SOME ["check", "slow:why"]) = SOME Costs.Most);
+         Expect.that ("5 s in quick", b (5.0, SOME ["check", "quick"]) = SOME Costs.Quick
+                                     andalso b (4.9, SOME ["check", "quick"]) = NONE
+                                     andalso b (5.0, SOME ["check"]) = NONE);
+         Expect.that ("quick before an unexplained check", b (30.0, SOME ["check", "quick"]) = SOME Costs.Quick
+                                                           andalso b (60.0, SOME ["check", "quick"]) = SOME Costs.Most);
          Expect.that ("10 s in check says why", b (10.0, SOME ["check"]) = SOME Costs.Unexplained
                                                 andalso b (59.0, SOME ["check", "slow:why"]) = NONE);
          Expect.that ("below the limits", b (9.9, SOME ["check"]) = NONE andalso b (9.9, NONE) = NONE);

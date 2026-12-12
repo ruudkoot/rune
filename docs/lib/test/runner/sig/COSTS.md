@@ -36,9 +36,10 @@ tests a test waits for are always the inventory's.
 
 The limits are on a test's CPU, user and system together (D10): a test
 of the level `check` of 10 s or more says why, with a tag `slow:REASON`;
-no test of `check` takes 60 s or more; and a test of 300 s or more is
-in no level but `nightly`. They are reported and fail nothing, since a
-test's CPU depends on the machine and its load.
+no test of `check` takes 60 s or more; no test of `quick` takes 5 s or
+more (D1: the tier is a smoke test of under a minute); and a test of
+300 s or more is in no level but `nightly`. They are reported and fail
+nothing, since a test's CPU depends on the machine and its load.
 
 ## Contents
 
@@ -68,6 +69,7 @@ sig
   datatype <a href="#type-breach">breach</a> =
       <a href="#con-night">Night</a>
     | <a href="#con-most">Most</a>
+    | <a href="#con-quick">Quick</a>
     | <a href="#con-unexplained">Unexplained</a>
     | <a href="#con-unknown">Unknown</a>
   val <a href="#val-breach">breach</a> : test -&gt; breach option
@@ -284,6 +286,7 @@ wanted. A test waits only for the tests of `tests`.
 datatype breach =
     Night
   | Most
+  | Quick
   | Unexplained
   | Unknown
 ```
@@ -294,6 +297,7 @@ A limit that a test breaks.
 | --- | --- | --- |
 | <a name="con-night"></a>`Night` |  | 300 s or more, in a level besides `nightly` |
 | <a name="con-most"></a>`Most` |  | 60 s or more, in `check` |
+| <a name="con-quick"></a>`Quick` |  | 5 s or more, in `quick` |
 | <a name="con-unexplained"></a>`Unexplained` |  | 10 s or more, in `check`, without a reason |
 | <a name="con-unknown"></a>`Unknown` |  | 10 s or more, its levels not known |
 
@@ -309,6 +313,8 @@ A test whose tags are not known is [`Unknown`](#con-unknown) from the least of t
 limits on.
 
 **Example** `breach {path = "a", verdict = "PASS", wall = 70.0, cpu = 70.0, suite = "a", tags = SOME ["check", "slow:it must"], after = []} = SOME Most`
+
+**Example** `breach {path = "a", verdict = "PASS", wall = 6.0, cpu = 6.0, suite = "a", tags = SOME ["check", "quick"], after = []} = SOME Quick`
 
 ## The reports
 

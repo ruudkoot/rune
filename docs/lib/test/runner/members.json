@@ -111,7 +111,7 @@
    ]
   },
   "COSTS": {
-   "doc": "What a run cost, and which of its tests are slow\n(docs/plans/testing/testing-time.md, M2 and D10; docs/testing.md, What a\nrun cost): from the events a run writes, its CPU and wall per suite,\nper component and per tag, its critical path, and the tests whose CPU\nbreaks a limit.\n\nA run's events, the file events.jsonl in its directory, are a line of\nJSON for each test that ended: its path, its verdict, its times, and\nits suite and tags (`Report.test`). The\nevents of a run made before they carried a suite and tags have neither,\nand the inventory of today gives them, for the tests it still has. The\ntests a test waits for are always the inventory's.\n\nThe limits are on a test's CPU, user and system together (D10): a test\nof the level `check` of 10 s or more says why, with a tag `slow:REASON`;\nno test of `check` takes 60 s or more; and a test of 300 s or more is\nin no level but `nightly`. They are reported and fail nothing, since a\ntest's CPU depends on the machine and its load.\n\n",
+   "doc": "What a run cost, and which of its tests are slow\n(docs/plans/testing/testing-time.md, M2 and D10; docs/testing.md, What a\nrun cost): from the events a run writes, its CPU and wall per suite,\nper component and per tag, its critical path, and the tests whose CPU\nbreaks a limit.\n\nA run's events, the file events.jsonl in its directory, are a line of\nJSON for each test that ended: its path, its verdict, its times, and\nits suite and tags (`Report.test`). The\nevents of a run made before they carried a suite and tags have neither,\nand the inventory of today gives them, for the tests it still has. The\ntests a test waits for are always the inventory's.\n\nThe limits are on a test's CPU, user and system together (D10): a test\nof the level `check` of 10 s or more says why, with a tag `slow:REASON`;\nno test of `check` takes 60 s or more; no test of `quick` takes 5 s or\nmore (D1: the tier is a smoke test of under a minute); and a test of\n300 s or more is in no level but `nightly`. They are reported and fail\nnothing, since a test's CPU depends on the machine and its load.\n\n",
    "page": "sig/COSTS.md",
    "members": [
     {
@@ -201,7 +201,7 @@
     {
      "kind": "datatype",
      "name": "breach",
-     "spec": "datatype breach =\n    Night\n  | Most\n  | Unexplained\n  | Unknown",
+     "spec": "datatype breach =\n    Night\n  | Most\n  | Quick\n  | Unexplained\n  | Unknown",
      "doc": "A limit that a test breaks.\n\n",
      "page": "sig/COSTS.md#type-breach"
     },
@@ -209,7 +209,7 @@
      "kind": "val",
      "name": "breach",
      "spec": "val breach : test -> breach option",
-     "doc": "`breach t` is the gravest limit that the test `t` breaks, or `NONE`.\n\nA test whose tags are not known is `Unknown` from the least of the\nlimits on.\n\n**Example** `breach {path = \"a\", verdict = \"PASS\", wall = 70.0, cpu = 70.0, suite = \"a\", tags = SOME [\"check\", \"slow:it must\"], after = []} = SOME Most`\n\n",
+     "doc": "`breach t` is the gravest limit that the test `t` breaks, or `NONE`.\n\nA test whose tags are not known is `Unknown` from the least of the\nlimits on.\n\n**Example** `breach {path = \"a\", verdict = \"PASS\", wall = 70.0, cpu = 70.0, suite = \"a\", tags = SOME [\"check\", \"slow:it must\"], after = []} = SOME Most`\n\n**Example** `breach {path = \"a\", verdict = \"PASS\", wall = 6.0, cpu = 6.0, suite = \"a\", tags = SOME [\"check\", \"quick\"], after = []} = SOME Quick`\n\n",
      "page": "sig/COSTS.md#val-breach"
     },
     {

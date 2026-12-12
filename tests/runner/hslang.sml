@@ -80,9 +80,9 @@ struct
       "errors/typecheck" => ["nightly"]
     | "accept" => ["check"]
     | _ =>
-        if String.isPrefix "errors/" kind then ["check", "quick"]
+        if String.isPrefix "errors/" kind then ["check"] @ (if sampled (#name p) then ["quick"] else [])
         else if late (#name p) then ["nightly"]
-        else ["check"] @ (if kind = "lang/register" then ["quick"] else [])
+        else ["check"] @ (if kind = "lang/register" andalso sampled (#name p) then ["quick"] else [])
 
   (* A program's .vmargs, its words (Lang's header): the options of each
      of its runs on a VM, in every family that runs it *)
