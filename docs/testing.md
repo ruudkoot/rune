@@ -182,10 +182,14 @@ seconds has a reason to; a test of more runs at night
 ([plans/testing/testing-time.md](plans/testing/testing-time.md), D10). So a
 test that took more is cheaper now, or split: its cheap part in `check`, the
 whole in `nightly` with the tag `campaign-only` too, which marks what the
-level between the two will hold (the same roadmap's M4). Split so is the
+level between the two will hold (the same roadmap's M4). Split so are the
 language server's oracle on the compiler's own build, whose walk is eight
 parts (`lsp-oracle/walk/*`, `tests/lsp/README.md`) and whose focus and store
-runs are nightly.
+runs are nightly; and the programs of `tests/lang` that
+`tests/lang/gc-nightly.txt` names, which allocate hundreds of MB on purpose,
+in the twelve ways that verify the heap at every collection or collect every
+101 allocations (`tests/runner/lang.sml`, `gcWays`).
+`expectations/gc-nightly` holds the list to programs there are.
 
 `runner/check-requirements` guards the portable tier against native Windows
 requirements, retains the Windows installer's platform selections, and

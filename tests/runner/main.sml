@@ -212,9 +212,25 @@ struct
               end
               handle Expectations.Parse m => SOME ("FAIL", m)} : Run.command Test.tree))
 
+  (* a list of programs that a suite runs nightly names programs there are:
+     tests/lang/gc-nightly.txt those of tests/lang (tests/runner/lang.sml) *)
+  fun listed (name, file, stale) =
+    Test.tag "check"
+      (Test.tag ("covers:" ^ file)
+        (Test.it name
+           {program = "/bin/sh", args = ["sh", "-c", "true"], env = NONE, dir = SOME ".", stdin = NONE,
+            timeout = Time.fromSeconds 60, cap = 0, cpus = 1, memory = 10, pools = [], exclusive = false, after = [],
+            judge = fn _ => case stale () of [] => NONE | bad => SOME ("FAIL", file ^ ": " ^ String.concatWith "\n  " bad)}
+           : Run.command Test.tree))
+  val gcNightly =
+    listed ("gc-nightly", "tests/lang/gc-nightly.txt", fn () =>
+      List.map (fn n => "not a program of tests/lang: " ^ n)
+        (List.filter (fn n => not (List.exists (fn p => p = n) Lang.langPrograms)) Lang.gcNightly))
+
   val expected =
     Test.describe "expectations"
-      [expectations ("opt-skip", "tests/opt-skip.txt", SOME Lang.langPrograms),
+      [gcNightly,
+       expectations ("opt-skip", "tests/opt-skip.txt", SOME Lang.langPrograms),
        expectations ("basis-deviations", "tests/basis/deviations.txt", NONE),
        expectations ("windows-skip", "tests/windows-skip.txt", SOME Lang.langPrograms),
        expectations ("portability-skip", "tests/portability-skip.txt", SOME Lang.langPrograms),
