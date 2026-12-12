@@ -226,8 +226,7 @@ struct
     | ["hs-mutant-tree", id] => SOME (protect (treeCommand id))
     | _ => NONE
 
-  val covers = ["covers:lib/language/haskell/*", "covers:src/rhc/*", "covers:rhc.build", "covers:rhc.plan",
-                "covers:tests/runner/hsmutant*", "covers:tests/runner/compilermutants.sml"]
+  val components = ["component:rhc"]
   fun tree () =
     let
       val ms = List.map #id (selected ())
@@ -246,6 +245,6 @@ struct
                 (job ("good", ["hs-mutants-good"], ["hs-mutants/prepare"], 1500)
                  :: List.map (fn i => job (i, ["hs-mutant", i], ["hs-mutants/good"], 2500)) ms
                  @ [job ("final", ["hs-mutants-final"], List.map (fn i => "hs-mutants/" ^ i) ms, 300)])))
-        covers
+        components
     end
 end

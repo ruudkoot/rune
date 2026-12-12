@@ -3,7 +3,10 @@
 # asks for, and the host SML systems of make hosts, kept in the Actions
 # cache between runs (a fresh build of the hosts takes a few minutes, and
 # SML/NJ 2026.2 longer because it compiles LLVM; the cache key follows
-# scripts/fetch-hosts.sh, so a change of host renews it).
+# scripts/fetch-hosts.sh, so a change of host renews it). The tests run at
+# -j 2, set here so that runs compare (the runner would take the processors
+# less the load it finds at its start), with the runner's history kept
+# between runs, and every run's events and summary are kept for 14 days.
 name: check
 
 on:
@@ -56,12 +59,54 @@ jobs:
       - name: make doctor
         run: make doctor
 
+      # The tools of make check built first, on every processor: JOBS=2 below
+      # is make's -j as well as the runner's.
+      - name: make check-tools
+        run: make check-tools
+
+      # The runner's history, each test's last walls, which orders its jobs,
+      # the longest first (docs/testing.md, Running the tests): kept between
+      # runs of this job on this branch (a branch's first run takes the latest
+      # of any it may read, master's), and saved even when a test fails (not
+      # when the run is cancelled). A cache entry is written once, so each run
+      # saves one of its own.
+      - name: Test history (restore)
+        uses: actions/cache/restore@v4
+        with:
+          path: build/test-history.tsv
+          key: test-history-${{ github.workflow }}-${{ github.job }}-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            test-history-${{ github.workflow }}-${{ github.job }}-${{ github.head_ref || github.ref_name }}-
+            test-history-${{ github.workflow }}-${{ github.job }}-
+
       # The runner starts jobs with SIGPIPE ignored, which every process
       # inherits and a shell cannot undo, so Posix.Signal.pipe/ends-shell
       # (a shell that sends itself SIGPIPE) would exit instead of dying:
-      # the tests run with it back at its default action.
+      # the tests run with it back at its default action. JOBS gives the
+      # runner its -j (Makefile, RUNE_TEST).
       - name: make check
-        run: env --default-signal=PIPE make check
+        run: env --default-signal=PIPE make check JOBS=2
+
+      - name: Test history (save)
+        if: ${{ !cancelled() && hashFiles('build/test-history.tsv') != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: build/test-history.tsv
+          key: test-history-${{ github.workflow }}-${{ github.job }}-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      # Every run's events and summary, failed or not, so that a pull
+      # request's slow tests can be seen after it (docs/testing.md, Running
+      # the tests).
+      - name: Keep the runner's events
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: check-events
+          path: |
+            tests/out/r/*/summary.md
+            tests/out/r/*/events.jsonl
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Optional FFI-disabled build and generator
         run: |

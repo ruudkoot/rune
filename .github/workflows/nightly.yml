@@ -5,7 +5,11 @@
 # configuration of the matrix, the hosts' runs of the libraries, native code
 # under stress. A test whose capability the machine lacks (Windows, here) is
 # skipped with its reason. The runner's summary goes to the job's page, and
-# its JUnit and failures to the artefact.
+# its JUnit and failures to the artefact. The tag measure, the harnesses
+# that measure rather than judge, runs beside it in a job of its own. Both
+# run the tests at -j 2, set here so that runs compare (the runner would
+# take the processors less the load it finds at its start), and keep the
+# runner's history between runs.
 name: nightly
 
 on:
@@ -116,8 +120,30 @@ jobs:
           env --default-signal=PIPE make test-sdl test-win32-sdl-driver \
             test-win32-sdl-contract test-win32-app-sdl JOBS=2
 
+      # The runner's history, each test's last walls, which orders its jobs,
+      # the longest first (docs/testing.md, Running the tests): kept between
+      # runs of this job on this branch (a branch's first run takes the latest
+      # of any it may read, master's), and saved even when a test fails (not
+      # when the run is cancelled). A cache entry is written once, so each run
+      # saves one of its own.
+      - name: Test history (restore)
+        uses: actions/cache/restore@v4
+        with:
+          path: build/test-history.tsv
+          key: test-history-${{ github.workflow }}-${{ github.job }}-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            test-history-${{ github.workflow }}-${{ github.job }}-${{ github.head_ref || github.ref_name }}-
+            test-history-${{ github.workflow }}-${{ github.job }}-
+
       - name: bin/rune-test run --tier nightly
-        run: env --default-signal=PIPE bin/rune-test run --tier nightly
+        run: env --default-signal=PIPE bin/rune-test run -j 2 --tier nightly
+
+      - name: Test history (save)
+        if: ${{ !cancelled() && hashFiles('build/test-history.tsv') != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: build/test-history.tsv
+          key: test-history-${{ github.workflow }}-${{ github.job }}-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Keep the runner's results
         if: always()
@@ -129,5 +155,78 @@ jobs:
             tests/out/r/*/junit.xml
             tests/out/r/*/events.jsonl
             tests/out/r/*/failed
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The tag measure (docs/testing.md, Tiers, profiles and what changed),
+  # which neither check nor nightly holds: the census and perf runs of hs/simplify's corpus
+  # programs and lazy ports (hs/simplify-figures/*, whose judges stay in the
+  # job above) and make test-lsp-scale-times. Alone on a runner of its own,
+  # so that no other test's load moves what it measures, and reported apart:
+  # neither this job's result nor the nightly's hides the other's. The
+  # figures go to the artefact with the runner's results.
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      FFI: "yes"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Packages
+        run: |
+          sudo apt-get update -q
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
+            libgmp-dev libffi-dev pkg-config gcc-multilib cmake g++ python3 gdb lldb dwarfdump valgrind \
+            python3-jupyter-client python3-zmq clang
+
+      - name: Host SML systems (cache)
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/rune-hosts
+          key: rune-hosts-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/fetch-hosts.sh') }}
+
+      - name: make hosts
+        run: make hosts
+
+      - name: make check-tools
+        run: make check-tools
+
+      # The runner's history, each test's last walls, which orders its jobs,
+      # the longest first (docs/testing.md, Running the tests): kept between
+      # runs of this job on this branch (a branch's first run takes the latest
+      # of any it may read, master's), and saved even when a test fails (not
+      # when the run is cancelled). A cache entry is written once, so each run
+      # saves one of its own.
+      - name: Test history (restore)
+        uses: actions/cache/restore@v4
+        with:
+          path: build/test-history.tsv
+          key: test-history-${{ github.workflow }}-${{ github.job }}-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            test-history-${{ github.workflow }}-${{ github.job }}-${{ github.head_ref || github.ref_name }}-
+            test-history-${{ github.workflow }}-${{ github.job }}-
+
+      - name: bin/rune-test run --tier measure
+        run: env --default-signal=PIPE bin/rune-test run -j 2 --tier measure
+
+      - name: Test history (save)
+        if: ${{ !cancelled() && hashFiles('build/test-history.tsv') != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: build/test-history.tsv
+          key: test-history-${{ github.workflow }}-${{ github.job }}-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Keep the runner's results and the figures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: measure-results
+          path: |
+            tests/out/r/*/summary.md
+            tests/out/r/*/junit.xml
+            tests/out/r/*/events.jsonl
+            tests/out/r/*/failed
+            tests/out/r/*/hs-simplify-figures
           if-no-files-found: ignore
           retention-days: 14

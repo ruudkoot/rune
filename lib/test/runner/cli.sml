@@ -1,4 +1,4 @@
-(* The command line: list, run, explain, stats. *)
+(* The command line: list, run, explain, stats, slow, components, doctor. *)
 structure Cli :> CLI =
 struct
   fun say s = (TextIO.output (TextIO.stdOut, s); TextIO.flushOut TextIO.stdOut)
@@ -8,7 +8,8 @@ struct
   fun option (name, args) =
     let fun go (a :: v :: rest) = if a = name then SOME v else go (v :: rest) | go _ = NONE in go args end
   fun flag (name, args) = List.exists (fn a => a = name) args
-  val valued = ["--tier", "--profile", "-j", "--mem", "--root", "--out", "--history", "--since", "--changed", "--repeat"]
+  val valued = ["--tier", "--profile", "-j", "--mem", "--root", "--out", "--history", "--since", "--changed", "--repeat",
+                "--over", "--component"]
   fun words args =
     let
       fun go (a :: v :: rest) = if List.exists (fn x => x = a) valued then go rest
@@ -21,6 +22,11 @@ struct
     case option (name, args) of
       NONE => default
     | SOME v => (case Int.fromString v of SOME n => n | NONE => raise Usage (name ^ " wants a number"))
+
+  (* a time in seconds, as a whole number where it is one *)
+  fun seconds t =
+    let val r = Time.toReal t
+    in (if Real.== (r, Real.realFloor r) then Real.fmt (StringCvt.FIX (SOME 0)) r else Time.toString t) ^ " s" end
 
   (* the processors of the machine less its load from outside, but at
      least half of them: the load is a minute's mean, which still counts
@@ -55,38 +61,104 @@ struct
     in List.filter (fn l => l <> "") (String.tokens (fn c => c = #"\n") (TextIO.inputAll s)) before TextIO.closeIn s end
     handle IO.Io _ => raise Usage ("cannot read " ^ file)
 
+  (* the lines a command of git prints, or `Usage why` when it fails *)
+  fun git (command, why) =
+    let
+      val tmp = OS.FileSys.tmpName ()
+      val ok = OS.Process.isSuccess (OS.Process.system ("{ " ^ command ^ "; } > " ^ tmp ^ " 2> /dev/null"))
+      val paths = if ok then fileLines tmp else raise Usage why
+    in (OS.FileSys.remove tmp handle OS.SysErr _ => ()); paths end
+
   (* the paths that changed since a revision, in the work tree and not yet
      known to git, by git *)
   fun changedSince rev =
-    let
-      val tmp = OS.FileSys.tmpName ()
-      val ok = OS.Process.isSuccess (OS.Process.system ("{ git diff --name-only '" ^ rev ^ "' -- && git ls-files --others --exclude-standard; } > "
-                                                         ^ tmp ^ " 2> /dev/null"))
-      val paths = if ok then fileLines tmp else raise Usage ("git cannot say what changed since " ^ rev)
-    in (OS.FileSys.remove tmp handle OS.SysErr _ => ()); paths end
+    git ("git diff --name-only '" ^ rev ^ "' -- && git ls-files --others --exclude-standard",
+         "git cannot say what changed since " ^ rev)
 
-  (* the tests that cover a changed path, by their tags covers:GLOB; every
-     test when a path is covered by none *)
-  fun affected (all : {path : string, meta : Test.meta, leaf : 'a} list, changed) =
+  (* whether a word names a file, and whether git knows it as a commit *)
+  fun isFile w = (OS.FileSys.access (w, []) andalso not (OS.FileSys.isDir w)) handle OS.SysErr _ => false
+  fun isRevision w =
+    not (List.exists (fn c => c = #"'") (String.explode w))
+    andalso OS.Process.isSuccess (OS.Process.system ("git rev-parse --verify --quiet '" ^ w ^ "^{commit}' > /dev/null 2>&1"))
+
+  (* the command line with the value of --changed said: the word after it
+     when that is a file or a revision, else HEAD; --affected is
+     --changed HEAD, and --since REV is --changed REV *)
+  fun normalize args =
     let
-      fun covers ({meta, ...} : {path : string, meta : Test.meta, leaf : 'a}) =
-        List.mapPartial (fn t => if String.isPrefix "covers:" t then SOME (String.extract (t, size "covers:", NONE)) else NONE)
-                        (#tags meta)
-      (* every glob once, and the globs that match a changed path *)
-      val globs = List.foldl (fn (g, acc) => if List.exists (fn x => x = g) acc then acc else g :: acc) []
-                             (List.concat (List.map covers all))
-      val parsed = List.map (fn g => (g, TestFilter.parse g)) globs
-      fun matching p = List.mapPartial (fn (g, f) => if TestFilter.matches f {path = p, tags = []} then SOME g else NONE) parsed
-      val per = List.map (fn p => (p, matching p)) changed
+      fun go ("--changed" :: w :: rest) =
+            if not (String.isPrefix "-" w) andalso (isFile w orelse isRevision w) then "--changed" :: w :: go rest
+            else "--changed" :: "HEAD" :: go (w :: rest)
+        | go ["--changed"] = ["--changed", "HEAD"]
+        | go ("--affected" :: rest) = "--changed" :: "HEAD" :: go rest
+        | go ("--since" :: w :: rest) = "--changed" :: w :: go rest
+        | go (a :: rest) = a :: go rest
+        | go [] = []
+    in go args end
+
+  fun has (xs, x) = List.exists (fn y => y = x) xs
+  fun componentsOf ({meta, ...} : {path : string, meta : Test.meta, leaf : 'a}) = Components.ofTags (#tags meta)
+
+  (* the tests of the components a change touched, by the map `map`, with
+     the tier quick when a changed path is the build's; every test when a
+     changed path is in no component, or the build files cannot be planned *)
+  fun changedTests (map, mapFile, tests : {path : string, meta : Test.meta, leaf : 'a} list, changed) =
+    let
+      val plans = ref NONE
+      fun usersOf path =
+        case Components.library path of
+          NONE => []
+        | SOME dir =>
+            let
+              val ps = case !plans of
+                         SOME ps => ps
+                       | NONE => let val ps = Components.plans () in plans := SOME ps; ps end
+            in Components.users (map, ps) dir end
     in
-      case List.find (fn (_, gs) => null gs) per of
-        SOME (p, _) => (say ("affected: " ^ p ^ " is covered by no test, so every test is\n"); all)
-      | NONE =>
-          let val hit = List.concat (List.map #2 per)
+      case Components.touched {map = map, changed = changed, users = usersOf} of
+        {unmapped = p :: _, ...} =>
+          (say ("changed: " ^ p ^ " is in no component of " ^ mapFile ^ ", so every test is\n"); tests)
+      | {components, ...} =>
+          let val smoke = List.exists (fn p => Components.owners (map, p) = ["build"]) changed
           in
-            say ("affected: " ^ Int.toString (length changed) ^ " paths changed\n");
-            List.filter (fn x => List.exists (fn g => List.exists (fn h => h = g) hit) (covers x)) all
+            say ("changed: " ^ Int.toString (length changed) ^ " paths, in the components "
+                 ^ String.concatWith "," components ^ (if smoke then ", and the tier quick" else "") ^ "\n");
+            List.filter (fn t => List.exists (fn c => has (components, c)) (componentsOf t)
+                                 orelse (smoke andalso has (#tags (#meta t), "quick"))) tests
           end
+    end
+    handle Fail m => (say ("changed: " ^ m ^ ", so every test is\n"); tests)
+
+  (* what is wrong with the map for the paths git tracks, and the tests
+     that name no component or one the map does not: a line FAIL each,
+     after the paths and tests of each component *)
+  fun checkComponents (map, mapFile, tests : {path : string, meta : Test.meta, leaf : 'a} list) =
+    let
+      val tracked = git ("git ls-files", "git cannot list the tracked paths")
+      val {unmapped, ambiguous, unused} = Components.check (map, tracked)
+      val names = Components.names map
+      val untagged = List.filter (fn t => null (componentsOf t)) tests
+      val unknown = List.concat (List.map (fn t => List.mapPartial (fn c => if has (names, c) then NONE else SOME (#path t, c))
+                                                                   (componentsOf t)) tests)
+      fun tally (keys, m) = List.foldl (fn (k, m) => StringMap.insert (m, k, 1 + getOpt (StringMap.find (m, k), 0))) m keys
+      val paths = List.foldl (fn (p, m) => case Components.owners (map, p) of [c] => tally ([c], m) | _ => m) StringMap.empty tracked
+      val tested = List.foldl (fn (t, m) => tally (componentsOf t, m)) StringMap.empty tests
+      fun count c = (getOpt (StringMap.find (paths, c), 0), getOpt (StringMap.find (tested, c), 0))
+      val wide = List.foldl (fn (c, w) => Int.max (w, size c)) 9 names
+      val problems = length unmapped + length ambiguous + length unused + length untagged + length unknown
+    in
+      say (StringCvt.padRight #" " wide "component" ^ StringCvt.padLeft #" " 8 "paths" ^ StringCvt.padLeft #" " 8 "tests" ^ "\n");
+      List.app (fn c => let val (p, t) = count c
+                        in say (StringCvt.padRight #" " wide c ^ StringCvt.padLeft #" " 8 (Int.toString p)
+                                ^ StringCvt.padLeft #" " 8 (Int.toString t) ^ "\n") end) names;
+      List.app (fn p => say ("FAIL unmapped: " ^ p ^ " matches no line of " ^ mapFile ^ "\n")) unmapped;
+      List.app (fn (p, gs) => say ("FAIL ambiguous: " ^ p ^ " matches " ^ String.concatWith " and " gs ^ "\n")) ambiguous;
+      List.app (fn g => say ("FAIL unused: " ^ g ^ " matches no tracked path\n")) unused;
+      List.app (fn t => say ("FAIL untagged: " ^ #path t ^ " names no component\n")) untagged;
+      List.app (fn (p, c) => say ("FAIL unknown: " ^ p ^ " names " ^ c ^ ", which " ^ mapFile ^ " does not\n")) unknown;
+      say ("components: " ^ Int.toString (length names) ^ " components, " ^ Int.toString (length tracked) ^ " paths, "
+           ^ Int.toString (length tests) ^ " tests, " ^ Int.toString problems ^ " problems\n");
+      problems = 0
     end
 
   (* every processor kept busy beside a run, to find what time makes fail:
@@ -98,9 +170,9 @@ struct
   fun unload pids =
     List.app (fn p => ((Subprocess.kill (p, Posix.Signal.kill); ignore (Subprocess.wait (SOME p))) handle OS.SysErr _ => ())) pids
 
-  fun mainWith {tests = tree : Run.command Test.tree, capabilities, quarantine} =
+  fun mainWith {tests = tree : Run.command Test.tree, capabilities, quarantine, components = mapFile} =
     let
-      val args = CommandLine.arguments ()
+      val args = normalize (CommandLine.arguments ())
       val (command, rest) = case args of c :: r => (c, r) | [] => ("run", [])
       (* each word a filter, and the tests of any of them *)
       val filterText = String.concatWith " | " (List.map (fn w => "(" ^ w ^ ")") (words rest))
@@ -114,12 +186,32 @@ struct
       val history = getOpt (option ("--history", rest), "build/test-history.tsv")
       val all = Test.leaves tree
       val selected = List.filter (fn {path, meta, ...} => TestFilter.matches filter {path = path, tags = #tags meta}) all
+      (* the map of components, read when a command needs it *)
+      val map = ref NONE
+      fun theMap () =
+        case !map of
+          SOME m => m
+        | NONE =>
+            if mapFile = "" then raise Usage "these tests have no map of components"
+            else let val m = Components.read mapFile handle Fail why => raise Usage why in map := SOME m; m end
+      (* the tests of the components --component names, and of what changed
+         since the revision --changed names (or in the paths its file lists) *)
       val selected =
-        case (option ("--changed", rest), option ("--since", rest), flag ("--affected", rest)) of
-          (SOME file, _, _) => affected (selected, fileLines file)
-        | (NONE, SOME rev, _) => affected (selected, changedSince rev)
-        | (NONE, NONE, true) => affected (selected, changedSince "HEAD")
-        | (NONE, NONE, false) => selected
+        case option ("--component", rest) of
+          NONE => selected
+        | SOME text =>
+            let
+              val names = String.tokens (fn c => c = #",") text
+              val known = Components.names (theMap ())
+            in
+              case List.find (fn n => not (has (known, n))) names of
+                SOME n => raise Usage ("no component " ^ n ^ " in " ^ mapFile)
+              | NONE => List.filter (fn t => List.exists (fn c => has (names, c)) (componentsOf t)) selected
+            end
+      val selected =
+        case option ("--changed", rest) of
+          NONE => selected
+        | SOME w => changedTests (theMap (), mapFile, selected, if isFile w then fileLines w else changedSince w)
       val selected =
         if flag ("--failed", rest) then
           let val h = History.read history
@@ -157,11 +249,25 @@ struct
                                  allV
                    else ()
         in Vector.foldri (fn (i, x, acc) => if Array.sub (chosen, i) then x :: acc else acc) [] allV end
+      (* a run's events, for stats and slow: the run the word names, or the
+         last that has ended, its tests' tags and edges from the inventory
+         where its events lack them *)
+      fun measured () =
+        let
+          val run = case words rest of [] => NONE | [r] => SOME r | _ => raise Usage (command ^ " takes one run")
+          val events = Costs.find {out = getOpt (option ("--out", rest), "tests/out/r"), run = run}
+                       handle Fail m => raise Usage m
+          val known = List.foldl (fn ({path, meta, leaf = c : Run.command}, m) =>
+                                    StringMap.insert (m, path, {tags = #tags meta, after = #after c}))
+                                 StringMap.empty all
+        in
+          (events, Costs.read {events = events, inventory = fn p => StringMap.find (known, p)} handle Fail m => raise Usage m)
+        end
     in
       case command of
         "list" =>
           (List.app (fn {path, meta, ...} =>
-                       say (path ^ (case List.filter (fn t => not (String.isPrefix "covers:" t)) (#tags meta) of
+                       say (path ^ (case #tags meta of
                                       [] => ""
                                     | ts => "  [" ^ String.concatWith "," ts ^ "]")
                                                   ^ "\n")) selected;
@@ -200,24 +306,38 @@ struct
                            ^ ", memory: " ^ Int.toString (getOpt (#memory meta, #memory c)) ^ " MB"
                            ^ "\n  pools: " ^ String.concatWith "," (#pools c)
                            ^ (if #exclusive c then "\n  exclusive" else "")
-                           ^ "\n  after: " ^ String.concatWith "," (#after c) ^ "\n"))
+                           ^ "\n  after: " ^ String.concatWith "," (#after c)
+                           ^ "\n  requires: " ^ String.concatWith "," (#requires meta)
+                           ^ "\n  timeout: " ^ seconds (getOpt (#timeout meta, #timeout c)) ^ "\n"))
                    selected
       | "stats" =>
           let
+            val (events, read) = measured ()
             val es = History.entries (History.read history)
             fun top (key, xs) =
               List.take (List.foldl (fn (x, acc) =>
                                        let fun ins [] = [x] | ins (y :: ys) = if key x >= key y then x :: y :: ys else y :: ins ys
                                        in ins acc end) [] xs, Int.min (10, length xs))
-            fun slowest ({walls, ...} : History.entry) = List.foldl Real.max 0.0 walls
           in
-            say "slowest:\n";
-            List.app (fn e => say ("  " ^ #path e ^ " " ^ Real.fmt (StringCvt.FIX (SOME 1)) (slowest e) ^ " s\n"))
-                     (top (slowest, es));
-            say "flakiest (changes of verdict):\n";
-            List.app (fn e => say ("  " ^ #path e ^ " " ^ Int.toString (#flips e) ^ "\n"))
-                     (top (fn e => real (#flips e), List.filter (fn e => #flips e > 0) es))
+            say (Costs.stats {events = events, read = read, tsv = flag ("--tsv", rest)});
+            if flag ("--tsv", rest) then ()
+            else
+              (say ("\nFlakiest in the history " ^ history ^ " (changes of verdict):\n");
+               case top (fn e => real (#flips e), List.filter (fn e => #flips e > 0) es) of
+                 [] => say "  none\n"
+               | flaky => List.app (fn e => say ("  " ^ #path e ^ " " ^ Int.toString (#flips e) ^ "\n")) flaky)
           end
+      | "slow" =>
+          let
+            val (events, read) = measured ()
+            val over = case option ("--over", rest) of
+                         NONE => NONE
+                       | SOME v => (case Real.fromString v of
+                                      SOME s => SOME s
+                                    | NONE => raise Usage "--over wants a number of seconds")
+          in say (Costs.slow {events = events, read = read, over = over, tsv = flag ("--tsv", rest)}) end
+      | "components" =>
+          OS.Process.exit (if checkComponents (theMap (), mapFile, selected) then OS.Process.success else OS.Process.failure)
       | "doctor" =>
           let
             val needed = List.foldl (fn ({meta, ...}, acc) =>
@@ -234,10 +354,10 @@ struct
                  ^ Int.toString (length missing) ^ " missing\n");
             OS.Process.exit (if null missing then OS.Process.success else OS.Process.failure)
           end
-      | _ => raise Usage ("no command " ^ command ^ " (list, run, explain, stats, doctor)")
+      | _ => raise Usage ("no command " ^ command ^ " (list, run, explain, stats, slow, components, doctor)")
     end
     handle Usage m => (TextIO.output (TextIO.stdErr, "rune-test: " ^ m ^ "\n"); TextIO.flushOut TextIO.stdErr;
                        Posix.Process.exit 0w2)
 
-  fun main tree = mainWith {tests = tree, capabilities = [], quarantine = ""}
+  fun main tree = mainWith {tests = tree, capabilities = [], quarantine = "", components = ""}
 end

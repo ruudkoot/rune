@@ -208,7 +208,7 @@ struct
               NONE, 3600, 4200, ["laws-compile/" ^ name], judge))
 
   val tree =
-    Test.tag "check" (Test.tag "test-laws" (Test.tag "covers:tests/basis/law-skips.txt"
+    Test.tag "check" (Test.tag "test-laws" (Components.tag ["basis", "test"]
       (Test.describe ""
          [Test.describe "laws-compile" (List.map compile programs),
           Test.describe "laws" (List.concat (List.map (fn p => List.map (run p) (structures p)) programs))])))

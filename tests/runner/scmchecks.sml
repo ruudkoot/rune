@@ -11,7 +11,7 @@
      - the differential runs against those Schemes (scm/*/differential*,
        scm/r6rs/*_differential, scm/r6rs/rejections and scm/oracles/smoke/NAME):
        host suites, tagged nightly and host:NAME, never check; a suite of
-       tests/scm/r6rs with such a test runs its others in check (runSuitePart).
+       tests/scm/r6rs with such a test runs its others apart (runSuitePart).
 
    Every VM invocation enforces --heap-limit 536870912 and an explicit timeout. *)
 structure ScmChecks =
@@ -61,10 +61,10 @@ struct
     S.setEnv ("TERM", "xterm-256color")
       (S.unsetEnv ["RUNE_BASIC_REPL", "INSIDE_EMACS", "NO_COLOR"] (cleanEnv e))
 
-  (* compile a suite and run it, with RUNARGS (a --filter of its tests,
-     which then has to pass one at least) *)
+  (* args, the suite's own (a --filter of its tests, which then has to pass
+     one at least), after the bytecode *)
   fun runRbcSuiteArgs (envFn : string list -> string list, label : string,
-                       compileCmd : string list, runArgs : string list, runTimeout : int) : unit =
+                       compileCmd : string list, runTimeout : int, args : string list) : unit =
     let
       val outDir = S.run ^ "/scm/" ^ String.translate (fn #"/" => "_" | c => String.str c) label
       val () = S.rmTree outDir
@@ -80,12 +80,12 @@ struct
       else
         let
           val rCode = S.execEnv envFn
-            {cmd = ["bin/runevm", "--heap-limit", heapLimit, rbc] @ runArgs,
+            {cmd = ["bin/runevm", "--heap-limit", heapLimit, rbc] @ args,
              dir = NONE, stdin = "", stdout = out, stderr = out, timeout = runTimeout}
           val ls = S.lines (S.read out)
           val failLs = List.filter (fn l => String.isPrefix "FAIL" l) ls
         in
-          if rCode = 0 andalso (hasLine (out, "PASS") orelse (null runArgs andalso hasLine (out, "SUMMARY")))
+          if rCode = 0 andalso (hasLine (out, "PASS") orelse (null args andalso hasLine (out, "SUMMARY")))
              andalso null failLs then
             S.say ("PASS " ^ label ^ "\n")
           else
@@ -101,21 +101,27 @@ struct
         end
     end
 
-  fun runRbcSuiteWithEnv (envFn : string list -> string list, label : string,
-                          compileCmd : string list, runTimeout : int) : unit =
-    runRbcSuiteArgs (envFn, label, compileCmd, [], runTimeout)
+  fun runRbcSuiteWithEnv (envFn, label, compileCmd, runTimeout) = runRbcSuiteArgs (envFn, label, compileCmd, runTimeout, [])
 
   fun runRbcSuite (label : string, compileCmd : string list, runTimeout : int) : unit =
     runRbcSuiteWithEnv (cleanEnv, label, compileCmd, runTimeout)
 
+  (* the tests of a suite that make check runs where the nightly tier runs
+     the whole (the testing-time roadmap's D10): those of the filter, under
+     the label NAME@short *)
+  fun runRbcSuiteShort (label : string, compileCmd : string list, runTimeout : int, filter : string) : unit =
+    runRbcSuiteArgs (cleanEnv, label ^ "@short", compileCmd, runTimeout, ["--filter", filter])
+
   (* A suite of which one test compares with other Schemes, the test whose
-     path has the word "differential": its part "rune" runs the others, in
-     make check, and its part "hosts" that test, in the host suite (D6 of
-     docs/plans/testing/testing-time.md). *)
-  fun runSuitePart (label : string, part : string, compileCmd : string list, runTimeout : int) : unit =
-    case part of
-      "rune" => runRbcSuiteArgs (cleanEnv, label, compileCmd, ["--filter", "!differential"], runTimeout)
-    | "hosts" => runRbcSuiteArgs (cleanEnv, label ^ "_differential", compileCmd, ["--filter", "differential"], runTimeout)
+     path has the word "differential": its part "rune" runs the others; its
+     part "short" those of SHORT among them (NAME@short), where "rune" is
+     nightly (D10); and its part "hosts" that test (NAME_differential), a
+     host suite (D6 of docs/plans/testing/testing-time.md). *)
+  fun runSuitePart (label : string, part : string, short : string option, compileCmd : string list, runTimeout : int) : unit =
+    case (part, short) of
+      ("rune", _) => runRbcSuiteArgs (cleanEnv, label, compileCmd, runTimeout, ["--filter", "!differential"])
+    | ("short", SOME filter) => runRbcSuiteShort (label, compileCmd, runTimeout, filter)
+    | ("hosts", _) => runRbcSuiteArgs (cleanEnv, label ^ "_differential", compileCmd, runTimeout, ["--filter", "differential"])
     | _ => fail (label ^ ": no part " ^ part)
 
   fun runOracleSmoke (which : string) : unit =
@@ -424,6 +430,42 @@ struct
      "lib/language/scheme/lower/scm_to_mid_sig.sml",
      "lib/language/scheme/lower/scm_to_mid.sml"]
 
+  (* scm/unit/library_r6rs's compile, of the whole and of @short *)
+  val libraryR6rsCompile =
+    ["bin/rune",
+     "--library", "test/unit",
+     "--library", "collections",
+     "--library", "unicode",
+     "--library", "rational",
+     "--library", "math",
+     "--library", "random",
+     "lib/language/scheme/syntax/scm_source.sml",
+     "lib/language/scheme/syntax/scm_dialect.sml",
+     "lib/language/scheme/syntax/scm_datum.sml",
+     "lib/language/scheme/syntax/scm_lexer_sig.sml",
+     "lib/language/scheme/syntax/scm_lexer.sml",
+     "lib/language/scheme/syntax/scm_reader_sig.sml",
+     "lib/language/scheme/syntax/scm_reader.sml",
+     "lib/language/scheme/syntax/scm_print_sig.sml",
+     "lib/language/scheme/syntax/scm_print.sml",
+     "lib/language/scheme/core/scm_core_sig.sml",
+     "lib/language/scheme/core/scm_core.sml",
+     "lib/language/scheme/core/scm_letrec.sml",
+     "lib/language/scheme/core/scm_assign_conv.sml",
+     "lib/language/scheme/core/scm_core_text.sml",
+     "lib/language/scheme/core/scm_core_lint.sml",
+     "lib/language/scheme/core/scm_interp_sig.sml",
+     "lib/language/scheme/core/scm_interp.sml",
+     "lib/language/scheme/expand/scm_scopes.sml",
+     "lib/language/scheme/expand/scm_syntax_obj.sml",
+     "lib/language/scheme/expand/scm_expand_sig.sml",
+     "lib/language/scheme/expand/scm_expand.sml",
+     "lib/language/scheme/expand/scm_expand_lint.sml",
+     "lib/language/scheme/library/scm_library_sig.sml",
+     "lib/language/scheme/library/scm_r6rs_lib.sml",
+     "lib/language/scheme/library/scm_library.sml",
+     "tests/scm/unit/library_r6rs.sml"]
+
   fun runUnit (which : string) : unit =
     case which of
       "core" =>
@@ -610,12 +652,27 @@ struct
                       "--library", "test/unit",
                       "tests/scm/unit/driver.sml"],
                      600)
+    (* its six tests of the command line, without the libraries' autoload
+       and the challenger's regressions (200 and 140 s of the 390 it took) *)
+    | "driver@short" =>
+        runRbcSuiteShort ("scm/unit/driver",
+                          ["bin/rune",
+                           "--library", "test/unit",
+                           "tests/scm/unit/driver.sml"],
+                          300, "!autoload-and-libraries & !challenger-regressions")
     | "eval_layer" =>
         runRbcSuite ("scm/unit/eval_layer",
                      ["bin/rune",
                       "--library", "test/unit",
                       "tests/scm/unit/eval_layer.sml"],
                      240)
+    (* without the static eval's reachability (32 of the 59 s it took) *)
+    | "eval_layer@short" =>
+        runRbcSuiteShort ("scm/unit/eval_layer",
+                          ["bin/rune",
+                           "--library", "test/unit",
+                           "tests/scm/unit/eval_layer.sml"],
+                          240, "!static-eval-reachability")
     | "store" =>
         runRbcSuite ("scm/unit/store",
                      ["bin/rune",
@@ -658,42 +715,10 @@ struct
                       "lib/language/scheme/library/scm_library.sml",
                       "tests/scm/unit/library_r7rs.sml"],
                      240)
-    | "library_r6rs" =>
-        runRbcSuite ("scm/unit/library_r6rs",
-                     ["bin/rune",
-                      "--library", "test/unit",
-                      "--library", "collections",
-                      "--library", "unicode",
-                      "--library", "rational",
-                      "--library", "math",
-                      "--library", "random",
-                      "lib/language/scheme/syntax/scm_source.sml",
-                      "lib/language/scheme/syntax/scm_dialect.sml",
-                      "lib/language/scheme/syntax/scm_datum.sml",
-                      "lib/language/scheme/syntax/scm_lexer_sig.sml",
-                      "lib/language/scheme/syntax/scm_lexer.sml",
-                      "lib/language/scheme/syntax/scm_reader_sig.sml",
-                      "lib/language/scheme/syntax/scm_reader.sml",
-                      "lib/language/scheme/syntax/scm_print_sig.sml",
-                      "lib/language/scheme/syntax/scm_print.sml",
-                      "lib/language/scheme/core/scm_core_sig.sml",
-                      "lib/language/scheme/core/scm_core.sml",
-                      "lib/language/scheme/core/scm_letrec.sml",
-                      "lib/language/scheme/core/scm_assign_conv.sml",
-                      "lib/language/scheme/core/scm_core_text.sml",
-                      "lib/language/scheme/core/scm_core_lint.sml",
-                      "lib/language/scheme/core/scm_interp_sig.sml",
-                      "lib/language/scheme/core/scm_interp.sml",
-                      "lib/language/scheme/expand/scm_scopes.sml",
-                      "lib/language/scheme/expand/scm_syntax_obj.sml",
-                      "lib/language/scheme/expand/scm_expand_sig.sml",
-                      "lib/language/scheme/expand/scm_expand.sml",
-                      "lib/language/scheme/expand/scm_expand_lint.sml",
-                      "lib/language/scheme/library/scm_library_sig.sml",
-                      "lib/language/scheme/library/scm_r6rs_lib.sml",
-                      "lib/language/scheme/library/scm_library.sml",
-                      "tests/scm/unit/library_r6rs.sml"],
-                     240)
+    | "library_r6rs" => runRbcSuite ("scm/unit/library_r6rs", libraryR6rsCompile, 480)
+    (* without the phased imports and meta (122 of the 154 s of wall its six
+       cases took) *)
+    | "library_r6rs@short" => runRbcSuiteShort ("scm/unit/library_r6rs", libraryR6rsCompile, 240, "!phased-imports")
     | _ => fail ("scm/unit/" ^ which ^ ": unknown unit suite")
 
   fun runSupportAbi () : unit =
@@ -719,7 +744,9 @@ struct
     | ("r5rs", "diff_legacy") => SOME "tests/scm/r5rs/diff_legacy.scm"
     | _ => NONE
 
-  fun runLegacyMultiEngine (stdArg : string, name : string, checkO0 : bool) : unit =
+  (* with full false, the interpreter's run alone (NAME@interp): the
+     suite's own checks, without the compiles and the engines' agreement *)
+  fun runLegacyMultiEngine (stdArg : string, name : string, checkO0 : bool, full : bool) : unit =
     case legacyFileFor (stdArg, name) of
       NONE => fail ("scm/" ^ stdArg ^ "/" ^ name ^ ": unknown legacy test")
     | SOME relPath =>
@@ -727,8 +754,8 @@ struct
           val (langFlag, extFlags) =
             if stdArg = "r4rs-macros" then ("r4rs", ["--ext=r4rs-macros"])
             else (stdArg, [])
-          val label = "scm/" ^ langFlag ^ "/" ^ name
-          val outDir = S.run ^ "/scm/legacy_" ^ langFlag ^ "_" ^ name
+          val label = "scm/" ^ langFlag ^ "/" ^ name ^ (if full then "" else "@interp")
+          val outDir = S.run ^ "/scm/legacy_" ^ langFlag ^ "_" ^ name ^ (if full then "" else "@interp")
           val () = S.rmTree outDir
           val () = S.mkdirs outDir
           val srcAbs = S.fromRoot relPath
@@ -758,6 +785,7 @@ struct
                   ^ (if not (null failLs) then String.concatWith " | " failLs else S.firstNonEmpty interpErr))
           else if name <> "diff_legacy" andalso not (hasLine (interpOut, "PASS")) then
             fail (label ^ " [ScmInterp]: missing PASS line (got: " ^ S.firstNonEmpty interpOut ^ ")")
+          else if not full then (S.rmTree outDir; S.say ("PASS " ^ label ^ " (the interpreter)\n"))
           else
             let
               fun compile (tag : string, extra : string list, outPath : string) : bool =
@@ -953,10 +981,10 @@ struct
         | errs => List.app (fn e => fail (label ^ ": " ^ e)) errs
     end
 
-  fun runLegacyIoInterp (std : string) : unit =
+  fun runLegacyIoInterp (std : string, full : bool) : unit =
     let
-      val label = "scm/" ^ std ^ "/io_interp"
-      val outDir = S.run ^ "/scm/legacy_io_interp_" ^ std
+      val label = "scm/" ^ std ^ "/io_interp" ^ (if full then "" else "@interp")
+      val outDir = S.run ^ "/scm/legacy_io_interp_" ^ std ^ (if full then "" else "@interp")
       val () = S.rmTree outDir
       val () = S.mkdirs outDir
       val progFile = outDir ^ "/io_interp.scm"
@@ -1006,6 +1034,7 @@ struct
     in
       if iCode <> 0 orelse not (null failLs) orelse not (hasLine (interpOut, "PASS " ^ std ^ "/io_interp")) then
         fail (label ^ " [ScmInterp]: status " ^ Int.toString iCode ^ ": " ^ S.firstNonEmpty interpErr ^ " / " ^ S.firstNonEmpty interpOut)
+      else if not full then (S.rmTree outDir; S.say ("PASS " ^ label ^ " (the interpreter)\n"))
       else
         let
           fun compile (tag : string, extra : string list, outPath : string) : bool =
@@ -1213,20 +1242,24 @@ struct
                   "tests/scm/r7rs/core/core_libs_test.sml"],
                  300)
 
-  fun runR7rsLibs () : unit =
-    runRbcSuite ("scm/r7rs/libs",
-                 ["bin/rune",
-                  "--library", "test/unit",
-                  "--library", "language/scheme",
-                  "--library", "collections",
-                  "--library", "unicode",
-                  "--library", "rational",
-                  "--library", "math",
-                  "--library", "random",
-                  "tests/scm/r7rs/libs/libs_test.sml"],
-                 600)
+  val r7rsLibsCompile =
+    ["bin/rune",
+     "--library", "test/unit",
+     "--library", "language/scheme",
+     "--library", "collections",
+     "--library", "unicode",
+     "--library", "rational",
+     "--library", "math",
+     "--library", "random",
+     "tests/scm/r7rs/libs/libs_test.sml"]
+  fun runR7rsLibs () : unit = runRbcSuite ("scm/r7rs/libs", r7rsLibsCompile, 600)
+  (* the libraries' exports and their isolation alone, the cheapest of its
+     six tests (30 to 100 s each) *)
+  fun runR7rsLibsShort () : unit = runRbcSuiteShort ("scm/r7rs/libs", r7rsLibsCompile, 300, "exports")
 
-  fun runR7rsMultiEngineCapture (label : string, relPath : string, checkO0 : bool, requirePass : bool) : string option =
+  (* with engines false, the interpreter's run alone: its own checks of
+     the suite, and none of the compiled engines' agreement with it *)
+  fun runR7rsMultiEngineCapture (label : string, relPath : string, checkO0 : bool, requirePass : bool, engines : bool) : string option =
     let
       val outDir = S.run ^ "/scm/" ^ String.translate (fn #"/" => "_" | c => String.str c) label
       val () = S.rmTree outDir
@@ -1259,6 +1292,8 @@ struct
       else if requirePass andalso not (hasLine (interpOut, "PASS")) then
         (fail (label ^ " [ScmInterp]: missing PASS line (got: " ^ S.firstNonEmpty interpOut ^ ")");
          NONE)
+      else if not engines then
+        (S.rmTree outDir; S.say ("PASS " ^ label ^ " (the interpreter)\n"); SOME interpText)
       else
         let
           fun compile (tag : string, extra : string list, outPath : string) : bool =
@@ -1358,12 +1393,17 @@ struct
     end
 
   fun runR7rsTests () : unit =
-    ignore (runR7rsMultiEngineCapture ("scm/r7rs/r7rs_tests", "tests/scm/r7rs/r7rs_tests.scm", true, true))
+    ignore (runR7rsMultiEngineCapture ("scm/r7rs/r7rs_tests", "tests/scm/r7rs/r7rs_tests.scm", true, true, true))
 
-  fun runR7rsReject () : unit =
+  fun runR7rsTestsInterp () : unit =
+    ignore (runR7rsMultiEngineCapture ("scm/r7rs/r7rs_tests@interp", "tests/scm/r7rs/r7rs_tests.scm", true, true, false))
+
+  (* with short, the rejections and include/sld alone, without the ten exit
+     statuses (thirty of its 43 runs) *)
+  fun runR7rsReject (short : bool) : unit =
     let
-      val label = "scm/r7rs/rejections"
-      val outDir = S.run ^ "/scm/r7rs_reject"
+      val label = "scm/r7rs/rejections" ^ (if short then "@short" else "")
+      val outDir = S.run ^ "/scm/r7rs_reject" ^ (if short then "@short" else "")
       val () = S.rmTree outDir
       val () = S.mkdirs outDir
       val rschemeExe = S.fromRoot "bin/rscheme"
@@ -1483,13 +1523,13 @@ struct
           else NONE
         end
 
-      val exitErrs = List.mapPartial checkExit exitCases
+      val exitErrs = if short then [] else List.mapPartial checkExit exitCases
       val allErrs = rejErrs @ incErrs @ exitErrs
     in
       case allErrs of
         [] => (S.rmTree outDir;
                S.say ("PASS " ^ label ^ " (" ^ Int.toString (List.length rejectCases)
-                      ^ " rejections, include/sld, " ^ Int.toString (List.length exitCases) ^ " exit checks)\n"))
+                      ^ " rejections, include/sld, " ^ Int.toString (if short then 0 else List.length exitCases) ^ " exit checks)\n"))
       | _ => List.app (fn e => fail (label ^ ": " ^ e)) allErrs
     end
 
@@ -1498,7 +1538,7 @@ struct
       val label = "scm/r7rs/differential"
       val relPath = "tests/scm/r7rs/diff_r7rs.scm"
     in
-      case runR7rsMultiEngineCapture (label ^ "/engines", relPath, true, false) of
+      case runR7rsMultiEngineCapture (label ^ "/engines", relPath, true, false, true) of
         NONE => ()
       | SOME rsText =>
           let
@@ -1626,7 +1666,7 @@ struct
   (* ---- R6RS Conformance Sweep, Multi-Engine & 3-Way Differential Runners (M19-M23) ---- *)
 
   fun runR6rsCore (part : string) : unit =
-    runSuitePart ("scm/r6rs/core", part,
+    runSuitePart ("scm/r6rs/core", part, NONE,
                  ["bin/rune",
                   "--library", "test/unit",
                   "--library", "language/scheme",
@@ -1641,8 +1681,13 @@ struct
                  @ ["tests/scm/r6rs/core/core_libs_test.sml"],
                  480)
 
-  fun runR6rsNumBvUni () : unit =
-    runRbcSuite ("scm/r6rs/num_bv_uni",
+  (* with short, its exports, Unicode and fixnums alone (37 of the 81 s of
+     CPU its five cases took but the differential), without the edge cases
+     of bytevectors and flonums (34 and 25 s of wall) and the comparison
+     with Chez Scheme and PLT *)
+  fun runR6rsNumBvUni (short : bool) : unit =
+    (if short then (fn (l, c, t) => runRbcSuiteShort (l, c, t, "export | unicode | fixnums")) else runRbcSuite)
+                ("scm/r6rs/num_bv_uni",
                  ["bin/rune",
                   "--library", "test/unit",
                   "--library", "language/scheme",
@@ -1657,8 +1702,11 @@ struct
                   "tests/scm/r6rs/num_bv_uni/num_bv_uni_test.sml"],
                  480)
 
+  (* its part short, its ports alone, without the exports' completeness (101
+     of the 128 s of wall its three cases took) and the comparison with Chez
+     Scheme, PLT and guile, the part hosts *)
   fun runR6rsIo (part : string) : unit =
-    runSuitePart ("scm/r6rs/io", part,
+    runSuitePart ("scm/r6rs/io", part, SOME "!export & !differential",
                  ["bin/rune",
                   "--library", "test/unit",
                   "--library", "language/scheme",
@@ -1672,8 +1720,11 @@ struct
                   "tests/scm/r6rs/io/io_test.sml"],
                  480)
 
+  (* its part short, its call/cc and hashtables alone, without the exports'
+     completeness and the comparison with Chez Scheme, PLT and guile, the
+     part hosts (178 s of CPU the whole) *)
   fun runR6rsData (part : string) : unit =
-    runSuitePart ("scm/r6rs/data", part,
+    runSuitePart ("scm/r6rs/data", part, SOME "!export & !differential",
                  ["bin/rune",
                   "--library", "test/unit",
                   "--library", "language/scheme",
@@ -1717,7 +1768,9 @@ struct
                  r6rsVmEquivLibs @ ["tests/scm/r6rs/data/data_vm_equiv_test.sml"],
                  600)
 
-  fun runR6rsMultiEngineCapture (label : string, relPath : string, extraArgs : string list, checkO0 : bool, requirePass : bool) : string option =
+  (* with engines false, the interpreter's run alone, as runR7rsMultiEngineCapture *)
+  fun runR6rsMultiEngineCapture (label : string, relPath : string, extraArgs : string list, checkO0 : bool, requirePass : bool,
+                                 engines : bool) : string option =
     let
       val outDir = S.run ^ "/scm/" ^ String.translate (fn #"/" => "_" | c => String.str c) label
       val () = S.rmTree outDir
@@ -1750,6 +1803,8 @@ struct
       else if requirePass andalso not (hasLine (interpOut, "PASS")) then
         (fail (label ^ " [ScmInterp]: missing PASS line (got: " ^ S.firstNonEmpty interpOut ^ ")");
          NONE)
+      else if not engines then
+        (S.rmTree outDir; S.say ("PASS " ^ label ^ " (the interpreter)\n"); SOME interpText)
       else
         let
           fun compile (tag : string, extra : string list, outPath : string) : bool =
@@ -1848,12 +1903,12 @@ struct
         end
     end
 
-  fun runR6rsPltLarceny () : unit =
+  fun runR6rsPltLarceny engines : unit =
     ignore (runR6rsMultiEngineCapture
-              ("scm/r6rs/plt_larceny_r6rs",
+              ("scm/r6rs/plt_larceny_r6rs" ^ (if engines then "" else "@interp"),
                "tests/scm/r6rs/plt_larceny_r6rs/main.scm",
                ["-I", S.fromRoot "tests/scm/r6rs/plt_larceny_r6rs"],
-               true, true))
+               true, true, engines))
 
   fun runR6rsReject () : unit =
     let
@@ -1998,7 +2053,7 @@ struct
       val label = "scm/r6rs/differential"
       val relPath = "tests/scm/r6rs/diff_r6rs.scm"
     in
-      case runR6rsMultiEngineCapture (label ^ "/engines", relPath, [], true, false) of
+      case runR6rsMultiEngineCapture (label ^ "/engines", relPath, [], true, false, true) of
         NONE => ()
       | SOME rsText =>
           let
@@ -2055,10 +2110,14 @@ struct
   val allSrfis =
     ["1", "2", "6", "8", "9", "11", "13", "14", "16", "26", "27", "28", "39", "48", "69", "95", "111", "151"]
 
-  fun runSrfiGating () : unit =
+  (* with short, the leaks and each SRFI by itself for SRFIs 1 and 13 (whose
+     flag names 14 too) alone, and cond-expand over all: 12 runs of rscheme
+     for 76 *)
+  fun runSrfiGating (short : bool) : unit =
     let
-      val label = "scm/srfi/gating"
-      val outDir = S.run ^ "/scm/srfi_gating"
+      val label = "scm/srfi/gating" ^ (if short then "@short" else "")
+      val outDir = S.run ^ "/scm/srfi_gating" ^ (if short then "@short" else "")
+      val each = if short then List.filter (fn n => n = "1" orelse n = "13") allSrfis else allSrfis
       val () = S.rmTree outDir
       val () = S.mkdirs outDir
       val rschemeExe = S.fromRoot "bin/rscheme"
@@ -2084,7 +2143,7 @@ struct
           if cR6 = 0 then addErr ("r6rs zero-leakage: (srfi " ^ n ^ ") accepted without --ext") else ()
         end
 
-      val () = List.app checkNoLeak allSrfis
+      val () = List.app checkNoLeak each
 
       val ceExpr =
         "(import (scheme base) (scheme write)) (write (list "
@@ -2134,15 +2193,16 @@ struct
           if cR6 <> 0 then addErr ("r6rs " ^ extFlag ^ " failed: " ^ S.firstNonEmpty outR6) else ()
         end
 
-      val () = List.app checkIndividual allSrfis
+      val () = List.app checkIndividual each
     in
       case List.rev (!errs) of
         [] => (S.rmTree outDir;
-               S.say ("PASS " ^ label ^ " (" ^ Int.toString (List.length allSrfis * 4 + 4) ^ " gating checks)\n"))
+               S.say ("PASS " ^ label ^ " (" ^ Int.toString (List.length each * 4 + 4) ^ " gating checks)\n"))
       | es => List.app (fn m => fail (label ^ ": " ^ m)) es
     end
 
-  fun runSrfiMultiEngineCapture (label : string, stdFlag : string, relPath : string) : string option =
+  (* with engines false, the interpreter's run alone, as runR7rsMultiEngineCapture *)
+  fun runSrfiMultiEngineCapture (label : string, stdFlag : string, relPath : string, engines : bool) : string option =
     let
       val outDir = S.run ^ "/scm/" ^ String.translate (fn #"/" => "_" | c => String.str c) label
       val () = S.rmTree outDir
@@ -2168,6 +2228,8 @@ struct
         (fail (label ^ " [ScmInterp]: status " ^ Int.toString iCode ^ ": "
                ^ (if not (null failLs) then String.concatWith " | " failLs else S.firstNonEmpty interpErr));
          NONE)
+      else if not engines then
+        (S.rmTree outDir; S.say ("PASS " ^ label ^ " (the interpreter)\n"); SOME interpText)
       else
         let
           fun compile (tag : string, extra : string list, outPath : string) : bool =
@@ -2236,18 +2298,21 @@ struct
         end
     end
 
-  fun runSrfiSuite (which : string) : unit =
-    case which of
-      "r7rs" => ignore (runSrfiMultiEngineCapture ("scm/srfi/r7rs", "r7rs-small", "tests/scm/srfi/srfi_all_r7rs.scm"))
-    | "r6rs" => ignore (runSrfiMultiEngineCapture ("scm/srfi/r6rs", "r6rs", "tests/scm/srfi/srfi_all_r6rs.scm"))
-    | _ => fail ("scm/srfi/" ^ which ^ ": unknown SRFI suite")
+  fun runSrfiSuite (which : string, engines : bool) : unit =
+    let val suffix = if engines then "" else "@interp"
+    in
+      case which of
+        "r7rs" => ignore (runSrfiMultiEngineCapture ("scm/srfi/r7rs" ^ suffix, "r7rs-small", "tests/scm/srfi/srfi_all_r7rs.scm", engines))
+      | "r6rs" => ignore (runSrfiMultiEngineCapture ("scm/srfi/r6rs" ^ suffix, "r6rs", "tests/scm/srfi/srfi_all_r6rs.scm", engines))
+      | _ => fail ("scm/srfi/" ^ which ^ ": unknown SRFI suite")
+    end
 
   fun runSrfiDiffGuile () : unit =
     let
       val label = "scm/srfi/differential"
       val relPath = "tests/scm/srfi/srfi_diff_guile.scm"
     in
-      case runSrfiMultiEngineCapture (label ^ "/engines", "r7rs-small", relPath) of
+      case runSrfiMultiEngineCapture (label ^ "/engines", "r7rs-small", relPath, true) of
         NONE => ()
       | SOME rsText =>
           let
@@ -2275,7 +2340,7 @@ struct
       val label = "scm/srfi/differential-chibi"
       val relPath = "tests/scm/srfi/srfi_diff_chibi.scm"
     in
-      case runSrfiMultiEngineCapture (label ^ "/engines", "r7rs-small", relPath) of
+      case runSrfiMultiEngineCapture (label ^ "/engines", "r7rs-small", relPath, true) of
         NONE => ()
       | SOME rsText =>
           let
@@ -2356,29 +2421,44 @@ struct
     | ["scm-oracle-smoke", which] => SOME (fn () => runOracleSmoke which)
     | ["scm-unit", which] => SOME (fn () => runUnit which)
     | ["scm-abi"] => SOME runSupportAbi
-    | ["scm-legacy", std, name] => SOME (fn () => runLegacyMultiEngine (std, name, true))
-    | ["scm-legacy-o2", std, name] => SOME (fn () => runLegacyMultiEngine (std, name, false))
+    | ["scm-legacy", std, name] => SOME (fn () => runLegacyMultiEngine (std, name, true, true))
+    | ["scm-legacy-o2", std, name] => SOME (fn () => runLegacyMultiEngine (std, name, false, true))
+    | ["scm-legacy", "--interp", std, name] => SOME (fn () => runLegacyMultiEngine (std, name, true, false))
+    | ["scm-legacy-o2", "--interp", std, name] => SOME (fn () => runLegacyMultiEngine (std, name, false, false))
     | ["scm-legacy-reject", std] => SOME (fn () => runLegacyReject std)
-    | ["scm-legacy-io-interp", std] => SOME (fn () => runLegacyIoInterp std)
+    | ["scm-legacy-io-interp", std] => SOME (fn () => runLegacyIoInterp (std, true))
+    | ["scm-legacy-io-interp", "--interp", std] => SOME (fn () => runLegacyIoInterp (std, false))
     | ["scm-legacy-diff"] => SOME runLegacyDiff
     | ["scm-r7rs-core"] => SOME runR7rsCore
     | ["scm-r7rs-libs"] => SOME runR7rsLibs
+    | ["scm-r7rs-libs", "--short"] => SOME runR7rsLibsShort
     | ["scm-r7rs-tests"] => SOME runR7rsTests
-    | ["scm-r7rs-reject"] => SOME runR7rsReject
+    | ["scm-r7rs-tests", "--interp"] => SOME runR7rsTestsInterp
+    | ["scm-r7rs-reject"] => SOME (fn () => runR7rsReject false)
+    | ["scm-r7rs-reject", "--short"] => SOME (fn () => runR7rsReject true)
     | ["scm-r7rs-diff"] => SOME runR7rsDiff
     | ["scm-r7rs-diff-chibi"] => SOME runR7rsDiffChibi
-    | ["scm-r6rs-core", part] => SOME (fn () => runR6rsCore part)
-    | ["scm-r6rs-num-bv-uni"] => SOME runR6rsNumBvUni
-    | ["scm-r6rs-io", part] => SOME (fn () => runR6rsIo part)
-    | ["scm-r6rs-data", part] => SOME (fn () => runR6rsData part)
+    | ["scm-r6rs-core"] => SOME (fn () => runR6rsCore "rune")
+    | ["scm-r6rs-core", "--hosts"] => SOME (fn () => runR6rsCore "hosts")
+    | ["scm-r6rs-num-bv-uni"] => SOME (fn () => runR6rsNumBvUni false)
+    | ["scm-r6rs-num-bv-uni", "--short"] => SOME (fn () => runR6rsNumBvUni true)
+    | ["scm-r6rs-io"] => SOME (fn () => runR6rsIo "rune")
+    | ["scm-r6rs-io", "--short"] => SOME (fn () => runR6rsIo "short")
+    | ["scm-r6rs-io", "--hosts"] => SOME (fn () => runR6rsIo "hosts")
+    | ["scm-r6rs-data"] => SOME (fn () => runR6rsData "rune")
+    | ["scm-r6rs-data", "--short"] => SOME (fn () => runR6rsData "short")
+    | ["scm-r6rs-data", "--hosts"] => SOME (fn () => runR6rsData "hosts")
     | ["scm-r6rs-vm-equiv-num-bv-uni"] => SOME runR6rsVmEquivNumBvUni
     | ["scm-r6rs-vm-equiv-io"] => SOME runR6rsVmEquivIo
     | ["scm-r6rs-vm-equiv-data"] => SOME runR6rsVmEquivData
-    | ["scm-r6rs-plt-larceny"] => SOME runR6rsPltLarceny
+    | ["scm-r6rs-plt-larceny"] => SOME (fn () => runR6rsPltLarceny true)
+    | ["scm-r6rs-plt-larceny", "--interp"] => SOME (fn () => runR6rsPltLarceny false)
     | ["scm-r6rs-reject"] => SOME runR6rsReject
     | ["scm-r6rs-diff"] => SOME runR6rsDiff
-    | ["scm-srfi-gating"] => SOME runSrfiGating
-    | ["scm-srfi-suite", which] => SOME (fn () => runSrfiSuite which)
+    | ["scm-srfi-gating"] => SOME (fn () => runSrfiGating false)
+    | ["scm-srfi-gating", "--short"] => SOME (fn () => runSrfiGating true)
+    | ["scm-srfi-suite", which] => SOME (fn () => runSrfiSuite (which, true))
+    | ["scm-srfi-suite", "--interp", which] => SOME (fn () => runSrfiSuite (which, false))
     | ["scm-srfi-diff-guile"] => SOME runSrfiDiffGuile
     | ["scm-srfi-diff-chibi"] => SOME runSrfiDiffChibi
     | ["scm-repl", which] => SOME (fn () => runRepl which)
@@ -2401,100 +2481,131 @@ struct
   fun hostSuite (hosts : string list) (t : Run.command Test.tree) : Run.command Test.tree =
     Test.requires hosts (tagged ("nightly" :: List.map (fn h => "host:" ^ h) hosts) t)
 
-  val rune : Run.command Test.tree list -> Run.command Test.tree list = List.map (Test.tag "check")
+  (* a suite of make check's; and one whose whole, the compiled engines'
+     agreement with the interpreter, is nightly (and the campaign's, the
+     testing-time roadmap's M4), its interpreter's run alone, NAME@interp,
+     make check's: the whole took 270 to 700 s of CPU (D10) *)
+  val check = Test.tag "check"
+  fun nightlyOnly t = tagged ["nightly", "campaign-only"] t
+
+  (* the suites of IEEE, R4RS and R5RS whose four compiles, runeopt and ten
+     engines' runs took a minute of CPU or more under make check's load (60
+     to 155 s, 2026-12-12; D10): the interpreter's run in check
+     (STD/NAME@interp), the whole nightly. The others took 43 to 60 s, the
+     same compiles and runs, each loading the Scheme runtime *)
+  val legacyHeavy = ["ieee/io_and_syntax", "ieee/data_types", "r4rs/r4rstest", "r4rs/io_interp", "r5rs/core_r5rs",
+                     "r5rs/control_eval_r5rs", "r5rs/r5rstest", "r5rs/diff_legacy", "r5rs/io_interp"]
+  fun legacy std (name, args, memory, timeout) =
+    if List.exists (fn n => n = std ^ "/" ^ name) legacyHeavy
+    then [check (job (name ^ "@interp", hd args :: "--interp" :: tl args, memory, timeout)),
+          nightlyOnly (job (name, args, memory, timeout))]
+    else [check (job (name, args, memory, timeout))]
 
   fun tree () : Run.command Test.tree =
-    tagged ["test-rscheme",
-            "covers:lib/language/scheme/*", "covers:src/rscheme/*",
-            "covers:share/rscheme/*", "covers:tests/scm/*", "covers:rscheme.build"]
+    tagged ["test-rscheme", "component:rscheme"]
       (Test.describe "scm"
-         (rune
-           [Test.tag "quick" (job ("conformance-audit", ["scm-conformance-audit", "--strict"], 128, 60)),
-            Test.describe "unit"
-              [Test.tag "quick" (job ("syntax", ["scm-unit", "syntax"], 512, 120)),
-               Test.tag "quick" (job ("expand", ["scm-unit", "expand"], 512, 120)),
-               Test.tag "quick" (job ("core", ["scm-unit", "core"], 512, 120)),
-               Test.tag "quick" (job ("runtime", ["scm-unit", "runtime"], 512, 180)),
-               job ("lower", ["scm-unit", "lower"], 1024, 540),
-               job ("driver", ["scm-unit", "driver"], 1024, 660),
-               job ("eval_layer", ["scm-unit", "eval_layer"], 512, 240),
-               job ("store", ["scm-unit", "store"], 1536, 1140),
-               job ("library_r7rs", ["scm-unit", "library_r7rs"], 512, 240),
-               job ("library_r6rs", ["scm-unit", "library_r6rs"], 512, 240)],
-            Test.describe "abi"
-              [job ("support-abi", ["scm-abi"], 1024, 300)],
-            Test.describe "ieee"
-              [job ("core_forms", ["scm-legacy", "ieee", "core_forms"], 1024, 300),
-               job ("data_types", ["scm-legacy", "ieee", "data_types"], 1024, 300),
-               job ("numeric_tower", ["scm-legacy", "ieee", "numeric_tower"], 1024, 300),
-               job ("io_and_syntax", ["scm-legacy", "ieee", "io_and_syntax"], 1024, 300),
-               job ("rejections", ["scm-legacy-reject", "ieee"], 512, 180)],
-            Test.describe "r4rs"
-              [job ("core_and_data", ["scm-legacy", "r4rs", "core_and_data"], 1024, 300),
-               job ("macros_ext", ["scm-legacy", "r4rs-macros", "macros_ext"], 1024, 300),
-               job ("r4rstest", ["scm-legacy", "r4rs", "r4rstest"], 1024, 300),
-               job ("io_interp", ["scm-legacy-io-interp", "r4rs"], 1024, 300),
-               job ("rejections", ["scm-legacy-reject", "r4rs"], 512, 180)]]
-          @ [Test.describe "r5rs"
-               (rune
-                 [job ("core_r5rs", ["scm-legacy", "r5rs", "core_r5rs"], 1024, 300),
-                  job ("macros_r5rs", ["scm-legacy", "r5rs", "macros_r5rs"], 1024, 300),
-                  job ("control_eval_r5rs", ["scm-legacy-o2", "r5rs", "control_eval_r5rs"], 1024, 300),
-                  job ("r5rstest", ["scm-legacy", "r5rs", "r5rstest"], 1024, 300),
-                  job ("diff_legacy", ["scm-legacy", "r5rs", "diff_legacy"], 1024, 300),
-                  job ("io_interp", ["scm-legacy-io-interp", "r5rs"], 1024, 300),
-                  job ("rejections", ["scm-legacy-reject", "r5rs"], 512, 180)]
-                @ [hostSuite ["plt-r5rs", "guile", "chezscheme"]
-                     (job ("differential", ["scm-legacy-diff"], 512, 180))]),
-             Test.describe "r7rs"
-               (rune
-                 [job ("core", ["scm-r7rs-core"], 1024, 300),
-                  job ("libs", ["scm-r7rs-libs"], 1024, 600),
+         (check (Test.tag "quick" (job ("conformance-audit", ["scm-conformance-audit", "--strict"], 128, 60)))
+          :: Test.describe "unit"
+            (List.map check
+            [Test.tag "quick" (job ("syntax", ["scm-unit", "syntax"], 512, 120)),
+             Test.tag "quick" (job ("expand", ["scm-unit", "expand"], 512, 120)),
+             Test.tag "quick" (job ("core", ["scm-unit", "core"], 512, 120)),
+             Test.tag "quick" (job ("runtime", ["scm-unit", "runtime"], 512, 180)),
+             job ("lower", ["scm-unit", "lower"], 1024, 540),
+             job ("driver@short", ["scm-unit", "driver@short"], 1024, 600),
+             job ("eval_layer@short", ["scm-unit", "eval_layer@short"], 512, 240),
+             job ("library_r7rs", ["scm-unit", "library_r7rs"], 512, 240),
+             job ("library_r6rs@short", ["scm-unit", "library_r6rs@short"], 512, 240)]
+             @ List.map nightlyOnly
+                 [job ("driver", ["scm-unit", "driver"], 1024, 660),
+                  job ("eval_layer", ["scm-unit", "eval_layer"], 512, 240),
+                  job ("store", ["scm-unit", "store"], 1536, 1140),
+                  job ("library_r6rs", ["scm-unit", "library_r6rs"], 512, 600)])
+          :: [check (Test.describe "abi" [job ("support-abi", ["scm-abi"], 1024, 300)]),
+          Test.describe "ieee"
+            (List.concat (List.map (legacy "ieee")
+               [("core_forms", ["scm-legacy", "ieee", "core_forms"], 1024, 300),
+                ("data_types", ["scm-legacy", "ieee", "data_types"], 1024, 300),
+                ("numeric_tower", ["scm-legacy", "ieee", "numeric_tower"], 1024, 300),
+                ("io_and_syntax", ["scm-legacy", "ieee", "io_and_syntax"], 1024, 300),
+                ("rejections", ["scm-legacy-reject", "ieee"], 512, 180)])),
+          Test.describe "r4rs"
+            (List.concat (List.map (legacy "r4rs")
+               [("core_and_data", ["scm-legacy", "r4rs", "core_and_data"], 1024, 300),
+                ("macros_ext", ["scm-legacy", "r4rs-macros", "macros_ext"], 1024, 300),
+                ("r4rstest", ["scm-legacy", "r4rs", "r4rstest"], 1024, 300),
+                ("io_interp", ["scm-legacy-io-interp", "r4rs"], 1024, 300),
+                ("rejections", ["scm-legacy-reject", "r4rs"], 512, 180)])),
+          Test.describe "r5rs"
+            (List.concat (List.map (legacy "r5rs")
+               [("core_r5rs", ["scm-legacy", "r5rs", "core_r5rs"], 1024, 300),
+                ("macros_r5rs", ["scm-legacy", "r5rs", "macros_r5rs"], 1024, 300),
+                ("control_eval_r5rs", ["scm-legacy-o2", "r5rs", "control_eval_r5rs"], 1024, 300),
+                ("r5rstest", ["scm-legacy", "r5rs", "r5rstest"], 1024, 300),
+                ("diff_legacy", ["scm-legacy", "r5rs", "diff_legacy"], 1024, 300),
+                ("io_interp", ["scm-legacy-io-interp", "r5rs"], 1024, 300),
+                ("rejections", ["scm-legacy-reject", "r5rs"], 512, 180)])
+             @ [hostSuite ["plt-r5rs", "guile", "chezscheme"]
+                  (job ("differential", ["scm-legacy-diff"], 512, 180))])]
+          @ [Test.describe "r7rs"
+            (List.map check
+               [job ("core", ["scm-r7rs-core"], 1024, 300),
+                job ("libs@short", ["scm-r7rs-libs", "--short"], 1024, 600),
+                job ("r7rs_tests@interp", ["scm-r7rs-tests", "--interp"], 1024, 300),
+                job ("rejections@short", ["scm-r7rs-reject", "--short"], 512, 300)]
+             @ [hostSuite ["guile"]
+                  (job ("differential", ["scm-r7rs-diff"], 1024, 600)),
+                hostSuite ["chibi-scheme"]
+                  (job ("differential-chibi", ["scm-r7rs-diff-chibi"], 512, 300))]
+             @ List.map nightlyOnly
+                 [job ("libs", ["scm-r7rs-libs"], 1024, 600),
                   job ("r7rs_tests", ["scm-r7rs-tests"], 1024, 600),
-                  job ("rejections", ["scm-r7rs-reject"], 512, 300)]
-                @ [hostSuite ["guile"]
-                     (job ("differential", ["scm-r7rs-diff"], 1024, 600)),
-                   hostSuite ["chibi-scheme"]
-                     (job ("differential-chibi", ["scm-r7rs-diff-chibi"], 512, 300))]),
-             Test.describe "r6rs"
-               (rune
-                 [job ("core", ["scm-r6rs-core", "rune"], 1024, 540),
+                  job ("rejections", ["scm-r7rs-reject"], 512, 300)]),
+          Test.describe "r6rs"
+            (List.map check
+               [job ("core", ["scm-r6rs-core"], 1024, 540),
+                job ("num_bv_uni@short", ["scm-r6rs-num-bv-uni", "--short"], 1024, 540),
+                job ("io@short", ["scm-r6rs-io", "--short"], 1024, 540),
+                job ("data@short", ["scm-r6rs-data", "--short"], 1024, 540),
+                job ("vm_equiv_num_bv_uni", ["scm-r6rs-vm-equiv-num-bv-uni"], 1024, 660),
+                job ("vm_equiv_io", ["scm-r6rs-vm-equiv-io"], 1024, 660),
+                job ("vm_equiv_data", ["scm-r6rs-vm-equiv-data"], 1024, 660),
+                job ("plt_larceny_r6rs@interp", ["scm-r6rs-plt-larceny", "--interp"], 1024, 600)]
+             @ List.map (hostSuite ["chezscheme", "plt-r6rs", "guile"])
+                 [job ("core_differential", ["scm-r6rs-core", "--hosts"], 1024, 540),
+                  job ("io_differential", ["scm-r6rs-io", "--hosts"], 1024, 540),
+                  job ("data_differential", ["scm-r6rs-data", "--hosts"], 1024, 540),
+                  job ("differential", ["scm-r6rs-diff"], 1024, 1200)]
+             @ [hostSuite ["chezscheme", "plt-r6rs"]
+                  (job ("rejections", ["scm-r6rs-reject"], 512, 600))]
+             @ List.map nightlyOnly
+                 [job ("plt_larceny_r6rs", ["scm-r6rs-plt-larceny"], 1024, 1200),
                   job ("num_bv_uni", ["scm-r6rs-num-bv-uni"], 1024, 540),
-                  job ("io", ["scm-r6rs-io", "rune"], 1024, 540),
-                  job ("data", ["scm-r6rs-data", "rune"], 1024, 540),
-                  job ("vm_equiv_num_bv_uni", ["scm-r6rs-vm-equiv-num-bv-uni"], 1024, 660),
-                  job ("vm_equiv_io", ["scm-r6rs-vm-equiv-io"], 1024, 660),
-                  job ("vm_equiv_data", ["scm-r6rs-vm-equiv-data"], 1024, 660),
-                  job ("plt_larceny_r6rs", ["scm-r6rs-plt-larceny"], 1024, 1200)]
-                @ [hostSuite ["chezscheme", "plt-r6rs", "guile"]
-                     (job ("core_differential", ["scm-r6rs-core", "hosts"], 1024, 540)),
-                   hostSuite ["chezscheme", "plt-r6rs", "guile"]
-                     (job ("io_differential", ["scm-r6rs-io", "hosts"], 1024, 540)),
-                   hostSuite ["chezscheme", "plt-r6rs", "guile"]
-                     (job ("data_differential", ["scm-r6rs-data", "hosts"], 1024, 540)),
-                   hostSuite ["chezscheme", "plt-r6rs"]
-                     (job ("rejections", ["scm-r6rs-reject"], 512, 600)),
-                   hostSuite ["chezscheme", "plt-r6rs", "guile"]
-                     (job ("differential", ["scm-r6rs-diff"], 1024, 1200))]),
-             Test.describe "oracles"
-               [Test.describe "smoke"
-                  [hostSuite ["chezscheme", "plt-r5rs", "plt-r6rs", "guile"]
-                     (job ("required", ["scm-oracle-smoke", "required"], 512, 120)),
-                   hostSuite ["chibi-scheme"]
-                     (job ("chibi", ["scm-oracle-smoke", "chibi"], 512, 120))]],
-             Test.describe "srfi"
-               (rune
+                  job ("io", ["scm-r6rs-io"], 1024, 540),
+                  job ("data", ["scm-r6rs-data"], 1024, 540)]),
+          Test.describe "oracles"
+            [Test.describe "smoke"
+               [hostSuite ["chezscheme", "plt-r5rs", "plt-r6rs", "guile"]
+                  (job ("required", ["scm-oracle-smoke", "required"], 512, 120)),
+                hostSuite ["chibi-scheme"]
+                  (job ("chibi", ["scm-oracle-smoke", "chibi"], 512, 120))]],
+          Test.describe "srfi"
+            (List.map check
+               [job ("gating@short", ["scm-srfi-gating", "--short"], 512, 420),
+                job ("r7rs@interp", ["scm-srfi-suite", "--interp", "r7rs"], 2048, 600),
+                job ("r6rs@interp", ["scm-srfi-suite", "--interp", "r6rs"], 2048, 600)]
+             @ [hostSuite ["guile"]
+                  (job ("differential", ["scm-srfi-diff-guile"], 1536, 900)),
+                hostSuite ["chibi-scheme"]
+                  (job ("differential-chibi", ["scm-srfi-diff-chibi"], 1536, 900))]
+             @ List.map nightlyOnly
                  [job ("gating", ["scm-srfi-gating"], 512, 420),
                   job ("r7rs", ["scm-srfi-suite", "r7rs"], 2048, 900),
-                  job ("r6rs", ["scm-srfi-suite", "r6rs"], 2048, 1500)]
-                @ [hostSuite ["guile"]
-                     (job ("differential", ["scm-srfi-diff-guile"], 1536, 900)),
-                   hostSuite ["chibi-scheme"]
-                     (job ("differential-chibi", ["scm-srfi-diff-chibi"], 1536, 900))]),
-             Test.describe "repl"
-               (rune
-                 [job ("emulator", ["scm-repl", "emulator"], 1024, 300),
-                  job ("transcript", ["scm-repl", "transcript"], 1024, 360),
-                  Test.requires ["pty"]
-                    (job ("pty", ["scm-repl", "pty"], 512, 180))])]))
+                  job ("r6rs", ["scm-srfi-suite", "r6rs"], 2048, 1500)]),
+          check
+            (Test.describe "repl"
+               [job ("emulator", ["scm-repl", "emulator"], 1024, 300),
+                job ("transcript", ["scm-repl", "transcript"], 1024, 360),
+                Test.requires ["pty"]
+                  (job ("pty", ["scm-repl", "pty"], 512, 180))])]))
 end

@@ -83,7 +83,9 @@ and the ones that failed last time before those; it fits them to the CPUs
 and memory of the machine (`-j`, `--mem`; by default its processors less
 its load, but at least half of them, and its available memory), keeps
 apart the jobs that name one pool, and starts a job only after those it
-waits for.
+waits for. A job that runs alone (`exclusive`: the timings) starts when
+nothing else runs, first or once the machine has drained, and holds back no
+other job while it waits.
 
 Every compile a test makes is linted at level 2, every pass
 ([ir.md](ir.md), *Levels*): `bin/rune-test` sets `RUNE_LINT=2` for itself
@@ -131,10 +133,16 @@ The Basis and the compiler library of `lib/cache` are compiled with
 
 * `bin/rune-test list [FILTER]` lists the tests (`make/*`,
   `tag:check & !runner/*`), and `explain FILTER` shows each one's command,
-  directory, CPUs, pools and edges;
+  directory, CPUs and memory, pools, edges, the capabilities it requires and
+  its timeout;
 * `bin/rune-test run [FILTER] [--tier T]` runs them; `--failed` runs those
   that failed last time and `--keep` keeps the directory of every test;
-* `bin/rune-test stats` lists the slowest and the flakiest tests.
+* `bin/rune-test stats [RUN]` says what a run cost, per suite, per
+  component and per tag, and its critical path, and `bin/rune-test slow
+  [RUN]` which of its tests break the limits on a test's CPU (*What a run
+  cost*, below);
+* `bin/rune-test components [FILTER]` says what the map of components
+  holds, and what is wrong with it (*Components and what changed*, below).
 
 The output depends on who reads it. On a terminal, one status line and a
 block for each failure as it happens; in a log or to an agent (recognised by
@@ -145,14 +153,25 @@ the output that say what failed, the directory the test's output is kept in
 (`tests/out/r/STAMP/failed/PATH`), the command, and the command that runs it
 again. The last line begins `RESULT:`. Every run writes its events as JSON
 lines (`events.jsonl`), a summary in Markdown (`summary.md`, and GitHub's
-page of the job) and every verdict as JUnit's XML (`junit.xml`) in its
-directory. The directories of tests that pass are
-removed as they end, and the last five completed runs are kept. Retention
+page of the job) and every verdict as JUnit's XML (`junit.xml`, a test's
+class its suite) in its directory. An event is a test that ended: its
+`path`, its `suite` and `tags` (its components among them, `component:NAME`),
+its `verdict` and `reason`, its `wall`,
+`user` and `system` time in seconds, its `peakResidentKB`, its
+`outputBytes`, and the directories `kept` of its output; the events of a
+run before 2026-12 (testing-time's M2) have no `suite` and no `tags`. The
+directories of tests that pass are removed as they end, and the last five
+completed runs are kept. Retention
 leaves active and interrupted runs alone, so concurrent invocations cannot
 delete each other's output. A `running` marker becomes `complete` only after
 the final reports are closed; interrupted runs need explicit cleanup. The wall time of each
 test goes into `build/test-history.tsv`, from which the next run orders its
-jobs.
+jobs. In CI the file is kept between runs in the Actions cache, by
+workflow, job and branch (a branch's first run starts from master's), and
+saved when a test fails too; the workflows run at `-j 2`, said rather than
+left to the runner, which would take the processors less the load it finds,
+and `check.yml` keeps every run's `events.jsonl` and `summary.md` for 14
+days, failed or not.
 
 ### Tiers, profiles and what changed
 
@@ -169,6 +188,8 @@ A tier or a profile is a tag (`--tier T`, `--profile P`):
 | `windows`, `portability` | `make test-windows`, `test-portability` |
 | `docs` | `make check-docs` and `test-doc` |
 | `nightly` | what `make check` does not run: the profiles' extras, the VMs of other machines, every configuration of the matrix, native code under stress, the sanitizers, and the host suites, which compare with other systems (`host:NAME`; *Requirements*); once a day in CI (`.github/workflows/nightly.yml`) |
+| `campaign-only` | a `nightly` test that left `make check` for its CPU (below), most the whole of a test whose cheap part `make check` runs: what the level between the two will run once there is one (the testing-time roadmap's M4) |
+| `measure` | the harnesses that measure rather than judge, which neither `check` nor `nightly` holds: the census and perf runs of rhc's simplifier over the corpus and the lazy ports (`hs/simplify-figures/*`, *rhc's tests* below) and `make test-lsp-scale-times`; once a day in CI in a job of its own, alone on its machine and reported apart from the nightly's (`.github/workflows/nightly.yml`, `measure`) |
 | `hs` | rhc's tests (*rhc's tests* below): its programs, round trips and conformance table, and the runner's own checks of that machinery |
 | `test-rprolog` | rprolog's tests (*rprolog's tests* below): unit suites, interactive REPL and debugger suites, support-layer ABI, ISO 13211-1..4 conformance, SWI-parity extensions, and conformance-table audit |
 | `test-rscheme` | rscheme's tests (*rscheme's tests* below): unit suites, support-layer ABI, interactive REPL and debugger suites, five-standard conformance suites, opt-in 18-SRFI suite, differential oracle runs, and conformance-table audit |
@@ -176,19 +197,102 @@ A tier or a profile is a tag (`--tier T`, `--profile P`):
 The profiles `vm` and `library` hold what `make check` does not run; the
 others are parts of it, to run alone while iterating.
 
+A test of `make check` takes at most a minute of CPU, and one over ten
+seconds has a reason to; a test of more runs at night
+([plans/testing/testing-time.md](plans/testing/testing-time.md), D10). So a
+test that took more is cheaper now, or split: its cheap part in `check`, the
+whole in `nightly` with the tag `campaign-only` too, which marks what the
+level between the two will hold (the same roadmap's M4). Split so are the
+language server's oracle on the compiler's own build, whose walk is eight
+parts (`lsp-oracle/walk/*`, `tests/lsp/README.md`) and whose focus and
+store runs are nightly; the compiler compiling itself under the JIT
+(`jit/@boot-*`: `all`, `baseline` and `opt` in `check`, each held to `all`
+by `@boot-compare-jit`, and interpreted, `odd` and `deopt` nightly, every
+mode held to the interpreter by `@boot-compare`); the random edits of
+`incremental/@mutate` and `@mutate-verify`, four and one of their 30 and 12
+steps in `check` (`@mutate-short`, `@mutate-verify-short`); the generated
+programs of `functors/@generated` and `hs/roundtrip/rhc/@generated`
+(`-short`, four of sixteen and eight of 64); the programs of `tests/lang`
+that `tests/lang/gc-nightly.txt` names, which allocate hundreds of MB on
+purpose, in the twelve ways that verify the heap at every collection or
+collect every 101 allocations (`tests/runner/lang.sml`, `gcWays`); and the
+programs that `tests/lang/levels-nightly.txt` names in `levels`, `units`
+and `units-stack`, whose runs are a third or more of the check: in `check`
+their compiles and the comparisons of those (`NAME@compiles`).
+`expectations/gc-nightly` and `expectations/levels-nightly` hold each list
+to programs there are.
+
+Of the libraries' tests (`lib/*`), seven that took over a minute under load
+are nightly (`tests/runner/tools.sml`, `libNightly`): the three largest
+example projects (`lib/examples/realinf/cas_numerical_engine` and
+`special_functions_and_complex_plane`,
+`lib/examples/sqlite/query_plan_and_storage_viz`: whole programs of 10 to
+13 MB of bytecode and their runs, 40 to 340 s by the load),
+`lib/xslt/@stream-bound`, `lib/markdown/gfm_figures`, `lib/sqlite/rtree`
+and `lib/sqlite/@bomb-bound`. The documentation's examples of `svg`, `pdf`,
+`sgml`, `finance` and `font` (60 to 95 s) run in two to four parts at once
+(`lib/LIB/@examples/KofN`, `examplesParts`). The others of 30 s or more,
+whole programs compiled with the library and those it uses, stay whole in
+`make check`. Of rscheme's suites, *rscheme's tests* below says which.
+
 `runner/check-requirements` guards the portable tier against native Windows
 requirements, retains the Windows installer's platform selections, and
 keeps the independent notebook peers in `check`. A private Python fixture
 also verifies that `doctor` rejects missing notebook modules before a suite
 starts.
 
-`--affected` keeps the tests that cover what changed since `HEAD`
-(`--since REV`, `--changed FILE`): each group of tests names the paths it
-covers (`covers:GLOB`, in `tests/runner/*.sml`). Compiler, runtime, Basis,
-runner-library, Makefile, build/generation-tool and script changes select every
-test in the requested tier. These broad inputs remain broad even where another
-group also names a narrower path. An unclassified path also keeps every test;
-documentation and individual fixture changes use their explicit coverage.
+### Components and what changed
+
+Each path git tracks is in one component, by `tests/runner/components.tsv`
+(the testing-time roadmap's D2, a map kept by hand). A line is a glob, a
+tab and a component (`lib/json/*`, `json`); in a glob `*` matches any
+characters, `/` among them, and `?` one, and a glob without either names
+one path. A path's component is that of the line whose glob matches it
+with the longest part before its first wildcard: `lib/json/*` over
+`lib/*`, `tests/runner/hs*` over `tests/runner/*`. Two such lines of one
+length are a mistake, as are a tracked path no line matches and a line no
+tracked path matches. The components are:
+
+| Component | What it holds |
+|---|---|
+| `build` | the build's own files: the Makefile, `scripts/`, `.github/`, `tools/builder`, `tools/generate`, `tools/migrate`, and the runner's registries in `tests/runner` |
+| `compiler` | `lib/compiler`, `src/driver`, `src/front`, `rune.build` and its tests (`tests/compiler`, `tests/incremental`, `tests/units`, ...) |
+| `lang` | the programs of `tests/lang` and `tests/errors` and their files of expectations |
+| `basis`, `runtime`, `runtime/gc`, `runtime/register`, `runtime/jit`, `runtime/stack` | the Basis and its tests; the VM and its parts |
+| `opt-native`, `isa` | runeopt and native code; the description of the instruction sets |
+| `rhc`, `rprolog`, `rscheme` | each language: `src/NAME`, `lib/language/...`, `share/NAME`, its build file and its tests |
+| `lsp`, `doc`, `repl`, `ffi`, `perf`, `dist`, `hosts`, `windows` | the language server, runedoc and the documents, the REPL and its protocols, the foreign functions, the measurements, the distribution, the other compilers, Windows |
+| `test`, `runner` | `lib/test/unit` and `lib/test/property`; `lib/test/runner` |
+| each library | `lib/NAME` with a `library.build`, its tests and examples, by its name (`json`, `xml`, `terminal`, ...) |
+
+A test names the components it tests with tags `component:NAME`, given
+in `tests/runner/*.sml` (`Components.tag ["rhc"]`; the make targets of
+`make/*` are `build`'s besides their own); it may name several.
+`bin/rune-test components` prints the paths and tests of each component
+and a line `FAIL` for each path no line or two lines match, each line no
+path matches, each test that names no component and each that names one
+the map does not have; `runner/components` (tier `quick`) fails on any.
+
+`--component NAME[,NAME]` keeps the tests of those components
+(`bin/rune-test list --component rhc`). `--changed [REV]` keeps the tests a
+change touched: since `REV` (default `HEAD`), in the work tree and not yet
+known to git, or the paths a file lists one to a line (`--changed FILE`).
+It keeps the tests of the components of the changed paths, and of every
+component whose build file reaches one: a build file whose plan (`bin/rune
+--plan`) lists the path as a unit's source or as a build file it reads, or
+lists the library the path is in. A change to `lib/json/` keeps json's
+tests and those of the libraries and tools that use json (yaml's, the
+language server's, runedoc's, runeffi's ...); a change to `src/isa` the
+compiler's, whose plan lists `src/isa/isa.sml`. The plans of the build
+files git tracks outside `tests` are made once a run, eight at a time
+(15 s on a busy machine); a build file that cannot be planned without a
+path variable (`ffi/sdl/native.build`) reaches nothing. A change to the
+build's own files (`build`) keeps the build's tests (`make/*`,
+`scenarios/*`) and, until the levels replace the tiers (the roadmap's M4),
+the tier `quick` as the smoke set. A changed path the map does not place
+keeps every test, and says which. `--affected` is `--changed HEAD`, and
+`--since REV` is `--changed REV`; `--component` and `--changed` narrow a
+tier or a filter (`--tier check --changed`).
 
 
 The programs of `tests/lang` and `tests/errors` are the runner's own tests
@@ -288,6 +392,48 @@ of `tests/errors` compiled by SML/NJ's build (348 s) and the laws of
 8.2 minutes, a full rebuild, since a new commit's version is compiled into
 the tools; the run before was on a build already made.
 
+### What a run cost
+
+`bin/rune-test stats [RUN]` reads a run's events, by default those of the
+last run under `tests/out/r` that has ended (`--out DIR` for another
+directory of runs; `RUN` is a run's directory, its `events.jsonl`, or its
+name under `--out`). It prints the run's CPU (user and system) and the
+sum of its tests' walls per suite, per component and per tag (a test counts
+under each of its components and tags), with their shares and totals,
+its critical path -- the longest chain of tests that wait for one
+another (`after`), by their walls, which no number of processors makes the
+run shorter than -- beside the run's CPU over its processors, and then
+the flakiest tests of the history (*Flaky tests*). `--tsv` prints the
+tables as tab-separated values with a header, for scripts.
+
+A test's suite is its path's first part (`lang`, `hs`, `cross`), unless
+the inventory gives it a tag `suite:NAME`. Since a run before 2026-12
+wrote no suite and no tags, `stats` and `slow` take them from today's
+inventory for such a run, and say for how many tests; a test the inventory
+no longer has keeps the suite of its path, and its tags are unknown. The
+edges of the critical path are always today's inventory's.
+
+`bin/rune-test slow [RUN]` holds the run's tests to the limits of
+[the testing-time roadmap](plans/testing/testing-time.md)'s D10, on a
+test's CPU (user and system):
+
+| Limit | Breached by |
+|---|---|
+| 10 s in `check` | a test of the tier `check` of 10 s or more that does not say why |
+| 60 s in `check` | a test of the tier `check` of 60 s or more, whatever its reason |
+| 300 s outside the nightly | a test of 300 s or more tagged `check` or `quick` |
+
+Each test that breaks one is listed once, under the gravest, with its CPU,
+wall and tiers and the reason it gives, and a test whose tags are unknown
+under a list of its own from 10 s on. A test says why it is slow with a tag
+`slow:REASON`, a phrase without a comma (`Test.tag "slow:it compiles every
+program of tests/lang"`), shown by `list`, `explain` and the report. `slow
+--over S` lists every test of `S` seconds or more instead, whatever its
+tier, and `--tsv` prints either as tab-separated values. The limits are
+reported and fail nothing: a test's CPU depends on the machine and its
+load. Once the levels replace the tiers (the roadmap's M4), `check`'s
+limits are the milestone level's.
+
 ## Requirements
 
 The `ffi-runtime` capability reflects `RuneForeign.available()` in the
@@ -334,8 +480,8 @@ runner gives three ways to find one and two to live with it:
   `--until-fail` until a run fails (at most N times, 100 by default);
   `--under-load` keeps every processor busy beside the runs, which is what
   makes a test that races fail;
-* `bin/rune-test stats` lists the tests whose verdict changed most often
-  between runs (the history's flips);
+* `bin/rune-test stats` ends with the tests whose verdict changed most
+  often between runs (the history's flips);
 * a test known to be flaky is tagged `flaky` in the inventory: when it
   fails it runs once more, and a pass then is `FLAKY`, reported and no
   failure;
@@ -360,7 +506,7 @@ A category means one of four things:
 |---|---|---|
 | strict | `RUNE-DEV`, `HOST-BUG`, `WIDTH`, `SPEC-AMBIGUOUS`, `WINDOWS`, `EMULATED`, `FAILS` | the test must fail there; a pass fails, and a line that matches no failure in a way that ran is stale |
 | lenient | `HOST-FLAKY`, `FLAKY` | the test may pass or fail |
-| skip | `HOST-ABSENT`, `XC1-NA`, `XC2-NA`, `UNTESTED`, `UNSUPPORTED` | the test is not run, and is reported as skipped with the reason; a line that names no test is stale |
+| skip | `HOST-ABSENT`, `HOST-HANG`, `XC1-NA`, `XC2-NA`, `UNTESTED`, `UNSUPPORTED` | the test is not run, and is reported as skipped with the reason; a line that names no test is stale |
 | quarantine | `QUARANTINE`, with `until YYYY-MM-DD:` | the test runs, and its failure fails nothing until the date; after it the line is stale |
 
 The files stay where they are: `tests/opt-skip.txt`, `tests/windows-skip.txt`,
@@ -378,6 +524,24 @@ compiles, its bytes must be the others' as any build's. Only `HOST-FLAKY`
 lines are deviations there, and a line that names no build or no check
 fails `expectations/cross-deviations`; `runner/cross-deviations` holds the
 rules to planted lines.
+`HOST-HANG` is a known hang: a host's run that never ends, for a bug of
+the host's own, which would otherwise wait for its time and then pass as an
+expected failure (a timeout is never a pass). Its line names the host's
+version, and the run is not made there: `lib-hosts/HOST/LABEL` is skipped
+with its line as the reason (`tests/lib/deviations.txt`, `native:polyml@5.9.2`
+for `zmtp.zmtp`), and in the matrix the sections of a test that hold the
+checks it names are left out of the run, their checks reported `SKIP`
+(`tests/basis/deviations.txt`; a check that hangs is put in a section of its
+own for it, `tests/basis/README.md`). A hang that stops is noticed in two
+ways: a host of another version (`scripts/fetch-hosts.sh`) runs the test
+again, where a hang that remains fails as a timeout or an unexplained check,
+and `lib-hosts/HOST/@stale` fails while a line names a version that is not
+installed; and `RUNE_HOST_HANGS=run bin/rune-test run 'lib-hosts/polyml/*'
+'matrix/*-polyml/*'` runs the known hangs all the same: a run of
+`lib-hosts` that still hangs is explained by its line and one that ends
+fails; in the matrix the line explains a check that still fails, a check
+that still hangs runs its test out of its time (`@load/TEST`), and one that
+passes leaves the line stale.
 `tests/basis/deviations.txt` is read by the engine for the Basis suite in
 Rune's configurations (`tests/runner/basis.sml`, with run-matrix.sh's rule
 that any line explains a failure and a line that explains none is stale),
@@ -509,8 +673,9 @@ equalities. A program is a plan of choices made well typed by construction
 (an argument that does not match a parameter falls back to a literal that
 does), so a failure the property finds is shrunk to a small program.
 
-`functors/@generated` runs 16 programs from seed 1, a minute or two;
-`functors/@regressions` runs each program of `tests/functors` (in the form
+`functors/@generated` runs 16 programs from seed 1, a minute or two, in the
+tier `nightly`; `functors/@generated-short`, four of the seed's, in `make
+check`; `functors/@regressions` runs each program of `tests/functors` (in the form
 `bin/rune-functor-gen show` prints: each unit after a line `(* unit FILE
 *)`, and a last line of the modes' options) in every mode.
 `tests/functors/known.txt` lists the failures found and not yet fixed, a
@@ -602,10 +767,11 @@ directory (`hs/units/*`, `hs/hslint/faults`'s units), or unsets
   each a program of its own, are never sampled (the lead's ruling 52):
   `hs/compile`, `hs/lang`'s ways and checks, `hs/accept`, `hs/errors` and
   the corpus's runs, whose tiers are *rhc's oracles and corpus*'s.
-* **What they cover.** `covers:` tags for `tests/hs`, `lib/language/haskell`,
-  `src/rhc`, `share/rhc` and `rhc.build`, so that `--affected` runs rhc's
-  tests alone for a change there, and everything for a change to the
-  compiler, as for any test.
+* **What they cover.** The component `rhc` (`tests/hs`,
+  `lib/language/haskell`, `src/rhc`, `share/rhc`, `rhc.build`, and rhc's
+  harnesses in `tests/runner`): its tests are tagged `component:rhc`, so that
+  `--changed` runs rhc's tests alone for a change there, and
+  `--component rhc` lists them (*Components and what changed*).
 * **The runner's own suite.** The same machinery is held to its work without
   rhc: `hs/runner/...` is a suite of the same kind over `tests/hs/runner`,
   whose compiler and VM are a stub, commands of `bin/rune-test`
@@ -656,7 +822,8 @@ prints', `nightly`):
 * the **exact test:** the exact print of the file is the file, byte for byte;
 * and, where the tool has a generator, the **generated trees:** from a fixed
   seed, each printed tree parses to the tree it was printed from, and goes
-  round as a file does (`hs/roundtrip/rhc/@generated`).
+  round as a file does (`hs/roundtrip/rhc/@generated`, the seed's 64 trees,
+  nightly; `@generated-short`, its first eight, in `make check`).
 
 A tool is the commands that do these, each given a file and printing to
 its standard output: `print`, `implicit`, `exact`, `tokens` (one token a
@@ -813,7 +980,9 @@ newer than every file of `share/rhc`; `accept/K-of-4`, `errors/K-of-4` and
 `--lint=2`, with its `.cargs`, to the same standard output, standard error
 and status, so that HsLint replays each way the records of the modules the
 program reaches, and each program of `tests/hs/lang` run both ways on
-Core's interpreter, every eighth with its Core compared too in its
+Core's interpreter (but one marked `-- interp: slow:`, which it cannot run
+in time; a run that times out fails, since two timeouts agree on nothing),
+every eighth with its Core compared too in its
 canonical form (`--dump-after=desugar --canonical-core`: what `main`
 reaches, each declaration by name, since the units are joined in another
 order than a whole desugaring's and a whole one may keep a value nothing
@@ -1028,7 +1197,12 @@ where the program has no `.cargs`, compiled once by the lead's ruling 52; `bin/r
 one file interpreted as a copy named `prog.hs`, so that `getProgName` is `prog`
 both ways: the VM prints what the interpreter printed and ends as it did, every
 bottom one bottom. A program the interpreter alone can run says so on a line
-`-- vm: no: REASON`, as `hs/core`'s `; vm: no:` does. Held while the
+`-- vm: no: REASON`, as `hs/core`'s `; vm: no:` does; one whose output is the
+VM's runtime's (a handle's buffering, which the interpreter does not have) on
+a line `-- interp: no: REASON`, and one the interpreter cannot run in its
+600 s on a line `-- interp: slow: REASON`: either is the VM's alone and
+passes with its reason. A run that times out fails, and nothing is compared:
+a timeout is neither a value nor a bottom. Held while the
 program's rows are `Planned`; M15's done-when and G1 rest on it.
 
 **rhc's desugaring** (`tests/runner/hsdesugar.sml`, `hs/desugar/*`; the
@@ -1050,7 +1224,9 @@ the interfaces of those before it, and the units joined (`rhc
 Over the run programs of `tests/hs/lang` the two orders agree on what they
 print and on a value or a bottom (`hs/desugar/orders/NAME`: nightly, and
 the sample of ruling 47 in `check`), held while the program's rows are
-`Planned`. The programs avoid what M14's deriving and the runtime's arrays
+`Planned`; a run that times out fails, and a program marked `-- interp:
+slow:` (*rhc's interpreter against its VM*) is not run on the
+interpreter. The programs avoid what M14's deriving and the runtime's arrays
 are still to give, and their expected output is GHC's.
 The seeds for desugaring (clause order reversed, `~` made strict, a
 `newtype`'s pattern forcing) are mutants of `lib/language/haskell/match.sml`
@@ -1116,7 +1292,13 @@ alike (`hs/simplify/lang/NAME`), and so it does over the 188 vendored
 programs of the corpus and the ready lazy ports, prepared as
 `hs-corpus-run` and `hs-lazy-ports` prepare them
 (`tests/runner/hssimplifyfigures.sml`, `hs/simplify/corpus/ID` and
-`hs/simplify/lazy/PORT`, nightly). `bin/rune-test hs-simplify-figures SET
+`hs/simplify/lazy/PORT`, nightly), each judged from its two `runevm
+--count` runs alone. The same programs measured, the census and perf runs
+too, are `hs/simplify-figures/corpus/ID` and `hs/simplify-figures/lazy/PORT`
+(the tag `measure`, *Tiers, profiles and what changed*), which judge alike
+and leave each program's lines of figures in the run's directory
+(`hs-simplify-figures/SET-ID.tsv`; a judge's, apart, in
+`hs-simplify-judges/`). `bin/rune-test hs-simplify-figures SET
 ID OUT [WAY...]` measures one program of those sets for *Decisions on the
 numbers* (with `RUNE_HS_RHC`, another build's rhc), every way's bytecode
 at one path, since `getProgName`'s cost grows with it: each way's output, and the
@@ -1538,7 +1720,13 @@ library upgrades under `tests/lib/{unicode,rational}`, run by `make test-rscheme
   cross-boundary `call/cc`), `library_r7rs.sml` and `library_r6rs.sml`
   (R7RS `define-library` and R6RS `(library ...)` / phase resolution), and
   `store.sml` (`ScmStore`, `--verify-store`, cache mutation, and `--whole` vs.
-  `bin/rscheme.layer` byte-identity).
+  `bin/rscheme.layer` byte-identity). `store`, five cases of 100 to 300 s,
+  runs in the tier `nightly`; so do `driver`, two of whose cases, the
+  libraries' autoload and the challenger's regressions, take 200 and 140 s,
+  `eval_layer`, whose static eval's reachability takes 30, and
+  `library_r6rs`, whose phased imports take 120, and `make check` runs
+  their other cases (`scm/unit/driver@short`, `eval_layer@short`,
+  `library_r6rs@short`).
 * **Support-layer ABI verifier (`tests/scm/abi/support_abi.sml`):** Constructs
   `ScmVal.scm_val` values in SML and round-trips them across `Link.unitCode`
   into compiled Scheme `Mid` code on both `bin/runevm` and `bin/runevm-stack`.
@@ -1561,8 +1749,28 @@ library upgrades under `tests/lib/{unicode,rational}`, run by `make test-rscheme
   they need, which run each night and at a campaign's close, not in `make
   check`: `scm/{r5rs,r7rs,r6rs,srfi}/differential*`, `scm/r6rs/rejections`,
   `scm/oracles/smoke/*`, and the differential test of the suites of
-  `tests/scm/r6rs/{core,io,data}`, whose other tests stay in `make check`
-  (`scm/r6rs/core` and `scm/r6rs/core_differential`, ...).
+  `tests/scm/r6rs/{core,io,data}` (`scm/r6rs/core_differential`, ...), whose
+  other tests are `scm/r6rs/core`, in `make check`, and `scm/r6rs/io` and
+  `scm/r6rs/data`, nightly, with their `@short` in `make check` (below).
+  The four largest, the PLT/Larceny R6RS suite, Chibi's `r7rs_tests.scm` and
+  the two SRFI suites, hold the engines to that agreement in the tier
+  `nightly` (`scm/r6rs/plt_larceny_r6rs`, `scm/r7rs/r7rs_tests`,
+  `scm/srfi/r7rs`, `scm/srfi/r6rs`: four compiles of the suite, `runeopt` and
+  up to ten runs, 350 to 910 s of CPU each); `make check` runs each one's
+  interpreter alone (`NAME@interp`), the suite's own checks. So are the nine
+  suites of IEEE, R4RS and R5RS whose compiles and engines took a minute or
+  more, 60 to 155 s (`tests/runner/scmchecks.sml`, `legacyHeavy`); the others
+  took 43 to 60 s. `scm/r7rs/libs`, six cases of 30 to 100 s, is nightly too,
+  and `make check` runs its exports and isolation (`scm/r7rs/libs@short`); so
+  are `scm/r6rs/num_bv_uni`, whose `@short` runs its exports, Unicode and
+  fixnums, without the edge cases of bytevectors and flonums and the
+  comparison with Chez Scheme and PLT, `scm/r6rs/io`, whose `@short` runs its
+  ports, without the completeness of its exports (100 of its 130 s), and
+  `scm/r6rs/data` (180 s), whose `@short` runs its call/cc and hashtables,
+  without the same,
+  `scm/r7rs/rejections` (150 s), whose `@short` leaves out the ten exit
+  statuses, and `scm/srfi/gating` (270 s, 76 runs of rscheme), whose `@short`
+  takes the leaks and each SRFI by itself for SRFIs 1 and 13 alone.
 * **Conformance table, readings, and external runner (`tests/scm/`, `bin/rune-external scmconf`):**
   `scm/conformance-audit` validates `tests/scm/conformance.tsv`,
   `tests/scm/deviations.tsv`, and `tests/scm/readings.md` (`R1`–`R10`+);
@@ -2300,7 +2508,7 @@ test-incremental` and so in `make check`, as a scenario of
 | Fact edits, `fact-*` | an edit that flips one fact a fingerprint or the configuration holds, the value's name and type kept, compiling other units than the row says, or differing from a build without the cache | `tests/runner/cachefacts.sml` |
 | Root blanking, `blank-*` | a root of `CompilerState` that changes what a compile makes when it goes back to its baseline, and that `tests/incremental/roots.tsv` does not say what covers | `tests/runner/cachechecks.sml`, `src/driver/cachecheck.sml` |
 | Verification of all hits, `across-*`, S98 | `--verify-cache` finding that an entry taken across a unit that changed is not what compiling the unit gives | the same |
-| Random edits, `@mutate`, `@mutate-verify` | a warm build that disagrees with `--no-cache`, or that `--verify-cache` refuses; a build that fails whose plan `--verify-cache` refuses. Among the edits, a fixity directive changed, added, removed, made `nonfix` or put in a `local` that keeps it or drops it, so that the files after it parse another way, or not at all (`tests/incremental/fixity`) | `tests/runner/mutationchecks.sml`, `tests/runner/mutationproject.sml` |
+| Random edits, `@mutate-short`, `@mutate-verify-short` (4 steps and 1; `@mutate` and `@mutate-verify`, 30 and 12, nightly) | a warm build that disagrees with `--no-cache`, or that `--verify-cache` refuses; a build that fails whose plan `--verify-cache` refuses. Among the edits, a fixity directive changed, added, removed, made `nonfix` or put in a `local` that keeps it or drops it, so that the files after it parse another way, or not at all (`tests/incremental/fixity`) | `tests/runner/mutationchecks.sml`, `tests/runner/mutationproject.sml` |
 | The model, `model` | the model of a hit saying otherwise than `tests/incremental/model.expected` | `tests/incremental/model.sml` |
 | The fingerprint oracle, `fp-oracle` | a field of a binding, or a fact of the tables a fingerprint reads by hand, changed alone, moving a fingerprint in other layers than the description of the codecs marks it in (`tools/codecs/compiler.sml`), or a sameness not saying what the description has it compare; or a kind of field or fact the program does not change | `tests/runner/cachechecks.sml`, `UnitBasis.fpOracle` ([units.md](units.md), *The fingerprint oracle*) |
 | Unit by unit, and the mask, `warm-unit-*` | a unit compiled alone, while every other is taken from the cache without its basis, that is not what its entry holds: under its view, what its text names loaded by need, or under the mask of its entry's usages, each structure cut to the paths they name and only the units their binders reach loaded | `tests/runner/warmchecks.sml` |

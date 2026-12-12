@@ -43,34 +43,33 @@ struct
     | command _ = NONE
   val capabilities = [{name = "objdump", probe = "command -v objdump", hint = "install binutils for the JIT disassembly check"},
                       {name = "jit", probe = "bin/runevm --jit-check", hint = "build a VM with JIT support for JIT dump checks"}]
-  val covers = ["covers:runtime/census/*", "covers:tools/heapsim/*", "covers:tests/runner/heap*.sml", "covers:tests/runner/tracecheck.sml",
-                "covers:tests/runner/censustrace.sml", "covers:tests/runner/jitdumpcheck.sml"]
+  val components = ["component:runtime/gc"]
   val seeds = ["1", "2", "3"]
   val samples = ["65536", "4096", "512"]
   val gcsim = ["alt32", "alt128", "line1", "minors", "satb", "identity/lo", "identity/hi"]
        @ List.concat (List.map (fn band => List.map (fn allocator => "nursery/" ^ band ^ "/" ^ allocator)
                                   ["copy", "immix", "segfit", "bestfit", "chez"]) ["lo", "hi"])
   val tree = Test.describe "heap"
-    [tagged ("check" :: "test-census" :: covers) (job ("census", ["heap-census"], [], 500)),
-     tagged ("check" :: "quick" :: covers) (job ("trace-faults", ["heap-faults"], [], 100)),
-     tagged ("check" :: "quick" :: covers) (job ("boundary-faults", ["heap-boundary-faults"], [], 200)),
-     tagged ("check" :: "check-heapsim" :: covers)
+    [tagged ("check" :: "test-census" :: components) (job ("census", ["heap-census"], [], 500)),
+     tagged ("check" :: "quick" :: components) (job ("trace-faults", ["heap-faults"], [], 100)),
+     tagged ("check" :: "quick" :: components) (job ("boundary-faults", ["heap-boundary-faults"], [], 200)),
+     tagged ("check" :: "check-heapsim" :: components)
        (Test.describe "synthetic" (List.concat (List.map (fn seed => List.map (fn sample =>
           job (HeapChecks.traceName (seed, sample), ["heap-synthetic", seed, sample], [], 300)) samples) seeds))),
-     tagged ("check" :: "check-heapsim" :: covers)
+     tagged ("check" :: "check-heapsim" :: components)
        (Test.describe "coverage" (List.concat (List.tabulate (length HeapChecks.collectors, fn ci =>
          List.concat (List.tabulate (length HeapChecks.layouts, fn li => List.map (fn band =>
            job (Int.toString ci ^ "/" ^ Int.toString li ^ "/" ^ band,
                 ["heap-coverage", Int.toString ci, Int.toString li, band], ["heap/synthetic/s1-4096"], 300)) ["lo", "hi"])))))),
-     tagged ("check" :: "check-heapsim" :: covers)
+     tagged ("check" :: "check-heapsim" :: components)
        (Test.describe "replay" (List.map (fn name => Test.describe name
          [job ("produce", ["heap-produce", name], [], 1500),
           job ("validate", ["heap-replay", name], ["heap/replay/" ^ name ^ "/produce"], 1000)]) ["compile-sigs", "intinf_fact"])),
-     tagged ("check" :: "check-gcsim" :: covers) (Test.describe "gcsim" (List.map (fn name => job (name, ["heap-gcsim", name], [], 1000)) gcsim)),
-     tagged ["check", "check-layouts", "layout", "covers:tests/layouts/*"]
+     tagged ("check" :: "check-gcsim" :: components) (Test.describe "gcsim" (List.map (fn name => job (name, ["heap-gcsim", name], [], 1000)) gcsim)),
+     tagged ["check", "check-layouts", "layout", "component:runtime/gc"]
        (Test.describe "layouts" (jobIn ["build"] ("prepare", ["heap-prepare", "layouts"], [], 500)
          :: List.map (fn (name, n, small) => job (name, ["heap-layout", name, n, small], ["heap/layouts/prepare"], 500)) HeapChecks.kernels)),
-     Test.requires ["native-host"] (tagged ["check", "check-gcbench", "covers:tests/gcbench/*"]
+     Test.requires ["native-host"] (tagged ["check", "check-gcbench", "component:runtime/gc"]
        (Test.describe "gcbench"
          ([jobIn ["build"] ("prepare", ["heap-prepare", "gcbench"], [], 500),
            job ("trace", ["heap-gc-trace"], ["heap/gcbench/prepare"], 500),
@@ -78,7 +77,7 @@ struct
           @ List.map (fn (name, _) => job (name, ["heap-gcbench", name],
             ["heap/gcbench/prepare"] @ (if name = "h5-ops" then ["heap/gcbench/ops"]
                   else if List.exists (fn n => n = name) ["h1", "h5", "h5-immix"] then ["heap/gcbench/trace"] else []), 500)) HeapChecks.gcCases))),
-     Test.requires ["jit"] (tagged ["check", "test-register-jit", "covers:runtime/register/jit/*", "covers:tests/register/*", "covers:tools/measure/jit-dump.sml"]
+     Test.requires ["jit"] (tagged ["check", "test-register-jit", "component:runtime/jit"]
        (Test.describe "jitdump" [job ("binary", ["heap-jitdump"], [], 300),
           Test.requires ["objdump"] (job ("analysis", ["heap-jitdump-analysis"], ["heap/jitdump/binary"], 300)),
           job ("faults", ["heap-jitdump-faults"], [], 300)]))]

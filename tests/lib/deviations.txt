@@ -7,6 +7,13 @@
 # native:smlnj32, native:smlnj-dev, native:polyml, native:mlkit), label-glob
 # the test's label. A line that matches no failure of a host that ran fails
 # the run (not a HOST-FLAKY one): remove a line when its cause is fixed.
+# HOST-HANG is a known hang: the host's run never ends, for a bug of its
+# own. Its line names the host with the version make hosts installed
+# (native:polyml@5.9.2), and the test is not run there but reported as
+# skipped, where it would wait for its time limit. A host of another
+# version runs it again, and the host's @stale fails while the line names
+# a version that is not installed; RUNE_HOST_HANGS=run runs the known hangs
+# all the same, and fails one that ends (tests/runner/libhosts.sml).
 # A library is never changed to work around a host's bug (AGENTS.md): the
 # failure is a HOST-BUG line here, with a report in docs/bugreport.
 
@@ -47,7 +54,7 @@ native:mlkit | unicode.utf8 | HOST-FLAKY | MLKit keeps a region and a frame for 
 # ---- Poly/ML 5.9.2: Socket.recvVecNB blocks on a socket that accept or
 # acceptNB returned, where it must return NONE
 # (docs/bugreport/polyml/recvVecNB-blocks-on-accepted).
-native:polyml | zmtp.zmtp | HOST-BUG | the first Zmtp.wait reads the connection the ROUTER accepted with recvVecNB, which waits for data that never comes, so the test hangs until the native library suite's time limit; on the connecting socket the same call returns NONE, and MLton and Rune return NONE on both
+native:polyml@5.9.2 | zmtp.zmtp | HOST-HANG | the first Zmtp.wait reads the connection the ROUTER accepted with recvVecNB, which waits for data that never comes, so the test would hang until the native library suite's time limit; on the connecting socket the same call returns NONE, and MLton and Rune return NONE on both
 
 # Foreign marshalling: uses optional default-real PackRealBig / PackRealLittle
 # for primitive binary64 bitcasts on Rune and hosts that bind them.

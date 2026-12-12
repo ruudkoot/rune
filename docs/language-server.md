@@ -367,12 +367,13 @@ Nothing here is allowed to change an answer. `bin/rune-lsp-oracle` keeps a
 context through a list of edits, and after each compares every fact, occurrence,
 type, diagnostic and query with a fresh analysis of the same inputs, which keeps
 every file open, on every unit; it fails a run that did not take each path it is
-told to. `make test-lsp-oracle`, part of `make check`, runs it on the compiler's
-own build three times: with every file open; with one, and the Basis Library's
-units taken from another context (`--share`); and with one, cold from a store a
-compile at `-O0` made, whose units are taken from it (`--store`, *The store*,
-below), the three runs three targets and three jobs of `make check`
-(`test-lsp-oracle-walk`, `-focus` and `-store`; `tests/lsp/README.md` says why).
+told to. `make test-lsp-oracle` runs it on the compiler's own build three
+times: with every file open; with one, and the Basis Library's units taken from
+another context (`--share`); and with one, cold from a store a compile at `-O0`
+made, whose units are taken from it (`--store`, *The store*, below), the three
+runs three targets (`test-lsp-oracle-walk`, `-focus` and `-store`;
+`tests/lsp/README.md` says why). `make check` runs the first in eight parts at
+once (`lsp-oracle/walk/*`), and the nightly tier the other two.
 `make test-lsp-oracle-corpora`, in the nightly tier, on HOL4's closure
 and MLton (`tests/lsp/README.md`).
 
@@ -564,14 +565,14 @@ elaborates its unit alone, an interface edit no unit but the edited one and
 those whose usages broke, and that at most 2 KB a line lives after each
 check (`bin/rune-lsp-plan-bench --reads`, `bin/rune-lsp-oracle --clients
 --per-line 2048`, scenarios `tests/lsp/oracle/scale.tsv`). `make
-test-lsp-scale-times`, in the nightly tier and on a machine of its own, as
-every timing is (`docs/testing.md`), holds the times: a plan of either file at
+test-lsp-scale-times`, in the tag `measure`, which no tier holds, and on a
+machine of its own, as every timing is (`docs/testing.md`), holds the times: a plan of either file at
 most 200 ms at the median of five, a leaf comment's p95 at most 250 ms and hover's 50 ms
 through the server (`bin/rune-lsp-replay --limit`), and cold from the store
 within 2 s. `make test-lsp-scale-oracle`, nightly, holds the kept analysis to
 a fresh one on every unit of the 130k-line build after each edit: 27 checks,
 no disagreement, nine to twelve minutes, which `make test-lsp-oracle` does on
-the compiler's own build in `make check`.
+the compiler's own build, its walk in `make check`.
 
 ### File events
 

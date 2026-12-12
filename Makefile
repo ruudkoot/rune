@@ -487,10 +487,12 @@ bin/rune-lsp-replay.rbc: $(RUNE) tests/lsp/client.sml tools/lsp/seconds.sml tool
 	$(RUNE) --build tools/lsp/replay.build -o $@
 ORACLE = bin/runevm --jit=opt --heap-limit
 ORACLE_PATHS = placed,walked,rebound,loaded,cutoff,broken,failed,cancelled,query
-# The oracle on the compiler's own build, in three runs that are three targets,
-# so that make check runs them as three jobs of one CPU each: as one job they
-# took about 2,300 s of CPU and passed 3,600 s of wall under make check's load
-# (tests/lsp/README.md). test-lsp-oracle is all three.
+# The oracle on the compiler's own build, in three runs that are three targets:
+# as one job they took about 2,300 s of CPU and passed 3,600 s of wall under
+# make check's load (tests/lsp/README.md). test-lsp-oracle is all three. make
+# check runs the walk in parts that run at once (lsp-oracle/walk/*, the
+# oracle's --from and --until; tests/runner/main.sml), and the nightly tier
+# the focus and store runs, whose answers are the walk's.
 .PHONY: test-lsp-oracle test-lsp-oracle-walk test-lsp-oracle-focus test-lsp-oracle-store test-lsp-oracle-corpora
 test-lsp-oracle: test-lsp-oracle-walk test-lsp-oracle-focus test-lsp-oracle-store
 test-lsp-oracle-walk: bin/rune-lsp-oracle.rbc bin/rune-lsp-contexts.rbc
@@ -531,10 +533,11 @@ test-lsp-oracle-corpora: bin/rune-lsp-oracle.rbc
 # changed, and fits the worker's heap; on a generated build of
 # 100k lines, cold from a store, a body edit elaborates its unit alone, an
 # interface edit only the units whose usages it breaks, and at most 2 KB a
-# line lives. test-lsp-scale-times, nightly and on a machine of its own, as
-# every timing is (docs/testing.md), holds the times: a plan at most 200 ms,
-# a leaf comment's p95 at most 250 ms and hover's 50 ms through the server,
-# and cold from a store within 2 s. test-lsp-scale-oracle, nightly, holds the
+# line lives. test-lsp-scale-times, in the tag measure (no tier holds it)
+# and on a machine of its own, as every timing is (docs/testing.md), holds
+# the times: a plan at most 200 ms, a leaf comment's p95 at most 250 ms and
+# hover's 50 ms through the server, and cold from a store within 2 s.
+# test-lsp-scale-oracle, nightly, holds the
 # kept analysis to a fresh one on every unit of the generated build after
 # every edit: some 20 fresh analyses of 100k lines, half an hour, which
 # make check's test-lsp-oracle does on the compiler's own build.
@@ -2554,7 +2557,7 @@ CHECK_TOOLS := host-builds vm boot runedoc runeopt basis-cache all repl dap kern
                bin/runelsp bin/rune-lsp-tests.rbc bin/rune-lsp-wire-tests.rbc bin/rune-lsp-documents-tests.rbc \
                bin/rune-lsp-workspace-tests.rbc bin/rune-lsp-controller-tests.rbc bin/rune-lsp-bench bin/rune-lsp-bench-tests.rbc \
                bin/rune-compiler-syntax-tests.rbc bin/rune-lsp-syntax-tests.rbc \
-               bin/rune-compiler-analysis-tests.rbc bin/rune-lsp-oracle.rbc bin/rune-lsp-replay.rbc \
+               bin/rune-compiler-analysis-tests.rbc bin/rune-lsp-oracle.rbc bin/rune-lsp-contexts.rbc bin/rune-lsp-replay.rbc \
                bin/rune-lsp-worker-wire-tests.rbc bin/rune-lsp-worker-process-tests.rbc bin/rune-lsp-worker-echo.rbc \
                bin/rune-lsp-worker-analysis-tests.rbc bin/rune-lsp-analysis-worker.rbc bin/rune-lsp-jobs-tests.rbc bin/rune-lsp-semantic-tests.rbc \
                bin/rune-compiler-state-audit bin/rune-compiler-state-model.rbc bin/rune-compiler-state-duplicate.rbc bin/rune-compiler-state-tests.rbc \

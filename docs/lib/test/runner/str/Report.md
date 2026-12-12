@@ -25,7 +25,7 @@ What each means is on [`REPORT`](../sig/REPORT.md); the types are this structure
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`ended`](../sig/REPORT.md#type-ended) | `{command : string, kept : string list, outputBytes : int, path : string, peakResident : int, reason : string, rerun : string, system : Time.time, user : Time.time, verdict : string, wall : Time.time}` |
+| type | [`ended`](../sig/REPORT.md#type-ended) | `{command : string, kept : string list, outputBytes : int, path : string, peakResident : int, reason : string, rerun : string, suite : string, system : Time.time, tags : string list, user : Time.time, verdict : string, wall : Time.time}` |
 | datatype | [`reader`](../sig/REPORT.md#type-reader) | `Terminal` &#124; `Log` &#124; `Agent` |
 | type | [`report`](../sig/REPORT.md#type-report) | *a type of its own* |
 | val | [`finish`](../sig/REPORT.md#val-finish) | `report * {cpus : int, freed : int, keptBytes : int} -> bool` |

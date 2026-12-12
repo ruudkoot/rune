@@ -717,8 +717,7 @@ struct
       val cms = List.map (fn c => #id (#mutant c : CompilerMutantList.mutant)) CacheMutantList.mutants
       val cacheTier = Test.tag "test-cache-mutants" o Test.tag "test-compiler-mutants"
     in
-      Test.tag "covers:tests/runner/compilermutant*"
-        (Test.tag "covers:tests/runner/cachemutantlist.sml"
+      Test.tag "component:compiler"
         (Test.describe "compiler-mutants"
            (Test.tag "check" (cacheTier (job ("prepare", ["compiler-mutants-prepare"], [], 300)))
             :: List.map (fn i => Test.tag "check" (job ("built-" ^ i, ["compiler-mutant-built", i], ["compiler-mutants/prepare"], 1500))) ms
@@ -729,6 +728,6 @@ struct
             @ List.map cacheTier
                 (job ("cache-control", ["cache-mutants-control"], ["compiler-mutants/prepare"], 2000)
                  :: List.map (fn i => job ("cache-" ^ i, ["cache-mutant", i], ["compiler-mutants/cache-control"], 2500)) cms
-                 @ [job ("cache-final", ["cache-mutants-final"], List.map (fn i => "compiler-mutants/cache-" ^ i) cms, 300)]))))
+                 @ [job ("cache-final", ["cache-mutants-final"], List.map (fn i => "compiler-mutants/cache-" ^ i) cms, 300)])))
     end
 end

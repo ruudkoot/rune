@@ -442,15 +442,13 @@ struct
     Test.requires hosts (tagged ("nightly" :: List.map (fn h => "host:" ^ h) hosts) t)
 
   fun tree () : Run.command Test.tree =
-    tagged ["test-rprolog",
-            "covers:lib/language/prolog/*", "covers:src/rprolog/*",
-            "covers:share/rprolog/*", "covers:tests/pl/*", "covers:rprolog.build"]
+    tagged ["test-rprolog", "component:rprolog"]
       (Test.describe "pl"
          (List.map (Test.tag "check")
            [Test.tag "quick" (job ("conformance-audit", ["pl-conformance-audit"], 128, 60)),
             Test.describe "unit"
               (List.map (fn n => job (n, ["pl-unit", n], 600, 360)) unitSuites),
-            Test.tag "covers:lib/terminal/*"
+            Components.tag ["terminal"]
               (Test.describe "repl"
                  [job ("emulator", ["pl-repl", "emulator"], 600, 300),
                   job ("transcript", ["pl-repl", "transcript"], 600, 420),
