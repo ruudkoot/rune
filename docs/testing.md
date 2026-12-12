@@ -169,6 +169,7 @@ A tier or a profile is a tag (`--tier T`, `--profile P`):
 | `windows`, `portability` | `make test-windows`, `test-portability` |
 | `docs` | `make check-docs` and `test-doc` |
 | `nightly` | what `make check` does not run: the profiles' extras, the VMs of other machines, every configuration of the matrix, native code under stress and the sanitizers; once a day in CI (`.github/workflows/nightly.yml`) |
+| `measure` | the harnesses that measure rather than judge, which neither `check` nor `nightly` holds: the census and perf runs of rhc's simplifier over the corpus and the lazy ports (`hs/simplify-figures/*`, *rhc's tests* below) and `make test-lsp-scale-times`; once a day in CI in a job of its own, alone on its machine and reported apart from the nightly's (`.github/workflows/nightly.yml`, `measure`) |
 | `hs` | rhc's tests (*rhc's tests* below): its programs, round trips and conformance table, and the runner's own checks of that machinery |
 | `test-rprolog` | rprolog's tests (*rprolog's tests* below): unit suites, interactive REPL and debugger suites, support-layer ABI, ISO 13211-1..4 conformance, SWI-parity extensions, and conformance-table audit |
 | `test-rscheme` | rscheme's tests (*rscheme's tests* below): unit suites, support-layer ABI, interactive REPL and debugger suites, five-standard conformance suites, opt-in 18-SRFI suite, differential oracle runs, and conformance-table audit |
@@ -1105,7 +1106,13 @@ alike (`hs/simplify/lang/NAME`), and so it does over the 188 vendored
 programs of the corpus and the ready lazy ports, prepared as
 `hs-corpus-run` and `hs-lazy-ports` prepare them
 (`tests/runner/hssimplifyfigures.sml`, `hs/simplify/corpus/ID` and
-`hs/simplify/lazy/PORT`, nightly). `bin/rune-test hs-simplify-figures SET
+`hs/simplify/lazy/PORT`, nightly), each judged from its two `runevm
+--count` runs alone. The same programs measured, the census and perf runs
+too, are `hs/simplify-figures/corpus/ID` and `hs/simplify-figures/lazy/PORT`
+(the tag `measure`, *Tiers, profiles and what changed*), which judge alike
+and leave each program's lines of figures in the run's directory
+(`hs-simplify-figures/SET-ID.tsv`; a judge's, apart, in
+`hs-simplify-judges/`). `bin/rune-test hs-simplify-figures SET
 ID OUT [WAY...]` measures one program of those sets for *Decisions on the
 numbers* (with `RUNE_HS_RHC`, another build's rhc), every way's bytecode
 at one path, since `getProgName`'s cost grows with it: each way's output, and the
