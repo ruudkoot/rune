@@ -2377,9 +2377,7 @@ struct
        memory = memory, pools = [], exclusive = false, after = [], judge = S.failLines}
 
   fun tree () : Run.command Test.tree =
-    tagged ["check", "test-rscheme",
-            "covers:lib/language/scheme/*", "covers:src/rscheme/*",
-            "covers:share/rscheme/*", "covers:tests/scm/*", "covers:rscheme.build"]
+    tagged ["check", "test-rscheme", "component:rscheme"]
       (Test.describe "scm"
          [Test.tag "quick" (job ("conformance-audit", ["scm-conformance-audit", "--strict"], 128, 60)),
           Test.describe "unit"

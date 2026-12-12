@@ -225,19 +225,19 @@ struct
                 end))
 
   fun tagged tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
-  val covers = ["covers:tests/basis/*"]
+  val components = ["component:basis"]
 
   val tree =
     Test.describe ""
       [Test.describe "basis-compile"
-         (List.map (fn (c, command) => tagged ("check" :: covers) (Test.describe c (List.map (compile (c, command)) tests)))
+         (List.map (fn (c, command) => tagged ("check" :: components) (Test.describe c (List.map (compile (c, command)) tests)))
                    compilers
-          @ [tagged ("check" :: covers)
+          @ [tagged ("check" :: components)
                (Test.it "stack-done"
                   (shell ("true", SOME ".", 60, 10, List.map (fn t => "basis-compile/stack/" ^ t) tests, Run.exitZero)))]),
        Test.describe "basis"
          (List.map (fn cfg as (_, dir, _, _, tag) =>
-                      tagged (["check", tag] @ covers) (Test.describe dir (List.map (run cfg) tests @ [stale cfg])))
+                      tagged (["check", tag] @ components) (Test.describe dir (List.map (run cfg) tests @ [stale cfg])))
                    configs),
-       tagged ["check", "test-basis", "covers:lib/basis/*"] (Test.describe "basis-examples" (List.map example examples))]
+       tagged ["check", "test-basis", "component:basis"] (Test.describe "basis-examples" (List.map example examples))]
 end

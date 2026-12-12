@@ -210,12 +210,11 @@ struct
       val names = List.map (fn (p, s) => p ^ "-" ^ s) parts
       val jobs = List.map (fn (p, s) => HsOracles.job (p ^ "-" ^ s, ["hs-rhc-corpus", p, s], [], 14400, 2000)) parts
     in
-      Test.tag "covers:tests/hs/corpus/*" (Test.tag "covers:tests/hs/rhc-corpus.txt"
-        (Test.tag "covers:tests/runner/hsrhccorpus.sml" (Test.tag "nightly"
+      Components.tag ["rhc"] (Test.tag "nightly"
           (Test.requires ["rhc", "hs-corpus"]
             (Test.describe "hs-rhc-corpus"
               (jobs @ [HsOracles.job ("@stale", ["hs-rhc-corpus", "stale"], List.map (fn n => "hs-rhc-corpus/" ^ n) names,
-                                      300, 100)]))))))
+                                      300, 100)]))))
     end
 
   fun command ["hs-rhc-corpus", "stale"] = SOME stale

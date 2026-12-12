@@ -40,8 +40,8 @@ sig
      why, what it cost, where its outputs are kept, and the command that
      reruns it.
 
-     The suite is `Costs.suite`'s; the tags are the test's but its globs of
-     `covers:`, which select and do not describe it.
+     The suite is `Costs.suite`'s; the tags are the test's, its components
+     among them (`Components.tag`).
 
      The verdict is one of `PASS`, `FAIL`, `TIMEOUT`, `CRASH`, `LEAK`,
      `ERROR`, `SKIP`, `ACCEPTED` (a golden file written, `Run.accept`),

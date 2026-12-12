@@ -322,7 +322,7 @@ struct
         (Test.tag "nightly" (Test.tag "hs" (Test.describe "hs/simplify"
            [Test.describe "corpus" (List.map (fn id => job ("corpus", id)) corpusIds),
             Test.describe "lazy" (List.map (fn p => job ("lazy", p)) ports)])))
-        ["covers:tests/runner/hssimplifyfigures.sml", "covers:lib/language/haskell/*", "covers:src/rhc/*"]
+        ["component:rhc"]
     end
 
   fun command args =

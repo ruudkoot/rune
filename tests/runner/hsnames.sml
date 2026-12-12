@@ -248,14 +248,12 @@ struct
 
   fun tagged tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
 
-  val covers = ["covers:lib/language/haskell/*", "covers:src/rhc/*", "covers:share/rhc/*", "covers:tests/hs/names/*",
-                "covers:tests/hs/types/*",
-                "covers:tests/runner/hsnames.sml", "covers:rhc.build", "covers:rhc.plan"]
+  val components = ["component:rhc"]
 
   fun tree () =
     Test.describe ""
       [Test.describe "hs/names"
-         [tagged (["hs"] @ covers)
+         [tagged (["hs"] @ components)
             (Test.describe ""
                (List.concat
                   (List.map (fn (f, ms) =>
@@ -266,7 +264,7 @@ struct
                 (* the mutants nightly (the roadmap's D56, the lead's ruling 45) *)
                 @ [Test.tag "nightly" (job ("mutants", "\"$RUNE_TEST_ROOT\"/bin/rune-test hs-names-mutants", 3600))]))],
        Test.describe "hs/types"
-         [tagged (["check", "hs"] @ covers)
+         [tagged (["check", "hs"] @ components)
             (Test.describe ""
                (List.concat
                   (List.map (fn (f, ms) =>

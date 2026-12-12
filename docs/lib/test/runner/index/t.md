@@ -2,6 +2,7 @@
 
 [Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [j](j.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [q](q.md) [r](r.md) [s](s.md) **t** [u](u.md) [v](v.md) [w](w.md)
 
+- `tag` (val): [COMPONENTS](../sig/COMPONENTS.md#val-tag)
 - `tail` (val): [RUN](../sig/RUN.md#val-tail)
 - `Terminal` (con): [REPORT](../sig/REPORT.md#con-terminal)
 - `test` (type): [COSTS](../sig/COSTS.md#type-test)
@@ -9,6 +10,7 @@
 - `tick` (val): [REPORT](../sig/REPORT.md#val-tick)
 - `TimedOut` (con): [SUPERVISOR](../sig/SUPERVISOR.md#con-timedout)
 - `total` (type): [COSTS](../sig/COSTS.md#type-total)
+- `touched` (val): [COMPONENTS](../sig/COMPONENTS.md#val-touched)
 
 ---
 

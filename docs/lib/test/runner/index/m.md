@@ -4,6 +4,7 @@
 
 - `main` (val): [CLI](../sig/CLI.md#val-main)
 - `mainWith` (val): [CLI](../sig/CLI.md#val-mainwith)
+- `map` (type): [COMPONENTS](../sig/COMPONENTS.md#type-map)
 - `meaning` (type): [EXPECTATIONS](../sig/EXPECTATIONS.md#type-meaning)
 - `meaning` (val): [EXPECTATIONS](../sig/EXPECTATIONS.md#val-meaning)
 - `missing` (val): [REQUIREMENTS](../sig/REQUIREMENTS.md#val-missing)
