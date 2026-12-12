@@ -353,6 +353,103 @@
     }
    ]
   },
+  "CRC16": {
+   "doc": "16-bit cyclic redundancy checks: CRC-16-IBM / ARC (reflected polynomial\n0xA001, init 0x0000, used by LHA / LHarc / LArc / PMarc) and CRC-16-CCITT\n(MSB-first polynomial 0x1021, XMODEM).\n\n",
+   "page": "sig/CRC16.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "ibmInit",
+     "spec": "val ibmInit : Word32.word",
+     "doc": "Initial running CRC-16-IBM state (`0wx0000`).\n\n",
+     "page": "sig/CRC16.md#val-ibminit"
+    },
+    {
+     "kind": "val",
+     "name": "ibmUpdateByte",
+     "spec": "val ibmUpdateByte : Word32.word * Word8.word -> Word32.word",
+     "doc": "`ibmUpdateByte (crc, b)` advances running CRC-16-IBM state `crc` by byte `b`.\n\n",
+     "page": "sig/CRC16.md#val-ibmupdatebyte"
+    },
+    {
+     "kind": "val",
+     "name": "ibmUpdateSlice",
+     "spec": "val ibmUpdateSlice : Word32.word * Word8VectorSlice.slice -> Word32.word",
+     "doc": "`ibmUpdateSlice (crc, sl)` advances running CRC-16-IBM state `crc` over `sl`.\n\n",
+     "page": "sig/CRC16.md#val-ibmupdateslice"
+    },
+    {
+     "kind": "val",
+     "name": "ibmUpdate",
+     "spec": "val ibmUpdate : Word32.word * Word8Vector.vector -> Word32.word",
+     "doc": "`ibmUpdate (crc, v)` advances running CRC-16-IBM state `crc` over `v`.\n\n",
+     "page": "sig/CRC16.md#val-ibmupdate"
+    },
+    {
+     "kind": "val",
+     "name": "ibmUpdateArraySlice",
+     "spec": "val ibmUpdateArraySlice : Word32.word * Word8ArraySlice.slice -> Word32.word",
+     "doc": "`ibmUpdateArraySlice (crc, sl)` advances running CRC-16-IBM state `crc` over mutable slice `sl`.\n\n",
+     "page": "sig/CRC16.md#val-ibmupdatearrayslice"
+    },
+    {
+     "kind": "val",
+     "name": "ibmCompute",
+     "spec": "val ibmCompute : Word8Vector.vector -> Word32.word",
+     "doc": "`ibmCompute v` computes the 16-bit CRC-16-IBM checksum of `v` (`0x0000..0xFFFF`).\n\n**Example** `ibmCompute (Byte.stringToBytes \"123456789\") = 0wxBB3D`\n\n",
+     "page": "sig/CRC16.md#val-ibmcompute"
+    },
+    {
+     "kind": "val",
+     "name": "ibmComputeSlice",
+     "spec": "val ibmComputeSlice : Word8VectorSlice.slice -> Word32.word",
+     "doc": "`ibmComputeSlice sl` computes the 16-bit CRC-16-IBM checksum of slice `sl`.\n\n",
+     "page": "sig/CRC16.md#val-ibmcomputeslice"
+    },
+    {
+     "kind": "val",
+     "name": "ibmComputeString",
+     "spec": "val ibmComputeString : string -> Word32.word",
+     "doc": "`ibmComputeString s` computes the 16-bit CRC-16-IBM checksum of raw bytes of `s`.\n\n**Example** `ibmComputeString \"123456789\" = 0wxBB3D`\n\n",
+     "page": "sig/CRC16.md#val-ibmcomputestring"
+    },
+    {
+     "kind": "val",
+     "name": "ccittInit",
+     "spec": "val ccittInit : Word32.word",
+     "doc": "Initial running CRC-16-CCITT/XMODEM state (`0wx0000`).\n\n",
+     "page": "sig/CRC16.md#val-ccittinit"
+    },
+    {
+     "kind": "val",
+     "name": "ccittUpdateByte",
+     "spec": "val ccittUpdateByte : Word32.word * Word8.word -> Word32.word",
+     "doc": "`ccittUpdateByte (crc, b)` advances running CRC-16-CCITT state `crc` by byte `b`.\n\n",
+     "page": "sig/CRC16.md#val-ccittupdatebyte"
+    },
+    {
+     "kind": "val",
+     "name": "ccittUpdateSlice",
+     "spec": "val ccittUpdateSlice : Word32.word * Word8VectorSlice.slice -> Word32.word",
+     "doc": "`ccittUpdateSlice (crc, sl)` advances running CRC-16-CCITT state `crc` over `sl`.\n\n",
+     "page": "sig/CRC16.md#val-ccittupdateslice"
+    },
+    {
+     "kind": "val",
+     "name": "ccittUpdateArraySlice",
+     "spec": "val ccittUpdateArraySlice : Word32.word * Word8ArraySlice.slice -> Word32.word",
+     "doc": "`ccittUpdateArraySlice (crc, sl)` advances running CRC-16-CCITT state `crc` over mutable slice `sl`.\n\n",
+     "page": "sig/CRC16.md#val-ccittupdatearrayslice"
+    },
+    {
+     "kind": "val",
+     "name": "ccittCompute",
+     "spec": "val ccittCompute : Word8Vector.vector -> Word32.word",
+     "doc": "`ccittCompute v` computes the 16-bit CRC-16-CCITT/XMODEM checksum of `v`.\n\n**Example** `ccittCompute (Byte.stringToBytes \"123456789\") = 0wx31C3`\n\n",
+     "page": "sig/CRC16.md#val-ccittcompute"
+    }
+   ]
+  },
   "CRC32": {
    "doc": "IEEE 802.3 CRC-32 checksum (RFC 1952, reflected polynomial 0xEDB88320).\n\nIncremental state starts at `init`, incorporates bytes via `updateByte`,\n`updateSlice`, or `update`, and is finalised by `finish`. Whole-buffer\nconvenience functions `compute` and `computeString` run the full sequence.\n\n",
    "page": "sig/CRC32.md",
@@ -661,6 +758,152 @@
      "spec": "val decompressWithHeader :\n  int option -> Word8Vector.vector -> {header : header, data : Word8Vector.vector}",
      "doc": "`decompressWithHeader maxOut data` inflates GZIP data returning first header and payload.\n\nHandles single-member and concatenated multi-member streams while\nenforcing `maxOut` across the combined output.\n\n**Raises** `Deflate.CompressError` on invalid headers, `\"OUTPUT-LIMIT\"`,\ncorrupt DEFLATE data, CRC-32 mismatch, or ISIZE mismatch.\n\n",
      "page": "sig/GZIP.md#val-decompresswithheader"
+    }
+   ]
+  },
+  "LZH": {
+   "doc": "Pure Standard ML LHA / LHarc / LArc / PMarc byte-stream compression and\nbounded decompression codecs.\n\nSupports encoding and bounded streaming decompression for `-lh4-` (4 KiB),\n`-lh5-` (8 KiB), `-lh6-` (32 KiB), `-lh7-` (64 KiB), `-lhx-` (512 KiB),\n`-lh1-` (classic LHarc 4 KiB adaptive Huffman), `-lzs-` (LArc 2 KiB), and\n`-lz5-` (LArc 4 KiB), plus bounded streaming decompression for `-pm2-`\n(PMarc2 8 KiB) and `-lk7-` (LHARK 64 KiB).\n\n",
+   "page": "sig/LZH.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "inflater",
+     "spec": "type inflater",
+     "doc": "Mutable streaming LZH decoder state.\n\n",
+     "page": "sig/LZH.md#type-inflater"
+    },
+    {
+     "kind": "type",
+     "name": "deflater",
+     "spec": "type deflater",
+     "doc": "Mutable streaming LZH encoder state.\n\n",
+     "page": "sig/LZH.md#type-deflater"
+    },
+    {
+     "kind": "datatype",
+     "name": "method",
+     "spec": "datatype method =\n    Lh1\n  | Lh4\n  | Lh5\n  | Lh6\n  | Lh7\n  | Lhx\n  | Lk7\n  | Lzs\n  | Lz5\n  | Pm2",
+     "doc": "LHA / LHarc / LArc / PMarc byte-stream compression algorithm.\n\n",
+     "page": "sig/LZH.md#type-method"
+    },
+    {
+     "kind": "type",
+     "name": "stats",
+     "spec": "type stats = {\n  totalIn : IntInf.int,\n  totalOut : IntInf.int,\n  finished : bool\n}",
+     "doc": "Byte counters and completion status of a streaming LZH codec.\n\n",
+     "page": "sig/LZH.md#type-stats"
+    },
+    {
+     "kind": "type",
+     "name": "decode_options",
+     "spec": "type decode_options = {\n  method : method,\n  expectedSize : IntInf.int,\n  maxOutput : IntInf.int option\n}",
+     "doc": "Options for bounded LZH decompression.\n\n`method` selects the codec algorithm.\n`expectedSize` is the exact uncompressed byte count from the LHA header\n(LZH streams carry no EOF symbol).\n`maxOutput` bounds decoded output bytes (`SOME n` or `NONE`).\n\n",
+     "page": "sig/LZH.md#type-decode_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultDecodeOptions",
+     "spec": "val defaultDecodeOptions : method * IntInf.int -> decode_options",
+     "doc": "`defaultDecodeOptions (m, expectedSize)` builds safe default decode options for `m` and `expectedSize`.\n\n**Example** `#method (defaultDecodeOptions (Lh5, IntInf.fromInt 64)) = Lh5`\n\n",
+     "page": "sig/LZH.md#val-defaultdecodeoptions"
+    },
+    {
+     "kind": "val",
+     "name": "canEncode",
+     "spec": "val canEncode : method -> bool",
+     "doc": "`canEncode m` is `true` iff `Lzh` supports encoding for method `m`.\n\n**Example** `canEncode Lh5 andalso canEncode Lh1 andalso not (canEncode Pm2)`\n\n",
+     "page": "sig/LZH.md#val-canencode"
+    },
+    {
+     "kind": "val",
+     "name": "compress",
+     "spec": "val compress : method -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`compress m data` compresses `data` using LZH method `m`.\n\n**Raises** `Deflate.CompressError` with `\"LZH-UNSUPPORTED\"` if `not (canEncode m)`.\n\n**Example** `decompress (Lh5, IntInf.fromInt 19) (compress Lh5 (Byte.stringToBytes \"hello lha hello lha\")) = Byte.stringToBytes \"hello lha hello lha\"`\n\n",
+     "page": "sig/LZH.md#val-compress"
+    },
+    {
+     "kind": "val",
+     "name": "decompress",
+     "spec": "val decompress : method * IntInf.int -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`decompress (m, expectedSize) data` decompresses one LZH stream under `defaultDecodeOptions (m, expectedSize)`.\n\n**Raises** `Deflate.CompressError` on malformed trees/bitstreams, `\"LZH-BAD-TABLE\"`,\n`\"LZH-BAD-STREAM\"`, `\"TRUNCATED\"`, or `\"OUTPUT-LIMIT\"`.\n\n",
+     "page": "sig/LZH.md#val-decompress"
+    },
+    {
+     "kind": "val",
+     "name": "decompressWith",
+     "spec": "val decompressWith : decode_options -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`decompressWith opts data` decompresses `data` under explicit `opts`.\n\n",
+     "page": "sig/LZH.md#val-decompresswith"
+    },
+    {
+     "kind": "val",
+     "name": "decompressSlice",
+     "spec": "val decompressSlice :\n  decode_options -> Word8VectorSlice.slice -> {data : Word8Vector.vector, consumed : int}",
+     "doc": "`decompressSlice opts sl` decompresses one LZH stream from `sl`, returning `{data, consumed}`.\n\n",
+     "page": "sig/LZH.md#val-decompressslice"
+    },
+    {
+     "kind": "val",
+     "name": "newInflater",
+     "spec": "val newInflater : decode_options -> inflater",
+     "doc": "`newInflater opts` allocates a constant-memory streaming LZH decoder configured by `opts`.\n\n**Raises** `Deflate.CompressError` with `\"INVALID-LIMIT\"` if `expectedSize < 0` or `maxOutput` is negative.\n\n",
+     "page": "sig/LZH.md#val-newinflater"
+    },
+    {
+     "kind": "val",
+     "name": "inflateChunk",
+     "spec": "val inflateChunk :\n  inflater * Word8VectorSlice.slice -> {out : Word8Vector.vector, consumed : int, finished : bool}",
+     "doc": "`inflateChunk (inf, sl)` feeds compressed slice `sl` into `inf`, returning emitted output, bytes consumed, and completion flag.\n\n",
+     "page": "sig/LZH.md#val-inflatechunk"
+    },
+    {
+     "kind": "val",
+     "name": "inflateInto",
+     "spec": "val inflateInto :\n  inflater * Word8VectorSlice.slice * (Word8VectorSlice.slice -> unit) -> {consumed : int, finished : bool}",
+     "doc": "`inflateInto (inf, sl, emit)` inflates `sl` while streaming output slices directly to `emit`.\n\n",
+     "page": "sig/LZH.md#val-inflateinto"
+    },
+    {
+     "kind": "val",
+     "name": "finishInflate",
+     "spec": "val finishInflate : inflater -> unit",
+     "doc": "`finishInflate inf` asserts that `inf` produced exactly `expectedSize` bytes.\n\n**Raises** `Deflate.CompressError` with `\"TRUNCATED\"` if fewer bytes were produced.\n\n",
+     "page": "sig/LZH.md#val-finishinflate"
+    },
+    {
+     "kind": "val",
+     "name": "inflaterStats",
+     "spec": "val inflaterStats : inflater -> stats",
+     "doc": "`inflaterStats inf` returns total input/output byte counts and completion status of `inf`.\n\n",
+     "page": "sig/LZH.md#val-inflaterstats"
+    },
+    {
+     "kind": "val",
+     "name": "newDeflater",
+     "spec": "val newDeflater : method -> deflater",
+     "doc": "`newDeflater m` allocates a constant-memory streaming LZH encoder for method `m`.\n\n**Raises** `Deflate.CompressError` with `\"LZH-UNSUPPORTED\"` if `not (canEncode m)`.\n\n",
+     "page": "sig/LZH.md#val-newdeflater"
+    },
+    {
+     "kind": "val",
+     "name": "deflateChunk",
+     "spec": "val deflateChunk : deflater * Word8VectorSlice.slice -> Word8Vector.vector",
+     "doc": "`deflateChunk (def, sl)` feeds uncompressed slice `sl` into `def` and returns completed compressed bytes.\n\n**Raises** `Deflate.CompressError` with `\"LZH-FINISHED\"` if called after `finishDeflate`.\n\n",
+     "page": "sig/LZH.md#val-deflatechunk"
+    },
+    {
+     "kind": "val",
+     "name": "finishDeflate",
+     "spec": "val finishDeflate : deflater -> Word8Vector.vector",
+     "doc": "`finishDeflate def` flushes any buffered tokens, byte-aligns, and seals `def`.\n\n**Example** `let val d = newDeflater Lz5 val a = deflateChunk (d, Word8VectorSlice.full (Byte.stringToBytes \"larc lz5 larc lz5\")) val b = finishDeflate d in decompress (Lz5, IntInf.fromInt 17) (Word8Vector.concat [a, b]) = Byte.stringToBytes \"larc lz5 larc lz5\" end`\n\n",
+     "page": "sig/LZH.md#val-finishdeflate"
+    },
+    {
+     "kind": "val",
+     "name": "deflaterStats",
+     "spec": "val deflaterStats : deflater -> stats",
+     "doc": "`deflaterStats def` returns total input/output byte counts and completion status of `def`.\n\n",
+     "page": "sig/LZH.md#val-deflaterstats"
     }
    ]
   },
@@ -1182,10 +1425,12 @@
   "ArjLz": "ARJ_LZ",
   "Bzip2": "BZIP2",
   "Ccitt": "CCITT",
+  "Crc16": "CRC16",
   "Crc32": "CRC32",
   "Deflate": "DEFLATE",
   "DeflateStream": "DEFLATE_STREAM",
   "Gzip": "GZIP",
+  "Lzh": "LZH",
   "Lzma": "LZMA",
   "Lzw": "LZW",
   "PackBits": "PACK_BITS",

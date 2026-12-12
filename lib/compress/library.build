@@ -5,6 +5,7 @@
    form of lib/basis/library.build. *)
 requires binary collections end
 exports (structure Crc32, signature CRC32,
+         structure Crc16, signature CRC16,
          structure Adler32, signature ADLER32,
          structure Deflate, signature DEFLATE,
          structure DeflateStream, signature DEFLATE_STREAM,
@@ -14,6 +15,7 @@ exports (structure Crc32, signature CRC32,
          structure Lzma, signature LZMA,
          structure Zstd, signature ZSTD,
          structure ArjLz, signature ARJ_LZ,
+         structure Lzh, signature LZH,
          structure PackBits, signature PACK_BITS,
          structure Lzw, signature LZW,
          structure Ccitt, signature CCITT,
@@ -21,6 +23,8 @@ exports (structure Crc32, signature CRC32,
 annotate "demand" in
   crc32_sig.sml
   crc32.sml
+  crc16_sig.sml
+  crc16.sml
   adler32_sig.sml
   adler32.sml
   deflate_huff.sml
@@ -40,8 +44,12 @@ annotate "demand" in
   zstd_fse.sml
   zstd_sig.sml
   zstd.sml
+  lzh_huff.sml
   arj_lz_sig.sml
   arj_lz.sml
+  lzh_classic.sml
+  lzh_sig.sml
+  lzh.sml
   packbits_sig.sml
   packbits.sml
   lzw_sig.sml

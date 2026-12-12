@@ -4,8 +4,8 @@
 
 - `Fast` (con): [DEFLATE](../sig/DEFLATE.md#con-fast)
 - `finish` (val): [CRC32](../sig/CRC32.md#val-finish)
-- `finishDeflate` (val): [ARJ_LZ](../sig/ARJ_LZ.md#val-finishdeflate), [BZIP2](../sig/BZIP2.md#val-finishdeflate), [DEFLATE_STREAM](../sig/DEFLATE_STREAM.md#val-finishdeflate), [LZMA](../sig/LZMA.md#val-finishdeflate), [ZSTD](../sig/ZSTD.md#val-finishdeflate)
-- `finishInflate` (val): [ARJ_LZ](../sig/ARJ_LZ.md#val-finishinflate), [BZIP2](../sig/BZIP2.md#val-finishinflate), [DEFLATE_STREAM](../sig/DEFLATE_STREAM.md#val-finishinflate), [LZMA](../sig/LZMA.md#val-finishinflate), [ZSTD](../sig/ZSTD.md#val-finishinflate)
+- `finishDeflate` (val): [ARJ_LZ](../sig/ARJ_LZ.md#val-finishdeflate), [BZIP2](../sig/BZIP2.md#val-finishdeflate), [DEFLATE_STREAM](../sig/DEFLATE_STREAM.md#val-finishdeflate), [LZH](../sig/LZH.md#val-finishdeflate), [LZMA](../sig/LZMA.md#val-finishdeflate), [ZSTD](../sig/ZSTD.md#val-finishdeflate)
+- `finishInflate` (val): [ARJ_LZ](../sig/ARJ_LZ.md#val-finishinflate), [BZIP2](../sig/BZIP2.md#val-finishinflate), [DEFLATE_STREAM](../sig/DEFLATE_STREAM.md#val-finishinflate), [LZH](../sig/LZH.md#val-finishinflate), [LZMA](../sig/LZMA.md#val-finishinflate), [ZSTD](../sig/ZSTD.md#val-finishinflate)
 - `flushDeflate` (val): [DEFLATE_STREAM](../sig/DEFLATE_STREAM.md#val-flushdeflate)
 - `frame_header` (type): [ZSTD](../sig/ZSTD.md#type-frame_header)
 - `fromPdfCode` (val): [PREDICTOR](../sig/PREDICTOR.md#val-frompdfcode)

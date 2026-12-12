@@ -2,8 +2,8 @@
 
 Streaming and whole-buffer byte codecs for UTF-8, UTF-16 (BE and LE),
 UTF-32 (BE and LE), US-ASCII, ISO-8859-1, ISO-8859-15, Windows-1252,
-MacRoman, and IBM437 (CP437), with strict error reporting, byte-order mark
-detection and IANA charset name lookup.
+MacRoman, IBM437 (CP437), and Shift\_JIS (CP932), with strict error reporting,
+byte-order mark detection and IANA charset name lookup.
 
 [How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [i](index/i.md) [m](index/m.md) [n](index/n.md) [r](index/r.md) [s](index/s.md) [u](index/u.md) [w](index/w.md)
 

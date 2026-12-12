@@ -2,9 +2,11 @@
 
 Pure Standard ML compression, checksum, facsimile, and row-predictor codecs
 for DEFLATE, Deflate64, ZLIB, GZIP, BZip2, LZMA, Zstandard, ARJ Methods 1-4,
-TIFF, and PDF streams.
+LHA/LHarc/LArc/PMarc (`-lh1-`, `-lh4-`..`-lh7-`, `-lhx-`, `-lzs-`, `-lz5-`,
+`-pm2-`), TIFF, and PDF streams.
 
-The library provides [`Crc32`](str/Crc32.md) (incremental, slice, and GF(2) `combine`) and
+The library provides [`Crc32`](str/Crc32.md) (incremental, slice, and GF(2) `combine`),
+[`Crc16`](str/Crc16.md) (CRC-16-IBM/ARC and CRC-16-CCITT), and
 [`Adler32`](str/Adler32.md) checksums, raw [`Deflate`](str/Deflate.md) (`Store`, `Fast`, `Default`, `Best`) and
 constant-memory streaming [`DeflateStream`](str/DeflateStream.md) (including PKWARE Enhanced Deflate /
 Deflate64 Method 9 decoding) with bounded output against decompression bombs,
@@ -14,9 +16,10 @@ Deflate64 Method 9 decoding) with bounded output against decompression bombs,
 Transform, [`Lzma`](str/Lzma.md) (raw LZMA1, standalone `.lzma`, and ZIP Method 14) with
 pre-allocation dictionary caps, [`Zstd`](str/Zstd.md) (RFC 8878 `.zst` and ZIP Method 93)
 with FSE/tANS, canonical Huffman literals, repeat offsets, and XXH64 content
-checksums, [`ArjLz`](str/ArjLz.md) (ARJ Methods 1-3 LH6/LH7-family LZSS with block-adaptive
-3-tree MSB-first canonical Huffman and ARJ Method 4 fast LZSS) with constant-
-memory streaming and bomb guards, [`PackBits`](str/PackBits.md) run-length encoding for TIFF and PDF RunLengthDecode,
+checksums, [`ArjLz`](str/ArjLz.md) (ARJ Methods 1-4), [`Lzh`](str/Lzh.md) (LHA/LHarc/LArc/PMarc `-lh1-`,
+`-lh4-`..`-lh7-`, `-lhx-`, `-lk7-`, `-lzs-`, `-lz5-`, `-pm2-`) sharing a
+parameterized MSB-first 3-tree canonical Huffman + LZSS core with [`ArjLz`](str/ArjLz.md),
+[`PackBits`](str/PackBits.md) run-length encoding for TIFF and PDF RunLengthDecode,
 [`Lzw`](str/Lzw.md) MSB-first 9..12-bit variable-width streams with configurable
 `earlyChange`, [`Ccitt`](str/Ccitt.md) ITU-T T.4 (Group 3 1D/2D and Modified Huffman) and T.6
 (Group 4 MMR) bilevel facsimile coding, and [`Predictor`](str/Predictor.md) row differencing for
@@ -32,10 +35,12 @@ TIFF Horizontal (2), TIFF Floating-Point (3), and PNG (10..15) filters.
 | [`ARJ_LZ`](sig/ARJ_LZ.md) | Pure Standard ML ARJ compression and bounded decompression codecs for ARJ Methods 1-3 (LH6/LH7-family LZSS with block-adaptive 3-tree MSB-first canonical Huffman coding) and ARJ Method 4 (`encode_f` / `decode_f` fast LZSS with truncated unary+binary length and distance codes). |
 | [`BZIP2`](sig/BZIP2.md) | BZip2 (`.bz2` and ZIP Method 12) compression and bounded decompression. |
 | [`CCITT`](sig/CCITT.md) | ITU-T T.4 (Group 3) and ITU-T T.6 (Group 4) bilevel facsimile codec. |
+| [`CRC16`](sig/CRC16.md) | 16-bit cyclic redundancy checks: CRC-16-IBM / ARC (reflected polynomial 0xA001, init 0x0000, used by LHA / LHarc / LArc / PMarc) and CRC-16-CCITT (MSB-first polynomial 0x1021, XMODEM). |
 | [`CRC32`](sig/CRC32.md) | IEEE 802.3 CRC-32 checksum (RFC 1952, reflected polynomial 0xEDB88320). |
 | [`DEFLATE`](sig/DEFLATE.md) | RFC 1951 raw DEFLATE compression and bounded decompression. |
 | [`DEFLATE_STREAM`](sig/DEFLATE_STREAM.md) | Constant-memory streaming RFC 1951 DEFLATE compression and decompression, with opt-in PKWARE Enhanced Deflate (Deflate64, ZIP Method 9) decompression. |
 | [`GZIP`](sig/GZIP.md) | RFC 1952 GZIP single-member and multi-member stream compression and decoding. |
+| [`LZH`](sig/LZH.md) | Pure Standard ML LHA / LHarc / LArc / PMarc byte-stream compression and bounded decompression codecs. |
 | [`LZMA`](sig/LZMA.md) | LZMA1 compression and bounded decompression for raw streams, standalone `.lzma` (`LZMA_Alone`), and PKWARE APPNOTE section 5.8 ZIP Method 14. |
 | [`LZW`](sig/LZW.md) | MSB-first 9..12-bit variable-width LZW codec for TIFF and PDF streams. |
 | [`PACK_BITS`](sig/PACK_BITS.md) | TIFF PackBits and PDF RunLengthDecode byte-oriented run-length codec. |

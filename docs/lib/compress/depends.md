@@ -6,7 +6,7 @@ A node is one file of the library, named by the modules it declares; a family of
 one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
 means that the first needs the second to compile, as the library's index records it. An arrow
 that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 32 requirements between the 28 files become 27 arrows.
+library and not a wall of lines: the 35 requirements between the 32 files become 30 arrows.
 The order in which the library loads its files makes the graph acyclic: every arrow points at a
 file that is compiled earlier.
 
@@ -23,7 +23,7 @@ one need a file of the other.
 
 ```mermaid
 flowchart LR
-  a0["Compression<br>(28)"]
+  a0["Compression<br>(32)"]
 ```
 
 ## Compression
@@ -32,59 +32,66 @@ flowchart LR
 flowchart TD
   n0(["CRC32"])
   n1["Crc32"]
-  n2(["ADLER32"])
-  n3["Adler32"]
-  n4(["DEFLATE"])
-  n5["Deflate"]
-  n6(["DEFLATE_STREAM"])
-  n7["DeflateStream"]
-  n8(["ZLIB"])
-  n9["Zlib"]
-  n10(["GZIP"])
-  n11["Gzip"]
-  n12(["BZIP2"])
-  n13["Bzip2"]
-  n14(["LZMA"])
-  n15["Lzma"]
-  n16(["ZSTD"])
-  n17["Zstd"]
-  n18(["ARJ_LZ"])
-  n19["ArjLz"]
-  n20(["PACK_BITS"])
-  n21["PackBits"]
-  n22(["LZW"])
-  n23["Lzw"]
-  n24(["CCITT"])
-  n25["Ccitt"]
-  n26(["PREDICTOR"])
-  n27["Predictor"]
+  n2(["CRC16"])
+  n3["Crc16"]
+  n4(["ADLER32"])
+  n5["Adler32"]
+  n6(["DEFLATE"])
+  n7["Deflate"]
+  n8(["DEFLATE_STREAM"])
+  n9["DeflateStream"]
+  n10(["ZLIB"])
+  n11["Zlib"]
+  n12(["GZIP"])
+  n13["Gzip"]
+  n14(["BZIP2"])
+  n15["Bzip2"]
+  n16(["LZMA"])
+  n17["Lzma"]
+  n18(["ZSTD"])
+  n19["Zstd"]
+  n20(["ARJ_LZ"])
+  n21["ArjLz"]
+  n22(["LZH"])
+  n23["Lzh"]
+  n24(["PACK_BITS"])
+  n25["PackBits"]
+  n26(["LZW"])
+  n27["Lzw"]
+  n28(["CCITT"])
+  n29["Ccitt"]
+  n30(["PREDICTOR"])
+  n31["Predictor"]
   n1 --> n0
   n3 --> n2
   n5 --> n4
-  n6 --> n5
   n7 --> n6
-  n8 --> n5
-  n9 --> n3
+  n8 --> n7
   n9 --> n8
-  n10 --> n5
-  n11 --> n1
+  n10 --> n7
+  n11 --> n5
   n11 --> n10
+  n12 --> n7
+  n13 --> n1
   n13 --> n12
-  n13 --> n5
-  n14 --> n5
   n15 --> n14
-  n16 --> n5
+  n15 --> n7
+  n16 --> n7
   n17 --> n16
+  n18 --> n7
   n19 --> n18
-  n19 --> n5
-  n21 --> n5
   n21 --> n20
-  n23 --> n5
+  n21 --> n7
+  n23 --> n7
   n23 --> n22
+  n25 --> n7
   n25 --> n24
-  n25 --> n5
-  n27 --> n5
+  n27 --> n7
   n27 --> n26
+  n29 --> n28
+  n29 --> n7
+  n31 --> n7
+  n31 --> n30
 ```
 
 ---

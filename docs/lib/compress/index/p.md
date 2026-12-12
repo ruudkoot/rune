@@ -3,6 +3,7 @@
 [Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) **p** [s](s.md) [t](t.md) [u](u.md)
 
 - `params` (type): [CCITT](../sig/CCITT.md#type-params), [PREDICTOR](../sig/PREDICTOR.md#type-params)
+- `Pm2` (con): [LZH](../sig/LZH.md#con-pm2)
 - `PngAverage` (con): [PREDICTOR](../sig/PREDICTOR.md#con-pngaverage)
 - `PngNone` (con): [PREDICTOR](../sig/PREDICTOR.md#con-pngnone)
 - `PngOptimum` (con): [PREDICTOR](../sig/PREDICTOR.md#con-pngoptimum)

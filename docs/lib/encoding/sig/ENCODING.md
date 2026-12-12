@@ -52,6 +52,7 @@ sig
     | <a href="#con-windows1252">Windows1252</a>
     | <a href="#con-macroman">MacRoman</a>
     | <a href="#con-cp437">Cp437</a>
+    | <a href="#con-shiftjis">ShiftJis</a>
   datatype <a href="#type-error_mode">error_mode</a> = <a href="#con-strict">Strict</a> | <a href="#con-replace">Replace</a>
   datatype <a href="#type-bom">bom</a> =
       <a href="#con-bomutf8">BomUtf8</a>
@@ -95,6 +96,7 @@ datatype scheme =
   | Windows1252
   | MacRoman
   | Cp437
+  | ShiftJis
 ```
 
 A character encoding scheme.
@@ -118,6 +120,7 @@ never strip a BOM.
 | <a name="con-windows1252"></a>`Windows1252` |  |  |
 | <a name="con-macroman"></a>`MacRoman` |  |  |
 | <a name="con-cp437"></a>`Cp437` |  |  |
+| <a name="con-shiftjis"></a>`ShiftJis` |  |  |
 
 ### <a name="type-error_mode"></a>`error_mode`
 

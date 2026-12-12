@@ -4,8 +4,8 @@
 
 - `newAloneDeflater` (val): [LZMA](../sig/LZMA.md#val-newalonedeflater)
 - `newAloneInflater` (val): [LZMA](../sig/LZMA.md#val-newaloneinflater)
-- `newDeflater` (val): [ARJ_LZ](../sig/ARJ_LZ.md#val-newdeflater), [BZIP2](../sig/BZIP2.md#val-newdeflater), [DEFLATE_STREAM](../sig/DEFLATE_STREAM.md#val-newdeflater), [ZSTD](../sig/ZSTD.md#val-newdeflater)
-- `newInflater` (val): [ARJ_LZ](../sig/ARJ_LZ.md#val-newinflater), [BZIP2](../sig/BZIP2.md#val-newinflater), [DEFLATE_STREAM](../sig/DEFLATE_STREAM.md#val-newinflater), [ZSTD](../sig/ZSTD.md#val-newinflater)
+- `newDeflater` (val): [ARJ_LZ](../sig/ARJ_LZ.md#val-newdeflater), [BZIP2](../sig/BZIP2.md#val-newdeflater), [DEFLATE_STREAM](../sig/DEFLATE_STREAM.md#val-newdeflater), [LZH](../sig/LZH.md#val-newdeflater), [ZSTD](../sig/ZSTD.md#val-newdeflater)
+- `newInflater` (val): [ARJ_LZ](../sig/ARJ_LZ.md#val-newinflater), [BZIP2](../sig/BZIP2.md#val-newinflater), [DEFLATE_STREAM](../sig/DEFLATE_STREAM.md#val-newinflater), [LZH](../sig/LZH.md#val-newinflater), [ZSTD](../sig/ZSTD.md#val-newinflater)
 - `newRawInflater` (val): [LZMA](../sig/LZMA.md#val-newrawinflater)
 - `newZipDeflater` (val): [LZMA](../sig/LZMA.md#val-newzipdeflater)
 - `newZipInflater` (val): [LZMA](../sig/LZMA.md#val-newzipinflater)

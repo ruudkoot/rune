@@ -16,9 +16,9 @@
 structure ArjLz :> ARJ_LZ
 ```
 
-Pure Standard ML ARJ Methods 1-3 (LH6/LH7-family LZSS + block-adaptive
-3-tree MSB-first canonical Huffman) and Method 4 (`encode_f` / `decode_f`
-fast LZSS) codecs (docs/plans/lib/arj.md, M1).
+Pure Standard ML ARJ Methods 1-3 (delegating to shared internal `LzhHuff`)
+and Method 4 (`encode_f` / `decode_f` fast LZSS) codecs
+(docs/plans/lib/arj.md M1; refactored onto LzhHuff in docs/plans/lib/lha.md M2).
 
 ## Members
 

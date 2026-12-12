@@ -290,7 +290,47 @@ struct
                     [0x41, 0x80, 0xFF, 0x42], "A" ^ r ^ r ^ "B");
       checkReplace ("cp1252 undefined bytes", Encoding.Windows1252,
                     [0x41, 0x81, 0x8D, 0x8F, 0x90, 0x9D, 0x42],
-                    "A" ^ r ^ r ^ r ^ r ^ r ^ "B")
+                    "A" ^ r ^ r ^ r ^ r ^ r ^ "B");
+      checkReplace ("shift_jis truncated lead + ASCII", Encoding.ShiftJis,
+                    [0x81, 0x20, 0x41], r ^ " A");
+      checkReplace ("shift_jis trailing lone lead", Encoding.ShiftJis,
+                    [0x41, 0x95], "A" ^ r)
+    end
+
+  fun shiftJisCases () =
+    let
+      (* Trail-byte 0x5C kanji: U+8868 (0x95 0x5C), U+7533 (0x90 0x5C), U+80FD (0x94 0x5C), U+5341 (0x8F 0x5C) *)
+      val trail5cBytes = bytes [0x95, 0x5C, 0x90, 0x5C, 0x94, 0x5C, 0x8F, 0x5C, 0x2E, 0x74, 0x78, 0x74]
+      val trail5cExp = Utf8.implode [0x8868, 0x7533, 0x80FD, 0x5341, 0x2E, 0x74, 0x78, 0x74]
+      val halfKanaBytes = bytes [0xB1, 0xB2, 0xB3] (* U+FF71..U+FF73 *)
+      val halfKanaExp = Utf8.implode [0xFF71, 0xFF72, 0xFF73]
+      val dec5c = Encoding.decodeBytes (Encoding.ShiftJis, trail5cBytes)
+      val decKana = Encoding.decodeBytes (Encoding.ShiftJis, halfKanaBytes)
+      (* 1-byte chunk streaming across lead/trail boundary *)
+      fun stream1 raw =
+        let
+          val n = Word8Vector.length raw
+          fun go (i, d, acc) =
+            if i >= n then String.concat (List.rev (Encoding.finishDecode d :: acc))
+            else
+              let val (c, d') = Encoding.decodeChunk (d, Word8VectorSlice.slice (raw, i, SOME 1))
+              in go (i + 1, d', c :: acc) end
+        in go (0, Encoding.decoder Encoding.ShiftJis, []) end
+    in
+      check ("ShiftJis IANA lookup",
+             Encoding.fromName "shift_jis" = SOME Encoding.ShiftJis andalso
+             Encoding.fromName "CP932" = SOME Encoding.ShiftJis andalso
+             Encoding.fromName "sjis" = SOME Encoding.ShiftJis andalso
+             Encoding.name Encoding.ShiftJis = "Shift_JIS");
+      check ("ShiftJis 0x5C trail-byte kanji decode", dec5c = trail5cExp);
+      check ("ShiftJis 0x5C trail-byte kanji 1-byte stream", stream1 trail5cBytes = trail5cExp);
+      check ("ShiftJis 0x5C trail-byte kanji round-trip encode",
+             Encoding.encodeString (Encoding.ShiftJis, trail5cExp) = trail5cBytes);
+      check ("ShiftJis half-width katakana decode", decKana = halfKanaExp);
+      check ("ShiftJis half-width katakana encode",
+             Encoding.encodeString (Encoding.ShiftJis, halfKanaExp) = halfKanaBytes);
+      raisesEncoding ("ShiftJis encode rejects emoji U+1F600",
+        fn () => Encoding.encodeString (Encoding.ShiftJis, Utf8.encode 0x1F600))
     end
 
   val tests =
@@ -302,6 +342,7 @@ struct
        Test.it "single-byte" singleByteEncodings,
        Test.it "mac-roman" macRomanCases,
        Test.it "cp437" cp437Cases,
+       Test.it "shift-jis" shiftJisCases,
        Test.it "replace-modes" replaceModes,
        Test.it "one-byte-streaming" oneByteStreaming]
 end

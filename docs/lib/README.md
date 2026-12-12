@@ -33,7 +33,7 @@ Library is what every program starts with.
 | Library |  |
 | --- | --- |
 | [Unicode](unicode/README.md) `unicode` | UTF-8, read and written strictly, the display width of a code point, grapheme clusters as Unicode Standard Annex \#29 defines them, the normalisation forms NFC and NFD of Annex \#15, the identifiers of Annex \#31 with the profile that Rune takes for Standard ML, the security mechanisms of Unicode Technical Standard \#39, the general category and the simple case mappings of a code point, and full Unicode case folding and special casing. |
-| [Character encodings](encoding/README.md) `encoding` | Streaming and whole-buffer byte codecs for UTF-8, UTF-16 (BE and LE), UTF-32 (BE and LE), US-ASCII, ISO-8859-1, ISO-8859-15, Windows-1252, MacRoman, and IBM437 (CP437), with strict error reporting, byte-order mark detection and IANA charset name lookup. |
+| [Character encodings](encoding/README.md) `encoding` | Streaming and whole-buffer byte codecs for UTF-8, UTF-16 (BE and LE), UTF-32 (BE and LE), US-ASCII, ISO-8859-1, ISO-8859-15, Windows-1252, MacRoman, IBM437 (CP437), and Shift\_JIS (CP932), with strict error reporting, byte-order mark detection and IANA charset name lookup. |
 | [Named character entities](entities/README.md) `entities` | W3C XML Entity Definitions for Characters (Third Edition, 2023): named character entity lookup across all 2,237 W3C / HTML5 / MathML / ISO entity names, modular `.ent` sets, and offline Public/System identifier catalog matching. Shared by `lib/markdown` and `lib/xml`. |
 | [Pretty printing](pretty/README.md) `pretty` | Documents laid out at a width: Wadler's prettier printer, as Lindig wrote it, with annotations a renderer turns into styles and budgets that cut a deep or long value short. |
 | [Markdown](markdown/README.md) `markdown` | CommonMark 0.31.2, full GitHub Flavored Markdown 0.29 (tables, strikethrough, task lists, extended autolinks, and disallowed raw-HTML tagfilter), and opt-in YAML/TOML/JSON frontmatter, footnotes, heading IDs, math, GitHub alerts, smart punctuation, and definition lists: bounded-memory streaming, context-safe Markdown emission, HTML/XML/JSON/`Pretty` rendering, validating builders, structural paths, lossless CST minimal-diff updating with native `YamlDoc` and `TomlDoc` frontmatter bridges, and a pure Huet zipper cursor. |
@@ -94,10 +94,11 @@ Library is what every program starts with.
 
 | Library |  |
 | --- | --- |
-| [Compression](compress/README.md) `compress` | Pure Standard ML compression, checksum, facsimile, and row-predictor codecs for DEFLATE, Deflate64, ZLIB, GZIP, BZip2, LZMA, Zstandard, ARJ Methods 1-4, TIFF, and PDF streams. |
+| [Compression](compress/README.md) `compress` | Pure Standard ML compression, checksum, facsimile, and row-predictor codecs for DEFLATE, Deflate64, ZLIB, GZIP, BZip2, LZMA, Zstandard, ARJ Methods 1-4, LHA/LHarc/LArc/PMarc (`-lh1-`, `-lh4-`..`-lh7-`, `-lhx-`, `-lzs-`, `-lz5-`, `-pm2-`), TIFF, and PDF streams. |
 | [Archive foundations](archive/README.md) `archive` | Shared pure Standard ML archive primitives factored out for `lib/zip`, `lib/arj`, and future archive libraries (`lib/tar`, `lib/lha`, `lib/7z`). |
 | [ZIP archives](zip/README.md) `zip` | Pure Standard ML ZIP archive reader, validator, constant-memory streamer, creator, surgical lossless updater, and safe filesystem extractor over `lib/compress`, `lib/encoding`, `lib/calendar`, and `lib/archive`. |
 | [ARJ archives](arj/README.md) `arj` | Pure Standard ML ARJ archive reader, validator, constant-memory streamer, creator, surgical lossless updater, fault-tolerant recovery engine, and safe filesystem extractor over `lib/compress`, `lib/encoding`, `lib/calendar`, and `lib/archive`. |
+| [LHA archives](lha/README.md) `lha` | Pure Standard ML LHA, LHarc, LArc, and PMarc archive reader, validator, constant-memory streamer, creator, surgical lossless updater, and safe filesystem extractor over `lib/compress`, `lib/encoding`, `lib/calendar`, and `lib/archive`. |
 
 ## Graphics
 

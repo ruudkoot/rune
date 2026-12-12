@@ -3,6 +3,7 @@
 [Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [i](i.md) [m](m.md) [n](n.md) [r](r.md) **s** [u](u.md) [w](w.md)
 
 - `scheme` (type): [ENCODING](../sig/ENCODING.md#type-scheme)
+- `ShiftJis` (con): [ENCODING](../sig/ENCODING.md#con-shiftjis)
 - `sniffBom` (val): [ENCODING](../sig/ENCODING.md#val-sniffbom)
 - `Strict` (con): [ENCODING](../sig/ENCODING.md#con-strict)
 
