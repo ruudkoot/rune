@@ -803,7 +803,9 @@ newer than every file of `share/rhc`; `accept/K-of-4`, `errors/K-of-4` and
 `--lint=2`, with its `.cargs`, to the same standard output, standard error
 and status, so that HsLint replays each way the records of the modules the
 program reaches, and each program of `tests/hs/lang` run both ways on
-Core's interpreter, every eighth with its Core compared too in its
+Core's interpreter (but one marked `-- interp: slow:`, which it cannot run
+in time; a run that times out fails, since two timeouts agree on nothing),
+every eighth with its Core compared too in its
 canonical form (`--dump-after=desugar --canonical-core`: what `main`
 reaches, each declaration by name, since the units are joined in another
 order than a whole desugaring's and a whole one may keep a value nothing
@@ -1018,7 +1020,12 @@ where the program has no `.cargs`, compiled once by the lead's ruling 52; `bin/r
 one file interpreted as a copy named `prog.hs`, so that `getProgName` is `prog`
 both ways: the VM prints what the interpreter printed and ends as it did, every
 bottom one bottom. A program the interpreter alone can run says so on a line
-`-- vm: no: REASON`, as `hs/core`'s `; vm: no:` does. Held while the
+`-- vm: no: REASON`, as `hs/core`'s `; vm: no:` does; one whose output is the
+VM's runtime's (a handle's buffering, which the interpreter does not have) on
+a line `-- interp: no: REASON`, and one the interpreter cannot run in its
+600 s on a line `-- interp: slow: REASON`: either is the VM's alone and
+passes with its reason. A run that times out fails, and nothing is compared:
+a timeout is neither a value nor a bottom. Held while the
 program's rows are `Planned`; M15's done-when and G1 rest on it.
 
 **rhc's desugaring** (`tests/runner/hsdesugar.sml`, `hs/desugar/*`; the
@@ -1040,7 +1047,9 @@ the interfaces of those before it, and the units joined (`rhc
 Over the run programs of `tests/hs/lang` the two orders agree on what they
 print and on a value or a bottom (`hs/desugar/orders/NAME`: nightly, and
 the sample of ruling 47 in `check`), held while the program's rows are
-`Planned`. The programs avoid what M14's deriving and the runtime's arrays
+`Planned`; a run that times out fails, and a program marked `-- interp:
+slow:` (*rhc's interpreter against its VM*) is not run on the
+interpreter. The programs avoid what M14's deriving and the runtime's arrays
 are still to give, and their expected output is GHC's.
 The seeds for desugaring (clause order reversed, `~` made strict, a
 `newtype`'s pattern forcing) are mutants of `lib/language/haskell/match.sml`

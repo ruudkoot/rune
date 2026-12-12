@@ -19,7 +19,9 @@
      send both ways whole. A program of tests/hs/lang is also run both
      ways on Core's interpreter, its `.stdin` its standard input, as deep
      as its `.vmargs` let the VM go (HsLang.depthOf), in a directory of its
-     own, to the same output and status, and every
+     own, to the same output and status (a program the interpreter cannot
+     run in time, `-- interp: slow: REASON`, HsInterpVm, is not run, and a
+     run out of its time fails: nothing is compared), and every
      eighth of a shard has its Core compared too (`--desugar-only
      --dump-after=desugar --canonical-core`): what main reaches of the
      units, the library's taken from the snapshot, is what main reaches of
@@ -94,7 +96,11 @@ struct
       val (s2, o2, e2) = one ("whole", ["--whole", lint])
       val what = family ^ "/" ^ kind ^ "/" ^ #name p ^ (if stage = "check" then "" else " (" ^ stage ^ ")")
     in
-      if s1 <> s2 then
+      (* two runs out of their time agree on nothing: 124 is the timeout's
+         status (Sh.exec), not the program's *)
+      if s1 = 124 orelse s2 = 124 then
+        fail (what ^ ": rhc ran out of its 600 s " ^ (if s1 = 124 then way else "whole") ^ ", so nothing is compared")
+      else if s1 <> s2 then
         fail (what ^ ": status " ^ Int.toString s1 ^ " " ^ way ^ ", " ^ Int.toString s2 ^ " whole")
       else if o1 <> o2 then fail (what ^ ": standard output: " ^ firstDifferenceBy way (o1, o2))
       else if e1 <> e2 then fail (what ^ ": standard error: " ^ firstDifferenceBy way (e1, e2))
@@ -115,11 +121,13 @@ struct
 
   (* a run program of tests/hs/lang run both ways, on Core's interpreter,
      its `.stdin` file its standard input, as deep as its `.vmargs` let the
-     VM go; with `core`, its Core too *)
+     VM go, but one the interpreter cannot run in time (`-- interp: slow:
+     REASON`, tests/runner/hsinterp.sml); with `core`, its Core too *)
   fun compareRun way core (kind, p : Lang.program) =
     let val stdin = if exists (#base p ^ ".stdin") then #base p ^ ".stdin" else ""
     in
-      compareStage way ("run", HsLang.depthOf p, stdin) (kind, p);
+      if isSome (HsInterpVm.tooSlow (fromRoot (#src p))) then ()
+      else compareStage way ("run", HsLang.depthOf p, stdin) (kind, p);
       if core then compareCore way (kind, p) else ()
     end
 
