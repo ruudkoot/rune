@@ -73,6 +73,7 @@ Library is what every program starts with.
 | --- | --- |
 | [YAML](yaml/README.md) `yaml` | Strict YAML 1.2.2 and opt-in YAML 1.1 streaming parser and writer, cycle-safe representation graph, typed Standard ML '97 data model with JSON and Calendar bridges, validating creation combinators, path expressions, lossless span-preserving CST minimal-diff document editor, and pure Huet zipper cursor. |
 | [TOML](toml/README.md) `toml` | Strict TOML 1.1.0 and TOML 1.0.0 streaming parser and writer, native `lib/calendar` temporal types, typed Standard ML '97 data model with JSON and `toml-test` bridges, validating creation combinators, path expressions, lossless span-preserving CST minimal-diff document editor, and pure Huet zipper cursor. |
+| [ASN.1](asn1/README.md) `asn1` | Pure Standard ML '97 Abstract Syntax Notation One (ASN.1) library covering ITU-T X.680-X.683 schema compilation and validation, strict non-malleable ITU-T X.690 (`DER` default, `BER`, `CER`), RFC 7468 PEM bundles, ITU-T X.680 Value Notation (`lib/pretty`), ITU-T X.693 `XER`/`CXER` (`lib/xml`), ITU-T X.697 `JER` (`lib/json`), ITU-T X.696 `OER`/`COER`, ITU-T X.691 `PER` (`UPER`/`CUPER`/`APER`/`CAPER`), `lib/calendar` temporal codecs, constant-memory streaming (`Asn1Stream`), and lossless minimal-diff CST updaters with Huet zippers for both binary/PEM files (`Asn1Doc`, `Asn1Cursor`) and `.asn` schema source files (`Asn1SchemaDoc`, `Asn1SchemaCursor`). |
 
 ## Compiler tools
 

@@ -66,7 +66,10 @@ struct
      {build="examples/toml/stream_filter.build",libraries=["toml"],sources=["examples/toml/stream_filter.sml"],gate=RuneOnly},
      {build="examples/markdown/site_frontmatter.build",libraries=["yaml","toml","markdown"],sources=["examples/markdown/site_frontmatter.sml"],gate=RuneOnly},
      {build="examples/markdown/doc_updater.build",libraries=["markdown"],sources=["examples/markdown/doc_updater.sml"],gate=RuneOnly},
-     {build="examples/markdown/stream_outline.build",libraries=["markdown"],sources=["examples/markdown/stream_outline.sml"],gate=RuneOnly}]
+     {build="examples/markdown/stream_outline.build",libraries=["markdown"],sources=["examples/markdown/stream_outline.sml"],gate=RuneOnly},
+     {build="examples/asn1/cert_inspector_and_transcoder.build",libraries=["binary","json","xml","calendar","asn1"],sources=["examples/asn1/cert_inspector_and_transcoder.sml"],gate=RuneOnly},
+     {build="examples/asn1/pem_bundle_updater.build",libraries=["binary","asn1"],sources=["examples/asn1/pem_bundle_updater.sml"],gate=RuneOnly},
+     {build="examples/asn1/telecom_per_oer_schema_updater.build",libraries=["asn1"],sources=["examples/asn1/telecom_per_oer_schema_updater.sml"],gate=RuneOnly}]
   fun need(ok,message)=if ok then () else raise Fail("example inventory: " ^ message)
   fun member value values=List.exists(fn other=>other=value)values
   fun paths suffix=
