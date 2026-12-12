@@ -8,7 +8,8 @@
      megabytes; `--failed` runs the tests that failed last time,
      `--keep` keeps every test's directory, and `--accept` writes what the
      tests printed into their golden files (`Run.accept`);
-   - `explain PATH`: a test's command, directory and needs;
+   - `explain PATH`: a test's command, directory and needs: its CPUs and
+     memory, pools, edges, capabilities and timeout;
    - `stats`: the slowest and the flakiest tests in the history;
    - `doctor [FILTER]`: the capabilities the tests require, each probed,
      with how to get those that are missing (it fails when one is).

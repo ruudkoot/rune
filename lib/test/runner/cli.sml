@@ -22,6 +22,11 @@ struct
       NONE => default
     | SOME v => (case Int.fromString v of SOME n => n | NONE => raise Usage (name ^ " wants a number"))
 
+  (* a time in seconds, as a whole number where it is one *)
+  fun seconds t =
+    let val r = Time.toReal t
+    in (if Real.== (r, Real.realFloor r) then Real.fmt (StringCvt.FIX (SOME 0)) r else Time.toString t) ^ " s" end
+
   (* the processors of the machine less its load from outside, but at
      least half of them: the load is a minute's mean, which still counts
      the work that has just ended (the tools make check builds first), and
@@ -200,7 +205,9 @@ struct
                            ^ ", memory: " ^ Int.toString (getOpt (#memory meta, #memory c)) ^ " MB"
                            ^ "\n  pools: " ^ String.concatWith "," (#pools c)
                            ^ (if #exclusive c then "\n  exclusive" else "")
-                           ^ "\n  after: " ^ String.concatWith "," (#after c) ^ "\n"))
+                           ^ "\n  after: " ^ String.concatWith "," (#after c)
+                           ^ "\n  requires: " ^ String.concatWith "," (#requires meta)
+                           ^ "\n  timeout: " ^ seconds (getOpt (#timeout meta, #timeout c)) ^ "\n"))
                    selected
       | "stats" =>
           let

@@ -133,7 +133,8 @@ The Basis and the compiler library of `lib/cache` are compiled with
 
 * `bin/rune-test list [FILTER]` lists the tests (`make/*`,
   `tag:check & !runner/*`), and `explain FILTER` shows each one's command,
-  directory, CPUs, pools and edges;
+  directory, CPUs and memory, pools, edges, the capabilities it requires and
+  its timeout;
 * `bin/rune-test run [FILTER] [--tier T]` runs them; `--failed` runs those
   that failed last time and `--keep` keeps the directory of every test;
 * `bin/rune-test stats` lists the slowest and the flakiest tests.
