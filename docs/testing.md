@@ -83,7 +83,9 @@ and the ones that failed last time before those; it fits them to the CPUs
 and memory of the machine (`-j`, `--mem`; by default its processors less
 its load, but at least half of them, and its available memory), keeps
 apart the jobs that name one pool, and starts a job only after those it
-waits for.
+waits for. A job that runs alone (`exclusive`: the timings) starts when
+nothing else runs, first or once the machine has drained, and holds back no
+other job while it waits.
 
 Every compile a test makes is linted at level 2, every pass
 ([ir.md](ir.md), *Levels*): `bin/rune-test` sets `RUNE_LINT=2` for itself

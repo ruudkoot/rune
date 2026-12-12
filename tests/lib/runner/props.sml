@@ -6,7 +6,8 @@
    that two jobs of one pool never overlap, that an exclusive job runs
    alone, that the makespan lies between the lower bounds and list
    scheduling's upper bound, and that a job that failed last time starts
-   first. Then the history, read back as it was written. *)
+   first; and that an exclusive job holds back no other (testing-time M2,
+   defect 6). Then the history, read back as it was written. *)
 structure RunnerProps =
 struct
   type job = Scheduler.job
@@ -231,6 +232,31 @@ struct
          Expect.that ("started, put back, and started again", first = [0] andalso again = [0]);
          Expect.that ("not finished until it ends", not (Scheduler.finished s) andalso null (Scheduler.ended (s, 0, true))
                                                     andalso Scheduler.finished s)
+       end),
+     (* an exclusive job that is not first by rank waits for the machine to
+        drain and holds back no other: the small jobs behind it start beside
+        the long one (before testing-time M2 they waited for it to end) *)
+     Test.it "Scheduler.admit/an-exclusive-job-holds-back-none" (fn () =>
+       let
+         fun job (cost, exclusive) = {cost = cost, cpus = 1, memory = 0, pools = [], exclusive = exclusive,
+                                      failedLast = false, deps = []}
+         val small = List.tabulate (20, fn k => k + 2)
+         (* a long job, the exclusive one, then twenty small ones *)
+         val p = Scheduler.plan (Vector.fromList (job (100.0, false) :: job (50.0, true)
+                                                  :: List.map (fn _ => job (1.0, false)) small))
+         val first = Scheduler.admit (Scheduler.start p, {cpus = 4, memory = 100})
+         val (starts, makespan) = Scheduler.simulate (p, {cpus = 4, memory = 100})
+         (* and an exclusive job that is first starts first, alone *)
+         val q = Scheduler.plan (Vector.fromList (job (50.0, true) :: List.map (fn _ => job (1.0, false)) small))
+         val (startsQ, _) = Scheduler.simulate (q, {cpus = 4, memory = 100})
+       in
+         Expect.that ("the long job and three small ones start at once", first = [0, 2, 3, 4]);
+         Expect.that ("every small job starts before the long one ends",
+                      List.all (fn i => Vector.sub (starts, i) < 100.0) small);
+         Expect.that ("the exclusive job starts when the machine has drained", Real.== (Vector.sub (starts, 1), 100.0));
+         Expect.that ("and the run ends with it", Real.== (makespan, 150.0));
+         Expect.that ("first, it starts first", Real.== (Vector.sub (startsQ, 0), 0.0)
+                                                 andalso List.all (fn i => Vector.sub (startsQ, i - 1) >= 50.0) small)
        end),
      Test.it "Requirements.missing/probes" (fn () =>
        let val cs = [{name = "yes", probe = "true", hint = "h1"}, {name = "no", probe = "false", hint = "h2"}]

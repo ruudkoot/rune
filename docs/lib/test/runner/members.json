@@ -338,7 +338,7 @@
    ]
   },
   "SCHEDULER": {
-   "doc": "Which jobs to start (docs/plans/unit-testing.md, D12): the jobs of a run,\nwhat has ended and what is free decide it, so that it can be tested on a\nsimulated clock.\n\nA job takes CPUs and megabytes of memory while it runs, may hold named\npools (mutexes: two jobs that name one never overlap), may be exclusive\n(it runs alone), and may wait for other jobs. Its priority is the critical\npath: the longest chain of costs from it to the end of the run, so that\namong jobs with no edges the longest starts first (Graham's LPT). A job\nthat failed last time starts before any other. An exclusive job that is\nnext lets the running jobs drain, and nothing starts in front of it.\n\nA run's state is kept as it goes, so that a run of thousands of jobs costs\nlittle at each start and end: the jobs each waits for are counted down,\nand the jobs that may start are kept in the order of their priorities.\n\n",
+   "doc": "Which jobs to start (docs/plans/unit-testing.md, D12): the jobs of a run,\nwhat has ended and what is free decide it, so that it can be tested on a\nsimulated clock.\n\nA job takes CPUs and megabytes of memory while it runs, may hold named\npools (mutexes: two jobs that name one never overlap), may be exclusive\n(it runs alone), and may wait for other jobs. Its priority is the critical\npath: the longest chain of costs from it to the end of the run, so that\namong jobs with no edges the longest starts first (Graham's LPT). A job\nthat failed last time starts before any other. An exclusive job starts\nwhen nothing runs: first, when it is first, or when the machine has\ndrained; while it waits, the jobs behind it start (testing-time M2).\n\nA run's state is kept as it goes, so that a run of thousands of jobs costs\nlittle at each start and end: the jobs each waits for are counted down,\nand the jobs that may start are kept in the order of their priorities.\n\n",
    "page": "sig/SCHEDULER.md",
    "members": [
     {
@@ -387,7 +387,7 @@
      "kind": "val",
      "name": "admit",
      "spec": "val admit : state * {cpus : int, memory : int} -> int list",
-     "doc": "`admit (s, {cpus, memory})` is the jobs to start now, the highest\npriority first, on a machine of `cpus` and `memory`; they are running\nfrom then on.\n\nA job may start once every job it waits for has ended well, when it\nfits what the running jobs leave free, and when no running job holds a\npool of its. A job that takes more than the machine has starts alone\nwhen nothing runs, so that no job waits forever.\n\n",
+     "doc": "`admit (s, {cpus, memory})` is the jobs to start now, the highest\npriority first, on a machine of `cpus` and `memory`; they are running\nfrom then on.\n\nA job may start once every job it waits for has ended well, when it\nfits what the running jobs leave free, and when no running job holds a\npool of its. A job that takes more than the machine has starts alone\nwhen nothing runs, so that no job waits forever. An exclusive job\nstarts alone when nothing runs, and holds back no other while it\nwaits.\n\n",
      "page": "sig/SCHEDULER.md#val-admit"
     },
     {

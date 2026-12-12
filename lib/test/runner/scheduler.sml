@@ -89,8 +89,10 @@ struct
               val nothingRuns = !running = 0
             in
               if x then
-                (* next and exclusive: it starts when nothing runs, and holds back the rest *)
-                if nothingRuns then (take i; (rev (i :: started), rev kept @ rest)) else (rev started, rev kept @ all)
+                (* exclusive: it starts alone when nothing runs (and then
+                   nothing has started), and otherwise waits for the machine
+                   to drain without holding back the jobs behind it *)
+                if nothingRuns then (take i; ([i], rev kept @ rest)) else go (rest, started, i :: kept)
               else if List.exists (fn q => member (q, !held)) pools then go (rest, started, i :: kept)
               else if (!used + c <= cpus andalso !usedMem + m <= memory) orelse nothingRuns then
                 (take i; go (rest, i :: started, kept))
