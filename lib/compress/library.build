@@ -7,8 +7,12 @@ requires binary collections end
 exports (structure Crc32, signature CRC32,
          structure Adler32, signature ADLER32,
          structure Deflate, signature DEFLATE,
+         structure DeflateStream, signature DEFLATE_STREAM,
          structure Zlib, signature ZLIB,
          structure Gzip, signature GZIP,
+         structure Bzip2, signature BZIP2,
+         structure Lzma, signature LZMA,
+         structure Zstd, signature ZSTD,
          structure PackBits, signature PACK_BITS,
          structure Lzw, signature LZW,
          structure Ccitt, signature CCITT,
@@ -21,10 +25,20 @@ annotate "demand" in
   deflate_huff.sml
   deflate_sig.sml
   deflate.sml
+  deflate_stream_sig.sml
+  deflate_stream.sml
   zlib_sig.sml
   zlib.sml
   gzip_sig.sml
   gzip.sml
+  bzip2_sig.sml
+  bzip2.sml
+  lzma_sig.sml
+  lzma.sml
+  zstd_xxh64.sml
+  zstd_fse.sml
+  zstd_sig.sml
+  zstd.sml
   packbits_sig.sml
   packbits.sml
   lzw_sig.sml

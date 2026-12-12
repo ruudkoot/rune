@@ -1,6 +1,6 @@
 # Index: P
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [k](k.md) [l](l.md) [m](m.md) [o](o.md) **p** [s](s.md) [t](t.md) [u](u.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) **p** [s](s.md) [t](t.md) [u](u.md)
 
 - `params` (type): [CCITT](../sig/CCITT.md#type-params), [PREDICTOR](../sig/PREDICTOR.md#type-params)
 - `PngAverage` (con): [PREDICTOR](../sig/PREDICTOR.md#con-pngaverage)
@@ -10,6 +10,7 @@
 - `PngSub` (con): [PREDICTOR](../sig/PREDICTOR.md#con-pngsub)
 - `PngUp` (con): [PREDICTOR](../sig/PREDICTOR.md#con-pngup)
 - `PredNone` (con): [PREDICTOR](../sig/PREDICTOR.md#con-prednone)
+- `props` (type): [LZMA](../sig/LZMA.md#type-props)
 
 ---
 

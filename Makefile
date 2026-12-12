@@ -311,7 +311,7 @@ all: vm boot runedoc runeopt runeffi basis-cache
 # file: every compile derives it from the library's build file and its
 # sources, and keeps it in its store (LibraryIndex; docs/build.md).
 # the libraries of docs/plans/repl.md (The libraries)
-REPL_LIBS := collections binary unicode encoding idna uri entities json yaml toml ini asn1 sgml terminal digest jsonrpc dap pretty markdown xml regex xlink xinclude xdm xpath xsd xquery xslt xproc compress color geom2d geom3d math css icc exif image png jpeg tiff opentype font draw svg pdf calendar plot finance logic realinf sqlite zmtp jupyter lsp
+REPL_LIBS := collections binary unicode encoding idna uri entities json yaml toml ini asn1 sgml terminal digest jsonrpc dap pretty markdown xml regex xlink xinclude xdm xpath xsd xquery xslt xproc compress zip color geom2d geom3d math css icc exif image png jpeg tiff opentype font draw svg pdf calendar plot finance logic realinf sqlite zmtp jupyter lsp
 DOC_LIBS := $(REPL_LIBS) compiler
 ARTIFACT_LIBS := plot
 
@@ -1916,6 +1916,7 @@ docs_lib = --lib lib --library $(1) --out docs/lib/$(1) --basis-docs ../basis \
            $(if $(filter regex,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode) \
            $(if $(filter zmtp,$(1)),--library-docs binary ../binary) \
            $(if $(filter compress,$(1)),--library-docs binary ../binary --library-docs collections ../collections) \
+           $(if $(filter zip,$(1)),--library-docs binary ../binary --library-docs collections ../collections --library-docs unicode ../unicode --library-docs encoding ../encoding --library-docs digest ../digest --library-docs random ../random --library-docs calendar ../calendar --library-docs compress ../compress --library-docs pretty ../pretty) \
            $(if $(filter exif,$(1)),--library-docs binary ../binary --library-docs collections ../collections) \
            $(if $(filter xml,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs encoding ../encoding --library-docs uri ../uri --library-docs entities ../entities --library-docs pretty ../pretty) \
            $(if $(filter xlink,$(1)),--library-docs uri ../uri --library-docs xml ../xml) \
@@ -2011,6 +2012,7 @@ DOCS_OVERVIEW := --lib lib --overview docs/lib \
 	--library-page jupyter \
 	--library-page digest \
 	--library-page compress \
+	--library-page zip \
 	--library-page color \
 	--library-page geom2d \
 	--library-page geom3d \
@@ -2815,9 +2817,9 @@ bin/rune-incremental.rbc: $(RUNE) $(INCREMENTAL_SRCS) tests/runner/incremental-e
 bin/rune-incremental: bin/rune-incremental.rbc bin/runevm Makefile
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-incremental.rbc" "$$@"\n' > $@
 	chmod +x $@
-EXTERNAL_SRCS := $(INCREMENTAL_BASE_SRCS) tests/runner/externalchecks.sml tests/runner/xmlconf.sml tests/runner/xincludeconf.sml tests/runner/xsdconf.sml tests/runner/qt3conf.sml tests/runner/xqutsconf.sml tests/runner/xqfttsconf.sml tests/runner/xslt30conf.sml tests/runner/xproc30conf.sml tests/runner/svgconf.sml tests/runner/pngconf.sml tests/runner/jpegconf.sml tests/runner/iccconf.sml tests/runner/tiffconf.sml tests/runner/otfconf.sml tests/runner/pdfconf.sml tests/runner/fontconf.sml tests/runner/drawconf.sml tests/runner/plotconf.sml tests/runner/calendarconf.sml tests/runner/financeconf.sml tests/runner/logicconf.sml tests/runner/realinfconf.sml tests/runner/plconf.sml tests/runner/sqliteconf.sml tests/runner/scmconf.sml tests/runner/yamlconf.sml tests/runner/tomlconf.sml tests/runner/mdconf.sml tests/runner/jsonconf.sml tests/runner/asn1conf.sml tests/runner/iniconf.sml tests/runner/sgmlconf.sml tests/runner/idnaconf.sml tests/runner/external-main.sml
+EXTERNAL_SRCS := $(INCREMENTAL_BASE_SRCS) tests/runner/externalchecks.sml tests/runner/xmlconf.sml tests/runner/xincludeconf.sml tests/runner/xsdconf.sml tests/runner/qt3conf.sml tests/runner/xqutsconf.sml tests/runner/xqfttsconf.sml tests/runner/xslt30conf.sml tests/runner/xproc30conf.sml tests/runner/svgconf.sml tests/runner/pngconf.sml tests/runner/jpegconf.sml tests/runner/iccconf.sml tests/runner/tiffconf.sml tests/runner/otfconf.sml tests/runner/pdfconf.sml tests/runner/fontconf.sml tests/runner/drawconf.sml tests/runner/plotconf.sml tests/runner/calendarconf.sml tests/runner/financeconf.sml tests/runner/logicconf.sml tests/runner/realinfconf.sml tests/runner/plconf.sml tests/runner/sqliteconf.sml tests/runner/scmconf.sml tests/runner/yamlconf.sml tests/runner/tomlconf.sml tests/runner/mdconf.sml tests/runner/jsonconf.sml tests/runner/asn1conf.sml tests/runner/iniconf.sml tests/runner/sgmlconf.sml tests/runner/idnaconf.sml tests/runner/zipconf.sml tests/runner/external-main.sml
 bin/rune-external.rbc: $(RUNE) $(EXTERNAL_SRCS) FORCE
-	$(RUNE) --library test/runner --library json --library test/unit --library collections --library binary --library unicode --library random --library digest --library encoding --library idna --library uri --library entities --library pretty --library xml --library regex --library xinclude --library xdm --library xpath --library xsd --library xquery --library xslt --library xproc --library compress --library color --library geom2d --library geom3d --library math --library css --library icc --library exif --library image --library png --library jpeg --library tiff --library opentype --library font --library draw --library svg --library pdf --library calendar --library plot --library finance --library rational --library bdd --library logic --library realinf --library sqlite --library yaml --library toml --library markdown --library asn1 --library ini --library sgml $(EXTERNAL_SRCS) -o $@
+	$(RUNE) --library test/runner --library json --library test/unit --library collections --library binary --library unicode --library random --library digest --library encoding --library idna --library uri --library entities --library pretty --library xml --library regex --library xinclude --library xdm --library xpath --library xsd --library xquery --library xslt --library xproc --library compress --library zip --library color --library geom2d --library geom3d --library math --library css --library icc --library exif --library image --library png --library jpeg --library tiff --library opentype --library font --library draw --library svg --library pdf --library calendar --library plot --library finance --library rational --library bdd --library logic --library realinf --library sqlite --library yaml --library toml --library markdown --library asn1 --library ini --library sgml $(EXTERNAL_SRCS) -o $@
 bin/rune-external: bin/rune-external.rbc bin/runevm Makefile bin/rune-generate bin/rune-inventory
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-external.rbc" "$$@"\n' > $@
 	chmod +x $@

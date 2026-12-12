@@ -97,14 +97,18 @@ struct
               val smac = Encoding.decodeBytes (Encoding.MacRoman, raw)
               val (smacc, g) = decodeRandomChunks (Encoding.MacRoman, raw, g)
               val rmac = Encoding.encodeString (Encoding.MacRoman, smac)
+              val scp = Encoding.decodeBytes (Encoding.Cp437, raw)
+              val (scpc, g) = decodeRandomChunks (Encoding.Cp437, raw, g)
+              val rcp = Encoding.encodeString (Encoding.Cp437, scp)
             in
               s1 = s1c andalso r1 = raw
               andalso s15 = s15c andalso r15 = raw
               andalso smac = smacc andalso rmac = raw
+              andalso scp = scpc andalso rcp = raw
               andalso go (k - 1, g)
             end
     in
-      check ("random bytes round-trip in ISO-8859-1, ISO-8859-15, and MacRoman",
+      check ("random bytes round-trip in ISO-8859-1, ISO-8859-15, MacRoman, and CP437",
              go (300, Random.fromSeed 0w918273))
     end
 
@@ -112,7 +116,7 @@ struct
     let
       val schemes = [Encoding.Utf8, Encoding.Utf16, Encoding.Utf16BE, Encoding.Utf16LE,
                      Encoding.Utf32, Encoding.Utf32BE, Encoding.Utf32LE,
-                     Encoding.Ascii, Encoding.Windows1252, Encoding.MacRoman]
+                     Encoding.Ascii, Encoding.Windows1252, Encoding.MacRoman, Encoding.Cp437]
       fun mkBytes (0, g, acc) = (Word8Vector.fromList (List.rev acc), g)
         | mkBytes (m, g, acc) =
             let val (b, g) = Random.int (0, 255) g

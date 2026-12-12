@@ -1,12 +1,18 @@
 # Index: C
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) **c** [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [k](k.md) [l](l.md) [m](m.md) [o](o.md) [p](p.md) [s](s.md) [t](t.md) [u](u.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) **c** [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [s](s.md) [t](t.md) [u](u.md)
 
-- `compress` (val): [DEFLATE](../sig/DEFLATE.md#val-compress), [GZIP](../sig/GZIP.md#val-compress), [LZW](../sig/LZW.md#val-compress), [PACK_BITS](../sig/PACK_BITS.md#val-compress), [ZLIB](../sig/ZLIB.md#val-compress)
+- `combine` (val): [CRC32](../sig/CRC32.md#val-combine)
+- `compress` (val): [BZIP2](../sig/BZIP2.md#val-compress), [DEFLATE](../sig/DEFLATE.md#val-compress), [GZIP](../sig/GZIP.md#val-compress), [LZW](../sig/LZW.md#val-compress), [PACK_BITS](../sig/PACK_BITS.md#val-compress), [ZLIB](../sig/ZLIB.md#val-compress), [ZSTD](../sig/ZSTD.md#val-compress)
+- `compressAlone` (val): [LZMA](../sig/LZMA.md#val-compressalone)
 - `CompressError` (exn): [DEFLATE](../sig/DEFLATE.md#exn-compresserror)
 - `compressPdfRunLength` (val): [PACK_BITS](../sig/PACK_BITS.md#val-compresspdfrunlength)
+- `compressRaw` (val): [LZMA](../sig/LZMA.md#val-compressraw)
+- `compressWith` (val): [ZSTD](../sig/ZSTD.md#val-compresswith)
 - `compressWithHeader` (val): [GZIP](../sig/GZIP.md#val-compresswithheader)
+- `compressZip` (val): [LZMA](../sig/LZMA.md#val-compresszip)
 - `compute` (val): [ADLER32](../sig/ADLER32.md#val-compute), [CRC32](../sig/CRC32.md#val-compute)
+- `computeSlice` (val): [CRC32](../sig/CRC32.md#val-computeslice)
 - `computeString` (val): [ADLER32](../sig/ADLER32.md#val-computestring), [CRC32](../sig/CRC32.md#val-computestring)
 
 ---

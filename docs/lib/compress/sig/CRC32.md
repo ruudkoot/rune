@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 7 of 7 entries documented |
+| Documentation | 10 of 10 entries documented |
 | Tests | not listed |
 | Source | [lib/compress/crc32\_sig.sml](../../../../lib/compress/crc32_sig.sml) |
 
@@ -36,9 +36,12 @@ sig
   val <a href="#val-updatebyte">updateByte</a> : Word32.word * Word8.word -&gt; Word32.word
   val <a href="#val-updateslice">updateSlice</a> : Word32.word * Word8VectorSlice.slice -&gt; Word32.word
   val <a href="#val-update">update</a> : Word32.word * Word8Vector.vector -&gt; Word32.word
+  val <a href="#val-updatearrayslice">updateArraySlice</a> : Word32.word * Word8ArraySlice.slice -&gt; Word32.word
   val <a href="#val-finish">finish</a> : Word32.word -&gt; Word32.word
   val <a href="#val-compute">compute</a> : Word8Vector.vector -&gt; Word32.word
+  val <a href="#val-computeslice">computeSlice</a> : Word8VectorSlice.slice -&gt; Word32.word
   val <a href="#val-computestring">computeString</a> : string -&gt; Word32.word
+  val <a href="#val-combine">combine</a> : Word32.word * Word32.word * IntInf.int -&gt; Word32.word
 end
 </pre>
 
@@ -74,6 +77,14 @@ val update : Word32.word * Word8Vector.vector -> Word32.word
 
 `update (crc, v)` advances running CRC-32 state `crc` over vector `v`.
 
+### <a name="val-updatearrayslice"></a>`updateArraySlice`
+
+```sml
+val updateArraySlice : Word32.word * Word8ArraySlice.slice -> Word32.word
+```
+
+`updateArraySlice (crc, sl)` advances running CRC-32 state `crc` over mutable slice `sl`.
+
 ### <a name="val-finish"></a>`finish`
 
 ```sml
@@ -94,6 +105,16 @@ val compute : Word8Vector.vector -> Word32.word
 
 **Example** `compute (Byte.stringToBytes "") = 0wx00000000`
 
+### <a name="val-computeslice"></a>`computeSlice`
+
+```sml
+val computeSlice : Word8VectorSlice.slice -> Word32.word
+```
+
+`computeSlice sl` is the IEEE 802.3 CRC-32 checksum of slice `sl` without copying.
+
+**Example** `computeSlice (Word8VectorSlice.full (Byte.stringToBytes "123456789")) = 0wxCBF43926`
+
 ### <a name="val-computestring"></a>`computeString`
 
 ```sml
@@ -103,6 +124,21 @@ val computeString : string -> Word32.word
 `computeString s` is the IEEE 802.3 CRC-32 checksum of raw bytes of `s`.
 
 **Example** `computeString "123456789" = 0wxCBF43926`
+
+### <a name="val-combine"></a>`combine`
+
+```sml
+val combine : Word32.word * Word32.word * IntInf.int -> Word32.word
+```
+
+`combine (crc1, crc2, len2)` is the CRC-32 of `v1 ^ v2` given `crc1 = compute v1`, `crc2 = compute v2`, and `len2 = length v2`.
+
+Runs in O(log len2) using GF(2) operator matrix squaring over arbitrary
+non-negative [`IntInf.int`](../../basis/sig/INTEGER.md#type-int) lengths (supporting ZIP64 streams \> 4 GiB).
+
+**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `len2 < 0`.
+
+**Example** `combine (computeString "1234", computeString "56789", IntInf.fromInt 5) = computeString "123456789"`
 
 ---
 

@@ -1,9 +1,13 @@
 # Index: F
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) **f** [g](g.md) [h](h.md) [i](i.md) [k](k.md) [l](l.md) [m](m.md) [o](o.md) [p](p.md) [s](s.md) [t](t.md) [u](u.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) **f** [g](g.md) [h](h.md) [i](i.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [s](s.md) [t](t.md) [u](u.md)
 
 - `Fast` (con): [DEFLATE](../sig/DEFLATE.md#con-fast)
 - `finish` (val): [CRC32](../sig/CRC32.md#val-finish)
+- `finishDeflate` (val): [BZIP2](../sig/BZIP2.md#val-finishdeflate), [DEFLATE_STREAM](../sig/DEFLATE_STREAM.md#val-finishdeflate), [LZMA](../sig/LZMA.md#val-finishdeflate), [ZSTD](../sig/ZSTD.md#val-finishdeflate)
+- `finishInflate` (val): [BZIP2](../sig/BZIP2.md#val-finishinflate), [DEFLATE_STREAM](../sig/DEFLATE_STREAM.md#val-finishinflate), [LZMA](../sig/LZMA.md#val-finishinflate), [ZSTD](../sig/ZSTD.md#val-finishinflate)
+- `flushDeflate` (val): [DEFLATE_STREAM](../sig/DEFLATE_STREAM.md#val-flushdeflate)
+- `frame_header` (type): [ZSTD](../sig/ZSTD.md#type-frame_header)
 - `fromPdfCode` (val): [PREDICTOR](../sig/PREDICTOR.md#val-frompdfcode)
 
 ---

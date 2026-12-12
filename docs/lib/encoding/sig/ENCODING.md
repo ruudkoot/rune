@@ -51,6 +51,7 @@ sig
     | <a href="#con-iso8859_15">Iso8859_15</a>
     | <a href="#con-windows1252">Windows1252</a>
     | <a href="#con-macroman">MacRoman</a>
+    | <a href="#con-cp437">Cp437</a>
   datatype <a href="#type-error_mode">error_mode</a> = <a href="#con-strict">Strict</a> | <a href="#con-replace">Replace</a>
   datatype <a href="#type-bom">bom</a> =
       <a href="#con-bomutf8">BomUtf8</a>
@@ -93,6 +94,7 @@ datatype scheme =
   | Iso8859_15
   | Windows1252
   | MacRoman
+  | Cp437
 ```
 
 A character encoding scheme.
@@ -115,6 +117,7 @@ never strip a BOM.
 | <a name="con-iso8859_15"></a>`Iso8859_15` |  |  |
 | <a name="con-windows1252"></a>`Windows1252` |  |  |
 | <a name="con-macroman"></a>`MacRoman` |  |  |
+| <a name="con-cp437"></a>`Cp437` |  |  |
 
 ### <a name="type-error_mode"></a>`error_mode`
 

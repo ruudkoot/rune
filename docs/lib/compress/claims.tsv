@@ -1,19 +1,27 @@
 name	kind	signature	realisations	status	origin	source
 ADLER32	signature			required	declared	lib/compress/adler32_sig.sml
+BZIP2	signature			required	declared	lib/compress/bzip2_sig.sml
 CCITT	signature			required	declared	lib/compress/ccitt_sig.sml
 CRC32	signature			required	declared	lib/compress/crc32_sig.sml
 DEFLATE	signature			required	declared	lib/compress/deflate_sig.sml
+DEFLATE_STREAM	signature			required	declared	lib/compress/deflate_stream_sig.sml
 GZIP	signature			required	declared	lib/compress/gzip_sig.sml
+LZMA	signature			required	declared	lib/compress/lzma_sig.sml
 LZW	signature			required	declared	lib/compress/lzw_sig.sml
 PACK_BITS	signature			required	declared	lib/compress/packbits_sig.sml
 PREDICTOR	signature			required	declared	lib/compress/predictor_sig.sml
 ZLIB	signature			required	declared	lib/compress/zlib_sig.sml
+ZSTD	signature			required	declared	lib/compress/zstd_sig.sml
 Adler32	structure	ADLER32		required	claimed	lib/compress/adler32.sml
+Bzip2	structure	BZIP2		required	claimed	lib/compress/bzip2.sml
 Ccitt	structure	CCITT		required	claimed	lib/compress/ccitt.sml
 Crc32	structure	CRC32		required	claimed	lib/compress/crc32.sml
 Deflate	structure	DEFLATE		required	claimed	lib/compress/deflate.sml
+DeflateStream	structure	DEFLATE_STREAM		required	claimed	lib/compress/deflate_stream.sml
 Gzip	structure	GZIP		required	claimed	lib/compress/gzip.sml
+Lzma	structure	LZMA		required	claimed	lib/compress/lzma.sml
 Lzw	structure	LZW		required	claimed	lib/compress/lzw.sml
 PackBits	structure	PACK_BITS		required	claimed	lib/compress/packbits.sml
 Predictor	structure	PREDICTOR		required	claimed	lib/compress/predictor.sml
 Zlib	structure	ZLIB		required	claimed	lib/compress/zlib.sml
+Zstd	structure	ZSTD		required	claimed	lib/compress/zstd.sml

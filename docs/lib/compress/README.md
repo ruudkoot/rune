@@ -1,34 +1,44 @@
 # Compression
 
 Pure Standard ML compression, checksum, facsimile, and row-predictor codecs
-for DEFLATE, ZLIB, GZIP, TIFF, and PDF streams.
+for DEFLATE, Deflate64, ZLIB, GZIP, BZip2, LZMA, Zstandard, TIFF, and PDF
+streams.
 
-The library provides [`Crc32`](str/Crc32.md) and [`Adler32`](str/Adler32.md) incremental checksums, raw
-[`Deflate`](str/Deflate.md) compression (`Store`, `Fast`, `Default`, `Best`) and bounded
-decompression with a default 256 MiB output cap against decompression bombs,
+The library provides [`Crc32`](str/Crc32.md) (incremental, slice, and GF(2) `combine`) and
+[`Adler32`](str/Adler32.md) checksums, raw [`Deflate`](str/Deflate.md) (`Store`, `Fast`, `Default`, `Best`) and
+constant-memory streaming [`DeflateStream`](str/DeflateStream.md) (including PKWARE Enhanced Deflate /
+Deflate64 Method 9 decoding) with bounded output against decompression bombs,
 [`Zlib`](str/Zlib.md) framed streams with header inspection and Adler-32 verification,
 [`Gzip`](str/Gzip.md) single-member and multi-member streams with deterministic headers,
-[`PackBits`](str/PackBits.md) run-length encoding for TIFF and PDF RunLengthDecode, [`Lzw`](str/Lzw.md)
-MSB-first 9..12-bit variable-width streams with configurable `earlyChange`,
-[`Ccitt`](str/Ccitt.md) ITU-T T.4 (Group 3 1D/2D and Modified Huffman) and T.6 (Group 4 MMR)
-bilevel facsimile coding, and [`Predictor`](str/Predictor.md) row differencing for TIFF
-Horizontal (2), TIFF Floating-Point (3), and PNG (10..15) filters.
+[`Bzip2`](str/Bzip2.md) (`.bz2` and ZIP Method 12) with worst-case O(N) SA-IS Burrows-Wheeler
+Transform, [`Lzma`](str/Lzma.md) (raw LZMA1, standalone `.lzma`, and ZIP Method 14) with
+pre-allocation dictionary caps, [`Zstd`](str/Zstd.md) (RFC 8878 `.zst` and ZIP Method 93)
+with FSE/tANS, canonical Huffman literals, repeat offsets, and XXH64 content
+checksums, [`PackBits`](str/PackBits.md) run-length encoding for TIFF and PDF RunLengthDecode,
+[`Lzw`](str/Lzw.md) MSB-first 9..12-bit variable-width streams with configurable
+`earlyChange`, [`Ccitt`](str/Ccitt.md) ITU-T T.4 (Group 3 1D/2D and Modified Huffman) and T.6
+(Group 4 MMR) bilevel facsimile coding, and [`Predictor`](str/Predictor.md) row differencing for
+TIFF Horizontal (2), TIFF Floating-Point (3), and PNG (10..15) filters.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [g](index/g.md) [h](index/h.md) [i](index/i.md) [k](index/k.md) [l](index/l.md) [m](index/m.md) [o](index/o.md) [p](index/p.md) [s](index/s.md) [t](index/t.md) [u](index/u.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [g](index/g.md) [h](index/h.md) [i](index/i.md) [k](index/k.md) [l](index/l.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [p](index/p.md) [s](index/s.md) [t](index/t.md) [u](index/u.md)
 
 ## Compression
 
 | Signature |  |
 | --- | --- |
 | [`ADLER32`](sig/ADLER32.md) | Adler-32 checksum (RFC 1950) used in ZLIB streams. |
+| [`BZIP2`](sig/BZIP2.md) | BZip2 (`.bz2` and ZIP Method 12) compression and bounded decompression. |
 | [`CCITT`](sig/CCITT.md) | ITU-T T.4 (Group 3) and ITU-T T.6 (Group 4) bilevel facsimile codec. |
 | [`CRC32`](sig/CRC32.md) | IEEE 802.3 CRC-32 checksum (RFC 1952, reflected polynomial 0xEDB88320). |
 | [`DEFLATE`](sig/DEFLATE.md) | RFC 1951 raw DEFLATE compression and bounded decompression. |
+| [`DEFLATE_STREAM`](sig/DEFLATE_STREAM.md) | Constant-memory streaming RFC 1951 DEFLATE compression and decompression, with opt-in PKWARE Enhanced Deflate (Deflate64, ZIP Method 9) decompression. |
 | [`GZIP`](sig/GZIP.md) | RFC 1952 GZIP single-member and multi-member stream compression and decoding. |
+| [`LZMA`](sig/LZMA.md) | LZMA1 compression and bounded decompression for raw streams, standalone `.lzma` (`LZMA_Alone`), and PKWARE APPNOTE section 5.8 ZIP Method 14. |
 | [`LZW`](sig/LZW.md) | MSB-first 9..12-bit variable-width LZW codec for TIFF and PDF streams. |
 | [`PACK_BITS`](sig/PACK_BITS.md) | TIFF PackBits and PDF RunLengthDecode byte-oriented run-length codec. |
 | [`PREDICTOR`](sig/PREDICTOR.md) | Row differencing predictors for TIFF 6.0, Tech Note 3, and PDF streams. |
 | [`ZLIB`](sig/ZLIB.md) | RFC 1950 ZLIB stream framing over DEFLATE with Adler-32 verification. |
+| [`ZSTD`](sig/ZSTD.md) | RFC 8878 Zstandard (`.zst` and ZIP Method 93) compression and bounded decompression. |
 
 ---
 

@@ -31,6 +31,7 @@ sig
     | Iso8859_15
     | Windows1252
     | MacRoman
+    | Cp437
 
   (* Error handling policy for byte decoding. *)
   datatype error_mode = Strict | Replace

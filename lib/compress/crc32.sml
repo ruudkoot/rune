@@ -55,9 +55,96 @@ struct
   fun update (crc, v) =
     updateRange (crc, v, 0, Word8Vector.length v)
 
+  fun updateArraySlice (crc, sl) =
+    let
+      val (arr, start, len) = Word8ArraySlice.base sl
+      val stop = start + len
+      fun go (i, c) =
+        if i >= stop then c
+        else
+          let
+            val bw = Word32.fromInt (Word8.toInt (Word8Array.sub (arr, i)))
+            val idx = Word32.toInt (Word32.andb (Word32.xorb (c, bw), 0wxFF))
+            val c' = Word32.xorb (Word32.>> (c, 0w8), Vector.sub (table, idx))
+          in
+            go (i + 1, c')
+          end
+    in
+      go (start, crc)
+    end
+
   fun finish crc = Word32.xorb (crc, 0wxFFFFFFFF)
 
   fun compute v = finish (update (init, v))
 
+  fun computeSlice sl = finish (updateSlice (init, sl))
+
   fun computeString s = compute (Byte.stringToBytes s)
+
+  fun gf2MatrixTimes (mat : Word32.word array, vec : Word32.word) : Word32.word =
+    let
+      fun go (i, v, sum) =
+        if v = 0w0 then sum
+        else
+          let
+            val sum' =
+              if Word32.andb (v, 0w1) <> 0w0 then
+                Word32.xorb (sum, Array.sub (mat, i))
+              else sum
+          in
+            go (i + 1, Word32.>> (v, 0w1), sum')
+          end
+    in
+      go (0, vec, 0w0)
+    end
+
+  fun gf2MatrixSquare (dst : Word32.word array, mat : Word32.word array) : unit =
+    let
+      fun go i =
+        if i >= 32 then ()
+        else
+          (Array.update (dst, i, gf2MatrixTimes (mat, Array.sub (mat, i)));
+           go (i + 1))
+    in
+      go 0
+    end
+
+  fun combine (crc1 : Word32.word, crc2 : Word32.word, len2 : IntInf.int) : Word32.word =
+    if IntInf.< (len2, 0) then raise Domain
+    else if len2 = 0 then crc1
+    else
+      let
+        val odd = Array.array (32, 0w0 : Word32.word)
+        val even = Array.array (32, 0w0 : Word32.word)
+        val () = Array.update (odd, 0, poly)
+        fun initRows (n, row) =
+          if n >= 32 then ()
+          else
+            (Array.update (odd, n, row);
+             initRows (n + 1, Word32.<< (row, 0w1)))
+        val () = initRows (1, 0w1)
+        val () = gf2MatrixSquare (even, odd)
+        val () = gf2MatrixSquare (odd, even)
+        fun loop (c1, rem) =
+          let
+            val () = gf2MatrixSquare (even, odd)
+            val c1 =
+              if IntInf.rem (rem, 2) <> 0 then gf2MatrixTimes (even, c1) else c1
+            val rem = IntInf.quot (rem, 2)
+          in
+            if rem = 0 then c1
+            else
+              let
+                val () = gf2MatrixSquare (odd, even)
+                val c1 =
+                  if IntInf.rem (rem, 2) <> 0 then gf2MatrixTimes (odd, c1) else c1
+                val rem = IntInf.quot (rem, 2)
+              in
+                if rem = 0 then c1 else loop (c1, rem)
+              end
+          end
+        val shifted = loop (crc1, len2)
+      in
+        Word32.xorb (shifted, crc2)
+      end
 end

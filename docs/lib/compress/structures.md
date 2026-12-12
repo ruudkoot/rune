@@ -15,14 +15,18 @@ the signature names and no others.
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
 | [`Adler32`](str/Adler32.md) | : | [`ADLER32`](sig/ADLER32.md) |  |  | [lib/compress/adler32.sml](../../../lib/compress/adler32.sml) |
+| [`Bzip2`](str/Bzip2.md) | :> | [`BZIP2`](sig/BZIP2.md) |  |  | [lib/compress/bzip2.sml](../../../lib/compress/bzip2.sml) |
 | [`Ccitt`](str/Ccitt.md) | :> | [`CCITT`](sig/CCITT.md) |  |  | [lib/compress/ccitt.sml](../../../lib/compress/ccitt.sml) |
 | [`Crc32`](str/Crc32.md) | : | [`CRC32`](sig/CRC32.md) |  |  | [lib/compress/crc32.sml](../../../lib/compress/crc32.sml) |
 | [`Deflate`](str/Deflate.md) | : | [`DEFLATE`](sig/DEFLATE.md) |  |  | [lib/compress/deflate.sml](../../../lib/compress/deflate.sml) |
+| [`DeflateStream`](str/DeflateStream.md) | :> | [`DEFLATE_STREAM`](sig/DEFLATE_STREAM.md) |  |  | [lib/compress/deflate\_stream.sml](../../../lib/compress/deflate_stream.sml) |
 | [`Gzip`](str/Gzip.md) | : | [`GZIP`](sig/GZIP.md) |  |  | [lib/compress/gzip.sml](../../../lib/compress/gzip.sml) |
+| [`Lzma`](str/Lzma.md) | :> | [`LZMA`](sig/LZMA.md) |  |  | [lib/compress/lzma.sml](../../../lib/compress/lzma.sml) |
 | [`Lzw`](str/Lzw.md) | :> | [`LZW`](sig/LZW.md) |  |  | [lib/compress/lzw.sml](../../../lib/compress/lzw.sml) |
 | [`PackBits`](str/PackBits.md) | :> | [`PACK_BITS`](sig/PACK_BITS.md) |  |  | [lib/compress/packbits.sml](../../../lib/compress/packbits.sml) |
 | [`Predictor`](str/Predictor.md) | :> | [`PREDICTOR`](sig/PREDICTOR.md) |  |  | [lib/compress/predictor.sml](../../../lib/compress/predictor.sml) |
 | [`Zlib`](str/Zlib.md) | : | [`ZLIB`](sig/ZLIB.md) |  |  | [lib/compress/zlib.sml](../../../lib/compress/zlib.sml) |
+| [`Zstd`](str/Zstd.md) | :> | [`ZSTD`](sig/ZSTD.md) |  |  | [lib/compress/zstd.sml](../../../lib/compress/zstd.sml) |
 
 ---
 

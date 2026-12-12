@@ -1,0 +1,15 @@
+name	kind	signature	realisations	status	origin	source
+ZIP	signature			required	declared	lib/zip/zip_sig.sml
+ZIP_CRYPTO	signature			required	declared	lib/zip/zip_crypto_sig.sml
+ZIP_EDITOR	signature			required	declared	lib/zip/zip_editor_sig.sml
+ZIP_FORMAT	signature			required	declared	lib/zip/zip_format_sig.sml
+ZIP_FS	signature			required	declared	lib/zip/zip_fs_sig.sml
+ZIP_SOURCE	signature			required	declared	lib/zip/zip_source_sig.sml
+ZIP_STREAM	signature			required	declared	lib/zip/zip_stream_sig.sml
+Zip	structure	ZIP		required	claimed	lib/zip/zip.sml
+ZipCrypto	structure	ZIP_CRYPTO		required	claimed	lib/zip/zip_crypto.sml
+ZipEditor	structure	ZIP_EDITOR		required	claimed	lib/zip/zip_editor.sml
+ZipFormat	structure	ZIP_FORMAT		required	claimed	lib/zip/zip_format.sml
+ZipFs	structure	ZIP_FS		required	claimed	lib/zip/zip_fs.sml
+ZipSource	structure	ZIP_SOURCE		required	claimed	lib/zip/zip_source.sml
+ZipStream	structure	ZIP_STREAM		required	claimed	lib/zip/zip_stream.sml
