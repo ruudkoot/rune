@@ -169,12 +169,23 @@ A tier or a profile is a tag (`--tier T`, `--profile P`):
 | `windows`, `portability` | `make test-windows`, `test-portability` |
 | `docs` | `make check-docs` and `test-doc` |
 | `nightly` | what `make check` does not run: the profiles' extras, the VMs of other machines, every configuration of the matrix, native code under stress and the sanitizers; once a day in CI (`.github/workflows/nightly.yml`) |
+| `campaign-only` | a `nightly` test that left `make check` for its CPU (below), most the whole of a test whose cheap part `make check` runs: what the level between the two will run once there is one (the testing-time roadmap's M4) |
 | `hs` | rhc's tests (*rhc's tests* below): its programs, round trips and conformance table, and the runner's own checks of that machinery |
 | `test-rprolog` | rprolog's tests (*rprolog's tests* below): unit suites, interactive REPL and debugger suites, support-layer ABI, ISO 13211-1..4 conformance, SWI-parity extensions, and conformance-table audit |
 | `test-rscheme` | rscheme's tests (*rscheme's tests* below): unit suites, support-layer ABI, interactive REPL and debugger suites, five-standard conformance suites, opt-in 18-SRFI suite, differential oracle runs, and conformance-table audit |
 
 The profiles `vm` and `library` hold what `make check` does not run; the
 others are parts of it, to run alone while iterating.
+
+A test of `make check` takes at most a minute of CPU, and one over ten
+seconds has a reason to; a test of more runs at night
+([plans/testing/testing-time.md](plans/testing/testing-time.md), D10). So a
+test that took more is cheaper now, or split: its cheap part in `check`, the
+whole in `nightly` with the tag `campaign-only` too, which marks what the
+level between the two will hold (the same roadmap's M4). Split so is the
+language server's oracle on the compiler's own build, whose walk is eight
+parts (`lsp-oracle/walk/*`, `tests/lsp/README.md`) and whose focus and store
+runs are nightly.
 
 `runner/check-requirements` guards the portable tier against native Windows
 requirements, retains the Windows installer's platform selections, and

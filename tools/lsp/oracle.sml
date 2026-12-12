@@ -8,6 +8,7 @@
             [--focus] [--sample N] [--no-fresh] [--collect] [--require PATH,...]
             [--record FILE | --against FILE] [--share] [--store DIR] [--eager]
             [--per-line BYTES] [--clients] [--cold-limit SECONDS]
+            [--from NAME] [--until NAME]
 
    A scenario is a line of tab-separated fields:
      NAME  REPS  FILE-SUFFIX  KIND  [ARG1  [ARG2]]
@@ -59,7 +60,13 @@
    --require fails a run that did not take each of the paths named:
    placed walked rebound loaded cutoff broken failed cancelled query opened
    shared stored byneed (a unit taken without its basis, and loading by need
-   never refused). *)
+   never refused).
+   --from NAME compares from the scenario NAME on (cold, the first check, by
+   default), and --until NAME stops before the scenario NAME: the checks
+   before NAME are the kept context's alone, with no fresh one and no path
+   counted, so that each check compared has the history it has in a whole
+   run. The parts of a walk, each run by itself, compare what the whole
+   does, and each takes the paths of its own scenarios (tests/lsp/README.md). *)
 structure RuneLspOracle =
 struct
   structure C=CompilerApi
@@ -130,6 +137,7 @@ struct
         val overLine=ref 0
         val clients=ref false val beyond=ref 0
         val coldLimit=ref NONE : real option ref
+        val from=ref "cold" val until=ref NONE : string option ref
         val sourceLines=ref NONE : int option ref
         fun options [] = ()
           | options ("--lib"::value::rest)=(lib:=value;options rest)
@@ -150,8 +158,22 @@ struct
           | options ("--per-line"::value::rest)=(perLine:=SOME (valOf (Int.fromString value));options rest)
           | options ("--clients"::rest)=(clients:=true;options rest)
           | options ("--cold-limit"::value::rest)=(coldLimit:=SOME (valOf (Real.fromString value));options rest)
+          | options ("--from"::name::rest)=(from:=name;options rest)
+          | options ("--until"::name::rest)=(until:=SOME name;options rest)
           | options (other::_)=raise Fail ("unknown option: " ^ other)
         val ()=options arguments
+        val all=parseScenarios (read (!scenariosFile))
+        val names="cold"::List.map #name all
+        fun index (_,_,[])=NONE
+          | index (name,i,other::rest)=if other=name then SOME i else index (name,i+1,rest)
+        val fromAt=case index (!from,0,names) of SOME i => i | NONE => raise Fail ("no scenario " ^ !from)
+        val ()=case !until of NONE => () | SOME name => (case index (name,0,names) of
+            SOME i => if i>fromAt then () else raise Fail ("--until " ^ name ^ " is not after --from " ^ !from)
+          | NONE => raise Fail ("no scenario " ^ name))
+        val ()=if (!from<>"cold" orelse isSome (!until)) andalso (isSome (!recording) orelse !againstRecord)
+          then raise Fail "--from and --until compare a kept context with fresh ones, not with a record" else ()
+        (* whether this check is compared, and its paths counted *)
+        val comparing=ref (!from="cold")
         val compiler=C.session {lib=SOME (!lib),flags=[]}
         val output=TextIO.openOut (!out)
         fun emit fields=(TextIO.output (output,Json.encode (Json.Object fields) ^ "\n");TextIO.flushOut output)
@@ -191,7 +213,7 @@ struct
           (refused:= !refused+1;say ("  lazy refused: " ^ file ^ "\n"))))
         val placeholder=ref NONE : A.snapshot option ref
         val taken=ref [] : string list ref
-        fun took path=if List.exists (fn other => other=path) (!taken) then () else taken:=path:: !taken
+        fun took path=if not (!comparing) orelse List.exists (fn other => other=path) (!taken) then () else taken:=path:: !taken
         val disagreements=ref 0
         val checks=ref 0
         val bindingsApart=ref 0
@@ -312,7 +334,7 @@ struct
                       if cutoff>0 then took "cutoff" else ();if broken>0 then took "broken" else ();
                       if null (A.diagnostics snapshot) then () else took "failed")
               val ()=checks:= !checks+1
-              val agreed=if !fresh then SOME (compare (name,rep,snapshot,edited)) else NONE
+              val agreed=if !fresh andalso !comparing then SOME (compare (name,rep,snapshot,edited)) else NONE
               val ()=placeholder:=SOME snapshot
               val live=if !collecting then (Runtime.collect ();Runtime.collect ();#live (Runtime.stats ())) else #live after
               (* the sources' lines, counted at the first check that asks *)
@@ -388,7 +410,7 @@ struct
                      Real.fmt (StringCvt.FIX (SOME 3)) seconds ^ " s, " ^ num (length kept) ^ " candidates\n")
                in case !recording of
                     SOME output => (TextIO.output (output,"check " ^ name ^ " 1\n" ^ hex (String.concatWith "\n" kept) ^ "\n");TextIO.flushOut output)
-                  | NONE => if not (!fresh) then () else
+                  | NONE => if not (!fresh) orelse not (!comparing) then () else
                       if freshly ()=kept then () else
                         (disagreements:= !disagreements+1;say ("ORACLE " ^ name ^ ": the query differs from fresh\n")) end end
         fun scenario ({name,repetitions,edits}:scenario)=
@@ -415,8 +437,11 @@ struct
                 val ()=List.app (fn (file,original,_,_) => if original="" then dropOverlay file else setOverlay (file,original)) sites
                 val ()=List.app dropOverlay (!created)
             in ignore (measured (name ^ "-restore",0,edited,NONE)) end
-        val ()=List.app scenario (parseScenarios (read (!scenariosFile)))
-        val ()=if not (!focusing) orelse !againstRecord orelse List.length (inputs ())<2 then () else
+        fun walk []=()
+          | walk ((next:scenario)::rest)=if SOME (#name next)= !until then () else
+              (if #name next= !from then comparing:=true else ();scenario next;walk rest)
+        val ()=walk all
+        val ()=if not (!focusing) orelse !againstRecord orelse isSome (!until) orelse List.length (inputs ())<2 then () else
           let val ()=A.focus (context,SOME [])
               val closed=checkIn (context,never)
               val ordinal=length (A.inputs closed) div 2
@@ -430,7 +455,9 @@ struct
         val ()=Option.app TextIO.closeOut (!recording)
         val ()=if !refused=0 then () else say ("lazy refused " ^ num (!refused) ^ " times\n")
         val ()=say ("checks " ^ num (!checks) ^ ", disagreements " ^ num (!disagreements) ^ " (only a definition's place in " ^ num (!bindingsApart) ^
-          "), paths taken: " ^ String.concatWith " " (List.rev (!taken)) ^ "\n")
+          "), paths taken: " ^ String.concatWith " " (List.rev (!taken)) ^
+          (if !from="cold" andalso not (isSome (!until)) then "" else
+             ", compared from " ^ !from ^ (case !until of SOME name => " until " ^ name | NONE => " to the end")) ^ "\n")
         val ()=if null missing andalso null unknown then () else
           say ("ORACLE a path not taken: " ^ String.concatWith " " (missing @ unknown) ^ "\n")
     in if !disagreements=0 andalso null missing andalso null unknown andalso !overLine=0 andalso !beyond=0

@@ -80,14 +80,16 @@ struct
        alone ("test-lsp-protocol", [], ["src/lsp/*", "lib/lsp/*", "lib/jsonrpc/*", "tests/lsp/*", "tools/lsp/*", "runelsp.build"]),
        alone ("test-compiler-state", [], ["lib/compiler/*", "tests/lib/compiler/*", "tests/compiler/*", "tools/compiler/*"]),
        alone ("test-lsp-bench", [], ["tools/lsp/*", "tests/lsp/*"]),
-       (* the oracle's three runs, three jobs (tests/lsp/README.md): each
-          about 700 to 900 s of CPU, its peak memory measured *)
-       step ("test-lsp-oracle-walk", {cpus = 1, memory = 3200, pools = [], after = []}, [],
-             ["lib/compiler/api/*", "lib/compiler/driver/unitbasis.sml", "tools/lsp/*", "tests/lsp/oracle/*"]),
-       step ("test-lsp-oracle-focus", {cpus = 1, memory = 2000, pools = [], after = []}, [],
-             ["lib/compiler/api/*", "lib/compiler/driver/unitbasis.sml", "tools/lsp/*", "tests/lsp/oracle/*"]),
-       step ("test-lsp-oracle-store", {cpus = 1, memory = 2000, pools = [], after = []}, [],
-             ["lib/compiler/api/*", "lib/compiler/driver/unitbasis.sml", "tools/lsp/*", "tests/lsp/oracle/*"]),
+       (* the oracle's focus and store runs (tests/lsp/README.md), each
+          about 700 to 900 s of CPU: nightly, since what they answer is the
+          walk's byte for byte (the testing-time roadmap's E6), and the walk
+          is make check's, in parts (lspOracle below) *)
+       target ("test-lsp-oracle-focus", 3600, {cpus = 1, memory = 2000, pools = [], after = [], tags = ["nightly", "campaign-only"],
+                                              covers = ["lib/compiler/api/*", "lib/compiler/driver/unitbasis.sml", "tools/lsp/*",
+                                                        "tests/lsp/oracle/*"]}),
+       target ("test-lsp-oracle-store", 3600, {cpus = 1, memory = 2000, pools = [], after = [], tags = ["nightly", "campaign-only"],
+                                              covers = ["lib/compiler/api/*", "lib/compiler/driver/unitbasis.sml", "tools/lsp/*",
+                                                        "tests/lsp/oracle/*"]}),
        (* the scale target (D28): what the load cannot move in make check,
           its times nightly *)
        step ("test-lsp-scale", {cpus = 1, memory = 4000, pools = [], after = []}, [],
@@ -102,6 +104,53 @@ struct
        alone ("check-isa", [], []),
        alone ("check-codecs", [], ["tools/codecs/*", "lib/compiler/driver/unitbasis.sml", "lib/compiler/core/midcodec.sml",
                                    "lib/compiler/driver/unitmid.sml"])]
+
+  (* The oracle's walk on the compiler's own build (make
+     test-lsp-oracle-walk, tests/lsp/README.md) in parts that run at once,
+     `lsp-oracle/walk/FROM`: each compares the checks of the scenarios of
+     tests/lsp/oracle/rune.tsv from FROM until the next part's, after the
+     kept context's own checks of those before (--from, --until), so that
+     each check has the history it has in the whole walk; together they
+     compare every check the walk does, and each requires the paths its own
+     scenarios take, together the walk's. One job of the whole was 900 s of
+     CPU and the longest job of make check (the testing-time roadmap's E1).
+     A part is two scenarios, six checks or so, each a fresh analysis of the
+     whole build (20 to 30 s), and with its first analysis and the kept
+     checks before it, 120 to 210 s. Its records are the run's
+     lsp-oracle/walk-FROM.jsonl *)
+  val walkParts =
+    [("cold", "placed,walked,cutoff"),
+     ("leaf-add", "placed,walked,rebound,cutoff"),
+     ("mid-body", "placed,cutoff"),
+     ("mid-comment-start", "placed,walked,rebound,cutoff"),
+     ("mid-datatype", "placed,walked,rebound,cutoff"),
+     ("mid-syntax", "placed,failed"),
+     ("leaf-type", "placed,failed"),
+     ("cancelled-datatype", "walked,rebound,cancelled,query")]
+  fun oracleJudge (r : Supervisor.result, files as {stdout, stderr}) =
+    case Run.exitZero (r, files) of
+      NONE => NONE
+    | SOME (verdict, reason) =>
+        let val said = last (15, List.filter (fn l => String.isPrefix "ORACLE" l orelse String.isSubstring "DIFFERS" l
+                                                       orelse String.isPrefix "rune-lsp-oracle:" l) (lines stdout @ lines stderr))
+        in SOME (verdict, String.concatWith "\n" (reason :: said)) end
+  fun walkPart ((from, required), until) =
+    Test.it from
+      {program = "/bin/sh",
+       args = ["sh", "-c", "r=\"$RUNE_TEST_ROOT\"; mkdir -p \"$RUNE_TEST_RUN\"/lsp-oracle;"
+                           ^ " exec \"$r\"/bin/runevm --jit=opt --heap-limit 4294967296 \"$r\"/bin/rune-lsp-oracle.rbc"
+                           ^ " --lib \"$r\"/lib --build \"$r\"/rune.build --scenarios \"$r\"/tests/lsp/oracle/rune.tsv"
+                           ^ " --out \"$RUNE_TEST_RUN\"/lsp-oracle/walk-" ^ from ^ ".jsonl"
+                           ^ " --from " ^ from ^ (case until of SOME (next, _) => " --until " ^ next | NONE => "")
+                           ^ " --require " ^ required],
+       env = NONE, dir = NONE, stdin = NONE, timeout = Time.fromSeconds 3600, cap = 0, cpus = 1, memory = 3200, pools = [],
+       exclusive = false, after = [], judge = oracleJudge} : Run.command Test.tree
+  val lspOracle =
+    List.foldl (fn (t, tree) => Test.tag t tree)
+      (Test.describe "lsp-oracle"
+         [Test.describe "walk" (ListPair.map walkPart (walkParts, List.map SOME (List.tl walkParts) @ [NONE]))])
+      ["check", "covers:lib/compiler/api/*", "covers:lib/compiler/driver/unitbasis.sml", "covers:tools/lsp/*",
+       "covers:tests/lsp/oracle/*"]
 
   (* what tests require of the machine (D18; docs/testing.md, Requirements),
      with scripts/doctor.sh's hints *)
@@ -188,7 +237,7 @@ struct
   (* built when asked, not when the runner starts: a command of a job
      (bin/rune-test hs-roundtrip-one ...) needs none of it *)
   fun tests () = List.foldl (fn (path, tree) => Test.tag ("covers:" ^ path) tree)
-    (Test.describe "" [make, expected, Lang.tests (), Basis.tree, Laws.tree, LibHosts.tree, HostChecks.tree, BuildChecks.tree, Migration.tree, Native.tree, Heap.tree, HostLaws.tree (), matrixFaults, checkRequirements, DocChecks.tree, Mutants.tree (), Matrix.tree (), Matrix.faults, Benchmarks.tree (), ScenarioJobs.tree (), IntInfJobs.tree, MeasurementJobs.tree, GMPJobs.tree, WindowsJobs.tree (), WindowsJobs.faults, Oracles.tree, Tools.tree, PlChecks.tree (), ScmChecks.tree (), HsCore.tree (), TerminalJobs.tree, Protocols.tree, Portability.tree, ForeignModelJobs.tree, FfiJobs.tree, Canary.tests, CompilerMutants.tree (), HsLang.tree (), HsRoundTrip.tree (), HsConformance.tree (), HsSyntax.tree (), HsNames.tree (), HsMutants.tree (), HsMeta.tree (), HsGen.tree (), HsReduce.tree (), HsInterpVm.tree (), HsOracles.tree (), HsLibrary.tree (), HsPerf.tree (), HsLintJobs.tree (), HsRhcCorpus.tree (), HsLazyPorts.tree (), HsCorpusRun.tree (), HsUnits.tree (), Thunks.tree, HsSnapshotJobs.tree (), HsIfaceJobs.tree (), HsDesugarJobs.tree (), HsSimplifyJobs.tree (), HsSimplifyFigures.tree (), Scale.tree ()]) broadInputs
+    (Test.describe "" [make, lspOracle, expected, Lang.tests (), Basis.tree, Laws.tree, LibHosts.tree, HostChecks.tree, BuildChecks.tree, Migration.tree, Native.tree, Heap.tree, HostLaws.tree (), matrixFaults, checkRequirements, DocChecks.tree, Mutants.tree (), Matrix.tree (), Matrix.faults, Benchmarks.tree (), ScenarioJobs.tree (), IntInfJobs.tree, MeasurementJobs.tree, GMPJobs.tree, WindowsJobs.tree (), WindowsJobs.faults, Oracles.tree, Tools.tree, PlChecks.tree (), ScmChecks.tree (), HsCore.tree (), TerminalJobs.tree, Protocols.tree, Portability.tree, ForeignModelJobs.tree, FfiJobs.tree, Canary.tests, CompilerMutants.tree (), HsLang.tree (), HsRoundTrip.tree (), HsConformance.tree (), HsSyntax.tree (), HsNames.tree (), HsMutants.tree (), HsMeta.tree (), HsGen.tree (), HsReduce.tree (), HsInterpVm.tree (), HsOracles.tree (), HsLibrary.tree (), HsPerf.tree (), HsLintJobs.tree (), HsRhcCorpus.tree (), HsLazyPorts.tree (), HsCorpusRun.tree (), HsUnits.tree (), Thunks.tree, HsSnapshotJobs.tree (), HsIfaceJobs.tree (), HsDesugarJobs.tree (), HsSimplifyJobs.tree (), HsSimplifyFigures.tree (), Scale.tree ()]) broadInputs
 
   fun requirements () =
     let val rows = Test.leaves (tests ())
