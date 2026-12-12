@@ -8,6 +8,10 @@
        supports --allow-planned and --strict-std=STD (ieee|r4rs|r5rs|r7rs|r6rs|srfi).
      - scm/oracles/smoke/*: verifies differential oracle binaries
        (chezscheme, plt-r5rs, plt-r6rs, guile; optional chibi-scheme via Test.requires).
+     - the differential runs against those Schemes (scm/*/differential*,
+       scm/r6rs/*_differential, scm/r6rs/rejections and scm/oracles/smoke/NAME):
+       host suites, tagged nightly and host:NAME, never check; a suite of
+       tests/scm/r6rs with such a test runs its others in check (runSuitePart).
 
    Every VM invocation enforces --heap-limit 536870912 and an explicit timeout. *)
 structure ScmChecks =
@@ -57,8 +61,10 @@ struct
     S.setEnv ("TERM", "xterm-256color")
       (S.unsetEnv ["RUNE_BASIC_REPL", "INSIDE_EMACS", "NO_COLOR"] (cleanEnv e))
 
-  fun runRbcSuiteWithEnv (envFn : string list -> string list, label : string,
-                          compileCmd : string list, runTimeout : int) : unit =
+  (* compile a suite and run it, with RUNARGS (a --filter of its tests,
+     which then has to pass one at least) *)
+  fun runRbcSuiteArgs (envFn : string list -> string list, label : string,
+                       compileCmd : string list, runArgs : string list, runTimeout : int) : unit =
     let
       val outDir = S.run ^ "/scm/" ^ String.translate (fn #"/" => "_" | c => String.str c) label
       val () = S.rmTree outDir
@@ -74,12 +80,13 @@ struct
       else
         let
           val rCode = S.execEnv envFn
-            {cmd = ["bin/runevm", "--heap-limit", heapLimit, rbc],
+            {cmd = ["bin/runevm", "--heap-limit", heapLimit, rbc] @ runArgs,
              dir = NONE, stdin = "", stdout = out, stderr = out, timeout = runTimeout}
           val ls = S.lines (S.read out)
           val failLs = List.filter (fn l => String.isPrefix "FAIL" l) ls
         in
-          if rCode = 0 andalso (hasLine (out, "PASS") orelse hasLine (out, "SUMMARY")) andalso null failLs then
+          if rCode = 0 andalso (hasLine (out, "PASS") orelse (null runArgs andalso hasLine (out, "SUMMARY")))
+             andalso null failLs then
             S.say ("PASS " ^ label ^ "\n")
           else
             let
@@ -94,8 +101,22 @@ struct
         end
     end
 
+  fun runRbcSuiteWithEnv (envFn : string list -> string list, label : string,
+                          compileCmd : string list, runTimeout : int) : unit =
+    runRbcSuiteArgs (envFn, label, compileCmd, [], runTimeout)
+
   fun runRbcSuite (label : string, compileCmd : string list, runTimeout : int) : unit =
     runRbcSuiteWithEnv (cleanEnv, label, compileCmd, runTimeout)
+
+  (* A suite of which one test compares with other Schemes, the test whose
+     path has the word "differential": its part "rune" runs the others, in
+     make check, and its part "hosts" that test, in the host suite (D6 of
+     docs/plans/testing/testing-time.md). *)
+  fun runSuitePart (label : string, part : string, compileCmd : string list, runTimeout : int) : unit =
+    case part of
+      "rune" => runRbcSuiteArgs (cleanEnv, label, compileCmd, ["--filter", "!differential"], runTimeout)
+    | "hosts" => runRbcSuiteArgs (cleanEnv, label ^ "_differential", compileCmd, ["--filter", "differential"], runTimeout)
+    | _ => fail (label ^ ": no part " ^ part)
 
   fun runOracleSmoke (which : string) : unit =
     case which of
@@ -1604,8 +1625,8 @@ struct
 
   (* ---- R6RS Conformance Sweep, Multi-Engine & 3-Way Differential Runners (M19-M23) ---- *)
 
-  fun runR6rsCore () : unit =
-    runRbcSuite ("scm/r6rs/core",
+  fun runR6rsCore (part : string) : unit =
+    runSuitePart ("scm/r6rs/core", part,
                  ["bin/rune",
                   "--library", "test/unit",
                   "--library", "language/scheme",
@@ -1636,8 +1657,8 @@ struct
                   "tests/scm/r6rs/num_bv_uni/num_bv_uni_test.sml"],
                  480)
 
-  fun runR6rsIo () : unit =
-    runRbcSuite ("scm/r6rs/io",
+  fun runR6rsIo (part : string) : unit =
+    runSuitePart ("scm/r6rs/io", part,
                  ["bin/rune",
                   "--library", "test/unit",
                   "--library", "language/scheme",
@@ -1651,8 +1672,8 @@ struct
                   "tests/scm/r6rs/io/io_test.sml"],
                  480)
 
-  fun runR6rsData () : unit =
-    runRbcSuite ("scm/r6rs/data",
+  fun runR6rsData (part : string) : unit =
+    runSuitePart ("scm/r6rs/data", part,
                  ["bin/rune",
                   "--library", "test/unit",
                   "--library", "language/scheme",
@@ -2346,10 +2367,10 @@ struct
     | ["scm-r7rs-reject"] => SOME runR7rsReject
     | ["scm-r7rs-diff"] => SOME runR7rsDiff
     | ["scm-r7rs-diff-chibi"] => SOME runR7rsDiffChibi
-    | ["scm-r6rs-core"] => SOME runR6rsCore
+    | ["scm-r6rs-core", part] => SOME (fn () => runR6rsCore part)
     | ["scm-r6rs-num-bv-uni"] => SOME runR6rsNumBvUni
-    | ["scm-r6rs-io"] => SOME runR6rsIo
-    | ["scm-r6rs-data"] => SOME runR6rsData
+    | ["scm-r6rs-io", part] => SOME (fn () => runR6rsIo part)
+    | ["scm-r6rs-data", part] => SOME (fn () => runR6rsData part)
     | ["scm-r6rs-vm-equiv-num-bv-uni"] => SOME runR6rsVmEquivNumBvUni
     | ["scm-r6rs-vm-equiv-io"] => SOME runR6rsVmEquivIo
     | ["scm-r6rs-vm-equiv-data"] => SOME runR6rsVmEquivData
@@ -2373,86 +2394,107 @@ struct
        env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds (LargeInt.fromInt timeout), cap = 0, cpus = 1,
        memory = memory, pools = [], exclusive = false, after = [], judge = S.failLines}
 
+  (* The suites that compare with other Schemes are host suites: they need
+     a system outside Rune, so they run nightly and at a campaign's close,
+     tagged host:NAME for each, and never in make check (D6 of
+     docs/plans/testing/testing-time.md). *)
+  fun hostSuite (hosts : string list) (t : Run.command Test.tree) : Run.command Test.tree =
+    Test.requires hosts (tagged ("nightly" :: List.map (fn h => "host:" ^ h) hosts) t)
+
+  val rune : Run.command Test.tree list -> Run.command Test.tree list = List.map (Test.tag "check")
+
   fun tree () : Run.command Test.tree =
-    tagged ["check", "test-rscheme",
+    tagged ["test-rscheme",
             "covers:lib/language/scheme/*", "covers:src/rscheme/*",
             "covers:share/rscheme/*", "covers:tests/scm/*", "covers:rscheme.build"]
       (Test.describe "scm"
-         [Test.tag "quick" (job ("conformance-audit", ["scm-conformance-audit", "--strict"], 128, 60)),
-          Test.describe "unit"
-            [Test.tag "quick" (job ("syntax", ["scm-unit", "syntax"], 512, 120)),
-             Test.tag "quick" (job ("expand", ["scm-unit", "expand"], 512, 120)),
-             Test.tag "quick" (job ("core", ["scm-unit", "core"], 512, 120)),
-             Test.tag "quick" (job ("runtime", ["scm-unit", "runtime"], 512, 180)),
-             job ("lower", ["scm-unit", "lower"], 1024, 540),
-             job ("driver", ["scm-unit", "driver"], 1024, 660),
-             job ("eval_layer", ["scm-unit", "eval_layer"], 512, 240),
-             job ("store", ["scm-unit", "store"], 1536, 1140),
-             job ("library_r7rs", ["scm-unit", "library_r7rs"], 512, 240),
-             job ("library_r6rs", ["scm-unit", "library_r6rs"], 512, 240)],
-          Test.describe "abi"
-            [job ("support-abi", ["scm-abi"], 1024, 300)],
-          Test.describe "ieee"
-            [job ("core_forms", ["scm-legacy", "ieee", "core_forms"], 1024, 300),
-             job ("data_types", ["scm-legacy", "ieee", "data_types"], 1024, 300),
-             job ("numeric_tower", ["scm-legacy", "ieee", "numeric_tower"], 1024, 300),
-             job ("io_and_syntax", ["scm-legacy", "ieee", "io_and_syntax"], 1024, 300),
-             job ("rejections", ["scm-legacy-reject", "ieee"], 512, 180)],
-          Test.describe "r4rs"
-            [job ("core_and_data", ["scm-legacy", "r4rs", "core_and_data"], 1024, 300),
-             job ("macros_ext", ["scm-legacy", "r4rs-macros", "macros_ext"], 1024, 300),
-             job ("r4rstest", ["scm-legacy", "r4rs", "r4rstest"], 1024, 300),
-             job ("io_interp", ["scm-legacy-io-interp", "r4rs"], 1024, 300),
-             job ("rejections", ["scm-legacy-reject", "r4rs"], 512, 180)],
-          Test.describe "r5rs"
-            [job ("core_r5rs", ["scm-legacy", "r5rs", "core_r5rs"], 1024, 300),
-             job ("macros_r5rs", ["scm-legacy", "r5rs", "macros_r5rs"], 1024, 300),
-             job ("control_eval_r5rs", ["scm-legacy-o2", "r5rs", "control_eval_r5rs"], 1024, 300),
-             job ("r5rstest", ["scm-legacy", "r5rs", "r5rstest"], 1024, 300),
-             job ("diff_legacy", ["scm-legacy", "r5rs", "diff_legacy"], 1024, 300),
-             job ("io_interp", ["scm-legacy-io-interp", "r5rs"], 1024, 300),
-             job ("rejections", ["scm-legacy-reject", "r5rs"], 512, 180),
-             Test.requires ["plt-r5rs", "guile", "chezscheme"]
-               (job ("differential", ["scm-legacy-diff"], 512, 180))],
-          Test.describe "r7rs"
-            [job ("core", ["scm-r7rs-core"], 1024, 300),
-             job ("libs", ["scm-r7rs-libs"], 1024, 600),
-             job ("r7rs_tests", ["scm-r7rs-tests"], 1024, 600),
-             job ("rejections", ["scm-r7rs-reject"], 512, 300),
-             Test.requires ["guile"]
-               (job ("differential", ["scm-r7rs-diff"], 1024, 600)),
-             Test.requires ["chibi-scheme"]
-               (job ("differential-chibi", ["scm-r7rs-diff-chibi"], 512, 300))],
-          Test.describe "r6rs"
-            [job ("core", ["scm-r6rs-core"], 1024, 540),
-             job ("num_bv_uni", ["scm-r6rs-num-bv-uni"], 1024, 540),
-             job ("io", ["scm-r6rs-io"], 1024, 540),
-             job ("data", ["scm-r6rs-data"], 1024, 540),
-             job ("vm_equiv_num_bv_uni", ["scm-r6rs-vm-equiv-num-bv-uni"], 1024, 660),
-             job ("vm_equiv_io", ["scm-r6rs-vm-equiv-io"], 1024, 660),
-             job ("vm_equiv_data", ["scm-r6rs-vm-equiv-data"], 1024, 660),
-             job ("plt_larceny_r6rs", ["scm-r6rs-plt-larceny"], 1024, 1200),
-             Test.requires ["chezscheme", "plt-r6rs"]
-               (job ("rejections", ["scm-r6rs-reject"], 512, 600)),
-             Test.requires ["chezscheme", "plt-r6rs", "guile"]
-               (job ("differential", ["scm-r6rs-diff"], 1024, 1200))],
-          Test.describe "oracles"
-            [Test.describe "smoke"
-               [Test.requires ["chezscheme", "plt-r5rs", "plt-r6rs", "guile"]
-                  (job ("required", ["scm-oracle-smoke", "required"], 512, 120)),
-                Test.requires ["chibi-scheme"]
-                  (job ("chibi", ["scm-oracle-smoke", "chibi"], 512, 120))]],
-          Test.describe "srfi"
-            [job ("gating", ["scm-srfi-gating"], 512, 420),
-             job ("r7rs", ["scm-srfi-suite", "r7rs"], 2048, 900),
-             job ("r6rs", ["scm-srfi-suite", "r6rs"], 2048, 1500),
-             Test.requires ["guile"]
-               (job ("differential", ["scm-srfi-diff-guile"], 1536, 900)),
-             Test.requires ["chibi-scheme"]
-               (job ("differential-chibi", ["scm-srfi-diff-chibi"], 1536, 900))],
-          Test.describe "repl"
-            [job ("emulator", ["scm-repl", "emulator"], 1024, 300),
-             job ("transcript", ["scm-repl", "transcript"], 1024, 360),
-             Test.requires ["pty"]
-               (job ("pty", ["scm-repl", "pty"], 512, 180))]])
+         (rune
+           [Test.tag "quick" (job ("conformance-audit", ["scm-conformance-audit", "--strict"], 128, 60)),
+            Test.describe "unit"
+              [Test.tag "quick" (job ("syntax", ["scm-unit", "syntax"], 512, 120)),
+               Test.tag "quick" (job ("expand", ["scm-unit", "expand"], 512, 120)),
+               Test.tag "quick" (job ("core", ["scm-unit", "core"], 512, 120)),
+               Test.tag "quick" (job ("runtime", ["scm-unit", "runtime"], 512, 180)),
+               job ("lower", ["scm-unit", "lower"], 1024, 540),
+               job ("driver", ["scm-unit", "driver"], 1024, 660),
+               job ("eval_layer", ["scm-unit", "eval_layer"], 512, 240),
+               job ("store", ["scm-unit", "store"], 1536, 1140),
+               job ("library_r7rs", ["scm-unit", "library_r7rs"], 512, 240),
+               job ("library_r6rs", ["scm-unit", "library_r6rs"], 512, 240)],
+            Test.describe "abi"
+              [job ("support-abi", ["scm-abi"], 1024, 300)],
+            Test.describe "ieee"
+              [job ("core_forms", ["scm-legacy", "ieee", "core_forms"], 1024, 300),
+               job ("data_types", ["scm-legacy", "ieee", "data_types"], 1024, 300),
+               job ("numeric_tower", ["scm-legacy", "ieee", "numeric_tower"], 1024, 300),
+               job ("io_and_syntax", ["scm-legacy", "ieee", "io_and_syntax"], 1024, 300),
+               job ("rejections", ["scm-legacy-reject", "ieee"], 512, 180)],
+            Test.describe "r4rs"
+              [job ("core_and_data", ["scm-legacy", "r4rs", "core_and_data"], 1024, 300),
+               job ("macros_ext", ["scm-legacy", "r4rs-macros", "macros_ext"], 1024, 300),
+               job ("r4rstest", ["scm-legacy", "r4rs", "r4rstest"], 1024, 300),
+               job ("io_interp", ["scm-legacy-io-interp", "r4rs"], 1024, 300),
+               job ("rejections", ["scm-legacy-reject", "r4rs"], 512, 180)]]
+          @ [Test.describe "r5rs"
+               (rune
+                 [job ("core_r5rs", ["scm-legacy", "r5rs", "core_r5rs"], 1024, 300),
+                  job ("macros_r5rs", ["scm-legacy", "r5rs", "macros_r5rs"], 1024, 300),
+                  job ("control_eval_r5rs", ["scm-legacy-o2", "r5rs", "control_eval_r5rs"], 1024, 300),
+                  job ("r5rstest", ["scm-legacy", "r5rs", "r5rstest"], 1024, 300),
+                  job ("diff_legacy", ["scm-legacy", "r5rs", "diff_legacy"], 1024, 300),
+                  job ("io_interp", ["scm-legacy-io-interp", "r5rs"], 1024, 300),
+                  job ("rejections", ["scm-legacy-reject", "r5rs"], 512, 180)]
+                @ [hostSuite ["plt-r5rs", "guile", "chezscheme"]
+                     (job ("differential", ["scm-legacy-diff"], 512, 180))]),
+             Test.describe "r7rs"
+               (rune
+                 [job ("core", ["scm-r7rs-core"], 1024, 300),
+                  job ("libs", ["scm-r7rs-libs"], 1024, 600),
+                  job ("r7rs_tests", ["scm-r7rs-tests"], 1024, 600),
+                  job ("rejections", ["scm-r7rs-reject"], 512, 300)]
+                @ [hostSuite ["guile"]
+                     (job ("differential", ["scm-r7rs-diff"], 1024, 600)),
+                   hostSuite ["chibi-scheme"]
+                     (job ("differential-chibi", ["scm-r7rs-diff-chibi"], 512, 300))]),
+             Test.describe "r6rs"
+               (rune
+                 [job ("core", ["scm-r6rs-core", "rune"], 1024, 540),
+                  job ("num_bv_uni", ["scm-r6rs-num-bv-uni"], 1024, 540),
+                  job ("io", ["scm-r6rs-io", "rune"], 1024, 540),
+                  job ("data", ["scm-r6rs-data", "rune"], 1024, 540),
+                  job ("vm_equiv_num_bv_uni", ["scm-r6rs-vm-equiv-num-bv-uni"], 1024, 660),
+                  job ("vm_equiv_io", ["scm-r6rs-vm-equiv-io"], 1024, 660),
+                  job ("vm_equiv_data", ["scm-r6rs-vm-equiv-data"], 1024, 660),
+                  job ("plt_larceny_r6rs", ["scm-r6rs-plt-larceny"], 1024, 1200)]
+                @ [hostSuite ["chezscheme", "plt-r6rs", "guile"]
+                     (job ("core_differential", ["scm-r6rs-core", "hosts"], 1024, 540)),
+                   hostSuite ["chezscheme", "plt-r6rs", "guile"]
+                     (job ("io_differential", ["scm-r6rs-io", "hosts"], 1024, 540)),
+                   hostSuite ["chezscheme", "plt-r6rs", "guile"]
+                     (job ("data_differential", ["scm-r6rs-data", "hosts"], 1024, 540)),
+                   hostSuite ["chezscheme", "plt-r6rs"]
+                     (job ("rejections", ["scm-r6rs-reject"], 512, 600)),
+                   hostSuite ["chezscheme", "plt-r6rs", "guile"]
+                     (job ("differential", ["scm-r6rs-diff"], 1024, 1200))]),
+             Test.describe "oracles"
+               [Test.describe "smoke"
+                  [hostSuite ["chezscheme", "plt-r5rs", "plt-r6rs", "guile"]
+                     (job ("required", ["scm-oracle-smoke", "required"], 512, 120)),
+                   hostSuite ["chibi-scheme"]
+                     (job ("chibi", ["scm-oracle-smoke", "chibi"], 512, 120))]],
+             Test.describe "srfi"
+               (rune
+                 [job ("gating", ["scm-srfi-gating"], 512, 420),
+                  job ("r7rs", ["scm-srfi-suite", "r7rs"], 2048, 900),
+                  job ("r6rs", ["scm-srfi-suite", "r6rs"], 2048, 1500)]
+                @ [hostSuite ["guile"]
+                     (job ("differential", ["scm-srfi-diff-guile"], 1536, 900)),
+                   hostSuite ["chibi-scheme"]
+                     (job ("differential-chibi", ["scm-srfi-diff-chibi"], 1536, 900))]),
+             Test.describe "repl"
+               (rune
+                 [job ("emulator", ["scm-repl", "emulator"], 1024, 300),
+                  job ("transcript", ["scm-repl", "transcript"], 1024, 360),
+                  Test.requires ["pty"]
+                    (job ("pty", ["scm-repl", "pty"], 512, 180))])]))
 end

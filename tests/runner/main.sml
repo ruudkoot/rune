@@ -137,6 +137,15 @@ struct
         hint = "set RUNE_ORACLE_HOL4 and RUNE_ORACLE_MLTON to the build files of tests/lsp/README.md, Keeping what is computed"}]
     @ [{name="jupyter-client",probe="python3 -c 'import jupyter_client, zmq'",
         hint="install jupyter_client and pyzmq for python3 (Ubuntu: python3-jupyter-client python3-zmq)"}]
+    (* the other systems of the libraries' host suites (Tools.hostLibSuites) *)
+    @ [{name = "pillow", probe = "python3 -c 'import PIL.Image, PIL.ImageOps'",
+        hint = "install Pillow for python3 (apt: python3-pil)"},
+       {name = "lcms2", probe = "python3 -c 'import ctypes; ctypes.CDLL(\"liblcms2.so.2\")'",
+        hint = "install Little CMS 2 (apt: liblcms2-2); its CMYK oracle reads ghostscript's default_cmyk.icc (apt: libgs-common)"},
+       {name = "imagemagick", probe = "command -v convert && command -v identify",
+        hint = "install ImageMagick (apt: imagemagick)"},
+       {name = "matplotlib", probe = "python3 -c 'import numpy, scipy.stats, matplotlib'",
+        hint = "install NumPy, SciPy and Matplotlib for python3 (apt: python3-numpy python3-scipy python3-matplotlib)"}]
     @ Hosts.capabilities @ Native.capabilities @ Heap.capabilities @ ScenarioJobs.capabilities @ GMPJobs.capabilities @ TerminalJobs.capabilities
     @ [{name = "grep-pcre", probe = "printf LIST | grep -P '^LIST$'", hint = "GNU grep with PCRE for LAWS_PROGRAMS"}]
     @ HsLang.capabilities @ HsSyntax.capabilities @ HsOracles.capabilities @ HsLazyPorts.capabilities @ PlChecks.capabilities @ ScmChecks.capabilities

@@ -168,7 +168,7 @@ A tier or a profile is a tag (`--tier T`, `--profile P`):
 | `library` | `make matrix-quick` and `test-lib-hosts`, for a library |
 | `windows`, `portability` | `make test-windows`, `test-portability` |
 | `docs` | `make check-docs` and `test-doc` |
-| `nightly` | what `make check` does not run: the profiles' extras, the VMs of other machines, every configuration of the matrix, native code under stress and the sanitizers; once a day in CI (`.github/workflows/nightly.yml`) |
+| `nightly` | what `make check` does not run: the profiles' extras, the VMs of other machines, every configuration of the matrix, native code under stress, the sanitizers, and the host suites, which compare with other systems (`host:NAME`; *Requirements*); once a day in CI (`.github/workflows/nightly.yml`) |
 | `hs` | rhc's tests (*rhc's tests* below): its programs, round trips and conformance table, and the runner's own checks of that machinery |
 | `test-rprolog` | rprolog's tests (*rprolog's tests* below): unit suites, interactive REPL and debugger suites, support-layer ABI, ISO 13211-1..4 conformance, SWI-parity extensions, and conformance-table audit |
 | `test-rscheme` | rscheme's tests (*rscheme's tests* below): unit suites, support-layer ABI, interactive REPL and debugger suites, five-standard conformance suites, opt-in 18-SRFI suite, differential oracle runs, and conformance-table audit |
@@ -310,6 +310,17 @@ a probe and an install hint in `tests/runner/main.sml`, the hints
 selected tests need and says how to get what is missing. A run skips a test
 whose capability is missing, with its hint; the tier `check` (and
 `--strict`) fails it instead, since `make check` must be complete.
+A test that compares with a program of another system, one that CI's
+`make check` does not install, is a host suite (D6): tagged `nightly` and
+`host:NAME` for each system it needs, never `check`: it runs each night
+(`.github/workflows/nightly.yml` installs those systems) and at a
+campaign's close. They are rprolog's and rscheme's differential suites
+(*rprolog's tests*, *rscheme's tests*) and the libraries' oracles
+`lib/image/diff_oracles` (`pillow`, `lcms2`), `lib/jpeg/diff_oracles`
+(`pillow`, `imagemagick`) and `lib/plot/diff_matplotlib` (`matplotlib`).
+A part of one that needs no other system stays in `check` under a name of
+its own: `lib/image/color-lib-parity` is `lib/image/diff_oracles`'s
+`--filter color-lib-parity`.
 `RUNE_TEST_WITHOUT=pty,qemu` takes those as missing, to see what a machine
 without them gets. `scripts/doctor.sh` keeps its scopes for what must be
 there before anything is built.
@@ -1474,13 +1485,17 @@ under `tests/lib/terminal/`, run by `make test-rprolog` (part of `make check`),
   (`part3_dcg.pl`), negative rejection cases (`reject/`), standalone `runeopt`
   native verification (`bench_native.pl`), and differential runs (`diff_core.pl`,
   `diff_swi.pl`) comparing `WamInterp`, compiled `runevm` Tier 2,
-  `runevm-stack`, `swipl 9.0.4`, and `gprolog 1.4.5`.
+  `runevm-stack`, `swipl 9.0.4`, and `gprolog 1.4.5`. Since it needs
+  `swipl` and `gprolog`, `pl/iso/conformance` is a host suite (tags `nightly`,
+  `host:swipl`, `host:gprolog`): it runs each night and at a campaign's close,
+  not in `make check`.
 * **SWI-Prolog parity extensions (`tests/pl/ext/`):** Suites for Quintus
   modules and SWI-7 strings/dicts/rationals (`ext_quintus_swi7.sml`),
   delimited continuations and attributed variables (`ext_delimited_attvar.sml`),
   CHR $\omega_r$ (`ext_chr.sml`), CLP(B/Q/R/FD) (`ext_clp.sml`), and SLG
   tabling (`ext_tabling.sml`: variant, answer subsumption, Well-Founded
-  Semantics, incremental IDG), differentially verified against `swipl 9.0.4`.
+  Semantics, incremental IDG), differentially verified against `swipl 9.0.4`:
+  host suites as `pl/iso/conformance` is (`nightly`, `host:swipl`).
 * **Conformance table, readings, and deviations:** `tests/pl/conformance.tsv`
   tracks all 382 normative ISO 13211-1..4 and extension rows;
   `tests/pl/deviations.tsv` records any literal-standard departure (empty under
@@ -1542,6 +1557,12 @@ library upgrades under `tests/lib/{unicode,rational}`, run by `make test-rscheme
   `--deopt-stress`), `runevm-stack`, `runeopt`, `-O0` vs. `-O2`, and `--whole`
   vs. `bin/rscheme.layer`, plus live differential checks against `chezscheme`,
   `plt-r5rs`, `plt-r6rs`, `guile`, and optional `chibi-scheme` (`Test.requires`).
+  Those checks are host suites, tagged `nightly` and `host:NAME` for each Scheme
+  they need, which run each night and at a campaign's close, not in `make
+  check`: `scm/{r5rs,r7rs,r6rs,srfi}/differential*`, `scm/r6rs/rejections`,
+  `scm/oracles/smoke/*`, and the differential test of the suites of
+  `tests/scm/r6rs/{core,io,data}`, whose other tests stay in `make check`
+  (`scm/r6rs/core` and `scm/r6rs/core_differential`, ...).
 * **Conformance table, readings, and external runner (`tests/scm/`, `bin/rune-external scmconf`):**
   `scm/conformance-audit` validates `tests/scm/conformance.tsv`,
   `tests/scm/deviations.tsv`, and `tests/scm/readings.md` (`R1`–`R10`+);

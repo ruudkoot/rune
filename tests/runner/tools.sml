@@ -383,7 +383,8 @@ struct
 
   (* compile FILE with the libraries, and run it from the root: the check on
      its output, or a FAIL line *)
-  fun libProgram (n, flags, src) =
+  (* ARGS are the program's: a suite's `--filter EXPR` *)
+  fun libProgramWith (n, flags, src, args) =
     let
       val () = mkdirs libOut
       fun f ext = libOut ^ "/" ^ n ^ ext
@@ -392,12 +393,15 @@ struct
       if exec {cmd = ["bin/rune"] @ flags @ [src, "-o", f ".rbc"], dir = NONE, stdin = "", stdout = f ".cerr", stderr = f ".cerr",
                timeout = 0} <> 0
       then (fail ("lib." ^ n ^ ": does not compile: " ^ firstLine (f ".cerr")); NONE)
-      else (ignore (exec {cmd = ["bin/runevm", f ".rbc"], dir = NONE, stdin = "", stdout = f ".out", stderr = f ".out", timeout = 0});
+      else (ignore (exec {cmd = ["bin/runevm", f ".rbc"] @ args, dir = NONE, stdin = "", stdout = f ".out", stderr = f ".out",
+                          timeout = 0});
             SOME (f ".out"))
     end
 
-  fun libCheck (kind, n, flags, src) =
-    case libProgram (n, flags, src) of
+  fun libProgram (n, flags, src) = libProgramWith (n, flags, src, [])
+
+  fun libCheckWith (kind, n, flags, src, args) =
+    case libProgramWith (n, flags, src, args) of
       NONE => ()
     | SOME out =>
         let
@@ -415,6 +419,8 @@ struct
             | "mutants" => noFail out andalso not (hasLine (out, "SURVIVED"))
             | _ => false
         in if ok then () else fail ("lib." ^ n ^ ": " ^ kind ^ " (see " ^ out ^ ")") end
+
+  fun libCheck (kind, n, flags, src) = libCheckWith (kind, n, flags, src, [])
 
   (* toy and toy2, libraries of a library root of their own: their use, a
      program listed by hand, --basis-deps, --basis-check, _prim, a library
@@ -532,14 +538,23 @@ struct
         end
 
   (* a test of a library of docs/plans/repl.md, run from the root *)
-  fun libSuite (lib, src) =
+  (* a library's suite, or with PART only the tests that `--filter PART` selects (a part
+     that needs no other system, of a suite that does: hostLibSuites) *)
+  fun libSuitePart (lib, src, part) =
     let
       val first = case String.fields (fn c => c = #"\n") (read src) of l :: _ => l | [] => ""
       val extras = if String.isPrefix "(* libraries: " first andalso String.isSuffix " *)" first
                    then List.concat (List.map (fn l => ["--library", l])
                                               (String.tokens Char.isSpace (String.substring (first, 14, size first - 17))))
                    else []
-    in libCheck ("passes", lib ^ "-" ^ basename src, ["--library", lib] @ extras, src) end
+      val flags = ["--library", lib] @ extras
+    in
+      case part of
+        NONE => libCheck ("passes", lib ^ "-" ^ basename src, flags, src)
+      | SOME p => libCheckWith ("passes", lib ^ "-" ^ basename src ^ "-" ^ p, flags, src, ["--filter", p])
+    end
+
+  fun libSuite (lib, src) = libSuitePart (lib, src, NONE)
 
   fun libInterop lib =
     let val log = libOut ^ "/" ^ lib ^ "-interop.txt"
@@ -2413,6 +2428,7 @@ struct
     | "lib-examples" :: lib :: guarded :: others => SOME (fn () => libExamples (lib, guarded = "guarded", others))
     | ["lib-laws"] => SOME libLaws
     | ["lib-suite", lib, src] => SOME (fn () => libSuite (lib, src))
+    | ["lib-suite-part", lib, src, part] => SOME (fn () => libSuitePart (lib, src, SOME part))
     | ["lib-interop", lib] => SOME (fn () => libInterop lib)
     | ["lib-xml-stream-bound"] => SOME libXmlStreamBound
     | ["lib-xslt-stream-bound"] => SOME libXsltStreamBound
@@ -2534,6 +2550,18 @@ struct
   val replLibs = ["collections", "binary", "unicode", "encoding", "idna", "uri", "entities", "json", "yaml", "toml", "ini", "asn1", "sgml", "terminal", "digest", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "xquery", "xslt", "xproc", "compress", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "pdf", "calendar", "plot", "finance", "logic", "sqlite", "zmtp", "jupyter", "lsp", "rational", "realinf", "bdd", "simplex", "fd", "language/c", "language/haskell", "language/prolog", "language/scheme", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common"]
   val native = case OS.Process.getEnv "NATIVE_HOST" of SOME v => v = "yes" | NONE => exists "bin/runevm-native"
 
+  (* the libraries' suites that compare with programs of other systems, which
+     CI's check does not have: host suites (nightly, host:NAME, D6; the
+     capabilities are tests/runner/main.sml's). PART, when given, is a part
+     of the suite that needs none of them, which stays in check under that
+     name (lib-suite-part: the suite's --filter PART) *)
+  val hostLibSuites =
+    [{suite = "image/diff_oracles", hosts = ["pillow", "lcms2"], part = SOME "color-lib-parity"},
+     {suite = "jpeg/diff_oracles", hosts = ["pillow", "imagemagick"], part = NONE},
+     {suite = "plot/diff_matplotlib", hosts = ["matplotlib"], part = NONE}]
+  fun isHostLibSuite name = List.exists (fn {suite, ...} => suite = name) hostLibSuites
+  fun libOfSuite suite = OS.Path.dir suite
+
   val tree =
     Test.describe ""
       [tagged ["check", "quick"]
@@ -2576,7 +2604,14 @@ struct
                                      ["test/property", "test/property/basis", "test/unit", "test/runner"])
              @ List.concat (List.map (fn lib =>
                                         List.map (fn s => job (lib ^ "/" ^ basename s, ["lib-suite", lib, s], [], 500, 600))
-                                                 (glob ("tests/lib/" ^ lib, ".sml"))
+                                                 (List.filter (fn s => not (isHostLibSuite (lib ^ "/" ^ basename s)))
+                                                              (glob ("tests/lib/" ^ lib, ".sml")))
+                                        @ List.mapPartial (fn {suite, part = SOME p, ...} =>
+                                                                if libOfSuite suite = lib
+                                                                then SOME (job (lib ^ "/" ^ p, ["lib-suite-part", lib, "tests/lib/" ^ suite ^ ".sml", p],
+                                                                                [], 500, 600))
+                                                                else NONE
+                                                            | _ => NONE) hostLibSuites
                                         @ (if lib="zmtp" orelse lib="jupyter"
                                            then [Test.requires ["python3"] (job (lib ^ "/@interop", ["lib-interop", lib], [], 500, 600))]
                                            else [])
@@ -2633,6 +2668,13 @@ struct
                            job (ExampleProjects.name (#build p),
                                 ["lib-rune-only-example", #build p], [], 500, 600))
                         (List.filter (fn p => #gate p = ExampleProjects.RuneOnly) ExampleProjects.projects))),
+       tagged ["nightly", "test-lib", "covers:tests/lib/*"]
+         (Test.describe "lib"
+            (List.map (fn {suite, hosts, ...} =>
+                         Test.requires hosts
+                           (tagged (List.map (fn h => "host:" ^ h) hosts)
+                              (job (suite, ["lib-suite", libOfSuite suite, "tests/lib/" ^ suite ^ ".sml"], [], 500, 600))))
+                      hostLibSuites)),
        tagged ["check", "test-incremental", "covers:tests/flexrec/*"]
          (Test.describe "flexrec"
             (List.concat (List.map (fn (mode, _) =>
