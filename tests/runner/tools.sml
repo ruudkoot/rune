@@ -816,6 +816,44 @@ struct
       else fail ("lib.asn1: bounded-memory streaming check failed: " ^ firstLine out)
     end
 
+  fun libIniBombBound () =
+    let
+      val rbc = libOut ^ "/ini-bomb-bound.rbc"
+      val cerr = libOut ^ "/ini-bomb-bound.cerr"
+      val out = libOut ^ "/ini-bomb-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "ini",
+                      fromRoot "tests/runner/ini-bomb-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.ini: bomb-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.ini: bounded-memory bomb check failed: " ^ firstLine out)
+    end
+
+  fun libIniStreamBound () =
+    let
+      val rbc = libOut ^ "/ini-stream-bound.rbc"
+      val cerr = libOut ^ "/ini-stream-bound.cerr"
+      val out = libOut ^ "/ini-stream-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "ini",
+                      fromRoot "tests/runner/ini-stream-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.ini: stream-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc, "32"],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.ini: bounded-memory streaming check failed: " ^ firstLine out)
+    end
+
   fun libRuneOnlyExample build =
     case ExampleProjects.find build of
       NONE => fail ("lib.examples: unknown example project " ^ build)
@@ -2200,6 +2238,8 @@ struct
     | ["lib-json-stream-bound"] => SOME libJsonStreamBound
     | ["lib-asn1-bomb-bound"] => SOME libAsn1BombBound
     | ["lib-asn1-stream-bound"] => SOME libAsn1StreamBound
+    | ["lib-ini-bomb-bound"] => SOME libIniBombBound
+    | ["lib-ini-stream-bound"] => SOME libIniStreamBound
     | ["lib-rune-only-example", build] => SOME (fn () => libRuneOnlyExample build)
     | ["flexrec-one", mode, p, how] => SOME (fn () => flexrecOne (mode, p, how))
     | ["flexrec-repl", p] => SOME (fn () => flexrecRepl p)
@@ -2285,9 +2325,10 @@ struct
     | "realinf" => ["rational"]
     | "yaml" => ["collections", "binary", "unicode", "encoding", "json", "pretty", "calendar"]
     | "toml" => ["collections", "unicode", "json", "pretty", "calendar"]
+    | "ini" => ["collections", "unicode", "encoding", "pretty", "json"]
     | "asn1" => ["binary", "collections", "unicode", "encoding", "pretty", "json", "xml", "calendar"]
     | _ => []
-  val replLibs = ["collections", "binary", "unicode", "encoding", "uri", "entities", "json", "yaml", "toml", "asn1", "terminal", "digest", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "xquery", "xslt", "xproc", "compress", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "pdf", "calendar", "plot", "finance", "logic", "sqlite", "zmtp", "jupyter", "lsp", "rational", "realinf", "bdd", "simplex", "fd", "language/c", "language/haskell", "language/prolog", "language/scheme", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common"]
+  val replLibs = ["collections", "binary", "unicode", "encoding", "uri", "entities", "json", "yaml", "toml", "ini", "asn1", "terminal", "digest", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "xquery", "xslt", "xproc", "compress", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "pdf", "calendar", "plot", "finance", "logic", "sqlite", "zmtp", "jupyter", "lsp", "rational", "realinf", "bdd", "simplex", "fd", "language/c", "language/haskell", "language/prolog", "language/scheme", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common"]
   val native = case OS.Process.getEnv "NATIVE_HOST" of SOME v => v = "yes" | NONE => exists "bin/runevm-native"
 
   val tree =
@@ -2373,6 +2414,9 @@ struct
                                            else if lib="asn1"
                                            then [job ("asn1/@bomb-bound", ["lib-asn1-bomb-bound"], [], 300, 600),
                                                  job ("asn1/@stream-bound", ["lib-asn1-stream-bound"], [], 300, 600)]
+                                           else if lib="ini"
+                                           then [job ("ini/@bomb-bound", ["lib-ini-bomb-bound"], [], 300, 600),
+                                                 job ("ini/@stream-bound", ["lib-ini-stream-bound"], [], 300, 600)]
                                            else [])
                                         @ [job (lib ^ "/@check", ["lib-basis-check", lib], [], 300, 600),
                                            job (lib ^ "/@examples", ["lib-examples", lib, "guarded"] @ exampleLibraries lib, [], 300, 600)])
