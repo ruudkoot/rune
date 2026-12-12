@@ -19,13 +19,13 @@ structure Cli :> CLI
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`Cli`](../str/Cli.md) | The command line: list, run, explain, stats, slow, components, doctor. | [lib/test/runner/cli.sml](../../../../../lib/test/runner/cli.sml) |
+| [`Cli`](../str/Cli.md) | The command line: list, run, explain, stats, slow, components, levels, doctor. | [lib/test/runner/cli.sml](../../../../../lib/test/runner/cli.sml) |
 
 The runner's command line (docs/plans/unit-testing.md, D19):
 
 - `list [FILTER]`: the tests, with their tags, and nothing run;
-- `run [FILTER] [--tier T] [-j N] [--mem MB] [--keep] [--failed]`: the
-  tests the filter selects (and the tier, a tag), on `N` processors
+- `run [FILTER] [--level L] [-j N] [--mem MB] [--keep] [--failed]`: the
+  tests the filter selects (and the level, [`Levels.select`](../sig/LEVELS.md#val-select)), on `N` processors
   (by default those of the machine less its load from outside, and at
   least half of them) and `MB`
   megabytes; `--failed` runs the tests that failed last time,
@@ -44,11 +44,22 @@ The runner's command line (docs/plans/unit-testing.md, D19):
   ([`Components.check`](../sig/COMPONENTS.md#val-check)), a tracked path in no component, a test that
   names none or one the map does not: a line `FAIL` each, and it fails
   when there is one;
+- `levels`: each level's tests and predicted CPU, the parts of the
+  level milestone, and what is wrong with the levels ([`Levels.report`](../sig/LEVELS.md#val-report)):
+  a line `FAIL` each, and it fails when there is one; `levels --write [RUN...]` makes the file of the levels anew, its CPU of record from
+  the runs named (the last that has ended when none);
 - `doctor [FILTER]`: the capabilities the tests require, each probed,
   with how to get those that are missing (it fails when one is).
 
-A run of the tier check, or with `--strict`, fails a test whose
-capability is missing; any other run skips it. For flaky tests
+The levels are `milestone`, `campaign` and `nightly`, besides the tag
+`quick` ([`Levels`](../str/Levels.md)): `--level L` keeps the tests of `L`, which is any
+tag; `--tier` and `--profile` are its old names, and `check`, the old
+tier, is the level campaign and the tag check together. The window of
+the level milestone's programs moves with a seed: `--seed N`, or else
+the number of commits HEAD has; a run's level, filter and seed are the
+first line of its events ([`Report.start`](../sig/REPORT.md#val-start)). A run of the level
+milestone, campaign or check fails a test of the tag check whose
+capability is missing, as `--strict` fails any; another run skips it. For flaky tests
 (docs/plans/unit-testing.md, D17): `--repeat N` runs the selection N
 times, `--until-fail` until a run fails (at most N times, 100 by
 default), and `--under-load` keeps every processor busy beside it.
@@ -56,10 +67,9 @@ default), and `--under-load` keeps every processor busy beside it.
 A filter is the language of [`TestFilter`](../../unit/str/TestFilter.md); two or more of them select
 the tests any of them selects. The tests a selected test waits for are
 selected with it, and a run runs the tests tagged `always` as well.
-`--profile P` is `--tier P`.
 
-The tier quick, and `--informed`, add every test that failed last time
-or whose verdict has changed between runs, by the history.
+The level quick, and `--informed`, add every test that failed last
+time or whose verdict has changed between runs, by the history.
 
 `--component NAME` keeps, of what is selected, the tests of the
 component `NAME` (their tags `component:NAME`; several names apart
@@ -69,8 +79,8 @@ since `HEAD`, in the work tree or not yet known to git; with
 `--changed REV`, since the revision `REV`, and with `--changed FILE`,
 the paths `FILE` lists, one to a line. A changed path touches as well
 the components whose build files' plans reach it ([`Components.users`](../sig/COMPONENTS.md#val-users)),
-and a change to a path of the component `build` selects the tier quick
-besides its tests. A changed path in no component keeps every test.
+and a change to a path of the component `build` selects the level
+milestone besides its tests. A changed path in no component keeps every test.
 `--affected` is `--changed`, and `--since REV` is `--changed REV`.
 
 `--root DIR` is the directory of the tree (default `.`), `--out DIR` where
@@ -88,7 +98,7 @@ signature CLI =
 sig
   val <a href="#val-main">main</a> : Run.command Test.tree -&gt; unit
   val <a href="#val-mainwith">mainWith</a> : {<a href="#fld-mainwith.tests">tests</a> : Run.command Test.tree, <a href="#fld-mainwith.capabilities">capabilities</a> : Requirements.capability list, <a href="#fld-mainwith.quarantine">quarantine</a> : string,
-                  <a href="#fld-mainwith.components">components</a> : string} -&gt; unit
+                  <a href="#fld-mainwith.components">components</a> : string, <a href="#fld-mainwith.levels">levels</a> : {file : string, rules : Levels.rules}} -&gt; unit
 end
 </pre>
 
@@ -104,15 +114,17 @@ val main : Run.command Test.tree -> unit
 
 ```sml
 val mainWith : {tests : Run.command Test.tree, capabilities : Requirements.capability list, quarantine : string,
-                components : string} -> unit
+                components : string, levels : {file : string, rules : Levels.rules}} -> unit
 ```
 
-`mainWith {tests, capabilities, quarantine, components}` is `main tests`, with what tests may require, the quarantine and the map of
-components.
+`mainWith {tests, capabilities, quarantine, components, levels}` is
+`main tests`, with what tests may require, the quarantine, the map of
+components and the levels.
 
 `capabilities` are what tests may require ([`Requirements`](../str/Requirements.md)),
-`quarantine` the file of the quarantine's expectations, and
-`components` the file of the map of components ([`Components`](../str/Components.md)); ""
+`quarantine` the file of the quarantine's expectations, `components`
+the file of the map of components ([`Components`](../str/Components.md)), and `levels` the
+file of the levels and the inventory's rules ([`Levels`](../str/Levels.md)); a file ""
 for none.
 
 | Field | Type | Description |
@@ -121,6 +133,7 @@ for none.
 | <a name="fld-mainwith.capabilities"></a>`capabilities` | `Requirements.capability list` |  |
 | <a name="fld-mainwith.quarantine"></a>`quarantine` | `string` |  |
 | <a name="fld-mainwith.components"></a>`components` | `string` |  |
+| <a name="fld-mainwith.levels"></a>`levels` | `{file : string, rules : Levels.rules}` |  |
 
 ---
 

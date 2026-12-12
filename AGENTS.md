@@ -319,21 +319,31 @@ keep these invariants:
   deterministic iteration, and sources that stay inside the language
   described in `docs/language.md`: explicit `IntInf` operations, Rune's
   Basis subset).
-* Before finishing any change run `make check` (= `test`, `bootstrap`,
+* Before finishing any change, and after each milestone's commit, run
+  `make check`: the level milestone, about 15 minutes with the machine to
+  itself (`docs/testing.md`, *Levels*): the compiles of `tests/lang` and
+  its default way, every test under 4 s of CPU, every test that caught a
+  catalogued fault, and differential checks as its budget leaves. At a
+  campaign's close, before it merges, run `make check-campaign`, the level
+  campaign (every test of the tags `check` and `nightly` but the hosts' and
+  `measure`; about 2 h here), and the hosts' tests, `bin/rune-test run
+  --level nightly '!tag:campaign'`. The levels hold the tests of the old
+  recipe's steps (`test`, `bootstrap`,
   `test-doc`, `test-lib`, `test-all`, `test-basis`, `test-opt`, `test-ir`,
   `check-levels`, `check-units`, `test-incremental`, `test-deps`, `test-dynamic`, `test-build`,
   `test-install`, `check-reproducible`, `test-serve`, `test-repl`, `test-terminal`, `test-diagnostics`, `test-repl-protocol`, `test-kernel`, `test-dap`, `test-native`, `test-register`, `test-register-jit`,
   `test-heap`, `test-gc`, `test-census`, `check-heapsim`, `check-gcsim`,
   `check-layouts`, `check-gcbench`, `perf-check`, `check-scale`, `bench-smoke`,
-  `check-positions`, `check-cross`, `check-docs`, `check-isa`, `check-codecs`, each a test
+  `check-positions`, `check-cross`, `check-docs`, `check-isa`, `check-codecs`), each a test
   of the runner `bin/rune-test`, run at once where they share no files; a
   passing test prints nothing, a failure prints a block with its reason, the
   directory its output is kept in and the command that reruns it, and the
   last line begins `RESULT:` (`docs/testing.md`, *Running the tests*).
   `bin/rune-test run --failed` runs again what failed last time. While
-  iterating, `bin/rune-test run --changed` runs the tests of the components
-  a change since `HEAD` touched (`tests/runner/components.tsv`, and the
-  components whose build files reach it; `--component NAME` those of one),
+  iterating, `bin/rune-test run --level milestone --changed` runs the
+  milestone's tests of the components a change since `HEAD` touched
+  (`tests/runner/components.tsv`, and the components whose build files
+  reach it; `--component NAME` those of one),
   `make quick` the tier `quick` (`tests/lang` in its
   first way, the libraries, `tests/doc`; under a minute), and a filter any
   test (`bin/rune-test list` names them). A profile adds what a kind of
@@ -342,11 +352,12 @@ keep these invariants:
   portability), `--profile layout` (the heap and its headers),
   `--profile library` (the matrix and the hosts) and `--profile docs`
   (`docs/testing.md`, *Tiers, profiles and what changed*); CI runs the
-  tier `nightly` once a day, and beside it the tag `measure`, the harnesses
-  that measure rather than judge, which no tier holds. A test whose tool
+  tag `nightly` once a day, and beside it the tag `measure`, the harnesses
+  that measure rather than judge, which no level holds. A test whose tool
   the machine lacks (a PTY backend,
   qemu, Windows, a host) is skipped with how to install it, and is an error
-  in `make check`; `bin/rune-test doctor` lists what a selection needs. A
+  in `make check` and `make check-campaign` when it is of the tag `check`;
+  `bin/rune-test doctor` lists what a selection needs. A
   test that fails now and then: `bin/rune-test run FILTER --until-fail
   --under-load` to catch it, the tag `flaky` or a dated line of
   `tests/runner/quarantine.txt` to live with it (`docs/testing.md`, *Flaky
@@ -371,7 +382,8 @@ keep these invariants:
   every collection of a small heap and nursery (`runevm --gc-verify`),
   which finds a store the barrier did not see; run it for a change to the
   heap, to the header or to an emitter that reads or writes an object.
-* `make check` also runs in GitHub Actions on every pull request and every
+* `make check`, the level milestone, also runs in GitHub Actions on every
+  pull request and every
   push to `master` (`.github/workflows/check.yml`), on Ubuntu 24.04 with the
   packages of `cloud/SETUP.md`, at `-j 2` (`make check JOBS=2`), with the
   hosts and the runner's history (`build/test-history.tsv`) kept in the

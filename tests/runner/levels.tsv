@@ -1,0 +1,2767 @@
+# The levels of the tests (docs/testing.md, Levels; lib/test/runner/levels_sig.sml): the budget of the level
+# milestone and its threshold, the tests and programs it names, and the CPU of record from which
+# bin/rune-test levels predicts each level's CPU. Written by bin/rune-test levels --write; the lines fault,
+# catch, pair, order and rotate are kept from the file before, their CPU made anew (the catalogued faults,
+# the mutants' cheapest catchers, E3's pairs and order: docs/plans/testing/testing-time.md, D4 and M4).
+# From: the CPU of record of the testing-time roadmap's E1 (the run of 2026-11-30 for check, the nightly
+# medians for nightly), and the run of 2026-12-12 scaled by 1/1.154 for the 1,321 tests the first lacks;
+# 2 small tests of check no run measured are in the base.
+budget	11500.0
+threshold	4.0
+# suite NAME, its tests in the base and their CPU, its tests of the level nightly and their CPU
+suite	basis	904	199.8	972	583.6
+suite	basis-compile	452	690.0	485	860.7
+suite	basis-examples	66	79.8	66	79.8
+suite	benchmark-catalogue	17	35.8	17	35.8
+suite	benchmark-controller	4	1.3	5	9.8
+suite	bootstrap	0	0.0	3	167.8
+suite	budgets	48	35.2	55	219.8
+suite	cache-random	0	0.0	2	635.7
+suite	colour	2	4.8	2	4.8
+suite	compile	819	641.4	3273	1736.1
+suite	compiler	2	5.5	13	85.3
+suite	compiler-mutants	1	1.7	69	1065.1
+suite	cross	0	0.0	698	7142.9
+suite	dap	2	3.5	2	3.5
+suite	diagnostics	14	12.5	14	12.5
+suite	doc	34	26.3	35	200.3
+suite	docs	0	0.0	1	88.8
+suite	documentation	3	0.2	6	52.2
+suite	equality	0	0.0	2	91.2
+suite	errors	663	124.8	1989	994.6
+suite	expectations	9	0.5	9	0.5
+suite	faults	88	80.1	89	84.2
+suite	ffi	8	7.7	49	456.5
+suite	flexrec	53	53.7	53	53.7
+suite	functors	0	0.0	2	198.7
+suite	gc-log	3	4.5	3	4.5
+suite	gmp	2	0.6	2	0.6
+suite	heap	167	30.8	206	441.0
+suite	heap-stack	3	7.2	3	7.2
+suite	hs	4852	3623.4	13994	25707.0
+suite	hs-corpus	3	4.8	4	4.8
+suite	hs-corpus-run	50	150.1	508	1116.7
+suite	hs-lazy-ports	0	0.0	48	321.2
+suite	hs-mutants	1	0.5	2	17.3
+suite	hs-oracles	0	0.0	56	0.0
+suite	hs-rhc-corpus	0	0.0	26	56.8
+suite	incremental	160	340.5	225	1692.9
+suite	intinf	5	5.8	9	50.9
+suite	ir	72	78.4	73	82.5
+suite	jit	6	5.2	440	1122.8
+suite	kernel	1	3.8	4	18.2
+suite	lang	818	194.1	23145	5845.6
+suite	laws	61	20.8	177	320.2
+suite	laws-compile	36	124.0	48	192.0
+suite	layers	0	0.0	1	116.8
+suite	levels	0	0.0	425	5473.4
+suite	lib	176	393.1	620	7420.7
+suite	lib-hosts	0	0.0	254	2954.0
+suite	limits	0	0.0	3	27.9
+suite	low-level	20	8.5	28	841.6
+suite	make	3	7.9	13	3659.4
+suite	matrix	0	0.0	6267	7187.9
+suite	measurement	1	0.1	1	0.1
+suite	native	1887	308.4	1915	907.5
+suite	overloading	154	171.6	155	178.9
+suite	pl	1	0.4	18	607.9
+suite	platform	2	0.1	3	6.5
+suite	port-divconst	0	0.0	1	0.5
+suite	port-jit	0	0.0	426	1066.0
+suite	portability	0	0.0	18	852.7
+suite	positions	16	36.0	444	667.8
+suite	register	15	31.5	441	1108.0
+suite	repl	1	2.0	5	193.2
+suite	repl-protocol	7	4.4	8	14.9
+suite	reproducible	2	3.3	14	202.1
+suite	runner	11	7.1	13	13.8
+suite	scale	109	272.0	162	710.0
+suite	scenarios	109	85.2	199	686.4
+suite	scm	3	6.2	56	6892.4
+suite	serve	1	1.2	1	1.2
+suite	sizes	0	0.0	3	17.4
+suite	stack	9	9.9	9	9.9
+suite	tags	0	0.0	3	38.8
+suite	terminal	0	0.0	54	23.2
+suite	thunks	2	4.3	26	846.3
+suite	units	1	2.1	426	3024.3
+suite	units-stack	1	2.0	426	2971.7
+suite	windows	0	0.0	2845	0.0
+# slow PATH CPU: a small test of check out of the base: its CPU, with what it waits for outside the base, is
+# the threshold or more
+slow	basis-compile/register/mono.int	4.9
+slow	basis-compile/register/mono.int16	4.8
+slow	basis-compile/register/mono.int32	5.9
+slow	basis-compile/register/mono.int64	6.2
+slow	basis-compile/register/mono.int8	4.4
+slow	basis-compile/register/mono.largeint	4.7
+slow	basis-compile/register/mono.largereal	7.5
+slow	basis-compile/register/mono.largeword	4.9
+slow	basis-compile/register/mono.real	7.6
+slow	basis-compile/register/mono.real32	5.0
+slow	basis-compile/register/mono.real64	6.0
+slow	basis-compile/register/mono.widechar	5.7
+slow	basis-compile/register/mono.word	4.6
+slow	basis-compile/register/mono.word16	4.8
+slow	basis-compile/register/mono.word32	4.6
+slow	basis-compile/register/mono.word64	5.1
+slow	basis-compile/stack-done	0.0
+slow	basis-compile/stack/mono.int	5.2
+slow	basis-compile/stack/mono.int16	4.7
+slow	basis-compile/stack/mono.int32	7.4
+slow	basis-compile/stack/mono.int64	5.6
+slow	basis-compile/stack/mono.int8	4.7
+slow	basis-compile/stack/mono.largeint	5.1
+slow	basis-compile/stack/mono.largereal	5.5
+slow	basis-compile/stack/mono.largeword	5.3
+slow	basis-compile/stack/mono.real	5.4
+slow	basis-compile/stack/mono.real32	5.0
+slow	basis-compile/stack/mono.real64	4.8
+slow	basis-compile/stack/mono.widechar	4.8
+slow	basis-compile/stack/mono.word	5.8
+slow	basis-compile/stack/mono.word16	4.6
+slow	basis-compile/stack/mono.word32	4.6
+slow	basis-compile/stack/mono.word64	5.5
+slow	basis/rune-jit/@stale	0.0
+slow	basis/rune-jit/mono.int	0.9
+slow	basis/rune-jit/mono.int16	1.0
+slow	basis/rune-jit/mono.int32	0.8
+slow	basis/rune-jit/mono.int64	1.2
+slow	basis/rune-jit/mono.int8	0.9
+slow	basis/rune-jit/mono.largeint	0.8
+slow	basis/rune-jit/mono.largereal	2.1
+slow	basis/rune-jit/mono.largeword	1.2
+slow	basis/rune-jit/mono.real	2.2
+slow	basis/rune-jit/mono.real32	2.4
+slow	basis/rune-jit/mono.real64	2.4
+slow	basis/rune-jit/mono.widechar	0.8
+slow	basis/rune-jit/mono.word	0.7
+slow	basis/rune-jit/mono.word16	0.9
+slow	basis/rune-jit/mono.word32	0.8
+slow	basis/rune-jit/mono.word64	1.3
+slow	basis/rune-new/@stale	0.0
+slow	basis/rune-new/mono.int	0.5
+slow	basis/rune-new/mono.int16	0.5
+slow	basis/rune-new/mono.int32	0.4
+slow	basis/rune-new/mono.int64	0.8
+slow	basis/rune-new/mono.int8	0.5
+slow	basis/rune-new/mono.largeint	0.4
+slow	basis/rune-new/mono.largereal	2.0
+slow	basis/rune-new/mono.largeword	0.6
+slow	basis/rune-new/mono.real	2.1
+slow	basis/rune-new/mono.real32	1.8
+slow	basis/rune-new/mono.real64	1.8
+slow	basis/rune-new/mono.widechar	0.6
+slow	basis/rune-new/mono.word	0.6
+slow	basis/rune-new/mono.word16	0.5
+slow	basis/rune-new/mono.word32	0.6
+slow	basis/rune-new/mono.word64	1.0
+slow	basis/rune-opt/@stale	0.0
+slow	basis/rune-opt/mono.int	16.6
+slow	basis/rune-opt/mono.int16	15.2
+slow	basis/rune-opt/mono.int32	14.4
+slow	basis/rune-opt/mono.int64	20.4
+slow	basis/rune-opt/mono.int8	25.8
+slow	basis/rune-opt/mono.largeint	14.2
+slow	basis/rune-opt/mono.largereal	22.7
+slow	basis/rune-opt/mono.largeword	13.3
+slow	basis/rune-opt/mono.real	21.9
+slow	basis/rune-opt/mono.real32	23.7
+slow	basis/rune-opt/mono.real64	22.0
+slow	basis/rune-opt/mono.widechar	16.7
+slow	basis/rune-opt/mono.word	14.9
+slow	basis/rune-opt/mono.word16	13.5
+slow	basis/rune-opt/mono.word32	20.2
+slow	basis/rune-opt/mono.word64	19.7
+slow	basis/rune/@stale	0.0
+slow	basis/rune/mono.int	3.0
+slow	basis/rune/mono.int16	3.4
+slow	basis/rune/mono.int32	3.1
+slow	basis/rune/mono.int64	2.9
+slow	basis/rune/mono.int8	3.3
+slow	basis/rune/mono.largeint	3.2
+slow	basis/rune/mono.largereal	3.9
+slow	basis/rune/mono.largeword	3.6
+slow	basis/rune/mono.real	3.3
+slow	basis/rune/mono.real32	4.3
+slow	basis/rune/mono.real64	3.3
+slow	basis/rune/mono.widechar	3.3
+slow	basis/rune/mono.word	3.0
+slow	basis/rune/mono.word16	3.1
+slow	basis/rune/mono.word32	3.1
+slow	basis/rune/mono.word64	3.6
+slow	benchmark-controller/measurement-status	8.5
+slow	bootstrap/register	50.9
+slow	bootstrap/stack	49.6
+slow	bootstrap/units	67.3
+slow	budgets/register/bootstrap	18.4
+slow	budgets/register/compile-funapp-units	6.3
+slow	budgets/register/compile-funapp-unitswhole	7.0
+slow	budgets/register/compile-funnest	15.4
+slow	budgets/register/compile-funnest-units	37.6
+slow	budgets/register/compile-funnest-unitswhole	48.9
+slow	budgets/stack/bootstrap	50.9
+slow	compiler-mutants/built-E01	17.7
+slow	compiler-mutants/built-E02	14.8
+slow	compiler-mutants/built-E03	14.5
+slow	compiler-mutants/built-E04	16.0
+slow	compiler-mutants/built-E05	15.9
+slow	compiler-mutants/built-E06	15.2
+slow	compiler-mutants/built-E07	15.9
+slow	compiler-mutants/built-E08	16.1
+slow	compiler-mutants/built-E09	14.8
+slow	compiler-mutants/built-E10	17.0
+slow	compiler-mutants/built-E11	14.6
+slow	compiler-mutants/built-E12	15.6
+slow	compiler-mutants/built-E13	15.0
+slow	compiler-mutants/built-E14	14.8
+slow	compiler-mutants/built-K01	14.8
+slow	compiler-mutants/built-K02	14.2
+slow	compiler-mutants/built-L01	14.2
+slow	compiler-mutants/built-L02	15.9
+slow	compiler-mutants/built-L03	14.6
+slow	compiler-mutants/built-L04	15.4
+slow	compiler-mutants/built-L05	16.3
+slow	compiler-mutants/built-L06	15.5
+slow	compiler-mutants/built-L07	16.0
+slow	compiler-mutants/built-L08	14.3
+slow	compiler-mutants/built-L09	16.4
+slow	compiler-mutants/built-L10	14.8
+slow	compiler-mutants/built-M01	17.7
+slow	compiler-mutants/built-M02	16.5
+slow	compiler-mutants/built-M03	16.8
+slow	compiler-mutants/built-M04	16.6
+slow	compiler-mutants/built-M05	14.9
+slow	compiler-mutants/built-M06	15.4
+slow	compiler-mutants/built-M07	15.0
+slow	compiler-mutants/built-M08	14.8
+slow	compiler-mutants/built-M09	15.8
+slow	compiler-mutants/built-M10	15.6
+slow	compiler-mutants/built-M11	14.3
+slow	compiler-mutants/built-M12	14.6
+slow	compiler-mutants/built-M13	17.1
+slow	compiler-mutants/built-M14	15.1
+slow	compiler-mutants/built-M15	16.3
+slow	compiler-mutants/built-M16	14.7
+slow	compiler-mutants/built-M17	14.6
+slow	compiler-mutants/built-M18	16.4
+slow	compiler-mutants/built-M19	16.1
+slow	compiler-mutants/built-M20	15.2
+slow	compiler-mutants/built-M21	16.7
+slow	compiler-mutants/built-R01	16.7
+slow	compiler-mutants/built-R02	15.9
+slow	compiler-mutants/built-R03	14.2
+slow	compiler-mutants/built-R04	15.9
+slow	compiler-mutants/built-R05	18.9
+slow	compiler-mutants/built-R06	14.7
+slow	compiler-mutants/built-S01	14.4
+slow	compiler-mutants/built-S02	15.2
+slow	compiler-mutants/built-T01	16.4
+slow	compiler-mutants/built-T02	15.0
+slow	compiler-mutants/built-T03	16.0
+slow	compiler-mutants/built-T04	14.9
+slow	compiler-mutants/built-T05	17.2
+slow	compiler-mutants/built-T06	15.4
+slow	compiler-mutants/built-T07	16.5
+slow	compiler-mutants/built-T08	16.1
+slow	compiler-mutants/built-T09	17.0
+slow	compiler-mutants/built-T10	14.8
+slow	compiler-mutants/built-X01	16.9
+slow	compiler-mutants/built-X02	14.6
+slow	compiler-mutants/built-X03	15.8
+slow	compiler/build-generators	9.6
+slow	compiler/lint-rules	6.0
+slow	compiler/mid-client	12.8
+slow	compiler/mid-readback	6.9
+slow	compiler/stack	13.8
+slow	doc/figures-lifecycle	174.0
+slow	docs/figures	88.8
+slow	documentation/faults	30.4
+slow	documentation/features	12.6
+slow	documentation/signatures	9.0
+slow	equality/register	73.0
+slow	equality/stack	18.1
+slow	faults/translate:dynamic-cast	4.1
+slow	ffi/generator/native	7.4
+slow	ffi/generator/safe	30.5
+slow	ffi/headers/sdl-linux	10.9
+slow	ffi/model/native	24.5
+slow	ffi/runtime	77.7
+slow	ffi/shims/native	7.9
+slow	functors/@generated	175.5
+slow	functors/@regressions	23.2
+slow	heap/gcbench/alloc-test	0.8
+slow	heap/gcbench/h1	0.1
+slow	heap/gcbench/h10	0.3
+slow	heap/gcbench/h2	0.4
+slow	heap/gcbench/h2-tsc	0.0
+slow	heap/gcbench/h3	0.1
+slow	heap/gcbench/h3-runs	0.0
+slow	heap/gcbench/h5	0.6
+slow	heap/gcbench/h5-immix	0.0
+slow	heap/gcbench/h5-ops	0.3
+slow	heap/gcbench/h6	0.6
+slow	heap/gcbench/h7	0.1
+slow	heap/gcbench/h8	0.1
+slow	heap/gcbench/h9	0.1
+slow	heap/gcbench/prepare	13.9
+slow	heap/gcbench/trace	0.1
+slow	heap/layouts/closures	6.2
+slow	heap/layouts/gc_churn64	12.7
+slow	heap/layouts/gc_churn8	9.5
+slow	heap/layouts/int_loop	6.0
+slow	heap/layouts/intmap	11.1
+slow	heap/layouts/inttable	8.0
+slow	heap/layouts/lazy_case_code0	3.4
+slow	heap/layouts/lazy_case_code10	5.8
+slow	heap/layouts/lazy_case_enter10	6.1
+slow	heap/layouts/lazy_case_header10	5.5
+slow	heap/layouts/lazy_case_header50	6.1
+slow	heap/layouts/lazy_stream	6.6
+slow	heap/layouts/lazy_update_old	6.9
+slow	heap/layouts/list_ops	6.4
+slow	heap/layouts/poly_eq_tree	4.4
+slow	heap/layouts/prepare	98.9
+slow	heap/layouts/real_array	3.7
+slow	heap/layouts/real_regs	10.0
+slow	heap/layouts/strings	6.2
+slow	heap/layouts/strmap	15.3
+slow	heap/layouts/word_loop	6.1
+slow	heap/replay/compile-sigs/produce	95.8
+slow	heap/replay/compile-sigs/validate	51.8
+slow	hs-corpus-run/@stale	0.4
+slow	hs-corpus-run/conformance98/Enum/succ	6.7
+slow	hs-corpus-run/conformance98/IO/overwrite	5.3
+slow	hs-corpus-run/conformance98/Misc/wolfram	6.8
+slow	hs-corpus-run/conformance98/N+K	5.4
+slow	hs-corpus-run/conformance98/layout/case	4.3
+slow	hs-corpus-run/conformance98/lex	4.8
+slow	hs-corpus-run/conformance98/numbers/floatdouble	6.2
+slow	hs-corpus-run/conformance98/numbers/integerdouble	6.0
+slow	hs-corpus-run/conformance98/numbers/subtract	6.2
+slow	hs-corpus-run/conformance98/read/readex	4.9
+slow	hs-corpus-run/conformance98/read/singleconstr	4.6
+slow	hs-corpus-run/conformance98/self-print	4.1
+slow	hs-corpus-run/ghc/deriving/should_run/drvrun002	5.3
+slow	hs-corpus-run/ghc/deriving/should_run/drvrun003	4.7
+slow	hs-corpus-run/ghc/deriving/should_run/drvrun004	5.1
+slow	hs-corpus-run/ghc/deriving/should_run/drvrun005	4.8
+slow	hs-corpus-run/ghc/deriving/should_run/drvrun006	5.3
+slow	hs-corpus-run/ghc/deriving/should_run/drvrun009	5.6
+slow	hs-corpus-run/ghc/deriving/should_run/drvrun010	5.0
+slow	hs-corpus-run/ghc/deriving/should_run/drvrun011	6.2
+slow	hs-corpus-run/ghc/deriving/should_run/drvrun012	5.4
+slow	hs-corpus-run/ghc/deriving/should_run/drvrun015	5.0
+slow	hs-corpus-run/ghc/deriving/should_run/drvrun018	4.6
+slow	hs-corpus-run/ghc/deriving/should_run/drvrun020	4.8
+slow	hs-corpus-run/ghc/typecheck/should_run/tcrun015	4.6
+slow	hs-corpus-run/jhc/3_io/Array.hs	4.3
+slow	hs-corpus-run/jhc/5_known_bugs/Defaulting.hs	5.8
+slow	hs-corpus-run/nhcnofib/imaginary/gen_regexps	5.9
+slow	hs-corpus-run/nhcnofib/real/bspt	11.5
+slow	hs-corpus-run/nhcnofib/real/fluid	17.2
+slow	hs-corpus-run/nhcnofib/real/gg	15.1
+slow	hs-corpus-run/nhcnofib/real/grep	5.7
+slow	hs-corpus-run/nhcnofib/real/maillist	6.9
+slow	hs-corpus-run/nhcnofib/real/parser	15.0
+slow	hs-corpus-run/nhcnofib/real/prolog	6.3
+slow	hs-corpus-run/nhcnofib/real/reptile	11.0
+slow	hs-corpus-run/nhcnofib/real/rsa	5.3
+slow	hs-corpus-run/nhcnofib/spectral/ansi	4.3
+slow	hs-corpus-run/nhcnofib/spectral/awards	4.5
+slow	hs-corpus-run/nhcnofib/spectral/banner	4.6
+slow	hs-corpus-run/nhcnofib/spectral/boyer2	6.1
+slow	hs-corpus-run/nhcnofib/spectral/calendar	4.1
+slow	hs-corpus-run/nhcnofib/spectral/cse	5.3
+slow	hs-corpus-run/nhcnofib/spectral/eliza	6.6
+slow	hs-corpus-run/nhcnofib/spectral/expert	7.6
+slow	hs-corpus-run/nhcnofib/spectral/minimax	5.3
+slow	hs-corpus-run/nhcnofib/spectral/pretty	4.1
+slow	hs-corpus-run/nhcnofib/spectral/sorting	4.9
+slow	hs-corpus-run/nofib/gc/constraints	7.1
+slow	hs-corpus-run/nofib/real/parser	54.1
+slow	hs-corpus-run/nofib/smp/threads001	4.4
+slow	hs-corpus-run/nofib/spectral/eliza	5.0
+slow	hs-corpus-run/nofib/spectral/pretty	4.7
+slow	hs-corpus-run/nofib/spectral/scc	4.6
+slow	hs-corpus-run/yhc-conformance/Enum/list	4.3
+slow	hs-corpus-run/yhc-conformance/Enum/succ	6.7
+slow	hs-corpus-run/yhc-conformance/IO/overwrite	5.5
+slow	hs-corpus-run/yhc-conformance/WheelSieve	4.6
+slow	hs-corpus-run/yhc-conformance/infix/derived	4.7
+slow	hs-corpus-run/yhc-conformance/parsing/rational_lits	5.7
+slow	hs-mutants/built-HL01	16.8
+slow	hs-rhc-corpus/vendored-ghc-legacy	17.5
+slow	hs-rhc-corpus/vendored-jhc	11.8
+slow	hs/compile/register/lib.complex.inst.numcomplexa_methods	5.7
+slow	hs/compile/register/lib.numeric.showsigned_literal	5.2
+slow	hs/compile/register/lib.r.array.bounds.lowhigh_text	4.1
+slow	hs/compile/register/lib.r.numeric.floattodigits.shortest_power	4.2
+slow	hs/compile/register/lib.r.numeric.nan_ieee	4.1
+slow	hs/compile/register/lib.r.numeric.showsigned_text	4.4
+slow	hs/compile/register/lib.r.random.genrange.lt	4.6
+slow	hs/compile/register/pre.text.reads	4.9
+slow	hs/compile/register/std.text.prelude.types_roundtrip	4.1
+slow	hs/compile/stack/lib.array.array_literal	5.1
+slow	hs/compile/stack/lib.complex.inst.numcomplexa_methods	8.9
+slow	hs/compile/stack/lib.complex.realpart_literal	4.1
+slow	hs/compile/stack/lib.io.data.iomode_derived	7.9
+slow	hs/compile/stack/lib.io.try_literal	4.1
+slow	hs/compile/stack/lib.ix.inst.ixchar_methods	4.5
+slow	hs/compile/stack/lib.numeric.showsigned_literal	6.4
+slow	hs/compile/stack/lib.r.list.generic.length_text	4.1
+slow	hs/compile/stack/lib.r.numeric.nan_ieee	4.1
+slow	hs/compile/stack/lib.r.numeric.showsigned_text	4.4
+slow	hs/compile/stack/lib.r.random.genrange.lt	4.1
+slow	hs/compile/stack/pre.text.reads	4.7
+slow	hs/compile/stack/std.text.prelude.types_roundtrip	4.4
+slow	hs/conformance/faults	8.3
+slow	hs/core/@generated	31.9
+slow	hs/core/vm/nest2	4.2
+slow	hs/core/vm/prims-float	33.5
+slow	hs/core/vm/prims-sys	7.2
+slow	hs/core/vm/runtime-unicode	6.8
+slow	hs/desugar/orders/der.show.neg.float_paren	5.2
+slow	hs/generated/@parse	7.2
+slow	hs/generated/@run	27.6
+slow	hs/hslint/accept/sample	13.7
+slow	hs/hslint/dump/cycle/scc	4.4
+slow	hs/hslint/errors/sample	22.4
+slow	hs/hslint/faults	69.8
+slow	hs/hslint/lang/sample	59.4
+slow	hs/hslint/levels	54.6
+slow	hs/iface/fingerprints/body	4.9
+slow	hs/iface/fingerprints/constructor	4.1
+slow	hs/iface/fingerprints/context	4.8
+slow	hs/iface/fingerprints/default	5.0
+slow	hs/iface/fingerprints/external	4.1
+slow	hs/iface/fingerprints/fixity	5.7
+slow	hs/iface/fingerprints/method	6.2
+slow	hs/iface/fingerprints/recursive	4.1
+slow	hs/iface/fingerprints/valuetype	4.2
+slow	hs/lang/register-opt/lib.complex.inst.numcomplexa_methods	0.5
+slow	hs/lang/register-opt/lib.numeric.showsigned_literal	0.5
+slow	hs/lang/register-opt/lib.r.array.bounds.lowhigh_text	0.2
+slow	hs/lang/register-opt/lib.r.numeric.floattodigits.shortest_power	0.3
+slow	hs/lang/register-opt/lib.r.numeric.nan_ieee	0.3
+slow	hs/lang/register-opt/lib.r.numeric.showsigned_text	0.4
+slow	hs/lang/register-opt/lib.r.random.genrange.lt	0.4
+slow	hs/lang/register-opt/pre.text.reads	0.4
+slow	hs/lang/register-opt/std.text.prelude.types_roundtrip	0.5
+slow	hs/lang/register/lib.complex.inst.numcomplexa_methods	0.1
+slow	hs/lang/register/lib.numeric.showsigned_literal	0.2
+slow	hs/lang/register/lib.r.array.bounds.lowhigh_text	0.0
+slow	hs/lang/register/lib.r.numeric.floattodigits.shortest_power	0.1
+slow	hs/lang/register/lib.r.numeric.nan_ieee	0.0
+slow	hs/lang/register/lib.r.numeric.showsigned_text	0.1
+slow	hs/lang/register/lib.r.random.genrange.lt	0.1
+slow	hs/lang/register/pre.text.reads	0.1
+slow	hs/lang/register/std.text.prelude.types_roundtrip	0.0
+slow	hs/lang/test/lib.array.array_literal	0.1
+slow	hs/lang/test/lib.complex.inst.numcomplexa_methods	0.1
+slow	hs/lang/test/lib.complex.realpart_literal	0.1
+slow	hs/lang/test/lib.io.data.iomode_derived	0.0
+slow	hs/lang/test/lib.io.try_literal	0.0
+slow	hs/lang/test/lib.ix.inst.ixchar_methods	0.0
+slow	hs/lang/test/lib.numeric.showsigned_literal	0.3
+slow	hs/lang/test/lib.r.list.generic.length_text	0.1
+slow	hs/lang/test/lib.r.numeric.nan_ieee	0.0
+slow	hs/lang/test/lib.r.numeric.showsigned_text	0.1
+slow	hs/lang/test/lib.r.random.genrange.lt	0.1
+slow	hs/lang/test/pre.text.reads	0.1
+slow	hs/lang/test/std.text.prelude.types_roundtrip	0.0
+slow	hs/library/bottomwrite	18.8
+slow	hs/library/compile	9.5
+slow	hs/library/devicefull	7.1
+slow	hs/library/exitzero	11.4
+slow	hs/meta/braces/dec.fix.constructor	4.5
+slow	hs/meta/braces/der.eq.methods	5.2
+slow	hs/meta/braces/der.show.neg.float_paren	9.7
+slow	hs/meta/braces/exp.field.indep_ba	4.3
+slow	hs/meta/braces/exp.free.frominteger	8.5
+slow	hs/meta/braces/exp.list.cons.nil	5.5
+slow	hs/meta/braces/io.getline.partial_ovprobe	6.0
+slow	hs/meta/braces/lib.complex.fixity.6colonplus_parse	6.7
+slow	hs/meta/braces/lib.r.io.buffer.line_shown	5.4
+slow	hs/meta/braces/lib.r.list.by.nub_text	5.3
+slow	hs/meta/braces/lib.r.list.generic.take_ovprobe	4.7
+slow	hs/meta/braces/lib.random.class.random.randoms_ovprobe	4.4
+slow	hs/meta/braces/pat.m.data.first_diverge	4.1
+slow	hs/meta/braces/pat.m.lit.eq	4.3
+slow	hs/meta/braces/pat.m.newtype.value	4.7
+slow	hs/meta/braces/prag.specialize.example	4.2
+slow	hs/meta/braces/pre.class.monad_defaults	4.2
+slow	hs/meta/braces/pre.inst.eqint_methods	4.8
+slow	hs/meta/braces/std.enum.float.accum_literal	7.8
+slow	hs/meta/braces/std.enum.strict.float_seq	6.5
+slow	hs/meta/braces/std.tuple.eq_ovprobe	4.7
+slow	hs/meta/braces/tr.lambda	4.3
+slow	hs/meta/braces/tr.lambda.fail_nothing	5.4
+slow	hs/meta/braces/tr.seq.from	4.2
+slow	hs/meta/pairs/rename.locals	4.9
+slow	hs/perf/io.appendfile	4.1
+slow	hs/perf/io.readfile.lazy	4.8
+slow	hs/roundtrip/rhc/@generated	123.3
+slow	hs/roundtrip/stub/runner/roundtrip/words.hs	4.0
+slow	hs/selectors/count	32.2
+slow	hs/selectors/generalised	12.1
+slow	hs/selectors/lib.complex.realpart_literal	5.6
+slow	hs/selectors/lib.numeric.showsigned_literal	12.0
+slow	hs/selectors/nursery	26.8
+slow	hs/selectors/shapes	29.9
+slow	hs/simplify/budget/share	8.2
+slow	hs/simplify/eta/eta	6.4
+slow	hs/simplify/fuel/cases	20.0
+slow	hs/simplify/fuel/dicts	43.6
+slow	hs/simplify/fuel/io	17.8
+slow	hs/simplify/fuel/local	34.0
+slow	hs/simplify/fuel/monad	16.8
+slow	hs/simplify/objects/nomatch	6.2
+slow	hs/simplify/run/cases	9.3
+slow	hs/simplify/run/cheap	14.6
+slow	hs/simplify/run/cheapnewtype	14.3
+slow	hs/simplify/run/dicts	24.2
+slow	hs/simplify/run/eta	6.7
+slow	hs/simplify/run/etavalue	7.5
+slow	hs/simplify/run/io	7.6
+slow	hs/simplify/run/keepnewtype	12.9
+slow	hs/simplify/run/lazy	8.6
+slow	hs/simplify/run/literals	18.8
+slow	hs/simplify/run/local	15.5
+slow	hs/simplify/run/monad	9.2
+slow	hs/simplify/run/newtypes	9.9
+slow	hs/simplify/run/nomatch	18.3
+slow	hs/simplify/run/polyrec	12.1
+slow	hs/simplify/run/sestoft-arity	6.6
+slow	hs/simplify/run/sestoft-bottom	6.6
+slow	hs/simplify/run/sestoft-eq	7.8
+slow	hs/simplify/run/sestoft-guards	7.9
+slow	hs/simplify/run/sestoft-lazy	6.2
+slow	hs/simplify/run/sestoft-nk	7.4
+slow	hs/simplify/run/sestoft-refuted	7.5
+slow	hs/simplify/run/share	18.6
+slow	hs/simplify/run/strict_lazy	14.8
+slow	hs/simplify/run/strict_order	8.9
+slow	hs/simplify/sestoft/sestoft-arity	5.5
+slow	hs/simplify/sestoft/sestoft-bottom	5.2
+slow	hs/simplify/sestoft/sestoft-eq	5.9
+slow	hs/simplify/sestoft/sestoft-guards	5.1
+slow	hs/simplify/sestoft/sestoft-lazy	5.8
+slow	hs/simplify/sestoft/sestoft-nk	5.3
+slow	hs/simplify/sestoft/sestoft-refuted	6.1
+slow	hs/snapshot/accept/sample	20.6
+slow	hs/snapshot/errors/sample	49.2
+slow	hs/snapshot/lang/sample	114.1
+slow	hs/syntax/mutants	27.3
+slow	hs/units/concurrent	12.1
+slow	hs/units/configs	45.7
+slow	hs/units/damaged	23.4
+slow	hs/units/default	13.4
+slow	hs/units/drive	15.7
+slow	hs/units/elsewhere	7.7
+slow	hs/units/holes/a-exports	20.0
+slow	hs/units/holes/a-fixity	14.8
+slow	hs/units/holes/a-hiding	17.6
+slow	hs/units/holes/a-instance	12.2
+slow	hs/units/holes/a-methods	10.4
+slow	hs/units/holes/a-module	17.1
+slow	hs/units/holes/a-qualified	15.5
+slow	hs/units/holes/a-reexport	24.8
+slow	hs/units/holes/a-shadow	14.3
+slow	hs/units/holes/b-before	31.3
+slow	hs/units/holes/class-default	8.8
+slow	hs/units/holes/fresh-names	10.5
+slow	hs/units/holes/h1-name	7.3
+slow	hs/units/holes/h2-default	23.5
+slow	hs/units/holes/h5-context	10.7
+slow	hs/units/holes/h6-fixity	11.2
+slow	hs/units/holes/h7-reexport	8.3
+slow	hs/units/holes/h8-cycle	13.5
+slow	hs/units/holes/h8-group	15.6
+slow	hs/units/holes/h8-split	17.7
+slow	hs/units/holes/instance-chain	19.2
+slow	hs/units/holes/instance-chain-refused	5.0
+slow	hs/units/holes/instance-moved	7.1
+slow	hs/units/holes/literate	16.7
+slow	hs/units/memo	27.0
+slow	hs/units/named	4.4
+slow	hs/units/store	4.2
+slow	hs/units/verify	15.4
+slow	hs/units/verify-order	17.0
+slow	hs/units/verify-scopes	9.2
+slow	hs/units/warm	8.8
+slow	hs/units/warm-whole	6.6
+slow	incremental/@mutate	311.1
+slow	incremental/@mutate-v1	105.6
+slow	incremental/@mutate-verify	251.6
+slow	incremental/@soundness	16.8
+slow	incremental/@soundness-weak	6.6
+slow	incremental/S121	4.0
+slow	incremental/S125	9.5
+slow	incremental/S126	9.4
+slow	incremental/S127	11.3
+slow	incremental/S128	7.4
+slow	incremental/S129	6.9
+slow	incremental/S130	6.6
+slow	incremental/S24	4.1
+slow	incremental/S25	5.6
+slow	incremental/S26	4.1
+slow	incremental/S28	16.4
+slow	incremental/S30	6.4
+slow	incremental/S55	7.0
+slow	incremental/S61	9.0
+slow	incremental/S63	7.3
+slow	incremental/S66	4.3
+slow	incremental/S78	4.5
+slow	incremental/S84	7.2
+slow	incremental/S88	8.7
+slow	incremental/S89	13.9
+slow	incremental/S90	8.2
+slow	incremental/S91	6.7
+slow	incremental/S92	12.1
+slow	incremental/S94	8.6
+slow	incremental/S95	7.2
+slow	incremental/across-functors	9.1
+slow	incremental/across-project	7.8
+slow	incremental/blank-functors	42.4
+slow	incremental/blank-marked	20.0
+slow	incremental/blank-project	41.3
+slow	incremental/flag-O0	7.1
+slow	incremental/flag-O2	7.7
+slow	incremental/flag-basis-all	14.1
+slow	incremental/flag-check-casts	10.6
+slow	incremental/flag-default-word64	5.8
+slow	incremental/flag-flex-records	6.8
+slow	incremental/flag-free-tyvars	7.9
+slow	incremental/flag-fuel	7.7
+slow	incremental/flag-functor-budget-0	7.2
+slow	incremental/flag-functor-budget-1	7.0
+slow	incremental/flag-int-bits-64	6.9
+slow	incremental/flag-lib-default-int64	5.1
+slow	incremental/flag-lib-flex-records	4.7
+slow	incremental/flag-match-work-more	6.6
+slow	incremental/flag-no-inline-functors	8.2
+slow	incremental/flag-no-unicode-lints	5.0
+slow	incremental/flag-overloading	6.7
+slow	incremental/flag-passes	6.3
+slow	incremental/flag-target-stack	4.9
+slow	incremental/flag-type-work-more	7.9
+slow	incremental/store-damage	11.4
+slow	incremental/store-heads	11.5
+slow	incremental/store-place	4.9
+slow	incremental/store-trim	63.8
+slow	incremental/warm-plan	24.7
+slow	incremental/warm-racy	24.5
+slow	incremental/warm-unit-functors	12.9
+slow	incremental/warm-unit-project	11.1
+slow	incremental/warm-uptodate	13.7
+slow	incremental/warm-uptodate-index	20.7
+slow	intinf/backends/default	15.8
+slow	intinf/faults	16.2
+slow	intinf/hardening/gmp-free	4.2
+slow	intinf/hardening/runtime	9.0
+slow	ir/hs-nest-eq.mid	4.1
+slow	jit/@boot-all	33.9
+slow	jit/@boot-baseline	37.6
+slow	jit/@boot-compare	1.2
+slow	jit/@boot-compile	30.6
+slow	jit/@boot-deopt	130.7
+slow	jit/@boot-odd	97.9
+slow	jit/@boot-off	111.7
+slow	jit/@boot-opt	30.4
+slow	jit/@every-instruction	1.2
+slow	kernel/connection	4.1
+slow	kernel/notebook-connection	4.5
+slow	kernel/notebook-pipe	5.8
+slow	laws-compile/IMPERATIVE_IO	5.0
+slow	laws-compile/INET_SOCK	4.0
+slow	laws-compile/INTEGER	4.2
+slow	laws-compile/MONO_ARRAY	8.7
+slow	laws-compile/MONO_ARRAY2	8.1
+slow	laws-compile/MONO_ARRAY_SLICE	6.9
+slow	laws-compile/MONO_VECTOR	7.2
+slow	laws-compile/MONO_VECTOR_SLICE	7.4
+slow	laws-compile/POSIX_FILE_SYS	4.0
+slow	laws-compile/POSIX_IO	4.1
+slow	laws-compile/POSIX_SYS_DB	4.1
+slow	laws-compile/STREAM_IO	4.2
+slow	laws/CHAR@Char	4.7
+slow	laws/IMPERATIVE_IO@BinIO	0.3
+slow	laws/IMPERATIVE_IO@TextIO	0.4
+slow	laws/IMPERATIVE_IO@WideTextIO	0.1
+slow	laws/INET_SOCK@INetSock	0.2
+slow	laws/INTEGER@FixedInt	0.3
+slow	laws/INTEGER@Int	0.3
+slow	laws/INTEGER@Int16	4.0
+slow	laws/INTEGER@Int32	0.3
+slow	laws/INTEGER@Int64	0.4
+slow	laws/INTEGER@Int8	11.4
+slow	laws/INTEGER@IntInf	1.0
+slow	laws/INTEGER@LargeInt	0.8
+slow	laws/INTEGER@Position	0.4
+slow	laws/MONO_ARRAY2@BoolArray2	1.2
+slow	laws/MONO_ARRAY2@CharArray2	1.8
+slow	laws/MONO_ARRAY2@Int16Array2	2.0
+slow	laws/MONO_ARRAY2@Int32Array2	2.9
+slow	laws/MONO_ARRAY2@Int64Array2	7.4
+slow	laws/MONO_ARRAY2@Int8Array2	2.1
+slow	laws/MONO_ARRAY2@IntArray2	2.1
+slow	laws/MONO_ARRAY2@LargeIntArray2	71.1
+slow	laws/MONO_ARRAY2@LargeRealArray2	5.4
+slow	laws/MONO_ARRAY2@LargeWordArray2	2.0
+slow	laws/MONO_ARRAY2@Real32Array2	3.3
+slow	laws/MONO_ARRAY2@Real64Array2	3.2
+slow	laws/MONO_ARRAY2@RealArray2	3.5
+slow	laws/MONO_ARRAY2@WideCharArray2	3.3
+slow	laws/MONO_ARRAY2@Word16Array2	2.1
+slow	laws/MONO_ARRAY2@Word32Array2	2.2
+slow	laws/MONO_ARRAY2@Word64Array2	1.6
+slow	laws/MONO_ARRAY2@Word8Array2	1.5
+slow	laws/MONO_ARRAY2@WordArray2	2.1
+slow	laws/MONO_ARRAY@BoolArray	0.7
+slow	laws/MONO_ARRAY@CharArray	0.6
+slow	laws/MONO_ARRAY@Int16Array	0.9
+slow	laws/MONO_ARRAY@Int32Array	0.8
+slow	laws/MONO_ARRAY@Int64Array	1.5
+slow	laws/MONO_ARRAY@Int8Array	0.9
+slow	laws/MONO_ARRAY@IntArray	1.0
+slow	laws/MONO_ARRAY@LargeIntArray	8.6
+slow	laws/MONO_ARRAY@LargeRealArray	1.6
+slow	laws/MONO_ARRAY@LargeWordArray	0.8
+slow	laws/MONO_ARRAY@Real32Array	1.5
+slow	laws/MONO_ARRAY@Real64Array	1.5
+slow	laws/MONO_ARRAY@RealArray	1.8
+slow	laws/MONO_ARRAY@WideCharArray	0.7
+slow	laws/MONO_ARRAY@Word16Array	0.9
+slow	laws/MONO_ARRAY@Word32Array	0.8
+slow	laws/MONO_ARRAY@Word64Array	0.7
+slow	laws/MONO_ARRAY@Word8Array	0.7
+slow	laws/MONO_ARRAY@WordArray	0.8
+slow	laws/MONO_ARRAY_SLICE@BoolArraySlice	0.4
+slow	laws/MONO_ARRAY_SLICE@CharArraySlice	0.5
+slow	laws/MONO_ARRAY_SLICE@Int16ArraySlice	0.5
+slow	laws/MONO_ARRAY_SLICE@Int32ArraySlice	0.4
+slow	laws/MONO_ARRAY_SLICE@Int64ArraySlice	1.0
+slow	laws/MONO_ARRAY_SLICE@Int8ArraySlice	0.5
+slow	laws/MONO_ARRAY_SLICE@IntArraySlice	0.5
+slow	laws/MONO_ARRAY_SLICE@LargeIntArraySlice	6.0
+slow	laws/MONO_ARRAY_SLICE@LargeRealArraySlice	0.9
+slow	laws/MONO_ARRAY_SLICE@LargeWordArraySlice	0.4
+slow	laws/MONO_ARRAY_SLICE@Real32ArraySlice	1.0
+slow	laws/MONO_ARRAY_SLICE@Real64ArraySlice	0.7
+slow	laws/MONO_ARRAY_SLICE@RealArraySlice	0.8
+slow	laws/MONO_ARRAY_SLICE@WideCharArraySlice	0.5
+slow	laws/MONO_ARRAY_SLICE@Word16ArraySlice	0.4
+slow	laws/MONO_ARRAY_SLICE@Word32ArraySlice	0.4
+slow	laws/MONO_ARRAY_SLICE@Word64ArraySlice	0.5
+slow	laws/MONO_ARRAY_SLICE@Word8ArraySlice	0.5
+slow	laws/MONO_ARRAY_SLICE@WordArraySlice	0.5
+slow	laws/MONO_VECTOR@BoolVector	0.6
+slow	laws/MONO_VECTOR@CharVector	1.0
+slow	laws/MONO_VECTOR@Int16Vector	1.2
+slow	laws/MONO_VECTOR@Int32Vector	1.5
+slow	laws/MONO_VECTOR@Int64Vector	2.5
+slow	laws/MONO_VECTOR@Int8Vector	1.3
+slow	laws/MONO_VECTOR@IntVector	1.3
+slow	laws/MONO_VECTOR@LargeIntVector	25.3
+slow	laws/MONO_VECTOR@LargeRealVector	2.7
+slow	laws/MONO_VECTOR@LargeWordVector	1.3
+slow	laws/MONO_VECTOR@Real32Vector	3.6
+slow	laws/MONO_VECTOR@Real64Vector	2.3
+slow	laws/MONO_VECTOR@RealVector	4.2
+slow	laws/MONO_VECTOR@WideCharVector	1.1
+slow	laws/MONO_VECTOR@Word16Vector	0.8
+slow	laws/MONO_VECTOR@Word32Vector	1.0
+slow	laws/MONO_VECTOR@Word64Vector	1.2
+slow	laws/MONO_VECTOR@Word8Vector	1.0
+slow	laws/MONO_VECTOR@WordVector	1.0
+slow	laws/MONO_VECTOR_SLICE@BoolVectorSlice	1.2
+slow	laws/MONO_VECTOR_SLICE@CharVectorSlice	0.9
+slow	laws/MONO_VECTOR_SLICE@Int16VectorSlice	1.3
+slow	laws/MONO_VECTOR_SLICE@Int32VectorSlice	1.3
+slow	laws/MONO_VECTOR_SLICE@Int64VectorSlice	2.5
+slow	laws/MONO_VECTOR_SLICE@Int8VectorSlice	1.7
+slow	laws/MONO_VECTOR_SLICE@IntVectorSlice	1.6
+slow	laws/MONO_VECTOR_SLICE@LargeIntVectorSlice	21.7
+slow	laws/MONO_VECTOR_SLICE@LargeRealVectorSlice	2.6
+slow	laws/MONO_VECTOR_SLICE@LargeWordVectorSlice	1.5
+slow	laws/MONO_VECTOR_SLICE@Real32VectorSlice	3.3
+slow	laws/MONO_VECTOR_SLICE@Real64VectorSlice	1.7
+slow	laws/MONO_VECTOR_SLICE@RealVectorSlice	2.5
+slow	laws/MONO_VECTOR_SLICE@WideCharVectorSlice	1.1
+slow	laws/MONO_VECTOR_SLICE@Word16VectorSlice	0.9
+slow	laws/MONO_VECTOR_SLICE@Word32VectorSlice	1.0
+slow	laws/MONO_VECTOR_SLICE@Word64VectorSlice	1.1
+slow	laws/MONO_VECTOR_SLICE@Word8VectorSlice	1.0
+slow	laws/MONO_VECTOR_SLICE@WordVectorSlice	1.8
+slow	laws/POSIX_FILE_SYS@Posix.FileSys	0.2
+slow	laws/POSIX_IO@Posix.IO	0.2
+slow	laws/POSIX_SYS_DB@Posix.SysDB	0.2
+slow	laws/STREAM_IO@BinIO.StreamIO	0.3
+slow	laws/STREAM_IO@TextIO.StreamIO	0.2
+slow	laws/STREAM_IO@WideTextIO.StreamIO	0.2
+slow	laws/WORD@Word16	4.1
+slow	layers/static	116.8
+slow	lib/asn1/@bomb-bound	10.4
+slow	lib/asn1/@examples	27.2
+slow	lib/asn1/@stream-bound	5.2
+slow	lib/asn1/bench	11.1
+slow	lib/asn1/combinators	6.3
+slow	lib/asn1/packed_suite	10.8
+slow	lib/asn1/props	12.6
+slow	lib/asn1/schema_suite	10.9
+slow	lib/asn1/update_suite	7.7
+slow	lib/asn1/x690_suite	7.4
+slow	lib/binary/@examples	8.4
+slow	lib/binary/binary	4.2
+slow	lib/calendar/@bomb-bound	8.0
+slow	lib/calendar/@examples	20.9
+slow	lib/calendar/bench	23.4
+slow	lib/calendar/business_finance	6.7
+slow	lib/calendar/civil_time	5.1
+slow	lib/calendar/diff_oracles	8.7
+slow	lib/calendar/multi_calendar	8.0
+slow	lib/calendar/props	8.0
+slow	lib/calendar/ranges_allen	5.6
+slow	lib/calendar/recurrence	6.0
+slow	lib/calendar/recurrence_format	7.5
+slow	lib/calendar/security	6.8
+slow	lib/calendar/series_pivot	6.7
+slow	lib/calendar/timezone_tzif	5.2
+slow	lib/collections/@examples	16.6
+slow	lib/collections/collections	4.7
+slow	lib/collections/props	4.2
+slow	lib/color/@examples	5.2
+slow	lib/color/css_parse	4.3
+slow	lib/color/palette	4.4
+slow	lib/color/props	5.8
+slow	lib/color/spaces	4.0
+slow	lib/compiler/api	33.2
+slow	lib/compress/@examples	17.4
+slow	lib/compress/ccitt	6.6
+slow	lib/compress/deflate	4.2
+slow	lib/compress/lzw	5.0
+slow	lib/compress/packbits	5.3
+slow	lib/compress/predictor	4.4
+slow	lib/compress/props	8.9
+slow	lib/compress/security	4.9
+slow	lib/compress/zlib_gzip	4.9
+slow	lib/css/@examples	33.8
+slow	lib/css/cascade	9.4
+slow	lib/css/media	9.2
+slow	lib/css/props	11.7
+slow	lib/css/selectors	9.7
+slow	lib/css/syntax	4.1
+slow	lib/css/values	4.7
+slow	lib/digest/@examples	5.4
+slow	lib/draw/@examples	37.8
+slow	lib/draw/diff_cairo	14.1
+slow	lib/draw/draw3d_bsp_zbuf	14.5
+slow	lib/draw/path_kurbo	8.2
+slow	lib/draw/props	16.8
+slow	lib/draw/scene_raster	13.4
+slow	lib/draw/security	12.8
+slow	lib/examples/asn1/cert_inspector_and_transcoder	7.7
+slow	lib/examples/asn1/pem_bundle_updater	4.9
+slow	lib/examples/asn1/telecom_per_oer_schema_updater	5.0
+slow	lib/examples/calendar/finance_schedule_and_plot	11.5
+slow	lib/examples/calendar/multi_calendar_pivot	5.1
+slow	lib/examples/draw/scene_3d_projection	10.3
+slow	lib/examples/draw/vector_2d_svg_pdf	10.6
+slow	lib/examples/finance/contracts_mc_and_pde	16.3
+slow	lib/examples/finance/curves_surfaces_and_calibration	20.2
+slow	lib/examples/finance/portfolio_xva_and_risk	18.2
+slow	lib/examples/font/glyph_atlas_hinting	6.7
+slow	lib/examples/font/shaping_and_math	13.1
+slow	lib/examples/ini/inspect_and_convert	4.0
+slow	lib/examples/logic/completion_rewriting_and_groebner	20.6
+slow	lib/examples/logic/sat_modal_and_fol_prover	18.7
+slow	lib/examples/logic/signatures_mixfix_and_unification	11.2
+slow	lib/examples/markdown/doc_updater	6.3
+slow	lib/examples/markdown/site_frontmatter	8.2
+slow	lib/examples/plot/math_gallery	17.7
+slow	lib/examples/plot/stats_gallery	12.0
+slow	lib/examples/realinf/cas_numerical_engine	36.7
+slow	lib/examples/realinf/constants_cancellation_and_precision	8.0
+slow	lib/examples/realinf/special_functions_and_complex_plane	168.9
+slow	lib/examples/sgml/sgml_doc_updater	8.8
+slow	lib/examples/sgml/sgml_to_xml_and_pretty	7.8
+slow	lib/examples/sgml/sgml_validate_and_rast	7.4
+slow	lib/examples/sqlite/ledger_and_wal	22.5
+slow	lib/examples/sqlite/query_plan_and_storage_viz	64.4
+slow	lib/examples/sqlite/search_geo_json	21.2
+slow	lib/examples/toml/inspect_and_convert	4.2
+slow	lib/examples/yaml/inspect_and_convert	4.9
+slow	lib/exif/diff_oracles	5.1
+slow	lib/exif/negative	4.5
+slow	lib/exif/orientation	4.2
+slow	lib/exif/parse	4.5
+slow	lib/exif/props	6.5
+slow	lib/exif/write	5.7
+slow	lib/fd/fd	4.8
+slow	lib/fd/props	5.5
+slow	lib/ffi/model/generate	6.3
+slow	lib/finance/@bomb-bound	10.1
+slow	lib/finance/@examples	74.5
+slow	lib/finance/bench	13.3
+slow	lib/finance/instruments	8.1
+slow	lib/finance/legal_contracts	6.0
+slow	lib/finance/mc_xva_risk	37.0
+slow	lib/finance/money_curves	6.1
+slow	lib/finance/monte_carlo_test	14.7
+slow	lib/finance/pricing_engines	14.6
+slow	lib/finance/props	17.1
+slow	lib/finance/security	11.9
+slow	lib/finance/vol_market	10.9
+slow	lib/finance/vol_surface_test	7.0
+slow	lib/font/@examples	52.1
+slow	lib/font/bidi_linebreak	5.1
+slow	lib/font/book_builtin	10.9
+slow	lib/font/diff_oracles	18.6
+slow	lib/font/layout_kp	13.9
+slow	lib/font/math_latex	13.3
+slow	lib/font/props	13.1
+slow	lib/font/raster_hint	12.8
+slow	lib/font/security	12.9
+slow	lib/font/shape_gpos	10.7
+slow	lib/geom2d/@examples	5.1
+slow	lib/geom2d/arc	4.4
+slow	lib/geom2d/props	4.5
+slow	lib/geom3d/frustum_plane	5.0
+slow	lib/geom3d/props	5.0
+slow	lib/geom3d/quat_camera	5.5
+slow	lib/geom3d/vec_mat	6.3
+slow	lib/icc/clut	5.7
+slow	lib/icc/curves	4.7
+slow	lib/icc/diff_oracles	7.9
+slow	lib/icc/emit	5.0
+slow	lib/icc/header	4.3
+slow	lib/icc/matrix_trc	6.6
+slow	lib/icc/negative	5.0
+slow	lib/icc/props	6.3
+slow	lib/idna/@examples	6.4
+slow	lib/idna/bench	4.1
+slow	lib/idna/props	4.2
+slow	lib/idna/uts46	5.6
+slow	lib/image/@bomb-bound	6.7
+slow	lib/image/@examples	8.5
+slow	lib/image/bench	13.4
+slow	lib/image/buffer	5.4
+slow	lib/image/convert	8.4
+slow	lib/image/diff_oracles	9.5
+slow	lib/image/lattice	6.0
+slow	lib/image/layout	5.7
+slow	lib/image/props	7.8
+slow	lib/image/quant	7.2
+slow	lib/image/spaces	7.2
+slow	lib/ini/@examples	26.6
+slow	lib/ini/@stream-bound	6.9
+slow	lib/ini/bench	6.7
+slow	lib/ini/combinators	6.1
+slow	lib/ini/dialects_suite	4.8
+slow	lib/ini/interp_suite	5.1
+slow	lib/ini/props	5.3
+slow	lib/ini/update_suite	5.9
+slow	lib/jpeg/@examples	7.2
+slow	lib/jpeg/color_adobe	9.8
+slow	lib/jpeg/dct	8.4
+slow	lib/jpeg/diff_oracles	10.9
+slow	lib/jpeg/encode	9.1
+slow	lib/jpeg/huffman	8.4
+slow	lib/jpeg/lossless	9.1
+slow	lib/jpeg/markers	9.0
+slow	lib/jpeg/progressive	9.2
+slow	lib/jpeg/props	8.7
+slow	lib/jpeg/security	9.5
+slow	lib/jpeg/sof0_sof1	9.2
+slow	lib/json/@bomb-bound	4.8
+slow	lib/json/@stream-bound	9.0
+slow	lib/json/bench	4.9
+slow	lib/json/combinators	4.1
+slow	lib/json/props	4.7
+slow	lib/json/rfc_suite	5.5
+slow	lib/json/update	4.6
+slow	lib/jsonrpc/jsonrpc	4.2
+slow	lib/language/haskell/coreruntime	68.4
+slow	lib/language/haskell/coreunits	4.9
+slow	lib/language/haskell/hsiface	6.5
+slow	lib/logic/@bomb-bound	11.2
+slow	lib/logic/@examples	48.5
+slow	lib/logic/bench	12.2
+slow	lib/logic/fol_modal_test	6.5
+slow	lib/logic/groebner_test	8.2
+slow	lib/logic/ho_mixfix_test	5.2
+slow	lib/logic/props	10.5
+slow	lib/logic/rewrite_completion_test	10.5
+slow	lib/logic/sat_test	6.1
+slow	lib/logic/security	9.8
+slow	lib/logic/signature_term_test	4.8
+slow	lib/logic/theories_export_test	10.8
+slow	lib/logic/unify_order_test	5.4
+slow	lib/logic/universal_algebra_test	5.0
+slow	lib/lsp/@examples	7.5
+slow	lib/lsp/protocol	4.8
+slow	lib/markdown/@bomb-bound	12.9
+slow	lib/markdown/@examples	4.3
+slow	lib/markdown/@stream-bound	33.6
+slow	lib/markdown/bench	11.7
+slow	lib/markdown/combinators	10.0
+slow	lib/markdown/emit	8.9
+slow	lib/markdown/extensions	11.0
+slow	lib/markdown/gfm	5.4
+slow	lib/markdown/gfm_figures	61.8
+slow	lib/markdown/props	11.9
+slow	lib/markdown/spec	6.1
+slow	lib/markdown/update	10.7
+slow	lib/math/@examples	14.0
+slow	lib/math/complex_special	4.4
+slow	lib/math/diff_scipy	18.1
+slow	lib/math/dist_stats	5.7
+slow	lib/math/linalg_spline	6.0
+slow	lib/math/nist_strd	4.9
+slow	lib/math/ode	5.5
+slow	lib/math/optimize	4.5
+slow	lib/math/props	7.0
+slow	lib/opentype/@examples	17.7
+slow	lib/opentype/author	9.5
+slow	lib/opentype/cff	8.1
+slow	lib/opentype/diff_oracles	12.8
+slow	lib/opentype/glyf	7.7
+slow	lib/opentype/layout	7.8
+slow	lib/opentype/metrics_cmap	6.7
+slow	lib/opentype/props	8.4
+slow	lib/opentype/security	8.1
+slow	lib/opentype/sfnt_ttc	7.8
+slow	lib/opentype/subset	7.4
+slow	lib/pdf/@bomb-bound	16.7
+slow	lib/pdf/@examples	77.2
+slow	lib/pdf/bench	22.7
+slow	lib/pdf/content	6.0
+slow	lib/pdf/cos	4.6
+slow	lib/pdf/diff_oracles	27.2
+slow	lib/pdf/document	17.3
+slow	lib/pdf/edit	15.2
+slow	lib/pdf/filters	6.9
+slow	lib/pdf/fonts	15.9
+slow	lib/pdf/images	14.3
+slow	lib/pdf/pdf_draw	29.4
+slow	lib/pdf/props	19.4
+slow	lib/pdf/security	16.5
+slow	lib/pdf/validate	18.2
+slow	lib/pdf/xref_objstm	18.1
+slow	lib/plot/@bomb-bound	36.1
+slow	lib/plot/@examples	44.8
+slow	lib/plot/bench	34.5
+slow	lib/plot/contours_stream_ode	16.3
+slow	lib/plot/diff_matplotlib	27.6
+slow	lib/plot/plot3d	18.3
+slow	lib/plot/plot_calendar	23.9
+slow	lib/plot/plot_stat_facets	16.9
+slow	lib/plot/props	16.2
+slow	lib/plot/samplers_math	17.9
+slow	lib/plot/scales_ticks	6.0
+slow	lib/plot/security	19.2
+slow	lib/plot/stats_plots	17.4
+slow	lib/png/@examples	8.5
+slow	lib/png/adam7	9.1
+slow	lib/png/apng	9.6
+slow	lib/png/bitdepths	9.5
+slow	lib/png/chunks	8.8
+slow	lib/png/diff_oracles	13.7
+slow	lib/png/filters	8.7
+slow	lib/png/png3_hdr	11.6
+slow	lib/png/props	10.2
+slow	lib/png/security	9.8
+slow	lib/property-instances	10.0
+slow	lib/property-mutants	8.5
+slow	lib/rational/props	7.1
+slow	lib/rational/rational	4.4
+slow	lib/realinf/@bomb-bound	330.1
+slow	lib/realinf/@examples	33.5
+slow	lib/realinf/balls_const	32.0
+slow	lib/realinf/bench	10.4
+slow	lib/realinf/elem_series	12.5
+slow	lib/realinf/linalg_calc	40.8
+slow	lib/realinf/mag_bigfloat	4.8
+slow	lib/realinf/props	17.2
+slow	lib/realinf/realinf_complexinf	26.4
+slow	lib/realinf/regressions	12.1
+slow	lib/realinf/regressions_layer12	9.8
+slow	lib/realinf/security	330.7
+slow	lib/realinf/special_part1	11.8
+slow	lib/realinf/special_part2	34.8
+slow	lib/realinf/special_part3	13.4
+slow	lib/runner-props	5.8
+slow	lib/sgml/@bomb-bound	9.7
+slow	lib/sgml/@examples	61.1
+slow	lib/sgml/@stream-bound	46.0
+slow	lib/sgml/bench	10.0
+slow	lib/sgml/combinators	11.5
+slow	lib/sgml/decl_dtd_suite	11.5
+slow	lib/sgml/features_suite	10.7
+slow	lib/sgml/props	11.8
+slow	lib/sgml/update_suite	10.2
+slow	lib/sgml/websgml_suite	10.7
+slow	lib/simplex/simplex	4.2
+slow	lib/sqlite/@bomb-bound	54.0
+slow	lib/sqlite/@examples	26.0
+slow	lib/sqlite/api	30.9
+slow	lib/sqlite/bench	27.8
+slow	lib/sqlite/btree	25.2
+slow	lib/sqlite/builtins	28.2
+slow	lib/sqlite/ddl_expr	28.8
+slow	lib/sqlite/dml_fk_triggers	47.6
+slow	lib/sqlite/format	5.0
+slow	lib/sqlite/fts5	26.7
+slow	lib/sqlite/pager	6.3
+slow	lib/sqlite/planner	24.7
+slow	lib/sqlite/rtree	58.2
+slow	lib/sqlite/sim_faults	42.5
+slow	lib/sqlite/sql_parser	6.7
+slow	lib/sqlite/vfs	6.6
+slow	lib/sqlite/vtab	32.0
+slow	lib/sqlite/wal	10.8
+slow	lib/sqlite/wal_regressions	24.8
+slow	lib/sqlite/window_cte	24.7
+slow	lib/svg/@examples	81.9
+slow	lib/svg/bounds	14.5
+slow	lib/svg/build	16.2
+slow	lib/svg/diff_oracles	39.2
+slow	lib/svg/dom	13.1
+slow	lib/svg/edit	20.8
+slow	lib/svg/path	6.0
+slow	lib/svg/props	23.8
+slow	lib/svg/sanitize	18.8
+slow	lib/svg/static_export	36.4
+slow	lib/svg/style	8.2
+slow	lib/svg/svg_draw	32.1
+slow	lib/svg/svgz	13.9
+slow	lib/svg/validate	12.2
+slow	lib/terminal/@examples	11.3
+slow	lib/terminal/ahead	7.8
+slow	lib/terminal/edit	7.6
+slow	lib/terminal/probe	5.2
+slow	lib/terminal/prompt	7.4
+slow	lib/terminal/readkey	7.8
+slow	lib/test-property-examples	7.9
+slow	lib/test-runner-examples	11.3
+slow	lib/test-unit-examples	9.2
+slow	lib/tiff/@examples	13.6
+slow	lib/tiff/bigtiff	11.1
+slow	lib/tiff/compressions	12.2
+slow	lib/tiff/diff_oracles	16.8
+slow	lib/tiff/ifd	12.5
+slow	lib/tiff/multipage	13.1
+slow	lib/tiff/photometrics	14.5
+slow	lib/tiff/props	14.5
+slow	lib/tiff/security	13.4
+slow	lib/tiff/strips_tiles	13.6
+slow	lib/toml/@bomb-bound	4.4
+slow	lib/toml/@examples	17.7
+slow	lib/toml/@stream-bound	9.6
+slow	lib/toml/bench	6.0
+slow	lib/toml/combinators	6.2
+slow	lib/toml/json_bridge	4.8
+slow	lib/toml/props	7.4
+slow	lib/toml/spec	5.9
+slow	lib/toml/update	7.1
+slow	lib/toy	5.8
+slow	lib/unicode/@examples	10.1
+slow	lib/unicode/case_fold	9.2
+slow	lib/unicode/code_point	8.5
+slow	lib/unicode/identifier	5.0
+slow	lib/unicode/normalize	10.2
+slow	lib/unicode/security	10.4
+slow	lib/unicode/utf8	4.1
+slow	lib/uri/props	5.1
+slow	lib/uri/suite	4.1
+slow	lib/xdm/@examples	19.0
+slow	lib/xdm/collections	6.3
+slow	lib/xdm/props	7.1
+slow	lib/xdm/serialize	9.4
+slow	lib/xdm/tree	8.0
+slow	lib/xinclude/@examples	5.8
+slow	lib/xinclude/suite	6.7
+slow	lib/xlink/@examples	4.9
+slow	lib/xlink/suite	6.6
+slow	lib/xml/@examples	24.3
+slow	lib/xml/@stream-bound	10.9
+slow	lib/xml/combinators	6.2
+slow	lib/xml/conformance	5.6
+slow	lib/xml/cursor	5.8
+slow	lib/xml/diff_expat	5.5
+slow	lib/xml/dtd	5.1
+slow	lib/xml/fxp_diff	5.6
+slow	lib/xml/infoset	5.0
+slow	lib/xml/namespaces	5.2
+slow	lib/xml/print	5.2
+slow	lib/xml/props	6.0
+slow	lib/xml/security	5.9
+slow	lib/xml/stream	5.7
+slow	lib/xpath/@examples	21.3
+slow	lib/xpath/axes	13.4
+slow	lib/xpath/fo	15.0
+slow	lib/xpath/hof	13.8
+slow	lib/xpath/json_maps	14.5
+slow	lib/xpath/parser	13.2
+slow	lib/xpath/props	19.4
+slow	lib/xproc/@examples	32.0
+slow	lib/xproc/compound	37.8
+slow	lib/xproc/core	31.9
+slow	lib/xproc/security	30.0
+slow	lib/xproc/steps	32.0
+slow	lib/xquery/@examples	28.0
+slow	lib/xquery/constructors	23.0
+slow	lib/xquery/flwor	19.6
+slow	lib/xquery/fulltext	21.9
+slow	lib/xquery/modules	21.7
+slow	lib/xquery/props	40.7
+slow	lib/xquery/update	22.6
+slow	lib/xquery/xqueryx	21.3
+slow	lib/xsd/@examples	15.3
+slow	lib/xsd/assertions	18.5
+slow	lib/xsd/facets	16.6
+slow	lib/xsd/psvi	16.4
+slow	lib/xsd/structures	17.1
+slow	lib/xsd/upa	19.1
+slow	lib/xslt/@examples	22.8
+slow	lib/xslt/@stream-bound	83.8
+slow	lib/xslt/accumulators	39.8
+slow	lib/xslt/grouping	34.4
+slow	lib/xslt/iterate	32.5
+slow	lib/xslt/json	30.7
+slow	lib/xslt/packages	37.2
+slow	lib/xslt/props	36.9
+slow	lib/xslt/schema_aware	28.7
+slow	lib/xslt/streaming	24.5
+slow	lib/xslt/templates	29.4
+slow	lib/yaml/@bomb-bound	7.1
+slow	lib/yaml/@examples	31.6
+slow	lib/yaml/@stream-bound	30.0
+slow	lib/yaml/bench	8.9
+slow	lib/yaml/combinators	8.8
+slow	lib/yaml/encoding	7.8
+slow	lib/yaml/json_superset	9.4
+slow	lib/yaml/props	9.5
+slow	lib/yaml/schemas	8.4
+slow	lib/yaml/spec	8.4
+slow	lib/yaml/update	8.4
+slow	limits/native	14.2
+slow	limits/register	6.7
+slow	limits/stack	7.0
+slow	low-level/compiler-api	133.7
+slow	low-level/identity	76.2
+slow	low-level/library-exports	23.1
+slow	low-level/library-model	212.3
+slow	low-level/migrate	11.4
+slow	low-level/namespaces	77.3
+slow	low-level/plan-round-trip	58.8
+slow	low-level/virtual-libraries	240.3
+slow	make/check-docs-generated	31.6
+slow	make/test-compiler-state	20.6
+slow	make/test-lsp-bench	11.5
+slow	make/test-lsp-oracle-focus	901.6
+slow	make/test-lsp-oracle-store	932.9
+slow	make/test-lsp-oracle-walk	927.6
+slow	make/test-lsp-protocol	411.5
+slow	make/test-lsp-scale	179.8
+slow	native/code/bootstrap	114.0
+slow	native/code/counts/rt.size_escape	11.5
+slow	native/code/debug/compiler	35.3
+slow	native/code/dwarf/compiler	7.8
+slow	native/launcher/faults	4.4
+slow	native/opt/disasm/basis/mono.int	1.5
+slow	native/opt/disasm/basis/mono.int16	1.4
+slow	native/opt/disasm/basis/mono.int32	1.3
+slow	native/opt/disasm/basis/mono.int64	1.3
+slow	native/opt/disasm/basis/mono.int8	1.3
+slow	native/opt/disasm/basis/mono.largeint	1.2
+slow	native/opt/disasm/basis/mono.largereal	1.4
+slow	native/opt/disasm/basis/mono.largeword	1.3
+slow	native/opt/disasm/basis/mono.real	1.4
+slow	native/opt/disasm/basis/mono.real32	1.4
+slow	native/opt/disasm/basis/mono.real64	1.3
+slow	native/opt/disasm/basis/mono.widechar	1.3
+slow	native/opt/disasm/basis/mono.word	1.2
+slow	native/opt/disasm/basis/mono.word16	1.3
+slow	native/opt/disasm/basis/mono.word32	1.3
+slow	native/opt/disasm/basis/mono.word64	1.1
+slow	native/opt/disasm/compiler	7.0
+slow	native/opt/disasm/extra-programs	0.4
+slow	native/opt/images	4.3
+slow	overloading/cache	7.4
+slow	pl/abi/support-abi	47.2
+slow	pl/ext/ext_chr	59.6
+slow	pl/ext/ext_clp	102.2
+slow	pl/ext/ext_delimited_attvar	50.2
+slow	pl/ext/ext_quintus_swi7	60.4
+slow	pl/ext/ext_tabling	58.4
+slow	pl/iso/conformance	110.5
+slow	pl/repl/emulator	4.0
+slow	pl/repl/pty	4.6
+slow	pl/repl/transcript	23.1
+slow	pl/unit/compile	13.3
+slow	pl/unit/driver	24.3
+slow	pl/unit/modules_expand	6.8
+slow	pl/unit/runtime	14.3
+slow	pl/unit/syntax	4.8
+slow	pl/unit/wam	8.0
+slow	pl/unit/wam_session	15.8
+slow	platform/faults	6.4
+slow	positions/examples/image/inspect_convert	6.3
+slow	positions/examples/json/query_and_canonicalize	4.4
+slow	positions/examples/json/tsconfig_updater	4.2
+slow	positions/examples/pdf/merge_stamp_incremental	8.6
+slow	positions/examples/pdf/typeset_report	9.5
+slow	positions/examples/svg/chart	11.3
+slow	positions/examples/svg/compose	6.6
+slow	positions/examples/svg/diagram	11.2
+slow	positions/examples/svg/optimize	9.8
+slow	positions/examples/tiff/multipage_archive	4.9
+slow	positions/examples/xml/feed	6.1
+slow	positions/examples/xml/lint	4.7
+slow	positions/examples/xml/outline	5.8
+slow	positions/examples/xml/svg	5.7
+slow	positions/examples/xpath/query	10.1
+slow	positions/examples/xproc/publish	17.1
+slow	positions/examples/xquery/report	13.6
+slow	positions/examples/xsd/validate	10.3
+slow	positions/examples/xslt/stream_transform	14.5
+slow	register/@bootstrap	188.2
+slow	repl-protocol/@faults	10.4
+slow	repl/all	77.0
+slow	repl/default	15.5
+slow	repl/off	12.6
+slow	repl/tier2	86.2
+slow	reproducible/@compare	1.0
+slow	reproducible/units-cold	9.4
+slow	reproducible/units-cold-j	6.1
+slow	reproducible/units-copy	21.5
+slow	reproducible/units-nocache	26.4
+slow	reproducible/units-warm	4.6
+slow	reproducible/units-warm-j	2.5
+slow	reproducible/whole-cold	29.3
+slow	reproducible/whole-copy	12.4
+slow	reproducible/whole-nocache	44.7
+slow	reproducible/whole-warm	26.2
+slow	reproducible/whole-warm-j	14.7
+slow	runner/matrix-controller-faults	4.6
+slow	scale/args/O0lint2	4.8
+slow	scale/args/lint2	5.2
+slow	scale/args/lsp	8.4
+slow	scale/args/repl	13.1
+slow	scale/args/smoke	6.3
+slow	scale/args/units	4.7
+slow	scale/eq/repl	4.0
+slow	scale/eq/smoke	4.4
+slow	scale/eqargs/lsp	4.7
+slow	scale/eqargs/repl	14.9
+slow	scale/eqargs/smoke	4.8
+slow	scale/fn/lsp	5.8
+slow	scale/fn/repl	4.7
+slow	scale/fn/smoke	4.6
+slow	scale/hs-case/O1	33.7
+slow	scale/hs-eq/O1	41.3
+slow	scale/hs-eq/O2	23.3
+slow	scale/hs-fn/O1	35.5
+slow	scale/hs-record/O1	5.7
+slow	scale/hs-record/O2	5.9
+slow	scale/list/repl	4.5
+slow	scale/list/smoke	5.4
+slow	scale/missing/lsp	5.0
+slow	scale/missing/repl	4.5
+slow	scale/mixed/lsp	6.8
+slow	scale/mixed/repl	7.9
+slow	scale/mixed/smoke	5.5
+slow	scale/ofint/lsp	7.7
+slow	scale/ofint/smoke	4.3
+slow	scale/ofstring/O0lint2	4.2
+slow	scale/ofstring/lint2	5.7
+slow	scale/ofstring/lsp	6.4
+slow	scale/ofstring/repl	5.8
+slow	scale/ofstring/smoke	4.5
+slow	scale/ofstring/units	4.1
+slow	scale/pair/lsp	5.4
+slow	scale/pair/repl	5.2
+slow	scale/pair/smoke	4.0
+slow	scale/sig/lsp	9.8
+slow	scale/sig/smoke	7.3
+slow	scale/sigopen/lint2	4.5
+slow	scale/sigopen/lsp	9.5
+slow	scale/sigopen/repl	13.8
+slow	scale/sigopen/smoke	7.1
+slow	scale/sigopen/units	4.1
+slow	scale/sparse/lsp	4.0
+slow	scale/sparse/smoke	5.2
+slow	scale/tags	13.6
+slow	scale/wildfirst/O0lint2	4.8
+slow	scale/wildfirst/lint2	4.1
+slow	scale/wildfirst/lsp	7.8
+slow	scale/wildfirst/repl	4.5
+slow	scale/wildfirst/smoke	5.3
+slow	scenarios/buildfile/preprocess-up-to-date	6.6
+slow	scenarios/buildfile/selection-by-uses	9.1
+slow	scenarios/buildfile/stale-index	18.0
+slow	scenarios/buildfile/virtual-table-plugin	10.9
+slow	scenarios/buildfile/virtual-table-whole	7.2
+slow	scenarios/deps/wellformed-rune	12.0
+slow	scenarios/dist/frozen	101.3
+slow	scenarios/dist/rhc	24.1
+slow	scenarios/dist/rscheme	141.2
+slow	scenarios/dynamic/abstract-reload	7.3
+slow	scenarios/dynamic/functor-link	8.2
+slow	scenarios/dynamic/functor-link-jit	7.5
+slow	scenarios/dynamic/functor-param-mismatch	7.6
+slow	scenarios/dynamic/functor-reload	13.4
+slow	scenarios/dynamic/functor-result-mismatch	7.6
+slow	scenarios/dynamic/functor-structure-mismatch	6.9
+slow	scenarios/dynamic/link	10.9
+slow	scenarios/dynamic/link-jit	7.7
+slow	scenarios/dynamic/mismatch	10.2
+slow	scenarios/dynamic/nested	7.5
+slow	scenarios/dynamic/plugin	5.6
+slow	scenarios/dynamic/reload	13.2
+slow	scenarios/dynamic/reload-jit	14.3
+slow	scenarios/dynamic/shared-types	12.8
+slow	scenarios/dynamic/spelling	14.0
+slow	scenarios/install/rbc	28.6
+slow	scenarios/units/across/loaded/registers	0.0
+slow	scenarios/units/across/loaded/stack	0.0
+slow	scenarios/units/across/units/registers	0.6
+slow	scenarios/units/across/units/stack	0.6
+slow	scenarios/units/across/warm/registers	0.5
+slow	scenarios/units/across/warm/stack	0.5
+slow	scenarios/units/across/whole/registers	1.1
+slow	scenarios/units/across/whole/stack	0.9
+slow	scenarios/units/errors/units/registers	0.2
+slow	scenarios/units/errors/units/stack	0.2
+slow	scenarios/units/errors/whole/registers	0.2
+slow	scenarios/units/errors/whole/stack	0.2
+slow	scenarios/units/flex/units/registers	0.3
+slow	scenarios/units/flex/units/stack	0.3
+slow	scenarios/units/flex/whole/registers	0.3
+slow	scenarios/units/flex/whole/stack	0.3
+slow	scenarios/units/functor-earlier/loaded/registers	0.1
+slow	scenarios/units/functor-earlier/loaded/stack	0.0
+slow	scenarios/units/functor-earlier/units/registers	1.1
+slow	scenarios/units/functor-earlier/units/stack	1.1
+slow	scenarios/units/functor-earlier/warm/registers	0.5
+slow	scenarios/units/functor-earlier/warm/stack	0.3
+slow	scenarios/units/functor-earlier/whole/registers	1.1
+slow	scenarios/units/functor-earlier/whole/stack	1.1
+slow	scenarios/units/loader/registers/cut-short	0.0
+slow	scenarios/units/loader/registers/inventory	0.0
+slow	scenarios/units/loader/registers/not-a-unit	0.0
+slow	scenarios/units/loader/registers/not-loaded	0.0
+slow	scenarios/units/loader/registers/other-compile	0.0
+slow	scenarios/units/loader/registers/other-set	0.0
+slow	scenarios/units/loader/registers/restored	0.0
+slow	scenarios/units/loader/registers/saved	0.0
+slow	scenarios/units/loader/registers/shadowed	0.0
+slow	scenarios/units/loader/registers/twice	0.0
+slow	scenarios/units/loader/stack/cut-short	0.0
+slow	scenarios/units/loader/stack/inventory	0.0
+slow	scenarios/units/loader/stack/not-a-unit	0.0
+slow	scenarios/units/loader/stack/not-loaded	0.0
+slow	scenarios/units/loader/stack/other-compile	0.0
+slow	scenarios/units/loader/stack/other-set	0.1
+slow	scenarios/units/loader/stack/restored	0.0
+slow	scenarios/units/loader/stack/saved	0.0
+slow	scenarios/units/loader/stack/shadowed	0.0
+slow	scenarios/units/loader/stack/twice	0.0
+slow	scenarios/units/prepare	12.6
+slow	scenarios/units/repeated/loaded/registers	0.0
+slow	scenarios/units/repeated/loaded/stack	0.0
+slow	scenarios/units/repeated/units/registers	0.6
+slow	scenarios/units/repeated/units/stack	0.4
+slow	scenarios/units/repeated/warm/registers	0.4
+slow	scenarios/units/repeated/warm/stack	0.3
+slow	scenarios/units/repeated/whole/registers	0.8
+slow	scenarios/units/repeated/whole/stack	0.7
+slow	scenarios/units/twice/loaded/registers	0.0
+slow	scenarios/units/twice/loaded/stack	0.0
+slow	scenarios/units/twice/units/registers	0.3
+slow	scenarios/units/twice/units/stack	0.4
+slow	scenarios/units/twice/warm/registers	0.4
+slow	scenarios/units/twice/warm/stack	0.4
+slow	scenarios/units/twice/whole/registers	0.7
+slow	scenarios/units/twice/whole/stack	0.6
+slow	scm/abi/support-abi	28.1
+slow	scm/ieee/core_forms	40.7
+slow	scm/ieee/data_types	52.3
+slow	scm/ieee/io_and_syntax	78.5
+slow	scm/ieee/numeric_tower	45.4
+slow	scm/ieee/rejections	9.2
+slow	scm/oracles/smoke/chibi	5.9
+slow	scm/oracles/smoke/required	16.4
+slow	scm/r4rs/core_and_data	42.2
+slow	scm/r4rs/io_interp	57.8
+slow	scm/r4rs/macros_ext	43.0
+slow	scm/r4rs/r4rstest	134.5
+slow	scm/r5rs/control_eval_r5rs	63.6
+slow	scm/r5rs/core_r5rs	63.0
+slow	scm/r5rs/diff_legacy	87.1
+slow	scm/r5rs/differential	8.2
+slow	scm/r5rs/io_interp	67.7
+slow	scm/r5rs/macros_r5rs	37.4
+slow	scm/r5rs/r5rstest	115.6
+slow	scm/r5rs/rejections	17.6
+slow	scm/r6rs/core	4.9
+slow	scm/r6rs/data	154.0
+slow	scm/r6rs/differential	476.5
+slow	scm/r6rs/io	107.6
+slow	scm/r6rs/num_bv_uni	117.3
+slow	scm/r6rs/plt_larceny_r6rs	501.2
+slow	scm/r6rs/rejections	197.5
+slow	scm/r6rs/vm_equiv_data	4.8
+slow	scm/r6rs/vm_equiv_io	4.7
+slow	scm/r6rs/vm_equiv_num_bv_uni	4.8
+slow	scm/r7rs/core	29.2
+slow	scm/r7rs/differential	197.0
+slow	scm/r7rs/differential-chibi	30.4
+slow	scm/r7rs/libs	373.5
+slow	scm/r7rs/r7rs_tests	304.6
+slow	scm/r7rs/rejections	156.8
+slow	scm/repl/emulator	5.0
+slow	scm/repl/pty	6.4
+slow	scm/repl/transcript	25.6
+slow	scm/srfi/differential	263.2
+slow	scm/srfi/differential-chibi	260.4
+slow	scm/srfi/gating	232.8
+slow	scm/srfi/r6rs	785.6
+slow	scm/srfi/r7rs	345.1
+slow	scm/unit/core	5.2
+slow	scm/unit/driver	371.2
+slow	scm/unit/eval_layer	54.9
+slow	scm/unit/expand	21.4
+slow	scm/unit/library_r6rs	126.8
+slow	scm/unit/library_r7rs	19.4
+slow	scm/unit/runtime	5.3
+slow	scm/unit/store	674.4
+slow	scm/unit/syntax	5.0
+slow	sizes/native	6.7
+slow	sizes/register	6.6
+slow	sizes/stack	4.1
+slow	tags/native	15.7
+slow	tags/register	11.6
+slow	tags/stack	11.5
+slow	terminal/edit-complete	0.1
+slow	terminal/edit-keys	0.1
+slow	terminal/edit-lines	0.1
+slow	terminal/edit-resize-input	0.1
+slow	terminal/faults	0.5
+slow	terminal/prepare	12.3
+slow	terminal/races	2.1
+slow	terminal/repl-ahead	0.4
+slow	terminal/repl-basic	0.4
+slow	terminal/repl-colours	0.6
+slow	terminal/repl-commands	0.4
+slow	terminal/repl-continue	0.4
+slow	terminal/repl-debug	1.2
+slow	terminal/repl-edit	0.5
+slow	terminal/repl-errors	0.4
+slow	terminal/repl-interrupt	0.9
+slow	terminal/repl-marks	0.4
+slow	terminal/repl-prompt	0.4
+slow	terminal/repl-quiet	0.5
+slow	terminal/repl-vi	0.5
+slow	terminal/rune-diagnostics	0.3
+slow	terminal/runner-display	0.3
+slow	terminal/term-keys	0.1
+slow	terminal/term-resize	0.1
+slow	terminal/term-restore	0.1
+slow	thunks/barrier	12.4
+slow	thunks/caf	58.7
+slow	thunks/cafcycle	17.4
+slow	thunks/cafnary	10.2
+slow	thunks/cast	7.0
+slow	thunks/castin	8.2
+slow	thunks/chain	17.2
+slow	thunks/image	7.3
+slow	thunks/k_nested	208.5
+slow	thunks/k_outlive	109.7
+slow	thunks/k_outlive_int	93.4
+slow	thunks/k_outlive_raise	94.8
+slow	thunks/k_outlive_three	60.4
+slow	thunks/knot	9.5
+slow	thunks/last	10.4
+slow	thunks/leak	10.0
+slow	thunks/loopcatch	8.6
+slow	thunks/nullary_make	8.3
+slow	thunks/outlive_nullary	52.1
+slow	thunks/overtail	7.9
+slow	thunks/reenter	6.7
+slow	thunks/results	8.3
+slow	thunks/share	7.5
+slow	thunks/tailchain	7.5
+# fault PATH CPU IDS: a test of check that failed in the catalogued faults IDS
+fault	basis/rune-opt/mono.int32	14.4	G09
+fault	bootstrap/stack	49.6	T03
+fault	budgets/register/bootstrap	18.4	G06,G12
+fault	budgets/register/compile-expo	0.2	G17,G21
+fault	budgets/register/compile-funapp	2.2	G21
+fault	budgets/register/compile-funapp-unitswhole	7.0	G30
+fault	budgets/register/compile-funnest-unitswhole	48.9	G30
+fault	budgets/register/compile-funnest1	0.9	G21,G30
+fault	budgets/register/compile-funnest1-unitswhole	1.4	G30
+fault	budgets/register/compile-hello	0.2	G21
+fault	budgets/register/fib	0.4	G46
+fault	budgets/register/real_nbody	0.5	G46
+fault	budgets/register/runedoc-ir	0.2	G21
+fault	budgets/register/runedoc-page	0.3	G21
+fault	budgets/register/tak	0.5	G46
+fault	budgets/register/word_bits	0.5	G46
+fault	budgets/stack/bootstrap	50.9	G06,G12,G20
+fault	budgets/stack/compile-hello	0.1	G21
+fault	budgets/stack/fib	0.4	G46
+fault	budgets/stack/real_nbody	0.6	G46
+fault	budgets/stack/runedoc-ir	0.6	G21
+fault	budgets/stack/runedoc-page	0.7	G21
+fault	budgets/stack/tak	0.5	G46
+fault	budgets/stack/word_bits	0.6	G46
+fault	compiler-mutants/prepare	1.7	G14,G27
+fault	compiler/lint-rules	6.0	G11,G37
+fault	compiler/mid-client	12.8	G37
+fault	compiler/pass-names	2.3	G37
+fault	compiler/stack	13.8	G13
+fault	doc/annot.lib	0.7	C07
+fault	doc/elab.lib	0.5	C07
+fault	doc/laws.lib	3.1	C07
+fault	doc/notes.lib	0.6	C07
+fault	doc/onbasis.lib	1.5	C07
+fault	heap/replay/compile-sigs/validate	51.8	G18
+fault	hs-rhc-corpus/vendored-ghc-legacy	17.5	G32
+fault	hs-rhc-corpus/vendored-jhc	11.8	G32
+fault	hs/accept/cls.class.basic	0.6	G32
+fault	hs/accept/cls.class.super.multiple	0.6	G32
+fault	hs/accept/cls.derive.basic	0.5	G32
+fault	hs/accept/cls.derive.library	0.5	G32
+fault	hs/accept/cls.inst.basic	0.6	G32
+fault	hs/accept/cls.inst.body.ambiguous	0.6	G32
+fault	hs/accept/cls.inst.form.con	0.5	G32
+fault	hs/accept/dec.bind.both.top	0.5	G32
+fault	hs/accept/dec.bind.patvsfun	0.6	G32
+fault	hs/accept/dec.ctx.hnf	0.5	G32
+fault	hs/accept/dec.data.basic	0.6	G32
+fault	hs/accept/dec.data.deriving.optional	0.5	G32
+fault	hs/accept/dec.dep.hm	0.5	G32
+fault	hs/accept/dec.dep.sig.polyrec	0.5	G32
+fault	hs/accept/dec.fix.integer.form	0.4	G32
+fault	hs/accept/dec.fix.range.zero	0.4	G32
+fault	hs/accept/dec.fun.lhs.prec	0.4	G32
+fault	hs/accept/dec.gen.basic	0.5	G32
+fault	hs/accept/dec.mono.env	0.4	G32
+fault	hs/accept/dec.newtype.basic	0.4	G32
+fault	hs/accept/dec.scope.decls.top	0.6	G32
+fault	hs/accept/dec.sig.basic	0.4	G32
+fault	hs/accept/dec.sig.polyrec	0.5	G32
+fault	hs/accept/dec.strict.varsym	0.5	G32
+fault	hs/accept/dec.type.basic	0.5	G32
+fault	hs/accept/def.ambig.annot	0.6	G32
+fault	hs/accept/def.decl.form_one	0.5	G32
+fault	hs/accept/def.decl.form_two	0.5	G32
+fault	hs/accept/der.deriving.qualified	0.5	G32
+fault	hs/accept/der.form.generated_classes	0.6	G32
+fault	hs/accept/der.tree.fixity	0.6	G32
+fault	hs/accept/exp.case.note.letsig	0.4	G32
+fault	hs/accept/exp.case.type.result	0.5	G32
+fault	hs/accept/exp.case.where.scope	0.5	G32
+fault	hs/accept/exp.comp.poly.let	0.4	G32
+fault	hs/accept/exp.do.let.in	0.5	G32
+fault	hs/accept/exp.do.poly	0.4	G32
+fault	hs/accept/exp.err.error.type	0.3	G32
+fault	hs/accept/exp.err.undefined.type	0.4	G32
+fault	hs/accept/exp.field.manycons	0.3	G32
+fault	hs/accept/exp.if.form	0.5	G32
+fault	hs/accept/exp.if.type.result	0.5	G32
+fault	hs/accept/exp.lambda.pats	0.4	G32
+fault	hs/accept/exp.let.scope	0.4	G32
+fault	hs/accept/exp.list.type.result	0.3	G32
+fault	hs/accept/exp.neg.form_positions	0.4	G32
+fault	hs/accept/exp.prec.family_ops	0.6	G32
+fault	hs/accept/exp.sec.ex.aplusb	0.3	G32
+fault	hs/accept/exp.sec.left.form_all	0.4	G32
+fault	hs/accept/exp.sec.neg.left	0.5	G32
+fault	hs/accept/exp.sec.tighter	0.4	G32
+fault	hs/accept/exp.seq.denotes	0.4	G32
+fault	hs/accept/exp.sig.disambig	0.5	G32
+fault	hs/accept/exp.sig.specific	0.6	G32
+fault	hs/accept/exp.tuple.form	0.5	G32
+fault	hs/accept/exp.tuple.type	0.3	G32
+fault	hs/accept/exp.unit.type	0.6	G32
+fault	hs/accept/intro.ns.free	0.4	G32
+fault	hs/accept/intro.ns.six	0.5	G32
+fault	hs/accept/intro.program	0.4	G32
+fault	hs/accept/intro.typesystem	0.4	G32
+fault	hs/accept/io.filepath	0.6	G32
+fault	hs/accept/kind.dep.groups	0.5	G32
+fault	hs/accept/lay.angle.comment	0.4	G32
+fault	hs/accept/lay.angle.stringgap	0.4	G32
+fault	hs/accept/lay.brace.after.keyword	0.4	G32
+fault	hs/accept/lay.brace.eof	0.4	G32
+fault	hs/accept/lay.col.newlinechars	0.4	G32
+fault	hs/accept/lay.col.tab	0.4	G32
+fault	hs/accept/lay.col.unicode	0.4	G32
+fault	hs/accept/lay.figure.amstack	0.4	G32
+fault	hs/accept/lay.first.brace	0.3	G32
+fault	hs/accept/lay.first.implicit	0.3	G32
+fault	hs/accept/lay.informal.empty	0.4	G32
+fault	hs/accept/lay.informal.illegal	0.4	G32
+fault	hs/accept/lay.informal.letexample	0.5	G32
+fault	hs/accept/lay.informal.manyclose	0.4	G32
+fault	hs/accept/lay.informal.nextlexeme	0.4	G32
+fault	hs/accept/lay.input.application_equations	0.4	G32
+fault	hs/accept/lay.intro.mixed	0.4	G32
+fault	hs/accept/lay.intro.optional	0.5	G32
+fault	hs/accept/lay.l.10	0.5	G32
+fault	hs/accept/lay.l.12	0.5	G32
+fault	hs/accept/lay.l.2.repeat	0.4	G32
+fault	hs/accept/lay.l.6	0.4	G32
+fault	hs/accept/lay.note3.implicit_closes	0.4	G32
+fault	hs/accept/lay.note4.allbraces	0.5	G32
+fault	hs/accept/lay.parseerror.multiline	0.4	G32
+fault	hs/accept/lay.parseerror.then	0.4	G32
+fault	hs/accept/lay.parseerror.where	0.4	G32
+fault	hs/accept/lay.semi.explicit	0.5	G32
+fault	hs/accept/lay.stack.positive_nested	0.4	G32
+fault	hs/accept/lay.stack.zero	0.3	G32
+fault	hs/accept/lex.any.def	0.4	G32
+fault	hs/accept/lex.char.form	0.4	G32
+fault	hs/accept/lex.comment.dashcolon	0.5	G32
+fault	hs/accept/lex.comment.depth	0.3	G32
+fault	hs/accept/lex.comment.line	0.4	G32
+fault	hs/accept/lex.comment.nested	0.4	G32
+fault	hs/accept/lex.digit.uni	0.3	G32
+fault	hs/accept/lex.float.digitsboth	0.4	G32
+fault	hs/accept/lex.float.incomplete	0.4	G32
+fault	hs/accept/lex.float.point	0.4	G32
+fault	hs/accept/lex.int.binary	0.4	G32
+fault	hs/accept/lex.int.incomplete.hex	0.5	G32
+fault	hs/accept/lex.int.underscore	0.5	G32
+fault	hs/accept/lex.large.title	0.5	G32
+fault	hs/accept/lex.large.upper	0.4	G32
+fault	hs/accept/lex.lexeme.qvarid_kinds	0.5	G32
+fault	hs/accept/lex.munch.cases	0.5	G32
+fault	hs/accept/lex.num.negative	0.5	G32
+fault	hs/accept/lex.num.twokinds	0.5	G32
+fault	hs/accept/lex.octit	0.4	G32
+fault	hs/accept/lex.op.colonlist	0.5	G32
+fault	hs/accept/lex.op.infix	0.4	G32
+fault	hs/accept/lex.program_mixed	0.4	G32
+fault	hs/accept/lex.qual.dashes_twotokens	0.5	G32
+fault	hs/accept/lex.qual.nospace	0.4	G32
+fault	hs/accept/lex.qual.reservedid	0.3	G32
+fault	hs/accept/lex.qual.reservedop	0.5	G32
+fault	hs/accept/lex.qual.sample.fdot	0.4	G32
+fault	hs/accept/lex.qual.sample.fdotdot	0.3	G32
+fault	hs/accept/lex.qual.sample.fdotg	0.4	G32
+fault	hs/accept/lex.qual.sample.fqual	0.3	G32
+fault	hs/accept/lex.qual.sample.fqualdot	0.5	G32
+fault	hs/accept/lex.qual.twodots	0.3	G32
+fault	hs/accept/lex.reserved.notspecial	0.4	G32
+fault	hs/accept/lex.reservedop.notbang	0.4	G32
+fault	hs/accept/lex.small.asc	0.5	G32
+fault	hs/accept/lex.small.uni	0.5	G32
+fault	hs/accept/lex.special.lparen_all	0.4	G32
+fault	hs/accept/lex.symbol.asc	0.4	G32
+fault	hs/accept/lex.symbol.notcolon	0.5	G32
+fault	hs/accept/lex.symbol.uni	0.5	G32
+fault	hs/accept/lex.varsym_reservedkin	0.4	G32
+fault	hs/accept/lex.white.newline.cr	0.4	G32
+fault	hs/accept/lex.white.newline.crlf	0.4	G32
+fault	hs/accept/lex.white.newline.ff	0.4	G32
+fault	hs/accept/lex.white.uniwhite	0.5	G32
+fault	hs/accept/lex.white.vertab	0.3	G32
+fault	hs/accept/lib.array.data.ixa_used	0.3	G32
+fault	hs/accept/lib.array.export.array_imported	0.4	G32
+fault	hs/accept/lib.char.export.isascii_imported	0.4	G32
+fault	hs/accept/lib.complex.data.realfloata_used	0.4	G32
+fault	hs/accept/lib.complex.export.complexcolonplus_imported	0.5	G32
+fault	hs/accept/lib.cputime.export.getcputime_imported	0.3	G32
+fault	hs/accept/lib.directory.export.permissionspermissionscreadablecwritablecexecuta_imported	0.4	G32
+fault	hs/accept/lib.io.export.handle_imported	0.5	G32
+fault	hs/accept/lib.ix.class.ix_minimal	0.4	G32
+fault	hs/accept/lib.ix.export.ixrangecindexcinrangecrangesize_imported	0.4	G32
+fault	hs/accept/lib.list.export.elemindex_imported	0.6	G32
+fault	hs/accept/lib.locale.export.timelocaledotdot_imported	0.4	G32
+fault	hs/accept/lib.maybe.export.isjust_imported	0.4	G32
+fault	hs/accept/lib.monad.export.monadplusmzerocmplus_imported	0.6	G32
+fault	hs/accept/lib.numeric.export.fromrat_imported	0.5	G32
+fault	hs/accept/lib.r.char.digitident_unicode	0.5	G32
+fault	hs/accept/lib.r.random.userinstance	0.6	G32
+fault	hs/accept/lib.random.export.randomgennextcsplitcgenrange_imported	0.5	G32
+fault	hs/accept/lib.ratio.data.integrala_used	0.4	G32
+fault	hs/accept/lib.ratio.export.ratio_imported	0.4	G32
+fault	hs/accept/lib.system.export.exitcodeexitsuccesscexitfailure_imported	0.5	G32
+fault	hs/accept/lib.time.export.clocktime_imported	0.6	G32
+fault	hs/accept/lit.bird.notfirst	0.5	G32
+fault	hs/accept/lit.bird.program	0.4	G32
+fault	hs/accept/lit.bird.startfile	0.5	G32
+fault	hs/accept/lit.bird.tab	0.4	G32
+fault	hs/accept/lit.latex.begin	0.3	G32
+fault	hs/accept/lit.latex.restofline	0.4	G32
+fault	hs/accept/mod.adt.data	0.4	G32
+fault	hs/accept/mod.alias.shared	0.4	G32
+fault	hs/accept/mod.clash.sig	0.4	G32
+fault	hs/accept/mod.clash.unmentioned	0.4	G32
+fault	hs/accept/mod.closure.silent	0.5	G32
+fault	hs/accept/mod.exp.class.some	0.4	G32
+fault	hs/accept/mod.exp.class.sub.anyqual	0.4	G32
+fault	hs/accept/mod.exp.cumulative	0.3	G32
+fault	hs/accept/mod.exp.empty	0.4	G32
+fault	hs/accept/mod.exp.module.alias	0.4	G32
+fault	hs/accept/mod.exp.module.set	0.5	G32
+fault	hs/accept/mod.exp.omitted.local	0.5	G32
+fault	hs/accept/mod.exp.onlycomma	0.4	G32
+fault	hs/accept/mod.exp.sub.anyqual	0.5	G32
+fault	hs/accept/mod.exp.trailing	0.5	G32
+fault	hs/accept/mod.exp.type.all	0.5	G32
+fault	hs/accept/mod.exp.type.some	0.5	G32
+fault	hs/accept/mod.header.abbrev.brace	0.4	G32
+fault	hs/accept/mod.header.abbrev.layout	0.4	G32
+fault	hs/accept/mod.imp.basic	0.4	G32
+fault	hs/accept/mod.imp.qualified.ok	0.4	G32
+fault	hs/accept/mod.imp.ring	0.4	G32
+fault	hs/accept/mod.imp.table.1_in	0.4	G32
+fault	hs/accept/mod.imp.table.7_in	0.4	G32
+fault	hs/accept/mod.import.reference	0.4	G32
+fault	hs/accept/mod.inst.myinstances	0.4	G32
+fault	hs/accept/mod.prel.implicit	0.3	G32
+fault	hs/accept/mod.qual.toplevel	0.4	G32
+fault	hs/accept/mod.recursive	0.4	G32
+fault	hs/accept/mod.shadow.example	0.4	G32
+fault	hs/accept/mod.structure.braces	0.4	G32
+fault	hs/accept/mod.structure.scope	0.4	G32
+fault	hs/accept/mod.structure.topdecls.empty	0.4	G32
+fault	hs/accept/mr.rule2.laterdecl	0.5	G32
+fault	hs/accept/mr.rule2.m1.type	0.4	G32
+fault	hs/accept/mr.simple.def.guard.sig	0.4	G32
+fault	hs/accept/pat.class.infer.int	0.5	G32
+fault	hs/accept/pat.class.infer.npk	0.4	G32
+fault	hs/accept/pat.ctx.lambda	0.4	G32
+fault	hs/accept/pat.label.arityfree	0.4	G32
+fault	hs/accept/pat.linear.wild	0.4	G32
+fault	hs/accept/prag.unknown	0.4	G32
+fault	hs/accept/pre.data.x_used	0.5	G32
+fault	hs/accept/pre.export.boolfalsectrue_imported	0.7	G32
+fault	hs/accept/pre.io.export.filepath_imported	0.4	G32
+fault	hs/accept/pre.list.export.map_imported	0.5	G32
+fault	hs/accept/pre.text.export.reads_imported	0.4	G32
+fault	hs/accept/prog.main.imported	0.4	G32
+fault	hs/accept/prog.main.type.any	0.4	G32
+fault	hs/accept/std.eq.class	0.4	G32
+fault	hs/accept/std.string.type	0.4	G32
+fault	hs/accept/syn.aexp.9_sections	0.4	G32
+fault	hs/accept/syn.body.2_imports	0.4	G32
+fault	hs/accept/syn.exp.1_tour	0.5	G32
+fault	hs/accept/syn.funlhs.3_assoc	0.4	G32
+fault	hs/accept/syn.module.1_tour	0.5	G32
+fault	hs/accept/syn.module.2_body	0.4	G32
+fault	hs/accept/syn.pat.1_tour	0.5	G32
+fault	hs/accept/syn.r.constr.btype	0.4	G32
+fault	hs/accept/syn.r.family	0.5	G32
+fault	hs/accept/syn.r.metarule	0.4	G32
+fault	hs/accept/syn.r.type.notuple1	0.4	G32
+fault	hs/accept/syn.topdecl.1_tour	0.6	G32
+fault	hs/accept/tr.do.last.nomonad	0.4	G32
+fault	hs/accept/tr.field.upd.polymorphic	0.4	G32
+fault	hs/accept/tr.let.notstatic	0.4	G32
+fault	hs/accept/tr.sig.overload	0.4	G32
+fault	hs/accept/ty.builtin.sugar.scope	0.3	G32
+fault	hs/accept/ty.class.intro	0.4	G32
+fault	hs/accept/ty.ctx.many	0.4	G32
+fault	hs/accept/ty.ctx.simple	0.4	G32
+fault	hs/accept/ty.hm	0.4	G32
+fault	hs/accept/ty.quant.forall.isvar	0.4	G32
+fault	hs/compile/register/dec.newtype.ex.nbot	1.4	G32
+fault	hs/compile/register/exp.case.shorthand	1.7	G32
+fault	hs/compile/register/exp.comp.let	2.1	G32
+fault	hs/compile/register/exp.do.fail	1.6	G32
+fault	hs/compile/register/exp.field.ex.c1	2.1	G32
+fault	hs/compile/register/exp.if.true	1.3	G32
+fault	hs/compile/register/exp.let.empty	2.2	G32
+fault	hs/compile/register/exp.list.cons.nil	2.2	G32
+fault	hs/compile/register/exp.paren	1.9	G32
+fault	hs/compile/register/exp.sig.value	3.2	G32
+fault	hs/compile/register/pat.m.data.bottom_undef	1.4	G32
+fault	hs/compile/register/pat.m.data.left	1.4	G32
+fault	hs/compile/register/pat.m.label.order	1.2	G32
+fault	hs/compile/register/pat.m.lit.string	1.7	G32
+fault	hs/compile/register/pat.m.newtype.value	1.7	G32
+fault	hs/compile/register/pat.m.npk.succeed	1.6	G32
+fault	hs/compile/register/tr.case.a	1.8	G32
+fault	hs/compile/register/tr.case.b.true	1.5	G32
+fault	hs/compile/register/tr.dec.fun.lefttoright	1.3	G32
+fault	hs/compile/register/tr.dec.fun.lefttoright_first	1.4	G32
+fault	hs/compile/register/tr.dec.fun.seq.arity	1.5	G32
+fault	hs/compile/register/tr.dec.pat.nomatch	1.6	G32
+fault	hs/compile/register/tr.do.seq	1.6	G32
+fault	hs/compile/register/tr.field.sel.missing_f2	1.4	G32
+fault	hs/compile/register/tr.lambda	1.4	G32
+fault	hs/compile/register/tr.lambda.fail_nothing	1.4	G32
+fault	hs/compile/register/tr.lambda.partial_more	1.8	G32
+fault	hs/compile/register/tr.lit.float.exact	1.6	G32
+fault	hs/compile/register/tr.lit.int	1.5	G32
+fault	hs/compile/register/tr.op.neg	1.6	G32
+fault	hs/compile/register/tr.sec.right	1.6	G32
+fault	hs/compile/register/tr.seq.from	1.4	G32
+fault	hs/compile/stack/dec.newtype.ex.nbot	2.0	G32
+fault	hs/compile/stack/exp.case.shorthand	1.6	G32
+fault	hs/compile/stack/exp.comp.let	1.9	G32
+fault	hs/compile/stack/exp.do.fail	1.6	G32
+fault	hs/compile/stack/exp.field.ex.c1	1.9	G32
+fault	hs/compile/stack/exp.if.true	1.6	G32
+fault	hs/compile/stack/exp.let.empty	1.7	G32
+fault	hs/compile/stack/exp.list.cons.nil	1.9	G32
+fault	hs/compile/stack/exp.paren	1.6	G32
+fault	hs/compile/stack/exp.sig.value	2.7	G32
+fault	hs/compile/stack/pat.m.data.bottom_undef	1.3	G32
+fault	hs/compile/stack/pat.m.data.left	1.4	G32
+fault	hs/compile/stack/pat.m.label.order	1.4	G32
+fault	hs/compile/stack/pat.m.lit.string	1.9	G32
+fault	hs/compile/stack/pat.m.newtype.value	1.6	G32
+fault	hs/compile/stack/pat.m.npk.succeed	1.8	G32
+fault	hs/compile/stack/tr.case.a	1.9	G32
+fault	hs/compile/stack/tr.case.b.true	1.8	G32
+fault	hs/compile/stack/tr.dec.fun.lefttoright	1.2	G32
+fault	hs/compile/stack/tr.dec.fun.lefttoright_first	1.6	G32
+fault	hs/compile/stack/tr.dec.fun.seq.arity	1.6	G32
+fault	hs/compile/stack/tr.dec.pat.nomatch	1.4	G32
+fault	hs/compile/stack/tr.do.seq	1.6	G32
+fault	hs/compile/stack/tr.field.sel.missing_f2	1.3	G32
+fault	hs/compile/stack/tr.lambda	1.7	G32
+fault	hs/compile/stack/tr.lambda.fail_nothing	1.4	G32
+fault	hs/compile/stack/tr.lambda.partial_more	1.9	G32
+fault	hs/compile/stack/tr.lit.float.exact	1.4	G32
+fault	hs/compile/stack/tr.lit.int	1.7	G32
+fault	hs/compile/stack/tr.op.neg	1.5	G32
+fault	hs/compile/stack/tr.sec.right	1.5	G32
+fault	hs/compile/stack/tr.seq.from	1.6	G32
+fault	hs/desugar/braces/classes	2.2	G32
+fault	hs/desugar/braces/control	2.2	G32
+fault	hs/desugar/braces/guards	1.9	G32
+fault	hs/desugar/braces/lazy	2.1	G32
+fault	hs/desugar/braces/literals	1.8	G32
+fault	hs/desugar/braces/local	1.6	G32
+fault	hs/desugar/braces/newtype	1.8	G32
+fault	hs/desugar/braces/nomatch	2.0	G32
+fault	hs/desugar/braces/order	2.2	G32
+fault	hs/desugar/braces/patterns	1.8	G32
+fault	hs/desugar/braces/poly	2.3	G32
+fault	hs/desugar/braces/records	2.1	G32
+fault	hs/desugar/braces/strict	2.1	G32
+fault	hs/desugar/parens/ops	1.9	G32
+fault	hs/desugar/report/classes	1.2	G32
+fault	hs/desugar/report/control	1.3	G32
+fault	hs/desugar/report/guards	1.1	G32
+fault	hs/desugar/report/lazy	1.2	G32
+fault	hs/desugar/report/literals	1.2	G32
+fault	hs/desugar/report/local	1.2	G32
+fault	hs/desugar/report/newtype	1.0	G32
+fault	hs/desugar/report/nomatch	1.0	G32
+fault	hs/desugar/report/order	1.1	G32
+fault	hs/desugar/report/patterns	1.1	G32
+fault	hs/desugar/report/poly	1.1	G32
+fault	hs/desugar/report/records	1.0	G32
+fault	hs/desugar/report/strict	1.0	G32
+fault	hs/desugar/sestoft/classes	1.1	G32
+fault	hs/desugar/sestoft/control	1.1	G32
+fault	hs/desugar/sestoft/guards	1.0	G32
+fault	hs/desugar/sestoft/lazy	1.0	G32
+fault	hs/desugar/sestoft/literals	1.5	G32
+fault	hs/desugar/sestoft/local	1.0	G32
+fault	hs/desugar/sestoft/newtype	1.1	G32
+fault	hs/desugar/sestoft/nomatch	1.0	G32
+fault	hs/desugar/sestoft/order	0.9	G32
+fault	hs/desugar/sestoft/patterns	1.2	G32
+fault	hs/desugar/sestoft/poly	1.3	G32
+fault	hs/desugar/sestoft/records	1.1	G32
+fault	hs/desugar/sestoft/strict	1.4	G32
+fault	hs/desugar/vm/classes	2.6	G32
+fault	hs/desugar/vm/control	2.2	G32
+fault	hs/desugar/vm/guards	1.9	G32
+fault	hs/desugar/vm/lazy	2.1	G32
+fault	hs/desugar/vm/literals	3.1	G32
+fault	hs/desugar/vm/local	2.2	G32
+fault	hs/desugar/vm/newtype	1.9	G32
+fault	hs/desugar/vm/nomatch	1.8	G32
+fault	hs/desugar/vm/order	1.9	G32
+fault	hs/desugar/vm/patterns	2.3	G32
+fault	hs/desugar/vm/poly	1.8	G32
+fault	hs/desugar/vm/records	2.3	G32
+fault	hs/desugar/vm/strict	2.0	G32
+fault	hs/hslint/dump/classes	2.3	G32
+fault	hs/hslint/dump/cycle	3.2	G32
+fault	hs/hslint/dump/defaults	2.2	G32
+fault	hs/hslint/dump/dicts	2.9	G32
+fault	hs/hslint/dump/faults	2.2	G32
+fault	hs/hslint/dump/onecontext	2.4	G32
+fault	hs/hslint/dump/restricted	2.6	G32
+fault	hs/hslint/dump/rule2	1.8	G32
+fault	hs/hslint/dump/simple	2.2	G32
+fault	hs/hslint/dump/split	2.0	G32
+fault	hs/hslint/faults	69.8	G32
+fault	hs/lang/typecheck/dec.newtype.ex.nbot	0.4	G32
+fault	hs/lang/typecheck/exp.case.shorthand	0.4	G32
+fault	hs/lang/typecheck/exp.comp.let	0.5	G32
+fault	hs/lang/typecheck/exp.do.fail	0.4	G32
+fault	hs/lang/typecheck/exp.field.ex.c1	0.4	G32
+fault	hs/lang/typecheck/exp.if.true	0.4	G32
+fault	hs/lang/typecheck/exp.let.empty	0.5	G32
+fault	hs/lang/typecheck/exp.list.cons.nil	0.4	G32
+fault	hs/lang/typecheck/exp.paren	0.4	G32
+fault	hs/lang/typecheck/exp.sig.value	0.5	G32
+fault	hs/lang/typecheck/pat.m.data.bottom_undef	0.5	G32
+fault	hs/lang/typecheck/pat.m.data.left	0.5	G32
+fault	hs/lang/typecheck/pat.m.label.order	0.6	G32
+fault	hs/lang/typecheck/pat.m.lit.string	0.5	G32
+fault	hs/lang/typecheck/pat.m.newtype.value	0.5	G32
+fault	hs/lang/typecheck/pat.m.npk.succeed	0.6	G32
+fault	hs/lang/typecheck/tr.case.a	0.6	G32
+fault	hs/lang/typecheck/tr.case.b.true	0.5	G32
+fault	hs/lang/typecheck/tr.dec.fun.lefttoright	0.6	G32
+fault	hs/lang/typecheck/tr.dec.fun.lefttoright_first	0.3	G32
+fault	hs/lang/typecheck/tr.dec.fun.seq.arity	0.3	G32
+fault	hs/lang/typecheck/tr.dec.pat.nomatch	0.5	G32
+fault	hs/lang/typecheck/tr.do.seq	0.4	G32
+fault	hs/lang/typecheck/tr.field.sel.missing_f2	0.5	G32
+fault	hs/lang/typecheck/tr.lambda	0.5	G32
+fault	hs/lang/typecheck/tr.lambda.fail_nothing	0.5	G32
+fault	hs/lang/typecheck/tr.lambda.partial_more	0.4	G32
+fault	hs/lang/typecheck/tr.lit.float.exact	0.4	G32
+fault	hs/lang/typecheck/tr.lit.int	0.5	G32
+fault	hs/lang/typecheck/tr.op.neg	0.5	G32
+fault	hs/lang/typecheck/tr.sec.right	0.6	G32
+fault	hs/lang/typecheck/tr.seq.from	0.4	G32
+fault	hs/meta/braces/exp.list.cons.nil	5.5	G32
+fault	hs/meta/braces/pat.m.newtype.value	4.7	G32
+fault	hs/meta/braces/tr.dec.pat.nomatch	3.9	G32
+fault	hs/meta/braces/tr.lambda	4.3	G32
+fault	hs/meta/braces/tr.lambda.fail_nothing	5.4	G32
+fault	hs/meta/braces/tr.sec.right	3.9	G32
+fault	hs/meta/braces/tr.seq.from	4.2	G32
+fault	hs/syntax/mutants	27.3	G51
+fault	incremental/S80	3.2	G13
+fault	incremental/S82	3.6	G13
+fault	intinf/hardening/gmp-free	4.2	G04
+fault	intinf/hardening/runtime	9.0	G04
+fault	lang/gc-low-pause-cycles/mod.dynamic.functor_none	0.0	G19
+fault	lang/gc-low-pause/mod.dynamic.functor_none	0.0	G19
+fault	lang/gc-throughput/mod.dynamic.functor_none	0.0	G19
+fault	lang/native-cycles/mod.dynamic.functor_none	0.1	G19
+fault	lang/native/mod.dynamic.functor_none	0.5	G19
+fault	lang/register-callret/mod.dynamic.functor_none	0.0	G19
+fault	lang/register-cards/mod.dynamic.functor_none	0.0	G19
+fault	lang/register-gc-low-pause-compact/mod.dynamic.functor_none	0.0	G19
+fault	lang/register-gc-low-pause-cycles/mod.dynamic.functor_none	0.0	G19
+fault	lang/register-gc-low-pause-stress/mod.dynamic.functor_none	0.0	G19
+fault	lang/register-gc-low-pause/mod.dynamic.functor_none	0.0	G19
+fault	lang/register-gc-throughput-compact/mod.dynamic.functor_none	0.0	G19
+fault	lang/register-gc-throughput/mod.dynamic.functor_none	0.0	G19
+fault	lang/register-gcbits-stress/mod.dynamic.functor_none	0.0	G19
+fault	lang/register-gcbits/mod.dynamic.functor_none	0.0	G19
+fault	lang/register-jit/mod.dynamic.functor_none	0.0	G19
+fault	lang/register-opt/mod.dynamic.functor_none	0.0	G19
+fault	lang/register-verify/mod.dynamic.functor_none	0.0	G19
+fault	lang/register/mod.dynamic.functor_none	0.0	G19
+fault	lang/test/mod.dynamic.functor_none	0.0	G19
+fault	laws-compile/MONO_ARRAY	8.7	G23
+fault	laws-compile/MONO_ARRAY2	8.1	G23
+fault	laws-compile/MONO_ARRAY_SLICE	6.9	G23
+fault	laws-compile/MONO_VECTOR	7.2	G23
+fault	laws-compile/MONO_VECTOR_SLICE	7.4	G23
+fault	laws-compile/PRIM_IO	3.9	G23
+fault	laws-compile/STRING_CVT	4.0	G23
+fault	laws-compile/SUBSTRING	3.6	G23
+fault	lib/compiler/api	33.2	G07
+fault	lib/language/haskell/hsiface	6.5	G36
+fault	lib/terminal/@examples	11.3	G04
+fault	lib/terminal/ahead	7.8	G04
+fault	lib/terminal/key	3.2	G04
+fault	lib/terminal/probe	5.2	G04
+fault	lib/terminal/prompt	7.4	G04
+fault	low-level/compiler-api	133.7	G07
+fault	make/check-docs-generated	31.6	G02,G17,T02
+fault	make/check-isa	1.4	G08
+fault	make/test-compiler-state	20.6	G09,G10,G15
+fault	native/code/bootstrap	114.0	T03
+fault	native/code/debug/mod.dynamic.functor_export	0.2	G16
+fault	native/code/debug/mod.dynamic.functor_virtual	0.2	G16
+fault	native/code/dwarf/mod.dynamic.functor_export	0.3	G16
+fault	native/code/dwarf/mod.dynamic.functor_virtual	0.3	G16
+fault	register/@call-index	1.9	G38
+fault	reproducible/@compare	1.0	G05,T03
+fault	reproducible/counts	2.7	G22
+fault	runner/host-adapter	0.5	G28,G51
+fault	runner/migration-inventory	0.4	G45
+fault	scenarios/buildfile/build-list-closure	0.1	G29
+fault	scenarios/deps/library-strict-classes	0.2	G21
+fault	scenarios/dynamic/abstract-reload	7.3	G04
+fault	scenarios/dynamic/link	10.9	G04
+fault	scenarios/dynamic/link-jit	7.7	G04
+fault	scenarios/dynamic/mismatch	10.2	G04
+fault	scenarios/dynamic/reload	13.2	G04
+fault	scenarios/dynamic/reload-jit	14.3	G04
+fault	scenarios/dynamic/shared-types	12.8	G04
+fault	terminal/prepare	12.3	G04
+fault	terminal/repl-commands	0.4	T03
+fault	terminal/repl-errors	0.4	T03
+fault	terminal/repl-prompt	0.4	T03
+fault	terminal/repl-quiet	0.5	T03
+# catch PATH CPU IDS: the cheapest test of check that killed the mutants IDS the rest does not
+catch	hs/iface/fingerprints/default	5.0	HU12
+catch	hs/simplify/budget/share	8.2	HS01
+catch	hs/simplify/run/strict_order	8.9	HW01
+catch	hs/units/holes/a-fixity	14.8	HU19
+catch	hs/units/holes/a-shadow	14.3	HU18
+catch	hs/units/holes/fresh-names	10.5	HU16
+catch	hs/units/holes/h1-name	7.3	HU01,HU03,HU24
+catch	hs/units/holes/h2-default	23.5	HU04,HU20
+catch	hs/units/holes/h5-context	10.7	HU02,HU05
+catch	hs/units/holes/h6-fixity	11.2	HU06
+catch	hs/units/holes/h7-reexport	8.3	HU07
+catch	hs/units/holes/h8-cycle	13.5	HU08
+catch	hs/units/holes/h8-group	15.6	HU11
+catch	hs/units/holes/instance-chain-refused	5.0	HU13
+catch	hs/units/holes/instance-moved	7.1	HU29
+catch	hs/units/holes/literate	16.7	HU14,HU15
+catch	hs/units/store	4.2	HU22
+catch	hs/units/verify-order	17.0	HU26,HU27,HU28
+catch	incremental/S128	7.4	A1,A2,A3,A4
+catch	incremental/S129	6.9	A5
+catch	incremental/S130	6.6	A6
+catch	incremental/S26	4.1	K3
+catch	incremental/S28	16.4	U6,C12
+catch	incremental/S55	7.0	M1,M3
+catch	incremental/S61	9.0	C6
+catch	incremental/across-project	7.8	C11,V1
+catch	incremental/blank-project	41.3	B1,Q1
+catch	incremental/flag-fuel	7.7	K4
+catch	incremental/flag-functor-budget-0	7.2	K6
+catch	incremental/store-damage	11.4	C5,C14
+catch	levels/pat.const_literals	9.8	K01
+catch	levels/rt.equality_work-limit	5.4	K02
+# pair PATH CPU: a program in a way of E3's greedy cover of the runtime
+pair	lang/register-gc-throughput/basis.intinf_arith	0.0
+pair	lang/gc-low-pause-cycles/basis.runeforeign_callbacks	0.0
+pair	lang/register-opt/exp.tuple_nested	0.0
+pair	lang/register-cards/rt.save_restore_cross	0.0
+pair	lang/register-gc-throughput-compact/basis.int64_ops	0.0
+pair	lang/gc-throughput/basis.socket_loopback	0.0
+pair	lang/register-callret/basis.intinf_packed	0.0
+pair	lang/register-gc-low-pause-compact/rt.int64_homes	0.0
+pair	lang/register-gc-low-pause-compact/rt.restore_world	0.0
+pair	lang/register-gcbits-stress/basis.netdb_lookup	0.0
+pair	lang/register-cards/basis.posix_files	0.0
+pair	lang/register-gc-throughput/basis.os.filesys_files	0.0
+pair	lang/gc-low-pause-cycles/basis.date_local_before_1970	0.0
+pair	lang/register-gc-low-pause-cycles/basis.word64_ops	0.0
+pair	lang/register-opt/rt.int64_overflow	0.0
+pair	lang/gc-low-pause-cycles/basis.real_ops	0.0
+pair	lang/register-gcbits/rt.interrupt_self	0.0
+pair	lang/register-escape-nursery0/basis.runtime	0.0
+pair	lang/register-escape-nursery0/rt.closure_apply-paths	0.0
+pair	lang/gc-low-pause/basis.posix_process	0.0
+pair	lang/register-verify/basis.runeforeign_dispose	0.0
+pair	lang/register-callret/basis.runeforeign_callbacks	0.0
+pair	lang/gc-low-pause-cycles/ty.overload.string_wide	0.0
+pair	lang/register-cards/basis.subprocess	0.0
+pair	lang/register-escape-jit/mod.functor_basic	0.0
+pair	lang/register-escape/rt.div_constant	0.1
+pair	lang/register-gcbits-stress/rt.equality_shared-dag	0.0
+pair	lang/gc-throughput/dec.fun.clauses_astra-closure-transitive	0.0
+pair	lang/register-gcbits/rt.limit_stack-once	0.0
+pair	lang/gc-throughput/rt.gc_cap-image	0.0
+pair	lang/gc-low-pause/basis.inetsock_addresses	0.0
+pair	lang/register-gc-low-pause/basis.string_ops	0.0
+pair	lang/register-gc-throughput/basis.intinf_paths	0.0
+pair	lang/gc-throughput/basis.runeforeign_variadic	0.0
+pair	lang/register-gcbits/ty.overload.literal_real32	0.0
+pair	lang/gc-throughput/basis.inet6sock	0.0
+pair	lang/register-gc-low-pause-stress/basis.posix_fork	0.0
+pair	lang/gc-low-pause/basis.intinf_packed	0.0
+pair	lang/gc-low-pause/basis.runeforeign_callbackstatus	0.0
+pair	lang/register-gc-low-pause-cycles/rt.save_restore-arguments	0.0
+pair	lang/register-gc-low-pause/basis.math_funcs	0.0
+pair	lang/gc-throughput/mod.dynamic.functor_virtual	0.0
+pair	lang/register-gcbits/rt.size_read-short	0.0
+pair	lang/gc-low-pause/basis.os.filesys_unicode	0.0
+pair	lang/gc-low-pause/basis.word64_ops	0.0
+pair	lang/gc-low-pause/basis.unix_pipes	0.0
+pair	lang/register-jit/exp.handle_raw-home	0.0
+pair	lang/register-escape-nursery0/basis.real_round	0.0
+pair	lang/register-escape-nursery0/rt.gc_cap-image	0.0
+pair	lang/register-gcbits/dec.fun.clauses_astra-function-clause-capture	0.0
+pair	lang/gc-low-pause-cycles/rt.gc_heap-limit	0.0
+pair	lang/register-gcbits/rt.gc_huge-chunks	0.1
+pair	lang/register-escape-mark/rt.save_restore	0.0
+pair	lang/gc-low-pause/basis.int64_ops	0.0
+pair	lang/register-callret/dec.fun.clauses_astra-closure-transitive	0.0
+pair	lang/register-callret/basis.array_ops	0.0
+pair	lang/register-gc-low-pause-cycles/basis.runeforeign_callbacks	0.0
+pair	lang/test/rt.closure_apply-paths	0.0
+pair	lang/register-escape-interp/rt.closure_apply-paths	0.0
+pair	lang/register-escape-nursery0/rt.size_intinf	0.0
+pair	lang/gc-throughput/ty.overload.default_int	0.0
+pair	lang/gc-low-pause/rt.equality_work-limit	0.0
+pair	lang/gc-low-pause/basis.word_ops	0.0
+pair	lang/register-gcbits-stress/ty.exhaustive_constructors-1000	0.0
+pair	lang/register-gcbits/rt.trace_reraise_O2	0.0
+pair	lang/register-escape-segfit/rt.gc_pointer-homes	0.1
+pair	lang/register-gc-throughput/basis.char_ops	0.0
+pair	lang/gc-low-pause-cycles/rt.save_interrupt	0.0
+pair	lang/register-gc-low-pause-compact/basis.timer_elapsed	0.0
+pair	lang/register-escape-nursery0/rt.size_lists	0.0
+pair	lang/register-gc-throughput-compact/basis.word_ops	0.0
+pair	lang/register-gc-low-pause-stress/basis.real_ops	0.0
+pair	lang/register-cards/basis.real_stored	0.0
+pair	lang/gc-throughput/rt.save_first	0.0
+pair	lang/register-gcbits/ty.exhaustive_constructors-1000	0.0
+pair	lang/test/ty.exhaustive_constructors-1000	0.0
+pair	lang/gc-throughput/rt.save_restore_cross	0.0
+pair	lang/register-gcbits/ty.overload.literal_wide	0.0
+pair	lang/gc-low-pause/basis.runeforeign_abi-facts	0.0
+pair	lang/register-callret/rt.save_restore_cross	0.0
+pair	lang/register-cards/rt.args_name	0.0
+pair	lang/register-jit/basis.string_ops	0.0
+pair	lang/register-escape-jit/basis.int64_ops	0.0
+pair	lang/register-gc-low-pause-cycles/basis.intinf_packed	0.0
+pair	lang/register-gc-throughput-compact/basis.real_ops	0.0
+pair	lang/gc-throughput/rt.restore_world	0.0
+pair	lang/register-gc-low-pause/lex.int64_literals	0.0
+pair	lang/register-callret/basis.vector_ops	0.0
+pair	lang/register-gc-low-pause-stress/basis.char_ops	0.0
+pair	lang/register/rt.int64_overflow	0.0
+pair	lang/register-gc-low-pause/basis.textio.files_roundtrip	0.0
+pair	lang/register-gc-low-pause-stress/basis.intinf_shift_digits	0.0
+pair	lang/register-gcbits-stress/rt.overflow_checked	0.0
+pair	lang/register-jit/rt.gc_dead-registers	0.0
+pair	lang/gc-low-pause-cycles/basis.string_ops	0.0
+pair	lang/register-escape-jit/basis.math_funcs	0.0
+pair	lang/register-escape-mark/rt.limit_heap	0.1
+pair	lang/register-gcbits/basis.string_ops	0.0
+pair	lang/register-gcbits-stress/rt.trace_reraise_O2	0.0
+pair	lang/stack-escape/rt.trace_reraise_O2	0.0
+pair	lang/gc-throughput/ty.overload.literal_real32	0.0
+pair	lang/register-escape-interp/rt.fork_image	0.7
+pair	lang/register-gcbits-stress/basis.intinf_arith	0.0
+pair	lang/gc-low-pause/basis.intinf_arith	0.0
+pair	lang/register-gc-low-pause/ty.overload.default_int64	0.0
+pair	lang/register-gcbits/basis.real_ops	0.0
+pair	lang/gc-low-pause/basis.os.process_status	0.0
+pair	lang/gc-low-pause/rt.exn.uncaught_astra-match-curried	0.0
+pair	lang/register-escape-nursery0/rt.gc_huge-chunks	0.1
+pair	lang/register-escape-jit/basis.intinf_immediate	0.1
+pair	lang/register-gc-low-pause-stress/rt.interrupt_self	0.0
+pair	lang/register-callret/rt.int64_homes	0.0
+pair	lang/register-escape/rt.size_escape	1.0
+pair	lang/gc-low-pause-cycles/rt.limit_stack-once	0.0
+pair	lang/register-escape/rt.trace_reraise_O2	0.0
+pair	lang/register-gcbits/basis.math_funcs	0.0
+pair	lang/register-callret/basis.word_ops	0.0
+pair	lang/register-gc-throughput-compact/basis.posix_process	0.0
+pair	lang/gc-low-pause-cycles/basis.char_ops	0.0
+pair	lang/register-escape-jit/rt.closure_apply-paths	0.0
+pair	lang/register-gcbits/rt.save_restore_cross	0.0
+pair	lang/register-gc-low-pause-compact/basis.date_calendar	0.0
+pair	lang/gc-low-pause-cycles/ty.overload.literal_intinf	0.0
+pair	lang/register-cards/ty.overload.literal_real32	0.0
+pair	lang/register-callret/basis.real_stored	0.1
+pair	lang/register-gc-low-pause-cycles/rt.gc_astra-gc-roots	0.0
+pair	lang/register-gc-low-pause-stress/basis.runeforeign_callbacks	0.0
+pair	lang/register-opt/rt.gc_pointer-homes	0.0
+pair	lang/gc-low-pause/rt.int64_homes	0.0
+pair	lang/register-escape-low-pause/rt.size_read-long	0.2
+pair	lang/register-gcbits-stress/rt.equality_interrupt	0.0
+pair	lang/register-escape-jit/basis.vector_ops	0.0
+pair	lang/register-gc-low-pause-compact/basis.textio_std	0.0
+pair	lang/gc-throughput/basis.posix_process	0.0
+pair	lang/register-callret/dec.valrec_fn	0.0
+pair	lang/register-cards/rt.overflow_checked	0.0
+pair	lang/register-escape-interp/rt.limit_stack	0.1
+pair	lang/register-escape-jit/basis.windows_codes	0.0
+pair	lang/register-gcbits/basis.real_stored	0.1
+pair	lang/gc-low-pause/dec.fun.clauses_astra-function-clause-capture	0.0
+pair	lang/gc-throughput/rt.interrupt_self	0.0
+pair	lang/register-gc-low-pause/ty.overload.default_wordneg	0.0
+pair	lang/register-gc-throughput/ty.overload.literal_intinf	0.0
+pair	lang/register-escape-nursery0/rt.limit_heap	0.1
+pair	lang/gc-low-pause-cycles/rt.size_intinf	0.0
+pair	lang/register/rt.equality_deep-worklist	0.0
+pair	lang/register-gcbits-stress/lex.int64_literals	0.0
+pair	lang/register-gcbits-stress/rt.trace_reraise_O0	0.1
+pair	lang/register-escape-interp/rt.gc_heap-exhausted	0.0
+pair	lang/register-escape-nursery0/rt.gc_dead-registers	0.1
+pair	lang/gc-throughput/ty.overload.default_int64	0.0
+pair	lang/register-gc-low-pause-compact/rt.save_interrupt	0.0
+pair	lang/register-gcbits-stress/rt.restore_world	0.1
+pair	lang/register-escape-nursery0/rt.size_caps	0.0
+pair	lang/register-gcbits-stress/basis.word64_ops	0.0
+pair	lang/register-escape-segfit/rt.deeprec_closure	0.1
+pair	lang/register-gc-low-pause-stress/rt.limit_heap	0.4
+pair	lang/register-gcbits/rt.size_primitives	0.1
+pair	lang/gc-low-pause/rt.save_restore_cross	0.0
+pair	lang/register-verify/rt.size_vector	0.2
+pair	lang/register-gcbits/rt.save_first	0.0
+pair	lang/register-escape-jit/rt.gc_large-metadata	0.2
+pair	lang/register-escape-nursery0/rt.size_read-short	0.0
+pair	lang/register-escape-nursery0/rt.save_interrupt	0.0
+pair	lang/register-cards/basis.intinf_immediate	0.1
+pair	lang/stack-escape/rt.gc_pointer-homes	0.1
+pair	lang/test/rt.div_constant	0.1
+pair	lang/register-escape-jit/basis.posix_fork	0.0
+pair	lang/register-escape-jit/rt.limit_stack	0.1
+pair	lang/register-gc-low-pause-compact/basis.charvector_long	0.0
+pair	lang/register/exp.case_word_switch	0.1
+pair	lang/register-gcbits/rt.gc_dead-registers	0.0
+pair	lang/register-verify/rt.size_read-long	0.2
+pair	lang/register-escape-segfit/rt.gc_huge-chunks	0.2
+pair	lang/gc-low-pause/exp.case_word_switch	0.1
+pair	lang/register-escape-jit/rt.size_escape	1.9
+pair	lang/register-gc-low-pause-stress/rt.fork_image	1.3
+pair	lang/register-escape-interp/rt.limit_heap	0.2
+pair	lang/register-gcbits-stress/rt.gc_pointer-homes	0.1
+pair	lang/register-gcbits-stress/rt.gc_huge-chunks	0.1
+pair	lang/test/rt.fork_image	0.9
+pair	lang/register-escape-interp/rt.gc_huge-chunks	0.3
+pair	lang/register-cards/rt.size_escape	1.1
+pair	lang/register-escape-segfit/rt.limit_heap	0.2
+pair	lang/register-gc-low-pause-cycles/rt.size_read-long	0.5
+pair	lang/register-escape-nursery0/rt.size_primitives	0.6
+pair	lang/register-gcbits/rt.size_escape	0.9
+pair	lang/register-gcbits/rt.fork_image	1.1
+pair	lang/register-gc-throughput-compact/rt.limit_stack	2.5
+pair	lang/gc-low-pause-cycles/rt.size_primitives	1.7
+pair	lang/gc-low-pause/exp.case_sparse_tags	0.0
+pair	lang/register/exp.case_sparse_tags	0.1
+pair	lang/register-callret/exp.case_int_switch	0.0
+pair	lang/register-verify/rt.gc_huge-chunks	1.9
+pair	lang/register-gc-low-pause-cycles/rt.gc_huge-chunks	4.1
+pair	lang/register-escape-interp/rt.size_escape	4.2
+# order PROGRAM CPU: E3's greedy order of the differential checks, first first
+order	rt.equality_interrupt	70.7
+order	mod.dynamic.functor_export	62.6
+order	basis.runeforeign_callbackstatus	43.0
+order	dec.infix_directives	24.0
+order	dec.fun.clauses_astra-function-clause-warnings	22.6
+order	rt.size_caps	49.5
+order	lex.bidi_marks	39.8
+order	basis.windows_codes	71.4
+order	exp.record_fields	23.4
+order	mod.functor.functions_sets	33.2
+order	exp.let_astra-empty-let	11.3
+order	ty.infer.valuerestriction_monotype	27.1
+order	dec.fun.clauses_astra-tuple-patterns	23.2
+order	rt.args_name	58.6
+# rotate PROGRAM CPU: the programs that rotate, a window of them a run
+rotate	dispatch_negint	36.7
+rotate	dec.datatype.poly_astra-int32-pattern	14.8
+rotate	string_ops	27.1
+rotate	basis.time_arithmetic	35.2
+rotate	basis.date_local_before_1970	34.7
+rotate	basis.charvector_long	47.5
+rotate	ty.infer.letpoly_id	24.7
+rotate	rt.fork_image	122.4
+rotate	rt.overflow_checked	28.1
+rotate	basis.os.process_status	34.4
+rotate	mod.functor.functions_capture	31.1
+rotate	basis.subprocess	75.1
+rotate	dispatch_ofint	36.7
+rotate	dec.fun.clauses_astra-factorial	23.6
+rotate	basis.commandline_args	27.3
+rotate	ty.overload.literal_cached_limits	54.2
+rotate	exp.list_syntax	29.2
+rotate	tak	22.2
+rotate	lex.comments_text_default	12.2
+rotate	rt.gc_astra-gc-lists	24.6
+rotate	ty.overload.default_wordneg	25.3
+rotate	dec.toplevelexp_it	22.9
+rotate	exp.if_nested	12.7
+rotate	mod.ascription_transparent	24.5
+rotate	dec.datatype.poly_astra-case-warnings	23.1
+rotate	lex.ident_lintconfusableoff	27.0
+rotate	mod.signature_basic	24.1
+rotate	exp.case_known_in_closure	24.4
+rotate	rt.gc_heap-limit	25.9
+rotate	lex.space_latin1	22.5
+rotate	rt.deeprec_stack	27.3
+rotate	list_ops	25.2
+rotate	rt.equality_shared-dag	17.1
+rotate	pat.const_literals	25.4
+rotate	basis.intinf_paths	30.6
+rotate	rt.exn.uncaught_astra-match-multiple-fun	11.5
+rotate	exp.handle_rules	24.0
+rotate	basis.intinf_arith	34.7
+rotate	dec.datatype.poly_astra-list-literal-limit	16.7
+rotate	mod.wellformed_topdecs	24.2
+rotate	dec.open_structure	21.8
+rotate	basis.textio_flush_at_exit	54.7
+rotate	rt.exn.uncaught_astra-match-case	12.9
+rotate	mod.functor_basis_tyvar	21.6
+rotate	basis.os.filesys_case	54.0
+rotate	exp.raise_types	25.3
+rotate	rt.closure_tuple-select	23.2
+rotate	dec.datatype_simple	30.1
+rotate	basis.real_stored	63.6
+rotate	rt.gc_heap-exhausted	22.3
+rotate	dec.fun.infix_defs	22.3
+rotate	dec.datatype_int-payload-lint	22.7
+rotate	hash_mod	31.5
+rotate	rt.limit_stack-once	60.3
+rotate	rt.gc_huge-chunks	80.8
+rotate	mod.sharing_runs	25.0
+rotate	rt.div_constant	56.9
+rotate	rt.size_read-short	84.8
+rotate	rt.exn.uncaught_astra-match-list-fn	12.0
+rotate	dec.structure_namespace	23.1
+rotate	mod.strdec.local_basis-name	30.7
+rotate	rt.save_restore_cross	90.4
+rotate	basis.socket_loopback	53.5
+rotate	basis.listpair_ops	28.6
+rotate	rt.gc_astra-gc-closures	22.8
+rotate	dec.fun.clauses_astra-tail-builtin	22.1
+rotate	dec.datatype.repl_alias	24.7
+rotate	rt.trace_reraise_O2	60.8
+rotate	basis.commandline_unicode	14.4
+rotate	rt.size_primitives	68.3
+rotate	rt.exn.uncaught_astra-match-multiple-nested-fn	12.4
+rotate	mod.sharing_types	23.4
+rotate	mod.functor.functions_shared-specs	31.9
+rotate	basis.int_ops	27.4
+rotate	exp.case_sparse_tags	36.0
+rotate	mod.dynamic.functor_virtual	59.7
+rotate	exp.fn_astra-function-order	12.5
+rotate	dec.fun.clauses_astra-function-clause-scope	23.6
+rotate	rt.exn.uncaught_astra-bind-nil	11.2
+rotate	exp.fn_astra-constructor-scope	25.6
+rotate	mod.functor.functions_open-shared	25.5
+rotate	exp.infix_precedence	29.9
+rotate	rt.gc_astra-collection	23.4
+rotate	exp.boolops_shortcircuit	15.4
+rotate	basis.option_ops	27.1
+rotate	exp.infix_astra-int32	23.0
+rotate	dec.toplevelexp_seq	23.9
+rotate	basis.binio_bytes	52.6
+rotate	mod.functor.functions_review	62.3
+rotate	lex.string_literals	22.7
+rotate	dec.fun.clauses_astra-multi-clause	23.6
+rotate	dec.fun.clauses_astra-function-clause-order	23.5
+rotate	dec.datatype.mutual_exprs	26.7
+rotate	dec.datatype.poly_astra-list-equality	14.4
+rotate	dec.fun.clauses_astra-function-clause-constructor-shadow	23.7
+rotate	dec.valrec_patterns	25.2
+rotate	dec.exception.repl_alias	25.2
+rotate	lex.encoding_utf8	11.3
+rotate	basis.intinf_add_limbs	27.9
+rotate	basis.intinf_extremes	28.4
+rotate	rt.args_commandline	25.9
+rotate	ty.exhaustive_list-pattern-171	27.8
+rotate	basis.posix_fork	60.5
+rotate	dec.fun.clauses_astra-function-clause-nesting	25.8
+rotate	mod.functor_basic	30.8
+rotate	rt.exn.uncaught_astra-match-fn	12.0
+rotate	mod.functor.generative_exn	14.1
+rotate	rt.exn.uncaught_astra-match-multiple-correlated	11.6
+rotate	ty.overload.literal_wide	43.1
+rotate	rt.stdin_lines	56.0
+rotate	rt.trace_reraise	53.8
+rotate	pat.layered_as	22.5
+rotate	rt.equality_work-limit	14.6
+rotate	rt.closure_tuple-nested	29.4
+rotate	ty.annot_constraint	26.7
+rotate	exp.let_astra-sequence	23.9
+rotate	dispatch_ofchar	33.0
+rotate	dec.datatype.poly_astra-list-types	22.5
+rotate	dec.fun.clauses_astra-closure-transitive	23.2
+rotate	basis.intinf_shift_digits	29.5
+rotate	dec.exception_decl	24.9
+rotate	lex.ident_latin1	22.3
+rotate	compile-sigs	31.1
+rotate	rt.exn.uncaught_exit1	11.8
+rotate	rt.call_argument-cycle	23.4
+rotate	lex.space_unicode	22.2
+rotate	lex.comments_text_unicode	12.2
+rotate	mod.sharing.structure_basic	15.1
+rotate	dec.fun.clauses_astra-function-clause-matrix	24.9
+rotate	exp.fn_astra-tuple-poly-bind	23.9
+rotate	basis.posix_process	62.9
+rotate	mod.functor.functions_open-past-tag	37.7
+rotate	dec.fun.clauses_astra-lists	24.7
+rotate	basis.textio_std	51.8
+rotate	lex.comments_lookalikeoff	14.7
+rotate	exp.let_astra-hello	22.2
+rotate	mod.functor.functions_sealed-copy	32.5
+rotate	dec.datatype.poly_astra-case-nesting	21.7
+rotate	lex.real_literals	27.9
+rotate	dispatch_wide	43.0
+rotate	basis.bool_ops	14.9
+rotate	mod.functor.functions_where	24.8
+rotate	lex.comments_lookalike	12.2
+rotate	rt.gc_return-barrier	32.6
+rotate	rt.exn.uncaught_astra-zero-mod	11.1
+rotate	exp.case_match	24.9
+rotate	rt.closure_tuple-con	24.1
+rotate	dec.datatype.poly_astra-case-order	23.6
+rotate	exp.if_astra-short-circuit	24.1
+rotate	rt.exn.uncaught_astra-match-multiple-no-retry	12.0
+rotate	rt.save_restore	61.0
+rotate	dec.fun.clauses_astra-function-clause-value-restriction	24.3
+rotate	basis.intinf_packed	29.3
+rotate	pat.var_binding	22.7
+rotate	dec.fun.clauses_astra-refutable-functions	22.6
+rotate	dec.val_simple	23.9
+rotate	lex.ident_kinds	24.1
+rotate	rt.interrupt_self	69.7
+rotate	lex.ident_lintmixedoff	27.2
+rotate	basis.os.filesys_unicode	67.6
+rotate	mod.functor.functions_trace	59.8
+rotate	basis.list_ops	31.5
+rotate	exp.infix_astra-nul-string	11.0
+rotate	basis.vector_ops	30.8
+rotate	rt.gc_cap-image	57.1
+rotate	ty.eqtype_basic	22.3
+rotate	lex.char_literals	23.7
+rotate	exp.fn_astra-value-restriction-later-use	24.3
+rotate	dec.fun.clauses_astra-polymorphic-id	23.8
+rotate	rt.closure_apply	29.9
+rotate	rt.equality_deep-worklist	14.9
+rotate	mod.functor.result_ascription	24.8
+rotate	dec.val_astra-comments	22.1
+rotate	rt.tailcall_ref-given-on	21.6
+rotate	basis.general_misc	28.9
+rotate	basis.toplevel_aliases	34.4
+rotate	exp.case_word_switch	35.9
+rotate	dec.fun.clauses_astra-closures	21.8
+rotate	basis.intinf_immediate	37.9
+rotate	basis.compiler	36.8
+rotate	rt.exn.uncaught_astra-bind-list	11.0
+rotate	basis.posix_seek	62.3
+rotate	ty.overload.default_int	33.4
+rotate	ty.overload.default_functor	38.9
+rotate	basis.int64_ops	40.6
+rotate	dec.fun.clauses_astra-function-clause-many	33.6
+rotate	rt.tailcall_args-past-frame	26.4
+rotate	ty.overload.string_wide	43.4
+rotate	lex.space_default	22.1
+rotate	rt.exn.uncaught_astra-match-multiple-fn	11.1
+rotate	rt.limit_heap	67.5
+rotate	ty.overload.default_topdec	35.2
+rotate	dec.fun.clauses_astra-function-clause-patterns	25.1
+rotate	dec.fun.clauses_astra-recursive-shadow	22.2
+rotate	lex.bom_start_unicode	12.1
+rotate	dec.fun.clauses_astra-constructor-functions	21.7
+rotate	dec.datatype.poly_astra-case-coverage	23.1
+rotate	dispatch_word	40.8
+rotate	basis.runeforeign_abi-facts	45.8
+rotate	basis.inet6sock	54.6
+rotate	lex.encoding_latin1_escape	41.5
+rotate	basis.math_funcs	29.5
+rotate	basis.word_intinf_constants	26.5
+rotate	exp.fn_astra-closure-shadow	23.3
+rotate	dec.datatype.poly_astra-case	11.1
+rotate	basis.runeforeign_variadic	65.9
+rotate	dec.datatype.poly_astra-datatype-equality	14.3
+rotate	ty.tyvar.explicit_scoping	26.2
+rotate	pat.or_alternatives	39.5
+rotate	word_bits	25.5
+rotate	ty.record.flex_program	22.5
+rotate	rt.gc_dead-registers	35.8
+rotate	dispatch_sparse	35.9
+rotate	exp.op_prefix	30.5
+rotate	ty.tyvar.explicit_scoped	23.1
+rotate	ty.infer.valuerestriction_later	27.2
+rotate	basis.textio.files_roundtrip	55.0
+rotate	lex.ident_lintlookalike	23.3
+rotate	rt.closure_tuple-con-numbers	25.3
+rotate	mod.functor.nested_apply	24.0
+rotate	rt.equality_structural	21.3
+rotate	exp.fn_lambda	23.1
+rotate	basis.os.path_windows	37.0
+rotate	rt.int64_overflow	29.6
+rotate	exp.infix_astra-comparison	12.2
+rotate	ty.exhaustive_constructors-1000	179.3
+rotate	rt.exit_status	65.6
+rotate	exp.infix_astra-arithmetic	22.8
+rotate	mod.dynamic_export_order	63.1
+rotate	ty.overload.literal_intinf	28.5
+rotate	rt.gc_astra-gc-tuples	23.0
+rotate	exp.while_loop	23.5
+rotate	rt.stack_limit	22.4
+rotate	dec.datatype.poly_astra-list-polymorphism	24.7
+rotate	rt.size_lists	28.0
+rotate	rt.exn.uncaught_astra-function-clause-argument-failure	12.1
+rotate	rt.trace_reraise_O0	53.1
+rotate	ty.eqtype_astra-tuple-equality	13.5
+rotate	basis.word_ops	27.0
+rotate	exp.seq_astra-unit	12.1
+rotate	ty.exhaustive_tuple-pattern-512	27.3
+rotate	lex.string_modes_default	42.9
+rotate	basis.int_mod-pow2	26.7
+rotate	dec.fun_lift-inner-poly	25.7
+rotate	rt.restore_world	60.7
+rotate	basis.runeforeign_callbacks	67.2
+rotate	lex.ident_lintrestricted	23.3
+rotate	rt.size_intinf	28.1
+rotate	rt.closure_apply-paths	27.7
+rotate	exp.let_local-datatype-scope	25.3
+rotate	dec.fun.clauses_astra-higher-order	25.2
+rotate	lex.string_modes_latin1	41.8
+rotate	rt.call_results-sum	27.7
+rotate	dec.fun.clauses_astra-function-clause-list-depth	30.6
+rotate	ty.record.flex_resolved	22.7
+rotate	exp.handle_raw-home	33.4
+rotate	basis.os.process_atexit	36.9
+rotate	exp.record.select_hash	26.4
+rotate	mod.strdec.and_basic	22.5
+rotate	basis.char_ops	32.8
+rotate	ty.exhaustive_record-pattern-600	39.5
+rotate	exp.let_scoping	24.0
+rotate	real_nbody	26.5
+rotate	exp.fn_astra-poly-local	22.7
+rotate	lex.word_literals	25.9
+rotate	lex.string_wide_ddd	42.7
+rotate	fib	21.4
+rotate	basis.string_ops	30.6
+rotate	mod.functor.functions_open	28.5
+rotate	dec.local_scoping	24.1
+rotate	lex.string_modes_unicode	44.2
+rotate	rt.size_vector	36.8
+rotate	ty.infer.valuerestriction_conexp	24.3
+rotate	pat.wild_ignore	23.7
+rotate	dec.fun.clauses_astra-fun-literal-pattern	11.2
+rotate	dec.datatype.poly_astra-lists	24.8
+rotate	exp.literal_all	30.6
+rotate	mod.ascription.opaque_basic	21.6
+rotate	dec.datatype.poly_astra-datatype-types	24.6
+rotate	rt.gc_astra-function-clause-gc-captures	24.5
+rotate	exp.case_int_switch	31.8
+rotate	pat.or_warnings	24.8
+rotate	exp.let_astra-shadowing	24.5
+rotate	rt.gc_stale-header	24.5
+rotate	basis.unix_pipes	73.8
+rotate	rt.gc_pointer-homes	33.4
+rotate	dec.fun.clauses_astra-datatypes	22.4
+rotate	mod.functor.functions_layout	25.3
+rotate	pat.record_full	23.6
+rotate	mod.strdec.local_basic	22.2
+rotate	basis.real_ops	32.1
+rotate	rt.exn.uncaught_astra-match-multiple-curried	12.0
+rotate	lex.ident_linthomoglyph	12.5
+rotate	exp.case_tags	26.9
+rotate	ty.overload.default_toplevel	31.7
+rotate	dec.datatype.poly_astra-list-coverage	22.7
+rotate	lex.int64_literals	30.6
+rotate	rt.trace_frames	58.8
+rotate	dec.datatype.poly_astra-list-evaluation	23.8
+rotate	dec.datatype.poly_astra-list-warnings	24.0
+rotate	mod.functor.functions_expand	38.4
+rotate	rt.size_escape	257.0
+rotate	rt.save_first	56.7
+rotate	basis.real_round	31.9
+rotate	basis.date_calendar	37.1
+rotate	lex.bom_start	11.1
+rotate	lex.ident_linthomoglyphoff	12.6
+rotate	exp.literal_astra-escapes	11.2
+rotate	dec.fun.clauses_astra-recursive-curry	21.9
+rotate	lex.ident_unicode	23.0
+rotate	basis.intinf_decimal	30.0
+rotate	ty.abbrev_expand	22.6
+rotate	lex.ident_lintmixed	24.2
+rotate	mod.wheretype_basic	24.7
+rotate	basis.os.filesys_files	58.6
+rotate	rt.save_restore-arguments	60.3
+rotate	mod.spec_kinds	24.9
+rotate	dec.datatype.poly_astra-list-cons-limit	15.4
+rotate	rt.exn.uncaught_astra-match-list	12.9
+rotate	rt.exn.uncaught_astra-match-curried	12.0
+rotate	dec.abstype_basic	25.8
+rotate	rt.int64_homes	35.8
+rotate	rt.closure_switch-dead	26.1
+rotate	rt.exn.uncaught_astra-bind-constructor	10.9
+rotate	dec.valrec_fn	27.7
+rotate	basis.os.path_rules	38.4
+rotate	dec.fun.clauses_astra-tail-tuple	22.8
+rotate	pat.list_forms	23.6
+rotate	exp.if_astra-boolean-precedence	13.1
+rotate	ty.exhaustive_record-pattern-512	33.6
+rotate	ty.exhaustive_warnings	27.3
+rotate	mod.dynamic.functor_none	55.2
+rotate	mod.functor_and	23.6
+rotate	dec.fun.clauses_astra-tail-loop	22.4
+rotate	rt.exn.uncaught_astra-bind-literal	11.6
+rotate	basis.runeforeign_bridge	46.5
+rotate	pat.record.flex_dots	25.9
+rotate	exp.tuple_nested	29.6
+rotate	dec.fun.clauses_astra-function-clause-partial	24.9
+rotate	rt.gc_stress	39.0
+rotate	rt.equality_nonuniform	15.2
+rotate	ty.exhaustive_wildfirst-1000	39.5
+rotate	exp.seq_effects	23.2
+rotate	ty.exhaustive_tuples-1000	47.5
+rotate	rt.limit_stack	62.0
+rotate	array_sieve	27.0
+rotate	rt.size_heap-limit	62.9
+rotate	dec.val_astra-alias	21.6
+rotate	rt.gc_large-metadata	64.1
+rotate	dec.valrec_andrec	22.2
+rotate	ty.exhaustive_clean	24.2
+rotate	rt.gc_astra-gc-roots	23.2
+rotate	basis.date_year_of_c	34.6
+rotate	rt.size_read-long	92.9
+rotate	dec.fun.clauses_astra-function-clause-poly-equality	13.3
+rotate	dec.datatype_free-tyvar	27.0
+rotate	ty.overload.default_int64	27.1
+rotate	exp.app_order	13.6
+rotate	basis.word64_intinf_constants	30.7
+rotate	basis.netdb_lookup	29.5
+rotate	lex.encoding_latin1	28.7
+rotate	basis.word64_ops	44.5
+rotate	lex.comments_nested	22.9
+rotate	rt.deeprec_closure	25.9
+rotate	dec.fun.clauses_multi	23.2
+rotate	dec.fun.clauses_astra-function-clause-capture	24.9
+rotate	basis.runtime	64.0
+rotate	exp.fn_astra-fn-literal-pattern	12.6
+rotate	dec.datatype.poly_tree	26.1
+rotate	lex.ident_lintconfusable	23.9
+rotate	basis.runeforeign_dispose	63.7
+rotate	rt.exn.uncaught_astra-list-evaluation	11.3
+rotate	rt.gc_astra-gc-datatypes	24.3
+rotate	ty.exhaustive_constructors-535	51.1
+rotate	basis.os.io_poll	55.1
+rotate	pat.ref_deref	23.3
+rotate	mod.let_basic	25.1
+rotate	exp.case_negint_switch	30.2
+rotate	rt.trace_inlined	61.4
+rotate	rt.gc_astra-function-clause-tail	25.1
+rotate	pat.con_datatype	23.2
+rotate	dec.fun.clauses_astra-recursive-nested	22.7
+rotate	rt.exn.uncaught_astra-zero-div	11.9
+rotate	mod.include_basic	26.8
+rotate	dec.type_abbrev	22.2
+rotate	intinf_fact	29.0
+rotate	rt.save_interrupt	72.0
+rotate	pat.tuple_destructure	24.9
+rotate	ty.overload.literal_real32	35.8
+rotate	pat.annot_typed	29.5
+rotate	rt.div_semantics	30.9
+rotate	dec.fun_curried	23.4
+rotate	dec.fun.clauses_astra-fun-multiple-clauses	23.0
+rotate	rt.closure_capture	27.7
+rotate	basis.posix_files	62.1
+rotate	dec.fun.clauses_astra-fn-multiple-clauses	23.4
+rotate	basis.inetsock_addresses	52.9
+rotate	basis.array_ops	33.2
+rotate	rt.tailcall_loop	45.1
+rotate	dec.val_poly-local-patterns	25.5
+rotate	basis.shm_mmap	81.8
+rotate	exp.annot_types	23.8
+rotate	dec.datatype.poly_astra-list-precedence	22.6
+rotate	rt.gc_astra-list-deep-equality	11.2
+rotate	dec.datatype.withtype_env	26.1
+rotate	dec.datatype.poly_astra-datatype	11.2
+rotate	basis.timer_elapsed	38.3
+rotate	lex.comments_text_latin1	13.3
+rotate	ty.infer.valuerestriction_mono	22.1
+rotate	dec.fun.clauses_astra-fun-parameter-limit	24.2
+rotate	lex.int_literals	23.3

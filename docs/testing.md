@@ -59,8 +59,9 @@ virtual-memory reservation prevents startup under the smaller bound.
 ## Running the tests
 
 `make check` is `make check-tools`, which builds every tool a test needs,
-and then `bin/rune-test run --tier check`. Every other target that runs a
-tier (`make quick`, `make test-stress`, `make test-windows`, ...) names as
+and then `bin/rune-test run --level milestone`; `make check-campaign` runs
+the level campaign the same way (*Levels*, below). Every other target that
+runs a tier (`make quick`, `make test-stress`, `make test-windows`, ...) names as
 its prerequisites what that tier's tests run -- the runner's tools, the
 VMs, the builds of other machines -- so that it runs alone in a tree where
 nothing else was built: a tool it does not build makes a test fail with
@@ -135,14 +136,16 @@ The Basis and the compiler library of `lib/cache` are compiled with
   `tag:check & !runner/*`), and `explain FILTER` shows each one's command,
   directory, CPUs and memory, pools, edges, the capabilities it requires and
   its timeout;
-* `bin/rune-test run [FILTER] [--tier T]` runs them; `--failed` runs those
+* `bin/rune-test run [FILTER] [--level L]` runs them; `--failed` runs those
   that failed last time and `--keep` keeps the directory of every test;
 * `bin/rune-test stats [RUN]` says what a run cost, per suite, per
   component and per tag, and its critical path, and `bin/rune-test slow
   [RUN]` which of its tests break the limits on a test's CPU (*What a run
   cost*, below);
 * `bin/rune-test components [FILTER]` says what the map of components
-  holds, and what is wrong with it (*Components and what changed*, below).
+  holds, and what is wrong with it (*Components and what changed*, below);
+* `bin/rune-test levels` says what each level holds and costs, and whether
+  the level milestone fits its budget (*Levels*, below).
 
 The output depends on who reads it. On a terminal, one status line and a
 block for each failure as it happens; in a log or to an agent (recognised by
@@ -173,21 +176,95 @@ left to the runner, which would take the processors less the load it finds,
 and `check.yml` keeps every run's `events.jsonl` and `summary.md` for 14
 days, failed or not.
 
+### Levels
+
+A level is a selection of the tests that the runner makes by rule, each
+holding the one before (the testing-time roadmap's D1, D4 and D5):
+
+| Level | When | What it holds | Budget |
+|---|---|---|---|
+| `quick` | while editing (`make quick`) | the tag `quick` (*Tiers, profiles and what changed*, below) | a smoke test |
+| `milestone` | after each milestone's commit (`make check`) | the base, the tests that caught a fault, and differential checks as the budget leaves (below) | 11,500 s of CPU, 15 minutes with this machine to itself |
+| `campaign` | at a campaign's close and for a pull request (`make check-campaign`) | every test of the tags `check` and `nightly` but the hosts' and `measure` | about 100,000 s of CPU, 2 h here |
+| `nightly` | every night | every test of the tags `check` and `nightly`, the hosts' among them | under 6 h a job in CI |
+
+`bin/rune-test run --level L` runs the level `L`; `--tier` and `--profile`
+are its old names, and select any tag as it does (`--tier test-rhc`).
+`--changed` and `--component` narrow a level to what a change touched:
+`bin/rune-test run --level milestone --changed` is the loop while working.
+`check`, the tier `make check` ran until the levels, is for a release the
+level campaign and the tag `check` together, so that an old `--tier check`
+runs more than it did, never less. A run of the level milestone, campaign
+or check fails a test of the tag `check` whose capability is missing; a
+test of the tag `nightly` alone is skipped with its hint, as in any run
+(*Requirements*).
+
+A host's test is one that needs a compiler other than Rune's: it requires
+a host (`mlton`, `smlnj-legacy`, ..., or a capability `host:NAME`), is
+tagged `host:NAME`, or waits for a host's test (`matrix/report`). The level
+campaign holds none of them; the hosts' suites run at night and at a
+campaign's close.
+
+The level milestone is, of the campaign's tests that are of `check` too:
+
+- *the base*: the compiles of `tests/lang` and `tests/errors`
+  (`compile/*`, `errors/*`, `lang/typecheck/*`), `tests/lang` in its
+  default way (`lang/register/*`), and every other test that takes,
+  with the tests it waits for outside the base, less than the threshold
+  of CPU, 4 s, but `tests/lang`'s other ways and each program's
+  differential checks;
+- *the tests named*: every test of `check` that failed in a catalogued
+  fault (the testing-time roadmap's E1.3), the cheapest that killed each
+  mutant of E2 the rest does not, and E3's 196 pairs of a program and a
+  way, which reach every line and branch of the runtime that `tests/lang`'s
+  27 ways reach;
+- *the programs*, each with its differential checks (`levels/P`,
+  `units/P`, `units-stack/P`, `positions/P`, `register/P`,
+  `jit/tests_lang_P`) and the stack's way (`lang/test/P`): those of E3's
+  order first, as many as the budget leaves, and in what still remains a
+  window of the others that moves with a seed, so that each comes round.
+  The seed is the number of commits `HEAD` has (`--seed N` to choose it),
+  so that each commit takes the next window; a run's level, filter and
+  seed are the first line of its events, `{"run":{...}}`;
+
+and every test that one of these waits for (`after`: the setup of a
+suite, the compiler a comparison needs), whose CPU the budget pays too.
+
+The base's threshold is 4 s, not the roadmap's 10 s: under 10 s the base
+alone was 12,164 s of CPU on 2026-12-12, over the budget, once the suites
+of `lib` and `scale` had joined it. Under 4 s it is 8,003 s, and the
+budget leaves, after the tests named, E3's 14 programs and a window of 34
+of the 411 others (11,177 s in all). Its file,
+`tests/runner/levels.tsv`, holds the budget and threshold, the small tests
+that take the threshold or more (`slow`), the tests named (`fault`, `catch`,
+`pair`, with why), the programs (`order`, `rotate`), and the CPU of record
+of each suite, from which the runner predicts what a level costs
+(`lib/test/runner/levels_sig.sml`). `bin/rune-test levels` prints each
+level's tests and predicted CPU, the milestone's parts and window, and a
+line `FAIL` for a test of the milestone not in the campaign, of the
+campaign not in the nightly or waiting for one not in it, a line of the file that names a test the
+level no longer has, and the milestone over its budget;
+`runner/levels` (tier `quick`) fails on any. `bin/rune-test levels --write
+[RUN...]` makes the file anew from the events of runs, a full run of the
+level campaign best: their CPU, the slow tests by the threshold, and the
+programs new since; it keeps the tests and programs named.
+
 ### Tiers, profiles and what changed
 
-A tier or a profile is a tag (`--tier T`, `--profile P`):
+A tier or a profile is a tag (`--tier T`, `--profile P`, the old names of
+`--level`):
 
 | Tag | What it selects |
 |---|---|
 | `quick` | `tests/lang` and `tests/errors` compiled by `bin/rune-stack` and run on `bin/runevm-stack`, the libraries' suites, the documentation generator's, the canaries, and every test that failed last time or whose verdict has changed between runs (the history; `--informed` adds those to any selection): under a minute (`make quick`) |
-| `check` | all of `make check` |
+| `check` | all that `make check` ran until the levels; with `--level`, `--tier` or `--profile`, the level campaign besides (*Levels*) |
 | `test`, `test-heap`, `test-gc`, `test-all`, `test-native`, `test-register`, `test-register-jit` | the ways of `tests/lang` of that make target |
 | `vm` | `make test-register-asan`, `test-stress`, `test-windows` and `test-portability`, for a change to `runtime/register` or the VMs |
 | `layout` | `tests/lang` in `test-heap`'s ways, `make test-heap-steps` and `check-layouts`, for the heap, the headers and the emitters |
 | `library` | `make matrix-quick` and `test-lib-hosts`, for a library |
 | `windows`, `portability` | `make test-windows`, `test-portability` |
 | `docs` | `make check-docs` and `test-doc` |
-| `nightly` | what `make check` does not run: the profiles' extras, the VMs of other machines, every configuration of the matrix, native code under stress and the sanitizers; once a day in CI (`.github/workflows/nightly.yml`) |
+| `nightly` | what the tag `check` does not hold: the profiles' extras, the VMs of other machines, every configuration of the matrix, native code under stress and the sanitizers; once a day in CI (`bin/rune-test run tag:nightly`, `.github/workflows/nightly.yml`); with `--level`, `--tier` or `--profile`, the level nightly, `check` besides |
 | `measure` | the harnesses that measure rather than judge, which neither `check` nor `nightly` holds: the census and perf runs of rhc's simplifier over the corpus and the lazy ports (`hs/simplify-figures/*`, *rhc's tests* below) and `make test-lsp-scale-times`; once a day in CI in a job of its own, alone on its machine and reported apart from the nightly's (`.github/workflows/nightly.yml`, `measure`) |
 | `hs` | rhc's tests (*rhc's tests* below): its programs, round trips and conformance table, and the runner's own checks of that machinery |
 | `test-rprolog` | rprolog's tests (*rprolog's tests* below): unit suites, interactive REPL and debugger suites, support-layer ABI, ISO 13211-1..4 conformance, SWI-parity extensions, and conformance-table audit |
@@ -249,11 +326,10 @@ files git tracks outside `tests` are made once a run, eight at a time
 (15 s on a busy machine); a build file that cannot be planned without a
 path variable (`ffi/sdl/native.build`) reaches nothing. A change to the
 build's own files (`build`) keeps the build's tests (`make/*`,
-`scenarios/*`) and, until the levels replace the tiers (the roadmap's M4),
-the tier `quick` as the smoke set. A changed path the map does not place
+`scenarios/*`) and the level milestone. A changed path the map does not place
 keeps every test, and says which. `--affected` is `--changed HEAD`, and
 `--since REV` is `--changed REV`; `--component` and `--changed` narrow a
-tier or a filter (`--tier check --changed`).
+level or a filter (`--level milestone --changed`).
 
 
 The programs of `tests/lang` and `tests/errors` are the runner's own tests
@@ -380,9 +456,9 @@ test's CPU (user and system):
 
 | Limit | Breached by |
 |---|---|
-| 10 s in `check` | a test of the tier `check` of 10 s or more that does not say why |
-| 60 s in `check` | a test of the tier `check` of 60 s or more, whatever its reason |
-| 300 s outside the nightly | a test of 300 s or more tagged `check` or `quick` |
+| 10 s in `milestone` | a test of the level `milestone` of 10 s or more that does not say why |
+| 60 s in `milestone` | a test of the level `milestone` of 60 s or more, whatever its reason |
+| 300 s outside the nightly | a test of 300 s or more in `milestone` or `quick` |
 
 Each test that breaks one is listed once, under the gravest, with its CPU,
 wall and tiers and the reason it gives, and a test whose tags are unknown
@@ -392,8 +468,8 @@ program of tests/lang"`), shown by `list`, `explain` and the report. `slow
 --over S` lists every test of `S` seconds or more instead, whatever its
 tier, and `--tsv` prints either as tab-separated values. The limits are
 reported and fail nothing: a test's CPU depends on the machine and its
-load. Once the levels replace the tiers (the roadmap's M4), `check`'s
-limits are the milestone level's.
+load. A test of a catalogued fault is in the level milestone whatever it
+costs (*Levels*), and may break the second.
 
 ## Requirements
 
@@ -415,8 +491,9 @@ A test names the capabilities it needs of the machine (`Test.requires`):
 a probe and an install hint in `tests/runner/main.sml`, the hints
 `scripts/doctor.sh` gives. `bin/rune-test doctor [FILTER]` probes what the
 selected tests need and says how to get what is missing. A run skips a test
-whose capability is missing, with its hint; the tier `check` (and
-`--strict`) fails it instead, since `make check` must be complete.
+whose capability is missing, with its hint; a run of the level milestone,
+campaign or check fails a test of the tag `check` instead (and
+`--strict` any), since `make check` must be complete.
 `RUNE_TEST_WITHOUT=pty,qemu` takes those as missing, to see what a machine
 without them gets. `scripts/doctor.sh` keeps its scopes for what must be
 there before anything is built.
