@@ -8,7 +8,7 @@ documented when a comment describes it, alone or together with the entry before 
 | --- | --- | --- | --- | --- | --- |
 | [`CLI`](sig/CLI.md) | 2 | 2 | 100% | 2 | 2 |
 | [`COMPONENTS`](sig/COMPONENTS.md) | 12 | 12 | 100% | 11 | 11 |
-| [`COSTS`](sig/COSTS.md) | 15 | 15 | 100% | 11 | 11 |
+| [`COSTS`](sig/COSTS.md) | 16 | 16 | 100% | 12 | 12 |
 | [`EXPECTATIONS`](sig/EXPECTATIONS.md) | 14 | 14 | 100% | 10 | 10 |
 | [`HISTORY`](sig/HISTORY.md) | 9 | 9 | 100% | 6 | 6 |
 | [`REPORT`](sig/REPORT.md) | 8 | 8 | 100% | 5 | 5 |
@@ -16,7 +16,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`RUN`](sig/RUN.md) | 7 | 7 | 100% | 5 | 5 |
 | [`SCHEDULER`](sig/SCHEDULER.md) | 11 | 11 | 100% | 8 | 8 |
 | [`SUPERVISOR`](sig/SUPERVISOR.md) | 6 | 6 | 100% | 2 | 2 |
-| **all** | 87 | 87 | 100% | 62 | 62 |
+| **all** | 88 | 88 | 100% | 63 | 63 |
 
 ## Members a signature describes
 
@@ -25,7 +25,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-10 structures have a page, with 87 members, of which 87 (100%) are described by a signature.
+10 structures have a page, with 88 members, of which 88 (100%) are described by a signature.
 
 ## Examples that are run
 

@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 15 of 15 entries documented |
+| Documentation | 16 of 16 entries documented |
 | Tests | not listed |
 | Source | [lib/test/runner/costs\_sig.sml](../../../../../lib/test/runner/costs_sig.sml) |
 
@@ -23,8 +23,9 @@ structure Costs :> COSTS
 
 What a run cost, and which of its tests are slow
 (docs/plans/testing/testing-time.md, M2 and D10; docs/testing.md, What a
-run cost): from the events a run writes, its CPU and wall per suite and
-per tag, its critical path, and the tests whose CPU breaks a limit.
+run cost): from the events a run writes, its CPU and wall per suite,
+per component and per tag, its critical path, and the tests whose CPU
+breaks a limit.
 
 A run's events, the file events.jsonl in its directory, are a line of
 JSON for each test that ended: its path, its verdict, its times, and
@@ -62,6 +63,7 @@ sig
   type <a href="#type-total">total</a> = {<a href="#fld-total.name">name</a> : string, <a href="#fld-total.tests">tests</a> : int, <a href="#fld-total.cpu">cpu</a> : real, <a href="#fld-total.wall">wall</a> : real}
   val <a href="#val-bysuite">bySuite</a> : test list -&gt; total list
   val <a href="#val-bytag">byTag</a> : test list -&gt; total list
+  val <a href="#val-bycomponent">byComponent</a> : test list -&gt; total list
   val <a href="#val-criticalpath">criticalPath</a> : test list -&gt; {<a href="#fld-criticalpath.wall">wall</a> : real, <a href="#fld-criticalpath.tests">tests</a> : string list}
   datatype <a href="#type-breach">breach</a> =
       <a href="#con-night">Night</a>
@@ -235,10 +237,24 @@ first.
 val byTag : test list -> total list
 ```
 
-`byTag tests` is the cost of each tag of `tests`, the most CPU first.
+`byTag tests` is the cost of each tag of `tests` but its components,
+the most CPU first.
 
 A test counts under each of its tags, under `(none)` when it has none
 and under `(unknown)` when its tags are not known.
+
+### <a name="val-bycomponent"></a>`byComponent`
+
+```sml
+val byComponent : test list -> total list
+```
+
+`byComponent tests` is the cost of each component of `tests`, the
+most CPU first.
+
+A test counts under each component its tags name ([`Components.ofTags`](../sig/COMPONENTS.md#val-oftags)),
+under `(none)` when they name none and under `(unknown)` when its tags
+are not known.
 
 ### <a name="val-criticalpath"></a>`criticalPath`
 
@@ -306,7 +322,8 @@ val stats : {events : string, read : {tests : test list, inventoried : int}, tsv
 the run whose events are the file `events`.
 
 `read` is what `read` made of them. The report is the run's CPU and
-wall per suite and per tag, with their totals, and its critical path,
+wall per suite, per component and per tag, with their totals, and its
+critical path,
 in plain text with aligned columns, or with `tsv` a table of
 tab-separated values with a header line.
 

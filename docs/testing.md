@@ -137,9 +137,10 @@ The Basis and the compiler library of `lib/cache` are compiled with
   its timeout;
 * `bin/rune-test run [FILTER] [--tier T]` runs them; `--failed` runs those
   that failed last time and `--keep` keeps the directory of every test;
-* `bin/rune-test stats [RUN]` says what a run cost, per suite and per tag,
-  and its critical path, and `bin/rune-test slow [RUN]` which of its tests
-  break the limits on a test's CPU (*What a run cost*, below);
+* `bin/rune-test stats [RUN]` says what a run cost, per suite, per
+  component and per tag, and its critical path, and `bin/rune-test slow
+  [RUN]` which of its tests break the limits on a test's CPU (*What a run
+  cost*, below);
 * `bin/rune-test components [FILTER]` says what the map of components
   holds, and what is wrong with it (*Components and what changed*, below).
 
@@ -352,8 +353,9 @@ the tools; the run before was on a build already made.
 last run under `tests/out/r` that has ended (`--out DIR` for another
 directory of runs; `RUN` is a run's directory, its `events.jsonl`, or its
 name under `--out`). It prints the run's CPU (user and system) and the
-sum of its tests' walls per suite and per tag, with their shares and
-totals, its critical path -- the longest chain of tests that wait for one
+sum of its tests' walls per suite, per component and per tag (a test counts
+under each of its components and tags), with their shares and totals,
+its critical path -- the longest chain of tests that wait for one
 another (`after`), by their walls, which no number of processors makes the
 run shorter than -- beside the run's CPU over its processors, and then
 the flakiest tests of the history (*Flaky tests*). `--tsv` prints the

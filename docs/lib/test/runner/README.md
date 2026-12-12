@@ -15,7 +15,7 @@ back from the events it wrote.
 | --- | --- |
 | [`CLI`](sig/CLI.md) | The runner's command line (docs/plans/unit-testing.md, D19): |
 | [`COMPONENTS`](sig/COMPONENTS.md) | The components of a tree and the tests of each (docs/plans/testing/testing-time.md, D2 and M3; docs/testing.md, Components): a map from the tree's paths, by glob, to the component that owns each, and the tests' tags `component:NAME`, by which a change selects the tests of what it touched. |
-| [`COSTS`](sig/COSTS.md) | What a run cost, and which of its tests are slow (docs/plans/testing/testing-time.md, M2 and D10; docs/testing.md, What a run cost): from the events a run writes, its CPU and wall per suite and per tag, its critical path, and the tests whose CPU breaks a limit. |
+| [`COSTS`](sig/COSTS.md) | What a run cost, and which of its tests are slow (docs/plans/testing/testing-time.md, M2 and D10; docs/testing.md, What a run cost): from the events a run writes, its CPU and wall per suite, per component and per tag, its critical path, and the tests whose CPU breaks a limit. |
 | [`EXPECTATIONS`](sig/EXPECTATIONS.md) | What a suite expects of its tests in some ways (docs/plans/unit-testing.md, D16; docs/testing.md, Expectations): one format, and one meaning for each category, for every list of deviations and skips. |
 | [`HISTORY`](sig/HISTORY.md) | What earlier runs found (docs/plans/unit-testing.md, D13): per test, the last wall times, the last outcome and how often it flipped, in a table of tab-separated lines that each run rewrites. A fresh tree reads a seed instead, which only a run of every test may write, since a test missing from it would look cheap (HOL4's rule). |
 | [`REPORT`](sig/REPORT.md) | What a run says, to the reader it has (docs/plans/unit-testing.md, D14). |

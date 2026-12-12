@@ -33,9 +33,9 @@ The runner's command line (docs/plans/unit-testing.md, D19):
   tests printed into their golden files ([`Run.accept`](../sig/RUN.md#val-accept));
 - `explain PATH`: a test's command, directory and needs: its CPUs and
   memory, pools, edges, capabilities and timeout;
-- `stats [RUN] [--tsv]`: what a run cost, per suite and per tag, and
-  its critical path ([`Costs.stats`](../sig/COSTS.md#val-stats)), then the flakiest tests in the
-  history;
+- `stats [RUN] [--tsv]`: what a run cost, per suite, per component and
+  per tag, and its critical path ([`Costs.stats`](../sig/COSTS.md#val-stats)), then the flakiest
+  tests in the history;
 - `slow [RUN] [--over S] [--tsv]`: the tests of a run that break the
   limits on a test's CPU, with their reasons, or every test of `S`
   seconds of CPU or more ([`Costs.slow`](../sig/COSTS.md#val-slow));

@@ -375,6 +375,17 @@ struct
          Expect.that ("per tag, none and unknown apart",
                       named (Costs.byTag ts) = [("check", 2, 50), ("quick", 1, 40), ("(none)", 1, 20), ("(unknown)", 1, 5)])
        end),
+     Test.it "Costs.byComponent/each-of-its-components" (fn () =>
+       let
+         val ts = [test ("a/1", 1.0, SOME ["check", "component:rhc"], []),
+                   test ("b/1", 4.0, SOME ["component:lang", "component:rhc", "component:lang"], []),
+                   test ("a/2", 2.0, SOME ["check"], []), test ("c/1", 0.5, NONE, [])]
+         fun named rows = List.map (fn {name, tests, cpu, ...} : Costs.total => (name, tests, Real.round (cpu * 10.0))) rows
+       in
+         Expect.that ("a test under each, once; none and unknown apart",
+                      named (Costs.byComponent ts) = [("rhc", 2, 50), ("lang", 1, 40), ("(none)", 1, 20), ("(unknown)", 1, 5)]);
+         Expect.that ("no component among the tags", named (Costs.byTag ts) = [("(none)", 1, 40), ("check", 2, 30), ("(unknown)", 1, 5)])
+       end),
      Test.it "Costs.criticalPath/the-longest-chain" (fn () =>
        let
          (* a 1 -> b 5 -> d 1 (7) beats c 5.5 -> d 1, and e waits for one not run *)
