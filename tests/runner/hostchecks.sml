@@ -86,15 +86,16 @@ struct
       val () = check ("matching failure uses deviation", null (LibHosts.unused ls "mlton" ["random.kat"]))
       val () = check ("stale strict deviation", length (LibHosts.unused ls "mlton" []) = 1)
       val () = check ("another host's deviation", null (LibHosts.unused ls "smlnj32" []))
-      val () = check ("library inventory", length LibHosts.tests = 42)
+      val () = check ("library inventory", length LibHosts.tests = 54)
       val () = check ("C frontend host coverage", List.exists (fn t : LibHosts.test =>
-        #label t = "language.c.frontend" andalso #libraries t = ["unit", "language/c"]
+        #label t = "language.c.frontend" andalso #libraries t = ["unit", "collections", "language/c"]
         andalso #source t = "tests/lib/language/c/frontend.sml") LibHosts.tests)
       val () = check ("C target host coverage", List.exists (fn t : LibHosts.test =>
-        #label t = "language.c.target" andalso #libraries t = ["unit", "language/c"]
+        #label t = "language.c.target" andalso #libraries t = ["unit", "collections", "language/c"]
         andalso #source t = "tests/lib/language/c/target.sml") LibHosts.tests)
       val () = check ("FFI model host coverage", List.exists (fn t : LibHosts.test =>
-        #label t = "ffi.model.policy" andalso #libraries t = ["unit","unicode","json","language/c","ffi/model"]
+        #label t = "ffi.model.policy"
+        andalso #libraries t = ["unit", "collections", "unicode", "pretty", "regex", "json", "language/c", "ffi/model"]
         andalso #source t = "tests/lib/ffi/model/policy.sml") LibHosts.tests)
       val () = check ("C analysis host coverage", List.exists (fn t : LibHosts.test =>
         #label t = "language.c.analysis" andalso #source t = "tests/lib/language/c/analysis.sml") LibHosts.tests)

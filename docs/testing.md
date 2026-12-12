@@ -37,7 +37,7 @@ D17): their `lib/test/unit` and `lib/test/property` suites under
 `tests/lib/{rational,bdd,simplex,fd}/` run in `make test-lib` on Rune alone,
 leaving `tests/runner/libhosts.sml` untouched.
 
-`make test-lib-hosts` runs the tier `test-lib-hosts`: twenty-four programs on
+`make test-lib-hosts` runs the tier `test-lib-hosts`: fifty-four programs on
 each of six native hosts (`lib-hosts/HOST/PROGRAM`), a shared C known-answer
 reference, and a stale-deviation check per host. Filter a single host with
 `bin/rune-test run 'lib-hosts/mlton/*'`, or a program with
