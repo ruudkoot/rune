@@ -13,9 +13,9 @@
        oracle, and real PTY raw-key + Ctrl-C signal tests).
      - pl/abi/support-abi: WamToMid & frozen SML support-layer ABI checks.
      - pl/iso/conformance: full ISO/IEC 13211-1..4 multi-engine and live
-       differential suite (gated on swipl & gprolog).
+       differential suite (gated on swipl & gprolog; a host suite, nightly).
      - pl/ext/*: M17-M26 extension differential suites against SWI-Prolog
-       (gated on swipl).
+       (gated on swipl; host suites, nightly).
 
    Every VM invocation enforces --heap-limit 536870912 and an explicit timeout. *)
 structure PlChecks =
@@ -48,6 +48,7 @@ struct
     "lib/compiler/util/ident.sml",
     "lib/compiler/util/source.sml",
     "lib/compiler/util/error.sml",
+    "lib/compiler/util/jsonemit.sml",
     "lib/compiler/util/color.sml",
     "lib/compiler/util/diagnostic.sml",
     "lib/compiler/util/pass.sml",
@@ -211,7 +212,7 @@ struct
           let
             val cmd =
               ["bin/rune",
-               "--library", "unicode", "--library", "json", "--library", "terminal",
+               "--library", "unicode", "--library", "terminal",
                "--library", "pretty", "--library", "rational", "--library", "bdd",
                "--library", "simplex", "--library", "fd", "--library", "language/prolog",
                "--library", "test/unit"]
@@ -433,23 +434,31 @@ struct
        env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds (LargeInt.fromInt timeout), cap = 0, cpus = 1,
        memory = memory, pools = [], exclusive = false, after = [], judge = S.failLines}
 
+  (* The suites that compare with another Prolog are host suites: they need
+     a system outside Rune, so they run nightly and at a campaign's close,
+     tagged host:NAME for each, and never in make check (D6 of
+     docs/plans/testing/testing-time.md). *)
+  fun hostSuite (hosts : string list) (t : Run.command Test.tree) : Run.command Test.tree =
+    Test.requires hosts (tagged ("nightly" :: List.map (fn h => "host:" ^ h) hosts) t)
+
   fun tree () : Run.command Test.tree =
-    tagged ["check", "test-rprolog", "component:rprolog"]
+    tagged ["test-rprolog", "component:rprolog"]
       (Test.describe "pl"
-         [Test.tag "quick" (job ("conformance-audit", ["pl-conformance-audit"], 128, 60)),
-          Test.describe "unit"
-            (List.map (fn n => job (n, ["pl-unit", n], 600, 360)) unitSuites),
-          Components.tag ["terminal"]
-            (Test.describe "repl"
-               [job ("emulator", ["pl-repl", "emulator"], 600, 300),
-                job ("transcript", ["pl-repl", "transcript"], 600, 420),
-                Test.requires ["pty"] (job ("pty", ["pl-repl", "pty"], 600, 180))]),
-          Test.describe "abi"
-            [job ("support-abi", ["pl-abi"], 768, 660)],
-          Test.requires ["swipl", "gprolog"]
-            (Test.describe "iso"
-               [job ("conformance", ["pl-iso"], 768, 660)]),
-          Test.requires ["swipl"]
-            (Test.describe "ext"
-               (List.map (fn n => job (n, ["pl-ext", n], 768, 660)) extSuites))])
+         (List.map (Test.tag "check")
+           [Test.tag "quick" (job ("conformance-audit", ["pl-conformance-audit"], 128, 60)),
+            Test.describe "unit"
+              (List.map (fn n => job (n, ["pl-unit", n], 600, 360)) unitSuites),
+            Components.tag ["terminal"]
+              (Test.describe "repl"
+                 [job ("emulator", ["pl-repl", "emulator"], 600, 300),
+                  job ("transcript", ["pl-repl", "transcript"], 600, 420),
+                  Test.requires ["pty"] (job ("pty", ["pl-repl", "pty"], 600, 180))]),
+            Test.describe "abi"
+              [job ("support-abi", ["pl-abi"], 768, 660)]]
+          @ [hostSuite ["swipl", "gprolog"]
+               (Test.describe "iso"
+                  [job ("conformance", ["pl-iso"], 768, 660)]),
+             hostSuite ["swipl"]
+               (Test.describe "ext"
+                  (List.map (fn n => job (n, ["pl-ext", n], 768, 660)) extSuites))]))
 end

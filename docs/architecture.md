@@ -465,7 +465,7 @@ reusable Scheme compiler library in layered sub-builds (`library.build`):
 `ScmAssignConv`, `ScmCoreText`, `ScmCoreLint`, `ScmInterp`),
 `expand/expand.build` (`ScmScopes`, `ScmSyntaxObj`, `ScmExpand` Flatt
 sets-of-scopes expander with strict explicit R6RS phasing default and
-`--phasing=implicit`, `ScmExpandLint`), `library/library.build` (`ScmLibrary`,
+`--phasing=implicit`, `ScmExpandLint`), `library/scm_library.build` (`ScmLibrary`,
 `ScmR6rsLib`), and `runtime/runtime.build` (`ScmVal`, `ScmNum`, `ScmEqual`,
 `ScmControl`, `ScmRecords`, `ScmPorts`, `ScmBytevec`, `ScmHashtab`, `ScmEnums`,
 `ScmPrims`, `ScmSupport`). `lower/lower.build` (`ScmOpt`, `ScmToMid`,

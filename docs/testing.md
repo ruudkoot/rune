@@ -37,7 +37,7 @@ D17): their `lib/test/unit` and `lib/test/property` suites under
 `tests/lib/{rational,bdd,simplex,fd}/` run in `make test-lib` on Rune alone,
 leaving `tests/runner/libhosts.sml` untouched.
 
-`make test-lib-hosts` runs the tier `test-lib-hosts`: twenty-four programs on
+`make test-lib-hosts` runs the tier `test-lib-hosts`: fifty-four programs on
 each of six native hosts (`lib-hosts/HOST/PROGRAM`), a shared C known-answer
 reference, and a stale-deviation check per host. Filter a single host with
 `bin/rune-test run 'lib-hosts/mlton/*'`, or a program with
@@ -147,6 +147,13 @@ The Basis and the compiler library of `lib/cache` are compiled with
 * `bin/rune-test levels` says what each level holds and costs, and whether
   the level milestone fits its budget (*Levels*, below).
 
+`bin/rune-test` alone runs nothing: it prints the usage on the standard
+error and ends with 2, a mistake in the command line, as is a word
+beginning `-` that is none of its options (`run -j8`, `run --bogus`);
+`--help` or `-h`, anywhere on the line, prints the usage and runs nothing
+(the test `runner/cli`). Every test runs only when said: `bin/rune-test
+run` with no filter and no level.
+
 The output depends on who reads it. On a terminal, one status line and a
 block for each failure as it happens; in a log or to an agent (recognised by
 `AI_AGENT`, `CLAUDECODE` and the like), nothing for a test that passes, a
@@ -167,7 +174,11 @@ directories of tests that pass are removed as they end, and the last five
 completed runs are kept. Retention
 leaves active and interrupted runs alone, so concurrent invocations cannot
 delete each other's output. A `running` marker becomes `complete` only after
-the final reports are closed; interrupted runs need explicit cleanup. The wall time of each
+the final reports are closed; interrupted runs need explicit cleanup. A
+directory a test left without write permission (an install's staged tree) is
+made writable before it is removed, and an old run that still cannot be
+removed is kept and named on the standard error: the run goes on
+(`lib/runner-props`, its `Run.run/prunes-read-only-and-goes-on`). The wall time of each
 test goes into `build/test-history.tsv`, from which the next run orders its
 jobs. In CI the file is kept between runs in the Actions cache, by
 workflow, job and branch (a branch's first run starts from master's), and
@@ -266,7 +277,7 @@ A tier or a profile is a tag (`--tier T`, `--profile P`, the old names of
 | `library` | `make matrix-quick` and `test-lib-hosts`, for a library |
 | `windows`, `portability` | `make test-windows`, `test-portability` |
 | `docs` | `make check-docs` and `test-doc` |
-| `nightly` | what the tag `check` does not hold: the profiles' extras, the VMs of other machines, every configuration of the matrix, native code under stress and the sanitizers; once a day in CI (`bin/rune-test run tag:nightly`, `.github/workflows/nightly.yml`); with `--level`, `--tier` or `--profile`, the level nightly, `check` besides |
+| `nightly` | what the tag `check` does not hold: the profiles' extras, the VMs of other machines, every configuration of the matrix, native code under stress, the sanitizers, and the host suites, which compare with other systems (`host:NAME`; *Requirements*); once a day in CI (`bin/rune-test run tag:nightly`, `.github/workflows/nightly.yml`); with `--level`, `--tier` or `--profile`, the level nightly, `check` besides |
 | `campaign-only` | a `nightly` test that left the tag `check` for its CPU (below), most the whole of a test whose cheap part `check` runs: the level campaign runs it, the milestone does not (*Levels*) |
 | `measure` | the harnesses that measure rather than judge, which neither `check` nor `nightly` holds: the census and perf runs of rhc's simplifier over the corpus and the lazy ports (`hs/simplify-figures/*`, *rhc's tests* below) and `make test-lsp-scale-times`; once a day in CI in a job of its own, alone on its machine and reported apart from the nightly's (`.github/workflows/nightly.yml`, `measure`) |
 | `hs` | rhc's tests (*rhc's tests* below): its programs, round trips and conformance table, and the runner's own checks of that machinery |
@@ -416,7 +427,7 @@ since the runner is built by the compiler it tests.
 
 The completed script migration is recorded by
 [the part-two roadmap](plans/unit-testing-part2.md) and
-`tests/runner/migration.tsv`: 282 retired files and nineteen retained
+`tests/runner/migration.tsv`: 283 retired files and twenty-eight retained
 bootstrap/setup, installer and independent-oracle/peer exceptions.
 `runner/migration-inventory` rejects unassigned
 shell/Python/AWK files and invalid retirements; `runner/migration-faults`
@@ -535,6 +546,18 @@ selected tests need and says how to get what is missing. A run skips a test
 whose capability is missing, with its hint; a run of the level milestone,
 campaign or check fails a test of the tag `check` instead (and
 `--strict` any), since `make check` must be complete.
+A test that compares with a program of another system, one that CI's
+`make check` does not install, is a host suite (D6): tagged `nightly` and
+`host:NAME` for each system it needs, never `check`: it runs each night
+(`.github/workflows/nightly.yml` installs those systems) and at a
+campaign's close, and no level but nightly holds it (*Levels*). They are
+rprolog's and rscheme's differential suites (*rprolog's tests*, *rscheme's
+tests*) and the libraries' oracles
+`lib/image/diff_oracles` (`pillow`, `lcms2`), `lib/jpeg/diff_oracles`
+(`pillow`, `imagemagick`) and `lib/plot/diff_matplotlib` (`matplotlib`).
+A part of one that needs no other system stays in `check` under a name of
+its own: `lib/image/color-lib-parity` is `lib/image/diff_oracles`'s
+`--filter color-lib-parity`.
 `RUNE_TEST_WITHOUT=pty,qemu` takes those as missing, to see what a machine
 without them gets. `scripts/doctor.sh` keeps its scopes for what must be
 there before anything is built.
@@ -1735,13 +1758,17 @@ under `tests/lib/terminal/`, run by `make test-rprolog` (part of `make check`),
   (`part3_dcg.pl`), negative rejection cases (`reject/`), standalone `runeopt`
   native verification (`bench_native.pl`), and differential runs (`diff_core.pl`,
   `diff_swi.pl`) comparing `WamInterp`, compiled `runevm` Tier 2,
-  `runevm-stack`, `swipl 9.0.4`, and `gprolog 1.4.5`.
+  `runevm-stack`, `swipl 9.0.4`, and `gprolog 1.4.5`. Since it needs
+  `swipl` and `gprolog`, `pl/iso/conformance` is a host suite (tags `nightly`,
+  `host:swipl`, `host:gprolog`): it runs each night and at a campaign's close,
+  not in `make check`.
 * **SWI-Prolog parity extensions (`tests/pl/ext/`):** Suites for Quintus
   modules and SWI-7 strings/dicts/rationals (`ext_quintus_swi7.sml`),
   delimited continuations and attributed variables (`ext_delimited_attvar.sml`),
   CHR $\omega_r$ (`ext_chr.sml`), CLP(B/Q/R/FD) (`ext_clp.sml`), and SLG
   tabling (`ext_tabling.sml`: variant, answer subsumption, Well-Founded
-  Semantics, incremental IDG), differentially verified against `swipl 9.0.4`.
+  Semantics, incremental IDG), differentially verified against `swipl 9.0.4`:
+  host suites as `pl/iso/conformance` is (`nightly`, `host:swipl`).
 * **Conformance table, readings, and deviations:** `tests/pl/conformance.tsv`
   tracks all 382 normative ISO 13211-1..4 and extension rows;
   `tests/pl/deviations.tsv` records any literal-standard departure (empty under
@@ -1809,6 +1836,13 @@ library upgrades under `tests/lib/{unicode,rational}`, run by `make test-rscheme
   `--deopt-stress`), `runevm-stack`, `runeopt`, `-O0` vs. `-O2`, and `--whole`
   vs. `bin/rscheme.layer`, plus live differential checks against `chezscheme`,
   `plt-r5rs`, `plt-r6rs`, `guile`, and optional `chibi-scheme` (`Test.requires`).
+  Those checks are host suites, tagged `nightly` and `host:NAME` for each Scheme
+  they need, which run each night and at a campaign's close, not in `make
+  check`: `scm/{r5rs,r7rs,r6rs,srfi}/differential*`, `scm/r6rs/rejections`,
+  `scm/oracles/smoke/*`, and the differential test of the suites of
+  `tests/scm/r6rs/{core,io,data}` (`scm/r6rs/core_differential`, ...), whose
+  other tests are `scm/r6rs/core`, in `make check`, and `scm/r6rs/io` and
+  `scm/r6rs/data`, nightly, with their `@short` in `make check` (below).
   The four largest, the PLT/Larceny R6RS suite, Chibi's `r7rs_tests.scm` and
   the two SRFI suites, hold the engines to that agreement in the tier
   `nightly` (`scm/r6rs/plt_larceny_r6rs`, `scm/r7rs/r7rs_tests`,
@@ -1822,9 +1856,9 @@ library upgrades under `tests/lib/{unicode,rational}`, run by `make test-rscheme
   are `scm/r6rs/num_bv_uni`, whose `@short` runs its exports, Unicode and
   fixnums, without the edge cases of bytevectors and flonums and the
   comparison with Chez Scheme and PLT, `scm/r6rs/io`, whose `@short` runs its
-  ports, without the completeness of its exports (100 of its 130 s) and the
-  comparison with Chez Scheme, PLT and guile, `scm/r6rs/data` (180 s), whose
-  `@short` runs its call/cc and hashtables, without the same two,
+  ports, without the completeness of its exports (100 of its 130 s), and
+  `scm/r6rs/data` (180 s), whose `@short` runs its call/cc and hashtables,
+  without the same,
   `scm/r7rs/rejections` (150 s), whose `@short` leaves out the ten exit
   statuses, and `scm/srfi/gating` (270 s, 76 runs of rscheme), whose `@short`
   takes the leaks and each SRFI by itself for SRFIs 1 and 13 alone.

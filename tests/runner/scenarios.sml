@@ -669,11 +669,21 @@ struct
     | "build-list-closure" =>
         let val r = compiler c which "" ["--build-list", "libs.build"]
             val () = success r
-        in case List.rev (lines (#output r)) of
-             (* json is written on unicode, which comes before it *)
-             main :: b :: a :: json :: json_sig :: unicode :: _ =>
-               need (String.isSuffix "lib/json/json_sig.sml" json_sig andalso String.isSuffix "lib/json/json.sml" json
-                     andalso String.isSubstring "lib/unicode/" unicode
+            val files = lines (#output r)
+            fun at p = let fun go (i, f :: fs) = if p f then SOME i else go (i + 1, fs) | go (_, []) = NONE in go (0, files) end
+            fun last p = let fun go (i, f :: fs, found) = go (i + 1, fs, if p f then SOME i else found) | go (_, [], found) = found
+                         in go (0, files, NONE) end
+            val inJson = String.isSubstring "lib/json/"
+            fun inLibrary l = String.isSubstring ("lib/" ^ l ^ "/")
+            val required = List.map (fn l => last (inLibrary l)) ["collections", "unicode", "pretty", "regex"]
+        in case (List.rev files, at (String.isSuffix "lib/json/json_sig.sml"), at (String.isSuffix "lib/json/json.sml"),
+                 at inJson, last inJson) of
+             (* json is written on collections, unicode, pretty and regex,
+                which come before it, and the build's own files come after
+                the libraries' *)
+             (main :: b :: a :: _, SOME jsonSig, SOME json, SOME firstJson, SOME lastJson) =>
+               need (jsonSig < json andalso List.all (fn SOME i => i < firstJson | NONE => false) required
+                     andalso lastJson < length files - 3
                      andalso [a, b, main] = ["a.sml", "b.sml", "main.sml"], "the closure's files are not those of the build: " ^ #output r)
            | _ => raise Failed ("the closure of a build differs: " ^ #output r)
         end

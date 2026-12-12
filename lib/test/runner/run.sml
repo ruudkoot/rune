@@ -60,9 +60,14 @@ struct
       fun go acc = case OS.FileSys.readDir d of NONE => acc | SOME n => go (n :: acc)
     in go [] before OS.FileSys.closeDir d end
     handle OS.SysErr _ => []
+  (* a tree, each directory opened to its owner before its entries go: a
+     test may leave one that is not writable, as an install's staged tree *)
   fun rmTree path =
     if isLink path then OS.FileSys.remove path
-    else if isDir path then (List.app (fn n => rmTree (path ^ "/" ^ n)) (entries path); OS.FileSys.rmDir path)
+    else if isDir path then
+      ((Posix.FileSys.chmod (path, Posix.FileSys.S.flags [Posix.FileSys.ST.mode (Posix.FileSys.stat path), Posix.FileSys.S.irwxu])
+        handle OS.SysErr _ => ());
+       List.app (fn n => rmTree (path ^ "/" ^ n)) (entries path); OS.FileSys.rmDir path)
     else OS.FileSys.remove path handle OS.SysErr _ => ()
   fun treeBytes path =
     if isLink path then 0
@@ -134,7 +139,13 @@ struct
                                          andalso completed n) (entries out)
       val earlier = List.foldl (fn (x, acc) => let fun ins [] = [x] | ins (y :: ys) = if x > y then x :: y :: ys else y :: ins ys
                                                in ins acc end) [] earlier
-      val () = List.app (fn n => rmTree (out ^ "/" ^ n)) (List.drop (earlier, Int.min (length earlier, keepRuns - 1)))
+      (* an old run that cannot be removed stays, and is said: the run goes on *)
+      fun prune n =
+        rmTree (out ^ "/" ^ n)
+        handle e => (TextIO.output (TextIO.stdErr, "rune-test: cannot remove the old run " ^ out ^ "/" ^ n ^ ": "
+                                                   ^ (case e of OS.SysErr (m, _) => m | _ => exnMessage e) ^ "\n");
+                     TextIO.flushOut TextIO.stdErr)
+      val () = List.app prune (List.drop (earlier, Int.min (length earlier, keepRuns - 1)))
       val () = mkdirs (runDir ^ "/j")
       val () = TextIO.closeOut (TextIO.openOut (runDir ^ "/running"))
       (* the run's directory and the tree's, as a job finds them *)

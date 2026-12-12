@@ -325,6 +325,58 @@ struct
         end
     in (work () before clean base) handle error => (clean base; raise error) end
 
+  (* An old run that a test left read-only goes, and one that cannot go (a
+     tree deeper than a path may be long, PATH_MAX) stays, said, and the run
+     goes on and prunes the others. *)
+  fun pruning () =
+    let
+      val base = OS.FileSys.tmpName ()
+      val () = (OS.FileSys.remove base; OS.FileSys.mkDir base)
+      val here = OS.FileSys.getDir ()
+      fun join p = OS.Path.concat (base,p)
+      fun touch p = TextIO.closeOut (TextIO.openOut p)
+      fun mode (p,fs) = Posix.FileSys.chmod (p,Posix.FileSys.S.flags fs)
+      fun entries dir =
+        let val stream = OS.FileSys.openDir dir
+            fun read kept = case OS.FileSys.readDir stream of NONE => kept | SOME n => read (n::kept)
+        in read [] before OS.FileSys.closeDir stream end
+      (* the tree goes as the shell removes it, which a long path does not stop *)
+      fun clean () = ignore (OS.Process.system ("chmod -R u+rwx '" ^ base ^ "' && rm -rf '" ^ base ^ "'"))
+      fun work () =
+        let
+          val out = join "runs"
+          val () = OS.FileSys.mkDir out
+          fun completed i =
+            let val dir = OS.Path.concat (out,"20000101-000000-" ^ Int.toString i)
+            in OS.FileSys.mkDir dir; List.app (fn n => touch (OS.Path.concat (dir,n))) ["summary.md","junit.xml"]; dir end
+          (* the oldest: a staged tree, a directory of mode 0 in one of 0500, in a run of 0500 *)
+          val readOnly = completed 1
+          val stage = OS.Path.concat (readOnly,"stage")
+          val () = (OS.FileSys.mkDir stage; OS.FileSys.mkDir (OS.Path.concat (stage,"lib"));
+                    touch (OS.Path.concat (stage,"lib/file"));
+                    mode (OS.Path.concat (stage,"lib"),[]);
+                    List.app (fn d => mode (d,[Posix.FileSys.S.irusr,Posix.FileSys.S.ixusr])) [stage,readOnly])
+          (* the next, pruned first: 25 directories of 200 characters, 5025 in all *)
+          val deep = completed 2
+          val name = CharVector.tabulate (200,fn _ => #"d")
+          val () = (OS.FileSys.chDir deep;
+                    List.app (fn _ => (OS.FileSys.mkDir name; OS.FileSys.chDir name)) (List.tabulate (25,fn i => i));
+                    touch "file"; OS.FileSys.chDir here)
+                   handle e => (OS.FileSys.chDir here; raise e)
+          val () = List.app (ignore o completed) [3,4,5,6]
+          val tests = List.map (fn {path,meta,leaf} => (path,meta,leaf))
+            (Test.leaves (Test.it "pruning/probe" (Run.shell ("exit 0",1))))
+          val ok = Run.run {tests=tests,root=here,out=out,
+            history=join "history",cpus=1,memory=100,keep=false,
+            reader=Report.Log,capabilities=[],strict=fn _ => true,quarantine=[],about=[]}
+        in
+          Expect.that ("run completed",ok);
+          Expect.that ("the read-only run is removed",not (OS.FileSys.access (readOnly,[])));
+          Expect.that ("the run that cannot be removed stays",OS.FileSys.access (deep,[]));
+          Expect.that ("four completed runs, the one that stays and this one",length (entries out)=6)
+        end
+    in (work () before clean ()) handle error => (clean (); raise error) end
+
   (* ---- what a run cost *)
   fun temporary f =
     let val file = OS.FileSys.tmpName ()
@@ -568,6 +620,7 @@ struct
     Test.describe "runner/props"
       (expectationTests () @ costTests () @ componentTests () @ levelTests () @
       [Test.it "Run.run/preserves-concurrent-output" retention,
+       Test.it "Run.run/prunes-read-only-and-goes-on" pruning,
        Test.property "Scheduler.simulate/after-its-dependencies" (prop afterItsDeps),
        Test.property "Scheduler.simulate/fits-the-machine" (prop fitsTheMachine),
        Test.property "Scheduler.simulate/pools-exclude" (prop poolsExclude),

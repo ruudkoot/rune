@@ -5,8 +5,10 @@
 # the mutants' cheapest catchers, E3's pairs and order: docs/plans/testing/testing-time.md, D4 and M4).
 # From: the CPU of record of the testing-time roadmap's E1 (the run of 2026-11-30 for check, the nightly
 # medians for nightly), and the run of 2026-12-12 scaled by 1/1.154 for the 1,321 tests the first lacks;
-# for the tests M7 split or made cheaper, its runs of 2026-12-12 scaled so too; 1 small test of check no run
-# measured (runner/levels) is in the base.
+# for the tests M7 split or made cheaper, its runs of 2026-12-12 scaled so too; for the tests the host suites'
+# move (D6) added or changed (runner/cli, lib/image/color-lib-parity, scm/r6rs/core, io and data and their
+# *_differential), its runs of 2026-12-12 scaled so too; 1 small test of check no run measured
+# (runner/levels) is in the base.
 budget	11500.0
 threshold	4.0
 # suite NAME, its tests in the base and their CPU, its tests of the level nightly and their CPU
@@ -56,7 +58,7 @@ suite	laws	61	20.8	177	320.2
 suite	laws-compile	36	124.0	48	192.0
 suite	layers	0	0.0	1	116.8
 suite	levels	0	0.0	427	5515.8
-suite	lib	176	393.1	629	6938.7
+suite	lib	176	393.1	630	6943.5
 suite	lib-hosts	0	0.0	254	2954.0
 suite	limits	0	0.0	3	27.9
 suite	low-level	20	8.5	28	841.6
@@ -76,10 +78,10 @@ suite	register	15	31.5	441	1108.0
 suite	repl	1	2.0	5	193.2
 suite	repl-protocol	7	4.4	8	14.9
 suite	reproducible	2	3.3	14	202.1
-suite	runner	10	5.3	14	24.1
+suite	runner	10	5.3	15	28.4
 suite	scale	109	272.0	162	710.0
 suite	scenarios	109	85.2	199	686.4
-suite	scm	10	19.2	78	7200.9
+suite	scm	10	19.2	81	7318.2
 suite	serve	1	1.2	1	1.2
 suite	sizes	0	0.0	3	17.4
 suite	stack	9	9.9	9	9.9
@@ -945,8 +947,8 @@ slow	lib/image/@bomb-bound	6.7
 slow	lib/image/@examples	8.5
 slow	lib/image/bench	13.4
 slow	lib/image/buffer	5.4
+slow	lib/image/color-lib-parity	4.8
 slow	lib/image/convert	8.4
-slow	lib/image/diff_oracles	9.5
 slow	lib/image/lattice	6.0
 slow	lib/image/layout	5.7
 slow	lib/image/props	7.8
@@ -963,7 +965,6 @@ slow	lib/ini/update_suite	5.9
 slow	lib/jpeg/@examples	7.2
 slow	lib/jpeg/color_adobe	9.8
 slow	lib/jpeg/dct	8.4
-slow	lib/jpeg/diff_oracles	10.9
 slow	lib/jpeg/encode	9.1
 slow	lib/jpeg/huffman	8.4
 slow	lib/jpeg/lossless	9.1
@@ -1053,7 +1054,6 @@ slow	lib/plot/@bomb-bound	32.4
 slow	lib/plot/@examples	44.9
 slow	lib/plot/bench	34.1
 slow	lib/plot/contours_stream_ode	16.3
-slow	lib/plot/diff_matplotlib	27.6
 slow	lib/plot/plot3d	18.3
 slow	lib/plot/plot_calendar	23.9
 slow	lib/plot/plot_stat_facets	16.9
@@ -1297,12 +1297,6 @@ slow	native/opt/disasm/extra-programs	0.4
 slow	native/opt/images	4.3
 slow	overloading/cache	7.4
 slow	pl/abi/support-abi	72.7
-slow	pl/ext/ext_chr	59.6
-slow	pl/ext/ext_clp	102.2
-slow	pl/ext/ext_delimited_attvar	50.2
-slow	pl/ext/ext_quintus_swi7	60.4
-slow	pl/ext/ext_tabling	58.4
-slow	pl/iso/conformance	110.5
 slow	pl/repl/emulator	4.0
 slow	pl/repl/pty	4.6
 slow	pl/repl/transcript	23.1
@@ -1352,6 +1346,7 @@ slow	reproducible/whole-nocache	44.7
 slow	reproducible/whole-warm	26.2
 slow	reproducible/whole-warm-j	14.7
 slow	runner/check-requirements	4.5
+slow	runner/cli	4.3
 slow	runner/components	5.4
 slow	runner/matrix-controller-faults	5.9
 slow	scale/args/O0lint2	4.8
@@ -1499,35 +1494,26 @@ slow	scm/ieee/core_forms	35.4
 slow	scm/ieee/io_and_syntax@interp	4.6
 slow	scm/ieee/numeric_tower	50.7
 slow	scm/ieee/rejections	9.2
-slow	scm/oracles/smoke/chibi	5.9
-slow	scm/oracles/smoke/required	16.4
 slow	scm/r4rs/core_and_data	40.3
 slow	scm/r4rs/macros_ext	41.0
-slow	scm/r5rs/differential	8.2
 slow	scm/r5rs/macros_r5rs	41.8
 slow	scm/r5rs/r5rstest@interp	4.2
 slow	scm/r5rs/rejections	17.6
-slow	scm/r6rs/core	4.9
+slow	scm/r6rs/core	88.8
 slow	scm/r6rs/data@short	32.8
-slow	scm/r6rs/differential	476.5
 slow	scm/r6rs/io@short	24.1
 slow	scm/r6rs/num_bv_uni@short	36.8
 slow	scm/r6rs/plt_larceny_r6rs@interp	44.5
-slow	scm/r6rs/rejections	197.5
 slow	scm/r6rs/vm_equiv_data	4.8
 slow	scm/r6rs/vm_equiv_io	4.7
 slow	scm/r6rs/vm_equiv_num_bv_uni	4.8
 slow	scm/r7rs/core	29.2
-slow	scm/r7rs/differential	197.0
-slow	scm/r7rs/differential-chibi	30.4
 slow	scm/r7rs/libs@short	26.6
 slow	scm/r7rs/r7rs_tests@interp	18.7
 slow	scm/r7rs/rejections@short	28.5
 slow	scm/repl/emulator	5.0
 slow	scm/repl/pty	6.4
 slow	scm/repl/transcript	25.6
-slow	scm/srfi/differential	263.2
-slow	scm/srfi/differential-chibi	260.4
 slow	scm/srfi/gating@short	49.3
 slow	scm/srfi/r6rs@interp	28.0
 slow	scm/srfi/r7rs@interp	5.0
