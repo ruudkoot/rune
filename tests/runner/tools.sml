@@ -2173,9 +2173,10 @@ struct
       val () = if planted then write (fault,
         "structure Color = struct\n  open Color\n"
         ^ "  val table = map (fn (\"error\", _, d, l) => (\"error\", \"30\", d, l) | row => row) table\nend\n") else ()
-      val sources = ["lib/compiler/util/color.sml"] @ (if planted then [fault] else []) @ ["tests/color/contrast.sml"]
+      val sources = ["lib/compiler/util/jsonemit.sml", "lib/compiler/util/color.sml"] @ (if planted then [fault] else [])
+                    @ ["tests/color/contrast.sml"]
     in
-      if exec {cmd = ["bin/rune", "--library", "json"] @ sources @ ["-o", dir ^ "/contrast.rbc"],
+      if exec {cmd = ["bin/rune", "--library", "unicode"] @ sources @ ["-o", dir ^ "/contrast.rbc"],
                dir = NONE, stdin = "", stdout = log, stderr = log, timeout = 120} <> 0
       then fail ("colour: does not compile: " ^ firstLine log)
       else

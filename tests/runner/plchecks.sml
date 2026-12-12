@@ -48,6 +48,7 @@ struct
     "lib/compiler/util/ident.sml",
     "lib/compiler/util/source.sml",
     "lib/compiler/util/error.sml",
+    "lib/compiler/util/jsonemit.sml",
     "lib/compiler/util/color.sml",
     "lib/compiler/util/diagnostic.sml",
     "lib/compiler/util/pass.sml",
@@ -211,7 +212,7 @@ struct
           let
             val cmd =
               ["bin/rune",
-               "--library", "unicode", "--library", "json", "--library", "terminal",
+               "--library", "unicode", "--library", "terminal",
                "--library", "pretty", "--library", "rational", "--library", "bdd",
                "--library", "simplex", "--library", "fd", "--library", "language/prolog",
                "--library", "test/unit"]

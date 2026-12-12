@@ -353,6 +353,7 @@ struct
      "lib/compiler/util/ident.sml",
      "lib/compiler/util/source.sml",
      "lib/compiler/util/error.sml",
+     "lib/compiler/util/jsonemit.sml",
      "lib/compiler/util/color.sml",
      "lib/compiler/util/diagnostic.sml",
      "lib/compiler/util/pass.sml",
@@ -511,7 +512,6 @@ struct
                       "--library", "rational",
                       "--library", "math",
                       "--library", "random",
-                      "--library", "json",
                       "--library", "test/unit",
                       "lib/compiler/config.sml",
                       "lib/compiler/util/scon.sml",
@@ -524,6 +524,7 @@ struct
                       "lib/compiler/util/ident.sml",
                       "lib/compiler/util/source.sml",
                       "lib/compiler/util/error.sml",
+                      "lib/compiler/util/jsonemit.sml",
                       "lib/compiler/util/color.sml",
                       "lib/compiler/util/diagnostic.sml",
                       "lib/compiler/util/pass.sml",
@@ -1612,8 +1613,7 @@ struct
                   "--library", "digest",
                   "--library", "rational",
                   "--library", "math",
-                  "--library", "random",
-                  "--library", "json"]
+                  "--library", "random"]
                  @ compilerMidAndLowerSrcs
                  @ ["tests/scm/r6rs/core/core_libs_test.sml"],
                  480)
@@ -1630,7 +1630,6 @@ struct
                   "--library", "rational",
                   "--library", "math",
                   "--library", "random",
-                  "--library", "json",
                   "tests/scm/r6rs/num_bv_uni/r6rs_harness.sml",
                   "tests/scm/r6rs/num_bv_uni/num_bv_uni_test.sml"],
                  480)
@@ -1647,7 +1646,6 @@ struct
                   "--library", "rational",
                   "--library", "math",
                   "--library", "random",
-                  "--library", "json",
                   "tests/scm/r6rs/io/io_test.sml"],
                  480)
 
@@ -1663,7 +1661,6 @@ struct
                   "--library", "rational",
                   "--library", "math",
                   "--library", "random",
-                  "--library", "json",
                   "tests/scm/r6rs/data/data_libs_test.sml"],
                  480)
 
@@ -1677,8 +1674,7 @@ struct
      "--library", "digest",
      "--library", "rational",
      "--library", "math",
-     "--library", "random",
-     "--library", "json"]
+     "--library", "random"]
     @ compilerMidAndLowerSrcs
 
   fun runR6rsVmEquivNumBvUni () : unit =
@@ -2311,7 +2307,6 @@ struct
              "--library", "rational",
              "--library", "math",
              "--library", "random",
-             "--library", "json",
              "--library", "terminal",
              "--library", "pretty",
              "--library", "language/scheme",
