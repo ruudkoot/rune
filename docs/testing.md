@@ -202,6 +202,19 @@ their compiles and the comparisons of those (`NAME@compiles`).
 `expectations/gc-nightly` and `expectations/levels-nightly` hold each list
 to programs there are.
 
+Of the libraries' tests (`lib/*`), seven that took over a minute under load
+are nightly (`tests/runner/tools.sml`, `libNightly`): the three largest
+example projects (`lib/examples/realinf/cas_numerical_engine` and
+`special_functions_and_complex_plane`,
+`lib/examples/sqlite/query_plan_and_storage_viz`: whole programs of 10 to
+13 MB of bytecode and their runs, 40 to 340 s by the load),
+`lib/xslt/@stream-bound`, `lib/markdown/gfm_figures`, `lib/sqlite/rtree`
+and `lib/sqlite/@bomb-bound`. The documentation's examples of `svg`, `pdf`,
+`sgml`, `finance` and `font` (60 to 95 s) run in two to four parts at once
+(`lib/LIB/@examples/KofN`, `examplesParts`). The others of 30 s or more,
+whole programs compiled with the library and those it uses, stay whole in
+`make check`. Of rscheme's suites, *rscheme's tests* below says which.
+
 `runner/check-requirements` guards the portable tier against native Windows
 requirements, retains the Windows installer's platform selections, and
 keeps the independent notebook peers in `check`. A private Python fixture
@@ -1551,7 +1564,13 @@ library upgrades under `tests/lib/{unicode,rational}`, run by `make test-rscheme
   cross-boundary `call/cc`), `library_r7rs.sml` and `library_r6rs.sml`
   (R7RS `define-library` and R6RS `(library ...)` / phase resolution), and
   `store.sml` (`ScmStore`, `--verify-store`, cache mutation, and `--whole` vs.
-  `bin/rscheme.layer` byte-identity).
+  `bin/rscheme.layer` byte-identity). `store`, five cases of 100 to 300 s,
+  runs in the tier `nightly`; so do `driver`, two of whose cases, the
+  libraries' autoload and the challenger's regressions, take 200 and 140 s,
+  `eval_layer`, whose static eval's reachability takes 30, and
+  `library_r6rs`, whose phased imports take 120, and `make check` runs
+  their other cases (`scm/unit/driver@short`, `eval_layer@short`,
+  `library_r6rs@short`).
 * **Support-layer ABI verifier (`tests/scm/abi/support_abi.sml`):** Constructs
   `ScmVal.scm_val` values in SML and round-trips them across `Link.unitCode`
   into compiled Scheme `Mid` code on both `bin/runevm` and `bin/runevm-stack`.
@@ -1570,6 +1589,25 @@ library upgrades under `tests/lib/{unicode,rational}`, run by `make test-rscheme
   `--deopt-stress`), `runevm-stack`, `runeopt`, `-O0` vs. `-O2`, and `--whole`
   vs. `bin/rscheme.layer`, plus live differential checks against `chezscheme`,
   `plt-r5rs`, `plt-r6rs`, `guile`, and optional `chibi-scheme` (`Test.requires`).
+  The four largest, the PLT/Larceny R6RS suite, Chibi's `r7rs_tests.scm` and
+  the two SRFI suites, hold the engines to that agreement in the tier
+  `nightly` (`scm/r6rs/plt_larceny_r6rs`, `scm/r7rs/r7rs_tests`,
+  `scm/srfi/r7rs`, `scm/srfi/r6rs`: four compiles of the suite, `runeopt` and
+  up to ten runs, 350 to 910 s of CPU each); `make check` runs each one's
+  interpreter alone (`NAME@interp`), the suite's own checks. So are the nine
+  suites of IEEE, R4RS and R5RS whose compiles and engines took a minute or
+  more, 60 to 155 s (`tests/runner/scmchecks.sml`, `legacyHeavy`); the others
+  took 43 to 60 s. `scm/r7rs/libs`, six cases of 30 to 100 s, is nightly too,
+  and `make check` runs its exports and isolation (`scm/r7rs/libs@short`); so
+  are `scm/r6rs/num_bv_uni`, whose `@short` runs its exports, Unicode and
+  fixnums, without the edge cases of bytevectors and flonums and the
+  comparison with Chez Scheme and PLT, `scm/r6rs/io`, whose `@short` runs its
+  ports, without the completeness of its exports (100 of its 130 s) and the
+  comparison with Chez Scheme, PLT and guile, `scm/r6rs/data` (180 s), whose
+  `@short` runs its call/cc and hashtables, without the same two,
+  `scm/r7rs/rejections` (150 s), whose `@short` leaves out the ten exit
+  statuses, and `scm/srfi/gating` (270 s, 76 runs of rscheme), whose `@short`
+  takes the leaks and each SRFI by itself for SRFIs 1 and 13 alone.
 * **Conformance table, readings, and external runner (`tests/scm/`, `bin/rune-external scmconf`):**
   `scm/conformance-audit` validates `tests/scm/conformance.tsv`,
   `tests/scm/deviations.tsv`, and `tests/scm/readings.md` (`R1`–`R10`+);

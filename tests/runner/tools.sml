@@ -349,17 +349,23 @@ struct
 
   (* the examples of a library's documentation: each signature's program
      must print PASS and no FAIL; with GUARDED, a library may have none *)
-  fun libExamples (lib, guarded, others) =
+  (* with SOME (k, n), the k-th of n parts: the files whose place in the
+     list is k modulo n, in a directory of its own *)
+  fun libExamplesPart (lib, guarded, part, others) =
     let
       val tag = String.translate (fn #"/" => "-" | c => str c) lib
-      val ex = libOut ^ "/" ^ tag ^ "-examples"
+      val ex = libOut ^ "/" ^ tag ^ "-examples" ^ (case part of SOME (k, n) => "-" ^ Int.toString k ^ "of" ^ Int.toString n | NONE => "")
       val () = (rmTree ex; mkdirs ex)
+      fun ours fs = case part of
+                      NONE => fs
+                    | SOME (k, n) => List.mapPartial (fn (i, f) => if i mod n = k mod n then SOME f else NONE)
+                                                     (ListPair.zip (List.tabulate (length fs, fn i => i + 1), fs))
     in
       if exec {cmd = ["bin/runedoc", "--lib", "lib", "--library", lib, "--examples", ex], dir = NONE, stdin = "",
                stdout = ex ^ "/runedoc.log", stderr = ex ^ "/runedoc.log", timeout = 0} <> 0
       then fail ("lib." ^ lib ^ ": runedoc --examples failed: " ^ firstLine (ex ^ "/runedoc.log"))
       else
-        case glob (ex, ".sml") of
+        case ours (glob (ex, ".sml")) of
           [] => if guarded then () else fail ("lib." ^ lib ^ ": its documentation has no examples")
         | fs =>
             List.app (fn src =>
@@ -375,6 +381,7 @@ struct
                         end)
                      fs
     end
+  fun libExamples (lib, guarded, others) = libExamplesPart (lib, guarded, NONE, others)
 
   (* Check.laws, and RUNE_PROPERTY_ONLY *)
   fun libLaws () =
@@ -2271,6 +2278,10 @@ struct
                                  "tests/ffi/win32/mock-contract-main.sml"))
     | ["lib-basis-check", lib] => SOME (fn () => libBasisCheck lib)
     | "lib-examples" :: lib :: guarded :: others => SOME (fn () => libExamples (lib, guarded = "guarded", others))
+    | "lib-examples-part" :: lib :: guarded :: k :: n :: others =>
+        (case (Int.fromString k, Int.fromString n) of
+           (SOME k, SOME n) => if n > 0 then SOME (fn () => libExamplesPart (lib, guarded = "guarded", SOME (k, n), others)) else NONE
+         | _ => NONE)
     | ["lib-laws"] => SOME libLaws
     | ["lib-suite", lib, src] => SOME (fn () => libSuite (lib, src))
     | ["lib-interop", lib] => SOME (fn () => libInterop lib)
@@ -2329,6 +2340,16 @@ struct
     | _ => NONE
 
   fun tagged tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
+
+  (* the libraries whose documentation's examples took a minute of CPU or
+     more under make check's load (60 to 95 s, 2026-12-12), in N parts that
+     run at once, part K the examples of the files K, K + N, K + 2N, ... in
+     order, so that no test of make check takes over a minute (the
+     testing-time roadmap's D10): the examples are whole programs with the
+     library and those it uses, 2 to 45 s each to compile and run under that
+     load. In two parts, sgml's, svg's and pdf's heaviest files fell in one,
+     61 to 68 s *)
+  val examplesParts = [("svg", 3), ("pdf", 4), ("sgml", 3), ("finance", 2), ("font", 2)]
 
   (* what of the libraries it requires a library's examples use, which a
      header does not show a client: the client names them (docs/build.md, A
@@ -2391,6 +2412,27 @@ struct
     | "idna" => ["unicode"]
     | "uri" => ["unicode", "idna"]
     | _ => []
+  (* the libraries' tests that took over a minute of CPU under make check's
+     load (2026-12-12) and are not in parts: nightly, and the campaign's
+     (the testing-time roadmap's D10): three example projects, whole
+     programs of 10 to 13 MB of bytecode and their runs, 40 to 340 s by the
+     load; the bounded streaming of XSLT, a compile at -O2 of five libraries
+     and a run in 16 MB, 97 s; the figures of GFM, 71 s; and SQLite's R-tree
+     and its bombs in 16 MB, 67 and 62 s *)
+  val libNightly = ["examples/realinf/cas_numerical_engine", "examples/realinf/special_functions_and_complex_plane",
+                    "examples/sqlite/query_plan_and_storage_viz", "xslt/@stream-bound", "markdown/gfm_figures",
+                    "sqlite/rtree", "sqlite/@bomb-bound"]
+  fun libTiers ts =
+    let fun heavy t = List.exists (fn {path, ...} => List.exists (fn n => n = path) libNightly) (Test.leaves t)
+    in List.map (tagged ["check", "quick"]) (List.filter (not o heavy) ts)
+       @ List.map (tagged ["nightly", "campaign-only"]) (List.filter heavy ts) end
+  fun examplesJobs lib =
+    case List.find (fn (l, _) => l = lib) examplesParts of
+      NONE => job (lib ^ "/@examples", ["lib-examples", lib, "guarded"] @ exampleLibraries lib, [], 300, 600)
+    | SOME (_, n) =>
+        Test.describe (lib ^ "/@examples")
+          (List.tabulate (n, fn i => let val k = Int.toString (i + 1) and m = Int.toString n
+                                     in job (k ^ "of" ^ m, ["lib-examples-part", lib, "guarded", k, m] @ exampleLibraries lib, [], 300, 600) end))
   val replLibs = ["collections", "binary", "unicode", "encoding", "idna", "uri", "entities", "json", "yaml", "toml", "ini", "asn1", "sgml", "terminal", "digest", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "xquery", "xslt", "xproc", "compress", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "pdf", "calendar", "plot", "finance", "logic", "sqlite", "zmtp", "jupyter", "lsp", "rational", "realinf", "bdd", "simplex", "fd", "language/c", "language/haskell", "language/prolog", "language/scheme", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common"]
   val native = case OS.Process.getEnv "NATIVE_HOST" of SOME v => v = "yes" | NONE => exists "bin/runevm-native"
 
@@ -2412,8 +2454,9 @@ struct
              @ List.map (fn d => let val n = String.substring (d, 0, size d - 4)
                                  in job (d, ["doc-lib", n], [], 300, 600) end)
                         (List.filter (fn d => String.isSuffix ".lib" d andalso isDir ("tests/doc/" ^ d)) (sort (entries "tests/doc"))))),
-       tagged ["check", "test-lib", "quick", "covers:tests/lib/*", "covers:lib/random/*", "covers:lib/test/property/*"]
+       tagged ["test-lib", "covers:tests/lib/*", "covers:lib/random/*", "covers:lib/test/property/*"]
          (Test.describe "lib"
+            (libTiers
             ([job ("toy", ["lib-toy"], [], 300, 600),
               Test.requires ["cc"] (job ("random-kat", ["lib-random-kat"], [], 300, 600)),
               job ("random-props", ["lib-check", "nofail", "random-props", "test/unit random", "tests/lib/random/props.sml"], [], 300, 600),
@@ -2487,12 +2530,12 @@ struct
                                            then [job ("idna/@bomb-bound", ["lib-idna-bomb-bound"], [], 300, 600)]
                                            else [])
                                         @ [job (lib ^ "/@check", ["lib-basis-check", lib], [], 300, 600),
-                                           job (lib ^ "/@examples", ["lib-examples", lib, "guarded"] @ exampleLibraries lib, [], 300, 600)])
+                                           examplesJobs lib])
                                      replLibs)
              @ List.map (fn p : ExampleProjects.project =>
                            job (ExampleProjects.name (#build p),
                                 ["lib-rune-only-example", #build p], [], 500, 600))
-                        (List.filter (fn p => #gate p = ExampleProjects.RuneOnly) ExampleProjects.projects))),
+                        (List.filter (fn p => #gate p = ExampleProjects.RuneOnly) ExampleProjects.projects)))),
        tagged ["check", "test-incremental", "covers:tests/flexrec/*"]
          (Test.describe "flexrec"
             (List.concat (List.map (fn (mode, _) =>
