@@ -350,7 +350,7 @@ A category means one of four things:
 |---|---|---|
 | strict | `RUNE-DEV`, `HOST-BUG`, `WIDTH`, `SPEC-AMBIGUOUS`, `WINDOWS`, `EMULATED`, `FAILS` | the test must fail there; a pass fails, and a line that matches no failure in a way that ran is stale |
 | lenient | `HOST-FLAKY`, `FLAKY` | the test may pass or fail |
-| skip | `HOST-ABSENT`, `XC1-NA`, `XC2-NA`, `UNTESTED`, `UNSUPPORTED` | the test is not run, and is reported as skipped with the reason; a line that names no test is stale |
+| skip | `HOST-ABSENT`, `HOST-HANG`, `XC1-NA`, `XC2-NA`, `UNTESTED`, `UNSUPPORTED` | the test is not run, and is reported as skipped with the reason; a line that names no test is stale |
 | quarantine | `QUARANTINE`, with `until YYYY-MM-DD:` | the test runs, and its failure fails nothing until the date; after it the line is stale |
 
 The files stay where they are: `tests/opt-skip.txt`, `tests/windows-skip.txt`,
@@ -368,6 +368,24 @@ compiles, its bytes must be the others' as any build's. Only `HOST-FLAKY`
 lines are deviations there, and a line that names no build or no check
 fails `expectations/cross-deviations`; `runner/cross-deviations` holds the
 rules to planted lines.
+`HOST-HANG` is a known hang: a host's run that never ends, for a bug of
+the host's own, which would otherwise wait for its time and then pass as an
+expected failure (a timeout is never a pass). Its line names the host's
+version, and the run is not made there: `lib-hosts/HOST/LABEL` is skipped
+with its line as the reason (`tests/lib/deviations.txt`, `native:polyml@5.9.2`
+for `zmtp.zmtp`), and in the matrix the sections of a test that hold the
+checks it names are left out of the run, their checks reported `SKIP`
+(`tests/basis/deviations.txt`; a check that hangs is put in a section of its
+own for it, `tests/basis/README.md`). A hang that stops is noticed in two
+ways: a host of another version (`scripts/fetch-hosts.sh`) runs the test
+again, where a hang that remains fails as a timeout or an unexplained check,
+and `lib-hosts/HOST/@stale` fails while a line names a version that is not
+installed; and `RUNE_HOST_HANGS=run bin/rune-test run 'lib-hosts/polyml/*'
+'matrix/*-polyml/*'` runs the known hangs all the same: a run of
+`lib-hosts` that still hangs is explained by its line and one that ends
+fails; in the matrix the line explains a check that still fails, a check
+that still hangs runs its test out of its time (`@load/TEST`), and one that
+passes leaves the line stale.
 `tests/basis/deviations.txt` is read by the engine for the Basis suite in
 Rune's configurations (`tests/runner/basis.sml`, with run-matrix.sh's rule
 that any line explains a failure and a line that explains none is stale),
