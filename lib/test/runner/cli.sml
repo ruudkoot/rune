@@ -1,4 +1,4 @@
-(* The command line: list, run, explain, stats. *)
+(* The command line: list, run, explain, stats, slow, doctor. *)
 structure Cli :> CLI =
 struct
   fun say s = (TextIO.output (TextIO.stdOut, s); TextIO.flushOut TextIO.stdOut)
@@ -8,7 +8,8 @@ struct
   fun option (name, args) =
     let fun go (a :: v :: rest) = if a = name then SOME v else go (v :: rest) | go _ = NONE in go args end
   fun flag (name, args) = List.exists (fn a => a = name) args
-  val valued = ["--tier", "--profile", "-j", "--mem", "--root", "--out", "--history", "--since", "--changed", "--repeat"]
+  val valued = ["--tier", "--profile", "-j", "--mem", "--root", "--out", "--history", "--since", "--changed", "--repeat",
+                "--over"]
   fun words args =
     let
       fun go (a :: v :: rest) = if List.exists (fn x => x = a) valued then go rest
@@ -21,6 +22,11 @@ struct
     case option (name, args) of
       NONE => default
     | SOME v => (case Int.fromString v of SOME n => n | NONE => raise Usage (name ^ " wants a number"))
+
+  (* a time in seconds, as a whole number where it is one *)
+  fun seconds t =
+    let val r = Time.toReal t
+    in (if Real.== (r, Real.realFloor r) then Real.fmt (StringCvt.FIX (SOME 0)) r else Time.toString t) ^ " s" end
 
   (* the processors of the machine less its load from outside, but at
      least half of them: the load is a minute's mean, which still counts
@@ -157,6 +163,22 @@ struct
                                  allV
                    else ()
         in Vector.foldri (fn (i, x, acc) => if Array.sub (chosen, i) then x :: acc else acc) [] allV end
+      (* a run's events, for stats and slow: the run the word names, or the
+         last that has ended, its tests' tags and edges from the inventory
+         where its events lack them *)
+      fun measured () =
+        let
+          val run = case words rest of [] => NONE | [r] => SOME r | _ => raise Usage (command ^ " takes one run")
+          val events = Costs.find {out = getOpt (option ("--out", rest), "tests/out/r"), run = run}
+                       handle Fail m => raise Usage m
+          val known = List.foldl (fn ({path, meta, leaf = c : Run.command}, m) =>
+                                    StringMap.insert (m, path, {tags = List.filter (fn t => not (String.isPrefix "covers:" t))
+                                                                                   (#tags meta),
+                                                                after = #after c}))
+                                 StringMap.empty all
+        in
+          (events, Costs.read {events = events, inventory = fn p => StringMap.find (known, p)} handle Fail m => raise Usage m)
+        end
     in
       case command of
         "list" =>
@@ -200,24 +222,36 @@ struct
                            ^ ", memory: " ^ Int.toString (getOpt (#memory meta, #memory c)) ^ " MB"
                            ^ "\n  pools: " ^ String.concatWith "," (#pools c)
                            ^ (if #exclusive c then "\n  exclusive" else "")
-                           ^ "\n  after: " ^ String.concatWith "," (#after c) ^ "\n"))
+                           ^ "\n  after: " ^ String.concatWith "," (#after c)
+                           ^ "\n  requires: " ^ String.concatWith "," (#requires meta)
+                           ^ "\n  timeout: " ^ seconds (getOpt (#timeout meta, #timeout c)) ^ "\n"))
                    selected
       | "stats" =>
           let
+            val (events, read) = measured ()
             val es = History.entries (History.read history)
             fun top (key, xs) =
               List.take (List.foldl (fn (x, acc) =>
                                        let fun ins [] = [x] | ins (y :: ys) = if key x >= key y then x :: y :: ys else y :: ins ys
                                        in ins acc end) [] xs, Int.min (10, length xs))
-            fun slowest ({walls, ...} : History.entry) = List.foldl Real.max 0.0 walls
           in
-            say "slowest:\n";
-            List.app (fn e => say ("  " ^ #path e ^ " " ^ Real.fmt (StringCvt.FIX (SOME 1)) (slowest e) ^ " s\n"))
-                     (top (slowest, es));
-            say "flakiest (changes of verdict):\n";
-            List.app (fn e => say ("  " ^ #path e ^ " " ^ Int.toString (#flips e) ^ "\n"))
-                     (top (fn e => real (#flips e), List.filter (fn e => #flips e > 0) es))
+            say (Costs.stats {events = events, read = read, tsv = flag ("--tsv", rest)});
+            if flag ("--tsv", rest) then ()
+            else
+              (say ("\nFlakiest in the history " ^ history ^ " (changes of verdict):\n");
+               case top (fn e => real (#flips e), List.filter (fn e => #flips e > 0) es) of
+                 [] => say "  none\n"
+               | flaky => List.app (fn e => say ("  " ^ #path e ^ " " ^ Int.toString (#flips e) ^ "\n")) flaky)
           end
+      | "slow" =>
+          let
+            val (events, read) = measured ()
+            val over = case option ("--over", rest) of
+                         NONE => NONE
+                       | SOME v => (case Real.fromString v of
+                                      SOME s => SOME s
+                                    | NONE => raise Usage "--over wants a number of seconds")
+          in say (Costs.slow {events = events, read = read, over = over, tsv = flag ("--tsv", rest)}) end
       | "doctor" =>
           let
             val needed = List.foldl (fn ({meta, ...}, acc) =>
@@ -234,7 +268,7 @@ struct
                  ^ Int.toString (length missing) ^ " missing\n");
             OS.Process.exit (if null missing then OS.Process.success else OS.Process.failure)
           end
-      | _ => raise Usage ("no command " ^ command ^ " (list, run, explain, stats, doctor)")
+      | _ => raise Usage ("no command " ^ command ^ " (list, run, explain, stats, slow, doctor)")
     end
     handle Usage m => (TextIO.output (TextIO.stdErr, "rune-test: " ^ m ^ "\n"); TextIO.flushOut TextIO.stdErr;
                        Posix.Process.exit 0w2)

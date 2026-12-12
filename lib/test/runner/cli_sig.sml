@@ -8,8 +8,14 @@
      megabytes; `--failed` runs the tests that failed last time,
      `--keep` keeps every test's directory, and `--accept` writes what the
      tests printed into their golden files (`Run.accept`);
-   - `explain PATH`: a test's command, directory and needs;
-   - `stats`: the slowest and the flakiest tests in the history;
+   - `explain PATH`: a test's command, directory and needs: its CPUs and
+     memory, pools, edges, capabilities and timeout;
+   - `stats [RUN] [--tsv]`: what a run cost, per suite and per tag, and
+     its critical path (`Costs.stats`), then the flakiest tests in the
+     history;
+   - `slow [RUN] [--over S] [--tsv]`: the tests of a run that break the
+     limits on a test's CPU, with their reasons, or every test of `S`
+     seconds of CPU or more (`Costs.slow`);
    - `doctor [FILTER]`: the capabilities the tests require, each probed,
      with how to get those that are missing (it fails when one is).
 
@@ -32,7 +38,9 @@
    `--since REV` since `REV`, and `--changed FILE` the paths that `FILE`
    lists, one to a line. A test covers the paths its tags `covers:GLOB`
    match; a changed path that no test covers keeps every test. `--root DIR` is the directory of the tree (default `.`), `--out DIR` where
-   runs go (default `tests/out/r`), `--history FILE` the history (default
+   runs go (default `tests/out/r`; `stats` and `slow` read the last run
+   there that has ended, or the run `RUN` names: its directory, its file
+   of events, or its name under `--out`), `--history FILE` the history (default
    `build/test-history.tsv`). A run ends the program with success when every
    test passed, with failure otherwise, and with 2 for a mistake in the
    command line.

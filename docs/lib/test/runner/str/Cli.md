@@ -16,7 +16,7 @@
 structure Cli :> CLI
 ```
 
-The command line: list, run, explain, stats.
+The command line: list, run, explain, stats, slow, doctor.
 
 ## Members
 

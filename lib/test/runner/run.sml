@@ -147,6 +147,12 @@ struct
       (* what each test needs and the machine lacks: such a test does not
          run, and is skipped, or fails when the run must be complete *)
       val unmet = Vector.map (fn (_, meta : Test.meta, _) => Requirements.missing (capabilities, #requires meta)) runnable
+      (* a test's suite and tags, for its event: its tags but the globs of
+         covers:, which select it and do not describe it *)
+      fun label (path, meta : Test.meta) =
+        let val tags = List.filter (fn t => not (String.isPrefix "covers:" t)) (#tags meta)
+        in {suite = Costs.suite {path = path, tags = tags}, tags = tags} end
+      val labels = Vector.map (fn (path, meta, _) => label (path, meta)) runnable
       (* a test tagged flaky runs once more when it fails, and is FLAKY when
          it passes then *)
       val retried = Array.array (n, false)
@@ -180,9 +186,13 @@ struct
       val freed = ref 0 and kept = ref 0
       val () =
         List.app (fn (path, meta : Test.meta, _) =>
-                    Report.test (report, {path = path, verdict = "SKIP", reason = valOf (#pending meta), wall = Time.zeroTime,
-                                          user = Time.zeroTime, system = Time.zeroTime, peakResident = 0, outputBytes = 0,
-                                          kept = [], command = "", rerun = ""}))
+                    let val {suite, tags} = label (path, meta)
+                    in
+                      Report.test (report, {path = path, suite = suite, tags = tags, verdict = "SKIP",
+                                            reason = valOf (#pending meta), wall = Time.zeroTime, user = Time.zeroTime,
+                                            system = Time.zeroTime, peakResident = 0, outputBytes = 0, kept = [],
+                                            command = "", rerun = ""})
+                    end)
                  pending
       fun finished (i, r : Supervisor.result) =
         let
@@ -225,10 +235,11 @@ struct
               in kept := !kept + bytes; mkdirs (OS.Path.dir target); OS.FileSys.rename {old = jobDir i, new = target}; [target] end
               handle OS.SysErr _ => [jobDir i]
           val (v, reason) = getOpt (verdict, ("PASS", ""))
+          val {suite, tags} = Vector.sub (labels, i)
         in
           if cancelled then ()
           else hist := History.record (!hist, {path = path, wall = Time.toReal (#wall r), passed = not (failing v)});
-          (if not (isSome verdict) orelse v = "FLAKY" then Supervisor.Passed else Supervisor.NotPassed) before Report.test (report, {path = path, verdict = v, reason = reason, wall = #wall r, user = #user r,
+          (if not (isSome verdict) orelse v = "FLAKY" then Supervisor.Passed else Supervisor.NotPassed) before Report.test (report, {path = path, suite = suite, tags = tags, verdict = v, reason = reason, wall = #wall r, user = #user r,
                                 system = #system r, peakResident = #peakResident r, outputBytes = #outputBytes r,
                                 kept = keptDirs,
                                 command = "cd " ^ (if #dir sc = jobDir i then (case keptDirs of [d] => d | _ => #dir sc)

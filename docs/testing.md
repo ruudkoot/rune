@@ -83,7 +83,9 @@ and the ones that failed last time before those; it fits them to the CPUs
 and memory of the machine (`-j`, `--mem`; by default its processors less
 its load, but at least half of them, and its available memory), keeps
 apart the jobs that name one pool, and starts a job only after those it
-waits for.
+waits for. A job that runs alone (`exclusive`: the timings) starts when
+nothing else runs, first or once the machine has drained, and holds back no
+other job while it waits.
 
 Every compile a test makes is linted at level 2, every pass
 ([ir.md](ir.md), *Levels*): `bin/rune-test` sets `RUNE_LINT=2` for itself
@@ -131,10 +133,13 @@ The Basis and the compiler library of `lib/cache` are compiled with
 
 * `bin/rune-test list [FILTER]` lists the tests (`make/*`,
   `tag:check & !runner/*`), and `explain FILTER` shows each one's command,
-  directory, CPUs, pools and edges;
+  directory, CPUs and memory, pools, edges, the capabilities it requires and
+  its timeout;
 * `bin/rune-test run [FILTER] [--tier T]` runs them; `--failed` runs those
   that failed last time and `--keep` keeps the directory of every test;
-* `bin/rune-test stats` lists the slowest and the flakiest tests.
+* `bin/rune-test stats [RUN]` says what a run cost, per suite and per tag,
+  and its critical path, and `bin/rune-test slow [RUN]` which of its tests
+  break the limits on a test's CPU (*What a run cost*, below).
 
 The output depends on who reads it. On a terminal, one status line and a
 block for each failure as it happens; in a log or to an agent (recognised by
@@ -145,9 +150,15 @@ the output that say what failed, the directory the test's output is kept in
 (`tests/out/r/STAMP/failed/PATH`), the command, and the command that runs it
 again. The last line begins `RESULT:`. Every run writes its events as JSON
 lines (`events.jsonl`), a summary in Markdown (`summary.md`, and GitHub's
-page of the job) and every verdict as JUnit's XML (`junit.xml`) in its
-directory. The directories of tests that pass are
-removed as they end, and the last five completed runs are kept. Retention
+page of the job) and every verdict as JUnit's XML (`junit.xml`, a test's
+class its suite) in its directory. An event is a test that ended: its
+`path`, its `suite` and `tags` (its tags less the `covers:` globs, which
+select it and say nothing of it), its `verdict` and `reason`, its `wall`,
+`user` and `system` time in seconds, its `peakResidentKB`, its
+`outputBytes`, and the directories `kept` of its output; the events of a
+run before 2026-12 (testing-time's M2) have no `suite` and no `tags`. The
+directories of tests that pass are removed as they end, and the last five
+completed runs are kept. Retention
 leaves active and interrupted runs alone, so concurrent invocations cannot
 delete each other's output. A `running` marker becomes `complete` only after
 the final reports are closed; interrupted runs need explicit cleanup. The wall time of each
@@ -288,6 +299,47 @@ of `tests/errors` compiled by SML/NJ's build (348 s) and the laws of
 8.2 minutes, a full rebuild, since a new commit's version is compiled into
 the tools; the run before was on a build already made.
 
+### What a run cost
+
+`bin/rune-test stats [RUN]` reads a run's events, by default those of the
+last run under `tests/out/r` that has ended (`--out DIR` for another
+directory of runs; `RUN` is a run's directory, its `events.jsonl`, or its
+name under `--out`). It prints the run's CPU (user and system) and the
+sum of its tests' walls per suite and per tag, with their shares and
+totals, its critical path -- the longest chain of tests that wait for one
+another (`after`), by their walls, which no number of processors makes the
+run shorter than -- beside the run's CPU over its processors, and then
+the flakiest tests of the history (*Flaky tests*). `--tsv` prints the
+tables as tab-separated values with a header, for scripts.
+
+A test's suite is its path's first part (`lang`, `hs`, `cross`), unless
+the inventory gives it a tag `suite:NAME`. Since a run before 2026-12
+wrote no suite and no tags, `stats` and `slow` take them from today's
+inventory for such a run, and say for how many tests; a test the inventory
+no longer has keeps the suite of its path, and its tags are unknown. The
+edges of the critical path are always today's inventory's.
+
+`bin/rune-test slow [RUN]` holds the run's tests to the limits of
+[the testing-time roadmap](plans/testing/testing-time.md)'s D10, on a
+test's CPU (user and system):
+
+| Limit | Breached by |
+|---|---|
+| 10 s in `check` | a test of the tier `check` of 10 s or more that does not say why |
+| 60 s in `check` | a test of the tier `check` of 60 s or more, whatever its reason |
+| 300 s outside the nightly | a test of 300 s or more tagged `check` or `quick` |
+
+Each test that breaks one is listed once, under the gravest, with its CPU,
+wall and tiers and the reason it gives, and a test whose tags are unknown
+under a list of its own from 10 s on. A test says why it is slow with a tag
+`slow:REASON`, a phrase without a comma (`Test.tag "slow:it compiles every
+program of tests/lang"`), shown by `list`, `explain` and the report. `slow
+--over S` lists every test of `S` seconds or more instead, whatever its
+tier, and `--tsv` prints either as tab-separated values. The limits are
+reported and fail nothing: a test's CPU depends on the machine and its
+load. Once the levels replace the tiers (the roadmap's M4), `check`'s
+limits are the milestone level's.
+
 ## Requirements
 
 The `ffi-runtime` capability reflects `RuneForeign.available()` in the
@@ -323,8 +375,8 @@ runner gives three ways to find one and two to live with it:
   `--until-fail` until a run fails (at most N times, 100 by default);
   `--under-load` keeps every processor busy beside the runs, which is what
   makes a test that races fail;
-* `bin/rune-test stats` lists the tests whose verdict changed most often
-  between runs (the history's flips);
+* `bin/rune-test stats` ends with the tests whose verdict changed most
+  often between runs (the history's flips);
 * a test known to be flaky is tagged `flaky` in the inventory: when it
   fails it runs once more, and a pass then is `FLAKY`, reported and no
   failure;
