@@ -152,7 +152,12 @@ leaves active and interrupted runs alone, so concurrent invocations cannot
 delete each other's output. A `running` marker becomes `complete` only after
 the final reports are closed; interrupted runs need explicit cleanup. The wall time of each
 test goes into `build/test-history.tsv`, from which the next run orders its
-jobs.
+jobs. In CI the file is kept between runs in the Actions cache, by
+workflow, job and branch (a branch's first run starts from master's), and
+saved when a test fails too; the workflows run at `-j 2`, said rather than
+left to the runner, which would take the processors less the load it finds,
+and `check.yml` keeps every run's `events.jsonl` and `summary.md` for 14
+days, failed or not.
 
 ### Tiers, profiles and what changed
 

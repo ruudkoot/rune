@@ -6,7 +6,10 @@
 # under stress. A test whose capability the machine lacks (Windows, here) is
 # skipped with its reason. The runner's summary goes to the job's page, and
 # its JUnit and failures to the artefact. The tag measure, the harnesses
-# that measure rather than judge, runs beside it in a job of its own.
+# that measure rather than judge, runs beside it in a job of its own. Both
+# run the tests at -j 2, set here so that runs compare (the runner would
+# take the processors less the load it finds at its start), and keep the
+# runner's history between runs.
 name: nightly
 
 on:
@@ -109,8 +112,30 @@ jobs:
           env --default-signal=PIPE make test-sdl test-win32-sdl-driver \
             test-win32-sdl-contract test-win32-app-sdl JOBS=2
 
+      # The runner's history, each test's last walls, which orders its jobs,
+      # the longest first (docs/testing.md, Running the tests): kept between
+      # runs of this job on this branch (a branch's first run takes the latest
+      # of any it may read, master's), and saved even when a test fails (not
+      # when the run is cancelled). A cache entry is written once, so each run
+      # saves one of its own.
+      - name: Test history (restore)
+        uses: actions/cache/restore@v4
+        with:
+          path: build/test-history.tsv
+          key: test-history-${{ github.workflow }}-${{ github.job }}-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            test-history-${{ github.workflow }}-${{ github.job }}-${{ github.head_ref || github.ref_name }}-
+            test-history-${{ github.workflow }}-${{ github.job }}-
+
       - name: bin/rune-test run --tier nightly
-        run: env --default-signal=PIPE bin/rune-test run --tier nightly
+        run: env --default-signal=PIPE bin/rune-test run -j 2 --tier nightly
+
+      - name: Test history (save)
+        if: ${{ !cancelled() && hashFiles('build/test-history.tsv') != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: build/test-history.tsv
+          key: test-history-${{ github.workflow }}-${{ github.job }}-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Keep the runner's results
         if: always()
@@ -159,8 +184,30 @@ jobs:
       - name: make check-tools
         run: make check-tools
 
+      # The runner's history, each test's last walls, which orders its jobs,
+      # the longest first (docs/testing.md, Running the tests): kept between
+      # runs of this job on this branch (a branch's first run takes the latest
+      # of any it may read, master's), and saved even when a test fails (not
+      # when the run is cancelled). A cache entry is written once, so each run
+      # saves one of its own.
+      - name: Test history (restore)
+        uses: actions/cache/restore@v4
+        with:
+          path: build/test-history.tsv
+          key: test-history-${{ github.workflow }}-${{ github.job }}-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            test-history-${{ github.workflow }}-${{ github.job }}-${{ github.head_ref || github.ref_name }}-
+            test-history-${{ github.workflow }}-${{ github.job }}-
+
       - name: bin/rune-test run --tier measure
         run: env --default-signal=PIPE bin/rune-test run -j 2 --tier measure
+
+      - name: Test history (save)
+        if: ${{ !cancelled() && hashFiles('build/test-history.tsv') != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: build/test-history.tsv
+          key: test-history-${{ github.workflow }}-${{ github.job }}-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Keep the runner's results and the figures
         if: always()
