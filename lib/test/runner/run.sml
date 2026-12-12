@@ -147,11 +147,8 @@ struct
       (* what each test needs and the machine lacks: such a test does not
          run, and is skipped, or fails when the run must be complete *)
       val unmet = Vector.map (fn (_, meta : Test.meta, _) => Requirements.missing (capabilities, #requires meta)) runnable
-      (* a test's suite and tags, for its event: its tags but the globs of
-         covers:, which select it and do not describe it *)
-      fun label (path, meta : Test.meta) =
-        let val tags = List.filter (fn t => not (String.isPrefix "covers:" t)) (#tags meta)
-        in {suite = Costs.suite {path = path, tags = tags}, tags = tags} end
+      (* a test's suite and tags, for its event *)
+      fun label (path, meta : Test.meta) = {suite = Costs.suite {path = path, tags = #tags meta}, tags = #tags meta}
       val labels = Vector.map (fn (path, meta, _) => label (path, meta)) runnable
       (* a test tagged flaky runs once more when it fails, and is FLAKY when
          it passes then *)

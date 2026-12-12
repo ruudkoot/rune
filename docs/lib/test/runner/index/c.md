@@ -5,6 +5,7 @@
 - `Cancelled` (con): [SUPERVISOR](../sig/SUPERVISOR.md#con-cancelled)
 - `capability` (type): [REQUIREMENTS](../sig/REQUIREMENTS.md#type-capability)
 - `Capped` (con): [SUPERVISOR](../sig/SUPERVISOR.md#con-capped)
+- `check` (val): [COMPONENTS](../sig/COMPONENTS.md#val-check)
 - `command` (type): [RUN](../sig/RUN.md#type-command), [SUPERVISOR](../sig/SUPERVISOR.md#type-command)
 - `cost` (val): [HISTORY](../sig/HISTORY.md#val-cost)
 - `criticalPath` (val): [COSTS](../sig/COSTS.md#val-criticalpath)

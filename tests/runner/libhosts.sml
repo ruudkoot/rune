@@ -298,7 +298,7 @@ struct
     else Option.map (fn l => "known hang: " ^ place l ^ ": " ^ #reason l) (hangOf (Expectations.read (fromRoot deviations)) host label)
 
   val tree = Test.tag "nightly" (Test.tag "library" (Test.tag "test-lib-hosts"
-    (Test.tag "covers:tests/lib/*" (Test.tag "covers:tests/runner/hosts.sml" (Test.tag "covers:tests/runner/libhosts.sml"
+    (Test.tag "component:hosts"
       (Test.describe "lib-hosts"
         (Test.requires ["cc"] (job ("@reference", ["lib-host-reference"], [], 100)) ::
          List.map (fn host => Test.requires ["host:" ^ host]
@@ -309,5 +309,5 @@ struct
                 in case hangs host (#label t) of SOME why => Test.pending why j | NONE => j end) tests
               @ (if host = "mlkit" then [jobIn ["matrix"] ("ffi.model.generate-no-ri", ["lib-host-generate-no-ri"], ["lib-hosts/@reference"], 2048)] else [])
               @ [job ("@stale", ["lib-host-stale", host], List.map (fn t : test => "lib-hosts/" ^ host ^ "/" ^ #label t) tests, 10)])))
-           Hosts.names)))))))
+           Hosts.names)))))
 end

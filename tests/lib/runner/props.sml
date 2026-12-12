@@ -375,6 +375,17 @@ struct
          Expect.that ("per tag, none and unknown apart",
                       named (Costs.byTag ts) = [("check", 2, 50), ("quick", 1, 40), ("(none)", 1, 20), ("(unknown)", 1, 5)])
        end),
+     Test.it "Costs.byComponent/each-of-its-components" (fn () =>
+       let
+         val ts = [test ("a/1", 1.0, SOME ["check", "component:rhc"], []),
+                   test ("b/1", 4.0, SOME ["component:lang", "component:rhc", "component:lang"], []),
+                   test ("a/2", 2.0, SOME ["check"], []), test ("c/1", 0.5, NONE, [])]
+         fun named rows = List.map (fn {name, tests, cpu, ...} : Costs.total => (name, tests, Real.round (cpu * 10.0))) rows
+       in
+         Expect.that ("a test under each, once; none and unknown apart",
+                      named (Costs.byComponent ts) = [("rhc", 2, 50), ("lang", 1, 40), ("(none)", 1, 20), ("(unknown)", 1, 5)]);
+         Expect.that ("no component among the tags", named (Costs.byTag ts) = [("(none)", 1, 40), ("check", 2, 30), ("(unknown)", 1, 5)])
+       end),
      Test.it "Costs.criticalPath/the-longest-chain" (fn () =>
        let
          (* a 1 -> b 5 -> d 1 (7) beats c 5.5 -> d 1, and e waits for one not run *)
@@ -421,9 +432,52 @@ struct
             Expect.raises ("none", fn Fail _ => true | _ => false, fn () => Costs.find {out = out, run = SOME "nothing"}))
        in (check (); clean ()) handle e => (clean (); raise e) end)]
 
+  (* ---- the components and their map *)
+  fun componentTests () =
+    let
+      val m = Components.parse ("# the build\nMakefile\tbuild\nlib/*\tlib\nlib/json/*\tjson\nlib/js?n/x\tother\n"
+                                ^ "\nsrc/*\tsrc\nsrc/*.sml\tsml\nrune.build\tcompiler\nold/*\tgone\n")
+      fun bad text = Expect.raises (text, fn Fail _ => true | _ => false, fn () => Components.parse text)
+    in
+      [Test.it "Components.owners/the-longest-fixed-part" (fn () =>
+         (Expect.that ("the names, sorted", Components.names m = ["build", "compiler", "gone", "json", "lib", "other", "sml", "src"]);
+          Expect.that ("the deeper glob", Components.owners (m, "lib/json/a.sml") = ["json"]);
+          Expect.that ("the shallower", Components.owners (m, "lib/xml/a.sml") = ["lib"]);
+          Expect.that ("a path alone", Components.owners (m, "Makefile") = ["build"] andalso null (Components.owners (m, "Makefile2")));
+          Expect.that ("* takes slashes", Components.owners (m, "lib/json/a/b/c") = ["json"]);
+          Expect.that ("two of one length", Components.owners (m, "src/a.sml") = ["sml", "src"]
+                                            orelse Components.owners (m, "src/a.sml") = ["src", "sml"]);
+          Expect.that ("a longer fixed part than ?", Components.owners (m, "lib/json/x") = ["json"]))),
+       Test.it "Components.check/unmapped-ambiguous-unused" (fn () =>
+         let val {unmapped, ambiguous, unused} = Components.check (m, ["Makefile", "lib/json/a", "lib/xml/a", "src/a.sml", "src/b.c", "README", "rune.build"])
+         in
+           Expect.that ("the path no line matches", unmapped = ["README"]);
+           Expect.that ("the path two lines match", List.map #1 ambiguous = ["src/a.sml"]);
+           Expect.that ("the lines no path matches", unused = ["lib/js?n/x", "old/*"])
+         end),
+       Test.it "Components.parse/its-faults" (fn () =>
+         (bad "lib/*\n"; bad "lib/*\tjson\textra\n"; bad "lib/*\t\n"; bad "lib/*\tjs on\n";
+          Expect.that ("a carriage return dropped", Components.names (Components.parse "a\tb\r\n") = ["b"]))),
+       Test.it "Components.touched/users-and-the-unmapped" (fn () =>
+         let
+           val users = Components.users (m, [("rune.build", "src/a.c"), ("Makefile", "lib/json/a.sml"), ("old/x.build", "src/a.c")])
+           val t = Components.touched {map = m, changed = ["lib/json/a.sml", "src/a.c", "README"], users = users}
+         in
+           Expect.that ("the users of a path the plans list", users "src/a.c" = ["gone", "compiler"]
+                                                              orelse users "src/a.c" = ["compiler", "gone"]);
+           Expect.that ("the components and their users, once each",
+                        List.all (fn c => List.exists (fn c' => c' = c) (#components t)) ["json", "compiler", "build", "src", "gone"]
+                        andalso length (#components t) = 5);
+           Expect.that ("the unmapped", #unmapped t = ["README"])
+         end),
+       Test.it "Components.ofTags/in-order-once" (fn () =>
+         Expect.that ("components only, the first of each",
+                      Components.ofTags ["check", "component:rhc", "way:x", "component:lang", "component:rhc"] = ["rhc", "lang"]))]
+    end
+
   val tests =
     Test.describe "runner/props"
-      (expectationTests () @ costTests () @
+      (expectationTests () @ costTests () @ componentTests () @
       [Test.it "Run.run/preserves-concurrent-output" retention,
        Test.property "Scheduler.simulate/after-its-dependencies" (prop afterItsDeps),
        Test.property "Scheduler.simulate/fits-the-machine" (prop fitsTheMachine),

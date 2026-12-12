@@ -331,9 +331,10 @@ keep these invariants:
   directory its output is kept in and the command that reruns it, and the
   last line begins `RESULT:` (`docs/testing.md`, *Running the tests*).
   `bin/rune-test run --failed` runs again what failed last time. While
-  iterating, `bin/rune-test run --affected` runs the tests that cover what
-  changed since `HEAD` (all of them when a change is to the compiler, the
-  runtime or the Basis), `make quick` the tier `quick` (`tests/lang` in its
+  iterating, `bin/rune-test run --changed` runs the tests of the components
+  a change since `HEAD` touched (`tests/runner/components.tsv`, and the
+  components whose build files reach it; `--component NAME` those of one),
+  `make quick` the tier `quick` (`tests/lang` in its
   first way, the libraries, `tests/doc`; under a minute), and a filter any
   test (`bin/rune-test list` names them). A profile adds what a kind of
   change also needs beyond `make check`: `bin/rune-test run --profile vm`

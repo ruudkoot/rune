@@ -441,14 +441,9 @@ struct
       (Test.describe "documentation" (List.map (fn name => job (name, ["docs-" ^ name], []))
                       ["features", "signatures", "claims", "notes", "annotations"]
                      @ [job ("faults", ["docs-faults"], [])]))
-      ["check", "docs", "docs-consistency", "covers:docs/*", "covers:lib/basis/*", "covers:tests/basis/*",
-       "covers:tests/runner/doc*.sml", "covers:tests/runner/mutants.sml"]
+      ["check", "docs", "docs-consistency", "component:doc", "component:basis"]
   val figuresTree = List.foldl (fn (tag, tree) => Test.tag tag tree)
       (Test.describe "docs" [job ("figures", ["docs-figures"], [])])
-      ["check", "docs", "docs-consistency",
-       "covers:lib/plot/*", "covers:lib/draw/*", "covers:lib/svg/*",
-       "covers:lib/font/*", "covers:src/doc/*", "covers:docs/lib/plot/*",
-       "covers:docs/lib/*/artifacts.tsv", "covers:docs/lib/*/fig/*",
-       "covers:tests/doc/figures.lib/*", "covers:tests/runner/docchecks.sml"]
+      ["check", "docs", "docs-consistency", "component:doc", "component:plot", "component:draw", "component:svg", "component:font"]
   val tree = Test.describe "" [documentationTree, figuresTree]
 end

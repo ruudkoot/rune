@@ -104,7 +104,6 @@ struct
 
   fun command ["host-adapter-checks"] = SOME one
     | command _ = NONE
-  val tree = Test.tag "check" (Test.tag "quick" (Test.tag "covers:tests/runner/hosts.sml"
-    (Test.tag "covers:tests/runner/libhosts.sml" (Test.tag "covers:tests/runner/hostchecks.sml"
-      (Test.describe "runner" [LibHosts.job ("host-adapter", ["host-adapter-checks"], [], 256)])))))
+  val tree = Test.tag "check" (Test.tag "quick" (Test.tag "component:hosts"
+    (Test.describe "runner" [LibHosts.job ("host-adapter", ["host-adapter-checks"], [], 256)])))
 end

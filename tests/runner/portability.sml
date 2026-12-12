@@ -122,6 +122,6 @@ struct
                                                          Int.max (1, Runtime.processors () div 2), 2000, ["matrix"]))]),
           Test.requires ["qemu"] (Oracles.jitTree ("bin/runevm-aarch64", "port-jit")),
           (* the steps of a division by a constant on aarch64 (functors-units M1) *)
-          Test.requires ["qemu"] (Test.tag "covers:tests/register/divconst_test.c"
+          Test.requires ["qemu"] (Components.tag ["runtime/register", "runtime/jit"]
             (script ("port-divconst/aarch64", "exec build/register/divconst_test-aarch64", 1, 100, [])))]))))
 end

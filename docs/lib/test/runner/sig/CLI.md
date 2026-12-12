@@ -19,7 +19,7 @@ structure Cli :> CLI
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`Cli`](../str/Cli.md) | The command line: list, run, explain, stats, slow, doctor. | [lib/test/runner/cli.sml](../../../../../lib/test/runner/cli.sml) |
+| [`Cli`](../str/Cli.md) | The command line: list, run, explain, stats, slow, components, doctor. | [lib/test/runner/cli.sml](../../../../../lib/test/runner/cli.sml) |
 
 The runner's command line (docs/plans/unit-testing.md, D19):
 
@@ -33,12 +33,17 @@ The runner's command line (docs/plans/unit-testing.md, D19):
   tests printed into their golden files ([`Run.accept`](../sig/RUN.md#val-accept));
 - `explain PATH`: a test's command, directory and needs: its CPUs and
   memory, pools, edges, capabilities and timeout;
-- `stats [RUN] [--tsv]`: what a run cost, per suite and per tag, and
-  its critical path ([`Costs.stats`](../sig/COSTS.md#val-stats)), then the flakiest tests in the
-  history;
+- `stats [RUN] [--tsv]`: what a run cost, per suite, per component and
+  per tag, and its critical path ([`Costs.stats`](../sig/COSTS.md#val-stats)), then the flakiest
+  tests in the history;
 - `slow [RUN] [--over S] [--tsv]`: the tests of a run that break the
   limits on a test's CPU, with their reasons, or every test of `S`
   seconds of CPU or more ([`Costs.slow`](../sig/COSTS.md#val-slow));
+- `components [FILTER]`: the paths git tracks and the tests of each
+  component, and what is wrong with the map of components
+  ([`Components.check`](../sig/COMPONENTS.md#val-check)), a tracked path in no component, a test that
+  names none or one the map does not: a line `FAIL` each, and it fails
+  when there is one;
 - `doctor [FILTER]`: the capabilities the tests require, each probed,
   with how to get those that are missing (it fails when one is).
 
@@ -56,11 +61,19 @@ selected with it, and a run runs the tests tagged `always` as well.
 The tier quick, and `--informed`, add every test that failed last time
 or whose verdict has changed between runs, by the history.
 
-`--affected` keeps, of what is selected, the tests that cover a path
-changed since `HEAD` (in the work tree, or not yet known to git);
-`--since REV` since `REV`, and `--changed FILE` the paths that `FILE`
-lists, one to a line. A test covers the paths its tags `covers:GLOB`
-match; a changed path that no test covers keeps every test. `--root DIR` is the directory of the tree (default `.`), `--out DIR` where
+`--component NAME` keeps, of what is selected, the tests of the
+component `NAME` (their tags `component:NAME`; several names apart
+by commas). `--changed` keeps the tests of the components a change
+touched ([`Components.touched`](../sig/COMPONENTS.md#val-touched)): the components of the paths changed
+since `HEAD`, in the work tree or not yet known to git; with
+`--changed REV`, since the revision `REV`, and with `--changed FILE`,
+the paths `FILE` lists, one to a line. A changed path touches as well
+the components whose build files' plans reach it ([`Components.users`](../sig/COMPONENTS.md#val-users)),
+and a change to a path of the component `build` selects the tier quick
+besides its tests. A changed path in no component keeps every test.
+`--affected` is `--changed`, and `--since REV` is `--changed REV`.
+
+`--root DIR` is the directory of the tree (default `.`), `--out DIR` where
 runs go (default `tests/out/r`; `stats` and `slow` read the last run
 there that has ended, or the run [`RUN`](../sig/RUN.md) names: its directory, its file
 of events, or its name under `--out`), `--history FILE` the history (default
@@ -74,7 +87,8 @@ command line.
 signature CLI =
 sig
   val <a href="#val-main">main</a> : Run.command Test.tree -&gt; unit
-  val <a href="#val-mainwith">mainWith</a> : {<a href="#fld-mainwith.tests">tests</a> : Run.command Test.tree, <a href="#fld-mainwith.capabilities">capabilities</a> : Requirements.capability list, <a href="#fld-mainwith.quarantine">quarantine</a> : string} -&gt; unit
+  val <a href="#val-mainwith">mainWith</a> : {<a href="#fld-mainwith.tests">tests</a> : Run.command Test.tree, <a href="#fld-mainwith.capabilities">capabilities</a> : Requirements.capability list, <a href="#fld-mainwith.quarantine">quarantine</a> : string,
+                  <a href="#fld-mainwith.components">components</a> : string} -&gt; unit
 end
 </pre>
 
@@ -89,20 +103,24 @@ val main : Run.command Test.tree -> unit
 ### <a name="val-mainwith"></a>`mainWith`
 
 ```sml
-val mainWith : {tests : Run.command Test.tree, capabilities : Requirements.capability list, quarantine : string} -> unit
+val mainWith : {tests : Run.command Test.tree, capabilities : Requirements.capability list, quarantine : string,
+                components : string} -> unit
 ```
 
-`mainWith {tests, capabilities, quarantine}` is `main tests`, with
-what the tests may require and what is in quarantine.
+`mainWith {tests, capabilities, quarantine, components}` is `main tests`, with what tests may require, the quarantine and the map of
+components.
 
-`capabilities` are what tests may require ([`Requirements`](../str/Requirements.md)), and
-`quarantine` the file of the quarantine's expectations ("" for none).
+`capabilities` are what tests may require ([`Requirements`](../str/Requirements.md)),
+`quarantine` the file of the quarantine's expectations, and
+`components` the file of the map of components ([`Components`](../str/Components.md)); ""
+for none.
 
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-mainwith.tests"></a>`tests` | `Run.command Test.tree` |  |
 | <a name="fld-mainwith.capabilities"></a>`capabilities` | `Requirements.capability list` |  |
 | <a name="fld-mainwith.quarantine"></a>`quarantine` | `string` |  |
+| <a name="fld-mainwith.components"></a>`components` | `string` |  |
 
 ---
 

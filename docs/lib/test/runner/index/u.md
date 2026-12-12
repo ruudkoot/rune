@@ -5,6 +5,7 @@
 - `Unexpected` (con): [EXPECTATIONS](../sig/EXPECTATIONS.md#con-unexpected)
 - `Unexplained` (con): [COSTS](../sig/COSTS.md#con-unexplained)
 - `Unknown` (con): [COSTS](../sig/COSTS.md#con-unknown)
+- `users` (val): [COMPONENTS](../sig/COMPONENTS.md#val-users)
 
 ---
 

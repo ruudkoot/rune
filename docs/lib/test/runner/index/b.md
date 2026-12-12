@@ -4,6 +4,7 @@
 
 - `breach` (type): [COSTS](../sig/COSTS.md#type-breach)
 - `breach` (val): [COSTS](../sig/COSTS.md#val-breach)
+- `byComponent` (val): [COSTS](../sig/COSTS.md#val-bycomponent)
 - `bySuite` (val): [COSTS](../sig/COSTS.md#val-bysuite)
 - `byTag` (val): [COSTS](../sig/COSTS.md#val-bytag)
 

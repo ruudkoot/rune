@@ -137,9 +137,12 @@ The Basis and the compiler library of `lib/cache` are compiled with
   its timeout;
 * `bin/rune-test run [FILTER] [--tier T]` runs them; `--failed` runs those
   that failed last time and `--keep` keeps the directory of every test;
-* `bin/rune-test stats [RUN]` says what a run cost, per suite and per tag,
-  and its critical path, and `bin/rune-test slow [RUN]` which of its tests
-  break the limits on a test's CPU (*What a run cost*, below).
+* `bin/rune-test stats [RUN]` says what a run cost, per suite, per
+  component and per tag, and its critical path, and `bin/rune-test slow
+  [RUN]` which of its tests break the limits on a test's CPU (*What a run
+  cost*, below);
+* `bin/rune-test components [FILTER]` says what the map of components
+  holds, and what is wrong with it (*Components and what changed*, below).
 
 The output depends on who reads it. On a terminal, one status line and a
 block for each failure as it happens; in a log or to an agent (recognised by
@@ -152,8 +155,8 @@ again. The last line begins `RESULT:`. Every run writes its events as JSON
 lines (`events.jsonl`), a summary in Markdown (`summary.md`, and GitHub's
 page of the job) and every verdict as JUnit's XML (`junit.xml`, a test's
 class its suite) in its directory. An event is a test that ended: its
-`path`, its `suite` and `tags` (its tags less the `covers:` globs, which
-select it and say nothing of it), its `verdict` and `reason`, its `wall`,
+`path`, its `suite` and `tags` (its components among them, `component:NAME`),
+its `verdict` and `reason`, its `wall`,
 `user` and `system` time in seconds, its `peakResidentKB`, its
 `outputBytes`, and the directories `kept` of its output; the events of a
 run before 2026-12 (testing-time's M2) have no `suite` and no `tags`. The
@@ -199,13 +202,58 @@ keeps the independent notebook peers in `check`. A private Python fixture
 also verifies that `doctor` rejects missing notebook modules before a suite
 starts.
 
-`--affected` keeps the tests that cover what changed since `HEAD`
-(`--since REV`, `--changed FILE`): each group of tests names the paths it
-covers (`covers:GLOB`, in `tests/runner/*.sml`). Compiler, runtime, Basis,
-runner-library, Makefile, build/generation-tool and script changes select every
-test in the requested tier. These broad inputs remain broad even where another
-group also names a narrower path. An unclassified path also keeps every test;
-documentation and individual fixture changes use their explicit coverage.
+### Components and what changed
+
+Each path git tracks is in one component, by `tests/runner/components.tsv`
+(the testing-time roadmap's D2, a map kept by hand). A line is a glob, a
+tab and a component (`lib/json/*`, `json`); in a glob `*` matches any
+characters, `/` among them, and `?` one, and a glob without either names
+one path. A path's component is that of the line whose glob matches it
+with the longest part before its first wildcard: `lib/json/*` over
+`lib/*`, `tests/runner/hs*` over `tests/runner/*`. Two such lines of one
+length are a mistake, as are a tracked path no line matches and a line no
+tracked path matches. The components are:
+
+| Component | What it holds |
+|---|---|
+| `build` | the build's own files: the Makefile, `scripts/`, `.github/`, `tools/builder`, `tools/generate`, `tools/migrate`, and the runner's registries in `tests/runner` |
+| `compiler` | `lib/compiler`, `src/driver`, `src/front`, `rune.build` and its tests (`tests/compiler`, `tests/incremental`, `tests/units`, ...) |
+| `lang` | the programs of `tests/lang` and `tests/errors` and their files of expectations |
+| `basis`, `runtime`, `runtime/gc`, `runtime/register`, `runtime/jit`, `runtime/stack` | the Basis and its tests; the VM and its parts |
+| `opt-native`, `isa` | runeopt and native code; the description of the instruction sets |
+| `rhc`, `rprolog`, `rscheme` | each language: `src/NAME`, `lib/language/...`, `share/NAME`, its build file and its tests |
+| `lsp`, `doc`, `repl`, `ffi`, `perf`, `dist`, `hosts`, `windows` | the language server, runedoc and the documents, the REPL and its protocols, the foreign functions, the measurements, the distribution, the other compilers, Windows |
+| `test`, `runner` | `lib/test/unit` and `lib/test/property`; `lib/test/runner` |
+| each library | `lib/NAME` with a `library.build`, its tests and examples, by its name (`json`, `xml`, `terminal`, ...) |
+
+A test names the components it tests with tags `component:NAME`, given
+in `tests/runner/*.sml` (`Components.tag ["rhc"]`; the make targets of
+`make/*` are `build`'s besides their own); it may name several.
+`bin/rune-test components` prints the paths and tests of each component
+and a line `FAIL` for each path no line or two lines match, each line no
+path matches, each test that names no component and each that names one
+the map does not have; `runner/components` (tier `quick`) fails on any.
+
+`--component NAME[,NAME]` keeps the tests of those components
+(`bin/rune-test list --component rhc`). `--changed [REV]` keeps the tests a
+change touched: since `REV` (default `HEAD`), in the work tree and not yet
+known to git, or the paths a file lists one to a line (`--changed FILE`).
+It keeps the tests of the components of the changed paths, and of every
+component whose build file reaches one: a build file whose plan (`bin/rune
+--plan`) lists the path as a unit's source or as a build file it reads, or
+lists the library the path is in. A change to `lib/json/` keeps json's
+tests and those of the libraries and tools that use json (yaml's, the
+language server's, runedoc's, runeffi's ...); a change to `src/isa` the
+compiler's, whose plan lists `src/isa/isa.sml`. The plans of the build
+files git tracks outside `tests` are made once a run, eight at a time
+(15 s on a busy machine); a build file that cannot be planned without a
+path variable (`ffi/sdl/native.build`) reaches nothing. A change to the
+build's own files (`build`) keeps the build's tests (`make/*`,
+`scenarios/*`) and, until the levels replace the tiers (the roadmap's M4),
+the tier `quick` as the smoke set. A changed path the map does not place
+keeps every test, and says which. `--affected` is `--changed HEAD`, and
+`--since REV` is `--changed REV`; `--component` and `--changed` narrow a
+tier or a filter (`--tier check --changed`).
 
 
 The programs of `tests/lang` and `tests/errors` are the runner's own tests
@@ -311,8 +359,9 @@ the tools; the run before was on a build already made.
 last run under `tests/out/r` that has ended (`--out DIR` for another
 directory of runs; `RUN` is a run's directory, its `events.jsonl`, or its
 name under `--out`). It prints the run's CPU (user and system) and the
-sum of its tests' walls per suite and per tag, with their shares and
-totals, its critical path -- the longest chain of tests that wait for one
+sum of its tests' walls per suite, per component and per tag (a test counts
+under each of its components and tags), with their shares and totals,
+its critical path -- the longest chain of tests that wait for one
 another (`after`), by their walls, which no number of processors makes the
 run shorter than -- beside the run's CPU over its processors, and then
 the flakiest tests of the history (*Flaky tests*). `--tsv` prints the
@@ -667,10 +716,11 @@ directory (`hs/units/*`, `hs/hslint/faults`'s units), or unsets
   each a program of its own, are never sampled (the lead's ruling 52):
   `hs/compile`, `hs/lang`'s ways and checks, `hs/accept`, `hs/errors` and
   the corpus's runs, whose tiers are *rhc's oracles and corpus*'s.
-* **What they cover.** `covers:` tags for `tests/hs`, `lib/language/haskell`,
-  `src/rhc`, `share/rhc` and `rhc.build`, so that `--affected` runs rhc's
-  tests alone for a change there, and everything for a change to the
-  compiler, as for any test.
+* **What they cover.** The component `rhc` (`tests/hs`,
+  `lib/language/haskell`, `src/rhc`, `share/rhc`, `rhc.build`, and rhc's
+  harnesses in `tests/runner`): its tests are tagged `component:rhc`, so that
+  `--changed` runs rhc's tests alone for a change there, and
+  `--component rhc` lists them (*Components and what changed*).
 * **The runner's own suite.** The same machinery is held to its work without
   rhc: `hs/runner/...` is a suite of the same kind over `tests/hs/runner`,
   whose compiler and VM are a stub, commands of `bin/rune-test`

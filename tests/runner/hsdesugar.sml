@@ -176,8 +176,7 @@ struct
           | _ => fail ("hs-desugar: no program " ^ name ^ " in " ^ dir ^ " for " ^ kind))
     | _ => NONE
 
-  val covers = ["covers:tests/runner/hsdesugar.sml", "covers:tests/hs/desugar/*", "covers:lib/language/haskell/*",
-                "covers:src/rhc/*"]
+  val components = ["component:rhc"]
 
   fun job (kind, name) = Test.requires ["rhc"] (Oracles.job (name, ["hs-desugar", kind, name], [], 1, 600, 1800))
 
@@ -202,6 +201,6 @@ struct
                Test.describe "parens" (List.map (fn n => job ("parens", n)) (pairs ()))]),
             Test.describe "units" (List.map unitsJob own),
             Test.describe "orders" (List.map order (langPrograms ()))]))
-        covers
+        components
     end
 end

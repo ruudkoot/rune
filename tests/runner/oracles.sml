@@ -1379,7 +1379,6 @@ struct
   val crossSrcs = positionsSrcs @ List.map (fn t => "basis:" ^ t) basisTests
 
   fun tagged tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
-  val langCovers = ["covers:tests/lang/*", "covers:tests/perf/*"]
 
   (* a command of bin/rune-functor-gen, which exits 0 when it passed; its
      output in the job's directory *)
@@ -1392,9 +1391,9 @@ struct
 
   val tree =
     Test.describe ""
-      [tagged (["check", "check-levels"] @ langCovers)
+      [tagged ["check", "check-levels", "component:compiler"]
          (Test.describe "levels" (perProgram ("levels-one", langPerf, [], name))),
-       tagged (["check", "test-register", "covers:tests/register/*", "covers:tests/opt/*"] @ langCovers)
+       tagged ["check", "test-register", "component:runtime/register"]
          (Test.describe "register"
             (perProgram ("register-one", langPerf, [], name)
              @ [job ("@bootstrap", ["register-bootstrap"], [], 1, 1500, 3600),
@@ -1403,13 +1402,13 @@ struct
                 job ("@call-index", ["call-index"], [], 1, 500, 600)]
              @ List.map (fn k => job ("@regverify-" ^ k, ["regverify-one", k], [], 1, 500, 600))
                         ("clean" :: List.map #1 regverifyKinds))),
-       tagged (["check", "test-register-jit", "covers:tests/register/*", "covers:tests/opt/*"] @ langCovers)
+       tagged ["check", "test-register-jit", "component:runtime/jit"]
          (jitTree ("bin/runevm", "jit")),
-       tagged ["check", "test-opt", "covers:tests/opt/*", "covers:src/opt/*", "covers:src/driver/stackcheck.sml"]
+       tagged ["check", "test-opt", "component:opt-native", "component:compiler"]
          (Test.describe "stack"
             (List.map (fn k => job ("@rbccheck-" ^ k, ["rbccheck-one", k], [], 1, 500, 600))
                       (["clean", "clean-units"] @ List.map #1 rbccheckKinds))),
-       tagged (["check", "check-units", "covers:tests/units/*"] @ langCovers)
+       tagged ["check", "check-units", "component:compiler"]
          (Test.describe ""
             (List.map (fn (variant, rune, vm) =>
                          Test.describe variant
@@ -1417,10 +1416,9 @@ struct
                             :: List.map (fn src => job (name src, ["units-one", variant, rune, vm, src], [variant ^ "/@setup"], 1, 600, 3600))
                                         langPerf))
                       [("units", "bin/rune", "bin/runevm"), ("units-stack", "bin/rune-stack", "bin/runevm-stack")])),
-       tagged ["check", "check-positions", "covers:tests/lang/*", "covers:examples/*"]
+       tagged ["check", "check-positions", "component:compiler"]
          (Test.describe "positions" (perProgram ("positions-one", positionsSrcs, [], name))),
-       Test.requires hostBuilds (tagged ["check", "check-cross", "covers:tests/lang/*", "covers:examples/*", "covers:tests/basis/*", "covers:tests/doc/*",
-               "covers:tests/opt/*"]
+       Test.requires hostBuilds (tagged ["check", "check-cross", "component:hosts"]
          (Test.describe "cross"
             (job ("@examples", ["example-project-inventory"], [], 1, 100, 60) ::
              List.map (fn x => job (x, ["cross-one", x], [], 1, 1500, 3600))
@@ -1430,11 +1428,11 @@ struct
                                        ["cross-one", x], [], 1, 1000, 3600))
                         crossSrcs
              @ [job ("@opt", ["opt-cross"], [], 1, 2000, 3600)]))),
-       tagged ["check", "quick", "covers:tests/cross/*", "covers:tests/runner/oracles.sml"]
+       tagged ["check", "quick", "component:hosts"]
          (Test.describe "runner" [job ("cross-deviations", ["cross-deviation-checks"], [], 1, 256, 120)]),
-       tagged ["check", "covers:tests/cross/*", "covers:tests/lang/*", "covers:tests/basis/*", "covers:examples/*"]
+       tagged ["check", "component:hosts", "component:lang"]
          (Test.describe "expectations" [job ("cross-deviations", ["cross-deviations"], [], 1, 256, 120)]),
-       tagged ["check", "check-reproducible", "covers:examples/hello.sml"]
+       tagged ["check", "check-reproducible", "component:compiler"]
          (Test.describe "reproducible"
             ([job ("copy", ["repro-copy"], [], 1, 100, 600),
               job ("counts", ["repro-counts"], [], 1, 300, 600)]
@@ -1443,27 +1441,25 @@ struct
                                  if List.exists (fn x => x = "J") flags then 4 else 1, 1500, 3600))
                          reproBuilds
              @ [job ("@compare", ["repro-compare"], List.map (fn (n, _, _, _) => "reproducible/" ^ n) reproBuilds, 1, 100, 600)])),
-       tagged ["check", "check-units", "check-units-bootstrap", "covers:tests/units/*"]
+       tagged ["check", "check-units", "check-units-bootstrap", "component:compiler"]
          (Test.describe "bootstrap" [job ("units", ["units-bootstrap"], [], 1, 1500, 3600)]),
        (* generated programs of functors, compiled with functors as functions
           and as copies, whole and in units, from a fixed seed; and the
           programs of the failures it found (docs/testing.md, Generated
           functor programs) *)
-       tagged ["check", "check-units", "covers:tests/functors/*", "covers:tests/runner/functorgen.sml",
-               "covers:tests/runner/functorgen-main.sml"]
+       tagged ["check", "check-units", "component:compiler"]
          (Test.describe "functors"
             [functorGen ("@generated", ["check", "--seed", "1", "--count", "16", "--shrinks", "100", "--known", "tests/functors/known.txt"],
                          "functors", 3600),
              functorGen ("@regressions", ["regressions", "--known", "tests/functors/known.txt", "tests/functors"], "functors-regressions",
                          1800)]),
-       tagged ["test-int64", "covers:tests/register/int64-box-home.*", "covers:tests/register/int64-div-constant.*",
-               "covers:tests/lang/rt.div_constant.*", "covers:tests/register/int64-switch.*"]
+       tagged ["test-int64", "component:runtime/register"]
          (Test.describe "int64"
            (job ("compile", ["int64-compile"], [], 1, 600, 900) ::
             List.concat (List.map (fn vm => List.map (fn mode =>
               job (vm ^ "/" ^ mode,["int64-home",vm,mode],["int64/compile"],1,300,180))
               ["off","baseline","opt","all"]) ["runevm-int64","runevm-rawhomes"]))),
-       tagged ["check", "bootstrap"]
+       tagged ["check", "bootstrap", "component:compiler"]
          (Test.describe "bootstrap" [job ("register", ["bootstrap", "register"], [], 1, 1500, 3600),
                                       job ("stack", ["bootstrap", "stack"], [], 1, 1500, 3600)])]
 end

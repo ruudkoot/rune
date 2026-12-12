@@ -106,7 +106,7 @@ struct
          | NONE => SOME (fn () => say ("FAIL hs-interp-vm: no program " ^ name ^ " in tests/hs/lang\n")))
     | _ => NONE
 
-  val covers = ["covers:tests/runner/hsinterp.sml", "covers:tests/hs/lang/*", "covers:lib/language/haskell/*", "covers:src/rhc/*"]
+  val components = ["component:rhc"]
   fun tree () =
     List.foldl (fn (c, t) => Test.tag c t)
       (* nightly, every program, and in make check the sample of ruling 47
@@ -120,5 +120,5 @@ struct
                                                                            ["hs/compile/register/" ^ #name p], 1, 600, 1800)))
                       in case HsConformance.pending p of SOME why => Test.pending why t | NONE => t end)
                    (programs ()))))
-      covers
+      components
 end

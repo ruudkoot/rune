@@ -1,7 +1,8 @@
 (* What a run cost, and which of its tests are slow
    (docs/plans/testing/testing-time.md, M2 and D10; docs/testing.md, What a
-   run cost): from the events a run writes, its CPU and wall per suite and
-   per tag, its critical path, and the tests whose CPU breaks a limit.
+   run cost): from the events a run writes, its CPU and wall per suite,
+   per component and per tag, its critical path, and the tests whose CPU
+   breaks a limit.
 
    A run's events, the file events.jsonl in its directory, are a line of
    JSON for each test that ended: its path, its verdict, its times, and
@@ -88,11 +89,20 @@ sig
      Example: `List.map #name (bySuite [{path = "a/x", verdict = "PASS", wall = 1.0, cpu = 1.0, suite = "a", tags = SOME [], after = []}, {path = "b/y", verdict = "PASS", wall = 1.0, cpu = 3.0, suite = "b", tags = SOME [], after = []}]) = ["b", "a"]` *)
   val bySuite : test list -> total list
 
-  (* `byTag tests` is the cost of each tag of `tests`, the most CPU first.
+  (* `byTag tests` is the cost of each tag of `tests` but its components,
+     the most CPU first.
 
      A test counts under each of its tags, under `(none)` when it has none
      and under `(unknown)` when its tags are not known. *)
   val byTag : test list -> total list
+
+  (* `byComponent tests` is the cost of each component of `tests`, the
+     most CPU first.
+
+     A test counts under each component its tags name (`Components.ofTags`),
+     under `(none)` when they name none and under `(unknown)` when its tags
+     are not known. *)
+  val byComponent : test list -> total list
 
   (* `criticalPath tests` is the longest chain of `tests` through the
      tests each waits for, by their walls: its wall and its tests, the
@@ -127,7 +137,8 @@ sig
      the run whose events are the file `events`.
 
      `read` is what `read` made of them. The report is the run's CPU and
-     wall per suite and per tag, with their totals, and its critical path,
+     wall per suite, per component and per tag, with their totals, and its
+     critical path,
      in plain text with aligned columns, or with `tsv` a table of
      tab-separated values with a header line. *)
   val stats : {events : string, read : {tests : test list, inventoried : int}, tsv : bool} -> string

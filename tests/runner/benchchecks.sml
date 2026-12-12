@@ -61,6 +61,6 @@ struct
     let fun group (g : BenchCases.group) = List.concat (List.map (fn (i, m) =>
                   List.map (job g (i, m)) (MatrixModel.expand (BenchCases.configurations g m)))
                   (ListPair.zip (List.tabulate (length (#modes g), fn i => i), #modes g)))
-    in Test.tag "benchmark-checks" (Test.tag "covers:tests/benchmarks/*" (Test.tag "covers:examples/benchmarks/*"
-         (Test.describe "benchmark-checks" (List.concat (List.map group (BenchCases.readGroups ())))))) end
+    in Test.tag "benchmark-checks" (Test.tag "component:perf"
+         (Test.describe "benchmark-checks" (List.concat (List.map group (BenchCases.readGroups ()))))) end
 end

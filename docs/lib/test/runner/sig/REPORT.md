@@ -123,8 +123,8 @@ What a test ended with: its path, its suite and tags, its verdict and
 why, what it cost, where its outputs are kept, and the command that
 reruns it.
 
-The suite is [`Costs.suite`](../sig/COSTS.md#val-suite)'s; the tags are the test's but its globs of
-`covers:`, which select and do not describe it.
+The suite is [`Costs.suite`](../sig/COSTS.md#val-suite)'s; the tags are the test's, its components
+among them ([`Components.tag`](../sig/COMPONENTS.md#val-tag)).
 
 The verdict is one of `PASS`, `FAIL`, `TIMEOUT`, `CRASH`, `LEAK`,
 `ERROR`, `SKIP`, `ACCEPTED` (a golden file written, [`Run.accept`](../sig/RUN.md#val-accept)),

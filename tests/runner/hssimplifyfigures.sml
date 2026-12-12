@@ -348,7 +348,7 @@ struct
         (Test.describe ""
            [Test.tag "nightly" (Test.tag "hs" (Test.describe "hs/simplify" (sets "hs-simplify-compare"))),
             Test.tag "measure" (Test.describe "hs/simplify-figures" (sets "hs-simplify-measure"))])
-        ["covers:tests/runner/hssimplifyfigures.sml", "covers:lib/language/haskell/*", "covers:src/rhc/*"]
+        ["component:rhc"]
     end
 
   fun command args =

@@ -39,10 +39,9 @@ struct
           else SOME (verdict, head ^ "\n" ^ String.concatWith "\n" said)
         end
 
-  (* a make of a target: a test of the tier check with `tags` besides, that
-     covers the paths `covers` names (for --affected; a step that covers
-     none is selected by every change) *)
-  fun target (name, seconds, {cpus, memory, pools, after, tags, covers}) =
+  (* a make of a target: a test of the tier check with `tags` besides, of
+     the components `components` and of the build, which runs it *)
+  fun target (name, seconds, {cpus, memory, pools, after, tags, components}) =
     List.foldl (fn (t, tree) => Test.tag t tree)
       (Test.it name
          {program = "/bin/sh",
@@ -50,59 +49,53 @@ struct
           env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds seconds, cap = 0, cpus = cpus,
           memory = memory, pools = pools, exclusive = false, after = after,
           judge = judge} : Run.command Test.tree)
-      (tags @ List.map (fn g => "covers:" ^ g) covers)
+      (tags @ List.map (fn c => "component:" ^ c) ("build" :: components))
 
   (* a make of a target that measures time: in the tag measure, which no
      tier holds (docs/testing.md, Tiers), and alone on the machine, as
      every timing is *)
-  fun timing (name, seconds, memory, covers) =
+  fun timing (name, seconds, memory, components) =
     List.foldl (fn (t, tree) => Test.tag t tree)
       (Test.it name
          {program = "/bin/sh",
           args = ["sh", "-c", "exec \"${MAKE:-make}\" --no-print-directory " ^ name ^ " JOBS=\"$RUNE_TEST_CPUS\""],
           env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds seconds, cap = 0, cpus = 1,
           memory = memory, pools = [], exclusive = true, after = [], judge = judge} : Run.command Test.tree)
-      ("measure" :: List.map (fn g => "covers:" ^ g) covers)
+      ("measure" :: List.map (fn c => "component:" ^ c) ("build" :: components))
 
-  fun step (name, {cpus, memory, pools, after}, tags, covers) =
-    target (name, 3600, {cpus = cpus, memory = memory, pools = pools, after = after, tags = "check" :: tags, covers = covers})
-  fun lang (name, more, after, covers) =
-    step (name, {cpus = wide, memory = 2000, pools = "lang" :: more, after = after}, [], covers)
-  fun alone (name, tags, covers) = step (name, {cpus = 1, memory = 500, pools = [], after = []}, tags, covers)
-  fun some (name, tags, covers) = step (name, {cpus = few, memory = 500, pools = [], after = []}, tags, covers)
-
-  (* what reads the programs of tests/lang, and what reads tests/perf's *)
-  val langFiles = ["tests/lang/*", "tests/errors/*", "tests/opt-skip.txt"]
-  val perfFiles = ["tests/perf/*"]
+  fun step (name, {cpus, memory, pools, after}, tags, components) =
+    target (name, 3600, {cpus = cpus, memory = memory, pools = pools, after = after, tags = "check" :: tags,
+                         components = components})
+  fun alone (name, tags, components) = step (name, {cpus = 1, memory = 500, pools = [], after = []}, tags, components)
+  fun some (name, tags, components) = step (name, {cpus = few, memory = 500, pools = [], after = []}, tags, components)
 
   val make =
     Test.describe "make"
-      [some ("check-docs-generated", ["docs"], ["*.md", "docs/*", "tests/basis/*", "lib/random/*", "lib/test/property/*"]),
-       alone ("test-lsp-protocol", [], ["src/lsp/*", "lib/lsp/*", "lib/jsonrpc/*", "tests/lsp/*", "tools/lsp/*", "runelsp.build"]),
-       alone ("test-compiler-state", [], ["lib/compiler/*", "tests/lib/compiler/*", "tests/compiler/*", "tools/compiler/*"]),
-       alone ("test-lsp-bench", [], ["tools/lsp/*", "tests/lsp/*"]),
+      [some ("check-docs-generated", ["docs"], ["doc"]),
+       alone ("test-lsp-protocol", [], ["lsp"]),
+       alone ("test-compiler-state", [], ["compiler"]),
+       alone ("test-lsp-bench", [], ["lsp"]),
        (* the oracle's three runs, three jobs (tests/lsp/README.md): each
           about 700 to 900 s of CPU, its peak memory measured *)
        step ("test-lsp-oracle-walk", {cpus = 1, memory = 3200, pools = [], after = []}, [],
-             ["lib/compiler/api/*", "lib/compiler/driver/unitbasis.sml", "tools/lsp/*", "tests/lsp/oracle/*"]),
+             ["lsp"]),
        step ("test-lsp-oracle-focus", {cpus = 1, memory = 2000, pools = [], after = []}, [],
-             ["lib/compiler/api/*", "lib/compiler/driver/unitbasis.sml", "tools/lsp/*", "tests/lsp/oracle/*"]),
+             ["lsp"]),
        step ("test-lsp-oracle-store", {cpus = 1, memory = 2000, pools = [], after = []}, [],
-             ["lib/compiler/api/*", "lib/compiler/driver/unitbasis.sml", "tools/lsp/*", "tests/lsp/oracle/*"]),
+             ["lsp"]),
        (* the scale target (D28): what the load cannot move in make check,
           its times in the tag measure *)
        step ("test-lsp-scale", {cpus = 1, memory = 4000, pools = [], after = []}, [],
-             ["src/lsp/*", "lib/compiler/api/*", "lib/compiler/driver/unitbasis.sml", "tools/lsp/*", "tests/lsp/oracle/*"]),
-       timing ("test-lsp-scale-times", 3600, 4000, ["src/lsp/*", "lib/compiler/api/*", "tools/lsp/*", "tests/lsp/oracle/*"]),
+             ["lsp"]),
+       timing ("test-lsp-scale-times", 3600, 4000, ["lsp"]),
        target ("test-lsp-scale-oracle", 7200, {cpus = 1, memory = 6000, pools = [], after = [], tags = ["nightly"],
-                                               covers = ["src/lsp/*", "lib/compiler/api/*", "tools/lsp/*", "tests/lsp/oracle/*"]}),
+                                               components = ["lsp"]}),
        Test.requires ["oracle-corpora"]
          (target ("test-lsp-oracle-corpora", 21600, {cpus = 1, memory = 16000, pools = [], after = [], tags = ["nightly"],
-                                                     covers = ["lib/compiler/api/*", "tools/lsp/*", "tests/lsp/oracle/*"]})),
-       alone ("bench-coverage", [], ["examples/benchmarks/*", "tests/benchmarks/*"]),
-       alone ("check-isa", [], []),
-       alone ("check-codecs", [], ["tools/codecs/*", "lib/compiler/driver/unitbasis.sml", "lib/compiler/core/midcodec.sml",
-                                   "lib/compiler/driver/unitmid.sml"])]
+                                                     components = ["lsp"]})),
+       alone ("bench-coverage", [], ["perf"]),
+       alone ("check-isa", [], ["isa"]),
+       alone ("check-codecs", [], ["compiler"])]
 
   (* what tests require of the machine (D18; docs/testing.md, Requirements),
      with scripts/doctor.sh's hints *)
@@ -145,9 +138,9 @@ struct
   (* each file of expectations read by the one engine (docs/testing.md,
      Expectations): it parses, and its skips name programs that are there.
      The command does nothing; the judge reads the file *)
-  fun expectations (name, file, paths) =
+  fun expectations (name, file, components, paths) =
     Test.tag "check"
-      (Test.tag ("covers:" ^ file)
+      (Components.tag components
         (Test.it name
            {program = "/bin/sh", args = ["sh", "-c", "true"], env = NONE, dir = SOME ".", stdin = NONE,
             timeout = Time.fromSeconds 60, cap = 0, cpus = 1, memory = 10, pools = [], exclusive = false, after = [],
@@ -166,30 +159,29 @@ struct
 
   val expected =
     Test.describe "expectations"
-      [expectations ("opt-skip", "tests/opt-skip.txt", SOME Lang.langPrograms),
-       expectations ("basis-deviations", "tests/basis/deviations.txt", NONE),
-       expectations ("windows-skip", "tests/windows-skip.txt", SOME Lang.langPrograms),
-       expectations ("portability-skip", "tests/portability-skip.txt", SOME Lang.langPrograms),
-       expectations ("escape-skip", "tests/escape-skip.txt", SOME Lang.langPrograms),
-       expectations ("mlton-skip", "tests/external/mlton-skip.txt", NONE),
-       expectations ("lib-deviations", "tests/lib/deviations.txt", NONE),
-       expectations ("quarantine", "tests/runner/quarantine.txt", NONE)]
+      [expectations ("opt-skip", "tests/opt-skip.txt", ["lang"], SOME Lang.langPrograms),
+       expectations ("basis-deviations", "tests/basis/deviations.txt", ["basis"], NONE),
+       expectations ("windows-skip", "tests/windows-skip.txt", ["windows", "lang"], SOME Lang.langPrograms),
+       expectations ("portability-skip", "tests/portability-skip.txt", ["lang"], SOME Lang.langPrograms),
+       expectations ("escape-skip", "tests/escape-skip.txt", ["lang"], SOME Lang.langPrograms),
+       expectations ("mlton-skip", "tests/external/mlton-skip.txt", ["hosts"], NONE),
+       expectations ("lib-deviations", "tests/lib/deviations.txt", ["hosts"], NONE),
+       expectations ("quarantine", "tests/runner/quarantine.txt", ["build"], NONE)]
 
-  val matrixFaults = Test.tag "check" (Test.tag "quick" (Test.tag "covers:tests/runner/matrix*.sml"
-    (Test.tag "covers:tests/runner/hostlaws.sml" (Test.tag "covers:tests/runner/smlscan.sml"
-      (Test.requires ["grep-pcre"] (Test.describe "runner" [LibHosts.job ("matrix-controller-faults", ["matrix-controller-faults"], [], 300)]))))))
+  val matrixFaults = Test.tag "check" (Test.tag "quick" (Components.tag ["basis", "hosts"]
+      (Test.requires ["grep-pcre"] (Test.describe "runner" [LibHosts.job ("matrix-controller-faults", ["matrix-controller-faults"], [], 300)]))))
   val checkRequirements = List.foldl (fn (tag, tree) => Test.tag tag tree)
     (Test.describe "runner" [LibHosts.job ("check-requirements", ["check-requirements"], [], 300)])
-    ["check", "quick", "covers:tests/runner/scenariojobs.sml", "covers:scripts/doctor.sh"]
-  (* These inputs can change every produced program or the machinery that
-     judges it. Give every leaf their coverage, even when a narrower group
-     also names the same file (for example Basis docs or JIT dump checks). *)
-  val broadInputs = ["src/*", "lib/compiler/*", "runtime/*", "lib/basis/*", "lib/test/runner/*",
-                     "Makefile", "tools/builder/*", "tools/generate/*", "scripts/*"]
+    ["check", "quick", "component:build"]
+  (* the map of the tree's paths to components holds: every path git
+     tracks in one, every test in one it names (docs/testing.md,
+     Components) *)
+  val componentsCheck = Test.tag "check" (Test.tag "quick" (Components.tag ["build", "runner"]
+    (Test.describe "runner" [LibHosts.job ("components", ["components"], [], 1500)])))
   (* built when asked, not when the runner starts: a command of a job
      (bin/rune-test hs-roundtrip-one ...) needs none of it *)
-  fun tests () = List.foldl (fn (path, tree) => Test.tag ("covers:" ^ path) tree)
-    (Test.describe "" [make, expected, Lang.tests (), Basis.tree, Laws.tree, LibHosts.tree, HostChecks.tree, BuildChecks.tree, Migration.tree, Native.tree, Heap.tree, HostLaws.tree (), matrixFaults, checkRequirements, DocChecks.tree, Mutants.tree (), Matrix.tree (), Matrix.faults, Benchmarks.tree (), ScenarioJobs.tree (), IntInfJobs.tree, MeasurementJobs.tree, GMPJobs.tree, WindowsJobs.tree (), WindowsJobs.faults, Oracles.tree, Tools.tree, PlChecks.tree (), ScmChecks.tree (), HsCore.tree (), TerminalJobs.tree, Protocols.tree, Portability.tree, ForeignModelJobs.tree, FfiJobs.tree, Canary.tests, CompilerMutants.tree (), HsLang.tree (), HsRoundTrip.tree (), HsConformance.tree (), HsSyntax.tree (), HsNames.tree (), HsMutants.tree (), HsMeta.tree (), HsGen.tree (), HsReduce.tree (), HsInterpVm.tree (), HsOracles.tree (), HsLibrary.tree (), HsPerf.tree (), HsLintJobs.tree (), HsRhcCorpus.tree (), HsLazyPorts.tree (), HsCorpusRun.tree (), HsUnits.tree (), Thunks.tree, HsSnapshotJobs.tree (), HsIfaceJobs.tree (), HsDesugarJobs.tree (), HsSimplifyJobs.tree (), HsSimplifyFigures.tree (), Scale.tree ()]) broadInputs
+  fun tests () =
+    Test.describe "" [make, expected, Lang.tests (), Components.tag ["basis"] Basis.tree, Laws.tree, LibHosts.tree, HostChecks.tree, BuildChecks.tree, Migration.tree, Components.tag ["opt-native"] Native.tree, Heap.tree, HostLaws.tree (), matrixFaults, checkRequirements, componentsCheck, DocChecks.tree, Mutants.tree (), Matrix.tree (), Matrix.faults, Components.tag ["perf"] (Benchmarks.tree ()), Components.tag ["build"] (ScenarioJobs.tree ()), Components.tag ["basis"] IntInfJobs.tree, Components.tag ["perf"] MeasurementJobs.tree, Components.tag ["basis"] GMPJobs.tree, WindowsJobs.tree (), WindowsJobs.faults, Oracles.tree, Tools.tree, PlChecks.tree (), ScmChecks.tree (), HsCore.tree (), TerminalJobs.tree, Protocols.tree, Components.tag ["runtime"] Portability.tree, Components.tag ["ffi"] ForeignModelJobs.tree, Components.tag ["ffi"] FfiJobs.tree, Components.tag ["runner"] Canary.tests, CompilerMutants.tree (), HsLang.tree (), HsRoundTrip.tree (), HsConformance.tree (), HsSyntax.tree (), HsNames.tree (), HsMutants.tree (), HsMeta.tree (), HsGen.tree (), HsReduce.tree (), HsInterpVm.tree (), HsOracles.tree (), HsLibrary.tree (), HsPerf.tree (), HsLintJobs.tree (), HsRhcCorpus.tree (), HsLazyPorts.tree (), HsCorpusRun.tree (), HsUnits.tree (), Thunks.tree, HsSnapshotJobs.tree (), HsIfaceJobs.tree (), HsDesugarJobs.tree (), HsSimplifyJobs.tree (), HsSimplifyFigures.tree (), Scale.tree ()]
 
   fun requirements () =
     let val rows = Test.leaves (tests ())
@@ -309,4 +301,5 @@ val () =
                   case Portability.command args of
                     SOME f => f ()
                   | NONE => Cli.mainWith {tests = Inventory.tests (), capabilities = Inventory.capabilities,
-                                            quarantine = "tests/runner/quarantine.txt"}
+                                            quarantine = "tests/runner/quarantine.txt",
+                                            components = "tests/runner/components.tsv"}

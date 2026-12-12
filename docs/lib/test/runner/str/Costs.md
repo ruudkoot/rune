@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`COSTS`](../sig/COSTS.md) |
 | Status | required |
-| Members | 15 |
+| Members | 16 |
 | Tests | not listed |
 | Source | [lib/test/runner/costs.sml](../../../../../lib/test/runner/costs.sml) |
 
@@ -30,6 +30,7 @@ What each means is on [`COSTS`](../sig/COSTS.md); the types are this structure's
 | type | [`test`](../sig/COSTS.md#type-test) | `{after : string list, cpu : real, path : string, suite : string, tags : string list option, verdict : string, wall : real}` |
 | type | [`total`](../sig/COSTS.md#type-total) | `{cpu : real, name : string, tests : int, wall : real}` |
 | val | [`breach`](../sig/COSTS.md#val-breach) | `test -> breach option` |
+| val | [`byComponent`](../sig/COSTS.md#val-bycomponent) | `test list -> total list` |
 | val | [`bySuite`](../sig/COSTS.md#val-bysuite) | `test list -> total list` |
 | val | [`byTag`](../sig/COSTS.md#val-bytag) | `test list -> total list` |
 | val | [`criticalPath`](../sig/COSTS.md#val-criticalpath) | `test list -> {tests : string list, wall : real}` |
