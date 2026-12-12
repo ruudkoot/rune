@@ -16,6 +16,7 @@ the signature names and no others.
 | --- | --- | --- | --- | --- | --- |
 | [`Adler32`](str/Adler32.md) | : | [`ADLER32`](sig/ADLER32.md) |  |  | [lib/compress/adler32.sml](../../../lib/compress/adler32.sml) |
 | [`ArjLz`](str/ArjLz.md) | :> | [`ARJ_LZ`](sig/ARJ_LZ.md) |  |  | [lib/compress/arj\_lz.sml](../../../lib/compress/arj_lz.sml) |
+| [`Bcj`](str/Bcj.md) | :> | [`BCJ`](sig/BCJ.md) |  |  | [lib/compress/bcj.sml](../../../lib/compress/bcj.sml) |
 | [`Bzip2`](str/Bzip2.md) | :> | [`BZIP2`](sig/BZIP2.md) |  |  | [lib/compress/bzip2.sml](../../../lib/compress/bzip2.sml) |
 | [`Ccitt`](str/Ccitt.md) | :> | [`CCITT`](sig/CCITT.md) |  |  | [lib/compress/ccitt.sml](../../../lib/compress/ccitt.sml) |
 | [`Crc16`](str/Crc16.md) | :> | [`CRC16`](sig/CRC16.md) |  |  | [lib/compress/crc16.sml](../../../lib/compress/crc16.sml) |
@@ -25,8 +26,10 @@ the signature names and no others.
 | [`Gzip`](str/Gzip.md) | : | [`GZIP`](sig/GZIP.md) |  |  | [lib/compress/gzip.sml](../../../lib/compress/gzip.sml) |
 | [`Lzh`](str/Lzh.md) | :> | [`LZH`](sig/LZH.md) |  |  | [lib/compress/lzh.sml](../../../lib/compress/lzh.sml) |
 | [`Lzma`](str/Lzma.md) | :> | [`LZMA`](sig/LZMA.md) |  |  | [lib/compress/lzma.sml](../../../lib/compress/lzma.sml) |
+| [`Lzma2`](str/Lzma2.md) | :> | [`LZMA2`](sig/LZMA2.md) |  |  | [lib/compress/lzma2.sml](../../../lib/compress/lzma2.sml) |
 | [`Lzw`](str/Lzw.md) | :> | [`LZW`](sig/LZW.md) |  |  | [lib/compress/lzw.sml](../../../lib/compress/lzw.sml) |
 | [`PackBits`](str/PackBits.md) | :> | [`PACK_BITS`](sig/PACK_BITS.md) |  |  | [lib/compress/packbits.sml](../../../lib/compress/packbits.sml) |
+| [`Ppmd`](str/Ppmd.md) | :> | [`PPMD`](sig/PPMD.md) |  |  | [lib/compress/ppmd.sml](../../../lib/compress/ppmd.sml) |
 | [`Predictor`](str/Predictor.md) | :> | [`PREDICTOR`](sig/PREDICTOR.md) |  |  | [lib/compress/predictor.sml](../../../lib/compress/predictor.sml) |
 | [`Zlib`](str/Zlib.md) | : | [`ZLIB`](sig/ZLIB.md) |  |  | [lib/compress/zlib.sml](../../../lib/compress/zlib.sml) |
 | [`Zstd`](str/Zstd.md) | :> | [`ZSTD`](sig/ZSTD.md) |  |  | [lib/compress/zstd.sml](../../../lib/compress/zstd.sml) |

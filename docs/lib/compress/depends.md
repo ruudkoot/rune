@@ -6,7 +6,7 @@ A node is one file of the library, named by the modules it declares; a family of
 one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
 means that the first needs the second to compile, as the library's index records it. An arrow
 that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 35 requirements between the 32 files become 30 arrows.
+library and not a wall of lines: the 44 requirements between the 38 files become 36 arrows.
 The order in which the library loads its files makes the graph acyclic: every arrow points at a
 file that is compiled earlier.
 
@@ -23,7 +23,7 @@ one need a file of the other.
 
 ```mermaid
 flowchart LR
-  a0["Compression<br>(32)"]
+  a0["Compression<br>(38)"]
 ```
 
 ## Compression
@@ -48,20 +48,26 @@ flowchart TD
   n15["Bzip2"]
   n16(["LZMA"])
   n17["Lzma"]
-  n18(["ZSTD"])
-  n19["Zstd"]
-  n20(["ARJ_LZ"])
-  n21["ArjLz"]
-  n22(["LZH"])
-  n23["Lzh"]
-  n24(["PACK_BITS"])
-  n25["PackBits"]
-  n26(["LZW"])
-  n27["Lzw"]
-  n28(["CCITT"])
-  n29["Ccitt"]
-  n30(["PREDICTOR"])
-  n31["Predictor"]
+  n18(["LZMA2"])
+  n19["Lzma2"]
+  n20(["BCJ"])
+  n21["Bcj"]
+  n22(["PPMD"])
+  n23["Ppmd"]
+  n24(["ZSTD"])
+  n25["Zstd"]
+  n26(["ARJ_LZ"])
+  n27["ArjLz"]
+  n28(["LZH"])
+  n29["Lzh"]
+  n30(["PACK_BITS"])
+  n31["PackBits"]
+  n32(["LZW"])
+  n33["Lzw"]
+  n34(["CCITT"])
+  n35["Ccitt"]
+  n36(["PREDICTOR"])
+  n37["Predictor"]
   n1 --> n0
   n3 --> n2
   n5 --> n4
@@ -78,20 +84,26 @@ flowchart TD
   n15 --> n7
   n16 --> n7
   n17 --> n16
-  n18 --> n7
+  n18 --> n17
   n19 --> n18
   n21 --> n20
   n21 --> n7
   n23 --> n7
   n23 --> n22
-  n25 --> n7
+  n24 --> n7
   n25 --> n24
-  n27 --> n7
   n27 --> n26
-  n29 --> n28
+  n27 --> n7
   n29 --> n7
+  n29 --> n28
   n31 --> n7
   n31 --> n30
+  n33 --> n7
+  n33 --> n32
+  n35 --> n34
+  n35 --> n7
+  n37 --> n7
+  n37 --> n36
 ```
 
 ---

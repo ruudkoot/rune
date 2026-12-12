@@ -971,6 +971,26 @@ struct
       else fail ("lib.lha: bounded-memory bomb check failed: " ^ firstLine out)
     end
 
+  fun lib7zBombBound () =
+    let
+      val rbc = libOut ^ "/7z-bomb-bound.rbc"
+      val cerr = libOut ^ "/7z-bomb-bound.cerr"
+      val out = libOut ^ "/7z-bomb-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "binary", "--library", "encoding",
+                      "--library", "compress", "--library", "archive", "--library", "7z",
+                      fromRoot "tests/runner/7z-bomb-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.7z: bomb-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.7z: bounded-memory bomb check failed: " ^ firstLine out)
+    end
+
   fun libRuneOnlyExample build =
     case ExampleProjects.find build of
       NONE => fail ("lib.examples: unknown example project " ^ build)
@@ -2363,6 +2383,7 @@ struct
     | ["lib-zip-bomb-bound"] => SOME libZipBombBound
     | ["lib-arj-bomb-bound"] => SOME libArjBombBound
     | ["lib-lha-bomb-bound"] => SOME libLhaBombBound
+    | ["lib-7z-bomb-bound"] => SOME lib7zBombBound
     | ["lib-rune-only-example", build] => SOME (fn () => libRuneOnlyExample build)
     | ["flexrec-one", mode, p, how] => SOME (fn () => flexrecOne (mode, p, how))
     | ["flexrec-repl", p] => SOME (fn () => flexrecRepl p)
@@ -2457,8 +2478,9 @@ struct
     | "zip" => ["binary", "collections", "unicode", "encoding", "digest", "random", "calendar", "compress", "pretty", "archive"]
     | "arj" => ["binary", "collections", "unicode", "encoding", "calendar", "compress", "pretty", "archive"]
     | "lha" => ["binary", "collections", "unicode", "encoding", "calendar", "compress", "pretty", "archive"]
+    | "7z" => ["binary", "collections", "unicode", "encoding", "digest", "random", "calendar", "compress", "pretty", "archive"]
     | _ => []
-  val replLibs = ["collections", "binary", "unicode", "encoding", "idna", "uri", "entities", "json", "yaml", "toml", "ini", "asn1", "sgml", "terminal", "digest", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "xquery", "xslt", "xproc", "compress", "archive", "zip", "arj", "lha", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "pdf", "calendar", "plot", "finance", "logic", "sqlite", "zmtp", "jupyter", "lsp", "rational", "realinf", "bdd", "simplex", "fd", "language/c", "language/haskell", "language/prolog", "language/scheme", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common"]
+  val replLibs = ["collections", "binary", "unicode", "encoding", "idna", "uri", "entities", "json", "yaml", "toml", "ini", "asn1", "sgml", "terminal", "digest", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "xquery", "xslt", "xproc", "compress", "archive", "zip", "arj", "lha", "7z", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "pdf", "calendar", "plot", "finance", "logic", "sqlite", "zmtp", "jupyter", "lsp", "rational", "realinf", "bdd", "simplex", "fd", "language/c", "language/haskell", "language/prolog", "language/scheme", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common"]
   val native = case OS.Process.getEnv "NATIVE_HOST" of SOME v => v = "yes" | NONE => exists "bin/runevm-native"
 
   val tree =
@@ -2558,6 +2580,8 @@ struct
                                            then [job ("arj/@bomb-bound", ["lib-arj-bomb-bound"], [], 300, 600)]
                                            else if lib="lha"
                                            then [job ("lha/@bomb-bound", ["lib-lha-bomb-bound"], [], 300, 600)]
+                                           else if lib="7z"
+                                           then [job ("7z/@bomb-bound", ["lib-7z-bomb-bound"], [], 300, 600)]
                                            else [])
                                         @ [job (lib ^ "/@check", ["lib-basis-check", lib], [], 300, 600),
                                            job (lib ^ "/@examples", ["lib-examples", lib, "guarded"] @ exampleLibraries lib, [], 300, 600)])

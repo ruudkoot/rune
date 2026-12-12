@@ -28,6 +28,11 @@ sig
     close : unit -> unit
   } -> source
 
+  (* `concatSources srcs` creates a virtual 64-bit random-access source spanning `srcs` in order (e.g. `.7z.001`..`.7z.NNN`).
+
+     Closing the concatenated source closes every underlying volume source. *)
+  val concatSources : source list -> source
+
   (* `size src` returns the total byte length of `src`. *)
   val size : source -> IntInf.int
 

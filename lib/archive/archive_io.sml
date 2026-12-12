@@ -126,6 +126,75 @@ struct
        closed = closed}
     end
 
+  fun concatSources (srcs : source list) : source =
+    let
+      fun build ([], acc, cur) = (Vector.fromList (List.rev acc), cur)
+        | build (s :: rest, acc, cur) =
+            let val sz = #totalSize s
+            in build (rest, (cur, sz, s) :: acc, IntInf.+ (cur, sz)) end
+      val (vols, totalSz) = build (srcs, [], IntInf.fromInt 0)
+      val numVols = Vector.length vols
+      val closed = ref false
+
+      fun findVol (off : IntInf.int) : int =
+        let
+          fun bs (lo, hi) =
+            if lo >= hi then lo
+            else
+              let
+                val mid = (lo + hi) div 2
+                val (vStart, vLen, _) = Vector.sub (vols, mid)
+                val vEnd = IntInf.+ (vStart, vLen)
+              in
+                if IntInf.< (off, vStart) then bs (lo, mid - 1)
+                else if IntInf.>= (off, vEnd) then bs (mid + 1, hi)
+                else mid
+              end
+        in bs (0, numVols - 1) end
+
+      fun readAtFn (off, len) =
+        if !closed then ioErr ("<concat>", "ArchiveIo.readAt", IO.ClosedStream)
+        else if IntInf.< (off, 0) orelse len < 0 then raise Subscript
+        else if numVols = 0 orelse IntInf.>= (off, totalSz) orelse len = 0 then Word8Vector.fromList []
+        else
+          let
+            fun collect (vi, curOff, rem, acc) =
+              if rem <= 0 orelse vi >= numVols then
+                (case acc of
+                   [] => Word8Vector.fromList []
+                 | [one] => one
+                 | xs => Word8Vector.concat (List.rev xs))
+              else
+                let
+                  val (vStart, vLen, vSrc) = Vector.sub (vols, vi)
+                  val localOff = IntInf.- (curOff, vStart)
+                  val avail = IntInf.- (vLen, localOff)
+                in
+                  if IntInf.<= (avail, IntInf.fromInt 0) then collect (vi + 1, curOff, rem, acc)
+                  else
+                    let
+                      val want = if IntInf.< (avail, IntInf.fromInt rem) then IntInf.toInt avail else rem
+                      val chunk = (#readAtFn vSrc) (localOff, want)
+                      val got = Word8Vector.length chunk
+                    in
+                      if got = 0 then collect (vi + 1, IntInf.+ (vStart, vLen), rem, acc)
+                      else collect (vi + 1, IntInf.+ (curOff, IntInf.fromInt got), rem - got, chunk :: acc)
+                    end
+                end
+          in
+            collect (findVol off, off, len, [])
+          end
+
+      fun closeFn () =
+        if !closed then ()
+        else (closed := true; Vector.app (fn (_, _, s) => (#closeFn s) ()) vols)
+    in
+      {totalSize = totalSz,
+       readAtFn = readAtFn,
+       closeFn = closeFn,
+       closed = closed}
+    end
+
   fun size (src : source) : IntInf.int = #totalSize src
 
   fun readAt (src : source, off : IntInf.int, len : int) : Word8Vector.vector =

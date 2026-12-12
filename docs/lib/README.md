@@ -94,11 +94,12 @@ Library is what every program starts with.
 
 | Library |  |
 | --- | --- |
-| [Compression](compress/README.md) `compress` | Pure Standard ML compression, checksum, facsimile, and row-predictor codecs for DEFLATE, Deflate64, ZLIB, GZIP, BZip2, LZMA, Zstandard, ARJ Methods 1-4, LHA/LHarc/LArc/PMarc (`-lh1-`, `-lh4-`..`-lh7-`, `-lhx-`, `-lzs-`, `-lz5-`, `-pm2-`), TIFF, and PDF streams. |
-| [Archive foundations](archive/README.md) `archive` | Shared pure Standard ML archive primitives factored out for `lib/zip`, `lib/arj`, and future archive libraries (`lib/tar`, `lib/lha`, `lib/7z`). |
+| [Compression](compress/README.md) `compress` | Pure Standard ML compression, checksum, filter, facsimile, and row-predictor codecs for DEFLATE, Deflate64, ZLIB, GZIP, BZip2, LZMA1, LZMA2, BCJ/BCJ2/Delta, PPMd7, Zstandard, ARJ Methods 1-4, LHA/LHarc/LArc/PMarc (`-lh1-`, `-lh4-`..`-lh7-`, `-lhx-`, `-lzs-`, `-lz5-`, `-pm2-`), TIFF, and PDF streams. |
+| [Archive foundations](archive/README.md) `archive` | Shared pure Standard ML archive primitives factored out for `lib/zip`, `lib/arj`, `lib/lha`, `lib/7z`, and future archive libraries (`lib/tar`). |
 | [ZIP archives](zip/README.md) `zip` | Pure Standard ML ZIP archive reader, validator, constant-memory streamer, creator, surgical lossless updater, and safe filesystem extractor over `lib/compress`, `lib/encoding`, `lib/calendar`, and `lib/archive`. |
 | [ARJ archives](arj/README.md) `arj` | Pure Standard ML ARJ archive reader, validator, constant-memory streamer, creator, surgical lossless updater, fault-tolerant recovery engine, and safe filesystem extractor over `lib/compress`, `lib/encoding`, `lib/calendar`, and `lib/archive`. |
 | [LHA archives](lha/README.md) `lha` | Pure Standard ML LHA, LHarc, LArc, and PMarc archive reader, validator, constant-memory streamer, creator, surgical lossless updater, and safe filesystem extractor over `lib/compress`, `lib/encoding`, `lib/calendar`, and `lib/archive`. |
+| [7z archives](7z/README.md) `7z` | Pure Standard ML 7z (`.7z`) archive reader, validator, single-pass solid-block extractor, streaming writer/reader, surgical lossless updater, and safe filesystem extractor over `lib/compress`, `lib/encoding`, `lib/digest`, `lib/random`, `lib/calendar`, and `lib/archive`. |
 
 ## Graphics
 

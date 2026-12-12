@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`ARCHIVE_IO`](../sig/ARCHIVE_IO.md) |
 | Status | required |
-| Members | 23 |
+| Members | 24 |
 | Tests | not listed |
 | Source | [lib/archive/archive\_io.sml](../../../../lib/archive/archive_io.sml) |
 
@@ -29,6 +29,7 @@ What each means is on [`ARCHIVE_IO`](../sig/ARCHIVE_IO.md); the types are this s
 | type | [`source`](../sig/ARCHIVE_IO.md#type-source) | *a type of its own* |
 | val | [`closeSink`](../sig/ARCHIVE_IO.md#val-closesink) | `sink -> unit` |
 | val | [`closeSource`](../sig/ARCHIVE_IO.md#val-closesource) | `source -> unit` |
+| val | [`concatSources`](../sig/ARCHIVE_IO.md#val-concatsources) | `source list -> source` |
 | val | [`copyRange`](../sig/ARCHIVE_IO.md#val-copyrange) | `{dst : sink, length : IntInf.int, offset : IntInf.int, src : source} -> unit` |
 | val | [`flushSink`](../sig/ARCHIVE_IO.md#val-flushsink) | `sink -> unit` |
 | val | [`fromBytes`](../sig/ARCHIVE_IO.md#val-frombytes) | `Word8Vector.vector -> source` |

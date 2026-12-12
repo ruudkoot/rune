@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 27 of 27 entries documented |
+| Documentation | 30 of 30 entries documented |
 | Tests | not listed |
 | Source | [lib/compress/lzma\_sig.sml](../../../../lib/compress/lzma_sig.sml) |
 
@@ -19,7 +19,7 @@ structure Lzma :> LZMA
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`Lzma`](../str/Lzma.md) | LZMA1 compression and bounded decompression for raw streams, standalone `.lzma` (`LZMA_Alone`), and PKWARE APPNOTE section 5.8 ZIP Method 14. | [lib/compress/lzma.sml](../../../../lib/compress/lzma.sml) |
+| [`Lzma`](../str/Lzma.md) | LZMA1 compression and bounded decompression for raw streams, standalone `.lzma` (`LZMA_Alone`), 7z Method `03 01 01`, and PKWARE APPNOTE section 5.8 ZIP Method 14, built over internal `LzmaCore` (docs/plans/lib/7zip.md, M2). | [lib/compress/lzma.sml](../../../../lib/compress/lzma.sml) |
 
 LZMA1 compression and bounded decompression for raw streams, standalone
 `.lzma` (`LZMA_Alone`), and PKWARE APPNOTE section 5.8 ZIP Method 14.
@@ -63,6 +63,8 @@ sig
   val <a href="#val-defaultdecodeoptions">defaultDecodeOptions</a> : decode_options
   val <a href="#val-encodepropsbyte">encodePropsByte</a> : {<a href="#fld-encodepropsbyte.lc">lc</a> : int, <a href="#fld-encodepropsbyte.lp">lp</a> : int, <a href="#fld-encodepropsbyte.pb">pb</a> : int} -&gt; Word8.word
   val <a href="#val-decodepropsbyte">decodePropsByte</a> : Word8.word -&gt; {<a href="#fld-decodepropsbyte.lc">lc</a> : int, <a href="#fld-decodepropsbyte.lp">lp</a> : int, <a href="#fld-decodepropsbyte.pb">pb</a> : int}
+  val <a href="#val-encodeprops5">encodeProps5</a> : props -&gt; Word8Vector.vector
+  val <a href="#val-decodeprops5">decodeProps5</a> : Word8Vector.vector -&gt; props
   val <a href="#val-compressalone">compressAlone</a> : encode_options -&gt; Word8Vector.vector -&gt; Word8Vector.vector
   val <a href="#val-decompressalone">decompressAlone</a> : Word8Vector.vector -&gt; Word8Vector.vector
   val <a href="#val-decompressalonewith">decompressAloneWith</a> : decode_options -&gt; Word8Vector.vector -&gt; Word8Vector.vector
@@ -80,6 +82,7 @@ sig
   val <a href="#val-finishinflate">finishInflate</a> : inflater -&gt; unit
   val <a href="#val-newzipdeflater">newZipDeflater</a> : encode_options -&gt; deflater
   val <a href="#val-newalonedeflater">newAloneDeflater</a> : encode_options -&gt; deflater
+  val <a href="#val-newrawdeflater">newRawDeflater</a> : encode_options -&gt; deflater
   val <a href="#val-deflatechunk">deflateChunk</a> : deflater * Word8VectorSlice.slice -&gt; Word8Vector.vector
   val <a href="#val-finishdeflate">finishDeflate</a> : deflater -&gt; Word8Vector.vector
 end
@@ -234,6 +237,24 @@ val decodePropsByte : Word8.word -> {lc : int, lp : int, pb : int}
 | <a name="fld-decodepropsbyte.lp"></a>`lp` | `int` |  |
 | <a name="fld-decodepropsbyte.pb"></a>`pb` | `int` |  |
 
+### <a name="val-encodeprops5"></a>`encodeProps5`
+
+```sml
+val encodeProps5 : props -> Word8Vector.vector
+```
+
+`encodeProps5 props` encodes `{lc, lp, pb, dictSize}` into the 5-byte 7z / `.lzma` property header.
+
+### <a name="val-decodeprops5"></a>`decodeProps5`
+
+```sml
+val decodeProps5 : Word8Vector.vector -> props
+```
+
+`decodeProps5 v` decodes a 5-byte 7z / `.lzma` property header into [`props`](#type-props).
+
+**Raises** [`Deflate.CompressError`](../sig/DEFLATE.md#exn-compresserror) with `"LZMA-HEADER"` if length \<\> 5 or property byte \>= 225.
+
 ## Standalone \`.lzma\` (LZMA\_Alone, 13-byte header)
 
 ### <a name="val-compressalone"></a>`compressAlone`
@@ -385,6 +406,14 @@ val newAloneDeflater : encode_options -> deflater
 ```
 
 `newAloneDeflater opts` allocates a streaming standalone `.lzma` encoder (writes unknown-size header + EOPM).
+
+### <a name="val-newrawdeflater"></a>`newRawDeflater`
+
+```sml
+val newRawDeflater : encode_options -> deflater
+```
+
+`newRawDeflater opts` allocates a streaming raw LZMA1 encoder (no container header, suitable for 7z Method `03 01 01`).
 
 ### <a name="val-deflatechunk"></a>`deflateChunk`
 

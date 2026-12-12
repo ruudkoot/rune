@@ -7,7 +7,8 @@ requires binary collections unicode calendar end
 exports (signature ARCHIVE_IO, structure ArchiveIo,
          signature ARCHIVE_PATH, structure ArchivePath,
          signature ARCHIVE_TIME, structure ArchiveTime,
-         signature ARCHIVE_FS, structure ArchiveFs)
+         signature ARCHIVE_FS, structure ArchiveFs,
+         signature ARCHIVE_AES, structure ArchiveAes)
 annotate "demand" in
   archive_io_sig.sml
   archive_io.sml
@@ -17,4 +18,6 @@ annotate "demand" in
   archive_time.sml
   archive_fs_sig.sml
   archive_fs.sml
+  archive_aes_sig.sml
+  archive_aes.sml
 end

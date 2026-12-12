@@ -1,8 +1,8 @@
 # Index: P
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) **p** [s](s.md) [t](t.md) [u](u.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) **p** [r](r.md) [s](s.md) [t](t.md) [u](u.md) [x](x.md)
 
-- `params` (type): [CCITT](../sig/CCITT.md#type-params), [PREDICTOR](../sig/PREDICTOR.md#type-params)
+- `params` (type): [CCITT](../sig/CCITT.md#type-params), [PPMD](../sig/PPMD.md#type-params), [PREDICTOR](../sig/PREDICTOR.md#type-params)
 - `Pm2` (con): [LZH](../sig/LZH.md#con-pm2)
 - `PngAverage` (con): [PREDICTOR](../sig/PREDICTOR.md#con-pngaverage)
 - `PngNone` (con): [PREDICTOR](../sig/PREDICTOR.md#con-pngnone)
@@ -10,7 +10,9 @@
 - `PngPaeth` (con): [PREDICTOR](../sig/PREDICTOR.md#con-pngpaeth)
 - `PngSub` (con): [PREDICTOR](../sig/PREDICTOR.md#con-pngsub)
 - `PngUp` (con): [PREDICTOR](../sig/PREDICTOR.md#con-pngup)
+- `PowerPc` (con): [BCJ](../sig/BCJ.md#con-powerpc)
 - `PredNone` (con): [PREDICTOR](../sig/PREDICTOR.md#con-prednone)
+- `processChunk` (val): [BCJ](../sig/BCJ.md#val-processchunk)
 - `props` (type): [LZMA](../sig/LZMA.md#type-props)
 
 ---

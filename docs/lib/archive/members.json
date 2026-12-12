@@ -1,5 +1,109 @@
 {
  "signatures": {
+  "ARCHIVE_AES": {
+   "doc": "Pure Standard ML FIPS 197 AES-128 / AES-192 / AES-256 block cipher,\nCBC mode (used by 7z `7zAES`), and little-endian 1-based CTR mode (used by\nZIP WinZip AE-1 / AE-2).\n\n",
+   "page": "sig/ARCHIVE_AES.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "key",
+     "spec": "type key",
+     "doc": "Expanded FIPS 197 AES round-key schedule (10, 12, or 14 rounds).\n\n",
+     "page": "sig/ARCHIVE_AES.md#type-key"
+    },
+    {
+     "kind": "type",
+     "name": "cbc_state",
+     "spec": "type cbc_state",
+     "doc": "Mutable streaming AES-CBC encryption or decryption state.\n\n",
+     "page": "sig/ARCHIVE_AES.md#type-cbc_state"
+    },
+    {
+     "kind": "exception",
+     "name": "AesError",
+     "spec": "exception AesError of {code : string, message : string}",
+     "doc": "Raised on invalid AES key length (must be 16, 24, or 32 bytes), invalid IV length (must be 16 bytes), or non-block-aligned CBC input.\n\n",
+     "page": "sig/ARCHIVE_AES.md#exn-aeserror"
+    },
+    {
+     "kind": "val",
+     "name": "expandKey",
+     "spec": "val expandKey : Word8Vector.vector -> key",
+     "doc": "`expandKey rawKey` expands a 16-, 24-, or 32-byte key into an AES key schedule.\n\n**Raises** `AesError` with `\"AES-KEY-LEN\"` if `Word8Vector.length rawKey` is not 16, 24, or 32.\n\n",
+     "page": "sig/ARCHIVE_AES.md#val-expandkey"
+    },
+    {
+     "kind": "val",
+     "name": "encryptBlock",
+     "spec": "val encryptBlock : key * Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`encryptBlock (k, plain16)` encrypts one 16-byte block under `k` (FIPS 197 Cipher).\n\n",
+     "page": "sig/ARCHIVE_AES.md#val-encryptblock"
+    },
+    {
+     "kind": "val",
+     "name": "decryptBlock",
+     "spec": "val decryptBlock : key * Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`decryptBlock (k, cipher16)` decrypts one 16-byte block under `k` (FIPS 197 InvCipher).\n\n**Example** `let val k = expandKey (Word8Vector.tabulate (16, Word8.fromInt)) val p = Word8Vector.tabulate (16, fn i => Word8.fromInt (i * 17)) in decryptBlock (k, encryptBlock (k, p)) = p end`\n\n",
+     "page": "sig/ARCHIVE_AES.md#val-decryptblock"
+    },
+    {
+     "kind": "val",
+     "name": "encryptBlockInto",
+     "spec": "val encryptBlockInto : key * Word8Array.array * Word8Array.array -> unit",
+     "doc": "`encryptBlockInto (k, src, dst)` encrypts 16 bytes from `src` into `dst` with zero allocation.\n\n",
+     "page": "sig/ARCHIVE_AES.md#val-encryptblockinto"
+    },
+    {
+     "kind": "val",
+     "name": "decryptBlockInto",
+     "spec": "val decryptBlockInto : key * Word8Array.array * Word8Array.array -> unit",
+     "doc": "`decryptBlockInto (k, src, dst)` decrypts 16 bytes from `src` into `dst` with zero allocation.\n\n",
+     "page": "sig/ARCHIVE_AES.md#val-decryptblockinto"
+    },
+    {
+     "kind": "val",
+     "name": "cbcEncryptZeroPad",
+     "spec": "val cbcEncryptZeroPad : {key : key, iv : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`cbcEncryptZeroPad {key, iv, data}` encrypts `data` under AES-CBC, zero-padding the final partial block to 16 bytes (7z `7zAES` framing).\n\n",
+     "page": "sig/ARCHIVE_AES.md#val-cbcencryptzeropad"
+    },
+    {
+     "kind": "val",
+     "name": "cbcDecrypt",
+     "spec": "val cbcDecrypt : {key : key, iv : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`cbcDecrypt {key, iv, data}` decrypts 16-byte-aligned ciphertext `data` under AES-CBC.\n\n**Raises** `AesError` with `\"AES-BLOCK-LEN\"` if `Word8Vector.length data mod 16 <> 0`.\n\n",
+     "page": "sig/ARCHIVE_AES.md#val-cbcdecrypt"
+    },
+    {
+     "kind": "val",
+     "name": "newCbcState",
+     "spec": "val newCbcState : {key : key, iv : Word8Vector.vector} -> cbc_state",
+     "doc": "`newCbcState {key, iv}` allocates streaming AES-CBC state initialized with 16-byte `iv`.\n\n",
+     "page": "sig/ARCHIVE_AES.md#val-newcbcstate"
+    },
+    {
+     "kind": "val",
+     "name": "cbcEncryptBlocks",
+     "spec": "val cbcEncryptBlocks : cbc_state * Word8VectorSlice.slice -> Word8Vector.vector",
+     "doc": "`cbcEncryptBlocks (st, sl)` encrypts 16-byte-aligned slice `sl` in streaming CBC mode, advancing `st`.\n\n",
+     "page": "sig/ARCHIVE_AES.md#val-cbcencryptblocks"
+    },
+    {
+     "kind": "val",
+     "name": "cbcDecryptBlocks",
+     "spec": "val cbcDecryptBlocks : cbc_state * Word8VectorSlice.slice -> Word8Vector.vector",
+     "doc": "`cbcDecryptBlocks (st, sl)` decrypts 16-byte-aligned slice `sl` in streaming CBC mode, advancing `st`.\n\n",
+     "page": "sig/ARCHIVE_AES.md#val-cbcdecryptblocks"
+    },
+    {
+     "kind": "val",
+     "name": "ctrCryptLE",
+     "spec": "val ctrCryptLE : {key : key, initialCounter : IntInf.int, data : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`ctrCryptLE {key, initialCounter, data}` applies little-endian 128-bit counter-mode AES keystream (WinZip AE-1/AE-2 starts at `1`).\n\n",
+     "page": "sig/ARCHIVE_AES.md#val-ctrcryptle"
+    }
+   ]
+  },
   "ARCHIVE_FS": {
    "doc": "Safe filesystem extraction and deterministic directory traversal primitives\nshared across Rune archive libraries.\n\n",
    "page": "sig/ARCHIVE_FS.md",
@@ -142,6 +246,13 @@
      "spec": "val fromReader : {\n  size : IntInf.int,\n  readAt : IntInf.int * int -> Word8Vector.vector,\n  close : unit -> unit\n} -> source",
      "doc": "`fromReader {size, readAt, close}` wraps a custom random-access reader.\n\n",
      "page": "sig/ARCHIVE_IO.md#val-fromreader"
+    },
+    {
+     "kind": "val",
+     "name": "concatSources",
+     "spec": "val concatSources : source list -> source",
+     "doc": "`concatSources srcs` creates a virtual 64-bit random-access source spanning `srcs` in order (e.g. `.7z.001`..`.7z.NNN`).\n\nClosing the concatenated source closes every underlying volume source.\n\n",
+     "page": "sig/ARCHIVE_IO.md#val-concatsources"
     },
     {
      "kind": "val",
@@ -397,6 +508,7 @@
   }
  },
  "structures": {
+  "ArchiveAes": "ARCHIVE_AES",
   "ArchiveFs": "ARCHIVE_FS",
   "ArchiveIo": "ARCHIVE_IO",
   "ArchivePath": "ARCHIVE_PATH",

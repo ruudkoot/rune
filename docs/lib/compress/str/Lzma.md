@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`LZMA`](../sig/LZMA.md) |
 | Status | required |
-| Members | 27 |
+| Members | 30 |
 | Tests | not listed |
 | Source | [lib/compress/lzma.sml](../../../../lib/compress/lzma.sml) |
 
@@ -17,7 +17,8 @@ structure Lzma :> LZMA
 ```
 
 LZMA1 compression and bounded decompression for raw streams, standalone
-`.lzma` (`LZMA_Alone`), and PKWARE APPNOTE section 5.8 ZIP Method 14.
+`.lzma` (`LZMA_Alone`), 7z Method `03 01 01`, and PKWARE APPNOTE section 5.8
+ZIP Method 14, built over internal `LzmaCore` (docs/plans/lib/7zip.md, M2).
 
 ## Members
 
@@ -33,6 +34,7 @@ What each means is on [`LZMA`](../sig/LZMA.md); the types are this structure's o
 | val | [`compressAlone`](../sig/LZMA.md#val-compressalone) | `encode_options -> Word8Vector.vector -> Word8Vector.vector` |
 | val | [`compressRaw`](../sig/LZMA.md#val-compressraw) | `encode_options -> Word8Vector.vector -> Word8Vector.vector` |
 | val | [`compressZip`](../sig/LZMA.md#val-compresszip) | `encode_options -> Word8Vector.vector -> Word8Vector.vector` |
+| val | [`decodeProps5`](../sig/LZMA.md#val-decodeprops5) | `Word8Vector.vector -> props` |
 | val | [`decodePropsByte`](../sig/LZMA.md#val-decodepropsbyte) | `Word8.word -> {lc : int, lp : int, pb : int}` |
 | val | [`decompressAlone`](../sig/LZMA.md#val-decompressalone) | `Word8Vector.vector -> Word8Vector.vector` |
 | val | [`decompressAloneWith`](../sig/LZMA.md#val-decompressalonewith) | `decode_options -> Word8Vector.vector -> Word8Vector.vector` |
@@ -43,12 +45,14 @@ What each means is on [`LZMA`](../sig/LZMA.md); the types are this structure's o
 | val | [`defaultMaxDictSize`](../sig/LZMA.md#val-defaultmaxdictsize) | `int` |
 | val | [`defaultProps`](../sig/LZMA.md#val-defaultprops) | `props` |
 | val | [`deflateChunk`](../sig/LZMA.md#val-deflatechunk) | `deflater * Word8VectorSlice.slice -> Word8Vector.vector` |
+| val | [`encodeProps5`](../sig/LZMA.md#val-encodeprops5) | `props -> Word8Vector.vector` |
 | val | [`encodePropsByte`](../sig/LZMA.md#val-encodepropsbyte) | `{lc : int, lp : int, pb : int} -> Word8.word` |
 | val | [`finishDeflate`](../sig/LZMA.md#val-finishdeflate) | `deflater -> Word8Vector.vector` |
 | val | [`finishInflate`](../sig/LZMA.md#val-finishinflate) | `inflater -> unit` |
 | val | [`inflateChunk`](../sig/LZMA.md#val-inflatechunk) | `inflater * Word8VectorSlice.slice -> {consumed : int, finished : bool, out : Word8Vector.vector}` |
 | val | [`newAloneDeflater`](../sig/LZMA.md#val-newalonedeflater) | `encode_options -> deflater` |
 | val | [`newAloneInflater`](../sig/LZMA.md#val-newaloneinflater) | `decode_options -> inflater` |
+| val | [`newRawDeflater`](../sig/LZMA.md#val-newrawdeflater) | `encode_options -> deflater` |
 | val | [`newRawInflater`](../sig/LZMA.md#val-newrawinflater) | `props * decode_options -> inflater` |
 | val | [`newZipDeflater`](../sig/LZMA.md#val-newzipdeflater) | `encode_options -> deflater` |
 | val | [`newZipInflater`](../sig/LZMA.md#val-newzipinflater) | `decode_options -> inflater` |

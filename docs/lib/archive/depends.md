@@ -6,7 +6,7 @@ A node is one file of the library, named by the modules it declares; a family of
 one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
 means that the first needs the second to compile, as the library's index records it. An arrow
 that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 4 requirements between the 8 files become 4 arrows.
+library and not a wall of lines: the 5 requirements between the 10 files become 5 arrows.
 The order in which the library loads its files makes the graph acyclic: every arrow points at a
 file that is compiled earlier.
 
@@ -23,7 +23,7 @@ one need a file of the other.
 
 ```mermaid
 flowchart LR
-  a0["Compression<br>(8)"]
+  a0["Compression<br>(10)"]
 ```
 
 ## Compression
@@ -38,10 +38,13 @@ flowchart TD
   n5["ArchiveTime"]
   n6(["ARCHIVE_FS"])
   n7["ArchiveFs"]
+  n8(["ARCHIVE_AES"])
+  n9["ArchiveAes"]
   n1 --> n0
   n3 --> n2
   n5 --> n4
   n7 --> n6
+  n9 --> n8
 ```
 
 ---

@@ -1,8 +1,10 @@
 name	kind	signature	realisations	status	origin	source
+ARCHIVE_AES	signature			required	declared	lib/archive/archive_aes_sig.sml
 ARCHIVE_FS	signature			required	declared	lib/archive/archive_fs_sig.sml
 ARCHIVE_IO	signature			required	declared	lib/archive/archive_io_sig.sml
 ARCHIVE_PATH	signature			required	declared	lib/archive/archive_path_sig.sml
 ARCHIVE_TIME	signature			required	declared	lib/archive/archive_time_sig.sml
+ArchiveAes	structure	ARCHIVE_AES		required	claimed	lib/archive/archive_aes.sml
 ArchiveFs	structure	ARCHIVE_FS		required	claimed	lib/archive/archive_fs.sml
 ArchiveIo	structure	ARCHIVE_IO		required	claimed	lib/archive/archive_io.sml
 ArchivePath	structure	ARCHIVE_PATH		required	claimed	lib/archive/archive_path.sml

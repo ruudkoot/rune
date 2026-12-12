@@ -1,11 +1,12 @@
 # Index: F
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) **f** [g](g.md) [h](h.md) [i](i.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [s](s.md) [t](t.md) [u](u.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) **f** [g](g.md) [h](h.md) [i](i.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) [x](x.md)
 
 - `Fast` (con): [DEFLATE](../sig/DEFLATE.md#con-fast)
-- `finish` (val): [CRC32](../sig/CRC32.md#val-finish)
-- `finishDeflate` (val): [ARJ_LZ](../sig/ARJ_LZ.md#val-finishdeflate), [BZIP2](../sig/BZIP2.md#val-finishdeflate), [DEFLATE_STREAM](../sig/DEFLATE_STREAM.md#val-finishdeflate), [LZH](../sig/LZH.md#val-finishdeflate), [LZMA](../sig/LZMA.md#val-finishdeflate), [ZSTD](../sig/ZSTD.md#val-finishdeflate)
-- `finishInflate` (val): [ARJ_LZ](../sig/ARJ_LZ.md#val-finishinflate), [BZIP2](../sig/BZIP2.md#val-finishinflate), [DEFLATE_STREAM](../sig/DEFLATE_STREAM.md#val-finishinflate), [LZH](../sig/LZH.md#val-finishinflate), [LZMA](../sig/LZMA.md#val-finishinflate), [ZSTD](../sig/ZSTD.md#val-finishinflate)
+- `filter` (type): [BCJ](../sig/BCJ.md#type-filter)
+- `finish` (val): [BCJ](../sig/BCJ.md#val-finish), [CRC32](../sig/CRC32.md#val-finish)
+- `finishDeflate` (val): [ARJ_LZ](../sig/ARJ_LZ.md#val-finishdeflate), [BZIP2](../sig/BZIP2.md#val-finishdeflate), [DEFLATE_STREAM](../sig/DEFLATE_STREAM.md#val-finishdeflate), [LZH](../sig/LZH.md#val-finishdeflate), [LZMA](../sig/LZMA.md#val-finishdeflate), [LZMA2](../sig/LZMA2.md#val-finishdeflate), [PPMD](../sig/PPMD.md#val-finishdeflate), [ZSTD](../sig/ZSTD.md#val-finishdeflate)
+- `finishInflate` (val): [ARJ_LZ](../sig/ARJ_LZ.md#val-finishinflate), [BZIP2](../sig/BZIP2.md#val-finishinflate), [DEFLATE_STREAM](../sig/DEFLATE_STREAM.md#val-finishinflate), [LZH](../sig/LZH.md#val-finishinflate), [LZMA](../sig/LZMA.md#val-finishinflate), [LZMA2](../sig/LZMA2.md#val-finishinflate), [PPMD](../sig/PPMD.md#val-finishinflate), [ZSTD](../sig/ZSTD.md#val-finishinflate)
 - `flushDeflate` (val): [DEFLATE_STREAM](../sig/DEFLATE_STREAM.md#val-flushdeflate)
 - `frame_header` (type): [ZSTD](../sig/ZSTD.md#type-frame_header)
 - `fromPdfCode` (val): [PREDICTOR](../sig/PREDICTOR.md#val-frompdfcode)

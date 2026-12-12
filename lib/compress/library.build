@@ -13,6 +13,9 @@ exports (structure Crc32, signature CRC32,
          structure Gzip, signature GZIP,
          structure Bzip2, signature BZIP2,
          structure Lzma, signature LZMA,
+         structure Lzma2, signature LZMA2,
+         structure Bcj, signature BCJ,
+         structure Ppmd, signature PPMD,
          structure Zstd, signature ZSTD,
          structure ArjLz, signature ARJ_LZ,
          structure Lzh, signature LZH,
@@ -38,8 +41,15 @@ annotate "demand" in
   gzip.sml
   bzip2_sig.sml
   bzip2.sml
+  lzma_core.sml
   lzma_sig.sml
   lzma.sml
+  lzma2_sig.sml
+  lzma2.sml
+  bcj_sig.sml
+  bcj.sml
+  ppmd_sig.sml
+  ppmd.sml
   zstd_xxh64.sml
   zstd_fse.sml
   zstd_sig.sml

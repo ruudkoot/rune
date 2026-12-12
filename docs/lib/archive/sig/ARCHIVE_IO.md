@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 23 of 23 entries documented |
+| Documentation | 24 of 24 entries documented |
 | Tests | not listed |
 | Source | [lib/archive/archive\_io\_sig.sml](../../../../lib/archive/archive_io_sig.sml) |
 
@@ -39,6 +39,7 @@ sig
     <a href="#fld-fromreader.readat">readAt</a> : IntInf.int * int -&gt; Word8Vector.vector,
     <a href="#fld-fromreader.close">close</a> : unit -&gt; unit
   } -&gt; source
+  val <a href="#val-concatsources">concatSources</a> : source list -&gt; source
   val <a href="#val-size">size</a> : source -&gt; IntInf.int
   val <a href="#val-readat">readAt</a> : source * IntInf.int * int -&gt; Word8Vector.vector
   val <a href="#val-readexact">readExact</a> : source * IntInf.int * int -&gt; Word8Vector.vector
@@ -118,6 +119,16 @@ val fromReader : {
 | <a name="fld-fromreader.size"></a>`size` | `IntInf.int` |  |
 | <a name="fld-fromreader.readat"></a>`readAt` | `IntInf.int * int -> Word8Vector.vector` |  |
 | <a name="fld-fromreader.close"></a>`close` | `unit -> unit` |  |
+
+### <a name="val-concatsources"></a>`concatSources`
+
+```sml
+val concatSources : source list -> source
+```
+
+`concatSources srcs` creates a virtual 64-bit random-access source spanning `srcs` in order (e.g. `.7z.001`..`.7z.NNN`).
+
+Closing the concatenated source closes every underlying volume source.
 
 ### <a name="val-size"></a>`size`
 

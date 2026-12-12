@@ -1,6 +1,6 @@
 # Index: W
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [i](i.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) [v](v.md) **w**
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [i](i.md) [k](k.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) [v](v.md) **w**
 
 - `walk_item` (type): [ARCHIVE_FS](../sig/ARCHIVE_FS.md#type-walk_item)
 - `walkDirSorted` (val): [ARCHIVE_FS](../sig/ARCHIVE_FS.md#val-walkdirsorted)

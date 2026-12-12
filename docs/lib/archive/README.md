@@ -1,14 +1,15 @@
 # Archive foundations
 
 Shared pure Standard ML archive primitives factored out for `lib/zip`,
-`lib/arj`, and future archive libraries (`lib/tar`, `lib/lha`, `lib/7z`).
+`lib/arj`, `lib/lha`, `lib/7z`, and future archive libraries (`lib/tar`).
 
-Provides four demand-loaded modules over `lib/binary`, `lib/collections`,
+Provides five demand-loaded modules over `lib/binary`, `lib/collections`,
 `lib/unicode`, and `lib/calendar`:
 
 - [`ArchiveIo`](str/ArchiveIo.md): cross-platform 64-bit `BinPrimIO` random-access byte sources,
-  seekable and streaming byte sinks, zero-allocation chunked range copying
-  (`copyRange`), and crash-atomic sibling-temp replacement (`withAtomicFile`).
+  multi-volume concatenation (`concatSources`), seekable and streaming byte
+  sinks, zero-allocation chunked range copying (`copyRange`), and crash-atomic
+  sibling-temp replacement (`withAtomicFile`).
 - [`ArchivePath`](str/ArchivePath.md): separator normalization, Zip-Slip path validation
   (`validateSafePath`), relative symlink/hardlink containment
   (`isSafeRelativeSymlinkTarget`), segment splitting, and `filespecPosition`.
@@ -18,13 +19,16 @@ Provides four demand-loaded modules over `lib/binary`, `lib/collections`,
 - [`ArchiveFs`](str/ArchiveFs.md): canonical-containment `mkdirsSafe` (refusing symlink traversal),
   POSIX mode conversion with setuid/setgid stripping, timestamp restoration,
   and deterministic sorted directory traversal (`walkDirSorted`).
+- [`ArchiveAes`](str/ArchiveAes.md): FIPS 197 AES-128/192/256 block cipher (encrypt &amp; decrypt),
+  AES-CBC (for 7z `7zAES`), and little-endian 128-bit CTR (for WinZip AE-1/AE-2).
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [i](index/i.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [p](index/p.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [u](index/u.md) [v](index/v.md) [w](index/w.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [i](index/i.md) [k](index/k.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [p](index/p.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [u](index/u.md) [v](index/v.md) [w](index/w.md)
 
 ## Compression
 
 | Signature |  |
 | --- | --- |
+| [`ARCHIVE_AES`](sig/ARCHIVE_AES.md) | Pure Standard ML FIPS 197 AES-128 / AES-192 / AES-256 block cipher, CBC mode (used by 7z `7zAES`), and little-endian 1-based CTR mode (used by ZIP WinZip AE-1 / AE-2). |
 | [`ARCHIVE_FS`](sig/ARCHIVE_FS.md) | Safe filesystem extraction and deterministic directory traversal primitives shared across Rune archive libraries. |
 | [`ARCHIVE_IO`](sig/ARCHIVE_IO.md) | Cross-platform 64-bit random-access byte sources, seekable/streaming byte sinks, zero-allocation raw range copying, and crash-atomic file replacement shared across Rune archive libraries. |
 | [`ARCHIVE_PATH`](sig/ARCHIVE_PATH.md) | Archive member path normalization, Zip-Slip prevention, and relative symlink/hardlink jail verification shared across Rune archive libraries. |

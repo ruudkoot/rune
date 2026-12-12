@@ -1,11 +1,16 @@
 # Index: N
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [k](k.md) [l](l.md) [m](m.md) **n** [o](o.md) [p](p.md) [s](s.md) [t](t.md) [u](u.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [k](k.md) [l](l.md) [m](m.md) **n** [o](o.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) [x](x.md)
 
+- `new7zDeflater` (val): [PPMD](../sig/PPMD.md#val-new7zdeflater)
+- `new7zInflater` (val): [PPMD](../sig/PPMD.md#val-new7zinflater)
 - `newAloneDeflater` (val): [LZMA](../sig/LZMA.md#val-newalonedeflater)
 - `newAloneInflater` (val): [LZMA](../sig/LZMA.md#val-newaloneinflater)
-- `newDeflater` (val): [ARJ_LZ](../sig/ARJ_LZ.md#val-newdeflater), [BZIP2](../sig/BZIP2.md#val-newdeflater), [DEFLATE_STREAM](../sig/DEFLATE_STREAM.md#val-newdeflater), [LZH](../sig/LZH.md#val-newdeflater), [ZSTD](../sig/ZSTD.md#val-newdeflater)
-- `newInflater` (val): [ARJ_LZ](../sig/ARJ_LZ.md#val-newinflater), [BZIP2](../sig/BZIP2.md#val-newinflater), [DEFLATE_STREAM](../sig/DEFLATE_STREAM.md#val-newinflater), [LZH](../sig/LZH.md#val-newinflater), [ZSTD](../sig/ZSTD.md#val-newinflater)
+- `newDecoder` (val): [BCJ](../sig/BCJ.md#val-newdecoder)
+- `newDeflater` (val): [ARJ_LZ](../sig/ARJ_LZ.md#val-newdeflater), [BZIP2](../sig/BZIP2.md#val-newdeflater), [DEFLATE_STREAM](../sig/DEFLATE_STREAM.md#val-newdeflater), [LZH](../sig/LZH.md#val-newdeflater), [LZMA2](../sig/LZMA2.md#val-newdeflater), [ZSTD](../sig/ZSTD.md#val-newdeflater)
+- `newEncoder` (val): [BCJ](../sig/BCJ.md#val-newencoder)
+- `newInflater` (val): [ARJ_LZ](../sig/ARJ_LZ.md#val-newinflater), [BZIP2](../sig/BZIP2.md#val-newinflater), [DEFLATE_STREAM](../sig/DEFLATE_STREAM.md#val-newinflater), [LZH](../sig/LZH.md#val-newinflater), [LZMA2](../sig/LZMA2.md#val-newinflater), [ZSTD](../sig/ZSTD.md#val-newinflater)
+- `newRawDeflater` (val): [LZMA](../sig/LZMA.md#val-newrawdeflater)
 - `newRawInflater` (val): [LZMA](../sig/LZMA.md#val-newrawinflater)
 - `newZipDeflater` (val): [LZMA](../sig/LZMA.md#val-newzipdeflater)
 - `newZipInflater` (val): [LZMA](../sig/LZMA.md#val-newzipinflater)

@@ -1,11 +1,18 @@
 # Index: C
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) **c** [d](d.md) [e](e.md) [f](f.md) [i](i.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) **c** [d](d.md) [e](e.md) [f](f.md) [i](i.md) [k](k.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md)
 
+- `cbc_state` (type): [ARCHIVE_AES](../sig/ARCHIVE_AES.md#type-cbc_state)
+- `cbcDecrypt` (val): [ARCHIVE_AES](../sig/ARCHIVE_AES.md#val-cbcdecrypt)
+- `cbcDecryptBlocks` (val): [ARCHIVE_AES](../sig/ARCHIVE_AES.md#val-cbcdecryptblocks)
+- `cbcEncryptBlocks` (val): [ARCHIVE_AES](../sig/ARCHIVE_AES.md#val-cbcencryptblocks)
+- `cbcEncryptZeroPad` (val): [ARCHIVE_AES](../sig/ARCHIVE_AES.md#val-cbcencryptzeropad)
 - `closeSink` (val): [ARCHIVE_IO](../sig/ARCHIVE_IO.md#val-closesink)
 - `closeSource` (val): [ARCHIVE_IO](../sig/ARCHIVE_IO.md#val-closesource)
+- `concatSources` (val): [ARCHIVE_IO](../sig/ARCHIVE_IO.md#val-concatsources)
 - `ControlCharacter` (con): [ARCHIVE_PATH](../sig/ARCHIVE_PATH.md#con-controlcharacter)
 - `copyRange` (val): [ARCHIVE_IO](../sig/ARCHIVE_IO.md#val-copyrange)
+- `ctrCryptLE` (val): [ARCHIVE_AES](../sig/ARCHIVE_AES.md#val-ctrcryptle)
 
 ---
 
