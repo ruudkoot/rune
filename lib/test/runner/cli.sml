@@ -18,6 +18,33 @@ struct
         | go [] = []
     in go args end
 
+  (* the options that take no value; an option in neither list is a mistake *)
+  val flags = ["--accept", "--failed", "--informed", "--keep", "--strict", "--tsv", "--under-load", "--until-fail"]
+  (* the first word that is an option of neither, past the values of those that take one *)
+  fun unknownOption args =
+    let
+      fun known a = List.exists (fn x => x = a) (valued @ flags)
+      fun go (a :: rest) =
+            if List.exists (fn x => x = a) valued then go (if null rest then [] else tl rest)
+            else if size a > 1 andalso String.isPrefix "-" a andalso not (known a) then SOME a
+            else go rest
+        | go [] = NONE
+    in go args end
+
+  val usage = String.concatWith "\n"
+    ["usage: rune-test COMMAND [FILTER...] [OPTION...]",
+     "  list [FILTER...]          the tests and their tags; nothing runs",
+     "  run [FILTER...]           the tests the filters and --tier select (every test without either)",
+     "  explain FILTER...         each test's command, directory and needs",
+     "  stats [RUN] [--tsv]       what a run cost",
+     "  slow [RUN] [--over S]     the tests of a run over the limits on a test's CPU",
+     "  components [FILTER...]    the map of components, and what is wrong with it",
+     "  doctor [FILTER...]        the capabilities the tests require, probed",
+     "options: --tier T, --profile P, -j N, --mem MB, --keep, --failed, --accept, --strict, --informed,",
+     "  --component NAME[,NAME], --changed [REV|FILE], --affected, --since REV, --repeat N, --until-fail,",
+     "  --under-load, --root DIR, --out DIR, --history FILE, --tsv, --over S, --help (-h)",
+     "(docs/testing.md, lib/test/runner/cli_sig.sml)"]
+
   fun number (name, args, default) =
     case option (name, args) of
       NONE => default
@@ -172,8 +199,15 @@ struct
 
   fun mainWith {tests = tree : Run.command Test.tree, capabilities, quarantine, components = mapFile} =
     let
-      val args = normalize (CommandLine.arguments ())
-      val (command, rest) = case args of c :: r => (c, r) | [] => ("run", [])
+      val raw = CommandLine.arguments ()
+      (* --help or -h anywhere, the usage and nothing run; no words at all, the
+         same, a mistake *)
+      val () = if List.exists (fn a => a = "--help" orelse a = "-h") raw then (say (usage ^ "\n"); OS.Process.exit OS.Process.success)
+               else if null raw then raise Usage ("no command\n" ^ usage)
+               else ()
+      val args = normalize raw
+      val (command, rest) = case args of c :: r => (c, r) | [] => raise Usage ("no command\n" ^ usage)
+      val () = case unknownOption rest of SOME a => raise Usage ("no option " ^ a ^ " (rune-test --help)") | NONE => ()
       (* each word a filter, and the tests of any of them *)
       val filterText = String.concatWith " | " (List.map (fn w => "(" ^ w ^ ")") (words rest))
       val filter =

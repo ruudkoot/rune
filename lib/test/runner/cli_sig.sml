@@ -58,6 +58,10 @@
    test passed, with failure otherwise, and with 2 for a mistake in the
    command line.
 
+   No words at all is such a mistake: the usage, on the standard error, and
+   nothing run. So is a word beginning `-` that is none of the options
+   above. `--help` or `-h`, anywhere, prints the usage and runs nothing.
+
    Area: Running tests *)
 signature CLI =
 sig

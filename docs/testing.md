@@ -144,6 +144,13 @@ The Basis and the compiler library of `lib/cache` are compiled with
 * `bin/rune-test components [FILTER]` says what the map of components
   holds, and what is wrong with it (*Components and what changed*, below).
 
+`bin/rune-test` alone runs nothing: it prints the usage on the standard
+error and ends with 2, a mistake in the command line, as is a word
+beginning `-` that is none of its options (`run -j8`, `run --bogus`);
+`--help` or `-h`, anywhere on the line, prints the usage and runs nothing
+(the test `runner/cli`). Every test runs only when said: `bin/rune-test
+run` with no filter and no tier.
+
 The output depends on who reads it. On a terminal, one status line and a
 block for each failure as it happens; in a log or to an agent (recognised by
 `AI_AGENT`, `CLAUDECODE` and the like), nothing for a test that passes, a

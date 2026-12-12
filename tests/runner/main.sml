@@ -255,6 +255,9 @@ struct
   val checkRequirements = List.foldl (fn (tag, tree) => Test.tag tag tree)
     (Test.describe "runner" [LibHosts.job ("check-requirements", ["check-requirements"], [], 300)])
     ["check", "quick", "component:build"]
+  (* the runner's command line runs nothing it was not asked to (Inventory.cli) *)
+  val cliCheck = Test.tag "check" (Test.tag "quick" (Components.tag ["runner"]
+    (Test.describe "runner" [LibHosts.job ("cli", ["runner-cli"], [], 500)])))
   (* the map of the tree's paths to components holds: every path git
      tracks in one, every test in one it names (docs/testing.md,
      Components) *)
@@ -263,7 +266,7 @@ struct
   (* built when asked, not when the runner starts: a command of a job
      (bin/rune-test hs-roundtrip-one ...) needs none of it *)
   fun tests () =
-    Test.describe "" [make, lspOracle, expected, Lang.tests (), Components.tag ["basis"] Basis.tree, Laws.tree, LibHosts.tree, HostChecks.tree, BuildChecks.tree, Migration.tree, Components.tag ["opt-native"] Native.tree, Heap.tree, HostLaws.tree (), matrixFaults, checkRequirements, componentsCheck, DocChecks.tree, Mutants.tree (), Matrix.tree (), Matrix.faults, Components.tag ["perf"] (Benchmarks.tree ()), Components.tag ["build"] (ScenarioJobs.tree ()), Components.tag ["basis"] IntInfJobs.tree, Components.tag ["perf"] MeasurementJobs.tree, Components.tag ["basis"] GMPJobs.tree, WindowsJobs.tree (), WindowsJobs.faults, Oracles.tree, Tools.tree, PlChecks.tree (), ScmChecks.tree (), HsCore.tree (), TerminalJobs.tree, Protocols.tree, Components.tag ["runtime"] Portability.tree, Components.tag ["ffi"] ForeignModelJobs.tree, Components.tag ["ffi"] FfiJobs.tree, Components.tag ["runner"] Canary.tests, CompilerMutants.tree (), HsLang.tree (), HsRoundTrip.tree (), HsConformance.tree (), HsSyntax.tree (), HsNames.tree (), HsMutants.tree (), HsMeta.tree (), HsGen.tree (), HsReduce.tree (), HsInterpVm.tree (), HsOracles.tree (), HsLibrary.tree (), HsPerf.tree (), HsLintJobs.tree (), HsRhcCorpus.tree (), HsLazyPorts.tree (), HsCorpusRun.tree (), HsUnits.tree (), Thunks.tree, HsSnapshotJobs.tree (), HsIfaceJobs.tree (), HsDesugarJobs.tree (), HsSimplifyJobs.tree (), HsSimplifyFigures.tree (), Scale.tree ()]
+    Test.describe "" [make, lspOracle, expected, Lang.tests (), Components.tag ["basis"] Basis.tree, Laws.tree, LibHosts.tree, HostChecks.tree, BuildChecks.tree, Migration.tree, Components.tag ["opt-native"] Native.tree, Heap.tree, HostLaws.tree (), matrixFaults, checkRequirements, cliCheck, componentsCheck, DocChecks.tree, Mutants.tree (), Matrix.tree (), Matrix.faults, Components.tag ["perf"] (Benchmarks.tree ()), Components.tag ["build"] (ScenarioJobs.tree ()), Components.tag ["basis"] IntInfJobs.tree, Components.tag ["perf"] MeasurementJobs.tree, Components.tag ["basis"] GMPJobs.tree, WindowsJobs.tree (), WindowsJobs.faults, Oracles.tree, Tools.tree, PlChecks.tree (), ScmChecks.tree (), HsCore.tree (), TerminalJobs.tree, Protocols.tree, Components.tag ["runtime"] Portability.tree, Components.tag ["ffi"] ForeignModelJobs.tree, Components.tag ["ffi"] FfiJobs.tree, Components.tag ["runner"] Canary.tests, CompilerMutants.tree (), HsLang.tree (), HsRoundTrip.tree (), HsConformance.tree (), HsSyntax.tree (), HsNames.tree (), HsMutants.tree (), HsMeta.tree (), HsGen.tree (), HsReduce.tree (), HsInterpVm.tree (), HsOracles.tree (), HsLibrary.tree (), HsPerf.tree (), HsLintJobs.tree (), HsRhcCorpus.tree (), HsLazyPorts.tree (), HsCorpusRun.tree (), HsUnits.tree (), Thunks.tree, HsSnapshotJobs.tree (), HsIfaceJobs.tree (), HsDesugarJobs.tree (), HsSimplifyJobs.tree (), HsSimplifyFigures.tree (), Scale.tree ()]
 
   fun requirements () =
     let val rows = Test.leaves (tests ())
@@ -297,6 +300,52 @@ struct
         val () = need (status = 1 andalso String.isSubstring "jupyter-client" diagnostic andalso String.isSubstring "cannot import" diagnostic,
                        "doctor accepted a Python without the independent notebook peer")
     in Sh.say "PASS portable check inventory and missing notebook peer preflight\n" end
+
+  (* the runner's command line, on the two tests of the display fixture
+     (tests/runner/displayfixture.sml, Cli.main): no words, --help or -h
+     anywhere, and an option it does not know run nothing *)
+  fun cli () =
+    let
+      fun need (ok, why) = if ok then () else raise Fail ("runner cli: " ^ why)
+      val dir = Sh.run ^ "/runner-cli"
+      val () = (Sh.rmTree dir; Sh.mkdirs dir)
+      val vm = Sh.fromRoot "bin/runevm"
+      val rbc = dir ^ "/display.rbc"
+      val compiled = Sh.exec {cmd = [Sh.fromRoot "bin/rune", "--library", "test/runner", "--library", "test/unit",
+                                     Sh.fromRoot "tests/runner/displayfixture.sml", "-o", rbc],
+                              dir = SOME Sh.root, stdin = "", stdout = dir ^ "/compile.log", stderr = dir ^ "/compile.log", timeout = 300}
+      val () = need (compiled = 0, "the fixture does not compile: " ^ Sh.firstNonEmpty (dir ^ "/compile.log"))
+      (* each in a directory of its own, where a run would leave tests/out
+         and build/test-history.tsv *)
+      fun invoke (name, args) =
+        let
+          val here = dir ^ "/" ^ name
+          val () = Sh.mkdirs here
+          val status = Sh.execEnv (Sh.setEnv ("DISPLAY_VM", vm) o Sh.setEnv ("DISPLAY_PAYLOAD", rbc))
+                         {cmd = [vm, rbc] @ args, dir = SOME here, stdin = "", stdout = here ^ "/out", stderr = here ^ "/err", timeout = 60}
+          val ran = Sh.exists (here ^ "/tests/out") orelse Sh.exists (here ^ "/build")
+        in {status = status, out = Sh.read (here ^ "/out"), err = Sh.read (here ^ "/err"), ran = ran} end
+      fun refused (name, args, status, stream, text) =
+        let val r = invoke (name, args)
+        in
+          need (#status r = status, String.concatWith " " ("rune-test" :: args) ^ " ended " ^ Int.toString (#status r)
+                                    ^ ", not " ^ Int.toString status);
+          need (String.isSubstring text (if stream = "out" then #out r else #err r),
+                String.concatWith " " ("rune-test" :: args) ^ " did not say " ^ text);
+          need (not (#ran r), String.concatWith " " ("rune-test" :: args) ^ " ran tests")
+        end
+      val () = refused ("nothing", [], 2, "err", "usage: rune-test")
+      val () = refused ("run-help", ["run", "--help"], 0, "out", "usage: rune-test")
+      val () = refused ("h", ["-h"], 0, "out", "usage: rune-test")
+      val () = refused ("filter-help", ["run", "display/*", "-j", "1", "--help"], 0, "out", "usage: rune-test")
+      val () = refused ("unknown", ["run", "display/*", "--bogus"], 2, "err", "no option --bogus")
+      val () = refused ("unknown-j", ["run", "-j8"], 2, "err", "no option -j8")
+      (* and what it knows still works *)
+      val listed = invoke ("list", ["list", "--tier", "nothing-has", "-j", "1"])
+      val () = need (#status listed = 0 andalso String.isSubstring "0 tests" (#out listed), "list with options it knows failed")
+      val passes = invoke ("run", ["run", "display/passes", "-j", "1", "--keep"])
+      val () = need (#status passes = 0 andalso #ran passes, "run display/passes did not run and pass")
+    in Sh.say "PASS runner command line: no words, --help, -h and unknown options run nothing\n" end
 end
 
 (* laws-one RBC STRUCTURE is the command of a job of the laws
@@ -306,6 +355,7 @@ val () =
     ["laws-one", rbc, st] => Laws.one (rbc, st)
   | ["matrix-controller-faults"] => MatrixFaults.one ()
   | ["check-requirements"] => Inventory.requirements ()
+  | ["runner-cli"] => Inventory.cli ()
   | args =>
       case BuildChecks.command args of SOME action => action () | NONE =>
       case PlChecks.command args of SOME action => action () | NONE =>
