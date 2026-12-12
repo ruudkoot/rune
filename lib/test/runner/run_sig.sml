@@ -61,7 +61,10 @@ sig
 
      Each run has a new directory under `out`. Retention removes only
      finished runs, keeping the last five including this run. Active and
-     interrupted runs are preserved for explicit cleanup.
+     interrupted runs are preserved for explicit cleanup. A directory
+     without write permission is made writable before it is removed; a run
+     that still cannot be removed is kept, and named on the standard error,
+     and the run goes on.
 
      The tree's directory is `root`; the run has `cpus` processors and
      `memory` megabytes; it reads and rewrites the history file `history`;
