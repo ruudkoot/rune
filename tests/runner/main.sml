@@ -212,8 +212,11 @@ struct
               end
               handle Expectations.Parse m => SOME ("FAIL", m)} : Run.command Test.tree))
 
-  (* a list of programs that a suite runs nightly names programs there are:
-     tests/lang/gc-nightly.txt those of tests/lang (tests/runner/lang.sml) *)
+  (* a list of programs that a suite runs nightly names programs there are,
+     the way it names: tests/lang/gc-nightly.txt those of tests/lang
+     (tests/runner/lang.sml), tests/lang/levels-nightly.txt those of
+     tests/lang and tests/perf in levels, units or units-stack, compiles or
+     nightly (tests/runner/oracles.sml) *)
   fun listed (name, file, stale) =
     Test.tag "check"
       (Test.tag ("covers:" ^ file)
@@ -226,10 +229,18 @@ struct
     listed ("gc-nightly", "tests/lang/gc-nightly.txt", fn () =>
       List.map (fn n => "not a program of tests/lang: " ^ n)
         (List.filter (fn n => not (List.exists (fn p => p = n) Lang.langPrograms)) Lang.gcNightly))
+  val levelsNightly =
+    listed ("levels-nightly", "tests/lang/levels-nightly.txt", fn () =>
+      List.mapPartial (fn (suite, n) =>
+                         if not (List.exists (fn s => s = suite) ["levels", "units", "units-stack"]) then SOME ("not a suite: " ^ suite)
+                         else if not (List.exists (fn src => Oracles.name src = n) Oracles.langPerf)
+                         then SOME ("not a program of tests/lang or tests/perf: " ^ n)
+                         else NONE)
+                      Oracles.heavy)
 
   val expected =
     Test.describe "expectations"
-      [gcNightly,
+      [gcNightly, levelsNightly,
        expectations ("opt-skip", "tests/opt-skip.txt", SOME Lang.langPrograms),
        expectations ("basis-deviations", "tests/basis/deviations.txt", NONE),
        expectations ("windows-skip", "tests/windows-skip.txt", SOME Lang.langPrograms),

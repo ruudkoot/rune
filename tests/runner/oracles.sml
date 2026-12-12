@@ -94,13 +94,16 @@ struct
       [("run", ["--checked"])]),
      ("registers", fromRoot "bin/rune", ["--lint"], ["O0", "O2", "U0", "U2", "UL"], ["O2", "UL"], "bin/runevm",
       [("run", ["--checked"]), ("tier2", ["--jit=all", "--jit-tier=2", "--checked"])])]
-  fun levelsOne src =
+  (* with withRuns false, the compiles and their comparisons alone, under
+     a label of their own (NAME@compiles), so that the two run at once *)
+  fun levelsOne (src, withRuns) =
     let
       val b = base src and n = name src
+      val label = if withRuns then n else n ^ "@compiles"
       val out = run ^ "/levels"
       val () = mkdirs out
       val cargs = sib (b, ".cargs")
-      fun file (t, k, ext) = out ^ "/" ^ n ^ "." ^ t ^ "." ^ k ^ ext
+      fun file (t, k, ext) = out ^ "/" ^ label ^ "." ^ t ^ "." ^ k ^ ext
       (* whole at -O0 and -O2, whole of its units' Mid, and in units linked
          by Link (UL), whose unit files, bases too, are kept to compare *)
       fun flags (t, k, lint) =
@@ -152,6 +155,7 @@ struct
             end
     in
       if not (List.all (fn (t, rune, checks, builds, compares, _, _) => compile (t, rune, checks, compares) builds) levelTargets)
+         orelse not withRuns
       then ()
       else
         let
@@ -621,18 +625,28 @@ struct
                         dir = SOME dir, stdin = "", stdout = "", stderr = dir ^ "/stderr", timeout = 0}
         in append (dir ^ "/stderr", "exit " ^ Int.toString code ^ "\n") end
 
-  fun jitBootCompare () =
+  (* each mode's bytes and counts against a reference's: the interpreter's
+     (off), or where make check runs only some modes, the first of them *)
+  fun jitBootCompare (reference, modes) =
     let
       fun f (d, x) = jitDir () ^ "-boot/" ^ d ^ "/" ^ x
+      fun dir mode = case List.find (fn (_, m, _) => m = mode) bootModes of SOME (d, _, _) => SOME d | NONE => NONE
+      val against = if reference = "off" then "" else " (against " ^ reference ^ ")"
     in
-      List.app (fn (d, mode, _) =>
-                  if d = "1" then ()
-                  else if not (same (f ("1", "compiled.rbc"), f (d, "compiled.rbc"))) then
-                    say ("FAIL jit.bootstrap: the compiler makes other bytes with --jit=" ^ mode ^ "\n")
-                  else if not (same (f ("1", "stderr"), f (d, "stderr"))) then
-                    say ("FAIL jit.bootstrap: counts or errs differently with " ^ mode ^ ": " ^ difference (f ("1", "stderr"), f (d, "stderr")) ^ "\n")
-                  else ())
-               bootModes
+      case dir reference of
+        NONE => say ("FAIL jit.bootstrap: no mode " ^ reference ^ "\n")
+      | SOME r =>
+          List.app (fn mode =>
+                      case dir mode of
+                        NONE => say ("FAIL jit.bootstrap: no mode " ^ mode ^ "\n")
+                      | SOME d =>
+                          if not (same (f (r, "compiled.rbc"), f (d, "compiled.rbc"))) then
+                            say ("FAIL jit.bootstrap: the compiler makes other bytes with --jit=" ^ mode ^ against ^ "\n")
+                          else if not (same (f (r, "stderr"), f (d, "stderr"))) then
+                            say ("FAIL jit.bootstrap: counts or errs differently with " ^ mode ^ against ^ ": "
+                                 ^ difference (f (r, "stderr"), f (d, "stderr")) ^ "\n")
+                          else ())
+                   modes
     end
 
   (* ---- units *)
@@ -650,11 +664,14 @@ struct
       else say "FAIL units: tests/units/load.sml does not compile\n"
     end
 
-  fun unitsOne (variant, rune, vm, src) =
+  (* with withRuns false, the compiles and their comparisons alone, under
+     a label of their own (NAME@compiles), so that the two run at once *)
+  fun unitsOne (variant, rune, vm, src, withRuns) =
     let
       val b = base src and n = name src
+      val label = if withRuns then n else n ^ "@compiles"
       val out = run ^ "/" ^ variant
-      fun f x = out ^ "/" ^ n ^ "." ^ x
+      fun f x = out ^ "/" ^ label ^ "." ^ x
       (* its .cargs for the compiler, after the level, as levels gives them *)
       val cargs = sib (b, ".cargs")
       fun c (k, flags) = exec {cmd = [rune] @ flags @ cargs @ ["--lint", src, "-o", f (k ^ ".rbc")], dir = NONE, stdin = "",
@@ -663,13 +680,13 @@ struct
       val cache = out ^ "/cache"
       val builds =
         [("units.O0", ["--units", "-O0", "--no-cache"]),
-         ("units.O1", ["--units", "-O1", "--no-cache", "--emit-units", out ^ "/" ^ n ^ ".files"]),
+         ("units.O1", ["--units", "-O1", "--no-cache", "--emit-units", out ^ "/" ^ label ^ ".files"]),
          ("units.O2", ["--units", "-O2", "--cache-dir", cache]),
          ("cached.O1", ["--units", "-O1", "--cache-dir", cache, "--explain-rebuild"]),
          ("warm.O1", ["--units", "-O1", "--cache-dir", cache, "--explain-rebuild"])]
       fun all [] = true
         | all ((k, flags) :: rest) =
-            ((if k = "units.O1" then rmTree (out ^ "/" ^ n ^ ".files") else ()); if c (k, flags) then all rest else failed (flags, k))
+            ((if k = "units.O1" then rmTree (out ^ "/" ^ label ^ ".files") else ()); if c (k, flags) then all rest else failed (flags, k))
       fun compiledAgain k = List.exists (fn l => String.isPrefix "rune: compiled" l) (lines (read (f (k ^ ".cerr"))))
       fun runs () =
         let
@@ -693,10 +710,11 @@ struct
       else if not (c ("mid.warm", ["--units", "--whole", "--cache-dir", cache, "--explain-rebuild"])) then
         ignore (failed (["--units", "--whole"], "mid.warm"))
       else if compiledAgain "mid.warm" then say ("FAIL units." ^ n ^ ": whole from the cache, it compiled a unit again\n")
-      else if exec {cmd = [rune, "-o", f "relinked.rbc"] @ words (out ^ "/" ^ n ^ ".files/units"), dir = NONE, stdin = "",
+      else if exec {cmd = [rune, "-o", f "relinked.rbc"] @ words (out ^ "/" ^ label ^ ".files/units"), dir = NONE, stdin = "",
                     stdout = "", stderr = f "relinked.cerr", timeout = 0} <> 0 then
         say ("FAIL units." ^ n ^ ": its unit files do not link: " ^ firstLine (f "relinked.cerr") ^ "\n")
       else if not (same (f "relinked.rbc", f "units.O1.rbc")) then say ("FAIL units." ^ n ^ ": its unit files linked, it differs\n")
+      else if not withRuns then ()
       else
         let
           val dir = runs ()
@@ -711,7 +729,7 @@ struct
               if List.exists (fn x => x = b) noLoad orelse exists (b ^ ".args") orelse exists (b ^ ".vmargs") then ()
               else
                 (write (f "loaded.code",
-                        Int.toString (exec {cmd = [vm, "--checked", out ^ "/load.rbc"] @ words (out ^ "/" ^ n ^ ".files/units"),
+                        Int.toString (exec {cmd = [vm, "--checked", out ^ "/load.rbc"] @ words (out ^ "/" ^ label ^ ".files/units"),
                                             dir = SOME dir, stdin = stdinOf b, stdout = f "loaded.out", stderr = f "loaded.err",
                                             timeout = 0}) ^ "\n");
                  if same (f "loaded.out", f "units.O1.out") andalso same (f "loaded.code", f "units.O1.code") then ()
@@ -1308,7 +1326,8 @@ struct
   (* the commands of bin/rune-test that are these checks *)
   fun command args =
     case args of
-      ["levels-one", src] => SOME (fn () => levelsOne src)
+      ["levels-one", src] => SOME (fn () => levelsOne (src, true))
+    | ["levels-one", "--compiles", src] => SOME (fn () => levelsOne (src, false))
     | ["units-bootstrap"] => SOME unitsBootstrap
     | ["int64-compile"] => SOME int64Compile
     | ["int64-home",vm,mode] => SOME (fn () => int64Home vm mode)
@@ -1328,9 +1347,11 @@ struct
     | ["jit-every-instruction"] => SOME jitEveryInstruction
     | ["jit-boot-compile"] => SOME jitBootCompile
     | ["jit-boot", mode] => SOME (fn () => jitBootMode mode)
-    | ["jit-boot-compare"] => SOME jitBootCompare
+    | ["jit-boot-compare"] => SOME (fn () => jitBootCompare ("off", List.map #2 (List.tl bootModes)))
+    | "jit-boot-compare" :: reference :: modes => SOME (fn () => jitBootCompare (reference, modes))
     | ["units-setup", variant, rune] => SOME (fn () => unitsSetup (variant, rune))
-    | ["units-one", variant, rune, vm, src] => SOME (fn () => unitsOne (variant, rune, vm, src))
+    | ["units-one", variant, rune, vm, src] => SOME (fn () => unitsOne (variant, rune, vm, src, true))
+    | ["units-one", "--compiles", variant, rune, vm, src] => SOME (fn () => unitsOne (variant, rune, vm, src, false))
     | ["positions-one", src] => SOME (fn () => positionsOne src)
     | ["cross-one", x] => SOME (fn () => crossOne x)
     | ["cross-deviation-checks"] => SOME crossDeviationChecks
@@ -1355,22 +1376,41 @@ struct
   fun job (path, args, after, cpus, memory, timeout) = jobIn ("", path, args, after, cpus, memory, timeout)
 
   (* the JIT's checks on a VM, under NAME: every program in every mode, every
-     opcode, the fatal errors, every instruction and the bootstrap *)
-  fun jitTree (vm, nm) =
+     opcode, the fatal errors, every instruction and the bootstrap. With
+     SOME modes, the tier check has the bootstrap in those modes alone, each
+     held to the first (@boot-compare-jit), and the tier nightly in every
+     mode, each held to the interpreter (@boot-compare), which needs the
+     rest: the compiler compiling itself is 30 to 40 s of CPU in a mode of
+     the JIT and 100 to 130 s interpreted, in odd and in deopt (the
+     testing-time roadmap's E6); with NONE, the bootstrap in every mode
+     where the tree is run *)
+  fun jitTreeOf (vm, nm, checked) =
     let
       val prefix = if vm = "bin/runevm" then "" else "JIT_VM=" ^ vm ^ " "
       fun j (path, args, after, memory, timeout) = jobIn (prefix, path, args, after, 1, memory, timeout)
+      fun tier tag t = case checked of NONE => t | SOME _ => Test.tag tag t
+      fun modeTier m = case checked of
+                         NONE => (fn t => t)
+                       | SOME ms => if List.exists (fn x => x = m) ms then Test.tag "check"
+                                    else (Test.tag "campaign-only" o Test.tag "nightly")
     in
       Test.describe nm
-        (List.map (fn src => j (jitName src, ["jit-one", src], [], 600, 3600)) (langPerf @ ["tests/opt/prims.sml"])
-         @ [j ("@probe", ["jit-probe"], [], 200, 600), j ("@every-opcode", ["jit-every-opcode"], [], 500, 600)]
-         @ List.map (fn w => j ("@fatal-" ^ w, ["jit-fatal", w], [], 200, 600)) ["call", "decon", "global"]
-         @ [j ("@every-instruction", ["jit-every-instruction"],
-               (nm ^ "/@every-opcode") :: List.map (fn s => nm ^ "/" ^ jitName s) (langPerf @ ["tests/opt/prims.sml"]), 200, 600),
-            j ("@boot-compile", ["jit-boot-compile"], [], 1500, 3600)]
-         @ List.map (fn (_, m, _) => j ("@boot-" ^ m, ["jit-boot", m], [nm ^ "/@boot-compile"], 1500, 3600)) bootModes
-         @ [j ("@boot-compare", ["jit-boot-compare"], List.map (fn (_, m, _) => nm ^ "/@boot-" ^ m) bootModes, 100, 600)])
+        (List.map (tier "check")
+           (List.map (fn src => j (jitName src, ["jit-one", src], [], 600, 3600)) (langPerf @ ["tests/opt/prims.sml"])
+            @ [j ("@probe", ["jit-probe"], [], 200, 600), j ("@every-opcode", ["jit-every-opcode"], [], 500, 600)]
+            @ List.map (fn w => j ("@fatal-" ^ w, ["jit-fatal", w], [], 200, 600)) ["call", "decon", "global"]
+            @ [j ("@every-instruction", ["jit-every-instruction"],
+                  (nm ^ "/@every-opcode") :: List.map (fn s => nm ^ "/" ^ jitName s) (langPerf @ ["tests/opt/prims.sml"]), 200, 600),
+               j ("@boot-compile", ["jit-boot-compile"], [], 1500, 3600)])
+         @ List.map (fn (_, m, _) => modeTier m (j ("@boot-" ^ m, ["jit-boot", m], [nm ^ "/@boot-compile"], 1500, 3600))) bootModes
+         @ [tier "campaign-only" (tier "nightly"
+              (j ("@boot-compare", ["jit-boot-compare"], List.map (fn (_, m, _) => nm ^ "/@boot-" ^ m) bootModes, 100, 600)))]
+         @ (case checked of
+              SOME (ms as _ :: _ :: _) =>
+                [Test.tag "check" (j ("@boot-compare-jit", "jit-boot-compare" :: ms, List.map (fn m => nm ^ "/@boot-" ^ m) ms, 100, 600))]
+            | _ => []))
     end
+  fun jitTree (vm, nm) = jitTreeOf (vm, nm, NONE)
 
   fun perProgram (cmd, srcs, after, name) = List.map (fn src => job (name src, [cmd, src], after, 1, 600, 3600)) srcs
 
@@ -1390,10 +1430,30 @@ struct
        env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds timeout, cap = 0, cpus = 1, memory = 1500,
        pools = [], exclusive = false, after = [], judge = Run.exitZero} : Run.command Test.tree
 
+  (* the programs whose runs make their differential checks too heavy for
+     make check (tests/lang/levels-nightly.txt; the testing-time roadmap's
+     D10): lines SUITE NAME, SUITE levels, units or units-stack, where make
+     check has the compiles and their comparisons (NAME@compiles) and the
+     nightly tier the whole (NAME) *)
+  val heavy =
+    List.mapPartial (fn l => case String.tokens Char.isSpace l of
+                               s :: n :: _ => if String.isPrefix "#" s then NONE else SOME (s, n)
+                             | _ => NONE)
+                    (lines (read (fromRoot "tests/lang/levels-nightly.txt")))
+    handle _ => []
+  fun nightlyOnly t = Test.tag "campaign-only" (Test.tag "nightly" t)
+  (* a program's job of a suite, whole, and its compiles alone *)
+  fun leveled (suite, n, whole, compiles) =
+    if List.exists (fn (s, m) => s = suite andalso m = n) heavy then [nightlyOnly whole, Test.tag "check" compiles]
+    else [Test.tag "check" whole]
+
   val tree =
     Test.describe ""
-      [tagged (["check", "check-levels"] @ langCovers)
-         (Test.describe "levels" (perProgram ("levels-one", langPerf, [], name))),
+      [tagged (["check-levels"] @ langCovers)
+         (Test.describe "levels"
+            (List.concat (List.map (fn src => leveled ("levels", name src, job (name src, ["levels-one", src], [], 1, 600, 3600),
+                                                       job (name src ^ "@compiles", ["levels-one", "--compiles", src], [], 1, 600, 3600)))
+                                   langPerf))),
        tagged (["check", "test-register", "covers:tests/register/*", "covers:tests/opt/*"] @ langCovers)
          (Test.describe "register"
             (perProgram ("register-one", langPerf, [], name)
@@ -1403,19 +1463,23 @@ struct
                 job ("@call-index", ["call-index"], [], 1, 500, 600)]
              @ List.map (fn k => job ("@regverify-" ^ k, ["regverify-one", k], [], 1, 500, 600))
                         ("clean" :: List.map #1 regverifyKinds))),
-       tagged (["check", "test-register-jit", "covers:tests/register/*", "covers:tests/opt/*"] @ langCovers)
-         (jitTree ("bin/runevm", "jit")),
+       tagged (["test-register-jit", "covers:tests/register/*", "covers:tests/opt/*"] @ langCovers)
+         (jitTreeOf ("bin/runevm", "jit", SOME ["all", "baseline", "opt"])),
        tagged ["check", "test-opt", "covers:tests/opt/*", "covers:src/opt/*", "covers:src/driver/stackcheck.sml"]
          (Test.describe "stack"
             (List.map (fn k => job ("@rbccheck-" ^ k, ["rbccheck-one", k], [], 1, 500, 600))
                       (["clean", "clean-units"] @ List.map #1 rbccheckKinds))),
-       tagged (["check", "check-units", "covers:tests/units/*"] @ langCovers)
+       tagged (["check-units", "covers:tests/units/*"] @ langCovers)
          (Test.describe ""
             (List.map (fn (variant, rune, vm) =>
                          Test.describe variant
-                           (job ("@setup", ["units-setup", variant, rune], [], 1, 500, 600)
-                            :: List.map (fn src => job (name src, ["units-one", variant, rune, vm, src], [variant ^ "/@setup"], 1, 600, 3600))
-                                        langPerf))
+                           (Test.tag "check" (job ("@setup", ["units-setup", variant, rune], [], 1, 500, 600))
+                            :: List.concat (List.map (fn src =>
+                                 leveled (variant, name src,
+                                          job (name src, ["units-one", variant, rune, vm, src], [variant ^ "/@setup"], 1, 600, 3600),
+                                          job (name src ^ "@compiles", ["units-one", "--compiles", variant, rune, vm, src], [variant ^ "/@setup"],
+                                               1, 600, 3600)))
+                                 langPerf)))
                       [("units", "bin/rune", "bin/runevm"), ("units-stack", "bin/rune-stack", "bin/runevm-stack")])),
        tagged ["check", "check-positions", "covers:tests/lang/*", "covers:examples/*"]
          (Test.describe "positions" (perProgram ("positions-one", positionsSrcs, [], name))),
@@ -1449,13 +1513,20 @@ struct
           and as copies, whole and in units, from a fixed seed; and the
           programs of the failures it found (docs/testing.md, Generated
           functor programs) *)
-       tagged ["check", "check-units", "covers:tests/functors/*", "covers:tests/runner/functorgen.sml",
+       tagged ["check-units", "covers:tests/functors/*", "covers:tests/runner/functorgen.sml",
                "covers:tests/runner/functorgen-main.sml"]
          (Test.describe "functors"
-            [functorGen ("@generated", ["check", "--seed", "1", "--count", "16", "--shrinks", "100", "--known", "tests/functors/known.txt"],
-                         "functors", 3600),
-             functorGen ("@regressions", ["regressions", "--known", "tests/functors/known.txt", "tests/functors"], "functors-regressions",
-                         1800)]),
+            [(* four programs of the seed in make check, and the sixteen
+                (175 s of CPU, the testing-time roadmap's E6) nightly *)
+             Test.tag "check"
+               (functorGen ("@generated-short", ["check", "--seed", "1", "--count", "4", "--shrinks", "100", "--known", "tests/functors/known.txt"],
+                            "functors-short", 3600)),
+             Test.tag "campaign-only" (Test.tag "nightly"
+               (functorGen ("@generated", ["check", "--seed", "1", "--count", "16", "--shrinks", "100", "--known", "tests/functors/known.txt"],
+                            "functors", 3600))),
+             Test.tag "check"
+               (functorGen ("@regressions", ["regressions", "--known", "tests/functors/known.txt", "tests/functors"], "functors-regressions",
+                            1800))]),
        tagged ["test-int64", "covers:tests/register/int64-box-home.*", "covers:tests/register/int64-div-constant.*",
                "covers:tests/lang/rt.div_constant.*", "covers:tests/register/int64-switch.*"]
          (Test.describe "int64"

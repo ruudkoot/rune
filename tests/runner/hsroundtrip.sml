@@ -282,7 +282,9 @@ struct
       NONE => []
     | SOME command =>
         let
-          val dir = scratchOf (tool, "@generated")
+          (* by its count too: two counts of a seed are two tests, which may
+             run at once *)
+          val dir = scratchOf (tool, "@generated-" ^ count)
           val out = dir ^ "/files"
           val () = (rmTree dir; mkdirs out)
           val made = runOn (how, command, [seed, count, out], dir ^ "/generate")
@@ -399,7 +401,11 @@ struct
                             in HsLang.tagAll tags (held file (fileJobOf ("hs-roundtrip-explicit", rhc) file)) end)
                          rhcInputs
                 @ (case #generate rhc of
-                     SOME _ => [tagged ["check", "quick"] (job ("@generated", ["hs-roundtrip-generated", "rhc", "1", "64"], 1800))]
+                     (* eight trees of the seed in make check, and the 64
+                      (123 to 179 s of CPU, the testing-time roadmap's E6)
+                      nightly; neither in quick (its M7) *)
+                     SOME _ => [tagged ["check"] (job ("@generated-short", ["hs-roundtrip-generated", "rhc", "1", "8"], 1800)),
+                                tagged ["nightly", "campaign-only"] (job ("@generated", ["hs-roundtrip-generated", "rhc", "1", "64"], 1800))]
                    | NONE => [])))),
        Test.requires ["rhc"]
          (tagged (["nightly", "hs"] @ rhcCovers)

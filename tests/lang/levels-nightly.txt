@@ -1,0 +1,13 @@
+# The programs of tests/lang and tests/perf whose runs make their differential checks (tests/runner/oracles.sml:
+# levels, units, units-stack) too heavy for make check, by the testing-time roadmap's D10 (a test of make check over
+# 10 s of CPU says why, none over 60 s). A line is SUITE NAME: make check has the compiles and their comparisons,
+# SUITE/NAME@compiles, and the nightly tier the whole check, SUITE/NAME, its runs too.
+#
+# A check of levels is eleven compiles of the program and their comparisons, 30 to 40 s of CPU under make check's
+# load, the runs a second or two of it: splitting saves nothing there, and the check stays whole. These are the
+# programs whose runs are a third or more of it (2026-12-12, at -j 6 under a load of 20):
+#
+# SUITE  NAME  (CPU-s of the whole; of the compiles alone)
+levels  rt.size_escape  (82.3; 33.9)
+levels  rt.fork_image  (56.9; 38.1)
+units-stack  rt.size_escape  (102.7; 23.3)
