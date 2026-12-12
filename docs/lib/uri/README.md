@@ -5,7 +5,7 @@ Resource Identifiers (IRIs): strict syntax parsing, component extraction,
 RFC 3986 §5.2 relative reference resolution with dot-segment removal, and
 IRI-to-URI percent-encoding conversion.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [c](index/c.md) [e](index/e.md) [h](index/h.md) [i](index/i.md) [p](index/p.md) [r](index/r.md) [s](index/s.md) [t](index/t.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [c](index/c.md) [e](index/e.md) [h](index/h.md) [i](index/i.md) [n](index/n.md) [p](index/p.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [u](index/u.md)
 
 ## Protocols
 

@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`URI`](../sig/URI.md) |
 | Status | required |
-| Members | 17 |
+| Members | 24 |
 | Tests | not listed |
 | Source | [lib/uri/uri.sml](../../../../lib/uri/uri.sml) |
 
@@ -22,23 +22,30 @@ What each means is on [`URI`](../sig/URI.md); the types are this structure's own
 
 |  | Member | Is |
 | --- | --- | --- |
+| type | [`authority_parts`](../sig/URI.md#type-authority_parts) | `{host : host, port : int option, userinfo : string option}` |
 | type | [`components`](../sig/URI.md#type-components) | `{authority : string option, fragment : string option, path : string, query : string option, scheme : string option}` |
+| datatype | [`host`](../sig/URI.md#type-host) | `RegName` &#124; `IPv4` &#124; `IPv6` &#124; `IPvFuture` |
 | datatype | [`syntax`](../sig/URI.md#type-syntax) | `Rfc3986` &#124; `Rfc3987` |
 | type | [`t`](../sig/URI.md#type-t) | *a type of its own* |
 | exception | [`InvalidUri`](../sig/URI.md#exn-invaliduri) | `of int * string` |
+| val | [`authority`](../sig/URI.md#val-authority) | `t -> authority_parts option` |
 | val | [`components`](../sig/URI.md#val-components) | `t -> components` |
 | val | [`encodeForUri`](../sig/URI.md#val-encodeforuri) | `string -> string` |
 | val | [`escapeHtmlUri`](../sig/URI.md#val-escapehtmluri) | `string -> string` |
 | val | [`hasScheme`](../sig/URI.md#val-hasscheme) | `t -> bool` |
+| val | [`iriToAsciiUri`](../sig/URI.md#val-iritoasciiuri) | `t -> t` |
 | val | [`iriToUri`](../sig/URI.md#val-iritouri) | `t -> t` |
 | val | [`isAbsolute`](../sig/URI.md#val-isabsolute) | `t -> bool` |
 | val | [`isUnreserved`](../sig/URI.md#val-isunreserved) | `char -> bool` |
 | val | [`isValid`](../sig/URI.md#val-isvalid) | `syntax * string -> bool` |
+| val | [`normalizeHost`](../sig/URI.md#val-normalizehost) | `string -> string` |
 | val | [`parse`](../sig/URI.md#val-parse) | `syntax * string -> t` |
+| val | [`parseAuthority`](../sig/URI.md#val-parseauthority) | `syntax * string -> authority_parts` |
 | val | [`percentDecode`](../sig/URI.md#val-percentdecode) | `string -> string option` |
 | val | [`percentEncode`](../sig/URI.md#val-percentencode) | `(char -> bool) -> string -> string` |
 | val | [`resolve`](../sig/URI.md#val-resolve) | `{base : t, reference : t} -> t` |
 | val | [`toString`](../sig/URI.md#val-tostring) | `t -> string` |
+| val | [`uriToDisplayIri`](../sig/URI.md#val-uritodisplayiri) | `t -> t` |
 
 ---
 

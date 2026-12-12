@@ -175,12 +175,65 @@ struct
              Uri.escapeHtmlUri "\000\009\010\031 ~!\127\128" = "%00%09%0A%1F ~!%7F%80")
     end
 
+  fun authorityAndIdnaChecks () =
+    let
+      val a1 = Uri.parseAuthority (Uri.Rfc3986, "alice:pw@example.org:8443")
+      val a2 = Uri.parseAuthority (Uri.Rfc3986, "[2001:DB8::1]:443")
+      val a3 = Uri.parseAuthority (Uri.Rfc3986, "192.0.2.1")
+      val a4 = Uri.parseAuthority (Uri.Rfc3986, "[v1.fe80::a+en1]")
+      val a5 = Uri.parseAuthority (Uri.Rfc3986, "example.org:")
+      val uNoAuth = Uri.parse (Uri.Rfc3986, "urn:isbn:0451450523")
+      val uFile = Uri.parse (Uri.Rfc3987, "file:///tmp/caf\195\169.txt")
+      val iri = Uri.parse (Uri.Rfc3987, "https://B\195\188cher.de:8443/caf\195\169?q=1#s")
+      val asciiUri = Uri.iriToAsciiUri iri
+      val pctHostIri = Uri.parse (Uri.Rfc3986, "https://b%C3%BCcher.de/path")
+      val spoofUri = Uri.parse (Uri.Rfc3986, "https://xn--pypal-4ve.com/login")
+      val v6Uri = Uri.parse (Uri.Rfc3987, "https://[2001:DB8::1]:8443/caf\195\169")
+    in
+      check ("parseAuthority regname + userinfo + port",
+             #userinfo a1 = SOME "alice:pw" andalso #host a1 = Uri.RegName "example.org" andalso #port a1 = SOME 8443);
+      check ("parseAuthority IPv6 + port",
+             #userinfo a2 = NONE andalso #host a2 = Uri.IPv6 "2001:DB8::1" andalso #port a2 = SOME 443);
+      check ("parseAuthority IPv4",
+             #host a3 = Uri.IPv4 "192.0.2.1" andalso #port a3 = NONE);
+      check ("parseAuthority IPvFuture",
+             #host a4 = Uri.IPvFuture "v1.fe80::a+en1");
+      check ("parseAuthority empty port",
+             #host a5 = Uri.RegName "example.org" andalso #port a5 = NONE);
+      raisesInvalid ("parseAuthority port > 65535 rejected", fn () =>
+        Uri.parseAuthority (Uri.Rfc3986, "example.org:70000"));
+      check ("authority NONE for urn", Uri.authority uNoAuth = NONE);
+      check ("authority SOME for https",
+             Uri.authority iri = SOME {userinfo = NONE, host = Uri.RegName "B\195\188cher.de", port = SOME 8443});
+      check ("iriToAsciiUri converts IDNA host and percent-encodes path",
+             Uri.toString asciiUri = "https://xn--bcher-kva.de:8443/caf%C3%A9?q=1#s"
+             andalso Uri.isValid (Uri.Rfc3986, Uri.toString asciiUri));
+      check ("iriToAsciiUri decodes percent-encoded UTF-8 host to IDNA",
+             Uri.toString (Uri.iriToAsciiUri pctHostIri) = "https://xn--bcher-kva.de/path");
+      check ("iriToAsciiUri keeps empty host on file:/// URI",
+             Uri.toString (Uri.iriToAsciiUri uFile) = "file:///tmp/caf%C3%A9.txt");
+      check ("iriToAsciiUri lowercases IPv6 literal and preserves port",
+             Uri.toString (Uri.iriToAsciiUri v6Uri) = "https://[2001:db8::1]:8443/caf%C3%A9");
+      raisesInvalid ("iriToAsciiUri rejects invalid IDNA host", fn () =>
+        Uri.iriToAsciiUri (Uri.parse (Uri.Rfc3987, "https://-bad.example/")));
+      check ("uriToDisplayIri renders safe IDN in Unicode",
+             Uri.toString (Uri.uriToDisplayIri asciiUri) = "https://b\195\188cher.de:8443/caf%C3%A9?q=1#s");
+      check ("uriToDisplayIri keeps Punycode fallback on Cyrillic homograph",
+             Uri.toString (Uri.uriToDisplayIri spoofUri) = "https://xn--pypal-4ve.com/login");
+      check ("normalizeHost handles IDN, IPv6, IPv4, empty",
+             Uri.normalizeHost "B\195\188cher.de" = "xn--bcher-kva.de"
+             andalso Uri.normalizeHost "[2001:DB8::1]" = "[2001:db8::1]"
+             andalso Uri.normalizeHost "192.0.2.1" = "192.0.2.1"
+             andalso Uri.normalizeHost "" = "")
+    end
+
   val tests =
     Test.describe "uri/suite"
       [Test.it "rfc3986-resolution" rfc3986Resolution,
        Test.it "components-and-syntax" componentAndSyntaxChecks,
        Test.it "rfc3987-iri" iriChecks,
-       Test.it "percent-encoding" percentCodingChecks]
+       Test.it "percent-encoding" percentCodingChecks,
+       Test.it "authority-and-idna" authorityAndIdnaChecks]
 end
 
 structure UriSuiteMain = Main (struct val name = "uri/suite" val tests = UriSuite.tests end)

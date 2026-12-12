@@ -75,7 +75,9 @@ struct
      {build="examples/ini/stream_filter.build",libraries=["ini"],sources=["examples/ini/stream_filter.sml"],gate=RuneOnly},
      {build="examples/sgml/sgml_validate_and_rast.build",libraries=["sgml"],sources=["examples/sgml/sgml_validate_and_rast.sml"],gate=RuneOnly},
      {build="examples/sgml/sgml_to_xml_and_pretty.build",libraries=["xml","sgml"],sources=["examples/sgml/sgml_to_xml_and_pretty.sml"],gate=RuneOnly},
-     {build="examples/sgml/sgml_doc_updater.build",libraries=["sgml"],sources=["examples/sgml/sgml_doc_updater.sml"],gate=RuneOnly}]
+     {build="examples/sgml/sgml_doc_updater.build",libraries=["sgml"],sources=["examples/sgml/sgml_doc_updater.sml"],gate=RuneOnly},
+     {build="examples/idna/domain_check_and_convert.build",libraries=["idna","unicode"],sources=["examples/idna/domain_check_and_convert.sml"],gate=RuneOnly},
+     {build="examples/idna/iri_host_pipeline.build",libraries=["uri","idna"],sources=["examples/idna/iri_host_pipeline.sml"],gate=RuneOnly}]
   fun need(ok,message)=if ok then () else raise Fail("example inventory: " ^ message)
   fun member value values=List.exists(fn other=>other=value)values
   fun paths suffix=

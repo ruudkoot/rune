@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 17 of 17 entries documented |
+| Documentation | 24 of 24 entries documented |
 | Tests | not listed |
 | Source | [lib/uri/uri\_sig.sml](../../../../lib/uri/uri_sig.sml) |
 
@@ -31,6 +31,10 @@ authority, path, query and fragment and `iprivate` in query only).
 [`resolve`](#val-resolve) implements RFC 3986 section 5.2 relative reference resolution
 with dot-segment removal, as required by XML Base (`xml:base`) and
 external entity `SYSTEM` identifier resolution.
+
+## Contents
+
+[Authority parsing and IDNA host conversions](#authority-parsing-and-idna-host-conversions)
 
 ## Interface
 
@@ -60,6 +64,21 @@ sig
   val <a href="#val-percentdecode">percentDecode</a> : string -&gt; string option
   val <a href="#val-encodeforuri">encodeForUri</a> : string -&gt; string
   val <a href="#val-escapehtmluri">escapeHtmlUri</a> : string -&gt; string
+  datatype <a href="#type-host">host</a> =
+      <a href="#con-regname">RegName</a> of string
+    | <a href="#con-ipv4">IPv4</a> of string
+    | <a href="#con-ipv6">IPv6</a> of string
+    | <a href="#con-ipvfuture">IPvFuture</a> of string
+  type <a href="#type-authority_parts">authority_parts</a> = {
+    <a href="#fld-authority_parts.userinfo">userinfo</a> : string option,
+    <a href="#fld-authority_parts.host">host</a> : host,
+    <a href="#fld-authority_parts.port">port</a> : int option
+  }
+  val <a href="#val-parseauthority">parseAuthority</a> : syntax * string -&gt; authority_parts
+  val <a href="#val-authority">authority</a> : t -&gt; authority_parts option
+  val <a href="#val-iritoasciiuri">iriToAsciiUri</a> : t -&gt; t
+  val <a href="#val-uritodisplayiri">uriToDisplayIri</a> : t -&gt; t
+  val <a href="#val-normalizehost">normalizeHost</a> : string -&gt; string
 end
 </pre>
 
@@ -260,6 +279,119 @@ val escapeHtmlUri : string -> string
 `escapeHtmlUri s` implements F&amp;O 3.1 `fn:escape-html-uri` (keeps printable ASCII `0x20..0x7E`).
 
 **Example** `escapeHtmlUri "a b\195\169" = "a b%C3%A9"`
+
+## Authority parsing and IDNA host conversions
+
+### <a name="type-host"></a>`host`
+
+```sml
+datatype host =
+    RegName of string
+  | IPv4 of string
+  | IPv6 of string
+  | IPvFuture of string
+```
+
+Parsed RFC 3986 / RFC 3987 authority host kind.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-regname"></a>`RegName` | `string` |  |
+| <a name="con-ipv4"></a>`IPv4` | `string` |  |
+| <a name="con-ipv6"></a>`IPv6` | `string` |  |
+| <a name="con-ipvfuture"></a>`IPvFuture` | `string` |  |
+
+### <a name="type-authority_parts"></a>`authority_parts`
+
+```sml
+type authority_parts = {
+  userinfo : string option,
+  host : host,
+  port : int option
+}
+```
+
+Structured RFC 3986 section 3.2 authority components.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-authority_parts.userinfo"></a>`userinfo` | `string option` |  |
+| <a name="fld-authority_parts.host"></a>`host` | `host` |  |
+| <a name="fld-authority_parts.port"></a>`port` | `int option` |  |
+
+### <a name="val-parseauthority"></a>`parseAuthority`
+
+```sml
+val parseAuthority : syntax * string -> authority_parts
+```
+
+`parseAuthority (syntax, s)` parses a validated authority string into
+its `userinfo`, [`host`](#type-host), and numeric `port` components.
+
+**Raises** [`InvalidUri`](#exn-invaliduri) if `s` violates the authority grammar of `syntax`
+or specifies a port outside `0..65535`.
+
+**Example** `#host (parseAuthority (Rfc3986, "user@[::1]:8443")) = IPv6 "::1"`
+
+### <a name="val-authority"></a>`authority`
+
+```sml
+val authority : t -> authority_parts option
+```
+
+`authority u` returns the parsed authority of `u`, or `NONE` if `u` has
+no authority component.
+
+**Raises** [`InvalidUri`](#exn-invaliduri) if the authority specifies a port outside `0..65535`.
+
+**Example** `Option.map #port (authority (parse (Rfc3986, "https://example.org:8443/"))) = SOME (SOME 8443)`
+
+### <a name="val-iritoasciiuri"></a>`iriToAsciiUri`
+
+```sml
+val iriToAsciiUri : t -> t
+```
+
+`iriToAsciiUri u` converts `u` to an RFC 3986 ASCII URI with IDNA host
+conversion and RFC 3987 percent-encoding.
+
+A non-empty [`RegName`](#con-regname) host is percent-decoded (when valid UTF-8) and
+converted via UTS \#46 Nontransitional [`Idna.toAscii`](../../idna/sig/IDNA.md#val-toascii), IP literals and
+ports are preserved, and non-ASCII bytes in userinfo, path, query, and
+fragment are percent-encoded per RFC 3987 sections 3.1 and 3.2.
+
+**Raises** [`InvalidUri`](#exn-invaliduri) if the [`RegName`](#con-regname) host is not a valid IDNA domain.
+
+**Example** `toString (iriToAsciiUri (parse (Rfc3987, "https://B\195\188cher.de/caf\195\169"))) = "https://xn--bcher-kva.de/caf%C3%A9"`
+
+### <a name="val-uritodisplayiri"></a>`uriToDisplayIri`
+
+```sml
+val uriToDisplayIri : t -> t
+```
+
+`uriToDisplayIri u` converts a URI's [`RegName`](#con-regname) host from Punycode to
+safe Unicode for display using UTS \#39 homograph protection.
+
+Suspicious labels fall back to Punycode while IP literals and all other
+components remain intact.
+
+**Example** `toString (uriToDisplayIri (parse (Rfc3986, "https://xn--bcher-kva.de/"))) = "https://b\195\188cher.de/"`
+
+### <a name="val-normalizehost"></a>`normalizeHost`
+
+```sml
+val normalizeHost : string -> string
+```
+
+`normalizeHost s` normalizes a URI or IRI host string to canonical ASCII.
+
+Lowercases IPv6 and IPvFuture literals, preserves IPv4, and converts a
+non-empty [`RegName`](#con-regname) via UTS \#46 [`Idna.toAscii`](../../idna/sig/IDNA.md#val-toascii).
+
+**Raises** [`InvalidUri`](#exn-invaliduri) if `s` is not a valid host or IDNA domain.
+
+**Example** `normalizeHost "B\195\188cher.de" = "xn--bcher-kva.de" andalso normalizeHost "[2001:DB8::1]" = "[2001:db8::1]"`
 
 ---
 

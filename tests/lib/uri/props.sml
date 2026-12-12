@@ -97,10 +97,34 @@ struct
              go (300, Random.fromSeed 0w884422))
     end
 
+  fun idnaHostRoundTrip () =
+    let
+      val hosts = [
+        "example.org", "B\195\188cher.de", "fa\195\159.de",
+        "\230\151\165\230\156\172\232\170\158.jp", "xn--bcher-kva.de"
+      ]
+      fun okHost h =
+        let
+          val u = Uri.parse (Uri.Rfc3987, "https://" ^ h ^ "/caf\195\169")
+          val a = Uri.iriToAsciiUri u
+          val a2 = Uri.iriToAsciiUri a
+          val disp = Uri.uriToDisplayIri a
+          val a3 = Uri.iriToAsciiUri disp
+        in
+          Uri.isValid (Uri.Rfc3986, Uri.toString a)
+          andalso Uri.toString a = Uri.toString a2
+          andalso Uri.toString a = Uri.toString a3
+        end
+    in
+      check ("iriToAsciiUri / uriToDisplayIri idempotence and round-trip",
+             List.all okHost hosts)
+    end
+
   val tests =
     Test.describe "uri/props"
       [Test.it "iri-to-uri-and-resolve" iriToUriValid,
-       Test.it "percent-roundtrip" percentRoundTrip]
+       Test.it "percent-roundtrip" percentRoundTrip,
+       Test.it "idna-host-roundtrip" idnaHostRoundTrip]
 end
 
 structure UriPropsMain = Main (struct val name = "uri/props" val tests = UriProps.tests end)

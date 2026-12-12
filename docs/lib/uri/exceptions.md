@@ -4,7 +4,7 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `InvalidUri`: [`parse`](sig/URI.md#val-parse) of URI, [`resolve`](sig/URI.md#val-resolve) of URI
+- `InvalidUri`: [`parse`](sig/URI.md#val-parse) of URI, [`resolve`](sig/URI.md#val-resolve) of URI, [`parseAuthority`](sig/URI.md#val-parseauthority) of URI, [`authority`](sig/URI.md#val-authority) of URI, [`iriToAsciiUri`](sig/URI.md#val-iritoasciiuri) of URI, [`normalizeHost`](sig/URI.md#val-normalizehost) of URI
 
 ---
 
