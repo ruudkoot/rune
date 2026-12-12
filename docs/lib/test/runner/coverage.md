@@ -7,6 +7,7 @@ documented when a comment describes it, alone or together with the entry before 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
 | [`CLI`](sig/CLI.md) | 2 | 2 | 100% | 2 | 2 |
+| [`COSTS`](sig/COSTS.md) | 15 | 15 | 100% | 11 | 11 |
 | [`EXPECTATIONS`](sig/EXPECTATIONS.md) | 14 | 14 | 100% | 10 | 10 |
 | [`HISTORY`](sig/HISTORY.md) | 9 | 9 | 100% | 6 | 6 |
 | [`REPORT`](sig/REPORT.md) | 8 | 8 | 100% | 5 | 5 |
@@ -14,7 +15,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`RUN`](sig/RUN.md) | 7 | 7 | 100% | 5 | 5 |
 | [`SCHEDULER`](sig/SCHEDULER.md) | 11 | 11 | 100% | 8 | 8 |
 | [`SUPERVISOR`](sig/SUPERVISOR.md) | 6 | 6 | 100% | 2 | 2 |
-| **all** | 60 | 60 | 100% | 40 | 40 |
+| **all** | 75 | 75 | 100% | 51 | 51 |
 
 ## Members a signature describes
 
@@ -23,12 +24,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-8 structures have a page, with 60 members, of which 60 (100%) are described by a signature.
+9 structures have a page, with 75 members, of which 75 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 12 of them, in [`EXPECTATIONS`](sig/EXPECTATIONS.md) (5), [`HISTORY`](sig/HISTORY.md) (3), [`RUN`](sig/RUN.md) (1), [`SCHEDULER`](sig/SCHEDULER.md) (2), [`SUPERVISOR`](sig/SUPERVISOR.md) (1).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 20 of them, in [`COSTS`](sig/COSTS.md) (8), [`EXPECTATIONS`](sig/EXPECTATIONS.md) (5), [`HISTORY`](sig/HISTORY.md) (3), [`RUN`](sig/RUN.md) (1), [`SCHEDULER`](sig/SCHEDULER.md) (2), [`SUPERVISOR`](sig/SUPERVISOR.md) (1).
 
 ---
 

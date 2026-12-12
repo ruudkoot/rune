@@ -19,7 +19,7 @@ structure Cli :> CLI
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`Cli`](../str/Cli.md) | The command line: list, run, explain, stats. | [lib/test/runner/cli.sml](../../../../../lib/test/runner/cli.sml) |
+| [`Cli`](../str/Cli.md) | The command line: list, run, explain, stats, slow, doctor. | [lib/test/runner/cli.sml](../../../../../lib/test/runner/cli.sml) |
 
 The runner's command line (docs/plans/unit-testing.md, D19):
 
@@ -33,7 +33,12 @@ The runner's command line (docs/plans/unit-testing.md, D19):
   tests printed into their golden files ([`Run.accept`](../sig/RUN.md#val-accept));
 - `explain PATH`: a test's command, directory and needs: its CPUs and
   memory, pools, edges, capabilities and timeout;
-- `stats`: the slowest and the flakiest tests in the history;
+- `stats [RUN] [--tsv]`: what a run cost, per suite and per tag, and
+  its critical path ([`Costs.stats`](../sig/COSTS.md#val-stats)), then the flakiest tests in the
+  history;
+- `slow [RUN] [--over S] [--tsv]`: the tests of a run that break the
+  limits on a test's CPU, with their reasons, or every test of `S`
+  seconds of CPU or more ([`Costs.slow`](../sig/COSTS.md#val-slow));
 - `doctor [FILTER]`: the capabilities the tests require, each probed,
   with how to get those that are missing (it fails when one is).
 
@@ -56,7 +61,9 @@ changed since `HEAD` (in the work tree, or not yet known to git);
 `--since REV` since `REV`, and `--changed FILE` the paths that `FILE`
 lists, one to a line. A test covers the paths its tags `covers:GLOB`
 match; a changed path that no test covers keeps every test. `--root DIR` is the directory of the tree (default `.`), `--out DIR` where
-runs go (default `tests/out/r`), `--history FILE` the history (default
+runs go (default `tests/out/r`; `stats` and `slow` read the last run
+there that has ended, or the run [`RUN`](../sig/RUN.md) names: its directory, its file
+of events, or its name under `--out`), `--history FILE` the history (default
 `build/test-history.tsv`). A run ends the program with success when every
 test passed, with failure otherwise, and with 2 for a mistake in the
 command line.

@@ -1,7 +1,7 @@
 {
  "signatures": {
   "CLI": {
-   "doc": "The runner's command line (docs/plans/unit-testing.md, D19):\n\n- `list [FILTER]`: the tests, with their tags, and nothing run;\n- `run [FILTER] [--tier T] [-j N] [--mem MB] [--keep] [--failed]`: the\n  tests the filter selects (and the tier, a tag), on `N` processors\n  (by default those of the machine less its load from outside, and at\n  least half of them) and `MB`\n  megabytes; `--failed` runs the tests that failed last time,\n  `--keep` keeps every test's directory, and `--accept` writes what the\n  tests printed into their golden files (`Run.accept`);\n- `explain PATH`: a test's command, directory and needs: its CPUs and\n  memory, pools, edges, capabilities and timeout;\n- `stats`: the slowest and the flakiest tests in the history;\n- `doctor [FILTER]`: the capabilities the tests require, each probed,\n  with how to get those that are missing (it fails when one is).\n\nA run of the tier check, or with `--strict`, fails a test whose\ncapability is missing; any other run skips it. For flaky tests\n(docs/plans/unit-testing.md, D17): `--repeat N` runs the selection N\ntimes, `--until-fail` until a run fails (at most N times, 100 by\ndefault), and `--under-load` keeps every processor busy beside it.\n\nA filter is the language of `TestFilter`; two or more of them select\nthe tests any of them selects. The tests a selected test waits for are\nselected with it, and a run runs the tests tagged `always` as well.\n`--profile P` is `--tier P`.\n\nThe tier quick, and `--informed`, add every test that failed last time\nor whose verdict has changed between runs, by the history.\n\n`--affected` keeps, of what is selected, the tests that cover a path\nchanged since `HEAD` (in the work tree, or not yet known to git);\n`--since REV` since `REV`, and `--changed FILE` the paths that `FILE`\nlists, one to a line. A test covers the paths its tags `covers:GLOB`\nmatch; a changed path that no test covers keeps every test. `--root DIR` is the directory of the tree (default `.`), `--out DIR` where\nruns go (default `tests/out/r`), `--history FILE` the history (default\n`build/test-history.tsv`). A run ends the program with success when every\ntest passed, with failure otherwise, and with 2 for a mistake in the\ncommand line.\n\n",
+   "doc": "The runner's command line (docs/plans/unit-testing.md, D19):\n\n- `list [FILTER]`: the tests, with their tags, and nothing run;\n- `run [FILTER] [--tier T] [-j N] [--mem MB] [--keep] [--failed]`: the\n  tests the filter selects (and the tier, a tag), on `N` processors\n  (by default those of the machine less its load from outside, and at\n  least half of them) and `MB`\n  megabytes; `--failed` runs the tests that failed last time,\n  `--keep` keeps every test's directory, and `--accept` writes what the\n  tests printed into their golden files (`Run.accept`);\n- `explain PATH`: a test's command, directory and needs: its CPUs and\n  memory, pools, edges, capabilities and timeout;\n- `stats [RUN] [--tsv]`: what a run cost, per suite and per tag, and\n  its critical path (`Costs.stats`), then the flakiest tests in the\n  history;\n- `slow [RUN] [--over S] [--tsv]`: the tests of a run that break the\n  limits on a test's CPU, with their reasons, or every test of `S`\n  seconds of CPU or more (`Costs.slow`);\n- `doctor [FILTER]`: the capabilities the tests require, each probed,\n  with how to get those that are missing (it fails when one is).\n\nA run of the tier check, or with `--strict`, fails a test whose\ncapability is missing; any other run skips it. For flaky tests\n(docs/plans/unit-testing.md, D17): `--repeat N` runs the selection N\ntimes, `--until-fail` until a run fails (at most N times, 100 by\ndefault), and `--under-load` keeps every processor busy beside it.\n\nA filter is the language of `TestFilter`; two or more of them select\nthe tests any of them selects. The tests a selected test waits for are\nselected with it, and a run runs the tests tagged `always` as well.\n`--profile P` is `--tier P`.\n\nThe tier quick, and `--informed`, add every test that failed last time\nor whose verdict has changed between runs, by the history.\n\n`--affected` keeps, of what is selected, the tests that cover a path\nchanged since `HEAD` (in the work tree, or not yet known to git);\n`--since REV` since `REV`, and `--changed FILE` the paths that `FILE`\nlists, one to a line. A test covers the paths its tags `covers:GLOB`\nmatch; a changed path that no test covers keeps every test. `--root DIR` is the directory of the tree (default `.`), `--out DIR` where\nruns go (default `tests/out/r`; `stats` and `slow` read the last run\nthere that has ended, or the run `RUN` names: its directory, its file\nof events, or its name under `--out`), `--history FILE` the history (default\n`build/test-history.tsv`). A run ends the program with success when every\ntest passed, with failure otherwise, and with 2 for a mistake in the\ncommand line.\n\n",
    "page": "sig/CLI.md",
    "members": [
     {
@@ -17,6 +17,117 @@
      "spec": "val mainWith : {tests : Run.command Test.tree, capabilities : Requirements.capability list, quarantine : string} -> unit",
      "doc": "`mainWith {tests, capabilities, quarantine}` is `main tests`, with\nwhat the tests may require and what is in quarantine.\n\n`capabilities` are what tests may require (`Requirements`), and\n`quarantine` the file of the quarantine's expectations (\"\" for none).\n\n",
      "page": "sig/CLI.md#val-mainwith"
+    }
+   ]
+  },
+  "COSTS": {
+   "doc": "What a run cost, and which of its tests are slow\n(docs/plans/testing/testing-time.md, M2 and D10; docs/testing.md, What a\nrun cost): from the events a run writes, its CPU and wall per suite and\nper tag, its critical path, and the tests whose CPU breaks a limit.\n\nA run's events, the file events.jsonl in its directory, are a line of\nJSON for each test that ended: its path, its verdict, its times, and\nits suite and tags (`Report.test`). The\nevents of a run made before they carried a suite and tags have neither,\nand the inventory of today gives them, for the tests it still has. The\ntests a test waits for are always the inventory's.\n\nThe limits are on a test's CPU, user and system together (D10): a test\nof the level `check` of 10 s or more says why, with a tag `slow:REASON`;\nno test of `check` takes 60 s or more; and a test of 300 s or more is\nin no level but `nightly`. They are reported and fail nothing, since a\ntest's CPU depends on the machine and its load.\n\n",
+   "page": "sig/COSTS.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "suite",
+     "spec": "val suite : {path : string, tags : string list} -> string",
+     "doc": "`suite {path, tags}` is the suite of the test of `path` and `tags`:\nwhat its tag `suite:NAME` names, or else the first part of its path.\n\n**Example** `suite {path = \"lang/stack/rt.gc\", tags = [\"check\"]} = \"lang\"`\n\n**Example** `suite {path = \"hs/simplify/lazy/x\", tags = [\"suite:hs/simplify\"]} = \"hs/simplify\"`\n\n",
+     "page": "sig/COSTS.md#val-suite"
+    },
+    {
+     "kind": "val",
+     "name": "reason",
+     "spec": "val reason : string list -> string option",
+     "doc": "`reason tags` is why a test with the tags `tags` is slow: the text of\nits tag `slow:REASON`, or `NONE` when it has none.\n\n**Example** `reason [\"check\", \"slow:it compiles every program\"] = SOME \"it compiles every program\"`\n\n",
+     "page": "sig/COSTS.md#val-reason"
+    },
+    {
+     "kind": "type",
+     "name": "event",
+     "spec": "type event = {path : string, verdict : string, wall : real, cpu : real, suite : string option,\n              tags : string list option}",
+     "doc": "A test as a line of a run's events says: its path, its verdict and its\ntimes, and its suite and tags where the line has them.\n\n`cpu` is the user and system time of the test's processes; the times\nare in seconds.\n\n",
+     "page": "sig/COSTS.md#type-event"
+    },
+    {
+     "kind": "val",
+     "name": "event",
+     "spec": "val event : string -> event option",
+     "doc": "`event line` is the event of `line`, a line of a run's events, or\n`NONE` when it is not one.\n\n**Example** `Option.map #path (event \"{\\\"path\\\":\\\"a/b\\\",\\\"verdict\\\":\\\"PASS\\\",\\\"wall\\\":2.0,\\\"user\\\":1.5,\\\"system\\\":0.5}\") = SOME \"a/b\"`\n\n**Example** `not (isSome (event \"{\\\"verdict\\\":\\\"PASS\\\"}\"))`\n\n",
+     "page": "sig/COSTS.md#val-event"
+    },
+    {
+     "kind": "val",
+     "name": "find",
+     "spec": "val find : {out : string, run : string option} -> string",
+     "doc": "`find {out, run}` is the file of the events of the run `run`, or of\nthe last run under the directory of runs `out` that has ended.\n\n`run` is a file of events, a run's directory, or the name of a\ndirectory under `out`. A run has ended when its summary is written\n(the file summary.md), whether it passed, failed or was interrupted.\n\n**Raises** `Fail` when there is no such run.\n\n",
+     "page": "sig/COSTS.md#val-find"
+    },
+    {
+     "kind": "type",
+     "name": "test",
+     "spec": "type test = {path : string, verdict : string, wall : real, cpu : real, suite : string,\n             tags : string list option, after : string list}",
+     "doc": "A test of a run with what is known of it: its event's path, verdict\nand times, its suite, its tags, and the tests it waits for.\n\nThe suite and tags are the event's, or the inventory's where the\nevent has none; `tags` is `NONE` when neither knows the test. `after`\nis the inventory's.\n\n",
+     "page": "sig/COSTS.md#type-test"
+    },
+    {
+     "kind": "val",
+     "name": "read",
+     "spec": "val read : {events : string, inventory : string -> {tags : string list, after : string list} option}\n           -> {tests : test list, inventoried : int}",
+     "doc": "`read {events, inventory}` is the tests of the file of events\n`events`, in its order, and how many of them took their tags from\n`inventory`.\n\n`inventory path` is the tags and the edges of the test of `path`, or\n`NONE` for a test it does not have. A line that is not an event is\npassed over.\n\n",
+     "page": "sig/COSTS.md#val-read"
+    },
+    {
+     "kind": "type",
+     "name": "total",
+     "spec": "type total = {name : string, tests : int, cpu : real, wall : real}",
+     "doc": "A group of tests and what they cost: how many, their CPU and the sum\nof their walls, in seconds.\n\n",
+     "page": "sig/COSTS.md#type-total"
+    },
+    {
+     "kind": "val",
+     "name": "bySuite",
+     "spec": "val bySuite : test list -> total list",
+     "doc": "`bySuite tests` is the cost of each suite of `tests`, the most CPU\nfirst.\n\n**Example** `List.map #name (bySuite [{path = \"a/x\", verdict = \"PASS\", wall = 1.0, cpu = 1.0, suite = \"a\", tags = SOME [], after = []}, {path = \"b/y\", verdict = \"PASS\", wall = 1.0, cpu = 3.0, suite = \"b\", tags = SOME [], after = []}]) = [\"b\", \"a\"]`\n\n",
+     "page": "sig/COSTS.md#val-bysuite"
+    },
+    {
+     "kind": "val",
+     "name": "byTag",
+     "spec": "val byTag : test list -> total list",
+     "doc": "`byTag tests` is the cost of each tag of `tests`, the most CPU first.\n\nA test counts under each of its tags, under `(none)` when it has none\nand under `(unknown)` when its tags are not known.\n\n",
+     "page": "sig/COSTS.md#val-bytag"
+    },
+    {
+     "kind": "val",
+     "name": "criticalPath",
+     "spec": "val criticalPath : test list -> {wall : real, tests : string list}",
+     "doc": "`criticalPath tests` is the longest chain of `tests` through the\ntests each waits for, by their walls: its wall and its tests, the\nfirst first.\n\nIt is what the run could not take less than with every processor it\nwanted. A test waits only for the tests of `tests`.\n\n**Example** `#tests (criticalPath [{path = \"a\", verdict = \"PASS\", wall = 2.0, cpu = 2.0, suite = \"a\", tags = SOME [], after = []}, {path = \"b\", verdict = \"PASS\", wall = 3.0, cpu = 3.0, suite = \"b\", tags = SOME [], after = [\"a\"]}, {path = \"c\", verdict = \"PASS\", wall = 4.0, cpu = 4.0, suite = \"c\", tags = SOME [], after = []}]) = [\"a\", \"b\"]`\n\n",
+     "page": "sig/COSTS.md#val-criticalpath"
+    },
+    {
+     "kind": "datatype",
+     "name": "breach",
+     "spec": "datatype breach =\n    Night\n  | Most\n  | Unexplained\n  | Unknown",
+     "doc": "A limit that a test breaks.\n\n",
+     "page": "sig/COSTS.md#type-breach"
+    },
+    {
+     "kind": "val",
+     "name": "breach",
+     "spec": "val breach : test -> breach option",
+     "doc": "`breach t` is the gravest limit that the test `t` breaks, or `NONE`.\n\nA test whose tags are not known is `Unknown` from the least of the\nlimits on.\n\n**Example** `breach {path = \"a\", verdict = \"PASS\", wall = 70.0, cpu = 70.0, suite = \"a\", tags = SOME [\"check\", \"slow:it must\"], after = []} = SOME Most`\n\n",
+     "page": "sig/COSTS.md#val-breach"
+    },
+    {
+     "kind": "val",
+     "name": "stats",
+     "spec": "val stats : {events : string, read : {tests : test list, inventoried : int}, tsv : bool} -> string",
+     "doc": "`stats {events, read, tsv}` is the report of `bin/rune-test stats` on\nthe run whose events are the file `events`.\n\n`read` is what `read` made of them. The report is the run's CPU and\nwall per suite and per tag, with their totals, and its critical path,\nin plain text with aligned columns, or with `tsv` a table of\ntab-separated values with a header line.\n\n",
+     "page": "sig/COSTS.md#val-stats"
+    },
+    {
+     "kind": "val",
+     "name": "slow",
+     "spec": "val slow : {events : string, read : {tests : test list, inventoried : int}, over : real option, tsv : bool} -> string",
+     "doc": "`slow {events, read, over, tsv}` is the report of `bin/rune-test slow`\non the run whose events are the file `events`.\n\n`read` is what `read` made of them. The report is the tests of the\nrun that break a limit, under the gravest, with the reason each\ngives; or with `over` `SOME s` every test of `s` seconds of CPU or\nmore. It is plain text, or with `tsv` a table of tab-separated\nvalues with a header line.\n\n",
+     "page": "sig/COSTS.md#val-slow"
     }
    ]
   },
@@ -235,15 +346,15 @@
     {
      "kind": "type",
      "name": "ended",
-     "spec": "type ended = {path : string, verdict : string, reason : string, wall : Time.time, user : Time.time,\n              system : Time.time, peakResident : int, outputBytes : int, kept : string list,\n              command : string, rerun : string}",
-     "doc": "What a test ended with: its path, its verdict and why, what it cost,\nwhere its outputs are kept, and the command that reruns it.\n\nThe verdict is one of `PASS`, `FAIL`, `TIMEOUT`, `CRASH`, `LEAK`,\n`ERROR`, `SKIP`, `ACCEPTED` (a golden file written, `Run.accept`),\n`FLAKY` (a failure, then a pass) and `QUARANTINED`; the first, `SKIP`\nand the last three are not failures.\n\n",
+     "spec": "type ended = {path : string, suite : string, tags : string list, verdict : string, reason : string,\n              wall : Time.time, user : Time.time, system : Time.time, peakResident : int, outputBytes : int,\n              kept : string list, command : string, rerun : string}",
+     "doc": "What a test ended with: its path, its suite and tags, its verdict and\nwhy, what it cost, where its outputs are kept, and the command that\nreruns it.\n\nThe suite is `Costs.suite`'s; the tags are the test's but its globs of\n`covers:`, which select and do not describe it.\n\nThe verdict is one of `PASS`, `FAIL`, `TIMEOUT`, `CRASH`, `LEAK`,\n`ERROR`, `SKIP`, `ACCEPTED` (a golden file written, `Run.accept`),\n`FLAKY` (a failure, then a pass) and `QUARANTINED`; the first, `SKIP`\nand the last three are not failures.\n\n",
      "page": "sig/REPORT.md#type-ended"
     },
     {
      "kind": "val",
      "name": "test",
      "spec": "val test : report * ended -> unit",
-     "doc": "`test (r, e)` reports `e`: a failure as a block, a skip as a line with\nits reason, a pass as a count, and each as an event.\n\n",
+     "doc": "`test (r, e)` reports `e`: a failure as a block, a skip as a line with\nits reason, a pass as a count, and each as an event.\n\nAn event is a line of JSON with the keys `path`, `suite`, `tags`,\n`verdict`, `reason`, `wall`, `user` and `system` (in seconds),\n`peakResidentKB`, `outputBytes` and `kept`; a run before\ntesting-time's M2 wrote no `suite` and no `tags`.\n\n",
      "page": "sig/REPORT.md#val-test"
     },
     {
@@ -471,6 +582,7 @@
  },
  "structures": {
   "Cli": "CLI",
+  "Costs": "COSTS",
   "Expectations": "EXPECTATIONS",
   "History": "HISTORY",
   "Report": "REPORT",

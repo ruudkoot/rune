@@ -7,7 +7,8 @@
    alone, that the makespan lies between the lower bounds and list
    scheduling's upper bound, and that a job that failed last time starts
    first; and that an exclusive job holds back no other (testing-time M2,
-   defect 6). Then the history, read back as it was written. *)
+   defect 6). Then the history, read back as it was written, and what a
+   run cost, from its events read back as the report wrote them. *)
 structure RunnerProps =
 struct
   type job = Scheduler.job
@@ -324,9 +325,105 @@ struct
         end
     in (work () before clean base) handle error => (clean base; raise error) end
 
+  (* ---- what a run cost *)
+  fun temporary f =
+    let val file = OS.FileSys.tmpName ()
+    in (f file before OS.FileSys.remove file) handle e => ((OS.FileSys.remove file handle OS.SysErr _ => ()); raise e) end
+
+  fun test (path, cpu, tags, after) : Costs.test =
+    {path = path, verdict = "PASS", wall = cpu, cpu = cpu, suite = Costs.suite {path = path, tags = getOpt (tags, [])},
+     tags = tags, after = after}
+
+  fun costTests () =
+    [(* what the report writes, the costs read back: the new keys, and an
+        event of a run before them, whose tags the inventory gives *)
+     Test.it "Costs.read/what-the-report-writes" (fn () =>
+       temporary (fn file =>
+         let
+           val r = Report.start {reader = Report.Log, events = file, total = 2}
+           val () = Report.test (r, {path = "hs/x \"y\"\n", suite = "hs", tags = ["check", "way:a,b", "slow:it must"],
+                                     verdict = "PASS", reason = "", wall = Time.fromReal 2.5, user = Time.fromReal 1.25,
+                                     system = Time.fromReal 0.5, peakResident = 7, outputBytes = 0, kept = [],
+                                     command = "", rerun = ""})
+           val s = TextIO.openAppend file
+           val () = TextIO.output (s, "{\"path\":\"lang/stack/old\",\"verdict\":\"PASS\",\"reason\":\"\",\"wall\":3.000,"
+                                      ^ "\"user\":2.000,\"system\":1.000,\"peakResidentKB\":0,\"outputBytes\":0,\"kept\":[]}\n"
+                                      ^ "not an event\n")
+           val () = TextIO.closeOut s
+           fun inventory "lang/stack/old" = SOME {tags = ["check", "suite:lang/stack"], after = ["hs/x \"y\"\n"]}
+             | inventory _ = NONE
+           val {tests, inventoried} = Costs.read {events = file, inventory = inventory}
+         in
+           case tests of
+             [a, b] =>
+               (Expect.that ("the path, the suite and the tags", #path a = "hs/x \"y\"\n" andalso #suite a = "hs"
+                                                                andalso #tags a = SOME ["check", "way:a,b", "slow:it must"]);
+                Expect.that ("the CPU is user and system", Real.abs (#cpu a - 1.75) < 0.001
+                                                            andalso Real.abs (#wall a - 2.5) < 0.001);
+                Expect.that ("an old event's tags, suite and edges from the inventory",
+                             #tags b = SOME ["check", "suite:lang/stack"] andalso #suite b = "lang/stack"
+                             andalso #after b = ["hs/x \"y\"\n"] andalso inventoried = 1))
+           | _ => Expect.fail ("two events, not " ^ Int.toString (length tests))
+         end)),
+     Test.it "Costs.bySuite/the-sums" (fn () =>
+       let
+         val ts = [test ("a/1", 1.0, SOME ["check"], []), test ("b/1", 4.0, SOME ["check", "quick"], []),
+                   test ("a/2", 2.0, SOME [], []), test ("c/1", 0.5, NONE, [])]
+         fun named rows = List.map (fn {name, tests, cpu, ...} : Costs.total => (name, tests, Real.round (cpu * 10.0))) rows
+       in
+         Expect.that ("per suite, the most first", named (Costs.bySuite ts) = [("b", 1, 40), ("a", 2, 30), ("c", 1, 5)]);
+         Expect.that ("per tag, none and unknown apart",
+                      named (Costs.byTag ts) = [("check", 2, 50), ("quick", 1, 40), ("(none)", 1, 20), ("(unknown)", 1, 5)])
+       end),
+     Test.it "Costs.criticalPath/the-longest-chain" (fn () =>
+       let
+         (* a 1 -> b 5 -> d 1 (7) beats c 5.5 -> d 1, and e waits for one not run *)
+         val ts = [test ("a", 1.0, SOME [], []), test ("b", 5.0, SOME [], ["a"]), test ("c", 5.5, SOME [], []),
+                   test ("d", 1.0, SOME [], ["b", "c"]), test ("e", 2.0, SOME [], ["gone"])]
+         val {wall, tests} = Costs.criticalPath ts
+       in
+         Expect.that ("its tests, the first first", tests = ["a", "b", "d"]);
+         Expect.that ("its wall", Real.abs (wall - 7.0) < 0.001);
+         Expect.that ("none of no tests", null (#tests (Costs.criticalPath [])))
+       end),
+     Test.it "Costs.breach/the-limits" (fn () =>
+       let
+         fun b (cpu, tags) = Costs.breach (test ("t", cpu, tags, []))
+       in
+         Expect.that ("300 s outside the nightly", b (300.0, SOME ["check"]) = SOME Costs.Night
+                                                   andalso b (400.0, SOME ["quick"]) = SOME Costs.Night);
+         Expect.that ("at night it may", b (900.0, SOME ["nightly"]) = NONE);
+         Expect.that ("60 s in check, with a reason or not", b (60.0, SOME ["check", "slow:why"]) = SOME Costs.Most);
+         Expect.that ("10 s in check says why", b (10.0, SOME ["check"]) = SOME Costs.Unexplained
+                                                andalso b (59.0, SOME ["check", "slow:why"]) = NONE);
+         Expect.that ("below the limits", b (9.9, SOME ["check"]) = NONE andalso b (9.9, NONE) = NONE);
+         Expect.that ("levels unknown", b (10.0, NONE) = SOME Costs.Unknown)
+       end),
+     Test.it "Costs.find/the-last-run-that-ended" (fn () =>
+       let
+         val out = OS.FileSys.tmpName ()
+         val () = (OS.FileSys.remove out; OS.FileSys.mkDir out)
+         fun touch p = TextIO.closeOut (TextIO.openOut p)
+         fun run (name, files) = (OS.FileSys.mkDir (out ^ "/" ^ name); List.app (fn f => touch (out ^ "/" ^ name ^ "/" ^ f)) files)
+         val () = run ("20261130-211053-1", ["events.jsonl", "summary.md"])
+         val () = run ("20261201-000000-2", ["events.jsonl", "summary.md"])
+         val () = run ("20261202-000000-3", ["events.jsonl", "running"])
+         fun clean () =
+           (List.app (fn (n, fs) => (List.app (fn f => OS.FileSys.remove (out ^ "/" ^ n ^ "/" ^ f)) fs;
+                                     OS.FileSys.rmDir (out ^ "/" ^ n)))
+                     [("20261130-211053-1", ["events.jsonl", "summary.md"]), ("20261201-000000-2", ["events.jsonl", "summary.md"]),
+                      ("20261202-000000-3", ["events.jsonl", "running"])];
+            OS.FileSys.rmDir out)
+         fun check () =
+           (Expect.that ("the last that ended", Costs.find {out = out, run = NONE} = out ^ "/20261201-000000-2/events.jsonl");
+            Expect.that ("one by its name", Costs.find {out = out, run = SOME "20261130-211053-1"}
+                                            = out ^ "/20261130-211053-1/events.jsonl");
+            Expect.raises ("none", fn Fail _ => true | _ => false, fn () => Costs.find {out = out, run = SOME "nothing"}))
+       in (check (); clean ()) handle e => (clean (); raise e) end)]
+
   val tests =
     Test.describe "runner/props"
-      (expectationTests () @
+      (expectationTests () @ costTests () @
       [Test.it "Run.run/preserves-concurrent-output" retention,
        Test.property "Scheduler.simulate/after-its-dependencies" (prop afterItsDeps),
        Test.property "Scheduler.simulate/fits-the-machine" (prop fitsTheMachine),
