@@ -341,7 +341,9 @@ keep these invariants:
   portability), `--profile layout` (the heap and its headers),
   `--profile library` (the matrix and the hosts) and `--profile docs`
   (`docs/testing.md`, *Tiers, profiles and what changed*); CI runs the
-  tier `nightly` once a day. A test whose tool the machine lacks (a PTY backend,
+  tier `nightly` once a day, and beside it the tag `measure`, the harnesses
+  that measure rather than judge, which no tier holds. A test whose tool
+  the machine lacks (a PTY backend,
   qemu, Windows, a host) is skipped with how to install it, and is an error
   in `make check`; `bin/rune-test doctor` lists what a selection needs. A
   test that fails now and then: `bin/rune-test run FILTER --until-fail
@@ -370,8 +372,9 @@ keep these invariants:
   heap, to the header or to an emitter that reads or writes an object.
 * `make check` also runs in GitHub Actions on every pull request and every
   push to `master` (`.github/workflows/check.yml`), on Ubuntu 24.04 with the
-  packages of `cloud/SETUP.md` and the hosts kept in the Actions cache. A
-  pull request is not ready until it passes there too.
+  packages of `cloud/SETUP.md`, at `-j 2` (`make check JOBS=2`), with the
+  hosts and the runner's history (`build/test-history.tsv`) kept in the
+  Actions cache. A pull request is not ready until it passes there too.
 * The host build of the register VM also runs there on aarch64-linux
   (`.github/workflows/aarch64.yml`, the `ubuntu-24.04-arm` runner): MLton
   from `scripts/fetch-hosts.sh mlton`, then `make bin/runevm`. That is this

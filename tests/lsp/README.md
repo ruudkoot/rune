@@ -143,7 +143,7 @@ usages broke, or the first check is slower.
 
 ```
 make test-lsp-scale          # make check: reads, memo, heap, clients, bytes a line
-make test-lsp-scale-times    # nightly, alone: 200 ms, 250 ms, 50 ms, a cold start
+make test-lsp-scale-times    # tag measure, alone: 200 ms, 250 ms, 50 ms, a cold start
 make test-lsp-scale-oracle   # nightly: kept against fresh on every unit, 100k lines
 ```
 

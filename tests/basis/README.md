@@ -142,7 +142,9 @@ end
   (`(*<< name *)` ... `(*>> name *)`, each marker on its own line, not nested,
   independent of other sections). A section that does not load in a
   configuration is left out and reported as the failed check
-  `@section/<test>/<name>`.
+  `@section/<test>/<name>`. So is a check whose run on a host never ends,
+  for the host's bug: a `HOST-HANG` line leaves its section out there
+  (below).
 * Nothing may depend on the precision of `int` or `word`: the hosts have
   31, 32, 63 and 64 bit integers. Derive such values from `Int.precision`,
   `Int.maxInt`, `Word.wordSize`.
@@ -175,7 +177,14 @@ sometimes, or only on some machines: for an ordinary user and not for
 root), `SPEC-AMBIGUOUS` (the specification allows both behaviours; the
 reason states the reading the test takes), `WIDTH` (follows from the
 precision of a type), `XC1-NA` (not meaningful for Rune's library on a host),
-`XC2-NA` (not meaningful for a host's library on Rune, or not made by its shim).
+`XC2-NA` (not meaningful for a host's library on Rune, or not made by its shim),
+`HOST-HANG` (the host's run of the check never ends, for its own bug: the
+sections of the test that hold a check the line names are not run in its
+configurations, and their checks are reported as `SKIP`, where each would
+wait for its time; the line names the host's version, so that a new one runs
+them again, and `RUNE_HOST_HANGS=run` runs them all the same, where the line
+explains their failures, a check that still hangs runs the test out of its
+time, `@load/TEST`, and the line is stale when they pass).
 A line that stops matching a failure is an error, so fixed deviations must be
 removed; a `HOST-FLAKY` line is exempt. Besides checks, a label can be `@section/TEST/NAME`
 (a section that does not load), `@load/TEST` (a test that does not load or

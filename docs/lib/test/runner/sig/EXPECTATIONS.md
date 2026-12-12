@@ -44,8 +44,10 @@ four:
   ran is stale;
 - lenient: the test may pass or fail (`HOST-FLAKY`, `FLAKY`);
 - skip: the test is not run, for the reason given (`HOST-ABSENT`,
-  `XC1-NA`, `XC2-NA`, `UNTESTED`, `UNSUPPORTED`). A line that names no
-  test is stale;
+  `HOST-HANG`, `XC1-NA`, `XC2-NA`, `UNTESTED`, `UNSUPPORTED`). A line
+  that names no test is stale. `HOST-HANG` is a host's run that never
+  ends, for a bug of the host's: the test is skipped as a known hang
+  rather than waited for to its timeout;
 - quarantine: the test runs and is reported, and its failure fails
   nothing until the date the reason begins with (`QUARANTINE`, with
   `until YYYY-MM-DD:`); after it the line is stale.

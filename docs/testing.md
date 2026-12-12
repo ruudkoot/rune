@@ -163,7 +163,12 @@ leaves active and interrupted runs alone, so concurrent invocations cannot
 delete each other's output. A `running` marker becomes `complete` only after
 the final reports are closed; interrupted runs need explicit cleanup. The wall time of each
 test goes into `build/test-history.tsv`, from which the next run orders its
-jobs.
+jobs. In CI the file is kept between runs in the Actions cache, by
+workflow, job and branch (a branch's first run starts from master's), and
+saved when a test fails too; the workflows run at `-j 2`, said rather than
+left to the runner, which would take the processors less the load it finds,
+and `check.yml` keeps every run's `events.jsonl` and `summary.md` for 14
+days, failed or not.
 
 ### Tiers, profiles and what changed
 
@@ -180,6 +185,7 @@ A tier or a profile is a tag (`--tier T`, `--profile P`):
 | `windows`, `portability` | `make test-windows`, `test-portability` |
 | `docs` | `make check-docs` and `test-doc` |
 | `nightly` | what `make check` does not run: the profiles' extras, the VMs of other machines, every configuration of the matrix, native code under stress and the sanitizers; once a day in CI (`.github/workflows/nightly.yml`) |
+| `measure` | the harnesses that measure rather than judge, which neither `check` nor `nightly` holds: the census and perf runs of rhc's simplifier over the corpus and the lazy ports (`hs/simplify-figures/*`, *rhc's tests* below) and `make test-lsp-scale-times`; once a day in CI in a job of its own, alone on its machine and reported apart from the nightly's (`.github/workflows/nightly.yml`, `measure`) |
 | `hs` | rhc's tests (*rhc's tests* below): its programs, round trips and conformance table, and the runner's own checks of that machinery |
 | `test-rprolog` | rprolog's tests (*rprolog's tests* below): unit suites, interactive REPL and debugger suites, support-layer ABI, ISO 13211-1..4 conformance, SWI-parity extensions, and conformance-table audit |
 | `test-rscheme` | rscheme's tests (*rscheme's tests* below): unit suites, support-layer ABI, interactive REPL and debugger suites, five-standard conformance suites, opt-in 18-SRFI suite, differential oracle runs, and conformance-table audit |
@@ -401,7 +407,7 @@ A category means one of four things:
 |---|---|---|
 | strict | `RUNE-DEV`, `HOST-BUG`, `WIDTH`, `SPEC-AMBIGUOUS`, `WINDOWS`, `EMULATED`, `FAILS` | the test must fail there; a pass fails, and a line that matches no failure in a way that ran is stale |
 | lenient | `HOST-FLAKY`, `FLAKY` | the test may pass or fail |
-| skip | `HOST-ABSENT`, `XC1-NA`, `XC2-NA`, `UNTESTED`, `UNSUPPORTED` | the test is not run, and is reported as skipped with the reason; a line that names no test is stale |
+| skip | `HOST-ABSENT`, `HOST-HANG`, `XC1-NA`, `XC2-NA`, `UNTESTED`, `UNSUPPORTED` | the test is not run, and is reported as skipped with the reason; a line that names no test is stale |
 | quarantine | `QUARANTINE`, with `until YYYY-MM-DD:` | the test runs, and its failure fails nothing until the date; after it the line is stale |
 
 The files stay where they are: `tests/opt-skip.txt`, `tests/windows-skip.txt`,
@@ -419,6 +425,24 @@ compiles, its bytes must be the others' as any build's. Only `HOST-FLAKY`
 lines are deviations there, and a line that names no build or no check
 fails `expectations/cross-deviations`; `runner/cross-deviations` holds the
 rules to planted lines.
+`HOST-HANG` is a known hang: a host's run that never ends, for a bug of
+the host's own, which would otherwise wait for its time and then pass as an
+expected failure (a timeout is never a pass). Its line names the host's
+version, and the run is not made there: `lib-hosts/HOST/LABEL` is skipped
+with its line as the reason (`tests/lib/deviations.txt`, `native:polyml@5.9.2`
+for `zmtp.zmtp`), and in the matrix the sections of a test that hold the
+checks it names are left out of the run, their checks reported `SKIP`
+(`tests/basis/deviations.txt`; a check that hangs is put in a section of its
+own for it, `tests/basis/README.md`). A hang that stops is noticed in two
+ways: a host of another version (`scripts/fetch-hosts.sh`) runs the test
+again, where a hang that remains fails as a timeout or an unexplained check,
+and `lib-hosts/HOST/@stale` fails while a line names a version that is not
+installed; and `RUNE_HOST_HANGS=run bin/rune-test run 'lib-hosts/polyml/*'
+'matrix/*-polyml/*'` runs the known hangs all the same: a run of
+`lib-hosts` that still hangs is explained by its line and one that ends
+fails; in the matrix the line explains a check that still fails, a check
+that still hangs runs its test out of its time (`@load/TEST`), and one that
+passes leaves the line stale.
 `tests/basis/deviations.txt` is read by the engine for the Basis suite in
 Rune's configurations (`tests/runner/basis.sml`, with run-matrix.sh's rule
 that any line explains a failure and a line that explains none is stale),
@@ -854,7 +878,9 @@ newer than every file of `share/rhc`; `accept/K-of-4`, `errors/K-of-4` and
 `--lint=2`, with its `.cargs`, to the same standard output, standard error
 and status, so that HsLint replays each way the records of the modules the
 program reaches, and each program of `tests/hs/lang` run both ways on
-Core's interpreter, every eighth with its Core compared too in its
+Core's interpreter (but one marked `-- interp: slow:`, which it cannot run
+in time; a run that times out fails, since two timeouts agree on nothing),
+every eighth with its Core compared too in its
 canonical form (`--dump-after=desugar --canonical-core`: what `main`
 reaches, each declaration by name, since the units are joined in another
 order than a whole desugaring's and a whole one may keep a value nothing
@@ -1069,7 +1095,12 @@ where the program has no `.cargs`, compiled once by the lead's ruling 52; `bin/r
 one file interpreted as a copy named `prog.hs`, so that `getProgName` is `prog`
 both ways: the VM prints what the interpreter printed and ends as it did, every
 bottom one bottom. A program the interpreter alone can run says so on a line
-`-- vm: no: REASON`, as `hs/core`'s `; vm: no:` does. Held while the
+`-- vm: no: REASON`, as `hs/core`'s `; vm: no:` does; one whose output is the
+VM's runtime's (a handle's buffering, which the interpreter does not have) on
+a line `-- interp: no: REASON`, and one the interpreter cannot run in its
+600 s on a line `-- interp: slow: REASON`: either is the VM's alone and
+passes with its reason. A run that times out fails, and nothing is compared:
+a timeout is neither a value nor a bottom. Held while the
 program's rows are `Planned`; M15's done-when and G1 rest on it.
 
 **rhc's desugaring** (`tests/runner/hsdesugar.sml`, `hs/desugar/*`; the
@@ -1091,7 +1122,9 @@ the interfaces of those before it, and the units joined (`rhc
 Over the run programs of `tests/hs/lang` the two orders agree on what they
 print and on a value or a bottom (`hs/desugar/orders/NAME`: nightly, and
 the sample of ruling 47 in `check`), held while the program's rows are
-`Planned`. The programs avoid what M14's deriving and the runtime's arrays
+`Planned`; a run that times out fails, and a program marked `-- interp:
+slow:` (*rhc's interpreter against its VM*) is not run on the
+interpreter. The programs avoid what M14's deriving and the runtime's arrays
 are still to give, and their expected output is GHC's.
 The seeds for desugaring (clause order reversed, `~` made strict, a
 `newtype`'s pattern forcing) are mutants of `lib/language/haskell/match.sml`
@@ -1157,7 +1190,13 @@ alike (`hs/simplify/lang/NAME`), and so it does over the 188 vendored
 programs of the corpus and the ready lazy ports, prepared as
 `hs-corpus-run` and `hs-lazy-ports` prepare them
 (`tests/runner/hssimplifyfigures.sml`, `hs/simplify/corpus/ID` and
-`hs/simplify/lazy/PORT`, nightly). `bin/rune-test hs-simplify-figures SET
+`hs/simplify/lazy/PORT`, nightly), each judged from its two `runevm
+--count` runs alone. The same programs measured, the census and perf runs
+too, are `hs/simplify-figures/corpus/ID` and `hs/simplify-figures/lazy/PORT`
+(the tag `measure`, *Tiers, profiles and what changed*), which judge alike
+and leave each program's lines of figures in the run's directory
+(`hs-simplify-figures/SET-ID.tsv`; a judge's, apart, in
+`hs-simplify-judges/`). `bin/rune-test hs-simplify-figures SET
 ID OUT [WAY...]` measures one program of those sets for *Decisions on the
 numbers* (with `RUNE_HS_RHC`, another build's rhc), every way's bytecode
 at one path, since `getProgName`'s cost grows with it: each way's output, and the
