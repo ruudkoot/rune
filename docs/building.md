@@ -707,7 +707,10 @@ Remote WSL, checkout library configuration and publishing.
   for the VMs (`Runtime.version`). make
   asks git on every run but writes the files only when they change, so
   a new commit, a checkout or the first edit of a clean tree rebuilds the
-  programs and the VMs once. Without git or a repository the files keep the
+  programs and the VMs once. Of the runtime's objects only
+  `build/librune/prims.o` includes the version (with `runtime/main.c`,
+  which each VM compiles), so the rest of `build/librune.a` stays as it
+  is. Without git or a repository the files keep the
   version they have, or say `unknown`. The manual pages are committed with
   none; `scripts/install.sh` gives each the version of what it installs.
 * The instruction set and the primitives are described once, in Standard

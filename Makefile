@@ -182,6 +182,12 @@ build/librune/foreign.o bin/runevm bin/runevm-stack bin/runevm-asan bin/runevm-s
 RT_SRCS := runtime/callback.c runtime/foreign.c runtime/intinf.c runtime/runtime.c runtime/heap.c runtime/gc/chunk.c runtime/gc/copy.c runtime/gc/minor.c runtime/gc/los.c runtime/gc/mark.c runtime/gc/immix.c runtime/gc/segfit.c runtime/gc/compact.c runtime/gc/cycle.c runtime/gc/check.c runtime/gc/log.c runtime/gc/share.c runtime/gc/caf.c runtime/loader.c runtime/debug.c runtime/stack/isa_stack.c runtime/prims.c runtime/image.c
 VM_SRCS := runtime/main.c runtime/stack/interp.c $(RT_SRCS) runtime/sys/sys_$(SYS).c
 VM_HDRS := runtime/callback.h runtime/foreign.h runtime/foreign_prim.h runtime/intinf.h runtime/vm.h runtime/frames_array.inc runtime/value.h runtime/gc/gc.h runtime/native/native_offsets.h runtime/stack/loop.h runtime/sys/sys.h runtime/sys/glibc_floor.h runtime/version.h $(GEN_C)
+# The headers of what compiles no more than a part of the runtime: VM_HDRS
+# but the version, which scripts/gen-version.sh writes at every commit and
+# only runtime/main.c and runtime/prims.c include, so that a new commit
+# recompiles prims.o of the runtime's objects and no other (the testing-time
+# roadmap's defect 21). A VM, which compiles main.c, still depends on it.
+RT_HDRS := $(filter-out runtime/version.h,$(VM_HDRS))
 RT_OBJS := $(patsubst runtime/%.c,build/librune/%.o,$(RT_SRCS) runtime/sys/sys_$(SYS).c)
 AR      ?= ar
 
@@ -263,7 +269,7 @@ build/gmp/selected: gmp-force
 	@t=$@.tmp.$$$$; printf '%s\n' '$(GMP_KEY)' > $$t && { cmp -s $$t $@ && rm -f $$t || mv -f $$t $@; }
 gmp-dep: bin/rune-build
 	bin/rune-build build-gmp $(if $(filter x86_64 i686 i386,$(shell uname -m)),--enable-fat) --jobs $(JOBS)
-$(GMP_DIR)/intinf.o: runtime/intinf.c $(VM_HDRS) $(GMP_DIR)/config.mk
+$(GMP_DIR)/intinf.o: runtime/intinf.c $(RT_HDRS) $(GMP_DIR)/config.mk
 	$(CC) $(CFLAGS) $(RT_INC) $(GMP_FLAGS) -c -o $@ runtime/intinf.c
 
 # The host SML systems (`make hosts`).
@@ -1036,9 +1042,10 @@ bin/runeopt-mlkit: bin/runeopt-mlkit.bin Makefile
 # ---------------------------------------------------------------- VM
 vm: bin/runevm-stack bin/runevm
 
-build/librune/%.o: runtime/%.c $(VM_HDRS) build/foreign-selected | build/.doctor-vm
+build/librune/%.o: runtime/%.c $(RT_HDRS) build/foreign-selected | build/.doctor-vm
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(RT_INC) $(FFI_FLAGS) -c -o $@ $<
+build/librune/prims.o: runtime/version.h
 
 # Publish metadata atomically: a nested test build can overlap runeopt's read.
 define foreign_metadata
@@ -1065,7 +1072,7 @@ build/librune.a: $(RT_OBJS) $(NATIVE_OBJ) build/rune-offsets.s
 	$(AR) rcs $@ $(RT_OBJS) $(NATIVE_OBJ)
 	rm -rf tests/out/opt-cache
 
-build/rune-offsets.s: runtime/native/native_offsets.c runtime/native/native_offsets.h $(VM_HDRS) | build/.doctor-vm
+build/rune-offsets.s: runtime/native/native_offsets.c runtime/native/native_offsets.h $(RT_HDRS) | build/.doctor-vm
 	@mkdir -p build/librune
 	$(CC) $(CFLAGS) $(RT_INC) -o build/librune/native-offsets runtime/native/native_offsets.c
 	build/librune/native-offsets > $@
@@ -1243,7 +1250,7 @@ check-gcbench: bin/rune-test bin/rune-heap-check
 # `make templates` remakes src/opt/x64_layout.sml after a change to masm.c;
 # check-templates (part of test-native) refuses a stale file.
 TEMPLATES_SRCS := runtime/register/jit/templates.c runtime/register/jit/masm.c runtime/register/jit/asm_text.c
-bin/runeopt-templates: $(TEMPLATES_SRCS) runtime/register/jit/masm.h runtime/register/jit/asm.h runtime/register/jit/asm_text.h runtime/native/native_offsets.h $(VM_HDRS) | build/.doctor-vm
+bin/runeopt-templates: $(TEMPLATES_SRCS) runtime/register/jit/masm.h runtime/register/jit/asm.h runtime/register/jit/asm_text.h runtime/native/native_offsets.h $(RT_HDRS) | build/.doctor-vm
 	@mkdir -p bin
 	$(CC) $(CFLAGS) -DRUNE_ASM_TEXT -DRUNE_JIT=1 $(RT_INC) -o $@ $(TEMPLATES_SRCS)
 templates: bin/runeopt-templates
@@ -2318,7 +2325,7 @@ test-register: bin/runevm $(RUNE) vm bin/rune.stack.rbc bin/rune-test
 # and a recursion 200,000 deep under a machine stack of 1 MB, which holds
 # the driver to never nesting, compiled at load and while tiering up and
 # invalidating (M6).
-build/register/x64_test: tests/register/x64_test.c runtime/register/jit/x64.c runtime/register/jit/x64.h runtime/sys/sys_$(SYS).c $(VM_HDRS) Makefile
+build/register/x64_test: tests/register/x64_test.c runtime/register/jit/x64.c runtime/register/jit/x64.h runtime/sys/sys_$(SYS).c $(RT_HDRS) Makefile
 	@mkdir -p build/register
 	$(CC) $(CFLAGS) $(RT_INC) -o $@ tests/register/x64_test.c runtime/register/jit/x64.c runtime/sys/sys_$(SYS).c
 build/register/x64_fail_test: tests/register/x64_fail_test.c tests/register/allocation_probe.h tests/register/trampoline_probe.h runtime/register/jit/x64.c runtime/register/jit/x64.h runtime/register/jit/asm_x64.c runtime/register/jit/asm.h Makefile
@@ -2327,19 +2334,19 @@ build/register/x64_fail_test: tests/register/x64_fail_test.c tests/register/allo
 build/register/a64_fail_test: tests/register/a64_fail_test.c tests/register/allocation_probe.h tests/register/trampoline_probe.h runtime/register/jit/a64.c runtime/register/jit/a64.h runtime/register/jit/asm_a64.c runtime/register/jit/asm.h Makefile
 	@mkdir -p build/register
 	$(CC) $(CFLAGS) $(RT_INC) -o $@ tests/register/a64_fail_test.c
-build/register/a64_test: tests/register/a64_test.c runtime/register/jit/a64.c runtime/register/jit/a64.h $(VM_HDRS) Makefile
+build/register/a64_test: tests/register/a64_test.c runtime/register/jit/a64.c runtime/register/jit/a64.h $(RT_HDRS) Makefile
 	@mkdir -p build/register
 	$(CC) $(CFLAGS) $(RT_INC) -o $@ tests/register/a64_test.c runtime/register/jit/a64.c
-build/register/masm_test: tests/register/masm_test.c runtime/register/jit/masm.c runtime/register/jit/x64.c runtime/register/jit/asm_x64.c runtime/sys/sys_$(SYS).c $(VM_HDRS) $(JIT_HDRS) runtime/census/census.h Makefile
+build/register/masm_test: tests/register/masm_test.c runtime/register/jit/masm.c runtime/register/jit/x64.c runtime/register/jit/asm_x64.c runtime/sys/sys_$(SYS).c $(RT_HDRS) $(JIT_HDRS) runtime/census/census.h Makefile
 	@mkdir -p build/register
 	$(CC) $(CFLAGS) $(RT_INC) -o $@ tests/register/masm_test.c runtime/register/jit/masm.c runtime/register/jit/x64.c runtime/register/jit/asm_x64.c runtime/sys/sys_$(SYS).c
 # division by a constant (functors-units M1): the plans' steps run against
 # C's division, on this machine and, built as the aarch64 VM is, under qemu
 # (make portability, make test-portability)
-build/register/divconst_test: tests/register/divconst_test.c runtime/register/jit/divplan.h runtime/register/jit/masm.c runtime/register/jit/x64.c runtime/register/jit/asm_x64.c runtime/sys/sys_$(SYS).c $(VM_HDRS) $(JIT_HDRS) runtime/census/census.h Makefile
+build/register/divconst_test: tests/register/divconst_test.c runtime/register/jit/divplan.h runtime/register/jit/masm.c runtime/register/jit/x64.c runtime/register/jit/asm_x64.c runtime/sys/sys_$(SYS).c $(RT_HDRS) $(JIT_HDRS) runtime/census/census.h Makefile
 	@mkdir -p build/register
 	$(CC) $(CFLAGS) $(RT_INC) -o $@ tests/register/divconst_test.c runtime/register/jit/masm.c runtime/register/jit/x64.c runtime/register/jit/asm_x64.c runtime/sys/sys_$(SYS).c
-build/register/divconst_test-aarch64.bin: tests/register/divconst_test.c runtime/register/jit/divplan.h runtime/register/jit/masm.c runtime/register/jit/a64.c runtime/register/jit/asm_a64.c runtime/sys/sys_$(SYS).c $(VM_HDRS) Makefile | build/.doctor-portability
+build/register/divconst_test-aarch64.bin: tests/register/divconst_test.c runtime/register/jit/divplan.h runtime/register/jit/masm.c runtime/register/jit/a64.c runtime/register/jit/asm_a64.c runtime/sys/sys_$(SYS).c $(RT_HDRS) Makefile | build/.doctor-portability
 	@mkdir -p build/register
 	$(A64CC) $(CFLAGS) $(A64FLAGS) $(RT_INC) -o $@ tests/register/divconst_test.c runtime/register/jit/masm.c runtime/register/jit/a64.c runtime/register/jit/asm_a64.c runtime/sys/sys_$(SYS).c
 build/register/divconst_test-aarch64: build/register/divconst_test-aarch64.bin Makefile
@@ -2741,7 +2748,7 @@ bench bench-count bench-stats: bin/rune-measure build/bench-catalog.rbc build/be
 test-intinf-backends: $(RUNE) bin/runevm bin/runevm-sml bin/rune-intinf bin/rune-test
 	INTINF_RUNE=$(abspath $(RUNE)) $(RUNE_TEST) --tier test-intinf-backends
 
-build/intinf-alloc-test: tests/intinf/alloc-failure.c runtime/intinf.c build/librune.a $(VM_HDRS) $(GMP_DIR)/config.mk build/gmp/selected
+build/intinf-alloc-test: tests/intinf/alloc-failure.c runtime/intinf.c build/librune.a $(RT_HDRS) $(GMP_DIR)/config.mk build/gmp/selected
 	$(CC) $(CFLAGS) $(RT_INC) $(GMP_FLAGS) -o $@ tests/intinf/alloc-failure.c build/librune.a $(GMP_LDLIBS) $(VM_LIBS)
 
 .PHONY: test-intinf-hardening
