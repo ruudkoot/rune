@@ -135,8 +135,10 @@ jobs:
             test-history-${{ github.workflow }}-${{ github.job }}-${{ github.head_ref || github.ref_name }}-
             test-history-${{ github.workflow }}-${{ github.job }}-
 
-      - name: bin/rune-test run --tier nightly
-        run: env --default-signal=PIPE bin/rune-test run -j 2 --tier nightly
+      # The tag nightly alone: the level nightly (--level, --tier) holds
+      # the tag check besides (docs/testing.md, Levels), too long for a job.
+      - name: bin/rune-test run tag:nightly
+        run: env --default-signal=PIPE bin/rune-test run -j 2 tag:nightly
 
       - name: Test history (save)
         if: ${{ !cancelled() && hashFiles('build/test-history.tsv') != '' }}

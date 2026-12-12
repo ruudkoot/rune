@@ -263,10 +263,43 @@ struct
      Components) *)
   val componentsCheck = Test.tag "check" (Test.tag "quick" (Components.tag ["build", "runner"]
     (Test.describe "runner" [LibHosts.job ("components", ["components"], [], 1500)])))
+  (* the levels hold: milestone within campaign within nightly, and
+     milestone within its budget (docs/testing.md, Levels) *)
+  val levelsCheck = Test.tag "check" (Test.tag "quick" (Components.tag ["build", "runner"]
+    (Test.describe "runner" [LibHosts.job ("levels", ["levels"], [], 1500)])))
+  (* the levels' rule (docs/testing.md, Levels; Levels.kind): to the level
+     milestone, the compiles of tests/lang and tests/errors and its default
+     way are always in the base, the differential checks and the stack's
+     way (`test`) go with their program (a check's cheap part, P@compiles,
+     too), tests/lang's other ways are named or out, and every other test
+     is small *)
+  val differential = ["levels", "units", "units-stack", "positions", "register"]
+  fun levelKind path =
+    case String.fields (fn c => c = #"/") path of
+      "lang" :: way :: program :: _ =>
+        if way = "register" orelse way = "typecheck" then Levels.Always
+        else if way = "test" then Levels.Way program
+        else Levels.Other
+    | [suite, name] =>
+        if List.exists (fn d => d = suite) differential andalso not (String.isPrefix "@" name)
+        then Levels.Check (hd (String.fields (fn c => c = #"@") name))
+        else if suite = "jit" andalso (String.isPrefix "tests_lang_" name orelse String.isPrefix "tests_perf_" name)
+        then Levels.Check (String.extract (name, 11, NONE))
+        else if suite = "compile" orelse suite = "errors" then Levels.Always
+        else Levels.Small
+    | suite :: _ => if suite = "compile" orelse suite = "errors" then Levels.Always else Levels.Small
+    | [] => Levels.Small
+  (* a host's test: one that needs a compiler other than Rune's, by the
+     capability of a host (Lang.hosts, Hosts.capabilities) or a tag
+     host:NAME *)
+  fun levelHost {tags, requires} =
+    List.exists (fn r => List.exists (fn h => h = r) Lang.hosts orelse String.isPrefix "host:" r) requires
+    orelse List.exists (fn t => String.isPrefix "host:" t) tags
+  val levelRules = {kind = levelKind, host = levelHost} : Levels.rules
   (* built when asked, not when the runner starts: a command of a job
      (bin/rune-test hs-roundtrip-one ...) needs none of it *)
   fun tests () =
-    Test.describe "" [make, lspOracle, expected, Lang.tests (), Components.tag ["basis"] Basis.tree, Laws.tree, LibHosts.tree, HostChecks.tree, BuildChecks.tree, Migration.tree, Components.tag ["opt-native"] Native.tree, Heap.tree, HostLaws.tree (), matrixFaults, checkRequirements, cliCheck, componentsCheck, DocChecks.tree, Mutants.tree (), Matrix.tree (), Matrix.faults, Components.tag ["perf"] (Benchmarks.tree ()), Components.tag ["build"] (ScenarioJobs.tree ()), Components.tag ["basis"] IntInfJobs.tree, Components.tag ["perf"] MeasurementJobs.tree, Components.tag ["basis"] GMPJobs.tree, WindowsJobs.tree (), WindowsJobs.faults, Oracles.tree, Tools.tree, PlChecks.tree (), ScmChecks.tree (), HsCore.tree (), TerminalJobs.tree, Protocols.tree, Components.tag ["runtime"] Portability.tree, Components.tag ["ffi"] ForeignModelJobs.tree, Components.tag ["ffi"] FfiJobs.tree, Components.tag ["runner"] Canary.tests, CompilerMutants.tree (), HsLang.tree (), HsRoundTrip.tree (), HsConformance.tree (), HsSyntax.tree (), HsNames.tree (), HsMutants.tree (), HsMeta.tree (), HsGen.tree (), HsReduce.tree (), HsInterpVm.tree (), HsOracles.tree (), HsLibrary.tree (), HsPerf.tree (), HsLintJobs.tree (), HsRhcCorpus.tree (), HsLazyPorts.tree (), HsCorpusRun.tree (), HsUnits.tree (), Thunks.tree, HsSnapshotJobs.tree (), HsIfaceJobs.tree (), HsDesugarJobs.tree (), HsSimplifyJobs.tree (), HsSimplifyFigures.tree (), Scale.tree ()]
+    Test.describe "" [make, lspOracle, expected, Lang.tests (), Components.tag ["basis"] Basis.tree, Laws.tree, LibHosts.tree, HostChecks.tree, BuildChecks.tree, Migration.tree, Components.tag ["opt-native"] Native.tree, Heap.tree, HostLaws.tree (), matrixFaults, checkRequirements, cliCheck, componentsCheck, levelsCheck, DocChecks.tree, Mutants.tree (), Matrix.tree (), Matrix.faults, Components.tag ["perf"] (Benchmarks.tree ()), Components.tag ["build"] (ScenarioJobs.tree ()), Components.tag ["basis"] IntInfJobs.tree, Components.tag ["perf"] MeasurementJobs.tree, Components.tag ["basis"] GMPJobs.tree, WindowsJobs.tree (), WindowsJobs.faults, Oracles.tree, Tools.tree, PlChecks.tree (), ScmChecks.tree (), HsCore.tree (), TerminalJobs.tree, Protocols.tree, Components.tag ["runtime"] Portability.tree, Components.tag ["ffi"] ForeignModelJobs.tree, Components.tag ["ffi"] FfiJobs.tree, Components.tag ["runner"] Canary.tests, CompilerMutants.tree (), HsLang.tree (), HsRoundTrip.tree (), HsConformance.tree (), HsSyntax.tree (), HsNames.tree (), HsMutants.tree (), HsMeta.tree (), HsGen.tree (), HsReduce.tree (), HsInterpVm.tree (), HsOracles.tree (), HsLibrary.tree (), HsPerf.tree (), HsLintJobs.tree (), HsRhcCorpus.tree (), HsLazyPorts.tree (), HsCorpusRun.tree (), HsUnits.tree (), Thunks.tree, HsSnapshotJobs.tree (), HsIfaceJobs.tree (), HsDesugarJobs.tree (), HsSimplifyJobs.tree (), HsSimplifyFigures.tree (), Scale.tree ()]
 
   fun requirements () =
     let val rows = Test.leaves (tests ())
@@ -434,4 +467,5 @@ val () =
                     SOME f => f ()
                   | NONE => Cli.mainWith {tests = Inventory.tests (), capabilities = Inventory.capabilities,
                                             quarantine = "tests/runner/quarantine.txt",
-                                            components = "tests/runner/components.tsv"}
+                                            components = "tests/runner/components.tsv",
+                                            levels = {file = "tests/runner/levels.tsv", rules = Inventory.levelRules}}

@@ -11,12 +11,13 @@ documented when a comment describes it, alone or together with the entry before 
 | [`COSTS`](sig/COSTS.md) | 16 | 16 | 100% | 12 | 12 |
 | [`EXPECTATIONS`](sig/EXPECTATIONS.md) | 14 | 14 | 100% | 10 | 10 |
 | [`HISTORY`](sig/HISTORY.md) | 9 | 9 | 100% | 6 | 6 |
+| [`LEVELS`](sig/LEVELS.md) | 14 | 14 | 100% | 9 | 9 |
 | [`REPORT`](sig/REPORT.md) | 8 | 8 | 100% | 5 | 5 |
 | [`REQUIREMENTS`](sig/REQUIREMENTS.md) | 3 | 3 | 100% | 2 | 2 |
 | [`RUN`](sig/RUN.md) | 7 | 7 | 100% | 5 | 5 |
 | [`SCHEDULER`](sig/SCHEDULER.md) | 11 | 11 | 100% | 8 | 8 |
 | [`SUPERVISOR`](sig/SUPERVISOR.md) | 6 | 6 | 100% | 2 | 2 |
-| **all** | 88 | 88 | 100% | 63 | 63 |
+| **all** | 102 | 102 | 100% | 72 | 72 |
 
 ## Members a signature describes
 
@@ -25,12 +26,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-10 structures have a page, with 88 members, of which 88 (100%) are described by a signature.
+11 structures have a page, with 102 members, of which 102 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 25 of them, in [`COMPONENTS`](sig/COMPONENTS.md) (5), [`COSTS`](sig/COSTS.md) (8), [`EXPECTATIONS`](sig/EXPECTATIONS.md) (5), [`HISTORY`](sig/HISTORY.md) (3), [`RUN`](sig/RUN.md) (1), [`SCHEDULER`](sig/SCHEDULER.md) (2), [`SUPERVISOR`](sig/SUPERVISOR.md) (1).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 30 of them, in [`COMPONENTS`](sig/COMPONENTS.md) (5), [`COSTS`](sig/COSTS.md) (8), [`EXPECTATIONS`](sig/EXPECTATIONS.md) (5), [`HISTORY`](sig/HISTORY.md) (3), [`LEVELS`](sig/LEVELS.md) (5), [`RUN`](sig/RUN.md) (1), [`SCHEDULER`](sig/SCHEDULER.md) (2), [`SUPERVISOR`](sig/SUPERVISOR.md) (1).
 
 ---
 

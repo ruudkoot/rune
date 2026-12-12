@@ -119,7 +119,7 @@ struct
   (* the verdicts that fail a run *)
   fun failing v = not (List.exists (fn x => x = v) ["PASS", "SKIP", "ACCEPTED", "FLAKY", "QUARANTINED"])
 
-  fun run {tests, root, out, history, cpus, memory, keep, reader, capabilities, strict, quarantine} =
+  fun run {tests, root, out, history, cpus, memory, keep, reader, capabilities, strict, quarantine, about} =
     let
       val stamp = Date.fmt "%Y%m%d-%H%M%S" (Date.fromTimeLocal (Time.now ()))
                   ^ "-" ^ SysWord.fmt StringCvt.DEC (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
@@ -190,7 +190,7 @@ struct
                          deps = List.mapPartial index (#after c)} : Supervisor.command
                        end)
                     runnable
-      val report = Report.start {reader = reader, events = runDir ^ "/events.jsonl", total = length tests}
+      val report = Report.start {reader = reader, events = runDir ^ "/events.jsonl", total = length tests, about = about}
       val freed = ref 0 and kept = ref 0
       val () =
         List.app (fn (path, meta : Test.meta, _) =>
@@ -212,7 +212,7 @@ struct
             if cancelled then SOME ("SKIP", "a test it waits for did not pass")
             else case Vector.sub (unmet, i) of
                    [] => #judge c (r, files)
-                 | needs => SOME (if strict then "ERROR" else "SKIP",
+                 | needs => SOME (if strict {path = path, tags = #tags meta} then "ERROR" else "SKIP",
                                   "needs " ^ String.concatWith "; " (List.map (fn (cap, hint) => cap ^ " (" ^ hint ^ ")") needs))
           val flaky = List.exists (fn t => t = "flaky") (#tags meta)
         in

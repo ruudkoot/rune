@@ -45,7 +45,7 @@ sig
   datatype <a href="#type-reader">reader</a> = <a href="#con-terminal">Terminal</a> | <a href="#con-log">Log</a> | <a href="#con-agent">Agent</a>
   val <a href="#val-reader">reader</a> : unit -&gt; reader
   type <a href="#type-report">report</a>
-  val <a href="#val-start">start</a> : {<a href="#fld-start.reader">reader</a> : reader, <a href="#fld-start.events">events</a> : string, <a href="#fld-start.total">total</a> : int} -&gt; report
+  val <a href="#val-start">start</a> : {<a href="#fld-start.reader">reader</a> : reader, <a href="#fld-start.events">events</a> : string, <a href="#fld-start.total">total</a> : int, <a href="#fld-start.about">about</a> : (string * string) list} -&gt; report
   val <a href="#val-tick">tick</a> : report * int -&gt; unit
   type <a href="#type-ended">ended</a> = {<a href="#fld-ended.path">path</a> : string, <a href="#fld-ended.suite">suite</a> : string, <a href="#fld-ended.tags">tags</a> : string list, <a href="#fld-ended.verdict">verdict</a> : string, <a href="#fld-ended.reason">reason</a> : string,
                 <a href="#fld-ended.wall">wall</a> : Time.time, <a href="#fld-ended.user">user</a> : Time.time, <a href="#fld-ended.system">system</a> : Time.time, <a href="#fld-ended.peakresident">peakResident</a> : int, <a href="#fld-ended.outputbytes">outputBytes</a> : int,
@@ -90,17 +90,23 @@ A report being written.
 ### <a name="val-start"></a>`start`
 
 ```sml
-val start : {reader : reader, events : string, total : int} -> report
+val start : {reader : reader, events : string, total : int, about : (string * string) list} -> report
 ```
 
-`start {reader, events, total}` begins the report of a run of `total`
-tests, its events written to the file `events`.
+`start {reader, events, total, about}` begins the report of a run of
+`total` tests, its events written to the file `events`.
+
+`about` is what the run was asked, names and values (its level, its
+filter, the seed of the level milestone); unless it is empty it is
+the events' first line, `{"run":{NAME:VALUE,...}}`, which is no test's
+event.
 
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-start.reader"></a>`reader` | `reader` |  |
 | <a name="fld-start.events"></a>`events` | `string` |  |
 | <a name="fld-start.total"></a>`total` | `int` |  |
+| <a name="fld-start.about"></a>`about` | `(string * string) list` |  |
 
 ### <a name="val-tick"></a>`tick`
 

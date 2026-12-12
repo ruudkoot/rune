@@ -2581,14 +2581,20 @@ QUICK_TOOLS := bin/rhc bin/rune-hs-syntax bin/rune-protocol-check bin/rune-heap-
 quick: $(RUNE) vm runedoc $(QUICK_TOOLS) bin/rune-test | build/.doctor-check
 	$(RUNE_TEST) --tier quick
 
-# The tests of the tier check, each step of the old recipe a test of the
-# runner, run at once where they share no files (tests/runner/main.sml), on
-# the CPUs of the machine less its load from outside, or on JOBS when it is
-# set. Each step is a make of its own, by the make that runs this one (named
-# through a variable of its own, or make would take the runner for a make).
+# make check is the level milestone, what a milestone's commit runs, in
+# about 15 minutes with the machine to itself; make check-campaign the level
+# campaign, what a campaign's close and a pull request run (docs/testing.md,
+# Levels). Each is tests of the runner, run at once where they share no files
+# (tests/runner/main.sml), on the CPUs of the machine less its load from
+# outside, or on JOBS when it is set. A step of the old recipe is a make of
+# its own, by the make that runs this one (named through a variable of its
+# own, or make would take the runner for a make).
 CHECK_MAKE := $(MAKE)
 check: check-tools
-	$(RUNE_TEST) --tier check
+	$(RUNE_TEST) --level milestone
+.PHONY: check-campaign
+check-campaign: check-tools
+	$(RUNE_TEST) --level campaign
 
 # The caches compiles write (.rune; the frozen lib/cache stays until the next
 # make basis-cache, docs/units.md), not those of the corpus trees or of other

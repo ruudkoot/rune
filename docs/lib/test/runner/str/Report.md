@@ -30,7 +30,7 @@ What each means is on [`REPORT`](../sig/REPORT.md); the types are this structure
 | type | [`report`](../sig/REPORT.md#type-report) | *a type of its own* |
 | val | [`finish`](../sig/REPORT.md#val-finish) | `report * {cpus : int, freed : int, keptBytes : int} -> bool` |
 | val | [`reader`](../sig/REPORT.md#val-reader) | `unit -> reader` |
-| val | [`start`](../sig/REPORT.md#val-start) | `{events : string, reader : reader, total : int} -> report` |
+| val | [`start`](../sig/REPORT.md#val-start) | `{about : (string * string) list, events : string, reader : reader, total : int} -> report` |
 | val | [`test`](../sig/REPORT.md#val-test) | `report * ended -> unit` |
 | val | [`tick`](../sig/REPORT.md#val-tick) | `report * int -> unit` |
 
