@@ -234,7 +234,7 @@ since the runner is built by the compiler it tests.
 
 The completed script migration is recorded by
 [the part-two roadmap](plans/unit-testing-part2.md) and
-`tests/runner/migration.tsv`: 282 retired files and nineteen retained
+`tests/runner/migration.tsv`: 283 retired files and twenty-eight retained
 bootstrap/setup, installer and independent-oracle/peer exceptions.
 `runner/migration-inventory` rejects unassigned
 shell/Python/AWK files and invalid retirements; `runner/migration-faults`

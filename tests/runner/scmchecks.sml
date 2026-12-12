@@ -866,7 +866,9 @@ struct
              ("brackets", "[+ 1 2]"),
              ("pipe-symbol", "'|a b|"),
              ("long-bool-true", "#true"),
-             ("unquoted-vector", "#(1 2 3)")]
+             ("unquoted-vector", "#(1 2 3)"),
+             (* the appendix's macros, which need --ext=r4rs-macros *)
+             ("macros-ext-without-ext", "(begin " ^ S.read (S.fromRoot "tests/scm/r4rs/macros_ext.scm") ^ ")")]
         | "r5rs" =>
             [("block-comment", "#| comment |# 1"),
              ("datum-comment", "#;(+ 1 2) 3"),

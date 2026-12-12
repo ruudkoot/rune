@@ -229,14 +229,153 @@ struct
       else ()
     end
 
+  (* The figures of a site (runedoc --render, docs/doc-comments.md): made
+     from tests/doc/figures.lib, checked, kept when their manifest says they
+     are made already, refused when a figure, its source or the site has
+     changed, pruned when it is no longer made, and refused by the static
+     safety verifier when unsafe *)
   fun docFiguresLifecycle () =
     let
-      val log = docOut ^ "/figures-lifecycle.log"
-      val () = mkdirs docOut
-      val code = exec {cmd = ["sh", "tests/doc/run-render-test.sh"], dir = NONE, stdin = "", stdout = log, stderr = log, timeout = 0}
+      exception Bad of string
+      val work = run ^ "/doc/figures-lifecycle"
+      val () = (rmTree work; mkdirs work)
+      val runedoc = env ("RUNEDOC", "bin/runedoc")
+      val step = ref 0
+      fun need (ok, why) = if ok then () else raise Bad why
+      (* a program's status and the files of its output and its errors *)
+      fun tool (program, args) =
+        let val () = step := !step + 1
+            val base = work ^ "/" ^ Int.toString (!step)
+            val status = exec {cmd = program :: args, dir = NONE, stdin = "", stdout = base ^ ".out", stderr = base ^ ".err",
+                               timeout = 300}
+        in (status, base ^ ".err") end
+      fun doc args = tool (runedoc, ["--lib", "lib"] @ args)
+      fun succeeds (what, (status, err)) = need (status = 0, what ^ " failed: " ^ firstNonEmpty err)
+      fun refused (what, (status, err), says) =
+        (need (status <> 0, "--check accepted " ^ what);
+         need (String.isSubstring says (read err), what ^ ": expected " ^ says ^ ", got: " ^ read err))
+      fun copy (from, to) = succeeds ("cp -R " ^ from, tool ("cp", ["-R", from, to]))
+      (* sed 's/FROM/TO/': the first FROM of each line *)
+      fun substitute (from, to) text =
+        String.concatWith "\n" (List.map (fn l =>
+          let val (pre, post) = Substring.position from (Substring.full l)
+          in if Substring.isEmpty post then l
+             else Substring.string pre ^ to ^ Substring.string (Substring.triml (size from) post) end)
+          (String.fields (fn c => c = #"\n") text))
+      fun site (library, out) = ["--library", library, "--out", out, "--title", "figures"]
+      val figures = "./tests/doc/figures.lib"
+      val out = work ^ "/site"
+      val svgs = ["FIGURES_DOC-overview-overview.svg", "FIGURES_DOC-val-makebox.svg", "str-FiguresDoc.svg"]
+      fun nonEmpty f = exists f andalso size (read f) > 0
+      fun check () =
+        let
+          (* 1. --render on tests/doc/figures.lib *)
+          val () = succeeds ("--render", doc (site (figures, out) @ ["--render"]))
+          val () = List.app (fn f => need (nonEmpty (out ^ "/" ^ f), "missing or empty " ^ f))
+                            ("artifacts.tsv" :: List.map (fn s => "fig/" ^ s) svgs)
+          val () = need (String.isSubstring "id\tkind\tpage\tanchor\tsource_hash\tpath\tcontent_hash\tbytes"
+                                            (firstLine (out ^ "/artifacts.tsv")), "bad artifacts.tsv header")
+          fun shows (page, text, what) = need (String.isSubstring text (read (out ^ "/" ^ page)), "missing " ^ what ^ " in " ^ page)
+          val () = shows ("sig/FIGURES_DOC.md", "![Minimal empty canvas with explicit FontBook.default () and white background.]"
+                                                ^ "(../fig/FIGURES_DOC-overview-overview.svg)", "overview image")
+          val () = shows ("sig/FIGURES_DOC.md", "![Deterministic seeded rectangle figure.](../fig/FIGURES_DOC-val-makebox.svg)",
+                          "val-makebox image")
+          val () = shows ("sig/FIGURES_DOC.md", "<details><summary>Code</summary>", "<details>")
+          val () = shows ("str/FiguresDoc.md", "![Structure-level figure using makeBox.](../fig/str-FiguresDoc.svg)",
+                          "str-FiguresDoc image")
+          val () = copy (out ^ "/fig", work ^ "/fig.orig")
+          val () = copy (out ^ "/artifacts.tsv", work ^ "/artifacts.tsv.orig")
+          fun unchanged what =
+            (List.app (fn f => need (same (work ^ "/fig.orig/" ^ f, out ^ "/fig/" ^ f), f ^ " changed " ^ what)) svgs;
+             need (same (work ^ "/artifacts.tsv.orig", out ^ "/artifacts.tsv"), "artifacts.tsv changed " ^ what))
+          (* 2. --check passes with --artifacts-dir and without *)
+          val () = succeeds ("--check --artifacts-dir", doc (site (figures, out) @ ["--artifacts-dir", out, "--check"]))
+          val () = succeeds ("--check", doc (site (figures, out) @ ["--check"]))
+          (* 3. a run with the manifest of what is made runs neither rune nor runevm *)
+          val manifest = ["--existing-manifest", out ^ "/artifacts.tsv"]
+          val () = succeeds ("--render --existing-manifest",
+                             doc (site (figures, out) @ ["--render"] @ manifest @ ["--rune", "/nonexistent/rune", "--runevm", "/nonexistent/runevm"]))
+          val () = unchanged "after a cached run"
+          (* 4. --artifacts-program writes nothing when every figure is made *)
+          val program = work ^ "/prog/render.sml"
+          val () = succeeds ("--artifacts-program", doc (["--library", figures, "--artifacts-program", program] @ manifest))
+          val () = need (not (exists program) andalso not (exists (work ^ "/prog/render.build")),
+                         "--artifacts-program emitted files despite matching --existing-manifest")
+          (* 5. a figure changed in its size, or in its bytes alone, is refused; --render restores it *)
+          val str = out ^ "/fig/str-FiguresDoc.svg"
+          val () = write (str, "<svg/>")
+          val () = refused ("a size-tampered SVG", doc (site (figures, out) @ ["--check"]), "byte count mismatch")
+          val () = write (str, substitute ("data-rune-background=\"true\"", "data-rune-background=\"TRUE\"")
+                                          (read (work ^ "/fig.orig/str-FiguresDoc.svg")))
+          val () = refused ("a content_hash-tampered SVG", doc (site (figures, out) @ ["--check"]), "content_hash mismatch")
+          val () = succeeds ("--render --existing-manifest", doc (site (figures, out) @ ["--render"] @ manifest))
+          val () = unchanged "after the restore"
+          (* 6. an edit of a figure's source comment is refused *)
+          val edited = work ^ "/lib_edit"
+          val () = copy ("tests/doc/figures.lib", edited)
+          val () = succeeds ("--render of a copy", doc (site (edited, work ^ "/site_edit") @ ["--render"]))
+          val () = succeeds ("--check of a copy", doc (site (edited, work ^ "/site_edit") @ ["--check"]))
+          val () = write (edited ^ "/figures.sml", substitute ("widthPt = 40.0", "widthPt = 44.0") (read (edited ^ "/figures.sml")))
+          val () = refused ("an edited figure source comment", doc (site (edited, work ^ "/site_edit") @ ["--check"]), "source_hash")
+          (* 7. a figure left over is refused, and pruned on a write; with no figure left, a write removes
+             artifacts.tsv and fig/ *)
+          val orphan = work ^ "/site_orphan"
+          val () = copy (out, orphan)
+          val () = write (orphan ^ "/fig/stale.svg",
+                          "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\" viewBox=\"0 0 10 10\"/>\n")
+          val () = refused ("orphan fig/stale.svg", doc (site (figures, orphan) @ ["--check"]), "fig/stale.svg is no longer generated")
+          val () = succeeds ("--render over an orphan", doc (site (figures, orphan) @ ["--render"]))
+          val () = need (not (exists (orphan ^ "/fig/stale.svg")), "DocSite.write did not prune orphan fig/stale.svg")
+          val nofig = work ^ "/lib_nofig"
+          val () = copy ("tests/doc/figures.lib", nofig)
+          val () = write (nofig ^ "/figures.sml", String.concat
+            ["(* A small library with no figures left.\n\n   Area: Graphics *)\nsignature FIGURES_DOC =\nsig\n",
+             "  (* Box dimensions in points. *)\n  type box = {w : real, h : real}\n\n",
+             "  (* `makeBox (w, h)` creates a box of dimensions `(w, h)`. *)\n  val makeBox : real * real -> box\nend\n\n",
+             "(* Implementation of `FIGURES_DOC`.\n\n   Implements: FIGURES_DOC *)\nstructure FiguresDoc : FIGURES_DOC =\nstruct\n",
+             "  type box = {w : real, h : real}\n  fun makeBox (w, h) = {w = w, h = h}\nend\n"])
+          val () = refused ("leftover artifacts.tsv/fig after all figures removed", doc (site (nofig, orphan) @ ["--check"]),
+                            "is no longer generated")
+          val () = succeeds ("a write with no figures", doc (site (nofig, orphan)))
+          val () = need (not (exists (orphan ^ "/artifacts.tsv")) andalso not (exists (orphan ^ "/fig")),
+                         "DocSite.write left artifacts.tsv or empty fig/ directory behind")
+          (* 8. the static safety verifier refuses every unsafe, oversized or invalid SVG, given a manifest that
+             matches it (tests/doc/render/manifest.sml) *)
+          val manifestProgram = work ^ "/manifest.rbc"
+          val () = succeeds ("tests/doc/render/manifest.sml",
+                             tool (env ("RUNE", "bin/rune"), ["tests/doc/render/manifest.sml", "-o", manifestProgram]))
+          fun unsafe (name, says, svg) =
+            let val d = work ^ "/unsafe_" ^ name
+                val () = copy (out, d)
+                val () = write (d ^ "/fig/str-FiguresDoc.svg", svg)
+                val () = succeeds ("the manifest of " ^ name,
+                                   tool (env ("RUNEVM", "bin/runevm"), [manifestProgram, d ^ "/fig/str-FiguresDoc.svg",
+                                                                        work ^ "/artifacts.tsv.orig", d ^ "/artifacts.tsv"]))
+            in refused ("the unsafe SVG " ^ name, doc (site (figures, d) @ ["--check"]), says) end
+          val svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" "
+          val box = " viewBox=\"0 0 60 40\""
+          val white = "<rect x=\"0\" y=\"0\" width=\"60\" height=\"40\" fill=\"#ffffff\" data-rune-background=\"true\"/>"
+        in
+          List.app unsafe
+            [("oversized", "exceeds maxSvgBytes",
+              svg ^ "width=\"60\" height=\"40\"" ^ box ^ ">" ^ white ^ "<!-- " ^ CharVector.tabulate (132000, fn _ => #"a") ^ " --></svg>"),
+             ("over_4096pt", "<= 4096.0",
+              svg ^ "width=\"5000\" height=\"40\" viewBox=\"0 0 5000 40\"><rect x=\"0\" y=\"0\" width=\"5000\" height=\"40\" "
+              ^ "fill=\"#ffffff\" data-rune-background=\"true\"/></svg>"),
+             ("script", "<script>", svg ^ "width=\"60\" height=\"40\"" ^ box ^ ">" ^ white ^ "<script>alert(1)</script></svg>"),
+             ("onload", "onload=", svg ^ "width=\"60\" height=\"40\"" ^ box ^ " onload=\"alert(1)\">" ^ white ^ "</svg>"),
+             ("foreignObject", "<foreignObject>",
+              svg ^ "width=\"60\" height=\"40\"" ^ box ^ ">" ^ white ^ "<foreignObject width=\"10\" height=\"10\"/></svg>"),
+             ("https_uri", "forbidden URI",
+              svg ^ "width=\"60\" height=\"40\"" ^ box ^ ">" ^ white ^ "<image width=\"10\" height=\"10\" href=\"https://example.com/x.png\"/></svg>"),
+             ("missing_viewBox", "viewBox", svg ^ "width=\"60\" height=\"40\">" ^ white ^ "</svg>"),
+             ("transparent_bg", "background",
+              svg ^ "width=\"60\" height=\"40\"" ^ box ^ "><rect x=\"0\" y=\"0\" width=\"60\" height=\"40\" fill=\"none\" "
+              ^ "data-rune-background=\"true\"/></svg>"),
+             ("no_bg", "background", svg ^ "width=\"60\" height=\"40\"" ^ box ^ "><path d=\"M0 0L10 10\" stroke=\"#000\"/></svg>")]
+        end
     in
-      if code = 0 then ()
-      else fail ("doc: figures-lifecycle: " ^ firstLine log ^ " (see " ^ log ^ ")")
+      (check (); rmTree work) handle Bad why => fail ("doc: figures-lifecycle: " ^ why ^ " (see " ^ work ^ ")")
     end
 
   (* ---- tests/lib *)
