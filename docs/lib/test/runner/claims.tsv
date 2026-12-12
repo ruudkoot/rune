@@ -4,6 +4,7 @@ COMPONENTS	signature			required	declared	lib/test/runner/components_sig.sml
 COSTS	signature			required	declared	lib/test/runner/costs_sig.sml
 EXPECTATIONS	signature			required	declared	lib/test/runner/expectations_sig.sml
 HISTORY	signature			required	declared	lib/test/runner/history_sig.sml
+LEVELS	signature			required	declared	lib/test/runner/levels_sig.sml
 REPORT	signature			required	declared	lib/test/runner/report_sig.sml
 REQUIREMENTS	signature			required	declared	lib/test/runner/requirements_sig.sml
 RUN	signature			required	declared	lib/test/runner/run_sig.sml
@@ -14,6 +15,7 @@ Components	structure	COMPONENTS		required	ascribed	lib/test/runner/components.sm
 Costs	structure	COSTS		required	ascribed	lib/test/runner/costs.sml
 Expectations	structure	EXPECTATIONS		required	ascribed	lib/test/runner/expectations.sml
 History	structure	HISTORY		required	ascribed	lib/test/runner/history.sml
+Levels	structure	LEVELS		required	ascribed	lib/test/runner/levels.sml
 Report	structure	REPORT		required	ascribed	lib/test/runner/report.sml
 Requirements	structure	REQUIREMENTS		required	ascribed	lib/test/runner/requirements.sml
 Run	structure	RUN		required	ascribed	lib/test/runner/run.sml
