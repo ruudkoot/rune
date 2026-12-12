@@ -35,6 +35,43 @@ struct
             | (_, SOME _) => "" :: loop (rest, false)
             | _ => (if blank then "" else line) :: loop (rest, blank)
     in String.concatWith "\n" (loop (String.fields (fn c => c = #"\n") text, false)) end
+  (* the text of each section, by name: its lines between the markers *)
+  fun sectionTexts text =
+    let val _ = sections text
+        fun loop ([], _, _, acc) = List.rev acc
+          | loop (line :: rest, current, held, acc) =
+            case (marker "(*<< " line, marker "(*>> " line, current) of
+              (SOME name, _, NONE) => loop (rest, SOME name, [], acc)
+            | (_, SOME _, SOME name) => loop (rest, NONE, [], (name, String.concatWith "\n" (List.rev held)) :: acc)
+            | (_, _, SOME _) => loop (rest, current, line :: held, acc)
+            | _ => loop (rest, current, held, acc)
+    in loop (String.fields (fn c => c = #"\n") text, NONE, [], []) end
+  (* the labels of the checks a text holds, once each: a string a check is
+     given first, ("Structure.member/case", ...) *)
+  fun labelsIn text =
+    let fun label l = l <> "" andalso Char.isAlpha (String.sub (l, 0)) andalso CharVector.exists (fn c => c = #"/") l
+                      andalso not (CharVector.exists Char.isSpace l)
+        fun go (s, found) =
+          let val (_, rest) = Substring.position "(\"" s
+          in if Substring.isEmpty rest then List.rev found
+             else let val (l, after) = Substring.splitl (fn c => c <> #"\"") (Substring.triml 2 rest)
+                      val l = Substring.string l
+                  in go (after, if label l andalso not (member (l, found)) then l :: found else found) end
+          end
+    in go (Substring.full text, []) end
+  (* the known hangs of a configuration: its lines HOST-HANG, as stale takes
+     a configuration's lines (an xc2 one's its own), each naming checks of a
+     host's run that never end, for a bug of the host's. The sections that
+     hold such a check are not run there, and their checks are SKIP lines,
+     where each would wait for its child's time or the test's; a host of
+     another version runs them again, and RUNE_HOST_HANGS=run does always,
+     where the line explains their failures, a check that still hangs runs
+     the test out of its time (@load/TEST), and the line is stale if they
+     pass. *)
+  fun hangs deviations id =
+    if env ("RUNE_HOST_HANGS", "") = "run" then []
+    else List.filter (fn r : Expectations.line => #category r = "HOST-HANG" andalso Expectations.glob (#way r, id)
+                        andalso (not (String.isPrefix "xc2:" id) orelse String.isPrefix "xc2" (#way r))) deviations
   fun checks text = List.filter (fn line => List.exists (fn prefix => String.isPrefix prefix line) ["PASS ", "FAIL ", "SKIP "]) (lines text)
   fun label line = case String.tokens Char.isSpace line of _ :: label :: _ => label | _ => ""
   fun validated test output =
@@ -96,9 +133,29 @@ struct
               val result = MatrixLoad.load ctx (dir ^ "/" ^ test ^ ".probe.dir") MatrixLoad.Run
                     (prefix @ [fromRoot "tests/basis/harness.sml", file, fromRoot "tests/basis/finish.sml"])
           in not (#loaded result) end
+        (* the sections of a known hang, left out, and their checks skipped *)
+        val known = hangs (Expectations.read (fromRoot "tests/basis/deviations.txt")) (#id config)
+        fun hangOf label = List.find (fn r : Expectations.line => Expectations.glob (#path r, label)) known
+        fun place (r : Expectations.line) = "tests/basis/deviations.txt:" ^ Int.toString (#number r)
+        val texts = if null known then [] else sectionTexts text
+        val dropped = List.filter (fn (_, t) => List.exists (isSome o hangOf) (labelsIn t)) texts
+        val droppedNames = List.map #1 dropped
+        val allowed = List.filter (fn name => not (member (name, droppedNames))) (sections text)
+        val inSections = List.concat (List.map (labelsIn o #2) texts)
+        val skips =
+          List.concat (List.map (fn (name, t) => List.map (fn l =>
+              case hangOf l of
+                SOME r => "SKIP " ^ l ^ " -- known hang (" ^ place r ^ "): " ^ #reason r
+              | NONE => "SKIP " ^ l ^ " -- in the section " ^ name ^ " of a known hang, not run") (labelsIn t)) dropped)
+          @ List.mapPartial (fn l => case hangOf l of
+                SOME r => if member (l, inSections) then NONE
+                          else SOME ("FAIL @hang/" ^ test ^ " -- " ^ place r ^ " names " ^ l ^ ", which no section holds: "
+                                     ^ "a known hang is left out a section at a time, (*<< NAME *) to (*>> NAME *)")
+              | NONE => NONE) (if null known then [] else labelsIn text)
         val cache = dir ^ "/" ^ test ^ ".sections"
         val key = MatrixLoad.hash (source :: List.map (fn file => fromRoot ("tests/basis/" ^ file)) uses)
                       ^ ":" ^ read (dir ^ "/basis.key") ^ ":" ^ #id config ^ ":" ^ #command config ^ ":" ^ Int.toString (#timeout ctx)
+                      ^ ":" ^ String.concatWith "," droppedNames
         val cached = String.fields (fn c => c = #"\000") (read cache)
         fun materialize suffix keep = let val file = dir ^ "/" ^ test ^ suffix ^ ".sml"
                                      in write (file, variant text keep); file end
@@ -108,8 +165,8 @@ struct
         fun recover (original : MatrixLoad.result) =
           let val missing = List.filter absent required
           in if not (null missing) then List.map (fn name => "ABSENT " ^ name) missing else
-             let val names = sections text
-                 val base = if null names then NONE else SOME (load MatrixLoad.Check (materialize ".base" []))
+             let val names = allowed
+                 val base = if null (sections text) then NONE else SOME (load MatrixLoad.Check (materialize ".base" []))
              in case base of SOME result => if #loaded result then
                  let fun loop ([], keep, failures) = (keep, failures)
                        | loop (group :: rest, keep, failures) =
@@ -126,14 +183,16 @@ struct
                | NONE => checks (#output original) @ ["FAIL @load/" ^ test ^ " -- " ^ firstError original] end
           end
         fun fresh () =
-          let val firstTry = load MatrixLoad.Run source
+          let val whole = if null droppedNames then source else materialize ".final" allowed
+              val firstTry = load MatrixLoad.Run whole
               val result = if #loaded firstTry orelse !selectedPrefix = prefix then firstTry else
-                              (selectedPrefix := prefix; load MatrixLoad.Run source)
+                              (selectedPrefix := prefix; load MatrixLoad.Run whole)
               val () = first := SOME (Runtime.clock ())
-          in if #loaded result then (publish ["@all"] []; validated test (#output result))
+          in if #loaded result then (publish (if null droppedNames then ["@all"] else allowed) []; validated test (#output result))
              else if #timedOut result then checks (#output result) @ ["FAIL @load/" ^ test ^ " -- timed out after " ^ Int.toString (#timeout ctx) ^ " s"]
              else recover result end
-        fun execute () = if not (null notProvided) then notProvided else
+        fun execute () = if not (null notProvided) then notProvided else skips @ outcome ()
+        and outcome () =
           case cached of [previous, keep, failures] =>
             if previous = key andalso env ("RUNE_MATRIX_REFRESH", "0") = "0" then
               let val keep = String.tokens Char.isSpace keep

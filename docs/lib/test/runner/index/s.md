@@ -1,16 +1,19 @@
 # Index: S
 
-[Overview](../README.md) &middot; [a](a.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [j](j.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [q](q.md) [r](r.md) **s** [t](t.md) [u](u.md) [v](v.md) [w](w.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [j](j.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [q](q.md) [r](r.md) **s** [t](t.md) [u](u.md) [v](v.md) [w](w.md)
 
 - `shell` (val): [RUN](../sig/RUN.md#val-shell)
 - `Signalled` (con): [SUPERVISOR](../sig/SUPERVISOR.md#con-signalled)
 - `simulate` (val): [SCHEDULER](../sig/SCHEDULER.md#val-simulate)
 - `Skip` (con): [EXPECTATIONS](../sig/EXPECTATIONS.md#con-skip)
 - `skipped` (val): [EXPECTATIONS](../sig/EXPECTATIONS.md#val-skipped)
+- `slow` (val): [COSTS](../sig/COSTS.md#val-slow)
 - `stale` (val): [EXPECTATIONS](../sig/EXPECTATIONS.md#val-stale)
 - `start` (val): [REPORT](../sig/REPORT.md#val-start), [SCHEDULER](../sig/SCHEDULER.md#val-start)
 - `state` (type): [SCHEDULER](../sig/SCHEDULER.md#type-state)
+- `stats` (val): [COSTS](../sig/COSTS.md#val-stats)
 - `Strict` (con): [EXPECTATIONS](../sig/EXPECTATIONS.md#con-strict)
+- `suite` (val): [COSTS](../sig/COSTS.md#val-suite)
 
 ---
 

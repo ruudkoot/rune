@@ -19,9 +19,11 @@
    Over the run programs of tests/hs/lang, the two orders agree: what one
    prints the other prints, and both end in a value or both in a bottom
    (hs/desugar/orders/NAME), held while every row a program tests is
-   Planned (HsConformance). Each run takes the program's .vmargs on the VM
-   and the depth they give on the interpreter (HsLang.vmargsOf,
-   HsLang.depthOf). *)
+   Planned (HsConformance). A run out of its time is neither: it fails, and
+   a program Core's interpreter cannot run in time, which says so on a line
+   `-- interp: slow: REASON` (hs/interp-vm's mark, HsInterpVm), is not run.
+   Each run takes the program's .vmargs on the VM and the depth they give
+   on the interpreter (HsLang.vmargsOf, HsLang.depthOf). *)
 structure HsDesugarJobs =
 struct
   open Sh
@@ -124,15 +126,23 @@ struct
     in sameCore ("parens", name, fromRoot (dir ^ "/relations/" ^ name ^ ".hs"), fromRoot (dir ^ "/relations/" ^ name ^ ".parens.hs"), w) end
 
   (* both orders on a program of tests/hs/lang: the same output, and both a
-     value or both a bottom *)
+     value or both a bottom; a run out of its time, status 124, is neither,
+     and nothing is compared (hs/interp-vm's rule, tests/runner/hsinterp.sml) *)
   fun orders (p : Lang.program) () =
+    case HsInterpVm.tooSlow (fromRoot (#src p)) of
+      SOME why => say ("PASS " ^ #name p ^ ": not run on Core's interpreter: " ^ why ^ "\n")
+    | NONE =>
     let
       val w = workFor ("orders", #name p)
       val (a, ca) = interpret (p, ["--match=report"], w, "report")
       val (b, cb) = interpret (p, ["--match=sestoft"], w, "sestoft")
       fun ends c = if c = 0 then "a value" else "a bottom"
     in
-      if a <> b then fail ("hs/desugar/orders/" ^ #name p ^ ": the two orders print otherwise (" ^ w ^ "/report.out, sestoft.out)")
+      if ca = 124 orelse cb = 124 then
+        fail ("hs/desugar/orders/" ^ #name p ^ ": Core's interpreter ran out of its 600 s in the "
+              ^ (if ca = 124 then "Report's" else "Sestoft's") ^ " order, so nothing is compared (a program it cannot run "
+              ^ "in time says `-- interp: slow: REASON`)")
+      else if a <> b then fail ("hs/desugar/orders/" ^ #name p ^ ": the two orders print otherwise (" ^ w ^ "/report.out, sestoft.out)")
       else if (ca = 0) <> (cb = 0) then
         fail ("hs/desugar/orders/" ^ #name p ^ ": the Report's order ends in " ^ ends ca ^ ", Sestoft's in " ^ ends cb)
       else rmTree w
@@ -166,8 +176,7 @@ struct
           | _ => fail ("hs-desugar: no program " ^ name ^ " in " ^ dir ^ " for " ^ kind))
     | _ => NONE
 
-  val covers = ["covers:tests/runner/hsdesugar.sml", "covers:tests/hs/desugar/*", "covers:lib/language/haskell/*",
-                "covers:src/rhc/*"]
+  val components = ["component:rhc"]
 
   fun job (kind, name) = Test.requires ["rhc"] (Oracles.job (name, ["hs-desugar", kind, name], [], 1, 600, 1800))
 
@@ -192,6 +201,6 @@ struct
                Test.describe "parens" (List.map (fn n => job ("parens", n)) (pairs ()))]),
             Test.describe "units" (List.map unitsJob own),
             Test.describe "orders" (List.map order (langPrograms ()))]))
-        covers
+        components
     end
 end

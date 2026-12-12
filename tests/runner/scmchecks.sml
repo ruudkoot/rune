@@ -2479,9 +2479,7 @@ struct
     else [check (job (name, args, memory, timeout))]
 
   fun tree () : Run.command Test.tree =
-    tagged ["test-rscheme",
-            "covers:lib/language/scheme/*", "covers:src/rscheme/*",
-            "covers:share/rscheme/*", "covers:tests/scm/*", "covers:rscheme.build"]
+    tagged ["test-rscheme", "component:rscheme"]
       (Test.describe "scm"
          (check (Test.tag "quick" (job ("conformance-audit", ["scm-conformance-audit", "--strict"], 128, 60)))
           :: Test.describe "unit"

@@ -2436,17 +2436,27 @@ struct
   val replLibs = ["collections", "binary", "unicode", "encoding", "idna", "uri", "entities", "json", "yaml", "toml", "ini", "asn1", "sgml", "terminal", "digest", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "xquery", "xslt", "xproc", "compress", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "pdf", "calendar", "plot", "finance", "logic", "sqlite", "zmtp", "jupyter", "lsp", "rational", "realinf", "bdd", "simplex", "fd", "language/c", "language/haskell", "language/prolog", "language/scheme", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common"]
   val native = case OS.Process.getEnv "NATIVE_HOST" of SOME v => v = "yes" | NONE => exists "bin/runevm-native"
 
+  (* the component of the library in lib/LIB (tests/runner/components.tsv) *)
+  fun libComponent lib =
+    if String.isPrefix "test/runner" lib then "runner"
+    else if String.isPrefix "test/" lib then "test"
+    else if String.isPrefix "ffi/" lib orelse lib = "language/c" then "ffi"
+    else if lib = "language/haskell" then "rhc"
+    else if lib = "language/prolog" then "rprolog"
+    else if lib = "language/scheme" then "rscheme"
+    else lib
+
   val tree =
     Test.describe ""
-      [tagged ["check", "quick"]
+      [tagged ["check", "quick", "component:compiler"]
          (Test.resources {cpus = 2, memory = 256} (job ("compiler/build-generators", ["build-generators"], [], 256, 120))),
-       tagged ["check", "test-diagnostics", "covers:tests/color/*"]
+       tagged ["check", "test-diagnostics", "component:compiler"]
          (Test.describe "colour" [job ("contrast", ["colour-contrast"], [], 300, 300),
                                   job ("planted-fault", ["colour-contrast-fault"], [], 300, 300)]),
-       tagged ["check", "test-ir", "covers:tests/ir/*"]
+       tagged ["check", "test-ir", "component:compiler"]
          (Test.describe "ir" (List.map (fn s => job (basename s, ["ir-one", s], [], 300, 600))
                                        (glob ("tests/ir", ".sml") @ glob ("tests/ir", ".mid")))),
-       tagged ["check", "test-doc", "quick", "docs", "covers:tests/doc/*"]
+       tagged ["check", "test-doc", "quick", "docs", "component:doc"]
          (Test.describe "doc"
             (job ("overview", ["doc-overview"], [], 300, 600)
              :: job ("figures-lifecycle", ["doc-figures-lifecycle"], [], 500, 600)
@@ -2454,30 +2464,31 @@ struct
              @ List.map (fn d => let val n = String.substring (d, 0, size d - 4)
                                  in job (d, ["doc-lib", n], [], 300, 600) end)
                         (List.filter (fn d => String.isSuffix ".lib" d andalso isDir ("tests/doc/" ^ d)) (sort (entries "tests/doc"))))),
-       tagged ["test-lib", "covers:tests/lib/*", "covers:lib/random/*", "covers:lib/test/property/*"]
+       tagged ["test-lib"]
          (Test.describe "lib"
             (libTiers
-            ([job ("toy", ["lib-toy"], [], 300, 600),
-              Test.requires ["cc"] (job ("random-kat", ["lib-random-kat"], [], 300, 600)),
-              job ("random-props", ["lib-check", "nofail", "random-props", "test/unit random", "tests/lib/random/props.sml"], [], 300, 600),
-              job ("random-check", ["lib-basis-check", "random"], [], 300, 600),
-              job ("random-examples", ["lib-examples", "random", "unguarded"], [], 300, 600),
-              job ("property-core", ["lib-check", "fingerprint", "property-core", "test/property/basis test/property random", "tests/lib/property/core.sml"], [], 300, 600),
-              job ("property-shrink", ["lib-check", "passes", "property-shrink", "test/property/basis test/property", "tests/lib/property/shrink.sml"], [], 300, 600),
-              job ("property-instances", ["lib-check", "frozen", "property-instances", "test/property/basis test/property random", "tests/lib/property/instances.sml"], [], 300, 600),
-              job ("property-mutants", ["lib-check", "mutants", "property-mutants", "test/property/basis test/property", "tests/lib/property/mutants.sml"], [], 300, 600),
-              job ("property-laws", ["lib-laws"], [], 300, 600),
-              job ("unit-core", ["lib-check", "passes", "unit-core", "test/unit test/property", "tests/lib/unit/core.sml"], [], 300, 600),
-              job ("runner-props", ["lib-check", "passes", "runner-props", "test/runner test/property test/unit", "tests/lib/runner/props.sml"], [], 300, 600)]
-             @ [job ("compiler/api", ["lib-suite", "compiler", "tests/lib/compiler/api.sml"], [], 500, 600),
-                job ("compiler/@check", ["lib-basis-check", "compiler"], [], 500, 600),
-                job ("ffi/win32/mock/contract", ["lib-win32-contract"], [], 500, 600),
-                job ("compiler/@examples", ["lib-examples", "compiler", "guarded"], [], 500, 600)]
+            ([Components.tag ["test"] (job ("toy", ["lib-toy"], [], 300, 600)),
+              Components.tag ["random"] (Test.requires ["cc"] (job ("random-kat", ["lib-random-kat"], [], 300, 600))),
+              Components.tag ["random"] (job ("random-props", ["lib-check", "nofail", "random-props", "test/unit random", "tests/lib/random/props.sml"], [], 300, 600)),
+              Components.tag ["random"] (job ("random-check", ["lib-basis-check", "random"], [], 300, 600)),
+              Components.tag ["random"] (job ("random-examples", ["lib-examples", "random", "unguarded"], [], 300, 600)),
+              Components.tag ["test"] (job ("property-core", ["lib-check", "fingerprint", "property-core", "test/property/basis test/property random", "tests/lib/property/core.sml"], [], 300, 600)),
+              Components.tag ["test"] (job ("property-shrink", ["lib-check", "passes", "property-shrink", "test/property/basis test/property", "tests/lib/property/shrink.sml"], [], 300, 600)),
+              Components.tag ["test"] (job ("property-instances", ["lib-check", "frozen", "property-instances", "test/property/basis test/property random", "tests/lib/property/instances.sml"], [], 300, 600)),
+              Components.tag ["test"] (job ("property-mutants", ["lib-check", "mutants", "property-mutants", "test/property/basis test/property", "tests/lib/property/mutants.sml"], [], 300, 600)),
+              Components.tag ["test"] (job ("property-laws", ["lib-laws"], [], 300, 600)),
+              Components.tag ["test"] (job ("unit-core", ["lib-check", "passes", "unit-core", "test/unit test/property", "tests/lib/unit/core.sml"], [], 300, 600)),
+              Components.tag ["runner"] (job ("runner-props", ["lib-check", "passes", "runner-props", "test/runner test/property test/unit", "tests/lib/runner/props.sml"], [], 300, 600))]
+             @ [Components.tag ["compiler"] (job ("compiler/api", ["lib-suite", "compiler", "tests/lib/compiler/api.sml"], [], 500, 600)),
+                Components.tag ["compiler"] (job ("compiler/@check", ["lib-basis-check", "compiler"], [], 500, 600)),
+                Components.tag ["ffi"] (job ("ffi/win32/mock/contract", ["lib-win32-contract"], [], 500, 600)),
+                Components.tag ["compiler"] (job ("compiler/@examples", ["lib-examples", "compiler", "guarded"], [], 500, 600))]
              @ List.concat (List.map (fn lib => let val t = String.translate (fn #"/" => "-" | c => str c) lib
-                                                in [job (t ^ "-check", ["lib-basis-check", lib], [], 300, 600),
-                                                    job (t ^ "-examples", ["lib-examples", lib, "guarded"], [], 300, 600)] end)
+                                                in List.map (Components.tag [libComponent lib])
+                                                     [job (t ^ "-check", ["lib-basis-check", lib], [], 300, 600),
+                                                      job (t ^ "-examples", ["lib-examples", lib, "guarded"], [], 300, 600)] end)
                                      ["test/property", "test/property/basis", "test/unit", "test/runner"])
-             @ List.concat (List.map (fn lib =>
+             @ List.concat (List.map (fn lib => List.map (Components.tag [libComponent lib]) (
                                         List.map (fn s => job (lib ^ "/" ^ basename s, ["lib-suite", lib, s], [], 500, 600))
                                                  (glob ("tests/lib/" ^ lib, ".sml"))
                                         @ (if lib="zmtp" orelse lib="jupyter"
@@ -2530,13 +2541,14 @@ struct
                                            then [job ("idna/@bomb-bound", ["lib-idna-bomb-bound"], [], 300, 600)]
                                            else [])
                                         @ [job (lib ^ "/@check", ["lib-basis-check", lib], [], 300, 600),
-                                           examplesJobs lib])
+                                           examplesJobs lib]))
                                      replLibs)
              @ List.map (fn p : ExampleProjects.project =>
-                           job (ExampleProjects.name (#build p),
-                                ["lib-rune-only-example", #build p], [], 500, 600))
+                           Components.tag (List.map libComponent (#libraries p))
+                             (job (ExampleProjects.name (#build p),
+                                   ["lib-rune-only-example", #build p], [], 500, 600)))
                         (List.filter (fn p => #gate p = ExampleProjects.RuneOnly) ExampleProjects.projects)))),
-       tagged ["check", "test-incremental", "covers:tests/flexrec/*"]
+       tagged ["check", "test-incremental", "component:compiler"]
          (Test.describe "flexrec"
             (List.concat (List.map (fn (mode, _) =>
                                       List.concat (List.map (fn p => List.map (fn how => job (mode ^ "." ^ p ^ "." ^ how,
@@ -2545,7 +2557,7 @@ struct
                                                             flexPrograms))
                                    flexModes)
              @ List.map (fn p => job ("repl." ^ p, ["flexrec-repl", p], [], 500, 600)) ["next_dec", "two_types", "after_semicolon"])),
-       tagged ["check", "test-incremental", "covers:tests/overloading/*"]
+       tagged ["check", "test-incremental", "component:compiler"]
          (Test.describe "overloading"
             (List.concat (List.map (fn (option, programs, modes) =>
                                       List.concat (List.map (fn (mode, _) =>
@@ -2559,9 +2571,9 @@ struct
                         [("overloading", "topdec", "o_next_dec"), ("free-tyvars", "later", "f_ref_next_dec"),
                          ("free-tyvars", "later", "f_ref_after_semicolon"), ("free-tyvars", "monotype", "f_ref_alone")]
              @ [job ("cache", ["overloading-cache"], [], 500, 600)])),
-       tagged ["check", "test-ir", "covers:tests/compiler/*"]
+       tagged ["check", "test-ir", "component:compiler"]
          (Test.describe "faults" (List.map (fn (spec, _, _) => job (spec, ["fault-one", spec], [], 600, 600)) faults)),
-       tagged ["check", "covers:tests/compiler/*"]
+       tagged ["check", "component:compiler"]
          (Test.describe "compiler"
             (tagged ["test"] (job ("stack", ["compiler", "bin/rune-stack"], [], 300, 600))
              :: tagged ["test"] (job ("lint-rules", ["compiler-lint-rules"], [], 800, 900))
@@ -2571,34 +2583,34 @@ struct
              :: tagged ["test"] (job ("astlint-faults", ["compiler-astlint-faults"], [], 500, 600))
              :: List.map (fn h => Test.requires [h] (tagged ["test-all"] (job (h, ["compiler", "bin/rune-" ^ h], [], 500, 600))))
                          ["mlton", "smlnj-legacy", "smlnj32", "smlnj-dev", "polyml", "mlkit"])),
-       tagged ["check", "covers:tests/runtime/*"]
+       tagged ["check", "component:runtime"]
          (Test.describe "limits"
             ([tagged ["test"] (job ("stack", ["limits", "bin/rune-stack", "bin/runevm-stack"], [], 300, 600)),
               tagged ["test-register"] (job ("register", ["limits", "bin/rune", "bin/runevm"], [], 300, 600))]
              @ (if native then [tagged ["test-native"] (job ("native", ["limits", "bin/rune-stack", "bin/runevm-native"], [], 500, 600))]
                 else []))),
-       tagged ["check", "covers:tests/runtime/*"]
+       tagged ["check", "component:compiler", "component:runtime"]
          (Test.describe "equality"
             [tagged ["test"] (job ("stack", ["equality", "stack"], [], 1200, 900)),
              tagged ["test-register-jit"] (job ("register", ["equality", "register"], [], 1200, 1800))]),
-       tagged ["check", "covers:tests/runtime/*"]
+       tagged ["check", "component:runtime"]
          (Test.describe "tags"
             ([tagged ["test"] (job ("stack", ["tags", "stack"], [], 1200, 900)),
               tagged ["test-register-jit"] (job ("register", ["tags", "register"], [], 1200, 1800))]
              @ (if native then [tagged ["test-native"] (job ("native", ["tags", "native"], [], 1200, 900))] else []))),
-       tagged ["check", "covers:tests/runtime/*"]
+       tagged ["check", "component:runtime/stack"]
          (Test.describe "heap-stack"
             ([tagged ["test"] (job ("stack", ["heap-stack", "bin/rune-stack", "bin/runevm-stack"], [], 300, 600)),
               tagged ["test-register"] (job ("register", ["heap-stack", "bin/rune", "bin/runevm"], [], 300, 600))]
              @ (if native then [tagged ["test-native"] (job ("native", ["heap-stack", "bin/rune-stack", "bin/runevm-native"], [], 500, 600))]
                 else []))),
-       tagged ["check", "covers:tests/runtime/*"]
+       tagged ["check", "component:runtime"]
          (Test.describe "sizes"
             ([tagged ["test"] (job ("stack", ["sizes", "bin/rune-stack", "bin/runevm-stack"], [], 300, 600)),
               tagged ["test-register"] (job ("register", ["sizes", "bin/rune", "bin/runevm"], [], 300, 600))]
              @ (if native then [tagged ["test-native"] (job ("native", ["sizes", "bin/rune-stack", "bin/runevm-native"], [], 500, 600))]
                 else []))),
-       tagged ["check", "covers:tests/runtime/*"]
+       tagged ["check", "component:runtime/gc"]
          (Test.describe "gc-log"
             ([tagged ["test"] (job ("stack", ["gc-log", "bin/rune-stack", "bin/runevm-stack"], [], 300, 600)),
               tagged ["test-register"] (job ("register", ["gc-log", "bin/rune", "bin/runevm"], [], 300, 600))]

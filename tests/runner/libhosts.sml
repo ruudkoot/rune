@@ -1,7 +1,7 @@
 (* The libraries on the native hosts' own Basis, M13. Each program is a
    job; a host's final job rejects deviations matching none of its failures.
    HOST-ABSENT here explains a build failure, as in the former shell suite;
-   it does not skip the program. *)
+   it does not skip the program. HOST-HANG does: a known hang (below). *)
 structure LibHosts =
 struct
   open Sh
@@ -77,6 +77,38 @@ struct
   fun location (host, label) = out ^ "/" ^ host ^ "/" ^ label
   val deviations = "tests/lib/deviations.txt"
   fun explains ls host label = Expectations.find (ls, {way = "native:" ^ host, path = label, label = NONE})
+
+  (* A known hang: a line HOST-HANG says that a host's run of the program
+     never ends, for a bug of the host's own, and names the host with the
+     version make hosts installed, native:HOST@VERSION. The test is not run:
+     it is reported as skipped, with the line, and costs nothing, where it
+     would wait for its timeout. A host of another version runs it again
+     (a hang that remains then fails as a timeout, and its end is judged as
+     any run), and the host's @stale fails while a line names a version
+     that is not installed. RUNE_HOST_HANGS=run runs the known hangs all the
+     same: a run that still times out is explained by its line, and one
+     that ends fails, so that the line goes. *)
+  val runHangs = env ("RUNE_HOST_HANGS", "") = "run"
+  (* the host's version: $RUNE_HOSTS/HOST is a link to HOST-VERSION
+     (scripts/fetch-hosts.sh); none for a host its variable names elsewhere *)
+  fun installed host =
+    let
+      val variable = case List.find (fn (n, _, _) => n = host) Hosts.settings of SOME (_, v, _) => v | NONE => ""
+      val base = OS.Path.file (OS.FileSys.readLink (Hosts.home ^ "/" ^ host))
+      val prefix = host ^ "-"
+    in
+      if isSome (OS.Process.getEnv variable) orelse not (String.isPrefix prefix base) then NONE
+      else SOME (String.extract (base, size prefix, NONE))
+    end
+    handle OS.SysErr _ => NONE
+  fun hangOf ls host label =
+    case installed host of
+      NONE => NONE
+    | SOME v => List.find (fn l : Expectations.line => #category l = "HOST-HANG"
+                             andalso Expectations.glob (#way l, "native:" ^ host ^ "@" ^ v)
+                             andalso Expectations.glob (#path l, label)) ls
+  (* the line as the report gives it: the file's own path and the number *)
+  fun place (l : Expectations.line) = deviations ^ ":" ^ Int.toString (#number l)
 
   fun reference () =
     let
@@ -191,9 +223,19 @@ struct
                              fingerprint
       val () = write (dir ^ "/result", if passed then "PASS\n" else "FAIL\n")
       val log = logEnd (if #built result then #output result else #messages result)
+      val ls = Expectations.read deviations
     in
+      case hangOf ls host label of
+        SOME l =>
+          if #built result andalso #status result = 124 then
+            say ("EXPLAINED " ^ host ^ " " ^ label ^ ": HOST-HANG: it still hangs (" ^ place l ^ "): " ^ #reason l ^ "\n")
+          else say ("FAIL " ^ host ^ " " ^ label ^ ": the known hang of " ^ place l ^ " has ended: "
+                    ^ (if passed then "it passes" else if not (#built result) then "it does not build"
+                       else "it exited with " ^ Int.toString (#status result))
+                    ^ "; remove the line, or give a failure a line of its own (see " ^ dir ^ ")" ^ log ^ "\n")
+      | NONE =>
       if passed then ()
-      else case explains (Expectations.read deviations) host label of
+      else case explains ls host label of
         SOME l => if generatorHostBug host label {built = #built result, status = #status result, output = output} then
           say ("EXPLAINED " ^ host ^ " " ^ label ^ ": " ^ #category l ^ ": " ^ #reason l ^ "\n")
         else say ("FAIL " ^ host ^ " " ^ label ^ ": failure differs from the recorded generator HOST-BUG (see " ^ dir ^ ")" ^ log ^ "\n")
@@ -209,11 +251,32 @@ struct
       #category l <> "HOST-FLAKY" andalso Expectations.glob (#way l, "native:" ^ host)
       andalso not (List.exists (fn label => isSome (Expectations.find ([l], {way = "native:" ^ host, path = label, label = NONE}))) failed)) ls
 
+  (* a known hang of the host that names a version other than the one
+     installed: its test ran, and the line is left to be carried or removed *)
+  fun otherVersion ls host =
+    case installed host of
+      NONE => []
+    | SOME v => List.filter (fn l : Expectations.line => #category l = "HOST-HANG"
+                                andalso String.isPrefix ("native:" ^ host ^ "@") (#way l)
+                                andalso not (Expectations.glob (#way l, "native:" ^ host ^ "@" ^ v))) ls
+  (* a known hang of the host installed that names no program *)
+  fun hangsOfNone ls host =
+    case installed host of
+      NONE => []
+    | SOME v => List.filter (fn l : Expectations.line => #category l = "HOST-HANG"
+                                andalso Expectations.glob (#way l, "native:" ^ host ^ "@" ^ v)
+                                andalso not (List.exists (fn t : test => Expectations.glob (#path l, #label t)) tests)) ls
+
   fun stale host =
     let
       val failed = List.map #label (List.filter (fn t : test => read (location (host, #label t) ^ "/result") = "FAIL\n") tests)
-    in List.app (fn l => say ("FAIL stale " ^ host ^ ": " ^ Expectations.describe l ^ "\n"))
-                (unused (Expectations.read deviations) host failed) end
+      val ls = Expectations.read deviations
+    in List.app (fn l => say ("FAIL stale " ^ host ^ ": " ^ Expectations.describe l ^ "\n")) (unused ls host failed);
+       List.app (fn l => say ("FAIL stale " ^ host ^ ": " ^ Expectations.describe l ^ ": the host installed is "
+                              ^ host ^ "-" ^ getOpt (installed host, "?") ^ ", on which the test ran\n"))
+                (otherVersion ls host);
+       List.app (fn l => say ("FAIL stale " ^ host ^ ": " ^ Expectations.describe l ^ ": it names no program\n"))
+                (hangsOfNone ls host) end
 
   fun command ["lib-host-reference"] = SOME reference
     | command ["lib-host-one", host, label] = SOME (fn () => one (host, label))
@@ -229,15 +292,22 @@ struct
                   after = after, judge = failLines} : Run.command Test.tree
   fun job x = jobIn [] x
 
+  (* a known hang is a test pending with its line, unless RUNE_HOST_HANGS=run *)
+  fun hangs host label =
+    if runHangs then NONE
+    else Option.map (fn l => "known hang: " ^ place l ^ ": " ^ #reason l) (hangOf (Expectations.read (fromRoot deviations)) host label)
+
   val tree = Test.tag "nightly" (Test.tag "library" (Test.tag "test-lib-hosts"
-    (Test.tag "covers:tests/lib/*" (Test.tag "covers:tests/runner/hosts.sml" (Test.tag "covers:tests/runner/libhosts.sml"
+    (Test.tag "component:hosts"
       (Test.describe "lib-hosts"
         (Test.requires ["cc"] (job ("@reference", ["lib-host-reference"], [], 100)) ::
          List.map (fn host => Test.requires ["host:" ^ host]
            (Test.describe host
-             (List.map (fn t : test => jobIn (if host = "mlkit" then ["matrix"] else [])
-                (#label t, ["lib-host-one", host, #label t], ["lib-hosts/@reference"], memoryOf (#label t))) tests
+             (List.map (fn t : test =>
+                let val j = jobIn (if host = "mlkit" then ["matrix"] else [])
+                              (#label t, ["lib-host-one", host, #label t], ["lib-hosts/@reference"], memoryOf (#label t))
+                in case hangs host (#label t) of SOME why => Test.pending why j | NONE => j end) tests
               @ (if host = "mlkit" then [jobIn ["matrix"] ("ffi.model.generate-no-ri", ["lib-host-generate-no-ri"], ["lib-hosts/@reference"], 2048)] else [])
               @ [job ("@stale", ["lib-host-stale", host], List.map (fn t : test => "lib-hosts/" ^ host ^ "/" ^ #label t) tests, 10)])))
-           Hosts.names)))))))
+           Hosts.names)))))
 end

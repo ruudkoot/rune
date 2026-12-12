@@ -454,12 +454,11 @@ struct
 
   fun tagged tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
 
-  val covers = ["covers:lib/language/haskell/*", "covers:src/rhc/*", "covers:rhc.build", "covers:tests/hs/core/*",
-                "covers:tests/runner/hscore.sml"]
+  val components = ["component:rhc"]
   (* E1's forty-five ways of E1's programs, nightly (D56: three ways of the
      run set in make check, the rest nightly) *)
   fun nightly () =
-    tagged (["nightly", "test-rhc"] @ covers)
+    tagged (["nightly", "test-rhc"] @ components)
       (Test.describe "hs/core"
          (List.mapPartial (fn s => if hasE1Ways s andalso not (isSome (interpreterOnly s))
                                    then SOME (Tools.job ("vm45/" ^ nameOf s, ["hs-core-vm45", s], [], 500, 3600)) else NONE)
@@ -469,7 +468,7 @@ struct
                                      | _ => NONE)
                             (glob (dir, ".core"))))
   fun tree () =
-    Test.describe "" [nightly (), tagged (["check", "test-rhc"] @ covers)
+    Test.describe "" [nightly (), tagged (["check", "test-rhc"] @ components)
       (Test.describe "hs/core"
          (List.map (fn s => Tools.job (nameOf s, ["hs-core-one", s], [], 300, 600)) (glob (dir, ".core"))
           @ List.mapPartial (fn s => case (marker s, interpreterOnly s) of
@@ -487,6 +486,6 @@ struct
           @ [Tools.job ("@rules", ["hs-core-rules"], [], 100, 120),
              Tools.job ("@generated", ["hs-core-generated", "32"], [], 300, 1200),
              Tools.job ("@silent", ["hs-core-silent"], [], 100, 60)])),
-      tagged (["check", "test-rhc", "covers:src/rhc/options.sml", "covers:docs/rhc.md", "covers:tests/runner/hscore.sml"])
+      tagged (["check", "test-rhc"] @ components)
         (Test.requires ["rhc"] (Test.describe "hs/docs" [Tools.job ("help", ["hs-docs-help"], [], 100, 120)]))]
 end

@@ -11,15 +11,15 @@ struct
   val scripts=List.map (fn file => OS.Path.base (OS.Path.file file)) files
   val raw=List.map (fn file => OS.Path.base (OS.Path.file file)) (glob (fromRoot "tests/terminal",".pty"))
   val windows=List.map (fn file => OS.Path.base (OS.Path.file file)) (List.filter (fn file => firstLine file="# windows") files)
-  val covers=["covers:tests/terminal/*","covers:tests/runner/terminal*.sml","covers:tests/runner/displayfixture.sml","covers:lib/terminal/*","covers:lib/test/runner/report*.sml","covers:lib/basis/pty*.sml"]
-  val base=Test.requires ["pty"] (tags (["check","test-terminal"] @ covers)
+  val components=["component:terminal","component:runner"]
+  val base=Test.requires ["pty"] (tags (["check","test-terminal"] @ components)
       (Test.describe "terminal" (job "prepare" ["prepare"] [] ::
           List.map (fn name => job name ["one",name] ["terminal/prepare"]) scripts @
           List.map (fn name => job name ["raw-one",name] ["terminal/prepare"]) raw @
           [job "runner-display" ["display"] ["terminal/prepare"],
            Test.requires ["cc"] (job "races" ["races"] ["terminal/prepare"]),
            Test.requires ["cc"] (job "faults" ["faults"] ["terminal/prepare"])])))
-  val windowsTree=Test.requires ["windows"] (tags (["test-windows","nightly","windows","vm"] @ covers)
+  val windowsTree=Test.requires ["windows"] (tags (["test-windows","nightly","windows","vm"] @ components)
       (Test.describe "terminal" (job "windows-prepare" ["windows-prepare"] ["terminal/prepare"] ::
            List.map (fn bits => Test.describe ("windows-" ^ bits)
              (List.map (fn name => job name ["windows-one",bits,name] ["terminal/windows-prepare"]) windows @

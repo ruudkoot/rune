@@ -381,9 +381,8 @@ struct
   fun relPath file = if String.isPrefix "tests/hs/" file then String.extract (file, size "tests/hs/", NONE) else file
   fun fileJob (tool : tool) file = job (relPath file, ["hs-roundtrip-one", #name tool, file], 600)
   fun fileJobOf (command, tool : tool) file = job (relPath file, [command, #name tool, file], 600)
-  val rhcCovers = ["covers:tests/hs/lang/*", "covers:tests/hs/accept/*", "covers:tests/hs/roundtrip/*",
-                   "covers:lib/language/haskell/*", "covers:src/rhc/*", "covers:tests/runner/hsroundtrip.sml"]
-  val stubCovers = ["covers:tests/hs/runner/*", "covers:tests/runner/hsroundtrip.sml"]
+  val rhcComponents = ["component:rhc"]
+  val stubComponents = ["component:rhc"]
   (* rhc's files: the explicit print's two tests in make check for the
      sample of ruling 47 (HsLang.sampled, by the file's base name, never a
      program of lang-nightly.txt; those also quick) and nightly for every
@@ -393,7 +392,7 @@ struct
    let val rhcInputs = rhcInputs () in
     Test.describe "hs/roundtrip"
       [Test.requires ["rhc"]
-         (tagged (["hs"] @ rhcCovers)
+         (tagged (["hs"] @ rhcComponents)
             (Test.describe "rhc"
                (List.map (fn file =>
                             let val base = OS.Path.base (OS.Path.file file)
@@ -408,10 +407,10 @@ struct
                                 tagged ["nightly", "campaign-only"] (job ("@generated", ["hs-roundtrip-generated", "rhc", "1", "64"], 1800))]
                    | NONE => [])))),
        Test.requires ["rhc"]
-         (tagged (["nightly", "hs"] @ rhcCovers)
+         (tagged (["nightly", "hs"] @ rhcComponents)
             (Test.describe "rhc-printers"
                (List.map (fn file => held file (fileJobOf ("hs-roundtrip-printers", rhc) file)) rhcInputs))),
-       tagged (["check", "hs", "quick"] @ stubCovers)
+       tagged (["check", "hs", "quick"] @ stubComponents)
          (Test.describe ""
             [Test.describe "stub"
                (List.map (fileJob stub) stubInputs @ [job ("@generated", ["hs-roundtrip-generated", "stub", "1", "16"], 600)]),

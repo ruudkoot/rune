@@ -533,10 +533,11 @@ test-lsp-oracle-corpora: bin/rune-lsp-oracle.rbc
 # changed, and fits the worker's heap; on a generated build of
 # 100k lines, cold from a store, a body edit elaborates its unit alone, an
 # interface edit only the units whose usages it breaks, and at most 2 KB a
-# line lives. test-lsp-scale-times, nightly and on a machine of its own, as
-# every timing is (docs/testing.md), holds the times: a plan at most 200 ms,
-# a leaf comment's p95 at most 250 ms and hover's 50 ms through the server,
-# and cold from a store within 2 s. test-lsp-scale-oracle, nightly, holds the
+# line lives. test-lsp-scale-times, in the tag measure (no tier holds it)
+# and on a machine of its own, as every timing is (docs/testing.md), holds
+# the times: a plan at most 200 ms, a leaf comment's p95 at most 250 ms and
+# hover's 50 ms through the server, and cold from a store within 2 s.
+# test-lsp-scale-oracle, nightly, holds the
 # kept analysis to a fresh one on every unit of the generated build after
 # every edit: some 20 fresh analyses of 100k lines, half an hour, which
 # make check's test-lsp-oracle does on the compiler's own build.

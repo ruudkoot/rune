@@ -40,7 +40,7 @@ struct
           (List.map (fn spec => job (MatrixSuite.path spec) ["bench-catalogue-case", #name r, profile, spec] []
                           (Int.max (100, #memory r div 1024)) (nativeRequirements spec) (if active then NONE else SOME 2)) configs)
         val tags = if active then ["benchmark-catalogue"] else ["check", "bench-smoke", "bench-routine"]
-    in tagged ("covers:examples/benchmarks/*" :: tags) (Test.describe "benchmark-catalogue" (List.map row rows)) end
+    in tagged ("component:perf" :: tags) (Test.describe "benchmark-catalogue" (List.map row rows)) end
   fun tree () =
     let val validation = job "catalogue-valid" ["bench-catalogue-validate"] [] 500 [] NONE
         val routineFaults = List.map (fn (name, args, requires) => job name args [] 1000 requires NONE)
@@ -66,10 +66,10 @@ struct
                  in job name ["inventory-one", name] [] 300 [] NONE end) (InventoryTests.cases ())
     in Test.describe ""
        [Budgets.tree (), BenchChecks.tree (), catalogueTree (),
-        tagged ["check", "bench-smoke", "covers:tests/benchmarks/*"] (Test.describe "benchmark-controller" (validation :: routineFaults)),
-        tagged ["benchmark-extra-checks", "covers:tests/benchmarks/*"] (Test.describe "benchmark-controller" (special @ negative @ states @ oracles @ extras)),
-        tagged ["benchmark-inventory-tests", "covers:tools/generate/inventory*.sml", "covers:tests/runner/inventory-cases.json"]
+        tagged ["check", "bench-smoke", "component:perf"] (Test.describe "benchmark-controller" (validation :: routineFaults)),
+        tagged ["benchmark-extra-checks", "component:perf"] (Test.describe "benchmark-controller" (special @ negative @ states @ oracles @ extras)),
+        tagged ["benchmark-inventory-tests", "component:perf", "component:build"]
              (Test.describe "benchmark-inventory" (job "controller-faults" ["inventory-faults"] [] 500 [] NONE :: inventory)),
-        tagged ["check", "quick", "covers:tests/perf/*"] (Test.describe "benchmark-controller" [job "budget-faults" ["bench-budget-faults"] [] 300 [] NONE])]
+        tagged ["check", "quick", "component:perf"] (Test.describe "benchmark-controller" [job "budget-faults" ["bench-budget-faults"] [] 300 [] NONE])]
     end
 end

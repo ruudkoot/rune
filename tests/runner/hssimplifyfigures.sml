@@ -30,7 +30,16 @@
    rewrites (eta, eta-refused, eta-ghc, all, for C then D). A program of
    tests/hs/lang is prepared as tests/runner/hslang.sml runs it, one of the
    corpus as hs-corpus-run, a lazy port as hs-lazy-ports (the first variant
-   rhc compiles). *)
+   rhc compiles).
+
+   `hs/simplify/corpus/ID` and `hs/simplify/lazy/PORT` (nightly) judge a
+   program at -O0 and -O2 from its `runevm --count` runs alone (compare,
+   below); `hs/simplify-figures/corpus/ID` and `hs/simplify-figures/lazy/PORT`
+   (the tag measure, in no tier: docs/testing.md) run the census and perf
+   as well, judge alike and leave the program's lines of figures in the
+   run's directory, hs-simplify-figures/SET-ID.tsv; a judge's lines and
+   work are under hs-simplify-judges/ instead, so that the two of a
+   program can run at once. *)
 structure HsSimplifyFigures =
 struct
   open Sh
@@ -92,13 +101,22 @@ struct
                      else List.filter (fn (n, _) => List.exists (fn m => m = n) chosen) ways
     in List.app one selected end
 
+  (* a judge alone (compare, below, for a test of the nightly): it reads a
+     run's output and status, so the census's and perf's runs, which give
+     figures and judge nothing, are not made, and their columns are - *)
+  val judging = ref false
+  (* the directory of the run that holds the work and the lines: a judge's
+     is not the figures' (compare) *)
+  val area = ref "hs-simplify-figures"
+
   fun measure (set, id, p : prog, out, chosen) =
     if !compileOnly then compileWays (set, id, p, out, chosen) else
     let
       val runevm = fromRoot "bin/runevm"
       val census = fromRoot "bin/runevm-census"
-      val haveCensus = exists census
-      val havePerf = exec {cmd = ["sh", "-c", "command -v perf"], dir = NONE, stdin = "", stdout = "/dev/null", stderr = "/dev/null",
+      val haveCensus = not (!judging) andalso exists census
+      val havePerf = not (!judging) andalso
+                     exec {cmd = ["sh", "-c", "command -v perf"], dir = NONE, stdin = "", stdout = "/dev/null", stderr = "/dev/null",
                            timeout = 10} = 0
       val o0out = ref NONE
       val i0out = ref NONE
@@ -211,7 +229,7 @@ struct
       NONE => say ("FAIL hs-simplify-figures: no program " ^ name ^ " in tests/hs/lang\n")
     | SOME (p : Lang.program) =>
         let
-          val work = run ^ "/hs-simplify-figures/lang/" ^ name
+          val work = run ^ "/" ^ !area ^ "/lang/" ^ name
           val () = (rmTree work; mkdirs work)
           val stdin = if exists (#base p ^ ".stdin") then fromRoot (#base p ^ ".stdin") else ""
           val expected = if exists (#base p ^ ".expected") then read (fromRoot (#base p ^ ".expected")) else ""
@@ -228,7 +246,7 @@ struct
                     SOME r => r | NONE => raise HsOracles.Failed ("no run of " ^ id)
         val c = case List.find (fn (c : HsCorpus.candidate) => #id c = id) (HsCorpus.candidates ()) of
                   SOME c => c | NONE => raise HsOracles.Failed ("no candidate " ^ id)
-        val work = run ^ "/hs-simplify-figures/corpus/" ^ id
+        val work = run ^ "/" ^ !area ^ "/corpus/" ^ id
         val () = rmTree work
         val variant = case HsCorpus.field row "variant" of "" => "h98" | v => v
         val {files, ...} = HsCorpus.closureOf c
@@ -257,7 +275,7 @@ struct
           val up = fromRoot bench ^ "/" ^ port ^ "/upstream"
           val c = {id = "lazy/" ^ port, set = "lazy-ports", path = port ^ "/upstream/" ^ #main r, parent = "-", expect = "run"}
                   : HsCorpus.candidate
-          val work = run ^ "/hs-simplify-figures/lazy/" ^ port
+          val work = run ^ "/" ^ !area ^ "/lazy/" ^ port
           val () = rmTree work
           val {files, rewritable, ...} = HsCorpus.closureOf c
           val variants = ["h98"] @ (if null rewritable then [] else ["rewrite"]) @ ["harness"]
@@ -289,10 +307,12 @@ struct
 
   (* a program of a set at -O0 and -O2, its lines of figures judged: what
      -O2 prints is what -O0 printed, both end in a value or both in a
-     bottom, and -O2 compiles where -O0 does *)
-  fun compare (set, id) () =
+     bottom, and -O2 compiles where -O0 does; with `figures`, the census's
+     and perf's columns measured too, which the judgement does not read *)
+  fun compare figures (set, id) () =
     let
-      val out = run ^ "/hs-simplify-figures/" ^ set ^ "-" ^ String.translate (fn #"/" => "-" | c => str c) id ^ ".tsv"
+      val () = (judging := not figures; area := (if figures then "hs-simplify-figures" else "hs-simplify-judges"))
+      val out = run ^ "/" ^ !area ^ "/" ^ set ^ "-" ^ String.translate (fn #"/" => "-" | c => str c) id ^ ".tsv"
       val () = (mkdirs (OS.Path.dir out); if exists out then OS.FileSys.remove out else ())
       val () = case set of
                  "corpus" => corpus (id, out, ["O0", "O2"])
@@ -300,7 +320,7 @@ struct
                | _ => lang (id, out, ["O0", "O2"])
       val rows = List.map (String.fields (fn c => c = #"\t")) (lines (read out))
       fun way w = List.find (fn r => length r > 2 andalso List.nth (r, 2) = w) rows
-      val what = "hs/simplify/" ^ set ^ "/" ^ id
+      val what = (if figures then "hs/simplify-figures/" else "hs/simplify/") ^ set ^ "/" ^ id
       fun bottom s = s <> "0"
     in
       case (way "O0", way "O2") of
@@ -312,22 +332,29 @@ struct
       | _ => ()
     end
 
+  (* the judges, nightly, and the same programs measured, in the tag
+     measure alone (docs/testing.md, Tiers): the census's and perf's runs
+     are some nine tenths of the time and judge nothing *)
   fun tree () =
     let
       val corpusIds = HsCorpusRun.vendored () handle _ => []
       val ports = List.map #port (HsLazyPorts.ready ()) handle _ => []
-      fun job (set, id) = HsOracles.job (id, ["hs-simplify-compare", set, id], [], 3600, 2000)
+      fun job command (set, id) = HsOracles.job (id, [command, set, id], [], 3600, 2000)
+      fun sets command =
+        [Test.describe "corpus" (List.map (fn id => job command ("corpus", id)) corpusIds),
+         Test.describe "lazy" (List.map (fn p => job command ("lazy", p)) ports)]
     in
       List.foldl (fn (c, t) => Test.tag c t)
-        (Test.tag "nightly" (Test.tag "hs" (Test.describe "hs/simplify"
-           [Test.describe "corpus" (List.map (fn id => job ("corpus", id)) corpusIds),
-            Test.describe "lazy" (List.map (fn p => job ("lazy", p)) ports)])))
-        ["covers:tests/runner/hssimplifyfigures.sml", "covers:lib/language/haskell/*", "covers:src/rhc/*"]
+        (Test.describe ""
+           [Test.tag "nightly" (Test.tag "hs" (Test.describe "hs/simplify" (sets "hs-simplify-compare"))),
+            Test.tag "measure" (Test.describe "hs/simplify-figures" (sets "hs-simplify-measure"))])
+        ["component:rhc"]
     end
 
   fun command args =
     case args of
-      ["hs-simplify-compare", set, id] => SOME (compare (set, id))
+      ["hs-simplify-compare", set, id] => SOME (compare false (set, id))
+    | ["hs-simplify-measure", set, id] => SOME (compare true (set, id))
     | "hs-simplify-figures" :: "lang" :: name :: out :: chosen => SOME (fn () => lang (name, out, chosen))
     | "hs-simplify-figures" :: "corpus" :: id :: out :: chosen => SOME (fn () => corpus (id, out, chosen))
     | "hs-simplify-figures" :: "lazy" :: port :: out :: chosen => SOME (fn () => lazy (port, out, chosen))

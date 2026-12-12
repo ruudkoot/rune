@@ -3,15 +3,19 @@
 Running tests that are commands. A scheduler decides which jobs to start
 and a supervisor runs them as children, ending one that ran too long or
 wrote too much. The history records what earlier runs found, and the
-command line says which tests to run.
+command line says which tests to run. What a run cost, per suite and per
+tag, and which of its tests break the limits on a test's CPU, are read
+back from the events it wrote.
 
-[How to read these pages](../../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [g](index/g.md) [h](index/h.md) [i](index/i.md) [j](index/j.md) [l](index/l.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [p](index/p.md) [q](index/q.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [u](index/u.md) [v](index/v.md) [w](index/w.md)
+[How to read these pages](../../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [g](index/g.md) [h](index/h.md) [i](index/i.md) [j](index/j.md) [l](index/l.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [p](index/p.md) [q](index/q.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [u](index/u.md) [v](index/v.md) [w](index/w.md)
 
 ## Running tests
 
 | Signature |  |
 | --- | --- |
 | [`CLI`](sig/CLI.md) | The runner's command line (docs/plans/unit-testing.md, D19): |
+| [`COMPONENTS`](sig/COMPONENTS.md) | The components of a tree and the tests of each (docs/plans/testing/testing-time.md, D2 and M3; docs/testing.md, Components): a map from the tree's paths, by glob, to the component that owns each, and the tests' tags `component:NAME`, by which a change selects the tests of what it touched. |
+| [`COSTS`](sig/COSTS.md) | What a run cost, and which of its tests are slow (docs/plans/testing/testing-time.md, M2 and D10; docs/testing.md, What a run cost): from the events a run writes, its CPU and wall per suite, per component and per tag, its critical path, and the tests whose CPU breaks a limit. |
 | [`EXPECTATIONS`](sig/EXPECTATIONS.md) | What a suite expects of its tests in some ways (docs/plans/unit-testing.md, D16; docs/testing.md, Expectations): one format, and one meaning for each category, for every list of deviations and skips. |
 | [`HISTORY`](sig/HISTORY.md) | What earlier runs found (docs/plans/unit-testing.md, D13): per test, the last wall times, the last outcome and how often it flipped, in a table of tab-separated lines that each run rewrites. A fresh tree reads a seed instead, which only a run of every test may write, since a test missing from it would look cheap (HOL4's rule). |
 | [`REPORT`](sig/REPORT.md) | What a run says, to the reader it has (docs/plans/unit-testing.md, D14). |

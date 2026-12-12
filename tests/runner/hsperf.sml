@@ -69,11 +69,10 @@ struct
     | _ => NONE
 
   fun tree () =
-    Test.tag "covers:tests/runner/hsperf.sml"
-      (Test.tag "covers:tests/hs/perf/*"
+    Components.tag ["rhc"]
         (Test.tag "check" (Test.tag "hs" (Test.describe "hs/perf"
            (List.map (fn n =>
                         let val t = Test.requires ["rhc"] (Oracles.jobIn ("", n, ["hs-perf", n], [], 1, 800, 3600))
                         in case HsConformance.pendingUntil [n] of SOME why => Test.pending why t | NONE => t end)
-                     (names ()))))))
+                     (names ())))))
 end

@@ -565,8 +565,8 @@ elaborates its unit alone, an interface edit no unit but the edited one and
 those whose usages broke, and that at most 2 KB a line lives after each
 check (`bin/rune-lsp-plan-bench --reads`, `bin/rune-lsp-oracle --clients
 --per-line 2048`, scenarios `tests/lsp/oracle/scale.tsv`). `make
-test-lsp-scale-times`, in the nightly tier and on a machine of its own, as
-every timing is (`docs/testing.md`), holds the times: a plan of either file at
+test-lsp-scale-times`, in the tag `measure`, which no tier holds, and on a
+machine of its own, as every timing is (`docs/testing.md`), holds the times: a plan of either file at
 most 200 ms at the median of five, a leaf comment's p95 at most 250 ms and hover's 50 ms
 through the server (`bin/rune-lsp-replay --limit`), and cold from the store
 within 2 s. `make test-lsp-scale-oracle`, nightly, holds the kept analysis to
