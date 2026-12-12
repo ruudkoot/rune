@@ -88,17 +88,9 @@ struct
         data : Word8Vector.vector
       }
 
-  datatype path_issue =
-      EmptyPath
-    | NulByte
-    | AbsolutePath
-    | DrivePrefix
-    | ParentTraversal
-    | ControlCharacter
+  datatype path_issue = datatype ArchivePath.path_issue
 
-  datatype path_check =
-      SafePath of string
-    | UnsafePath of path_issue
+  datatype path_check = datatype ArchivePath.path_check
 
   fun methodToCode m =
     case m of
@@ -167,63 +159,13 @@ struct
        centralDirEncrypted = hasBit (w, 0w13)}
     end
 
-  (* ---- Timestamps ---- *)
+  (* ---- Timestamps (delegated to ArchiveTime) ---- *)
 
-  val dosEpoch : DateTime.plain =
-    DateTime.makePlain (CivilDate.fromYmd {year = 1980, month = 1, day = 1}, TimeOfDay.midnight)
-
-  fun clamp (lo, hi, v) = if v < lo then lo else if v > hi then hi else v
-
-  fun decodeDosDateTime {dosDate, dosTime} : DateTime.plain =
-    let
-      val wDate = Word.fromInt dosDate
-      val wTime = Word.fromInt dosTime
-      val year = 1980 + Word.toInt (Word.andb (Word.>> (wDate, 0w9), 0w127))
-      val month = clamp (1, 12, Word.toInt (Word.andb (Word.>> (wDate, 0w5), 0w15)))
-      val maxDay = CivilDate.daysInMonth (year, month)
-      val day = clamp (1, maxDay, Word.toInt (Word.andb (wDate, 0w31)))
-      val hour = clamp (0, 23, Word.toInt (Word.andb (Word.>> (wTime, 0w11), 0w31)))
-      val minute = clamp (0, 59, Word.toInt (Word.andb (Word.>> (wTime, 0w5), 0w63)))
-      val second = clamp (0, 58, 2 * Word.toInt (Word.andb (wTime, 0w31)))
-      val d = CivilDate.fromYmd {year = year, month = month, day = day}
-      val t = TimeOfDay.fromHms {hour = hour, minute = minute, second = second}
-    in
-      DateTime.makePlain (d, t)
-    end
-
-  fun encodeDosDateTime (p : DateTime.plain) : {dosDate : int, dosTime : int} =
-    let
-      val {year, month, day} = CivilDate.toYmd (DateTime.plainDate p)
-      val {hour, minute, second, ...} = TimeOfDay.toHmsNano (DateTime.plainTime p)
-      val (y, mo, da, h, mi, s) =
-        if year < 1980 then (1980, 1, 1, 0, 0, 0)
-        else if year > 2107 then (2107, 12, 31, 23, 59, 58)
-        else (year, month, day, hour, minute, second)
-      val dosDate = (y - 1980) * 512 + mo * 32 + da
-      val dosTime = h * 2048 + mi * 32 + (s div 2)
-    in
-      {dosDate = dosDate, dosTime = dosTime}
-    end
-
-  (* 11644473600 seconds between 1601-01-01T00:00:00Z and 1970-01-01T00:00:00Z *)
-  val ntfsEpochDeltaTicks : IntInf.int =
-    IntInf.* (IntInf.fromInt 11644473600, IntInf.fromInt 10000000)
-
-  fun ntfsTicksToInstant (ticks : IntInf.int) : DateTime.instant =
-    let
-      val deltaTicks = IntInf.- (ticks, ntfsEpochDeltaTicks)
-      val nanos = IntInf.* (deltaTicks, IntInf.fromInt 100)
-    in
-      DateTime.instantFromEpochNanos nanos
-    end
-
-  fun instantToNtfsTicks (inst : DateTime.instant) : IntInf.int =
-    let
-      val nanos = DateTime.instantToEpochNanos inst
-      val ticks = IntInf.div (nanos, IntInf.fromInt 100)
-    in
-      IntInf.+ (ticks, ntfsEpochDeltaTicks)
-    end
+  val dosEpoch = ArchiveTime.dosEpoch
+  val decodeDosDateTime = ArchiveTime.decodeDosDateTime
+  val encodeDosDateTime = ArchiveTime.encodeDosDateTime
+  val ntfsTicksToInstant = ArchiveTime.ntfsTicksToInstant
+  val instantToNtfsTicks = ArchiveTime.instantToNtfsTicks
 
   (* ---- Extra Fields ---- *)
 
@@ -579,102 +521,6 @@ struct
       Word32.orb (Word32.<< (Word32.orb (ft, p12), 0w16), dosBit)
     end
 
-  fun validateSafePath (raw : string) : path_check =
-    let
-      val n = String.size raw
-    in
-      if n = 0 then UnsafePath EmptyPath
-      else
-        let
-          (* Check NUL and control characters *)
-          fun scanBad i =
-            if i >= n then NONE
-            else
-              let val c = Char.ord (String.sub (raw, i))
-              in
-                if c = 0 then SOME NulByte
-                else if c < 32 orelse c = 127 then SOME ControlCharacter
-                else scanBad (i + 1)
-              end
-        in
-          case scanBad 0 of
-            SOME iss => UnsafePath iss
-          | NONE =>
-              let
-                val norm = String.map (fn #"\\" => #"/" | c => c) raw
-                val c0 = String.sub (norm, 0)
-              in
-                if c0 = #"/" then UnsafePath AbsolutePath
-                else if n >= 2 andalso String.sub (norm, 1) = #":" andalso Ascii.isAlpha c0 then
-                  UnsafePath DrivePrefix
-                else
-                  let
-                    val isDir = String.isSuffix "/" norm
-                    val parts = String.fields (fn c => c = #"/") norm
-                    fun checkParts ([], acc) =
-                          let val clean = List.rev acc
-                          in
-                            if null clean then UnsafePath EmptyPath
-                            else
-                              let val joined = String.concatWith "/" clean
-                              in SafePath (if isDir then joined ^ "/" else joined) end
-                          end
-                      | checkParts (seg :: rest, acc) =
-                          if seg = "" orelse seg = "." then checkParts (rest, acc)
-                          else if seg = ".." then UnsafePath ParentTraversal
-                          else checkParts (rest, seg :: acc)
-                  in
-                    checkParts (parts, [])
-                  end
-              end
-        end
-    end
-
-  fun isSafeRelativeSymlinkTarget {entryPath, linkTarget} : bool =
-    let
-      val tn = String.size linkTarget
-    in
-      if tn = 0 then false
-      else
-        let
-          fun hasBad i =
-            if i >= tn then false
-            else
-              let val c = Char.ord (String.sub (linkTarget, i))
-              in if c = 0 orelse c < 32 then true else hasBad (i + 1) end
-        in
-          if hasBad 0 then false
-          else
-            let
-              val normT = String.map (fn #"\\" => #"/" | c => c) linkTarget
-              val c0 = String.sub (normT, 0)
-            in
-              if c0 = #"/" then false
-              else if tn >= 2 andalso String.sub (normT, 1) = #":" andalso Ascii.isAlpha c0 then false
-              else
-                case validateSafePath entryPath of
-                  UnsafePath _ => false
-                | SafePath cleanEntry =>
-                    let
-                      val eParts = List.filter (fn s => s <> "") (String.fields (fn c => c = #"/") cleanEntry)
-                      (* Parent directory depth of entryPath *)
-                      val baseStack =
-                        case List.rev eParts of
-                          [] => []
-                        | _ :: parentRev => parentRev
-                      val tParts = String.fields (fn c => c = #"/") normT
-                      fun walk ([], _) = true
-                        | walk (seg :: rest, stack) =
-                            if seg = "" orelse seg = "." then walk (rest, stack)
-                            else if seg = ".." then
-                              (case stack of
-                                 [] => false (* escaped archive root! *)
-                               | _ :: up => walk (rest, up))
-                            else walk (rest, seg :: stack)
-                    in
-                      walk (tParts, baseStack)
-                    end
-            end
-        end
-    end
+  val validateSafePath = ArchivePath.validateSafePath
+  val isSafeRelativeSymlinkTarget = ArchivePath.isSafeRelativeSymlinkTarget
 end

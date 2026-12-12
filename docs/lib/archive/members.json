@@ -1,0 +1,405 @@
+{
+ "signatures": {
+  "ARCHIVE_FS": {
+   "doc": "Safe filesystem extraction and deterministic directory traversal primitives\nshared across Rune archive libraries.\n\n",
+   "page": "sig/ARCHIVE_FS.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "overwrite_policy",
+     "spec": "datatype overwrite_policy =\n    FailIfExists\n  | Overwrite\n  | SkipExisting",
+     "doc": "Policy when an extraction target path already exists on disk.\n\n",
+     "page": "sig/ARCHIVE_FS.md#type-overwrite_policy"
+    },
+    {
+     "kind": "datatype",
+     "name": "symlink_extract_policy",
+     "spec": "datatype symlink_extract_policy =\n    SymlinkReject\n  | SymlinkIgnore\n  | SymlinkExtractSafe",
+     "doc": "Policy for symbolic links encountered during extraction.\n\n",
+     "page": "sig/ARCHIVE_FS.md#type-symlink_extract_policy"
+    },
+    {
+     "kind": "datatype",
+     "name": "symlink_pack_policy",
+     "spec": "datatype symlink_pack_policy =\n    PackFollow\n  | PackStoreLink\n  | PackSkip",
+     "doc": "Policy for symbolic links encountered during directory packing.\n\n",
+     "page": "sig/ARCHIVE_FS.md#type-symlink_pack_policy"
+    },
+    {
+     "kind": "type",
+     "name": "extract_report",
+     "spec": "type extract_report = {\n  filesExtracted : int,\n  dirsCreated : int,\n  symlinksCreated : int,\n  entriesSkipped : int,\n  bytesWritten : IntInf.int\n}",
+     "doc": "Summary returned by directory extraction routines.\n\n",
+     "page": "sig/ARCHIVE_FS.md#type-extract_report"
+    },
+    {
+     "kind": "datatype",
+     "name": "fs_error",
+     "spec": "datatype fs_error =\n    EscapedRoot of string\n  | SymlinkTraversal of string\n  | BlockedByFile of string",
+     "doc": "Failure categories reported by `mkdirsSafe` via caller error callbacks.\n\n",
+     "page": "sig/ARCHIVE_FS.md#type-fs_error"
+    },
+    {
+     "kind": "val",
+     "name": "pathExists",
+     "spec": "val pathExists : string -> bool",
+     "doc": "`pathExists path` is `true` if `path` exists as a regular file, directory, or symlink (including dangling symlinks).\n\n",
+     "page": "sig/ARCHIVE_FS.md#val-pathexists"
+    },
+    {
+     "kind": "val",
+     "name": "mkdirsSafe",
+     "spec": "val mkdirsSafe : {\n  rootReal : string,\n  relSegments : string list,\n  onError : fs_error -> 'a\n} -> string * int",
+     "doc": "`mkdirsSafe {rootReal, relSegments, onError}` safely creates directories under `rootReal`.\n\nVerifies canonical containment, refuses to traverse any symlink component,\nand returns `(finalDir, dirsCreated)`.\n\n",
+     "page": "sig/ARCHIVE_FS.md#val-mkdirssafe"
+    },
+    {
+     "kind": "val",
+     "name": "modeBitsToPosix",
+     "spec": "val modeBitsToPosix : {mode : Word32.word, stripSpecial : bool} -> Posix.FileSys.S.mode",
+     "doc": "`modeBitsToPosix {mode, stripSpecial}` converts Unix permission bits (`0o0000..0o7777`) to `Posix.FileSys.S.mode`, stripping setuid/setgid when `stripSpecial = true`.\n\n",
+     "page": "sig/ARCHIVE_FS.md#val-modebitstoposix"
+    },
+    {
+     "kind": "val",
+     "name": "posixModeToWord32",
+     "spec": "val posixModeToWord32 : Posix.FileSys.ST.stat -> Word32.word",
+     "doc": "`posixModeToWord32 st` extracts permission bits (`0o0000..0o0777`) from a `Posix.FileSys.ST.stat` record.\n\n",
+     "page": "sig/ARCHIVE_FS.md#val-posixmodetoword32"
+    },
+    {
+     "kind": "val",
+     "name": "applyUnixMode",
+     "spec": "val applyUnixMode : {path : string, mode : Word32.word, stripSpecial : bool} -> unit",
+     "doc": "`applyUnixMode {path, mode, stripSpecial}` applies POSIX permissions to `path` (ignoring platform errors cleanly).\n\n",
+     "page": "sig/ARCHIVE_FS.md#val-applyunixmode"
+    },
+    {
+     "kind": "val",
+     "name": "applyMtime",
+     "spec": "val applyMtime : {path : string, instant : DateTime.instant} -> unit",
+     "doc": "`applyMtime {path, instant}` restores `path`'s modification timestamp from `instant`.\n\n",
+     "page": "sig/ARCHIVE_FS.md#val-applymtime"
+    },
+    {
+     "kind": "val",
+     "name": "readSortedNames",
+     "spec": "val readSortedNames : string -> string list",
+     "doc": "`readSortedNames dir` reads and lexicographically sorts all entry names inside `dir`.\n\n",
+     "page": "sig/ARCHIVE_FS.md#val-readsortednames"
+    },
+    {
+     "kind": "datatype",
+     "name": "walk_item",
+     "spec": "datatype walk_item =\n    WalkFile of {relPath : string, fullPath : string}\n  | WalkEmptyDir of {relPath : string, fullPath : string}\n  | WalkSymlink of {relPath : string, fullPath : string, target : string}",
+     "doc": "One item emitted by `walkDirSorted`.\n\n",
+     "page": "sig/ARCHIVE_FS.md#type-walk_item"
+    },
+    {
+     "kind": "val",
+     "name": "walkDirSorted",
+     "spec": "val walkDirSorted : {\n  rootDir : string,\n  symlinks : symlink_pack_policy,\n  includeEmptyDirs : bool,\n  filter : (string -> bool) option\n} -> walk_item list",
+     "doc": "`walkDirSorted {rootDir, symlinks, includeEmptyDirs, filter}` deterministically walks `rootDir` in sorted lexicographic order.\n\n",
+     "page": "sig/ARCHIVE_FS.md#val-walkdirsorted"
+    }
+   ]
+  },
+  "ARCHIVE_IO": {
+   "doc": "Cross-platform 64-bit random-access byte sources, seekable/streaming byte\nsinks, zero-allocation raw range copying, and crash-atomic file replacement\nshared across Rune archive libraries.\n\n",
+   "page": "sig/ARCHIVE_IO.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "source",
+     "spec": "type source",
+     "doc": "A random-access read-only byte source with known total byte size.\n\n",
+     "page": "sig/ARCHIVE_IO.md#type-source"
+    },
+    {
+     "kind": "type",
+     "name": "sink",
+     "spec": "type sink",
+     "doc": "A sequential byte sink with optional random-access backpatching support.\n\n",
+     "page": "sig/ARCHIVE_IO.md#type-sink"
+    },
+    {
+     "kind": "val",
+     "name": "fromBytes",
+     "spec": "val fromBytes : Word8Vector.vector -> source",
+     "doc": "`fromBytes v` wraps `v` as a zero-copy in-memory random-access source.\n\n**Example** `size (fromBytes (Byte.stringToBytes \"ARJ\")) = IntInf.fromInt 3`\n\n",
+     "page": "sig/ARCHIVE_IO.md#val-frombytes"
+    },
+    {
+     "kind": "val",
+     "name": "fromFile",
+     "spec": "val fromFile : string -> source",
+     "doc": "`fromFile path` opens `path` for 64-bit random-access reading via `BinPrimIO`.\n\n**Raises** `IO.Io` / `OS.SysErr` if `path` cannot be opened or is not seekable.\n\n",
+     "page": "sig/ARCHIVE_IO.md#val-fromfile"
+    },
+    {
+     "kind": "val",
+     "name": "fromReader",
+     "spec": "val fromReader : {\n  size : IntInf.int,\n  readAt : IntInf.int * int -> Word8Vector.vector,\n  close : unit -> unit\n} -> source",
+     "doc": "`fromReader {size, readAt, close}` wraps a custom random-access reader.\n\n",
+     "page": "sig/ARCHIVE_IO.md#val-fromreader"
+    },
+    {
+     "kind": "val",
+     "name": "size",
+     "spec": "val size : source -> IntInf.int",
+     "doc": "`size src` returns the total byte length of `src`.\n\n",
+     "page": "sig/ARCHIVE_IO.md#val-size"
+    },
+    {
+     "kind": "val",
+     "name": "readAt",
+     "spec": "val readAt : source * IntInf.int * int -> Word8Vector.vector",
+     "doc": "`readAt (src, offset, len)` reads up to `len` bytes from `src` starting at `offset`.\n\n**Raises** `Subscript` if `offset < 0` or `len < 0`.\n\n",
+     "page": "sig/ARCHIVE_IO.md#val-readat"
+    },
+    {
+     "kind": "val",
+     "name": "readExact",
+     "spec": "val readExact : source * IntInf.int * int -> Word8Vector.vector",
+     "doc": "`readExact (src, offset, len)` reads exactly `len` bytes starting at `offset`.\n\n**Raises** `IO.Io` if fewer than `len` bytes are available.\n\n",
+     "page": "sig/ARCHIVE_IO.md#val-readexact"
+    },
+    {
+     "kind": "val",
+     "name": "closeSource",
+     "spec": "val closeSource : source -> unit",
+     "doc": "`closeSource src` releases any underlying OS handle (idempotent).\n\n",
+     "page": "sig/ARCHIVE_IO.md#val-closesource"
+    },
+    {
+     "kind": "val",
+     "name": "toBytes",
+     "spec": "val toBytes : unit -> sink * (unit -> Word8Vector.vector)",
+     "doc": "`toBytes ()` allocates an in-memory seekable sink and a finalizer returning the written vector.\n\n**Example** `let val (s, finish) = toBytes () in writeBytes (s, Byte.stringToBytes \"ab\"); patchAt (s, IntInf.fromInt 0, Word8VectorSlice.full (Byte.stringToBytes \"Z\")); Byte.bytesToString (finish ()) end = \"Zb\"`\n\n",
+     "page": "sig/ARCHIVE_IO.md#val-tobytes"
+    },
+    {
+     "kind": "val",
+     "name": "toBytesBounded",
+     "spec": "val toBytesBounded : int -> sink * (unit -> Word8Vector.vector)",
+     "doc": "`toBytesBounded maxBytes` allocates an in-memory seekable sink capped at `maxBytes`.\n\n",
+     "page": "sig/ARCHIVE_IO.md#val-tobytesbounded"
+    },
+    {
+     "kind": "val",
+     "name": "toFile",
+     "spec": "val toFile : string -> sink",
+     "doc": "`toFile path` opens or truncates `path` as a seekable binary file sink.\n\n",
+     "page": "sig/ARCHIVE_IO.md#val-tofile"
+    },
+    {
+     "kind": "val",
+     "name": "toOutstream",
+     "spec": "val toOutstream : BinIO.outstream -> sink",
+     "doc": "`toOutstream out` wraps a sequential (non-seekable) `BinIO.outstream` as a streaming sink.\n\n",
+     "page": "sig/ARCHIVE_IO.md#val-tooutstream"
+    },
+    {
+     "kind": "val",
+     "name": "toWriter",
+     "spec": "val toWriter : {\n  write : Word8VectorSlice.slice -> unit,\n  seekAndWrite : (IntInf.int * Word8VectorSlice.slice -> unit) option,\n  flush : unit -> unit,\n  close : unit -> unit\n} -> sink",
+     "doc": "`toWriter {write, seekAndWrite, flush, close}` wraps a custom byte sink.\n\n",
+     "page": "sig/ARCHIVE_IO.md#val-towriter"
+    },
+    {
+     "kind": "val",
+     "name": "position",
+     "spec": "val position : sink -> IntInf.int",
+     "doc": "`position s` returns the total number of sequential bytes written to `s`.\n\n",
+     "page": "sig/ARCHIVE_IO.md#val-position"
+    },
+    {
+     "kind": "val",
+     "name": "isSeekable",
+     "spec": "val isSeekable : sink -> bool",
+     "doc": "`isSeekable s` is `true` iff `s` supports `patchAt`.\n\n",
+     "page": "sig/ARCHIVE_IO.md#val-isseekable"
+    },
+    {
+     "kind": "val",
+     "name": "writeSlice",
+     "spec": "val writeSlice : sink * Word8VectorSlice.slice -> unit",
+     "doc": "`writeSlice (s, sl)` appends `sl` to `s`.\n\n",
+     "page": "sig/ARCHIVE_IO.md#val-writeslice"
+    },
+    {
+     "kind": "val",
+     "name": "writeBytes",
+     "spec": "val writeBytes : sink * Word8Vector.vector -> unit",
+     "doc": "`writeBytes (s, v)` appends `v` to `s`.\n\n",
+     "page": "sig/ARCHIVE_IO.md#val-writebytes"
+    },
+    {
+     "kind": "val",
+     "name": "patchAt",
+     "spec": "val patchAt : sink * IntInf.int * Word8VectorSlice.slice -> unit",
+     "doc": "`patchAt (s, offset, sl)` overwrites bytes at `offset` on a seekable sink and restores the write cursor.\n\n**Raises** `IO.Io` if `s` is not seekable.\n\n",
+     "page": "sig/ARCHIVE_IO.md#val-patchat"
+    },
+    {
+     "kind": "val",
+     "name": "flushSink",
+     "spec": "val flushSink : sink -> unit",
+     "doc": "`flushSink s` flushes buffered output to the underlying device.\n\n",
+     "page": "sig/ARCHIVE_IO.md#val-flushsink"
+    },
+    {
+     "kind": "val",
+     "name": "closeSink",
+     "spec": "val closeSink : sink -> unit",
+     "doc": "`closeSink s` flushes and closes `s` (idempotent).\n\n",
+     "page": "sig/ARCHIVE_IO.md#val-closesink"
+    },
+    {
+     "kind": "val",
+     "name": "copyRange",
+     "spec": "val copyRange : {src : source, offset : IntInf.int, length : IntInf.int, dst : sink} -> unit",
+     "doc": "`copyRange {src, offset, length, dst}` streams `length` bytes from `src` at `offset` into `dst` in fixed 64 KiB chunks.\n\n",
+     "page": "sig/ARCHIVE_IO.md#val-copyrange"
+    },
+    {
+     "kind": "val",
+     "name": "withAtomicFile",
+     "spec": "val withAtomicFile : string -> (sink -> 'a) -> 'a",
+     "doc": "`withAtomicFile targetPath f` atomically writes `targetPath` via a sibling temporary file.\n\nRuns `f` on a temp sink in `targetPath`'s directory, flushes and closes it,\nand replaces `targetPath` via `OS.FileSys.rename` (removing the temp file on error).\n\n",
+     "page": "sig/ARCHIVE_IO.md#val-withatomicfile"
+    }
+   ]
+  },
+  "ARCHIVE_PATH": {
+   "doc": "Archive member path normalization, Zip-Slip prevention, and relative\nsymlink/hardlink jail verification shared across Rune archive libraries.\n\n",
+   "page": "sig/ARCHIVE_PATH.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "path_issue",
+     "spec": "datatype path_issue =\n    EmptyPath\n  | NulByte\n  | AbsolutePath\n  | DrivePrefix\n  | ParentTraversal\n  | ControlCharacter",
+     "doc": "Path-safety violation reasons detected by `validateSafePath`.\n\n",
+     "page": "sig/ARCHIVE_PATH.md#type-path_issue"
+    },
+    {
+     "kind": "datatype",
+     "name": "path_check",
+     "spec": "datatype path_check =\n    SafePath of string\n  | UnsafePath of path_issue",
+     "doc": "Result of validating and normalizing an archive member path.\n\n",
+     "page": "sig/ARCHIVE_PATH.md#type-path_check"
+    },
+    {
+     "kind": "val",
+     "name": "normalizeSeparators",
+     "spec": "val normalizeSeparators : string -> string",
+     "doc": "`normalizeSeparators s` converts all MS-DOS `\\` separators in `s` to `/`.\n\n**Example** `normalizeSeparators \"a\\\\b\\\\c.txt\" = \"a/b/c.txt\"`\n\n",
+     "page": "sig/ARCHIVE_PATH.md#val-normalizeseparators"
+    },
+    {
+     "kind": "val",
+     "name": "validateSafePath",
+     "spec": "val validateSafePath : string -> path_check",
+     "doc": "`validateSafePath name` normalizes `\\` to `/`, strips redundant `.` segments, and rejects Zip-Slip / absolute / drive / NUL / control paths.\n\n**Example** `validateSafePath \"a/b/c.txt\" = SafePath \"a/b/c.txt\" andalso validateSafePath \"../etc/passwd\" = UnsafePath ParentTraversal`\n\n",
+     "page": "sig/ARCHIVE_PATH.md#val-validatesafepath"
+    },
+    {
+     "kind": "val",
+     "name": "isSafeRelativeSymlinkTarget",
+     "spec": "val isSafeRelativeSymlinkTarget : {entryPath : string, linkTarget : string} -> bool",
+     "doc": "`isSafeRelativeSymlinkTarget {entryPath, linkTarget}` verifies that resolving `linkTarget` relative to `entryPath` stays strictly inside the archive root.\n\n**Example** `isSafeRelativeSymlinkTarget {entryPath = \"a/b/link\", linkTarget = \"../c.txt\"} andalso not (isSafeRelativeSymlinkTarget {entryPath = \"a/link\", linkTarget = \"../../etc/passwd\"})`\n\n",
+     "page": "sig/ARCHIVE_PATH.md#val-issaferelativesymlinktarget"
+    },
+    {
+     "kind": "val",
+     "name": "splitSegments",
+     "spec": "val splitSegments : string -> string list",
+     "doc": "`splitSegments cleanPath` splits a normalized path into non-empty path segments.\n\n**Example** `splitSegments \"a/b/c.txt\" = [\"a\", \"b\", \"c.txt\"]`\n\n",
+     "page": "sig/ARCHIVE_PATH.md#val-splitsegments"
+    },
+    {
+     "kind": "val",
+     "name": "filespecPosition",
+     "spec": "val filespecPosition : string -> int",
+     "doc": "`filespecPosition path` returns the 0-based byte offset of the filename component following the last `/` or `\\` (used by ARJ header `entry_pos`).\n\n**Example** `filespecPosition \"dir/sub/file.txt\" = 8 andalso filespecPosition \"file.txt\" = 0`\n\n",
+     "page": "sig/ARCHIVE_PATH.md#val-filespecposition"
+    }
+   ]
+  },
+  "ARCHIVE_TIME": {
+   "doc": "Archive timestamp codecs bridging MS-DOS 16/32-bit timestamps, Windows\nNTFS 100-ns FILETIME ticks, and unsigned 32-bit Unix epoch seconds directly\nto `lib/calendar`.\n\n",
+   "page": "sig/ARCHIVE_TIME.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "dosEpoch",
+     "spec": "val dosEpoch : DateTime.plain",
+     "doc": "MS-DOS epoch `1980-01-01 00:00:00`.\n\n",
+     "page": "sig/ARCHIVE_TIME.md#val-dosepoch"
+    },
+    {
+     "kind": "val",
+     "name": "decodeDosDateTime",
+     "spec": "val decodeDosDateTime : {dosDate : int, dosTime : int} -> DateTime.plain",
+     "doc": "`decodeDosDateTime {dosDate, dosTime}` decodes MS-DOS 16-bit date and time to `DateTime.plain` (clamping invalid calendar fields safely).\n\n",
+     "page": "sig/ARCHIVE_TIME.md#val-decodedosdatetime"
+    },
+    {
+     "kind": "val",
+     "name": "encodeDosDateTime",
+     "spec": "val encodeDosDateTime : DateTime.plain -> {dosDate : int, dosTime : int}",
+     "doc": "`encodeDosDateTime plain` packs `plain` into `{dosDate, dosTime}`, clamping to `1980-01-01 00:00:00 .. 2107-12-31 23:59:58`.\n\n**Example** `decodeDosDateTime (encodeDosDateTime dosEpoch) = dosEpoch`\n\n",
+     "page": "sig/ARCHIVE_TIME.md#val-encodedosdatetime"
+    },
+    {
+     "kind": "val",
+     "name": "decodeDosPacked32",
+     "spec": "val decodeDosPacked32 : Word32.word -> DateTime.plain option",
+     "doc": "`decodeDosPacked32 w` unpacks an ARJ/DOS 32-bit timestamp `(dosDate << 16) | dosTime` (returning `NONE` when `w = 0w0`).\n\n",
+     "page": "sig/ARCHIVE_TIME.md#val-decodedospacked32"
+    },
+    {
+     "kind": "val",
+     "name": "encodeDosPacked32",
+     "spec": "val encodeDosPacked32 : DateTime.plain -> Word32.word",
+     "doc": "`encodeDosPacked32 plain` packs `plain` into a 32-bit ARJ/DOS timestamp `(dosDate << 16) | dosTime`.\n\n**Example** `decodeDosPacked32 (encodeDosPacked32 dosEpoch) = SOME dosEpoch`\n\n",
+     "page": "sig/ARCHIVE_TIME.md#val-encodedospacked32"
+    },
+    {
+     "kind": "val",
+     "name": "ntfsTicksToInstant",
+     "spec": "val ntfsTicksToInstant : IntInf.int -> DateTime.instant",
+     "doc": "`ntfsTicksToInstant ticks` converts Windows FILETIME 100-ns ticks since `1601-01-01T00:00:00Z` to `DateTime.instant`.\n\n",
+     "page": "sig/ARCHIVE_TIME.md#val-ntfstickstoinstant"
+    },
+    {
+     "kind": "val",
+     "name": "instantToNtfsTicks",
+     "spec": "val instantToNtfsTicks : DateTime.instant -> IntInf.int",
+     "doc": "`instantToNtfsTicks inst` converts `DateTime.instant` to Windows FILETIME 100-ns ticks.\n\n**Example** `ntfsTicksToInstant (instantToNtfsTicks DateTime.unixEpochInstant) = DateTime.unixEpochInstant`\n\n",
+     "page": "sig/ARCHIVE_TIME.md#val-instanttontfsticks"
+    },
+    {
+     "kind": "val",
+     "name": "unixU32ToInstant",
+     "spec": "val unixU32ToInstant : Word32.word -> DateTime.instant option",
+     "doc": "`unixU32ToInstant w` converts an unsigned 32-bit Unix epoch second value (`0..4294967295`, `1970..2106`) to `DateTime.instant` (returning `NONE` for `0w0`).\n\n",
+     "page": "sig/ARCHIVE_TIME.md#val-unixu32toinstant"
+    },
+    {
+     "kind": "val",
+     "name": "instantToUnixU32",
+     "spec": "val instantToUnixU32 : DateTime.instant -> Word32.word",
+     "doc": "`instantToUnixU32 inst` converts `DateTime.instant` to unsigned 32-bit Unix epoch seconds (clamped to `0..0xFFFFFFFF`).\n\n**Example** `unixU32ToInstant (instantToUnixU32 (DateTime.instantFromEpochSeconds (IntInf.fromInt 1234567890, 0))) = SOME (DateTime.instantFromEpochSeconds (IntInf.fromInt 1234567890, 0))`\n\n",
+     "page": "sig/ARCHIVE_TIME.md#val-instanttounixu32"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "ArchiveFs": "ARCHIVE_FS",
+  "ArchiveIo": "ARCHIVE_IO",
+  "ArchivePath": "ARCHIVE_PATH",
+  "ArchiveTime": "ARCHIVE_TIME"
+ }
+}

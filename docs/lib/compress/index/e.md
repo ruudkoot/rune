@@ -5,6 +5,7 @@
 - `encode` (val): [CCITT](../sig/CCITT.md#val-encode)
 - `encode_options` (type): [LZMA](../sig/LZMA.md#type-encode_options), [ZSTD](../sig/ZSTD.md#type-encode_options)
 - `encodePropsByte` (val): [LZMA](../sig/LZMA.md#val-encodepropsbyte)
+- `extendedWindowSize` (val): [ARJ_LZ](../sig/ARJ_LZ.md#val-extendedwindowsize)
 
 ---
 

@@ -2,7 +2,6 @@
 
 [Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [h](h.md) [i](i.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [r](r.md) **s** [t](t.md) [u](u.md) [v](v.md) [w](w.md) [z](z.md)
 
-- `SafePath` (con): [ZIP_FORMAT](../sig/ZIP_FORMAT.md#con-safepath)
 - `saltLength` (val): [ZIP_CRYPTO](../sig/ZIP_CRYPTO.md#val-saltlength)
 - `setArchiveComment` (val): [ZIP_EDITOR](../sig/ZIP_EDITOR.md#val-setarchivecomment)
 - `setMetadata` (val): [ZIP_EDITOR](../sig/ZIP_EDITOR.md#val-setmetadata)
@@ -10,12 +9,8 @@
 - `setPrefix` (val): [ZIP_EDITOR](../sig/ZIP_EDITOR.md#val-setprefix)
 - `SeverityError` (con): [ZIP](../sig/ZIP.md#con-severityerror)
 - `SeverityWarning` (con): [ZIP](../sig/ZIP.md#con-severitywarning)
-- `sink` (type): [ZIP_SOURCE](../sig/ZIP_SOURCE.md#type-sink)
-- `size` (val): [ZIP_SOURCE](../sig/ZIP_SOURCE.md#val-size)
 - `SizeMismatch` (con): [ZIP](../sig/ZIP.md#con-sizemismatch)
 - `skipEntry` (val): [ZIP_STREAM](../sig/ZIP_STREAM.md#val-skipentry)
-- `SkipExisting` (con): [ZIP_FS](../sig/ZIP_FS.md#con-skipexisting)
-- `source` (type): [ZIP_SOURCE](../sig/ZIP_SOURCE.md#type-source)
 - `Store` (con): [ZIP_FORMAT](../sig/ZIP_FORMAT.md#con-store)
 - `stream_decoder` (type): [ZIP](../sig/ZIP.md#type-stream_decoder)
 - `stream_encoder` (type): [ZIP](../sig/ZIP.md#type-stream_encoder)
@@ -29,9 +24,6 @@
 - `Symlink` (con): [ZIP_FORMAT](../sig/ZIP_FORMAT.md#con-symlink)
 - `symlink_extract_policy` (type): [ZIP_FS](../sig/ZIP_FS.md#type-symlink_extract_policy)
 - `symlink_pack_policy` (type): [ZIP_FS](../sig/ZIP_FS.md#type-symlink_pack_policy)
-- `SymlinkExtractSafe` (con): [ZIP_FS](../sig/ZIP_FS.md#con-symlinkextractsafe)
-- `SymlinkIgnore` (con): [ZIP_FS](../sig/ZIP_FS.md#con-symlinkignore)
-- `SymlinkReject` (con): [ZIP_FS](../sig/ZIP_FS.md#con-symlinkreject)
 
 ---
 

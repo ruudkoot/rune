@@ -1,12 +1,9 @@
-(* Cross-platform 64-bit random-access byte sources and seekable/streaming
-   byte sinks for `lib/zip`.
-
-   Supports in-memory `Word8Vector.vector`, standard Basis `BinPrimIO` disk
-   files (portable across Linux, macOS, and Windows), and caller-supplied
-   custom readers and writers.
+(* Cross-platform 64-bit random-access byte sources, seekable/streaming byte
+   sinks, zero-allocation raw range copying, and crash-atomic file replacement
+   shared across Rune archive libraries.
 
    Area: Compression *)
-signature ZIP_SOURCE =
+signature ARCHIVE_IO =
 sig
   (* A random-access read-only byte source with known total byte size. *)
   type source
@@ -16,7 +13,7 @@ sig
 
   (* `fromBytes v` wraps `v` as a zero-copy in-memory random-access source.
 
-     Example: `size (fromBytes (Byte.stringToBytes "PK")) = IntInf.fromInt 2` *)
+     Example: `size (fromBytes (Byte.stringToBytes "ARJ")) = IntInf.fromInt 3` *)
   val fromBytes : Word8Vector.vector -> source
 
   (* `fromFile path` opens `path` for 64-bit random-access reading via `BinPrimIO`.
@@ -24,10 +21,7 @@ sig
      Raises: `IO.Io` / `OS.SysErr` if `path` cannot be opened or is not seekable. *)
   val fromFile : string -> source
 
-  (* `fromReader {size, readAt, close}` wraps a custom random-access reader.
-
-     `readAt (offset, len)` must return up to `len` bytes starting at `offset`
-     (a shorter vector indicates EOF). *)
+  (* `fromReader {size, readAt, close}` wraps a custom random-access reader. *)
   val fromReader : {
     size : IntInf.int,
     readAt : IntInf.int * int -> Word8Vector.vector,
@@ -61,9 +55,7 @@ sig
   (* `toFile path` opens or truncates `path` as a seekable binary file sink. *)
   val toFile : string -> sink
 
-  (* `toOutstream out` wraps a sequential (non-seekable) `BinIO.outstream` as a streaming sink.
-
-     Does not close `out` when `closeSink` is called. *)
+  (* `toOutstream out` wraps a sequential (non-seekable) `BinIO.outstream` as a streaming sink. *)
   val toOutstream : BinIO.outstream -> sink
 
   (* `toWriter {write, seekAndWrite, flush, close}` wraps a custom byte sink. *)
@@ -96,4 +88,13 @@ sig
 
   (* `closeSink s` flushes and closes `s` (idempotent). *)
   val closeSink : sink -> unit
+
+  (* `copyRange {src, offset, length, dst}` streams `length` bytes from `src` at `offset` into `dst` in fixed 64 KiB chunks. *)
+  val copyRange : {src : source, offset : IntInf.int, length : IntInf.int, dst : sink} -> unit
+
+  (* `withAtomicFile targetPath f` atomically writes `targetPath` via a sibling temporary file.
+
+     Runs `f` on a temp sink in `targetPath`'s directory, flushes and closes it,
+     and replaces `targetPath` via `OS.FileSys.rename` (removing the temp file on error). *)
+  val withAtomicFile : string -> (sink -> 'a) -> 'a
 end

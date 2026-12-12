@@ -8,7 +8,7 @@
      "kind": "type",
      "name": "archive",
      "spec": "type archive",
-     "doc": "An open random-access ZIP archive backed by `ZipSource.source`.\n\n",
+     "doc": "An open random-access ZIP archive backed by `ArchiveIo.source`.\n\n",
      "page": "sig/ZIP.md#type-archive"
     },
     {
@@ -196,7 +196,7 @@
     {
      "kind": "val",
      "name": "openSource",
-     "spec": "val openSource : read_options -> ZipSource.source -> archive",
+     "spec": "val openSource : read_options -> ArchiveIo.source -> archive",
      "doc": "`openSource opts src` opens a ZIP archive backed by `src` under `opts`.\n\n",
      "page": "sig/ZIP.md#val-opensource"
     },
@@ -204,7 +204,7 @@
      "kind": "val",
      "name": "close",
      "spec": "val close : archive -> unit",
-     "doc": "`close arch` closes the underlying `ZipSource.source` of `arch` (idempotent).\n\n",
+     "doc": "`close arch` closes the underlying `ArchiveIo.source` of `arch` (idempotent).\n\n",
      "page": "sig/ZIP.md#val-close"
     },
     {
@@ -739,14 +739,14 @@
     {
      "kind": "datatype",
      "name": "path_issue",
-     "spec": "datatype path_issue =\n    EmptyPath\n  | NulByte\n  | AbsolutePath\n  | DrivePrefix\n  | ParentTraversal\n  | ControlCharacter",
-     "doc": "Path-safety violation reasons detected by `validateSafePath`.\n\n",
+     "spec": "datatype path_issue = datatype ArchivePath.path_issue",
+     "doc": "Path-safety violation reasons shared with `ArchivePath`.\n\n",
      "page": "sig/ZIP_FORMAT.md#type-path_issue"
     },
     {
      "kind": "datatype",
      "name": "path_check",
-     "spec": "datatype path_check =\n    SafePath of string\n  | UnsafePath of path_issue",
+     "spec": "datatype path_check = datatype ArchivePath.path_check",
      "doc": "Result of validating and normalizing an archive member path.\n\n",
      "page": "sig/ZIP_FORMAT.md#type-path_check"
     },
@@ -885,22 +885,22 @@
     {
      "kind": "datatype",
      "name": "overwrite_policy",
-     "spec": "datatype overwrite_policy =\n    FailIfExists\n  | Overwrite\n  | SkipExisting",
-     "doc": "Policy when an extraction target path already exists on disk.\n\n",
+     "spec": "datatype overwrite_policy = datatype ArchiveFs.overwrite_policy",
+     "doc": "Policy when an extraction target path already exists on disk (shared with `ArchiveFs`).\n\n",
      "page": "sig/ZIP_FS.md#type-overwrite_policy"
     },
     {
      "kind": "datatype",
      "name": "symlink_extract_policy",
-     "spec": "datatype symlink_extract_policy =\n    SymlinkReject\n  | SymlinkIgnore\n  | SymlinkExtractSafe",
-     "doc": "Policy for symbolic links encountered during extraction.\n\n",
+     "spec": "datatype symlink_extract_policy = datatype ArchiveFs.symlink_extract_policy",
+     "doc": "Policy for symbolic links encountered during extraction (shared with `ArchiveFs`).\n\n",
      "page": "sig/ZIP_FS.md#type-symlink_extract_policy"
     },
     {
      "kind": "datatype",
      "name": "symlink_pack_policy",
-     "spec": "datatype symlink_pack_policy =\n    PackFollow\n  | PackStoreLink\n  | PackSkip",
-     "doc": "Policy for symbolic links encountered during directory packing.\n\n",
+     "spec": "datatype symlink_pack_policy = datatype ArchiveFs.symlink_pack_policy",
+     "doc": "Policy for symbolic links encountered during directory packing (shared with `ArchiveFs`).\n\n",
      "page": "sig/ZIP_FS.md#type-symlink_pack_policy"
     },
     {
@@ -920,8 +920,8 @@
     {
      "kind": "type",
      "name": "extract_report",
-     "spec": "type extract_report = {\n  filesExtracted : int,\n  dirsCreated : int,\n  symlinksCreated : int,\n  entriesSkipped : int,\n  bytesWritten : IntInf.int\n}",
-     "doc": "Summary returned by `extractToDir`.\n\n",
+     "spec": "type extract_report = ArchiveFs.extract_report",
+     "doc": "Summary returned by `extractToDir` (shared with `ArchiveFs`).\n\n",
      "page": "sig/ZIP_FS.md#type-extract_report"
     },
     {
@@ -965,159 +965,6 @@
      "spec": "val packPaths : pack_options -> {items : (string * string) list, outZipPath : string} -> unit",
      "doc": "`packPaths opts {items, outZipPath}` packs explicit `(archiveName, diskPath)` pairs into `outZipPath`.\n\n",
      "page": "sig/ZIP_FS.md#val-packpaths"
-    }
-   ]
-  },
-  "ZIP_SOURCE": {
-   "doc": "Cross-platform 64-bit random-access byte sources and seekable/streaming\nbyte sinks for `lib/zip`.\n\nSupports in-memory `Word8Vector.vector`, standard Basis `BinPrimIO` disk\nfiles (portable across Linux, macOS, and Windows), and caller-supplied\ncustom readers and writers.\n\n",
-   "page": "sig/ZIP_SOURCE.md",
-   "members": [
-    {
-     "kind": "type",
-     "name": "source",
-     "spec": "type source",
-     "doc": "A random-access read-only byte source with known total byte size.\n\n",
-     "page": "sig/ZIP_SOURCE.md#type-source"
-    },
-    {
-     "kind": "type",
-     "name": "sink",
-     "spec": "type sink",
-     "doc": "A sequential byte sink with optional random-access backpatching support.\n\n",
-     "page": "sig/ZIP_SOURCE.md#type-sink"
-    },
-    {
-     "kind": "val",
-     "name": "fromBytes",
-     "spec": "val fromBytes : Word8Vector.vector -> source",
-     "doc": "`fromBytes v` wraps `v` as a zero-copy in-memory random-access source.\n\n**Example** `size (fromBytes (Byte.stringToBytes \"PK\")) = IntInf.fromInt 2`\n\n",
-     "page": "sig/ZIP_SOURCE.md#val-frombytes"
-    },
-    {
-     "kind": "val",
-     "name": "fromFile",
-     "spec": "val fromFile : string -> source",
-     "doc": "`fromFile path` opens `path` for 64-bit random-access reading via `BinPrimIO`.\n\n**Raises** `IO.Io` / `OS.SysErr` if `path` cannot be opened or is not seekable.\n\n",
-     "page": "sig/ZIP_SOURCE.md#val-fromfile"
-    },
-    {
-     "kind": "val",
-     "name": "fromReader",
-     "spec": "val fromReader : {\n  size : IntInf.int,\n  readAt : IntInf.int * int -> Word8Vector.vector,\n  close : unit -> unit\n} -> source",
-     "doc": "`fromReader {size, readAt, close}` wraps a custom random-access reader.\n\n`readAt (offset, len)` must return up to `len` bytes starting at `offset`\n(a shorter vector indicates EOF).\n\n",
-     "page": "sig/ZIP_SOURCE.md#val-fromreader"
-    },
-    {
-     "kind": "val",
-     "name": "size",
-     "spec": "val size : source -> IntInf.int",
-     "doc": "`size src` returns the total byte length of `src`.\n\n",
-     "page": "sig/ZIP_SOURCE.md#val-size"
-    },
-    {
-     "kind": "val",
-     "name": "readAt",
-     "spec": "val readAt : source * IntInf.int * int -> Word8Vector.vector",
-     "doc": "`readAt (src, offset, len)` reads up to `len` bytes from `src` starting at `offset`.\n\n**Raises** `Subscript` if `offset < 0` or `len < 0`.\n\n",
-     "page": "sig/ZIP_SOURCE.md#val-readat"
-    },
-    {
-     "kind": "val",
-     "name": "readExact",
-     "spec": "val readExact : source * IntInf.int * int -> Word8Vector.vector",
-     "doc": "`readExact (src, offset, len)` reads exactly `len` bytes starting at `offset`.\n\n**Raises** `IO.Io` if fewer than `len` bytes are available.\n\n",
-     "page": "sig/ZIP_SOURCE.md#val-readexact"
-    },
-    {
-     "kind": "val",
-     "name": "closeSource",
-     "spec": "val closeSource : source -> unit",
-     "doc": "`closeSource src` releases any underlying OS handle (idempotent).\n\n",
-     "page": "sig/ZIP_SOURCE.md#val-closesource"
-    },
-    {
-     "kind": "val",
-     "name": "toBytes",
-     "spec": "val toBytes : unit -> sink * (unit -> Word8Vector.vector)",
-     "doc": "`toBytes ()` allocates an in-memory seekable sink and a finalizer returning the written vector.\n\n**Example** `let val (s, finish) = toBytes () in writeBytes (s, Byte.stringToBytes \"ab\"); patchAt (s, IntInf.fromInt 0, Word8VectorSlice.full (Byte.stringToBytes \"Z\")); Byte.bytesToString (finish ()) end = \"Zb\"`\n\n",
-     "page": "sig/ZIP_SOURCE.md#val-tobytes"
-    },
-    {
-     "kind": "val",
-     "name": "toBytesBounded",
-     "spec": "val toBytesBounded : int -> sink * (unit -> Word8Vector.vector)",
-     "doc": "`toBytesBounded maxBytes` allocates an in-memory seekable sink capped at `maxBytes`.\n\n",
-     "page": "sig/ZIP_SOURCE.md#val-tobytesbounded"
-    },
-    {
-     "kind": "val",
-     "name": "toFile",
-     "spec": "val toFile : string -> sink",
-     "doc": "`toFile path` opens or truncates `path` as a seekable binary file sink.\n\n",
-     "page": "sig/ZIP_SOURCE.md#val-tofile"
-    },
-    {
-     "kind": "val",
-     "name": "toOutstream",
-     "spec": "val toOutstream : BinIO.outstream -> sink",
-     "doc": "`toOutstream out` wraps a sequential (non-seekable) `BinIO.outstream` as a streaming sink.\n\nDoes not close `out` when `closeSink` is called.\n\n",
-     "page": "sig/ZIP_SOURCE.md#val-tooutstream"
-    },
-    {
-     "kind": "val",
-     "name": "toWriter",
-     "spec": "val toWriter : {\n  write : Word8VectorSlice.slice -> unit,\n  seekAndWrite : (IntInf.int * Word8VectorSlice.slice -> unit) option,\n  flush : unit -> unit,\n  close : unit -> unit\n} -> sink",
-     "doc": "`toWriter {write, seekAndWrite, flush, close}` wraps a custom byte sink.\n\n",
-     "page": "sig/ZIP_SOURCE.md#val-towriter"
-    },
-    {
-     "kind": "val",
-     "name": "position",
-     "spec": "val position : sink -> IntInf.int",
-     "doc": "`position s` returns the total number of sequential bytes written to `s`.\n\n",
-     "page": "sig/ZIP_SOURCE.md#val-position"
-    },
-    {
-     "kind": "val",
-     "name": "isSeekable",
-     "spec": "val isSeekable : sink -> bool",
-     "doc": "`isSeekable s` is `true` iff `s` supports `patchAt`.\n\n",
-     "page": "sig/ZIP_SOURCE.md#val-isseekable"
-    },
-    {
-     "kind": "val",
-     "name": "writeSlice",
-     "spec": "val writeSlice : sink * Word8VectorSlice.slice -> unit",
-     "doc": "`writeSlice (s, sl)` appends `sl` to `s`.\n\n",
-     "page": "sig/ZIP_SOURCE.md#val-writeslice"
-    },
-    {
-     "kind": "val",
-     "name": "writeBytes",
-     "spec": "val writeBytes : sink * Word8Vector.vector -> unit",
-     "doc": "`writeBytes (s, v)` appends `v` to `s`.\n\n",
-     "page": "sig/ZIP_SOURCE.md#val-writebytes"
-    },
-    {
-     "kind": "val",
-     "name": "patchAt",
-     "spec": "val patchAt : sink * IntInf.int * Word8VectorSlice.slice -> unit",
-     "doc": "`patchAt (s, offset, sl)` overwrites bytes at `offset` on a seekable sink and restores the write cursor.\n\n**Raises** `IO.Io` if `s` is not seekable.\n\n",
-     "page": "sig/ZIP_SOURCE.md#val-patchat"
-    },
-    {
-     "kind": "val",
-     "name": "flushSink",
-     "spec": "val flushSink : sink -> unit",
-     "doc": "`flushSink s` flushes buffered output to the underlying device.\n\n",
-     "page": "sig/ZIP_SOURCE.md#val-flushsink"
-    },
-    {
-     "kind": "val",
-     "name": "closeSink",
-     "spec": "val closeSink : sink -> unit",
-     "doc": "`closeSink s` flushes and closes `s` (idempotent).\n\n",
-     "page": "sig/ZIP_SOURCE.md#val-closesink"
     }
    ]
   },
@@ -1170,7 +1017,7 @@
     {
      "kind": "val",
      "name": "newWriter",
-     "spec": "val newWriter : Zip.write_options -> ZipSource.sink -> writer",
+     "spec": "val newWriter : Zip.write_options -> ArchiveIo.sink -> writer",
      "doc": "`newWriter opts sink` creates a streaming ZIP archive writer writing to `sink`.\n\n",
      "page": "sig/ZIP_STREAM.md#val-newwriter"
     },
@@ -1330,7 +1177,6 @@
   "ZipEditor": "ZIP_EDITOR",
   "ZipFormat": "ZIP_FORMAT",
   "ZipFs": "ZIP_FS",
-  "ZipSource": "ZIP_SOURCE",
   "ZipStream": "ZIP_STREAM"
  }
 }

@@ -5,8 +5,7 @@
 From the **Raises** paragraphs of the documented entries.
 
 - `CryptoError`: [`newTraditionalDecryptor`](sig/ZIP_CRYPTO.md#val-newtraditionaldecryptor) of ZIP_CRYPTO, [`newAesDecryptor`](sig/ZIP_CRYPTO.md#val-newaesdecryptor) of ZIP_CRYPTO, [`verifyAuthTag`](sig/ZIP_CRYPTO.md#val-verifyauthtag) of ZIP_CRYPTO
-- `IO.Io`: [`fromFile`](sig/ZIP_SOURCE.md#val-fromfile) of ZIP_SOURCE, [`readExact`](sig/ZIP_SOURCE.md#val-readexact) of ZIP_SOURCE, [`patchAt`](sig/ZIP_SOURCE.md#val-patchat) of ZIP_SOURCE
-- `Subscript`: [`entryAt`](sig/ZIP.md#val-entryat) of ZIP, [`readAt`](sig/ZIP_SOURCE.md#val-readat) of ZIP_SOURCE
+- `Subscript`: [`entryAt`](sig/ZIP.md#val-entryat) of ZIP
 
 ---
 

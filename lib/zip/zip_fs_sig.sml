@@ -6,23 +6,14 @@
    Area: Compression *)
 signature ZIP_FS =
 sig
-  (* Policy when an extraction target path already exists on disk. *)
-  datatype overwrite_policy =
-      FailIfExists
-    | Overwrite
-    | SkipExisting
+  (* Policy when an extraction target path already exists on disk (shared with `ArchiveFs`). *)
+  datatype overwrite_policy = datatype ArchiveFs.overwrite_policy
 
-  (* Policy for symbolic links encountered during extraction. *)
-  datatype symlink_extract_policy =
-      SymlinkReject
-    | SymlinkIgnore
-    | SymlinkExtractSafe
+  (* Policy for symbolic links encountered during extraction (shared with `ArchiveFs`). *)
+  datatype symlink_extract_policy = datatype ArchiveFs.symlink_extract_policy
 
-  (* Policy for symbolic links encountered during directory packing. *)
-  datatype symlink_pack_policy =
-      PackFollow
-    | PackStoreLink
-    | PackSkip
+  (* Policy for symbolic links encountered during directory packing (shared with `ArchiveFs`). *)
+  datatype symlink_pack_policy = datatype ArchiveFs.symlink_pack_policy
 
   (* Options for extracting an archive to a directory. *)
   type extract_options = {
@@ -39,14 +30,8 @@ sig
   (* Safe default extraction options: `FailIfExists`, `SymlinkReject`, timestamps restored, special mode bits stripped. *)
   val defaultExtractOptions : extract_options
 
-  (* Summary returned by `extractToDir`. *)
-  type extract_report = {
-    filesExtracted : int,
-    dirsCreated : int,
-    symlinksCreated : int,
-    entriesSkipped : int,
-    bytesWritten : IntInf.int
-  }
+  (* Summary returned by `extractToDir` (shared with `ArchiveFs`). *)
+  type extract_report = ArchiveFs.extract_report
 
   (* Options for recursively packing a directory into a ZIP archive. *)
   type pack_options = {

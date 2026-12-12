@@ -3,8 +3,8 @@
 <!-- Area: Compression -->
 
 Pure Standard ML compression, checksum, facsimile, and row-predictor codecs
-for DEFLATE, Deflate64, ZLIB, GZIP, BZip2, LZMA, Zstandard, TIFF, and PDF
-streams.
+for DEFLATE, Deflate64, ZLIB, GZIP, BZip2, LZMA, Zstandard, ARJ Methods 1-4,
+TIFF, and PDF streams.
 
 The library provides `Crc32` (incremental, slice, and GF(2) `combine`) and
 `Adler32` checksums, raw `Deflate` (`Store`, `Fast`, `Default`, `Best`) and
@@ -16,7 +16,9 @@ Deflate64 Method 9 decoding) with bounded output against decompression bombs,
 Transform, `Lzma` (raw LZMA1, standalone `.lzma`, and ZIP Method 14) with
 pre-allocation dictionary caps, `Zstd` (RFC 8878 `.zst` and ZIP Method 93)
 with FSE/tANS, canonical Huffman literals, repeat offsets, and XXH64 content
-checksums, `PackBits` run-length encoding for TIFF and PDF RunLengthDecode,
+checksums, `ArjLz` (ARJ Methods 1-3 LH6/LH7-family LZSS with block-adaptive
+3-tree MSB-first canonical Huffman and ARJ Method 4 fast LZSS) with constant-
+memory streaming and bomb guards, `PackBits` run-length encoding for TIFF and PDF RunLengthDecode,
 `Lzw` MSB-first 9..12-bit variable-width streams with configurable
 `earlyChange`, `Ccitt` ITU-T T.4 (Group 3 1D/2D and Modified Huffman) and T.6
 (Group 4 MMR) bilevel facsimile coding, and `Predictor` row differencing for

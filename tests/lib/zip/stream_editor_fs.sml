@@ -1,4 +1,4 @@
-(* libraries: test/unit binary calendar compress *)
+(* libraries: test/unit binary calendar compress archive *)
 (* ZipStream, ZipEditor & ZipFs: streaming write/read with Data Descriptors
    (all methods, 1-byte chunk pull), surgical lossless raw-copy updating
    (preserving unknown compression method 77 byte-for-byte), commitAtomic,
@@ -14,7 +14,7 @@ struct
       val tmp = OS.FileSys.tmpName ()
       val out = BinIO.openOut tmp
       (* Non-seekable outstream forces Data Descriptors (bit 3)! *)
-      val w = ZipStream.newWriter Zip.defaultWriteOptions (ZipSource.toOutstream out)
+      val w = ZipStream.newWriter Zip.defaultWriteOptions (ArchiveIo.toOutstream out)
       val big = Byte.stringToBytes (repeatStr (120, "streamed data descriptor payload! "))
       fun addM (nm, m) =
         let

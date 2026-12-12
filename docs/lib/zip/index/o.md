@@ -12,7 +12,6 @@
 - `OtherOs` (con): [ZIP_FORMAT](../sig/ZIP_FORMAT.md#con-otheros)
 - `OutputLimitExceeded` (con): [ZIP](../sig/ZIP.md#con-outputlimitexceeded)
 - `OverlappingEntries` (con): [ZIP](../sig/ZIP.md#con-overlappingentries)
-- `Overwrite` (con): [ZIP_FS](../sig/ZIP_FS.md#con-overwrite)
 - `overwrite_policy` (type): [ZIP_FS](../sig/ZIP_FS.md#type-overwrite_policy)
 
 ---

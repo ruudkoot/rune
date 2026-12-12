@@ -5,7 +5,7 @@
 - `Unix` (con): [ZIP_FORMAT](../sig/ZIP_FORMAT.md#con-unix)
 - `unixMode` (val): [ZIP_FORMAT](../sig/ZIP_FORMAT.md#val-unixmode)
 - `UnknownMethod` (con): [ZIP_FORMAT](../sig/ZIP_FORMAT.md#con-unknownmethod)
-- `UnsafePath` (con): [ZIP](../sig/ZIP.md#con-unsafepath), [ZIP_FORMAT](../sig/ZIP_FORMAT.md#con-unsafepath)
+- `UnsafePath` (con): [ZIP](../sig/ZIP.md#con-unsafepath)
 - `UnsupportedEncryption` (con): [ZIP](../sig/ZIP.md#con-unsupportedencryption)
 - `UnsupportedMethod` (con): [ZIP](../sig/ZIP.md#con-unsupportedmethod)
 - `UpdateMetaRaw` (con): [ZIP_EDITOR](../sig/ZIP_EDITOR.md#con-updatemetaraw)

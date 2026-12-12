@@ -19,7 +19,6 @@ the signature names and no others.
 | [`ZipEditor`](str/ZipEditor.md) | :> | [`ZIP_EDITOR`](sig/ZIP_EDITOR.md) |  |  | [lib/zip/zip\_editor.sml](../../../lib/zip/zip_editor.sml) |
 | [`ZipFormat`](str/ZipFormat.md) | :> | [`ZIP_FORMAT`](sig/ZIP_FORMAT.md) |  |  | [lib/zip/zip\_format.sml](../../../lib/zip/zip_format.sml) |
 | [`ZipFs`](str/ZipFs.md) | :> | [`ZIP_FS`](sig/ZIP_FS.md) |  |  | [lib/zip/zip\_fs.sml](../../../lib/zip/zip_fs.sml) |
-| [`ZipSource`](str/ZipSource.md) | :> | [`ZIP_SOURCE`](sig/ZIP_SOURCE.md) |  |  | [lib/zip/zip\_source.sml](../../../lib/zip/zip_source.sml) |
 | [`ZipStream`](str/ZipStream.md) | :> | [`ZIP_STREAM`](sig/ZIP_STREAM.md) |  |  | [lib/zip/zip\_stream.sml](../../../lib/zip/zip_stream.sml) |
 
 ---

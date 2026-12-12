@@ -98,7 +98,7 @@ struct
 
   type writer = {
     opts : Zip.write_options,
-    sink : ZipSource.sink,
+    sink : ArchiveIo.sink,
     baseOff : IntInf.int,
     rng : Random.gen ref,
     cdBuf : ByteBuf.t,
@@ -134,13 +134,13 @@ struct
     closed : bool ref
   }
 
-  fun newWriter (opts : Zip.write_options) (sink : ZipSource.sink) : writer =
+  fun newWriter (opts : Zip.write_options) (sink : ArchiveIo.sink) : writer =
     let
       val () =
         if Word8Vector.length (#prefix opts) > 0 then
-          ZipSource.writeBytes (sink, #prefix opts)
+          ArchiveIo.writeBytes (sink, #prefix opts)
         else ()
-      val baseOff = ZipSource.position sink
+      val baseOff = ArchiveIo.position sink
     in
       {opts = opts,
        sink = sink,
@@ -154,11 +154,11 @@ struct
     end
 
   fun writeToFile opts path =
-    newWriter opts (ZipSource.toFile path
+    newWriter opts (ArchiveIo.toFile path
       handle ex => fail (Zip.IoError, NONE, NONE, exnMessage ex))
 
   fun writeToBytes opts =
-    let val (sink, done) = ZipSource.toBytes ()
+    let val (sink, done) = ArchiveIo.toBytes ()
     in (newWriter opts sink, done) end
 
   fun appendCdRecord (w : writer, {verMadeBy, verNeeded, flagsInt, wireMethod, dosTime, dosDate,
@@ -240,9 +240,9 @@ struct
       val (encoder, lzmaEos) = makeEncoderFor (opts, method, lvl, name)
 
       val sink = #sink w
-      val lfhPos = ZipSource.position sink
+      val lfhPos = ArchiveIo.position sink
       val relOffset = IntInf.- (lfhPos, #baseOff w)
-      val useDd = #useDataDescriptor opts orelse not (ZipSource.isSeekable sink) orelse
+      val useDd = #useDataDescriptor opts orelse not (ArchiveIo.isSeekable sink) orelse
                   (enc = ZipFormat.TraditionalZipCrypto)
       val useZ64Lfh = #forceZip64 opts orelse IntInf.>= (relOffset, sentinel32Inf)
 
@@ -337,10 +337,10 @@ struct
         ByteBuf.pushBytes (lfh, nameBytes);
         ByteBuf.pushBytes (lfh, lfhExtraBytes)
       )
-      val () = ZipSource.writeBytes (sink, ByteBuf.toVector lfh)
+      val () = ArchiveIo.writeBytes (sink, ByteBuf.toVector lfh)
       val () =
         if Word8Vector.length encPrefix > 0 then
-          ZipSource.writeBytes (sink, encPrefix)
+          ArchiveIo.writeBytes (sink, encPrefix)
         else ()
       val () = #activeEntry w := true
     in
@@ -378,7 +378,7 @@ struct
             NONE => comp
           | SOME c => ZipCrypto.processChunk (c, Word8VectorSlice.full comp)
       in
-        ZipSource.writeBytes (#sink (#w ew), wire);
+        ArchiveIo.writeBytes (#sink (#w ew), wire);
         #compSize ew := IntInf.+ (!(#compSize ew), IntInf.fromInt (Word8Vector.length wire))
       end
 
@@ -406,7 +406,7 @@ struct
               let val tag = ZipCrypto.finishAuthTag c
               in
                 if Word8Vector.length tag > 0 then
-                  (ZipSource.writeBytes (#sink (#w ew), tag);
+                  (ArchiveIo.writeBytes (#sink (#w ew), tag);
                    #compSize ew := IntInf.+ (!(#compSize ew), IntInf.fromInt (Word8Vector.length tag)))
                 else ()
               end
@@ -433,7 +433,7 @@ struct
               else
                 (ByteBuf.pushU32LE (dd, Word32.fromLargeInt compSize);
                  ByteBuf.pushU32LE (dd, Word32.fromLargeInt uncompSize));
-              ZipSource.writeBytes (sink, ByteBuf.toVector dd)
+              ArchiveIo.writeBytes (sink, ByteBuf.toVector dd)
             end
           else if #useZ64Lfh ew then
             let
@@ -441,13 +441,13 @@ struct
               val () = (ByteBuf.pushU32LE (patch12, wireCrc);
                         ByteBuf.pushU32LE (patch12, sentinel32);
                         ByteBuf.pushU32LE (patch12, sentinel32))
-              val () = ZipSource.patchAt (sink, IntInf.+ (#lfhPos ew, 14), Word8VectorSlice.full (ByteBuf.toVector patch12))
+              val () = ArchiveIo.patchAt (sink, IntInf.+ (#lfhPos ew, 14), Word8VectorSlice.full (ByteBuf.toVector patch12))
               val z64Patch = ByteBuf.new 16
               val () = (ByteBuf.pushU64LE (z64Patch, uncompSize);
                         ByteBuf.pushU64LE (z64Patch, compSize))
               val z64Off = IntInf.+ (#lfhPos ew, IntInf.fromInt (30 + Word8Vector.length (#nameBytes ew) + 4))
             in
-              ZipSource.patchAt (sink, z64Off, Word8VectorSlice.full (ByteBuf.toVector z64Patch))
+              ArchiveIo.patchAt (sink, z64Off, Word8VectorSlice.full (ByteBuf.toVector z64Patch))
             end
           else if overflow32 then
             fail (Zip.SizeMismatch, SOME (#name ew), SOME (#lfhPos ew),
@@ -459,7 +459,7 @@ struct
                         ByteBuf.pushU32LE (patch12, Word32.fromLargeInt compSize);
                         ByteBuf.pushU32LE (patch12, Word32.fromLargeInt uncompSize))
             in
-              ZipSource.patchAt (sink, IntInf.+ (#lfhPos ew, 14), Word8VectorSlice.full (ByteBuf.toVector patch12))
+              ArchiveIo.patchAt (sink, IntInf.+ (#lfhPos ew, 14), Word8VectorSlice.full (ByteBuf.toVector patch12))
             end
 
         val () = appendCdRecord (#w ew, {
@@ -545,7 +545,7 @@ struct
         else if !(#activeEntry w) then fail (Zip.IoError, SOME (#name e), NONE, "previous entry not ended")
         else ()
       val sink = #sink w
-      val lfhPos = ZipSource.position sink
+      val lfhPos = ArchiveIo.position sink
       val relOffset = IntInf.- (lfhPos, #baseOff w)
 
       val (nameBytes, nameChanged) =
@@ -637,9 +637,9 @@ struct
         ByteBuf.pushBytes (lfh, nameBytes);
         ByteBuf.pushBytes (lfh, lfhExtraBytes)
       )
-      val () = ZipSource.writeBytes (sink, ByteBuf.toVector lfh)
+      val () = ArchiveIo.writeBytes (sink, ByteBuf.toVector lfh)
       (* Zero-recompression raw payload streaming copy! *)
-      val () = Zip.streamRawCompressed (arch, e, fn sl => ZipSource.writeSlice (sink, sl))
+      val () = Zip.streamRawCompressed (arch, e, fn sl => ArchiveIo.writeSlice (sink, sl))
 
       val () =
         if keepDd then
@@ -649,7 +649,7 @@ struct
             ByteBuf.pushU32LE (dd, #crc32 e);
             if needZ64Lfh then (ByteBuf.pushU64LE (dd, compSize); ByteBuf.pushU64LE (dd, uncompSize))
             else (ByteBuf.pushU32LE (dd, Word32.fromLargeInt compSize); ByteBuf.pushU32LE (dd, Word32.fromLargeInt uncompSize));
-            ZipSource.writeBytes (sink, ByteBuf.toVector dd)
+            ArchiveIo.writeBytes (sink, ByteBuf.toVector dd)
           end
         else ()
     in
@@ -681,10 +681,10 @@ struct
       let
         val sink = #sink w
         val opts = #opts w
-        val cdStartRel = IntInf.- (ZipSource.position sink, #baseOff w)
+        val cdStartRel = IntInf.- (ArchiveIo.position sink, #baseOff w)
         val cdBytes = ByteBuf.toVector (#cdBuf w)
         val cdSize = IntInf.fromInt (Word8Vector.length cdBytes)
-        val () = ZipSource.writeBytes (sink, cdBytes)
+        val () = ArchiveIo.writeBytes (sink, cdBytes)
 
         val nEnt = !(#entryCount w)
         val useZ64 =
@@ -694,7 +694,7 @@ struct
         val () =
           if useZ64 then
             let
-              val z64OffRel = IntInf.- (ZipSource.position sink, #baseOff w)
+              val z64OffRel = IntInf.- (ArchiveIo.position sink, #baseOff w)
               val z64 = ByteBuf.new 76
             in
               ByteBuf.pushU32LE (z64, sigZ64Eocd);
@@ -711,7 +711,7 @@ struct
               ByteBuf.pushU32LE (z64, 0w0);
               ByteBuf.pushU64LE (z64, z64OffRel);
               ByteBuf.pushU32LE (z64, 0w1);
-              ZipSource.writeBytes (sink, ByteBuf.toVector z64)
+              ArchiveIo.writeBytes (sink, ByteBuf.toVector z64)
             end
           else ()
 
@@ -730,11 +730,11 @@ struct
           ByteBuf.pushU32LE (eocd, eocdCdOff);
           ByteBuf.pushU16LE (eocd, Word8Vector.length commBytes);
           ByteBuf.pushBytes (eocd, commBytes);
-          ZipSource.writeBytes (sink, ByteBuf.toVector eocd)
+          ArchiveIo.writeBytes (sink, ByteBuf.toVector eocd)
         )
         val () = #finished w := true
       in
-        ZipSource.closeSink sink
+        ArchiveIo.closeSink sink
       end
 
   (* ---- Pull-Based Sequential Streaming Reader ---- *)

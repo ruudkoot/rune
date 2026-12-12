@@ -31,18 +31,9 @@ stripping, overwrite policies, and [`Zip.limits`](../sig/ZIP.md#type-limits) quo
 <pre>
 signature ZIP_FS =
 sig
-  datatype <a href="#type-overwrite_policy">overwrite_policy</a> =
-      <a href="#con-failifexists">FailIfExists</a>
-    | <a href="#con-overwrite">Overwrite</a>
-    | <a href="#con-skipexisting">SkipExisting</a>
-  datatype <a href="#type-symlink_extract_policy">symlink_extract_policy</a> =
-      <a href="#con-symlinkreject">SymlinkReject</a>
-    | <a href="#con-symlinkignore">SymlinkIgnore</a>
-    | <a href="#con-symlinkextractsafe">SymlinkExtractSafe</a>
-  datatype <a href="#type-symlink_pack_policy">symlink_pack_policy</a> =
-      <a href="#con-packfollow">PackFollow</a>
-    | <a href="#con-packstorelink">PackStoreLink</a>
-    | <a href="#con-packskip">PackSkip</a>
+  datatype <a href="#type-overwrite_policy">overwrite_policy</a> = datatype ArchiveFs.overwrite_policy
+  datatype <a href="#type-symlink_extract_policy">symlink_extract_policy</a> = datatype ArchiveFs.symlink_extract_policy
+  datatype <a href="#type-symlink_pack_policy">symlink_pack_policy</a> = datatype ArchiveFs.symlink_pack_policy
   type <a href="#type-extract_options">extract_options</a> = {
     <a href="#fld-extract_options.readoptions">readOptions</a> : Zip.read_options,
     <a href="#fld-extract_options.overwrite">overwrite</a> : overwrite_policy,
@@ -54,13 +45,7 @@ sig
     <a href="#fld-extract_options.filter">filter</a> : (Zip.entry -&gt; bool) option
   }
   val <a href="#val-defaultextractoptions">defaultExtractOptions</a> : extract_options
-  type <a href="#type-extract_report">extract_report</a> = {
-    <a href="#fld-extract_report.filesextracted">filesExtracted</a> : int,
-    <a href="#fld-extract_report.dirscreated">dirsCreated</a> : int,
-    <a href="#fld-extract_report.symlinkscreated">symlinksCreated</a> : int,
-    <a href="#fld-extract_report.entriesskipped">entriesSkipped</a> : int,
-    <a href="#fld-extract_report.byteswritten">bytesWritten</a> : IntInf.int
-  }
+  type <a href="#type-extract_report">extract_report</a> = ArchiveFs.extract_report
   type <a href="#type-pack_options">pack_options</a> = {
     <a href="#fld-pack_options.writeoptions">writeOptions</a> : Zip.write_options,
     <a href="#fld-pack_options.symlinks">symlinks</a> : symlink_pack_policy,
@@ -78,53 +63,26 @@ end
 ### <a name="type-overwrite_policy"></a>`overwrite_policy`
 
 ```sml
-datatype overwrite_policy =
-    FailIfExists
-  | Overwrite
-  | SkipExisting
+datatype overwrite_policy = datatype ArchiveFs.overwrite_policy
 ```
 
-Policy when an extraction target path already exists on disk.
-
-| Constructor | Argument | Description |
-| --- | --- | --- |
-| <a name="con-failifexists"></a>`FailIfExists` |  |  |
-| <a name="con-overwrite"></a>`Overwrite` |  |  |
-| <a name="con-skipexisting"></a>`SkipExisting` |  |  |
+Policy when an extraction target path already exists on disk (shared with [`ArchiveFs`](../../archive/str/ArchiveFs.md)).
 
 ### <a name="type-symlink_extract_policy"></a>`symlink_extract_policy`
 
 ```sml
-datatype symlink_extract_policy =
-    SymlinkReject
-  | SymlinkIgnore
-  | SymlinkExtractSafe
+datatype symlink_extract_policy = datatype ArchiveFs.symlink_extract_policy
 ```
 
-Policy for symbolic links encountered during extraction.
-
-| Constructor | Argument | Description |
-| --- | --- | --- |
-| <a name="con-symlinkreject"></a>`SymlinkReject` |  |  |
-| <a name="con-symlinkignore"></a>`SymlinkIgnore` |  |  |
-| <a name="con-symlinkextractsafe"></a>`SymlinkExtractSafe` |  |  |
+Policy for symbolic links encountered during extraction (shared with [`ArchiveFs`](../../archive/str/ArchiveFs.md)).
 
 ### <a name="type-symlink_pack_policy"></a>`symlink_pack_policy`
 
 ```sml
-datatype symlink_pack_policy =
-    PackFollow
-  | PackStoreLink
-  | PackSkip
+datatype symlink_pack_policy = datatype ArchiveFs.symlink_pack_policy
 ```
 
-Policy for symbolic links encountered during directory packing.
-
-| Constructor | Argument | Description |
-| --- | --- | --- |
-| <a name="con-packfollow"></a>`PackFollow` |  |  |
-| <a name="con-packstorelink"></a>`PackStoreLink` |  |  |
-| <a name="con-packskip"></a>`PackSkip` |  |  |
+Policy for symbolic links encountered during directory packing (shared with [`ArchiveFs`](../../archive/str/ArchiveFs.md)).
 
 ### <a name="type-extract_options"></a>`extract_options`
 
@@ -160,29 +118,15 @@ Options for extracting an archive to a directory.
 val defaultExtractOptions : extract_options
 ```
 
-Safe default extraction options: [`FailIfExists`](#con-failifexists), [`SymlinkReject`](#con-symlinkreject), timestamps restored, special mode bits stripped.
+Safe default extraction options: `FailIfExists`, `SymlinkReject`, timestamps restored, special mode bits stripped.
 
 ### <a name="type-extract_report"></a>`extract_report`
 
 ```sml
-type extract_report = {
-  filesExtracted : int,
-  dirsCreated : int,
-  symlinksCreated : int,
-  entriesSkipped : int,
-  bytesWritten : IntInf.int
-}
+type extract_report = ArchiveFs.extract_report
 ```
 
-Summary returned by [`extractToDir`](#val-extracttodir).
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-extract_report.filesextracted"></a>`filesExtracted` | `int` |  |
-| <a name="fld-extract_report.dirscreated"></a>`dirsCreated` | `int` |  |
-| <a name="fld-extract_report.symlinkscreated"></a>`symlinksCreated` | `int` |  |
-| <a name="fld-extract_report.entriesskipped"></a>`entriesSkipped` | `int` |  |
-| <a name="fld-extract_report.byteswritten"></a>`bytesWritten` | `IntInf.int` |  |
+Summary returned by [`extractToDir`](#val-extracttodir) (shared with [`ArchiveFs`](../../archive/str/ArchiveFs.md)).
 
 ### <a name="type-pack_options"></a>`pack_options`
 
@@ -210,7 +154,7 @@ Options for recursively packing a directory into a ZIP archive.
 val defaultPackOptions : pack_options
 ```
 
-Default pack options: [`Zip.defaultWriteOptions`](../sig/ZIP.md#val-defaultwriteoptions), [`PackFollow`](#con-packfollow), empty dirs included.
+Default pack options: [`Zip.defaultWriteOptions`](../sig/ZIP.md#val-defaultwriteoptions), `PackFollow`, empty dirs included.
 
 ### <a name="val-extracttodir"></a>`extractToDir`
 

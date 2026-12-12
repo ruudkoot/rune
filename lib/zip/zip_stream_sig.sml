@@ -47,7 +47,7 @@ sig
   (* ---- Streaming Writer ---- *)
 
   (* `newWriter opts sink` creates a streaming ZIP archive writer writing to `sink`. *)
-  val newWriter : Zip.write_options -> ZipSource.sink -> writer
+  val newWriter : Zip.write_options -> ArchiveIo.sink -> writer
 
   (* `writeToFile opts path` opens `path` and returns a streaming ZIP archive writer. *)
   val writeToFile : Zip.write_options -> string -> writer

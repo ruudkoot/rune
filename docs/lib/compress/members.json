@@ -41,6 +41,166 @@
     }
    ]
   },
+  "ARJ_LZ": {
+   "doc": "Pure Standard ML ARJ compression and bounded decompression codecs for\nARJ Methods 1-3 (LH6/LH7-family LZSS with block-adaptive 3-tree MSB-first\ncanonical Huffman coding) and ARJ Method 4 (`encode_f` / `decode_f` fast\nLZSS with truncated unary+binary length and distance codes).\n\nMaintains a fixed sliding window with constant-memory streaming, 1-byte\nchunk invariance, strict output caps, and Huffman/distance validation\nagainst decompression bombs.\n\n",
+   "page": "sig/ARJ_LZ.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "inflater",
+     "spec": "type inflater",
+     "doc": "Mutable streaming ARJ decoder state.\n\n",
+     "page": "sig/ARJ_LZ.md#type-inflater"
+    },
+    {
+     "kind": "type",
+     "name": "deflater",
+     "spec": "type deflater",
+     "doc": "Mutable streaming ARJ encoder state.\n\n",
+     "page": "sig/ARJ_LZ.md#type-deflater"
+    },
+    {
+     "kind": "datatype",
+     "name": "method",
+     "spec": "datatype method =\n    Method1\n  | Method2\n  | Method3\n  | Method4",
+     "doc": "ARJ compression method and effort selector.\n\n`Method1` (\"Compressed Most\", 26,622-byte window, lazy deep search),\n`Method2` (\"Compressed\", 20,480-byte window, lazy medium search),\n`Method3` (\"Compressed Faster\", 8,192-byte window, greedy search),\n`Method4` (\"Compressed Fastest\", 15,800-byte window, no Huffman tables).\n\n",
+     "page": "sig/ARJ_LZ.md#type-method"
+    },
+    {
+     "kind": "type",
+     "name": "stats",
+     "spec": "type stats = {\n  totalIn : IntInf.int,\n  totalOut : IntInf.int,\n  finished : bool\n}",
+     "doc": "Byte counters and completion status of a streaming ARJ codec.\n\n",
+     "page": "sig/ARJ_LZ.md#type-stats"
+    },
+    {
+     "kind": "type",
+     "name": "decode_options",
+     "spec": "type decode_options = {\n  method : method,\n  expectedSize : IntInf.int,\n  maxOutput : IntInf.int option,\n  windowSize : int,\n  strictDistances : bool,\n  oldMethod4 : bool\n}",
+     "doc": "Options for bounded ARJ decompression.\n\n`method` selects the wire algorithm (`Method1`/`Method2`/`Method3` share\nthe 3-tree Huffman decoder; `Method4` selects `decode_f`).\n`expectedSize` is the exact uncompressed byte count from the ARJ file\nheader (ARJ streams carry no EOF marker).\n`maxOutput` caps decoded output bytes (`SOME n` or `NONE`).\n`windowSize` selects the dictionary ring size (`26624` standard, `32750`\nfor open-source ARJ `-hdd32750`, up to `65536` for ARJZ `ver=51`).\n`strictDistances` rejects LZSS distances referencing bytes prior to stream\nstart when `true` (default), or zero-fills them when `false`.\n`oldMethod4` enables the legacy ARJ `0.13-0.14` (`archiverVer = 1`)\nMethod 4 extra-zero-bit quirk when `true`.\n\n",
+     "page": "sig/ARJ_LZ.md#type-decode_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultWindowSize",
+     "spec": "val defaultWindowSize : int",
+     "doc": "Standard ARJ Methods 1-3 dictionary size (`26624` bytes).\n\n**Example** `defaultWindowSize = 26624`\n\n",
+     "page": "sig/ARJ_LZ.md#val-defaultwindowsize"
+    },
+    {
+     "kind": "val",
+     "name": "extendedWindowSize",
+     "spec": "val extendedWindowSize : int",
+     "doc": "Extended ARJ dictionary size for open-source ARJ `-hdd32750` (`32750` bytes).\n\n",
+     "page": "sig/ARJ_LZ.md#val-extendedwindowsize"
+    },
+    {
+     "kind": "val",
+     "name": "arjzWindowSize",
+     "spec": "val arjzWindowSize : int",
+     "doc": "ARJZ LH7-compatible dictionary size (`65536` bytes).\n\n",
+     "page": "sig/ARJ_LZ.md#val-arjzwindowsize"
+    },
+    {
+     "kind": "val",
+     "name": "defaultDecodeOptions",
+     "spec": "val defaultDecodeOptions : method * IntInf.int -> decode_options",
+     "doc": "`defaultDecodeOptions (m, expectedSize)` builds safe default decode options for method `m` and exact output length `expectedSize`.\n\n**Example** `#windowSize (defaultDecodeOptions (Method1, IntInf.fromInt 100)) = 26624`\n\n",
+     "page": "sig/ARJ_LZ.md#val-defaultdecodeoptions"
+    },
+    {
+     "kind": "val",
+     "name": "compress",
+     "spec": "val compress : method -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`compress m data` compresses `data` using ARJ method `m` (`Method1`..`Method4`).\n\n**Example** `decompress (Method1, IntInf.fromInt 19) (compress Method1 (Byte.stringToBytes \"hello arj hello arj\")) = Byte.stringToBytes \"hello arj hello arj\"`\n\n",
+     "page": "sig/ARJ_LZ.md#val-compress"
+    },
+    {
+     "kind": "val",
+     "name": "decompress",
+     "spec": "val decompress : method * IntInf.int -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`decompress (m, expectedSize) data` decompresses one ARJ stream using `defaultDecodeOptions (m, expectedSize)`.\n\n**Raises** `Deflate.CompressError` on malformed trees/bitstreams, `\"ARJ-BAD-TABLE\"`,\n`\"ARJ-BAD-DISTANCE\"`, `\"TRUNCATED\"`, or `\"OUTPUT-LIMIT\"`.\n\n",
+     "page": "sig/ARJ_LZ.md#val-decompress"
+    },
+    {
+     "kind": "val",
+     "name": "decompressWith",
+     "spec": "val decompressWith : decode_options -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`decompressWith opts data` decompresses `data` under explicit `opts`.\n\n",
+     "page": "sig/ARJ_LZ.md#val-decompresswith"
+    },
+    {
+     "kind": "val",
+     "name": "decompressSlice",
+     "spec": "val decompressSlice :\n  decode_options -> Word8VectorSlice.slice -> {data : Word8Vector.vector, consumed : int}",
+     "doc": "`decompressSlice opts sl` decompresses one ARJ stream from `sl`, returning `{data, consumed}`.\n\n",
+     "page": "sig/ARJ_LZ.md#val-decompressslice"
+    },
+    {
+     "kind": "val",
+     "name": "newInflater",
+     "spec": "val newInflater : decode_options -> inflater",
+     "doc": "`newInflater opts` allocates a constant-memory streaming ARJ decoder configured by `opts`.\n\n**Raises** `Deflate.CompressError` with `\"INVALID-LIMIT\"` if `expectedSize < 0`,\n`maxOutput` is negative, or `windowSize < 16384 orelse windowSize > 65536`.\n\n",
+     "page": "sig/ARJ_LZ.md#val-newinflater"
+    },
+    {
+     "kind": "val",
+     "name": "inflateChunk",
+     "spec": "val inflateChunk :\n  inflater * Word8VectorSlice.slice -> {out : Word8Vector.vector, consumed : int, finished : bool}",
+     "doc": "`inflateChunk (inf, sl)` feeds compressed slice `sl` into `inf`, returning emitted output, bytes consumed, and completion flag.\n\n",
+     "page": "sig/ARJ_LZ.md#val-inflatechunk"
+    },
+    {
+     "kind": "val",
+     "name": "inflateInto",
+     "spec": "val inflateInto :\n  inflater * Word8VectorSlice.slice * (Word8VectorSlice.slice -> unit) -> {consumed : int, finished : bool}",
+     "doc": "`inflateInto (inf, sl, emit)` inflates `sl` while streaming output slices directly to `emit`.\n\n",
+     "page": "sig/ARJ_LZ.md#val-inflateinto"
+    },
+    {
+     "kind": "val",
+     "name": "finishInflate",
+     "spec": "val finishInflate : inflater -> unit",
+     "doc": "`finishInflate inf` asserts that `inf` produced exactly `expectedSize` bytes.\n\n**Raises** `Deflate.CompressError` with `\"TRUNCATED\"` if fewer bytes were produced.\n\n",
+     "page": "sig/ARJ_LZ.md#val-finishinflate"
+    },
+    {
+     "kind": "val",
+     "name": "inflaterStats",
+     "spec": "val inflaterStats : inflater -> stats",
+     "doc": "`inflaterStats inf` returns total input/output byte counts and completion status of `inf`.\n\n",
+     "page": "sig/ARJ_LZ.md#val-inflaterstats"
+    },
+    {
+     "kind": "val",
+     "name": "newDeflater",
+     "spec": "val newDeflater : method -> deflater",
+     "doc": "`newDeflater m` allocates a constant-memory streaming ARJ encoder for method `m`.\n\n",
+     "page": "sig/ARJ_LZ.md#val-newdeflater"
+    },
+    {
+     "kind": "val",
+     "name": "deflateChunk",
+     "spec": "val deflateChunk : deflater * Word8VectorSlice.slice -> Word8Vector.vector",
+     "doc": "`deflateChunk (def, sl)` feeds uncompressed slice `sl` into `def` and returns completed compressed output bytes.\n\n**Raises** `Deflate.CompressError` with `\"ARJ-FINISHED\"` if called after `finishDeflate`.\n\n",
+     "page": "sig/ARJ_LZ.md#val-deflatechunk"
+    },
+    {
+     "kind": "val",
+     "name": "finishDeflate",
+     "spec": "val finishDeflate : deflater -> Word8Vector.vector",
+     "doc": "`finishDeflate def` flushes any buffered tokens, zero-pads the final byte, and seals `def`.\n\n**Example** `let val d = newDeflater Method4 val a = deflateChunk (d, Word8VectorSlice.full (Byte.stringToBytes \"fast arj fast arj\")) val b = finishDeflate d in decompress (Method4, IntInf.fromInt 17) (Word8Vector.concat [a, b]) = Byte.stringToBytes \"fast arj fast arj\" end`\n\n",
+     "page": "sig/ARJ_LZ.md#val-finishdeflate"
+    },
+    {
+     "kind": "val",
+     "name": "deflaterStats",
+     "spec": "val deflaterStats : deflater -> stats",
+     "doc": "`deflaterStats def` returns total input/output byte counts and completion status of `def`.\n\n",
+     "page": "sig/ARJ_LZ.md#val-deflaterstats"
+    }
+   ]
+  },
   "BZIP2": {
    "doc": "BZip2 (`.bz2` and ZIP Method 12) compression and bounded decompression.\n\nImplements the full BZip2 bitstream format: `\"BZh1\"`..`\"BZh9\"` streams\n(100..900 KiB blocks), concatenated multi-stream decoding, worst-case O(N)\nSA-IS Burrows-Wheeler Transform on encode, Move-To-Front and bijective\nRUNA/RUNB coding, 2..6 canonical Huffman tables, legacy randomized-block\ndecoding, MSB-first block and combined stream CRC-32 verification, and\nstrict output caps enforced during RLE1 expansion against bzip2 bombs.\n\n",
    "page": "sig/BZIP2.md",
@@ -1019,6 +1179,7 @@
  },
  "structures": {
   "Adler32": "ADLER32",
+  "ArjLz": "ARJ_LZ",
   "Bzip2": "BZIP2",
   "Ccitt": "CCITT",
   "Crc32": "CRC32",

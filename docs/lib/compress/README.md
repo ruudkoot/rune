@@ -1,8 +1,8 @@
 # Compression
 
 Pure Standard ML compression, checksum, facsimile, and row-predictor codecs
-for DEFLATE, Deflate64, ZLIB, GZIP, BZip2, LZMA, Zstandard, TIFF, and PDF
-streams.
+for DEFLATE, Deflate64, ZLIB, GZIP, BZip2, LZMA, Zstandard, ARJ Methods 1-4,
+TIFF, and PDF streams.
 
 The library provides [`Crc32`](str/Crc32.md) (incremental, slice, and GF(2) `combine`) and
 [`Adler32`](str/Adler32.md) checksums, raw [`Deflate`](str/Deflate.md) (`Store`, `Fast`, `Default`, `Best`) and
@@ -14,7 +14,9 @@ Deflate64 Method 9 decoding) with bounded output against decompression bombs,
 Transform, [`Lzma`](str/Lzma.md) (raw LZMA1, standalone `.lzma`, and ZIP Method 14) with
 pre-allocation dictionary caps, [`Zstd`](str/Zstd.md) (RFC 8878 `.zst` and ZIP Method 93)
 with FSE/tANS, canonical Huffman literals, repeat offsets, and XXH64 content
-checksums, [`PackBits`](str/PackBits.md) run-length encoding for TIFF and PDF RunLengthDecode,
+checksums, [`ArjLz`](str/ArjLz.md) (ARJ Methods 1-3 LH6/LH7-family LZSS with block-adaptive
+3-tree MSB-first canonical Huffman and ARJ Method 4 fast LZSS) with constant-
+memory streaming and bomb guards, [`PackBits`](str/PackBits.md) run-length encoding for TIFF and PDF RunLengthDecode,
 [`Lzw`](str/Lzw.md) MSB-first 9..12-bit variable-width streams with configurable
 `earlyChange`, [`Ccitt`](str/Ccitt.md) ITU-T T.4 (Group 3 1D/2D and Modified Huffman) and T.6
 (Group 4 MMR) bilevel facsimile coding, and [`Predictor`](str/Predictor.md) row differencing for
@@ -27,6 +29,7 @@ TIFF Horizontal (2), TIFF Floating-Point (3), and PNG (10..15) filters.
 | Signature |  |
 | --- | --- |
 | [`ADLER32`](sig/ADLER32.md) | Adler-32 checksum (RFC 1950) used in ZLIB streams. |
+| [`ARJ_LZ`](sig/ARJ_LZ.md) | Pure Standard ML ARJ compression and bounded decompression codecs for ARJ Methods 1-3 (LH6/LH7-family LZSS with block-adaptive 3-tree MSB-first canonical Huffman coding) and ARJ Method 4 (`encode_f` / `decode_f` fast LZSS with truncated unary+binary length and distance codes). |
 | [`BZIP2`](sig/BZIP2.md) | BZip2 (`.bz2` and ZIP Method 12) compression and bounded decompression. |
 | [`CCITT`](sig/CCITT.md) | ITU-T T.4 (Group 3) and ITU-T T.6 (Group 4) bilevel facsimile codec. |
 | [`CRC32`](sig/CRC32.md) | IEEE 802.3 CRC-32 checksum (RFC 1952, reflected polynomial 0xEDB88320). |

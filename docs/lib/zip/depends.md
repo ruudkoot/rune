@@ -6,7 +6,7 @@ A node is one file of the library, named by the modules it declares; a family of
 one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
 means that the first needs the second to compile, as the library's index records it. An arrow
 that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 31 requirements between the 14 files become 16 arrows.
+library and not a wall of lines: the 25 requirements between the 12 files become 14 arrows.
 The order in which the library loads its files makes the graph acyclic: every arrow points at a
 file that is compiled earlier.
 
@@ -23,43 +23,39 @@ one need a file of the other.
 
 ```mermaid
 flowchart LR
-  a0["Compression<br>(14)"]
+  a0["Compression<br>(12)"]
 ```
 
 ## Compression
 
 ```mermaid
 flowchart TD
-  n0(["ZIP_SOURCE"])
-  n1["ZipSource"]
-  n2(["ZIP_FORMAT"])
-  n3["ZipFormat"]
-  n4(["ZIP_CRYPTO"])
-  n5["ZipCrypto"]
-  n6(["ZIP"])
-  n7["Zip"]
-  n8(["ZIP_STREAM"])
-  n9["ZipStream"]
-  n10(["ZIP_EDITOR"])
-  n11["ZipEditor"]
-  n12(["ZIP_FS"])
-  n13["ZipFs"]
+  n0(["ZIP_FORMAT"])
+  n1["ZipFormat"]
+  n2(["ZIP_CRYPTO"])
+  n3["ZipCrypto"]
+  n4(["ZIP"])
+  n5["Zip"]
+  n6(["ZIP_STREAM"])
+  n7["ZipStream"]
+  n8(["ZIP_EDITOR"])
+  n9["ZipEditor"]
+  n10(["ZIP_FS"])
+  n11["ZipFs"]
   n1 --> n0
+  n2 --> n1
   n3 --> n2
-  n4 --> n3
+  n4 --> n1
   n5 --> n4
-  n6 --> n3
-  n6 --> n1
+  n5 --> n3
+  n6 --> n5
   n7 --> n6
-  n7 --> n5
-  n8 --> n7
+  n8 --> n5
   n9 --> n8
-  n10 --> n7
+  n9 --> n7
+  n10 --> n5
   n11 --> n10
-  n11 --> n9
-  n12 --> n7
-  n13 --> n12
-  n13 --> n9
+  n11 --> n7
 ```
 
 ---

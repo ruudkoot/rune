@@ -14,7 +14,6 @@
 - `Directory` (con): [ZIP_FORMAT](../sig/ZIP_FORMAT.md#con-directory)
 - `Dos` (con): [ZIP_FORMAT](../sig/ZIP_FORMAT.md#con-dos)
 - `dosEpoch` (val): [ZIP_FORMAT](../sig/ZIP_FORMAT.md#val-dosepoch)
-- `DrivePrefix` (con): [ZIP_FORMAT](../sig/ZIP_FORMAT.md#con-driveprefix)
 - `DuplicateEntry` (con): [ZIP](../sig/ZIP.md#con-duplicateentry)
 
 ---

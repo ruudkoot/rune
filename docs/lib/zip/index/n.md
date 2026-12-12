@@ -13,7 +13,6 @@
 - `NotAZip` (con): [ZIP](../sig/ZIP.md#con-notazip)
 - `Ntfs` (con): [ZIP_FORMAT](../sig/ZIP_FORMAT.md#con-ntfs)
 - `ntfsTicksToInstant` (val): [ZIP_FORMAT](../sig/ZIP_FORMAT.md#val-ntfstickstoinstant)
-- `NulByte` (con): [ZIP_FORMAT](../sig/ZIP_FORMAT.md#con-nulbyte)
 
 ---
 

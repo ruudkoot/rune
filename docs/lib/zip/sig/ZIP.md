@@ -189,7 +189,7 @@ sig
   val <a href="#val-openbyteswith">openBytesWith</a> : read_options -&gt; Word8Vector.vector -&gt; archive
   val <a href="#val-openfile">openFile</a> : string -&gt; archive
   val <a href="#val-openfilewith">openFileWith</a> : read_options -&gt; string -&gt; archive
-  val <a href="#val-opensource">openSource</a> : read_options -&gt; ZipSource.source -&gt; archive
+  val <a href="#val-opensource">openSource</a> : read_options -&gt; ArchiveIo.source -&gt; archive
   val <a href="#val-close">close</a> : archive -&gt; unit
   val <a href="#val-witharchive">withArchive</a> : string -&gt; (archive -&gt; 'a) -&gt; 'a
   val <a href="#val-witharchivewith">withArchiveWith</a> : read_options -&gt; string -&gt; (archive -&gt; 'a) -&gt; 'a
@@ -226,7 +226,7 @@ end
 type archive
 ```
 
-An open random-access ZIP archive backed by [`ZipSource.source`](../sig/ZIP_SOURCE.md#type-source).
+An open random-access ZIP archive backed by [`ArchiveIo.source`](../../archive/sig/ARCHIVE_IO.md#type-source).
 
 ### <a name="type-error_kind"></a>`error_kind`
 
@@ -729,7 +729,7 @@ val openFileWith : read_options -> string -> archive
 ### <a name="val-opensource"></a>`openSource`
 
 ```sml
-val openSource : read_options -> ZipSource.source -> archive
+val openSource : read_options -> ArchiveIo.source -> archive
 ```
 
 `openSource opts src` opens a ZIP archive backed by `src` under `opts`.
@@ -740,7 +740,7 @@ val openSource : read_options -> ZipSource.source -> archive
 val close : archive -> unit
 ```
 
-`close arch` closes the underlying [`ZipSource.source`](../sig/ZIP_SOURCE.md#type-source) of `arch` (idempotent).
+`close arch` closes the underlying [`ArchiveIo.source`](../../archive/sig/ARCHIVE_IO.md#type-source) of `arch` (idempotent).
 
 ### <a name="val-witharchive"></a>`withArchive`
 

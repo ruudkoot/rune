@@ -13,6 +13,7 @@ exports (structure Crc32, signature CRC32,
          structure Bzip2, signature BZIP2,
          structure Lzma, signature LZMA,
          structure Zstd, signature ZSTD,
+         structure ArjLz, signature ARJ_LZ,
          structure PackBits, signature PACK_BITS,
          structure Lzw, signature LZW,
          structure Ccitt, signature CCITT,
@@ -39,6 +40,8 @@ annotate "demand" in
   zstd_fse.sml
   zstd_sig.sml
   zstd.sml
+  arj_lz_sig.sml
+  arj_lz.sml
   packbits_sig.sml
   packbits.sml
   lzw_sig.sml

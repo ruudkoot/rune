@@ -80,7 +80,10 @@ struct
      {build="examples/idna/iri_host_pipeline.build",libraries=["uri","idna"],sources=["examples/idna/iri_host_pipeline.sml"],gate=RuneOnly},
      {build="examples/zip/inspect_and_extract.build",libraries=["zip","encoding"],sources=["examples/zip/inspect_and_extract.sml"],gate=RuneOnly},
      {build="examples/zip/stream_and_reproducible.build",libraries=["zip","compress"],sources=["examples/zip/stream_and_reproducible.sml"],gate=RuneOnly},
-     {build="examples/zip/surgical_updater.build",libraries=["zip"],sources=["examples/zip/surgical_updater.sml"],gate=RuneOnly}]
+     {build="examples/zip/surgical_updater.build",libraries=["zip"],sources=["examples/zip/surgical_updater.sml"],gate=RuneOnly},
+     {build="examples/arj/inspect_and_extract.build",libraries=["arj","encoding"],sources=["examples/arj/inspect_and_extract.sml"],gate=RuneOnly},
+     {build="examples/arj/create_protect_and_repair.build",libraries=["arj","encoding"],sources=["examples/arj/create_protect_and_repair.sml"],gate=RuneOnly},
+     {build="examples/arj/surgical_update_and_repack.build",libraries=["archive","arj","zip"],sources=["examples/arj/surgical_update_and_repack.sml"],gate=RuneOnly}]
   fun need(ok,message)=if ok then () else raise Fail("example inventory: " ^ message)
   fun member value values=List.exists(fn other=>other=value)values
   fun paths suffix=

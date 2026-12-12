@@ -7,7 +7,6 @@
 - `iso21320Limits` (val): [ZIP](../sig/ZIP.md#val-iso21320limits)
 - `Iso21320Violation` (con): [ZIP](../sig/ZIP.md#con-iso21320violation)
 - `isSafeRelativeSymlinkTarget` (val): [ZIP_FORMAT](../sig/ZIP_FORMAT.md#val-issaferelativesymlinktarget)
-- `isSeekable` (val): [ZIP_SOURCE](../sig/ZIP_SOURCE.md#val-isseekable)
 - `issue_severity` (type): [ZIP](../sig/ZIP.md#type-issue_severity)
 - `isZip64` (val): [ZIP](../sig/ZIP.md#val-iszip64)
 

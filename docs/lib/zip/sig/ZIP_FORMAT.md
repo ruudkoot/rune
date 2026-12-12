@@ -113,16 +113,8 @@ sig
         <a href="#fld-extraunknown.id">id</a> : int,
         <a href="#fld-extraunknown.data">data</a> : Word8Vector.vector
       }
-  datatype <a href="#type-path_issue">path_issue</a> =
-      <a href="#con-emptypath">EmptyPath</a>
-    | <a href="#con-nulbyte">NulByte</a>
-    | <a href="#con-absolutepath">AbsolutePath</a>
-    | <a href="#con-driveprefix">DrivePrefix</a>
-    | <a href="#con-parenttraversal">ParentTraversal</a>
-    | <a href="#con-controlcharacter">ControlCharacter</a>
-  datatype <a href="#type-path_check">path_check</a> =
-      <a href="#con-safepath">SafePath</a> of string
-    | <a href="#con-unsafepath">UnsafePath</a> of path_issue
+  datatype <a href="#type-path_issue">path_issue</a> = datatype ArchivePath.path_issue
+  datatype <a href="#type-path_check">path_check</a> = datatype ArchivePath.path_check
   val <a href="#val-methodtocode">methodToCode</a> : method -&gt; int
   val <a href="#val-methodfromcode">methodFromCode</a> : int -&gt; method
   val <a href="#val-methodname">methodName</a> : method -&gt; string
@@ -363,40 +355,18 @@ Parsed structured ZIP extra field sub-block (APPNOTE section 4.5).
 ### <a name="type-path_issue"></a>`path_issue`
 
 ```sml
-datatype path_issue =
-    EmptyPath
-  | NulByte
-  | AbsolutePath
-  | DrivePrefix
-  | ParentTraversal
-  | ControlCharacter
+datatype path_issue = datatype ArchivePath.path_issue
 ```
 
-Path-safety violation reasons detected by [`validateSafePath`](#val-validatesafepath).
-
-| Constructor | Argument | Description |
-| --- | --- | --- |
-| <a name="con-emptypath"></a>`EmptyPath` |  |  |
-| <a name="con-nulbyte"></a>`NulByte` |  |  |
-| <a name="con-absolutepath"></a>`AbsolutePath` |  |  |
-| <a name="con-driveprefix"></a>`DrivePrefix` |  |  |
-| <a name="con-parenttraversal"></a>`ParentTraversal` |  |  |
-| <a name="con-controlcharacter"></a>`ControlCharacter` |  |  |
+Path-safety violation reasons shared with [`ArchivePath`](../../archive/str/ArchivePath.md).
 
 ### <a name="type-path_check"></a>`path_check`
 
 ```sml
-datatype path_check =
-    SafePath of string
-  | UnsafePath of path_issue
+datatype path_check = datatype ArchivePath.path_check
 ```
 
 Result of validating and normalizing an archive member path.
-
-| Constructor | Argument | Description |
-| --- | --- | --- |
-| <a name="con-safepath"></a>`SafePath` | `string` |  |
-| <a name="con-unsafepath"></a>`UnsafePath` | `path_issue` |  |
 
 ## Method &amp; OS Codecs
 

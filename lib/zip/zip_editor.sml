@@ -367,7 +367,7 @@ struct
             handle ex => (BinIO.closeIn ins; raise ex)
         in () end
 
-  fun commitToSink (opts : Zip.write_options, ed : editor, sink : ZipSource.sink) : unit =
+  fun commitToSink (opts : Zip.write_options, ed : editor, sink : ArchiveIo.sink) : unit =
     let
       val arch = #archive ed
       val effPrefix =
@@ -437,7 +437,7 @@ struct
 
   fun commitToBytes (opts : Zip.write_options) (ed : editor) : Word8Vector.vector =
     let
-      val (sink, done) = ZipSource.toBytes ()
+      val (sink, done) = ArchiveIo.toBytes ()
       val () = commitToSink (opts, ed, sink)
     in
       done ()
@@ -445,27 +445,19 @@ struct
 
   fun commitToFile (opts : Zip.write_options) (ed : editor) (outPath : string) : unit =
     let
-      val sink = ZipSource.toFile outPath
+      val sink = ArchiveIo.toFile outPath
         handle ex => fail (Zip.IoError, NONE, exnMessage ex)
     in
       commitToSink (opts, ed, sink)
-      handle ex => (ZipSource.closeSink sink; raise ex)
+      handle ex => (ArchiveIo.closeSink sink; raise ex)
     end
 
   fun commitAtomic (opts : Zip.write_options) (ed : editor) (targetPath : string) : unit =
-    let
-      val {dir, file} = OS.Path.splitDirFile targetPath
-      val pid = SysWord.toString (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
-      val tmpName = "." ^ file ^ ".zip.tmp." ^ pid
-      val tmpPath = if dir = "" then tmpName else OS.Path.joinDirFile {dir = dir, file = tmpName}
-      val () =
-        commitToFile opts ed tmpPath
-        handle ex => ((OS.FileSys.remove tmpPath handle _ => ()); raise ex)
-      val () = close ed
-    in
-      OS.FileSys.rename {old = tmpPath, new = targetPath}
-      handle ex => ((OS.FileSys.remove tmpPath handle _ => ()); fail (Zip.IoError, NONE, exnMessage ex))
-    end
+    (ArchiveIo.withAtomicFile targetPath (fn sink =>
+       (commitToSink (opts, ed, sink);
+        close ed)))
+    handle ex as Zip.ZipError _ => raise ex
+         | ex => fail (Zip.IoError, NONE, exnMessage ex)
 
   (* Fast O(delta + CD) pure-append for existing disk archives! *)
   fun appendToFile (opts : Zip.write_options) (path : string) (additions : Zip.entry_spec list) : unit =
@@ -474,12 +466,12 @@ struct
     else
       let
         (* Locate EOCD & existing Central Directory directly from the tail of `path` *)
-        val src = ZipSource.fromFile path
+        val src = ArchiveIo.fromFile path
           handle ex => fail (Zip.IoError, NONE, exnMessage ex)
-        val fileSize = ZipSource.size src
+        val fileSize = ArchiveIo.size src
         val scanLen = IntInf.toInt (IntInf.min (fileSize, IntInf.fromInt 65557))
         val scanStart = IntInf.- (fileSize, IntInf.fromInt scanLen)
-        val tail = ZipSource.readExact (src, scanStart, scanLen)
+        val tail = ArchiveIo.readExact (src, scanStart, scanLen)
         val sigEocd : Word32.word = 0wx06054B50
         val sigZ64Loc : Word32.word = 0wx07064B50
         val sigZ64Eocd : Word32.word = 0wx06064B50
@@ -488,7 +480,7 @@ struct
 
         fun findEocd i =
           if i < 0 then
-            (ZipSource.closeSource src; fail (Zip.NotAZip, NONE, "EOCD not found in target file"))
+            (ArchiveIo.closeSource src; fail (Zip.NotAZip, NONE, "EOCD not found in target file"))
           else if Binary.getU32LE (tail, i) = sigEocd then
             let
               val eocdOff = IntInf.+ (scanStart, IntInf.fromInt i)
@@ -504,12 +496,12 @@ struct
 
         val (oldIsZ64, oldCount, oldCdSize, oldCdOffDecl, cdEnd) =
           if IntInf.>= (eocdOff, 20) then
-            let val loc = ZipSource.readExact (src, IntInf.- (eocdOff, 20), 20)
+            let val loc = ArchiveIo.readExact (src, IntInf.- (eocdOff, 20), 20)
             in
               if Binary.getU32LE (loc, 0) = sigZ64Loc then
                 let
                   val zOff = Binary.getU64LE (loc, 8)
-                  val zHdr = ZipSource.readExact (src, zOff, 56)
+                  val zHdr = ArchiveIo.readExact (src, zOff, 56)
                 in
                   if Binary.getU32LE (zHdr, 0) = sigZ64Eocd then
                     (true, Binary.getU64LE (zHdr, 32), Binary.getU64LE (zHdr, 40), Binary.getU64LE (zHdr, 48), zOff)
@@ -532,8 +524,8 @@ struct
         val baseOff = IntInf.- (actualCdOff, oldCdOffDecl)
         val oldCdBytes =
           if oldCdSize = IntInf.fromInt 0 then Word8Vector.fromList []
-          else ZipSource.readExact (src, actualCdOff, IntInf.toInt oldCdSize)
-        val () = ZipSource.closeSource src
+          else ArchiveIo.readExact (src, actualCdOff, IntInf.toInt oldCdSize)
+        val () = ArchiveIo.closeSource src
 
         (* Encode ONLY the new entries into a fresh temporary buffer, offsetting their local
            headers relative to `actualCdOff - baseOff`, and splice existing raw CD bytes ahead! *)
@@ -559,10 +551,10 @@ struct
         val writePos = ref actualCdOff
         val () = ignore (Posix.IO.lseek (fd, Position.fromLarge actualCdOff, Posix.IO.SEEK_SET))
 
-        (* Build a custom ZipSource.sink starting at logical offset `actualCdOff - baseOff` so
+        (* Build a custom ArchiveIo.sink starting at logical offset `actualCdOff - baseOff` so
            every new Central Directory localHeaderOffset is automatically exact! *)
         val newCdStartRef = ref (0 : IntInf.int)
-        val deltaSink = ZipSource.toWriter {
+        val deltaSink = ArchiveIo.toWriter {
           write = fn sl =>
             (writeAllFd sl;
              writePos := IntInf.+ (!writePos, IntInf.fromInt (Word8VectorSlice.length sl))),
@@ -585,22 +577,22 @@ struct
 
         (* Parse deltaArchive's EOCD to split [0 .. deltaCdOff) = new local entries,
            and [deltaCdOff .. deltaCdEnd) = new CD records! *)
-        val dSrc = ZipSource.fromBytes deltaArchive
-        val dSize = ZipSource.size dSrc
+        val dSrc = ArchiveIo.fromBytes deltaArchive
+        val dSize = ArchiveIo.size dSrc
         val dScanLen = IntInf.toInt (IntInf.min (dSize, IntInf.fromInt 65557))
         val dScanStart = IntInf.- (dSize, IntInf.fromInt dScanLen)
-        val dTail = ZipSource.readExact (dSrc, dScanStart, dScanLen)
+        val dTail = ArchiveIo.readExact (dSrc, dScanStart, dScanLen)
         fun findDEocd i =
           if Binary.getU32LE (dTail, i) = sigEocd then (i, IntInf.+ (dScanStart, IntInf.fromInt i))
           else findDEocd (i - 1)
         val (dIdx, dEocdOff) = findDEocd (dScanLen - 22)
         val (dIsZ64, dCount, dCdSize, dCdOff) =
           if IntInf.>= (dEocdOff, 20) andalso
-             Binary.getU32LE (ZipSource.readExact (dSrc, IntInf.- (dEocdOff, 20), 20), 0) = sigZ64Loc then
+             Binary.getU32LE (ArchiveIo.readExact (dSrc, IntInf.- (dEocdOff, 20), 20), 0) = sigZ64Loc then
             let
-              val loc = ZipSource.readExact (dSrc, IntInf.- (dEocdOff, 20), 20)
+              val loc = ArchiveIo.readExact (dSrc, IntInf.- (dEocdOff, 20), 20)
               val zOff = Binary.getU64LE (loc, 8)
-              val zHdr = ZipSource.readExact (dSrc, zOff, 56)
+              val zHdr = ArchiveIo.readExact (dSrc, zOff, 56)
             in
               (true, Binary.getU64LE (zHdr, 32), Binary.getU64LE (zHdr, 40), Binary.getU64LE (zHdr, 48))
             end

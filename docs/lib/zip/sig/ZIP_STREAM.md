@@ -62,7 +62,7 @@ sig
     <a href="#fld-stream_summary.comment">comment</a> : string,
     <a href="#fld-stream_summary.centraldirectoryverified">centralDirectoryVerified</a> : bool
   }
-  val <a href="#val-newwriter">newWriter</a> : Zip.write_options -&gt; ZipSource.sink -&gt; writer
+  val <a href="#val-newwriter">newWriter</a> : Zip.write_options -&gt; ArchiveIo.sink -&gt; writer
   val <a href="#val-writetofile">writeToFile</a> : Zip.write_options -&gt; string -&gt; writer
   val <a href="#val-writetobytes">writeToBytes</a> : Zip.write_options -&gt; writer * (unit -&gt; Word8Vector.vector)
   val <a href="#val-addentry">addEntry</a> : writer -&gt; Zip.entry_header * Word8Vector.vector -&gt; unit
@@ -185,7 +185,7 @@ Summary returned by [`finishReader`](#val-finishreader) after reading the Centra
 ### <a name="val-newwriter"></a>`newWriter`
 
 ```sml
-val newWriter : Zip.write_options -> ZipSource.sink -> writer
+val newWriter : Zip.write_options -> ArchiveIo.sink -> writer
 ```
 
 `newWriter opts sink` creates a streaming ZIP archive writer writing to `sink`.

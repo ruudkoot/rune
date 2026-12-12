@@ -1,8 +1,8 @@
-(* Cross-platform 64-bit random-access byte sources and seekable/streaming
-   byte sinks over `Word8Vector` and standard Basis `BinPrimIO`.
+(* Cross-platform 64-bit random-access byte sources, seekable/streaming byte
+   sinks, zero-allocation raw range copying, and crash-atomic file replacement.
 
-   Implements: ZIP_SOURCE *)
-structure ZipSource :> ZIP_SOURCE =
+   Implements: ARCHIVE_IO *)
+structure ArchiveIo :> ARCHIVE_IO =
 struct
   type source = {
     totalSize : IntInf.int,
@@ -19,6 +19,8 @@ struct
     closeFn : unit -> unit,
     closed : bool ref
   }
+
+  val atomicSeq = ref 0
 
   fun ioErr (name, fnName, cause) =
     raise IO.Io {name = name, function = fnName, cause = cause}
@@ -51,20 +53,20 @@ struct
       val readVec =
         case #readVec rd of
           SOME f => f
-        | NONE => (#close rd (); ioErr (path, "ZipSource.fromFile", IO.BlockingNotSupported))
+        | NONE => (#close rd (); ioErr (path, "ArchiveIo.fromFile", IO.BlockingNotSupported))
       val setPos =
         case #setPos rd of
           SOME f => f
-        | NONE => (#close rd (); ioErr (path, "ZipSource.fromFile", IO.RandomAccessNotSupported))
+        | NONE => (#close rd (); ioErr (path, "ArchiveIo.fromFile", IO.RandomAccessNotSupported))
       val endPos =
         case #endPos rd of
           SOME f => f
-        | NONE => (#close rd (); ioErr (path, "ZipSource.fromFile", IO.RandomAccessNotSupported))
+        | NONE => (#close rd (); ioErr (path, "ArchiveIo.fromFile", IO.RandomAccessNotSupported))
       val totalSize = Position.toLarge (endPos ())
       val closed = ref false
 
       fun readAtFn (off, len) =
-        if !closed then ioErr (path, "ZipSource.readAt", IO.ClosedStream)
+        if !closed then ioErr (path, "ArchiveIo.readAt", IO.ClosedStream)
         else if IntInf.< (off, 0) orelse len < 0 then raise Subscript
         else if IntInf.>= (off, totalSize) orelse len = 0 then Word8Vector.fromList []
         else
@@ -80,8 +82,9 @@ struct
                  | [only] => only
                  | xs => Word8Vector.concat (List.rev xs))
               else
-                let val chunk = readVec (Int.min (rem, 65536))
-                    val got = Word8Vector.length chunk
+                let
+                  val chunk = readVec (Int.min (rem, 65536))
+                  val got = Word8Vector.length chunk
                 in
                   if got = 0 then
                     (case acc of
@@ -115,7 +118,7 @@ struct
     in
       {totalSize = size,
        readAtFn = fn (off, len) =>
-         if !closed then ioErr ("<reader>", "ZipSource.readAt", IO.ClosedStream)
+         if !closed then ioErr ("<reader>", "ArchiveIo.readAt", IO.ClosedStream)
          else if IntInf.< (off, 0) orelse len < 0 then raise Subscript
          else if len = 0 orelse IntInf.>= (off, size) then Word8Vector.fromList []
          else readAt (off, len),
@@ -132,7 +135,7 @@ struct
     let val v = readAt (src, off, len)
     in
       if Word8Vector.length v <> len then
-        ioErr ("<zip-source>", "ZipSource.readExact", Fail "unexpected end of source")
+        ioErr ("<archive-source>", "ArchiveIo.readExact", Fail "unexpected end of source")
       else v
     end
 
@@ -143,12 +146,12 @@ struct
       val pos = ref (0 : IntInf.int)
       val closed = ref false
       fun writeFn sl =
-        if !closed then ioErr ("<bytes>", "ZipSource.writeSlice", IO.ClosedStream)
+        if !closed then ioErr ("<bytes>", "ArchiveIo.writeSlice", IO.ClosedStream)
         else
           (ByteBuf.pushSlice (buf, sl);
            pos := IntInf.+ (!pos, IntInf.fromInt (Word8VectorSlice.length sl)))
       fun seekAndWrite (off, sl) =
-        if !closed then ioErr ("<bytes>", "ZipSource.patchAt", IO.ClosedStream)
+        if !closed then ioErr ("<bytes>", "ArchiveIo.patchAt", IO.ClosedStream)
         else
           let
             val n = Word8VectorSlice.length sl
@@ -186,7 +189,7 @@ struct
       val writeVec =
         case #writeVec wr of
           SOME f => f
-        | NONE => (#close wr (); ioErr (path, "ZipSource.toFile", IO.BlockingNotSupported))
+        | NONE => (#close wr (); ioErr (path, "ArchiveIo.toFile", IO.BlockingNotSupported))
       val setPosOpt = #setPos wr
       val pos = ref (0 : IntInf.int)
       val closed = ref false
@@ -201,7 +204,7 @@ struct
                 val sub = Word8VectorSlice.subslice (sl, off, NONE)
                 val wrote = writeVec sub
               in
-                if wrote <= 0 then ioErr (path, "ZipSource.writeSlice", Fail "short write")
+                if wrote <= 0 then ioErr (path, "ArchiveIo.writeSlice", Fail "short write")
                 else go (off + wrote)
               end
         in
@@ -209,7 +212,7 @@ struct
         end
 
       fun writeFn sl =
-        if !closed then ioErr (path, "ZipSource.writeSlice", IO.ClosedStream)
+        if !closed then ioErr (path, "ArchiveIo.writeSlice", IO.ClosedStream)
         else
           (writeAll sl;
            pos := IntInf.+ (!pos, IntInf.fromInt (Word8VectorSlice.length sl)))
@@ -219,7 +222,7 @@ struct
           NONE => NONE
         | SOME setPos =>
             SOME (fn (off, sl) =>
-              if !closed then ioErr (path, "ZipSource.patchAt", IO.ClosedStream)
+              if !closed then ioErr (path, "ArchiveIo.patchAt", IO.ClosedStream)
               else
                 (setPos (Position.fromLarge off);
                  writeAll sl;
@@ -244,7 +247,7 @@ struct
     in
       {pos = pos,
        writeFn = fn sl =>
-         if !closed then ioErr ("<outstream>", "ZipSource.writeSlice", IO.ClosedStream)
+         if !closed then ioErr ("<outstream>", "ArchiveIo.writeSlice", IO.ClosedStream)
          else
            (BinIO.output (out, Word8VectorSlice.vector sl);
             pos := IntInf.+ (!pos, IntInf.fromInt (Word8VectorSlice.length sl))),
@@ -261,7 +264,7 @@ struct
     in
       {pos = pos,
        writeFn = fn sl =>
-         if !closed then ioErr ("<writer>", "ZipSource.writeSlice", IO.ClosedStream)
+         if !closed then ioErr ("<writer>", "ArchiveIo.writeSlice", IO.ClosedStream)
          else
            (write sl;
             pos := IntInf.+ (!pos, IntInf.fromInt (Word8VectorSlice.length sl))),
@@ -279,8 +282,50 @@ struct
   fun patchAt (s : sink, off : IntInf.int, sl : Word8VectorSlice.slice) : unit =
     case #seekAndWriteOpt s of
       SOME f => f (off, sl)
-    | NONE => ioErr ("<zip-sink>", "ZipSource.patchAt", IO.RandomAccessNotSupported)
+    | NONE => ioErr ("<archive-sink>", "ArchiveIo.patchAt", IO.RandomAccessNotSupported)
 
   fun flushSink (s : sink) : unit = #flushFn s ()
   fun closeSink (s : sink) : unit = #closeFn s ()
+
+  fun copyRange {src : source, offset : IntInf.int, length : IntInf.int, dst : sink} : unit =
+    let
+      val () = if IntInf.< (offset, 0) orelse IntInf.< (length, 0) then raise Subscript else ()
+      fun loop (off, rem) =
+        if IntInf.<= (rem, 0) then ()
+        else
+          let
+            val take = if IntInf.< (rem, IntInf.fromInt 65536) then IntInf.toInt rem else 65536
+            val chunk = readExact (src, off, take)
+          in
+            writeBytes (dst, chunk);
+            loop (IntInf.+ (off, IntInf.fromInt take), IntInf.- (rem, IntInf.fromInt take))
+          end
+    in
+      loop (offset, length)
+    end
+
+  fun withAtomicFile (targetPath : string) (f : sink -> 'a) : 'a =
+    let
+      val {dir, file} = OS.Path.splitDirFile targetPath
+      val seq = !atomicSeq
+      val () = atomicSeq := seq + 1
+      val pid = SysWord.toString (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
+      val tmpName = "." ^ file ^ ".tmp." ^ pid ^ "." ^ Int.toString seq
+      val tmpPath = if dir = "" then tmpName else OS.Path.joinDirFile {dir = dir, file = tmpName}
+      val sink = toFile tmpPath
+      val res =
+        (let val r = f sink
+         in
+           flushSink sink;
+           closeSink sink;
+           OS.FileSys.rename {old = tmpPath, new = targetPath};
+           r
+         end)
+        handle ex =>
+          (closeSink sink handle _ => ();
+           (OS.FileSys.remove tmpPath handle _ => ());
+           raise ex)
+    in
+      res
+    end
 end

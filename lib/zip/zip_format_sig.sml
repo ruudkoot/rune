@@ -95,19 +95,11 @@ sig
         data : Word8Vector.vector
       }
 
-  (* Path-safety violation reasons detected by `validateSafePath`. *)
-  datatype path_issue =
-      EmptyPath
-    | NulByte
-    | AbsolutePath
-    | DrivePrefix
-    | ParentTraversal
-    | ControlCharacter
+  (* Path-safety violation reasons shared with `ArchivePath`. *)
+  datatype path_issue = datatype ArchivePath.path_issue
 
   (* Result of validating and normalizing an archive member path. *)
-  datatype path_check =
-      SafePath of string
-    | UnsafePath of path_issue
+  datatype path_check = datatype ArchivePath.path_check
 
   (* ---- Method & OS Codecs ---- *)
 

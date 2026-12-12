@@ -1,5 +1,6 @@
 name	kind	signature	realisations	status	origin	source
 ADLER32	signature			required	declared	lib/compress/adler32_sig.sml
+ARJ_LZ	signature			required	declared	lib/compress/arj_lz_sig.sml
 BZIP2	signature			required	declared	lib/compress/bzip2_sig.sml
 CCITT	signature			required	declared	lib/compress/ccitt_sig.sml
 CRC32	signature			required	declared	lib/compress/crc32_sig.sml
@@ -13,6 +14,7 @@ PREDICTOR	signature			required	declared	lib/compress/predictor_sig.sml
 ZLIB	signature			required	declared	lib/compress/zlib_sig.sml
 ZSTD	signature			required	declared	lib/compress/zstd_sig.sml
 Adler32	structure	ADLER32		required	claimed	lib/compress/adler32.sml
+ArjLz	structure	ARJ_LZ		required	claimed	lib/compress/arj_lz.sml
 Bzip2	structure	BZIP2		required	claimed	lib/compress/bzip2.sml
 Ccitt	structure	CCITT		required	claimed	lib/compress/ccitt.sml
 Crc32	structure	CRC32		required	claimed	lib/compress/crc32.sml

@@ -2,12 +2,7 @@
 
 [Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [h](h.md) [i](i.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [r](r.md) [s](s.md) **t** [u](u.md) [v](v.md) [w](w.md) [z](z.md)
 
-- `toBytes` (val): [ZIP_SOURCE](../sig/ZIP_SOURCE.md#val-tobytes)
-- `toBytesBounded` (val): [ZIP_SOURCE](../sig/ZIP_SOURCE.md#val-tobytesbounded)
-- `toFile` (val): [ZIP_SOURCE](../sig/ZIP_SOURCE.md#val-tofile)
-- `toOutstream` (val): [ZIP_SOURCE](../sig/ZIP_SOURCE.md#val-tooutstream)
 - `toPretty` (val): [ZIP](../sig/ZIP.md#val-topretty)
-- `toWriter` (val): [ZIP_SOURCE](../sig/ZIP_SOURCE.md#val-towriter)
 - `TraditionalZipCrypto` (con): [ZIP_FORMAT](../sig/ZIP_FORMAT.md#con-traditionalzipcrypto)
 - `Truncated` (con): [ZIP](../sig/ZIP.md#con-truncated)
 

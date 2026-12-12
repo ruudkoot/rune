@@ -2,7 +2,6 @@
 
 [Overview](../README.md) &middot; **a** [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [h](h.md) [i](i.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md) [z](z.md)
 
-- `AbsolutePath` (con): [ZIP_FORMAT](../sig/ZIP_FORMAT.md#con-absolutepath)
 - `Add` (con): [ZIP_EDITOR](../sig/ZIP_EDITOR.md#con-add)
 - `addBytes` (val): [ZIP_EDITOR](../sig/ZIP_EDITOR.md#val-addbytes)
 - `addDirectory` (val): [ZIP_EDITOR](../sig/ZIP_EDITOR.md#val-adddirectory), [ZIP_STREAM](../sig/ZIP_STREAM.md#val-adddirectory)

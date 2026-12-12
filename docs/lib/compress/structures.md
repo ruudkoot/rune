@@ -15,6 +15,7 @@ the signature names and no others.
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
 | [`Adler32`](str/Adler32.md) | : | [`ADLER32`](sig/ADLER32.md) |  |  | [lib/compress/adler32.sml](../../../lib/compress/adler32.sml) |
+| [`ArjLz`](str/ArjLz.md) | :> | [`ARJ_LZ`](sig/ARJ_LZ.md) |  |  | [lib/compress/arj\_lz.sml](../../../lib/compress/arj_lz.sml) |
 | [`Bzip2`](str/Bzip2.md) | :> | [`BZIP2`](sig/BZIP2.md) |  |  | [lib/compress/bzip2.sml](../../../lib/compress/bzip2.sml) |
 | [`Ccitt`](str/Ccitt.md) | :> | [`CCITT`](sig/CCITT.md) |  |  | [lib/compress/ccitt.sml](../../../lib/compress/ccitt.sml) |
 | [`Crc32`](str/Crc32.md) | : | [`CRC32`](sig/CRC32.md) |  |  | [lib/compress/crc32.sml](../../../lib/compress/crc32.sml) |

@@ -94,8 +94,10 @@ Library is what every program starts with.
 
 | Library |  |
 | --- | --- |
-| [Compression](compress/README.md) `compress` | Pure Standard ML compression, checksum, facsimile, and row-predictor codecs for DEFLATE, Deflate64, ZLIB, GZIP, BZip2, LZMA, Zstandard, TIFF, and PDF streams. |
-| [ZIP archives](zip/README.md) `zip` | Pure Standard ML ZIP archive reader, validator, constant-memory streamer, creator, surgical lossless updater, and safe filesystem extractor over `lib/compress`, `lib/encoding`, and `lib/calendar`. |
+| [Compression](compress/README.md) `compress` | Pure Standard ML compression, checksum, facsimile, and row-predictor codecs for DEFLATE, Deflate64, ZLIB, GZIP, BZip2, LZMA, Zstandard, ARJ Methods 1-4, TIFF, and PDF streams. |
+| [Archive foundations](archive/README.md) `archive` | Shared pure Standard ML archive primitives factored out for `lib/zip`, `lib/arj`, and future archive libraries (`lib/tar`, `lib/lha`, `lib/7z`). |
+| [ZIP archives](zip/README.md) `zip` | Pure Standard ML ZIP archive reader, validator, constant-memory streamer, creator, surgical lossless updater, and safe filesystem extractor over `lib/compress`, `lib/encoding`, `lib/calendar`, and `lib/archive`. |
+| [ARJ archives](arj/README.md) `arj` | Pure Standard ML ARJ archive reader, validator, constant-memory streamer, creator, surgical lossless updater, fault-tolerant recovery engine, and safe filesystem extractor over `lib/compress`, `lib/encoding`, `lib/calendar`, and `lib/archive`. |
 
 ## Graphics
 

@@ -3,20 +3,10 @@
    Implements: ZIP_FS *)
 structure ZipFs :> ZIP_FS =
 struct
-  datatype overwrite_policy =
-      FailIfExists
-    | Overwrite
-    | SkipExisting
-
-  datatype symlink_extract_policy =
-      SymlinkReject
-    | SymlinkIgnore
-    | SymlinkExtractSafe
-
-  datatype symlink_pack_policy =
-      PackFollow
-    | PackStoreLink
-    | PackSkip
+  datatype overwrite_policy = datatype ArchiveFs.overwrite_policy
+  datatype symlink_extract_policy = datatype ArchiveFs.symlink_extract_policy
+  datatype symlink_pack_policy = datatype ArchiveFs.symlink_pack_policy
+  type extract_report = ArchiveFs.extract_report
 
   type extract_options = {
     readOptions : Zip.read_options,
@@ -40,14 +30,6 @@ struct
     filter = NONE
   }
 
-  type extract_report = {
-    filesExtracted : int,
-    dirsCreated : int,
-    symlinksCreated : int,
-    entriesSkipped : int,
-    bytesWritten : IntInf.int
-  }
-
   type pack_options = {
     writeOptions : Zip.write_options,
     symlinks : symlink_pack_policy,
@@ -65,79 +47,29 @@ struct
   fun fail (kind, entry, msg) =
     raise Zip.ZipError {kind = kind, entry = entry, offset = NONE, message = msg}
 
-  fun pathExists (p : string) : bool =
-    (OS.FileSys.isLink p; true) handle OS.SysErr _ => OS.FileSys.access (p, [])
+  val pathExists = ArchiveFs.pathExists
 
   fun mkdirsSafe (rootReal : string, relSegments : string list, entryName : string) : string * int =
-    let
-      fun verifyContained (p : string) =
-        let val canon = OS.FileSys.fullPath p
-        in
-          if canon = rootReal orelse String.isPrefix (rootReal ^ "/") canon then ()
-          else fail (Zip.UnsafePath ZipFormat.ParentTraversal, SOME entryName,
-                     "extracted path escaped destination root: " ^ p)
-        end
-      fun step ([], cur, created) = (cur, created)
-        | step (seg :: rest, cur, created) =
-            let
-              val next = OS.Path.concat (cur, seg)
-            in
-              if pathExists next then
-                if OS.FileSys.isLink next then
-                  fail (Zip.UnsafePath ZipFormat.ParentTraversal, SOME entryName,
-                        "refusing to traverse symlink during extraction: " ^ next)
-                else if OS.FileSys.isDir next then
-                  (verifyContained next; step (rest, next, created))
-                else
-                  fail (Zip.IoError, SOME entryName,
-                        "non-directory blocks directory creation: " ^ next)
-              else
-                (OS.FileSys.mkDir next;
-                 verifyContained next;
-                 step (rest, next, created + 1))
-            end
-    in
-      step (relSegments, rootReal, 0)
-    end
+    ArchiveFs.mkdirsSafe {
+      rootReal = rootReal,
+      relSegments = relSegments,
+      onError = fn err =>
+        case err of
+          ArchiveFs.EscapedRoot p =>
+            fail (Zip.UnsafePath ZipFormat.ParentTraversal, SOME entryName,
+                  "extracted path escaped destination root: " ^ p)
+        | ArchiveFs.SymlinkTraversal p =>
+            fail (Zip.UnsafePath ZipFormat.ParentTraversal, SOME entryName,
+                  "refusing to traverse symlink during extraction: " ^ p)
+        | ArchiveFs.BlockedByFile p =>
+            fail (Zip.IoError, SOME entryName,
+                  "non-directory blocks directory creation: " ^ p)
+    }
 
-  fun modeBitsToPosix (m : Word32.word, stripSpecial : bool) : Posix.FileSys.S.mode =
-    let
-      val mask = if stripSpecial then 0wx01FF else 0wx0FFF
-      val clean = Word32.andb (m, mask)
-      val w = SysWord.fromLarge (Word32.toLarge clean)
-      fun bit (b, fl) = if SysWord.andb (w, b) <> 0w0 then [fl] else []
-      val flags =
-        bit (0wx0100, Posix.FileSys.S.irusr) @
-        bit (0wx0080, Posix.FileSys.S.iwusr) @
-        bit (0wx0040, Posix.FileSys.S.ixusr) @
-        bit (0wx0020, Posix.FileSys.S.irgrp) @
-        bit (0wx0010, Posix.FileSys.S.iwgrp) @
-        bit (0wx0008, Posix.FileSys.S.ixgrp) @
-        bit (0wx0004, Posix.FileSys.S.iroth) @
-        bit (0wx0002, Posix.FileSys.S.iwoth) @
-        bit (0wx0001, Posix.FileSys.S.ixoth) @
-        (if stripSpecial then []
-         else bit (0wx0800, Posix.FileSys.S.isuid) @ bit (0wx0400, Posix.FileSys.S.isgid))
-    in
-      Posix.FileSys.S.flags flags
-    end
+  fun modeBitsToPosix (m : Word32.word, stripSpecial : bool) =
+    ArchiveFs.modeBitsToPosix {mode = m, stripSpecial = stripSpecial}
 
-  fun posixModeToWord32 (st : Posix.FileSys.ST.stat) : Word32.word =
-    let
-      val m = Posix.FileSys.ST.mode st
-      fun has f = Posix.FileSys.S.anySet (f, m)
-      fun b (f, v) = if has f then v else 0w0 : Word32.word
-    in
-      Word32.orb (b (Posix.FileSys.S.irusr, 0wx0100),
-      Word32.orb (b (Posix.FileSys.S.iwusr, 0wx0080),
-      Word32.orb (b (Posix.FileSys.S.ixusr, 0wx0040),
-      Word32.orb (b (Posix.FileSys.S.irgrp, 0wx0020),
-      Word32.orb (b (Posix.FileSys.S.iwgrp, 0wx0010),
-      Word32.orb (b (Posix.FileSys.S.ixgrp, 0wx0008),
-      Word32.orb (b (Posix.FileSys.S.iroth, 0wx0004),
-      Word32.orb (b (Posix.FileSys.S.iwoth, 0wx0002),
-                  b (Posix.FileSys.S.ixoth, 0wx0001)))))))))
-    end
+  val posixModeToWord32 = ArchiveFs.posixModeToWord32
 
   fun extractToDir (opts : extract_options) {archive, destDir} : extract_report =
     let
@@ -336,64 +268,28 @@ struct
   fun packDir (opts : pack_options) {sourceDir, outZipPath} : unit =
     let
       val w = ZipStream.writeToFile (#writeOptions opts) outZipPath
-      fun allowed relPath =
-        case #filter opts of
-          NONE => true
-        | SOME f => f relPath
-
-      fun readSortedNames dir =
-        let
-          val ds = OS.FileSys.openDir dir
-          fun loop acc =
-            case OS.FileSys.readDir ds of
-              NONE => (OS.FileSys.closeDir ds; ListSort.sort String.compare acc)
-            | SOME nm => loop (nm :: acc)
-        in
-          loop []
-          handle ex => (OS.FileSys.closeDir ds; raise ex)
-        end
-
-      fun walk (diskDir, relPrefix) =
-        let
-          val names = readSortedNames diskDir
-          val () =
-            if null names andalso relPrefix <> "" andalso #includeEmptyDirs opts andalso allowed (relPrefix ^ "/") then
-              ZipStream.addDirectory w (relPrefix ^ "/")
-            else ()
-        in
-          List.app (fn nm =>
+      val items =
+        ArchiveFs.walkDirSorted {
+          rootDir = sourceDir,
+          symlinks = #symlinks opts,
+          includeEmptyDirs = #includeEmptyDirs opts,
+          filter = #filter opts
+        }
+      fun emitOne it =
+        case it of
+          ArchiveFs.WalkEmptyDir {relPath, ...} => ZipStream.addDirectory w relPath
+        | ArchiveFs.WalkFile {relPath, fullPath} =>
+            streamFileIntoWriter (w, relPath, fullPath, #writeOptions opts)
+        | ArchiveFs.WalkSymlink {relPath, target, ...} =>
             let
-              val full = OS.Path.concat (diskDir, nm)
-              val rel = if relPrefix = "" then nm else relPrefix ^ "/" ^ nm
-              val isLnk = OS.FileSys.isLink full handle _ => false
+              val mtime =
+                if #reproducible (#writeOptions opts) then #fixedTime (#writeOptions opts)
+                else NONE
             in
-              if isLnk then
-                case #symlinks opts of
-                  PackSkip => ()
-                | PackStoreLink =>
-                    if allowed rel then
-                      let
-                        val tgt = OS.FileSys.readLink full
-                        val mtime =
-                          if #reproducible (#writeOptions opts) then #fixedTime (#writeOptions opts)
-                          else NONE
-                      in
-                        ZipStream.addSymlink w {name = rel, target = tgt, mtime = mtime}
-                      end
-                    else ()
-                | PackFollow =>
-                    if OS.FileSys.isDir full then walk (full, rel)
-                    else if allowed rel then streamFileIntoWriter (w, rel, full, #writeOptions opts)
-                    else ()
-              else if OS.FileSys.isDir full then
-                walk (full, rel)
-              else if allowed rel then
-                streamFileIntoWriter (w, rel, full, #writeOptions opts)
-              else ()
-            end) names
-        end
+              ZipStream.addSymlink w {name = relPath, target = target, mtime = mtime}
+            end
     in
-      (walk (sourceDir, ""); ZipStream.finishWriter w)
+      (List.app emitOne items; ZipStream.finishWriter w)
       handle ex => (ZipStream.finishWriter w handle _ => (); raise ex)
     end
 

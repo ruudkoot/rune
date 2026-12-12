@@ -2,7 +2,7 @@
 
 Pure Standard ML ZIP archive reader, validator, constant-memory streamer,
 creator, surgical lossless updater, and safe filesystem extractor over
-`lib/compress`, `lib/encoding`, and `lib/calendar`.
+`lib/compress`, `lib/encoding`, `lib/calendar`, and `lib/archive`.
 
 Supports PKWARE APPNOTE.TXT 6.3.10, ZIP64, ISO/IEC 21320-1:2015 Document
 Container validation, all six standard compression methods (`Store`, `Deflate`,
@@ -27,7 +27,6 @@ traversals, and symlink-jail escapes.
 | [`ZIP_EDITOR`](sig/ZIP_EDITOR.md) | Surgical lossless ZIP archive updater. |
 | [`ZIP_FORMAT`](sig/ZIP_FORMAT.md) | PKWARE APPNOTE.TXT 6.3.10 wire-format types, structured extra fields, MS-DOS / Info-ZIP / NTFS `lib/calendar` timestamp codecs, POSIX/DOS file attributes, and Zip-Slip path hygiene. |
 | [`ZIP_FS`](sig/ZIP_FS.md) | Safe filesystem extraction and deterministic directory archiving for `lib/zip`. |
-| [`ZIP_SOURCE`](sig/ZIP_SOURCE.md) | Cross-platform 64-bit random-access byte sources and seekable/streaming byte sinks for `lib/zip`. |
 | [`ZIP_STREAM`](sig/ZIP_STREAM.md) | Constant-memory sequential ZIP streaming writer and pull-based reader. |
 
 ---

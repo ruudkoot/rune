@@ -5,7 +5,7 @@
    Area: Compression *)
 signature ZIP =
 sig
-  (* An open random-access ZIP archive backed by `ZipSource.source`. *)
+  (* An open random-access ZIP archive backed by `ArchiveIo.source`. *)
   type archive
 
   (* Structured failure categories raised by `Zip`, `ZipStream`, `ZipEditor`, and `ZipFs`. *)
@@ -219,9 +219,9 @@ sig
   val openFileWith : read_options -> string -> archive
 
   (* `openSource opts src` opens a ZIP archive backed by `src` under `opts`. *)
-  val openSource : read_options -> ZipSource.source -> archive
+  val openSource : read_options -> ArchiveIo.source -> archive
 
-  (* `close arch` closes the underlying `ZipSource.source` of `arch` (idempotent). *)
+  (* `close arch` closes the underlying `ArchiveIo.source` of `arch` (idempotent). *)
   val close : archive -> unit
 
   (* `withArchive path f` opens `path`, applies `f`, and closes it even if `f` raises. *)

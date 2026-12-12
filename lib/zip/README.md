@@ -4,7 +4,7 @@
 
 Pure Standard ML ZIP archive reader, validator, constant-memory streamer,
 creator, surgical lossless updater, and safe filesystem extractor over
-`lib/compress`, `lib/encoding`, and `lib/calendar`.
+`lib/compress`, `lib/encoding`, `lib/calendar`, and `lib/archive`.
 
 Supports PKWARE APPNOTE.TXT 6.3.10, ZIP64, ISO/IEC 21320-1:2015 Document
 Container validation, all six standard compression methods (`Store`, `Deflate`,

@@ -7,7 +7,6 @@
 - `editor` (type): [ZIP_EDITOR](../sig/ZIP_EDITOR.md#type-editor)
 - `effectiveUtcTime` (val): [ZIP](../sig/ZIP.md#val-effectiveutctime)
 - `emptyMetadataPatch` (val): [ZIP_EDITOR](../sig/ZIP_EDITOR.md#val-emptymetadatapatch)
-- `EmptyPath` (con): [ZIP_FORMAT](../sig/ZIP_FORMAT.md#con-emptypath)
 - `encodeDosDateTime` (val): [ZIP_FORMAT](../sig/ZIP_FORMAT.md#val-encodedosdatetime)
 - `encodeExtraFields` (val): [ZIP_FORMAT](../sig/ZIP_FORMAT.md#val-encodeextrafields)
 - `encodeUnixExternalAttrs` (val): [ZIP_FORMAT](../sig/ZIP_FORMAT.md#val-encodeunixexternalattrs)
