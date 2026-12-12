@@ -203,8 +203,10 @@ struct
     in Test.tag "covers:tests/basis/*" (Test.tag "covers:lib/basis/*" (Test.tag "covers:tests/runner/matrix*.sml"
          (Test.describe "matrix" (List.map group specs @ final)))) end
   (* the cache's faults compile with MLton's build of the compiler
-     (tests/runner/matrixcachefaults.sml), which make quick does not build *)
+     (tests/runner/matrixcachefaults.sml), which a run makes where MLton is
+     installed: in the tier quick too, until the faults need no MLton *)
   val faults = Test.tag "check" (Test.tag "quick" (Test.tag "covers:tests/runner/matrix*.sml"
        (Test.describe "runner" [job ("matrix-execution-faults", ["matrix-execution-faults"], [], 1500, [], 180, failLines),
-        Test.requires ["mlton"] (job ("matrix-cache-faults", ["matrix-cache-faults"], [], 1500, [], 180, failLines))])))
+        (Test.requires ["mlton"] o Test.needs ["bin/rune-mlton"])
+          (job ("matrix-cache-faults", ["matrix-cache-faults"], [], 1500, [], 180, failLines))])))
 end

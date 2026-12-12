@@ -468,8 +468,9 @@ struct
                                        (SOME ("run", _), NONE) => SOME (Tools.job ("vm-rest/" ^ nameOf s, ["hs-core-vm-rest", s], [], 500, 1800))
                                      | _ => NONE)
                             (glob (dir, ".core"))))
+  (* every test of Core is rhc's (Test.needs) *)
   fun tree () =
-    Test.describe "" [nightly (), tagged (["check", "test-rhc"] @ covers)
+    Test.needs ["bin/rhc"] (Test.describe "" [nightly (), tagged (["check", "test-rhc"] @ covers)
       (Test.describe "hs/core"
          (List.map (fn s => Tools.job (nameOf s, ["hs-core-one", s], [], 300, 600)) (glob (dir, ".core"))
           @ List.mapPartial (fn s => case (marker s, interpreterOnly s) of
@@ -488,5 +489,5 @@ struct
              Tools.job ("@generated", ["hs-core-generated", "32"], [], 300, 1200),
              Tools.job ("@silent", ["hs-core-silent"], [], 100, 60)])),
       tagged (["check", "test-rhc", "covers:src/rhc/options.sml", "covers:docs/rhc.md", "covers:tests/runner/hscore.sml"])
-        (Test.needs ["bin/rhc"] (Test.describe "hs/docs" [Tools.job ("help", ["hs-docs-help"], [], 100, 120)]))]
+        (Test.describe "hs/docs" [Tools.job ("help", ["hs-docs-help"], [], 100, 120)])])
 end

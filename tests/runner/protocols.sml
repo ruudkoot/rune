@@ -428,19 +428,23 @@ struct
   fun job x = jobIn [] x
 
   (* what a driver's script runs, made first: the programs of bin/ it
-     names, and the one bin/rune-protocol-check drives *)
+     names, those bin/rune-protocol-check drives (its faults the REPL and
+     the kernel), and bin/rune-external, which the faults of
+     bin/rune-incremental run *)
   fun driven script =
     let
       val words = String.tokens Char.isSpace script
       fun drives "repl" = ["bin/rune-repl"]
-        | drives "faults" = ["bin/rune-repl"]
+        | drives "faults" = ["bin/rune-repl", "bin/rune-kernel"]
         | drives "dap" = ["bin/rune-dap"]
         | drives "kernel" = ["bin/rune-kernel"]
         | drives "notebook" = ["bin/rune-kernel"]
         | drives _ = []
+      fun named w = List.exists (fn x => x = w) words
     in
       List.filter (String.isPrefix "bin/") words
-      @ (if List.exists (fn w => w = "bin/rune-protocol-check") words then List.concat (List.map drives words) else [])
+      @ (if named "bin/rune-protocol-check" then List.concat (List.map drives words) else [])
+      @ (if named "bin/rune-incremental" andalso named "faults" then ["bin/rune-external"] else [])
     end
 
   (* a driver that stays, run as a job: it exits 0 when it passed; the

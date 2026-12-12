@@ -338,9 +338,11 @@ struct
             [tagged ["quick"] (job ("errors", "bin/rune-hs-syntax errors " ^ dir ^ "/errors", 300)),
              tagged ["quick"] (job ("expansions", "bin/rune-hs-syntax expansions tests/hs/roundtrip", 300)),
              tagged ["quick"] (job ("generated", "bin/rune-hs-syntax generate 1 2000 3 && bin/rune-hs-syntax generate 5000 500 4", 600)),
-             job ("mutants", "\"$RUNE_TEST_ROOT\"/bin/rune-test hs-syntax-mutants", 1800),
-             job ("budget", "\"$RUNE_TEST_ROOT\"/bin/rune-test hs-syntax-budget", 600)]),
-       Test.requires ["ghc"]
+             (* the mutants' drivers, which bin/rune builds; the budget's
+                and ghc's of bin/rune-hs-syntax (Test.needs) *)
+             Test.needs ["bin/rune"] (job ("mutants", "\"$RUNE_TEST_ROOT\"/bin/rune-test hs-syntax-mutants", 1800)),
+             Test.needs ["bin/rune-hs-syntax"] (job ("budget", "\"$RUNE_TEST_ROOT\"/bin/rune-test hs-syntax-budget", 600))]),
+       (Test.requires ["ghc"] o Test.needs ["bin/rune-hs-syntax"])
          (tagged (["nightly", "hs"] @ covers) (job ("ghc", "\"$RUNE_TEST_ROOT\"/bin/rune-test hs-syntax-ghc", 7200)))]
 
   fun command args =

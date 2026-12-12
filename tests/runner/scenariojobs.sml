@@ -41,7 +41,9 @@ struct
       SOME failure => SOME failure
     | NONE => if String.isPrefix "SKIP " (read (#stdout files)) then SOME ("SKIP", firstNonEmpty (#stdout files)) else NONE
   (* the targets of make a scenario runs (Test.needs): the distribution's
-     programs for dist and vscode, a host's build for install *)
+     programs for dist and vscode; for install the REPL, its debug adapter
+     and its kernel, which scripts/install.sh installs where they are built
+     and the installed tree runs, and a host's build *)
   fun made args =
     ["bin/rune-scenarios", "bin/rune", "bin/runevm", "bin/runevm-stack", "bin/rune-build", "bin/rune.rbc"]
     @ (case args of
@@ -49,7 +51,9 @@ struct
            if String.isPrefix "scenario-dist" c
            then ["bin/rhc", "bin/rscheme", "bin/rprolog", "bin/rune-repl", "bin/runeffi", "bin/runedoc", "bin/runeopt"]
            else if String.isPrefix "scenario-vscode" c then ["bin/runelsp.rbc", "bin/dist/runevm"]
-           else if c = "scenario-install" then (case rest of [h] => if h = "rbc" then [] else ["bin/rune-" ^ h] | _ => [])
+           else if c = "scenario-install"
+           then ["bin/rune-repl", "bin/rune-dap", "bin/rune-kernel"]
+                @ (case rest of [h] => if h = "rbc" then [] else ["bin/rune-" ^ h] | _ => [])
            else []
        | [] => [])
   fun job name args after pools = Test.needs (made args) (Test.it name {program = "/bin/sh",

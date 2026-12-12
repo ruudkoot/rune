@@ -285,10 +285,12 @@ struct
     | command _ = NONE
 
   (* the targets of make a subcommand runs (Test.needs): the native code's
-     tools for native-*, which the asan preparations make themselves *)
+     tools for native-*, which the asan preparations make themselves, and
+     the collector of the hosts' laws the matrix's controller is faulted in *)
   fun made args =
     case args of
-      c :: _ => if String.isPrefix "native-prepare" c then []
+      ["matrix-controller-faults"] => ["bin/rune", "bin/rune-generate", "bin/rune-laws-hosts"]
+    | c :: _ => if String.isPrefix "native-prepare" c then []
                 else if String.isPrefix "native-" c then
                   ["bin/rune-native-check", "bin/rune-stack", "bin/runevm-stack", "bin/rune.stack.rbc", "bin/runedoc.stack.rbc", "bin/runeopt", "bin/runeopt-templates", "bin/runevm-native", "build/librune.a"]
                 else []
