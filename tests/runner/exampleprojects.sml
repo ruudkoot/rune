@@ -89,7 +89,10 @@ struct
      {build="examples/lha/surgical_upgrade_and_repack.build",libraries=["archive","encoding","lha","zip","arj"],sources=["examples/lha/surgical_upgrade_and_repack.sml"],gate=RuneOnly},
      {build="examples/7z/inspect_and_extract.build",libraries=["archive","unicode","compress","7z"],sources=["examples/7z/inspect_and_extract.sml"],gate=RuneOnly},
      {build="examples/7z/codecs_filters_and_solid.build",libraries=["compress","7z"],sources=["examples/7z/codecs_filters_and_solid.sml"],gate=RuneOnly},
-     {build="examples/7z/surgical_update_and_repack.build",libraries=["binary","archive","compress","7z","zip","arj","lha"],sources=["examples/7z/surgical_update_and_repack.sml"],gate=RuneOnly}]
+     {build="examples/7z/surgical_update_and_repack.build",libraries=["binary","archive","compress","7z","zip","arj","lha"],sources=["examples/7z/surgical_update_and_repack.sml"],gate=RuneOnly},
+     {build="examples/tar/inspect_and_extract.build",libraries=["archive","calendar","compress","tar"],sources=["examples/tar/inspect_and_extract.sml"],gate=RuneOnly},
+     {build="examples/tar/streaming_and_sparse.build",libraries=["compress","calendar","tar"],sources=["examples/tar/streaming_and_sparse.sml"],gate=RuneOnly},
+     {build="examples/tar/surgical_update_and_repack.build",libraries=["binary","archive","compress","tar","zip","arj","lha","7z"],sources=["examples/tar/surgical_update_and_repack.sml"],gate=RuneOnly}]
   fun need(ok,message)=if ok then () else raise Fail("example inventory: " ^ message)
   fun member value values=List.exists(fn other=>other=value)values
   fun paths suffix=

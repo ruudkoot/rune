@@ -4,7 +4,7 @@
 
 - `Sparc` (con): [BCJ](../sig/BCJ.md#con-sparc)
 - `state` (type): [BCJ](../sig/BCJ.md#type-state)
-- `stats` (type): [ARJ_LZ](../sig/ARJ_LZ.md#type-stats), [DEFLATE_STREAM](../sig/DEFLATE_STREAM.md#type-stats), [LZH](../sig/LZH.md#type-stats), [LZMA2](../sig/LZMA2.md#type-stats)
+- `stats` (type): [ARJ_LZ](../sig/ARJ_LZ.md#type-stats), [DEFLATE_STREAM](../sig/DEFLATE_STREAM.md#type-stats), [GZIP](../sig/GZIP.md#type-stats), [LZ4](../sig/LZ4.md#type-stats), [LZH](../sig/LZH.md#type-stats), [LZMA2](../sig/LZMA2.md#type-stats), [XZ](../sig/XZ.md#type-stats)
 - `Store` (con): [DEFLATE](../sig/DEFLATE.md#con-store)
 - `Swap2` (con): [BCJ](../sig/BCJ.md#con-swap2)
 - `Swap4` (con): [BCJ](../sig/BCJ.md#con-swap4)

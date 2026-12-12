@@ -67,4 +67,53 @@ sig
      corrupt DEFLATE data, CRC-32 mismatch, or ISIZE mismatch. *)
   val decompressWithHeader :
     int option -> Word8Vector.vector -> {header : header, data : Word8Vector.vector}
+
+  (* ---- Constant-Memory Streaming GZIP ---- *)
+
+  (* Mutable constant-memory streaming GZIP decoder (supports concatenated multi-member `.gz` streams). *)
+  type inflater
+
+  (* Mutable constant-memory streaming GZIP encoder. *)
+  type deflater
+
+  (* Byte counters and completion status of a streaming GZIP codec. *)
+  type stats = {
+    totalIn : IntInf.int,
+    totalOut : IntInf.int,
+    finished : bool
+  }
+
+  (* `newInflater {maxOutput}` allocates a constant-memory streaming GZIP decoder capped at `maxOutput` total bytes across all members. *)
+  val newInflater : {maxOutput : IntInf.int option} -> inflater
+
+  (* `inflateChunk (inf, sl)` decodes compressed slice `sl`, returning emitted output, bytes consumed, and completion flag. *)
+  val inflateChunk :
+    inflater * Word8VectorSlice.slice -> {out : Word8Vector.vector, consumed : int, finished : bool}
+
+  (* `inflateInto (inf, sl, emit)` streams decoded slices directly to `emit` in constant memory. *)
+  val inflateInto :
+    inflater * Word8VectorSlice.slice * (Word8VectorSlice.slice -> unit) -> {consumed : int, finished : bool}
+
+  (* `finishInflate inf` asserts that `inf` ended cleanly on a verified GZIP member trailer boundary. *)
+  val finishInflate : inflater -> unit
+
+  (* `inflaterStats inf` returns input/output byte counts and completion status of `inf`. *)
+  val inflaterStats : inflater -> stats
+
+  (* `newDeflater level` allocates a streaming GZIP encoder with `defaultHeader`. *)
+  val newDeflater : Deflate.level -> deflater
+
+  (* `newDeflaterWithHeader (level, hdr)` allocates a streaming GZIP encoder with explicit header `hdr`. *)
+  val newDeflaterWithHeader : Deflate.level * header -> deflater
+
+  (* `deflateChunk (def, sl)` feeds uncompressed bytes `sl` into `def` and returns emitted GZIP bytes. *)
+  val deflateChunk : deflater * Word8VectorSlice.slice -> Word8Vector.vector
+
+  (* `finishDeflate def` flushes DEFLATE, writes the 8-byte CRC-32 + ISIZE trailer, and seals `def`.
+
+     Example: `let val d = newDeflater Deflate.Default val a = deflateChunk (d, Word8VectorSlice.full (Byte.stringToBytes "stream gz")) val b = finishDeflate d in decompress (Word8Vector.concat [a, b]) = Byte.stringToBytes "stream gz" end` *)
+  val finishDeflate : deflater -> Word8Vector.vector
+
+  (* `deflaterStats def` returns input/output byte counts and completion status of `def`. *)
+  val deflaterStats : deflater -> stats
 end

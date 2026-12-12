@@ -4,6 +4,11 @@
 
 - `bcj2_streams` (type): [BCJ](../sig/BCJ.md#type-bcj2_streams)
 - `Best` (con): [DEFLATE](../sig/DEFLATE.md#con-best)
+- `Block1M` (con): [LZ4](../sig/LZ4.md#con-block1m)
+- `Block256K` (con): [LZ4](../sig/LZ4.md#con-block256k)
+- `Block4M` (con): [LZ4](../sig/LZ4.md#con-block4m)
+- `Block64K` (con): [LZ4](../sig/LZ4.md#con-block64k)
+- `block_max_size` (type): [LZ4](../sig/LZ4.md#type-block_max_size)
 
 ---
 

@@ -3,9 +3,10 @@
    RFC 1952 GZIP, TIFF/PDF PackBits, MSB-first LZW, CCITT T.4/T.6 bilevel
    facsimile, and TIFF/PNG row predictors; its files in load order, in the
    form of lib/basis/library.build. *)
-requires binary collections end
+requires binary collections digest end
 exports (structure Crc32, signature CRC32,
          structure Crc16, signature CRC16,
+         structure Crc64, signature CRC64,
          structure Adler32, signature ADLER32,
          structure Deflate, signature DEFLATE,
          structure DeflateStream, signature DEFLATE_STREAM,
@@ -16,6 +17,8 @@ exports (structure Crc32, signature CRC32,
          structure Lzma2, signature LZMA2,
          structure Bcj, signature BCJ,
          structure Ppmd, signature PPMD,
+         structure Xz, signature XZ,
+         structure Lz4, signature LZ4,
          structure Zstd, signature ZSTD,
          structure ArjLz, signature ARJ_LZ,
          structure Lzh, signature LZH,
@@ -28,6 +31,8 @@ annotate "demand" in
   crc32.sml
   crc16_sig.sml
   crc16.sml
+  crc64_sig.sml
+  crc64.sml
   adler32_sig.sml
   adler32.sml
   deflate_huff.sml
@@ -50,6 +55,11 @@ annotate "demand" in
   bcj.sml
   ppmd_sig.sml
   ppmd.sml
+  xz_sig.sml
+  xz.sml
+  lz4_xxh32.sml
+  lz4_sig.sml
+  lz4.sml
   zstd_xxh64.sml
   zstd_fse.sml
   zstd_sig.sml

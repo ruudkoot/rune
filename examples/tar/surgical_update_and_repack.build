@@ -1,0 +1,4 @@
+libraries binary archive compress tar zip arj lha 7z end
+files
+  surgical_update_and_repack.sml
+end

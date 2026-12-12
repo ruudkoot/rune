@@ -6,7 +6,7 @@ A node is one file of the library, named by the modules it declares; a family of
 one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
 means that the first needs the second to compile, as the library's index records it. An arrow
 that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 44 requirements between the 38 files become 36 arrows.
+library and not a wall of lines: the 57 requirements between the 44 files become 45 arrows.
 The order in which the library loads its files makes the graph acyclic: every arrow points at a
 file that is compiled earlier.
 
@@ -23,7 +23,7 @@ one need a file of the other.
 
 ```mermaid
 flowchart LR
-  a0["Compression<br>(38)"]
+  a0["Compression<br>(44)"]
 ```
 
 ## Compression
@@ -34,76 +34,91 @@ flowchart TD
   n1["Crc32"]
   n2(["CRC16"])
   n3["Crc16"]
-  n4(["ADLER32"])
-  n5["Adler32"]
-  n6(["DEFLATE"])
-  n7["Deflate"]
-  n8(["DEFLATE_STREAM"])
-  n9["DeflateStream"]
-  n10(["ZLIB"])
-  n11["Zlib"]
-  n12(["GZIP"])
-  n13["Gzip"]
-  n14(["BZIP2"])
-  n15["Bzip2"]
-  n16(["LZMA"])
-  n17["Lzma"]
-  n18(["LZMA2"])
-  n19["Lzma2"]
-  n20(["BCJ"])
-  n21["Bcj"]
-  n22(["PPMD"])
-  n23["Ppmd"]
-  n24(["ZSTD"])
-  n25["Zstd"]
-  n26(["ARJ_LZ"])
-  n27["ArjLz"]
-  n28(["LZH"])
-  n29["Lzh"]
-  n30(["PACK_BITS"])
-  n31["PackBits"]
-  n32(["LZW"])
-  n33["Lzw"]
-  n34(["CCITT"])
-  n35["Ccitt"]
-  n36(["PREDICTOR"])
-  n37["Predictor"]
+  n4(["CRC64"])
+  n5["Crc64"]
+  n6(["ADLER32"])
+  n7["Adler32"]
+  n8(["DEFLATE"])
+  n9["Deflate"]
+  n10(["DEFLATE_STREAM"])
+  n11["DeflateStream"]
+  n12(["ZLIB"])
+  n13["Zlib"]
+  n14(["GZIP"])
+  n15["Gzip"]
+  n16(["BZIP2"])
+  n17["Bzip2"]
+  n18(["LZMA"])
+  n19["Lzma"]
+  n20(["LZMA2"])
+  n21["Lzma2"]
+  n22(["BCJ"])
+  n23["Bcj"]
+  n24(["PPMD"])
+  n25["Ppmd"]
+  n26(["XZ"])
+  n27["Xz"]
+  n28(["LZ4"])
+  n29["Lz4"]
+  n30(["ZSTD"])
+  n31["Zstd"]
+  n32(["ARJ_LZ"])
+  n33["ArjLz"]
+  n34(["LZH"])
+  n35["Lzh"]
+  n36(["PACK_BITS"])
+  n37["PackBits"]
+  n38(["LZW"])
+  n39["Lzw"]
+  n40(["CCITT"])
+  n41["Ccitt"]
+  n42(["PREDICTOR"])
+  n43["Predictor"]
   n1 --> n0
   n3 --> n2
   n5 --> n4
   n7 --> n6
-  n8 --> n7
   n9 --> n8
-  n10 --> n7
-  n11 --> n5
+  n10 --> n9
   n11 --> n10
-  n12 --> n7
-  n13 --> n1
+  n12 --> n9
+  n13 --> n7
   n13 --> n12
+  n14 --> n9
+  n15 --> n1
+  n15 --> n11
   n15 --> n14
-  n15 --> n7
-  n16 --> n7
   n17 --> n16
-  n18 --> n17
+  n17 --> n9
+  n18 --> n9
   n19 --> n18
+  n20 --> n19
   n21 --> n20
-  n21 --> n7
-  n23 --> n7
   n23 --> n22
-  n24 --> n7
+  n23 --> n9
+  n25 --> n9
   n25 --> n24
+  n26 --> n23
+  n26 --> n21
+  n27 --> n1
+  n27 --> n5
   n27 --> n26
-  n27 --> n7
-  n29 --> n7
+  n29 --> n9
   n29 --> n28
-  n31 --> n7
+  n30 --> n9
   n31 --> n30
-  n33 --> n7
   n33 --> n32
+  n33 --> n9
+  n35 --> n9
   n35 --> n34
-  n35 --> n7
-  n37 --> n7
+  n37 --> n9
   n37 --> n36
+  n39 --> n9
+  n39 --> n38
+  n41 --> n40
+  n41 --> n9
+  n43 --> n9
+  n43 --> n42
 ```
 
 ---

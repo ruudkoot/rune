@@ -38,4 +38,23 @@ sig
 
      Example: `decompress {earlyChange = false, maxOutput = SOME 64} (compress {earlyChange = false} (Byte.stringToBytes "ABABABABAB")) = Byte.stringToBytes "ABABABABAB"` *)
   val decompress : options -> Word8Vector.vector -> Word8Vector.vector
+
+  (* ---- Unix `compress` `.Z` (`1F 9D` LSB-First 9..16-Bit LZW) ---- *)
+
+  (* `isUnixCompress data` is `true` iff `data` begins with Unix `compress` `.Z` magic `1F 9D`. *)
+  val isUnixCompress : Word8Vector.vector -> bool
+
+  (* `compressUnix {maxBits} data` encodes `data` in Unix `compress` `.Z` (`1F 9D` LSB-first 9..16-bit block-mode LZW) format.
+
+     Raises: `Deflate.CompressError` with `"LZW-PARAM"` if `maxBits < 9` or `maxBits > 16`.
+
+     Example: `decompressUnix {maxOutput = SOME (IntInf.fromInt 1024)} (compressUnix {maxBits = 16} (Byte.stringToBytes "unix compress .Z unix compress .Z")) = Byte.stringToBytes "unix compress .Z unix compress .Z"` *)
+  val compressUnix : {maxBits : int} -> Word8Vector.vector -> Word8Vector.vector
+
+  (* `decompressUnix {maxOutput} data` decodes a Unix `compress` `.Z` (`1F 9D`) stream bounded by `maxOutput`.
+
+     Raises: `Deflate.CompressError` on invalid headers (`"LZW-HEADER"`),
+     invalid codes (`"LZW-CODE"`), negative limit (`"INVALID-LIMIT"`), or
+     `"OUTPUT-LIMIT"`. *)
+  val decompressUnix : {maxOutput : IntInf.int option} -> Word8Vector.vector -> Word8Vector.vector
 end

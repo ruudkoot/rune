@@ -609,6 +609,75 @@
     }
    ]
   },
+  "CRC64": {
+   "doc": "64-bit cyclic redundancy check: ECMA-182 CRC-64-XZ.\n\nReflected polynomial `0xC96C5795D7870F42`, init/xorout `0xFFFFFFFFFFFFFFFF`,\nCheck(`\"123456789\"`) = `0x995DC9BBDF1939FA`, the default XZ integrity check.\n\n",
+   "page": "sig/CRC64.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "xzInit",
+     "spec": "val xzInit : Word64.word",
+     "doc": "Initial running CRC-64-XZ state (`0wxFFFFFFFFFFFFFFFF`).\n\n",
+     "page": "sig/CRC64.md#val-xzinit"
+    },
+    {
+     "kind": "val",
+     "name": "xzUpdateByte",
+     "spec": "val xzUpdateByte : Word64.word * Word8.word -> Word64.word",
+     "doc": "`xzUpdateByte (crc, b)` advances running CRC-64-XZ state `crc` by byte `b`.\n\n",
+     "page": "sig/CRC64.md#val-xzupdatebyte"
+    },
+    {
+     "kind": "val",
+     "name": "xzUpdateSlice",
+     "spec": "val xzUpdateSlice : Word64.word * Word8VectorSlice.slice -> Word64.word",
+     "doc": "`xzUpdateSlice (crc, sl)` advances running CRC-64-XZ state `crc` over slice `sl`.\n\n",
+     "page": "sig/CRC64.md#val-xzupdateslice"
+    },
+    {
+     "kind": "val",
+     "name": "xzUpdate",
+     "spec": "val xzUpdate : Word64.word * Word8Vector.vector -> Word64.word",
+     "doc": "`xzUpdate (crc, v)` advances running CRC-64-XZ state `crc` over vector `v`.\n\n",
+     "page": "sig/CRC64.md#val-xzupdate"
+    },
+    {
+     "kind": "val",
+     "name": "xzUpdateArraySlice",
+     "spec": "val xzUpdateArraySlice : Word64.word * Word8ArraySlice.slice -> Word64.word",
+     "doc": "`xzUpdateArraySlice (crc, sl)` advances running CRC-64-XZ state `crc` over mutable slice `sl`.\n\n",
+     "page": "sig/CRC64.md#val-xzupdatearrayslice"
+    },
+    {
+     "kind": "val",
+     "name": "xzFinalize",
+     "spec": "val xzFinalize : Word64.word -> Word64.word",
+     "doc": "`xzFinalize crc` completes running CRC-64-XZ state `crc` by XORing with `0xFFFFFFFFFFFFFFFF`.\n\n**Example** `xzFinalize (xzUpdate (xzInit, Byte.stringToBytes \"123456789\")) = 0wx995DC9BBDF1939FA`\n\n",
+     "page": "sig/CRC64.md#val-xzfinalize"
+    },
+    {
+     "kind": "val",
+     "name": "xzCompute",
+     "spec": "val xzCompute : Word8Vector.vector -> Word64.word",
+     "doc": "`xzCompute v` computes the CRC-64-XZ checksum of `v`.\n\n**Example** `xzCompute (Byte.stringToBytes \"123456789\") = 0wx995DC9BBDF1939FA`\n\n",
+     "page": "sig/CRC64.md#val-xzcompute"
+    },
+    {
+     "kind": "val",
+     "name": "xzComputeSlice",
+     "spec": "val xzComputeSlice : Word8VectorSlice.slice -> Word64.word",
+     "doc": "`xzComputeSlice sl` computes the CRC-64-XZ checksum of slice `sl` without copying.\n\n",
+     "page": "sig/CRC64.md#val-xzcomputeslice"
+    },
+    {
+     "kind": "val",
+     "name": "xzComputeString",
+     "spec": "val xzComputeString : string -> Word64.word",
+     "doc": "`xzComputeString s` computes the CRC-64-XZ checksum of raw bytes of `s`.\n\n**Example** `xzComputeString \"123456789\" = 0wx995DC9BBDF1939FA`\n\n",
+     "page": "sig/CRC64.md#val-xzcomputestring"
+    }
+   ]
+  },
   "DEFLATE": {
    "doc": "RFC 1951 raw DEFLATE compression and bounded decompression.\n\nSupports stored (`00`), fixed Huffman (`01`), and dynamic Huffman (`10`)\nblocks on both compression and decompression, with a default 256 MiB output\ncap (`defaultMaxOutput`) against decompression bombs.\n\n",
    "page": "sig/DEFLATE.md",
@@ -841,6 +910,264 @@
      "spec": "val decompressWithHeader :\n  int option -> Word8Vector.vector -> {header : header, data : Word8Vector.vector}",
      "doc": "`decompressWithHeader maxOut data` inflates GZIP data returning first header and payload.\n\nHandles single-member and concatenated multi-member streams while\nenforcing `maxOut` across the combined output.\n\n**Raises** `Deflate.CompressError` on invalid headers, `\"OUTPUT-LIMIT\"`,\ncorrupt DEFLATE data, CRC-32 mismatch, or ISIZE mismatch.\n\n",
      "page": "sig/GZIP.md#val-decompresswithheader"
+    },
+    {
+     "kind": "type",
+     "name": "inflater",
+     "spec": "type inflater",
+     "doc": "Mutable constant-memory streaming GZIP decoder (supports concatenated multi-member `.gz` streams).\n\n",
+     "page": "sig/GZIP.md#type-inflater"
+    },
+    {
+     "kind": "type",
+     "name": "deflater",
+     "spec": "type deflater",
+     "doc": "Mutable constant-memory streaming GZIP encoder.\n\n",
+     "page": "sig/GZIP.md#type-deflater"
+    },
+    {
+     "kind": "type",
+     "name": "stats",
+     "spec": "type stats = {\n  totalIn : IntInf.int,\n  totalOut : IntInf.int,\n  finished : bool\n}",
+     "doc": "Byte counters and completion status of a streaming GZIP codec.\n\n",
+     "page": "sig/GZIP.md#type-stats"
+    },
+    {
+     "kind": "val",
+     "name": "newInflater",
+     "spec": "val newInflater : {maxOutput : IntInf.int option} -> inflater",
+     "doc": "`newInflater {maxOutput}` allocates a constant-memory streaming GZIP decoder capped at `maxOutput` total bytes across all members.\n\n",
+     "page": "sig/GZIP.md#val-newinflater"
+    },
+    {
+     "kind": "val",
+     "name": "inflateChunk",
+     "spec": "val inflateChunk :\n  inflater * Word8VectorSlice.slice -> {out : Word8Vector.vector, consumed : int, finished : bool}",
+     "doc": "`inflateChunk (inf, sl)` decodes compressed slice `sl`, returning emitted output, bytes consumed, and completion flag.\n\n",
+     "page": "sig/GZIP.md#val-inflatechunk"
+    },
+    {
+     "kind": "val",
+     "name": "inflateInto",
+     "spec": "val inflateInto :\n  inflater * Word8VectorSlice.slice * (Word8VectorSlice.slice -> unit) -> {consumed : int, finished : bool}",
+     "doc": "`inflateInto (inf, sl, emit)` streams decoded slices directly to `emit` in constant memory.\n\n",
+     "page": "sig/GZIP.md#val-inflateinto"
+    },
+    {
+     "kind": "val",
+     "name": "finishInflate",
+     "spec": "val finishInflate : inflater -> unit",
+     "doc": "`finishInflate inf` asserts that `inf` ended cleanly on a verified GZIP member trailer boundary.\n\n",
+     "page": "sig/GZIP.md#val-finishinflate"
+    },
+    {
+     "kind": "val",
+     "name": "inflaterStats",
+     "spec": "val inflaterStats : inflater -> stats",
+     "doc": "`inflaterStats inf` returns input/output byte counts and completion status of `inf`.\n\n",
+     "page": "sig/GZIP.md#val-inflaterstats"
+    },
+    {
+     "kind": "val",
+     "name": "newDeflater",
+     "spec": "val newDeflater : Deflate.level -> deflater",
+     "doc": "`newDeflater level` allocates a streaming GZIP encoder with `defaultHeader`.\n\n",
+     "page": "sig/GZIP.md#val-newdeflater"
+    },
+    {
+     "kind": "val",
+     "name": "newDeflaterWithHeader",
+     "spec": "val newDeflaterWithHeader : Deflate.level * header -> deflater",
+     "doc": "`newDeflaterWithHeader (level, hdr)` allocates a streaming GZIP encoder with explicit header `hdr`.\n\n",
+     "page": "sig/GZIP.md#val-newdeflaterwithheader"
+    },
+    {
+     "kind": "val",
+     "name": "deflateChunk",
+     "spec": "val deflateChunk : deflater * Word8VectorSlice.slice -> Word8Vector.vector",
+     "doc": "`deflateChunk (def, sl)` feeds uncompressed bytes `sl` into `def` and returns emitted GZIP bytes.\n\n",
+     "page": "sig/GZIP.md#val-deflatechunk"
+    },
+    {
+     "kind": "val",
+     "name": "finishDeflate",
+     "spec": "val finishDeflate : deflater -> Word8Vector.vector",
+     "doc": "`finishDeflate def` flushes DEFLATE, writes the 8-byte CRC-32 + ISIZE trailer, and seals `def`.\n\n**Example** `let val d = newDeflater Deflate.Default val a = deflateChunk (d, Word8VectorSlice.full (Byte.stringToBytes \"stream gz\")) val b = finishDeflate d in decompress (Word8Vector.concat [a, b]) = Byte.stringToBytes \"stream gz\" end`\n\n",
+     "page": "sig/GZIP.md#val-finishdeflate"
+    },
+    {
+     "kind": "val",
+     "name": "deflaterStats",
+     "spec": "val deflaterStats : deflater -> stats",
+     "doc": "`deflaterStats def` returns input/output byte counts and completion status of `def`.\n\n",
+     "page": "sig/GZIP.md#val-deflaterstats"
+    }
+   ]
+  },
+  "LZ4": {
+   "doc": "Pure Standard ML LZ4 Frame Format v1.6.4 (`.lz4` and `.tar.lz4`) and raw\nLZ4 block compression and bounded streaming decompression.\n\nSupports independent and dependent (linked 64 KiB history) blocks up to\n4 MiB, XXH32 header/block/content checksums, optional 64-bit content size,\nskippable frames (`0x184D2A50..0x184D2A5F`), concatenated multi-frame `.lz4`\nstreams, and `maxBlockSize` \\+ `maxOutput` bomb caps.\n\n",
+   "page": "sig/LZ4.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "inflater",
+     "spec": "type inflater",
+     "doc": "Mutable constant-memory streaming LZ4 Frame decoder state.\n\n",
+     "page": "sig/LZ4.md#type-inflater"
+    },
+    {
+     "kind": "type",
+     "name": "deflater",
+     "spec": "type deflater",
+     "doc": "Mutable constant-memory streaming LZ4 Frame encoder state.\n\n",
+     "page": "sig/LZ4.md#type-deflater"
+    },
+    {
+     "kind": "datatype",
+     "name": "block_max_size",
+     "spec": "datatype block_max_size =\n    Block64K\n  | Block256K\n  | Block1M\n  | Block4M",
+     "doc": "LZ4 Frame maximum block size selector (`BD` bits 4..6).\n\n",
+     "page": "sig/LZ4.md#type-block_max_size"
+    },
+    {
+     "kind": "type",
+     "name": "stats",
+     "spec": "type stats = {\n  totalIn : IntInf.int,\n  totalOut : IntInf.int,\n  finished : bool\n}",
+     "doc": "Byte counters and completion status of a streaming LZ4 codec.\n\n",
+     "page": "sig/LZ4.md#type-stats"
+    },
+    {
+     "kind": "type",
+     "name": "encode_options",
+     "spec": "type encode_options = {\n  blockMaxSize : block_max_size,\n  blockIndependent : bool,\n  blockChecksum : bool,\n  contentChecksum : bool\n}",
+     "doc": "Options for LZ4 Frame compression.\n\n",
+     "page": "sig/LZ4.md#type-encode_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultEncodeOptions",
+     "spec": "val defaultEncodeOptions : encode_options",
+     "doc": "Default LZ4 Frame encode options: `Block4M`, independent blocks, `contentChecksum = true`.\n\n",
+     "page": "sig/LZ4.md#val-defaultencodeoptions"
+    },
+    {
+     "kind": "type",
+     "name": "decode_options",
+     "spec": "type decode_options = {\n  maxOutput : IntInf.int option,\n  maxBlockSize : int option,\n  verifyChecksums : bool\n}",
+     "doc": "Options for bounded LZ4 Frame decompression.\n\n",
+     "page": "sig/LZ4.md#type-decode_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultDecodeOptions",
+     "spec": "val defaultDecodeOptions : decode_options",
+     "doc": "Default LZ4 Frame decode options: `maxOutput = SOME Deflate.defaultMaxOutput`, `maxBlockSize = SOME 4194304`, `verifyChecksums = true`.\n\n",
+     "page": "sig/LZ4.md#val-defaultdecodeoptions"
+    },
+    {
+     "kind": "val",
+     "name": "isLz4",
+     "spec": "val isLz4 : Word8Vector.vector -> bool",
+     "doc": "`isLz4 data` is `true` iff `data` starts with LZ4 Frame magic `04 22 4D 18` or a skippable frame magic.\n\n**Example** `isLz4 (compress defaultEncodeOptions (Byte.stringToBytes \"hello lz4\"))`\n\n",
+     "page": "sig/LZ4.md#val-islz4"
+    },
+    {
+     "kind": "val",
+     "name": "compressBlock",
+     "spec": "val compressBlock : Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`compressBlock data` encodes `data` as a single raw LZ4 block (no frame header).\n\n",
+     "page": "sig/LZ4.md#val-compressblock"
+    },
+    {
+     "kind": "val",
+     "name": "decompressBlock",
+     "spec": "val decompressBlock : {data : Word8Vector.vector, maxOutput : int option} -> Word8Vector.vector",
+     "doc": "`decompressBlock {data, maxOutput}` decodes a single raw LZ4 block bounded by `maxOutput`.\n\n**Example** `decompressBlock {data = compressBlock (Byte.stringToBytes \"lz4 block lz4 block\"), maxOutput = SOME 64} = Byte.stringToBytes \"lz4 block lz4 block\"`\n\n",
+     "page": "sig/LZ4.md#val-decompressblock"
+    },
+    {
+     "kind": "val",
+     "name": "compress",
+     "spec": "val compress : encode_options -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`compress opts data` compresses `data` into a complete LZ4 Frame v1.6.4 stream.\n\n**Example** `decompress (compress defaultEncodeOptions (Byte.stringToBytes \"hello lz4 frame!\")) = Byte.stringToBytes \"hello lz4 frame!\"`\n\n",
+     "page": "sig/LZ4.md#val-compress"
+    },
+    {
+     "kind": "val",
+     "name": "decompress",
+     "spec": "val decompress : Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`decompress data` decodes a single- or multi-frame LZ4 stream under `defaultDecodeOptions`.\n\n",
+     "page": "sig/LZ4.md#val-decompress"
+    },
+    {
+     "kind": "val",
+     "name": "decompressWith",
+     "spec": "val decompressWith : decode_options -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`decompressWith opts data` decodes an LZ4 stream under explicit `opts`.\n\n",
+     "page": "sig/LZ4.md#val-decompresswith"
+    },
+    {
+     "kind": "val",
+     "name": "newInflater",
+     "spec": "val newInflater : decode_options -> inflater",
+     "doc": "`newInflater opts` allocates a constant-memory streaming LZ4 Frame decoder.\n\n",
+     "page": "sig/LZ4.md#val-newinflater"
+    },
+    {
+     "kind": "val",
+     "name": "inflateChunk",
+     "spec": "val inflateChunk :\n  inflater * Word8VectorSlice.slice -> {out : Word8Vector.vector, consumed : int, finished : bool}",
+     "doc": "`inflateChunk (inf, sl)` decodes compressed slice `sl`, returning emitted bytes, consumed input, and completion flag.\n\n",
+     "page": "sig/LZ4.md#val-inflatechunk"
+    },
+    {
+     "kind": "val",
+     "name": "inflateInto",
+     "spec": "val inflateInto :\n  inflater * Word8VectorSlice.slice * (Word8VectorSlice.slice -> unit) -> {consumed : int, finished : bool}",
+     "doc": "`inflateInto (inf, sl, emit)` streams decoded slices directly to `emit`.\n\n",
+     "page": "sig/LZ4.md#val-inflateinto"
+    },
+    {
+     "kind": "val",
+     "name": "finishInflate",
+     "spec": "val finishInflate : inflater -> unit",
+     "doc": "`finishInflate inf` verifies that `inf` ended cleanly on a verified LZ4 frame EndMark + optional content checksum.\n\n",
+     "page": "sig/LZ4.md#val-finishinflate"
+    },
+    {
+     "kind": "val",
+     "name": "inflaterStats",
+     "spec": "val inflaterStats : inflater -> stats",
+     "doc": "`inflaterStats inf` returns input/output byte counts and completion flag of `inf`.\n\n",
+     "page": "sig/LZ4.md#val-inflaterstats"
+    },
+    {
+     "kind": "val",
+     "name": "newDeflater",
+     "spec": "val newDeflater : encode_options -> deflater",
+     "doc": "`newDeflater opts` allocates a constant-memory streaming LZ4 Frame encoder.\n\n",
+     "page": "sig/LZ4.md#val-newdeflater"
+    },
+    {
+     "kind": "val",
+     "name": "deflateChunk",
+     "spec": "val deflateChunk : deflater * Word8VectorSlice.slice -> Word8Vector.vector",
+     "doc": "`deflateChunk (def, sl)` feeds uncompressed slice `sl` into `def` and returns completed LZ4 blocks.\n\n",
+     "page": "sig/LZ4.md#val-deflatechunk"
+    },
+    {
+     "kind": "val",
+     "name": "finishDeflate",
+     "spec": "val finishDeflate : deflater -> Word8Vector.vector",
+     "doc": "`finishDeflate def` flushes any partial block, emits EndMark + optional XXH32 content checksum, and seals `def`.\n\n",
+     "page": "sig/LZ4.md#val-finishdeflate"
+    },
+    {
+     "kind": "val",
+     "name": "deflaterStats",
+     "spec": "val deflaterStats : deflater -> stats",
+     "doc": "`deflaterStats def` returns input/output byte counts and completion flag of `def`.\n\n",
+     "page": "sig/LZ4.md#val-deflaterstats"
     }
    ]
   },
@@ -1397,6 +1724,27 @@
      "spec": "val decompress : options -> Word8Vector.vector -> Word8Vector.vector",
      "doc": "`decompress opts data` decodes an MSB-first 9..12-bit LZW stream under `opts`.\n\nTolerates streams ending cleanly without a trailing EOI code as well as\nexplicit EOI and multiple Clear codes.\n\n**Raises** `Deflate.CompressError` on negative `maxOutput` (`\"INVALID-LIMIT\"`),\ninvalid codes (`\"LZW-CODE\"`), or exceeded `maxOutput` (`\"OUTPUT-LIMIT\"`).\n\n**Example** `decompress {earlyChange = false, maxOutput = SOME 64} (compress {earlyChange = false} (Byte.stringToBytes \"ABABABABAB\")) = Byte.stringToBytes \"ABABABABAB\"`\n\n",
      "page": "sig/LZW.md#val-decompress"
+    },
+    {
+     "kind": "val",
+     "name": "isUnixCompress",
+     "spec": "val isUnixCompress : Word8Vector.vector -> bool",
+     "doc": "`isUnixCompress data` is `true` iff `data` begins with Unix `compress` `.Z` magic `1F 9D`.\n\n",
+     "page": "sig/LZW.md#val-isunixcompress"
+    },
+    {
+     "kind": "val",
+     "name": "compressUnix",
+     "spec": "val compressUnix : {maxBits : int} -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`compressUnix {maxBits} data` encodes `data` in Unix `compress` `.Z` (`1F 9D` LSB-first 9..16-bit block-mode LZW) format.\n\n**Raises** `Deflate.CompressError` with `\"LZW-PARAM\"` if `maxBits < 9` or `maxBits > 16`.\n\n**Example** `decompressUnix {maxOutput = SOME (IntInf.fromInt 1024)} (compressUnix {maxBits = 16} (Byte.stringToBytes \"unix compress .Z unix compress .Z\")) = Byte.stringToBytes \"unix compress .Z unix compress .Z\"`\n\n",
+     "page": "sig/LZW.md#val-compressunix"
+    },
+    {
+     "kind": "val",
+     "name": "decompressUnix",
+     "spec": "val decompressUnix : {maxOutput : IntInf.int option} -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`decompressUnix {maxOutput} data` decodes a Unix `compress` `.Z` (`1F 9D`) stream bounded by `maxOutput`.\n\n**Raises** `Deflate.CompressError` on invalid headers (`\"LZW-HEADER\"`),\ninvalid codes (`\"LZW-CODE\"`), negative limit (`\"INVALID-LIMIT\"`), or\n`\"OUTPUT-LIMIT\"`.\n\n",
+     "page": "sig/LZW.md#val-decompressunix"
     }
    ]
   },
@@ -1621,6 +1969,159 @@
     }
    ]
   },
+  "XZ": {
+   "doc": "XZ File Format v1.1.0 compression and bounded streaming decompression.\n\nComposes `Lzma2`, `Bcj`, `Crc32`, `Crc64`, and `Sha256`, supporting\nsingle-stream and concatenated multi-stream `.xz` files, all four XZ\nintegrity check types (`None`, `Crc32`, `Crc64`, `Sha256`), chained filter\npipelines (up to 4 filters: BCJ/Delta + LZMA2), Stream Padding, strict Index\nverification, and pre-allocation `maxDictSize` \\+ `maxOutput` bomb caps.\n\n",
+   "page": "sig/XZ.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "inflater",
+     "spec": "type inflater",
+     "doc": "Mutable constant-memory streaming XZ decoder state.\n\n",
+     "page": "sig/XZ.md#type-inflater"
+    },
+    {
+     "kind": "type",
+     "name": "deflater",
+     "spec": "type deflater",
+     "doc": "Mutable constant-memory streaming XZ encoder state.\n\n",
+     "page": "sig/XZ.md#type-deflater"
+    },
+    {
+     "kind": "datatype",
+     "name": "check",
+     "spec": "datatype check =\n    CheckNone\n  | CheckCrc32\n  | CheckCrc64\n  | CheckSha256",
+     "doc": "XZ integrity check type (`Stream Flags` byte 1, bits 0..3).\n\n",
+     "page": "sig/XZ.md#type-check"
+    },
+    {
+     "kind": "type",
+     "name": "stats",
+     "spec": "type stats = {\n  totalIn : IntInf.int,\n  totalOut : IntInf.int,\n  finished : bool\n}",
+     "doc": "Byte counters and completion status of a streaming XZ codec.\n\n",
+     "page": "sig/XZ.md#type-stats"
+    },
+    {
+     "kind": "type",
+     "name": "encode_options",
+     "spec": "type encode_options = {\n  lzma2 : Lzma2.encode_options,\n  filters : Bcj.filter list,\n  check : check,\n  blockSize : int option\n}",
+     "doc": "Options for XZ compression.\n\n",
+     "page": "sig/XZ.md#type-encode_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultEncodeOptions",
+     "spec": "val defaultEncodeOptions : encode_options",
+     "doc": "Default XZ encode options: `Lzma2.defaultEncodeOptions`, no pre-filters, `CheckCrc64`, single block (`NONE`).\n\n",
+     "page": "sig/XZ.md#val-defaultencodeoptions"
+    },
+    {
+     "kind": "type",
+     "name": "decode_options",
+     "spec": "type decode_options = {\n  maxOutput : IntInf.int option,\n  maxDictSize : int option,\n  verifyCheck : bool,\n  concatenated : bool\n}",
+     "doc": "Options for bounded XZ decompression.\n\n",
+     "page": "sig/XZ.md#type-decode_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultDecodeOptions",
+     "spec": "val defaultDecodeOptions : decode_options",
+     "doc": "Default XZ decode options (`maxOutput = defaultMaxOutput`, `maxDictSize = defaultMaxDictSize`, verified, concatenated).\n\n",
+     "page": "sig/XZ.md#val-defaultdecodeoptions"
+    },
+    {
+     "kind": "val",
+     "name": "isXz",
+     "spec": "val isXz : Word8Vector.vector -> bool",
+     "doc": "`isXz data` is `true` iff `data` starts with the 6-byte XZ magic `FD 37 7A 58 5A 00`.\n\n**Example** `isXz (compress defaultEncodeOptions (Byte.stringToBytes \"hello xz\"))`\n\n",
+     "page": "sig/XZ.md#val-isxz"
+    },
+    {
+     "kind": "val",
+     "name": "compress",
+     "spec": "val compress : encode_options -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`compress opts data` encodes `data` into a complete XZ v1.1.0 stream.\n\n**Example** `decompress (compress defaultEncodeOptions (Byte.stringToBytes \"hello xz world!\")) = Byte.stringToBytes \"hello xz world!\"`\n\n",
+     "page": "sig/XZ.md#val-compress"
+    },
+    {
+     "kind": "val",
+     "name": "decompress",
+     "spec": "val decompress : Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`decompress data` decodes an XZ stream under `defaultDecodeOptions`.\n\n**Raises** `Deflate.CompressError` on invalid headers, `\"LZMA-DICT-LIMIT\"`, `\"OUTPUT-LIMIT\"`, `\"XZ-CHECK\"`, `\"XZ-INDEX\"`, or truncated streams.\n\n",
+     "page": "sig/XZ.md#val-decompress"
+    },
+    {
+     "kind": "val",
+     "name": "decompressWith",
+     "spec": "val decompressWith : decode_options -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`decompressWith opts data` decodes an XZ stream under explicit `opts`.\n\n",
+     "page": "sig/XZ.md#val-decompresswith"
+    },
+    {
+     "kind": "val",
+     "name": "newInflater",
+     "spec": "val newInflater : decode_options -> inflater",
+     "doc": "`newInflater opts` allocates a constant-memory streaming XZ decoder configured by `opts`.\n\n",
+     "page": "sig/XZ.md#val-newinflater"
+    },
+    {
+     "kind": "val",
+     "name": "inflateChunk",
+     "spec": "val inflateChunk :\n  inflater * Word8VectorSlice.slice -> {out : Word8Vector.vector, consumed : int, finished : bool}",
+     "doc": "`inflateChunk (inf, sl)` decodes compressed slice `sl`, returning emitted bytes, consumed input, and completion flag.\n\n",
+     "page": "sig/XZ.md#val-inflatechunk"
+    },
+    {
+     "kind": "val",
+     "name": "inflateInto",
+     "spec": "val inflateInto :\n  inflater * Word8VectorSlice.slice * (Word8VectorSlice.slice -> unit) -> {consumed : int, finished : bool}",
+     "doc": "`inflateInto (inf, sl, emit)` streams decoded slices directly to `emit`.\n\n",
+     "page": "sig/XZ.md#val-inflateinto"
+    },
+    {
+     "kind": "val",
+     "name": "finishInflate",
+     "spec": "val finishInflate : inflater -> unit",
+     "doc": "`finishInflate inf` verifies that `inf` ended cleanly after a verified Stream Footer and optional 4-byte Stream Padding.\n\n",
+     "page": "sig/XZ.md#val-finishinflate"
+    },
+    {
+     "kind": "val",
+     "name": "inflaterStats",
+     "spec": "val inflaterStats : inflater -> stats",
+     "doc": "`inflaterStats inf` returns input/output byte counts and completion status of `inf`.\n\n",
+     "page": "sig/XZ.md#val-inflaterstats"
+    },
+    {
+     "kind": "val",
+     "name": "newDeflater",
+     "spec": "val newDeflater : encode_options -> deflater",
+     "doc": "`newDeflater opts` allocates a streaming XZ encoder configured by `opts`.\n\n",
+     "page": "sig/XZ.md#val-newdeflater"
+    },
+    {
+     "kind": "val",
+     "name": "deflateChunk",
+     "spec": "val deflateChunk : deflater * Word8VectorSlice.slice -> Word8Vector.vector",
+     "doc": "`deflateChunk (def, sl)` feeds uncompressed slice `sl` into `def` and returns emitted XZ bytes.\n\n",
+     "page": "sig/XZ.md#val-deflatechunk"
+    },
+    {
+     "kind": "val",
+     "name": "finishDeflate",
+     "spec": "val finishDeflate : deflater -> Word8Vector.vector",
+     "doc": "`finishDeflate def` flushes the final Block, writes the Check, Index, and Stream Footer, and seals `def`.\n\n",
+     "page": "sig/XZ.md#val-finishdeflate"
+    },
+    {
+     "kind": "val",
+     "name": "deflaterStats",
+     "spec": "val deflaterStats : deflater -> stats",
+     "doc": "`deflaterStats def` returns input/output byte counts and completion status of `def`.\n\n",
+     "page": "sig/XZ.md#val-deflaterstats"
+    }
+   ]
+  },
   "ZLIB": {
    "doc": "RFC 1950 ZLIB stream framing over DEFLATE with Adler-32 verification.\n\nValidates the two-byte CMF/FLG header (method 8, window size up to 32 KiB,\nFCHECK mod 31, and rejecting preset dictionaries with `ZLIB-FDICT`) and the\nbig-endian four-byte Adler-32 trailer.\n\n",
    "page": "sig/ZLIB.md",
@@ -1824,9 +2325,11 @@
   "Ccitt": "CCITT",
   "Crc16": "CRC16",
   "Crc32": "CRC32",
+  "Crc64": "CRC64",
   "Deflate": "DEFLATE",
   "DeflateStream": "DEFLATE_STREAM",
   "Gzip": "GZIP",
+  "Lz4": "LZ4",
   "Lzh": "LZH",
   "Lzma": "LZMA",
   "Lzma2": "LZMA2",
@@ -1834,6 +2337,7 @@
   "PackBits": "PACK_BITS",
   "Ppmd": "PPMD",
   "Predictor": "PREDICTOR",
+  "Xz": "XZ",
   "Zlib": "ZLIB",
   "Zstd": "ZSTD"
  }
