@@ -188,6 +188,7 @@ A tier or a profile is a tag (`--tier T`, `--profile P`):
 | `windows`, `portability` | `make test-windows`, `test-portability` |
 | `docs` | `make check-docs` and `test-doc` |
 | `nightly` | what `make check` does not run: the profiles' extras, the VMs of other machines, every configuration of the matrix, native code under stress and the sanitizers; once a day in CI (`.github/workflows/nightly.yml`) |
+| `campaign-only` | a `nightly` test that left `make check` for its CPU (below), most the whole of a test whose cheap part `make check` runs: what the level between the two will run once there is one (the testing-time roadmap's M4) |
 | `measure` | the harnesses that measure rather than judge, which neither `check` nor `nightly` holds: the census and perf runs of rhc's simplifier over the corpus and the lazy ports (`hs/simplify-figures/*`, *rhc's tests* below) and `make test-lsp-scale-times`; once a day in CI in a job of its own, alone on its machine and reported apart from the nightly's (`.github/workflows/nightly.yml`, `measure`) |
 | `hs` | rhc's tests (*rhc's tests* below): its programs, round trips and conformance table, and the runner's own checks of that machinery |
 | `test-rprolog` | rprolog's tests (*rprolog's tests* below): unit suites, interactive REPL and debugger suites, support-layer ABI, ISO 13211-1..4 conformance, SWI-parity extensions, and conformance-table audit |
@@ -195,6 +196,44 @@ A tier or a profile is a tag (`--tier T`, `--profile P`):
 
 The profiles `vm` and `library` hold what `make check` does not run; the
 others are parts of it, to run alone while iterating.
+
+A test of `make check` takes at most a minute of CPU, and one over ten
+seconds has a reason to; a test of more runs at night
+([plans/testing/testing-time.md](plans/testing/testing-time.md), D10). So a
+test that took more is cheaper now, or split: its cheap part in `check`, the
+whole in `nightly` with the tag `campaign-only` too, which marks what the
+level between the two will hold (the same roadmap's M4). Split so are the
+language server's oracle on the compiler's own build, whose walk is eight
+parts (`lsp-oracle/walk/*`, `tests/lsp/README.md`) and whose focus and
+store runs are nightly; the compiler compiling itself under the JIT
+(`jit/@boot-*`: `all`, `baseline` and `opt` in `check`, each held to `all`
+by `@boot-compare-jit`, and interpreted, `odd` and `deopt` nightly, every
+mode held to the interpreter by `@boot-compare`); the random edits of
+`incremental/@mutate` and `@mutate-verify`, four and one of their 30 and 12
+steps in `check` (`@mutate-short`, `@mutate-verify-short`); the generated
+programs of `functors/@generated` and `hs/roundtrip/rhc/@generated`
+(`-short`, four of sixteen and eight of 64); the programs of `tests/lang`
+that `tests/lang/gc-nightly.txt` names, which allocate hundreds of MB on
+purpose, in the twelve ways that verify the heap at every collection or
+collect every 101 allocations (`tests/runner/lang.sml`, `gcWays`); and the
+programs that `tests/lang/levels-nightly.txt` names in `levels`, `units`
+and `units-stack`, whose runs are a third or more of the check: in `check`
+their compiles and the comparisons of those (`NAME@compiles`).
+`expectations/gc-nightly` and `expectations/levels-nightly` hold each list
+to programs there are.
+
+Of the libraries' tests (`lib/*`), seven that took over a minute under load
+are nightly (`tests/runner/tools.sml`, `libNightly`): the three largest
+example projects (`lib/examples/realinf/cas_numerical_engine` and
+`special_functions_and_complex_plane`,
+`lib/examples/sqlite/query_plan_and_storage_viz`: whole programs of 10 to
+13 MB of bytecode and their runs, 40 to 340 s by the load),
+`lib/xslt/@stream-bound`, `lib/markdown/gfm_figures`, `lib/sqlite/rtree`
+and `lib/sqlite/@bomb-bound`. The documentation's examples of `svg`, `pdf`,
+`sgml`, `finance` and `font` (60 to 95 s) run in two to four parts at once
+(`lib/LIB/@examples/KofN`, `examplesParts`). The others of 30 s or more,
+whole programs compiled with the library and those it uses, stay whole in
+`make check`. Of rscheme's suites, *rscheme's tests* below says which.
 
 `runner/check-requirements` guards the portable tier against native Windows
 requirements, retains the Windows installer's platform selections, and
@@ -623,8 +662,9 @@ equalities. A program is a plan of choices made well typed by construction
 (an argument that does not match a parameter falls back to a literal that
 does), so a failure the property finds is shrunk to a small program.
 
-`functors/@generated` runs 16 programs from seed 1, a minute or two;
-`functors/@regressions` runs each program of `tests/functors` (in the form
+`functors/@generated` runs 16 programs from seed 1, a minute or two, in the
+tier `nightly`; `functors/@generated-short`, four of the seed's, in `make
+check`; `functors/@regressions` runs each program of `tests/functors` (in the form
 `bin/rune-functor-gen show` prints: each unit after a line `(* unit FILE
 *)`, and a last line of the modes' options) in every mode.
 `tests/functors/known.txt` lists the failures found and not yet fixed, a
@@ -771,7 +811,8 @@ prints', `nightly`):
 * the **exact test:** the exact print of the file is the file, byte for byte;
 * and, where the tool has a generator, the **generated trees:** from a fixed
   seed, each printed tree parses to the tree it was printed from, and goes
-  round as a file does (`hs/roundtrip/rhc/@generated`).
+  round as a file does (`hs/roundtrip/rhc/@generated`, the seed's 64 trees,
+  nightly; `@generated-short`, its first eight, in `make check`).
 
 A tool is the commands that do these, each given a file and printing to
 its standard output: `print`, `implicit`, `exact`, `tokens` (one token a
@@ -1664,7 +1705,13 @@ library upgrades under `tests/lib/{unicode,rational}`, run by `make test-rscheme
   cross-boundary `call/cc`), `library_r7rs.sml` and `library_r6rs.sml`
   (R7RS `define-library` and R6RS `(library ...)` / phase resolution), and
   `store.sml` (`ScmStore`, `--verify-store`, cache mutation, and `--whole` vs.
-  `bin/rscheme.layer` byte-identity).
+  `bin/rscheme.layer` byte-identity). `store`, five cases of 100 to 300 s,
+  runs in the tier `nightly`; so do `driver`, two of whose cases, the
+  libraries' autoload and the challenger's regressions, take 200 and 140 s,
+  `eval_layer`, whose static eval's reachability takes 30, and
+  `library_r6rs`, whose phased imports take 120, and `make check` runs
+  their other cases (`scm/unit/driver@short`, `eval_layer@short`,
+  `library_r6rs@short`).
 * **Support-layer ABI verifier (`tests/scm/abi/support_abi.sml`):** Constructs
   `ScmVal.scm_val` values in SML and round-trips them across `Link.unitCode`
   into compiled Scheme `Mid` code on both `bin/runevm` and `bin/runevm-stack`.
@@ -1683,6 +1730,25 @@ library upgrades under `tests/lib/{unicode,rational}`, run by `make test-rscheme
   `--deopt-stress`), `runevm-stack`, `runeopt`, `-O0` vs. `-O2`, and `--whole`
   vs. `bin/rscheme.layer`, plus live differential checks against `chezscheme`,
   `plt-r5rs`, `plt-r6rs`, `guile`, and optional `chibi-scheme` (`Test.requires`).
+  The four largest, the PLT/Larceny R6RS suite, Chibi's `r7rs_tests.scm` and
+  the two SRFI suites, hold the engines to that agreement in the tier
+  `nightly` (`scm/r6rs/plt_larceny_r6rs`, `scm/r7rs/r7rs_tests`,
+  `scm/srfi/r7rs`, `scm/srfi/r6rs`: four compiles of the suite, `runeopt` and
+  up to ten runs, 350 to 910 s of CPU each); `make check` runs each one's
+  interpreter alone (`NAME@interp`), the suite's own checks. So are the nine
+  suites of IEEE, R4RS and R5RS whose compiles and engines took a minute or
+  more, 60 to 155 s (`tests/runner/scmchecks.sml`, `legacyHeavy`); the others
+  took 43 to 60 s. `scm/r7rs/libs`, six cases of 30 to 100 s, is nightly too,
+  and `make check` runs its exports and isolation (`scm/r7rs/libs@short`); so
+  are `scm/r6rs/num_bv_uni`, whose `@short` runs its exports, Unicode and
+  fixnums, without the edge cases of bytevectors and flonums and the
+  comparison with Chez Scheme and PLT, `scm/r6rs/io`, whose `@short` runs its
+  ports, without the completeness of its exports (100 of its 130 s) and the
+  comparison with Chez Scheme, PLT and guile, `scm/r6rs/data` (180 s), whose
+  `@short` runs its call/cc and hashtables, without the same two,
+  `scm/r7rs/rejections` (150 s), whose `@short` leaves out the ten exit
+  statuses, and `scm/srfi/gating` (270 s, 76 runs of rscheme), whose `@short`
+  takes the leaks and each SRFI by itself for SRFIs 1 and 13 alone.
 * **Conformance table, readings, and external runner (`tests/scm/`, `bin/rune-external scmconf`):**
   `scm/conformance-audit` validates `tests/scm/conformance.tsv`,
   `tests/scm/deviations.tsv`, and `tests/scm/readings.md` (`R1`–`R10`+);
@@ -2420,7 +2486,7 @@ test-incremental` and so in `make check`, as a scenario of
 | Fact edits, `fact-*` | an edit that flips one fact a fingerprint or the configuration holds, the value's name and type kept, compiling other units than the row says, or differing from a build without the cache | `tests/runner/cachefacts.sml` |
 | Root blanking, `blank-*` | a root of `CompilerState` that changes what a compile makes when it goes back to its baseline, and that `tests/incremental/roots.tsv` does not say what covers | `tests/runner/cachechecks.sml`, `src/driver/cachecheck.sml` |
 | Verification of all hits, `across-*`, S98 | `--verify-cache` finding that an entry taken across a unit that changed is not what compiling the unit gives | the same |
-| Random edits, `@mutate`, `@mutate-verify` | a warm build that disagrees with `--no-cache`, or that `--verify-cache` refuses; a build that fails whose plan `--verify-cache` refuses. Among the edits, a fixity directive changed, added, removed, made `nonfix` or put in a `local` that keeps it or drops it, so that the files after it parse another way, or not at all (`tests/incremental/fixity`) | `tests/runner/mutationchecks.sml`, `tests/runner/mutationproject.sml` |
+| Random edits, `@mutate-short`, `@mutate-verify-short` (4 steps and 1; `@mutate` and `@mutate-verify`, 30 and 12, nightly) | a warm build that disagrees with `--no-cache`, or that `--verify-cache` refuses; a build that fails whose plan `--verify-cache` refuses. Among the edits, a fixity directive changed, added, removed, made `nonfix` or put in a `local` that keeps it or drops it, so that the files after it parse another way, or not at all (`tests/incremental/fixity`) | `tests/runner/mutationchecks.sml`, `tests/runner/mutationproject.sml` |
 | The model, `model` | the model of a hit saying otherwise than `tests/incremental/model.expected` | `tests/incremental/model.sml` |
 | The fingerprint oracle, `fp-oracle` | a field of a binding, or a fact of the tables a fingerprint reads by hand, changed alone, moving a fingerprint in other layers than the description of the codecs marks it in (`tools/codecs/compiler.sml`), or a sameness not saying what the description has it compare; or a kind of field or fact the program does not change | `tests/runner/cachechecks.sml`, `UnitBasis.fpOracle` ([units.md](units.md), *The fingerprint oracle*) |
 | Unit by unit, and the mask, `warm-unit-*` | a unit compiled alone, while every other is taken from the cache without its basis, that is not what its entry holds: under its view, what its text names loaded by need, or under the mask of its entry's usages, each structure cut to the paths they name and only the units their binders reach loaded | `tests/runner/warmchecks.sml` |

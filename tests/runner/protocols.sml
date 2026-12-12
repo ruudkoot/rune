@@ -497,18 +497,28 @@ struct
          (Test.describe "layers"
             (driver ("static", "exec bin/rune-incremental layers rune.build examples/virtual/table/list.build examples/virtual/table/dynamic.build tests/layers/sharing/sharing.build")
              :: List.map layerTree (String.tokens Char.isSpace (getOpt (OS.Process.getEnv "RUNE_LAYER_TREES", ""))))),
-       tagged ["check", "test-incremental", "component:compiler"]
+       tagged ["test-incremental", "component:compiler"]
          (Test.describe "incremental"
-            (List.map (fn s => driver (s, "exec bin/rune-incremental one " ^ s ^ " bin/rune")) scenarios
-             @ [driver ("@mutate", "exec bin/rune-incremental mutate --rune bin/rune --steps 30 tests/incremental/functors tests/incremental/project tests/incremental/virtual tests/incremental/fixity"),
-                (* and each warm build verified, entries across a change compared *)
-                driver ("@mutate-verify", "exec bin/rune-incremental mutate --rune bin/rune --verify --seed 5 --steps 12 --out \"$RUNE_TEST_RUN/mutation-verify\" tests/incremental/functors tests/incremental/project tests/incremental/virtual tests/incremental/fixity"),
-                driver ("@mutate-v1", "exec bin/rune-incremental mutate --replay-v1 --out \"$RUNE_TEST_RUN/mutation-replay\""),
-                driver ("@faults", "exec bin/rune-incremental faults"),
-                (* the soundness check of fingerprints (functors-units M4) holds a
-                   compiler to itself, and catches a weak hash *)
-                driver ("@soundness", "exec bin/rune-incremental soundness --old bin/rune --new bin/rune --probes --steps 10 --out \"$RUNE_TEST_RUN/soundness\" tests/incremental/project"),
-                driver ("@soundness-weak", "exec bin/rune-incremental soundness --old bin/rune --new bin/rune --weaken 0 --expect-violations --probes --out \"$RUNE_TEST_RUN/soundness-weak\"")])),
+            (List.map (Test.tag "check")
+               (List.map (fn s => driver (s, "exec bin/rune-incremental one " ^ s ^ " bin/rune")) scenarios
+                (* the random edits of the four projects, and each warm build
+                   verified, entries across a change compared: four steps of
+                   each project and one here, under a minute of CPU each (a
+                   step is 12 to 15 s, verified 27 s, after 20 s of first
+                   builds), and the steps as they were (30 and 12, 300 to 500
+                   s of CPU each, the testing-time roadmap's E6) nightly,
+                   below *)
+                @ [driver ("@mutate-short", "exec bin/rune-incremental mutate --rune bin/rune --steps 4 --out \"$RUNE_TEST_RUN/mutate-short\" tests/incremental/functors tests/incremental/project tests/incremental/virtual tests/incremental/fixity"),
+                   driver ("@mutate-verify-short", "exec bin/rune-incremental mutate --rune bin/rune --verify --seed 5 --steps 1 --out \"$RUNE_TEST_RUN/mutation-verify-short\" tests/incremental/functors tests/incremental/project tests/incremental/virtual tests/incremental/fixity"),
+                   driver ("@mutate-v1", "exec bin/rune-incremental mutate --replay-v1 --out \"$RUNE_TEST_RUN/mutation-replay\""),
+                   driver ("@faults", "exec bin/rune-incremental faults"),
+                   (* the soundness check of fingerprints (functors-units M4) holds a
+                      compiler to itself, and catches a weak hash *)
+                   driver ("@soundness", "exec bin/rune-incremental soundness --old bin/rune --new bin/rune --probes --steps 10 --out \"$RUNE_TEST_RUN/soundness\" tests/incremental/project"),
+                   driver ("@soundness-weak", "exec bin/rune-incremental soundness --old bin/rune --new bin/rune --weaken 0 --expect-violations --probes --out \"$RUNE_TEST_RUN/soundness-weak\"")])
+             @ List.map (Test.tag "campaign-only" o Test.tag "nightly")
+                 [driver ("@mutate", "exec bin/rune-incremental mutate --rune bin/rune --steps 30 tests/incremental/functors tests/incremental/project tests/incremental/virtual tests/incremental/fixity"),
+                  driver ("@mutate-verify", "exec bin/rune-incremental mutate --rune bin/rune --verify --seed 5 --steps 12 --out \"$RUNE_TEST_RUN/mutation-verify\" tests/incremental/functors tests/incremental/project tests/incremental/virtual tests/incremental/fixity")])),
        (* the random edits at length, with every warm build verified, for a
           change to a key (make test-cache-random; docs/testing.md) *)
        tagged ["test-cache-random", "nightly", "component:compiler"]

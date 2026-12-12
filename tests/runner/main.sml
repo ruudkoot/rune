@@ -75,14 +75,14 @@ struct
        alone ("test-lsp-protocol", [], ["lsp"]),
        alone ("test-compiler-state", [], ["compiler"]),
        alone ("test-lsp-bench", [], ["lsp"]),
-       (* the oracle's three runs, three jobs (tests/lsp/README.md): each
-          about 700 to 900 s of CPU, its peak memory measured *)
-       step ("test-lsp-oracle-walk", {cpus = 1, memory = 3200, pools = [], after = []}, [],
-             ["lsp"]),
-       step ("test-lsp-oracle-focus", {cpus = 1, memory = 2000, pools = [], after = []}, [],
-             ["lsp"]),
-       step ("test-lsp-oracle-store", {cpus = 1, memory = 2000, pools = [], after = []}, [],
-             ["lsp"]),
+       (* the oracle's focus and store runs (tests/lsp/README.md), each
+          about 700 to 900 s of CPU: nightly, since what they answer is the
+          walk's byte for byte (the testing-time roadmap's E6), and the walk
+          is make check's, in parts (lspOracle below) *)
+       target ("test-lsp-oracle-focus", 3600, {cpus = 1, memory = 2000, pools = [], after = [], tags = ["nightly", "campaign-only"],
+                                              components = ["lsp"]}),
+       target ("test-lsp-oracle-store", 3600, {cpus = 1, memory = 2000, pools = [], after = [], tags = ["nightly", "campaign-only"],
+                                              components = ["lsp"]}),
        (* the scale target (D28): what the load cannot move in make check,
           its times in the tag measure *)
        step ("test-lsp-scale", {cpus = 1, memory = 4000, pools = [], after = []}, [],
@@ -96,6 +96,52 @@ struct
        alone ("bench-coverage", [], ["perf"]),
        alone ("check-isa", [], ["isa"]),
        alone ("check-codecs", [], ["compiler"])]
+
+  (* The oracle's walk on the compiler's own build (make
+     test-lsp-oracle-walk, tests/lsp/README.md) in parts that run at once,
+     `lsp-oracle/walk/FROM`: each compares the checks of the scenarios of
+     tests/lsp/oracle/rune.tsv from FROM until the next part's, after the
+     kept context's own checks of those before (--from, --until), so that
+     each check has the history it has in the whole walk; together they
+     compare every check the walk does, and each requires the paths its own
+     scenarios take, together the walk's. One job of the whole was 900 s of
+     CPU and the longest job of make check (the testing-time roadmap's E1).
+     A part is two scenarios, six checks or so, each a fresh analysis of the
+     whole build (20 to 30 s), and with its first analysis and the kept
+     checks before it, 120 to 210 s. Its records are the run's
+     lsp-oracle/walk-FROM.jsonl *)
+  val walkParts =
+    [("cold", "placed,walked,cutoff"),
+     ("leaf-add", "placed,walked,rebound,cutoff"),
+     ("mid-body", "placed,cutoff"),
+     ("mid-comment-start", "placed,walked,rebound,cutoff"),
+     ("mid-datatype", "placed,walked,rebound,cutoff"),
+     ("mid-syntax", "placed,failed"),
+     ("leaf-type", "placed,failed"),
+     ("cancelled-datatype", "walked,rebound,cancelled,query")]
+  fun oracleJudge (r : Supervisor.result, files as {stdout, stderr}) =
+    case Run.exitZero (r, files) of
+      NONE => NONE
+    | SOME (verdict, reason) =>
+        let val said = last (15, List.filter (fn l => String.isPrefix "ORACLE" l orelse String.isSubstring "DIFFERS" l
+                                                       orelse String.isPrefix "rune-lsp-oracle:" l) (lines stdout @ lines stderr))
+        in SOME (verdict, String.concatWith "\n" (reason :: said)) end
+  fun walkPart ((from, required), until) =
+    Test.it from
+      {program = "/bin/sh",
+       args = ["sh", "-c", "r=\"$RUNE_TEST_ROOT\"; mkdir -p \"$RUNE_TEST_RUN\"/lsp-oracle;"
+                           ^ " exec \"$r\"/bin/runevm --jit=opt --heap-limit 4294967296 \"$r\"/bin/rune-lsp-oracle.rbc"
+                           ^ " --lib \"$r\"/lib --build \"$r\"/rune.build --scenarios \"$r\"/tests/lsp/oracle/rune.tsv"
+                           ^ " --out \"$RUNE_TEST_RUN\"/lsp-oracle/walk-" ^ from ^ ".jsonl"
+                           ^ " --from " ^ from ^ (case until of SOME (next, _) => " --until " ^ next | NONE => "")
+                           ^ " --require " ^ required],
+       env = NONE, dir = NONE, stdin = NONE, timeout = Time.fromSeconds 3600, cap = 0, cpus = 1, memory = 3200, pools = [],
+       exclusive = false, after = [], judge = oracleJudge} : Run.command Test.tree
+  val lspOracle =
+    Test.tag "check"
+      (Components.tag ["lsp"]
+        (Test.describe "lsp-oracle"
+           [Test.describe "walk" (ListPair.map walkPart (walkParts, List.map SOME (List.tl walkParts) @ [NONE]))]))
 
   (* what tests require of the machine (D18; docs/testing.md, Requirements),
      with scripts/doctor.sh's hints *)
@@ -157,9 +203,36 @@ struct
               end
               handle Expectations.Parse m => SOME ("FAIL", m)} : Run.command Test.tree))
 
+  (* a list of programs that a suite runs nightly names programs there are,
+     the way it names: tests/lang/gc-nightly.txt those of tests/lang
+     (tests/runner/lang.sml), tests/lang/levels-nightly.txt those of
+     tests/lang and tests/perf in levels, units or units-stack, compiles or
+     nightly (tests/runner/oracles.sml) *)
+  fun listed (name, file, components, stale) =
+    Test.tag "check"
+      (Components.tag components
+        (Test.it name
+           {program = "/bin/sh", args = ["sh", "-c", "true"], env = NONE, dir = SOME ".", stdin = NONE,
+            timeout = Time.fromSeconds 60, cap = 0, cpus = 1, memory = 10, pools = [], exclusive = false, after = [],
+            judge = fn _ => case stale () of [] => NONE | bad => SOME ("FAIL", file ^ ": " ^ String.concatWith "\n  " bad)}
+           : Run.command Test.tree))
+  val gcNightly =
+    listed ("gc-nightly", "tests/lang/gc-nightly.txt", ["lang"], fn () =>
+      List.map (fn n => "not a program of tests/lang: " ^ n)
+        (List.filter (fn n => not (List.exists (fn p => p = n) Lang.langPrograms)) Lang.gcNightly))
+  val levelsNightly =
+    listed ("levels-nightly", "tests/lang/levels-nightly.txt", ["lang", "perf"], fn () =>
+      List.mapPartial (fn (suite, n) =>
+                         if not (List.exists (fn s => s = suite) ["levels", "units", "units-stack"]) then SOME ("not a suite: " ^ suite)
+                         else if not (List.exists (fn src => Oracles.name src = n) Oracles.langPerf)
+                         then SOME ("not a program of tests/lang or tests/perf: " ^ n)
+                         else NONE)
+                      Oracles.heavy)
+
   val expected =
     Test.describe "expectations"
-      [expectations ("opt-skip", "tests/opt-skip.txt", ["lang"], SOME Lang.langPrograms),
+      [gcNightly, levelsNightly,
+       expectations ("opt-skip", "tests/opt-skip.txt", ["lang"], SOME Lang.langPrograms),
        expectations ("basis-deviations", "tests/basis/deviations.txt", ["basis"], NONE),
        expectations ("windows-skip", "tests/windows-skip.txt", ["windows", "lang"], SOME Lang.langPrograms),
        expectations ("portability-skip", "tests/portability-skip.txt", ["lang"], SOME Lang.langPrograms),
@@ -181,7 +254,7 @@ struct
   (* built when asked, not when the runner starts: a command of a job
      (bin/rune-test hs-roundtrip-one ...) needs none of it *)
   fun tests () =
-    Test.describe "" [make, expected, Lang.tests (), Components.tag ["basis"] Basis.tree, Laws.tree, LibHosts.tree, HostChecks.tree, BuildChecks.tree, Migration.tree, Components.tag ["opt-native"] Native.tree, Heap.tree, HostLaws.tree (), matrixFaults, checkRequirements, componentsCheck, DocChecks.tree, Mutants.tree (), Matrix.tree (), Matrix.faults, Components.tag ["perf"] (Benchmarks.tree ()), Components.tag ["build"] (ScenarioJobs.tree ()), Components.tag ["basis"] IntInfJobs.tree, Components.tag ["perf"] MeasurementJobs.tree, Components.tag ["basis"] GMPJobs.tree, WindowsJobs.tree (), WindowsJobs.faults, Oracles.tree, Tools.tree, PlChecks.tree (), ScmChecks.tree (), HsCore.tree (), TerminalJobs.tree, Protocols.tree, Components.tag ["runtime"] Portability.tree, Components.tag ["ffi"] ForeignModelJobs.tree, Components.tag ["ffi"] FfiJobs.tree, Components.tag ["runner"] Canary.tests, CompilerMutants.tree (), HsLang.tree (), HsRoundTrip.tree (), HsConformance.tree (), HsSyntax.tree (), HsNames.tree (), HsMutants.tree (), HsMeta.tree (), HsGen.tree (), HsReduce.tree (), HsInterpVm.tree (), HsOracles.tree (), HsLibrary.tree (), HsPerf.tree (), HsLintJobs.tree (), HsRhcCorpus.tree (), HsLazyPorts.tree (), HsCorpusRun.tree (), HsUnits.tree (), Thunks.tree, HsSnapshotJobs.tree (), HsIfaceJobs.tree (), HsDesugarJobs.tree (), HsSimplifyJobs.tree (), HsSimplifyFigures.tree (), Scale.tree ()]
+    Test.describe "" [make, lspOracle, expected, Lang.tests (), Components.tag ["basis"] Basis.tree, Laws.tree, LibHosts.tree, HostChecks.tree, BuildChecks.tree, Migration.tree, Components.tag ["opt-native"] Native.tree, Heap.tree, HostLaws.tree (), matrixFaults, checkRequirements, componentsCheck, DocChecks.tree, Mutants.tree (), Matrix.tree (), Matrix.faults, Components.tag ["perf"] (Benchmarks.tree ()), Components.tag ["build"] (ScenarioJobs.tree ()), Components.tag ["basis"] IntInfJobs.tree, Components.tag ["perf"] MeasurementJobs.tree, Components.tag ["basis"] GMPJobs.tree, WindowsJobs.tree (), WindowsJobs.faults, Oracles.tree, Tools.tree, PlChecks.tree (), ScmChecks.tree (), HsCore.tree (), TerminalJobs.tree, Protocols.tree, Components.tag ["runtime"] Portability.tree, Components.tag ["ffi"] ForeignModelJobs.tree, Components.tag ["ffi"] FfiJobs.tree, Components.tag ["runner"] Canary.tests, CompilerMutants.tree (), HsLang.tree (), HsRoundTrip.tree (), HsConformance.tree (), HsSyntax.tree (), HsNames.tree (), HsMutants.tree (), HsMeta.tree (), HsGen.tree (), HsReduce.tree (), HsInterpVm.tree (), HsOracles.tree (), HsLibrary.tree (), HsPerf.tree (), HsLintJobs.tree (), HsRhcCorpus.tree (), HsLazyPorts.tree (), HsCorpusRun.tree (), HsUnits.tree (), Thunks.tree, HsSnapshotJobs.tree (), HsIfaceJobs.tree (), HsDesugarJobs.tree (), HsSimplifyJobs.tree (), HsSimplifyFigures.tree (), Scale.tree ()]
 
   fun requirements () =
     let val rows = Test.leaves (tests ())
