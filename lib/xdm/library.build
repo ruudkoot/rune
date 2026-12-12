@@ -1,0 +1,19 @@
+(* The XDM library (docs/plans/lib/xml-part2.md, M4/M5): exact xs:decimal
+   arithmetic, XSD 1.1 Part 2 built-in atomic types and F&O 3.1 casting,
+   preorder-indexed TinyTree XDM 3.1 nodes, persistent maps/arrays, lazy
+   sequences, and Serialization 3.1 across all six output methods. *)
+requires collections binary unicode regex encoding uri entities json pretty xml end
+exports (structure XdmDecimal, signature XDM_DECIMAL,
+         structure XdmAtomic, signature XDM_ATOMIC,
+         structure Xdm, signature XDM,
+         structure XdmSerialize, signature XDM_SERIALIZE)
+annotate "demand" in
+  xdm_decimal_sig.sml
+  xdm_decimal.sml
+  xdm_atomic_sig.sml
+  xdm_atomic.sml
+  xdm_sig.sml
+  xdm.sml
+  xdm_serialize_sig.sml
+  xdm_serialize.sml
+end

@@ -285,16 +285,21 @@ keep these invariants:
 * Compiler sources are listed in `rune.build` (ordered, after the libraries
   it names, through `lib/compiler/internal.build`, which the compiler's
   library names it a friend to use, and in its `files ... end` block;
-  docs/build.md), those of the documentation generator `runedoc`
-  in `runedoc.build`, those of the native code generator `runeopt` in
-  `runeopt.build` and those of `runeisa` in `runeisa.build`; the MLton,
-  SML/NJ and Poly/ML build files are generated from the plans committed
-  beside them (`rune.plan`, ...) — never edit `build/`, nor a plan by hand.
-  Those of rhc, the haskell98 roadmap's compiler, are in `rhc.build`, whose
-  plan `rhc.plan` no host reads (below). After an
-  edit of one of these build files, or of a build file they use, run `make
-  plans` and commit what it prints (docs/building.md, How a host gets its
-  list).
+  docs/build.md), those of the native code generator `runeopt` in
+  `runeopt.build`, those of `runeisa` in `runeisa.build` and those of
+  `runeffi` in `runeffi.build`; the MLton, SML/NJ, Poly/ML and MLKit build
+  files are generated from the plans committed beside them (`rune.plan`, ...) —
+  never edit `build/`, nor a plan by hand. Those of the documentation
+  generator `runedoc` are in `runedoc.build` (Rune-only; its plan
+  `runedoc.plan` is in `RUNE_ONLY_PLANS` and read by no host), those of rhc,
+  the haskell98 roadmap's compiler, are in `rhc.build`, whose plan `rhc.plan`
+  no host reads (below); those of rprolog, the Prolog roadmap's compiler, are in
+  `rprolog.build`, whose plan `rprolog.plan` is likewise in `RUNE_ONLY_PLANS`
+  and read by no host (below); those of rscheme, the Scheme roadmap's compiler,
+  are in `rscheme.build`, whose plan `rscheme.plan` is likewise in
+  `RUNE_ONLY_PLANS` and read by no host (below). After an edit of one of these
+  build files, or of a build file they use, run `make plans` and commit what it
+  prints (docs/building.md, How a host gets its list).
 * The SML systems come from `make hosts` (`${RUNE_HOSTS:-~/.local/rune-hosts}`),
   never from the machine's PATH.
 * In a cloud coding environment (e.g. `CLAUDE_CODE_REMOTE=true`), follow
@@ -435,11 +440,34 @@ keep these invariants:
   library** (the owner's rule, 2026-09-27): write it plainly, and mark the
   failure as `HOST-BUG` in `tests/lib/deviations.txt`, with a report in
   `docs/bugreport/HOST`.
-  `lib/language/haskell` and rhc (`rhc.build`, `src/rhc`) are the exception
+  `lib/language/haskell` and rhc (`rhc.build`, `src/rhc`) are an exception
   (docs/plans/language/haskell98.md, D42): Rune alone is required to build
   them, and their tests run on Rune; the other hosts are informational, so
   `make test-lib-hosts`, the host builds and `make check-cross` leave them
-  out.
+  out. The same Rune-only policy applies to `lib/geom3d`, `lib/math`,
+  `lib/font`, `lib/draw`, `lib/calendar`, `lib/plot`, `lib/finance`,
+  `lib/logic`, `lib/realinf`, `lib/yaml`, `lib/toml`, `lib/markdown`, `lib/asn1`, `lib/ini`, `lib/sgml`, `lib/idna`, and their `RuneOnly` examples under
+  `examples/{font,draw,calendar,plot,finance,logic,realinf,yaml,toml,markdown,asn1,ini,sgml,idna}/`
+  (`docs/plans/lib/plot.md`, D9; `docs/plans/lib/calendar.md`, D9;
+  `docs/plans/lib/finance.md`, D11; `docs/plans/lib/logic.md`, D11;
+  `docs/plans/lib/realinf.md`, D13; `docs/plans/lib/yaml.md`, D9;
+  `docs/plans/lib/toml.md`, D9; `docs/plans/lib/markdown.md`, D9;
+  `docs/plans/lib/asn1.md`, D9; `docs/plans/lib/ini.md`, D9;
+  `docs/plans/lib/sgml.md`, D1; `docs/plans/lib/idna.md`, D2): Rune alone
+  builds and tests them (`make test-lib`), while `make test-lib-hosts`, the
+  host builds, and `make check-cross` leave them out.
+  The same Rune-only rule applies to `lib/language/prolog`, rprolog
+  (`rprolog.build`, `src/rprolog`), and the four standalone solver libraries
+  `lib/rational`, `lib/bdd`, `lib/simplex`, and `lib/fd`
+  (docs/plans/language/prolog.md, D17): Rune alone builds and tests them
+  (`make test-lib`, `make test-rprolog`), and other SML host compilers are not
+  tested (`tests/runner/libhosts.sml`, `make test-lib-hosts`, the host builds,
+  and `make check-cross` leave them out).
+  The same Rune-only rule applies to `lib/language/scheme` and rscheme
+  (`rscheme.build`, `src/rscheme`) (docs/plans/language/scheme.md, D17): Rune
+  alone builds and tests them (`make test-rscheme`), while `make test-lib-hosts`,
+  the host builds, and `make check-cross` leave them out (`lib/unicode`
+  `CaseFold` additions remain 100% host-portable across all six SML hosts).
   The compiler library retains the compiler's existing documented host
   compatibility adaptations when its sources move under `lib/compiler`;
   this extraction exception does not authorize workarounds in other

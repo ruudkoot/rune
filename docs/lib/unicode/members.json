@@ -1,5 +1,144 @@
 {
  "signatures": {
+  "ASCII": {
+   "doc": "Locale-independent US-ASCII character classification, case folding, and trimming.\n\n",
+   "page": "sig/ASCII.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "isSpace",
+     "spec": "val isSpace : char -> bool",
+     "doc": "`isSpace c` is `true` for ASCII space, tab, LF, FF, or CR (`\" \\t\\n\\012\\r\"`).\n\n",
+     "page": "sig/ASCII.md#val-isspace"
+    },
+    {
+     "kind": "val",
+     "name": "isDigit",
+     "spec": "val isDigit : char -> bool",
+     "doc": "`isDigit c` is `true` for ASCII decimal digits `#\"0\"..#\"9\"`.\n\n",
+     "page": "sig/ASCII.md#val-isdigit"
+    },
+    {
+     "kind": "val",
+     "name": "isHexDigit",
+     "spec": "val isHexDigit : char -> bool",
+     "doc": "`isHexDigit c` is `true` for ASCII hex digits `0-9`, `a-f`, `A-F`.\n\n",
+     "page": "sig/ASCII.md#val-ishexdigit"
+    },
+    {
+     "kind": "val",
+     "name": "hexVal",
+     "spec": "val hexVal : char -> int option",
+     "doc": "`hexVal c` returns `SOME n` (`0..15`) for an ASCII hex digit, or `NONE`.\n\n",
+     "page": "sig/ASCII.md#val-hexval"
+    },
+    {
+     "kind": "val",
+     "name": "isAlpha",
+     "spec": "val isAlpha : char -> bool",
+     "doc": "`isAlpha c` is `true` for ASCII letters `A-Z` or `a-z`.\n\n",
+     "page": "sig/ASCII.md#val-isalpha"
+    },
+    {
+     "kind": "val",
+     "name": "isAlphaNum",
+     "spec": "val isAlphaNum : char -> bool",
+     "doc": "`isAlphaNum c` is `true` for ASCII letters or digits.\n\n",
+     "page": "sig/ASCII.md#val-isalphanum"
+    },
+    {
+     "kind": "val",
+     "name": "toLowerChar",
+     "spec": "val toLowerChar : char -> char",
+     "doc": "`toLowerChar c` maps `#\"A\"..#\"Z\"` to `#\"a\"..#\"z\"`, leaving all other bytes unchanged.\n\n",
+     "page": "sig/ASCII.md#val-tolowerchar"
+    },
+    {
+     "kind": "val",
+     "name": "toUpperChar",
+     "spec": "val toUpperChar : char -> char",
+     "doc": "`toUpperChar c` maps `#\"a\"..#\"z\"` to `#\"A\"..#\"Z\"`, leaving all other bytes unchanged.\n\n",
+     "page": "sig/ASCII.md#val-toupperchar"
+    },
+    {
+     "kind": "val",
+     "name": "toLower",
+     "spec": "val toLower : string -> string",
+     "doc": "`toLower s` lower-cases ASCII letters in `s`, preserving non-ASCII UTF-8 bytes untouched.\n\n**Example** `Ascii.toLower \"HTTP/1.1\" = \"http/1.1\"`\n\n",
+     "page": "sig/ASCII.md#val-tolower"
+    },
+    {
+     "kind": "val",
+     "name": "toUpper",
+     "spec": "val toUpper : string -> string",
+     "doc": "`toUpper s` upper-cases ASCII letters in `s`, preserving non-ASCII UTF-8 bytes untouched.\n\n",
+     "page": "sig/ASCII.md#val-toupper"
+    },
+    {
+     "kind": "val",
+     "name": "eqIgnoreCase",
+     "spec": "val eqIgnoreCase : string * string -> bool",
+     "doc": "`eqIgnoreCase (a, b)` compares `a` and `b` case-insensitively on ASCII letters.\n\n**Example** `Ascii.eqIgnoreCase (\"Utf-8\", \"UTF-8\")`\n\n",
+     "page": "sig/ASCII.md#val-eqignorecase"
+    },
+    {
+     "kind": "val",
+     "name": "trimWith",
+     "spec": "val trimWith : (char -> bool) -> string -> string",
+     "doc": "`trimWith p s` strips leading and trailing characters satisfying `p` from `s`.\n\n",
+     "page": "sig/ASCII.md#val-trimwith"
+    },
+    {
+     "kind": "val",
+     "name": "trimLeftWith",
+     "spec": "val trimLeftWith : (char -> bool) -> string -> string",
+     "doc": "`trimLeftWith p s` strips leading characters satisfying `p` from `s`.\n\n",
+     "page": "sig/ASCII.md#val-trimleftwith"
+    },
+    {
+     "kind": "val",
+     "name": "trimRightWith",
+     "spec": "val trimRightWith : (char -> bool) -> string -> string",
+     "doc": "`trimRightWith p s` strips trailing characters satisfying `p` from `s`.\n\n",
+     "page": "sig/ASCII.md#val-trimrightwith"
+    },
+    {
+     "kind": "val",
+     "name": "trim",
+     "spec": "val trim : string -> string",
+     "doc": "`trim s` strips leading and trailing ASCII whitespace (`isSpace`) from `s`.\n\n**Example** `Ascii.trim \"  hi \\r\\n\" = \"hi\"`\n\n",
+     "page": "sig/ASCII.md#val-trim"
+    },
+    {
+     "kind": "val",
+     "name": "trimLeft",
+     "spec": "val trimLeft : string -> string",
+     "doc": "`trimLeft s` strips leading ASCII whitespace from `s`.\n\n",
+     "page": "sig/ASCII.md#val-trimleft"
+    },
+    {
+     "kind": "val",
+     "name": "trimRight",
+     "spec": "val trimRight : string -> string",
+     "doc": "`trimRight s` strips trailing ASCII whitespace from `s`.\n\n",
+     "page": "sig/ASCII.md#val-trimright"
+    },
+    {
+     "kind": "val",
+     "name": "startsWith",
+     "spec": "val startsWith : {prefix : string, text : string} -> bool",
+     "doc": "`startsWith {prefix, text}` is `true` iff `text` starts with `prefix`.\n\n",
+     "page": "sig/ASCII.md#val-startswith"
+    },
+    {
+     "kind": "val",
+     "name": "endsWith",
+     "spec": "val endsWith : {suffix : string, text : string} -> bool",
+     "doc": "`endsWith {suffix, text}` is `true` iff `text` ends with `suffix`.\n\n",
+     "page": "sig/ASCII.md#val-endswith"
+    }
+   ]
+  },
   "CODE_POINT": {
    "doc": "Code points: the general category of each, and its simple case\nmappings, by the Unicode Character Database.\n\nThe general category sorts every code point into one of 30 categories,\neach in one of seven classes: letters, marks, numbers, punctuation,\nsymbols, separators, and the rest (controls, formats, surrogates,\nprivate use, and the code points unassigned). A letter is uppercase,\nlowercase or titlecase where it has case, and a modifier or other\nletter where it has none, as those of CJK, Hebrew and Arabic.\n\nA simple case mapping maps a code point to one code point, its\nuppercase, lowercase or titlecase, or to itself where it has none. The\nfull mappings of SpecialCasing.txt, which map one code point to\nseveral, as ß to SS, and depend on the language or the letters around,\nare not here; nor is case folding. The simple mappings are not\ninverses of each other: `toLower 0x130` is `0x69`, i, whose uppercase\nis I and not İ.\n\nThe data is that of the version `version`, and changes with it: a code\npoint unassigned today may be a letter in a later version.\n\n",
    "page": "sig/CODE_POINT.md",
@@ -310,6 +449,103 @@
     }
    ]
   },
+  "UNICODE_CASE_FOLD": {
+   "doc": "Case folding and full Unicode case mappings (Unicode Standard section\n3\\.13, CaseFolding.txt, SpecialCasing.txt).\n\nSimple case folding (`foldCodePoint`) maps each code point to a single\ncode point using statuses C and S of CaseFolding.txt. Full case folding\n(`foldCodePointFull`, `foldString`, `foldCodes`) uses statuses C and F,\nexpanding characters such as ß (U+00DF) and ẞ (U+1E9E) to \"ss\".\n\nFull case conversions (`toUpperString`, `toLowerString`, `toTitleString`,\nand their `*Codes` variants) apply the unconditional mappings of\nSpecialCasing.txt on top of `CodePoint`'s simple mappings, together with\nthe language-insensitive `Final_Sigma` context rule for U+03A3 (Σ) and\nword-boundary titlecasing.\n\nThe `*String` functions read UTF-8 by `Utf8.next`, treating each\nill-formed byte sequence as U+FFFD and never raising. The `*Codes`\nfunctions validate each input code point with `Utf8.isScalar`, raising\n`Chr` on any non-scalar integer.\n\n",
+   "page": "sig/UNICODE_CASE_FOLD.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "version",
+     "spec": "val version : string",
+     "doc": "The version of Unicode whose data is followed.\n\n**Example** `version = \"18.0.0\"`\n\n",
+     "page": "sig/UNICODE_CASE_FOLD.md#val-version"
+    },
+    {
+     "kind": "val",
+     "name": "foldCodePoint",
+     "spec": "val foldCodePoint : int -> int",
+     "doc": "`foldCodePoint c` is the simple case folding of the code point `c`\n(statuses C and S of CaseFolding.txt), or `c` itself when unmapped.\n\n**Law** `foldCodePoint (foldCodePoint c) = foldCodePoint c`\n\n**Example** `foldCodePoint 0x41 = 0x61 andalso foldCodePoint 0xDF = 0xDF andalso foldCodePoint 0x1E9E = 0xDF`\n\n**Example** `foldCodePoint 0x3A3 = 0x3C3 andalso foldCodePoint 0x3C2 = 0x3C3 andalso foldCodePoint ~1 = ~1`\n\n",
+     "page": "sig/UNICODE_CASE_FOLD.md#val-foldcodepoint"
+    },
+    {
+     "kind": "val",
+     "name": "foldCodePointFull",
+     "spec": "val foldCodePointFull : int -> int list",
+     "doc": "`foldCodePointFull c` is the full case folding of the code point `c`\n(statuses C and F of CaseFolding.txt), or `[c]` when unmapped.\n\n**Law** `List.concat (List.map foldCodePointFull (foldCodePointFull c)) = foldCodePointFull c`\n\n**Example** `foldCodePointFull 0xDF = [0x73, 0x73] andalso foldCodePointFull 0x1E9E = [0x73, 0x73]`\n\n**Example** `foldCodePointFull 0x130 = [0x69, 0x307] andalso foldCodePointFull 0x41 = [0x61]`\n\n",
+     "page": "sig/UNICODE_CASE_FOLD.md#val-foldcodepointfull"
+    },
+    {
+     "kind": "val",
+     "name": "foldString",
+     "spec": "val foldString : string -> string",
+     "doc": "`foldString s` is the full case folding of the UTF-8 string `s`.\n\n**Law** `foldString (foldString s) = foldString s`\n\n**Example** `foldString \"Fu\\195\\159\" = \"fuss\"`\n\n",
+     "page": "sig/UNICODE_CASE_FOLD.md#val-foldstring"
+    },
+    {
+     "kind": "val",
+     "name": "toUpperString",
+     "spec": "val toUpperString : string -> string",
+     "doc": "`toUpperString s` is the full uppercase mapping of the UTF-8 string `s`.\n\n**Example** `toUpperString \"fu\\195\\159\" = \"FUSS\"`\n\n",
+     "page": "sig/UNICODE_CASE_FOLD.md#val-toupperstring"
+    },
+    {
+     "kind": "val",
+     "name": "toLowerString",
+     "spec": "val toLowerString : string -> string",
+     "doc": "`toLowerString s` is the full lowercase mapping of `s`, including the\n`Final_Sigma` rule for U+03A3.\n\n**Example** `toLowerString \"\\206\\159\\206\\163\" = \"\\206\\191\\207\\130\"`\n\n",
+     "page": "sig/UNICODE_CASE_FOLD.md#val-tolowerstring"
+    },
+    {
+     "kind": "val",
+     "name": "toTitleString",
+     "spec": "val toTitleString : string -> string",
+     "doc": "`toTitleString s` is the word-boundary titlecasing of the UTF-8 string\n`s`.\n\n**Example** `toTitleString \"hello world\" = \"Hello World\" andalso toTitleString \"don't\" = \"Don't\"`\n\n",
+     "page": "sig/UNICODE_CASE_FOLD.md#val-totitlestring"
+    },
+    {
+     "kind": "val",
+     "name": "foldCodes",
+     "spec": "val foldCodes : int vector -> int vector",
+     "doc": "`foldCodes cs` is the full case folding of the scalar vector `cs`.\n\n**Raises** `Chr` if an element of `cs` is not a scalar value (`Utf8.isScalar`).\n\n**Example** `foldCodes (Vector.fromList [0x46, 0xDF]) = Vector.fromList [0x66, 0x73, 0x73]`\n\n",
+     "page": "sig/UNICODE_CASE_FOLD.md#val-foldcodes"
+    },
+    {
+     "kind": "val",
+     "name": "toUpperCodes",
+     "spec": "val toUpperCodes : int vector -> int vector",
+     "doc": "`toUpperCodes cs` is the full uppercase mapping of the scalar vector `cs`.\n\n**Raises** `Chr` if an element of `cs` is not a scalar value (`Utf8.isScalar`).\n\n**Example** `toUpperCodes (Vector.fromList [0xDF]) = Vector.fromList [0x53, 0x53]`\n\n",
+     "page": "sig/UNICODE_CASE_FOLD.md#val-touppercodes"
+    },
+    {
+     "kind": "val",
+     "name": "toLowerCodes",
+     "spec": "val toLowerCodes : int vector -> int vector",
+     "doc": "`toLowerCodes cs` is the full lowercase mapping of the scalar vector `cs`,\nincluding `Final_Sigma`.\n\n**Raises** `Chr` if an element of `cs` is not a scalar value (`Utf8.isScalar`).\n\n**Example** `toLowerCodes (Vector.fromList [0x39F, 0x3A3]) = Vector.fromList [0x3BF, 0x3C2]`\n\n",
+     "page": "sig/UNICODE_CASE_FOLD.md#val-tolowercodes"
+    },
+    {
+     "kind": "val",
+     "name": "toTitleCodes",
+     "spec": "val toTitleCodes : int vector -> int vector",
+     "doc": "`toTitleCodes cs` is the word-boundary titlecasing of the scalar vector `cs`.\n\n**Raises** `Chr` if an element of `cs` is not a scalar value (`Utf8.isScalar`).\n\n**Example** `toTitleCodes (Vector.fromList [0x1C6, 0x41]) = Vector.fromList [0x1C5, 0x61]`\n\n",
+     "page": "sig/UNICODE_CASE_FOLD.md#val-totitlecodes"
+    },
+    {
+     "kind": "val",
+     "name": "compareCI",
+     "spec": "val compareCI : string * string -> order",
+     "doc": "`compareCI (a, b)` compares `a` and `b` case-insensitively under full\ncase folding.\n\n**Law** `compareCI (a, b) = String.compare (foldString a, foldString b)`\n\n**Example** `compareCI (\"Fu\\195\\159\", \"FUSS\") = EQUAL`\n\n",
+     "page": "sig/UNICODE_CASE_FOLD.md#val-compareci"
+    },
+    {
+     "kind": "val",
+     "name": "equalCI",
+     "spec": "val equalCI : string * string -> bool",
+     "doc": "`equalCI (a, b)` is whether `a` and `b` are equal under full case\nfolding.\n\n**Law** `equalCI (a, b) = (compareCI (a, b) = EQUAL)`\n\n**Example** `equalCI (\"Fu\\195\\159\", \"FUSS\") andalso equalCI (\"\\206\\163\", \"\\207\\130\")`\n\n",
+     "page": "sig/UNICODE_CASE_FOLD.md#val-equalci"
+    }
+   ]
+  },
   "UNICODE_SECURITY": {
    "doc": "The security mechanisms of Unicode Technical Standard \\#39 for\nidentifiers: which code points the standard allows in identifiers and\nof what type they are, the scripts of a string and how far they mix,\nand the skeletons by which two strings are confusable.\n\nUnlike the properties of UAX \\#31 that `Identifier` follows, these data\nchange between versions of Unicode: a code point may stop being allowed,\nand two strings may become confusable or stop being so. They suit\nwarnings rather than the rules of a language. The data are those of the\nversion `version`.\n\n",
    "page": "sig/UNICODE_SECURITY.md",
@@ -420,6 +656,13 @@
     },
     {
      "kind": "val",
+     "name": "leadWidth",
+     "spec": "val leadWidth : int -> int option",
+     "doc": "`leadWidth b` returns the expected UTF-8 sequence length (`1..4`) for lead byte `b`, or `NONE` if invalid.\n\n**Example** `Utf8.leadWidth 0xE2 = SOME 3 andalso Utf8.leadWidth 0x80 = NONE`\n\n",
+     "page": "sig/UTF8.md#val-leadwidth"
+    },
+    {
+     "kind": "val",
      "name": "encode",
      "spec": "val encode : int -> string",
      "doc": "`encode c` is the bytes of the code point `c`: one for ASCII, up to\nfour.\n\n**Raises** `Chr` if `c` is not a scalar value.\n\n**Example** `encode 0x20AC = \"\\226\\130\\172\"`\n\n",
@@ -478,6 +721,8 @@
   }
  },
  "structures": {
+  "Ascii": "ASCII",
+  "CaseFold": "UNICODE_CASE_FOLD",
   "CodePoint": "CODE_POINT",
   "DisplayWidth": "DISPLAY_WIDTH",
   "Grapheme": "GRAPHEME",

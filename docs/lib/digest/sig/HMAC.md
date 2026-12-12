@@ -5,7 +5,7 @@
 |  |  |
 | --- | --- |
 | Status | required |
-| Implementations | 2 |
+| Implementations | 3 |
 | Documentation | 4 of 4 entries documented |
 | Tests | not listed |
 | Source | [lib/digest/hmac\_sig.sml](../../../../lib/digest/hmac_sig.sml) |
@@ -15,12 +15,14 @@
 ```sml
 signature HMAC
 functor HmacFn (...) :> HMAC
+structure HmacMd5 : HMAC
 structure HmacSha256 : HMAC
 ```
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| `HmacFn` | HmacFn: HMAC over a hash function; HmacSha256 is it over Sha256. | [lib/digest/hmac\_fn.sml](../../../../lib/digest/hmac_fn.sml) |
+| `HmacFn` | HmacFn: HMAC over a hash function; HmacSha256 and HmacMd5 instantiate it. | [lib/digest/hmac\_fn.sml](../../../../lib/digest/hmac_fn.sml) |
+| [`HmacMd5`](../str/HmacMd5.md) | HmacMd5: HMAC-MD5, the code RFC 2104 and RFC 2202's vectors check. | [lib/digest/hmac\_fn.sml](../../../../lib/digest/hmac_fn.sml) |
 | [`HmacSha256`](../str/HmacSha256.md) | HmacSha256: HMAC-SHA-256, the code RFC 4231's vectors check. | [lib/digest/hmac\_fn.sml](../../../../lib/digest/hmac_fn.sml) |
 
 HMAC (RFC 2104): a message authenticated by a key, over a hash
@@ -57,7 +59,7 @@ val mac : {key : string, message : string} -> string
 
 `mac {key, message}` is the code of `message` under `key`, raw bytes.
 
-**Example** `Hex.fromBytes (HmacSha256.mac {key = "Jefe", message = "what do ya want for nothing?"}) = "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"`
+**Example** `let val m = HmacSha256.mac {key = "Jefe", message = "what do ya want for nothing?"} in String.size m = 32 andalso Char.ord (String.sub (m, 0)) = 0x5b end`
 
 | Field | Type | Description |
 | --- | --- | --- |

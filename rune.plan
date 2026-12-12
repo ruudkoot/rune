@@ -22,39 +22,66 @@ library unicode lib/unicode
   unit unicode:code_point_data.sml lib/unicode/code_point_data.sml ascii demand
   unit unicode:code_point_sig.sml lib/unicode/code_point_sig.sml ascii demand
   unit unicode:code_point.sml lib/unicode/code_point.sml ascii demand
-end
-library json lib/json
-  form header
-  requires unicode
-  export signature JSON
-  export structure Json
-  unit json:json_sig.sml lib/json/json_sig.sml ascii demand
-  unit json:json.sml lib/json/json.sml ascii demand
+  unit unicode:case_fold_data.sml lib/unicode/case_fold_data.sml ascii demand
+  unit unicode:case_fold_sig.sml lib/unicode/case_fold_sig.sml ascii demand
+  unit unicode:case_fold.sml lib/unicode/case_fold.sml ascii demand
+  unit unicode:ascii_sig.sml lib/unicode/ascii_sig.sml ascii demand
+  unit unicode:ascii.sml lib/unicode/ascii.sml ascii demand
 end
 library digest lib/digest
   form header
   export functor HmacFn
+  export signature CONSTANT_TIME
   export signature DIGEST
-  export signature HEX
+  export signature FNV1A
   export signature HMAC
   export signature MURMUR2
-  export structure Hex
+  export structure ConstantTime
+  export structure Fnv1a
+  export structure HmacMd5
   export structure HmacSha256
+  export structure Md5
   export structure Murmur2
   export structure Sha256
   unit digest:digest_sig.sml lib/digest/digest_sig.sml ascii demand
+  unit digest:constant_time_sig.sml lib/digest/constant_time_sig.sml ascii demand
+  unit digest:constant_time.sml lib/digest/constant_time.sml ascii demand
   unit digest:sha256.sml lib/digest/sha256.sml ascii demand
-  unit digest:hex_sig.sml lib/digest/hex_sig.sml ascii demand
-  unit digest:hex.sml lib/digest/hex.sml ascii demand
+  unit digest:md5.sml lib/digest/md5.sml ascii demand
   unit digest:hmac_sig.sml lib/digest/hmac_sig.sml ascii demand
   unit digest:hmac_fn.sml lib/digest/hmac_fn.sml ascii demand
+  unit digest:fnv1a_sig.sml lib/digest/fnv1a_sig.sml ascii demand
+  unit digest:fnv1a.sml lib/digest/fnv1a.sml ascii demand
   unit digest:murmur2_sig.sml lib/digest/murmur2_sig.sml ascii demand
   unit digest:murmur2.sml lib/digest/murmur2.sml ascii demand
 end
+library binary lib/binary
+  form header
+  export signature BASE64
+  export signature BINARY
+  export signature BINARY_FLOAT
+  export signature BYTE_BUF
+  export signature HEX
+  export structure Base64
+  export structure Binary
+  export structure BinaryFloat
+  export structure ByteBuf
+  export structure Hex
+  unit binary:binary_sig.sml lib/binary/binary_sig.sml ascii demand
+  unit binary:binary.sml lib/binary/binary.sml ascii demand
+  unit binary:binary_float_sig.sml lib/binary/binary_float_sig.sml ascii demand
+  unit binary:binary_float.sml lib/binary/binary_float.sml ascii demand
+  unit binary:byte_buf_sig.sml lib/binary/byte_buf_sig.sml ascii demand
+  unit binary:byte_buf.sml lib/binary/byte_buf.sml ascii demand
+  unit binary:base64_sig.sml lib/binary/base64_sig.sml ascii demand
+  unit binary:base64.sml lib/binary/base64.sml ascii demand
+  unit binary:hex_sig.sml lib/binary/hex_sig.sml ascii demand
+  unit binary:hex.sml lib/binary/hex.sml ascii demand
+end
 program
   requires unicode
-  requires json
   requires digest
+  requires binary
   unit build/config.sml build/config.sml ascii
   use lib/compiler/internal.build
     use lib/compiler/frontend.build
@@ -70,6 +97,7 @@ program
           unit compiler:util/ident.sml lib/compiler/util/ident.sml ascii
           unit compiler:util/source.sml lib/compiler/util/source.sml ascii
           unit compiler:util/error.sml lib/compiler/util/error.sml ascii
+          unit compiler:util/jsonemit.sml lib/compiler/util/jsonemit.sml ascii
           unit compiler:util/color.sml lib/compiler/util/color.sml ascii
           unit compiler:util/diagnostic.sml lib/compiler/util/diagnostic.sml ascii
           unit compiler:util/pass.sml lib/compiler/util/pass.sml ascii
@@ -165,12 +193,12 @@ program
   unit src/main/rune-main.sml src/main/rune-main.sml ascii
 end
 provenance
-  input rune.build 8b2a966627c41d946fa7ba976861f5201a983e25fb12b7c2959ddd0815155075
+  input rune.build 977ff61b445d2daef9c9ff9d3c6f26a3844865d5657a8c1d3f1fe6c7e013f5fd
   input lib/compiler/internal.build e210e1580040535ecf4ed5a26bccc7affe2794db4cf64b4ca5d1744e2a8e48c1
   input lib/compiler/frontend.build 7a5119344cc494b5398efc5f23d1def1b248a3ea337cf6b0b6174eed17b0b0fb
   input lib/compiler/mid.build 3457b8d2776d3c493c09d63ea2ee5df01b4dfe1a92dc0195f2922a10ea3587cf
-  input lib/compiler/util.build e98081b0ee19aba660c6f0fd98f0465c97b7d67a63a33f40830425f02e3b83d3
-  input lib/unicode/library.build 339b3ce2dbb3bff56f65814d0445946d858df37560b70c03d028015893b75b8f
-  input lib/json/library.build 535eacfae52659f77ab2fc08720620f8810bced49f70b23e2e124b4d692d10ac
-  input lib/digest/library.build b9c71d923fa95bdce9a1edc822bc08f4e754c5357d82db81832be08c99a80e80
+  input lib/compiler/util.build 8e16c7714fe60569ae26f9cff7c702107c8a1bd883b1db8fba5e66f2ee201b1c
+  input lib/unicode/library.build 448ee85ad415928c28983a3f6b0de9d5af757e544e325035ae98c4318ad819a6
+  input lib/digest/library.build 71ffb914bc78d6c5f20cd2980de01a0cc950684f78c23d4f2da19b2be3a2d44f
+  input lib/binary/library.build e87761eadd62af71d8bf84aff82dc59e5c6b97f1809b4eb04e4e9a11d0985989
 end

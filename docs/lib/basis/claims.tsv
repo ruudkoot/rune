@@ -54,6 +54,7 @@ PTY	signature			extension	declared	lib/basis/pty_sig.sml
 REAL	signature			required	declared	lib/basis/sig_real.sml
 REPL	signature			extension	declared	lib/basis/repl_sig.sml
 RUNTIME	signature			extension	declared	lib/basis/runtime_sig.sml
+SHM	signature			extension	declared	lib/basis/shm_sig.sml
 SML90	signature			optional	declared	lib/basis/sig_sml90.sml
 SOCKET	signature			optional	declared	lib/basis/sig_socket.sml
 STREAM_IO	signature			required	declared	lib/basis/streamio_sig.sml
@@ -226,6 +227,7 @@ RealVectorSlice	structure	MONO_VECTOR_SLICE	where type vector = RealVector.vecto
 Repl	structure	REPL		extension	claimed	lib/basis/repl.sml
 Runtime	structure	RUNTIME		extension	claimed	lib/basis/runtime.sml
 SML90	structure	SML90		optional	claimed	lib/basis/sml90.sml
+Shm	structure	SHM		extension	claimed	lib/basis/shm.sml
 Socket	structure	SOCKET		optional	claimed	lib/basis/socket.sml
 StreamIO	functor	STREAM_IO		optional	ascribed	lib/basis/io_functors.sml
 String	structure	STRING	where type string = string where type char = Char.char	required	claimed	lib/basis/string.sml

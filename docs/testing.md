@@ -30,7 +30,12 @@ A test written in Standard ML is a suite on `lib/test/unit`
 without running them, `--filter` selects (`lib/* & !tag:slow`), `--after`
 goes on after a test, and `--events FILE` writes a JSON line as each test
 starts and ends. The library builds on every host compiler, so the same
-suite runs in `make test-lib` and `make test-lib-hosts`.
+suite runs in `make test-lib` and `make test-lib-hosts`. The Rune-only solver
+libraries `lib/rational`, `lib/bdd`, `lib/simplex`, and `lib/fd` (alongside
+`lib/language/prolog`) are the exception ([plans/language/prolog.md](plans/language/prolog.md),
+D17): their `lib/test/unit` and `lib/test/property` suites under
+`tests/lib/{rational,bdd,simplex,fd}/` run in `make test-lib` on Rune alone,
+leaving `tests/runner/libhosts.sml` untouched.
 
 `make test-lib-hosts` runs the tier `test-lib-hosts`: twenty-four programs on
 each of six native hosts (`lib-hosts/HOST/PROGRAM`), a shared C known-answer
@@ -165,6 +170,8 @@ A tier or a profile is a tag (`--tier T`, `--profile P`):
 | `docs` | `make check-docs` and `test-doc` |
 | `nightly` | what `make check` does not run: the profiles' extras, the VMs of other machines, every configuration of the matrix, native code under stress and the sanitizers; once a day in CI (`.github/workflows/nightly.yml`) |
 | `hs` | rhc's tests (*rhc's tests* below): its programs, round trips and conformance table, and the runner's own checks of that machinery |
+| `test-rprolog` | rprolog's tests (*rprolog's tests* below): unit suites, interactive REPL and debugger suites, support-layer ABI, ISO 13211-1..4 conformance, SWI-parity extensions, and conformance-table audit |
+| `test-rscheme` | rscheme's tests (*rscheme's tests* below): unit suites, support-layer ABI, interactive REPL and debugger suites, five-standard conformance suites, opt-in 18-SRFI suite, differential oracle runs, and conformance-table audit |
 
 The profiles `vm` and `library` hold what `make check` does not run; the
 others are parts of it, to run alone while iterating.
@@ -213,7 +220,8 @@ generated programs of functors, `functors/*`, below;
 `diagnostics/*`, `serve/*`, `repl-protocol/*`, `dap/*`, `kernel/*`,
 `incremental/*`; `tests/runner/protocols.sml`), and rhc's (`hs/*`, *rhc's
 tests* below; `tests/runner/hslang.sml`, `tests/runner/hsroundtrip.sml`,
-`tests/runner/hsconformance.sml`). Scenario and protocol policy
+`tests/runner/hsconformance.sml`), and rprolog's (`pl/*`, *rprolog's tests*
+below), and rscheme's (`scm/*`, *rscheme's tests* below). Scenario and protocol policy
 is Standard ML. Heap, benchmark, native, terminal and low-level checks also
 have individual SML jobs. Make builds prerequisites; the three retained
 compatibility jobs for generated docs, benchmark coverage and ISA checks
@@ -1405,6 +1413,142 @@ import no unit defines, a type two units declare apart and an import at
 another type than its definition's, each refused; an import printed and
 read back, in a unit checked alone (`--typecheck-only`).
 
+## rprolog's tests
+
+rprolog, the ISO Prolog compiler and interactive top-level with SWI-Prolog
+extensions ([rprolog.md](rprolog.md); [plans/language/prolog.md](plans/language/prolog.md);
+[plans/language/prolog-repl.md](plans/language/prolog-repl.md)),
+has its suites under `tests/pl`, its Rune-only solver-library suites under
+`tests/lib/{rational,bdd,simplex,fd}`, and its shared terminal-library suites
+under `tests/lib/terminal/`, run by `make test-rprolog` (part of `make check`),
+`make test-lib`, and `make test-lib-hosts`:
+
+* **Standalone Rune-only solver libraries (`make test-lib`):**
+  `tests/lib/rational/`, `tests/lib/bdd/`, `tests/lib/simplex/`, and
+  `tests/lib/fd/` each pair a `lib/test/unit` suite with `lib/test/property`
+  QuickCheck algebraic laws (field axioms, truth-table equivalence, LP duality,
+  brute-force FD propagation soundness and trail reversibility). Per D17,
+  these suites run on Rune alone and `tests/runner/libhosts.sml` is untouched.
+* **Shared terminal library additions (`tests/lib/terminal/{readkey,session}.sml`):**
+  Host-portable `lib/terminal` unit suites (run in both `make test-lib` and
+  `make test-lib-hosts` as `terminal.readkey` and `terminal.session`) testing
+  `LineEdit.readKey` (single keys, escape sequences, timeout flush, shared
+  `ahead` typeahead across `readLine` and `readKey`, `keepRaw`, and basic-mode
+  fallback) and `TerminalSessionFn` (`PROMPT_SP` `freshLine`, quiet
+  `hold`/`release`, `shellLike` exception safety, terminal width fallback,
+  OSC 133 marks, and `wrapStdIn`).
+* **Compiler and runtime unit suites (`tests/pl/unit/`):** `syntax.sml`
+  (UTF-8/WD TS 13211-4 lexing, dynamic operators, Pratt parsing, and
+  parse-print-parse round-trips), `modules_expand.sml` (ISO 13211-2 and Quintus
+  resolution, TS 13211-3 DCGs, CHR $\omega_r$, tabling expansion), `wam.sml`
+  (`WamText` round-trips, `WamLint` fault checks, `WamInterp`),
+  `wam_session.sml` (live `WamInterp` incremental procedure reload and
+  atom/functor remapping, lazy `runInteractive` solution cursor, interrupt
+  polling and abort unwinding, Byrd 6-port debugger hook with trail-rewinding
+  retry, and REPL runtime built-ins), `compile.sml` (indexing, cut scoping,
+  shift-freedom/determinism analysis, `WamToMid`), `runtime.sml` (Clause 8/9
+  built-ins, LUV dynamic DB, attributed variables, solvers, tabling), and
+  `driver.sml` (CLI modes, `RprologStore`, snapshot, `--verify-store`,
+  `--whole` byte-identity, `--prune-store`).
+* **Interactive REPL and debugger suites (`tests/pl/repl/`):**
+  `repl_emulator.sml` runs headless `Emulator` tests covering the `PlLexer`
+  multi-line full-stop scanner, token-level Prolog syntax highlighting,
+  context-aware Tab completion and faint inline hints, and `LineEdit` /
+  `readKey` editing and typeahead; `repl_transcript.sml` runs `--basic`
+  scripted transcripts (single-key answer actions, `$Var` reuse, cyclic /
+  attributed-variable / WFS answer rendering, `consult`/`[user]`/`make`/
+  `listing`/`use_module`/`module`/`protocol`, Byrd 6-port debugger commands,
+  `break`/`abort`, `time`/`statistics`/`format`/`help`/`apropos`, `:commands`,
+  and `--strict-iso` gating) alongside live `swipl 9.0.4` differential checks;
+  `repl_pty.sml` (gated on the `pty` capability) exercises real PTY raw-mode
+  editing, single-key prompts, and `Ctrl-C` (`SIGINT`) interrupting a running
+  query into the interrupt action menu and returning cleanly to `?- `.
+* **Support-layer ABI verifier (`tests/pl/abi/support_abi.sml`):** Constructs
+  every `PlTerm.term` constructor in SML, passes values across `Link.unitCode`
+  into compiled Prolog Mid code, and verifies exact bit-for-bit round-tripping
+  on both `bin/runevm` and `bin/runevm-stack`.
+* **Strict ISO 13211-1..4 conformance (`tests/pl/iso/`):** Covers Clauses 6–9
+  with TC1/TC2/TC3 (`clause6_syntax_unicode.pl`, `clause7_control_luv.pl`,
+  `clause8_terms_db_allsol.pl`, `clause8_io.pl`, `clause9_arith.pl`), ISO
+  13211-2:2000 modules (`part2_modules.pl`), ISO TS 13211-3:2025 DCGs
+  (`part3_dcg.pl`), negative rejection cases (`reject/`), standalone `runeopt`
+  native verification (`bench_native.pl`), and differential runs (`diff_core.pl`,
+  `diff_swi.pl`) comparing `WamInterp`, compiled `runevm` Tier 2,
+  `runevm-stack`, `swipl 9.0.4`, and `gprolog 1.4.5`.
+* **SWI-Prolog parity extensions (`tests/pl/ext/`):** Suites for Quintus
+  modules and SWI-7 strings/dicts/rationals (`ext_quintus_swi7.sml`),
+  delimited continuations and attributed variables (`ext_delimited_attvar.sml`),
+  CHR $\omega_r$ (`ext_chr.sml`), CLP(B/Q/R/FD) (`ext_clp.sml`), and SLG
+  tabling (`ext_tabling.sml`: variant, answer subsumption, Well-Founded
+  Semantics, incremental IDG), differentially verified against `swipl 9.0.4`.
+* **Conformance table, readings, and deviations:** `tests/pl/conformance.tsv`
+  tracks all 382 normative ISO 13211-1..4 and extension rows;
+  `tests/pl/deviations.tsv` records any literal-standard departure (empty under
+  strict ISO); `tests/pl/readings.md` records readings `R1`–`R12` where TC
+  refinements or live oracles diverge.
+* **Benchmarks and external conformance (`tests/pl/experiments/`, `bin/rune-external plconf`):**
+  `tests/pl/experiments/` holds reproducible scripts for experiments `E1`–`E4`
+  (`run_experiments.sh`) and `E5`–`E7` (`run_e5_e7.sh`). `bin/rune-external plconf`
+  runs external ISO Prolog, DCG, Aquarius, and SWI extension conformance corpora.
+
+## rscheme's tests
+
+rscheme, the multi-standard Scheme compiler and interactive REPL/debugger
+([rscheme.md](rscheme.md); [plans/language/scheme.md](plans/language/scheme.md)),
+has its suites under `tests/scm` (`tests/runner/scmchecks.sml`) and its reusable
+library upgrades under `tests/lib/{unicode,rational}`, run by `make test-rscheme`
+(part of `make check`), `make test-lib`, and `make test-lib-hosts`:
+
+* **Host-portable `lib/unicode` `CaseFold` (`make test-lib`, `make test-lib-hosts`):**
+  `tests/lib/unicode/case_fold.sml` verifies `CaseFolding.txt` (`C+S+F`),
+  `SpecialCasing.txt` (unconditional mappings and Greek `Final_Sigma`), and
+  UTF-8/scalar validation across both Rune (`make test-lib`) and all six SML
+  host compilers (`unicode.case-fold` in `make test-lib-hosts`).
+* **Rune-only `lib/rational` `rationalizeExact` (`make test-lib`):**
+  `tests/lib/rational/rational.sml` and `props.sml` verify exact Stern–Brocot
+  bounds, containment in `[x - eps, x + eps]`, minimal denominator optimality,
+  and equivalence with `Rational.rationalize` via `lib/test/property`.
+* **Compiler, runtime, and store unit suites (`tests/scm/unit/`):**
+  `syntax.sml` (UTF-8 lexing/reading across all five standards, datum labels,
+  Clinger float accuracy, cycle-aware parse-print-parse round-trips),
+  `core.sml` (`ScmCoreText` round-trips, `ScmCoreLint` fault injection,
+  `ScmLetrec`, CPS `ScmInterp` TCO/`call/cc`/`dynamic-wind`/`values`/
+  `raise-continuable`), `expand.sml` (Flatt sets-of-scopes hygiene,
+  `syntax-rules`, full R6RS `syntax-case`, explicit vs. implicit phasing),
+  `runtime.sml` (numeric tower, branch cuts, Adams–Dybvig cycle-safe `equal?`,
+  GC-safe `obj_id`, ports/transcoders, bytevectors, records, conditions),
+  `lower.sml` (`ScmOpt` and `ScmToMid` equivalence across `ScmInterp`,
+  `runevm`, `runevm-stack`, and `runeopt`), `driver.sml` (CLI options and batch
+  modes), `eval_layer.sml` (on-demand `bin/rscheme.eval.layer` linking and
+  cross-boundary `call/cc`), `library_r7rs.sml` and `library_r6rs.sml`
+  (R7RS `define-library` and R6RS `(library ...)` / phase resolution), and
+  `store.sml` (`ScmStore`, `--verify-store`, cache mutation, and `--whole` vs.
+  `bin/rscheme.layer` byte-identity).
+* **Support-layer ABI verifier (`tests/scm/abi/support_abi.sml`):** Constructs
+  `ScmVal.scm_val` values in SML and round-trips them across `Link.unitCode`
+  into compiled Scheme `Mid` code on both `bin/runevm` and `bin/runevm-stack`.
+* **Interactive REPL and debugger suites (`tests/scm/repl/`):**
+  `repl_emulator.sml` runs headless `Emulator` tests over `LineEdit`, `ReplScan`,
+  `ReplHighlight`, `ReplComplete`, `ReplPrint`, `ReplCommands`, and `ReplDebug`;
+  `repl_transcript.sml` runs `--basic` transcripts across all five standards,
+  `,commands`, debugger sub-REPL stepping/inspection, `$1`/`$2` history, and
+  cross-prompt `call/cc`; `repl_pty.sml` (gated on `pty`) exercises real raw-mode
+  editing, `Ctrl-C` interrupts, and the debug menu on a PTY.
+* **Standards conformance, multi-engine equivalence, and differential oracles:**
+  `tests/scm/{ieee,r4rs,r5rs,r7rs,r6rs,srfi}/` include hand-written suites,
+  Jaffer's `r4rstest.scm` and `r5rstest.scm`, Chibi's `r7rs_tests.scm`, the
+  PLT/Larceny R6RS suite, and SRFI suites, enforcing output agreement across
+  `ScmInterp`, `runevm` (Tiers 0/1/2, `--jit=all`, `--jit-stress`,
+  `--deopt-stress`), `runevm-stack`, `runeopt`, `-O0` vs. `-O2`, and `--whole`
+  vs. `bin/rscheme.layer`, plus live differential checks against `chezscheme`,
+  `plt-r5rs`, `plt-r6rs`, `guile`, and optional `chibi-scheme` (`Test.requires`).
+* **Conformance table, readings, and external runner (`tests/scm/`, `bin/rune-external scmconf`):**
+  `scm/conformance-audit` validates `tests/scm/conformance.tsv`,
+  `tests/scm/deviations.tsv`, and `tests/scm/readings.md` (`R1`–`R10`+);
+  `tests/scm/experiments/` holds reproducible scripts for `E1`–`E4` and
+  `E5`–`E7`; `bin/rune-external scmconf` runs external Scheme conformance and
+  benchmark suites (`r4rs`, `r5rs`, `r6rs`, `r7rs`, `srfi`, `bench`, `all`).
+
 ## The three oracles
 
 **The output.** A program under `tests/` runs with `--checked` and its
@@ -2287,8 +2431,8 @@ receipts preserve success, rebuild count and reuse across changed units.
 Failure snapshots keep source order, edits and both diagnostics. `plant`
 manufactures stale or old-version cache entries independently of Rune.
 
-`bin/rune-external regression DIR`, `benchmark [OPTIONS]`, and `probe DIR...`
-run externally provisioned corpora. The regression route preserves expected
+`bin/rune-external regression DIR`, `benchmark [OPTIONS]`, `probe DIR...`,
+`plconf [DIR]`, and `scmconf [OPTIONS]` run externally provisioned corpora. The regression route preserves expected
 exception text and skips; benchmark mode retains prepare, explicit count
 updates, data staging and VM options. Results use the common SML supervisor
 and receipts, with original program verdict lines printed after collection.

@@ -1,0 +1,1602 @@
+{
+ "signatures": {
+  "SVG": {
+   "doc": "Typed W3C SVG 1.1 (Second Edition) and SVG 2 (Candidate Recommendation) DOM,\ndual-profile XML and `Pretty` codec, and native `.svgz` compression I/O.\n\nCovers all SVG structural, basic shape, text, gradient, pattern, clipping,\nmasking, marker, Filter Effects Level 1 (`<fe*>`), SMIL animation,\n`<foreignObject>`, `<style>`, and metadata elements, while preserving\nunrecognized attributes (`extraAttrs`) and foreign or legacy elements\n(`RawElement`) losslessly across parse and write round-trips.\n\n",
+   "page": "sig/SVG.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "profile",
+     "spec": "datatype profile = Svg1_1 | Svg2 | Auto",
+     "doc": "SVG serialization and parsing profile (`Svg1_1`, `Svg2`, or `Auto`).\n\n",
+     "page": "sig/SVG.md#type-profile"
+    },
+    {
+     "kind": "datatype",
+     "name": "coord_units",
+     "spec": "datatype coord_units = UserSpaceOnUse | ObjectBoundingBox",
+     "doc": "Coordinate system mode (`userSpaceOnUse` or `objectBoundingBox`).\n\n",
+     "page": "sig/SVG.md#type-coord_units"
+    },
+    {
+     "kind": "datatype",
+     "name": "spread_method",
+     "spec": "datatype spread_method = Pad | Reflect | Repeat",
+     "doc": "Gradient fill repetition mode beyond stop bounds (`pad`, `reflect`, or `repeat`).\n\n",
+     "page": "sig/SVG.md#type-spread_method"
+    },
+    {
+     "kind": "datatype",
+     "name": "mask_type",
+     "spec": "datatype mask_type = MaskLuminance | MaskAlpha",
+     "doc": "CSS Masking Level 1 mask source interpretation (`luminance` or `alpha`).\n\n",
+     "page": "sig/SVG.md#type-mask_type"
+    },
+    {
+     "kind": "datatype",
+     "name": "marker_orient",
+     "spec": "datatype marker_orient =\n    OrientAuto\n  | OrientAutoStartReverse\n  | OrientAngleDeg of real",
+     "doc": "Orientation mode for `<marker>` elements (`auto`, `auto-start-reverse`, or angle in degrees).\n\n",
+     "page": "sig/SVG.md#type-marker_orient"
+    },
+    {
+     "kind": "datatype",
+     "name": "ref_coord",
+     "spec": "datatype ref_coord =\n    RefLen of CssValue.length\n  | RefLeft | RefCenter | RefRight | RefTop | RefBottom",
+     "doc": "Reference coordinate for `<marker>` and `<symbol>` (`refX` / `refY`), supporting SVG 2 keywords.\n\n",
+     "page": "sig/SVG.md#type-ref_coord"
+    },
+    {
+     "kind": "type",
+     "name": "view_box",
+     "spec": "type view_box = {minX : real, minY : real, width : real, height : real}",
+     "doc": "Viewport coordinate box (`viewBox=\"minX minY width height\"`).\n\n",
+     "page": "sig/SVG.md#type-view_box"
+    },
+    {
+     "kind": "type",
+     "name": "preserve_aspect_ratio",
+     "spec": "type preserve_aspect_ratio = {\n  align : Geom2d.align,\n  meetOrSlice : Geom2d.meet_or_slice\n}",
+     "doc": "Aspect-ratio alignment and fitting mode (`preserveAspectRatio`).\n\n",
+     "page": "sig/SVG.md#type-preserve_aspect_ratio"
+    },
+    {
+     "kind": "type",
+     "name": "common",
+     "spec": "type common = {\n  id : string option,\n  classes : string list,\n  lang : string option,\n  tabindex : int option,\n  transform : SvgTransform.t,\n  style : SvgStyle.props,\n  inlineStyle : CssSyntax.declaration list,\n  ariaLabel : string option,\n  role : string option,\n  dataAttrs : (string * string) list,\n  extraAttrs : Xml.attribute list\n}",
+     "doc": "Shared core, styling, transform, ARIA, `data-*`, and lossless extra XML attributes.\n\n",
+     "page": "sig/SVG.md#type-common"
+    },
+    {
+     "kind": "val",
+     "name": "emptyCommon",
+     "spec": "val emptyCommon : common",
+     "doc": "Empty `common` attribute record with all optional fields unset and empty lists.\n\n**Example** `not (isSome (#id emptyCommon)) andalso List.null (#classes emptyCommon)`\n\n",
+     "page": "sig/SVG.md#val-emptycommon"
+    },
+    {
+     "kind": "datatype",
+     "name": "shape",
+     "spec": "datatype shape =\n    Rect of {\n      x : CssValue.length option, y : CssValue.length option,\n      width : CssValue.length, height : CssValue.length,\n      rx : CssValue.length option, ry : CssValue.length option\n    }\n  | Circle of {\n      cx : CssValue.length option, cy : CssValue.length option,\n      r : CssValue.length\n    }\n  | Ellipse of {\n      cx : CssValue.length option, cy : CssValue.length option,\n      rx : CssValue.length, ry : CssValue.length\n    }\n  | Line of {\n      x1 : CssValue.length option, y1 : CssValue.length option,\n      x2 : CssValue.length option, y2 : CssValue.length option\n    }\n  | Polyline of Geom2d.point list\n  | Polygon of Geom2d.point list\n  | Path of {d : SvgPath.t, pathLength : real option}",
+     "doc": "The seven standard SVG geometric basic shape and path primitives.\n\n",
+     "page": "sig/SVG.md#type-shape"
+    },
+    {
+     "kind": "type",
+     "name": "gradient_stop",
+     "spec": "type gradient_stop = {\n  offset : real,\n  color : Color.t option,\n  opacity : real option,\n  common : common\n}",
+     "doc": "A `<stop>` color transition entry inside `<linearGradient>` or `<radialGradient>`.\n\n",
+     "page": "sig/SVG.md#type-gradient_stop"
+    },
+    {
+     "kind": "datatype",
+     "name": "filter_primitive",
+     "spec": "datatype filter_primitive =\n    FeBlend of {in1 : string option, in2 : string option, mode : string, result : string option, common : common}\n  | FeColorMatrix of {in1 : string option, matrixType : string, values : real list, result : string option, common : common}\n  | FeComponentTransfer of {in1 : string option, funcs : Xml.element list, result : string option, common : common}\n  | FeComposite of {in1 : string option, in2 : string option, operator : string, k : (real * real * real * real) option, result : string option, common : common}\n  | FeConvolveMatrix of {in1 : string option, order : int * int, kernel : real list, result : string option, common : common}\n  | FeDiffuseLighting of {in1 : string option, surfaceScale : real option, diffuseConstant : real option, light : Xml.element option, result : string option, common : common}\n  | FeDisplacementMap of {in1 : string option, in2 : string option, scale : real option, xChannel : string option, yChannel : string option, result : string option, common : common}\n  | FeDropShadow of {in1 : string option, dx : real option, dy : real option, stdDeviation : real * real option, floodColor : Color.t option, floodOpacity : real option, result : string option, common : common}\n  | FeFlood of {floodColor : Color.t option, floodOpacity : real option, result : string option, common : common}\n  | FeGaussianBlur of {in1 : string option, stdDeviation : real * real option, edgeMode : string option, result : string option, common : common}\n  | FeImage of {href : string option, preserveAspectRatio : preserve_aspect_ratio option, result : string option, common : common}\n  | FeMerge of {nodes : string list, result : string option, common : common}\n  | FeMorphology of {in1 : string option, operator : string, radius : real * real option, result : string option, common : common}\n  | FeOffset of {in1 : string option, dx : real option, dy : real option, result : string option, common : common}\n  | FeSpecularLighting of {in1 : string option, surfaceScale : real option, specularConstant : real option, specularExponent : real option, light : Xml.element option, result : string option, common : common}\n  | FeTile of {in1 : string option, result : string option, common : common}\n  | FeTurbulence of {baseFrequency : real * real option, numOctaves : int option, seed : real option, turbType : string option, result : string option, common : common}\n  | FeRaw of Xml.element",
+     "doc": "Filter Effects Level 1 primitives (all 17 standard `<fe*>` elements plus `FeRaw`).\n\n",
+     "page": "sig/SVG.md#type-filter_primitive"
+    },
+    {
+     "kind": "datatype",
+     "name": "animation_kind",
+     "spec": "datatype animation_kind =\n    Animate | SetAnim | AnimateMotion | AnimateTransform | AnimateColor",
+     "doc": "Declarative SMIL / SVG Animations element tag kind.\n\n",
+     "page": "sig/SVG.md#type-animation_kind"
+    },
+    {
+     "kind": "type",
+     "name": "animation",
+     "spec": "type animation = {\n  kind : animation_kind,\n  attributeName : string option,\n  fromVal : string option,\n  toVal : string option,\n  values : string option,\n  dur : string option,\n  beginSpec : string option,\n  repeatCount : string option,\n  fillMode : string option,\n  extraXml : Xml.element\n}",
+     "doc": "Declarative SMIL animation element retaining extra XML attributes and child nodes in `extraXml`.\n\n",
+     "page": "sig/SVG.md#type-animation"
+    },
+    {
+     "kind": "datatype",
+     "name": "text_child",
+     "spec": "datatype text_child =\n    TextChars of string\n  | TSpan of {\n      x : CssValue.length list, y : CssValue.length list,\n      dx : CssValue.length list, dy : CssValue.length list,\n      rotate : real list,\n      common : common,\n      children : text_child list\n    }\n  | TextPath of {\n      href : string option,\n      path : SvgPath.t option,\n      startOffset : CssValue.length option,\n      side : string option,\n      common : common,\n      children : text_child list\n    }\n  | TextAnchor of {\n      href : string option,\n      target : string option,\n      common : common,\n      children : text_child list\n    }\n  | TextRaw of Xml.node",
+     "doc": "Mixed-content child node inside `<text>`, `<tspan>`, `<textPath>`, or text `<a>`.\n\n",
+     "page": "sig/SVG.md#type-text_child"
+    },
+    {
+     "kind": "datatype",
+     "name": "node",
+     "spec": "datatype node =\n    SvgEl of {\n      x : CssValue.length option, y : CssValue.length option,\n      width : CssValue.length option, height : CssValue.length option,\n      viewBox : view_box option,\n      preserveAspectRatio : preserve_aspect_ratio option,\n      common : common,\n      children : node list\n    }\n  | Group of {common : common, children : node list}\n  | Defs of {common : common, children : node list}\n  | Symbol of {\n      viewBox : view_box option,\n      preserveAspectRatio : preserve_aspect_ratio option,\n      refX : ref_coord option, refY : ref_coord option,\n      width : CssValue.length option, height : CssValue.length option,\n      common : common,\n      children : node list\n    }\n  | Use of {\n      href : string,\n      x : CssValue.length option, y : CssValue.length option,\n      width : CssValue.length option, height : CssValue.length option,\n      common : common\n    }\n  | Switch of {common : common, children : node list}\n  | Anchor of {\n      href : string option,\n      target : string option,\n      download : string option,\n      rel : string option,\n      common : common,\n      children : node list\n    }\n  | Shape of {shape : shape, common : common, children : node list}\n  | Text of {\n      x : CssValue.length list, y : CssValue.length list,\n      dx : CssValue.length list, dy : CssValue.length list,\n      rotate : real list,\n      textLength : CssValue.length option,\n      common : common,\n      children : text_child list\n    }\n  | Image of {\n      href : string option,\n      x : CssValue.length option, y : CssValue.length option,\n      width : CssValue.length option, height : CssValue.length option,\n      preserveAspectRatio : preserve_aspect_ratio option,\n      common : common\n    }\n  | ForeignObject of {\n      x : CssValue.length option, y : CssValue.length option,\n      width : CssValue.length option, height : CssValue.length option,\n      common : common,\n      xmlChildren : Xml.node list\n    }\n  | LinearGradient of {\n      x1 : CssValue.length option, y1 : CssValue.length option,\n      x2 : CssValue.length option, y2 : CssValue.length option,\n      gradientUnits : coord_units option,\n      gradientTransform : SvgTransform.t,\n      spreadMethod : spread_method option,\n      href : string option,\n      common : common,\n      stops : gradient_stop list\n    }\n  | RadialGradient of {\n      cx : CssValue.length option, cy : CssValue.length option,\n      r : CssValue.length option,\n      fx : CssValue.length option, fy : CssValue.length option,\n      fr : CssValue.length option,\n      gradientUnits : coord_units option,\n      gradientTransform : SvgTransform.t,\n      spreadMethod : spread_method option,\n      href : string option,\n      common : common,\n      stops : gradient_stop list\n    }\n  | Pattern of {\n      x : CssValue.length option, y : CssValue.length option,\n      width : CssValue.length option, height : CssValue.length option,\n      viewBox : view_box option,\n      preserveAspectRatio : preserve_aspect_ratio option,\n      patternUnits : coord_units option,\n      patternContentUnits : coord_units option,\n      patternTransform : SvgTransform.t,\n      href : string option,\n      common : common,\n      children : node list\n    }\n  | ClipPath of {\n      clipPathUnits : coord_units option,\n      common : common,\n      children : node list\n    }\n  | Mask of {\n      x : CssValue.length option, y : CssValue.length option,\n      width : CssValue.length option, height : CssValue.length option,\n      maskUnits : coord_units option,\n      maskContentUnits : coord_units option,\n      maskType : mask_type option,\n      common : common,\n      children : node list\n    }\n  | Marker of {\n      viewBox : view_box option,\n      preserveAspectRatio : preserve_aspect_ratio option,\n      refX : ref_coord option, refY : ref_coord option,\n      markerWidth : CssValue.length option, markerHeight : CssValue.length option,\n      markerUnits : string option,\n      orient : marker_orient option,\n      common : common,\n      children : node list\n    }\n  | Filter of {\n      x : CssValue.length option, y : CssValue.length option,\n      width : CssValue.length option, height : CssValue.length option,\n      filterUnits : coord_units option,\n      primitiveUnits : coord_units option,\n      common : common,\n      primitives : filter_primitive list\n    }\n  | StyleSheet of {\n      media : string option,\n      cssType : string option,\n      rawText : string,\n      sheet : CssSheet.t,\n      common : common\n    }\n  | Title of {text : string, common : common}\n  | Desc of {text : string, common : common}\n  | Metadata of {xmlChildren : Xml.node list, common : common}\n  | View of {\n      viewBox : view_box option,\n      preserveAspectRatio : preserve_aspect_ratio option,\n      common : common\n    }\n  | Anim of animation\n  | RawElement of Xml.element\n  | Comment of string\n  | PI of {target : string, data : string}",
+     "doc": "A typed SVG DOM element, comment, processing instruction, or preserved `RawElement`.\n\n",
+     "page": "sig/SVG.md#type-node"
+    },
+    {
+     "kind": "type",
+     "name": "document",
+     "spec": "type document = {\n  profile : profile,\n  baseUri : Uri.t option,\n  prolog : Xml.prolog_item list,\n  root : {\n    width : CssValue.length option,\n    height : CssValue.length option,\n    viewBox : view_box option,\n    preserveAspectRatio : preserve_aspect_ratio option,\n    namespaces : XmlStream.ns_decl list,\n    common : common,\n    children : node list\n  },\n  epilog : Xml.prolog_item list\n}",
+     "doc": "A complete in-memory SVG document including prolog, root `<svg>`, and epilog.\n\n",
+     "page": "sig/SVG.md#type-document"
+    },
+    {
+     "kind": "val",
+     "name": "svgNamespace",
+     "spec": "val svgNamespace : string",
+     "doc": "The W3C SVG namespace URI (`\"http://www.w3.org/2000/svg\"`).\n\n**Example** `svgNamespace = \"http://www.w3.org/2000/svg\"`\n\n",
+     "page": "sig/SVG.md#val-svgnamespace"
+    },
+    {
+     "kind": "exception",
+     "name": "SvgError",
+     "spec": "exception SvgError of {code : string, message : string}",
+     "doc": "Raised on invalid SVG root elements, malformed SVG microsyntax, `.svgz` errors, or non-finite output numbers.\n\n",
+     "page": "sig/SVG.md#exn-svgerror"
+    },
+    {
+     "kind": "type",
+     "name": "parse_config",
+     "spec": "type parse_config = {\n  profile : profile,\n  xmlConfig : XmlConfig.config,\n  allowSvgz : bool,\n  maxDecompressedBytes : int option\n}",
+     "doc": "Configuration for reading `.svg` and `.svgz` inputs.\n\n",
+     "page": "sig/SVG.md#type-parse_config"
+    },
+    {
+     "kind": "type",
+     "name": "write_config",
+     "spec": "type write_config = {\n  profile : profile,\n  precision : int,\n  writeXmlDecl : bool,\n  pretty : bool,\n  prettyWidth : int,\n  compactPaths : bool,\n  gzipLevel : Deflate.level\n}",
+     "doc": "Configuration for serializing `.svg` XML, pretty XML, and `.svgz` streams.\n\n",
+     "page": "sig/SVG.md#type-write_config"
+    },
+    {
+     "kind": "val",
+     "name": "defaultParseConfig",
+     "spec": "val defaultParseConfig : parse_config",
+     "doc": "Default parse configuration: `Auto` profile, `XmlConfig.default`, `.svgz` enabled, 64 MiB cap.\n\n**Example** `#allowSvgz defaultParseConfig andalso #maxDecompressedBytes defaultParseConfig = SOME (64 * 1024 * 1024)`\n\n",
+     "page": "sig/SVG.md#val-defaultparseconfig"
+    },
+    {
+     "kind": "val",
+     "name": "defaultWriteConfig",
+     "spec": "val defaultWriteConfig : write_config",
+     "doc": "Default write configuration: `Svg2` profile, 6-digit precision, compact XML, default DEFLATE level.\n\n**Example** `#profile defaultWriteConfig = Svg2 andalso #precision defaultWriteConfig = 6`\n\n",
+     "page": "sig/SVG.md#val-defaultwriteconfig"
+    },
+    {
+     "kind": "val",
+     "name": "fromXml",
+     "spec": "val fromXml : parse_config -> Xml.document -> document",
+     "doc": "`fromXml cfg xmlDoc` lifts a parsed `Xml.document` into a typed SVG `document` under `cfg`.\n\nAccepts both `href` and `xlink:href`, giving bare `href` precedence per\nSVG 2 section 5.12.\n\n**Raises** `SvgError` with code `\"SVG-NOT-ROOT\"` if the root element is not\n`<svg>`, or on malformed path or transform attributes.\n\n**Example** `List.length (#children (#root (fromXml defaultParseConfig (Xml.parse \"<svg xmlns=\\\"http://www.w3.org/2000/svg\\\"><rect width=\\\"10\\\" height=\\\"5\\\"/></svg>\")))) = 1`\n\n",
+     "page": "sig/SVG.md#val-fromxml"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> document",
+     "doc": "`parse s` parses a UTF-8 SVG document string `s` using `defaultParseConfig`.\n\n**Raises** `SvgError` on malformed XML, non-`<svg>` root, or invalid path/transform syntax.\n\n**Example** `List.length (#children (#root (parse \"<svg xmlns=\\\"http://www.w3.org/2000/svg\\\"><circle r=\\\"4\\\"/></svg>\"))) = 1`\n\n",
+     "page": "sig/SVG.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "parseWith",
+     "spec": "val parseWith : parse_config -> string -> document",
+     "doc": "`parseWith cfg s` parses a UTF-8 SVG document string `s` using `cfg`.\n\n**Raises** `SvgError` on malformed XML, non-`<svg>` root, or invalid path/transform syntax.\n\n**Example** `#profile (parseWith defaultParseConfig \"<svg xmlns=\\\"http://www.w3.org/2000/svg\\\" version=\\\"1.1\\\"/>\") = Svg1_1`\n\n",
+     "page": "sig/SVG.md#val-parsewith"
+    },
+    {
+     "kind": "val",
+     "name": "parseBytes",
+     "spec": "val parseBytes : parse_config -> Word8Vector.vector -> document",
+     "doc": "`parseBytes cfg bytes` parses raw `.svg` or GZIP-compressed `.svgz` bytes under `cfg`.\n\nTransparently detects RFC 1952 GZIP magic bytes via `Gzip.isGzip` and\ninflates under `#maxDecompressedBytes cfg` when `#allowSvgz cfg` is `true`.\n\n**Raises** `SvgError` with `\"SVGZ-DISALLOWED\"` if GZIP input is disabled,\n`\"SVGZ-DECOMPRESS\"` on decompression or output-limit failure, or on\ninvalid XML/SVG content.\n\n**Example** `let val d = parse \"<svg xmlns=\\\"http://www.w3.org/2000/svg\\\"><rect width=\\\"8\\\" height=\\\"4\\\"/></svg>\" in List.length (#children (#root (parseBytes defaultParseConfig (toSvgz defaultWriteConfig d)))) = 1 end`\n\n",
+     "page": "sig/SVG.md#val-parsebytes"
+    },
+    {
+     "kind": "val",
+     "name": "parseFile",
+     "spec": "val parseFile : parse_config -> string -> document",
+     "doc": "`parseFile cfg path` reads and parses an `.svg` or `.svgz` file at `path` under `cfg`.\n\n**Raises** `IO.Io` if the file cannot be read, or `SvgError` on `.svgz`,\nXML, or SVG syntax errors.\n\n",
+     "page": "sig/SVG.md#val-parsefile"
+    },
+    {
+     "kind": "val",
+     "name": "toXml",
+     "spec": "val toXml : write_config -> document -> Xml.document",
+     "doc": "`toXml cfg doc` converts `doc` into an `Xml.document` honoring `#profile cfg` and `#precision cfg`.\n\nIn `Svg1_1` mode, emits `version=\"1.1\"`, writes `xlink:href`, automatically\ndeclares `xmlns:xlink` whenever any `xlink:*` attribute appears, and\ndowngrades translucent colors into `#rrggbb` plus `*-opacity`.\n\n**Raises** `SvgError` with code `\"NON-FINITE-NUMBER\"` if any coordinate or\nnumeric attribute in `doc` is `NaN` or infinite.\n\n**Example** `#localName (#name (#root (toXml defaultWriteConfig (parse \"<svg xmlns=\\\"http://www.w3.org/2000/svg\\\"/>\")))) = \"svg\"`\n\n",
+     "page": "sig/SVG.md#val-toxml"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : document -> string",
+     "doc": "`toString doc` serializes `doc` as compact SVG 2 XML using `defaultWriteConfig`.\n\n**Raises** `SvgError` if any numeric value in `doc` is non-finite.\n\n**Example** `List.length (#children (#root (parse (toString (parse \"<svg xmlns=\\\"http://www.w3.org/2000/svg\\\"><line x1=\\\"0\\\" y1=\\\"0\\\" x2=\\\"10\\\" y2=\\\"10\\\"/></svg>\"))))) = 1`\n\n",
+     "page": "sig/SVG.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "write",
+     "spec": "val write : write_config -> document -> string",
+     "doc": "`write cfg doc` serializes `doc` as compact or pretty-printed XML according to `cfg`.\n\n**Raises** `SvgError` if any numeric value in `doc` is non-finite.\n\n**Example** `String.isPrefix \"<?xml \" (write {profile = Svg2, precision = 6, writeXmlDecl = true, pretty = false, prettyWidth = 80, compactPaths = false, gzipLevel = Deflate.Default} (parse \"<svg xmlns=\\\"http://www.w3.org/2000/svg\\\"/>\"))`\n\n",
+     "page": "sig/SVG.md#val-write"
+    },
+    {
+     "kind": "val",
+     "name": "pretty",
+     "spec": "val pretty : int -> document -> string",
+     "doc": "`pretty width doc` pretty-prints `doc` to target column `width`, preserving `<text>` and `xml:space=\"preserve\"` whitespace.\n\n**Raises** `SvgError` if any numeric value in `doc` is non-finite.\n\n**Example** `List.length (#children (#root (parse (pretty 80 (parse \"<svg xmlns=\\\"http://www.w3.org/2000/svg\\\"><g><rect width=\\\"5\\\" height=\\\"5\\\"/></g></svg>\"))))) = 1`\n\n",
+     "page": "sig/SVG.md#val-pretty"
+    },
+    {
+     "kind": "val",
+     "name": "toSvgz",
+     "spec": "val toSvgz : write_config -> document -> Word8Vector.vector",
+     "doc": "`toSvgz cfg doc` encodes `doc` to UTF-8 XML and compresses it into a deterministic RFC 1952 `.svgz` stream.\n\nUses `Gzip.defaultHeader` (`mtime = 0`, `os = 255`) so repeated calls on\nequal documents yield byte-for-byte identical output.\n\n**Raises** `SvgError` if any numeric value in `doc` is non-finite.\n\n**Example** `Gzip.isGzip (toSvgz defaultWriteConfig (parse \"<svg xmlns=\\\"http://www.w3.org/2000/svg\\\"/>\"))`\n\n",
+     "page": "sig/SVG.md#val-tosvgz"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : write_config -> string * document -> unit",
+     "doc": "`writeFile cfg (path, doc)` writes serialized XML of `doc` to `path` under `cfg`.\n\n**Raises** `IO.Io` if the file cannot be written, or `SvgError` if any\nnumeric value in `doc` is non-finite.\n\n",
+     "page": "sig/SVG.md#val-writefile"
+    },
+    {
+     "kind": "val",
+     "name": "writeSvgzFile",
+     "spec": "val writeSvgzFile : write_config -> string * document -> unit",
+     "doc": "`writeSvgzFile cfg (path, doc)` writes deterministic `.svgz` bytes of `doc` to `path` under `cfg`.\n\n**Raises** `IO.Io` if the file cannot be written, or `SvgError` if any\nnumeric value in `doc` is non-finite.\n\n",
+     "page": "sig/SVG.md#val-writesvgzfile"
+    }
+   ]
+  },
+  "SVG_BUILD": {
+   "doc": "Ergonomic plotting and diagram builder DSL for constructing typed `Svg`\ndocuments with composable attribute modifiers and a collision-free `<defs>`\nID registry.\n\nModifiers have type `mod_fn = Svg.common -> Svg.common` and are applied\nleft-to-right so later modifiers override earlier ones predictably, while\ntransform modifiers (`translate`, `scale`, `rotate`, `rotateAround`,\n`matrix`, `transform`) compose in order and `cls` appends distinct class\nnames. Paint-server, clipping, masking, filter, and marker reference helpers\naccept either bare IDs (`\"grad-1\"`) or `url(...)` references.\n\n",
+   "page": "sig/SVG_BUILD.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "mod_fn",
+     "spec": "type mod_fn = Svg.common -> Svg.common",
+     "doc": "A pure modifier transforming an element's `Svg.common` attributes.\n\n",
+     "page": "sig/SVG_BUILD.md#type-mod_fn"
+    },
+    {
+     "kind": "val",
+     "name": "id",
+     "spec": "val id : string -> mod_fn",
+     "doc": "`id s c` sets the `id` attribute of `c` to `s`.\n\n**Example** `#id (id \"box1\" Svg.emptyCommon) = SOME \"box1\"`\n\n",
+     "page": "sig/SVG_BUILD.md#val-id"
+    },
+    {
+     "kind": "val",
+     "name": "cls",
+     "spec": "val cls : string -> mod_fn",
+     "doc": "`cls name c` appends CSS class `name` to `c` if non-empty and not already present.\n\n**Example** `#classes (cls \"dot\" (cls \"dot\" Svg.emptyCommon)) = [\"dot\"]`\n\n",
+     "page": "sig/SVG_BUILD.md#val-cls"
+    },
+    {
+     "kind": "val",
+     "name": "classes",
+     "spec": "val classes : string list -> mod_fn",
+     "doc": "`classes names c` appends each class name in `names` to `c` left-to-right without duplicates.\n\n**Example** `#classes (classes [\"a\", \"b\", \"a\"] Svg.emptyCommon) = [\"a\", \"b\"]`\n\n",
+     "page": "sig/SVG_BUILD.md#val-classes"
+    },
+    {
+     "kind": "val",
+     "name": "fill",
+     "spec": "val fill : SvgStyle.paint -> mod_fn",
+     "doc": "`fill p c` sets the `fill` paint of `c` to `p`.\n\n**Example** `case #fill (#style (fill SvgStyle.PaintCurrentColor Svg.emptyCommon)) of SOME SvgStyle.PaintCurrentColor => true | _ => false`\n\n",
+     "page": "sig/SVG_BUILD.md#val-fill"
+    },
+    {
+     "kind": "val",
+     "name": "fillColor",
+     "spec": "val fillColor : Color.t -> mod_fn",
+     "doc": "`fillColor col c` sets the `fill` paint of `c` to solid color `col`.\n\n**Example** `case #fill (#style (fillColor Color.black Svg.emptyCommon)) of SOME (SvgStyle.PaintColor _) => true | _ => false`\n\n",
+     "page": "sig/SVG_BUILD.md#val-fillcolor"
+    },
+    {
+     "kind": "val",
+     "name": "fillHex",
+     "spec": "val fillHex : string -> mod_fn",
+     "doc": "`fillHex s c` parses CSS color string `s` via `Color.parse` and sets it as the `fill` of `c`.\n\n**Raises** `Svg.SvgError` with code `\"SVG-INVALID-COLOR\"` if `s` is not a valid color.\n\n**Example** `case #fill (#style (fillHex \"#336699\" Svg.emptyCommon)) of SOME (SvgStyle.PaintColor col) => Color.toHex col = \"#336699\" | _ => false`\n\n",
+     "page": "sig/SVG_BUILD.md#val-fillhex"
+    },
+    {
+     "kind": "val",
+     "name": "fillRef",
+     "spec": "val fillRef : string -> mod_fn",
+     "doc": "`fillRef idStr c` sets the `fill` paint of `c` to `url(#idStr)` paint server reference.\n\n**Example** `case #fill (#style (fillRef \"grad1\" Svg.emptyCommon)) of SOME (SvgStyle.PaintServer {iri = \"#grad1\", fallback = NONE}) => true | _ => false`\n\n",
+     "page": "sig/SVG_BUILD.md#val-fillref"
+    },
+    {
+     "kind": "val",
+     "name": "noFill",
+     "spec": "val noFill : mod_fn",
+     "doc": "`noFill c` sets the `fill` paint of `c` to `none`.\n\n**Example** `case #fill (#style (noFill Svg.emptyCommon)) of SOME SvgStyle.PaintNone => true | _ => false`\n\n",
+     "page": "sig/SVG_BUILD.md#val-nofill"
+    },
+    {
+     "kind": "val",
+     "name": "fillOpacity",
+     "spec": "val fillOpacity : real -> mod_fn",
+     "doc": "`fillOpacity a c` sets `fill-opacity` of `c` to `a`.\n\n**Example** `case #fillOpacity (#style (fillOpacity 0.5 Svg.emptyCommon)) of SOME v => Real.== (v, 0.5) | NONE => false`\n\n",
+     "page": "sig/SVG_BUILD.md#val-fillopacity"
+    },
+    {
+     "kind": "val",
+     "name": "fillRule",
+     "spec": "val fillRule : SvgStyle.fill_rule -> mod_fn",
+     "doc": "`fillRule r c` sets `fill-rule` of `c` to `r`.\n\n**Example** `#fillRule (#style (fillRule SvgStyle.EvenOdd Svg.emptyCommon)) = SOME SvgStyle.EvenOdd`\n\n",
+     "page": "sig/SVG_BUILD.md#val-fillrule"
+    },
+    {
+     "kind": "val",
+     "name": "stroke",
+     "spec": "val stroke : SvgStyle.paint -> mod_fn",
+     "doc": "`stroke p c` sets the `stroke` paint of `c` to `p`.\n\n**Example** `case #stroke (#style (stroke SvgStyle.PaintNone Svg.emptyCommon)) of SOME SvgStyle.PaintNone => true | _ => false`\n\n",
+     "page": "sig/SVG_BUILD.md#val-stroke"
+    },
+    {
+     "kind": "val",
+     "name": "strokeColor",
+     "spec": "val strokeColor : Color.t -> mod_fn",
+     "doc": "`strokeColor col c` sets the `stroke` paint of `c` to solid color `col`.\n\n**Example** `case #stroke (#style (strokeColor Color.white Svg.emptyCommon)) of SOME (SvgStyle.PaintColor _) => true | _ => false`\n\n",
+     "page": "sig/SVG_BUILD.md#val-strokecolor"
+    },
+    {
+     "kind": "val",
+     "name": "strokeHex",
+     "spec": "val strokeHex : string -> mod_fn",
+     "doc": "`strokeHex s c` parses CSS color string `s` via `Color.parse` and sets it as the `stroke` of `c`.\n\n**Raises** `Svg.SvgError` with code `\"SVG-INVALID-COLOR\"` if `s` is not a valid color.\n\n**Example** `case #stroke (#style (strokeHex \"#ff0000\" Svg.emptyCommon)) of SOME (SvgStyle.PaintColor col) => Color.toHex col = \"#ff0000\" | _ => false`\n\n",
+     "page": "sig/SVG_BUILD.md#val-strokehex"
+    },
+    {
+     "kind": "val",
+     "name": "strokeWidth",
+     "spec": "val strokeWidth : real -> mod_fn",
+     "doc": "`strokeWidth w c` sets `stroke-width` of `c` to `w` user units.\n\n**Example** `Option.isSome (#strokeWidth (#style (strokeWidth 2.5 Svg.emptyCommon)))`\n\n",
+     "page": "sig/SVG_BUILD.md#val-strokewidth"
+    },
+    {
+     "kind": "val",
+     "name": "strokeOpacity",
+     "spec": "val strokeOpacity : real -> mod_fn",
+     "doc": "`strokeOpacity a c` sets `stroke-opacity` of `c` to `a`.\n\n**Example** `case #strokeOpacity (#style (strokeOpacity 0.75 Svg.emptyCommon)) of SOME v => Real.== (v, 0.75) | NONE => false`\n\n",
+     "page": "sig/SVG_BUILD.md#val-strokeopacity"
+    },
+    {
+     "kind": "val",
+     "name": "linecap",
+     "spec": "val linecap : SvgStyle.linecap -> mod_fn",
+     "doc": "`linecap lc c` sets `stroke-linecap` of `c` to `lc`.\n\n**Example** `#strokeLinecap (#style (linecap SvgStyle.RoundCap Svg.emptyCommon)) = SOME SvgStyle.RoundCap`\n\n",
+     "page": "sig/SVG_BUILD.md#val-linecap"
+    },
+    {
+     "kind": "val",
+     "name": "linejoin",
+     "spec": "val linejoin : SvgStyle.linejoin -> mod_fn",
+     "doc": "`linejoin lj c` sets `stroke-linejoin` of `c` to `lj`.\n\n**Example** `#strokeLinejoin (#style (linejoin SvgStyle.RoundJoin Svg.emptyCommon)) = SOME SvgStyle.RoundJoin`\n\n",
+     "page": "sig/SVG_BUILD.md#val-linejoin"
+    },
+    {
+     "kind": "val",
+     "name": "dash",
+     "spec": "val dash : real list -> mod_fn",
+     "doc": "`dash lengths c` sets `stroke-dasharray` of `c` to `lengths` in user units.\n\n**Example** `Option.map List.length (#strokeDasharray (#style (dash [4.0, 2.0] Svg.emptyCommon))) = SOME 2`\n\n",
+     "page": "sig/SVG_BUILD.md#val-dash"
+    },
+    {
+     "kind": "val",
+     "name": "dashOffset",
+     "spec": "val dashOffset : real -> mod_fn",
+     "doc": "`dashOffset off c` sets `stroke-dashoffset` of `c` to `off` user units.\n\n**Example** `Option.isSome (#strokeDashoffset (#style (dashOffset 1.5 Svg.emptyCommon)))`\n\n",
+     "page": "sig/SVG_BUILD.md#val-dashoffset"
+    },
+    {
+     "kind": "val",
+     "name": "opacity",
+     "spec": "val opacity : real -> mod_fn",
+     "doc": "`opacity a c` sets `opacity` of `c` to `a`.\n\n**Example** `case #opacity (#style (opacity 0.4 Svg.emptyCommon)) of SOME v => Real.== (v, 0.4) | NONE => false`\n\n",
+     "page": "sig/SVG_BUILD.md#val-opacity"
+    },
+    {
+     "kind": "val",
+     "name": "paintOrder",
+     "spec": "val paintOrder : SvgStyle.paint_step list -> mod_fn",
+     "doc": "`paintOrder steps c` sets SVG 2 `paint-order` of `c` to `steps`.\n\n**Example** `#paintOrder (#style (paintOrder [SvgStyle.StepStroke, SvgStyle.StepFill] Svg.emptyCommon)) = SOME [SvgStyle.StepStroke, SvgStyle.StepFill]`\n\n",
+     "page": "sig/SVG_BUILD.md#val-paintorder"
+    },
+    {
+     "kind": "val",
+     "name": "nonScalingStroke",
+     "spec": "val nonScalingStroke : mod_fn",
+     "doc": "`nonScalingStroke c` sets `vector-effect` of `c` to `non-scaling-stroke`.\n\n**Example** `#vectorEffect (#style (nonScalingStroke Svg.emptyCommon)) = SOME SvgStyle.NonScalingStroke`\n\n",
+     "page": "sig/SVG_BUILD.md#val-nonscalingstroke"
+    },
+    {
+     "kind": "val",
+     "name": "translate",
+     "spec": "val translate : real * real -> mod_fn",
+     "doc": "`translate (dx, dy) c` appends `translate(dx dy)` to `#transform c`.\n\n**Example** `List.length (#transform (translate (5.0, 10.0) Svg.emptyCommon)) = 1`\n\n",
+     "page": "sig/SVG_BUILD.md#val-translate"
+    },
+    {
+     "kind": "val",
+     "name": "scale",
+     "spec": "val scale : real * real -> mod_fn",
+     "doc": "`scale (sx, sy) c` appends `scale(sx sy)` to `#transform c`.\n\n**Example** `List.length (#transform (scale (2.0, 3.0) Svg.emptyCommon)) = 1`\n\n",
+     "page": "sig/SVG_BUILD.md#val-scale"
+    },
+    {
+     "kind": "val",
+     "name": "rotate",
+     "spec": "val rotate : real -> mod_fn",
+     "doc": "`rotate deg c` appends `rotate(deg)` around the origin to `#transform c`.\n\n**Example** `List.length (#transform (rotate 45.0 Svg.emptyCommon)) = 1`\n\n",
+     "page": "sig/SVG_BUILD.md#val-rotate"
+    },
+    {
+     "kind": "val",
+     "name": "rotateAround",
+     "spec": "val rotateAround : real * real * real -> mod_fn",
+     "doc": "`rotateAround (deg, cx, cy) c` appends `rotate(deg cx cy)` around `(cx, cy)` to `#transform c`.\n\n**Example** `List.length (#transform (rotateAround (90.0, 10.0, 20.0) Svg.emptyCommon)) = 1`\n\n",
+     "page": "sig/SVG_BUILD.md#val-rotatearound"
+    },
+    {
+     "kind": "val",
+     "name": "matrix",
+     "spec": "val matrix : Geom2d.matrix -> mod_fn",
+     "doc": "`matrix m c` appends explicit 2D affine matrix `m` to `#transform c`.\n\n**Example** `List.length (#transform (matrix Geom2d.identity Svg.emptyCommon)) = 1`\n\n",
+     "page": "sig/SVG_BUILD.md#val-matrix"
+    },
+    {
+     "kind": "val",
+     "name": "transform",
+     "spec": "val transform : SvgTransform.t -> mod_fn",
+     "doc": "`transform ts c` appends transform list `ts` to `#transform c`.\n\n**Example** `List.length (#transform (transform (SvgTransform.parse \"translate(1 2) scale(3)\") Svg.emptyCommon)) = 2`\n\n",
+     "page": "sig/SVG_BUILD.md#val-transform"
+    },
+    {
+     "kind": "val",
+     "name": "markerStart",
+     "spec": "val markerStart : string -> mod_fn",
+     "doc": "`markerStart idStr c` sets `marker-start` of `c`, normalizing bare IDs to `\"url(#id)\"`.\n\n**Example** `#markerStart (#style (markerStart \"arrow\" Svg.emptyCommon)) = SOME \"url(#arrow)\"`\n\n",
+     "page": "sig/SVG_BUILD.md#val-markerstart"
+    },
+    {
+     "kind": "val",
+     "name": "markerMid",
+     "spec": "val markerMid : string -> mod_fn",
+     "doc": "`markerMid idStr c` sets `marker-mid` of `c`, normalizing bare IDs to `\"url(#id)\"`.\n\n**Example** `#markerMid (#style (markerMid \"dot\" Svg.emptyCommon)) = SOME \"url(#dot)\"`\n\n",
+     "page": "sig/SVG_BUILD.md#val-markermid"
+    },
+    {
+     "kind": "val",
+     "name": "markerEnd",
+     "spec": "val markerEnd : string -> mod_fn",
+     "doc": "`markerEnd idStr c` sets `marker-end` of `c`, normalizing bare IDs to `\"url(#id)\"`.\n\n**Example** `#markerEnd (#style (markerEnd \"url(#arrow)\" Svg.emptyCommon)) = SOME \"url(#arrow)\"`\n\n",
+     "page": "sig/SVG_BUILD.md#val-markerend"
+    },
+    {
+     "kind": "val",
+     "name": "clipPath",
+     "spec": "val clipPath : string -> mod_fn",
+     "doc": "`clipPath idStr c` sets `clip-path` of `c`, normalizing bare IDs to `\"url(#id)\"`.\n\n**Example** `#clipPath (#style (clipPath \"clip-1\" Svg.emptyCommon)) = SOME \"url(#clip-1)\"`\n\n",
+     "page": "sig/SVG_BUILD.md#val-clippath"
+    },
+    {
+     "kind": "val",
+     "name": "mask",
+     "spec": "val mask : string -> mod_fn",
+     "doc": "`mask idStr c` sets `mask` of `c`, normalizing bare IDs to `\"url(#id)\"`.\n\n**Example** `#mask (#style (mask \"m1\" Svg.emptyCommon)) = SOME \"url(#m1)\"`\n\n",
+     "page": "sig/SVG_BUILD.md#val-mask"
+    },
+    {
+     "kind": "val",
+     "name": "filter",
+     "spec": "val filter : string -> mod_fn",
+     "doc": "`filter idStr c` sets `filter` of `c`, normalizing bare IDs to `\"url(#id)\"`.\n\n**Example** `#filter (#style (filter \"shadow\" Svg.emptyCommon)) = SOME \"url(#shadow)\"`\n\n",
+     "page": "sig/SVG_BUILD.md#val-filter"
+    },
+    {
+     "kind": "val",
+     "name": "fontFamily",
+     "spec": "val fontFamily : string -> mod_fn",
+     "doc": "`fontFamily fam c` sets `font-family` of `c` to `fam`.\n\n**Example** `#fontFamily (#style (fontFamily \"sans-serif\" Svg.emptyCommon)) = SOME \"sans-serif\"`\n\n",
+     "page": "sig/SVG_BUILD.md#val-fontfamily"
+    },
+    {
+     "kind": "val",
+     "name": "fontSize",
+     "spec": "val fontSize : real -> mod_fn",
+     "doc": "`fontSize px c` sets `font-size` of `c` to `px` pixels.\n\n**Example** `Option.isSome (#fontSize (#style (fontSize 14.0 Svg.emptyCommon)))`\n\n",
+     "page": "sig/SVG_BUILD.md#val-fontsize"
+    },
+    {
+     "kind": "val",
+     "name": "fontWeight",
+     "spec": "val fontWeight : string -> mod_fn",
+     "doc": "`fontWeight w c` sets `font-weight` of `c` to `w`.\n\n**Example** `#fontWeight (#style (fontWeight \"bold\" Svg.emptyCommon)) = SOME \"bold\"`\n\n",
+     "page": "sig/SVG_BUILD.md#val-fontweight"
+    },
+    {
+     "kind": "val",
+     "name": "anchorStart",
+     "spec": "val anchorStart : mod_fn",
+     "doc": "`anchorStart c` sets `text-anchor` of `c` to `start`.\n\n**Example** `#textAnchor (#style (anchorStart Svg.emptyCommon)) = SOME SvgStyle.AnchorStart`\n\n",
+     "page": "sig/SVG_BUILD.md#val-anchorstart"
+    },
+    {
+     "kind": "val",
+     "name": "anchorMiddle",
+     "spec": "val anchorMiddle : mod_fn",
+     "doc": "`anchorMiddle c` sets `text-anchor` of `c` to `middle`.\n\n**Example** `#textAnchor (#style (anchorMiddle Svg.emptyCommon)) = SOME SvgStyle.AnchorMiddle`\n\n",
+     "page": "sig/SVG_BUILD.md#val-anchormiddle"
+    },
+    {
+     "kind": "val",
+     "name": "anchorEnd",
+     "spec": "val anchorEnd : mod_fn",
+     "doc": "`anchorEnd c` sets `text-anchor` of `c` to `end`.\n\n**Example** `#textAnchor (#style (anchorEnd Svg.emptyCommon)) = SOME SvgStyle.AnchorEnd`\n\n",
+     "page": "sig/SVG_BUILD.md#val-anchorend"
+    },
+    {
+     "kind": "val",
+     "name": "baselineMiddle",
+     "spec": "val baselineMiddle : mod_fn",
+     "doc": "`baselineMiddle c` sets `dominant-baseline` of `c` to `middle`.\n\n**Example** `#dominantBaseline (#style (baselineMiddle Svg.emptyCommon)) = SOME SvgStyle.BaselineMiddle`\n\n",
+     "page": "sig/SVG_BUILD.md#val-baselinemiddle"
+    },
+    {
+     "kind": "val",
+     "name": "baselineCentral",
+     "spec": "val baselineCentral : mod_fn",
+     "doc": "`baselineCentral c` sets `dominant-baseline` of `c` to `central`.\n\n**Example** `#dominantBaseline (#style (baselineCentral Svg.emptyCommon)) = SOME SvgStyle.BaselineCentral`\n\n",
+     "page": "sig/SVG_BUILD.md#val-baselinecentral"
+    },
+    {
+     "kind": "val",
+     "name": "baselineHanging",
+     "spec": "val baselineHanging : mod_fn",
+     "doc": "`baselineHanging c` sets `dominant-baseline` of `c` to `hanging`.\n\n**Example** `#dominantBaseline (#style (baselineHanging Svg.emptyCommon)) = SOME SvgStyle.BaselineHanging`\n\n",
+     "page": "sig/SVG_BUILD.md#val-baselinehanging"
+    },
+    {
+     "kind": "val",
+     "name": "ariaLabel",
+     "spec": "val ariaLabel : string -> mod_fn",
+     "doc": "`ariaLabel label c` sets `aria-label` of `c` to `label`.\n\n**Example** `#ariaLabel (ariaLabel \"Sales chart\" Svg.emptyCommon) = SOME \"Sales chart\"`\n\n",
+     "page": "sig/SVG_BUILD.md#val-arialabel"
+    },
+    {
+     "kind": "val",
+     "name": "role",
+     "spec": "val role : string -> mod_fn",
+     "doc": "`role r c` sets the ARIA `role` attribute of `c` to `r`.\n\n**Example** `#role (role \"img\" Svg.emptyCommon) = SOME \"img\"`\n\n",
+     "page": "sig/SVG_BUILD.md#val-role"
+    },
+    {
+     "kind": "val",
+     "name": "data",
+     "spec": "val data : string * string -> mod_fn",
+     "doc": "`data (k, v) c` sets a `data-*` attribute `(k, v)` on `c`, replacing any prior value for `k`.\n\n**Example** `#dataAttrs (data (\"series\", \"A\") Svg.emptyCommon) = [(\"series\", \"A\")]`\n\n",
+     "page": "sig/SVG_BUILD.md#val-data"
+    },
+    {
+     "kind": "val",
+     "name": "rawAttr",
+     "spec": "val rawAttr : string * string -> mod_fn",
+     "doc": "`rawAttr (k, v) c` attaches an unnamespaced XML attribute `(k, v)` to `#extraAttrs c`.\n\n**Example** `List.length (#extraAttrs (rawAttr (\"shape-rendering\", \"crispEdges\") Svg.emptyCommon)) = 1`\n\n",
+     "page": "sig/SVG_BUILD.md#val-rawattr"
+    },
+    {
+     "kind": "val",
+     "name": "doc",
+     "spec": "val doc : {width : real, height : real} -> Svg.node list -> Svg.document",
+     "doc": "`doc {width, height} nodes` constructs an SVG 2 document sized `width` by `height` with matching `viewBox` starting at `(0, 0)`.\n\n**Example** `List.length (#children (#root (doc {width = 100.0, height = 50.0} [rect [fillHex \"#000\"] {x = 0.0, y = 0.0, width = 10.0, height = 10.0}]))) = 1`\n\n",
+     "page": "sig/SVG_BUILD.md#val-doc"
+    },
+    {
+     "kind": "val",
+     "name": "docViewBox",
+     "spec": "val docViewBox :\n  {width : real option, height : real option, viewBox : Svg.view_box} ->\n  Svg.node list -> Svg.document",
+     "doc": "`docViewBox {width, height, viewBox} nodes` constructs an SVG 2 document with explicit `viewBox` and optional `width` and `height`.\n\n**Example** `Option.isSome (#viewBox (#root (docViewBox {width = NONE, height = NONE, viewBox = {minX = 0.0, minY = 0.0, width = 200.0, height = 100.0}} [])))`\n\n",
+     "page": "sig/SVG_BUILD.md#val-docviewbox"
+    },
+    {
+     "kind": "val",
+     "name": "g",
+     "spec": "val g : mod_fn list -> Svg.node list -> Svg.node",
+     "doc": "`g mods nodes` constructs a `<g>` group element with modifiers `mods` and child elements `nodes`.\n\n**Example** `case g [id \"layer1\"] [] of Svg.Group {common, ...} => #id common = SOME \"layer1\" | _ => false`\n\n",
+     "page": "sig/SVG_BUILD.md#val-g"
+    },
+    {
+     "kind": "val",
+     "name": "defs",
+     "spec": "val defs : Svg.node list -> Svg.node",
+     "doc": "`defs nodes` constructs a `<defs>` container holding reusable definitions `nodes`.\n\n**Example** `case defs [] of Svg.Defs _ => true | _ => false`\n\n",
+     "page": "sig/SVG_BUILD.md#val-defs"
+    },
+    {
+     "kind": "val",
+     "name": "symbol",
+     "spec": "val symbol : mod_fn list -> Svg.view_box -> Svg.node list -> Svg.node",
+     "doc": "`symbol mods vb nodes` constructs a `<symbol>` with modifiers `mods`, `viewBox` `vb`, and children `nodes`.\n\n**Example** `case symbol [id \"icon\"] {minX = 0.0, minY = 0.0, width = 16.0, height = 16.0} [] of Svg.Symbol {common, ...} => #id common = SOME \"icon\" | _ => false`\n\n",
+     "page": "sig/SVG_BUILD.md#val-symbol"
+    },
+    {
+     "kind": "val",
+     "name": "use",
+     "spec": "val use : mod_fn list -> {href : string, x : real, y : real} -> Svg.node",
+     "doc": "`use mods {href, x, y}` constructs a `<use>` instance at `(x, y)` referencing `href`.\n\n**Example** `case use [] {href = \"#icon\", x = 10.0, y = 20.0} of Svg.Use {href = \"#icon\", ...} => true | _ => false`\n\n",
+     "page": "sig/SVG_BUILD.md#val-use"
+    },
+    {
+     "kind": "val",
+     "name": "anchor",
+     "spec": "val anchor : mod_fn list -> string -> Svg.node list -> Svg.node",
+     "doc": "`anchor mods href nodes` constructs an `<a>` hyperlink element targeting `href` around `nodes`.\n\n**Example** `case anchor [] \"https://example.org\" [] of Svg.Anchor {href = SOME \"https://example.org\", ...} => true | _ => false`\n\n",
+     "page": "sig/SVG_BUILD.md#val-anchor"
+    },
+    {
+     "kind": "val",
+     "name": "rect",
+     "spec": "val rect : mod_fn list -> {x : real, y : real, width : real, height : real} -> Svg.node",
+     "doc": "`rect mods {x, y, width, height}` constructs a sharp `<rect>` shape with modifiers `mods`.\n\n**Example** `case rect [fillColor Color.black] {x = 1.0, y = 2.0, width = 10.0, height = 5.0} of Svg.Shape {shape = Svg.Rect _, ...} => true | _ => false`\n\n",
+     "page": "sig/SVG_BUILD.md#val-rect"
+    },
+    {
+     "kind": "val",
+     "name": "roundedRect",
+     "spec": "val roundedRect : mod_fn list -> {x : real, y : real, width : real, height : real, rx : real, ry : real} -> Svg.node",
+     "doc": "`roundedRect mods {x, y, width, height, rx, ry}` constructs a rounded `<rect>` shape with corner radii `(rx, ry)`.\n\n**Example** `case roundedRect [] {x = 0.0, y = 0.0, width = 20.0, height = 10.0, rx = 3.0, ry = 3.0} of Svg.Shape {shape = Svg.Rect {rx = SOME _, ry = SOME _, ...}, ...} => true | _ => false`\n\n",
+     "page": "sig/SVG_BUILD.md#val-roundedrect"
+    },
+    {
+     "kind": "val",
+     "name": "circle",
+     "spec": "val circle : mod_fn list -> {cx : real, cy : real, r : real} -> Svg.node",
+     "doc": "`circle mods {cx, cy, r}` constructs a `<circle>` centered at `(cx, cy)` with radius `r`.\n\n**Example** `case circle [] {cx = 5.0, cy = 6.0, r = 3.0} of Svg.Shape {shape = Svg.Circle _, ...} => true | _ => false`\n\n",
+     "page": "sig/SVG_BUILD.md#val-circle"
+    },
+    {
+     "kind": "val",
+     "name": "ellipse",
+     "spec": "val ellipse : mod_fn list -> {cx : real, cy : real, rx : real, ry : real} -> Svg.node",
+     "doc": "`ellipse mods {cx, cy, rx, ry}` constructs an `<ellipse>` centered at `(cx, cy)` with radii `(rx, ry)`.\n\n**Example** `case ellipse [] {cx = 5.0, cy = 6.0, rx = 4.0, ry = 2.0} of Svg.Shape {shape = Svg.Ellipse _, ...} => true | _ => false`\n\n",
+     "page": "sig/SVG_BUILD.md#val-ellipse"
+    },
+    {
+     "kind": "val",
+     "name": "line",
+     "spec": "val line : mod_fn list -> {x1 : real, y1 : real, x2 : real, y2 : real} -> Svg.node",
+     "doc": "`line mods {x1, y1, x2, y2}` constructs a `<line>` segment from `(x1, y1)` to `(x2, y2)`.\n\n**Example** `case line [strokeColor Color.black] {x1 = 0.0, y1 = 0.0, x2 = 10.0, y2 = 10.0} of Svg.Shape {shape = Svg.Line _, ...} => true | _ => false`\n\n",
+     "page": "sig/SVG_BUILD.md#val-line"
+    },
+    {
+     "kind": "val",
+     "name": "polyline",
+     "spec": "val polyline : mod_fn list -> Geom2d.point list -> Svg.node",
+     "doc": "`polyline mods pts` constructs an open `<polyline>` through vertices `pts`.\n\n**Example** `case polyline [noFill] [Geom2d.pt (0.0, 0.0), Geom2d.pt (10.0, 5.0)] of Svg.Shape {shape = Svg.Polyline _, ...} => true | _ => false`\n\n",
+     "page": "sig/SVG_BUILD.md#val-polyline"
+    },
+    {
+     "kind": "val",
+     "name": "polygon",
+     "spec": "val polygon : mod_fn list -> Geom2d.point list -> Svg.node",
+     "doc": "`polygon mods pts` constructs a closed `<polygon>` through vertices `pts`.\n\n**Example** `case polygon [] [Geom2d.pt (0.0, 0.0), Geom2d.pt (10.0, 0.0), Geom2d.pt (5.0, 8.0)] of Svg.Shape {shape = Svg.Polygon _, ...} => true | _ => false`\n\n",
+     "page": "sig/SVG_BUILD.md#val-polygon"
+    },
+    {
+     "kind": "val",
+     "name": "path",
+     "spec": "val path : mod_fn list -> SvgPath.t -> Svg.node",
+     "doc": "`path mods d` constructs a `<path>` element from command list `d`.\n\n**Example** `case path [] (SvgPath.parse \"M 0 0 L 10 10\") of Svg.Shape {shape = Svg.Path _, ...} => true | _ => false`\n\n",
+     "page": "sig/SVG_BUILD.md#val-path"
+    },
+    {
+     "kind": "val",
+     "name": "text",
+     "spec": "val text : mod_fn list -> {x : real, y : real} -> string -> Svg.node",
+     "doc": "`text mods {x, y} s` constructs a `<text>` element at `(x, y)` containing plain text `s`.\n\n**Example** `case text [anchorMiddle] {x = 50.0, y = 20.0} \"Title\" of Svg.Text {children = [Svg.TextChars \"Title\"], ...} => true | _ => false`\n\n",
+     "page": "sig/SVG_BUILD.md#val-text"
+    },
+    {
+     "kind": "val",
+     "name": "textSpans",
+     "spec": "val textSpans : mod_fn list -> {x : real, y : real} -> Svg.text_child list -> Svg.node",
+     "doc": "`textSpans mods {x, y} spans` constructs a `<text>` element at `(x, y)` with structured `text_child` spans.\n\n**Example** `case textSpans [] {x = 0.0, y = 10.0} [tspan [fontWeight \"bold\"] \"A\", tspan [] \"B\"] of Svg.Text {children, ...} => List.length children = 2 | _ => false`\n\n",
+     "page": "sig/SVG_BUILD.md#val-textspans"
+    },
+    {
+     "kind": "val",
+     "name": "tspan",
+     "spec": "val tspan : mod_fn list -> string -> Svg.text_child",
+     "doc": "`tspan mods s` constructs a `<tspan>` text child with modifiers `mods` and text `s`.\n\n**Example** `case tspan [fillHex \"#333\"] \"hi\" of Svg.TSpan {children = [Svg.TextChars \"hi\"], ...} => true | _ => false`\n\n",
+     "page": "sig/SVG_BUILD.md#val-tspan"
+    },
+    {
+     "kind": "val",
+     "name": "title",
+     "spec": "val title : string -> Svg.node",
+     "doc": "`title s` constructs an accessible `<title>` element with text `s`.\n\n**Example** `case title \"Chart\" of Svg.Title {text = \"Chart\", ...} => true | _ => false`\n\n",
+     "page": "sig/SVG_BUILD.md#val-title"
+    },
+    {
+     "kind": "val",
+     "name": "desc",
+     "spec": "val desc : string -> Svg.node",
+     "doc": "`desc s` constructs an accessible `<desc>` element with text `s`.\n\n**Example** `case desc \"Monthly totals\" of Svg.Desc {text = \"Monthly totals\", ...} => true | _ => false`\n\n",
+     "page": "sig/SVG_BUILD.md#val-desc"
+    },
+    {
+     "kind": "val",
+     "name": "styleSheet",
+     "spec": "val styleSheet : string -> Svg.node",
+     "doc": "`styleSheet css` constructs a `<style>` element with parsed CSS rules from `css`.\n\n**Example** `case styleSheet \"rect { fill: red; }\" of Svg.StyleSheet {sheet, ...} => List.length sheet = 1 | _ => false`\n\n",
+     "page": "sig/SVG_BUILD.md#val-stylesheet"
+    },
+    {
+     "kind": "val",
+     "name": "linearGradient",
+     "spec": "val linearGradient :\n  {id : string, x1 : real, y1 : real, x2 : real, y2 : real,\n   stops : (real * Color.t) list} -> Svg.node",
+     "doc": "`linearGradient {id, x1, y1, x2, y2, stops}` constructs a `<linearGradient>` with color stops `(offset, color)`.\n\n**Example** `case linearGradient {id = \"g1\", x1 = 0.0, y1 = 0.0, x2 = 1.0, y2 = 0.0, stops = [(0.0, Color.black), (1.0, Color.white)]} of Svg.LinearGradient {stops, ...} => List.length stops = 2 | _ => false`\n\n",
+     "page": "sig/SVG_BUILD.md#val-lineargradient"
+    },
+    {
+     "kind": "val",
+     "name": "radialGradient",
+     "spec": "val radialGradient :\n  {id : string, cx : real, cy : real, r : real,\n   stops : (real * Color.t) list} -> Svg.node",
+     "doc": "`radialGradient {id, cx, cy, r, stops}` constructs a `<radialGradient>` with color stops `(offset, color)`.\n\n**Example** `case radialGradient {id = \"rg1\", cx = 0.5, cy = 0.5, r = 0.5, stops = [(0.0, Color.white), (1.0, Color.black)]} of Svg.RadialGradient {stops, ...} => List.length stops = 2 | _ => false`\n\n",
+     "page": "sig/SVG_BUILD.md#val-radialgradient"
+    },
+    {
+     "kind": "val",
+     "name": "arrowMarker",
+     "spec": "val arrowMarker :\n  {id : string, size : real, paint : SvgStyle.paint, bidirectional : bool} -> Svg.node",
+     "doc": "`arrowMarker {id, size, paint, bidirectional}` constructs a triangular right-pointing arrowhead `<marker>`.\n\nUses `OrientAutoStartReverse` when `bidirectional` is `true` and\n`OrientAuto` otherwise, with `refX` and `refY` centered on the `size` by\n`size` marker box.\n\n**Example** `case arrowMarker {id = \"arr\", size = 10.0, paint = SvgStyle.PaintColor Color.black, bidirectional = true} of Svg.Marker {orient = SOME Svg.OrientAutoStartReverse, ...} => true | _ => false`\n\n",
+     "page": "sig/SVG_BUILD.md#val-arrowmarker"
+    },
+    {
+     "kind": "val",
+     "name": "clipRect",
+     "spec": "val clipRect : {id : string, x : real, y : real, width : real, height : real} -> Svg.node",
+     "doc": "`clipRect {id, x, y, width, height}` constructs a `<clipPath>` containing a single clipping `<rect>`.\n\n**Example** `case clipRect {id = \"c1\", x = 0.0, y = 0.0, width = 100.0, height = 50.0} of Svg.ClipPath {children = [_], ...} => true | _ => false`\n\n",
+     "page": "sig/SVG_BUILD.md#val-cliprect"
+    },
+    {
+     "kind": "val",
+     "name": "dropShadowFilter",
+     "spec": "val dropShadowFilter :\n  {id : string, dx : real, dy : real, stdDeviation : real,\n   color : Color.t} -> Svg.node",
+     "doc": "`dropShadowFilter {id, dx, dy, stdDeviation, color}` constructs a `<filter>` with an SVG 2 `<feDropShadow>` primitive.\n\n**Example** `case dropShadowFilter {id = \"sh\", dx = 2.0, dy = 2.0, stdDeviation = 3.0, color = Color.black} of Svg.Filter {primitives = [Svg.FeDropShadow _], ...} => true | _ => false`\n\n",
+     "page": "sig/SVG_BUILD.md#val-dropshadowfilter"
+    },
+    {
+     "kind": "type",
+     "name": "defs_builder",
+     "spec": "type defs_builder",
+     "doc": "Immutable builder accumulating reusable `<defs>` entries with deterministic collision-free XML `NCName` IDs.\n\n",
+     "page": "sig/SVG_BUILD.md#type-defs_builder"
+    },
+    {
+     "kind": "val",
+     "name": "emptyDefs",
+     "spec": "val emptyDefs : defs_builder",
+     "doc": "An empty `defs_builder` containing no definitions.\n\n**Example** `List.null (defsNodes emptyDefs)`\n\n",
+     "page": "sig/SVG_BUILD.md#val-emptydefs"
+    },
+    {
+     "kind": "val",
+     "name": "addDef",
+     "spec": "val addDef : string -> (string -> Svg.node) -> defs_builder -> string * defs_builder",
+     "doc": "`addDef prefix mk b` mints a fresh collision-free `NCName` ID starting with `prefix`, builds `mk id`, and appends it to `b`.\n\n**Example** `let val (id1, b1) = addDef \"clip\" (fn i => clipRect {id = i, x = 0.0, y = 0.0, width = 10.0, height = 10.0}) emptyDefs val (id2, _) = addDef \"clip\" (fn i => clipRect {id = i, x = 0.0, y = 0.0, width = 5.0, height = 5.0}) b1 in id1 = \"clip-1\" andalso id2 = \"clip-2\" end`\n\n",
+     "page": "sig/SVG_BUILD.md#val-adddef"
+    },
+    {
+     "kind": "val",
+     "name": "addClipRect",
+     "spec": "val addClipRect :\n  {x : real, y : real, width : real, height : real} ->\n  defs_builder -> string * defs_builder",
+     "doc": "`addClipRect {x, y, width, height} b` registers a rectangular `<clipPath>` in `b` and returns its minted ID.\n\n**Example** `let val (cid, b1) = addClipRect {x = 0.0, y = 0.0, width = 50.0, height = 50.0} emptyDefs in cid = \"clip-1\" andalso List.length (defsNodes b1) = 1 end`\n\n",
+     "page": "sig/SVG_BUILD.md#val-addcliprect"
+    },
+    {
+     "kind": "val",
+     "name": "addLinearGradient",
+     "spec": "val addLinearGradient :\n  {x1 : real, y1 : real, x2 : real, y2 : real, stops : (real * Color.t) list} ->\n  defs_builder -> SvgStyle.paint * defs_builder",
+     "doc": "`addLinearGradient {x1, y1, x2, y2, stops} b` registers a `<linearGradient>` in `b` and returns its `PaintServer` paint reference.\n\n**Example** `let val (p, b1) = addLinearGradient {x1 = 0.0, y1 = 0.0, x2 = 1.0, y2 = 0.0, stops = [(0.0, Color.black), (1.0, Color.white)]} emptyDefs in (case p of SvgStyle.PaintServer {iri = \"#grad-1\", fallback = NONE} => true | _ => false) andalso List.length (defsNodes b1) = 1 end`\n\n",
+     "page": "sig/SVG_BUILD.md#val-addlineargradient"
+    },
+    {
+     "kind": "val",
+     "name": "addArrowMarker",
+     "spec": "val addArrowMarker :\n  {size : real, paint : SvgStyle.paint, bidirectional : bool} ->\n  defs_builder -> string * defs_builder",
+     "doc": "`addArrowMarker {size, paint, bidirectional} b` registers an arrowhead `<marker>` in `b` and returns its minted ID.\n\n**Example** `let val (mid, b1) = addArrowMarker {size = 8.0, paint = SvgStyle.PaintColor Color.black, bidirectional = false} emptyDefs in mid = \"arrow-1\" andalso List.length (defsNodes b1) = 1 end`\n\n",
+     "page": "sig/SVG_BUILD.md#val-addarrowmarker"
+    },
+    {
+     "kind": "val",
+     "name": "defsNodes",
+     "spec": "val defsNodes : defs_builder -> Svg.node list",
+     "doc": "`defsNodes b` returns all registered `<defs>` child nodes in registration order.\n\n**Example** `List.length (defsNodes (#2 (addClipRect {x = 0.0, y = 0.0, width = 10.0, height = 10.0} emptyDefs))) = 1`\n\n",
+     "page": "sig/SVG_BUILD.md#val-defsnodes"
+    },
+    {
+     "kind": "val",
+     "name": "buildDoc",
+     "spec": "val buildDoc :\n  {width : real option, height : real option, viewBox : Svg.view_box} ->\n  defs_builder -> Svg.node list -> Svg.document",
+     "doc": "`buildDoc spec b nodes` builds an SVG 2 document with `spec`, prepending `<defs>` before `nodes` whenever `b` is non-empty.\n\n**Example** `let val (_, b1) = addClipRect {x = 0.0, y = 0.0, width = 10.0, height = 10.0} emptyDefs val d = buildDoc {width = SOME 100.0, height = SOME 100.0, viewBox = {minX = 0.0, minY = 0.0, width = 100.0, height = 100.0}} b1 [circle [] {cx = 50.0, cy = 50.0, r = 10.0}] in List.length (#children (#root d)) = 2 end`\n\n",
+     "page": "sig/SVG_BUILD.md#val-builddoc"
+    }
+   ]
+  },
+  "SVG_DRAW": {
+   "doc": "Demand-loaded bidirectional SVG 1.1/2 \\<-\\> Draw.scene bridge and pure-SML\nSVG software rasterizer inside lib/svg (lib/svg -\\> lib/draw -\\> lib/image).\n\n",
+   "page": "sig/SVG_DRAW.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "import_limits",
+     "spec": "type import_limits = {maxUseDepth : int, maxNodes : int}",
+     "doc": "Safety caps bounding `<use>` reference nesting depth and total emitted scene nodes.\n\n",
+     "page": "sig/SVG_DRAW.md#type-import_limits"
+    },
+    {
+     "kind": "type",
+     "name": "export_options",
+     "spec": "type export_options = {\n  includeTags : bool,\n  dedupGlyphs : bool,\n  requireBackground : bool\n}",
+     "doc": "Options controlling SVG export: interactive tag emission, glyph deduplication,\nand opaque background enforcement.\n\n",
+     "page": "sig/SVG_DRAW.md#type-export_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultImportLimits",
+     "spec": "val defaultImportLimits : import_limits",
+     "doc": "Default SVG import limits: `maxUseDepth = 32` and `maxNodes = 100000`.\n\n**Example** `#maxUseDepth defaultImportLimits = 32 andalso #maxNodes defaultImportLimits = 100000`\n\n",
+     "page": "sig/SVG_DRAW.md#val-defaultimportlimits"
+    },
+    {
+     "kind": "val",
+     "name": "defaultExportOptions",
+     "spec": "val defaultExportOptions : export_options",
+     "doc": "Default export options matching `fromDraw`: `includeTags = true`, `dedupGlyphs = false`, and `requireBackground = false`.\n\n**Example** `#includeTags defaultExportOptions andalso not (#dedupGlyphs defaultExportOptions) andalso not (#requireBackground defaultExportOptions)`\n\n",
+     "page": "sig/SVG_DRAW.md#val-defaultexportoptions"
+    },
+    {
+     "kind": "val",
+     "name": "staticExportOptions",
+     "spec": "val staticExportOptions : export_options",
+     "doc": "Compact static export options for documentation figures: `includeTags = false`, `dedupGlyphs = true`, and `requireBackground = false`.\n\n**Example** `not (#includeTags staticExportOptions) andalso #dedupGlyphs staticExportOptions andalso not (#requireBackground staticExportOptions)`\n\n",
+     "page": "sig/SVG_DRAW.md#val-staticexportoptions"
+    },
+    {
+     "kind": "val",
+     "name": "toDraw",
+     "spec": "val toDraw : FontBook.t -> Svg.document -> Draw.scene",
+     "doc": "`toDraw book doc` converts SVG 1.1/2 document `doc` into a `Draw.scene` using `book`.\n\nUses `defaultImportLimits` and applies CSS Level 4 cascading, `<defs>`/`<use>`,\n`<clipPath>`, `<mask>`, gradients, patterns, images, and text shaping.\n\n**Raises** `Svg.SvgError` if `<use>` cycles or expansion exceed `defaultImportLimits`.\n\n**Example** `let val b = FontBook.default () val sc = toDraw b (SvgBuild.doc {width = 100.0, height = 50.0} [SvgBuild.rect [SvgBuild.fillColor Color.black] {x = 0.0, y = 0.0, width = 20.0, height = 10.0}]) in Real.== (#widthPt sc, 100.0) andalso Real.== (#heightPt sc, 50.0) end`\n\n",
+     "page": "sig/SVG_DRAW.md#val-todraw"
+    },
+    {
+     "kind": "val",
+     "name": "toDrawWithLimits",
+     "spec": "val toDrawWithLimits : FontBook.t * import_limits -> Svg.document -> Draw.scene",
+     "doc": "`toDrawWithLimits (book, lim) doc` converts SVG document `doc` into a `Draw.scene` under `lim`.\n\n**Raises** `Svg.SvgError` with code `\"USE-EXPANSION-LIMIT\"` when `<use>` nesting, cycles,\nor expanded node counts exceed `lim`.\n\n**Example** `let val b = FontBook.default () val sc = toDrawWithLimits (b, {maxUseDepth = 8, maxNodes = 1000}) (SvgBuild.doc {width = 40.0, height = 30.0} []) in Real.== (#widthPt sc, 40.0) andalso Real.== (#heightPt sc, 30.0) end`\n\n",
+     "page": "sig/SVG_DRAW.md#val-todrawwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "fromDraw",
+     "spec": "val fromDraw : Draw.scene -> Svg.document",
+     "doc": "`fromDraw sc` exports native 2D scene `sc` into an SVG 2 `Svg.document`.\n\nPreserves vector contours, solid/gradient/pattern paints, clips, masks, opacity,\nblend modes, tagged IDs, raster images, and text/math outlines.\n\n**Example** `let val sc : Draw.scene = {widthPt = 64.0, heightPt = 32.0, background = SOME Color.white, root = Draw.Fill {contours = DrawPath.rect {minX = 4.0, minY = 4.0, maxX = 20.0, maxY = 12.0}, rule = Draw.NonZero, paint = Draw.Solid Color.black}} val d = fromDraw sc in Option.isSome (#viewBox (#root d)) end`\n\n",
+     "page": "sig/SVG_DRAW.md#val-fromdraw"
+    },
+    {
+     "kind": "val",
+     "name": "fromDrawWith",
+     "spec": "val fromDrawWith : export_options -> Draw.scene -> Svg.document",
+     "doc": "`fromDrawWith opts sc` converts native 2D scene `sc` into an `Svg.document` under `opts`.\n\nStrips `Draw.Tagged` wrappers when `#includeTags opts` is `false`, deduplicates\nrepeated glyph outlines across `Draw.GlyphRun`, `Draw.Paragraph`, and `Draw.Math`\nvia `<defs>`/`<use>` when `#dedupGlyphs opts` is `true` (keeping single-use glyphs\ninline), and enforces `#background sc` when `#requireBackground opts` is `true`.\n\n**Raises** `Svg.SvgError` with code `\"SVG-MISSING-BACKGROUND\"` when `#requireBackground opts` is `true` and `#background sc` is `NONE`.\n\n**Example** `let val sc : Draw.scene = {widthPt = 64.0, heightPt = 32.0, background = SOME Color.white, root = Draw.Fill {contours = DrawPath.rect {minX = 4.0, minY = 4.0, maxX = 20.0, maxY = 12.0}, rule = Draw.NonZero, paint = Draw.Solid Color.black}} val d = fromDrawWith staticExportOptions sc in Option.isSome (#viewBox (#root d)) end`\n\n",
+     "page": "sig/SVG_DRAW.md#val-fromdrawwith"
+    },
+    {
+     "kind": "val",
+     "name": "rasterize",
+     "spec": "val rasterize : FontBook.t * DrawRaster.options -> Svg.document -> Image.t",
+     "doc": "`rasterize (book, opts) doc` converts `doc` via `toDraw` and rasterizes it to `Image.t`.\n\nComposes `DrawRaster.rasterize (book, opts)` with `toDraw book doc`.\n\n**Raises** `Svg.SvgError` on exceeded import limits, or `DrawRaster.RasterLimitError` on exceeded raster limits.\n\n**Example** `let val b = FontBook.default () val opts : DrawRaster.options = {dpi = 72.0, tolerancePx = 0.05, hintText = FontRaster.HintNone, lcdText = false, clipRectPx = NONE, limits = DrawRaster.defaultLimits} val img = rasterize (b, opts) (SvgBuild.doc {width = 16.0, height = 12.0} [SvgBuild.rect [SvgBuild.fillColor Color.black] {x = 0.0, y = 0.0, width = 16.0, height = 12.0}]) in Image.width img = 16 andalso Image.height img = 12 end`\n\n",
+     "page": "sig/SVG_DRAW.md#val-rasterize"
+    }
+   ]
+  },
+  "SVG_EDIT": {
+   "doc": "Pure Huet zipper navigation, CSS selector querying, algebraic SVG\ntransformations, analytical vector bounding boxes, and XSS/amplification\nsanitization over `Svg.document`.\n\nProvides O(1) pure tree navigation (`cursor`), CSS Selectors Level 3/4\nquerying (`select`), stylesheet inlining via `CssCascade`, shape-to-path and\npath normalization, safe transform flattening, dead-`<defs>` pruning,\ncollision-free multi-figure `prefixIds`, exact transformed curve bounding\nboxes with `<use>` DAG amplification guards and optional `text_measurer`,\nand security sanitization for untrusted SVGs.\n\n",
+   "page": "sig/SVG_EDIT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "cursor",
+     "spec": "type cursor",
+     "doc": "An immutable Huet zipper cursor positioned at either the document root or a descendant `Svg.node`.\n\n",
+     "page": "sig/SVG_EDIT.md#type-cursor"
+    },
+    {
+     "kind": "val",
+     "name": "fromDocument",
+     "spec": "val fromDocument : Svg.document -> cursor",
+     "doc": "`fromDocument doc` constructs a cursor positioned at the root `<svg>` of `doc`.\n\n**Example** `not (Option.isSome (current (fromDocument (SvgBuild.doc {width = 10.0, height = 10.0} []))))`\n\n",
+     "page": "sig/SVG_EDIT.md#val-fromdocument"
+    },
+    {
+     "kind": "val",
+     "name": "current",
+     "spec": "val current : cursor -> Svg.node option",
+     "doc": "`current c` returns `SOME node` when `c` focuses on a child `Svg.node`, or `NONE` at the document root.\n\n**Example** `Option.isSome (Option.mapPartial current (firstChild (fromDocument (SvgBuild.doc {width = 10.0, height = 10.0} [SvgBuild.rect [] {x = 0.0, y = 0.0, width = 5.0, height = 5.0}]))))`\n\n",
+     "page": "sig/SVG_EDIT.md#val-current"
+    },
+    {
+     "kind": "val",
+     "name": "up",
+     "spec": "val up : cursor -> cursor option",
+     "doc": "`up c` moves `c` to its parent container or document root, returning `NONE` if already at the root.\n\n**Example** `not (Option.isSome (up (fromDocument (SvgBuild.doc {width = 10.0, height = 10.0} []))))`\n\n",
+     "page": "sig/SVG_EDIT.md#val-up"
+    },
+    {
+     "kind": "val",
+     "name": "firstChild",
+     "spec": "val firstChild : cursor -> cursor option",
+     "doc": "`firstChild c` moves `c` to the first child node of the focused container or root, or `NONE` if childless.\n\n**Example** `Option.isSome (firstChild (fromDocument (SvgBuild.doc {width = 10.0, height = 10.0} [SvgBuild.title \"T\"])))`\n\n",
+     "page": "sig/SVG_EDIT.md#val-firstchild"
+    },
+    {
+     "kind": "val",
+     "name": "nextSibling",
+     "spec": "val nextSibling : cursor -> cursor option",
+     "doc": "`nextSibling c` moves `c` to the immediately following sibling node, or `NONE` if none exists.\n\n**Example** `Option.isSome (Option.mapPartial nextSibling (firstChild (fromDocument (SvgBuild.doc {width = 10.0, height = 10.0} [SvgBuild.title \"A\", SvgBuild.desc \"B\"]))))`\n\n",
+     "page": "sig/SVG_EDIT.md#val-nextsibling"
+    },
+    {
+     "kind": "val",
+     "name": "prevSibling",
+     "spec": "val prevSibling : cursor -> cursor option",
+     "doc": "`prevSibling c` moves `c` to the immediately preceding sibling node, or `NONE` if none exists.\n\n**Example** `not (Option.isSome (Option.mapPartial prevSibling (firstChild (fromDocument (SvgBuild.doc {width = 10.0, height = 10.0} [SvgBuild.title \"A\"])))))`\n\n",
+     "page": "sig/SVG_EDIT.md#val-prevsibling"
+    },
+    {
+     "kind": "val",
+     "name": "replace",
+     "spec": "val replace : Svg.node -> cursor -> cursor",
+     "doc": "`replace node c` replaces the currently focused `Svg.node` with `node`, leaving root cursors unchanged.\n\n**Example** `let val d = SvgBuild.doc {width = 10.0, height = 10.0} [SvgBuild.title \"Old\"] val c = valOf (firstChild (fromDocument d)) in case #children (#root (toDocument (replace (SvgBuild.title \"New\") c))) of [Svg.Title {text = \"New\", ...}] => true | _ => false end`\n\n",
+     "page": "sig/SVG_EDIT.md#val-replace"
+    },
+    {
+     "kind": "val",
+     "name": "delete",
+     "spec": "val delete : cursor -> cursor",
+     "doc": "`delete c` removes the focused `Svg.node` and moves focus to its next sibling, previous sibling, or parent.\n\n**Example** `let val d = SvgBuild.doc {width = 10.0, height = 10.0} [SvgBuild.title \"A\"] in List.null (#children (#root (toDocument (delete (valOf (firstChild (fromDocument d))))))) end`\n\n",
+     "page": "sig/SVG_EDIT.md#val-delete"
+    },
+    {
+     "kind": "val",
+     "name": "insertBefore",
+     "spec": "val insertBefore : Svg.node -> cursor -> cursor",
+     "doc": "`insertBefore node c` inserts `node` immediately before the focused `Svg.node`, keeping focus on the same node.\n\n**Example** `let val d = SvgBuild.doc {width = 10.0, height = 10.0} [SvgBuild.title \"B\"] val c = insertBefore (SvgBuild.title \"A\") (valOf (firstChild (fromDocument d))) in List.length (#children (#root (toDocument c))) = 2 end`\n\n",
+     "page": "sig/SVG_EDIT.md#val-insertbefore"
+    },
+    {
+     "kind": "val",
+     "name": "insertAfter",
+     "spec": "val insertAfter : Svg.node -> cursor -> cursor",
+     "doc": "`insertAfter node c` inserts `node` immediately after the focused `Svg.node`, keeping focus on the same node.\n\n**Example** `let val d = SvgBuild.doc {width = 10.0, height = 10.0} [SvgBuild.title \"A\"] val c = insertAfter (SvgBuild.title \"B\") (valOf (firstChild (fromDocument d))) in List.length (#children (#root (toDocument c))) = 2 end`\n\n",
+     "page": "sig/SVG_EDIT.md#val-insertafter"
+    },
+    {
+     "kind": "val",
+     "name": "toDocument",
+     "spec": "val toDocument : cursor -> Svg.document",
+     "doc": "`toDocument c` zips `c` back to the root and returns the reconstructed `Svg.document`.\n\n**Example** `List.length (#children (#root (toDocument (fromDocument (SvgBuild.doc {width = 10.0, height = 10.0} [SvgBuild.title \"A\"]))))) = 1`\n\n",
+     "page": "sig/SVG_EDIT.md#val-todocument"
+    },
+    {
+     "kind": "val",
+     "name": "findById",
+     "spec": "val findById : Svg.document * string -> Svg.node option",
+     "doc": "`findById (doc, targetId)` returns the first node in `doc` carrying `id = targetId` in preorder, or `NONE`.\n\n**Example** `Option.isSome (findById (SvgBuild.doc {width = 10.0, height = 10.0} [SvgBuild.rect [SvgBuild.id \"r1\"] {x = 0.0, y = 0.0, width = 4.0, height = 4.0}], \"r1\"))`\n\n",
+     "page": "sig/SVG_EDIT.md#val-findbyid"
+    },
+    {
+     "kind": "val",
+     "name": "select",
+     "spec": "val select : CssMedia.env -> string -> Svg.document -> Svg.node list",
+     "doc": "`select media selector doc` evaluates CSS selector `selector` against `doc` under `media` and returns matching nodes in preorder.\n\n**Raises** `Svg.SvgError` with code `\"SVG-SELECTOR\"` if `selector` is syntactically invalid.\n\n**Example** `List.length (select CssMedia.defaultEnv \"g > rect.hi\" (SvgBuild.doc {width = 20.0, height = 20.0} [SvgBuild.g [] [SvgBuild.rect [SvgBuild.cls \"hi\"] {x = 0.0, y = 0.0, width = 5.0, height = 5.0}]])) = 1`\n\n",
+     "page": "sig/SVG_EDIT.md#val-select"
+    },
+    {
+     "kind": "val",
+     "name": "mapNodes",
+     "spec": "val mapNodes : (Svg.node -> Svg.node) -> Svg.document -> Svg.document",
+     "doc": "`mapNodes f doc` applies `f` bottom-up to every `Svg.node` in `doc`.\n\n**Example** `List.length (#children (#root (mapNodes (fn n => n) (SvgBuild.doc {width = 10.0, height = 10.0} [SvgBuild.title \"A\"])))) = 1`\n\n",
+     "page": "sig/SVG_EDIT.md#val-mapnodes"
+    },
+    {
+     "kind": "val",
+     "name": "filterNodes",
+     "spec": "val filterNodes : (Svg.node -> bool) -> Svg.document -> Svg.document",
+     "doc": "`filterNodes pred doc` recursively keeps only nodes in `doc` satisfying `pred`.\n\n**Example** `List.null (#children (#root (filterNodes (fn Svg.Comment _ => false | _ => true) (SvgBuild.doc {width = 10.0, height = 10.0} [Svg.Comment \"drop\"]))))`\n\n",
+     "page": "sig/SVG_EDIT.md#val-filternodes"
+    },
+    {
+     "kind": "val",
+     "name": "inlineStylesheets",
+     "spec": "val inlineStylesheets : {media : CssMedia.env, dropStyleElements : bool} -> Svg.document -> Svg.document",
+     "doc": "`inlineStylesheets {media, dropStyleElements} doc` cascades `<style>` rules under `media` onto matched elements.\n\nResolves specificity, `@media`, `!important`, shorthands, and `--*`/`var(...)`\nvia `CssCascade`, preserving higher-precedence `inlineStyle` declarations\nand optionally removing `<style>` nodes when `dropStyleElements = true`.\n\n**Example** `let val d = Svg.parse \"<svg xmlns=\\\"http://www.w3.org/2000/svg\\\"><style>rect { fill: #ff0000; }</style><rect width=\\\"10\\\" height=\\\"10\\\"/></svg>\" val d' = inlineStylesheets {media = CssMedia.defaultEnv, dropStyleElements = true} d in List.length (#children (#root d')) = 1 end`\n\n",
+     "page": "sig/SVG_EDIT.md#val-inlinestylesheets"
+    },
+    {
+     "kind": "val",
+     "name": "shapesToPaths",
+     "spec": "val shapesToPaths : Svg.document -> Svg.document",
+     "doc": "`shapesToPaths doc` converts every `Rect`, `Circle`, `Ellipse`, `Line`, `Polyline`, and `Polygon` shape in `doc` to `Path`.\n\n**Example** `case #children (#root (shapesToPaths (SvgBuild.doc {width = 20.0, height = 20.0} [SvgBuild.circle [] {cx = 5.0, cy = 5.0, r = 4.0}]))) of [Svg.Shape {shape = Svg.Path _, ...}] => true | _ => false`\n\n",
+     "page": "sig/SVG_EDIT.md#val-shapestopaths"
+    },
+    {
+     "kind": "val",
+     "name": "normalizePaths",
+     "spec": "val normalizePaths :\n  {relative : bool, expandShorthands : bool, arcsToCubics : bool} ->\n  Svg.document -> Svg.document",
+     "doc": "`normalizePaths {relative, expandShorthands, arcsToCubics} doc` rewrites every `Path` command list in `doc` according to the requested normalizations.\n\n**Example** `let val d = shapesToPaths (SvgBuild.doc {width = 20.0, height = 20.0} [SvgBuild.circle [] {cx = 5.0, cy = 5.0, r = 4.0}]) val d' = normalizePaths {relative = false, expandShorthands = true, arcsToCubics = true} d in case #children (#root d') of [Svg.Shape {shape = Svg.Path {d = cmds, ...}, ...}] => List.all (fn SvgPath.ArcTo _ => false | _ => true) cmds | _ => false end`\n\n",
+     "page": "sig/SVG_EDIT.md#val-normalizepaths"
+    },
+    {
+     "kind": "val",
+     "name": "flattenTransforms",
+     "spec": "val flattenTransforms : Svg.document -> Svg.document",
+     "doc": "`flattenTransforms doc` pushes safe affine transforms from `<g>` and shapes into geometry and clears absorbed `transform` attributes.\n\nLeaves transforms intact whenever pushing them would alter `clip-path`,\n`mask`, `filter`, `vector-effect=\"non-scaling-stroke\"`, paint servers,\nnon-isometric strokes, animations, or non-geometric children.\n\n**Example** `let val d = SvgBuild.doc {width = 50.0, height = 50.0} [SvgBuild.g [SvgBuild.translate (10.0, 20.0)] [SvgBuild.rect [] {x = 0.0, y = 0.0, width = 5.0, height = 5.0}]] in case #children (#root (flattenTransforms d)) of [Svg.Group {common, ...}] => List.null (#transform common) | _ => false end`\n\n",
+     "page": "sig/SVG_EDIT.md#val-flattentransforms"
+    },
+    {
+     "kind": "val",
+     "name": "pruneUnusedDefs",
+     "spec": "val pruneUnusedDefs : Svg.document -> Svg.document",
+     "doc": "`pruneUnusedDefs doc` removes `<defs>` entries not transitively referenced from outside `<defs>`, dropping empty `<defs>` containers.\n\n**Example** `let val d = SvgBuild.doc {width = 20.0, height = 20.0} [SvgBuild.defs [SvgBuild.clipRect {id = \"unused\", x = 0.0, y = 0.0, width = 5.0, height = 5.0}], SvgBuild.rect [] {x = 0.0, y = 0.0, width = 10.0, height = 10.0}] in List.length (#children (#root (pruneUnusedDefs d))) = 1 end`\n\n",
+     "page": "sig/SVG_EDIT.md#val-pruneunuseddefs"
+    },
+    {
+     "kind": "val",
+     "name": "prefixIds",
+     "spec": "val prefixIds : string -> Svg.document -> Svg.document",
+     "doc": "`prefixIds prefix doc` prefixes every `id` in `doc` with `prefix` and rewrites all local `#id`, `url(#id)`, and `<style>` `#id` references.\n\n**Example** `let val d = SvgBuild.doc {width = 20.0, height = 20.0} [SvgBuild.rect [SvgBuild.id \"r1\"] {x = 0.0, y = 0.0, width = 5.0, height = 5.0}] in Option.isSome (findById (prefixIds \"figA-\" d, \"figA-r1\")) end`\n\n",
+     "page": "sig/SVG_EDIT.md#val-prefixids"
+    },
+    {
+     "kind": "type",
+     "name": "text_measurer",
+     "spec": "type text_measurer = {\n  text : string,\n  fontFamily : string option,\n  fontSizePx : real,\n  fontWeight : string option,\n  anchor : SvgStyle.text_anchor\n} -> Geom2d.box",
+     "doc": "Pluggable callback measuring the local bounding box of a `<text>` element around anchor `(0, 0)`.\n\n",
+     "page": "sig/SVG_EDIT.md#type-text_measurer"
+    },
+    {
+     "kind": "type",
+     "name": "bounds_config",
+     "spec": "type bounds_config = {\n  includeStroke : bool,\n  dpi : real,\n  maxUseExpansion : int,\n  maxRefDepth : int,\n  textMeasurer : text_measurer option\n}",
+     "doc": "Configuration controlling stroke expansion, DPI, `<use>` DAG safety limits, and optional text measurement.\n\n",
+     "page": "sig/SVG_EDIT.md#type-bounds_config"
+    },
+    {
+     "kind": "val",
+     "name": "defaultBoundsConfig",
+     "spec": "val defaultBoundsConfig : bounds_config",
+     "doc": "Default bounding-box configuration: geometry only (`includeStroke = false`), 96 dpi, `maxUseExpansion = 10000`, `maxRefDepth = 64`, `textMeasurer = NONE`.\n\n**Example** `not (#includeStroke defaultBoundsConfig) andalso #maxUseExpansion defaultBoundsConfig = 10000`\n\n",
+     "page": "sig/SVG_EDIT.md#val-defaultboundsconfig"
+    },
+    {
+     "kind": "val",
+     "name": "heuristicTextMeasurer",
+     "spec": "val heuristicTextMeasurer : text_measurer",
+     "doc": "`heuristicTextMeasurer info` estimates a monospace-proportioned bounding box for `<text>` relative to its anchor point.\n\nUses width `0.6 * fontSizePx * chars`, ascent `0.8 * fontSizePx`, and\ndescent `0.2 * fontSizePx`, shifted horizontally according to `#anchor info`.\n\n**Example** `let val b = heuristicTextMeasurer {text = \"ABCD\", fontFamily = NONE, fontSizePx = 10.0, fontWeight = NONE, anchor = SvgStyle.AnchorStart} in Real.abs (#maxX b - 24.0) < 1.0e~9 end`\n\n",
+     "page": "sig/SVG_EDIT.md#val-heuristictextmeasurer"
+    },
+    {
+     "kind": "val",
+     "name": "bounds",
+     "spec": "val bounds : Svg.document -> Geom2d.bbox",
+     "doc": "`bounds doc` computes the exact analytical tight bounding box of rendered vector geometry in `doc` using `defaultBoundsConfig`.\n\n**Raises** `Svg.SvgError` with code `\"USE-EXPANSION-LIMIT\"` if `<use>` instantiation exceeds `defaultBoundsConfig` limits.\n\n**Example** `case bounds (SvgBuild.doc {width = 100.0, height = 100.0} [SvgBuild.circle [SvgBuild.rotate 45.0] {cx = 0.0, cy = 0.0, r = 10.0}]) of Geom2d.Box b => Real.abs (#maxX b - 10.0) < 1.0e~9 | Geom2d.EmptyBox => false`\n\n",
+     "page": "sig/SVG_EDIT.md#val-bounds"
+    },
+    {
+     "kind": "val",
+     "name": "boundsWith",
+     "spec": "val boundsWith : bounds_config -> Svg.document -> Geom2d.bbox",
+     "doc": "`boundsWith cfg doc` computes the exact analytical tight bounding box of rendered elements in `doc` under `cfg`.\n\nTransforms curves analytically before taking tight extrema, resolves nested\n`<svg>` `viewBox` matrices and `<use>` instances with cycle breaking,\nignores non-rendered definitions and `display=\"none\"` subtrees, and\nenforces `#maxUseExpansion cfg` and `#maxRefDepth cfg`.\n\n**Raises** `Svg.SvgError` with code `\"USE-EXPANSION-LIMIT\"` when `<use>` expansion exceeds `#maxUseExpansion cfg` or `#maxRefDepth cfg`.\n\n**Example** `case boundsWith {includeStroke = true, dpi = 96.0, maxUseExpansion = 10000, maxRefDepth = 64, textMeasurer = NONE} (SvgBuild.doc {width = 50.0, height = 50.0} [SvgBuild.rect [SvgBuild.strokeColor Color.black, SvgBuild.strokeWidth 4.0] {x = 10.0, y = 10.0, width = 10.0, height = 10.0}]) of Geom2d.Box b => Real.abs (#minX b - 8.0) < 1.0e~9 andalso Real.abs (#maxX b - 22.0) < 1.0e~9 | Geom2d.EmptyBox => false`\n\n",
+     "page": "sig/SVG_EDIT.md#val-boundswith"
+    },
+    {
+     "kind": "val",
+     "name": "fitViewBox",
+     "spec": "val fitViewBox : {padding : real, config : bounds_config} -> Svg.document -> Svg.document",
+     "doc": "`fitViewBox {padding, config} doc` computes `boundsWith config doc`, expands it by `padding`, and updates the root `viewBox` (and `width`/`height` if previously set).\n\n**Example** `case #viewBox (#root (fitViewBox {padding = 5.0, config = defaultBoundsConfig} (SvgBuild.doc {width = 200.0, height = 200.0} [SvgBuild.rect [] {x = 10.0, y = 20.0, width = 30.0, height = 40.0}]))) of SOME vb => Real.abs (#minX vb - 5.0) < 1.0e~9 andalso Real.abs (#width vb - 40.0) < 1.0e~9 | NONE => false`\n\n",
+     "page": "sig/SVG_EDIT.md#val-fitviewbox"
+    },
+    {
+     "kind": "type",
+     "name": "sanitize_config",
+     "spec": "type sanitize_config = {\n  stripScripts : bool,\n  stripEventAttrs : bool,\n  stripForeignObject : bool,\n  stripExternalRefs : bool,\n  maxUseExpansion : int\n}",
+     "doc": "Configuration controlling removal of scripts, event handlers, `<foreignObject>`, external URIs, and `<use>` amplification bombs.\n\n",
+     "page": "sig/SVG_EDIT.md#type-sanitize_config"
+    },
+    {
+     "kind": "val",
+     "name": "defaultSanitizeConfig",
+     "spec": "val defaultSanitizeConfig : sanitize_config",
+     "doc": "Default sanitization configuration: strips scripts, `on*` event attributes, `<foreignObject>`, and external refs, with `maxUseExpansion = 10000`.\n\n**Example** `#stripScripts defaultSanitizeConfig andalso #stripEventAttrs defaultSanitizeConfig andalso #maxUseExpansion defaultSanitizeConfig = 10000`\n\n",
+     "page": "sig/SVG_EDIT.md#val-defaultsanitizeconfig"
+    },
+    {
+     "kind": "val",
+     "name": "sanitize",
+     "spec": "val sanitize : sanitize_config -> Svg.document -> Svg.document",
+     "doc": "`sanitize cfg doc` returns a sanitized copy of `doc` stripped of active content and unsafe URIs per `cfg`.\n\n**Raises** `Svg.SvgError` with code `\"USE-EXPANSION-LIMIT\"` if `<use>` expansion in `doc` exceeds `#maxUseExpansion cfg`.\n\n**Example** `let val d = Svg.parse \"<svg xmlns=\\\"http://www.w3.org/2000/svg\\\" onload=\\\"evil()\\\"><script>alert(1)</script><rect width=\\\"10\\\" height=\\\"10\\\"/></svg>\" val clean = sanitize defaultSanitizeConfig d in List.length (#children (#root clean)) = 1 andalso List.null (#extraAttrs (#common (#root clean))) end`\n\n",
+     "page": "sig/SVG_EDIT.md#val-sanitize"
+    }
+   ]
+  },
+  "SVG_NUM": {
+   "doc": "Finite ASCII numeric formatting and SVG/CSS number and point-list parsing.\n\nAll formatters emit ASCII `-` rather than Standard ML `~`, canonicalize\nnegative zero to `\"0\"`, trim redundant trailing fractional zeros, and reject\nnon-finite reals (`NaN`, `+inf`, `-inf`) by raising `SvgNumberError`.\n\n",
+   "page": "sig/SVG_NUM.md",
+   "members": [
+    {
+     "kind": "exception",
+     "name": "SvgNumberError",
+     "spec": "exception SvgNumberError of string",
+     "doc": "Raised when a non-finite real (`NaN` or infinity) is passed to a formatter.\n\n",
+     "page": "sig/SVG_NUM.md#exn-svgnumbererror"
+    },
+    {
+     "kind": "val",
+     "name": "defaultPrecision",
+     "spec": "val defaultPrecision : int",
+     "doc": "Default fractional digit precision used by `format` (6 fractional digits).\n\n**Example** `defaultPrecision = 6`\n\n",
+     "page": "sig/SVG_NUM.md#val-defaultprecision"
+    },
+    {
+     "kind": "val",
+     "name": "format",
+     "spec": "val format : real -> string",
+     "doc": "`format x` formats finite real `x` at `defaultPrecision` with ASCII `-`, trimming trailing zeros.\n\nNormalizes `~0.0` to `\"0\"` and switches large magnitudes (`|x| >= 1e15`)\nto compact scientific notation without `~`.\n\n**Raises** `SvgNumberError` if `x` is `NaN` or infinite.\n\n**Example** `format (~12.5) = \"-12.5\"`\n\n**Example** `format (~0.0) = \"0\"`\n\n",
+     "page": "sig/SVG_NUM.md#val-format"
+    },
+    {
+     "kind": "val",
+     "name": "formatWith",
+     "spec": "val formatWith : int -> real -> string",
+     "doc": "`formatWith prec x` formats finite real `x` with `prec` fractional digits and ASCII `-`.\n\nPrecision `prec` is clamped to `[0, 17]`. Trailing fractional zeros and\nany trailing decimal point are stripped, and negative zero becomes `\"0\"`.\n\n**Raises** `SvgNumberError` if `x` is `NaN` or infinite.\n\n**Example** `formatWith 2 3.14159 = \"3.14\"`\n\n**Example** `formatWith 0 (~7.6) = \"-8\"`\n\n",
+     "page": "sig/SVG_NUM.md#val-formatwith"
+    },
+    {
+     "kind": "val",
+     "name": "formatInt",
+     "spec": "val formatInt : int -> string",
+     "doc": "`formatInt n` formats integer `n` in base 10 using ASCII `-` for negative values.\n\n**Example** `formatInt (~42) = \"-42\"`\n\n**Example** `formatInt 0 = \"0\"`\n\n",
+     "page": "sig/SVG_NUM.md#val-formatint"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> real option",
+     "doc": "`parse s` parses a single SVG/CSS number from `s`, returning `NONE` on syntax errors or overflow.\n\nAccepts `[+-]?([0-9]+(\\.[0-9]+)?|[0-9]+\\.|\\.[0-9]+)([eE][+-]?[0-9]+)?` with optional\nsurrounding whitespace, rejecting SML `~`, trailing garbage, and non-finite\nvalues.\n\n**Example** `case parse \" -3.5e2 \" of SOME x => Real.== (x, ~350.0) | NONE => false`\n\n**Example** `not (isSome (parse \"~1.5\"))`\n\n",
+     "page": "sig/SVG_NUM.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "parseList",
+     "spec": "val parseList : string -> real list option",
+     "doc": "`parseList s` parses an SVG whitespace- or comma-separated list of numbers from `s`.\n\nHandles packed negative signs (`\"10-20\"`) and chained decimals (`\".5.3\"`),\nwhile rejecting leading, trailing, or doubled commas.\n\n**Example** `case parseList \"10-20.5.3\" of SOME [a, b, c] => Real.== (a, 10.0) andalso Real.== (b, ~20.5) andalso Real.== (c, 0.3) | _ => false`\n\n",
+     "page": "sig/SVG_NUM.md#val-parselist"
+    },
+    {
+     "kind": "val",
+     "name": "parsePointList",
+     "spec": "val parsePointList : string -> Geom2d.point list option",
+     "doc": "`parsePointList s` parses an SVG `points` coordinate pair list into `Geom2d.point` values.\n\nReturns `NONE` on invalid syntax or an odd number of coordinates.\n\n**Example** `case parsePointList \"1,2 3-4\" of SOME [p1, p2] => Real.== (#x p1, 1.0) andalso Real.== (#y p2, ~4.0) | _ => false`\n\n**Example** `not (isSome (parsePointList \"1 2 3\"))`\n\n",
+     "page": "sig/SVG_NUM.md#val-parsepointlist"
+    },
+    {
+     "kind": "val",
+     "name": "formatPointList",
+     "spec": "val formatPointList : int -> Geom2d.point list -> string",
+     "doc": "`formatPointList prec pts` formats `pts` as space-separated `\"x,y\"` pairs at precision `prec`.\n\n**Raises** `SvgNumberError` if any coordinate in `pts` is non-finite.\n\n**Example** `formatPointList 2 [Geom2d.pt (1.0, ~2.5), Geom2d.pt (3.25, 0.0)] = \"1,-2.5 3.25,0\"`\n\n",
+     "page": "sig/SVG_NUM.md#val-formatpointlist"
+    }
+   ]
+  },
+  "SVG_PATH": {
+   "doc": "W3C SVG 1.1 and SVG 2 path data parsing, formatting, curve algebra, and\nshape-to-path constructors.\n\nSupports all 20 SVG path commands (`M/m`, `L/l`, `H/h`, `V/v`, `C/c`, `S/s`,\n`Q/q`, `T/t`, `A/a`, `Z/z`), including implicit `L`/`l` continuations after\n`M`/`m`, packed negative signs and chained decimals, and single-bit\nelliptical-arc flag scanning (`\"0150\"`).\n\n",
+   "page": "sig/SVG_PATH.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "cmd",
+     "spec": "datatype cmd =\n    MoveTo of {rel : bool, pt : Geom2d.point}\n  | LineTo of {rel : bool, pt : Geom2d.point}\n  | HorizTo of {rel : bool, x : real}\n  | VertTo of {rel : bool, y : real}\n  | CubicTo of {rel : bool, c1 : Geom2d.point, c2 : Geom2d.point, pt : Geom2d.point}\n  | SmoothCubicTo of {rel : bool, c2 : Geom2d.point, pt : Geom2d.point}\n  | QuadTo of {rel : bool, c : Geom2d.point, pt : Geom2d.point}\n  | SmoothQuadTo of {rel : bool, pt : Geom2d.point}\n  | ArcTo of {\n      rel : bool, rx : real, ry : real, xAxisRotation : real,\n      largeArc : bool, sweep : bool, pt : Geom2d.point\n    }\n  | ClosePath",
+     "doc": "A single SVG path command with absolute (`rel = false`) or relative (`rel = true`) coordinates.\n\n",
+     "page": "sig/SVG_PATH.md#type-cmd"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t = cmd list",
+     "doc": "A parsed or constructed SVG path represented as an ordered list of commands.\n\n",
+     "page": "sig/SVG_PATH.md#type-t"
+    },
+    {
+     "kind": "exception",
+     "name": "PathError",
+     "spec": "exception PathError of {offset : int, message : string}",
+     "doc": "Raised by `parse` on malformed SVG path data, reporting byte `offset` and diagnostic `message`.\n\n",
+     "page": "sig/SVG_PATH.md#exn-patherror"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> t",
+     "doc": "`parse s` parses an SVG `d` attribute string into a path command list.\n\nImplements W3C SVG 1.1 section 8.3 and SVG 2 section 9.3, including\nimplicit `L`/`l` continuations after `M`/`m`, packed signs and decimals,\nand single-bit elliptical-arc flag scanning without trailing whitespace.\n\n**Raises** `PathError` if `s` is malformed or non-empty without an initial `M`/`m`.\n\n**Example** `List.length (parse \"M0 0 10 20 Z\") = 3`\n\n**Example** `case parse \"M0 0 a25,25-30 0150,-25\" of [MoveTo _, ArcTo {largeArc = false, sweep = true, ...}] => true | _ => false`\n\n",
+     "page": "sig/SVG_PATH.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : t -> string",
+     "doc": "`toString path` formats `path` as readable space-separated SVG path commands at default precision.\n\n**Raises** `SvgNum.SvgNumberError` if any coordinate in `path` is non-finite.\n\n**Example** `toString [MoveTo {rel = false, pt = Geom2d.pt (0.0, 0.0)}, LineTo {rel = false, pt = Geom2d.pt (10.0, ~5.0)}, ClosePath] = \"M 0 0 L 10 -5 Z\"`\n\n",
+     "page": "sig/SVG_PATH.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "toCompactString",
+     "spec": "val toCompactString : {precision : int} -> t -> string",
+     "doc": "`toCompactString {precision} path` formats `path` compactly at `precision` fractional digits.\n\nCollapses repeated command letters (including `L`/`l` after `M`/`m`) and\nomits redundant spaces before `-` and after command letters.\n\n**Raises** `SvgNum.SvgNumberError` if any coordinate in `path` is non-finite.\n\n**Example** `toCompactString {precision = 2} [MoveTo {rel = false, pt = Geom2d.pt (0.0, 0.0)}, LineTo {rel = false, pt = Geom2d.pt (10.0, ~5.0)}, ClosePath] = \"M0 0 10-5Z\"`\n\n",
+     "page": "sig/SVG_PATH.md#val-tocompactstring"
+    },
+    {
+     "kind": "val",
+     "name": "toAbsolute",
+     "spec": "val toAbsolute : t -> t",
+     "doc": "`toAbsolute path` rewrites every command in `path` to absolute coordinates (`rel = false`).\n\n**Example** `toString (toAbsolute (parse \"M 10 20 l 5 -5 h 10\")) = \"M 10 20 L 15 15 H 25\"`\n\n",
+     "page": "sig/SVG_PATH.md#val-toabsolute"
+    },
+    {
+     "kind": "val",
+     "name": "toRelative",
+     "spec": "val toRelative : t -> t",
+     "doc": "`toRelative path` rewrites every command in `path` to relative coordinates (`rel = true`).\n\n**Example** `toString (toAbsolute (toRelative (parse \"M 10 20 L 25 35 Z\"))) = \"M 10 20 L 25 35 Z\"`\n\n",
+     "page": "sig/SVG_PATH.md#val-torelative"
+    },
+    {
+     "kind": "val",
+     "name": "expandShorthands",
+     "spec": "val expandShorthands : t -> t",
+     "doc": "`expandShorthands path` expands `H`/`h`, `V`/`v`, `S`/`s`, and `T`/`t` into explicit lines and Beziers.\n\nApplies W3C reflection rules for `S`/`s` and `T`/`t`, resetting reflection\nafter `ClosePath` or any non-matching command.\n\n**Example** `toString (expandShorthands (parse \"M 0 0 C 0 10 10 10 20 0 S 40 -10 40 0\")) = \"M 0 0 C 0 10 10 10 20 0 C 30 -10 40 -10 40 0\"`\n\n",
+     "page": "sig/SVG_PATH.md#val-expandshorthands"
+    },
+    {
+     "kind": "val",
+     "name": "arcsToCubics",
+     "spec": "val arcsToCubics : t -> t",
+     "doc": "`arcsToCubics path` replaces every `ArcTo` command in `path` with cubic Bezier segments via `Geom2d.arcToCubics`.\n\n**Example** `List.all (fn ArcTo _ => false | _ => true) (arcsToCubics (ofCircle {cx = 0.0, cy = 0.0, r = 10.0}))`\n\n",
+     "page": "sig/SVG_PATH.md#val-arcstocubics"
+    },
+    {
+     "kind": "val",
+     "name": "toSubpaths",
+     "spec": "val toSubpaths : t -> Geom2d.segment list list",
+     "doc": "`toSubpaths path` converts `path` into lists of absolute `Geom2d.segment` values grouped by subpath.\n\nEmits a closing `Geom2d.SegLine` on `ClosePath` whenever the current point\ndiffers from the subpath start point.\n\n**Example** `List.length (List.hd (toSubpaths (parse \"M 0 0 L 10 0 L 10 10 Z\"))) = 3`\n\n",
+     "page": "sig/SVG_PATH.md#val-tosubpaths"
+    },
+    {
+     "kind": "val",
+     "name": "transform",
+     "spec": "val transform : Geom2d.matrix -> t -> t",
+     "doc": "`transform m path` applies affine matrix `m` to every command in `path`, returning an absolute path.\n\nElliptical arcs are transformed exactly via `Geom2d.transformSegment`,\nincluding sweep-flag reversal under negative determinants.\n\n**Example** `toString (transform (Geom2d.translate (5.0, ~2.0)) (parse \"M 1 2 H 11\")) = \"M 6 0 L 16 0\"`\n\n",
+     "page": "sig/SVG_PATH.md#val-transform"
+    },
+    {
+     "kind": "val",
+     "name": "reverse",
+     "spec": "val reverse : t -> t",
+     "doc": "`reverse path` reverses the direction of every subpath in `path`, preserving exact curve geometry.\n\n**Example** `toString (reverse (parse \"M 0 0 L 10 0 L 10 10\")) = \"M 10 10 L 10 0 L 0 0\"`\n\n",
+     "page": "sig/SVG_PATH.md#val-reverse"
+    },
+    {
+     "kind": "val",
+     "name": "bounds",
+     "spec": "val bounds : t -> Geom2d.bbox",
+     "doc": "`bounds path` computes the tight analytical axis-aligned bounding box of `path`.\n\nUses `Geom2d.segmentBounds` across all subpaths, falling back to `MoveTo`\ncoordinates when a path has no drawing segments, and `Geom2d.EmptyBox` for\nan empty path.\n\n**Example** `case bounds (parse \"M 0 0 Q 5 10 10 0\") of Geom2d.Box b => Real.abs (#maxY b - 5.0) < 1.0e~12 | Geom2d.EmptyBox => false`\n\n",
+     "page": "sig/SVG_PATH.md#val-bounds"
+    },
+    {
+     "kind": "val",
+     "name": "totalLength",
+     "spec": "val totalLength : t -> real",
+     "doc": "`totalLength path` computes the total arc length of all segments in `path` via `Geom2d.segmentLength`.\n\n**Example** `Real.abs (totalLength (parse \"M 0 0 L 3 4 L 3 10\") - 11.0) < 1.0e~12`\n\n",
+     "page": "sig/SVG_PATH.md#val-totallength"
+    },
+    {
+     "kind": "val",
+     "name": "ofRect",
+     "spec": "val ofRect : {x : real, y : real, width : real, height : real, rx : real, ry : real} -> t",
+     "doc": "`ofRect {x, y, width, height, rx, ry}` converts an SVG rectangle to its equivalent path per SVG 2 section 9.2.\n\nReturns `[]` when `width <= 0.0` or `height <= 0.0`. Corner radii `rx` and\n`ry` are clamped to `width / 2.0` and `height / 2.0`; if either is `<= 0.0`\na sharp rectangle is emitted, otherwise four elliptical corner arcs.\n\n**Example** `Real.abs (totalLength (ofRect {x = 0.0, y = 0.0, width = 10.0, height = 5.0, rx = 0.0, ry = 0.0}) - 30.0) < 1.0e~12`\n\n",
+     "page": "sig/SVG_PATH.md#val-ofrect"
+    },
+    {
+     "kind": "val",
+     "name": "ofCircle",
+     "spec": "val ofCircle : {cx : real, cy : real, r : real} -> t",
+     "doc": "`ofCircle {cx, cy, r}` converts a circle of center `(cx, cy)` and radius `r` to a two-arc closed path.\n\nReturns `[]` when `r <= 0.0`.\n\n**Example** `Real.abs (totalLength (ofCircle {cx = 0.0, cy = 0.0, r = 5.0}) - 10.0 * Math.pi) < 1.0e~9`\n\n",
+     "page": "sig/SVG_PATH.md#val-ofcircle"
+    },
+    {
+     "kind": "val",
+     "name": "ofEllipse",
+     "spec": "val ofEllipse : {cx : real, cy : real, rx : real, ry : real} -> t",
+     "doc": "`ofEllipse {cx, cy, rx, ry}` converts an ellipse of center `(cx, cy)` and radii `(rx, ry)` to a two-arc closed path.\n\nReturns `[]` when `rx <= 0.0` or `ry <= 0.0`.\n\n**Example** `case bounds (ofEllipse {cx = 10.0, cy = 20.0, rx = 4.0, ry = 7.0}) of Geom2d.Box b => Real.abs (#minX b - 6.0) < 1.0e~12 andalso Real.abs (#maxY b - 27.0) < 1.0e~12 | Geom2d.EmptyBox => false`\n\n",
+     "page": "sig/SVG_PATH.md#val-ofellipse"
+    },
+    {
+     "kind": "val",
+     "name": "ofLine",
+     "spec": "val ofLine : {x1 : real, y1 : real, x2 : real, y2 : real} -> t",
+     "doc": "`ofLine {x1, y1, x2, y2}` converts a line segment from `(x1, y1)` to `(x2, y2)` to a path.\n\n**Example** `toString (ofLine {x1 = 1.0, y1 = 2.0, x2 = 4.0, y2 = 6.0}) = \"M 1 2 L 4 6\"`\n\n",
+     "page": "sig/SVG_PATH.md#val-ofline"
+    },
+    {
+     "kind": "val",
+     "name": "ofPolyline",
+     "spec": "val ofPolyline : Geom2d.point list -> t",
+     "doc": "`ofPolyline pts` converts a sequence of vertices into an open `MoveTo`/`LineTo` path.\n\n**Example** `toString (ofPolyline [Geom2d.pt (0.0, 0.0), Geom2d.pt (5.0, 5.0), Geom2d.pt (10.0, 0.0)]) = \"M 0 0 L 5 5 L 10 0\"`\n\n",
+     "page": "sig/SVG_PATH.md#val-ofpolyline"
+    },
+    {
+     "kind": "val",
+     "name": "ofPolygon",
+     "spec": "val ofPolygon : Geom2d.point list -> t",
+     "doc": "`ofPolygon pts` converts a sequence of vertices into a closed `MoveTo`/`LineTo`/`ClosePath` path.\n\n**Example** `toString (ofPolygon [Geom2d.pt (0.0, 0.0), Geom2d.pt (10.0, 0.0), Geom2d.pt (5.0, 10.0)]) = \"M 0 0 L 10 0 L 5 10 Z\"`\n\n",
+     "page": "sig/SVG_PATH.md#val-ofpolygon"
+    },
+    {
+     "kind": "val",
+     "name": "catmullRom",
+     "spec": "val catmullRom : {tension : real, closed : bool} -> Geom2d.point list -> t",
+     "doc": "`catmullRom {tension, closed} pts` interpolates `pts` with a smooth Cardinal/Catmull-Rom cubic Bezier spline.\n\nUses Cardinal tangent scale `(1.0 - tension) / 2.0`, so `tension = 0.0` is\nthe classic Catmull-Rom spline and `tension = 1.0` yields straight chords.\nWhen `closed = true`, indices wrap cyclically and the path ends with `ClosePath`.\n\n**Example** `List.length (catmullRom {tension = 0.0, closed = false} [Geom2d.pt (0.0, 0.0), Geom2d.pt (10.0, 10.0), Geom2d.pt (20.0, 0.0)]) = 3`\n\n",
+     "page": "sig/SVG_PATH.md#val-catmullrom"
+    }
+   ]
+  },
+  "SVG_STYLE": {
+   "doc": "W3C SVG 1.1 and SVG 2 presentation properties, paint servers, and CSS\ndeclaration codecs.\n\nModels typed SVG paint values (`none`, `currentColor`, CSS Color 3/4\ncolors, `url(...)` paint servers with optional fallback, and SVG 2\n`context-fill`/`context-stroke`), stroke, compositing, masking, filter,\nmarker, and typography properties, plus lossless preservation of custom and\nunrecognized CSS declarations and automatic SVG 1.1 color/opacity\ndowngrading.\n\n",
+   "page": "sig/SVG_STYLE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "paint",
+     "spec": "datatype paint =\n    PaintNone\n  | PaintCurrentColor\n  | PaintColor of Color.t\n  | PaintServer of {iri : string, fallback : paint option}\n  | ContextFill\n  | ContextStroke",
+     "doc": "An SVG `<paint>` value for `fill` or `stroke`.\n\n",
+     "page": "sig/SVG_STYLE.md#type-paint"
+    },
+    {
+     "kind": "datatype",
+     "name": "fill_rule",
+     "spec": "datatype fill_rule = NonZero | EvenOdd",
+     "doc": "Polygon and path interior winding rule (`fill-rule` / `clip-rule`).\n\n",
+     "page": "sig/SVG_STYLE.md#type-fill_rule"
+    },
+    {
+     "kind": "datatype",
+     "name": "linecap",
+     "spec": "datatype linecap = Butt | RoundCap | SquareCap",
+     "doc": "Stroke open-subpath end cap style (`stroke-linecap`).\n\n",
+     "page": "sig/SVG_STYLE.md#type-linecap"
+    },
+    {
+     "kind": "datatype",
+     "name": "linejoin",
+     "spec": "datatype linejoin = Miter | MiterClip | RoundJoin | Bevel | ArcsJoin",
+     "doc": "Stroke corner join style (`stroke-linejoin`), including SVG 2 `miter-clip` and `arcs`.\n\n",
+     "page": "sig/SVG_STYLE.md#type-linejoin"
+    },
+    {
+     "kind": "datatype",
+     "name": "paint_step",
+     "spec": "datatype paint_step = StepFill | StepStroke | StepMarkers",
+     "doc": "A single rendering layer in SVG 2 `paint-order`.\n\n",
+     "page": "sig/SVG_STYLE.md#type-paint_step"
+    },
+    {
+     "kind": "datatype",
+     "name": "vector_effect",
+     "spec": "datatype vector_effect = VectorEffectNone | NonScalingStroke",
+     "doc": "SVG 2 `vector-effect` mode controlling stroke scaling under transforms.\n\n",
+     "page": "sig/SVG_STYLE.md#type-vector_effect"
+    },
+    {
+     "kind": "datatype",
+     "name": "text_anchor",
+     "spec": "datatype text_anchor = AnchorStart | AnchorMiddle | AnchorEnd",
+     "doc": "Horizontal alignment of SVG `<text>` relative to its anchor point (`text-anchor`).\n\n",
+     "page": "sig/SVG_STYLE.md#type-text_anchor"
+    },
+    {
+     "kind": "datatype",
+     "name": "dominant_baseline",
+     "spec": "datatype dominant_baseline =\n    BaselineAuto | BaselineCentral | BaselineMiddle\n  | BaselineHanging | BaselineAlphabetic | BaselineIdeographic\n  | BaselineTextBeforeEdge | BaselineTextAfterEdge",
+     "doc": "Vertical baseline alignment for SVG text (`dominant-baseline`).\n\n",
+     "page": "sig/SVG_STYLE.md#type-dominant_baseline"
+    },
+    {
+     "kind": "datatype",
+     "name": "visibility",
+     "spec": "datatype visibility = Visible | Hidden | Collapse",
+     "doc": "Element visibility state (`visibility`).\n\n",
+     "page": "sig/SVG_STYLE.md#type-visibility"
+    },
+    {
+     "kind": "datatype",
+     "name": "color_interp",
+     "spec": "datatype color_interp = InterpAuto | InterpSRgb | InterpLinearRgb",
+     "doc": "Color space used for gradient, animation, and filter interpolation.\n\n",
+     "page": "sig/SVG_STYLE.md#type-color_interp"
+    },
+    {
+     "kind": "type",
+     "name": "props",
+     "spec": "type props = {\n  fill : paint option,\n  fillRule : fill_rule option,\n  fillOpacity : real option,\n  stroke : paint option,\n  strokeWidth : CssValue.length option,\n  strokeOpacity : real option,\n  strokeLinecap : linecap option,\n  strokeLinejoin : linejoin option,\n  strokeMiterlimit : real option,\n  strokeDasharray : CssValue.length list option,\n  strokeDashoffset : CssValue.length option,\n  opacity : real option,\n  paintOrder : paint_step list option,\n  vectorEffect : vector_effect option,\n  markerStart : string option,\n  markerMid : string option,\n  markerEnd : string option,\n  clipPath : string option,\n  clipRule : fill_rule option,\n  mask : string option,\n  filter : string option,\n  color : Color.t option,\n  colorInterpolation : color_interp option,\n  colorInterpolationFilters : color_interp option,\n  display : string option,\n  visibility : visibility option,\n  overflow : string option,\n  mixBlendMode : string option,\n  isolation : string option,\n  fontFamily : string option,\n  fontSize : CssValue.length option,\n  fontWeight : string option,\n  fontStyle : string option,\n  textAnchor : text_anchor option,\n  dominantBaseline : dominant_baseline option,\n  letterSpacing : CssValue.length option,\n  whiteSpace : string option,\n  customDecls : CssSyntax.declaration list\n}",
+     "doc": "Typed SVG 1.1 and SVG 2 presentation properties with lossless `customDecls` fallback.\n\n",
+     "page": "sig/SVG_STYLE.md#type-props"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : props",
+     "doc": "Empty presentation property record with every optional field set to `NONE` and no custom declarations.\n\n**Example** `not (isSome (#fill empty)) andalso List.null (#customDecls empty)`\n\n",
+     "page": "sig/SVG_STYLE.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "merge",
+     "spec": "val merge : props * props -> props",
+     "doc": "`merge (base, over)` overlays `over` onto `base`, preferring `SOME` fields from `over`.\n\nCustom declarations in `over` replace any declaration of the same property\nname in `base` while preserving declaration order.\n\n**Example** `case #fillRule (merge (fromDeclarations (CssSyntax.parseDeclarations \"fill-rule: nonzero\"), fromDeclarations (CssSyntax.parseDeclarations \"fill-rule: evenodd\"))) of SOME EvenOdd => true | _ => false`\n\n",
+     "page": "sig/SVG_STYLE.md#val-merge"
+    },
+    {
+     "kind": "val",
+     "name": "parsePaint",
+     "spec": "val parsePaint : string -> paint option",
+     "doc": "`parsePaint s` parses an SVG 1.1 or SVG 2 `<paint>` string `s`, returning `NONE` if invalid.\n\nAccepts `none`, `currentColor` (case-insensitive), `context-fill`,\n`context-stroke`, `url(...)` paint servers with optional fallback paint,\nand any CSS Color 3/4 color via `Color.parse`.\n\n**Example** `case parsePaint \"url(#grad) #ff0000\" of SOME (PaintServer {iri = \"#grad\", fallback = SOME (PaintColor _)}) => true | _ => false`\n\n",
+     "page": "sig/SVG_STYLE.md#val-parsepaint"
+    },
+    {
+     "kind": "val",
+     "name": "formatPaint",
+     "spec": "val formatPaint : {svg1_1 : bool} -> paint -> {value : string, extraOpacity : real option}",
+     "doc": "`formatPaint {svg1_1} p` serializes paint `p`, splitting alpha into `extraOpacity` when `svg1_1` is `true`.\n\nWhen `svg1_1 = true`, `PaintColor c` and `PaintServer` fallback colors are\ndowngraded through `Color.toSvg1_1` into `#rrggbb` plus optional opacity.\n\n**Example** `let val r = formatPaint {svg1_1 = true} (PaintColor (Color.fromRgba8 (255, 0, 0, 0.5))) in #value r = \"#ff0000\" andalso isSome (#extraOpacity r) end`\n\n",
+     "page": "sig/SVG_STYLE.md#val-formatpaint"
+    },
+    {
+     "kind": "val",
+     "name": "fromDeclarations",
+     "spec": "val fromDeclarations : CssSyntax.declaration list -> props",
+     "doc": "`fromDeclarations decls` maps CSS declarations `decls` into typed `props`, expanding `marker` shorthands.\n\nUnrecognized properties, `--*` custom properties, and values using\n`var(...)` or untyped keywords are retained verbatim in `customDecls`.\n\n**Example** `let val p = fromDeclarations (CssSyntax.parseDeclarations \"marker: url(#dot); --brand: #123456\") in #markerStart p = SOME \"url(#dot)\" andalso #markerEnd p = SOME \"url(#dot)\" andalso List.length (#customDecls p) = 1 end`\n\n",
+     "page": "sig/SVG_STYLE.md#val-fromdeclarations"
+    },
+    {
+     "kind": "val",
+     "name": "toDeclarations",
+     "spec": "val toDeclarations : {svg1_1 : bool, precision : int} -> props -> CssSyntax.declaration list",
+     "doc": "`toDeclarations {svg1_1, precision} p` converts typed `props` back into CSS declarations at `precision`.\n\nWhen `svg1_1 = true`, paint alpha channels from `formatPaint` combine\nmultiplicatively with `fillOpacity` and `strokeOpacity`.\n\n**Raises** `SvgNum.SvgNumberError` if any numeric property in `p` is non-finite.\n\n**Example** `CssSyntax.formatDeclarations (toDeclarations {svg1_1 = true, precision = 4} (fromDeclarations (CssSyntax.parseDeclarations \"fill: rgba(255, 0, 0, 0.5); fill-opacity: 0.5\"))) = \"fill: #ff0000; fill-opacity: 0.25\"`\n\n",
+     "page": "sig/SVG_STYLE.md#val-todeclarations"
+    }
+   ]
+  },
+  "SVG_TRANSFORM": {
+   "doc": "W3C SVG 1.1 and CSS Transforms 1 transform list parsing, serialization, and\n2D affine matrix composition.\n\nParses both unitless SVG 1.1 transform lists (`matrix`, `translate`, `scale`,\n`rotate`, `skewX`, `skewY`) and CSS Transforms 1 unit syntax (`px`, `deg`,\n`grad`, `rad`, `turn`), composes transform lists left-to-right per SVG 1.1\nsection 7.6, and formats SVG 1.1-compatible unitless output.\n\n",
+   "page": "sig/SVG_TRANSFORM.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "transform",
+     "spec": "datatype transform =\n    Matrix of Geom2d.matrix\n  | Translate of real * real option\n  | Scale of real * real option\n  | Rotate of {angleDeg : real, center : (real * real) option}\n  | SkewX of real\n  | SkewY of real",
+     "doc": "A single 2D SVG transform function.\n\n",
+     "page": "sig/SVG_TRANSFORM.md#type-transform"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t = transform list",
+     "doc": "An ordered list of SVG 2D transforms composed left-to-right.\n\n",
+     "page": "sig/SVG_TRANSFORM.md#type-t"
+    },
+    {
+     "kind": "exception",
+     "name": "TransformError",
+     "spec": "exception TransformError of {offset : int, message : string}",
+     "doc": "Raised by `parse` on invalid transform syntax, unknown functions, wrong arities, or unsupported units.\n\n",
+     "page": "sig/SVG_TRANSFORM.md#exn-transformerror"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> t",
+     "doc": "`parse s` parses an SVG 1.1 or CSS Transforms 1 transform list from `s`.\n\nAccepts unitless SVG 1.1 arguments as well as `px` lengths on `translate`\nand `rotate` pivots, and `deg`, `grad`, `rad`, or `turn` angles on\n`rotate`, `skewX`, and `skewY`.\n\n**Raises** `TransformError` on syntax errors, invalid units, or wrong argument counts.\n\n**Example** `case parse \"translate(10px, -20px) rotate(0.25turn)\" of [Translate (tx, SOME ty), Rotate {angleDeg, center = NONE}] => Real.== (tx, 10.0) andalso Real.== (ty, ~20.0) andalso Real.== (angleDeg, 90.0) | _ => false`\n\n",
+     "page": "sig/SVG_TRANSFORM.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : t -> string",
+     "doc": "`toString ts` formats transform list `ts` as SVG 1.1 unitless syntax at default precision.\n\n**Raises** `SvgNum.SvgNumberError` if any numeric parameter is non-finite.\n\n**Example** `toString [Translate (10.0, SOME (~5.0)), Rotate {angleDeg = 45.0, center = SOME (50.0, 50.0)}] = \"translate(10 -5) rotate(45 50 50)\"`\n\n",
+     "page": "sig/SVG_TRANSFORM.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "toStringWith",
+     "spec": "val toStringWith : int -> t -> string",
+     "doc": "`toStringWith prec ts` formats transform list `ts` as SVG 1.1 unitless syntax at precision `prec`.\n\n**Raises** `SvgNum.SvgNumberError` if any numeric parameter is non-finite.\n\n**Example** `toStringWith 2 [Scale (1.234, NONE), SkewX (~30.0)] = \"scale(1.23) skewX(-30)\"`\n\n",
+     "page": "sig/SVG_TRANSFORM.md#val-tostringwith"
+    },
+    {
+     "kind": "val",
+     "name": "toMatrix",
+     "spec": "val toMatrix : t -> Geom2d.matrix",
+     "doc": "`toMatrix ts` composes `ts` left-to-right into a single `Geom2d.matrix` per SVG 1.1 section 7.6.\n\n`toMatrix [t1, t2, ..., tn]` computes `M1 * M2 * ... * Mn`, returning\n`Geom2d.identity` for `[]`.\n\n**Example** `Real.== (#x (Geom2d.applyPoint (toMatrix (parse \"translate(10 0) scale(2)\"), Geom2d.pt (3.0, 0.0))), 16.0)`\n\n",
+     "page": "sig/SVG_TRANSFORM.md#val-tomatrix"
+    }
+   ]
+  },
+  "SVG_VALIDATE": {
+   "doc": "Static profile-aware SVG 1.1 and SVG 2 document validator.\n\nChecks document-wide `id` uniqueness, dangling local `#id` and `url(#id)`\nreferences, cyclic reference graphs across `<use>`, `<linearGradient>`,\n`<radialGradient>`, and `<pattern>`, `<clipPath>` restricted content models,\nand SVG 1.1 vs SVG 2 profile compatibility rules.\n\n",
+   "page": "sig/SVG_VALIDATE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "severity",
+     "spec": "datatype severity = Error | Warning",
+     "doc": "Diagnostic severity level (`Error` invalidates a document; `Warning` is advisory).\n\n",
+     "page": "sig/SVG_VALIDATE.md#type-severity"
+    },
+    {
+     "kind": "type",
+     "name": "diagnostic",
+     "spec": "type diagnostic = {\n  severity : severity,\n  code : string,\n  message : string,\n  elementId : string option\n}",
+     "doc": "A single static validation diagnostic with stable machine-readable `code`, human `message`, and optional `elementId`.\n\n",
+     "page": "sig/SVG_VALIDATE.md#type-diagnostic"
+    },
+    {
+     "kind": "val",
+     "name": "validate",
+     "spec": "val validate : Svg.profile -> Svg.document -> diagnostic list",
+     "doc": "`validate profile doc` validates `doc` against `profile` (`Svg1_1`, `Svg2`, or `Auto`), returning all diagnostics in deterministic order.\n\nWhen `profile` is `Svg.Auto`, uses `#profile doc` (defaulting to `Svg.Svg2`\nif also `Auto`).\n\n**Example** `List.null (validate Svg.Svg2 (SvgBuild.doc {width = 100.0, height = 100.0} [SvgBuild.rect [SvgBuild.id \"r1\"] {x = 0.0, y = 0.0, width = 10.0, height = 10.0}]))`\n\n",
+     "page": "sig/SVG_VALIDATE.md#val-validate"
+    },
+    {
+     "kind": "val",
+     "name": "isValid",
+     "spec": "val isValid : Svg.profile -> Svg.document -> bool",
+     "doc": "`isValid profile doc` is `true` iff `validate profile doc` reports no `Error` diagnostics.\n\n**Example** `isValid Svg.Svg1_1 (SvgBuild.doc {width = 50.0, height = 50.0} [SvgBuild.circle [] {cx = 25.0, cy = 25.0, r = 10.0}])`\n\n",
+     "page": "sig/SVG_VALIDATE.md#val-isvalid"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Svg": "SVG",
+  "SvgBuild": "SVG_BUILD",
+  "SvgDraw": "SVG_DRAW",
+  "SvgEdit": "SVG_EDIT",
+  "SvgNum": "SVG_NUM",
+  "SvgPath": "SVG_PATH",
+  "SvgStyle": "SVG_STYLE",
+  "SvgTransform": "SVG_TRANSFORM",
+  "SvgValidate": "SVG_VALIDATE"
+ }
+}

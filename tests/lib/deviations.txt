@@ -23,9 +23,11 @@ native:smlnj-legacy | property.core | HOST-BUG | Real.fromManExp {man = 0.5, exp
 native:smlnj-legacy | property.shrink | HOST-FLAKY | the 64-bit build now and then loses a real or a Word64 in a garbage collection (docs/bugreport/smlnj/GC/real-corrupted-on-64-bit, spilled-word64-argument): functions/pure-has-no-effects failed in one of three runs of the same program, which passes on every other compiler and on the development line
 native:smlnj-legacy | unicode.normalize-props | HOST-FLAKY | the 64-bit build now and then stops with "Fatal error -- bogus overflow fault" (signal 11) after a few of the properties, at the same instruction each time: 4 runs of 45, and none of 20 with address randomisation off; lib/test/property draws its cases with Word64, as in the collector's faults of docs/bugreport/smlnj/GC (docs/bugreport/smlnj/GC/bogus-overflow-fault)
 native:smlnj-legacy | unit.core | HOST-FLAKY | the 64-bit build now and then stops with "Fatal error -- bogus overflow fault" (signal 11) at that same instruction, the pc ending in 0659: 1 of 30 runs with @SMLalloc=512k, and the GitHub-hosted nightly of 2026-10-20 (run 39394299943); the nightly of 2026-10-19 passed, and so did mlton, smlnj32, smlnj-dev, polyml and mlkit of the failing run. The test draws its properties through lib/test/property, which uses Word64 (docs/bugreport/smlnj/GC/bogus-overflow-fault)
+native:smlnj-legacy | binary.props | HOST-FLAKY | the 64-bit build now and then corrupts a real across GC in binary-float-f64-bits-roundtrip while direct evaluation of the same bit patterns and all five other hosts pass (docs/bugreport/smlnj/GC/real-corrupted-on-64-bit)
 native:smlnj-dev | property.core | HOST-BUG | Real.fromManExp {man = 0.5, exp = ~1021} is 0.0, not the least normal real, and so is every subnormal, and Real.nextAfter (Real.minNormalPos, 0.0) is 0.0: lib/test/property decodes a real node's bits with fromManExp and draws that nextAfter as an edge case, so the fingerprint differs (docs/bugreport/smlnj/Real.fromManExp, Real.nextAfter)
 native:smlnj-dev | property.shrink | HOST-FLAKY | 2026.2 sometimes stops with "Fatal error -- bogus fault not in ML" (signal 11) in planted/sort-drops-equals; the unchanged source failed in the first language-server host run of 2026-10-22 and passed in the next. Not reduced; perhaps the raw Word64 among pointers fixed in 2026.3 (smlnj/smlnj#394; docs/bugreport/smlnj/GC/spilled-word64-argument)
 native:smlnj-dev | unicode.normalize-props | HOST-FLAKY | 2026.2 exited with status 1 in nightly 44860744095 and passed the next nightly on the same commit, runner image and host cache key. The raw SML/NJ log was outside the artifact paths, so the cause is unknown (docs/bugreport/smlnj/GC/bogus-overflow-fault)
+native:smlnj-dev | binary.props | HOST-FLAKY | 2026.2 now and then stops with "Fatal error -- bogus overflow fault" (signal 11) during QuickCheck runs using lib/test/property Word64 generators while re-runs and all other hosts pass (docs/bugreport/smlnj/GC/bogus-overflow-fault)
 
 # ---- MLKit 4.7.25: region inference that corrupts values still in use
 # (docs/bugreport/mlkit/region-inference), a Socket without acceptNB
@@ -33,7 +35,8 @@ native:smlnj-dev | unicode.normalize-props | HOST-FLAKY | 2026.2 exited with sta
 # its region (docs/bugreport/mlkit/preserve-tail-calls).
 native:mlkit | ffi.model.policy | HOST-BUG | region inference corrupts JSON member names during sidecar decoding; the default build requests an impossible allocation or segfaults, while the same 48 checks pass with -no_ri (docs/bugreport/mlkit/region-inference)
 native:mlkit | ffi.model.target | HOST-BUG | region inference corrupts decoded JSON target profile data and requests an impossible allocation; unchanged sources pass all 19 checks with -no_ri (docs/bugreport/mlkit/region-inference)
-native:mlkit | json.roundtrip | HOST-BUG | region inference hands the program strings and values that are no longer its own, and it dies with SIGSEGV; built with -no_ri it passes (docs/bugreport/mlkit/region-inference)
+native:mlkit | json.update | HOST-BUG | region inference corrupts CST slice offsets during lossless updates (raising Subscript); the unchanged 5-test suite passes with -no_ri (docs/bugreport/mlkit/region-inference)
+native:mlkit | json.props | HOST-BUG | region inference hands the program values that are no longer its own and dies with SIGSEGV (exit 139); the unchanged 4-test suite passes with -no_ri (docs/bugreport/mlkit/region-inference)
 native:mlkit | lsp.protocol | HOST-BUG | default region inference fails the decoded-capability lookup check; the same five-group suite passes with -no_ri. Observed with MLKit 4.7.25 on 2026-10-22; not reduced below the LSP suite (docs/bugreport/mlkit/region-inference)
 native:mlkit | dap.dap | HOST-BUG | region inference: the names of the members of a message lib/json decodes come back corrupt, so no message reads back; built with -no_ri it passes (docs/bugreport/mlkit/region-inference)
 native:mlkit | pretty.pretty | HOST-BUG | region inference: the random documents end in SIGSEGV; built with -no_ri the test passes (docs/bugreport/mlkit/region-inference)
@@ -46,8 +49,8 @@ native:mlkit | unicode.utf8 | HOST-FLAKY | MLKit keeps a region and a frame for 
 # (docs/bugreport/polyml/recvVecNB-blocks-on-accepted).
 native:polyml | zmtp.zmtp | HOST-BUG | the first Zmtp.wait reads the connection the ROUTER accepted with recvVecNB, which waits for data that never comes, so the test hangs until the native library suite's time limit; on the connecting socket the same call returns NONE, and MLton and Rune return NONE on both
 
-# Foreign marshalling: exercises large shifts in the native host's IntInf.
-native:mlkit | ffi.marshal.core | HOST-BUG | IntInf.~>> by 30 or more returns zero for large integers, corrupting 64/128-bit byte encoding and binary32 conversions through binary64 bits; eleven cases fail (docs/bugreport/mlkit/IntInf/shift-right-by-30-or-more)
+# Foreign marshalling: uses optional default-real PackRealBig / PackRealLittle
+# for primitive binary64 bitcasts on Rune and hosts that bind them.
 native:smlnj* | ffi.marshal.core | HOST-ABSENT | optional default-real PackRealBig and PackRealLittle are unbound (docs/bugreport/smlnj/PackReal-default-absent)
 
 # The public Win32 contract requires fixed-width Word16 and Int64. These

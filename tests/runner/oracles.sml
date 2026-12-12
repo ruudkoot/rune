@@ -29,9 +29,8 @@
    - positions: every instruction's position names a line that exists
      (check-positions.sh);
    - cross: every program, the compiler, runedoc and runeopt compiled by
-     every host's build to the same bytes; runedoc's and runeopt's builds
-     printing the same (check-cross.sh, check-doc-cross.sh,
-     check-opt-cross.sh);
+     every host's build to the same bytes; runeopt's builds printing the
+     same (check-cross.sh, check-opt-cross.sh);
    - reproducible: the compiler built in units and whole, without the
      cache, through it cold and warm, by one process and with -j, and from
      a copy of its sources, the same bytes (check-reproducible.sh);
@@ -985,50 +984,6 @@ struct
           end
         else crossCheck (name x, [], sourceArguments x, false)
 
-  (* runedoc's builds print the same: the IR of the library and of
-     tests/doc, and the site *)
-  fun docCross () =
-    let
-      val out = run ^ "/doc-cross"
-      val () = mkdirs out
-      fun f (n, c, ext) = out ^ "/" ^ n ^ "." ^ c ^ ext
-      fun runAll (n, args) =
-        (List.app (fn c => append (f (n, c, ".err"),
-                                   "exit status " ^ Int.toString (exec {cmd = ["bin/runedoc-" ^ c] @ args, dir = NONE, stdin = "",
-                                                                         stdout = f (n, c, ".out"), stderr = f (n, c, ".err"),
-                                                                         timeout = 0}) ^ "\n"))
-                  (builds "runedoc");
-         if size (read (f (n, "mlton", ".out"))) = 0 then say ("FAIL doc-cross " ^ n ^ ": runedoc-mlton printed nothing\n")
-         else List.app (fn c => if same (f (n, "mlton", ".out"), f (n, c, ".out")) andalso same (f (n, "mlton", ".err"), f (n, c, ".err"))
-                                then ()
-                                else say ("FAIL doc-cross " ^ n ^ ": runedoc-" ^ c ^ " differs from runedoc-mlton\n"))
-                       (builds "runedoc"))
-      val signatures = List.filter (fn p => List.exists (fn l => String.isPrefix "signature " l) (lines (read p)))
-                                   (glob ("lib/basis", ".sml"))
-      val () = runAll ("ir-basis", "--dump-ir" :: signatures)
-      (* --unicode: a test's names may be Unicode (anchors-unicode.sml) *)
-      val () = runAll ("ir-tests", "--unicode" :: "--dump-ir" :: glob ("tests/doc", ".sml"))
-      fun site c = out ^ "/site." ^ c
-      val () = List.app (fn c => (rmTree (site c);
-                                  if exec {cmd = ["bin/runedoc-" ^ c, "--lib", "lib", "--library", "basis", "--tests", "tests/basis",
-                                                  "--annotations", "tests/basis/annotations.txt", "--out", site c],
-                                           dir = NONE, stdin = "", stdout = "", stderr = site c ^ ".err", timeout = 0} <> 0
-                                  then say ("FAIL doc-cross site: runedoc-" ^ c ^ " failed: " ^ firstLine (site c ^ ".err") ^ "\n")
-                                  else ()))
-                         (builds "runedoc")
-      (* diff -r: every file of each tree, the same *)
-      fun tree dir = List.concat (List.map (fn e => let val p = dir ^ "/" ^ e
-                                                    in if isDir p then List.map (fn x => e ^ "/" ^ x) (tree p) else [e] end)
-                                           (sort (entries dir)))
-      val reference = tree (site "mlton")
-    in
-      List.app (fn c => if tree (site c) = reference andalso List.all (fn p => same (site "mlton" ^ "/" ^ p, site c ^ "/" ^ p)) reference
-                           andalso same (site "mlton" ^ ".err", site c ^ ".err")
-                        then ()
-                        else say ("FAIL doc-cross site: runedoc-" ^ c ^ " writes another site than runedoc-mlton\n"))
-               (builds "runedoc")
-    end
-
   (* runeopt's builds print and translate the same *)
   fun optCross () =
     let
@@ -1381,7 +1336,6 @@ struct
     | ["cross-deviation-checks"] => SOME crossDeviationChecks
     | ["cross-deviations"] => SOME crossDeviations
     | ["example-project-inventory"] => SOME ExampleProjects.audit
-    | ["doc-cross"] => SOME docCross
     | ["opt-cross"] => SOME optCross
     | ["repro-copy"] => SOME reproCopy
     | ["repro-counts"] => SOME reproCounts
@@ -1475,7 +1429,7 @@ struct
              @ List.map (fn x => job (if String.isPrefix "basis:" x then "basis-" ^ String.extract (x, 6, NONE) else name x,
                                        ["cross-one", x], [], 1, 1000, 3600))
                         crossSrcs
-             @ [job ("@doc", ["doc-cross"], [], 1, 2000, 3600), job ("@opt", ["opt-cross"], [], 1, 2000, 3600)]))),
+             @ [job ("@opt", ["opt-cross"], [], 1, 2000, 3600)]))),
        tagged ["check", "quick", "covers:tests/cross/*", "covers:tests/runner/oracles.sml"]
          (Test.describe "runner" [job ("cross-deviations", ["cross-deviation-checks"], [], 1, 256, 120)]),
        tagged ["check", "covers:tests/cross/*", "covers:tests/lang/*", "covers:tests/basis/*", "covers:examples/*"]

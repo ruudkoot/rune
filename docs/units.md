@@ -1302,6 +1302,147 @@ snapshot the link's compile is most of it where a program reaches much of
 the library (`Double`'s `show`: 224M of 302M), since the link compiles
 whole what `main` reaches.
 
+## rprolog's units
+
+rprolog, the ISO Prolog compiler with SWI-Prolog extensions
+([plans/language/prolog.md](plans/language/prolog.md), M15;
+[rprolog.md](rprolog.md)), stores per-module compilation units in Rune's
+`UnitStore` as a client of its own (`src/rprolog/store.sml`, `RprologStore`,
+magic `"RPL"` version 1) and links compiled Prolog programs against a frozen
+SML runtime support layer through Rune's `Link.unitCode`.
+
+**Interfaces and usages (`RprologIface`).** Each Prolog module (whether an
+ISO/IEC 13211-2:2000 `:- module(M). ... :- end_module(M).` unit, a
+`--modules=quintus` file-scoped module, or a library unit under
+`share/rprolog/{iso,ext}`) has an interface encoded deterministically by
+`RprologIface` (`src/rprolog/iface.sml`, `Pickle` header `"PLI1"` with source
+spans stripped so fingerprints are path-independent): its module name and mode,
+exported predicate indicators and origin bindings, exported `op/3` entries,
+`meta_predicate` specifications, and module dependency names. Each unit's
+entry in `RprologStore` holds:
+
+* **Key:** hash of the unit name (`iso/boot`, `ext/clpfd`, `mod:M`) and its
+  source file hashes (read through `UnitStore.hashBy` stat memoization).
+* **Head:** dependency usages (`dep M` paired with `RprologIface.fingerprint`
+  of each imported module `M`), export digest, lint level (`St.lintLevel`),
+  and a rolling `prior` digest over the preceding units (`RprologStore.priorOf`).
+  An entry stands if its lint level satisfies the current compile and either
+  the rolling `prior` matches or every `dep M` fingerprint still holds
+  (`RprologStore.holdsBy`). Editing a module's clause bodies without altering
+  its interface keeps its `RprologIface.fingerprint` unchanged, so downstream
+  importers remain cached (interface-fingerprint cutoff).
+* **Sections:** `iface` (`RprologIface` bytes), `wamPart` (target-independent
+  `WamText` S-expression IR), and `metaPart` (`PLPI1` defined predicate
+  indicators). Because front-end units carry no target-specific bytecode, one
+  `unitConfiguration` serves both `--target=registers` and `--target=stack` as
+  well as `WamInterp` runs.
+
+**Frozen SML support layer (`bin/rprolog.support.layer`, `Link.unitCode`).**
+`make rprolog` compiles `lib/language/prolog/runtime/support_entry.sml` and its
+closure (`lib/language/prolog/runtime`, `lib/unicode`, `lib/rational`,
+`lib/bdd`, `lib/simplex`, `lib/fd`) with `bin/rune --units` for both targets
+(`registers/` 3.52 MB, `stack/` 2.40 MB; 5.92 MB total) and writes a
+deterministic `support.abi` manifest recording each exported symbol's
+`{unit, number}` link key, `Mid` type scheme, and `Low.rep` signature. At
+bytecode compilation (`-o OUT.rbc`), `WamToMid` imports these entries via
+`SupportAbi`, and Rune's `Link` verifies every cross-unit call and global read
+against `Code.expects` and `Code.meta`.
+
+**The snapshot, overlay store, and link memo.** `make rprolog` precompiles
+`share/rprolog/{iso,ext}` once into a read-only snapshot store,
+`bin/rprolog.layer` (2.22 MB, covering both strict ISO and `--extensions=swi`
+configurations), and runs `rprolog --prune-store` so only the current
+`Config.identity` remains. User builds read first from their writable overlay
+store (`.rprolog` beside the root file, or `--store DIR` / `RPROLOG_STORE`;
+`--no-store` disables it), then any `--layer DIR`, then `--snapshot DIR`.
+Damaged entries in the writable overlay are removed and recompiled; damaged
+entries in a read-only layer stop the compile naming the layer. At `-o`,
+reachable WAM-lite units are joined deterministically into one `Wam.program`
+and lowered through `WamToMid` and `MidPipeline`, behind a content-hashed link
+memo keyed by `codeConfiguration` (which adds the ISA fingerprint, target,
+`-O` level, `occurs_check`, and `support.abi` digest) and the joined WAM hash.
+`--whole` bypasses all stores and snapshots as the reference; `--verify-store`
+recompiles every unit and link fresh and enforces byte-for-byte equality with
+stored entries.
+
+**What it costs (Experiment `E7`).** Measured at `-O2` on two multi-module
+projects (`tests/pl/experiments/e7_iso`, 5 ISO 13211-2 modules + 2 ISO stdlib
+units, 5.10 MB `.rbc`; and `tests/pl/experiments/e7_swi`, `--extensions=swi`
+with `lists`, `clpfd`, `tabling` + 4 user modules, 11.21 MB `.rbc`), every
+build mode (`--whole`, snapshot, warm, and incremental after a leaf edit)
+produces **byte-for-byte identical** `.rbc` output:
+
+* **Front-end `--check-only`:** against `bin/rprolog.layer`, ISO drops from
+  116.6M VM instructions (`--whole`) to 78.0M (-33.1%, 2/7 cached) and
+  Quintus/SWI drops from 470.5M to 359.8M (-23.5%, 9/13 cached).
+* **Full `-o` bytecode builds:** warm compiles with link memo hits drop ISO
+  from 915.3M instructions (7,671 ms) to 396.0M (3,912 ms, **2.31x** fewer
+  instructions, **1.96x** faster) and Quintus/SWI from 2,476.5M (13,185 ms) to
+  777.6M (2,951 ms, **3.18x** fewer instructions, **4.47x** faster).
+* **Leaf body edit:** editing one leaf module recompiles only that module and
+  the link (2 of 8 units on ISO, 2 of 14 on Quintus/SWI), keeping callers
+  cached by interface-fingerprint cutoff; as with rhc's `--link=whole`
+  (Issue 38), re-running whole-program `WamToMid` + `MidPipeline` on a link
+  miss plus text `WamText` decoding accounts for most of the incremental `-o`
+  cost (998.0M instructions on ISO, 2,641.7M on Quintus/SWI).
+
+## rscheme's units
+
+rscheme, the multi-standard Scheme compiler ([plans/language/scheme.md](plans/language/scheme.md),
+M24; [rscheme.md](rscheme.md)), stores per-library compilation units in Rune's
+`UnitStore` as a client of its own (`src/rscheme/store.sml`, `ScmStore`, magic
+`"RSC"` version `1`) and links compiled Scheme programs against split frozen
+SML runtime layers through Rune's `Link.unitCode`.
+
+**Interfaces and usages (`ScmIface`).** Each R7RS `(define-library ...)` or R6RS
+`(library ...)` unit has an interface encoded deterministically by `ScmIface`
+(`src/rscheme/iface.sml`, `Pickle` header `"SCI1"` with source spans stripped so
+fingerprints are path-independent): library name and optional version, standard
+and phasing mode, exported and hidden bindings (including serialized Flatt
+integer `ScmScopes.t` scope sets, flat phase-indexed binding rows, and
+span-stripped `ScmCoreText` transformer definitions), `evalReachable`, origin
+metadata, exported link keys, and dependency fingerprints. Each unit's entry in
+`ScmStore` holds:
+
+* **Key:** hash of the unit name and its source file hashes (read through
+  `UnitStore.hashBy` stat memoization). `unitSettings` separates `--language`,
+  `--phasing`, canonical sorted `--ext` flags, and canonicalized `-I`/`--lib-dir`
+  search paths so cached units never cross-contaminate across standards,
+  phasing modes, SRFI extensions, or search orders.
+* **Head:** dependency usages (`dep LIB` paired with `ScmIface.fingerprint`,
+  plus `inc` and `haslib` usages for `include`/`cond-expand`), export digest,
+  lint level, and rolling `prior` digest (`ScmStore.priorOf`). An entry stands
+  when its lint level suffices and either `prior` matches (bypassing `dep`
+  rechecks) or every usage still holds (`ScmStore.holdsBy`).
+* **Sections:** `iface` (`ScmIface` bytes) and `corePart` (target-independent,
+  span-stripped `ScmCoreText` IR). One `unitConfiguration` serves `ScmInterp`
+  as well as both `--target=registers` and `--target=stack`.
+
+**Split frozen SML support layers (`bin/rscheme.support.layer`, `bin/rscheme.eval.layer`).**
+`make rscheme` precompiles `lib/language/scheme/runtime/support_entry.sml` into
+`bin/rscheme.support.layer` (`registers/` 5.3 MB, `stack/` 4.0 MB) and
+precompiles `eval_runtime.build` into `bin/rscheme.eval.layer` (`registers/`
+1.7 MB, `stack/` 1.1 MB), delta-filtered against `bin/rscheme.support.layer`'s
+unit identities so zero duplicate `.rbu` units or global initializers exist.
+At `-o`, `ScmToMid` and `ScmSupportAbi` link `bin/rscheme.support.layer` alone
+for normal programs, appending `bin/rscheme.eval.layer` iff `eval`, `load`,
+`environment`, `interaction-environment`, `scheme-report-environment`, or
+`null-environment` is reachable in the expanded `ScmCore` program (D7).
+
+**The snapshot, overlay store, and link memo.** `make rscheme` precompiles
+`share/rscheme/` across R7RS-small, R6RS (explicit and implicit phasing), and
+SRFI configurations into `bin/rscheme.layer` and runs `rscheme --prune-store`
+so only the current `Config.identity` remains. User compilations read from
+their writable overlay store (`.rscheme` beside the root file, or `--store DIR` /
+`RSCHEME_STORE`; `--no-store` disables it), then `--layer DIR`, then
+`--snapshot DIR`. Damaged overlay entries are removed and recompiled; damaged
+read-only layer entries fail naming the layer. At `-o`, linked `.rbc` outputs
+are memoized under `codeConfiguration` (which adds target, ISA fingerprint,
+`-O` level, passes, and support/eval-support manifest digests) and the canonical
+`ScmCore` hash; `--whole` bypasses all stores and snapshots as the reference,
+and `--verify-store` recompiles every unit and link fresh to enforce
+byte-for-byte agreement.
+
 ## The graph
 
 `rune --deps FILE...` puts files in an order where each comes after the

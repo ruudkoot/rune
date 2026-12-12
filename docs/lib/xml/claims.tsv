@@ -1,0 +1,17 @@
+name	kind	signature	realisations	status	origin	source
+XML	signature			required	declared	lib/xml/xml_sig.sml
+XML_BUILD	signature			required	declared	lib/xml/xml_build_sig.sml
+XML_CONFIG	signature			required	declared	lib/xml/xml_config_sig.sml
+XML_CURSOR	signature			required	declared	lib/xml/xml_cursor_sig.sml
+XML_DTD	signature			required	declared	lib/xml/xml_dtd_sig.sml
+XML_NAME	signature			required	declared	lib/xml/xml_name_sig.sml
+XML_POS	signature			required	declared	lib/xml/xml_pos_sig.sml
+XML_STREAM	signature			required	declared	lib/xml/xml_stream_sig.sml
+Xml	structure	XML		required	claimed	lib/xml/xml.sml
+XmlBuild	structure	XML_BUILD		required	claimed	lib/xml/xml_build.sml
+XmlConfig	structure	XML_CONFIG		required	claimed	lib/xml/xml_config.sml
+XmlCursor	structure	XML_CURSOR		required	claimed	lib/xml/xml_cursor.sml
+XmlDtd	structure	XML_DTD		required	claimed	lib/xml/xml_dtd.sml
+XmlName	structure	XML_NAME		required	claimed	lib/xml/xml_name.sml
+XmlPos	structure	XML_POS		required	claimed	lib/xml/xml_pos.sml
+XmlStream	structure	XML_STREAM		required	claimed	lib/xml/xml_stream.sml

@@ -933,7 +933,22 @@ struct
           doc = "The next time a full collection leaves more than n bytes live, the exception given is raised at the next call, once; the heap may grow past n, to --heap-limit. false, nothing armed, where n is not positive or not below --heap-limit, and in a program runeopt made."}],
        group "the longest objects (the lifting-limits roadmap's M5, D5 B; docs/runtime.md, What a program may have)"
         [{name = "rt_max_length", arity = 1, ty = "int -> int", effects = anything,
-          doc = "The longest length the heap makes of an object whose elements take n bytes each: n = 1 for a string or a byte array, 8 for an array, a vector or an array of reals; 0 for an n below 1. 70,368,744,177,656 bytes and 8,796,093,022,207 elements of 8 bytes on a 64-bit machine (what 2^46 bytes hold with the header; a length past 2^32 - 2 takes the escape, runtime/value.h); on a 32-bit one what the largest huge chunk holds with the header, 2,147,418,104 bytes and 268,427,263 elements of 8 bytes. The Basis's maxLen and maxSize are these, read at load, and the primitives check them, so that the two agree. A shorter object may still be refused: Size under --heap-limit, or where the system refuses the mapping."}]]
+          doc = "The longest length the heap makes of an object whose elements take n bytes each: n = 1 for a string or a byte array, 8 for an array, a vector or an array of reals; 0 for an n below 1. 70,368,744,177,656 bytes and 8,796,093,022,207 elements of 8 bytes on a 64-bit machine (what 2^46 bytes hold with the header; a length past 2^32 - 2 takes the escape, runtime/value.h); on a 32-bit one what the largest huge chunk holds with the header, 2,147,418,104 bytes and 268,427,263 elements of 8 bytes. The Basis's maxLen and maxSize are these, read at load, and the primitives check them, so that the two agree. A shorter object may still be refused: Size under --heap-limit, or where the system refuses the mapping."}],
+       group "shared memory-mapped file regions (Shm; docs/plans/lib/sqlite.md, M1; runtime/sys/sys.h)"
+        [{name = "shm_map", arity = 4, ty = "int * int * int * bool -> int", effects = anything,
+          doc = "Map length bytes of fd from offset into shared memory (writable when true); token or ~1 with sys_errno."},
+         {name = "shm_unmap", arity = 1, ty = "int -> int", effects = anything,
+          doc = "Release shared-memory mapping token; 0 or ~1 with sys_errno."},
+         {name = "shm_read", arity = 3, ty = "int * int * int -> string", effects = anything,
+          doc = "Copy len bytes from mapped region token at byte offset off; raises Size or Subscript on invalid bounds."},
+         {name = "shm_write", arity = 3, ty = "int * int * string -> int", effects = anything,
+          doc = "Copy bytes into mapped region token at byte offset off; 0 or ~1 with sys_errno."},
+         {name = "shm_load32", arity = 2, ty = "int * int -> Word32.word", effects = anything,
+          doc = "Atomic acquire 32-bit native-endian load at 4-byte-aligned off in mapped region token."},
+         {name = "shm_store32", arity = 3, ty = "int * int * Word32.word -> int", effects = anything,
+          doc = "Atomic release 32-bit native-endian store at 4-byte-aligned off in mapped region token; 0 or ~1 with sys_errno."},
+         {name = "shm_fence", arity = 1, ty = "unit -> unit", effects = anything,
+          doc = "Issue a sequential-consistency memory fence across shared-memory mappings."}]]
 
   (* The compiler's own primitives, which Translate makes for the code of
      functors, of dynamic modules' slots and of open constructors, and

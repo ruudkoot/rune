@@ -8562,6 +8562,103 @@
     }
    ]
   },
+  "SHM": {
+   "doc": "Shared memory-mapped file regions with atomic 32-bit word access and\nmemory barriers, backing multi-process WAL-index (`-shm`) sharing.\n\nPOSIX supplies `mmap`/`munmap` with `MAP_SHARED`; Windows supplies\n`CreateFileMappingW`/`MapViewOfFile`; freestanding builds (`sys_none`)\nreport `OS.SysErr` with `ENOSYS`. Numeric file descriptors keep this\nextension independent of `Posix`'s abstract client types, as `Pty` does.\nA mapped region is an external resource: call `unmap` explicitly, and do\nnot expect a mapping to survive saved-image restoration.\n\n> **Deviation** `SHM/not-in-the-specification`. Shared memory-mapped files and\natomic word access are outside the Standard ML Basis Library specification;\nthis structure is Rune's own extension and does not port to other SML\ncompilers.\n\n**See also** `POSIX_IO`, `POSIX_FILE_SYS`, `PTY`\n\n",
+   "page": "sig/SHM.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "region",
+     "spec": "type region",
+     "doc": "An owned memory-mapped region of an open file.\n\n",
+     "page": "sig/SHM.md#type-region"
+    },
+    {
+     "kind": "exception",
+     "name": "Closed",
+     "spec": "exception Closed",
+     "doc": "What reading, writing, or atomically accessing an unmapped region raises.\n\n",
+     "page": "sig/SHM.md#exn-closed"
+    },
+    {
+     "kind": "exception",
+     "name": "ReadOnly",
+     "spec": "exception ReadOnly",
+     "doc": "What writing or storing into a read-only mapping raises.\n\n",
+     "page": "sig/SHM.md#exn-readonly"
+    },
+    {
+     "kind": "val",
+     "name": "map",
+     "spec": "val map : {fd : int, offset : Position.int, length : int, writable : bool} -> region",
+     "doc": "`map {fd, offset, length, writable}` maps `length` bytes of `fd` from\n`offset` into shared memory.\n\n`fd` is a numeric file descriptor (`SysWord.toInt o Posix.FileSys.fdToWord`).\n`length` must be positive and `offset` non-negative and page-aligned (or\na multiple of 32768 for SQLite `-shm` regions); invalid arguments raise\n`Domain`. Raises `OS.SysErr` if the mapping fails or the backend is\nunavailable (`ENOSYS`).\n\n",
+     "page": "sig/SHM.md#val-map"
+    },
+    {
+     "kind": "val",
+     "name": "unmap",
+     "spec": "val unmap : region -> unit",
+     "doc": "`unmap r` releases the operating-system mapping `r`.\n\nIdempotent; subsequent data operations on `r` raise `Closed`.\n\n",
+     "page": "sig/SHM.md#val-unmap"
+    },
+    {
+     "kind": "val",
+     "name": "length",
+     "spec": "val length : region -> int",
+     "doc": "`length r` is the mapped size of `r` in bytes.\n\n",
+     "page": "sig/SHM.md#val-length"
+    },
+    {
+     "kind": "val",
+     "name": "writable",
+     "spec": "val writable : region -> bool",
+     "doc": "`writable r` is `true` if `r` was mapped with write permission.\n\n",
+     "page": "sig/SHM.md#val-writable"
+    },
+    {
+     "kind": "val",
+     "name": "read",
+     "spec": "val read : region * int * int -> Word8Vector.vector",
+     "doc": "`read (r, off, len)` copies `len` bytes starting at byte offset `off` from `r`.\n\nRaises `Closed` if `r` was unmapped, or `Subscript` if `off < 0`,\n`len < 0`, or `off + len > length r`.\n\n",
+     "page": "sig/SHM.md#val-read"
+    },
+    {
+     "kind": "val",
+     "name": "write",
+     "spec": "val write : region * int * Word8Vector.vector -> unit",
+     "doc": "`write (r, off, bytes)` copies `bytes` into `r` starting at byte offset `off`.\n\nRaises `Closed` if `r` was unmapped, `ReadOnly` if `r` is read-only, or\n`Subscript` if `off < 0` or `off + Word8Vector.length bytes > length r`.\n\n",
+     "page": "sig/SHM.md#val-write"
+    },
+    {
+     "kind": "val",
+     "name": "load32",
+     "spec": "val load32 : region * int -> Word32.word",
+     "doc": "`load32 (r, off)` atomically loads a 32-bit native-endian word at `off`\nwith acquire memory ordering.\n\nRaises `Closed` if unmapped, `Domain` if `off mod 4 <> 0`, or `Subscript`\nif `off < 0` or `off + 4 > length r`.\n\n",
+     "page": "sig/SHM.md#val-load32"
+    },
+    {
+     "kind": "val",
+     "name": "store32",
+     "spec": "val store32 : region * int * Word32.word -> unit",
+     "doc": "`store32 (r, off, w)` atomically stores `w` at `off` in native endianness\nwith release memory ordering.\n\nRaises `Closed` if unmapped, `ReadOnly` if read-only, `Domain` if\n`off mod 4 <> 0`, or `Subscript` if `off < 0` or `off + 4 > length r`.\n\n",
+     "page": "sig/SHM.md#val-store32"
+    },
+    {
+     "kind": "val",
+     "name": "fence",
+     "spec": "val fence : unit -> unit",
+     "doc": "`fence ()` issues a full sequential-consistency memory barrier across\nprocesses sharing mapped regions.\n\n",
+     "page": "sig/SHM.md#val-fence"
+    },
+    {
+     "kind": "val",
+     "name": "withRegion",
+     "spec": "val withRegion : {fd : int, offset : Position.int, length : int, writable : bool}\n                 -> (region -> 'a) -> 'a",
+     "doc": "`withRegion spec f` maps `spec`, evaluates `f r`, and unmaps `r` before\nreturning or re-raising.\n\n",
+     "page": "sig/SHM.md#val-withregion"
+    }
+   ]
+  },
   "SML90": {
    "doc": "What the 1990 library looked like, kept so that old programs still run.\n\nBefore the Basis Library there was the library of the first Definition:\n`std_in` and `open_in` instead of `TextIO`, `explode` giving a list of\none-character strings instead of a list of characters, and an exception\nfor every arithmetic fault instead of `Overflow` and `Div`. This signature\nis that library, and nothing here is meant for a new program.\n\nThe exceptions are raised where the new library raises `Overflow`, `Div`\nor `Domain`, and the arithmetic and text functions are the old spellings\nof what `MATH`, `CHAR` and `STRING` now offer.\n\n**See also** `MATH`, `STRING`, `TEXT_IO`, `GENERAL`\n\n> **Limitation** `SML90/is-history`. The page that defined this signature is no\nlonger among the specification's pages; it is transcribed from MLton's\nlibrary, which follows it, in the order the page had.\n\n",
    "page": "sig/SML90.md",
@@ -12623,6 +12720,7 @@
   "Repl": "REPL",
   "Runtime": "RUNTIME",
   "SML90": "SML90",
+  "Shm": "SHM",
   "Socket": "SOCKET",
   "StreamIO": "STREAM_IO",
   "String": "STRING",

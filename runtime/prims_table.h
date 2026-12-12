@@ -444,6 +444,13 @@ enum Prim {
   PRIM_rt_limit_stack = 438,
   PRIM_rt_limit_heap = 439,
   PRIM_rt_max_length = 440,
+  PRIM_shm_map = 441,
+  PRIM_shm_unmap = 442,
+  PRIM_shm_read = 443,
+  PRIM_shm_write = 444,
+  PRIM_shm_load32 = 445,
+  PRIM_shm_store32 = 446,
+  PRIM_shm_fence = 447,
   PRIM__COUNT
 };
 
@@ -889,6 +896,13 @@ static const char *const prim_names[] = {
   "rt_limit_stack",
   "rt_limit_heap",
   "rt_max_length",
+  "shm_map",
+  "shm_unmap",
+  "shm_read",
+  "shm_write",
+  "shm_load32",
+  "shm_store32",
+  "shm_fence",
 };
 
 static const unsigned char prim_arity[] = {
@@ -1332,6 +1346,13 @@ static const unsigned char prim_arity[] = {
   3,
   1,
   2,
+  1,
+  4,
+  1,
+  3,
+  3,
+  2,
+  3,
   1,
 };
 
@@ -1780,6 +1801,13 @@ static const unsigned char prim_result[] = {
   5,
   5,
   1,
+  1,
+  1,
+  6,
+  1,
+  0,
+  1,
+  8,
 };
 
 #define RUNE_PRIM_LIST(X) \
@@ -2223,6 +2251,13 @@ static const unsigned char prim_result[] = {
   X(thunk_selector) \
   X(rt_limit_stack) \
   X(rt_limit_heap) \
-  X(rt_max_length)
+  X(rt_max_length) \
+  X(shm_map) \
+  X(shm_unmap) \
+  X(shm_read) \
+  X(shm_write) \
+  X(shm_load32) \
+  X(shm_store32) \
+  X(shm_fence)
 
 #endif

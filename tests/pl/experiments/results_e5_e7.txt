@@ -1,0 +1,117 @@
+# Real Measured Benchmark Results: E1-E4 (verified) and E5-E7 (M27)
+# Date: 2026-12-08
+# Host: Linux 6.18.33.2-microsoft-standard-WSL2 x86_64
+# External Prologs:
+#   - SWI-Prolog 9.0.4 (/usr/bin/swipl)
+#   - GNU Prolog 1.4.5 (/usr/bin/gprolog)
+# Rune VM Memory Cap: --heap-limit 536870912 (512 MiB) on every invocation
+# Timing Method: median wall time (ms) across 3 runs unless noted;
+#                VM --count from runevm --jit=opt --count / runevm-stack --count.
+
+========================================================================
+E1-E4 VERIFICATION SUMMARY (hand-written Mid, -O2, --lint=2)
+========================================================================
+E1a nrev(30)x1000 (2-cont CPS)    | checksum=4960000 | Tier2: 41.6ms (23,691,025 ins, 46.18 MB, 2.36M objs, 44 GCs) | Tier1: 66.3ms | Tier0: 408.4ms | Stack: 910.3ms (42.00M ins) | runeopt: 176.6ms
+E1b nrev(30)x1000 (direct Semidet)| checksum=4960000 | Tier2: 119.7ms (23,878,025 ins, 44.71 MB, 2.33M objs, 42 GCs) | Tier1: 81.3ms | Tier0: 560.0ms | Stack: 472.7ms (41.66M ins) | runeopt: 172.2ms
+E1c queens(8)x50 (2-cont CPS)     | solutions=4600   | Tier2: 212.5ms (80,081,775 ins, 79.64 MB, 2.90M objs, 75 GCs) | Tier1: 209.0ms | Tier0: 1159.2ms | Stack: 2068.7ms (142.28M ins) | runeopt: 415.3ms
+Ref Prologs (in-process CPU):     | swipl: nrev=129.87ms, queens=726.68ms, deriv=494.96ms | gprolog: nrev=69ms, queens=455ms, deriv=592ms
+
+E2a deriv x10000 (Str vector)     | checksum=1340000     | Tier2: 183.8ms (9,690,021 ins, 17.28 MB, 730k objs) | Tier1: 59.0ms | Tier0: 323.2ms | Stack: 316.4ms | runeopt: 99.5ms
+E2b deriv x10000 (flat Str1/Str2) | checksum=1340000     | Tier2:  19.5ms (6,050,021 ins,  7.76 MB, 250k objs) | Tier1: 16.4ms | Tier0: 156.4ms | Stack: 136.0ms | runeopt: 38.8ms
+E2c-ref var chains x200k (ref)    | checksum=20000100000 | Tier2:  17.7ms (8,200,021 ins, 32.00 MB, 1.80M objs)| Tier1: 22.8ms | Tier0: 202.1ms | Stack: 198.1ms | runeopt: 61.4ms
+E2c-arr var chains x200k (2-arr)  | checksum=20000100000 | Tier2:  82.3ms (8,200,021 ins, 19.20 MB, 1.00M objs)| Tier1: 47.9ms | Tier0: 169.3ms | Stack: 145.1ms | runeopt: 76.7ms
+-> Decision D20: flat Str1/Str2/Str3 alongside Str vector + Var of binding ref.
+
+E3a nrev(30)x200 under CP (uncond)| pushes=93200 peak=93200 | Tier2: 65.8ms (6,746,821 ins, 5 GCs) | Tier1: 155.2ms | Stack: 196.3ms | runeopt: 88.7ms
+E3b nrev(30)x200 under CP (cp_gen)| pushes=0     peak=0     | Tier2: 28.6ms (4,882,821 ins, 2 GCs) | Tier1:  64.3ms | Stack: 189.9ms | runeopt: 54.0ms
+E3c tail-cut 50k (uncond)         | pushes=50000 peak=50000 end=50000 | Tier2: 17.7ms (4,600,021 ins) | runeopt: 37.7ms
+E3d tail-cut 50k (cp_gen no tidy) | pushes=50000 peak=50000 end=50000 | Tier2:  5.5ms (4,850,021 ins) | runeopt: 15.7ms
+E3e tail-cut 50k (cp_gen + tidy)  | pushes=50000 peak=1     end=0     | Tier2: 44.6ms (6,200,022 ins) | runeopt: 30.4ms
+-> Decision D21: cp_gen-conditional trailing + tidyTrail compaction at cut (O(1) bounded trail).
+
+E4a-0 deref 400k (0-step call)    | checksum=3800000  | Tier2: 12.4ms (11,020,014 ins) | Tier1: 17.0ms | Tier0: 152.7ms | Stack: 242.1ms | runeopt: 50.5ms
+E4a-1 deref 400k (1-step peel)    | checksum=3800000  | Tier2: 18.1ms (10,600,014 ins) | Tier1: 26.4ms | Tier0: 110.7ms | Stack: 252.6ms | runeopt: 65.6ms
+E4a-2 deref 400k (2-step peel)    | checksum=3800000  | Tier2:  5.4ms (10,300,014 ins) | Tier1: 23.8ms | Tier0:  73.2ms | Stack: 189.8ms | runeopt: 92.2ms
+E4b-case 16-way Mid.Case x400k    | checksum=35600000 | Tier2: 11.3ms ( 7,200,014 ins) | Tier1: 22.9ms | Tier0:  89.5ms | Stack:  77.6ms | runeopt: 35.6ms
+E4b-bin  16-way bin-halving x400k | checksum=35600000 | Tier2:  4.9ms (11,600,014 ins) | Tier1: 46.0ms | Tier0:  93.4ms | Stack: 107.0ms | runeopt: 78.9ms
+E4b-lin  16-way linear if x400k   | checksum=35600000 | Tier2: 11.6ms (16,925,014 ins) | Tier1: 93.7ms | Tier0: 215.0ms | Stack: 217.1ms | runeopt: 70.9ms
+-> Decision D22: 1-step inline deref peel + Mid.Case (SwitchInt) for SwitchOnConst/SwitchOnStruct.
+
+========================================================================
+EXPERIMENT E5: Support-Layer Solvers (Link.unitCode) vs Pure Prolog
+========================================================================
+Compiled at -O2 with granular --modules=quintus --ext={clpfd,clpb,clpq}; Tier 2 (--jit=opt), median of 3 runs.
+
+E5 | e5_queens_clpfd   | wall=1488ms | 273,672,530 instructions | 368,523,296 bytes | 14,839,759 objects | queens8_clpfd=92
+E5 | e5_queens_gt      | wall=1066ms | 404,654,712 instructions | 634,827,984 bytes | 27,208,681 objects | queens8_pure_gt=92
+E5 | e5_queens_bt      | wall= 557ms |  24,173,786 instructions |  41,985,800 bytes |  1,718,668 objects | queens8_pure_bt=92
+E5 | e5_coloring_clpb  | wall= 321ms |   3,584,484 instructions |   3,640,152 bytes |    106,086 objects | clpb_cube_php=r(114, unsat)
+E5 | e5_coloring_pure  | wall= 613ms |  14,396,425 instructions |  27,065,256 bytes |    974,540 objects | pure_cube_php=r(114, unsat)
+E5 | e5_sendmore_clpfd | wall= 434ms |   4,534,977 instructions |   6,382,448 bytes |    234,240 objects | sendmore_clpfd=[[9, 5, 6, 7, 1, 0, 8, 2]]
+E5 | e5_sendmore_pure  | wall= 254ms |  13,274,004 instructions |  20,649,640 bytes |    880,553 objects | sendmore_pure=[[9, 5, 6, 7, 1, 0, 8, 2]]
+E5 | e5_lp_clpq        | wall= 322ms |   2,275,216 instructions |   3,355,664 bytes |    123,851 objects | lp_clpq=r(38, [8, 7, 0, 0])
+E5 | e5_lp_pure        | wall= 653ms |  60,781,443 instructions |  96,719,592 bytes |  4,239,220 objects | lp_pure=r(38, [8, 7, 0, 0])
+
+Ratios (Pure / CLP):
+- 8-Queens (GT vs clpfd):        1.48x instructions, 1.72x bytes, 1.83x objects, 0.72x wall (BT vs clpfd: 0.09x ins -> flags Prolog-side labeling/2 loop crossing attvar ABI per node!)
+- Q3 3-coloring + PHP(4,3):      4.02x instructions, 7.44x bytes, 9.19x objects, 1.91x wall (lib/bdd)
+- SEND + MORE = MONEY:           2.93x instructions, 3.24x bytes, 3.76x objects, 0.59x wall (one-shot Tier 2 JIT warmup of clpfd.pl dominates 4.5M ins)
+- 4-var integer LP [0..10]^4:   26.71x instructions, 28.82x bytes, 34.23x objects, 2.03x wall (lib/simplex + lib/rational)
+
+========================================================================
+EXPERIMENT E6: Ceiling Comparison vs swipl 9.0.4 and gprolog 1.4.5
+========================================================================
+Baseline startup (empty ok.): runevm_linked=389ms | runeopt_standalone=50ms | swipl=108ms | gprolog=78ms
+
+--- E6A: Classic Warren/Aquarius ISO Core Kernels (median wall ms across 3 runs) ---
+nrev (100x nrev(30))  | WamInterp= 796ms | Tier2=214ms (standalone= 51ms) | Stack= 380ms | runeopt= 93ms | swipl=117ms (cpu=  5.26ms) | gprolog= 78ms (cpu= 5ms) | R = a30
+deriv (200x 4 exprs)  | WamInterp= 847ms | Tier2=310ms (standalone= 81ms) | Stack= 426ms | runeopt= 72ms | swipl= 96ms (cpu=  3.26ms) | gprolog= 68ms (cpu= 3ms) | R = ok(other)
+zebra (20x 5-house)   | WamInterp=4027ms | Tier2=647ms (standalone=347ms) | Stack=6918ms | runeopt=491ms | swipl=206ms (cpu=156.65ms) | gprolog=261ms (cpu=93ms) | ans(norwegian, japanese)
+queens (5x all 92)    | WamInterp=3495ms | Tier2=924ms                    | Stack=4798ms | runeopt=N/A   | swipl=201ms (cpu= 92.79ms) | gprolog=145ms (cpu=74ms) | queens_total=460
+tak(18, 12, 6)        | WamInterp=1479ms | Tier2=611ms                    | Stack=2541ms | runeopt=N/A   | swipl=133ms (cpu= 40.45ms) | gprolog=158ms (cpu=27ms) | tak=7
+
+--- E6B: Extension Kernels (median wall ms across 3 runs) ---
+clpfd_queens (all 92) | WamInterp=14673ms | Tier2=1400ms | Stack=5972ms | swipl= 884ms (cpu=219.32ms) | gprolog_fd=91ms (cpu=1ms) | queens8_clpfd=92
+clpfd_sendmore        | WamInterp= 2433ms | Tier2= 557ms | Stack= 743ms | swipl=1085ms (cpu= 11.19ms) | gprolog_fd=78ms (cpu=0ms) | [[9,5,6,7,1,0,8,2]]
+clpb_coloring (Q3+PHP)| WamInterp= 1130ms | Tier2= 478ms | Stack= 570ms | swipl= 572ms (cpu=150.66ms) | N/A                       | r(114, unsat)
+clpq_lp (4-var bb_inf)| WamInterp= 1793ms | Tier2= 338ms | Stack= 330ms | swipl= 534ms (cpu= 16.67ms) | N/A                       | r(38, [8,7,0,0])
+chr_primes_leq (100)  | WamInterp= 6328ms | Tier2=2509ms | Stack=2955ms | swipl=3130ms (cpu=  4.65ms) | N/A                       | r(25, 42, 42)
+tabling_wfs (12n+f30) | WamInterp= 2686ms | Tier2=1696ms | Stack=7974ms | swipl= 162ms (cpu= 37.45ms) | N/A                       | r(144,832040,true,false,true,undef,undef,true)
+
+========================================================================
+EXPERIMENT E7: Separate Compilation & Snapshot Speed
+========================================================================
+Disk sizes:
+  bin/rprolog.rbc           = 7,489,818 bytes (7.14 MiB)
+  bin/rprolog.support.layer = 5,918,524 bytes (5.64 MiB: registers=3,519,452 B, stack=2,399,072 B)
+  bin/rprolog.layer         = 2,217,669 bytes (2.11 MiB)
+
+--- E7A: Multi-module ISO 13211-2:2000 (5 user modules + 2 ISO stdlib units; output .rbc = 5,101,817 B) ---
+Mode (-O2 -o .rbc)     | Wall (ms) | Compiled | Cached | rprolog VM instructions
+--whole                |    7,671  |        8 |      0 |   915,256,110
+cold (no snapshot)     |    5,178  |        8 |      0 | 1,040,374,968
+snapshot + cold store  |    8,254  |        6 |      2 |   997,090,501
+warm (all cached)      |    3,912  |        0 |      8 |   396,002,512  (2.31x fewer ins, 1.96x faster wall vs --whole)
+incr edit (m_stats.pl) |    5,101  |        2 |      6 |   997,981,830  (only mod:m_stats + link compiled; mod:m_main cached!)
+Byte-identity:         | PASS (--whole == snapshot == warm; edited incr == --whole)
+Output:                | before: e7_iso(210, 6, 49, 720, 644) -> after: e7_iso(210, 6, 49, 720, 765)
+
+Mode (--check-only)    | Wall (ms) | Compiled | Cached | rprolog VM instructions
+--whole                |      978  |        7 |      0 |   116,592,003
+snapshot + cold store  |      782  |        5 |      2 |    77,965,982  (-33.1% ins)
+warm (all cached)      |    1,077  |        0 |      7 |    78,992,495
+
+--- E7B: Multi-module Quintus/SWI (--extensions=swi; lists, clpfd, tabling + 4 user modules; output .rbc = 11,213,680 B) ---
+Mode (-O2 -o .rbc)     | Wall (ms) | Compiled | Cached | rprolog VM instructions
+--whole                |   13,185  |       14 |      0 | 2,476,497,533
+cold (no snapshot)     |   16,671  |       14 |      0 | 2,766,625,125
+snapshot + cold store  |   16,721  |        5 |      9 | 2,639,953,326
+warm (all cached)      |    2,951  |        0 |     14 |   777,606,475  (3.18x fewer ins, 4.47x faster wall vs --whole)
+incr edit (format_mod) |   16,173  |        2 |     12 | 2,641,662,154  (only mod:format_mod + link compiled; mod:user cached!)
+Byte-identity:         | PASS (--whole == snapshot == warm; edited incr == --whole)
+Output:                | before: e7_swi(v1, 49, 6765, 4, [9, 5, 6, 7, 1, 0, 8, 2]) -> after: e7_swi(v2, 49, 6765, 4, [9, 5, 6, 7, 1, 0, 8, 2])
+
+Mode (--check-only)    | Wall (ms) | Compiled | Cached | rprolog VM instructions
+--whole                |    1,596  |       13 |      0 |   470,521,386
+snapshot + cold store  |    1,866  |        4 |      9 |   359,829,173  (-23.5% ins)
+warm (all cached)      |    1,754  |        0 |     13 |   361,598,512

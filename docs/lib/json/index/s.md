@@ -1,8 +1,21 @@
 # Index: S
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [d](d.md) [e](e.md) [i](i.md) [m](m.md) [n](n.md) [o](o.md) **s** [t](t.md) [v](v.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [q](q.md) [r](r.md) **s** [t](t.md) [u](u.md) [v](v.md) [w](w.md)
 
+- `Serialization` (con): [JSON_POS](../sig/JSON_POS.md#con-serialization)
+- `set` (val): [JSON_DOC](../sig/JSON_DOC.md#val-set), [JSON_POINTER](../sig/JSON_POINTER.md#val-set)
+- `setHeaderComment` (val): [JSON_CURSOR](../sig/JSON_CURSOR.md#val-setheadercomment), [JSON_DOC](../sig/JSON_DOC.md#val-setheadercomment)
+- `setInlineComment` (val): [JSON_CURSOR](../sig/JSON_CURSOR.md#val-setinlinecomment), [JSON_DOC](../sig/JSON_DOC.md#val-setinlinecomment)
+- `SingleValue` (con): [JSON_STREAM](../sig/JSON_STREAM.md#con-singlevalue)
+- `sourceNameOf` (val): [JSON_CONFIG](../sig/JSON_CONFIG.md#val-sourcenameof)
+- `span` (type): [JSON_POS](../sig/JSON_POS.md#type-span)
+- `start` (val): [JSON_POS](../sig/JSON_POS.md#val-start)
+- `str` (val): [JSON_BUILD](../sig/JSON_BUILD.md#val-str)
+- `stream_mode` (type): [JSON_STREAM](../sig/JSON_STREAM.md#type-stream_mode)
 - `String` (con): [JSON](../sig/JSON.md#con-string)
+- `StringRole` (con): [JSON](../sig/JSON.md#con-stringrole)
+- `StringVal` (con): [JSON_STREAM](../sig/JSON_STREAM.md#con-stringval)
+- `Syntax` (con): [JSON_POS](../sig/JSON_POS.md#con-syntax)
 - `Syntax` (exn): [JSON](../sig/JSON.md#exn-syntax)
 
 ---

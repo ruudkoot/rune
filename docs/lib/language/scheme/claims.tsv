@@ -1,0 +1,59 @@
+name	kind	signature	realisations	status	origin	source
+SCM_ASSIGN_CONV	signature			required	declared	lib/language/scheme/core/scm_assign_conv.sml
+SCM_BYTEVEC	signature			required	declared	lib/language/scheme/runtime/scm_bytevec.sml
+SCM_CONTROL	signature			required	declared	lib/language/scheme/runtime/scm_control.sml
+SCM_CORE	signature			required	declared	lib/language/scheme/core/scm_core_sig.sml
+SCM_CORE_LINT	signature			required	declared	lib/language/scheme/core/scm_core_lint.sml
+SCM_CORE_TEXT	signature			required	declared	lib/language/scheme/core/scm_core_text.sml
+SCM_DATUM	signature			required	declared	lib/language/scheme/syntax/scm_datum.sml
+SCM_DIALECT	signature			required	declared	lib/language/scheme/syntax/scm_dialect.sml
+SCM_ENUMS	signature			required	declared	lib/language/scheme/runtime/scm_enums.sml
+SCM_EQUAL	signature			required	declared	lib/language/scheme/runtime/scm_equal.sml
+SCM_EXPAND	signature			required	declared	lib/language/scheme/expand/scm_expand_sig.sml
+SCM_EXPAND_LINT	signature			required	declared	lib/language/scheme/expand/scm_expand_lint.sml
+SCM_HASHTAB	signature			required	declared	lib/language/scheme/runtime/scm_hashtab.sml
+SCM_INTERP	signature			required	declared	lib/language/scheme/core/scm_interp_sig.sml
+SCM_LETREC	signature			required	declared	lib/language/scheme/core/scm_letrec.sml
+SCM_LEXER	signature			required	declared	lib/language/scheme/syntax/scm_lexer_sig.sml
+SCM_LIBRARY	signature			required	declared	lib/language/scheme/library/scm_library_sig.sml
+SCM_NUM	signature			required	declared	lib/language/scheme/runtime/scm_num.sml
+SCM_PORTS	signature			required	declared	lib/language/scheme/runtime/scm_ports.sml
+SCM_PRIMS	signature			required	declared	lib/language/scheme/runtime/scm_prims.sml
+SCM_PRINT	signature			required	declared	lib/language/scheme/syntax/scm_print_sig.sml
+SCM_R6RS_LIB	signature			required	declared	lib/language/scheme/library/scm_r6rs_lib.sml
+SCM_READER	signature			required	declared	lib/language/scheme/syntax/scm_reader_sig.sml
+SCM_RECORDS	signature			required	declared	lib/language/scheme/runtime/scm_records.sml
+SCM_SCOPES	signature			required	declared	lib/language/scheme/expand/scm_scopes.sml
+SCM_SOURCE	signature			required	declared	lib/language/scheme/syntax/scm_source.sml
+SCM_SUPPORT	signature			required	declared	lib/language/scheme/runtime/scm_support.sml
+SCM_SYNTAX_OBJ	signature			required	declared	lib/language/scheme/expand/scm_syntax_obj.sml
+SCM_VAL	signature			required	declared	lib/language/scheme/runtime/scm_val.sml
+ScmAssignConv	structure	SCM_ASSIGN_CONV		required	claimed	lib/language/scheme/core/scm_assign_conv.sml
+ScmBytevec	structure	SCM_BYTEVEC		required	claimed	lib/language/scheme/runtime/scm_bytevec.sml
+ScmControl	structure	SCM_CONTROL		required	claimed	lib/language/scheme/runtime/scm_control.sml
+ScmCore	structure	SCM_CORE		required	claimed	lib/language/scheme/core/scm_core.sml
+ScmCoreLint	structure	SCM_CORE_LINT		required	claimed	lib/language/scheme/core/scm_core_lint.sml
+ScmCoreText	structure	SCM_CORE_TEXT		required	claimed	lib/language/scheme/core/scm_core_text.sml
+ScmDatum	structure	SCM_DATUM		required	claimed	lib/language/scheme/syntax/scm_datum.sml
+ScmDialect	structure	SCM_DIALECT		required	claimed	lib/language/scheme/syntax/scm_dialect.sml
+ScmEnums	structure	SCM_ENUMS		required	claimed	lib/language/scheme/runtime/scm_enums.sml
+ScmEqual	structure	SCM_EQUAL		required	claimed	lib/language/scheme/runtime/scm_equal.sml
+ScmExpand	structure	SCM_EXPAND		required	claimed	lib/language/scheme/expand/scm_expand.sml
+ScmExpandLint	structure	SCM_EXPAND_LINT		required	claimed	lib/language/scheme/expand/scm_expand_lint.sml
+ScmHashtab	structure	SCM_HASHTAB		required	claimed	lib/language/scheme/runtime/scm_hashtab.sml
+ScmInterp	structure	SCM_INTERP		required	claimed	lib/language/scheme/core/scm_interp.sml
+ScmLetrec	structure	SCM_LETREC		required	claimed	lib/language/scheme/core/scm_letrec.sml
+ScmLexer	structure	SCM_LEXER		required	claimed	lib/language/scheme/syntax/scm_lexer.sml
+ScmLibrary	structure	SCM_LIBRARY		required	claimed	lib/language/scheme/library/scm_library.sml
+ScmNum	structure	SCM_NUM		required	claimed	lib/language/scheme/runtime/scm_num.sml
+ScmPorts	structure	SCM_PORTS		required	claimed	lib/language/scheme/runtime/scm_ports.sml
+ScmPrims	structure	SCM_PRIMS		required	claimed	lib/language/scheme/runtime/scm_prims.sml
+ScmPrint	structure	SCM_PRINT		required	claimed	lib/language/scheme/syntax/scm_print.sml
+ScmR6rsLib	structure	SCM_R6RS_LIB		required	claimed	lib/language/scheme/library/scm_r6rs_lib.sml
+ScmReader	structure	SCM_READER		required	claimed	lib/language/scheme/syntax/scm_reader.sml
+ScmRecords	structure	SCM_RECORDS		required	claimed	lib/language/scheme/runtime/scm_records.sml
+ScmScopes	structure	SCM_SCOPES		required	claimed	lib/language/scheme/expand/scm_scopes.sml
+ScmSource	structure	SCM_SOURCE		required	claimed	lib/language/scheme/syntax/scm_source.sml
+ScmSupport	structure	SCM_SUPPORT		required	claimed	lib/language/scheme/runtime/scm_support.sml
+ScmSyntaxObj	structure	SCM_SYNTAX_OBJ		required	claimed	lib/language/scheme/expand/scm_syntax_obj.sml
+ScmVal	structure	SCM_VAL		required	claimed	lib/language/scheme/runtime/scm_val.sml

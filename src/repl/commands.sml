@@ -308,6 +308,22 @@ struct
        {name = "search", args = "text or type", help = "names that contain the text, or values whose type is like it",
         run = fn a => say (ReplSearch.search (env (), mustHave ("text", a)))},
        {name = "use", args = "file", help = "use a file (Compiler.use)", run = fn a => ReplLoop.use (mustHave ("file", a))},
+       {name = "load", args = "library", help = "load a library from lib/ into the session",
+        run = fn a =>
+                let
+                  val lib = mustHave ("library", a)
+                  val loaded = ReplSession.loadLibrary lib
+                in
+                  if !RuneCompiler.feedback = "silent" then ()
+                  else if List.null loaded then say ("already loaded " ^ lib ^ "\n")
+                  else
+                    let
+                      val root = ReplSession.libDir ()
+                      val shown = List.map (fn d => LibraryIndex.libraryShown (root, d)) loaded
+                    in
+                      say ("loaded " ^ String.concatWith ", " shown ^ "\n")
+                    end
+                end},
        {name = "reload", args = "[!]", help = "use again the files that changed and those that name what they bind; ! from the start",
         run = fn a => case a of "" => ReplLoop.reload () | "!" => ReplLoop.restart ()
                               | _ => raise Fail (":reload or :reload!, not " ^ a)},

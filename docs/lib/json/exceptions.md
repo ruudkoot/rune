@@ -5,6 +5,7 @@
 From the **Raises** paragraphs of the documented entries.
 
 - `Domain`: [`encode`](sig/JSON.md#val-encode) of JSON, [`encodeIndented`](sig/JSON.md#val-encodeindented) of JSON
+- `JsonPos.JsonError`: [`parse`](sig/JSON.md#val-parse) of JSON, [`real`](sig/JSON_BUILD.md#val-real) of JSON_BUILD, [`str`](sig/JSON_BUILD.md#val-str) of JSON_BUILD, [`object`](sig/JSON_BUILD.md#val-object) of JSON_BUILD, [`fromJson`](sig/JSON_PATCH.md#val-fromjson) of JSON_PATCH, [`apply`](sig/JSON_PATCH.md#val-apply) of JSON_PATCH, [`parse`](sig/JSON_PATH.md#val-parse) of JSON_PATH, [`index`](sig/JSON_POINTER.md#val-index) of JSON_POINTER, [`parse`](sig/JSON_POINTER.md#val-parse) of JSON_POINTER, [`next`](sig/JSON_STREAM.md#val-next) of JSON_STREAM, [`writeEvent`](sig/JSON_STREAM.md#val-writeevent) of JSON_STREAM
 - `Syntax`: [`decode`](sig/JSON.md#val-decode) of JSON
 
 ---

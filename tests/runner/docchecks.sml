@@ -260,12 +260,174 @@ struct
         val () = execute dir "generate" [fromRoot "bin/rune-generate", "annotations", "--out", output]
         val () = require (same (output, fromRoot "tests/basis/annotations.txt"), "stale documentation annotations")
     in say "gen-annotations: annotations.txt is up to date\n" end
+
+  (* Read direct + transitive `requires ... end` dependencies from `lib/<name>/library.build`. *)
+  fun libraryRequires (libName : string) : string list =
+    let
+      fun direct path =
+        if not (exists path) then []
+        else
+          let
+            val toks = SmlScan.code (read path)
+            fun afterReq ("requires" :: rest) = takeEnd rest
+              | afterReq (_ :: rest) = afterReq rest
+              | afterReq [] = []
+            and takeEnd ("end" :: _) = []
+              | takeEnd (w :: rest) = w :: takeEnd rest
+              | takeEnd [] = []
+          in afterReq toks end
+      fun closure ([], seen) = List.rev seen
+        | closure (d :: rest, seen) =
+            if member (d, seen) then closure (rest, seen)
+            else closure (rest @ direct (fromRoot ("lib/" ^ d ^ "/library.build")), d :: seen)
+    in
+      closure (direct (fromRoot ("lib/" ^ libName ^ "/library.build")), [])
+    end
+
+  fun findArtifactManifests () : {name : string, dir : string} list =
+    let
+      val base = fromRoot "docs/lib"
+      fun walk (dir, rel) =
+        List.concat
+          (List.map
+             (fn entry =>
+                let
+                  val full = dir ^ "/" ^ entry
+                  val rel' = if rel = "" then entry else rel ^ "/" ^ entry
+                in
+                  if entry = "artifacts.tsv" andalso rel <> "" then
+                    [{name = rel, dir = dir}]
+                  else if isDir full andalso not (member (entry, ["fig", "sig", "str", "index"])) then
+                    walk (full, rel')
+                  else []
+                end)
+             (sort (entries dir)))
+    in
+      walk (base, "")
+    end
+
+  fun svgFilesIn dir = sort (List.filter (String.isSuffix ".svg") (entries dir))
+
+  fun verifyLibraryFigures {cacheDir : string, workDir : string, libName : string, committedDir : string} : int =
+    let
+      val progDir = workDir ^ "/prog"
+      val outDir = workDir ^ "/out"
+      val siteDir = workDir ^ "/site"
+      val () = (mkdirs progDir; mkdirs outDir; mkdirs siteDir)
+      val smlFile = progDir ^ "/render.sml"
+      val buildFile = progDir ^ "/render.build"
+      val rbcFile = progDir ^ "/render.rbc"
+      val depth = length (String.fields (fn c => c = #"/") libName)
+      val up = String.concat (List.tabulate (depth, fn _ => "../"))
+      val depFlags = List.concat (List.map (fn dep => ["--library-docs", dep, up ^ dep]) (libraryRequires libName))
+      val docFlags =
+        if libName = "basis" then
+          ["--lib", "lib", "--library", "basis", "--tests", "tests/basis",
+           "--annotations", "tests/basis/annotations.txt",
+           "--law-skips", "tests/basis/law-skips.txt",
+           "--out", siteDir, "--conventions", "../conventions.md", "--emit-conventions"]
+        else
+          ["--lib", "lib", "--library", libName, "--out", siteDir,
+           "--basis-docs", up ^ "basis", "--conventions", up ^ "conventions.md"] @ depFlags
+      val () = execute workDir "artifacts-program"
+        [fromRoot "bin/runedoc", "--lib", "lib", "--library", libName, "--artifacts-program", smlFile]
+      val () = require (exists buildFile, "runedoc --artifacts-program did not emit " ^ buildFile ^ " for " ^ libName)
+      val () = execute workDir "compile"
+        [fromRoot "bin/rune", "--lib", "lib", "--units", "--cache-dir", cacheDir, "--build", buildFile, "-o", rbcFile]
+      val () = execute workDir "render"
+        [fromRoot "bin/runevm", "--heap-size", "134217728", rbcFile, "--out", outDir]
+      val () = execute workDir "site"
+        ([fromRoot "bin/runedoc"] @ docFlags @ ["--artifacts-dir", outDir])
+      val () = require (same (siteDir ^ "/artifacts.tsv", committedDir ^ "/artifacts.tsv"),
+                        "artifacts.tsv differs from committed docs/lib/" ^ libName ^ "/artifacts.tsv")
+      val renderedSvgs = svgFilesIn (siteDir ^ "/fig")
+      val committedSvgs = svgFilesIn (committedDir ^ "/fig")
+      val () = require (renderedSvgs = committedSvgs,
+                        "SVG file list mismatch for docs/lib/" ^ libName ^ "/fig")
+      val () = List.app (fn f =>
+        require (same (siteDir ^ "/fig/" ^ f, committedDir ^ "/fig/" ^ f),
+                 "rendered SVG differs byte-for-byte from docs/lib/" ^ libName ^ "/fig/" ^ f))
+        committedSvgs
+    in
+      length committedSvgs
+    end
+
+  fun verifyTestFiguresFixture (baseDir : string, cacheDir : string) : int =
+    let
+      val work1 = baseDir ^ "/fixture-run1"
+      val work2 = baseDir ^ "/fixture-run2"
+      fun runOnce (work, tag) =
+        let
+          val progDir = work ^ "/prog"
+          val outDir = work ^ "/out"
+          val siteDir = work ^ "/site"
+          val () = (mkdirs progDir; mkdirs outDir; mkdirs siteDir)
+          val smlFile = progDir ^ "/render.sml"
+          val buildFile = progDir ^ "/render.build"
+          val rbcFile = progDir ^ "/render.rbc"
+          val () = execute work ("prog-" ^ tag)
+            [fromRoot "bin/runedoc", "--lib", "lib", "--library", "./tests/doc/figures.lib", "--artifacts-program", smlFile]
+          val () = require (exists buildFile, "expected render.build for tests/doc/figures.lib")
+          val () = execute work ("compile-" ^ tag)
+            [fromRoot "bin/rune", "--lib", "lib", "--units", "--cache-dir", cacheDir, "--build", buildFile, "-o", rbcFile]
+          val () = execute work ("render-" ^ tag)
+            [fromRoot "bin/runevm", "--heap-size", "134217728", rbcFile, "--out", outDir]
+          val () = execute work ("site-" ^ tag)
+            [fromRoot "bin/runedoc", "--lib", "lib", "--library", "./tests/doc/figures.lib", "--out", siteDir,
+             "--title", "figures", "--artifacts-dir", outDir]
+          val () = execute work ("check-" ^ tag)
+            [fromRoot "bin/runedoc", "--lib", "lib", "--library", "./tests/doc/figures.lib", "--out", siteDir,
+             "--title", "figures", "--check"]
+        in
+          siteDir
+        end
+      val site1 = runOnce (work1, "1")
+      val site2 = runOnce (work2, "2")
+      val expectedSvgs = ["FIGURES_DOC-overview-overview.svg", "FIGURES_DOC-val-makebox.svg", "str-FiguresDoc.svg"]
+      val actualSvgs = svgFilesIn (site1 ^ "/fig")
+      val () = require (actualSvgs = expectedSvgs, "tests/doc/figures.lib SVG set mismatch")
+      val () = require (same (site1 ^ "/artifacts.tsv", site2 ^ "/artifacts.tsv"),
+                        "non-deterministic artifacts.tsv on tests/doc/figures.lib")
+      val () = List.app (fn f =>
+        (require (size (read (site1 ^ "/fig/" ^ f)) > 0, "empty SVG in tests/doc/figures.lib: " ^ f);
+         require (same (site1 ^ "/fig/" ^ f, site2 ^ "/fig/" ^ f),
+                  "non-deterministic SVG output on tests/doc/figures.lib: " ^ f)))
+        expectedSvgs
+    in
+      length expectedSvgs
+    end
+
+  fun figures () =
+    let
+      val baseDir = (if run = root then fromRoot "tests/out/docs" else run) ^ "/doc-figures"
+      val cacheDir = baseDir ^ "/cache"
+      val () = rmTree baseDir
+      val () = mkdirs cacheDir
+      val manifests = findArtifactManifests ()
+      val libCounts =
+        List.map (fn {name, dir} =>
+          let
+            val safeName = String.translate (fn #"/" => "_" | c => str c) name
+            val workDir = baseDir ^ "/lib-" ^ safeName
+          in
+            (name, verifyLibraryFigures {cacheDir = cacheDir, workDir = workDir, libName = name, committedDir = dir})
+          end)
+          manifests
+      val fixtureCount = verifyTestFiguresFixture (baseDir, cacheDir)
+      val totalCommitted = List.foldl (fn ((_, n), acc) => n + acc) 0 libCounts
+    in
+      say ("check-figures: OK (" ^ Int.toString (length libCounts) ^ " committed libraries / "
+           ^ Int.toString totalCommitted ^ " SVGs verified byte-for-byte; tests/doc/figures.lib "
+           ^ Int.toString fixtureCount ^ " SVGs deterministic)\n")
+    end
+
   fun protect name f () = f () handle Failed message =>
       (say ("FAIL documentation " ^ name ^ ": " ^ message ^ "\n"); Posix.Process.exit 0w1)
     | SmlScan.Bad message => (say ("FAIL documentation " ^ name ^ ": " ^ message ^ "\n"); Posix.Process.exit 0w1)
   fun command ["docs-features"] = SOME (protect "features" features)
     | command ["docs-signatures"] = SOME (protect "signatures" signatures)
     | command ["docs-annotations"] = SOME (protect "annotations" annotations)
+    | command ["docs-figures"] = SOME (protect "figures" figures)
     | command ["docs-claims"] = SOME (protect "claims" (fn () => claims (fromRoot "docs/lib/basis/claims.tsv")))
     | command ["docs-claims", file] = SOME (protect "claims" (fn () => claims file))
     | command ["docs-notes"] = SOME (protect "notes" (fn () => notes (fromRoot "docs/lib/basis/notes.tsv") (fromRoot "docs/lib/basis/claims.tsv")))
@@ -275,10 +437,18 @@ struct
        "exec \"$RUNE_TEST_ROOT\"/bin/rune-doc-check " ^ String.concatWith " " (List.map quote args)],
        env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds 1800, cap = 0, cpus = 1,
        memory = 1000, pools = [], exclusive = false, after = after, judge = failLines} : Run.command Test.tree
-  val tree = List.foldl (fn (tag, tree) => Test.tag tag tree)
+  val documentationTree = List.foldl (fn (tag, tree) => Test.tag tag tree)
       (Test.describe "documentation" (List.map (fn name => job (name, ["docs-" ^ name], []))
                       ["features", "signatures", "claims", "notes", "annotations"]
                      @ [job ("faults", ["docs-faults"], [])]))
       ["check", "docs", "docs-consistency", "covers:docs/*", "covers:lib/basis/*", "covers:tests/basis/*",
        "covers:tests/runner/doc*.sml", "covers:tests/runner/mutants.sml"]
+  val figuresTree = List.foldl (fn (tag, tree) => Test.tag tag tree)
+      (Test.describe "docs" [job ("figures", ["docs-figures"], [])])
+      ["check", "docs", "docs-consistency",
+       "covers:lib/plot/*", "covers:lib/draw/*", "covers:lib/svg/*",
+       "covers:lib/font/*", "covers:src/doc/*", "covers:docs/lib/plot/*",
+       "covers:docs/lib/*/artifacts.tsv", "covers:docs/lib/*/fig/*",
+       "covers:tests/doc/figures.lib/*", "covers:tests/runner/docchecks.sml"]
+  val tree = Test.describe "" [documentationTree, figuresTree]
 end

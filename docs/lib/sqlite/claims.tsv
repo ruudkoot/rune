@@ -1,0 +1,27 @@
+name	kind	signature	realisations	status	origin	source
+SQLITE	signature			required	declared	lib/sqlite/sqlite_sig.sml
+SQLITE_BACKUP	signature			required	declared	lib/sqlite/sqlite_backup_sig.sml
+SQLITE_BTREE	signature			required	declared	lib/sqlite/sqlite_btree_sig.sml
+SQLITE_FORMAT	signature			required	declared	lib/sqlite/sqlite_format_sig.sml
+SQLITE_FTS5	signature			required	declared	lib/sqlite/sqlite_fts5_sig.sml
+SQLITE_PAGER	signature			required	declared	lib/sqlite/sqlite_pager_sig.sml
+SQLITE_PLAN	signature			required	declared	lib/sqlite/sqlite_plan_sig.sml
+SQLITE_RTREE	signature			required	declared	lib/sqlite/sqlite_rtree_sig.sml
+SQLITE_SCHEMA	signature			required	declared	lib/sqlite/sqlite_schema_sig.sml
+SQLITE_SQL	signature			required	declared	lib/sqlite/sqlite_sql_sig.sml
+SQLITE_VALUE	signature			required	declared	lib/sqlite/sqlite_value_sig.sml
+SQLITE_VFS	signature			required	declared	lib/sqlite/sqlite_vfs_sig.sml
+SQLITE_VTAB	signature			required	declared	lib/sqlite/sqlite_vtab_sig.sml
+Sqlite	structure	SQLITE		required	claimed	lib/sqlite/sqlite.sml
+SqliteBackup	structure	SQLITE_BACKUP		required	claimed	lib/sqlite/sqlite_backup.sml
+SqliteBtree	structure	SQLITE_BTREE		required	claimed	lib/sqlite/sqlite_btree.sml
+SqliteFormat	structure	SQLITE_FORMAT		required	claimed	lib/sqlite/sqlite_format.sml
+SqliteFts5	structure	SQLITE_FTS5		required	claimed	lib/sqlite/sqlite_fts5.sml
+SqlitePager	structure	SQLITE_PAGER		required	claimed	lib/sqlite/sqlite_pager.sml
+SqlitePlan	structure	SQLITE_PLAN		required	claimed	lib/sqlite/sqlite_plan.sml
+SqliteRtree	structure	SQLITE_RTREE		required	claimed	lib/sqlite/sqlite_rtree.sml
+SqliteSchema	structure	SQLITE_SCHEMA		required	claimed	lib/sqlite/sqlite_schema.sml
+SqliteSql	structure	SQLITE_SQL		required	claimed	lib/sqlite/sqlite_sql.sml
+SqliteValue	structure	SQLITE_VALUE		required	claimed	lib/sqlite/sqlite_value.sml
+SqliteVfs	structure	SQLITE_VFS		required	claimed	lib/sqlite/sqlite_vfs.sml
+SqliteVtab	structure	SQLITE_VTAB		required	claimed	lib/sqlite/sqlite_vtab.sml

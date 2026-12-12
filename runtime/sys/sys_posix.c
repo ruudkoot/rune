@@ -1814,3 +1814,123 @@ int sys_library_close(void *l) { (void)l;errno=ENOSYS;return -1; }
 void sys_library_error(int *e,uint32_t *n,char *p,size_t c) { *e=ENOSYS;*n=0;if(c)p[0]=0; }
 #endif
 void sys_foreign_capture(int *number, uint32_t *native) { *number = errno; *native = 0; }
+
+/* ---------------------------------------------------------- shared memory regions */
+#define MAX_SHM_REGIONS 4096
+
+typedef struct {
+    int used;
+    int writable;
+    char *map_base;
+    size_t map_len;
+    char *base;
+    int64_t length;
+} ShmRegion;
+
+static ShmRegion shm_regions[MAX_SHM_REGIONS];
+
+static ShmRegion *shm_slot(int token) {
+    if (token < 0 || token >= MAX_SHM_REGIONS || !shm_regions[token].used) {
+        errno = EBADF;
+        return NULL;
+    }
+    return &shm_regions[token];
+}
+
+static int shm_bounds_ok(const ShmRegion *r, int64_t offset, int64_t length) {
+    return offset >= 0 && length >= 0 && offset <= r->length && length <= r->length - offset;
+}
+
+int sys_shm_map(int fd, int64_t offset, int64_t length, int writable) {
+    if (fd < 0 || offset < 0 || length <= 0) { errno = EINVAL; return -1; }
+    if (offset > INT64_MAX - length) { errno = EOVERFLOW; return -1; }
+    long pg = sysconf(_SC_PAGESIZE);
+    size_t page_size = pg > 0 ? (size_t)pg : 4096;
+    int64_t delta = offset % (int64_t)page_size;
+    int64_t aligned_off = offset - delta;
+    if ((uint64_t)length > (uint64_t)SIZE_MAX || (uint64_t)delta > (uint64_t)SIZE_MAX - (uint64_t)length) {
+        errno = ENOMEM;
+        return -1;
+    }
+    size_t map_len = (size_t)((uint64_t)length + (uint64_t)delta);
+    int token = -1;
+    for (int i = 0; i < MAX_SHM_REGIONS; i++) {
+        if (!shm_regions[i].used) { token = i; break; }
+    }
+    if (token < 0) { errno = EMFILE; return -1; }
+    void *p = mmap(NULL, map_len, PROT_READ | (writable ? PROT_WRITE : 0), MAP_SHARED, fd, (off_t)aligned_off);
+    if (p == MAP_FAILED) return -1;
+    shm_regions[token].used = 1;
+    shm_regions[token].writable = writable ? 1 : 0;
+    shm_regions[token].map_base = (char *)p;
+    shm_regions[token].map_len = map_len;
+    shm_regions[token].base = (char *)p + delta;
+    shm_regions[token].length = length;
+    return token;
+}
+
+int sys_shm_unmap(int token) {
+    ShmRegion *r = shm_slot(token);
+    if (!r) return -1;
+    char *mb = r->map_base;
+    size_t ml = r->map_len;
+    memset(r, 0, sizeof *r);
+    return munmap(mb, ml) == 0 ? 0 : -1;
+}
+
+int64_t sys_shm_read(int token, int64_t offset, char *buf, int64_t length) {
+    ShmRegion *r = shm_slot(token);
+    if (!r) return -1;
+    if (!shm_bounds_ok(r, offset, length)) { errno = EINVAL; return -1; }
+    if (length > 0) memcpy(buf, r->base + offset, (size_t)length);
+    return length;
+}
+
+int sys_shm_write(int token, int64_t offset, const char *buf, int64_t length) {
+    ShmRegion *r = shm_slot(token);
+    if (!r) return -1;
+    if (!r->writable) { errno = EACCES; return -1; }
+    if (!shm_bounds_ok(r, offset, length)) { errno = EINVAL; return -1; }
+    if (length > 0) memcpy(r->base + offset, buf, (size_t)length);
+    return 0;
+}
+
+int sys_shm_load32(int token, int64_t offset, uint32_t *out) {
+    ShmRegion *r = shm_slot(token);
+    if (!r) return -1;
+    if (offset < 0 || (offset & 3) != 0 || 4 > r->length || offset > r->length - 4 ||
+        ((uintptr_t)(r->base + offset) & 3) != 0) {
+        errno = EINVAL;
+        return -1;
+    }
+    *out = __atomic_load_n((const uint32_t *)(const void *)(r->base + offset), __ATOMIC_ACQUIRE);
+    return 0;
+}
+
+int sys_shm_store32(int token, int64_t offset, uint32_t val) {
+    ShmRegion *r = shm_slot(token);
+    if (!r) return -1;
+    if (!r->writable) { errno = EACCES; return -1; }
+    if (offset < 0 || (offset & 3) != 0 || 4 > r->length || offset > r->length - 4 ||
+        ((uintptr_t)(r->base + offset) & 3) != 0) {
+        errno = EINVAL;
+        return -1;
+    }
+    __atomic_store_n((uint32_t *)(void *)(r->base + offset), val, __ATOMIC_RELEASE);
+    return 0;
+}
+
+void sys_shm_fence(void) {
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
+}
+
+void sys_shm_cleanup_all(void) {
+    for (int i = 0; i < MAX_SHM_REGIONS; i++) {
+        if (shm_regions[i].used) {
+            char *mb = shm_regions[i].map_base;
+            size_t ml = shm_regions[i].map_len;
+            memset(&shm_regions[i], 0, sizeof shm_regions[i]);
+            munmap(mb, ml);
+        }
+    }
+}

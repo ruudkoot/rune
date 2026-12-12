@@ -4238,3 +4238,142 @@ void sys_foreign_capture(int *number, uint32_t *native) {
     DWORD error = GetLastError();
     *number = errno; *native = error;
 }
+
+/* ---------------------------------------------------------- shared memory regions */
+#define MAX_SHM_REGIONS 4096
+
+typedef struct {
+    int used;
+    int writable;
+    HANDLE mapping;
+    char *map_base;
+    char *base;
+    int64_t length;
+} ShmRegion;
+
+static ShmRegion shm_regions[MAX_SHM_REGIONS];
+
+static ShmRegion *shm_slot(int token) {
+    if (token < 0 || token >= MAX_SHM_REGIONS || !shm_regions[token].used) {
+        last = EBADF;
+        return NULL;
+    }
+    return &shm_regions[token];
+}
+
+static int shm_bounds_ok(const ShmRegion *r, int64_t offset, int64_t length) {
+    return offset >= 0 && length >= 0 && offset <= r->length && length <= r->length - offset;
+}
+
+int sys_shm_map(int fd, int64_t offset, int64_t length, int writable) {
+    if (fd < 0 || sock_of(fd)) { last = EBADF; return -1; }
+    HANDLE h = (HANDLE)_get_osfhandle(fd);
+    if (h == INVALID_HANDLE_VALUE) { last = EBADF; return -1; }
+    if (offset < 0 || length <= 0) { last = EINVAL; return -1; }
+    if (offset > INT64_MAX - length) { last = EOVERFLOW; return -1; }
+    SYSTEM_INFO si;
+    GetSystemInfo(&si);
+    int64_t gran = si.dwAllocationGranularity > 0 ? (int64_t)si.dwAllocationGranularity : 65536;
+    int64_t delta = offset % gran;
+    int64_t aligned_off = offset - delta;
+    if ((uint64_t)length > (uint64_t)SIZE_MAX || (uint64_t)delta > (uint64_t)SIZE_MAX - (uint64_t)length) {
+        last = ENOMEM;
+        return -1;
+    }
+    size_t map_len = (size_t)((uint64_t)length + (uint64_t)delta);
+    int token = -1;
+    for (int i = 0; i < MAX_SHM_REGIONS; i++) {
+        if (!shm_regions[i].used) { token = i; break; }
+    }
+    if (token < 0) { last = EMFILE; return -1; }
+    uint64_t end_off = (uint64_t)offset + (uint64_t)length;
+    HANDLE m = CreateFileMappingW(h, NULL, writable ? PAGE_READWRITE : PAGE_READONLY,
+                                  (DWORD)(end_off >> 32), (DWORD)end_off, NULL);
+    if (!m) { last = errno_of_win(GetLastError()); return -1; }
+    void *p = MapViewOfFile(m, writable ? FILE_MAP_ALL_ACCESS : FILE_MAP_READ,
+                            (DWORD)((uint64_t)aligned_off >> 32), (DWORD)(uint64_t)aligned_off, map_len);
+    if (!p) {
+        DWORD error = GetLastError();
+        CloseHandle(m);
+        last = errno_of_win(error);
+        return -1;
+    }
+    shm_regions[token].used = 1;
+    shm_regions[token].writable = writable ? 1 : 0;
+    shm_regions[token].mapping = m;
+    shm_regions[token].map_base = (char *)p;
+    shm_regions[token].base = (char *)p + delta;
+    shm_regions[token].length = length;
+    return token;
+}
+
+int sys_shm_unmap(int token) {
+    ShmRegion *r = shm_slot(token);
+    if (!r) return -1;
+    char *mb = r->map_base;
+    HANDLE m = r->mapping;
+    memset(r, 0, sizeof *r);
+    int ok = UnmapViewOfFile(mb) != 0;
+    DWORD error = ok ? 0 : GetLastError();
+    if (!CloseHandle(m) && ok) { ok = 0; error = GetLastError(); }
+    if (!ok) { last = errno_of_win(error); return -1; }
+    return 0;
+}
+
+int64_t sys_shm_read(int token, int64_t offset, char *buf, int64_t length) {
+    ShmRegion *r = shm_slot(token);
+    if (!r) return -1;
+    if (!shm_bounds_ok(r, offset, length)) { last = EINVAL; return -1; }
+    if (length > 0) memcpy(buf, r->base + offset, (size_t)length);
+    return length;
+}
+
+int sys_shm_write(int token, int64_t offset, const char *buf, int64_t length) {
+    ShmRegion *r = shm_slot(token);
+    if (!r) return -1;
+    if (!r->writable) { last = EACCES; return -1; }
+    if (!shm_bounds_ok(r, offset, length)) { last = EINVAL; return -1; }
+    if (length > 0) memcpy(r->base + offset, buf, (size_t)length);
+    return 0;
+}
+
+int sys_shm_load32(int token, int64_t offset, uint32_t *out) {
+    ShmRegion *r = shm_slot(token);
+    if (!r) return -1;
+    if (offset < 0 || (offset & 3) != 0 || 4 > r->length || offset > r->length - 4 ||
+        ((uintptr_t)(r->base + offset) & 3) != 0) {
+        last = EINVAL;
+        return -1;
+    }
+    *out = (uint32_t)InterlockedCompareExchange((volatile LONG *)(void *)(r->base + offset), 0, 0);
+    return 0;
+}
+
+int sys_shm_store32(int token, int64_t offset, uint32_t val) {
+    ShmRegion *r = shm_slot(token);
+    if (!r) return -1;
+    if (!r->writable) { last = EACCES; return -1; }
+    if (offset < 0 || (offset & 3) != 0 || 4 > r->length || offset > r->length - 4 ||
+        ((uintptr_t)(r->base + offset) & 3) != 0) {
+        last = EINVAL;
+        return -1;
+    }
+    (void)InterlockedExchange((volatile LONG *)(void *)(r->base + offset), (LONG)val);
+    return 0;
+}
+
+void sys_shm_fence(void) {
+    MemoryBarrier();
+}
+
+void sys_shm_cleanup_all(void) {
+    for (int i = 0; i < MAX_SHM_REGIONS; i++) {
+        if (shm_regions[i].used) {
+            char *mb = shm_regions[i].map_base;
+            HANDLE m = shm_regions[i].mapping;
+            memset(&shm_regions[i], 0, sizeof shm_regions[i]);
+            UnmapViewOfFile(mb);
+            CloseHandle(m);
+        }
+    }
+}

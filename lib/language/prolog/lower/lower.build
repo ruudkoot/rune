@@ -1,0 +1,12 @@
+(* WAM-lite to Mid direct lowering and frozen SML support layer linker
+   (docs/plans/language/prolog.md, M8, M9b, and M18).
+
+   Included by friend build files (`rprolog.build`,
+   `tests/pl/abi/support_abi.build`) after `lib/compiler/mid.build` and
+   `lib/language/prolog/wam/wam.build`. *)
+files
+  support_abi_sig.sml
+  support_abi.sml
+  wam_to_mid_sig.sml
+  wam_to_mid.sml
+end

@@ -17,41 +17,53 @@ struct
      {label = "unit.core", libraries = ["unit"], source = "tests/lib/unit/core.sml", judge = "props"}]
     @ List.map (fn (label, libraries, source) => {label = label, libraries = "unit" :: libraries,
                                                source = "tests/lib/" ^ source ^ ".sml", judge = "props"})
-      [("unicode.utf8", ["unicode"], "unicode/utf8"),
+      [("collections.collections", ["collections"], "collections/collections"),
+       ("collections.props", ["collections"], "collections/props"),
+       ("binary.binary", ["binary"], "binary/binary"),
+       ("binary.props", ["binary"], "binary/props"),
+       ("unicode.utf8", ["unicode"], "unicode/utf8"),
+       ("unicode.ascii", ["unicode"], "unicode/ascii"),
        ("unicode.graphemes", ["unicode"], "unicode/graphemes"),
        ("unicode.normalize", ["unicode"], "unicode/normalize"),
        ("unicode.normalize-props", ["unicode"], "unicode/normalize_props"),
        ("unicode.identifier", ["unicode"], "unicode/identifier"),
        ("unicode.security", ["unicode"], "unicode/security"),
        ("unicode.code-point", ["unicode"], "unicode/code_point"),
-       ("json.suite", ["unicode", "json"], "json/suite"),
-       ("json.roundtrip", ["unicode", "json"], "json/roundtrip"),
-       ("terminal.key", ["unicode", "terminal"], "terminal/key"),
-       ("terminal.style", ["unicode", "terminal"], "terminal/style"),
-       ("terminal.emulator", ["unicode", "terminal"], "terminal/emulator"),
-       ("terminal.edit", ["unicode", "terminal"], "terminal/edit"),
-       ("digest.digest", ["digest"], "digest/digest"),
-       ("jsonrpc.jsonrpc", ["unicode", "json", "jsonrpc"], "jsonrpc/jsonrpc"),
-       ("lsp.protocol", ["unicode", "json", "jsonrpc", "lsp"], "lsp/protocol"),
-       ("lsp.position", ["unicode", "json", "jsonrpc", "lsp"], "lsp/position"),
-       ("lsp.uri", ["unicode", "json", "jsonrpc", "lsp"], "lsp/uri"),
+       ("unicode.case-fold", ["unicode"], "unicode/case_fold"),
+       ("json.suite", ["collections", "unicode", "pretty", "regex", "json"], "json/suite"),
+       ("json.roundtrip", ["collections", "unicode", "pretty", "regex", "json"], "json/roundtrip"),
+       ("json.dialects", ["collections", "unicode", "pretty", "regex", "json"], "json/dialects"),
+       ("json.rfc_suite", ["collections", "unicode", "pretty", "regex", "json"], "json/rfc_suite"),
+       ("json.update", ["collections", "unicode", "pretty", "regex", "json"], "json/update"),
+       ("json.combinators", ["collections", "unicode", "pretty", "regex", "json"], "json/combinators"),
+       ("json.props", ["collections", "unicode", "pretty", "regex", "json"], "json/props"),
+       ("terminal.key", ["collections", "unicode", "terminal"], "terminal/key"),
+       ("terminal.style", ["collections", "unicode", "terminal"], "terminal/style"),
+       ("terminal.emulator", ["collections", "unicode", "terminal"], "terminal/emulator"),
+       ("terminal.edit", ["collections", "unicode", "terminal"], "terminal/edit"),
+       ("terminal.readkey", ["collections", "unicode", "terminal"], "terminal/readkey"),
+       ("terminal.session", ["collections", "unicode", "terminal"], "terminal/session"),
+       ("digest.digest", ["binary", "digest"], "digest/digest"),
+       ("jsonrpc.jsonrpc", ["collections", "unicode", "pretty", "regex", "json", "jsonrpc"], "jsonrpc/jsonrpc"),
+       ("lsp.protocol", ["collections", "unicode", "pretty", "regex", "json", "jsonrpc", "lsp"], "lsp/protocol"),
+       ("lsp.position", ["collections", "unicode", "pretty", "regex", "json", "jsonrpc", "lsp"], "lsp/position"),
+       ("lsp.uri", ["collections", "unicode", "pretty", "regex", "json", "jsonrpc", "lsp"], "lsp/uri"),
        ("compiler.state", ["compiler-state"], "compiler/state"),
-       ("compiler.api", ["unicode", "json", "compiler"], "compiler/api"),
-       ("compiler.syntax", ["unicode", "json", "compiler"], "compiler/syntax"),
-       ("compiler.analysis", ["unicode", "json", "compiler"], "compiler/analysis"),
-       ("dap.dap", ["unicode", "json", "jsonrpc", "dap"], "dap/dap"),
+       ("compiler.api", ["unicode", "compiler"], "compiler/api"),
+       ("compiler.syntax", ["unicode", "compiler"], "compiler/syntax"),
+       ("compiler.analysis", ["unicode", "compiler"], "compiler/analysis"),
+       ("dap.dap", ["collections", "unicode", "pretty", "regex", "json", "jsonrpc", "dap"], "dap/dap"),
        ("pretty.pretty", ["unicode", "pretty"], "pretty/pretty"),
-       ("markdown.spec", ["unicode", "json", "pretty", "markdown"], "markdown/spec"),
-       ("zmtp.zmtp", ["zmtp"], "zmtp/zmtp"),
-       ("jupyter.jupyter", ["unicode", "json", "digest", "zmtp", "jupyter"], "jupyter/jupyter"),
-       ("language.c.frontend", ["language/c"], "language/c/frontend"),
-       ("language.c.target", ["language/c"], "language/c/target"),
-       ("language.c.analysis", ["language/c"], "language/c/analysis"),
-       ("ffi.marshal.core", ["unicode", "ffi/marshal"], "ffi/marshal/core"),
-       ("ffi.model.shim", ["unicode", "json", "language/c", "ffi/model"], "ffi/model/shim"),
-       ("ffi.model.target", ["unicode", "json", "language/c", "ffi/model"], "ffi/model/target"),
-       ("ffi.model.generate", ["unicode", "json", "language/c", "ffi/model"], "ffi/model/generate"),
-       ("ffi.model.policy", ["unicode", "json", "language/c", "ffi/model"], "ffi/model/policy"),
+       ("zmtp.zmtp", ["binary", "zmtp"], "zmtp/zmtp"),
+       ("jupyter.jupyter", ["collections", "unicode", "pretty", "regex", "json", "binary", "digest", "zmtp", "jupyter"], "jupyter/jupyter"),
+       ("language.c.frontend", ["collections", "language/c"], "language/c/frontend"),
+       ("language.c.target", ["collections", "language/c"], "language/c/target"),
+       ("language.c.analysis", ["collections", "language/c"], "language/c/analysis"),
+       ("ffi.marshal.core", ["unicode", "binary", "ffi/marshal"], "ffi/marshal/core"),
+       ("ffi.model.shim", ["collections", "unicode", "pretty", "regex", "json", "language/c", "ffi/model"], "ffi/model/shim"),
+       ("ffi.model.target", ["collections", "unicode", "pretty", "regex", "json", "language/c", "ffi/model"], "ffi/model/target"),
+       ("ffi.model.generate", ["collections", "unicode", "pretty", "regex", "json", "language/c", "ffi/model"], "ffi/model/generate"),
+       ("ffi.model.policy", ["collections", "unicode", "pretty", "regex", "json", "language/c", "ffi/model"], "ffi/model/policy"),
        ("ffi.win32.common", ["ffi/win32/common"], "ffi/win32/common/core"),
        ("ffi.win32.values", ["ffi/win32/common"], "ffi/win32/common/values")]
   fun files libraries =
@@ -121,7 +133,7 @@ struct
       val () = Posix.FileSys.chmod (wrapper, Posix.FileSys.S.flags
         [Posix.FileSys.S.irusr, Posix.FileSys.S.iwusr, Posix.FileSys.S.ixusr])
       val result = Hosts.build {host = {name = "mlkit", program = wrapper, library = #library host},
-        name = "generate-no-ri", sources = files ["unit", "unicode", "json", "language/c", "ffi/model"]
+        name = "generate-no-ri", sources = files ["unit", "collections", "unicode", "json", "language/c", "ffi/model"]
           @ ["tests/lib/ffi/model/generate.sml"], dir = dir, runDir = root, timeout = 600, memory = 2048}
       val expected = read "tests/lib/ffi/model/generate.smlnj.expected"
       (* The positive comparison still checks every named verdict, in order. *)
@@ -141,8 +153,25 @@ struct
      Hosts.build). compiler.syntax's large declaration (E20's reproducer)
      takes SML/NJ 2026.2 to 2.07 GB at its peak, which 2 GiB stopped
      ("unable to allocate minimum size", the nightly of 2026-11-07), and
-     MLton's build of it to 2.07 GB too *)
-  fun memoryOf label = if label = "compiler.syntax" then 3072 else 2048
+     MLton's build of it to 2.07 GB too. compiler.analysis, on the same
+     libraries, peaks at 1.82 to 1.89 GB resident on SML/NJ 2026.2 and
+     2.09 GB on MLton, the latter 6 MB short of 2 GiB; SML/NJ 2026.2 exited with
+     status 1 at 1.89 GB in the nightly of 2026-12-08 (run 47978393137)
+     and passed the night before on the same commit *)
+  fun memoryOf label =
+    if label = "compiler.syntax" orelse label = "compiler.analysis" then 3072 else 2048
+
+  (* The last lines of a session's log, for the line of its failure: the
+     runner keeps a failed job's stdout, not its build directory, so what a
+     host said last (SML/NJ's "Fatal error -- unable to allocate minimum
+     size" or a bogus fault) would go with the directory (the nightlies
+     44860744095 and 47978393137) *)
+  fun logEnd text =
+    let
+      val ls = lines text
+      val ls = List.drop (ls, Int.max (0, length ls - 5))
+      fun clip l = if size l > 200 then String.substring (l, 0, 200) ^ "..." else l
+    in if null ls then "" else "; log ends: " ^ String.concatWith " | " (List.map clip ls) end
 
   fun one (host, label) =
     let
@@ -161,17 +190,18 @@ struct
                              (read (out ^ "/random-kat.expected"))
                              fingerprint
       val () = write (dir ^ "/result", if passed then "PASS\n" else "FAIL\n")
+      val log = logEnd (if #built result then #output result else #messages result)
     in
       if passed then ()
       else case explains (Expectations.read deviations) host label of
         SOME l => if generatorHostBug host label {built = #built result, status = #status result, output = output} then
           say ("EXPLAINED " ^ host ^ " " ^ label ^ ": " ^ #category l ^ ": " ^ #reason l ^ "\n")
-        else say ("FAIL " ^ host ^ " " ^ label ^ ": failure differs from the recorded generator HOST-BUG (see " ^ dir ^ ")\n")
+        else say ("FAIL " ^ host ^ " " ^ label ^ ": failure differs from the recorded generator HOST-BUG (see " ^ dir ^ ")" ^ log ^ "\n")
       | NONE => say ("FAIL " ^ host ^ " " ^ label ^ ": "
                     ^ (if not (#built result) then "does not build" else if #status result <> 0 then
                          (if #status result = 125 then "left a process behind" else "exited with " ^ Int.toString (#status result))
                          else "the " ^ #judge t ^ " oracle differs")
-                    ^ " (see " ^ dir ^ ")\n")
+                    ^ " (see " ^ dir ^ ")" ^ log ^ "\n")
     end
 
   fun unused ls host failed =

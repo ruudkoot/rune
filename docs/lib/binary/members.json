@@ -1,0 +1,748 @@
+{
+ "signatures": {
+  "BASE64": {
+   "doc": "RFC 4648 Base64 and Base64url encoding and decoding with configurable strictness.\n\n",
+   "page": "sig/BASE64.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "alphabet",
+     "spec": "datatype alphabet = Standard | UrlSafe",
+     "doc": "RFC 4648 section 4 (`Standard`: `+/`) or section 5 (`UrlSafe`: `-_`) alphabet.\n\n",
+     "page": "sig/BASE64.md#type-alphabet"
+    },
+    {
+     "kind": "type",
+     "name": "decode_opts",
+     "spec": "type decode_opts = {\n  alphabet : alphabet,\n  acceptBothAlphabets : bool,\n  ignoreWhitespace : bool,\n  requirePadding : bool,\n  strictPadBits : bool\n}",
+     "doc": "Decoding options controlling alphabet, whitespace, padding, and canonical pad bits.\n\n",
+     "page": "sig/BASE64.md#type-decode_opts"
+    },
+    {
+     "kind": "val",
+     "name": "standardStrict",
+     "spec": "val standardStrict : decode_opts",
+     "doc": "Strict RFC 4648 / XSD 1.1 `xs:base64Binary` decoding (ignores ASCII whitespace, requires padding and zero pad bits).\n\n",
+     "page": "sig/BASE64.md#val-standardstrict"
+    },
+    {
+     "kind": "val",
+     "name": "standardLenient",
+     "spec": "val standardLenient : decode_opts",
+     "doc": "Lenient web/data-URI decoding (accepts standard or URL-safe alphabets, ignores whitespace, optional padding).\n\n",
+     "page": "sig/BASE64.md#val-standardlenient"
+    },
+    {
+     "kind": "val",
+     "name": "urlSafe",
+     "spec": "val urlSafe : decode_opts",
+     "doc": "Strict RFC 4648 section 5 URL-safe decoding without padding.\n\n",
+     "page": "sig/BASE64.md#val-urlsafe"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : Word8Vector.vector -> string",
+     "doc": "`encode v` encodes `v` with the standard Base64 alphabet and `=` padding.\n\n**Example** `Base64.encode (Byte.stringToBytes \"Man\") = \"TWFu\"`\n\n",
+     "page": "sig/BASE64.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "encodeWith",
+     "spec": "val encodeWith : {alphabet : alphabet, pad : bool} -> Word8Vector.vector -> string",
+     "doc": "`encodeWith {alphabet, pad} v` encodes `v` under the selected alphabet and padding flag.\n\n",
+     "page": "sig/BASE64.md#val-encodewith"
+    },
+    {
+     "kind": "val",
+     "name": "decode",
+     "spec": "val decode : string -> Word8Vector.vector option",
+     "doc": "`decode s` decodes `s` using `standardStrict`, returning `NONE` on malformed input.\n\n**Example** `case Base64.decode \"TWFu\" of SOME v => Byte.bytesToString v = \"Man\" | NONE => false`\n\n",
+     "page": "sig/BASE64.md#val-decode"
+    },
+    {
+     "kind": "val",
+     "name": "decodeWith",
+     "spec": "val decodeWith : decode_opts -> string -> Word8Vector.vector option",
+     "doc": "`decodeWith opts s` decodes `s` according to `opts`, returning `NONE` on malformed input.\n\n",
+     "page": "sig/BASE64.md#val-decodewith"
+    },
+    {
+     "kind": "val",
+     "name": "encodeString",
+     "spec": "val encodeString : string -> string",
+     "doc": "`encodeString s` encodes the raw bytes of `s` using standard padded Base64.\n\n",
+     "page": "sig/BASE64.md#val-encodestring"
+    },
+    {
+     "kind": "val",
+     "name": "decodeString",
+     "spec": "val decodeString : string -> string option",
+     "doc": "`decodeString s` decodes `s` under `standardStrict` into a raw byte string, or `NONE`.\n\n",
+     "page": "sig/BASE64.md#val-decodestring"
+    }
+   ]
+  },
+  "BINARY": {
+   "doc": "Portable big-endian and little-endian binary integer codecs, byte swaps, and bit reversal.\n\n",
+   "page": "sig/BINARY.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "order",
+     "spec": "datatype order = BigEndian | LittleEndian",
+     "doc": "Byte order for multi-byte integer codecs.\n\n",
+     "page": "sig/BINARY.md#type-order"
+    },
+    {
+     "kind": "val",
+     "name": "getU8",
+     "spec": "val getU8 : Word8Vector.vector * int -> int",
+     "doc": "`getU8 (v, i)` reads unsigned 8-bit integer at byte offset `i`.\n\n**Raises** `Subscript` if `i` is out of bounds.\n\n",
+     "page": "sig/BINARY.md#val-getu8"
+    },
+    {
+     "kind": "val",
+     "name": "getI8",
+     "spec": "val getI8 : Word8Vector.vector * int -> int",
+     "doc": "`getI8 (v, i)` reads two's-complement signed 8-bit integer (`~128..127`) at offset `i`.\n\n",
+     "page": "sig/BINARY.md#val-geti8"
+    },
+    {
+     "kind": "val",
+     "name": "getU16BE",
+     "spec": "val getU16BE : Word8Vector.vector * int -> int",
+     "doc": "`getU16BE (v, i)` reads unsigned 16-bit big-endian integer at offset `i`.\n\n**Example** `Binary.getU16BE (Word8Vector.fromList [0wx12, 0wx34], 0) = 0x1234`\n\n",
+     "page": "sig/BINARY.md#val-getu16be"
+    },
+    {
+     "kind": "val",
+     "name": "getU16LE",
+     "spec": "val getU16LE : Word8Vector.vector * int -> int",
+     "doc": "`getU16LE (v, i)` reads unsigned 16-bit little-endian integer at offset `i`.\n\n",
+     "page": "sig/BINARY.md#val-getu16le"
+    },
+    {
+     "kind": "val",
+     "name": "getI16BE",
+     "spec": "val getI16BE : Word8Vector.vector * int -> int",
+     "doc": "`getI16BE (v, i)` reads signed 16-bit big-endian integer (`~32768..32767`) at offset `i`.\n\n",
+     "page": "sig/BINARY.md#val-geti16be"
+    },
+    {
+     "kind": "val",
+     "name": "getI16LE",
+     "spec": "val getI16LE : Word8Vector.vector * int -> int",
+     "doc": "`getI16LE (v, i)` reads signed 16-bit little-endian integer (`~32768..32767`) at offset `i`.\n\n",
+     "page": "sig/BINARY.md#val-geti16le"
+    },
+    {
+     "kind": "val",
+     "name": "getU24BE",
+     "spec": "val getU24BE : Word8Vector.vector * int -> int",
+     "doc": "`getU24BE (v, i)` reads unsigned 24-bit big-endian integer at offset `i`.\n\n",
+     "page": "sig/BINARY.md#val-getu24be"
+    },
+    {
+     "kind": "val",
+     "name": "getU32BE",
+     "spec": "val getU32BE : Word8Vector.vector * int -> Word32.word",
+     "doc": "`getU32BE (v, i)` reads unsigned 32-bit big-endian word at offset `i`.\n\n",
+     "page": "sig/BINARY.md#val-getu32be"
+    },
+    {
+     "kind": "val",
+     "name": "getU32LE",
+     "spec": "val getU32LE : Word8Vector.vector * int -> Word32.word",
+     "doc": "`getU32LE (v, i)` reads unsigned 32-bit little-endian word at offset `i`.\n\n",
+     "page": "sig/BINARY.md#val-getu32le"
+    },
+    {
+     "kind": "val",
+     "name": "getI32BE",
+     "spec": "val getI32BE : Word8Vector.vector * int -> Int32.int",
+     "doc": "`getI32BE (v, i)` reads signed 32-bit big-endian `Int32.int` at offset `i`.\n\n",
+     "page": "sig/BINARY.md#val-geti32be"
+    },
+    {
+     "kind": "val",
+     "name": "getI32LE",
+     "spec": "val getI32LE : Word8Vector.vector * int -> Int32.int",
+     "doc": "`getI32LE (v, i)` reads signed 32-bit little-endian `Int32.int` at offset `i`.\n\n",
+     "page": "sig/BINARY.md#val-geti32le"
+    },
+    {
+     "kind": "val",
+     "name": "getU64BE",
+     "spec": "val getU64BE : Word8Vector.vector * int -> IntInf.int",
+     "doc": "`getU64BE (v, i)` reads unsigned 64-bit big-endian `IntInf.int` at offset `i`.\n\n",
+     "page": "sig/BINARY.md#val-getu64be"
+    },
+    {
+     "kind": "val",
+     "name": "getU64LE",
+     "spec": "val getU64LE : Word8Vector.vector * int -> IntInf.int",
+     "doc": "`getU64LE (v, i)` reads unsigned 64-bit little-endian `IntInf.int` at offset `i`.\n\n",
+     "page": "sig/BINARY.md#val-getu64le"
+    },
+    {
+     "kind": "val",
+     "name": "getI64BE",
+     "spec": "val getI64BE : Word8Vector.vector * int -> IntInf.int",
+     "doc": "`getI64BE (v, i)` reads signed 64-bit big-endian `IntInf.int` at offset `i`.\n\n",
+     "page": "sig/BINARY.md#val-geti64be"
+    },
+    {
+     "kind": "val",
+     "name": "getI64LE",
+     "spec": "val getI64LE : Word8Vector.vector * int -> IntInf.int",
+     "doc": "`getI64LE (v, i)` reads signed 64-bit little-endian `IntInf.int` at offset `i`.\n\n",
+     "page": "sig/BINARY.md#val-geti64le"
+    },
+    {
+     "kind": "val",
+     "name": "getU16",
+     "spec": "val getU16 : order -> Word8Vector.vector * int -> int",
+     "doc": "`getU16 ord (v, i)` reads unsigned 16-bit integer in byte order `ord`.\n\n",
+     "page": "sig/BINARY.md#val-getu16"
+    },
+    {
+     "kind": "val",
+     "name": "getI16",
+     "spec": "val getI16 : order -> Word8Vector.vector * int -> int",
+     "doc": "`getI16 ord (v, i)` reads signed 16-bit integer in byte order `ord`.\n\n",
+     "page": "sig/BINARY.md#val-geti16"
+    },
+    {
+     "kind": "val",
+     "name": "getU32",
+     "spec": "val getU32 : order -> Word8Vector.vector * int -> Word32.word",
+     "doc": "`getU32 ord (v, i)` reads unsigned 32-bit word in byte order `ord`.\n\n",
+     "page": "sig/BINARY.md#val-getu32"
+    },
+    {
+     "kind": "val",
+     "name": "getI32",
+     "spec": "val getI32 : order -> Word8Vector.vector * int -> Int32.int",
+     "doc": "`getI32 ord (v, i)` reads signed 32-bit integer in byte order `ord`.\n\n",
+     "page": "sig/BINARY.md#val-geti32"
+    },
+    {
+     "kind": "val",
+     "name": "getU64",
+     "spec": "val getU64 : order -> Word8Vector.vector * int -> IntInf.int",
+     "doc": "`getU64 ord (v, i)` reads unsigned 64-bit `IntInf.int` in byte order `ord`.\n\n",
+     "page": "sig/BINARY.md#val-getu64"
+    },
+    {
+     "kind": "val",
+     "name": "setU16BE",
+     "spec": "val setU16BE : Word8Array.array * int * int -> unit",
+     "doc": "`setU16BE (a, i, n)` writes low 16 bits of `n` in big-endian order at `a[i..i+1]`.\n\n",
+     "page": "sig/BINARY.md#val-setu16be"
+    },
+    {
+     "kind": "val",
+     "name": "setU16LE",
+     "spec": "val setU16LE : Word8Array.array * int * int -> unit",
+     "doc": "`setU16LE (a, i, n)` writes low 16 bits of `n` in little-endian order at `a[i..i+1]`.\n\n",
+     "page": "sig/BINARY.md#val-setu16le"
+    },
+    {
+     "kind": "val",
+     "name": "setU32BE",
+     "spec": "val setU32BE : Word8Array.array * int * Word32.word -> unit",
+     "doc": "`setU32BE (a, i, w)` writes 32-bit word `w` in big-endian order at `a[i..i+3]`.\n\n",
+     "page": "sig/BINARY.md#val-setu32be"
+    },
+    {
+     "kind": "val",
+     "name": "setU32LE",
+     "spec": "val setU32LE : Word8Array.array * int * Word32.word -> unit",
+     "doc": "`setU32LE (a, i, w)` writes 32-bit word `w` in little-endian order at `a[i..i+3]`.\n\n",
+     "page": "sig/BINARY.md#val-setu32le"
+    },
+    {
+     "kind": "val",
+     "name": "setU64BE",
+     "spec": "val setU64BE : Word8Array.array * int * IntInf.int -> unit",
+     "doc": "`setU64BE (a, i, n)` writes low 64 bits of `n` in big-endian order at `a[i..i+7]`.\n\n",
+     "page": "sig/BINARY.md#val-setu64be"
+    },
+    {
+     "kind": "val",
+     "name": "setU64LE",
+     "spec": "val setU64LE : Word8Array.array * int * IntInf.int -> unit",
+     "doc": "`setU64LE (a, i, n)` writes low 64 bits of `n` in little-endian order at `a[i..i+7]`.\n\n",
+     "page": "sig/BINARY.md#val-setu64le"
+    },
+    {
+     "kind": "val",
+     "name": "setU16",
+     "spec": "val setU16 : order -> Word8Array.array * int * int -> unit",
+     "doc": "`setU16 ord (a, i, n)` writes low 16 bits of `n` in byte order `ord`.\n\n",
+     "page": "sig/BINARY.md#val-setu16"
+    },
+    {
+     "kind": "val",
+     "name": "setU32",
+     "spec": "val setU32 : order -> Word8Array.array * int * Word32.word -> unit",
+     "doc": "`setU32 ord (a, i, w)` writes 32-bit word `w` in byte order `ord`.\n\n",
+     "page": "sig/BINARY.md#val-setu32"
+    },
+    {
+     "kind": "val",
+     "name": "setU64",
+     "spec": "val setU64 : order -> Word8Array.array * int * IntInf.int -> unit",
+     "doc": "`setU64 ord (a, i, n)` writes low 64 bits of `n` in byte order `ord`.\n\n",
+     "page": "sig/BINARY.md#val-setu64"
+    },
+    {
+     "kind": "val",
+     "name": "u32ToInt",
+     "spec": "val u32ToInt : Word32.word -> int option",
+     "doc": "`u32ToInt w` converts `w` to `SOME n` if `w` fits in non-negative `Int.int`, else `NONE`.\n\n",
+     "page": "sig/BINARY.md#val-u32toint"
+    },
+    {
+     "kind": "val",
+     "name": "word32ToInt32",
+     "spec": "val word32ToInt32 : Word32.word -> Int32.int",
+     "doc": "`word32ToInt32 w` reinterprets two's-complement 32-bit word `w` as `Int32.int`.\n\n",
+     "page": "sig/BINARY.md#val-word32toint32"
+    },
+    {
+     "kind": "val",
+     "name": "int32ToWord32",
+     "spec": "val int32ToWord32 : Int32.int -> Word32.word",
+     "doc": "`int32ToWord32 n` reinterprets `Int32.int` `n` as two's-complement `Word32.word`.\n\n",
+     "page": "sig/BINARY.md#val-int32toword32"
+    },
+    {
+     "kind": "val",
+     "name": "word32ToReal",
+     "spec": "val word32ToReal : Word32.word -> real",
+     "doc": "`word32ToReal w` converts unsigned 32-bit `w` exactly to IEEE-754 `real`.\n\n",
+     "page": "sig/BINARY.md#val-word32toreal"
+    },
+    {
+     "kind": "val",
+     "name": "swap16",
+     "spec": "val swap16 : Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`swap16 v` swaps adjacent byte pairs across `v`.\n\n**Raises** `Size` if `Word8Vector.length v` is odd.\n\n",
+     "page": "sig/BINARY.md#val-swap16"
+    },
+    {
+     "kind": "val",
+     "name": "swap32",
+     "spec": "val swap32 : Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`swap32 v` reverses byte order of every 4-byte group in `v`.\n\n**Raises** `Size` if `Word8Vector.length v` is not a multiple of 4.\n\n",
+     "page": "sig/BINARY.md#val-swap32"
+    },
+    {
+     "kind": "val",
+     "name": "reverseBitsByte",
+     "spec": "val reverseBitsByte : Word8.word -> Word8.word",
+     "doc": "`reverseBitsByte b` reverses the 8 bits of `b` via a 256-byte lookup table.\n\n**Example** `Binary.reverseBitsByte 0wx80 = 0wx01`\n\n",
+     "page": "sig/BINARY.md#val-reversebitsbyte"
+    },
+    {
+     "kind": "val",
+     "name": "reverseBitsVec",
+     "spec": "val reverseBitsVec : Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`reverseBitsVec v` reverses the 8 bits of every byte in `v`.\n\n",
+     "page": "sig/BINARY.md#val-reversebitsvec"
+    }
+   ]
+  },
+  "BINARY_FLOAT": {
+   "doc": "Portable IEEE-754 binary32 and binary64 big- and little-endian byte packing.\n\nUses pure-SML round-to-nearest-even binary32/binary64 bit conversion so all\nsix native SML hosts (including hosts lacking `PackReal32*`) agree bit-for-bit,\nwith fast aligned paths where supported.\n\n",
+   "page": "sig/BINARY_FLOAT.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "getF32BE",
+     "spec": "val getF32BE : Word8Vector.vector * int -> real",
+     "doc": "`getF32BE (v, i)` decodes 4-byte IEEE-754 big-endian float at offset `i` into `real`.\n\n",
+     "page": "sig/BINARY_FLOAT.md#val-getf32be"
+    },
+    {
+     "kind": "val",
+     "name": "getF32LE",
+     "spec": "val getF32LE : Word8Vector.vector * int -> real",
+     "doc": "`getF32LE (v, i)` decodes 4-byte IEEE-754 little-endian float at offset `i` into `real`.\n\n",
+     "page": "sig/BINARY_FLOAT.md#val-getf32le"
+    },
+    {
+     "kind": "val",
+     "name": "getF64BE",
+     "spec": "val getF64BE : Word8Vector.vector * int -> real",
+     "doc": "`getF64BE (v, i)` decodes 8-byte IEEE-754 big-endian double at offset `i` into `real`.\n\n",
+     "page": "sig/BINARY_FLOAT.md#val-getf64be"
+    },
+    {
+     "kind": "val",
+     "name": "getF64LE",
+     "spec": "val getF64LE : Word8Vector.vector * int -> real",
+     "doc": "`getF64LE (v, i)` decodes 8-byte IEEE-754 little-endian double at offset `i` into `real`.\n\n",
+     "page": "sig/BINARY_FLOAT.md#val-getf64le"
+    },
+    {
+     "kind": "val",
+     "name": "getF32",
+     "spec": "val getF32 : Binary.order -> Word8Vector.vector * int -> real",
+     "doc": "`getF32 ord (v, i)` decodes 4-byte IEEE-754 float in byte order `ord`.\n\n",
+     "page": "sig/BINARY_FLOAT.md#val-getf32"
+    },
+    {
+     "kind": "val",
+     "name": "getF64",
+     "spec": "val getF64 : Binary.order -> Word8Vector.vector * int -> real",
+     "doc": "`getF64 ord (v, i)` decodes 8-byte IEEE-754 double in byte order `ord`.\n\n",
+     "page": "sig/BINARY_FLOAT.md#val-getf64"
+    },
+    {
+     "kind": "val",
+     "name": "setF32BE",
+     "spec": "val setF32BE : Word8Array.array * int * real -> unit",
+     "doc": "`setF32BE (a, i, x)` encodes `x` as 4-byte IEEE-754 big-endian float at `a[i..i+3]`.\n\n",
+     "page": "sig/BINARY_FLOAT.md#val-setf32be"
+    },
+    {
+     "kind": "val",
+     "name": "setF32LE",
+     "spec": "val setF32LE : Word8Array.array * int * real -> unit",
+     "doc": "`setF32LE (a, i, x)` encodes `x` as 4-byte IEEE-754 little-endian float at `a[i..i+3]`.\n\n",
+     "page": "sig/BINARY_FLOAT.md#val-setf32le"
+    },
+    {
+     "kind": "val",
+     "name": "setF64BE",
+     "spec": "val setF64BE : Word8Array.array * int * real -> unit",
+     "doc": "`setF64BE (a, i, x)` encodes `x` as 8-byte IEEE-754 big-endian double at `a[i..i+7]`.\n\n",
+     "page": "sig/BINARY_FLOAT.md#val-setf64be"
+    },
+    {
+     "kind": "val",
+     "name": "setF64LE",
+     "spec": "val setF64LE : Word8Array.array * int * real -> unit",
+     "doc": "`setF64LE (a, i, x)` encodes `x` as 8-byte IEEE-754 little-endian double at `a[i..i+7]`.\n\n",
+     "page": "sig/BINARY_FLOAT.md#val-setf64le"
+    },
+    {
+     "kind": "val",
+     "name": "encodeF32",
+     "spec": "val encodeF32 : Binary.order * real -> Word8Vector.vector",
+     "doc": "`encodeF32 (ord, x)` encodes `x` as a 4-byte IEEE-754 `Word8Vector.vector`.\n\n**Example** `Real.== (BinaryFloat.getF32BE (BinaryFloat.encodeF32 (Binary.BigEndian, 1.5), 0), 1.5)`\n\n",
+     "page": "sig/BINARY_FLOAT.md#val-encodef32"
+    },
+    {
+     "kind": "val",
+     "name": "encodeF64",
+     "spec": "val encodeF64 : Binary.order * real -> Word8Vector.vector",
+     "doc": "`encodeF64 (ord, x)` encodes `x` as an 8-byte IEEE-754 `Word8Vector.vector`.\n\n**Example** `Real.== (BinaryFloat.getF64LE (BinaryFloat.encodeF64 (Binary.LittleEndian, ~2.25), 0), ~2.25)`\n\n",
+     "page": "sig/BINARY_FLOAT.md#val-encodef64"
+    }
+   ]
+  },
+  "BYTE_BUF": {
+   "doc": "Growable mutable `Word8Array` byte buffer with bomb-resistance cap and backpatching.\n\n",
+   "page": "sig/BYTE_BUF.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "A mutable growable byte buffer.\n\n",
+     "page": "sig/BYTE_BUF.md#type-t"
+    },
+    {
+     "kind": "exception",
+     "name": "CapacityExceeded",
+     "spec": "exception CapacityExceeded",
+     "doc": "Raised when a write would exceed `maxBytes` or `Word8Array.maxLen`.\n\n",
+     "page": "sig/BYTE_BUF.md#exn-capacityexceeded"
+    },
+    {
+     "kind": "val",
+     "name": "new",
+     "spec": "val new : int -> t",
+     "doc": "`new initialCap` allocates an unbounded byte buffer with initial capacity `initialCap`.\n\n**Example** `let val b = ByteBuf.new 8 in ByteBuf.pushU16BE (b, 0x1234); Word8Vector.length (ByteBuf.toVector b) = 2 end`\n\n",
+     "page": "sig/BYTE_BUF.md#val-new"
+    },
+    {
+     "kind": "val",
+     "name": "newBounded",
+     "spec": "val newBounded : {initial : int, maxBytes : int} -> t",
+     "doc": "`newBounded {initial, maxBytes}` allocates a byte buffer capped at `maxBytes` bytes.\n\n**Raises** `Domain` if `maxBytes < 0`.\n\n",
+     "page": "sig/BYTE_BUF.md#val-newbounded"
+    },
+    {
+     "kind": "val",
+     "name": "length",
+     "spec": "val length : t -> int",
+     "doc": "`length b` returns the number of bytes currently written to `b`.\n\n",
+     "page": "sig/BYTE_BUF.md#val-length"
+    },
+    {
+     "kind": "val",
+     "name": "reserve",
+     "spec": "val reserve : t * int -> unit",
+     "doc": "`reserve (b, extra)` ensures space for at least `extra` additional bytes.\n\n**Raises** `CapacityExceeded` if `length b + extra` exceeds the cap.\n\n",
+     "page": "sig/BYTE_BUF.md#val-reserve"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : t * int -> Word8.word",
+     "doc": "`sub (b, i)` reads the byte at offset `i`.\n\n**Raises** `Subscript` if `i < 0` or `i >= length b`.\n\n",
+     "page": "sig/BYTE_BUF.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "update",
+     "spec": "val update : t * int * Word8.word -> unit",
+     "doc": "`update (b, i, w)` overwrites the byte at offset `i` with `w`.\n\n**Raises** `Subscript` if `i < 0` or `i >= length b`.\n\n",
+     "page": "sig/BYTE_BUF.md#val-update"
+    },
+    {
+     "kind": "val",
+     "name": "pushByte",
+     "spec": "val pushByte : t * Word8.word -> unit",
+     "doc": "`pushByte (b, w)` appends byte `w` to `b`.\n\n",
+     "page": "sig/BYTE_BUF.md#val-pushbyte"
+    },
+    {
+     "kind": "val",
+     "name": "pushIntByte",
+     "spec": "val pushIntByte : t * int -> unit",
+     "doc": "`pushIntByte (b, n)` appends the low 8 bits of `n` to `b`.\n\n",
+     "page": "sig/BYTE_BUF.md#val-pushintbyte"
+    },
+    {
+     "kind": "val",
+     "name": "pushU16BE",
+     "spec": "val pushU16BE : t * int -> unit",
+     "doc": "`pushU16BE (b, n)` appends low 16 bits of `n` in big-endian order.\n\n",
+     "page": "sig/BYTE_BUF.md#val-pushu16be"
+    },
+    {
+     "kind": "val",
+     "name": "pushU16LE",
+     "spec": "val pushU16LE : t * int -> unit",
+     "doc": "`pushU16LE (b, n)` appends low 16 bits of `n` in little-endian order.\n\n",
+     "page": "sig/BYTE_BUF.md#val-pushu16le"
+    },
+    {
+     "kind": "val",
+     "name": "pushU24BE",
+     "spec": "val pushU24BE : t * int -> unit",
+     "doc": "`pushU24BE (b, n)` appends low 24 bits of `n` in big-endian order.\n\n",
+     "page": "sig/BYTE_BUF.md#val-pushu24be"
+    },
+    {
+     "kind": "val",
+     "name": "pushU32BE",
+     "spec": "val pushU32BE : t * Word32.word -> unit",
+     "doc": "`pushU32BE (b, w)` appends 32-bit word `w` in big-endian order.\n\n",
+     "page": "sig/BYTE_BUF.md#val-pushu32be"
+    },
+    {
+     "kind": "val",
+     "name": "pushU32LE",
+     "spec": "val pushU32LE : t * Word32.word -> unit",
+     "doc": "`pushU32LE (b, w)` appends 32-bit word `w` in little-endian order.\n\n",
+     "page": "sig/BYTE_BUF.md#val-pushu32le"
+    },
+    {
+     "kind": "val",
+     "name": "pushU64BE",
+     "spec": "val pushU64BE : t * IntInf.int -> unit",
+     "doc": "`pushU64BE (b, n)` appends low 64 bits of `n` in big-endian order.\n\n",
+     "page": "sig/BYTE_BUF.md#val-pushu64be"
+    },
+    {
+     "kind": "val",
+     "name": "pushU64LE",
+     "spec": "val pushU64LE : t * IntInf.int -> unit",
+     "doc": "`pushU64LE (b, n)` appends low 64 bits of `n` in little-endian order.\n\n",
+     "page": "sig/BYTE_BUF.md#val-pushu64le"
+    },
+    {
+     "kind": "val",
+     "name": "pushU16",
+     "spec": "val pushU16 : Binary.order -> t * int -> unit",
+     "doc": "`pushU16 ord (b, n)` appends 16-bit integer in byte order `ord`.\n\n",
+     "page": "sig/BYTE_BUF.md#val-pushu16"
+    },
+    {
+     "kind": "val",
+     "name": "pushU32",
+     "spec": "val pushU32 : Binary.order -> t * Word32.word -> unit",
+     "doc": "`pushU32 ord (b, w)` appends 32-bit word in byte order `ord`.\n\n",
+     "page": "sig/BYTE_BUF.md#val-pushu32"
+    },
+    {
+     "kind": "val",
+     "name": "pushU64",
+     "spec": "val pushU64 : Binary.order -> t * IntInf.int -> unit",
+     "doc": "`pushU64 ord (b, n)` appends 64-bit integer in byte order `ord`.\n\n",
+     "page": "sig/BYTE_BUF.md#val-pushu64"
+    },
+    {
+     "kind": "val",
+     "name": "pushBytes",
+     "spec": "val pushBytes : t * Word8Vector.vector -> unit",
+     "doc": "`pushBytes (b, v)` appends all bytes of `v` to `b`.\n\n",
+     "page": "sig/BYTE_BUF.md#val-pushbytes"
+    },
+    {
+     "kind": "val",
+     "name": "pushSlice",
+     "spec": "val pushSlice : t * Word8VectorSlice.slice -> unit",
+     "doc": "`pushSlice (b, sl)` appends all bytes of slice `sl` to `b`.\n\n",
+     "page": "sig/BYTE_BUF.md#val-pushslice"
+    },
+    {
+     "kind": "val",
+     "name": "pushString",
+     "spec": "val pushString : t * string -> unit",
+     "doc": "`pushString (b, s)` appends the raw bytes of string `s` to `b`.\n\n",
+     "page": "sig/BYTE_BUF.md#val-pushstring"
+    },
+    {
+     "kind": "val",
+     "name": "pushZeros",
+     "spec": "val pushZeros : t * int -> unit",
+     "doc": "`pushZeros (b, n)` appends `n` zero bytes (`0wx00`) to `b`.\n\n",
+     "page": "sig/BYTE_BUF.md#val-pushzeros"
+    },
+    {
+     "kind": "val",
+     "name": "padAlign",
+     "spec": "val padAlign : t * int -> unit",
+     "doc": "`padAlign (b, align)` appends zero bytes until `length b mod align = 0`.\n\n**Raises** `Domain` if `align <= 0`.\n\n",
+     "page": "sig/BYTE_BUF.md#val-padalign"
+    },
+    {
+     "kind": "val",
+     "name": "setU16BE",
+     "spec": "val setU16BE : t * int * int -> unit",
+     "doc": "`setU16BE (b, i, n)` patches 2 bytes at offset `i` in big-endian order.\n\n",
+     "page": "sig/BYTE_BUF.md#val-setu16be"
+    },
+    {
+     "kind": "val",
+     "name": "setU16LE",
+     "spec": "val setU16LE : t * int * int -> unit",
+     "doc": "`setU16LE (b, i, n)` patches 2 bytes at offset `i` in little-endian order.\n\n",
+     "page": "sig/BYTE_BUF.md#val-setu16le"
+    },
+    {
+     "kind": "val",
+     "name": "setU32BE",
+     "spec": "val setU32BE : t * int * Word32.word -> unit",
+     "doc": "`setU32BE (b, i, w)` patches 4 bytes at offset `i` in big-endian order.\n\n",
+     "page": "sig/BYTE_BUF.md#val-setu32be"
+    },
+    {
+     "kind": "val",
+     "name": "setU32LE",
+     "spec": "val setU32LE : t * int * Word32.word -> unit",
+     "doc": "`setU32LE (b, i, w)` patches 4 bytes at offset `i` in little-endian order.\n\n",
+     "page": "sig/BYTE_BUF.md#val-setu32le"
+    },
+    {
+     "kind": "val",
+     "name": "copySelf",
+     "spec": "val copySelf : t * int * int -> unit",
+     "doc": "`copySelf (b, dist, len)` appends `len` bytes copied from `length b - dist` (supporting overlap for LZ77).\n\n**Raises** `Domain` if `dist <= 0`, `dist > length b`, or `len < 0`; `CapacityExceeded` on cap overflow.\n\n",
+     "page": "sig/BYTE_BUF.md#val-copyself"
+    },
+    {
+     "kind": "val",
+     "name": "clear",
+     "spec": "val clear : t -> unit",
+     "doc": "`clear b` resets `length b` to `0` while keeping backing capacity.\n\n",
+     "page": "sig/BYTE_BUF.md#val-clear"
+    },
+    {
+     "kind": "val",
+     "name": "toVector",
+     "spec": "val toVector : t -> Word8Vector.vector",
+     "doc": "`toVector b` snapshots bytes `0 .. length b - 1` into an immutable `Word8Vector.vector`.\n\n",
+     "page": "sig/BYTE_BUF.md#val-tovector"
+    }
+   ]
+  },
+  "HEX": {
+   "doc": "Fast hexadecimal byte and digit codecs (moved from `lib/digest` into `lib/binary`).\n\n",
+   "page": "sig/HEX.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "fromBytes",
+     "spec": "val fromBytes : string -> string",
+     "doc": "`fromBytes s` encodes raw byte string `s` as lower-case hexadecimal.\n\n**Example** `Hex.fromBytes \"\\001\\171\" = \"01ab\"`\n\n",
+     "page": "sig/HEX.md#val-frombytes"
+    },
+    {
+     "kind": "val",
+     "name": "fromBytesUpper",
+     "spec": "val fromBytesUpper : string -> string",
+     "doc": "`fromBytesUpper s` encodes raw byte string `s` as upper-case hexadecimal.\n\n**Example** `Hex.fromBytesUpper \"\\001\\171\" = \"01AB\"`\n\n",
+     "page": "sig/HEX.md#val-frombytesupper"
+    },
+    {
+     "kind": "val",
+     "name": "toBytes",
+     "spec": "val toBytes : string -> string option",
+     "doc": "`toBytes h` decodes even-length case-insensitive hexadecimal `h` to a byte string, or `NONE`.\n\n**Law** `Hex.toBytes (Hex.fromBytes s) = SOME s`\n\n**Example** `Hex.toBytes \"01AB\" = SOME \"\\001\\171\" andalso Hex.toBytes \"1\" = NONE`\n\n",
+     "page": "sig/HEX.md#val-tobytes"
+    },
+    {
+     "kind": "val",
+     "name": "encodeBytes",
+     "spec": "val encodeBytes : Word8Vector.vector -> string",
+     "doc": "`encodeBytes v` encodes `Word8Vector.vector` `v` as lower-case hexadecimal.\n\n",
+     "page": "sig/HEX.md#val-encodebytes"
+    },
+    {
+     "kind": "val",
+     "name": "encodeBytesUpper",
+     "spec": "val encodeBytesUpper : Word8Vector.vector -> string",
+     "doc": "`encodeBytesUpper v` encodes `Word8Vector.vector` `v` as upper-case hexadecimal.\n\n",
+     "page": "sig/HEX.md#val-encodebytesupper"
+    },
+    {
+     "kind": "val",
+     "name": "decodeBytes",
+     "spec": "val decodeBytes : string -> Word8Vector.vector option",
+     "doc": "`decodeBytes h` decodes even-length case-insensitive hexadecimal `h` into `Word8Vector.vector`, or `NONE`.\n\n",
+     "page": "sig/HEX.md#val-decodebytes"
+    },
+    {
+     "kind": "val",
+     "name": "digitVal",
+     "spec": "val digitVal : char -> int option",
+     "doc": "`digitVal c` returns `SOME n` (`0..15`) if `c` is an ASCII hex digit, or `NONE`.\n\n**Example** `Hex.digitVal #\"f\" = SOME 15 andalso Hex.digitVal #\"G\" = NONE`\n\n",
+     "page": "sig/HEX.md#val-digitval"
+    },
+    {
+     "kind": "val",
+     "name": "isDigit",
+     "spec": "val isDigit : char -> bool",
+     "doc": "`isDigit c` is `true` iff `c` is an ASCII hexadecimal digit (`0-9`, `a-f`, `A-F`).\n\n",
+     "page": "sig/HEX.md#val-isdigit"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Base64": "BASE64",
+  "Binary": "BINARY",
+  "BinaryFloat": "BINARY_FLOAT",
+  "ByteBuf": "BYTE_BUF",
+  "Hex": "HEX"
+ }
+}

@@ -7,36 +7,14 @@ struct
                   pools : string list, exclusive : bool, after : string list,
                   judge : Supervisor.result * {stdout : string, stderr : string} -> (string * string) option}
 
-  (* merge sort, by a strict order *)
-  fun sort less xs =
-    let
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge (x :: xs, y :: ys) = if less (y, x) then y :: merge (x :: xs, ys) else x :: merge (xs, y :: ys)
-      fun split (x :: y :: rest) = let val (a, b) = split rest in (x :: a, y :: b) end
-        | split xs = (xs, [])
-      fun go [] = []
-        | go [x] = [x]
-        | go xs = let val (a, b) = split xs in merge (go a, go b) end
-    in go xs end
-
   fun index names =
     let
-      val order = Vector.fromList (sort (fn (a, b) => Vector.sub (names, a) < Vector.sub (names, b))
-                                        (List.tabulate (Vector.length names, fn i => i)))
+      val order = Vector.fromList (ListSort.sort
+                                    (fn (a, b) => String.compare (Vector.sub (names, a), Vector.sub (names, b)))
+                                    (List.tabulate (Vector.length names, fn i => i)))
       fun find p =
-        let
-          fun go (lo, hi) =
-            if lo >= hi then NONE
-            else
-              let val mid = (lo + hi) div 2
-                  val i = Vector.sub (order, mid)
-              in case String.compare (p, Vector.sub (names, i)) of
-                   EQUAL => SOME i
-                 | LESS => go (lo, mid)
-                 | GREATER => go (mid + 1, hi)
-              end
-        in go (0, Vector.length order) end
+        Option.map (fn pos => Vector.sub (order, pos))
+          (BinarySearch.find (fn (i, key) => String.compare (Vector.sub (names, i), key)) (order, p))
     in find end
 
   fun lines file =

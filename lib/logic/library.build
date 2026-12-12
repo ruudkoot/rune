@@ -1,0 +1,55 @@
+(* Computational logic, universal algebra, term rewriting, unification theory,
+   automated theorem proving, and Buchberger Groebner bases
+   (docs/plans/lib/logic.md). *)
+requires collections binary unicode pretty random digest rational bdd end
+exports (structure Signature, signature SIGNATURE,
+         structure Term, signature TERM,
+         structure HoTerm, signature HO_TERM,
+         structure Mixfix, signature MIXFIX,
+         structure UniversalAlgebra, signature UNIVERSAL_ALGEBRA,
+         structure TermOrder, signature TERM_ORDER,
+         structure Unify, signature UNIFY,
+         structure Rewrite, signature REWRITE,
+         structure Completion, signature COMPLETION,
+         structure Sat, signature SAT,
+         structure Fol, signature FOL,
+         structure Modal, signature MODAL,
+         signature COEFF_FIELD, signature GROEBNER,
+         structure RatField, structure Gf2Field,
+         functor PrimeFieldFn, functor GroebnerFn,
+         structure RatGroebner, structure Gf2Groebner,
+         structure Theories, signature THEORIES,
+         structure ProofExport, signature PROOF_EXPORT)
+annotate "demand" in
+  signature_sig.sml
+  signature.sml
+  term_sig.sml
+  term.sml
+  logic_maps.sml
+  ho_term_sig.sml
+  ho_term.sml
+  mixfix_sig.sml
+  mixfix.sml
+  universal_algebra_sig.sml
+  universal_algebra.sml
+  term_order_sig.sml
+  term_order.sml
+  unify_sig.sml
+  unify.sml
+  rewrite_sig.sml
+  rewrite.sml
+  completion_sig.sml
+  completion.sml
+  sat_sig.sml
+  sat.sml
+  fol_sig.sml
+  fol.sml
+  modal_sig.sml
+  modal.sml
+  groebner_sig.sml
+  groebner.sml
+  theories_sig.sml
+  theories.sml
+  proof_export_sig.sml
+  proof_export.sml
+end

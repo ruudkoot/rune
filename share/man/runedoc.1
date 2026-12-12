@@ -6,7 +6,13 @@ runedoc \- generate the documentation of a Standard ML library
 .BI \-\-library " NAME"
 .BI \-\-out " DIR"
 .RB [ \-\-check ]
+.RB [ \-\-render ]
 .RI [ options ]
+.br
+.B runedoc
+.BI \-\-library " NAME"
+.BI \-\-artifacts\-program " FILE"
+.RB [ \-\-existing\-manifest " FILE" ]
 .br
 .B runedoc
 .BI \-\-library " NAME"
@@ -60,6 +66,8 @@ arguments. Paragraphs that begin with a reserved word
 .RB ( Raises: ,
 .BR Law: ,
 .BR Example: ,
+.BR Counterexample: ,
+.BR Figure: ,
 .BR Complexity: ,
 .BR "See also:" ,
 .BR Area: ,
@@ -270,6 +278,68 @@ or
 after it, and exits with a failure if a law does not hold. The same laws are
 elaborated whenever the documentation is made; a law that is no Standard ML,
 or has a variable no arbitrary draws, is an error at its comment.
+.TP
+.BI \-\-artifacts\-program " FILE"
+Check and elaborate all
+.B Figure:
+expressions of the library against
+.B Draw.scene
+(lazily loading
+.B lib/draw
+when needed), emit a single batched SML renderer program at
+.I FILE
+and companion
+.B .build
+file beside it, and stop. Writes nothing and exits 0 when the library declares
+no figures (or when all figures match
+.BR \-\-existing\-manifest ).
+.TP
+.BI \-\-artifacts\-dir " DIR"
+Read rendered figure artifacts
+.RI ( artifacts.tsv
+and
+.IR fig/*.svg )
+from
+.I DIR
+when generating or checking documentation. When omitted under
+.BR \-\-check ,
+artifacts are verified directly from
+.BR \-\-out .
+.TP
+.BI \-\-existing\-manifest " FILE"
+Reuse unchanged rendered artifacts from an existing
+.I artifacts.tsv
+manifest whose
+.BR ( id ", " kind ", " source_hash )
+and on-disk SVG bytes match.
+.TP
+.B \-\-render
+Compile and execute the library's batched figure renderer program via
+.BR rune (1)
+and
+.BR runevm (1)
+into a temporary directory before writing the documentation pages and SVG
+assets.
+.TP
+.BI \-\-rune " PATH"
+Path to the
+.B rune
+compiler executable used by
+.BR \-\-render
+(defaults to sibling
+.B rune
+or
+.BR PATH ).
+.TP
+.BI \-\-runevm " PATH"
+Path to the
+.B runevm
+executable used by
+.BR \-\-render
+(defaults to sibling
+.B runevm
+or
+.BR PATH ).
 .TP
 .B \-\-labels
 With

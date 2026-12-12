@@ -12,19 +12,6 @@ struct
   (* a priority above every chain, for the jobs that failed last time *)
   val failedBonus = 1.0e12
 
-  (* merge sort, by a strict order *)
-  fun sort less xs =
-    let
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge (x :: xs, y :: ys) = if less (y, x) then y :: merge (x :: xs, ys) else x :: merge (xs, y :: ys)
-      fun split (x :: y :: rest) = let val (a, b) = split rest in (x :: a, y :: b) end
-        | split xs = (xs, [])
-      fun go [] = []
-        | go [x] = [x]
-        | go xs = let val (a, b) = split xs in merge (go a, go b) end
-    in go xs end
-
   fun plan (jobs : job vector) : plan =
     let
       val n = Vector.length jobs
@@ -48,10 +35,10 @@ struct
              in Array.update (memo, i, l); l end)
         end
       val prio = Vector.tabulate (n, fn i => level i + (if #failedLast (Vector.sub (jobs, i)) then failedBonus else 0.0))
-      fun ahead (a, b) =
+      fun cmpAhead (a, b) =
         let val pa = Vector.sub (prio, a) and pb = Vector.sub (prio, b)
-        in pa > pb orelse (Real.== (pa, pb) andalso a < b) end
-      val order = sort ahead (List.tabulate (n, fn i => i))
+        in if pa > pb then LESS else if pb > pa then GREATER else Int.compare (a, b) end
+      val order = ListSort.sort cmpAhead (List.tabulate (n, fn i => i))
       val rank = Array.array (n, 0)
       val _ = List.foldl (fn (i, k) => (Array.update (rank, i, k); k + 1)) 0 order
     in
@@ -73,7 +60,7 @@ struct
       val n = Vector.length jobs
       val missing = Array.tabulate (n, fn i => length (#deps (Vector.sub (jobs, i))))
       val status = Array.tabulate (n, fn i => if Array.sub (missing, i) = 0 then Ready else Blocked)
-      val ready = sort (fn (a, b) => Vector.sub (rank, a) < Vector.sub (rank, b))
+      val ready = ListSort.sort (fn (a, b) => Int.compare (Vector.sub (rank, a), Vector.sub (rank, b)))
                        (List.filter (fn i => Array.sub (status, i) = Ready) (List.tabulate (n, fn i => i)))
     in
       {plan = p, status = status, missing = missing, ready = ref ready, cpus = ref 0, memory = ref 0,

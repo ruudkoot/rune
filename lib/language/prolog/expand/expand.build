@@ -1,0 +1,13 @@
+(* Source-to-source expanders for Prolog: ISO/IEC TS 13211-3:2025 DCGs,
+   CHR refined operational semantics (omega_r), and SLG tabling wrappers
+   (the prolog roadmap's M13, M20, and M24-M26). It is written on the Basis
+   Library and syntax.build alone, and is used by
+   lib/language/prolog/library.build. *)
+files
+  dcg_sig.sml
+  dcg.sml
+  chr_sig.sml
+  chr.sml
+  table_expand_sig.sml
+  table_expand.sml
+end

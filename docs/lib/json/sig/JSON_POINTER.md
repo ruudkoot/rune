@@ -1,0 +1,196 @@
+# signature JSON_POINTER
+
+[JSON](../README.md) &rsaquo; Data formats &rsaquo; **JSON_POINTER**
+
+|  |  |
+| --- | --- |
+| Status | required |
+| Implementations | 1 |
+| Documentation | 17 of 17 entries documented |
+| Tests | not listed |
+| Source | [lib/json/json\_pointer\_sig.sml](../../../../lib/json/json_pointer_sig.sml) |
+
+## Synopsis
+
+```sml
+signature JSON_POINTER
+structure JsonPointer :> JSON_POINTER
+```
+
+| Implementation |  | Source |
+| --- | --- | --- |
+| [`JsonPointer`](../str/JsonPointer.md) |  | [lib/json/json\_pointer.sml](../../../../lib/json/json_pointer.sml) |
+
+RFC 6901 JSON Pointer parsing, URI fragment encoding, lookup, and pure
+functional updates over [`Json.value`](../sig/JSON.md#type-value).
+
+## Interface
+
+<pre>
+signature JSON_POINTER =
+sig
+  eqtype <a href="#type-pointer">pointer</a>
+  val <a href="#val-root">root</a> : pointer
+  val <a href="#val-fromtokens">fromTokens</a> : string list -&gt; pointer
+  val <a href="#val-tokens">tokens</a> : pointer -&gt; string list
+  val <a href="#val-child">child</a> : pointer * string -&gt; pointer
+  val <a href="#val-index">index</a> : pointer * int -&gt; pointer
+  val <a href="#val-append">append</a> : pointer -&gt; pointer
+  val <a href="#val-concat">concat</a> : pointer * pointer -&gt; pointer
+  val <a href="#val-isproperprefix">isProperPrefix</a> : pointer * pointer -&gt; bool
+  val <a href="#val-parse">parse</a> : string -&gt; pointer
+  val <a href="#val-tostring">toString</a> : pointer -&gt; string
+  val <a href="#val-parseurifragment">parseUriFragment</a> : string -&gt; pointer
+  val <a href="#val-tourifragment">toUriFragment</a> : pointer -&gt; string
+  val <a href="#val-get">get</a> : pointer * Json.value -&gt; Json.value option
+  val <a href="#val-exists">exists</a> : pointer * Json.value -&gt; bool
+  val <a href="#val-set">set</a> : pointer * Json.value * Json.value -&gt; Json.value
+  val <a href="#val-remove">remove</a> : pointer * Json.value -&gt; Json.value
+end
+</pre>
+
+### <a name="type-pointer"></a>`pointer`
+
+```sml
+eqtype pointer
+```
+
+A compiled RFC 6901 JSON Pointer (pure `eqtype`).
+
+### <a name="val-root"></a>`root`
+
+```sml
+val root : pointer
+```
+
+The root pointer `""`.
+
+### <a name="val-fromtokens"></a>`fromTokens`
+
+```sml
+val fromTokens : string list -> pointer
+```
+
+`fromTokens ts` builds a pointer from unescaped reference tokens `ts`.
+
+### <a name="val-tokens"></a>`tokens`
+
+```sml
+val tokens : pointer -> string list
+```
+
+`tokens p` returns the unescaped reference tokens of `p`.
+
+### <a name="val-child"></a>`child`
+
+```sml
+val child : pointer * string -> pointer
+```
+
+`child (p, k)` appends object member token `k` to `p`.
+
+### <a name="val-index"></a>`index`
+
+```sml
+val index : pointer * int -> pointer
+```
+
+`index (p, i)` appends non-negative array index `i` to `p`.
+
+**Raises** [`JsonPos.JsonError`](../sig/JSON_POS.md#exn-jsonerror) (`Pointer`) if `i < 0`.
+
+### <a name="val-append"></a>`append`
+
+```sml
+val append : pointer -> pointer
+```
+
+`append p` appends the RFC 6901 `"-"` end-of-array token to `p`.
+
+### <a name="val-concat"></a>`concat`
+
+```sml
+val concat : pointer * pointer -> pointer
+```
+
+`concat (p1, p2)` concatenates `p1` followed by `p2`.
+
+### <a name="val-isproperprefix"></a>`isProperPrefix`
+
+```sml
+val isProperPrefix : pointer * pointer -> bool
+```
+
+`isProperPrefix (a, b)` is `true` iff `a` is a strict ancestor of `b`.
+
+### <a name="val-parse"></a>`parse`
+
+```sml
+val parse : string -> pointer
+```
+
+`parse s` parses an RFC 6901 JSON Pointer (`""`, `"/a/b/0"`, `"/a~1b/c~0d"`).
+
+**Raises** [`JsonPos.JsonError`](../sig/JSON_POS.md#exn-jsonerror) (`Pointer`) on missing leading `/` or invalid `~` escape.
+
+**Example** `JsonPointer.toString (JsonPointer.parse "/a~1b/0") = "/a~1b/0"`
+
+### <a name="val-tostring"></a>`toString`
+
+```sml
+val toString : pointer -> string
+```
+
+`toString p` renders `p` in RFC 6901 syntax (`~` \-\> `~0`, `/` \-\> `~1`).
+
+### <a name="val-parseurifragment"></a>`parseUriFragment`
+
+```sml
+val parseUriFragment : string -> pointer
+```
+
+`parseUriFragment s` parses an RFC 6901 section 6 URI fragment (`"#"`, `"#/a%20b/0"`).
+
+### <a name="val-tourifragment"></a>`toUriFragment`
+
+```sml
+val toUriFragment : pointer -> string
+```
+
+`toUriFragment p` renders `p` as an RFC 6901 section 6 URI fragment.
+
+### <a name="val-get"></a>`get`
+
+```sml
+val get : pointer * Json.value -> Json.value option
+```
+
+`get (p, v)` resolves `p` against `v`, enforcing RFC 6901 no-leading-zero array indices.
+
+### <a name="val-exists"></a>`exists`
+
+```sml
+val exists : pointer * Json.value -> bool
+```
+
+`exists (p, v)` is `true` iff `p` resolves to a value in `v`.
+
+### <a name="val-set"></a>`set`
+
+```sml
+val set : pointer * Json.value * Json.value -> Json.value
+```
+
+`set (p, newVal, doc)` inserts or replaces `newVal` at `p` in `doc`.
+
+### <a name="val-remove"></a>`remove`
+
+```sml
+val remove : pointer * Json.value -> Json.value
+```
+
+`remove (p, doc)` removes the value at `p` from `doc`.
+
+---
+
+<sub>Generated by runedoc from lib/json/json\_pointer\_sig.sml; do not edit.</sub>

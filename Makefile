@@ -117,10 +117,11 @@ RUNEOPT ?= bin/runeopt
 # prints them again after an edit of a build file, which scripts/gen-version.sh
 # refuses to build past. Each list is without build/config.sml, which each
 # program loads first, and the program's entry point, which is each system's own.
-PLANS    := rune.plan runedoc.plan runeopt.plan runeisa.plan runeffi.plan
-# the plans of the programs Rune alone builds, which no host reads: rhc's,
-# over which scripts/gen-version.sh --config works out its identity
-RUNE_ONLY_PLANS := rhc.plan
+PLANS    := rune.plan runeopt.plan runeisa.plan runeffi.plan
+# the plans of the programs Rune alone builds, which no host reads: runedoc,
+# rhc, rprolog and rscheme (over which scripts/gen-version.sh --config works
+# out their identities)
+RUNE_ONLY_PLANS := runedoc.plan rhc.plan rprolog.plan rscheme.plan
 plan-sources = $(filter-out build/config.sml src/main/%,$(shell sh scripts/plan-files.sh $(1)))
 SOURCES  := $(call plan-sources,rune.plan)
 GEN_SML  := lib/compiler/backend/opcodes.sml lib/compiler/backend/prims.sml lib/compiler/backend/regcodes.sml
@@ -130,7 +131,9 @@ SOURCES_OPT := $(call plan-sources,runeopt.plan)
 SOURCES_ISA := $(call plan-sources,runeisa.plan)
 SOURCES_FFI := $(call plan-sources,runeffi.plan)
 SOURCES_RHC := $(call plan-sources,rhc.plan)
-BUILDFILES := build/rune.mlb build/rune.cm build/polyml-build.sml build/rune-mlkit.mlb build/runedoc.mlb build/runedoc.cm build/runedoc-polyml-build.sml build/runedoc-mlkit.mlb build/runeopt.mlb build/runeopt.cm build/runeopt-polyml-build.sml build/runeopt-mlkit.mlb build/runeisa.mlb build/runeisa.cm build/runeisa-polyml-build.sml build/runeisa-mlkit.mlb build/runeffi.mlb build/runeffi.cm build/runeffi-polyml-build.sml build/runeffi-mlkit.mlb
+SOURCES_RPROLOG := $(call plan-sources,rprolog.plan)
+SOURCES_RSCHEME := $(call plan-sources,rscheme.plan)
+BUILDFILES := build/rune.mlb build/rune.cm build/polyml-build.sml build/rune-mlkit.mlb build/runeopt.mlb build/runeopt.cm build/runeopt-polyml-build.sml build/runeopt-mlkit.mlb build/runeisa.mlb build/runeisa.cm build/runeisa-polyml-build.sml build/runeisa-mlkit.mlb build/runeffi.mlb build/runeffi.cm build/runeffi-polyml-build.sml build/runeffi-mlkit.mlb
 VERSIONGEN := build/config.sml runtime/version.h lib/compiler/config.sml
 BUILDGEN := $(BUILDFILES) $(VERSIONGEN)
 
@@ -188,8 +191,16 @@ AR      ?= ar
 # this tree's runevm and its GMP configuration are not required. Poly/ML and
 # MLton produce a native executable. A BOOTHOST outside those three still
 # builds the tool with that order.
-BUILDER_LIB_SRCS := lib/unicode/utf8_sig.sml lib/unicode/utf8.sml lib/json/json_sig.sml lib/json/json.sml \
-                    lib/digest/digest_sig.sml lib/digest/sha256.sml lib/digest/hex_sig.sml lib/digest/hex.sml
+BUILDER_LIB_SRCS := lib/collections/char_buf_sig.sml lib/collections/char_buf.sml \
+                    lib/collections/list_sort_sig.sml lib/collections/list_sort.sml \
+                    lib/unicode/utf8_sig.sml lib/unicode/utf8.sml lib/unicode/ascii_sig.sml lib/unicode/ascii.sml \
+                    lib/unicode/width_data.sml lib/unicode/display_width_sig.sml lib/unicode/display_width.sml \
+                    lib/unicode/code_point_data.sml lib/unicode/code_point_sig.sml lib/unicode/code_point.sml \
+                    lib/pretty/pretty_sig.sml lib/pretty/pretty.sml \
+                    lib/json/json_pos_sig.sml lib/json/json_pos.sml lib/json/json_config_sig.sml lib/json/json_config.sml \
+                    lib/json/json_util.sml lib/json/json_lexer.sml lib/json/json_stream_sig.sml lib/json/json_stream.sml \
+                    lib/json/json_sig.sml lib/json/json.sml \
+                    lib/digest/digest_sig.sml lib/digest/sha256.sml lib/binary/hex_sig.sml lib/binary/hex.sml
 BUILDER_MODEL_SRCS := tools/builder/common.sml tools/builder/options.sml tools/builder/runtime-inputs.sml \
                     tools/builder/gmp-config.sml tools/builder/runtime-record.sml tools/builder/cross-vm.sml \
                     tools/builder/formats.sml tools/builder/archive.sml tools/builder/dist.sml tools/builder/vscode.sml \
@@ -292,7 +303,7 @@ RUNE_HEAP ?= 67108864
 # bin/rune-repl (docs/repl.md), with ARGS
 RUNE_I = [ "$$1" = -i ] && shift && exec "$$d/rune-repl" "$$@"\n
 
-.PHONY: check-docs-generated test-mutants test-compiler-mutants test-cache-mutants test-rhc-mutants test-cache-random isa check-isa codecs check-codecs test-ir check-levels check-units test-incremental test-layers test-deps test-dynamic test-build test-install test-dist check-reproducible test-serve basis-cache repl test-repl test-terminal test-diagnostics test-repl-protocol kernel test-kernel dap test-dap test-register test-register-jit test-register-asan vm-census test-census test-gc heapsim check-heapsim check-gcsim check-layouts gcbench check-gcbench templates check-templates mlkit windows test-windows portability test-portability docs test-doc test-lib test-lib-hosts test-laws runeopt runeopt-host-builds test-opt test-native test-native-stress test-native-asan all mlton smlnj-legacy smlnj32 smlnj-dev polyml host-builds runedoc runedoc-host-builds vm vm-asan gen test test-all check-cross check-positions check-docs boot bootstrap check check-tools quick check-units-steps test-steps test-heap-steps test-native-steps test-register-jit-steps clean doctor envcheck test-basis perf-check test-stress hosts matrix-quick matrix perf install uninstall dist test-int64 test-laws-hosts
+.PHONY: check-docs-generated test-mutants test-compiler-mutants test-cache-mutants test-rhc-mutants test-cache-random isa check-isa codecs check-codecs test-ir check-levels check-units test-incremental test-layers test-deps test-dynamic test-build test-install test-dist check-reproducible test-serve basis-cache repl test-repl test-terminal test-diagnostics test-repl-protocol kernel test-kernel dap test-dap test-register test-register-jit test-register-asan vm-census test-census test-gc heapsim check-heapsim check-gcsim check-layouts gcbench check-gcbench templates check-templates mlkit windows test-windows portability test-portability docs test-doc test-lib test-lib-hosts test-laws runeopt runeopt-host-builds test-opt test-native test-native-stress test-native-asan all mlton smlnj-legacy smlnj32 smlnj-dev polyml host-builds runedoc vm vm-asan gen test test-all check-cross check-positions check-docs boot bootstrap check check-tools quick check-units-steps test-steps test-heap-steps test-native-steps test-register-jit-steps clean doctor envcheck test-basis perf-check test-stress hosts matrix-quick matrix perf install uninstall dist test-int64 test-laws-hosts
 
 all: vm boot runedoc runeopt runeffi basis-cache
 
@@ -300,8 +311,9 @@ all: vm boot runedoc runeopt runeffi basis-cache
 # file: every compile derives it from the library's build file and its
 # sources, and keeps it in its store (LibraryIndex; docs/build.md).
 # the libraries of docs/plans/repl.md (The libraries)
-REPL_LIBS := unicode json terminal digest jsonrpc dap pretty markdown zmtp jupyter lsp
+REPL_LIBS := collections binary unicode encoding idna uri entities json yaml toml ini asn1 sgml terminal digest jsonrpc dap pretty markdown xml regex xlink xinclude xdm xpath xsd xquery xslt xproc compress color geom2d geom3d math css icc exif image png jpeg tiff opentype font draw svg pdf calendar plot finance logic realinf sqlite zmtp jupyter lsp
 DOC_LIBS := $(REPL_LIBS) compiler
+ARTIFACT_LIBS := plot
 
 # The migrator of build files (docs/build.md, Migrating a tree): a friend of
 # the compiler's library, whose readers of build files and sources it uses.
@@ -362,7 +374,7 @@ test-lsp-bench: bin/rune-lsp-bench bin/rune-lsp-bench-tests.rbc bin/rune
 	bin/runevm bin/rune-lsp-bench-tests.rbc
 
 bin/rune-lsp-protocol.rbc: $(RUNE) tools/lsp/protocol-gen.sml FORCE
-	$(RUNE) --library json --library digest tools/lsp/protocol-gen.sml -o $@
+	$(RUNE) --library json --library binary --library digest tools/lsp/protocol-gen.sml -o $@
 bin/rune-lsp-protocol: bin/rune-lsp-protocol.rbc bin/runevm Makefile
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runevm" "$$d/rune-lsp-protocol.rbc" "$$@"\n' > $@
 	chmod +x $@
@@ -446,7 +458,7 @@ test-lsp-workspace: bin/rune-lsp-workspace-tests.rbc bin/rune-lsp-controller-tes
 	bin/runevm --jit=all bin/rune-lsp-controller-tests.rbc
 # runelsp's own files, less its entry point
 bin/rune-lsp-service-tests.rbc: $(RUNE) runelsp.build tests/lsp/service-tests.sml FORCE
-	$(RUNE) --library test/unit --library compiler --library lsp --library digest --library json --library jsonrpc --library unicode \
+	$(RUNE) --library test/unit --library compiler --library lsp --library binary --library digest --library json --library jsonrpc --library unicode \
 	  $$($(RUNE) --plan runelsp.build | awk '$$1 == "program" { p = 1 } p && $$1 == "unit" && $$3 !~ /^src\/main\// { print $$3 }') \
 	  tests/lsp/service-tests.sml -o $@
 .PHONY: test-lsp-service
@@ -721,7 +733,7 @@ polyml: bin/rune-polyml
 
 mlkit: bin/rune-mlkit
 
-host-builds: mlton smlnj-legacy smlnj32 smlnj-dev polyml mlkit runedoc-host-builds runeopt-host-builds
+host-builds: mlton smlnj-legacy smlnj32 smlnj-dev polyml mlkit runeopt-host-builds
 
 bin/rune-mlton.bin: $(BUILDGEN) $(SOURCES) $(GEN_SML) src/main/mlton-main.sml | build/.doctor-mlton
 	@mkdir -p bin
@@ -832,6 +844,95 @@ bin/rhc: bin/rhc.rbc bin/rhc.layer bin/runevm Makefile
 	chmod +x $@
 check-tools: bin/rhc
 
+# ---------------------------------------------------------------- rprolog
+# rprolog, the ISO Prolog + SWI-Prolog extensions compiler of the prolog roadmap
+# (docs/plans/language/prolog.md), which Rune alone builds (D17).
+.PHONY: rprolog test-rprolog
+rprolog: bin/rprolog
+test-rprolog: bin/rprolog vm bin/rune-test
+	$(RUNE_TEST) --tier test-rprolog
+src/rprolog/config.sml: FORCE | $(VERSIONGEN)
+	@sh scripts/gen-version.sh --config rprolog.plan $@
+bin/rprolog.rbc: $(RUNE) rprolog.build $(SOURCES_RPROLOG) src/main/rprolog-main.sml
+	@mkdir -p bin
+	$(RUNE) --build rprolog.build -o $@
+RPROLOG_SUPPORT_SRCS := $(wildcard lib/collections/*.sml lib/binary/*.sml lib/digest/*.sml lib/rational/*.sml lib/bdd/*.sml lib/simplex/*.sml lib/fd/*.sml lib/language/prolog/syntax/*.sml lib/language/prolog/wam/*.sml lib/language/prolog/runtime/*.sml)
+bin/rprolog.support.layer/.done: $(RUNE) $(RPROLOG_SUPPORT_SRCS) lib/language/prolog/library.build
+	@mkdir -p bin/rprolog.support.layer/registers bin/rprolog.support.layer/stack build/rprolog-support
+	$(RUNE) --units --cache-dir lib/cache --emit-units bin/rprolog.support.layer/registers --library language/prolog lib/language/prolog/runtime/support_entry.sml -o build/rprolog-support/support.reg.rbc
+	$(RUNE) --units --target=stack --cache-dir lib/cache --emit-units bin/rprolog.support.layer/stack --library language/prolog lib/language/prolog/runtime/support_entry.sml -o build/rprolog-support/support.stack.rbc
+	touch $@
+RPROLOG_SHARE := $(shell find share/rprolog \( -name '.*' -o -name __pycache__ \) -prune -o -type f -print 2>/dev/null)
+bin/rprolog.layer: bin/rprolog.rbc bin/rprolog.support.layer/.done bin/runevm $(RPROLOG_SHARE)
+	@mkdir -p build/rprolog-layer
+	printf ':- initialization(true).\n' > build/rprolog-layer/iso_warm.pl
+	printf ':- use_module(library(lists)).\n:- use_module(library(coroutining)).\n:- use_module(library(chr)).\n:- use_module(library(clpb)).\n:- use_module(library(clpfd)).\n:- use_module(library(tabling)).\n:- initialization(true).\n' > build/rprolog-layer/swi_warm.pl
+	RUNE_LINT=2 bin/runevm --heap-limit 536870912 bin/rprolog.rbc --share "$(CURDIR)/bin/../share/rprolog" --support "$(CURDIR)/bin/rprolog.support.layer" --store $@ --strict-iso --check-only build/rprolog-layer/iso_warm.pl < /dev/null
+	RUNE_LINT=2 bin/runevm --heap-limit 536870912 bin/rprolog.rbc --share "$(CURDIR)/bin/../share/rprolog" --support "$(CURDIR)/bin/rprolog.support.layer" --store $@ --extensions=swi --check-only build/rprolog-layer/swi_warm.pl < /dev/null
+	bin/runevm --heap-limit 536870912 bin/rprolog.rbc --prune-store $@
+	touch $@
+bin/rprolog: bin/rprolog.rbc bin/rprolog.support.layer/.done bin/rprolog.layer bin/runevm Makefile
+	printf '#!/bin/sh\nd=$$(cd "$$(dirname "$$0")" && pwd -P)\nif [ -d "$$d/rprolog.layer" ] && [ -d "$$d/rprolog.support.layer" ]; then exec "$$d/runevm" "$$d/rprolog.rbc" --share "$$d/../share/rprolog" --support "$$d/rprolog.support.layer" --snapshot "$$d/rprolog.layer" "$$@"; fi\nexec "$$d/runevm" "$$d/rprolog.rbc" --share "$$d/../share/rprolog" --support "$$d/rprolog.support.layer" "$$@"\n' > $@
+	chmod +x $@
+check-tools: bin/rprolog
+
+# ---------------------------------------------------------------- rscheme
+# rscheme, the multi-standard Scheme compiler and interpreter
+# (docs/plans/language/scheme.md), which Rune alone builds (D17).
+.PHONY: rscheme test-rscheme
+rscheme: bin/rscheme
+test-rscheme: bin/rscheme vm bin/rune-test
+	$(RUNE_TEST) --tier test-rscheme
+src/rscheme/config.sml: FORCE | $(VERSIONGEN)
+	@sh scripts/gen-version.sh --config rscheme.plan $@
+bin/rscheme.rbc: $(RUNE) rscheme.build $(SOURCES_RSCHEME) src/main/rscheme-main.sml
+	@mkdir -p bin
+	$(RUNE) --build rscheme.build -o $@
+RSCHEME_SUPPORT_SRCS := $(filter-out lib/language/scheme/runtime/scm_eval_bridge.sml lib/language/scheme/runtime/eval_entry.sml,$(wildcard lib/collections/*.sml lib/binary/*.sml lib/unicode/*.sml lib/digest/*.sml lib/rational/*.sml lib/math/*.sml lib/random/*.sml lib/language/scheme/runtime/*.sml))
+bin/rscheme.support.layer/.done: $(RUNE) $(RSCHEME_SUPPORT_SRCS) lib/language/scheme/runtime/runtime.build lib/language/scheme/runtime/support_layer.build
+	@mkdir -p bin/rscheme.support.layer/registers bin/rscheme.support.layer/stack build/rscheme-support
+	$(RUNE) --units --cache-dir lib/cache --emit-units bin/rscheme.support.layer/registers --build lib/language/scheme/runtime/support_layer.build -o build/rscheme-support/support.reg.rbc
+	$(RUNE) --units --target=stack --cache-dir lib/cache --emit-units bin/rscheme.support.layer/stack --build lib/language/scheme/runtime/support_layer.build -o build/rscheme-support/support.stack.rbc
+	touch $@
+RSCHEME_EVAL_SRCS := $(RSCHEME_SUPPORT_SRCS) $(wildcard lib/language/scheme/syntax/*.sml lib/language/scheme/core/*.sml lib/language/scheme/expand/*.sml) lib/language/scheme/runtime/scm_eval_bridge.sml lib/language/scheme/runtime/eval_entry.sml
+bin/rscheme.eval.layer/.done: $(RUNE) bin/rscheme.support.layer/.done $(RSCHEME_EVAL_SRCS) lib/language/scheme/runtime/runtime.build lib/language/scheme/syntax/syntax.build lib/language/scheme/core/core.build lib/language/scheme/expand/expand.build lib/language/scheme/runtime/eval_runtime.build
+	@rm -rf build/rscheme-eval/stage bin/rscheme.eval.layer
+	@mkdir -p build/rscheme-eval/stage/registers build/rscheme-eval/stage/stack bin/rscheme.eval.layer/registers bin/rscheme.eval.layer/stack
+	$(RUNE) --units --cache-dir lib/cache --emit-units build/rscheme-eval/stage/registers --build lib/language/scheme/runtime/eval_runtime.build -o build/rscheme-eval/eval.reg.rbc
+	$(RUNE) --units --target=stack --cache-dir lib/cache --emit-units build/rscheme-eval/stage/stack --build lib/language/scheme/runtime/eval_runtime.build -o build/rscheme-eval/eval.stack.rbc
+	@for tgt in registers stack; do \
+	  python3 -c 'import os, shutil, struct, sys; \
+	    sup_dir, stg_dir, out_dir = sys.argv[1:4]; \
+	    read_id = lambda p: (lambda d: d[20:20+struct.unpack("<I", d[16:20])[0]].decode("utf-8"))(open(p, "rb").read()); \
+	    resolve = lambda d, l: l if os.path.exists(l) else (os.path.join(d, l) if os.path.exists(os.path.join(d, l)) else os.path.join(d, os.path.basename(l))); \
+	    sup_ids = {read_id(resolve(sup_dir, l.strip())) for l in open(os.path.join(sup_dir, "units")) if l.strip()}; \
+	    kept = []; \
+	    [ (kept.append(os.path.basename(p)), shutil.copy2(p, os.path.join(out_dir, os.path.basename(p)))) for p in (resolve(stg_dir, l.strip()) for l in open(os.path.join(stg_dir, "units")) if l.strip()) if read_id(p) not in sup_ids ]; \
+	    open(os.path.join(out_dir, "units"), "w").write("".join(k + "\n" for k in kept)); \
+	    assert len(kept) > 0, "empty eval delta layer"' \
+	    "bin/rscheme.support.layer/$$tgt" "build/rscheme-eval/stage/$$tgt" "bin/rscheme.eval.layer/$$tgt"; \
+	done
+	touch $@
+RSCHEME_SHARE := $(shell find share/rscheme \( -name '.*' -o -name __pycache__ \) -prune -o -type f -print 2>/dev/null)
+bin/rscheme.layer/.done: bin/rscheme.rbc bin/rscheme.support.layer/.done bin/rscheme.eval.layer/.done bin/runevm $(RSCHEME_SHARE)
+	@mkdir -p bin/rscheme.layer build/rscheme-layer
+	printf '(import (scheme base) (scheme case-lambda) (scheme char) (scheme complex) (scheme cxr) (scheme eval) (scheme file) (scheme inexact) (scheme lazy) (scheme load) (scheme process-context) (scheme r5rs) (scheme read) (scheme repl) (scheme time) (scheme write))\n0\n' > build/rscheme-layer/r7rs_warm.scm
+	printf '#!r6rs\n(import (rnrs (6)) (rnrs eval (6)) (rnrs mutable-pairs (6)) (rnrs mutable-strings (6)) (rnrs r5rs (6)) (rnrs syntax-case (6)))\n0\n' > build/rscheme-layer/r6rs_warm.scm
+	printf '(import (scheme base) (srfi 1) (srfi 2) (srfi 6) (srfi 8) (srfi 9) (srfi 11) (prefix (srfi 13) s13:) (prefix (srfi 14) s14:) (srfi 16) (srfi 26) (srfi 27) (prefix (srfi 28) s28:) (srfi 39) (prefix (srfi 48) s48:) (srfi 69) (srfi 95) (srfi 111) (srfi 151))\n0\n' > build/rscheme-layer/srfi_r7rs_warm.scm
+	printf '#!r6rs\n(import (rnrs base (6)) (prefix (srfi 1) s1:) (srfi 2) (srfi 6) (srfi 8) (srfi 9) (srfi 11) (prefix (srfi 13) s13:) (prefix (srfi 14) s14:) (srfi 16) (srfi 26) (srfi 27) (prefix (srfi 28) s28:) (srfi 39) (prefix (srfi 48) s48:) (srfi 69) (srfi 95) (srfi 111) (srfi 151))\n0\n' > build/rscheme-layer/srfi_r6rs_warm.scm
+	RUNE_LINT=2 bin/runevm --heap-limit 536870912 bin/rscheme.rbc --share "$(CURDIR)/share/rscheme" --support "$(CURDIR)/bin/rscheme.support.layer" --eval-support "$(CURDIR)/bin/rscheme.eval.layer" --store bin/rscheme.layer --language=r7rs-small --check-only build/rscheme-layer/r7rs_warm.scm
+	RUNE_LINT=2 bin/runevm --heap-limit 536870912 bin/rscheme.rbc --share "$(CURDIR)/share/rscheme" --support "$(CURDIR)/bin/rscheme.support.layer" --eval-support "$(CURDIR)/bin/rscheme.eval.layer" --store bin/rscheme.layer --language=r6rs --phasing=explicit --check-only build/rscheme-layer/r6rs_warm.scm
+	RUNE_LINT=2 bin/runevm --heap-limit 536870912 bin/rscheme.rbc --share "$(CURDIR)/share/rscheme" --support "$(CURDIR)/bin/rscheme.support.layer" --eval-support "$(CURDIR)/bin/rscheme.eval.layer" --store bin/rscheme.layer --language=r6rs --phasing=implicit --check-only build/rscheme-layer/r6rs_warm.scm
+	RUNE_LINT=2 bin/runevm --heap-limit 536870912 bin/rscheme.rbc --share "$(CURDIR)/share/rscheme" --support "$(CURDIR)/bin/rscheme.support.layer" --eval-support "$(CURDIR)/bin/rscheme.eval.layer" --store bin/rscheme.layer --language=r7rs-small --ext=srfi --check-only build/rscheme-layer/srfi_r7rs_warm.scm
+	RUNE_LINT=2 bin/runevm --heap-limit 536870912 bin/rscheme.rbc --share "$(CURDIR)/share/rscheme" --support "$(CURDIR)/bin/rscheme.support.layer" --eval-support "$(CURDIR)/bin/rscheme.eval.layer" --store bin/rscheme.layer --language=r6rs --phasing=explicit --ext=srfi --check-only build/rscheme-layer/srfi_r6rs_warm.scm
+	RUNE_LINT=2 bin/runevm --heap-limit 536870912 bin/rscheme.rbc --share "$(CURDIR)/share/rscheme" --support "$(CURDIR)/bin/rscheme.support.layer" --eval-support "$(CURDIR)/bin/rscheme.eval.layer" --store bin/rscheme.layer --language=r6rs --phasing=implicit --ext=srfi --check-only build/rscheme-layer/srfi_r6rs_warm.scm
+	bin/runevm --heap-limit 536870912 bin/rscheme.rbc --prune-store bin/rscheme.layer
+	touch $@
+bin/rscheme: bin/rscheme.rbc bin/rscheme.support.layer/.done bin/rscheme.eval.layer/.done bin/rscheme.layer/.done bin/runevm Makefile
+	printf '#!/bin/sh\nd=$$(cd "$$(dirname "$$0")" && pwd -P)\nset -- --share "$$d/../share/rscheme" --support "$$d/rscheme.support.layer" --eval-support "$$d/rscheme.eval.layer" "$$@"\nif [ -d "$$d/rscheme.layer" ]; then set -- --snapshot "$$d/rscheme.layer" "$$@"; fi\nexec "$$d/runevm" "$$d/rscheme.rbc" "$$@"\n' > $@
+	chmod +x $@
+check-tools: bin/rscheme
+
 # ---------------------------------------------------------------- runeffi
 # Runeffi is an SML program. Header processing is an explicit command and
 # never an action executed from the .build language.
@@ -886,7 +987,7 @@ FFI_PERF_SAMPLES ?= 5
 FFI_PERF_MODE ?= off
 FFI_PERF_SRCS := tests/runner/sh.sml tests/runner/children.sml tests/ffi/performance-model.sml tests/ffi/performance-check.sml
 bin/rune-ffi-performance.rbc: $(RUNE) $(FFI_PERF_SRCS) FORCE
-	$(RUNE) --library test/runner --library json --library digest $(FFI_PERF_SRCS) -o $@
+	$(RUNE) --library test/runner --library json --library binary --library digest $(FFI_PERF_SRCS) -o $@
 bin/rune-ffi-performance: bin/rune-ffi-performance.rbc bin/runevm Makefile
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runevm" "$$d/rune-ffi-performance.rbc" "$$@"\n' > $@
 	chmod +x $@
@@ -899,62 +1000,13 @@ test-ffi-performance-model: $(RUNE) vm FORCE
 	$(RUNE) --library json --library test/unit tests/ffi/performance-model.sml tests/ffi/performance-model-tests.sml -o build/ffi-performance-model.rbc
 	$(RUNEVM_REGISTER) build/ffi-performance-model.rbc
 
-# The documentation generator (docs/plans/docgen.md): the sources of
-# runedoc.build, built like the compiler by every host and by the compiler
-# itself (bin/runedoc, on runevm). The SML/NJ builds come one after another
-# and after the compiler's: CM keeps them all in the same .cm directories.
-runedoc-host-builds: bin/runedoc-mlton bin/runedoc-smlnj-legacy bin/runedoc-smlnj32 bin/runedoc-smlnj-dev bin/runedoc-polyml bin/runedoc-mlkit
-
-bin/runedoc-mlton.bin: $(BUILDGEN) $(SOURCES_DOC) $(GEN_SML) src/main/runedoc-mlton-main.sml | build/.doctor-mlton
-	@mkdir -p bin
-	$(MLTON) -output $@ build/runedoc.mlb
-
-bin/runedoc-mlton: bin/runedoc-mlton.bin Makefile
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runedoc-mlton.bin" --lib "$$d/../lib" "$$@"\n' > $@
-	chmod +x $@
-
-bin/runedoc-smlnj-legacy: $(BUILDGEN) $(SOURCES_DOC) $(GEN_SML) Makefile | build/.doctor-smlnj-legacy bin/rune-smlnj32
-	@mkdir -p bin
-	$(MLBUILD) build/runedoc.cm DocMain.main bin/runedoc-smlnj-legacy.heap
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "%s" @SMLload="$$d/runedoc-smlnj-legacy.heap" --lib "$$d/../lib" "$$@"\n' "$(SMLNJ)" > $@
-	chmod +x $@
-
-bin/runedoc-smlnj32: $(BUILDGEN) $(SOURCES_DOC) $(GEN_SML) Makefile | build/.doctor-smlnj32 bin/runedoc-smlnj-legacy
-	@mkdir -p bin
-	$(MLBUILD32) build/runedoc.cm DocMain.main bin/runedoc-smlnj32.heap
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "%s" @SMLload="$$d/runedoc-smlnj32.heap" --lib "$$d/../lib" "$$@"\n' "$(SMLNJ32)" > $@
-	chmod +x $@
-
-bin/runedoc-smlnj-dev: $(BUILDGEN) $(SOURCES_DOC) $(GEN_SML) Makefile | build/.doctor-smlnj-dev bin/rune-smlnj-dev
-	@mkdir -p bin
-	cm=$$(sh scripts/smlnj-dev-root.sh build/runedoc.cm); \
-	  $(MLBUILD_DEV) "$$cm" DocMain.main bin/runedoc-smlnj-dev.heap
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "%s" @SMLload="$$d/runedoc-smlnj-dev.heap" --lib "$$d/../lib" "$$@"\n' "$(SMLNJ_DEV)" > $@
-	chmod +x $@
-
-bin/runedoc-polyml.bin: $(BUILDGEN) $(SOURCES_DOC) $(GEN_SML) src/main/runedoc-polyml-main.sml | build/.doctor-polyml
-	@mkdir -p bin
-	$(POLYC) -o $@ build/runedoc-polyml-build.sml
-
-bin/runedoc-polyml: bin/runedoc-polyml.bin Makefile
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runedoc-polyml.bin" -H $(POLYML_HEAP) --lib "$$d/../lib" "$$@"\n' > $@
-	chmod +x $@
-
-bin/runedoc-mlkit.bin: $(BUILDGEN) $(SOURCES_DOC) $(GEN_SML) src/main/runedoc-mlkit-main.sml scripts/mlkit-build-root.sh | build/.doctor-mlkit bin/rune-mlkit.bin
-	@mkdir -p bin
-	mlb=$$(sh scripts/mlkit-build-root.sh build/runedoc-mlkit.mlb); $(MLKIT_BUILD) -o $@ "$$mlb"
-
-bin/runedoc-mlkit: bin/runedoc-mlkit.bin Makefile
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runedoc-mlkit.bin" --lib "$$d/../lib" "$$@"\n' > $@
-	chmod +x $@
-
 # ---------------------------------------------------------------- runeopt
 # The native code generator (docs/native.md): the sources of
-# runeopt.build, built like runedoc by every host and by the compiler itself
-# (bin/runeopt, on runevm). It reads no library; its wrappers pass instead the
-# directory of the runtime a program is linked with (build/librune.a and
-# build/rune-offsets.s). The SML/NJ builds come after runedoc's, for the same
-# reason as runedoc's do.
+# runeopt.build, built like the compiler by every host and by the compiler
+# itself (bin/runeopt, on runevm). It reads no library; its wrappers pass
+# instead the directory of the runtime a program is linked with
+# (build/librune.a and build/rune-offsets.s). The SML/NJ builds come after
+# the compiler's: CM keeps them all in the same .cm directories.
 runeopt-host-builds: bin/runeopt-mlton bin/runeopt-smlnj-legacy bin/runeopt-smlnj32 bin/runeopt-smlnj-dev bin/runeopt-polyml bin/runeopt-mlkit
 
 # The translations bin/runevm-native keeps are by the checksum of the bytecode
@@ -969,7 +1021,7 @@ bin/runeopt-mlton: bin/runeopt-mlton.bin Makefile
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runeopt-mlton.bin" --runtime "$$d/../build" "$$@"\n' > $@
 	chmod +x $@
 
-bin/runeopt-smlnj-legacy: $(BUILDGEN) $(SOURCES_OPT) $(GEN_SML) Makefile | build/.doctor-smlnj-legacy bin/runedoc-smlnj32
+bin/runeopt-smlnj-legacy: $(BUILDGEN) $(SOURCES_OPT) $(GEN_SML) Makefile | build/.doctor-smlnj-legacy bin/rune-smlnj32
 	@mkdir -p bin
 	$(MLBUILD) build/runeopt.cm OptMain.main bin/runeopt-smlnj-legacy.heap
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "%s" @SMLload="$$d/runeopt-smlnj-legacy.heap" --runtime "$$d/../build" "$$@"\n' "$(SMLNJ)" > $@
@@ -981,7 +1033,7 @@ bin/runeopt-smlnj32: $(BUILDGEN) $(SOURCES_OPT) $(GEN_SML) Makefile | build/.doc
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "%s" @SMLload="$$d/runeopt-smlnj32.heap" --runtime "$$d/../build" "$$@"\n' "$(SMLNJ32)" > $@
 	chmod +x $@
 
-bin/runeopt-smlnj-dev: $(BUILDGEN) $(SOURCES_OPT) $(GEN_SML) Makefile | build/.doctor-smlnj-dev bin/runedoc-smlnj-dev
+bin/runeopt-smlnj-dev: $(BUILDGEN) $(SOURCES_OPT) $(GEN_SML) Makefile | build/.doctor-smlnj-dev bin/rune-smlnj-dev
 	@mkdir -p bin
 	cm=$$(sh scripts/smlnj-dev-root.sh build/runeopt.cm); \
 	  $(MLBUILD_DEV) "$$cm" OptMain.main bin/runeopt-smlnj-dev.heap
@@ -996,7 +1048,7 @@ bin/runeopt-polyml: bin/runeopt-polyml.bin Makefile
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runeopt-polyml.bin" -H $(POLYML_HEAP) --runtime "$$d/../build" "$$@"\n' > $@
 	chmod +x $@
 
-bin/runeopt-mlkit.bin: $(BUILDGEN) $(SOURCES_OPT) $(GEN_SML) src/main/runeopt-mlkit-main.sml scripts/mlkit-build-root.sh | build/.doctor-mlkit bin/runedoc-mlkit.bin
+bin/runeopt-mlkit.bin: $(BUILDGEN) $(SOURCES_OPT) $(GEN_SML) src/main/runeopt-mlkit-main.sml scripts/mlkit-build-root.sh | build/.doctor-mlkit bin/rune-mlkit.bin
 	@mkdir -p bin
 	mlb=$$(sh scripts/mlkit-build-root.sh build/runeopt-mlkit.mlb); $(MLKIT_BUILD) -o $@ "$$mlb"
 
@@ -1620,9 +1672,20 @@ check-units-steps: $(RUNE) bin/rune-boot bin/runevm bin/runevm-stack bin/rune-te
 # lib/markdown (M8) and lib/jsonrpc (M10), after the compiler, which has
 # lib/unicode and lib/json already
 REPL_TERMINAL := $(addprefix lib/terminal/,style_sig.sml style.sml key_sig.sml key.sml device_sig.sml device.sml \
+                   session_sig.sml session_fn.sml session.sml \
                    history_sig.sml history.sml line_edit_sig.sml line_edit_fn.sml line_edit.sml)
-REPL_SRCS := build/config.sml $(SOURCES) $(REPL_TERMINAL) lib/pretty/pretty_sig.sml lib/pretty/pretty.sml \
-             lib/markdown/entities.sml lib/markdown/markdown_sig.sml lib/markdown/markdown.sml \
+REPL_COLLECTIONS := lib/collections/list_sort_sig.sml lib/collections/list_sort.sml \
+                    lib/collections/dyn_array_sig.sml lib/collections/dyn_array.sml \
+                    lib/collections/char_buf_sig.sml lib/collections/char_buf.sml
+REPL_JSON := $(addprefix lib/json/,json_pos_sig.sml json_pos.sml json_config_sig.sml json_config.sml \
+               json_util.sml json_lexer.sml json_stream_sig.sml json_stream.sml json_sig.sml json.sml)
+REPL_MARKDOWN := $(addprefix lib/markdown/,md_pos_sig.sml md_pos.sml md_config_sig.sml md_config.sml \
+                   md_unicode.sml md_ast_sig.sml md_ast.sml md_inlines.sml md_blocks.sml \
+                   md_html.sml md_emit.sml md_stream_sig.sml md_stream.sml md_sig.sml md.sml)
+REPL_SRCS := build/config.sml $(SOURCES) $(REPL_COLLECTIONS) $(REPL_TERMINAL) lib/pretty/pretty_sig.sml lib/pretty/pretty.sml \
+             $(REPL_JSON) \
+             lib/entities/entities_data.sml lib/entities/entities_sig.sml lib/entities/entities.sml \
+             $(REPL_MARKDOWN) \
              lib/jsonrpc/framing_sig.sml lib/jsonrpc/framing.sml lib/jsonrpc/jsonrpc_sig.sml lib/jsonrpc/jsonrpc.sml \
              src/repl/show.sml src/repl/session.sml src/repl/scan.sml src/repl/highlight.sml src/repl/complete.sml \
              src/repl/front.sml src/repl/doc.sml src/repl/search.sml src/repl/repl.sml src/repl/debug.sml src/repl/commands.sml \
@@ -1652,8 +1715,8 @@ test-repl: bin/rune-repl bin/runevm bin/rune-test
 # rune-kernel, a Jupyter kernel for Standard ML (docs/kernel.md): a bridge
 # in SML over lib/jupyter that drives the REPL's engine as its child
 bin/rune-kernel.rbc: $(RUNE) src/front/engine.sml src/dap/translate.sml lib/compiler/util/ident.sml src/kernel/kernel.sml FORCE \
-                     $(wildcard lib/jupyter/*.sml lib/zmtp/*.sml lib/digest/*.sml lib/json/*.sml lib/jsonrpc/*.sml lib/unicode/*.sml)
-	$(RUNE) --library jupyter --library jsonrpc --library digest --library unicode --library json src/front/engine.sml src/dap/translate.sml \
+                     $(wildcard lib/jupyter/*.sml lib/zmtp/*.sml lib/binary/*.sml lib/digest/*.sml lib/json/*.sml lib/jsonrpc/*.sml lib/unicode/*.sml)
+	$(RUNE) --library jupyter --library jsonrpc --library binary --library digest --library unicode --library json src/front/engine.sml src/dap/translate.sml \
 	  lib/compiler/util/ident.sml src/kernel/kernel.sml -o $@
 bin/rune-kernel: bin/rune-kernel.rbc bin/rune-repl.img bin/runevm Makefile
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runevm" "$$d/rune-kernel.rbc" --vm "$$d/runevm" --image "$$d/rune-repl.img" --program "$$d/rune-kernel.rbc" "$$@"\n' > $@
@@ -1704,12 +1767,12 @@ test-build: $(RUNE) vm bin/rune-test bin/rune-scenarios bin/rune-migrate
 
 # make install staged and checked (bin/rune-scenarios install): the bytecode
 # compiler's, and that of a host build of each kind, a program and a heap
-test-install: all repl dap kernel mlton smlnj-legacy bin/runedoc-mlton bin/runeopt-mlton bin/runedoc-smlnj-legacy bin/runeopt-smlnj-legacy bin/rune-scenarios bin/rune-test
+test-install: all repl dap kernel mlton smlnj-legacy bin/runeopt-mlton bin/runeopt-smlnj-legacy rscheme bin/rune-scenarios bin/rune-test
 	RUNE_HEAP=$(RUNE_HEAP) SMLNJ=$(SMLNJ) $(RUNE_TEST) --tier test-install
 
 # the distribution archives, with stand-in binaries (bin/rune-scenarios dist),
 # and one with the compiler and its frozen layer, installed and compiling
-test-dist: $(RUNE) vm basis-cache bin/rhc bin/rune-scenarios bin/rune-windows bin/rune-test
+test-dist: $(RUNE) vm basis-cache bin/rhc bin/rprolog bin/rscheme bin/rune-scenarios bin/rune-windows bin/rune-test
 	$(RUNE_TEST) --tier test-dist
 
 # the compiler as a service, a prototype (src/driver/serve.sml)
@@ -1740,15 +1803,21 @@ check-docs: check-docs-generated bin/rune-test bin/rune-doc-check
 
 check-docs-generated: $(RUNE) $(RUNEDOC) FORCE
 	$(RUNE_STACK) --basis-check
-	$(RUNEDOC) --lint lib/basis/*.sml lib/random/*.sml lib/test/property/*.sml lib/test/property/basis/*.sml lib/test/property/basis/*/*.sml lib/test/unit/*.sml lib/test/runner/*.sml lib/language/c/*.sml lib/language/haskell/*.sml lib/ffi/model/*.sml lib/ffi/marshal/*.sml lib/ffi/runtime/*.sml lib/sdl/*.sml lib/ffi/win32/common/*.sml lib/ffi/win32/native/*.sml lib/ffi/win32/sdldriver/*.sml lib/ffi/win32/model/*.sml lib/ffi/win32/mock/*.sml $(foreach l,$(REPL_LIBS),lib/$(l)/*.sml) lib/compiler/*.sml lib/compiler/*/*.sml src/*/*.sml && echo "lint-docs: OK (the comments of the libraries and of src are in the language of doc comments)"
+	$(RUNEDOC) --lint lib/basis/*.sml lib/random/*.sml lib/rational/*.sml lib/bdd/*.sml lib/simplex/*.sml lib/fd/*.sml lib/test/property/*.sml lib/test/property/basis/*.sml lib/test/property/basis/*/*.sml lib/test/unit/*.sml lib/test/runner/*.sml lib/language/c/*.sml lib/language/haskell/*.sml lib/language/prolog/*/*.sml lib/language/scheme/*/*.sml lib/ffi/model/*.sml lib/ffi/marshal/*.sml lib/ffi/runtime/*.sml lib/sdl/*.sml lib/ffi/win32/common/*.sml lib/ffi/win32/native/*.sml lib/ffi/win32/sdldriver/*.sml lib/ffi/win32/model/*.sml lib/ffi/win32/mock/*.sml $(foreach l,$(REPL_LIBS),lib/$(l)/*.sml) lib/compiler/*.sml lib/compiler/*/*.sml src/*/*.sml && echo "lint-docs: OK (the comments of the libraries and of src are in the language of doc comments)"
 	$(RUNEDOC) $(DOCS_BASIS) --check
 	$(RUNEDOC) $(DOCS_RANDOM) --check
+	$(RUNEDOC) $(DOCS_RATIONAL) --check
+	$(RUNEDOC) $(DOCS_BDD) --check
+	$(RUNEDOC) $(DOCS_SIMPLEX) --check
+	$(RUNEDOC) $(DOCS_FD) --check
 	$(RUNEDOC) $(DOCS_PROPERTY) --check
 	$(RUNEDOC) $(DOCS_PROPERTY_BASIS) --check
 	$(RUNEDOC) $(DOCS_UNIT) --check
 	$(RUNEDOC) $(DOCS_RUNNER) --check
 	$(RUNEDOC) $(DOCS_C) --check
 	$(RUNEDOC) $(DOCS_HASKELL) --check
+	$(RUNEDOC) $(DOCS_PROLOG) --check
+	$(RUNEDOC) $(DOCS_SCHEME) --check
 	$(RUNEDOC) $(DOCS_FFI_MODEL) --check
 	$(RUNEDOC) $(DOCS_FFI_MARSHAL) --check
 	$(RUNEDOC) $(DOCS_FFI_RUNTIME) --check
@@ -1758,7 +1827,7 @@ check-docs-generated: $(RUNE) $(RUNEDOC) FORCE
 	$(RUNEDOC) $(DOCS_SDL) --check
 	$(RUNEDOC) $(DOCS_WIN32_SDL_DRIVER) --check
 	$(RUNEDOC) $(DOCS_WIN32_NATIVE) --check
-	$(foreach l,$(DOC_LIBS),$(RUNEDOC) $(call docs_lib,$(l)) --check &&) true
+	$(foreach l,$(DOC_LIBS),$(RUNEDOC) $(call docs_lib,$(l)) $(if $(and $(filter $(l),$(ARTIFACT_LIBS)),$(wildcard docs/lib/$(l)/artifacts.tsv)),--artifacts-dir docs/lib/$(l),) --check &&) true
 	$(RUNEDOC) $(DOCS_OVERVIEW) --check
 	$(RUNEDOC) --palette docs/lib/palette --check
 
@@ -1786,7 +1855,7 @@ DOCS_UNIT := --lib lib --library test/unit --out docs/lib/test/unit --basis-docs
              --conventions ../../conventions.md
 # the runner (docs/plans/unit-testing.md, M3)
 DOCS_RUNNER := --lib lib --library test/runner --out docs/lib/test/runner --basis-docs ../../basis \
-               --library-docs test/unit ../unit --library-docs terminal ../../terminal \
+               --library-docs collections ../../collections --library-docs test/unit ../unit --library-docs terminal ../../terminal \
                --conventions ../../conventions.md
 DOCS_WIN32_MODEL := --lib lib --library ffi/win32/model --out docs/lib/ffi/win32/model --basis-docs ../../../basis \
                     --library-docs ffi/win32/common ../common --library-docs unicode ../../../unicode \
@@ -1806,20 +1875,95 @@ DOCS_WIN32_NATIVE := --lib lib --library ffi/win32/native --out docs/lib/ffi/win
 DOCS_FFI_RUNTIME := --lib lib --library ffi/runtime --out docs/lib/ffi/runtime --basis-docs ../../basis \
                     --library-docs ffi/marshal ../marshal --conventions ../../conventions.md
 DOCS_FFI_MARSHAL := --lib lib --library ffi/marshal --out docs/lib/ffi/marshal --basis-docs ../../basis \
-                    --library-docs unicode ../../unicode --conventions ../../conventions.md
+                    --library-docs unicode ../../unicode --library-docs binary ../../binary --conventions ../../conventions.md
 DOCS_FFI_MODEL := --lib lib --library ffi/model --out docs/lib/ffi/model --basis-docs ../../basis \
-                  --library-docs json ../../json --library-docs language/c ../../language/c \
+                  --library-docs collections ../../collections --library-docs json ../../json --library-docs language/c ../../language/c \
                   --conventions ../../conventions.md
 DOCS_C := --lib lib --library language/c --out docs/lib/language/c --basis-docs ../../basis \
-          --conventions ../../conventions.md
+          --library-docs collections ../../collections --conventions ../../conventions.md
 # rhc's front end and Core (docs/plans/language/haskell98.md, M8)
 DOCS_HASKELL := --lib lib --library language/haskell --out docs/lib/language/haskell --basis-docs ../../basis \
                 --conventions ../../conventions.md
+# rprolog's solver libraries and front end (docs/plans/language/prolog.md)
+DOCS_RATIONAL := --lib lib --library rational --out docs/lib/rational --basis-docs ../basis \
+                 --conventions ../conventions.md
+DOCS_BDD := --lib lib --library bdd --out docs/lib/bdd --basis-docs ../basis \
+            --library-docs collections ../collections --conventions ../conventions.md
+DOCS_SIMPLEX := --lib lib --library simplex --out docs/lib/simplex --basis-docs ../basis \
+                --library-docs collections ../collections --library-docs rational ../rational --conventions ../conventions.md
+DOCS_FD := --lib lib --library fd --out docs/lib/fd --basis-docs ../basis \
+           --library-docs collections ../collections --conventions ../conventions.md
+DOCS_PROLOG := --lib lib --library language/prolog --out docs/lib/language/prolog --basis-docs ../../basis \
+               --library-docs collections ../../collections --library-docs binary ../../binary \
+               --library-docs unicode ../../unicode --library-docs digest ../../digest --library-docs rational ../../rational \
+               --library-docs bdd ../../bdd --library-docs simplex ../../simplex --library-docs fd ../../fd \
+               --conventions ../../conventions.md
+# rscheme's front end, expander, Core IR, and runtime (docs/plans/language/scheme.md)
+DOCS_SCHEME := --lib lib --library language/scheme --out docs/lib/language/scheme --basis-docs ../../basis \
+               --library-docs collections ../../collections --library-docs binary ../../binary \
+               --library-docs unicode ../../unicode --library-docs digest ../../digest --library-docs rational ../../rational \
+               --library-docs math ../../math --library-docs random ../../random \
+               --conventions ../../conventions.md
 # the libraries of docs/plans/repl.md (The libraries), each in
 # docs/lib/NAME (DOC_LIBS). The heading of the library's
 # README.md is its name, on its pages and in the overview below.
 docs_lib = --lib lib --library $(1) --out docs/lib/$(1) --basis-docs ../basis \
+           $(if $(filter idna,$(1)),--library-docs unicode ../unicode) \
+           $(if $(filter uri,$(1)),--library-docs unicode ../unicode --library-docs idna ../idna) \
+           $(if $(filter json,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs pretty ../pretty --library-docs regex ../regex) \
+           $(if $(filter terminal,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode) \
+           $(if $(filter markdown,$(1)),--library-docs collections ../collections --library-docs pretty ../pretty --library-docs unicode ../unicode --library-docs entities ../entities --library-docs uri ../uri --library-docs json ../json --library-docs yaml ../yaml --library-docs toml ../toml) \
+           $(if $(filter regex,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode) \
+           $(if $(filter zmtp,$(1)),--library-docs binary ../binary) \
+           $(if $(filter compress,$(1)),--library-docs binary ../binary --library-docs collections ../collections) \
+           $(if $(filter exif,$(1)),--library-docs binary ../binary --library-docs collections ../collections) \
+           $(if $(filter xml,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs encoding ../encoding --library-docs uri ../uri --library-docs entities ../entities --library-docs pretty ../pretty) \
+           $(if $(filter xlink,$(1)),--library-docs uri ../uri --library-docs xml ../xml) \
+           $(if $(filter xinclude,$(1)),--library-docs unicode ../unicode --library-docs encoding ../encoding --library-docs uri ../uri --library-docs xml ../xml) \
+           $(if $(filter xdm,$(1)),--library-docs collections ../collections --library-docs binary ../binary --library-docs unicode ../unicode --library-docs regex ../regex --library-docs encoding ../encoding --library-docs uri ../uri --library-docs entities ../entities --library-docs json ../json --library-docs pretty ../pretty --library-docs xml ../xml) \
+           $(if $(filter xpath,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs regex ../regex --library-docs digest ../digest --library-docs random ../random --library-docs uri ../uri --library-docs encoding ../encoding --library-docs json ../json --library-docs xml ../xml --library-docs xdm ../xdm) \
+           $(if $(filter xsd,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs regex ../regex --library-docs uri ../uri --library-docs encoding ../encoding --library-docs xml ../xml --library-docs xdm ../xdm --library-docs xpath ../xpath) \
+           $(if $(filter xquery,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs regex ../regex --library-docs digest ../digest --library-docs random ../random --library-docs uri ../uri --library-docs encoding ../encoding --library-docs json ../json --library-docs xml ../xml --library-docs xdm ../xdm --library-docs xpath ../xpath --library-docs xsd ../xsd) \
+           $(if $(filter xslt,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs regex ../regex --library-docs uri ../uri --library-docs encoding ../encoding --library-docs json ../json --library-docs xml ../xml --library-docs xdm ../xdm --library-docs xpath ../xpath --library-docs xsd ../xsd) \
+           $(if $(filter xproc,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs regex ../regex --library-docs binary ../binary --library-docs digest ../digest --library-docs encoding ../encoding --library-docs uri ../uri --library-docs json ../json --library-docs xml ../xml --library-docs xinclude ../xinclude --library-docs xdm ../xdm --library-docs xpath ../xpath --library-docs xsd ../xsd --library-docs xquery ../xquery --library-docs xslt ../xslt) \
+           $(if $(filter color,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode) \
+           $(if $(filter geom3d,$(1)),--library-docs geom2d ../geom2d) \
+           $(if $(filter math,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode) \
+           $(if $(filter css,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs uri ../uri --library-docs pretty ../pretty --library-docs color ../color --library-docs xml ../xml) \
+           $(if $(filter icc,$(1)),--library-docs binary ../binary --library-docs collections ../collections --library-docs digest ../digest --library-docs encoding ../encoding --library-docs unicode ../unicode --library-docs color ../color) \
+           $(if $(filter image,$(1)),--library-docs binary ../binary --library-docs collections ../collections --library-docs unicode ../unicode --library-docs color ../color --library-docs icc ../icc) \
+           $(if $(filter png,$(1)),--library-docs binary ../binary --library-docs unicode ../unicode --library-docs compress ../compress --library-docs color ../color --library-docs icc ../icc --library-docs exif ../exif --library-docs image ../image) \
+           $(if $(filter jpeg,$(1)),--library-docs binary ../binary --library-docs unicode ../unicode --library-docs color ../color --library-docs icc ../icc --library-docs exif ../exif --library-docs image ../image) \
+           $(if $(filter tiff,$(1)),--library-docs binary ../binary --library-docs collections ../collections --library-docs unicode ../unicode --library-docs compress ../compress --library-docs color ../color --library-docs icc ../icc --library-docs exif ../exif --library-docs image ../image --library-docs jpeg ../jpeg) \
+           $(if $(filter opentype,$(1)),--library-docs binary ../binary --library-docs collections ../collections --library-docs encoding ../encoding --library-docs unicode ../unicode --library-docs compress ../compress --library-docs geom2d ../geom2d) \
+           $(if $(filter font,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs color ../color --library-docs geom2d ../geom2d --library-docs opentype ../opentype --library-docs icc ../icc --library-docs image ../image) \
+           $(if $(filter draw,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs color ../color --library-docs geom2d ../geom2d --library-docs geom3d ../geom3d --library-docs opentype ../opentype --library-docs font ../font --library-docs icc ../icc --library-docs image ../image) \
+           $(if $(filter svg,$(1)),--library-docs binary ../binary --library-docs collections ../collections --library-docs unicode ../unicode --library-docs digest ../digest --library-docs encoding ../encoding --library-docs uri ../uri --library-docs pretty ../pretty --library-docs compress ../compress --library-docs xml ../xml --library-docs xlink ../xlink --library-docs color ../color --library-docs geom2d ../geom2d --library-docs css ../css --library-docs icc ../icc --library-docs image ../image --library-docs png ../png --library-docs opentype ../opentype --library-docs font ../font --library-docs draw ../draw) \
+           $(if $(filter pdf,$(1)),--library-docs binary ../binary --library-docs collections ../collections --library-docs unicode ../unicode --library-docs encoding ../encoding --library-docs digest ../digest --library-docs compress ../compress --library-docs pretty ../pretty --library-docs xml ../xml --library-docs color ../color --library-docs geom2d ../geom2d --library-docs icc ../icc --library-docs exif ../exif --library-docs image ../image --library-docs png ../png --library-docs jpeg ../jpeg --library-docs tiff ../tiff --library-docs opentype ../opentype --library-docs font ../font --library-docs draw ../draw) \
+           $(if $(filter calendar,$(1)),--library-docs collections ../collections --library-docs binary ../binary --library-docs rational ../rational --library-docs unicode ../unicode) \
+           $(if $(filter plot,$(1)),--library-docs collections ../collections --library-docs random ../random --library-docs unicode ../unicode --library-docs color ../color --library-docs geom2d ../geom2d --library-docs geom3d ../geom3d --library-docs math ../math --library-docs opentype ../opentype --library-docs font ../font --library-docs icc ../icc --library-docs image ../image --library-docs draw ../draw --library-docs calendar ../calendar) \
+           $(if $(filter finance,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs random ../random --library-docs binary ../binary --library-docs digest ../digest --library-docs math ../math --library-docs calendar ../calendar) \
+           $(if $(filter logic,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs pretty ../pretty --library-docs random ../random --library-docs binary ../binary --library-docs digest ../digest --library-docs rational ../rational --library-docs bdd ../bdd) \
+           $(if $(filter realinf,$(1)),--library-docs rational ../rational) \
+           $(if $(filter sqlite,$(1)),--library-docs collections ../collections --library-docs binary ../binary --library-docs unicode ../unicode --library-docs encoding ../encoding --library-docs json ../json --library-docs calendar ../calendar --library-docs random ../random --library-docs pretty ../pretty --library-docs regex ../regex) \
+           $(if $(filter yaml,$(1)),--library-docs collections ../collections --library-docs binary ../binary --library-docs unicode ../unicode --library-docs encoding ../encoding --library-docs json ../json --library-docs pretty ../pretty --library-docs calendar ../calendar) \
+           $(if $(filter toml,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs json ../json --library-docs pretty ../pretty --library-docs calendar ../calendar) \
+           $(if $(filter ini,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs encoding ../encoding --library-docs pretty ../pretty --library-docs json ../json) \
+           $(if $(filter asn1,$(1)),--library-docs binary ../binary --library-docs collections ../collections --library-docs unicode ../unicode --library-docs encoding ../encoding --library-docs pretty ../pretty --library-docs json ../json --library-docs xml ../xml --library-docs calendar ../calendar) \
+           $(if $(filter sgml,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs encoding ../encoding --library-docs uri ../uri --library-docs entities ../entities --library-docs pretty ../pretty --library-docs xml ../xml) \
+           $(if $(filter jupyter,$(1)),--library-docs zmtp ../zmtp --library-docs json ../json --library-docs binary ../binary --library-docs digest ../digest) \
            --conventions ../conventions.md
+
+define docs_with_artifacts
+	$(RUNEDOC) $(call docs_lib,$(1)) --artifacts-program build/doc-artifacts/$(1)/render.sml $(if $(wildcard docs/lib/$(1)/artifacts.tsv),--existing-manifest docs/lib/$(1)/artifacts.tsv,) && \
+	if [ -f build/doc-artifacts/$(1)/render.build ]; then \
+	  $(RUNE) --lib lib --units --cache-dir build/cache --build build/doc-artifacts/$(1)/render.build -o build/doc-artifacts/$(1)/render.rbc && \
+	  $(RUNEVM_REGISTER) --heap-size 134217728 build/doc-artifacts/$(1)/render.rbc --out build/doc-artifacts/$(1)/out $(if $(wildcard docs/lib/$(1)/artifacts.tsv),--existing-manifest docs/lib/$(1)/artifacts.tsv,) && \
+	  $(RUNEDOC) $(call docs_lib,$(1)) --artifacts-dir build/doc-artifacts/$(1)/out; \
+	else \
+	  $(RUNEDOC) $(call docs_lib,$(1)) $(if $(wildcard docs/lib/$(1)/artifacts.tsv),--artifacts-dir docs/lib/$(1),); \
+	fi
+endef
 # docs/lib/README.md, the overview of every library above, grouped by the
 # Area of its README.md. The order here is the order of the areas and of
 # the libraries in one. REL differs from the library's name only for
@@ -1827,16 +1971,38 @@ docs_lib = --lib lib --library $(1) --out docs/lib/$(1) --basis-docs ../basis \
 # removes from an output directory what it did not write.
 DOCS_OVERVIEW := --lib lib --overview docs/lib \
 	--library-page basis \
+	--library-page collections \
+	--library-page binary \
 	--library-page random \
 	--library-page test/property \
 	--library-page test/property/basis test/property-basis \
 	--library-page test/unit \
 	--library-page test/runner \
 	--library-page unicode \
+	--library-page encoding \
+	--library-page entities \
 	--library-page pretty \
 	--library-page markdown \
 	--library-page terminal \
+	--library-page idna \
+	--library-page uri \
+	--library-page regex \
+	--library-page sgml \
+	--library-page xml \
+	--library-page xlink \
+	--library-page xinclude \
+	--library-page xdm \
+	--library-page xpath \
+	--library-page xsd \
+	--library-page xquery \
+	--library-page xslt \
+	--library-page xproc \
+	--library-page css \
 	--library-page json \
+	--library-page yaml \
+	--library-page toml \
+	--library-page ini \
+	--library-page asn1 \
 	--library-page jsonrpc \
 	--library-page lsp \
 	--library-page compiler \
@@ -1844,8 +2010,36 @@ DOCS_OVERVIEW := --lib lib --overview docs/lib \
 	--library-page zmtp \
 	--library-page jupyter \
 	--library-page digest \
+	--library-page compress \
+	--library-page color \
+	--library-page geom2d \
+	--library-page geom3d \
+	--library-page svg \
+	--library-page icc \
+	--library-page exif \
+	--library-page image \
+	--library-page png \
+	--library-page jpeg \
+	--library-page tiff \
+	--library-page opentype \
+	--library-page font \
+	--library-page draw \
+	--library-page pdf \
+	--library-page plot \
+	--library-page math \
+	--library-page rational \
+	--library-page realinf \
+	--library-page calendar \
+	--library-page finance \
+	--library-page sqlite \
+	--library-page logic \
+	--library-page bdd \
+	--library-page fd \
+	--library-page simplex \
 	--library-page language/c \
 	--library-page language/haskell \
+	--library-page language/prolog \
+	--library-page language/scheme \
 	--library-page ffi/model \
 	--library-page ffi/marshal \
 	--library-page ffi/runtime \
@@ -1856,15 +2050,21 @@ DOCS_OVERVIEW := --lib lib --overview docs/lib \
 	--library-page ffi/win32/sdldriver \
 	--library-page ffi/win32/native
 
-docs: $(RUNEDOC) FORCE
+docs: $(RUNEDOC) $(RUNE) $(RUNEVM_REGISTER) FORCE
 	$(RUNEDOC) $(DOCS_BASIS)
 	$(RUNEDOC) $(DOCS_RANDOM)
+	$(RUNEDOC) $(DOCS_RATIONAL)
+	$(RUNEDOC) $(DOCS_BDD)
+	$(RUNEDOC) $(DOCS_SIMPLEX)
+	$(RUNEDOC) $(DOCS_FD)
 	$(RUNEDOC) $(DOCS_PROPERTY)
 	$(RUNEDOC) $(DOCS_PROPERTY_BASIS)
 	$(RUNEDOC) $(DOCS_UNIT)
 	$(RUNEDOC) $(DOCS_RUNNER)
 	$(RUNEDOC) $(DOCS_C)
 	$(RUNEDOC) $(DOCS_HASKELL)
+	$(RUNEDOC) $(DOCS_PROLOG)
+	$(RUNEDOC) $(DOCS_SCHEME)
 	$(RUNEDOC) $(DOCS_FFI_MODEL)
 	$(RUNEDOC) $(DOCS_FFI_MARSHAL)
 	$(RUNEDOC) $(DOCS_FFI_RUNTIME)
@@ -1874,7 +2074,8 @@ docs: $(RUNEDOC) FORCE
 	$(RUNEDOC) $(DOCS_SDL)
 	$(RUNEDOC) $(DOCS_WIN32_SDL_DRIVER)
 	$(RUNEDOC) $(DOCS_WIN32_NATIVE)
-	$(foreach l,$(DOC_LIBS),$(RUNEDOC) $(call docs_lib,$(l)) &&) true
+	$(foreach l,$(filter-out $(ARTIFACT_LIBS),$(DOC_LIBS)),$(RUNEDOC) $(call docs_lib,$(l)) &&) true
+	$(foreach l,$(ARTIFACT_LIBS),$(call docs_with_artifacts,$(l)) &&) true
 	$(RUNEDOC) $(DOCS_OVERVIEW)
 	$(RUNEDOC) --palette docs/lib/palette
 
@@ -1896,8 +2097,7 @@ build/basis-examples/.done: $(RUNEDOC) $(wildcard lib/basis/*.sml)
 	  || { cat build/basis-examples.log; exit 1; }
 	touch $@
 
-# The tests of the documentation generator (tests/doc), with bin/runedoc;
-# `make test-doc RUNEDOC=bin/runedoc-mlton` is the faster loop.
+# The tests of the documentation generator (tests/doc), with bin/runedoc.
 test-doc: $(RUNEDOC) vm FORCE bin/rune-test
 	$(RUNE_TEST) --tier test-doc
 
@@ -1989,7 +2189,7 @@ NATIVE_HOST := $(shell [ "$$(uname -s) $$(uname -m)" = "Linux x86_64" ] && echo 
 
 NATIVE_VM_SRCS := tests/runner/sh.sml tests/runner/children.sml tests/runner/nativevm.sml tests/runner/nativevm-main.sml
 bin/runevm-native.rbc: $(RUNE) $(NATIVE_VM_SRCS) FORCE
-	$(RUNE) --library test/runner --library digest $(NATIVE_VM_SRCS) -o $@
+	$(RUNE) --library test/runner --library binary --library digest $(NATIVE_VM_SRCS) -o $@
 bin/runevm-native: bin/runevm-native.rbc bin/runevm Makefile
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runevm" "$$d/runevm-native.rbc" "$$d/.." "$$@"\n' > $@
 	chmod +x $@
@@ -2255,16 +2455,17 @@ RUNNER_SRCS := tests/runner/canary.sml tests/runner/langchecks.sml tests/runner/
                tests/runner/hssyntax.sml tests/runner/hsnames.sml tests/runner/hslibrary.sml tests/runner/hsmutantlist.sml tests/runner/hsmutants.sml \
                tests/runner/hsmeta.sml tests/runner/hsgen.sml tests/runner/hsreduce.sml tests/runner/hsinterp.sml tests/runner/hsdesugar.sml tests/runner/hssimplify.sml tests/runner/hsperf.sml tests/runner/hslint.sml tests/runner/hssource.sml tests/runner/hscorpus.sml \
                tests/runner/hsoracles.sml tests/runner/hsrhccorpus.sml tests/runner/hslazyports.sml tests/runner/hscorpusrun.sml tests/runner/hssimplifyfigures.sml tests/runner/hssnapshot.sml tests/runner/hsiface.sml tests/runner/hschecks.sml tests/runner/hsunits.sml \
+               tests/runner/plchecks.sml tests/runner/scmchecks.sml \
                tests/runner/scale.sml tests/runner/gate.sml tests/runner/main.sml
 bin/rune-test.rbc: $(RUNE) $(RUNNER_SRCS) FORCE \
-                   $(wildcard lib/test/runner/*.sml lib/test/unit/*.sml lib/test/property/*.sml lib/random/*.sml lib/terminal/*.sml lib/json/*.sml lib/digest/*.sml)
-	$(RUNE) --library test/runner --library json --library digest --library test/unit $(RUNNER_SRCS) -o $@
+                   $(wildcard lib/collections/*.sml lib/test/runner/*.sml lib/test/unit/*.sml lib/test/property/*.sml lib/random/*.sml lib/terminal/*.sml lib/json/*.sml lib/binary/*.sml lib/digest/*.sml)
+	$(RUNE) --library test/runner --library json --library binary --library digest --library test/unit $(RUNNER_SRCS) -o $@
 # The runner's jobs run at RUNE_LINT=2 unless it is set, and run bin/rhc with
 # no store (RHC_STORE empty, the haskell98 roadmap's D58), so that none
 # writes a .rhc beside a test's program; a job that tests the store names
 # one of its own (--store) or unsets RHC_STORE in a directory of its own.
 bin/rune-test: bin/rune-test.rbc bin/runevm Makefile bin/rune-generate bin/rune-inventory
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\n: "$${RUNE_LINT=2}"\nexport RUNE_LINT\nRHC_STORE=\nexport RHC_STORE\nexec "$$d/runevm" "$$d/rune-test.rbc" "$$@"\n' > $@
+	printf '#!/bin/sh\nd=$$(dirname "$$0")\n: "$${RUNE_LINT=2}"\nexport RUNE_LINT\nRHC_STORE=\nexport RHC_STORE\nRPROLOG_STORE=\nexport RPROLOG_STORE\nRSCHEME_STORE=\nexport RSCHEME_STORE\nexec "$$d/runevm" "$$d/rune-test.rbc" "$$@"\n' > $@
 	chmod +x $@
 
 # The syntax of Haskell 98 in lib/language/haskell (the haskell98 roadmap's
@@ -2287,7 +2488,7 @@ test-hs-syntax: $(RUNE) vm bin/rune-hs-syntax bin/rune-test
 NATIVE_CHECK_SRCS := tests/runner/sh.sml tests/runner/children.sml tests/runner/bytecode.sml \
                      tests/runner/nativevm.sml tests/runner/nativechecks.sml tests/runner/nativechecks-main.sml
 bin/rune-native-check.rbc: $(RUNE) $(NATIVE_CHECK_SRCS) FORCE
-	$(RUNE) --library test/runner --library digest $(NATIVE_CHECK_SRCS) -o $@
+	$(RUNE) --library test/runner --library binary --library digest $(NATIVE_CHECK_SRCS) -o $@
 bin/rune-native-check: bin/rune-native-check.rbc bin/runevm Makefile
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runevm" "$$d/rune-native-check.rbc" "$$@"\n' > $@
 	chmod +x $@
@@ -2341,7 +2542,7 @@ test-cache-mutants: $(RUNE) vm basis-cache bin/rune-test bin/rune-incremental bi
 MATRIX_SRCS := $(HOST_LAWS_SRCS) tests/runner/matrixload.sml tests/runner/matrixprepare.sml \
                tests/runner/matrixsuite.sml tests/runner/matrixprogram.sml tests/runner/matrixperf.sml tests/runner/matrixexecutionfaults.sml tests/runner/matrixcachefaults.sml tests/runner/matrix.sml
 bin/rune-matrix.rbc: $(RUNE) $(MATRIX_SRCS) tests/runner/matrix-main.sml FORCE
-	$(RUNE) --library test/runner --library digest --library test/unit $(MATRIX_SRCS) tests/runner/matrix-main.sml -o $@
+	$(RUNE) --library test/runner --library binary --library digest --library test/unit $(MATRIX_SRCS) tests/runner/matrix-main.sml -o $@
 bin/rune-matrix: bin/rune-matrix.rbc bin/runevm Makefile bin/rune-generate bin/rune-inventory
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-matrix.rbc" "$$@"\n' > $@
 	chmod +x $@
@@ -2359,7 +2560,7 @@ CHECK_TOOLS := host-builds vm boot runedoc runeopt basis-cache all repl dap kern
                bin/rune-compiler-state-audit bin/rune-compiler-state-model.rbc bin/rune-compiler-state-duplicate.rbc bin/rune-compiler-state-tests.rbc \
                bin/rune-compiler-witness-tests.rbc bin/rune-compiler-store-tests.rbc bin/rune-migrate \
                bin/rune-boot bin/rune.rbc bin/rune.stack.rbc bin/runedoc.rbc bin/runedoc.stack.rbc bin/runeopt.stack.rbc \
-               bin/runedoc-mlton bin/runeopt-mlton bin/runedoc-smlnj-legacy bin/runeopt-smlnj-legacy \
+               bin/runeopt-mlton bin/runeopt-smlnj-legacy \
                build/librune.a bin/runevm-gcbits bin/runevm-cards bin/runevm-escape bin/runevm-stack-escape \
                bin/runevm-census heapsim bin/runeisa-mlton bin/runeisa.rbc build/bench-catalog.rbc \
                build/.doctor-check bin/rune-test build/basis-examples/.done build/laws/.done \
@@ -2390,9 +2591,9 @@ check: check-tools
 # make basis-cache, docs/units.md), not those of the corpus trees or of other
 # worktrees, which nothing here builds.
 clean:
-	rm -rf bin build tests/out dist
+	rm -rf bin build build/doc-artifacts tests/out dist
 	find . \( -path ./corpus -o -path ./.worktrees \) -prune -o \
-	  -type d \( -name .cm -o -name MLB -o -name .rune -o -name .rhc \) -prune -exec rm -rf {} +
+	  -type d \( -name .cm -o -name MLB -o -name .rune -o -name .rhc -o -name .rprolog -o -name .rscheme \) -prune -exec rm -rf {} +
 
 .PHONY: test-intinf
 test-intinf: $(RUNE) bin/runevm bin/runevm-stack bin/runevm-sml bin/rune-intinf bin/rune-test
@@ -2413,7 +2614,7 @@ install:
 	@if [ "$$(id -u)" -eq 0 ]; then \
 	  echo "install: running as root, installing what is in bin/ as it stands"; \
 	else \
-	  $(MAKE) --no-print-directory $(if $(HOST),vm $(HOST) $(if $(filter smlnj-legacy,$(HOST)),bin/runedoc-smlnj-legacy bin/runeopt-smlnj-legacy,bin/runedoc-$(HOST) bin/runeopt-$(HOST)) build/librune.a,all repl bin/rune-build bin/rune-build.rbc); \
+	  $(MAKE) --no-print-directory $(if $(HOST),vm $(HOST) boot bin/runedoc bin/runedoc.rbc $(if $(filter smlnj-legacy,$(HOST)),bin/runeopt-smlnj-legacy,bin/runeopt-$(HOST)) build/librune.a,all repl bin/rune-build bin/rune-build.rbc); \
 	fi
 	RUNE_HEAP=$(RUNE_HEAP) SMLNJ=$(SMLNJ) sh scripts/install.sh $(INSTALL_FLAGS)
 
@@ -2423,7 +2624,7 @@ uninstall:
 # Distribution archives (docs/building.md, Distribution). The version is
 # git's, the one runtime/version.h already carries. Phony: the archives
 # land in the dist/ directory, whose stamp is not the archives'.
-dist: dist-vscode bin/rune-build runtime/version.h bin/rune.rbc bin/rune-repl.img bin/runeffi.rbc bin/rhc.rbc bin/rhc.layer basis-cache \
+dist: dist-vscode bin/rune-build runtime/version.h bin/rune.rbc bin/rune-repl.img bin/runeffi.rbc bin/rhc.rbc bin/rhc.layer bin/rprolog.rbc bin/rprolog.support.layer/.done bin/rprolog.layer bin/rscheme.rbc bin/rscheme.support.layer/.done bin/rscheme.eval.layer/.done bin/rscheme.layer/.done basis-cache \
       bin/dist/runevm bin/dist/runevm32 bin/dist/runevm-aarch64 bin/dist/runevm-ppc64 \
       bin/dist/runevm.exe bin/dist/runevm32.exe
 	@mkdir -p dist
@@ -2432,6 +2633,8 @@ dist: dist-vscode bin/rune-build runtime/version.h bin/rune.rbc bin/rune-repl.im
 	  --lib lib --compiler bin/rune.rbc --repl bin/rune-repl.img \
 	  --ffi bin/runeffi.rbc --ffi-assets ffi \
 	  --rhc bin/rhc.rbc --rhc-share share/rhc --rhc-snapshot bin/rhc.layer \
+	  --rprolog bin/rprolog.rbc --rprolog-share share/rprolog --rprolog-support bin/rprolog.support.layer --rprolog-snapshot bin/rprolog.layer \
+	  --rscheme bin/rscheme.rbc --rscheme-share share/rscheme --rscheme-support bin/rscheme.support.layer --rscheme-eval-support bin/rscheme.eval.layer --rscheme-snapshot bin/rscheme.layer \
 	  --cache lib/cache \
 	  --linux x86_64=bin/dist/runevm --linux i686=bin/dist/runevm32 \
 	  --linux aarch64=bin/dist/runevm-aarch64 --linux ppc64=bin/dist/runevm-ppc64 \
@@ -2450,7 +2653,7 @@ AIRGAP_GLIBC_MAX ?= 2.34
 AIRGAP_VERSION = $$(sed -n 's/^\#define RUNE_VERSION "\(.*\)"$$/\1/p' runtime/version.h)
 build/airgap/kit.rbc: tools/airgap/kit.sml $(RUNE)
 	@mkdir -p build/airgap
-	$(RUNE) --library digest tools/airgap/kit.sml -o $@
+	$(RUNE) --library binary --library digest tools/airgap/kit.sml -o $@
 build/airgap/big.rbc: tools/airgap/big.sml $(RUNE)
 	@mkdir -p build/airgap
 	$(RUNE) tools/airgap/big.sml -o $@
@@ -2591,7 +2794,7 @@ BENCH_CHECK_SRCS := $(HOST_LAWS_SRCS) tests/runner/matrixload.sml tests/runner/m
                     tests/runner/benchmarkrun.sml tests/runner/benchmarkextras.sml tests/runner/benchmarkfaults.sml tests/runner/benchmarkmeasurement.sml \
                     tests/runner/inventorytests.sml tests/runner/benchmarks.sml tests/runner/benchmarks-main.sml
 bin/rune-bench-check.rbc: $(RUNE) $(BENCH_CHECK_SRCS) tests/runner/benchmark-cases.json tests/runner/inventory-cases.json FORCE
-	$(RUNE) --library test/runner --library json --library digest --library test/unit $(BENCH_CHECK_SRCS) -o $@
+	$(RUNE) --library test/runner --library json --library binary --library digest --library test/unit $(BENCH_CHECK_SRCS) -o $@
 SCENARIO_SRCS := tests/runner/sh.sml tests/runner/hosts.sml tests/runner/children.sml tests/runner/scenarios.sml tests/runner/windowsdir.sml tests/runner/installchecks.sml \
                  tests/runner/binaryfixtures.sml tests/runner/archivecheck.sml tests/runner/distchecks.sml tests/runner/vscodechecks.sml tests/runner/scenariojobs.sml tests/runner/scenarios-main.sml
 bin/rune-scenarios.rbc: $(RUNE) $(SCENARIO_SRCS) FORCE
@@ -2612,9 +2815,9 @@ bin/rune-incremental.rbc: $(RUNE) $(INCREMENTAL_SRCS) tests/runner/incremental-e
 bin/rune-incremental: bin/rune-incremental.rbc bin/runevm Makefile
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-incremental.rbc" "$$@"\n' > $@
 	chmod +x $@
-EXTERNAL_SRCS := $(INCREMENTAL_BASE_SRCS) tests/runner/externalchecks.sml tests/runner/external-main.sml
+EXTERNAL_SRCS := $(INCREMENTAL_BASE_SRCS) tests/runner/externalchecks.sml tests/runner/xmlconf.sml tests/runner/xincludeconf.sml tests/runner/xsdconf.sml tests/runner/qt3conf.sml tests/runner/xqutsconf.sml tests/runner/xqfttsconf.sml tests/runner/xslt30conf.sml tests/runner/xproc30conf.sml tests/runner/svgconf.sml tests/runner/pngconf.sml tests/runner/jpegconf.sml tests/runner/iccconf.sml tests/runner/tiffconf.sml tests/runner/otfconf.sml tests/runner/pdfconf.sml tests/runner/fontconf.sml tests/runner/drawconf.sml tests/runner/plotconf.sml tests/runner/calendarconf.sml tests/runner/financeconf.sml tests/runner/logicconf.sml tests/runner/realinfconf.sml tests/runner/plconf.sml tests/runner/sqliteconf.sml tests/runner/scmconf.sml tests/runner/yamlconf.sml tests/runner/tomlconf.sml tests/runner/mdconf.sml tests/runner/jsonconf.sml tests/runner/asn1conf.sml tests/runner/iniconf.sml tests/runner/sgmlconf.sml tests/runner/idnaconf.sml tests/runner/external-main.sml
 bin/rune-external.rbc: $(RUNE) $(EXTERNAL_SRCS) FORCE
-	$(RUNE) --library test/runner --library json --library test/unit $(EXTERNAL_SRCS) -o $@
+	$(RUNE) --library test/runner --library json --library test/unit --library collections --library binary --library unicode --library random --library digest --library encoding --library idna --library uri --library entities --library pretty --library xml --library regex --library xinclude --library xdm --library xpath --library xsd --library xquery --library xslt --library xproc --library compress --library color --library geom2d --library geom3d --library math --library css --library icc --library exif --library image --library png --library jpeg --library tiff --library opentype --library font --library draw --library svg --library pdf --library calendar --library plot --library finance --library rational --library bdd --library logic --library realinf --library sqlite --library yaml --library toml --library markdown --library asn1 --library ini --library sgml $(EXTERNAL_SRCS) -o $@
 bin/rune-external: bin/rune-external.rbc bin/runevm Makefile bin/rune-generate bin/rune-inventory
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-external.rbc" "$$@"\n' > $@
 	chmod +x $@
@@ -2634,14 +2837,14 @@ INTINF_SRCS := $(INCREMENTAL_BASE_SRCS) tests/runner/bytecode.sml tests/runner/c
                tests/runner/intinfbackends.sml tests/runner/intinfhardening.sml tests/runner/intinfstorage.sml \
                tests/runner/windowsdir.sml tests/runner/gmpchecks.sml tests/runner/gmpdownloadchecks.sml tests/runner/gmpinstallchecks.sml tests/runner/gmpplatformchecks.sml tests/runner/intinffaults.sml tests/runner/intinffixtures.sml tests/runner/intinf-main.sml
 bin/rune-intinf.rbc: $(RUNE) $(INTINF_SRCS) $(wildcard tests/intinf/fixtures/*) FORCE
-	$(RUNE) --library test/runner --library json --library digest $(INTINF_SRCS) -o $@
+	$(RUNE) --library test/runner --library json --library binary --library digest $(INTINF_SRCS) -o $@
 bin/rune-intinf: bin/rune-intinf.rbc bin/runevm Makefile
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-intinf.rbc" "$$@"\n' > $@
 	chmod +x $@
 
 FFI_CHECK_SRCS := tests/runner/sh.sml tests/runner/children.sml tests/ffi/check.sml
 bin/rune-ffi-check.rbc: $(RUNE) $(FFI_CHECK_SRCS) FORCE
-	$(RUNE) --library test/runner --library json --library digest $(FFI_CHECK_SRCS) -o $@
+	$(RUNE) --library test/runner --library json --library binary --library digest $(FFI_CHECK_SRCS) -o $@
 bin/rune-ffi-check: bin/rune-ffi-check.rbc bin/runevm Makefile
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-ffi-check.rbc" "$$@"\n' > $@
 	chmod +x $@
@@ -2744,7 +2947,7 @@ WINDOWS_SRCS := tests/runner/langchecks.sml $(HOST_LAWS_SRCS) tests/runner/bytec
                 tests/runner/matrixload.sml tests/runner/vmchecks.sml tests/runner/vmoracles.sml \
                 tests/runner/windowschecks.sml tests/runner/platformfaults.sml tests/runner/windowsjobs.sml tests/runner/windows-main.sml
 bin/rune-windows.rbc: $(RUNE) $(WINDOWS_SRCS) FORCE
-	$(RUNE) --library test/runner --library digest --library test/unit $(WINDOWS_SRCS) -o $@
+	$(RUNE) --library test/runner --library binary --library digest --library test/unit $(WINDOWS_SRCS) -o $@
 bin/rune-suite.rbc: $(RUNE) tests/runner/sh.sml tests/runner/suite-main.sml FORCE
 	$(RUNE) --library test/runner tests/runner/sh.sml tests/runner/suite-main.sml -o $@
 bin/rune-windows: bin/rune-windows.rbc bin/runevm Makefile
@@ -2794,7 +2997,7 @@ MEASURE_SRCS := tests/runner/sh.sml tests/runner/children.sml tests/runner/comma
                 tools/measure/intinf-compare.sml tools/measure/intinf-dispatch.sml tools/measure/intinf-conversion.sml \
                 tools/measure/intinf-design.sml tools/measure/main.sml
 bin/rune-measure.rbc: $(RUNE) $(MEASURE_SRCS) $(wildcard tools/measure/fixtures/*) FORCE
-	$(RUNE) --library test/runner --library json --library digest $(MEASURE_SRCS) -o $@
+	$(RUNE) --library test/runner --library json --library binary --library digest $(MEASURE_SRCS) -o $@
 bin/rune-measure: bin/rune-measure.rbc bin/runevm Makefile bin/rune-generate bin/rune-inventory bin/rune-matrix build/bench-report.rbc build/bench-counts.rbc
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-measure.rbc" "$$@"\n' > $@
 	chmod +x $@
@@ -2807,6 +3010,7 @@ GENERATE_SRCS := tests/runner/sh.sml tests/runner/children.sml tests/runner/comm
                  tools/generate/flatten.sml tools/generate/toposort.sml tools/generate/signatures.sml \
                  tools/generate/unicode-base.sml tools/generate/unicode-normal.sml tools/generate/unicode-render.sml \
                  tools/generate/unicode-profile.sml tools/generate/unicode-security.sml tools/generate/unicode.sml \
+                 tools/generate/unicode-idna.sml \
                  tools/generate/rewrites.sml tools/generate/rewrite-poly.sml tools/generate/rewrite-nj.sml \
                  tools/generate/mlton-prims.sml tools/generate/xc2.sml tools/generate/xc2-poly.sml \
                  tools/generate/xc2-nj.sml tools/generate/structures.sml tools/generate/inventory-base.sml \
@@ -2814,7 +3018,7 @@ GENERATE_SRCS := tests/runner/sh.sml tests/runner/children.sml tests/runner/comm
                  tools/generate/inventory-credits.sml tools/generate/inventory-build.sml tools/generate/inventory.sml \
                  tools/generate/main.sml
 bin/rune-generate.rbc: $(RUNE) $(GENERATE_SRCS) $(wildcard tools/generate/data/*) FORCE
-	$(RUNE) --library test/runner --library json --library digest --library unicode $(GENERATE_SRCS) -o $@
+	$(RUNE) --library test/runner --library json --library binary --library digest --library unicode $(GENERATE_SRCS) -o $@
 bin/rune-generate bin/rune-inventory: bin/rune-generate.rbc bin/runevm Makefile
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-generate.rbc" $(if $(filter bin/rune-inventory,$@),inventory )"$$@"\n' > $@
 	chmod +x $@
@@ -2822,7 +3026,7 @@ bin/rune-generate bin/rune-inventory: bin/rune-generate.rbc bin/runevm Makefile
 # Portable relinking controller: post-bootstrap only, never a GMP/VM prerequisite.
 BUILDER_RUNE_SRCS := tools/builder/io.sig tools/builder/rune-io.sml $(BUILDER_MODEL_SRCS) tools/builder/main.sml tools/builder/run.sml
 bin/rune-build.rbc: $(RUNE) $(BUILDER_RUNE_SRCS) FORCE
-	$(RUNE) --library json --library digest --library unicode $(BUILDER_RUNE_SRCS) -o $@
+	$(RUNE) --library json --library binary --library digest --library unicode $(BUILDER_RUNE_SRCS) -o $@
 bin/rune-build-rune: bin/rune-build.rbc bin/runevm Makefile
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_BUILD_ROOT:-}" ]; then RUNE_BUILD_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_BUILD_ROOT; fi\nexec "$$d/runevm" "$$d/rune-build.rbc" "$$@"\n' > $@
 	chmod +x $@
@@ -2882,7 +3086,7 @@ FFI_DEPS_MODEL_SRCS := tools/builder/io.sig tools/builder/rune-io.sml tools/buil
                        tools/builder/archive.sml tools/builder/ffi-deps.sml tests/ffi/provision/model.sml
 check-tools: bin/rune-ffi-deps-check
 bin/rune-ffi-deps-check.rbc: $(RUNE) $(FFI_DEPS_MODEL_SRCS) FORCE
-	$(RUNE) --library json --library digest $(FFI_DEPS_MODEL_SRCS) -o $@
+	$(RUNE) --library json --library binary --library digest $(FFI_DEPS_MODEL_SRCS) -o $@
 bin/rune-ffi-deps-check: bin/rune-ffi-deps-check.rbc bin/runevm Makefile
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_BUILD_ROOT:-}" ]; then RUNE_BUILD_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_BUILD_ROOT; fi\nexec "$$d/runevm" "$$d/rune-ffi-deps-check.rbc" "$$@"\n' > $@
 	chmod +x $@
@@ -2913,18 +3117,18 @@ test-win32-app-native: $(RUNE) vm windows bin/runeffi bin/rune-win32-check bin/r
 WIN32_MUTANT_SRCS := tests/runner/sh.sml tests/runner/children.sml tests/ffi/win32/mutants.sml
 .PHONY: test-win32-contract-mutants
 bin/rune-win32-mutants.rbc: $(RUNE) $(WIN32_MUTANT_SRCS) tests/ffi/win32/contract.sml FORCE
-	$(RUNE) --library test/runner --library json --library digest $(WIN32_MUTANT_SRCS) -o $@
+	$(RUNE) --library test/runner --library json --library binary --library digest $(WIN32_MUTANT_SRCS) -o $@
 test-win32-contract-mutants: $(RUNE) vm bin/rune-win32-mutants.rbc
 	bin/runevm bin/rune-win32-mutants.rbc
 
 SDL_REPL_CHECK_SRCS := tests/runner/sh.sml tests/runner/children.sml tools/lsp/seconds.sml tests/ffi/sdl/repl-check.sml
 bin/rune-sdl-repl-check.rbc: $(RUNE) $(SDL_REPL_CHECK_SRCS) tests/ffi/sdl/repl-session.sml FORCE
-	$(RUNE) --library test/runner --library json --library digest $(SDL_REPL_CHECK_SRCS) -o $@
+	$(RUNE) --library test/runner --library json --library binary --library digest $(SDL_REPL_CHECK_SRCS) -o $@
 
 FFI_REPL_CHECK_SRCS := tests/runner/sh.sml tests/runner/children.sml tools/lsp/seconds.sml tests/ffi/generator/repl-check.sml
 .PHONY: test-ffi-repl
 bin/rune-ffi-repl-check.rbc: $(RUNE) $(FFI_REPL_CHECK_SRCS) tests/ffi/generator/repl-session.sml FORCE
-	$(RUNE) --library test/runner --library json --library digest $(FFI_REPL_CHECK_SRCS) -o $@
+	$(RUNE) --library test/runner --library json --library binary --library digest $(FFI_REPL_CHECK_SRCS) -o $@
 test-ffi-repl: $(RUNE) vm bin/runeffi.rbc bin/rune-repl.img bin/rune-ffi-repl-check.rbc
 	bin/runevm bin/rune-ffi-repl-check.rbc
 
@@ -2939,7 +3143,7 @@ ffi-libffi-ppc64: bin/rune-build
 FFI_CROSS_CHECK_SRCS := tests/runner/sh.sml tests/runner/children.sml tests/ffi/cross-check.sml
 check-tools: bin/rune-ffi-cross-check
 bin/rune-ffi-cross-check.rbc: $(RUNE) $(FFI_CROSS_CHECK_SRCS) FORCE
-	$(RUNE) --library test/runner --library json --library digest $(FFI_CROSS_CHECK_SRCS) -o $@
+	$(RUNE) --library test/runner --library json --library binary --library digest $(FFI_CROSS_CHECK_SRCS) -o $@
 bin/rune-ffi-cross-check: bin/rune-ffi-cross-check.rbc bin/runevm Makefile
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-ffi-cross-check.rbc" "$$@"\n' > $@
 	chmod +x $@
@@ -2955,7 +3159,7 @@ test-win32-hosts: host-builds bin/rune-boot bin/runeffi bin/rune-win32-check bin
 SDL_GENERATED_SRCS := tests/runner/sh.sml tests/runner/children.sml tests/ffi/sdl/generated.sml
 .PHONY: sdl-generated check-sdl-generated
 bin/rune-sdl-generated.rbc: $(RUNE) $(SDL_GENERATED_SRCS) FORCE
-	$(RUNE) --library test/runner --library json --library digest $(SDL_GENERATED_SRCS) -o $@
+	$(RUNE) --library test/runner --library json --library binary --library digest $(SDL_GENERATED_SRCS) -o $@
 sdl-generated: $(RUNE) vm bin/runeffi bin/rune-sdl-generated.rbc
 	bin/runevm bin/rune-sdl-generated.rbc generate
 check-sdl-generated: $(RUNE) vm bin/runeffi bin/rune-sdl-generated.rbc

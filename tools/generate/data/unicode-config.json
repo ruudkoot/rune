@@ -29,6 +29,14 @@
       "ucd/UnicodeData.txt",
       "0736451de439ae7baf1425136617da495e09ee5afbe6e394374db7009ea08950"
     ],
+    "CaseFolding.txt": [
+      "ucd/CaseFolding.txt",
+      "a004797658a457bec4dc11683e39f69249ea3b595b752dbea6721c4c9f587b0d"
+    ],
+    "SpecialCasing.txt": [
+      "ucd/SpecialCasing.txt",
+      "8538dea57c184f1ef3783885ea79677b10f6efa06423717157e63712f14d1ad2"
+    ],
     "CompositionExclusions.txt": [
       "ucd/CompositionExclusions.txt",
       "c759b100e9ae8960ae6b50fc5765950a7581fd9f30d4ef95f68f25a6d97e818e"
@@ -76,7 +84,9 @@
     "Scripts.txt",
     "ScriptExtensions.txt",
     "PropertyValueAliases.txt",
-    "UnicodeData.txt"
+    "UnicodeData.txt",
+    "CaseFolding.txt",
+    "SpecialCasing.txt"
   ],
   "CATEGORIES": [
     "Lu",
@@ -479,5 +489,39 @@
         "Hntl"
       ]
     ]
-  ]
+  ],
+  "IDNA_FILES": {
+    "IdnaMappingTable.txt": [
+      "idna/IdnaMappingTable.txt",
+      "a03b1eb38032268c696406a83f0972d6a815acd2c8d4151d42ec0fda70ffced1"
+    ],
+    "Idna2008.txt": [
+      "idna/Idna2008.txt",
+      "d99cba9b2c4cb418f68cfa2e43447cdbff1bfd8b64209ab8eec83f3b131d284d"
+    ],
+    "IdnaTestV2.txt": [
+      "idna/IdnaTestV2.txt",
+      "0236b75c5b20dfd857b3b5cf75509887959d6ab00d6c7bda9b7dc3df518c1fde"
+    ],
+    "DerivedBidiClass.txt": [
+      "ucd/extracted/DerivedBidiClass.txt",
+      "d9e23222522551348ea1ccfbb4f62efbf98982afb95840f8959c08ed992c5607"
+    ],
+    "DerivedJoiningType.txt": [
+      "ucd/extracted/DerivedJoiningType.txt",
+      "e2408ff2c92b175b0f7bf62c989bbb54c7b077528fe31f8d69b96fa09e7d61ed"
+    ],
+    "PropList.txt": [
+      "ucd/PropList.txt",
+      "f438f532e8737bb8a2702126cdf9c4af5e357c58c7acf9d9eb2fc7c1a1d955d6"
+    ],
+    "HangulSyllableType.txt": [
+      "ucd/HangulSyllableType.txt",
+      "0468ce5e735a6e3f0e9d12ec006410e86cedc515c34706704c756808a6cf740e"
+    ],
+    "Blocks.txt": [
+      "ucd/Blocks.txt",
+      "a58f8d322f3c5e254f9f97b1cbf76a454a7e02de6ac35619a5e4f27aaabfd553"
+    ]
+  }
 }

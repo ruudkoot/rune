@@ -23,7 +23,7 @@ version, host provisioning and installation adapters remain independent.
 | `perf KIND PARAMS...` | Module-language performance inputs, including signatures, sharing and nested functors |
 | `adt SHAPE N [live] [--lang haskell [--deriving CLASSES] [--ghc]]` / `adt drive-KIND N` | Programs of big datatypes and matches for the scaling guard (`tests/scale`): the shapes, their live forms, the dispatch drivers, and the Haskell forms for rhc |
 | `fxp` | The fixed XML input, preserving the original binary64 LCG and recursive length output |
-| `entities` / `digest-vectors` | Named HTML references / independently established cryptographic vectors |
+| `entities` / `xml-entities` / `digest-vectors` | Named HTML references / W3C XML entity definitions (3e) / independently established cryptographic vectors |
 | `unicode [UCD_DIR] [--out-root DIR]` | Six Unicode tables and ten conformance datasets from pinned sources |
 | `inventory [OPTIONS]` | Pinned benchmark discovery, classification, provenance and TSV publication |
 

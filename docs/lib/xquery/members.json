@@ -1,0 +1,174 @@
+{
+ "signatures": {
+  "XQUERY": {
+   "doc": "XQuery 3.1 compiler and evaluator with bidirectional XQueryX 3.1 XML AST\ncodec, XQuery Update Facility 3.0 functional PULs, and Full Text 3.0.\n\nSupports XQuery 3.1 prologs and library modules, generalized FLWOR\nexpressions (tumbling and sliding windows, `group by`, `allowing empty`,\n`count`), direct and computed XML constructors with boundary-space and\n`copy-namespaces` control, `switch`, `typeswitch`, `try`/`catch`,\n`validate` via `Xsd`, string constructors, direct bidirectional XQueryX 3.1\n(`http://www.w3.org/2005/XQueryX`) conversion, gated XQuery Update Facility\n3\\.0 with immutable snapshot tree rebuilding, and gated Full Text 3.0\npositional algebra with Porter2 stemming and BM25 relevance scoring.\n\n",
+   "page": "sig/XQUERY.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "config",
+     "spec": "type config",
+     "doc": "Immutable compiler configuration controlling Update 3.0, Full Text 3.0,\nlinguistic callbacks, schema, module resolver and static context options.\n\n",
+     "page": "sig/XQUERY.md#type-config"
+    },
+    {
+     "kind": "type",
+     "name": "compiled_query",
+     "spec": "type compiled_query",
+     "doc": "A compiled XQuery 3.1 module ready for evaluation or XQueryX conversion.\n\n",
+     "page": "sig/XQUERY.md#type-compiled_query"
+    },
+    {
+     "kind": "type",
+     "name": "pul",
+     "spec": "type pul",
+     "doc": "A validated Pending Update List produced by XQuery Update Facility 3.0.\n\n",
+     "page": "sig/XQUERY.md#type-pul"
+    },
+    {
+     "kind": "type",
+     "name": "ft_linguistic",
+     "spec": "type ft_linguistic = {\n  stem : string * string -> string,\n  thesaurus : string * string -> string list,\n  stopWords : string -> string list\n}",
+     "doc": "Pluggable natural-language callbacks for Full Text 3.0 stemming,\nthesaurus expansion and stop-word lists.\n\n",
+     "page": "sig/XQUERY.md#type-ft_linguistic"
+    },
+    {
+     "kind": "type",
+     "name": "eval_result",
+     "spec": "type eval_result = {\n  value : Xdm.seq,\n  updates : pul option\n}",
+     "doc": "Evaluation output carrying the resulting XDM sequence and optional PUL.\n\n",
+     "page": "sig/XQUERY.md#type-eval_result"
+    },
+    {
+     "kind": "exception",
+     "name": "XQueryError",
+     "spec": "exception XQueryError of {\n  code : XmlName.qname,\n  message : string,\n  span : XmlPos.span option\n}",
+     "doc": "Raised on static (`XPST*`, `XQST*`, `XUST*`), type (`XPTY*`, `XQTY*`,\n`XUTY*`), dynamic (`XPDY*`, `XQDY*`, `XUDY*`), F&amp;O (`FO*`) or Full Text\n(`FT*`) errors.\n\n",
+     "page": "sig/XQUERY.md#exn-xqueryerror"
+    },
+    {
+     "kind": "val",
+     "name": "defaultConfig",
+     "spec": "val defaultConfig : config",
+     "doc": "Default XQuery 3.1 configuration with Update 3.0 and Full Text 3.0 off.\n\n**Example** `XdmSerialize.serializeString (XdmSerialize.withMethod XdmSerialize.Text XdmSerialize.default) (#value (evaluate XPath.defaultDynamic (compile defaultConfig \"for $x in 1 to 3 return $x * $x\"))) = \"1 4 9\"`\n\n",
+     "page": "sig/XQUERY.md#val-defaultconfig"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLinguistic",
+     "spec": "val defaultLinguistic : ft_linguistic",
+     "doc": "Built-in Full Text 3.0 linguistic provider with English Porter2 stemming\nand standard English stop words.\n\n**Example** `#stem defaultLinguistic (\"en\", \"running\") = \"run\"`\n\n",
+     "page": "sig/XQUERY.md#val-defaultlinguistic"
+    },
+    {
+     "kind": "val",
+     "name": "withUpdate",
+     "spec": "val withUpdate : bool -> config -> config",
+     "doc": "`withUpdate b cfg` enables or disables XQuery Update Facility 3.0 on `cfg`.\n\n**Example** `let val cfg = withUpdate true defaultConfig val q = compile cfg \"<r><a/></r> transform with { insert node <b/> into . }\" in XdmSerialize.serializeString (XdmSerialize.withOmitXmlDecl true XdmSerialize.default) (#value (evaluate XPath.defaultDynamic q)) = \"<r><a/><b/></r>\" end`\n\n",
+     "page": "sig/XQUERY.md#val-withupdate"
+    },
+    {
+     "kind": "val",
+     "name": "withFullText",
+     "spec": "val withFullText : bool -> config -> config",
+     "doc": "`withFullText b cfg` enables or disables XQuery Full Text 3.0 on `cfg`.\n\n**Example** `let val cfg = withFullText true defaultConfig val q = compile cfg \"'running quickly' contains text 'run' using stemming\" in XPathEval.ebv (#value (evaluate XPath.defaultDynamic q)) end`\n\n",
+     "page": "sig/XQUERY.md#val-withfulltext"
+    },
+    {
+     "kind": "val",
+     "name": "withLinguistic",
+     "spec": "val withLinguistic : ft_linguistic -> config -> config",
+     "doc": "`withLinguistic ling cfg` installs Full Text 3.0 linguistic callbacks `ling` on `cfg`.\n\n",
+     "page": "sig/XQUERY.md#val-withlinguistic"
+    },
+    {
+     "kind": "val",
+     "name": "withSchema",
+     "spec": "val withSchema : Xsd.schema -> config -> config",
+     "doc": "`withSchema schema cfg` attaches XSD 1.1 `schema` for `validate` and updates.\n\n",
+     "page": "sig/XQUERY.md#val-withschema"
+    },
+    {
+     "kind": "val",
+     "name": "withModuleResolver",
+     "spec": "val withModuleResolver : (string * Uri.t list -> string option) -> config -> config",
+     "doc": "`withModuleResolver f cfg` installs library-module source loader `f` on `cfg`.\n\n",
+     "page": "sig/XQUERY.md#val-withmoduleresolver"
+    },
+    {
+     "kind": "val",
+     "name": "withNamespace",
+     "spec": "val withNamespace : string * string -> config -> config",
+     "doc": "`withNamespace (prefix, uri) cfg` pre-binds static namespace `prefix` to `uri` on `cfg`.\n\n",
+     "page": "sig/XQUERY.md#val-withnamespace"
+    },
+    {
+     "kind": "val",
+     "name": "withBaseUri",
+     "spec": "val withBaseUri : Uri.t -> config -> config",
+     "doc": "`withBaseUri u cfg` sets the default static base URI of `cfg` to `u`.\n\n",
+     "page": "sig/XQUERY.md#val-withbaseuri"
+    },
+    {
+     "kind": "val",
+     "name": "withDefaultCollation",
+     "spec": "val withDefaultCollation : string -> config -> config",
+     "doc": "`withDefaultCollation uri cfg` sets the default collation URI of `cfg` to `uri`.\n\n",
+     "page": "sig/XQUERY.md#val-withdefaultcollation"
+    },
+    {
+     "kind": "val",
+     "name": "compile",
+     "spec": "val compile : config -> string -> compiled_query",
+     "doc": "`compile cfg src` parses and compiles surface XQuery 3.1 source `src` under `cfg`.\n\n**Raises** `XQueryError` on syntax, namespace, module or static update errors.\n\n",
+     "page": "sig/XQUERY.md#val-compile"
+    },
+    {
+     "kind": "val",
+     "name": "compileXQueryX",
+     "spec": "val compileXQueryX : config -> Xml.document -> compiled_query",
+     "doc": "`compileXQueryX cfg doc` compiles XQueryX 3.1 XML document `doc` under `cfg`.\n\n**Raises** `XQueryError` if `doc` is not valid XQueryX 3.1 or fails static checks.\n\n**Example** `let val q1 = compile defaultConfig \"let $x := 6 return $x * 7\" val q2 = compileXQueryX defaultConfig (toXQueryX q1) in XPathEval.deepEqual String.compare (#value (evaluate XPath.defaultDynamic q1), #value (evaluate XPath.defaultDynamic q2)) end`\n\n",
+     "page": "sig/XQUERY.md#val-compilexqueryx"
+    },
+    {
+     "kind": "val",
+     "name": "toXQueryX",
+     "spec": "val toXQueryX : compiled_query -> Xml.document",
+     "doc": "`toXQueryX q` converts compiled query `q` directly into W3C XQueryX 3.1 XML.\n\n",
+     "page": "sig/XQUERY.md#val-toxqueryx"
+    },
+    {
+     "kind": "val",
+     "name": "toXQuerySurface",
+     "spec": "val toXQuerySurface : compiled_query -> string",
+     "doc": "`toXQuerySurface q` pretty-prints compiled query `q` as XQuery 3.1 surface syntax.\n\n**Example** `let val q1 = compile defaultConfig \"1 + 2 * 3\" val q2 = compile defaultConfig (toXQuerySurface q1) in XPathEval.deepEqual String.compare (#value (evaluate XPath.defaultDynamic q1), #value (evaluate XPath.defaultDynamic q2)) end`\n\n",
+     "page": "sig/XQUERY.md#val-toxquerysurface"
+    },
+    {
+     "kind": "val",
+     "name": "serializationParams",
+     "spec": "val serializationParams : compiled_query -> XdmSerialize.params",
+     "doc": "`serializationParams q` returns the `XdmSerialize.params` declared via `output:*` options in `q`.\n\n",
+     "page": "sig/XQUERY.md#val-serializationparams"
+    },
+    {
+     "kind": "val",
+     "name": "evaluate",
+     "spec": "val evaluate : XPath.dynamic_context -> compiled_query -> eval_result",
+     "doc": "`evaluate dc q` evaluates compiled query `q` under dynamic context `dc`.\n\n**Raises** `XQueryError` on dynamic, type, F&amp;O, update or Full Text errors.\n\n",
+     "page": "sig/XQUERY.md#val-evaluate"
+    },
+    {
+     "kind": "val",
+     "name": "applyUpdates",
+     "spec": "val applyUpdates : Xsd.schema option -> pul -> Xdm.node -> Xdm.node",
+     "doc": "`applyUpdates schemaOpt p root` applies PUL `p` functionally to `root`,\nreturning a brand-new immutable `Xdm.node` tree without mutating `root`.\n\nOptionally revalidates the rebuilt tree against `schemaOpt` when `SOME`.\n\n**Raises** `XQueryError` on PUL conflict (`XUDY0015`..`XUDY0024`) or\nrevalidation failure (`XQDY0027`).\n\n",
+     "page": "sig/XQUERY.md#val-applyupdates"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "XQuery": "XQUERY"
+ }
+}

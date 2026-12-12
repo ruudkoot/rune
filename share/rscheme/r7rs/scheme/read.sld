@@ -1,0 +1,6 @@
+(define-library (scheme read)
+  (export read)
+  (import (scheme base)
+          (scheme char)
+          (scheme case-lambda))
+  (include "read_impl.scm"))
