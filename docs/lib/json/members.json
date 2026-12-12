@@ -1,7 +1,7 @@
 {
  "signatures": {
   "JSON": {
-   "doc": "JSON (RFC 8259): values read from text and written back.\n\nReading is strict: the grammar of RFC 8259 and nothing beside it -- no\ncomments, no trailing commas, no single quotes, no NaN -- in UTF-8, as the\nRFC requires of text exchanged between systems; a string's escapes must\nname scalar values, so a lone surrogate is an error. A number is kept as\nthe text it was written in, so that nothing is lost to a conversion that\nthe program did not ask for; `int` and `toInt` convert host integers,\n`intInf` and `toIntInf` arbitrary-precision integers. An object keeps\nits members in the order they were written, a repeated name included.\nNesting deeper than `maxDepth` is refused rather than followed.\n\n",
+   "doc": "JSON (RFC 8259) with opt-in JSONC and JSON5 dialects, NDJSON and RFC 7464\nsequences, RFC 8785 JCS canonicalization, `lib/pretty` layout, exact decimal\nsemantic equality, and typed accessors.\n\nDefault reading (`decode` and `parse`) is strict RFC 8259 in UTF-8: no\ncomments, no trailing commas, no single quotes, no NaN, and no lone\nsurrogates. Numbers preserve their exact lexical spelling in `Number of string`, and objects preserve source member order.\n\n",
    "page": "sig/JSON.md",
    "members": [
     {
@@ -10,6 +10,13 @@
      "spec": "datatype value =\n    Null\n  | Bool of bool\n  | Number of string\n  | String of string\n  | Array of value list\n  | Object of (string * value) list",
      "doc": "A JSON value.\n\n",
      "page": "sig/JSON.md#type-value"
+    },
+    {
+     "kind": "datatype",
+     "name": "role",
+     "spec": "datatype role =\n    KeyRole\n  | StringRole\n  | NumberRole\n  | BoolRole\n  | NullRole\n  | CommentRole\n  | PunctRole",
+     "doc": "Semantic syntax roles for `lib/pretty`\\-annotated JSON rendering.\n\n",
+     "page": "sig/JSON.md#type-role"
     },
     {
      "kind": "exception",
@@ -22,69 +29,1476 @@
      "kind": "val",
      "name": "maxDepth",
      "spec": "val maxDepth : int",
-     "doc": "How deeply arrays and objects may nest in a text `decode` reads.\n\n**Example** `maxDepth = 512`\n\n",
+     "doc": "How deeply arrays and objects may nest in a text `decode` reads.\n\n**Example** `Json.maxDepth = 512`\n\n",
      "page": "sig/JSON.md#val-maxdepth"
     },
     {
      "kind": "val",
      "name": "decode",
      "spec": "val decode : string -> value",
-     "doc": "`decode s` is the value the JSON text `s` is.\n\n**Raises** `Syntax` if `s` is not one JSON value with only blanks around\nit, or nests deeper than `maxDepth`.\n\n**Example** `decode \" [1, \\\"two\\\", null] \" = Array [Number \"1\", String \"two\", Null]`\n\n",
+     "doc": "`decode s` is the value the JSON text `s` is.\n\n**Raises** `Syntax` if `s` is not one JSON value with only blanks around\nit, or nests deeper than `maxDepth`.\n\n**Example** `Json.decode \" [1, \\\"two\\\", null] \" = Json.Array [Json.Number \"1\", Json.String \"two\", Json.Null]`\n\n",
      "page": "sig/JSON.md#val-decode"
     },
     {
      "kind": "val",
      "name": "encode",
      "spec": "val encode : value -> string",
-     "doc": "`encode v` is `v` written as compact JSON text: no blank between\ntokens, `\"`, `\\` and the control characters escaped, the rest of the\nUTF-8 of strings left as it is.\n\nA byte of a string that is not part of its UTF-8 is written as the\ncharacter of the same number, `\\u00XX`, as Latin-1 would read it: JSON\ntext holds characters, not bytes, and so a file name or a message in\nanother encoding can still be written.\n\n**Raises** `Domain` if a `Number` is not a number of the RFC's grammar.\n\nReading back what it writes gives `v` again where its strings are\nUTF-8; tests/lib/json/roundtrip.sml checks that on random values.\n\n**Example** `encode (Object [(\"a\", Array [Bool true, String \"\\n\"])]) = \"{\\\"a\\\":[true,\\\"\\\\n\\\"]}\"`\n\n**Example** `encode (String \"caf\\233\") = \"\\\"caf\\\\u00E9\\\"\"`\n\n",
+     "doc": "`encode v` is `v` written as compact JSON text: no blank between\ntokens, `\"`, `\\` and the control characters escaped, the rest of the\nUTF-8 of strings left as it is.\n\nA byte of a string that is not part of its UTF-8 is written as the\ncharacter of the same number, `\\u00XX`, as Latin-1 would read it: JSON\ntext holds characters, not bytes, and so a file name or a message in\nanother encoding can still be written.\n\n**Raises** `Domain` if a `Number` is not a number of the RFC's grammar.\n\n**Example** `Json.encode (Json.Object [(\"a\", Json.Array [Json.Bool true, Json.String \"\\n\"])]) = \"{\\\"a\\\":[true,\\\"\\\\n\\\"]}\"`\n\n**Example** `Json.encode (Json.String \"caf\\233\") = \"\\\"caf\\\\u00E9\\\"\"`\n\n",
      "page": "sig/JSON.md#val-encode"
     },
     {
      "kind": "val",
      "name": "encodeIndented",
      "spec": "val encodeIndented : int -> value -> string",
-     "doc": "`encodeIndented n v` is `v` written as JSON text with each element and\nmember on a line of its own, indented by `n` blanks a level.\n\n**Raises** `Domain` where `encode` would.\n\n**Example** `encodeIndented 2 (Array [Null]) = \"[\\n  null\\n]\"`\n\n",
+     "doc": "`encodeIndented n v` is `v` written as JSON text with each element and\nmember on a line of its own, indented by `n` blanks a level.\n\n**Raises** `Domain` where `encode` would.\n\n**Example** `Json.encodeIndented 2 (Json.Array [Json.Null]) = \"[\\n  null\\n]\"`\n\n",
      "page": "sig/JSON.md#val-encodeindented"
     },
     {
      "kind": "val",
      "name": "int",
      "spec": "val int : int -> value",
-     "doc": "`int i` is the number `i`.\n\n**Example** `int ~3 = Number \"-3\"`\n\n",
+     "doc": "`int i` is the number `i`.\n\n**Example** `Json.int ~3 = Json.Number \"-3\"`\n\n",
      "page": "sig/JSON.md#val-int"
     },
     {
      "kind": "val",
      "name": "intInf",
      "spec": "val intInf : IntInf.int -> value",
-     "doc": "`intInf i` is the integer i, without a host-width restriction.\n\n**Example** `intInf (IntInf.fromInt ~3) = Number \"-3\"`\n\n",
+     "doc": "`intInf i` is the integer `i`, without a host-width restriction.\n\n**Example** `Json.intInf (IntInf.fromInt ~3) = Json.Number \"-3\"`\n\n",
      "page": "sig/JSON.md#val-intinf"
     },
     {
      "kind": "val",
      "name": "toInt",
      "spec": "val toInt : value -> int option",
-     "doc": "`toInt v` is the integer `v` is, when it is a `Number` with no\nfraction or exponent that fits an `int`; `NONE` otherwise.\n\n**Example** `toInt (Number \"-42\") = SOME ~42 andalso toInt (Number \"4.2\") = NONE`\n\n",
+     "doc": "`toInt v` is the integer `v` is, when it is a `Number` with no\nfraction or exponent that fits an `int`; `NONE` otherwise.\n\n**Example** `Json.toInt (Json.Number \"-42\") = SOME ~42 andalso Json.toInt (Json.Number \"4.2\") = NONE`\n\n",
      "page": "sig/JSON.md#val-toint"
     },
     {
      "kind": "val",
      "name": "toIntInf",
      "spec": "val toIntInf : value -> IntInf.int option",
-     "doc": "`toIntInf v` is the integer of a number with no fraction or exponent.\n\n**Example** `toIntInf (Number \"2147483647\") = IntInf.fromString \"2147483647\"`\n\n",
+     "doc": "`toIntInf v` is the integer of a number with no fraction or exponent.\n\n**Example** `Json.toIntInf (Json.Number \"2147483647\") = IntInf.fromString \"2147483647\"`\n\n",
      "page": "sig/JSON.md#val-tointinf"
     },
     {
      "kind": "val",
      "name": "member",
      "spec": "val member : string * value -> value option",
-     "doc": "`member (name, v)` is the value of the first member called `name` of\nthe object `v`, or `NONE` when `v` is not an object or has none.\n\n**Example** `member (\"b\", Object [(\"a\", Null), (\"b\", Bool false)]) = SOME (Bool false)`\n\n",
+     "doc": "`member (name, v)` is the value of the first member called `name` of\nthe object `v`, or `NONE` when `v` is not an object or has none.\n\n**Example** `Json.member (\"b\", Json.Object [(\"a\", Json.Null), (\"b\", Json.Bool false)]) = SOME (Json.Bool false)`\n\n",
      "page": "sig/JSON.md#val-member"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> value",
+     "doc": "`parse s` parses a single strict RFC 8259 JSON value with rich `JsonPos` errors.\n\n**Raises** `JsonPos.JsonError` on syntax, UTF-8, or limit errors.\n\n**Example** `Json.equal (Json.parse \"{\\\"a\\\":1.0}\", Json.Object [(\"a\", Json.Number \"1\")])`\n\n",
+     "page": "sig/JSON.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "parseWith",
+     "spec": "val parseWith : JsonConfig.config -> string -> value",
+     "doc": "`parseWith cfg s` parses a single value from `s` under `cfg` (RFC 8259, JSONC, or JSON5).\n\n",
+     "page": "sig/JSON.md#val-parsewith"
+    },
+    {
+     "kind": "val",
+     "name": "parseBytes",
+     "spec": "val parseBytes : JsonConfig.config -> Word8Vector.vector -> value",
+     "doc": "`parseBytes cfg bytes` parses a single value from UTF-8 `bytes` under `cfg`.\n\n",
+     "page": "sig/JSON.md#val-parsebytes"
+    },
+    {
+     "kind": "val",
+     "name": "parseFile",
+     "spec": "val parseFile : JsonConfig.config -> string -> value",
+     "doc": "`parseFile cfg path` reads and parses a JSON/JSONC/JSON5 file from `path`.\n\n",
+     "page": "sig/JSON.md#val-parsefile"
+    },
+    {
+     "kind": "val",
+     "name": "parseLines",
+     "spec": "val parseLines : JsonConfig.config -> string -> value list",
+     "doc": "`parseLines cfg s` parses an NDJSON / JSON Lines string into a value list.\n\n",
+     "page": "sig/JSON.md#val-parselines"
+    },
+    {
+     "kind": "val",
+     "name": "parseSeq",
+     "spec": "val parseSeq : JsonConfig.config -> string -> value list",
+     "doc": "`parseSeq cfg s` parses an RFC 7464 JSON Text Sequence (`0x1E` RS-delimited).\n\n",
+     "page": "sig/JSON.md#val-parseseq"
+    },
+    {
+     "kind": "val",
+     "name": "encodeWith",
+     "spec": "val encodeWith : JsonConfig.emit_config -> value -> string",
+     "doc": "`encodeWith opts v` encodes `v` under explicit emission options `opts`.\n\n",
+     "page": "sig/JSON.md#val-encodewith"
+    },
+    {
+     "kind": "val",
+     "name": "encodeCanonical",
+     "spec": "val encodeCanonical : value -> string",
+     "doc": "`encodeCanonical v` encodes `v` per RFC 8785 (JSON Canonicalization Scheme).\n\nSorts object keys by UTF-16 code units and formats numbers per ECMAScript\nshortest-decimal rules. Raises `JsonPos.JsonError` (`Canonical`) on\nnon-finite JSON5 numbers.\n\n**Example** `Json.encodeCanonical (Json.Object [(\"b\", Json.Number \"1.00\"), (\"a\", Json.Number \"-0.0\")]) = \"{\\\"a\\\":0,\\\"b\\\":1}\"`\n\n",
+     "page": "sig/JSON.md#val-encodecanonical"
+    },
+    {
+     "kind": "val",
+     "name": "encodeLines",
+     "spec": "val encodeLines : value list -> string",
+     "doc": "`encodeLines vs` encodes `vs` as newline-delimited NDJSON.\n\n",
+     "page": "sig/JSON.md#val-encodelines"
+    },
+    {
+     "kind": "val",
+     "name": "encodeSeq",
+     "spec": "val encodeSeq : value list -> string",
+     "doc": "`encodeSeq vs` encodes `vs` as an RFC 7464 `0x1E` JSON Text Sequence.\n\n",
+     "page": "sig/JSON.md#val-encodeseq"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : JsonConfig.emit_config -> string -> value -> unit",
+     "doc": "`writeFile opts path v` atomically writes `v` to `path` via a sibling\ntemporary file, `BinIO.flushOut`, and `OS.FileSys.rename`.\n\n",
+     "page": "sig/JSON.md#val-writefile"
+    },
+    {
+     "kind": "val",
+     "name": "toDoc",
+     "spec": "val toDoc : JsonConfig.emit_config -> value -> role Pretty.doc",
+     "doc": "`toDoc opts v` builds a syntax-annotated `Pretty.doc` for `v`.\n\n",
+     "page": "sig/JSON.md#val-todoc"
+    },
+    {
+     "kind": "val",
+     "name": "pretty",
+     "spec": "val pretty : int -> value -> string",
+     "doc": "`pretty width v` renders `v` laid out cleanly at column width `width`.\n\n",
+     "page": "sig/JSON.md#val-pretty"
+    },
+    {
+     "kind": "val",
+     "name": "prettyWith",
+     "spec": "val prettyWith : JsonConfig.emit_config -> int -> value -> string",
+     "doc": "`prettyWith opts width v` renders `v` under `opts` at column width `width`.\n\n",
+     "page": "sig/JSON.md#val-prettywith"
+    },
+    {
+     "kind": "val",
+     "name": "equalNumber",
+     "spec": "val equalNumber : string * string -> bool",
+     "doc": "`equalNumber (a, b)` compares two JSON numeric lexemes exactly in decimal.\n\n**Example** `Json.equalNumber (\"1.00\", \"1e0\") andalso Json.equalNumber (\"-0.0\", \"0\")`\n\n",
+     "page": "sig/JSON.md#val-equalnumber"
+    },
+    {
+     "kind": "val",
+     "name": "compareNumber",
+     "spec": "val compareNumber : string * string -> order",
+     "doc": "`compareNumber (a, b)` orders two JSON numeric lexemes exactly in decimal.\n\n",
+     "page": "sig/JSON.md#val-comparenumber"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : value * value -> bool",
+     "doc": "`equal (a, b)` tests semantic JSON equality (exact decimal number equality\nand key-order-independent object equality).\n\n",
+     "page": "sig/JSON.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "compare",
+     "spec": "val compare : value * value -> order",
+     "doc": "`compare (a, b)` defines a strict total semantic order over `value`.\n\n",
+     "page": "sig/JSON.md#val-compare"
+    },
+    {
+     "kind": "val",
+     "name": "isNull",
+     "spec": "val isNull : value -> bool",
+     "doc": "`isNull v` is `true` iff `v` is `Null`.\n\n",
+     "page": "sig/JSON.md#val-isnull"
+    },
+    {
+     "kind": "val",
+     "name": "toBool",
+     "spec": "val toBool : value -> bool option",
+     "doc": "`toBool v` returns `SOME b` if `v` is `Bool b`, or `NONE`.\n\n",
+     "page": "sig/JSON.md#val-tobool"
+    },
+    {
+     "kind": "val",
+     "name": "toReal",
+     "spec": "val toReal : value -> real option",
+     "doc": "`toReal v` parses `Number s` as IEEE-754 `real`, or `NONE`.\n\n",
+     "page": "sig/JSON.md#val-toreal"
+    },
+    {
+     "kind": "val",
+     "name": "toStringVal",
+     "spec": "val toStringVal : value -> string option",
+     "doc": "`toStringVal v` returns `SOME s` if `v` is `String s`, or `NONE`.\n\n",
+     "page": "sig/JSON.md#val-tostringval"
+    },
+    {
+     "kind": "val",
+     "name": "toArray",
+     "spec": "val toArray : value -> value list option",
+     "doc": "`toArray v` returns `SOME xs` if `v` is `Array xs`, or `NONE`.\n\n",
+     "page": "sig/JSON.md#val-toarray"
+    },
+    {
+     "kind": "val",
+     "name": "toObject",
+     "spec": "val toObject : value -> (string * value) list option",
+     "doc": "`toObject v` returns `SOME ms` if `v` is `Object ms`, or `NONE`.\n\n",
+     "page": "sig/JSON.md#val-toobject"
+    },
+    {
+     "kind": "val",
+     "name": "getField",
+     "spec": "val getField : string * value -> value option",
+     "doc": "`getField (k, v)` looks up member `k` in object `v`, or `NONE`.\n\n",
+     "page": "sig/JSON.md#val-getfield"
+    },
+    {
+     "kind": "val",
+     "name": "getIndex",
+     "spec": "val getIndex : int * value -> value option",
+     "doc": "`getIndex (i, v)` returns element `i` (0-based) of array `v`, or `NONE`.\n\n",
+     "page": "sig/JSON.md#val-getindex"
+    },
+    {
+     "kind": "val",
+     "name": "getIn",
+     "spec": "val getIn : string list * value -> value option",
+     "doc": "`getIn (ks, v)` walks nested object keys `ks` inside `v`.\n\n",
+     "page": "sig/JSON.md#val-getin"
+    },
+    {
+     "kind": "val",
+     "name": "keys",
+     "spec": "val keys : value -> string list",
+     "doc": "`keys v` returns member names in source order if `v` is `Object`, else `[]`.\n\n",
+     "page": "sig/JSON.md#val-keys"
+    }
+   ]
+  },
+  "JSON_BUILD": {
+   "doc": "Validating SML '97 creation combinators over `Json.value`.\n\nValidates UTF-8 strings, finite numbers, RFC 8259 numeric grammar, and\nduplicate object keys eagerly.\n\n",
+   "page": "sig/JSON_BUILD.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "null",
+     "spec": "val null : Json.value",
+     "doc": "The JSON `null` value.\n\n",
+     "page": "sig/JSON_BUILD.md#val-null"
+    },
+    {
+     "kind": "val",
+     "name": "bool",
+     "spec": "val bool : bool -> Json.value",
+     "doc": "`bool b` constructs `Json.Bool b`.\n\n",
+     "page": "sig/JSON_BUILD.md#val-bool"
+    },
+    {
+     "kind": "val",
+     "name": "int",
+     "spec": "val int : int -> Json.value",
+     "doc": "`int n` constructs `Json.int n`.\n\n",
+     "page": "sig/JSON_BUILD.md#val-int"
+    },
+    {
+     "kind": "val",
+     "name": "intInf",
+     "spec": "val intInf : IntInf.int -> Json.value",
+     "doc": "`intInf n` constructs `Json.intInf n`.\n\n",
+     "page": "sig/JSON_BUILD.md#val-intinf"
+    },
+    {
+     "kind": "val",
+     "name": "real",
+     "spec": "val real : real -> Json.value",
+     "doc": "`real x` formats finite IEEE-754 `x` as `Json.Number`.\n\n**Raises** `JsonPos.JsonError` (`Serialization`) if `x` is `NaN` or infinite.\n\n",
+     "page": "sig/JSON_BUILD.md#val-real"
+    },
+    {
+     "kind": "val",
+     "name": "number",
+     "spec": "val number : string -> Json.value",
+     "doc": "`number s` validates `s` against RFC 8259 number grammar and returns `Json.Number s`.\n\n",
+     "page": "sig/JSON_BUILD.md#val-number"
+    },
+    {
+     "kind": "val",
+     "name": "str",
+     "spec": "val str : string -> Json.value",
+     "doc": "`str s` constructs a validated UTF-8 `Json.String s`.\n\n**Raises** `JsonPos.JsonError` (`Utf8`) if `s` is ill-formed UTF-8.\n\n",
+     "page": "sig/JSON_BUILD.md#val-str"
+    },
+    {
+     "kind": "val",
+     "name": "array",
+     "spec": "val array : Json.value list -> Json.value",
+     "doc": "`array vs` constructs `Json.Array vs`.\n\n",
+     "page": "sig/JSON_BUILD.md#val-array"
+    },
+    {
+     "kind": "val",
+     "name": "field",
+     "spec": "val field : string * Json.value -> (string * Json.value) list",
+     "doc": "`field (k, v)` creates a validated single-member object fragment `[(k, v)]`.\n\n",
+     "page": "sig/JSON_BUILD.md#val-field"
+    },
+    {
+     "kind": "val",
+     "name": "optField",
+     "spec": "val optField : string * Json.value option -> (string * Json.value) list",
+     "doc": "`optField (k, vo)` creates `[(k, v)]` when `vo = SOME v`, or `[]`.\n\n",
+     "page": "sig/JSON_BUILD.md#val-optfield"
+    },
+    {
+     "kind": "val",
+     "name": "object",
+     "spec": "val object : (string * Json.value) list list -> Json.value",
+     "doc": "`object fragments` builds a `Json.Object` rejecting duplicate keys.\n\n**Raises** `JsonPos.JsonError` (`DuplicateKey`) on repeated keys.\n\n**Example** `Json.member (\"ok\", JsonBuild.object [JsonBuild.field (\"ok\", JsonBuild.bool true)]) = SOME (Json.Bool true)`\n\n",
+     "page": "sig/JSON_BUILD.md#val-object"
+    },
+    {
+     "kind": "val",
+     "name": "objectRaw",
+     "spec": "val objectRaw : (string * Json.value) list -> Json.value",
+     "doc": "`objectRaw entries` builds a `Json.Object` preserving raw entry order.\n\n",
+     "page": "sig/JSON_BUILD.md#val-objectraw"
+    }
+   ]
+  },
+  "JSON_CONFIG": {
+   "doc": "Forward-compatible configuration, dialect presets (RFC 8259, JSONC, JSON5),\nduplicate-key policies, emission options, and resource bounds for `lib/json`.\n\n",
+   "page": "sig/JSON_CONFIG.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "dialect",
+     "spec": "datatype dialect =\n    Rfc8259\n  | Jsonc\n  | Json5",
+     "doc": "JSON lexical grammar dialect.\n\n",
+     "page": "sig/JSON_CONFIG.md#type-dialect"
+    },
+    {
+     "kind": "datatype",
+     "name": "duplicate_key_policy",
+     "spec": "datatype duplicate_key_policy =\n    PreserveAll\n  | RejectDuplicate\n  | KeepLast\n  | KeepFirst",
+     "doc": "Policy when a JSON object contains duplicate member names.\n\n",
+     "page": "sig/JSON_CONFIG.md#type-duplicate_key_policy"
+    },
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  maxDepth : int option,\n  maxStringBytes : int option,\n  maxNumberBytes : int option,\n  maxArrayItems : int option,\n  maxObjectMembers : int option,\n  maxInputBytes : int option,\n  maxPatchCopyNodes : int option\n}",
+     "doc": "Configurable DoS and memory-safety resource bounds (31-bit int safe).\n\n",
+     "page": "sig/JSON_CONFIG.md#type-limits"
+    },
+    {
+     "kind": "type",
+     "name": "emit_config",
+     "spec": "type emit_config = {\n  indent : int option,\n  width : int,\n  sortKeys : bool,\n  asciiOnly : bool,\n  canonical : bool,\n  trailingComma : bool,\n  lineEnding : string\n}",
+     "doc": "Formatting options for JSON serialization and Pretty layout.\n\n",
+     "page": "sig/JSON_CONFIG.md#type-emit_config"
+    },
+    {
+     "kind": "type",
+     "name": "config",
+     "spec": "type config",
+     "doc": "Abstract parser and streaming configuration.\n\n",
+     "page": "sig/JSON_CONFIG.md#type-config"
+    },
+    {
+     "kind": "val",
+     "name": "rfc8259",
+     "spec": "val rfc8259 : config",
+     "doc": "Strict RFC 8259 configuration with safe default bounds.\n\n",
+     "page": "sig/JSON_CONFIG.md#val-rfc8259"
+    },
+    {
+     "kind": "val",
+     "name": "default",
+     "spec": "val default : config",
+     "doc": "Default configuration (alias for `rfc8259`).\n\n",
+     "page": "sig/JSON_CONFIG.md#val-default"
+    },
+    {
+     "kind": "val",
+     "name": "jsonc",
+     "spec": "val jsonc : config",
+     "doc": "Opt-in JSONC preset (`//` and `/* */` comments, trailing commas).\n\n",
+     "page": "sig/JSON_CONFIG.md#val-jsonc"
+    },
+    {
+     "kind": "val",
+     "name": "json5",
+     "spec": "val json5 : config",
+     "doc": "Opt-in JSON5 1.0.0 preset.\n\n",
+     "page": "sig/JSON_CONFIG.md#val-json5"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLimits",
+     "spec": "val defaultLimits : limits",
+     "doc": "Safe default resource bounds preventing deep nesting and flood DoS.\n\n",
+     "page": "sig/JSON_CONFIG.md#val-defaultlimits"
+    },
+    {
+     "kind": "val",
+     "name": "unlimited",
+     "spec": "val unlimited : limits",
+     "doc": "Unbounded limits for trusted large streaming inputs (`JsonStream`).\n\n",
+     "page": "sig/JSON_CONFIG.md#val-unlimited"
+    },
+    {
+     "kind": "val",
+     "name": "compactEmit",
+     "spec": "val compactEmit : emit_config",
+     "doc": "Compact RFC 8259 emission options (`indent = NONE`).\n\n",
+     "page": "sig/JSON_CONFIG.md#val-compactemit"
+    },
+    {
+     "kind": "val",
+     "name": "prettyEmit",
+     "spec": "val prettyEmit : emit_config",
+     "doc": "Indented 2-space human-readable emission options.\n\n",
+     "page": "sig/JSON_CONFIG.md#val-prettyemit"
+    },
+    {
+     "kind": "val",
+     "name": "canonicalEmit",
+     "spec": "val canonicalEmit : emit_config",
+     "doc": "RFC 8785 JCS canonical emission options (`canonical = true`, `sortKeys = true`).\n\n",
+     "page": "sig/JSON_CONFIG.md#val-canonicalemit"
+    },
+    {
+     "kind": "val",
+     "name": "withDialect",
+     "spec": "val withDialect : dialect -> config -> config",
+     "doc": "`withDialect d cfg` selects lexical dialect `d`.\n\n",
+     "page": "sig/JSON_CONFIG.md#val-withdialect"
+    },
+    {
+     "kind": "val",
+     "name": "withDuplicateKeys",
+     "spec": "val withDuplicateKeys : duplicate_key_policy -> config -> config",
+     "doc": "`withDuplicateKeys p cfg` sets the duplicate object-key policy.\n\n",
+     "page": "sig/JSON_CONFIG.md#val-withduplicatekeys"
+    },
+    {
+     "kind": "val",
+     "name": "withAllowBom",
+     "spec": "val withAllowBom : bool -> config -> config",
+     "doc": "`withAllowBom b cfg` allows or rejects a leading UTF-8 BOM (default `false`).\n\n",
+     "page": "sig/JSON_CONFIG.md#val-withallowbom"
+    },
+    {
+     "kind": "val",
+     "name": "withReportComments",
+     "spec": "val withReportComments : bool -> config -> config",
+     "doc": "`withReportComments b cfg` controls whether `JsonStream` emits `Comment` events.\n\n",
+     "page": "sig/JSON_CONFIG.md#val-withreportcomments"
+    },
+    {
+     "kind": "val",
+     "name": "withSourceName",
+     "spec": "val withSourceName : string option -> config -> config",
+     "doc": "`withSourceName name cfg` attaches a file or stream name to all spans.\n\n",
+     "page": "sig/JSON_CONFIG.md#val-withsourcename"
+    },
+    {
+     "kind": "val",
+     "name": "withLimits",
+     "spec": "val withLimits : limits -> config -> config",
+     "doc": "`withLimits lim cfg` sets parser and patch resource bounds.\n\n",
+     "page": "sig/JSON_CONFIG.md#val-withlimits"
+    },
+    {
+     "kind": "val",
+     "name": "dialectOf",
+     "spec": "val dialectOf : config -> dialect",
+     "doc": "`dialectOf cfg` returns the active dialect of `cfg`.\n\n**Example** `JsonConfig.dialectOf JsonConfig.default = JsonConfig.Rfc8259`\n\n",
+     "page": "sig/JSON_CONFIG.md#val-dialectof"
+    },
+    {
+     "kind": "val",
+     "name": "duplicateKeysOf",
+     "spec": "val duplicateKeysOf : config -> duplicate_key_policy",
+     "doc": "`duplicateKeysOf cfg` returns the duplicate-key policy of `cfg`.\n\n",
+     "page": "sig/JSON_CONFIG.md#val-duplicatekeysof"
+    },
+    {
+     "kind": "val",
+     "name": "allowBomOf",
+     "spec": "val allowBomOf : config -> bool",
+     "doc": "`allowBomOf cfg` is `true` iff a leading UTF-8 BOM is permitted.\n\n",
+     "page": "sig/JSON_CONFIG.md#val-allowbomof"
+    },
+    {
+     "kind": "val",
+     "name": "reportCommentsOf",
+     "spec": "val reportCommentsOf : config -> bool",
+     "doc": "`reportCommentsOf cfg` is `true` iff `JsonStream` emits `Comment` events.\n\n",
+     "page": "sig/JSON_CONFIG.md#val-reportcommentsof"
+    },
+    {
+     "kind": "val",
+     "name": "sourceNameOf",
+     "spec": "val sourceNameOf : config -> string option",
+     "doc": "`sourceNameOf cfg` returns the source label attached to spans, if any.\n\n",
+     "page": "sig/JSON_CONFIG.md#val-sourcenameof"
+    },
+    {
+     "kind": "val",
+     "name": "limitsOf",
+     "spec": "val limitsOf : config -> limits",
+     "doc": "`limitsOf cfg` returns the active resource limits of `cfg`.\n\n",
+     "page": "sig/JSON_CONFIG.md#val-limitsof"
+    }
+   ]
+  },
+  "JSON_CURSOR": {
+   "doc": "Pure functional Huet zipper over `JsonDoc.doc`.\n\nProvides O(1) parent, child, and sibling navigation together with local\nlossless CST edits without mutable pointers, mirroring `XmlCursor`,\n`YamlCursor`, `TomlCursor`, and `MdCursor`.\n\n",
+   "page": "sig/JSON_CURSOR.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "cursor",
+     "spec": "type cursor",
+     "doc": "A pure cursor focused on a value inside a `JsonDoc.doc`.\n\n",
+     "page": "sig/JSON_CURSOR.md#type-cursor"
+    },
+    {
+     "kind": "val",
+     "name": "fromDoc",
+     "spec": "val fromDoc : JsonDoc.doc -> cursor",
+     "doc": "`fromDoc d` focuses on the root value of `d`.\n\n",
+     "page": "sig/JSON_CURSOR.md#val-fromdoc"
+    },
+    {
+     "kind": "val",
+     "name": "currentValue",
+     "spec": "val currentValue : cursor -> Json.value",
+     "doc": "`currentValue c` returns the `Json.value` focused by `c`.\n\n",
+     "page": "sig/JSON_CURSOR.md#val-currentvalue"
+    },
+    {
+     "kind": "val",
+     "name": "currentKey",
+     "spec": "val currentKey : cursor -> string option",
+     "doc": "`currentKey c` returns `SOME k` when focused on an object member's value.\n\n",
+     "page": "sig/JSON_CURSOR.md#val-currentkey"
+    },
+    {
+     "kind": "val",
+     "name": "currentIndex",
+     "spec": "val currentIndex : cursor -> int option",
+     "doc": "`currentIndex c` returns `SOME i` when focused on element `i` of an array.\n\n",
+     "page": "sig/JSON_CURSOR.md#val-currentindex"
+    },
+    {
+     "kind": "val",
+     "name": "pointer",
+     "spec": "val pointer : cursor -> JsonPointer.pointer",
+     "doc": "`pointer c` returns the RFC 6901 `JsonPointer.pointer` from root to `c`.\n\n",
+     "page": "sig/JSON_CURSOR.md#val-pointer"
+    },
+    {
+     "kind": "val",
+     "name": "parent",
+     "spec": "val parent : cursor -> cursor option",
+     "doc": "`parent c` moves up to the enclosing object or array, or `NONE` at root.\n\n",
+     "page": "sig/JSON_CURSOR.md#val-parent"
+    },
+    {
+     "kind": "val",
+     "name": "root",
+     "spec": "val root : cursor -> cursor",
+     "doc": "`root c` moves back to the document root.\n\n",
+     "page": "sig/JSON_CURSOR.md#val-root"
+    },
+    {
+     "kind": "val",
+     "name": "downKey",
+     "spec": "val downKey : cursor * string -> cursor option",
+     "doc": "`downKey (c, k)` moves from an object to the value bound to key `k`.\n\n",
+     "page": "sig/JSON_CURSOR.md#val-downkey"
+    },
+    {
+     "kind": "val",
+     "name": "downIndex",
+     "spec": "val downIndex : cursor * int -> cursor option",
+     "doc": "`downIndex (c, i)` moves from an array to element `i` (0-based).\n\n",
+     "page": "sig/JSON_CURSOR.md#val-downindex"
+    },
+    {
+     "kind": "val",
+     "name": "firstChild",
+     "spec": "val firstChild : cursor -> cursor option",
+     "doc": "`firstChild c` moves to the first array element or object member value.\n\n",
+     "page": "sig/JSON_CURSOR.md#val-firstchild"
+    },
+    {
+     "kind": "val",
+     "name": "lastChild",
+     "spec": "val lastChild : cursor -> cursor option",
+     "doc": "`lastChild c` moves to the last array element or object member value.\n\n",
+     "page": "sig/JSON_CURSOR.md#val-lastchild"
+    },
+    {
+     "kind": "val",
+     "name": "nextSibling",
+     "spec": "val nextSibling : cursor -> cursor option",
+     "doc": "`nextSibling c` moves to the immediately following sibling item or member.\n\n",
+     "page": "sig/JSON_CURSOR.md#val-nextsibling"
+    },
+    {
+     "kind": "val",
+     "name": "prevSibling",
+     "spec": "val prevSibling : cursor -> cursor option",
+     "doc": "`prevSibling c` moves to the immediately preceding sibling item or member.\n\n",
+     "page": "sig/JSON_CURSOR.md#val-prevsibling"
+    },
+    {
+     "kind": "val",
+     "name": "children",
+     "spec": "val children : cursor -> cursor list",
+     "doc": "`children c` lists cursors for every direct child of `c` in document order.\n\n",
+     "page": "sig/JSON_CURSOR.md#val-children"
+    },
+    {
+     "kind": "val",
+     "name": "replaceValue",
+     "spec": "val replaceValue : Json.value -> cursor -> cursor",
+     "doc": "`replaceValue v c` replaces the focused value with `v`, preserving\nsurrounding formatting and inline comments.\n\n",
+     "page": "sig/JSON_CURSOR.md#val-replacevalue"
+    },
+    {
+     "kind": "val",
+     "name": "modifyValue",
+     "spec": "val modifyValue : (Json.value -> Json.value) -> cursor -> cursor",
+     "doc": "`modifyValue f c` applies `f` to the focused `Json.value`.\n\n",
+     "page": "sig/JSON_CURSOR.md#val-modifyvalue"
+    },
+    {
+     "kind": "val",
+     "name": "delete",
+     "spec": "val delete : cursor -> cursor option",
+     "doc": "`delete c` removes the focused member or element and returns a cursor\nfocused on its parent (or `NONE` if deleting the document root).\n\n",
+     "page": "sig/JSON_CURSOR.md#val-delete"
+    },
+    {
+     "kind": "val",
+     "name": "insertAfterArray",
+     "spec": "val insertAfterArray : Json.value -> cursor -> cursor",
+     "doc": "`insertAfterArray v c` inserts `v` immediately after the focused array element.\n\n",
+     "page": "sig/JSON_CURSOR.md#val-insertafterarray"
+    },
+    {
+     "kind": "val",
+     "name": "insertAfterKey",
+     "spec": "val insertAfterKey : string * Json.value -> cursor -> cursor",
+     "doc": "`insertAfterKey (k, v) c` inserts `(k, v)` immediately after the focused\nobject member.\n\n",
+     "page": "sig/JSON_CURSOR.md#val-insertafterkey"
+    },
+    {
+     "kind": "val",
+     "name": "setHeaderComment",
+     "spec": "val setHeaderComment : string option -> cursor -> cursor",
+     "doc": "`setHeaderComment opt c` sets or clears the header comment of the focused node.\n\n",
+     "page": "sig/JSON_CURSOR.md#val-setheadercomment"
+    },
+    {
+     "kind": "val",
+     "name": "setInlineComment",
+     "spec": "val setInlineComment : string option -> cursor -> cursor",
+     "doc": "`setInlineComment opt c` sets or clears the inline comment of the focused node.\n\n",
+     "page": "sig/JSON_CURSOR.md#val-setinlinecomment"
+    },
+    {
+     "kind": "val",
+     "name": "toDoc",
+     "spec": "val toDoc : cursor -> JsonDoc.doc",
+     "doc": "`toDoc c` zips `c` back to the root and returns the updated lossless `JsonDoc.doc`.\n\n",
+     "page": "sig/JSON_CURSOR.md#val-todoc"
+    }
+   ]
+  },
+  "JSON_DOC": {
+   "doc": "Lossless span-preserving Concrete Syntax Tree (CST) for minimal-diff updates\nof RFC 8259 JSON, JSONC (such as tsconfig and settings files), and JSON5.\n\nUntouched values, whitespace, indentation, key order, numeric spellings,\nunicode escapes, trailing commas, CRLF/LF endings, and `//`/`/* */` comments\nre-emit verbatim (`JsonDoc.toString (JsonDoc.parse s) = s`).\n\n",
+   "page": "sig/JSON_DOC.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "doc",
+     "spec": "type doc",
+     "doc": "An immutable lossless CST for a JSON / JSONC / JSON5 document.\n\n",
+     "page": "sig/JSON_DOC.md#type-doc"
+    },
+    {
+     "kind": "type",
+     "name": "diff_stats",
+     "spec": "type diff_stats = {\n  totalBytes : int,\n  preservedBytes : int,\n  rewrittenNodes : int,\n  insertedNodes : int,\n  deletedNodes : int\n}",
+     "doc": "Diff summary reporting how much of the original source stayed verbatim.\n\n",
+     "page": "sig/JSON_DOC.md#type-diff_stats"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> doc",
+     "doc": "`parse s` parses a lossless CST from `s` under `JsonConfig.rfc8259`.\n\nSatisfies the exact round-trip identity `toString (parse s) = s` on zero edits.\n\n**Example** `let val s = \"{\\n  \\\"a\\\": 1.00,\\n  \\\"b\\\": [1, 2]\\n}\\n\" in JsonDoc.toString (JsonDoc.parse s) = s end`\n\n",
+     "page": "sig/JSON_DOC.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "parseWith",
+     "spec": "val parseWith : JsonConfig.config -> string -> doc",
+     "doc": "`parseWith cfg s` parses a lossless CST under `cfg` (`rfc8259`, `jsonc`, or `json5`).\n\n",
+     "page": "sig/JSON_DOC.md#val-parsewith"
+    },
+    {
+     "kind": "val",
+     "name": "parseBytes",
+     "spec": "val parseBytes : JsonConfig.config -> Word8Vector.vector -> doc",
+     "doc": "`parseBytes cfg bytes` parses a lossless CST from UTF-8 `bytes`.\n\n",
+     "page": "sig/JSON_DOC.md#val-parsebytes"
+    },
+    {
+     "kind": "val",
+     "name": "parseFile",
+     "spec": "val parseFile : JsonConfig.config -> string -> doc",
+     "doc": "`parseFile cfg path` reads and parses a lossless CST from `path`.\n\n",
+     "page": "sig/JSON_DOC.md#val-parsefile"
+    },
+    {
+     "kind": "val",
+     "name": "fromValue",
+     "spec": "val fromValue : JsonConfig.emit_config -> Json.value -> doc",
+     "doc": "`fromValue opts v` constructs a fresh `doc` formatted according to `opts`.\n\n",
+     "page": "sig/JSON_DOC.md#val-fromvalue"
+    },
+    {
+     "kind": "val",
+     "name": "toValue",
+     "spec": "val toValue : doc -> Json.value",
+     "doc": "`toValue d` projects `d` into a `Json.value`.\n\n",
+     "page": "sig/JSON_DOC.md#val-tovalue"
+    },
+    {
+     "kind": "val",
+     "name": "get",
+     "spec": "val get : doc * JsonPointer.pointer -> Json.value option",
+     "doc": "`get (d, p)` resolves RFC 6901 pointer `p` in `d`, returning `SOME v` or `NONE`.\n\n",
+     "page": "sig/JSON_DOC.md#val-get"
+    },
+    {
+     "kind": "val",
+     "name": "exists",
+     "spec": "val exists : doc * JsonPointer.pointer -> bool",
+     "doc": "`exists (d, p)` is `true` iff pointer `p` exists in `d`.\n\n",
+     "page": "sig/JSON_DOC.md#val-exists"
+    },
+    {
+     "kind": "val",
+     "name": "keys",
+     "spec": "val keys : doc * JsonPointer.pointer -> string list",
+     "doc": "`keys (d, p)` returns the object keys at `p` in source order.\n\n",
+     "page": "sig/JSON_DOC.md#val-keys"
+    },
+    {
+     "kind": "val",
+     "name": "set",
+     "spec": "val set : doc * JsonPointer.pointer * Json.value -> doc",
+     "doc": "`set (d, p, v)` updates or inserts `v` at pointer `p`, preserving untouched\nsiblings, indentation, inline comments, and trailing comma conventions.\n\n",
+     "page": "sig/JSON_DOC.md#val-set"
+    },
+    {
+     "kind": "val",
+     "name": "modify",
+     "spec": "val modify : doc * JsonPointer.pointer * (Json.value -> Json.value) -> doc",
+     "doc": "`modify (d, p, f)` replaces the existing value `v` at `p` with `f v`.\n\n",
+     "page": "sig/JSON_DOC.md#val-modify"
+    },
+    {
+     "kind": "val",
+     "name": "delete",
+     "spec": "val delete : doc * JsonPointer.pointer -> doc",
+     "doc": "`delete (d, p)` removes the member or array element at `p` with clean comma fixup.\n\n",
+     "page": "sig/JSON_DOC.md#val-delete"
+    },
+    {
+     "kind": "val",
+     "name": "insertBefore",
+     "spec": "val insertBefore : doc * JsonPointer.pointer * string * string * Json.value -> doc",
+     "doc": "`insertBefore (d, objPtr, existingKey, newKey, v)` inserts `(newKey, v)`\ndirectly before `existingKey` inside the object at `objPtr`.\n\n",
+     "page": "sig/JSON_DOC.md#val-insertbefore"
+    },
+    {
+     "kind": "val",
+     "name": "insertAfter",
+     "spec": "val insertAfter : doc * JsonPointer.pointer * string * string * Json.value -> doc",
+     "doc": "`insertAfter (d, objPtr, existingKey, newKey, v)` inserts `(newKey, v)`\ndirectly after `existingKey` inside the object at `objPtr`.\n\n",
+     "page": "sig/JSON_DOC.md#val-insertafter"
+    },
+    {
+     "kind": "val",
+     "name": "renameKey",
+     "spec": "val renameKey : doc * JsonPointer.pointer * string * string -> doc",
+     "doc": "`renameKey (d, objPtr, oldKey, newKey)` renames `oldKey` to `newKey` in place\nwithout disturbing its value, indentation, or comments.\n\n",
+     "page": "sig/JSON_DOC.md#val-renamekey"
+    },
+    {
+     "kind": "val",
+     "name": "mergeObject",
+     "spec": "val mergeObject : doc * JsonPointer.pointer * (string * Json.value) list -> doc",
+     "doc": "`mergeObject (d, objPtr, entries)` updates existing keys in place and\nappends new keys at the end of the object at `objPtr`.\n\n",
+     "page": "sig/JSON_DOC.md#val-mergeobject"
+    },
+    {
+     "kind": "val",
+     "name": "appendArray",
+     "spec": "val appendArray : doc * JsonPointer.pointer * Json.value -> doc",
+     "doc": "`appendArray (d, arrPtr, v)` appends `v` to the array at `arrPtr`.\n\n",
+     "page": "sig/JSON_DOC.md#val-appendarray"
+    },
+    {
+     "kind": "val",
+     "name": "prependArray",
+     "spec": "val prependArray : doc * JsonPointer.pointer * Json.value -> doc",
+     "doc": "`prependArray (d, arrPtr, v)` prepends `v` to the array at `arrPtr`.\n\n",
+     "page": "sig/JSON_DOC.md#val-prependarray"
+    },
+    {
+     "kind": "val",
+     "name": "insertArrayAt",
+     "spec": "val insertArrayAt : doc * JsonPointer.pointer * int * Json.value -> doc",
+     "doc": "`insertArrayAt (d, arrPtr, idx, v)` inserts `v` at index `idx` of `arrPtr`.\n\n",
+     "page": "sig/JSON_DOC.md#val-insertarrayat"
+    },
+    {
+     "kind": "val",
+     "name": "applyPatch",
+     "spec": "val applyPatch : doc * JsonPatch.patch -> doc",
+     "doc": "`applyPatch (d, patch)` atomically applies an RFC 6902 JSON Patch directly\nto `d`, preserving formatting and comments of every untouched node.\n\n",
+     "page": "sig/JSON_DOC.md#val-applypatch"
+    },
+    {
+     "kind": "val",
+     "name": "applyMergePatch",
+     "spec": "val applyMergePatch : doc * Json.value -> doc",
+     "doc": "`applyMergePatch (d, mergePatch)` applies an RFC 7396 Merge Patch directly\nto `d` while preserving untouched members and comments verbatim.\n\n",
+     "page": "sig/JSON_DOC.md#val-applymergepatch"
+    },
+    {
+     "kind": "val",
+     "name": "headerComment",
+     "spec": "val headerComment : doc * JsonPointer.pointer -> string option",
+     "doc": "`headerComment (d, p)` returns the comment block immediately preceding `p`.\n\n",
+     "page": "sig/JSON_DOC.md#val-headercomment"
+    },
+    {
+     "kind": "val",
+     "name": "setHeaderComment",
+     "spec": "val setHeaderComment : doc * JsonPointer.pointer * string option -> doc",
+     "doc": "`setHeaderComment (d, p, c)` sets or removes a `//` header comment above `p`\n(requires JSONC or JSON5 config).\n\n",
+     "page": "sig/JSON_DOC.md#val-setheadercomment"
+    },
+    {
+     "kind": "val",
+     "name": "inlineComment",
+     "spec": "val inlineComment : doc * JsonPointer.pointer -> string option",
+     "doc": "`inlineComment (d, p)` returns the trailing `//` comment on the line of `p`.\n\n",
+     "page": "sig/JSON_DOC.md#val-inlinecomment"
+    },
+    {
+     "kind": "val",
+     "name": "setInlineComment",
+     "spec": "val setInlineComment : doc * JsonPointer.pointer * string option -> doc",
+     "doc": "`setInlineComment (d, p, c)` sets or removes a trailing `//` comment at `p`\n(requires JSONC or JSON5 config).\n\n",
+     "page": "sig/JSON_DOC.md#val-setinlinecomment"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : doc -> string",
+     "doc": "`toString d` renders `d` as UTF-8 text, copying untouched spans verbatim.\n\n",
+     "page": "sig/JSON_DOC.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "toBytes",
+     "spec": "val toBytes : doc -> Word8Vector.vector",
+     "doc": "`toBytes d` renders `d` as UTF-8 bytes (preserving leading BOM if present).\n\n",
+     "page": "sig/JSON_DOC.md#val-tobytes"
+    },
+    {
+     "kind": "val",
+     "name": "diffStats",
+     "spec": "val diffStats : doc -> diff_stats",
+     "doc": "`diffStats d` reports preserved-vs-rewritten byte and node counts for `d`.\n\n",
+     "page": "sig/JSON_DOC.md#val-diffstats"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : string -> doc -> unit",
+     "doc": "`writeFile path d` atomically writes `d` to `path` via a sibling temporary\nfile, `BinIO.flushOut`, and `OS.FileSys.rename`.\n\n",
+     "page": "sig/JSON_DOC.md#val-writefile"
+    },
+    {
+     "kind": "val",
+     "name": "updateFile",
+     "spec": "val updateFile : JsonConfig.config -> string -> (doc -> doc) -> diff_stats",
+     "doc": "`updateFile cfg path f` parses `path` under `cfg`, applies pure edit `f`,\nand atomically writes back only if modified.\n\n",
+     "page": "sig/JSON_DOC.md#val-updatefile"
+    }
+   ]
+  },
+  "JSON_PATCH": {
+   "doc": "RFC 6902 JSON Patch (atomic apply and minimal structural diff) and RFC 7396\nJSON Merge Patch over `Json.value`.\n\n",
+   "page": "sig/JSON_PATCH.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "operation",
+     "spec": "datatype operation =\n    Add of {path : JsonPointer.pointer, value : Json.value}\n  | Remove of {path : JsonPointer.pointer}\n  | Replace of {path : JsonPointer.pointer, value : Json.value}\n  | Move of {from : JsonPointer.pointer, path : JsonPointer.pointer}\n  | Copy of {from : JsonPointer.pointer, path : JsonPointer.pointer}\n  | Test of {path : JsonPointer.pointer, value : Json.value}",
+     "doc": "A single RFC 6902 JSON Patch operation.\n\n",
+     "page": "sig/JSON_PATCH.md#type-operation"
+    },
+    {
+     "kind": "type",
+     "name": "patch",
+     "spec": "type patch = operation list",
+     "doc": "An ordered RFC 6902 patch document.\n\n",
+     "page": "sig/JSON_PATCH.md#type-patch"
+    },
+    {
+     "kind": "val",
+     "name": "fromJson",
+     "spec": "val fromJson : Json.value -> patch",
+     "doc": "`fromJson j` decodes an RFC 6902 JSON Patch array into `patch`.\n\n**Raises** `JsonPos.JsonError` (`Patch` or `Pointer`) on malformed operations.\n\n",
+     "page": "sig/JSON_PATCH.md#val-fromjson"
+    },
+    {
+     "kind": "val",
+     "name": "toJson",
+     "spec": "val toJson : patch -> Json.value",
+     "doc": "`toJson p` encodes `p` as a standard RFC 6902 JSON array.\n\n",
+     "page": "sig/JSON_PATCH.md#val-tojson"
+    },
+    {
+     "kind": "val",
+     "name": "apply",
+     "spec": "val apply : patch * Json.value -> Json.value",
+     "doc": "`apply (p, doc)` atomically applies RFC 6902 patch `p` to `doc`.\n\n**Raises** `JsonPos.JsonError` (`Patch`, `PatchTestFailed`, or `Limit`) on error.\n\n**Example** `Json.equal (JsonPatch.apply ([JsonPatch.Add {path = JsonPointer.parse \"/b\", value = Json.int 2}], Json.Object [(\"a\", Json.int 1)]), Json.Object [(\"a\", Json.int 1), (\"b\", Json.int 2)])`\n\n",
+     "page": "sig/JSON_PATCH.md#val-apply"
+    },
+    {
+     "kind": "val",
+     "name": "applyWithLimits",
+     "spec": "val applyWithLimits : JsonConfig.limits -> patch * Json.value -> Json.value",
+     "doc": "`applyWithLimits lim (p, doc)` applies `p` enforcing `maxPatchCopyNodes`.\n\n",
+     "page": "sig/JSON_PATCH.md#val-applywithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "diff",
+     "spec": "val diff : Json.value * Json.value -> patch",
+     "doc": "`diff (beforeDoc, afterDoc)` computes a minimal RFC 6902 patch such that\n`Json.equal (apply (diff (a, b), a), b)` holds for all `a`, `b`.\n\n",
+     "page": "sig/JSON_PATCH.md#val-diff"
+    },
+    {
+     "kind": "val",
+     "name": "applyMergePatch",
+     "spec": "val applyMergePatch : Json.value * Json.value -> Json.value",
+     "doc": "`applyMergePatch (mergePatch, target)` applies RFC 7396 Merge Patch to `target`.\n\n",
+     "page": "sig/JSON_PATCH.md#val-applymergepatch"
+    },
+    {
+     "kind": "val",
+     "name": "diffMergePatch",
+     "spec": "val diffMergePatch : Json.value * Json.value -> Json.value",
+     "doc": "`diffMergePatch (beforeDoc, afterDoc)` computes an RFC 7396 merge patch\ntransforming `beforeDoc` into `afterDoc`.\n\nNote that RFC 7396 uses `null` to delete object keys, so object members\nwhose value is `null` in `afterDoc` cannot be represented as kept keys.\n\n",
+     "page": "sig/JSON_PATCH.md#val-diffmergepatch"
+    }
+   ]
+  },
+  "JSON_PATH": {
+   "doc": "RFC 9535 JSONPath (February 2024) query compiler and evaluator supporting\nchild/index/slice/wildcard/union/recursive-descent selectors, typed filter\nexpressions, RFC 9485 I-Regexp `match`/`search` via `lib/regex`, built-in\nfunctions, and RFC 9535 normalized paths.\n\n",
+   "page": "sig/JSON_PATH.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "query",
+     "spec": "type query",
+     "doc": "A compiled RFC 9535 JSONPath query.\n\n",
+     "page": "sig/JSON_PATH.md#type-query"
+    },
+    {
+     "kind": "type",
+     "name": "node",
+     "spec": "type node = {normalizedPath : string, value : Json.value}",
+     "doc": "A matched node paired with its RFC 9535 section 2.7 normalized path.\n\n",
+     "page": "sig/JSON_PATH.md#type-node"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> query",
+     "doc": "`parse s` compiles an RFC 9535 JSONPath query string (must begin with `$`).\n\n**Raises** `JsonPos.JsonError` (`Path`) on syntax or filter type errors.\n\n**Example** `JsonPath.query (JsonPath.parse \"$.a[1]\", Json.Object [(\"a\", Json.Array [Json.int 10, Json.int 20])]) = [Json.int 20]`\n\n",
+     "page": "sig/JSON_PATH.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : query -> string",
+     "doc": "`toString q` returns the canonical source form of `q`.\n\n",
+     "page": "sig/JSON_PATH.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "query",
+     "spec": "val query : query * Json.value -> Json.value list",
+     "doc": "`query (q, doc)` evaluates `q` against `doc` and returns matched values.\n\n",
+     "page": "sig/JSON_PATH.md#val-query"
+    },
+    {
+     "kind": "val",
+     "name": "queryNodes",
+     "spec": "val queryNodes : query * Json.value -> node list",
+     "doc": "`queryNodes (q, doc)` evaluates `q` against `doc` and returns matched nodes\nwith their RFC 9535 normalized paths (`$['a'][1]`).\n\n",
+     "page": "sig/JSON_PATH.md#val-querynodes"
+    },
+    {
+     "kind": "val",
+     "name": "queryFirst",
+     "spec": "val queryFirst : query * Json.value -> Json.value option",
+     "doc": "`queryFirst (q, doc)` returns the first matched value, or `NONE`.\n\n",
+     "page": "sig/JSON_PATH.md#val-queryfirst"
+    },
+    {
+     "kind": "val",
+     "name": "exists",
+     "spec": "val exists : query * Json.value -> bool",
+     "doc": "`exists (q, doc)` is `true` iff `q` matches at least one node in `doc`.\n\n",
+     "page": "sig/JSON_PATH.md#val-exists"
+    }
+   ]
+  },
+  "JSON_POINTER": {
+   "doc": "RFC 6901 JSON Pointer parsing, URI fragment encoding, lookup, and pure\nfunctional updates over `Json.value`.\n\n",
+   "page": "sig/JSON_POINTER.md",
+   "members": [
+    {
+     "kind": "eqtype",
+     "name": "pointer",
+     "spec": "eqtype pointer",
+     "doc": "A compiled RFC 6901 JSON Pointer (pure `eqtype`).\n\n",
+     "page": "sig/JSON_POINTER.md#type-pointer"
+    },
+    {
+     "kind": "val",
+     "name": "root",
+     "spec": "val root : pointer",
+     "doc": "The root pointer `\"\"`.\n\n",
+     "page": "sig/JSON_POINTER.md#val-root"
+    },
+    {
+     "kind": "val",
+     "name": "fromTokens",
+     "spec": "val fromTokens : string list -> pointer",
+     "doc": "`fromTokens ts` builds a pointer from unescaped reference tokens `ts`.\n\n",
+     "page": "sig/JSON_POINTER.md#val-fromtokens"
+    },
+    {
+     "kind": "val",
+     "name": "tokens",
+     "spec": "val tokens : pointer -> string list",
+     "doc": "`tokens p` returns the unescaped reference tokens of `p`.\n\n",
+     "page": "sig/JSON_POINTER.md#val-tokens"
+    },
+    {
+     "kind": "val",
+     "name": "child",
+     "spec": "val child : pointer * string -> pointer",
+     "doc": "`child (p, k)` appends object member token `k` to `p`.\n\n",
+     "page": "sig/JSON_POINTER.md#val-child"
+    },
+    {
+     "kind": "val",
+     "name": "index",
+     "spec": "val index : pointer * int -> pointer",
+     "doc": "`index (p, i)` appends non-negative array index `i` to `p`.\n\n**Raises** `JsonPos.JsonError` (`Pointer`) if `i < 0`.\n\n",
+     "page": "sig/JSON_POINTER.md#val-index"
+    },
+    {
+     "kind": "val",
+     "name": "append",
+     "spec": "val append : pointer -> pointer",
+     "doc": "`append p` appends the RFC 6901 `\"-\"` end-of-array token to `p`.\n\n",
+     "page": "sig/JSON_POINTER.md#val-append"
+    },
+    {
+     "kind": "val",
+     "name": "concat",
+     "spec": "val concat : pointer * pointer -> pointer",
+     "doc": "`concat (p1, p2)` concatenates `p1` followed by `p2`.\n\n",
+     "page": "sig/JSON_POINTER.md#val-concat"
+    },
+    {
+     "kind": "val",
+     "name": "isProperPrefix",
+     "spec": "val isProperPrefix : pointer * pointer -> bool",
+     "doc": "`isProperPrefix (a, b)` is `true` iff `a` is a strict ancestor of `b`.\n\n",
+     "page": "sig/JSON_POINTER.md#val-isproperprefix"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> pointer",
+     "doc": "`parse s` parses an RFC 6901 JSON Pointer (`\"\"`, `\"/a/b/0\"`, `\"/a~1b/c~0d\"`).\n\n**Raises** `JsonPos.JsonError` (`Pointer`) on missing leading `/` or invalid `~` escape.\n\n**Example** `JsonPointer.toString (JsonPointer.parse \"/a~1b/0\") = \"/a~1b/0\"`\n\n",
+     "page": "sig/JSON_POINTER.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : pointer -> string",
+     "doc": "`toString p` renders `p` in RFC 6901 syntax (`~` \\-\\> `~0`, `/` \\-\\> `~1`).\n\n",
+     "page": "sig/JSON_POINTER.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "parseUriFragment",
+     "spec": "val parseUriFragment : string -> pointer",
+     "doc": "`parseUriFragment s` parses an RFC 6901 section 6 URI fragment (`\"#\"`, `\"#/a%20b/0\"`).\n\n",
+     "page": "sig/JSON_POINTER.md#val-parseurifragment"
+    },
+    {
+     "kind": "val",
+     "name": "toUriFragment",
+     "spec": "val toUriFragment : pointer -> string",
+     "doc": "`toUriFragment p` renders `p` as an RFC 6901 section 6 URI fragment.\n\n",
+     "page": "sig/JSON_POINTER.md#val-tourifragment"
+    },
+    {
+     "kind": "val",
+     "name": "get",
+     "spec": "val get : pointer * Json.value -> Json.value option",
+     "doc": "`get (p, v)` resolves `p` against `v`, enforcing RFC 6901 no-leading-zero array indices.\n\n",
+     "page": "sig/JSON_POINTER.md#val-get"
+    },
+    {
+     "kind": "val",
+     "name": "exists",
+     "spec": "val exists : pointer * Json.value -> bool",
+     "doc": "`exists (p, v)` is `true` iff `p` resolves to a value in `v`.\n\n",
+     "page": "sig/JSON_POINTER.md#val-exists"
+    },
+    {
+     "kind": "val",
+     "name": "set",
+     "spec": "val set : pointer * Json.value * Json.value -> Json.value",
+     "doc": "`set (p, newVal, doc)` inserts or replaces `newVal` at `p` in `doc`.\n\n",
+     "page": "sig/JSON_POINTER.md#val-set"
+    },
+    {
+     "kind": "val",
+     "name": "remove",
+     "spec": "val remove : pointer * Json.value -> Json.value",
+     "doc": "`remove (p, doc)` removes the value at `p` from `doc`.\n\n",
+     "page": "sig/JSON_POINTER.md#val-remove"
+    }
+   ]
+  },
+  "JSON_POS": {
+   "doc": "Source positions, spans, and structured diagnostics for JSON, JSONC, JSON5,\nJSON Pointer, JSON Patch, JSONPath, canonicalization, and lossless editing.\n\nLine and column numbers are 1-based, with columns counted in Unicode scalar\nvalues.\n\n",
+   "page": "sig/JSON_POS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "pos",
+     "spec": "type pos = {byteOffset : int, line : int, column : int}",
+     "doc": "A point in a JSON input stream: 0-based byte offset and 1-based line\nand column.\n\n",
+     "page": "sig/JSON_POS.md#type-pos"
+    },
+    {
+     "kind": "type",
+     "name": "span",
+     "spec": "type span = {source : string option, startPos : pos, endPos : pos}",
+     "doc": "A source range between `startPos` and `endPos`, optionally tagged with\na file or stream name.\n\n",
+     "page": "sig/JSON_POS.md#type-span"
+    },
+    {
+     "kind": "datatype",
+     "name": "error_category",
+     "spec": "datatype error_category =\n    Lexical\n  | Syntax\n  | Utf8\n  | DuplicateKey\n  | DialectError\n  | Limit\n  | Pointer\n  | Patch\n  | PatchTestFailed\n  | Path\n  | Canonical\n  | Serialization\n  | Io",
+     "doc": "Classification of a JSON error.\n\n",
+     "page": "sig/JSON_POS.md#type-error_category"
+    },
+    {
+     "kind": "type",
+     "name": "error",
+     "spec": "type error = {\n  category : error_category,\n  code : string,\n  message : string,\n  span : span,\n  context : string option\n}",
+     "doc": "A structured JSON error carrying category, short machine code, human\nmessage, source span, and optional context note.\n\n",
+     "page": "sig/JSON_POS.md#type-error"
+    },
+    {
+     "kind": "exception",
+     "name": "JsonError",
+     "spec": "exception JsonError of error",
+     "doc": "Raised by JSON parsers, pointers, patches, paths, canonicalizer, and editors.\n\n",
+     "page": "sig/JSON_POS.md#exn-jsonerror"
+    },
+    {
+     "kind": "val",
+     "name": "start",
+     "spec": "val start : pos",
+     "doc": "The initial position at byte offset 0, line 1, column 1.\n\n**Example** `#line JsonPos.start = 1 andalso #column JsonPos.start = 1`\n\n",
+     "page": "sig/JSON_POS.md#val-start"
+    },
+    {
+     "kind": "val",
+     "name": "emptySpan",
+     "spec": "val emptySpan : span",
+     "doc": "A synthetic empty span at `start` with no source name.\n\n",
+     "page": "sig/JSON_POS.md#val-emptyspan"
+    },
+    {
+     "kind": "val",
+     "name": "formatPos",
+     "spec": "val formatPos : pos -> string",
+     "doc": "`formatPos p` formats `p` as `\"line:column\"`.\n\n**Example** `JsonPos.formatPos JsonPos.start = \"1:1\"`\n\n",
+     "page": "sig/JSON_POS.md#val-formatpos"
+    },
+    {
+     "kind": "val",
+     "name": "formatError",
+     "spec": "val formatError : error -> string",
+     "doc": "`formatError e` formats `e` as a single human-readable diagnostic line.\n\n**Example** `JsonPos.formatError {category = JsonPos.Syntax, code = \"E001\", message = \"unexpected token\", span = {source = SOME \"a.json\", startPos = JsonPos.start, endPos = JsonPos.start}, context = NONE} = \"a.json:1:1: [Syntax/E001] unexpected token\"`\n\n",
+     "page": "sig/JSON_POS.md#val-formaterror"
+    },
+    {
+     "kind": "val",
+     "name": "formatErrorWithSource",
+     "spec": "val formatErrorWithSource : string * error -> string",
+     "doc": "`formatErrorWithSource (src, e)` formats `e` followed by the offending\nsource line and a caret underline pointing at `span`.\n\n",
+     "page": "sig/JSON_POS.md#val-formaterrorwithsource"
+    }
+   ]
+  },
+  "JSON_STREAM": {
+   "doc": "Bounded-memory RFC 8259 / JSONC / JSON5 streaming event parser, NDJSON and\nRFC 7464 JSON Text Sequence reader, pure incremental push decoder, and\nsymmetric streaming writer.\n\n",
+   "page": "sig/JSON_STREAM.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "comment_kind",
+     "spec": "datatype comment_kind =\n    LineComment\n  | BlockComment",
+     "doc": "Style of a JSONC / JSON5 comment event.\n\n",
+     "page": "sig/JSON_STREAM.md#type-comment_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "stream_mode",
+     "spec": "datatype stream_mode =\n    SingleValue\n  | Ndjson\n  | Rfc7464Seq",
+     "doc": "Framing mode for multi-value JSON streams.\n\n",
+     "page": "sig/JSON_STREAM.md#type-stream_mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "event",
+     "spec": "datatype event =\n    NullVal\n  | BoolVal of bool\n  | NumberVal of string\n  | StringVal of string\n  | ArrayStart\n  | ArrayEnd\n  | ObjectStart\n  | ObjectKey of string\n  | ObjectEnd\n  | Comment of {kind : comment_kind, text : string}",
+     "doc": "A streaming JSON event (pure `eqtype`).\n\n",
+     "page": "sig/JSON_STREAM.md#type-event"
+    },
+    {
+     "kind": "type",
+     "name": "reader",
+     "spec": "type reader",
+     "doc": "A stateful pull reader yielding JSON events one at a time.\n\n",
+     "page": "sig/JSON_STREAM.md#type-reader"
+    },
+    {
+     "kind": "val",
+     "name": "fromString",
+     "spec": "val fromString : JsonConfig.config -> string -> reader",
+     "doc": "`fromString cfg s` constructs a single-value pull reader over `s`.\n\n",
+     "page": "sig/JSON_STREAM.md#val-fromstring"
+    },
+    {
+     "kind": "val",
+     "name": "fromSubstring",
+     "spec": "val fromSubstring : JsonConfig.config -> Substring.substring -> reader",
+     "doc": "`fromSubstring cfg ss` constructs a pull reader over `ss`.\n\n",
+     "page": "sig/JSON_STREAM.md#val-fromsubstring"
+    },
+    {
+     "kind": "val",
+     "name": "fromBytes",
+     "spec": "val fromBytes : JsonConfig.config -> Word8Vector.vector -> reader",
+     "doc": "`fromBytes cfg bytes` constructs a pull reader over UTF-8 `bytes`.\n\n",
+     "page": "sig/JSON_STREAM.md#val-frombytes"
+    },
+    {
+     "kind": "val",
+     "name": "fromBinStream",
+     "spec": "val fromBinStream : JsonConfig.config -> BinIO.instream -> reader",
+     "doc": "`fromBinStream cfg ins` constructs a pull reader streaming chunks from `ins`.\n\n",
+     "page": "sig/JSON_STREAM.md#val-frombinstream"
+    },
+    {
+     "kind": "val",
+     "name": "fromTextStream",
+     "spec": "val fromTextStream : JsonConfig.config -> TextIO.instream -> reader",
+     "doc": "`fromTextStream cfg ins` constructs a pull reader streaming chunks from `ins`.\n\n",
+     "page": "sig/JSON_STREAM.md#val-fromtextstream"
+    },
+    {
+     "kind": "val",
+     "name": "fromChunks",
+     "spec": "val fromChunks : JsonConfig.config -> (unit -> Word8VectorSlice.slice option) -> reader",
+     "doc": "`fromChunks cfg refill` constructs a pull reader pulling byte chunks from\n`refill ()` until `NONE`.\n\n",
+     "page": "sig/JSON_STREAM.md#val-fromchunks"
+    },
+    {
+     "kind": "val",
+     "name": "fromChunksMode",
+     "spec": "val fromChunksMode : stream_mode -> JsonConfig.config -> (unit -> Word8VectorSlice.slice option) -> reader",
+     "doc": "`fromChunksMode mode cfg refill` constructs a pull reader in `SingleValue`,\n`Ndjson`, or `Rfc7464Seq` framing mode.\n\n",
+     "page": "sig/JSON_STREAM.md#val-fromchunksmode"
+    },
+    {
+     "kind": "val",
+     "name": "fromStringMode",
+     "spec": "val fromStringMode : stream_mode -> JsonConfig.config -> string -> reader",
+     "doc": "`fromStringMode mode cfg s` constructs a pull reader over `s` in `mode`.\n\n",
+     "page": "sig/JSON_STREAM.md#val-fromstringmode"
+    },
+    {
+     "kind": "val",
+     "name": "next",
+     "spec": "val next : reader -> (event * JsonPos.span) option",
+     "doc": "`next r` returns the next `(event, span)` from `r`, or `NONE` at EOF.\n\n**Raises** `JsonPos.JsonError` on syntax, UTF-8, dialect, or limit errors.\n\n",
+     "page": "sig/JSON_STREAM.md#val-next"
+    },
+    {
+     "kind": "val",
+     "name": "fold",
+     "spec": "val fold : (event * JsonPos.span * 'a -> 'a) -> 'a -> reader -> 'a",
+     "doc": "`fold f init r` folds `f` left-to-right over every `(event, span)` in `r`.\n\n",
+     "page": "sig/JSON_STREAM.md#val-fold"
+    },
+    {
+     "kind": "val",
+     "name": "app",
+     "spec": "val app : (event * JsonPos.span -> unit) -> reader -> unit",
+     "doc": "`app f r` applies `f` to every `(event, span)` in `r`.\n\n",
+     "page": "sig/JSON_STREAM.md#val-app"
+    },
+    {
+     "kind": "val",
+     "name": "toList",
+     "spec": "val toList : reader -> (event * JsonPos.span) list",
+     "doc": "`toList r` drains all remaining events from `r` into a list.\n\n",
+     "page": "sig/JSON_STREAM.md#val-tolist"
+    },
+    {
+     "kind": "type",
+     "name": "push_decoder",
+     "spec": "type push_decoder",
+     "doc": "An immutable incremental JSON event decoder.\n\n",
+     "page": "sig/JSON_STREAM.md#type-push_decoder"
+    },
+    {
+     "kind": "val",
+     "name": "pushDecoder",
+     "spec": "val pushDecoder : JsonConfig.config -> push_decoder",
+     "doc": "`pushDecoder cfg` creates a fresh single-value incremental decoder.\n\n",
+     "page": "sig/JSON_STREAM.md#val-pushdecoder"
+    },
+    {
+     "kind": "val",
+     "name": "pushDecoderMode",
+     "spec": "val pushDecoderMode : stream_mode -> JsonConfig.config -> push_decoder",
+     "doc": "`pushDecoderMode mode cfg` creates a fresh incremental decoder in `mode`.\n\n",
+     "page": "sig/JSON_STREAM.md#val-pushdecodermode"
+    },
+    {
+     "kind": "val",
+     "name": "feed",
+     "spec": "val feed : push_decoder * Word8VectorSlice.slice -> (event * JsonPos.span) list * push_decoder",
+     "doc": "`feed (dec, slice)` processes `slice`, returning completed events and the\nupdated decoder state.\n\n",
+     "page": "sig/JSON_STREAM.md#val-feed"
+    },
+    {
+     "kind": "val",
+     "name": "finishPush",
+     "spec": "val finishPush : push_decoder -> (event * JsonPos.span) list",
+     "doc": "`finishPush dec` flushes end-of-stream events and validates completion.\n\n",
+     "page": "sig/JSON_STREAM.md#val-finishpush"
+    },
+    {
+     "kind": "type",
+     "name": "writer",
+     "spec": "type writer",
+     "doc": "A streaming JSON event writer.\n\n",
+     "page": "sig/JSON_STREAM.md#type-writer"
+    },
+    {
+     "kind": "val",
+     "name": "writerToSink",
+     "spec": "val writerToSink : JsonConfig.emit_config -> (string -> unit) -> writer",
+     "doc": "`writerToSink opts sink` creates a streaming JSON writer writing to `sink`.\n\n",
+     "page": "sig/JSON_STREAM.md#val-writertosink"
+    },
+    {
+     "kind": "val",
+     "name": "writerToTextStream",
+     "spec": "val writerToTextStream : JsonConfig.emit_config -> TextIO.outstream -> writer",
+     "doc": "`writerToTextStream opts outs` writes streaming JSON to `outs`.\n\n",
+     "page": "sig/JSON_STREAM.md#val-writertotextstream"
+    },
+    {
+     "kind": "val",
+     "name": "writerToBinStream",
+     "spec": "val writerToBinStream : JsonConfig.emit_config -> BinIO.outstream -> writer",
+     "doc": "`writerToBinStream opts outs` writes streaming UTF-8 JSON to `outs`.\n\n",
+     "page": "sig/JSON_STREAM.md#val-writertobinstream"
+    },
+    {
+     "kind": "val",
+     "name": "writeEvent",
+     "spec": "val writeEvent : writer * event -> unit",
+     "doc": "`writeEvent (w, ev)` emits `ev` to `w`.\n\n**Raises** `JsonPos.JsonError` (`Serialization`) on invalid event sequence.\n\n",
+     "page": "sig/JSON_STREAM.md#val-writeevent"
+    },
+    {
+     "kind": "val",
+     "name": "finishWriter",
+     "spec": "val finishWriter : writer -> unit",
+     "doc": "`finishWriter w` validates stream completion and flushes `w`.\n\n",
+     "page": "sig/JSON_STREAM.md#val-finishwriter"
     }
    ]
   }
  },
  "structures": {
-  "Json": "JSON"
+  "Json": "JSON",
+  "JsonBuild": "JSON_BUILD",
+  "JsonConfig": "JSON_CONFIG",
+  "JsonCursor": "JSON_CURSOR",
+  "JsonDoc": "JSON_DOC",
+  "JsonPatch": "JSON_PATCH",
+  "JsonPath": "JSON_PATH",
+  "JsonPointer": "JSON_POINTER",
+  "JsonPos": "JSON_POS",
+  "JsonStream": "JSON_STREAM"
  }
 }

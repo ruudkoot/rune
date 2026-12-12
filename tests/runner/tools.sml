@@ -740,6 +740,44 @@ struct
       else fail ("lib.markdown: bounded-memory streaming check failed: " ^ firstLine out)
     end
 
+  fun libJsonBombBound () =
+    let
+      val rbc = libOut ^ "/json-bomb-bound.rbc"
+      val cerr = libOut ^ "/json-bomb-bound.cerr"
+      val out = libOut ^ "/json-bomb-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "json",
+                      fromRoot "tests/runner/json-bomb-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.json: bomb-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.json: bounded-memory bomb check failed: " ^ firstLine out)
+    end
+
+  fun libJsonStreamBound () =
+    let
+      val rbc = libOut ^ "/json-stream-bound.rbc"
+      val cerr = libOut ^ "/json-stream-bound.cerr"
+      val out = libOut ^ "/json-stream-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "json",
+                      fromRoot "tests/runner/json-stream-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.json: stream-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc, "32"],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.json: bounded-memory streaming check failed: " ^ firstLine out)
+    end
+
   fun libRuneOnlyExample build =
     case ExampleProjects.find build of
       NONE => fail ("lib.examples: unknown example project " ^ build)
@@ -2120,6 +2158,8 @@ struct
     | ["lib-toml-stream-bound"] => SOME libTomlStreamBound
     | ["lib-md-bomb-bound"] => SOME libMdBombBound
     | ["lib-md-stream-bound"] => SOME libMdStreamBound
+    | ["lib-json-bomb-bound"] => SOME libJsonBombBound
+    | ["lib-json-stream-bound"] => SOME libJsonStreamBound
     | ["lib-rune-only-example", build] => SOME (fn () => libRuneOnlyExample build)
     | ["flexrec-one", mode, p, how] => SOME (fn () => flexrecOne (mode, p, how))
     | ["flexrec-repl", p] => SOME (fn () => flexrecRepl p)
@@ -2156,6 +2196,7 @@ struct
   fun exampleLibraries lib =
     case lib of
       "terminal" => ["collections", "unicode"]
+    | "json" => ["collections", "unicode", "pretty", "regex"]
     | "jsonrpc" => ["json"]
     | "dap" => ["json"]
     | "lsp" => ["json"]
@@ -2285,6 +2326,9 @@ struct
                                            else if lib="markdown"
                                            then [job ("markdown/@bomb-bound", ["lib-md-bomb-bound"], [], 300, 600),
                                                  job ("markdown/@stream-bound", ["lib-md-stream-bound"], [], 300, 600)]
+                                           else if lib="json"
+                                           then [job ("json/@bomb-bound", ["lib-json-bomb-bound"], [], 300, 600),
+                                                 job ("json/@stream-bound", ["lib-json-stream-bound"], [], 300, 600)]
                                            else [])
                                         @ [job (lib ^ "/@check", ["lib-basis-check", lib], [], 300, 600),
                                            job (lib ^ "/@examples", ["lib-examples", lib, "guarded"] @ exampleLibraries lib, [], 300, 600)])

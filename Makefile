@@ -191,7 +191,15 @@ AR      ?= ar
 # this tree's runevm and its GMP configuration are not required. Poly/ML and
 # MLton produce a native executable. A BOOTHOST outside those three still
 # builds the tool with that order.
-BUILDER_LIB_SRCS := lib/unicode/utf8_sig.sml lib/unicode/utf8.sml lib/unicode/ascii_sig.sml lib/unicode/ascii.sml lib/json/json_sig.sml lib/json/json.sml \
+BUILDER_LIB_SRCS := lib/collections/char_buf_sig.sml lib/collections/char_buf.sml \
+                    lib/collections/list_sort_sig.sml lib/collections/list_sort.sml \
+                    lib/unicode/utf8_sig.sml lib/unicode/utf8.sml lib/unicode/ascii_sig.sml lib/unicode/ascii.sml \
+                    lib/unicode/width_data.sml lib/unicode/display_width_sig.sml lib/unicode/display_width.sml \
+                    lib/unicode/code_point_data.sml lib/unicode/code_point_sig.sml lib/unicode/code_point.sml \
+                    lib/pretty/pretty_sig.sml lib/pretty/pretty.sml \
+                    lib/json/json_pos_sig.sml lib/json/json_pos.sml lib/json/json_config_sig.sml lib/json/json_config.sml \
+                    lib/json/json_util.sml lib/json/json_lexer.sml lib/json/json_stream_sig.sml lib/json/json_stream.sml \
+                    lib/json/json_sig.sml lib/json/json.sml \
                     lib/digest/digest_sig.sml lib/digest/sha256.sml lib/binary/hex_sig.sml lib/binary/hex.sml
 BUILDER_MODEL_SRCS := tools/builder/common.sml tools/builder/options.sml tools/builder/runtime-inputs.sml \
                     tools/builder/gmp-config.sml tools/builder/runtime-record.sml tools/builder/cross-vm.sml \
@@ -1669,10 +1677,13 @@ REPL_TERMINAL := $(addprefix lib/terminal/,style_sig.sml style.sml key_sig.sml k
 REPL_COLLECTIONS := lib/collections/list_sort_sig.sml lib/collections/list_sort.sml \
                     lib/collections/dyn_array_sig.sml lib/collections/dyn_array.sml \
                     lib/collections/char_buf_sig.sml lib/collections/char_buf.sml
+REPL_JSON := $(addprefix lib/json/,json_pos_sig.sml json_pos.sml json_config_sig.sml json_config.sml \
+               json_util.sml json_lexer.sml json_stream_sig.sml json_stream.sml json_sig.sml json.sml)
 REPL_MARKDOWN := $(addprefix lib/markdown/,md_pos_sig.sml md_pos.sml md_config_sig.sml md_config.sml \
                    md_unicode.sml md_ast_sig.sml md_ast.sml md_inlines.sml md_blocks.sml \
                    md_html.sml md_emit.sml md_stream_sig.sml md_stream.sml md_sig.sml md.sml)
 REPL_SRCS := build/config.sml $(SOURCES) $(REPL_COLLECTIONS) $(REPL_TERMINAL) lib/pretty/pretty_sig.sml lib/pretty/pretty.sml \
+             $(REPL_JSON) \
              lib/entities/entities_data.sml lib/entities/entities_sig.sml lib/entities/entities.sml \
              $(REPL_MARKDOWN) \
              lib/jsonrpc/framing_sig.sml lib/jsonrpc/framing.sml lib/jsonrpc/jsonrpc_sig.sml lib/jsonrpc/jsonrpc.sml \
@@ -1897,6 +1908,7 @@ DOCS_SCHEME := --lib lib --library language/scheme --out docs/lib/language/schem
 # docs/lib/NAME (DOC_LIBS). The heading of the library's
 # README.md is its name, on its pages and in the overview below.
 docs_lib = --lib lib --library $(1) --out docs/lib/$(1) --basis-docs ../basis \
+           $(if $(filter json,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs pretty ../pretty --library-docs regex ../regex) \
            $(if $(filter terminal,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode) \
            $(if $(filter markdown,$(1)),--library-docs collections ../collections --library-docs pretty ../pretty --library-docs unicode ../unicode --library-docs entities ../entities --library-docs uri ../uri --library-docs json ../json --library-docs yaml ../yaml --library-docs toml ../toml) \
            $(if $(filter regex,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode) \
@@ -2794,7 +2806,7 @@ bin/rune-incremental.rbc: $(RUNE) $(INCREMENTAL_SRCS) tests/runner/incremental-e
 bin/rune-incremental: bin/rune-incremental.rbc bin/runevm Makefile
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-incremental.rbc" "$$@"\n' > $@
 	chmod +x $@
-EXTERNAL_SRCS := $(INCREMENTAL_BASE_SRCS) tests/runner/externalchecks.sml tests/runner/xmlconf.sml tests/runner/xincludeconf.sml tests/runner/xsdconf.sml tests/runner/qt3conf.sml tests/runner/xqutsconf.sml tests/runner/xqfttsconf.sml tests/runner/xslt30conf.sml tests/runner/xproc30conf.sml tests/runner/svgconf.sml tests/runner/pngconf.sml tests/runner/jpegconf.sml tests/runner/iccconf.sml tests/runner/tiffconf.sml tests/runner/otfconf.sml tests/runner/pdfconf.sml tests/runner/fontconf.sml tests/runner/drawconf.sml tests/runner/plotconf.sml tests/runner/calendarconf.sml tests/runner/financeconf.sml tests/runner/logicconf.sml tests/runner/realinfconf.sml tests/runner/plconf.sml tests/runner/sqliteconf.sml tests/runner/scmconf.sml tests/runner/yamlconf.sml tests/runner/tomlconf.sml tests/runner/mdconf.sml tests/runner/external-main.sml
+EXTERNAL_SRCS := $(INCREMENTAL_BASE_SRCS) tests/runner/externalchecks.sml tests/runner/xmlconf.sml tests/runner/xincludeconf.sml tests/runner/xsdconf.sml tests/runner/qt3conf.sml tests/runner/xqutsconf.sml tests/runner/xqfttsconf.sml tests/runner/xslt30conf.sml tests/runner/xproc30conf.sml tests/runner/svgconf.sml tests/runner/pngconf.sml tests/runner/jpegconf.sml tests/runner/iccconf.sml tests/runner/tiffconf.sml tests/runner/otfconf.sml tests/runner/pdfconf.sml tests/runner/fontconf.sml tests/runner/drawconf.sml tests/runner/plotconf.sml tests/runner/calendarconf.sml tests/runner/financeconf.sml tests/runner/logicconf.sml tests/runner/realinfconf.sml tests/runner/plconf.sml tests/runner/sqliteconf.sml tests/runner/scmconf.sml tests/runner/yamlconf.sml tests/runner/tomlconf.sml tests/runner/mdconf.sml tests/runner/jsonconf.sml tests/runner/external-main.sml
 bin/rune-external.rbc: $(RUNE) $(EXTERNAL_SRCS) FORCE
 	$(RUNE) --library test/runner --library json --library test/unit --library collections --library binary --library unicode --library random --library digest --library encoding --library uri --library entities --library pretty --library xml --library regex --library xinclude --library xdm --library xpath --library xsd --library xquery --library xslt --library xproc --library compress --library color --library geom2d --library geom3d --library math --library css --library icc --library exif --library image --library png --library jpeg --library tiff --library opentype --library font --library draw --library svg --library pdf --library calendar --library plot --library finance --library rational --library bdd --library logic --library realinf --library sqlite --library yaml --library toml --library markdown $(EXTERNAL_SRCS) -o $@
 bin/rune-external: bin/rune-external.rbc bin/runevm Makefile bin/rune-generate bin/rune-inventory

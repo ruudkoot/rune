@@ -307,14 +307,6 @@ library language/prolog lib/language/prolog
     unit language/prolog:runtime/pl_support.sml lib/language/prolog/runtime/pl_support.sml ascii demand
   end
 end
-library json lib/json
-  form header
-  requires unicode
-  export signature JSON
-  export structure Json
-  unit json:json_sig.sml lib/json/json_sig.sml ascii demand
-  unit json:json.sml lib/json/json.sml ascii demand
-end
 library terminal lib/terminal
   form header
   requires collections
@@ -369,7 +361,6 @@ program
   requires bdd
   requires simplex
   requires fd
-  requires json
   requires terminal
   requires pretty
   unit src/rprolog/config.sml src/rprolog/config.sml ascii
@@ -385,6 +376,7 @@ program
       unit compiler:util/ident.sml lib/compiler/util/ident.sml ascii
       unit compiler:util/source.sml lib/compiler/util/source.sml ascii
       unit compiler:util/error.sml lib/compiler/util/error.sml ascii
+      unit compiler:util/jsonemit.sml lib/compiler/util/jsonemit.sml ascii
       unit compiler:util/color.sml lib/compiler/util/color.sml ascii
       unit compiler:util/diagnostic.sml lib/compiler/util/diagnostic.sml ascii
       unit compiler:util/pass.sml lib/compiler/util/pass.sml ascii
@@ -455,9 +447,9 @@ program
   unit src/main/rprolog-main.sml src/main/rprolog-main.sml ascii
 end
 provenance
-  input rprolog.build def0e02d46b95230508f720e415187015fc0fc18a028b5129e5bb76d2fea9233
+  input rprolog.build 73aa79410f6a6509f9bfd72534b38f74b073e3e852feda93c55ecd47649a14f8
   input lib/compiler/mid.build 3457b8d2776d3c493c09d63ea2ee5df01b4dfe1a92dc0195f2922a10ea3587cf
-  input lib/compiler/util.build e98081b0ee19aba660c6f0fd98f0465c97b7d67a63a33f40830425f02e3b83d3
+  input lib/compiler/util.build 8e16c7714fe60569ae26f9cff7c702107c8a1bd883b1db8fba5e66f2ee201b1c
   input lib/language/prolog/lower/lower.build 982ac429849f7cce78bbce5f568476818a316012ca58738117359159342027a3
   input lib/collections/library.build a494abcab84a2405a3942c85cbbc99729b0159f846fce088b55b84982106d07c
   input lib/binary/library.build e87761eadd62af71d8bf84aff82dc59e5c6b97f1809b4eb04e4e9a11d0985989
@@ -474,7 +466,6 @@ provenance
   input lib/language/prolog/wam/wam.build cd98b01d6b89d2c65ebf14e2fb8cdcaa534c48be237b5ab26cf09c1a84030f77
   input lib/language/prolog/compile/compile.build e838b9b698fe861c4dabd83649f71ca3c8dc78eba5a6f99d9726fa6f8b85bbdb
   input lib/language/prolog/runtime/runtime.build 8a580835fcab1d5103d88efd361ea4d999e429a3410e2a7b5d83a047594c7b57
-  input lib/json/library.build 535eacfae52659f77ab2fc08720620f8810bced49f70b23e2e124b4d692d10ac
   input lib/terminal/library.build ffb70b3a672ae2f294e1d9a0c03e4c1e55328d1048eed20c0e59022623e32ac8
   input lib/pretty/library.build 6d72921bdcce36b0b9809383df9f8931d48509635503621899581d94519f2b8f
 end

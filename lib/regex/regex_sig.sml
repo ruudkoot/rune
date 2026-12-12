@@ -1,5 +1,5 @@
-(* Unicode regular expressions for XML Schema 1.1 Appendix G and XPath/XQuery
-   Functions and Operators 3.1 section 7.6.
+(* Unicode regular expressions for XML Schema 1.1 Appendix G, XPath/XQuery
+   Functions and Operators 3.1 section 7.6, and RFC 9485 I-Regexp.
 
    `Xsd1_1` patterns are implicitly anchored to the entire input string, treat
    `^` and `$` as ordinary characters outside character classes, support nested
@@ -9,6 +9,8 @@
    backreferences. `XPath3_1` patterns are unanchored and add `^`/`$` anchors,
    flags (`s`, `m`, `i`, `x`, `q`), reluctant quantifiers, non-capturing groups
    `(?:...)`, capturing groups `(...)` and backreferences `\1`..`\99`.
+   `IRegexp` (implicitly anchored) and `IRegexpSearch` (unanchored) implement
+   RFC 9485 I-Regexp for RFC 9535 JSONPath `match()` and `search()`.
 
    Backreference-free patterns run on a linear-time Thompson/Pike NFA immune to
    catastrophic backtracking; patterns with backreferences run on a step-bounded
@@ -19,8 +21,10 @@ signature REGEX =
 sig
   (* The regular expression dialect selecting syntax and anchoring rules. *)
   datatype dialect =
-      Xsd1_1    (* Implicit full-string anchor; no ^/$, no reluctant, no backrefs *)
-    | XPath3_1  (* Unanchored; ^/$, reluctant quantifiers, captures, backrefs \1..\99 *)
+      Xsd1_1        (* Implicit full-string anchor; no ^/$, no reluctant, no backrefs *)
+    | XPath3_1      (* Unanchored; ^/$, reluctant quantifiers, captures, backrefs \1..\99 *)
+    | IRegexp       (* RFC 9485 I-Regexp, implicitly anchored (RFC 9535 `match`) *)
+    | IRegexpSearch (* RFC 9485 I-Regexp, unanchored substring (RFC 9535 `search`) *)
 
   (* XPath 3.1 section 7.6.1.1 matching flags (`s`, `m`, `i`, `x`, `q`). *)
   type flags = {
@@ -39,8 +43,9 @@ sig
   (* Raised on invalid flags, syntax errors, zero-length guards, invalid
      replacements, or step-budget exhaustion.
 
-     `code` carries W3C error codes (`FORX0001`, `FORX0002`, `FORX0003`,
-     `FORX0004`, or `XSD-REGEX`) and `offset` is the 0-based UTF-8 byte offset. *)
+     `code` carries W3C or RFC error codes (`FORX0001`, `FORX0002`, `FORX0003`,
+     `FORX0004`, `XSD-REGEX`, or `IREGEXP`) and `offset` is the 0-based UTF-8
+     byte offset. *)
   exception RegexError of {
     code : string,
     offset : int,
@@ -70,8 +75,9 @@ sig
      execute in linear time on the NFA fast path.
 
      Raises: `RegexError` with `FORX0001` for unsupported flags or non-positive
-     `maxSteps`, `XSD-REGEX` for invalid `Xsd1_1` syntax, or `FORX0002` for
-     invalid `XPath3_1` syntax.
+     `maxSteps`, `XSD-REGEX` for invalid `Xsd1_1` syntax, `IREGEXP` for invalid
+     `IRegexp` or `IRegexpSearch` syntax, or `FORX0002` for invalid `XPath3_1`
+     syntax.
 
      Example: `isMatch (compile {dialect = Xsd1_1, flags = defaultFlags, maxSteps = NONE} "[a-z-[aeiou]]+", "bcdfg")` *)
   val compile : {dialect : dialect, flags : flags, maxSteps : int option} -> string -> regex
@@ -83,8 +89,9 @@ sig
 
   (* `isMatch (re, input)` reports whether `re` matches `input`.
 
-     In `Xsd1_1` the entire `input` must match; in `XPath3_1` any substring of
-     `input` suffices unless anchored with `^` or `$`.
+     In `Xsd1_1` and `IRegexp` the entire `input` must match; in `XPath3_1` and
+     `IRegexpSearch` any substring of `input` suffices unless anchored with `^`
+     or `$` (in `XPath3_1`).
 
      Raises: `RegexError` if a backreference pattern exceeds its step limit.
 

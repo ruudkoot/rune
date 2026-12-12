@@ -312,14 +312,6 @@ library language/scheme lib/language/scheme
   unit language/scheme:library/scm_r6rs_lib.sml lib/language/scheme/library/scm_r6rs_lib.sml ascii demand
   unit language/scheme:library/scm_library.sml lib/language/scheme/library/scm_library.sml ascii demand
 end
-library json lib/json
-  form header
-  requires unicode
-  export signature JSON
-  export structure Json
-  unit json:json_sig.sml lib/json/json_sig.sml ascii demand
-  unit json:json.sml lib/json/json.sml ascii demand
-end
 library terminal lib/terminal
   form header
   requires collections
@@ -376,7 +368,6 @@ program
   requires collections
   requires binary
   requires digest
-  requires json
   requires terminal
   requires pretty
   unit src/rscheme/config.sml src/rscheme/config.sml ascii
@@ -392,6 +383,7 @@ program
       unit compiler:util/ident.sml lib/compiler/util/ident.sml ascii
       unit compiler:util/source.sml lib/compiler/util/source.sml ascii
       unit compiler:util/error.sml lib/compiler/util/error.sml ascii
+      unit compiler:util/jsonemit.sml lib/compiler/util/jsonemit.sml ascii
       unit compiler:util/color.sml lib/compiler/util/color.sml ascii
       unit compiler:util/diagnostic.sml lib/compiler/util/diagnostic.sml ascii
       unit compiler:util/pass.sml lib/compiler/util/pass.sml ascii
@@ -462,9 +454,9 @@ program
   unit src/main/rscheme-main.sml src/main/rscheme-main.sml ascii
 end
 provenance
-  input rscheme.build 1ba777242ecc798b4d1b134b53f50f4a755fba7f4aed958d51c6c318f2c366ae
+  input rscheme.build 29e89d057408f4e38b847d0d90ef8c86ecaece9eed5bf41728bf6ca3cd4a1101
   input lib/compiler/mid.build 3457b8d2776d3c493c09d63ea2ee5df01b4dfe1a92dc0195f2922a10ea3587cf
-  input lib/compiler/util.build e98081b0ee19aba660c6f0fd98f0465c97b7d67a63a33f40830425f02e3b83d3
+  input lib/compiler/util.build 8e16c7714fe60569ae26f9cff7c702107c8a1bd883b1db8fba5e66f2ee201b1c
   input lib/language/scheme/lower/lower.build 3936f0fd8c82907817cd0aef85c9f83ab774c1dcf9444969e8d9844fa42b30a0
   input lib/collections/library.build a494abcab84a2405a3942c85cbbc99729b0159f846fce088b55b84982106d07c
   input lib/binary/library.build e87761eadd62af71d8bf84aff82dc59e5c6b97f1809b4eb04e4e9a11d0985989
@@ -478,7 +470,6 @@ provenance
   input lib/language/scheme/core/core.build a854e408653c2e85c9a74418cb7f9b32dce417b821f6e6a2a905592527527710
   input lib/language/scheme/expand/expand.build c82b6ba813fdf2c74a8101d9bf3f27e7634be3571c2dd9013b9b865d7ca1e81f
   input lib/language/scheme/runtime/runtime.build d0df58d5ec24fa1bb2c04520d68cd8f74428e73d97fd81e57fc0cac3bcbaebea
-  input lib/json/library.build 535eacfae52659f77ab2fc08720620f8810bced49f70b23e2e124b4d692d10ac
   input lib/terminal/library.build ffb70b3a672ae2f294e1d9a0c03e4c1e55328d1048eed20c0e59022623e32ac8
   input lib/pretty/library.build 6d72921bdcce36b0b9809383df9f8931d48509635503621899581d94519f2b8f
 end

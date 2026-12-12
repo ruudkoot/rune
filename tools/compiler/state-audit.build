@@ -1,6 +1,6 @@
 (* The audit of the compiler's state, on the compiler's frontend: a friend of
    the compiler's library, which sees all it declares (docs/build.md, A
    library's header). *)
-libraries unicode json compiler end
+libraries unicode compiler end
 files ../../tools/compiler/state-audit.sml end
 ../../src/main/compiler-state-audit-main.sml

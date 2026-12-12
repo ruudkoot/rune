@@ -206,7 +206,7 @@ struct
                 else patch (sp, ISplit (lAfter, lBody))) splits
             end
 
-      val anchored = (dialect = RegexAst.Xsd1_1)
+      val anchored = (dialect = RegexAst.Xsd1_1 orelse dialect = RegexAst.IRegexp)
       val _ = emit (ISave 0)
       val () = if anchored then ignore (emit IInputStart) else ()
       val () = compileExpr expr
