@@ -553,7 +553,11 @@ struct
           four were 2,750 s of CPU of record here, past a driver's 1,800 s of
           wall, and always timed out here (550 to 860 s in CI); virtual's 150
           steps alone took 1,390 s under load, and the parts 350 to 660 s of
-          CPU each (2026-12-13) *)
+          CPU each (2026-12-13). And `shared` keeps what the one test held:
+          the four projects through one cache, whose entries sit side by side
+          and whose keys must not collide, and one generator, each project's
+          edits after the one before's; ten steps of each, from the seed
+          plus two *)
        let
          fun random (name, out, project, seed, steps) =
            driver (name, "exec bin/rune-incremental mutate --rune bin/rune --verify --seed " ^ seed ^ " --steps " ^ steps
@@ -568,7 +572,8 @@ struct
                   Test.describe "virtual"
                     [random ("1of2", "virtual-1of2", "virtual", seed, "75"),
                      random ("2of2", "virtual-2of2", "virtual", "$((${RUNE_CACHE_SEED:-7} + 1))", "75")],
-                  whole "fixity"],
+                  whole "fixity",
+                  driver ("shared", "exec bin/rune-incremental mutate --rune bin/rune --verify --seed $((${RUNE_CACHE_SEED:-7} + 2)) --steps 10 --out \"$RUNE_TEST_RUN/random-projects-shared\" tests/incremental/functors tests/incremental/project tests/incremental/virtual tests/incremental/fixity")],
                driver ("compiler", "exec bin/rune-incremental mutate --rune bin/rune --seed \"${RUNE_CACHE_SEED:-7}\" --steps 12 --out \"$RUNE_TEST_RUN/random-compiler\" compiler")])
        end]
 end

@@ -492,8 +492,11 @@ the tag `check`. Of rscheme's suites, *rscheme's tests* below says which.
 A test of the level campaign keeps within its own limit here as well: the
 random edits at length on the small projects, one test until 2026-12-13
 whose 2,750 s of CPU here a driver's 1,800 s did not hold, are a part for
-each project and two for `virtual`'s, the costliest
-(`cache-random/projects/*`, *The checks of the cache*).
+each project, two for `virtual`'s, the costliest, and one of a few steps of
+the four through one cache (`cache-random/projects/*`, *The checks of the
+cache*); and rscheme's `scm/unit/store`, whose run of 794 s of CPU of record
+took 1,085 s under load, past its 1,080, is a part for each of its five cases
+(*rscheme's tests*).
 
 `runner/check-requirements` guards the portable tier against native Windows
 requirements, retains the Windows installer's platform selections, and
@@ -2171,8 +2174,10 @@ library upgrades under `tests/lib/{unicode,rational}`, run by `make test-rscheme
   cross-boundary `call/cc`), `library_r7rs.sml` and `library_r6rs.sml`
   (R7RS `define-library` and R6RS `(library ...)` / phase resolution), and
   `store.sml` (`ScmStore`, `--verify-store`, cache mutation, and `--whole` vs.
-  `bin/rscheme.layer` byte-identity). `store`, five cases of 100 to 300 s,
-  runs in the tier `nightly`; so do `driver`, two of whose cases, the
+  `bin/rscheme.layer` byte-identity). `store`, five cases of 50 to 270 s of
+  CPU, runs in the tier `nightly`, a part for each (`scm/unit/store/CASE`,
+  each compiling `store.sml` again, a second); so do `driver`, two of whose
+  cases, the
   libraries' autoload and the challenger's regressions, take 200 and 140 s,
   `eval_layer`, whose static eval's reachability takes 30, and
   `library_r6rs`, whose phased imports take 120, and the tag `check` holds
@@ -3164,8 +3169,12 @@ flags oracle's 66 are 167 s (2026-11-03). `make test-cache-random`
 is the random edits at length, 150 steps of each small project with every warm
 build verified, a test each with its own cache (`cache-random/projects/NAME`;
 `virtual`'s, whose steps cost three times the others', two of 75 steps, from
-the seed and the next), and 12 of the compiler's own sources, in the nightly
-tier; a change to a key runs it. `RUNE_CACHE_SEED=N` draws other edits.
+the seed and the next); ten steps of each of the four through one cache, from
+one generator, each project's edits after the one before's, so that entries
+of different projects sit side by side and their keys must not collide
+(`cache-random/projects/shared`, from the seed plus two); and 12 of the
+compiler's own sources, in the nightly tier; a change to a key runs it.
+`RUNE_CACHE_SEED=N` draws other edits.
 
 A unit compiled under the mask, `RUNE_VERIFY_UNIT=NAME` with `RUNE_VERIFY_MASK`
 set (NAME its file or its logical name), sees only what its entry's usages
