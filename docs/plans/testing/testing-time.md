@@ -61,20 +61,24 @@ milestone is merged there from its own branch.
 | Milestone | Decision | State |
 |---|---|---|
 | M0b. Master's check made green | none | done, `884034fc44` |
-| M1. The nightly under six hours | D8, D10 | done, `df648a864e` and `4a8bbc626c`; the nightly on CI to run |
+| M1. The nightly under six hours | D8, D10 | done, `df648a864e` and `4a8bbc626c`; on CI 5 h 28 in one job, then replaced by M9's fan-out |
 | M2. Measurement in the runner | D10, D1 | done, `a36ed07720` |
 | M3. Components and suites | D2 | done, `876d27e5b3` |
 | M4. The levels | D1, D4, D5, D9 | done, `bc3e26d2f9`; `make check` passes; its 15-minute run waits for an idle machine |
 | M5. The hosts' outputs cached | D3, D6 | not started (after M6) |
 | M6. The hosts out of the default | D6 | in progress |
-| M7. Slow tests | D10, D4 | done, `e5b2343809`; `quick` within its budget written (B), being merged |
+| M7. Slow tests | D10, D4 | done, `e5b2343809`; `quick` within its budget, `634ce5c1f7` and `7973fadde2` |
 | M8. Make to the runner | D9 | done, `b508105f59`; in a tree built by `make` alone the milestone passed but for one test's needs, fixed in `b9def195d8` |
-| M9. CI | D7, D8, D5 | the runner's and CI's side merged, `902e28f50b`; the first runs on GitHub to come; the hosts' jobs wait for M6 |
-| M10. Docs, instructions and memory | D12 | not started |
-| M11. The coverage guard | D11 | written (B), being merged |
+| M9. CI | D7, D8, D5 | the runner's and CI's side done, `902e28f50b` and `bffcdccc54`: on CI the check passes in 1 h 11 and the nightly in 1 h 25-1 h 35; a job per host waits for M6 |
+| M10. Docs, instructions and memory | D12 | the part that M6 does not touch done, `d105f5a84a`; the rest after M6 |
+| M11. The coverage guard | D11 | done, `634ce5c1f7`; D11's split ruled and done, `e1b6f611bb`; passes on CI |
 
-**Open with the owner.** Nothing. The lead starts the workflow runs that end M1 and M9 on the branch (the owner,
-2026-12-12).
+**Open with the owner.** Two things, neither blocking:
+- the lead's ruling under D11, which splits the coverage guard (M11 in *What the implementation changed in the
+  plan*);
+- whether CI should also run the `hs` corpus and the FFI portability tests (*The first runs on GitHub*).
+
+The lead starts the workflow runs on the branch (the owner, 2026-12-12).
 
 ## Amended while implementing
 
@@ -125,6 +129,79 @@ It also fixes three hazards that the implementation hit:
 - **`lib/opentype/diff_oracles` depends on the fonts the machine has installed** and is not changed. It moves to a
   host suite in M6.
 
+### The first runs on GitHub
+
+The lead started these runs on the branch `testing-time` (the owner, 2026-12-12). Times are from the runs' jobs [timed].
+
+**The nightly.**
+- **In M1's shape, one job** (run 49044353196, `3c4c2b614a`):
+  - the nightly job took 5 h 28: 30,338 tests, 19,001 s of wall, 36,659 CPU-s at `-j 2`;
+  - that is under the 6-hour limit, but well over the 3.53 h predicted;
+  - 11 tests failed, all of them hosts' tests, fixed after PR #101 (`b10169b16b`);
+  - the compiler mutants took 1 h 50 and `measure` 1 h 14.
+
+  M9's fan-out replaced this shape, so M1's prediction was not pursued.
+- **In M9's shape** (run 49080163957, `d09f4982d8`): 1 h 53 from dispatch to report.
+  - build 8 min;
+  - Rune's six groups 18-63 min;
+  - the compiler mutants 33-59 min;
+  - `measure` 1 h 24;
+  - the hosts' two jobs 1 h 17 and 1 h 44. The longer ran 6,081 tests in 6,153 s of wall and 10,102 CPU-s at
+    `-j 2`.
+
+  The hosts set the time, not `measure` as M9 predicted (1.6 h). M6's job per host splits them.
+- **The first to pass every job** (run 49092946586, `bffcdccc54`): 1 h 35.
+  - build 10 min;
+  - `measure` 1 h 25 sets the time, as M9 predicted;
+  - the hosts' two jobs 1 h 07 and 1 h 12;
+  - Rune's six groups 20-60 min, the compiler mutants 32-62 min, the guard 43 min (before D11's ruling below).
+- **With the guard's split and M10's first part** (run 49101801575, `d105f5a84a`): passed in 1 h 25. The longest
+  jobs were the hosts' longer job and rhc's first shard, 1 h 16 each.
+
+**The pull-request check.**
+- **In M9's shape** (run 49080161550, `d09f4982d8`): build 13 min, then 8 shards of 26-41 min.
+  - It took 1 h 12 from dispatch to the summary, because two shards waited 12 and 22 min for a runner while the
+    nightly's jobs ran.
+  - Without that wait, about 55 min [estimate], against the 0.74 h predicted.
+- **With the fixes below** (run 49092944213, `bffcdccc54`): passed. Build 12 min, shards 28-42 min.
+  - 1 h 11 in all, of which two shards waited 18 and 22 min for a runner beside a nightly.
+  - Alone, about 54 min [estimate].
+- **Again** (run 49101799370, `d105f5a84a`): passed in 1 h 11, with two shards queued 17-20 min.
+
+**What failed, and the fixes** (`bffcdccc54`, `454b0756ba`):
+- **19 `budgets/*` tests**, 7 times over their instruction budgets; the nightly's "rest" group failed the same way.
+  - The cause: the compiler's memo of the library sources keeps each file's device, inode, size, mtime and ctime
+    (`lib/compiler/driver/unitstore.sml:490`). Unpacking the build's artefact changes the device, the inode and the
+    ctime. So every compile in a test job hashed every library source again: 15.1 M instructions for
+    `compile-hello`, against 1.8 M.
+  - The fix: the jobs that unpack the artefact run `make basis-cache-stats` (16 s), which takes the frozen layer's
+    stats again without rebuilding it (defect 43).
+- **`make/test-lsp-scale` and `make/test-lsp-scale-oracle`** each emptied and remade `build/lsp/scale/store`, and
+  they ran at once. Both are now in the pool `lsp-scale` (defect 44).
+- **`ffi/generator/safe-asan`** ran two sanitizer VMs it did not declare. The runner reported the missing file as
+  status 126 (`runtime/sys/sys_posix.c:668`). The VMs are now the test's needs (defect 45).
+- **The guard** failed at once, for two reasons:
+  - its options take `-j 4`, not `-j4`;
+  - its deeper clone (`fetch-depth: 200`) gave a 9-digit short hash, so `build/config.sml` changed and the job
+    rebuilt everything. The version is now 10 digits of the hash at any depth (`scripts/gen-version.sh:43`,
+    defect 46).
+- **`matrix/xc1-smlnj-legacy/compare/real`** gave `Real.toLargeInt` of 2^1000 wrong under SML/NJ 110.99.9, which no
+  earlier run did. It is that host's known loss of a real in a garbage collection
+  (`docs/bugreport/smlnj/GC/real-corrupted-on-64-bit/BUGREPORT.md`):
+  - the Basis and its tests are identical in the run that passed;
+  - SML/NJ 2026.2 and the 32-bit build pass;
+  - repeated 3,000 times on one image, the check was wrong 141 to 148 times with a 256 KB allocation area, and never
+    on SML/NJ 2026.2 [counted].
+
+  It is now a `HOST-FLAKY` row in `tests/basis/deviations.txt`, with that evidence. The one retry that M9 gives a
+  host's test does not help here: it retries the comparison, not the run that lost the real (defect 47).
+- **Shard 7's 2,911 SKIPs are by design.** 2,893 of them are `windows/*` tests, which need Windows. A few more tests
+  never ran in CI:
+  - about 190 `hs` corpus tests, which need the corpus trees;
+  - 3 FFI portability tests, which need libffi's cross builds.
+
+  Running either in CI would be new coverage, not a fix, and is left out.
+
 ### What the implementation changed in the plan
 
 - **M1.**
@@ -169,14 +246,17 @@ It also fixes three hazards that the implementation hit:
     configuration and makes every VM stale (`Makefile:228`, `:253`, `tools/builder/gmp-config.sml:68`). An order-only
     prerequisite loses the recipe's changes, and writing only on change reruns the configure probe at every `make`;
     a stamp needs the builder and the Makefile both. Left open.
-  - **The levels after M8** [estimate, `bin/rune-test levels`]:
+  - **The levels after M8, quick's budget and the partial campaign record** (`d105f5a84a`) [estimate,
+    `bin/rune-test levels`]:
 
     | Level | Tests | CPU-s |
     |---|---|---|
-    | quick | 2,661 | 7,684 |
-    | milestone | 12,646 | 11,261 of 11,500 |
-    | campaign | 49,500 | 70,247 |
-    | nightly | 62,648 | 91,583 |
+    | quick | 1,296 | 684 |
+    | milestone | 12,646 | 11,296 (the costliest rotation 11,483 of 11,500) |
+    | campaign | 49,502 | 116,169 |
+    | nightly | 62,650 | 178,358 |
+
+    The campaign and nightly rose from M8's 70,247 and 91,583 CPU-s when M9 put them in local units (below).
 - **M4 came before M8.** `make check` is the milestone level and still builds `check-tools` first, until M8 and M6 take
   the host builds out.
   - **The base threshold is 4 s, not 10 s.** PR #101 put the 10-second base over the budget.
@@ -185,8 +265,9 @@ It also fixes three hazards that the implementation hit:
   - **`--level check` selects `campaign` or `check` for one release.** `--seed` picks the rotation.
   - **The predicted levels** are milestone 12,604 tests and 11,222 CPU-s (budget 11,500), campaign 70,187 CPU-s and
     nightly 91,523 CPU-s [estimate].
-  - **The milestone set's scores:** 35 of 36 catalogued faults (it misses G31), 61 of 68 compiler mutants, 55 of 55
-    cache mutants and 49 of 52 rhc mutants [counted].
+  - **The milestone set's scores at M4:** 35 of 36 catalogued faults (it misses G31), 61 of 68 compiler mutants, 55 of
+    55 cache mutants and 49 of 52 rhc mutants [counted]. The guard's catalogue and figures replace the first two
+    (M11 below); the cache and rhc counts stand.
   - **The pull-request check runs the milestone level** until M9 fans the campaign out.
   - **The first `make check` at the milestone level** (`884034fc44`, `-j 12`, in a CPU slice shared with two agents'
     runs) passed all 12,609 tests in 1,936 s of wall and 14,205 CPU-s, 61 % of 12 processors [timed, load 7-16]. Its
@@ -217,6 +298,11 @@ It also fixes three hazards that the implementation hit:
   libraries); rhc's round trips left `quick` and stay in the check tier; no test left the check tier. 1,297 tests and
   807 CPU-s, 136 s of wall at `-j 12` [timed, load 11-22], against 3,663 tests and 9,714 CPU-s before. The minute of
   wall is not shown on a loaded machine; the stack compiles (351 CPU-s) are most of it.
+  - After the merge, `Levels.tag` also tags as `quick` what quick tests wait for, so the level counts the compiles
+    it runs. That gives 1,296 tests and 683.6 CPU-s predicted. Measured at `7973fadde2`: 742 CPU-s and 100 s of wall
+    at `-j 8` [timed, in a slice shared with another run].
+- **The timing history** (`build/test-history.tsv`) keeps a fifth field, the last 5 verdicts. A test counts as shaky
+  only if it flipped within those 5 runs (`History.shaky`), and informed selection uses that.
 - **M11, the guard** (B):
   - **It is SML, not Python,** because the migration ledger allows no new Python. `bin/rune-test guard
     coverage|mutants|faults|check|sets` (`tests/runner/guard.sml`).
@@ -232,6 +318,45 @@ It also fixes three hazards that the implementation hit:
     - K01, never measured by E2, is killed.
   - **Both demonstrations fail the guard,** as they should. One takes M14's only killer out of the set; the other takes
     out the only test of faults T02 and G02.
+  - **The milestone set's scores** (`tests/guard/baseline.tsv`) [counted]:
+    - runtime lines: 12,849 against the campaign's 12,863, of 17,528;
+    - runtime arcs: 11,812 against 11,889, of 24,666;
+    - compiler positions: 25,254 against 25,254, of 39,943;
+    - compiler mutants: 61 of the 61 that the campaign kills. Of the 68 listed, E09, E11, T10, M17, M19, L10 and R05
+      are killed by neither level;
+    - catalogued faults: 37 of 44, against the campaign's 41. T01 has no test, C17's one test needs Windows' SDL
+      contract, and G40's tests are tagged `test-rhc-mutants` alone: none of these is caught by either level. C16,
+      G42, G44 and C22 have only nightly tests, so the milestone misses them;
+    - replays: 2 of 2 (C17 and G31), by both levels.
+  - **D11: the campaign holds the nightly's tests** (the lead's ruling under D11, 2026-12-13).
+    - Of the campaign's 49,502 tests, 22,102 are tagged `nightly` and not `check`. The milestone is drawn from
+      `check` alone, so it can hold none of them [counted].
+    - The guard's gap therefore held, by construction, what only those tests reach: 14 runtime lines and 77 arcs
+      (all in `runtime/gc`), and faults C16, G42, G44 and C22. The milestone could never close it, and the guard,
+      which fails only when the gap grows, never failed on it.
+    - Those tests cost 6,436 of the guard's 11,115 CPU-s a night [counted].
+
+    The ruling has three parts:
+    - the nightly guard holds the milestone to the campaign's tests tagged `check`, the pool it is drawn from;
+    - `guard coverage-nightly`, in the weekly part (Sundays and runs started by hand), measures the nightly-only
+      tests apart, as a figure of the campaign that is reported and not judged;
+    - the gap now measures only the milestone's choice.
+
+    Measured afterwards (`e1b6f611bb`, `-j 6`, load 5-14) [counted; timed]:
+    - the nightly part takes 3,522 CPU-s, and `coverage-nightly` 5,193;
+    - against the `check` tests, the milestone reaches every line (12,849) and 11,812 of 11,865 arcs. The 53 arcs it
+      misses are in `runtime/value.h`, `prims.c` and the JIT;
+    - the nightly-only tests reach 14 more lines and 25 more arcs, nearly all in the collector.
+  - **In CI** (nightly 49101801575, started by hand, so the weekly part ran too), the guard took 41 min on a
+    4-processor runner. It found 61 of 61 mutants killed, 37 of 44 faults caught and 110 figures, none below the
+    baseline.
+- **M10 in two parts.** The docs that M6 does not touch were swept first (`d105f5a84a`): AGENTS.md's table of what
+  to run when, docs/testing.md, the Makefile's header, cloud/ENVIRONMENT.md and the READMEs. The hosts' parts follow
+  M6.
+  - The agents' memory is rewritten when the owner merges, not before, since agents on master follow the old
+    procedure until then.
+  - The cloud session hook was not read in this campaign. By cloud/SETUP.md, it restores all six hosts' cache and
+    installs every host's packages, which after M6 should be opt-in. That is left to the owner.
 - **M6 must tag every host `host:NAME`.** That includes the new oracles and the tests that skip in silence when a host
   is missing and so mix host and Rune checks in one test, which it splits:
   - `lib/opentype/diff_oracles`;
@@ -2789,7 +2914,7 @@ figures of *Measuring* after each milestone, and what is put to the owner.
 
 ## Appendix: defects
 
-Defects 1-26 were found on master `778e32b691` while writing this roadmap, 27 on while implementing it. Most are costs rather than wrong results: tests that pass
+Defects 1-26 were found on master `778e32b691` while writing this roadmap, 27 and later while implementing it. Most are costs rather than wrong results: tests that pass
 by timing out, work that runs when it need not, selections that select everything. The reproducers are under the
 drafts' `results/`. "Fixed in" names the milestone that fixes it; "not planned" means the roadmap leaves it.
 
@@ -2820,7 +2945,7 @@ drafts' `results/`. "Fixed in" names the milestone that fixes it; "not planned" 
 | 23 | A gcov build of the VM loses its counters on `Posix.Process.exit`, which calls `_exit` | `runtime/sys/sys_posix.c:839` | E3 | M11 |
 | 24 | `pcs.bin` is documented as one u64 per byte of code, but its length is the VM's `code_len`, 59 bytes more than the code section | `docs/census.md:182` | E3 | M11 |
 | 25 | `rune-test explain` prints neither a test's capabilities nor its timeout (`explain-requires.patch`) | `lib/test/runner/cli.sml` | E1 | M2 |
-| 26 | Stale: the aarch64 job's comment, AGENTS.md and cloud/SETUP.md say MLton builds `bin/rune-build` (the release does); docs name the retired `run-matrix.sh` and `tests/run-tests.sh`; the Makefile's header counts host builds | `.github/workflows/aarch64.yml:4-5`, `AGENTS.md:370-373`, `cloud/SETUP.md:58-59`, `docs/testing.md:363`, `docs/building.md:436`, `Makefile:22-23` | reading | M10 |
+| 26 | Stale: the aarch64 job's comment, AGENTS.md and cloud/SETUP.md say MLton builds `bin/rune-build` (the release does); docs name the retired `run-matrix.sh` and `tests/run-tests.sh`; the Makefile's header counts host builds | `.github/workflows/aarch64.yml:4-5`, `AGENTS.md:370-373`, `cloud/SETUP.md:58-59`, `docs/testing.md:363`, `docs/building.md:436`, `Makefile:22-23` | reading; CI's log confirms that the release builds `bin/rune-build` on aarch64 (run 48983545691) | M10 (`d105f5a84a`; the aarch64 comment and cloud/SETUP.md with M6) |
 | 27 | `bin/rune-test` with no arguments, or with an option it does not know, ran all 66,000 tests uncapped | `lib/test/runner/cli.sml` | implementing (M7) | M0b (`2c7614c321`) |
 | 28 | The runner's prune stopped the run at a read-only tree left by an earlier run | `lib/test/runner/run.sml` | implementing (M0b) | M0b (`5ef05a67cd`) |
 | 29 | The Basis annotations' generator knew no `HOST-HANG` deviation, so M1's new category failed `documentation/annotations` | `tools/generate/annotations.sml` | implementing (M1) | M1 (`4a8bbc626c`) |
@@ -2835,6 +2960,13 @@ drafts' `results/`. "Fixed in" names the milestone that fixes it; "not planned" 
 | 38 | `make/check-docs-generated` costs 200-252 CPU-s in the check tier, over its 60 s limit; it is the only test of faults T02 and G02 | `Makefile:1807` | implementing (M11) | not planned |
 | 39 | `make -n` still remakes the included `$(GMP_DIR)/config.mk`, so a dry run rebuilds `bin/rune-build` and runs `scripts/boot-host.sh` | `Makefile:253-260` | implementing (M6) | not planned (make's rule; see 40) |
 | 40 | Every tree's `bin/rune-build` and `bin/rune-stage0` run the shared link `~/.local/rune-hosts/rune`, which fetching a new pin repoints: a tree on another release's bytecode then fails ("bytecode of another instruction set"). It happened once while implementing M6 and was undone with the owner's word | `Makefile:235`, `Makefile:2276`, `scripts/boot-host.sh` | implementing (M6) | M6 |
+| 41 | A program that `bin/rune-build --build` compiles keeps its old time when its bytes do not change, so make, and the runner's `--no-build`, see it stale after every build | `Makefile` (the 19 `--build` rules) | implementing (M8) | M8 (`touch $@`, `eac7a6417f`) |
+| 42 | `make bin/rune-test` rewrote the wrappers `bin/rune-generate`, `bin/rune-inventory` and `bin/rune-matrix` every time (their `.rbc` was `FORCE`d), so `bin/rune-doc-check` and `bin/rune-matrix` were always stale | `Makefile` | implementing (M11) | M8 (`2ad574d967`) |
+| 43 | The compiler's memo of a source keeps its device, inode and ctime: in a tree unpacked from an artefact no memo holds, and every compile hashes every library source again (7 times the instructions) | `lib/compiler/driver/unitstore.sml:490` | implementing (M9) | M9 (`make basis-cache-stats` in CI) |
+| 44 | `make/test-lsp-scale` and `make/test-lsp-scale-oracle` empty and remake one store, and could run at once | `tests/runner/main.sml:181-188` | implementing (M9) | M9 (pool `lsp-scale`) |
+| 45 | A failed exec of a child, a missing program included, exits 126, so a missing VM looks like a refused one | `runtime/sys/sys_posix.c:668`, `tests/runner/ffimodeljobs.sml` | implementing (M9) | M9 (the test's needs); the status not planned |
+| 46 | The version took `git rev-parse --short`, whose length grows with the clone's depth: two clones of one commit disagreed, and the deeper rebuilt everything | `scripts/gen-version.sh:43` | implementing (M9) | M9 (`--short=10`) |
+| 47 | A matrix test's retry (the `flaky` tag of every host test) repeats the comparison, not the run that produced the output, so a host's flaky run fails anyway | `tests/runner/matrix.sml:186-188` | implementing (M9) | not planned |
 
 ## Appendix: prototypes
 
@@ -3012,7 +3144,7 @@ history and are not rewritten; a running campaign's `common.md` is changed by it
 
 **docs/testing.md** (the test system's manual)
 - The levels, selection by component, the `measure` tag, the limits per level and the slow-test report (M2, M3, M4).
-- The prerequisites: tests name their targets; `--no-build`; `check-tools` gone (M8).
+- The prerequisites: tests name their targets; `--no-build`; `check-tools` out of `make check` (M8), and run by CI's build jobs for the hosts' binaries until M6.
 - The hosts' section (`:298-307`): a missing host is a skip outside the host suites (M6).
 - Flaky tests: `flaky` for host suites only; quarantine with end dates; no HOST-FLAKY rows after the fact (M9).
 - The stale `run-matrix.sh` (`:363`) (*Appendix: defects*, 26).
