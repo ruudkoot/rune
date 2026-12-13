@@ -965,8 +965,9 @@ Rune's own suites keep nothing. Nor do these parts of the hosts' suites:
 * the benchmarks;
 * the outside oracles.
 
-A run notes what it did under `RUN/host-outputs/` (`reused`, `ran`, `kept`,
-`refused`, a file a test), and the report of a host's matrix counts it.
+A run notes what it did under `RUN/host-outputs/`, a file a test in
+`reused`, `ran`, `kept`, `refused` and `unkept` (one that ran and was not
+kept, its file saying why), and the report of a host's matrix counts it.
 
 Poly/ML's suite here at `-j 4` (2026-12-13):
 

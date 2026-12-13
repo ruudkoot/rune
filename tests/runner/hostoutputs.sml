@@ -23,7 +23,8 @@
    configuration's host-outputs.base.text), so that a miss can be told
    from the run before. A run notes what it did under
    RUN/host-outputs/WHAT/, a file for each test: reused, kept, refused (a
-   kept output its judgement failed, run again) and ran (a miss). *)
+   kept output its judgement failed, run again), ran (a miss) and unkept
+   (one that ran and was not kept, the file saying why). *)
 structure HostOutputs =
 struct
   open Sh
@@ -159,11 +160,12 @@ struct
   fun entry k = Option.map (fn d => d ^ "/" ^ k) (directory ())
 
   (* what a run did with a test's output, noted under the run *)
-  fun note (what, name) =
+  fun noteWhy (what, name, why) =
     if not (enabled ()) then () else
       let val dir = run ^ "/host-outputs/" ^ what
           val file = dir ^ "/" ^ String.translate (fn #"/" => "__" | c => str c) name
-      in (mkdirs dir; write (file, "")) handle IO.Io _ => () | OS.SysErr _ => () end
+      in (mkdirs dir; write (file, why)) handle IO.Io _ => () | OS.SysErr _ => () end
+  fun note (what, name) = noteWhy (what, name, "")
 
   (* the entry kept under a key, with its time set to now, if there is
      one whole *)

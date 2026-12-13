@@ -327,7 +327,11 @@ struct
         case k of
           SOME k => if not ran then () else
             (HostOutputs.note ("ran", name);
-             if not (#keep verdict) then () else
+             if not (#keep verdict) then
+               HostOutputs.noteWhy ("unkept", name, case #line verdict of
+                   SOME l => l
+                 | NONE => "it ran out of its time or left a process behind (status " ^ Int.toString (#status result) ^ ")\n")
+             else
                let val status = dir ^ "/kept.status" and output = dir ^ "/kept.output" and messages = dir ^ "/kept.messages"
                in write (status, (if #built result then "built " else "unbuilt ") ^ Int.toString (#status result) ^ "\n");
                   write (output, #output result); write (messages, #messages result);
