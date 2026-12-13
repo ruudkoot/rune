@@ -248,7 +248,7 @@ holding the one before (the testing-time roadmap's D1, D4 and D5):
 |---|---|---|---|
 | `quick` | while editing (`make quick`) | the tag `quick` (*Tiers, profiles and what changed*, below) | a smoke test |
 | `milestone` | after each milestone's commit (`make check`) | the base, the tests that caught a fault, and differential checks as the budget leaves (below) | 11,500 s of CPU, 15 minutes with this machine to itself |
-| `campaign` | at a campaign's close and for a pull request (`make check-campaign`) | every test of the tags `check` and `nightly` but the hosts' and `measure` | about 115,000 s of CPU, 2.7 h here |
+| `campaign` | at a campaign's close and for a pull request (`make check-campaign`) | every test of the tags `check` and `nightly` but the hosts' and `measure` | about 116,000 s of CPU, 2.7 h here |
 | `nightly` | every night | every test of the tags `check` and `nightly`, the hosts' among them | about an hour a job, in jobs at once in CI (*CI*) |
 
 `bin/rune-test run --level L` runs the level `L`; `--tier` and `--profile`
@@ -297,9 +297,9 @@ suite, the compiler a comparison needs), whose CPU the budget pays too.
 
 The base's threshold is 4 s, not the roadmap's 10 s: under 10 s the base
 alone was 12,164 s of CPU on 2026-12-12, over the budget, once the suites
-of `lib` and `scale` had joined it. Under 4 s it is 8,005 s, and the
+of `lib` and `scale` had joined it. Under 4 s it is 8,014 s, and the
 budget leaves, after the tests named, E3's 14 programs and a window of 34
-of the 411 others (11,230 s in all). Its file,
+of the 411 others (11,324 s in all). Its file,
 `tests/runner/levels.tsv`, holds the budget and threshold, the small tests
 that take the threshold or more (`slow`), every other test of 10 s or more
 (`cpu`), the tests named (`fault`, `catch`, `pair`, with why), the
