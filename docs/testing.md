@@ -694,7 +694,10 @@ campaign's close, and no level but nightly holds it (*Levels*). They are
 rprolog's and rscheme's differential suites (*rprolog's tests*, *rscheme's
 tests*) and the libraries' oracles
 `lib/image/diff_oracles` (`pillow`, `lcms2`), `lib/jpeg/diff_oracles`
-(`pillow`, `imagemagick`) and `lib/plot/diff_matplotlib` (`matplotlib`).
+(`pillow`, `imagemagick`), `lib/plot/diff_matplotlib` (`matplotlib`),
+`lib/opentype/diff_oracles` (`fonttools`: fontTools and FreeType, on the
+fonts the machine has) and `lib/svg/diff_oracles` (`batik`, `librsvg`,
+`xmllint`).
 A part of one that needs no other system stays in `check` under a name of
 its own: `lib/image/color-lib-parity` is `lib/image/diff_oracles`'s
 `--filter color-lib-parity`.
@@ -1895,7 +1898,9 @@ under `tests/lib/terminal/`, run by `make test-rprolog` (part of `make check`),
   attributed-variable / WFS answer rendering, `consult`/`[user]`/`make`/
   `listing`/`use_module`/`module`/`protocol`, Byrd 6-port debugger commands,
   `break`/`abort`, `time`/`statistics`/`format`/`help`/`apropos`, `:commands`,
-  and `--strict-iso` gating) alongside live `swipl 9.0.4` differential checks;
+  and `--strict-iso` gating) alongside live `swipl 9.0.4` differential checks,
+  which are `pl/repl/transcript_differential`, of the host suite `swipl`
+  (*Hosts*), the rest `pl/repl/transcript`;
   `repl_pty.sml` (gated on the `pty` capability) exercises real PTY raw-mode
   editing, single-key prompts, and `Ctrl-C` (`SIGINT`) interrupting a running
   query into the interrupt action menu and returning cleanly to `?- `.
@@ -1991,7 +1996,10 @@ library upgrades under `tests/lib/{unicode,rational}`, run by `make test-rscheme
   Those checks are host suites, tagged `nightly` and `host:NAME` for each Scheme
   they need, which run each night and at a campaign's close, not in `make
   check`: `scm/{r5rs,r7rs,r6rs,srfi}/differential*`, `scm/r6rs/rejections`,
-  `scm/oracles/smoke/*`, and the differential test of the suites of
+  `scm/oracles/smoke/*`, the comparisons of `scm/unit/expand`,
+  `scm/unit/library_r6rs` and `scm/r6rs/num_bv_uni`
+  (`scm/unit/expand_differential`, ...; their other cases keep the names),
+  and the differential test of the suites of
   `tests/scm/r6rs/{core,io,data}` (`scm/r6rs/core_differential`, ...), whose
   other tests are `scm/r6rs/core`, in `make check`, and `scm/r6rs/io` and
   `scm/r6rs/data`, nightly, with their `@short` in `make check` (below).

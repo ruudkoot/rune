@@ -2630,7 +2630,10 @@ struct
   val hostLibSuites =
     [{suite = "image/diff_oracles", hosts = ["pillow", "lcms2"], part = SOME "color-lib-parity"},
      {suite = "jpeg/diff_oracles", hosts = ["pillow", "imagemagick"], part = NONE},
-     {suite = "plot/diff_matplotlib", hosts = ["matplotlib"], part = NONE}]
+     {suite = "plot/diff_matplotlib", hosts = ["matplotlib"], part = NONE},
+     (* the machine's fonts, read by Rune and by fontTools and FreeType *)
+     {suite = "opentype/diff_oracles", hosts = ["fonttools"], part = NONE},
+     {suite = "svg/diff_oracles", hosts = ["batik", "librsvg", "xmllint"], part = NONE}]
   fun isHostLibSuite name = List.exists (fn {suite, ...} => suite = name) hostLibSuites
   fun libOfSuite suite = OS.Path.dir suite
 

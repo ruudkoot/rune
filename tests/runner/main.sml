@@ -295,7 +295,17 @@ struct
        {name = "imagemagick", probe = "command -v convert && command -v identify",
         hint = "install ImageMagick (apt: imagemagick)"},
        {name = "matplotlib", probe = "python3 -c 'import numpy, scipy.stats, matplotlib'",
-        hint = "install NumPy, SciPy and Matplotlib for python3 (apt: python3-numpy python3-scipy python3-matplotlib)"}]
+        hint = "install NumPy, SciPy and Matplotlib for python3 (apt: python3-numpy python3-scipy python3-matplotlib)"},
+       (* what tests/lib/opentype/diff_oracles.sml and tests/lib/svg/diff_oracles.sml
+          look for before they compare *)
+       {name = "fonttools", probe = "test -r /usr/share/fonts && /usr/bin/python3 -c 'import ctypes, fontTools.ttLib; ctypes.CDLL(\"libfreetype.so.6\")'",
+        hint = "install fontTools and FreeType for python3, and fonts under /usr/share/fonts "
+               ^ "(apt: python3-fonttools libfreetype6 libharfbuzz0b fonts-dejavu fonts-liberation fonts-urw-base35)"},
+       {name = "batik", probe = "test -r /usr/share/java/batik-all.jar && test -x /usr/bin/javac && test -x /usr/bin/java",
+        hint = "install Apache Batik and a JDK (apt: libbatik-java default-jdk)"},
+       {name = "librsvg", probe = "/usr/bin/python3 -c 'import ctypes; ctypes.CDLL(\"librsvg-2.so.2\"); ctypes.CDLL(\"libcairo.so.2\")'",
+        hint = "install librsvg and Cairo (apt: librsvg2-2 libcairo2)"},
+       {name = "xmllint", probe = "test -x /usr/bin/xmllint", hint = "install xmllint (apt: libxml2-utils)"}]
     @ Hosts.capabilities @ Native.capabilities @ Heap.capabilities @ ScenarioJobs.capabilities @ GMPJobs.capabilities @ TerminalJobs.capabilities
     @ [{name = "grep-pcre", probe = "printf LIST | grep -P '^LIST$'", hint = "GNU grep with PCRE for LAWS_PROGRAMS"}]
     @ HsLang.capabilities @ HsSyntax.capabilities @ HsOracles.capabilities @ HsLazyPorts.capabilities @ PlChecks.capabilities @ ScmChecks.capabilities

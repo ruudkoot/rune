@@ -32,7 +32,7 @@ struct
 
   val unitSuites = ["syntax", "wam", "wam_session", "modules_expand", "compile", "runtime", "driver"]
   val extSuites = ["ext_quintus_swi7", "ext_delimited_attvar", "ext_chr", "ext_clp", "ext_tabling"]
-  val replSuites = ["emulator", "transcript", "pty"]
+  val replSuites = ["emulator", "transcript", "transcript_differential", "pty"]
 
   (* Ordered source dependencies matching rprolog.plan up through ReplComplete,
      used to compile tests/pl/repl/repl_emulator.sml directly. *)
@@ -131,8 +131,10 @@ struct
     S.setEnv ("TERM", "xterm-256color")
       (S.unsetEnv ["RUNE_BASIC_REPL", "INSIDE_EMACS", "NO_COLOR"] (cleanEnv e))
 
-  fun runRbcSuiteWithEnv (envFn : string list -> string list, label : string,
-                          compileCmd : string list, runTimeout : int) : unit =
+  (* a suite compiled and run, with `args` after the program (`--filter F`
+     to run a part of it) *)
+  fun runRbcSuiteArgs (envFn : string list -> string list, label : string,
+                       compileCmd : string list, runTimeout : int, args : string list) : unit =
     let
       val outDir = S.run ^ "/pl/" ^ String.translate (fn #"/" => "_" | c => String.str c) label
       val () = S.rmTree outDir
@@ -148,7 +150,7 @@ struct
       else
         let
           val rCode = S.execEnv envFn
-            {cmd = ["bin/runevm", "--heap-limit", heapLimit, rbc],
+            {cmd = ["bin/runevm", "--heap-limit", heapLimit, rbc] @ args,
              dir = NONE, stdin = "", stdout = out, stderr = out, timeout = runTimeout}
           val ls = S.lines (S.read out)
           val failLs = List.filter (fn l => String.isPrefix "FAIL" l) ls
@@ -167,6 +169,8 @@ struct
             end
         end
     end
+
+  fun runRbcSuiteWithEnv (envFn, label, compileCmd, runTimeout) = runRbcSuiteArgs (envFn, label, compileCmd, runTimeout, [])
 
   fun runRbcSuite (label : string, compileCmd : string list, runTimeout : int) : unit =
     runRbcSuiteWithEnv (cleanEnv, label, compileCmd, runTimeout)
@@ -221,10 +225,16 @@ struct
           in
             runRbcSuiteWithEnv (cleanEmulatorEnv, "pl/repl/emulator", cmd, 240)
           end
+      (* the transcript but its comparison with swipl, and that alone, the
+         host suite's (transcript_differential) *)
       | "transcript" =>
-          runRbcSuite ("pl/repl/transcript",
-                       ["bin/rune", "--library", "test/unit", "tests/pl/repl/repl_transcript.sml"],
-                       360)
+          runRbcSuiteArgs (cleanEnv, "pl/repl/transcript",
+                           ["bin/rune", "--library", "test/unit", "tests/pl/repl/repl_transcript.sml"],
+                           360, ["--filter", "!differential"])
+      | "transcript_differential" =>
+          runRbcSuiteArgs (cleanEnv, "pl/repl/transcript_differential",
+                           ["bin/rune", "--library", "test/unit", "tests/pl/repl/repl_transcript.sml"],
+                           360, ["--filter", "differential"])
       | "pty" =>
           runRbcSuite ("pl/repl/pty",
                        ["bin/rune", "--library", "test/unit", "--library", "unicode",
@@ -460,5 +470,8 @@ struct
                   [job ("conformance", ["pl-iso"], 768, 660)]),
              hostSuite ["swipl"]
                (Test.describe "ext"
-                  (List.map (fn n => job (n, ["pl-ext", n], 768, 660)) extSuites))]))
+                  (List.map (fn n => job (n, ["pl-ext", n], 768, 660)) extSuites)),
+             Components.tag ["terminal"]
+               (hostSuite ["swipl"]
+                  (Test.describe "repl" [job ("transcript_differential", ["pl-repl", "transcript_differential"], 600, 420)]))]))
 end

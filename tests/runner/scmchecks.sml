@@ -9,9 +9,10 @@
      - scm/oracles/smoke/*: verifies differential oracle binaries
        (chezscheme, plt-r5rs, plt-r6rs, guile; optional chibi-scheme via Test.requires).
      - the differential runs against those Schemes (scm/*/differential*,
-       scm/r6rs/*_differential, scm/r6rs/rejections and scm/oracles/smoke/NAME):
-       host suites, tagged nightly and host:NAME, never check; a suite of
-       tests/scm/r6rs with such a test runs its others apart (runSuitePart).
+       scm/r6rs/*_differential, scm/unit/*_differential, scm/r6rs/rejections
+       and scm/oracles/smoke/NAME): host suites, tagged nightly and
+       host:NAME, never check; a suite with such a test runs its others
+       apart (runSuitePart).
 
    Every VM invocation enforces --heap-limit 536870912 and an explicit timeout. *)
 structure ScmChecks =
@@ -430,6 +431,39 @@ struct
      "lib/language/scheme/lower/scm_to_mid_sig.sml",
      "lib/language/scheme/lower/scm_to_mid.sml"]
 
+  (* scm/unit/expand's compile, of its part rune and of its part hosts *)
+  val expandCompile =
+    ["bin/rune",
+     "--library", "test/unit",
+     "--library", "collections",
+     "--library", "unicode",
+     "--library", "rational",
+     "--library", "math",
+     "--library", "random",
+     "lib/language/scheme/syntax/scm_source.sml",
+     "lib/language/scheme/syntax/scm_dialect.sml",
+     "lib/language/scheme/syntax/scm_datum.sml",
+     "lib/language/scheme/syntax/scm_lexer_sig.sml",
+     "lib/language/scheme/syntax/scm_lexer.sml",
+     "lib/language/scheme/syntax/scm_reader_sig.sml",
+     "lib/language/scheme/syntax/scm_reader.sml",
+     "lib/language/scheme/syntax/scm_print_sig.sml",
+     "lib/language/scheme/syntax/scm_print.sml",
+     "lib/language/scheme/core/scm_core_sig.sml",
+     "lib/language/scheme/core/scm_core.sml",
+     "lib/language/scheme/core/scm_letrec.sml",
+     "lib/language/scheme/core/scm_assign_conv.sml",
+     "lib/language/scheme/core/scm_core_text.sml",
+     "lib/language/scheme/core/scm_core_lint.sml",
+     "lib/language/scheme/core/scm_interp_sig.sml",
+     "lib/language/scheme/core/scm_interp.sml",
+     "lib/language/scheme/expand/scm_scopes.sml",
+     "lib/language/scheme/expand/scm_syntax_obj.sml",
+     "lib/language/scheme/expand/scm_expand_sig.sml",
+     "lib/language/scheme/expand/scm_expand.sml",
+     "lib/language/scheme/expand/scm_expand_lint.sml",
+     "tests/scm/unit/expand.sml"]
+
   (* scm/unit/library_r6rs's compile, of the whole and of @short *)
   val libraryR6rsCompile =
     ["bin/rune",
@@ -532,39 +566,10 @@ struct
                       "lib/language/scheme/syntax/scm_print.sml",
                       "tests/scm/unit/syntax.sml"],
                      120)
-    | "expand" =>
-        runRbcSuite ("scm/unit/expand",
-                     ["bin/rune",
-                      "--library", "test/unit",
-                      "--library", "collections",
-                      "--library", "unicode",
-                      "--library", "rational",
-                      "--library", "math",
-                      "--library", "random",
-                      "lib/language/scheme/syntax/scm_source.sml",
-                      "lib/language/scheme/syntax/scm_dialect.sml",
-                      "lib/language/scheme/syntax/scm_datum.sml",
-                      "lib/language/scheme/syntax/scm_lexer_sig.sml",
-                      "lib/language/scheme/syntax/scm_lexer.sml",
-                      "lib/language/scheme/syntax/scm_reader_sig.sml",
-                      "lib/language/scheme/syntax/scm_reader.sml",
-                      "lib/language/scheme/syntax/scm_print_sig.sml",
-                      "lib/language/scheme/syntax/scm_print.sml",
-                      "lib/language/scheme/core/scm_core_sig.sml",
-                      "lib/language/scheme/core/scm_core.sml",
-                      "lib/language/scheme/core/scm_letrec.sml",
-                      "lib/language/scheme/core/scm_assign_conv.sml",
-                      "lib/language/scheme/core/scm_core_text.sml",
-                      "lib/language/scheme/core/scm_core_lint.sml",
-                      "lib/language/scheme/core/scm_interp_sig.sml",
-                      "lib/language/scheme/core/scm_interp.sml",
-                      "lib/language/scheme/expand/scm_scopes.sml",
-                      "lib/language/scheme/expand/scm_syntax_obj.sml",
-                      "lib/language/scheme/expand/scm_expand_sig.sml",
-                      "lib/language/scheme/expand/scm_expand.sml",
-                      "lib/language/scheme/expand/scm_expand_lint.sml",
-                      "tests/scm/unit/expand.sml"],
-                     120)
+    (* its comparison with PLT and Chez Scheme apart: expand_differential,
+       a host suite (runSuitePart) *)
+    | "expand" => runSuitePart ("scm/unit/expand", "rune", NONE, expandCompile, 120)
+    | "expand_differential" => runSuitePart ("scm/unit/expand", "hosts", NONE, expandCompile, 120)
     | "lower" =>
         runRbcSuite ("scm/unit/lower",
                      ["bin/rune",
@@ -715,10 +720,13 @@ struct
                       "lib/language/scheme/library/scm_library.sml",
                       "tests/scm/unit/library_r7rs.sml"],
                      240)
-    | "library_r6rs" => runRbcSuite ("scm/unit/library_r6rs", libraryR6rsCompile, 480)
+    (* its comparison with PLT and Chez Scheme apart: library_r6rs_differential,
+       a host suite (runSuitePart) *)
+    | "library_r6rs" => runSuitePart ("scm/unit/library_r6rs", "rune", NONE, libraryR6rsCompile, 480)
+    | "library_r6rs_differential" => runSuitePart ("scm/unit/library_r6rs", "hosts", NONE, libraryR6rsCompile, 480)
     (* without the phased imports and meta (122 of the 154 s of wall its six
-       cases took) *)
-    | "library_r6rs@short" => runRbcSuiteShort ("scm/unit/library_r6rs", libraryR6rsCompile, 240, "!phased-imports")
+       cases took), and the comparison *)
+    | "library_r6rs@short" => runRbcSuiteShort ("scm/unit/library_r6rs", libraryR6rsCompile, 240, "!phased-imports & !differential")
     | _ => fail ("scm/unit/" ^ which ^ ": unknown unit suite")
 
   fun runSupportAbi () : unit =
@@ -1681,13 +1689,12 @@ struct
                  @ ["tests/scm/r6rs/core/core_libs_test.sml"],
                  480)
 
-  (* with short, its exports, Unicode and fixnums alone (37 of the 81 s of
-     CPU its five cases took but the differential), without the edge cases
-     of bytevectors and flonums (34 and 25 s of wall) and the comparison
-     with Chez Scheme and PLT *)
-  fun runR6rsNumBvUni (short : bool) : unit =
-    (if short then (fn (l, c, t) => runRbcSuiteShort (l, c, t, "export | unicode | fixnums")) else runRbcSuite)
-                ("scm/r6rs/num_bv_uni",
+  (* its part short, its exports, Unicode and fixnums alone (37 of the 81 s
+     of CPU its five cases took but the differential), without the edge
+     cases of bytevectors and flonums (34 and 25 s of wall) and the
+     comparison with Chez Scheme and PLT, the part hosts *)
+  fun runR6rsNumBvUni (part : string) : unit =
+    runSuitePart ("scm/r6rs/num_bv_uni", part, SOME "export | unicode | fixnums",
                  ["bin/rune",
                   "--library", "test/unit",
                   "--library", "language/scheme",
@@ -2440,8 +2447,9 @@ struct
     | ["scm-r7rs-diff-chibi"] => SOME runR7rsDiffChibi
     | ["scm-r6rs-core"] => SOME (fn () => runR6rsCore "rune")
     | ["scm-r6rs-core", "--hosts"] => SOME (fn () => runR6rsCore "hosts")
-    | ["scm-r6rs-num-bv-uni"] => SOME (fn () => runR6rsNumBvUni false)
-    | ["scm-r6rs-num-bv-uni", "--short"] => SOME (fn () => runR6rsNumBvUni true)
+    | ["scm-r6rs-num-bv-uni"] => SOME (fn () => runR6rsNumBvUni "rune")
+    | ["scm-r6rs-num-bv-uni", "--short"] => SOME (fn () => runR6rsNumBvUni "short")
+    | ["scm-r6rs-num-bv-uni", "--hosts"] => SOME (fn () => runR6rsNumBvUni "hosts")
     | ["scm-r6rs-io"] => SOME (fn () => runR6rsIo "rune")
     | ["scm-r6rs-io", "--short"] => SOME (fn () => runR6rsIo "short")
     | ["scm-r6rs-io", "--hosts"] => SOME (fn () => runR6rsIo "hosts")
@@ -2520,7 +2528,10 @@ struct
                  [job ("driver", ["scm-unit", "driver"], 1024, 660),
                   job ("eval_layer", ["scm-unit", "eval_layer"], 512, 240),
                   job ("store", ["scm-unit", "store"], 1536, 1140),
-                  job ("library_r6rs", ["scm-unit", "library_r6rs"], 512, 600)])
+                  job ("library_r6rs", ["scm-unit", "library_r6rs"], 512, 600)]
+             @ List.map (hostSuite ["chezscheme", "plt-r6rs"])
+                 [job ("expand_differential", ["scm-unit", "expand_differential"], 512, 120),
+                  job ("library_r6rs_differential", ["scm-unit", "library_r6rs_differential"], 512, 600)])
           :: [check (Test.describe "abi" [job ("support-abi", ["scm-abi"], 1024, 300)]),
           Test.describe "ieee"
             (List.concat (List.map (legacy "ieee")
@@ -2576,8 +2587,9 @@ struct
                   job ("io_differential", ["scm-r6rs-io", "--hosts"], 1024, 540),
                   job ("data_differential", ["scm-r6rs-data", "--hosts"], 1024, 540),
                   job ("differential", ["scm-r6rs-diff"], 1024, 1200)]
-             @ [hostSuite ["chezscheme", "plt-r6rs"]
-                  (job ("rejections", ["scm-r6rs-reject"], 512, 600))]
+             @ List.map (hostSuite ["chezscheme", "plt-r6rs"])
+                 [job ("rejections", ["scm-r6rs-reject"], 512, 600),
+                  job ("num_bv_uni_differential", ["scm-r6rs-num-bv-uni", "--hosts"], 1024, 540)]
              @ List.map nightlyOnly
                  [job ("plt_larceny_r6rs", ["scm-r6rs-plt-larceny"], 1024, 1200),
                   job ("num_bv_uni", ["scm-r6rs-num-bv-uni"], 1024, 540),
