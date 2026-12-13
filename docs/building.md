@@ -168,7 +168,7 @@ asset paired with its PNG source digest; packaging needs no Pillow.
 * The Rune release that stage 0 starts from (v0.3, `RUNE_BOOT_VERSION`),
   which `make hosts` (`scripts/fetch-hosts.sh`) installs under
   `${RUNE_HOSTS:-~/.local/rune-hosts}/rune-0.3`, and `make` itself where it
-  is missing (*Bootstrapping*). It is the one host `make`, `make check`
+  is missing, but never a `make -n`, `-q` or `-t` (*Bootstrapping*). It is the one host `make`, `make check`
   and `make doctor` need.
 * For the hosts' suites alone, the SML systems that also build the compiler,
   which `make hosts HOSTS=all` installs there too (`HOSTS=mlton` one of
@@ -849,7 +849,11 @@ the result is the compiler you get:
    installs v0.3, `RUNE_BOOT_VERSION`, the newest release that builds the
    sources), Poly/ML and MLton (`scripts/boot-host.sh`). The release is
    run by its versioned directory, `${RUNE_HOSTS}/rune-0.3`, which `make`
-   fetches where it is missing, never by the link `${RUNE_HOSTS}/rune`,
+   fetches where it is missing. A `make -n`, `-q` or `-t` fetches nothing:
+   it still remakes the makefiles it includes, and so `bin/rune-build` and
+   the choice of stage 0's compiler (`BOOTHOST_NOFETCH`), and without the
+   release it stops there and says to run `make hosts`. The release is
+   never run by the link `${RUNE_HOSTS}/rune`,
    which `fetch-hosts.sh` makes only where there is none: a tree's
    `bin/rune-build` and `bin/rune-stage0` run an image that release
    compiled on that release's VM, so moving the link would break every

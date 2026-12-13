@@ -6,8 +6,9 @@
 # (RUNE_BOOT_VERSION, its pin, v0.3), then Poly/ML, then MLton. The release
 # compiles the current sources against the Basis it ships, as Poly/ML and
 # MLton do against theirs. It is the one of the pin, in its versioned
-# directory (<prefix>/rune-0.3), fetched where it is missing; the link
-# <prefix>/rune is not read, so that trees of other pins are not disturbed.
+# directory (<prefix>/rune-0.3), fetched where it is missing, but never by a
+# make -n, -q or -t; the link <prefix>/rune is not read, so that trees of
+# other pins are not disturbed.
 # BOOTHOST names one compiler and skips the rest (mlton, polyml,
 # smlnj-legacy, smlnj32, smlnj-dev, mlkit or rune).
 #
@@ -47,8 +48,20 @@ fetch_rune() {
   return 1
 }
 
-# release: the pinned release, fetched unless it is installed
+# BOOTHOST_NOFETCH, set by the Makefile for a make -n, -q or -t: such a make
+# still remakes the makefiles it includes, and so bin/rune-build and this
+# selection, with -n, -q and -t taken out of MAKEFLAGS, but it is to change
+# nothing: no fetch into RUNE_HOSTS then, and no other compiler in the
+# release's place.
+nofetch=${BOOTHOST_NOFETCH:-}
+
+# release: the pinned release, fetched unless it is installed, or unless
+# a make that changes nothing asks
 release() {
+  if [ ! -x "$rune" ] && [ -n "$nofetch" ]; then
+    echo "boot-host: the Rune $ver release is not installed, and a make -n, -q or -t does not fetch it: run make hosts" >&2
+    return 1
+  fi
   [ -x "$rune" ] || fetch_rune || true
   [ -x "$rune" ]
 }
@@ -71,7 +84,7 @@ if [ -n "${BOOTHOST:-}" ]; then
   exit 0
 fi
 
-release || true
+release || { [ -z "$nofetch" ] || exit 1; }
 if [ -x "$rune" ] && [ -x "$vm" ]; then
   printf '%s\n' rune
   exit 0

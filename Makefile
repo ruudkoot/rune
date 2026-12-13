@@ -27,7 +27,7 @@
 #   make dist       write dist/rune-<version>-linux.tar.gz and
 #                   dist/rune-<version>-windows.zip
 #   make check-hosts  every host's test (the level nightly less the
-#                   campaign): the hosts' suites (tagged host:NAME), each
+#                   campaign and measure): the hosts' suites (tagged host:NAME), each
 #                   host's build compiling and running the tests, the
 #                   outside oracles, and cross/*, which verifies that all
 #                   seven builds emit byte-identical bytecode, and
@@ -247,7 +247,7 @@ bin/rune-build: build/bootstrap/boot.host build/bootstrap/release $(BUILDER_RUNE
 	@mkdir -p bin
 	set -e; \
 	host=$$(cat build/bootstrap/boot.host); \
-	case "$$host" in rune|polyml|mlton) ;; *) host=$$(unset BOOTHOST; sh scripts/boot-host.sh --select) ;; esac; \
+	case "$$host" in rune|polyml|mlton) ;; *) host=$$(unset BOOTHOST; BOOTHOST_NOFETCH='$(strip $(DRY_MAKE))' sh scripts/boot-host.sh --select) ;; esac; \
 	if [ "$$host" = rune ]; then \
 	  $(MAKE) build/bootstrap/rune-build.rbc; \
 	  vm='$(RUNE_RELEASE)/bin/runevm'; \
@@ -327,6 +327,12 @@ BOOT_SRCS := build/config.sml $(SOURCES) src/main/rune-main.sml
 # Empty unless the user names one. scripts/boot-host.sh then picks the
 # first of the Rune release, Poly/ML and MLton.
 BOOTHOST ?=
+# n, q or t for a make -n, -q or -t, read from MAKEFLAGS while this file is
+# parsed: such a make still remakes the makefiles it includes, and so
+# bin/rune-build and the selection of build/bootstrap/boot.host, with those
+# options taken out of the MAKEFLAGS of their recipes. The selection then
+# fetches nothing into RUNE_HOSTS (scripts/boot-host.sh, BOOTHOST_NOFETCH).
+DRY_MAKE := $(foreach o,n q t,$(findstring $(o),$(firstword -$(MAKEFLAGS))))
 # What compiles the compiler that ships:
 # the stage-0 image, on bin/runevm. The release, Poly/ML and MLton each
 # compile these sources against their own Basis, and the result emits this
@@ -2370,8 +2376,8 @@ build/bootstrap/release: boot-host-force
 	@t=$@.tmp.$$$$; echo '$(RUNE_BOOT_VERSION)' > $$t && { cmp -s $$t $@ && rm -f $$t || mv -f $$t $@; }
 build/bootstrap/boot.host: boot-host-force scripts/boot-host.sh scripts/fetch-hosts.sh
 	@mkdir -p build/bootstrap
-	@t=$@.tmp.$$$$; BOOTHOST='$(BOOTHOST)' $(if $(filter previous,$(BOOTHOST)),ISA_STAMP="$$(cat $(ISA_OUT) | cksum)") \
-	  sh scripts/boot-host.sh --select > $$t && { cmp -s $$t $@ && rm -f $$t || mv -f $$t $@; }
+	@t=$@.tmp.$$$$; BOOTHOST='$(BOOTHOST)' BOOTHOST_NOFETCH='$(strip $(DRY_MAKE))' $(if $(filter previous,$(BOOTHOST)),ISA_STAMP="$$(cat $(ISA_OUT) | cksum)") \
+	  sh scripts/boot-host.sh --select > $$t && { cmp -s $$t $@ && rm -f $$t || mv -f $$t $@; } || { rm -f $$t; exit 1; }
 # The release wrapper passes --lib of the Basis it shipped. A --lib here
 # would replace that, so this recipe leaves the release's library in place.
 build/bootstrap/rune-host.rbc: $(RUNE_RELEASE)/bin/rune $(BOOT_SRCS)
