@@ -11,7 +11,7 @@
 # system, the C library and the directory -- and is restored only where the
 # key is the same; elsewhere `make hosts HOSTS=all` builds, as without a cache. What
 # restore unpacks is checked against the SHA-256 that save recorded, and
-# make doctor checks that each host runs.
+# make doctor SCOPE=all checks that each host runs.
 # Exit status of restore: 0 when it restored something, 1 when it did not
 # (nothing missing, no cache, another key, a bad checksum), which is never
 # a failure of the caller: `make hosts HOSTS=all` then does the work.
