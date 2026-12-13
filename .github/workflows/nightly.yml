@@ -554,13 +554,15 @@ jobs:
 
   # The coverage guard (docs/testing.md, The coverage guard; the
   # testing-time roadmap's M11): the level milestone against the level
-  # campaign, held to tests/guard/baseline.tsv, on the build's tree and the
-  # gcov builds of the VMs (make guard-vms), made here. Each night the
-  # runtime's and the compiler's coverage and the catalogue counted (make
-  # guard); on Sundays, after a day in which the compiler's sources changed,
-  # and when started by hand, the mutants and the catalogue's replays (make
-  # guard-weekly). Each fails where a figure of the level milestone is below
-  # the baseline; report lists its result apart.
+  # campaign's tests of the tag check, held to tests/guard/baseline.tsv, on
+  # the build's tree and the gcov builds of the VMs (make guard-vms), made
+  # here. Each night the runtime's and the compiler's coverage and the
+  # catalogue counted (make guard); on Sundays, after a day in which the
+  # compiler's sources changed, and when started by hand, the mutants and
+  # the catalogue's replays (make guard-weekly), and on Sundays and by hand
+  # the coverage of the campaign's other tests, reported apart. Each fails
+  # where a figure of the level milestone is below the baseline; report
+  # lists its result apart.
   guard:
     needs: build
     runs-on: ubuntu-24.04
@@ -605,7 +607,9 @@ jobs:
         run: env --default-signal=PIPE make guard GUARD_FLAGS="-j 4"
 
       # the weekly part: on Sundays, where a commit of the last day changed
-      # a source of the compiler (rune.plan's files), or by hand
+      # a source of the compiler (rune.plan's files), or by hand; the
+      # coverage of the campaign's tests not of the tag check, a figure
+      # reported and not judged, on Sundays and by hand alone
       - name: The weekly part today?
         id: weekly
         if: ${{ !cancelled() }}
@@ -613,15 +617,20 @@ jobs:
           # the plan's files, a word each
           # shellcheck disable=SC2046
           changed=$(git log --since='26 hours ago' --format=%h -- $(sh scripts/plan-files.sh rune.plan) | head -1)
-          if [ "$(date -u +%u)" = 7 ] || [ -n "$changed" ] || [ "${{ github.event_name }}" = workflow_dispatch ]; then
+          sunday=no
+          if [ "$(date -u +%u)" = 7 ] || [ "${{ github.event_name }}" = workflow_dispatch ]; then
+            sunday=yes
+          fi
+          if [ "$sunday" = yes ] || [ -n "$changed" ]; then
             echo "run=yes" >> "$GITHUB_OUTPUT"
           else
             echo "run=no" >> "$GITHUB_OUTPUT"
           fi
+          echo "coverage=$sunday" >> "$GITHUB_OUTPUT"
 
       - name: make guard-weekly
         if: ${{ !cancelled() && steps.weekly.outputs.run == 'yes' }}
-        run: env --default-signal=PIPE make guard-weekly GUARD_FLAGS="-j 4"
+        run: env --default-signal=PIPE make guard-weekly GUARD_FLAGS="-j 4" GUARD_COVERAGE_NIGHTLY="${{ steps.weekly.outputs.coverage }}"
 
       - name: Keep the figures
         if: always()

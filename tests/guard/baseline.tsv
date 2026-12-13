@@ -1,12 +1,19 @@
-# The coverage guard's baseline (docs/testing.md, The coverage guard; tests/runner/guard.sml): each figure of the level
-# milestone (the tests it holds in every window of its rotation: at the seeds 0 and 1, whose windows do not meet) and of
-# the level campaign, a tolerance, and the test that killed the mutant or caught the fault there. bin/rune-test guard
-# check fails where a measured figure of the milestone is below its line: a mutant or a fault (1, killed or caught) it
-# no longer kills or catches; of coverage, more of what the campaign level reaches unreached by the milestone than here
-# (campaign - milestone), beyond the tolerance. A mutant's campaign figure is E2's (the kill matrix of 2026-12-06), a
-# replay's the level campaign's, which holds the test that caught it, and the rest measured on 2026-12-13. Two runs of
-# coverage reached the same lines, arcs and positions; its tolerance of 5 lines and 5 arcs is for another machine. A
-# change that lowers a figure needs the owner's word (guard check --write writes the figures and keeps the tolerances).
+# The coverage guard's baseline (docs/testing.md, The coverage guard; tests/runner/guard.sml): each figure of the
+# level milestone (the tests it holds in every window of its rotation: at the seeds 0 and 1, whose windows do not
+# meet) and of the level campaign's tests of the tag check, which the milestone is drawn from (D11 as ruled on
+# 2026-12-13), a tolerance, and the test that killed the mutant or caught the fault there. bin/rune-test guard check
+# fails where a measured figure of the milestone is below its line: a mutant or a fault (1, killed or caught) it no
+# longer kills or catches; of coverage, more of what the campaign's tests of check reach unreached by the milestone
+# than here (campaign - milestone), beyond the tolerance. The rows nightly are the weekly part's (guard
+# coverage-nightly): what the campaign's tests not of check alone reach, of all the campaign reaches; reported, never
+# judged. A mutant's campaign figure is E2's (the kill matrix of 2026-12-06), a replay's the level campaign's, which
+# holds the test that caught it, and the rest measured on 2026-12-13 (tti-b4): the catalogue counted; coverage at -j 6
+# on a 16-processor machine under a load of 5 to 14, make guard 808 s and 3,522 CPU-s (the milestone's 2,526 runs
+# 1,520 CPU-s in 301 s, the check's 11,151 others 1,467 in 321 s, the rest the makes, gcov's reading and the
+# catalogue), guard coverage-nightly 908 s and 5,193 CPU-s (the 3,361 runs of the campaign's tests not of check and
+# the compiles they wait for, 5,108 in 890 s). The milestone reached the same lines, arcs and positions as in the run
+# against the whole campaign before; the tolerance of 5 lines and 5 arcs is for another machine. A change that lowers
+# a figure needs the owner's word (guard check --write writes the figures and keeps the tolerances).
 kind	name	milestone	campaign	tolerance	by
 mutant	E09	-	0	0	-
 mutant	E11	-	0	0	-
@@ -15,9 +22,12 @@ mutant	M17	-	0	0	-
 mutant	M19	-	0	0	-
 mutant	L10	-	0	0	-
 mutant	R05	-	0	0	-
-coverage	runtime-lines	12849	12863	5	of 17528
-coverage	runtime-branches	11812	11889	5	of 24666
+coverage	runtime-lines	12849	12849	5	of 17528
+coverage	runtime-branches	11812	11865	5	of 24666
 coverage	compiler-positions	25254	25254	0	of 39943
+nightly	runtime-lines	-	14	-	of the campaign's 12863
+nightly	runtime-branches	-	25	-	of the campaign's 11890
+nightly	compiler-positions	-	0	-	of the campaign's 25254
 mutant	E01	1	1	0	compile/stack/rt.exn.uncaught_astra-match-list
 mutant	E02	1	1	0	errors/register/err.eqtype_fn
 mutant	E03	1	1	0	errors/stack/err.functor_equality
@@ -82,7 +92,7 @@ mutant	K02	1	1	0	levels/rt.equality_work-limit
 fault	C02	1	1	0	doc/lawerrors.lib
 fault	T01	0	0	0	-
 fault	C07	1	1	0	doc/annot.lib
-fault	C16	0	1	0	-
+fault	C16	0	0	0	-
 fault	G02	1	1	0	make/check-docs-generated
 fault	G04	1	1	0	intinf/hardening/gmp-free
 fault	G05	1	1	0	reproducible/@compare
@@ -113,11 +123,11 @@ fault	G31	1	1	0	lsp/protocol-check
 fault	G32	1	1	0	hs-rhc-corpus/vendored-ghc-legacy
 fault	G36	1	1	0	lib/language/haskell/hsiface
 fault	G40	0	0	0	-
-fault	G42	0	1	0	-
+fault	G42	0	0	0	-
 fault	G37	1	1	0	compiler/lint-rules
 fault	G38	1	1	0	register/@call-index
-fault	G44	0	1	0	-
-fault	C22	0	1	0	-
+fault	G44	0	0	0	-
+fault	C22	0	0	0	-
 fault	G51	1	1	0	hs/syntax/mutants
 fault	T03	1	1	0	bootstrap/stack
 fault	G45	1	1	0	runner/migration-inventory

@@ -2573,10 +2573,13 @@ test-compiler-mutants: $(RUNE) vm basis-cache bin/rune-test bin/rune-incremental
 # their objects and .gcno files in build/guard/VARIANT/obj; and the register
 # VM with -DRUNE_PCCOV, which marks the instructions it runs for the
 # compiler's positions (runtime/census/census.h). make guard is the nightly
-# part (coverage, the catalogue counted, the check), make guard-weekly the
-# weekly part (the mutants and the catalogue's replays, then the check). The
-# guard makes what its tests need (Test.needs) before it runs them in its
-# trees, which make nothing.
+# part (coverage, the level milestone against the level campaign's tests of
+# the tag check; the catalogue counted; the check), make guard-weekly the
+# weekly part (the mutants and the catalogue's replays; the coverage of the
+# campaign's other tests, of the tag nightly alone, reported apart, unless
+# GUARD_COVERAGE_NIGHTLY=no, as CI's runs after the compiler changed on
+# another day than Sunday; then the check). The guard makes what its tests
+# need (Test.needs) before it runs them in its trees, which make nothing.
 GUARD_VARIANTS := register gcbits cards escape stack stack-escape
 guard_srcs_register := $(NEW_SRCS)
 guard_srcs_gcbits := $(NEW_SRCS)
@@ -2612,9 +2615,11 @@ guard: guard-vms bin/rune-test
 	bin/rune-test guard coverage $(GUARD_FLAGS)
 	bin/rune-test guard faults $(GUARD_FLAGS)
 	bin/rune-test guard check $(GUARD_FLAGS)
-guard-weekly: bin/rune-test
+GUARD_COVERAGE_NIGHTLY ?= yes
+guard-weekly: guard-vms bin/rune-test
 	bin/rune-test guard mutants $(GUARD_FLAGS)
 	bin/rune-test guard faults --replay $(GUARD_FLAGS)
+	$(if $(filter yes,$(GUARD_COVERAGE_NIGHTLY)),bin/rune-test guard coverage-nightly $(GUARD_FLAGS))
 	bin/rune-test guard check $(GUARD_FLAGS)
 
 # rhc's mutants (tests/runner/hsmutants.sml; docs/testing.md, rhc's mutants), each

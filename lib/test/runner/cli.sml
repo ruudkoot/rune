@@ -47,7 +47,7 @@ struct
      "  levels [--write [RUN...]] the levels, and what is wrong with them; --write makes the file anew",
      "  shards [FILTER...]        the selection in --count N shards (8), and what is wrong with them",
      "  doctor [FILTER...]        the capabilities the tests require, probed",
-     "  guard PART [OPTION...]    the coverage guard: coverage, mutants, faults, check, sets (docs/testing.md)",
+     "  guard PART [OPTION...]    the coverage guard: coverage, coverage-nightly, mutants, faults, check, sets (docs/testing.md)",
      "options: --level L (--tier L, --profile L), --seed N, -j N, --mem MB, --keep, --failed, --accept,",
      "  --strict, --informed, --component NAME[,NAME], --changed [REV|FILE], --affected, --since REV,",
      "  --repeat N, --until-fail, --under-load, --root DIR, --out DIR, --history FILE, --tsv, --over S,",
