@@ -130,8 +130,17 @@ struct
            ^ String.concat (List.map dropped configs)
            ^ "\n## Timing\n\n| Configuration | Work s | Fallback s | Preparation |\n|---|---:|---:|---|\n" ^ timing
            ^ "\nThe runner receipt records wall time, CPU use, job-slot utilization and slowest cases. Producer dependencies replace probe waiting.\n" end
-  fun report () =
-    let val configs = List.map config (selectedSpecs ())
+  (* the configurations a report explains: every one selected, or one
+     host's; and rune's, which says what a host did not run *)
+  fun reported only =
+    let val specs = selectedSpecs ()
+    in case only of NONE => (specs, [])
+        | SOME host => (List.filter (fn spec => hostOf spec = SOME host) specs,
+                        List.filter (fn spec => spec = "rune") specs) end
+  fun report only =
+    let val (specs, reference) = reported only
+        val configs = List.map config specs
+        val reference = List.map config reference
         val tests = selectedTests ()
         val deviations = Expectations.read (fromRoot "tests/basis/deviations.txt")
         val rows = ref [] : string list ref
@@ -158,10 +167,12 @@ struct
                             Int.toString (length bad), Int.toString skip, String.concatWith ", " notRun]
           in rows := ("| " ^ String.concatWith " | " fields ^ " |\n") :: !rows end
         val () = List.app (fn c => List.app (one c) tests) configs
-        val stale = MatrixSuite.stale deviations configs tests directory (env ("RUNE_MATRIX_FILTER", "") <> "")
-        val file = output () ^ "/report" ^ (if env ("RUNE_MATRIX_FILTER", "") = "" then "" else "-" ^ env ("RUNE_MATRIX_FILTER", "")) ^ ".md"
+        val stale = List.filter (fn line => List.exists (fn c : MatrixModel.config => String.isPrefix (#id c ^ " ") line) configs)
+                      (MatrixSuite.stale deviations (reference @ configs) tests directory (env ("RUNE_MATRIX_FILTER", "") <> ""))
+        val file = output () ^ "/report" ^ (case only of SOME host => "-" ^ host | NONE => "")
+                   ^ (if env ("RUNE_MATRIX_FILTER", "") = "" then "" else "-" ^ env ("RUNE_MATRIX_FILTER", "")) ^ ".md"
         val () = need (MatrixLoad.dataPath (OS.Path.file file), "invalid matrix report name")
-        val text = "# Basis Library suite\n\n| Configuration | Test | Checks | Pass | Explained | Unexplained | Skipped | Not run |\n"
+        val text = "# Basis Library suite" ^ (case only of SOME host => " on " ^ host | NONE => "") ^ "\n\n| Configuration | Test | Checks | Pass | Explained | Unexplained | Skipped | Not run |\n"
                    ^ "|---|---|---|---|---|---|---|---|\n" ^ String.concat (List.rev (!rows))
                    ^ "\n## Explained deviations\n\n| Configuration | Check | Category | Reason |\n|---|---|---|---|\n"
                    ^ String.concat (sort (!explained)) ^ "\n## Unexplained failures\n\n"
@@ -172,8 +183,8 @@ struct
         val () = List.app (fn line => say ("FAIL matrix stale deviation: " ^ line ^ "\n")) stale
         val () = List.app (fn line => say ("FAIL matrix unexplained: " ^ line ^ "\n")) (List.rev (!unexplained))
     in say ("report: " ^ file ^ "\n") end
-  fun finalReport () = if env ("RUNE_MATRIX_PERF", "0") = "1" then
-          MatrixPerf.report (List.map config (selectedSpecs ())) (selectedTests ()) directory else report ()
+  fun finalReport only () = if env ("RUNE_MATRIX_PERF", "0") = "1" then
+          MatrixPerf.report (List.map config (#1 (reported only))) (selectedTests ()) directory else report only
   fun error (MatrixLoad.Failed text)=text | error (MatrixPrepare.Failed text)=text
     | error (MatrixSuite.Failed text)=text | error (MatrixProgram.Failed text)=text
     | error (MatrixPerf.Failed text)=text | error (MatrixModel.Invalid text)=text
@@ -186,7 +197,8 @@ struct
     | command ["matrix-compare", spec, test] = SOME (protect (compare spec test))
     | command ["matrix-program", spec] = SOME (protect (program spec))
     | command ["matrix-stale", spec] = SOME (protect (stale spec))
-    | command ["matrix-report"] = SOME (protect finalReport)
+    | command ["matrix-report"] = SOME (protect (finalReport NONE))
+    | command ["matrix-report", host] = SOME (protect (finalReport (SOME host)))
     | command ["matrix-recovery-fixture"] = SOME (protect MatrixExecutionFaults.fixture)
     | command ["matrix-execution-faults"] = SOME (protect MatrixExecutionFaults.one)
     | command _ = NONE
@@ -228,10 +240,21 @@ struct
           in List.foldl (fn (tag, tree) => Test.tag tag tree)
              (HostSuites.suites (required spec) (Test.requires (required spec) (Test.describe name
                 (job ("prepare", ["matrix-prepare", spec], [], memory, pool spec, 14400, failLines) :: nodes)))) tags end
-        val dependencies = List.concat (List.map (fn spec => List.map (fn test => "matrix/" ^ MatrixSuite.path spec ^ "/collect/" ^ test) tests) specs)
-        val final = if programMode then [] else [List.foldl (fn (tag, tree) => Test.tag tag tree)
-            (job ("report", ["matrix-report"], dependencies, 500, [], 120, failLines))
-            (if custom then ["matrix-selected"] else ["nightly", "matrix"])]
+        fun collects specs = List.concat (List.map (fn spec => List.map (fn test => "matrix/" ^ MatrixSuite.path spec ^ "/collect/" ^ test) tests) specs)
+        (* the report: of a selection (bin/rune-matrix) one, of every
+           configuration; of the inventory one a host, matrix/report/HOST,
+           of the host's suite, which waits for its collects and rune's
+           (what a host did not run) and for no other host's, so that each
+           host's job of the nightly has its own. The reports take turns:
+           each rewrites timings.tsv *)
+        fun hostReport host =
+          let val (mine, reference) = reported (SOME host)
+          in HostSuites.suite host (job (host, ["matrix-report", host], collects (reference @ mine), 500, ["matrix-report"], 120, failLines)) end
+        val hosts = List.foldr (fn (h, rest) => h :: List.filter (fn x => x <> h) rest) [] (List.mapPartial hostOf specs)
+        val final = if programMode then []
+          else if custom then [Test.tag "matrix-selected" (job ("report", ["matrix-report"], collects specs, 500, [], 120, failLines))]
+          else if null hosts then []
+          else [Test.tag "nightly" (Test.tag "matrix" (Test.describe "report" (List.map hostReport hosts)))]
     in Test.tag "component:basis" (Test.describe "matrix" (List.map group specs @ final)) end
   (* the cache's faults compile with Rune's compiler
      (tests/runner/matrixcachefaults.sml): no host is needed to test the

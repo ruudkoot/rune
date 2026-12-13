@@ -292,11 +292,13 @@ or check fails a test of the tag `check` whose capability is missing; a
 test of the tag `nightly` alone is skipped with its hint, as in any run
 (*Requirements*).
 
-A host's test is one that needs a compiler other than Rune's: it requires
-a host (`mlton`, `smlnj-legacy`, ..., or a capability `host:NAME`), is
-tagged `host:NAME`, or waits for a host's test (`matrix/report`). The level
-campaign holds none of them, nor does the tag `check`; the hosts' suites
-run at night and at a campaign's close (`make check-hosts`, *Hosts*).
+A host's test is one that needs a compiler other than Rune's: it requires a
+host (`mlton`, `smlnj-legacy`, ..., or a capability `host:NAME`), is tagged
+`host:NAME`, or waits for a host's test (the report of a selection of
+`bin/rune-matrix`, `matrix/report`, which waits for every configuration it
+selects). The level campaign holds none of them, nor does the tag `check`;
+the hosts' suites run at night and at a campaign's close (`make
+check-hosts`, *Hosts*).
 
 The level milestone is, of the campaign's tests that are of `check` too:
 
@@ -809,27 +811,34 @@ suite*: it requires the system and is tagged `host:NAME` for it, and
 `runner/check-requirements` fails a test of `check` that needs a host, and
 a test outside the hosts' suites that has a host's build made.
 
-`make check-hosts` runs them, with `--strict`, so that a missing host is
-an error and not a skip: by default (or `HOSTS=all`) every host's test,
-the level nightly less the campaign and `measure` (`--level nightly
-'!tag:campaign & !tag:measure'`, as the nightly's job `hosts` runs it, *CI*),
-which is every suite's tests and `matrix/report`, which waits for the
-matrix of every configuration and is in no suite of its own; or the tests
-of the suites `HOSTS` names, `tag:host:NAME` for each, with what they wait
-for (`make check-hosts HOSTS="mlton cross"`), and so `matrix/report` runs
-only with `HOSTS=all`. The runner makes what they need, the hosts' builds among
-it (`bin/rune-mlton`, `bin/runeopt-mlton`, ...; MLton's take about 10 GB,
-so on a machine of less than about 32 GB make them first, one at a time:
-`make -j1 host-builds bin/runeisa-mlton`). Every commit remakes them, since
-`build/config.sml`, which they compile, names it. With every host, at `-j 8`
-here, `make check-hosts` took 5.4 h of wall and 50,300 s of CPU
-(2026-12-13), its last 2.4 h one test at a time: MLKit's builds share the
-pool `matrix` (*Writing a test*), and its 486 jobs of the matrix and 56
-of `lib-hosts/mlkit` are about 15,400 s in series, the longest chain of any
-host; the next is SML/NJ 2026.2's longest collect, 788 s.
-They run each night in CI (`.github/workflows/nightly.yml`, which installs
-the SML hosts with `make hosts HOSTS=all` and the oracles' packages) and at
-a campaign's close. The suites (tests of the level nightly, 2026-12-13):
+`make check-hosts` runs them, with `--strict`, so that a missing host is an
+error and not a skip: by default (or `HOSTS=all`) every host's test, the
+level nightly less the campaign and `measure` (`--level nightly
+'!tag:campaign & !tag:measure'`, as the nightly's job `hosts` runs it,
+*CI*), which is every suite's tests; or the tests of the suites `HOSTS`
+names, `tag:host:NAME` for each, with what they wait for (`make check-hosts
+HOSTS="mlton cross"`). A host's matrix of the Basis has its own report,
+`matrix/report/HOST` of the host's suite
+(`tests/out/matrix/report-HOST.md`): it waits for the host's two
+configurations (`native:HOST`, `xc1:HOST`) and for Rune's, which says what
+the host did not run, and explains the host's alone; the reports take turns
+(the pool `matrix-report`), as each rewrites the matrix's `timings.tsv`. A
+selection of `bin/rune-matrix` (`make matrix`) has one report of every
+configuration it selects, `tests/out/matrix/report.md`
+([basis-compat.md](basis-compat.md)). The runner makes what they need, the
+hosts' builds among it (`bin/rune-mlton`, `bin/runeopt-mlton`, ...; MLton's
+take about 10 GB, so on a machine of less than about 32 GB make them first,
+one at a time: `make -j1 host-builds bin/runeisa-mlton`). Every commit
+remakes them, since `build/config.sml`, which they compile, names it. With
+every host, at `-j 8` here, `make check-hosts` took 5.4 h of wall and
+50,300 s of CPU (2026-12-13), its last 2.4 h one test at a time: MLKit's
+builds share the pool `matrix` (*Writing a test*), and its 486 jobs of the
+matrix and 56 of `lib-hosts/mlkit` are about 15,400 s in series, the
+longest chain of any host; the next is SML/NJ 2026.2's longest collect, 788
+s. They run each night in CI (`.github/workflows/nightly.yml`, which
+installs the SML hosts with `make hosts HOSTS=all` and the oracles'
+packages) and at a campaign's close. The suites (tests of the level
+nightly, 2026-12-13):
 
 | Suite | Tests | What |
 |---|---|---|
