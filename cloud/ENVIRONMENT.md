@@ -107,7 +107,7 @@ campaign).
   disk 0 to 3% of the time: it is not what limits them.
 * **Tools present:** gcc 13.3, clang 18.1, GNU make 4.3, git 2.43,
   Python 3.11. Not present (see `cloud/SETUP.md`): libgmp-dev, gcc-multilib,
-  dwarfdump, perf, MLton, SML/NJ, Poly/ML (`make hosts`), mingw-w64, the
+  dwarfdump, perf, MLton, SML/NJ, Poly/ML (`make hosts HOSTS=all`), mingw-w64, the
   PowerPC cross tools, qemu. Windows programs cannot run (no Wine or WSL).
 * **perf (the Linux command):** Ubuntu's perf 6.8 runs, linked as
   `/usr/local/bin/perf` (`cloud/SETUP.md`), but the VM has no hardware
