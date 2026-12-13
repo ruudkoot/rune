@@ -10,7 +10,7 @@ struct
     let fun go (a :: v :: rest) = if a = name then SOME v else go (v :: rest) | go _ = NONE in go args end
   fun flag (name, args) = List.exists (fn a => a = name) args
   val valued = ["--level", "--tier", "--profile", "-j", "--mem", "--root", "--out", "--history", "--since", "--changed",
-                "--repeat", "--over", "--component", "--seed", "--shard", "--count"]
+                "--repeat", "--over", "--component", "--seed", "--shard", "--count", "--set"]
   fun words args =
     let
       fun go (a :: v :: rest) = if List.exists (fn x => x = a) valued then go rest
@@ -47,10 +47,11 @@ struct
      "  levels [--write [RUN...]] the levels, and what is wrong with them; --write makes the file anew",
      "  shards [FILTER...]        the selection in --count N shards (8), and what is wrong with them",
      "  doctor [FILTER...]        the capabilities the tests require, probed",
+     "  guard PART [OPTION...]    the coverage guard: coverage, mutants, faults, check, sets (docs/testing.md)",
      "options: --level L (--tier L, --profile L), --seed N, -j N, --mem MB, --keep, --failed, --accept,",
      "  --strict, --informed, --component NAME[,NAME], --changed [REV|FILE], --affected, --since REV,",
      "  --repeat N, --until-fail, --under-load, --root DIR, --out DIR, --history FILE, --tsv, --over S,",
-     "  --write, --no-build, --dry-run, --needs, --shard I/N, --count N, --help (-h)",
+     "  --write, --no-build, --dry-run, --needs, --shard I/N, --count N, --set FILE, --help (-h)",
      "(docs/testing.md, lib/test/runner/cli_sig.sml)"]
 
   fun number (name, args, default) =
@@ -264,6 +265,14 @@ struct
           val all = Levels.tag {rules = rules, record = record, seed = seed, after = #after : Run.command -> string list}
                                (Test.leaves tree)
           val selected = List.filter (fn {path, meta, ...} => TestFilter.matches filter {path = path, tags = #tags meta}) all
+          (* of those, the tests a file names by path (--set FILE), a set that
+             thousands of filters would name slowly *)
+          val selected =
+            case option ("--set", rest) of
+              NONE => selected
+            | SOME file =>
+                let val named = Run.index (Vector.fromList (List.filter (fn l => not (String.isPrefix "#" l)) (fileLines file)))
+                in List.filter (fn {path, ...} => isSome (named path)) selected end
           (* the tests of the components --component names, and of what
              changed since the revision --changed names (or in the paths its
              file lists) *)

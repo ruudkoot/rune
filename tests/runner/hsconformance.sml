@@ -480,6 +480,6 @@ struct
        pools = [], exclusive = false, after = [], judge = failLines} : Run.command Test.tree
   fun tree () =
     List.foldl (fn (tag, t) => Test.tag tag t)
-      (Test.describe "hs/conformance" [job ("table", ["hs-conformance"]), job ("faults", ["hs-conformance-faults"])])
-      ["check", "hs", "quick", "component:rhc"]
+      (Test.describe "hs/conformance" [Test.tag "quick" (job ("table", ["hs-conformance"])), job ("faults", ["hs-conformance-faults"])])
+      ["check", "hs", "component:rhc"]
 end

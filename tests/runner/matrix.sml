@@ -203,8 +203,9 @@ struct
     in Test.tag "component:basis" (Test.describe "matrix" (List.map group specs @ final)) end
   (* the cache's faults compile with Rune's compiler
      (tests/runner/matrixcachefaults.sml): no host is needed to test the
-     matrix's cache *)
-  val faults = Test.tag "check" (Test.tag "quick" (Test.tag "component:basis"
-       (Test.describe "runner" [job ("matrix-execution-faults", ["matrix-execution-faults"], [], 1500, [], 180, failLines),
-        job ("matrix-cache-faults", ["matrix-cache-faults"], [], 1500, [], 180, failLines)])))
+     matrix's cache. Of quick only the execution faults (docs/testing.md,
+     Tiers) *)
+  val faults = Test.tag "check" (Test.tag "component:basis"
+       (Test.describe "runner" [Test.tag "quick" (job ("matrix-execution-faults", ["matrix-execution-faults"], [], 1500, [], 180, failLines)),
+        job ("matrix-cache-faults", ["matrix-cache-faults"], [], 1500, [], 180, failLines)]))
 end

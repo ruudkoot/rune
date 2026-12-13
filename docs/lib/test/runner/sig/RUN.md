@@ -73,7 +73,10 @@ runner's own (`MAKELEVEL`, `MFLAGS`, and the jobs and jobserver of
 `CLICOLOR_FORCE`). A command takes no more CPUs than the run has, and
 finds how many it has in `RUNE_TEST_CPUS`, the run's directory in
 `RUNE_TEST_RUN` and the tree's in `RUNE_TEST_ROOT`, both absolute;
-`RUNE_TEST_ACCEPT` is 1 in a run that accepts ([`accept`](#val-accept)).
+`RUNE_TEST_ACCEPT` is 1 in a run that accepts ([`accept`](#val-accept)), and
+`RUNE_TEST_NO_BUILD` the tree's directory in a run that makes nothing
+([`make`](#type-make)'s `build` false), so that a run inside the test in the same
+tree (a matrix's) makes nothing either.
 
 | Field | Type | Description |
 | --- | --- | --- |
