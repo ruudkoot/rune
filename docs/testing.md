@@ -774,8 +774,15 @@ SML/NJ 2026.2 builds its LLVM, 35 minutes here, in its job and in `cross`,
 whose limit is 3 h as the jobs `hosts`' is. Those caches are saved as soon
 as `make hosts` has installed the hosts, not at the job's end: a host whose
 tests fail is kept, one whose fetch or build failed is not (the next night
-tries again); and `scripts/fetch-hosts.sh` fetches SML/NJ from its other
-host (smlnj.org, smlnj.cs.uchicago.edu) where the first fails. A host's
+tries again). `scripts/fetch-hosts.sh` keeps the archives it fetches in
+`<prefix>/src` and fetches none for a host that is installed; it tries
+SML/NJ's other name where one fails (smlnj.cs.uchicago.edu and smlnj.org,
+one machine, not mirrors), which helps where a name fails and not where
+the machine does, and gives a machine up for the rest of its run after
+four failed connects in a row (each 30 s where it times out): a night on
+which SML/NJ's server does not answer costs each job that fetches from it
+about two minutes before its `make hosts` fails, not the eight minutes for
+each archive of the nightly run 49166936118. A host's
 failure fails none of Rune's jobs (*Flaky tests*); `hosts`, `cross`,
 `oracles`, `measure` and `guard` are listed apart in `report`. The jobs
 `hosts`, `cross` and `oracles` keep, beside `summary.md`, `events.jsonl`

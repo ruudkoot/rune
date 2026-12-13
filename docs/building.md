@@ -188,8 +188,13 @@ asset paired with its PNG source digest; packaging needs no Pillow.
   its Basis Library only through `SML_LIB`, which every command that runs
   it sets (`MLKIT_LIB`, default `lib/mlkit` of the installed MLKit), and it
   keeps what it compiles in `MLB/` directories beside the sources, which
-  `make clean` removes. It needs `curl` or `wget`, `tar`, `xz`, a C and a
-  C++ compiler, GMP (`libgmp-dev`) and a C compiler that builds 32-bit
+  `make clean` removes. `make hosts` keeps the archives it downloads in
+  `<prefix>/src`, and an install takes one from there where it is whole
+  rather than fetching it again (`scripts/fetch-hosts.sh --archives HOST...`
+  fetches them alone); a machine that does not answer four connects in a
+  row is given up for the rest of the run, SML/NJ's server among them (one
+  machine as smlnj.cs.uchicago.edu and smlnj.org). It needs `curl` or
+  `wget`, `tar`, `xz`, a C and a C++ compiler, GMP (`libgmp-dev`) and a C compiler that builds 32-bit
   programs (`gcc-multilib`), and, for SML/NJ 2026.2, CMake 3.23 or later
   and python3. The 2026.2 build is the slow one: it compiles LLVM. No root
   access. `make` needs a bootstrap compiler, the first of the Rune

@@ -4,11 +4,19 @@
 # user-local prefix (`make hosts`). Nothing is installed system-wide, no root
 # access is needed, and an SML system that the machine itself has is never
 # used.
-#   scripts/fetch-hosts.sh [--force] [all] [rune] [mlton] [smlnj-legacy] [smlnj32] [smlnj-dev] [polyml] [mlkit]
+#   scripts/fetch-hosts.sh [--force] [--archives] [all] [rune] [mlton] [smlnj-legacy] [smlnj32] [smlnj-dev] [polyml] [mlkit]
 # By default the Rune release alone (and MLton under MSYS2): Rune builds and
 # tests itself with no other host (docs/building.md). `all` is the release
 # and all six SML hosts (`make hosts HOSTS=all`), which only the hosts'
 # suites need (`make check-hosts`).
+# The archives of the releases are kept in <prefix>/src, each fetched once:
+# an install takes the one there when it is whole (a gzip archive is
+# tested to its end), and fetches it only where it is not, SML/NJ
+# 110.99.9's parts among them (through --get, below). --archives fetches
+# the named hosts' archives there and installs nothing; the nightly keeps
+# them in a cache keyed by the pins alone (.github/workflows/nightly.yml,
+# the job archives), so that a change to this script builds the hosts
+# again from archives it has and needs no network.
 # Prefix: ${RUNE_HOSTS:-$HOME/.local/rune-hosts}. Each system goes to
 # <prefix>/<host>-<version>, and <prefix>/<host> is a symlink to it (for the
 # release only where there is none: it is run as
@@ -33,9 +41,10 @@
 #    (smlnj32: 31-bit int and word, which has found many portability bugs;
 #    needs gcc -m32), and beside the 64-bit one the sources of its library.
 #    A checkout that still looks up <prefix>/smlnj keeps working: that name
-#    stays a symlink to the same 64-bit install. SML/NJ's releases are on
-#    smlnj.cs.uchicago.edu and smlnj.org, each fetched from the other where
-#    the first fails (fetch_smlnj).
+#    stays a symlink to the same 64-bit install. SML/NJ's releases come
+#    from one machine under two names, smlnj.cs.uchicago.edu and smlnj.org:
+#    the other name is tried where the first fails, which helps where a
+#    name fails, not where the machine does (fetch_smlnj).
 #  * SML/NJ 2026.2 (smlnj-dev): the development line, 64-bit only (amd64 and
 #    arm64). The arch tarball from smlnj.org carries the sources and the boot
 #    files; build.sh compiles the bundled LLVM and needs CMake 3.23, a C++17
@@ -77,6 +86,10 @@ if [ -z "${RUNE_HOSTS_SIGPIPE:-}" ] && env --default-signal=PIPE true >/dev/null
   exec env --default-signal=PIPE RUNE_HOSTS_SIGPIPE=1 "$0" "$@"
 fi
 
+# The pins. Each line VARIABLE=${VARIABLE:-VALUE} of this script keys the
+# nightly's cache of the archives (.github/workflows/nightly.yml, the job
+# archives): a change of one fetches what it names, and a change elsewhere
+# in this script fetches nothing.
 RUNE_BOOT_VERSION=${RUNE_BOOT_VERSION:-0.3}
 MLTON_VERSION=${MLTON_VERSION:-20241230}
 SMLNJ_VERSION=${SMLNJ_VERSION:-110.99.9}
@@ -85,19 +98,31 @@ POLYML_VERSION=${POLYML_VERSION:-5.9.2}
 MLKIT_VERSION=${MLKIT_VERSION:-4.7.25}
 # the SHA-256 of mlkit-bin-dist-linux.tgz of that release: set both to change
 MLKIT_SHA256=${MLKIT_SHA256:-356f8151755654e5610fc3b2c30f20fbb9902f259c10fe52bca75064287ce56d}
+# The parts of SML/NJ SMLNJ_VERSION that its config/install.sh -default
+# fetches besides config.tgz and the boot files, for 64 bits and for 32
+# (nlffi only there); set them with the version. Only --archives reads
+# them: an install fetches what install.sh asks for.
+SMLNJ_PARTS=${SMLNJ_PARTS:-runtime MLRISC ckit cml doc ml-burg ml-lex ml-lpt ml-yacc old-basis smlnj-lib trace-debug-profile}
+SMLNJ32_PARTS=${SMLNJ32_PARTS:-$SMLNJ_PARTS nlffi}
 
+usage="usage: scripts/fetch-hosts.sh [--force] [--archives] [all] [rune] [mlton] [smlnj-legacy] [smlnj32] [smlnj-dev] [polyml] [mlkit]"
 force=0
+archives=0
+get_url=""
 hosts=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --force) force=1 ;;
+    --archives) archives=1 ;;
+    # --get URL FILE: the getter of 110.99.9's install.sh (get_part)
+    --get) [ $# = 3 ] || { echo "$usage" >&2; exit 2; }; get_url=$2; get_file=$3; break ;;
     rune|mlton|smlnj-legacy|smlnj32|smlnj-dev|polyml|mlkit) hosts="$hosts $1" ;;
     all)
       case "$(uname -s)" in
         MINGW*|MSYS*) hosts="$hosts rune mlton" ;;
         *) hosts="$hosts rune mlton smlnj-legacy smlnj32 smlnj-dev polyml mlkit" ;;
       esac ;;
-    *) echo "usage: scripts/fetch-hosts.sh [--force] [all] [rune] [mlton] [smlnj-legacy] [smlnj32] [smlnj-dev] [polyml] [mlkit]" >&2; exit 2 ;;
+    *) echo "$usage" >&2; exit 2 ;;
   esac
   shift
 done
@@ -110,10 +135,170 @@ if [ -z "$hosts" ]; then
   esac
 fi
 
+prefix=${RUNE_HOSTS:-$HOME/.local/rune-hosts}
+
+# say TEXT: a line on the job log now. The shell buffers a pipe in blocks,
+# so a builtin echo can sit unseen for the whole of a long build; env's
+# printf is a process and flushes when it exits.
+say() {
+  env printf '%s\n' "$1"
+}
+
+# A host that does not answer is given 30 s to connect, not the system's
+# two minutes and more (smlnj.org once kept the nightly waiting nine
+# minutes, four tries of 135 s, before the fetch failed), and is given up
+# on when four connects in a row have failed, timed out or refused: on
+# 2026-12-13 the nightly's job cross waited 30 s four times on each of
+# SML/NJ's two names for every archive, eight minutes before any host
+# failed. The count is kept by the machine's address, which two names of
+# one machine share, in a file of the directory RUNE_HOSTS_UNREACHABLE that
+# a run makes for itself, so that the hosts' installs, which run at once,
+# and 110.99.9's install.sh (through --get) count together; a connect that
+# succeeds sets it back to 0.
+# host_key URL: the address of URL's host, or its name where none is found
+# (an address is not looked up: its name, which nothing needs, can take
+# seconds to find or not).
+host_key() {
+  hk=${1#*://}
+  hk=${hk%%/*}
+  hk=${hk%%:*}
+  case $hk in
+    *[!0-9.]*) ha=$(getent hosts "$hk" 2> /dev/null | awk 'NR == 1 { print $1 }') || ha="" ;;
+    *) ha=$hk ;;
+  esac
+  printf '%s\n' "${ha:-$hk}" | tr -c 'A-Za-z0-9.\n' _
+}
+connect_failed() {   # connect_failed KEY
+  [ -z "${RUNE_HOSTS_UNREACHABLE:-}" ] || echo x >> "$RUNE_HOSTS_UNREACHABLE/$1"
+}
+connected() {   # connected KEY
+  [ -z "${RUNE_HOSTS_UNREACHABLE:-}" ] || : > "$RUNE_HOSTS_UNREACHABLE/$1"
+}
+given_up() {   # given_up KEY: four connects in a row have failed
+  [ -n "${RUNE_HOSTS_UNREACHABLE:-}" ] && [ -f "$RUNE_HOSTS_UNREACHABLE/$1" ] &&
+    [ "$(wc -l < "$RUNE_HOSTS_UNREACHABLE/$1")" -ge 4 ]
+}
+
+# fetch URL FILE: up to four tries. A connect that fails counts against the
+# host (above); an HTTP error is tried again only where it may pass (408,
+# 429, 5xx), and a host given up on is not tried.
+fetch() {
+  fk=$(host_key "$1")
+  try=1
+  while :; do
+    if given_up "$fk"; then
+      say "fetch-hosts: not fetching $1: four connects in a row to $fk failed"
+      return 1
+    fi
+    say "fetching $1"
+    code=""
+    if command -v curl > /dev/null 2>&1; then
+      code=$(curl -fL --connect-timeout 30 -w '%{http_code}' -o "$2" "$1") && rc=0 || rc=$?
+    else
+      # wget's 4 is a network failure, 8 an error response of any code
+      wget --connect-timeout=30 --tries=1 -O "$2" "$1" && rc=0 || rc=$?
+      case $rc in 4) rc=28 ;; 8) rc=22 ;; esac
+    fi
+    case $rc in
+      0) connected "$fk"; return 0 ;;
+      7|28) connect_failed "$fk" ;;
+      6) ;;
+      22) connected "$fk"
+          case $code in 408|429|5??) ;; *) return 1 ;; esac ;;
+      *) connected "$fk" ;;
+    esac
+    [ "$try" -lt 4 ] || return 1
+    sleep "$try"
+    try=$((try + 1))
+  done
+}
+
+# whole FILE NAME: FILE holds the archive NAME whole, as far as can be
+# told: a gzip archive is read to its end.
+whole() {
+  [ -s "$1" ] || return 1
+  case $2 in
+    *.tgz|*.tar.gz) gzip -t "$1" 2> /dev/null ;;
+  esac
+}
+# kept FILE: an archive of <prefix>/src that is there whole. It is touched:
+# the nightly's job archives drops those that its run did not touch.
+kept() {
+  whole "$1" "$1" || return 1
+  say "fetch-hosts: $1, fetched before"
+  touch "$1"
+}
+# get URL FILE: FILE, an archive of <prefix>/src, as kept or fetched from
+# URL. A fetch goes beside it (mktemp's file, which only its owner reads
+# until it is whole) and is moved into place once whole, so that no
+# archive kept is a part of one, nor one that another install is still
+# fetching.
+get() {
+  kept "$2" && return 0
+  if [ -e "$2" ]; then say "fetch-hosts: $2 is not whole; fetching it again"; fi
+  gp=$(mktemp "$2.part.XXXXXX") || return 1
+  if fetch "$1" "$gp" && whole "$gp" "$2" && chmod a+r "$gp" && mv -f "$gp" "$2"; then return 0; fi
+  rm -f "$gp"
+  return 1
+}
+
+# SML/NJ's releases come from one machine under two names, both
+# 128.135.56.139 on 2026-12-13 (smlnj.cs.uchicago.edu, a CNAME of
+# hnd.cs.uchicago.edu, and smlnj.org), not from a mirror. A fetch of
+# SML/NJ's tries the other name where the first fails, 110.99.9's uchicago
+# first (as its config/install.sh fetches), 2026.2's smlnj.org: that helps
+# where a name fails, its DNS or its web server's setting of it, and not
+# where the machine does, whose failed connects count against both names
+# (host_key). That is fetch_smlnj here and get_part in 110.99.9's
+# install.sh.
+SMLNJ_UCHICAGO=https://smlnj.cs.uchicago.edu/dist/working
+SMLNJ_ORG=https://smlnj.org/dist/working
+fetch_smlnj() {   # fetch_smlnj PATH FILE FIRST SECOND: smlnj_from names the host that served it, none where it was kept
+  smlnj_from=""
+  kept "$2" && return 0
+  for smlnj_from in "$3" "$4"; do
+    get "$smlnj_from/$1" "$2" && return 0
+    say "fetch-hosts: $smlnj_from did not serve $1"
+  done
+  smlnj_from=""
+  return 1
+}
+# get_part URL FILE: the getter that 110.99.9's config/install.sh fetches
+# each part of the release with (its URLGETTER, called URL FILE; here
+# through --get): the part (<host>/dist/working/<version>/<file>) as kept
+# in <prefix>/src/smlnj-<version>-<file>, or fetched there from either name.
+get_part() {
+  case $1 in
+    */dist/working/*/*) ;;
+    *) fetch "$1" "$2"; return ;;
+  esac
+  gp_path=${1#*/dist/working/}
+  gp_version=${gp_path%%/*}
+  gp_file=${gp_path##*/}
+  case $1 in
+    *://smlnj.org/*) gp_first=$SMLNJ_ORG; gp_second=$SMLNJ_UCHICAGO ;;
+    *) gp_first=$SMLNJ_UCHICAGO; gp_second=$SMLNJ_ORG ;;
+  esac
+  fetch_smlnj "$gp_version/$gp_file" "$prefix/src/smlnj-$gp_version-$gp_file" "$gp_first" "$gp_second" &&
+    cp "$prefix/src/smlnj-$gp_version-$gp_file" "$2"
+}
+
+# --get runs in install.sh's process, from a run of this script that set
+# RUNE_HOSTS, RUNE_HOSTS_UNREACHABLE and RUNE_FETCH_HOSTS (below).
+if [ -n "$get_url" ]; then
+  get_part "$get_url" "$get_file"
+  exit
+fi
+
 cd "$(dirname "$0")/.."
 jobs=$(sh scripts/ncpus.sh)
-prefix=${RUNE_HOSTS:-$HOME/.local/rune-hosts}
 mkdir -p "$prefix/src"
+prefix=$(cd "$prefix" && pwd)
+RUNE_HOSTS=$prefix
+RUNE_FETCH_HOSTS=$(pwd)/scripts/fetch-hosts.sh
+RUNE_HOSTS_UNREACHABLE=$(mktemp -d "${TMPDIR:-/tmp}/fetch-hosts.XXXXXX")
+export RUNE_HOSTS RUNE_FETCH_HOSTS RUNE_HOSTS_UNREACHABLE
+trap 'rm -f "$RUNE_HOSTS_UNREACHABLE"/* 2> /dev/null; rmdir "$RUNE_HOSTS_UNREACHABLE" 2> /dev/null || true' EXIT
 
 # The guard: commands that stand for the machine's own SML systems and fail.
 guard=$prefix/src/guard-bin
@@ -131,58 +316,22 @@ case "$(uname -s)" in
   MINGW*|MSYS*) MSYS="${MSYS:+$MSYS }winsymlinks:nativestrict"; export MSYS ;;
 esac
 
-# A host that does not answer is given 30 s to connect, not the system's
-# two minutes and more: smlnj.org once kept the nightly waiting nine minutes,
-# four tries of 135 s, before the fetch failed.
-fetch() {   # fetch URL FILE
-  # say is defined with the parallel install below; a fetch runs only then.
-  say "fetching $1"
-  if command -v curl > /dev/null 2>&1; then curl -fL --retry 3 --connect-timeout 30 -o "$2" "$1"
-  else wget --connect-timeout=30 --tries=4 -O "$2" "$1"
-  fi
-}
-
-# SML/NJ's releases are on two hosts, each a mirror of the other: every
-# fetch of SML/NJ's tries the other where the first fails, 110.99.9's
-# uchicago first (as its config/install.sh fetches), 2026.2's smlnj.org.
-# That is fetch_smlnj here and smlnj_getter in 110.99.9's install.sh.
-SMLNJ_UCHICAGO=https://smlnj.cs.uchicago.edu/dist/working
-SMLNJ_ORG=https://smlnj.org/dist/working
-fetch_smlnj() {   # fetch_smlnj PATH FILE FIRST SECOND: smlnj_from names the host that served it
-  for smlnj_from in "$3" "$4"; do
-    fetch "$smlnj_from/$1" "$2" && return 0
-    say "fetch-hosts: $smlnj_from did not serve $1"
-  done
-  rm -f "$2"
-  return 1
-}
 # fetch_smlnj_config: 110.99.9's config.tgz, and beside it the host that
 # served it, from which config/install.sh then fetches the rest
 # (install_smlnj_bits).
 fetch_smlnj_config() {
-  fetch_smlnj "$SMLNJ_VERSION/config.tgz" "$prefix/src/smlnj-$SMLNJ_VERSION-config.tgz" "$SMLNJ_UCHICAGO" "$SMLNJ_ORG" &&
-    printf '%s\n' "$smlnj_from" > "$prefix/src/smlnj-$SMLNJ_VERSION-config.from"
+  fetch_smlnj "$SMLNJ_VERSION/config.tgz" "$prefix/src/smlnj-$SMLNJ_VERSION-config.tgz" "$SMLNJ_UCHICAGO" "$SMLNJ_ORG" || return 1
+  [ -z "$smlnj_from" ] || printf '%s\n' "$smlnj_from" > "$prefix/src/smlnj-$SMLNJ_VERSION-config.from"
 }
-# smlnj_getter: the program 110.99.9's config/install.sh fetches each part
-# of the release with (its URLGETTER, called URL FILE): URL, and where that
-# fails the same path on SML/NJ's other host.
+# smlnj_getter: install.sh's URLGETTER, this script's --get. Its text names
+# no path: the run that starts install.sh exports them.
 smlnj_getter() {
-  cat << EOF
+  cat << 'EOF'
 #!/bin/sh
-# Written by Rune's scripts/fetch-hosts.sh for SML/NJ's config/install.sh.
-p=\${1#*/dist/working/}
-case \$1 in
-  *://smlnj.org/*) other=$SMLNJ_UCHICAGO/\$p ;;
-  *) other=$SMLNJ_ORG/\$p ;;
-esac
-for u in "\$1" "\$other"; do
-  if command -v curl > /dev/null 2>&1; then
-    curl -fsSL --retry 3 --connect-timeout 30 -o "\$2" "\$u" && exit 0
-  else
-    wget -nv --connect-timeout=30 --tries=4 -O "\$2" "\$u" && exit 0
-  fi
-done
-exit 1
+# Written by Rune's scripts/fetch-hosts.sh for SML/NJ's config/install.sh,
+# whose URLGETTER it is: each part of the release as fetch-hosts.sh keeps
+# it, or fetched into its archives (fetch-hosts.sh --get).
+exec sh "$RUNE_FETCH_HOSTS" --get "$1" "$2"
 EOF
 }
 
@@ -207,9 +356,8 @@ activate() {   # activate HOST VERSION
   ln -sfn "$1-$2" "$prefix/$1"
 }
 
-install_mlton() {
-  v=$MLTON_VERSION
-  if installed mlton "$v"; then echo "mlton $v is already installed"; return; fi
+# mlton_name: name, the binary release of MLton for this machine
+mlton_name() {
   case "$(uname -s)-$(uname -m)" in
     Linux-x86_64) arch=amd64-linux; suffix="" ;;
     Linux-aarch64) arch=arm64-linux; suffix=-arm ;;
@@ -230,11 +378,19 @@ install_mlton() {
     else flavour="ubuntu-22.04${suffix}_static"
     fi
   fi
-  name=mlton-$v-1.$arch.$flavour
-  fetch "https://github.com/MLton/mlton/releases/download/on-$v-release/$name.tgz" "$prefix/src/$name.tgz"
+  name=mlton-$MLTON_VERSION-1.$arch.$flavour
+}
+fetch_mlton() {
+  mlton_name || return 1
+  get "https://github.com/MLton/mlton/releases/download/on-$MLTON_VERSION-release/$name.tgz" "$prefix/src/$name.tgz"
+}
+install_mlton() {
+  v=$MLTON_VERSION
+  if installed mlton "$v"; then echo "mlton $v is already installed"; return; fi
+  fetch_mlton || return 1
   rm -rf "$prefix/mlton-$v" "$prefix/src/$name"
-  tar -xzf "$prefix/src/$name.tgz" -C "$prefix/src"
-  mv "$prefix/src/$name" "$prefix/mlton-$v"
+  tar -xzf "$prefix/src/$name.tgz" -C "$prefix/src" || return 1
+  mv "$prefix/src/$name" "$prefix/mlton-$v" || return 1
   activate mlton "$v"
 }
 
@@ -246,14 +402,15 @@ install_smlnj_bits() {
   if installed "$name" "$v"; then echo "$name $v is already installed"; return; fi
   rm -rf "$prefix/$name-$v"
   mkdir -p "$prefix/$name-$v"
-  [ -f "$prefix/src/smlnj-$v-config.tgz" ] || fetch_smlnj_config || return 1
+  fetch_smlnj_config || return 1
   tar -xzf "$prefix/src/smlnj-$v-config.tgz" -C "$prefix/$name-$v"
-  # install.sh downloads the remaining parts of the release from
-  # config/srcarchiveurl, the uchicago host, and builds the runtime system
+  # install.sh fetches the remaining parts of the release from
+  # config/srcarchiveurl, the uchicago name, and builds the runtime system
   # and the heap images in place: from smlnj.org where that served
-  # config.tgz, and through smlnj_getter, which tries the other host where
-  # one fails. URLGETTER is one word to install.sh: a prefix with a space
-  # in it keeps install.sh's own getter.
+  # config.tgz, and through smlnj_getter, which takes each part as kept in
+  # <prefix>/src or fetches it there, trying the other name where one
+  # fails (get_part). URLGETTER is one word to install.sh: a prefix with a
+  # space in it keeps install.sh's own getter, which keeps nothing.
   if [ "$(cat "$prefix/src/smlnj-$v-config.from" 2> /dev/null)" = "$SMLNJ_ORG" ]; then
     printf 'SRCARCHIVEURL=%s/${VERSION}/\n' "$SMLNJ_ORG" > "$prefix/$name-$v/config/srcarchiveurl"
   fi
@@ -292,11 +449,34 @@ smlnj_system() {
   v=$SMLNJ_VERSION
   d=$(cd "$prefix/smlnj-legacy" && pwd -P) || return 1
   [ -f "$d/system/Basis/basis.cm" ] && return 0
-  [ -f "$d/system.tgz" ] ||
-    fetch_smlnj "$v/system.tgz" "$d/system.tgz" "$SMLNJ_UCHICAGO" "$SMLNJ_ORG" || return 1
-  tar -xzf "$d/system.tgz" -C "$d"
+  fetch_smlnj "$v/system.tgz" "$prefix/src/smlnj-$v-system.tgz" "$SMLNJ_UCHICAGO" "$SMLNJ_ORG" || return 1
+  tar -xzf "$prefix/src/smlnj-$v-system.tgz" -C "$d"
 }
 install_smlnj32() { install_smlnj_bits smlnj32 32; }
+# smlnj_boot BITS: the boot files of 110.99.9 that install.sh fetches for
+# BITS on this machine
+smlnj_boot() {
+  case "$(uname -m)-$1" in
+    x86_64-64|amd64-64) echo boot.amd64-unix ;;
+    x86_64-32|amd64-32|i?86-32) echo boot.x86-unix ;;
+    *) echo "fetch-hosts: no boot files of SML/NJ $SMLNJ_VERSION are known for $(uname -m) at $1 bits" >&2; return 1 ;;
+  esac
+}
+# fetch_smlnj_parts PART...: 110.99.9's config.tgz and each PART.tgz, as
+# kept or fetched, every one tried where one fails (--archives)
+fetch_smlnj_parts() {
+  fsp=0
+  fetch_smlnj_config || fsp=1
+  for p in "$@"; do
+    fetch_smlnj "$SMLNJ_VERSION/$p.tgz" "$prefix/src/smlnj-$SMLNJ_VERSION-$p.tgz" "$SMLNJ_UCHICAGO" "$SMLNJ_ORG" || fsp=1
+  done
+  return "$fsp"
+}
+# The part lists are words.
+# shellcheck disable=SC2086
+fetch_smlnj_legacy() { b=$(smlnj_boot 64) && fetch_smlnj_parts system "$b" $SMLNJ_PARTS; }
+# shellcheck disable=SC2086
+fetch_smlnj32() { b=$(smlnj_boot 32) && fetch_smlnj_parts "$b" $SMLNJ32_PARTS; }
 
 # smlnj_dev_arch: the name of SML/NJ's architecture of this machine
 smlnj_dev_arch() {
@@ -306,14 +486,19 @@ smlnj_dev_arch() {
     *) return 1 ;;
   esac
 }
+# fetch_smlnj_dev: name, the arch tarball of SMLNJ_DEV_VERSION, as kept or
+# fetched
+fetch_smlnj_dev() {
+  arch=$(smlnj_dev_arch) ||
+    { echo "fetch-hosts: SML/NJ $SMLNJ_DEV_VERSION has no Unix build for $(uname -m) (amd64 and arm64 only)" >&2; return 1; }
+  name=smlnj-$arch-unix-$SMLNJ_DEV_VERSION
+  fetch_smlnj "$SMLNJ_DEV_VERSION/$name.tgz" "$prefix/src/$name.tgz" "$SMLNJ_ORG" "$SMLNJ_UCHICAGO"
+}
 # install_smlnj_dev: SML/NJ SMLNJ_DEV_VERSION, the development line.
 install_smlnj_dev() {
   v=$SMLNJ_DEV_VERSION
   if installed smlnj-dev "$v"; then echo "smlnj-dev $v is already installed"; smlnj_dev_system; return; fi
-  arch=$(smlnj_dev_arch) ||
-    { echo "fetch-hosts: SML/NJ $v has no Unix build for $(uname -m) (amd64 and arm64 only)" >&2; return 1; }
-  name=smlnj-$arch-unix-$v
-  fetch_smlnj "$v/$name.tgz" "$prefix/src/$name.tgz" "$SMLNJ_ORG" "$SMLNJ_UCHICAGO" || return 1
+  fetch_smlnj_dev || return 1
   rm -rf "$prefix/smlnj-dev-$v" "$prefix/src/smlnj-dev-$v"
   mkdir -p "$prefix/src/smlnj-dev-$v" "$prefix/smlnj-dev-$v"
   tar -xzf "$prefix/src/$name.tgz" -C "$prefix/src/smlnj-dev-$v" || return 1
@@ -334,9 +519,7 @@ smlnj_dev_system() {
   v=$SMLNJ_DEV_VERSION
   d=$prefix/smlnj-dev-$v
   [ -f "$d/system/Basis/basis.cm" ] && return 0
-  arch=$(smlnj_dev_arch) || return 1
-  name=smlnj-$arch-unix-$v
-  [ -f "$prefix/src/$name.tgz" ] || fetch_smlnj "$v/$name.tgz" "$prefix/src/$name.tgz" "$SMLNJ_ORG" "$SMLNJ_UCHICAGO" || return 1
+  fetch_smlnj_dev || return 1
   rm -rf "$prefix/src/smlnj-dev-$v-system"
   mkdir -p "$prefix/src/smlnj-dev-$v-system"
   tar -xzf "$prefix/src/$name.tgz" -C "$prefix/src/smlnj-dev-$v-system" smlnj/system/Basis smlnj/system/smlnj/init || return 1
@@ -346,6 +529,9 @@ smlnj_dev_system() {
     rm -rf "$prefix/src/smlnj-dev-$v-system"
 }
 
+fetch_polyml() {
+  get "https://github.com/polyml/polyml/archive/refs/tags/v$POLYML_VERSION.tar.gz" "$prefix/src/polyml-$POLYML_VERSION.tar.gz"
+}
 install_polyml_build() {
   v=$POLYML_VERSION
   if installed polyml "$v"; then echo "polyml $v is already installed"; return; fi
@@ -354,7 +540,7 @@ install_polyml_build() {
   # release's tag, which has the same sources: a cloud session whose GitHub
   # access covers only its own repositories is refused the archive (403)
   # but may clone a public repository (cloud/SETUP.md).
-  if fetch "https://github.com/polyml/polyml/archive/refs/tags/v$v.tar.gz" "$prefix/src/polyml-$v.tar.gz"; then
+  if fetch_polyml; then
     tar -xzf "$prefix/src/polyml-$v.tar.gz" -C "$prefix/src"
   else
     rm -f "$prefix/src/polyml-$v.tar.gz"
@@ -377,8 +563,7 @@ polyml_basis() {
   v=$POLYML_VERSION
   [ -f "$prefix/polyml-$v/basis/build.sml" ] && return 0
   if [ ! -d "$prefix/src/polyml-$v/basis" ]; then
-    [ -f "$prefix/src/polyml-$v.tar.gz" ] ||
-      fetch "https://github.com/polyml/polyml/archive/refs/tags/v$v.tar.gz" "$prefix/src/polyml-$v.tar.gz" || return 1
+    fetch_polyml || return 1
     tar -xzf "$prefix/src/polyml-$v.tar.gz" -C "$prefix/src" "polyml-$v/basis" || return 1
   fi
   cp -R "$prefix/src/polyml-$v/basis" "$prefix/polyml-$v/basis" && rm -rf "$prefix/src/polyml-$v"
@@ -389,14 +574,23 @@ install_polyml() { install_polyml_build && polyml_basis; }
 # MLKIT_FROM_SOURCE=1) its tag built with the MLton of the prefix, which then
 # has to be there first (below).
 mlkit_binary() { [ "${MLKIT_FROM_SOURCE:-0}" != 1 ] && [ "$(uname -s)-$(uname -m)" = Linux-x86_64 ]; }
+# fetch_mlkit: the binary release, as kept or fetched, checked against
+# MLKIT_SHA256; one that is not that is removed, so that a later run
+# fetches it again
+fetch_mlkit() {
+  if ! mlkit_binary; then say "fetch-hosts: MLKit is built here from a clone of its tag, which no archive keeps"; return 0; fi
+  get "https://github.com/melsman/mlkit/releases/download/v$MLKIT_VERSION/mlkit-bin-dist-linux.tgz" "$prefix/src/mlkit-$MLKIT_VERSION.tgz" || return 1
+  echo "$MLKIT_SHA256  $prefix/src/mlkit-$MLKIT_VERSION.tgz" | sha256sum -c --quiet - && return 0
+  echo "fetch-hosts: mlkit-bin-dist-linux.tgz of MLKit $MLKIT_VERSION is not the one of MLKIT_SHA256; removed" >&2
+  rm -f "$prefix/src/mlkit-$MLKIT_VERSION.tgz"
+  return 1
+}
 install_mlkit() {
   v=$MLKIT_VERSION
   if installed mlkit "$v"; then echo "mlkit $v is already installed"; return; fi
   rm -rf "$prefix/mlkit-$v" "$prefix/src/mlkit-bin-dist-linux" "$prefix/src/mlkit-$v"
   if mlkit_binary; then
-    fetch "https://github.com/melsman/mlkit/releases/download/v$v/mlkit-bin-dist-linux.tgz" "$prefix/src/mlkit-$v.tgz"
-    echo "$MLKIT_SHA256  $prefix/src/mlkit-$v.tgz" | sha256sum -c --quiet - ||
-      { echo "fetch-hosts: mlkit-bin-dist-linux.tgz of MLKit $v is not the one of MLKIT_SHA256" >&2; return 1; }
+    fetch_mlkit || return 1
     tar -xzf "$prefix/src/mlkit-$v.tgz" -C "$prefix/src"
     (cd "$prefix/src/mlkit-bin-dist-linux" && make install PREFIX="$prefix/mlkit-$v") > "$prefix/src/mlkit-$v.log" 2>&1 ||
       fail_log "$prefix/src/mlkit-$v.log" "installing MLKit failed" || return 1
@@ -423,15 +617,20 @@ link_rune() {
   [ -e "$prefix/rune" ] || [ -L "$prefix/rune" ] || activate rune "$1"
 }
 
+# fetch_rune: archive, the release's archive for this system, as kept or
+# fetched
+fetch_rune() {
+  case "$(uname -s)" in
+    Linux) archive=rune-$RUNE_BOOT_VERSION-linux.tar.gz ;;
+    MINGW*|MSYS*) archive=rune-$RUNE_BOOT_VERSION-windows.zip ;;
+    *) echo "fetch-hosts: no Rune $RUNE_BOOT_VERSION release for $(uname -s) $(uname -m)" >&2; return 1 ;;
+  esac
+  get "https://github.com/ruudkoot/rune/releases/download/v$RUNE_BOOT_VERSION/$archive" "$prefix/src/$archive"
+}
 install_rune() {
   v=$RUNE_BOOT_VERSION
   if [ $force = 0 ] && [ -f "$prefix/rune-$v/VERSION" ]; then echo "rune $v is already installed"; link_rune "$v"; return; fi
-  case "$(uname -s)" in
-    Linux) archive=rune-$v-linux.tar.gz ;;
-    MINGW*|MSYS*) archive=rune-$v-windows.zip ;;
-    *) echo "fetch-hosts: no Rune $v release for $(uname -s) $(uname -m)" >&2; return 1 ;;
-  esac
-  fetch "https://github.com/ruudkoot/rune/releases/download/v$v/$archive" "$prefix/src/$archive"
+  fetch_rune || return 1
   rm -rf "$prefix/rune-$v" "$prefix/src/rune-$v-unpack"
   mkdir -p "$prefix/src/rune-$v-unpack"
   case "$archive" in
@@ -455,19 +654,27 @@ install_rune() {
 }
 
 status=0
-# say TEXT: a line on the job log now. The shell buffers a pipe in blocks,
-# so a builtin echo can sit unseen for the whole of a long build; env's
-# printf is a process and flushes when it exits.
-say() {
-  env printf '%s\n' "$1"
-}
+
+# --archives: each host's archives, one host after another, and no install.
+if [ $archives = 1 ]; then
+  say "fetch-hosts: the archives of$hosts into $prefix/src; nothing is installed"
+  for h in $hosts; do
+    fn=$(printf 'fetch_%s' "$h" | tr - _)
+    if "$fn"; then say "== $h: its archives are there"
+    else say "== $h: not every archive could be fetched"; status=1
+    fi
+  done
+  exit $status
+fi
 
 # The hosts are installed together, each in the background. A fresh machine
 # then waits for the slowest (SML/NJ SMLNJ_DEV_VERSION, which builds LLVM)
 # rather than for them one after another. Each host's output is kept apart
 # and printed when that host finishes, and a line every 30s names the ones
 # still going: a job log that stays quiet until the last host finishes looks
-# stuck. The two SML/NJ 110.99 builds share one download, fetched first.
+# stuck. The two SML/NJ 110.99 builds share one download, fetched first
+# where one of them is to be built (and only then: an installation that is
+# there needs none, and <prefix>/src may not be, as in the nightly's jobs).
 say "fetch-hosts: installing in parallel; each host's output appears when that host finishes"
 case " $hosts " in
   *" smlnj-dev "*)
@@ -475,12 +682,17 @@ case " $hosts " in
       say "fetch-hosts: SML/NJ $SMLNJ_DEV_VERSION compiles LLVM and is the slow one"
     fi ;;
 esac
+smlnj_config=0
 case " $hosts " in
-  *" smlnj-legacy "*|*" smlnj32 "*)
-    if [ ! -f "$prefix/src/smlnj-$SMLNJ_VERSION-config.tgz" ]; then
-      fetch_smlnj_config || status=1
-    fi ;;
+  *" smlnj-legacy "*)
+    installed smlnj-legacy "$SMLNJ_VERSION" || [ -x "$prefix/smlnj-$SMLNJ_VERSION/bin/sml" ] || smlnj_config=1 ;;
 esac
+case " $hosts " in
+  *" smlnj32 "*) installed smlnj32 "$SMLNJ_VERSION" || smlnj_config=1 ;;
+esac
+if [ $smlnj_config = 1 ]; then
+  fetch_smlnj_config || status=1
+fi
 
 # progress_hint HOST: the last line of that host's build, one log line long.
 # Curl paints its meter with CR; those become separate lines.
