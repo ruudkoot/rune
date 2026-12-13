@@ -625,7 +625,7 @@ and keeps its events and summary for 14 days.
 
 | Workflow, job | What | Jobs | Predicted |
 |---|---|---|---|
-| `check.yml` (each pull request and push to master), `build` | the hosts (`make hosts`), `make gmp-dep doctor check-tools portability`, and what else the campaign's tests need | 1 | 15 min |
+| `check.yml` (each pull request and push to master), `build` | the hosts (`make hosts`), `make gmp-dep doctor check-tools` with the pinned GMP (`GMP=yes`), `make portability GMP=auto` (the VMs of other machines without their GMPs, as the nightly builds them), and what else the campaign's tests need | 1 | 15 min |
 | `check.yml`, `test` | the level campaign, `bin/rune-test run --no-build --level campaign --shard I/8`, without the hosts, the VMs of other machines under qemu | 8 | 28-30 min each, 3 of them set-up |
 | `check.yml`, `ffi-disabled` | the build without the FFI, of its own | 1 | |
 | `check.yml`, `check` | the shards' summaries in one table, and a failure if a job failed: what a pull request waits for | 1 | |

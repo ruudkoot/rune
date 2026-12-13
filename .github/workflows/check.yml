@@ -91,10 +91,19 @@ jobs:
         run: make doctor
 
       # What the tests need, in one make on every processor (make
-      # check-tools, testing-time M8), and the VMs of other machines (make
-      # portability): the shards make nothing (--no-build below).
-      - name: make check-tools portability
-        run: make check-tools portability
+      # check-tools, testing-time M8); then the VMs of other machines (make
+      # portability) with GMP=auto, as the nightly has always built them:
+      # GMP=yes here is the native VM's pinned GMP (make gmp-dep above),
+      # and would want each machine's GMP besides (make
+      # gmp-dep-portability, three builds, two of them checked under qemu).
+      # No prerequisite of theirs depends on GMP, so the shards' make -n,
+      # with GMP=yes, finds them up to date. The shards make nothing
+      # (--no-build below).
+      - name: make check-tools
+        run: make check-tools
+
+      - name: make portability
+        run: make portability GMP=auto
 
       # make check-tools is not all the level campaign needs: what else
       # its tests that can run here name (Test.needs), as the runner's dry
