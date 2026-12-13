@@ -609,16 +609,34 @@ test-lsp-replay: bin/rune-test
 # a compile or runedoc with no record of its own reads it, as it read the
 # MANIFEST make wrote, rather than making it (the build-system roadmap's M12)
 basis-cache: lib/cache/made lib/cache/indexes
+BASIS_CACHE_REGISTERS = bin/rune --units --lint --basis all --library compiler --cache-dir lib/cache examples/hello.sml -o build/basis-cache.rbc
+BASIS_CACHE_STACK = bin/rune --units --lint --basis all --library compiler --target=stack --cache-dir lib/cache examples/hello.sml -o build/basis-cache.stack.rbc
+BASIS_CACHE_INDEXES = for d in $(patsubst %/library.build,%,$(filter %/library.build,$(LIBRARY_SOURCES))); do \
+	  bin/rune --no-warnings --cache-dir lib/cache --basis-index $$d > /dev/null || exit 1; done
 lib/cache/made: bin/rune bin/rune.rbc bin/runevm $(wildcard lib/basis/*.sml lib/basis/library.build lib/compiler/*.sml lib/compiler/*/*.sml lib/compiler/*.build)
 	rm -rf lib/cache
-	bin/rune --units --lint --basis all --library compiler --cache-dir lib/cache examples/hello.sml -o build/basis-cache.rbc
-	bin/rune --units --lint --basis all --library compiler --target=stack --cache-dir lib/cache examples/hello.sml -o build/basis-cache.stack.rbc
+	$(BASIS_CACHE_REGISTERS)
+	$(BASIS_CACHE_STACK)
 	touch $@
 LIBRARY_SOURCES := $(shell find lib \( -path lib/cache -o -name '.*' -o -name MLB -o -name __pycache__ -o -name node_modules \) -prune -o \( -name '*.sml' -o -name '*.build' \) -print)
 lib/cache/indexes: lib/cache/made $(LIBRARY_SOURCES)
-	for d in $(patsubst %/library.build,%,$(filter %/library.build,$(LIBRARY_SOURCES))); do \
-	  bin/rune --no-warnings --cache-dir lib/cache --basis-index $$d > /dev/null || exit 1; done
+	$(BASIS_CACHE_INDEXES)
 	touch $@
+# The frozen layer's stat memo taken again here, where lib/cache was made on
+# another machine and unpacked (CI's jobs, which unpack the build's): the memo
+# believes a source's hash only where its stat -- device, inode, the times it
+# was written and changed -- is the one it kept (docs/units.md, The stat
+# memo), which no copy keeps, so that every compile would read and hash the
+# libraries' sources again, some 13 million instructions more for
+# examples/hello.sml, which the budgets of tests/perf count. The compiles of
+# lib/cache/made and lib/cache/indexes again on the layer as it is: each
+# finds what it would make there and writes the memo; seconds, not the
+# minute of a layer made anew.
+.PHONY: basis-cache-stats
+basis-cache-stats: lib/cache/made lib/cache/indexes
+	$(BASIS_CACHE_REGISTERS)
+	$(BASIS_CACHE_STACK)
+	$(BASIS_CACHE_INDEXES)
 
 # ---------------------------------------------------------------- environment
 # `make doctor` reports on everything. Targets depend (order-only) on a stamp

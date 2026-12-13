@@ -197,6 +197,16 @@ jobs:
       - name: The boot host
         run: make build/bootstrap/boot.host && cat build/bootstrap/boot.host
 
+      # The frozen layer's stats taken again here (make basis-cache-stats):
+      # lib/cache's stat memo holds the build's (device, inode, the times a
+      # file was written and changed), with which no file of this job's
+      # agrees, so that every compile would read and hash the libraries'
+      # sources again, which the instruction budgets of tests/perf count
+      # (docs/units.md, The stat memo). After the boot host: a file the
+      # unpack wrote is more than two seconds old by then, as the memo asks
+      - name: The frozen layer's stats
+        run: make basis-cache-stats
+
       # The runner's history, each test's last walls, which orders its jobs,
       # the longest first (docs/testing.md, Running the tests): kept between
       # runs of this group on this branch (a branch's first run takes the
@@ -385,6 +395,10 @@ jobs:
       - name: The boot host
         run: make build/bootstrap/boot.host && cat build/bootstrap/boot.host
 
+      # the frozen layer's stats taken again (the job rune)
+      - name: The frozen layer's stats
+        run: make basis-cache-stats
+
       - name: Test history (restore)
         uses: actions/cache/restore@v4
         with:
@@ -448,6 +462,10 @@ jobs:
       - name: The boot host
         run: make build/bootstrap/boot.host && cat build/bootstrap/boot.host
 
+      # the frozen layer's stats taken again (the job rune)
+      - name: The frozen layer's stats
+        run: make basis-cache-stats
+
       - name: Pinned headless SDL3
         run: make ffi-sdl FFI_DEPS_OPTIONS=--headless JOBS=2
 
@@ -496,6 +514,10 @@ jobs:
 
       - name: The boot host
         run: make build/bootstrap/boot.host && cat build/bootstrap/boot.host
+
+      # the frozen layer's stats taken again (the job rune)
+      - name: The frozen layer's stats
+        run: make basis-cache-stats
 
       - name: Test history (restore)
         uses: actions/cache/restore@v4
@@ -571,6 +593,10 @@ jobs:
 
       - name: The boot host
         run: make build/bootstrap/boot.host && cat build/bootstrap/boot.host
+
+      # the frozen layer's stats taken again (the job rune)
+      - name: The frozen layer's stats
+        run: make basis-cache-stats
 
       - name: make guard-vms
         run: make guard-vms
