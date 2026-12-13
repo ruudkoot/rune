@@ -71,9 +71,10 @@ first. The other targets that run a tier (`make quick`, `make test-stress`,
 `make test-windows`, ...) run the runner the same way, and the `make
 test-*` targets that ran a tier or a step of their own are aliases for one
 release that say the `bin/rune-test` command they run. `make check-tools`
-is one too: it still builds everything the tests of `make check` need, in
-one make, for a tree that is to be tested without the runner's makes
-(CI's jobs, which build at `-j` of their own before they test at `-j 2`).
+is one too: it still builds, in one make, what the tests of the tag `check`
+needed before they named their targets, for a tree that is to be tested
+without the runner's makes (CI's job `build`, which then makes what else
+the tests of the level campaign name, *CI*).
 `make` alone does not build the runner: run `make bin/rune-test` before
 `bin/rune-test` by hand. `bin/rune-test` is the runner
 (`lib/test/runner`, [lib/test/runner](lib/test/runner/README.md)),
@@ -379,8 +380,11 @@ A tier or a profile is a tag (`--tier T`, `--profile P`, the old names of
 | `test-rprolog` | rprolog's tests (*rprolog's tests* below): unit suites, interactive REPL and debugger suites, support-layer ABI, ISO 13211-1..4 conformance, SWI-parity extensions, and conformance-table audit |
 | `test-rscheme` | rscheme's tests (*rscheme's tests* below): unit suites, support-layer ABI, interactive REPL and debugger suites, five-standard conformance suites, opt-in 18-SRFI suite, differential oracle runs, and conformance-table audit |
 
-The profiles `vm` and `library` hold what `make check` does not run; the
-others are parts of it, to run alone while iterating.
+The profiles `vm`, `windows` and `portability` hold, almost all of them,
+tests the tag `check` does not, which the level campaign runs; `library`
+holds none of `check`'s, and most of it is the hosts' (*Levels*: a host's
+test); `layout` and `docs` are parts of `check`, to run alone while
+iterating.
 
 #### The tier quick
 
@@ -438,9 +442,11 @@ CPU, 221 s of it `make/check-docs-generated`, whose verdict had changed
 twice at some time, which the history did not say before 2026-12-13: a
 flip older than five runs now adds nothing.
 
-A test of `make check` takes at most a minute of CPU, and one over ten
+A test of the tag `check` takes at most a minute of CPU, and one over ten
 seconds has a reason to; a test of more runs at night
-([plans/testing/testing-time.md](plans/testing/testing-time.md), D10). So a
+([plans/testing/testing-time.md](plans/testing/testing-time.md), D10;
+`bin/rune-test slow` holds the level milestone to those limits, *What a
+run cost*). So a
 test that took more is cheaper now, or split: its cheap part in `check`, the
 whole in `nightly` with the tag `campaign-only` too, which marks what the
 level campaign holds and the milestone does not (*Levels*). Split so are the
@@ -474,7 +480,7 @@ and `lib/sqlite/@bomb-bound`. The documentation's examples of `svg`, `pdf`,
 `sgml`, `finance` and `font` (60 to 95 s) run in two to four parts at once
 (`lib/LIB/@examples/KofN`, `examplesParts`). The others of 30 s or more,
 whole programs compiled with the library and those it uses, stay whole in
-`make check`. Of rscheme's suites, *rscheme's tests* below says which.
+the tag `check`. Of rscheme's suites, *rscheme's tests* below says which.
 
 `runner/check-requirements` guards the portable tier against native Windows
 requirements, retains the Windows installer's platform selections, and
@@ -576,8 +582,9 @@ invoke SML tools. Jobs declare shared resources and producer dependencies
 to the same scheduler. Five
 canaries, tests that fail on purpose (an exit with 1, a run past its time,
 a crash, a flood of output and a leaked process), pass only when the
-runner sees each fault for what it is; they run in every `make check`,
-since the runner is built by the compiler it tests.
+runner sees each fault for what it is; they run in every run of the
+runner, whatever it selects (the tag `always`), since the runner is built
+by the compiler it tests.
 
 The completed script migration is recorded by
 [the part-two roadmap](plans/unit-testing-part2.md) and
@@ -795,9 +802,9 @@ runner gives three ways to find one and two to live with it:
   makes a test that races fail;
 * `bin/rune-test stats` ends with the tests whose verdict changed most
   often between runs (the history's flips);
-* a test known to be flaky is tagged `flaky` in the inventory: when it
-  fails it runs once more, and a pass then is `FLAKY`, reported and no
-  failure;
+* a test of the tag `flaky`, which the runner gives the hosts' tests and
+  no other (below), runs once more when it fails, and a pass then is
+  `FLAKY`, reported and no failure;
 * a failing test can be quarantined until a date in
   `tests/runner/quarantine.txt` (`rune-test | PATH | QUARANTINE | until
   YYYY-MM-DD: why`): its failure is `QUARANTINED`, reported and no failure,
@@ -868,9 +875,9 @@ fails; in the matrix the line explains a check that still fails, a check
 that still hangs runs its test out of its time (`@load/TEST`), and one that
 passes leaves the line stale.
 `tests/basis/deviations.txt` is read by the engine for the Basis suite in
-Rune's configurations (`tests/runner/basis.sml`, with run-matrix.sh's rule
-that any line explains a failure and a line that explains none is stale),
-and by `bin/rune-matrix` for the hosts; `tests/basis/law-skips.txt` (lines of
+Rune's configurations (`tests/runner/basis.sml`, with the rule of the
+retired `tests/basis/run-matrix.sh`: any line explains a failure, and a
+line that explains none is stale), and by `bin/rune-matrix` for the hosts; `tests/basis/law-skips.txt` (lines of
 three fields, of every way) by the engine for the laws
 (`tests/runner/laws.sml`).
 
@@ -999,8 +1006,8 @@ equalities. A program is a plan of choices made well typed by construction
 does), so a failure the property finds is shrunk to a small program.
 
 `functors/@generated` runs 16 programs from seed 1, a minute or two, in the
-tier `nightly`; `functors/@generated-short`, four of the seed's, in `make
-check`; `functors/@regressions` runs each program of `tests/functors` (in the form
+tier `nightly`; `functors/@generated-short`, four of the seed's, in the
+tag `check`; `functors/@regressions` runs each program of `tests/functors` (in the form
 `bin/rune-functor-gen show` prints: each unit after a line `(* unit FILE
 *)`, and a last line of the modes' options) in every mode.
 `tests/functors/known.txt` lists the failures found and not yet fixed, a
@@ -1148,7 +1155,7 @@ prints', `nightly`):
 * and, where the tool has a generator, the **generated trees:** from a fixed
   seed, each printed tree parses to the tree it was printed from, and goes
   round as a file does (`hs/roundtrip/rhc/@generated`, the seed's 64 trees,
-  nightly; `@generated-short`, its first eight, in `make check`).
+  nightly; `@generated-short`, its first eight, in the tag `check`).
 
 A tool is the commands that do these, each given a file and printing to
 its standard output: `print`, `implicit`, `exact`, `tokens` (one token a
@@ -1311,7 +1318,7 @@ every eighth with its Core compared too in its
 canonical form (`--dump-after=desugar --canonical-core`: what `main`
 reaches, each declaration by name, since the units are joined in another
 order than a whole desugaring's and a whole one may keep a value nothing
-reaches); the shards nightly, and in make check `accept/sample`,
+reaches); the shards nightly, and, of the tag `check`, `accept/sample`,
 `errors/sample` and `lang/sample`, the sample of ruling 47 (*Tiers*), every
 fourth program of the last with its Core compared; `bin/rune-test
 hs-snapshot-one KIND NAME` judges one. A mutant's tree (`hs-mutants`) has
@@ -1662,7 +1669,7 @@ clause programs, held as the rest.
 seed, with Int, Bool and `[Int]` values, top-level functions, `let`, `case`,
 lambdas, the list functions and `const e undefined`, each with the output its
 own evaluator gives. `hs/generated/@parse` puts 32 through rhc's parser in
-`make check` now; `hs/generated/@run` (16 from seed 1, `check`) and
+the tag `check` now; `hs/generated/@run` (16 from seed 1, `check`) and
 `hs/generated/@nightly` (400, `nightly`) compile and run them with
 `--match=report`, held until the rows they need are out of `Planned`;
 `hs/generated/@orders` (the same 400, `nightly`) compiles them with
@@ -1677,8 +1684,8 @@ COUNT` the same with Sestoft's trees.
 rhc, the Haskell 98 compiler of the haskell98 roadmap
 ([plans/language/haskell98.md](plans/language/haskell98.md), M8), has its
 tests under `tests/hs/core`, in `tests/ir`'s form, run by the family
-`hs/core/*` (`tests/runner/hscore.sml`; tier `test-rhc`, part of `make
-check`; `make test-rhc`), beside the families of `tests/hs` (*rhc's tests*,
+`hs/core/*` (`tests/runner/hscore.sml`; tier `test-rhc`, of the tag
+`check`; `make test-rhc`), beside the families of `tests/hs` (*rhc's tests*,
 above), which may take them in. A test is a file of Core text whose first line says
 what to do with it: `; run: FLAGS`, run by `bin/rhc --lint=3 FLAGS
 --read-core FILE` on Core's interpreter, its standard output held to
@@ -1749,7 +1756,7 @@ prints what Core's interpreter printed and ends as it did, every bottom one
 bottom, a status other than 0. E1's programs, each with a line `; ways: E1`,
 also run nightly in E1's forty-five ways, twelve modes of the register VM and
 three of the stack VM at each level (`hs/core/vm45/NAME`; the roadmap's D56
-puts three ways of a run in `make check` and the rest nightly), and
+puts three ways of a run in the tag `check` and the rest nightly), and
 `hs/core/@generated` compiles each of its programs too, which must print on
 the VM what the interpreter printed and end in a bottom where it did. A test whose answer is the interpreter's alone
 says why on a line `; vm: no: REASON`, and is the interpreter's only: one
@@ -1770,7 +1777,7 @@ Report's, which a lost share, growing exponentially, breaks (D6).
 
 rhc's separate compilation (the haskell98 roadmap's M21) has its tests under
 `tests/hs/units`, run by the family `hs/units/*` (`tests/runner/hsunits.sml`;
-tier `test-rhc`, part of `make check`). `hs/units/store` compiles
+tier `test-rhc`, of the tag `check`). `hs/units/store` compiles
 `tests/hs/units/store.sml` with Pickle, `UnitStore` and rhc's `RhcStore` and
 nothing of a compiler, as `tests/lib/compiler/store.sml` tests Rune's store,
 and runs it: an entry is found by its key and stands by its usages judged
@@ -1938,7 +1945,7 @@ extensions ([rprolog.md](rprolog.md); [plans/language/prolog.md](plans/language/
 [plans/language/prolog-repl.md](plans/language/prolog-repl.md)),
 has its suites under `tests/pl`, its Rune-only solver-library suites under
 `tests/lib/{rational,bdd,simplex,fd}`, and its shared terminal-library suites
-under `tests/lib/terminal/`, run by `make test-rprolog` (part of `make check`),
+under `tests/lib/terminal/`, run by `make test-rprolog` (of the tag `check` but the host suites),
 `make test-lib`, and `make test-lib-hosts`:
 
 * **Standalone Rune-only solver libraries (`make test-lib`):**
@@ -2019,7 +2026,7 @@ rscheme, the multi-standard Scheme compiler and interactive REPL/debugger
 ([rscheme.md](rscheme.md); [plans/language/scheme.md](plans/language/scheme.md)),
 has its suites under `tests/scm` (`tests/runner/scmchecks.sml`) and its reusable
 library upgrades under `tests/lib/{unicode,rational}`, run by `make test-rscheme`
-(part of `make check`), `make test-lib`, and `make test-lib-hosts`:
+(the tag `check`, and nightly its heaviest and its host suites, below), `make test-lib`, and `make test-lib-hosts`:
 
 * **Host-portable `lib/unicode` `CaseFold` (`make test-lib`, `make test-lib-hosts`):**
   `tests/lib/unicode/case_fold.sml` verifies `CaseFolding.txt` (`C+S+F`),
@@ -2049,7 +2056,7 @@ library upgrades under `tests/lib/{unicode,rational}`, run by `make test-rscheme
   runs in the tier `nightly`; so do `driver`, two of whose cases, the
   libraries' autoload and the challenger's regressions, take 200 and 140 s,
   `eval_layer`, whose static eval's reachability takes 30, and
-  `library_r6rs`, whose phased imports take 120, and `make check` runs
+  `library_r6rs`, whose phased imports take 120, and the tag `check` holds
   their other cases (`scm/unit/driver@short`, `eval_layer@short`,
   `library_r6rs@short`).
 * **Support-layer ABI verifier (`tests/scm/abi/support_abi.sml`):** Constructs
@@ -2081,12 +2088,12 @@ library upgrades under `tests/lib/{unicode,rational}`, run by `make test-rscheme
   the two SRFI suites, hold the engines to that agreement in the tier
   `nightly` (`scm/r6rs/plt_larceny_r6rs`, `scm/r7rs/r7rs_tests`,
   `scm/srfi/r7rs`, `scm/srfi/r6rs`: four compiles of the suite, `runeopt` and
-  up to ten runs, 350 to 910 s of CPU each); `make check` runs each one's
-  interpreter alone (`NAME@interp`), the suite's own checks. So are the nine
+  up to ten runs, 350 to 910 s of CPU each); the tag `check` holds each
+  one's interpreter alone (`NAME@interp`), the suite's own checks. So are the nine
   suites of IEEE, R4RS and R5RS whose compiles and engines took a minute or
   more, 60 to 155 s (`tests/runner/scmchecks.sml`, `legacyHeavy`); the others
   took 43 to 60 s. `scm/r7rs/libs`, six cases of 30 to 100 s, is nightly too,
-  and `make check` runs its exports and isolation (`scm/r7rs/libs@short`); so
+  and the tag `check` holds its exports and isolation (`scm/r7rs/libs@short`); so
   are `scm/r6rs/num_bv_uni`, whose `@short` runs its exports, Unicode and
   fixnums, without the edge cases of bytevectors and flonums and the
   comparison with Chez Scheme and PLT, `scm/r6rs/io`, whose `@short` runs its
@@ -2116,7 +2123,7 @@ grows a list of 300,000 cells, which 1 MiB of heap does not hold,
 `rt.stack_limit` a recursion a million deep, which 1 MiB of stack does
 not. This is the ordinary test. Each program is compiled
 once by each compiler and run in every way (a VM and its options) that
-`make check` has, each run in a directory of its own; `bin/rune-test run
+the tag `check` has, each run in a directory of its own; `bin/rune-test run
 --accept FILTER` writes what the selected tests printed into their
 `.expected`, `.cwarn` and error files, to be read line by line.
 
@@ -2295,7 +2302,7 @@ JIT tier (the premise of the oracle `jit` of `tests/runner/oracles.sml`).
 ## Programs on a terminal
 
 What a program shows on a terminal -- the REPL, a line editor -- is tested
-by `tests/terminal` (`make test-terminal`, in `make check`; see
+by `tests/terminal` (`make test-terminal`, in the tag `check`; see
 [plans/repl.md](plans/repl.md), D23). The scripts run through bin/rune-terminal on the runtime's
 Pty interface. The SML interpreter supplies input, key and paste bytes, watches
 Emulator frames, resizes the terminal and checks child status. Each scenario
@@ -2327,7 +2334,7 @@ Two C harnesses measure what a design costs on the machine rather than
 what a program prints: `tests/layouts`, the heap-layout roadmap's layouts
 (`make check-layouts`), and `tests/gcbench`, the collector roadmap's unit
 costs (`make check-gcbench`; [plans/garbage-collector-v2.md](plans/garbage-collector-v2.md),
-*The harness*). `make check` runs both but times neither: it holds them to
+*The harness*). The tag `check` has both, but times neither: it holds them to
 oracles that do not depend on the machine's speed. Every kernel of the
 layout harness must give the same checksum under every layout and heap
 size (`tests/runner/heapchecks.sml`); every experiment of gcbench runs at tiny
@@ -2394,7 +2401,7 @@ bytecode of the Mid to printing what rhc's own bytecode prints.
 path, stage and the milestone of the roadmap that fixes it -- and, as the
 stage `fails`, a path whose compile at 8,000 stops on a budget (given 900
 seconds, past which it counts as stopped). A shape
-and path none of whose stages is listed is in `make check`, its whole
+and path none of whose stages is listed is in the tag `check`, its whole
 count held too; the rest are in the tier `nightly`, which holds their
 other stages and fails where a listed stage no longer grows, so that a
 milestone takes out the lines of what it fixed. A job prints each stage's
@@ -2402,8 +2409,8 @@ counts at 8,000 and its ratios. The nightly also compiles every shape at
 100,000 -- 65,536 where every constructor carries an argument, as many as
 the bytecode's tags hold -- with a stack of 64 MiB (`--stack-size`), and
 runs it; a shape listed as `SHAPE big all MILESTONE` is expected to fail
-there until then, and is not run. `make check` also compiles every shape
-at 50 on every path, and runs what it makes, which holds the guard's
+there until then, and is not run. The tag `check` also has every shape
+compiled at 50 on every path, and what it makes run, which holds the guard's
 machinery to working (`scale/SHAPE/smoke`), and `scale/tags` compiles `fn`
 and `args` at 70,001 at `-O0`: `fn`, whose nullary constructors' tags pass
 65,535, compiles and runs, and `args`, of more constructors with an
@@ -2894,8 +2901,8 @@ fails where the milestone set kills a mutant or catches a fault no longer,
 or reaches more of what the campaign's tests of `check` reach unreached
 than the baseline says, beyond the tolerance (coverage moves with the code,
 so the gap is held, not the count); a mutant that no longer builds is
-reported, not measured (`compiler-mutants/built-ID` fails on it in `make
-check`). A figure `-` in the baseline is to be measured: `guard check` says
+reported, not measured (`compiler-mutants/built-ID` fails on it in the
+tag `check`). A figure `-` in the baseline is to be measured: `guard check` says
 so and does not judge it until `guard check --write` sets it.
 
 The schedule (`.github/workflows/nightly.yml`, job `guard`, on the job
@@ -2990,7 +2997,7 @@ through every pass and table, and the key, kept by hand, are two pieces of code
 that nothing ties together but tests. A scenario says what its author thought
 of; when anyone looked, real holes appeared (build-system roadmap, E18). So each
 premise has a check of its own, independent of the scenarios, in `make
-test-incremental` and so in `make check`, as a scenario of
+test-incremental` and so in the tag `check`, as a scenario of
 `bin/rune-incremental`:
 
 | Check | What fails it | Where |
@@ -3215,7 +3222,7 @@ The measurement and analysis controllers use `bin/rune-measure`; the modes and
 instrumentation contracts are listed in [tools/measure/README.md](../tools/measure/README.md).
 P2.14 retires 43 shell, Python and AWK controllers. `make bench`, `bench-count`
 and `bench-stats` use the public SML tool. Timing selections are explicitly
-exclusive (`bin/rune-test --tier measurement-runs`) and stay outside `make check`.
+exclusive (`bin/rune-test run 'tag:measurement-runs'`) and stay outside every level.
 Independent MMU scan vectors and measurement fault assertions remain ordinary
 checks. Captured reports keep their historical measurement command labels;
 current CLI examples use the SML modes. Generator and build/package ports

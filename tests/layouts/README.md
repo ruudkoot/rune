@@ -6,10 +6,12 @@ would pay, in the mutator and in the collector, under each layout of
 `docs/plans/heap-layout.md`. `make -C tests/layouts` builds the twenty-two
 configurations of the `Makefile` into `tests/out/layouts/<cc>/harness-NAME`
 (`CC=clang-18` for a second compiler); `make check-layouts` at the top
-builds them with the tree's compiler and runs `check.sh`, which requires
+(`bin/rune-test run 'tag:check-layouts'`, `tests/runner/heapchecks.sml`)
+builds them with the tree's compiler and requires
 every kernel's checksum to be the same under every layout, at a small
 semispace (many collections: the rooting is tested) and at the default
-one. Part of `make check`.
+one. It is of the tag `check`, in the level campaign and not the
+milestone.
 
 * `layouts/iface.h` is the interface a kernel is written against: values,
   immediates, boxing, allocation, field access (the barrier hook), pairs,

@@ -11,6 +11,13 @@ hypervisor or cloud service), add a new entry at the end;
 `make envcheck ENVCHECK=--markdown` prints one to start from. Running
 locally, leave this file alone.
 
+The times of `make check` in the entries are of what it ran on their
+dates, every test of its recipe, before the testing-time roadmap made it
+the level milestone (December 2026; `docs/testing.md`, *Levels*): they do
+not compare with a run of `make check` now. An entry measured since names
+the level it ran (`make check`, the milestone; `make check-campaign`, the
+campaign).
+
 ## 1. Claude Code on the web (Anthropic cloud), 2026-09-25
 
 * **Fingerprint:** `GenuineIntel 6/85/7 on Ice Lake, 4 CPUs, 15.7 GiB, KVMKVMKVM, kernel fc-v37`

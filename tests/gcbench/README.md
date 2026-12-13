@@ -10,7 +10,7 @@ time. The mutator and the collector are counted apart, by counters read
 inside the process.
 
     make gcbench              # tests/out/gcbench/gcbench, with the tree's CC
-    make check-gcbench        # every experiment at tiny sizes, its self-checks on; part of make check
+    make check-gcbench        # every experiment at tiny sizes, its self-checks on; the tag check
     tests/out/gcbench/gcbench SUBCOMMAND [NAME=VALUE ...] [check=1]     # one untimed run
     bin/rune-measure gcbench-measure NAME [-n RUNS] [-e "mem l2"] [-c CPU] [-m KiB] -- SUBCOMMAND [NAME=VALUE ...]
     bin/rune-measure gcbench-roadmap  # the runs that made the roadmap's tables; bin/rune-measure gcbench-report writes them
@@ -111,7 +111,7 @@ H1 and H5 read the census's traces of the word layout (format 2,
 `check=1` turns on what an experiment checks of itself, makes the work
 that only steadies a timing (rounds within a repetition) happen once, and
 makes the exit status 1 when a check failed; the rows of such a run are
-not measurements. `check.sh` (`make check-gcbench`) runs every subcommand
+not measurements. `make check-gcbench` (`tests/runner/heapchecks.sml`) runs every subcommand
 so at tiny sizes, under `timeout` and `ulimit -v`, in a second or two;
 nothing is timed, so it may run on a loaded machine, and one run is made
 with `GCB_EV=none`. What is checked:

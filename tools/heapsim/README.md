@@ -170,7 +170,7 @@ within its rounding.
 
 Its tests and the tools that made the roadmap's tables:
 
-* `test2.sh` (`make check-gcsim`, 2 seconds): 94 checks, the closed-form
+* `make check-gcsim` (`tests/runner/heapchecks.sml`, 2 seconds): 94 checks, the closed-form
   patterns of `heapsim-gen --pattern` (alternate deaths leave exactly half
   the slots or lines free, one survivor a line frees no line, compaction
   moves exactly the live bytes, snapshot marking floats exactly the objects

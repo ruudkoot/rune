@@ -102,7 +102,7 @@ passed the job's 3,600 s of wall under make check's load in most runs of Novembe
 2026; each alone takes 700 to 900 s of CPU, the walk at a peak of 3.2 GB, the
 others under 2 GB.
 
-`make check` runs the walk in eight parts at once, `lsp-oracle/walk/FROM`
+The level campaign runs the walk in eight parts at once, `lsp-oracle/walk/FROM`
 (`tests/runner/main.sml`): `--from NAME` compares the checks from the scenario
 `NAME` on, `--until NAME` stops before it, and the checks before `--from` are the
 kept context's alone, with no fresh context, so that each check compared has the
@@ -166,7 +166,7 @@ check, a check after an edit elaborates a unit but the edited one and those whos
 usages broke, or the first check is slower.
 
 ```
-make test-lsp-scale          # make check: reads, memo, heap, clients, bytes a line
+make test-lsp-scale          # the tag check: reads, memo, heap, clients, bytes a line
 make test-lsp-scale-times    # tag measure, alone: 200 ms, 250 ms, 50 ms, a cold start
 make test-lsp-scale-oracle   # nightly: kept against fresh on every unit, 100k lines
 ```
