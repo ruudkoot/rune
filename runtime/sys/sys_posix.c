@@ -923,23 +923,55 @@ int64_t sys_getpgrp(void) { return (int64_t)getpgrp(); }
 int64_t sys_setsid(void) { return (int64_t)setsid(); }
 int sys_setpgid(int64_t pid, int64_t pgid) { return setpgid((pid_t)pid, (pid_t)pgid); }
 
-/* The strings of a call, one after another, each ending with a NUL. */
-static char strings[8192];
+/* The strings of a call, one after another, each ending with a NUL, then an
+   empty one. The buffer grows to hold them all, for an environment, the
+   members of a group or the names of a host have no bound, and the next
+   call reuses it. */
+typedef struct { char *bytes; size_t size; } Packed;
+static Packed strings, members;
+
+/* Room for n bytes at at; 0, with ENOMEM, when there is no memory for it. */
+static int packed_room(Packed *p, size_t at, size_t n) {
+    if (at <= p->size && n <= p->size - at) return 1;
+    size_t size = p->size ? p->size : 256;
+    while (at > size || n > size - at) {
+        if (size > SIZE_MAX / 2) { errno = ENOMEM; return 0; }
+        size *= 2;
+    }
+    char *bytes = realloc(p->bytes, size);
+    if (!bytes) { errno = ENOMEM; return 0; }
+    p->bytes = bytes;
+    p->size = size;
+    return 1;
+}
+
+/* The empty list of strings. */
+static int packed_start(Packed *p) {
+    if (!packed_room(p, 0, 1)) return 0;
+    p->bytes[0] = 0;
+    return 1;
+}
+
+/* part and its NUL at *at, then the empty string that ends the list. */
+static int packed_add(Packed *p, size_t *at, const char *part) {
+    size_t n = strlen(part);
+    if (n > SIZE_MAX - 2) { errno = ENOMEM; return 0; }
+    if (!packed_room(p, *at, n + 2)) return 0;
+    memcpy(p->bytes + *at, part, n + 1);
+    *at += n + 1;
+    p->bytes[*at] = 0;
+    return 1;
+}
 
 const char *sys_uname(void) {
     struct utsname u;
     if (uname(&u) != 0) return NULL;
     const char *parts[5] = { u.sysname, u.nodename, u.release, u.version, u.machine };
     size_t at = 0;
-    for (int i = 0; i < 5; i++) {
-        size_t n = strlen(parts[i]);
-        if (at + n + 2 >= sizeof strings) break;
-        memcpy(strings + at, parts[i], n);
-        at += n;
-        strings[at++] = 0;
-    }
-    strings[at] = 0;
-    return strings;
+    if (!packed_start(&strings)) return NULL;
+    for (int i = 0; i < 5; i++)
+        if (!packed_add(&strings, &at, parts[i])) return NULL;
+    return strings.bytes;
 }
 
 int sys_times(int64_t out[5]) {
@@ -959,15 +991,10 @@ int sys_times(int64_t out[5]) {
 
 const char *sys_environ(void) {
     size_t at = 0;
-    for (char **e = environ; *e; e++) {
-        size_t n = strlen(*e);
-        if (at + n + 2 >= sizeof strings) break;
-        memcpy(strings + at, *e, n);
-        at += n;
-        strings[at++] = 0;
-    }
-    strings[at] = 0;
-    return strings;
+    if (!packed_start(&strings)) return NULL;
+    for (char **e = environ; *e; e++)
+        if (!packed_add(&strings, &at, *e)) return NULL;
+    return strings.bytes;
 }
 
 const char *sys_ctermid(void) { return ctermid(path_buffer); }
@@ -1142,8 +1169,6 @@ int sys_symlink(const char *from, const char *to) { return symlink(from, to); }
 int sys_mkfifo(const char *path, int mode) { return mkfifo(path, (mode_t)mode); }
 int sys_umask(int mask) { return (int)umask((mode_t)mask); }
 
-static char members[8192];
-
 const char *sys_getpw(const char *name, int64_t uid, int64_t out[2]) {
     struct passwd *pw = name ? getpwnam(name) : getpwuid((uid_t)uid);
     if (!pw) return NULL;
@@ -1151,15 +1176,10 @@ const char *sys_getpw(const char *name, int64_t uid, int64_t out[2]) {
     out[1] = (int64_t)pw->pw_gid;
     const char *parts[3] = { pw->pw_name, pw->pw_dir, pw->pw_shell };
     size_t at = 0;
-    for (int i = 0; i < 3; i++) {
-        size_t n = strlen(parts[i]);
-        if (at + n + 2 >= sizeof strings) break;
-        memcpy(strings + at, parts[i], n);
-        at += n;
-        strings[at++] = 0;
-    }
-    strings[at] = 0;
-    return strings;
+    if (!packed_start(&strings)) return NULL;
+    for (int i = 0; i < 3; i++)
+        if (!packed_add(&strings, &at, parts[i])) return NULL;
+    return strings.bytes;
 }
 
 const char *sys_getgr(const char *name, int64_t gid, int64_t *id) {
@@ -1167,20 +1187,15 @@ const char *sys_getgr(const char *name, int64_t gid, int64_t *id) {
     if (!gr) return NULL;
     *id = (int64_t)gr->gr_gid;
     size_t at = 0;
-    for (char **m = gr->gr_mem; m && *m; m++) {
-        size_t n = strlen(*m);
-        if (at + n + 2 >= sizeof members) break;
-        memcpy(members + at, *m, n);
-        at += n;
-        members[at++] = 0;
-    }
-    members[at] = 0;
-    snprintf(strings, sizeof strings, "%s", gr->gr_name);
-    strings[strlen(gr->gr_name) + 1] = 0;
-    return strings;
+    if (!packed_start(&members)) return NULL;
+    for (char **m = gr->gr_mem; m && *m; m++)
+        if (!packed_add(&members, &at, *m)) return NULL;
+    at = 0;
+    if (!packed_start(&strings) || !packed_add(&strings, &at, gr->gr_name)) return NULL;
+    return strings.bytes;
 }
 
-const char *sys_group_members(void) { return members; }
+const char *sys_group_members(void) { return members.bytes; }
 
 /* ---------------------------------------------------------------- sockets */
 static char address[128];
@@ -1367,41 +1382,37 @@ const char *sys_unix_path(const char *addr, int n) {
 static const char *pack(const char *first, char **rest, const char *second) {
     size_t at = 0;
     const char *parts[2] = { first, second };
-    for (int i = 0; i < 2; i++) {
-        if (!parts[i]) continue;
-        size_t n = strlen(parts[i]);
-        if (at + n + 2 >= sizeof strings) break;
-        memcpy(strings + at, parts[i], n);
-        at += n;
-        strings[at++] = 0;
-    }
-    for (char **p = rest; p && *p; p++) {
-        size_t n = strlen(*p);
-        if (at + n + 2 >= sizeof strings) break;
-        memcpy(strings + at, *p, n);
-        at += n;
-        strings[at++] = 0;
-    }
-    strings[at] = 0;
-    return strings;
+    if (!packed_start(&strings)) return NULL;
+    for (int i = 0; i < 2; i++)
+        if (parts[i] && !packed_add(&strings, &at, parts[i])) return NULL;
+    for (char **p = rest; p && *p; p++)
+        if (!packed_add(&strings, &at, *p)) return NULL;
+    return strings.bytes;
 }
 
-/* The addresses of a host go in one part, separated by spaces. */
+/* The addresses of a host go in one part, separated by spaces: each with
+   its space takes at most INET_ADDRSTRLEN bytes. */
 static const char *pack_host(struct hostent *h) {
     if (!h) return NULL;
-    char dotted[1024] = "";
-    size_t at = 0;
+    size_t count = 0;
     if (h->h_addrtype == AF_INET && h->h_addr_list)
-        for (char **a = h->h_addr_list; *a; a++) {
-            char one[INET_ADDRSTRLEN];
-            if (!inet_ntop(AF_INET, *a, one, sizeof one)) continue;
-            size_t n = strlen(one);
-            if (at + n + 2 >= sizeof dotted) break;
-            if (at > 0) dotted[at++] = ' ';
-            memcpy(dotted + at, one, n + 1);
-            at += n;
-        }
-    return pack(h->h_name, h->h_aliases, dotted);
+        while (h->h_addr_list[count]) count++;
+    if (count > (SIZE_MAX - 1) / INET_ADDRSTRLEN) { errno = ENOMEM; return NULL; }
+    char *dotted = malloc(count * INET_ADDRSTRLEN + 1);
+    if (!dotted) { errno = ENOMEM; return NULL; }
+    size_t at = 0;
+    dotted[0] = 0;
+    for (size_t i = 0; i < count; i++) {
+        char one[INET_ADDRSTRLEN];
+        if (!inet_ntop(AF_INET, h->h_addr_list[i], one, sizeof one)) continue;
+        size_t n = strlen(one);
+        if (at > 0) dotted[at++] = ' ';
+        memcpy(dotted + at, one, n + 1);
+        at += n;
+    }
+    const char *packed = pack(h->h_name, h->h_aliases, dotted);
+    free(dotted);
+    return packed;
 }
 
 const char *sys_host_byname(const char *name) { return pack_host(gethostbyname(name)); }
@@ -1434,22 +1445,12 @@ static const char *pack_serv(struct servent *s) {
     /* the name, the port, the protocol, then the other names */
     size_t at = 0;
     const char *parts[3] = { s->s_name, number, s->s_proto };
-    for (int i = 0; i < 3; i++) {
-        size_t n = strlen(parts[i]);
-        if (at + n + 2 >= sizeof strings) break;
-        memcpy(strings + at, parts[i], n);
-        at += n;
-        strings[at++] = 0;
-    }
-    for (char **p = s->s_aliases; p && *p; p++) {
-        size_t n = strlen(*p);
-        if (at + n + 2 >= sizeof strings) break;
-        memcpy(strings + at, *p, n);
-        at += n;
-        strings[at++] = 0;
-    }
-    strings[at] = 0;
-    return strings;
+    if (!packed_start(&strings)) return NULL;
+    for (int i = 0; i < 3; i++)
+        if (!packed_add(&strings, &at, parts[i])) return NULL;
+    for (char **p = s->s_aliases; p && *p; p++)
+        if (!packed_add(&strings, &at, *p)) return NULL;
+    return strings.bytes;
 }
 
 const char *sys_serv_byname(const char *name, const char *protocol) {

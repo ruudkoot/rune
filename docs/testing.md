@@ -3324,7 +3324,11 @@ functors-units M1), each compiled at `--int-bits=64`. Final global
 acceptance is recorded by P2.17 of the continuation roadmap.
 
 The final recipe audit exposes C fixture execution under `low-level/*`.
-`low-level/basic` preserves VM refusals and the original heap test;
+`low-level/basic` preserves VM refusals and the original heap test, and
+`low-level/basic/environ` checks that a VM reads its environment whole: a
+child given 20 KiB and a marker after them sees both in
+`Posix.ProcEnv.environ`, and so does the child it starts with
+`Children.exec`, as the runner starts its tests;
 `low-level/heap-hooks` preserves the default, GC-bit and card variants.
 `low-level/jit` checks encoder independence, executable memory, the C
 encoder and macro-assembler subjects (and `divconst`, the steps of a division
