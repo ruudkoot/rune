@@ -253,7 +253,7 @@ struct
       fun levelsJob id = hold (Test.requires ["hs-corpus"] (HsOracles.job ("levels/" ^ id, ["hs-corpus-levels", id], [], 3600, 2000)))
     in
       List.foldl (fn (c, t) => Test.tag c t)
-        (Test.requires ["rhc"]
+        (Test.needs ["bin/rhc"]
           (Test.describe ""
              [Test.describe "hs-corpus-run"
                 [Test.tag "check" (Test.describe "" (List.map (fn r => hold (job (HsCorpus.field r "id"))) inTree

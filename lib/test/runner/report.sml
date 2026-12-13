@@ -35,12 +35,17 @@ struct
         | esc c = if Char.ord c < 32 then "\\u00" ^ StringCvt.padLeft #"0" 2 (Int.fmt StringCvt.HEX (Char.ord c)) else str c
     in "\"" ^ String.translate esc s ^ "\"" end
 
-  fun start {reader, events, total} =
+  fun start {reader, events, total, about} =
     let
       val r = {reader = reader, events = TextIO.openOut events, eventsPath = events, total = total,
                started = Runtime.clock (), done = ref 0, failed = ref 0, counts = ref [], cpu = ref Time.zeroTime,
                slowest = ref [], lastDraw = ref Time.zeroTime, lastBeat = ref (Runtime.clock ()), running = ref 0,
                color = reader = Terminal andalso Style.enabled (Style.Auto, true), failures = ref [], all = ref []}
+      val () = case about of
+                 [] => ()
+               | _ => (TextIO.output (#events r, "{\"run\":{" ^ String.concatWith "," (List.map (fn (k, v) => json k ^ ":" ^ json v) about)
+                                                 ^ "}}\n");
+                       TextIO.flushOut (#events r))
     in
       (case reader of
          Agent => say ("rune-test: " ^ Int.toString total ^ " tests; events in " ^ events

@@ -135,13 +135,12 @@ struct
      wayTags = fn (w : Lang.way) => ["hs"],
      (* a permission refusal (NAME.err.perm) cannot be seen by root: skipped
         there, with that reason (the lead's ruling 32) *)
-     needs = fn (n : string) => Test.requires (["rhc"] @ (if String.isSubstring ".err.perm" n then ["unprivileged"] else [])),
+     needs = fn (n : string) => Test.needs ["bin/rhc"] o Test.requires (if String.isSubstring ".err.perm" n then ["unprivileged"] else []),
      wayNeeds = fn _ => fn t => t,
      selected = fn _ => fn _ => true, pending = HsConformance.pending, programTags = tiers}
 
   val capabilities =
-    [{name = "rhc", probe = "test -x bin/rhc", hint = "run: make bin/rhc (rhc.build; docs/testing.md, rhc's tests)"},
-     {name = "unprivileged", probe = "test \"$(id -u)\" -ne 0",
+    [{name = "unprivileged", probe = "test \"$(id -u)\" -ne 0",
       hint = "a permission refusal cannot be seen as root: run the tests as another user"}]
 
   (* ---- the runner's own suite *)
@@ -435,9 +434,9 @@ struct
   fun tree () =
     Test.describe ""
       [Lang.tree rhc,
-       Test.requires ["rhc"] (tagged (["nightly", "hs"] @ components)
+       Test.needs ["bin/rhc"] (tagged (["nightly", "hs"] @ components)
                                 (Test.describe "hs/jit" (List.map jit (Lang.programsOf (#lang rhc, suffixes, mains))))),
-       Test.requires ["rhc", "jit"]
+       (Test.requires ["jit"] o Test.needs ["bin/rhc"])
          (tagged (["check", "hs"] @ components @ ["component:runtime/gc"])
             (Test.describe "hs/selectors"
                (List.map (fn b => Oracles.jobIn ("RUNE_TEST_RUN=\"$RUNE_TEST_RUN\"/hs-selectors ", OS.Path.file b,

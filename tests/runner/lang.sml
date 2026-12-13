@@ -126,9 +126,13 @@ struct
   val gcStress = env ("GC_STRESS", "101")
   val small = " --gc-verify --heap-size 65536 --nursery 8192 --nursery-max 0"
   fun way (name, compiler, vm, tag) = {name = name, compiler = compiler, vm = vm, tag = tag, skip = NONE} : way
+  (* as the Makefile's NATIVE_HOST: this machine runs native code (the
+     native ways need bin/runevm-native, which a run makes) *)
   val native = case OS.Process.getEnv "NATIVE_HOST" of
                  SOME v => v = "yes"
-               | NONE => exists "bin/runevm-native"
+               | NONE => let val u = Posix.ProcEnv.uname ()
+                             fun f k = case List.find (fn (k', _) => k' = k) u of SOME (_, v) => v | NONE => ""
+                         in f "sysname" = "Linux" andalso f "machine" = "x86_64" end
   val ways =
     [way ("test", stackCompiler, env ("RUNEVM", "bin/runevm-stack"), "test"),
      way ("register-gcbits", "register", "bin/runevm-gcbits", "test-heap"),
@@ -299,9 +303,10 @@ struct
      `errors/typecheck/NAME`; LangChecks.typecheckJudge), judged as one the
      compile `accepts` or not *)
   fun typecheck (command, accepts) (p : program) =
-    Test.it (#name p)
-      (shell (tz ^ "exec " ^ command ^ words (#base p ^ ".cargs") ^ " " ^ #src p,
-              SOME ".", 600, 300, [], LangChecks.typecheckJudge (accepts, #base p)))
+    Test.needs (case String.tokens Char.isSpace command of c :: _ => if String.isPrefix "bin/" c then [c] else [] | [] => [])
+      (Test.it (#name p)
+        (shell (tz ^ "exec " ^ command ^ words (#base p ^ ".cargs") ^ " " ^ #src p,
+                SOME ".", 600, 300, [], LangChecks.typecheckJudge (accepts, #base p))))
 
   (* the expected exit status of a program *)
   val expectedCode = LangChecks.expectedCode
@@ -393,8 +398,15 @@ struct
        ["lang", way] => [wayComponent way]
      | [_, c] => [if List.exists (fn h => h = c) hosts then "hosts" else "compiler"]
      | _ => ["compiler"])
-  (* a host's compiler needs the host's build *)
-  fun needs compiler t = if List.exists (fn h => h = compiler) hosts then Test.requires [compiler] t else t
+  (* a compiler's programs need it built, and a host's compiler the host *)
+  fun compilerTarget compiler =
+    if compiler = stackCompiler then SOME "bin/rune-stack"
+    else if compiler = "register" then SOME "bin/rune"
+    else if List.exists (fn h => h = compiler) hosts then SOME ("bin/rune-" ^ compiler)
+    else NONE
+  fun needs compiler t =
+    let val t = case compilerTarget compiler of SOME c => Test.needs [c] t | NONE => t
+    in if List.exists (fn h => h = compiler) hosts then Test.requires [compiler] t else t end
   fun extraTags tag = (if tag = "test-heap" then ["layout"] else [])
                       @ (if tag = "test-portability" then ["portability", "vm", "nightly"]
                          else if tag = "test-stress" orelse tag = "test-register-asan" then ["vm", "nightly"]
@@ -427,8 +439,19 @@ struct
     then (if List.exists (fn n => n = #name p) gcNightly then ["nightly", "campaign-only"] else ["check"])
     else []
   fun wayNeeds (w : way) t =
-    if portable w andalso (String.isSubstring "ppc64" (#vm w) orelse String.isSubstring "aarch64" (#vm w))
-    then Test.requires ["qemu"] t else t
+    let
+      (* its VM, the first word of its command, made where it is the tree's;
+         native code's ways run what runeopt makes, over the runtime of
+         build/asan for the sanitizer's *)
+      val vm = case String.tokens Char.isSpace (#vm w) of v :: _ => v | [] => ""
+      val made = (if String.isPrefix "bin/" vm then [vm] else [])
+                 @ (if String.isPrefix "native" (#name w) then ["bin/runeopt", "bin/runeopt-templates"] else [])
+                 @ (if #name w = "native-asan" then ["build/asan/librune.a"] else [])
+      val t = Test.needs made t
+    in
+      if portable w andalso (String.isSubstring "ppc64" (#vm w) orelse String.isSubstring "aarch64" (#vm w))
+      then Test.requires ["qemu"] t else t
+    end
   (* the tags of a compiler's programs of tests/errors *)
   fun errorTags (c, _, tag) =
     ["check", tag]

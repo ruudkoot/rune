@@ -5,9 +5,10 @@ and a supervisor runs them as children, ending one that ran too long or
 wrote too much. The history records what earlier runs found, and the
 command line says which tests to run. What a run cost, per suite and per
 tag, and which of its tests break the limits on a test's CPU, are read
-back from the events it wrote.
+back from the events it wrote. The levels `milestone`, `campaign` and
+`nightly` select the tests by rule, the first within a budget of CPU.
 
-[How to read these pages](../../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [g](index/g.md) [h](index/h.md) [i](index/i.md) [j](index/j.md) [l](index/l.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [p](index/p.md) [q](index/q.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [u](index/u.md) [v](index/v.md) [w](index/w.md)
+[How to read these pages](../../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [g](index/g.md) [h](index/h.md) [i](index/i.md) [j](index/j.md) [k](index/k.md) [l](index/l.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [p](index/p.md) [q](index/q.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [u](index/u.md) [v](index/v.md) [w](index/w.md)
 
 ## Running tests
 
@@ -18,10 +19,12 @@ back from the events it wrote.
 | [`COSTS`](sig/COSTS.md) | What a run cost, and which of its tests are slow (docs/plans/testing/testing-time.md, M2 and D10; docs/testing.md, What a run cost): from the events a run writes, its CPU and wall per suite, per component and per tag, its critical path, and the tests whose CPU breaks a limit. |
 | [`EXPECTATIONS`](sig/EXPECTATIONS.md) | What a suite expects of its tests in some ways (docs/plans/unit-testing.md, D16; docs/testing.md, Expectations): one format, and one meaning for each category, for every list of deviations and skips. |
 | [`HISTORY`](sig/HISTORY.md) | What earlier runs found (docs/plans/unit-testing.md, D13): per test, the last wall times, the last outcome and how often it flipped, in a table of tab-separated lines that each run rewrites. A fresh tree reads a seed instead, which only a run of every test may write, since a test missing from it would look cheap (HOL4's rule). |
+| [`LEVELS`](sig/LEVELS.md) | The levels of a tree's tests (docs/plans/testing/testing-time.md, D1, D4, D5 and M4; docs/testing.md, Levels): `milestone` within `campaign` within `nightly`, each a selection the runner makes by rule, and the budget of the first. |
 | [`REPORT`](sig/REPORT.md) | What a run says, to the reader it has (docs/plans/unit-testing.md, D14). |
 | [`REQUIREMENTS`](sig/REQUIREMENTS.md) | What a test needs of the machine (docs/plans/unit-testing.md, D18): a capability is a name, a probe and an install hint. A test names the capabilities it needs (`Test.requires`); the runner probes each once, and a test whose capability is missing is skipped with the hint, or fails in a run that must be complete, as the tier check is. |
 | [`RUN`](sig/RUN.md) | A run of tests that are commands (docs/plans/unit-testing.md, M3): each in a directory of its own of a fixed width under the run's directory, or in a directory it names; judged when it ends; its directory removed when it passed and kept when it did not; its wall time recorded in the history; and every outcome reported. |
 | [`SCHEDULER`](sig/SCHEDULER.md) | Which jobs to start (docs/plans/unit-testing.md, D12): the jobs of a run, what has ended and what is free decide it, so that it can be tested on a simulated clock. |
+| [`SHARDS`](sig/SHARDS.md) | The shards of a run (docs/plans/testing/testing-time.md, D8 and M9; docs/testing.md, CI): its tests split into parts that as many jobs run at once, each test in one part with the tests it waits for, the parts balanced by a cost that is the same in every job, so that each job computes the same parts and together they run every test once. |
 | [`SUPERVISOR`](sig/SUPERVISOR.md) | Running jobs as children (docs/plans/unit-testing.md, D9 and D11): one loop that starts what the scheduler admits, reaps what ended, ends what ran too long or wrote too much, and sleeps a little when nothing happened. There are no threads and no handlers of signals but the interrupt, so this loop is the runner. |
 
 ---

@@ -35,11 +35,12 @@ and the inventory of today gives them, for the tests it still has. The
 tests a test waits for are always the inventory's.
 
 The limits are on a test's CPU, user and system together (D10): a test
-of the level `check` of 10 s or more says why, with a tag `slow:REASON`;
-no test of `check` takes 60 s or more; no test of `quick` takes 5 s or
-more (D1: the tier is a smoke test of under a minute); and a test of
-300 s or more is in no level but `nightly`. They are reported and fail
-nothing, since a test's CPU depends on the machine and its load.
+of the level `milestone` of 10 s or more says why, with a tag
+`slow:REASON`; no test of `milestone` takes 60 s or more; no test of
+`quick` takes 5 s or more (D1: the level is a smoke test of under a
+minute); and a test of 300 s or more is in neither `quick` nor
+`milestone`. They are reported and fail nothing, since a test's CPU
+depends on the machine and its load.
 
 ## Contents
 
@@ -295,10 +296,10 @@ A limit that a test breaks.
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
-| <a name="con-night"></a>`Night` |  | 300 s or more, in a level besides `nightly` |
-| <a name="con-most"></a>`Most` |  | 60 s or more, in `check` |
+| <a name="con-night"></a>`Night` |  | 300 s or more, in `quick` or `milestone` |
+| <a name="con-most"></a>`Most` |  | 60 s or more, in `milestone` |
 | <a name="con-quick"></a>`Quick` |  | 5 s or more, in `quick` |
-| <a name="con-unexplained"></a>`Unexplained` |  | 10 s or more, in `check`, without a reason |
+| <a name="con-unexplained"></a>`Unexplained` |  | 10 s or more, in `milestone`, without a reason |
 | <a name="con-unknown"></a>`Unknown` |  | 10 s or more, its levels not known |
 
 ### <a name="val-breach"></a>`breach`
@@ -312,9 +313,9 @@ val breach : test -> breach option
 A test whose tags are not known is [`Unknown`](#con-unknown) from the least of the
 limits on.
 
-**Example** `breach {path = "a", verdict = "PASS", wall = 70.0, cpu = 70.0, suite = "a", tags = SOME ["check", "slow:it must"], after = []} = SOME Most`
+**Example** `breach {path = "a", verdict = "PASS", wall = 70.0, cpu = 70.0, suite = "a", tags = SOME ["milestone", "slow:it must"], after = []} = SOME Most`
 
-**Example** `breach {path = "a", verdict = "PASS", wall = 6.0, cpu = 6.0, suite = "a", tags = SOME ["check", "quick"], after = []} = SOME Quick`
+**Example** `breach {path = "a", verdict = "PASS", wall = 6.0, cpu = 6.0, suite = "a", tags = SOME ["milestone", "quick"], after = []} = SOME Quick`
 
 ## The reports
 

@@ -8,6 +8,10 @@
        supports --allow-planned and --strict-std=STD (ieee|r4rs|r5rs|r7rs|r6rs|srfi).
      - scm/oracles/smoke/*: verifies differential oracle binaries
        (chezscheme, plt-r5rs, plt-r6rs, guile; optional chibi-scheme via Test.requires).
+     - the differential runs against those Schemes (scm/*/differential*,
+       scm/r6rs/*_differential, scm/r6rs/rejections and scm/oracles/smoke/NAME):
+       host suites, tagged nightly and host:NAME, never check; a suite of
+       tests/scm/r6rs with such a test runs its others apart (runSuitePart).
 
    Every VM invocation enforces --heap-limit 536870912 and an explicit timeout. *)
 structure ScmChecks =
@@ -57,7 +61,8 @@ struct
     S.setEnv ("TERM", "xterm-256color")
       (S.unsetEnv ["RUNE_BASIC_REPL", "INSIDE_EMACS", "NO_COLOR"] (cleanEnv e))
 
-  (* args, the suite's own (a --filter of its tests), after the bytecode *)
+  (* args, the suite's own (a --filter of its tests, which then has to pass
+     one at least), after the bytecode *)
   fun runRbcSuiteArgs (envFn : string list -> string list, label : string,
                        compileCmd : string list, runTimeout : int, args : string list) : unit =
     let
@@ -80,7 +85,8 @@ struct
           val ls = S.lines (S.read out)
           val failLs = List.filter (fn l => String.isPrefix "FAIL" l) ls
         in
-          if rCode = 0 andalso (hasLine (out, "PASS") orelse hasLine (out, "SUMMARY")) andalso null failLs then
+          if rCode = 0 andalso (hasLine (out, "PASS") orelse (null args andalso hasLine (out, "SUMMARY")))
+             andalso null failLs then
             S.say ("PASS " ^ label ^ "\n")
           else
             let
@@ -105,6 +111,18 @@ struct
      the label NAME@short *)
   fun runRbcSuiteShort (label : string, compileCmd : string list, runTimeout : int, filter : string) : unit =
     runRbcSuiteArgs (cleanEnv, label ^ "@short", compileCmd, runTimeout, ["--filter", filter])
+
+  (* A suite of which one test compares with other Schemes, the test whose
+     path has the word "differential": its part "rune" runs the others; its
+     part "short" those of SHORT among them (NAME@short), where "rune" is
+     nightly (D10); and its part "hosts" that test (NAME_differential), a
+     host suite (D6 of docs/plans/testing/testing-time.md). *)
+  fun runSuitePart (label : string, part : string, short : string option, compileCmd : string list, runTimeout : int) : unit =
+    case (part, short) of
+      ("rune", _) => runRbcSuiteArgs (cleanEnv, label, compileCmd, runTimeout, ["--filter", "!differential"])
+    | ("short", SOME filter) => runRbcSuiteShort (label, compileCmd, runTimeout, filter)
+    | ("hosts", _) => runRbcSuiteArgs (cleanEnv, label ^ "_differential", compileCmd, runTimeout, ["--filter", "differential"])
+    | _ => fail (label ^ ": no part " ^ part)
 
   fun runOracleSmoke (which : string) : unit =
     case which of
@@ -362,6 +380,7 @@ struct
      "lib/compiler/util/ident.sml",
      "lib/compiler/util/source.sml",
      "lib/compiler/util/error.sml",
+     "lib/compiler/util/jsonemit.sml",
      "lib/compiler/util/color.sml",
      "lib/compiler/util/diagnostic.sml",
      "lib/compiler/util/pass.sml",
@@ -556,7 +575,6 @@ struct
                       "--library", "rational",
                       "--library", "math",
                       "--library", "random",
-                      "--library", "json",
                       "--library", "test/unit",
                       "lib/compiler/config.sml",
                       "lib/compiler/util/scon.sml",
@@ -569,6 +587,7 @@ struct
                       "lib/compiler/util/ident.sml",
                       "lib/compiler/util/source.sml",
                       "lib/compiler/util/error.sml",
+                      "lib/compiler/util/jsonemit.sml",
                       "lib/compiler/util/color.sml",
                       "lib/compiler/util/diagnostic.sml",
                       "lib/compiler/util/pass.sml",
@@ -896,7 +915,9 @@ struct
              ("brackets", "[+ 1 2]"),
              ("pipe-symbol", "'|a b|"),
              ("long-bool-true", "#true"),
-             ("unquoted-vector", "#(1 2 3)")]
+             ("unquoted-vector", "#(1 2 3)"),
+             (* the appendix's macros, which need --ext=r4rs-macros *)
+             ("macros-ext-without-ext", "(begin " ^ S.read (S.fromRoot "tests/scm/r4rs/macros_ext.scm") ^ ")")]
         | "r5rs" =>
             [("block-comment", "#| comment |# 1"),
              ("datum-comment", "#;(+ 1 2) 3"),
@@ -1644,8 +1665,8 @@ struct
 
   (* ---- R6RS Conformance Sweep, Multi-Engine & 3-Way Differential Runners (M19-M23) ---- *)
 
-  fun runR6rsCore () : unit =
-    runRbcSuite ("scm/r6rs/core",
+  fun runR6rsCore (part : string) : unit =
+    runSuitePart ("scm/r6rs/core", part, NONE,
                  ["bin/rune",
                   "--library", "test/unit",
                   "--library", "language/scheme",
@@ -1655,8 +1676,7 @@ struct
                   "--library", "digest",
                   "--library", "rational",
                   "--library", "math",
-                  "--library", "random",
-                  "--library", "json"]
+                  "--library", "random"]
                  @ compilerMidAndLowerSrcs
                  @ ["tests/scm/r6rs/core/core_libs_test.sml"],
                  480)
@@ -1678,17 +1698,15 @@ struct
                   "--library", "rational",
                   "--library", "math",
                   "--library", "random",
-                  "--library", "json",
                   "tests/scm/r6rs/num_bv_uni/r6rs_harness.sml",
                   "tests/scm/r6rs/num_bv_uni/num_bv_uni_test.sml"],
                  480)
 
-  (* with short, its ports alone, without the exports' completeness (101 of
-     the 128 s of wall its three cases took) and the comparison with Chez
-     Scheme, PLT and guile, which needs them *)
-  fun runR6rsIo (short : bool) : unit =
-    (if short then (fn (l, c, t) => runRbcSuiteShort (l, c, t, "!export & !differential")) else runRbcSuite)
-                ("scm/r6rs/io",
+  (* its part short, its ports alone, without the exports' completeness (101
+     of the 128 s of wall its three cases took) and the comparison with Chez
+     Scheme, PLT and guile, the part hosts *)
+  fun runR6rsIo (part : string) : unit =
+    runSuitePart ("scm/r6rs/io", part, SOME "!export & !differential",
                  ["bin/rune",
                   "--library", "test/unit",
                   "--library", "language/scheme",
@@ -1699,16 +1717,14 @@ struct
                   "--library", "rational",
                   "--library", "math",
                   "--library", "random",
-                  "--library", "json",
                   "tests/scm/r6rs/io/io_test.sml"],
                  480)
 
-  (* with short, its call/cc and hashtables alone, without the exports'
-     completeness and the comparison with Chez Scheme, PLT and guile, which
-     needs them (178 s of CPU the whole) *)
-  fun runR6rsData (short : bool) : unit =
-    (if short then (fn (l, c, t) => runRbcSuiteShort (l, c, t, "!export & !differential")) else runRbcSuite)
-                ("scm/r6rs/data",
+  (* its part short, its call/cc and hashtables alone, without the exports'
+     completeness and the comparison with Chez Scheme, PLT and guile, the
+     part hosts (178 s of CPU the whole) *)
+  fun runR6rsData (part : string) : unit =
+    runSuitePart ("scm/r6rs/data", part, SOME "!export & !differential",
                  ["bin/rune",
                   "--library", "test/unit",
                   "--library", "language/scheme",
@@ -1719,7 +1735,6 @@ struct
                   "--library", "rational",
                   "--library", "math",
                   "--library", "random",
-                  "--library", "json",
                   "tests/scm/r6rs/data/data_libs_test.sml"],
                  480)
 
@@ -1733,8 +1748,7 @@ struct
      "--library", "digest",
      "--library", "rational",
      "--library", "math",
-     "--library", "random",
-     "--library", "json"]
+     "--library", "random"]
     @ compilerMidAndLowerSrcs
 
   fun runR6rsVmEquivNumBvUni () : unit =
@@ -2381,7 +2395,6 @@ struct
              "--library", "rational",
              "--library", "math",
              "--library", "random",
-             "--library", "json",
              "--library", "terminal",
              "--library", "pretty",
              "--library", "language/scheme",
@@ -2425,13 +2438,16 @@ struct
     | ["scm-r7rs-reject", "--short"] => SOME (fn () => runR7rsReject true)
     | ["scm-r7rs-diff"] => SOME runR7rsDiff
     | ["scm-r7rs-diff-chibi"] => SOME runR7rsDiffChibi
-    | ["scm-r6rs-core"] => SOME runR6rsCore
+    | ["scm-r6rs-core"] => SOME (fn () => runR6rsCore "rune")
+    | ["scm-r6rs-core", "--hosts"] => SOME (fn () => runR6rsCore "hosts")
     | ["scm-r6rs-num-bv-uni"] => SOME (fn () => runR6rsNumBvUni false)
     | ["scm-r6rs-num-bv-uni", "--short"] => SOME (fn () => runR6rsNumBvUni true)
-    | ["scm-r6rs-io"] => SOME (fn () => runR6rsIo false)
-    | ["scm-r6rs-io", "--short"] => SOME (fn () => runR6rsIo true)
-    | ["scm-r6rs-data"] => SOME (fn () => runR6rsData false)
-    | ["scm-r6rs-data", "--short"] => SOME (fn () => runR6rsData true)
+    | ["scm-r6rs-io"] => SOME (fn () => runR6rsIo "rune")
+    | ["scm-r6rs-io", "--short"] => SOME (fn () => runR6rsIo "short")
+    | ["scm-r6rs-io", "--hosts"] => SOME (fn () => runR6rsIo "hosts")
+    | ["scm-r6rs-data"] => SOME (fn () => runR6rsData "rune")
+    | ["scm-r6rs-data", "--short"] => SOME (fn () => runR6rsData "short")
+    | ["scm-r6rs-data", "--hosts"] => SOME (fn () => runR6rsData "hosts")
     | ["scm-r6rs-vm-equiv-num-bv-uni"] => SOME runR6rsVmEquivNumBvUni
     | ["scm-r6rs-vm-equiv-io"] => SOME runR6rsVmEquivIo
     | ["scm-r6rs-vm-equiv-data"] => SOME runR6rsVmEquivData
@@ -2452,11 +2468,18 @@ struct
     List.foldl (fn (tag, acc) => Test.tag tag acc) t tags
 
   fun job (path : string, args : string list, memory : int, timeout : int) : Run.command Test.tree =
-    Test.it path
+    Test.needs ["bin/rscheme", "bin/rune", "bin/runevm", "bin/runevm-stack", "bin/runeopt"] (Test.it path
       {program = "/bin/sh",
        args = ["sh", "-c", "exec \"$RUNE_TEST_ROOT\"/bin/rune-test " ^ String.concatWith " " (List.map S.quote args)],
        env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds (LargeInt.fromInt timeout), cap = 0, cpus = 1,
-       memory = memory, pools = [], exclusive = false, after = [], judge = S.failLines}
+       memory = memory, pools = [], exclusive = false, after = [], judge = S.failLines})
+
+  (* The suites that compare with other Schemes are host suites: they need
+     a system outside Rune, so they run nightly and at a campaign's close,
+     tagged host:NAME for each, and never in make check (D6 of
+     docs/plans/testing/testing-time.md). *)
+  fun hostSuite (hosts : string list) (t : Run.command Test.tree) : Run.command Test.tree =
+    Test.requires hosts (tagged ("nightly" :: List.map (fn h => "host:" ^ h) hosts) t)
 
   (* a suite of make check's; and one whose whole, the compiled engines'
      agreement with the interpreter, is nightly (and the campaign's, the
@@ -2522,17 +2545,17 @@ struct
                 ("diff_legacy", ["scm-legacy", "r5rs", "diff_legacy"], 1024, 300),
                 ("io_interp", ["scm-legacy-io-interp", "r5rs"], 1024, 300),
                 ("rejections", ["scm-legacy-reject", "r5rs"], 512, 180)])
-             @ [check (Test.requires ["plt-r5rs", "guile", "chezscheme"]
-                         (job ("differential", ["scm-legacy-diff"], 512, 180)))])]
+             @ [hostSuite ["plt-r5rs", "guile", "chezscheme"]
+                  (job ("differential", ["scm-legacy-diff"], 512, 180))])]
           @ [Test.describe "r7rs"
             (List.map check
                [job ("core", ["scm-r7rs-core"], 1024, 300),
                 job ("libs@short", ["scm-r7rs-libs", "--short"], 1024, 600),
                 job ("r7rs_tests@interp", ["scm-r7rs-tests", "--interp"], 1024, 300),
-                job ("rejections@short", ["scm-r7rs-reject", "--short"], 512, 300),
-                Test.requires ["guile"]
+                job ("rejections@short", ["scm-r7rs-reject", "--short"], 512, 300)]
+             @ [hostSuite ["guile"]
                   (job ("differential", ["scm-r7rs-diff"], 1024, 600)),
-                Test.requires ["chibi-scheme"]
+                hostSuite ["chibi-scheme"]
                   (job ("differential-chibi", ["scm-r7rs-diff-chibi"], 512, 300))]
              @ List.map nightlyOnly
                  [job ("libs", ["scm-r7rs-libs"], 1024, 600),
@@ -2547,31 +2570,33 @@ struct
                 job ("vm_equiv_num_bv_uni", ["scm-r6rs-vm-equiv-num-bv-uni"], 1024, 660),
                 job ("vm_equiv_io", ["scm-r6rs-vm-equiv-io"], 1024, 660),
                 job ("vm_equiv_data", ["scm-r6rs-vm-equiv-data"], 1024, 660),
-                job ("plt_larceny_r6rs@interp", ["scm-r6rs-plt-larceny", "--interp"], 1024, 600),
-                Test.requires ["chezscheme", "plt-r6rs"]
-                  (job ("rejections", ["scm-r6rs-reject"], 512, 600)),
-                Test.requires ["chezscheme", "plt-r6rs", "guile"]
-                  (job ("differential", ["scm-r6rs-diff"], 1024, 1200))]
+                job ("plt_larceny_r6rs@interp", ["scm-r6rs-plt-larceny", "--interp"], 1024, 600)]
+             @ List.map (hostSuite ["chezscheme", "plt-r6rs", "guile"])
+                 [job ("core_differential", ["scm-r6rs-core", "--hosts"], 1024, 540),
+                  job ("io_differential", ["scm-r6rs-io", "--hosts"], 1024, 540),
+                  job ("data_differential", ["scm-r6rs-data", "--hosts"], 1024, 540),
+                  job ("differential", ["scm-r6rs-diff"], 1024, 1200)]
+             @ [hostSuite ["chezscheme", "plt-r6rs"]
+                  (job ("rejections", ["scm-r6rs-reject"], 512, 600))]
              @ List.map nightlyOnly
                  [job ("plt_larceny_r6rs", ["scm-r6rs-plt-larceny"], 1024, 1200),
                   job ("num_bv_uni", ["scm-r6rs-num-bv-uni"], 1024, 540),
                   job ("io", ["scm-r6rs-io"], 1024, 540),
                   job ("data", ["scm-r6rs-data"], 1024, 540)]),
-          check
-            (Test.describe "oracles"
-               [Test.describe "smoke"
-                  [Test.requires ["chezscheme", "plt-r5rs", "plt-r6rs", "guile"]
-                     (job ("required", ["scm-oracle-smoke", "required"], 512, 120)),
-                   Test.requires ["chibi-scheme"]
-                     (job ("chibi", ["scm-oracle-smoke", "chibi"], 512, 120))]]),
+          Test.describe "oracles"
+            [Test.describe "smoke"
+               [hostSuite ["chezscheme", "plt-r5rs", "plt-r6rs", "guile"]
+                  (job ("required", ["scm-oracle-smoke", "required"], 512, 120)),
+                hostSuite ["chibi-scheme"]
+                  (job ("chibi", ["scm-oracle-smoke", "chibi"], 512, 120))]],
           Test.describe "srfi"
             (List.map check
                [job ("gating@short", ["scm-srfi-gating", "--short"], 512, 420),
                 job ("r7rs@interp", ["scm-srfi-suite", "--interp", "r7rs"], 2048, 600),
-                job ("r6rs@interp", ["scm-srfi-suite", "--interp", "r6rs"], 2048, 600),
-                Test.requires ["guile"]
+                job ("r6rs@interp", ["scm-srfi-suite", "--interp", "r6rs"], 2048, 600)]
+             @ [hostSuite ["guile"]
                   (job ("differential", ["scm-srfi-diff-guile"], 1536, 900)),
-                Test.requires ["chibi-scheme"]
+                hostSuite ["chibi-scheme"]
                   (job ("differential-chibi", ["scm-srfi-diff-chibi"], 1536, 900))]
              @ List.map nightlyOnly
                  [job ("gating", ["scm-srfi-gating"], 512, 420),

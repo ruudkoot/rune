@@ -122,7 +122,7 @@ struct
       val jobs = List.map (fn r => HsOracles.job (#port r, ["hs-lazy-ports", #port r], [], 3600, 2000)) rs
     in
       Components.tag ["rhc"] (Test.tag "nightly"
-          (Test.requires ["rhc", "rhc-compiles"]
+          ((Test.requires ["rhc-compiles"] o Test.needs ["bin/rhc"])
             (Test.describe "hs-lazy-ports"
               (jobs @ [HsOracles.job ("@stale", ["hs-rhc-corpus", "stale"],
                                       List.map (fn r => "hs-lazy-ports/" ^ #port r) rs, 300, 100)]))))

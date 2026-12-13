@@ -520,9 +520,12 @@ struct
          (Test.describe ""
             [(* quick: the three under its 5 s (docs/testing.md, The tier quick) *)
              Test.tag "quick" (job ("overlay", "hs-library-overlay")), Test.tag "quick" (job ("pristine", "hs-library-pristine")),
-             Test.tag "quick" (job ("report", "hs-library-report")), job ("compile", "hs-library-compile"),
-             job ("exitzero", "hs-library-exitzero"), job ("devicefull", "hs-library-devicefull"),
-             job ("bottomwrite", "hs-library-bottomwrite")])]
+             (* rhc's, run on the register VM (Test.needs) *)
+             Test.needs ["bin/rhc", "bin/runevm"]
+               (Test.describe ""
+                  [Test.tag "quick" (job ("report", "hs-library-report")), job ("compile", "hs-library-compile"),
+                   job ("exitzero", "hs-library-exitzero"), job ("devicefull", "hs-library-devicefull"),
+                   job ("bottomwrite", "hs-library-bottomwrite")])])]
 
   fun command args =
     case args of

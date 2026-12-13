@@ -129,9 +129,8 @@ struct
 
   fun testAtomicFileUpdates () =
     let
-      val pid = SysWord.toString (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
-      val binPath = "/tmp/opencode/asn1_test_" ^ pid ^ ".der"
-      val asnPath = "/tmp/opencode/asn1_test_" ^ pid ^ ".asn"
+      val binPath = OS.FileSys.tmpName ()
+      val asnPath = OS.FileSys.tmpName ()
       val orig = Asn1.encodeDer (Asn1.Sequence [Asn1Build.int 1, Asn1Build.int 2])
       val () = Asn1.writeFile (binPath, orig)
       val stBin = Asn1Doc.updateFile (Asn1Config.der, binPath, fn d =>

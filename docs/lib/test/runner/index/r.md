@@ -1,15 +1,18 @@
 # Index: R
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [j](j.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [q](q.md) **r** [s](s.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [q](q.md) **r** [s](s.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md)
 
-- `read` (val): [COMPONENTS](../sig/COMPONENTS.md#val-read), [COSTS](../sig/COSTS.md#val-read), [EXPECTATIONS](../sig/EXPECTATIONS.md#val-read), [HISTORY](../sig/HISTORY.md#val-read)
+- `read` (val): [COMPONENTS](../sig/COMPONENTS.md#val-read), [COSTS](../sig/COSTS.md#val-read), [EXPECTATIONS](../sig/EXPECTATIONS.md#val-read), [HISTORY](../sig/HISTORY.md#val-read), [LEVELS](../sig/LEVELS.md#val-read)
 - `reader` (type): [REPORT](../sig/REPORT.md#type-reader)
 - `reader` (val): [REPORT](../sig/REPORT.md#val-reader)
 - `reason` (val): [COSTS](../sig/COSTS.md#val-reason)
+- `record` (type): [LEVELS](../sig/LEVELS.md#type-record)
 - `record` (val): [HISTORY](../sig/HISTORY.md#val-record)
 - `report` (type): [REPORT](../sig/REPORT.md#type-report)
+- `report` (val): [LEVELS](../sig/LEVELS.md#val-report)
 - `result` (type): [SUPERVISOR](../sig/SUPERVISOR.md#type-result)
 - `retry` (val): [SCHEDULER](../sig/SCHEDULER.md#val-retry)
+- `rules` (type): [LEVELS](../sig/LEVELS.md#type-rules)
 - `run` (val): [RUN](../sig/RUN.md#val-run), [SUPERVISOR](../sig/SUPERVISOR.md#val-run)
 
 ---

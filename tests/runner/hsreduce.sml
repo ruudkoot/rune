@@ -92,5 +92,5 @@ struct
   fun tree () =
     Components.tag ["rhc"]
       (Test.tag "check" (Test.tag "hs" (Test.describe "hs/reduce"
-         [Test.requires ["rhc"] (Oracles.jobIn ("", "@self", ["hs-reduce-self"], [], 1, 600, 1800))])))
+         [Test.needs ["bin/rhc"] (Oracles.jobIn ("", "@self", ["hs-reduce-self"], [], 1, 600, 1800))])))
 end

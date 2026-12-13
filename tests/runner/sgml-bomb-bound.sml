@@ -130,8 +130,8 @@ struct
       val b12 = raisesSgml [SgmlPos.Limit, SgmlPos.Validity] (fn () => Sgml.parseWith (SgmlConfig.withLimits tightLim SgmlConfig.webSgml) attrFlood)
 
       (* 13. Cyclic OASIS TR 9401 CATALOG chain *)
-      val catA = "/tmp/opencode/sgml_bomb_catA.cat"
-      val catB = "/tmp/opencode/sgml_bomb_catB.cat"
+      val catA = OS.FileSys.tmpName ()
+      val catB = OS.FileSys.tmpName ()
       fun writeF (p, s) = let val o1 = TextIO.openOut p in TextIO.output (o1, s); TextIO.closeOut o1 end
       val () = writeF (catA, "CATALOG \"" ^ catB ^ "\"\n")
       val () = writeF (catB, "CATALOG \"" ^ catA ^ "\"\n")

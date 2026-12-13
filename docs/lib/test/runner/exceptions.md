@@ -4,7 +4,7 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `Fail`: [`parse`](sig/COMPONENTS.md#val-parse) of COMPONENTS, [`read`](sig/COMPONENTS.md#val-read) of COMPONENTS, [`plans`](sig/COMPONENTS.md#val-plans) of COMPONENTS, [`find`](sig/COSTS.md#val-find) of COSTS, [`plan`](sig/SCHEDULER.md#val-plan) of SCHEDULER
+- `Fail`: [`parse`](sig/COMPONENTS.md#val-parse) of COMPONENTS, [`read`](sig/COMPONENTS.md#val-read) of COMPONENTS, [`plans`](sig/COMPONENTS.md#val-plans) of COMPONENTS, [`find`](sig/COSTS.md#val-find) of COSTS, [`parse`](sig/LEVELS.md#val-parse) of LEVELS, [`read`](sig/LEVELS.md#val-read) of LEVELS, [`plan`](sig/SCHEDULER.md#val-plan) of SCHEDULER, [`parse`](sig/SHARDS.md#val-parse) of SHARDS
 - `Parse`: [`parse`](sig/EXPECTATIONS.md#val-parse) of EXPECTATIONS
 
 ---

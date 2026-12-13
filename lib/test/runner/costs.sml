@@ -239,17 +239,17 @@ struct
 
   (* ---- The limits (D10), in seconds of CPU: a test of `level` of
      `reasoned` or more says why, none of `most` or more is of `level`,
-     none of `smoke` or more is of the tier quick (D1: under a minute in
+     none of `smoke` or more is of the level quick (D1: under a minute in
      all), and one of `night` or more is of no level of `day` *)
   datatype breach = Night | Most | Quick | Unexplained | Unknown
-  val level = "check"
+  val level = "milestone"
   val reasoned = 10.0
   val most = 60.0
   val smoke = 5.0
   val night = 300.0
-  val day = ["quick", "check"]
+  val day = ["quick", "milestone"]
   (* the levels a report names *)
-  val levels = day @ ["nightly"]
+  val levels = day @ ["campaign", "nightly"]
 
   fun has (tags, t) = List.exists (fn x => x = t) tags
 
@@ -362,10 +362,10 @@ struct
         end
     end
 
-  fun describe Night = "300 s or more of CPU, in a level besides nightly"
-    | describe Most = "60 s or more of CPU, in check"
+  fun describe Night = "300 s or more of CPU, in quick or milestone"
+    | describe Most = "60 s or more of CPU, in milestone"
     | describe Quick = "5 s or more of CPU, in quick"
-    | describe Unexplained = "10 s or more of CPU, in check, without a reason"
+    | describe Unexplained = "10 s or more of CPU, in milestone, without a reason"
     | describe Unknown = "10 s or more of CPU, its levels unknown (not in today's inventory)"
   fun word Night = "night"
     | word Most = "most"

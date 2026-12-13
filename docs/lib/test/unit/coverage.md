@@ -11,9 +11,9 @@ documented when a comment describes it, alone or together with the entry before 
 | [`SUITE`](sig/SUITE.md) | 2 | 2 | 100% | 0 | 0 |
 | [`SUITE_MAIN`](sig/SUITE_MAIN.md) | 1 | 1 | 100% | 1 | 1 |
 | [`SUITE_RUN`](sig/SUITE_RUN.md) | 3 | 3 | 100% | 2 | 2 |
-| [`TEST`](sig/TEST.md) | 15 | 15 | 100% | 12 | 12 |
+| [`TEST`](sig/TEST.md) | 16 | 16 | 100% | 13 | 13 |
 | [`TEST_FILTER`](sig/TEST_FILTER.md) | 5 | 5 | 100% | 2 | 2 |
-| **all** | 38 | 38 | 100% | 26 | 26 |
+| **all** | 39 | 39 | 100% | 27 | 27 |
 
 ## Members a signature describes
 
@@ -22,12 +22,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-5 structures have a page, with 35 members, of which 35 (100%) are described by a signature.
+5 structures have a page, with 36 members, of which 36 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 18 of them, in [`EXPECT`](sig/EXPECT.md) (6), [`GOLDEN`](sig/GOLDEN.md) (1), [`SUITE_RUN`](sig/SUITE_RUN.md) (2), [`TEST`](sig/TEST.md) (5), [`TEST_FILTER`](sig/TEST_FILTER.md) (4).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 19 of them, in [`EXPECT`](sig/EXPECT.md) (6), [`GOLDEN`](sig/GOLDEN.md) (1), [`SUITE_RUN`](sig/SUITE_RUN.md) (2), [`TEST`](sig/TEST.md) (6), [`TEST_FILTER`](sig/TEST_FILTER.md) (4).
 
 ---
 

@@ -132,7 +132,7 @@ struct
         val d0 = MdDoc.parse src
         val d1 = MdDoc.rewriteLinks (d0, fn u => if u = "old/guide.md" then "new/guide.md" else u)
         val st = MdDoc.diffStats d1
-        val tmpPath = "/tmp/opencode/md-update-test.md"
+        val tmpPath = OS.FileSys.tmpName ()
         val () = MdDoc.writeFile tmpPath d0
         val ustats = MdDoc.updateFile MdConfig.full tmpPath (fn d =>
           MdDoc.appendBlock (d, MdBuild.para [MdBuild.text "Appended."]))

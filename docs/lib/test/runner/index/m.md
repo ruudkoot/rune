@@ -1,9 +1,11 @@
 # Index: M
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [j](j.md) [l](l.md) **m** [n](n.md) [o](o.md) [p](p.md) [q](q.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [j](j.md) [k](k.md) [l](l.md) **m** [n](n.md) [o](o.md) [p](p.md) [q](q.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md)
 
 - `main` (val): [CLI](../sig/CLI.md#val-main)
 - `mainWith` (val): [CLI](../sig/CLI.md#val-mainwith)
+- `make` (type): [RUN](../sig/RUN.md#type-make)
+- `makeFirst` (val): [RUN](../sig/RUN.md#val-makefirst)
 - `map` (type): [COMPONENTS](../sig/COMPONENTS.md#type-map)
 - `meaning` (type): [EXPECTATIONS](../sig/EXPECTATIONS.md#type-meaning)
 - `meaning` (val): [EXPECTATIONS](../sig/EXPECTATIONS.md#val-meaning)
