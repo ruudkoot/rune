@@ -45,8 +45,11 @@ reference, and a stale-deviation check per host. Filter a single host with
 from `RUNE_HOSTS` and the `MLTON`, `SMLNJ`, `SMLNJ32`, `SMLNJ_DEV`, `POLY`
 and `MLKIT` overrides, with `MLKIT_LIB` for its Basis. The doctor probes
 these executables separately from Rune's host builds. A program has 600
-seconds per build or run (`LIB_HOST_TIMEOUT`), 2 GiB per child and 64 MiB per output file; the
-scheduler budgets 2 GiB per job. Build directories are private, while
+seconds per build or run, the compiler's (`compiler.api`, `.syntax`,
+`.analysis`, `.state`) 1,200, since MLKit builds each in up to 530 s alone
+and past 600 s under load (`LIB_HOST_TIMEOUT` sets one limit for all), 2 GiB
+per child (3 GiB for `compiler.syntax` and `compiler.analysis`) and 64 MiB per output file; the
+scheduler budgets as much per job. Build directories are private, while
 programs run in the repository root to read their fixtures. The hosts
 have no build file: a program's list of libraries names each after the
 libraries its `library.build` requires or is written on, and

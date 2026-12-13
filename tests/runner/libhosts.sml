@@ -193,6 +193,17 @@ struct
   fun memoryOf label =
     if label = "compiler.syntax" orelse label = "compiler.analysis" then 3072 else 2048
 
+  (* The seconds a test's build and its run may each take (Hosts.build),
+     unless LIB_HOST_TIMEOUT says. The compiler's programs build most of its
+     libraries: MLKit took 444 to 532 s for each of the three alone and ran
+     past 600 s under a run of -j 8 (2026-12-13), SML/NJ 2026.2's
+     compiler.syntax 566 s, CI's hosts job 286 to 300 s (nightly
+     49092946586). Twice the slowest seen alone, under the job's 1800 s *)
+  fun timeoutOf label =
+    case Int.fromString (env ("LIB_HOST_TIMEOUT", "")) of
+      SOME s => s
+    | NONE => if String.isPrefix "compiler." label then 1200 else 600
+
   (* The last lines of a session's log, for the line of its failure: the
      runner keeps a failed job's stdout, not its build directory, so what a
      host said last (SML/NJ's "Fatal error -- unable to allocate minimum
@@ -212,7 +223,7 @@ struct
       val dir = location (host, label)
       val result = Hosts.build {host = Hosts.get host, name = label, sources = files (#libraries t) @ [#source t], dir = dir,
                                runDir = root,
-                               timeout = getOpt (Int.fromString (env ("LIB_HOST_TIMEOUT", "600")), 600), memory = memoryOf label}
+                               timeout = timeoutOf label, memory = memoryOf label}
       val output = Hosts.libraryOutput host (#output result)
       val () = write (dir ^ "/output", output)
       (* Shell command substitution strips trailing newlines, not spaces. *)
@@ -240,7 +251,8 @@ struct
           say ("EXPLAINED " ^ host ^ " " ^ label ^ ": " ^ #category l ^ ": " ^ #reason l ^ "\n")
         else say ("FAIL " ^ host ^ " " ^ label ^ ": failure differs from the recorded generator HOST-BUG (see " ^ dir ^ ")" ^ log ^ "\n")
       | NONE => say ("FAIL " ^ host ^ " " ^ label ^ ": "
-                    ^ (if not (#built result) then "does not build" else if #status result <> 0 then
+                    ^ (if #status result = 124 then "ran past its " ^ Int.toString (timeoutOf label) ^ " s (LIB_HOST_TIMEOUT)"
+                       else if not (#built result) then "does not build" else if #status result <> 0 then
                          (if #status result = 125 then "left a process behind" else "exited with " ^ Int.toString (#status result))
                          else "the " ^ #judge t ^ " oracle differs")
                     ^ " (see " ^ dir ^ ")" ^ log ^ "\n")
