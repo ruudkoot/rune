@@ -340,8 +340,9 @@ level no longer has, and the milestone over its budget;
 [RUN...]` makes the file anew from the events of runs, a full run of the
 level campaign best: their CPU, the slow tests by the threshold, and the
 programs new since; it keeps the tests and programs named. What the
-milestone finds of what the campaign finds, held to a baseline each night,
-is the coverage guard's (*The coverage guard*): a change to the rule or the
+milestone finds of what the campaign's tests of `check` find, held to a
+baseline each night, is the coverage guard's (*The coverage guard*): a
+change to the rule or the
 file that lowers it needs the owner's word.
 
 `bin/rune-test run --shard I/N` runs the I-th of N shards of what it
@@ -715,7 +716,7 @@ and keeps its events and summary for 14 days.
 | `nightly.yml`, `compiler-mutants` | `make test-compiler-mutants`, a fourth of the mutants each (`COMPILER_MUTANTS_SHARD`, *Mutants of the compiler*) | 4 | 45-60 min |
 | `nightly.yml`, `sdl` | the pinned SDL3 and its make targets | 1 | 5 min |
 | `nightly.yml`, `measure` | the tag `measure`, alone on its runner | 1 | 85 min |
-| `nightly.yml`, `guard` | the coverage guard on `build`'s tree (*The coverage guard*): `make guard-vms guard`, and on Sundays and after a day that changed the compiler `make guard-weekly` | 1 | 46-93 min (about 10 by the ratio of record); the weekly part up to 1.6 h more |
+| `nightly.yml`, `guard` | the coverage guard on `build`'s tree (*The coverage guard*): `make guard-vms guard`, and on Sundays and after a day that changed the compiler `make guard-weekly` (the coverage of the campaign's tests not of `check` on Sundays alone) | 1 | 20-39 min (about 4 by the ratio of record); the weekly part about 50 min more, and on Sundays 27-54 min more |
 | `nightly.yml`, `report` | the jobs' summaries; a failure if a job of Rune's failed (`rune`, `compiler-mutants`, `sdl`), the hosts' and `measure` apart | 1 | |
 
 So a pull request waits about 47 minutes, and the night takes about 1.6 h,
@@ -2823,11 +2824,16 @@ The level milestone, which `make check` runs, is a part of the level
 campaign (*Levels*; the testing-time roadmap's D2 and M4); the coverage
 guard (its D11 and M11) says whether that part still finds what the whole
 finds, and fails when it finds less. It measures the level milestone
-against the level campaign with `bin/rune-test guard`
+against the level campaign's tests of the tag `check`, the tests the
+milestone is drawn from, with `bin/rune-test guard`
 (`tests/runner/guard.sml`), of the milestone the tests it holds in every
 window of the programs that rotate (its lists at the seeds 0 and 1, whose
 windows do not meet, both), so that a figure does not move with the commit
-that picks the window:
+that picks the window. The campaign's other tests, of the tag `nightly`
+alone, the milestone can never hold: what only they reach would be a gap
+by construction, which the milestone could not close and the guard would
+never fail on, so their coverage is measured apart, weekly, as a figure of
+the campaign alone (D11 as ruled on 2026-12-13):
 
 * **coverage** (`guard coverage`): the C runtime's lines and branch arcs
   that the runs of `tests/lang`'s programs reach, each on a build of its
@@ -2837,11 +2843,20 @@ that picks the window:
   (`RUNE_PCCOV`). Of `tests/lang`'s family (`compile/*`, `errors/*`,
   `lang/*` but the ways of the hosts' compilers, of native code, of other
   machines and of the sanitizer's VM, which run neither): the milestone
-  set's tests, then the campaign level's others, so that the campaign's
-  figure is the union. The differential checks are left out, for their
-  cost: the mutants below hold them. `make guard-vms` builds the VMs (`build/guard/VARIANT/runevm`, and
-  `build/guard/pccov/runevm`); an exit by `_exit` keeps the counters
-  (`-DRUNE_COV`, `runtime/sys/sys_posix.c`).
+  set's tests, then the campaign level's others of `check`, so that the
+  campaign's figure is the union; what that reaches goes to
+  `build/guard/out/reached.txt`. The differential checks are left out, for
+  their cost: the mutants below hold them. `make guard-vms` builds the VMs
+  (`build/guard/VARIANT/runevm`, and `build/guard/pccov/runevm`); an exit
+  by `_exit` keeps the counters (`-DRUNE_COV`, `runtime/sys/sys_posix.c`).
+* **the campaign's other tests** (`guard coverage-nightly`, the weekly
+  part's): the same measure of the campaign level's tests of the family
+  that are not of `check` (the programs of `tests/lang/gc-nightly.txt` in
+  the collector's twelve ways, `tests/lang` in the six stress ways), and
+  what they reach beyond what its tests of `check` reached (by
+  `reached.txt`), into `coverage-nightly.tsv` and `nightly-only.txt`: a
+  figure of the campaign alone, which `guard check` reports and never
+  judges.
 * **mutants** (`guard mutants`): each mutant of the compiler (*Mutants of
   the compiler* above) that the campaign level kills, built as
   `compiler-mutants/built-ID` builds it, and run through the milestone
@@ -2854,7 +2869,8 @@ that picks the window:
 * **faults** (`guard faults`): each fault of `tests/guard/faults.tsv`, the
   faults of Rune a test found (the roadmap's E1 catalogue, with the tests
   that failed then by today's names), is caught by a set that holds one of
-  its tests; with `--replay`, a fault with a patch under
+  its tests (of the campaign, its tests of `check`; a fault only its other
+  tests catch is said); with `--replay`, a fault with a patch under
   `tests/guard/faults/` (its fix reverted on today's compiler: G31's
   reverts cleanly, C17's is ported by hand) is built and run as a mutant,
   its own tests first.
@@ -2873,38 +2889,50 @@ the file it stands for, so that make finds that tree as up to date as the
 first. The figures go to `build/guard/out`, and `guard check` holds them
 to the baseline,
 `tests/guard/baseline.tsv` (kind, name, the milestone set's figure, the
-campaign level's, a tolerance, and the test that killed or caught it). It
+campaign's, a tolerance, and the test that killed or caught it). It
 fails where the milestone set kills a mutant or catches a fault no longer,
-or reaches more of what the campaign level reaches unreached than the
-baseline says, beyond the tolerance (coverage moves with the code, so the
-gap is held, not the count); a mutant that no longer builds is reported,
-not measured (`compiler-mutants/built-ID` fails on it in `make check`).
+or reaches more of what the campaign's tests of `check` reach unreached
+than the baseline says, beyond the tolerance (coverage moves with the code,
+so the gap is held, not the count); a mutant that no longer builds is
+reported, not measured (`compiler-mutants/built-ID` fails on it in `make
+check`). A figure `-` in the baseline is to be measured: `guard check` says
+so and does not judge it until `guard check --write` sets it.
 
 The schedule (`.github/workflows/nightly.yml`, job `guard`, on the job
 `build`'s tree and the VMs of `make guard-vms`, made there; *CI*): `make
 guard` each night (coverage, the catalogue counted, the check), and `make
-guard-weekly` (the mutants and the replays, the check) on Sundays, on a
-night after the compiler's sources changed, and when the workflow is
-started by hand; its result is reported apart, as `measure`'s. A new fault
+guard-weekly` (the mutants and the replays; the coverage of the campaign's
+other tests, which CI leaves out, `GUARD_COVERAGE_NIGHTLY=no`, but on
+Sundays and by hand; the check) on Sundays, on a night after the
+compiler's sources changed, and when the workflow is started by hand; its
+result is reported apart, as `measure`'s. A new fault
 in the catalogue gets its line in `tests/guard/faults.tsv`, and a patch
 where its fix reverts: the nightly count holds it from the next night, the
 weekly replay from the next week.
 
 The baseline (measured 2026-12-13, the level milestone in every window
-against the level campaign): the milestone reaches 12,849 of the 12,863
-runtime lines the campaign reaches (of 17,528 in the objects that ran),
-11,812 of its 11,889 branch arcs (of 24,666) and all of its 25,254 compiler
-positions (of 39,943); the gap is the collector's (`runtime/gc`: `chunk.c`,
-`compact.c`, `segfit.c`, `copy.c`), which the programs of
-`tests/lang/gc-nightly.txt` reach in the collector's ways at night
-(`build/guard/out/unreached.txt`). The tolerance of 5 lines and 5 arcs is
-for another machine: two runs of the first baseline gave the same sets. It
-kills all 61 mutants the campaign kills (K01 and K02 by the catchers
+against the whole level campaign, before the ruling): the milestone
+reaches 12,849 of the 12,863 runtime lines the whole campaign reaches (of
+17,528 in the objects that ran), 11,812 of its 11,889 branch arcs (of
+24,666) and all of its 25,254 compiler positions (of 39,943); the gap is
+the collector's (`runtime/gc`: `chunk.c`, `compact.c`, `segfit.c`,
+`copy.c`), which the programs of `tests/lang/gc-nightly.txt` reach in the
+collector's ways at night. Against the campaign's tests of `check`, the
+positions are the same 25,254 (theirs lie between the milestone's and the
+whole campaign's); its lines and arcs, between 12,849 and 12,863 and
+between 11,812 and 11,889, are to be measured (`-`), and so is how many of
+the whole campaign's only its other tests reach (the rows `nightly`; of
+the positions, none). The tolerance of 5 lines and 5 arcs is for another
+machine: two runs of the first baseline gave the same sets. It kills all
+61 mutants the campaign kills (K01 and K02 by the catchers
 `tests/runner/levels.tsv` names, `levels/pat.const_literals` and
 `levels/rt.equality_work-limit`; S01 and S02 in the other ways), and by
-their tests catches 37 of the 44 catalogued faults, the campaign 41: C16,
-G42, G44 and C22 only tests of the tag `nightly` caught, which the
-milestone does not hold; replayed, their fixes reverted, C17 fails
+their tests catches 37 of the 44 catalogued faults, as the campaign's tests
+of `check` do: C16, G42, G44 and C22 only tests of the tag `nightly`
+caught, the campaign's other tests (the whole campaign catches 41); T01
+has no test of today, and C17's and G40's tests are in no level (of the
+tags `test-win32-sdl-contract` and `test-rhc-mutants` alone). Replayed,
+their fixes reverted, C17 fails
 `lang/typecheck/mod.functor.functions_where` and G31
 `compile/stack/exp.case_known_in_closure`. The first baseline, the same
 day, held E2's set C3t to `make check`'s tests: 12,715 of 12,860 lines and
@@ -2916,25 +2944,34 @@ catches: in C3t without `lang/register/rt.tailcall_ref-given-on`, M14 lived
 level without `make/check-docs-generated`, T02 and G02 are missed (`FAIL
 guard: fault T02: the milestone set 0, the baseline 1`).
 
-What it costs, at `-j 6` on a 16-processor machine under a load of 8 to 17:
-the nightly part 11,115 CPU-s (2,006 s; the milestone's 2,527 runs 1,962
-CPU-s, the campaign's 13,690 others 8,678, gcov's reading the rest), the
-catalogue counted under a minute; the weekly part 2,872 CPU-s (2,871 s):
+What it cost on 2026-12-13, against the whole campaign, at `-j 6` on a
+16-processor machine under a load of 8 to 17: the nightly part 11,115
+CPU-s (2,006 s; the milestone's 2,527 runs 1,962 CPU-s, the campaign's
+13,690 others 8,678, gcov's reading the rest), of which the campaign's
+2,538 runs not of `check` took 6,436 (the 7 programs of `gc-nightly.txt`
+in 12 ways, 84 runs, 5,901; `tests/lang`'s 409 in the 6 stress ways, 2,454
+runs, 535): the nightly part is now about 4,700 CPU-s, and the coverage of
+the campaign's other tests about 6,400 on Sundays; the catalogue counted
+under a minute; the weekly part 2,872 CPU-s (2,871 s):
 the mutants 2,772 (2,777 s, one after another, most at 15 to 35 s, their
 build and the test that killed them last; M14 964 s), the replays 100 (94
 s). A search that finds nothing, through every stage, took 3,111 CPU-s
 (1,230 s). A 4-processor runner, at a CPU-second each and its processors
 kept busy, takes the CPU-seconds over 4, and twice that for a slower
-processor: the nightly part 46 to 93 minutes, under D11's 2 hours (by the
-ratio of record, *CI*, about 10), and the weekly part, whose mutants are
-built one at a time, about as long as here, under D11's 6 hours; the job
+processor: the nightly part 20 to 39 minutes, under D11's 2 hours (by the
+ratio of record, *CI*, about 4), and the weekly part, whose mutants are
+built one at a time, about as long as here, and 27 to 54 minutes more on
+Sundays, under D11's 6 hours; the job
 `build` and `make guard-vms` not counted. A mutant whose program loops
 costs the test's whole time (M14: 900 s).
 
 The sets: `--milestone SET` (`GUARD_MILESTONE`, `level:milestone`) and
 `--campaign SET` (`GUARD_CAMPAIGN`, `level:campaign`) are each `level:NAME`,
 `tier:NAME` or `set:FILE`, a test's path a line (as `bin/rune-test --set
-FILE` reads them), with the tests they wait for. A change to the level
+FILE` reads them), with the tests they wait for; of the campaign's, those
+of the tag `check` are its part the nightly holds the milestone against,
+and the others are `coverage-nightly`'s (`guard sets` counts each). A
+change to the level
 milestone (its rule, or `tests/runner/levels.tsv`) that lowers a figure of
 the baseline says so in its commit and needs the owner's word: `guard
 check --write` writes the baseline from what was measured, keeping the
