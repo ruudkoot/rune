@@ -205,8 +205,10 @@ too, so that a run in a tree of an older build makes it again. Before the
 first test starts, the run asks make which of the targets of the tests it
 will run (those whose capabilities the machine has) are missing or out of
 date (`make -n --debug=b`, each of the Makefile's forcing phony targets
-`FORCE`, `gmp-force` and `foreign-select` taken as old, so that a target is
-stale when it is older than what it is made from), and makes them in one
+taken as old, so that a target is stale when it is older than what it is
+made from: `FORCE`, `gmp-force`, `foreign-select`, `foreign-win-select`,
+and the `gmp-dep-*` the distribution's VMs depend on, every phony target
+with a recipe that a file names), and makes them in one
 make, `-k` and on the run's processors: `MAKE`, which make sets for the
 targets that start the runner, else `make` (`rune-test: making N targets
 ...`, its output in the run's `make.log`). That make has the runner's
