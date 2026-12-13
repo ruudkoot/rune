@@ -1,7 +1,9 @@
 # The level nightly (docs/testing.md, Levels and CI) once a day, built once
 # and run in jobs at once (the testing-time roadmap's D8 and M9), on a
 # machine set up as check.yml's plus the portability sysroots
-# (cloud/SETUP.md, Optional tools). The job build makes what the tests
+# (cloud/SETUP.md, Optional tools). Beside it, the job archives keeps the
+# archives of the hosts' releases in a cache keyed by their pins (below).
+# The job build makes what the tests
 # need, the VMs of other machines among them, and hands its tree to the
 # test jobs as one tar, which keeps the files' modes and times. Then:
 #
@@ -43,6 +45,66 @@ env:
   FFI: "yes"
 
 jobs:
+  # The archives of the hosts' releases (scripts/fetch-hosts.sh --archives:
+  # <prefix>/src/*.tgz and *.tar.gz, SML/NJ 110.99.9's parts among them), a
+  # cache of their own keyed by the pins alone, the lines
+  # VARIABLE=${VARIABLE:-VALUE} of scripts/fetch-hosts.sh. A change to the
+  # script empties the hosts' caches below (their keys hash it); where it
+  # keeps the pins, the hosts are built again from these archives with no
+  # fetch, and SML/NJ's server, one machine under two names, which
+  # GitHub's runners have not always reached, is needed only on a night
+  # that changed one of its pins, or after GitHub evicted this entry. They
+  # are fetched here once, beside build, and the jobs hosts and cross
+  # restore them where their own caches miss. An entry is saved only
+  # whole: where a fetch fails nothing is saved, and those jobs fetch what
+  # they lack themselves (fetch-hosts.sh gives a machine up after four
+  # failed connects in a row). An older entry (a pin changed) brings the
+  # archives of the other pins; those that the run did not touch, the old
+  # pin's, are dropped before the save. It is restored every night, so
+  # that GitHub, which evicts an entry unused for a week, keeps it.
+  archives:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      key: ${{ steps.pins.outputs.key }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The pins
+        id: pins
+        run: |
+          pins=$(grep -E '^[A-Z0-9_]+=\$\{[A-Z0-9_]+:-' scripts/fetch-hosts.sh | sha256sum | cut -c1-16)
+          echo "key=rune-archives-$RUNNER_OS-$RUNNER_ARCH-$pins" >> "$GITHUB_OUTPUT"
+
+      - name: The archives (cache)
+        id: archives-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.local/rune-hosts/src/*.tgz
+            ~/.local/rune-hosts/src/*.tar.gz
+          key: ${{ steps.pins.outputs.key }}
+          restore-keys: rune-archives-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: The archives (fetch)
+        id: fetch
+        if: steps.archives-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: |
+          touch "$RUNNER_TEMP/archives-start"
+          sh scripts/fetch-hosts.sh --archives all
+          find ~/.local/rune-hosts/src -maxdepth 1 -type f \( -name '*.tgz' -o -name '*.tar.gz' \) \
+            ! -newer "$RUNNER_TEMP/archives-start" -print -delete
+
+      - name: The archives (cache, save)
+        if: steps.archives-cache.outputs.cache-hit != 'true' && steps.fetch.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.local/rune-hosts/src/*.tgz
+            ~/.local/rune-hosts/src/*.tar.gz
+          key: ${{ steps.pins.outputs.key }}
+
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -266,7 +328,7 @@ jobs:
   # out since the testing-time roadmap's M6. MLKit's, the longest, first.
   # Its failure fails none of the jobs rune: report lists it apart.
   hosts:
-    needs: build
+    needs: [build, archives]
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     strategy:
@@ -295,9 +357,12 @@ jobs:
       # (bin/rune-build, stage 0's choice: scripts/boot-host.sh), not the
       # link <prefix>/rune. Where there is no entry yet (a first run, or one
       # GitHub evicted), the cache of every host that the job cross keeps,
-      # so that no job builds SML/NJ 2026.2's LLVM again when one has; this
-      # job's entry is then saved with its host and the release alone, as
-      # soon as make hosts has installed them (below).
+      # so that no job builds SML/NJ 2026.2's LLVM again when one has, and
+      # the archives (the job archives), so that what is built here is
+      # built with no fetch; this job's entry is then saved with its host
+      # and the release alone, as soon as make hosts has installed them
+      # (below). An install restored needs no archive: fetch-hosts.sh
+      # fetches nothing for a host that is there.
       - name: The host and the release (cache)
         id: host-cache
         uses: actions/cache/restore@v4
@@ -313,8 +378,20 @@ jobs:
         if: steps.host-cache.outputs.cache-hit != 'true'
         uses: actions/cache/restore@v4
         with:
-          path: ~/.local/rune-hosts
+          path: |
+            ~/.local/rune-hosts/*
+            !~/.local/rune-hosts/src
           key: rune-hosts-all-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/fetch-hosts.sh') }}
+
+      - name: The archives (cache, where the host has none)
+        if: steps.host-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.local/rune-hosts/src/*.tgz
+            ~/.local/rune-hosts/src/*.tar.gz
+          key: ${{ needs.archives.outputs.key }}
+          restore-keys: rune-archives-${{ runner.os }}-${{ runner.arch }}-
 
       # fetch-hosts.sh puts SIGPIPE back at its default before SML/NJ links
       # its heap. The heap records the disposition and restores it on
@@ -478,7 +555,7 @@ jobs:
   # (SML/NJ 2026.2's LLVM the longest). Flaky and strict as theirs; its
   # failure fails none of the jobs rune.
   cross:
-    needs: build
+    needs: [build, archives]
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -495,13 +572,27 @@ jobs:
 
       # Every host, the cache that the job hosts had before each host had a
       # job, which the jobs hosts start from where theirs is missing; saved
-      # once make hosts has installed them all, as theirs.
+      # once make hosts has installed them all, as theirs. Not <prefix>/src,
+      # where the archives are, which are a cache of their own (the job
+      # archives), restored where this one misses.
       - name: Every host (cache)
         id: all-cache
         uses: actions/cache/restore@v4
         with:
-          path: ~/.local/rune-hosts
+          path: |
+            ~/.local/rune-hosts/*
+            !~/.local/rune-hosts/src
           key: rune-hosts-all-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/fetch-hosts.sh') }}
+
+      - name: The archives (cache, where the hosts have none)
+        if: steps.all-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.local/rune-hosts/src/*.tgz
+            ~/.local/rune-hosts/src/*.tar.gz
+          key: ${{ needs.archives.outputs.key }}
+          restore-keys: rune-archives-${{ runner.os }}-${{ runner.arch }}-
 
       - name: make hosts HOSTS=all
         run: make hosts HOSTS=all
@@ -510,7 +601,9 @@ jobs:
         if: steps.all-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
-          path: ~/.local/rune-hosts
+          path: |
+            ~/.local/rune-hosts/*
+            !~/.local/rune-hosts/src
           key: ${{ steps.all-cache.outputs.cache-primary-key }}
 
       - name: The build (download)

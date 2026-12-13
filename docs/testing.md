@@ -741,8 +741,9 @@ and keeps its events and summary for 14 days.
 | `check.yml`, `ffi-disabled` | the build without the FFI (`make FFI=no all`), of its own, with the pinned GMP (`make gmp-dep`) | 1 | |
 | `check.yml`, `check` | the shards' summaries in one table, and a failure if a job failed: what a pull request waits for | 1 | |
 | `nightly.yml` (every night), `build` | the Rune release, `make check-tools portability`, and what else the campaign's tests need | 1 | 11 min |
+| `nightly.yml`, `archives` | beside `build`, the archives of the hosts' releases (`scripts/fetch-hosts.sh --archives all`) in a cache keyed by the pins alone, which `hosts` and `cross` restore where their own caches miss; a fetch that fails fails no job, and nothing is saved | 1 | under 1 min; 2-3 where it fetches |
 | `nightly.yml`, `rune` | the level campaign, a group of components to a job: `rhc` in two shards, `compiler`, `lang` (the language, the runtime, native code), `tools` (rscheme, rprolog and the servers), `rest` | 6 | 23-51 min |
-| `nightly.yml`, `hosts` | a host's suite (`tag:host:NAME`, *Hosts*) with what it waits for, strict, a job for each SML host: the host and the Rune release (`rune-X.Y`, which every make runs) from a cache of their own (`make hosts HOSTS="rune NAME"`; where it has none, from `cross`'s), its builds, which this job makes (MLton's one at a time, before the run), and its matrix's report (`report-NAME.md`) | 6 | MLKit 55 min, MLton 35, SML/NJ 2026.2 26, SML/NJ 110.99.9 15 (both), Poly/ML 12 |
+| `nightly.yml`, `hosts` | a host's suite (`tag:host:NAME`, *Hosts*) with what it waits for, strict, a job for each SML host: the host and the Rune release (`rune-X.Y`, which every make runs) from a cache of their own (`make hosts HOSTS="rune NAME"`; where it has none, from `cross`'s, or built from `archives`'), its builds, which this job makes (MLton's one at a time, before the run), and its matrix's report (`report-NAME.md`) | 6 | MLKit 55 min, MLton 35, SML/NJ 2026.2 26, SML/NJ 110.99.9 15 (both), Poly/ML 12 |
 | `nightly.yml`, `cross` | `cross/*` (`tag:host:cross`), strict, with every host and the release from one cache (`make hosts HOSTS=all`) and their twelve builds, which it makes (MLton's one at a time); beside the jobs `hosts`, not after them (the testing-time roadmap's D6), as nothing passes between them, so as not to add to MLKit's time | 1 | 30 min |
 | `nightly.yml`, `oracles` | the hosts' tests of no SML host and not `cross/*`: the outside oracles (the other Prologs and Schemes, Pillow, LittleCMS, ImageMagick, Matplotlib, fontTools, Batik, librsvg, xmllint), whose packages only this job installs, strict, `--no-build`, with the release fetched as the jobs `rune` fetch it | 1 | 10 min |
 | `nightly.yml`, `compiler-mutants` | `make test-compiler-mutants`, a fourth of the mutants each (`COMPILER_MUTANTS_SHARD`, *Mutants of the compiler*) | 4 | 45-60 min |
@@ -771,18 +772,25 @@ changed. A run
 that finds the hosts' caches empty (the first after a change of
 `scripts/fetch-hosts.sh`, whose hash keys them) installs the hosts first:
 SML/NJ 2026.2 builds its LLVM, 35 minutes here, in its job and in `cross`,
-whose limit is 3 h as the jobs `hosts`' is. Those caches are saved as soon
-as `make hosts` has installed the hosts, not at the job's end: a host whose
-tests fail is kept, one whose fetch or build failed is not (the next night
-tries again). `scripts/fetch-hosts.sh` keeps the archives it fetches in
-`<prefix>/src` and fetches none for a host that is installed; it tries
-SML/NJ's other name where one fails (smlnj.cs.uchicago.edu and smlnj.org,
-one machine, not mirrors), which helps where a name fails and not where
-the machine does, and gives a machine up for the rest of its run after
-four failed connects in a row (each 30 s where it times out): a night on
-which SML/NJ's server does not answer costs each job that fetches from it
-about two minutes before its `make hosts` fails, not the eight minutes for
-each archive of the nightly run 49166936118. A host's
+whose limit is 3 h as the jobs `hosts`' is. It builds them from the
+archives of the releases, which the job `archives` keeps in a cache of
+their own keyed by the pins alone (the lines `VARIABLE=${VARIABLE:-VALUE}`
+of the script) and which those jobs restore where theirs miss: a change
+to the script fetches nothing, and SML/NJ's server, one machine under two
+names (smlnj.cs.uchicago.edu and smlnj.org, not mirrors) that GitHub's
+runners have not always reached, is needed only on a night that changed
+one of SML/NJ's pins or followed an eviction of that cache. Those caches
+are saved as soon as `make hosts` has installed the hosts, not at the
+job's end: a host whose tests fail is kept, one whose fetch or build
+failed is not (the next night tries again), and the archives only when
+every one was fetched. `scripts/fetch-hosts.sh` tries SML/NJ's other name
+where one fails, which helps where a name fails and not where the machine
+does, and gives a machine up for the rest of its run after four failed
+connects in a row (each 30 s where it times out): a night on which
+SML/NJ's server does not answer and its archives are not cached costs
+each job that fetches them about two minutes before its `make hosts`
+fails, not the eight minutes for each archive of the nightly run
+49166936118. A host's
 failure fails none of Rune's jobs (*Flaky tests*); `hosts`, `cross`,
 `oracles`, `measure` and `guard` are listed apart in `report`. The jobs
 `hosts`, `cross` and `oracles` keep, beside `summary.md`, `events.jsonl`
