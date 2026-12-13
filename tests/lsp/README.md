@@ -292,7 +292,7 @@ bin/rune-lsp-bench --out tests/out/lsp-with-prototype --service bin/rune --repet
 ```
 
 `RUNE=bin/rune-mlton` selects the faster native compiler while developing
-the harness. The harness itself runs on Rune's VM. Every output directory
+the harness, where MLton is installed (`make hosts HOSTS=mlton`). The harness itself runs on Rune's VM. Every output directory
 must be new: existing evidence is never replaced. A failure returns a
 nonzero status, preserves diagnostic artifacts and publishes no successful
 measurement summary. `--service` uses the existing newline JSON-RPC

@@ -379,7 +379,7 @@ A tier or a profile is a tag (`--tier T`, `--profile P`, the old names of
 | `test`, `test-heap`, `test-gc`, `test-all`, `test-native`, `test-register`, `test-register-jit` | the ways of `tests/lang` of that make target |
 | `vm` | `make test-register-asan`, `test-stress`, `test-windows` and `test-portability`, for a change to `runtime/register` or the VMs |
 | `layout` | `tests/lang` in `test-heap`'s ways, `make test-heap-steps` and `check-layouts`, for the heap, the headers and the emitters |
-| `library` | `make matrix-quick` and `test-lib-hosts`, for a library |
+| `library` | the Basis Library suite on Rune and on Rune's library compiled by each host (`make matrix-quick`) and the libraries on the hosts (`make test-lib-hosts`): but for Rune's configuration of the matrix (`matrix/rune/*`), the hosts' suites (*Hosts*), which need the hosts (`make hosts HOSTS=all`); after a change to a library, `--level milestone --changed` runs its suites |
 | `windows`, `portability` | `make test-windows`, `test-portability` |
 | `docs` | `make check-docs` and `test-doc` |
 | `nightly` | what the tag `check` does not hold: the profiles' extras, the VMs of other machines, every configuration of the matrix, native code under stress, the sanitizers, and the host suites, which compare with other systems (`host:NAME`; *Hosts*); once a day in CI, in the level nightly (*CI*); with `--level`, `--tier` or `--profile`, the level nightly, `check` besides |
@@ -792,9 +792,12 @@ runtime's disabled branch remains in `check` and verifies unavailability.
 Strict missing-capability policy stays unchanged.
 
 A test names the capabilities it needs of the machine (`Test.requires`):
-`pty`, `python3`, `cc`, `qemu`, `windows`, and each host
-(`mlton`, `smlnj-legacy`, `smlnj32`, `smlnj-dev`, `polyml`, `mlkit`), each
-a probe and an install hint in `tests/runner/main.sml`, the hints
+`pty`, `python3`, `cc`, `qemu`, `windows`, each host
+(`mlton`, `smlnj-legacy`, `smlnj32`, `smlnj-dev`, `polyml`, `mlkit`; the
+hint `make hosts HOSTS=NAME`) and each outside oracle (`swipl`, `guile`,
+`pillow`, `fonttools`, `batik`, ...), each
+a probe and an install hint in `tests/runner/main.sml` (the Prologs' and
+Schemes' in `plchecks.sml` and `scmchecks.sml`), the hints
 `scripts/doctor.sh` gives. A probe asks the machine, not what make builds,
 since the probes run before the run's make: a host is its compiler (the
 host's build of Rune, `bin/rune-mlton`, is a target the test needs made),
@@ -804,12 +807,15 @@ windows-directory`). `bin/rune-test doctor [FILTER]` probes what the
 selected tests need and says how to get what is missing. A run skips a test
 whose capability is missing, with its hint; a run of the level milestone,
 campaign or check fails a test of the tag `check` instead (and
-`--strict` any), since `make check` must be complete.
-A test that compares with a program of another system, one that CI's
-`make check` does not install, is a host suite (D6; *Hosts*, below): tagged
-`nightly` and `host:NAME` for each system it needs, never `check`: it runs
-each night (`.github/workflows/nightly.yml` installs those systems) and at a
-campaign's close, and no level but nightly holds it (*Levels*). They are
+`--strict` any): those levels must run every test of `check`, and none of
+them needs a host or an outside oracle (*Hosts*), so what one lacks is the
+machine's to fix (`make doctor`), not a test to leave out.
+A test that compares with a program of another system, one that neither
+`make hosts` nor CI's `check.yml` installs, is of a host's suite (D6;
+*Hosts*, below): tagged `nightly` and `host:NAME` for each system it needs,
+never `check`: it runs each night (`.github/workflows/nightly.yml`'s jobs
+`hosts`, `cross` and `oracles` install those systems) and at a campaign's
+close (`make check-hosts`), and no level but nightly holds it (*Levels*). They are
 rprolog's and rscheme's differential suites (*rprolog's tests*, *rscheme's
 tests*) and the libraries' oracles
 `lib/image/diff_oracles` (`pillow`, `lcms2`), `lib/jpeg/diff_oracles`
@@ -1142,7 +1148,9 @@ in `tests/runner/quarantine.txt` until fixed.
 By hand, longer: `bin/rune-functor-gen check --seed S --seeds K --count N
 --known tests/functors/known.txt --rune bin/rune-mlton --out DIR` runs K
 runs of N programs from the seeds S on (`bin/rune-mlton`, MLton's build of
-the compiler, makes the same bytes about three times as fast). Each failure
+the compiler, makes the same bytes about three times as fast, where MLton
+is installed: `make hosts HOSTS=mlton`; the default, `bin/rune`, needs no
+host). Each failure
 is shrunk and kept in `DIR/failures/seedS-caseN`: its units, `program.sml`
 (which `bin/rune-functor-gen run FILE` runs again) and `modes.txt`, what
 each mode compiled with and printed; the run goes on with the next seed.

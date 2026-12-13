@@ -47,7 +47,8 @@ filtered run of four tests went from 1 m 18 s to 5 s on SML/NJ, 1 m 40 s to
 `RUNE_MATRIX_NO_IMAGE=1` and `RUNE_MATRIX_NO_SUBSET=1` turn the first two
 off, which is how the numbers above were measured.
 
-The hosts are the releases `make hosts` installs (scripts/fetch-hosts.sh):
+The hosts are the releases `make hosts HOSTS=all` installs
+(scripts/fetch-hosts.sh), which only the hosts' configurations need:
 MLton, SML/NJ 110.99.9 built for 64 and for 32 bits (its 31-bit `int` and
 `word` have found many portability bugs), SML/NJ 2026.2 (the development
 line, 64-bit only), Poly/ML and MLKit (63-bit `int` and `word`), never the
@@ -78,15 +79,15 @@ described in [docs/basis-compat.md](../../docs/basis-compat.md).
 | `<name>_sig.sml` | the structure matches the signature of the specification |
 | `spec-sigs/<SIG>.sml` | `signature SPEC_<SIG>`: the signature transcribed from the specification page, independently of `lib/basis` |
 | `fn/<name>.sml` | helpers and test functors shared by tests, named in their `uses:` headers |
-| `host/` | what the `xc1` configurations need: `gen-host-basis.sh` and `rune-prim.sml`, the VM's primitives on a host's library |
+| `host/` | what the `xc1` configurations need: `rune-prim.sml`, the VM's primitives on a host's library (the rest of it `bin/rune-generate host-basis` writes) |
 | `xc2/` | what the `xc2` configurations need: a generator, a shim and a patch of the host's sources per host (`xc2/mlton/`, `xc2/mlkit/`, `xc2/smlnj-legacy/`, `xc2/smlnj-dev/`, `xc2/polyml/`), and what they share ([xc2/README.md](xc2/README.md)) |
 | `deviations.txt` | every known failure, with its category and reason |
-| `annotations.txt` | what `deviations.txt` says about the hosts, in the format the documentation generator reads (`runedoc --annotations`); made by `gen-annotations.sh`, committed, and checked by `make check-docs`. After a change to a host line of `deviations.txt`: `bin/rune-generate annotations`, then `make docs` |
+| `annotations.txt` | what `deviations.txt` says about the hosts, in the format the documentation generator reads (`runedoc --annotations`); made by `bin/rune-generate annotations`, committed, and checked by `make check-docs`. After a change to a host line of `deviations.txt`: `bin/rune-generate annotations`, then `make docs` |
 
 ## Writing a test
 
 Every program runs in the same time zone, whatever the machine's:
-`run-matrix.sh` (and `bin/rune-suite`) set `TZ` to a POSIX rule, 3:30
+the runner's suites (`bin/rune-matrix`, `bin/rune-suite`) set `TZ` to a POSIX rule, 3:30
 west of UTC with summer time, which the C library reads without a time zone
 database. A check of local time may rely on that zone being different from
 UTC, but not on any other property of it.

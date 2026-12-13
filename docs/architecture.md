@@ -182,7 +182,8 @@ sources into `bin/rune.rbc`.
 exist to build stage 0 and to check the compiler: `make bootstrap` verifies
 that the self-hosted compiler reproduces `bin/rune.rbc` byte for byte (and
 `bin/rune.stack.rbc`, the stack bytecode of the same compiler), and
-`check-cross` verifies that all seven builds agree on every test program.
+`cross/*`, the hosts' suite `host:cross` (`make check-hosts`, with every
+host), verifies that all seven builds agree on every test program.
 This works because every
 pass is deterministic (ordered maps, counter-generated stamps, reals passed
 through as text) and because the compiler sources use only what Rune itself

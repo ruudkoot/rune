@@ -9,7 +9,8 @@
 #   make            build bin/rune (the self-hosted compiler), bin/runevm, bin/runevm-stack, and
 #                   bin/runedoc and bin/runeopt, which the compiler compiles
 #   make mlton|smlnj-legacy|smlnj32|smlnj-dev|polyml|mlkit   build the compiler with one of them
-#   make host-builds  build the compiler with all six
+#                   (make hosts HOSTS=NAME installs it)
+#   make host-builds  build the compiler with all six (make hosts HOSTS=all)
 #   make vm         build bin/runevm (runtime/register, the register bytecode's VM) and bin/runevm-stack
 #   make boot       bin/rune.rbc (the compiler compiled by the stage-0 image on
 #                   runevm), the bin/rune-boot wrapper that runs it on runevm,
@@ -50,7 +51,8 @@
 #                   ENVCHECK=--slow for steadier figures, --commit-test to
 #                   find how much memory can be used (it may be killed)
 #   make matrix-quick  the Basis Library suite on Rune and on Rune's library
-#                   compiled by each of the hosts
+#                   compiled by each of the hosts (make hosts HOSTS=all; of
+#                   the hosts' suites, never part of make check)
 #   make matrix     matrix-quick and the suite on each host's own library
 #   make windows    the VM for Windows with mingw-w64, 64-bit and 32-bit
 #                   (docs/building.md); it and make test-windows are apart
@@ -77,7 +79,9 @@
 # bin/rune-polyml and bin/rune-mlkit exist for stage 0, when that host is
 # the one selected, and for the hosts' suites (make check-hosts), whose
 # cross/* checks that all seven agree. Every target that runs the compiler
-# uses $(RUNE), so `make test RUNE=bin/rune-mlton` is the fast loop.
+# uses $(RUNE), so `make test RUNE=bin/rune-mlton` runs the suite with
+# MLton's build where MLton is installed (make hosts HOSTS=mlton); while
+# iterating, make quick and bin/rune-test run --level milestone --changed.
 # `make BOOTHOST=smlnj-legacy` builds stage 0 with that host;
 # `make BOOTHOST=previous` takes the previous bin/rune.rbc for stage 0 when
 # the instruction set has not changed since it was built.
@@ -1708,6 +1712,11 @@ test-heap: build/heap_test build/heap_test-gcbits build/heap_test-cards bin/rune
 test-gc: $(RUNE) vm bin/rune-test | build/.doctor-check
 	$(RUNE_TEST) --tier test-gc
 
+# tests/lang with bin/rune and with each of the six host builds, and the
+# bytecode of every program, the compiler, runedoc and runeopt from all
+# seven builds compared (cross/*). They need the six hosts (make hosts
+# HOSTS=all): the host builds' tests are of the hosts' suites (make
+# check-hosts; cross/* is HOSTS=cross), never part of make check.
 test-all: host-builds vm bin/rune-test | build/.doctor-check
 	$(RUNE_TEST) --tier test-all
 

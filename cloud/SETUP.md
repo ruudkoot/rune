@@ -55,10 +55,12 @@ Local `FFI=auto` builds continue to support an environment without libffi.
 `make doctor` checks that the `python3` on PATH can import `jupyter_client`
 and `zmq`. A virtual environment or another Python installation needs those
 modules in that interpreter too. The check and nightly workflows install
-the Ubuntu packages and verify the imports before building the hosts.
+the Ubuntu packages and verify the imports before they build.
 
-Build configuration and packaging use `bin/rune-build`, compiled by the pinned
-native MLton before any Rune VM or GMP configuration. Run `make hosts` first.
+Build configuration and packaging use `bin/rune-build`, which stage 0's
+compiler builds before any Rune VM or GMP configuration: the Rune release,
+run on its own `runevm` (`scripts/boot-host.sh`), which `make` fetches where
+it is missing (`make hosts`).
 Distribution packaging verifies the canonical PNG/ICO pair and needs no Pillow.
 
 Optional (the debug-information checks of the native code generator):
@@ -102,13 +104,22 @@ three scopes are ready, except that Windows `.exe`s cannot run on a Linux
 machine: `make windows` and `make portability` work, but `make test-windows`
 needs Windows or WSL.
 
-The host suites (tag `nightly`, `host:NAME`; `docs/testing.md`,
-*Requirements*) compare with other Prologs, Schemes and Python oracles,
-which `make check` does not need:
+The hosts' suites (tag `nightly`, `host:NAME`; `docs/testing.md`,
+*Hosts*) compare with other Prologs and Schemes and with the libraries'
+outside oracles, which neither `make` nor `make check` needs (`make
+check-hosts` runs them; the nightly's job `oracles` installs all of the
+packages below):
 
     apt-get install -y swi-prolog-nox gprolog guile-3.0 racket chezscheme \
       chibi-scheme python3-pil python3-numpy python3-scipy python3-matplotlib \
       liblcms2-2 imagemagick libgs-common
+
+and, for the oracles of `lib/opentype` (fontTools and FreeType on the
+machine's fonts) and of `lib/svg` (Batik, librsvg with Cairo, xmllint):
+
+    apt-get install -y python3-fonttools libfreetype6 libharfbuzz0b \
+      fonts-dejavu fonts-liberation fonts-urw-base35 \
+      libbatik-java default-jdk librsvg2-2 libcairo2 libxml2-utils
 
 ## Claude Code on the web
 
