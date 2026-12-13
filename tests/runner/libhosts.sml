@@ -284,12 +284,25 @@ struct
     | command ["lib-host-stale", host] = SOME (fn () => stale host)
     | command _ = NONE
 
+  (* the targets of make a subcommand runs (Test.needs): the native code's
+     tools for native-*, which the asan preparations make themselves, the
+     collector of the hosts' laws the matrix's controller is faulted in, and
+     the compiler and VM of the runner's command line's fixture *)
+  fun made args =
+    case args of
+      ["matrix-controller-faults"] => ["bin/rune", "bin/rune-generate", "bin/rune-laws-hosts"]
+    | ["runner-cli"] => ["bin/rune", "bin/runevm"]
+    | c :: _ => if String.isPrefix "native-prepare" c then []
+                else if String.isPrefix "native-" c then
+                  ["bin/rune-native-check", "bin/rune-stack", "bin/runevm-stack", "bin/rune.stack.rbc", "bin/runedoc.stack.rbc", "bin/runeopt", "bin/runeopt-templates", "bin/runevm-native", "build/librune.a"]
+                else []
+    | [] => []
   fun jobIn pools (name, args, after, memory) =
-    Test.it name {program = "/bin/sh",
+    Test.needs (made args) (Test.it name {program = "/bin/sh",
                   args = ["sh", "-c", "exec \"$RUNE_TEST_ROOT\"/bin/rune-test " ^ String.concatWith " " (List.map quote args)],
                   env = NONE, dir = SOME ".", stdin = NONE,
                   timeout = Time.fromSeconds 1800, cap = 0, cpus = 1, memory = memory, pools = pools, exclusive = false,
-                  after = after, judge = failLines} : Run.command Test.tree
+                  after = after, judge = failLines} : Run.command Test.tree)
   fun job x = jobIn [] x
 
   (* a known hang is a test pending with its line, unless RUNE_HOST_HANGS=run *)

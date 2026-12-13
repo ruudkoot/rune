@@ -23,16 +23,22 @@ structure Cli :> CLI
 
 The runner's command line (docs/plans/unit-testing.md, D19):
 
-- `list [FILTER]`: the tests, with their tags, and nothing run;
-- `run [FILTER] [--level L] [-j N] [--mem MB] [--keep] [--failed]`: the
-  tests the filter selects (and the level, [`Levels.select`](../sig/LEVELS.md#val-select)), on `N` processors
-  (by default those of the machine less its load from outside, and at
-  least half of them) and `MB`
-  megabytes; `--failed` runs the tests that failed last time,
-  `--keep` keeps every test's directory, and `--accept` writes what the
-  tests printed into their golden files ([`Run.accept`](../sig/RUN.md#val-accept));
+- `list [FILTER] [--needs]`: the tests, with their tags, and nothing
+  run; `--needs` adds the targets each needs made and the capabilities
+  it requires;
+- `run [FILTER] [--level L] [-j N] [--mem MB] [--keep] [--failed] [--no-build] [--dry-run]`: the tests the filter selects (and the
+  level, [`Levels.select`](../sig/LEVELS.md#val-select)), on `N` processors (by default those of the
+  machine less its load from outside, and at least half of them) and
+  `MB` megabytes, after a make of the targets they need ([`Run.run`](../sig/RUN.md#val-run));
+  `--failed` runs the tests that failed last time, `--keep` keeps every
+  test's directory, `--accept` writes what the tests printed into their
+  golden files ([`Run.accept`](../sig/RUN.md#val-accept)), `--no-build` makes nothing and fails a
+  test whose target is missing or out of date, and `--dry-run` says
+  which targets the run would make (each up to date or not, by
+  [`Run.stale`](../sig/RUN.md#val-stale)) and which tests it would run, skip or fail for a
+  capability, and makes and runs nothing;
 - `explain PATH`: a test's command, directory and needs: its CPUs and
-  memory, pools, edges, capabilities and timeout;
+  memory, pools, edges, capabilities, targets and timeout;
 - `stats [RUN] [--tsv]`: what a run cost, per suite, per component and
   per tag, and its critical path ([`Costs.stats`](../sig/COSTS.md#val-stats)), then the flakiest
   tests in the history;
@@ -59,7 +65,10 @@ the level milestone's programs moves with a seed: `--seed N`, or else
 the number of commits HEAD has; a run's level, filter and seed are the
 first line of its events ([`Report.start`](../sig/REPORT.md#val-start)). A run of the level
 milestone, campaign or check fails a test of the tag check whose
-capability is missing, as `--strict` fails any; another run skips it. For flaky tests
+capability is missing, as `--strict` fails any; another run skips it.
+The make of a run is the one in `MAKE` (the Makefile passes its own),
+or `make`; a run that make started (`MAKELEVEL`) prints the command
+that runs it without make. For flaky tests
 (docs/plans/unit-testing.md, D17): `--repeat N` runs the selection N
 times, `--until-fail` until a run fails (at most N times, 100 by
 default), and `--under-load` keeps every processor busy beside it.
@@ -101,8 +110,9 @@ above. `--help` or `-h`, anywhere, prints the usage and runs nothing.
 signature CLI =
 sig
   val <a href="#val-main">main</a> : Run.command Test.tree -&gt; unit
-  val <a href="#val-mainwith">mainWith</a> : {<a href="#fld-mainwith.tests">tests</a> : Run.command Test.tree, <a href="#fld-mainwith.capabilities">capabilities</a> : Requirements.capability list, <a href="#fld-mainwith.quarantine">quarantine</a> : string,
-                  <a href="#fld-mainwith.components">components</a> : string, <a href="#fld-mainwith.levels">levels</a> : {file : string, rules : Levels.rules}} -&gt; unit
+  val <a href="#val-mainwith">mainWith</a> : {<a href="#fld-mainwith.tests">tests</a> : unit -&gt; Run.command Test.tree, <a href="#fld-mainwith.capabilities">capabilities</a> : Requirements.capability list, <a href="#fld-mainwith.quarantine">quarantine</a> : string,
+                  <a href="#fld-mainwith.components">components</a> : string, <a href="#fld-mainwith.levels">levels</a> : {file : string, rules : Levels.rules},
+                  <a href="#fld-mainwith.forced">forced</a> : string list, <a href="#fld-mainwith.listed">listed</a> : string list} -&gt; unit
 end
 </pre>
 
@@ -117,27 +127,34 @@ val main : Run.command Test.tree -> unit
 ### <a name="val-mainwith"></a>`mainWith`
 
 ```sml
-val mainWith : {tests : Run.command Test.tree, capabilities : Requirements.capability list, quarantine : string,
-                components : string, levels : {file : string, rules : Levels.rules}} -> unit
+val mainWith : {tests : unit -> Run.command Test.tree, capabilities : Requirements.capability list, quarantine : string,
+                components : string, levels : {file : string, rules : Levels.rules},
+                forced : string list, listed : string list} -> unit
 ```
 
-`mainWith {tests, capabilities, quarantine, components, levels}` is
-`main tests`, with what tests may require, the quarantine, the map of
-components and the levels.
+`mainWith {tests, capabilities, quarantine, components, levels, forced, listed}` is `main (tests ())`, with the tree's capabilities, files and
+make targets.
 
 `capabilities` are what tests may require ([`Requirements`](../str/Requirements.md)),
 `quarantine` the file of the quarantine's expectations, `components`
 the file of the map of components ([`Components`](../str/Components.md)), and `levels` the
 file of the levels and the inventory's rules ([`Levels`](../str/Levels.md)); a file ""
-for none.
+for none. `forced` are the phony targets of the tree's Makefile that
+make a rule run every time ([`Run.make`](../sig/RUN.md#type-make)). `listed` are targets whose
+files the inventory reads to know its tests, such as the examples
+that runedoc writes: a run that builds makes those its selected tests
+need first ([`Run.makeFirst`](../sig/RUN.md#val-makefirst)) and then reads the inventory, `tests ()`,
+again. [`list`](../../../basis/sig/LIST.md#type-list), `explain` and dry runs read it once, as it is.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-mainwith.tests"></a>`tests` | `Run.command Test.tree` |  |
+| <a name="fld-mainwith.tests"></a>`tests` | `unit -> Run.command Test.tree` |  |
 | <a name="fld-mainwith.capabilities"></a>`capabilities` | `Requirements.capability list` |  |
 | <a name="fld-mainwith.quarantine"></a>`quarantine` | `string` |  |
 | <a name="fld-mainwith.components"></a>`components` | `string` |  |
 | <a name="fld-mainwith.levels"></a>`levels` | `{file : string, rules : Levels.rules}` |  |
+| <a name="fld-mainwith.forced"></a>`forced` | `string list` |  |
+| <a name="fld-mainwith.listed"></a>`listed` | `string list` |  |
 
 ---
 

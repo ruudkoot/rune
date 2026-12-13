@@ -8,6 +8,9 @@ struct
       val tags = if nativeCalls andalso not (RuneForeign.available ())
                  then List.filter (fn tag => tag <> "check") tags else tags
       val execution =
+        Test.needs (["bin/" ^ program, "bin/rune", "bin/runevm", "bin/runevm-stack", "bin/runeopt"]
+                    @ (if String.isPrefix "windows" args orelse String.isPrefix "runtime windows" args
+                       then ["bin/runevm.exe", "bin/runevm32.exe", "bin/runevm-stack.exe", "bin/runevm-stack32.exe"] else []))
         (Test.it name {program = "/bin/sh", args = ["sh", "-c", "exec bin/" ^ program ^ " " ^ args],
         env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds 1800, cap = 0,
         cpus = 1, memory = 1000, pools = if program="rune-ffi-shim-check" andalso args="host mlkit" then ["matrix"] else [], exclusive = false, after = if args = "runtime asan" orelse (program="rune-ffi-shim-check" andalso args="asan") then ["native/prepare/asan"] else [], judge = Sh.failLines} : Run.command Test.tree)

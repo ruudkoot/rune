@@ -7,8 +7,10 @@
 # medians for nightly), and the run of 2026-12-12 scaled by 1/1.154 for the 1,321 tests the first lacks;
 # for the tests M7 split or made cheaper, its runs of 2026-12-12 scaled so too; for the tests the host suites'
 # move (D6) added or changed (runner/cli, lib/image/color-lib-parity, scm/r6rs/core, io and data and their
-# *_differential), its runs of 2026-12-12 scaled so too; 1 small test of check no run measured
-# (runner/levels) is in the base.
+# *_differential), its runs of 2026-12-12 scaled so too; for the tests M8 made of make steps (lsp/*,
+# compiler-state/*, isa/*, benchmarks/coverage, whose builds the runner's make does now), runner/dry-run-needs
+# and built/* (what make check-tools built that no other test runs), their runs of 2026-12-12 and 2026-12-13
+# scaled so too; 1 small test of check no run measured (runner/levels) is in the base.
 budget	11500.0
 threshold	4.0
 # suite NAME, its tests in the base and their CPU, its tests of the level nightly and their CPU
@@ -17,13 +19,16 @@ suite	basis-compile	452	690.0	485	860.7
 suite	basis-examples	66	79.8	66	79.8
 suite	benchmark-catalogue	17	35.8	17	35.8
 suite	benchmark-controller	4	1.3	5	9.8
+suite	benchmarks	1	0.4	1	0.4
 suite	bootstrap	0	0.0	3	167.8
 suite	budgets	48	35.2	55	219.8
+suite	built	5	0.1	5	0.1
 suite	cache-random	0	0.0	2	635.7
 suite	colour	2	4.8	2	4.8
 suite	compile	819	641.4	3273	1736.1
 suite	compiler	2	5.5	13	85.3
 suite	compiler-mutants	1	1.7	69	1065.1
+suite	compiler-state	10	1.9	10	1.9
 suite	cross	0	0.0	698	7142.9
 suite	dap	2	3.5	2	3.5
 suite	diagnostics	14	12.5	14	12.5
@@ -51,6 +56,7 @@ suite	hs-rhc-corpus	0	0.0	26	56.8
 suite	incremental	160	340.5	227	1856.9
 suite	intinf	5	5.8	9	50.9
 suite	ir	72	78.4	73	82.5
+suite	isa	1	0.1	2	0.1
 suite	jit	6	5.2	441	1135.8
 suite	kernel	1	3.8	4	18.2
 suite	lang	818	194.1	23145	5845.6
@@ -62,8 +68,9 @@ suite	lib	176	393.1	630	6943.5
 suite	lib-hosts	0	0.0	254	2954.0
 suite	limits	0	0.0	3	27.9
 suite	low-level	20	8.5	28	841.6
+suite	lsp	18	8.4	27	100.9
 suite	lsp-oracle	0	0.0	8	839.0
-suite	make	3	7.9	12	2731.7
+suite	make	1	2.7	7	2283.0
 suite	matrix	0	0.0	6267	7187.9
 suite	measurement	1	0.1	1	0.1
 suite	native	1887	308.4	1915	907.5
@@ -78,7 +85,7 @@ suite	register	15	31.5	441	1108.0
 suite	repl	1	2.0	5	193.2
 suite	repl-protocol	7	4.4	8	14.9
 suite	reproducible	2	3.3	14	202.1
-suite	runner	10	5.3	15	28.4
+suite	runner	10	5.3	16	38.1
 suite	scale	109	272.0	162	710.0
 suite	scenarios	109	85.2	199	686.4
 suite	scm	10	19.2	81	7318.2
@@ -1266,10 +1273,16 @@ slow	lsp-oracle/walk/mid-body	81.2
 slow	lsp-oracle/walk/mid-comment-start	110.7
 slow	lsp-oracle/walk/mid-datatype	119.7
 slow	lsp-oracle/walk/mid-syntax	130.7
+slow	lsp/compiler-analysis	5.7
+slow	lsp/compiler-analysis-jit	7.2
+slow	lsp/compiler-syntax	4.3
+slow	lsp/compiler-syntax-jit	4.9
+slow	lsp/project-replay	12.0
+slow	lsp/semantic	33.9
+slow	lsp/syntax	4.7
+slow	lsp/syntax-jit	7.4
+slow	lsp/worker-analysis	12.3
 slow	make/check-docs-generated	31.6
-slow	make/test-compiler-state	20.6
-slow	make/test-lsp-bench	11.5
-slow	make/test-lsp-protocol	411.5
 slow	make/test-lsp-scale	179.8
 slow	native/code/bootstrap	114.0
 slow	native/code/counts/rt.size_escape	11.5
@@ -1348,6 +1361,7 @@ slow	reproducible/whole-warm-j	14.7
 slow	runner/check-requirements	4.5
 slow	runner/cli	4.3
 slow	runner/components	5.4
+slow	runner/dry-run-needs	9.6
 slow	runner/matrix-controller-faults	5.9
 slow	scale/args/O0lint2	4.8
 slow	scale/args/lint2	5.2
@@ -1606,6 +1620,16 @@ fault	budgets/stack/runedoc-page	0.7	G21
 fault	budgets/stack/tak	0.5	G46
 fault	budgets/stack/word_bits	0.6	G46
 fault	compiler-mutants/prepare	1.7	G14,G27
+fault	compiler-state/audit	0.5	G09,G10,G15
+fault	compiler-state/duplicate	0.0	G09,G10,G15
+fault	compiler-state/duplicate-jit	0.0	G09,G10,G15
+fault	compiler-state/model	0.0	G09,G10,G15
+fault	compiler-state/model-jit	0.0	G09,G10,G15
+fault	compiler-state/store	0.0	G09,G10,G15
+fault	compiler-state/store-jit	0.1	G09,G10,G15
+fault	compiler-state/tests	0.1	G09,G10,G15
+fault	compiler-state/tests-jit	1.0	G09,G10,G15
+fault	compiler-state/witness	0.1	G09,G10,G15
 fault	compiler/lint-rules	6.0	G11,G37
 fault	compiler/mid-client	12.8	G37
 fault	compiler/pass-names	2.3	G37
@@ -2031,6 +2055,7 @@ fault	incremental/S80	3.2	G13
 fault	incremental/S82	3.6	G13
 fault	intinf/hardening/gmp-free	4.2	G04
 fault	intinf/hardening/runtime	9.0	G04
+fault	isa/rune	0.1	G08
 fault	lang/gc-low-pause-cycles/mod.dynamic.functor_none	0.0	G19
 fault	lang/gc-low-pause/mod.dynamic.functor_none	0.0	G19
 fault	lang/gc-throughput/mod.dynamic.functor_none	0.0	G19
@@ -2068,8 +2093,6 @@ fault	lib/terminal/probe	5.2	G04
 fault	lib/terminal/prompt	7.4	G04
 fault	low-level/compiler-api	133.7	G07
 fault	make/check-docs-generated	31.6	G02,G17,T02
-fault	make/check-isa	1.4	G08
-fault	make/test-compiler-state	20.6	G09,G10,G15
 fault	native/code/bootstrap	114.0	T03
 fault	native/code/debug/mod.dynamic.functor_export	0.2	G16
 fault	native/code/debug/mod.dynamic.functor_virtual	0.2	G16

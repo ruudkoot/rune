@@ -321,10 +321,10 @@ struct
   (* ---- the tree ---- *)
 
   fun job (name, cmd, timeout) =
-    Test.it name
+    Test.needs ("bin/runevm" :: List.filter (String.isPrefix "bin/") (String.tokens Char.isSpace cmd)) (Test.it name
       {program = "/bin/sh", args = ["sh", "-c", "exec " ^ cmd],
        env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds timeout, cap = 0, cpus = 1, memory = 500,
-       pools = [], exclusive = false, after = [], judge = failLines} : Run.command Test.tree
+       pools = [], exclusive = false, after = [], judge = failLines} : Run.command Test.tree)
 
   fun tagged tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
 
@@ -337,9 +337,11 @@ struct
             [tagged ["quick"] (job ("errors", "bin/rune-hs-syntax errors " ^ dir ^ "/errors", 300)),
              tagged ["quick"] (job ("expansions", "bin/rune-hs-syntax expansions tests/hs/roundtrip", 300)),
              tagged ["quick"] (job ("generated", "bin/rune-hs-syntax generate 1 2000 3 && bin/rune-hs-syntax generate 5000 500 4", 600)),
-             job ("mutants", "\"$RUNE_TEST_ROOT\"/bin/rune-test hs-syntax-mutants", 1800),
-             job ("budget", "\"$RUNE_TEST_ROOT\"/bin/rune-test hs-syntax-budget", 600)]),
-       Test.requires ["ghc"]
+             (* the mutants' drivers, which bin/rune builds; the budget's
+                and ghc's of bin/rune-hs-syntax (Test.needs) *)
+             Test.needs ["bin/rune"] (job ("mutants", "\"$RUNE_TEST_ROOT\"/bin/rune-test hs-syntax-mutants", 1800)),
+             Test.needs ["bin/rune-hs-syntax"] (job ("budget", "\"$RUNE_TEST_ROOT\"/bin/rune-test hs-syntax-budget", 600))]),
+       (Test.requires ["ghc"] o Test.needs ["bin/rune-hs-syntax"])
          (tagged (["nightly", "hs"] @ components) (job ("ghc", "\"$RUNE_TEST_ROOT\"/bin/rune-test hs-syntax-ghc", 7200)))]
 
   fun command args =

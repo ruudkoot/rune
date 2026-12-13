@@ -2468,11 +2468,11 @@ struct
     List.foldl (fn (tag, acc) => Test.tag tag acc) t tags
 
   fun job (path : string, args : string list, memory : int, timeout : int) : Run.command Test.tree =
-    Test.it path
+    Test.needs ["bin/rscheme", "bin/rune", "bin/runevm", "bin/runevm-stack", "bin/runeopt"] (Test.it path
       {program = "/bin/sh",
        args = ["sh", "-c", "exec \"$RUNE_TEST_ROOT\"/bin/rune-test " ^ String.concatWith " " (List.map S.quote args)],
        env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds (LargeInt.fromInt timeout), cap = 0, cpus = 1,
-       memory = memory, pools = [], exclusive = false, after = [], judge = S.failLines}
+       memory = memory, pools = [], exclusive = false, after = [], judge = S.failLines})
 
   (* The suites that compare with other Schemes are host suites: they need
      a system outside Rune, so they run nightly and at a campaign's close,

@@ -2404,12 +2404,42 @@ struct
     end
 
   (* ---- the tree *)
+  (* the targets of make that a subcommand runs (Test.needs): those its
+     arguments name, and those its code names *)
+  fun made args =
+    let
+      val named = List.filter (String.isPrefix "bin/") args
+      val code =
+        case args of
+          ["ir-one", src] => if String.isSuffix ".mid" src then ["bin/rune-stack", "bin/rune", "bin/runevm", "bin/runevm-stack"]
+                             else ["bin/rune-stack"]
+        | "doc-one" :: _ => ["bin/runedoc"]
+        | "doc-lib" :: _ => ["bin/runedoc"]
+        | ["doc-overview"] => ["bin/runedoc"]
+        | ["doc-figures-lifecycle"] => ["bin/runedoc"]
+        | ["lib-toy"] => ["bin/rune", "bin/runevm", "bin/runedoc"]
+        | "lib-examples" :: _ => ["bin/rune", "bin/runevm", "bin/runedoc"]
+        | "lib-examples-part" :: _ => ["bin/rune", "bin/runevm", "bin/runedoc"]
+        | ["lib-interop", _] => ["bin/rune", "bin/runevm", "bin/rune-protocol-check"]
+        | ["flexrec-repl", _] => ["bin/rune-repl"]
+        | ["overloading-repl", _, _, _] => ["bin/rune-repl"]
+        | ["equality", "stack"] => ["bin/rune-stack", "bin/runevm-stack"]
+        | ["tags", "stack"] => ["bin/rune-stack", "bin/runevm-stack"]
+        | ["tags", "native"] => ["bin/rune-stack", "bin/runevm-native"]
+        | ["compiler", _] => ["bin/runevm"]
+        | ["build-generators"] => []
+        | ["build-generators", _] => []
+        | _ => ["bin/rune", "bin/runevm"]
+    in
+      code @ List.filter (fn t => not (List.exists (fn c => c = t) code)) named
+    end
+
   fun job (path, args, after, memory, timeout) =
-    Test.it path
+    Test.needs (made args) (Test.it path
       {program = "/bin/sh",
        args = ["sh", "-c", "exec \"$RUNE_TEST_ROOT\"/bin/rune-test " ^ String.concatWith " " (List.map quote args)],
        env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds timeout, cap = 0, cpus = 1, memory = memory,
-       pools = [], exclusive = false, after = after, judge = failLines} : Run.command Test.tree
+       pools = [], exclusive = false, after = after, judge = failLines} : Run.command Test.tree)
 
   fun command args =
     case args of
@@ -2590,7 +2620,7 @@ struct
           (List.tabulate (n, fn i => let val k = Int.toString (i + 1) and m = Int.toString n
                                      in job (k ^ "of" ^ m, ["lib-examples-part", lib, "guarded", k, m] @ exampleLibraries lib, [], 300, 600) end))
   val replLibs = ["collections", "binary", "unicode", "encoding", "idna", "uri", "entities", "json", "yaml", "toml", "ini", "asn1", "sgml", "terminal", "digest", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "xquery", "xslt", "xproc", "compress", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "pdf", "calendar", "plot", "finance", "logic", "sqlite", "zmtp", "jupyter", "lsp", "rational", "realinf", "bdd", "simplex", "fd", "language/c", "language/haskell", "language/prolog", "language/scheme", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common"]
-  val native = case OS.Process.getEnv "NATIVE_HOST" of SOME v => v = "yes" | NONE => exists "bin/runevm-native"
+  val native = Lang.native
 
   (* the libraries' suites that compare with programs of other systems, which
      CI's check does not have: host suites (nightly, host:NAME, D6; the

@@ -1,6 +1,7 @@
 (* Repository test inventory over lib/test/runner. Standard ML owns cases,
    dependencies, limits and verdicts, including independent C fixture runs.
-   make check-tools builds every shared subject before scheduling begins.
+   Each test names the targets of make it needs (Test.needs), which the
+   runner makes before the first test that needs them starts.
 
    The remaining Make adapters generate/check documentation, audit benchmark
    coverage and verify ISA tables through their SML tools. Matrix MLKit jobs
@@ -69,12 +70,102 @@ struct
   fun alone (name, tags, components) = step (name, {cpus = 1, memory = 500, pools = [], after = []}, tags, components)
   fun some (name, tags, components) = step (name, {cpus = few, memory = 500, pools = [], after = []}, tags, components)
 
+  (* the programs the scale targets read, made by bin/rune-lsp-fixture.rbc *)
+  val scaleFixtures = ["build/lsp/scale/plan/fixture.json", "build/lsp/scale/f100k/fixture.json"]
+
+  (* a program of the tree that a make step ran, run by the runner itself
+     (testing-time M8): the shell's words, in the tree, with the targets
+     they need made, of the tier check with `tags` besides and of the
+     components `components` *)
+  fun program (name, script, needs, tags, components) =
+    List.foldl (fn (t, tree) => Test.tag t tree)
+      (Test.needs needs
+         (Test.it name
+            {program = "/bin/sh", args = ["sh", "-c", script], env = NONE, dir = SOME ".", stdin = NONE,
+             timeout = Time.fromSeconds 1800, cap = 0, cpus = 1, memory = 500, pools = [], exclusive = false, after = [],
+             judge = judge} : Run.command Test.tree))
+      ("check" :: tags @ List.map (fn c => "component:" ^ c) components)
+
+  (* a bytecode program of bin/ on bin/runevm, and on it again with every
+     function compiled (`-jit`) *)
+  fun onVM (name, rbc, args, tags, components) =
+    program (name, "exec bin/runevm bin/" ^ rbc ^ args, ["bin/runevm", "bin/" ^ rbc], tags, components)
+  fun bothVMs (name, rbc, tags, components) =
+    [onVM (name, rbc, "", tags, components),
+     program (name ^ "-jit", "exec bin/runevm --jit=all bin/" ^ rbc, ["bin/runevm", "bin/" ^ rbc], tags, components)]
+
+  (* what make test-lsp-protocol ran, each program a test: the tags are
+     make's targets, which run them now *)
+  val lspComponents = ["lsp"]
+  fun lspTags t = ["test-lsp-protocol", t]
+  val lsp =
+    Test.describe "lsp"
+      ([program ("protocol-check", "exec bin/rune-lsp-protocol --check", ["bin/rune-lsp-protocol"],
+                 lspTags "check-lsp-protocol", lspComponents),
+        onVM ("tests", "rune-lsp-tests.rbc", "", ["test-lsp-protocol"], lspComponents),
+        onVM ("wire", "rune-lsp-wire-tests.rbc", "", ["test-lsp-protocol"], lspComponents),
+        Test.needs ["bin/runelsp", "bin/runelsp.rbc"]
+          (onVM ("semantic", "rune-lsp-semantic-tests.rbc", " bin/runevm bin/runelsp.rbc", ["test-lsp-protocol"], lspComponents)),
+        program ("project-replay",
+                 "mkdir -p \"$RUNE_TEST_RUN\"/lsp && exec bin/runevm bin/rune-lsp-project-replay.rbc \"$RUNE_TEST_ROOT\"/bin/runevm "
+                 ^ "\"$RUNE_TEST_ROOT\"/bin/runelsp.rbc \"$RUNE_TEST_ROOT\" \"$RUNE_TEST_RUN\"/lsp/project-replay.json",
+                 ["bin/runevm", "bin/runelsp", "bin/runelsp.rbc", "bin/rune-lsp-project-replay.rbc"], lspTags "test-lsp-replay", lspComponents),
+        onVM ("seconds", "rune-lsp-seconds-tests.rbc", "", lspTags "test-lsp-seconds", lspComponents),
+        onVM ("worker-wire", "rune-lsp-worker-wire-tests.rbc", "", lspTags "test-lsp-worker", lspComponents),
+        Test.needs ["bin/rune-lsp-worker-echo.rbc"]
+          (Test.describe "" (List.map (fn (name, jit) =>
+             program (name, "exec bin/runevm " ^ jit ^ "bin/rune-lsp-worker-process-tests.rbc bin/runevm bin/rune-lsp-worker-echo.rbc",
+                      ["bin/runevm", "bin/rune-lsp-worker-process-tests.rbc"], lspTags "test-lsp-worker", lspComponents))
+             [("worker-process", ""), ("worker-process-jit", "--jit=all ")])),
+        Test.needs ["bin/rune-lsp-analysis-worker.rbc"]
+          (Test.describe "" [onVM ("worker-analysis", "rune-lsp-worker-analysis-tests.rbc", " bin/runevm bin/rune-lsp-analysis-worker.rbc",
+                                   lspTags "test-lsp-worker", lspComponents),
+                             onVM ("jobs", "rune-lsp-jobs-tests.rbc", " bin/runevm bin/rune-lsp-analysis-worker.rbc",
+                                   lspTags "test-lsp-worker", lspComponents)])]
+       @ bothVMs ("documents", "rune-lsp-documents-tests.rbc", lspTags "test-lsp-documents", lspComponents)
+       @ bothVMs ("workspace", "rune-lsp-workspace-tests.rbc", lspTags "test-lsp-workspace", lspComponents)
+       @ bothVMs ("controller", "rune-lsp-controller-tests.rbc", lspTags "test-lsp-workspace", lspComponents)
+       @ bothVMs ("compiler-syntax", "rune-compiler-syntax-tests.rbc", lspTags "test-lsp-syntax", lspComponents)
+       @ bothVMs ("syntax", "rune-lsp-syntax-tests.rbc", lspTags "test-lsp-syntax", lspComponents)
+       @ bothVMs ("compiler-analysis", "rune-compiler-analysis-tests.rbc", lspTags "test-lsp-analysis", lspComponents)
+       @ bothVMs ("service", "rune-lsp-service-tests.rbc", lspTags "test-lsp-service", lspComponents)
+       @ [program ("bench-self-test", "exec bin/rune-lsp-bench --self-test", ["bin/rune-lsp-bench", "bin/rune"], ["test-lsp-bench"], ["lsp"]),
+          onVM ("bench", "rune-lsp-bench-tests.rbc", "", ["test-lsp-bench"], ["lsp"])])
+
+  (* what make test-compiler-state ran *)
+  val stateComponents = ["compiler"]
+  val compilerState =
+    Test.describe "compiler-state"
+      ([program ("audit", "exec bin/rune-compiler-state-audit --self-test lib/compiler/*.sml lib/compiler/*/*.sml",
+                 ["bin/rune-compiler-state-audit"], ["test-compiler-state"], stateComponents)]
+       @ bothVMs ("model", "rune-compiler-state-model.rbc", ["test-compiler-state"], stateComponents)
+       @ bothVMs ("duplicate", "rune-compiler-state-duplicate.rbc", ["test-compiler-state"], stateComponents)
+       @ bothVMs ("tests", "rune-compiler-state-tests.rbc", ["test-compiler-state"], stateComponents)
+       @ [onVM ("witness", "rune-compiler-witness-tests.rbc", "", ["test-compiler-state"], stateComponents)]
+       @ bothVMs ("store", "rune-compiler-store-tests.rbc", ["test-compiler-state"], stateComponents))
+
+  (* what make check-isa ran: the tables of src/isa, by the tool as Rune
+     builds it and as MLton does *)
+  val isa =
+    Test.describe "isa"
+      [program ("rune", "bin/runevm-stack bin/runeisa.rbc --root . --check && exec bin/runevm-stack bin/runeisa.rbc --test",
+                ["bin/runevm-stack", "bin/runeisa.rbc"], ["check-isa"], ["isa"]),
+       Test.requires ["mlton"]
+         (program ("mlton", "bin/runeisa-mlton --root . --check && exec bin/runeisa-mlton --test", ["bin/runeisa-mlton"],
+                   ["check-isa"], ["isa"]))]
+
   val make =
-    Test.describe "make"
-      [some ("check-docs-generated", ["docs"], ["doc"]),
-       alone ("test-lsp-protocol", [], ["lsp"]),
-       alone ("test-compiler-state", [], ["compiler"]),
-       alone ("test-lsp-bench", [], ["lsp"]),
+    Test.describe ""
+     [lsp, compilerState, isa,
+      (* what make bench-coverage ran *)
+      Test.describe "benchmarks"
+        [program ("coverage", "exec bin/runevm build/bench-coverage.rbc --check", ["bin/runevm", "build/bench-coverage.rbc"],
+                  ["bench-coverage"], ["perf"])],
+     (* make's own steps, each with what its target needs made first, so
+        that two steps that run at once never make one file *)
+     Test.describe "make"
+      [Test.needs ["bin/rune", "bin/rune-stack", "bin/runedoc"]
+         (some ("check-docs-generated", ["docs"], ["doc"])),
        (* the oracle's focus and store runs (tests/lsp/README.md), each
           about 700 to 900 s of CPU: nightly, since what they answer is the
           walk's byte for byte (the testing-time roadmap's E6), and the walk
@@ -85,17 +176,35 @@ struct
                                               components = ["lsp"]}),
        (* the scale target (D28): what the load cannot move in make check,
           its times in the tag measure *)
-       step ("test-lsp-scale", {cpus = 1, memory = 4000, pools = [], after = []}, [],
-             ["lsp"]),
-       timing ("test-lsp-scale-times", 3600, 4000, ["lsp"]),
-       target ("test-lsp-scale-oracle", 7200, {cpus = 1, memory = 6000, pools = [], after = [], tags = ["nightly"],
-                                               components = ["lsp"]}),
-       Test.requires ["oracle-corpora"]
+       Test.needs (scaleFixtures @ ["bin/rune", "bin/rune-lsp-plan-bench.rbc", "bin/rune-lsp-oracle.rbc"])
+         (step ("test-lsp-scale", {cpus = 1, memory = 4000, pools = [], after = []}, [], ["lsp"])),
+       Test.needs (scaleFixtures @ ["bin/rune", "bin/runelsp", "bin/runelsp.rbc", "bin/rune-lsp-replay.rbc", "bin/rune-lsp-plan-bench.rbc",
+                                    "bin/rune-lsp-oracle.rbc"])
+         (timing ("test-lsp-scale-times", 3600, 4000, ["lsp"])),
+       Test.needs ["build/lsp/scale/f100k/fixture.json", "bin/rune", "bin/rune-lsp-oracle.rbc"]
+         (target ("test-lsp-scale-oracle", 7200, {cpus = 1, memory = 6000, pools = [], after = [], tags = ["nightly"],
+                                                  components = ["lsp"]})),
+       (Test.requires ["oracle-corpora"] o Test.needs ["bin/rune", "bin/runevm", "bin/rune-lsp-oracle.rbc"])
          (target ("test-lsp-oracle-corpora", 21600, {cpus = 1, memory = 16000, pools = [], after = [], tags = ["nightly"],
                                                      components = ["lsp"]})),
-       alone ("bench-coverage", [], ["perf"]),
-       alone ("check-isa", [], ["isa"]),
-       alone ("check-codecs", [], ["compiler"])]
+       Test.needs ["bin/rune-codecs", "bin/rune", "bin/runevm"]
+         (alone ("check-codecs", [], ["compiler"]))]]
+
+  (* what make check-tools built that no other test runs, each a test that
+     it builds (the runner's make makes it first; testing-time M8): the
+     builder compiled by Rune, the server's contexts tool, the VMs of the JIT
+     and of its optimiser, and the benchmarks' counter *)
+  val built =
+    Test.describe "built"
+      (List.map (fn (target, component) =>
+                   Test.tag "check" (Test.tag ("component:" ^ component)
+                     (Test.needs [target]
+                        (Test.it (OS.Path.file target)
+                           {program = "/bin/sh", args = ["sh", "-c", "test -e " ^ target], env = NONE, dir = SOME ".",
+                            stdin = NONE, timeout = Time.fromSeconds 60, cap = 0, cpus = 1, memory = 100, pools = [],
+                            exclusive = false, after = [], judge = judge} : Run.command Test.tree))))
+         [("bin/rune-build.rbc", "build"), ("bin/rune-lsp-contexts.rbc", "lsp"), ("bin/runevm-jit", "runtime/jit"),
+          ("bin/runevm-opt", "runtime/jit"), ("build/bench-counts.rbc", "perf")])
 
   (* The oracle's walk on the compiler's own build (make
      test-lsp-oracle-walk, tests/lsp/README.md) in parts that run at once,
@@ -139,7 +248,7 @@ struct
        exclusive = false, after = [], judge = oracleJudge} : Run.command Test.tree
   val lspOracle =
     Test.tag "check"
-      (Components.tag ["lsp"]
+      ((Components.tag ["lsp"] o Test.needs ["bin/runevm", "bin/rune-lsp-oracle.rbc"])
         (Test.describe "lsp-oracle"
            [Test.describe "walk" (ListPair.map walkPart (walkParts, List.map SOME (List.tl walkParts) @ [NONE]))]))
 
@@ -170,9 +279,10 @@ struct
         of its own binary, which hangs where the kernel cannot start it *)
      {name = "qemu", probe = "{ command -v qemu-ppc64 || command -v qemu-ppc64-static; } && [ -e /proc/sys/fs/binfmt_misc/qemu-ppc64 ] && [ -e /proc/sys/fs/binfmt_misc/qemu-aarch64 ]",
       hint = "install qemu-user (apt, dnf: qemu-user) and register it: sudo sh -c 'cat /usr/lib/binfmt.d/qemu-ppc64.conf > /proc/sys/fs/binfmt_misc/register' (and qemu-aarch64.conf)"},
-     {name = "windows", probe = "bin/rune-windows directory && command -v x86_64-w64-mingw32-gcc",
+     {name = "windows", probe = "bin/rune-test windows-directory && command -v x86_64-w64-mingw32-gcc",
       hint = "Windows under WSL with interop (RUNE_WINDOWS_DIR names a directory there) and mingw-w64 (apt: gcc-mingw-w64-x86-64 gcc-mingw-w64-i686)"}]
-    @ List.map (fn h => {name = h, probe = "test -x bin/rune-" ^ h, hint = "run: make hosts, then make " ^ h}) Lang.hosts
+    (* a host, whose build of Rune a test needs (Test.needs bin/rune-HOST) *)
+    @ List.map (fn h => {name = h, probe = "test -x " ^ Sh.quote (#program (Hosts.get h)), hint = "run: make hosts"}) Lang.hosts
     @ [{name = "oracle-corpora", probe = "test -r \"$RUNE_ORACLE_HOL4\" && test -r \"$RUNE_ORACLE_MLTON\"",
         hint = "set RUNE_ORACLE_HOL4 and RUNE_ORACLE_MLTON to the build files of tests/lsp/README.md, Keeping what is computed"}]
     @ [{name="jupyter-client",probe="python3 -c 'import jupyter_client, zmq'",
@@ -252,6 +362,23 @@ struct
 
   val matrixFaults = Test.tag "check" (Test.tag "quick" (Components.tag ["basis", "hosts"]
       (Test.requires ["grep-pcre"] (Test.describe "runner" [LibHosts.job ("matrix-controller-faults", ["matrix-controller-faults"], [], 300)]))))
+  (* a filtered run makes what its tests need and no more (testing-time's
+     M8): what a dry run of heap/* and of one program of tests/lang on the
+     VM of gcbits would make *)
+  val dryRunNeeds =
+    Test.tag "check" (Components.tag ["runner"] (Test.describe "runner"
+      [Test.it "dry-run-needs"
+        {program = "/bin/sh",
+         args = ["sh", "-c",
+                 "t=\"$RUNE_TEST_ROOT\"/bin/rune-test; cd \"$RUNE_TEST_ROOT\" || exit 1\n"
+                 ^ "made () { sed -n 's/^make \\([^ ]*\\)  (.*/\\1/p' | tr '\\n' ' '; }\n"
+                 ^ "h=$(\"$t\" run --dry-run 'heap/*' | made) || exit 1\n"
+                 ^ "case \" $h\" in *' bin/rune-heap-check '*) ;; *) echo \"FAIL heap/* would not make bin/rune-heap-check: $h\";; esac\n"
+                 ^ "case \" $h\" in *' bin/rhc '*) echo \"FAIL heap/* would make bin/rhc: $h\";; esac\n"
+                 ^ "g=$(\"$t\" run --dry-run 'lang/register-gcbits/basis.array_ops' | made) || exit 1\n"
+                 ^ "test \"$g\" = 'bin/rune bin/runevm-gcbits ' || echo \"FAIL lang/register-gcbits/basis.array_ops would make $g\"\n"],
+         env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds 300, cap = 0, cpus = 1, memory = 300,
+         pools = [], exclusive = false, after = [], judge = Sh.failLines} : Run.command Test.tree]))
   val checkRequirements = List.foldl (fn (tag, tree) => Test.tag tag tree)
     (Test.describe "runner" [LibHosts.job ("check-requirements", ["check-requirements"], [], 300)])
     ["check", "quick", "component:build"]
@@ -299,7 +426,7 @@ struct
   (* built when asked, not when the runner starts: a command of a job
      (bin/rune-test hs-roundtrip-one ...) needs none of it *)
   fun tests () =
-    Test.describe "" [make, lspOracle, expected, Lang.tests (), Components.tag ["basis"] Basis.tree, Laws.tree, LibHosts.tree, HostChecks.tree, BuildChecks.tree, Migration.tree, Components.tag ["opt-native"] Native.tree, Heap.tree, HostLaws.tree (), matrixFaults, checkRequirements, cliCheck, componentsCheck, levelsCheck, DocChecks.tree, Mutants.tree (), Matrix.tree (), Matrix.faults, Components.tag ["perf"] (Benchmarks.tree ()), Components.tag ["build"] (ScenarioJobs.tree ()), Components.tag ["basis"] IntInfJobs.tree, Components.tag ["perf"] MeasurementJobs.tree, Components.tag ["basis"] GMPJobs.tree, WindowsJobs.tree (), WindowsJobs.faults, Oracles.tree, Tools.tree, PlChecks.tree (), ScmChecks.tree (), HsCore.tree (), TerminalJobs.tree, Protocols.tree, Components.tag ["runtime"] Portability.tree, Components.tag ["ffi"] ForeignModelJobs.tree, Components.tag ["ffi"] FfiJobs.tree, Components.tag ["runner"] Canary.tests, CompilerMutants.tree (), HsLang.tree (), HsRoundTrip.tree (), HsConformance.tree (), HsSyntax.tree (), HsNames.tree (), HsMutants.tree (), HsMeta.tree (), HsGen.tree (), HsReduce.tree (), HsInterpVm.tree (), HsOracles.tree (), HsLibrary.tree (), HsPerf.tree (), HsLintJobs.tree (), HsRhcCorpus.tree (), HsLazyPorts.tree (), HsCorpusRun.tree (), HsUnits.tree (), Thunks.tree, HsSnapshotJobs.tree (), HsIfaceJobs.tree (), HsDesugarJobs.tree (), HsSimplifyJobs.tree (), HsSimplifyFigures.tree (), Scale.tree ()]
+    Test.describe "" [make, built, lspOracle, expected, Lang.tests (), Components.tag ["basis"] (Basis.tree ()), Laws.tree (), LibHosts.tree, HostChecks.tree, BuildChecks.tree, Migration.tree, Components.tag ["opt-native"] Native.tree, Heap.tree, HostLaws.tree (), matrixFaults, checkRequirements, dryRunNeeds, cliCheck, componentsCheck, levelsCheck, DocChecks.tree, Mutants.tree (), Matrix.tree (), Matrix.faults, Components.tag ["perf"] (Benchmarks.tree ()), Components.tag ["build"] (ScenarioJobs.tree ()), Components.tag ["basis"] IntInfJobs.tree, Components.tag ["perf"] MeasurementJobs.tree, Components.tag ["basis"] GMPJobs.tree, WindowsJobs.tree (), WindowsJobs.faults, Oracles.tree, Tools.tree, PlChecks.tree (), ScmChecks.tree (), HsCore.tree (), TerminalJobs.tree, Protocols.tree, Components.tag ["runtime"] Portability.tree, Components.tag ["ffi"] ForeignModelJobs.tree, Components.tag ["ffi"] FfiJobs.tree, Components.tag ["runner"] Canary.tests, CompilerMutants.tree (), HsLang.tree (), HsRoundTrip.tree (), HsConformance.tree (), HsSyntax.tree (), HsNames.tree (), HsMutants.tree (), HsMeta.tree (), HsGen.tree (), HsReduce.tree (), HsInterpVm.tree (), HsOracles.tree (), HsLibrary.tree (), HsPerf.tree (), HsLintJobs.tree (), HsRhcCorpus.tree (), HsLazyPorts.tree (), HsCorpusRun.tree (), HsUnits.tree (), Thunks.tree, HsSnapshotJobs.tree (), HsIfaceJobs.tree (), HsDesugarJobs.tree (), HsSimplifyJobs.tree (), HsSimplifyFigures.tree (), Scale.tree ()]
 
   fun requirements () =
     let val rows = Test.leaves (tests ())
@@ -417,6 +544,7 @@ val () =
       case HsSnapshotJobs.command args of SOME action => action () | NONE =>
       case HsIfaceJobs.command args of SOME action => action () | NONE =>
       case WindowsJobs.command args of SOME action => action () | NONE =>
+      case TerminalJobs.command args of SOME action => action () | NONE =>
       case Benchmarks.command args of SOME action => action () | NONE =>
       case ScenarioJobs.command args of SOME action => action () | NONE =>
       case HostLaws.command args of
@@ -465,7 +593,11 @@ val () =
                     | NONE =>
                   case Portability.command args of
                     SOME f => f ()
-                  | NONE => Cli.mainWith {tests = Inventory.tests (), capabilities = Inventory.capabilities,
+                  | NONE => Cli.mainWith {tests = Inventory.tests, capabilities = Inventory.capabilities,
                                             quarantine = "tests/runner/quarantine.txt",
                                             components = "tests/runner/components.tsv",
-                                            levels = {file = "tests/runner/levels.tsv", rules = Inventory.levelRules}}
+                                            levels = {file = "tests/runner/levels.tsv", rules = Inventory.levelRules},
+                                            (* the Makefile's targets that run a rule every time *)
+                                            forced = ["FORCE", "gmp-force", "foreign-select"],
+                                            (* what the inventory reads to know its tests *)
+                                            listed = ["build/basis-examples/.done", "build/laws/.done"]}

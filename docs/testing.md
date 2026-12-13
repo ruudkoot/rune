@@ -58,16 +58,19 @@ virtual-memory reservation prevents startup under the smaller bound.
 
 ## Running the tests
 
-`make check` is `make check-tools`, which builds every tool a test needs,
-and then `bin/rune-test run --level milestone`; `make check-campaign` runs
-the level campaign the same way (*Levels*, below). Every other target that
-runs a tier (`make quick`, `make test-stress`, `make test-windows`, ...) names as
-its prerequisites what that tier's tests run -- the runner's tools, the
-VMs, the builds of other machines -- so that it runs alone in a tree where
-nothing else was built: a tool it does not build makes a test fail with
-`not found` (exit 127 from a shell, 126 from a tool of the runner) where
-`make check` passes, or skips one whose capability's probe runs it
-(`bin/rune-windows directory`). `bin/rune-test` is the runner
+`make check` is `make` and then `bin/rune-test run --level milestone`;
+`make check-campaign` runs the level campaign the same way (*Levels*,
+below). The runner makes what each test needs before the test starts
+(*What a test needs made*, below), so that no target builds the tools
+first. The other targets that run a tier (`make quick`, `make test-stress`,
+`make test-windows`, ...) run the runner the same way, and the `make
+test-*` targets that ran a tier or a step of their own are aliases for one
+release that say the `bin/rune-test` command they run. `make check-tools`
+is one too: it still builds everything the tests of `make check` need, in
+one make, for a tree that is to be tested without the runner's makes
+(CI's jobs, which build at `-j` of their own before they test at `-j 2`).
+`make` alone does not build the runner: run `make bin/rune-test` before
+`bin/rune-test` by hand. `bin/rune-test` is the runner
 (`lib/test/runner`, [lib/test/runner](lib/test/runner/README.md)),
 compiled by `bin/rune` from its inventory, `tests/runner/*.sml`, and run on
 `bin/runevm`. Its tests are trees of commands: each runs as a process in a
@@ -133,11 +136,14 @@ The Basis and the compiler library of `lib/cache` are compiled with
 `--lint` (`make basis-cache`).
 
 * `bin/rune-test list [FILTER]` lists the tests (`make/*`,
-  `tag:check & !runner/*`), and `explain FILTER` shows each one's command,
-  directory, CPUs and memory, pools, edges, the capabilities it requires and
-  its timeout;
+  `tag:check & !runner/*`), with `--needs` what each needs made and
+  requires, and `explain FILTER` shows each one's command, directory, CPUs
+  and memory, pools, edges, the capabilities it requires, the targets it
+  needs made and its timeout;
 * `bin/rune-test run [FILTER] [--level L]` runs them; `--failed` runs those
   that failed last time and `--keep` keeps the directory of every test;
+  `--no-build` makes nothing, and `--dry-run` makes and runs nothing but
+  says what the run would make and run;
 * `bin/rune-test stats [RUN]` says what a run cost, per suite, per
   component and per tag, and its critical path, and `bin/rune-test slow
   [RUN]` which of its tests break the limits on a test's CPU (*What a run
@@ -186,6 +192,52 @@ saved when a test fails too; the workflows run at `-j 2`, said rather than
 left to the runner, which would take the processors less the load it finds,
 and `check.yml` keeps every run's `events.jsonl` and `summary.md` for 14
 days, failed or not.
+
+### What a test needs made
+
+A test names the targets of the Makefile it needs made (`Test.needs`,
+beside `Test.requires`; a group's add up as its tags do): the programs its
+command runs and those they run in turn, `bin/rune-heap-check` and the VMs
+of `heap/*`, `bin/rhc` of rhc's tests, a host's build `bin/rune-mlton` of
+the tests that require `mlton`, `build/basis-examples/.done` of the Basis
+Library's examples. A test that only needs what `make` builds names that
+too, so that a run in a tree of an older build makes it again. Before the
+first test starts, the run asks make which of the targets of the tests it
+will run (those whose capabilities the machine has) are missing or out of
+date (`make -n --debug=b`, each of the Makefile's forcing phony targets
+`FORCE`, `gmp-force` and `foreign-select` taken as old, so that a target is
+stale when it is older than what it is made from), and makes them in one
+make, `-k` and on the run's processors: `MAKE`, which make sets for the
+targets that start the runner, else `make` (`rune-test: making N targets
+...`, its output in the run's `make.log`). Makes are one at a time in a tree,
+among runs too (a lock on `build/rune-test-make.lock`). A target that make
+could not make turns the tests that need it into errors, each with the
+command that makes it (`make TARGET`) and the end of make's output; the
+other tests run. A filtered run makes only what its tests need:
+`bin/rune-test run 'heap/*'` makes `bin/rune-heap-check` and the VMs its
+tests run, not rhc (the test `runner/dry-run-needs`). What `make
+check-tools` built that no other test runs is a test of its own that it
+builds, `built/NAME` (the builder compiled by Rune, the server's contexts
+tool, the VMs `runevm-jit` and `runevm-opt`, the benchmarks' counter).
+Ctrl-C during the make ends the run.
+
+With `--no-build` the run makes nothing: a target that is missing or out
+of date is an error of the tests that need it, which prints `make TARGET`.
+`--dry-run` makes and runs nothing and prints, for the run the same words
+would start, each target needed (`make T  (up to date)` or `(missing or
+out of date)`), and each test, with the targets it needs, or why it would
+be skipped or an error. A make the runner starts can not see its own
+progress, and `bin/rune-test` started by make says so (`rune-test: make
+runs bin/rune-test ...`), the line to run it again without make.
+
+Some tests are known only once a target is made: the Basis Library's
+examples (`basis-examples/NAME`) are the programs that runedoc writes into
+`build/basis-examples`, and its laws (`laws-compile/NAME`, `laws/NAME@S`)
+those of `build/laws`. Until they are made, a test in their place
+(`basis-examples/@made`, `laws/@made`) needs them; a run that builds makes
+those first (`Run.makeFirst`; its output in `build/rune-test-first.log`)
+and reads the inventory again, and `list`, `explain` and a dry run show
+the placeholders.
 
 ### Levels
 
@@ -245,9 +297,9 @@ suite, the compiler a comparison needs), whose CPU the budget pays too.
 
 The base's threshold is 4 s, not the roadmap's 10 s: under 10 s the base
 alone was 12,164 s of CPU on 2026-12-12, over the budget, once the suites
-of `lib` and `scale` had joined it. Under 4 s it is 7,999 s, and the
-budget leaves, after the tests named, E3's 14 programs and a window of 34
-of the 411 others (11,282 s in all). Its file,
+of `lib` and `scale` had joined it. Under 4 s it is 8,006 s, and the
+budget leaves, after the tests named, E3's 14 programs and a window of 35
+of the 411 others (11,261 s in all). Its file,
 `tests/runner/levels.tsv`, holds the budget and threshold, the small tests
 that take the threshold or more (`slow`), the tests named (`fault`, `catch`,
 `pair`, with why), the programs (`order`, `rotate`), and the CPU of record
@@ -541,7 +593,12 @@ A test names the capabilities it needs of the machine (`Test.requires`):
 `pty`, `python3`, `cc`, `qemu`, `windows`, and each host
 (`mlton`, `smlnj-legacy`, `smlnj32`, `smlnj-dev`, `polyml`, `mlkit`), each
 a probe and an install hint in `tests/runner/main.sml`, the hints
-`scripts/doctor.sh` gives. `bin/rune-test doctor [FILTER]` probes what the
+`scripts/doctor.sh` gives. A probe asks the machine, not what make builds,
+since the probes run before the run's make: a host is its compiler (the
+host's build of Rune, `bin/rune-mlton`, is a target the test needs made),
+`pty` a PTY the runner's VM opens (`bin/rune-test pty-probe`), and
+`windows` the Windows directory the runner finds (`bin/rune-test
+windows-directory`). `bin/rune-test doctor [FILTER]` probes what the
 selected tests need and says how to get what is missing. A run skips a test
 whose capability is missing, with its hint; a run of the level milestone,
 campaign or check fails a test of the tag `check` instead (and
@@ -662,7 +719,7 @@ the shims, which the run builds). The family is `tests/runner/hssource.sml`, `hs
   with the outcome first in its reason (`hugs | conformance98/layout/do::conformance | HOST-BUG | reject: R56:
   ...`); `@stale` fails a line that explains no failure of a job that ran. A disagreement on a conformance test
   cites its reading of the Report (`tests/hs/readings.md` from R55). `hs-oracles/rhc/conformance` and its
-  `@stale`, needing `rhc` and `hs-corpus`, judge rhc on the same 82 the same way (a module but Main checked with
+  `@stale`, needing `bin/rhc` made and requiring `hs-corpus`, judge rhc on the same 82 the same way (a module but Main checked with
   `--typecheck-only`, a program compiled and run on the register VM), its lines of way `rhc` (G2's line
   "conformance98 green, or each failure a recorded reading").
 - `hs-corpus/data`, `source` and `faults`, in `check`: the data is whole and agrees with itself and with
@@ -675,7 +732,7 @@ run's directory.
 
 rhc goes through the same corpus (`tests/runner/hsrhccorpus.sml`, `hslazyports.sml`), in the tier `nightly`:
 
-- `hs-rhc-corpus/m13-SET` and `rest-SET`, needing `rhc` and `hs-corpus`: each program of
+- `hs-rhc-corpus/m13-SET` and `rest-SET`, needing `bin/rhc` made and requiring `hs-corpus`: each program of
   `tests/hs/corpus/accept.tsv`, prepared in the variants the oracles judge it in and last under D35's
   `--dotted-names`, through `bin/rhc --typecheck-only`, which stops after names and fixity until M13 lands and then
   checks types.
@@ -685,7 +742,7 @@ rhc goes through the same corpus (`tests/runner/hsrhccorpus.sml`, `hslazyports.s
   (`rhc | ghc/should_compile/x::check | RUNE-DEV | reject: ...`); what rhc says of a program the judges do not
   both accept is kept in the job's results and judged by nothing. `@stale` fails a line that explains no
   refusal of a job that ran.
-- `hs-lazy-ports/PORT`, needing `rhc` and `rhc-compiles` (which compiles and runs hello, so held until rhc
+- `hs-lazy-ports/PORT`, needing `bin/rhc` made and requiring `rhc-compiles` (which compiles and runs hello, so held until rhc
   compiles): the Haskell beside each `-lazy` port of `examples/benchmarks` that `tests/hs/lazy-ports.tsv` marks
   `ready` (GHC prints nofib's fixture in fast mode, and its imports reach the Report), prepared as the corpus is
   (or in the variant the manifest records, sphere-lazy's `harness`, its hash over `Integer` as the compat layer's,
@@ -831,8 +888,8 @@ directory (`hs/units/*`, `hs/hslint/faults`'s units), or unsets
   `hs/errors/register/NAME`; `hs/lang/WAY/NAME` in the three ways of the
   roadmap's D56, `test` (`bin/runevm-stack`), `register` (`bin/runevm`) and
   `register-opt` (tier 2); `hs/lang/typecheck/NAME`,
-  `hs/errors/typecheck/NAME` and `hs/accept/NAME`. They need the capability
-  `rhc` (`bin/rhc`); where there is no program there is no job. With
+  `hs/errors/typecheck/NAME` and `hs/accept/NAME`. They need `bin/rhc`
+  made (`Test.needs`); where there is no program there is no job. With
   `--accept`, the way `register` writes `.expected`. A compile writes
   `NAME/prog.rbc` in the run's directory (`Lang.suite`'s `binary`), so that
   `getProgName`, the bytecode file's base name (the lead's ruling 33), is

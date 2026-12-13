@@ -231,7 +231,7 @@ struct
     in
       Test.describe "hs/snapshot"
         [tagged (["hs"] @ components)
-           (Test.requires ["rhc"]
+           (Test.needs ["bin/rhc"]
               (Test.describe ""
                  (Test.tag "check" (job ("layer", cmd ^ "hs-snapshot-layer", 300))
                   :: List.concat (List.map shardJobs kinds))))]

@@ -519,9 +519,12 @@ struct
       [tagged (["check", "hs", "quick"] @ components)
          (Test.describe ""
             [job ("overlay", "hs-library-overlay"), job ("pristine", "hs-library-pristine"),
-             job ("report", "hs-library-report"), job ("compile", "hs-library-compile"),
-             job ("exitzero", "hs-library-exitzero"), job ("devicefull", "hs-library-devicefull"),
-             job ("bottomwrite", "hs-library-bottomwrite")])]
+             (* rhc's, run on the register VM (Test.needs) *)
+             Test.needs ["bin/rhc", "bin/runevm"]
+               (Test.describe ""
+                  [job ("report", "hs-library-report"), job ("compile", "hs-library-compile"),
+                   job ("exitzero", "hs-library-exitzero"), job ("devicefull", "hs-library-devicefull"),
+                   job ("bottomwrite", "hs-library-bottomwrite")])])]
 
   fun command args =
     case args of

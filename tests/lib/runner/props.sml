@@ -315,7 +315,8 @@ struct
             (Test.leaves (Test.it "retention/probe" (Run.shell ("exit 0",1))))
           val ok = Run.run {tests=tests,root=OS.FileSys.getDir (),out=out,
             history=join "history",cpus=1,memory=100,keep=false,
-            reader=Report.Log,capabilities=[],strict=fn _ => true,quarantine=[],about=[]}
+            reader=Report.Log,capabilities=[],strict=fn _ => true,quarantine=[],about=[],
+            make={command="make",forced=[],build=false}}
         in
           Expect.that ("run completed",ok);
           Expect.that ("active output survives",OS.FileSys.access (OS.Path.concat (active,"sentinel"),[]));
@@ -368,7 +369,8 @@ struct
             (Test.leaves (Test.it "pruning/probe" (Run.shell ("exit 0",1))))
           val ok = Run.run {tests=tests,root=here,out=out,
             history=join "history",cpus=1,memory=100,keep=false,
-            reader=Report.Log,capabilities=[],strict=fn _ => true,quarantine=[],about=[]}
+            reader=Report.Log,capabilities=[],strict=fn _ => true,quarantine=[],about=[],
+            make={command="make",forced=[],build=false}}
         in
           Expect.that ("run completed",ok);
           Expect.that ("the read-only run is removed",not (OS.FileSys.access (readOnly,[])));

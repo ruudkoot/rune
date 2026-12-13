@@ -274,7 +274,8 @@ struct
                                   in
                                     (i + 1, {path = path, leaf = leaf,
                                              meta = {tags = tags, timeout = #timeout meta, requires = #requires meta,
-                                                     cpus = #cpus meta, memory = #memory meta, pending = #pending meta}}
+                                                     needs = #needs meta, cpus = #cpus meta, memory = #memory meta,
+                                                     pending = #pending meta}}
                                             :: acc)
                                   end)
                                (0, []) tests))
