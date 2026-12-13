@@ -97,6 +97,45 @@ struct
         #label t = "ffi.model.policy"
         andalso #libraries t = ["unit", "collections", "unicode", "pretty", "regex", "json", "language/c", "ffi/model"]
         andalso #source t = "tests/lib/ffi/model/policy.sml") LibHosts.tests)
+      (* The hosts have no library.build: a host's source list names each
+         library after those its library.build requires or is written on.
+         lib/json came to require collections, unicode, pretty and regex,
+         and the lists of the FFI model's shims and -no_ri controls named
+         none of them: eleven host tests failed in the nightly (run
+         49044353196) on "Undefined structure: CharBuf" *)
+      fun uncomment s =
+        let fun go (#"(" :: #"*" :: r, d, acc) = go (r, d + 1, acc)
+              | go (#"*" :: #")" :: r, d, acc) = if d > 0 then go (r, d - 1, acc) else go (r, d, #")" :: #"*" :: acc)
+              | go (c :: r, d, acc) = go (r, d, if d > 0 then acc else c :: acc)
+              | go ([], _, acc) = String.implode (rev acc)
+        in go (String.explode s, 0, []) end
+      fun dependencies library =
+        let val file = "lib/" ^ library ^ "/library.build"
+            fun names ("end" :: rest) = scan rest
+              | names (n :: rest) = n :: names rest
+              | names [] = []
+            and scan (w :: rest) = if w = "requires" orelse w = "libraries" then names rest else scan rest
+              | scan [] = []
+        in if OS.FileSys.access (file, []) then scan (String.tokens Char.isSpace (uncomment (read file))) else [] end
+      (* LibHosts.files: unit and property stand for the test libraries *)
+      fun named "unit" = ["random", "test/property", "test/unit"]
+        | named "property" = ["random", "test/property", "test/property/basis"]
+        | named library = [library]
+      fun misordered libraries =
+        let fun go (_, []) = []
+              | go (seen, l :: rest) =
+                  List.mapPartial (fn d => if List.exists (fn s => s = d) seen then NONE
+                                           else SOME ("names " ^ l ^ " but not before it " ^ d ^ ", which lib/" ^ l
+                                                      ^ "/library.build requires"))
+                    (dependencies l)
+                  @ go (seen @ named l, rest)
+        in go ([], libraries) end
+      fun ordered (what, libraries) = List.app (fn m => say ("FAIL host-adapter: " ^ what ^ " " ^ m ^ "\n")) (misordered libraries)
+      val () = check ("the FFI model's requirements read", dependencies "json" = ["collections", "unicode", "pretty", "regex"]
+                      andalso dependencies "ffi/model" = ["collections", "json", "language/c"])
+      val () = check ("the shims' former list refused", not (null (misordered ["unicode", "json", "language/c", "ffi/model"])))
+      val () = ordered ("Hosts.ffiModel", Hosts.ffiModel)
+      val () = List.app (fn t : LibHosts.test => ordered ("lib-hosts " ^ #label t, #libraries t)) LibHosts.tests
       val () = check ("C analysis host coverage", List.exists (fn t : LibHosts.test =>
         #label t = "language.c.analysis" andalso #source t = "tests/lib/language/c/analysis.sml") LibHosts.tests)
       val () = check ("target profile host coverage", List.exists (fn t : LibHosts.test =>

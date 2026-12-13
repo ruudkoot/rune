@@ -47,7 +47,12 @@ and `MLKIT` overrides, with `MLKIT_LIB` for its Basis. The doctor probes
 these executables separately from Rune's host builds. A program has 600
 seconds per build or run (`LIB_HOST_TIMEOUT`), 2 GiB per child and 64 MiB per output file; the
 scheduler budgets 2 GiB per job. Build directories are private, while
-programs run in the repository root to read their fixtures. The same
+programs run in the repository root to read their fixtures. The hosts
+have no build file: a program's list of libraries names each after the
+libraries its `library.build` requires or is written on, and
+`runner/host-adapter` (in `check` and `quick`) fails a list that does
+not; the FFI model's programs, its shims and its `-no_ri` controls
+share one list, `Hosts.ffiModel`. The same
 `tests/lib/deviations.txt` explains host failures and rejects stale lines.
 MLKit writes its cache beside the sources, so its builds share the
 `matrix` pool with the Basis matrix; other native hosts can run beside it.
