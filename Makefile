@@ -64,9 +64,11 @@
 #   make perf       the wall-clock times of tests/perf in the configurations of
 #                   the matrix
 #   make test-native  the suites with every program translated to native code
-#                   by runeopt (docs/native.md); in the level campaign
+#                   by runeopt (docs/native.md); of the tag check: in the
+#                   level campaign, and a part in make check
 #   make test-register   the suites through runtime/register's first loop and the register
-#                   bytecode (docs/bytecode.md); in the level campaign
+#                   bytecode (docs/bytecode.md); of the tag check: in the
+#                   level campaign, and most of it in make check
 #
 # bin/rune is the compiler Rune ships: itself, on the VM. Stage 0
 # (build/bootstrap/rune.rbc) is compiled by the first of the Rune release
@@ -510,7 +512,8 @@ test-lsp-service: bin/rune-test
 test-lsp-protocol: bin/rune-test
 	$(RUNE_TEST) --tier test-lsp-protocol
 # A kept analysis against a fresh one, edit by edit (tools/lsp/oracle.sml),
-# every unit compared: the compiler's own build in make check, the third run
+# every unit compared: the compiler's own build in the tag check (the level
+# campaign), the third run
 # cold from a store a compile of it made at -O0 (build/lsp/store,
 # C.Analysis.store), which an analysis reads by the static configuration;
 # HOL4's closure and MLton in the nightly tier, from the build files
@@ -532,10 +535,12 @@ ORACLE = bin/runevm --jit=opt --heap-limit
 ORACLE_PATHS = placed,walked,rebound,loaded,cutoff,broken,failed,cancelled,query
 # The oracle on the compiler's own build, in three runs that are three targets:
 # as one job they took about 2,300 s of CPU and passed 3,600 s of wall under
-# make check's load (tests/lsp/README.md). test-lsp-oracle is all three. make
-# check runs the walk in parts that run at once (lsp-oracle/walk/*, the
-# oracle's --from and --until; tests/runner/main.sml), and the nightly tier
-# the focus and store runs, whose answers are the walk's.
+# the load of make check as it was then (tests/lsp/README.md).
+# test-lsp-oracle is all three. The tag check runs the walk in parts that
+# run at once (lsp-oracle/walk/*, the oracle's --from and --until;
+# tests/runner/main.sml), and the tag nightly the focus and store runs
+# (campaign-only), whose answers are the walk's: the level campaign runs
+# all three, make check (the level milestone) none.
 .PHONY: test-lsp-oracle test-lsp-oracle-walk test-lsp-oracle-focus test-lsp-oracle-store test-lsp-oracle-corpora
 test-lsp-oracle: test-lsp-oracle-walk test-lsp-oracle-focus test-lsp-oracle-store
 test-lsp-oracle-walk: bin/rune-lsp-oracle.rbc bin/rune-lsp-contexts.rbc
@@ -570,7 +575,8 @@ test-lsp-oracle-corpora: bin/rune-lsp-oracle.rbc
 # The scale target (D28; docs/language-server.md, The scale target): the
 # generator of a tree of libraries and programs (tools/lsp/fixture.sml), the
 # planning bench (tools/lsp/plan-bench.sml), and two tiers on them.
-# test-lsp-scale, in make check, holds what the machine's load cannot move: at
+# test-lsp-scale, of the tag check (the level campaign, not make check),
+# holds what the machine's load cannot move: at
 # 100k files and 1000 builds, a plan of a library's file and of a program's
 # reads no build outside the changed set, takes its memo where no build
 # changed, and fits the worker's heap; on a generated build of
@@ -583,7 +589,7 @@ test-lsp-oracle-corpora: bin/rune-lsp-oracle.rbc
 # test-lsp-scale-oracle, nightly, holds the
 # kept analysis to a fresh one on every unit of the generated build after
 # every edit: some 20 fresh analyses of 100k lines, half an hour, which
-# make check's test-lsp-oracle does on the compiler's own build.
+# test-lsp-oracle's walk (the tag check) does on the compiler's own build.
 LSP_FIXTURE_DEPS := tools/lsp/fixture.sml src/main/lsp-fixture-main.sml tools/lsp/fixture.build
 bin/rune-lsp-fixture.rbc: $(RUNE) $(LSP_FIXTURE_DEPS) FORCE
 	$(RUNE) --build tools/lsp/fixture.build -o $@
@@ -877,7 +883,9 @@ bin/rune-mlkit: bin/rune-mlkit.bin Makefile
 # build/config.sml is, and only when it changes.
 .PHONY: rhc test-rhc
 rhc: bin/rhc
-# rhc's tests (tests/hs/core; tests/runner/hscore.sml), part of make check
+# rhc's tests (tests/hs/core; tests/runner/hscore.sml): most in make check
+# (the level milestone), all in the level campaign, hs/core/vm-rest and
+# hs/units/random of them in the tag nightly
 test-rhc: bin/rhc vm bin/rune-test
 	$(RUNE_TEST) --tier test-rhc
 src/rhc/config.sml: FORCE | $(VERSIONGEN)
@@ -1234,7 +1242,8 @@ bin/runevm-int64: build/foreign-selected $(NEW_SRCS) $(VM_HDRS) $(NEW_HDRS) $(JI
 # the word must not keep across a collection; division by a constant on
 # dividends of 64 bits (tests/lang/rt.div_constant.sml); and a box at a
 # SWITCHINT and a SWITCHWORD, which goes past the table
-# (tests/register/int64-switch.sml, big-adts F3). Not part of make check.
+# (tests/register/int64-switch.sml, big-adts F3). In no level: the tier
+# test-int64 alone.
 test-int64: bin/runevm-int64 bin/runevm-rawhomes $(RUNE) bin/rune-test
 	$(RUNE_TEST) --tier test-int64
 bin/runevm-realboxed: build/foreign-selected $(NEW_SRCS) $(VM_HDRS) $(NEW_HDRS) $(JIT_HDRS) $(GMP_DIR)/config.mk build/gmp/selected | build/.doctor-vm
@@ -1303,7 +1312,9 @@ test-census: bin/runevm-census bin/runevm $(RUNE) bin/rune-test bin/rune-heap-ch
 # second generation's simulator bin/gcsim (docs/plans/garbage-collector-v2.md,
 # *The simulator*; tools/heapsim/README.md): check-gcsim holds its models to
 # traces whose answers are known in closed form, and to bin/heapsim's
-# copier, nursery and sticky models. All three are part of make check.
+# copier, nursery and sticky models. check-heapsim and check-gcsim are in
+# make check (the level milestone), check-layouts in the tag check (the
+# level campaign).
 bin/heapsim: tools/heapsim/sim.c runtime/census/layouts.h | build/.doctor-vm
 	@mkdir -p bin
 	$(CC) $(CFLAGS) $(RT_INC) -o $@ tools/heapsim/sim.c -lm
@@ -1331,7 +1342,8 @@ check-layouts: bin/rune-test bin/rune-heap-check
 # with $(CC). check-gcbench runs every experiment at tiny sizes with its
 # self-checks on (tests/runner/heapchecks.sml: nothing timed,
 # no perf needed). The harness is for Linux on x86-64: elsewhere
-# check-gcbench says so and does nothing. Part of make check.
+# check-gcbench says so and does nothing. In the tag check (the level
+# campaign); make check runs heap/gcbench/ops of it.
 gcbench:
 	$(MAKE) --no-print-directory -C tests/gcbench CC=$(CC)
 check-gcbench: bin/rune-test bin/rune-heap-check
@@ -1696,7 +1708,9 @@ test: $(RUNE) vm bin/rune-windows bin/rune-test build/heap_test | build/.doctor-
 # that a reader of a kind that does not mask the bits fails, and on the VM
 # of the second; and on bin/runevm with the heap checked before and after
 # every collection of a heap of 64 KiB and a nursery of 8 KiB (--gc-verify),
-# the barrier's cards with it. Part of make check.
+# the barrier's cards with it. The C tests are in make check (the level
+# milestone); the runs of tests/lang in the tag check (the level campaign),
+# a part of them in make check too.
 test-heap-steps: bin/rune-test build/heap_test build/heap_test-gcbits build/heap_test-cards | build/.doctor-check
 	$(RUNE_TEST) --tier test-heap-hooks
 test-heap: build/heap_test build/heap_test-gcbits build/heap_test-cards bin/runevm-gcbits bin/runevm-cards bin/runevm-escape bin/runevm-stack-escape $(RUNE) vm bin/rune-test
@@ -1708,7 +1722,8 @@ test-heap: build/heap_test build/heap_test-gcbits build/heap_test-cards bin/rune
 # 64 KiB and a nursery of 8 KiB, and the low-pause one with every function
 # compiled and a collection at every GC_STRESS-th allocation (make
 # test-stress runs the default, throughput); and each with the old space
-# compacted at every full collection (--gc-compact, D4). Part of make check.
+# compacted at every full collection (--gc-compact, D4). In the tag check
+# (the level campaign), a part of it in make check.
 test-gc: $(RUNE) vm bin/rune-test | build/.doctor-check
 	$(RUNE_TEST) --tier test-gc
 
@@ -2195,8 +2210,9 @@ test-compiler-api: $(RUNE) vm FORCE bin/rune-test
 
 # The laws of the Basis Library's documentation, each at every structure that
 # implements its signature (docs/plans/quickcheck.md, M8): every law holds,
-# or tests/basis/law-skips.txt lists it (D12). In `make check` since the end
-# of the hunt (M9); RUNE_PROPERTY_DEEP=1 runs the deep mode.
+# or tests/basis/law-skips.txt lists it (D12). In the tag check since the
+# end of the hunt (M9): the level campaign runs every law, make check (the
+# level milestone) a part; RUNE_PROPERTY_DEEP=1 runs the deep mode.
 test-laws: $(RUNE) $(RUNEDOC) vm FORCE build/laws/.done bin/rune-test
 	$(RUNE_TEST) --tier test-laws
 
@@ -2214,8 +2230,8 @@ test-lib-hosts: FORCE bin/rune-test
 
 # The laws of the Basis Library's documentation on the other compilers
 # (docs/plans/quickcheck.md, D10): the differences from Rune's last run of
-# test-laws that tests/basis/law-deviations.txt does not explain. Not part of
-# `make check`.
+# test-laws that tests/basis/law-deviations.txt does not explain. In no
+# level, nor in make check-hosts (docs/testing.md, Hosts).
 test-laws-hosts: $(RUNEDOC) FORCE bin/rune-test bin/rune-laws-hosts
 	RUNEDOC=$(RUNEDOC) bin/rune-laws-hosts
 
@@ -2227,7 +2243,8 @@ test-opt: $(RUNEOPT) $(RUNE) vm build/librune.a bin/rune.stack.rbc bin/runedoc.s
 # The scaling guard (tests/runner/scale.sml; docs/testing.md, The scaling
 # guard): each shape of big datatype and match compiled at 2,000 and 8,000
 # on each path, each stage's instructions and bytes held to growing less
-# than six times. check-scale, part of make check, takes the shapes and
+# than six times. check-scale, of the tag check (the level campaign; make
+# check runs most of it), takes the shapes and
 # paths tests/scale/expected.tsv lists no stage of, and the guard's own
 # machinery at 50; scale-nightly the rest, and every shape at 100,000.
 .PHONY: check-scale scale-nightly
@@ -2245,8 +2262,9 @@ scale-nightly: $(SCALE_TOOLS)
 perf-check: $(RUNE) bin/runedoc vm bin/rune.rbc bin/runedoc.rbc bin/rune.stack.rbc bin/runedoc.stack.rbc bin/rune-test bin/rune-budget bin/rune-bench-check | build/.doctor-check
 	$(RUNE_TEST) --tier perf-check
 
-# Not part of `make check`: a collection before every allocation makes a few
-# tests quadratic. For VM changes, next to `make vm-asan`.
+# Not in make check: its runs are of the tag nightly (the level campaign),
+# since a collection before every allocation makes a few tests quadratic.
+# For VM changes, next to `make vm-asan`.
 # The Basis Library suite keeps vectors of 200000 elements alive, so it gets
 # a longer interval and time limit (about 4 minutes).
 # The tested programs run on the stressed VM; the compiler keeps the plain one
@@ -2641,7 +2659,10 @@ test-mutants: $(RUNEDOC) vm FORCE bin/rune-test bin/rune-doc-check
 	bin/rune-doc-check mutants $(if $(filter command line environment,$(origin JOBS)),-j $(JOBS))
 
 # The mutants of the compiler (tests/runner/compilermutants.sml; docs/testing.md,
-# Mutants of the compiler): hours, never part of make check. COMPILER_MUTANTS=E01,M02
+# Mutants of the compiler): hours, in no level (the nightly's job
+# compiler-mutants runs them); the tag check prepares the mutants (make
+# check) and builds each (compiler-mutants/built-*, the level campaign).
+# COMPILER_MUTANTS=E01,M02
 # runs those alone, COMPILER_MUTANTS_SHARD=I/N every N-th from the I-th (the nightly's
 # shards); COMPILER_MUTANTS_QUICK=N keeps N items of each part of the corpus.
 test-compiler-mutants: $(RUNE) vm basis-cache bin/rune-test bin/rune-incremental bin/rune-repl
@@ -2705,7 +2726,9 @@ guard-weekly: guard-vms bin/rune-test
 
 # rhc's mutants (tests/runner/hsmutants.sml; docs/testing.md, rhc's mutants), each
 # built into an rhc of its own and held to the jobs it names: minutes. HS_MUTANTS=HL01
-# runs those alone; make check only builds them.
+# runs those alone. Their runs are in no level; the tag check prepares
+# them (make check) and builds the first, a canary of the sources (the
+# level campaign).
 test-rhc-mutants: $(RUNE) vm bin/rune-test bin/rhc
 	$(RUNE_TEST) --tier test-rhc-mutants
 
@@ -2725,7 +2748,7 @@ bin/rune-matrix: $(RUNE) $(MATRIX_DEPS) bin/runevm Makefile bin/rune-generate bi
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-matrix.rbc" "$$@"\n' > $@
 	chmod +x $@
 
-# Everything the tests of make check need: an alias, for one release, of what
+# Everything the tests of the tag check need: an alias, for one release, of what
 # the runner makes now, each test naming the targets it needs (Test.needs;
 # docs/testing.md, What a test needs made). The check-tools: lines beside the
 # tools add theirs. No host's build: those are the hosts' suites'.

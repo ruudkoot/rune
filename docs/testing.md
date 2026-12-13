@@ -2217,8 +2217,9 @@ library upgrades under `tests/lib/{unicode,rational}`, run by `make test-rscheme
   (`scm/unit/expand_differential`, ...; their other cases keep the names),
   and the differential test of the suites of
   `tests/scm/r6rs/{core,io,data}` (`scm/r6rs/core_differential`, ...), whose
-  other tests are `scm/r6rs/core`, in `make check`, and `scm/r6rs/io` and
-  `scm/r6rs/data`, nightly, with their `@short` in `make check` (below).
+  other tests are `scm/r6rs/core`, of the tag `check` (the level campaign),
+  and `scm/r6rs/io` and `scm/r6rs/data`, nightly, with their `@short` of the
+  tag `check` (below).
   The four largest, the PLT/Larceny R6RS suite, Chibi's `r7rs_tests.scm` and
   the two SRFI suites, hold the engines to that agreement in the tier
   `nightly` (`scm/r6rs/plt_larceny_r6rs`, `scm/r7rs/r7rs_tests`,

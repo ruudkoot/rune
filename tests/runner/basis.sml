@@ -1,7 +1,9 @@
 (* The Basis Library suite on the runner (docs/plans/unit-testing.md, M7;
-   tests/basis/README.md): what tests/basis/run-matrix.sh did in make check's
-   four configurations of Rune, rune, rune:new, rune:jit and rune:opt, and
-   tests/basis/run-examples.sh.
+   tests/basis/README.md) in Rune's four configurations, rune, rune:new,
+   rune:jit and rune:opt (what the retired tests/basis/run-matrix.sh did in
+   them; bin/rune-matrix runs every configuration), and the examples of the
+   documentation that are equations (the retired
+   tests/basis/run-examples.sh).
 
    A test of tests/basis is a program: harness.sml, the files its `uses`
    header names, the test and finish.sml, compiled once by each compiler
