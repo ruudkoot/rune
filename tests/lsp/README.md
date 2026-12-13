@@ -173,7 +173,9 @@ make test-lsp-scale-oracle   # nightly: kept against fresh on every unit, 100k l
 
 The trees are `build/lsp/scale/plan` (`--lines 10000000 --files 100000 --builds
 1000 --domains 32 --no-text`) and `build/lsp/scale/f100k` (`--lines 100000
---files 1000 --builds 10`), its store made at each run by a compile at `-O0`. The
+--files 1000 --builds 10`), its store made at each run by a compile at `-O0`;
+the one store is all three targets', so `bin/rune-test` keeps `test-lsp-scale`
+and `test-lsp-scale-oracle` apart in the pool `lsp-scale` (the times run alone). The
 edits are `oracle/scale.tsv`'s, on `f100k`'s seed; another seed or a change to
 the generator needs their texts checked.
 

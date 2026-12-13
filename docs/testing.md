@@ -690,9 +690,13 @@ jobs, as one tar, what is newer at its end than at its start: what it made
 or changed, files and directories, each with its mode and time, which an
 artefact would not keep (but the runs, `tests/out`, and GMP's build tree).
 A test job unpacks it over its own checkout, so that make finds what the
-job `build` left, every target up to date, and fetches the Rune release
+job `build` left, every target up to date, fetches the Rune release
 the build chose to build stage 0 (`scripts/boot-host.sh`) before a test's
-make would. The jobs of Rune's tests run with `--no-build`: they make
+make would, and takes the stats of the frozen layer `lib/cache` again
+(`make basis-cache-stats`): its memo holds the build's machine's, with which
+no file of the job's agrees, so that every compile would read and hash the
+libraries' sources again, which the instruction budgets of `tests/perf`
+count ([units.md](units.md), *The stat memo*). The jobs of Rune's tests run with `--no-build`: they make
 nothing (nor do the runs inside their tests, *What a test needs made*),
 and a target the build did not leave up to date is an error of
 the tests that need it (`make TARGET`), not a build on every runner. Each

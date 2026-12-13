@@ -701,8 +701,11 @@ Remote WSL, checkout library configuration and publishing.
 * The version is git's. A tag that points at the commit checked out and
   starts with `v` is a release, and the version is the rest of its name,
   so `v1.2.3` is `1.2.3`. Any other tag is ignored. With no such tag the
-  version is the commit's abbreviated hash. `-dirty` follows either when
-  a tracked file has changed. `scripts/gen-version.sh` writes it
+  version is the commit's hash in ten digits, more only where ten are
+  ambiguous, whatever the depth of the clone (git's own abbreviation grows
+  with the objects a clone holds, and CI's jobs check out at two depths:
+  each would say another version and rebuild all). `-dirty` follows
+  either when a tracked file has changed. `scripts/gen-version.sh` writes it
   into `build/config.sml`, which every build of the four programs loads
   first, with the compiler's identity (below), and into `runtime/version.h`
   for the VMs (`Runtime.version`). make
