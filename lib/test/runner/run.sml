@@ -129,6 +129,17 @@ struct
     let fun go (a :: (rest as b :: _)) = if a = b then go rest else a :: go rest | go l = l
     in go (ListSort.sort String.compare xs) end
 
+  (* make's environment: the runner's, without the programs a test gives
+     the commands it runs (a run inside a test, as the matrix of
+     native/basis-stress or portability/matrix, has RUNE=bin/rune-stack):
+     the targets are made as the tree's Makefile makes them, and the
+     scripts it writes from these (bin/rune-stack from RUNE) do not run
+     what the test was given. A variable on make's command line stays, in
+     MAKEFLAGS. *)
+  val testPrograms = ["RUNE", "RUNEVM", "RUNEVM_REGISTER", "RUNEDOC", "RUNEOPT", "RUNE_HEAP"]
+  fun makeEnv () =
+    List.filter (fn kv => not (List.exists (fn v => String.isPrefix (v ^ "=") kv) testPrograms)) (defaultEnv ())
+
   (* a make in the tree, alone and to its end, its output and errors to the
      file log: whether it exited with 0. The make is the command line's
      words, which the shell splits; Ctrl-C ends it, and is raised again *)
@@ -136,7 +147,7 @@ struct
     let
       val ended = ref false
       val c = {program = "/bin/sh", args = ["sh", "-c", "exec 2>&1; exec " ^ command ^ " \"$@\"", "make"] @ args,
-               env = defaultEnv (), dir = root, stdin = "/dev/null", stdout = log, stderr = "/dev/null",
+               env = makeEnv (), dir = root, stdin = "/dev/null", stdout = log, stderr = "/dev/null",
                timeout = Time.fromSeconds (24 * 3600), cap = 0, cost = 1.0, cpus = 1, memory = 0, pools = [],
                exclusive = false, failedLast = false, deps = []} : Supervisor.command
     in
@@ -362,7 +373,9 @@ struct
                          args = if isSome (Vector.sub (blocked, i)) then ["sh", "-c", "exit 0"] else #args c,
                          env = ("RUNE_TEST_CPUS=" ^ Int.toString n) :: ("RUNE_TEST_RUN=" ^ absRun)
                                :: ("RUNE_TEST_ROOT=" ^ absRoot)
-                               :: (if !accept then ["RUNE_TEST_ACCEPT=1"] else []) @ getOpt (#env c, env),
+                               :: (if !accept then ["RUNE_TEST_ACCEPT=1"] else [])
+                               @ (if #build make then [] else ["RUNE_TEST_NO_BUILD=" ^ absRoot])
+                               @ getOpt (#env c, env),
                          dir = case #dir c of NONE => jobDir i | SOME d => place d,
                          stdin = getOpt (#stdin c, "/dev/null"), stdout = jobDir i ^ "/stdout",
                          stderr = jobDir i ^ "/stderr", timeout = getOpt (#timeout meta, #timeout c), cap = #cap c,

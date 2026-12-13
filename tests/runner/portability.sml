@@ -107,9 +107,12 @@ struct
     Test.needs [vm, "bin/rune-windows"] (if String.isSubstring "ppc64" vm orelse String.isSubstring "aarch64" vm then Test.requires ["qemu"] t else t)
 
   (* what the portability tests run: the VMs of other machines (make
-     portability), the stack compiler, and the programs that run them *)
+     portability), the stack compiler, and the programs that run them, with
+     what the matrix's run inside needs (a run that makes nothing makes
+     nothing inside either) *)
   val made = ["bin/runevm-stack32", "bin/runevm-stack-ppc64", "bin/runevm32", "bin/runevm-ppc64", "bin/runevm-aarch64",
-              "build/register/divconst_test-aarch64", "bin/rune", "bin/rune-stack", "bin/rune-windows", "bin/rune-matrix"]
+              "build/register/divconst_test-aarch64", "bin/rune", "bin/rune-stack", "bin/rune-windows", "bin/rune-matrix",
+              "bin/runevm", "bin/runevm-stack"]
 
   val tree =
     Test.needs made (Test.tag "nightly" (Test.tag "test-portability" (Test.tag "portability" (Test.tag "vm"

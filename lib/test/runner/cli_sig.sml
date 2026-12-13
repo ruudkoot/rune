@@ -11,9 +11,10 @@
      `--failed` runs the tests that failed last time, `--keep` keeps every
      test's directory, `--accept` writes what the tests printed into their
      golden files (`Run.accept`), `--no-build` makes nothing and fails a
-     test whose target is missing or out of date, and `--dry-run` says
-     which targets the run would make (each up to date or not, by
-     `Run.stale`) and which tests it would run, skip or fail for a
+     test whose target is missing or out of date (as does a run inside a
+     test of such a run in the same tree, `RUNE_TEST_NO_BUILD`), and
+     `--dry-run` says which targets the run would make (each up to date or
+     not, by `Run.stale`) and which tests it would run, skip or fail for a
      capability, and makes and runs nothing;
    - `explain PATH`: a test's command, directory and needs: its CPUs and
      memory, pools, edges, capabilities, targets and timeout;

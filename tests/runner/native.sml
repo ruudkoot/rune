@@ -61,7 +61,13 @@ struct
     in NativeChecks.require (status = 0, "Basis stress selection failed; see " ^ dir) end
   fun basisJob native =
     let val name = if native then "native" else "stack"
-    in (Test.resources {cpus = Runtime.processors (), memory = 4000} o Test.needs ["bin/rune-matrix", "bin/rune-stack", "bin/runevm-stack"])
+    (* what the matrix's run inside needs (made by this test's run: a
+       run that makes nothing makes nothing inside either), and the
+       native one runs the matrix's programs on bin/runevm-native, which
+       translates them with bin/runeopt and links build/librune.a *)
+    in (Test.resources {cpus = Runtime.processors (), memory = 4000}
+        o Test.needs (["bin/rune", "bin/rune-matrix", "bin/rune-stack", "bin/runevm", "bin/runevm-stack"]
+                      @ (if native then ["bin/runevm-native", "bin/runeopt", "build/librune.a"] else [])))
       (Test.it name {program = "/bin/sh", args = ["sh", "-c", "exec \"$RUNE_TEST_ROOT\"/bin/rune-test native-basis-stress " ^ name],
        env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds 3600,
        cap = 0, cpus = 1, memory = 4000, pools = ["lang", "matrix"], exclusive = false, after = [], judge = failLines}) end

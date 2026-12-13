@@ -209,11 +209,18 @@ date (`make -n --debug=b`, each of the Makefile's forcing phony targets
 stale when it is older than what it is made from), and makes them in one
 make, `-k` and on the run's processors: `MAKE`, which make sets for the
 targets that start the runner, else `make` (`rune-test: making N targets
-...`, its output in the run's `make.log`). Makes are one at a time in a tree,
-among runs too (a lock on `build/rune-test-make.lock`). A target that make
-could not make turns the tests that need it into errors, each with the
-command that makes it (`make TARGET`) and the end of make's output; the
-other tests run. A filtered run makes only what its tests need:
+...`, its output in the run's `make.log`). That make has the runner's
+environment without the programs a test gives the commands it runs
+(`RUNE`, `RUNEVM`, `RUNEVM_REGISTER`, `RUNEDOC`, `RUNEOPT`, `RUNE_HEAP`), so
+that a run inside a test (the matrix of `native/basis-stress` or
+`portability/matrix`, with `RUNE=bin/rune-stack`) makes its targets as
+the Makefile does, and the scripts the Makefile writes from them
+(`bin/rune-stack`) do not run what the test was given; a variable on
+make's command line stays (`MAKEFLAGS`). Makes are one at a time in a
+tree, among runs too (a lock on `build/rune-test-make.lock`). A target
+that make could not make turns the tests that need it into errors, each
+with the command that makes it (`make TARGET`) and the end of make's
+output; the other tests run. A filtered run makes only what its tests need:
 `bin/rune-test run 'heap/*'` makes `bin/rune-heap-check` and the VMs its
 tests run, not rhc (the test `runner/dry-run-needs`). What `make
 check-tools` built that no other test runs is a test of its own that it
@@ -223,6 +230,12 @@ Ctrl-C during the make ends the run.
 
 With `--no-build` the run makes nothing: a target that is missing or out
 of date is an error of the tests that need it, which prints `make TARGET`.
+Nor does a run inside one of its tests in the same tree (the matrix of
+`native/basis-stress` or `portability/matrix`): the tests have
+`RUNE_TEST_NO_BUILD` set to the tree's directory, and a run in that
+directory takes it as `--no-build` (a run in another tree, as a
+mutant's, still makes its own). So such a test needs what its run inside
+needs.
 `--dry-run` makes and runs nothing and prints, for the run the same words
 would start, each target needed (`make T  (up to date)` or `(missing or
 out of date)`), and each test, with the targets it needs, or why it would
@@ -604,7 +617,8 @@ A test job unpacks it over its own checkout, so that make finds what the
 job `build` left, every target up to date, and fetches the Rune release
 the build chose to build stage 0 (`scripts/boot-host.sh`) before a test's
 make would. The jobs of Rune's tests run with `--no-build`: they make
-nothing, and a target the build did not leave up to date is an error of
+nothing (nor do the runs inside their tests, *What a test needs made*),
+and a target the build did not leave up to date is an error of
 the tests that need it (`make TARGET`), not a build on every runner. Each
 test job runs at `-j 2` with a history of its own (*Running the tests*)
 and keeps its events and summary for 14 days.

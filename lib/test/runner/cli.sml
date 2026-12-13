@@ -327,9 +327,13 @@ struct
          complete: what they lack is an error *)
       fun strict tags = flag ("--strict", rest) orelse (case level of SOME l => Levels.strict (l, tags) | NONE => false)
       (* the make of the targets the tests need: the make that started the
-         runner, or make *)
+         runner, or make; none with --no-build, or in a test of a run in
+         this tree that makes nothing (RUNE_TEST_NO_BUILD, Run.command) *)
+      val inherited = case OS.Process.getEnv "RUNE_TEST_NO_BUILD" of
+                          NONE => false
+                        | SOME dir => (OS.FileSys.fullPath dir = OS.FileSys.fullPath root) handle OS.SysErr _ => false
       val make = {command = case OS.Process.getEnv "MAKE" of SOME m => if m = "" then "make" else m | NONE => "make",
-                  forced = forced, build = not (flag ("--no-build", rest))}
+                  forced = forced, build = not (flag ("--no-build", rest) orelse inherited)}
       (* the shards of a selection, balanced by the CPU the file of the
          levels predicts, which is the same in every job of a workflow *)
       val after = #after : Run.command -> string list
