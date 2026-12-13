@@ -654,10 +654,10 @@ are its matrix: each the tests of its components (`--component`) and of
 none of the groups above it (`'!tag:component:NAME'`), and `rest` the tests
 of no group's components, so that each test of the campaign runs once a
 night (and a test that tests of two groups wait for, in both). A group
-that grows past an hour is split in shards, as `rhc` is. The hosts' suites
+that grows past an hour is split in shards, as `rhc` is. The hosts' tests
 run at a campaign's close as `hosts` runs them, with the hosts: `make
-check-hosts` (*Hosts*), `bin/rune-test run --level nightly --strict` of
-the tags `host:NAME`.
+check-hosts` (*Hosts*), `bin/rune-test run --level nightly --strict
+'!tag:campaign & !tag:measure'`.
 
 ## Requirements
 
@@ -718,10 +718,15 @@ suite*: it requires the system and is tagged `host:NAME` for it, and
 `runner/check-requirements` fails a test of `check` that needs a host, and
 a test outside the hosts' suites that has a host's build made.
 
-`make check-hosts` runs them: the level nightly's tests of `tag:host:NAME`
-for each suite, or for those `HOSTS` names (`make check-hosts
-HOSTS="mlton cross"`), with `--strict`, so that a missing host is an error
-and not a skip. The runner makes what they need, the hosts' builds among
+`make check-hosts` runs them, with `--strict`, so that a missing host is
+an error and not a skip: by default (or `HOSTS=all`) every host's test,
+the level nightly less the campaign and `measure` (`--level nightly
+'!tag:campaign & !tag:measure'`, as the nightly's job `hosts` runs it, *CI*),
+which is every suite's tests and `matrix/report`, which waits for the
+matrix of every configuration and is in no suite of its own; or the tests
+of the suites `HOSTS` names, `tag:host:NAME` for each, with what they wait
+for (`make check-hosts HOSTS="mlton cross"`), and so `matrix/report` runs
+only with `HOSTS=all`. The runner makes what they need, the hosts' builds among
 it (`bin/rune-mlton`, `bin/runeopt-mlton`, ...; MLton's take about 10 GB).
 They run each night in CI (`.github/workflows/nightly.yml`, which installs
 the SML hosts with `make hosts HOSTS=all` and the oracles' packages) and at

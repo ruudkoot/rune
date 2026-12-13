@@ -21,11 +21,13 @@
 #   make uninstall  remove them again
 #   make dist       write dist/rune-<version>-linux.tar.gz and
 #                   dist/rune-<version>-windows.zip
-#   make check-hosts  the hosts' suites (tests tagged host:NAME, nightly):
-#                   each host's build compiling and running the tests, the
+#   make check-hosts  every host's test (the level nightly less the
+#                   campaign): the hosts' suites (tagged host:NAME), each
+#                   host's build compiling and running the tests, the
 #                   outside oracles, and cross/*, which verifies that all
-#                   seven builds emit byte-identical bytecode; HOSTS=mlton
-#                   runs one; never part of make check
+#                   seven builds emit byte-identical bytecode, and
+#                   matrix/report; HOSTS=mlton runs one suite; never part
+#                   of make check
 #   make check-positions  verify every instruction names a line that exists
 #   make check-docs verify docs/language.md, tests and .def files are in sync
 #   make test-basis run the Basis Library suite (tests/basis) with bin/rune
@@ -2247,17 +2249,17 @@ HOSTS ?=
 hosts: | $(if $(filter-out rune,$(HOSTS)),build/.doctor-matrix)
 	sh scripts/fetch-hosts.sh $(HOSTS)
 
-# The hosts' suites (docs/testing.md, Hosts): every test tagged host:NAME,
-# run each night and at a campaign's close, never by make check. HOSTS names
-# some (`make check-hosts HOSTS=mlton`), by default all of them. The runner
-# makes what their tests need, a host's builds among it. Strict: a missing
-# host is an ERROR here, not a SKIP.
-HOST_SUITES := mlton smlnj-legacy smlnj32 smlnj-dev polyml mlkit cross \
-               swipl gprolog guile chezscheme plt-r5rs plt-r6rs chibi-scheme \
-               pillow lcms2 imagemagick matplotlib fonttools batik librsvg xmllint
+# The hosts' tests (docs/testing.md, Hosts), run each night and at a
+# campaign's close, never by make check. By default (or HOSTS=all) every
+# one: the level nightly less the campaign and measure, the hosts' suites
+# (the tests tagged host:NAME) and matrix/report, which waits for the
+# matrix of every configuration, as the nightly's job hosts runs them.
+# HOSTS names suites (`make check-hosts HOSTS=mlton`), whose tests run with
+# what they wait for. The runner makes what the tests need, a host's builds
+# among it. Strict: a missing host is an ERROR here, not a SKIP.
 .PHONY: check-hosts
 check-hosts: all bin/rune-test | build/.doctor-check
-	$(RUNE_TEST) --level nightly --strict $(foreach h,$(if $(filter-out all,$(HOSTS)),$(HOSTS),$(HOST_SUITES)),tag:host:$(h))
+	$(RUNE_TEST) --level nightly --strict $(if $(filter-out all,$(HOSTS)),$(foreach h,$(HOSTS),tag:host:$(h)),'!tag:campaign & !tag:measure')
 
 MATRIX_DOCTOR := build/.doctor-mlton build/.doctor-smlnj-legacy build/.doctor-smlnj32 build/.doctor-smlnj-dev build/.doctor-polyml build/.doctor-mlkit build/.doctor-check
 
