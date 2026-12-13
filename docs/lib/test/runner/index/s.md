@@ -11,7 +11,7 @@
 - `slow` (val): [COSTS](../sig/COSTS.md#val-slow)
 - `Small` (con): [LEVELS](../sig/LEVELS.md#con-small)
 - `split` (val): [SHARDS](../sig/SHARDS.md#val-split)
-- `stale` (val): [EXPECTATIONS](../sig/EXPECTATIONS.md#val-stale)
+- `stale` (val): [EXPECTATIONS](../sig/EXPECTATIONS.md#val-stale), [RUN](../sig/RUN.md#val-stale)
 - `start` (val): [REPORT](../sig/REPORT.md#val-start), [SCHEDULER](../sig/SCHEDULER.md#val-start)
 - `state` (type): [SCHEDULER](../sig/SCHEDULER.md#type-state)
 - `stats` (val): [COSTS](../sig/COSTS.md#val-stats)

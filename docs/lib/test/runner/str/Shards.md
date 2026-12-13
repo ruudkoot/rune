@@ -26,7 +26,7 @@ What each means is on [`SHARDS`](../sig/SHARDS.md); the types are this structure
 |  | Member | Is |
 | --- | --- | --- |
 | val | [`parse`](../sig/SHARDS.md#val-parse) | `string -> {count : int, index : int}` |
-| val | [`split`](../sig/SHARDS.md#val-split) | `{after : 'a -> string list, cost : string -> real, count : int} -> {leaf : 'a, meta : {cpus : int option, memory : int option, pending : string option, requires : string list, tags : string list, timeout : Time.time option}, path : string} list -> {leaf : 'a, meta : {cpus : int option, memory : int option, pending : string option, requires : string list, tags : string list, timeout : Time.time option}, path : string} list list` |
+| val | [`split`](../sig/SHARDS.md#val-split) | `{after : 'a -> string list, cost : string -> real, count : int} -> {leaf : 'a, meta : {cpus : int option, memory : int option, needs : string list, pending : string option, requires : string list, tags : string list, timeout : Time.time option}, path : string} list -> {leaf : 'a, meta : {cpus : int option, memory : int option, needs : string list, pending : string option, requires : string list, tags : string list, timeout : Time.time option}, path : string} list list` |
 
 ---
 

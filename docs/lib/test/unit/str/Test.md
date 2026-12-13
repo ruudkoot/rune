@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`TEST`](../sig/TEST.md) |
 | Status | required |
-| Members | 15 |
+| Members | 16 |
 | Tests | not listed |
 | Source | [lib/test/unit/test.sml](../../../../../lib/test/unit/test.sml) |
 
@@ -25,7 +25,7 @@ What each means is on [`TEST`](../sig/TEST.md); the types are this structure's o
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`meta`](../sig/TEST.md#type-meta) | `{cpus : int option, memory : int option, pending : string option, requires : string list, tags : string list, timeout : Time.time option}` |
+| type | [`meta`](../sig/TEST.md#type-meta) | `{cpus : int option, memory : int option, needs : string list, pending : string option, requires : string list, tags : string list, timeout : Time.time option}` |
 | type | [`test`](../sig/TEST.md#type-test) | `(unit -> unit) tree` |
 | type | [`tree`](../sig/TEST.md#type-tree) | *a type of its own* |
 | val | [`describe`](../sig/TEST.md#val-describe) | `string -> 'a tree list -> 'a tree` |
@@ -33,6 +33,7 @@ What each means is on [`TEST`](../sig/TEST.md); the types are this structure's o
 | val | [`it`](../sig/TEST.md#val-it) | `string -> 'a -> 'a tree` |
 | val | [`leaves`](../sig/TEST.md#val-leaves) | `'a tree -> {leaf : 'a, meta : meta, path : string} list` |
 | val | [`map`](../sig/TEST.md#val-map) | `('a -> 'b) -> 'a tree -> 'b tree` |
+| val | [`needs`](../sig/TEST.md#val-needs) | `string list -> 'a tree -> 'a tree` |
 | val | [`pending`](../sig/TEST.md#val-pending) | `string -> 'a tree -> 'a tree` |
 | val | [`property`](../sig/TEST.md#val-property) | `string -> (unit -> Prop.prop) -> test` |
 | val | [`requires`](../sig/TEST.md#val-requires) | `string list -> 'a tree -> 'a tree` |

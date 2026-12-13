@@ -719,11 +719,12 @@ struct
     | _ => NONE
 
   fun job (name, args, after, memory) =
-    Test.it name
+    Test.needs ["bin/rune", "bin/runevm", "bin/runevm-stack", "bin/rune.rbc", "bin/rune-incremental", "bin/rune-repl",
+                "bin/rune-repl.load.rbc"] (Test.it name
       {program = "/bin/sh",
        args = ["sh", "-c", "exec \"$RUNE_TEST_ROOT\"/bin/rune-test " ^ String.concatWith " " (List.map quote args)],
        env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds 21600, cap = 0, cpus = 1, memory = memory,
-       pools = [], exclusive = false, after = after, judge = failLines} : Run.command Test.tree
+       pools = [], exclusive = false, after = after, judge = failLines} : Run.command Test.tree)
   fun tree () =
     let
       val goods = List.map (fn p => "compiler-mutants/good-" ^ p) parts

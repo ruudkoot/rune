@@ -6,7 +6,10 @@
 # From, in this machine's units: the testing-time roadmap's E1 (the run of 2026-11-30 for check); the run of
 # 2026-12-12 scaled by 1/1.154 for the 1,321 tests the first lacks; E1's nightly medians, CPU in CI, divided by
 # 0.2026, what the check tier's CPU in CI (check.yml #197, master, 2026-12-12) is of its CPU here; and, scaled by
-# 1/1.154 too, the runs of 2026-12-12 of what M1 and M7 changed. The runner's own small tests no run measured
+# 1/1.154 too, the runs of 2026-12-12 of what M1 and M7 changed; of the tests the host suites' move (D6) added or
+# changed (runner/cli, lib/image/color-lib-parity, scm/r6rs/core, io and data and their *_differential); and
+# of the tests M8 made of make steps (lsp/*, compiler-state/*, isa/*, benchmarks/coverage), runner/dry-run-needs
+# and built/* (their runs of 2026-12-12 and 2026-12-13). The runner's own small tests no run measured
 # (runner/levels, runner/shards) are in the base.
 budget	11500.0
 threshold	4.0
@@ -17,11 +20,14 @@ suite	basis-compile	452	690.0	452	690.0
 suite	basis-examples	66	79.8	66	79.8
 suite	benchmark-catalogue	17	35.8	17	35.8
 suite	benchmark-controller	4	1.3	4	1.3
+suite	benchmarks	1	0.4	1	0.4
 suite	budgets	48	35.2	30	24.4
+suite	built	5	0.1	5	0.1
 suite	colour	2	4.8	2	4.8
 suite	compile	819	641.4	3272	1721.5
 suite	compiler	2	5.5	7	34.0
 suite	compiler-mutants	1	1.7	0	0.0
+suite	compiler-state	10	1.9	0	0.0
 suite	cross	0	0.0	521	2239.7
 suite	dap	2	3.5	2	3.5
 suite	diagnostics	14	12.5	14	12.5
@@ -46,16 +52,18 @@ suite	hs-rhc-corpus	0	0.0	21	7.4
 suite	incremental	160	340.5	158	333.8
 suite	intinf	5	5.8	5	5.8
 suite	ir	72	78.4	72	78.4
+suite	isa	1	0.1	1	0.0
 suite	jit	6	5.2	430	597.0
 suite	kernel	1	3.8	1	3.8
 suite	lang	818	194.1	22818	2668.2
 suite	laws	61	20.8	61	20.8
 suite	laws-compile	36	124.0	33	112.5
 suite	levels	0	0.0	179	1371.6
-suite	lib	176	393.1	175	389.9
+suite	lib	176	393.1	176	399.4
 suite	lib-hosts	0	0.0	92	524.5
 suite	low-level	20	8.5	20	8.5
-suite	make	3	7.9	3	6.5
+suite	lsp	18	8.4	18	8.4
+suite	make	1	2.7	2	2.7
 suite	matrix	0	0.0	5332	5314.5
 suite	measurement	1	0.1	1	0.1
 suite	native	1887	308.4	1883	307.5
@@ -73,7 +81,7 @@ suite	reproducible	2	3.3	1	0.6
 suite	runner	10	5.3	9	7.4
 suite	scale	109	272.0	109	272.0
 suite	scenarios	109	85.2	108	84.8
-suite	scm	10	19.2	10	19.2
+suite	scm	10	19.2	12	33.3
 suite	serve	1	1.2	1	1.2
 suite	stack	9	9.9	9	9.9
 suite	terminal	0	0.0	29	0.0
@@ -938,8 +946,8 @@ slow	lib/image/@bomb-bound	6.7
 slow	lib/image/@examples	8.5
 slow	lib/image/bench	13.4
 slow	lib/image/buffer	5.4
+slow	lib/image/color-lib-parity	4.8
 slow	lib/image/convert	8.4
-slow	lib/image/diff_oracles	9.5
 slow	lib/image/lattice	6.0
 slow	lib/image/layout	5.7
 slow	lib/image/props	7.8
@@ -956,7 +964,6 @@ slow	lib/ini/update_suite	5.9
 slow	lib/jpeg/@examples	7.2
 slow	lib/jpeg/color_adobe	9.8
 slow	lib/jpeg/dct	8.4
-slow	lib/jpeg/diff_oracles	10.9
 slow	lib/jpeg/encode	9.1
 slow	lib/jpeg/huffman	8.4
 slow	lib/jpeg/lossless	9.1
@@ -1046,7 +1053,6 @@ slow	lib/plot/@bomb-bound	32.4
 slow	lib/plot/@examples	44.9
 slow	lib/plot/bench	34.1
 slow	lib/plot/contours_stream_ode	16.3
-slow	lib/plot/diff_matplotlib	27.6
 slow	lib/plot/plot3d	18.3
 slow	lib/plot/plot_calendar	23.9
 slow	lib/plot/plot_stat_facets	16.9
@@ -1259,10 +1265,16 @@ slow	lsp-oracle/walk/mid-body	81.2
 slow	lsp-oracle/walk/mid-comment-start	110.7
 slow	lsp-oracle/walk/mid-datatype	119.7
 slow	lsp-oracle/walk/mid-syntax	130.7
+slow	lsp/compiler-analysis	5.7
+slow	lsp/compiler-analysis-jit	7.2
+slow	lsp/compiler-syntax	4.3
+slow	lsp/compiler-syntax-jit	4.9
+slow	lsp/project-replay	12.0
+slow	lsp/semantic	33.9
+slow	lsp/syntax	4.7
+slow	lsp/syntax-jit	7.4
+slow	lsp/worker-analysis	12.3
 slow	make/check-docs-generated	31.6
-slow	make/test-compiler-state	20.6
-slow	make/test-lsp-bench	11.5
-slow	make/test-lsp-protocol	411.5
 slow	make/test-lsp-scale	179.8
 slow	native/code/bootstrap	114.0
 slow	native/code/counts/rt.size_escape	11.5
@@ -1290,12 +1302,6 @@ slow	native/opt/disasm/extra-programs	0.4
 slow	native/opt/images	4.3
 slow	overloading/cache	7.4
 slow	pl/abi/support-abi	72.7
-slow	pl/ext/ext_chr	59.6
-slow	pl/ext/ext_clp	102.2
-slow	pl/ext/ext_delimited_attvar	50.2
-slow	pl/ext/ext_quintus_swi7	60.4
-slow	pl/ext/ext_tabling	58.4
-slow	pl/iso/conformance	110.5
 slow	pl/repl/emulator	4.0
 slow	pl/repl/pty	4.6
 slow	pl/repl/transcript	23.1
@@ -1345,7 +1351,9 @@ slow	reproducible/whole-nocache	44.7
 slow	reproducible/whole-warm	26.2
 slow	reproducible/whole-warm-j	14.7
 slow	runner/check-requirements	4.5
+slow	runner/cli	4.3
 slow	runner/components	5.4
+slow	runner/dry-run-needs	9.6
 slow	runner/matrix-controller-faults	5.9
 slow	scale/args/O0lint2	4.8
 slow	scale/args/lint2	5.2
@@ -1492,35 +1500,26 @@ slow	scm/ieee/core_forms	35.4
 slow	scm/ieee/io_and_syntax@interp	4.6
 slow	scm/ieee/numeric_tower	50.7
 slow	scm/ieee/rejections	9.2
-slow	scm/oracles/smoke/chibi	5.9
-slow	scm/oracles/smoke/required	16.4
 slow	scm/r4rs/core_and_data	40.3
 slow	scm/r4rs/macros_ext	41.0
-slow	scm/r5rs/differential	8.2
 slow	scm/r5rs/macros_r5rs	41.8
 slow	scm/r5rs/r5rstest@interp	4.2
 slow	scm/r5rs/rejections	17.6
-slow	scm/r6rs/core	4.9
+slow	scm/r6rs/core	88.8
 slow	scm/r6rs/data@short	32.8
-slow	scm/r6rs/differential	476.5
 slow	scm/r6rs/io@short	24.1
 slow	scm/r6rs/num_bv_uni@short	36.8
 slow	scm/r6rs/plt_larceny_r6rs@interp	44.5
-slow	scm/r6rs/rejections	197.5
 slow	scm/r6rs/vm_equiv_data	4.8
 slow	scm/r6rs/vm_equiv_io	4.7
 slow	scm/r6rs/vm_equiv_num_bv_uni	4.8
 slow	scm/r7rs/core	29.2
-slow	scm/r7rs/differential	197.0
-slow	scm/r7rs/differential-chibi	30.4
 slow	scm/r7rs/libs@short	26.6
 slow	scm/r7rs/r7rs_tests@interp	18.7
 slow	scm/r7rs/rejections@short	28.5
 slow	scm/repl/emulator	5.0
 slow	scm/repl/pty	6.4
 slow	scm/repl/transcript	25.6
-slow	scm/srfi/differential	263.2
-slow	scm/srfi/differential-chibi	260.4
 slow	scm/srfi/gating@short	49.3
 slow	scm/srfi/r6rs@interp	28.0
 slow	scm/srfi/r7rs@interp	5.0
@@ -2655,7 +2654,9 @@ cpu	lib-hosts/smlnj32/unicode.security	13.4
 cpu	lib/examples/realinf/cas_numerical_engine	74.7
 cpu	lib/examples/realinf/special_functions_and_complex_plane	296.6
 cpu	lib/examples/sqlite/query_plan_and_storage_viz	88.1
+cpu	lib/jpeg/diff_oracles	10.9
 cpu	lib/markdown/gfm_figures	61.8
+cpu	lib/plot/diff_matplotlib	27.6
 cpu	lib/sqlite/@bomb-bound	41.4
 cpu	lib/sqlite/rtree	47.0
 cpu	lib/xslt/@stream-bound	83.8
@@ -3607,6 +3608,12 @@ cpu	native/basis-stress/native	793.4
 cpu	native/basis-stress/stack	708.7
 cpu	native/prepare/asan	338.5
 cpu	native/prepare/native-asan	101.0
+cpu	pl/ext/ext_chr	59.6
+cpu	pl/ext/ext_clp	102.2
+cpu	pl/ext/ext_delimited_attvar	50.2
+cpu	pl/ext/ext_quintus_swi7	60.4
+cpu	pl/ext/ext_tabling	58.4
+cpu	pl/iso/conformance	110.5
 cpu	port-jit/@boot-compile	31.2
 cpu	port-jit/@boot-deopt	975.3
 cpu	port-jit/@boot-odd	751.6
@@ -3632,6 +3639,7 @@ cpu	scenarios/install/mlton	26.9
 cpu	scenarios/install/smlnj-legacy	29.8
 cpu	scm/ieee/data_types	50.5
 cpu	scm/ieee/io_and_syntax	77.5
+cpu	scm/oracles/smoke/required	16.4
 cpu	scm/r4rs/io_interp	64.7
 cpu	scm/r4rs/r4rstest	126.2
 cpu	scm/r5rs/control_eval_r5rs	57.3
@@ -3639,13 +3647,22 @@ cpu	scm/r5rs/core_r5rs	56.1
 cpu	scm/r5rs/diff_legacy	81.3
 cpu	scm/r5rs/io_interp	55.5
 cpu	scm/r5rs/r5rstest	110.2
-cpu	scm/r6rs/data	171.0
-cpu	scm/r6rs/io	106.4
+cpu	scm/r6rs/core_differential	24.1
+cpu	scm/r6rs/data	130.6
+cpu	scm/r6rs/data_differential	38.3
+cpu	scm/r6rs/differential	476.5
+cpu	scm/r6rs/io	93.5
+cpu	scm/r6rs/io_differential	24.4
 cpu	scm/r6rs/num_bv_uni	101.0
 cpu	scm/r6rs/plt_larceny_r6rs	501.2
+cpu	scm/r6rs/rejections	197.5
+cpu	scm/r7rs/differential	197.0
+cpu	scm/r7rs/differential-chibi	30.4
 cpu	scm/r7rs/libs	373.5
 cpu	scm/r7rs/r7rs_tests	304.6
 cpu	scm/r7rs/rejections	143.2
+cpu	scm/srfi/differential	263.2
+cpu	scm/srfi/differential-chibi	260.4
 cpu	scm/srfi/gating	226.9
 cpu	scm/srfi/r6rs	785.6
 cpu	scm/srfi/r7rs	289.4
@@ -3817,6 +3834,16 @@ fault	budgets/stack/runedoc-page	0.7	G21
 fault	budgets/stack/tak	0.5	G46
 fault	budgets/stack/word_bits	0.6	G46
 fault	compiler-mutants/prepare	1.7	G14,G27
+fault	compiler-state/audit	0.5	G09,G10,G15
+fault	compiler-state/duplicate	0.0	G09,G10,G15
+fault	compiler-state/duplicate-jit	0.0	G09,G10,G15
+fault	compiler-state/model	0.0	G09,G10,G15
+fault	compiler-state/model-jit	0.0	G09,G10,G15
+fault	compiler-state/store	0.0	G09,G10,G15
+fault	compiler-state/store-jit	0.1	G09,G10,G15
+fault	compiler-state/tests	0.1	G09,G10,G15
+fault	compiler-state/tests-jit	1.0	G09,G10,G15
+fault	compiler-state/witness	0.1	G09,G10,G15
 fault	compiler/lint-rules	6.0	G11,G37
 fault	compiler/mid-client	12.8	G37
 fault	compiler/pass-names	2.3	G37
@@ -4242,6 +4269,7 @@ fault	incremental/S80	3.2	G13
 fault	incremental/S82	3.6	G13
 fault	intinf/hardening/gmp-free	4.2	G04
 fault	intinf/hardening/runtime	9.0	G04
+fault	isa/rune	0.1	G08
 fault	lang/gc-low-pause-cycles/mod.dynamic.functor_none	0.0	G19
 fault	lang/gc-low-pause/mod.dynamic.functor_none	0.0	G19
 fault	lang/gc-throughput/mod.dynamic.functor_none	0.0	G19
@@ -4279,8 +4307,6 @@ fault	lib/terminal/probe	5.2	G04
 fault	lib/terminal/prompt	7.4	G04
 fault	low-level/compiler-api	133.7	G07
 fault	make/check-docs-generated	31.6	G02,G17,T02
-fault	make/check-isa	1.4	G08
-fault	make/test-compiler-state	20.6	G09,G10,G15
 fault	native/code/bootstrap	114.0	T03
 fault	native/code/debug/mod.dynamic.functor_export	0.2	G16
 fault	native/code/debug/mod.dynamic.functor_virtual	0.2	G16

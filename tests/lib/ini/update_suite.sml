@@ -157,8 +157,7 @@ struct
 
   fun testAtomicUpdateFile () =
     let
-      val pid = SysWord.toInt (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
-      val tmpPath = "/tmp/opencode/ini_atomic_test_" ^ Int.toString pid ^ ".ini"
+      val tmpPath = OS.FileSys.tmpName ()
       val orig = "# header\n[app]\nversion = 1.0\nport = 8080\n"
       val () = IniDoc.writeFile tmpPath (IniDoc.parse orig)
       val stats = IniDoc.updateFile IniConfig.default tmpPath (fn d =>

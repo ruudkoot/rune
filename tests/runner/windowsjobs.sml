@@ -22,9 +22,17 @@ struct
     | command ["vm-refusals",vm,defs,directory]=SOME (protect (fn () => VMChecks.run {vm=vm,defs=defs,directory=fromRoot directory,logs=fromRoot directory}))
     | command _=NONE
   fun tags names tree=List.foldl (fn (tag,tree) => Test.tag tag tree) tree names
+  (* the targets of make a subcommand runs (Test.needs): the Windows VMs
+     for windows-* *)
+  fun made args =
+    ["bin/rune-windows", "bin/rune-suite", "bin/rune", "bin/runevm", "bin/runevm-stack", "bin/rune.rbc", "bin/rune.stack.rbc"]
+    @ (case args of
+         c :: _ => if String.isPrefix "windows-" c andalso c <> "windows-text-faults" andalso c <> "windows-directory"
+                   then ["bin/runevm.exe", "bin/runevm32.exe", "bin/runevm-stack.exe", "bin/runevm-stack32.exe"] else []
+       | [] => [])
   fun job name args after =
-    Test.it name {program="/bin/sh",args=["sh","-c","exec \"$RUNE_TEST_ROOT\"/bin/rune-windows " ^ String.concatWith " " (List.map quote args)],
-       env=NONE,dir=SOME ".",stdin=NONE,timeout=Time.fromSeconds 1800,cap=0,cpus=1,memory=500,pools=[],exclusive=false,after=after,judge=failLines} : Run.command Test.tree
+    Test.needs (made args) (Test.it name {program="/bin/sh",args=["sh","-c","exec \"$RUNE_TEST_ROOT\"/bin/rune-windows " ^ String.concatWith " " (List.map quote args)],
+       env=NONE,dir=SOME ".",stdin=NONE,timeout=Time.fromSeconds 1800,cap=0,cpus=1,memory=500,pools=[],exclusive=false,after=after,judge=failLines} : Run.command Test.tree)
   val faults=tags ["check","component:windows","component:runtime"]
        (Test.describe "platform" [job "faults" ["platform-faults"] [],
           job "oracle-staging" ["oracle-staging-faults"] [],

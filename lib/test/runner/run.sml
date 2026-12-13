@@ -60,9 +60,14 @@ struct
       fun go acc = case OS.FileSys.readDir d of NONE => acc | SOME n => go (n :: acc)
     in go [] before OS.FileSys.closeDir d end
     handle OS.SysErr _ => []
+  (* a tree, each directory opened to its owner before its entries go: a
+     test may leave one that is not writable, as an install's staged tree *)
   fun rmTree path =
     if isLink path then OS.FileSys.remove path
-    else if isDir path then (List.app (fn n => rmTree (path ^ "/" ^ n)) (entries path); OS.FileSys.rmDir path)
+    else if isDir path then
+      ((Posix.FileSys.chmod (path, Posix.FileSys.S.flags [Posix.FileSys.ST.mode (Posix.FileSys.stat path), Posix.FileSys.S.irwxu])
+        handle OS.SysErr _ => ());
+       List.app (fn n => rmTree (path ^ "/" ^ n)) (entries path); OS.FileSys.rmDir path)
     else OS.FileSys.remove path handle OS.SysErr _ => ()
   fun treeBytes path =
     if isLink path then 0
@@ -114,7 +119,161 @@ struct
   (* the verdicts that fail a run *)
   fun failing v = not (List.exists (fn x => x = v) ["PASS", "SKIP", "ACCEPTED", "FLAKY", "QUARANTINED"])
 
-  fun run {tests, root, out, history, cpus, memory, keep, reader, capabilities, strict, quarantine, about} =
+  (* ---- the targets the tests need (testing-time M8) *)
+  type make = {command : string, forced : string list, build : bool}
+
+  fun say s = (TextIO.output (TextIO.stdOut, s); TextIO.flushOut TextIO.stdOut)
+
+  (* the words of xs, sorted, each once *)
+  fun distinct xs =
+    let fun go (a :: (rest as b :: _)) = if a = b then go rest else a :: go rest | go l = l
+    in go (ListSort.sort String.compare xs) end
+
+  (* a make in the tree, alone and to its end, its output and errors to the
+     file log: whether it exited with 0. The make is the command line's
+     words, which the shell splits; Ctrl-C ends it, and is raised again *)
+  fun makeAlone (command, root, args, log) =
+    let
+      val ended = ref false
+      val c = {program = "/bin/sh", args = ["sh", "-c", "exec 2>&1; exec " ^ command ^ " \"$@\"", "make"] @ args,
+               env = defaultEnv (), dir = root, stdin = "/dev/null", stdout = log, stderr = "/dev/null",
+               timeout = Time.fromSeconds (24 * 3600), cap = 0, cost = 1.0, cpus = 1, memory = 0, pools = [],
+               exclusive = false, failedLast = false, deps = []} : Supervisor.command
+    in
+      Supervisor.run {commands = Vector.fromList [c], cpus = 1, memory = 0,
+                      finished = fn (_, r) => (ended := (#outcome r = Supervisor.Exited 0); Supervisor.Passed),
+                      tick = fn _ => ()};
+      !ended
+    end
+
+  fun forcedArgs forced = List.concat (List.map (fn f => ["-o", f]) forced)
+
+  (* the target a line of make's --debug=b says it must remake: Must remake
+     target 'T'. (a backquote before T before make 4) *)
+  fun remade line =
+    let val prefix = "Must remake target "
+    in
+      if String.isPrefix prefix line andalso size line >= size prefix + 4 andalso String.isSuffix "'." line
+      then SOME (String.substring (line, size prefix + 1, size line - size prefix - 3))
+      else NONE
+    end
+
+  fun stale {make = {command, forced, ...} : make, root, targets, log} =
+    if null targets then []
+    else
+      let
+        val _ = makeAlone (command, root, ["-n", "-k", "--debug=b"] @ forcedArgs forced @ targets, log)
+        val ls = lines log
+        val must = List.mapPartial remade ls
+      in
+        (* a make that did not get as far as its goals says nothing of them *)
+        if not (List.exists (String.isPrefix "Updating goal targets") ls) then targets
+        else List.filter (fn t => List.exists (fn m => m = t) must) targets
+      end
+
+  (* a target as make reads it, in a rule *)
+  fun escape t = String.translate (fn #"$" => "$$" | c => str c) t
+
+  (* Makes targets, -k and on cpus processors, and is those it made: each
+     target is the prerequisite of a phony goal of its own whose recipe says
+     it was made, which make runs only when the target was made or up to
+     date. The goals are in a makefile of their own, read after the tree's
+     (the log's name and .mk), not in --eval, which make passes on in
+     MAKEFLAGS to every command of a recipe: an environment that large is
+     more than a Rune program's Posix.ProcEnv.environ gives whole. *)
+  fun build {command, root, cpus, targets, log} =
+    let
+      val goal = fn t => "rune-test-made/" ^ escape t
+      val rules = ".PHONY:" ^ String.concat (List.map (fn t => " " ^ goal t) targets) ^ "\n"
+                  ^ String.concat (List.map (fn t => goal t ^ ": " ^ escape t ^ " ; @echo 'rune-test made " ^ escape t ^ "'\n")
+                                            targets)
+      val goals = OS.Path.mkAbsolute {path = log ^ ".mk", relativeTo = OS.FileSys.getDir ()}
+      val () = let val f = TextIO.openOut goals in TextIO.output (f, rules); TextIO.closeOut f end
+      val makefile =
+        case List.find (fn m => OS.FileSys.access (root ^ "/" ^ m, [])) ["GNUmakefile", "makefile", "Makefile"] of
+          SOME m => m
+        | NONE => "Makefile"
+      val _ = makeAlone (command, root, ["-k", "-j", Int.toString cpus, "-f", makefile, "-f", goals]
+                                        @ List.map (fn t => "rune-test-made/" ^ t) targets, log)
+      val made = List.mapPartial (fn l => if String.isPrefix "rune-test made " l
+                                          then SOME (String.extract (l, size "rune-test made ", NONE)) else NONE)
+                                 (lines log)
+    in List.filter (fn t => List.exists (fn m => m = t) made) targets end
+
+  (* One make at a time in a tree, among runs too: a lock on a file of its
+     build directory, which ends with the process that holds it. Where the
+     system has no such locks, nothing waits. *)
+  fun locked (root, f) =
+    let
+      val () = mkdirs (root ^ "/build")
+      val file = root ^ "/build/rune-test-make.lock"
+      val fd = SOME (Posix.FileSys.creat (file, Posix.FileSys.S.flags [Posix.FileSys.S.irusr, Posix.FileSys.S.iwusr]))
+               handle OS.SysErr _ => NONE
+      fun lock t = Posix.IO.FLock.flock {ltype = t, whence = Posix.IO.SEEK_SET, start = Position.fromInt 0,
+                                         len = Position.fromInt 0, pid = NONE}
+      val () =
+        case fd of
+          NONE => ()
+        | SOME d =>
+            (ignore (Posix.IO.setlk (d, lock Posix.IO.F_WRLCK))
+             handle OS.SysErr _ =>
+               (say ("rune-test: waiting for another run's make in this tree (" ^ file ^ ")\n");
+                ignore (Posix.IO.setlkw (d, lock Posix.IO.F_WRLCK)) handle OS.SysErr _ => ()))
+      fun release () = case fd of NONE => () | SOME d => (Posix.IO.close d handle OS.SysErr _ => ())
+    in (f () before release ()) handle e => (release (); raise e) end
+
+  fun seconds t = Real.fmt (StringCvt.FIX (SOME 1)) (Time.toReal t) ^ " s"
+
+  (* the targets of the tests that will run, made or questioned: those
+     that are not made or are out of date, and why *)
+  fun prepare {make as {command, build = building, ...} : make, root, runDir, cpus, targets} =
+    if null targets then []
+    else if not building then
+      let
+        val log = runDir ^ "/make-question.log"
+        val out = stale {make = make, root = root, targets = targets, log = log}
+      in
+        say ("rune-test: " ^ Int.toString (length targets) ^ " targets needed, not made (--no-build)"
+             ^ (if null out then ", all up to date\n"
+                else "; missing or out of date: " ^ String.concatWith " " out ^ "\n"));
+        List.map (fn t => (t, "is missing or out of date, and the run does not build (--no-build): make " ^ t)) out
+      end
+    else
+      let
+        val log = runDir ^ "/make.log"
+        val () = say ("rune-test: making " ^ Int.toString (length targets) ^ " targets the tests need ("
+                      ^ command ^ " -k -j " ^ Int.toString cpus ^ "; its output in " ^ log ^ ")\n")
+        val t0 = Time.now ()
+        val made = locked (root, fn () => build {command = command, root = root, cpus = cpus, targets = targets, log = log})
+        val failed = List.filter (fn t => not (List.exists (fn m => m = t) made)) targets
+      in
+        if null failed then (say ("rune-test: made in " ^ seconds (Time.- (Time.now (), t0)) ^ "\n"); [])
+        else
+          (say ("rune-test: make could not make " ^ String.concatWith " " failed ^ "; the end of its output:\n"
+                ^ tail (20, log) ^ "\n");
+           List.map (fn t => (t, "make could not make it: make " ^ t ^ " (the run's output of make: " ^ log ^ ")"))
+                    failed)
+      end
+
+  fun makeFirst {make as {command, ...} : make, root, cpus, targets} =
+    let
+      val () = mkdirs (root ^ "/build")
+      val log = root ^ "/build/rune-test-first.log"
+      val out = stale {make = make, root = root, targets = targets, log = log}
+    in
+      null out orelse
+      let
+        val () = say ("rune-test: making first " ^ Int.toString (length out) ^ " targets the inventory lists tests from ("
+                      ^ command ^ " -k -j " ^ Int.toString cpus ^ "; its output in " ^ log ^ ")\n")
+        val made = locked (root, fn () => build {command = command, root = root, cpus = cpus, targets = out, log = log})
+        val failed = List.filter (fn t => not (List.exists (fn m => m = t) made)) out
+      in
+        if null failed then () else say ("rune-test: make could not make " ^ String.concatWith " " failed ^ "\n");
+        true
+      end
+    end
+
+  fun run {tests, root, out, history, cpus, memory, keep, reader, capabilities, strict, quarantine, about, make} =
     let
       val stamp = Date.fmt "%Y%m%d-%H%M%S" (Date.fromTimeLocal (Time.now ()))
                   ^ "-" ^ SysWord.fmt StringCvt.DEC (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
@@ -134,7 +293,13 @@ struct
                                          andalso completed n) (entries out)
       val earlier = List.foldl (fn (x, acc) => let fun ins [] = [x] | ins (y :: ys) = if x > y then x :: y :: ys else y :: ins ys
                                                in ins acc end) [] earlier
-      val () = List.app (fn n => rmTree (out ^ "/" ^ n)) (List.drop (earlier, Int.min (length earlier, keepRuns - 1)))
+      (* an old run that cannot be removed stays, and is said: the run goes on *)
+      fun prune n =
+        rmTree (out ^ "/" ^ n)
+        handle e => (TextIO.output (TextIO.stdErr, "rune-test: cannot remove the old run " ^ out ^ "/" ^ n ^ ": "
+                                                   ^ (case e of OS.SysErr (m, _) => m | _ => exnMessage e) ^ "\n");
+                     TextIO.flushOut TextIO.stdErr)
+      val () = List.app prune (List.drop (earlier, Int.min (length earlier, keepRuns - 1)))
       val () = mkdirs (runDir ^ "/j")
       val () = TextIO.closeOut (TextIO.openOut (runDir ^ "/running"))
       (* the run's directory and the tree's, as a job finds them *)
@@ -147,6 +312,34 @@ struct
       (* what each test needs and the machine lacks: such a test does not
          run, and is skipped, or fails when the run must be complete *)
       val unmet = Vector.map (fn (_, meta : Test.meta, _) => Requirements.missing (capabilities, #requires meta)) runnable
+      (* the targets the tests that run need, made first: a test whose
+         target is not made does not run, and is an error *)
+      (* Ctrl-C raises Interrupt, in the make and in the loop, which ends
+         every group *)
+      val _ = Runtime.catchInterrupt ()
+      val unmade =
+        SOME (prepare {make = make, root = absRoot, runDir = absRun, cpus = cpus,
+                       targets = distinct (List.concat (List.tabulate (n, fn i =>
+                                                          if null (Vector.sub (unmet, i)) then #needs (#2 (Vector.sub (runnable, i)))
+                                                          else [])))})
+        handle SML90.Interrupt => NONE
+      val makeInterrupted = not (isSome unmade)
+      val unmade = getOpt (unmade, [])
+      val unmadeOf = Vector.map (fn (_, meta : Test.meta, _) =>
+                                   List.mapPartial (fn t => Option.map #2 (List.find (fn (u, _) => u = t) unmade))
+                                                   (distinct (#needs meta)))
+                                runnable
+      (* what a test that does not run is: a capability it lacks, then a
+         target it lacks *)
+      val blocked =
+        Vector.mapi (fn (i, (path, meta : Test.meta, _)) =>
+                       case (Vector.sub (unmet, i), Vector.sub (unmadeOf, i)) of
+                         ([], []) => NONE
+                       | ([], whys) => SOME ("ERROR", "needs a target that " ^ String.concatWith "; " whys)
+                       | (needs, _) =>
+                           SOME (if strict {path = path, tags = #tags meta} then "ERROR" else "SKIP",
+                                 "needs " ^ String.concatWith "; " (List.map (fn (cap, hint) => cap ^ " (" ^ hint ^ ")") needs)))
+                    runnable
       (* a test's suite and tags, for its event *)
       fun label (path, meta : Test.meta) = {suite = Costs.suite {path = path, tags = #tags meta}, tags = #tags meta}
       val labels = Vector.map (fn (path, meta, _) => label (path, meta)) runnable
@@ -165,8 +358,8 @@ struct
                          val n = Int.max (1, Int.min (cpus, getOpt (#cpus meta, #cpus c)))
                        in
                        mkdirs (jobDir i);
-                        {program = if null (Vector.sub (unmet, i)) then #program c else "/bin/sh",
-                         args = if null (Vector.sub (unmet, i)) then #args c else ["sh", "-c", "exit 0"],
+                        {program = if isSome (Vector.sub (blocked, i)) then "/bin/sh" else #program c,
+                         args = if isSome (Vector.sub (blocked, i)) then ["sh", "-c", "exit 0"] else #args c,
                          env = ("RUNE_TEST_CPUS=" ^ Int.toString n) :: ("RUNE_TEST_RUN=" ^ absRun)
                                :: ("RUNE_TEST_ROOT=" ^ absRoot)
                                :: (if !accept then ["RUNE_TEST_ACCEPT=1"] else []) @ getOpt (#env c, env),
@@ -199,11 +392,10 @@ struct
           val cancelled = #outcome r = Supervisor.Cancelled
           val verdict =
             if cancelled then SOME ("SKIP", "a test it waits for did not pass")
-            else case Vector.sub (unmet, i) of
-                   [] => #judge c (r, files)
-                 | needs => SOME (if strict {path = path, tags = #tags meta} then "ERROR" else "SKIP",
-                                  "needs " ^ String.concatWith "; " (List.map (fn (cap, hint) => cap ^ " (" ^ hint ^ ")") needs))
-          val flaky = List.exists (fn t => t = "flaky") (#tags meta)
+            else case Vector.sub (blocked, i) of
+                   NONE => #judge c (r, files)
+                 | why => why
+          val flaky = List.exists (fn t => t = "flaky") (#tags meta) andalso not (isSome (Vector.sub (blocked, i)))
         in
           (* a flaky test's first failure: run it again, in a fresh directory *)
           if flaky andalso not (Array.sub (retried, i)) andalso (case verdict of SOME (v, _) => failing v | NONE => false)
@@ -245,12 +437,11 @@ struct
                                           ^ quote absRun ^ " " ^ String.concatWith " " (List.map quote (#args c)),
                                 rerun = "bin/rune-test run '" ^ path ^ "'"})
         end
-      (* Ctrl-C raises Interrupt in the loop, which ends every group *)
-      val _ = Runtime.catchInterrupt ()
       val interrupted =
-        (Supervisor.run {commands = commands, cpus = cpus, memory = memory, finished = finished,
-                         tick = fn running => Report.tick (report, running)}; false)
-        handle SML90.Interrupt => true
+        makeInterrupted orelse
+        ((Supervisor.run {commands = commands, cpus = cpus, memory = memory, finished = finished,
+                          tick = fn running => Report.tick (report, running)}; false)
+         handle SML90.Interrupt => true)
       val () = History.write (history, !hist) handle IO.Io _ => () | OS.SysErr _ => ()
       val ok = Report.finish (report, {cpus = cpus, freed = !freed, keptBytes = !kept})
       val () = if interrupted then () else

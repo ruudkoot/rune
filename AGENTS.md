@@ -326,7 +326,7 @@ keep these invariants:
   catalogued fault, and differential checks as its budget leaves. At a
   campaign's close, before it merges, run `make check-campaign`, the level
   campaign (every test of the tags `check` and `nightly` but the hosts' and
-  `measure`; about 2.5 h here), and the hosts' tests, `bin/rune-test run
+  `measure`; about 2.7 h here), and the hosts' tests, `bin/rune-test run
   --level nightly '!tag:campaign'`. The levels hold the tests of the old
   recipe's steps (`test`, `bootstrap`,
   `test-doc`, `test-lib`, `test-all`, `test-basis`, `test-opt`, `test-ir`,
@@ -339,7 +339,12 @@ keep these invariants:
   passing test prints nothing, a failure prints a block with its reason, the
   directory its output is kept in and the command that reruns it, and the
   last line begins `RESULT:` (`docs/testing.md`, *Running the tests*).
-  `bin/rune-test run --failed` runs again what failed last time. While
+  `make check` is `make` and then the runner, which makes what each test
+  needs before it starts (`Test.needs`; `docs/testing.md`, *What a test
+  needs made*): after `make` and `make bin/rune-test` a filtered run builds
+  only what its tests need, `--no-build` makes nothing and turns a missing
+  or stale target into an error that names `make TARGET`, and `--dry-run`
+  says what a run would make and run. `bin/rune-test run --failed` runs again what failed last time. While
   iterating, `bin/rune-test run --level milestone --changed` runs the
   milestone's tests of the components a change since `HEAD` touched
   (`tests/runner/components.tsv`, and the components whose build files

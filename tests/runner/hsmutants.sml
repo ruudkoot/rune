@@ -231,10 +231,11 @@ struct
     let
       val ms = List.map #id (selected ())
       val job = CompilerMutants.job
-      val nightly = Test.tag "test-rhc-mutants" o Test.requires ["rhc"]
+      val nightly = Test.tag "test-rhc-mutants" o Test.needs ["bin/rhc"]
     in
+      (* rhc's bytecode and layer, beside the compiler's (Test.needs) *)
       List.foldl (fn (c, t) => Test.tag c t)
-        (Test.describe "hs-mutants"
+        (Test.needs ["bin/rhc"] (Test.describe "hs-mutants"
            (Test.tag "test-rhc-mutants" (Test.tag "check" (job ("prepare", ["hs-mutants-prepare"], [], 300)))
             (* the first mutant's build in make check, a canary of the
                sources; the others' with their runs (the roadmap's D56, the
@@ -244,7 +245,7 @@ struct
             @ List.map nightly
                 (job ("good", ["hs-mutants-good"], ["hs-mutants/prepare"], 1500)
                  :: List.map (fn i => job (i, ["hs-mutant", i], ["hs-mutants/good"], 2500)) ms
-                 @ [job ("final", ["hs-mutants-final"], List.map (fn i => "hs-mutants/" ^ i) ms, 300)])))
+                 @ [job ("final", ["hs-mutants-final"], List.map (fn i => "hs-mutants/" ^ i) ms, 300)]))))
         components
     end
 end

@@ -211,7 +211,7 @@ struct
       val jobs = List.map (fn (p, s) => HsOracles.job (p ^ "-" ^ s, ["hs-rhc-corpus", p, s], [], 14400, 2000)) parts
     in
       Components.tag ["rhc"] (Test.tag "nightly"
-          (Test.requires ["rhc", "hs-corpus"]
+          ((Test.requires ["hs-corpus"] o Test.needs ["bin/rhc"])
             (Test.describe "hs-rhc-corpus"
               (jobs @ [HsOracles.job ("@stale", ["hs-rhc-corpus", "stale"], List.map (fn n => "hs-rhc-corpus/" ^ n) names,
                                       300, 100)]))))

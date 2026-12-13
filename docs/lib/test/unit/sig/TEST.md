@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 15 of 15 entries documented |
+| Documentation | 16 of 16 entries documented |
 | Tests | not listed |
 | Source | [lib/test/unit/test\_sig.sml](../../../../../lib/test/unit/test_sig.sml) |
 
@@ -38,7 +38,7 @@ keep the listing, the filters and the metadata.
 signature TEST =
 sig
   type 'a <a href="#type-tree">tree</a>
-  type <a href="#type-meta">meta</a> = {<a href="#fld-meta.tags">tags</a> : string list, <a href="#fld-meta.timeout">timeout</a> : Time.time option, <a href="#fld-meta.requires">requires</a> : string list,
+  type <a href="#type-meta">meta</a> = {<a href="#fld-meta.tags">tags</a> : string list, <a href="#fld-meta.timeout">timeout</a> : Time.time option, <a href="#fld-meta.requires">requires</a> : string list, <a href="#fld-meta.needs">needs</a> : string list,
                <a href="#fld-meta.cpus">cpus</a> : int option, <a href="#fld-meta.memory">memory</a> : int option, <a href="#fld-meta.pending">pending</a> : string option}
   type <a href="#type-test">test</a> = (unit -&gt; unit) tree
   val <a href="#val-it">it</a> : string -&gt; 'a -&gt; 'a tree
@@ -46,6 +46,7 @@ sig
   val <a href="#val-tag">tag</a> : string -&gt; 'a tree -&gt; 'a tree
   val <a href="#val-timeout">timeout</a> : Time.time -&gt; 'a tree -&gt; 'a tree
   val <a href="#val-requires">requires</a> : string list -&gt; 'a tree -&gt; 'a tree
+  val <a href="#val-needs">needs</a> : string list -&gt; 'a tree -&gt; 'a tree
   val <a href="#val-resources">resources</a> : {<a href="#fld-resources.cpus">cpus</a> : int, <a href="#fld-resources.memory">memory</a> : int} -&gt; 'a tree -&gt; 'a tree
   val <a href="#val-pending">pending</a> : string -&gt; 'a tree -&gt; 'a tree
   val <a href="#val-ways">ways</a> : (string * 'w) list -&gt; ('w -&gt; 'a) tree -&gt; 'a tree
@@ -67,22 +68,25 @@ A tree of tests whose leaves are of type `'a`.
 ### <a name="type-meta"></a>`meta`
 
 ```sml
-type meta = {tags : string list, timeout : Time.time option, requires : string list,
+type meta = {tags : string list, timeout : Time.time option, requires : string list, needs : string list,
              cpus : int option, memory : int option, pending : string option}
 ```
 
 What a test says about itself, inherited from the groups above it.
 
 Its tags; the time it may take; the capabilities it needs (programs
-and systems outside Rune, which a doctor can look for); the CPUs and the
-megabytes of memory it takes; and, for a test that is not run, why. A
-group's tags add to its tests', and for the rest the nearest says.
+and systems outside Rune, which a doctor can look for); the targets of
+the tree's make it needs built (programs of the tree, which a runner
+makes); the CPUs and the megabytes of memory it takes; and, for a test
+that is not run, why. A group's tags, capabilities and targets add to
+its tests', and for the rest the nearest says.
 
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-meta.tags"></a>`tags` | `string list` |  |
 | <a name="fld-meta.timeout"></a>`timeout` | `Time.time option` |  |
 | <a name="fld-meta.requires"></a>`requires` | `string list` |  |
+| <a name="fld-meta.needs"></a>`needs` | `string list` |  |
 | <a name="fld-meta.cpus"></a>`cpus` | `int option` |  |
 | <a name="fld-meta.memory"></a>`memory` | `int option` |  |
 | <a name="fld-meta.pending"></a>`pending` | `string option` |  |
@@ -145,6 +149,20 @@ val requires : string list -> 'a tree -> 'a tree
 
 `requires cs tree` says that the tests of `tree` need the capabilities
 `cs`, as `"tmux"` or `"mlton"`.
+
+### <a name="val-needs"></a>`needs`
+
+```sml
+val needs : string list -> 'a tree -> 'a tree
+```
+
+`needs targets tree` says that the tests of `tree` need the targets
+`targets` of the Makefile made, as `"bin/runevm-gcbits"`.
+
+A runner makes them, when they are missing or out of date, before the
+first test that needs them starts.
+
+**Example** `List.map (#needs o #meta) (leaves (needs ["bin/rune-repl"] (it "x" ()))) = [["bin/rune-repl"]]`
 
 ### <a name="val-resources"></a>`resources`
 

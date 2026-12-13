@@ -344,10 +344,12 @@ struct
         [Test.describe "corpus" (List.map (fn id => job command ("corpus", id)) corpusIds),
          Test.describe "lazy" (List.map (fn p => job command ("lazy", p)) ports)]
     in
+      (* rhc's programs, run on the register VM and the census's
+         (Test.needs) *)
       List.foldl (fn (c, t) => Test.tag c t)
-        (Test.describe ""
+        (Test.needs ["bin/rhc", "bin/runevm", "bin/runevm-census"] (Test.describe ""
            [Test.tag "nightly" (Test.tag "hs" (Test.describe "hs/simplify" (sets "hs-simplify-compare"))),
-            Test.tag "measure" (Test.describe "hs/simplify-figures" (sets "hs-simplify-measure"))])
+            Test.tag "measure" (Test.describe "hs/simplify-figures" (sets "hs-simplify-measure"))]))
         ["component:rhc"]
     end
 

@@ -100,6 +100,14 @@ three scopes are ready, except that Windows `.exe`s cannot run on a Linux
 machine: `make windows` and `make portability` work, but `make test-windows`
 needs Windows or WSL.
 
+The host suites (tag `nightly`, `host:NAME`; `docs/testing.md`,
+*Requirements*) compare with other Prologs, Schemes and Python oracles,
+which `make check` does not need:
+
+    apt-get install -y swi-prolog-nox gprolog guile-3.0 racket chezscheme \
+      chibi-scheme python3-pil python3-numpy python3-scipy python3-matplotlib \
+      liblcms2-2 imagemagick libgs-common
+
 ## Claude Code on the web
 
 What follows is specific to Claude Code on the web (claude.ai/code),

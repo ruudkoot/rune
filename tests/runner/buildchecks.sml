@@ -4,13 +4,15 @@ structure BuildChecks =
 struct
   open Sh
   fun tagged tags tree=List.foldl (fn (tag,tree) => Test.tag tag tree) tree tags
-  fun job name args after=Test.it name
+  (* the targets of make a subcommand runs (Test.needs) *)
+  fun made args = ["bin/rune","bin/runevm"] @ (case args of ["build-migrate"] => ["bin/rune-migrate"] | _ => [])
+  fun job name args after=Test.needs (made args) (Test.it name
     {program="/bin/sh",args=["sh","-c","exec \"$RUNE_TEST_ROOT\"/bin/rune-test " ^ String.concatWith " " (List.map quote args)],
      env=NONE,dir=SOME ".",stdin=NONE,timeout=Time.fromSeconds 1800,cap=0,cpus=1,memory=1000,
-     pools=[],exclusive=false,after=after,judge=failLines} : Run.command Test.tree
-  fun executable name program args=Test.it name
+     pools=[],exclusive=false,after=after,judge=failLines} : Run.command Test.tree)
+  fun executable name program args=Test.needs [program] (Test.it name
     {program=fromRoot program,args=program::args,env=NONE,dir=SOME ".",stdin=NONE,
-     timeout=Time.fromSeconds 300,cap=0,cpus=1,memory=500,pools=[],exclusive=false,after=[],judge=failLines} : Run.command Test.tree
+     timeout=Time.fromSeconds 300,cap=0,cpus=1,memory=500,pools=[],exclusive=false,after=[],judge=failLines} : Run.command Test.tree)
   val portableFiles=["runtime/register/jit/emit.c","runtime/register/jit/masm.c","runtime/register/jit/masm.h","runtime/register/jit/divplan.h",
        "runtime/register/jit/compile.c","runtime/register/jit/compile.h","runtime/register/jit/dump.c","runtime/register/jit.c"]
   fun encoderFree text =
@@ -685,9 +687,9 @@ struct
     | command ["build-compiler-api"]=SOME compilerApi
     | command ["build-migrate"]=SOME migrate
     | command _=NONE
-  val vm=Test.it "vm-refusals"
+  val vm=Test.needs ["bin/rune-windows","bin/runevm-stack"] (Test.it "vm-refusals"
     {program="/bin/sh",args=["sh","-c","exec \"$RUNE_TEST_ROOT\"/bin/rune-windows vm --vm \"${RUNEVM:-bin/runevm-stack}\" --out \"$RUNE_TEST_RUN/low-level/vm\""],
-     env=NONE,dir=SOME ".",stdin=NONE,timeout=Time.fromSeconds 900,cap=0,cpus=1,memory=500,pools=[],exclusive=false,after=[],judge=failLines} : Run.command Test.tree
+     env=NONE,dir=SOME ".",stdin=NONE,timeout=Time.fromSeconds 900,cap=0,cpus=1,memory=500,pools=[],exclusive=false,after=[],judge=failLines} : Run.command Test.tree)
   val tree=Test.describe "low-level"
     [tagged ["check","test-build","component:compiler","component:build"]
        (job "compiler-layout" ["build-compiler-layout"] []),

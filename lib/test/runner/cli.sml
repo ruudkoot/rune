@@ -19,6 +19,40 @@ struct
         | go [] = []
     in go args end
 
+  (* the options that take no value (--affected, --changed HEAD by
+     normalize); an option in neither list is a mistake *)
+  val flags = ["--accept", "--affected", "--dry-run", "--failed", "--informed", "--keep", "--needs", "--no-build",
+               "--strict", "--tsv", "--under-load", "--until-fail", "--write"]
+  (* the first word that is an option of neither, past the values of those that take one *)
+  fun unknownOption args =
+    let
+      fun known a = List.exists (fn x => x = a) (valued @ flags)
+      fun go (a :: rest) =
+            if List.exists (fn x => x = a) valued then go (if null rest then [] else tl rest)
+            else if size a > 1 andalso String.isPrefix "-" a andalso not (known a) then SOME a
+            else go rest
+        | go [] = NONE
+    in go args end
+
+  val usage = String.concatWith "\n"
+    ["usage: rune-test COMMAND [FILTER...] [OPTION...]",
+     "  list [FILTER...]          the tests and their tags (--needs: and what each needs); nothing runs",
+     "  run [FILTER...]           the tests the filters and --level select (every test without either),",
+     "                            after a make of the targets they need (--no-build: none, a test whose",
+     "                            target is out of date fails; --dry-run: what it would make and run)",
+     "  explain FILTER...         each test's command, directory and needs",
+     "  stats [RUN] [--tsv]       what a run cost",
+     "  slow [RUN] [--over S]     the tests of a run over the limits on a test's CPU",
+     "  components [FILTER...]    the map of components, and what is wrong with it",
+     "  levels [--write [RUN...]] the levels, and what is wrong with them; --write makes the file anew",
+     "  shards [FILTER...]        the selection in --count N shards (8), and what is wrong with them",
+     "  doctor [FILTER...]        the capabilities the tests require, probed",
+     "options: --level L (--tier L, --profile L), --seed N, -j N, --mem MB, --keep, --failed, --accept,",
+     "  --strict, --informed, --component NAME[,NAME], --changed [REV|FILE], --affected, --since REV,",
+     "  --repeat N, --until-fail, --under-load, --root DIR, --out DIR, --history FILE, --tsv, --over S,",
+     "  --write, --no-build, --dry-run, --needs, --shard I/N, --count N, --help (-h)",
+     "(docs/testing.md, lib/test/runner/cli_sig.sml)"]
+
   fun number (name, args, default) =
     case option (name, args) of
       NONE => default
@@ -172,6 +206,11 @@ struct
   fun unload pids =
     List.app (fn p => ((Subprocess.kill (p, Posix.Signal.kill); ignore (Subprocess.wait (SOME p))) handle OS.SysErr _ => ())) pids
 
+  (* the distinct words of xs, sorted *)
+  fun distinct xs =
+    let fun go (a :: (rest as b :: _)) = if a = b then go rest else a :: go rest | go l = l
+    in go (ListSort.sort String.compare xs) end
+
   (* the seed of the level milestone's window: --seed, or the number of
      commits HEAD has, or 0 outside git *)
   fun seedOf args =
@@ -180,11 +219,17 @@ struct
     | NONE => (case git ("git rev-list --count HEAD", "") of [l] => getOpt (Int.fromString l, 0) | _ => 0)
               handle Usage _ => 0
 
-  fun mainWith {tests = tree : Run.command Test.tree, capabilities, quarantine, components = mapFile,
-                levels = {file = levelsFile, rules}} =
+  fun mainWith {tests, capabilities, quarantine, components = mapFile, levels = {file = levelsFile, rules}, forced, listed} =
     let
-      val args = normalize (CommandLine.arguments ())
-      val (command, rest) = case args of c :: r => (c, r) | [] => ("run", [])
+      val raw = CommandLine.arguments ()
+      (* --help or -h anywhere, the usage and nothing run; no words at all, the
+         same, a mistake *)
+      val () = if List.exists (fn a => a = "--help" orelse a = "-h") raw then (say (usage ^ "\n"); OS.Process.exit OS.Process.success)
+               else if null raw then raise Usage ("no command\n" ^ usage)
+               else ()
+      val args = normalize raw
+      val (command, rest) = case args of c :: r => (c, r) | [] => raise Usage ("no command\n" ^ usage)
+      val () = case unknownOption rest of SOME a => raise Usage ("no option " ^ a ^ " (rune-test --help)") | NONE => ()
       (* the level: --level, or --tier or --profile, its old names *)
       val level = case option ("--level", rest) of
                     SOME l => SOME l
@@ -204,9 +249,6 @@ struct
       val record = if levelsFile = "" then Levels.empty
                    else Levels.read levelsFile handle Fail why => raise Usage why
       val seed = seedOf rest
-      val all = Levels.tag {rules = rules, record = record, seed = seed, after = #after : Run.command -> string list}
-                           (Test.leaves tree)
-      val selected = List.filter (fn {path, meta, ...} => TestFilter.matches filter {path = path, tags = #tags meta}) all
       (* the map of components, read when a command needs it *)
       val map = ref NONE
       fun theMap () =
@@ -215,75 +257,108 @@ struct
         | NONE =>
             if mapFile = "" then raise Usage "these tests have no map of components"
             else let val m = Components.read mapFile handle Fail why => raise Usage why in map := SOME m; m end
-      (* the tests of the components --component names, and of what changed
-         since the revision --changed names (or in the paths its file lists) *)
-      val selected =
-        case option ("--component", rest) of
-          NONE => selected
-        | SOME text =>
-            let
-              val names = String.tokens (fn c => c = #",") text
-              val known = Components.names (theMap ())
-            in
-              case List.find (fn n => not (has (known, n))) names of
-                SOME n => raise Usage ("no component " ^ n ^ " in " ^ mapFile)
-              | NONE => List.filter (fn t => List.exists (fn c => has (names, c)) (componentsOf t)) selected
-            end
-      val selected =
-        case option ("--changed", rest) of
-          NONE => selected
-        | SOME w => changedTests (theMap (), mapFile, selected, if isFile w then fileLines w else changedSince w)
-      val selected =
-        if flag ("--failed", rest) then
-          let val h = History.read history
-          in List.filter (fn {path, ...} => History.failedLast (h, path)) selected end
-        else selected
-      (* the level quick, informed by the history: and every test that
-         failed last time or whose verdict has changed between runs *)
-      val selected =
-        if level = SOME "quick" orelse flag ("--informed", rest) then
-          let
-            val h = History.read history
-            val shaky = List.map #path (List.filter (fn {flips, passed, ...} : History.entry => flips > 0 orelse not passed)
-                                                    (History.entries h))
-          in
-            selected @ List.filter (fn {path, ...} => List.exists (fn p => p = path) shaky
-                                                      andalso not (List.exists (fn {path = q, ...} => q = path) selected)) all
-          end
-        else selected
-      (* and the tests they wait for, and those they wait for: a test runs
-         with what it needs *)
-      val selected =
+      (* the inventory's tests, with their levels, and those the command line
+         selects *)
+      fun selection (tree : Run.command Test.tree) =
         let
-          val allV = Vector.fromList all
-          val find = Run.index (Vector.map #path allV)
-          val chosen = Array.array (Vector.length allV, false)
-          fun choose i =
-            if Array.sub (chosen, i) then ()
-            else (Array.update (chosen, i, true);
-                  List.app (fn p => case find p of SOME j => choose j | NONE => ())
-                           (#after (#leaf (Vector.sub (allV, i)) : Run.command)))
-          val () = List.app (fn {path, ...} => case find path of SOME i => choose i | NONE => ()) selected
-          (* the tests that run in every run: the canaries *)
-          val () = if command = "run" then
-                     Vector.appi (fn (i, {meta, ...}) => if List.exists (fn t => t = "always") (#tags meta) then choose i else ())
-                                 allV
-                   else ()
-        in Vector.foldri (fn (i, x, acc) => if Array.sub (chosen, i) then x :: acc else acc) [] allV end
-      (* the shards of the selection, balanced by the CPU the file of the
+          val all = Levels.tag {rules = rules, record = record, seed = seed, after = #after : Run.command -> string list}
+                               (Test.leaves tree)
+          val selected = List.filter (fn {path, meta, ...} => TestFilter.matches filter {path = path, tags = #tags meta}) all
+          (* the tests of the components --component names, and of what
+             changed since the revision --changed names (or in the paths its
+             file lists) *)
+          val selected =
+            case option ("--component", rest) of
+              NONE => selected
+            | SOME text =>
+                let
+                  val names = String.tokens (fn c => c = #",") text
+                  val known = Components.names (theMap ())
+                in
+                  case List.find (fn n => not (has (known, n))) names of
+                    SOME n => raise Usage ("no component " ^ n ^ " in " ^ mapFile)
+                  | NONE => List.filter (fn t => List.exists (fn c => has (names, c)) (componentsOf t)) selected
+                end
+          val selected =
+            case option ("--changed", rest) of
+              NONE => selected
+            | SOME w => changedTests (theMap (), mapFile, selected, if isFile w then fileLines w else changedSince w)
+          val selected =
+            if flag ("--failed", rest) then
+              let val h = History.read history
+              in List.filter (fn {path, ...} => History.failedLast (h, path)) selected end
+            else selected
+          (* the level quick, informed by the history: and every test that
+             failed last time or whose verdict has changed between runs *)
+          val selected =
+            if level = SOME "quick" orelse flag ("--informed", rest) then
+              let
+                val h = History.read history
+                val shaky = List.map #path (List.filter (fn {flips, passed, ...} : History.entry => flips > 0 orelse not passed)
+                                                        (History.entries h))
+              in
+                selected @ List.filter (fn {path, ...} => List.exists (fn p => p = path) shaky
+                                                          andalso not (List.exists (fn {path = q, ...} => q = path) selected)) all
+              end
+            else selected
+          (* and the tests they wait for, and those they wait for: a test runs
+             with what it needs *)
+          val selected =
+            let
+              val allV = Vector.fromList all
+              val find = Run.index (Vector.map #path allV)
+              val chosen = Array.array (Vector.length allV, false)
+              fun choose i =
+                if Array.sub (chosen, i) then ()
+                else (Array.update (chosen, i, true);
+                      List.app (fn p => case find p of SOME j => choose j | NONE => ())
+                               (#after (#leaf (Vector.sub (allV, i)) : Run.command)))
+              val () = List.app (fn {path, ...} => case find path of SOME i => choose i | NONE => ()) selected
+              (* the tests that run in every run: the canaries *)
+              val () = if command = "run" then
+                         Vector.appi (fn (i, {meta, ...}) => if List.exists (fn t => t = "always") (#tags meta) then choose i else ())
+                                     allV
+                       else ()
+            in Vector.foldri (fn (i, x, acc) => if Array.sub (chosen, i) then x :: acc else acc) [] allV end
+        in
+          (all, selected)
+        end
+      (* the tests of check in the levels milestone and campaign must be
+         complete: what they lack is an error *)
+      fun strict tags = flag ("--strict", rest) orelse (case level of SOME l => Levels.strict (l, tags) | NONE => false)
+      (* the make of the targets the tests need: the make that started the
+         runner, or make *)
+      val make = {command = case OS.Process.getEnv "MAKE" of SOME m => if m = "" then "make" else m | NONE => "make",
+                  forced = forced, build = not (flag ("--no-build", rest))}
+      (* the shards of a selection, balanced by the CPU the file of the
          levels predicts, which is the same in every job of a workflow *)
       val after = #after : Run.command -> string list
-      val whole = selected
-      fun shards count =
+      fun shards (all, whole) count =
         Shards.split {count = count, cost = Levels.cost {rules = rules, record = record, after = after} all, after = after}
                      whole
       (* --shard I/N: the I-th of N shards, each test with what it waits for *)
-      val selected =
+      val shard =
         case option ("--shard", rest) of
-          NONE => selected
-        | SOME text =>
-            let val {index, count} = Shards.parse text handle Fail m => raise Usage m
-            in List.nth (shards count, index - 1) end
+          NONE => NONE
+        | SOME text => SOME (Shards.parse text handle Fail m => raise Usage m)
+      fun sharded (all, selected) =
+        case shard of
+          NONE => (all, selected)
+        | SOME {index, count} => (all, List.nth (shards (all, selected) count, index - 1))
+      val tree = tests ()
+      val (all, whole) = selection tree
+      val (all, selected) = sharded (all, whole)
+      (* a run that builds makes first what the inventory lists tests from
+         and its tests (of its shard) need, and reads the inventory again *)
+      val (all, selected) =
+        if command <> "run" orelse not (#build make) orelse flag ("--dry-run", rest) then (all, selected)
+        else
+          case List.filter (fn t => List.exists (fn l => l = t) listed)
+                           (distinct (List.concat (List.map (fn {meta, ...} => #needs meta) selected))) of
+            [] => (all, selected)
+          | first => if Run.makeFirst {make = make, root = root, cpus = number ("-j", rest, freeProcessors ()), targets = first}
+                     then sharded (selection (tests ()))
+                     else (all, selected)
       (* a run's events, for stats and slow: the run the word names, or the
          last that has ended, its tests' tags and edges from the inventory
          where its events lack them *)
@@ -298,6 +373,38 @@ struct
         in
           (events, Costs.read {events = events, inventory = fn p => StringMap.find (known, p)} handle Fail m => raise Usage m)
         end
+      (* a dry run: what a run would make and run, and nothing made or run *)
+      fun dryRun () =
+        let
+          val runnable = List.filter (fn {meta, ...} => not (isSome (#pending meta))) selected
+          val lacking = List.map (fn {path, meta, ...} => (path, meta, Requirements.missing (capabilities, #requires meta)))
+                                 runnable
+          val targets = distinct (List.concat (List.map (fn (_, meta : Test.meta, l) => if null l then #needs meta else [])
+                                                        lacking))
+          val log = OS.FileSys.tmpName ()
+          val stale = Run.stale {make = make, root = root, targets = targets, log = log}
+          val () = OS.FileSys.remove log handle OS.SysErr _ => ()
+        in
+          say ("dry run of " ^ Int.toString (length selected) ^ " tests: nothing is made or run. "
+               ^ Int.toString (length targets) ^ " targets needed, " ^ Int.toString (length stale)
+               ^ " of them missing or out of date" ^ (if #build make then ", which the run would make ("
+                                                    ^ #command make ^ " -k):\n"
+                                                    else "; the run would not make them (--no-build):\n"));
+          List.app (fn t => say ("make " ^ t ^ (if List.exists (fn x => x = t) stale then "  (missing or out of date)"
+                                                 else "  (up to date)") ^ "\n"))
+                   targets;
+          List.app (fn {path, meta, ...} => case #pending meta of
+                                              SOME why => say ("skip " ^ path ^ "  (pending: " ^ why ^ ")\n")
+                                            | NONE => ())
+                   selected;
+          List.app (fn (path, meta : Test.meta, l) =>
+                      say ((case l of
+                              [] => "run " ^ path ^ (case #needs meta of [] => "" | ns => "  (needs " ^ String.concatWith " " ns ^ ")")
+                            | _ => (if strict (#tags meta) then "error " else "skip ") ^ path ^ "  (requires "
+                                   ^ String.concatWith "; " (List.map (fn (c, hint) => c ^ ": " ^ hint) l) ^ ")")
+                           ^ "\n"))
+                   lacking
+        end
     in
       case command of
         "list" =>
@@ -305,23 +412,30 @@ struct
                        say (path ^ (case #tags meta of
                                       [] => ""
                                     | ts => "  [" ^ String.concatWith "," ts ^ "]")
+                                 ^ (if flag ("--needs", rest) then
+                                      (case #needs meta of [] => "" | ns => "  needs " ^ String.concatWith " " ns)
+                                      ^ (case #requires meta of [] => "" | rs => "  requires " ^ String.concatWith " " rs)
+                                    else "")
                                                   ^ "\n")) selected;
            say (Int.toString (length selected) ^ " tests\n"))
       | "run" =>
+          if flag ("--dry-run", rest) then dryRun () else
           let
+            (* a run that make started says how to run it without make *)
+            val () = case OS.Process.getEnv "MAKELEVEL" of
+                       SOME _ => say ("rune-test: make runs bin/rune-test " ^ String.concatWith " " args ^ "\n")
+                     | NONE => ()
             val lines = if quarantine = "" then [] else Expectations.read quarantine
             fun once () =
               Run.run {tests = List.map (fn {path, meta, leaf} => (path, meta, leaf)) selected, root = root,
                        out = getOpt (option ("--out", rest), "tests/out/r"), history = history,
                        cpus = number ("-j", rest, freeProcessors ()), memory = number ("--mem", rest, freeMemory ()),
                        keep = flag ("--keep", rest), reader = Report.reader (), capabilities = capabilities,
-                       (* the tests of check in the levels milestone and campaign must
-                          be complete: what they lack is an error *)
-                       strict = fn {tags, ...} => flag ("--strict", rest)
-                                                  orelse (case level of SOME l => Levels.strict (l, tags) | NONE => false),
+                       strict = fn {tags, ...} => strict tags,
                        quarantine = lines,
                        about = [("level", getOpt (level, "")), ("filter", filterText), ("seed", Int.toString seed),
-                                ("shard", getOpt (option ("--shard", rest), ""))]}
+                                ("shard", getOpt (option ("--shard", rest), ""))],
+                       make = make}
             (* --repeat N runs the selection N times; --until-fail until a run
                fails, at most N times (100 when N is not given) *)
             val untilFail = flag ("--until-fail", rest)
@@ -347,6 +461,7 @@ struct
                            ^ (if #exclusive c then "\n  exclusive" else "")
                            ^ "\n  after: " ^ String.concatWith "," (#after c)
                            ^ "\n  requires: " ^ String.concatWith "," (#requires meta)
+                           ^ "\n  needs: " ^ String.concatWith " " (#needs meta)
                            ^ "\n  timeout: " ^ seconds (getOpt (#timeout meta, #timeout c)) ^ "\n"))
                    selected
       | "stats" =>
@@ -424,7 +539,7 @@ struct
             val count = number ("--count", rest, 8)
             val () = if count < 1 then raise Usage "--count wants a number of shards, 1 or more" else ()
             val cost = Levels.cost {rules = rules, record = record, after = after} all
-            val parts = shards count
+            val parts = shards (all, whole) count
             val always = List.filter (fn {meta, ...} : {path : string, meta : Test.meta, leaf : Run.command} =>
                                         has (#tags meta, "always")) whole
             (* each test of the selection in one shard, a canary in all *)
@@ -478,6 +593,6 @@ struct
     handle Usage m => (TextIO.output (TextIO.stdErr, "rune-test: " ^ m ^ "\n"); TextIO.flushOut TextIO.stdErr;
                        Posix.Process.exit 0w2)
 
-  fun main tree = mainWith {tests = tree, capabilities = [], quarantine = "", components = "",
-                            levels = {file = "", rules = Levels.noRules}}
+  fun main tree = mainWith {tests = fn () => tree, capabilities = [], quarantine = "", components = "",
+                            levels = {file = "", rules = Levels.noRules}, forced = [], listed = []}
 end

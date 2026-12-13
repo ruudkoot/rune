@@ -208,13 +208,21 @@ struct
       if r <= l then "" else String.substring (s, l, r - l)
     end
 
-  fun testDifferentialAndEngines () : unit =
+  (* diff_r6rs_core.scm and what ScmInterp makes of it, which the other
+     Schemes and the compiled VMs are held to *)
+  fun interpreted () : string * string =
     let
       val diffSrc = readAll "tests/scm/r6rs/core/diff_r6rs_core.scm"
       val interpVal = evalProg ("tests/scm/r6rs/core/diff_r6rs_core.scm", diffSrc)
-      val rschemeStr = renderVal interpVal
+    in
+      (diffSrc, renderVal interpVal)
+    end
 
-      (* Differential check against Chez Scheme, PLT R6RS, and Guile *)
+  (* Differential check against Chez Scheme, PLT R6RS, and Guile: the host
+     suite's part (scm/r6rs/core_differential) *)
+  fun testDifferentialOracles () : unit =
+    let
+      val (diffSrc, rschemeStr) = interpreted ()
       val dir = mkTempDir "r6rs_diff"
       val wrappedPath = dir ^ "/diff_wrap.scm"
       val wrappedSrc =
@@ -251,8 +259,15 @@ struct
       val (guileSt, guileOut) = runShellCapture ("guile --no-auto-compile --r6rs '" ^ wrappedPath ^ "' 2>/dev/null")
       val () = check ("guile --r6rs exits 0", OS.Process.isSuccess guileSt)
       val () = check ("guile output non-empty", trim guileOut <> "")
+    in
+      ()
+    end
 
-      (* Now run the exact same comprehensive R6RS suite compiled on runevm (JIT off/baseline/all) and runevm-stack! *)
+  (* The exact same comprehensive R6RS suite compiled on runevm (JIT
+     off/baseline/all) and runevm-stack, held to ScmInterp *)
+  fun testVmBackends () : unit =
+    let
+      val (diffSrc, rschemeStr) = interpreted ()
       val vmCheckSrc =
         diffSrc ^ "\n" ^
         ";; Verify compiled VM produces identical structured output\n" ^
@@ -443,8 +458,11 @@ struct
 
   val tests =
     Test.describe "scm/r6rs/core" [
-      Test.it "differential-oracles-and-vm-backends" (fn () =>
-        (testDifferentialAndEngines (); cleanupTempDirs ())
+      Test.it "differential-oracles" (fn () =>
+        (testDifferentialOracles (); cleanupTempDirs ())
+        handle e => (cleanupTempDirs (); raise e)),
+      Test.it "vm-backends" (fn () =>
+        (testVmBackends (); cleanupTempDirs ())
         handle e => (cleanupTempDirs (); raise e)),
       Test.it "export-surface-and-immutability" testExportSurfaceAndImmutability,
       Test.it "r6rs-strict-semantics" testR6rsStrictSemantics,

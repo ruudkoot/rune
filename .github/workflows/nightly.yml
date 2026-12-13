@@ -44,11 +44,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Every file of the checkout older than what the build makes, at one
-      # time that each job sets alike, so that make, in a job that unpacks
-      # the build over a checkout of its own, finds it up to date.
+      # Every file and directory of the checkout at one old time, which each
+      # job sets alike, and a mark of the build's start: what is newer at
+      # its end, the build made or changed (check.yml).
       - name: The sources' times
-        run: find . -path ./.git -prune -o -exec touch -h -d @946684800 {} +
+        run: |
+          find . -path ./.git -prune -o -exec touch -h -d @946684800 {} +
+          touch "$RUNNER_TEMP/build-start"
 
       - name: Packages
         run: |
@@ -82,14 +84,13 @@ jobs:
       - name: make check-tools portability
         run: make check-tools portability
 
-      # What the build made or changed, which git does not hold: bin/,
-      # build/, the caches (.rune, lib/cache, ...), the generated sources;
-      # not the runs (tests/out).
+      # What the build made or changed, by its time, each entry alone with
+      # its mode and time (check.yml); not the runs (tests/out).
       - name: Pack the build
         run: |
-          { git ls-files -z --others; git ls-files -z --modified; } \
-            | grep -z -v -e '^tests/out/' \
-            | tar --null --ignore-failed-read -T - -c -f - | zstd -T0 -3 -q -o "$RUNNER_TEMP/build.tar.zst"
+          find . \( -path ./.git -o -path ./tests/out \) -prune \
+            -o -newer "$RUNNER_TEMP/build-start" -print0 \
+            | tar --null --no-recursion -T - -c -f - | zstd -T0 -3 -q -o "$RUNNER_TEMP/build.tar.zst"
           ls -l "$RUNNER_TEMP/build.tar.zst"
 
       - name: Keep the build
@@ -191,11 +192,13 @@ jobs:
             test-history-${{ github.workflow }}-${{ github.job }}-${{ matrix.group }}-
 
       # SIGPIPE back at its default (check.yml); NATIVE_HOST and MAKE are
-      # what make check-campaign gives the runner (Makefile, RUNE_TEST).
+      # what make check-campaign gives the runner (Makefile, RUNE_TEST);
+      # --no-build: the job makes nothing, and a target the build did not
+      # leave up to date is an error of the tests that need it.
       - name: bin/rune-test run --level campaign (${{ matrix.group }})
         run: |
           env --default-signal=PIPE NATIVE_HOST=yes MAKE=make \
-            bin/rune-test run -j 2 --level campaign ${{ matrix.select }}
+            bin/rune-test run -j 2 --no-build --level campaign ${{ matrix.select }}
 
       - name: Test history (save)
         if: ${{ !cancelled() && hashFiles('build/test-history.tsv') != '' }}
@@ -218,12 +221,15 @@ jobs:
           retention-days: 14
 
   # The hosts' tests, until the testing-time roadmap's M6 gives each host a
-  # job of its own: the level nightly less the campaign, in two shards (the
+  # job of its own: the level nightly less the campaign (the SML hosts', and
+  # the host suites' that compare with other Prologs, Schemes and Python
+  # oracles, whose packages only this job installs), in two shards (the
   # tests that matrix/report waits for are one unit, and so the shards are
   # not even). Each is tagged flaky, and runs once more when it fails; a
   # known failure goes into tests/runner/quarantine.txt with its end date
-  # (docs/testing.md, Flaky tests). Its failure fails none of the jobs
-  # rune: report lists it apart.
+  # (docs/testing.md, Flaky tests). It makes what its tests need that the
+  # build did not (the hosts' own builds, should they leave check-tools).
+  # Its failure fails none of the jobs rune: report lists it apart.
   hosts:
     needs: build
     runs-on: ubuntu-24.04
@@ -245,12 +251,20 @@ jobs:
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
             libgmp-dev libffi-dev pkg-config gcc-multilib cmake g++ python3 gdb lldb dwarfdump valgrind \
             python3-jupyter-client python3-zmq zstd \
+            swi-prolog-nox gprolog guile-3.0 racket chezscheme chibi-scheme \
+            python3-pil python3-numpy python3-scipy python3-matplotlib liblcms2-2 imagemagick libgs-common \
             qemu-user clang \
             libc6-dev-ppc64-cross binutils-powerpc64-linux-gnu \
             "libgcc-${v:-13}-dev-ppc64-cross" \
             libc6-dev-arm64-cross binutils-aarch64-linux-gnu \
             "libgcc-${v:-13}-dev-arm64-cross"
           python3 -c 'import jupyter_client, zmq'
+          # the other Prologs and Schemes of the host suites pl/iso, pl/ext and
+          # scm/*/differential* (host:swipl, host:guile, ...; docs/testing.md),
+          # and ImageMagick of lib/jpeg/diff_oracles (host:imagemagick)
+          for p in swipl gprolog guile plt-r5rs plt-r6rs chezscheme chibi-scheme convert identify; do command -v "$p"; done
+          # and the Python oracles of lib/image, lib/jpeg and lib/plot (host:pillow, host:lcms2, host:matplotlib)
+          python3 -c 'import PIL, numpy, scipy.stats, matplotlib, ctypes; ctypes.CDLL("liblcms2.so.2")'
           sudo sh -c 'cat /usr/lib/binfmt.d/qemu-ppc64.conf > /proc/sys/fs/binfmt_misc/register' || true
           sudo sh -c 'cat /usr/lib/binfmt.d/qemu-aarch64.conf > /proc/sys/fs/binfmt_misc/register' || true
 
