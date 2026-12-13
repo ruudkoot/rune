@@ -39,8 +39,9 @@ Writing it found 26 defects (*Appendix: defects*), among them six tests that pas
 alone that fails the tests of the 12 ways on variant VMs (492 in E4's sample) for want of VMs it never built, and a
 runtime that rebuilds in full at every commit because every object depends on the version header.
 
-It was written on 2026-12-06 against master `778e32b691`, on branch `testing-time`. Nothing in it is decided but what
-the owner decided before the experiments (*Decisions*).
+It was written on 2026-12-06 against master `778e32b691`, on branch `testing-time`. The owner decided all twelve
+decisions as recommended on 2026-12-12, and its implementation started that day, on master `9efdc7cf11` (*Amended while
+implementing*).
 
 What it rests on:
 - **The code and the data on disk:** a reading of the runner, the inventory, the Makefile and the workflows (*Where we
@@ -53,25 +54,150 @@ What it rests on:
 
 ## Status
 
-Written 2026-12-06 against master `778e32b691`, on branch `testing-time`. Not yet decided by the owner; no milestone
-started.
+Written 2026-12-06 against master `778e32b691`, on branch `testing-time`. Rebased onto master `9efdc7cf11` (PR #101)
+and decided by the owner on 2026-12-12: every decision as recommended. Being implemented on `testing-time`; each
+milestone is merged there from its own branch.
 
 | Milestone | Decision | State |
 |---|---|---|
-| M1. The nightly under six hours | D8, D10 | not started |
-| M2. Measurement in the runner | D10, D1 | not started |
-| M3. Components and suites | D2 | not started |
-| M4. The levels | D1, D4, D5, D9 | not started |
-| M5. The hosts' outputs cached | D3, D6 | not started |
-| M6. The hosts out of the default | D6 | not started |
-| M7. Slow tests | D10, D4 | not started |
-| M8. Make to the runner | D9 | not started |
-| M9. CI | D7, D8, D5 | not started |
+| M0b. Master's check made green | none | done, `884034fc44` |
+| M1. The nightly under six hours | D8, D10 | done, `df648a864e` and `4a8bbc626c`; the nightly on CI to run |
+| M2. Measurement in the runner | D10, D1 | done, `a36ed07720` |
+| M3. Components and suites | D2 | done, `876d27e5b3` |
+| M4. The levels | D1, D4, D5, D9 | done, `bc3e26d2f9`; `make check` passes; its 15-minute run waits for an idle machine |
+| M5. The hosts' outputs cached | D3, D6 | not started (after M6) |
+| M6. The hosts out of the default | D6 | not started (after M8) |
+| M7. Slow tests | D10, D4 | done, `e5b2343809`; `quick` within its budget in progress |
+| M8. Make to the runner | D9 | written; being merged |
+| M9. CI | D7, D8, D5 | in progress (the runner's side) |
 | M10. Docs, instructions and memory | D12 | not started |
-| M11. The coverage guard | D11 | not started |
+| M11. The coverage guard | D11 | in progress |
 
-**Open with the owner.** The decisions (*Decisions*); a nightly run at `-j 4` (E7, D8); the workflow runs that end M1
-and M9.
+**Open with the owner.** Nothing. The lead starts the workflow runs that end M1 and M9 on the branch (the owner,
+2026-12-12).
+
+## Amended while implementing
+
+**The owner decided all twelve decisions as recommended** (2026-12-12). For D6, that means stage 0's pin moves from
+the v0.1 release to v0.3. The same day the owner also set the following:
+- CI runs the runner at `-j 2`; the nightly at `-j 4` is dropped (M1, D8);
+- the lead may start the workflows on the branch `testing-time`, pushed after each milestone that passes the local
+  check (never master);
+- the campaign's worktrees and its CPU slice are removed once the implementation is done.
+
+### Master after PR #101
+
+Master moved from `778e32b691` to `9efdc7cf11` before the implementation started, and this roadmap was rebased onto
+it. PR #101 added Scheme (`rscheme`), Prolog (`rprolog`) and about 23 libraries, each with its suites.
+- **A full check of `9efdc7cf11` on this machine** gave 34,392 tests and 77,064 CPU-s at `-j 8` [counted; timed, load
+  about 15]: 23 FAIL and 1 TIMEOUT. The tiers held quick 3,656, check 34,393 and nightly 30,182 tests [counted].
+- **PR #101's suites are about 15,300 CPU-s of that** [counted]: scm 7,957, pl 702 and the new `lib/*` 6,636. 46 of
+  their tests take 60 s or more.
+- **CI's check of master (run 48983545705)** gave 34,392 tests at `-j 2` and 13,315 CPU-s: 32 FAIL and 15 ERROR
+  [counted]. All are fixed, or moved to the nightly host suites (M0b below).
+- **New outside oracles are hosts in D6's sense.** They are swipl, gprolog, guile, chezscheme, plt-r5rs, plt-r6rs and
+  chibi-scheme, and Python with pillow, lcms2, imagemagick and matplotlib. Their tests are tagged `host:NAME` and run
+  in the nightly host suites; `.github/workflows/nightly.yml` installs them.
+- **New components:** rprolog, rscheme and the new libraries; `tests/runner/components.tsv` has 84.
+
+### M0b. Master's check made green (`884034fc44`)
+
+This milestone was not in the roadmap. It fixes every failure of run 48983545705 and of the local baseline:
+- **The runner's hand-listed compiles of `color.sml`** list `jsonemit.sml`, which PR #101 made `color.sml` use.
+- **json's newly required libraries are provided:**
+  - the installed runedoc has their pages, since json's signatures use their names;
+  - the check of `build-list-closure` counts what precedes json, which now requires four libraries;
+  - the foreign generator's marshalling checks are compiled with `lib/binary`.
+- **The Scheme library's build file is renamed:** its old name made its directory a library that others reached into.
+- **The inventories are complete:**
+  - the migration ledger holds PR #101's eight scripts (one ported, the duplicates retired);
+  - the host and library counts include the new programs.
+- **Two tests write their temporary files with `tmpName`,** not in `/tmp/opencode`, which CI does not have.
+- **The REPL protocol test expects json's new message** for a request cut off after a colon.
+- **The tests that compare with other Prologs, Schemes and Python move** to the nightly host suites above, and
+  `levels.tsv` is written anew without them.
+
+It also fixes three hazards that the implementation hit:
+- **No arguments ran everything.** `bin/rune-test` with no arguments, or with an option it does not know, ran all
+  66,000 tests without a cap. Now the runner refuses an unknown option, prints its usage for no arguments (exit 2),
+  and runs nothing for `--help`.
+- **Read-only runs crashed the prune.** The runner now makes a read-only run's tree writable before pruning it.
+- **`lib/opentype/diff_oracles` depends on the fonts the machine has installed** and is not changed. It moves to a
+  host suite in M6.
+
+### What the implementation changed in the plan
+
+- **M1.**
+  - **Defect 9 was half right:** `check.yml` uploaded its events, but only on failure and for 7 days. They are now
+    uploaded always.
+  - **E6's 1,271 s for `hs/snapshot/lang/4-of-8` was a CI time, set against a local 383.8 s.** At CI's speed the fixed
+    test takes about 66 s, as its siblings do.
+  - **Only two of the four Poly/ML tests hang.** They are skipped as `HOST-HANG`, a new category of deviation, which
+    the Basis annotations read.
+  - **The runners have no `perf`,** so in CI the judges save only the census runs.
+  - **The predicted nightly at `-j 2` is 3.53 h** with set-up, and the `measure` job 1.49 h [estimate; E7 3.55 h].
+- **M2.** `bin/rune-test stats` gives E1's per-suite CPU exactly, and `bin/rune-test slow --over 30` gives E6's 167 tests
+  [counted].
+- **M3.**
+  - There are 84 components.
+  - E1's 60 commits, replayed with `--changed` and rename rules, select a median of 13.7 % of the check tier's CPU on
+    branch commits. No branch commit selects everything [counted].
+  - **A change to `lib/json` no longer selects the compiler,** because `rune.build` no longer reaches json. It selects
+    json's suites and those of every build that reaches json. Done-when's third item is read that way.
+  - A library's users are read from whole plans (`bin/rune --plan` of every `*.build`).
+- **M7.**
+  - **It saves about 9,780 CPU-s on E6's families, and about 5,900 on PR #101's suites** [counted, against the
+    baseline above].
+  - **New cheap forms:** `@short`, `@interp` and `@compiles`.
+  - **The LSP oracle walk is in 8 parts** (`lsp-oracle/walk/*`), not 18: 15 scenarios and the cold start. Each part
+    takes 2-3.2 GB.
+  - **E6's saving on levels and units is 172 CPU-s, not 850.** The compiles are the cost, not the runs.
+  - **Wholes moved to the nightly** carry the tags `nightly` and `campaign-only`.
+- **M8.**
+  - **`make` alone does not build `bin/rune-test`,** and `all` stays without it. `make check` builds it, and an agent
+    who calls the runner directly runs `make bin/rune-test` once. The first done-when item reads "in a tree built by
+    `make` and `make bin/rune-test`".
+  - **A new commit recompiles only `prims.o` of the runtime's library,** not two objects. Each VM still compiles
+    `runtime/main.c` with its loop sources in one `cc`. `build/config.sml` changes with every commit, so the compiler's
+    bytecode rebuilds anyway; defect 21 is halved, not gone.
+  - **The LSP oracle's make steps** (walk, focus, store) are M7's parts.
+  - **M8 does not address defect 7** (`oracle-corpora` asks 16,000 MB); it stays open.
+- **M4 came before M8.** `make check` is the milestone level and still builds `check-tools` first, until M8 and M6 take
+  the host builds out.
+  - **The base threshold is 4 s, not 10 s.** PR #101 put the 10-second base over the budget.
+  - **A test's cost counts the tests it runs `after`.**
+  - **The CPU of record is kept in `tests/runner/levels.tsv`**, written by `bin/rune-test levels --write RUN`.
+  - **`--level check` selects `campaign` or `check` for one release.** `--seed` picks the rotation.
+  - **The predicted levels** are milestone 12,604 tests and 11,222 CPU-s (budget 11,500), campaign 70,187 CPU-s and
+    nightly 91,523 CPU-s [estimate].
+  - **The milestone set's scores:** 35 of 36 catalogued faults (it misses G31), 61 of 68 compiler mutants, 55 of 55
+    cache mutants and 49 of 52 rhc mutants [counted].
+  - **The pull-request check runs the milestone level** until M9 fans the campaign out.
+  - **The first `make check` at the milestone level** (`884034fc44`, `-j 12`, in a CPU slice shared with two agents'
+    runs) passed all 12,609 tests in 1,936 s of wall and 14,205 CPU-s, 61 % of 12 processors [timed, load 7-16]. Its
+    critical path is 316 s (`scm/unit/lower`). The 15-minute run with the machine to itself waits until no agent is
+    running, at the end of the implementation.
+- **`quick`, redefined:** at most about 900 CPU-s, with at most one cheap smoke test per library, and no test leaves
+  check for it. PR #101 had tagged its library suites `quick`, which made the tier about 10,500 CPU-s.
+- **M6 must tag every host `host:NAME`.** That includes the new oracles and the tests that skip in silence when a host
+  is missing and so mix host and Rune checks in one test, which it splits:
+  - `lib/opentype/diff_oracles`;
+  - the svg `diff_oracles`;
+  - `pl/repl/transcript`;
+  - scm's `num_bv_uni`, `unit/expand` and `unit/library_r6rs`.
+- **Still over 60 s in the check tier** [timed, load about 15]:
+
+  | Test | CPU-s |
+  |---|---|
+  | `scm/r6rs/vm_equiv_io` | 333 |
+  | `scm/r6rs/vm_equiv_data` | 201 |
+  | `scm/r6rs/vm_equiv_num_bv_uni` | 194 |
+  | `scm/unit/lower` | 193 |
+  | `doc/figures-lifecycle` | 176 |
+  | `scm/r6rs/core` | 102 |
+
+  They stay in the campaign level; M7's rule applies to them.
+- **`pl/ext`'s 30 s compile timeouts depend on the load.** They fail on a loaded machine.
 
 ## Found while writing this roadmap
 
@@ -1802,8 +1928,8 @@ and each move is checked by the coverage guard (M11).
 
 ## Decisions
 
-Twelve decisions, each with its options, the evidence and a recommendation. They are recommended, not taken: the
-owner decides. Two parts were decided before the experiments ran (the owner, 2026-12-06), and are not reopened here:
+Twelve decisions, each with its options, the evidence and a recommendation. The owner took every recommendation on
+2026-12-12, D6's stage 0 with the pin at v0.3 (*Amended while implementing*). Two parts were decided before the experiments ran (the owner, 2026-12-06), and are not reopened here:
 the milestone level's budget, at most 15 minutes of wall time with this machine to itself (D4), and the host builds
 of the compiler, kept and run per host each night and at each campaign's close (D6). Grades say how much of the test
 system changes: none, small, medium, large.
@@ -1999,7 +2125,7 @@ to 0.1 (`scripts/fetch-hosts.sh:72`).
 - **A. None: the release download.**
 - **B. Small: a seed of bytecode in the tree** (`docs/plans/bootstrap.md`).
 - **C. Small: the previous build, when the ISA has not changed.**
-- **Recommended: A with C,** and the pin moved to the newest release that builds master. A stage 0 from nothing costs
+- **Recommended: A with C,** and the pin moved to the newest release that builds master (decided: v0.3). A stage 0 from nothing costs
   101.6 s (E5) [timed, load 56]; a seed is 1.2 MB compressed and would need a new copy about once in four merges, since
   the ISA changed in 11 of 41 (E5) [counted]. v0.3 as stage 0 builds master in 35 s less (E5) [timed, load 50]. The
   previous build saves 172.6 s for 66.3 s, but carries a fault of one build into the next and needs the old VM (E5)
@@ -2609,7 +2735,7 @@ figures of *Measuring* after each milestone, and what is put to the owner.
 
 ## Appendix: defects
 
-Found on master `778e32b691` while writing this roadmap. Most are costs rather than wrong results: tests that pass
+Defects 1-26 were found on master `778e32b691` while writing this roadmap, 27 on while implementing it. Most are costs rather than wrong results: tests that pass
 by timing out, work that runs when it need not, selections that select everything. The reproducers are under the
 drafts' `results/`. "Fixed in" names the milestone that fixes it; "not planned" means the roadmap leaves it.
 
@@ -2641,6 +2767,16 @@ drafts' `results/`. "Fixed in" names the milestone that fixes it; "not planned" 
 | 24 | `pcs.bin` is documented as one u64 per byte of code, but its length is the VM's `code_len`, 59 bytes more than the code section | `docs/census.md:182` | E3 | M11 |
 | 25 | `rune-test explain` prints neither a test's capabilities nor its timeout (`explain-requires.patch`) | `lib/test/runner/cli.sml` | E1 | M2 |
 | 26 | Stale: the aarch64 job's comment, AGENTS.md and cloud/SETUP.md say MLton builds `bin/rune-build` (the release does); docs name the retired `run-matrix.sh` and `tests/run-tests.sh`; the Makefile's header counts host builds | `.github/workflows/aarch64.yml:4-5`, `AGENTS.md:370-373`, `cloud/SETUP.md:58-59`, `docs/testing.md:363`, `docs/building.md:436`, `Makefile:22-23` | reading | M10 |
+| 27 | `bin/rune-test` with no arguments, or with an option it does not know, ran all 66,000 tests uncapped | `lib/test/runner/cli.sml` | implementing (M7) | M0b (`2c7614c321`) |
+| 28 | The runner's prune stopped the run at a read-only tree left by an earlier run | `lib/test/runner/run.sml` | implementing (M0b) | M0b (`5ef05a67cd`) |
+| 29 | The Basis annotations' generator knew no `HOST-HANG` deviation, so M1's new category failed `documentation/annotations` | `tools/generate/annotations.sml` | implementing (M1) | M1 (`4a8bbc626c`) |
+| 30 | `bin/rune-test levels --write` with no run reads the last run that ended, however small, and drops the lines it lacks: 1,586 of them for a run of 6 tests | `lib/test/runner/levels.sml` | implementing (M0b) | M4 follow-up |
+| 31 | `Posix.ProcEnv.environ` truncates the environment at 8 KiB: a large `MAKEFLAGS` made `bin/rune-build` lose `PATH` | `runtime/sys/sys_posix.c:863`, `runtime/sys/sys_win.c:2638` | implementing (M8) | not planned (the runtime's fix) |
+| 32 | The Makefile has no `.DELETE_ON_ERROR`: `bin/runevm` stays made after its `record-vm-build` step fails | `Makefile` | implementing (M8) | not planned |
+| 33 | `$(GMP_DIR)/config.mk` depends on `bin/rune-build`, so every rebuild of `rune-build` makes every VM stale | `Makefile:253` | implementing (M8) | M8 if small |
+| 34 | `lib/opentype/diff_oracles` depends on the fonts installed on the machine | `tests/lib/opentype/diff_oracles.sml` | implementing (M0b) | M6 |
+| 35 | `pl/ext`'s compiles and runs time out at 30 s on a loaded machine | `tests/pl/ext/ext_chr.sml:64`, `tests/pl/ext/ext_quintus_swi7.sml:79` | implementing (M0b) | not planned |
+| 36 | `scenarios/install/rbc` leaves a read-only cache that `git worktree remove` cannot delete | `tests/runner/scenariojobs.sml` | implementing (M8) | not planned |
 
 ## Appendix: prototypes
 
