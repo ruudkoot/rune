@@ -185,31 +185,107 @@ struct
   (* a target as make reads it, in a rule *)
   fun escape t = String.translate (fn #"$" => "$$" | c => str c) t
 
+  (* make's options beside -k and -j: each recipe's output in one piece,
+     printed when it ends (--output-sync=target), not cut into by another's,
+     and before it why its target was made (--trace) *)
+  val makeOptions = ["--output-sync=target", "--trace"]
+
   (* Makes targets, -k and on cpus processors, and is those it made: each
      target is the prerequisite of a phony goal of its own whose recipe says
      it was made, which make runs only when the target was made or up to
      date. The goals are in a makefile of their own, read after the tree's
      (the log's name and .mk), not in --eval, which make passes on in
      MAKEFLAGS to every command of a recipe: an environment that large is
-     more than a Rune program's Posix.ProcEnv.environ gives whole. *)
+     more than a Rune program's Posix.ProcEnv.environ gives whole. A goal
+     writes its target to a file of its own as well (the log's name and
+     .made), which is what the run reads: in make's output its line could
+     begin in the middle of another's, as it did beside MLKit, which writes
+     "[reading source file: F", "]" and the line's end apart (nightly
+     49151800718). *)
   fun build {command, root, cpus, targets, log} =
     let
       val goal = fn t => "rune-test-made/" ^ escape t
+      val madeFile = OS.Path.mkAbsolute {path = log ^ ".made", relativeTo = OS.FileSys.getDir ()}
       val rules = ".PHONY:" ^ String.concat (List.map (fn t => " " ^ goal t) targets) ^ "\n"
-                  ^ String.concat (List.map (fn t => goal t ^ ": " ^ escape t ^ " ; @echo 'rune-test made " ^ escape t ^ "'\n")
+                  ^ String.concat (List.map (fn t => goal t ^ ": " ^ escape t ^ " ; @printf '%s\\n' '" ^ escape t ^ "' >> '"
+                                                     ^ escape madeFile ^ "'; echo 'rune-test made " ^ escape t ^ "'\n")
                                             targets)
       val goals = OS.Path.mkAbsolute {path = log ^ ".mk", relativeTo = OS.FileSys.getDir ()}
       val () = let val f = TextIO.openOut goals in TextIO.output (f, rules); TextIO.closeOut f end
+      val () = TextIO.closeOut (TextIO.openOut madeFile)
       val makefile =
         case List.find (fn m => OS.FileSys.access (root ^ "/" ^ m, [])) ["GNUmakefile", "makefile", "Makefile"] of
           SOME m => m
         | NONE => "Makefile"
-      val _ = makeAlone (command, root, ["-k", "-j", Int.toString cpus, "-f", makefile, "-f", goals]
+      val _ = makeAlone (command, root, ["-k", "-j", Int.toString cpus] @ makeOptions @ ["-f", makefile, "-f", goals]
                                         @ List.map (fn t => "rune-test-made/" ^ t) targets, log)
-      val made = List.mapPartial (fn l => if String.isPrefix "rune-test made " l
-                                          then SOME (String.extract (l, size "rune-test made ", NONE)) else NONE)
-                                 (lines log)
+      val made = lines madeFile
     in List.filter (fn t => List.exists (fn m => m = t) made) targets end
+
+  (* make's errors in the file log of its output (makeOptions): each line of
+     make's that says a recipe failed ("make: *** [FILE:LINE: T] Error N")
+     after the output of that recipe, from the line where --trace said why
+     T was made, at most n lines of it (its first and its last); and each
+     that says a target has no rule. The first count of them, and how many
+     there were. Under -k and -j the end of make's output is whatever
+     finished last, MLKit's build of another target say, not the failure. *)
+  fun makeErrors (n, count, log) =
+    let
+      val ls = Vector.fromList (lines log)
+      fun isError l = String.isSubstring ": *** " l andalso not (String.isSuffix "(ignored)" l)
+      (* the text after the last sep in s, or s *)
+      fun afterLast (sep, s) =
+        let fun go i = if i < 0 then s
+                       else if String.isPrefix sep (String.extract (s, i, NONE)) then String.extract (s, i + size sep, NONE)
+                       else go (i - 1)
+        in go (size s - size sep) end
+      (* T of "*** [FILE:LINE: T] ...", the target whose recipe failed *)
+      fun failedTarget l =
+        let val (_, from) = Substring.position "*** [" (Substring.full l)
+        in
+          if Substring.isEmpty from then NONE
+          else
+            let
+              val inner = Substring.string (Substring.triml 5 from)
+              fun close i = if i < 0 then NONE else if String.sub (inner, i) = #"]" then SOME i else close (i - 1)
+            in Option.map (fn i => afterLast (": ", String.substring (inner, 0, i))) (close (size inner - 1)) end
+        end
+      (* the line where --trace began T's output, the nearest before i *)
+      fun start (i, t) =
+        let
+          val key = "target '" ^ t ^ "'"
+          fun go j = if j < 0 then NONE
+                     else let val l = Vector.sub (ls, j)
+                          in if String.isSubstring key l andalso not (isError l)
+                                andalso not (String.isSubstring "not remade because of errors" l)
+                             then SOME j else go (j - 1) end
+        in go (i - 1) end
+      fun block i =
+        let
+          val from = case failedTarget (Vector.sub (ls, i)) of
+                       NONE => i
+                     | SOME t => getOpt (start (i, t), Int.max (0, i - n + 1))
+          (* a line of --trace names every prerequisite newer than its target *)
+          val cut = fn l => if size l > 300 then String.substring (l, 0, 300) ^ " ..." else l
+          val span = List.tabulate (i - from + 1, fn k => cut (Vector.sub (ls, from + k)))
+          val k = length span
+        in if k <= n then span else hd span :: "..." :: List.drop (span, k - (n - 2)) end
+      val errors = List.filter (fn i => isError (Vector.sub (ls, i))) (List.tabulate (Vector.length ls, fn i => i))
+    in (List.map block (List.take (errors, Int.min (count, length errors))), length errors) end
+
+  (* what a run says of the targets make could not make: make's errors
+     (makeErrors), or the end of its output where it said none *)
+  fun couldNot (failed, log) =
+    let val (blocks, total) = makeErrors (14, 6, log)
+    in
+      "rune-test: make could not make " ^ String.concatWith " " failed
+      ^ (if null blocks then "; the end of its output:\n" ^ tail (20, log)
+         else "; make's errors, each after the output of the recipe that failed:\n"
+              ^ String.concatWith "\n" (List.concat blocks)
+              ^ (if total > length blocks
+                 then "\n(" ^ Int.toString (total - length blocks) ^ " more errors in " ^ log ^ ")" else ""))
+      ^ "\n"
+    end
 
   (* One make at a time in a tree, among runs too: a lock on a file of its
      build directory, which ends with the process that holds it. Where the
@@ -253,15 +329,15 @@ struct
       let
         val log = runDir ^ "/make.log"
         val () = say ("rune-test: making " ^ Int.toString (length targets) ^ " targets the tests need ("
-                      ^ command ^ " -k -j " ^ Int.toString cpus ^ "; its output in " ^ log ^ ")\n")
+                      ^ command ^ " -k -j " ^ Int.toString cpus ^ " " ^ String.concatWith " " makeOptions
+                      ^ "; its output in " ^ log ^ ")\n")
         val t0 = Time.now ()
         val made = locked (root, fn () => build {command = command, root = root, cpus = cpus, targets = targets, log = log})
         val failed = List.filter (fn t => not (List.exists (fn m => m = t) made)) targets
       in
         if null failed then (say ("rune-test: made in " ^ seconds (Time.- (Time.now (), t0)) ^ "\n"); [])
         else
-          (say ("rune-test: make could not make " ^ String.concatWith " " failed ^ "; the end of its output:\n"
-                ^ tail (20, log) ^ "\n");
+          (say (couldNot (failed, log));
            List.map (fn t => (t, "make could not make it: make " ^ t ^ " (the run's output of make: " ^ log ^ ")"))
                     failed)
       end
@@ -279,7 +355,7 @@ struct
         val made = locked (root, fn () => build {command = command, root = root, cpus = cpus, targets = out, log = log})
         val failed = List.filter (fn t => not (List.exists (fn m => m = t) made)) out
       in
-        if null failed then () else say ("rune-test: make could not make " ^ String.concatWith " " failed ^ "\n");
+        if null failed then () else say (couldNot (failed, log));
         true
       end
     end

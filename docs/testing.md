@@ -230,7 +230,12 @@ and the `gmp-dep-*` the distribution's VMs depend on, every phony target
 with a recipe that a file names), and makes them in one
 make, `-k` and on the run's processors: `MAKE`, which make sets for the
 targets that start the runner, else `make` (`rune-test: making N targets
-...`, its output in the run's `make.log`). That make has the runner's
+...`, its output in the run's `make.log`, each recipe's in one piece after
+why its target was made: `--output-sync=target --trace`). A target is made
+when make reached it, which `make.log.made` lists, not a line of make's
+output: beside MLKit, which writes `[reading source file: F`, `]` and the
+line's end apart, that line began in the middle of another, and a target
+made was taken as not (nightly 49151800718; the test `runner/make-report`). That make has the runner's
 environment without the programs a test gives the commands it runs
 (`RUNE`, `RUNEVM`, `RUNEVM_REGISTER`, `RUNEDOC`, `RUNEOPT`, `RUNE_HEAP`), so
 that a run inside a test (the matrix of `native/basis-stress` or
@@ -240,8 +245,10 @@ the Makefile does, and the scripts the Makefile writes from them
 make's command line stays (`MAKEFLAGS`). Makes are one at a time in a
 tree, among runs too (a lock on `build/rune-test-make.lock`). A target
 that make could not make turns the tests that need it into errors, each
-with the command that makes it (`make TARGET`) and the end of make's
-output; the other tests run. A filtered run makes only what its tests need:
+with the command that makes it (`make TARGET`), and the run prints make's
+errors, each after the output of the recipe that failed (at most 14 lines
+of it, from its `--trace` line), not the end of make's output, which under
+`-k -j` is whatever finished last; the other tests run. A filtered run makes only what its tests need:
 `bin/rune-test run 'heap/*'` makes `bin/rune-heap-check` and the VMs its
 tests run, not rhc (the test `runner/dry-run-needs`). What `make
 check-tools` built that no other test runs is a test of its own that it

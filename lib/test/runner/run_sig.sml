@@ -86,8 +86,9 @@ sig
 
      They are those whose files the inventory reads to know its tests, such
      as the examples runedoc writes, made before a run reads it again. The
-     output of make goes to build/rune-test-first.log. A target it could not
-     make is left to the run, whose tests it turns into errors. *)
+     output of make goes to build/rune-test-first.log, as `run`'s to its
+     make.log. A target it could not make, with make's errors, is said and
+     left to the run, whose tests it turns into errors. *)
   val makeFirst : {make : make, root : string, cpus : int, targets : string list} -> bool
 
   (* `run {tests, root, out, history, cpus, memory, keep, reader,
@@ -112,13 +113,19 @@ sig
 
      Before any test starts, the run makes the targets its tests need
      (those of the tests that run), each once, in one make of them all
-     (`-k`, on `cpus` processors) as `make` says, its output in the file
-     make.log of the run's directory, while it holds a lock on the file
-     `build/rune-test-make.lock` of the tree, so that one make at a time
-     runs there. With `make` that does not build, it asks make which of
-     them are missing or out of date (`stale`). A test that needs a target
-     not made, or not up to date, does not run and is an ERROR that names
-     the make that would make it. Ctrl-C in the make ends the run.
+     (`-k`, on `cpus` processors, each recipe's output in one piece with
+     why its target was made before it: `--output-sync=target --trace`) as
+     `make` says, its output in the file make.log of the run's directory,
+     while it holds a lock on the file `build/rune-test-make.lock` of the
+     tree, so that one make at a time runs there. A target is made when
+     make reached it, which make.log.made lists, not a line of make's
+     output, which another recipe's half-written line can run into. With
+     `make` that does not build, it asks make which of them are missing or
+     out of date (`stale`). A test that needs a target not made, or not up
+     to date, does not run and is an ERROR that names the make that would
+     make it; the run says make's errors, each after the output of the
+     recipe that failed (the end of make's output where it said none).
+     Ctrl-C in the make ends the run.
 
      A test tagged `flaky` that fails runs once more, and is `FLAKY` (no
      failure) when it passes then. A failure that a line of `quarantine`

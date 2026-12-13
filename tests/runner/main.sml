@@ -416,6 +416,34 @@ struct
                  ^ "test \"$g\" = 'bin/rune bin/runevm-gcbits ' || echo \"FAIL lang/register-gcbits/basis.array_ops would make $g\"\n"],
          env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds 300, cap = 0, cpus = 1, memory = 300,
          pools = [], exclusive = false, after = [], judge = Sh.failLines} : Run.command Test.tree]))
+  (* the run's make (Run.prepare), in a tree of its own (--root) whose
+     Makefile makes the two targets of lang/register-gcbits/basis.array_ops
+     (as runner/dry-run-needs has them): one made while the other's recipe
+     has half a line out, as MLKit writes "[reading source file: F" and "]"
+     apart, is made all the same; and one make could not make is said with
+     the error of its recipe, not the end of make's output, the other's 30
+     lines after it (nightly 49151800718: bin/runeffi beside MLKit's build,
+     bin/runeopt-smlnj-legacy). The test of that tree then fails, which is
+     not looked at. *)
+  val makeReport =
+    Test.tag "check" (Components.tag ["runner"] (Test.describe "runner"
+      [Test.it "make-report"
+        {program = "/bin/sh",
+         args = ["sh", "-c",
+                 "t=\"$RUNE_TEST_ROOT\"/bin/rune-test\n"
+                 ^ "run () { mkdir -p \"$1/bin\" && (cd \"$RUNE_TEST_ROOT\" && \"$t\" run --root \"$1\" --out \"$1/out\" --history \"$1/history.tsv\" -j 2 'lang/register-gcbits/basis.array_ops') > \"$1/run.out\" 2>&1; }\n"
+                 ^ "said () { tr '\\n' '|' < \"$1/run.out\" | cut -c 1-1500; }\n"
+                 ^ "a=$PWD/made; mkdir -p \"$a/bin\" || exit 1\n"
+                 ^ "printf '#!/bin/sh\\nexit 1\\n' > \"$a/bin/rune\"\n"
+                 ^ "printf '%s\\n' 'bin/runevm-gcbits: ; @printf \"[reading source file:\\tx\"; sleep 4; printf \"]\\n\"; touch $@' 'bin/rune: | later' 'later: ; @sleep 1' '.PHONY: later' > \"$a/Makefile\"\n"
+                 ^ "run \"$a\"\n"
+                 ^ "grep -q '^rune-test: made in' \"$a/run.out\" || echo \"FAIL a target made while another recipe had half a line out was not taken as made: $(said \"$a\")\"\n"
+                 ^ "b=$PWD/failed; mkdir -p \"$b\" || exit 1\n"
+                 ^ "printf '%s\\n' 'bin/runevm-gcbits: ; @sleep 3; i=0; while [ $$i -lt 30 ]; do i=$$((i+1)); echo \"noise $$i\"; done; touch $@' 'bin/rune: ; @echo \"compiling the compiler\"; echo \"rune.sml:1.1 Error: the error itself\" >&2; exit 3' > \"$b/Makefile\"\n"
+                 ^ "run \"$b\"\n"
+                 ^ "grep -q '^rune-test: make could not make bin/rune;' \"$b/run.out\" && grep -q 'the error itself' \"$b/run.out\" && grep -q '\\*\\*\\* \\[Makefile:2: bin/rune\\] Error 3' \"$b/run.out\" || echo \"FAIL a target make could not make was not said with its recipe's error: $(said \"$b\")\"\n"],
+         env = NONE, dir = NONE, stdin = NONE, timeout = Time.fromSeconds 300, cap = 0, cpus = 1, memory = 300,
+         pools = [], exclusive = false, after = [], judge = Sh.failLines} : Run.command Test.tree]))
   val checkRequirements = List.foldl (fn (tag, tree) => Test.tag tag tree)
     (Test.describe "runner" [LibHosts.job ("check-requirements", ["check-requirements"], [], 300)])
     ["check", "quick", "component:build"]
@@ -472,7 +500,7 @@ struct
   (* built when asked, not when the runner starts: a command of a job
      (bin/rune-test hs-roundtrip-one ...) needs none of it *)
   fun tests () =
-    Test.describe "" [make, built, lspOracle, expected, Lang.tests (), Components.tag ["basis"] (Basis.tree ()), Laws.tree (), LibHosts.tree, HostChecks.tree, BuildChecks.tree, Migration.tree, Components.tag ["opt-native"] Native.tree, Heap.tree, HostLaws.tree (), matrixFaults, checkRequirements, dryRunNeeds, cliCheck, componentsCheck, levelsCheck, shardsCheck, DocChecks.tree, Mutants.tree (), Matrix.tree (), Matrix.faults, Components.tag ["perf"] (Benchmarks.tree ()), Components.tag ["build"] (ScenarioJobs.tree ()), Components.tag ["basis"] IntInfJobs.tree, Components.tag ["perf"] MeasurementJobs.tree, Components.tag ["basis"] GMPJobs.tree, WindowsJobs.tree (), WindowsJobs.faults, Oracles.tree, Tools.tree, PlChecks.tree (), ScmChecks.tree (), HsCore.tree (), TerminalJobs.tree, Protocols.tree, Components.tag ["runtime"] Portability.tree, Components.tag ["ffi"] ForeignModelJobs.tree, Components.tag ["ffi"] FfiJobs.tree, Components.tag ["runner"] Canary.tests, CompilerMutants.tree (), HsLang.tree (), HsRoundTrip.tree (), HsConformance.tree (), HsSyntax.tree (), HsNames.tree (), HsMutants.tree (), HsMeta.tree (), HsGen.tree (), HsReduce.tree (), HsInterpVm.tree (), HsOracles.tree (), HsLibrary.tree (), HsPerf.tree (), HsLintJobs.tree (), HsRhcCorpus.tree (), HsLazyPorts.tree (), HsCorpusRun.tree (), HsUnits.tree (), Thunks.tree, HsSnapshotJobs.tree (), HsIfaceJobs.tree (), HsDesugarJobs.tree (), HsSimplifyJobs.tree (), HsSimplifyFigures.tree (), Scale.tree ()]
+    Test.describe "" [make, built, lspOracle, expected, Lang.tests (), Components.tag ["basis"] (Basis.tree ()), Laws.tree (), LibHosts.tree, HostChecks.tree, BuildChecks.tree, Migration.tree, Components.tag ["opt-native"] Native.tree, Heap.tree, HostLaws.tree (), matrixFaults, checkRequirements, dryRunNeeds, makeReport, cliCheck, componentsCheck, levelsCheck, shardsCheck, DocChecks.tree, Mutants.tree (), Matrix.tree (), Matrix.faults, Components.tag ["perf"] (Benchmarks.tree ()), Components.tag ["build"] (ScenarioJobs.tree ()), Components.tag ["basis"] IntInfJobs.tree, Components.tag ["perf"] MeasurementJobs.tree, Components.tag ["basis"] GMPJobs.tree, WindowsJobs.tree (), WindowsJobs.faults, Oracles.tree, Tools.tree, PlChecks.tree (), ScmChecks.tree (), HsCore.tree (), TerminalJobs.tree, Protocols.tree, Components.tag ["runtime"] Portability.tree, Components.tag ["ffi"] ForeignModelJobs.tree, Components.tag ["ffi"] FfiJobs.tree, Components.tag ["runner"] Canary.tests, CompilerMutants.tree (), HsLang.tree (), HsRoundTrip.tree (), HsConformance.tree (), HsSyntax.tree (), HsNames.tree (), HsMutants.tree (), HsMeta.tree (), HsGen.tree (), HsReduce.tree (), HsInterpVm.tree (), HsOracles.tree (), HsLibrary.tree (), HsPerf.tree (), HsLintJobs.tree (), HsRhcCorpus.tree (), HsLazyPorts.tree (), HsCorpusRun.tree (), HsUnits.tree (), Thunks.tree, HsSnapshotJobs.tree (), HsIfaceJobs.tree (), HsDesugarJobs.tree (), HsSimplifyJobs.tree (), HsSimplifyFigures.tree (), Scale.tree ()]
 
   fun requirements () =
     let val rows = Test.leaves (tests ())
