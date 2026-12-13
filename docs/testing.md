@@ -205,8 +205,10 @@ too, so that a run in a tree of an older build makes it again. Before the
 first test starts, the run asks make which of the targets of the tests it
 will run (those whose capabilities the machine has) are missing or out of
 date (`make -n --debug=b`, each of the Makefile's forcing phony targets
-`FORCE`, `gmp-force` and `foreign-select` taken as old, so that a target is
-stale when it is older than what it is made from), and makes them in one
+taken as old, so that a target is stale when it is older than what it is
+made from: `FORCE`, `gmp-force`, `foreign-select`, `foreign-win-select`,
+and the `gmp-dep-*` the distribution's VMs depend on, every phony target
+with a recipe that a file names), and makes them in one
 make, `-k` and on the run's processors: `MAKE`, which make sets for the
 targets that start the runner, else `make` (`rune-test: making N targets
 ...`, its output in the run's `make.log`). That make has the runner's
@@ -675,9 +677,9 @@ and keeps its events and summary for 14 days.
 
 | Workflow, job | What | Jobs | Predicted |
 |---|---|---|---|
-| `check.yml` (each pull request and push to master), `build` | the hosts (`make hosts`), `make gmp-dep doctor check-tools portability`, and what else the campaign's tests need | 1 | 15 min |
+| `check.yml` (each pull request and push to master), `build` | the hosts (`make hosts`), `make gmp-dep doctor check-tools` with the pinned GMP (`GMP=yes`), `make portability GMP=auto` (the VMs of other machines without their GMPs, as the nightly builds them), and what else the campaign's tests need | 1 | 15 min |
 | `check.yml`, `test` | the level campaign, `bin/rune-test run --no-build --level campaign --shard I/8`, without the hosts, the VMs of other machines under qemu | 8 | 28-30 min each, 3 of them set-up |
-| `check.yml`, `ffi-disabled` | the build without the FFI, of its own | 1 | |
+| `check.yml`, `ffi-disabled` | the build without the FFI (`make FFI=no all`), of its own, with the pinned GMP (`make gmp-dep`) | 1 | |
 | `check.yml`, `check` | the shards' summaries in one table, and a failure if a job failed: what a pull request waits for | 1 | |
 | `nightly.yml` (every night), `build` | the hosts, `make check-tools portability`, and what else the campaign's tests need | 1 | 11 min |
 | `nightly.yml`, `rune` | the level campaign, a group of components to a job: `rhc` in two shards, `compiler`, `lang` (the language, the runtime, native code), `tools` (rscheme, rprolog and the servers), `rest` | 6 | 23-51 min |
