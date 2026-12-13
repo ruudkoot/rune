@@ -3222,7 +3222,7 @@ The measurement and analysis controllers use `bin/rune-measure`; the modes and
 instrumentation contracts are listed in [tools/measure/README.md](../tools/measure/README.md).
 P2.14 retires 43 shell, Python and AWK controllers. `make bench`, `bench-count`
 and `bench-stats` use the public SML tool. Timing selections are explicitly
-exclusive (`bin/rune-test --tier measurement-runs`) and stay outside `make check`.
+exclusive (`bin/rune-test run 'tag:measurement-runs'`) and stay outside every level.
 Independent MMU scan vectors and measurement fault assertions remain ordinary
 checks. Captured reports keep their historical measurement command labels;
 current CLI examples use the SML modes. Generator and build/package ports
