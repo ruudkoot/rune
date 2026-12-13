@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 15 of 15 entries documented |
+| Documentation | 16 of 16 entries documented |
 | Tests | not listed |
 | Source | [lib/test/runner/costs\_sig.sml](../../../../../lib/test/runner/costs_sig.sml) |
 
@@ -23,8 +23,9 @@ structure Costs :> COSTS
 
 What a run cost, and which of its tests are slow
 (docs/plans/testing/testing-time.md, M2 and D10; docs/testing.md, What a
-run cost): from the events a run writes, its CPU and wall per suite and
-per tag, its critical path, and the tests whose CPU breaks a limit.
+run cost): from the events a run writes, its CPU and wall per suite,
+per component and per tag, its critical path, and the tests whose CPU
+breaks a limit.
 
 A run's events, the file events.jsonl in its directory, are a line of
 JSON for each test that ended: its path, its verdict, its times, and
@@ -34,10 +35,11 @@ and the inventory of today gives them, for the tests it still has. The
 tests a test waits for are always the inventory's.
 
 The limits are on a test's CPU, user and system together (D10): a test
-of the level `check` of 10 s or more says why, with a tag `slow:REASON`;
-no test of `check` takes 60 s or more; and a test of 300 s or more is
-in no level but `nightly`. They are reported and fail nothing, since a
-test's CPU depends on the machine and its load.
+of the level `milestone` of 10 s or more says why, with a tag
+`slow:REASON`; no test of `milestone` takes 60 s or more; and a test of
+300 s or more is in neither `quick` nor `milestone`. They are reported
+and fail nothing, since a test's CPU depends on the machine and its
+load.
 
 ## Contents
 
@@ -62,6 +64,7 @@ sig
   type <a href="#type-total">total</a> = {<a href="#fld-total.name">name</a> : string, <a href="#fld-total.tests">tests</a> : int, <a href="#fld-total.cpu">cpu</a> : real, <a href="#fld-total.wall">wall</a> : real}
   val <a href="#val-bysuite">bySuite</a> : test list -&gt; total list
   val <a href="#val-bytag">byTag</a> : test list -&gt; total list
+  val <a href="#val-bycomponent">byComponent</a> : test list -&gt; total list
   val <a href="#val-criticalpath">criticalPath</a> : test list -&gt; {<a href="#fld-criticalpath.wall">wall</a> : real, <a href="#fld-criticalpath.tests">tests</a> : string list}
   datatype <a href="#type-breach">breach</a> =
       <a href="#con-night">Night</a>
@@ -235,10 +238,24 @@ first.
 val byTag : test list -> total list
 ```
 
-`byTag tests` is the cost of each tag of `tests`, the most CPU first.
+`byTag tests` is the cost of each tag of `tests` but its components,
+the most CPU first.
 
 A test counts under each of its tags, under `(none)` when it has none
 and under `(unknown)` when its tags are not known.
+
+### <a name="val-bycomponent"></a>`byComponent`
+
+```sml
+val byComponent : test list -> total list
+```
+
+`byComponent tests` is the cost of each component of `tests`, the
+most CPU first.
+
+A test counts under each component its tags name ([`Components.ofTags`](../sig/COMPONENTS.md#val-oftags)),
+under `(none)` when they name none and under `(unknown)` when its tags
+are not known.
 
 ### <a name="val-criticalpath"></a>`criticalPath`
 
@@ -276,9 +293,9 @@ A limit that a test breaks.
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
-| <a name="con-night"></a>`Night` |  | 300 s or more, in a level besides `nightly` |
-| <a name="con-most"></a>`Most` |  | 60 s or more, in `check` |
-| <a name="con-unexplained"></a>`Unexplained` |  | 10 s or more, in `check`, without a reason |
+| <a name="con-night"></a>`Night` |  | 300 s or more, in `quick` or `milestone` |
+| <a name="con-most"></a>`Most` |  | 60 s or more, in `milestone` |
+| <a name="con-unexplained"></a>`Unexplained` |  | 10 s or more, in `milestone`, without a reason |
 | <a name="con-unknown"></a>`Unknown` |  | 10 s or more, its levels not known |
 
 ### <a name="val-breach"></a>`breach`
@@ -292,7 +309,7 @@ val breach : test -> breach option
 A test whose tags are not known is [`Unknown`](#con-unknown) from the least of the
 limits on.
 
-**Example** `breach {path = "a", verdict = "PASS", wall = 70.0, cpu = 70.0, suite = "a", tags = SOME ["check", "slow:it must"], after = []} = SOME Most`
+**Example** `breach {path = "a", verdict = "PASS", wall = 70.0, cpu = 70.0, suite = "a", tags = SOME ["milestone", "slow:it must"], after = []} = SOME Most`
 
 ## The reports
 
@@ -306,7 +323,8 @@ val stats : {events : string, read : {tests : test list, inventoried : int}, tsv
 the run whose events are the file `events`.
 
 `read` is what `read` made of them. The report is the run's CPU and
-wall per suite and per tag, with their totals, and its critical path,
+wall per suite, per component and per tag, with their totals, and its
+critical path,
 in plain text with aligned columns, or with `tsv` a table of
 tab-separated values with a header line.
 

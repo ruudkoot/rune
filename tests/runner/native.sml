@@ -72,8 +72,7 @@ struct
     | command ["native-basis-stress", "stack"] = SOME (NativeChecks.protect "basis-stress" (fn () => stressBasis false))
     | command ["native-basis-stress", "native"] = SOME (NativeChecks.protect "basis-native-stress" (fn () => stressBasis true))
     | command args = NativeChecks.command args
-  val covers = ["covers:tests/opt/*", "covers:tests/runner/native*.sml", "covers:tests/runner/bytecode.sml",
-                "covers:tests/runner/children.sml"]
+  val components = ["component:opt-native"]
   val producers = ["compile/stack-done", "basis-compile/stack-done"]
   val disassembly =
     [job ("compiler", ["native-disasm", "bin/rune.stack.rbc"], []),
@@ -102,7 +101,7 @@ struct
     @ List.map (fn name => {name = name, probe = "command -v " ^ name,
                            hint = "install " ^ name ^ " for native debug checks"}) ["readelf", "nm", "addr2line", "gdb", "lldb"]
   val tree = Test.describe "native"
-    [tagged ("check" :: "test-opt" :: covers)
+    [tagged ("check" :: "test-opt" :: components)
       (Test.describe "opt"
         [Test.describe "refuse" (List.map (fn (name, _, _) => job (name, ["native-refuse", name], [])) (NativeChecks.refusals ())),
          Test.describe "disasm" disassembly,
@@ -111,14 +110,14 @@ struct
          Test.describe "examples" (List.map (fn src => job (NativeChecks.safe src,
                         ["native-example", src], []))
                         ["examples/hello.sml", "examples/fib.sml", "examples/nqueens.sml", "tests/perf/fib.sml", "tests/perf/tak.sml"])]),
-     tagged ("check" :: "test-native" :: covers)
+     tagged ("check" :: "test-native" :: components)
        (Test.describe "code"
          [Test.describe "counts" counts, Test.describe "debug" (debug false), Test.describe "dwarf" (debug true),
           job ("bootstrap", ["native-bootstrap"], []),
           Test.describe "debuggers" (List.map (fn name => Test.requires [name]
             (job (name, ["native-debugger", name], []))) ["gdb", "lldb"]),
           Test.tag "check-templates" (job ("templates", ["native-templates"], []))]),
-     tagged ("check" :: "quick" :: covers)
+     tagged ("check" :: "quick" :: components)
        (Test.describe "launcher" [Test.requires ["native-host", "readelf", "nm"]
          (LibHosts.job ("faults", ["native-launcher-faults"], ["compile/stack/dec.val_simple"], 200))]),
      tagged ["nightly", "vm", "test-register-asan"]

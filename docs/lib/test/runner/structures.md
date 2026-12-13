@@ -15,9 +15,11 @@ the signature names and no others.
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
 | [`Cli`](str/Cli.md) | :> | [`CLI`](sig/CLI.md) |  |  | [lib/test/runner/cli.sml](../../../../lib/test/runner/cli.sml) |
+| [`Components`](str/Components.md) | :> | [`COMPONENTS`](sig/COMPONENTS.md) |  |  | [lib/test/runner/components.sml](../../../../lib/test/runner/components.sml) |
 | [`Costs`](str/Costs.md) | :> | [`COSTS`](sig/COSTS.md) |  |  | [lib/test/runner/costs.sml](../../../../lib/test/runner/costs.sml) |
 | [`Expectations`](str/Expectations.md) | :> | [`EXPECTATIONS`](sig/EXPECTATIONS.md) |  |  | [lib/test/runner/expectations.sml](../../../../lib/test/runner/expectations.sml) |
 | [`History`](str/History.md) | :> | [`HISTORY`](sig/HISTORY.md) |  |  | [lib/test/runner/history.sml](../../../../lib/test/runner/history.sml) |
+| [`Levels`](str/Levels.md) | :> | [`LEVELS`](sig/LEVELS.md) |  |  | [lib/test/runner/levels.sml](../../../../lib/test/runner/levels.sml) |
 | [`Report`](str/Report.md) | :> | [`REPORT`](sig/REPORT.md) |  |  | [lib/test/runner/report.sml](../../../../lib/test/runner/report.sml) |
 | [`Requirements`](str/Requirements.md) | :> | [`REQUIREMENTS`](sig/REQUIREMENTS.md) |  |  | [lib/test/runner/requirements.sml](../../../../lib/test/runner/requirements.sml) |
 | [`Run`](str/Run.md) | :> | [`RUN`](sig/RUN.md) |  |  | [lib/test/runner/run.sml](../../../../lib/test/runner/run.sml) |

@@ -486,28 +486,28 @@ struct
       [(* the ways one at a time: reload.in writes its files to
           tests/out/repl, whose names its transcript shows, and a way that
           ran beside another read the other's (make check, 2026-10-18) *)
-       tagged ["check", "test-repl", "covers:tests/repl/*"]
+       tagged ["check", "test-repl", "component:repl"]
          (Test.describe "repl"
             (List.map (fn (s, _) => jobIn ["repl-files"]
                                           (if s = "" then "default" else String.extract (s, 1, NONE), ["repl", if s = "" then "-" else s],
                                            [], 1000, 1800))
                       replWays
              @ [job ("status", ["repl-status"], [], 1000, 1800)])),
-       tagged ["check", "test-diagnostics", "covers:tests/diagnostics/*"]
+       tagged ["check", "test-diagnostics", "component:compiler"]
          (Test.describe "diagnostics" (List.map (fn f => job (basename f, ["diagnostics-one", basename f], [], 300, 600))
                                                 (glob ("tests/diagnostics", ".sml"))
                                        @ [job ("latin1-name", ["diagnostics-latin1"], [], 300, 600),
                                           job ("escaped-names", ["diagnostics-names"], [], 300, 600)])),
-       tagged ["check", "test-serve", "covers:tests/serve/*"] (Test.describe "serve" [job ("rune", ["serve"], [], 500, 600)]),
-       tagged ["check", "test-repl-protocol", "covers:tests/repl-protocol/*", "covers:tests/runner/protocol*.sml", "covers:tests/runner/replprotocolchecks.sml"]
+       tagged ["check", "test-serve", "component:compiler"] (Test.describe "serve" [job ("rune", ["serve"], [], 500, 600)]),
+       tagged ["check", "test-repl-protocol", "component:repl"]
          (Test.describe "repl-protocol"
             (driver ("@faults", "exec bin/rune-protocol-check faults") :: List.map (fn f => let val n = basename (String.substring (f, 0, size f - 7) ^ ".sml")
                                in driver (n, "exec bin/rune-protocol-check repl " ^ quote n) end)
                       (glob ("tests/repl-protocol", ".script")))),
-       tagged ["check", "test-dap", "covers:tests/dap/*", "covers:tests/runner/protocol*.sml", "covers:tests/runner/dapchecks.sml"]
+       tagged ["check", "test-dap", "component:repl", "component:dap"]
          (Test.describe "dap" [driver ("pipe", "exec bin/rune-protocol-check dap"),
                                driver ("connection", "RUNE_ENGINE_CONNECT=1 exec bin/rune-protocol-check dap")]),
-       tagged ["check", "test-kernel", "covers:tests/kernel/*", "covers:tests/runner/protocol*.sml", "covers:tests/runner/kernelchecks.sml"]
+       tagged ["check", "test-kernel", "component:repl", "component:jupyter", "component:zmtp"]
          (Test.describe "kernel" [driverIn ["kernel"] ("pipe", "exec bin/rune-protocol-check kernel"),
                                   driverIn ["kernel"] ("connection", "RUNE_ENGINE_CONNECT=1 exec bin/rune-protocol-check kernel"),
              Test.requires ["jupyter-client"] (driverIn ["kernel"] ("notebook-pipe", "exec bin/rune-protocol-check notebook")),
@@ -518,27 +518,35 @@ struct
           that shares a structure with a view of it (tests/layers/sharing,
           MLton's codegen in small); RUNE_LAYER_TREES adds builds that are
           not in the tree, MLton's and HOL4's, each a test of its own *)
-       tagged ["check", "test-layers", "covers:lib/compiler/driver/unitbasis.sml", "covers:tests/compiler/layers-analysis.sml",
-               "covers:tests/layers/*"]
+       tagged ["check", "test-layers", "component:compiler"]
          (Test.describe "layers"
             (driver ("static", "exec bin/rune-incremental layers rune.build examples/virtual/table/list.build examples/virtual/table/dynamic.build tests/layers/sharing/sharing.build")
              :: List.map layerTree (String.tokens Char.isSpace (getOpt (OS.Process.getEnv "RUNE_LAYER_TREES", ""))))),
-       tagged ["check", "test-incremental", "covers:tests/incremental/*", "covers:examples/hello.sml", "covers:tests/runner/cache*.sml",
-               "covers:src/driver/cachecheck.sml"]
+       tagged ["test-incremental", "component:compiler"]
          (Test.describe "incremental"
-            (List.map (fn s => driver (s, "exec bin/rune-incremental one " ^ s ^ " bin/rune")) scenarios
-             @ [driver ("@mutate", "exec bin/rune-incremental mutate --rune bin/rune --steps 30 tests/incremental/functors tests/incremental/project tests/incremental/virtual tests/incremental/fixity"),
-                (* and each warm build verified, entries across a change compared *)
-                driver ("@mutate-verify", "exec bin/rune-incremental mutate --rune bin/rune --verify --seed 5 --steps 12 --out \"$RUNE_TEST_RUN/mutation-verify\" tests/incremental/functors tests/incremental/project tests/incremental/virtual tests/incremental/fixity"),
-                driver ("@mutate-v1", "exec bin/rune-incremental mutate --replay-v1 --out \"$RUNE_TEST_RUN/mutation-replay\""),
-                driver ("@faults", "exec bin/rune-incremental faults"),
-                (* the soundness check of fingerprints (functors-units M4) holds a
-                   compiler to itself, and catches a weak hash *)
-                driver ("@soundness", "exec bin/rune-incremental soundness --old bin/rune --new bin/rune --probes --steps 10 --out \"$RUNE_TEST_RUN/soundness\" tests/incremental/project"),
-                driver ("@soundness-weak", "exec bin/rune-incremental soundness --old bin/rune --new bin/rune --weaken 0 --expect-violations --probes --out \"$RUNE_TEST_RUN/soundness-weak\"")])),
+            (List.map (Test.tag "check")
+               (List.map (fn s => driver (s, "exec bin/rune-incremental one " ^ s ^ " bin/rune")) scenarios
+                (* the random edits of the four projects, and each warm build
+                   verified, entries across a change compared: four steps of
+                   each project and one here, under a minute of CPU each (a
+                   step is 12 to 15 s, verified 27 s, after 20 s of first
+                   builds), and the steps as they were (30 and 12, 300 to 500
+                   s of CPU each, the testing-time roadmap's E6) nightly,
+                   below *)
+                @ [driver ("@mutate-short", "exec bin/rune-incremental mutate --rune bin/rune --steps 4 --out \"$RUNE_TEST_RUN/mutate-short\" tests/incremental/functors tests/incremental/project tests/incremental/virtual tests/incremental/fixity"),
+                   driver ("@mutate-verify-short", "exec bin/rune-incremental mutate --rune bin/rune --verify --seed 5 --steps 1 --out \"$RUNE_TEST_RUN/mutation-verify-short\" tests/incremental/functors tests/incremental/project tests/incremental/virtual tests/incremental/fixity"),
+                   driver ("@mutate-v1", "exec bin/rune-incremental mutate --replay-v1 --out \"$RUNE_TEST_RUN/mutation-replay\""),
+                   driver ("@faults", "exec bin/rune-incremental faults"),
+                   (* the soundness check of fingerprints (functors-units M4) holds a
+                      compiler to itself, and catches a weak hash *)
+                   driver ("@soundness", "exec bin/rune-incremental soundness --old bin/rune --new bin/rune --probes --steps 10 --out \"$RUNE_TEST_RUN/soundness\" tests/incremental/project"),
+                   driver ("@soundness-weak", "exec bin/rune-incremental soundness --old bin/rune --new bin/rune --weaken 0 --expect-violations --probes --out \"$RUNE_TEST_RUN/soundness-weak\"")])
+             @ List.map (Test.tag "campaign-only" o Test.tag "nightly")
+                 [driver ("@mutate", "exec bin/rune-incremental mutate --rune bin/rune --steps 30 tests/incremental/functors tests/incremental/project tests/incremental/virtual tests/incremental/fixity"),
+                  driver ("@mutate-verify", "exec bin/rune-incremental mutate --rune bin/rune --verify --seed 5 --steps 12 --out \"$RUNE_TEST_RUN/mutation-verify\" tests/incremental/functors tests/incremental/project tests/incremental/virtual tests/incremental/fixity")])),
        (* the random edits at length, with every warm build verified, for a
           change to a key (make test-cache-random; docs/testing.md) *)
-       tagged ["test-cache-random", "nightly", "covers:tests/incremental/*"]
+       tagged ["test-cache-random", "nightly", "component:compiler"]
          (Test.describe "cache-random"
             [driver ("projects", "exec bin/rune-incremental mutate --rune bin/rune --verify --seed \"${RUNE_CACHE_SEED:-7}\" --steps 150 --out \"$RUNE_TEST_RUN/random-projects\" tests/incremental/functors tests/incremental/project tests/incremental/virtual tests/incremental/fixity"),
              driver ("compiler", "exec bin/rune-incremental mutate --rune bin/rune --seed \"${RUNE_CACHE_SEED:-7}\" --steps 12 --out \"$RUNE_TEST_RUN/random-compiler\" compiler")])]

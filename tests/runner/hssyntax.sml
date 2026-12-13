@@ -328,12 +328,11 @@ struct
 
   fun tagged tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
 
-  val covers = ["covers:lib/language/haskell/*", "covers:tests/hs/syntax/*", "covers:tests/hs/roundtrip/*",
-                "covers:tests/runner/hssyntax.sml", "covers:lib/unicode/*", "covers:src/rhc/*"]
+  val components = ["component:rhc"]
 
   fun tree () =
     Test.describe "hs/syntax"
-      [tagged (["check", "hs", "test-hs-syntax"] @ covers)
+      [tagged (["check", "hs", "test-hs-syntax"] @ components)
          (Test.describe ""
             [tagged ["quick"] (job ("errors", "bin/rune-hs-syntax errors " ^ dir ^ "/errors", 300)),
              tagged ["quick"] (job ("expansions", "bin/rune-hs-syntax expansions tests/hs/roundtrip", 300)),
@@ -343,7 +342,7 @@ struct
              Test.needs ["bin/rune"] (job ("mutants", "\"$RUNE_TEST_ROOT\"/bin/rune-test hs-syntax-mutants", 1800)),
              Test.needs ["bin/rune-hs-syntax"] (job ("budget", "\"$RUNE_TEST_ROOT\"/bin/rune-test hs-syntax-budget", 600))]),
        (Test.requires ["ghc"] o Test.needs ["bin/rune-hs-syntax"])
-         (tagged (["nightly", "hs"] @ covers) (job ("ghc", "\"$RUNE_TEST_ROOT\"/bin/rune-test hs-syntax-ghc", 7200)))]
+         (tagged (["nightly", "hs"] @ components) (job ("ghc", "\"$RUNE_TEST_ROOT\"/bin/rune-test hs-syntax-ghc", 7200)))]
 
   fun command args =
     case args of

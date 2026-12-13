@@ -506,9 +506,9 @@ struct
           [job ("collect", ["host-laws-collect", name], ["host-laws/prepare"], memory,
                 ("host-law-slot-" ^ Int.toString (i mod slots)) :: (if name = "mlkit" then ["matrix"] else []), failLines),
            job ("compare", ["host-laws-compare", name], ["host-laws/" ^ name ^ "/collect"], 200, [], hostJudge name)])
-    in Test.tag "test-laws-hosts" (Test.tag "covers:tests/basis/law-*" (Test.tag "covers:lib/test/property/*"
+    in Test.tag "test-laws-hosts" (Components.tag ["hosts", "basis", "test"]
       (Test.describe "host-laws"
         (Test.requires regex (job ("prepare", ["host-laws-prepare"], [], 2000, [], failLines))
          :: List.map host (ListPair.zip (List.tabulate (length hosts, fn i => i), hosts))
-         @ [job ("final", ["host-laws-final"], List.map (fn name => "host-laws/" ^ name ^ "/collect") hosts, 200, [], failLines)])))) end
+         @ [job ("final", ["host-laws-final"], List.map (fn name => "host-laws/" ^ name ^ "/collect") hosts, 200, [], failLines)]))) end
 end

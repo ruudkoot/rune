@@ -512,12 +512,11 @@ struct
 
   fun tagged tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
 
-  val covers = ["covers:share/rhc/*", "covers:tests/hs/library/*", "covers:tests/runner/hslibrary.sml",
-                "covers:src/rhc/*", "covers:lib/language/haskell/*"]
+  val components = ["component:rhc"]
 
   fun tree () =
     Test.describe "hs/library"
-      [tagged (["check", "hs", "quick"] @ covers)
+      [tagged (["check", "hs", "quick"] @ components)
          (Test.describe ""
             [job ("overlay", "hs-library-overlay"), job ("pristine", "hs-library-pristine"),
              (* rhc's, run on the register VM (Test.needs) *)

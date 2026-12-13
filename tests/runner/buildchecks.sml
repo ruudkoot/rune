@@ -691,36 +691,32 @@ struct
     {program="/bin/sh",args=["sh","-c","exec \"$RUNE_TEST_ROOT\"/bin/rune-windows vm --vm \"${RUNEVM:-bin/runevm-stack}\" --out \"$RUNE_TEST_RUN/low-level/vm\""],
      env=NONE,dir=SOME ".",stdin=NONE,timeout=Time.fromSeconds 900,cap=0,cpus=1,memory=500,pools=[],exclusive=false,after=[],judge=failLines} : Run.command Test.tree)
   val tree=Test.describe "low-level"
-    [tagged ["check","test-build","covers:lib/compiler/*","covers:*.build","covers:scripts/plan-files.sh","covers:scripts/mlkit-build-root.sh"]
+    [tagged ["check","test-build","component:compiler","component:build"]
        (job "compiler-layout" ["build-compiler-layout"] []),
-     tagged ["check","test-build","test-lib","covers:lib/compiler/*","covers:tests/lib/exports/*"]
+     tagged ["check","test-build","test-lib","component:compiler"]
        (job "library-exports" ["build-library-exports"] []),
-     tagged ["check","test-build","test-lib","covers:lib/compiler/*","covers:src/driver/*","covers:tests/runner/librarymodel.sml"]
+     tagged ["check","test-build","test-lib","component:compiler"]
        (job "library-model" ["build-library-model"] []),
-     tagged ["check","test-build","test-lib","covers:lib/compiler/*","covers:src/driver/*","covers:lib/basis/library.build",
-             "covers:tests/runner/librarymodel.sml"]
+     tagged ["check","test-build","test-lib","component:compiler","component:basis"]
        (job "namespaces" ["build-namespaces"] []),
-     tagged ["check","test-build","test-lib","covers:lib/compiler/*","covers:src/driver/*","covers:examples/virtual/*",
-             "covers:scripts/plan-files.sh","covers:tests/runner/librarymodel.sml"]
+     tagged ["check","test-build","test-lib","component:compiler"]
        (job "virtual-libraries" ["build-virtual-libraries"] []),
-     tagged ["check","test-build","covers:lib/compiler/*","covers:src/driver/*","covers:*.build"]
+     tagged ["check","test-build","component:compiler","component:build"]
        (job "plan-round-trip" ["build-plan-round-trip"] []),
-     tagged ["check","quick","test-build","covers:*.build","covers:*.plan","covers:scripts/plan-files.sh","covers:lib/compiler/*"]
+     tagged ["check","quick","test-build","component:build","component:compiler"]
        (job "plans" ["build-plans"] []),
-     tagged ["check","test-build","test-incremental","covers:*.build","covers:*.plan","covers:scripts/gen-version.sh",
-             "covers:scripts/plan-files.sh","covers:lib/compiler/*","covers:src/driver/*"]
+     tagged ["check","test-build","test-incremental","component:build","component:compiler"]
        (job "identity" ["build-identity"] []),
-     tagged ["check","test-build","covers:tools/migrate/*","covers:lib/compiler/driver/*"]
+     tagged ["check","test-build","component:build","component:compiler"]
        (job "migrate" ["build-migrate"] []),
-     tagged ["check","test-compiler-api","test-lib","covers:lib/compiler/*","covers:tests/compiler/api*.sml"]
+     tagged ["check","test-compiler-api","test-lib","component:compiler"]
        (job "compiler-api" ["build-compiler-api"] []),
-     tagged ["check","test","test-low-level","covers:tests/compiler/*","covers:tests/runtime/*"]
+     tagged ["check","test","test-low-level","component:runtime"]
        (Test.describe "basic" [vm,executable "heap" "build/heap_test" []]),
-     tagged ["check","layout","test-heap","test-heap-hooks","covers:tests/runtime/*"]
+     tagged ["check","layout","test-heap","test-heap-hooks","component:runtime/gc"]
        (Test.describe "heap-hooks" (List.map (fn (name,binary) => executable name binary [])
           [("default","build/heap_test"),("gc-bits","build/heap_test-gcbits"),("cards","build/heap_test-cards")])),
-     tagged ["check","test-register-jit","test-register-jit-steps","covers:tests/register/*",
-             "covers:tests/lang/rt.deeprec_stack.*"]
+     tagged ["check","test-register-jit","test-register-jit-steps","component:runtime/jit"]
        (Test.describe "jit"
          [job "encoder-independence" ["build-asm-check"] [],
           tagged ["quick"] (job "encoder-faults" ["build-asm-faults"] []),

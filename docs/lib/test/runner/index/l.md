@@ -1,8 +1,9 @@
 # Index: L
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [j](j.md) **l** [m](m.md) [n](n.md) [o](o.md) [p](p.md) [q](q.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [j](j.md) [k](k.md) **l** [m](m.md) [n](n.md) [o](o.md) [p](p.md) [q](q.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md)
 
 - `Lenient` (con): [EXPECTATIONS](../sig/EXPECTATIONS.md#con-lenient)
+- `library` (val): [COMPONENTS](../sig/COMPONENTS.md#val-library)
 - `line` (type): [EXPECTATIONS](../sig/EXPECTATIONS.md#type-line)
 - `Log` (con): [REPORT](../sig/REPORT.md#con-log)
 

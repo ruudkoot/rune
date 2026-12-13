@@ -88,19 +88,24 @@ sig
   val makeFirst : {make : make, root : string, cpus : int, targets : string list} -> bool
 
   (* `run {tests, root, out, history, cpus, memory, keep, reader,
-     capabilities, strict, quarantine, make}` runs `tests` under `out`, and
-     is whether every test passed.
+     capabilities, strict, quarantine, about, make}` runs `tests` in `out`
+     and is whether all passed.
 
      Each run has a new directory under `out`. Retention removes only
      finished runs, keeping the last five including this run. Active and
-     interrupted runs are preserved for explicit cleanup.
+     interrupted runs are preserved for explicit cleanup. A directory
+     without write permission is made writable before it is removed; a run
+     that still cannot be removed is kept, and named on the standard error,
+     and the run goes on.
 
      The tree's directory is `root`; the run has `cpus` processors and
      `memory` megabytes; it reads and rewrites the history file `history`;
      and `keep` keeps every test's directory. A test that requires a
      capability the machine lacks (of `capabilities`) does not run: it is
-     skipped with the capability's hint, or is an ERROR when `strict`, and
-     the tests that wait for it do not start.
+     skipped with the capability's hint, or is an ERROR when `strict` says
+     so of its path and tags, and the tests that wait for it do not start.
+     `about` is what the run was asked, the first line of its events
+     (`Report.start`).
 
      Before any test starts, the run makes the targets its tests need
      (those of the tests that run), each once, in one make of them all
@@ -118,6 +123,6 @@ sig
      until the line's date, and a failure again after it. *)
   val run : {tests : (string * Test.meta * command) list, root : string, out : string, history : string,
              cpus : int, memory : int, keep : bool, reader : Report.reader,
-             capabilities : Requirements.capability list, strict : bool, quarantine : Expectations.line list,
-             make : make} -> bool
+             capabilities : Requirements.capability list, strict : {path : string, tags : string list} -> bool,
+             quarantine : Expectations.line list, about : (string * string) list, make : make} -> bool
 end

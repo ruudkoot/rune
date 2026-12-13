@@ -217,6 +217,6 @@ struct
   fun tree () =
     let val names = names ()
         fun mode (way, names) = Test.describe way (List.map (fn name => job (way, name)) names)
-    in Test.tag "check" (Test.tag "perf-check" (Test.tag "covers:tests/perf/*"
+    in Test.tag "check" (Test.tag "perf-check" (Test.tag "component:perf"
       (Test.describe "budgets" [mode ("register", names), mode ("stack", List.filter (fn name => value name "nostack" = "") names)]))) end
 end

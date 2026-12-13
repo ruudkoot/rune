@@ -201,9 +201,9 @@ struct
                  in [job (name, ["mutant", file, Int.toString i], ["mutants/baseline-" ^ file], failLines),
                      job (name ^ "/verdict", ["mutants-verdict", file, Int.toString i], ["mutants/" ^ name], mutantJudge)] end))
         val after = List.concat (List.map (fn (file, _) => List.tabulate (samples (), fn i => "mutants/" ^ file ^ "/" ^ Int.toString (i + 1))) targets)
-    in Test.tag "test-mutants" (Test.tag "covers:tools/mutate/*" (Test.tag "covers:lib/basis/*"
+    in Test.tag "test-mutants" (Test.tag "component:basis"
        (Test.describe "mutants" (job ("prepare", ["mutants-prepare"], [], failLines) :: List.concat (List.map jobs targets)
-                                  @ [job ("final", ["mutants-final"], after, failLines)])))) end
+                                  @ [job ("final", ["mutants-final"], after, failLines)]))) end
   fun main args =
     let fun parse ([], changes, jobs) = (changes, jobs)
           | parse ("-j" :: value :: rest, changes, _) = parse (rest, changes, value)

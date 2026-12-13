@@ -559,7 +559,7 @@ struct
         if null (listed (rows, shape, path)) then job (path, ["scale-one", shape, path], 2000, 3600, checkTags)
         else job (path, ["scale-one", shape, path], 3000, 14400, nightlyTags)
     in
-      Test.tag "covers:tests/scale/*"
+      Test.tag "component:perf"
         (Test.describe "scale"
            ([job ("expected", ["scale-expected"], 100, 60, checkTags),
              job ("tags", ["scale-tags"], 2000, 1800, checkTags)]

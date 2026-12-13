@@ -386,9 +386,7 @@ struct
 
   fun tagged tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
 
-  val covers = ["covers:lib/language/haskell/*", "covers:src/rhc/*", "covers:share/rhc/*", "covers:tests/hs/hslint/*",
-                "covers:tests/hs/accept/*", "covers:tests/hs/lang/*", "covers:tests/hs/errors/*",
-                "covers:tests/runner/hslint.sml", "covers:rhc.build", "covers:rhc.plan"]
+  val components = ["component:rhc"]
 
   fun tree () =
     let
@@ -411,7 +409,7 @@ struct
                                     in Test.tag "nightly" (job (kind ^ "/" ^ k, cmd ^ "hs-hslint-expect-shard " ^ kind ^ " " ^ k, 3600)) end)
     in
       Test.describe "hs/hslint"
-        [tagged (["hs"] @ covers)
+        [tagged (["hs"] @ components)
            (Test.needs ["bin/rhc"]
               (Test.describe ""
                  (List.map (Test.tag "check")

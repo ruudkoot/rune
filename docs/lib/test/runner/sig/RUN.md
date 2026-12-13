@@ -46,8 +46,8 @@ sig
   val <a href="#val-makefirst">makeFirst</a> : {<a href="#fld-makefirst.make">make</a> : make, <a href="#fld-makefirst.root">root</a> : string, <a href="#fld-makefirst.cpus">cpus</a> : int, <a href="#fld-makefirst.targets">targets</a> : string list} -&gt; bool
   val <a href="#val-run">run</a> : {<a href="#fld-run.tests">tests</a> : (string * Test.meta * command) list, <a href="#fld-run.root">root</a> : string, <a href="#fld-run.out">out</a> : string, <a href="#fld-run.history">history</a> : string,
              <a href="#fld-run.cpus">cpus</a> : int, <a href="#fld-run.memory">memory</a> : int, <a href="#fld-run.keep">keep</a> : bool, <a href="#fld-run.reader">reader</a> : Report.reader,
-             <a href="#fld-run.capabilities">capabilities</a> : Requirements.capability list, <a href="#fld-run.strict">strict</a> : bool, <a href="#fld-run.quarantine">quarantine</a> : Expectations.line list,
-             <a href="#fld-run.make">make</a> : make} -&gt; bool
+             <a href="#fld-run.capabilities">capabilities</a> : Requirements.capability list, <a href="#fld-run.strict">strict</a> : {path : string, tags : string list} -&gt; bool,
+             <a href="#fld-run.quarantine">quarantine</a> : Expectations.line list, <a href="#fld-run.about">about</a> : (string * string) list, <a href="#fld-run.make">make</a> : make} -&gt; bool
 end
 </pre>
 
@@ -222,23 +222,28 @@ make is left to the run, whose tests it turns into errors.
 ```sml
 val run : {tests : (string * Test.meta * command) list, root : string, out : string, history : string,
            cpus : int, memory : int, keep : bool, reader : Report.reader,
-           capabilities : Requirements.capability list, strict : bool, quarantine : Expectations.line list,
-           make : make} -> bool
+           capabilities : Requirements.capability list, strict : {path : string, tags : string list} -> bool,
+           quarantine : Expectations.line list, about : (string * string) list, make : make} -> bool
 ```
 
-`run {tests, root, out, history, cpus, memory, keep, reader, capabilities, strict, quarantine, make}` runs `tests` under `out`, and
-is whether every test passed.
+`run {tests, root, out, history, cpus, memory, keep, reader, capabilities, strict, quarantine, about, make}` runs `tests` in `out`
+and is whether all passed.
 
 Each run has a new directory under `out`. Retention removes only
 finished runs, keeping the last five including this run. Active and
-interrupted runs are preserved for explicit cleanup.
+interrupted runs are preserved for explicit cleanup. A directory
+without write permission is made writable before it is removed; a run
+that still cannot be removed is kept, and named on the standard error,
+and the run goes on.
 
 The tree's directory is `root`; the run has `cpus` processors and
 `memory` megabytes; it reads and rewrites the history file `history`;
 and `keep` keeps every test's directory. A test that requires a
 capability the machine lacks (of `capabilities`) does not run: it is
-skipped with the capability's hint, or is an ERROR when `strict`, and
-the tests that wait for it do not start.
+skipped with the capability's hint, or is an ERROR when `strict` says
+so of its path and tags, and the tests that wait for it do not start.
+`about` is what the run was asked, the first line of its events
+([`Report.start`](../sig/REPORT.md#val-start)).
 
 Before any test starts, the run makes the targets its tests need
 (those of the tests that run), each once, in one make of them all
@@ -266,8 +271,9 @@ until the line's date, and a failure again after it.
 | <a name="fld-run.keep"></a>`keep` | `bool` |  |
 | <a name="fld-run.reader"></a>`reader` | `Report.reader` |  |
 | <a name="fld-run.capabilities"></a>`capabilities` | `Requirements.capability list` |  |
-| <a name="fld-run.strict"></a>`strict` | `bool` |  |
+| <a name="fld-run.strict"></a>`strict` | `{path : string, tags : string list} -> bool` |  |
 | <a name="fld-run.quarantine"></a>`quarantine` | `Expectations.line list` |  |
+| <a name="fld-run.about"></a>`about` | `(string * string) list` |  |
 | <a name="fld-run.make"></a>`make` | `make` |  |
 
 ---

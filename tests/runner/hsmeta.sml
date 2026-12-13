@@ -390,8 +390,7 @@ struct
     | _ => []
   fun hold (why, t) = case why of SOME w => Test.pending w t | NONE => t
   fun job (name, args) = Oracles.jobIn ("", name, args, [], 1, 600, 1800)
-  val covers = ["covers:tests/hs/lang/*", "covers:tests/hs/meta/*", "covers:lib/language/haskell/*", "covers:src/rhc/*",
-                "covers:tests/runner/hsmeta.sml"]
+  val components = ["component:rhc"]
   fun tree () =
     let
       val progs = glob ("tests/hs/lang", ".hs")
@@ -427,6 +426,6 @@ struct
       List.foldl (fn (c, t) => Test.tag c t)
         (Test.tag "hs" (Test.describe "hs" [Test.describe "meta"
            [Test.tag "check" (Test.describe "" checked), Test.tag "nightly" (Test.describe "" nightly)]]))
-        covers
+        components
     end
 end

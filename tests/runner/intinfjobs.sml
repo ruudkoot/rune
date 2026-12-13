@@ -10,7 +10,7 @@ struct
        args=["sh","-c","exec \"$RUNE_TEST_ROOT\"/bin/rune-intinf " ^ String.concatWith " " (List.map quote args)
                 ^ " --out \"$RUNE_TEST_RUN/intinf/" ^ name ^ "\""],env=NONE,dir=SOME ".",stdin=NONE,
        timeout=Time.fromSeconds (if exclusive then 7200 else 1800),cap=0,cpus=1,memory=1500,pools=[],exclusive=exclusive,after=[],judge=failLines} : Run.command Test.tree)
-  fun one name tags args=tagged ("check" :: "covers:tests/intinf/*" :: "covers:tests/runner/intinf*.sml" :: tags) (job name args false)
+  fun one name tags args=tagged ("check" :: "component:basis" :: tags) (job name args false)
   val native=env ("NATIVE_HOST","no")="yes"
   val tree=Test.describe "intinf"
       [one "semantics/registers" ["test-intinf"] ["run"],

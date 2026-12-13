@@ -14,7 +14,9 @@ struct
 end
 fun say s = print (s ^ "\n")
 fun churn 0 acc = acc | churn n acc = churn (n - 1) (n :: acc)
-fun spin () = let fun go (0, s) = s | go (i, s) = go (i - 1, s + length (churn 3000 [])) in go (400, 0) end
+(* a tenth of the churn it had, and then a full collection, so that every way
+   collects here, the plain ones too, at a tenth of the cost under --gc-stress *)
+fun spin () = let fun go (0, s) = s | go (i, s) = go (i - 1, s + length (churn 3000 [])) in go (40, 0) before Runtime.collect () end
 val inner = L.delay (fn () => (say "inner ran"; 1))
 val outer = L.delay (fn () => (say "outer ran"; inner))
 val keep = ref [outer]

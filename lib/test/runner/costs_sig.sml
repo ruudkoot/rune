@@ -1,7 +1,8 @@
 (* What a run cost, and which of its tests are slow
    (docs/plans/testing/testing-time.md, M2 and D10; docs/testing.md, What a
-   run cost): from the events a run writes, its CPU and wall per suite and
-   per tag, its critical path, and the tests whose CPU breaks a limit.
+   run cost): from the events a run writes, its CPU and wall per suite,
+   per component and per tag, its critical path, and the tests whose CPU
+   breaks a limit.
 
    A run's events, the file events.jsonl in its directory, are a line of
    JSON for each test that ended: its path, its verdict, its times, and
@@ -11,10 +12,11 @@
    tests a test waits for are always the inventory's.
 
    The limits are on a test's CPU, user and system together (D10): a test
-   of the level `check` of 10 s or more says why, with a tag `slow:REASON`;
-   no test of `check` takes 60 s or more; and a test of 300 s or more is
-   in no level but `nightly`. They are reported and fail nothing, since a
-   test's CPU depends on the machine and its load.
+   of the level `milestone` of 10 s or more says why, with a tag
+   `slow:REASON`; no test of `milestone` takes 60 s or more; and a test of
+   300 s or more is in neither `quick` nor `milestone`. They are reported
+   and fail nothing, since a test's CPU depends on the machine and its
+   load.
 
    Area: Running tests *)
 signature COSTS =
@@ -88,11 +90,20 @@ sig
      Example: `List.map #name (bySuite [{path = "a/x", verdict = "PASS", wall = 1.0, cpu = 1.0, suite = "a", tags = SOME [], after = []}, {path = "b/y", verdict = "PASS", wall = 1.0, cpu = 3.0, suite = "b", tags = SOME [], after = []}]) = ["b", "a"]` *)
   val bySuite : test list -> total list
 
-  (* `byTag tests` is the cost of each tag of `tests`, the most CPU first.
+  (* `byTag tests` is the cost of each tag of `tests` but its components,
+     the most CPU first.
 
      A test counts under each of its tags, under `(none)` when it has none
      and under `(unknown)` when its tags are not known. *)
   val byTag : test list -> total list
+
+  (* `byComponent tests` is the cost of each component of `tests`, the
+     most CPU first.
+
+     A test counts under each component its tags name (`Components.ofTags`),
+     under `(none)` when they name none and under `(unknown)` when its tags
+     are not known. *)
+  val byComponent : test list -> total list
 
   (* `criticalPath tests` is the longest chain of `tests` through the
      tests each waits for, by their walls: its wall and its tests, the
@@ -108,9 +119,9 @@ sig
 
   (* A limit that a test breaks. *)
   datatype breach =
-      Night        (* 300 s or more, in a level besides `nightly` *)
-    | Most         (* 60 s or more, in `check` *)
-    | Unexplained  (* 10 s or more, in `check`, without a reason *)
+      Night        (* 300 s or more, in `quick` or `milestone` *)
+    | Most         (* 60 s or more, in `milestone` *)
+    | Unexplained  (* 10 s or more, in `milestone`, without a reason *)
     | Unknown      (* 10 s or more, its levels not known *)
 
   (* `breach t` is the gravest limit that the test `t` breaks, or `NONE`.
@@ -118,7 +129,7 @@ sig
      A test whose tags are not known is `Unknown` from the least of the
      limits on.
 
-     Example: `breach {path = "a", verdict = "PASS", wall = 70.0, cpu = 70.0, suite = "a", tags = SOME ["check", "slow:it must"], after = []} = SOME Most` *)
+     Example: `breach {path = "a", verdict = "PASS", wall = 70.0, cpu = 70.0, suite = "a", tags = SOME ["milestone", "slow:it must"], after = []} = SOME Most` *)
   val breach : test -> breach option
 
   (* ---- The reports *)
@@ -127,7 +138,8 @@ sig
      the run whose events are the file `events`.
 
      `read` is what `read` made of them. The report is the run's CPU and
-     wall per suite and per tag, with their totals, and its critical path,
+     wall per suite, per component and per tag, with their totals, and its
+     critical path,
      in plain text with aligned columns, or with `tsv` a table of
      tab-separated values with a header line. *)
   val stats : {events : string, read : {tests : test list, inventoried : int}, tsv : bool} -> string

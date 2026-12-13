@@ -60,9 +60,14 @@ struct
       fun go acc = case OS.FileSys.readDir d of NONE => acc | SOME n => go (n :: acc)
     in go [] before OS.FileSys.closeDir d end
     handle OS.SysErr _ => []
+  (* a tree, each directory opened to its owner before its entries go: a
+     test may leave one that is not writable, as an install's staged tree *)
   fun rmTree path =
     if isLink path then OS.FileSys.remove path
-    else if isDir path then (List.app (fn n => rmTree (path ^ "/" ^ n)) (entries path); OS.FileSys.rmDir path)
+    else if isDir path then
+      ((Posix.FileSys.chmod (path, Posix.FileSys.S.flags [Posix.FileSys.ST.mode (Posix.FileSys.stat path), Posix.FileSys.S.irwxu])
+        handle OS.SysErr _ => ());
+       List.app (fn n => rmTree (path ^ "/" ^ n)) (entries path); OS.FileSys.rmDir path)
     else OS.FileSys.remove path handle OS.SysErr _ => ()
   fun treeBytes path =
     if isLink path then 0
@@ -268,7 +273,7 @@ struct
       end
     end
 
-  fun run {tests, root, out, history, cpus, memory, keep, reader, capabilities, strict, quarantine, make} =
+  fun run {tests, root, out, history, cpus, memory, keep, reader, capabilities, strict, quarantine, about, make} =
     let
       val stamp = Date.fmt "%Y%m%d-%H%M%S" (Date.fromTimeLocal (Time.now ()))
                   ^ "-" ^ SysWord.fmt StringCvt.DEC (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
@@ -288,7 +293,13 @@ struct
                                          andalso completed n) (entries out)
       val earlier = List.foldl (fn (x, acc) => let fun ins [] = [x] | ins (y :: ys) = if x > y then x :: y :: ys else y :: ins ys
                                                in ins acc end) [] earlier
-      val () = List.app (fn n => rmTree (out ^ "/" ^ n)) (List.drop (earlier, Int.min (length earlier, keepRuns - 1)))
+      (* an old run that cannot be removed stays, and is said: the run goes on *)
+      fun prune n =
+        rmTree (out ^ "/" ^ n)
+        handle e => (TextIO.output (TextIO.stdErr, "rune-test: cannot remove the old run " ^ out ^ "/" ^ n ^ ": "
+                                                   ^ (case e of OS.SysErr (m, _) => m | _ => exnMessage e) ^ "\n");
+                     TextIO.flushOut TextIO.stdErr)
+      val () = List.app prune (List.drop (earlier, Int.min (length earlier, keepRuns - 1)))
       val () = mkdirs (runDir ^ "/j")
       val () = TextIO.closeOut (TextIO.openOut (runDir ^ "/running"))
       (* the run's directory and the tree's, as a job finds them *)
@@ -321,19 +332,16 @@ struct
       (* what a test that does not run is: a capability it lacks, then a
          target it lacks *)
       val blocked =
-        Vector.mapi (fn (i, _) =>
+        Vector.mapi (fn (i, (path, meta : Test.meta, _)) =>
                        case (Vector.sub (unmet, i), Vector.sub (unmadeOf, i)) of
                          ([], []) => NONE
                        | ([], whys) => SOME ("ERROR", "needs a target that " ^ String.concatWith "; " whys)
                        | (needs, _) =>
-                           SOME (if strict then "ERROR" else "SKIP",
+                           SOME (if strict {path = path, tags = #tags meta} then "ERROR" else "SKIP",
                                  "needs " ^ String.concatWith "; " (List.map (fn (cap, hint) => cap ^ " (" ^ hint ^ ")") needs)))
                     runnable
-      (* a test's suite and tags, for its event: its tags but the globs of
-         covers:, which select it and do not describe it *)
-      fun label (path, meta : Test.meta) =
-        let val tags = List.filter (fn t => not (String.isPrefix "covers:" t)) (#tags meta)
-        in {suite = Costs.suite {path = path, tags = tags}, tags = tags} end
+      (* a test's suite and tags, for its event *)
+      fun label (path, meta : Test.meta) = {suite = Costs.suite {path = path, tags = #tags meta}, tags = #tags meta}
       val labels = Vector.map (fn (path, meta, _) => label (path, meta)) runnable
       (* a test tagged flaky runs once more when it fails, and is FLAKY when
          it passes then *)
@@ -364,7 +372,7 @@ struct
                          deps = List.mapPartial index (#after c)} : Supervisor.command
                        end)
                     runnable
-      val report = Report.start {reader = reader, events = runDir ^ "/events.jsonl", total = length tests}
+      val report = Report.start {reader = reader, events = runDir ^ "/events.jsonl", total = length tests, about = about}
       val freed = ref 0 and kept = ref 0
       val () =
         List.app (fn (path, meta : Test.meta, _) =>

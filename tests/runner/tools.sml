@@ -229,14 +229,153 @@ struct
       else ()
     end
 
+  (* The figures of a site (runedoc --render, docs/doc-comments.md): made
+     from tests/doc/figures.lib, checked, kept when their manifest says they
+     are made already, refused when a figure, its source or the site has
+     changed, pruned when it is no longer made, and refused by the static
+     safety verifier when unsafe *)
   fun docFiguresLifecycle () =
     let
-      val log = docOut ^ "/figures-lifecycle.log"
-      val () = mkdirs docOut
-      val code = exec {cmd = ["sh", "tests/doc/run-render-test.sh"], dir = NONE, stdin = "", stdout = log, stderr = log, timeout = 0}
+      exception Bad of string
+      val work = run ^ "/doc/figures-lifecycle"
+      val () = (rmTree work; mkdirs work)
+      val runedoc = env ("RUNEDOC", "bin/runedoc")
+      val step = ref 0
+      fun need (ok, why) = if ok then () else raise Bad why
+      (* a program's status and the files of its output and its errors *)
+      fun tool (program, args) =
+        let val () = step := !step + 1
+            val base = work ^ "/" ^ Int.toString (!step)
+            val status = exec {cmd = program :: args, dir = NONE, stdin = "", stdout = base ^ ".out", stderr = base ^ ".err",
+                               timeout = 300}
+        in (status, base ^ ".err") end
+      fun doc args = tool (runedoc, ["--lib", "lib"] @ args)
+      fun succeeds (what, (status, err)) = need (status = 0, what ^ " failed: " ^ firstNonEmpty err)
+      fun refused (what, (status, err), says) =
+        (need (status <> 0, "--check accepted " ^ what);
+         need (String.isSubstring says (read err), what ^ ": expected " ^ says ^ ", got: " ^ read err))
+      fun copy (from, to) = succeeds ("cp -R " ^ from, tool ("cp", ["-R", from, to]))
+      (* sed 's/FROM/TO/': the first FROM of each line *)
+      fun substitute (from, to) text =
+        String.concatWith "\n" (List.map (fn l =>
+          let val (pre, post) = Substring.position from (Substring.full l)
+          in if Substring.isEmpty post then l
+             else Substring.string pre ^ to ^ Substring.string (Substring.triml (size from) post) end)
+          (String.fields (fn c => c = #"\n") text))
+      fun site (library, out) = ["--library", library, "--out", out, "--title", "figures"]
+      val figures = "./tests/doc/figures.lib"
+      val out = work ^ "/site"
+      val svgs = ["FIGURES_DOC-overview-overview.svg", "FIGURES_DOC-val-makebox.svg", "str-FiguresDoc.svg"]
+      fun nonEmpty f = exists f andalso size (read f) > 0
+      fun check () =
+        let
+          (* 1. --render on tests/doc/figures.lib *)
+          val () = succeeds ("--render", doc (site (figures, out) @ ["--render"]))
+          val () = List.app (fn f => need (nonEmpty (out ^ "/" ^ f), "missing or empty " ^ f))
+                            ("artifacts.tsv" :: List.map (fn s => "fig/" ^ s) svgs)
+          val () = need (String.isSubstring "id\tkind\tpage\tanchor\tsource_hash\tpath\tcontent_hash\tbytes"
+                                            (firstLine (out ^ "/artifacts.tsv")), "bad artifacts.tsv header")
+          fun shows (page, text, what) = need (String.isSubstring text (read (out ^ "/" ^ page)), "missing " ^ what ^ " in " ^ page)
+          val () = shows ("sig/FIGURES_DOC.md", "![Minimal empty canvas with explicit FontBook.default () and white background.]"
+                                                ^ "(../fig/FIGURES_DOC-overview-overview.svg)", "overview image")
+          val () = shows ("sig/FIGURES_DOC.md", "![Deterministic seeded rectangle figure.](../fig/FIGURES_DOC-val-makebox.svg)",
+                          "val-makebox image")
+          val () = shows ("sig/FIGURES_DOC.md", "<details><summary>Code</summary>", "<details>")
+          val () = shows ("str/FiguresDoc.md", "![Structure-level figure using makeBox.](../fig/str-FiguresDoc.svg)",
+                          "str-FiguresDoc image")
+          val () = copy (out ^ "/fig", work ^ "/fig.orig")
+          val () = copy (out ^ "/artifacts.tsv", work ^ "/artifacts.tsv.orig")
+          fun unchanged what =
+            (List.app (fn f => need (same (work ^ "/fig.orig/" ^ f, out ^ "/fig/" ^ f), f ^ " changed " ^ what)) svgs;
+             need (same (work ^ "/artifacts.tsv.orig", out ^ "/artifacts.tsv"), "artifacts.tsv changed " ^ what))
+          (* 2. --check passes with --artifacts-dir and without *)
+          val () = succeeds ("--check --artifacts-dir", doc (site (figures, out) @ ["--artifacts-dir", out, "--check"]))
+          val () = succeeds ("--check", doc (site (figures, out) @ ["--check"]))
+          (* 3. a run with the manifest of what is made runs neither rune nor runevm *)
+          val manifest = ["--existing-manifest", out ^ "/artifacts.tsv"]
+          val () = succeeds ("--render --existing-manifest",
+                             doc (site (figures, out) @ ["--render"] @ manifest @ ["--rune", "/nonexistent/rune", "--runevm", "/nonexistent/runevm"]))
+          val () = unchanged "after a cached run"
+          (* 4. --artifacts-program writes nothing when every figure is made *)
+          val program = work ^ "/prog/render.sml"
+          val () = succeeds ("--artifacts-program", doc (["--library", figures, "--artifacts-program", program] @ manifest))
+          val () = need (not (exists program) andalso not (exists (work ^ "/prog/render.build")),
+                         "--artifacts-program emitted files despite matching --existing-manifest")
+          (* 5. a figure changed in its size, or in its bytes alone, is refused; --render restores it *)
+          val str = out ^ "/fig/str-FiguresDoc.svg"
+          val () = write (str, "<svg/>")
+          val () = refused ("a size-tampered SVG", doc (site (figures, out) @ ["--check"]), "byte count mismatch")
+          val () = write (str, substitute ("data-rune-background=\"true\"", "data-rune-background=\"TRUE\"")
+                                          (read (work ^ "/fig.orig/str-FiguresDoc.svg")))
+          val () = refused ("a content_hash-tampered SVG", doc (site (figures, out) @ ["--check"]), "content_hash mismatch")
+          val () = succeeds ("--render --existing-manifest", doc (site (figures, out) @ ["--render"] @ manifest))
+          val () = unchanged "after the restore"
+          (* 6. an edit of a figure's source comment is refused *)
+          val edited = work ^ "/lib_edit"
+          val () = copy ("tests/doc/figures.lib", edited)
+          val () = succeeds ("--render of a copy", doc (site (edited, work ^ "/site_edit") @ ["--render"]))
+          val () = succeeds ("--check of a copy", doc (site (edited, work ^ "/site_edit") @ ["--check"]))
+          val () = write (edited ^ "/figures.sml", substitute ("widthPt = 40.0", "widthPt = 44.0") (read (edited ^ "/figures.sml")))
+          val () = refused ("an edited figure source comment", doc (site (edited, work ^ "/site_edit") @ ["--check"]), "source_hash")
+          (* 7. a figure left over is refused, and pruned on a write; with no figure left, a write removes
+             artifacts.tsv and fig/ *)
+          val orphan = work ^ "/site_orphan"
+          val () = copy (out, orphan)
+          val () = write (orphan ^ "/fig/stale.svg",
+                          "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\" viewBox=\"0 0 10 10\"/>\n")
+          val () = refused ("orphan fig/stale.svg", doc (site (figures, orphan) @ ["--check"]), "fig/stale.svg is no longer generated")
+          val () = succeeds ("--render over an orphan", doc (site (figures, orphan) @ ["--render"]))
+          val () = need (not (exists (orphan ^ "/fig/stale.svg")), "DocSite.write did not prune orphan fig/stale.svg")
+          val nofig = work ^ "/lib_nofig"
+          val () = copy ("tests/doc/figures.lib", nofig)
+          val () = write (nofig ^ "/figures.sml", String.concat
+            ["(* A small library with no figures left.\n\n   Area: Graphics *)\nsignature FIGURES_DOC =\nsig\n",
+             "  (* Box dimensions in points. *)\n  type box = {w : real, h : real}\n\n",
+             "  (* `makeBox (w, h)` creates a box of dimensions `(w, h)`. *)\n  val makeBox : real * real -> box\nend\n\n",
+             "(* Implementation of `FIGURES_DOC`.\n\n   Implements: FIGURES_DOC *)\nstructure FiguresDoc : FIGURES_DOC =\nstruct\n",
+             "  type box = {w : real, h : real}\n  fun makeBox (w, h) = {w = w, h = h}\nend\n"])
+          val () = refused ("leftover artifacts.tsv/fig after all figures removed", doc (site (nofig, orphan) @ ["--check"]),
+                            "is no longer generated")
+          val () = succeeds ("a write with no figures", doc (site (nofig, orphan)))
+          val () = need (not (exists (orphan ^ "/artifacts.tsv")) andalso not (exists (orphan ^ "/fig")),
+                         "DocSite.write left artifacts.tsv or empty fig/ directory behind")
+          (* 8. the static safety verifier refuses every unsafe, oversized or invalid SVG, given a manifest that
+             matches it (tests/doc/render/manifest.sml) *)
+          val manifestProgram = work ^ "/manifest.rbc"
+          val () = succeeds ("tests/doc/render/manifest.sml",
+                             tool (env ("RUNE", "bin/rune"), ["tests/doc/render/manifest.sml", "-o", manifestProgram]))
+          fun unsafe (name, says, svg) =
+            let val d = work ^ "/unsafe_" ^ name
+                val () = copy (out, d)
+                val () = write (d ^ "/fig/str-FiguresDoc.svg", svg)
+                val () = succeeds ("the manifest of " ^ name,
+                                   tool (env ("RUNEVM", "bin/runevm"), [manifestProgram, d ^ "/fig/str-FiguresDoc.svg",
+                                                                        work ^ "/artifacts.tsv.orig", d ^ "/artifacts.tsv"]))
+            in refused ("the unsafe SVG " ^ name, doc (site (figures, d) @ ["--check"]), says) end
+          val svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" "
+          val box = " viewBox=\"0 0 60 40\""
+          val white = "<rect x=\"0\" y=\"0\" width=\"60\" height=\"40\" fill=\"#ffffff\" data-rune-background=\"true\"/>"
+        in
+          List.app unsafe
+            [("oversized", "exceeds maxSvgBytes",
+              svg ^ "width=\"60\" height=\"40\"" ^ box ^ ">" ^ white ^ "<!-- " ^ CharVector.tabulate (132000, fn _ => #"a") ^ " --></svg>"),
+             ("over_4096pt", "<= 4096.0",
+              svg ^ "width=\"5000\" height=\"40\" viewBox=\"0 0 5000 40\"><rect x=\"0\" y=\"0\" width=\"5000\" height=\"40\" "
+              ^ "fill=\"#ffffff\" data-rune-background=\"true\"/></svg>"),
+             ("script", "<script>", svg ^ "width=\"60\" height=\"40\"" ^ box ^ ">" ^ white ^ "<script>alert(1)</script></svg>"),
+             ("onload", "onload=", svg ^ "width=\"60\" height=\"40\"" ^ box ^ " onload=\"alert(1)\">" ^ white ^ "</svg>"),
+             ("foreignObject", "<foreignObject>",
+              svg ^ "width=\"60\" height=\"40\"" ^ box ^ ">" ^ white ^ "<foreignObject width=\"10\" height=\"10\"/></svg>"),
+             ("https_uri", "forbidden URI",
+              svg ^ "width=\"60\" height=\"40\"" ^ box ^ ">" ^ white ^ "<image width=\"10\" height=\"10\" href=\"https://example.com/x.png\"/></svg>"),
+             ("missing_viewBox", "viewBox", svg ^ "width=\"60\" height=\"40\">" ^ white ^ "</svg>"),
+             ("transparent_bg", "background",
+              svg ^ "width=\"60\" height=\"40\"" ^ box ^ "><rect x=\"0\" y=\"0\" width=\"60\" height=\"40\" fill=\"none\" "
+              ^ "data-rune-background=\"true\"/></svg>"),
+             ("no_bg", "background", svg ^ "width=\"60\" height=\"40\"" ^ box ^ "><path d=\"M0 0L10 10\" stroke=\"#000\"/></svg>")]
+        end
     in
-      if code = 0 then ()
-      else fail ("doc: figures-lifecycle: " ^ firstLine log ^ " (see " ^ log ^ ")")
+      (check (); rmTree work) handle Bad why => fail ("doc: figures-lifecycle: " ^ why ^ " (see " ^ work ^ ")")
     end
 
   (* ---- tests/lib *)
@@ -244,7 +383,8 @@ struct
 
   (* compile FILE with the libraries, and run it from the root: the check on
      its output, or a FAIL line *)
-  fun libProgram (n, flags, src) =
+  (* ARGS are the program's: a suite's `--filter EXPR` *)
+  fun libProgramWith (n, flags, src, args) =
     let
       val () = mkdirs libOut
       fun f ext = libOut ^ "/" ^ n ^ ext
@@ -253,12 +393,15 @@ struct
       if exec {cmd = ["bin/rune"] @ flags @ [src, "-o", f ".rbc"], dir = NONE, stdin = "", stdout = f ".cerr", stderr = f ".cerr",
                timeout = 0} <> 0
       then (fail ("lib." ^ n ^ ": does not compile: " ^ firstLine (f ".cerr")); NONE)
-      else (ignore (exec {cmd = ["bin/runevm", f ".rbc"], dir = NONE, stdin = "", stdout = f ".out", stderr = f ".out", timeout = 0});
+      else (ignore (exec {cmd = ["bin/runevm", f ".rbc"] @ args, dir = NONE, stdin = "", stdout = f ".out", stderr = f ".out",
+                          timeout = 0});
             SOME (f ".out"))
     end
 
-  fun libCheck (kind, n, flags, src) =
-    case libProgram (n, flags, src) of
+  fun libProgram (n, flags, src) = libProgramWith (n, flags, src, [])
+
+  fun libCheckWith (kind, n, flags, src, args) =
+    case libProgramWith (n, flags, src, args) of
       NONE => ()
     | SOME out =>
         let
@@ -276,6 +419,8 @@ struct
             | "mutants" => noFail out andalso not (hasLine (out, "SURVIVED"))
             | _ => false
         in if ok then () else fail ("lib." ^ n ^ ": " ^ kind ^ " (see " ^ out ^ ")") end
+
+  fun libCheck (kind, n, flags, src) = libCheckWith (kind, n, flags, src, [])
 
   (* toy and toy2, libraries of a library root of their own: their use, a
      program listed by hand, --basis-deps, --basis-check, _prim, a library
@@ -349,17 +494,23 @@ struct
 
   (* the examples of a library's documentation: each signature's program
      must print PASS and no FAIL; with GUARDED, a library may have none *)
-  fun libExamples (lib, guarded, others) =
+  (* with SOME (k, n), the k-th of n parts: the files whose place in the
+     list is k modulo n, in a directory of its own *)
+  fun libExamplesPart (lib, guarded, part, others) =
     let
       val tag = String.translate (fn #"/" => "-" | c => str c) lib
-      val ex = libOut ^ "/" ^ tag ^ "-examples"
+      val ex = libOut ^ "/" ^ tag ^ "-examples" ^ (case part of SOME (k, n) => "-" ^ Int.toString k ^ "of" ^ Int.toString n | NONE => "")
       val () = (rmTree ex; mkdirs ex)
+      fun ours fs = case part of
+                      NONE => fs
+                    | SOME (k, n) => List.mapPartial (fn (i, f) => if i mod n = k mod n then SOME f else NONE)
+                                                     (ListPair.zip (List.tabulate (length fs, fn i => i + 1), fs))
     in
       if exec {cmd = ["bin/runedoc", "--lib", "lib", "--library", lib, "--examples", ex], dir = NONE, stdin = "",
                stdout = ex ^ "/runedoc.log", stderr = ex ^ "/runedoc.log", timeout = 0} <> 0
       then fail ("lib." ^ lib ^ ": runedoc --examples failed: " ^ firstLine (ex ^ "/runedoc.log"))
       else
-        case glob (ex, ".sml") of
+        case ours (glob (ex, ".sml")) of
           [] => if guarded then () else fail ("lib." ^ lib ^ ": its documentation has no examples")
         | fs =>
             List.app (fn src =>
@@ -375,6 +526,7 @@ struct
                         end)
                      fs
     end
+  fun libExamples (lib, guarded, others) = libExamplesPart (lib, guarded, NONE, others)
 
   (* Check.laws, and RUNE_PROPERTY_ONLY *)
   fun libLaws () =
@@ -393,14 +545,23 @@ struct
         end
 
   (* a test of a library of docs/plans/repl.md, run from the root *)
-  fun libSuite (lib, src) =
+  (* a library's suite, or with PART only the tests that `--filter PART` selects (a part
+     that needs no other system, of a suite that does: hostLibSuites) *)
+  fun libSuitePart (lib, src, part) =
     let
       val first = case String.fields (fn c => c = #"\n") (read src) of l :: _ => l | [] => ""
       val extras = if String.isPrefix "(* libraries: " first andalso String.isSuffix " *)" first
                    then List.concat (List.map (fn l => ["--library", l])
                                               (String.tokens Char.isSpace (String.substring (first, 14, size first - 17))))
                    else []
-    in libCheck ("passes", lib ^ "-" ^ basename src, ["--library", lib] @ extras, src) end
+      val flags = ["--library", lib] @ extras
+    in
+      case part of
+        NONE => libCheck ("passes", lib ^ "-" ^ basename src, flags, src)
+      | SOME p => libCheckWith ("passes", lib ^ "-" ^ basename src ^ "-" ^ p, flags, src, ["--filter", p])
+    end
+
+  fun libSuite (lib, src) = libSuitePart (lib, src, NONE)
 
   fun libInterop lib =
     let val log = libOut ^ "/" ^ lib ^ "-interop.txt"
@@ -2173,9 +2334,10 @@ struct
       val () = if planted then write (fault,
         "structure Color = struct\n  open Color\n"
         ^ "  val table = map (fn (\"error\", _, d, l) => (\"error\", \"30\", d, l) | row => row) table\nend\n") else ()
-      val sources = ["lib/compiler/util/color.sml"] @ (if planted then [fault] else []) @ ["tests/color/contrast.sml"]
+      val sources = ["lib/compiler/util/jsonemit.sml", "lib/compiler/util/color.sml"] @ (if planted then [fault] else [])
+                    @ ["tests/color/contrast.sml"]
     in
-      if exec {cmd = ["bin/rune", "--library", "json"] @ sources @ ["-o", dir ^ "/contrast.rbc"],
+      if exec {cmd = ["bin/rune", "--library", "unicode"] @ sources @ ["-o", dir ^ "/contrast.rbc"],
                dir = NONE, stdin = "", stdout = log, stderr = log, timeout = 120} <> 0
       then fail ("colour: does not compile: " ^ firstLine log)
       else
@@ -2257,6 +2419,7 @@ struct
         | ["doc-figures-lifecycle"] => ["bin/runedoc"]
         | ["lib-toy"] => ["bin/rune", "bin/runevm", "bin/runedoc"]
         | "lib-examples" :: _ => ["bin/rune", "bin/runevm", "bin/runedoc"]
+        | "lib-examples-part" :: _ => ["bin/rune", "bin/runevm", "bin/runedoc"]
         | ["lib-interop", _] => ["bin/rune", "bin/runevm", "bin/rune-protocol-check"]
         | ["flexrec-repl", _] => ["bin/rune-repl"]
         | ["overloading-repl", _, _, _] => ["bin/rune-repl"]
@@ -2300,8 +2463,13 @@ struct
                                  "tests/ffi/win32/mock-contract-main.sml"))
     | ["lib-basis-check", lib] => SOME (fn () => libBasisCheck lib)
     | "lib-examples" :: lib :: guarded :: others => SOME (fn () => libExamples (lib, guarded = "guarded", others))
+    | "lib-examples-part" :: lib :: guarded :: k :: n :: others =>
+        (case (Int.fromString k, Int.fromString n) of
+           (SOME k, SOME n) => if n > 0 then SOME (fn () => libExamplesPart (lib, guarded = "guarded", SOME (k, n), others)) else NONE
+         | _ => NONE)
     | ["lib-laws"] => SOME libLaws
     | ["lib-suite", lib, src] => SOME (fn () => libSuite (lib, src))
+    | ["lib-suite-part", lib, src, part] => SOME (fn () => libSuitePart (lib, src, SOME part))
     | ["lib-interop", lib] => SOME (fn () => libInterop lib)
     | ["lib-xml-stream-bound"] => SOME libXmlStreamBound
     | ["lib-xslt-stream-bound"] => SOME libXsltStreamBound
@@ -2358,6 +2526,16 @@ struct
     | _ => NONE
 
   fun tagged tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
+
+  (* the libraries whose documentation's examples took a minute of CPU or
+     more under make check's load (60 to 95 s, 2026-12-12), in N parts that
+     run at once, part K the examples of the files K, K + N, K + 2N, ... in
+     order, so that no test of make check takes over a minute (the
+     testing-time roadmap's D10): the examples are whole programs with the
+     library and those it uses, 2 to 45 s each to compile and run under that
+     load. In two parts, sgml's, svg's and pdf's heaviest files fell in one,
+     61 to 68 s *)
+  val examplesParts = [("svg", 3), ("pdf", 4), ("sgml", 3), ("finance", 2), ("font", 2)]
 
   (* what of the libraries it requires a library's examples use, which a
      header does not show a client: the client names them (docs/build.md, A
@@ -2420,20 +2598,63 @@ struct
     | "idna" => ["unicode"]
     | "uri" => ["unicode", "idna"]
     | _ => []
+  (* the libraries' tests that took over a minute of CPU under make check's
+     load (2026-12-12) and are not in parts: nightly, and the campaign's
+     (the testing-time roadmap's D10): three example projects, whole
+     programs of 10 to 13 MB of bytecode and their runs, 40 to 340 s by the
+     load; the bounded streaming of XSLT, a compile at -O2 of five libraries
+     and a run in 16 MB, 97 s; the figures of GFM, 71 s; and SQLite's R-tree
+     and its bombs in 16 MB, 67 and 62 s *)
+  val libNightly = ["examples/realinf/cas_numerical_engine", "examples/realinf/special_functions_and_complex_plane",
+                    "examples/sqlite/query_plan_and_storage_viz", "xslt/@stream-bound", "markdown/gfm_figures",
+                    "sqlite/rtree", "sqlite/@bomb-bound"]
+  fun libTiers ts =
+    let fun heavy t = List.exists (fn {path, ...} => List.exists (fn n => n = path) libNightly) (Test.leaves t)
+    in List.map (tagged ["check", "quick"]) (List.filter (not o heavy) ts)
+       @ List.map (tagged ["nightly", "campaign-only"]) (List.filter heavy ts) end
+  fun examplesJobs lib =
+    case List.find (fn (l, _) => l = lib) examplesParts of
+      NONE => job (lib ^ "/@examples", ["lib-examples", lib, "guarded"] @ exampleLibraries lib, [], 300, 600)
+    | SOME (_, n) =>
+        Test.describe (lib ^ "/@examples")
+          (List.tabulate (n, fn i => let val k = Int.toString (i + 1) and m = Int.toString n
+                                     in job (k ^ "of" ^ m, ["lib-examples-part", lib, "guarded", k, m] @ exampleLibraries lib, [], 300, 600) end))
   val replLibs = ["collections", "binary", "unicode", "encoding", "idna", "uri", "entities", "json", "yaml", "toml", "ini", "asn1", "sgml", "terminal", "digest", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "xquery", "xslt", "xproc", "compress", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "pdf", "calendar", "plot", "finance", "logic", "sqlite", "zmtp", "jupyter", "lsp", "rational", "realinf", "bdd", "simplex", "fd", "language/c", "language/haskell", "language/prolog", "language/scheme", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common"]
   val native = Lang.native
 
+  (* the libraries' suites that compare with programs of other systems, which
+     CI's check does not have: host suites (nightly, host:NAME, D6; the
+     capabilities are tests/runner/main.sml's). PART, when given, is a part
+     of the suite that needs none of them, which stays in check under that
+     name (lib-suite-part: the suite's --filter PART) *)
+  val hostLibSuites =
+    [{suite = "image/diff_oracles", hosts = ["pillow", "lcms2"], part = SOME "color-lib-parity"},
+     {suite = "jpeg/diff_oracles", hosts = ["pillow", "imagemagick"], part = NONE},
+     {suite = "plot/diff_matplotlib", hosts = ["matplotlib"], part = NONE}]
+  fun isHostLibSuite name = List.exists (fn {suite, ...} => suite = name) hostLibSuites
+  fun libOfSuite suite = OS.Path.dir suite
+
+  (* the component of the library in lib/LIB (tests/runner/components.tsv) *)
+  fun libComponent lib =
+    if String.isPrefix "test/runner" lib then "runner"
+    else if String.isPrefix "test/" lib then "test"
+    else if String.isPrefix "ffi/" lib orelse lib = "language/c" then "ffi"
+    else if lib = "language/haskell" then "rhc"
+    else if lib = "language/prolog" then "rprolog"
+    else if lib = "language/scheme" then "rscheme"
+    else lib
+
   val tree =
     Test.describe ""
-      [tagged ["check", "quick"]
+      [tagged ["check", "quick", "component:compiler"]
          (Test.resources {cpus = 2, memory = 256} (job ("compiler/build-generators", ["build-generators"], [], 256, 120))),
-       tagged ["check", "test-diagnostics", "covers:tests/color/*"]
+       tagged ["check", "test-diagnostics", "component:compiler"]
          (Test.describe "colour" [job ("contrast", ["colour-contrast"], [], 300, 300),
                                   job ("planted-fault", ["colour-contrast-fault"], [], 300, 300)]),
-       tagged ["check", "test-ir", "covers:tests/ir/*"]
+       tagged ["check", "test-ir", "component:compiler"]
          (Test.describe "ir" (List.map (fn s => job (basename s, ["ir-one", s], [], 300, 600))
                                        (glob ("tests/ir", ".sml") @ glob ("tests/ir", ".mid")))),
-       tagged ["check", "test-doc", "quick", "docs", "covers:tests/doc/*"]
+       tagged ["check", "test-doc", "quick", "docs", "component:doc"]
          (Test.describe "doc"
             (job ("overview", ["doc-overview"], [], 300, 600)
              :: job ("figures-lifecycle", ["doc-figures-lifecycle"], [], 500, 600)
@@ -2441,31 +2662,40 @@ struct
              @ List.map (fn d => let val n = String.substring (d, 0, size d - 4)
                                  in job (d, ["doc-lib", n], [], 300, 600) end)
                         (List.filter (fn d => String.isSuffix ".lib" d andalso isDir ("tests/doc/" ^ d)) (sort (entries "tests/doc"))))),
-       tagged ["check", "test-lib", "quick", "covers:tests/lib/*", "covers:lib/random/*", "covers:lib/test/property/*"]
+       tagged ["test-lib"]
          (Test.describe "lib"
-            ([job ("toy", ["lib-toy"], [], 300, 600),
-              Test.requires ["cc"] (job ("random-kat", ["lib-random-kat"], [], 300, 600)),
-              job ("random-props", ["lib-check", "nofail", "random-props", "test/unit random", "tests/lib/random/props.sml"], [], 300, 600),
-              job ("random-check", ["lib-basis-check", "random"], [], 300, 600),
-              job ("random-examples", ["lib-examples", "random", "unguarded"], [], 300, 600),
-              job ("property-core", ["lib-check", "fingerprint", "property-core", "test/property/basis test/property random", "tests/lib/property/core.sml"], [], 300, 600),
-              job ("property-shrink", ["lib-check", "passes", "property-shrink", "test/property/basis test/property", "tests/lib/property/shrink.sml"], [], 300, 600),
-              job ("property-instances", ["lib-check", "frozen", "property-instances", "test/property/basis test/property random", "tests/lib/property/instances.sml"], [], 300, 600),
-              job ("property-mutants", ["lib-check", "mutants", "property-mutants", "test/property/basis test/property", "tests/lib/property/mutants.sml"], [], 300, 600),
-              job ("property-laws", ["lib-laws"], [], 300, 600),
-              job ("unit-core", ["lib-check", "passes", "unit-core", "test/unit test/property", "tests/lib/unit/core.sml"], [], 300, 600),
-              job ("runner-props", ["lib-check", "passes", "runner-props", "test/runner test/property test/unit", "tests/lib/runner/props.sml"], [], 300, 600)]
-             @ [job ("compiler/api", ["lib-suite", "compiler", "tests/lib/compiler/api.sml"], [], 500, 600),
-                job ("compiler/@check", ["lib-basis-check", "compiler"], [], 500, 600),
-                job ("ffi/win32/mock/contract", ["lib-win32-contract"], [], 500, 600),
-                job ("compiler/@examples", ["lib-examples", "compiler", "guarded"], [], 500, 600)]
+            (libTiers
+            ([Components.tag ["test"] (job ("toy", ["lib-toy"], [], 300, 600)),
+              Components.tag ["random"] (Test.requires ["cc"] (job ("random-kat", ["lib-random-kat"], [], 300, 600))),
+              Components.tag ["random"] (job ("random-props", ["lib-check", "nofail", "random-props", "test/unit random", "tests/lib/random/props.sml"], [], 300, 600)),
+              Components.tag ["random"] (job ("random-check", ["lib-basis-check", "random"], [], 300, 600)),
+              Components.tag ["random"] (job ("random-examples", ["lib-examples", "random", "unguarded"], [], 300, 600)),
+              Components.tag ["test"] (job ("property-core", ["lib-check", "fingerprint", "property-core", "test/property/basis test/property random", "tests/lib/property/core.sml"], [], 300, 600)),
+              Components.tag ["test"] (job ("property-shrink", ["lib-check", "passes", "property-shrink", "test/property/basis test/property", "tests/lib/property/shrink.sml"], [], 300, 600)),
+              Components.tag ["test"] (job ("property-instances", ["lib-check", "frozen", "property-instances", "test/property/basis test/property random", "tests/lib/property/instances.sml"], [], 300, 600)),
+              Components.tag ["test"] (job ("property-mutants", ["lib-check", "mutants", "property-mutants", "test/property/basis test/property", "tests/lib/property/mutants.sml"], [], 300, 600)),
+              Components.tag ["test"] (job ("property-laws", ["lib-laws"], [], 300, 600)),
+              Components.tag ["test"] (job ("unit-core", ["lib-check", "passes", "unit-core", "test/unit test/property", "tests/lib/unit/core.sml"], [], 300, 600)),
+              Components.tag ["runner"] (job ("runner-props", ["lib-check", "passes", "runner-props", "test/runner test/property test/unit", "tests/lib/runner/props.sml"], [], 300, 600))]
+             @ [Components.tag ["compiler"] (job ("compiler/api", ["lib-suite", "compiler", "tests/lib/compiler/api.sml"], [], 500, 600)),
+                Components.tag ["compiler"] (job ("compiler/@check", ["lib-basis-check", "compiler"], [], 500, 600)),
+                Components.tag ["ffi"] (job ("ffi/win32/mock/contract", ["lib-win32-contract"], [], 500, 600)),
+                Components.tag ["compiler"] (job ("compiler/@examples", ["lib-examples", "compiler", "guarded"], [], 500, 600))]
              @ List.concat (List.map (fn lib => let val t = String.translate (fn #"/" => "-" | c => str c) lib
-                                                in [job (t ^ "-check", ["lib-basis-check", lib], [], 300, 600),
-                                                    job (t ^ "-examples", ["lib-examples", lib, "guarded"], [], 300, 600)] end)
+                                                in List.map (Components.tag [libComponent lib])
+                                                     [job (t ^ "-check", ["lib-basis-check", lib], [], 300, 600),
+                                                      job (t ^ "-examples", ["lib-examples", lib, "guarded"], [], 300, 600)] end)
                                      ["test/property", "test/property/basis", "test/unit", "test/runner"])
-             @ List.concat (List.map (fn lib =>
+             @ List.concat (List.map (fn lib => List.map (Components.tag [libComponent lib]) (
                                         List.map (fn s => job (lib ^ "/" ^ basename s, ["lib-suite", lib, s], [], 500, 600))
-                                                 (glob ("tests/lib/" ^ lib, ".sml"))
+                                                 (List.filter (fn s => not (isHostLibSuite (lib ^ "/" ^ basename s)))
+                                                              (glob ("tests/lib/" ^ lib, ".sml")))
+                                        @ List.mapPartial (fn {suite, part = SOME p, ...} =>
+                                                                if libOfSuite suite = lib
+                                                                then SOME (job (lib ^ "/" ^ p, ["lib-suite-part", lib, "tests/lib/" ^ suite ^ ".sml", p],
+                                                                                [], 500, 600))
+                                                                else NONE
+                                                            | _ => NONE) hostLibSuites
                                         @ (if lib="zmtp" orelse lib="jupyter"
                                            then [Test.requires ["python3"] (job (lib ^ "/@interop", ["lib-interop", lib], [], 500, 600))]
                                            else [])
@@ -2516,13 +2746,22 @@ struct
                                            then [job ("idna/@bomb-bound", ["lib-idna-bomb-bound"], [], 300, 600)]
                                            else [])
                                         @ [job (lib ^ "/@check", ["lib-basis-check", lib], [], 300, 600),
-                                           job (lib ^ "/@examples", ["lib-examples", lib, "guarded"] @ exampleLibraries lib, [], 300, 600)])
+                                           examplesJobs lib]))
                                      replLibs)
              @ List.map (fn p : ExampleProjects.project =>
-                           job (ExampleProjects.name (#build p),
-                                ["lib-rune-only-example", #build p], [], 500, 600))
-                        (List.filter (fn p => #gate p = ExampleProjects.RuneOnly) ExampleProjects.projects))),
-       tagged ["check", "test-incremental", "covers:tests/flexrec/*"]
+                           Components.tag (List.map libComponent (#libraries p))
+                             (job (ExampleProjects.name (#build p),
+                                   ["lib-rune-only-example", #build p], [], 500, 600)))
+                        (List.filter (fn p => #gate p = ExampleProjects.RuneOnly) ExampleProjects.projects)))),
+       tagged ["nightly", "test-lib"]
+         (Test.describe "lib"
+            (List.map (fn {suite, hosts, ...} =>
+                         Components.tag [libComponent (libOfSuite suite)]
+                           (Test.requires hosts
+                              (tagged (List.map (fn h => "host:" ^ h) hosts)
+                                 (job (suite, ["lib-suite", libOfSuite suite, "tests/lib/" ^ suite ^ ".sml"], [], 500, 600)))))
+                      hostLibSuites)),
+       tagged ["check", "test-incremental", "component:compiler"]
          (Test.describe "flexrec"
             (List.concat (List.map (fn (mode, _) =>
                                       List.concat (List.map (fn p => List.map (fn how => job (mode ^ "." ^ p ^ "." ^ how,
@@ -2531,7 +2770,7 @@ struct
                                                             flexPrograms))
                                    flexModes)
              @ List.map (fn p => job ("repl." ^ p, ["flexrec-repl", p], [], 500, 600)) ["next_dec", "two_types", "after_semicolon"])),
-       tagged ["check", "test-incremental", "covers:tests/overloading/*"]
+       tagged ["check", "test-incremental", "component:compiler"]
          (Test.describe "overloading"
             (List.concat (List.map (fn (option, programs, modes) =>
                                       List.concat (List.map (fn (mode, _) =>
@@ -2545,9 +2784,9 @@ struct
                         [("overloading", "topdec", "o_next_dec"), ("free-tyvars", "later", "f_ref_next_dec"),
                          ("free-tyvars", "later", "f_ref_after_semicolon"), ("free-tyvars", "monotype", "f_ref_alone")]
              @ [job ("cache", ["overloading-cache"], [], 500, 600)])),
-       tagged ["check", "test-ir", "covers:tests/compiler/*"]
+       tagged ["check", "test-ir", "component:compiler"]
          (Test.describe "faults" (List.map (fn (spec, _, _) => job (spec, ["fault-one", spec], [], 600, 600)) faults)),
-       tagged ["check", "covers:tests/compiler/*"]
+       tagged ["check", "component:compiler"]
          (Test.describe "compiler"
             (tagged ["test"] (job ("stack", ["compiler", "bin/rune-stack"], [], 300, 600))
              :: tagged ["test"] (job ("lint-rules", ["compiler-lint-rules"], [], 800, 900))
@@ -2557,34 +2796,34 @@ struct
              :: tagged ["test"] (job ("astlint-faults", ["compiler-astlint-faults"], [], 500, 600))
              :: List.map (fn h => Test.requires [h] (tagged ["test-all"] (job (h, ["compiler", "bin/rune-" ^ h], [], 500, 600))))
                          ["mlton", "smlnj-legacy", "smlnj32", "smlnj-dev", "polyml", "mlkit"])),
-       tagged ["check", "covers:tests/runtime/*"]
+       tagged ["check", "component:runtime"]
          (Test.describe "limits"
             ([tagged ["test"] (job ("stack", ["limits", "bin/rune-stack", "bin/runevm-stack"], [], 300, 600)),
               tagged ["test-register"] (job ("register", ["limits", "bin/rune", "bin/runevm"], [], 300, 600))]
              @ (if native then [tagged ["test-native"] (job ("native", ["limits", "bin/rune-stack", "bin/runevm-native"], [], 500, 600))]
                 else []))),
-       tagged ["check", "covers:tests/runtime/*"]
+       tagged ["check", "component:compiler", "component:runtime"]
          (Test.describe "equality"
             [tagged ["test"] (job ("stack", ["equality", "stack"], [], 1200, 900)),
              tagged ["test-register-jit"] (job ("register", ["equality", "register"], [], 1200, 1800))]),
-       tagged ["check", "covers:tests/runtime/*"]
+       tagged ["check", "component:runtime"]
          (Test.describe "tags"
             ([tagged ["test"] (job ("stack", ["tags", "stack"], [], 1200, 900)),
               tagged ["test-register-jit"] (job ("register", ["tags", "register"], [], 1200, 1800))]
              @ (if native then [tagged ["test-native"] (job ("native", ["tags", "native"], [], 1200, 900))] else []))),
-       tagged ["check", "covers:tests/runtime/*"]
+       tagged ["check", "component:runtime/stack"]
          (Test.describe "heap-stack"
             ([tagged ["test"] (job ("stack", ["heap-stack", "bin/rune-stack", "bin/runevm-stack"], [], 300, 600)),
               tagged ["test-register"] (job ("register", ["heap-stack", "bin/rune", "bin/runevm"], [], 300, 600))]
              @ (if native then [tagged ["test-native"] (job ("native", ["heap-stack", "bin/rune-stack", "bin/runevm-native"], [], 500, 600))]
                 else []))),
-       tagged ["check", "covers:tests/runtime/*"]
+       tagged ["check", "component:runtime"]
          (Test.describe "sizes"
             ([tagged ["test"] (job ("stack", ["sizes", "bin/rune-stack", "bin/runevm-stack"], [], 300, 600)),
               tagged ["test-register"] (job ("register", ["sizes", "bin/rune", "bin/runevm"], [], 300, 600))]
              @ (if native then [tagged ["test-native"] (job ("native", ["sizes", "bin/rune-stack", "bin/runevm-native"], [], 500, 600))]
                 else []))),
-       tagged ["check", "covers:tests/runtime/*"]
+       tagged ["check", "component:runtime/gc"]
          (Test.describe "gc-log"
             ([tagged ["test"] (job ("stack", ["gc-log", "bin/rune-stack", "bin/runevm-stack"], [], 300, 600)),
               tagged ["test-register"] (job ("register", ["gc-log", "bin/rune", "bin/runevm"], [], 300, 600))]

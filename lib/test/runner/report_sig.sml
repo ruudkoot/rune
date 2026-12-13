@@ -28,9 +28,14 @@ sig
   (* A report being written. *)
   type report
 
-  (* `start {reader, events, total}` begins the report of a run of `total`
-     tests, its events written to the file `events`. *)
-  val start : {reader : reader, events : string, total : int} -> report
+  (* `start {reader, events, total, about}` begins the report of a run of
+     `total` tests, its events written to the file `events`.
+
+     `about` is what the run was asked, names and values (its level, its
+     filter, the seed of the level milestone); unless it is empty it is
+     the events' first line, `{"run":{NAME:VALUE,...}}`, which is no test's
+     event. *)
+  val start : {reader : reader, events : string, total : int, about : (string * string) list} -> report
 
   (* `tick (r, running)` redraws the status line, or writes the line that
      says the run goes on, when it is time to. *)
@@ -40,8 +45,8 @@ sig
      why, what it cost, where its outputs are kept, and the command that
      reruns it.
 
-     The suite is `Costs.suite`'s; the tags are the test's but its globs of
-     `covers:`, which select and do not describe it.
+     The suite is `Costs.suite`'s; the tags are the test's, its components
+     among them (`Components.tag`).
 
      The verdict is one of `PASS`, `FAIL`, `TIMEOUT`, `CRASH`, `LEAK`,
      `ERROR`, `SKIP`, `ACCEPTED` (a golden file written, `Run.accept`),

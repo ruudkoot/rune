@@ -1073,11 +1073,7 @@ struct
     | ["hs-units-core", src] => SOME (fn () => coreOne src)
     | _ => NONE
 
-  val covers = ["covers:src/rhc/store.sml", "covers:src/rhc/units.sml", "covers:src/rhc/driver.sml", "covers:lib/compiler/driver/unitstore.sml",
-                "covers:src/rhc/storeconfig.sml", "covers:src/rhc/syntax.sml", "covers:lib/compiler/driver/storepolicy.sml",
-                "covers:lib/compiler/core/midtext.sml", "covers:lib/language/haskell/coretomid.sml",
-                "covers:tests/hs/units/*",
-                "covers:tests/runner/hsunits.sml"]
+  val components = ["component:rhc", "component:compiler"]
   fun tree () =
     let
       fun tagged tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
@@ -1098,7 +1094,7 @@ struct
       val nightly = List.map (fn c => Tools.job ("random/" ^ c, ["hs-units-random", c], [], 900, 3600)) (holeCases ())
     in
       (* rhc in units, beside the compiler and the VM (Test.needs) *)
-      tagged covers
+      tagged components
         (Test.needs ["bin/rhc"]
            (Test.describe "hs/units" (List.map (tagged ["check", "test-rhc"]) checks @ List.map (tagged ["nightly", "test-rhc"]) nightly)))
     end

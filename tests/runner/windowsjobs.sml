@@ -33,7 +33,7 @@ struct
   fun job name args after =
     Test.needs (made args) (Test.it name {program="/bin/sh",args=["sh","-c","exec \"$RUNE_TEST_ROOT\"/bin/rune-windows " ^ String.concatWith " " (List.map quote args)],
        env=NONE,dir=SOME ".",stdin=NONE,timeout=Time.fromSeconds 1800,cap=0,cpus=1,memory=500,pools=[],exclusive=false,after=after,judge=failLines} : Run.command Test.tree)
-  val faults=tags ["check","covers:tests/runner/windows*.sml","covers:tests/runner/langchecks.sml","covers:tests/runner/vmoracles.sml"]
+  val faults=tags ["check","component:windows","component:runtime"]
        (Test.describe "platform" [job "faults" ["platform-faults"] [],
           job "oracle-staging" ["oracle-staging-faults"] [],
           job "windows-text-faults" ["windows-text-faults"] []])
@@ -59,7 +59,7 @@ struct
                           ["windows/prepare","windows/compile/" ^ #compilerID f ^ "/" ^ name]) WindowsChecks.layoutCases
                      @ [job "image" ["windows-image",#name f,vm] ["windows/prepare","windows/compile/" ^ #compilerID f ^ "/rt.save_restore_cross"]]
             in Test.describe vmName (List.map run names @ [job "refusals" ["windows-refusals",#name f,vm] ["windows/prepare"]] @ oracles) end) (#vms f))
-        val text=tags ["test-windows-text","covers:tests/windows/*"] (Test.describe "text"
+        val text=tags ["test-windows-text"] (Test.describe "text"
           (job "prepare" ["windows-text-prepare"] []
            :: List.map (fn bits => job ("native-" ^ bits) ["windows-text-oracle",bits] ["windows/text/prepare"]) ["64","32"]
            @ List.map (fn vm => job vm ["windows-text-vm",vm] ["windows/text/prepare"])
@@ -67,5 +67,5 @@ struct
         val tree=Test.describe "windows" (job "prepare" ["windows-prepare"] [] :: compile :: List.map one families
                    @ (if selected then [] else [text]))
     in Test.requires ["windows"] (tags ((if selected then ["windows-selected"] else ["test-windows","nightly","windows","vm"])
-                   @ ["covers:tests/lang/*","covers:tests/runtime/*","covers:tests/runner/windows*.sml"]) tree) end
+                   @ ["component:windows"]) tree) end
 end

@@ -194,7 +194,16 @@ struct
   fun unique xs = List.foldr (fn (x, acc) => if List.exists (fn y => y = x) acc then acc else x :: acc) [] xs
 
   val bySuite = sums (fn (t : test) => [#suite t])
-  val byTag = sums (fn (t : test) => case #tags t of NONE => ["(unknown)"] | SOME [] => ["(none)"] | SOME ts => unique ts)
+  val byTag = sums (fn (t : test) =>
+                      case Option.map (List.filter (fn x => not (String.isPrefix "component:" x))) (#tags t) of
+                        NONE => ["(unknown)"]
+                      | SOME [] => ["(none)"]
+                      | SOME ts => unique ts)
+  val byComponent = sums (fn (t : test) =>
+                            case Option.map Components.ofTags (#tags t) of
+                              NONE => ["(unknown)"]
+                            | SOME [] => ["(none)"]
+                            | SOME cs => unique cs)
 
   fun criticalPath (tests : test list) =
     let
@@ -232,13 +241,13 @@ struct
      `reasoned` or more says why, none of `most` or more is of `level`, and
      one of `night` or more is of no level of `day` *)
   datatype breach = Night | Most | Unexplained | Unknown
-  val level = "check"
+  val level = "milestone"
   val reasoned = 10.0
   val most = 60.0
   val night = 300.0
-  val day = ["quick", "check"]
+  val day = ["quick", "milestone"]
   (* the levels a report names *)
-  val levels = day @ ["nightly"]
+  val levels = day @ ["campaign", "nightly"]
 
   fun has (tags, t) = List.exists (fn x => x = t) tags
 
@@ -315,6 +324,7 @@ struct
       val whole = {name = "(total)", tests = length tests, cpu = cpu, wall = sum #wall tests}
       val suites = bySuite tests
       val tags = byTag tests
+      val components = byComponent tests
       val path as {wall = pathWall, tests = chain} = criticalPath tests
       val byPath = List.foldl (fn (t : test, m) => StringMap.insert (m, #path t, t)) StringMap.empty tests
       val links = List.mapPartial (fn p => StringMap.find (byPath, p)) chain
@@ -322,6 +332,7 @@ struct
       if tsv then
         tsvRow ["table", "name", "tests", "cpu_s", "cpu_share", "wall_s"]
         ^ String.concat (List.map (tsvTotal ("suite", cpu)) (suites @ [whole]))
+        ^ String.concat (List.map (tsvTotal ("component", cpu)) components)
         ^ String.concat (List.map (tsvTotal ("tag", cpu)) tags)
         ^ String.concat (List.map (fn t : test => tsvTotal ("critical", 0.0)
                                                     {name = #path t, tests = 1, cpu = #cpu t, wall = #wall t}) links)
@@ -333,10 +344,11 @@ struct
           "rune-test stats: " ^ events ^ "\n"
           ^ "  " ^ plural (length tests, "test") ^ ", " ^ fix (1, cpu) ^ " s of CPU, " ^ fix (1, #wall whole)
           ^ " s of wall in all\n"
-          ^ provenance (read, "suites and tags")
+          ^ provenance (read, "suites, components and tags")
           ^ (case line of SOME l => "  " ^ l ^ "\n" | NONE => "")
           ^ "\n" ^ table ("By suite:", "suite", suites @ [whole], cpu)
-          ^ "\n" ^ table ("By tag (a test counts under each of its tags):", "tag", tags, cpu)
+          ^ "\n" ^ table ("By component (a test counts under each of its components):", "component", components, cpu)
+          ^ "\n" ^ table ("By tag (a test counts under each of its tags but its components):", "tag", tags, cpu)
           ^ "\nCritical path, the longest chain of tests that wait for one another (its edges today's inventory's): "
           ^ fix (1, pathWall) ^ " s of wall, " ^ plural (length chain, "test") ^ "\n"
           ^ String.concat (List.map (fn t : test => "  " ^ right (10, fix (1, #wall t)) ^ "  " ^ #path t ^ "\n") links)
@@ -347,9 +359,9 @@ struct
         end
     end
 
-  fun describe Night = "300 s or more of CPU, in a level besides nightly"
-    | describe Most = "60 s or more of CPU, in check"
-    | describe Unexplained = "10 s or more of CPU, in check, without a reason"
+  fun describe Night = "300 s or more of CPU, in quick or milestone"
+    | describe Most = "60 s or more of CPU, in milestone"
+    | describe Unexplained = "10 s or more of CPU, in milestone, without a reason"
     | describe Unknown = "10 s or more of CPU, its levels unknown (not in today's inventory)"
   fun word Night = "night"
     | word Most = "most"

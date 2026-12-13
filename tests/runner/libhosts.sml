@@ -285,11 +285,13 @@ struct
     | command _ = NONE
 
   (* the targets of make a subcommand runs (Test.needs): the native code's
-     tools for native-*, which the asan preparations make themselves, and
-     the collector of the hosts' laws the matrix's controller is faulted in *)
+     tools for native-*, which the asan preparations make themselves, the
+     collector of the hosts' laws the matrix's controller is faulted in, and
+     the compiler and VM of the runner's command line's fixture *)
   fun made args =
     case args of
       ["matrix-controller-faults"] => ["bin/rune", "bin/rune-generate", "bin/rune-laws-hosts"]
+    | ["runner-cli"] => ["bin/rune", "bin/runevm"]
     | c :: _ => if String.isPrefix "native-prepare" c then []
                 else if String.isPrefix "native-" c then
                   ["bin/rune-native-check", "bin/rune-stack", "bin/runevm-stack", "bin/rune.stack.rbc", "bin/runedoc.stack.rbc", "bin/runeopt", "bin/runeopt-templates", "bin/runevm-native", "build/librune.a"]
@@ -309,7 +311,7 @@ struct
     else Option.map (fn l => "known hang: " ^ place l ^ ": " ^ #reason l) (hangOf (Expectations.read (fromRoot deviations)) host label)
 
   val tree = Test.tag "nightly" (Test.tag "library" (Test.tag "test-lib-hosts"
-    (Test.tag "covers:tests/lib/*" (Test.tag "covers:tests/runner/hosts.sml" (Test.tag "covers:tests/runner/libhosts.sml"
+    (Test.tag "component:hosts"
       (Test.describe "lib-hosts"
         (Test.requires ["cc"] (job ("@reference", ["lib-host-reference"], [], 100)) ::
          List.map (fn host => Test.requires ["host:" ^ host]
@@ -320,5 +322,5 @@ struct
                 in case hangs host (#label t) of SOME why => Test.pending why j | NONE => j end) tests
               @ (if host = "mlkit" then [jobIn ["matrix"] ("ffi.model.generate-no-ri", ["lib-host-generate-no-ri"], ["lib-hosts/@reference"], 2048)] else [])
               @ [job ("@stale", ["lib-host-stale", host], List.map (fn t : test => "lib-hosts/" ^ host ^ "/" ^ #label t) tests, 10)])))
-           Hosts.names)))))))
+           Hosts.names)))))
 end

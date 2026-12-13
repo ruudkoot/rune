@@ -78,12 +78,20 @@ jobs:
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
             libgmp-dev libffi-dev pkg-config gcc-multilib cmake g++ python3 gdb lldb dwarfdump valgrind \
             python3-jupyter-client python3-zmq \
+            swi-prolog-nox gprolog guile-3.0 racket chezscheme chibi-scheme \
+            python3-pil python3-numpy python3-scipy python3-matplotlib liblcms2-2 imagemagick libgs-common \
             qemu-user clang \
             libc6-dev-ppc64-cross binutils-powerpc64-linux-gnu \
             libgcc-${v:-13}-dev-ppc64-cross \
             libc6-dev-arm64-cross binutils-aarch64-linux-gnu \
             libgcc-${v:-13}-dev-arm64-cross
           python3 -c 'import jupyter_client, zmq'
+          # the other Prologs and Schemes of the host suites pl/iso, pl/ext and
+          # scm/*/differential* (host:swipl, host:guile, ...; docs/testing.md),
+          # and ImageMagick of lib/jpeg/diff_oracles (host:imagemagick)
+          for p in swipl gprolog guile plt-r5rs plt-r6rs chezscheme chibi-scheme convert identify; do command -v $p; done
+          # and the Python oracles of lib/image, lib/jpeg and lib/plot (host:pillow, host:lcms2, host:matplotlib)
+          python3 -c 'import PIL, numpy, scipy.stats, matplotlib, ctypes; ctypes.CDLL("liblcms2.so.2")'
           sudo sh -c 'cat /usr/lib/binfmt.d/qemu-ppc64.conf > /proc/sys/fs/binfmt_misc/register' || true
           sudo sh -c 'cat /usr/lib/binfmt.d/qemu-aarch64.conf > /proc/sys/fs/binfmt_misc/register' || true
 
@@ -127,8 +135,10 @@ jobs:
             test-history-${{ github.workflow }}-${{ github.job }}-${{ github.head_ref || github.ref_name }}-
             test-history-${{ github.workflow }}-${{ github.job }}-
 
-      - name: bin/rune-test run --tier nightly
-        run: env --default-signal=PIPE bin/rune-test run -j 2 --tier nightly
+      # The tag nightly alone: the level nightly (--level, --tier) holds
+      # the tag check besides (docs/testing.md, Levels), too long for a job.
+      - name: bin/rune-test run tag:nightly
+        run: env --default-signal=PIPE bin/rune-test run -j 2 tag:nightly
 
       - name: Test history (save)
         if: ${{ !cancelled() && hashFiles('build/test-history.tsv') != '' }}

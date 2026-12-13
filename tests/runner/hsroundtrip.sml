@@ -282,7 +282,9 @@ struct
       NONE => []
     | SOME command =>
         let
-          val dir = scratchOf (tool, "@generated")
+          (* by its count too: two counts of a seed are two tests, which may
+             run at once *)
+          val dir = scratchOf (tool, "@generated-" ^ count)
           val out = dir ^ "/files"
           val () = (rmTree dir; mkdirs out)
           val made = runOn (how, command, [seed, count, out], dir ^ "/generate")
@@ -379,9 +381,8 @@ struct
   fun relPath file = if String.isPrefix "tests/hs/" file then String.extract (file, size "tests/hs/", NONE) else file
   fun fileJob (tool : tool) file = job (relPath file, ["hs-roundtrip-one", #name tool, file], 600)
   fun fileJobOf (command, tool : tool) file = job (relPath file, [command, #name tool, file], 600)
-  val rhcCovers = ["covers:tests/hs/lang/*", "covers:tests/hs/accept/*", "covers:tests/hs/roundtrip/*",
-                   "covers:lib/language/haskell/*", "covers:src/rhc/*", "covers:tests/runner/hsroundtrip.sml"]
-  val stubCovers = ["covers:tests/hs/runner/*", "covers:tests/runner/hsroundtrip.sml"]
+  val rhcComponents = ["component:rhc"]
+  val stubComponents = ["component:rhc"]
   (* rhc's files: the explicit print's two tests in make check for the
      sample of ruling 47 (HsLang.sampled, by the file's base name, never a
      program of lang-nightly.txt; those also quick) and nightly for every
@@ -391,7 +392,7 @@ struct
    let val rhcInputs = rhcInputs () in
     Test.describe "hs/roundtrip"
       [Test.needs ["bin/rhc"]
-         (tagged (["hs"] @ rhcCovers)
+         (tagged (["hs"] @ rhcComponents)
             (Test.describe "rhc"
                (List.map (fn file =>
                             let val base = OS.Path.base (OS.Path.file file)
@@ -399,13 +400,17 @@ struct
                             in HsLang.tagAll tags (held file (fileJobOf ("hs-roundtrip-explicit", rhc) file)) end)
                          rhcInputs
                 @ (case #generate rhc of
-                     SOME _ => [tagged ["check", "quick"] (job ("@generated", ["hs-roundtrip-generated", "rhc", "1", "64"], 1800))]
+                     (* eight trees of the seed in make check, and the 64
+                      (123 to 179 s of CPU, the testing-time roadmap's E6)
+                      nightly; neither in quick (its M7) *)
+                     SOME _ => [tagged ["check"] (job ("@generated-short", ["hs-roundtrip-generated", "rhc", "1", "8"], 1800)),
+                                tagged ["nightly", "campaign-only"] (job ("@generated", ["hs-roundtrip-generated", "rhc", "1", "64"], 1800))]
                    | NONE => [])))),
        Test.needs ["bin/rhc"]
-         (tagged (["nightly", "hs"] @ rhcCovers)
+         (tagged (["nightly", "hs"] @ rhcComponents)
             (Test.describe "rhc-printers"
                (List.map (fn file => held file (fileJobOf ("hs-roundtrip-printers", rhc) file)) rhcInputs))),
-       tagged (["check", "hs", "quick"] @ stubCovers)
+       tagged (["check", "hs", "quick"] @ stubComponents)
          (Test.describe ""
             [Test.describe "stub"
                (List.map (fileJob stub) stubInputs @ [job ("@generated", ["hs-roundtrip-generated", "stub", "1", "16"], 600)]),

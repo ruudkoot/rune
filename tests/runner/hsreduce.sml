@@ -90,7 +90,7 @@ struct
     | _ => NONE
 
   fun tree () =
-    Test.tag "covers:tests/runner/hsreduce.sml"
+    Components.tag ["rhc"]
       (Test.tag "check" (Test.tag "hs" (Test.describe "hs/reduce"
          [Test.needs ["bin/rhc"] (Oracles.jobIn ("", "@self", ["hs-reduce-self"], [], 1, 600, 1800))])))
 end

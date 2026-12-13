@@ -242,8 +242,7 @@ struct
       fun names (kind, prefix, keep) =
         List.map (fn s => HsOracles.job (prefix ^ s, ["hs-rhc-corpus-vendored", kind, s], [], 1800, 2000))
                  (setsOf (List.filter keep vrows))
-      val covers = ["covers:tests/hs/corpus/*", "covers:tests/runner/hscorpusrun.sml", "covers:lib/language/haskell/*",
-                    "covers:src/rhc/*"]
+      val components = ["component:rhc"]
       (* ruling 59's way, nightly: the 188 whose run in the Report's order no
          line explains, each compiled with Sestoft's decision trees *)
       val right = runRight ()
@@ -274,6 +273,6 @@ struct
               Test.describe "hs-rhc-corpus"
                 [Test.tag "check" (Test.describe "" (names ("licence", "vendored-", underLicence))),
                  Test.tag "nightly" (Test.describe "" (names ("provenance", "provenance-", not o underLicence)))]]))
-        ("hs" :: covers)
+        ("hs" :: components)
     end
 end

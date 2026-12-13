@@ -16,11 +16,11 @@ struct
         cpus = 1, memory = 1000, pools = if program="rune-ffi-shim-check" andalso args="host mlkit" then ["matrix"] else [], exclusive = false, after = if args = "runtime asan" orelse (program="rune-ffi-shim-check" andalso args="asan") then ["native/prepare/asan"] else [], judge = Sh.failLines} : Run.command Test.tree)
       val execution = if nativeCalls then Test.requires ["ffi-runtime"] execution else execution
     in List.foldl (fn (tag, tree) => Test.tag tag tree) execution
-      (tags @ ["covers:ffi/*", "covers:tests/ffi/*", "covers:tests/runner/ffijobs.sml"])
+      (tags @ ["component:ffi"])
     end
   fun job name args tags = jobWith "rune-ffi-check" name args tags
   fun frontendJob name args tags = jobWith "rune-c-check" name args
-    (tags @ ["covers:lib/language/c/*", "covers:tools/cfrontend/*", "covers:tests/lib/language/c/*"])
+    (tags @ ["component:ffi"])
   val tree = Test.describe "ffi"
     [jobWith "rune-ffi-deps-check" "dependency-model" "" ["check", "test-ffi-deps"],
      job "sources" "sources" ["check", "test-ffi-contracts"],
