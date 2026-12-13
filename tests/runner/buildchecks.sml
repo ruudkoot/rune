@@ -670,6 +670,36 @@ struct
       val ()=need (get "lib/hand/library.build"=hand,"a header a person wrote grew")
       val (status,log)=invoke (migrator @ ["--write","--clients","other","files"])
     in need (status=0 andalso String.isSubstring "changed: 0" log,"a run after the client changed: " ^ log) end
+  (* A VM reads its environment whole (testing-time's defect 31): the POSIX
+     layer copied environ into 8192 bytes and dropped the rest without a
+     word, so that a runner under make, whose environment is past that,
+     started its tests without the variables at its end. A child given
+     20 KiB and a marker after them sees both in Posix.ProcEnv.environ, and
+     so does the child it starts with Children.exec, as the runner starts
+     every test. The child is the VM itself, not bin/rune-test, whose shell
+     would order the environment as it likes. *)
+  val environBig="RUNE_ENVIRON_BIG=" ^ CharVector.tabulate (20480,fn _ => #"x")
+  val environMarker="RUNE_ENVIRON_MARKER=past-the-big-one"
+  val environLimits={addressSpace=NONE,cpuTime=SOME 60,fileSize=SOME (1024*1024),core=SOME 0}
+  fun environChild ()=
+    let val e=Posix.ProcEnv.environ ()
+        fun has v=List.exists (fn s => s=v) e
+        val ()=if has environBig then () else say "FAIL environ: Posix.ProcEnv.environ lacks the 20 KiB variable or cuts it\n"
+        val ()=if has environMarker then () else say "FAIL environ: Posix.ProcEnv.environ lacks the marker after the 20 KiB variable\n"
+        val status=Children.exec environLimits (fn e => e)
+          {cmd=["/bin/sh","-c","test \"$RUNE_ENVIRON_MARKER\" = past-the-big-one && test ${#RUNE_ENVIRON_BIG} -eq 20480"],
+           dir=NONE,stdin="",stdout="",stderr="",timeout=60}
+    in if status=0 then () else say "FAIL environ: the child Children.exec started lacks the marker or the 20 KiB variable\n" end
+  fun environ ()=
+    let val out=run ^ "/low-level/environ"
+        val ()=mkdirs out
+        val log=out ^ "/child.out"
+        val status=Children.exec environLimits (fn e => e @ [environBig,environMarker])
+          {cmd=[fromRoot "bin/runevm",fromRoot "bin/rune-test.rbc","build-environ-child"],
+           dir=NONE,stdin="",stdout=log,stderr=log,timeout=120}
+    in say (read log);
+       if status=0 then () else say ("FAIL environ: the child exited with " ^ Int.toString status ^ "\n")
+    end
   fun command ["build-asm-check"]=SOME asmCheck
     | command ["build-asm-faults"]=SOME asmFaults
     | command ["build-jit-compile"]=SOME compile
@@ -686,6 +716,8 @@ struct
     | command ["build-identity"]=SOME identity
     | command ["build-compiler-api"]=SOME compilerApi
     | command ["build-migrate"]=SOME migrate
+    | command ["build-environ"]=SOME environ
+    | command ["build-environ-child"]=SOME environChild
     | command _=NONE
   val vm=Test.needs ["bin/rune-windows","bin/runevm-stack"] (Test.it "vm-refusals"
     {program="/bin/sh",args=["sh","-c","exec \"$RUNE_TEST_ROOT\"/bin/rune-windows vm --vm \"${RUNEVM:-bin/runevm-stack}\" --out \"$RUNE_TEST_RUN/low-level/vm\""],
@@ -712,7 +744,7 @@ struct
      tagged ["check","test-compiler-api","test-lib","component:compiler"]
        (job "compiler-api" ["build-compiler-api"] []),
      tagged ["check","test","test-low-level","component:runtime"]
-       (Test.describe "basic" [vm,executable "heap" "build/heap_test" []]),
+       (Test.describe "basic" [vm,executable "heap" "build/heap_test" [],job "environ" ["build-environ"] []]),
      tagged ["check","layout","test-heap","test-heap-hooks","component:runtime/gc"]
        (Test.describe "heap-hooks" (List.map (fn (name,binary) => executable name binary [])
           [("default","build/heap_test"),("gc-bits","build/heap_test-gcbits"),("cards","build/heap_test-cards")])),

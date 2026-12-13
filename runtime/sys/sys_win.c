@@ -2634,40 +2634,63 @@ const char *sys_unix_path(const char *addr, int n) {
 /* The databases of hosts, protocols and services are Winsock's, which reads
    the files POSIX has under %SystemRoot%\System32\drivers\etc. An entry is
    packed as sys_posix.c packs it: the name, the numbers, then the other
-   names, one after another. */
-static char strings[8192];
-static size_t pack_one(size_t at, const char *part) {
-    size_t n = strlen(part);
-    if (at + n + 2 >= sizeof strings) return at;
-    memcpy(strings + at, part, n);
-    at += n;
-    strings[at++] = 0;
-    return at;
+   names, one after another, then an empty one, in a buffer that grows to
+   hold them all (the names of a host have no bound) and that the next call
+   reuses. */
+static char *strings;
+static size_t strings_size;
+/* part and its NUL at *at, then the empty string that ends the list; 0,
+   with ENOMEM, when there is no memory for it. part NULL: the empty list. */
+static int pack_one(size_t *at, const char *part) {
+    size_t n = part ? strlen(part) + 1 : 0;
+    if (n > SIZE_MAX - 1) { last = ENOMEM; return 0; }
+    if (*at > strings_size || n + 1 > strings_size - *at) {
+        size_t size = strings_size ? strings_size : 256;
+        while (*at > size || n + 1 > size - *at) {
+            if (size > SIZE_MAX / 2) { last = ENOMEM; return 0; }
+            size *= 2;
+        }
+        char *bytes = realloc(strings, size);
+        if (!bytes) { last = ENOMEM; return 0; }
+        strings = bytes;
+        strings_size = size;
+    }
+    if (part) memcpy(strings + *at, part, n);
+    *at += n;
+    strings[*at] = 0;
+    return 1;
 }
 static const char *pack(const char *first, char **rest, const char *second) {
     size_t at = 0;
-    if (first) at = pack_one(at, first);
-    if (second) at = pack_one(at, second);
-    for (char **p = rest; p && *p; p++) at = pack_one(at, *p);
-    strings[at] = 0;
+    if (!pack_one(&at, NULL)) return NULL;
+    if (first && !pack_one(&at, first)) return NULL;
+    if (second && !pack_one(&at, second)) return NULL;
+    for (char **p = rest; p && *p; p++) if (!pack_one(&at, *p)) return NULL;
     return strings;
 }
-/* the addresses of a host in one part, separated by spaces */
+/* the addresses of a host in one part, separated by spaces: each with its
+   space takes at most INET_ADDRSTRLEN bytes */
 static const char *pack_host(struct hostent *h) {
     if (!h) return NULL;
-    char dotted[1024] = "";
-    size_t at = 0;
+    size_t count = 0;
     if (h->h_addrtype == AF_INET && h->h_addr_list)
-        for (char **a = h->h_addr_list; *a; a++) {
-            char one[INET_ADDRSTRLEN];
-            if (!inet_ntop(AF_INET, *a, one, sizeof one)) continue;
-            size_t n = strlen(one);
-            if (at + n + 2 >= sizeof dotted) break;
-            if (at > 0) dotted[at++] = ' ';
-            memcpy(dotted + at, one, n + 1);
-            at += n;
-        }
-    return pack(h->h_name, h->h_aliases, dotted);
+        while (h->h_addr_list[count]) count++;
+    if (count > (SIZE_MAX - 1) / INET_ADDRSTRLEN) { last = ENOMEM; return NULL; }
+    char *dotted = text_alloc(count * INET_ADDRSTRLEN + 1);
+    if (!dotted) return NULL;
+    size_t at = 0;
+    dotted[0] = 0;
+    for (size_t i = 0; i < count; i++) {
+        char one[INET_ADDRSTRLEN];
+        if (!inet_ntop(AF_INET, h->h_addr_list[i], one, sizeof one)) continue;
+        size_t n = strlen(one);
+        if (at > 0) dotted[at++] = ' ';
+        memcpy(dotted + at, one, n + 1);
+        at += n;
+    }
+    const char *packed = pack(h->h_name, h->h_aliases, dotted);
+    free(dotted);
+    return packed;
 }
 const char *sys_host_byname(const char *name) {
     return winsock() != 0 ? NULL : pack_host(gethostbyname(name));
@@ -2703,11 +2726,10 @@ static const char *pack_serv(struct servent *s) {
     if (!s) return NULL;
     char number[32];
     snprintf(number, sizeof number, "%d", ntohs((unsigned short)s->s_port));
-    size_t at = pack_one(0, s->s_name);
-    at = pack_one(at, number);
-    at = pack_one(at, s->s_proto);
-    for (char **p = s->s_aliases; p && *p; p++) at = pack_one(at, *p);
-    strings[at] = 0;
+    size_t at = 0;
+    if (!pack_one(&at, NULL) || !pack_one(&at, s->s_name) || !pack_one(&at, number) || !pack_one(&at, s->s_proto))
+        return NULL;
+    for (char **p = s->s_aliases; p && *p; p++) if (!pack_one(&at, *p)) return NULL;
     return strings;
 }
 const char *sys_serv_byname(const char *name, const char *protocol) {
@@ -4345,7 +4367,10 @@ int sys_shm_load32(int token, int64_t offset, uint32_t *out) {
         last = EINVAL;
         return -1;
     }
-    *out = (uint32_t)InterlockedCompareExchange((volatile LONG *)(void *)(r->base + offset), 0, 0);
+    /* A plain acquire load, as POSIX's: InterlockedCompareExchange (p, 0, 0)
+       is a locked write, which a read-only view (FILE_MAP_READ) refuses
+       with an access violation. */
+    *out = __atomic_load_n((const uint32_t *)(const void *)(r->base + offset), __ATOMIC_ACQUIRE);
     return 0;
 }
 
