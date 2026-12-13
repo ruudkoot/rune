@@ -103,7 +103,8 @@ struct
       ([program ("protocol-check", "exec bin/rune-lsp-protocol --check", ["bin/rune-lsp-protocol"],
                  lspTags "check-lsp-protocol", lspComponents),
         onVM ("tests", "rune-lsp-tests.rbc", "", ["test-lsp-protocol"], lspComponents),
-        onVM ("wire", "rune-lsp-wire-tests.rbc", "", ["test-lsp-protocol"], lspComponents),
+        Test.needs ["bin/runelsp", "bin/runelsp.rbc", "bin/rune-lsp-protocol"]
+          (onVM ("wire", "rune-lsp-wire-tests.rbc", "", ["test-lsp-protocol"], lspComponents)),
         Test.needs ["bin/runelsp", "bin/runelsp.rbc"]
           (onVM ("semantic", "rune-lsp-semantic-tests.rbc", " bin/runevm bin/runelsp.rbc", ["test-lsp-protocol"], lspComponents)),
         program ("project-replay",
