@@ -2509,7 +2509,8 @@ test-mutants: $(RUNEDOC) vm FORCE bin/rune-test bin/rune-doc-check
 
 # The mutants of the compiler (tests/runner/compilermutants.sml; docs/testing.md,
 # Mutants of the compiler): hours, never part of make check. COMPILER_MUTANTS=E01,M02
-# runs those alone; COMPILER_MUTANTS_QUICK=N keeps N items of each part of the corpus.
+# runs those alone, COMPILER_MUTANTS_SHARD=I/N every N-th from the I-th (the nightly's
+# shards); COMPILER_MUTANTS_QUICK=N keeps N items of each part of the corpus.
 test-compiler-mutants: $(RUNE) vm basis-cache bin/rune-test bin/rune-incremental bin/rune-repl
 	$(RUNE_TEST) --tier test-compiler-mutants
 

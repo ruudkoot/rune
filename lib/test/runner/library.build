@@ -1,16 +1,18 @@
 (* The runner of tests (docs/plans/unit-testing.md, D8 to D14 and M3): the
    scheduler, the supervisor of children, the history of runs, the report,
-   the expectations, the requirements, the components, what a run cost
-   and the levels (testing-time M2, M3, M4) and the command line; its files in
-   load order, in the form of lib/basis/library.build. It is written on
-   lib/test/unit, for the tree of tests and the filters, and on
-   lib/terminal, for the status line: *)
+   the expectations, the requirements, the components, what a run cost,
+   the levels and the shards (testing-time M2, M3, M4, M9) and the command
+   line; its files in load order, in the form of lib/basis/library.build.
+   It is written on lib/test/unit, for the tree of tests and the filters,
+   and on lib/terminal, for the status line: *)
 requires collections test/unit terminal end
 (* exports: what the library's clients use (tools/migrate; docs/build.md, Migrating a tree) *)
 exports (structure Cli, structure Components, structure Costs, structure Expectations, structure History,
-         structure Levels, structure Report, structure Requirements, structure Run, structure Scheduler, structure Supervisor,
+         structure Levels, structure Report, structure Requirements, structure Run, structure Scheduler, structure Shards,
+         structure Supervisor,
          signature CLI, signature COMPONENTS, signature COSTS, signature EXPECTATIONS, signature HISTORY,
-         signature LEVELS, signature REPORT, signature REQUIREMENTS, signature RUN, signature SCHEDULER, signature SUPERVISOR)
+         signature LEVELS, signature REPORT, signature REQUIREMENTS, signature RUN, signature SCHEDULER, signature SHARDS,
+         signature SUPERVISOR)
 (* Rune's alone: it runs children through Subprocess and times them by
    Runtime.clock, which no other compiler has. *)
 annotate "demand" "host=no" in
@@ -32,6 +34,8 @@ annotate "demand" "host=no" in
   costs.sml
   levels_sig.sml
   levels.sml
+  shards_sig.sml
+  shards.sml
   run_sig.sml
   run.sml
   cli_sig.sml

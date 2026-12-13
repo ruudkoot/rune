@@ -187,11 +187,11 @@ removed is kept and named on the standard error: the run goes on
 (`lib/runner-props`, its `Run.run/prunes-read-only-and-goes-on`). The wall time of each
 test goes into `build/test-history.tsv`, from which the next run orders its
 jobs. In CI the file is kept between runs in the Actions cache, by
-workflow, job and branch (a branch's first run starts from master's), and
-saved when a test fails too; the workflows run at `-j 2`, said rather than
-left to the runner, which would take the processors less the load it finds,
-and `check.yml` keeps every run's `events.jsonl` and `summary.md` for 14
-days, failed or not.
+workflow, job, shard or group, and branch (a branch's first run starts
+from master's), and saved when a test fails too; the workflows run at `-j
+2`, said rather than left to the runner, which would take the processors
+less the load it finds, and keep every job's `events.jsonl` and
+`summary.md` for 14 days, failed or not (*CI*).
 
 ### What a test needs made
 
@@ -248,8 +248,8 @@ holding the one before (the testing-time roadmap's D1, D4 and D5):
 |---|---|---|---|
 | `quick` | while editing (`make quick`) | the tag `quick` (*Tiers, profiles and what changed*, below) | a smoke test |
 | `milestone` | after each milestone's commit (`make check`) | the base, the tests that caught a fault, and differential checks as the budget leaves (below) | 11,500 s of CPU, 15 minutes with this machine to itself |
-| `campaign` | at a campaign's close and for a pull request (`make check-campaign`) | every test of the tags `check` and `nightly` but the hosts' and `measure` | about 72,000 s of CPU, 2 h here |
-| `nightly` | every night | every test of the tags `check` and `nightly`, the hosts' among them | under 6 h a job in CI |
+| `campaign` | at a campaign's close and for a pull request (`make check-campaign`) | every test of the tags `check` and `nightly` but the hosts' and `measure` | about 115,000 s of CPU, 2.7 h here |
+| `nightly` | every night | every test of the tags `check` and `nightly`, the hosts' among them | about an hour a job, in jobs at once in CI (*CI*) |
 
 `bin/rune-test run --level L` runs the level `L`; `--tier` and `--profile`
 are its old names, and select any tag as it does (`--tier test-rhc`).
@@ -289,21 +289,22 @@ The level milestone is, of the campaign's tests that are of `check` too:
   order first, as many as the budget leaves, and in what still remains a
   window of the others that moves with a seed, so that each comes round.
   The seed is the number of commits `HEAD` has (`--seed N` to choose it),
-  so that each commit takes the next window; a run's level, filter and
-  seed are the first line of its events, `{"run":{...}}`;
+  so that each commit takes the next window; a run's level, filter, seed
+  and shard are the first line of its events, `{"run":{...}}`;
 
 and every test that one of these waits for (`after`: the setup of a
 suite, the compiler a comparison needs), whose CPU the budget pays too.
 
 The base's threshold is 4 s, not the roadmap's 10 s: under 10 s the base
 alone was 12,164 s of CPU on 2026-12-12, over the budget, once the suites
-of `lib` and `scale` had joined it. Under 4 s it is 8,006 s, and the
-budget leaves, after the tests named, E3's 14 programs and a window of 35
-of the 411 others (11,261 s in all). Its file,
+of `lib` and `scale` had joined it. Under 4 s it is 8,005 s, and the
+budget leaves, after the tests named, E3's 14 programs and a window of 34
+of the 411 others (11,230 s in all). Its file,
 `tests/runner/levels.tsv`, holds the budget and threshold, the small tests
-that take the threshold or more (`slow`), the tests named (`fault`, `catch`,
-`pair`, with why), the programs (`order`, `rotate`), and the CPU of record
-of each suite, from which the runner predicts what a level costs
+that take the threshold or more (`slow`), every other test of 10 s or more
+(`cpu`), the tests named (`fault`, `catch`, `pair`, with why), the
+programs (`order`, `rotate`), and the CPU of record of each suite's other
+tests, from which the runner predicts what a level, or a shard, costs
 (`lib/test/runner/levels_sig.sml`). `bin/rune-test levels` prints each
 level's tests and predicted CPU, the milestone's parts and window, and a
 line `FAIL` for a test of the milestone not in the campaign, of the
@@ -313,6 +314,18 @@ level no longer has, and the milestone over its budget;
 [RUN...]` makes the file anew from the events of runs, a full run of the
 level campaign best: their CPU, the slow tests by the threshold, and the
 programs new since; it keeps the tests and programs named.
+
+`bin/rune-test run --shard I/N` runs the I-th of N shards of what it
+selects (`lib/test/runner/shards_sig.sml`), which is how CI runs a level
+in N jobs at once (*CI*): a test goes with the tests it waits for, and
+with every test joined to it so, into one shard; the shards are balanced
+by the CPU `tests/runner/levels.tsv` predicts, which is the same in every
+job, as a job's history is not; and the canaries are in all.
+`bin/rune-test shards [FILTER] [--count N]` prints the shards of a
+selection, 8 by default, each one's tests and predicted CPU, and a line
+`FAIL` for a test not in exactly one and for a shard more than 10 % over
+the mean; `runner/shards` (tag `check`) holds the level campaign's 8 to
+that.
 
 ### Tiers, profiles and what changed
 
@@ -329,7 +342,7 @@ A tier or a profile is a tag (`--tier T`, `--profile P`, the old names of
 | `library` | `make matrix-quick` and `test-lib-hosts`, for a library |
 | `windows`, `portability` | `make test-windows`, `test-portability` |
 | `docs` | `make check-docs` and `test-doc` |
-| `nightly` | what the tag `check` does not hold: the profiles' extras, the VMs of other machines, every configuration of the matrix, native code under stress, the sanitizers, and the host suites, which compare with other systems (`host:NAME`; *Requirements*); once a day in CI (`bin/rune-test run tag:nightly`, `.github/workflows/nightly.yml`); with `--level`, `--tier` or `--profile`, the level nightly, `check` besides |
+| `nightly` | what the tag `check` does not hold: the profiles' extras, the VMs of other machines, every configuration of the matrix, native code under stress, the sanitizers, and the host suites, which compare with other systems (`host:NAME`; *Requirements*); once a day in CI, in the level nightly (*CI*); with `--level`, `--tier` or `--profile`, the level nightly, `check` besides |
 | `campaign-only` | a `nightly` test that left the tag `check` for its CPU (below), most the whole of a test whose cheap part `check` runs: the level campaign runs it, the milestone does not (*Levels*) |
 | `measure` | the harnesses that measure rather than judge, which neither `check` nor `nightly` holds: the census and perf runs of rhc's simplifier over the corpus and the lazy ports (`hs/simplify-figures/*`, *rhc's tests* below) and `make test-lsp-scale-times`; once a day in CI in a job of its own, alone on its machine and reported apart from the nightly's (`.github/workflows/nightly.yml`, `measure`) |
 | `hs` | rhc's tests (*rhc's tests* below): its programs, round trips and conformance table, and the runner's own checks of that machinery |
@@ -575,6 +588,62 @@ reported and fail nothing: a test's CPU depends on the machine and its
 load. A test of a catalogued fault is in the level milestone whatever it
 costs (*Levels*), and may break the second.
 
+### CI
+
+Two workflows run the tests on GitHub's runners, each built once and run
+in jobs at once (the testing-time roadmap's D8). Every job first sets the
+files and directories of its checkout to one old time. A job `build` then
+makes what the tests need (`make check-tools`, then what else the tests of
+the level campaign that can run there name, as `bin/rune-test run --level
+campaign --dry-run` lists them, *What a test needs made*; a second dry run
+fails the build if one is still missing or out of date) and hands the test
+jobs, as one tar, what is newer at its end than at its start: what it made
+or changed, files and directories, each with its mode and time, which an
+artefact would not keep (but the runs, `tests/out`, and GMP's build tree).
+A test job unpacks it over its own checkout, so that make finds what the
+job `build` left, every target up to date, and fetches the Rune release
+the build chose to build stage 0 (`scripts/boot-host.sh`) before a test's
+make would. The jobs of Rune's tests run with `--no-build`: they make
+nothing, and a target the build did not leave up to date is an error of
+the tests that need it (`make TARGET`), not a build on every runner. Each
+test job runs at `-j 2` with a history of its own (*Running the tests*)
+and keeps its events and summary for 14 days.
+
+| Workflow, job | What | Jobs | Predicted |
+|---|---|---|---|
+| `check.yml` (each pull request and push to master), `build` | the hosts (`make hosts`), `make gmp-dep doctor check-tools portability`, and what else the campaign's tests need | 1 | 15 min |
+| `check.yml`, `test` | the level campaign, `bin/rune-test run --no-build --level campaign --shard I/8`, without the hosts, the VMs of other machines under qemu | 8 | 28-30 min each, 3 of them set-up |
+| `check.yml`, `ffi-disabled` | the build without the FFI, of its own | 1 | |
+| `check.yml`, `check` | the shards' summaries in one table, and a failure if a job failed: what a pull request waits for | 1 | |
+| `nightly.yml` (every night), `build` | the hosts, `make check-tools portability`, and what else the campaign's tests need | 1 | 11 min |
+| `nightly.yml`, `rune` | the level campaign, a group of components to a job: `rhc` in two shards, `compiler`, `lang` (the language, the runtime, native code), `tools` (rscheme, rprolog and the servers), `rest` | 6 | 23-51 min |
+| `nightly.yml`, `hosts` | the hosts' tests, the level nightly less the campaign, in two shards, with the hosts and the other Prologs, Schemes and Python oracles of the host suites (until each host has a job of its own, the roadmap's M6) | 2 | 45-65 min |
+| `nightly.yml`, `compiler-mutants` | `make test-compiler-mutants`, a fourth of the mutants each (`COMPILER_MUTANTS_SHARD`, *Mutants of the compiler*) | 4 | 45-60 min |
+| `nightly.yml`, `sdl` | the pinned SDL3 and its make targets | 1 | 5 min |
+| `nightly.yml`, `measure` | the tag `measure`, alone on its runner | 1 | 85 min |
+| `nightly.yml`, `report` | the jobs' summaries; a failure if a job of Rune's failed (`rune`, `compiler-mutants`, `sdl`), the hosts' and `measure` apart | 1 | |
+
+So a pull request waits about 47 minutes, and the night takes about 1.6 h,
+set by `measure` (each test job's time is its set-up and the runner's
+schedule as the testing-time roadmap's E7 simulates it, on the CPU of
+record of `tests/runner/levels.tsv`, a CI thread doing in 1 s what
+takes 4.9 s here: check.yml's run 197 took 13,315 s of CPU at `-j 2` for
+tests that take 65,714 s here). A host's failure fails none of Rune's jobs
+(*Flaky tests*); `hosts`, `measure` and, to come, the roadmap's guard
+(M11) are listed apart in `report`.
+
+The shards of `check.yml` are `--shard` of one selection (*Levels*): each
+job computes the same eight from `tests/runner/levels.tsv`, so a change of
+the file moves tests between shards, and `runner/shards` holds the eight
+within 10 % of each other by its prediction. The groups of `nightly.yml`
+are its matrix: each the tests of its components (`--component`) and of
+none of the groups above it (`'!tag:component:NAME'`), and `rest` the tests
+of no group's components, so that each test of the campaign runs once a
+night (and a test that tests of two groups wait for, in both). A group
+that grows past an hour is split in shards, as `rhc` is. The hosts' tests
+run at a campaign's close as `hosts` runs them, `bin/rune-test run
+--level nightly '!tag:campaign'`, with the hosts.
+
 ## Requirements
 
 The `ffi-runtime` capability reflects `RuneForeign.available()` in the
@@ -638,6 +707,18 @@ runner gives three ways to find one and two to live with it:
   YYYY-MM-DD: why`): its failure is `QUARANTINED`, reported and no failure,
   until the date, and fails again after it, so that a quarantine is never
   forgotten.
+
+The hosts' tests (*Levels*: a host's test) are `flaky`, all of them, as
+the runner tags them (`Levels.tag`), and nothing else is: the nine faults
+of a host in the testing-time roadmap's catalogue were all SML/NJ's,
+which fails now and then on a commit it passed (its D7), so a host's test
+runs once more when it fails; Rune's own tests never do, since a flake of
+theirs is load or a fault to find. A host's failure that is known and not
+yet mended goes into `tests/runner/quarantine.txt`, always with its end
+date and who looks; no line `HOST-FLAKY` is added to a file of
+expectations after a night fails, as one was before. In CI the hosts'
+tests run in jobs of their own, whose failure fails none of Rune's
+(*CI*).
 
 ## Expectations
 
@@ -2602,8 +2683,8 @@ is 30 seconds and the sample count is 20 per file.
 
 `make test-compiler-mutants` (tier `test-compiler-mutants`,
 `tests/runner/compilermutants.sml`) takes about an hour and a quarter at eight
-jobs, 7.6 hours of CPU, so it runs as a job of its own in the nightly
-workflow and not in `make check`. It asks which check
+jobs, 7.6 hours of CPU, so it runs in four jobs of its own in the nightly
+workflow (*CI*) and not in `make check`. It asks which check
 catches which bug seeded in the compiler (plans/correctness/linting.md, E3
 and M4). Each of its 68 mutants (`tests/runner/compilermutantlist.sml`) is
 one or more exact edits of the compiler's sources -- a type substitution
@@ -2630,8 +2711,11 @@ A controller that breaks is a FAIL, never a verdict; the good compiler's
 lint refusing an item it compiles is one too, and so are a mutant that no
 longer compiles, which seeds nothing, and a mutant of `lintCaught`, the 54 a
 lint catches, that a lint no longer does (add one a lint comes to catch). `COMPILER_MUTANTS=E01,M02`
-runs those mutants alone, and `COMPILER_MUTANTS_QUICK=N` keeps the first N
-items of each part of the corpus, to try the harness.
+runs those mutants alone; `COMPILER_MUTANTS_SHARD=I/N` keeps every N-th
+mutant from the I-th, of the compiler and of the cache, each shard with
+its own `prepare`, good parts and summaries, so that the nightly's N jobs
+run them all between them (*CI*); and `COMPILER_MUTANTS_QUICK=N` keeps the
+first N items of each part of the corpus, to try the harness.
 
 `make check` holds the mutants to the sources between those runs, as they
 went stale unseen when nothing did: `compiler-mutants/prepare` applies every

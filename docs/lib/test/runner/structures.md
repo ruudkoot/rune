@@ -24,6 +24,7 @@ the signature names and no others.
 | [`Requirements`](str/Requirements.md) | :> | [`REQUIREMENTS`](sig/REQUIREMENTS.md) |  |  | [lib/test/runner/requirements.sml](../../../../lib/test/runner/requirements.sml) |
 | [`Run`](str/Run.md) | :> | [`RUN`](sig/RUN.md) |  |  | [lib/test/runner/run.sml](../../../../lib/test/runner/run.sml) |
 | [`Scheduler`](str/Scheduler.md) | :> | [`SCHEDULER`](sig/SCHEDULER.md) |  |  | [lib/test/runner/scheduler.sml](../../../../lib/test/runner/scheduler.sml) |
+| [`Shards`](str/Shards.md) | :> | [`SHARDS`](sig/SHARDS.md) |  |  | [lib/test/runner/shards.sml](../../../../lib/test/runner/shards.sml) |
 | [`Supervisor`](str/Supervisor.md) | :> | [`SUPERVISOR`](sig/SUPERVISOR.md) |  |  | [lib/test/runner/supervisor.sml](../../../../lib/test/runner/supervisor.sml) |
 
 ---

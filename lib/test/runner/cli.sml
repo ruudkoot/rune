@@ -1,5 +1,5 @@
 (* The command line: list, run, explain, stats, slow, components, levels,
-   doctor. *)
+   shards, doctor. *)
 structure Cli :> CLI =
 struct
   fun say s = (TextIO.output (TextIO.stdOut, s); TextIO.flushOut TextIO.stdOut)
@@ -10,7 +10,7 @@ struct
     let fun go (a :: v :: rest) = if a = name then SOME v else go (v :: rest) | go _ = NONE in go args end
   fun flag (name, args) = List.exists (fn a => a = name) args
   val valued = ["--level", "--tier", "--profile", "-j", "--mem", "--root", "--out", "--history", "--since", "--changed",
-                "--repeat", "--over", "--component", "--seed"]
+                "--repeat", "--over", "--component", "--seed", "--shard", "--count"]
   fun words args =
     let
       fun go (a :: v :: rest) = if List.exists (fn x => x = a) valued then go rest
@@ -45,11 +45,12 @@ struct
      "  slow [RUN] [--over S]     the tests of a run over the limits on a test's CPU",
      "  components [FILTER...]    the map of components, and what is wrong with it",
      "  levels [--write [RUN...]] the levels, and what is wrong with them; --write makes the file anew",
+     "  shards [FILTER...]        the selection in --count N shards (8), and what is wrong with them",
      "  doctor [FILTER...]        the capabilities the tests require, probed",
      "options: --level L (--tier L, --profile L), --seed N, -j N, --mem MB, --keep, --failed, --accept,",
      "  --strict, --informed, --component NAME[,NAME], --changed [REV|FILE], --affected, --since REV,",
      "  --repeat N, --until-fail, --under-load, --root DIR, --out DIR, --history FILE, --tsv, --over S,",
-     "  --write, --no-build, --dry-run, --needs, --help (-h)",
+     "  --write, --no-build, --dry-run, --needs, --shard I/N, --count N, --help (-h)",
      "(docs/testing.md, lib/test/runner/cli_sig.sml)"]
 
   fun number (name, args, default) =
@@ -329,10 +330,26 @@ struct
          runner, or make *)
       val make = {command = case OS.Process.getEnv "MAKE" of SOME m => if m = "" then "make" else m | NONE => "make",
                   forced = forced, build = not (flag ("--no-build", rest))}
+      (* the shards of a selection, balanced by the CPU the file of the
+         levels predicts, which is the same in every job of a workflow *)
+      val after = #after : Run.command -> string list
+      fun shards (all, whole) count =
+        Shards.split {count = count, cost = Levels.cost {rules = rules, record = record, after = after} all, after = after}
+                     whole
+      (* --shard I/N: the I-th of N shards, each test with what it waits for *)
+      val shard =
+        case option ("--shard", rest) of
+          NONE => NONE
+        | SOME text => SOME (Shards.parse text handle Fail m => raise Usage m)
+      fun sharded (all, selected) =
+        case shard of
+          NONE => (all, selected)
+        | SOME {index, count} => (all, List.nth (shards (all, selected) count, index - 1))
       val tree = tests ()
-      val (all, selected) = selection tree
+      val (all, whole) = selection tree
+      val (all, selected) = sharded (all, whole)
       (* a run that builds makes first what the inventory lists tests from
-         and its tests need, and reads the inventory again *)
+         and its tests (of its shard) need, and reads the inventory again *)
       val (all, selected) =
         if command <> "run" orelse not (#build make) orelse flag ("--dry-run", rest) then (all, selected)
         else
@@ -340,7 +357,7 @@ struct
                            (distinct (List.concat (List.map (fn {meta, ...} => #needs meta) selected))) of
             [] => (all, selected)
           | first => if Run.makeFirst {make = make, root = root, cpus = number ("-j", rest, freeProcessors ()), targets = first}
-                     then selection (tests ())
+                     then sharded (selection (tests ()))
                      else (all, selected)
       (* a run's events, for stats and slow: the run the word names, or the
          last that has ended, its tests' tags and edges from the inventory
@@ -416,7 +433,8 @@ struct
                        keep = flag ("--keep", rest), reader = Report.reader (), capabilities = capabilities,
                        strict = fn {tags, ...} => strict tags,
                        quarantine = lines,
-                       about = [("level", getOpt (level, "")), ("filter", filterText), ("seed", Int.toString seed)],
+                       about = [("level", getOpt (level, "")), ("filter", filterText), ("seed", Int.toString seed),
+                                ("shard", getOpt (option ("--shard", rest), ""))],
                        make = make}
             (* --repeat N runs the selection N times; --until-fail until a run
                fails, at most N times (100 when N is not given) *)
@@ -516,6 +534,44 @@ struct
                          else all
             val {text, ok} = Levels.report {rules = rules, record = record, seed = seed, after = after, tests = tagged}
           in say text; OS.Process.exit (if ok then OS.Process.success else OS.Process.failure) end
+      | "shards" =>
+          let
+            val count = number ("--count", rest, 8)
+            val () = if count < 1 then raise Usage "--count wants a number of shards, 1 or more" else ()
+            val cost = Levels.cost {rules = rules, record = record, after = after} all
+            val parts = shards (all, whole) count
+            val always = List.filter (fn {meta, ...} : {path : string, meta : Test.meta, leaf : Run.command} =>
+                                        has (#tags meta, "always")) whole
+            (* each test of the selection in one shard, a canary in all *)
+            val seen = List.foldl (fn (part, m) =>
+                                     List.foldl (fn ({path, ...}, m) =>
+                                                   StringMap.insert (m, path, 1 + getOpt (StringMap.find (m, path), 0)))
+                                                m part)
+                                  StringMap.empty parts
+            val wrong = List.filter (fn {path, meta, ...} =>
+                                       StringMap.find (seen, path) <> SOME (if has (#tags meta, "always") then count else 1))
+                                    whole
+            val loads = List.map (fn part => List.foldl (fn ({path, meta, ...}, c) =>
+                                                            if has (#tags meta, "always") then c else c + cost path) 0.0 part)
+                                 parts
+            val mean = List.foldl op+ 0.0 loads / real count
+            val heaviest = List.foldl Real.max 0.0 loads
+            val over = if mean > 0.0 then (heaviest / mean - 1.0) * 100.0 else 0.0
+            val fix = Real.fmt (StringCvt.FIX (SOME 1))
+            val ok = null wrong andalso over <= 10.0
+          in
+            say "shard   tests       CPU s\n";
+            List.app (fn ((k, part), load) =>
+                        say (StringCvt.padLeft #" " 5 (Int.toString k) ^ StringCvt.padLeft #" " 8 (Int.toString (length part))
+                             ^ StringCvt.padLeft #" " 12 (fix load) ^ "\n"))
+                     (ListPair.zip (ListPair.zip (List.tabulate (count, fn k => k + 1), parts), loads));
+            List.app (fn {path, ...} => say ("FAIL shards: " ^ path ^ " is not in one shard\n")) wrong;
+            if over > 10.0 then say ("FAIL shards: the heaviest is " ^ fix over ^ " % over the mean, more than 10 %\n") else ();
+            say ("shards: " ^ Int.toString count ^ " of " ^ Int.toString (length whole - length always) ^ " tests and "
+                 ^ Int.toString (length always) ^ " canaries in each, the heaviest " ^ fix over ^ " % over the mean of "
+                 ^ fix mean ^ " s\n");
+            OS.Process.exit (if ok then OS.Process.success else OS.Process.failure)
+          end
       | "doctor" =>
           let
             val needed = List.foldl (fn ({meta, ...}, acc) =>
@@ -532,7 +588,7 @@ struct
                  ^ Int.toString (length missing) ^ " missing\n");
             OS.Process.exit (if null missing then OS.Process.success else OS.Process.failure)
           end
-      | _ => raise Usage ("no command " ^ command ^ " (list, run, explain, stats, slow, components, levels, doctor)")
+      | _ => raise Usage ("no command " ^ command ^ " (list, run, explain, stats, slow, components, levels, shards, doctor)")
     end
     handle Usage m => (TextIO.output (TextIO.stdErr, "rune-test: " ^ m ^ "\n"); TextIO.flushOut TextIO.stdErr;
                        Posix.Process.exit 0w2)

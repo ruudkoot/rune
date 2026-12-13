@@ -23,10 +23,13 @@
 
    - `budget CPU` and `threshold CPU`, in seconds;
    - `suite NAME BASE_TESTS BASE_CPU TESTS CPU`: the CPU of record of the
-     suite's tests in the base, and of all its tests of the level
-     `nightly`, from which a test with no line of its own is predicted;
+     suite's tests in the base, and of its tests of the level `nightly`
+     with no line of their own, from whose means a test with no line of
+     its own is predicted;
    - `slow PATH CPU`: a small test that takes the threshold or more, with
      the tests it waits for outside the base, and so is out of it;
+   - `cpu PATH CPU`: a test of the level `nightly` of 10 s or more that no
+     other line names, predicted by its own CPU;
    - `fault PATH CPU IDS`, `catch PATH CPU IDS` and `pair PATH CPU`: a test
      in the level, with why;
    - `order PROGRAM CPU` and `rotate PROGRAM CPU`: the programs, first
@@ -104,8 +107,11 @@ sig
   val strict : string * string list -> bool
 
   (* `tag {rules, record, seed, after} tests` is `tests`, those of the
-     level `campaign` tagged `campaign`, and those of `milestone`
-     `milestone`.
+     level `campaign` tagged `campaign`, those of `milestone` `milestone`,
+     and the hosts' `flaky`.
+
+     A host's test runs once more when it fails, and a pass then is
+     `FLAKY` (docs/testing.md, Flaky tests); Rune's own never do.
 
      `seed` picks the window of the programs that rotate: the window of a
      seed is the next after that of the seed before. `after leaf` is the
@@ -113,6 +119,16 @@ sig
      too, and its budget pays for them. *)
   val tag : {rules : rules, record : record, seed : int, after : 'a -> string list}
             -> {path : string, meta : Test.meta, leaf : 'a} list -> {path : string, meta : Test.meta, leaf : 'a} list
+
+  (* `cost {rules, record, after} tests` is the CPU in seconds the file
+     predicts of the test of a path among `tests`, and 0 of another path.
+
+     It is the test's own line's CPU, or its suite's mean, as the budget of
+     `milestone` counts it; the shards of a run are balanced by it
+     (`Shards`), since it is the same in every job of a workflow, as the
+     history of each is not. *)
+  val cost : {rules : rules, record : record, after : 'a -> string list}
+             -> {path : string, meta : Test.meta, leaf : 'a} list -> string -> real
 
   (* `report {rules, record, seed, after, tests}` is the text of
      `bin/rune-test levels` and whether the levels hold.

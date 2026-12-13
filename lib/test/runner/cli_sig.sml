@@ -33,6 +33,10 @@
      a line `FAIL` each, and it fails when there is one; `levels --write
      [RUN...]` makes the file of the levels anew, its CPU of record from
      the runs named (the last that has ended when none);
+   - `shards [FILTER] [--count N]`: the selection in `N` shards (8 by
+     default), each shard's tests and predicted CPU, and a line `FAIL` for
+     a test not in exactly one shard (a canary in all) and for a shard
+     more than 10 % over the mean: it fails when there is one;
    - `doctor [FILTER]`: the capabilities the tests require, each probed,
      with how to get those that are missing (it fails when one is).
 
@@ -41,8 +45,8 @@
    tag; `--tier` and `--profile` are its old names, and `check`, the old
    tier, is the level campaign and the tag check together. The window of
    the level milestone's programs moves with a seed: `--seed N`, or else
-   the number of commits HEAD has; a run's level, filter and seed are the
-   first line of its events (`Report.start`). A run of the level
+   the number of commits HEAD has; a run's level, filter, seed and shard
+   are the first line of its events (`Report.start`). A run of the level
    milestone, campaign or check fails a test of the tag check whose
    capability is missing, as `--strict` fails any; another run skips it.
    The make of a run is the one in `MAKE` (the Makefile passes its own),
@@ -70,6 +74,13 @@
    and a change to a path of the component `build` selects the level
    milestone besides its tests. A changed path in no component keeps every test.
    `--affected` is `--changed`, and `--since REV` is `--changed REV`.
+
+   `--shard I/N` keeps, last, the `I`-th of `N` shards of the selection
+   (`Shards.split`): each test with the tests it waits for, the shards
+   balanced by the CPU the file of the levels predicts (`Levels.cost`),
+   and the canaries in every one, so that `N` jobs with the same filter
+   run every test once between them; a run makes first only what its
+   shard's tests need.
 
    `--root DIR` is the directory of the tree (default `.`), `--out DIR` where
    runs go (default `tests/out/r`; `stats` and `slow` read the last run

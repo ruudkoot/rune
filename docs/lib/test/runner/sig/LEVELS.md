@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 14 of 14 entries documented |
+| Documentation | 15 of 15 entries documented |
 | Tests | not listed |
 | Source | [lib/test/runner/levels\_sig.sml](../../../../../lib/test/runner/levels_sig.sml) |
 
@@ -46,10 +46,13 @@ begins with \# and an empty line say nothing:
 
 - `budget CPU` and `threshold CPU`, in seconds;
 - `suite NAME BASE_TESTS BASE_CPU TESTS CPU`: the CPU of record of the
-  suite's tests in the base, and of all its tests of the level
-  `nightly`, from which a test with no line of its own is predicted;
+  suite's tests in the base, and of its tests of the level `nightly`
+  with no line of their own, from whose means a test with no line of
+  its own is predicted;
 - `slow PATH CPU`: a small test that takes the threshold or more, with
   the tests it waits for outside the base, and so is out of it;
+- `cpu PATH CPU`: a test of the level `nightly` of 10 s or more that no
+  other line names, predicted by its own CPU;
 - `fault PATH CPU IDS`, `catch PATH CPU IDS` and `pair PATH CPU`: a test
   in the level, with why;
 - `order PROGRAM CPU` and `rotate PROGRAM CPU`: the programs, first
@@ -77,6 +80,8 @@ sig
   val <a href="#val-strict">strict</a> : string * string list -&gt; bool
   val <a href="#val-tag">tag</a> : {<a href="#fld-tag.rules">rules</a> : rules, <a href="#fld-tag.record">record</a> : record, <a href="#fld-tag.seed">seed</a> : int, <a href="#fld-tag.after">after</a> : 'a -&gt; string list}
             -&gt; {path : string, meta : Test.meta, leaf : 'a} list -&gt; {path : string, meta : Test.meta, leaf : 'a} list
+  val <a href="#val-cost">cost</a> : {<a href="#fld-cost.rules">rules</a> : rules, <a href="#fld-cost.record">record</a> : record, <a href="#fld-cost.after">after</a> : 'a -&gt; string list}
+             -&gt; {path : string, meta : Test.meta, leaf : 'a} list -&gt; string -&gt; real
   val <a href="#val-report">report</a> : {<a href="#fld-report.rules">rules</a> : rules, <a href="#fld-report.record">record</a> : record, <a href="#fld-report.seed">seed</a> : int, <a href="#fld-report.after">after</a> : 'a -&gt; string list,
                 <a href="#fld-report.tests">tests</a> : {path : string, meta : Test.meta, leaf : 'a} list} -&gt; {text : string, ok : bool}
   val <a href="#val-write">write</a> : {<a href="#fld-write.rules">rules</a> : rules, <a href="#fld-write.record">record</a> : record, <a href="#fld-write.after">after</a> : 'a -&gt; string list,
@@ -225,8 +230,11 @@ val tag : {rules : rules, record : record, seed : int, after : 'a -> string list
 ```
 
 `tag {rules, record, seed, after} tests` is `tests`, those of the
-level `campaign` tagged `campaign`, and those of `milestone`
-`milestone`.
+level `campaign` tagged `campaign`, those of `milestone` `milestone`,
+and the hosts' `flaky`.
+
+A host's test runs once more when it fails, and a pass then is
+`FLAKY` (docs/testing.md, Flaky tests); Rune's own never do.
 
 `seed` picks the window of the programs that rotate: the window of a
 seed is the next after that of the seed before. `after leaf` is the
@@ -239,6 +247,27 @@ too, and its budget pays for them.
 | <a name="fld-tag.record"></a>`record` | `record` |  |
 | <a name="fld-tag.seed"></a>`seed` | `int` |  |
 | <a name="fld-tag.after"></a>`after` | `'a -> string list` |  |
+
+### <a name="val-cost"></a>`cost`
+
+```sml
+val cost : {rules : rules, record : record, after : 'a -> string list}
+           -> {path : string, meta : Test.meta, leaf : 'a} list -> string -> real
+```
+
+`cost {rules, record, after} tests` is the CPU in seconds the file
+predicts of the test of a path among `tests`, and 0 of another path.
+
+It is the test's own line's CPU, or its suite's mean, as the budget of
+`milestone` counts it; the shards of a run are balanced by it
+([`Shards`](../str/Shards.md)), since it is the same in every job of a workflow, as the
+history of each is not.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-cost.rules"></a>`rules` | `rules` |  |
+| <a name="fld-cost.record"></a>`record` | `record` |  |
+| <a name="fld-cost.after"></a>`after` | `'a -> string list` |  |
 
 ### <a name="val-report"></a>`report`
 

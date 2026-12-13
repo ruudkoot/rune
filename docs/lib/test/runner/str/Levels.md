@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`LEVELS`](../sig/LEVELS.md) |
 | Status | required |
-| Members | 14 |
+| Members | 15 |
 | Tests | not listed |
 | Source | [lib/test/runner/levels.sml](../../../../../lib/test/runner/levels.sml) |
 
@@ -29,6 +29,7 @@ What each means is on [`LEVELS`](../sig/LEVELS.md); the types are this structure
 | type | [`record`](../sig/LEVELS.md#type-record) | *a type of its own* |
 | type | [`rules`](../sig/LEVELS.md#type-rules) | `{host : {requires : string list, tags : string list} -> bool, kind : string -> kind}` |
 | val | [`budget`](../sig/LEVELS.md#val-budget) | `record -> real` |
+| val | [`cost`](../sig/LEVELS.md#val-cost) | `{after : 'a -> string list, record : record, rules : rules} -> {leaf : 'a, meta : {cpus : int option, memory : int option, needs : string list, pending : string option, requires : string list, tags : string list, timeout : Time.time option}, path : string} list -> string -> real` |
 | val | [`empty`](../sig/LEVELS.md#val-empty) | `record` |
 | val | [`noRules`](../sig/LEVELS.md#val-norules) | `rules` |
 | val | [`parse`](../sig/LEVELS.md#val-parse) | `string -> record` |
