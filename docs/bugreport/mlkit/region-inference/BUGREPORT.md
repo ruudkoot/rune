@@ -65,6 +65,9 @@ The failing native-host run is
 Its `.mlb` and compiler/run logs identify the unchanged input list; the
 collector-only control was built as `tests/out/lsp-mlkit-no-ri`.
 
+Since lib/json's upgrade (2026-12-12) the default build passes all five
+groups (2026-12-13), and the line of `lsp.protocol` is gone.
+
 ## What it breaks
 
 `tests/lib/deviations.txt`, `native:mlkit`: `json.roundtrip`,
@@ -74,6 +77,8 @@ random documents. Each of them passes when built with `-no_ri`. The
 libraries are not changed for it (AGENTS.md). `markdown.spec` has passed
 since, with MLKit 4.7.23 and 4.7.25 alike, and its line is gone
 (2026-10-14).
+`dap.dap` and `lsp.protocol` pass since lib/json's upgrade
+(2026-12-12), and their lines are gone (2026-12-13).
 
 ## UTF-8 round trip: excessive memory use
 
@@ -160,8 +165,13 @@ Since lib/json's upgrade (2026-12-12, json M0 to M13) the default MLKit
 agrees exactly with Rune: the nightly of 2026-12-13 (run 49044353196)
 found the expectation stale, and two default runs on 2026-12-13 gave the
 same 1,517 lines. The line is gone; `ffi/generator/hosts/mlkit` now
-requires agreement. As with `jsonrpc.jsonrpc` above, the fault itself is
-not fixed: `json.roundtrip` still dies with `SIGSEGV`.
+requires agreement. The default builds of `policy.sml` (48 checks),
+`target.sml` (19) and `generate.sml` (32, the fixture below) pass as
+well, on 2026-12-13, and their lines in `tests/lib/deviations.txt` are
+gone with it; the `-no_ri` jobs stay, as comparisons. As with
+`jsonrpc.jsonrpc` above, the fault itself is not fixed: `json.roundtrip`,
+`json.update`, `json.props` and `pretty.pretty` still fail by default and
+pass with `-no_ri`.
 
 
 ## Generator library fixture — 2026-10-23

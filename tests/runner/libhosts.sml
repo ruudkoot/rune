@@ -177,7 +177,7 @@ struct
       val () = write (dir ^ "/output", #output result)
     in
       if #built result andalso #status result = 0 andalso #output result = expected then
-        say "PASS unchanged generator: 32 checks on MLKit -no_ri; default region inference remains HOST-BUG\n"
+        say "PASS unchanged generator: 32 checks on MLKit -no_ri\n"
       else say ("FAIL MLKit generator -no_ri control: " ^ #messages result ^ #output result ^ "\n")
     end
 

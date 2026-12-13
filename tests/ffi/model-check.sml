@@ -83,7 +83,7 @@ struct
         val ()=need(#built result andalso #status result=0,"MLKit -no_ri: " ^ #messages result ^ #output result)
         val marker=if subject="target" then "SUMMARY 19 tests, 19 passed" else "PASS foreign policy:"
     in need(String.isSubstring marker (#output result),"MLKit -no_ri did not finish");
-       say("PASS foreign " ^ subject ^ " on MLKit -no_ri; default region inference remains HOST-BUG\n") end
+       say("PASS foreign " ^ subject ^ " on MLKit -no_ri\n") end
   fun native ()=
     let val ()=inventory "linux-x86_64" "sdl"
         val output=directory ^ "/fixture.json"
