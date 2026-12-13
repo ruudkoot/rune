@@ -835,7 +835,7 @@ a campaign's close. The suites (tests of the level nightly, 2026-12-13):
 | `host:swipl`, `host:gprolog` | 7, 1 | rprolog's comparisons (*rprolog's tests*), and `pl/repl/transcript_differential` |
 | `host:guile`, `host:chezscheme`, `host:plt-r5rs`, `host:plt-r6rs`, `host:chibi-scheme` | 8, 10, 2, 9, 3 | rscheme's comparisons (*rscheme's tests*), and `scm/unit/expand_differential`, `scm/unit/library_r6rs_differential` and `scm/r6rs/num_bv_uni_differential` |
 | `host:pillow`, `host:lcms2`, `host:imagemagick`, `host:matplotlib` | 2, 1, 1, 1 | the oracles of `lib/image`, `lib/jpeg` and `lib/plot` |
-| `host:fonttools` | 1 | `lib/opentype/diff_oracles`: every font under `/usr/share/fonts` read by Rune and by fontTools and FreeType, so that what it reads is the machine's (a colour bitmap font, with no outlines, fails it: `NotoColorEmoji.ttf`, whose `OpenTypeOutline.glyphOutline` raises `OpenTypeError`) |
+| `host:fonttools` | 1 | `lib/opentype/diff_oracles`: every font under `/usr/share/fonts` read by Rune and by fontTools and FreeType, so that what it reads is the machine's; of a font of bitmaps alone (`NotoColorEmoji.ttf`: `CBDT`/`CBLC`, neither `glyf` nor CFF) it expects `OpenTypeOutline.glyphOutline` to raise `MissingRequiredTable`, as fontTools has no glyph set of it, and FreeType renders its first size in colour |
 | `host:batik`, `host:librsvg`, `host:xmllint` | 1 | `lib/svg/diff_oracles`: Batik, librsvg with Cairo, and xmllint on what `lib/svg` writes |
 
 A test that compared with a host where one was installed and passed in
