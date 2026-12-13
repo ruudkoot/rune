@@ -716,7 +716,10 @@ Remote WSL, checkout library configuration and publishing.
   `runeopt`, `runeisa`, `runeffi`) has its plan beside it. The SML/NJ builds
   run one after another, because CM keeps its results for all of them in the
   same `.cm` directories, and so do the MLKit builds, for their `MLB`
-  directories.
+  directories. Each of SML/NJ 110.99.9's waits only for those of a width
+  that is installed: where `make hosts` installed the 32-bit one alone
+  (the nightly's job of `smlnj32`), its builds do not wait for the 64-bit
+  one's, which could not be made.
 * The version is git's. A tag that points at the commit checked out and
   starts with `v` is a release, and the version is the rest of its name,
   so `v1.2.3` is `1.2.3`. Any other tag is ignored. With no such tag the
