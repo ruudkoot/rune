@@ -324,9 +324,9 @@ suite, the compiler a comparison needs), whose CPU the budget pays too.
 
 The base's threshold is 4 s, not the roadmap's 10 s: under 10 s the base
 alone was 12,164 s of CPU on 2026-12-12, over the budget, once the suites
-of `lib` and `scale` had joined it. Under 4 s it is 8,014 s, and the
-budget leaves, after the tests named, E3's 14 programs and a window of 34
-of the 411 others (11,324 s in all). Its file,
+of `lib` and `scale` had joined it. Under 4 s it is 8,065 s, and the
+budget leaves, after the tests named, E3's 14 programs and a window of 32
+of the 411 others (11,265 s in all, 2026-12-13). Its file,
 `tests/runner/levels.tsv`, holds the budget and threshold, the small tests
 that take the threshold or more (`slow`), every other test of 10 s or more
 (`cpu`), the tests named (`fault`, `catch`, `pair`, with why), the
