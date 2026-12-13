@@ -815,7 +815,15 @@ matrix of every configuration and is in no suite of its own; or the tests
 of the suites `HOSTS` names, `tag:host:NAME` for each, with what they wait
 for (`make check-hosts HOSTS="mlton cross"`), and so `matrix/report` runs
 only with `HOSTS=all`. The runner makes what they need, the hosts' builds among
-it (`bin/rune-mlton`, `bin/runeopt-mlton`, ...; MLton's take about 10 GB).
+it (`bin/rune-mlton`, `bin/runeopt-mlton`, ...; MLton's take about 10 GB,
+so on a machine of less than about 32 GB make them first, one at a time:
+`make -j1 host-builds bin/runeisa-mlton`). Every commit remakes them, since
+`build/config.sml`, which they compile, names it. With every host, at `-j 8`
+here, `make check-hosts` took 5.4 h of wall and 50,300 s of CPU
+(2026-12-13), its last 2.4 h one test at a time: MLKit's builds share the
+pool `matrix` (*Writing a test*), and its 486 jobs of the matrix and 56
+of `lib-hosts/mlkit` are about 15,400 s in series, the longest chain of any
+host; the next is SML/NJ 2026.2's longest collect, 788 s.
 They run each night in CI (`.github/workflows/nightly.yml`, which installs
 the SML hosts with `make hosts HOSTS=all` and the oracles' packages) and at
 a campaign's close. The suites (tests of the level nightly, 2026-12-13):
@@ -827,7 +835,7 @@ a campaign's close. The suites (tests of the level nightly, 2026-12-13):
 | `host:swipl`, `host:gprolog` | 7, 1 | rprolog's comparisons (*rprolog's tests*), and `pl/repl/transcript_differential` |
 | `host:guile`, `host:chezscheme`, `host:plt-r5rs`, `host:plt-r6rs`, `host:chibi-scheme` | 8, 10, 2, 9, 3 | rscheme's comparisons (*rscheme's tests*), and `scm/unit/expand_differential`, `scm/unit/library_r6rs_differential` and `scm/r6rs/num_bv_uni_differential` |
 | `host:pillow`, `host:lcms2`, `host:imagemagick`, `host:matplotlib` | 2, 1, 1, 1 | the oracles of `lib/image`, `lib/jpeg` and `lib/plot` |
-| `host:fonttools` | 1 | `lib/opentype/diff_oracles`: every font under `/usr/share/fonts` read by Rune and by fontTools and FreeType, so that what it reads is the machine's |
+| `host:fonttools` | 1 | `lib/opentype/diff_oracles`: every font under `/usr/share/fonts` read by Rune and by fontTools and FreeType, so that what it reads is the machine's (a colour bitmap font, with no outlines, fails it: `NotoColorEmoji.ttf`, whose `OpenTypeOutline.glyphOutline` raises `OpenTypeError`) |
 | `host:batik`, `host:librsvg`, `host:xmllint` | 1 | `lib/svg/diff_oracles`: Batik, librsvg with Cairo, and xmllint on what `lib/svg` writes |
 
 A test that compared with a host where one was installed and passed in
