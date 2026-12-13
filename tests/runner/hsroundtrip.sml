@@ -385,8 +385,9 @@ struct
   val stubComponents = ["component:rhc"]
   (* rhc's files: the explicit print's two tests in make check for the
      sample of ruling 47 (HsLang.sampled, by the file's base name, never a
-     program of lang-nightly.txt; those also quick) and nightly for every
-     file; the implicit and exact prints' nightly *)
+     program of lang-nightly.txt; not quick, 55 tests of about 2 s: docs/testing.md,
+     The tier quick) and nightly for every file; the implicit and exact
+     prints' nightly *)
   fun held file t = case HsConformance.pendingFile file of SOME why => Test.pending why t | NONE => t
   fun tree () =
    let val rhcInputs = rhcInputs () in
@@ -396,7 +397,7 @@ struct
             (Test.describe "rhc"
                (List.map (fn file =>
                             let val base = OS.Path.base (OS.Path.file file)
-                                val tags = if HsLang.sampled base then ["check", "nightly", "quick"] else ["nightly"]
+                                val tags = if HsLang.sampled base then ["check", "nightly"] else ["nightly"]
                             in HsLang.tagAll tags (held file (fileJobOf ("hs-roundtrip-explicit", rhc) file)) end)
                          rhcInputs
                 @ (case #generate rhc of
@@ -410,11 +411,13 @@ struct
          (tagged (["nightly", "hs"] @ rhcComponents)
             (Test.describe "rhc-printers"
                (List.map (fn file => held file (fileJobOf ("hs-roundtrip-printers", rhc) file)) rhcInputs))),
-       tagged (["check", "hs", "quick"] @ stubComponents)
+       tagged (["check", "hs"] @ stubComponents)
          (Test.describe ""
-            [Test.describe "stub"
-               (List.map (fileJob stub) stubInputs @ [job ("@generated", ["hs-roundtrip-generated", "stub", "1", "16"], 600)]),
-             job ("@faults", ["hs-roundtrip-faults"], 600),
-             job ("@normalise", ["hs-roundtrip-normalise"], 60)])]
+            [(* the stub's files, 7 to 8 s of CPU each, are not quick's
+                (docs/testing.md, The tier quick) *)
+             Test.describe "stub"
+               (List.map (fileJob stub) stubInputs @ [Test.tag "quick" (job ("@generated", ["hs-roundtrip-generated", "stub", "1", "16"], 600))]),
+             Test.tag "quick" (job ("@faults", ["hs-roundtrip-faults"], 600)),
+             Test.tag "quick" (job ("@normalise", ["hs-roundtrip-normalise"], 60))])]
    end
 end

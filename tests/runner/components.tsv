@@ -26,6 +26,8 @@ tools/airgap/*	build
 tools/migrate/*	build
 rune.workspace	build
 tests/runner/*	build
+tests/lib/quick.txt	build
+tests/guard/*	build
 
 # ---- prose: the documents and the generated pages of the libraries
 README.md	doc

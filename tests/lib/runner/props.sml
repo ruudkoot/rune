@@ -460,6 +460,11 @@ struct
          Expect.that ("at night and in a campaign it may", b (900.0, SOME ["nightly"]) = NONE
                                                            andalso b (900.0, SOME ["check", "campaign"]) = NONE);
          Expect.that ("60 s in milestone, with a reason or not", b (60.0, SOME ["milestone", "slow:why"]) = SOME Costs.Most);
+         Expect.that ("5 s in quick", b (5.0, SOME ["milestone", "quick"]) = SOME Costs.Quick
+                                     andalso b (4.9, SOME ["milestone", "quick"]) = NONE
+                                     andalso b (5.0, SOME ["milestone"]) = NONE);
+         Expect.that ("quick before an unexplained milestone", b (30.0, SOME ["milestone", "quick"]) = SOME Costs.Quick
+                                                               andalso b (60.0, SOME ["milestone", "quick"]) = SOME Costs.Most);
          Expect.that ("10 s in milestone says why", b (10.0, SOME ["milestone"]) = SOME Costs.Unexplained
                                                     andalso b (59.0, SOME ["milestone", "slow:why"]) = NONE);
          Expect.that ("below the limits", b (9.9, SOME ["milestone"]) = NONE andalso b (9.9, NONE) = NONE);

@@ -4,6 +4,7 @@
 
 - `Quarantine` (con): [EXPECTATIONS](../sig/EXPECTATIONS.md#con-quarantine)
 - `Quarantined` (con): [EXPECTATIONS](../sig/EXPECTATIONS.md#con-quarantined)
+- `Quick` (con): [COSTS](../sig/COSTS.md#con-quick)
 
 ---
 

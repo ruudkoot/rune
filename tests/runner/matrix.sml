@@ -203,9 +203,10 @@ struct
     in Test.tag "component:basis" (Test.describe "matrix" (List.map group specs @ final)) end
   (* the cache's faults compile with MLton's build of the compiler
      (tests/runner/matrixcachefaults.sml), which a run makes where MLton is
-     installed (Test.needs) *)
-  val faults = Test.tag "check" (Test.tag "quick" (Test.tag "component:basis"
-       (Test.describe "runner" [job ("matrix-execution-faults", ["matrix-execution-faults"], [], 1500, [], 180, failLines),
+     installed (Test.needs): so they are not of quick, which makes no host's
+     build (docs/testing.md, Tiers) *)
+  val faults = Test.tag "check" (Test.tag "component:basis"
+       (Test.describe "runner" [Test.tag "quick" (job ("matrix-execution-faults", ["matrix-execution-faults"], [], 1500, [], 180, failLines)),
         (Test.requires ["mlton"] o Test.needs ["bin/rune-mlton"])
-          (job ("matrix-cache-faults", ["matrix-cache-faults"], [], 1500, [], 180, failLines))])))
+          (job ("matrix-cache-faults", ["matrix-cache-faults"], [], 1500, [], 180, failLines))]))
 end

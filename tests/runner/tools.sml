@@ -2608,10 +2608,17 @@ struct
   val libNightly = ["examples/realinf/cas_numerical_engine", "examples/realinf/special_functions_and_complex_plane",
                     "examples/sqlite/query_plan_and_storage_viz", "xslt/@stream-bound", "markdown/gfm_figures",
                     "sqlite/rtree", "sqlite/@bomb-bound"]
+  (* each library's one smoke test in the tier quick, tests/lib/quick.txt
+     (docs/testing.md, The tier quick): a path under lib, the first word
+     of a line *)
+  val libQuick =
+    List.mapPartial (fn l => case String.tokens Char.isSpace l of n :: _ => if String.isPrefix "#" n then NONE else SOME n | [] => NONE)
+      (lines (read (fromRoot "tests/lib/quick.txt")))
+    handle _ => []
   fun libTiers ts =
-    let fun heavy t = List.exists (fn {path, ...} => List.exists (fn n => n = path) libNightly) (Test.leaves t)
-    in List.map (tagged ["check", "quick"]) (List.filter (not o heavy) ts)
-       @ List.map (tagged ["nightly", "campaign-only"]) (List.filter heavy ts) end
+    let fun named ns t = List.exists (fn {path, ...} => List.exists (fn n => n = path) ns) (Test.leaves t)
+    in List.map (fn t => tagged ("check" :: (if named libQuick t then ["quick"] else [])) t) (List.filter (not o named libNightly) ts)
+       @ List.map (tagged ["nightly", "campaign-only"]) (List.filter (named libNightly) ts) end
   fun examplesJobs lib =
     case List.find (fn (l, _) => l = lib) examplesParts of
       NONE => job (lib ^ "/@examples", ["lib-examples", lib, "guarded"] @ exampleLibraries lib, [], 300, 600)
@@ -2646,7 +2653,7 @@ struct
 
   val tree =
     Test.describe ""
-      [tagged ["check", "quick", "component:compiler"]
+      [tagged ["check", "component:compiler"]
          (Test.resources {cpus = 2, memory = 256} (job ("compiler/build-generators", ["build-generators"], [], 256, 120))),
        tagged ["check", "test-diagnostics", "component:compiler"]
          (Test.describe "colour" [job ("contrast", ["colour-contrast"], [], 300, 300),
@@ -2654,14 +2661,17 @@ struct
        tagged ["check", "test-ir", "component:compiler"]
          (Test.describe "ir" (List.map (fn s => job (basename s, ["ir-one", s], [], 300, 600))
                                        (glob ("tests/ir", ".sml") @ glob ("tests/ir", ".mid")))),
-       tagged ["check", "test-doc", "quick", "docs", "component:doc"]
+       tagged ["check", "test-doc", "docs", "component:doc"]
          (Test.describe "doc"
-            (job ("overview", ["doc-overview"], [], 300, 600)
-             :: job ("figures-lifecycle", ["doc-figures-lifecycle"], [], 500, 600)
-             :: List.map (fn s => job (basename s, ["doc-one", basename s], [], 300, 600)) (glob ("tests/doc", ".sml"))
-             @ List.map (fn d => let val n = String.substring (d, 0, size d - 4)
-                                 in job (d, ["doc-lib", n], [], 300, 600) end)
-                        (List.filter (fn d => String.isSuffix ".lib" d andalso isDir ("tests/doc/" ^ d)) (sort (entries "tests/doc"))))),
+            (List.map (Test.tag "quick")
+               (job ("overview", ["doc-overview"], [], 300, 600)
+                :: List.map (fn s => job (basename s, ["doc-one", basename s], [], 300, 600)) (glob ("tests/doc", ".sml"))
+                @ List.map (fn d => let val n = String.substring (d, 0, size d - 4)
+                                    in job (d, ["doc-lib", n], [], 300, 600) end)
+                           (List.filter (fn d => String.isSuffix ".lib" d andalso isDir ("tests/doc/" ^ d)) (sort (entries "tests/doc"))))
+             (* a figure's whole life, every figure rebuilt: 210 s of CPU,
+                not quick's (docs/testing.md, The tier quick) *)
+             @ [job ("figures-lifecycle", ["doc-figures-lifecycle"], [], 500, 600)])),
        tagged ["test-lib"]
          (Test.describe "lib"
             (libTiers

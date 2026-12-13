@@ -85,6 +85,11 @@ selected with it, and a run runs the tests tagged `always` as well.
 The level quick, and `--informed`, add every test that failed last
 time or whose verdict has changed between runs, by the history.
 
+`--set FILE` keeps, of what is selected, the tests whose paths `FILE`
+lists, one to a line (`#` begins a comment line): a set of thousands
+that filters would name slowly, such as the coverage guard's milestone
+set (docs/testing.md, The coverage guard).
+
 `--component NAME` keeps, of what is selected, the tests of the
 component `NAME` (their tags `component:NAME`; several names apart
 by commas). `--changed` keeps the tests of the components a change

@@ -16,9 +16,11 @@
 #   four shards;
 # - sdl: headless SDL and the shared Win32 behaviour;
 # - measure: the harnesses that measure, alone on a runner;
+# - guard: the coverage guard, the level milestone held to its baseline,
+#   its mutants and replays on Sundays and after the compiler changed;
 # - report: the summaries of the jobs, which fails when one of Rune's
-#   failed (rune, compiler-mutants, sdl), and lists the hosts' and
-#   measure's results apart.
+#   failed (rune, compiler-mutants, sdl), and lists the hosts', measure's
+#   and guard's results apart.
 #
 # A test whose capability the machine lacks (Windows, here) is skipped with
 # its reason. The tests run at -j 2, set here so that runs compare (the
@@ -528,15 +530,89 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # The guard of the testing-time roadmap's M11 comes here, as a job of its
-  # own whose result report lists apart.
+  # The coverage guard (docs/testing.md, The coverage guard; the
+  # testing-time roadmap's M11): the level milestone against the level
+  # campaign, held to tests/guard/baseline.tsv, on the build's tree and the
+  # gcov builds of the VMs (make guard-vms), made here. Each night the
+  # runtime's and the compiler's coverage and the catalogue counted (make
+  # guard); on Sundays, after a day in which the compiler's sources changed,
+  # and when started by hand, the mutants and the catalogue's replays (make
+  # guard-weekly). Each fails where a figure of the level milestone is below
+  # the baseline; report lists its result apart.
+  guard:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 200
+
+      - name: The sources' times
+        run: find . -path ./.git -prune -o -exec touch -h -d @946684800 {} +
+
+      - name: Packages
+        run: |
+          sudo apt-get update -q
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
+            libgmp-dev libffi-dev pkg-config gcc-multilib cmake g++ python3 gdb lldb dwarfdump valgrind \
+            python3-jupyter-client python3-zmq zstd clang
+
+      - name: The build (download)
+        uses: actions/download-artifact@v4
+        with:
+          name: nightly-build
+          path: ${{ runner.temp }}
+
+      - name: The build (unpack)
+        run: |
+          zstd -d -q -c "$RUNNER_TEMP/build.tar.zst" | tar -x -f -
+          rm -f "$RUNNER_TEMP/build.tar.zst"
+
+      - name: The boot host
+        run: make build/bootstrap/boot.host && cat build/bootstrap/boot.host
+
+      - name: make guard-vms
+        run: make guard-vms
+
+      - name: make guard
+        run: env --default-signal=PIPE make guard GUARD_FLAGS=-j4
+
+      # the weekly part: on Sundays, where a commit of the last day changed
+      # a source of the compiler (rune.plan's files), or by hand
+      - name: The weekly part today?
+        id: weekly
+        if: ${{ !cancelled() }}
+        run: |
+          changed=$(git log --since='26 hours ago' --format=%h -- $(sh scripts/plan-files.sh rune.plan) | head -1)
+          if [ "$(date -u +%u)" = 7 ] || [ -n "$changed" ] || [ "${{ github.event_name }}" = workflow_dispatch ]; then
+            echo "run=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=no" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: make guard-weekly
+        if: ${{ !cancelled() && steps.weekly.outputs.run == 'yes' }}
+        run: env --default-signal=PIPE make guard-weekly GUARD_FLAGS=-j4
+
+      - name: Keep the figures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: guard
+          path: |
+            build/guard/out/*
+            build/guard/runs/*/runner.log
+            build/guard/runs/*/make.log
+          if-no-files-found: ignore
+          retention-days: 14
 
   # The night's summaries on one page: a table for Rune's jobs, which fails
   # when one of them did (or the build), and one for the hosts' and
   # measure's, which does not (a cancelled run is no pass).
   report:
     if: always()
-    needs: [build, rune, hosts, compiler-mutants, sdl, measure]
+    needs: [build, rune, hosts, compiler-mutants, sdl, measure, guard]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -579,13 +655,15 @@ jobs:
             echo
             echo "sdl: ${{ needs.sdl.result }}; measure: ${{ needs.measure.result }} (its results are the artefact measure-results)"
             echo
+            echo "guard: ${{ needs.guard.result }} (apart; its figures are the artefact guard)"
+            echo
             table "The hosts' tests (apart: they fail none of Rune's)" nightly-hosts-1 nightly-hosts-2
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Rune's jobs passed
         run: |
           echo "build ${{ needs.build.result }}, rune ${{ needs.rune.result }}, compiler-mutants ${{ needs.compiler-mutants.result }}, sdl ${{ needs.sdl.result }}"
-          echo "apart: hosts ${{ needs.hosts.result }}, measure ${{ needs.measure.result }}"
+          echo "apart: hosts ${{ needs.hosts.result }}, measure ${{ needs.measure.result }}, guard ${{ needs.guard.result }}"
           test "${{ needs.build.result }}" = success
           test "${{ needs.rune.result }}" = success
           test "${{ needs.compiler-mutants.result }}" = success

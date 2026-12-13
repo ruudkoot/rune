@@ -327,7 +327,9 @@ struct
      the way it names: tests/lang/gc-nightly.txt those of tests/lang
      (tests/runner/lang.sml), tests/lang/levels-nightly.txt those of
      tests/lang and tests/perf in levels, units or units-stack, compiles or
-     nightly (tests/runner/oracles.sml) *)
+     nightly (tests/runner/oracles.sml); and tests/lib/quick.txt, the
+     tier quick's smoke test of each library, tests of lib, one a library
+     (tests/runner/tools.sml) *)
   fun listed (name, file, components, stale) =
     Test.tag "check"
       (Components.tag components
@@ -348,10 +350,25 @@ struct
                          then SOME ("not a program of tests/lang or tests/perf: " ^ n)
                          else NONE)
                       Oracles.heavy)
+  val libQuick =
+    listed ("lib-quick", "tests/lib/quick.txt", ["build"], fn () =>
+      let
+        val paths = List.map #path (Test.leaves Tools.tree)
+        fun library n = case String.tokens (fn c => c = #"/") n of
+                          [_] => n
+                        | ps => String.concatWith "/" (List.take (ps, length ps - 1))
+        fun second (n, (seen, bad)) =
+          if List.exists (fn l => l = library n) seen then (seen, bad @ ["a second test of " ^ library n ^ ": " ^ n])
+          else (library n :: seen, bad)
+      in
+        List.mapPartial (fn n => if List.exists (fn p => p = "lib/" ^ n) paths then NONE else SOME ("not a test of lib: " ^ n))
+                        Tools.libQuick
+        @ #2 (List.foldl second ([], []) Tools.libQuick)
+      end)
 
   val expected =
     Test.describe "expectations"
-      [gcNightly, levelsNightly,
+      [gcNightly, levelsNightly, libQuick,
        expectations ("opt-skip", "tests/opt-skip.txt", ["lang"], SOME Lang.langPrograms),
        expectations ("basis-deviations", "tests/basis/deviations.txt", ["basis"], NONE),
        expectations ("windows-skip", "tests/windows-skip.txt", ["windows", "lang"], SOME Lang.langPrograms),
@@ -361,8 +378,8 @@ struct
        expectations ("lib-deviations", "tests/lib/deviations.txt", ["hosts"], NONE),
        expectations ("quarantine", "tests/runner/quarantine.txt", ["build"], NONE)]
 
-  val matrixFaults = Test.tag "check" (Test.tag "quick" (Components.tag ["basis", "hosts"]
-      (Test.requires ["grep-pcre"] (Test.describe "runner" [LibHosts.job ("matrix-controller-faults", ["matrix-controller-faults"], [], 300)]))))
+  val matrixFaults = Test.tag "check" (Components.tag ["basis", "hosts"]
+      (Test.requires ["grep-pcre"] (Test.describe "runner" [LibHosts.job ("matrix-controller-faults", ["matrix-controller-faults"], [], 300)])))
   (* a filtered run makes what its tests need and no more (testing-time's
      M8): what a dry run of heap/* and of one program of tests/lang on the
      VM of gcbits would make *)
@@ -383,21 +400,23 @@ struct
   val checkRequirements = List.foldl (fn (tag, tree) => Test.tag tag tree)
     (Test.describe "runner" [LibHosts.job ("check-requirements", ["check-requirements"], [], 300)])
     ["check", "quick", "component:build"]
-  (* the runner's command line runs nothing it was not asked to (Inventory.cli) *)
-  val cliCheck = Test.tag "check" (Test.tag "quick" (Components.tag ["runner"]
-    (Test.describe "runner" [LibHosts.job ("cli", ["runner-cli"], [], 500)])))
+  (* the runner's command line runs nothing it was not asked to (Inventory.cli);
+     not quick's: 3.8 to 5.8 s of CPU by the load (2026-12-13), past its 5 s *)
+  val cliCheck = Test.tag "check" (Components.tag ["runner"]
+    (Test.describe "runner" [LibHosts.job ("cli", ["runner-cli"], [], 500)]))
   (* what the inventory lists tests from (Cli.mainWith's listed): a test
      that reads the whole inventory in a nested bin/rune-test needs it made *)
   val inventoryMade = ["build/basis-examples/.done", "build/laws/.done"]
   (* the map of the tree's paths to components holds: every path git
      tracks in one, every test in one it names (docs/testing.md,
      Components) *)
-  val componentsCheck = Test.tag "check" (Test.tag "quick" (Components.tag ["build", "runner"]
-    (Test.describe "runner" [Test.needs inventoryMade (LibHosts.job ("components", ["components"], [], 1500))])))
+  val componentsCheck = Test.tag "check" (Components.tag ["build", "runner"]
+    (Test.describe "runner" [Test.needs inventoryMade (LibHosts.job ("components", ["components"], [], 1500))]))
   (* the levels hold: milestone within campaign within nightly, and
-     milestone within its budget (docs/testing.md, Levels) *)
-  val levelsCheck = Test.tag "check" (Test.tag "quick" (Components.tag ["build", "runner"]
-    (Test.describe "runner" [Test.needs inventoryMade (LibHosts.job ("levels", ["levels"], [], 1500))])))
+     milestone within its budget (docs/testing.md, Levels); not quick's:
+     3.9 to 5.5 s of CPU by the load (2026-12-13), past its 5 s *)
+  val levelsCheck = Test.tag "check" (Components.tag ["build", "runner"]
+    (Test.describe "runner" [Test.needs inventoryMade (LibHosts.job ("levels", ["levels"], [], 1500))]))
   (* the pull-request check's shards of the level campaign hold each test
      once and are balanced (docs/testing.md, CI; .github/workflows/check.yml) *)
   val shardsCheck = Test.tag "check" (Components.tag ["build", "runner"]
@@ -536,6 +555,7 @@ val () =
       case HsCorpusRun.command args of SOME action => action () | NONE =>
       case HsChecks.command args of SOME action => action () | NONE =>
       case CompilerMutants.command args of SOME action => action () | NONE =>
+      case Guard.command args of SOME action => action () | NONE =>
       case HsSyntax.command args of SOME action => action () | NONE =>
       case HsNames.command args of SOME action => action () | NONE =>
       case HsLibrary.command args of SOME action => action () | NONE =>
