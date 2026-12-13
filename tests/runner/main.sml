@@ -306,8 +306,13 @@ struct
        {name = "fonttools", probe = "test -r /usr/share/fonts && /usr/bin/python3 -c 'import ctypes, fontTools.ttLib; ctypes.CDLL(\"libfreetype.so.6\")'",
         hint = "install fontTools and FreeType for python3, and fonts under /usr/share/fonts "
                ^ "(apt: python3-fonttools libfreetype6 libharfbuzz0b fonts-dejavu fonts-liberation fonts-urw-base35)"},
-       {name = "batik", probe = "test -r /usr/share/java/batik-all.jar && test -x /usr/bin/javac && test -x /usr/bin/java",
-        hint = "install Apache Batik and a JDK (apt: libbatik-java default-jdk)"},
+       (* Java 19 or later: before 19 the bounds of a curve took in its
+          control points (JDK-8176501), and Batik's are then not the curve's *)
+       {name = "batik", probe = "test -r /usr/share/java/batik-all.jar && test -x /usr/bin/javac && test -x /usr/bin/java"
+                                ^ " && /usr/bin/java -XshowSettings:properties -version 2>&1"
+                                ^ " | awk '/^ *java.specification.version = / { v = $3 } END { exit !(v >= 19) }'",
+        hint = "install Apache Batik and a JDK of Java 19 or later as /usr/bin/java and /usr/bin/javac "
+               ^ "(apt: libbatik-java default-jdk; update-alternatives --set java and javac where an older JDK is the default)"},
        {name = "librsvg", probe = "/usr/bin/python3 -c 'import ctypes; ctypes.CDLL(\"librsvg-2.so.2\"); ctypes.CDLL(\"libcairo.so.2\")'",
         hint = "install librsvg and Cairo (apt: librsvg2-2 libcairo2)"},
        {name = "xmllint", probe = "test -x /usr/bin/xmllint", hint = "install xmllint (apt: libxml2-utils)"}]

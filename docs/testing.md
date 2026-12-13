@@ -821,8 +821,9 @@ tests*) and the libraries' oracles
 `lib/image/diff_oracles` (`pillow`, `lcms2`), `lib/jpeg/diff_oracles`
 (`pillow`, `imagemagick`), `lib/plot/diff_matplotlib` (`matplotlib`),
 `lib/opentype/diff_oracles` (`fonttools`: fontTools and FreeType, on the
-fonts the machine has) and `lib/svg/diff_oracles` (`batik`, `librsvg`,
-`xmllint`).
+fonts the machine has) and `lib/svg/diff_oracles` (`batik`: Batik on Java
+19 or later as `/usr/bin/java`, since before 19 the JDK's bounds of a curve
+took in its control points, JDK-8176501; `librsvg`, `xmllint`).
 A part of one that needs no other system stays in `check` under a name of
 its own: `lib/image/color-lib-parity` is `lib/image/diff_oracles`'s
 `--filter color-lib-parity`.

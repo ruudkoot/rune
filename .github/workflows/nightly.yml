@@ -520,6 +520,11 @@ jobs:
           # lib/jpeg/diff_oracles (host:imagemagick), Batik and xmllint of
           # lib/svg/diff_oracles
           for p in swipl gprolog guile plt-r5rs plt-r6rs chezscheme chibi-scheme convert identify java javac xmllint; do command -v "$p"; done
+          # Batik's oracle wants Java 19 or later (the capability batik): the
+          # runner's /usr/bin/java and javac are its Temurin 17, which apt's
+          # OpenJDK 21 leaves the default.
+          for p in java javac; do sudo update-alternatives --set "$p" "/usr/lib/jvm/java-21-openjdk-amd64/bin/$p"; done
+          java -version && javac -version
           # the Python oracles of lib/image, lib/jpeg, lib/plot and lib/opentype
           # (host:pillow, host:lcms2, host:matplotlib, host:fonttools) and
           # librsvg with Cairo (host:librsvg)
