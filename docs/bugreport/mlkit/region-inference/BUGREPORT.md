@@ -155,6 +155,14 @@ exactly the same JSON artifact report as Rune. The explicit
 `HOST-BUG` expectation. A successful default run makes the expectation stale.
 No production generator or library source is changed for the compiler fault.
 
+Since lib/json's upgrade (2026-12-12, json M0 to M13) the default MLKit
+4.7.25 build of the same generator prints the complete inspection and
+agrees exactly with Rune: the nightly of 2026-12-13 (run 49044353196)
+found the expectation stale, and two default runs on 2026-12-13 gave the
+same 1,517 lines. The line is gone; `ffi/generator/hosts/mlkit` now
+requires agreement. As with `jsonrpc.jsonrpc` above, the fault itself is
+not fixed: `json.roundtrip` still dies with `SIGSEGV`.
+
 
 ## Generator library fixture — 2026-10-23
 
