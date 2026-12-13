@@ -323,10 +323,18 @@ REPL_LIBS := collections binary unicode encoding idna uri entities json yaml tom
 DOC_LIBS := $(REPL_LIBS) compiler
 ARTIFACT_LIBS := plot
 
+# A compile in build mode (--build) leaves its output as it was, and so its
+# time, when nothing it rests on changed (UnitMemo, up to date) or it writes
+# the same bytes: make, and bin/rune-test --no-build, which asks make with
+# FORCE taken as old, would call the output older than $(RUNE) for good. So
+# each rule of one touches its output after it, which then has the time of
+# the make that made it.
+
 # The migrator of build files (docs/build.md, Migrating a tree): a friend of
 # the compiler's library, whose readers of build files and sources it uses.
 bin/rune-migrate.rbc: $(RUNE) tools/migrate/migrate.build FORCE
 	$(RUNE) --build tools/migrate/migrate.build -o $@
+	touch $@
 bin/rune-migrate: bin/rune-migrate.rbc bin/runevm Makefile
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runevm" --heap-size $(RUNE_HEAP) "$$d/rune-migrate.rbc" "$$@"\n' > $@
 	chmod +x $@
@@ -335,6 +343,7 @@ bin/rune-migrate: bin/rune-migrate.rbc bin/runevm Makefile
 .PHONY: test-compiler-state
 bin/rune-compiler-state-audit.rbc: $(RUNE) tools/compiler/state-audit.build FORCE
 	$(RUNE) --build tools/compiler/state-audit.build -o $@
+	touch $@
 bin/rune-compiler-state-audit: bin/rune-compiler-state-audit.rbc bin/runevm Makefile
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runevm" "$$d/rune-compiler-state-audit.rbc" "$$@"\n' > $@
 	chmod +x $@
@@ -344,6 +353,7 @@ bin/rune-compiler-state-duplicate.rbc: $(RUNE) lib/compiler/util/ordmap.sml lib/
 	$(RUNE) lib/compiler/util/ordmap.sml lib/compiler/util/inttable.sml lib/compiler/state_sig.sml lib/compiler/state.sml tests/compiler/state-duplicate.sml -o $@
 bin/rune-compiler-state-tests.rbc: $(RUNE) tests/compiler/state-tests.build FORCE
 	$(RUNE) --build tests/compiler/state-tests.build -o $@
+	touch $@
 # the store of units alone, with a client of its own and no compiler (the build-system roadmap's M6), and its
 # policy, with the settings it reads and no UnitCache (the haskell98 roadmap's M20)
 STORE_TEST_SRCS := lib/compiler/util/ordmap.sml lib/compiler/util/inttable.sml lib/compiler/state_sig.sml lib/compiler/state.sml \
@@ -354,6 +364,7 @@ bin/rune-compiler-store-tests.rbc: $(RUNE) $(STORE_TEST_SRCS) FORCE
 # the syntax's node ids, the elaborator's witnesses and SourceTy (the linting roadmap's M11)
 bin/rune-compiler-witness-tests.rbc: $(RUNE) tests/compiler/witness-tests.build FORCE
 	$(RUNE) --build tests/compiler/witness-tests.build -o $@
+	touch $@
 # Its programs are tests of the runner now (tests/runner/main.sml), which makes
 # what they need: this target is their alias, for one release.
 test-compiler-state: bin/rune-test
@@ -364,6 +375,7 @@ test-compiler-state: bin/rune-test
 lsp-bench: bin/rune-lsp-bench
 bin/rune-lsp-bench.rbc: $(RUNE) tools/lsp/bench.build FORCE
 	$(RUNE) --build tools/lsp/bench.build -o $@
+	touch $@
 bin/rune-lsp-bench: bin/rune-lsp-bench.rbc bin/runevm Makefile
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runevm" "$$d/rune-lsp-bench.rbc" "$$@"\n' > $@
 	chmod +x $@
@@ -387,6 +399,7 @@ check-lsp-protocol: bin/rune-lsp-protocol
 lsp: bin/runelsp
 bin/runelsp.rbc: $(RUNE) runelsp.build FORCE | check-lsp-protocol
 	$(RUNE) --build runelsp.build -o $@
+	touch $@
 bin/runelsp: bin/runelsp.rbc bin/runevm Makefile
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runevm" "$$d/runelsp.rbc" --lib "$$d/../lib" "$$@"\n' > $@
 	chmod +x $@
@@ -398,6 +411,7 @@ bin/rune-lsp-tests.rbc: $(RUNE) tests/lib/lsp/protocol.sml FORCE
 LSP_WORKER_TEST_SRCS := src/lsp/documents.sml src/lsp/sync.sml src/lsp/workspace.sml src/lsp/worker-wire.sml src/lsp/worker-model.sml src/lsp/worker-process.sml
 bin/rune-lsp-analysis-worker.rbc: $(RUNE) tests/lsp/worker.build FORCE
 	$(RUNE) --build tests/lsp/worker.build -o $@
+	touch $@
 bin/rune-lsp-worker-analysis-tests.rbc: $(RUNE) $(LSP_WORKER_TEST_SRCS) src/lsp/projects.sml tests/lsp/worker-analysis-tests.sml FORCE
 	$(RUNE) --library test/unit --library compiler --library lsp --library json --library unicode --library jsonrpc $(LSP_WORKER_TEST_SRCS) src/lsp/projects.sml tests/lsp/worker-analysis-tests.sml -o $@
 bin/rune-lsp-jobs-tests.rbc: $(RUNE) $(LSP_WORKER_TEST_SRCS) src/lsp/jobs.sml tests/lsp/jobs-tests.sml FORCE
@@ -418,14 +432,17 @@ test-lsp-analysis: bin/rune-test
 	$(RUNE_TEST) --tier test-lsp-analysis
 bin/rune-lsp-syntax-bench.rbc: $(RUNE) tools/lsp/syntax-bench.build tools/lsp/syntax-bench.sml src/main/lsp-syntax-bench-main.sml $(wildcard lib/compiler/syntax/*.sml) FORCE
 	$(RUNE) --build tools/lsp/syntax-bench.build -o $@
+	touch $@
 bin/rune-compiler-syntax-tests.rbc: $(RUNE) tests/lib/compiler/syntax.sml FORCE
 	$(RUNE) --library test/unit --library compiler tests/lib/compiler/syntax.sml -o $@
 bin/rune-lsp-syntax-tests.rbc: $(RUNE) tests/lsp/syntax-tests.build tests/lsp/syntax-tests.sml $(wildcard lib/compiler/syntax/*.sml) FORCE
 	$(RUNE) --build tests/lsp/syntax-tests.build -o $@
+	touch $@
 test-lsp-syntax: bin/rune-test
 	$(RUNE_TEST) --tier test-lsp-syntax
 bin/rune-lsp-documents-bench.rbc: $(RUNE) tools/lsp/documents-bench.sml src/main/lsp-documents-bench-main.sml tools/lsp/documents-bench.build FORCE
 	$(RUNE) --build tools/lsp/documents-bench.build -o $@
+	touch $@
 test-lsp: test-lsp-protocol
 bin/rune-lsp-documents-tests.rbc: $(RUNE) src/lsp/documents.sml src/lsp/sync.sml tests/lsp/edit-traces.sml tests/lsp/documents-tests.sml FORCE
 	$(RUNE) --library test/unit --library lsp --library unicode --library json src/lsp/documents.sml src/lsp/sync.sml tests/lsp/edit-traces.sml tests/lsp/documents-tests.sml -o $@
@@ -466,12 +483,15 @@ test-lsp-protocol: bin/rune-test
 LSP_ORACLE_SRCS := tools/lsp/seconds.sml tools/lsp/oracle.sml src/main/lsp-oracle-main.sml
 bin/rune-lsp-oracle.rbc: $(RUNE) $(LSP_ORACLE_SRCS) tools/lsp/oracle.build FORCE
 	$(RUNE) --build tools/lsp/oracle.build -o $@
+	touch $@
 # What the server makes of a tree's files: contexts, prompts, implicit libraries
 # and two builds over one library (tools/lsp/contexts.sml, tests/lsp/README.md)
 bin/rune-lsp-contexts.rbc: $(RUNE) tools/lsp/seconds.sml tools/lsp/contexts.sml src/main/lsp-contexts-main.sml tools/lsp/contexts.build $(wildcard src/lsp/*.sml) FORCE
 	$(RUNE) --build tools/lsp/contexts.build -o $@
+	touch $@
 bin/rune-lsp-replay.rbc: $(RUNE) tests/lsp/client.sml tools/lsp/seconds.sml tools/lsp/replay.sml tools/lsp/replay.build FORCE
 	$(RUNE) --build tools/lsp/replay.build -o $@
+	touch $@
 ORACLE = bin/runevm --jit=opt --heap-limit
 ORACLE_PATHS = placed,walked,rebound,loaded,cutoff,broken,failed,cancelled,query
 # The oracle on the compiler's own build, in three runs that are three targets:
@@ -528,20 +548,26 @@ test-lsp-oracle-corpora: bin/rune-lsp-oracle.rbc
 # kept analysis to a fresh one on every unit of the generated build after
 # every edit: some 20 fresh analyses of 100k lines, half an hour, which
 # make check's test-lsp-oracle does on the compiler's own build.
-bin/rune-lsp-fixture.rbc: $(RUNE) tools/lsp/fixture.sml src/main/lsp-fixture-main.sml tools/lsp/fixture.build FORCE
+LSP_FIXTURE_DEPS := tools/lsp/fixture.sml src/main/lsp-fixture-main.sml tools/lsp/fixture.build
+bin/rune-lsp-fixture.rbc: $(RUNE) $(LSP_FIXTURE_DEPS) FORCE
 	$(RUNE) --build tools/lsp/fixture.build -o $@
+	touch $@
 bin/rune-lsp-plan-bench.rbc: $(RUNE) tools/lsp/seconds.sml tools/lsp/plan-bench.sml src/main/lsp-plan-bench-main.sml tools/lsp/plan-bench.build $(wildcard src/lsp/*.sml) FORCE
 	$(RUNE) --build tools/lsp/plan-bench.build -o $@
+	touch $@
 SCALE = build/lsp/scale
 # a library's file deep in its graph, and a program's own file, which the
 # index of what each build names plans; both at the worker's 512 MiB heap
 SCALE_PLAN = bin/runevm --jit=opt --heap-limit 536870912 bin/rune-lsp-plan-bench.rbc --lib "$(abspath lib)" --root $(SCALE)/plan --events --reads
 SCALE_LIBRARY_FILE = libs/g026/l00799/m799_1.sml
 SCALE_PROGRAM_FILE = apps/p00000.sml
-$(SCALE)/plan/fixture.json: bin/rune-lsp-fixture.rbc
+# The fixtures take their generator after | and depend on what it is made
+# from instead: its .rbc has the time of every make (above), and a fixture,
+# the plan's of 10M lines, is made again only when its generator changes.
+$(SCALE)/plan/fixture.json: $(RUNE) $(LSP_FIXTURE_DEPS) | bin/rune-lsp-fixture.rbc
 	rm -rf $(SCALE)/plan
 	bin/runevm --jit=opt bin/rune-lsp-fixture.rbc --out $(SCALE)/plan --lines 10000000 --files 100000 --builds 1000 --domains 32 --no-text
-$(SCALE)/f100k/fixture.json: bin/rune-lsp-fixture.rbc
+$(SCALE)/f100k/fixture.json: $(RUNE) $(LSP_FIXTURE_DEPS) | bin/rune-lsp-fixture.rbc
 	rm -rf $(SCALE)/f100k
 	bin/runevm --jit=opt bin/rune-lsp-fixture.rbc --out $(SCALE)/f100k --lines 100000 --files 1000 --builds 10
 SCALE_STORE = rm -rf $(SCALE)/store && $(RUNE) --units -O0 --build $(SCALE)/f100k/apps/all.build --cache-dir $(SCALE)/store -o $(SCALE)/store.rbc 2>/dev/null
@@ -801,6 +827,7 @@ src/rhc/config.sml: FORCE | $(VERSIONGEN)
 bin/rhc.rbc: $(RUNE) rhc.build $(SOURCES_RHC) src/main/rhc-main.sml
 	@mkdir -p bin
 	$(RUNE) --build rhc.build -o $@
+	touch $@
 # rhc's snapshot (D45's A, rulings 66 and 67; docs/units.md, rhc's units):
 # the library of share/rhc compiled once into a store, which bin/rhc names
 # as a layer, read only (--snapshot), so that a check or a compile takes
@@ -843,6 +870,7 @@ src/rprolog/config.sml: FORCE | $(VERSIONGEN)
 bin/rprolog.rbc: $(RUNE) rprolog.build $(SOURCES_RPROLOG) src/main/rprolog-main.sml
 	@mkdir -p bin
 	$(RUNE) --build rprolog.build -o $@
+	touch $@
 # The support layers compile with --cache-dir lib/cache, after lib/cache/made, whose
 # rule empties lib/cache first (rm -rf): at once, the rm fails on what they write.
 RPROLOG_SUPPORT_SRCS := $(wildcard lib/collections/*.sml lib/binary/*.sml lib/digest/*.sml lib/rational/*.sml lib/bdd/*.sml lib/simplex/*.sml lib/fd/*.sml lib/language/prolog/syntax/*.sml lib/language/prolog/wam/*.sml lib/language/prolog/runtime/*.sml)
@@ -877,6 +905,7 @@ src/rscheme/config.sml: FORCE | $(VERSIONGEN)
 bin/rscheme.rbc: $(RUNE) rscheme.build $(SOURCES_RSCHEME) src/main/rscheme-main.sml
 	@mkdir -p bin
 	$(RUNE) --build rscheme.build -o $@
+	touch $@
 RSCHEME_SUPPORT_SRCS := $(filter-out lib/language/scheme/runtime/scm_eval_bridge.sml lib/language/scheme/runtime/eval_entry.sml,$(wildcard lib/collections/*.sml lib/binary/*.sml lib/unicode/*.sml lib/digest/*.sml lib/rational/*.sml lib/math/*.sml lib/random/*.sml lib/language/scheme/runtime/*.sml))
 bin/rscheme.support.layer/.done: $(RUNE) $(RSCHEME_SUPPORT_SRCS) lib/language/scheme/runtime/runtime.build lib/language/scheme/runtime/support_layer.build | lib/cache/made
 	@mkdir -p bin/rscheme.support.layer/registers bin/rscheme.support.layer/stack build/rscheme-support
@@ -2465,6 +2494,7 @@ HS_SYNTAX_SRCS := lib/language/haskell/library.build lib/language/haskell/syntax
 check-tools: bin/rune-hs-syntax
 bin/rune-hs-syntax.rbc: $(RUNE) $(HS_SYNTAX_SRCS) FORCE
 	$(RUNE) -O2 --build tests/hs/syntax/driver.build -o $@
+	touch $@
 bin/rune-hs-syntax: bin/rune-hs-syntax.rbc bin/runevm Makefile
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runevm" "$$d/rune-hs-syntax.rbc" "$$@"\n' > $@
 	chmod +x $@
@@ -2582,9 +2612,12 @@ test-cache-mutants: $(RUNE) vm basis-cache bin/rune-test bin/rune-incremental bi
 
 MATRIX_SRCS := $(HOST_LAWS_SRCS) tests/runner/matrixload.sml tests/runner/matrixprepare.sml \
                tests/runner/matrixsuite.sml tests/runner/matrixprogram.sml tests/runner/matrixperf.sml tests/runner/matrixexecutionfaults.sml tests/runner/matrixcachefaults.sml tests/runner/matrix.sml
-bin/rune-matrix.rbc: $(RUNE) $(MATRIX_SRCS) tests/runner/matrix-main.sml FORCE
+MATRIX_DEPS := $(MATRIX_SRCS) tests/runner/matrix-main.sml
+bin/rune-matrix.rbc: $(RUNE) $(MATRIX_DEPS) FORCE
 	$(RUNE) --library test/runner --library binary --library digest --library test/unit $(MATRIX_SRCS) tests/runner/matrix-main.sml -o $@
-bin/rune-matrix: bin/rune-matrix.rbc bin/runevm Makefile bin/rune-generate bin/rune-inventory
+# bin/rune-measure's wrapper depends on this one: the .rbc after |, as
+# bin/rune-generate's wrapper takes its own (below).
+bin/rune-matrix: $(RUNE) $(MATRIX_DEPS) bin/runevm Makefile bin/rune-generate bin/rune-inventory | bin/rune-matrix.rbc
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-matrix.rbc" "$$@"\n' > $@
 	chmod +x $@
 
@@ -3061,9 +3094,18 @@ GENERATE_SRCS := tests/runner/sh.sml tests/runner/children.sml tests/runner/comm
                  tools/generate/inventory-discover.sml tools/generate/inventory-classify.sml \
                  tools/generate/inventory-credits.sml tools/generate/inventory-build.sml tools/generate/inventory.sml \
                  tools/generate/main.sml
-bin/rune-generate.rbc: $(RUNE) $(GENERATE_SRCS) $(wildcard tools/generate/data/*) FORCE
+GENERATE_DEPS := $(GENERATE_SRCS) $(wildcard tools/generate/data/*)
+bin/rune-generate.rbc: $(RUNE) $(GENERATE_DEPS) FORCE
 	$(RUNE) --library test/runner --library json --library binary --library digest --library unicode $(GENERATE_SRCS) -o $@
-bin/rune-generate bin/rune-inventory: bin/rune-generate.rbc bin/runevm Makefile
+# Other programs' wrappers depend on these two, so they take the .rbc after
+# | and depend on what it is made from instead: make rewrites a FORCE'd .rbc
+# at every make that reaches it, and a wrapper written after it each time
+# would put every program that depends on the wrapper out of date (make
+# bin/rune-test, then bin/rune-doc-check and bin/rune-matrix stale to
+# bin/rune-test --no-build, which asks make with FORCE taken as old). They
+# are written again when the generator's sources, $(RUNE), the VM or the
+# Makefile change. bin/rune-matrix's wrapper does the same.
+bin/rune-generate bin/rune-inventory: $(RUNE) $(GENERATE_DEPS) bin/runevm Makefile | bin/rune-generate.rbc
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-generate.rbc" $(if $(filter bin/rune-inventory,$@),inventory )"$$@"\n' > $@
 	chmod +x $@
 

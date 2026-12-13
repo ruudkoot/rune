@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`HISTORY`](../sig/HISTORY.md) |
 | Status | required |
-| Members | 9 |
+| Members | 10 |
 | Tests | not listed |
 | Source | [lib/test/runner/history.sml](../../../../../lib/test/runner/history.sml) |
 
@@ -24,7 +24,7 @@ What each means is on [`HISTORY`](../sig/HISTORY.md); the types are this structu
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`entry`](../sig/HISTORY.md#type-entry) | `{flips : int, passed : bool, path : string, walls : real list}` |
+| type | [`entry`](../sig/HISTORY.md#type-entry) | `{flips : int, passed : bool, path : string, verdicts : bool list, walls : real list}` |
 | type | [`history`](../sig/HISTORY.md#type-history) | *a type of its own* |
 | val | [`cost`](../sig/HISTORY.md#val-cost) | `history * string -> real option` |
 | val | [`empty`](../sig/HISTORY.md#val-empty) | `history` |
@@ -32,6 +32,7 @@ What each means is on [`HISTORY`](../sig/HISTORY.md); the types are this structu
 | val | [`failedLast`](../sig/HISTORY.md#val-failedlast) | `history * string -> bool` |
 | val | [`read`](../sig/HISTORY.md#val-read) | `string -> history` |
 | val | [`record`](../sig/HISTORY.md#val-record) | `history * {passed : bool, path : string, wall : real} -> history` |
+| val | [`shaky`](../sig/HISTORY.md#val-shaky) | `entry -> bool` |
 | val | [`write`](../sig/HISTORY.md#val-write) | `string * history -> unit` |
 
 ---

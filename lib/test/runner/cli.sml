@@ -298,13 +298,13 @@ struct
               in List.filter (fn {path, ...} => History.failedLast (h, path)) selected end
             else selected
           (* the level quick, informed by the history: and every test that
-             failed last time or whose verdict has changed between runs *)
+             failed last time or whose verdict changed among its last five
+             runs (History.shaky) *)
           val selected =
             if level = SOME "quick" orelse flag ("--informed", rest) then
               let
                 val h = History.read history
-                val shaky = List.map #path (List.filter (fn {flips, passed, ...} : History.entry => flips > 0 orelse not passed)
-                                                        (History.entries h))
+                val shaky = List.map #path (List.filter History.shaky (History.entries h))
               in
                 selected @ List.filter (fn {path, ...} => List.exists (fn p => p = path) shaky
                                                           andalso not (List.exists (fn {path = q, ...} => q = path) selected)) all

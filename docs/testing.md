@@ -186,7 +186,13 @@ made writable before it is removed, and an old run that still cannot be
 removed is kept and named on the standard error: the run goes on
 (`lib/runner-props`, its `Run.run/prunes-read-only-and-goes-on`). The wall time of each
 test goes into `build/test-history.tsv`, from which the next run orders its
-jobs. In CI the file is kept between runs in the Actions cache, by
+jobs, with its verdict: a line is the test's path, its last five wall
+times, its last verdict, how often its verdict changed (its flips, for
+`stats`), and its last five verdicts, newest first (a file of before
+2026-12-13 has no verdicts, and reads as the last verdict alone). The
+level quick and `--informed` add the tests that failed last time or whose
+verdict changed among those five runs (`History.shaky`): a flip older than
+that no longer adds a test to every run. In CI the file is kept between runs in the Actions cache, by
 workflow, job, shard or group, and branch (a branch's first run starts
 from master's), and saved when a test fails too; the workflows run at `-j
 2`, said rather than left to the runner, which would take the processors
@@ -352,7 +358,7 @@ A tier or a profile is a tag (`--tier T`, `--profile P`, the old names of
 
 | Tag | What it selects |
 |---|---|
-| `quick` | a smoke test of under a minute (*The tier quick* below; `make quick`): `tests/lang` and `tests/errors` compiled by `bin/rune-stack` and run on `bin/runevm-stack`, each library's cheapest suite, a sample of rhc's programs, the documentation generator's tests, the canaries, and every test that failed last time or whose verdict has changed between runs (the history; `--informed` adds those to any selection) |
+| `quick` | a smoke test of under a minute (*The tier quick* below; `make quick`): `tests/lang` and `tests/errors` compiled by `bin/rune-stack` and run on `bin/runevm-stack`, each library's cheapest suite, a sample of rhc's programs, the documentation generator's tests, the canaries, and every test that failed last time or whose verdict changed among its last five runs (the history; `--informed` adds those to any selection) |
 | `check` | all that `make check` ran until the levels; with `--level`, `--tier` or `--profile`, the level campaign besides (*Levels*) |
 | `test`, `test-heap`, `test-gc`, `test-all`, `test-native`, `test-register`, `test-register-jit` | the ways of `tests/lang` of that make target |
 | `vm` | `make test-register-asan`, `test-stress`, `test-windows` and `test-portability`, for a change to `runtime/register` or the VMs |
@@ -401,17 +407,30 @@ everything `quick` leaves out. It holds:
 Nor does a test of `quick` need a host's build (*What a test needs made*;
 `bin/rune-test list --level quick --needs` names what it makes):
 `runner/matrix-cache-faults`, which compiles with MLton's build of the
-compiler, is `check`'s. `bin/rune-test levels` predicts the level quick
-at 851 tests and 330 s of CPU (2026-12-13).
+compiler, is `check`'s. What a test of `quick` waits for is `quick`'s
+too, since a run of the level runs it: `lang/test/X`'s compile
+`compile/stack/X` and rhc's `hs/compile/register/X` (`Levels.tag` tags
+them; `levels` counts them and `slow` holds them to the 5 s).
+`bin/rune-test levels` predicts the level quick at 1,296 tests and 684 s
+of CPU (2026-12-13: the 851 tests the inventory tags, 330 s, and the 445
+compiles they wait for); a run of it at `-j 6` with no history took 484 s
+of CPU and 85 s of wall (load 3 to 7), 220 s of them the 851 and 264 s
+the compiles, and in another tree at `-j 8` (load 8 to 12) 751 s.
 
-The history adds the tests that failed last time. In `make quick` of
-2026-12-12 at `-j 12`, the tier was 3,663 tests, 9,714 s of CPU and
-1,195 s of wall before this rule (load 13 to 30), and 1,297 tests, 807 s
-of CPU and 136 s of wall with it (load 11 to 22, a history of passing
-tests): `tests/lang`'s compiles 351 s, rhc's tests 162 s, the libraries'
-165 s, `tests/errors` 44 s and the documentation's 38 s. A library's
-smoke test compiles the library, 3 to 7 s of CPU by the load, and `slow`
-lists those of 5 s or more.
+In `make quick` of 2026-12-12 at `-j 12`, the tier was 3,663 tests,
+9,714 s of CPU and 1,195 s of wall before the rules above (load 13 to
+30), and 1,297 tests, 807 s of CPU and 136 s of wall with them (load 11
+to 22, a history of passing tests): `tests/lang`'s compiles 351 s, rhc's
+tests 162 s, the libraries' 165 s, `tests/errors` 44 s and the
+documentation's 38 s. A library's smoke test compiles the library, 3 to
+7 s of CPU by the load, and `slow` lists those of 5 s or more.
+
+The history adds the tests that failed last time, and those whose verdict
+changed among their last five runs, with what they wait for; `levels`
+cannot count them. In that other tree's run they were 4 tests and 227 s of
+CPU, 221 s of it `make/check-docs-generated`, whose verdict had changed
+twice at some time, which the history did not say before 2026-12-13: a
+flip older than five runs now adds nothing.
 
 A test of `make check` takes at most a minute of CPU, and one over ten
 seconds has a reason to; a test of more runs at night
