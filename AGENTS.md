@@ -58,10 +58,12 @@ keep these invariants:
   `deviations.txt` about a host, run `bin/rune-generate annotations` and
   `make docs`: the documentation shows those lines under the members, from
   the committed `tests/basis/annotations.txt`.
-  After a library change run `make matrix-quick` as well: it runs the suite
+  After a library change, `bin/rune-test run --level milestone --component
+  basis` runs its suites (`--changed` adds those of what uses it). The suite
   on Rune's library compiled by each host (MLton, SML/NJ 110.99.9 in 64 and
-  32 bits, SML/NJ 2026.2, Poly/ML, MLKit); `make matrix` adds the suite on
-  each host's own library.
+  32 bits, SML/NJ 2026.2, Poly/ML, MLKit; `make matrix-quick`), and on each
+  host's own library (`make matrix`), is of the hosts' suites, which run
+  each night and at a campaign's close (`make check-hosts`) <!-- M6 -->.
 * **Instruction set / primitives** change only through their descriptions,
   `src/isa/stack.sml` and `src/isa/prims.sml` (then `make isa`, which writes
   the generated files and `runtime/stack/opcodes.def` and `runtime/prims.def`; `make
@@ -84,7 +86,8 @@ keep these invariants:
   writes the parts of `lib/compiler/driver/unitbasis.sml`,
   `lib/compiler/core/midcodec.sml` and `lib/compiler/driver/unitmid.sml`
   marked as generated; never edit those by hand, and `make check-codecs`
-  (part of `make check`) fails when they are stale. What a fingerprint reads
+  (the test `make/check-codecs`, in the level milestone) fails when they
+  are stale. What a fingerprint reads
   of the compiler's tables is written by hand (`valFacts`, `definition`): a
   fact added there gets its change in `UnitBasis.fpOracle` too, which the
   scenario `fp-oracle` holds to the fingerprint.
@@ -183,8 +186,9 @@ keep these invariants:
   function's deepest stack (`runtime/register/isa_regs.c`). A primitive done in the
   loop (`runtime/register/fastprim.h`) gives the primitive's result or declines, and
   changes with its C in `runtime/prims.c`; the oracle `register` of `tests/runner/oracles.sml` holds
-  `tests/opt/prims.sml` to the same output on both VMs. `make test-register`,
-  part of `make check`, holds runtime/register to what `runevm-stack` prints and allocates;
+  `tests/opt/prims.sml` to the same output on both VMs. `make test-register`
+  (the tag `test-register`, in the level campaign and most of it in the
+  milestone) holds runtime/register to what `runevm-stack` prints and allocates;
   a change to the register instruction set is `make isa` and a test, as
   for the stack one; a change to `runtime/register` also runs `make test-register-asan`
   and `make test-stress`, and the Windows and portability rules below,
@@ -193,7 +197,8 @@ keep these invariants:
   where a frame's code is native (`HANDOVER`, `RETURN_NATIVE`, `RAISED`),
   native code hands it back where a frame is interpreted, and a helper
   native code calls never runs bytecode nor compiles any; `make
-  test-register-jit`, part of `make check`, holds the driver to never nesting.
+  test-register-jit` (the tag `test-register-jit`, in the level campaign, a
+  part of it in the milestone) holds the driver to never nesting.
   `runevm` tiers up to tier 2 by default (`--jit=opt`, M10; M6 to
   M9 `--jit=baseline`), so every suite runs that way; the oracle runs
   the other modes. **The JIT**
@@ -319,61 +324,51 @@ keep these invariants:
   deterministic iteration, and sources that stay inside the language
   described in `docs/language.md`: explicit `IntInf` operations, Rune's
   Basis subset).
-* Before finishing any change, and after each milestone's commit, run
-  `make check`: the level milestone, about 15 minutes with the machine to
-  itself (`docs/testing.md`, *Levels*): the compiles of `tests/lang` and
-  its default way, every test under 4 s of CPU, every test that caught a
-  catalogued fault, and differential checks as its budget leaves. At a
-  campaign's close, before it merges, run `make check-campaign`, the level
-  campaign (every test of the tags `check` and `nightly` but the hosts' and
-  `measure`; about 2.7 h here), and the hosts' tests, `bin/rune-test run
-  --level nightly '!tag:campaign'`. The levels hold the tests of the old
-  recipe's steps (`test`, `bootstrap`,
-  `test-doc`, `test-lib`, `test-all`, `test-basis`, `test-opt`, `test-ir`,
-  `check-levels`, `check-units`, `test-incremental`, `test-deps`, `test-dynamic`, `test-build`,
-  `test-install`, `check-reproducible`, `test-serve`, `test-repl`, `test-terminal`, `test-diagnostics`, `test-repl-protocol`, `test-kernel`, `test-dap`, `test-native`, `test-register`, `test-register-jit`,
-  `test-heap`, `test-gc`, `test-census`, `check-heapsim`, `check-gcsim`,
-  `check-layouts`, `check-gcbench`, `perf-check`, `check-scale`, `bench-smoke`,
-  `check-positions`, `check-cross`, `check-docs`, `check-isa`, `check-codecs`), each a test
-  of the runner `bin/rune-test`, run at once where they share no files; a
-  passing test prints nothing, a failure prints a block with its reason, the
-  directory its output is kept in and the command that reruns it, and the
-  last line begins `RESULT:` (`docs/testing.md`, *Running the tests*).
-  `make check` is `make` and then the runner, which makes what each test
-  needs before it starts (`Test.needs`; `docs/testing.md`, *What a test
-  needs made*): after `make` and `make bin/rune-test` a filtered run builds
+* What to run when (`docs/testing.md`, *Levels* and *CI*). The levels nest:
+  `quick` is in `milestone`, `milestone` in `campaign` and `campaign` in
+  `nightly`; the tag `measure`, the harnesses that measure rather than
+  judge, is in none.
+
+  | When | Run | What it is |
+  |---|---|---|
+  | While editing, any time | `bin/rune-test run --level milestone --changed`, or `make quick` | the level milestone's tests of the components a change since `HEAD` touched (`tests/runner/components.tsv`) and of those whose build files reach it; `--component NAME` keeps one component's, and a filter any test (`bin/rune-test list` names them). `make quick` is the level quick, a smoke test of under a minute: `tests/lang` in its first way, a smoke test of each library, `tests/doc` and the canaries, no test of 5 s or more and no host's build |
+  | Before finishing any change, and after each milestone's commit | `make check` | `make`, then the level milestone, about 15 minutes with the machine to itself: the compiles of `tests/lang` and its default way, every test under 4 s of CPU, every test that caught a catalogued fault, and differential checks as its budget leaves |
+  | At a campaign's close, before it merges | `make check-campaign`, then `make check-hosts` <!-- M6 --> | the level campaign, every test of the tags `check` and `nightly` but the hosts' and `measure` (about 2.7 h here); then the hosts': each host's build of the compiler, the seven builds' comparison and the host suites (`host:NAME`), the level nightly less the campaign (`bin/rune-test run --level nightly '!tag:campaign'`), with the hosts that `make hosts HOSTS=all` installs <!-- M6 --> |
+  | Each pull request and push to `master` (CI) | `.github/workflows/check.yml` | the level campaign, built once, with the Rune release kept in the Actions cache and no other host <!-- M6 -->, and run in eight shards at `-j 2` (`bin/rune-test run --no-build --level campaign --shard I/8`), each with the runner's history (`build/test-history.tsv`) kept there too; a pull request is not ready until it passes there |
+  | Every night (CI) | `.github/workflows/nightly.yml` | the level campaign, a job for each group of components; the hosts' tests in jobs of their own, whose failure fails none of Rune's <!-- M6 -->; the compiler's mutants in four shards; SDL; the tag `measure`, alone on its runner; and the coverage guard, `make guard`, with `make guard-weekly` on Sundays and after a day that changed the compiler: what the level milestone reaches, kills and catches, held to `tests/guard/baseline.tsv` (a change to the level that lowers it needs the owner's word; `docs/testing.md`, *The coverage guard*) |
+
+* The tests are those of the runner `bin/rune-test` (`docs/testing.md`,
+  *Running the tests*). `make` alone does not build it: run `make
+  bin/rune-test` once before running it by hand. It runs the tests at once
+  where they share no files; a passing test prints nothing, a failure
+  prints a block with its reason, the directory its output is kept in and
+  the command that reruns it, and the last line begins `RESULT:`. A test
+  names the targets it needs (`Test.needs`), and the runner makes them
+  before the test starts (*What a test needs made*): a filtered run builds
   only what its tests need, `--no-build` makes nothing and turns a missing
-  or stale target into an error that names `make TARGET`, and `--dry-run`
-  says what a run would make and run. `bin/rune-test run --failed` runs again what failed last time. While
-  iterating, `bin/rune-test run --level milestone --changed` runs the
-  milestone's tests of the components a change since `HEAD` touched
-  (`tests/runner/components.tsv`, and the components whose build files
-  reach it; `--component NAME` those of one),
-  `make quick` the tier `quick` (`tests/lang` in its
-  first way, a smoke test of each library, `tests/doc`; under a minute, no
-  test of 5 s or more, no host's build), and a filter any
-  test (`bin/rune-test list` names them). A profile adds what a kind of
-  change also needs beyond `make check`: `bin/rune-test run --profile vm`
-  (`runtime/register` and the VMs: the sanitizers, stress, Windows,
-  portability), `--profile layout` (the heap and its headers),
+  or stale target into an error that names `make TARGET`, `--dry-run` says
+  what a run would make and run, and `--failed` runs again what failed last
+  time. A `make test-*` or `make check-*` target that runs a suite runs its
+  tag, an alias kept for one release (`make test-register` is
+  `bin/rune-test run --tier test-register`, the tests of the filter
+  `tag:test-register`); `bin/rune-test list` shows among a test's tags the
+  levels that hold it (`milestone`, `campaign`). A profile adds what a kind
+  of change also needs beyond the level milestone: `bin/rune-test run
+  --profile vm` (`runtime/register` and the VMs: the sanitizers, stress,
+  Windows, portability), `--profile layout` (the heap and its headers),
   `--profile library` (the matrix and the hosts) and `--profile docs`
-  (`docs/testing.md`, *Tiers, profiles and what changed*); CI runs the
-  tag `nightly` once a day, and beside it the tag `measure`, the harnesses
-  that measure rather than judge, which no level holds, and the coverage
-  guard (`make guard` each night, `make guard-weekly`: what the level
-  milestone reaches, kills and catches, held to `tests/guard/baseline.tsv`;
-  a change to the level that lowers it needs the owner's word,
-  `docs/testing.md`, *The coverage guard*). A test whose tool
-  the machine lacks (a PTY backend,
-  qemu, Windows, a host) is skipped with how to install it, and is an error
-  in `make check` and `make check-campaign` when it is of the tag `check`;
-  `bin/rune-test doctor` lists what a selection needs. A
-  test that fails now and then: `bin/rune-test run FILTER --until-fail
-  --under-load` to catch it, the tag `flaky` or a dated line of
-  `tests/runner/quarantine.txt` to live with it (`docs/testing.md`, *Flaky
-  tests*). `bin/rune` is the self-hosted compiler, so it is what
-  every test target uses by default; `make test RUNE=bin/rune-mlton` runs the
-  same suite with the MLton build and is the faster loop while iterating. For
+  (`docs/testing.md`, *Tiers, profiles and what changed*). A test whose tool
+  the machine lacks (a PTY backend, qemu, Windows, a host) is skipped with
+  how to install it, and is an error in `make check` and `make
+  check-campaign` when it is of the tag `check`; `bin/rune-test doctor`
+  lists what a selection needs. A test that fails now and then:
+  `bin/rune-test run FILTER --until-fail --under-load` catches it. Only the
+  hosts' tests are `flaky`, run once more when they fail; a flake of Rune's
+  own tests is load or a fault to find. A known failure not yet mended goes
+  into `tests/runner/quarantine.txt` with its end date and who looks, never
+  into a file of expectations as a `HOST-FLAKY` line (`docs/testing.md`,
+  *Flaky tests*). `bin/rune` is the self-hosted compiler, so it is what
+  every test uses by default. <!-- M6 --> For
   VM changes also run the suite with the
   sanitizer build, `make vm-asan && bin/rune-suite --vm bin/runevm-stack-asan`,
   and with a collection at (nearly) every allocation, `make test-stress`.
@@ -386,24 +381,21 @@ keep these invariants:
   holds four bits of the collector's beside the kind, zero in every build
   but the one that tests them, and the barrier marks the card of an old
   object's field that is given a pointer into the nursery, so that a store
-  around it loses an object at the next minor collection. `make test-heap`,
-  part of `make check`, holds both, on a VM whose collector sets the bits,
+  around it loses an object at the next minor collection. `make test-heap`
+  (the tag `test-heap`, in the level campaign, a part of it in the
+  milestone) holds both, on a VM whose collector sets the bits,
   and runs the language's tests with the heap checked before and after
   every collection of a small heap and nursery (`runevm --gc-verify`),
   which finds a store the barrier did not see; run it for a change to the
   heap, to the header or to an emitter that reads or writes an object.
-* The level campaign, which holds `make check`'s milestone, runs in GitHub
-  Actions on every pull request and every push to `master`
-  (`.github/workflows/check.yml`), on Ubuntu 24.04 with the packages of
-  `cloud/SETUP.md`: built once, with the hosts kept in the Actions cache,
-  and run in eight shards at `-j 2` (`bin/rune-test run --level campaign
-  --shard I/8`), each with the runner's history (`build/test-history.tsv`)
-  kept there too (docs/testing.md, CI). A pull request is not ready until
-  it passes there too.
-* The host build of the register VM also runs there on aarch64-linux
-  (`.github/workflows/aarch64.yml`, the `ubuntu-24.04-arm` runner): MLton
-  from `scripts/fetch-hosts.sh mlton`, then `make bin/runevm`. That is this
-  machine's VM. The qemu build of `bin/runevm-aarch64` is a different one.
+* The native build of the register VM also runs in GitHub Actions on
+  aarch64-linux (`.github/workflows/aarch64.yml`, the `ubuntu-24.04-arm`
+  runner): `make bin/runevm`, whose GMP configuration `bin/rune-build`
+  writes; `bin/rune-build` is built by the first of the Rune release,
+  Poly/ML and MLton that `scripts/boot-host.sh` finds, which there is the
+  release (the job installs MLton too, `scripts/fetch-hosts.sh mlton`) <!-- M6 -->.
+  That is this machine's VM. The qemu build of `bin/runevm-aarch64` is a
+  different one.
 * `make check` never compiles `runtime/sys/sys_win.c`, so a green `make check` says
   nothing about Windows. A change to the VM core, to `runtime/sys/sys.h` or to the
   system layers is done only once `make windows` builds all four VMs and
@@ -412,7 +404,9 @@ keep these invariants:
   minutes). It needs the mingw-w64 toolchains and a
   Windows to run the `.exe`s, which is what `make doctor` reports.
 * `make check` also builds the VM for one machine only, so it says nothing
-  about a machine of another width or another byte order. `make portability`
+  about a machine of another width or another byte order; the level
+  campaign holds the tests below, which CI runs for every pull request,
+  but not the milestone. `make portability`
   builds it for a 32-bit x86 and for a big-endian 64-bit PowerPC, and
   `make test-portability` runs `tests/lang`, `tests/runtime` and the Basis Library
   suite on both -- the PowerPC one under qemu -- checks that the counts of
@@ -462,10 +456,13 @@ keep these invariants:
   (docs/build.md, *A library's build file*). The mechanism's tests are in
   `tests/lib` (`make test-lib`), and a library's own tests, `tests/lib/NAME`, are suites on
   `lib/test/unit` (`Test`, `Expect`, `Main`; docs/lib/test/unit), whose
-  `PASS`/`FAIL` lines both targets read. After a change to such a library, run `make
-  test-lib-hosts`: its tests on MLton, SML/NJ 110.99.9, SML/NJ 2026.2, Poly/ML and MLKit, against their
-  own Basis. **Never work around a bug of a compiler other than Rune in such a
-  library** (the owner's rule, 2026-09-27): write it plainly, and mark the
+  `PASS`/`FAIL` lines both targets read. After a change to such a library,
+  `bin/rune-test run --level milestone --changed` runs its suites and those
+  of what uses it. Its tests on MLton, SML/NJ 110.99.9, SML/NJ 2026.2,
+  Poly/ML and MLKit, against their own Basis (`make test-lib-hosts`, the
+  tests `lib-hosts/*`), are a host suite, run each night and at a
+  campaign's close (`make check-hosts`) <!-- M6 -->. **Never work around a
+  bug of a compiler other than Rune in such a library** (the owner's rule, 2026-09-27): write it plainly, and mark the
   failure as `HOST-BUG` in `tests/lib/deviations.txt`, with a report in
   `docs/bugreport/HOST`.
   `lib/language/haskell` and rhc (`rhc.build`, `src/rhc`) are an exception
@@ -507,7 +504,8 @@ keep these invariants:
   Library's types on the engine lib/test/property (`docs/doc-comments.md`,
   *Laws*). Write
   a condition as Standard ML after "for" or "when", not in prose, or the law
-  is run without it. `make test-laws` is part of `make check`: every law
+  is run without it. `make test-laws` (the tag `test-laws`) is in the level
+  campaign, and half of it in the milestone: every law
   holds, or `tests/basis/law-skips.txt` lists it, which runedoc marks on its
   page (docs/plans/quickcheck.md, D12). A law that a change breaks is
   restated, or the implementation fixed, with the owner; a law is listed only
