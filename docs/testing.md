@@ -892,6 +892,17 @@ expectations after a night fails, as one was before. In CI the hosts'
 tests run in jobs of their own, whose failure fails none of Rune's
 (*CI*).
 
+The Basis matrix judges a host's run in two tests: `matrix/CONFIG/collect/TEST`
+runs the test and records what it printed, and `matrix/CONFIG/compare/TEST`
+judges the record (and the host's report reads every record). Run again,
+the compare would read the same record, so a host's collect whose record
+has a failure that no deviation explains runs the test once more itself
+and keeps the second record, with what the first did not explain in
+`TEST.again` beside it; the compare is then `FLAKY` when the second
+explains all, and fails as before when it does not (the testing-time
+roadmap's defect 47: SML/NJ 110.99.9 loses a real in a collection now and
+then).
+
 ## Expectations
 
 What a suite expects of its tests in some ways (a host's bug, a program

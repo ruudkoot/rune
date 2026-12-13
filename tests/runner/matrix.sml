@@ -16,6 +16,12 @@ struct
           else List.map basename (List.filter (fn path => not (List.exists (fn name => OS.Path.file path = name) ["harness.sml", "finish.sml"]))
                                     (glob (fromRoot "tests/basis", ".sml")))
     in List.filter (fn name => if env ("RUNE_MATRIX_ONE", "") <> "" then name = env ("RUNE_MATRIX_ONE", "") else String.isSubstring filter name) names end
+  (* the host of a configuration of a host, native:HOST and xc1:HOST, whose
+     tests are of the host's suite (and so flaky: docs/testing.md, Flaky
+     tests) *)
+  fun hostOf spec = case String.fields (fn c => c = #":") spec of
+        [kind, name] => if kind = "native" orelse kind = "xc1" then SOME name else NONE
+      | _ => NONE
   fun output () =
     case OS.Process.getEnv "RUNE_MATRIX_OUT" of SOME path => fromRoot path | NONE =>
       case OS.Process.getEnv "RUNE_MATRIX_RUN" of SOME path => fromRoot path ^ "/matrix" | NONE => fromRoot "tests/out/matrix"
@@ -34,11 +40,31 @@ struct
         val dir = directory config
         val () = MatrixPrepare.prepare config dir
     in MatrixPrepare.atomic (file, MatrixModel.row config); say ("PREPARED " ^ #id config ^ "\n") end
+  (* A host's collect whose record has a failure that no deviation
+     explains runs the test once more, at once, and keeps the second record,
+     with what the first did not explain in TEST.again: a host that loses a
+     result now and then (SML/NJ 110.99.9 a real in a collection,
+     docs/bugreport/smlnj/GC/real-corrupted-on-64-bit) runs again, which the
+     runner's retry of a flaky test does not do, as it runs again the
+     compare that failed and not the collect (the testing-time roadmap's
+     defect 47); the compare and the report then read the second record.
+     The compare says FLAKY when the second run explains all. *)
+  fun again c test = directory c ^ "/" ^ test ^ ".again"
   fun collect spec test () =
     let val c = config spec
         val dir = directory c
-    in (if env ("RUNE_MATRIX_PERF", "0") = "1" then MatrixPerf.collect c dir test else MatrixSuite.collect c dir test);
-       say ("COLLECTED " ^ #id c ^ " " ^ test ^ "\n") end
+        val perf = env ("RUNE_MATRIX_PERF", "0") = "1"
+        fun once () = if perf then MatrixPerf.collect c dir test else MatrixSuite.collect c dir test
+        val () = MatrixLoad.remove (again c test)
+        val () = once ()
+        val unexplained = if perf orelse not (isSome (hostOf spec)) then [] else
+              MatrixSuite.compare (Expectations.read (fromRoot "tests/basis/deviations.txt")) (#id c) test (dir ^ "/" ^ test ^ ".result")
+        val () = if null unexplained then () else
+              (MatrixPrepare.atomic (again c test, String.concat (List.map (fn line => line ^ "\n") unexplained));
+               say ("COLLECTING AGAIN " ^ #id c ^ " " ^ test ^ ", whose first run did not explain:\n"
+                    ^ String.concat (List.map (fn line => "  " ^ line ^ "\n") unexplained));
+               once ())
+    in say ("COLLECTED " ^ #id c ^ " " ^ test ^ "\n") end
   fun compare spec test () =
     let val c = config spec
         val file = directory c ^ "/" ^ test ^ ".result"
@@ -48,7 +74,11 @@ struct
         val results = lines (read file)
         val () = if null unexplained andalso not (null results) andalso
                        List.all (fn line => String.isPrefix "ABSENT " line orelse String.isPrefix "NA " line) results
-                 then say ("UNAVAILABLE " ^ String.concatWith ", " results ^ "\n") else ()
+                 then say ("UNAVAILABLE " ^ String.concatWith ", " results ^ "\n")
+                 else if null unexplained andalso exists (again c test) then
+                   say ("FLAKY collected again, which explained what the first run did not: "
+                        ^ String.concatWith "; " (lines (read (again c test))) ^ "\n")
+                 else ()
     in () end
   fun stale spec () =
     let val c = config spec
@@ -165,8 +195,11 @@ struct
     args = ["sh", "-c", "exec \"$RUNE_TEST_ROOT\"/bin/rune-matrix " ^ String.concatWith " " (List.map quote args)],
     env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds seconds, cap = 0, cpus = 1,
     memory = memory, pools = pools, exclusive = env ("RUNE_MATRIX_PERF", "0") = "1", after = after, judge = judge} : Run.command Test.tree)
+  (* a compare's verdict: a failure; SKIP, when the host has none of what
+     the test asks for; FLAKY, when its collect ran it again (collect) *)
   fun unavailable (result, files) = case failLines (result, files) of SOME why => SOME why | NONE =>
-       if String.isPrefix "UNAVAILABLE " (read (#stdout files)) then SOME ("SKIP", firstNonEmpty (#stdout files)) else NONE
+       if String.isPrefix "UNAVAILABLE " (read (#stdout files)) then SOME ("SKIP", firstNonEmpty (#stdout files))
+       else if String.isPrefix "FLAKY " (read (#stdout files)) then SOME ("FLAKY", firstNonEmpty (#stdout files)) else NONE
   fun tree () =
     let val specs = selectedSpecs ()
         val () = need (List.all MatrixModel.validSpec specs, "invalid matrix configuration")
@@ -177,9 +210,8 @@ struct
         val custom = isSome (OS.Process.getEnv "RUNE_MATRIX_CONFIGS")
         val () = need (not (null tests), "matrix selection has no matching programs")
         val memory = Int.max (500, integer "RUNE_MATRIX_MEMORY" "4194304" div 1024)
-        fun host spec = case String.fields (fn c => c = #":") spec of [kind, name] => if kind = "native" orelse kind = "xc1" then SOME name else NONE | _ => NONE
-        fun required spec = case host spec of NONE => [] | SOME name => ["host:" ^ name]
-        fun pool spec = if host spec = SOME "mlkit" then ["matrix"] else []
+        fun required spec = case hostOf spec of NONE => [] | SOME name => ["host:" ^ name]
+        fun pool spec = if hostOf spec = SOME "mlkit" then ["matrix"] else []
         fun group spec =
           let val name = MatrixSuite.path spec
               val after = ["matrix/" ^ name ^ "/prepare"]
