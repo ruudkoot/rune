@@ -68,7 +68,7 @@ milestone is merged there from its own branch.
 | M5. The hosts' outputs cached | D3, D6 | not started (after M6) |
 | M6. The hosts out of the default | D6 | not started (after M8) |
 | M7. Slow tests | D10, D4 | done, `e5b2343809`; `quick` within its budget in progress |
-| M8. Make to the runner | D9 | written; being merged |
+| M8. Make to the runner | D9 | done, `b508105f59`; the run in a tree built by `make` alone to come |
 | M9. CI | D7, D8, D5 | in progress (the runner's side) |
 | M10. Docs, instructions and memory | D12 | not started |
 | M11. The coverage guard | D11 | in progress |
@@ -162,6 +162,21 @@ It also fixes three hazards that the implementation hit:
     bytecode rebuilds anyway; defect 21 is halved, not gone.
   - **The LSP oracle's make steps** (walk, focus, store) are M7's parts.
   - **M8 does not address defect 7** (`oracle-corpora` asks 16,000 MB); it stays open.
+  - **What `check-tools` built and no test needed** is now a test each, `built/NAME`, so that `make check` still builds
+    it: `bin/rune-build.rbc`, `bin/rune-lsp-contexts.rbc`, `bin/runevm-jit`, `bin/runevm-opt`, `build/bench-counts.rbc`.
+  - **`isa/mlton` is nightly only,** a host's test; `isa/rune` keeps fault G08 in the milestone level.
+  - **Defect 33 is not small:** every edit of the Makefile rebuilds `bin/rune-build`, which rewrites the GMP
+    configuration and makes every VM stale (`Makefile:228`, `:253`, `tools/builder/gmp-config.sml:68`). An order-only
+    prerequisite loses the recipe's changes, and writing only on change reruns the configure probe at every `make`;
+    a stamp needs the builder and the Makefile both. Left open.
+  - **The levels after M8** [estimate, `bin/rune-test levels`]:
+
+    | Level | Tests | CPU-s |
+    |---|---|---|
+    | quick | 2,661 | 7,684 |
+    | milestone | 12,646 | 11,261 of 11,500 |
+    | campaign | 49,500 | 70,247 |
+    | nightly | 62,648 | 91,583 |
 - **M4 came before M8.** `make check` is the milestone level and still builds `check-tools` first, until M8 and M6 take
   the host builds out.
   - **The base threshold is 4 s, not 10 s.** PR #101 put the 10-second base over the budget.
@@ -2533,8 +2548,9 @@ changes its own docs.
 * **Starts from:** E5's `list-needs.patch`; the runner's capability probes (`tests/runner/main.sml:108-142`).
 * **Rests on:** D9.
 * **Done when:**
-  - in a tree built by `make` alone, `bin/rune-test run 'lang/register-gcbits/basis.array_ops'` builds its VM and
-    passes; with `--no-build`, it is an ERROR that prints `make bin/runevm-gcbits`;
+  - in a tree built by `make` and `make bin/rune-test` (amended: `all` does not build the runner), `bin/rune-test run
+    'lang/register-gcbits/basis.array_ops'` builds its VM and passes; with `--no-build`, it is an ERROR that prints
+    `make bin/runevm-gcbits`;
   - a filtered run builds only what its tests need (a test of the runner over `--dry-run`);
   - a commit that changes nothing in `runtime/` but the version recompiles two objects.
 * **Touches:** `lib/test/unit/test.sml` (`Test.requires` is at `:24`), `lib/test/runner/run.sml`, `tests/runner/*.sml`,
@@ -2773,7 +2789,7 @@ drafts' `results/`. "Fixed in" names the milestone that fixes it; "not planned" 
 | 30 | `bin/rune-test levels --write` with no run reads the last run that ended, however small, and drops the lines it lacks: 1,586 of them for a run of 6 tests | `lib/test/runner/levels.sml` | implementing (M0b) | M4 follow-up |
 | 31 | `Posix.ProcEnv.environ` truncates the environment at 8 KiB: a large `MAKEFLAGS` made `bin/rune-build` lose `PATH` | `runtime/sys/sys_posix.c:863`, `runtime/sys/sys_win.c:2638` | implementing (M8) | not planned (the runtime's fix) |
 | 32 | The Makefile has no `.DELETE_ON_ERROR`: `bin/runevm` stays made after its `record-vm-build` step fails | `Makefile` | implementing (M8) | not planned |
-| 33 | `$(GMP_DIR)/config.mk` depends on `bin/rune-build`, so every rebuild of `rune-build` makes every VM stale | `Makefile:253` | implementing (M8) | M8 if small |
+| 33 | `$(GMP_DIR)/config.mk` depends on `bin/rune-build`, so every rebuild of `rune-build` makes every VM stale | `Makefile:253`, `tools/builder/gmp-config.sml:68` | implementing (M8) | not planned (no small fix) |
 | 34 | `lib/opentype/diff_oracles` depends on the fonts installed on the machine | `tests/lib/opentype/diff_oracles.sml` | implementing (M0b) | M6 |
 | 35 | `pl/ext`'s compiles and runs time out at 30 s on a loaded machine | `tests/pl/ext/ext_chr.sml:64`, `tests/pl/ext/ext_quintus_swi7.sml:79` | implementing (M0b) | not planned |
 | 36 | `scenarios/install/rbc` leaves a read-only cache that `git worktree remove` cannot delete | `tests/runner/scenariojobs.sml` | implementing (M8) | not planned |
