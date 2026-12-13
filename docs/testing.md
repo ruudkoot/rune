@@ -282,7 +282,7 @@ holding the one before (the testing-time roadmap's D1, D4 and D5):
 |---|---|---|---|
 | `quick` | while editing (`make quick`) | the tag `quick` (*Tiers, profiles and what changed*, below) | a smoke test |
 | `milestone` | after each milestone's commit (`make check`) | the base, the tests that caught a fault, and differential checks as the budget leaves (below) | 11,500 s of CPU, 15 minutes with this machine to itself |
-| `campaign` | at a campaign's close and for a pull request (`make check-campaign`) | every test of the tags `check` and `nightly` but the hosts' and `measure` | about 116,000 s of CPU, 2.7 h here |
+| `campaign` | at a campaign's close and for a pull request (`make check-campaign`) | every test of the tags `check` and `nightly` but the hosts' and `measure` | about 115,000 s of CPU, 2.7 h here |
 | `nightly` | every night | every test of the tags `check` and `nightly`, the hosts' among them | about an hour a job, in jobs at once in CI (*CI*) |
 
 `bin/rune-test run --level L` runs the level `L`; `--tier` and `--profile`
@@ -489,6 +489,11 @@ and `lib/sqlite/@bomb-bound`. The documentation's examples of `svg`, `pdf`,
 (`lib/LIB/@examples/KofN`, `examplesParts`). The others of 30 s or more,
 whole programs compiled with the library and those it uses, stay whole in
 the tag `check`. Of rscheme's suites, *rscheme's tests* below says which.
+A test of the level campaign keeps within its own limit here as well: the
+random edits at length on the small projects, one test until 2026-12-13
+whose 2,750 s of CPU here a driver's 1,800 s did not hold, are a part for
+each project and two for `virtual`'s, the costliest
+(`cache-random/projects/*`, *The checks of the cache*).
 
 `runner/check-requirements` guards the portable tier against native Windows
 requirements, retains the Windows installer's platform selections, and
@@ -3157,8 +3162,10 @@ of the build-system roadmap, since a basis written again is the same bytes.
 They are 99 tests of `make test-incremental`: 500 s of CPU, of which the
 flags oracle's 66 are 167 s (2026-11-03). `make test-cache-random`
 is the random edits at length, 150 steps of each small project with every warm
-build verified and 12 of the compiler's own sources, in the nightly tier; a
-change to a key runs it. `RUNE_CACHE_SEED=N` draws other edits.
+build verified, a test each with its own cache (`cache-random/projects/NAME`;
+`virtual`'s, whose steps cost three times the others', two of 75 steps, from
+the seed and the next), and 12 of the compiler's own sources, in the nightly
+tier; a change to a key runs it. `RUNE_CACHE_SEED=N` draws other edits.
 
 A unit compiled under the mask, `RUNE_VERIFY_UNIT=NAME` with `RUNE_VERIFY_MASK`
 set (NAME its file or its logical name), sees only what its entry's usages

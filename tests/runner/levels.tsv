@@ -17,8 +17,9 @@
 # native/* and lang/native* on Rune's runeopt, runner/matrix-cache-faults on Rune's compiler, isa/rune and
 # isa/mlton, the Rune and the host parts of the tests it split (pl/repl/transcript, scm/unit/expand and
 # library_r6rs, scm/r6rs/num_bv_uni and their *_differential), and lib/svg/diff_oracles (3,547 tests; the
-# hosts hidden for the first, every host for the second). The runner's own small tests no run measured
-# (runner/levels, runner/shards, expectations/lib-quick) are in the base.
+# hosts hidden for the first, every host for the second); and, scaled so too, a run of 2026-12-13 of the
+# parts of cache-random/projects, one test before (-j 4, the machine shared). The runner's own small tests no
+# run measured (runner/levels, runner/shards, expectations/lib-quick) are in the base.
 budget	11500.0
 threshold	4.0
 # suite NAME, its tests in the base and their CPU, its tests of the level nightly with no line of their own and
@@ -1586,7 +1587,11 @@ slow	thunks/share	6.5
 slow	thunks/tailchain	6.9
 # cpu PATH CPU: a test of the level nightly of 10 s or more that no other line names: its CPU
 cpu	cache-random/compiler	382.9
-cpu	cache-random/projects	2754.5
+cpu	cache-random/projects/fixity	330.3
+cpu	cache-random/projects/functors	342.9
+cpu	cache-random/projects/project	306.3
+cpu	cache-random/projects/virtual/1of2	574.2
+cpu	cache-random/projects/virtual/2of2	549.2
 cpu	compile/mlkit/ty.exhaustive_constructors-1000	14.6
 cpu	cross/@opt	54.7
 cpu	cross/basis-all	28.8
