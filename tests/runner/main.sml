@@ -176,14 +176,16 @@ struct
        target ("test-lsp-oracle-store", 3600, {cpus = 1, memory = 2000, pools = [], after = [], tags = ["nightly", "campaign-only"],
                                               components = ["lsp"]}),
        (* the scale target (D28): what the load cannot move in make check,
-          its times in the tag measure *)
+          its times in the tag measure; it and the oracle's nightly run each
+          remake the one store build/lsp/scale/store, so they share the pool
+          lsp-scale and never run at once (the times run alone) *)
        Test.needs (scaleFixtures @ ["bin/rune", "bin/rune-lsp-plan-bench.rbc", "bin/rune-lsp-oracle.rbc"])
-         (step ("test-lsp-scale", {cpus = 1, memory = 4000, pools = [], after = []}, [], ["lsp"])),
+         (step ("test-lsp-scale", {cpus = 1, memory = 4000, pools = ["lsp-scale"], after = []}, [], ["lsp"])),
        Test.needs (scaleFixtures @ ["bin/rune", "bin/runelsp", "bin/runelsp.rbc", "bin/rune-lsp-replay.rbc", "bin/rune-lsp-plan-bench.rbc",
                                     "bin/rune-lsp-oracle.rbc"])
          (timing ("test-lsp-scale-times", 3600, 4000, ["lsp"])),
        Test.needs ["build/lsp/scale/f100k/fixture.json", "bin/rune", "bin/rune-lsp-oracle.rbc"]
-         (target ("test-lsp-scale-oracle", 7200, {cpus = 1, memory = 6000, pools = [], after = [], tags = ["nightly"],
+         (target ("test-lsp-scale-oracle", 7200, {cpus = 1, memory = 6000, pools = ["lsp-scale"], after = [], tags = ["nightly"],
                                                   components = ["lsp"]})),
        (Test.requires ["oracle-corpora"] o Test.needs ["bin/rune", "bin/runevm", "bin/rune-lsp-oracle.rbc"])
          (target ("test-lsp-oracle-corpora", 21600, {cpus = 1, memory = 16000, pools = [], after = [], tags = ["nightly"],
