@@ -13,6 +13,11 @@
 #                   runevm), the bin/rune-boot wrapper that runs it on runevm,
 #                   and bin/rune -> it; bin/rune.stack.rbc is the stack bytecode of the same
 #   make test       run the test suite with bin/rune
+#   make quick      the level quick of the tests: a smoke test of under a
+#                   minute, while editing (docs/testing.md, Levels)
+#   make check-campaign  the level campaign: what a campaign's close and a
+#                   pull request run, every test of the tags check and
+#                   nightly but the hosts' and measure
 #   make install    install rune, runevm, runevm-stack, runedoc, runeopt and the basis library under PREFIX
 #                   (/usr/local as root, ~/.local otherwise); as root nothing
 #                   is built, so run `make` as yourself first
@@ -48,9 +53,9 @@
 #   make perf       the wall-clock times of tests/perf in the configurations of
 #                   the matrix
 #   make test-native  the suites with every program translated to native code
-#                   by runeopt (docs/native.md); part of make check
+#                   by runeopt (docs/native.md); in the level campaign
 #   make test-register   the suites through runtime/register's first loop and the register
-#                   bytecode (docs/bytecode.md); part of make check
+#                   bytecode (docs/bytecode.md); in the level campaign
 #
 # bin/rune is the compiler Rune ships: itself, on the VM. Stage 0
 # (build/bootstrap/rune.rbc) is compiled by the first of the Rune release,
