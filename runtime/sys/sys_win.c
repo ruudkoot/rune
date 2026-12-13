@@ -4345,7 +4345,10 @@ int sys_shm_load32(int token, int64_t offset, uint32_t *out) {
         last = EINVAL;
         return -1;
     }
-    *out = (uint32_t)InterlockedCompareExchange((volatile LONG *)(void *)(r->base + offset), 0, 0);
+    /* A plain acquire load, as POSIX's: InterlockedCompareExchange (p, 0, 0)
+       is a locked write, which a read-only view (FILE_MAP_READ) refuses
+       with an access violation. */
+    *out = __atomic_load_n((const uint32_t *)(const void *)(r->base + offset), __ATOMIC_ACQUIRE);
     return 0;
 }
 
