@@ -382,12 +382,14 @@ keep these invariants:
   every collection of a small heap and nursery (`runevm --gc-verify`),
   which finds a store the barrier did not see; run it for a change to the
   heap, to the header or to an emitter that reads or writes an object.
-* `make check`, the level milestone, also runs in GitHub Actions on every
-  pull request and every
-  push to `master` (`.github/workflows/check.yml`), on Ubuntu 24.04 with the
-  packages of `cloud/SETUP.md`, at `-j 2` (`make check JOBS=2`), with the
-  hosts and the runner's history (`build/test-history.tsv`) kept in the
-  Actions cache. A pull request is not ready until it passes there too.
+* The level campaign, which holds `make check`'s milestone, runs in GitHub
+  Actions on every pull request and every push to `master`
+  (`.github/workflows/check.yml`), on Ubuntu 24.04 with the packages of
+  `cloud/SETUP.md`: built once, with the hosts kept in the Actions cache,
+  and run in eight shards at `-j 2` (`bin/rune-test run --level campaign
+  --shard I/8`), each with the runner's history (`build/test-history.tsv`)
+  kept there too (docs/testing.md, CI). A pull request is not ready until
+  it passes there too.
 * The host build of the register VM also runs there on aarch64-linux
   (`.github/workflows/aarch64.yml`, the `ubuntu-24.04-arm` runner): MLton
   from `scripts/fetch-hosts.sh mlton`, then `make bin/runevm`. That is this

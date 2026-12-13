@@ -1,12 +1,19 @@
-# make check (AGENTS.md) on every pull request and every push to master, on
-# a machine set up as cloud/SETUP.md describes: the packages make doctor
-# asks for, and the host SML systems of make hosts, kept in the Actions
-# cache between runs (a fresh build of the hosts takes a few minutes, and
-# SML/NJ 2026.2 longer because it compiles LLVM; the cache key follows
-# scripts/fetch-hosts.sh, so a change of host renews it). The tests run at
-# -j 2, set here so that runs compare (the runner would take the processors
-# less the load it finds at its start), with the runner's history kept
-# between runs, and every run's events and summary are kept for 14 days.
+# The level campaign less the hosts (docs/testing.md, Levels and CI) on
+# every pull request and every push to master, built once and run in eight
+# jobs at once (the testing-time roadmap's D8 and M9): the job build makes
+# what the tests need, on a machine set up as cloud/SETUP.md describes (the
+# packages make doctor asks for, and the host SML systems of make hosts,
+# kept in the Actions cache between runs: the key follows
+# scripts/fetch-hosts.sh, so a change of host renews it), and hands its
+# tree to the jobs test as one tar, which keeps the files' modes and times
+# (an artefact keeps neither). Each job test runs one shard of the level
+# (bin/rune-test run --shard I/8: each test with what it waits for, the
+# shards balanced by the CPU tests/runner/levels.tsv predicts) at -j 2, set
+# here so that runs compare (the runner would take the processors less the
+# load it finds at its start), with its own history kept between runs, and
+# keeps its events and summary for 14 days. The job check, the one a pull
+# request waits for, puts the shards' summaries together and fails if a
+# shard failed. The hosts' tests run at night (nightly.yml).
 name: check
 
 on:
@@ -22,23 +29,30 @@ concurrency:
   group: check-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  GMP: "yes"
+  GMP_PREFIX: build/deps/gmp/native
+  FFI: "yes"
+
 jobs:
-  check:
+  build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
-    env:
-      GMP: "yes"
-      GMP_PREFIX: build/deps/gmp/native
-      FFI: "yes"
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+
+      # Every file of the checkout older than what the build makes, at one
+      # time that each job sets alike, so that make, in a job test that
+      # unpacks the build over a checkout of its own, finds it up to date.
+      - name: The sources' times
+        run: find . -path ./.git -prune -o -exec touch -h -d @946684800 {} +
 
       - name: Packages
         run: |
           sudo apt-get update -q
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
             libgmp-dev libffi-dev pkg-config clang gcc-multilib cmake g++ python3 gdb lldb dwarfdump valgrind \
-            python3-jupyter-client python3-zmq
+            python3-jupyter-client python3-zmq zstd
           python3 -c 'import jupyter_client, zmq'
 
       - name: Host SML systems (cache)
@@ -59,54 +73,148 @@ jobs:
       - name: make doctor
         run: make doctor
 
-      # The tools of make check built first, on every processor: JOBS=2 below
-      # is make's -j as well as the runner's.
+      # The tools the tests need, on every processor (make check-tools:
+      # until the testing-time roadmap's M8, the hosts' builds among them).
       - name: make check-tools
         run: make check-tools
 
+      # What the build made or changed, which git does not hold: bin/,
+      # build/, the caches (.rune, lib/cache, ...), the generated sources;
+      # not the runs (tests/out) nor GMP's build tree (its install,
+      # build/deps/gmp, travels).
+      - name: Pack the build
+        run: |
+          { git ls-files -z --others; git ls-files -z --modified; } \
+            | grep -z -v -e '^tests/out/' -e '^build/deps/gmp-build/' \
+            | tar --null --ignore-failed-read -T - -c -f - | zstd -T0 -3 -q -o "$RUNNER_TEMP/build.tar.zst"
+          ls -l "$RUNNER_TEMP/build.tar.zst"
+
+      - name: Keep the build
+        uses: actions/upload-artifact@v4
+        with:
+          name: check-build
+          path: ${{ runner.temp }}/build.tar.zst
+          compression-level: 0
+          retention-days: 1
+
+  test:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The sources' times
+        run: find . -path ./.git -prune -o -exec touch -h -d @946684800 {} +
+
+      - name: Packages
+        run: |
+          sudo apt-get update -q
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
+            libgmp-dev libffi-dev pkg-config clang gcc-multilib cmake g++ python3 gdb lldb dwarfdump valgrind \
+            python3-jupyter-client python3-zmq zstd
+          python3 -c 'import jupyter_client, zmq'
+
+      - name: The build (download)
+        uses: actions/download-artifact@v4
+        with:
+          name: check-build
+          path: ${{ runner.temp }}
+
+      - name: The build (unpack)
+        run: |
+          zstd -d -q -c "$RUNNER_TEMP/build.tar.zst" | tar -x -f -
+          rm -f "$RUNNER_TEMP/build.tar.zst"
+
+      # The compiler that builds stage 0 is chosen anew by every make that
+      # reaches bin/rune (scripts/boot-host.sh), which fetches the Rune
+      # release the job build chose when it is not installed: fetched once
+      # here, before the tests' makes, so that none rebuilds the compiler
+      # and no two fetch it at once.
+      - name: The boot host
+        run: make build/bootstrap/boot.host && cat build/bootstrap/boot.host
+
       # The runner's history, each test's last walls, which orders its jobs,
       # the longest first (docs/testing.md, Running the tests): kept between
-      # runs of this job on this branch (a branch's first run takes the latest
-      # of any it may read, master's), and saved even when a test fails (not
-      # when the run is cancelled). A cache entry is written once, so each run
-      # saves one of its own.
+      # runs of this shard on this branch (a branch's first run takes the
+      # latest of any it may read, master's), and saved even when a test
+      # fails (not when the run is cancelled). A cache entry is written once,
+      # so each run saves one of its own.
       - name: Test history (restore)
         uses: actions/cache/restore@v4
         with:
           path: build/test-history.tsv
-          key: test-history-${{ github.workflow }}-${{ github.job }}-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: test-history-${{ github.workflow }}-${{ github.job }}-${{ matrix.shard }}-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            test-history-${{ github.workflow }}-${{ github.job }}-${{ github.head_ref || github.ref_name }}-
-            test-history-${{ github.workflow }}-${{ github.job }}-
+            test-history-${{ github.workflow }}-${{ github.job }}-${{ matrix.shard }}-${{ github.head_ref || github.ref_name }}-
+            test-history-${{ github.workflow }}-${{ github.job }}-${{ matrix.shard }}-
 
       # The runner starts jobs with SIGPIPE ignored, which every process
       # inherits and a shell cannot undo, so Posix.Signal.pipe/ends-shell
       # (a shell that sends itself SIGPIPE) would exit instead of dying:
-      # the tests run with it back at its default action. JOBS gives the
-      # runner its -j (Makefile, RUNE_TEST).
-      - name: make check
-        run: env --default-signal=PIPE make check JOBS=2
+      # the tests run with it back at its default action. NATIVE_HOST and
+      # MAKE are what make check-campaign gives the runner (Makefile,
+      # RUNE_TEST).
+      - name: bin/rune-test run --level campaign --shard ${{ matrix.shard }}/8
+        run: |
+          env --default-signal=PIPE NATIVE_HOST=yes MAKE=make \
+            bin/rune-test run -j 2 --level campaign --shard ${{ matrix.shard }}/8
 
       - name: Test history (save)
         if: ${{ !cancelled() && hashFiles('build/test-history.tsv') != '' }}
         uses: actions/cache/save@v4
         with:
           path: build/test-history.tsv
-          key: test-history-${{ github.workflow }}-${{ github.job }}-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: test-history-${{ github.workflow }}-${{ github.job }}-${{ matrix.shard }}-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       # Every run's events and summary, failed or not, so that a pull
       # request's slow tests can be seen after it (docs/testing.md, Running
-      # the tests).
+      # the tests), and the job check reads the summaries.
       - name: Keep the runner's events
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: check-events
+          name: check-events-${{ matrix.shard }}
           path: |
             tests/out/r/*/summary.md
             tests/out/r/*/events.jsonl
           if-no-files-found: ignore
           retention-days: 14
+
+      - name: Keep the reports of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: check-reports-${{ matrix.shard }}
+          path: |
+            tests/out/r/*/summary.md
+            tests/out/r/*/junit.xml
+            tests/out/r/*/events.jsonl
+            tests/out/r/*/failed
+            tests/out/matrix/report*.md
+            tests/out/*.stdout
+            tests/out/*.stderr
+            tests/out/*.expected
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The build without the FFI, apart from the shards: it builds a tree of
+  # its own.
+  ffi-disabled:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Packages
+        run: |
+          sudo apt-get update -q
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
+            libgmp-dev libffi-dev pkg-config clang gcc-multilib cmake g++ python3
 
       - name: Optional FFI-disabled build and generator
         run: |
@@ -120,22 +228,53 @@ jobs:
           bin/runeffi check --config tests/ffi/generator/scalars.ffi \
             --target ffi/targets/linux-x86_64.json --out build/ffi-disabled-generated
 
-      - name: Keep the reports of a failed run
-        if: failure()
-        uses: actions/upload-artifact@v4
+  # What a pull request waits for: the shards' summaries on this page, and
+  # a failure if the build, a shard or the build without the FFI failed (a
+  # cancelled run is no pass). A canary runs in every shard, and is counted
+  # in each.
+  check:
+    if: always()
+    needs: [build, test, ffi-disabled]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: The shards' events (download)
+        continue-on-error: true
+        uses: actions/download-artifact@v4
         with:
-          name: check-reports
-          path: |
-            tests/out/r/*/summary.md
-            tests/out/r/*/junit.xml
-            tests/out/r/*/events.jsonl
-            tests/out/r/*/failed
-            tests/out/matrix/report*.md
-            tests/out/*.stdout
-            tests/out/*.stderr
-            tests/out/*.expected
-            build/deps/gmp-build/*/commands.json
-            build/deps/gmp-build/*/*.log
-            build/deps/gmp-build/*/*.status
-          if-no-files-found: ignore
-          retention-days: 7
+          pattern: check-events-*
+          path: shards
+
+      # The table of the shards, then each one's summary; a shard with no
+      # summary did not finish.
+      - name: The shards' summaries
+        run: |
+          rows=
+          for i in 1 2 3 4 5 6 7 8; do
+            f=$(find "shards/check-events-$i" -name summary.md 2>/dev/null | sort | tail -n 1) || true
+            row=
+            [ -n "$f" ] && row=$(sed -n 's/^RESULT: \([^ ]*\) [0-9]* of \([0-9]*\) tests (\([^)]*\)), \([0-9.]*\) s wall, \([0-9.]*\) s CPU.*/\1|\2|\3|\4|\5/p' "$f" | head -n 1)
+            rows="$rows$i|$row
+          "
+          done
+          {
+            printf '# The level campaign in 8 shards\n\n| Shard | Result | Tests | Verdicts | Wall s | CPU s |\n|---|---|---|---|---|---|\n'
+            printf '%s' "$rows" | awk -F'|' '
+              NF < 6 { printf "| %s | no summary: the shard did not finish | | | | |\n", $1; bad = 1; next }
+              { printf "| %s | %s | %s | %s | %s | %s |\n", $1, $2, $3, $4, $5, $6
+                if ($2 != "PASS") bad = 1
+                tests += $3; cpu += $6; if ($5 + 0 > wall) wall = $5 + 0 }
+              END { printf "| all | %s | %d | | %.1f (the longest) | %.1f |\n", bad ? "FAIL" : "PASS", tests, wall, cpu }'
+            for i in 1 2 3 4 5 6 7 8; do
+              f=$(find "shards/check-events-$i" -name summary.md 2>/dev/null | sort | tail -n 1) || true
+              printf '\n## Shard %s of 8\n\n' "$i"
+              if [ -n "$f" ]; then sed '1,2d' "$f"; else echo "No summary: the shard did not finish."; fi
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Every job passed
+        run: |
+          echo "build ${{ needs.build.result }}, test ${{ needs.test.result }}, ffi-disabled ${{ needs.ffi-disabled.result }}"
+          test "${{ needs.build.result }}" = success
+          test "${{ needs.test.result }}" = success
+          test "${{ needs.ffi-disabled.result }}" = success
