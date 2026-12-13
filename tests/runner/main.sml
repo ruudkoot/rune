@@ -326,6 +326,7 @@ val () =
       case HsCorpusRun.command args of SOME action => action () | NONE =>
       case HsChecks.command args of SOME action => action () | NONE =>
       case CompilerMutants.command args of SOME action => action () | NONE =>
+      case Guard.command args of SOME action => action () | NONE =>
       case HsSyntax.command args of SOME action => action () | NONE =>
       case HsNames.command args of SOME action => action () | NONE =>
       case HsLibrary.command args of SOME action => action () | NONE =>

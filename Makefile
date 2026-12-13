@@ -303,7 +303,7 @@ RUNE_HEAP ?= 67108864
 # bin/rune-repl (docs/repl.md), with ARGS
 RUNE_I = [ "$$1" = -i ] && shift && exec "$$d/rune-repl" "$$@"\n
 
-.PHONY: check-docs-generated test-mutants test-compiler-mutants test-cache-mutants test-rhc-mutants test-cache-random isa check-isa codecs check-codecs test-ir check-levels check-units test-incremental test-layers test-deps test-dynamic test-build test-install test-dist check-reproducible test-serve basis-cache repl test-repl test-terminal test-diagnostics test-repl-protocol kernel test-kernel dap test-dap test-register test-register-jit test-register-asan vm-census test-census test-gc heapsim check-heapsim check-gcsim check-layouts gcbench check-gcbench templates check-templates mlkit windows test-windows portability test-portability docs test-doc test-lib test-lib-hosts test-laws runeopt runeopt-host-builds test-opt test-native test-native-stress test-native-asan all mlton smlnj-legacy smlnj32 smlnj-dev polyml host-builds runedoc vm vm-asan gen test test-all check-cross check-positions check-docs boot bootstrap check check-tools quick check-units-steps test-steps test-heap-steps test-native-steps test-register-jit-steps clean doctor envcheck test-basis perf-check test-stress hosts matrix-quick matrix perf install uninstall dist test-int64 test-laws-hosts
+.PHONY: check-docs-generated test-mutants test-compiler-mutants guard guard-vms guard-weekly test-cache-mutants test-rhc-mutants test-cache-random isa check-isa codecs check-codecs test-ir check-levels check-units test-incremental test-layers test-deps test-dynamic test-build test-install test-dist check-reproducible test-serve basis-cache repl test-repl test-terminal test-diagnostics test-repl-protocol kernel test-kernel dap test-dap test-register test-register-jit test-register-asan vm-census test-census test-gc heapsim check-heapsim check-gcsim check-layouts gcbench check-gcbench templates check-templates mlkit windows test-windows portability test-portability docs test-doc test-lib test-lib-hosts test-laws runeopt runeopt-host-builds test-opt test-native test-native-stress test-native-asan all mlton smlnj-legacy smlnj32 smlnj-dev polyml host-builds runedoc vm vm-asan gen test test-all check-cross check-positions check-docs boot bootstrap check check-tools quick check-units-steps test-steps test-heap-steps test-native-steps test-register-jit-steps clean doctor envcheck test-basis perf-check test-stress hosts matrix-quick matrix perf install uninstall dist test-int64 test-laws-hosts
 
 all: vm boot runedoc runeopt runeffi basis-cache
 
@@ -2453,7 +2453,7 @@ RUNNER_SRCS := tests/runner/canary.sml tests/runner/langchecks.sml tests/runner/
                tests/runner/scenarios.sml tests/runner/installchecks.sml tests/runner/binaryfixtures.sml tests/runner/archivecheck.sml tests/runner/distchecks.sml tests/runner/vscodechecks.sml tests/runner/scenariojobs.sml \
                tests/runner/cacheplant.sml tests/runner/incrementalfixtures.sml tests/runner/incremental.sml tests/runner/cachefacts.sml tests/runner/cacheflags.sml tests/runner/cachechecks.sml tests/runner/warmchecks.sml tests/runner/storechecks.sml tests/runner/incrementalextra.sml tests/runner/intinfjobs.sml tests/runner/measurementjobs.sml tests/runner/gmpjobs.sml \
                tests/runner/exampleprojects.sml tests/runner/oracles.sml tests/runner/thunks.sml tests/runner/tools.sml tests/runner/hscore.sml tests/runner/terminaljobs.sml tests/runner/protocols.sml tests/runner/vmchecks.sml tests/runner/vmoracles.sml tests/runner/windowschecks.sml tests/runner/platformfaults.sml tests/runner/windowsjobs.sml tests/runner/portability.sml \
-               tests/runner/ffimodeljobs.sml tests/runner/ffijobs.sml tests/runner/compilermutantlist.sml tests/runner/cachemutantlist.sml tests/runner/compilermutants.sml \
+               tests/runner/ffimodeljobs.sml tests/runner/ffijobs.sml tests/runner/compilermutantlist.sml tests/runner/cachemutantlist.sml tests/runner/compilermutants.sml tests/runner/guard.sml \
                tests/runner/hsconformance.sml tests/runner/hslang.sml tests/runner/hsroundtrip.sml \
                tests/runner/hssyntax.sml tests/runner/hsnames.sml tests/runner/hslibrary.sml tests/runner/hsmutantlist.sml tests/runner/hsmutants.sml \
                tests/runner/hsmeta.sml tests/runner/hsgen.sml tests/runner/hsreduce.sml tests/runner/hsinterp.sml tests/runner/hsdesugar.sml tests/runner/hssimplify.sml tests/runner/hsperf.sml tests/runner/hslint.sml tests/runner/hssource.sml tests/runner/hscorpus.sml \
@@ -2530,6 +2530,56 @@ test-mutants: $(RUNEDOC) vm FORCE bin/rune-test bin/rune-doc-check
 # runs those alone; COMPILER_MUTANTS_QUICK=N keeps N items of each part of the corpus.
 test-compiler-mutants: $(RUNE) vm basis-cache bin/rune-test bin/rune-incremental bin/rune-repl
 	$(RUNE_TEST) --tier test-compiler-mutants
+
+# The coverage guard (tests/runner/guard.sml; docs/testing.md, The coverage
+# guard): never part of make check. Its VMs: those of tests/lang's ways built
+# with gcov's counters, each from its rule's sources and defines above, with
+# -DRUNE_COV so that an exit by _exit keeps them (runtime/sys/sys_posix.c),
+# their objects and .gcno files in build/guard/VARIANT/obj; and the register
+# VM with -DRUNE_PCCOV, which marks the instructions it runs for the
+# compiler's positions (runtime/census/census.h). make guard is the nightly
+# part (coverage, the catalogue counted, the check), make guard-weekly the
+# weekly part (the mutants and the catalogue's replays, then the check); both
+# build what make check builds, so that their runs are make check's.
+GUARD_VARIANTS := register gcbits cards escape stack stack-escape
+guard_srcs_register := $(NEW_SRCS)
+guard_srcs_gcbits := $(NEW_SRCS)
+guard_srcs_cards := $(NEW_SRCS)
+guard_srcs_escape := $(NEW_SRCS)
+guard_srcs_stack := $(VM_SRCS)
+guard_srcs_stack-escape := $(VM_SRCS)
+guard_flags_register = -DRUNE_JIT=$(RUNE_JIT) $(GMP_FLAGS)
+guard_flags_gcbits = $(guard_flags_register) -DRUNE_GC_BITS
+guard_flags_cards = $(guard_flags_register) -DRUNE_BARRIER_CARDS
+guard_flags_escape = $(guard_flags_register) -DLEN_ESCAPE=0x200000
+guard_flags_stack :=
+guard_flags_stack-escape := -DLEN_ESCAPE=0x200000
+guard_libs_register = $(GMP_LDLIBS) $(VM_LIBS)
+guard_libs_gcbits = $(guard_libs_register)
+guard_libs_cards = $(guard_libs_register)
+guard_libs_escape = $(guard_libs_register)
+guard_libs_stack = $(VM_LIBS)
+guard_libs_stack-escape = $(VM_LIBS)
+define guard_variant
+build/guard/$(1)/obj/%.o: %.c $$(VM_HDRS) $$(NEW_HDRS) $$(JIT_HDRS) build/foreign-selected build/gmp/selected | build/.doctor-vm
+	@mkdir -p $$(dir $$@)
+	$$(CC) $$(CFLAGS) --coverage -DRUNE_COV $$(guard_flags_$(1)) $$(RT_INC) $$(FFI_FLAGS) -c -o $$@ $$<
+build/guard/$(1)/runevm: $$(patsubst %.c,build/guard/$(1)/obj/%.o,$$(guard_srcs_$(1)))
+	$$(CC) $$(CFLAGS) --coverage -o $$@ $$^ $$(guard_libs_$(1))
+endef
+$(foreach v,$(GUARD_VARIANTS),$(eval $(call guard_variant,$(v))))
+build/guard/pccov/runevm: build/foreign-selected $(NEW_SRCS) $(VM_HDRS) $(NEW_HDRS) $(JIT_HDRS) $(GMP_DIR)/config.mk build/gmp/selected | build/.doctor-vm
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -DRUNE_JIT=$(RUNE_JIT) -DRUNE_PCCOV $(RT_INC) $(GMP_FLAGS) $(FFI_FLAGS) -o $@ $(NEW_SRCS) $(GMP_LDLIBS) $(VM_LIBS)
+guard-vms: $(foreach v,$(GUARD_VARIANTS),build/guard/$(v)/runevm) build/guard/pccov/runevm
+guard: check-tools guard-vms bin/rune-test
+	bin/rune-test guard coverage $(GUARD_FLAGS)
+	bin/rune-test guard faults $(GUARD_FLAGS)
+	bin/rune-test guard check $(GUARD_FLAGS)
+guard-weekly: check-tools bin/rune-test
+	bin/rune-test guard mutants $(GUARD_FLAGS)
+	bin/rune-test guard faults --replay $(GUARD_FLAGS)
+	bin/rune-test guard check $(GUARD_FLAGS)
 
 # rhc's mutants (tests/runner/hsmutants.sml; docs/testing.md, rhc's mutants), each
 # built into an rhc of its own and held to the jobs it names: minutes. HS_MUTANTS=HL01

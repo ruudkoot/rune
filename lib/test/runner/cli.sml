@@ -9,7 +9,7 @@ struct
     let fun go (a :: v :: rest) = if a = name then SOME v else go (v :: rest) | go _ = NONE in go args end
   fun flag (name, args) = List.exists (fn a => a = name) args
   val valued = ["--tier", "--profile", "-j", "--mem", "--root", "--out", "--history", "--since", "--changed", "--repeat",
-                "--over", "--component"]
+                "--over", "--component", "--set"]
   fun words args =
     let
       fun go (a :: v :: rest) = if List.exists (fn x => x = a) valued then go rest
@@ -186,6 +186,14 @@ struct
       val history = getOpt (option ("--history", rest), "build/test-history.tsv")
       val all = Test.leaves tree
       val selected = List.filter (fn {path, meta, ...} => TestFilter.matches filter {path = path, tags = #tags meta}) all
+      (* of those, the tests a file names by path (--set FILE), a set that
+         thousands of filters would name slowly *)
+      val selected =
+        case option ("--set", rest) of
+          NONE => selected
+        | SOME file =>
+            let val named = Run.index (Vector.fromList (List.filter (fn l => not (String.isPrefix "#" l)) (fileLines file)))
+            in List.filter (fn {path, ...} => isSome (named path)) selected end
       (* the map of components, read when a command needs it *)
       val map = ref NONE
       fun theMap () =

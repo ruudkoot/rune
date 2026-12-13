@@ -60,6 +60,78 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # The coverage guard (docs/testing.md, The coverage guard): the milestone
+  # set against the campaign level, held to tests/guard/baseline.tsv. Each
+  # night the runtime's and the compiler's coverage and the catalogue
+  # counted (make guard); on Sundays, and after a day in which the
+  # compiler's sources changed, the mutants and the catalogue's replays
+  # (make guard-weekly). Each fails where a figure of the milestone set is
+  # below the baseline.
+  guard:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      FFI: "yes"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 200
+
+      # make check's machine (check.yml), so that the guard's runs are
+      # make check's
+      - name: Packages
+        run: |
+          sudo apt-get update -q
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
+            libgmp-dev libffi-dev pkg-config clang gcc-multilib cmake g++ python3 gdb lldb dwarfdump valgrind \
+            python3-jupyter-client python3-zmq
+
+      - name: Host SML systems (cache)
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/rune-hosts
+          key: rune-hosts-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/fetch-hosts.sh') }}
+
+      - name: make hosts
+        run: make hosts
+
+      - name: Pinned GMP
+        run: make gmp-dep JOBS=4
+
+      - name: make check-tools guard-vms
+        run: make check-tools guard-vms
+
+      - name: make guard
+        run: env --default-signal=PIPE make guard GUARD_FLAGS=-j4
+
+      # the weekly part: on Sundays, or where a commit of the last day
+      # changed a source of the compiler (rune.plan's files)
+      - name: The weekly part today?
+        id: weekly
+        if: ${{ !cancelled() }}
+        run: |
+          changed=$(git log --since='26 hours ago' --format=%h -- $(sh scripts/plan-files.sh rune.plan) | head -1)
+          if [ "$(date -u +%u)" = 7 ] || [ -n "$changed" ] || [ "${{ github.event_name }}" = workflow_dispatch ]; then
+            echo "run=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=no" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: make guard-weekly
+        if: ${{ !cancelled() && steps.weekly.outputs.run == 'yes' }}
+        run: env --default-signal=PIPE make guard-weekly GUARD_FLAGS=-j4
+
+      - name: Keep the figures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: guard
+          path: |
+            build/guard/out/*
+            build/guard/runs/*/runner.log
+          if-no-files-found: ignore
+          retention-days: 14
+
   nightly:
     runs-on: ubuntu-24.04
     timeout-minutes: 360

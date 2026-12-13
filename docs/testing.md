@@ -328,7 +328,11 @@ build's own files (`build`) keeps the build's tests (`make/*`,
 the tier `quick` as the smoke set. A changed path the map does not place
 keeps every test, and says which. `--affected` is `--changed HEAD`, and
 `--since REV` is `--changed REV`; `--component` and `--changed` narrow a
-tier or a filter (`--tier check --changed`).
+tier or a filter (`--tier check --changed`). `--set FILE` keeps the tests
+whose paths `FILE` lists one to a line (`#` begins a comment), for a set of
+thousands that filters would name slowly (each filter word costs about a
+microsecond a test: 2,000 words, two minutes), such as the coverage
+guard's milestone set (*The coverage guard*).
 
 
 The programs of `tests/lang` and `tests/errors` are the runner's own tests
@@ -2504,6 +2508,107 @@ items of each part of the corpus, to try the harness.
 went stale unseen when nothing did: `compiler-mutants/prepare` applies every
 mutant's edits, and `compiler-mutants/built-ID` builds each one, about 7
 minutes of CPU in all. It says nothing of what catches them.
+
+### The coverage guard
+
+The milestone level runs a part of `make check` (the testing-time roadmap's
+D2 and M4); the coverage guard (its D11 and M11) says whether that part
+still finds what the whole finds, and fails when it finds less. It measures
+the milestone set against the campaign level, `make check`'s tests until
+that level exists, with `bin/rune-test guard` (`tests/runner/guard.sml`):
+
+* **coverage** (`guard coverage`): the C runtime's lines and branch arcs
+  that the runs of `tests/lang`'s programs reach, each on a build of its
+  way's VM with gcov's counters, and the compiler's positions, the entries
+  of `bin/rune.rbc`'s line table (file, line and column) whose instructions
+  the compiles run, on a VM that marks each instruction it runs
+  (`RUNE_PCCOV`). Of `tests/lang`'s family (`compile/*`, `errors/*`,
+  `lang/*` but the ways of the hosts' compilers, of native code and of
+  other machines, which run neither): the milestone set's tests, then the
+  campaign level's others, so that the campaign's figure is the union. The
+  differential checks are left out, for their cost: the mutants below hold
+  them. `make guard-vms` builds the VMs (`build/guard/VARIANT/runevm`, and
+  `build/guard/pccov/runevm`); an exit by `_exit` keeps the counters
+  (`-DRUNE_COV`, `runtime/sys/sys_posix.c`).
+* **mutants** (`guard mutants`): each mutant of the compiler (*Mutants of
+  the compiler* above) that the campaign level kills, built as
+  `compiler-mutants/built-ID` builds it, and run through the milestone
+  set's own tests and judges: first the test that killed it last (the
+  baseline's), then the compiles, the default way, the other ways and the
+  differential checks (`levels/*`, `units/*`, `units-stack/*`,
+  `positions/*`), in batches, until a test fails that passes with the good
+  compiler.
+* **faults** (`guard faults`): each fault of `tests/guard/faults.tsv`, the
+  faults of Rune a test found (the roadmap's E1 catalogue, with the tests
+  that failed then by today's names), is caught by a set that holds one of
+  its tests; with `--replay`, a fault with a patch under
+  `tests/guard/faults/` (its fix reverted on today's compiler: G31's
+  reverts cleanly, C17's is ported by hand) is built and run as a mutant,
+  its own tests first.
+
+Each runs the tests through the runner in a tree of its own under
+`build/guard/trees` (links to this tree's files, its own `bin/` and
+`tests/out`), so the tree it starts from is never changed (`--work DIR`
+puts the trees, the runs and the compilers elsewhere: two guard commands
+at once each need their own). The figures go
+to `build/guard/out`, and `guard check` holds them to the baseline,
+`tests/guard/baseline.tsv` (kind, name, the milestone set's figure, the
+campaign level's, a tolerance, and the test that killed or caught it). It
+fails where the milestone set kills a mutant or catches a fault no longer,
+or reaches more of what the campaign level reaches unreached than the
+baseline says, beyond the tolerance (coverage moves with the code, so the
+gap is held, not the count); a mutant that no longer builds is reported,
+not measured (`compiler-mutants/built-ID` fails on it in `make check`).
+
+The schedule (`.github/workflows/nightly.yml`, job `guard`): `make guard`
+each night (coverage, the catalogue counted, the check), and
+`make guard-weekly` (the mutants and the replays, the check) on Sundays
+and on a night after the compiler's sources changed. A new fault in the
+catalogue gets its line in `tests/guard/faults.tsv`, and a patch where its
+fix reverts: the nightly count holds it from the next night, the weekly
+replay from the next week.
+
+The baseline (measured 2026-12-13, E2's set C3t against `tier:check`): the
+milestone set reaches 12,715 of the 12,860 runtime lines the campaign level
+reaches (of 17,528 in the objects that ran), 11,727 of its 11,870 branch
+arcs (of 24,666) and all of its 25,254 compiler positions (of 39,943); the
+gap is mostly `runtime/sys/sys_posix.c`, `runtime/prims.c` and
+`runtime/value.h`'s arcs (`build/guard/out/unreached.txt`). Two runs gave the
+same sets; the tolerance of 5 lines and 5 arcs is for another machine. It
+kills all 61 mutants the campaign level kills (K01 by
+`units/basis.commandline_args`, S01 and S02 in the other ways), and by
+their tests catches 36 of the 44 catalogued faults, the campaign level 37:
+it misses G31 by count, but G31 replayed, its fix reverted, fails
+`compile/stack/exp.case_known_in_closure`, and C17 replayed fails
+`lang/typecheck/mod.functor.functions_where`. The guard fails when the
+set loses a test that alone kills or catches: without
+`lang/register/rt.tailcall_ref-given-on`, M14 lives (`FAIL guard: mutant
+M14: the milestone set 0, the baseline 1`); without
+`make/check-docs-generated`, T02 and G02 are missed.
+
+What it costs, at `-j 6` on a 16-processor machine under a load of 6 to 24:
+the nightly part 4,510 CPU-s (1,004 to 1,238 s; the milestone set's 2,486
+runs 1,774 to 1,895 CPU-s, the campaign level's 11,184 others 2,256 to 2,386,
+gcov's reading the rest), the catalogue counted 30 s; the weekly part
+13,538 CPU-s: the mutants 11,672 (6,184 s; most at 30 to 50 s, their build
+and the test that killed them last; S01, S02 and K01 searched, 1,466 to
+2,724 CPU-s each), the replays 1,866 (753 s). A search that finds nothing,
+through every stage, took 3,111 CPU-s (1,230 s). A 4-processor runner, at
+a CPU-second each and its processors kept busy, takes the CPU-seconds over
+4, and twice that for a slower processor: the nightly part about 20 to 40
+minutes, the weekly part 1 to 2 hours, both under D11's 2 and 6 hours, the
+build of `make check-tools guard-vms` not counted. A mutant whose program
+loops costs the test's whole time (M14: 900 s).
+
+The set: `--milestone SET` (`GUARD_MILESTONE`) is `set:FILE`, a test's
+path a line (as `bin/rune-test --set FILE` reads them), `tier:NAME` or
+`level:NAME`; until the level milestone exists it is
+`tests/guard/milestone.txt`, E2's set C3t, and then `level:milestone`.
+`--campaign SET` is `tier:check` until the level campaign exists. A change
+to the milestone set that lowers a figure of the baseline says so in its
+commit and needs the owner's word: `guard check --write` writes the
+baseline from what was measured, and the commit that lowers it names the
+figures.
 
 ### The checks of the cache
 

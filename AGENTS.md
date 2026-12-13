@@ -344,7 +344,11 @@ keep these invariants:
   `--profile library` (the matrix and the hosts) and `--profile docs`
   (`docs/testing.md`, *Tiers, profiles and what changed*); CI runs the
   tier `nightly` once a day, and beside it the tag `measure`, the harnesses
-  that measure rather than judge, which no tier holds. A test whose tool
+  that measure rather than judge, which no tier holds, and the coverage
+  guard (`make guard` each night, `make guard-weekly`: what the milestone
+  set reaches, kills and catches, held to `tests/guard/baseline.tsv`; a
+  change to the set that lowers it needs the owner's word, `docs/testing.md`,
+  *The coverage guard*). A test whose tool
   the machine lacks (a PTY backend,
   qemu, Windows, a host) is skipped with how to install it, and is an error
   in `make check`; `bin/rune-test doctor` lists what a selection needs. A
