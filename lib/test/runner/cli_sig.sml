@@ -62,7 +62,8 @@
    selected with it, and a run runs the tests tagged `always` as well.
 
    The level quick, and `--informed`, add every test that failed last
-   time or whose verdict has changed between runs, by the history.
+   time or whose verdict changed among its last five runs, by the history
+   (`History.shaky`).
 
    `--set FILE` keeps, of what is selected, the tests whose paths `FILE`
    lists, one to a line (`#` begins a comment line): a set of thousands

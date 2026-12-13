@@ -186,7 +186,13 @@ made writable before it is removed, and an old run that still cannot be
 removed is kept and named on the standard error: the run goes on
 (`lib/runner-props`, its `Run.run/prunes-read-only-and-goes-on`). The wall time of each
 test goes into `build/test-history.tsv`, from which the next run orders its
-jobs. In CI the file is kept between runs in the Actions cache, by
+jobs, with its verdict: a line is the test's path, its last five wall
+times, its last verdict, how often its verdict changed (its flips, for
+`stats`), and its last five verdicts, newest first (a file of before
+2026-12-13 has no verdicts, and reads as the last verdict alone). The
+level quick and `--informed` add the tests that failed last time or whose
+verdict changed among those five runs (`History.shaky`): a flip older than
+that no longer adds a test to every run. In CI the file is kept between runs in the Actions cache, by
 workflow, job, shard or group, and branch (a branch's first run starts
 from master's), and saved when a test fails too; the workflows run at `-j
 2`, said rather than left to the runner, which would take the processors
@@ -352,7 +358,7 @@ A tier or a profile is a tag (`--tier T`, `--profile P`, the old names of
 
 | Tag | What it selects |
 |---|---|
-| `quick` | a smoke test of under a minute (*The tier quick* below; `make quick`): `tests/lang` and `tests/errors` compiled by `bin/rune-stack` and run on `bin/runevm-stack`, each library's cheapest suite, a sample of rhc's programs, the documentation generator's tests, the canaries, and every test that failed last time or whose verdict has changed between runs (the history; `--informed` adds those to any selection) |
+| `quick` | a smoke test of under a minute (*The tier quick* below; `make quick`): `tests/lang` and `tests/errors` compiled by `bin/rune-stack` and run on `bin/runevm-stack`, each library's cheapest suite, a sample of rhc's programs, the documentation generator's tests, the canaries, and every test that failed last time or whose verdict changed among its last five runs (the history; `--informed` adds those to any selection) |
 | `check` | all that `make check` ran until the levels; with `--level`, `--tier` or `--profile`, the level campaign besides (*Levels*) |
 | `test`, `test-heap`, `test-gc`, `test-all`, `test-native`, `test-register`, `test-register-jit` | the ways of `tests/lang` of that make target |
 | `vm` | `make test-register-asan`, `test-stress`, `test-windows` and `test-portability`, for a change to `runtime/register` or the VMs |
@@ -420,10 +426,11 @@ documentation's 38 s. A library's smoke test compiles the library, 3 to
 7 s of CPU by the load, and `slow` lists those of 5 s or more.
 
 The history adds the tests that failed last time, and those whose verdict
-changed in any run it holds (its flips, which it keeps), with what they
-wait for; `levels` cannot count them. In that other tree's run they were
-4 tests and 227 s of CPU, 221 s of it `make/check-docs-generated`, whose
-verdict had changed twice.
+changed among their last five runs, with what they wait for; `levels`
+cannot count them. In that other tree's run they were 4 tests and 227 s of
+CPU, 221 s of it `make/check-docs-generated`, whose verdict had changed
+twice at some time, which the history did not say before 2026-12-13: a
+flip older than five runs now adds nothing.
 
 A test of `make check` takes at most a minute of CPU, and one over ten
 seconds has a reason to; a test of more runs at night

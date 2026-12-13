@@ -3,6 +3,7 @@
 [Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [q](q.md) [r](r.md) **s** [t](t.md) [u](u.md) [v](v.md) [w](w.md)
 
 - `select` (val): [LEVELS](../sig/LEVELS.md#val-select)
+- `shaky` (val): [HISTORY](../sig/HISTORY.md#val-shaky)
 - `shell` (val): [RUN](../sig/RUN.md#val-shell)
 - `Signalled` (con): [SUPERVISOR](../sig/SUPERVISOR.md#con-signalled)
 - `simulate` (val): [SCHEDULER](../sig/SCHEDULER.md#val-simulate)

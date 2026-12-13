@@ -153,7 +153,7 @@ struct
       val back = History.read file
       val () = OS.FileSys.remove file
       fun same (a : History.entry, b : History.entry) =
-        #path a = #path b andalso #passed a = #passed b andalso #flips a = #flips b
+        #path a = #path b andalso #passed a = #passed b andalso #flips a = #flips b andalso #verdicts a = #verdicts b
         andalso ListPair.allEq (fn (x, y) => Real.abs (x - y) < 0.001) (#walls a, #walls b)
     in ListPair.allEq same (History.entries h, History.entries back) end
 
@@ -808,6 +808,31 @@ struct
            Expect.that ("every one found", List.all (fn p => isSome (History.cost (h, p))) paths);
            Expect.that ("the failed one", History.failedLast (h, "t/02500") andalso not (History.failedLast (h, "t/02501")));
            Expect.that ("in order", List.map #path (History.entries h) = paths)
+         end),
+       Test.it "History.shaky/a-flip-older-than-five-runs-is-not-added" (fn () =>
+         let
+           fun runs verdicts = List.foldl (fn (ok, h) => History.record (h, {path = "t", wall = 1.0, passed = ok})) History.empty verdicts
+           fun shaky verdicts = List.exists History.shaky (History.entries (runs verdicts))
+           fun flips verdicts = List.foldl (fn (e, _) => #flips e) 0 (History.entries (runs verdicts))
+         in
+           Expect.that ("a failure, then five passes: not added, its flip still counted",
+                        not (shaky [false, true, true, true, true, true]) andalso flips [false, true, true, true, true, true] = 1);
+           Expect.that ("a failure, then four passes: added", shaky [false, true, true, true, true]);
+           Expect.that ("failed last: added", shaky [true, true, true, true, true, true, false]);
+           Expect.that ("never changed: not added", not (shaky [true, true, true]))
+         end),
+       Test.it "History.read/a-file-of-before-the-verdicts" (fn () =>
+         let
+           val file = OS.FileSys.tmpName ()
+           val s = TextIO.openOut file
+           val () = TextIO.output (s, "a/old\t1.000,2.000\t1\t3\nb/old\t1.000\t0\t1\n")
+           val () = TextIO.closeOut s
+           val es = History.entries (History.read file)
+           val () = OS.FileSys.remove file
+         in
+           Expect.that ("both read", List.map #path es = ["a/old", "b/old"]);
+           Expect.that ("the last verdict alone", List.map #verdicts es = [[true], [false]] andalso List.map #flips es = [3, 1]);
+           Expect.that ("a pass of old flips is not added, a failure is", List.map History.shaky es = [false, true])
          end),
        Test.property "History.write/read-back" (fn () =>
          Prop.forAllGen (Gen.list (Gen.triple (pathGen, Gen.intRange (0, 4000), Gen.bool)), showEntries)
