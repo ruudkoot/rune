@@ -12,13 +12,15 @@
 # built/* (their runs of 2026-12-12 and 2026-12-13). Over all of these, the 1,466 tests that the campaign's run
 # of 2026-12-13 (884034fc44, -j 10, stopped after 85 minutes, the costliest first) measured, scaled by 1/1.20,
 # what that run's CPU is of E1's for the 1,067 tests both measured that moved less than twofold;
-# heap/layouts/prepare, a make that run found done, keeps its CPU, and scm/unit/store, cut off at its timeout,
-# takes that run's CPU as a floor. Over those, scaled by 1/1.154, M6's runs of 2026-12-13 of what it changed:
-# native/* and lang/native* on Rune's runeopt, runner/matrix-cache-faults on Rune's compiler, isa/rune and
-# isa/mlton, the Rune and the host parts of the tests it split (pl/repl/transcript, scm/unit/expand and
-# library_r6rs, scm/r6rs/num_bv_uni and their *_differential), and lib/svg/diff_oracles (3,547 tests; the
-# hosts hidden for the first, every host for the second). The runner's own small tests no run measured
-# (runner/levels, runner/shards, expectations/lib-quick) are in the base.
+# heap/layouts/prepare, a make that run found done, keeps its CPU. Over those, scaled by 1/1.154, M6's runs of
+# 2026-12-13 of what it changed: native/* and lang/native* on Rune's runeopt, runner/matrix-cache-faults on
+# Rune's compiler, isa/rune and isa/mlton, the Rune and the host parts of the tests it split
+# (pl/repl/transcript, scm/unit/expand and library_r6rs, scm/r6rs/num_bv_uni and their *_differential), and
+# lib/svg/diff_oracles (3,547 tests; the hosts hidden for the first, every host for the second); and, scaled
+# so too, runs of 2026-12-13 (-j 4, the machine shared) of the parts of cache-random/projects and of
+# scm/unit/store, each one test before (884034fc44's run cut the second off at its run's limit, and its CPU
+# was a floor). The runner's own small tests no run measured (runner/levels, runner/shards,
+# expectations/lib-quick) are in the base.
 budget	11500.0
 threshold	4.0
 # suite NAME, its tests in the base and their CPU, its tests of the level nightly with no line of their own and
@@ -1586,7 +1588,12 @@ slow	thunks/share	6.5
 slow	thunks/tailchain	6.9
 # cpu PATH CPU: a test of the level nightly of 10 s or more that no other line names: its CPU
 cpu	cache-random/compiler	382.9
-cpu	cache-random/projects	2754.5
+cpu	cache-random/projects/fixity	330.3
+cpu	cache-random/projects/functors	342.9
+cpu	cache-random/projects/project	306.3
+cpu	cache-random/projects/shared	145.5
+cpu	cache-random/projects/virtual/1of2	574.2
+cpu	cache-random/projects/virtual/2of2	549.2
 cpu	compile/mlkit/ty.exhaustive_constructors-1000	14.6
 cpu	cross/@opt	54.7
 cpu	cross/basis-all	28.8
@@ -3619,7 +3626,11 @@ cpu	scm/unit/eval_layer	77.7
 cpu	scm/unit/expand_differential	27.6
 cpu	scm/unit/library_r6rs	94.8
 cpu	scm/unit/library_r6rs_differential	25.2
-cpu	scm/unit/store	794.0
+cpu	scm/unit/store/isolation-and-invalidation	68.6
+cpu	scm/unit/store/r6rs-challenger-regressions	149.4
+cpu	scm/unit/store/r6rs-whole-vs-separate	229.3
+cpu	scm/unit/store/r7rs-whole-vs-separate	71.6
+cpu	scm/unit/store/store-lifecycle	43.0
 cpu	units-stack/basis.binio_bytes	11.0
 cpu	units-stack/basis.charvector_long	10.8
 cpu	units-stack/basis.inet6sock	12.3

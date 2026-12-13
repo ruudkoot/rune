@@ -727,7 +727,15 @@ struct
     (* without the phased imports and meta (122 of the 154 s of wall its six
        cases took), and the comparison *)
     | "library_r6rs@short" => runRbcSuiteShort ("scm/unit/library_r6rs", libraryR6rsCompile, 240, "!phased-imports & !differential")
-    | _ => fail ("scm/unit/" ^ which ^ ": unknown unit suite")
+    (* store/CASE: one of store.sml's cases (storeCases), each with its own
+       directories and store, so that only the compile of store.sml is done
+       again for each *)
+    | _ =>
+        if String.isPrefix "store/" which then
+          runRbcSuiteArgs (cleanEnv, "scm/unit/" ^ which,
+                           ["bin/rune", "--library", "test/unit", "tests/scm/unit/store.sml"],
+                           1080, ["--filter", "scm-store/" ^ String.extract (which, 6, NONE)])
+        else fail ("scm/unit/" ^ which ^ ": unknown unit suite")
 
   fun runSupportAbi () : unit =
     runRbcSuite ("scm/abi/support-abi",
@@ -2496,6 +2504,12 @@ struct
   val check = Test.tag "check"
   fun nightlyOnly t = tagged ["nightly", "campaign-only"] t
 
+  (* the cases of tests/scm/unit/store.sml, a part each (scm/unit/store/CASE):
+     whole, its 794 s of CPU of record took 1,085 s of wall under load on
+     2026-12-13, past the 1,080 s its run has *)
+  val storeCases = ["store-lifecycle", "isolation-and-invalidation", "r7rs-whole-vs-separate",
+                    "r6rs-whole-vs-separate", "r6rs-challenger-regressions"]
+
   (* the suites of IEEE, R4RS and R5RS whose four compiles, runeopt and ten
      engines' runs took a minute of CPU or more under make check's load (60
      to 155 s, 2026-12-12; D10): the interpreter's run in check
@@ -2527,7 +2541,8 @@ struct
              @ List.map nightlyOnly
                  [job ("driver", ["scm-unit", "driver"], 1024, 660),
                   job ("eval_layer", ["scm-unit", "eval_layer"], 512, 240),
-                  job ("store", ["scm-unit", "store"], 1536, 1140),
+                  Test.describe "store"
+                    (List.map (fn c => job (c, ["scm-unit", "store/" ^ c], 1536, 1140)) storeCases),
                   job ("library_r6rs", ["scm-unit", "library_r6rs"], 512, 600)]
              @ List.map (hostSuite ["chezscheme", "plt-r6rs"])
                  [job ("expand_differential", ["scm-unit", "expand_differential"], 512, 120),
