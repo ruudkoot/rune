@@ -83,6 +83,13 @@
     },
     {
      "kind": "val",
+     "name": "parseChunks",
+     "spec": "val parseChunks : XmlConfig.config -> (unit -> Word8VectorSlice.slice option) -> document",
+     "doc": "`parseChunks cfg refill` parses an XML document directly from byte-slice\nproducer `refill ()` until it returns `NONE`.\n\n",
+     "page": "sig/XML.md#val-parsechunks"
+    },
+    {
+     "kind": "val",
      "name": "parseFile",
      "spec": "val parseFile : XmlConfig.config -> string -> document",
      "doc": "`parseFile cfg path` opens and parses the XML file at `path`.\n\n",
@@ -138,6 +145,55 @@
      "page": "sig/XML.md#val-writeto"
     },
     {
+     "kind": "val",
+     "name": "writeBytes",
+     "spec": "val writeBytes : write_config * Encoding.scheme -> document -> Word8Vector.vector",
+     "doc": "`writeBytes (wcfg, enc) doc` serializes `doc` losslessly and encodes the\noutput bytes using `enc` (emitting a BOM for UTF-16/UTF-32 schemes).\n\n",
+     "page": "sig/XML.md#val-writebytes"
+    },
+    {
+     "kind": "val",
+     "name": "attrVal",
+     "spec": "val attrVal : element * string -> string option",
+     "doc": "`attrVal (elem, localName)` returns the value of the first unnamespaced\nattribute named `localName` on `elem`, or `NONE`.\n\n**Example** `attrVal (#root (parse \"<a k=\\\"v\\\"/>\"), \"k\") = SOME \"v\"`\n\n",
+     "page": "sig/XML.md#val-attrval"
+    },
+    {
+     "kind": "val",
+     "name": "attrValQ",
+     "spec": "val attrValQ : element * {uri : string option, localName : string} -> string option",
+     "doc": "`attrValQ (elem, {uri, localName})` returns the value of the first\nattribute matching expanded name `(uri, localName)` on `elem`, or `NONE`.\n\n",
+     "page": "sig/XML.md#val-attrvalq"
+    },
+    {
+     "kind": "val",
+     "name": "childElements",
+     "spec": "val childElements : element -> element list",
+     "doc": "`childElements elem` returns the direct `Element` children of `elem` in\ndocument order.\n\n",
+     "page": "sig/XML.md#val-childelements"
+    },
+    {
+     "kind": "val",
+     "name": "findChild",
+     "spec": "val findChild : element * {uri : string option, localName : string} -> element option",
+     "doc": "`findChild (elem, {uri, localName})` returns the first direct child\nelement matching expanded name `(uri, localName)`, or `NONE`.\n\n",
+     "page": "sig/XML.md#val-findchild"
+    },
+    {
+     "kind": "val",
+     "name": "findChildren",
+     "spec": "val findChildren : element * {uri : string option, localName : string} -> element list",
+     "doc": "`findChildren (elem, {uri, localName})` returns all direct child elements\nmatching expanded name `(uri, localName)` in document order.\n\n",
+     "page": "sig/XML.md#val-findchildren"
+    },
+    {
+     "kind": "val",
+     "name": "textContent",
+     "spec": "val textContent : element -> string",
+     "doc": "`textContent elem` returns the concatenation of all descendant `Text`\nnodes of `elem` in document order.\n\n**Example** `textContent (#root (parse \"<p>a<b>b</b>c</p>\")) = \"abc\"`\n\n",
+     "page": "sig/XML.md#val-textcontent"
+    },
+    {
      "kind": "datatype",
      "name": "role",
      "spec": "datatype role =\n    TagRole\n  | AttrNameRole\n  | AttrValueRole\n  | CommentRole\n  | PIRole\n  | DeclRole\n  | EntityRole",
@@ -182,7 +238,7 @@
     {
      "kind": "datatype",
      "name": "canonical_form",
-     "spec": "datatype canonical_form =\n    JamesClarkXmlTest\n  | W3cC14n1_0 of {withComments : bool}\n  | W3cC14n1_1 of {withComments : bool}",
+     "spec": "datatype canonical_form =\n    JamesClarkXmlTest\n  | W3cC14n1_0 of {withComments : bool}\n  | W3cC14n1_1 of {withComments : bool}\n  | W3cExcC14n1_0 of {withComments : bool, inclusivePrefixes : string list}",
      "doc": "Canonical XML serialization profile.\n\n",
      "page": "sig/XML.md#type-canonical_form"
     },
@@ -192,6 +248,13 @@
      "spec": "val canonical : canonical_form -> document -> string",
      "doc": "`canonical form doc` serializes `doc` in canonical form `form`.\n\n**Example** `canonical JamesClarkXmlTest (parse \"<a b=\\\"2\\\" a=\\\"1\\\"/>\") = \"<a a=\\\"1\\\" b=\\\"2\\\"></a>\"`\n\n",
      "page": "sig/XML.md#val-canonical"
+    },
+    {
+     "kind": "val",
+     "name": "canonicalElement",
+     "spec": "val canonicalElement : canonical_form * (string option * string) list -> element -> string",
+     "doc": "`canonicalElement (form, inheritedNs) elem` canonicalizes element subtree\n`elem` given ancestor in-scope namespace bindings `inheritedNs`.\n\nUsed by W3C XML Signature (`xml-exc-c14n#` / `c14n`) to canonicalize\nembedded `<ds:SignedInfo>` and `<ds:Object>` subtrees.\n\n",
+     "page": "sig/XML.md#val-canonicalelement"
     }
    ]
   },
@@ -885,10 +948,80 @@
     },
     {
      "kind": "val",
+     "name": "insertBefore",
+     "spec": "val insertBefore : Xml.node -> cursor -> cursor",
+     "doc": "`insertBefore n c` inserts sibling `n` immediately before `current c`,\nkeeping focus on `current c`. Raises `XmlPos.XmlError` at the root.\n\n",
+     "page": "sig/XML_CURSOR.md#val-insertbefore"
+    },
+    {
+     "kind": "val",
+     "name": "insertAfter",
+     "spec": "val insertAfter : Xml.node -> cursor -> cursor",
+     "doc": "`insertAfter n c` inserts sibling `n` immediately after `current c`,\nkeeping focus on `current c`. Raises `XmlPos.XmlError` at the root.\n\n",
+     "page": "sig/XML_CURSOR.md#val-insertafter"
+    },
+    {
+     "kind": "val",
+     "name": "prependChild",
+     "spec": "val prependChild : Xml.node -> cursor -> cursor",
+     "doc": "`prependChild n c` prepends `n` to the children of the focused element\n(keeping focus on the element). Raises `XmlPos.XmlError` if focus is not an element.\n\n",
+     "page": "sig/XML_CURSOR.md#val-prependchild"
+    },
+    {
+     "kind": "val",
+     "name": "appendChild",
+     "spec": "val appendChild : Xml.node -> cursor -> cursor",
+     "doc": "`appendChild n c` appends `n` to the children of the focused element\n(keeping focus on the element). Raises `XmlPos.XmlError` if focus is not an element.\n\n",
+     "page": "sig/XML_CURSOR.md#val-appendchild"
+    },
+    {
+     "kind": "val",
+     "name": "delete",
+     "spec": "val delete : cursor -> cursor option",
+     "doc": "`delete c` removes the focused node and returns a cursor focused on its\nnext sibling, previous sibling, or parent (or `NONE` if `c` is at the root).\n\n",
+     "page": "sig/XML_CURSOR.md#val-delete"
+    },
+    {
+     "kind": "val",
+     "name": "modifyElement",
+     "spec": "val modifyElement : (Xml.element -> Xml.element) -> cursor -> cursor",
+     "doc": "`modifyElement f c` applies `f` to the focused element, raising\n`XmlPos.XmlError` if focus is not an `Xml.Element`.\n\n",
+     "page": "sig/XML_CURSOR.md#val-modifyelement"
+    },
+    {
+     "kind": "val",
+     "name": "setAttr",
+     "spec": "val setAttr : XmlName.qname * string -> cursor -> cursor",
+     "doc": "`setAttr (q, v) c` sets or replaces attribute `q` to value `v` on the\nfocused element (matching by expanded name `(uri, localName)`).\n\n",
+     "page": "sig/XML_CURSOR.md#val-setattr"
+    },
+    {
+     "kind": "val",
+     "name": "removeAttr",
+     "spec": "val removeAttr : XmlName.qname -> cursor -> cursor",
+     "doc": "`removeAttr q c` removes any attribute matching expanded name `q` from the\nfocused element.\n\n",
+     "page": "sig/XML_CURSOR.md#val-removeattr"
+    },
+    {
+     "kind": "val",
+     "name": "setNamespaces",
+     "spec": "val setNamespaces : XmlStream.ns_decl list -> cursor -> cursor",
+     "doc": "`setNamespaces ns c` replaces the namespace declarations on the focused element.\n\n",
+     "page": "sig/XML_CURSOR.md#val-setnamespaces"
+    },
+    {
+     "kind": "val",
      "name": "toElement",
      "spec": "val toElement : cursor -> Xml.element",
      "doc": "`toElement c` zips back to the root and returns the reconstructed root\n`Xml.element`.\n\n",
      "page": "sig/XML_CURSOR.md#val-toelement"
+    },
+    {
+     "kind": "val",
+     "name": "toDocument",
+     "spec": "val toDocument : Xml.document * cursor -> Xml.document",
+     "doc": "`toDocument (origDoc, c)` zips `c` back to the root and updates `#root origDoc`,\npreserving version, encoding, standalone, baseUri, prolog, doctype, and epilog.\n\n",
+     "page": "sig/XML_CURSOR.md#val-todocument"
     }
    ]
   },
@@ -1319,6 +1452,13 @@
      "spec": "val writerToBinStream : write_options -> BinIO.outstream -> writer",
      "doc": "`writerToBinStream opts outs` creates a streaming writer encoding output\nwith `#encoding opts` and writing bytes to `outs`.\n\n",
      "page": "sig/XML_STREAM.md#val-writertobinstream"
+    },
+    {
+     "kind": "val",
+     "name": "writerToByteSink",
+     "spec": "val writerToByteSink : write_options -> (Word8VectorSlice.slice -> unit) -> writer",
+     "doc": "`writerToByteSink opts emitBytes` creates a streaming writer encoding\noutput with `#encoding opts` and passing byte slices to `emitBytes`.\n\n",
+     "page": "sig/XML_STREAM.md#val-writertobytesink"
     },
     {
      "kind": "val",

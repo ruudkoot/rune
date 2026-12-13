@@ -7,6 +7,7 @@
 - `ancestorsOrSelf` (val): [XML_CURSOR](../sig/XML_CURSOR.md#val-ancestorsorself)
 - `AnySpec` (con): [XML_DTD](../sig/XML_DTD.md#con-anyspec)
 - `app` (val): [XML_STREAM](../sig/XML_STREAM.md#val-app)
+- `appendChild` (val): [XML_CURSOR](../sig/XML_CURSOR.md#val-appendchild)
 - `Attr` (con): [XML_BUILD](../sig/XML_BUILD.md#con-attr)
 - `attr` (val): [XML_BUILD](../sig/XML_BUILD.md#val-attr)
 - `attr_item` (type): [XML_BUILD](../sig/XML_BUILD.md#type-attr_item)
@@ -14,6 +15,8 @@
 - `attribute` (type): [XML](../sig/XML.md#type-attribute)
 - `AttrNameRole` (con): [XML](../sig/XML.md#con-attrnamerole)
 - `attrQ` (val): [XML_BUILD](../sig/XML_BUILD.md#val-attrq)
+- `attrVal` (val): [XML](../sig/XML.md#val-attrval)
+- `attrValQ` (val): [XML](../sig/XML.md#val-attrvalq)
 - `AttrValueRole` (con): [XML](../sig/XML.md#con-attrvaluerole)
 - `Auto` (con): [XML_CONFIG](../sig/XML_CONFIG.md#con-auto)
 

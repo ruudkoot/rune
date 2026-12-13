@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 14 of 14 entries documented |
+| Documentation | 17 of 17 entries documented |
 | Tests | not listed |
 | Source | [lib/archive/archive\_aes\_sig.sml](../../../../lib/archive/archive_aes_sig.sml) |
 
@@ -38,8 +38,11 @@ sig
   val <a href="#val-decryptblock">decryptBlock</a> : key * Word8Vector.vector -&gt; Word8Vector.vector
   val <a href="#val-encryptblockinto">encryptBlockInto</a> : key * Word8Array.array * Word8Array.array -&gt; unit
   val <a href="#val-decryptblockinto">decryptBlockInto</a> : key * Word8Array.array * Word8Array.array -&gt; unit
+  val <a href="#val-cbcencrypt">cbcEncrypt</a> : {<a href="#fld-cbcencrypt.key">key</a> : key, <a href="#fld-cbcencrypt.iv">iv</a> : Word8Vector.vector, <a href="#fld-cbcencrypt.data">data</a> : Word8Vector.vector} -&gt; Word8Vector.vector
   val <a href="#val-cbcencryptzeropad">cbcEncryptZeroPad</a> : {<a href="#fld-cbcencryptzeropad.key">key</a> : key, <a href="#fld-cbcencryptzeropad.iv">iv</a> : Word8Vector.vector, <a href="#fld-cbcencryptzeropad.data">data</a> : Word8Vector.vector} -&gt; Word8Vector.vector
   val <a href="#val-cbcdecrypt">cbcDecrypt</a> : {<a href="#fld-cbcdecrypt.key">key</a> : key, <a href="#fld-cbcdecrypt.iv">iv</a> : Word8Vector.vector, <a href="#fld-cbcdecrypt.data">data</a> : Word8Vector.vector} -&gt; Word8Vector.vector
+  val <a href="#val-ecbencryptzeropad">ecbEncryptZeroPad</a> : {<a href="#fld-ecbencryptzeropad.key">key</a> : key, <a href="#fld-ecbencryptzeropad.data">data</a> : Word8Vector.vector} -&gt; Word8Vector.vector
+  val <a href="#val-ecbdecrypt">ecbDecrypt</a> : {<a href="#fld-ecbdecrypt.key">key</a> : key, <a href="#fld-ecbdecrypt.data">data</a> : Word8Vector.vector} -&gt; Word8Vector.vector
   val <a href="#val-newcbcstate">newCbcState</a> : {<a href="#fld-newcbcstate.key">key</a> : key, <a href="#fld-newcbcstate.iv">iv</a> : Word8Vector.vector} -&gt; cbc_state
   val <a href="#val-cbcencryptblocks">cbcEncryptBlocks</a> : cbc_state * Word8VectorSlice.slice -&gt; Word8Vector.vector
   val <a href="#val-cbcdecryptblocks">cbcDecryptBlocks</a> : cbc_state * Word8VectorSlice.slice -&gt; Word8Vector.vector
@@ -120,6 +123,22 @@ val decryptBlockInto : key * Word8Array.array * Word8Array.array -> unit
 
 `decryptBlockInto (k, src, dst)` decrypts 16 bytes from `src` into `dst` with zero allocation.
 
+### <a name="val-cbcencrypt"></a>`cbcEncrypt`
+
+```sml
+val cbcEncrypt : {key : key, iv : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector
+```
+
+`cbcEncrypt {key, iv, data}` encrypts 16-byte-aligned `data` under AES-CBC without adding extra padding.
+
+**Raises** [`AesError`](#exn-aeserror) with `"AES-BLOCK-LEN"` if `Word8Vector.length data mod 16 <> 0`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-cbcencrypt.key"></a>`key` | `key` |  |
+| <a name="fld-cbcencrypt.iv"></a>`iv` | `Word8Vector.vector` |  |
+| <a name="fld-cbcencrypt.data"></a>`data` | `Word8Vector.vector` |  |
+
 ### <a name="val-cbcencryptzeropad"></a>`cbcEncryptZeroPad`
 
 ```sml
@@ -149,6 +168,34 @@ val cbcDecrypt : {key : key, iv : Word8Vector.vector, data : Word8Vector.vector}
 | <a name="fld-cbcdecrypt.key"></a>`key` | `key` |  |
 | <a name="fld-cbcdecrypt.iv"></a>`iv` | `Word8Vector.vector` |  |
 | <a name="fld-cbcdecrypt.data"></a>`data` | `Word8Vector.vector` |  |
+
+### <a name="val-ecbencryptzeropad"></a>`ecbEncryptZeroPad`
+
+```sml
+val ecbEncryptZeroPad : {key : key, data : Word8Vector.vector} -> Word8Vector.vector
+```
+
+`ecbEncryptZeroPad {key, data}` encrypts `data` under AES-ECB, zero-padding the final partial block to 16 bytes (`[MS-OFFCRYPTO]` Standard Encryption).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-ecbencryptzeropad.key"></a>`key` | `key` |  |
+| <a name="fld-ecbencryptzeropad.data"></a>`data` | `Word8Vector.vector` |  |
+
+### <a name="val-ecbdecrypt"></a>`ecbDecrypt`
+
+```sml
+val ecbDecrypt : {key : key, data : Word8Vector.vector} -> Word8Vector.vector
+```
+
+`ecbDecrypt {key, data}` decrypts 16-byte-aligned ciphertext `data` under AES-ECB.
+
+**Raises** [`AesError`](#exn-aeserror) with `"AES-BLOCK-LEN"` if `Word8Vector.length data mod 16 <> 0`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-ecbdecrypt.key"></a>`key` | `key` |  |
+| <a name="fld-ecbdecrypt.data"></a>`data` | `Word8Vector.vector` |  |
 
 ### <a name="val-newcbcstate"></a>`newCbcState`
 

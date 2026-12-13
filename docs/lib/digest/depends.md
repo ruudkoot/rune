@@ -6,7 +6,7 @@ A node is one file of the library, named by the modules it declares; a family of
 one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
 means that the first needs the second to compile, as the library's index records it. An arrow
 that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 10 requirements between the 11 files become 9 arrows.
+library and not a wall of lines: the 14 requirements between the 13 files become 13 arrows.
 The order in which the library loads its files makes the graph acyclic: every arrow points at a
 file that is compiled earlier.
 
@@ -23,7 +23,7 @@ one need a file of the other.
 
 ```mermaid
 flowchart LR
-  a0["Digests<br>(9)"]
+  a0["Digests<br>(11)"]
   a1["Data formats<br>(2)"]
 ```
 
@@ -34,29 +34,35 @@ flowchart TD
   n0(["DIGEST"])
   n1(["CONSTANT_TIME"])
   n2["ConstantTime"]
-  n3["Sha256"]
-  n4["Md5"]
-  n5(["HMAC"])
-  n6["HmacFn<br>HmacSha256<br>HmacMd5"]
-  n7(["FNV1A"])
-  n8["Fnv1a"]
+  n3["Sha1"]
+  n4["Sha256"]
+  n5["Sha512<br>Sha384"]
+  n6["Md5"]
+  n7(["HMAC"])
+  n8["Hmac* (6)"]
+  n9(["FNV1A"])
+  n10["Fnv1a"]
   n2 --> n1
   n3 --> n0
   n4 --> n0
-  n6 --> n2
-  n6 --> n5
-  n6 --> n4
-  n6 --> n3
+  n5 --> n0
+  n6 --> n0
+  n8 --> n2
   n8 --> n7
+  n8 --> n6
+  n8 --> n3
+  n8 --> n4
+  n8 --> n5
+  n10 --> n9
 ```
 
 ## Data formats
 
 ```mermaid
 flowchart TD
-  n9(["MURMUR2"])
-  n10["Murmur2"]
-  n10 --> n9
+  n11(["MURMUR2"])
+  n12["Murmur2"]
+  n12 --> n11
 ```
 
 ---

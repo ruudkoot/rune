@@ -8,7 +8,13 @@ ConstantTime	structure	CONSTANT_TIME		required	claimed	lib/digest/constant_time.
 Fnv1a	structure	FNV1A		required	claimed	lib/digest/fnv1a.sml
 HmacFn	functor	HMAC		required	claimed	lib/digest/hmac_fn.sml
 HmacMd5	structure	HMAC		required	claimed	lib/digest/hmac_fn.sml
+HmacSha1	structure	HMAC		required	claimed	lib/digest/hmac_fn.sml
 HmacSha256	structure	HMAC		required	claimed	lib/digest/hmac_fn.sml
+HmacSha384	structure	HMAC		required	claimed	lib/digest/hmac_fn.sml
+HmacSha512	structure	HMAC		required	claimed	lib/digest/hmac_fn.sml
 Md5	structure	DIGEST		required	claimed	lib/digest/md5.sml
 Murmur2	structure	MURMUR2		required	ascribed	lib/digest/murmur2.sml
+Sha1	structure	DIGEST		required	claimed	lib/digest/sha1.sml
 Sha256	structure	DIGEST		required	claimed	lib/digest/sha256.sml
+Sha384	structure	DIGEST		required	claimed	lib/digest/sha512.sml
+Sha512	structure	DIGEST		required	claimed	lib/digest/sha512.sml

@@ -48,9 +48,26 @@ struct
       val ptPad = ArchiveAes.cbcDecrypt {key = k, iv = iv, data = ctPad}
       val ctrCt = ArchiveAes.ctrCryptLE {key = k, initialCounter = IntInf.fromInt 1, data = msg}
       val ctrPt = ArchiveAes.ctrCryptLE {key = k, initialCounter = IntInf.fromInt 1, data = ctrCt}
+      (* Exact 16-byte-aligned CBC & ECB NIST SP 800-38A F.1.5 ECB-AES256 *)
+      val ecbOut = ArchiveAes.ecbEncryptZeroPad {key = k, data = Word8Vector.concat [p1, p2]}
+      val ecbExp = Word8Vector.concat [
+        hx "f3eed1bdb5d2a03c064b5a7e3db181f8",
+        hx "591ccb10d410ed26dc5ba74a31362870"
+      ]
+      val ecbDec = ArchiveAes.ecbDecrypt {key = k, data = ecbOut}
+      val cbcExact = ArchiveAes.cbcEncrypt {key = k, iv = iv, data = Word8Vector.concat [p1, p2]}
+      val cbcBadLen = (ignore (ArchiveAes.cbcEncrypt {key = k, iv = iv, data = Byte.stringToBytes "short"}); false)
+                      handle ArchiveAes.AesError {code = "AES-BLOCK-LEN", ...} => true
+      val ecbBadLen = (ignore (ArchiveAes.ecbDecrypt {key = k, data = Byte.stringToBytes "short"}); false)
+                      handle ArchiveAes.AesError {code = "AES-BLOCK-LEN", ...} => true
     in
       check ("NIST CBC-AES256 encrypt", ct = Word8Vector.concat [c1, c2]);
+      check ("NIST CBC-AES256 exact encrypt", cbcExact = Word8Vector.concat [c1, c2]);
       check ("NIST CBC-AES256 decrypt", pt = Word8Vector.concat [p1, p2]);
+      check ("NIST ECB-AES256 encrypt", ecbOut = ecbExp);
+      check ("NIST ECB-AES256 decrypt", ecbDec = Word8Vector.concat [p1, p2]);
+      check ("CBC exact rejects unaligned", cbcBadLen);
+      check ("ECB decrypt rejects unaligned", ecbBadLen);
       check ("streaming CBC decrypt", d1 = p1 andalso d2 = p2);
       check ("CBC zero-pad length 32 and prefix matches",
              Word8Vector.length ctPad = 32 andalso

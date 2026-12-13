@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`ARCHIVE_AES`](../sig/ARCHIVE_AES.md) |
 | Status | required |
-| Members | 14 |
+| Members | 17 |
 | Tests | not listed |
 | Source | [lib/archive/archive\_aes.sml](../../../../lib/archive/archive_aes.sml) |
 
@@ -31,11 +31,14 @@ What each means is on [`ARCHIVE_AES`](../sig/ARCHIVE_AES.md); the types are this
 | exception | [`AesError`](../sig/ARCHIVE_AES.md#exn-aeserror) | `of {code : string, message : string}` |
 | val | [`cbcDecrypt`](../sig/ARCHIVE_AES.md#val-cbcdecrypt) | `{data : Word8Vector.vector, iv : Word8Vector.vector, key : key} -> Word8Vector.vector` |
 | val | [`cbcDecryptBlocks`](../sig/ARCHIVE_AES.md#val-cbcdecryptblocks) | `cbc_state * Word8VectorSlice.slice -> Word8Vector.vector` |
+| val | [`cbcEncrypt`](../sig/ARCHIVE_AES.md#val-cbcencrypt) | `{data : Word8Vector.vector, iv : Word8Vector.vector, key : key} -> Word8Vector.vector` |
 | val | [`cbcEncryptBlocks`](../sig/ARCHIVE_AES.md#val-cbcencryptblocks) | `cbc_state * Word8VectorSlice.slice -> Word8Vector.vector` |
 | val | [`cbcEncryptZeroPad`](../sig/ARCHIVE_AES.md#val-cbcencryptzeropad) | `{data : Word8Vector.vector, iv : Word8Vector.vector, key : key} -> Word8Vector.vector` |
 | val | [`ctrCryptLE`](../sig/ARCHIVE_AES.md#val-ctrcryptle) | `{data : Word8Vector.vector, initialCounter : IntInf.int, key : key} -> Word8Vector.vector` |
 | val | [`decryptBlock`](../sig/ARCHIVE_AES.md#val-decryptblock) | `key * Word8Vector.vector -> Word8Vector.vector` |
 | val | [`decryptBlockInto`](../sig/ARCHIVE_AES.md#val-decryptblockinto) | `key * Word8Array.array * Word8Array.array -> unit` |
+| val | [`ecbDecrypt`](../sig/ARCHIVE_AES.md#val-ecbdecrypt) | `{data : Word8Vector.vector, key : key} -> Word8Vector.vector` |
+| val | [`ecbEncryptZeroPad`](../sig/ARCHIVE_AES.md#val-ecbencryptzeropad) | `{data : Word8Vector.vector, key : key} -> Word8Vector.vector` |
 | val | [`encryptBlock`](../sig/ARCHIVE_AES.md#val-encryptblock) | `key * Word8Vector.vector -> Word8Vector.vector` |
 | val | [`encryptBlockInto`](../sig/ARCHIVE_AES.md#val-encryptblockinto) | `key * Word8Array.array * Word8Array.array -> unit` |
 | val | [`expandKey`](../sig/ARCHIVE_AES.md#val-expandkey) | `Word8Vector.vector -> key` |

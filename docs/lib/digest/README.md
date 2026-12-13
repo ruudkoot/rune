@@ -1,6 +1,7 @@
 # Digests
 
-Streaming cryptographic digests (SHA-256 and MD5), HMAC ([`HmacFn`](fun/HmacFn.md), [`HmacSha256`](str/HmacSha256.md),
+Streaming cryptographic digests (SHA-1, SHA-256, SHA-384, SHA-512, and MD5),
+HMAC ([`HmacFn`](fun/HmacFn.md), [`HmacSha1`](str/HmacSha1.md), [`HmacSha256`](str/HmacSha256.md), [`HmacSha384`](str/HmacSha384.md), [`HmacSha512`](str/HmacSha512.md),
 [`HmacMd5`](str/HmacMd5.md)), constant-time byte comparison ([`ConstantTime`](str/ConstantTime.md)), portable 32/64-bit
 FNV-1a ([`Fnv1a`](str/Fnv1a.md)), and MurmurHash2 ([`Murmur2`](str/Murmur2.md)). Hexadecimal encoding lives in
 `lib/binary`.

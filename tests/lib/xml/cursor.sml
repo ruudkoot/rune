@@ -69,14 +69,28 @@ struct
 
   fun testEditing () =
     let
-      val doc = Xml.parse "<a><b>old</b><c/></a>"
+      val doc = Xml.parse "<?xml version=\"1.0\" standalone=\"yes\"?><a><b>old</b><c/></a>"
       val bCur = List.hd (XmlCursor.childElements (XmlCursor.fromDocument doc))
       val txtCur = valOf (XmlCursor.firstChild bCur)
       val edited = XmlCursor.replace (Xml.Text "new") txtCur
-      val newDoc = XmlBuild.doc (XmlCursor.toElement edited)
+      val newDoc = XmlCursor.toDocument (doc, edited)
+      val bCur0 = List.hd (XmlCursor.childElements (XmlCursor.fromDocument doc))
+      val c2 =
+        XmlCursor.prependChild (Xml.Text ">")
+          (XmlCursor.appendChild (Xml.Text "!")
+            (XmlCursor.setAttr (XmlBuild.uname "k", "1")
+              (XmlCursor.insertAfter (Xml.Element (XmlBuild.el "mid" [] []))
+                (XmlCursor.insertBefore (Xml.Element (XmlBuild.el "pre" [] [])) bCur0))))
+      val doc2 = XmlCursor.toDocument (doc, c2)
+      val cDel = valOf (XmlCursor.delete (List.nth (XmlCursor.childElements (XmlCursor.fromDocument doc2), 1)))
+      val doc3 = XmlCursor.toDocument (doc2, XmlCursor.removeAttr (XmlBuild.uname "k") cDel)
     in
-      check ("edited doc", Xml.toString newDoc = "<a><b>new</b><c/></a>");
-      check ("original immutable", Xml.toString doc = "<a><b>old</b><c/></a>")
+      check ("edited doc", Xml.toString newDoc = "<?xml version=\"1.0\" standalone=\"yes\"?><a><b>new</b><c/></a>");
+      check ("original immutable", Xml.toString doc = "<?xml version=\"1.0\" standalone=\"yes\"?><a><b>old</b><c/></a>");
+      check ("insert/prepend/append/setAttr",
+             Xml.toString doc2 = "<?xml version=\"1.0\" standalone=\"yes\"?><a><pre/><b k=\"1\">>old!</b><mid/><c/></a>");
+      check ("delete focuses next sibling",
+             Xml.toString doc3 = "<?xml version=\"1.0\" standalone=\"yes\"?><a><pre/><mid/><c/></a>")
     end
 
   val tests =

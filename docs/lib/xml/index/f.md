@@ -4,6 +4,8 @@
 
 - `feed` (val): [XML_STREAM](../sig/XML_STREAM.md#val-feed)
 - `findById` (val): [XML_CURSOR](../sig/XML_CURSOR.md#val-findbyid)
+- `findChild` (val): [XML](../sig/XML.md#val-findchild)
+- `findChildren` (val): [XML](../sig/XML.md#val-findchildren)
 - `finishPush` (val): [XML_STREAM](../sig/XML_STREAM.md#val-finishpush)
 - `finishWriter` (val): [XML_STREAM](../sig/XML_STREAM.md#val-finishwriter)
 - `firstChild` (val): [XML_CURSOR](../sig/XML_CURSOR.md#val-firstchild)

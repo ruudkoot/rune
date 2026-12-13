@@ -128,14 +128,22 @@ library digest lib/digest
   export structure ConstantTime
   export structure Fnv1a
   export structure HmacMd5
+  export structure HmacSha1
   export structure HmacSha256
+  export structure HmacSha384
+  export structure HmacSha512
   export structure Md5
   export structure Murmur2
+  export structure Sha1
   export structure Sha256
+  export structure Sha384
+  export structure Sha512
   unit digest:digest_sig.sml lib/digest/digest_sig.sml ascii demand
   unit digest:constant_time_sig.sml lib/digest/constant_time_sig.sml ascii demand
   unit digest:constant_time.sml lib/digest/constant_time.sml ascii demand
+  unit digest:sha1.sml lib/digest/sha1.sml ascii demand
   unit digest:sha256.sml lib/digest/sha256.sml ascii demand
+  unit digest:sha512.sml lib/digest/sha512.sml ascii demand
   unit digest:md5.sml lib/digest/md5.sml ascii demand
   unit digest:hmac_sig.sml lib/digest/hmac_sig.sml ascii demand
   unit digest:hmac_fn.sml lib/digest/hmac_fn.sml ascii demand
@@ -454,7 +462,7 @@ provenance
   input lib/collections/library.build a494abcab84a2405a3942c85cbbc99729b0159f846fce088b55b84982106d07c
   input lib/binary/library.build e87761eadd62af71d8bf84aff82dc59e5c6b97f1809b4eb04e4e9a11d0985989
   input lib/unicode/library.build 448ee85ad415928c28983a3f6b0de9d5af757e544e325035ae98c4318ad819a6
-  input lib/digest/library.build 71ffb914bc78d6c5f20cd2980de01a0cc950684f78c23d4f2da19b2be3a2d44f
+  input lib/digest/library.build 7ba2c89adc5f14eb0f7032b0691ae7cc984522e292413fd91774e714649903e1
   input lib/rational/library.build 678821a56e025375c702be22ee465802cd422c889365f6f57e61c13598b65b26
   input lib/bdd/library.build 47f18a06aac7bb899a54c7333388fd3882009367df3147b1dd8a2d5b080cf212
   input lib/simplex/library.build 60e0207abed63d10623f317db4dd1dde52ed7fba0a7e0ae924fa8b080fff48eb

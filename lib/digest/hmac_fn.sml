@@ -25,10 +25,25 @@ struct
   val equal = ConstantTime.equal
 end
 
+(* HmacSha1: HMAC-SHA-1, the code RFC 2202's vectors check.
+
+   Implements: HMAC *)
+structure HmacSha1 = HmacFn (structure Hash = Sha1)
+
 (* HmacSha256: HMAC-SHA-256, the code RFC 4231's vectors check.
 
    Implements: HMAC *)
 structure HmacSha256 = HmacFn (structure Hash = Sha256)
+
+(* HmacSha384: HMAC-SHA-384, the code RFC 4231's vectors check.
+
+   Implements: HMAC *)
+structure HmacSha384 = HmacFn (structure Hash = Sha384)
+
+(* HmacSha512: HMAC-SHA-512, the code RFC 4231's vectors check.
+
+   Implements: HMAC *)
+structure HmacSha512 = HmacFn (structure Hash = Sha512)
 
 (* HmacMd5: HMAC-MD5, the code RFC 2104 and RFC 2202's vectors check.
 

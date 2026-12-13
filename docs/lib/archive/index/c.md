@@ -5,6 +5,7 @@
 - `cbc_state` (type): [ARCHIVE_AES](../sig/ARCHIVE_AES.md#type-cbc_state)
 - `cbcDecrypt` (val): [ARCHIVE_AES](../sig/ARCHIVE_AES.md#val-cbcdecrypt)
 - `cbcDecryptBlocks` (val): [ARCHIVE_AES](../sig/ARCHIVE_AES.md#val-cbcdecryptblocks)
+- `cbcEncrypt` (val): [ARCHIVE_AES](../sig/ARCHIVE_AES.md#val-cbcencrypt)
 - `cbcEncryptBlocks` (val): [ARCHIVE_AES](../sig/ARCHIVE_AES.md#val-cbcencryptblocks)
 - `cbcEncryptZeroPad` (val): [ARCHIVE_AES](../sig/ARCHIVE_AES.md#val-cbcencryptzeropad)
 - `closeSink` (val): [ARCHIVE_IO](../sig/ARCHIVE_IO.md#val-closesink)

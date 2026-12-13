@@ -5,7 +5,7 @@
 |  |  |
 | --- | --- |
 | Status | required |
-| Implementations | 2 |
+| Implementations | 5 |
 | Documentation | 12 of 12 entries documented |
 | Tests | not listed |
 | Source | [lib/digest/digest\_sig.sml](../../../../lib/digest/digest_sig.sml) |
@@ -15,13 +15,19 @@
 ```sml
 signature DIGEST
 structure Md5 :> DIGEST
+structure Sha1 :> DIGEST
 structure Sha256 :> DIGEST
+structure Sha384 :> DIGEST
+structure Sha512 :> DIGEST
 ```
 
 | Implementation |  | Source |
 | --- | --- | --- |
 | [`Md5`](../str/Md5.md) | Md5: MD5 of RFC 1321, on Word32. | [lib/digest/md5.sml](../../../../lib/digest/md5.sml) |
+| [`Sha1`](../str/Sha1.md) | Sha1: SHA-1 of FIPS 180-4, on Word32. | [lib/digest/sha1.sml](../../../../lib/digest/sha1.sml) |
 | [`Sha256`](../str/Sha256.md) | Sha256: SHA-256 of FIPS 180-4, on Word32. | [lib/digest/sha256.sml](../../../../lib/digest/sha256.sml) |
+| [`Sha384`](../str/Sha384.md) | Sha384: SHA-384 of FIPS 180-4, on Word64. | [lib/digest/sha512.sml](../../../../lib/digest/sha512.sml) |
+| [`Sha512`](../str/Sha512.md) | Sha512: SHA-512 of FIPS 180-4, on Word64. | [lib/digest/sha512.sml](../../../../lib/digest/sha512.sml) |
 
 Extended streaming cryptographic digest signature supporting both `string` and [`Word8Vector.vector`](../../basis/sig/MONO_VECTOR.md#type-vector).
 

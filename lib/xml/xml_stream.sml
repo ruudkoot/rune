@@ -2358,21 +2358,24 @@ struct
   fun writerToTextStream (opts : write_options) (outs : TextIO.outstream) : writer =
     writerToSink opts (fn s => TextIO.output (outs, s))
 
-  fun writerToBinStream (opts : write_options) (outs : BinIO.outstream) : writer =
+  fun writerToByteSink (opts : write_options) (emitBytes : Word8VectorSlice.slice -> unit) : writer =
     let
       val enc = #encoding opts
       val bomWritten = ref false
+      fun emitVec bv =
+        if Word8Vector.length bv = 0 then ()
+        else emitBytes (Word8VectorSlice.full bv)
       fun writeBomIfNeeded () =
         if !bomWritten then ()
         else
           (bomWritten := true;
            case enc of
-             Encoding.Utf16 => BinIO.output (outs, Word8Vector.fromList [0wxFE, 0wxFF])
-           | Encoding.Utf16BE => BinIO.output (outs, Word8Vector.fromList [0wxFE, 0wxFF])
-           | Encoding.Utf16LE => BinIO.output (outs, Word8Vector.fromList [0wxFF, 0wxFE])
-           | Encoding.Utf32 => BinIO.output (outs, Word8Vector.fromList [0wx00, 0wx00, 0wxFE, 0wxFF])
-           | Encoding.Utf32BE => BinIO.output (outs, Word8Vector.fromList [0wx00, 0wx00, 0wxFE, 0wxFF])
-           | Encoding.Utf32LE => BinIO.output (outs, Word8Vector.fromList [0wxFF, 0wxFE, 0wx00, 0wx00])
+             Encoding.Utf16 => emitVec (Word8Vector.fromList [0wxFE, 0wxFF])
+           | Encoding.Utf16BE => emitVec (Word8Vector.fromList [0wxFE, 0wxFF])
+           | Encoding.Utf16LE => emitVec (Word8Vector.fromList [0wxFF, 0wxFE])
+           | Encoding.Utf32 => emitVec (Word8Vector.fromList [0wx00, 0wx00, 0wxFE, 0wxFF])
+           | Encoding.Utf32BE => emitVec (Word8Vector.fromList [0wx00, 0wx00, 0wxFE, 0wxFF])
+           | Encoding.Utf32LE => emitVec (Word8Vector.fromList [0wxFF, 0wxFE, 0wx00, 0wx00])
            | _ => ())
       val encForChunk =
         case enc of
@@ -2381,11 +2384,13 @@ struct
         | s => s
       fun emit s =
         (writeBomIfNeeded ();
-         let val bv = Encoding.encodeString (encForChunk, s)
-         in BinIO.output (outs, bv) end)
+         emitVec (Encoding.encodeString (encForChunk, s)))
     in
       writerToSink opts emit
     end
+
+  fun writerToBinStream (opts : write_options) (outs : BinIO.outstream) : writer =
+    writerToByteSink opts (fn sl => BinIO.output (outs, Word8VectorSlice.vector sl))
 
   fun closePendingStart (w : writer) =
     case !(#pending w) of
@@ -2569,6 +2574,7 @@ struct
   val writerToSink = XmlStreamCore.writerToSink
   val writerToTextStream = XmlStreamCore.writerToTextStream
   val writerToBinStream = XmlStreamCore.writerToBinStream
+  val writerToByteSink = XmlStreamCore.writerToByteSink
   val writeEvent = XmlStreamCore.writeEvent
   val finishWriter = XmlStreamCore.finishWriter
 end

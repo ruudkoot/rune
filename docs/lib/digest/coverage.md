@@ -20,7 +20,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-7 structures have a page, with 48 members, of which 48 (100%) are described by a signature.
+13 structures have a page, with 96 members, of which 96 (100%) are described by a signature.
 
 ## Examples that are run
 

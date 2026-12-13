@@ -5,7 +5,7 @@
 |  |  |
 | --- | --- |
 | Status | required |
-| Implementations | 3 |
+| Implementations | 6 |
 | Documentation | 4 of 4 entries documented |
 | Tests | not listed |
 | Source | [lib/digest/hmac\_sig.sml](../../../../lib/digest/hmac_sig.sml) |
@@ -16,14 +16,20 @@
 signature HMAC
 functor HmacFn (...) :> HMAC
 structure HmacMd5 : HMAC
+structure HmacSha1 : HMAC
 structure HmacSha256 : HMAC
+structure HmacSha384 : HMAC
+structure HmacSha512 : HMAC
 ```
 
 | Implementation |  | Source |
 | --- | --- | --- |
 | `HmacFn` | HmacFn: HMAC over a hash function; HmacSha256 and HmacMd5 instantiate it. | [lib/digest/hmac\_fn.sml](../../../../lib/digest/hmac_fn.sml) |
 | [`HmacMd5`](../str/HmacMd5.md) | HmacMd5: HMAC-MD5, the code RFC 2104 and RFC 2202's vectors check. | [lib/digest/hmac\_fn.sml](../../../../lib/digest/hmac_fn.sml) |
+| [`HmacSha1`](../str/HmacSha1.md) | HmacSha1: HMAC-SHA-1, the code RFC 2202's vectors check. | [lib/digest/hmac\_fn.sml](../../../../lib/digest/hmac_fn.sml) |
 | [`HmacSha256`](../str/HmacSha256.md) | HmacSha256: HMAC-SHA-256, the code RFC 4231's vectors check. | [lib/digest/hmac\_fn.sml](../../../../lib/digest/hmac_fn.sml) |
+| [`HmacSha384`](../str/HmacSha384.md) | HmacSha384: HMAC-SHA-384, the code RFC 4231's vectors check. | [lib/digest/hmac\_fn.sml](../../../../lib/digest/hmac_fn.sml) |
+| [`HmacSha512`](../str/HmacSha512.md) | HmacSha512: HMAC-SHA-512, the code RFC 4231's vectors check. | [lib/digest/hmac\_fn.sml](../../../../lib/digest/hmac_fn.sml) |
 
 HMAC (RFC 2104): a message authenticated by a key, over a hash
 function, and the comparison of two of them in a time that does not

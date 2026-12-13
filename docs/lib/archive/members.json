@@ -62,6 +62,13 @@
     },
     {
      "kind": "val",
+     "name": "cbcEncrypt",
+     "spec": "val cbcEncrypt : {key : key, iv : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`cbcEncrypt {key, iv, data}` encrypts 16-byte-aligned `data` under AES-CBC without adding extra padding.\n\n**Raises** `AesError` with `\"AES-BLOCK-LEN\"` if `Word8Vector.length data mod 16 <> 0`.\n\n",
+     "page": "sig/ARCHIVE_AES.md#val-cbcencrypt"
+    },
+    {
+     "kind": "val",
      "name": "cbcEncryptZeroPad",
      "spec": "val cbcEncryptZeroPad : {key : key, iv : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector",
      "doc": "`cbcEncryptZeroPad {key, iv, data}` encrypts `data` under AES-CBC, zero-padding the final partial block to 16 bytes (7z `7zAES` framing).\n\n",
@@ -73,6 +80,20 @@
      "spec": "val cbcDecrypt : {key : key, iv : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector",
      "doc": "`cbcDecrypt {key, iv, data}` decrypts 16-byte-aligned ciphertext `data` under AES-CBC.\n\n**Raises** `AesError` with `\"AES-BLOCK-LEN\"` if `Word8Vector.length data mod 16 <> 0`.\n\n",
      "page": "sig/ARCHIVE_AES.md#val-cbcdecrypt"
+    },
+    {
+     "kind": "val",
+     "name": "ecbEncryptZeroPad",
+     "spec": "val ecbEncryptZeroPad : {key : key, data : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`ecbEncryptZeroPad {key, data}` encrypts `data` under AES-ECB, zero-padding the final partial block to 16 bytes (`[MS-OFFCRYPTO]` Standard Encryption).\n\n",
+     "page": "sig/ARCHIVE_AES.md#val-ecbencryptzeropad"
+    },
+    {
+     "kind": "val",
+     "name": "ecbDecrypt",
+     "spec": "val ecbDecrypt : {key : key, data : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`ecbDecrypt {key, data}` decrypts 16-byte-aligned ciphertext `data` under AES-ECB.\n\n**Raises** `AesError` with `\"AES-BLOCK-LEN\"` if `Word8Vector.length data mod 16 <> 0`.\n\n",
+     "page": "sig/ARCHIVE_AES.md#val-ecbdecrypt"
     },
     {
      "kind": "val",

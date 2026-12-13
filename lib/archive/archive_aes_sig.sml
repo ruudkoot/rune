@@ -33,6 +33,11 @@ sig
   (* `decryptBlockInto (k, src, dst)` decrypts 16 bytes from `src` into `dst` with zero allocation. *)
   val decryptBlockInto : key * Word8Array.array * Word8Array.array -> unit
 
+  (* `cbcEncrypt {key, iv, data}` encrypts 16-byte-aligned `data` under AES-CBC without adding extra padding.
+
+     Raises: `AesError` with `"AES-BLOCK-LEN"` if `Word8Vector.length data mod 16 <> 0`. *)
+  val cbcEncrypt : {key : key, iv : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector
+
   (* `cbcEncryptZeroPad {key, iv, data}` encrypts `data` under AES-CBC, zero-padding the final partial block to 16 bytes (7z `7zAES` framing). *)
   val cbcEncryptZeroPad : {key : key, iv : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector
 
@@ -40,6 +45,14 @@ sig
 
      Raises: `AesError` with `"AES-BLOCK-LEN"` if `Word8Vector.length data mod 16 <> 0`. *)
   val cbcDecrypt : {key : key, iv : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector
+
+  (* `ecbEncryptZeroPad {key, data}` encrypts `data` under AES-ECB, zero-padding the final partial block to 16 bytes (`[MS-OFFCRYPTO]` Standard Encryption). *)
+  val ecbEncryptZeroPad : {key : key, data : Word8Vector.vector} -> Word8Vector.vector
+
+  (* `ecbDecrypt {key, data}` decrypts 16-byte-aligned ciphertext `data` under AES-ECB.
+
+     Raises: `AesError` with `"AES-BLOCK-LEN"` if `Word8Vector.length data mod 16 <> 0`. *)
+  val ecbDecrypt : {key : key, data : Word8Vector.vector} -> Word8Vector.vector
 
   (* `newCbcState {key, iv}` allocates streaming AES-CBC state initialized with 16-byte `iv`. *)
   val newCbcState : {key : key, iv : Word8Vector.vector} -> cbc_state

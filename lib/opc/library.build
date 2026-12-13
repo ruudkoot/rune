@@ -1,0 +1,29 @@
+(* Open Packaging Conventions (ISO/IEC 29500-2:2021), Markup Compatibility and
+   Extensibility (ISO/IEC 29500-3:2015), Microsoft OLE2 Compound File Binary
+   ([MS-CFB] v3/v4), Office Document Cryptography ([MS-OFFCRYPTO] Agile &
+   Standard), Flat OPC, and OPC XML Digital Signatures (section 13)
+   (docs/plans/lib/ooxml.md, M2-M3). *)
+requires binary collections unicode encoding uri digest random calendar compress pretty archive zip xml asn1 end
+exports (signature OPC_URI, structure OpcUri,
+         signature OPC_MCE, structure OpcMce,
+         signature OPC_CFB, structure OpcCfb,
+         signature OPC_CRYPTO, structure OpcCrypto,
+         signature OPC_PROPS, structure OpcProps,
+         signature OPC_SIG, structure OpcSig,
+         signature OPC, structure Opc)
+annotate "demand" in
+  opc_uri_sig.sml
+  opc_uri.sml
+  opc_mce_sig.sml
+  opc_mce.sml
+  opc_cfb_sig.sml
+  opc_cfb.sml
+  opc_crypto_sig.sml
+  opc_crypto.sml
+  opc_props_sig.sml
+  opc_props.sml
+  opc_dsig_sig.sml
+  opc_dsig.sml
+  opc_sig.sml
+  opc.sml
+end

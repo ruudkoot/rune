@@ -6,12 +6,12 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`ARCHIVE_AES`](sig/ARCHIVE_AES.md) | 14 | 14 | 100% | 11 | 11 |
+| [`ARCHIVE_AES`](sig/ARCHIVE_AES.md) | 17 | 17 | 100% | 14 | 14 |
 | [`ARCHIVE_FS`](sig/ARCHIVE_FS.md) | 14 | 14 | 100% | 8 | 8 |
 | [`ARCHIVE_IO`](sig/ARCHIVE_IO.md) | 24 | 24 | 100% | 22 | 22 |
 | [`ARCHIVE_PATH`](sig/ARCHIVE_PATH.md) | 7 | 7 | 100% | 5 | 5 |
 | [`ARCHIVE_TIME`](sig/ARCHIVE_TIME.md) | 9 | 9 | 100% | 8 | 8 |
-| **all** | 68 | 68 | 100% | 54 | 54 |
+| **all** | 71 | 71 | 100% | 57 | 57 |
 
 ## Members a signature describes
 
@@ -20,7 +20,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-5 structures have a page, with 68 members, of which 68 (100%) are described by a signature.
+5 structures have a page, with 71 members, of which 71 (100%) are described by a signature.
 
 ## Examples that are run
 

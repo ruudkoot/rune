@@ -4,7 +4,9 @@
 
 - `TagRole` (con): [XML](../sig/XML.md#con-tagrole)
 - `Text` (con): [XML](../sig/XML.md#con-text)
+- `textContent` (val): [XML](../sig/XML.md#val-textcontent)
 - `toDoc` (val): [XML](../sig/XML.md#val-todoc)
+- `toDocument` (val): [XML_CURSOR](../sig/XML_CURSOR.md#val-todocument)
 - `toElement` (val): [XML_CURSOR](../sig/XML_CURSOR.md#val-toelement)
 - `toString` (val): [XML](../sig/XML.md#val-tostring)
 - `txt` (val): [XML_BUILD](../sig/XML_BUILD.md#val-txt)

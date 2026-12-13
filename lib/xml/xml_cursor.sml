@@ -353,18 +353,127 @@ struct
       search (descendantsOrSelf (fromDocument doc))
     end
 
+  fun cursorErr (code, msg) =
+    raise XmlPos.XmlError {
+      category = XmlPos.Serialization,
+      code = code,
+      message = msg,
+      span = {source = NONE, startPos = XmlPos.start, endPos = XmlPos.start},
+      entityStack = []
+    }
+
   fun replace (newNode : Xml.node) (c : cursor) : cursor =
     {docBaseUri = #docBaseUri c, focus = newNode, crumbs = #crumbs c}
+
+  fun insertBefore (n : Xml.node) (c : cursor) : cursor =
+    case #crumbs c of
+      [] => cursorErr ("CURSOR-AT-ROOT", "cannot insert sibling before root element")
+    | cr :: rest =>
+        let
+          val cr' : crumb = {
+            name = #name cr, namespaces = #namespaces cr, attributes = #attributes cr,
+            leftRev = n :: #leftRev cr, right = #right cr
+          }
+        in {docBaseUri = #docBaseUri c, focus = #focus c, crumbs = cr' :: rest} end
+
+  fun insertAfter (n : Xml.node) (c : cursor) : cursor =
+    case #crumbs c of
+      [] => cursorErr ("CURSOR-AT-ROOT", "cannot insert sibling after root element")
+    | cr :: rest =>
+        let
+          val cr' : crumb = {
+            name = #name cr, namespaces = #namespaces cr, attributes = #attributes cr,
+            leftRev = #leftRev cr, right = n :: #right cr
+          }
+        in {docBaseUri = #docBaseUri c, focus = #focus c, crumbs = cr' :: rest} end
+
+  fun modifyElement (f : Xml.element -> Xml.element) (c : cursor) : cursor =
+    case #focus c of
+      Xml.Element e => {docBaseUri = #docBaseUri c, focus = Xml.Element (f e), crumbs = #crumbs c}
+    | _ => cursorErr ("CURSOR-NOT-ELEMENT", "focused XML cursor node is not an element")
+
+  fun prependChild (n : Xml.node) (c : cursor) : cursor =
+    modifyElement (fn e => {
+      name = #name e, namespaces = #namespaces e, attributes = #attributes e,
+      children = n :: #children e
+    }) c
+
+  fun appendChild (n : Xml.node) (c : cursor) : cursor =
+    modifyElement (fn e => {
+      name = #name e, namespaces = #namespaces e, attributes = #attributes e,
+      children = #children e @ [n]
+    }) c
+
+  fun delete (c : cursor) : cursor option =
+    case #crumbs c of
+      [] => NONE
+    | cr :: rest =>
+        (case (#right cr, #leftRev cr) of
+           (r :: rs, _) =>
+             SOME {
+               docBaseUri = #docBaseUri c,
+               focus = r,
+               crumbs = {
+                 name = #name cr, namespaces = #namespaces cr, attributes = #attributes cr,
+                 leftRev = #leftRev cr, right = rs
+               } :: rest
+             }
+         | ([], l :: ls) =>
+             SOME {
+               docBaseUri = #docBaseUri c,
+               focus = l,
+               crumbs = {
+                 name = #name cr, namespaces = #namespaces cr, attributes = #attributes cr,
+                 leftRev = ls, right = []
+               } :: rest
+             }
+         | ([], []) =>
+             let
+               val el : Xml.element = {
+                 name = #name cr, namespaces = #namespaces cr,
+                 attributes = #attributes cr, children = []
+               }
+             in
+               SOME {docBaseUri = #docBaseUri c, focus = Xml.Element el, crumbs = rest}
+             end)
+
+  fun setAttr (q : XmlName.qname, v : string) (c : cursor) : cursor =
+    modifyElement (fn e =>
+      let
+        val newAttr : Xml.attribute = {name = q, value = v, attrType = XmlDtd.CData, specified = true}
+        fun go ([], replaced) = if replaced then [] else [newAttr]
+          | go (a :: rest, replaced) =
+              if XmlName.equalExpanded (#name a, q) then
+                if replaced then go (rest, true) else newAttr :: go (rest, true)
+              else a :: go (rest, replaced)
+      in
+        {name = #name e, namespaces = #namespaces e, attributes = go (#attributes e, false), children = #children e}
+      end) c
+
+  fun removeAttr (q : XmlName.qname) (c : cursor) : cursor =
+    modifyElement (fn e =>
+      {name = #name e, namespaces = #namespaces e,
+       attributes = List.filter (fn a => not (XmlName.equalExpanded (#name a, q))) (#attributes e),
+       children = #children e}) c
+
+  fun setNamespaces (ns : XmlStream.ns_decl list) (c : cursor) : cursor =
+    modifyElement (fn e =>
+      {name = #name e, namespaces = ns, attributes = #attributes e, children = #children e}) c
 
   fun toElement (c : cursor) : Xml.element =
     case #focus (root c) of
       Xml.Element e => e
-    | _ =>
-        raise XmlPos.XmlError {
-          category = XmlPos.Serialization,
-          code = "CURSOR-NOT-ELEMENT",
-          message = "root of XML cursor was replaced with a non-element node",
-          span = {source = NONE, startPos = XmlPos.start, endPos = XmlPos.start},
-          entityStack = []
-        }
+    | _ => cursorErr ("CURSOR-NOT-ELEMENT", "root of XML cursor was replaced with a non-element node")
+
+  fun toDocument (doc : Xml.document, c : cursor) : Xml.document =
+    {
+      version = #version doc,
+      encoding = #encoding doc,
+      standalone = #standalone doc,
+      baseUri = #baseUri doc,
+      prolog = #prolog doc,
+      doctype = #doctype doc,
+      root = toElement c,
+      epilog = #epilog doc
+    }
 end

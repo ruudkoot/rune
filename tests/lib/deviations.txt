@@ -15,6 +15,7 @@
 # arithmetic, shifts and conversions have the bugs of docs/bugreport/smlnj.
 native:smlnj32 | property.* | HOST-BUG | lib/test/property is written on lib/random (see random.*); with lib/random right (a native fixed point of 110.99.9), property.core still fails on other bugs of docs/bugreport/smlnj (Word64, Int64 and reals), and with all their fixes it passes
 native:smlnj32 | random.* | HOST-BUG | SplitMix64's 64-bit constants lose bits 30 and 31 of their low half (0wx40000000 : Word64.word is 0w0): the release's boot files are cross-compiled on amd64, which builds IntInf constants with 62-bit digits; smlnj/legacy #260, closed as fixed in 110.99.4, is still there in 110.99.9, and a native fixed point of 110.99.9 passes
+native:smlnj32 | digest.digest | HOST-BUG | Sha384 and Sha512 use Word64.<< and Word64.>> for FIPS 180-4 64-bit rotations and shifts, which produce silent wrong results on 32-bit SML/NJ 110.99.9 (docs/bugreport/smlnj/Word64/shifts-and-negation); SHA-1, SHA-256, MD5, FNV-1a, Murmur2 and all five other hosts pass
 
 # ---- SML/NJ 110.99.9 (both builds): Real.fromManExp is 0.0 at the bottom of
 # the range (tests/basis/deviations.txt, Real.fromManExp/minPos), and

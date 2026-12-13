@@ -309,6 +309,10 @@ struct
       val () = lp 0
     in Word8Array.vector out end
 
+  fun cbcEncrypt {key : key, iv : Word8Vector.vector, data : Word8Vector.vector} : Word8Vector.vector =
+    let val st = newCbcState {key = key, iv = iv}
+    in cbcEncryptBlocks (st, Word8VectorSlice.full data) end
+
   fun cbcEncryptZeroPad {key : key, iv : Word8Vector.vector, data : Word8Vector.vector} : Word8Vector.vector =
     let
       val n = Word8Vector.length data
@@ -322,6 +326,50 @@ struct
   fun cbcDecrypt {key : key, iv : Word8Vector.vector, data : Word8Vector.vector} : Word8Vector.vector =
     let val st = newCbcState {key = key, iv = iv}
     in cbcDecryptBlocks (st, Word8VectorSlice.full data) end
+
+  fun ecbEncryptZeroPad {key : key, data : Word8Vector.vector} : Word8Vector.vector =
+    let
+      val n = Word8Vector.length data
+      val paddedLen = if n = 0 then 0 else ((n + 15) div 16) * 16
+      val out = Word8Array.array (paddedLen, 0w0)
+      val src = Word8Array.array (16, 0w0)
+      val dst = Word8Array.array (16, 0w0)
+      fun lp off =
+        if off >= paddedLen then ()
+        else
+          let
+            fun load i =
+              if i >= 16 then ()
+              else
+                let val b = if off + i < n then Word8Vector.sub (data, off + i) else 0w0
+                in Word8Array.update (src, i, b); load (i + 1) end
+            fun store i =
+              if i >= 16 then ()
+              else (Word8Array.update (out, off + i, Word8Array.sub (dst, i)); store (i + 1))
+          in load 0; encryptBlockInto (key, src, dst); store 0; lp (off + 16) end
+      val () = lp 0
+    in Word8Array.vector out end
+
+  fun ecbDecrypt {key : key, data : Word8Vector.vector} : Word8Vector.vector =
+    let
+      val n = Word8Vector.length data
+      val () = if n mod 16 <> 0 then fail ("AES-BLOCK-LEN", "AES-ECB ciphertext length must be a multiple of 16") else ()
+      val out = Word8Array.array (n, 0w0)
+      val src = Word8Array.array (16, 0w0)
+      val dst = Word8Array.array (16, 0w0)
+      fun lp off =
+        if off >= n then ()
+        else
+          let
+            fun load i =
+              if i >= 16 then ()
+              else (Word8Array.update (src, i, Word8Vector.sub (data, off + i)); load (i + 1))
+            fun store i =
+              if i >= 16 then ()
+              else (Word8Array.update (out, off + i, Word8Array.sub (dst, i)); store (i + 1))
+          in load 0; decryptBlockInto (key, src, dst); store 0; lp (off + 16) end
+      val () = lp 0
+    in Word8Array.vector out end
 
   fun ctrCryptLE {key : key, initialCounter : IntInf.int, data : Word8Vector.vector} : Word8Vector.vector =
     let

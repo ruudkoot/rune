@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 27 of 27 entries documented |
+| Documentation | 36 of 36 entries documented |
 | Tests | not listed |
 | Source | [lib/xml/xml\_sig.sml](../../../../lib/xml/xml_sig.sml) |
 
@@ -32,6 +32,7 @@ invariants: no empty `Text ""` nodes and no adjacent [`Text`](#con-text) sibling
 
 [Parsing (built directly on XmlStream)](#parsing-built-directly-on-xmlstream) &middot;
 [Lossless serialization](#lossless-serialization) &middot;
+[Namespace-aware element query helpers](#namespace-aware-element-query-helpers) &middot;
 [Pretty printing over lib/pretty](#pretty-printing-over-libpretty) &middot;
 [Canonical XML (for deterministic output and xmlconf oracles)](#canonical-xml-for-deterministic-output-and-xmlconf-oracles)
 
@@ -83,6 +84,7 @@ sig
   val <a href="#val-parsewith">parseWith</a> : XmlConfig.config -&gt; string -&gt; document
   val <a href="#val-parsebytes">parseBytes</a> : XmlConfig.config -&gt; Word8Vector.vector -&gt; document
   val <a href="#val-parsebinstream">parseBinStream</a> : XmlConfig.config -&gt; BinIO.instream -&gt; document
+  val <a href="#val-parsechunks">parseChunks</a> : XmlConfig.config -&gt; (unit -&gt; Word8VectorSlice.slice option) -&gt; document
   val <a href="#val-parsefile">parseFile</a> : XmlConfig.config -&gt; string -&gt; document
   val <a href="#val-parsefragment">parseFragment</a> : XmlConfig.config -&gt; string -&gt; node list
   type <a href="#type-write_config">write_config</a> = {
@@ -95,6 +97,13 @@ sig
   val <a href="#val-write">write</a> : write_config -&gt; document -&gt; string
   val <a href="#val-writefragment">writeFragment</a> : write_config -&gt; XmlName.version -&gt; node list -&gt; string
   val <a href="#val-writeto">writeTo</a> : write_config * TextIO.outstream * document -&gt; unit
+  val <a href="#val-writebytes">writeBytes</a> : write_config * Encoding.scheme -&gt; document -&gt; Word8Vector.vector
+  val <a href="#val-attrval">attrVal</a> : element * string -&gt; string option
+  val <a href="#val-attrvalq">attrValQ</a> : element * {<a href="#fld-attrvalq.uri">uri</a> : string option, <a href="#fld-attrvalq.localname">localName</a> : string} -&gt; string option
+  val <a href="#val-childelements">childElements</a> : element -&gt; element list
+  val <a href="#val-findchild">findChild</a> : element * {<a href="#fld-findchild.uri">uri</a> : string option, <a href="#fld-findchild.localname">localName</a> : string} -&gt; element option
+  val <a href="#val-findchildren">findChildren</a> : element * {<a href="#fld-findchildren.uri">uri</a> : string option, <a href="#fld-findchildren.localname">localName</a> : string} -&gt; element list
+  val <a href="#val-textcontent">textContent</a> : element -&gt; string
   datatype <a href="#type-role">role</a> =
       <a href="#con-tagrole">TagRole</a>
     | <a href="#con-attrnamerole">AttrNameRole</a>
@@ -117,7 +126,9 @@ sig
       <a href="#con-jamesclarkxmltest">JamesClarkXmlTest</a>
     | <a href="#con-w3cc14n1_0">W3cC14n1_0</a> of {<a href="#fld-w3cc14n1_0.withcomments">withComments</a> : bool}
     | <a href="#con-w3cc14n1_1">W3cC14n1_1</a> of {<a href="#fld-w3cc14n1_1.withcomments">withComments</a> : bool}
+    | <a href="#con-w3cexcc14n1_0">W3cExcC14n1_0</a> of {<a href="#fld-w3cexcc14n1_0.withcomments">withComments</a> : bool, <a href="#fld-w3cexcc14n1_0.inclusiveprefixes">inclusivePrefixes</a> : string list}
   val <a href="#val-canonical">canonical</a> : canonical_form -&gt; document -&gt; string
+  val <a href="#val-canonicalelement">canonicalElement</a> : canonical_form * (string option * string) list -&gt; element -&gt; string
 end
 </pre>
 
@@ -301,6 +312,15 @@ val parseBinStream : XmlConfig.config -> BinIO.instream -> document
 
 `parseBinStream cfg ins` parses an XML document from binary stream `ins`.
 
+### <a name="val-parsechunks"></a>`parseChunks`
+
+```sml
+val parseChunks : XmlConfig.config -> (unit -> Word8VectorSlice.slice option) -> document
+```
+
+`parseChunks cfg refill` parses an XML document directly from byte-slice
+producer `refill ()` until it returns `NONE`.
+
 ### <a name="val-parsefile"></a>`parseFile`
 
 ```sml
@@ -384,6 +404,90 @@ val writeTo : write_config * TextIO.outstream * document -> unit
 
 `writeTo (wcfg, outs, doc)` writes lossless serialization of `doc` to
 text output stream `outs`.
+
+### <a name="val-writebytes"></a>`writeBytes`
+
+```sml
+val writeBytes : write_config * Encoding.scheme -> document -> Word8Vector.vector
+```
+
+`writeBytes (wcfg, enc) doc` serializes `doc` losslessly and encodes the
+output bytes using `enc` (emitting a BOM for UTF-16/UTF-32 schemes).
+
+## Namespace-aware element query helpers
+
+### <a name="val-attrval"></a>`attrVal`
+
+```sml
+val attrVal : element * string -> string option
+```
+
+`attrVal (elem, localName)` returns the value of the first unnamespaced
+attribute named `localName` on `elem`, or `NONE`.
+
+**Example** `attrVal (#root (parse "<a k=\"v\"/>"), "k") = SOME "v"`
+
+### <a name="val-attrvalq"></a>`attrValQ`
+
+```sml
+val attrValQ : element * {uri : string option, localName : string} -> string option
+```
+
+`attrValQ (elem, {uri, localName})` returns the value of the first
+attribute matching expanded name `(uri, localName)` on `elem`, or `NONE`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-attrvalq.uri"></a>`uri` | `string option` |  |
+| <a name="fld-attrvalq.localname"></a>`localName` | `string` |  |
+
+### <a name="val-childelements"></a>`childElements`
+
+```sml
+val childElements : element -> element list
+```
+
+`childElements elem` returns the direct [`Element`](#con-element) children of `elem` in
+document order.
+
+### <a name="val-findchild"></a>`findChild`
+
+```sml
+val findChild : element * {uri : string option, localName : string} -> element option
+```
+
+`findChild (elem, {uri, localName})` returns the first direct child
+element matching expanded name `(uri, localName)`, or `NONE`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-findchild.uri"></a>`uri` | `string option` |  |
+| <a name="fld-findchild.localname"></a>`localName` | `string` |  |
+
+### <a name="val-findchildren"></a>`findChildren`
+
+```sml
+val findChildren : element * {uri : string option, localName : string} -> element list
+```
+
+`findChildren (elem, {uri, localName})` returns all direct child elements
+matching expanded name `(uri, localName)` in document order.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-findchildren.uri"></a>`uri` | `string option` |  |
+| <a name="fld-findchildren.localname"></a>`localName` | `string` |  |
+
+### <a name="val-textcontent"></a>`textContent`
+
+```sml
+val textContent : element -> string
+```
+
+`textContent elem` returns the concatenation of all descendant [`Text`](#con-text)
+nodes of `elem` in document order.
+
+**Example** `textContent (#root (parse "<p>a<b>b</b>c</p>")) = "abc"`
 
 ## Pretty printing over lib/pretty
 
@@ -479,6 +583,7 @@ datatype canonical_form =
     JamesClarkXmlTest
   | W3cC14n1_0 of {withComments : bool}
   | W3cC14n1_1 of {withComments : bool}
+  | W3cExcC14n1_0 of {withComments : bool, inclusivePrefixes : string list}
 ```
 
 Canonical XML serialization profile.
@@ -490,6 +595,9 @@ Canonical XML serialization profile.
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-w3cc14n1_0.withcomments"></a>`withComments` | `bool` |  |
 | <a name="con-w3cc14n1_1"></a>`W3cC14n1_1` | `{withComments : bool}` |  |
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-w3cc14n1_1.withcomments"></a>`withComments` | `bool` |  |
+| <a name="con-w3cexcc14n1_0"></a>`W3cExcC14n1_0` | `{withComments : bool, inclusivePrefixes : string list}` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-w3cexcc14n1_0.withcomments"></a>`withComments` | `bool` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-w3cexcc14n1_0.inclusiveprefixes"></a>`inclusivePrefixes` | `string list` |  |
 
 ### <a name="val-canonical"></a>`canonical`
 
@@ -500,6 +608,18 @@ val canonical : canonical_form -> document -> string
 `canonical form doc` serializes `doc` in canonical form `form`.
 
 **Example** `canonical JamesClarkXmlTest (parse "<a b=\"2\" a=\"1\"/>") = "<a a=\"1\" b=\"2\"></a>"`
+
+### <a name="val-canonicalelement"></a>`canonicalElement`
+
+```sml
+val canonicalElement : canonical_form * (string option * string) list -> element -> string
+```
+
+`canonicalElement (form, inheritedNs) elem` canonicalizes element subtree
+`elem` given ancestor in-scope namespace bindings `inheritedNs`.
+
+Used by W3C XML Signature (`xml-exc-c14n#` / `c14n`) to canonicalize
+embedded `<ds:SignedInfo>` and `<ds:Object>` subtrees.
 
 ---
 

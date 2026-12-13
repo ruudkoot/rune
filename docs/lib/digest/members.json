@@ -260,9 +260,15 @@
   "Fnv1a": "FNV1A",
   "HmacFn": "HMAC",
   "HmacMd5": "HMAC",
+  "HmacSha1": "HMAC",
   "HmacSha256": "HMAC",
+  "HmacSha384": "HMAC",
+  "HmacSha512": "HMAC",
   "Md5": "DIGEST",
   "Murmur2": "MURMUR2",
-  "Sha256": "DIGEST"
+  "Sha1": "DIGEST",
+  "Sha256": "DIGEST",
+  "Sha384": "DIGEST",
+  "Sha512": "DIGEST"
  }
 }

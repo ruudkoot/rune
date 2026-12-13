@@ -17,10 +17,16 @@ the signature names and no others.
 | [`ConstantTime`](str/ConstantTime.md) | :> | [`CONSTANT_TIME`](sig/CONSTANT_TIME.md) |  |  | [lib/digest/constant\_time.sml](../../../lib/digest/constant_time.sml) |
 | [`Fnv1a`](str/Fnv1a.md) | :> | [`FNV1A`](sig/FNV1A.md) |  |  | [lib/digest/fnv1a.sml](../../../lib/digest/fnv1a.sml) |
 | [`HmacMd5`](str/HmacMd5.md) | : | [`HMAC`](sig/HMAC.md) |  | an application of `HmacFn` | [lib/digest/hmac\_fn.sml](../../../lib/digest/hmac_fn.sml) |
+| [`HmacSha1`](str/HmacSha1.md) | : | [`HMAC`](sig/HMAC.md) |  | an application of `HmacFn` | [lib/digest/hmac\_fn.sml](../../../lib/digest/hmac_fn.sml) |
 | [`HmacSha256`](str/HmacSha256.md) | : | [`HMAC`](sig/HMAC.md) |  | an application of `HmacFn` | [lib/digest/hmac\_fn.sml](../../../lib/digest/hmac_fn.sml) |
+| [`HmacSha384`](str/HmacSha384.md) | : | [`HMAC`](sig/HMAC.md) |  | an application of `HmacFn` | [lib/digest/hmac\_fn.sml](../../../lib/digest/hmac_fn.sml) |
+| [`HmacSha512`](str/HmacSha512.md) | : | [`HMAC`](sig/HMAC.md) |  | an application of `HmacFn` | [lib/digest/hmac\_fn.sml](../../../lib/digest/hmac_fn.sml) |
 | [`Md5`](str/Md5.md) | :> | [`DIGEST`](sig/DIGEST.md) |  |  | [lib/digest/md5.sml](../../../lib/digest/md5.sml) |
 | [`Murmur2`](str/Murmur2.md) | :> | [`MURMUR2`](sig/MURMUR2.md) |  |  | [lib/digest/murmur2.sml](../../../lib/digest/murmur2.sml) |
+| [`Sha1`](str/Sha1.md) | :> | [`DIGEST`](sig/DIGEST.md) |  |  | [lib/digest/sha1.sml](../../../lib/digest/sha1.sml) |
 | [`Sha256`](str/Sha256.md) | :> | [`DIGEST`](sig/DIGEST.md) |  |  | [lib/digest/sha256.sml](../../../lib/digest/sha256.sml) |
+| [`Sha384`](str/Sha384.md) | :> | [`DIGEST`](sig/DIGEST.md) |  |  | [lib/digest/sha512.sml](../../../lib/digest/sha512.sml) |
+| [`Sha512`](str/Sha512.md) | :> | [`DIGEST`](sig/DIGEST.md) |  |  | [lib/digest/sha512.sml](../../../lib/digest/sha512.sml) |
 
 ---
 

@@ -154,26 +154,12 @@ struct
   fun qnameMatches (qn : XmlName.qname, uri : string, localNm : string) : bool =
     #uri qn = SOME uri andalso #localName qn = localNm
 
-  fun textOfNodes (nodes : Xml.node list) : string =
-    String.concat (List.map (fn n =>
-      case n of
-        Xml.Text s => s
-      | Xml.Element e => textOfNodes (#children e)
-      | _ => "") nodes)
-
-  fun findChildElems (nodes : Xml.node list) : Xml.element list =
-    List.foldr (fn (n, acc) =>
-      case n of
-        Xml.Element e => e :: acc
-      | _ => acc) [] nodes
-
   fun extractRdfListItems (el : Xml.element) : string list =
     let
-      val childEls = findChildElems (#children el)
+      val childEls = Xml.childElements el
       fun liTexts container =
-        List.map (fn li => textOfNodes (#children li))
-          (List.filter (fn c => qnameMatches (#name c, nsRdf, "li"))
-             (findChildElems (#children container)))
+        List.map Xml.textContent
+          (Xml.findChildren (container, {uri = SOME nsRdf, localName = "li"}))
       val containerOpt =
         List.find (fn c =>
           qnameMatches (#name c, nsRdf, "Alt")
@@ -183,20 +169,18 @@ struct
       case containerOpt of
         SOME container => liTexts container
       | NONE =>
-          let val t = Ascii.trim (textOfNodes (#children el))
+          let val t = Ascii.trim (Xml.textContent el)
           in if String.size t > 0 then [t] else [] end
     end
 
   fun extractRdfAltFirst (el : Xml.element) : string option =
     let
-      val childEls = findChildElems (#children el)
-      val altOpt = List.find (fn c => qnameMatches (#name c, nsRdf, "Alt")) childEls
+      val altOpt = Xml.findChild (el, {uri = SOME nsRdf, localName = "Alt"})
     in
       case altOpt of
         SOME alt =>
           let
-            val lis = List.filter (fn c => qnameMatches (#name c, nsRdf, "li"))
-                        (findChildElems (#children alt))
+            val lis = Xml.findChildren (alt, {uri = SOME nsRdf, localName = "li"})
             fun isXDefault (li : Xml.element) =
               List.exists (fn a =>
                 #uri (#name a) = SOME XmlName.xmlNamespace
@@ -204,10 +188,10 @@ struct
                 andalso #value a = "x-default") (#attributes li)
           in
             case List.find isXDefault lis of
-              SOME li => SOME (textOfNodes (#children li))
+              SOME li => SOME (Xml.textContent li)
             | NONE =>
                 (case lis of
-                   li :: _ => SOME (textOfNodes (#children li))
+                   li :: _ => SOME (Xml.textContent li)
                  | [] => NONE)
           end
       | NONE =>
@@ -269,30 +253,30 @@ struct
           else if qnameMatches (qn, nsDc, "subject") then
             (if List.null (!keywordsRef) then keywordsRef := extractRdfListItems el else ())
           else if qnameMatches (qn, nsPdf, "Keywords") then
-            keywordsRef := splitKeywords (textOfNodes (#children el))
+            keywordsRef := splitKeywords (Xml.textContent el)
           else if qnameMatches (qn, nsPdf, "Producer") then
-            setIfNone (producerRef, textOfNodes (#children el))
+            setIfNone (producerRef, Xml.textContent el)
           else if qnameMatches (qn, nsXmp, "CreatorTool") then
-            setIfNone (creatorToolRef, textOfNodes (#children el))
+            setIfNone (creatorToolRef, Xml.textContent el)
           else if qnameMatches (qn, nsXmp, "CreateDate") then
-            setIfNone (createDateRef, textOfNodes (#children el))
+            setIfNone (createDateRef, Xml.textContent el)
           else if qnameMatches (qn, nsXmp, "ModifyDate") then
-            setIfNone (modifyDateRef, textOfNodes (#children el))
+            setIfNone (modifyDateRef, Xml.textContent el)
           else if qnameMatches (qn, nsPdfaid, "part") then
-            (case Int.fromString (Ascii.trim (textOfNodes (#children el))) of
+            (case Int.fromString (Ascii.trim (Xml.textContent el)) of
                SOME p => setIfNone (pdfaPartNumRef, p)
              | NONE => ())
           else if qnameMatches (qn, nsPdfaid, "conformance") then
-            setIfNone (pdfaConfRef, Ascii.trim (textOfNodes (#children el)))
+            setIfNone (pdfaConfRef, Ascii.trim (Xml.textContent el))
           else ()
         end
 
       fun walkElem (el : Xml.element) : unit =
         if qnameMatches (#name el, nsRdf, "Description") then (
           List.app processAttr (#attributes el);
-          List.app processPropElem (findChildElems (#children el))
+          List.app processPropElem (Xml.childElements el)
         ) else
-          List.app walkElem (findChildElems (#children el))
+          List.app walkElem (Xml.childElements el)
 
       val () = walkElem (#root xmlDoc)
       val pdfaOpt =

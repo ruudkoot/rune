@@ -12,9 +12,15 @@ struct
   val check = Expect.that
 
   fun bytes h = valOf (Hex.toBytes h)
+  fun sha1 s = Hex.fromBytes (Sha1.digest s)
   fun sha s = Hex.fromBytes (Sha256.digest s)
+  fun sha384 s = Hex.fromBytes (Sha384.digest s)
+  fun sha512 s = Hex.fromBytes (Sha512.digest s)
   fun md5 s = Hex.fromBytes (Md5.digest s)
+  fun hmac1 (k, m) = Hex.fromBytes (HmacSha1.mac {key = k, message = m})
   fun hmac (k, m) = Hex.fromBytes (HmacSha256.mac {key = k, message = m})
+  fun hmac384 (k, m) = Hex.fromBytes (HmacSha384.mac {key = k, message = m})
+  fun hmac512 (k, m) = Hex.fromBytes (HmacSha512.mac {key = k, message = m})
   fun hmacMd5 (k, m) = Hex.fromBytes (HmacMd5.mac {key = k, message = m})
   fun times (n, s) = String.concat (List.tabulate (n, fn _ => s))
   fun hex32 (w : Word32.word) = StringCvt.padLeft #"0" 8 (Word32.fmt StringCvt.HEX w)
@@ -248,9 +254,72 @@ struct
       check ("HmacMd5.equal", HmacMd5.equal ("ab", "ab") andalso not (HmacMd5.equal ("ab", "ac")))
     end
 
+  fun sha1AndSha2 () =
+    let
+      val long112 =
+        "abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqr"
+        ^ "lmnopqrsmnopqrstnopqrstu"
+    in
+      check ("SHA-1 meta", Sha1.name = "SHA-1" andalso Sha1.size = 20 andalso Sha1.blockSize = 64);
+      check ("SHA-1 empty", sha1 "" = "da39a3ee5e6b4b0d3255bfef95601890afd80709");
+      check ("SHA-1 abc", sha1 "abc" = "a9993e364706816aba3e25717850c26c9cd0d89d");
+      check ("SHA-1 112", sha1 long112 = "a49b2446a02c645bf419f995b67091253a04a259");
+      check ("SHA-1 128a", sha1 (times (128, "a")) = "ad5b3fdbcb526778c2839d2f151ea753995e26a0");
+      check ("SHA-384 meta", Sha384.name = "SHA-384" andalso Sha384.size = 48 andalso Sha384.blockSize = 128);
+      check ("SHA-384 empty",
+             sha384 "" = "38b060a751ac96384cd9327eb1b1e36a21fdb71114be07434c0cc7bf63f6e1da274edebfe76f65fbd51ad2f14898b95b");
+      check ("SHA-384 abc",
+             sha384 "abc" = "cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7");
+      check ("SHA-384 112",
+             sha384 long112 = "09330c33f71147e83d192fc782cd1b4753111b173b3b05d22fa08086e3b0f712fcc7c71a557e2db966c3e9fa91746039");
+      check ("SHA-384 128a",
+             sha384 (times (128, "a")) = "edb12730a366098b3b2beac75a3bef1b0969b15c48e2163c23d96994f8d1bef760c7e27f3c464d3829f56c0d53808b0b");
+      check ("SHA-512 meta", Sha512.name = "SHA-512" andalso Sha512.size = 64 andalso Sha512.blockSize = 128);
+      check ("SHA-512 empty",
+             sha512 "" = "cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e");
+      check ("SHA-512 abc",
+             sha512 "abc" = "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f");
+      check ("SHA-512 112",
+             sha512 long112 = "8e959b75dae313da8cf4f72814fc143f8f7779c6eb9f7fa17299aeadb6889018501d289e4900f7e4331b99dec4b5433ac7d329eeb6dd26545e96e55b874be909");
+      check ("SHA-512 128a",
+             sha512 (times (128, "a")) = "b73d1929aa615934e61a871596b3f3b33359f42b8175602e89f7e06e5f658a243667807ed300314b95cacdd579f3e33abdfbe351909519a846d465c59582f321");
+      check ("HMAC-SHA-1 c1", hmac1 (times (20, "\011"), "Hi There") = "b617318655057264e28bc0b6fb378c8ef146be00");
+      check ("HMAC-SHA-1 c2", hmac1 ("Jefe", "what do ya want for nothing?") = "effcdf6ae5eb2fa2d27416d5f184df9c259a7c79");
+      check ("HMAC-SHA-1 c6", hmac1 (times (80, "\170"), "Test Using Larger Than Block-Size Key - Hash Key First")
+                              = "aa4ae5e15272d00e95705637ce8a3b55ed402112");
+      check ("HMAC-SHA-384 c1",
+             hmac384 (times (20, "\011"), "Hi There")
+             = "afd03944d84895626b0825f4ab46907f15f9dadbe4101ec682aa034c7cebc59cfaea9ea9076ede7f4af152e8b2fa9cb6");
+      check ("HMAC-SHA-384 c2",
+             hmac384 ("Jefe", "what do ya want for nothing?")
+             = "af45d2e376484031617f78d2b58a6b1b9c7ef464f5a01b47e42ec3736322445e8e2240ca5e69e2c78b3239ecfab21649");
+      check ("HMAC-SHA-384 c6",
+             hmac384 (times (131, "\170"), "Test Using Larger Than Block-Size Key - Hash Key First")
+             = "4ece084485813e9088d2c63a041bc5b44f9ef1012a2b588f3cd11f05033ac4c60c2ef6ab4030fe8296248df163f44952");
+      check ("HMAC-SHA-512 c1",
+             hmac512 (times (20, "\011"), "Hi There")
+             = "87aa7cdea5ef619d4ff0b4241a1d6cb02379f4e2ce4ec2787ad0b30545e17cdedaa833b7d6b8a702038b274eaea3f4e4be9d914eeb61f1702e696c203a126854");
+      check ("HMAC-SHA-512 c2",
+             hmac512 ("Jefe", "what do ya want for nothing?")
+             = "164b7a7bfcf819e2e395fbe73b56e0a387bd64222e831fd610270cd7ea2505549758bf75c05a994a6d034f65f8f0e6fdcaeab1a34d4a6b4b636e070a38bce737");
+      check ("HMAC-SHA-512 c6",
+             hmac512 (times (131, "\170"), "Test Using Larger Than Block-Size Key - Hash Key First")
+             = "80b24263c7c1a3ebb71493c1dd7be8b49b46d1f41b4aeec1121b013783f8f3526b56d037e05f2598bd0fd2215d6a1e5295e64f73f63f0aec8b915a985d786598");
+      check ("SHA-1 chunked slice parity",
+             Sha1.finishBytes (Sha1.updateSlice (Sha1.update (Sha1.empty, "a"), Word8VectorSlice.slice (Byte.stringToBytes "xbc!", 1, SOME 2)))
+             = Sha1.digestBytes (Byte.stringToBytes "abc"));
+      check ("SHA-384 chunked slice parity",
+             Sha384.finishBytes (Sha384.updateSlice (Sha384.update (Sha384.empty, "a"), Word8VectorSlice.slice (Byte.stringToBytes "xbc!", 1, SOME 2)))
+             = Sha384.digestBytes (Byte.stringToBytes "abc"));
+      check ("SHA-512 chunked slice parity",
+             Sha512.finishBytes (Sha512.updateSlice (Sha512.update (Sha512.empty, "a"), Word8VectorSlice.slice (Byte.stringToBytes "xbc!", 1, SOME 2)))
+             = Sha512.digestBytes (Byte.stringToBytes "abc"))
+    end
+
   val tests =
     Test.describe "digest"
-      [Test.it "fips" fips, Test.it "rfc1321" rfc1321, Test.it "rfc4231" rfc4231,
+      [Test.it "fips" fips, Test.it "sha1-sha384-sha512" sha1AndSha2,
+       Test.it "rfc1321" rfc1321, Test.it "rfc4231" rfc4231,
        Test.it "rfc2202" rfc2202, Test.it "python" python, Test.it "pieces" pieces,
        Test.it "fnv1a" fnv1a, Test.it "constant-time-and-hex" constantTimeAndHex,
        Test.it "murmur2" murmur2]
