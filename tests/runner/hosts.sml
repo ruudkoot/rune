@@ -28,13 +28,6 @@ struct
   val capabilities = List.map
     (fn n => {name = "host:" ^ n, probe = "test -x " ^ quote (#program (get n)), hint = "run: make hosts HOSTS=" ^ n}) names
 
-  (* a test of the host suites of what it requires (docs/testing.md,
-     Hosts): each requirement host:NAME is a tag of it too, which make
-     check-hosts selects *)
-  fun suites requires t = List.foldl (fn (r, t) => if String.isPrefix "host:" r then Test.tag r t else t) t requires
-  (* a test of the host suite of `name`, which requires the host *)
-  fun suite name t = suites ["host:" ^ name] (Test.requires ["host:" ^ name] t)
-
   fun trim s = Substring.string (Substring.dropl Char.isSpace (Substring.dropr Char.isSpace (Substring.full s)))
   type source = {path : string, host : bool, provides : string list, requires : string list}
   (* A library's index, as the compiler derives it from the library's build

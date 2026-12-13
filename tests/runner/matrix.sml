@@ -194,7 +194,7 @@ struct
               val tags = if custom then ["matrix-selected"] else ["nightly", "matrix"]
                          @ (if spec = "rune" orelse String.isPrefix "xc1:" spec then ["library", "matrix-quick"] else [])
           in List.foldl (fn (tag, tree) => Test.tag tag tree)
-             (Hosts.suites (required spec) (Test.requires (required spec) (Test.describe name
+             (HostSuites.suites (required spec) (Test.requires (required spec) (Test.describe name
                 (job ("prepare", ["matrix-prepare", spec], [], memory, pool spec, 14400, failLines) :: nodes)))) tags end
         val dependencies = List.concat (List.map (fn spec => List.map (fn test => "matrix/" ^ MatrixSuite.path spec ^ "/collect/" ^ test) tests) specs)
         val final = if programMode then [] else [List.foldl (fn (tag, tree) => Test.tag tag tree)
