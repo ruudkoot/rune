@@ -399,17 +399,29 @@ everything `quick` leaves out. It holds:
 Nor does a test of `quick` need a host's build (*What a test needs made*;
 `bin/rune-test list --level quick --needs` names what it makes):
 `runner/matrix-cache-faults`, which compiles with MLton's build of the
-compiler, is `check`'s. `bin/rune-test levels` predicts the level quick
-at 851 tests and 330 s of CPU (2026-12-13).
+compiler, is `check`'s. What a test of `quick` waits for is `quick`'s
+too, since a run of the level runs it: `lang/test/X`'s compile
+`compile/stack/X` and rhc's `hs/compile/register/X` (`Levels.tag` tags
+them; `levels` counts them and `slow` holds them to the 5 s).
+`bin/rune-test levels` predicts the level quick at 1,296 tests and 684 s
+of CPU (2026-12-13: the 851 tests the inventory tags, 330 s, and the 445
+compiles they wait for); a run of it at `-j 6` with no history took 484 s
+of CPU and 85 s of wall (load 3 to 7), 220 s of them the 851 and 264 s
+the compiles, and in another tree at `-j 8` (load 8 to 12) 751 s.
 
-The history adds the tests that failed last time. In `make quick` of
-2026-12-12 at `-j 12`, the tier was 3,663 tests, 9,714 s of CPU and
-1,195 s of wall before this rule (load 13 to 30), and 1,297 tests, 807 s
-of CPU and 136 s of wall with it (load 11 to 22, a history of passing
-tests): `tests/lang`'s compiles 351 s, rhc's tests 162 s, the libraries'
-165 s, `tests/errors` 44 s and the documentation's 38 s. A library's
-smoke test compiles the library, 3 to 7 s of CPU by the load, and `slow`
-lists those of 5 s or more.
+In `make quick` of 2026-12-12 at `-j 12`, the tier was 3,663 tests,
+9,714 s of CPU and 1,195 s of wall before the rules above (load 13 to
+30), and 1,297 tests, 807 s of CPU and 136 s of wall with them (load 11
+to 22, a history of passing tests): `tests/lang`'s compiles 351 s, rhc's
+tests 162 s, the libraries' 165 s, `tests/errors` 44 s and the
+documentation's 38 s. A library's smoke test compiles the library, 3 to
+7 s of CPU by the load, and `slow` lists those of 5 s or more.
+
+The history adds the tests that failed last time, and those whose verdict
+changed in any run it holds (its flips, which it keeps), with what they
+wait for; `levels` cannot count them. In that other tree's run they were
+4 tests and 227 s of CPU, 221 s of it `make/check-docs-generated`, whose
+verdict had changed twice.
 
 A test of `make check` takes at most a minute of CPU, and one over ten
 seconds has a reason to; a test of more runs at night

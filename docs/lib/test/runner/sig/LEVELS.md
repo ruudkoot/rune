@@ -236,10 +236,14 @@ and the hosts' `flaky`.
 A host's test runs once more when it fails, and a pass then is
 `FLAKY` (docs/testing.md, Flaky tests); Rune's own never do.
 
+What a test tagged `quick` waits for is tagged `quick` too, since a
+run of the level runs it (`lang/test/X`'s compile `compile/stack/X`):
+`bin/rune-test levels` counts it, and `slow` holds it to the 5 s.
+
 `seed` picks the window of the programs that rotate: the window of a
 seed is the next after that of the seed before. `after leaf` is the
-paths of the tests a test waits for: the level milestone holds them
-too, and its budget pays for them.
+paths of the tests a test waits for: the levels milestone and quick
+hold them too, and the milestone's budget pays for them.
 
 | Field | Type | Description |
 | --- | --- | --- |

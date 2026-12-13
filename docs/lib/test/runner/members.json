@@ -486,7 +486,7 @@
      "kind": "val",
      "name": "tag",
      "spec": "val tag : {rules : rules, record : record, seed : int, after : 'a -> string list}\n          -> {path : string, meta : Test.meta, leaf : 'a} list -> {path : string, meta : Test.meta, leaf : 'a} list",
-     "doc": "`tag {rules, record, seed, after} tests` is `tests`, those of the\nlevel `campaign` tagged `campaign`, those of `milestone` `milestone`,\nand the hosts' `flaky`.\n\nA host's test runs once more when it fails, and a pass then is\n`FLAKY` (docs/testing.md, Flaky tests); Rune's own never do.\n\n`seed` picks the window of the programs that rotate: the window of a\nseed is the next after that of the seed before. `after leaf` is the\npaths of the tests a test waits for: the level milestone holds them\ntoo, and its budget pays for them.\n\n",
+     "doc": "`tag {rules, record, seed, after} tests` is `tests`, those of the\nlevel `campaign` tagged `campaign`, those of `milestone` `milestone`,\nand the hosts' `flaky`.\n\nA host's test runs once more when it fails, and a pass then is\n`FLAKY` (docs/testing.md, Flaky tests); Rune's own never do.\n\nWhat a test tagged `quick` waits for is tagged `quick` too, since a\nrun of the level runs it (`lang/test/X`'s compile `compile/stack/X`):\n`bin/rune-test levels` counts it, and `slow` holds it to the 5 s.\n\n`seed` picks the window of the programs that rotate: the window of a\nseed is the next after that of the seed before. `after leaf` is the\npaths of the tests a test waits for: the levels milestone and quick\nhold them too, and the milestone's budget pays for them.\n\n",
      "page": "sig/LEVELS.md#val-tag"
     },
     {

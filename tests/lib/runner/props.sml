@@ -593,6 +593,16 @@ struct
            Expect.that ("a host's test runs once more", flaky "host/x");
            Expect.that ("Rune's own never", not (flaky "lang/register/a") andalso not (flaky "night/x"))
          end),
+       Test.it "Levels.tag/quick-and-what-it-waits-for" (fn () =>
+         let
+           val small = Test.describe "" [t ("compile/a", ["check"]), Test.tag "quick" (Test.tag "check" (Test.it "lang/test/a" ["compile/a"])),
+                                         t ("compile/b", ["check"])]
+           val quick = List.mapPartial (fn {path, meta, ...} => if has (#tags meta, "quick") then SOME path else NONE)
+                                       (Levels.tag {rules = rules, record = record, seed = 0, after = fn x => x} (Test.leaves small))
+         in
+           Expect.that ("a test of quick and the compile it waits for, which a run of quick runs, not another",
+                        quick = ["compile/a", "lang/test/a"])
+         end),
        Test.it "Levels.cost/the-file's" (fn () =>
          let val cost = Levels.cost {rules = rules, record = record, after = fn x => x} (Test.leaves tree)
          in
