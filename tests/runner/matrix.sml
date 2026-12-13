@@ -39,6 +39,7 @@ struct
         val config = MatrixModel.resolve {timing = timing (), directory = run ^ "/matrix-resolution"} spec
         val dir = directory config
         val () = MatrixPrepare.prepare config dir
+        val () = MatrixSuite.outputBase config dir
     in MatrixPrepare.atomic (file, MatrixModel.row config); say ("PREPARED " ^ #id config ^ "\n") end
   (* A host's collect whose record has a failure that no deviation
      explains runs the test once more, at once, and keeps the second record,
@@ -50,20 +51,62 @@ struct
      defect 47); the compare and the report then read the second record.
      The compare says FLAKY when the second run explains all. *)
   fun again c test = directory c ^ "/" ^ test ^ ".again"
+  (* A host's record of a test is kept (HostOutputs, where RUNE_HOST_OUTPUTS
+     names a directory; the testing-time roadmap's M5) when its first run's
+     record is explained: every failure by a deviation, none by a line
+     HOST-FLAKY, and none a run out of its time. A collect with a kept
+     record of its key takes it instead of running the host, and its
+     compare judges it as any; a kept record that today's deviations do
+     not explain is not taken: the host runs, as the first run, and its
+     record replaces the kept one where it is explained. A collect run
+     again (above) is never kept; a run under RUNE_MATRIX_REFRESH
+     (bin/rune-matrix --refresh) takes no kept record: it runs the host,
+     and keeps as any *)
+  fun unkeepable c test =
+    let val file = directory c ^ "/" ^ test ^ ".result"
+        val results = lines (read file)
+        val deviations = Expectations.read (fromRoot "tests/basis/deviations.txt")
+        fun flaky line = case MatrixSuite.explain deviations (#id c, MatrixSuite.label line) of
+              SOME (r, _) => #category r = "HOST-FLAKY" | NONE => false
+    in if not (null (MatrixSuite.compare deviations (#id c) test file)) then SOME "a failure that no deviation explains"
+       else case List.find (String.isSubstring " -- timed out after ") results of
+              SOME line => SOME ("it ran out of its time: " ^ line)
+            | NONE => Option.map (fn line => "a line HOST-FLAKY explains " ^ line)
+                        (List.find flaky (MatrixSuite.failures (#id c) test results)) end
   fun collect spec test () =
     let val c = config spec
         val dir = directory c
         val perf = env ("RUNE_MATRIX_PERF", "0") = "1"
-        fun once () = if perf then MatrixPerf.collect c dir test else MatrixSuite.collect c dir test
-        val () = MatrixLoad.remove (again c test)
-        val () = once ()
-        val unexplained = if perf orelse not (isSome (hostOf spec)) then [] else
+        val host = isSome (hostOf spec)
+        val keyed = host andalso not perf andalso HostOutputs.enabled ()
+        val name = "matrix/" ^ MatrixSuite.path spec ^ "/collect/" ^ test
+        fun once find = if perf then (MatrixPerf.collect c dir test; MatrixSuite.Ran NONE)
+                        else MatrixSuite.collectWith {find = find, keyed = keyed} c dir test
+        fun unexplainedNow () = if perf orelse not host then [] else
               MatrixSuite.compare (Expectations.read (fromRoot "tests/basis/deviations.txt")) (#id c) test (dir ^ "/" ^ test ^ ".result")
+        val () = MatrixLoad.remove (again c test)
+        val first = once (env ("RUNE_MATRIX_REFRESH", "0") = "0")
+        val first = case first of
+              MatrixSuite.Reused k =>
+                if null (unexplainedNow ()) then (HostOutputs.note ("reused", name); say ("REUSED the record kept under " ^ k ^ "\n"); first)
+                else (HostOutputs.note ("refused", name);
+                      say ("REFUSED the record kept under " ^ k ^ ", which today's deviations do not explain: running the host\n");
+                      once false)
+            | MatrixSuite.Ran _ => first
+        val unexplained = unexplainedNow ()
+        val () = case first of
+              MatrixSuite.Ran (SOME k) =>
+                (HostOutputs.note ("ran", name);
+                 case if null unexplained then unkeepable c test else SOME "its first run did not explain all: collected again" of
+                   NONE => (HostOutputs.keep (k, [("outcome", dir ^ "/" ^ test ^ ".outcome"), ("time", dir ^ "/" ^ test ^ ".time")]);
+                            HostOutputs.note ("kept", name))
+                 | SOME why => HostOutputs.noteWhy ("unkept", name, why ^ "\n"))
+            | _ => ()
         val () = if null unexplained then () else
               (MatrixPrepare.atomic (again c test, String.concat (List.map (fn line => line ^ "\n") unexplained));
                say ("COLLECTING AGAIN " ^ #id c ^ " " ^ test ^ ", whose first run did not explain:\n"
                     ^ String.concat (List.map (fn line => "  " ^ line ^ "\n") unexplained));
-               once ())
+               ignore (once false))
     in say ("COLLECTED " ^ #id c ^ " " ^ test ^ "\n") end
   fun compare spec test () =
     let val c = config spec
@@ -130,6 +173,19 @@ struct
            ^ String.concat (List.map dropped configs)
            ^ "\n## Timing\n\n| Configuration | Work s | Fallback s | Preparation |\n|---|---:|---:|---|\n" ^ timing
            ^ "\nThe runner receipt records wall time, CPU use, job-slot utilization and slowest cases. Producer dependencies replace probe waiting.\n" end
+  (* what the collects of the hosts' configurations did with the outputs
+     kept (HostOutputs), as this run noted it: none where none are kept *)
+  fun keptOutputs specs =
+    if not (HostOutputs.enabled ()) then "" else
+    let fun count spec what =
+          let val prefix = "matrix__" ^ MatrixSuite.path spec ^ "__collect__"
+          in Int.toString (length (List.filter (String.isPrefix prefix) (entries (run ^ "/host-outputs/" ^ what)))) end
+        fun row spec = "| " ^ spec ^ " | " ^ String.concatWith " | " (List.map (count spec) ["reused", "ran", "kept", "unkept", "refused"]) ^ " |\n"
+    in "\n## Host outputs kept\n\nThe records each collect took from the outputs kept (`RUNE_HOST_OUTPUTS`, docs/testing.md, Hosts) "
+       ^ "and judged again, those it ran the host for, kept or not (RUN/host-outputs/unkept/ says why), and the kept records it refused, "
+       ^ "which today's deviations did not explain.\n\n"
+       ^ "| Configuration | Reused | Ran | Kept | Not kept | Refused |\n|---|---:|---:|---:|---:|---:|\n"
+       ^ String.concat (List.map row (List.filter (isSome o hostOf) specs)) end
   (* the configurations a report explains: every one selected, or one
      host's; and rune's, which says what a host did not run *)
   fun reported only =
@@ -178,7 +234,7 @@ struct
                    ^ String.concat (sort (!explained)) ^ "\n## Unexplained failures\n\n"
                    ^ String.concat (List.map (fn line => "    " ^ line ^ "\n") (List.rev (!unexplained)))
                    ^ "\n## Stale deviations\n\n" ^ String.concat (List.map (fn line => "    " ^ line ^ "\n") stale)
-                   ^ supplements configs tests
+                   ^ supplements configs tests ^ keptOutputs specs
         val () = MatrixPrepare.atomic (file, text)
         val () = List.app (fn line => say ("FAIL matrix stale deviation: " ^ line ^ "\n")) stale
         val () = List.app (fn line => say ("FAIL matrix unexplained: " ^ line ^ "\n")) (List.rev (!unexplained))

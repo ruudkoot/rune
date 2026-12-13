@@ -760,7 +760,14 @@ tests that take 65,714 s here). The hosts' jobs are predicted from their
 tests' walls in the nightly run 49101801575 (at `-j 2`, two jobs of all
 the hosts' tests then), halved, with their builds and set-up: MLKit's
 5,727 s of tests, its matrix and `lib-hosts/mlkit` no longer one at a time
-(*Hosts*), MLton's 3,270, SML/NJ 2026.2's 2,405, `cross/*` 1,593. A run
+(*Hosts*), MLton's 3,270, SML/NJ 2026.2's 2,405, `cross/*` 1,593. The
+outputs kept (*Hosts*) take most of that off a night whose hosts and
+tests have not changed, about 90 % of the time of the tests they cover:
+about 38 minutes off MLKit's job, 22 off MLton's, 15 off SML/NJ 2026.2's,
+6 to 7 off each of SML/NJ 110.99.9's and 3 off Poly/ML's. The testing-time
+roadmap's E4.4 found 75.6 % of those outputs unchanged from one night to
+the next over 66 nights, and 55.2 % on the nights whose master had
+changed. A run
 that finds the hosts' caches empty (the first after a change of
 `scripts/fetch-hosts.sh`, whose hash keys them) installs the hosts first:
 SML/NJ 2026.2 builds its LLVM, 35 minutes here, in its job and in `cross`,
@@ -922,6 +929,91 @@ and `benchmark-extra-checks`), the hosts' laws (`host-laws/HOST/*`, `make
 test-laws-hosts`) and the FFI projects of SDL and Win32 built by every host
 (`ffi/sdl/host-projects`, `ffi/win32-hosts/*`; `make test-sdl-hosts`,
 `test-win32-hosts`).
+
+The nightly's jobs `hosts` keep each host's outputs from night to night
+(the testing-time roadmap's M5, its D3 A). Where `RUNE_HOST_OUTPUTS` names
+a directory (`build/host-outputs` there, from CI's cache: an entry for
+each host and runner image, with the pins' hash in its key), each collect
+of a host's configuration of the matrix and each test of `lib-hosts/HOST`
+keeps what the host produced, the record of its run or its build's
+status, output and messages, under a key of what that depends on
+(`tests/runner/hostoutputs.sml`):
+
+* the host: its program and where it is installed, the version it says,
+  its pin in `scripts/fetch-hosts.sh`;
+* the test's sources, and what a library test may read: every file of its
+  own directory, every file below each path of the tree that a string of
+  its source names (`tests/lib/unicode/`, `examples/virtual/table`; a path
+  of two names or more), and the reads of `LibHosts.reads`, what it reads
+  by a path it makes as it runs;
+* the suite's shared files: `tests/basis` but its programs,
+  `deviations.txt` and the laws' and `xc2`'s files;
+* the harness that runs the host: `bin/rune-matrix`'s sources
+  (`MATRIX_DEPS` of the Makefile) or `Hosts`' and `libhosts.sml`, and
+  `lib/test/runner`;
+* the limits;
+* for `xc1`, Rune's Basis as the host loads it: the files of its prelude
+  and those the prepare took, by their bytes, with the tables it made.
+
+A run whose key is unchanged takes the kept output instead of running the
+host, and judges it as it would a new one. A pass is never kept, only what
+the host printed, so that a change of `deviations.txt` or of an expected
+file is judged the same night. Only an output whose judgement passed or
+was explained is kept. None is kept that a line `HOST-FLAKY` explains, nor
+one that ran out of its time, nor the second run of a collect whose first
+did not explain all (*Flaky tests*). A kept output that today's judgement
+fails is refused, and the host runs again, as on a miss.
+
+Rune's own suites keep nothing. Nor do these parts of the hosts' suites:
+
+* the hosts' builds of the compiler (`compile/HOST`, `errors/HOST`,
+  `lang/host-HOST`), whose outputs change with the compiler on nearly
+  every commit;
+* the prepares;
+* the laws;
+* the benchmarks;
+* the outside oracles.
+
+What a test reads was found by tracing each test's run on Poly/ML (`strace
+-f -e trace=%file`, 2026-12-13), the matrix's Basis tests that read and
+write files among them. The Basis tests read no file of the tree that their
+key leaves out: each writes and reads its files in its own directory under
+`tests/out`. Of the library tests, two read by paths they make, which no
+string names. Both are `compiler.api` and `compiler.analysis`, whose
+compiler sessions on `lib` find libraries by their names in `lib`, each
+`library.build` below it, and `library.build` at the root.
+`compiler.analysis` reads the Basis's files in `lib/basis` as well. They
+read `lib/cache` too, which no key names: a record there is believed only
+where every file it was made of is as it was ([build.md](build.md), *A
+library's index*). `runner/host-adapter` holds each test's key to what the
+trace found and to every path its source names.
+
+A run notes what it did under `RUN/host-outputs/`, a file a test in
+`reused`, `ran`, `kept`, `refused` and `unkept` (one that ran and was not
+kept, its file saying why), and the report of a host's matrix counts it.
+
+Poly/ML's suite here at `-j 4` (2026-12-13):
+
+| Run | CPU-s, all | CPU-s, the suite's own tests | Outputs |
+|---|---:|---:|---|
+| first, with no entry | 1,973 | 1,360 | kept 518: 53 of `lib-hosts`, 242 native records, 223 of xc1 (its 19 others run no host) |
+| second, nothing changed | 921 | 297 | reused all 518, with the same verdicts |
+| third, the pin changed | | | reused none |
+
+The second run reused 78 % of the suite's own CPU. The entry was 7.4 MB, or
+0.6 MB compressed.
+
+In CI the outputs kept are a share of each job's tests' time (the nightly
+run 49101801575):
+
+| Job | Share of its tests' time |
+|---|---:|
+| MLKit | 88 % |
+| MLton | 90 % |
+| SML/NJ 2026.2 | 85 % |
+| SML/NJ 110.99.9, 32-bit | 72 % |
+| SML/NJ 110.99.9 | 69 % |
+| Poly/ML | 60 % |
 
 ## Flaky tests
 

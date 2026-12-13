@@ -25,6 +25,19 @@ struct
          library = fromRoot (env ("MLKIT_LIB", home ^ "/mlkit/lib/mlkit"))} : host
     | NONE => raise Fail ("unknown host: " ^ name)
 
+  (* the arguments that make a host say its version, on its first line
+     (MatrixModel.version reads the number from it) *)
+  fun versionArgs name =
+    if name = "mlton" then [] else if name = "polyml" then ["-v"] else if name = "mlkit" then ["--version"] else ["@SMLversion"]
+  (* what a host says its version is, the first line, in a directory of a
+     test's; "" where it says nothing *)
+  fun versionLine ({name, program, ...} : host) dir =
+    let
+      val () = mkdirs dir
+      val out = dir ^ "/version.out"
+      val _ = exec {cmd = program :: versionArgs name, dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 30}
+    in case String.fields (fn c => c = #"\n") (read out) of l :: _ => l | [] => "" end
+
   val capabilities = List.map
     (fn n => {name = "host:" ^ n, probe = "test -x " ^ quote (#program (get n)), hint = "run: make hosts HOSTS=" ^ n}) names
 
