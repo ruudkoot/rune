@@ -827,9 +827,15 @@ bin/rune-smlnj-legacy: $(BUILDGEN) $(SOURCES) $(GEN_SML) Makefile | build/.docto
 	chmod +x $@
 
 # The 32-bit SML/NJ (31-bit int and word) catches code that depends on the
-# width of int. After the 64-bit build: CM keeps both in the same .cm
-# directories.
-bin/rune-smlnj32: $(BUILDGEN) $(SOURCES) $(GEN_SML) Makefile | build/.doctor-smlnj32 bin/rune-smlnj-legacy
+# width of int. SML/NJ 110.99.9's four builds take turns, since CM keeps the
+# 64-bit's and the 32-bit's in the same .cm directories: rune-smlnj-legacy,
+# rune-smlnj32, runeopt-smlnj-legacy, runeopt-smlnj32, each after the one
+# before it whose SML/NJ is installed, so that where one width alone is
+# (make hosts HOSTS=smlnj32, the nightly's job of that host) its builds do
+# not wait for the other's, which could not be made.
+SMLNJ_LEGACY_HERE := $(wildcard $(MLBUILD))
+SMLNJ32_HERE := $(wildcard $(MLBUILD32))
+bin/rune-smlnj32: $(BUILDGEN) $(SOURCES) $(GEN_SML) Makefile | build/.doctor-smlnj32 $(if $(SMLNJ_LEGACY_HERE),bin/rune-smlnj-legacy)
 	@mkdir -p bin
 	$(MLBUILD32) build/rune.cm Main.main bin/rune-smlnj32.heap
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\n$(RUNE_I)exec "%s" @SMLload="$$d/rune-smlnj32.heap" --lib "$$d/../lib" "$$@"\n' "$(SMLNJ32)" > $@
@@ -1105,13 +1111,13 @@ bin/runeopt-mlton: bin/runeopt-mlton.bin Makefile
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runeopt-mlton.bin" --runtime "$$d/../build" "$$@"\n' > $@
 	chmod +x $@
 
-bin/runeopt-smlnj-legacy: $(BUILDGEN) $(SOURCES_OPT) $(GEN_SML) Makefile | build/.doctor-smlnj-legacy bin/rune-smlnj32
+bin/runeopt-smlnj-legacy: $(BUILDGEN) $(SOURCES_OPT) $(GEN_SML) Makefile | build/.doctor-smlnj-legacy $(if $(SMLNJ32_HERE),bin/rune-smlnj32,bin/rune-smlnj-legacy)
 	@mkdir -p bin
 	$(MLBUILD) build/runeopt.cm OptMain.main bin/runeopt-smlnj-legacy.heap
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "%s" @SMLload="$$d/runeopt-smlnj-legacy.heap" --runtime "$$d/../build" "$$@"\n' "$(SMLNJ)" > $@
 	chmod +x $@
 
-bin/runeopt-smlnj32: $(BUILDGEN) $(SOURCES_OPT) $(GEN_SML) Makefile | build/.doctor-smlnj32 bin/runeopt-smlnj-legacy
+bin/runeopt-smlnj32: $(BUILDGEN) $(SOURCES_OPT) $(GEN_SML) Makefile | build/.doctor-smlnj32 $(if $(SMLNJ_LEGACY_HERE),bin/runeopt-smlnj-legacy,bin/rune-smlnj32)
 	@mkdir -p bin
 	$(MLBUILD32) build/runeopt.cm OptMain.main bin/runeopt-smlnj32.heap
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "%s" @SMLload="$$d/runeopt-smlnj32.heap" --runtime "$$d/../build" "$$@"\n' "$(SMLNJ32)" > $@

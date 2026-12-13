@@ -757,9 +757,18 @@ the hosts' tests then), halved, with their builds and set-up: MLKit's
 that finds the hosts' caches empty (the first after a change of
 `scripts/fetch-hosts.sh`, whose hash keys them) installs the hosts first:
 SML/NJ 2026.2 builds its LLVM, 35 minutes here, in its job and in `cross`,
-whose limit is 3 h as the jobs `hosts`' is. A host's failure fails none of
-Rune's jobs (*Flaky tests*); `hosts`, `cross`, `oracles`, `measure` and
-`guard` are listed apart in `report`.
+whose limit is 3 h as the jobs `hosts`' is. Those caches are saved as soon
+as `make hosts` has installed the hosts, not at the job's end: a host whose
+tests fail is kept, one whose fetch or build failed is not (the next night
+tries again); and `scripts/fetch-hosts.sh` fetches SML/NJ from its other
+host (smlnj.org, smlnj.cs.uchicago.edu) where the first fails. A host's
+failure fails none of Rune's jobs (*Flaky tests*); `hosts`, `cross`,
+`oracles`, `measure` and `guard` are listed apart in `report`. The jobs
+`hosts`, `cross` and `oracles` keep, beside `summary.md`, `events.jsonl`
+and `failed/`, the run's `make.log` (`make-question.log` under
+`--no-build`) and, under `explain/`, the files that a failing test's
+reason names, a library suite's `.out` say: the run's directory is too
+big to keep whole.
 
 The shards of `check.yml` are `--shard` of one selection (*Levels*): each
 job computes the same eight from `tests/runner/levels.tsv`, so a change of
@@ -821,8 +830,9 @@ tests*) and the libraries' oracles
 `lib/image/diff_oracles` (`pillow`, `lcms2`), `lib/jpeg/diff_oracles`
 (`pillow`, `imagemagick`), `lib/plot/diff_matplotlib` (`matplotlib`),
 `lib/opentype/diff_oracles` (`fonttools`: fontTools and FreeType, on the
-fonts the machine has) and `lib/svg/diff_oracles` (`batik`, `librsvg`,
-`xmllint`).
+fonts the machine has) and `lib/svg/diff_oracles` (`batik`: Batik on Java
+19 or later as `/usr/bin/java`, since before 19 the JDK's bounds of a curve
+took in its control points, JDK-8176501; `librsvg`, `xmllint`).
 A part of one that needs no other system stays in `check` under a name of
 its own: `lib/image/color-lib-parity` is `lib/image/diff_oracles`'s
 `--filter color-lib-parity`.

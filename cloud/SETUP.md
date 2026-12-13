@@ -121,6 +121,11 @@ machine's fonts) and of `lib/svg` (Batik, librsvg with Cairo, xmllint):
       fonts-dejavu fonts-liberation fonts-urw-base35 \
       libbatik-java default-jdk librsvg2-2 libcairo2 libxml2-utils
 
+Batik's oracle wants Java 19 or later as `/usr/bin/java` and `javac`
+(`default-jdk` is 21 on Ubuntu 24.04): where an older JDK is the default,
+as GitHub's runners' Temurin 17, `update-alternatives --set java` and
+`--set javac` to the newer one.
+
 ## Claude Code on the web
 
 What follows is specific to Claude Code on the web (claude.ai/code),

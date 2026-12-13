@@ -33,7 +33,9 @@
 #    (smlnj32: 31-bit int and word, which has found many portability bugs;
 #    needs gcc -m32), and beside the 64-bit one the sources of its library.
 #    A checkout that still looks up <prefix>/smlnj keeps working: that name
-#    stays a symlink to the same 64-bit install.
+#    stays a symlink to the same 64-bit install. SML/NJ's releases are on
+#    smlnj.cs.uchicago.edu and smlnj.org, each fetched from the other where
+#    the first fails (fetch_smlnj).
 #  * SML/NJ 2026.2 (smlnj-dev): the development line, 64-bit only (amd64 and
 #    arm64). The arch tarball from smlnj.org carries the sources and the boot
 #    files; build.sh compiles the bundled LLVM and needs CMake 3.23, a C++17
@@ -129,12 +131,59 @@ case "$(uname -s)" in
   MINGW*|MSYS*) MSYS="${MSYS:+$MSYS }winsymlinks:nativestrict"; export MSYS ;;
 esac
 
+# A host that does not answer is given 30 s to connect, not the system's
+# two minutes and more: smlnj.org once kept the nightly waiting nine minutes,
+# four tries of 135 s, before the fetch failed.
 fetch() {   # fetch URL FILE
   # say is defined with the parallel install below; a fetch runs only then.
   say "fetching $1"
-  if command -v curl > /dev/null 2>&1; then curl -fL --retry 3 -o "$2" "$1"
-  else wget -O "$2" "$1"
+  if command -v curl > /dev/null 2>&1; then curl -fL --retry 3 --connect-timeout 30 -o "$2" "$1"
+  else wget --connect-timeout=30 --tries=4 -O "$2" "$1"
   fi
+}
+
+# SML/NJ's releases are on two hosts, each a mirror of the other: every
+# fetch of SML/NJ's tries the other where the first fails, 110.99.9's
+# uchicago first (as its config/install.sh fetches), 2026.2's smlnj.org.
+# That is fetch_smlnj here and smlnj_getter in 110.99.9's install.sh.
+SMLNJ_UCHICAGO=https://smlnj.cs.uchicago.edu/dist/working
+SMLNJ_ORG=https://smlnj.org/dist/working
+fetch_smlnj() {   # fetch_smlnj PATH FILE FIRST SECOND: smlnj_from names the host that served it
+  for smlnj_from in "$3" "$4"; do
+    fetch "$smlnj_from/$1" "$2" && return 0
+    say "fetch-hosts: $smlnj_from did not serve $1"
+  done
+  rm -f "$2"
+  return 1
+}
+# fetch_smlnj_config: 110.99.9's config.tgz, and beside it the host that
+# served it, from which config/install.sh then fetches the rest
+# (install_smlnj_bits).
+fetch_smlnj_config() {
+  fetch_smlnj "$SMLNJ_VERSION/config.tgz" "$prefix/src/smlnj-$SMLNJ_VERSION-config.tgz" "$SMLNJ_UCHICAGO" "$SMLNJ_ORG" &&
+    printf '%s\n' "$smlnj_from" > "$prefix/src/smlnj-$SMLNJ_VERSION-config.from"
+}
+# smlnj_getter: the program 110.99.9's config/install.sh fetches each part
+# of the release with (its URLGETTER, called URL FILE): URL, and where that
+# fails the same path on SML/NJ's other host.
+smlnj_getter() {
+  cat << EOF
+#!/bin/sh
+# Written by Rune's scripts/fetch-hosts.sh for SML/NJ's config/install.sh.
+p=\${1#*/dist/working/}
+case \$1 in
+  *://smlnj.org/*) other=$SMLNJ_UCHICAGO/\$p ;;
+  *) other=$SMLNJ_ORG/\$p ;;
+esac
+for u in "\$1" "\$other"; do
+  if command -v curl > /dev/null 2>&1; then
+    curl -fsSL --retry 3 --connect-timeout 30 -o "\$2" "\$u" && exit 0
+  else
+    wget -nv --connect-timeout=30 --tries=4 -O "\$2" "\$u" && exit 0
+  fi
+done
+exit 1
+EOF
 }
 
 # fail_log LOG WHY: a failed build only names its log, and that file is gone
@@ -197,12 +246,23 @@ install_smlnj_bits() {
   if installed "$name" "$v"; then echo "$name $v is already installed"; return; fi
   rm -rf "$prefix/$name-$v"
   mkdir -p "$prefix/$name-$v"
-  [ -f "$prefix/src/smlnj-$v-config.tgz" ] ||
-    fetch "https://smlnj.cs.uchicago.edu/dist/working/$v/config.tgz" "$prefix/src/smlnj-$v-config.tgz"
+  [ -f "$prefix/src/smlnj-$v-config.tgz" ] || fetch_smlnj_config || return 1
   tar -xzf "$prefix/src/smlnj-$v-config.tgz" -C "$prefix/$name-$v"
-  # install.sh downloads the remaining parts of the release and builds the
-  # runtime system and the heap images in place.
-  (cd "$prefix/$name-$v" && sh config/install.sh -default "$bits") > "$prefix/src/$name-$v.log" 2>&1 ||
+  # install.sh downloads the remaining parts of the release from
+  # config/srcarchiveurl, the uchicago host, and builds the runtime system
+  # and the heap images in place: from smlnj.org where that served
+  # config.tgz, and through smlnj_getter, which tries the other host where
+  # one fails. URLGETTER is one word to install.sh: a prefix with a space
+  # in it keeps install.sh's own getter.
+  if [ "$(cat "$prefix/src/smlnj-$v-config.from" 2> /dev/null)" = "$SMLNJ_ORG" ]; then
+    printf 'SRCARCHIVEURL=%s/${VERSION}/\n' "$SMLNJ_ORG" > "$prefix/$name-$v/config/srcarchiveurl"
+  fi
+  getter=$prefix/src/$name-$v-get
+  case $getter in
+    *[[:space:]]*) getter= ;;
+    *) smlnj_getter > "$getter" && chmod +x "$getter" || return 1 ;;
+  esac
+  (cd "$prefix/$name-$v" && URLGETTER=${getter:-${URLGETTER-}} sh config/install.sh -default "$bits") > "$prefix/src/$name-$v.log" 2>&1 ||
     fail_log "$prefix/src/$name-$v.log" "building SML/NJ ($bits-bit) failed" || return 1
   activate "$name" "$v"
 }
@@ -233,7 +293,7 @@ smlnj_system() {
   d=$(cd "$prefix/smlnj-legacy" && pwd -P) || return 1
   [ -f "$d/system/Basis/basis.cm" ] && return 0
   [ -f "$d/system.tgz" ] ||
-    fetch "https://smlnj.cs.uchicago.edu/dist/working/$v/system.tgz" "$d/system.tgz" || return 1
+    fetch_smlnj "$v/system.tgz" "$d/system.tgz" "$SMLNJ_UCHICAGO" "$SMLNJ_ORG" || return 1
   tar -xzf "$d/system.tgz" -C "$d"
 }
 install_smlnj32() { install_smlnj_bits smlnj32 32; }
@@ -253,7 +313,7 @@ install_smlnj_dev() {
   arch=$(smlnj_dev_arch) ||
     { echo "fetch-hosts: SML/NJ $v has no Unix build for $(uname -m) (amd64 and arm64 only)" >&2; return 1; }
   name=smlnj-$arch-unix-$v
-  fetch "https://smlnj.org/dist/working/$v/$name.tgz" "$prefix/src/$name.tgz" || return 1
+  fetch_smlnj "$v/$name.tgz" "$prefix/src/$name.tgz" "$SMLNJ_ORG" "$SMLNJ_UCHICAGO" || return 1
   rm -rf "$prefix/smlnj-dev-$v" "$prefix/src/smlnj-dev-$v"
   mkdir -p "$prefix/src/smlnj-dev-$v" "$prefix/smlnj-dev-$v"
   tar -xzf "$prefix/src/$name.tgz" -C "$prefix/src/smlnj-dev-$v" || return 1
@@ -276,7 +336,7 @@ smlnj_dev_system() {
   [ -f "$d/system/Basis/basis.cm" ] && return 0
   arch=$(smlnj_dev_arch) || return 1
   name=smlnj-$arch-unix-$v
-  [ -f "$prefix/src/$name.tgz" ] || fetch "https://smlnj.org/dist/working/$v/$name.tgz" "$prefix/src/$name.tgz" || return 1
+  [ -f "$prefix/src/$name.tgz" ] || fetch_smlnj "$v/$name.tgz" "$prefix/src/$name.tgz" "$SMLNJ_ORG" "$SMLNJ_UCHICAGO" || return 1
   rm -rf "$prefix/src/smlnj-dev-$v-system"
   mkdir -p "$prefix/src/smlnj-dev-$v-system"
   tar -xzf "$prefix/src/$name.tgz" -C "$prefix/src/smlnj-dev-$v-system" smlnj/system/Basis smlnj/system/smlnj/init || return 1
@@ -418,8 +478,7 @@ esac
 case " $hosts " in
   *" smlnj-legacy "*|*" smlnj32 "*)
     if [ ! -f "$prefix/src/smlnj-$SMLNJ_VERSION-config.tgz" ]; then
-      fetch "https://smlnj.cs.uchicago.edu/dist/working/$SMLNJ_VERSION/config.tgz" \
-        "$prefix/src/smlnj-$SMLNJ_VERSION-config.tgz" || status=1
+      fetch_smlnj_config || status=1
     fi ;;
 esac
 

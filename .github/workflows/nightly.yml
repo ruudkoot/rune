@@ -296,10 +296,11 @@ jobs:
       # link <prefix>/rune. Where there is no entry yet (a first run, or one
       # GitHub evicted), the cache of every host that the job cross keeps,
       # so that no job builds SML/NJ 2026.2's LLVM again when one has; this
-      # job's entry is then saved with its host and the release alone.
+      # job's entry is then saved with its host and the release alone, as
+      # soon as make hosts has installed them (below).
       - name: The host and the release (cache)
         id: host-cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/.local/rune-hosts/${{ matrix.host }}
@@ -320,6 +321,20 @@ jobs:
       # startup, which would undo the flag on the run of the tests.
       - name: make hosts HOSTS="rune ${{ matrix.host }}"
         run: make hosts HOSTS="rune ${{ matrix.host }}"
+
+      # Saved once make hosts has installed them, not at the job's end,
+      # which saves nothing when a test fails: a host is cached when its
+      # tests fail, never when its fetch or build did (the step above failed).
+      - name: The host and the release (cache, save)
+        if: steps.host-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.local/rune-hosts/${{ matrix.host }}
+            ~/.local/rune-hosts/${{ matrix.host }}-[0-9]*
+            ~/.local/rune-hosts/rune-[0-9]*
+            ${{ matrix.host == 'smlnj-legacy' && '~/.local/rune-hosts/smlnj' || '' }}
+          key: ${{ steps.host-cache.outputs.cache-primary-key }}
 
       - name: The build (download)
         uses: actions/download-artifact@v4
@@ -377,6 +392,26 @@ jobs:
           path: build/test-history.tsv
           key: test-history-${{ github.workflow }}-${{ github.job }}-${{ matrix.host }}-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
 
+      # The files that a failing test's reason names (a library suite's .out,
+      # a comparison's outputs), copied under the run's explain/, each at
+      # most 8 MB and 200 of them: the run's directory is too big to keep
+      # whole. With the run's make.log (make-question.log under --no-build).
+      - name: The failures' files
+        if: always()
+        run: |
+          for r in tests/out/r/*; do
+            [ -f "$r/events.jsonl" ] || continue
+            grep -v '"verdict":"\(PASS\|SKIP\|ACCEPTED\|FLAKY\|QUARANTINED\)"' "$r/events.jsonl" |
+              grep -o "$PWD/$r/[^ )\"]*" | sort -u | head -n 200 |
+              while read -r f; do
+                rel=${f#"$PWD/$r/"}
+                case $rel in failed/*|explain/*|make.log|make-question.log) continue ;; esac
+                [ -f "$f" ] || continue
+                mkdir -p "$r/explain/$(dirname "$rel")"
+                head -c 8388608 "$f" > "$r/explain/$rel"
+              done || true
+          done
+
       - name: Keep the runner's results
         if: always()
         uses: actions/upload-artifact@v4
@@ -387,6 +422,9 @@ jobs:
             tests/out/r/*/junit.xml
             tests/out/r/*/events.jsonl
             tests/out/r/*/failed
+            tests/out/r/*/make.log
+            tests/out/r/*/make-question.log
+            tests/out/r/*/explain
             tests/out/matrix/report*.md
           if-no-files-found: ignore
           retention-days: 14
@@ -416,15 +454,24 @@ jobs:
             libgmp-dev libffi-dev pkg-config gcc-multilib cmake g++ python3 zstd
 
       # Every host, the cache that the job hosts had before each host had a
-      # job, which the jobs hosts start from where theirs is missing.
+      # job, which the jobs hosts start from where theirs is missing; saved
+      # once make hosts has installed them all, as theirs.
       - name: Every host (cache)
-        uses: actions/cache@v4
+        id: all-cache
+        uses: actions/cache/restore@v4
         with:
           path: ~/.local/rune-hosts
           key: rune-hosts-all-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/fetch-hosts.sh') }}
 
       - name: make hosts HOSTS=all
         run: make hosts HOSTS=all
+
+      - name: Every host (cache, save)
+        if: steps.all-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.local/rune-hosts
+          key: ${{ steps.all-cache.outputs.cache-primary-key }}
 
       - name: The build (download)
         uses: actions/download-artifact@v4
@@ -475,6 +522,26 @@ jobs:
           path: build/test-history.tsv
           key: test-history-${{ github.workflow }}-${{ github.job }}-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
 
+      # The files that a failing test's reason names (a library suite's .out,
+      # a comparison's outputs), copied under the run's explain/, each at
+      # most 8 MB and 200 of them: the run's directory is too big to keep
+      # whole. With the run's make.log (make-question.log under --no-build).
+      - name: The failures' files
+        if: always()
+        run: |
+          for r in tests/out/r/*; do
+            [ -f "$r/events.jsonl" ] || continue
+            grep -v '"verdict":"\(PASS\|SKIP\|ACCEPTED\|FLAKY\|QUARANTINED\)"' "$r/events.jsonl" |
+              grep -o "$PWD/$r/[^ )\"]*" | sort -u | head -n 200 |
+              while read -r f; do
+                rel=${f#"$PWD/$r/"}
+                case $rel in failed/*|explain/*|make.log|make-question.log) continue ;; esac
+                [ -f "$f" ] || continue
+                mkdir -p "$r/explain/$(dirname "$rel")"
+                head -c 8388608 "$f" > "$r/explain/$rel"
+              done || true
+          done
+
       - name: Keep the runner's results
         if: always()
         uses: actions/upload-artifact@v4
@@ -485,6 +552,9 @@ jobs:
             tests/out/r/*/junit.xml
             tests/out/r/*/events.jsonl
             tests/out/r/*/failed
+            tests/out/r/*/make.log
+            tests/out/r/*/make-question.log
+            tests/out/r/*/explain
           if-no-files-found: ignore
           retention-days: 14
 
@@ -520,6 +590,11 @@ jobs:
           # lib/jpeg/diff_oracles (host:imagemagick), Batik and xmllint of
           # lib/svg/diff_oracles
           for p in swipl gprolog guile plt-r5rs plt-r6rs chezscheme chibi-scheme convert identify java javac xmllint; do command -v "$p"; done
+          # Batik's oracle wants Java 19 or later (the capability batik): the
+          # runner's /usr/bin/java and javac are its Temurin 17, which apt's
+          # OpenJDK 21 leaves the default.
+          for p in java javac; do sudo update-alternatives --set "$p" "/usr/lib/jvm/java-21-openjdk-amd64/bin/$p"; done
+          java -version && javac -version
           # the Python oracles of lib/image, lib/jpeg, lib/plot and lib/opentype
           # (host:pillow, host:lcms2, host:matplotlib, host:fonttools) and
           # librsvg with Cairo (host:librsvg)
@@ -570,6 +645,26 @@ jobs:
           path: build/test-history.tsv
           key: test-history-${{ github.workflow }}-${{ github.job }}-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
 
+      # The files that a failing test's reason names (a library suite's .out,
+      # a comparison's outputs), copied under the run's explain/, each at
+      # most 8 MB and 200 of them: the run's directory is too big to keep
+      # whole. With the run's make.log (make-question.log under --no-build).
+      - name: The failures' files
+        if: always()
+        run: |
+          for r in tests/out/r/*; do
+            [ -f "$r/events.jsonl" ] || continue
+            grep -v '"verdict":"\(PASS\|SKIP\|ACCEPTED\|FLAKY\|QUARANTINED\)"' "$r/events.jsonl" |
+              grep -o "$PWD/$r/[^ )\"]*" | sort -u | head -n 200 |
+              while read -r f; do
+                rel=${f#"$PWD/$r/"}
+                case $rel in failed/*|explain/*|make.log|make-question.log) continue ;; esac
+                [ -f "$f" ] || continue
+                mkdir -p "$r/explain/$(dirname "$rel")"
+                head -c 8388608 "$f" > "$r/explain/$rel"
+              done || true
+          done
+
       - name: Keep the runner's results
         if: always()
         uses: actions/upload-artifact@v4
@@ -580,6 +675,9 @@ jobs:
             tests/out/r/*/junit.xml
             tests/out/r/*/events.jsonl
             tests/out/r/*/failed
+            tests/out/r/*/make.log
+            tests/out/r/*/make-question.log
+            tests/out/r/*/explain
           if-no-files-found: ignore
           retention-days: 14
 
