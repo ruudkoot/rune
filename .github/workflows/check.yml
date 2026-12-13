@@ -275,6 +275,12 @@ jobs:
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
             libgmp-dev libffi-dev pkg-config clang gcc-multilib cmake g++ python3
 
+      # The pinned GMP that GMP=yes asks for (the workflow's env), as the
+      # job build makes it: this build was a step of the one job check,
+      # after its make gmp-dep, before the jobs split.
+      - name: Pinned GMP
+        run: make gmp-dep JOBS=4
+
       - name: Optional FFI-disabled build and generator
         run: |
           make FFI=no all JOBS=4
