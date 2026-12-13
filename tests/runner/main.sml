@@ -625,7 +625,11 @@ val () =
                                             quarantine = "tests/runner/quarantine.txt",
                                             components = "tests/runner/components.tsv",
                                             levels = {file = "tests/runner/levels.tsv", rules = Inventory.levelRules},
-                                            (* the Makefile's targets that run a rule every time *)
-                                            forced = ["FORCE", "gmp-force", "foreign-select"],
+                                            (* the Makefile's targets that run a rule every time:
+                                               every phony target with a recipe that a file names
+                                               (the distribution's VMs on the GMPs their rules
+                                               build, which build-gmp makes only when not fresh) *)
+                                            forced = ["FORCE", "gmp-force", "foreign-select", "foreign-win-select",
+                                                      "gmp-dep-dist-native", "gmp-dep-portability", "gmp-dep-windows"],
                                             (* what the inventory reads to know its tests *)
                                             listed = ["build/basis-examples/.done", "build/laws/.done"]}

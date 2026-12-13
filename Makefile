@@ -843,8 +843,10 @@ src/rprolog/config.sml: FORCE | $(VERSIONGEN)
 bin/rprolog.rbc: $(RUNE) rprolog.build $(SOURCES_RPROLOG) src/main/rprolog-main.sml
 	@mkdir -p bin
 	$(RUNE) --build rprolog.build -o $@
+# The support layers compile with --cache-dir lib/cache, after lib/cache/made, whose
+# rule empties lib/cache first (rm -rf): at once, the rm fails on what they write.
 RPROLOG_SUPPORT_SRCS := $(wildcard lib/collections/*.sml lib/binary/*.sml lib/digest/*.sml lib/rational/*.sml lib/bdd/*.sml lib/simplex/*.sml lib/fd/*.sml lib/language/prolog/syntax/*.sml lib/language/prolog/wam/*.sml lib/language/prolog/runtime/*.sml)
-bin/rprolog.support.layer/.done: $(RUNE) $(RPROLOG_SUPPORT_SRCS) lib/language/prolog/library.build
+bin/rprolog.support.layer/.done: $(RUNE) $(RPROLOG_SUPPORT_SRCS) lib/language/prolog/library.build | lib/cache/made
 	@mkdir -p bin/rprolog.support.layer/registers bin/rprolog.support.layer/stack build/rprolog-support
 	$(RUNE) --units --cache-dir lib/cache --emit-units bin/rprolog.support.layer/registers --library language/prolog lib/language/prolog/runtime/support_entry.sml -o build/rprolog-support/support.reg.rbc
 	$(RUNE) --units --target=stack --cache-dir lib/cache --emit-units bin/rprolog.support.layer/stack --library language/prolog lib/language/prolog/runtime/support_entry.sml -o build/rprolog-support/support.stack.rbc
@@ -876,13 +878,13 @@ bin/rscheme.rbc: $(RUNE) rscheme.build $(SOURCES_RSCHEME) src/main/rscheme-main.
 	@mkdir -p bin
 	$(RUNE) --build rscheme.build -o $@
 RSCHEME_SUPPORT_SRCS := $(filter-out lib/language/scheme/runtime/scm_eval_bridge.sml lib/language/scheme/runtime/eval_entry.sml,$(wildcard lib/collections/*.sml lib/binary/*.sml lib/unicode/*.sml lib/digest/*.sml lib/rational/*.sml lib/math/*.sml lib/random/*.sml lib/language/scheme/runtime/*.sml))
-bin/rscheme.support.layer/.done: $(RUNE) $(RSCHEME_SUPPORT_SRCS) lib/language/scheme/runtime/runtime.build lib/language/scheme/runtime/support_layer.build
+bin/rscheme.support.layer/.done: $(RUNE) $(RSCHEME_SUPPORT_SRCS) lib/language/scheme/runtime/runtime.build lib/language/scheme/runtime/support_layer.build | lib/cache/made
 	@mkdir -p bin/rscheme.support.layer/registers bin/rscheme.support.layer/stack build/rscheme-support
 	$(RUNE) --units --cache-dir lib/cache --emit-units bin/rscheme.support.layer/registers --build lib/language/scheme/runtime/support_layer.build -o build/rscheme-support/support.reg.rbc
 	$(RUNE) --units --target=stack --cache-dir lib/cache --emit-units bin/rscheme.support.layer/stack --build lib/language/scheme/runtime/support_layer.build -o build/rscheme-support/support.stack.rbc
 	touch $@
 RSCHEME_EVAL_SRCS := $(RSCHEME_SUPPORT_SRCS) $(wildcard lib/language/scheme/syntax/*.sml lib/language/scheme/core/*.sml lib/language/scheme/expand/*.sml) lib/language/scheme/runtime/scm_eval_bridge.sml lib/language/scheme/runtime/eval_entry.sml
-bin/rscheme.eval.layer/.done: $(RUNE) bin/rscheme.support.layer/.done $(RSCHEME_EVAL_SRCS) lib/language/scheme/runtime/runtime.build lib/language/scheme/syntax/syntax.build lib/language/scheme/core/core.build lib/language/scheme/expand/expand.build lib/language/scheme/runtime/eval_runtime.build
+bin/rscheme.eval.layer/.done: $(RUNE) bin/rscheme.support.layer/.done $(RSCHEME_EVAL_SRCS) lib/language/scheme/runtime/runtime.build lib/language/scheme/syntax/syntax.build lib/language/scheme/core/core.build lib/language/scheme/expand/expand.build lib/language/scheme/runtime/eval_runtime.build | lib/cache/made
 	@rm -rf build/rscheme-eval/stage bin/rscheme.eval.layer
 	@mkdir -p build/rscheme-eval/stage/registers build/rscheme-eval/stage/stack bin/rscheme.eval.layer/registers bin/rscheme.eval.layer/stack
 	$(RUNE) --units --cache-dir lib/cache --emit-units build/rscheme-eval/stage/registers --build lib/language/scheme/runtime/eval_runtime.build -o build/rscheme-eval/eval.reg.rbc
