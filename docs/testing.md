@@ -763,7 +763,12 @@ tests fail is kept, one whose fetch or build failed is not (the next night
 tries again); and `scripts/fetch-hosts.sh` fetches SML/NJ from its other
 host (smlnj.org, smlnj.cs.uchicago.edu) where the first fails. A host's
 failure fails none of Rune's jobs (*Flaky tests*); `hosts`, `cross`,
-`oracles`, `measure` and `guard` are listed apart in `report`.
+`oracles`, `measure` and `guard` are listed apart in `report`. The jobs
+`hosts`, `cross` and `oracles` keep, beside `summary.md`, `events.jsonl`
+and `failed/`, the run's `make.log` (`make-question.log` under
+`--no-build`) and, under `explain/`, the files that a failing test's
+reason names, a library suite's `.out` say: the run's directory is too
+big to keep whole.
 
 The shards of `check.yml` are `--shard` of one selection (*Levels*): each
 job computes the same eight from `tests/runner/levels.tsv`, so a change of
