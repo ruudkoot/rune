@@ -60,10 +60,10 @@ struct
        ("language.c.target", ["collections", "language/c"], "language/c/target"),
        ("language.c.analysis", ["collections", "language/c"], "language/c/analysis"),
        ("ffi.marshal.core", ["unicode", "binary", "ffi/marshal"], "ffi/marshal/core"),
-       ("ffi.model.shim", ["collections", "unicode", "pretty", "regex", "json", "language/c", "ffi/model"], "ffi/model/shim"),
-       ("ffi.model.target", ["collections", "unicode", "pretty", "regex", "json", "language/c", "ffi/model"], "ffi/model/target"),
-       ("ffi.model.generate", ["collections", "unicode", "pretty", "regex", "json", "language/c", "ffi/model"], "ffi/model/generate"),
-       ("ffi.model.policy", ["collections", "unicode", "pretty", "regex", "json", "language/c", "ffi/model"], "ffi/model/policy"),
+       ("ffi.model.shim", Hosts.ffiModel, "ffi/model/shim"),
+       ("ffi.model.target", Hosts.ffiModel, "ffi/model/target"),
+       ("ffi.model.generate", Hosts.ffiModel, "ffi/model/generate"),
+       ("ffi.model.policy", Hosts.ffiModel, "ffi/model/policy"),
        ("ffi.win32.common", ["ffi/win32/common"], "ffi/win32/common/core"),
        ("ffi.win32.values", ["ffi/win32/common"], "ffi/win32/common/values")]
   fun files libraries =
@@ -165,7 +165,7 @@ struct
       val () = Posix.FileSys.chmod (wrapper, Posix.FileSys.S.flags
         [Posix.FileSys.S.irusr, Posix.FileSys.S.iwusr, Posix.FileSys.S.ixusr])
       val result = Hosts.build {host = {name = "mlkit", program = wrapper, library = #library host},
-        name = "generate-no-ri", sources = files ["unit", "collections", "unicode", "json", "language/c", "ffi/model"]
+        name = "generate-no-ri", sources = files ("unit" :: Hosts.ffiModel)
           @ ["tests/lib/ffi/model/generate.sml"], dir = dir, runDir = root, timeout = 600, memory = 2048}
       val expected = read "tests/lib/ffi/model/generate.smlnj.expected"
       (* The positive comparison still checks every named verdict, in order. *)
@@ -177,7 +177,7 @@ struct
       val () = write (dir ^ "/output", #output result)
     in
       if #built result andalso #status result = 0 andalso #output result = expected then
-        say "PASS unchanged generator: 32 checks on MLKit -no_ri; default region inference remains HOST-BUG\n"
+        say "PASS unchanged generator: 32 checks on MLKit -no_ri\n"
       else say ("FAIL MLKit generator -no_ri control: " ^ #messages result ^ #output result ^ "\n")
     end
 

@@ -3,7 +3,8 @@
 Self-checking tests of the [SML Basis Library](https://smlfamily.github.io/Basis/),
 written in portable Standard ML '97 so that the same files run
 
-* on Rune (`make test-basis`, part of `make check`),
+* on Rune (`bin/rune-test run 'tag:test-basis'`, or `make test-basis`; in
+  the level campaign, and most of it in the milestone, `make check`),
 * against the Basis Library of MLton, SML/NJ, Poly/ML and MLKit ("native"
   configurations), which checks the *tests*: an expectation that four
   independent implementations reject is probably a misreading of the
@@ -51,19 +52,19 @@ MLton, SML/NJ 110.99.9 built for 64 and for 32 bits (its 31-bit `int` and
 `word` have found many portability bugs), SML/NJ 2026.2 (the development
 line, 64-bit only), Poly/ML and MLKit (63-bit `int` and `word`), never the
 machine's own.
-`make check` runs the suite in Rune's four configurations, `rune`, `rune:new`,
+The levels run the suite in Rune's four configurations, `rune`, `rune:new`,
 `rune:jit` and `rune:opt`, on the runner (`tests/runner/basis.sml`, which
-judges the programs and reads `deviations.txt` as run-matrix.sh does; `make
-test-basis` is the first), with the examples of the library's documentation
+judges the programs and reads `deviations.txt` as the retired
+`run-matrix.sh` did; `make test-basis` is the first), with the examples of the library's documentation
 that are equations (`docs/doc-comments.md`): `runedoc --examples` writes a
 program for each signature into `build/basis-examples`, and each is compiled
 and run with Rune.
 `make matrix` runs every configuration, `make matrix-quick` Rune and the
 `xc1` ones, `make test-windows` Rune on the two VMs of Windows
-(`--configs windows`), and `sh tests/basis/run-matrix.sh --configs all [FILTER]` runs
-the tests whose names contain FILTER; the script's header describes the
-configurations, the report, the timing statistics it ends with and the exit
-status.
+(`--configs windows`), and `bin/rune-matrix --configs all [FILTER]` runs
+the tests whose names contain FILTER (`--one CONFIG TEST` one test in one
+configuration; `tests/runner/matrix-main.sml` lists its options, and
+`tests/runner/matrixmodel.sml` the configurations).
 Differences between implementations are recorded in `deviations.txt` and
 described in [docs/basis-compat.md](../../docs/basis-compat.md).
 

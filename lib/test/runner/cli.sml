@@ -47,7 +47,7 @@ struct
      "  levels [--write [RUN...]] the levels, and what is wrong with them; --write makes the file anew",
      "  shards [FILTER...]        the selection in --count N shards (8), and what is wrong with them",
      "  doctor [FILTER...]        the capabilities the tests require, probed",
-     "  guard PART [OPTION...]    the coverage guard: coverage, mutants, faults, check, sets (docs/testing.md)",
+     "  guard PART [OPTION...]    the coverage guard: coverage, coverage-nightly, mutants, faults, check, sets (docs/testing.md)",
      "options: --level L (--tier L, --profile L), --seed N, -j N, --mem MB, --keep, --failed, --accept,",
      "  --strict, --informed, --component NAME[,NAME], --changed [REV|FILE], --affected, --since REV,",
      "  --repeat N, --until-fail, --under-load, --root DIR, --out DIR, --history FILE, --tsv, --over S,",
@@ -298,13 +298,13 @@ struct
               in List.filter (fn {path, ...} => History.failedLast (h, path)) selected end
             else selected
           (* the level quick, informed by the history: and every test that
-             failed last time or whose verdict has changed between runs *)
+             failed last time or whose verdict changed among its last five
+             runs (History.shaky) *)
           val selected =
             if level = SOME "quick" orelse flag ("--informed", rest) then
               let
                 val h = History.read history
-                val shaky = List.map #path (List.filter (fn {flips, passed, ...} : History.entry => flips > 0 orelse not passed)
-                                                        (History.entries h))
+                val shaky = List.map #path (List.filter History.shaky (History.entries h))
               in
                 selected @ List.filter (fn {path, ...} => List.exists (fn p => p = path) shaky
                                                           andalso not (List.exists (fn {path = q, ...} => q = path) selected)) all

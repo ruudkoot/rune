@@ -211,6 +211,7 @@ xc1:smlnj-legacy@* | Real32.Math.tan/negzero | HOST-BUG | Math.tan (~0.0) is 0.0
 xc1:smlnj-dev@* | Real32.Math.tan/negzero | HOST-BUG | Math.tan (~0.0) is 0.0, not ~0.0, and Real32.Math computes with it
 *:smlnj*@110.99.9 | Real.*/law-* | HOST-FLAKY | on a loaded machine (32 runs at once) about one run in ten gets a result wrong in the last bits: fromManExp (toManExp x) differs from x for x = ~9.69494874253E272; never seen alone; probably a garbage collection corrupting a real (docs/bugreport/smlnj/GC)
 *:smlnj-legacy@110.99.9 | Math.*/law-* | HOST-FLAKY | as the Real laws: Math.ln/law-product-is-sum failed once in a full matrix run and not since
+xc1:smlnj-legacy@110.99.9 | Real.toLargeInt/two-to-the-1000th | HOST-FLAKY | failed once, in the nightly of 2026-12-13 (run 49080163957), and passed in the nightly before on the same lib/basis and tests and in 280 runs here: the 64-bit build loses a real in a garbage collection. Repeated 3000 times in its compilation unit on the same image, the conversion was wrong 141 to 148 times with @SMLalloc=256k and never with the default, and never on 2026.2 (docs/bugreport/smlnj/GC/real-corrupted-on-64-bit)
 native:smlnj*@* | Real.rem/*Inf-x | HOST-BUG | rem (±inf, y) is a zero, not NaN
 native:smlnj*@* | Real.rem/*zero-y | HOST-BUG | rem (x, ±0.0) is a zero, not NaN
 *:smlnj-legacy@110.99.9 | Real.*/Overflow-*above-maxInt | HOST-BUG | floor, ceil, trunc and round do not raise Overflow for a real above maxInt; the result wraps around

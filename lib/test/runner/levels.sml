@@ -286,16 +286,30 @@ struct
                                 StringMap.empty tv
     in fn path => case StringMap.find (index, path) of SOME i => predict i | NONE => 0.0 end
 
-  fun tag args tests =
+  fun tag (args as {after, ...}) (tests : {path : string, meta : Test.meta, leaf : 'a} list) =
     let
       val p = plan args tests
       fun add (tags, t, yes) = if yes andalso not (has (tags, t)) then tags @ [t] else tags
+      (* the level quick: the tests the inventory tags so, and those they
+         wait for, which a run of it runs too (lang/test/X's compile) *)
+      val tv = Vector.fromList tests
+      val index = Vector.foldli (fn (i, {path, ...} : {path : string, meta : Test.meta, leaf : 'a}, m) =>
+                                   StringMap.insert (m, path, i))
+                                StringMap.empty tv
+      val quick = Array.array (Vector.length tv, false)
+      fun mark i =
+        if Array.sub (quick, i) then ()
+        else (Array.update (quick, i, true);
+              List.app (fn q => case StringMap.find (index, q) of SOME j => mark j | NONE => ())
+                       (after (#leaf (Vector.sub (tv, i)))))
+      val () = Vector.appi (fn (i, {meta : Test.meta, ...}) => if has (#tags meta, "quick") then mark i else ()) tv
     in
       List.rev (#2 (List.foldl (fn ({path, meta : Test.meta, leaf}, (i, acc)) =>
                                   let
-                                    val tags = add (add (add (#tags meta, "campaign", Vector.sub (#campaign p, i)), "milestone",
-                                                         Vector.sub (#milestone p, i)),
-                                                    "flaky", Vector.sub (#host p, i))
+                                    val tags = add (add (add (add (#tags meta, "campaign", Vector.sub (#campaign p, i)),
+                                                              "milestone", Vector.sub (#milestone p, i)),
+                                                         "flaky", Vector.sub (#host p, i)),
+                                                    "quick", Array.sub (quick, i))
                                   in
                                     (i + 1, {path = path, leaf = leaf,
                                              meta = {tags = tags, timeout = #timeout meta, requires = #requires meta,

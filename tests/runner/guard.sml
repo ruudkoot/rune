@@ -1,8 +1,12 @@
 (* The coverage guard (docs/testing.md, The coverage guard; the testing-time
    roadmap's D11 and M11): what the milestone set finds, held to a baseline
-   in the tree, against what the campaign level finds.
+   in the tree, against what the campaign level's tests of the tag check
+   find, the tests the milestone is drawn from (D11 as ruled on 2026-12-13);
+   and what the campaign's other tests, of the tag nightly alone, reach
+   beyond those, measured apart.
 
      bin/rune-test guard coverage [OPTIONS]
+     bin/rune-test guard coverage-nightly [OPTIONS]
      bin/rune-test guard mutants [OPTIONS] [--ids ID,ID] [--all]
      bin/rune-test guard faults [OPTIONS] [--replay]
      bin/rune-test guard check [--out DIR] [--baseline FILE] [--write]
@@ -43,10 +47,18 @@
      runtime/sys/sys_posix.c). Of the tests/lang family (compile/*, errors/*,
      lang/* but the ways of the hosts' compilers, of native code, of other
      machines and of the sanitizer's VM, which run neither): the milestone
-     set's tests, then the campaign level's others, so that the campaign's
-     figure is the union.
-     Into OUT/coverage.tsv, and what the campaign level reaches that the
-     milestone set does not into OUT/unreached.txt.
+     set's tests, then the campaign level's others of the tag check, so
+     that the campaign's figure is the union.
+     Into OUT/coverage.tsv, what the campaign's tests of check reach that
+     the milestone set does not into OUT/unreached.txt, and all they reach
+     into OUT/reached.txt.
+   - coverage-nightly: the same measure of the campaign level's tests of
+     the family that are not of the tag check (the collector's programs in
+     its ways, tests/lang in the stress ways), which the milestone can never
+     hold: what they reach that its tests of check do not (by
+     OUT/reached.txt, as coverage last wrote it), into
+     OUT/coverage-nightly.tsv and OUT/nightly-only.txt. A figure of the
+     campaign alone, which check reports and does not judge.
    - mutants: each mutant of the compiler (tests/runner/compilermutantlist.sml)
      that the baseline says the campaign level kills (every one with
      `--all`, those named with `--ids`), built as make check's
@@ -61,17 +73,22 @@
      with the stage, the test and the CPU of the runs (not the build).
    - faults: each fault of tests/guard/faults.tsv (E1's catalogue: the
      faults of Rune a test found, with the tests that failed) is caught by
-     a set that holds one of its tests; with `--replay`, a fault with a
-     patch (tests/guard/faults/ID.patch, its fix reverted on today's
-     compiler) is built as a mutant is and run as one, its own tests first.
+     a set that holds one of its tests (of the campaign, its tests of the
+     tag check; a fault its other tests alone catch is said); with
+     `--replay`, a fault with a patch (tests/guard/faults/ID.patch, its fix
+     reverted on today's compiler) is built as a mutant is and run as one,
+     its own tests first.
      Into OUT/faults.tsv.
 
    check holds OUT's figures to tests/guard/baseline.tsv and fails where
    the milestone set's is below it: a mutant it killed that it does not
    kill, a fault it caught that it misses, or, of coverage, more of what
-   the campaign level reaches unreached by the milestone set than the
-   baseline has, beyond its tolerance. `--write` writes the baseline from
-   OUT instead; a baseline lowered so needs the owner's word. *)
+   the campaign's tests of check reach unreached by the milestone set than
+   the baseline has, beyond its tolerance. A coverage figure whose
+   campaign the baseline has as `-` is to be measured: check says so and
+   does not judge it. The rows `nightly` (coverage-nightly's) are
+   reported, never judged. `--write` writes the baseline from OUT instead;
+   a baseline lowered so needs the owner's word. *)
 structure Guard =
 struct
   open Sh
@@ -115,6 +132,8 @@ struct
     (mkdirs (OS.Path.dir file);
      write (file, String.concat (List.map (fn r => String.concatWith "\t" r ^ "\n") (header :: rs))))
   fun int n = Int.toString n
+  (* a row's column `i`, or "" *)
+  fun col (r, i) = if length r > i then List.nth (r, i) else ""
   fun under prefixes p = List.exists (fn x => String.isPrefix x p) prefixes
 
   (* sets of strings, sorted without repeats (the runner sees no
@@ -141,19 +160,28 @@ struct
   end
 
   (* ---- sets *)
-  fun listing words =
+  (* the tests `bin/rune-test list WORDS` names, each with its tags (a line
+     `PATH  [TAG,TAG]`) *)
+  fun listing words : (string * string list) list =
     let
       val () = mkdirs (!work)
       val out = !work ^ "/list-" ^ pid ^ ".out"
       val code = exec {cmd = [fromRoot "bin/rune-test", "list"] @ words, dir = SOME root, stdin = "", stdout = out,
                        stderr = out, timeout = 900}
       val ls = lines (read out)
+      fun test l =
+        let val (_, tags) = Substring.position "  [" (Substring.full l)
+        in
+          if Substring.isEmpty tags then NONE
+          else SOME (hd (String.tokens Char.isSpace l),
+                     String.tokens (fn c => c = #"," orelse c = #"]") (Substring.string (Substring.triml 3 tags)))
+        end
     in
       need (code = 0, "bin/rune-test list " ^ String.concatWith " " words ^ ": "
                       ^ (case ls of l :: _ => l | [] => "exit " ^ int code));
-      List.mapPartial (fn l => if String.isSubstring "  [" l then SOME (hd (String.tokens Char.isSpace l)) else NONE) ls
+      List.mapPartial test ls
     end
-  fun resolve spec =
+  fun resolveTagged spec : (string * string list) list =
     let
       val (k, a) = Substring.splitl (fn c => c <> #":") (Substring.full spec)
       val arg = Substring.string (Substring.triml 1 a)
@@ -166,14 +194,25 @@ struct
              (docs/testing.md, Levels): its lists at the seeds 0 and 1,
              whose windows do not meet, both *)
           let
-            val second = StringSet.fromList (listing ["--level", arg, "--seed", "1"])
+            val second = StringSet.fromList (List.map #1 (listing ["--level", arg, "--seed", "1"]))
           in
-            case List.filter (fn p => StringSet.member (second, p)) (listing ["--level", arg, "--seed", "0"]) of
+            case List.filter (fn (p, _) => StringSet.member (second, p)) (listing ["--level", arg, "--seed", "0"]) of
               [] => raise Failed ("no test in the level " ^ arg)
             | ts => ts
           end
       | _ => raise Failed ("a set is set:FILE, tier:NAME or level:NAME, not " ^ spec)
     end
+  fun resolve spec = List.map #1 (resolveTagged spec)
+  (* the campaign's tests of the tag check, the tests the milestone is drawn
+     from and against which the nightly part holds it (D11 as ruled on
+     2026-12-13), and its others, of the tag nightly alone, which the
+     milestone can never hold: the weekly part measures their coverage
+     apart *)
+  fun campaignParts spec =
+    let
+      val ts = resolveTagged spec
+      fun ofCheck (_, tags) = List.exists (fn t => t = "check") tags
+    in (List.map #1 (List.filter ofCheck ts), List.map #1 (List.filter (not o ofCheck) ts)) end
   (* tests/lang's family, but the ways that run neither bin/rune.rbc nor
      the VMs of make guard-vms: the hosts' compilers (compile/HOST,
      errors/HOST, lang/host-HOST), native code and the VMs of other
@@ -426,35 +465,62 @@ struct
       val (reached, all) = go (0, [], [])
     in (StringSet.fromList reached, StringSet.fromList all) end
 
-  fun coverage (g : opts) =
+  fun needVms () =
+    (List.app (fn (vm, v) => need (not (exists (fromRoot ("bin/" ^ vm))) orelse exists (vms ^ "/" ^ v ^ "/runevm"),
+                                   "no build/guard/" ^ v ^ "/runevm: make guard-vms")) variants;
+     need (exists (vms ^ "/pccov/runevm"), "no build/guard/pccov/runevm: make guard-vms"))
+
+  (* the runtime's lines and arcs and the compiler's positions that the
+     tests `tests` reach, run in a tree of their own whose VMs count them
+     (WORK/cov/NAME), and all of those in what ran *)
+  fun measure (g : opts, name, tests) =
     let
-      val () = List.app (fn (vm, v) => need (not (exists (fromRoot ("bin/" ^ vm))) orelse exists (vms ^ "/" ^ v ^ "/runevm"),
-                                             "no build/guard/" ^ v ^ "/runevm: make guard-vms")) variants
-      val () = need (exists (vms ^ "/pccov/runevm"), "no build/guard/pccov/runevm: make guard-vms")
-      val m = List.filter coverageFamily (resolve (#milestone g))
-      val inM = StringSet.fromList m
-      val rest = List.filter (fn p => not (StringSet.member (inM, p))) (List.filter coverageFamily (resolve (#campaign g)))
-      val () = say ("guard coverage: " ^ int (length m) ^ " tests of the milestone set, " ^ int (length rest)
-                    ^ " more of the campaign level\n")
-      val () = makeNeeds ("cov", m @ rest, #jobs g)
-      fun measure (name, tests) =
+      val d = !work ^ "/cov/" ^ name
+      val () = (rmTree d; mkdirs (d ^ "/gcov"); mkdirs (d ^ "/pccov"))
+      val own = List.mapPartial (fn (vm, v) => if exists (fromRoot ("bin/" ^ vm))
+                                               then SOME (vm, wrapper (vm, v, d ^ "/gcov", d ^ "/pccov")) else NONE) variants
+      val start = Time.now ()
+      val ev = runIn (tree ("cov-" ^ name, own), "cov-" ^ name, tests, #jobs g)
+      val bad = List.filter (fn e => failing (#verdict e)) ev
+      val () = say ("guard coverage: the " ^ name ^ ": " ^ int (length ev) ^ " tests, " ^ Real.fmt (StringCvt.FIX (SOME 0)) (cpuOf ev)
+                    ^ " s of CPU, " ^ LargeInt.toString (Time.toSeconds (Time.- (Time.now (), start))) ^ " s; "
+                    ^ int (length bad) ^ " did not pass"
+                    ^ String.concat (List.map (fn e => " " ^ #path e) (List.take (bad, Int.min (8, length bad)))) ^ "\n")
+    in
+      if null tests then {lines = StringSet.empty, arcs = StringSet.empty, positions = StringSet.empty,
+                          all = (StringSet.empty, StringSet.empty, StringSet.empty)}
+      else
         let
-          val d = !work ^ "/cov/" ^ name
-          val () = (rmTree d; mkdirs (d ^ "/gcov"); mkdirs (d ^ "/pccov"))
-          val own = List.mapPartial (fn (vm, v) => if exists (fromRoot ("bin/" ^ vm))
-                                                   then SOME (vm, wrapper (vm, v, d ^ "/gcov", d ^ "/pccov")) else NONE) variants
-          val start = Time.now ()
-          val ev = runIn (tree ("cov-" ^ name, own), "cov-" ^ name, tests, #jobs g)
-          val bad = List.filter (fn e => failing (#verdict e)) ev
-          val () = say ("guard coverage: the " ^ name ^ ": " ^ int (length ev) ^ " tests, " ^ Real.fmt (StringCvt.FIX (SOME 0)) (cpuOf ev)
-                        ^ " s of CPU, " ^ LargeInt.toString (Time.toSeconds (Time.- (Time.now (), start))) ^ " s; "
-                        ^ int (length bad) ^ " did not pass"
-                        ^ String.concat (List.map (fn e => " " ^ #path e) (List.take (bad, Int.min (8, length bad)))) ^ "\n")
           val (ls, bs, al, ab) = runtimeCover (d ^ "/gcov")
           val (ps, ap) = compilerCover (d ^ "/pccov")
         in {lines = ls, arcs = bs, positions = ps, all = (al, ab, ap)} end
-      val mi = measure ("milestone", m)
-      val re = measure ("rest", rest)
+    end
+
+  (* what the milestone set and the campaign's tests of check reached, as
+     coverage last wrote it (OUT/reached.txt: a kind and an item a line),
+     for coverage-nightly *)
+  fun reachedFile (g : opts) = #out g ^ "/reached.txt"
+  fun readReached file =
+    if not (exists file) then NONE
+    else
+      let
+        val rs = rows file
+        fun ofKind k = StringSet.fromList (List.mapPartial (fn r => case r of [k', x] => if k' = k then SOME x else NONE | _ => NONE) rs)
+      in SOME (ofKind "line", ofKind "arc", ofKind "position") end
+  fun items (kind, s) = List.map (fn x => kind ^ "\t" ^ x ^ "\n") (StringSet.toList s)
+
+  fun coverage (g : opts) =
+    let
+      val () = needVms ()
+      val m = List.filter coverageFamily (resolve (#milestone g))
+      val inM = StringSet.fromList m
+      val (check, _) = campaignParts (#campaign g)
+      val rest = List.filter (fn p => not (StringSet.member (inM, p))) (List.filter coverageFamily check)
+      val () = say ("guard coverage: " ^ int (length m) ^ " tests of the milestone set, " ^ int (length rest)
+                    ^ " more of the campaign level's tests of the tag check\n")
+      val () = makeNeeds ("cov", m @ rest, #jobs g)
+      val mi = measure (g, "milestone", m)
+      val re = measure (g, "rest", rest)
       val u = StringSet.union
       val cl = u (#lines mi, #lines re) and cb = u (#arcs mi, #arcs re) and cp = u (#positions mi, #positions re)
       val (al, ab, ap) = #all re
@@ -463,16 +529,64 @@ struct
       val () = table (#out g ^ "/coverage.tsv", ["kind", "name", "milestone", "campaign", "of"],
                       [row ("runtime-lines", #lines mi, cl, u (al, al')), row ("runtime-branches", #arcs mi, cb, u (ab, ab')),
                        row ("compiler-positions", #positions mi, cp, u (ap, ap'))])
-      fun unreached (kind, a, b) = List.map (fn x => kind ^ "\t" ^ x ^ "\n") (StringSet.toList (StringSet.difference (b, a)))
+      fun unreached (kind, a, b) = items (kind, StringSet.difference (b, a))
     in
       write (#out g ^ "/unreached.txt",
-             "# what the campaign level reaches and the milestone set does not\n"
+             "# what the campaign level's tests of the tag check reach and the milestone set does not\n"
              ^ String.concat (unreached ("line", #lines mi, cl) @ unreached ("arc", #arcs mi, cb)
                               @ unreached ("position", #positions mi, cp)));
+      write (reachedFile g,
+             "# what the milestone set and the campaign level's tests of the tag check reach (guard coverage-nightly's)\n"
+             ^ String.concat (items ("line", cl) @ items ("arc", cb) @ items ("position", cp)));
       say ("guard coverage: the runtime's lines " ^ int (StringSet.numItems (#lines mi)) ^ " of the campaign's "
            ^ int (StringSet.numItems cl) ^ ", branch arcs " ^ int (StringSet.numItems (#arcs mi)) ^ " of "
            ^ int (StringSet.numItems cb) ^ ", the compiler's positions " ^ int (StringSet.numItems (#positions mi)) ^ " of "
            ^ int (StringSet.numItems cp) ^ " (" ^ #out g ^ "/coverage.tsv)\n")
+    end
+
+  (* the weekly part's: the coverage of the campaign level's tests of the
+     family not of the tag check, set against what coverage found its tests
+     of check reach (OUT/reached.txt); without that file, what they reach
+     is said and the figures are `-` *)
+  fun coverageNightly (g : opts) =
+    let
+      val () = needVms ()
+      val (check, others) = campaignParts (#campaign g)
+      val inCheck = StringSet.fromList check
+      val tests = List.filter (fn p => coverageFamily p andalso not (StringSet.member (inCheck, p))) others
+      val () = say ("guard coverage-nightly: " ^ int (length tests) ^ " tests of the campaign level not of the tag check\n")
+      val () = makeNeeds ("cov-nightly", tests, #jobs g)
+      val ni = measure (g, "nightly", tests)
+      val reached = readReached (reachedFile g)
+      val measures = [("runtime-lines", "line", #lines ni), ("runtime-branches", "arc", #arcs ni),
+                      ("compiler-positions", "position", #positions ni)]
+      fun ofCheck kind =
+        case reached of
+          NONE => NONE
+        | SOME (l, a, p) => SOME (case kind of "line" => l | "arc" => a | _ => p)
+      fun row (name, kind, n) =
+        case ofCheck kind of
+          SOME c => ["nightly", name, "-", int (StringSet.numItems (StringSet.difference (n, c))),
+                     int (StringSet.numItems (StringSet.union (c, n)))]
+        | NONE => ["nightly", name, "-", "-", "-"]
+      val rs = List.map row measures
+    in
+      table (#out g ^ "/coverage-nightly.tsv", ["kind", "name", "milestone", "campaign", "of"], rs);
+      write (#out g ^ "/nightly-only.txt",
+             "# what the campaign level's tests not of the tag check reach and its tests of check do not\n"
+             ^ String.concat (List.concat (List.map (fn (_, kind, n) =>
+                                                       case ofCheck kind of
+                                                         SOME c => items (kind, StringSet.difference (n, c))
+                                                       | NONE => []) measures)));
+      case reached of
+        NONE => say ("guard coverage-nightly: no " ^ reachedFile g ^ " (guard coverage writes it): they reach "
+                     ^ String.concatWith ", " (List.map (fn (_, kind, n) => int (StringSet.numItems n) ^ " " ^ kind ^ "s") measures)
+                     ^ ", not set against the tests of check\n")
+      | SOME _ =>
+          say ("guard coverage-nightly: beyond the campaign's tests of check, the runtime's lines " ^ col (List.nth (rs, 0), 3)
+               ^ " of the campaign's " ^ col (List.nth (rs, 0), 4) ^ ", branch arcs " ^ col (List.nth (rs, 1), 3) ^ " of "
+               ^ col (List.nth (rs, 1), 4) ^ ", the compiler's positions " ^ col (List.nth (rs, 2), 3) ^ " of "
+               ^ col (List.nth (rs, 2), 4) ^ " (" ^ #out g ^ "/coverage-nightly.tsv)\n")
     end
 
   (* ---- compilers with a fault: the mutants and the faults' patches *)
@@ -558,7 +672,6 @@ struct
   fun baseline file = if exists file then rows file else []
   fun baselineOf (rs, kind, name) =
     List.find (fn r => case r of k :: n :: _ => k = kind andalso n = name | _ => false) rs
-  fun col (r, i) = if length r > i then List.nth (r, i) else ""
 
   (* the tests the level milestone names as a mutant's catcher
      (tests/runner/levels.tsv, `catch PATH CPU IDS`), tried first after the
@@ -646,7 +759,11 @@ struct
   fun faults (g : opts) =
     let
       val m = StringSet.fromList (resolve (#milestone g))
-      val c = StringSet.fromList (resolve (#campaign g))
+      (* the campaign's tests of check, against which the milestone is
+         held, and its others, of the tag nightly alone *)
+      val (check, others) = campaignParts (#campaign g)
+      val c = StringSet.fromList check
+      val n = StringSet.fromList others
       val replay = flag "--replay" (#args g)
       val base = baseline (#baseline g)
       val tests = List.filter (fn p => family p orelse differential p) (StringSet.toList m)
@@ -686,17 +803,22 @@ struct
       val count = List.filter (fn r => col (r, 0) = "fault") rs
     in
       table (#out g ^ "/faults.tsv", ["kind", "name", "milestone", "campaign", "tolerance", "by"], rs);
-      List.app (fn r => if col (r, 2) = "0" andalso col (r, 3) = "1" then say ("guard faults: the milestone set misses " ^ col (r, 1)
-                                                                                 ^ ", which the campaign level catches\n") else ()) count;
+      List.app (fn r => if col (r, 2) = "0" andalso col (r, 3) = "1"
+                        then say ("guard faults: the milestone set misses " ^ col (r, 1)
+                                  ^ ", which the campaign level's tests of the tag check catch\n") else ()) count;
+      (case List.filter (fn f => not (isSome (held (c, f))) andalso isSome (held (n, f))) fs of
+         [] => ()
+       | alone => say ("guard faults: the campaign level's tests not of the tag check alone catch "
+                       ^ String.concatWith " " (List.map #id alone) ^ " (not held against the milestone set)\n"));
       say ("guard faults: the milestone set catches " ^ int (length (List.filter (fn r => col (r, 2) = "1") count)) ^ " of "
-           ^ int (length count) ^ ", the campaign level " ^ int (length (List.filter (fn r => col (r, 3) = "1") count))
-           ^ " (" ^ #out g ^ "/faults.tsv)\n")
+           ^ int (length count) ^ ", the campaign level's tests of the tag check "
+           ^ int (length (List.filter (fn r => col (r, 3) = "1") count)) ^ " (" ^ #out g ^ "/faults.tsv)\n")
     end
 
   (* ---- the baseline *)
   fun measured out =
     List.concat (List.map (fn t => List.filter (fn r => length r >= 4 andalso col (r, 0) <> "kind") (rows (out ^ "/" ^ t)))
-                          ["coverage.tsv", "mutants.tsv", "faults.tsv"])
+                          ["coverage.tsv", "coverage-nightly.tsv", "mutants.tsv", "faults.tsv"])
   fun toInt s = Int.fromString s
   fun check (g : opts) =
     let
@@ -709,8 +831,11 @@ struct
           val header = List.filter (fn l => String.isPrefix "#" l) (lines (read (#baseline g)))
           fun keep r = case baselineOf (base, col (r, 0), col (r, 1)) of SOME b => col (b, 4) | NONE => "0"
           val rs = List.map (fn r => [col (r, 0), col (r, 1), col (r, 2), col (r, 3),
-                                      if col (r, 0) = "coverage" then keep r else "0",
-                                      if col (r, 0) = "coverage" then "of " ^ col (r, 4) else col (r, 5)]) now
+                                      case col (r, 0) of "coverage" => keep r | "nightly" => "-" | _ => "0",
+                                      case col (r, 0) of
+                                        "coverage" => "of " ^ col (r, 4)
+                                      | "nightly" => "of the campaign's " ^ col (r, 4)
+                                      | _ => col (r, 5)]) now
           val kept = List.filter (fn b => not (List.exists (fn r => col (r, 0) = col (b, 0) andalso col (r, 1) = col (b, 1)) now)) base
           val all = List.filter (fn b => col (b, 0) <> "kind") kept @ rs
         in
@@ -725,6 +850,16 @@ struct
             case baselineOf (base, col (r, 0), col (r, 1)) of
               NONE => (say ("guard check: " ^ col (r, 0) ^ " " ^ col (r, 1) ^ " is not in the baseline\n"); (n, bad))
             | SOME b =>
+              if col (r, 0) = "nightly" then
+                (* a figure of the campaign alone: reported, not judged *)
+                (say ("guard check: nightly " ^ col (r, 1) ^ ": " ^ col (r, 3) ^ " reached by the campaign's tests not of check alone, of its "
+                      ^ col (r, 4) ^ "; the baseline " ^ col (b, 3) ^ ", " ^ col (b, 5) ^ " (reported, not judged)\n");
+                 (n, bad))
+              else if col (r, 0) = "coverage" andalso not (isSome (toInt (col (b, 3)))) then
+                (say ("guard check: coverage " ^ col (r, 1) ^ ": the milestone set " ^ col (r, 2) ^ " of the campaign's " ^ col (r, 3)
+                      ^ "; the baseline " ^ col (b, 2) ^ ", its campaign's to be measured: not judged\n");
+                 (n, bad))
+              else
                 case (toInt (col (r, 2)), toInt (col (r, 3)), toInt (col (b, 2)), toInt (col (b, 3)), toInt (col (b, 4))) of
                   (SOME m, c, SOME bm, bc, tol) =>
                     let
@@ -756,25 +891,30 @@ struct
   fun sets (g : opts) =
     let
       val m = resolve (#milestone g)
-      val c = resolve (#campaign g)
-      val inC = StringSet.fromList c
+      val (check, others) = campaignParts (#campaign g)
+      val inC = StringSet.fromList check
+      fun part (name, ts) =
+        say (name ^ ": " ^ int (length ts) ^ " tests, " ^ int (length (List.filter family ts)) ^ " of tests/lang's family ("
+             ^ int (length (List.filter coverageFamily ts)) ^ " of coverage's), " ^ int (length (List.filter differential ts))
+             ^ " differential checks\n")
     in
-      say ("milestone " ^ #milestone g ^ ": " ^ int (length m) ^ " tests, " ^ int (length (List.filter family m))
-           ^ " of tests/lang's family, " ^ int (length (List.filter differential m)) ^ " differential checks\n");
-      say ("campaign " ^ #campaign g ^ ": " ^ int (length c) ^ " tests, " ^ int (length (List.filter family c))
-           ^ " of tests/lang's family, " ^ int (length (List.filter differential c)) ^ " differential checks\n");
-      say ("in the milestone set but not the campaign level: " ^ int (length (List.filter (fn p => not (StringSet.member (inC, p))) m)) ^ "\n")
+      part ("milestone " ^ #milestone g, m);
+      part ("campaign " ^ #campaign g ^ ", its tests of the tag check", check);
+      part ("campaign " ^ #campaign g ^ ", its others (coverage-nightly's)", others);
+      say ("in the milestone set but not the campaign's tests of check: "
+           ^ int (length (List.filter (fn p => not (StringSet.member (inC, p))) m)) ^ "\n")
     end
 
   fun guarded f () = f () handle Failed why => (say ("FAIL guard: " ^ why ^ "\n"); OS.Process.exit OS.Process.failure)
   fun command args =
     case args of
       "guard" :: "coverage" :: rest => SOME (guarded (fn () => coverage (opts rest)))
+    | "guard" :: "coverage-nightly" :: rest => SOME (guarded (fn () => coverageNightly (opts rest)))
     | "guard" :: "mutants" :: rest => SOME (guarded (fn () => mutants (opts rest)))
     | "guard" :: "faults" :: rest => SOME (guarded (fn () => faults (opts rest)))
     | "guard" :: "check" :: rest => SOME (guarded (fn () => check (opts rest)))
     | "guard" :: "sets" :: rest => SOME (guarded (fn () => sets (opts rest)))
-    | "guard" :: _ => SOME (fn () => (say "usage: bin/rune-test guard coverage|mutants|faults|check|sets [OPTIONS]\n";
+    | "guard" :: _ => SOME (fn () => (say "usage: bin/rune-test guard coverage|coverage-nightly|mutants|faults|check|sets [OPTIONS]\n";
                                       OS.Process.exit OS.Process.failure))
     | _ => NONE
 end

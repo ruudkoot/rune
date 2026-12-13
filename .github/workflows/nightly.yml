@@ -196,6 +196,16 @@ jobs:
       - name: The boot host
         run: make build/bootstrap/boot.host && cat build/bootstrap/boot.host
 
+      # The frozen layer's stats taken again here (make basis-cache-stats):
+      # lib/cache's stat memo holds the build's (device, inode, the times a
+      # file was written and changed), with which no file of this job's
+      # agrees, so that every compile would read and hash the libraries'
+      # sources again, which the instruction budgets of tests/perf count
+      # (docs/units.md, The stat memo). After the boot host: a file the
+      # unpack wrote is more than two seconds old by then, as the memo asks
+      - name: The frozen layer's stats
+        run: make basis-cache-stats
+
       # The runner's history, each test's last walls, which orders its jobs,
       # the longest first (docs/testing.md, Running the tests): kept between
       # runs of this group on this branch (a branch's first run takes the
@@ -390,6 +400,10 @@ jobs:
       - name: The boot host
         run: make build/bootstrap/boot.host && cat build/bootstrap/boot.host
 
+      # the frozen layer's stats taken again (the job rune)
+      - name: The frozen layer's stats
+        run: make basis-cache-stats
+
       - name: Test history (restore)
         uses: actions/cache/restore@v4
         with:
@@ -453,6 +467,10 @@ jobs:
       - name: The boot host
         run: make build/bootstrap/boot.host && cat build/bootstrap/boot.host
 
+      # the frozen layer's stats taken again (the job rune)
+      - name: The frozen layer's stats
+        run: make basis-cache-stats
+
       - name: Pinned headless SDL3
         run: make ffi-sdl FFI_DEPS_OPTIONS=--headless JOBS=2
 
@@ -502,6 +520,10 @@ jobs:
       - name: The boot host
         run: make build/bootstrap/boot.host && cat build/bootstrap/boot.host
 
+      # the frozen layer's stats taken again (the job rune)
+      - name: The frozen layer's stats
+        run: make basis-cache-stats
+
       - name: Test history (restore)
         uses: actions/cache/restore@v4
         with:
@@ -537,13 +559,15 @@ jobs:
 
   # The coverage guard (docs/testing.md, The coverage guard; the
   # testing-time roadmap's M11): the level milestone against the level
-  # campaign, held to tests/guard/baseline.tsv, on the build's tree and the
-  # gcov builds of the VMs (make guard-vms), made here. Each night the
-  # runtime's and the compiler's coverage and the catalogue counted (make
-  # guard); on Sundays, after a day in which the compiler's sources changed,
-  # and when started by hand, the mutants and the catalogue's replays (make
-  # guard-weekly). Each fails where a figure of the level milestone is below
-  # the baseline; report lists its result apart.
+  # campaign's tests of the tag check, held to tests/guard/baseline.tsv, on
+  # the build's tree and the gcov builds of the VMs (make guard-vms), made
+  # here. Each night the runtime's and the compiler's coverage and the
+  # catalogue counted (make guard); on Sundays, after a day in which the
+  # compiler's sources changed, and when started by hand, the mutants and
+  # the catalogue's replays (make guard-weekly), and on Sundays and by hand
+  # the coverage of the campaign's other tests, reported apart. Each fails
+  # where a figure of the level milestone is below the baseline; report
+  # lists its result apart.
   guard:
     needs: build
     runs-on: ubuntu-24.04
@@ -577,28 +601,41 @@ jobs:
       - name: The boot host
         run: make build/bootstrap/boot.host && cat build/bootstrap/boot.host
 
+      # the frozen layer's stats taken again (the job rune)
+      - name: The frozen layer's stats
+        run: make basis-cache-stats
+
       - name: make guard-vms
         run: make guard-vms
 
       - name: make guard
-        run: env --default-signal=PIPE make guard GUARD_FLAGS=-j4
+        run: env --default-signal=PIPE make guard GUARD_FLAGS="-j 4"
 
       # the weekly part: on Sundays, where a commit of the last day changed
-      # a source of the compiler (rune.plan's files), or by hand
+      # a source of the compiler (rune.plan's files), or by hand; the
+      # coverage of the campaign's tests not of the tag check, a figure
+      # reported and not judged, on Sundays and by hand alone
       - name: The weekly part today?
         id: weekly
         if: ${{ !cancelled() }}
         run: |
+          # the plan's files, a word each
+          # shellcheck disable=SC2046
           changed=$(git log --since='26 hours ago' --format=%h -- $(sh scripts/plan-files.sh rune.plan) | head -1)
-          if [ "$(date -u +%u)" = 7 ] || [ -n "$changed" ] || [ "${{ github.event_name }}" = workflow_dispatch ]; then
+          sunday=no
+          if [ "$(date -u +%u)" = 7 ] || [ "${{ github.event_name }}" = workflow_dispatch ]; then
+            sunday=yes
+          fi
+          if [ "$sunday" = yes ] || [ -n "$changed" ]; then
             echo "run=yes" >> "$GITHUB_OUTPUT"
           else
             echo "run=no" >> "$GITHUB_OUTPUT"
           fi
+          echo "coverage=$sunday" >> "$GITHUB_OUTPUT"
 
       - name: make guard-weekly
         if: ${{ !cancelled() && steps.weekly.outputs.run == 'yes' }}
-        run: env --default-signal=PIPE make guard-weekly GUARD_FLAGS=-j4
+        run: env --default-signal=PIPE make guard-weekly GUARD_FLAGS="-j 4" GUARD_COVERAGE_NIGHTLY="${{ steps.weekly.outputs.coverage }}"
 
       - name: Keep the figures
         if: always()

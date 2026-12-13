@@ -33,7 +33,9 @@ struct
          ["test-ffi-generator-windows","windows","nightly"]) ["32","64"])),
        HostSuites.suite "mlkit"(generatorJob "mlkit-no-ri" "host mlkit-no-ri" ["test-ffi-generator-hosts","library","nightly"]),
        Test.requires["cc","ffi-runtime"](generatorJob "safe" "safe" (executionCheck @ ["test-ffi-generator"])),
-       Test.requires["cc","ffi-runtime"](generatorJob "safe-asan" "safe-asan" ["test-ffi-generator-asan","vm","nightly"]),
+       (* the sanitizer's VMs, which no other need of these makes *)
+       (Test.requires["cc","ffi-runtime"] o Test.needs["bin/runevm-stack-asan","bin/runevm-asan"])
+         (generatorJob "safe-asan" "safe-asan" ["test-ffi-generator-asan","vm","nightly"]),
        Test.describe "hosts" (List.map(fn name=>HostSuites.suite name
          (generatorJob name ("host " ^ name)["test-ffi-generator-hosts","library","nightly"]))Hosts.names)]]
 end

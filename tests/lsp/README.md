@@ -102,7 +102,7 @@ passed the job's 3,600 s of wall under make check's load in most runs of Novembe
 2026; each alone takes 700 to 900 s of CPU, the walk at a peak of 3.2 GB, the
 others under 2 GB.
 
-`make check` runs the walk in eight parts at once, `lsp-oracle/walk/FROM`
+The level campaign runs the walk in eight parts at once, `lsp-oracle/walk/FROM`
 (`tests/runner/main.sml`): `--from NAME` compares the checks from the scenario
 `NAME` on, `--until NAME` stops before it, and the checks before `--from` are the
 kept context's alone, with no fresh context, so that each check compared has the
@@ -166,14 +166,16 @@ check, a check after an edit elaborates a unit but the edited one and those whos
 usages broke, or the first check is slower.
 
 ```
-make test-lsp-scale          # make check: reads, memo, heap, clients, bytes a line
+make test-lsp-scale          # the tag check: reads, memo, heap, clients, bytes a line
 make test-lsp-scale-times    # tag measure, alone: 200 ms, 250 ms, 50 ms, a cold start
 make test-lsp-scale-oracle   # nightly: kept against fresh on every unit, 100k lines
 ```
 
 The trees are `build/lsp/scale/plan` (`--lines 10000000 --files 100000 --builds
 1000 --domains 32 --no-text`) and `build/lsp/scale/f100k` (`--lines 100000
---files 1000 --builds 10`), its store made at each run by a compile at `-O0`. The
+--files 1000 --builds 10`), its store made at each run by a compile at `-O0`;
+the one store is all three targets', so `bin/rune-test` keeps `test-lsp-scale`
+and `test-lsp-scale-oracle` apart in the pool `lsp-scale` (the times run alone). The
 edits are `oracle/scale.tsv`'s, on `f100k`'s seed; another seed or a change to
 the generator needs their texts checked.
 
