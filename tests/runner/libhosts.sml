@@ -329,9 +329,15 @@ struct
          List.map (fn host => HostSuites.suite host
            (Test.describe host
              (List.map (fn t : test =>
-                let val j = jobIn (if host = "mlkit" then ["matrix"] else [])
-                              (#label t, ["lib-host-one", host, #label t], ["lib-hosts/@reference"], memoryOf (#label t))
+                let val j = job (#label t, ["lib-host-one", host, #label t], ["lib-hosts/@reference"], memoryOf (#label t))
                 in case hangs host (#label t) of SOME why => Test.pending why j | NONE => j end) tests
+              (* MLKit's builds run side by side, as the other hosts' do:
+                 each compiles copies of its sources in a directory of its
+                 own (Hosts.build), and MLKit's library in its default mode
+                 only reads the cache its release ships. -no_ri's mode, GC,
+                 the release lacks: its first build writes that cache into
+                 MLKit's library, so -no_ri's builds take turns, the FFI
+                 model's among them (the pool matrix) *)
               @ (if host = "mlkit" then [jobIn ["matrix"] ("ffi.model.generate-no-ri", ["lib-host-generate-no-ri"], ["lib-hosts/@reference"], 2048)] else [])
               @ [job ("@stale", ["lib-host-stale", host], List.map (fn t : test => "lib-hosts/" ^ host ^ "/" ^ #label t) tests, 10)])))
            Hosts.names)))))

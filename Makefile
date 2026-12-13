@@ -30,9 +30,9 @@
 #                   campaign and measure): the hosts' suites (tagged host:NAME), each
 #                   host's build compiling and running the tests, the
 #                   outside oracles, and cross/*, which verifies that all
-#                   seven builds emit byte-identical bytecode, and
-#                   matrix/report; HOSTS=mlton runs one suite; never part
-#                   of make check
+#                   seven builds emit byte-identical bytecode; each host's
+#                   matrix with its report (matrix/report/HOST);
+#                   HOSTS=mlton runs one suite; never part of make check
 #   make check-positions  verify every instruction names a line that exists
 #   make check-docs verify docs/language.md, tests and .def files are in sync
 #   make test-basis run the Basis Library suite (tests/basis) with bin/rune
@@ -2312,11 +2312,12 @@ hosts: | $(if $(filter-out rune,$(HOSTS)),build/.doctor-matrix)
 # The hosts' tests (docs/testing.md, Hosts), run each night and at a
 # campaign's close, never by make check. By default (or HOSTS=all) every
 # one: the level nightly less the campaign and measure, the hosts' suites
-# (the tests tagged host:NAME) and matrix/report, which waits for the
-# matrix of every configuration, as the nightly's job hosts runs them.
-# HOSTS names suites (`make check-hosts HOSTS=mlton`), whose tests run with
-# what they wait for. The runner makes what the tests need, a host's builds
-# among it. Strict: a missing host is an ERROR here, not a SKIP.
+# (the tests tagged host:NAME), as the nightly's jobs hosts, cross and
+# oracles run them between them. HOSTS names suites (`make check-hosts
+# HOSTS=mlton`), whose tests run with what they wait for: a host's matrix
+# report too (matrix/report/HOST), which waits for its configurations and
+# Rune's alone. The runner makes what the tests need, a host's builds among
+# it. Strict: a missing host is an ERROR here, not a SKIP.
 .PHONY: check-hosts
 check-hosts: all bin/rune-test | build/.doctor-check
 	$(RUNE_TEST) --level nightly --strict $(if $(filter-out all,$(HOSTS)),$(foreach h,$(HOSTS),tag:host:$(h)),'!tag:campaign & !tag:measure')

@@ -8,10 +8,13 @@
 # - rune: Rune's own tests, the level campaign (the level nightly less the
 #   hosts' tests), in a job for each group of components: rhc in two
 #   shards, the compiler, the language and runtime, the tools, the rest;
-# - hosts: the hosts' tests (the level nightly less the campaign), in two
-#   shards, each test run once more when it fails (docs/testing.md, Flaky
-#   tests), until the testing-time roadmap's M6 gives each host a job; its
-#   failure fails none of the jobs rune;
+# - hosts, cross, oracles: the hosts' tests (the level nightly less the
+#   campaign and measure), a job for each SML host (its suite host:NAME),
+#   one for cross/* (host:cross, which needs all six) and one for the
+#   outside oracles (the other Prologs and Schemes, the Python, image, font
+#   and SVG libraries), each test run once more when it fails
+#   (docs/testing.md, Flaky tests); their failure fails none of the jobs
+#   rune;
 # - compiler-mutants: the mutants of the compiler and of the cache, in
 #   four shards;
 # - sdl: headless SDL and the shared Win32 behaviour;
@@ -19,8 +22,8 @@
 # - guard: the coverage guard, the level milestone held to its baseline,
 #   its mutants and replays on Sundays and after the compiler changed;
 # - report: the summaries of the jobs, which fails when one of Rune's
-#   failed (rune, compiler-mutants, sdl), and lists the hosts', measure's
-#   and guard's results apart.
+#   failed (rune, compiler-mutants, sdl), and lists the hosts' (hosts,
+#   cross, oracles), measure's and guard's results apart.
 #
 # A test whose capability the machine lacks (Windows, here) is skipped with
 # its reason. The tests run at -j 2, set here so that runs compare (the
@@ -250,16 +253,17 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # The hosts' tests, until the testing-time roadmap's M6 gives each host a
-  # job of its own: the level nightly less the campaign (the SML hosts', and
-  # the host suites' that compare with other Prologs, Schemes and Python
-  # oracles, whose packages only this job installs), in two shards (the
-  # tests that matrix/report waits for are one unit, and so the shards are
-  # not even). Each is tagged flaky, and runs once more when it fails; a
-  # known failure goes into tests/runner/quarantine.txt with its end date
-  # (docs/testing.md, Flaky tests). It makes what its tests need that the
-  # build did not: the hosts' own builds, which make check-tools leaves out
-  # since the testing-time roadmap's M6.
+  # The hosts' tests (the level nightly less the campaign and measure:
+  # docs/testing.md, Hosts), a job for each SML host, its suite host:NAME
+  # with what that waits for: the host's build of the compiler compiling
+  # and running the tests, its matrix of the Basis with its report
+  # (tests/out/matrix/report-NAME.md, of its configurations alone), its
+  # library and FFI runs. Each is tagged flaky, and runs once more when it
+  # fails; a known failure goes into tests/runner/quarantine.txt with its
+  # end date (docs/testing.md, Flaky tests). Strict: a host that did not
+  # install is an error, not a skip. The job makes what its tests need that
+  # the build did not: the host's own builds, which make check-tools leaves
+  # out since the testing-time roadmap's M6. MLKit's, the longest, first.
   # Its failure fails none of the jobs rune: report lists it apart.
   hosts:
     needs: build
@@ -268,7 +272,137 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        host: [mlkit, mlton, smlnj-dev, smlnj32, smlnj-legacy, polyml]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The sources' times
+        run: find . -path ./.git -prune -o -exec touch -h -d @946684800 {} +
+
+      # What the hosts' builds and runs take (the compiler-mutants' set):
+      # gcc-multilib for SML/NJ's 32-bit build, cmake and g++ for SML/NJ
+      # 2026.2's LLVM where it is built here (no cache).
+      - name: Packages
+        run: |
+          sudo apt-get update -q
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
+            libgmp-dev libffi-dev pkg-config gcc-multilib cmake g++ python3 zstd
+
+      # The host and the Rune release, a cache of their own: fetch-hosts.sh's
+      # <prefix>/<host>-<version> and the link <prefix>/<host> it reads back
+      # (and SML/NJ 110.99.9's other link, smlnj), and the release in its
+      # versioned directory, <prefix>/rune-X.Y, which every make here runs
+      # (bin/rune-build, stage 0's choice: scripts/boot-host.sh), not the
+      # link <prefix>/rune. Where there is no entry yet (a first run, or one
+      # GitHub evicted), the cache of every host that the job cross keeps,
+      # so that no job builds SML/NJ 2026.2's LLVM again when one has; this
+      # job's entry is then saved with its host and the release alone.
+      - name: The host and the release (cache)
+        id: host-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.local/rune-hosts/${{ matrix.host }}
+            ~/.local/rune-hosts/${{ matrix.host }}-[0-9]*
+            ~/.local/rune-hosts/rune-[0-9]*
+            ${{ matrix.host == 'smlnj-legacy' && '~/.local/rune-hosts/smlnj' || '' }}
+          key: rune-hosts-${{ runner.os }}-${{ runner.arch }}-${{ matrix.host }}-${{ hashFiles('scripts/fetch-hosts.sh') }}
+
+      - name: Every host (cache, where the host has none)
+        if: steps.host-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.local/rune-hosts
+          key: rune-hosts-all-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/fetch-hosts.sh') }}
+
+      # fetch-hosts.sh puts SIGPIPE back at its default before SML/NJ links
+      # its heap. The heap records the disposition and restores it on
+      # startup, which would undo the flag on the run of the tests.
+      - name: make hosts HOSTS="rune ${{ matrix.host }}"
+        run: make hosts HOSTS="rune ${{ matrix.host }}"
+
+      - name: The build (download)
+        uses: actions/download-artifact@v4
+        with:
+          name: nightly-build
+          path: ${{ runner.temp }}
+
+      - name: The build (unpack)
+        run: |
+          zstd -d -q -c "$RUNNER_TEMP/build.tar.zst" | tar -x -f -
+          rm -f "$RUNNER_TEMP/build.tar.zst"
+
+      # Stage 0's compiler, the release that make hosts installed, chosen
+      # once before the tests' makes; and the frozen layer's stats (the
+      # jobs rune).
+      - name: The boot host
+        run: make build/bootstrap/boot.host && cat build/bootstrap/boot.host
+
+      - name: The frozen layer's stats
+        run: make basis-cache-stats
+
+      # MLton's builds one at a time, before the run's make, which makes
+      # what the tests need two at a time: each can take about 10 GB
+      # (docs/testing.md, Hosts), and the runner has 16. One that fails
+      # here the run's make meets again, and fails the tests that need it.
+      - name: MLton's builds, one at a time
+        if: matrix.host == 'mlton'
+        env:
+          NATIVE_HOST: "yes"
+          MAKE: make
+        run: |
+          bin/rune-test run --dry-run --level nightly 'tag:host:mlton' > "$RUNNER_TEMP/dry-run"
+          sed -n 's/^make \(bin\/[a-z]*-mlton\)  (missing or out of date)$/\1/p' "$RUNNER_TEMP/dry-run" > "$RUNNER_TEMP/mlton"
+          cat "$RUNNER_TEMP/mlton"
+          if [ -s "$RUNNER_TEMP/mlton" ]; then xargs make -j1 -k < "$RUNNER_TEMP/mlton" || echo "MLton's builds: one failed, which the run makes again"; fi
+
+      - name: Test history (restore)
+        uses: actions/cache/restore@v4
+        with:
+          path: build/test-history.tsv
+          key: test-history-${{ github.workflow }}-${{ github.job }}-${{ matrix.host }}-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            test-history-${{ github.workflow }}-${{ github.job }}-${{ matrix.host }}-${{ github.head_ref || github.ref_name }}-
+            test-history-${{ github.workflow }}-${{ github.job }}-${{ matrix.host }}-
+
+      - name: bin/rune-test run --level nightly tag:host:${{ matrix.host }}
+        run: |
+          env --default-signal=PIPE NATIVE_HOST=yes MAKE=make \
+            bin/rune-test run -j 2 --strict --level nightly 'tag:host:${{ matrix.host }}'
+
+      - name: Test history (save)
+        if: ${{ !cancelled() && hashFiles('build/test-history.tsv') != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: build/test-history.tsv
+          key: test-history-${{ github.workflow }}-${{ github.job }}-${{ matrix.host }}-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Keep the runner's results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-hosts-${{ matrix.host }}
+          path: |
+            tests/out/r/*/summary.md
+            tests/out/r/*/junit.xml
+            tests/out/r/*/events.jsonl
+            tests/out/r/*/failed
+            tests/out/matrix/report*.md
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # cross/*, the seven builds of the compiler, runedoc and runeopt making
+  # the same bytes (host:cross): beside the jobs hosts, not after them as
+  # the testing-time roadmap's D6 has it, since it installs every host
+  # from a cache of its own and makes their builds itself, and nothing
+  # passes between the jobs; after them would add its wall to MLKit's.
+  # Up to 3 h, as theirs: a run with no cache builds every host first
+  # (SML/NJ 2026.2's LLVM the longest). Flaky and strict as theirs; its
+  # failure fails none of the jobs rune.
+  cross:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
 
@@ -278,38 +412,17 @@ jobs:
       - name: Packages
         run: |
           sudo apt-get update -q
-          v=$(gcc -dumpversion | cut -d. -f1)
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
-            libgmp-dev libffi-dev pkg-config gcc-multilib cmake g++ python3 gdb lldb dwarfdump valgrind \
-            python3-jupyter-client python3-zmq zstd \
-            swi-prolog-nox gprolog guile-3.0 racket chezscheme chibi-scheme \
-            python3-pil python3-numpy python3-scipy python3-matplotlib liblcms2-2 imagemagick libgs-common \
-            qemu-user clang \
-            libc6-dev-ppc64-cross binutils-powerpc64-linux-gnu \
-            "libgcc-${v:-13}-dev-ppc64-cross" \
-            libc6-dev-arm64-cross binutils-aarch64-linux-gnu \
-            "libgcc-${v:-13}-dev-arm64-cross"
-          python3 -c 'import jupyter_client, zmq'
-          # the other Prologs and Schemes of the host suites pl/iso, pl/ext and
-          # scm/*/differential* (host:swipl, host:guile, ...; docs/testing.md),
-          # and ImageMagick of lib/jpeg/diff_oracles (host:imagemagick)
-          for p in swipl gprolog guile plt-r5rs plt-r6rs chezscheme chibi-scheme convert identify; do command -v "$p"; done
-          # and the Python oracles of lib/image, lib/jpeg and lib/plot (host:pillow, host:lcms2, host:matplotlib)
-          python3 -c 'import PIL, numpy, scipy.stats, matplotlib, ctypes; ctypes.CDLL("liblcms2.so.2")'
-          sudo sh -c 'cat /usr/lib/binfmt.d/qemu-ppc64.conf > /proc/sys/fs/binfmt_misc/register' || true
-          sudo sh -c 'cat /usr/lib/binfmt.d/qemu-aarch64.conf > /proc/sys/fs/binfmt_misc/register' || true
+            libgmp-dev libffi-dev pkg-config gcc-multilib cmake g++ python3 zstd
 
-      # All the hosts, for their suites (host:NAME, tagged nightly): a cache
-      # of its own, as the other jobs' hold the Rune release alone.
-      - name: Host SML systems (cache)
+      # Every host, the cache that the job hosts had before each host had a
+      # job, which the jobs hosts start from where theirs is missing.
+      - name: Every host (cache)
         uses: actions/cache@v4
         with:
           path: ~/.local/rune-hosts
           key: rune-hosts-all-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/fetch-hosts.sh') }}
 
-      # fetch-hosts.sh puts SIGPIPE back at its default before SML/NJ links
-      # its heap. The heap records the disposition and restores it on
-      # startup, which would undo the flag on the run of the tests.
       - name: make hosts HOSTS=all
         run: make hosts HOSTS=all
 
@@ -324,38 +437,149 @@ jobs:
           zstd -d -q -c "$RUNNER_TEMP/build.tar.zst" | tar -x -f -
           rm -f "$RUNNER_TEMP/build.tar.zst"
 
+      - name: The boot host
+        run: make build/bootstrap/boot.host && cat build/bootstrap/boot.host
+
+      - name: The frozen layer's stats
+        run: make basis-cache-stats
+
+      # MLton's builds one at a time, as in the job hosts of MLton.
+      - name: MLton's builds, one at a time
+        env:
+          NATIVE_HOST: "yes"
+          MAKE: make
+        run: |
+          bin/rune-test run --dry-run --level nightly 'tag:host:cross' > "$RUNNER_TEMP/dry-run"
+          sed -n 's/^make \(bin\/[a-z]*-mlton\)  (missing or out of date)$/\1/p' "$RUNNER_TEMP/dry-run" > "$RUNNER_TEMP/mlton"
+          cat "$RUNNER_TEMP/mlton"
+          if [ -s "$RUNNER_TEMP/mlton" ]; then xargs make -j1 -k < "$RUNNER_TEMP/mlton" || echo "MLton's builds: one failed, which the run makes again"; fi
+
       - name: Test history (restore)
         uses: actions/cache/restore@v4
         with:
           path: build/test-history.tsv
-          key: test-history-${{ github.workflow }}-${{ github.job }}-${{ matrix.shard }}-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: test-history-${{ github.workflow }}-${{ github.job }}-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            test-history-${{ github.workflow }}-${{ github.job }}-${{ matrix.shard }}-${{ github.head_ref || github.ref_name }}-
-            test-history-${{ github.workflow }}-${{ github.job }}-${{ matrix.shard }}-
+            test-history-${{ github.workflow }}-${{ github.job }}-${{ github.head_ref || github.ref_name }}-
+            test-history-${{ github.workflow }}-${{ github.job }}-
 
-      - name: bin/rune-test run --level nightly '!tag:campaign' --shard ${{ matrix.shard }}/2
+      - name: bin/rune-test run --level nightly tag:host:cross
         run: |
           env --default-signal=PIPE NATIVE_HOST=yes MAKE=make \
-            bin/rune-test run -j 2 --level nightly '!tag:campaign' --shard ${{ matrix.shard }}/2
+            bin/rune-test run -j 2 --strict --level nightly 'tag:host:cross'
 
       - name: Test history (save)
         if: ${{ !cancelled() && hashFiles('build/test-history.tsv') != '' }}
         uses: actions/cache/save@v4
         with:
           path: build/test-history.tsv
-          key: test-history-${{ github.workflow }}-${{ github.job }}-${{ matrix.shard }}-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: test-history-${{ github.workflow }}-${{ github.job }}-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Keep the runner's results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: nightly-hosts-${{ matrix.shard }}
+          name: nightly-hosts-cross
           path: |
             tests/out/r/*/summary.md
             tests/out/r/*/junit.xml
             tests/out/r/*/events.jsonl
             tests/out/r/*/failed
-            tests/out/matrix/report*.md
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The outside oracles' suites, every host's test that is of no SML host's
+  # suite nor cross's: rprolog's and rscheme's comparisons with the other
+  # Prologs and Schemes, and the oracles of lib/image, lib/jpeg, lib/plot,
+  # lib/opentype and lib/svg (host:swipl, host:guile, host:pillow,
+  # host:fonttools, host:batik, ...; docs/testing.md, Hosts). Their packages
+  # only this job installs. Its tests need only what the build made
+  # (--no-build). Flaky and strict as the jobs hosts'; its failure fails
+  # none of the jobs rune.
+  oracles:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The sources' times
+        run: find . -path ./.git -prune -o -exec touch -h -d @946684800 {} +
+
+      - name: Packages
+        run: |
+          sudo apt-get update -q
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
+            libgmp-dev libffi-dev pkg-config gcc-multilib cmake g++ python3 zstd \
+            swi-prolog-nox gprolog guile-3.0 racket chezscheme chibi-scheme \
+            python3-pil python3-numpy python3-scipy python3-matplotlib liblcms2-2 imagemagick libgs-common \
+            python3-fonttools libfreetype6 libharfbuzz0b fonts-dejavu fonts-liberation fonts-urw-base35 \
+            libbatik-java default-jdk librsvg2-2 libcairo2 libxml2-utils
+          # the other Prologs and Schemes of the host suites pl/iso, pl/ext and
+          # scm/*/differential* (host:swipl, host:guile, ...), ImageMagick of
+          # lib/jpeg/diff_oracles (host:imagemagick), Batik and xmllint of
+          # lib/svg/diff_oracles
+          for p in swipl gprolog guile plt-r5rs plt-r6rs chezscheme chibi-scheme convert identify java javac xmllint; do command -v "$p"; done
+          # the Python oracles of lib/image, lib/jpeg, lib/plot and lib/opentype
+          # (host:pillow, host:lcms2, host:matplotlib, host:fonttools) and
+          # librsvg with Cairo (host:librsvg)
+          python3 -c 'import PIL, numpy, scipy.stats, matplotlib, fontTools.ttLib, ctypes; [ctypes.CDLL(l) for l in ("liblcms2.so.2", "libfreetype.so.6", "librsvg-2.so.2", "libcairo.so.2")]'
+
+      - name: The build (download)
+        uses: actions/download-artifact@v4
+        with:
+          name: nightly-build
+          path: ${{ runner.temp }}
+
+      - name: The build (unpack)
+        run: |
+          zstd -d -q -c "$RUNNER_TEMP/build.tar.zst" | tar -x -f -
+          rm -f "$RUNNER_TEMP/build.tar.zst"
+
+      # The Rune release, which the runner's make (its question, here) runs
+      # (bin/rune-build, stage 0's choice), fetched once; and the frozen
+      # layer's stats (the jobs rune).
+      - name: The boot host
+        run: make build/bootstrap/boot.host && cat build/bootstrap/boot.host
+
+      - name: The frozen layer's stats
+        run: make basis-cache-stats
+
+      - name: Test history (restore)
+        uses: actions/cache/restore@v4
+        with:
+          path: build/test-history.tsv
+          key: test-history-${{ github.workflow }}-${{ github.job }}-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            test-history-${{ github.workflow }}-${{ github.job }}-${{ github.head_ref || github.ref_name }}-
+            test-history-${{ github.workflow }}-${{ github.job }}-
+
+      # The hosts' tests less those of the SML hosts and cross: an oracle
+      # added to a host suite lands here.
+      - name: bin/rune-test run --level nightly (the oracles)
+        run: |
+          env --default-signal=PIPE NATIVE_HOST=yes MAKE=make \
+            bin/rune-test run -j 2 --no-build --strict --level nightly \
+            '!tag:campaign & !tag:measure & !tag:host:mlton & !tag:host:polyml & !tag:host:smlnj-legacy
+            & !tag:host:smlnj-dev & !tag:host:smlnj32 & !tag:host:mlkit & !tag:host:cross'
+
+      - name: Test history (save)
+        if: ${{ !cancelled() && hashFiles('build/test-history.tsv') != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: build/test-history.tsv
+          key: test-history-${{ github.workflow }}-${{ github.job }}-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Keep the runner's results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-hosts-oracles
+          path: |
+            tests/out/r/*/summary.md
+            tests/out/r/*/junit.xml
+            tests/out/r/*/events.jsonl
+            tests/out/r/*/failed
           if-no-files-found: ignore
           retention-days: 14
 
@@ -650,11 +874,12 @@ jobs:
           retention-days: 14
 
   # The night's summaries on one page: a table for Rune's jobs, which fails
-  # when one of them did (or the build), and one for the hosts' and
-  # measure's, which does not (a cancelled run is no pass).
+  # when one of them did (or the build), and one for the hosts' (hosts,
+  # cross, oracles) and measure's, which does not (a cancelled run is no
+  # pass).
   report:
     if: always()
-    needs: [build, rune, hosts, compiler-mutants, sdl, measure, guard]
+    needs: [build, rune, hosts, cross, oracles, compiler-mutants, sdl, measure, guard]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -699,13 +924,15 @@ jobs:
             echo
             echo "guard: ${{ needs.guard.result }} (apart; its figures are the artefact guard)"
             echo
-            table "The hosts' tests (apart: they fail none of Rune's)" nightly-hosts-1 nightly-hosts-2
+            table "The hosts' tests (apart: they fail none of Rune's)" nightly-hosts-mlkit nightly-hosts-mlton \
+              nightly-hosts-smlnj-dev nightly-hosts-smlnj32 nightly-hosts-smlnj-legacy nightly-hosts-polyml \
+              nightly-hosts-cross nightly-hosts-oracles
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Rune's jobs passed
         run: |
           echo "build ${{ needs.build.result }}, rune ${{ needs.rune.result }}, compiler-mutants ${{ needs.compiler-mutants.result }}, sdl ${{ needs.sdl.result }}"
-          echo "apart: hosts ${{ needs.hosts.result }}, measure ${{ needs.measure.result }}, guard ${{ needs.guard.result }}"
+          echo "apart: hosts ${{ needs.hosts.result }}, cross ${{ needs.cross.result }}, oracles ${{ needs.oracles.result }}, measure ${{ needs.measure.result }}, guard ${{ needs.guard.result }}"
           test "${{ needs.build.result }}" = success
           test "${{ needs.rune.result }}" = success
           test "${{ needs.compiler-mutants.result }}" = success

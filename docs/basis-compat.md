@@ -37,7 +37,10 @@ make perf                              # wall-clock times of tests/perf, one at 
 ```
 
 The report is `tests/out/matrix/report.md`; the logs of one test in one
-configuration are in `tests/out/matrix/<configuration>/<test>.dir/`.
+configuration are in `tests/out/matrix/<configuration>/<test>.dir/`. The
+nightly and `make check-hosts` write a report for each host instead,
+`tests/out/matrix/report-HOST.md`, of its two configurations
+([testing.md](testing.md), *Hosts*).
 
 * `rune`: the suite on Rune.
 * `native:HOST`: the suite on the host's own library. This checks the tests.
