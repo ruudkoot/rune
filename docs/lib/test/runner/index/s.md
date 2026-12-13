@@ -10,6 +10,7 @@
 - `skipped` (val): [EXPECTATIONS](../sig/EXPECTATIONS.md#val-skipped)
 - `slow` (val): [COSTS](../sig/COSTS.md#val-slow)
 - `Small` (con): [LEVELS](../sig/LEVELS.md#con-small)
+- `split` (val): [SHARDS](../sig/SHARDS.md#val-split)
 - `stale` (val): [EXPECTATIONS](../sig/EXPECTATIONS.md#val-stale)
 - `start` (val): [REPORT](../sig/REPORT.md#val-start), [SCHEDULER](../sig/SCHEDULER.md#val-start)
 - `state` (type): [SCHEDULER](../sig/SCHEDULER.md#type-state)

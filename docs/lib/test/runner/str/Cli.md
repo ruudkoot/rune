@@ -17,7 +17,7 @@ structure Cli :> CLI
 ```
 
 The command line: list, run, explain, stats, slow, components, levels,
-doctor.
+shards, doctor.
 
 ## Members
 

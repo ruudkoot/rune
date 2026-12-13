@@ -8,7 +8,7 @@
 - `Check` (con): [LEVELS](../sig/LEVELS.md#con-check)
 - `check` (val): [COMPONENTS](../sig/COMPONENTS.md#val-check)
 - `command` (type): [RUN](../sig/RUN.md#type-command), [SUPERVISOR](../sig/SUPERVISOR.md#type-command)
-- `cost` (val): [HISTORY](../sig/HISTORY.md#val-cost)
+- `cost` (val): [HISTORY](../sig/HISTORY.md#val-cost), [LEVELS](../sig/LEVELS.md#val-cost)
 - `criticalPath` (val): [COSTS](../sig/COSTS.md#val-criticalpath)
 
 ---

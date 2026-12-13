@@ -226,8 +226,8 @@ The level milestone is, of the campaign's tests that are of `check` too:
   order first, as many as the budget leaves, and in what still remains a
   window of the others that moves with a seed, so that each comes round.
   The seed is the number of commits `HEAD` has (`--seed N` to choose it),
-  so that each commit takes the next window; a run's level, filter and
-  seed are the first line of its events, `{"run":{...}}`;
+  so that each commit takes the next window; a run's level, filter, seed
+  and shard are the first line of its events, `{"run":{...}}`;
 
 and every test that one of these waits for (`after`: the setup of a
 suite, the compiler a comparison needs), whose CPU the budget pays too.
@@ -238,9 +238,10 @@ of `lib` and `scale` had joined it. Under 4 s it is 7,998 s, and the
 budget leaves, after the tests named, E3's 14 programs and a window of 34
 of the 411 others (11,199 s in all). Its file,
 `tests/runner/levels.tsv`, holds the budget and threshold, the small tests
-that take the threshold or more (`slow`), the tests named (`fault`, `catch`,
-`pair`, with why), the programs (`order`, `rotate`), and the CPU of record
-of each suite, from which the runner predicts what a level costs
+that take the threshold or more (`slow`), every other test of 10 s or more
+(`cpu`), the tests named (`fault`, `catch`, `pair`, with why), the
+programs (`order`, `rotate`), and the CPU of record of each suite's other
+tests, from which the runner predicts what a level, or a shard, costs
 (`lib/test/runner/levels_sig.sml`). `bin/rune-test levels` prints each
 level's tests and predicted CPU, the milestone's parts and window, and a
 line `FAIL` for a test of the milestone not in the campaign, of the
@@ -250,6 +251,18 @@ level no longer has, and the milestone over its budget;
 [RUN...]` makes the file anew from the events of runs, a full run of the
 level campaign best: their CPU, the slow tests by the threshold, and the
 programs new since; it keeps the tests and programs named.
+
+`bin/rune-test run --shard I/N` runs the I-th of N shards of what it
+selects (`lib/test/runner/shards_sig.sml`), which is how CI runs a level
+in N jobs at once (*CI*): a test goes with the tests it waits for, and
+with every test joined to it so, into one shard; the shards are balanced
+by the CPU `tests/runner/levels.tsv` predicts, which is the same in every
+job, as a job's history is not; and the canaries are in all.
+`bin/rune-test shards [FILTER] [--count N]` prints the shards of a
+selection, 8 by default, each one's tests and predicted CPU, and a line
+`FAIL` for a test not in exactly one and for a shard more than 10 % over
+the mean; `runner/shards` (tag `check`) holds the level campaign's 8 to
+that.
 
 ### Tiers, profiles and what changed
 
@@ -558,6 +571,18 @@ runner gives three ways to find one and two to live with it:
   YYYY-MM-DD: why`): its failure is `QUARANTINED`, reported and no failure,
   until the date, and fails again after it, so that a quarantine is never
   forgotten.
+
+The hosts' tests (*Levels*: a host's test) are `flaky`, all of them, as
+the runner tags them (`Levels.tag`), and nothing else is: the nine faults
+of a host in the testing-time roadmap's catalogue were all SML/NJ's,
+which fails now and then on a commit it passed (its D7), so a host's test
+runs once more when it fails; Rune's own tests never do, since a flake of
+theirs is load or a fault to find. A host's failure that is known and not
+yet mended goes into `tests/runner/quarantine.txt`, always with its end
+date and who looks; no line `HOST-FLAKY` is added to a file of
+expectations after a night fails, as one was before. In CI the hosts'
+tests run in jobs of their own, whose failure fails none of Rune's
+(*CI*).
 
 ## Expectations
 

@@ -9,6 +9,7 @@ REPORT	signature			required	declared	lib/test/runner/report_sig.sml
 REQUIREMENTS	signature			required	declared	lib/test/runner/requirements_sig.sml
 RUN	signature			required	declared	lib/test/runner/run_sig.sml
 SCHEDULER	signature			required	declared	lib/test/runner/scheduler_sig.sml
+SHARDS	signature			required	declared	lib/test/runner/shards_sig.sml
 SUPERVISOR	signature			required	declared	lib/test/runner/supervisor_sig.sml
 Cli	structure	CLI		required	ascribed	lib/test/runner/cli.sml
 Components	structure	COMPONENTS		required	ascribed	lib/test/runner/components.sml
@@ -20,4 +21,5 @@ Report	structure	REPORT		required	ascribed	lib/test/runner/report.sml
 Requirements	structure	REQUIREMENTS		required	ascribed	lib/test/runner/requirements.sml
 Run	structure	RUN		required	ascribed	lib/test/runner/run.sml
 Scheduler	structure	SCHEDULER		required	ascribed	lib/test/runner/scheduler.sml
+Shards	structure	SHARDS		required	ascribed	lib/test/runner/shards.sml
 Supervisor	structure	SUPERVISOR		required	ascribed	lib/test/runner/supervisor.sml
