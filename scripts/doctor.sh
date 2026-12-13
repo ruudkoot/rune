@@ -77,7 +77,9 @@ SMLNJ_DEV=${SMLNJ_DEV:-$hosts/smlnj-dev/bin/sml}
 POLYC=${POLYC:-$hosts/polyml/bin/polyc}
 POLY=${POLY:-$(dirname "$POLYC")/poly}
 MLKIT=${MLKIT:-$hosts/mlkit/bin/mlkit}
-RUNE_RELEASE=${RUNE_RELEASE:-$hosts/rune/bin/rune}
+# the release of the pin, by its versioned directory (scripts/boot-host.sh)
+eval "$(grep -E '^RUNE_BOOT_VERSION=' scripts/fetch-hosts.sh)"
+RUNE_RELEASE=${RUNE_RELEASE:-$hosts/rune-$RUNE_BOOT_VERSION/bin/rune}
 MLKIT_LIB=${MLKIT_LIB:-$(dirname "$(dirname "$MLKIT")")/lib/mlkit}
 WINCC=${WINCC:-x86_64-w64-mingw32-gcc}
 WINCC32=${WINCC32:-i686-w64-mingw32-gcc}

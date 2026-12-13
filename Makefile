@@ -60,18 +60,20 @@
 #                   bytecode (docs/bytecode.md); part of make check
 #
 # bin/rune is the compiler Rune ships: itself, on the VM. Stage 0
-# (build/bootstrap/rune.rbc) is compiled by the first of the Rune release,
-# Poly/ML and MLton (scripts/boot-host.sh). The release compiles the current
-# sources against the Basis it ships; that image runs on the release's runevm
-# and emits this tree's bytecode. Poly/ML and MLton compile the same sources
-# against their own Basis. bin/rune-bootstrap runs stage 0 on bin/runevm and
-# is what compiles bin/rune.rbc. The host builds
+# (build/bootstrap/rune.rbc) is compiled by the first of the Rune release
+# (v0.3), Poly/ML and MLton (scripts/boot-host.sh). The release compiles the
+# current sources against the Basis it ships; that image runs on the
+# release's runevm and emits this tree's bytecode. Poly/ML and MLton compile
+# the same sources against their own Basis. bin/rune-bootstrap runs stage 0
+# on bin/runevm and is what compiles bin/rune.rbc. The host builds
 # bin/rune-mlton, bin/rune-smlnj-legacy, bin/rune-smlnj32, bin/rune-smlnj-dev,
 # bin/rune-polyml and bin/rune-mlkit exist for stage 0, when that host is
 # the one selected, and for the hosts' suites (make check-hosts), whose
 # cross/* checks that all seven agree. Every target that runs the compiler
 # uses $(RUNE), so `make test RUNE=bin/rune-mlton` is the fast loop.
-# `make BOOTHOST=smlnj-legacy` builds stage 0 with that host.
+# `make BOOTHOST=smlnj-legacy` builds stage 0 with that host;
+# `make BOOTHOST=previous` takes the previous bin/rune.rbc for stage 0 when
+# the instruction set has not changed since it was built.
 #
 # The SML systems are the releases scripts/fetch-hosts.sh installs under
 # $(HOSTS_DIR), never ones the machine has on its PATH: MLTON, MLBUILD, SMLNJ,
@@ -226,7 +228,7 @@ BUILDER_POLY_SRCS := $(BUILDER_LIB_SRCS) tools/builder/io.sig tools/builder/poly
 BUILDER_NATIVE_SRCS := $(BUILDER_LIB_SRCS) tools/builder/io.sig tools/builder/native-io.sml $(BUILDER_MODEL_SRCS) tools/builder/main.sml tools/builder/run.sml
 build/bootstrap/rune-build.rbc: $(BUILDER_RUNE_HOST_SRCS) | build/.doctor-rune
 	@mkdir -p build/bootstrap
-	$(HOSTS_DIR)/rune/bin/rune -o $@ $(BUILDER_RUNE_HOST_SRCS)
+	$(RUNE_RELEASE)/bin/rune -o $@ $(BUILDER_RUNE_HOST_SRCS)
 bin/rune-build.polyml.bin: $(BUILDER_POLY_SRCS) | build/.doctor-polyml
 	@mkdir -p bin build/bootstrap
 	{ for f in $(BUILDER_POLY_SRCS); do printf 'use "%s";\n' "$(CURDIR)/$$f"; done; printf '%s\n' 'fun main () = BuildMain.run ()'; } > build/bootstrap/rune-build-polyml.sml
@@ -234,14 +236,14 @@ bin/rune-build.polyml.bin: $(BUILDER_POLY_SRCS) | build/.doctor-polyml
 bin/rune-build.bin: $(BUILDER_NATIVE_SRCS) tools/builder/native.mlb | build/.doctor-mlton
 	@mkdir -p bin
 	$(MLTON) -output $@ tools/builder/native.mlb
-bin/rune-build: build/bootstrap/boot.host $(BUILDER_RUNE_HOST_SRCS) $(BUILDER_POLY_SRCS) $(BUILDER_NATIVE_SRCS) tools/builder/native.mlb Makefile
+bin/rune-build: build/bootstrap/boot.host build/bootstrap/release $(BUILDER_RUNE_HOST_SRCS) $(BUILDER_POLY_SRCS) $(BUILDER_NATIVE_SRCS) tools/builder/native.mlb Makefile
 	@mkdir -p bin
 	set -e; \
 	host=$$(cat build/bootstrap/boot.host); \
 	case "$$host" in rune|polyml|mlton) ;; *) host=$$(unset BOOTHOST; sh scripts/boot-host.sh --select) ;; esac; \
 	if [ "$$host" = rune ]; then \
 	  $(MAKE) build/bootstrap/rune-build.rbc; \
-	  vm='$(HOSTS_DIR)/rune/bin/runevm'; \
+	  vm='$(RUNE_RELEASE)/bin/runevm'; \
 	  [ -x "$$vm" ]; \
 	  printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_BUILD_ROOT:-}" ]; then RUNE_BUILD_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_BUILD_ROOT; fi\nexec "%s" --heap-size $(RUNE_HEAP) "$$d/../build/bootstrap/rune-build.rbc" "$$@"\n' "$$vm" > $@; \
 	elif [ "$$host" = polyml ]; then \
@@ -263,7 +265,7 @@ $(GMP_DIR)/config.mk: bin/rune-build $(if $(GMP_PREFIX),$(wildcard $(GMP_PREFIX)
 	bin/rune-build configure-gmp --mode '$(GMP)' --prefix '$(GMP_PREFIX)' --cc '$(CC)' --cflags '$(CFLAGS)' --out $(GMP_DIR)
 # Pre-host provisioning and the independent native tool cannot depend on
 # target configuration. Explicit dependency provisioning likewise precedes it.
-GMP_CONFIG_GOALS := $(if $(MAKECMDGOALS),$(filter-out hosts doctor envcheck clean gmp-dep gmp-dep-windows gmp-dep-portability gmp-dep-dist-native ffi-libffi ffi-sdl ffi-libffi-windows32 ffi-libffi-windows64 ffi-libffi-linux32 ffi-libffi-aarch64 ffi-libffi-ppc64 ffi-sdl-windows32 ffi-sdl-windows64 bin/rune-build bin/rune-build.bin bin/rune-build.polyml.bin build/bootstrap/boot.host build/bootstrap/rune-host.rbc build/bootstrap/rune-build.rbc bin/rune-stage0 build/bootstrap/rune.rbc,$(MAKECMDGOALS)),all)
+GMP_CONFIG_GOALS := $(if $(MAKECMDGOALS),$(filter-out hosts doctor envcheck clean gmp-dep gmp-dep-windows gmp-dep-portability gmp-dep-dist-native ffi-libffi ffi-sdl ffi-libffi-windows32 ffi-libffi-windows64 ffi-libffi-linux32 ffi-libffi-aarch64 ffi-libffi-ppc64 ffi-sdl-windows32 ffi-sdl-windows64 bin/rune-build bin/rune-build.bin bin/rune-build.polyml.bin build/bootstrap/boot.host build/bootstrap/release build/bootstrap/rune-host.rbc build/bootstrap/rune-build.rbc bin/rune-stage0 build/bootstrap/rune.rbc,$(MAKECMDGOALS)),all)
 ifneq ($(strip $(GMP_CONFIG_GOALS)),)
 include $(GMP_DIR)/config.mk
 endif
@@ -283,6 +285,16 @@ $(GMP_DIR)/intinf.o: runtime/intinf.c $(RT_HDRS) $(GMP_DIR)/config.mk
 
 # Where the Rune release and the host SML systems are (`make hosts`).
 HOSTS_DIR ?= $(or $(RUNE_HOSTS),$(HOME)/.local/rune-hosts)
+# The Rune release that stage 0 starts from: scripts/fetch-hosts.sh's pin,
+# unless RUNE_BOOT_VERSION names another. It is run by its versioned
+# directory, never by the link $(HOSTS_DIR)/rune, so that trees of
+# different pins build side by side on one machine (docs/building.md,
+# Bootstrapping).
+ifeq ($(origin RUNE_BOOT_VERSION),undefined)
+RUNE_BOOT_VERSION := $(shell sed -n 's/^RUNE_BOOT_VERSION=$${RUNE_BOOT_VERSION:-\(.*\)}$$/\1/p' scripts/fetch-hosts.sh)
+endif
+export RUNE_BOOT_VERSION
+RUNE_RELEASE := $(HOSTS_DIR)/rune-$(RUNE_BOOT_VERSION)
 MLTON     ?= $(HOSTS_DIR)/mlton/bin/mlton
 MLBUILD   ?= $(HOSTS_DIR)/smlnj-legacy/bin/ml-build
 SMLNJ     ?= $(HOSTS_DIR)/smlnj-legacy/bin/sml
@@ -2271,12 +2283,16 @@ perf: $(RUNE) vm bin/rune-matrix bin/rune-test | $(MATRIX_DOCTOR)
 # Stage 0 exists only to compile the compiler that ships. It reads a private
 # copy of the Basis, links to its files. The compiler that builds it is the first of these
 # (scripts/boot-host.sh), unless BOOTHOST names one:
-#   rune    the release (RUNE_BOOT_VERSION, v0.1) compiles these sources
-#           against the Basis in the release. build/bootstrap/rune-host.rbc
-#           is that image and runs on the release's runevm. It emits this
-#           tree's bytecode, which runs on bin/runevm.
+#   rune    the release (RUNE_BOOT_VERSION, v0.3; $(RUNE_RELEASE), by its
+#           versioned directory) compiles these sources against the Basis
+#           in the release. build/bootstrap/rune-host.rbc is that image and
+#           runs on the release's runevm. It emits this tree's bytecode,
+#           which runs on bin/runevm.
 #   polyml  bin/rune-polyml, then bin/runevm
 #   mlton   bin/rune-mlton, then bin/runevm
+#   previous  only when BOOTHOST names it: bin/rune.rbc as it is, when the
+#           instruction set is the one it was built with
+#           (build/bootstrap/previous.isa); else the first of the three
 # The other host builds (smlnj-legacy, smlnj32, smlnj-dev, mlkit) also emit
 # this tree's bytecode, when BOOTHOST names them.
 # Stage 1 is that image ($(BOOTSTRAP_RUNE)). It writes bin/rune.rbc, the
@@ -2291,23 +2307,32 @@ BOOT_BASIS := $(BOOT_LIB)/basis
 # a rebuild of the image.
 .PHONY: boot-host-force
 boot-host-force:
+# The pin of the release, remade so too: what was built with another
+# release's image or runs another release's VM is made again.
+build/bootstrap/release: boot-host-force
+	@mkdir -p build/bootstrap
+	@t=$@.tmp.$$$$; echo '$(RUNE_BOOT_VERSION)' > $$t && { cmp -s $$t $@ && rm -f $$t || mv -f $$t $@; }
 build/bootstrap/boot.host: boot-host-force scripts/boot-host.sh scripts/fetch-hosts.sh
 	@mkdir -p build/bootstrap
-	@t=$@.tmp.$$$$; BOOTHOST='$(BOOTHOST)' sh scripts/boot-host.sh --select > $$t && { cmp -s $$t $@ && rm -f $$t || mv -f $$t $@; }
+	@t=$@.tmp.$$$$; BOOTHOST='$(BOOTHOST)' $(if $(filter previous,$(BOOTHOST)),ISA_STAMP="$$(cat $(ISA_OUT) | cksum)") \
+	  sh scripts/boot-host.sh --select > $$t && { cmp -s $$t $@ && rm -f $$t || mv -f $$t $@; }
 # The release wrapper passes --lib of the Basis it shipped. A --lib here
 # would replace that, so this recipe leaves the release's library in place.
-build/bootstrap/rune-host.rbc: $(HOSTS_DIR)/rune/bin/rune $(BOOT_SRCS)
+build/bootstrap/rune-host.rbc: $(RUNE_RELEASE)/bin/rune $(BOOT_SRCS)
 	@mkdir -p build/bootstrap
-	$(HOSTS_DIR)/rune/bin/rune -o $@ $(BOOT_SRCS)
-bin/rune-stage0: build/bootstrap/boot.host Makefile
+	$(RUNE_RELEASE)/bin/rune -o $@ $(BOOT_SRCS)
+build/bootstrap/rune-build.rbc: $(RUNE_RELEASE)/bin/rune
+bin/rune-stage0: build/bootstrap/boot.host build/bootstrap/release Makefile
 	@mkdir -p bin
 	set -e; \
 	host=$$(cat build/bootstrap/boot.host); \
 	if [ "$$host" = rune ]; then \
 	  $(MAKE) build/bootstrap/rune-host.rbc; \
-	  vm='$(HOSTS_DIR)/rune/bin/runevm'; \
+	  vm='$(RUNE_RELEASE)/bin/runevm'; \
 	  [ -x "$$vm" ]; \
 	  printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "%s" --heap-size $(RUNE_HEAP) "$$d/../build/bootstrap/rune-host.rbc" "$$@"\n' "$$vm" > $@; \
+	elif [ "$$host" = previous ]; then \
+	  printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runevm" --heap-size $(RUNE_HEAP) "$$d/../build/bootstrap/rune.rbc" --lib "$$d/../lib" "$$@"\n' > $@; \
 	else \
 	  $(MAKE) bin/rune-$$host; \
 	  printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/rune-%s" "$$@"\n' "$$host" > $@; \
@@ -2319,11 +2344,12 @@ $(BOOT_BASIS)/.linked: $(wildcard lib/basis/*)
 	  ln -s "$(CURDIR)/$$f" "$(BOOT_BASIS)/$$(basename "$$f")"; \
 	done; \
 	touch $@
-build/bootstrap/rune.rbc: bin/rune-stage0 $(BOOT_BASIS)/.linked $(BOOT_SRCS) build/bootstrap/boot.host
+build/bootstrap/rune.rbc: bin/rune-stage0 $(BOOT_BASIS)/.linked $(BOOT_SRCS) build/bootstrap/boot.host build/bootstrap/release
 	@mkdir -p build/bootstrap
 	@host=$$(cat build/bootstrap/boot.host); \
 	if [ "$$host" = rune ]; then $(MAKE) build/bootstrap/rune-host.rbc; fi
-	bin/rune-stage0 --lib $(BOOT_LIB) --lint --mid-roundtrip -o $@ $(BOOT_SRCS)
+	if [ "$$(cat build/bootstrap/boot.host)" = previous ]; then cp bin/rune.rbc $@; \
+	else bin/rune-stage0 --lib $(BOOT_LIB) --lint --mid-roundtrip -o $@ $(BOOT_SRCS); fi
 # Stage 0 is this tree's bytecode whichever bootstrap compiler emitted it.
 bin/rune-bootstrap: build/bootstrap/rune.rbc bin/runevm Makefile
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runevm" --heap-size $(RUNE_HEAP) "$$d/../build/bootstrap/rune.rbc" --lib "$$d/../lib" "$$@"\n' > $@
@@ -2334,9 +2360,11 @@ bin/rune-bootstrap: build/bootstrap/rune.rbc bin/runevm Makefile
 # it does (check-reproducible): a library rune.build names (libraries
 # unicode json digest) is found under --lib, and its files are named so in
 # the bytes, where the other systems' list names them from here. dist packs
-# this file.
+# this file. build/bootstrap/previous.isa is the instruction set it was built
+# with, for a stage 0 of BOOTHOST=previous.
 bin/rune.rbc: $(BOOTSTRAP_RUNE) $(BOOT_SRCS) rune.plan $(wildcard lib/basis/*.sml lib/basis/library.build)
 	$(BOOTSTRAP_RUNE) --lint --mid-roundtrip --build rune.build --whole --no-cache -o $@
+	@mkdir -p build/bootstrap && cat $(ISA_OUT) | cksum > build/bootstrap/previous.isa
 
 # The same compiler in the stack bytecode, which runevm-stack runs: what the
 # suites of the stack VM, runeopt's translations and its budgets are made of.

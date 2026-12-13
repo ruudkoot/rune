@@ -23,6 +23,14 @@ branch=${CLOUD_CACHE_BRANCH:-cloud-cache}
 eval "$(grep -E '^(RUNE_BOOT_VERSION|MLTON_VERSION|SMLNJ_VERSION|SMLNJ_DEV_VERSION|POLYML_VERSION|MLKIT_VERSION)=' scripts/fetch-hosts.sh)"
 hosts="rune:$RUNE_BOOT_VERSION mlton:$MLTON_VERSION smlnj-legacy:$SMLNJ_VERSION smlnj32:$SMLNJ_VERSION smlnj-dev:$SMLNJ_DEV_VERSION polyml:$POLYML_VERSION mlkit:$MLKIT_VERSION"
 
+# present NAME VERSION: installed as fetch-hosts.sh installs it; the
+# release is run by its versioned directory, whatever the link names
+present() {
+  if [ "$1" = rune ]; then [ -f "$prefix/rune-$2/VERSION" ]
+  else [ -d "$prefix/$1-$2" ] && [ "$(readlink "$prefix/$1" 2> /dev/null)" = "$1-$2" ]
+  fi
+}
+
 key() {
   . /etc/os-release 2> /dev/null || true
   printf 'rune-%s mlton-%s smlnj-legacy-%s smlnj-dev-%s polyml-%s mlkit-%s %s %s-%s glibc-%s %s\n' \
@@ -39,7 +47,7 @@ case "${1:-}" in
 save)
   for h in $hosts; do
     n=${h%%:*}; v=${h#*:}
-    [ -d "$prefix/$n-$v" ] && [ "$(readlink "$prefix/$n")" = "$n-$v" ] ||
+    present "$n" "$v" ||
       { say "$n $v is not installed under $prefix: run make hosts HOSTS=all first"; exit 1; }
   done
   dirs=""
@@ -83,7 +91,7 @@ restore)
   missing=""
   for h in $hosts; do
     n=${h%%:*}; v=${h#*:}
-    [ -d "$prefix/$n-$v" ] && [ "$(readlink "$prefix/$n" 2> /dev/null)" = "$n-$v" ] || missing="$missing $n"
+    present "$n" "$v" || missing="$missing $n"
   done
   [ -n "$missing" ] || { say "every host is installed"; exit 1; }
   git init -q --bare "$tmp/repo"
@@ -106,7 +114,10 @@ restore)
     for h in $hosts; do [ "${h%%:*}" = "$n" ] && v=${h#*:}; done
     rm -rf "${prefix:?}/$n-$v"
     mv "$tmp/out/$n-$v" "$prefix/$n-$v"
-    ln -sfn "$n-$v" "$prefix/$n"
+    # the link of the release only where there is none (fetch-hosts.sh)
+    if [ "$n" != rune ] || { [ ! -e "$prefix/rune" ] && [ ! -L "$prefix/rune" ]; }; then
+      ln -sfn "$n-$v" "$prefix/$n"
+    fi
   done
   say "restored$missing from $branch"
   ;;

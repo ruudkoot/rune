@@ -165,10 +165,10 @@ VM limits and distribution assertions. The Windows icon is a checked canonical
 asset paired with its PNG source digest; packaging needs no Pillow.
 
 * A C compiler (`cc`; gcc 13 and clang 18 are tested), GNU make 4.3 or later, POSIX `sh`, `awk`. The VMs are built as C17 (`-std=c17`), and what they take from it beyond C99 is behind a test of `__STDC_VERSION__` (the header word of a `Value`, `runtime/vm.h`), so `make CFLAGS='-std=c99 -O2'` builds them too, a little slower. Where the compiler is gcc or clang the VM's loop goes from instruction to instruction by computed goto, a GNU extension; `make CFLAGS='-std=c99 -O2 -DRUNE_SWITCH'` builds the switch every C compiler has.
-* The Rune release that stage 0 starts from (v0.1, `RUNE_BOOT_VERSION`),
+* The Rune release that stage 0 starts from (v0.3, `RUNE_BOOT_VERSION`),
   which `make hosts` (`scripts/fetch-hosts.sh`) installs under
-  `${RUNE_HOSTS:-~/.local/rune-hosts}`, and `make` itself where it is
-  missing (*Bootstrapping*). It is the one host `make`, `make check`
+  `${RUNE_HOSTS:-~/.local/rune-hosts}/rune-0.3`, and `make` itself where it
+  is missing (*Bootstrapping*). It is the one host `make`, `make check`
   and `make doctor` need.
 * For the hosts' suites alone, the SML systems that also build the compiler,
   which `make hosts HOSTS=all` installs there too (`HOSTS=mlton` one of
@@ -219,7 +219,7 @@ name the tools to check.
 
 | Command | Result |
 |---|---|
-| `make hosts` | install the Rune 0.1 release under `${RUNE_HOSTS:-~/.local/rune-hosts}` (`make` does too, where it is missing); `make hosts HOSTS=all` adds MLton 20241230, SML/NJ 110.99.9 (64- and 32-bit), SML/NJ 2026.2, Poly/ML 5.9.2 and MLKit 4.7.25, which only the hosts' suites need, and `HOSTS=mlton` (or several names) installs some |
+| `make hosts` | install the Rune 0.3 release under `${RUNE_HOSTS:-~/.local/rune-hosts}` (`make` does too, where it is missing); `make hosts HOSTS=all` adds MLton 20241230, SML/NJ 110.99.9 (64- and 32-bit), SML/NJ 2026.2, Poly/ML 5.9.2 and MLKit 4.7.25, which only the hosts' suites need, and `HOSTS=mlton` (or several names) installs some |
 | `make` | `bin/rune` (the self-hosted compiler), `bin/runevm`, `bin/runevm-stack`, `bin/runedoc` and `bin/runeopt` |
 | `make mlton` / `make smlnj-legacy` / `make smlnj32` / `make smlnj-dev` / `make polyml` / `make mlkit` | `bin/rune-mlton`, `bin/rune-smlnj-legacy`, `bin/rune-smlnj32`, `bin/rune-smlnj-dev`, `bin/rune-polyml`, `bin/rune-mlkit`; none of them is `bin/rune` |
 | `make host-builds` | all six host builds, of the compiler and of `runeopt` (`make check-hosts` makes what its tests need itself) |
@@ -302,6 +302,9 @@ are; `MLTON`, `MLBUILD`, `SMLNJ`, `MLBUILD32`, `SMLNJ32`, `MLBUILD_DEV`,
 that host to compile stage 0. With `BOOTHOST` unset, the bootstrap compiler
 is the Rune release, then Poly/ML, then MLton. The release compiles the
 current sources against the Basis shipped in the release.
+`BOOTHOST=previous make` takes the previous `bin/rune.rbc` for stage 0 when
+the instruction set (`ISA_OUT`) is the one it was built with
+(`build/bootstrap/previous.isa`), and the release otherwise.
 
 ## Windows
 
@@ -840,9 +843,23 @@ the result is the compiler you get:
 1. `make boot` compiles the files of `rune.plan`, `build/config.sml` first
    and `src/main/rune-main.sml` last, into `build/bootstrap/rune.rbc` (stage 0). The
    compiler is the first of the Rune release (`scripts/fetch-hosts.sh`
-   installs v0.1), Poly/ML and MLton (`scripts/boot-host.sh`). `BOOTHOST`
-   names one of those, or `smlnj-legacy`, `smlnj32`, `smlnj-dev` or
-   `mlkit`, instead. The release compiles those sources against the Basis
+   installs v0.3, `RUNE_BOOT_VERSION`, the newest release that builds the
+   sources), Poly/ML and MLton (`scripts/boot-host.sh`). The release is
+   run by its versioned directory, `${RUNE_HOSTS}/rune-0.3`, which `make`
+   fetches where it is missing, never by the link `${RUNE_HOSTS}/rune`,
+   which `fetch-hosts.sh` makes only where there is none: a tree's
+   `bin/rune-build` and `bin/rune-stage0` run an image that release
+   compiled on that release's VM, so moving the link would break every
+   tree built before the move, and trees of different pins (a branch on
+   v0.3 beside a checkout on v0.1) must build side by side on one machine.
+   A new pin (`build/bootstrap/release`) remakes them. `BOOTHOST` names one of
+   those, or `smlnj-legacy`, `smlnj32`, `smlnj-dev` or `mlkit`, instead,
+   or `previous`: the previous `bin/rune.rbc` is stage 0 when the
+   instruction set has not changed since it was built, and the release is
+   when it has. That skips the release's two compiles, but the new
+   `bin/rune.rbc` is then the previous compiler's output: a fault of one
+   build is carried into the next, and where the compiler's output changed
+   `make bootstrap` fails until a `make` without it. The release compiles those sources against the Basis
    shipped in the release, and that image (`build/bootstrap/rune-host.rbc`)
    runs on the release's `runevm`. Poly/ML and MLton compile them against
    their own Basis. The resulting compiler reads a private copy of this
