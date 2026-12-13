@@ -57,8 +57,12 @@ libraries its `library.build` requires or is written on, and
 not; the FFI model's programs, its shims and its `-no_ri` controls
 share one list, `Hosts.ffiModel`. The same
 `tests/lib/deviations.txt` explains host failures and rejects stale lines.
-MLKit writes its cache beside the sources, so its builds share the
-`matrix` pool with the Basis matrix; other native hosts can run beside it.
+MLKit writes its cache beside the sources, so each build copies them
+into its own directory first, and MLKit's builds run side by side as the
+other hosts' do; in its default mode it only reads the cache of its own
+library that its release ships. The `-no_ri` builds, whose mode (GC) the
+release lacks and whose first build writes into MLKit's library, take
+turns in the pool `matrix` with the FFI model's.
 A child that leaves a process group behind is killed and fails, even if
 it printed `PASS` before it exited.
 Poly/ML uses a 2 GiB heap limit and 4 GiB of address space, since its
@@ -832,11 +836,16 @@ one at a time: `make -j1 host-builds bin/runeisa-mlton`). Every commit
 remakes them, since `build/config.sml`, which they compile, names it. With
 every host, at `-j 8` here, `make check-hosts` took 5.4 h of wall and
 50,300 s of CPU (2026-12-13), its last 2.4 h one test at a time: MLKit's
-builds share the pool `matrix` (*Writing a test*), and its 486 jobs of the
-matrix and 56 of `lib-hosts/mlkit` are about 15,400 s in series, the
-longest chain of any host; the next is SML/NJ 2026.2's longest collect, 788
-s. They run each night in CI (`.github/workflows/nightly.yml`, which
-installs the SML hosts with `make hosts HOSTS=all` and the oracles'
+486 jobs of the matrix and 56 of `lib-hosts/mlkit` then took the pool
+`matrix`, about 15,400 s in series. They no longer do: each compiles in a
+directory of its own (*Writing a test*), the matrix's with copies of the
+test's sources and the library of `xc1:mlkit` that its prepare compiled,
+which the collects only read; MLKit's builds of the matrix, 16 tests in
+both its configurations at `-j 4`, made the same records in 546 s as in 894
+s one at a time, and wrote nothing outside their own directories
+(2026-12-13). The longest test of a host is then SML/NJ 2026.2's longest
+collect, 788 s. They run each night in CI (`.github/workflows/nightly.yml`,
+which installs the SML hosts with `make hosts HOSTS=all` and the oracles'
 packages) and at a campaign's close. The suites (tests of the level
 nightly, 2026-12-13):
 

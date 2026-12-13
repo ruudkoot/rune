@@ -1,7 +1,7 @@
 (* The native SML hosts used by the library suites and the matrix. Commands
    are arguments, never shell text. Each build has its own directory;
-   MLKit also caches beside its sources, so its jobs share the matrix pool.
-   Every child has a memory limit and a process group. *)
+   MLKit caches beside its sources, so its builds copy them there first
+   (build). Every child has a memory limit and a process group. *)
 structure Hosts =
 struct
   open Sh

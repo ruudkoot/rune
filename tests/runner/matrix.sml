@@ -223,13 +223,18 @@ struct
         val () = need (not (null tests), "matrix selection has no matching programs")
         val memory = Int.max (500, integer "RUNE_MATRIX_MEMORY" "4194304" div 1024)
         fun required spec = case hostOf spec of NONE => [] | SOME name => ["host:" ^ name]
-        fun pool spec = if hostOf spec = SOME "mlkit" then ["matrix"] else []
+        (* A configuration's jobs take no pool, MLKit's no more than the
+           others': each compiles in a directory of its own (TEST.dir, with
+           MLKit's caches), the sources it lists copied there but for xc1's
+           library, which the prepare compiled and the collects only read,
+           as they read MLKit's own (the cache of its default mode, which
+           its release ships) *)
         fun group spec =
           let val name = MatrixSuite.path spec
               val after = ["matrix/" ^ name ^ "/prepare"]
-              val nodes = if programMode then [job ("program", ["matrix-program", spec], after, memory, pool spec, 7200, failLines)] else
+              val nodes = if programMode then [job ("program", ["matrix-program", spec], after, memory, [], 7200, failLines)] else
                 List.concat (List.map (fn test =>
-                  job ("collect/" ^ test, ["matrix-collect", spec, test], after, memory, pool spec, 7200, failLines)
+                  job ("collect/" ^ test, ["matrix-collect", spec, test], after, memory, [], 7200, failLines)
                     :: (if perf then [] else [job ("compare/" ^ test, ["matrix-compare", spec, test], ["matrix/" ^ name ^ "/collect/" ^ test], 200, [], 60, unavailable)])) tests)
               val nodes = nodes @ (if programMode orelse perf then [] else
                 [job ("stale", ["matrix-stale", spec], List.map (fn test => "matrix/" ^ name ^ "/collect/" ^ test) tests
@@ -239,7 +244,7 @@ struct
                          @ (if spec = "rune" orelse String.isPrefix "xc1:" spec then ["library", "matrix-quick"] else [])
           in List.foldl (fn (tag, tree) => Test.tag tag tree)
              (HostSuites.suites (required spec) (Test.requires (required spec) (Test.describe name
-                (job ("prepare", ["matrix-prepare", spec], [], memory, pool spec, 14400, failLines) :: nodes)))) tags end
+                (job ("prepare", ["matrix-prepare", spec], [], memory, [], 14400, failLines) :: nodes)))) tags end
         fun collects specs = List.concat (List.map (fn spec => List.map (fn test => "matrix/" ^ MatrixSuite.path spec ^ "/collect/" ^ test) tests) specs)
         (* the report: of a selection (bin/rune-matrix) one, of every
            configuration; of the inventory one a host, matrix/report/HOST,
