@@ -2579,7 +2579,7 @@ check test test-all test-opt test-native test-register test-register-jit test-st
 # the tests): the inventory of tests/runner over lib/test/runner, compiled
 # by $(RUNE) and run on the register VM with its JIT.
 RUNNER_SRCS := tests/runner/canary.sml tests/runner/langchecks.sml tests/runner/lang.sml tests/runner/basis.sml tests/runner/laws.sml tests/runner/sh.sml \
-               tests/runner/hosts.sml tests/runner/hostsuites.sml tests/runner/libhosts.sml tests/runner/hostchecks.sml \
+               tests/runner/hosts.sml tests/runner/hostsuites.sml tests/runner/hostoutputs.sml tests/runner/libhosts.sml tests/runner/hostchecks.sml \
                tests/runner/migration.sml \
                tests/runner/children.sml tests/runner/librarymodel.sml tests/runner/buildchecks.sml tests/runner/bytecode.sml tests/runner/windowsdir.sml tests/runner/nativevm.sml tests/runner/nativechecks.sml tests/runner/nativefaults.sml tests/runner/native.sml \
                tests/runner/matrixmodel.sml tests/runner/matrixprobe.sml tests/runner/matrixhost.sml tests/runner/smlscan.sml tests/runner/programselect.sml tests/runner/hostlaws.sml tests/runner/matrixfaults.sml \
@@ -2743,7 +2743,7 @@ test-rhc-mutants: $(RUNE) vm bin/rune-test bin/rhc
 test-cache-mutants: $(RUNE) vm basis-cache bin/rune-test bin/rune-incremental bin/rune-repl
 	$(RUNE_TEST) --tier test-cache-mutants
 
-MATRIX_SRCS := $(HOST_LAWS_SRCS) tests/runner/matrixload.sml tests/runner/matrixprepare.sml \
+MATRIX_SRCS := $(HOST_LAWS_SRCS) tests/runner/hostoutputs.sml tests/runner/matrixload.sml tests/runner/matrixprepare.sml \
                tests/runner/matrixsuite.sml tests/runner/matrixprogram.sml tests/runner/matrixperf.sml tests/runner/matrixexecutionfaults.sml tests/runner/matrixcachefaults.sml tests/runner/matrix.sml
 MATRIX_DEPS := $(MATRIX_SRCS) tests/runner/matrix-main.sml
 bin/rune-matrix.rbc: $(RUNE) $(MATRIX_DEPS) FORCE
@@ -2998,7 +2998,7 @@ test-intinf-dependency: bin/rune-intinf bin/rune-test
 BUDGET_SRCS := tests/runner/sh.sml tests/runner/children.sml tests/runner/budgets.sml tests/runner/budgets-main.sml
 bin/rune-budget.rbc: $(RUNE) $(BUDGET_SRCS) FORCE
 	$(RUNE) --library test/runner --library test/unit $(BUDGET_SRCS) -o $@
-BENCH_CHECK_SRCS := $(HOST_LAWS_SRCS) tests/runner/matrixload.sml tests/runner/matrixprepare.sml tests/runner/matrixsuite.sml tests/runner/matrixprogram.sml \
+BENCH_CHECK_SRCS := $(HOST_LAWS_SRCS) tests/runner/hostoutputs.sml tests/runner/matrixload.sml tests/runner/matrixprepare.sml tests/runner/matrixsuite.sml tests/runner/matrixprogram.sml \
                     examples/benchmarks/shared/catalog.sml tests/runner/budgets.sml tests/runner/budgetfaults.sml tests/runner/benchcases.sml tests/runner/benchchecks.sml \
                     tests/runner/benchmarkrun.sml tests/runner/benchmarkextras.sml tests/runner/benchmarkfaults.sml tests/runner/benchmarkmeasurement.sml \
                     tests/runner/inventorytests.sml tests/runner/benchmarks.sml tests/runner/benchmarks-main.sml

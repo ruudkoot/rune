@@ -380,10 +380,49 @@ jobs:
             test-history-${{ github.workflow }}-${{ github.job }}-${{ matrix.host }}-${{ github.head_ref || github.ref_name }}-
             test-history-${{ github.workflow }}-${{ github.job }}-${{ matrix.host }}-
 
+      # The host's outputs kept (the testing-time roadmap's M5; docs/
+      # testing.md, Hosts): the matrix's records of the host's runs and its
+      # runs of the libraries, each under a key of what it depends on (the
+      # host, its version and pin, the test, the suite's shared files, the
+      # harness and, for xc1, Rune's Basis: tests/runner/hostoutputs.sml),
+      # which a run whose key is unchanged judges again instead of running
+      # the host. An entry of the host's and the runner image's, with the
+      # pins in its key, so that a new image or pin starts from none; a new
+      # one each run, as an entry is written once, from the last any run
+      # saved. Before the save, what this run did not take nor keep goes
+      # (the stamp: a run sets the time of each entry it takes).
+      - name: The runner's image
+        id: image
+        run: echo "image=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
+
+      - name: The host's outputs (restore)
+        uses: actions/cache/restore@v4
+        with:
+          path: build/host-outputs
+          key: host-outputs-${{ runner.os }}-${{ runner.arch }}-${{ matrix.host }}-${{ steps.image.outputs.image }}-${{ hashFiles('scripts/fetch-hosts.sh') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            host-outputs-${{ runner.os }}-${{ runner.arch }}-${{ matrix.host }}-${{ steps.image.outputs.image }}-${{ hashFiles('scripts/fetch-hosts.sh') }}-
+
       - name: bin/rune-test run --level nightly tag:host:${{ matrix.host }}
+        env:
+          RUNE_HOST_OUTPUTS: build/host-outputs
         run: |
+          mkdir -p build/host-outputs && date -u > build/host-outputs.stamp
           env --default-signal=PIPE NATIVE_HOST=yes MAKE=make \
             bin/rune-test run -j 2 --strict --level nightly 'tag:host:${{ matrix.host }}'
+
+      - name: The host's outputs (prune)
+        if: ${{ !cancelled() && hashFiles('build/host-outputs.stamp') != '' }}
+        run: |
+          find build/host-outputs -mindepth 1 -maxdepth 1 \( -name '*.tmp.*' -o ! -newer build/host-outputs.stamp \) -exec rm -rf {} +
+          echo "entries: $(find build/host-outputs -mindepth 1 -maxdepth 1 | wc -l), $(du -sh build/host-outputs | cut -f1)"
+
+      - name: The host's outputs (save)
+        if: ${{ !cancelled() && hashFiles('build/host-outputs.stamp') != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: build/host-outputs
+          key: host-outputs-${{ runner.os }}-${{ runner.arch }}-${{ matrix.host }}-${{ steps.image.outputs.image }}-${{ hashFiles('scripts/fetch-hosts.sh') }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Test history (save)
         if: ${{ !cancelled() && hashFiles('build/test-history.tsv') != '' }}

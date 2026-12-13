@@ -69,6 +69,13 @@ configuration; `tests/runner/matrix-main.sml` lists its options, and
 Differences between implementations are recorded in `deviations.txt` and
 described in [docs/basis-compat.md](../../docs/basis-compat.md).
 
+Where `RUNE_HOST_OUTPUTS` names a directory, as it does in the nightly's
+jobs `hosts`, a collect of a host's configuration keeps the host's record
+of the test there. A later collect takes the record instead of running the
+host while nothing the record depends on has changed: the host, the test,
+the suite's shared files, the harness and, for xc1, the library's files.
+Its compare judges the record again each time (docs/testing.md, Hosts).
+
 ## Files
 
 | File | Contents |

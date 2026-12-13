@@ -226,6 +226,7 @@ tests/external/*	hosts
 tests/cross/*	hosts
 tests/lib/deviations.txt	hosts
 tests/runner/hosts.sml	hosts
+tests/runner/hostoutputs.sml	hosts
 tests/runner/hostlaws*	hosts
 tests/runner/hostchecks.sml	hosts
 tests/runner/libhosts.sml	hosts

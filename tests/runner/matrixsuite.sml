@@ -85,7 +85,58 @@ struct
        @ (if claimed = SOME (length results) then [] else ["FAIL @load/" ^ test ^ " -- SUMMARY count does not match printed checks"])
        @ (if null duplicates then [] else ["FAIL @load/" ^ test ^ " -- duplicate check labels: " ^ String.concatWith " " duplicates]) end
   fun path config = String.translate (fn c => if c = #":" orelse c = #"@" orelse c = #"/" then "-" else str c) config
-  fun collect (config : MatrixModel.config) dir test =
+  (* every `from` in `s` replaced by `to` *)
+  fun replace (s, from, to) =
+    let fun go (rest, acc) =
+          let val (front, found) = Substring.position from rest
+          in if Substring.isEmpty found then String.concat (List.rev (Substring.string rest :: acc))
+             else go (Substring.triml (size from) found, to :: Substring.string front :: acc) end
+    in if from = "" then s else go (Substring.full s, []) end
+  (* The base of the keys of a host configuration's records (HostOutputs;
+     the testing-time roadmap's M5): the configuration and its host, what
+     runs the host, tests/basis's shared files (all but its programs, which
+     a key of a test names for itself, the deviations, which judge and do
+     not run, and the laws' and xc2's files) and, for xc1, Rune's Basis as
+     the host loads it: the files of its prelude and of those it took, in
+     their order, and the tables the prepare made of them. The prepare
+     writes it each run, and removes it first, so that a collect never
+     finds one that another run left; none where outputs are not kept *)
+  fun outputBase (config : MatrixModel.config) dir =
+    let val file = dir ^ "/host-outputs.base"
+        val () = MatrixLoad.remove file
+        fun shared p =
+          let val name = String.extract (p, size (fromRoot "tests/basis/"), NONE)
+          in not (CharVector.exists (fn c => c = #"/") name andalso
+                  (String.isPrefix "xc2/" name orelse String.isPrefix "host/" name))
+             andalso (CharVector.exists (fn c => c = #"/") name orelse not (String.isSuffix ".sml" name))
+             andalso not (member (name, ["deviations.txt", "README.md", "annotations.txt", "run-matrix.sh",
+                                         "law-deviations.txt", "law-skips.txt"])) end
+    in case #compiler config of
+         MatrixModel.Rune _ => ()
+       | MatrixModel.Host h =>
+         if not (HostOutputs.enabled ()) then () else
+         let val xc1 = MatrixLoad.kind config = "xc1"
+             val rel = HostOutputs.relative [(dir, "$CONFIG")]
+             val prefix = if xc1 then words (dir ^ "/basis/prelude") @ words (dir ^ "/basis.loaded") else []
+             val tables = if xc1 then [dir ^ "/basis/files", dir ^ "/basis.provides", dir ^ "/basis.dropped"] else []
+             val words = ["matrix base", "id " ^ #id config, "command " ^ #command config, "vm " ^ #vm config,
+                          "extra " ^ #extra config, "image " ^ env ("RUNE_MATRIX_NO_IMAGE", "0"),
+                          "subset " ^ env ("RUNE_MATRIX_NO_SUBSET", "0"), "hangs " ^ env ("RUNE_HOST_HANGS", "")]
+                         @ HostOutputs.hostWords (h, #version config)
+                         @ List.map (fn t => "table " ^ OS.Path.file t ^ " " ^ replace (read t, dir, "$CONFIG")) tables
+         in case HostOutputs.harness {files = [], variables = ["MATRIX_DEPS"]} of
+              NONE => say "host outputs: the Makefile lists no MATRIX_DEPS: nothing kept\n"
+            | SOME harness =>
+                MatrixPrepare.atomic (file, HostOutputs.key {words = words, files = List.map (fn p => (rel p, p))
+                  (harness @ List.filter shared (HostOutputs.tree (fromRoot "tests/basis")) @ prefix)} (file ^ ".text") ^ "\n")
+         end
+    end
+  (* What a collect did with the hosts' outputs kept (HostOutputs): it took
+     the record of the host's run kept under a key, or ran the host, with
+     the key its record may be kept under (where outputs are kept and the
+     prepare wrote a base) or none *)
+  datatype collected = Reused of string | Ran of string option
+  fun collectWith {find, keyed} (config : MatrixModel.config) dir test =
     let val () = mkdirs dir
         val source = fromRoot ("tests/basis/" ^ test ^ ".sml")
         val text = read source
@@ -191,7 +242,33 @@ struct
           in if #loaded result then (publish (if null droppedNames then ["@all"] else allowed) []; validated test (#output result))
              else if #timedOut result then checks (#output result) @ ["FAIL @load/" ^ test ^ " -- timed out after " ^ Int.toString (#timeout ctx) ^ " s"]
              else recover result end
-        fun execute () = if not (null notProvided) then notProvided else skips @ outcome ()
+        (* the key of what the host's run of the test records (outcome),
+           where the prepare wrote a base: the base, the test's own
+           sources, the files of the prefix it takes (xc1's subset), the
+           sections of a known hang it leaves out and its limits. The
+           skips and what xc1's library does not provide are no host's
+           output: they are made again each time *)
+        val outputBase = dir ^ "/host-outputs.base"
+        val outputKey =
+          if not keyed orelse not (exists outputBase) then NONE
+          else SOME (HostOutputs.key
+                 {words = ["matrix collect", "base " ^ trim (read outputBase), "test " ^ test,
+                           "prefix " ^ String.concatWith " " (List.map (HostOutputs.relative [(dir, "$CONFIG")]) (!selectedPrefix)),
+                           "dropped " ^ String.concatWith " " droppedNames,
+                           "timeout " ^ Int.toString (#timeout ctx), "memory " ^ Int.toString (#memoryKiB ctx),
+                           "image " ^ (case image of MatrixLoad.NoImage => "none" | MatrixLoad.NJImage _ => "smlnj"
+                                                   | MatrixLoad.PolyImage _ => "polyml")],
+                  files = List.map (fn p => (HostOutputs.relative [] p, p)) (ownSources source)}
+                 (dir ^ "/" ^ test ^ ".output-key"))
+        val kept = if not find then NONE else
+                     case outputKey of NONE => NONE | SOME k => Option.map (fn e => (k, e)) (HostOutputs.find k)
+        fun execute () = if not (null notProvided) then notProvided else skips @ produced ()
+        and produced () =
+          case kept of
+            SOME (_, e) => lines (read (e ^ "/outcome"))
+          | NONE => let val results = outcome ()
+                    in MatrixPrepare.atomic (dir ^ "/" ^ test ^ ".outcome", String.concat (List.map (fn line => line ^ "\n") results));
+                       results end
         and outcome () =
           case cached of [previous, keep, failures] =>
             if previous = key andalso env ("RUNE_MATRIX_REFRESH", "0") = "0" then
@@ -202,7 +279,13 @@ struct
               in if #loaded result then lines failures @ validated test (#output result) else fresh () end
             else fresh ()
           | _ => fresh ()
-    in record (execute ()) end
+        val () = MatrixLoad.remove (dir ^ "/" ^ test ^ ".outcome")
+        val () = record (execute ())
+    in case kept of
+         SOME (k, e) => (HostOutputs.copy (e ^ "/time", dir ^ "/" ^ test ^ ".time"); Reused k)
+       | NONE => Ran (if null notProvided then outputKey else NONE)
+    end
+  fun collect config dir test = ignore (collectWith {find = false, keyed = false} config dir test)
   fun explain deviations (id, label) =
     let fun matches (r : Expectations.line) = Expectations.glob (#path r, label) andalso
           (Expectations.glob (#way r, id)

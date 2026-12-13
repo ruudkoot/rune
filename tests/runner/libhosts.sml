@@ -216,46 +216,127 @@ struct
       fun clip l = if size l > 200 then String.substring (l, 0, 200) ^ "..." else l
     in if null ls then "" else "; log ends: " ^ String.concatWith " | " (List.map clip ls) end
 
+  (* What a host's build and run of a library test gave, which is kept
+     (HostOutputs, where RUNE_HOST_OUTPUTS names a directory; the
+     testing-time roadmap's M5) under a key of the host (its version and
+     pin), the test's label and limits, what it compiles (the libraries'
+     files and its own), what it may read (every file of its own directory
+     and each that a string of its source names under tests/), the
+     environment it reads, and what runs the host (Hosts, this file, the
+     runner's library); the judgement below is made again each time, of
+     the output kept or new. Kept is an output whose judgement passed or
+     was explained, by no line HOST-FLAKY, and that did not run out of its
+     time or leave a process behind; a kept output whose judgement fails
+     is not taken: the host runs again, and its output replaces the kept
+     one where it is kept *)
+  type output = {built : bool, status : int, output : string, messages : string}
+  val environment = [("terminal.session", ["TERM", "TERM_PROGRAM", "INSIDE_EMACS", "WT_SESSION"])]
+  fun outputKey (host, label, sources) =
+    let
+      val h = Hosts.get host
+      val dir = location (host, label)
+      val source = List.last sources
+      val reads = HostOutputs.tree (fromRoot (OS.Path.dir source)) @ HostOutputs.named (fromRoot source)
+      val variables = case List.find (fn (l, _) => l = label) environment of SOME (_, vs) => vs | NONE => []
+    in
+      Option.map (fn harness =>
+        HostOutputs.key {words = ["library", "label " ^ label, "timeout " ^ Int.toString (timeoutOf label),
+                                  "memory " ^ Int.toString (memoryOf label), "hangs " ^ env ("RUNE_HOST_HANGS", "")]
+                                 @ List.map (fn v => "environment " ^ v ^ "=" ^ env (v, "")) variables
+                                 @ HostOutputs.hostWords (h, Hosts.versionLine h dir),
+                         files = List.map (fn p => (HostOutputs.relative [] p, p)) (harness @ List.map fromRoot sources @ reads)}
+                        (dir ^ "/output-key"))
+        (HostOutputs.harness {files = ["tests/runner/libhosts.sml"], variables = []})
+    end
+  fun keptOutput e =
+    case String.tokens Char.isSpace (read (e ^ "/status")) of
+      [built, status] => (case Int.fromString status of
+                            SOME n => SOME {built = built = "built", status = n, output = read (e ^ "/output"),
+                                            messages = read (e ^ "/messages")} : output option
+                          | NONE => NONE)
+    | _ => NONE
+
   fun one (host, label) =
     let
       val t = case List.find (fn t : test => #label t = label) tests of
                 SOME t => t | NONE => raise Fail ("unknown library test: " ^ label)
       val dir = location (host, label)
-      val result = Hosts.build {host = Hosts.get host, name = label, sources = files (#libraries t) @ [#source t], dir = dir,
-                               runDir = root,
-                               timeout = timeoutOf label, memory = memoryOf label}
-      val output = Hosts.libraryOutput host (#output result)
-      val () = write (dir ^ "/output", output)
+      val sources = files (#libraries t) @ [#source t]
+      fun build () =
+        let val r = Hosts.build {host = Hosts.get host, name = label, sources = sources, dir = dir, runDir = root,
+                                 timeout = timeoutOf label, memory = memoryOf label}
+        in {built = #built r, status = #status r, output = #output r, messages = #messages r} : output end
       (* Shell command substitution strips trailing newlines, not spaces. *)
       val fingerprint = Substring.string (Substring.dropr (fn c => c = #"\n")
                           (Substring.full (read "tests/lib/property/fingerprint.expected")))
-      val passed = accepts (#judge t) {built = #built result, status = #status result, output = output}
-                             (read (out ^ "/random-kat.expected"))
-                             fingerprint
-      val () = write (dir ^ "/result", if passed then "PASS\n" else "FAIL\n")
-      val log = logEnd (if #built result then #output result else #messages result)
       val ls = Expectations.read deviations
+      (* the judgement of a build's output: the line it says, none for a
+         pass, whether it fails, and whether its output may be kept *)
+      fun judge (result : output) =
+        let
+          val output = Hosts.libraryOutput host (#output result)
+          val passed = accepts (#judge t) {built = #built result, status = #status result, output = output}
+                                 (read (out ^ "/random-kat.expected"))
+                                 fingerprint
+          val log = logEnd (if #built result then #output result else #messages result)
+          val ended = #status result = 124 orelse #status result = 125
+        in
+          case hangOf ls host label of
+            SOME l =>
+              if #built result andalso #status result = 124 then
+                {passed = passed, fails = false, keep = false,
+                 line = SOME ("EXPLAINED " ^ host ^ " " ^ label ^ ": HOST-HANG: it still hangs (" ^ place l ^ "): " ^ #reason l ^ "\n")}
+              else {passed = passed, fails = true, keep = false,
+                    line = SOME ("FAIL " ^ host ^ " " ^ label ^ ": the known hang of " ^ place l ^ " has ended: "
+                                 ^ (if passed then "it passes" else if not (#built result) then "it does not build"
+                                    else "it exited with " ^ Int.toString (#status result))
+                                 ^ "; remove the line, or give a failure a line of its own (see " ^ dir ^ ")" ^ log ^ "\n")}
+          | NONE =>
+          if passed then {passed = true, fails = false, keep = not ended, line = NONE}
+          else case explains ls host label of
+            SOME l => if generatorHostBug host label {built = #built result, status = #status result, output = output} then
+              {passed = false, fails = false, keep = not ended andalso #category l <> "HOST-FLAKY",
+               line = SOME ("EXPLAINED " ^ host ^ " " ^ label ^ ": " ^ #category l ^ ": " ^ #reason l ^ "\n")}
+            else {passed = false, fails = true, keep = false,
+                  line = SOME ("FAIL " ^ host ^ " " ^ label ^ ": failure differs from the recorded generator HOST-BUG (see " ^ dir ^ ")" ^ log ^ "\n")}
+          | NONE => {passed = false, fails = true, keep = false,
+                     line = SOME ("FAIL " ^ host ^ " " ^ label ^ ": "
+                         ^ (if #status result = 124 then "ran past its " ^ Int.toString (timeoutOf label) ^ " s (LIB_HOST_TIMEOUT)"
+                            else if not (#built result) then "does not build" else if #status result <> 0 then
+                              (if #status result = 125 then "left a process behind" else "exited with " ^ Int.toString (#status result))
+                              else "the " ^ #judge t ^ " oracle differs")
+                         ^ " (see " ^ dir ^ ")" ^ log ^ "\n")}
+        end
+      val name = "lib-hosts/" ^ host ^ "/" ^ label
+      val k = if HostOutputs.enabled () then outputKey (host, label, sources) else NONE
+      val kept = case k of NONE => NONE | SOME k => Option.mapPartial keptOutput (HostOutputs.find k)
+      val (result, verdict, ran) =
+        case kept of
+          SOME r =>
+            let val v = judge r
+            in if not (#fails v) then (HostOutputs.note ("reused", name); say ("REUSED the output kept under " ^ valOf k ^ "\n"); (r, v, false))
+               else (HostOutputs.note ("refused", name);
+                     say ("REFUSED the output kept under " ^ valOf k ^ ", whose judgement fails: building again\n");
+                     let val r = build () in (r, judge r, true) end)
+            end
+        | NONE => let val r = build () in (r, judge r, true) end
+      val () = mkdirs dir
+      val () = write (dir ^ "/output", Hosts.libraryOutput host (#output result))
+      val () = write (dir ^ "/result", if #passed verdict then "PASS\n" else "FAIL\n")
+      val () =
+        case k of
+          SOME k => if not ran then () else
+            (HostOutputs.note ("ran", name);
+             if not (#keep verdict) then () else
+               let val status = dir ^ "/kept.status" and output = dir ^ "/kept.output" and messages = dir ^ "/kept.messages"
+               in write (status, (if #built result then "built " else "unbuilt ") ^ Int.toString (#status result) ^ "\n");
+                  write (output, #output result); write (messages, #messages result);
+                  HostOutputs.keep (k, [("status", status), ("output", output), ("messages", messages)]);
+                  HostOutputs.note ("kept", name)
+               end)
+        | NONE => ()
     in
-      case hangOf ls host label of
-        SOME l =>
-          if #built result andalso #status result = 124 then
-            say ("EXPLAINED " ^ host ^ " " ^ label ^ ": HOST-HANG: it still hangs (" ^ place l ^ "): " ^ #reason l ^ "\n")
-          else say ("FAIL " ^ host ^ " " ^ label ^ ": the known hang of " ^ place l ^ " has ended: "
-                    ^ (if passed then "it passes" else if not (#built result) then "it does not build"
-                       else "it exited with " ^ Int.toString (#status result))
-                    ^ "; remove the line, or give a failure a line of its own (see " ^ dir ^ ")" ^ log ^ "\n")
-      | NONE =>
-      if passed then ()
-      else case explains ls host label of
-        SOME l => if generatorHostBug host label {built = #built result, status = #status result, output = output} then
-          say ("EXPLAINED " ^ host ^ " " ^ label ^ ": " ^ #category l ^ ": " ^ #reason l ^ "\n")
-        else say ("FAIL " ^ host ^ " " ^ label ^ ": failure differs from the recorded generator HOST-BUG (see " ^ dir ^ ")" ^ log ^ "\n")
-      | NONE => say ("FAIL " ^ host ^ " " ^ label ^ ": "
-                    ^ (if #status result = 124 then "ran past its " ^ Int.toString (timeoutOf label) ^ " s (LIB_HOST_TIMEOUT)"
-                       else if not (#built result) then "does not build" else if #status result <> 0 then
-                         (if #status result = 125 then "left a process behind" else "exited with " ^ Int.toString (#status result))
-                         else "the " ^ #judge t ^ " oracle differs")
-                    ^ " (see " ^ dir ^ ")" ^ log ^ "\n")
+      case #line verdict of SOME l => say l | NONE => ()
     end
 
   fun unused ls host failed =
