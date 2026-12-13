@@ -716,7 +716,7 @@ and keeps its events and summary for 14 days.
 | `nightly.yml`, `compiler-mutants` | `make test-compiler-mutants`, a fourth of the mutants each (`COMPILER_MUTANTS_SHARD`, *Mutants of the compiler*) | 4 | 45-60 min |
 | `nightly.yml`, `sdl` | the pinned SDL3 and its make targets | 1 | 5 min |
 | `nightly.yml`, `measure` | the tag `measure`, alone on its runner | 1 | 85 min |
-| `nightly.yml`, `guard` | the coverage guard on `build`'s tree (*The coverage guard*): `make guard-vms guard`, and on Sundays and after a day that changed the compiler `make guard-weekly` (the coverage of the campaign's tests not of `check` on Sundays alone) | 1 | 20-39 min (about 4 by the ratio of record); the weekly part about 50 min more, and on Sundays 27-54 min more |
+| `nightly.yml`, `guard` | the coverage guard on `build`'s tree (*The coverage guard*): `make guard-vms guard`, and on Sundays and after a day that changed the compiler `make guard-weekly` (the coverage of the campaign's tests not of `check` on Sundays alone) | 1 | 15-29 min (about 3 by the ratio of record); the weekly part about 50 min more, and on Sundays 22-43 min more |
 | `nightly.yml`, `report` | the jobs' summaries; a failure if a job of Rune's failed (`rune`, `compiler-mutants`, `sdl`), the hosts' and `measure` apart | 1 | |
 
 So a pull request waits about 47 minutes, and the night takes about 1.6 h,
@@ -2911,19 +2911,21 @@ where its fix reverts: the nightly count holds it from the next night, the
 weekly replay from the next week.
 
 The baseline (measured 2026-12-13, the level milestone in every window
-against the whole level campaign, before the ruling): the milestone
-reaches 12,849 of the 12,863 runtime lines the whole campaign reaches (of
-17,528 in the objects that ran), 11,812 of its 11,889 branch arcs (of
-24,666) and all of its 25,254 compiler positions (of 39,943); the gap is
-the collector's (`runtime/gc`: `chunk.c`, `compact.c`, `segfit.c`,
-`copy.c`), which the programs of `tests/lang/gc-nightly.txt` reach in the
-collector's ways at night. Against the campaign's tests of `check`, the
-positions are the same 25,254 (theirs lie between the milestone's and the
-whole campaign's); its lines and arcs, between 12,849 and 12,863 and
-between 11,812 and 11,889, are to be measured (`-`), and so is how many of
-the whole campaign's only its other tests reach (the rows `nightly`; of
-the positions, none). The tolerance of 5 lines and 5 arcs is for another
-machine: two runs of the first baseline gave the same sets. It kills all
+against the campaign's tests of `check`): the milestone reaches all
+12,849 runtime lines they reach (of 17,528 in the objects that ran),
+11,812 of their 11,865 branch arcs (of 24,666; the 53 others are
+`runtime/value.h`'s, 46, `runtime/prims.c`'s,
+`runtime/register/jit/emit.c`'s and `runtime/register/fastprim.h`'s:
+`build/guard/out/unreached.txt`) and all their 25,254 compiler positions
+(of 39,943). The campaign's other tests
+reach 14 lines and 25 arcs more, of its 12,863 and 11,890, and no position
+(the rows `nightly`, `nightly-only.txt`): the collector's (`runtime/gc`:
+`copy.c`, `chunk.c`, `segfit.c`, `compact.c`, `minor.c`; 3 arcs of
+`value.h` and 1 of `sys_posix.c`), which the programs of
+`tests/lang/gc-nightly.txt` reach in the collector's ways. Against the
+whole campaign, before the ruling, the milestone's figures were the same,
+its gap those 14 lines and 77 arcs. The tolerance of 5 lines and 5 arcs is
+for another machine. It kills all
 61 mutants the campaign kills (K01 and K02 by the catchers
 `tests/runner/levels.tsv` names, `levels/pat.const_literals` and
 `levels/rt.equality_work-limit`; S01 and S02 in the other ways), and by
@@ -2944,23 +2946,25 @@ catches: in C3t without `lang/register/rt.tailcall_ref-given-on`, M14 lived
 level without `make/check-docs-generated`, T02 and G02 are missed (`FAIL
 guard: fault T02: the milestone set 0, the baseline 1`).
 
-What it cost on 2026-12-13, against the whole campaign, at `-j 6` on a
-16-processor machine under a load of 8 to 17: the nightly part 11,115
-CPU-s (2,006 s; the milestone's 2,527 runs 1,962 CPU-s, the campaign's
-13,690 others 8,678, gcov's reading the rest), of which the campaign's
-2,538 runs not of `check` took 6,436 (the 7 programs of `gc-nightly.txt`
-in 12 ways, 84 runs, 5,901; `tests/lang`'s 409 in the 6 stress ways, 2,454
-runs, 535): the nightly part is now about 4,700 CPU-s, and the coverage of
-the campaign's other tests about 6,400 on Sundays; the catalogue counted
-under a minute; the weekly part 2,872 CPU-s (2,871 s):
+What it costs, at `-j 6` on a 16-processor machine (2026-12-13, under a
+load of 5 to 14 beside other jobs): the nightly part 3,522 CPU-s (808 s;
+the milestone's 2,526 runs 1,520 CPU-s in 301 s, the campaign's 11,151
+other runs of `check` 1,467 in 321 s, the rest the makes before them,
+gcov's reading and the catalogue counted); the coverage of the campaign's
+other tests, on Sundays, 5,193 CPU-s (908 s; their 2,538 runs, the
+programs of `gc-nightly.txt` in 12 ways and `tests/lang`'s in the 6 stress
+ways, and the 818 compiles they wait for: 3,361 runs, 5,108 CPU-s in 890
+s). Against the whole campaign, before the ruling, the nightly part was
+11,115 CPU-s (2,006 s, under a load of 8 to 17). The weekly part 2,872
+CPU-s (2,871 s):
 the mutants 2,772 (2,777 s, one after another, most at 15 to 35 s, their
 build and the test that killed them last; M14 964 s), the replays 100 (94
 s). A search that finds nothing, through every stage, took 3,111 CPU-s
 (1,230 s). A 4-processor runner, at a CPU-second each and its processors
 kept busy, takes the CPU-seconds over 4, and twice that for a slower
-processor: the nightly part 20 to 39 minutes, under D11's 2 hours (by the
-ratio of record, *CI*, about 4), and the weekly part, whose mutants are
-built one at a time, about as long as here, and 27 to 54 minutes more on
+processor: the nightly part 15 to 29 minutes, under D11's 2 hours (by the
+ratio of record, *CI*, about 3), and the weekly part, whose mutants are
+built one at a time, about as long as here, and 22 to 43 minutes more on
 Sundays, under D11's 6 hours; the job
 `build` and `make guard-vms` not counted. A mutant whose program loops
 costs the test's whole time (M14: 900 s).
