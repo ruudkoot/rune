@@ -140,6 +140,83 @@ struct
         #label t = "language.c.analysis" andalso #source t = "tests/lib/language/c/analysis.sml") LibHosts.tests)
       val () = check ("target profile host coverage", List.exists (fn t : LibHosts.test =>
         #label t = "ffi.model.target" andalso #source t = "tests/lib/ffi/model/target.sml") LibHosts.tests)
+
+      (* What a library test reads, the key of its output names
+         (LibHosts.readsOf; the testing-time roadmap's M5): an edit of a
+         file it reads that left its key as it was would judge last night's
+         output again instead of a new one *)
+      val keyed = List.map (fn t : LibHosts.test => (#label t, LibHosts.readsOf (#label t, #source t))) LibHosts.tests
+      fun filesOf label =
+        case List.find (fn (l, _) => l = label) keyed of
+          SOME (_, r) => List.map (HostOutputs.relative []) (#files r) | NONE => []
+      fun wordsOf label = case List.find (fn (l, _) => l = label) keyed of SOME (_, r) => #words r | NONE => []
+      fun keys (label, path) = List.exists (fn f => f = path) (filesOf label)
+      fun below p = List.map (HostOutputs.relative []) (HostOutputs.tree (fromRoot (OS.Path.mkCanonical p)))
+      (* every file below each path a string of its source names in the tree *)
+      val () = List.app (fn t : LibHosts.test =>
+        let
+          val text = read (fromRoot (#source t))
+          val paths = List.filter (fn s => String.isSubstring "/" s andalso not (String.isPrefix "/" s)
+                                           andalso not (String.isSubstring ".." s) andalso exists (fromRoot s))
+                        (HostOutputs.strings text)
+          val missed = List.filter (fn p => not (List.all (fn f => keys (#label t, f)) (below p))) paths
+          (* a compiler's session on lib finds libraries by paths it makes *)
+          val session = String.isSubstring "lib=SOME\"lib\"" (String.translate (fn c => if Char.isSpace c then "" else str c) text)
+        in
+          List.app (fn p => say ("FAIL host-adapter: lib-hosts " ^ #label t ^ " names " ^ p ^ ", which its key leaves out\n")) missed;
+          if session andalso not (List.exists (fn (l, _) => l = #label t) LibHosts.reads)
+          then say ("FAIL host-adapter: lib-hosts " ^ #label t ^ " opens a compiler's session on lib, and LibHosts.reads names none of its reads\n")
+          else ()
+        end) LibHosts.tests
+      (* what a trace of each test's run on Poly/ML found it read (strace
+         -f, 2026-12-13): the paths the compiler's sessions on lib made, and
+         some of the data of those that read data *)
+      val traced =
+        [("compiler.api", ["lib/json/library.build", "lib/jsonrpc/library.build", "lib/test/unit/library.build", "library.build"]),
+         ("compiler.analysis", ["examples/virtual/table/main.sml", "examples/virtual/table/rune.workspace", "examples/virtual/table/tree.build",
+                                "examples/virtual/table/libraries/table-tree/library.build", "lib/basis/library.build",
+                                "lib/basis/list.sml", "library.build"]),
+         ("digest.digest", ["tests/lib/digest/python.txt"]),
+         ("json.suite", ["tests/lib/json/parsing/i_number_huge_exp.json"]),
+         ("language.c.frontend", ["tests/ffi/preprocess.h"]),
+         ("unicode.case-fold", ["tests/lib/unicode/CaseFolding.txt", "tests/lib/unicode/SpecialCasing.txt"]),
+         ("unicode.code-point", ["tests/lib/unicode/PropertyValueAliases.txt", "tests/lib/unicode/UnicodeData.txt"]),
+         ("unicode.graphemes", ["tests/lib/unicode/GraphemeBreakTest.txt"]),
+         ("unicode.identifier", ["tests/lib/unicode/DerivedCoreProperties.txt", "tests/lib/unicode/confusables.txt"]),
+         ("unicode.normalize", ["tests/lib/unicode/NormalizationTest.txt"]),
+         ("unicode.security", ["tests/lib/unicode/IdentifierStatus.txt", "tests/lib/unicode/ScriptExtensions.txt",
+                               "tests/lib/unicode/Scripts.txt"])]
+      val () = List.app (fn (label, paths) => List.app (fn p =>
+        if keys (label, p) then ()
+        else say ("FAIL host-adapter: lib-hosts " ^ label ^ " reads " ^ p ^ ", which its key leaves out\n")) paths) traced
+      (* the libraries a session on lib looks for and does not find
+         (lib/scoped, lib/table: compiler.analysis's projects) come with
+         their names; lib/cache is the libraries' cache, which no key names *)
+      val () = check ("a session on lib keys the libraries installed", List.all (fn label =>
+        List.exists (fn w => String.isPrefix "libraries " w andalso String.isSubstring " json " w
+                             andalso not (String.isSubstring " cache " w)) (wordsOf label)
+        andalso not (List.exists (String.isPrefix "lib/cache/") (filesOf label))) ["compiler.api", "compiler.analysis"])
+      (* the strings that name the tree's files, planted *)
+      val planted = dir ^ "/named.sml"
+      val () = write (planted, String.concat (List.map (fn s => "val _ = \"" ^ s ^ "\"\n")
+        ["examples/virtual/table", "docs/testing.md", "tests/lib/unicode/", "lib", "tests", "/etc/passwd", "../README.md",
+         "lib/no-such-library"]) ^ "(* \"lib/json\" *)\n")
+      val named = List.map (HostOutputs.relative []) (HostOutputs.named planted)
+      fun has p = List.exists (fn f => f = p) named
+      val () = check ("strings name the tree's files", has "examples/virtual/table/main.sml" andalso has "docs/testing.md"
+        andalso has "tests/lib/unicode/UnicodeData.txt"
+        andalso not (List.exists (fn f => String.isPrefix "lib/" f orelse String.isPrefix "/" f
+                                          orelse String.isSubstring "//" f orelse f = "README.md") named))
+      (* a key changes with a file's bytes and with its coming *)
+      val file = dir ^ "/read.txt"
+      fun keyOf () = HostOutputs.key {words = ["planted"], files = [("read.txt", file)]} (dir ^ "/planted-key")
+      val () = OS.FileSys.remove file handle OS.SysErr _ => ()
+      val absent = keyOf ()
+      val () = write (file, "one\n")
+      val one = keyOf ()
+      val () = write (file, "two\n")
+      val two = keyOf ()
+      val () = check ("a key follows what is read", absent <> one andalso one <> two andalso keyOf () = two)
     in () end
 
   fun command ["host-adapter-checks"] = SOME one

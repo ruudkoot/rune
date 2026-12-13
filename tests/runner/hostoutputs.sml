@@ -124,11 +124,18 @@ struct
     in code (0, []) end
 
   (* the files a program names to read, from the root: each string of its
-     source that names a file or directory under tests/, as a test runs
-     from the root (every file below a directory) *)
+     source that names a file or directory of the tree from the root, as a
+     test runs there (every file below a directory: examples/virtual/table,
+     tests/lib/unicode/); a path of two names or more, so that a word such
+     as "lib" or "tests" names none, and none outside the tree (from /, or
+     through ..). A path a program makes as it runs no string names: a
+     library test's are its reads (LibHosts.reads) *)
+  fun inTree s =
+    String.isSubstring "/" s andalso not (String.isPrefix "/" s)
+    andalso not (List.exists (fn n => n = "..") (String.fields (fn c => c = #"/") s))
   fun named source =
-    let val paths = List.filter (fn s => String.isPrefix "tests/" s andalso exists (fromRoot s)) (strings (read source))
-    in List.concat (List.map (fn p => tree (fromRoot p)) paths) end
+    let val paths = List.filter (fn s => inTree s andalso exists (fromRoot s)) (strings (read source))
+    in List.concat (List.map (fn p => tree (fromRoot (OS.Path.mkCanonical p))) paths) end
 
   (* the version scripts/fetch-hosts.sh installs of a host (its line
      VARIABLE=${VARIABLE:-VERSION}), or the variable's value where it is

@@ -935,8 +935,10 @@ status, output and messages, under a key of what that depends on
 * the host: its program and where it is installed, the version it says,
   its pin in `scripts/fetch-hosts.sh`;
 * the test's sources, and what a library test may read: every file of its
-  own directory, and each file that a string of its source names under
-  `tests/`;
+  own directory, every file below each path of the tree that a string of
+  its source names (`tests/lib/unicode/`, `examples/virtual/table`; a path
+  of two names or more), and the reads of `LibHosts.reads`, what it reads
+  by a path it makes as it runs;
 * the suite's shared files: `tests/basis` but its programs,
   `deviations.txt` and the laws' and `xc2`'s files;
 * the harness that runs the host: `bin/rune-matrix`'s sources
@@ -964,6 +966,20 @@ Rune's own suites keep nothing. Nor do these parts of the hosts' suites:
 * the laws;
 * the benchmarks;
 * the outside oracles.
+
+What a test reads was found by tracing each test's run on Poly/ML (`strace
+-f -e trace=%file`, 2026-12-13), the matrix's Basis tests that read and
+write files among them. The Basis tests read no file of the tree that their
+key leaves out: each writes and reads its files in its own directory under
+`tests/out`. Of the library tests, two read by paths they make, which no
+string names. Both are `compiler.api` and `compiler.analysis`, whose
+compiler sessions on `lib` find libraries by their names in `lib`, each
+`library.build` below it, and `library.build` at the root.
+`compiler.analysis` reads the Basis's files in `lib/basis` as well. They
+read `lib/cache` too, which no key names: a record there is believed only
+where every file it was made of is as it was ([build.md](build.md), *A
+library's index*). `runner/host-adapter` holds each test's key to what the
+trace found and to every path its source names.
 
 A run notes what it did under `RUN/host-outputs/`, a file a test in
 `reused`, `ran`, `kept`, `refused` and `unkept` (one that ran and was not

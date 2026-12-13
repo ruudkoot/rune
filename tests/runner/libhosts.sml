@@ -220,8 +220,7 @@ struct
      (HostOutputs, where RUNE_HOST_OUTPUTS names a directory; the
      testing-time roadmap's M5) under a key of the host (its version and
      pin), the test's label and limits, what it compiles (the libraries'
-     files and its own), what it may read (every file of its own directory
-     and each that a string of its source names under tests/), the
+     files and its own), what it may read (readsOf, below), the
      environment it reads, and what runs the host (Hosts, this file, the
      runner's library); the judgement below is made again each time, of
      the output kept or new. Kept is an output whose judgement passed or
@@ -231,20 +230,60 @@ struct
      one where it is kept *)
   type output = {built : bool, status : int, output : string, messages : string}
   val environment = [("terminal.session", ["TERM", "TERM_PROGRAM", "INSIDE_EMACS", "WT_SESSION"])]
+
+  (* What a test reads that no string of its source names, by a path it
+     makes as it runs, as a trace of every test's run on Poly/ML found
+     (strace -f, 2026-12-13; docs/testing.md, Hosts): a path of the tree,
+     every file below it (one that is not there is named as missing, so
+     that its coming is a change), or the libraries installed, by which a
+     compiler's session on lib (C.session {lib = SOME "lib", ...}) finds a
+     library: the names in lib and each library.build below it. Such a
+     session asks for library.build at the root as well, and
+     compiler.analysis's reads the Basis's files. It reads lib/cache too,
+     the frozen layer, which no key names: a record there is believed only
+     where every file it was made of is as it was (docs/build.md, A
+     library's index), so that what it gives is what those files give.
+     runner/host-adapter holds each test's key to the reads traced *)
+  datatype read = Path of string | Installed
+  val reads = [("compiler.api", [Installed, Path "library.build"]),
+               ("compiler.analysis", [Installed, Path "library.build", Path "lib/basis"])]
+
+  (* the libraries installed: the names in lib, and each library.build
+     below it, from the root; not lib/cache, the libraries' cache *)
+  fun installedLibraries () =
+    let
+      val names = List.filter (fn n => n <> "cache" andalso not (String.isPrefix "." n)) (sort (entries (fromRoot "lib")))
+      val files = List.concat (List.map (fn n => HostOutputs.tree (fromRoot ("lib/" ^ n))) names)
+    in (names, List.filter (fn p => OS.Path.file p = "library.build") files) end
+
+  (* what a test whose program is `source` may read, and its key names:
+     words, and files from the root (every file of its own directory, each
+     file that a string of its source names in the tree, and its reads) *)
+  fun readsOf (label, source) =
+    let
+      fun one (Path p) = ([], HostOutputs.tree (fromRoot p))
+        | one Installed = let val (names, files) = installedLibraries () in (["libraries " ^ String.concatWith " " names], files) end
+      val declared = List.map one (case List.find (fn (l, _) => l = label) reads of SOME (_, rs) => rs | NONE => [])
+    in
+      {words = List.concat (List.map #1 declared),
+       files = HostOutputs.tree (fromRoot (OS.Path.dir source)) @ HostOutputs.named (fromRoot source)
+               @ List.concat (List.map #2 declared)}
+    end
+
   fun outputKey (host, label, sources) =
     let
       val h = Hosts.get host
       val dir = location (host, label)
-      val source = List.last sources
-      val reads = HostOutputs.tree (fromRoot (OS.Path.dir source)) @ HostOutputs.named (fromRoot source)
+      val {words = readWords, files = readFiles} = readsOf (label, List.last sources)
       val variables = case List.find (fn (l, _) => l = label) environment of SOME (_, vs) => vs | NONE => []
     in
       Option.map (fn harness =>
         HostOutputs.key {words = ["library", "label " ^ label, "timeout " ^ Int.toString (timeoutOf label),
                                   "memory " ^ Int.toString (memoryOf label), "hangs " ^ env ("RUNE_HOST_HANGS", "")]
                                  @ List.map (fn v => "environment " ^ v ^ "=" ^ env (v, "")) variables
+                                 @ readWords
                                  @ HostOutputs.hostWords (h, Hosts.versionLine h dir),
-                         files = List.map (fn p => (HostOutputs.relative [] p, p)) (harness @ List.map fromRoot sources @ reads)}
+                         files = List.map (fn p => (HostOutputs.relative [] p, p)) (harness @ List.map fromRoot sources @ readFiles)}
                         (dir ^ "/output-key"))
         (HostOutputs.harness {files = ["tests/runner/libhosts.sml"], variables = []})
     end
