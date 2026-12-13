@@ -602,7 +602,7 @@ jobs:
         run: make guard-vms
 
       - name: make guard
-        run: env --default-signal=PIPE make guard GUARD_FLAGS=-j4
+        run: env --default-signal=PIPE make guard GUARD_FLAGS="-j 4"
 
       # the weekly part: on Sundays, where a commit of the last day changed
       # a source of the compiler (rune.plan's files), or by hand
@@ -610,6 +610,8 @@ jobs:
         id: weekly
         if: ${{ !cancelled() }}
         run: |
+          # the plan's files, a word each
+          # shellcheck disable=SC2046
           changed=$(git log --since='26 hours ago' --format=%h -- $(sh scripts/plan-files.sh rune.plan) | head -1)
           if [ "$(date -u +%u)" = 7 ] || [ -n "$changed" ] || [ "${{ github.event_name }}" = workflow_dispatch ]; then
             echo "run=yes" >> "$GITHUB_OUTPUT"
@@ -619,7 +621,7 @@ jobs:
 
       - name: make guard-weekly
         if: ${{ !cancelled() && steps.weekly.outputs.run == 'yes' }}
-        run: env --default-signal=PIPE make guard-weekly GUARD_FLAGS=-j4
+        run: env --default-signal=PIPE make guard-weekly GUARD_FLAGS="-j 4"
 
       - name: Keep the figures
         if: always()
