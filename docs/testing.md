@@ -757,9 +757,13 @@ the hosts' tests then), halved, with their builds and set-up: MLKit's
 that finds the hosts' caches empty (the first after a change of
 `scripts/fetch-hosts.sh`, whose hash keys them) installs the hosts first:
 SML/NJ 2026.2 builds its LLVM, 35 minutes here, in its job and in `cross`,
-whose limit is 3 h as the jobs `hosts`' is. A host's failure fails none of
-Rune's jobs (*Flaky tests*); `hosts`, `cross`, `oracles`, `measure` and
-`guard` are listed apart in `report`.
+whose limit is 3 h as the jobs `hosts`' is. Those caches are saved as soon
+as `make hosts` has installed the hosts, not at the job's end: a host whose
+tests fail is kept, one whose fetch or build failed is not (the next night
+tries again); and `scripts/fetch-hosts.sh` fetches SML/NJ from its other
+host (smlnj.org, smlnj.cs.uchicago.edu) where the first fails. A host's
+failure fails none of Rune's jobs (*Flaky tests*); `hosts`, `cross`,
+`oracles`, `measure` and `guard` are listed apart in `report`.
 
 The shards of `check.yml` are `--shard` of one selection (*Levels*): each
 job computes the same eight from `tests/runner/levels.tsv`, so a change of

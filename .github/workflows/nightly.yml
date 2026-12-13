@@ -296,10 +296,11 @@ jobs:
       # link <prefix>/rune. Where there is no entry yet (a first run, or one
       # GitHub evicted), the cache of every host that the job cross keeps,
       # so that no job builds SML/NJ 2026.2's LLVM again when one has; this
-      # job's entry is then saved with its host and the release alone.
+      # job's entry is then saved with its host and the release alone, as
+      # soon as make hosts has installed them (below).
       - name: The host and the release (cache)
         id: host-cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/.local/rune-hosts/${{ matrix.host }}
@@ -320,6 +321,20 @@ jobs:
       # startup, which would undo the flag on the run of the tests.
       - name: make hosts HOSTS="rune ${{ matrix.host }}"
         run: make hosts HOSTS="rune ${{ matrix.host }}"
+
+      # Saved once make hosts has installed them, not at the job's end,
+      # which saves nothing when a test fails: a host is cached when its
+      # tests fail, never when its fetch or build did (the step above failed).
+      - name: The host and the release (cache, save)
+        if: steps.host-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.local/rune-hosts/${{ matrix.host }}
+            ~/.local/rune-hosts/${{ matrix.host }}-[0-9]*
+            ~/.local/rune-hosts/rune-[0-9]*
+            ${{ matrix.host == 'smlnj-legacy' && '~/.local/rune-hosts/smlnj' || '' }}
+          key: ${{ steps.host-cache.outputs.cache-primary-key }}
 
       - name: The build (download)
         uses: actions/download-artifact@v4
@@ -416,15 +431,24 @@ jobs:
             libgmp-dev libffi-dev pkg-config gcc-multilib cmake g++ python3 zstd
 
       # Every host, the cache that the job hosts had before each host had a
-      # job, which the jobs hosts start from where theirs is missing.
+      # job, which the jobs hosts start from where theirs is missing; saved
+      # once make hosts has installed them all, as theirs.
       - name: Every host (cache)
-        uses: actions/cache@v4
+        id: all-cache
+        uses: actions/cache/restore@v4
         with:
           path: ~/.local/rune-hosts
           key: rune-hosts-all-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/fetch-hosts.sh') }}
 
       - name: make hosts HOSTS=all
         run: make hosts HOSTS=all
+
+      - name: Every host (cache, save)
+        if: steps.all-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.local/rune-hosts
+          key: ${{ steps.all-cache.outputs.cache-primary-key }}
 
       - name: The build (download)
         uses: actions/download-artifact@v4
