@@ -399,18 +399,20 @@ struct
   val checkRequirements = List.foldl (fn (tag, tree) => Test.tag tag tree)
     (Test.describe "runner" [LibHosts.job ("check-requirements", ["check-requirements"], [], 300)])
     ["check", "quick", "component:build"]
-  (* the runner's command line runs nothing it was not asked to (Inventory.cli) *)
-  val cliCheck = Test.tag "check" (Test.tag "quick" (Components.tag ["runner"]
-    (Test.describe "runner" [LibHosts.job ("cli", ["runner-cli"], [], 500)])))
+  (* the runner's command line runs nothing it was not asked to (Inventory.cli);
+     not quick's: 3.8 to 5.8 s of CPU by the load (2026-12-13), past its 5 s *)
+  val cliCheck = Test.tag "check" (Components.tag ["runner"]
+    (Test.describe "runner" [LibHosts.job ("cli", ["runner-cli"], [], 500)]))
   (* the map of the tree's paths to components holds: every path git
      tracks in one, every test in one it names (docs/testing.md,
      Components) *)
   val componentsCheck = Test.tag "check" (Components.tag ["build", "runner"]
     (Test.describe "runner" [LibHosts.job ("components", ["components"], [], 1500)]))
   (* the levels hold: milestone within campaign within nightly, and
-     milestone within its budget (docs/testing.md, Levels) *)
-  val levelsCheck = Test.tag "check" (Test.tag "quick" (Components.tag ["build", "runner"]
-    (Test.describe "runner" [LibHosts.job ("levels", ["levels"], [], 1500)])))
+     milestone within its budget (docs/testing.md, Levels); not quick's:
+     3.9 to 5.5 s of CPU by the load (2026-12-13), past its 5 s *)
+  val levelsCheck = Test.tag "check" (Components.tag ["build", "runner"]
+    (Test.describe "runner" [LibHosts.job ("levels", ["levels"], [], 1500)]))
   (* the pull-request check's shards of the level campaign hold each test
      once and are balanced (docs/testing.md, CI; .github/workflows/check.yml) *)
   val shardsCheck = Test.tag "check" (Components.tag ["build", "runner"]

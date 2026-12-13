@@ -2522,8 +2522,9 @@ test-compiler-mutants: $(RUNE) vm basis-cache bin/rune-test bin/rune-incremental
 # VM with -DRUNE_PCCOV, which marks the instructions it runs for the
 # compiler's positions (runtime/census/census.h). make guard is the nightly
 # part (coverage, the catalogue counted, the check), make guard-weekly the
-# weekly part (the mutants and the catalogue's replays, then the check); both
-# build what make check builds, so that their runs are make check's.
+# weekly part (the mutants and the catalogue's replays, then the check). The
+# guard makes what its tests need (Test.needs) before it runs them in its
+# trees, which make nothing.
 GUARD_VARIANTS := register gcbits cards escape stack stack-escape
 guard_srcs_register := $(NEW_SRCS)
 guard_srcs_gcbits := $(NEW_SRCS)
@@ -2555,11 +2556,11 @@ build/guard/pccov/runevm: build/foreign-selected $(NEW_SRCS) $(VM_HDRS) $(NEW_HD
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -DRUNE_JIT=$(RUNE_JIT) -DRUNE_PCCOV $(RT_INC) $(GMP_FLAGS) $(FFI_FLAGS) -o $@ $(NEW_SRCS) $(GMP_LDLIBS) $(VM_LIBS)
 guard-vms: $(foreach v,$(GUARD_VARIANTS),build/guard/$(v)/runevm) build/guard/pccov/runevm
-guard: check-tools guard-vms bin/rune-test
+guard: guard-vms bin/rune-test
 	bin/rune-test guard coverage $(GUARD_FLAGS)
 	bin/rune-test guard faults $(GUARD_FLAGS)
 	bin/rune-test guard check $(GUARD_FLAGS)
-guard-weekly: check-tools bin/rune-test
+guard-weekly: bin/rune-test
 	bin/rune-test guard mutants $(GUARD_FLAGS)
 	bin/rune-test guard faults --replay $(GUARD_FLAGS)
 	bin/rune-test guard check $(GUARD_FLAGS)

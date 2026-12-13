@@ -603,6 +603,7 @@ jobs:
           path: |
             build/guard/out/*
             build/guard/runs/*/runner.log
+            build/guard/runs/*/make.log
           if-no-files-found: ignore
           retention-days: 14
 

@@ -9,22 +9,28 @@
      bin/rune-test guard sets [OPTIONS]
 
    OPTIONS: `--milestone SET`, the milestone set (`GUARD_MILESTONE`, by
-   default `set:tests/guard/milestone.txt`, E2's set C3t, until the level
-   milestone exists: then `level:milestone`); `--campaign SET`, the
-   campaign level (`GUARD_CAMPAIGN`, by default `tier:check`); `-j N`, the
-   processors of a run (4); `--out DIR`, where the figures go
+   default `level:milestone`); `--campaign SET`, the campaign level
+   (`GUARD_CAMPAIGN`, by default `level:campaign`); `-j N`, the processors
+   of a run (4); `--out DIR`, where the figures go
    (build/guard/out); `--work DIR`, where the trees, runs and compilers go
    (build/guard: two commands at once each need their own). A SET is
    `set:FILE` (a test's path a line, as `bin/rune-test --set` reads them),
    `tier:NAME` or `level:NAME`: its tests and the tests they wait for, by
-   `bin/rune-test list`.
+   `bin/rune-test list`. Of a level, the tests it holds in every window of
+   the programs that rotate (docs/testing.md, Levels): its lists at the
+   seeds 0 and 1, whose windows do not meet, both; so that a figure does
+   not move with the commit that picks the window.
 
    Each measure runs tests through the runner, `bin/rune-test run --set`,
    in a tree of its own under WORK/trees: links to this tree's files but
    for bin/ and tests/out (as tests/runner/hsmutants.sml's), and in bin/
    links but for what the measure puts there and bin/rune-stack (the
-   Makefile's names this tree's bin/rune by its absolute path). So this
-   tree is never changed, and a run sees what make check's does.
+   Makefile's names this tree's bin/rune by its absolute path), each at
+   the time of the file it stands for. The runs make nothing
+   (`--no-build`): what their tests need (`Test.needs`) is made in this
+   tree first, as the nightly's build makes it (a dry run, a make of what
+   is missing or out of date). So this tree is never changed but by that
+   make, and a run sees what make check's does.
 
    - coverage: the C runtime's lines and branch arcs that the runs of
      tests/lang's programs reach, each on the gcov build of its way's VM
@@ -35,9 +41,10 @@
      VM built with RUNE_PCCOV (build/guard/pccov/runevm: it marks each
      instruction it runs into the map RUNE_PCCOV names,
      runtime/sys/sys_posix.c). Of the tests/lang family (compile/*, errors/*,
-     lang/* but the ways of the hosts' compilers, of native code and of
-     other machines, which run neither): the milestone set's tests, then the
-     campaign level's others, so that the campaign's figure is the union.
+     lang/* but the ways of the hosts' compilers, of native code, of other
+     machines and of the sanitizer's VM, which run neither): the milestone
+     set's tests, then the campaign level's others, so that the campaign's
+     figure is the union.
      Into OUT/coverage.tsv, and what the campaign level reaches that the
      milestone set does not into OUT/unreached.txt.
    - mutants: each mutant of the compiler (tests/runner/compilermutantlist.sml)
@@ -45,7 +52,8 @@
      `--all`, those named with `--ids`), built as make check's
      compiler-mutants/built-ID builds it, put as bin/rune.rbc of a tree,
      and run through the milestone set's own tests and judges: first the
-     test that killed it last (the baseline's), then the stages of
+     test that killed it last (the baseline's) and those the level names
+     as its catchers (tests/runner/levels.tsv), then the stages of
      tests/lang's family (the compiles; the default way; the other ways;
      the differential checks: levels, units, units-stack and positions),
      each in batches, in an order by the mutant's name, until
@@ -81,10 +89,21 @@ struct
     let fun go (a :: v :: rest) = if a = name then v else go (v :: rest) | go _ = default in go args end
   fun flag name args = List.exists (fn a => a = name) args
   type opts = {milestone : string, campaign : string, jobs : int, out : string, baseline : string, args : string list}
+  (* the options, and a word that is none of them a mistake, as the
+     runner's (lib/test/runner/cli.sml) *)
+  val valued = ["--milestone", "--campaign", "-j", "--out", "--work", "--baseline", "--ids"]
+  val flags = ["--all", "--replay", "--write"]
+  fun unknown args =
+    case args of
+      a :: rest => if List.exists (fn x => x = a) valued then (case rest of _ :: more => unknown more | [] => NONE)
+                   else if List.exists (fn x => x = a) flags then unknown rest
+                   else SOME a
+    | [] => NONE
   fun opts args : opts =
-    (work := fromRoot (option ("--work", "build/guard") args);
-    {milestone = option ("--milestone", env ("GUARD_MILESTONE", "set:tests/guard/milestone.txt")) args,
-     campaign = option ("--campaign", env ("GUARD_CAMPAIGN", "tier:check")) args,
+    (case unknown args of SOME a => raise Failed ("no option " ^ a ^ " of bin/rune-test guard") | NONE => ();
+     work := fromRoot (option ("--work", "build/guard") args);
+    {milestone = option ("--milestone", env ("GUARD_MILESTONE", "level:milestone")) args,
+     campaign = option ("--campaign", env ("GUARD_CAMPAIGN", "level:campaign")) args,
      jobs = getOpt (Int.fromString (option ("-j", "4") args), 4),
      out = fromRoot (option ("--out", "build/guard/out") args),
      baseline = fromRoot (option ("--baseline", "tests/guard/baseline.tsv") args),
@@ -142,7 +161,17 @@ struct
       case Substring.string k of
         "set" => listing ["--set", fromRoot arg]
       | "tier" => listing ["--tier", arg]
-      | "level" => (case listing ["--level", arg] of [] => raise Failed ("no test in the level " ^ arg) | ts => ts)
+      | "level" =>
+          (* the level's tests in every window of its programs that rotate
+             (docs/testing.md, Levels): its lists at the seeds 0 and 1,
+             whose windows do not meet, both *)
+          let
+            val second = StringSet.fromList (listing ["--level", arg, "--seed", "1"])
+          in
+            case List.filter (fn p => StringSet.member (second, p)) (listing ["--level", arg, "--seed", "0"]) of
+              [] => raise Failed ("no test in the level " ^ arg)
+            | ts => ts
+          end
       | _ => raise Failed ("a set is set:FILE, tier:NAME or level:NAME, not " ^ spec)
     end
   (* tests/lang's family, but the ways that run neither bin/rune.rbc nor
@@ -155,6 +184,20 @@ struct
         (top = "compile" orelse top = "errors") andalso not (List.exists (fn h => h = way) Lang.hosts)
         orelse top = "lang" andalso not (List.exists (fn x => String.isPrefix x way) ["host-", "native", "port-"])
     | _ => false
+  (* of those, coverage's: not the ways of a VM the guard does not count
+     (the sanitizer's), which reach nothing it measures *)
+  val counted = ["bin/runevm", "bin/runevm-stack", "bin/runevm-gcbits", "bin/runevm-cards", "bin/runevm-escape",
+                 "bin/runevm-stack-escape"]
+  fun otherVm way =
+    List.exists (fn (w : Lang.way) =>
+                   #name w = way andalso (case String.tokens Char.isSpace (#vm w) of
+                                            v :: _ => not (List.exists (fn c => c = v) counted)
+                                          | [] => true))
+                Lang.ways
+  fun coverageFamily p =
+    family p andalso (case String.fields (fn c => c = #"/") p of
+                        "lang" :: way :: _ => not (otherVm way)
+                      | _ => true)
   val differential = under ["levels/", "units/", "units-stack/", "positions/"]
 
   (* ---- trees of their own *)
@@ -177,11 +220,60 @@ struct
       link ("", ["bin", "tests"]); link ("bin/", "rune-stack" :: List.map #1 own); link ("tests/", ["out"]);
       script (t ^ "/bin/rune-stack", "exec " ^ quote (t ^ "/bin/rune") ^ " --target=stack \"$@\"\n");
       List.app (fn (n, make) => make (t ^ "/bin/" ^ n)) own;
+      (* each file made here at the time of the file it stands for, so that
+         make, which the runs only question (--no-build), finds the tree as
+         up to date as this one *)
+      List.app (fn n => if exists (root ^ "/bin/" ^ n)
+                        then ignore (exec {cmd = ["touch", "-r", root ^ "/bin/" ^ n, t ^ "/bin/" ^ n], dir = NONE,
+                                           stdin = "", stdout = "", stderr = "", timeout = 60})
+                        else ())
+               ("rune-stack" :: List.map #1 own);
       t
     end
   fun copyTo src dst =
     need (exec {cmd = ["cp", src, dst], dir = NONE, stdin = "", stdout = "", stderr = "", timeout = 60} = 0,
           "cannot copy " ^ src)
+
+  (* the paths, a file of them for --set *)
+  fun setFile (file, paths) = write (file, String.concat (List.map (fn p => p ^ "\n") paths))
+  (* what the tests `paths` (and those they wait for) need made, made in
+     this tree, before the trees run them without a make (--no-build): a
+     make in a tree of links would write through them, with the tree's
+     compiler, a mutant's among them. As the nightly's build makes what
+     the level campaign needs: a dry run, a make of what it says is
+     missing or out of date, and a dry run without building that must say
+     nothing is *)
+  fun makeNeeds (label, paths, jobs) =
+    let
+      val d = !work ^ "/runs/" ^ label ^ "-needs"
+      val () = (rmTree d; mkdirs d)
+      val set = d ^ "/set.txt"
+      val () = setFile (set, paths)
+      val stale = "  (missing or out of date)"
+      fun dry extra =
+        let
+          val out = d ^ "/dry-run" ^ String.concat extra ^ ".txt"
+          val code = exec {cmd = [fromRoot "bin/rune-test", "run", "--set", set, "--dry-run"] @ extra, dir = SOME root,
+                           stdin = "", stdout = out, stderr = out, timeout = 1800}
+        in
+          need (code = 0, "bin/rune-test run --dry-run ended " ^ int code ^ " (" ^ out ^ ")");
+          List.mapPartial (fn l => if String.isPrefix "make " l andalso String.isSuffix stale l
+                                   then SOME (String.substring (l, 5, size l - 5 - size stale)) else NONE)
+                          (lines (read out))
+        end
+      val targets = dry []
+      val make = case OS.Process.getEnv "MAKE" of SOME m => if m = "" then "make" else m | NONE => "make"
+      val log = d ^ "/make.log"
+    in
+      if null targets then ()
+      else
+        (say ("guard: making " ^ int (length targets) ^ " targets the tests need (" ^ log ^ ")\n");
+         ignore (exec {cmd = [make, "-k", "-j", int jobs] @ targets, dir = SOME root, stdin = "", stdout = log,
+                       stderr = log, timeout = 4 * 3600}));
+      case dry ["--no-build"] of
+        [] => ()
+      | left => raise Failed ("still missing or out of date after the make: " ^ String.concatWith " " left ^ " (" ^ log ^ ")")
+    end
 
   (* ---- runs *)
   type event = {path : string, verdict : string, cpu : real}
@@ -192,9 +284,12 @@ struct
   fun events dir : event list =
     List.concat
       (List.map (fn r =>
+                   (* a test's events, not the run's (its first line, `run`) *)
                    List.mapPartial (fn l => (let val v = Json.parse l
-                                             in SOME {path = text (member (v, "path")), verdict = text (member (v, "verdict")),
-                                                      cpu = number (member (v, "user")) + number (member (v, "system"))}
+                                             in case text (member (v, "path")) of
+                                                  "" => NONE
+                                                | path => SOME {path = path, verdict = text (member (v, "verdict")),
+                                                                cpu = number (member (v, "user")) + number (member (v, "system"))}
                                              end handle _ => NONE))
                                    (lines (read (dir ^ "/" ^ r ^ "/events.jsonl"))))
                 (entries dir))
@@ -202,8 +297,8 @@ struct
   fun cpuOf (ev : event list) = List.foldl (fn (e, s) => s + #cpu e) 0.0 ev
 
   (* the tests `paths` and those they wait for, run in the tree `t` as make
-     check runs them (a history of their own, this tree's to start from):
-     their events *)
+     check runs them (a history of their own, this tree's to start from),
+     what they need made in this tree before (makeNeeds): their events *)
   fun runIn (t, label, paths, jobs) : event list =
     if null paths then []
     else
@@ -211,13 +306,14 @@ struct
         val d = !work ^ "/runs/" ^ label
         val () = (rmTree d; mkdirs d)
         val set = d ^ "/set.txt"
-        val () = write (set, String.concat (List.map (fn p => p ^ "\n") paths))
+        val () = setFile (set, paths)
         val history = d ^ "/history.tsv"
         val () = write (history, read (fromRoot "build/test-history.tsv"))
         val log = d ^ "/runner.log"
         val code = Children.exec Subprocess.unlimited
                      (fn e => setEnv ("RUNE_TEST_ROOT", t) (unsetEnv ["RUNE_TEST_RUN", "RUNE_TEST_ACCEPT"] e))
-                     {cmd = [t ^ "/bin/rune-test", "run", "--set", set, "-j", int jobs, "--out", d ^ "/r", "--history", history],
+                     {cmd = [t ^ "/bin/rune-test", "run", "--no-build", "--set", set, "-j", int jobs, "--out", d ^ "/r",
+                             "--history", history],
                       dir = SOME t, stdin = "", stdout = log, stderr = log, timeout = 8 * 3600}
         val ev = events (d ^ "/r")
       in
@@ -335,11 +431,12 @@ struct
       val () = List.app (fn (vm, v) => need (not (exists (fromRoot ("bin/" ^ vm))) orelse exists (vms ^ "/" ^ v ^ "/runevm"),
                                              "no build/guard/" ^ v ^ "/runevm: make guard-vms")) variants
       val () = need (exists (vms ^ "/pccov/runevm"), "no build/guard/pccov/runevm: make guard-vms")
-      val m = List.filter family (resolve (#milestone g))
+      val m = List.filter coverageFamily (resolve (#milestone g))
       val inM = StringSet.fromList m
-      val rest = List.filter (fn p => not (StringSet.member (inM, p))) (List.filter family (resolve (#campaign g)))
+      val rest = List.filter (fn p => not (StringSet.member (inM, p))) (List.filter coverageFamily (resolve (#campaign g)))
       val () = say ("guard coverage: " ^ int (length m) ^ " tests of the milestone set, " ^ int (length rest)
                     ^ " more of the campaign level\n")
+      val () = makeNeeds ("cov", m @ rest, #jobs g)
       fun measure (name, tests) =
         let
           val d = !work ^ "/cov/" ^ name
@@ -463,6 +560,16 @@ struct
     List.find (fn r => case r of k :: n :: _ => k = kind andalso n = name | _ => false) rs
   fun col (r, i) = if length r > i then List.nth (r, i) else ""
 
+  (* the tests the level milestone names as a mutant's catcher
+     (tests/runner/levels.tsv, `catch PATH CPU IDS`), tried first after the
+     baseline's *)
+  fun catchers id =
+    List.mapPartial (fn r => case r of
+                               "catch" :: path :: _ :: ids :: _ =>
+                                 if List.exists (fn x => x = id) (String.tokens (fn c => c = #",") ids) then SOME path else NONE
+                             | _ => NONE)
+                    (rows (fromRoot "tests/runner/levels.tsv"))
+
   fun mutants (g : opts) =
     let
       val base = baseline (#baseline g)
@@ -476,6 +583,7 @@ struct
         | s => String.tokens (fn c => c = #",") s
       val tests = List.filter (fn p => family p orelse differential p) (resolve (#milestone g))
       val () = say ("guard mutants: " ^ int (length ids) ^ " mutants through " ^ int (length tests) ^ " tests of the milestone set\n")
+      val () = makeNeeds ("mutants", tests, #jobs g)
       val good = tree ("good-mutants", [])
       val out = #out g ^ "/mutants.tsv"
       fun one (id, acc) =
@@ -485,7 +593,8 @@ struct
                     SOME m => m
                   | NONE => raise Failed ("no mutant " ^ id)
           val campaign = case baselineOf (base, "mutant", id) of SOME r => col (r, 3) | NONE => "-"
-          val hint = case baselineOf (base, "mutant", id) of SOME r => List.filter (fn x => x <> "" andalso x <> "-") [col (r, 5)] | NONE => []
+          val hint = (case baselineOf (base, "mutant", id) of SOME r => List.filter (fn x => x <> "" andalso x <> "-") [col (r, 5)] | NONE => [])
+                     @ catchers id
           val row =
             case withCompiler (id, #edits m) of
               (NONE, why) => (say ("guard mutants: " ^ id ^ " does not build: " ^ why ^ "\n");
@@ -541,6 +650,11 @@ struct
       val replay = flag "--replay" (#args g)
       val base = baseline (#baseline g)
       val tests = List.filter (fn p => family p orelse differential p) (StringSet.toList m)
+      val fs = faultList ()
+      (* a replayed fault's own tests of the milestone set run too *)
+      val own = List.concat (List.map (fn (f : fault) => if #patch f = "-" then []
+                                                          else List.filter (fn p => StringSet.member (m, p)) (#tests f)) fs)
+      val () = if replay then makeNeeds ("faults", tests @ own, #jobs g) else ()
       val good = if replay then SOME (tree ("good-faults", [])) else NONE
       fun held (s, f : fault) = List.find (fn p => StringSet.member (s, p)) (#tests f)
       fun counted (f : fault) =
@@ -568,7 +682,6 @@ struct
                   [["replay", #id f, if isSome found then "1" else "0", campaign, "0", case found of SOME (_, p) => p | NONE => "-"]]
                 end
           end
-      val fs = faultList ()
       val rs = List.map counted fs @ (if replay then List.concat (List.map replayed fs) else [])
       val count = List.filter (fn r => col (r, 0) = "fault") rs
     in

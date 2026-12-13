@@ -1,13 +1,12 @@
-# The coverage guard's baseline (docs/testing.md, The coverage guard; tests/runner/guard.sml): each figure of the
-# milestone set (tests/guard/milestone.txt, E2's C3t, until the level milestone exists) and of the campaign level
-# (the tier check), a tolerance, and the test that killed the mutant or caught the fault there. bin/rune-test guard
-# check fails where a measured figure of the milestone set is below its line: a mutant or a fault (1, killed or
-# caught) it no longer kills or catches; of coverage, more of what the campaign level reaches unreached by the milestone
-# set than here (campaign - milestone), beyond the tolerance. A mutant's campaign figure is E2's (the kill matrix of
-# 2026-12-06), a replay's the tier check's, which holds the test that caught it, and the rest measured on 2026-12-13.
-# Two runs of coverage reached the same lines, arcs and positions; its tolerance of 5 lines and 5 arcs is for another
-# machine. A change that lowers a figure needs the owner's word (guard check --write writes the figures and keeps the
-# tolerances).
+# The coverage guard's baseline (docs/testing.md, The coverage guard; tests/runner/guard.sml): each figure of the level
+# milestone (the tests it holds in every window of its rotation: at the seeds 0 and 1, whose windows do not meet) and of
+# the level campaign, a tolerance, and the test that killed the mutant or caught the fault there. bin/rune-test guard
+# check fails where a measured figure of the milestone is below its line: a mutant or a fault (1, killed or caught) it
+# no longer kills or catches; of coverage, more of what the campaign level reaches unreached by the milestone than here
+# (campaign - milestone), beyond the tolerance. A mutant's campaign figure is E2's (the kill matrix of 2026-12-06), a
+# replay's the level campaign's, which holds the test that caught it, and the rest measured on 2026-12-13. Two runs of
+# coverage reached the same lines, arcs and positions; its tolerance of 5 lines and 5 arcs is for another machine. A
+# change that lowers a figure needs the owner's word (guard check --write writes the figures and keeps the tolerances).
 kind	name	milestone	campaign	tolerance	by
 mutant	E09	-	0	0	-
 mutant	E11	-	0	0	-
@@ -16,8 +15,8 @@ mutant	M17	-	0	0	-
 mutant	M19	-	0	0	-
 mutant	L10	-	0	0	-
 mutant	R05	-	0	0	-
-coverage	runtime-lines	12715	12860	5	of 17528
-coverage	runtime-branches	11727	11870	5	of 24666
+coverage	runtime-lines	12849	12863	5	of 17528
+coverage	runtime-branches	11812	11889	5	of 24666
 coverage	compiler-positions	25254	25254	0	of 39943
 mutant	E01	1	1	0	compile/stack/rt.exn.uncaught_astra-match-list
 mutant	E02	1	1	0	errors/register/err.eqtype_fn
@@ -78,26 +77,26 @@ mutant	S02	1	1	0	lang/gc-throughput/basis.posix_process
 mutant	X01	1	1	0	errors/stack/err.flex_later_file_units
 mutant	X02	1	1	0	errors/register/err.flex_later_file_units
 mutant	X03	1	1	0	errors/stack/err.flex_two_labels_units
-mutant	K01	1	1	0	units/basis.commandline_args
-mutant	K02	1	1	0	units/basis.runeforeign_callbackstatus
+mutant	K01	1	1	0	levels/pat.const_literals
+mutant	K02	1	1	0	levels/rt.equality_work-limit
 fault	C02	1	1	0	doc/lawerrors.lib
 fault	T01	0	0	0	-
 fault	C07	1	1	0	doc/annot.lib
-fault	C16	0	0	0	-
+fault	C16	0	1	0	-
 fault	G02	1	1	0	make/check-docs-generated
 fault	G04	1	1	0	intinf/hardening/gmp-free
 fault	G05	1	1	0	reproducible/@compare
 fault	G06	1	1	0	budgets/register/bootstrap
 fault	G07	1	1	0	lib/compiler/api
-fault	G08	1	1	0	make/check-isa
+fault	G08	1	1	0	isa/rune
 fault	G09	1	1	0	basis/rune-opt/mono.int32
-fault	G10	1	1	0	make/test-compiler-state
+fault	G10	1	1	0	compiler-state/audit
 fault	G11	1	1	0	compiler/lint-rules
 fault	G12	1	1	0	budgets/register/bootstrap
 fault	C17	0	0	0	-
 fault	G13	1	1	0	compiler/stack
 fault	G14	1	1	0	compiler-mutants/prepare
-fault	G15	1	1	0	make/test-compiler-state
+fault	G15	1	1	0	compiler-state/audit
 fault	G16	1	1	0	native/code/debug/mod.dynamic.functor_export
 fault	G17	1	1	0	budgets/register/compile-expo
 fault	G18	1	1	0	heap/replay/compile-sigs/validate
@@ -110,17 +109,17 @@ fault	G27	1	1	0	compiler-mutants/prepare
 fault	G28	1	1	0	runner/host-adapter
 fault	G29	1	1	0	scenarios/buildfile/build-list-closure
 fault	G30	1	1	0	budgets/register/compile-funapp-unitswhole
-fault	G31	0	1	0	-
-fault	G32	1	1	0	hs/accept/cls.class.basic
+fault	G31	1	1	0	lsp/protocol-check
+fault	G32	1	1	0	hs-rhc-corpus/vendored-ghc-legacy
 fault	G36	1	1	0	lib/language/haskell/hsiface
 fault	G40	0	0	0	-
-fault	G42	0	0	0	-
+fault	G42	0	1	0	-
 fault	G37	1	1	0	compiler/lint-rules
 fault	G38	1	1	0	register/@call-index
-fault	G44	0	0	0	-
-fault	C22	0	0	0	-
-fault	G51	1	1	0	runner/host-adapter
-fault	T03	1	1	0	reproducible/@compare
+fault	G44	0	1	0	-
+fault	C22	0	1	0	-
+fault	G51	1	1	0	hs/syntax/mutants
+fault	T03	1	1	0	bootstrap/stack
 fault	G45	1	1	0	runner/migration-inventory
 fault	G46	1	1	0	budgets/register/fib
 fault	T02	1	1	0	make/check-docs-generated
