@@ -288,22 +288,25 @@ jobs:
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
             libgmp-dev libffi-dev pkg-config gcc-multilib cmake g++ python3 zstd
 
-      # The host alone, a cache of its own: fetch-hosts.sh's
+      # The host and the Rune release, a cache of their own: fetch-hosts.sh's
       # <prefix>/<host>-<version> and the link <prefix>/<host> it reads back
-      # (and SML/NJ 110.99.9's other link, smlnj). Where there is no entry
-      # yet (a first run, or one GitHub evicted), the cache of every host
-      # that the job cross keeps, so that no job builds SML/NJ 2026.2's
-      # LLVM again when one has; this job's entry is then saved with the
-      # host alone.
-      - name: The host (cache)
+      # (and SML/NJ 110.99.9's other link, smlnj), and the release in its
+      # versioned directory, <prefix>/rune-X.Y, which every make here runs
+      # (bin/rune-build, stage 0's choice: scripts/boot-host.sh), not the
+      # link <prefix>/rune. Where there is no entry yet (a first run, or one
+      # GitHub evicted), the cache of every host that the job cross keeps,
+      # so that no job builds SML/NJ 2026.2's LLVM again when one has; this
+      # job's entry is then saved with its host and the release alone.
+      - name: The host and the release (cache)
         id: host-cache
         uses: actions/cache@v4
         with:
           path: |
             ~/.local/rune-hosts/${{ matrix.host }}
             ~/.local/rune-hosts/${{ matrix.host }}-[0-9]*
+            ~/.local/rune-hosts/rune-[0-9]*
             ${{ matrix.host == 'smlnj-legacy' && '~/.local/rune-hosts/smlnj' || '' }}
-          key: rune-hosts-${{ matrix.host }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/fetch-hosts.sh') }}
+          key: rune-hosts-${{ runner.os }}-${{ runner.arch }}-${{ matrix.host }}-${{ hashFiles('scripts/fetch-hosts.sh') }}
 
       - name: Every host (cache, where the host has none)
         if: steps.host-cache.outputs.cache-hit != 'true'
@@ -315,8 +318,8 @@ jobs:
       # fetch-hosts.sh puts SIGPIPE back at its default before SML/NJ links
       # its heap. The heap records the disposition and restores it on
       # startup, which would undo the flag on the run of the tests.
-      - name: make hosts HOSTS=${{ matrix.host }}
-        run: make hosts HOSTS=${{ matrix.host }}
+      - name: make hosts HOSTS="rune ${{ matrix.host }}"
+        run: make hosts HOSTS="rune ${{ matrix.host }}"
 
       - name: The build (download)
         uses: actions/download-artifact@v4
@@ -329,13 +332,29 @@ jobs:
           zstd -d -q -c "$RUNNER_TEMP/build.tar.zst" | tar -x -f -
           rm -f "$RUNNER_TEMP/build.tar.zst"
 
-      # The Rune release, which the makes of the tests' needs reach, fetched
-      # once before them; and the frozen layer's stats (the jobs rune).
+      # Stage 0's compiler, the release that make hosts installed, chosen
+      # once before the tests' makes; and the frozen layer's stats (the
+      # jobs rune).
       - name: The boot host
         run: make build/bootstrap/boot.host && cat build/bootstrap/boot.host
 
       - name: The frozen layer's stats
         run: make basis-cache-stats
+
+      # MLton's builds one at a time, before the run's make, which makes
+      # what the tests need two at a time: each can take about 10 GB
+      # (docs/testing.md, Hosts), and the runner has 16. One that fails
+      # here the run's make meets again, and fails the tests that need it.
+      - name: MLton's builds, one at a time
+        if: matrix.host == 'mlton'
+        env:
+          NATIVE_HOST: "yes"
+          MAKE: make
+        run: |
+          bin/rune-test run --dry-run --level nightly 'tag:host:mlton' > "$RUNNER_TEMP/dry-run"
+          sed -n 's/^make \(bin\/[a-z]*-mlton\)  (missing or out of date)$/\1/p' "$RUNNER_TEMP/dry-run" > "$RUNNER_TEMP/mlton"
+          cat "$RUNNER_TEMP/mlton"
+          if [ -s "$RUNNER_TEMP/mlton" ]; then xargs make -j1 -k < "$RUNNER_TEMP/mlton" || echo "MLton's builds: one failed, which the run makes again"; fi
 
       - name: Test history (restore)
         uses: actions/cache/restore@v4
@@ -373,15 +392,17 @@ jobs:
           retention-days: 14
 
   # cross/*, the seven builds of the compiler, runedoc and runeopt making
-  # the same bytes (host:cross): beside the jobs hosts, with every host
-  # from a cache of its own and their builds made here, as the job hosts
-  # makes one host's (the testing-time roadmap's D6 has it after them,
-  # which would add this job's wall to MLKit's). Flaky and strict as
-  # theirs; its failure fails none of the jobs rune.
+  # the same bytes (host:cross): beside the jobs hosts, not after them as
+  # the testing-time roadmap's D6 has it, since it installs every host
+  # from a cache of its own and makes their builds itself, and nothing
+  # passes between the jobs; after them would add its wall to MLKit's.
+  # Up to 3 h, as theirs: a run with no cache builds every host first
+  # (SML/NJ 2026.2's LLVM the longest). Flaky and strict as theirs; its
+  # failure fails none of the jobs rune.
   cross:
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
 
@@ -421,6 +442,17 @@ jobs:
 
       - name: The frozen layer's stats
         run: make basis-cache-stats
+
+      # MLton's builds one at a time, as in the job hosts of MLton.
+      - name: MLton's builds, one at a time
+        env:
+          NATIVE_HOST: "yes"
+          MAKE: make
+        run: |
+          bin/rune-test run --dry-run --level nightly 'tag:host:cross' > "$RUNNER_TEMP/dry-run"
+          sed -n 's/^make \(bin\/[a-z]*-mlton\)  (missing or out of date)$/\1/p' "$RUNNER_TEMP/dry-run" > "$RUNNER_TEMP/mlton"
+          cat "$RUNNER_TEMP/mlton"
+          if [ -s "$RUNNER_TEMP/mlton" ]; then xargs make -j1 -k < "$RUNNER_TEMP/mlton" || echo "MLton's builds: one failed, which the run makes again"; fi
 
       - name: Test history (restore)
         uses: actions/cache/restore@v4
@@ -503,6 +535,15 @@ jobs:
         run: |
           zstd -d -q -c "$RUNNER_TEMP/build.tar.zst" | tar -x -f -
           rm -f "$RUNNER_TEMP/build.tar.zst"
+
+      # The Rune release, which the runner's make (its question, here) runs
+      # (bin/rune-build, stage 0's choice), fetched once; and the frozen
+      # layer's stats (the jobs rune).
+      - name: The boot host
+        run: make build/bootstrap/boot.host && cat build/bootstrap/boot.host
+
+      - name: The frozen layer's stats
+        run: make basis-cache-stats
 
       - name: Test history (restore)
         uses: actions/cache/restore@v4

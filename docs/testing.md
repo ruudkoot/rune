@@ -727,9 +727,9 @@ and keeps its events and summary for 14 days.
 | `check.yml`, `check` | the shards' summaries in one table, and a failure if a job failed: what a pull request waits for | 1 | |
 | `nightly.yml` (every night), `build` | the Rune release, `make check-tools portability`, and what else the campaign's tests need | 1 | 11 min |
 | `nightly.yml`, `rune` | the level campaign, a group of components to a job: `rhc` in two shards, `compiler`, `lang` (the language, the runtime, native code), `tools` (rscheme, rprolog and the servers), `rest` | 6 | 23-51 min |
-| `nightly.yml`, `hosts` | a host's suite (`tag:host:NAME`, *Hosts*) with what it waits for, strict, a job for each SML host: the host from a cache of its own (`make hosts HOSTS=NAME`; where it has none, from `cross`'s), its builds, which this job makes, and its matrix's report (`report-NAME.md`) | 6 | MLKit 55 min, MLton 35, SML/NJ 2026.2 26, SML/NJ 110.99.9 15 (both), Poly/ML 12 |
-| `nightly.yml`, `cross` | `cross/*` (`tag:host:cross`), strict, with every host from one cache (`make hosts HOSTS=all`) and their twelve builds, which it makes; beside the jobs `hosts`, not after them (the testing-time roadmap's D6), so as not to add to MLKit's time | 1 | 30 min |
-| `nightly.yml`, `oracles` | the hosts' tests of no SML host and not `cross/*`: the outside oracles (the other Prologs and Schemes, Pillow, LittleCMS, ImageMagick, Matplotlib, fontTools, Batik, librsvg, xmllint), whose packages only this job installs, strict, `--no-build` | 1 | 10 min |
+| `nightly.yml`, `hosts` | a host's suite (`tag:host:NAME`, *Hosts*) with what it waits for, strict, a job for each SML host: the host and the Rune release (`rune-X.Y`, which every make runs) from a cache of their own (`make hosts HOSTS="rune NAME"`; where it has none, from `cross`'s), its builds, which this job makes (MLton's one at a time, before the run), and its matrix's report (`report-NAME.md`) | 6 | MLKit 55 min, MLton 35, SML/NJ 2026.2 26, SML/NJ 110.99.9 15 (both), Poly/ML 12 |
+| `nightly.yml`, `cross` | `cross/*` (`tag:host:cross`), strict, with every host and the release from one cache (`make hosts HOSTS=all`) and their twelve builds, which it makes (MLton's one at a time); beside the jobs `hosts`, not after them (the testing-time roadmap's D6), as nothing passes between them, so as not to add to MLKit's time | 1 | 30 min |
+| `nightly.yml`, `oracles` | the hosts' tests of no SML host and not `cross/*`: the outside oracles (the other Prologs and Schemes, Pillow, LittleCMS, ImageMagick, Matplotlib, fontTools, Batik, librsvg, xmllint), whose packages only this job installs, strict, `--no-build`, with the release fetched as the jobs `rune` fetch it | 1 | 10 min |
 | `nightly.yml`, `compiler-mutants` | `make test-compiler-mutants`, a fourth of the mutants each (`COMPILER_MUTANTS_SHARD`, *Mutants of the compiler*) | 4 | 45-60 min |
 | `nightly.yml`, `sdl` | the pinned SDL3 and its make targets | 1 | 5 min |
 | `nightly.yml`, `measure` | the tag `measure`, alone on its runner | 1 | 85 min |
@@ -745,9 +745,13 @@ tests that take 65,714 s here). The hosts' jobs are predicted from their
 tests' walls in the nightly run 49101801575 (at `-j 2`, two jobs of all
 the hosts' tests then), halved, with their builds and set-up: MLKit's
 5,727 s of tests, its matrix and `lib-hosts/mlkit` no longer one at a time
-(*Hosts*), MLton's 3,270, SML/NJ 2026.2's 2,405, `cross/*` 1,593. A host's
-failure fails none of Rune's jobs (*Flaky tests*); `hosts`, `cross`,
-`oracles`, `measure` and `guard` are listed apart in `report`.
+(*Hosts*), MLton's 3,270, SML/NJ 2026.2's 2,405, `cross/*` 1,593. A run
+that finds the hosts' caches empty (the first after a change of
+`scripts/fetch-hosts.sh`, whose hash keys them) installs the hosts first:
+SML/NJ 2026.2 builds its LLVM, 35 minutes here, in its job and in `cross`,
+whose limit is 3 h as the jobs `hosts`' is. A host's failure fails none of
+Rune's jobs (*Flaky tests*); `hosts`, `cross`, `oracles`, `measure` and
+`guard` are listed apart in `report`.
 
 The shards of `check.yml` are `--shard` of one selection (*Levels*): each
 job computes the same eight from `tests/runner/levels.tsv`, so a change of
@@ -854,9 +858,9 @@ both its configurations at `-j 4`, made the same records in 546 s as in
 894 s one at a time, and wrote nothing outside their own directories
 (2026-12-13). The longest test of a host is then SML/NJ 2026.2's longest
 collect, 788 s. They run each night in CI (`.github/workflows/nightly.yml`:
-a job for each host, which installs it with `make hosts HOSTS=NAME`, one
-for `cross/*`, with every host, and one for the outside oracles, with their
-packages) and at a campaign's close. The suites (tests of the level
+a job for each host, which installs it and the release with `make hosts
+HOSTS="rune NAME"`, one for `cross/*`, with every host, and one for the
+outside oracles, with their packages) and at a campaign's close. The suites (tests of the level
 nightly, 2026-12-13):
 
 | Suite | Tests | What |
