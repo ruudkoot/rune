@@ -20,7 +20,10 @@ sig
      `CLICOLOR_FORCE`). A command takes no more CPUs than the run has, and
      finds how many it has in `RUNE_TEST_CPUS`, the run's directory in
      `RUNE_TEST_RUN` and the tree's in `RUNE_TEST_ROOT`, both absolute;
-     `RUNE_TEST_ACCEPT` is 1 in a run that accepts (`accept`). *)
+     `RUNE_TEST_ACCEPT` is 1 in a run that accepts (`accept`), and
+     `RUNE_TEST_NO_BUILD` the tree's directory in a run that makes nothing
+     (`make`'s `build` false), so that a run inside the test in the same
+     tree (a matrix's) makes nothing either. *)
   type command = {program : string, args : string list, env : string list option, dir : string option,
                   stdin : string option, timeout : Time.time, cap : int, cpus : int, memory : int,
                   pools : string list, exclusive : bool, after : string list,

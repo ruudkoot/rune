@@ -99,9 +99,11 @@ RUNE    ?= bin/rune
 # need: the compiler makes the register bytecode of bin/runevm unless
 # told otherwise. It is written whenever make reads this file, and renamed
 # into place, since the steps of make check that run at once each read
-# this file while the others' tests run it.
+# this file while the others' tests run it. Not when $(RUNE) is
+# bin/rune-stack itself (RUNE=bin/rune-stack, which the matrix's runs of
+# the stack bytecode set), which would make it run itself.
 RUNE_STACK := bin/rune-stack
-$(shell mkdir -p bin && printf '#!/bin/sh\nexec "%s" --target=stack "$$@"\n' '$(abspath $(RUNE))' > $(RUNE_STACK).$$$$ && chmod +x $(RUNE_STACK).$$$$ && mv -f $(RUNE_STACK).$$$$ $(RUNE_STACK))
+$(if $(filter $(abspath $(RUNE_STACK)),$(abspath $(RUNE))),,$(shell mkdir -p bin && printf '#!/bin/sh\nexec "%s" --target=stack "$$@"\n' '$(abspath $(RUNE))' > $(RUNE_STACK).$$$$ && chmod +x $(RUNE_STACK).$$$$ && mv -f $(RUNE_STACK).$$$$ $(RUNE_STACK)))
 RUNEVM  ?= bin/runevm-stack
 # The register VM with its JIT, which runs what $(RUNE) makes: the default for
 # the suites of the libraries, the examples and the laws (the owner,
