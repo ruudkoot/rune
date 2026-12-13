@@ -2312,12 +2312,12 @@ hosts: | $(if $(filter-out rune,$(HOSTS)),build/.doctor-matrix)
 # The hosts' tests (docs/testing.md, Hosts), run each night and at a
 # campaign's close, never by make check. By default (or HOSTS=all) every
 # one: the level nightly less the campaign and measure, the hosts' suites
-# (the tests tagged host:NAME), as the nightly's job hosts runs them. HOSTS
-# names suites (`make check-hosts HOSTS=mlton`), whose tests run with what
-# they wait for: a host's matrix report too (matrix/report/HOST), which
-# waits for its configurations and Rune's alone. The runner makes what the
-# tests need, a host's builds among it. Strict: a missing host is an ERROR
-# here, not a SKIP.
+# (the tests tagged host:NAME), as the nightly's jobs hosts, cross and
+# oracles run them between them. HOSTS names suites (`make check-hosts
+# HOSTS=mlton`), whose tests run with what they wait for: a host's matrix
+# report too (matrix/report/HOST), which waits for its configurations and
+# Rune's alone. The runner makes what the tests need, a host's builds among
+# it. Strict: a missing host is an ERROR here, not a SKIP.
 .PHONY: check-hosts
 check-hosts: all bin/rune-test | build/.doctor-check
 	$(RUNE_TEST) --level nightly --strict $(if $(filter-out all,$(HOSTS)),$(foreach h,$(HOSTS),tag:host:$(h)),'!tag:campaign & !tag:measure')
