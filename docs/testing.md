@@ -593,27 +593,29 @@ costs (*Levels*), and may break the second.
 Two workflows run the tests on GitHub's runners, each built once and run
 in jobs at once (the testing-time roadmap's D8). Every job first sets the
 files and directories of its checkout to one old time. A job `build` then
-makes what the tests need (`make check-tools`, *What a test needs made*)
-and hands the test jobs, as one tar, what is newer at its end than at its
-start: what it made or changed, files and directories, each with its mode
-and time, which an artefact would not keep (but the runs, `tests/out`,
-and GMP's build tree). A test job unpacks it over its own checkout, so
-that make finds what the job `build` left, every target up to date, and
-fetches the Rune release the build chose to build stage 0
-(`scripts/boot-host.sh`) before a test's make would. The jobs of Rune's
-tests run with `--no-build`: they make nothing, and a target the build
-did not leave up to date is an error of the tests that need it (`make
-TARGET`), not a build on every runner. Each test job runs at `-j 2` with a
-history of its own (*Running the tests*) and keeps its events and summary
-for 14 days.
+makes what the tests need (`make check-tools`, then what else the tests of
+the level campaign that can run there name, as `bin/rune-test run --level
+campaign --dry-run` lists them, *What a test needs made*; a second dry run
+fails the build if one is still missing or out of date) and hands the test
+jobs, as one tar, what is newer at its end than at its start: what it made
+or changed, files and directories, each with its mode and time, which an
+artefact would not keep (but the runs, `tests/out`, and GMP's build tree).
+A test job unpacks it over its own checkout, so that make finds what the
+job `build` left, every target up to date, and fetches the Rune release
+the build chose to build stage 0 (`scripts/boot-host.sh`) before a test's
+make would. The jobs of Rune's tests run with `--no-build`: they make
+nothing, and a target the build did not leave up to date is an error of
+the tests that need it (`make TARGET`), not a build on every runner. Each
+test job runs at `-j 2` with a history of its own (*Running the tests*)
+and keeps its events and summary for 14 days.
 
 | Workflow, job | What | Jobs | Predicted |
 |---|---|---|---|
-| `check.yml` (each pull request and push to master), `build` | the hosts (`make hosts`), `make gmp-dep doctor check-tools portability` | 1 | 15 min |
+| `check.yml` (each pull request and push to master), `build` | the hosts (`make hosts`), `make gmp-dep doctor check-tools portability`, and what else the campaign's tests need | 1 | 15 min |
 | `check.yml`, `test` | the level campaign, `bin/rune-test run --no-build --level campaign --shard I/8`, without the hosts, the VMs of other machines under qemu | 8 | 28-30 min each, 3 of them set-up |
 | `check.yml`, `ffi-disabled` | the build without the FFI, of its own | 1 | |
 | `check.yml`, `check` | the shards' summaries in one table, and a failure if a job failed: what a pull request waits for | 1 | |
-| `nightly.yml` (every night), `build` | the hosts, `make check-tools portability` | 1 | 11 min |
+| `nightly.yml` (every night), `build` | the hosts, `make check-tools portability`, and what else the campaign's tests need | 1 | 11 min |
 | `nightly.yml`, `rune` | the level campaign, a group of components to a job: `rhc` in two shards, `compiler`, `lang` (the language, the runtime, native code), `tools` (rscheme, rprolog and the servers), `rest` | 6 | 23-51 min |
 | `nightly.yml`, `hosts` | the hosts' tests, the level nightly less the campaign, in two shards, with the hosts and the other Prologs, Schemes and Python oracles of the host suites (until each host has a job of its own, the roadmap's M6) | 2 | 45-65 min |
 | `nightly.yml`, `compiler-mutants` | `make test-compiler-mutants`, a fourth of the mutants each (`COMPILER_MUTANTS_SHARD`, *Mutants of the compiler*) | 4 | 45-60 min |

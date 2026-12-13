@@ -53,7 +53,9 @@ jobs:
       # the VMs of other machines, which the campaign's tests run under qemu
       # (libgcc-N follows this gcc; the full gcc-*-linux-gnu cross compilers
       # are not installed: gcc-powerpc64-linux-gnu conflicts with
-      # gcc-multilib, which the 32-bit VM needs).
+      # gcc-multilib, which the 32-bit VM needs). The same as the job
+      # test's, binfmt too, so that the capabilities the runner finds here
+      # are a shard's (below).
       - name: Packages
         run: |
           sudo apt-get update -q
@@ -67,6 +69,8 @@ jobs:
             libc6-dev-arm64-cross binutils-aarch64-linux-gnu \
             "libgcc-${v:-13}-dev-arm64-cross"
           python3 -c 'import jupyter_client, zmq'
+          sudo sh -c 'cat /usr/lib/binfmt.d/qemu-ppc64.conf > /proc/sys/fs/binfmt_misc/register' || true
+          sudo sh -c 'cat /usr/lib/binfmt.d/qemu-aarch64.conf > /proc/sys/fs/binfmt_misc/register' || true
 
       - name: Host SML systems (cache)
         uses: actions/cache@v4
@@ -91,6 +95,24 @@ jobs:
       # portability): the shards make nothing (--no-build below).
       - name: make check-tools portability
         run: make check-tools portability
+
+      # make check-tools is not all the level campaign needs: what else
+      # its tests that can run here name (Test.needs), as the runner's dry
+      # run lists them, with the shards' NATIVE_HOST and MAKE; then a
+      # second dry run, which fails the build if a target is still missing
+      # or out of date (the inventory grows when build/basis-examples is
+      # made), before eight shards find it.
+      - name: What else the level campaign needs
+        env:
+          NATIVE_HOST: "yes"
+          MAKE: make
+        run: |
+          bin/rune-test run --level campaign --dry-run > "$RUNNER_TEMP/dry-run"
+          sed -n 's/^make \([^ ]*\)  (missing or out of date)$/\1/p' "$RUNNER_TEMP/dry-run" > "$RUNNER_TEMP/stale"
+          if [ -s "$RUNNER_TEMP/stale" ]; then xargs make -k < "$RUNNER_TEMP/stale"; fi
+          bin/rune-test run --no-build --level campaign --dry-run > "$RUNNER_TEMP/dry-run"
+          if grep '(missing or out of date)$' "$RUNNER_TEMP/dry-run"; then exit 1; fi
+          grep '^dry run' "$RUNNER_TEMP/dry-run"
 
       # What the build made or changed, by its time: bin/, build/, the
       # caches (.rune, lib/cache, ...), the generated sources, a file it

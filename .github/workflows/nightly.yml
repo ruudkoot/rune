@@ -68,6 +68,10 @@ jobs:
             libc6-dev-arm64-cross binutils-aarch64-linux-gnu \
             "libgcc-${v:-13}-dev-arm64-cross"
           python3 -c 'import jupyter_client, zmq'
+          # binfmt as the jobs rune have it, so that the capabilities the
+          # runner finds here are theirs (below)
+          sudo sh -c 'cat /usr/lib/binfmt.d/qemu-ppc64.conf > /proc/sys/fs/binfmt_misc/register' || true
+          sudo sh -c 'cat /usr/lib/binfmt.d/qemu-aarch64.conf > /proc/sys/fs/binfmt_misc/register' || true
 
       - name: Host SML systems (cache)
         uses: actions/cache@v4
@@ -83,6 +87,21 @@ jobs:
 
       - name: make check-tools portability
         run: make check-tools portability
+
+      # What else the level campaign's tests that can run here name, and a
+      # second dry run that fails the build if a target is still missing or
+      # out of date (check.yml): the jobs rune make nothing (--no-build).
+      - name: What else the level campaign needs
+        env:
+          NATIVE_HOST: "yes"
+          MAKE: make
+        run: |
+          bin/rune-test run --level campaign --dry-run > "$RUNNER_TEMP/dry-run"
+          sed -n 's/^make \([^ ]*\)  (missing or out of date)$/\1/p' "$RUNNER_TEMP/dry-run" > "$RUNNER_TEMP/stale"
+          if [ -s "$RUNNER_TEMP/stale" ]; then xargs make -k < "$RUNNER_TEMP/stale"; fi
+          bin/rune-test run --no-build --level campaign --dry-run > "$RUNNER_TEMP/dry-run"
+          if grep '(missing or out of date)$' "$RUNNER_TEMP/dry-run"; then exit 1; fi
+          grep '^dry run' "$RUNNER_TEMP/dry-run"
 
       # What the build made or changed, by its time, each entry alone with
       # its mode and time (check.yml); not the runs (tests/out).
