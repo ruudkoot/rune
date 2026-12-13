@@ -464,6 +464,7 @@ jobs:
             tests/out/r/*/make.log
             tests/out/r/*/make-question.log
             tests/out/r/*/explain
+            tests/out/r/*/host-outputs
             tests/out/matrix/report*.md
           if-no-files-found: ignore
           retention-days: 14
