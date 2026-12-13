@@ -2580,9 +2580,12 @@ test-cache-mutants: $(RUNE) vm basis-cache bin/rune-test bin/rune-incremental bi
 
 MATRIX_SRCS := $(HOST_LAWS_SRCS) tests/runner/matrixload.sml tests/runner/matrixprepare.sml \
                tests/runner/matrixsuite.sml tests/runner/matrixprogram.sml tests/runner/matrixperf.sml tests/runner/matrixexecutionfaults.sml tests/runner/matrixcachefaults.sml tests/runner/matrix.sml
-bin/rune-matrix.rbc: $(RUNE) $(MATRIX_SRCS) tests/runner/matrix-main.sml FORCE
+MATRIX_DEPS := $(MATRIX_SRCS) tests/runner/matrix-main.sml
+bin/rune-matrix.rbc: $(RUNE) $(MATRIX_DEPS) FORCE
 	$(RUNE) --library test/runner --library binary --library digest --library test/unit $(MATRIX_SRCS) tests/runner/matrix-main.sml -o $@
-bin/rune-matrix: bin/rune-matrix.rbc bin/runevm Makefile bin/rune-generate bin/rune-inventory
+# bin/rune-measure's wrapper depends on this one: the .rbc after |, as
+# bin/rune-generate's wrapper takes its own (below).
+bin/rune-matrix: $(RUNE) $(MATRIX_DEPS) bin/runevm Makefile bin/rune-generate bin/rune-inventory | bin/rune-matrix.rbc
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-matrix.rbc" "$$@"\n' > $@
 	chmod +x $@
 
@@ -3059,9 +3062,18 @@ GENERATE_SRCS := tests/runner/sh.sml tests/runner/children.sml tests/runner/comm
                  tools/generate/inventory-discover.sml tools/generate/inventory-classify.sml \
                  tools/generate/inventory-credits.sml tools/generate/inventory-build.sml tools/generate/inventory.sml \
                  tools/generate/main.sml
-bin/rune-generate.rbc: $(RUNE) $(GENERATE_SRCS) $(wildcard tools/generate/data/*) FORCE
+GENERATE_DEPS := $(GENERATE_SRCS) $(wildcard tools/generate/data/*)
+bin/rune-generate.rbc: $(RUNE) $(GENERATE_DEPS) FORCE
 	$(RUNE) --library test/runner --library json --library binary --library digest --library unicode $(GENERATE_SRCS) -o $@
-bin/rune-generate bin/rune-inventory: bin/rune-generate.rbc bin/runevm Makefile
+# Other programs' wrappers depend on these two, so they take the .rbc after
+# | and depend on what it is made from instead: make rewrites a FORCE'd .rbc
+# at every make that reaches it, and a wrapper written after it each time
+# would put every program that depends on the wrapper out of date (make
+# bin/rune-test, then bin/rune-doc-check and bin/rune-matrix stale to
+# bin/rune-test --no-build, which asks make with FORCE taken as old). They
+# are written again when the generator's sources, $(RUNE), the VM or the
+# Makefile change. bin/rune-matrix's wrapper does the same.
+bin/rune-generate bin/rune-inventory: $(RUNE) $(GENERATE_DEPS) bin/runevm Makefile | bin/rune-generate.rbc
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-generate.rbc" $(if $(filter bin/rune-inventory,$@),inventory )"$$@"\n' > $@
 	chmod +x $@
 
