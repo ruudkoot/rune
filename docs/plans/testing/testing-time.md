@@ -66,12 +66,12 @@ milestone is merged there from its own branch.
 | M3. Components and suites | D2 | done, `876d27e5b3` |
 | M4. The levels | D1, D4, D5, D9 | done, `bc3e26d2f9`; `make check` passes; its 15-minute run waits for an idle machine |
 | M5. The hosts' outputs cached | D3, D6 | not started (after M6) |
-| M6. The hosts out of the default | D6 | not started (after M8) |
-| M7. Slow tests | D10, D4 | done, `e5b2343809`; `quick` within its budget in progress |
-| M8. Make to the runner | D9 | done, `b508105f59`; the run in a tree built by `make` alone to come |
-| M9. CI | D7, D8, D5 | in progress (the runner's side) |
+| M6. The hosts out of the default | D6 | in progress |
+| M7. Slow tests | D10, D4 | done, `e5b2343809`; `quick` within its budget written (B), being merged |
+| M8. Make to the runner | D9 | done, `b508105f59`; in a tree built by `make` alone the milestone passed but for one test's needs, fixed in `b9def195d8` |
+| M9. CI | D7, D8, D5 | the runner's and CI's side merged, `902e28f50b`; the first runs on GitHub to come; the hosts' jobs wait for M6 |
 | M10. Docs, instructions and memory | D12 | not started |
-| M11. The coverage guard | D11 | in progress |
+| M11. The coverage guard | D11 | written (B), being merged |
 
 **Open with the owner.** Nothing. The lead starts the workflow runs that end M1 and M9 on the branch (the owner,
 2026-12-12).
@@ -192,8 +192,46 @@ It also fixes three hazards that the implementation hit:
     runs) passed all 12,609 tests in 1,936 s of wall and 14,205 CPU-s, 61 % of 12 processors [timed, load 7-16]. Its
     critical path is 316 s (`scm/unit/lower`). The 15-minute run with the machine to itself waits until no agent is
     running, at the end of the implementation.
-- **`quick`, redefined:** at most about 900 CPU-s, with at most one cheap smoke test per library, and no test leaves
-  check for it. PR #101 had tagged its library suites `quick`, which made the tier about 10,500 CPU-s.
+- **M9, the runner and CI side.**
+  - **The pull-request check builds once and runs the campaign level in 8 shards** at `-j 2` (`--shard I/8`, by the
+    CPU of record), with `--no-build`, so a missed artefact fails loudly instead of being built on 8 runners. The build
+    job asks the runner (`--dry-run`) what the campaign's tests need and makes it, since `check-tools` misses 15 such
+    targets. It packs what it built by time. Predicted about 0.74 h with set-up, against E7's 0.66-0.92 h [estimate].
+  - **The nightly fans out:**
+    - six groups of Rune's own suites (rhc in two shards, the compiler, lang and the runtime, the tools, the rest);
+    - the hosts in two jobs until M6 gives each host its own;
+    - the compiler mutants in 4 shards;
+    - sdl and `measure` on the build's artefact.
+    The report fails only for Rune's own jobs. Predicted about 1.6 h, set by `measure`, no longer by the mutants (E7:
+    1.88 h) [estimate].
+  - **The flakes (D7 B):** every host test is tagged `flaky` (one retry) by `Levels.tag`, not in the inventory as M9's
+    *Touches* has it; Rune's own tests never are. A known host failure goes into `tests/runner/quarantine.txt` with an
+    end date.
+  - **The levels' nightly CPU was in CI's units.** E1's nightly medians are CI CPU, and M4 used them as local CPU. They
+    are now divided by 0.2026, the ratio of check.yml's CPU to a local check's, so the campaign is about 115,000 local
+    CPU-s (about 23,300 on CI), against D5's "about 100,000" [estimate]. `levels.tsv` gained `cpu` lines for 2,221
+    tests of 10 s or more, so that the shards balance (0.0 % over the mean at 8).
+  - **`matrix/report` joins about 6,000 host tests into one unit** through `after`, so `--shard` cannot balance the
+    hosts: M6's per-host jobs must split it.
+- **`quick` under its budget** (B): at most 5 CPU-s per test, and one smoke test per library (`tests/lib/quick.txt`, 34
+  libraries); rhc's round trips left `quick` and stay in the check tier; no test left the check tier. 1,297 tests and
+  807 CPU-s, 136 s of wall at `-j 12` [timed, load 11-22], against 3,663 tests and 9,714 CPU-s before. The minute of
+  wall is not shown on a loaded machine; the stack compiles (351 CPU-s) are most of it.
+- **M11, the guard** (B):
+  - **It is SML, not Python,** because the migration ledger allows no new Python. `bin/rune-test guard
+    coverage|mutants|faults|check|sets` (`tests/runner/guard.sml`).
+  - **It runs every measurement in a link tree of its own,** with gcov builds of the six VMs (`make guard-vms`).
+    The runtime's changes, the counters dumped at exit (defect 23) and the compiler's positions, are behind `#ifdef`.
+  - **`make guard` is the nightly part, `make guard-weekly` the weekly one:** about 4,510 and 13,538 CPU-s here, so
+    about 20-40 minutes and 1-2 hours on a runner, within D11's 2 and 6 hours [estimate].
+  - **`tests/guard/faults.tsv` holds 44 catalogued faults,** with patches for G31 (a clean revert) and C17 (ported by
+    hand).
+  - **E2's counts were lower bounds.** `bin/rune-stack` names the tree's `bin/rune` by its absolute path, so in E2's
+    mutant trees the stack compiles ran the good compiler (defect 37). With the guard's own `rune-stack`:
+    - the milestone set catches G31's and C17's real replays, which E2 counted as missed;
+    - K01, never measured by E2, is killed.
+  - **Both demonstrations fail the guard,** as they should. One takes M14's only killer out of the set; the other takes
+    out the only test of faults T02 and G02.
 - **M6 must tag every host `host:NAME`.** That includes the new oracles and the tests that skip in silence when a host
   is missing and so mix host and Rune checks in one test, which it splits:
   - `lib/opentype/diff_oracles`;
@@ -2793,6 +2831,10 @@ drafts' `results/`. "Fixed in" names the milestone that fixes it; "not planned" 
 | 34 | `lib/opentype/diff_oracles` depends on the fonts installed on the machine | `tests/lib/opentype/diff_oracles.sml` | implementing (M0b) | M6 |
 | 35 | `pl/ext`'s compiles and runs time out at 30 s on a loaded machine | `tests/pl/ext/ext_chr.sml:64`, `tests/pl/ext/ext_quintus_swi7.sml:79` | implementing (M0b) | not planned |
 | 36 | `scenarios/install/rbc` leaves a read-only cache that `git worktree remove` cannot delete | `tests/runner/scenariojobs.sml` | implementing (M8) | not planned |
+| 37 | A link tree's `bin/rune-stack` runs the original tree's compiler, whose absolute path it holds: E2's mutant trees compiled the stack ways with the good compiler, so E2's kills are lower bounds | `Makefile:104` | implementing (M11) | M11 (the guard writes its own) |
+| 38 | `make/check-docs-generated` costs 200-252 CPU-s in the check tier, over its 60 s limit; it is the only test of faults T02 and G02 | `Makefile:1807` | implementing (M11) | not planned |
+| 39 | `make -n` still remakes the included `$(GMP_DIR)/config.mk`, so a dry run rebuilds `bin/rune-build` and runs `scripts/boot-host.sh` | `Makefile:253-260` | implementing (M6) | not planned (make's rule; see 40) |
+| 40 | Every tree's `bin/rune-build` and `bin/rune-stage0` run the shared link `~/.local/rune-hosts/rune`, which fetching a new pin repoints: a tree on another release's bytecode then fails ("bytecode of another instruction set"). It happened once while implementing M6 and was undone with the owner's word | `Makefile:235`, `Makefile:2276`, `scripts/boot-host.sh` | implementing (M6) | M6 |
 
 ## Appendix: prototypes
 

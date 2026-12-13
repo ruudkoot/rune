@@ -105,7 +105,8 @@ struct
       ([program ("protocol-check", "exec bin/rune-lsp-protocol --check", ["bin/rune-lsp-protocol"],
                  lspTags "check-lsp-protocol", lspComponents),
         onVM ("tests", "rune-lsp-tests.rbc", "", ["test-lsp-protocol"], lspComponents),
-        onVM ("wire", "rune-lsp-wire-tests.rbc", "", ["test-lsp-protocol"], lspComponents),
+        Test.needs ["bin/runelsp", "bin/runelsp.rbc", "bin/rune-lsp-protocol"]
+          (onVM ("wire", "rune-lsp-wire-tests.rbc", "", ["test-lsp-protocol"], lspComponents)),
         Test.needs ["bin/runelsp", "bin/runelsp.rbc"]
           (onVM ("semantic", "rune-lsp-semantic-tests.rbc", " bin/runevm bin/runelsp.rbc", ["test-lsp-protocol"], lspComponents)),
         program ("project-replay",
@@ -397,19 +398,22 @@ struct
   (* the runner's command line runs nothing it was not asked to (Inventory.cli) *)
   val cliCheck = Test.tag "check" (Test.tag "quick" (Components.tag ["runner"]
     (Test.describe "runner" [LibHosts.job ("cli", ["runner-cli"], [], 500)])))
+  (* what the inventory lists tests from (Cli.mainWith's listed): a test
+     that reads the whole inventory in a nested bin/rune-test needs it made *)
+  val inventoryMade = ["build/basis-examples/.done", "build/laws/.done"]
   (* the map of the tree's paths to components holds: every path git
      tracks in one, every test in one it names (docs/testing.md,
      Components) *)
   val componentsCheck = Test.tag "check" (Test.tag "quick" (Components.tag ["build", "runner"]
-    (Test.describe "runner" [LibHosts.job ("components", ["components"], [], 1500)])))
+    (Test.describe "runner" [Test.needs inventoryMade (LibHosts.job ("components", ["components"], [], 1500))])))
   (* the levels hold: milestone within campaign within nightly, and
      milestone within its budget (docs/testing.md, Levels) *)
   val levelsCheck = Test.tag "check" (Test.tag "quick" (Components.tag ["build", "runner"]
-    (Test.describe "runner" [LibHosts.job ("levels", ["levels"], [], 1500)])))
+    (Test.describe "runner" [Test.needs inventoryMade (LibHosts.job ("levels", ["levels"], [], 1500))])))
   (* the pull-request check's shards of the level campaign hold each test
      once and are balanced (docs/testing.md, CI; .github/workflows/check.yml) *)
   val shardsCheck = Test.tag "check" (Components.tag ["build", "runner"]
-    (Test.describe "runner" [LibHosts.job ("shards", ["shards", "--level", "campaign", "--count", "8"], [], 1500)]))
+    (Test.describe "runner" [Test.needs inventoryMade (LibHosts.job ("shards", ["shards", "--level", "campaign", "--count", "8"], [], 1500))]))
   (* the levels' rule (docs/testing.md, Levels; Levels.kind): to the level
      milestone, the compiles of tests/lang and tests/errors and its default
      way are always in the base, the differential checks and the stack's
