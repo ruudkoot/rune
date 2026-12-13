@@ -75,16 +75,18 @@ struct
 
   (* a program of the tree that a make step ran, run by the runner itself
      (testing-time M8): the shell's words, in the tree, with the targets
-     they need made, of the tier check with `tags` besides and of the
-     components `components` *)
-  fun program (name, script, needs, tags, components) =
+     they need made, of the tier check (`tier`: of a host's suite, in
+     hostProgram) with `tags` besides and of the components `components` *)
+  fun programOf tier (name, script, needs, tags, components) =
     List.foldl (fn (t, tree) => Test.tag t tree)
       (Test.needs needs
          (Test.it name
             {program = "/bin/sh", args = ["sh", "-c", script], env = NONE, dir = SOME ".", stdin = NONE,
              timeout = Time.fromSeconds 1800, cap = 0, cpus = 1, memory = 500, pools = [], exclusive = false, after = [],
              judge = judge} : Run.command Test.tree))
-      ("check" :: tags @ List.map (fn c => "component:" ^ c) components)
+      (tier @ tags @ List.map (fn c => "component:" ^ c) components)
+  val program = programOf ["check"]
+  fun hostProgram host x = Test.requires [host] (programOf (Lang.hostTags host) x)
 
   (* a bytecode program of bin/ on bin/runevm, and on it again with every
      function compiled (`-jit`) *)
@@ -146,14 +148,14 @@ struct
        @ bothVMs ("store", "rune-compiler-store-tests.rbc", ["test-compiler-state"], stateComponents))
 
   (* what make check-isa ran: the tables of src/isa, by the tool as Rune
-     builds it and as MLton does *)
+     builds it, and as MLton does in MLton's host suite *)
   val isa =
     Test.describe "isa"
       [program ("rune", "bin/runevm-stack bin/runeisa.rbc --root . --check && exec bin/runevm-stack bin/runeisa.rbc --test",
                 ["bin/runevm-stack", "bin/runeisa.rbc"], ["check-isa"], ["isa"]),
-       Test.requires ["mlton"]
-         (program ("mlton", "bin/runeisa-mlton --root . --check && exec bin/runeisa-mlton --test", ["bin/runeisa-mlton"],
-                   ["check-isa"], ["isa"]))]
+       hostProgram "mlton"
+         ("mlton", "bin/runeisa-mlton --root . --check && exec bin/runeisa-mlton --test", ["bin/runeisa-mlton"],
+          ["check-isa"], ["isa"])]
 
   val make =
     Test.describe ""
@@ -285,7 +287,7 @@ struct
      {name = "windows", probe = "bin/rune-test windows-directory && command -v x86_64-w64-mingw32-gcc",
       hint = "Windows under WSL with interop (RUNE_WINDOWS_DIR names a directory there) and mingw-w64 (apt: gcc-mingw-w64-x86-64 gcc-mingw-w64-i686)"}]
     (* a host, whose build of Rune a test needs (Test.needs bin/rune-HOST) *)
-    @ List.map (fn h => {name = h, probe = "test -x " ^ Sh.quote (#program (Hosts.get h)), hint = "run: make hosts"}) Lang.hosts
+    @ List.map (fn h => {name = h, probe = "test -x " ^ Sh.quote (#program (Hosts.get h)), hint = "run: make hosts HOSTS=" ^ h}) Lang.hosts
     @ [{name = "oracle-corpora", probe = "test -r \"$RUNE_ORACLE_HOL4\" && test -r \"$RUNE_ORACLE_MLTON\"",
         hint = "set RUNE_ORACLE_HOL4 and RUNE_ORACLE_MLTON to the build files of tests/lsp/README.md, Keeping what is computed"}]
     @ [{name="jupyter-client",probe="python3 -c 'import jupyter_client, zmq'",
@@ -298,7 +300,17 @@ struct
        {name = "imagemagick", probe = "command -v convert && command -v identify",
         hint = "install ImageMagick (apt: imagemagick)"},
        {name = "matplotlib", probe = "python3 -c 'import numpy, scipy.stats, matplotlib'",
-        hint = "install NumPy, SciPy and Matplotlib for python3 (apt: python3-numpy python3-scipy python3-matplotlib)"}]
+        hint = "install NumPy, SciPy and Matplotlib for python3 (apt: python3-numpy python3-scipy python3-matplotlib)"},
+       (* what tests/lib/opentype/diff_oracles.sml and tests/lib/svg/diff_oracles.sml
+          look for before they compare *)
+       {name = "fonttools", probe = "test -r /usr/share/fonts && /usr/bin/python3 -c 'import ctypes, fontTools.ttLib; ctypes.CDLL(\"libfreetype.so.6\")'",
+        hint = "install fontTools and FreeType for python3, and fonts under /usr/share/fonts "
+               ^ "(apt: python3-fonttools libfreetype6 libharfbuzz0b fonts-dejavu fonts-liberation fonts-urw-base35)"},
+       {name = "batik", probe = "test -r /usr/share/java/batik-all.jar && test -x /usr/bin/javac && test -x /usr/bin/java",
+        hint = "install Apache Batik and a JDK (apt: libbatik-java default-jdk)"},
+       {name = "librsvg", probe = "/usr/bin/python3 -c 'import ctypes; ctypes.CDLL(\"librsvg-2.so.2\"); ctypes.CDLL(\"libcairo.so.2\")'",
+        hint = "install librsvg and Cairo (apt: librsvg2-2 libcairo2)"},
+       {name = "xmllint", probe = "test -x /usr/bin/xmllint", hint = "install xmllint (apt: libxml2-utils)"}]
     @ Hosts.capabilities @ Native.capabilities @ Heap.capabilities @ ScenarioJobs.capabilities @ GMPJobs.capabilities @ TerminalJobs.capabilities
     @ [{name = "grep-pcre", probe = "printf LIST | grep -P '^LIST$'", hint = "GNU grep with PCRE for LAWS_PROGRAMS"}]
     @ HsLang.capabilities @ HsSyntax.capabilities @ HsOracles.capabilities @ HsLazyPorts.capabilities @ PlChecks.capabilities @ ScmChecks.capabilities
@@ -474,6 +486,23 @@ struct
         val () = need (List.exists (fn name => name = "windows-installer") (#requires windows), "Windows installer lost its capability")
         val () = List.app (fn name => need (has "check" (meta ("scenarios/dist/" ^ name)), "portable distribution case left check: " ^ name))
                    ["prepare", "archives", "metadata", "installer", "binaries", "faults"]
+        (* D6 of docs/plans/testing/testing-time.md: make check and the
+           levels below the nightly need no system but Rune, so that no test
+           of check is a host's (levelHost): each is in its host suite. A
+           test that has a host's build made is in a host suite too, or a
+           level without the hosts would build the host's. *)
+        fun hostBuild target =
+          target = "host-builds"
+          orelse List.exists (fn h => target = h orelse List.exists (fn p => String.isPrefix (p ^ h) target)
+                                                       ["bin/rune-", "bin/runeopt-", "bin/runeisa-", "bin/runeffi-", "bin/runedoc-"])
+                   Lang.hosts
+        fun inSuite (m : Test.meta) = levelHost {tags = #tags m, requires = #requires m}
+        fun some rows = Int.toString (length rows) ^ ", as "
+                        ^ String.concatWith ", " (List.map #path (List.take (rows, Int.min (3, length rows))))
+        val hosted = List.filter (fn {meta, ...} => inSuite meta) checked
+        val () = need (null hosted, "tests of check need a host: " ^ some hosted)
+        val building = List.filter (fn {meta, ...} => List.exists hostBuild (#needs meta) andalso not (inSuite meta)) rows
+        val () = need (null building, "tests outside the hosts' suites have a host's build made: " ^ some building)
         val () = List.app (fn name => let val m = meta ("kernel/" ^ name)
                    in need (has "check" m andalso List.exists (fn name => name = "jupyter-client") (#requires m), "notebook peer lost its check requirement") end)
                    ["notebook-pipe", "notebook-connection"]
@@ -488,7 +517,7 @@ struct
         val diagnostic = Sh.read (dir ^ "/doctor.out")
         val () = need (status = 1 andalso String.isSubstring "jupyter-client" diagnostic andalso String.isSubstring "cannot import" diagnostic,
                        "doctor accepted a Python without the independent notebook peer")
-    in Sh.say "PASS portable check inventory and missing notebook peer preflight\n" end
+    in Sh.say "PASS portable check inventory, the hosts in their suites and missing notebook peer preflight\n" end
 
   (* the runner's command line, on the two tests of the display fixture
      (tests/runner/displayfixture.sml, Cli.main): no words, --help or -h

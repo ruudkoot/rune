@@ -238,8 +238,8 @@ struct
        compiler's bytecode, which test-opt and test-native read;
      - `components`, the components each part tests (`compile/C`,
        `errors/C`, `lang/WAY`, `typecheck`, `accept`), the tags of each
-       part, what a compiler and a way need, and which programs
-       bin/rune-suite selects;
+       part (of a compiler's compiles, by its name), what a compiler and a
+       way need, and which programs bin/rune-suite selects;
      - `pending`: why a program's jobs are listed and not run, if they are
        (rhc's, while the rows they test are Planned: tests/runner/hsconformance.sml) *)
   type suite =
@@ -248,7 +248,7 @@ struct
      ways : way list,
      out : string -> string, binary : string -> string, scratch : string, writer : string, writerWay : string,
      typecheck : string option, stackDone : bool, components : string -> string list,
-     compileTags : string list, errorTags : compiler -> string list, typecheckTags : string list,
+     compileTags : string -> string list, errorTags : compiler -> string list, typecheckTags : string list,
      wayTags : way -> string list,
      needs : string -> Run.command Test.tree -> Run.command Test.tree,
      wayNeeds : way -> Run.command Test.tree -> Run.command Test.tree,
@@ -398,6 +398,14 @@ struct
        ["lang", way] => [wayComponent way]
      | [_, c] => [if List.exists (fn h => h = c) hosts then "hosts" else "compiler"]
      | _ => ["compiler"])
+  (* a host's suite (D6 of docs/plans/testing/testing-time.md; docs/testing.md,
+     Hosts): its compiles, refusals and way of tests/lang and tests/errors,
+     tagged host:HOST and nightly, not check, so that make check and the
+     levels milestone and campaign need no compiler but Rune's; make
+     check-hosts runs them *)
+  fun isHost c = List.exists (fn h => h = c) hosts
+  fun hostTags h = ["nightly", "host:" ^ h]
+  fun tier c = if isHost c then hostTags c else ["check"]
   (* a compiler's programs need it built, and a host's compiler the host *)
   fun compilerTarget compiler =
     if compiler = stackCompiler then SOME "bin/rune-stack"
@@ -406,7 +414,7 @@ struct
     else NONE
   fun needs compiler t =
     let val t = case compilerTarget compiler of SOME c => Test.needs [c] t | NONE => t
-    in if List.exists (fn h => h = compiler) hosts then Test.requires [compiler] t else t end
+    in if isHost compiler then Test.requires [compiler] t else t end
   fun extraTags tag = (if tag = "test-heap" then ["layout"] else [])
                       @ (if tag = "test-portability" then ["portability", "vm", "nightly"]
                          else if tag = "test-stress" orelse tag = "test-register-asan" then ["vm", "nightly"]
@@ -430,7 +438,7 @@ struct
     (if List.exists (fn tag => tag = #tag w)
         ["test-portability", "test-stress", "test-register-asan", "test-native-stress", "test-native-asan"]
         orelse isGcWay w
-     then [] else ["check"]) @ [#tag w] @ extraTags (#tag w)
+     then [] else tier (#compiler w)) @ [#tag w] @ extraTags (#tag w)
   (* a program's own tier in a way of gcWays: nightly where it is listed
      (and the campaign's, the level above make check's, for the testing-time
      roadmap's M4) *)
@@ -454,7 +462,7 @@ struct
     end
   (* the tags of a compiler's programs of tests/errors *)
   fun errorTags (c, _, tag) =
-    ["check", tag]
+    tier c @ [tag]
     @ (if c = stackCompiler then ["test-stress", "test-native-stress", "test-native-asan", "nightly", "vm"]
        else if c = "register" then ["test-stress", "test-register-asan", "nightly", "vm"] else [])
     @ extraTags tag @ (if tag = "test" then ["quick"] else [])
@@ -504,10 +512,10 @@ struct
       Test.describe (#group s)
         ([Test.describe "compile"
             (List.map (fn (c, command, _) =>
-                         #needs s c (tagged (#compileTags s @ componentTags ("compile/" ^ c)) (Test.describe c (List.map (fn p => job ("compile/" ^ c) p (compile s (c, command) p)) langPrograms))))
+                         #needs s c (tagged (#compileTags s c @ componentTags ("compile/" ^ c)) (Test.describe c (List.map (fn p => job ("compile/" ^ c) p (compile s (c, command) p)) langPrograms))))
                       (#compilers s)
              @ (if #stackDone s then
-                  [tagged (#compileTags s @ componentTags "compile")
+                  [tagged (#compileTags s stackCompiler @ componentTags "compile")
                      (Test.it "stack-done"
                         (shell ("true", SOME ".", 60, 10, List.map (fn p => path s ("compile/" ^ stackCompiler ^ "/" ^ #name p)) langPrograms,
                                 Run.exitZero)))]
@@ -540,7 +548,7 @@ struct
      suffixes = [".sml"], mains = [], compilers = compilers, errorCompilers = compilers, ways = ways,
      out = rbcDir, binary = fn name => name ^ ".rbc", scratch = "", writer = stackCompiler, writerWay = "test",
      typecheck = SOME "bin/rune --typecheck-only", stackDone = true, components = runeComponents,
-     compileTags = ["check"], errorTags = errorTags, typecheckTags = ["check", "test"],
+     compileTags = tier, errorTags = errorTags, typecheckTags = ["check", "test"],
      wayTags = wayTags, needs = needs, wayNeeds = wayNeeds, selected = selectedName, pending = fn _ => NONE,
      programTags = programTiers}
 

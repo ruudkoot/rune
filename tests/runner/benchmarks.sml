@@ -23,10 +23,10 @@ struct
     let val environment = case level of NONE => NONE | SOME n => SOME
               (setEnv ("RUNE_BENCH_COMPILE_OPTIONS", "-O" ^ Int.toString n)
                       (unsetEnv ["FORCE_COLOR", "CLICOLOR_FORCE"] (Posix.ProcEnv.environ ())))
-    in Test.requires requires (Test.needs (BenchChecks.made requires) (Test.it name {program = "/bin/sh", args = ["sh", "-c",
+    in HostSuites.suites requires (Test.requires requires (Test.needs (BenchChecks.made requires) (Test.it name {program = "/bin/sh", args = ["sh", "-c",
           "exec \"$RUNE_TEST_ROOT\"/bin/rune-bench-check " ^ String.concatWith " " (List.map quote args)],
           env = environment, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds 3600, cap = 0,
-          cpus = 1, memory = memory, pools = [], exclusive = false, after = after, judge = failLines} : Run.command Test.tree)) end
+          cpus = 1, memory = memory, pools = [], exclusive = false, after = after, judge = failLines} : Run.command Test.tree))) end
   fun nativeRequirements spec = case String.fields (fn c => c = #":") spec of
           ["native", host] => ["host:" ^ host] | ["rune", "opt"] => ["native-host"] | _ => []
   fun catalogueTree () =

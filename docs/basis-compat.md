@@ -9,7 +9,7 @@ what happens. [plans/basis.md](plans/basis.md) has the plan this belongs to.
 
 Systems compared:
 
-The hosts are the releases `make hosts` installs under
+The hosts are the releases `make hosts HOSTS=all` installs under
 `${RUNE_HOSTS:-~/.local/rune-hosts}`, never ones the machine itself has:
 
 | System | Version | `int` | `word` |
@@ -28,7 +28,7 @@ many places where the library or a test depended on their width.
 ## How to reproduce
 
 ```
-make hosts                             # install the host systems, once
+make hosts HOSTS=all                   # install the host systems, once
 make matrix-quick                      # rune and Rune's library compiled by each host (xc1)
 make matrix                            # and the suite on each host's own library
 bin/rune-matrix --configs all real   # tests whose name contains "real"

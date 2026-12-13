@@ -1,5 +1,5 @@
 #!/bin/sh
-# A cache of the host SML systems (`make hosts`) for fresh cloud machines
+# A cache of the host SML systems (`make hosts HOSTS=all`) for fresh cloud machines
 # (cloud/SETUP.md), kept on the branch cloud-cache of the repository, in
 # cloud/cache/, as one commit that each save replaces.
 #   scripts/cloud-cache.sh save      pack the installed hosts and push them
@@ -9,12 +9,12 @@
 # MLKit and every runtime link against the system's C library. So a cache
 # carries a key -- the versions, the architecture, the release of the
 # system, the C library and the directory -- and is restored only where the
-# key is the same; elsewhere `make hosts` builds, as without a cache. What
+# key is the same; elsewhere `make hosts HOSTS=all` builds, as without a cache. What
 # restore unpacks is checked against the SHA-256 that save recorded, and
 # make doctor checks that each host runs.
 # Exit status of restore: 0 when it restored something, 1 when it did not
 # (nothing missing, no cache, another key, a bad checksum), which is never
-# a failure of the caller: `make hosts` then does the work.
+# a failure of the caller: `make hosts HOSTS=all` then does the work.
 set -eu
 cd "$(dirname "$0")/.."
 prefix=${RUNE_HOSTS:-$HOME/.local/rune-hosts}
@@ -22,6 +22,14 @@ branch=${CLOUD_CACHE_BRANCH:-cloud-cache}
 # the versions scripts/fetch-hosts.sh installs
 eval "$(grep -E '^(RUNE_BOOT_VERSION|MLTON_VERSION|SMLNJ_VERSION|SMLNJ_DEV_VERSION|POLYML_VERSION|MLKIT_VERSION)=' scripts/fetch-hosts.sh)"
 hosts="rune:$RUNE_BOOT_VERSION mlton:$MLTON_VERSION smlnj-legacy:$SMLNJ_VERSION smlnj32:$SMLNJ_VERSION smlnj-dev:$SMLNJ_DEV_VERSION polyml:$POLYML_VERSION mlkit:$MLKIT_VERSION"
+
+# present NAME VERSION: installed as fetch-hosts.sh installs it; the
+# release is run by its versioned directory, whatever the link names
+present() {
+  if [ "$1" = rune ]; then [ -f "$prefix/rune-$2/VERSION" ]
+  else [ -d "$prefix/$1-$2" ] && [ "$(readlink "$prefix/$1" 2> /dev/null)" = "$1-$2" ]
+  fi
+}
 
 key() {
   . /etc/os-release 2> /dev/null || true
@@ -39,8 +47,8 @@ case "${1:-}" in
 save)
   for h in $hosts; do
     n=${h%%:*}; v=${h#*:}
-    [ -d "$prefix/$n-$v" ] && [ "$(readlink "$prefix/$n")" = "$n-$v" ] ||
-      { say "$n $v is not installed under $prefix: run make hosts first"; exit 1; }
+    present "$n" "$v" ||
+      { say "$n $v is not installed under $prefix: run make hosts HOSTS=all first"; exit 1; }
   done
   dirs=""
   for h in $hosts; do dirs="$dirs ${h%%:*}-${h#*:} ${h%%:*}"; done
@@ -60,7 +68,7 @@ save)
   cat > "$c/README.md" << 'EOF'
 # The cloud cache
 
-The host SML systems of `make hosts`, packed by `scripts/cloud-cache.sh
+The host SML systems of `make hosts HOSTS=all`, packed by `scripts/cloud-cache.sh
 save` and unpacked on a fresh cloud machine by `scripts/cloud-cache.sh
 restore` (the session-start hook, `cloud/SETUP.md`) where the key of
 `MANIFEST` is that machine's. This branch has one commit, which each save
@@ -83,7 +91,7 @@ restore)
   missing=""
   for h in $hosts; do
     n=${h%%:*}; v=${h#*:}
-    [ -d "$prefix/$n-$v" ] && [ "$(readlink "$prefix/$n" 2> /dev/null)" = "$n-$v" ] || missing="$missing $n"
+    present "$n" "$v" || missing="$missing $n"
   done
   [ -n "$missing" ] || { say "every host is installed"; exit 1; }
   git init -q --bare "$tmp/repo"
@@ -106,7 +114,10 @@ restore)
     for h in $hosts; do [ "${h%%:*}" = "$n" ] && v=${h#*:}; done
     rm -rf "${prefix:?}/$n-$v"
     mv "$tmp/out/$n-$v" "$prefix/$n-$v"
-    ln -sfn "$n-$v" "$prefix/$n"
+    # the link of the release only where there is none (fetch-hosts.sh)
+    if [ "$n" != rune ] || { [ ! -e "$prefix/rune" ] && [ ! -L "$prefix/rune" ]; }; then
+      ln -sfn "$n-$v" "$prefix/$n"
+    fi
   done
   say "restored$missing from $branch"
   ;;

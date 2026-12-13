@@ -62,8 +62,9 @@ keep these invariants:
   basis` runs its suites (`--changed` adds those of what uses it). The suite
   on Rune's library compiled by each host (MLton, SML/NJ 110.99.9 in 64 and
   32 bits, SML/NJ 2026.2, Poly/ML, MLKit; `make matrix-quick`), and on each
-  host's own library (`make matrix`), is of the hosts' suites, which run
-  each night and at a campaign's close (`make check-hosts`) <!-- M6 -->.
+  host's own library (`make matrix`), is of the hosts' suites (`host:NAME`),
+  which run each night and at a campaign's close (`make check-hosts`, or
+  `make check-hosts HOSTS=mlkit` for one host).
 * **Instruction set / primitives** change only through their descriptions,
   `src/isa/stack.sml` and `src/isa/prims.sml` (then `make isa`, which writes
   the generated files and `runtime/stack/opcodes.def` and `runtime/prims.def`; `make
@@ -305,8 +306,12 @@ keep these invariants:
   `RUNE_ONLY_PLANS` and read by no host (below). After an edit of one of these
   build files, or of a build file they use, run `make plans` and commit what it
   prints (docs/building.md, How a host gets its list).
-* The SML systems come from `make hosts` (`${RUNE_HOSTS:-~/.local/rune-hosts}`),
-  never from the machine's PATH.
+* The Rune release that stage 0 starts from comes from `make hosts`
+  (`${RUNE_HOSTS:-~/.local/rune-hosts}`; `make` fetches it itself when it
+  is missing), and the host SML systems from `make hosts HOSTS=all` (or
+  `HOSTS=mlton`, one of them), never from the machine's PATH. Only the
+  hosts' suites need them: `make`, `make check` and `make doctor` need no
+  host but the release (`make doctor SCOPE=all` checks the rest).
 * In a cloud coding environment (e.g. `CLAUDE_CODE_REMOTE=true`), follow
   `cloud/SETUP.md` first. On Claude Code on the web its session-start hook
   (or the environment's setup script, where several repositories keep the
@@ -318,7 +323,11 @@ keep these invariants:
   to it. Nothing absolute is baked into the bytecode. `make install` writes the
   same kind of wrapper for the installed tree (`scripts/install.sh`).
 * The compiler must build with every host SML system and with itself
-  (`make boot`), and all seven builds must produce identical bytecode. Follow
+  (`make boot`), and all seven builds must produce identical bytecode. The
+  host builds and the seven-build comparison are the hosts' suites (the
+  tags `host:NAME`, `docs/testing.md`, *Hosts*): they run each night per
+  host and at each campaign's close (`make check-hosts`, or
+  `make check-hosts HOSTS=mlton` for one), not in `make check`. Follow
   the portability rules in `docs/building.md` (Basis-only code, no dependence
   on `Int` width, only `structure`/`signature`/`functor` at top level,
   deterministic iteration, and sources that stay inside the language
@@ -333,9 +342,9 @@ keep these invariants:
   |---|---|---|
   | While editing, any time | `bin/rune-test run --level milestone --changed`, or `make quick` | the level milestone's tests of the components a change since `HEAD` touched (`tests/runner/components.tsv`) and of those whose build files reach it; `--component NAME` keeps one component's, and a filter any test (`bin/rune-test list` names them). `make quick` is the level quick, a smoke test of under a minute: `tests/lang` in its first way, a smoke test of each library, `tests/doc` and the canaries, no test of 5 s or more and no host's build |
   | Before finishing any change, and after each milestone's commit | `make check` | `make`, then the level milestone, about 15 minutes with the machine to itself: the compiles of `tests/lang` and its default way, every test under 4 s of CPU, every test that caught a catalogued fault, and differential checks as its budget leaves |
-  | At a campaign's close, before it merges | `make check-campaign`, then `make check-hosts` <!-- M6 --> | the level campaign, every test of the tags `check` and `nightly` but the hosts' and `measure` (about 2.7 h here); then the hosts': each host's build of the compiler, the seven builds' comparison and the host suites (`host:NAME`), the level nightly less the campaign (`bin/rune-test run --level nightly '!tag:campaign'`), with the hosts that `make hosts HOSTS=all` installs <!-- M6 --> |
-  | Each pull request and push to `master` (CI) | `.github/workflows/check.yml` | the level campaign, built once, with the Rune release kept in the Actions cache and no other host <!-- M6 -->, and run in eight shards at `-j 2` (`bin/rune-test run --no-build --level campaign --shard I/8`), each with the runner's history (`build/test-history.tsv`) kept there too; a pull request is not ready until it passes there |
-  | Every night (CI) | `.github/workflows/nightly.yml` | the level campaign, a job for each group of components; the hosts' tests in jobs of their own, whose failure fails none of Rune's <!-- M6 -->; the compiler's mutants in four shards; SDL; the tag `measure`, alone on its runner; and the coverage guard, `make guard`, with `make guard-weekly` on Sundays and after a day that changed the compiler: what the level milestone reaches, kills and catches, held to `tests/guard/baseline.tsv` (a change to the level that lowers it needs the owner's word; `docs/testing.md`, *The coverage guard*) |
+  | At a campaign's close, before it merges | `make check-campaign`, then `make check-hosts` | the level campaign, every test of the tags `check` and `nightly` but the hosts' and `measure` (about 2.7 h here); then the hosts': each host's build of the compiler, the seven builds' comparison and the host suites (`host:NAME`), the level nightly less the campaign and `measure` (`bin/rune-test run --level nightly --strict '!tag:campaign & !tag:measure'`), with the hosts that `make hosts HOSTS=all` installs (about 5.5 h here at `-j 8`, most of it MLKit's suites, which run one at a time); `make check-hosts HOSTS=NAME` runs one host's suite and what it waits for |
+  | Each pull request and push to `master` (CI) | `.github/workflows/check.yml` | the level campaign, built once, with the Rune release kept in the Actions cache and no other host, and run in eight shards at `-j 2` (`bin/rune-test run --no-build --level campaign --shard I/8`), each with the runner's history (`build/test-history.tsv`) kept there too; a pull request is not ready until it passes there |
+  | Every night (CI) | `.github/workflows/nightly.yml` | the level campaign, a job for each group of components; the hosts' suites in a job of their own in two shards, with every host (`make hosts HOSTS=all`), whose failure fails none of Rune's; the compiler's mutants in four shards; SDL; the tag `measure`, alone on its runner; and the coverage guard, `make guard`, with `make guard-weekly` on Sundays and after a day that changed the compiler: what the level milestone reaches, kills and catches, held to `tests/guard/baseline.tsv` (a change to the level that lowers it needs the owner's word; `docs/testing.md`, *The coverage guard*) |
 
 * The tests are those of the runner `bin/rune-test` (`docs/testing.md`,
   *Running the tests*). `make` alone does not build it: run `make
@@ -368,7 +377,8 @@ keep these invariants:
   into `tests/runner/quarantine.txt` with its end date and who looks, never
   into a file of expectations as a `HOST-FLAKY` line (`docs/testing.md`,
   *Flaky tests*). `bin/rune` is the self-hosted compiler, so it is what
-  every test uses by default. <!-- M6 --> For
+  every test uses by default, and no test of the levels needs another
+  host: `runeopt`, `runeisa` and `runedoc` are Rune's builds too. For
   VM changes also run the suite with the
   sanitizer build, `make vm-asan && bin/rune-suite --vm bin/runevm-stack-asan`,
   and with a collection at (nearly) every allocation, `make test-stress`.
@@ -393,7 +403,9 @@ keep these invariants:
   runner): `make bin/runevm`, whose GMP configuration `bin/rune-build`
   writes; `bin/rune-build` is built by the first of the Rune release,
   Poly/ML and MLton that `scripts/boot-host.sh` finds, which there is the
-  release (the job installs MLton too, `scripts/fetch-hosts.sh mlton`) <!-- M6 -->.
+  release, which it fetches itself (it ships a VM for aarch64); the job
+  installs MLton too (`scripts/fetch-hosts.sh mlton`), which would build
+  it were the release not to be had.
   That is this machine's VM. The qemu build of `bin/runevm-aarch64` is a
   different one.
 * `make check` never compiles `runtime/sys/sys_win.c`, so a green `make check` says
@@ -460,8 +472,8 @@ keep these invariants:
   `bin/rune-test run --level milestone --changed` runs its suites and those
   of what uses it. Its tests on MLton, SML/NJ 110.99.9, SML/NJ 2026.2,
   Poly/ML and MLKit, against their own Basis (`make test-lib-hosts`, the
-  tests `lib-hosts/*`), are a host suite, run each night and at a
-  campaign's close (`make check-hosts`) <!-- M6 -->. **Never work around a
+  tests `lib-hosts/*`), are the hosts' suites (`host:NAME`), run each night
+  and at a campaign's close (`make check-hosts`). **Never work around a
   bug of a compiler other than Rune in such a library** (the owner's rule, 2026-09-27): write it plainly, and mark the
   failure as `HOST-BUG` in `tests/lib/deviations.txt`, with a report in
   `docs/bugreport/HOST`.

@@ -502,7 +502,7 @@ struct
         val slots = Int.max (1, getOpt (Int.fromString (env ("LAWS_HOST_JOBS", "3")), 3))
         val memory = Int.max (1, getOpt (Int.fromString (env ("LAWS_HOST_MEMORY", "8192")), 8192))
         val regex = if env ("LAWS_PROGRAMS", "") = "" then [] else ["grep-pcre"]
-        fun host (i, name) = Test.requires ["host:" ^ name] (Test.describe name
+        fun host (i, name) = HostSuites.suite name (Test.describe name
           [job ("collect", ["host-laws-collect", name], ["host-laws/prepare"], memory,
                 ("host-law-slot-" ^ Int.toString (i mod slots)) :: (if name = "mlkit" then ["matrix"] else []), failLines),
            job ("compare", ["host-laws-compare", name], ["host-laws/" ^ name ^ "/collect"], 200, [], hostJudge name)])

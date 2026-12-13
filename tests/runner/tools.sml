@@ -2637,7 +2637,10 @@ struct
   val hostLibSuites =
     [{suite = "image/diff_oracles", hosts = ["pillow", "lcms2"], part = SOME "color-lib-parity"},
      {suite = "jpeg/diff_oracles", hosts = ["pillow", "imagemagick"], part = NONE},
-     {suite = "plot/diff_matplotlib", hosts = ["matplotlib"], part = NONE}]
+     {suite = "plot/diff_matplotlib", hosts = ["matplotlib"], part = NONE},
+     (* the machine's fonts, read by Rune and by fontTools and FreeType *)
+     {suite = "opentype/diff_oracles", hosts = ["fonttools"], part = NONE},
+     {suite = "svg/diff_oracles", hosts = ["batik", "librsvg", "xmllint"], part = NONE}]
   fun isHostLibSuite name = List.exists (fn {suite, ...} => suite = name) hostLibSuites
   fun libOfSuite suite = OS.Path.dir suite
 
@@ -2803,9 +2806,12 @@ struct
              :: tagged ["test"] (job ("pass-names", ["compiler-pass-names"], [], 500, 600))
              :: tagged ["test"] (job ("mid-client", ["compiler-mid-client"], [], 800, 900))
              :: tagged ["test"] (job ("mid-readback", ["compiler-mid-readback"], [], 1500, 900))
-             :: tagged ["test"] (job ("astlint-faults", ["compiler-astlint-faults"], [], 500, 600))
-             :: List.map (fn h => Test.requires [h] (tagged ["test-all"] (job (h, ["compiler", "bin/rune-" ^ h], [], 500, 600))))
-                         ["mlton", "smlnj-legacy", "smlnj32", "smlnj-dev", "polyml", "mlkit"])),
+             :: [tagged ["test"] (job ("astlint-faults", ["compiler-astlint-faults"], [], 500, 600))])),
+       (* each host's build of the compiler, in its host suite (Lang.hostTags) *)
+       tagged ["component:compiler"]
+         (Test.describe "compiler"
+            (List.map (fn h => Test.requires [h] (tagged ("test-all" :: Lang.hostTags h) (job (h, ["compiler", "bin/rune-" ^ h], [], 500, 600))))
+                      Lang.hosts)),
        tagged ["check", "component:runtime"]
          (Test.describe "limits"
             ([tagged ["test"] (job ("stack", ["limits", "bin/rune-stack", "bin/runevm-stack"], [], 300, 600)),

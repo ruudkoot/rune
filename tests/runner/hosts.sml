@@ -26,7 +26,7 @@ struct
     | NONE => raise Fail ("unknown host: " ^ name)
 
   val capabilities = List.map
-    (fn n => {name = "host:" ^ n, probe = "test -x " ^ quote (#program (get n)), hint = "run: make hosts"}) names
+    (fn n => {name = "host:" ^ n, probe = "test -x " ^ quote (#program (get n)), hint = "run: make hosts HOSTS=" ^ n}) names
 
   fun trim s = Substring.string (Substring.dropl Char.isSpace (Substring.dropr Char.isSpace (Substring.full s)))
   type source = {path : string, host : bool, provides : string list, requires : string list}

@@ -1,19 +1,25 @@
 #!/bin/sh
-# Install the host SML systems that build Rune and that the Basis Library
-# suite compares it with, under a user-local prefix (`make hosts`). Nothing is
-# installed system-wide, no root access is needed, and an SML system that the
-# machine itself has is never used.
-#   scripts/fetch-hosts.sh [--force] [rune] [mlton] [smlnj-legacy] [smlnj32] [smlnj-dev] [polyml] [mlkit]
-#                                                   (default: rune and all six SML hosts)
+# Install the Rune release that stage 0 starts from, and the host SML systems
+# that build Rune and that the hosts' suites compare it with, under a
+# user-local prefix (`make hosts`). Nothing is installed system-wide, no root
+# access is needed, and an SML system that the machine itself has is never
+# used.
+#   scripts/fetch-hosts.sh [--force] [all] [rune] [mlton] [smlnj-legacy] [smlnj32] [smlnj-dev] [polyml] [mlkit]
+# By default the Rune release alone (and MLton under MSYS2): Rune builds and
+# tests itself with no other host (docs/building.md). `all` is the release
+# and all six SML hosts (`make hosts HOSTS=all`), which only the hosts'
+# suites need (`make check-hosts`).
 # Prefix: ${RUNE_HOSTS:-$HOME/.local/rune-hosts}. Each system goes to
-# <prefix>/<host>-<version>, and <prefix>/<host> is a symlink to it, so
-# <prefix>/rune/bin/rune, <prefix>/mlton/bin/mlton, <prefix>/smlnj-legacy/bin/sml, <prefix>/smlnj32/bin/sml,
+# <prefix>/<host>-<version>, and <prefix>/<host> is a symlink to it (for the
+# release only where there is none: it is run as
+# <prefix>/rune-<version>/bin/rune, below), so <prefix>/mlton/bin/mlton, <prefix>/smlnj-legacy/bin/sml, <prefix>/smlnj32/bin/sml,
 # <prefix>/smlnj-dev/bin/sml, <prefix>/polyml/bin/poly and <prefix>/mlkit/bin/mlkit
 # are the commands. MLTON_VERSION, SMLNJ_VERSION, SMLNJ_DEV_VERSION,
 # POLYML_VERSION and MLKIT_VERSION (with MLKIT_SHA256) select other releases.
 # `make doctor` checks the tools this script needs.
 #  * Rune: the release archive from github.com/ruudkoot/rune (RUNE_BOOT_VERSION,
-#    v0.1). Its compiler is the first bootstrap compiler (scripts/boot-host.sh).
+#    v0.3, the newest release that builds the sources). Its compiler is the
+#    first bootstrap compiler (scripts/boot-host.sh).
 #    It compiles the current sources against the Basis in the release; that
 #    image runs on the release's runevm. Linux uses rune-<version>-linux.tar.gz
 #    and Windows rune-<version>-windows.zip. The archive's installer writes
@@ -69,7 +75,7 @@ if [ -z "${RUNE_HOSTS_SIGPIPE:-}" ] && env --default-signal=PIPE true >/dev/null
   exec env --default-signal=PIPE RUNE_HOSTS_SIGPIPE=1 "$0" "$@"
 fi
 
-RUNE_BOOT_VERSION=${RUNE_BOOT_VERSION:-0.1}
+RUNE_BOOT_VERSION=${RUNE_BOOT_VERSION:-0.3}
 MLTON_VERSION=${MLTON_VERSION:-20241230}
 SMLNJ_VERSION=${SMLNJ_VERSION:-110.99.9}
 SMLNJ_DEV_VERSION=${SMLNJ_DEV_VERSION:-2026.2}
@@ -84,14 +90,21 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --force) force=1 ;;
     rune|mlton|smlnj-legacy|smlnj32|smlnj-dev|polyml|mlkit) hosts="$hosts $1" ;;
-    *) echo "usage: scripts/fetch-hosts.sh [--force] [rune] [mlton] [smlnj-legacy] [smlnj32] [smlnj-dev] [polyml] [mlkit]" >&2; exit 2 ;;
+    all)
+      case "$(uname -s)" in
+        MINGW*|MSYS*) hosts="$hosts rune mlton" ;;
+        *) hosts="$hosts rune mlton smlnj-legacy smlnj32 smlnj-dev polyml mlkit" ;;
+      esac ;;
+    *) echo "usage: scripts/fetch-hosts.sh [--force] [all] [rune] [mlton] [smlnj-legacy] [smlnj32] [smlnj-dev] [polyml] [mlkit]" >&2; exit 2 ;;
   esac
   shift
 done
+# Under MSYS2 MLton stays a default: it is what builds stage 0 there
+# (docs/building.md, MSYS2).
 if [ -z "$hosts" ]; then
   case "$(uname -s)" in
     MINGW*|MSYS*) hosts="rune mlton" ;;
-    *) hosts="rune mlton smlnj-legacy smlnj32 smlnj-dev polyml mlkit" ;;
+    *) hosts=rune ;;
   esac
 fi
 
@@ -342,9 +355,17 @@ install_mlkit() {
   activate mlkit "$v"
 }
 
+# The release is run by its versioned directory (scripts/boot-host.sh, the
+# Makefile's RUNE_RELEASE), so that trees of different pins share a prefix.
+# The link <prefix>/rune, which older checkouts run, is made only where
+# there is none: moving it would change the release under them.
+link_rune() {
+  [ -e "$prefix/rune" ] || [ -L "$prefix/rune" ] || activate rune "$1"
+}
+
 install_rune() {
   v=$RUNE_BOOT_VERSION
-  if installed rune "$v"; then echo "rune $v is already installed"; return; fi
+  if [ $force = 0 ] && [ -f "$prefix/rune-$v/VERSION" ]; then echo "rune $v is already installed"; link_rune "$v"; return; fi
   case "$(uname -s)" in
     Linux) archive=rune-$v-linux.tar.gz ;;
     MINGW*|MSYS*) archive=rune-$v-windows.zip ;;
@@ -370,7 +391,7 @@ install_rune() {
       cmd //c "\"$root/install.bat\" --prefix \"$dest\" --no-register" ;;
   esac
   printf '%s\n' "$v" > "$prefix/rune-$v/VERSION"
-  activate rune "$v"
+  link_rune "$v"
 }
 
 status=0
@@ -552,7 +573,7 @@ if [ -n "$later" ]; then
 fi
 
 say "== installed under $prefix"
-[ -x "$prefix/rune/bin/rune" ] && "$prefix/rune/bin/rune" --version
+[ -x "$prefix/rune-$RUNE_BOOT_VERSION/bin/rune" ] && "$prefix/rune-$RUNE_BOOT_VERSION/bin/rune" --version
 [ -x "$prefix/mlton/bin/mlton" ] && "$prefix/mlton/bin/mlton" | head -1
 [ -x "$prefix/smlnj-legacy/bin/sml" ] && "$prefix/smlnj-legacy/bin/sml" @SMLversion
 [ -x "$prefix/smlnj32/bin/sml" ] && "$prefix/smlnj32/bin/sml" @SMLversion

@@ -30,7 +30,8 @@
      (check-positions.sh);
    - cross: every program, the compiler, runedoc and runeopt compiled by
      every host's build to the same bytes; runeopt's builds printing the
-     same (check-cross.sh, check-opt-cross.sh);
+     same (check-cross.sh, check-opt-cross.sh): the host suite cross,
+     nightly;
    - reproducible: the compiler built in units and whole, without the
      cache, through it cold and warm, by one process and with -j, and from
      a copy of its sources, the same bytes (check-reproducible.sh);
@@ -1503,7 +1504,11 @@ struct
                       [("units", "bin/rune", "bin/runevm"), ("units-stack", "bin/rune-stack", "bin/runevm-stack")])),
        tagged ["check", "check-positions", "component:compiler"]
          (Test.describe "positions" (perProgram ("positions-one", positionsSrcs, [], name))),
-       Test.requires hostBuilds (tagged ["check", "check-cross", "component:hosts"]
+       (* the seven builds compared, which need every host: a suite of its
+          own, host:cross, nightly where all six are built and at a
+          campaign's close (make check-hosts; D6 of
+          docs/plans/testing/testing-time.md) *)
+       Test.requires hostBuilds (tagged ["nightly", "host:cross", "check-cross", "component:hosts"]
          (Test.describe "cross"
             (job ("@examples", ["example-project-inventory"], [], 1, 100, 60) ::
              List.map (fn x => job (x, ["cross-one", x], [], 1, 1500, 3600))

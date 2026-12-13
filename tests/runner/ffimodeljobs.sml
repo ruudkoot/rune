@@ -11,10 +11,10 @@ struct
     [Test.requires["cc"](job "native" "native" ["check","test-ffi-model"] []),
      Test.requires["windows-sdk"](Test.describe "windows" (List.map(fn bits=>job bits ("windows " ^ bits)
        ["test-ffi-model-windows"] []) ["32","64"])),
-     Test.requires["host:mlkit"](job "mlkit-no-ri" "model-nori" ["test-ffi-model-hosts","library","nightly"] []),
-     Test.requires["host:mlkit"](job "target-mlkit-no-ri" "target-nori" ["test-ffi-model-hosts","library","nightly"] []),
+     HostSuites.suite "mlkit"(job "mlkit-no-ri" "model-nori" ["test-ffi-model-hosts","library","nightly"] []),
+     HostSuites.suite "mlkit"(job "target-mlkit-no-ri" "target-nori" ["test-ffi-model-hosts","library","nightly"] []),
      job "prepare-goldens" "goldens-prepare" ["test-ffi-model-hosts"] [],
-     Test.describe "hosts" (List.map(fn name=>Test.requires["host:" ^ name]
+     Test.describe "hosts" (List.map(fn name=>HostSuites.suite name
        (job name ("goldens " ^ name) ["test-ffi-model-hosts","library","nightly"] ["ffi/model/prepare-goldens"])) Hosts.names)]
   fun generatorJob name arguments tags=
     List.foldl(fn(tag,tree)=>Test.tag tag tree)
@@ -31,11 +31,11 @@ struct
        generatorJob "rehash" "rehash" ["check","test-ffi-generator"],
        Test.requires["windows"](Test.describe "windows" (List.map(fn bits=>generatorJob bits ("windows " ^ bits)
          ["test-ffi-generator-windows","windows","nightly"]) ["32","64"])),
-       Test.requires["host:mlkit"](generatorJob "mlkit-no-ri" "host mlkit-no-ri" ["test-ffi-generator-hosts","library","nightly"]),
+       HostSuites.suite "mlkit"(generatorJob "mlkit-no-ri" "host mlkit-no-ri" ["test-ffi-generator-hosts","library","nightly"]),
        Test.requires["cc","ffi-runtime"](generatorJob "safe" "safe" (executionCheck @ ["test-ffi-generator"])),
        (* the sanitizer's VMs, which no other need of these makes *)
        (Test.requires["cc","ffi-runtime"] o Test.needs["bin/runevm-stack-asan","bin/runevm-asan"])
          (generatorJob "safe-asan" "safe-asan" ["test-ffi-generator-asan","vm","nightly"]),
-       Test.describe "hosts" (List.map(fn name=>Test.requires["host:" ^ name]
+       Test.describe "hosts" (List.map(fn name=>HostSuites.suite name
          (generatorJob name ("host " ^ name)["test-ffi-generator-hosts","library","nightly"]))Hosts.names)]]
 end

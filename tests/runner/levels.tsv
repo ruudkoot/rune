@@ -13,8 +13,12 @@
 # of 2026-12-13 (884034fc44, -j 10, stopped after 85 minutes, the costliest first) measured, scaled by 1/1.20,
 # what that run's CPU is of E1's for the 1,067 tests both measured that moved less than twofold;
 # heap/layouts/prepare, a make that run found done, keeps its CPU, and scm/unit/store, cut off at its timeout,
-# takes that run's CPU as a floor. The runner's own small tests no run measured (runner/levels, runner/shards)
-# are in the base.
+# takes that run's CPU as a floor. Over those, scaled by 1/1.154, M6's runs of 2026-12-13 of what it changed:
+# native/* and lang/native* on Rune's runeopt, runner/matrix-cache-faults on Rune's compiler, isa/rune and
+# isa/mlton, the Rune and the host parts of the tests it split (pl/repl/transcript, scm/unit/expand and
+# library_r6rs, scm/r6rs/num_bv_uni and their *_differential), and lib/svg/diff_oracles (3,547 tests; the
+# hosts hidden for the first, every host for the second). The runner's own small tests no run measured
+# (runner/levels, runner/shards, expectations/lib-quick) are in the base.
 budget	11500.0
 threshold	4.0
 # suite NAME, its tests in the base and their CPU, its tests of the level nightly with no line of their own and
@@ -56,10 +60,10 @@ suite	hs-rhc-corpus	0	0.0	21	7.4
 suite	incremental	159	338.7	157	331.9
 suite	intinf	5	5.8	5	5.8
 suite	ir	72	78.4	72	78.4
-suite	isa	1	0.1	1	0.0
+suite	isa	1	0.2	1	0.1
 suite	jit	6	6.4	430	732.1
 suite	kernel	1	3.8	1	3.8
-suite	lang	818	194.1	22820	2683.1
+suite	lang	818	194.1	22836	2665.0
 suite	laws	69	28.1	69	28.1
 suite	laws-compile	37	127.8	34	116.3
 suite	levels	0	0.0	229	1678.8
@@ -70,9 +74,9 @@ suite	lsp	18	8.4	18	8.4
 suite	make	1	2.7	2	2.7
 suite	matrix	0	0.0	5332	5314.5
 suite	measurement	1	0.1	1	0.1
-suite	native	1887	308.4	1883	307.5
+suite	native	1889	355.8	1886	355.9
 suite	overloading	154	171.6	154	171.6
-suite	pl	1	0.4	1	0.4
+suite	pl	1	0.4	2	7.2
 suite	platform	2	0.1	2	0.1
 suite	port-divconst	0	0.0	1	2.5
 suite	port-jit	0	0.0	408	1396.0
@@ -82,7 +86,7 @@ suite	register	15	31.5	438	902.7
 suite	repl	1	2.0	1	2.0
 suite	repl-protocol	7	4.4	7	4.4
 suite	reproducible	2	4.0	1	1.3
-suite	runner	10	5.3	9	7.4
+suite	runner	11	9.3	9	8.3
 suite	scale	109	272.0	109	272.0
 suite	scenarios	109	85.6	108	85.3
 suite	scm	9	17.2	11	31.3
@@ -1019,7 +1023,6 @@ slow	lib/math/props	7.0
 slow	lib/opentype/@examples	15.8
 slow	lib/opentype/author	4.2
 slow	lib/opentype/cff	4.5
-slow	lib/opentype/diff_oracles	10.2
 slow	lib/opentype/glyf	7.7
 slow	lib/opentype/layout	7.8
 slow	lib/opentype/metrics_cmap	6.7
@@ -1124,7 +1127,6 @@ slow	lib/svg/@examples/2of3	16.3
 slow	lib/svg/@examples/3of3	47.6
 slow	lib/svg/bounds	12.7
 slow	lib/svg/build	14.7
-slow	lib/svg/diff_oracles	35.5
 slow	lib/svg/dom	11.6
 slow	lib/svg/edit	15.8
 slow	lib/svg/path	6.0
@@ -1273,35 +1275,33 @@ slow	lsp/syntax-jit	7.4
 slow	lsp/worker-analysis	12.3
 slow	make/check-docs-generated	31.6
 slow	make/test-lsp-scale	120.1
-slow	native/code/bootstrap	109.6
-slow	native/code/counts/rt.size_escape	9.1
-slow	native/code/debug/compiler	55.3
-slow	native/code/dwarf/compiler	7.8
-slow	native/launcher/faults	4.4
+slow	native/code/bootstrap	100.8
+slow	native/code/counts/rt.size_escape	11.3
+slow	native/code/debug/compiler	35.7
+slow	native/code/dwarf/compiler	37.3
 slow	native/opt/disasm/basis/mono.int	1.5
-slow	native/opt/disasm/basis/mono.int16	1.4
-slow	native/opt/disasm/basis/mono.int32	1.3
-slow	native/opt/disasm/basis/mono.int64	1.3
-slow	native/opt/disasm/basis/mono.int8	1.3
-slow	native/opt/disasm/basis/mono.largeint	1.2
-slow	native/opt/disasm/basis/mono.largereal	1.4
-slow	native/opt/disasm/basis/mono.largeword	1.3
-slow	native/opt/disasm/basis/mono.real	1.4
-slow	native/opt/disasm/basis/mono.real32	1.4
-slow	native/opt/disasm/basis/mono.real64	1.3
-slow	native/opt/disasm/basis/mono.widechar	1.3
-slow	native/opt/disasm/basis/mono.word	1.2
-slow	native/opt/disasm/basis/mono.word16	1.3
-slow	native/opt/disasm/basis/mono.word32	1.3
-slow	native/opt/disasm/basis/mono.word64	1.1
-slow	native/opt/disasm/compiler	7.0
-slow	native/opt/disasm/extra-programs	0.4
-slow	native/opt/images	4.3
+slow	native/opt/disasm/basis/mono.int16	1.7
+slow	native/opt/disasm/basis/mono.int32	1.6
+slow	native/opt/disasm/basis/mono.int64	1.5
+slow	native/opt/disasm/basis/mono.int8	1.6
+slow	native/opt/disasm/basis/mono.largeint	1.5
+slow	native/opt/disasm/basis/mono.largereal	1.7
+slow	native/opt/disasm/basis/mono.largeword	1.6
+slow	native/opt/disasm/basis/mono.real	1.6
+slow	native/opt/disasm/basis/mono.real32	1.6
+slow	native/opt/disasm/basis/mono.real64	1.6
+slow	native/opt/disasm/basis/mono.widechar	1.5
+slow	native/opt/disasm/basis/mono.word	1.8
+slow	native/opt/disasm/basis/mono.word16	1.6
+slow	native/opt/disasm/basis/mono.word32	1.6
+slow	native/opt/disasm/basis/mono.word64	1.6
+slow	native/opt/disasm/compiler	7.7
+slow	native/opt/disasm/extra-programs	0.5
 slow	overloading/cache	7.4
 slow	pl/abi/support-abi	77.0
 slow	pl/repl/emulator	40.9
 slow	pl/repl/pty	4.6
-slow	pl/repl/transcript	19.3
+slow	pl/repl/transcript	18.5
 slow	pl/unit/compile	13.3
 slow	pl/unit/driver	26.7
 slow	pl/unit/modules_expand	6.8
@@ -1505,7 +1505,7 @@ slow	scm/r5rs/rejections	13.5
 slow	scm/r6rs/core	117.7
 slow	scm/r6rs/data@short	32.8
 slow	scm/r6rs/io@short	24.1
-slow	scm/r6rs/num_bv_uni@short	36.8
+slow	scm/r6rs/num_bv_uni@short	38.9
 slow	scm/r6rs/plt_larceny_r6rs@interp	44.5
 slow	scm/r6rs/vm_equiv_data	247.4
 slow	scm/r6rs/vm_equiv_io	412.6
@@ -1523,8 +1523,8 @@ slow	scm/srfi/r7rs@interp	5.0
 slow	scm/unit/core	5.2
 slow	scm/unit/driver@short	19.5
 slow	scm/unit/eval_layer@short	33.0
-slow	scm/unit/expand	33.9
-slow	scm/unit/library_r6rs@short	33.5
+slow	scm/unit/expand	10.4
+slow	scm/unit/library_r6rs@short	19.3
 slow	scm/unit/library_r7rs	21.6
 slow	scm/unit/lower	188.4
 slow	scm/unit/runtime	5.3
@@ -2602,9 +2602,11 @@ cpu	lib/examples/realinf/special_functions_and_complex_plane	204.9
 cpu	lib/examples/sqlite/query_plan_and_storage_viz	53.3
 cpu	lib/jpeg/diff_oracles	10.9
 cpu	lib/markdown/gfm_figures	64.7
+cpu	lib/opentype/diff_oracles	10.2
 cpu	lib/plot/diff_matplotlib	27.6
 cpu	lib/sqlite/@bomb-bound	50.3
 cpu	lib/sqlite/rtree	63.4
+cpu	lib/svg/diff_oracles	21.9
 cpu	lib/xslt/@stream-bound	65.0
 cpu	make/test-lsp-oracle-focus	899.4
 cpu	make/test-lsp-oracle-store	900.3
@@ -3552,8 +3554,7 @@ cpu	matrix/xc1-smlnj32/collect/signatures	17.7
 cpu	matrix/xc1-smlnj32/prepare	114.8
 cpu	native/basis-stress/native	793.4
 cpu	native/basis-stress/stack	708.7
-cpu	native/prepare/asan	338.5
-cpu	native/prepare/native-asan	101.0
+cpu	native/prepare/asan	342.8
 cpu	pl/ext/ext_chr	59.6
 cpu	pl/ext/ext_clp	102.2
 cpu	pl/ext/ext_delimited_attvar	50.2
@@ -3599,7 +3600,8 @@ cpu	scm/r6rs/data_differential	38.3
 cpu	scm/r6rs/differential	476.5
 cpu	scm/r6rs/io	74.1
 cpu	scm/r6rs/io_differential	24.4
-cpu	scm/r6rs/num_bv_uni	91.4
+cpu	scm/r6rs/num_bv_uni	66.8
+cpu	scm/r6rs/num_bv_uni_differential	23.1
 cpu	scm/r6rs/plt_larceny_r6rs	839.2
 cpu	scm/r6rs/rejections	197.5
 cpu	scm/r7rs/differential	197.0
@@ -3614,7 +3616,9 @@ cpu	scm/srfi/r6rs	729.2
 cpu	scm/srfi/r7rs	322.7
 cpu	scm/unit/driver	327.4
 cpu	scm/unit/eval_layer	77.7
-cpu	scm/unit/library_r6rs	113.4
+cpu	scm/unit/expand_differential	27.6
+cpu	scm/unit/library_r6rs	94.8
+cpu	scm/unit/library_r6rs_differential	25.2
 cpu	scm/unit/store	794.0
 cpu	units-stack/basis.binio_bytes	11.0
 cpu	units-stack/basis.charvector_long	10.8
@@ -4211,12 +4215,12 @@ fault	incremental/S80	3.2	G13
 fault	incremental/S82	3.6	G13
 fault	intinf/hardening/gmp-free	4.2	G04
 fault	intinf/hardening/runtime	9.0	G04
-fault	isa/rune	0.1	G08
+fault	isa/rune	0.2	G08
 fault	lang/gc-low-pause-cycles/mod.dynamic.functor_none	0.0	G19
 fault	lang/gc-low-pause/mod.dynamic.functor_none	0.0	G19
 fault	lang/gc-throughput/mod.dynamic.functor_none	0.0	G19
 fault	lang/native-cycles/mod.dynamic.functor_none	0.1	G19
-fault	lang/native/mod.dynamic.functor_none	0.5	G19
+fault	lang/native/mod.dynamic.functor_none	0.4	G19
 fault	lang/register-callret/mod.dynamic.functor_none	0.0	G19
 fault	lang/register-cards/mod.dynamic.functor_none	0.0	G19
 fault	lang/register-gc-low-pause-compact/mod.dynamic.functor_none	0.0	G19
@@ -4249,7 +4253,7 @@ fault	lib/terminal/probe	5.2	G04
 fault	lib/terminal/prompt	7.4	G04
 fault	low-level/compiler-api	105.7	G07
 fault	make/check-docs-generated	31.6	G02,G17,T02
-fault	native/code/bootstrap	109.6	T03
+fault	native/code/bootstrap	100.8	T03
 fault	native/code/debug/mod.dynamic.functor_export	0.2	G16
 fault	native/code/debug/mod.dynamic.functor_virtual	0.2	G16
 fault	native/code/dwarf/mod.dynamic.functor_export	0.3	G16
