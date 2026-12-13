@@ -57,5 +57,5 @@ if [ -x "$mltonc" ]; then
   printf '%s\n' mlton
   exit 0
 fi
-echo "boot-host: no bootstrap compiler left. Install Poly/ML or MLton with make hosts, or set BOOTHOST." >&2
+echo "boot-host: no bootstrap compiler left. Install the Rune release with make hosts, or Poly/ML or MLton (make hosts HOSTS=polyml), or set BOOTHOST." >&2
 exit 1

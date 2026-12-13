@@ -2,9 +2,9 @@
 # every pull request and every push to master, built once and run in eight
 # jobs at once (the testing-time roadmap's D8 and M9): the job build makes
 # what the tests need, on a machine set up as cloud/SETUP.md describes (the
-# packages make doctor asks for, and the host SML systems of make hosts,
-# kept in the Actions cache between runs: the key follows
-# scripts/fetch-hosts.sh, so a change of host renews it), and hands what it
+# packages make doctor asks for, and the Rune release of make hosts, no
+# other host, kept in the Actions cache between runs: the key follows
+# scripts/fetch-hosts.sh, so a new release renews it), and hands what it
 # made to the jobs test as one tar, which keeps the files' modes and times
 # (an artefact keeps neither). Each job test runs one shard of the level
 # (bin/rune-test run --shard I/8: each test with what it waits for, the
@@ -13,7 +13,7 @@
 # load it finds at its start), with its own history kept between runs, and
 # keeps its events and summary for 14 days. The job check, the one a pull
 # request waits for, puts the shards' summaries together and fails if a
-# shard failed. The hosts' tests run at night (nightly.yml).
+# shard failed. The hosts' suites run at night (nightly.yml).
 name: check
 
 on:
@@ -72,15 +72,12 @@ jobs:
           sudo sh -c 'cat /usr/lib/binfmt.d/qemu-ppc64.conf > /proc/sys/fs/binfmt_misc/register' || true
           sudo sh -c 'cat /usr/lib/binfmt.d/qemu-aarch64.conf > /proc/sys/fs/binfmt_misc/register' || true
 
-      - name: Host SML systems (cache)
+      - name: The Rune release (cache)
         uses: actions/cache@v4
         with:
           path: ~/.local/rune-hosts
           key: rune-hosts-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/fetch-hosts.sh') }}
 
-      # fetch-hosts.sh puts SIGPIPE back at its default before SML/NJ
-      # links its heap. The heap records that disposition and restores it
-      # on startup; the nightly matrix runs the pipe check on that heap.
       - name: make hosts
         run: make hosts
 

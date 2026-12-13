@@ -43,7 +43,8 @@ struct
   (* the targets of make a scenario runs (Test.needs): the distribution's
      programs for dist and vscode; for install the REPL, its debug adapter
      and its kernel, which scripts/install.sh installs where they are built
-     and the installed tree runs, and a host's build *)
+     and the installed tree runs, and a host's builds of the compiler and of
+     runeopt, which a host's install installs *)
   fun made args =
     ["bin/rune-scenarios", "bin/rune", "bin/runevm", "bin/runevm-stack", "bin/rune-build", "bin/rune.rbc"]
     @ (case args of
@@ -53,7 +54,7 @@ struct
            else if String.isPrefix "scenario-vscode" c then ["bin/runelsp.rbc", "bin/dist/runevm"]
            else if c = "scenario-install"
            then ["bin/rune-repl", "bin/rune-dap", "bin/rune-kernel"]
-                @ (case rest of [h] => if h = "rbc" then [] else ["bin/rune-" ^ h] | _ => [])
+                @ (case rest of [h] => if h = "rbc" then [] else ["bin/rune-" ^ h, "bin/runeopt-" ^ h] | _ => [])
            else []
        | [] => [])
   fun job name args after pools = Test.needs (made args) (Test.it name {program = "/bin/sh",
@@ -96,9 +97,14 @@ struct
                    List.concat (List.map (unit name build) Scenarios.targets)) ["whole", "units"])) (Scenarios.unitNames ()))
             @ List.concat (List.map (fn target => List.map (loader target) Scenarios.loaderCases) Scenarios.targets))
         val installHosts = String.tokens (fn c => c = #",") (env ("SCENARIO_INSTALL_HOSTS", "rbc,mlton,smlnj-legacy"))
-        val install = group "install" "test-install" ["dist"]
-          (List.map (fn name => Test.requires (["native-host"] @ (if name = "rbc" then [] else [name]))
-                 (job name ["scenario-install", name] [] [])) installHosts)
+        fun installOf name = Test.requires (["native-host"] @ (if name = "rbc" then [] else [name]))
+                               (job name ["scenario-install", name] [] [])
+        (* Rune's install in check; a host's build installed, in the host's
+           suite, nightly (as Lang.hostTags) *)
+        val install = group "install" "test-install" ["dist"] (List.map installOf (List.filter (fn n => n = "rbc") installHosts))
+        val hostInstalls = tagged (["test-install", "scenarios-install", "component:build", "component:dist"])
+          (Test.describe "install"
+            (List.map (fn name => tagged ["nightly", "host:" ^ name] (installOf name)) (List.filter (fn n => n <> "rbc") installHosts)))
         val dist = Test.requires ["gzip", "unzip", "tar"]
           (tagged ["test-dist", "scenarios-dist", "component:build", "component:dist"] (Test.describe "dist"
           [tagged ["check"] (Test.describe ""
@@ -123,7 +129,7 @@ struct
              Test.requires ["vscode-node"] (Test.it "client" {program="/bin/sh",args=["sh","-c","exec node \"$RUNE_TEST_ROOT\"/editors/vscode/test/client.test.cjs"],
                env=NONE,dir=SOME ".",stdin=NONE,timeout=Time.fromSeconds 30,cap=0,cpus=1,memory=256,
                pools=[],exclusive=false,after=[],judge=failLines})])
-    in Test.describe "scenarios" [deps, builds, dynamic, units, install, dist, vscode] end
+    in Test.describe "scenarios" [deps, builds, dynamic, units, install, hostInstalls, dist, vscode] end
   val capabilities =
     [{name = "vscode-node", probe = "node -e 'require(\"node:test\")'", hint = "install Node.js 18 or later for the VS Code client tests"},
      {name = "gzip", probe = "command -v gzip", hint = "install gzip for distribution decoding"},

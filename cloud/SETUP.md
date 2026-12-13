@@ -12,10 +12,12 @@ problem, do them by hand before building or testing anything:
    provide it.
 2. **Ask the user before installing packages.** Show them what `make doctor`
    reported and the commands below, and install only once they agree.
-3. **Run `make hosts`** once the packages are in, which fetches and builds
-   MLton, SML/NJ 110.99.9 (64 and 32 bits), SML/NJ 2026.2, Poly/ML and MLKit under
-   `~/.local/rune-hosts`.
-   `make doctor` should then pass.
+3. **Run `make hosts`** once the packages are in, which fetches the Rune
+   release that stage 0 starts from under `~/.local/rune-hosts`.
+   `make doctor` should then pass. Only the hosts' suites (`make
+   check-hosts`) need the SML systems: `make hosts HOSTS=all` fetches and
+   builds MLton, SML/NJ 110.99.9 (64 and 32 bits), SML/NJ 2026.2, Poly/ML
+   and MLKit there too, and `make doctor SCOPE=all` checks them.
 4. **Run `make envcheck`** (under a minute, `docs/envcheck.md`): it reports
    what the machine is and how fast, and says whether `cloud/ENVIRONMENT.md`
    describes this kind of machine. If not, add an entry there
@@ -32,7 +34,7 @@ running Ubuntu; that one is about what only Anthropic's cloud sessions do.
 
 ## Packages (Ubuntu 24.04, as of 2026-09-25)
 
-Required by `make hosts`:
+Required by `make hosts HOSTS=all` (the SML hosts):
 
     apt-get install -y libgmp-dev gcc-multilib cmake g++ python3
 
@@ -191,7 +193,7 @@ With everything installed it takes about 30 s at the start of a session
 ### The cache of the hosts
 
 The host SML systems take 162 s to build on a fresh machine without
-SML/NJ 2026.2 (`make hosts` builds those five at once; one after another
+SML/NJ 2026.2 (`make hosts HOSTS=all` builds those five at once; one after another
 they took about 275 s: MLton 1, SML/NJ 110.99.9 49 and 53, Poly/ML 157,
 MLKit 15, whose binary release is 73 MB to fetch). SML/NJ 2026.2 is
 another build, and most of it is compiling LLVM. The branch `cloud-cache` holds them
@@ -202,14 +204,15 @@ all before MLKit joined them. The cache carries a key of the
 host versions, the architecture, the release of Ubuntu, the version of
 glibc and the directory `~/.local/rune-hosts`, since SML/NJ and Poly/ML
 keep the directory they were installed in; it is used only where the key
-is the machine's, and its SHA-256 is checked. Anywhere else `make hosts`
-builds as before.
+is the machine's, and its SHA-256 is checked. Anywhere else `make hosts
+HOSTS=all` builds as before.
 
 When the key changes (a new host version in `scripts/fetch-hosts.sh`, or
 a new Ubuntu or glibc on the cloud machines), the hook reports nothing
 restored and the hosts are built; refresh the cache then with
 `scripts/cloud-cache.sh save`, which replaces the branch's one commit with
-the installed hosts (after `make hosts` and `make doctor` pass).
+the installed hosts (after `make hosts HOSTS=all` and `make doctor
+SCOPE=all` pass).
 
 ### Poly/ML: the archive is blocked
 

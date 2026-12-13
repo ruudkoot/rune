@@ -73,15 +73,14 @@ jobs:
           sudo sh -c 'cat /usr/lib/binfmt.d/qemu-ppc64.conf > /proc/sys/fs/binfmt_misc/register' || true
           sudo sh -c 'cat /usr/lib/binfmt.d/qemu-aarch64.conf > /proc/sys/fs/binfmt_misc/register' || true
 
-      - name: Host SML systems (cache)
+      # The Rune release of make hosts, no other host: the hosts' builds
+      # are the hosts' suites', which the job hosts makes (below).
+      - name: The Rune release (cache)
         uses: actions/cache@v4
         with:
           path: ~/.local/rune-hosts
           key: rune-hosts-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/fetch-hosts.sh') }}
 
-      # fetch-hosts.sh puts SIGPIPE back at its default before SML/NJ links
-      # its heap. The heap records the disposition and restores it on
-      # startup, which would undo the flag on the runs of the tests.
       - name: make hosts
         run: make hosts
 
@@ -247,7 +246,8 @@ jobs:
   # not even). Each is tagged flaky, and runs once more when it fails; a
   # known failure goes into tests/runner/quarantine.txt with its end date
   # (docs/testing.md, Flaky tests). It makes what its tests need that the
-  # build did not (the hosts' own builds, should they leave check-tools).
+  # build did not: the hosts' own builds, which make check-tools leaves out
+  # since the testing-time roadmap's M6.
   # Its failure fails none of the jobs rune: report lists it apart.
   hosts:
     needs: build
@@ -287,14 +287,19 @@ jobs:
           sudo sh -c 'cat /usr/lib/binfmt.d/qemu-ppc64.conf > /proc/sys/fs/binfmt_misc/register' || true
           sudo sh -c 'cat /usr/lib/binfmt.d/qemu-aarch64.conf > /proc/sys/fs/binfmt_misc/register' || true
 
+      # All the hosts, for their suites (host:NAME, tagged nightly): a cache
+      # of its own, as the other jobs' hold the Rune release alone.
       - name: Host SML systems (cache)
         uses: actions/cache@v4
         with:
           path: ~/.local/rune-hosts
-          key: rune-hosts-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/fetch-hosts.sh') }}
+          key: rune-hosts-all-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/fetch-hosts.sh') }}
 
-      - name: make hosts
-        run: make hosts
+      # fetch-hosts.sh puts SIGPIPE back at its default before SML/NJ links
+      # its heap. The heap records the disposition and restores it on
+      # startup, which would undo the flag on the run of the tests.
+      - name: make hosts HOSTS=all
+        run: make hosts HOSTS=all
 
       - name: The build (download)
         uses: actions/download-artifact@v4

@@ -36,7 +36,9 @@ struct
         val ()=Posix.FileSys.chmod (otherVM,Posix.FileSys.S.flags [Posix.FileSys.S.irusr,Posix.FileSys.S.iwusr,Posix.FileSys.S.ixusr])
         val compiler=privateRoot ^ "/bin/compiler"
         val counter=dir ^ "/compiler-calls"
-        val ()=write (compiler,"#!/bin/sh\nprintf 'compile\\n' >> " ^ quote counter ^ "\nexec " ^ quote (fromRoot "bin/rune-mlton")
+        (* Rune's own compiler: a host is not needed to test the matrix's
+           cache (defect 16 of docs/plans/testing/testing-time.md) *)
+        val ()=write (compiler,"#!/bin/sh\nprintf 'compile\\n' >> " ^ quote counter ^ "\nexec " ^ quote (fromRoot "bin/rune")
                              ^ " --target=stack --lib " ^ quote (privateRoot ^ "/lib") ^ " \"$@\"\n")
         val ()=Posix.FileSys.chmod (compiler,Posix.FileSys.S.flags [Posix.FileSys.S.irusr,Posix.FileSys.S.iwusr,Posix.FileSys.S.ixusr])
         val source=dir ^ "/source.sml"

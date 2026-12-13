@@ -1,10 +1,14 @@
 #!/bin/sh
-# Install the host SML systems that build Rune and that the Basis Library
-# suite compares it with, under a user-local prefix (`make hosts`). Nothing is
-# installed system-wide, no root access is needed, and an SML system that the
-# machine itself has is never used.
-#   scripts/fetch-hosts.sh [--force] [rune] [mlton] [smlnj-legacy] [smlnj32] [smlnj-dev] [polyml] [mlkit]
-#                                                   (default: rune and all six SML hosts)
+# Install the Rune release that stage 0 starts from, and the host SML systems
+# that build Rune and that the hosts' suites compare it with, under a
+# user-local prefix (`make hosts`). Nothing is installed system-wide, no root
+# access is needed, and an SML system that the machine itself has is never
+# used.
+#   scripts/fetch-hosts.sh [--force] [all] [rune] [mlton] [smlnj-legacy] [smlnj32] [smlnj-dev] [polyml] [mlkit]
+# By default the Rune release alone (and MLton under MSYS2): Rune builds and
+# tests itself with no other host (docs/building.md). `all` is the release
+# and all six SML hosts (`make hosts HOSTS=all`), which only the hosts'
+# suites need (`make check-hosts`).
 # Prefix: ${RUNE_HOSTS:-$HOME/.local/rune-hosts}. Each system goes to
 # <prefix>/<host>-<version>, and <prefix>/<host> is a symlink to it, so
 # <prefix>/rune/bin/rune, <prefix>/mlton/bin/mlton, <prefix>/smlnj-legacy/bin/sml, <prefix>/smlnj32/bin/sml,
@@ -84,14 +88,21 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --force) force=1 ;;
     rune|mlton|smlnj-legacy|smlnj32|smlnj-dev|polyml|mlkit) hosts="$hosts $1" ;;
-    *) echo "usage: scripts/fetch-hosts.sh [--force] [rune] [mlton] [smlnj-legacy] [smlnj32] [smlnj-dev] [polyml] [mlkit]" >&2; exit 2 ;;
+    all)
+      case "$(uname -s)" in
+        MINGW*|MSYS*) hosts="$hosts rune mlton" ;;
+        *) hosts="$hosts rune mlton smlnj-legacy smlnj32 smlnj-dev polyml mlkit" ;;
+      esac ;;
+    *) echo "usage: scripts/fetch-hosts.sh [--force] [all] [rune] [mlton] [smlnj-legacy] [smlnj32] [smlnj-dev] [polyml] [mlkit]" >&2; exit 2 ;;
   esac
   shift
 done
+# Under MSYS2 MLton stays a default: it is what builds stage 0 there
+# (docs/building.md, MSYS2).
 if [ -z "$hosts" ]; then
   case "$(uname -s)" in
     MINGW*|MSYS*) hosts="rune mlton" ;;
-    *) hosts="rune mlton smlnj-legacy smlnj32 smlnj-dev polyml mlkit" ;;
+    *) hosts=rune ;;
   esac
 fi
 

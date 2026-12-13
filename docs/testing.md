@@ -278,8 +278,8 @@ test of the tag `nightly` alone is skipped with its hint, as in any run
 A host's test is one that needs a compiler other than Rune's: it requires
 a host (`mlton`, `smlnj-legacy`, ..., or a capability `host:NAME`), is
 tagged `host:NAME`, or waits for a host's test (`matrix/report`). The level
-campaign holds none of them; the hosts' suites run at night and at a
-campaign's close.
+campaign holds none of them, nor does the tag `check`; the hosts' suites
+run at night and at a campaign's close (`make check-hosts`, *Hosts*).
 
 The level milestone is, of the campaign's tests that are of `check` too:
 
@@ -355,7 +355,7 @@ A tier or a profile is a tag (`--tier T`, `--profile P`, the old names of
 | `library` | `make matrix-quick` and `test-lib-hosts`, for a library |
 | `windows`, `portability` | `make test-windows`, `test-portability` |
 | `docs` | `make check-docs` and `test-doc` |
-| `nightly` | what the tag `check` does not hold: the profiles' extras, the VMs of other machines, every configuration of the matrix, native code under stress, the sanitizers, and the host suites, which compare with other systems (`host:NAME`; *Requirements*); once a day in CI, in the level nightly (*CI*); with `--level`, `--tier` or `--profile`, the level nightly, `check` besides |
+| `nightly` | what the tag `check` does not hold: the profiles' extras, the VMs of other machines, every configuration of the matrix, native code under stress, the sanitizers, and the host suites, which compare with other systems (`host:NAME`; *Hosts*); once a day in CI, in the level nightly (*CI*); with `--level`, `--tier` or `--profile`, the level nightly, `check` besides |
 | `campaign-only` | a `nightly` test that left the tag `check` for its CPU (below), most the whole of a test whose cheap part `check` runs: the level campaign runs it, the milestone does not (*Levels*) |
 | `measure` | the harnesses that measure rather than judge, which neither `check` nor `nightly` holds: the census and perf runs of rhc's simplifier over the corpus and the lazy ports (`hs/simplify-figures/*`, *rhc's tests* below) and `make test-lsp-scale-times`; once a day in CI in a job of its own, alone on its machine and reported apart from the nightly's (`.github/workflows/nightly.yml`, `measure`) |
 | `hs` | rhc's tests (*rhc's tests* below): its programs, round trips and conformance table, and the runner's own checks of that machinery |
@@ -625,13 +625,13 @@ and keeps its events and summary for 14 days.
 
 | Workflow, job | What | Jobs | Predicted |
 |---|---|---|---|
-| `check.yml` (each pull request and push to master), `build` | the hosts (`make hosts`), `make gmp-dep doctor check-tools portability`, and what else the campaign's tests need | 1 | 15 min |
+| `check.yml` (each pull request and push to master), `build` | the Rune release (`make hosts`, no other host), `make gmp-dep doctor check-tools portability`, and what else the campaign's tests need | 1 | 15 min |
 | `check.yml`, `test` | the level campaign, `bin/rune-test run --no-build --level campaign --shard I/8`, without the hosts, the VMs of other machines under qemu | 8 | 28-30 min each, 3 of them set-up |
 | `check.yml`, `ffi-disabled` | the build without the FFI, of its own | 1 | |
 | `check.yml`, `check` | the shards' summaries in one table, and a failure if a job failed: what a pull request waits for | 1 | |
-| `nightly.yml` (every night), `build` | the hosts, `make check-tools portability`, and what else the campaign's tests need | 1 | 11 min |
+| `nightly.yml` (every night), `build` | the Rune release, `make check-tools portability`, and what else the campaign's tests need | 1 | 11 min |
 | `nightly.yml`, `rune` | the level campaign, a group of components to a job: `rhc` in two shards, `compiler`, `lang` (the language, the runtime, native code), `tools` (rscheme, rprolog and the servers), `rest` | 6 | 23-51 min |
-| `nightly.yml`, `hosts` | the hosts' tests, the level nightly less the campaign, in two shards, with the hosts and the other Prologs, Schemes and Python oracles of the host suites (until each host has a job of its own, the roadmap's M6) | 2 | 45-65 min |
+| `nightly.yml`, `hosts` | the hosts' suites (`host:NAME`, *Hosts*), the level nightly less the campaign, in two shards, with all the hosts (`make hosts HOSTS=all`), their builds, which this job makes, and the other Prologs, Schemes and Python oracles of the host suites (not yet a job for each host) | 2 | 45-65 min |
 | `nightly.yml`, `compiler-mutants` | `make test-compiler-mutants`, a fourth of the mutants each (`COMPILER_MUTANTS_SHARD`, *Mutants of the compiler*) | 4 | 45-60 min |
 | `nightly.yml`, `sdl` | the pinned SDL3 and its make targets | 1 | 5 min |
 | `nightly.yml`, `measure` | the tag `measure`, alone on its runner | 1 | 85 min |
@@ -654,9 +654,10 @@ are its matrix: each the tests of its components (`--component`) and of
 none of the groups above it (`'!tag:component:NAME'`), and `rest` the tests
 of no group's components, so that each test of the campaign runs once a
 night (and a test that tests of two groups wait for, in both). A group
-that grows past an hour is split in shards, as `rhc` is. The hosts' tests
-run at a campaign's close as `hosts` runs them, `bin/rune-test run
---level nightly '!tag:campaign'`, with the hosts.
+that grows past an hour is split in shards, as `rhc` is. The hosts' suites
+run at a campaign's close as `hosts` runs them, with the hosts: `make
+check-hosts` (*Hosts*), `bin/rune-test run --level nightly --strict` of
+the tags `host:NAME`.
 
 ## Requirements
 
@@ -687,9 +688,9 @@ whose capability is missing, with its hint; a run of the level milestone,
 campaign or check fails a test of the tag `check` instead (and
 `--strict` any), since `make check` must be complete.
 A test that compares with a program of another system, one that CI's
-`make check` does not install, is a host suite (D6): tagged `nightly` and
-`host:NAME` for each system it needs, never `check`: it runs each night
-(`.github/workflows/nightly.yml` installs those systems) and at a
+`make check` does not install, is a host suite (D6; *Hosts*, below): tagged
+`nightly` and `host:NAME` for each system it needs, never `check`: it runs
+each night (`.github/workflows/nightly.yml` installs those systems) and at a
 campaign's close, and no level but nightly holds it (*Levels*). They are
 rprolog's and rscheme's differential suites (*rprolog's tests*, *rscheme's
 tests*) and the libraries' oracles
@@ -704,6 +705,56 @@ its own: `lib/image/color-lib-parity` is `lib/image/diff_oracles`'s
 `RUNE_TEST_WITHOUT=pty,qemu` takes those as missing, to see what a machine
 without them gets. `scripts/doctor.sh` keeps its scopes for what must be
 there before anything is built.
+
+### Hosts
+
+Rune builds and tests itself with no system but the Rune release its stage
+0 starts from (`make hosts`; `make` fetches it where it is missing): `make`,
+`make check`, `make check-campaign` and `make doctor` need nothing else
+(the testing-time roadmap's D6). Every test that needs another system, a
+host SML compiler or an oracle that other people wrote, is of a *host's
+suite*: it requires the system and is tagged `host:NAME` for it, and
+`nightly`, never `check`, so that no level but nightly holds it.
+`runner/check-requirements` fails a test of `check` that needs a host, and
+a test outside the hosts' suites that has a host's build made.
+
+`make check-hosts` runs them: the level nightly's tests of `tag:host:NAME`
+for each suite, or for those `HOSTS` names (`make check-hosts
+HOSTS="mlton cross"`), with `--strict`, so that a missing host is an error
+and not a skip. The runner makes what they need, the hosts' builds among
+it (`bin/rune-mlton`, `bin/runeopt-mlton`, ...; MLton's take about 10 GB).
+They run each night in CI (`.github/workflows/nightly.yml`, which installs
+the SML hosts with `make hosts HOSTS=all` and the oracles' packages) and at
+a campaign's close. The suites (tests of the level nightly, 2026-12-13):
+
+| Suite | Tests | What |
+|---|---|---|
+| `host:mlton`, `host:smlnj-legacy`, `host:smlnj32`, `host:smlnj-dev`, `host:polyml`, `host:mlkit` | 2,070 to 2,074 each | the host's build of the compiler (`compiler/HOST`) compiling `tests/lang` and `tests/errors` (`compile/HOST/*`, `errors/HOST/*`) and running `tests/lang` (`lang/host-HOST/*`); the Basis Library suite on the host (`matrix/...`, 972) and the libraries (`lib-hosts/*`); the FFI model's, generator's and shims' host builds; for `mlton` and `smlnj-legacy`, their builds installed (`scenarios/install/HOST`); for `mlton`, `runeisa` as it builds it (`isa/mlton`) |
+| `host:cross` | 698 | `cross/*`: the seven builds of the compiler (Rune's and the six hosts'), of `runedoc` and of `runeopt` compile every program, example and suite to the same bytes, and the builds of `runeopt` print and translate the same; it needs all six hosts |
+| `host:swipl`, `host:gprolog` | 7, 1 | rprolog's comparisons (*rprolog's tests*), and `pl/repl/transcript_differential` |
+| `host:guile`, `host:chezscheme`, `host:plt-r5rs`, `host:plt-r6rs`, `host:chibi-scheme` | 8, 10, 2, 9, 3 | rscheme's comparisons (*rscheme's tests*), and `scm/unit/expand_differential`, `scm/unit/library_r6rs_differential` and `scm/r6rs/num_bv_uni_differential` |
+| `host:pillow`, `host:lcms2`, `host:imagemagick`, `host:matplotlib` | 2, 1, 1, 1 | the oracles of `lib/image`, `lib/jpeg` and `lib/plot` |
+| `host:fonttools` | 1 | `lib/opentype/diff_oracles`: every font under `/usr/share/fonts` read by Rune and by fontTools and FreeType, so that what it reads is the machine's |
+| `host:batik`, `host:librsvg`, `host:xmllint` | 1 | `lib/svg/diff_oracles`: Batik, librsvg with Cairo, and xmllint on what `lib/svg` writes |
+
+A test that compared with a host where one was installed and passed in
+silence where none was is split in two: its checks of Rune alone keep its
+name and level, and its comparison is a test of the host's suite named
+`NAME_differential`, each a part of the unit suite (`--filter
+!differential`, `--filter differential`): `pl/repl/transcript`,
+`scm/unit/expand`, `scm/unit/library_r6rs` and `scm/r6rs/num_bv_uni`.
+The tools the tests run are Rune's builds: `runeopt` of the native tests,
+`runeisa` of `isa/rune` and `make isa`, and the compiler that
+`runner/matrix-cache-faults` compiles with; MLton's builds are the host
+suites' (`cross/*`, `isa/mlton`).
+
+Some tests of a host are not nightly and so not in `make check-hosts`:
+the benchmarks on the hosts (`benchmark-checks/*/native-HOST` and
+`benchmark-controller/extra/*/native-HOST`, the tiers `benchmark-checks`
+and `benchmark-extra-checks`), the hosts' laws (`host-laws/HOST/*`, `make
+test-laws-hosts`) and the FFI projects of SDL and Win32 built by every host
+(`ffi/sdl/host-projects`, `ffi/win32-hosts/*`; `make test-sdl-hosts`,
+`test-win32-hosts`).
 
 ## Flaky tests
 

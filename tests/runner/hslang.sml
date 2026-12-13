@@ -131,7 +131,7 @@ struct
      binary = fn name => name ^ "/prog.rbc", scratch = "hs/",
      writer = "register", writerWay = "register",
      typecheck = SOME "bin/rhc --typecheck-only", stackDone = false, components = fn _ => ["rhc"],
-     compileTags = ["hs"], errorTags = fn _ => ["hs"], typecheckTags = ["hs"],
+     compileTags = fn _ => ["hs"], errorTags = fn _ => ["hs"], typecheckTags = ["hs"],
      wayTags = fn (w : Lang.way) => ["hs"],
      (* a permission refusal (NAME.err.perm) cannot be seen by root: skipped
         there, with that reason (the lead's ruling 32) *)
@@ -159,7 +159,7 @@ struct
      (* --accept writes none of the fixtures *)
      writer = "", writerWay = "",
      typecheck = SOME (stubCompile ^ " --typecheck-only"), stackDone = false, components = fn _ => ["rhc"],
-     compileTags = runnerTags, errorTags = fn _ => runnerTags, typecheckTags = runnerTags,
+     compileTags = fn _ => runnerTags, errorTags = fn _ => runnerTags, typecheckTags = runnerTags,
      wayTags = fn _ => runnerTags, needs = fn _ => fn t => t, wayNeeds = fn _ => fn t => t,
      selected = fn _ => fn _ => true, pending = fn _ => NONE, programTags = fn _ => fn _ => []}
 

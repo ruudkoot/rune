@@ -300,8 +300,12 @@ keep these invariants:
   `RUNE_ONLY_PLANS` and read by no host (below). After an edit of one of these
   build files, or of a build file they use, run `make plans` and commit what it
   prints (docs/building.md, How a host gets its list).
-* The SML systems come from `make hosts` (`${RUNE_HOSTS:-~/.local/rune-hosts}`),
-  never from the machine's PATH.
+* The Rune release that stage 0 starts from comes from `make hosts`
+  (`${RUNE_HOSTS:-~/.local/rune-hosts}`; `make` fetches it itself when it
+  is missing), and the host SML systems from `make hosts HOSTS=all` (or
+  `HOSTS=mlton`, one of them), never from the machine's PATH. Only the
+  hosts' suites need them: `make`, `make check` and `make doctor` need no
+  host but the release (`make doctor SCOPE=all` checks the rest).
 * In a cloud coding environment (e.g. `CLAUDE_CODE_REMOTE=true`), follow
   `cloud/SETUP.md` first. On Claude Code on the web its session-start hook
   (or the environment's setup script, where several repositories keep the
@@ -313,7 +317,11 @@ keep these invariants:
   to it. Nothing absolute is baked into the bytecode. `make install` writes the
   same kind of wrapper for the installed tree (`scripts/install.sh`).
 * The compiler must build with every host SML system and with itself
-  (`make boot`), and all seven builds must produce identical bytecode. Follow
+  (`make boot`), and all seven builds must produce identical bytecode. The
+  host builds and the seven-build comparison are the hosts' suites (the
+  tags `host:NAME`, `docs/testing.md`, *Hosts*): they run each night per
+  host and at each campaign's close (`make check-hosts`, or
+  `make check-hosts HOSTS=mlton` for one), not in `make check`. Follow
   the portability rules in `docs/building.md` (Basis-only code, no dependence
   on `Int` width, only `structure`/`signature`/`functor` at top level,
   deterministic iteration, and sources that stay inside the language
@@ -326,8 +334,8 @@ keep these invariants:
   catalogued fault, and differential checks as its budget leaves. At a
   campaign's close, before it merges, run `make check-campaign`, the level
   campaign (every test of the tags `check` and `nightly` but the hosts' and
-  `measure`; about 2.7 h here), and the hosts' tests, `bin/rune-test run
-  --level nightly '!tag:campaign'`. The levels hold the tests of the old
+  `measure`; about 2.7 h here), and the hosts' suites, `make check-hosts`.
+  The levels hold the tests of the old
   recipe's steps (`test`, `bootstrap`,
   `test-doc`, `test-lib`, `test-all`, `test-basis`, `test-opt`, `test-ir`,
   `check-levels`, `check-units`, `test-incremental`, `test-deps`, `test-dynamic`, `test-build`,
@@ -390,11 +398,12 @@ keep these invariants:
 * The level campaign, which holds `make check`'s milestone, runs in GitHub
   Actions on every pull request and every push to `master`
   (`.github/workflows/check.yml`), on Ubuntu 24.04 with the packages of
-  `cloud/SETUP.md`: built once, with the hosts kept in the Actions cache,
-  and run in eight shards at `-j 2` (`bin/rune-test run --level campaign
-  --shard I/8`), each with the runner's history (`build/test-history.tsv`)
-  kept there too (docs/testing.md, CI). A pull request is not ready until
-  it passes there too.
+  `cloud/SETUP.md`: built once, with the Rune release kept in the Actions
+  cache (no other host: the hosts' suites run at night), and run in eight
+  shards at `-j 2` (`bin/rune-test run --level campaign --shard I/8`),
+  each with the runner's history (`build/test-history.tsv`) kept there too
+  (docs/testing.md, CI). A pull request is not ready until it passes there
+  too.
 * The host build of the register VM also runs there on aarch64-linux
   (`.github/workflows/aarch64.yml`, the `ubuntu-24.04-arm` runner): MLton
   from `scripts/fetch-hosts.sh mlton`, then `make bin/runevm`. That is this

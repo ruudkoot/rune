@@ -60,10 +60,10 @@ struct
         val memory = getOpt (#memoryKiB mode, 4194304) div 1024
         val requires = case String.fields (fn c => c = #":") spec of ["native", host] => ["host:" ^ host]
                                      | ["rune", "opt"] => ["native-host"] | _ => []
-    in Test.requires requires (Test.needs (made requires) (Test.it name {program = "/bin/sh", args = ["sh", "-c",
+    in Hosts.suites requires (Test.requires requires (Test.needs (made requires) (Test.it name {program = "/bin/sh", args = ["sh", "-c",
          "exec \"$RUNE_TEST_ROOT\"/bin/rune-bench-check bench-case " ^ quote (#name group) ^ " " ^ Int.toString i ^ " " ^ quote spec],
          env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds 3600, cap = 0, cpus = 1,
-         memory = memory, pools = [], exclusive = false, after = [], judge = failLines} : Run.command Test.tree)) end
+         memory = memory, pools = [], exclusive = false, after = [], judge = failLines} : Run.command Test.tree))) end
   fun tree () =
     let fun group (g : BenchCases.group) = List.concat (List.map (fn (i, m) =>
                   List.map (job g (i, m)) (MatrixModel.expand (BenchCases.configurations g m)))

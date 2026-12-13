@@ -3,13 +3,17 @@
 Rune consists of the compiler `rune` (written in portable Standard ML) and the
 virtual machine `runevm` (C17, and C99 with a switch). The compiler builds unchanged with **MLton**,
 **SML/NJ** 110.99.9 (for 64 and for 32 bits), **SML/NJ** 2026.2, **Poly/ML** and **MLKit**; all these
-builds produce byte-identical bytecode (`make check-cross` verifies this).
+builds produce byte-identical bytecode (`cross/*`, a suite of `make
+check-hosts`, verifies this).
 
 The compiler Rune ships is the one it compiled itself: **`bin/rune`** is
 `bin/rune.rbc` running on `runevm`. The host builds `bin/rune-mlton`,
 `bin/rune-smlnj-legacy`, `bin/rune-smlnj32`, `bin/rune-smlnj-dev`, `bin/rune-polyml` and `bin/rune-mlkit` have two jobs — to
-bootstrap that one, and to check it (`make check-cross`, `make test-all`). Everything that runs,
-tests or measures the compiler goes through `bin/rune`.
+bootstrap that one, and to check it: they are the hosts' suites (`make
+check-hosts`), which run each night and at a campaign's close, never in
+`make check` ([testing.md](testing.md), *Hosts*). Everything that runs,
+tests or measures the compiler goes through `bin/rune`, and building and
+testing it needs no host but the Rune release that stage 0 starts from.
 
 Native MLKit builds use a private source view under `build/mlkit-root`.
 It separates compiler/tool caches from library-test compilation contexts;
@@ -161,9 +165,14 @@ VM limits and distribution assertions. The Windows icon is a checked canonical
 asset paired with its PNG source digest; packaging needs no Pillow.
 
 * A C compiler (`cc`; gcc 13 and clang 18 are tested), GNU make 4.3 or later, POSIX `sh`, `awk`. The VMs are built as C17 (`-std=c17`), and what they take from it beyond C99 is behind a test of `__STDC_VERSION__` (the header word of a `Value`, `runtime/vm.h`), so `make CFLAGS='-std=c99 -O2'` builds them too, a little slower. Where the compiler is gcc or clang the VM's loop goes from instruction to instruction by computed goto, a GNU extension; `make CFLAGS='-std=c99 -O2 -DRUNE_SWITCH'` builds the switch every C compiler has.
-* The SML systems that build the compiler, which `make hosts`
-  (`scripts/fetch-hosts.sh`) installs under `${RUNE_HOSTS:-~/.local/rune-hosts}`:
-  MLton 20241230 (the binary release), SML/NJ 110.99.9 built for 64 bits and
+* The Rune release that stage 0 starts from (v0.1, `RUNE_BOOT_VERSION`),
+  which `make hosts` (`scripts/fetch-hosts.sh`) installs under
+  `${RUNE_HOSTS:-~/.local/rune-hosts}`, and `make` itself where it is
+  missing (*Bootstrapping*). It is the one host `make`, `make check`
+  and `make doctor` need.
+* For the hosts' suites alone, the SML systems that also build the compiler,
+  which `make hosts HOSTS=all` installs there too (`HOSTS=mlton` one of
+  them): MLton 20241230 (the binary release), SML/NJ 110.99.9 built for 64 bits and
   for 32 bits, SML/NJ 2026.2 (the development line, 64-bit only; `build.sh`
   compiles its bundled LLVM and needs CMake 3.23, a C++17 compiler and
   python3), Poly/ML 5.9.2 (built from source) and MLKit 4.7.25 (the
@@ -186,14 +195,16 @@ asset paired with its PNG source digest; packaging needs no Pillow.
   access. `make` needs a bootstrap compiler, the first of the Rune
   release, Poly/ML and MLton (`scripts/boot-host.sh`; `BOOTHOST` names one
   instead). Each compiles the compiler sources against its own Basis. The
-  compiler that ships is compiled by that stage-0 image. `make test-all`,
-  `make check-cross`, the matrix targets and `make check` need all six
-  SML hosts.
+  compiler that ships is compiled by that stage-0 image. `make
+  check-hosts`, `make test-all`, `make check-cross` and the matrix targets
+  need the six SML hosts; `make check` needs none.
 
-`make doctor` checks all of this (and the tools of the test, sanitizer, host
-matrix and profiling targets), by running the tools rather than just looking
-for them: it compiles a C program, and a program with MLton, with
-`polyc` and with MLKit. For everything that is missing it prints the install command of the
+`make doctor` checks what Rune needs to build and test itself (and the tools
+of the test, sanitizer and profiling targets), by running the tools rather
+than just looking for them: it compiles a C program and runs the release.
+`make doctor SCOPE=all` checks the SML hosts and what fetches them too,
+compiling a program with MLton, with `polyc` and with MLKit;
+`SCOPE` names any of `scripts/doctor.sh`'s scopes. For everything that is missing it prints the install command of the
 system's package manager (`apt`, `dnf`, `pacman` or `brew`) and exits with
 status 1; optional tools only produce warnings.
 
@@ -208,10 +219,10 @@ name the tools to check.
 
 | Command | Result |
 |---|---|
-| `make hosts` | install the Rune 0.1 release, MLton 20241230, SML/NJ 110.99.9 (64- and 32-bit), SML/NJ 2026.2, Poly/ML 5.9.2 and MLKit 4.7.25 under `${RUNE_HOSTS:-~/.local/rune-hosts}`; needed once, before anything else |
+| `make hosts` | install the Rune 0.1 release under `${RUNE_HOSTS:-~/.local/rune-hosts}` (`make` does too, where it is missing); `make hosts HOSTS=all` adds MLton 20241230, SML/NJ 110.99.9 (64- and 32-bit), SML/NJ 2026.2, Poly/ML 5.9.2 and MLKit 4.7.25, which only the hosts' suites need, and `HOSTS=mlton` (or several names) installs some |
 | `make` | `bin/rune` (the self-hosted compiler), `bin/runevm`, `bin/runevm-stack`, `bin/runedoc` and `bin/runeopt` |
 | `make mlton` / `make smlnj-legacy` / `make smlnj32` / `make smlnj-dev` / `make polyml` / `make mlkit` | `bin/rune-mlton`, `bin/rune-smlnj-legacy`, `bin/rune-smlnj32`, `bin/rune-smlnj-dev`, `bin/rune-polyml`, `bin/rune-mlkit`; none of them is `bin/rune` |
-| `make host-builds` | all six host builds, of the compiler and of `runeopt` |
+| `make host-builds` | all six host builds, of the compiler and of `runeopt` (`make check-hosts` makes what its tests need itself) |
 | `make runedoc` | `bin/runedoc`, the documentation generator ([docs/plans/docgen.md](plans/docgen.md)) compiled by `bin/rune` (Rune-only): `bin/runedoc.rbc` and the wrapper `bin/runedoc-boot` (`bin/runedoc.stack.rbc` is the stack-bytecode build) |
 | `make rhc` | `bin/rhc`, the Haskell 98 compiler of the haskell98 roadmap ([docs/plans/language/haskell98.md](plans/language/haskell98.md)), compiled by `bin/rune` from `rhc.build` with its own identity (*The compiler's identity*, below): `bin/rhc.rbc` and its wrapper. Rune alone builds it (D42). The runner makes it for the tests that need it. `make test-rhc` runs its tests (`tests/hs/core`; [testing.md](testing.md), *rhc's Core*), which `make check` runs too |
 | `make runeopt` | `bin/runeopt`, the native code generator ([docs/native.md](native.md)) compiled by `bin/rune`: `bin/runeopt.rbc` and the wrapper `bin/runeopt-boot`. `make runeopt-host-builds` makes `bin/runeopt-mlton`, `-smlnj-legacy`, `-smlnj32`, `-smlnj-dev`, `-polyml` and `-mlkit`. `runeopt prog.rbc -o prog` makes an executable of a program compiled with `--target=stack`; `bin/rune-measure opt prog.sml` does both steps |
@@ -259,7 +270,8 @@ name the tools to check.
 | `make bootstrap` | compile the compiler with `bin/rune` and check the result equals `bin/rune.rbc`, and again with `--target=stack` against `bin/rune.stack.rbc` |
 | `make check` | the level milestone of all of the above, about 15 minutes: `make` builds the compilers and VMs and `make bin/rune-test` the runner (which `make` alone does not build: make it before running `bin/rune-test` by hand), and `bin/rune-test run --level milestone` makes what each test the level holds needs before it starts (`Test.needs`) and runs each of them as a test of the runner, at once where they share no files ([testing.md](testing.md), *Running the tests*, *Levels* and *What a test needs made*). `make check-tools`, an alias for one release, builds everything the tests need in one make |
 | `make check-campaign` | all of the above but the hosts' tests, about 2.7 h: the level campaign (`bin/rune-test run --level campaign`), at a campaign's close, made as `make check` makes ([testing.md](testing.md), *Levels*) |
-| `make doctor` | check that the tools of all targets are installed and work; print how to install missing ones |
+| `make check-hosts` | the hosts' suites, the tests tagged `host:NAME` of the level nightly ([testing.md](testing.md), *Hosts*): each host's build of the compiler compiling and running the tests, its Basis and library runs, the outside oracles of rprolog, rscheme and the libraries, and `cross/*`, which compares the seven builds; `HOSTS=mlton` (or several names) runs those suites alone. A missing host is an error here. Each night, and at a campaign's close |
+| `make doctor` | check that the tools Rune's own targets need are installed and work, and print how to install missing ones; `SCOPE=all` checks the hosts' too |
 | `make matrix-quick` | the Basis Library suite on Rune and on Rune's library compiled by each host (the `xc1` configurations); not part of `make check` |
 | `make matrix` | `matrix-quick` and the suite on each host's own library |
 | `make perf` | the wall-clock times of the programs of `tests/perf` in the configurations of the matrix (`PERF_CONFIGS` selects others), one at a time, in `tests/out/perf/wall.md`; `rune` is Rune as shipped (`bin/rune` on `bin/runevm`), the stack VM `rune:stack` ([performance.md](performance.md)); not part of `make check` |
@@ -282,7 +294,7 @@ all available CPUs; `make JOBS=4 check` limits that to 4 (`bin/rune-test`,
 `bin/rune-suite` and the oracle `cross` of `tests/runner/oracles.sml` take `-j N`).
 
 The matrix targets are described in [basis-compat.md](basis-compat.md) and
-`tests/basis/README.md`. `RUNE_HOSTS` (or `make HOSTS=...`) is where the hosts
+`tests/basis/README.md`. `RUNE_HOSTS` (or `make HOSTS_DIR=...`) is where the hosts
 are; `MLTON`, `MLBUILD`, `SMLNJ`, `MLBUILD32`, `SMLNJ32`, `MLBUILD_DEV`,
 `SMLNJ_DEV`, `POLY` and `POLYC` name their commands one by one.
 
@@ -393,8 +405,9 @@ pacman -S --needed make git diffutils patch unzip \
   mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-gmp mingw-w64-ucrt-x86_64-python
 ```
 
-`make hosts` fetches MLton's release for the shell's environment, which is
-the only host there: SML/NJ, Poly/ML and MLKit are not fetched under MSYS2.
+`make hosts` fetches the Rune release and MLton's release for the shell's
+environment, which is the only SML host there (`HOSTS=all` is the same):
+SML/NJ, Poly/ML and MLKit are not fetched under MSYS2.
 Their links in the hosts directory are links of Windows, which need the
 Developer Mode of Windows or an administrator. Then `make` builds
 `bin/rune-mlton`, the VMs, the self-hosted compiler, `runedoc` and `runeopt`.
@@ -847,7 +860,7 @@ the result is the compiler you get:
    it. `make` and `make dist` do this too: the compiler and the indexes in
    a distribution archive are stage 1, not the bootstrap compiler.
 3. `bin/rune` takes the same options as the host builds, so `make test` runs
-   the whole suite with it and `make check-cross` compares its bytecode with
+   the whole suite with it and `cross/*` (`make check-hosts`) compares its bytecode with
    the six host builds on every test program, the examples, and the
    compiler sources themselves. `check-cross` knows it as the build `boot`,
    hence the name `bin/rune-boot`.

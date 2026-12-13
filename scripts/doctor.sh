@@ -2,13 +2,15 @@
 # Check that the tools Rune's build and test targets need are installed and
 # work, and say how to install the ones that are not.
 #   scripts/doctor.sh [--quiet] [--scope SCOPE]...
-# Scopes (default: all):
+# Scopes (default: rune-only, what Rune needs to build and test itself with no
+# other host; `make doctor SCOPE=all` for the rest):
 #   vm      C99 compiler for bin/runevm and bin/runevm-stack
 #   rune    the Rune release that bootstraps the compiler and the build tool
 #           (scripts/boot-host.sh)
 #   mlton smlnj-legacy smlnj32 smlnj-dev polyml mlkit   the SML system behind
 #           bin/rune-<scope>: the release that scripts/fetch-hosts.sh
-#           installed (`make hosts`)
+#           installed (`make hosts HOSTS=<scope>`); only the hosts' suites
+#           need them (`make check-hosts`)
 #   check   the SML test runners and independent Python oracles/peers
 #   asan    make vm-asan
 #   sys     POSIX headers of the VM's system layer (runtime/sys/sys_posix.c)
@@ -28,6 +30,7 @@
 #           with qemu to run the latter (make portability,
 #           make test-portability); not part of all either
 #   build = vm rune       hosts = rune mlton smlnj-legacy smlnj32 smlnj-dev polyml mlkit
+#   rune-only = vm rune check asan sys perf native terminal
 #   The build tool and the compiler use the release, then Poly/ML, then MLton.
 #   mlton stays in hosts and all; it is the last of those three.
 #   all = everything but windows
@@ -44,11 +47,12 @@ while [ $# -gt 0 ]; do
     *) echo "usage: scripts/doctor.sh [--quiet] [--scope SCOPE]..." >&2; exit 2 ;;
   esac
 done
-[ -n "$scopes" ] || scopes=all
+[ -n "$scopes" ] || scopes=rune-only
 expanded=""
 for s in $scopes; do
   case "$s" in
     all) expanded="$expanded vm rune mlton smlnj-legacy smlnj32 smlnj-dev polyml mlkit check asan sys matrix perf native terminal" ;;
+    rune-only) expanded="$expanded vm rune check asan sys perf native terminal" ;;
     build) expanded="$expanded vm rune" ;;
     hosts) expanded="$expanded rune mlton smlnj-legacy smlnj32 smlnj-dev polyml mlkit" ;;
     vm|rune|mlton|smlnj-legacy|smlnj32|smlnj-dev|polyml|mlkit|check|asan|sys|matrix|perf|native|terminal|windows|portability) expanded="$expanded $s" ;;
@@ -137,6 +141,7 @@ pkg() {
 upstream() {
   case "$1" in
     hosts) echo "run: make hosts" ;;
+    hosts=*) echo "run: make hosts HOSTS=${1#hosts=}" ;;
     *) echo "" ;;
   esac
 }
@@ -269,7 +274,7 @@ fi
 
 if in_scope mlton; then
   section "MLton (bin/rune-mlton)"
-  if [ ! -x "$MLTON" ]; then bad mlton "not installed: $MLTON" hosts
+  if [ ! -x "$MLTON" ]; then bad mlton "not installed: $MLTON" hosts=mlton
   elif (cd "$tmp" && "$MLTON" -output hello-mlton hello.sml > mlton.log 2>&1 && ./hello-mlton > /dev/null); then
     ok mlton "$("$MLTON" 2>&1 | head -1) ($MLTON)"
   else
@@ -281,12 +286,12 @@ fi
 # smlnj_scope NAME SML WHAT: SML/NJ at SML and its ml-build.
 smlnj_scope() {
   section "SML/NJ, $3 (bin/rune-$1)"
-  if [ ! -x "$2" ]; then bad "$1" "not installed: $2" hosts
+  if [ ! -x "$2" ]; then bad "$1" "not installed: $2" "hosts=$1"
   elif v=$("$2" @SMLversion 2> /dev/null); then ok "$1" "$v ($2)"
-  else bad "$1" "does not run: $2" hosts
+  else bad "$1" "does not run: $2" "hosts=$1"
   fi
   if [ -x "$(dirname "$2")/ml-build" ]; then ok ml-build "$(dirname "$2")/ml-build"
-  else bad ml-build "not installed: $(dirname "$2")/ml-build" hosts
+  else bad ml-build "not installed: $(dirname "$2")/ml-build" "hosts=$1"
   fi
 }
 in_scope smlnj-legacy && smlnj_scope smlnj-legacy "$SMLNJ" 64-bit
@@ -295,14 +300,14 @@ in_scope smlnj-dev && smlnj_scope smlnj-dev "$SMLNJ_DEV" 2026.2
 
 if in_scope polyml; then
   section "Poly/ML (bin/rune-polyml)"
-  if [ ! -x "$POLY" ]; then bad poly "not installed: $POLY" hosts
+  if [ ! -x "$POLY" ]; then bad poly "not installed: $POLY" hosts=polyml
   else ok poly "$("$POLY" -v 2> /dev/null | head -1) ($POLY)"
   fi
-  if [ ! -x "$POLYC" ]; then bad polyc "not installed: $POLYC" hosts
+  if [ ! -x "$POLYC" ]; then bad polyc "not installed: $POLYC" hosts=polyml
   elif (cd "$tmp" && echo 'fun main () = ()' > hello-main.sml &&
         "$POLYC" -o hello-poly hello-main.sml > polyc.log 2>&1 && ./hello-poly > /dev/null); then
     ok polyc "links programs"
-  else bad polyc "cannot compile a program: $(head -1 "$tmp/polyc.log")" hosts
+  else bad polyc "cannot compile a program: $(head -1 "$tmp/polyc.log")" hosts=polyml
   fi
 fi
 
@@ -310,11 +315,11 @@ fi
 # object files into MLB/ beside the sources, here in $tmp.
 if in_scope mlkit; then
   section "MLKit (bin/rune-mlkit)"
-  if [ ! -x "$MLKIT" ]; then bad mlkit "not installed: $MLKIT" hosts
+  if [ ! -x "$MLKIT" ]; then bad mlkit "not installed: $MLKIT" hosts=mlkit
   elif (cd "$tmp" && printf '$(SML_LIB)/basis/basis.mlb\nhello.sml\n' > hello.mlb &&
         SML_LIB=$MLKIT_LIB "$MLKIT" -o hello-mlkit hello.mlb > mlkit.log 2>&1 && ./hello-mlkit > /dev/null); then
     ok mlkit "$("$MLKIT" --version 2>&1 | head -1 | cut -d' ' -f1-2) ($MLKIT)"
-  else bad mlkit "cannot compile a program: $(grep -m1 -i error "$tmp/mlkit.log" || head -1 "$tmp/mlkit.log")" hosts
+  else bad mlkit "cannot compile a program: $(grep -m1 -i error "$tmp/mlkit.log" || head -1 "$tmp/mlkit.log")" hosts=mlkit
   fi
 fi
 
@@ -409,7 +414,7 @@ if in_scope matrix; then
   fi
   for h in mlton smlnj-legacy smlnj32 smlnj-dev polyml mlkit; do
     if [ -d "$prefix/$h" ]; then ok "$h" "installed under $prefix/$h"
-    else note "$h" "not installed under $prefix/$h (run: make hosts)"
+    else note "$h" "not installed under $prefix/$h (run: make hosts HOSTS=$h)"
     fi
   done
 fi

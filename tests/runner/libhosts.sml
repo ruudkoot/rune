@@ -314,7 +314,7 @@ struct
     (Test.tag "component:hosts"
       (Test.describe "lib-hosts"
         (Test.requires ["cc"] (job ("@reference", ["lib-host-reference"], [], 100)) ::
-         List.map (fn host => Test.requires ["host:" ^ host]
+         List.map (fn host => Hosts.suite host
            (Test.describe host
              (List.map (fn t : test =>
                 let val j = jobIn (if host = "mlkit" then ["matrix"] else [])

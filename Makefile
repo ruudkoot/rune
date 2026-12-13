@@ -1,9 +1,11 @@
 # Rune: Standard ML '97 to bytecode compiler + portable C VM.
 #
-#   make hosts      install the SML systems Rune is built and compared with
-#                   (MLton, SML/NJ 110.99.9 in 64 and 32 bits, SML/NJ 2026.2,
-#                   Poly/ML, MLKit) under ~/.local/rune-hosts; needed once,
-#                   before anything else
+#   make hosts      install the Rune release that stage 0 starts from under
+#                   ~/.local/rune-hosts; make fetches it itself when it is
+#                   missing. HOSTS=all adds the SML systems Rune is also built
+#                   and compared with (MLton, SML/NJ 110.99.9 in 64 and 32
+#                   bits, SML/NJ 2026.2, Poly/ML, MLKit), HOSTS=mlton one of
+#                   them: only make check-hosts needs them
 #   make            build bin/rune (the self-hosted compiler), bin/runevm, bin/runevm-stack, and
 #                   bin/runedoc and bin/runeopt, which the compiler compiles
 #   make mlton|smlnj-legacy|smlnj32|smlnj-dev|polyml|mlkit   build the compiler with one of them
@@ -19,8 +21,11 @@
 #   make uninstall  remove them again
 #   make dist       write dist/rune-<version>-linux.tar.gz and
 #                   dist/rune-<version>-windows.zip
-#   make test-all   run the suite with each of the five host builds
-#   make check-cross  verify all six builds emit byte-identical bytecode
+#   make check-hosts  the hosts' suites (tests tagged host:NAME, nightly):
+#                   each host's build compiling and running the tests, the
+#                   outside oracles, and cross/*, which verifies that all
+#                   seven builds emit byte-identical bytecode; HOSTS=mlton
+#                   runs one; never part of make check
 #   make check-positions  verify every instruction names a line that exists
 #   make check-docs verify docs/language.md, tests and .def files are in sync
 #   make test-basis run the Basis Library suite (tests/basis) with bin/rune
@@ -29,8 +34,10 @@
 #                   (101; Basis Library suite: GC_STRESS_BASIS-th, 1009) allocation:
 #                   the interpreters with no nursery, the JIT with one of 4 KiB
 #   make bootstrap  verify that the self-hosted compiler reproduces bin/rune.rbc
-#   make check      everything above
-#   make doctor     check that the tools all targets need are installed
+#   make check      the level milestone of the tests (docs/testing.md, Levels),
+#                   with no host but the Rune release
+#   make doctor     check that the tools Rune's own targets need are
+#                   installed; SCOPE=all checks the hosts' too
 #   make envcheck   report on the machine: CPU, instruction set, cores and
 #                   neighbours, memory, disk and network (docs/envcheck.md);
 #                   ENVCHECK=--slow for steadier figures, --commit-test to
@@ -61,13 +68,13 @@
 # is what compiles bin/rune.rbc. The host builds
 # bin/rune-mlton, bin/rune-smlnj-legacy, bin/rune-smlnj32, bin/rune-smlnj-dev,
 # bin/rune-polyml and bin/rune-mlkit exist for stage 0, when that host is
-# the one selected, and to check that all seven agree (check-cross). Every
-# target that runs the compiler uses $(RUNE), so
-# `make test RUNE=bin/rune-mlton` is the fast loop.
+# the one selected, and for the hosts' suites (make check-hosts), whose
+# cross/* checks that all seven agree. Every target that runs the compiler
+# uses $(RUNE), so `make test RUNE=bin/rune-mlton` is the fast loop.
 # `make BOOTHOST=smlnj-legacy` builds stage 0 with that host.
 #
 # The SML systems are the releases scripts/fetch-hosts.sh installs under
-# $(HOSTS), never ones the machine has on its PATH: MLTON, MLBUILD, SMLNJ,
+# $(HOSTS_DIR), never ones the machine has on its PATH: MLTON, MLBUILD, SMLNJ,
 # MLBUILD32, SMLNJ32, MLBUILD_DEV, SMLNJ_DEV, POLYC and MLKIT name their
 # commands (MLKIT_LIB its library, which it is given as SML_LIB).
 #
@@ -219,7 +226,7 @@ BUILDER_POLY_SRCS := $(BUILDER_LIB_SRCS) tools/builder/io.sig tools/builder/poly
 BUILDER_NATIVE_SRCS := $(BUILDER_LIB_SRCS) tools/builder/io.sig tools/builder/native-io.sml $(BUILDER_MODEL_SRCS) tools/builder/main.sml tools/builder/run.sml
 build/bootstrap/rune-build.rbc: $(BUILDER_RUNE_HOST_SRCS) | build/.doctor-rune
 	@mkdir -p build/bootstrap
-	$(HOSTS)/rune/bin/rune -o $@ $(BUILDER_RUNE_HOST_SRCS)
+	$(HOSTS_DIR)/rune/bin/rune -o $@ $(BUILDER_RUNE_HOST_SRCS)
 bin/rune-build.polyml.bin: $(BUILDER_POLY_SRCS) | build/.doctor-polyml
 	@mkdir -p bin build/bootstrap
 	{ for f in $(BUILDER_POLY_SRCS); do printf 'use "%s";\n' "$(CURDIR)/$$f"; done; printf '%s\n' 'fun main () = BuildMain.run ()'; } > build/bootstrap/rune-build-polyml.sml
@@ -234,7 +241,7 @@ bin/rune-build: build/bootstrap/boot.host $(BUILDER_RUNE_HOST_SRCS) $(BUILDER_PO
 	case "$$host" in rune|polyml|mlton) ;; *) host=$$(unset BOOTHOST; sh scripts/boot-host.sh --select) ;; esac; \
 	if [ "$$host" = rune ]; then \
 	  $(MAKE) build/bootstrap/rune-build.rbc; \
-	  vm='$(HOSTS)/rune/bin/runevm'; \
+	  vm='$(HOSTS_DIR)/rune/bin/runevm'; \
 	  [ -x "$$vm" ]; \
 	  printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_BUILD_ROOT:-}" ]; then RUNE_BUILD_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_BUILD_ROOT; fi\nexec "%s" --heap-size $(RUNE_HEAP) "$$d/../build/bootstrap/rune-build.rbc" "$$@"\n' "$$vm" > $@; \
 	elif [ "$$host" = polyml ]; then \
@@ -274,19 +281,19 @@ gmp-dep: bin/rune-build
 $(GMP_DIR)/intinf.o: runtime/intinf.c $(RT_HDRS) $(GMP_DIR)/config.mk
 	$(CC) $(CFLAGS) $(RT_INC) $(GMP_FLAGS) -c -o $@ runtime/intinf.c
 
-# The host SML systems (`make hosts`).
-HOSTS     ?= $(or $(RUNE_HOSTS),$(HOME)/.local/rune-hosts)
-MLTON     ?= $(HOSTS)/mlton/bin/mlton
-MLBUILD   ?= $(HOSTS)/smlnj-legacy/bin/ml-build
-SMLNJ     ?= $(HOSTS)/smlnj-legacy/bin/sml
-MLBUILD32 ?= $(HOSTS)/smlnj32/bin/ml-build
-SMLNJ32   ?= $(HOSTS)/smlnj32/bin/sml
-MLBUILD_DEV ?= $(HOSTS)/smlnj-dev/bin/ml-build
-SMLNJ_DEV ?= $(HOSTS)/smlnj-dev/bin/sml
-POLYC     ?= $(HOSTS)/polyml/bin/polyc
-MLKIT     ?= $(HOSTS)/mlkit/bin/mlkit
-MLKIT_LIB ?= $(HOSTS)/mlkit/lib/mlkit
-export RUNE_HOSTS := $(HOSTS)
+# Where the Rune release and the host SML systems are (`make hosts`).
+HOSTS_DIR ?= $(or $(RUNE_HOSTS),$(HOME)/.local/rune-hosts)
+MLTON     ?= $(HOSTS_DIR)/mlton/bin/mlton
+MLBUILD   ?= $(HOSTS_DIR)/smlnj-legacy/bin/ml-build
+SMLNJ     ?= $(HOSTS_DIR)/smlnj-legacy/bin/sml
+MLBUILD32 ?= $(HOSTS_DIR)/smlnj32/bin/ml-build
+SMLNJ32   ?= $(HOSTS_DIR)/smlnj32/bin/sml
+MLBUILD_DEV ?= $(HOSTS_DIR)/smlnj-dev/bin/ml-build
+SMLNJ_DEV ?= $(HOSTS_DIR)/smlnj-dev/bin/sml
+POLYC     ?= $(HOSTS_DIR)/polyml/bin/polyc
+MLKIT     ?= $(HOSTS_DIR)/mlkit/bin/mlkit
+MLKIT_LIB ?= $(HOSTS_DIR)/mlkit/lib/mlkit
+export RUNE_HOSTS := $(HOSTS_DIR)
 export MLTON SMLNJ SMLNJ32 SMLNJ_DEV POLYC MLKIT MLKIT_LIB
 # What the tests compare must not depend on colour forced from outside
 # (docs/diagnostics.md).
@@ -595,11 +602,14 @@ lib/cache/indexes: lib/cache/made $(LIBRARY_SOURCES)
 	touch $@
 
 # ---------------------------------------------------------------- environment
-# `make doctor` reports on everything. Targets depend (order-only) on a stamp
-# per doctor scope, so each scope is checked once: again after `make clean` or
-# when the script changes.
+# `make doctor` reports on what Rune needs to build and test itself, with no
+# host but the Rune release; SCOPE names scripts/doctor.sh's scopes instead
+# (`make doctor SCOPE=all`: the hosts and what fetches them too). Targets
+# depend (order-only) on a stamp per doctor scope, so each scope is checked
+# once: again after `make clean` or when the script changes.
+SCOPE ?=
 doctor:
-	@CC="$(CC)" sh scripts/doctor.sh
+	@CC="$(CC)" sh scripts/doctor.sh $(foreach s,$(SCOPE),--scope $(s))
 	@WINCC="$(WINCC)" WINCC32="$(WINCC32)" sh scripts/doctor.sh --scope windows || \
 	  echo "doctor: the Windows tools are optional: only make windows and make test-windows need them"
 	@PORTCC32="$(PORTCC32)" PPCCC="$(PPCCC)" PPCROOT="$(PPCROOT)" QEMUPPC="$(QEMUPPC)" \
@@ -642,14 +652,15 @@ FORCE:
 # the .def files the scripts read, $(ISA_OUT). They are committed, so that
 # the VM builds with a C compiler alone: `make isa` writes them again after
 # a change to src/isa, and `make check-isa` (part of make check) fails when
-# one of them is not what the descriptions give, with runeisa built by
-# MLton and by the self-hosted compiler, or when a check of the
-# descriptions does not refuse a description made wrong (runeisa --test,
-# src/isa/isatest.sml).
+# one of them is not what the descriptions give, with runeisa built by the
+# self-hosted compiler (isa/rune; isa/mlton, MLton's build, is in the host
+# suite mlton), or when a check of the descriptions does not refuse a
+# description made wrong (runeisa --test, src/isa/isatest.sml). Both builds
+# write the same files.
 ISA_OUT := runtime/stack/opcodes.def runtime/prims.def $(GEN_C) $(GEN_SML)
 
-isa: bin/runeisa-mlton
-	bin/runeisa-mlton --root .
+isa: bin/runevm-stack bin/runeisa.rbc
+	bin/runevm-stack bin/runeisa.rbc --root .
 
 # (tests/runner/main.sml, isa/*; this target is their alias, for one release)
 check-isa: bin/rune-test
@@ -1753,8 +1764,10 @@ test-build: $(RUNE) vm bin/rune-test bin/rune-scenarios bin/rune-migrate
 	$(RUNE_TEST) --tier test-build
 
 # make install staged and checked (bin/rune-scenarios install): the bytecode
-# compiler's, and that of a host build of each kind, a program and a heap
-test-install: all repl dap kernel mlton smlnj-legacy bin/runeopt-mlton bin/runeopt-smlnj-legacy rscheme bin/rune-scenarios bin/rune-test
+# compiler's, and that of a host build of each kind, a program and a heap,
+# where the host is installed (the hosts' suites; the runner makes their
+# builds)
+test-install: all repl dap kernel rscheme bin/rune-scenarios bin/rune-test
 	RUNE_HEAP=$(RUNE_HEAP) SMLNJ=$(SMLNJ) $(RUNE_TEST) --tier test-install
 
 # the distribution archives, with stand-in binaries (bin/rune-scenarios dist),
@@ -2184,14 +2197,14 @@ bin/runevm-native: bin/runevm-native.rbc bin/runevm Makefile
 ifeq ($(NATIVE_HOST),yes)
 # test-native-steps reads the stack compiler's bytecode of every program of
 # tests/lang in tests/out, which the runner's tier makes first.
-test-native: bin/runevm-native bin/runeopt-mlton bin/runeopt-templates bin/rune-native-check build/librune.a $(RUNE) vm bin/rune.stack.rbc bin/rune-test | build/.doctor-native
+test-native: bin/runevm-native bin/runeopt bin/runeopt-templates bin/rune-native-check build/librune.a $(RUNE) vm bin/rune.stack.rbc bin/rune-test | build/.doctor-native
 	$(RUNE_TEST) --tier test-native
 # Compatibility entry point for the native generator's count/debug/bootstrap checks.
-test-native-steps: bin/runevm-native bin/runeopt-mlton bin/runeopt-templates bin/rune-native-check build/librune.a $(RUNE) vm bin/rune.stack.rbc bin/rune-test | build/.doctor-native
+test-native-steps: bin/runevm-native bin/runeopt bin/runeopt-templates bin/rune-native-check build/librune.a $(RUNE) vm bin/rune.stack.rbc bin/rune-test | build/.doctor-native
 	$(RUNE_TEST) 'native/code/*'
 
 # Extra stress ways use the same cases and limits as the normal native way.
-test-native-stress: bin/runevm-native bin/runeopt-mlton build/librune.a $(RUNE) vm bin/rune-matrix bin/rune-test | build/.doctor-native
+test-native-stress: bin/runevm-native bin/runeopt build/librune.a $(RUNE) vm bin/rune-matrix bin/rune-test | build/.doctor-native
 	GC_STRESS_BASIS=$(GC_STRESS_BASIS) $(RUNE_TEST) --tier test-native-stress
 
 ASAN_CFLAGS := -std=c17 -g -O1 -Wall -Wextra -fsanitize=address,undefined -fno-omit-frame-pointer
@@ -2206,7 +2219,7 @@ build/asan/librune.a: build/foreign-selected $(RT_SRCS) runtime/sys/sys_$(SYS).c
 	$(AR) rcs $@ build/asan/obj/*.o
 	rm -rf tests/out/opt-cache-asan
 
-test-native-asan: bin/runevm-native bin/runeopt-mlton build/asan/librune.a $(RUNE) vm bin/rune-test | build/.doctor-native
+test-native-asan: bin/runevm-native bin/runeopt build/asan/librune.a $(RUNE) vm bin/rune-test | build/.doctor-native
 	$(RUNE_TEST) --tier test-native-asan
 
 else
@@ -2214,8 +2227,25 @@ test-native test-native-steps test-native-stress test-native-asan:
 	@echo "$@: runeopt makes programs for Linux on x86-64, and this is not one: nothing to test"
 endif
 
-hosts: | build/.doctor-matrix
-	sh scripts/fetch-hosts.sh
+# HOSTS names what `make hosts` installs: the Rune release by default, `all`
+# for it and the six SML hosts, or some of rune mlton smlnj-legacy smlnj32
+# smlnj-dev polyml mlkit. An SML host needs the tools of doctor's scope
+# matrix; the release, a download.
+HOSTS ?=
+hosts: | $(if $(filter-out rune,$(HOSTS)),build/.doctor-matrix)
+	sh scripts/fetch-hosts.sh $(HOSTS)
+
+# The hosts' suites (docs/testing.md, Hosts): every test tagged host:NAME,
+# run each night and at a campaign's close, never by make check. HOSTS names
+# some (`make check-hosts HOSTS=mlton`), by default all of them. The runner
+# makes what their tests need, a host's builds among it. Strict: a missing
+# host is an ERROR here, not a SKIP.
+HOST_SUITES := mlton smlnj-legacy smlnj32 smlnj-dev polyml mlkit cross \
+               swipl gprolog guile chezscheme plt-r5rs plt-r6rs chibi-scheme \
+               pillow lcms2 imagemagick matplotlib fonttools batik librsvg xmllint
+.PHONY: check-hosts
+check-hosts: all bin/rune-test | build/.doctor-check
+	$(RUNE_TEST) --level nightly --strict $(foreach h,$(if $(filter-out all,$(HOSTS)),$(HOSTS),$(HOST_SUITES)),tag:host:$(h))
 
 MATRIX_DOCTOR := build/.doctor-mlton build/.doctor-smlnj-legacy build/.doctor-smlnj32 build/.doctor-smlnj-dev build/.doctor-polyml build/.doctor-mlkit build/.doctor-check
 
@@ -2266,16 +2296,16 @@ build/bootstrap/boot.host: boot-host-force scripts/boot-host.sh scripts/fetch-ho
 	@t=$@.tmp.$$$$; BOOTHOST='$(BOOTHOST)' sh scripts/boot-host.sh --select > $$t && { cmp -s $$t $@ && rm -f $$t || mv -f $$t $@; }
 # The release wrapper passes --lib of the Basis it shipped. A --lib here
 # would replace that, so this recipe leaves the release's library in place.
-build/bootstrap/rune-host.rbc: $(HOSTS)/rune/bin/rune $(BOOT_SRCS)
+build/bootstrap/rune-host.rbc: $(HOSTS_DIR)/rune/bin/rune $(BOOT_SRCS)
 	@mkdir -p build/bootstrap
-	$(HOSTS)/rune/bin/rune -o $@ $(BOOT_SRCS)
+	$(HOSTS_DIR)/rune/bin/rune -o $@ $(BOOT_SRCS)
 bin/rune-stage0: build/bootstrap/boot.host Makefile
 	@mkdir -p bin
 	set -e; \
 	host=$$(cat build/bootstrap/boot.host); \
 	if [ "$$host" = rune ]; then \
 	  $(MAKE) build/bootstrap/rune-host.rbc; \
-	  vm='$(HOSTS)/rune/bin/runevm'; \
+	  vm='$(HOSTS_DIR)/rune/bin/runevm'; \
 	  [ -x "$$vm" ]; \
 	  printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "%s" --heap-size $(RUNE_HEAP) "$$d/../build/bootstrap/rune-host.rbc" "$$@"\n' "$$vm" > $@; \
 	else \
@@ -2538,8 +2568,8 @@ bin/rune-matrix: bin/rune-matrix.rbc bin/runevm Makefile bin/rune-generate bin/r
 # Everything the tests of make check need: an alias, for one release, of what
 # the runner makes now, each test naming the targets it needs (Test.needs;
 # docs/testing.md, What a test needs made). The check-tools: lines beside the
-# tools add theirs.
-CHECK_TOOLS := host-builds vm boot runedoc runeopt basis-cache all repl dap kernel mlton smlnj-legacy \
+# tools add theirs. No host's build: those are the hosts' suites'.
+CHECK_TOOLS := vm boot runedoc runeopt basis-cache all repl dap kernel \
                bin/runelsp bin/rune-lsp-tests.rbc bin/rune-lsp-wire-tests.rbc bin/rune-lsp-documents-tests.rbc \
                bin/rune-lsp-workspace-tests.rbc bin/rune-lsp-controller-tests.rbc bin/rune-lsp-bench bin/rune-lsp-bench-tests.rbc \
                bin/rune-compiler-syntax-tests.rbc bin/rune-lsp-syntax-tests.rbc \
@@ -2549,9 +2579,8 @@ CHECK_TOOLS := host-builds vm boot runedoc runeopt basis-cache all repl dap kern
                bin/rune-compiler-state-audit bin/rune-compiler-state-model.rbc bin/rune-compiler-state-duplicate.rbc bin/rune-compiler-state-tests.rbc \
                bin/rune-compiler-witness-tests.rbc bin/rune-compiler-store-tests.rbc bin/rune-migrate \
                bin/rune-boot bin/rune.rbc bin/rune.stack.rbc bin/runedoc.rbc bin/runedoc.stack.rbc bin/runeopt.stack.rbc \
-               bin/runeopt-mlton bin/runeopt-smlnj-legacy \
                build/librune.a bin/runevm-gcbits bin/runevm-cards bin/runevm-escape bin/runevm-stack-escape \
-               bin/runevm-census heapsim bin/runeisa-mlton bin/runeisa.rbc build/bench-catalog.rbc \
+               bin/runevm-census heapsim bin/runeisa.rbc build/bench-catalog.rbc \
                build/.doctor-check bin/rune-test build/basis-examples/.done build/laws/.done \
                $(if $(filter yes,$(NATIVE_HOST)),bin/runevm-native bin/runeopt-templates build/.doctor-native)
 check-tools: $(LOW_LEVEL_BINS) bin/runevm-jit bin/runevm-opt bin/rune-build bin/rune-build.rbc bin/rune-generate bin/rune-inventory bin/rune-measure $(CHECK_TOOLS) bin/runevm-sml build/intinf-alloc-test bin/rune-native-check bin/rune-heap-check bin/rune-laws-hosts bin/rune-doc-check bin/rune-matrix bin/rune-budget bin/rune-bench-check bin/rune-scenarios bin/rune-incremental bin/rune-functor-gen bin/rune-external bin/rune-intinf bin/rune-windows bin/rune-suite bin/rune-protocol-check bin/rune-terminal bin/rune-ffi-check build/bench-counts.rbc

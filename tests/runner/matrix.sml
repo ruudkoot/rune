@@ -194,18 +194,17 @@ struct
               val tags = if custom then ["matrix-selected"] else ["nightly", "matrix"]
                          @ (if spec = "rune" orelse String.isPrefix "xc1:" spec then ["library", "matrix-quick"] else [])
           in List.foldl (fn (tag, tree) => Test.tag tag tree)
-             (Test.requires (required spec) (Test.describe name
-                (job ("prepare", ["matrix-prepare", spec], [], memory, pool spec, 14400, failLines) :: nodes))) tags end
+             (Hosts.suites (required spec) (Test.requires (required spec) (Test.describe name
+                (job ("prepare", ["matrix-prepare", spec], [], memory, pool spec, 14400, failLines) :: nodes)))) tags end
         val dependencies = List.concat (List.map (fn spec => List.map (fn test => "matrix/" ^ MatrixSuite.path spec ^ "/collect/" ^ test) tests) specs)
         val final = if programMode then [] else [List.foldl (fn (tag, tree) => Test.tag tag tree)
             (job ("report", ["matrix-report"], dependencies, 500, [], 120, failLines))
             (if custom then ["matrix-selected"] else ["nightly", "matrix"])]
     in Test.tag "component:basis" (Test.describe "matrix" (List.map group specs @ final)) end
-  (* the cache's faults compile with MLton's build of the compiler
-     (tests/runner/matrixcachefaults.sml), which a run makes where MLton is
-     installed (Test.needs) *)
+  (* the cache's faults compile with Rune's compiler
+     (tests/runner/matrixcachefaults.sml): no host is needed to test the
+     matrix's cache *)
   val faults = Test.tag "check" (Test.tag "quick" (Test.tag "component:basis"
        (Test.describe "runner" [job ("matrix-execution-faults", ["matrix-execution-faults"], [], 1500, [], 180, failLines),
-        (Test.requires ["mlton"] o Test.needs ["bin/rune-mlton"])
-          (job ("matrix-cache-faults", ["matrix-cache-faults"], [], 1500, [], 180, failLines))])))
+        job ("matrix-cache-faults", ["matrix-cache-faults"], [], 1500, [], 180, failLines)])))
 end
