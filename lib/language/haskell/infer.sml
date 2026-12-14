@@ -1304,6 +1304,7 @@ struct
      | A.PParen q => pat bind q
      | A.PAs (v, q) => let val t = pat bind q in bind (v, t); t end
      | A.PLazy q => pat bind q
+     | A.PBang q => pat bind q
      | A.PNPlusK (v, _) =>
          let val t = newMeta ()
          in litPred (span, "npk", t, [preludeClass "Integral"]); bind (v, t); t end
@@ -1385,6 +1386,7 @@ struct
     | A.PParen p => patVars p
     | A.PAs (v, p) => v :: patVars p
     | A.PLazy p => patVars p
+    | A.PBang p => patVars p
     | A.PNPlusK (v, _) => [v]
     | A.PSeq items => List.concat (List.map (fn A.PA p => patVars p | _ => []) items)
     | A.PSig (p, _) => patVars p
@@ -1927,7 +1929,12 @@ struct
                  handle HsSource.Error e => (err e; m) | Fail e => (err e; m))
             | (_, m) => m)
           M.empty ds
-      fun simple b = case b of PatB {pat = A.P (_, A.PVar _), ...} => true | _ => false
+      (* `x = e`, and BangPatterns' strict `!x = e`, which GHC reads as a
+         binding of the variable (`checkPatBind`), not a pattern's *)
+      fun simple b = case b of
+                       PatB {pat = A.P (_, A.PVar _), ...} => true
+                     | PatB {pat = A.P (_, A.PBang (A.P (_, A.PVar _))), ...} => true
+                     | _ => false
       fun explicit b =
         case b of
           FunB {name, ...} => M.member (sigs, nameKey name)
@@ -2090,6 +2097,8 @@ struct
           val by =
             case r of
               PatB {pat = A.P (_, A.PVar v), ...} => "`" ^ nameText v ^ "`, a simple pattern binding with no signature"
+            | PatB {pat = A.P (_, A.PBang (A.P (_, A.PVar v))), ...} =>
+                "`" ^ nameText v ^ "`, a simple pattern binding with no signature"
             | PatB {vars = [], ...} => "a pattern binding that is not simple"
             | PatB {vars, ...} =>
                 "the pattern binding of " ^ String.concatWith " and " (List.map (fn v => "`" ^ nameText v ^ "`") vars) ^
@@ -2543,12 +2552,13 @@ struct
         let val each = List.concat (List.map (fn A.Field (_, vs, _, t) => List.map (fn v => (v, t)) vs) fs)
         in (n, List.map #2 each, List.map (SOME o #1) each) end
 
-  (* which of a constructor's fields are strict, `!` *)
+  (* which of a constructor's fields are strict, `!` (or unmarked under
+     StrictData, which the renamer made `!`) *)
   fun constrStrict (A.C (_, x)) =
     case x of
-      A.CPlain (_, args) => List.map #1 args
-    | A.CInfix ((l, _), _, (r, _)) => [l, r]
-    | A.CRec (_, fs) => List.concat (List.map (fn A.Field (_, vs, b, _) => List.map (fn _ => b) vs) fs)
+      A.CPlain (_, args) => List.map (fn (m, _) => m = A.Strict) args
+    | A.CInfix ((l, _), _, (r, _)) => [l = A.Strict, r = A.Strict]
+    | A.CRec (_, fs) => List.concat (List.map (fn A.Field (_, vs, m, _) => List.map (fn _ => m = A.Strict) vs) fs)
 
   (* the constructors and fields of `data` and `newtype` *)
   fun dataDecl (h, A.D ({span, ...}, x)) =

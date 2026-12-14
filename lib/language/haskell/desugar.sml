@@ -90,8 +90,15 @@ struct
 
   fun bindingNames b = case b of FunB {name, ...} => [name] | PatB {vars, ...} => vars
 
+  (* the variable of a simple pattern binding: `x = e`, and a strict one,
+     `!x = e` (BangPatterns), forced by its group (localBindings) *)
   fun simpleVar (A.P (_, A.PVar v)) = SOME v
+    | simpleVar (A.P (_, A.PBang (A.P (_, A.PVar v)))) = SOME v
     | simpleVar _ = NONE
+
+  (* a strict binding, `!p = e`, its `!` maybe in parentheses (GHC's
+     isBangedLPat) *)
+  fun banged (A.P (_, x)) = case x of A.PBang _ => true | A.PParen p => banged p | _ => false
 
   (* the variable a right-hand side is, `= y` with no guard and no `where` *)
   fun plainVariable (A.Rhs (_, A.Plain (e, NONE))) =
@@ -262,6 +269,7 @@ struct
     | A.PLit (A.Lit ({span = ls, ...}, _)) => V.ty env (#1 (V.overloadedOf ("patlit", ls)))
     | A.PNegLit _ => V.ty env (#1 (V.overloadedOf ("patlit", span)))
     | A.PLazy p => patType env p
+    | A.PBang p => patType env p
     | A.PParen p => patType env p
     | A.PSig (p, _) => patType env p
     | A.PSeq [A.PA _, A.PO (A.ConOp c), A.PA _] => conType (env, c)
@@ -901,7 +909,7 @@ struct
                                                               C.fail ("exn_pattern", "unmatched pattern", mono)))))],
                [(v, x, t)])
             end
-        | NONE => patternBinding (env, pat, r, coreOf)
+        | NONE => patternBinding (env, pat, r, coreOf, banged pat)
 
   (* a pattern binding that is not simple: the value once, and each
      variable a lazy match of the pattern against it (3.12, rule (d)); the
@@ -912,8 +920,11 @@ struct
      more and no type variable takes the tuple form instead (the roadmap's
      D17, C): its value the tuple of the variables' components, made once,
      and each variable its selector, marked for the collector, which gives
-     a selector's field once the tuple is evaluated (Wadler 1987) *)
-  and patternBinding (env, pat, r, coreOf) =
+     a selector's field once the tuple is evaluated (Wadler 1987). A strict
+     one, `!p = e` (BangPatterns), takes rule (d)'s form alone, its value
+     first: its group matches that value against p before its body
+     (localBindings) *)
+  and patternBinding (env, pat, r, coreOf, strict) =
     let
       val vars = Mt.variables pat
       val records = List.map (fn v => V.bindOf (nameSpan v)) vars
@@ -1089,7 +1100,8 @@ struct
             end
         end
     in
-      if Mt.tupleForm (length vars) andalso null gvars then tupleBinding ()
+      if strict then ((tname, NONE, valueDef) :: List.map #1 vs, List.map #2 vs)
+      else if Mt.tupleForm (length vars) andalso null gvars then tupleBinding ()
       else
         case (if Mt.tupleForm (length vars) andalso !localGroup andalso !generalisedSelectors then generalisedTuple ()
               else NONE) of
@@ -1100,12 +1112,47 @@ struct
             | NONE => ((tname, NONE, valueDef) :: List.map #1 vs, List.map #2 vs)
     end
 
+  (* a strict binding's value, the Core name x of type t (BangPatterns'
+     `!p = e`, SPLIT-STRICT of GHC's guide), matched against p before body:
+     one the checker generalised at `()` for each of its types (a type
+     argument of another kind, and it is left unforced) *)
+  and strictly (env, pat, (x, t), (body, bt)) =
+    let
+      fun peel (Core.TForall (_, Core.Star, b), n) = peel (b, n + 1)
+        | peel (Core.TForall _, _) = NONE
+        | peel (_, n) = SOME n
+    in
+      case peel (C.lazyTy t, 0) of
+        NONE => (body, bt)
+      | SOME n =>
+          let val value = C.var (x, C.lazyTy t)
+              val value = if n = 0 then value else C.app (value, List.tabulate (n, fn _ => Core.TyArg C.unitTy))
+          in
+            C.atom (value, fn occ =>
+              C.atom (C.fail ("exn_pattern", "irrefutable pattern failed", C.lazyTy bt), fn (fa, ft) =>
+                Mt.pattern (env, occ, pat, fn _ => (body, bt), (Core.Atom fa, ft))))
+          end
+    end
+
   (* a group of local declarations (3.12, 4.5.1): by dependency, a `let`
      for each binding that names none of its group, a `letrec` for each
-     group that does *)
+     group that does; a strict binding (BangPatterns' `!p = e`) matched
+     before what its group scopes over, and one that binds no variable,
+     which no other names, after all of them *)
   and localBindings (env, ds, k) =
     let
-      val bs = List.filter (fn b => not (null (bindingNames b))) (collect ds)
+      val all = collect ds
+      val bs = List.filter (fn b => not (null (bindingNames b))) all
+      val nameless = List.filter (fn b as PatB {pat, ...} => null (bindingNames b) andalso banged pat | _ => false) all
+      fun strictOf (PatB {pat, ...}, (defs, _)) = if banged pat then SOME (pat, #1 (hd defs)) else NONE
+        | strictOf _ = NONE
+      (* each strict binding's value matched before body, the first outermost *)
+      fun forced (env, strict, values, body) =
+        List.foldr (fn ((pat, x), b) =>
+                      case List.find (fn (y, _, _) => y = x) values of
+                        SOME (_, t, _) => strictly (env, pat, (x, t), b)
+                      | NONE => bug "a strict binding's value")
+                   body strict
       val byKey = List.foldl (fn (b, m) => List.foldl (fn (n, m) => M.insert (m, V.valueKey n, b)) m (bindingNames b)) M.empty bs
       fun first b = V.valueKey (hd (bindingNames b))
       val keys = List.map first bs
@@ -1139,11 +1186,23 @@ struct
                         orelse (recursive andalso List.exists (fn (_, _, (e, _)) => C.mentions (x, e)) values)
           val body = List.foldl (fn ((a, tt, fs), b) => Mt.markFields (a, tt, List.filter (fn (_, x, _) => named x) fs, b))
                                 scope marking
+          val body = forced (envB, List.mapPartial strictOf (ListPair.zip (members, parts)), values, body)
         in
           if recursive then C.letrec (values, body)
           else List.foldr (fn ((x, t, e), b) => C.let_ (x, t, e, b)) body values
         end
-      fun go ([], env) = k env
+      (* the strict bindings of no variable, each its value and its match *)
+      fun unnamed (env, body) =
+        List.foldr (fn (b, body) =>
+                      let
+                        val (defs, _) = definitions (env, b, nameText)
+                        val values = List.map (fn (x, t, mk) => let val e = mk env in (x, getOpt (t, C.lazyTy (#2 e)), e) end) defs
+                        val body = forced (env, List.mapPartial strictOf [(b, (defs, []))], values, body)
+                      in
+                        List.foldr (fn ((x, t, e), b) => C.let_ (x, t, e, b)) body values
+                      end)
+                   body nameless
+      fun go ([], env) = if null nameless then k env else unnamed (env, k env)
         | go (g :: gs, env) = bindGroup (env, g, fn env' => go (gs, env'))
     in
       go (groups, env)
@@ -1162,10 +1221,10 @@ struct
   (* a constructor's parts: its name, its fields' strictness and names *)
   fun constrParts (A.C (_, x)) =
     case x of
-      A.CPlain (n, args) => (n, List.map #1 args, List.map (fn _ => "") args)
-    | A.CInfix ((s1, _), n, (s2, _)) => (n, [s1, s2], ["", ""])
+      A.CPlain (n, args) => (n, List.map (fn (m, _) => m = A.Strict) args, List.map (fn _ => "") args)
+    | A.CInfix ((s1, _), n, (s2, _)) => (n, [s1 = A.Strict, s2 = A.Strict], ["", ""])
     | A.CRec (n, fs) =>
-        let val each = List.concat (List.map (fn A.Field (_, vs, s, _) => List.map (fn v => (s, V.valueKey v)) vs) fs)
+        let val each = List.concat (List.map (fn A.Field (_, vs, s, _) => List.map (fn v => (s = A.Strict, V.valueKey v)) vs) fs)
         in (n, List.map #1 each, List.map #2 each) end
 
   (* the arguments of a function's type, and its result *)

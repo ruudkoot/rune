@@ -46,11 +46,13 @@ sig
      module asks for them; turning on MultiParamTypeClasses turns on
      ConstrainedClassMethods, FunctionalDependencies MultiParamTypeClasses
      and so ConstrainedClassMethods, FlexibleInstances TypeSynonymInstances,
-     ScopedTypeVariables ExplicitForAll, and RecordWildCards and
-     DuplicateRecordFields DisambiguateRecordFields, as GHC's implications
-     do. *)
+     ScopedTypeVariables ExplicitForAll, RecordWildCards and
+     DuplicateRecordFields DisambiguateRecordFields, and Strict StrictData,
+     as GHC's implications do. *)
   datatype feature =
       AllowAmbiguousTypes        (* a context on a variable the type lacks, a method's type without its class's (M24) *)
+    | BangPatterns               (* `!p`, a pattern that forces its value, and `!p = e`, a strict local binding: a
+                                    prefix `!` a bang (HsToken.BANG), never the operator *)
     | BlockArguments             (* `do`, a lambda, `let`, `if` and `case` as an argument without parentheses *)
     | ConstrainedClassMethods    (* a method's context constrains its class's variables (M22) *)
     | Cpp                        (* the C preprocessor's directives, read before the module is lexed (M20; HsCpp) *)
@@ -93,6 +95,9 @@ sig
     | ShebangLine                (* a first line `#!`, as GHC allows one (the haskell2010 roadmap's D6), which 98 has not *)
     | StandaloneDeriving         (* `deriving instance cx => C t`, a derived instance apart from its type *)
     | StarIsType                 (* `*` in a kind is the kind of types; its No form refuses it, there being no `Type` *)
+    | Strict                     (* each match's outermost pattern a bang but a `~p`'s, which is `p`, and a local
+                                    binding of no argument strict *)
+    | StrictData                 (* a constructor's field strict unless `~t` marks it lazy, which only it allows *)
     | TraditionalRecordSyntax    (* records' syntax (2010's 3.15, 4.2.1); its No form refuses it *)
     | TupleSections              (* `(, e)` and `(e1, , e3)`, a tuple with components missing as a function *)
     | TypeApplications           (* `f @t`, a type for the next specified variable of `f`'s type (M24) *)

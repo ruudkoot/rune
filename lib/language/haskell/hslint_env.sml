@@ -761,7 +761,7 @@ struct
                 in
                   cons := M.insert (!cons, T.idKey (nameOf k),
                                     {id = nameOf k, scheme = scheme, arity = length ts,
-                                     fields = List.map #1 args, strict = List.map #2 args, tycon = id,
+                                     fields = List.map #1 args, strict = List.map (fn (_, s, _) => s = A.Strict) args, tycon = id,
                                      args = List.map (abstract tvs) ts,
                                      context = List.map (fn T.IsIn (c, ts) => T.IsIn (c, List.map (abstract tvs) ts)) cx});
                   nameOf k

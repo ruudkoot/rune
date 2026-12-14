@@ -353,6 +353,7 @@ struct
     | A.PParen p => tiPat p
     | A.PAs (n, p) => let val (bs, t) = tiPat p in ((key n, t) :: bs, t) end
     | A.PLazy p => tiPat p
+    | A.PBang p => tiPat p
     | A.PNPlusK (n, _) =>
         let val a = T.newTVar T.Star in push [T.IsIn (cls "Integral", [a])]; ([(key n, a)], a) end
     | A.PSeq [A.PA l, A.PO (A.ConOp c), A.PA r] => conPat (span, c, [l, r])
@@ -406,6 +407,7 @@ struct
     | A.PParen p => binders p
     | A.PAs (n, p) => nameOf n :: binders p
     | A.PLazy p => binders p
+    | A.PBang p => binders p
     | A.PNPlusK (n, _) => [nameOf n]
     | A.PSeq items => List.concat (List.map (fn A.PA p => binders p | A.PO _ => []) items)
     | A.PSig (p, _) => binders p
@@ -440,7 +442,9 @@ struct
                 end
             | A.DPat (p as A.P (_, px), r) =>
                 let
-                  val simple = case px of A.PVar _ => true | _ => false
+                  (* `x = e`, and a strict `!x = e` (BangPatterns), GHC's
+                     binding of the variable *)
+                  val simple = case px of A.PVar _ => true | A.PBang (A.P (_, A.PVar _)) => true | _ => false
                 in
                   go (rest, Pat {pat = p, rhs = r, vars = binders p, simple = simple, span = span} :: acc)
                 end

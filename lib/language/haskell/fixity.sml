@@ -292,6 +292,7 @@ struct
     | A.PParen p => A.P (a, A.PParen (pat p))
     | A.PAs (v, p) => A.P (a, A.PAs (v, pat p))
     | A.PLazy p => A.P (a, A.PLazy (pat p))
+    | A.PBang p => A.P (a, A.PBang (pat p))
     | A.PJux ps => A.P (a, A.PJux (List.map pat ps))
     | A.PSig (p, t) => A.P (a, A.PSig (pat p, t))
     | _ => A.P (a, x)

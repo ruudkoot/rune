@@ -9,7 +9,7 @@ AlternativeLayoutRuleTransitional	extension	AlternativeLayoutRuleTransitional	U	
 ApplicativeDo	extension	ApplicativeDo	U	U
 Arrows	extension	Arrows	U	U
 AutoDeriveTypeable	extension	AutoDeriveTypeable	I	U
-BangPatterns	extension	BangPatterns	U	U
+BangPatterns	extension	BangPatterns	S	S
 BinaryLiterals	extension	BinaryLiterals	U	U
 BlockArguments	extension	BlockArguments	S	S
 CApiFFI	extension	CApiFFI	U	U
@@ -125,8 +125,8 @@ StandaloneDeriving	extension	StandaloneDeriving	S	S
 StandaloneKindSignatures	extension	StandaloneKindSignatures	U	U
 StarIsType	extension	StarIsType	S	S
 StaticPointers	extension	StaticPointers	U	U
-Strict	extension	Strict	U	U
-StrictData	extension	StrictData	U	U
+Strict	extension	Strict	S	S
+StrictData	extension	StrictData	S	S
 TemplateHaskell	extension	TemplateHaskell	U	U
 TemplateHaskellQuotes	extension	TemplateHaskellQuotes	U	U
 TraditionalRecordSyntax	extension	TraditionalRecordSyntax	S	S

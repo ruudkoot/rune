@@ -1511,7 +1511,11 @@ construction stands, over records of other modules by what is in scope, and its 
 several types, through exports and re-exports, an update told by its fields, and the ambiguities; a field named by
 its constructor's type; a field without its selector, beside a value of its name, and NoFieldSelectors' probe, the
 Report's selector (`fieldselectors.on`) against GHC's refusal (`nofieldselectors.selector`); and from the extension
-corpus GHC's rn065 and T24381.
+corpus GHC's rn065 and T24381. Those of M19f's names of strictness (`bangpatterns.*`, `strict.*`, `strictdata.*`):
+bangs in each place a pattern stands, strict bindings of `let` and `where`, and the operator `!` beside them, also in
+Sestoft's trees (`bangpatterns.tree`, `--match=sestoft`); Strict's bangs and StrictData's strict fields, each undone
+by `~`; their refusals, a strict binding of the top level or an instance, a bang in an expression, and a field's `~`
+without StrictData, with a space after it, and on a newtype's field; and from the extension corpus GHC's read042.
 
 ## rhc's Core
 

@@ -662,6 +662,39 @@ that nothing uses has that kind, not `*`. A kind variable (PolyKinds) and
 `Type` (Data.Kind's, which neither library has) are refused where written,
 and so, as yet, is a kind signature on a type, `(t :: k)`.
 
+GHC's names of strictness (the haskell2010 roadmap's M19), off in both
+editions until `-X` or a header names them, change what programs of
+Haskell 2010 mean, so each is a probe's (`tests/hs/language`, `bang-*`,
+`strict-*`, `strictdata-*`):
+
+- BangPatterns: `!p` evaluates the value it matches, then matches `p`
+  (GHC's strict.rst), as a function's argument, a lambda's, an
+  alternative's, a statement's, a guard's, or nested in a constructor's;
+  HsMatch evaluates it in the Report's order and in Sestoft's trees,
+  where no test before it has. `let !x = e` and `where !x = e` evaluate
+  `x` before the body, and `let !p = e` matches `p` against its value
+  before it, what `p` binds staying lazy (SPLIT-STRICT); a strict binding
+  of the top level, a class or an instance has no body, and is refused, as
+  GHC refuses it. A `!` is a bang where a space or an opening token is
+  before it and none after it (GHC's proposal 229), so that `a !b = a + b`,
+  in Haskell 2010 the operator's definition, defines `a`, and `1 !2` is
+  refused in an expression; `a ! b` and `a!b` are the operator still. A
+  field's `!` is the Report's, whatever the spaces round it.
+- StrictData: the fields of the module's `data` declarations are strict
+  unless marked lazy, `~t`, a prefix occurrence; a newtype's field takes
+  no mark, and `~` on a field is refused without StrictData, with the hint.
+- Strict, which turns on StrictData: each match's outermost pattern is a
+  bang (GHC's decideBangHood), a function's arguments, a lambda's, an
+  alternative's, a statement's and a guard's `p <- e`, and each binding of
+  `let` and `where` is strict; `~p` is lazy again, a nested pattern is
+  left as it is, and the top level's bindings are lazy. The renamer
+  writes the bangs and the fields' marks, so the checker, HsLint and the
+  desugarer see bangs and strict fields alone. A derived instance's
+  methods are made after the renamer and stay lazy, where GHC's are
+  compiled under Strict too: with Strict, `fmap undefined (C 1)` of a
+  derived Functor of `data T a = C ~a` is `C` of a bottom in rhc and a
+  bottom in GHC.
+
 Four of the Report's rules that GHC names are features in both editions'
 own sets, so that only their `No` forms change a module:
 NoTraditionalRecordSyntax refuses a record's declaration, construction,

@@ -80,6 +80,7 @@ struct
     | A.PSig (p, _) => variables p
     | A.PAs (v, p) => v :: variables p
     | A.PLazy p => variables p
+    | A.PBang p => variables p
     | A.PNPlusK (v, _) => [v]
     | A.PSeq items => List.concat (List.map (fn A.PA p => variables p | _ => []) items)
     | A.PJux ps => List.concat (List.map variables ps)
@@ -160,6 +161,30 @@ struct
       SOME {tycon, ...} => (case C.tycon tycon of SOME (_, C.NewS _) => true | _ => false)
     | NONE => false
 
+  (* whether matching a pattern forces the value it matches, so that a bang
+     on it (BangPatterns' `!p`) adds nothing: a data type's constructor,
+     which a case tests, or another bang *)
+  fun forces (A.P (_, x)) =
+    case x of
+      A.PParen p => forces p
+    | A.PSig (p, _) => forces p
+    | A.PAs (_, p) => forces p
+    | A.PBang _ => true
+    | A.PTuple _ => true
+    | A.PList _ => true
+    | A.PSeq [A.PA _, A.PO (A.ConOp c), A.PA _] => not (newtypeOf (V.valueKey c))
+    | A.PCon (c, _) => not (newtypeOf (V.valueKey c))
+    | A.PRec (c, _) => not (newtypeOf (V.valueKey c))
+    | _ => false
+
+  (* the value `a` evaluated before `body` (BangPatterns' `!p`), where it
+     is a variable not known evaluated *)
+  fun evaluated ((a, t) : occurrence, (body, bt) : C.texp) : C.texp =
+    case (a, t) of
+      (Core.Var _, Core.TEval _) => (body, bt)
+    | (Core.Var _, _) => (Core.Case (Core.Atom a, "_", [Core.AltDefault body]), C.lazyTy bt)
+    | _ => (body, bt)
+
   (* ---- The Report's order ---- *)
 
   fun pattern (env, occ as (a, t), p as A.P ({span, ...}, x), success, failure) : C.texp =
@@ -169,6 +194,10 @@ struct
     | A.PParen q => pattern (env, occ, q, success, failure)
     | A.PSig (q, _) => pattern (env, occ, q, success, failure)
     | A.PAs (v, q) => pattern (V.bind (env, nameText v, a, t), occ, q, success, failure)
+    | A.PBang q =>
+        (* BangPatterns' `!p`: the value evaluated, then matched against p *)
+        if forces q then pattern (env, occ, q, success, failure)
+        else evaluated (occ, pattern (env, occ, q, success, failure))
     | A.PLazy q =>
         if lazy q then pattern (env, occ, q, success, failure)
         else if tupleForm (length (variables q)) then
@@ -435,13 +464,14 @@ struct
      fields, or the constructors it is not, a set *)
   datatype knowledge = Pos of string * occurrence list | Neg of unit HsStringMap.map
 
-  (* a pattern the tree takes apart: variables, wildcards, `x@p`, and a data
-     type's constructors *)
+  (* a pattern the tree takes apart: variables, wildcards, `x@p`, a data
+     type's constructors, and bangs on them *)
   fun treeable (A.P (_, x)) =
     case x of
       A.PVar _ => true
     | A.PWild => true
     | A.PParen p => treeable p
+    | A.PBang p => treeable p
     | A.PSig (p, _) => treeable p
     | A.PAs (_, p) => treeable p
     | A.PTuple ps => List.all treeable ps
@@ -499,6 +529,7 @@ struct
           A.PParen q => headCon q
         | A.PSig (q, _) => headCon q
         | A.PAs (_, q) => headCon q
+        | A.PBang q => headCon q
         | A.PTuple ps => headCon (conPat (builtinName (HsTypes.tupleCon (length ps)), ps))
         | A.PList ps => headCon (listPat ps)
         | A.PSeq [A.PA l, A.PO (A.ConOp c), A.PA r] => headCon (conPat (c, [l, r]))
@@ -629,6 +660,17 @@ struct
                 | A.PParen q => work (know, ((a, t), q) :: more, tests, bound, i, rest)
                 | A.PSig (q, _) => work (know, ((a, t), q) :: more, tests, bound, i, rest)
                 | A.PAs (v, q) => work (know, ((a, t), q) :: more, tests, (nameText v, (a, t)) :: bound, i, rest)
+                | A.PBang q =>
+                    (* the occurrence evaluated, unless a test on this path
+                       has done so or q's will, and known so after *)
+                    let val key = varName a
+                    in
+                      if forces q orelse key = "" orelse isSome (HsStringMap.find (know, key)) then
+                        work (know, ((a, t), q) :: more, tests, bound, i, rest)
+                      else
+                        evaluated ((a, t), work (HsStringMap.insert (know, key, Neg HsStringMap.empty),
+                                                 ((a, t), q) :: more, tests, bound, i, rest))
+                    end
                 | A.PTuple ps =>
                     work (know, ((a, t), conPat (builtinName (HsTypes.tupleCon (length ps)), ps)) :: more, tests, bound, i, rest)
                 | A.PList ps => work (know, ((a, t), listPat ps) :: more, tests, bound, i, rest)

@@ -5,6 +5,7 @@ struct
 
   datatype feature =
       AllowAmbiguousTypes
+    | BangPatterns
     | BlockArguments
     | ConstrainedClassMethods
     | Cpp
@@ -47,6 +48,8 @@ struct
     | ShebangLine
     | StandaloneDeriving
     | StarIsType
+    | Strict
+    | StrictData
     | TraditionalRecordSyntax
     | TupleSections
     | TypeApplications
@@ -67,6 +70,7 @@ struct
   fun featureName f =
     case f of
       AllowAmbiguousTypes => "AllowAmbiguousTypes"
+    | BangPatterns => "BangPatterns"
     | BlockArguments => "BlockArguments"
     | ConstrainedClassMethods => "ConstrainedClassMethods"
     | Cpp => "Cpp"
@@ -109,6 +113,8 @@ struct
     | ShebangLine => "ShebangLine"
     | StandaloneDeriving => "StandaloneDeriving"
     | StarIsType => "StarIsType"
+    | Strict => "Strict"
+    | StrictData => "StrictData"
     | TraditionalRecordSyntax => "TraditionalRecordSyntax"
     | TupleSections => "TupleSections"
     | TypeApplications => "TypeApplications"
@@ -135,7 +141,7 @@ struct
   (* every feature, in order of its name: the canonical order *)
   val all =
     let
-      val fs = [AllowAmbiguousTypes, BlockArguments, ConstrainedClassMethods, Cpp, CycleDefaultScc, DatatypeContexts,
+      val fs = [AllowAmbiguousTypes, BangPatterns, BlockArguments, ConstrainedClassMethods, Cpp, CycleDefaultScc, DatatypeContexts,
                 DefaultSignatures, DeriveAnyClass, DeriveFunctor, DerivingStrategies, DerivingVia,
                 DisambiguateRecordFields, DoAndIfThenElse, DuplicateRecordFields, EmptyDataDecls, EmptyDataDeriving,
                 ExplicitForAll, FieldSelectors, FlexibleContexts, FlexibleInstances, ForeignFunctionInterface,
@@ -143,7 +149,7 @@ struct
                 ImportQualifiedPost, InstanceSigs, KindSignatures, LambdaCase, MultiParamTypeClasses, NPlusKPatterns,
                 NamedFieldPuns, OverlappingInstances, OverloadedStrings, ParallelListComp, PatternGuards,
                 PostfixOperators, RecordWildCards, RelaxedPolyRec, ScopedTypeVariables, ShebangLine,
-                StandaloneDeriving, StarIsType, TraditionalRecordSyntax, TupleSections, TypeApplications,
+                StandaloneDeriving, StarIsType, Strict, StrictData, TraditionalRecordSyntax, TupleSections, TypeApplications,
                 TypeSynonymInstances, UndecidableInstances]
       fun insert (f, []) = [f]
         | insert (f, g :: gs) = if String.< (featureName f, featureName g) then f :: g :: gs else g :: insert (f, gs)
@@ -177,7 +183,7 @@ struct
      row ("ApplicativeDo", U, U, [], NONE),
      row ("Arrows", U, U, [], NONE),
      row ("AutoDeriveTypeable", I, U, [(true, "DeriveDataTypeable")], SOME (OnForm, "")),
-     row ("BangPatterns", U, U, [], NONE),
+     row ("BangPatterns", S, S, [], NONE),
      row ("BinaryLiterals", U, U, [], NONE),
      row ("BlockArguments", S, S, [], NONE),
      row ("CApiFFI", U, U, [], NONE),
@@ -289,8 +295,8 @@ struct
      row ("StandaloneKindSignatures", U, U, [(false, "CUSKs")], NONE),
      row ("StarIsType", S, S, [], NONE),
      row ("StaticPointers", U, U, [], NONE),
-     row ("Strict", U, U, [(true, "StrictData")], NONE),
-     row ("StrictData", U, U, [], NONE),
+     row ("Strict", S, S, [(true, "StrictData")], NONE),
+     row ("StrictData", S, S, [], NONE),
      row ("TemplateHaskell", U, U, [(true, "TemplateHaskellQuotes")], NONE),
      row ("TemplateHaskellQuotes", U, U, [], NONE),
      row ("TraditionalRecordSyntax", S, S, [], NONE),

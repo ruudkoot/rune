@@ -53,6 +53,7 @@ struct
     | A.PParen p => patVars p
     | A.PAs (v, p) => v :: patVars p
     | A.PLazy p => patVars p
+    | A.PBang p => patVars p
     | A.PNPlusK (v, _) => [v]
     | A.PSeq items => List.concat (List.map (fn A.PA p => patVars p | A.PO _ => []) items)
     | A.PJux ps => List.concat (List.map patVars ps)

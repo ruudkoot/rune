@@ -35,6 +35,10 @@ sig
     | UNDERSCORE                          (* `reservedid` *)
     | FOREIGN                             (* Haskell 2010's `foreign` (8.3), reserved where the module's language
                                              has ForeignFunctionInterface *)
+    | BANG                                (* `!` where it is a prefix occurrence, a space or an opening token before
+                                             it and an opening token right after it, in a module whose language has
+                                             BangPatterns (GHC's proposal 229): a bang pattern or a strict field; any
+                                             other `!` is the operator, `VARSYM "!"` *)
     | VLBRACE                             (* layout's `{` *)
     | VSEMI                               (* layout's `;` *)
     | VRBRACE                             (* layout's `}` *)

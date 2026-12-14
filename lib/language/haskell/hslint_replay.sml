@@ -166,6 +166,7 @@ struct
         | A.PParen p => pat p
         | A.PAs (n, p) => (binder n; pat p)
         | A.PLazy p => pat p
+        | A.PBang p => pat p
         | A.PNPlusK (n, l) => (binder n; lit (span, l))
         | A.PSeq items => List.app (fn A.PA p => pat p | A.PO (A.ConOp c) => name c | A.PO (A.VarOp v) => name v) items
         | A.PSig (p, _) => pat p
@@ -247,6 +248,7 @@ struct
         | A.PParen p => inPat p
         | A.PAs (n, p) => if T.idEq (nameOf n, id) then SOME (nameSpan n) else inPat p
         | A.PLazy p => inPat p
+        | A.PBang p => inPat p
         | A.PSeq items => first (List.mapPartial (fn A.PA p => SOME p | _ => NONE) items)
         | A.PSig (p, _) => inPat p
         | _ => NONE

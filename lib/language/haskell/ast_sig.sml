@@ -103,6 +103,7 @@ sig
     | PParen of pat                  (* `(p)` *)
     | PAs of name * pat              (* `x@p` *)
     | PLazy of pat                   (* `~p` *)
+    | PBang of pat                   (* `!p`, which forces its value before matching `p` (BangPatterns) *)
     | PNPlusK of name * lit          (* `n+k` *)
     | PSeq of patitem list           (* operands and constructor operators, before fixity *)
     | PJux of pat list               (* juxtaposed patterns: the parser's, and a `\cases` alternative's *)
@@ -214,11 +215,15 @@ sig
   and constr = C of ann * constr_
   (* The forms of a constructor. *)
   and constr_ =
-      CPlain of name * (bool * ty) list (* `K t1 ... tn`, each argument strict with `!` or not *)
-    | CInfix of (bool * ty) * name * (bool * ty) (* `t1 :+ t2` *)
+      CPlain of name * (strictness * ty) list (* `K t1 ... tn`, each argument with its mark *)
+    | CInfix of (strictness * ty) * name * (strictness * ty) (* `t1 :+ t2` *)
     | CRec of name * field list      (* `K {f1, f2 :: t, ...}` *)
   (* The fields of a record constructor that one type has. *)
-  and field = Field of ann * name list * bool * ty
+  and field = Field of ann * name list * strictness * ty
+  (* How a constructor's field is marked: `!t`, strict; `~t`, lazy, which
+     only StrictData allows; or neither, which is lazy, and strict under
+     StrictData, as the renamer makes it (HsRename). *)
+  and strictness = Strict | Lazy | Unmarked
   (* How a `deriving` clause or declaration derives (DerivingStrategies).
 
      By the Report's scheme and DeriveFunctor's (`stock`), as an instance

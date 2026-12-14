@@ -247,6 +247,7 @@ struct
       | A.PParen p => (tk ("(", Open); pat p; tk (")", Close))
       | A.PAs (v, p) => (var v; tk ("@", Tight); pat p)
       | A.PLazy p => (tk ("~", Prefix); pat p)
+      | A.PBang p => (tk ("!", Prefix); pat p)
       | A.PNPlusK (v, k) => (var v; kw "+"; lit k)
       | A.PSeq items => List.app (fn A.PA p => pat p | A.PO q => qop q) items
       | A.PJux ps => List.app pat ps
@@ -325,7 +326,8 @@ struct
       | A.FInfix (l, q, r) => (pat l; qop q; pat r)
       | A.FParen (l, ps) => (tk ("(", Open); funlhs l; tk (")", Close); List.app pat ps))
 
-  and strict (b, t) = (if b then tk ("!", Prefix) else (); ty t)
+  and strict (m, t) =
+    ((case m of A.Strict => tk ("!", Prefix) | A.Lazy => tk ("~", Prefix) | A.Unmarked => ()); ty t)
 
   and constr (A.C (a, x)) =
     node a (fn () =>

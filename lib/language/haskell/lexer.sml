@@ -27,6 +27,8 @@ struct
       (* `foreign` is reserved where the language has the FFI (Haskell
          2010's 2.4 and 8.3), a variable in Haskell 98 (R62) *)
       val foreign = HsLanguage.has (language, HsLanguage.ForeignFunctionInterface)
+      (* a prefix `!` is a bang where the language has BangPatterns *)
+      val bangs = HsLanguage.has (language, HsLanguage.BangPatterns)
       val n = size src
       val i = ref 0
       val line = ref 1
@@ -317,6 +319,35 @@ struct
           emit (T.CHAR (v, String.substring (src, a, !i - a)), a, sl, sc, b)
         end
 
+      (* GHC's proposal 229, by characters as GHC's lexer has it: an
+         operator is a prefix occurrence where the character before it
+         closes no token (an identifier's, a literal's, `)`, `]` or a `}`
+         that ends no comment) and the one after it opens one (an
+         identifier's, a literal's, `(`, `[`, `_` or a `{` that begins no
+         comment); a byte of UTF-8's past ASCII counts as a letter *)
+      fun closes k =
+        let val c = byte k
+        in
+          if c < 0 then false
+          else if c >= 128 then true
+          else
+            case Char.chr c of
+              #"}" => k = 0 orelse byte (k - 1) <> 45
+            | #")" => true | #"]" => true | #"\"" => true | #"'" => true | #"_" => true
+            | ch => Char.isAlphaNum ch
+        end
+      fun opens k =
+        let val c = byte k
+        in
+          if c < 0 then false
+          else if c >= 128 then true
+          else
+            case Char.chr c of
+              #"{" => byte (k + 1) <> 45
+            | #"(" => true | #"[" => true | #"\"" => true | #"'" => true | #"_" => true
+            | ch => Char.isAlphaNum ch
+        end
+
       fun symbol () =
         let
           val (a, sl, sc, b) = (!i, !line, !col, !bol)
@@ -326,7 +357,10 @@ struct
           else
             case T.reservedOp s of
               SOME t => emit (t, a, sl, sc, b)
-            | NONE => emit (if String.sub (s, 0) = #":" then T.CONSYM s else T.VARSYM s, a, sl, sc, b)
+            | NONE =>
+                if bangs andalso s = "!" andalso not (a > 0 andalso closes (a - 1)) andalso opens (!i) then
+                  emit (T.BANG, a, sl, sc, b)
+                else emit (if String.sub (s, 0) = #":" then T.CONSYM s else T.VARSYM s, a, sl, sc, b)
         end
 
       fun large () =
