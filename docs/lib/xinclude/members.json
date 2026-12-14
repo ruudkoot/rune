@@ -1,0 +1,125 @@
+{
+ "signatures": {
+  "XINCLUDE": {
+   "doc": "W3C XML Inclusions (XInclude) Version 1.1 and W3C XPointer Framework\nprocessor over XML Infoset documents, URIs and character encodings.\n\nExpands `<xi:include>` elements with offline-safe default resource denial,\nXML and text inclusion, `xpointer` and `fragid`, `set-xml-id`, local and\nforeign attribute copying, `<xi:fallback>` recovery, circular loop and\ndepth guards, `xml:base` and `xml:lang` fixup, and pluggable XPointer\nschemes.\n\n",
+   "page": "sig/XINCLUDE.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "xincludeNamespace",
+     "spec": "val xincludeNamespace : string",
+     "doc": "The W3C XInclude namespace URI (`\"http://www.w3.org/2001/XInclude\"`).\n\n**Example** `xincludeNamespace = \"http://www.w3.org/2001/XInclude\"`\n\n",
+     "page": "sig/XINCLUDE.md#val-xincludenamespace"
+    },
+    {
+     "kind": "val",
+     "name": "localAttrNamespace",
+     "spec": "val localAttrNamespace : string",
+     "doc": "The XInclude 1.1 local-attributes namespace URI\n(`\"http://www.w3.org/2001/XInclude/local-attributes\"`).\n\n**Example** `localAttrNamespace = \"http://www.w3.org/2001/XInclude/local-attributes\"`\n\n",
+     "page": "sig/XINCLUDE.md#val-localattrnamespace"
+    },
+    {
+     "kind": "type",
+     "name": "resource_request",
+     "spec": "type resource_request = {\n  uri : Uri.t,\n  accept : string option,\n  acceptLanguage : string option\n}",
+     "doc": "A resource fetch request passed to the configured XInclude resolver,\ncarrying the resolved target URI and optional HTTP negotiation hints.\n\n",
+     "page": "sig/XINCLUDE.md#type-resource_request"
+    },
+    {
+     "kind": "datatype",
+     "name": "resource_content",
+     "spec": "datatype resource_content =\n    XmlBytes of {bytes : Word8Vector.vector, encoding : Encoding.scheme option, baseUri : Uri.t option}\n  | TextBytes of {bytes : Word8Vector.vector, encoding : Encoding.scheme option}",
+     "doc": "Raw resource bytes supplied by an XInclude resolver, tagged as XML or\ntext with optional transport encoding and overridden base URI.\n\n",
+     "page": "sig/XINCLUDE.md#type-resource_content"
+    },
+    {
+     "kind": "type",
+     "name": "scheme_handler",
+     "spec": "type scheme_handler = {\n  scheme : string,\n  select : Xml.document * (string * string) list * string -> Xml.node list\n}",
+     "doc": "A pluggable XPointer scheme evaluator receiving the target document, the\nin-scope `xmlns()` prefix bindings, and the unescaped scheme data.\n\n",
+     "page": "sig/XINCLUDE.md#type-scheme_handler"
+    },
+    {
+     "kind": "type",
+     "name": "config",
+     "spec": "type config",
+     "doc": "An immutable XInclude processor configuration.\n\n",
+     "page": "sig/XINCLUDE.md#type-config"
+    },
+    {
+     "kind": "val",
+     "name": "default",
+     "spec": "val default : config",
+     "doc": "Default offline-safe configuration: denies external resources, caps\ninclusion depth at `SOME 64`, and enables `xml:base` and `xml:lang` fixup.\n\n",
+     "page": "sig/XINCLUDE.md#val-default"
+    },
+    {
+     "kind": "val",
+     "name": "withResolver",
+     "spec": "val withResolver : (resource_request -> resource_content option) -> config -> config",
+     "doc": "`withResolver r cfg` sets the external resource resolver function of\n`cfg` to `r`.\n\n",
+     "page": "sig/XINCLUDE.md#val-withresolver"
+    },
+    {
+     "kind": "val",
+     "name": "withXmlConfig",
+     "spec": "val withXmlConfig : XmlConfig.config -> config -> config",
+     "doc": "`withXmlConfig xc cfg` sets the XML parser configuration used when parsing\nincluded XML documents in `cfg`.\n\n",
+     "page": "sig/XINCLUDE.md#val-withxmlconfig"
+    },
+    {
+     "kind": "val",
+     "name": "withSchemeHandlers",
+     "spec": "val withSchemeHandlers : scheme_handler list -> config -> config",
+     "doc": "`withSchemeHandlers hs cfg` registers custom XPointer scheme handlers\n`hs` in `cfg`.\n\n",
+     "page": "sig/XINCLUDE.md#val-withschemehandlers"
+    },
+    {
+     "kind": "val",
+     "name": "withBaseFixup",
+     "spec": "val withBaseFixup : bool -> config -> config",
+     "doc": "`withBaseFixup b cfg` enables or disables Infoset `xml:base` fixup on\ntop-level included elements.\n\n",
+     "page": "sig/XINCLUDE.md#val-withbasefixup"
+    },
+    {
+     "kind": "val",
+     "name": "withLangFixup",
+     "spec": "val withLangFixup : bool -> config -> config",
+     "doc": "`withLangFixup b cfg` enables or disables Infoset `xml:lang` fixup on\ntop-level included elements.\n\n",
+     "page": "sig/XINCLUDE.md#val-withlangfixup"
+    },
+    {
+     "kind": "val",
+     "name": "withMaxDepth",
+     "spec": "val withMaxDepth : int option -> config -> config",
+     "doc": "`withMaxDepth d cfg` sets the maximum nested inclusion depth of `cfg`\n(`NONE` disables the cap).\n\n",
+     "page": "sig/XINCLUDE.md#val-withmaxdepth"
+    },
+    {
+     "kind": "exception",
+     "name": "XIncludeError",
+     "spec": "exception XIncludeError of {code : string, message : string, uri : string option}",
+     "doc": "Raised on fatal XInclude errors, unrecovered resource errors, or\nsyntactically invalid XPointer expressions.\n\n",
+     "page": "sig/XINCLUDE.md#exn-xincludeerror"
+    },
+    {
+     "kind": "val",
+     "name": "evaluateXPointer",
+     "spec": "val evaluateXPointer : scheme_handler list -> Xml.document * string -> Xml.node list",
+     "doc": "`evaluateXPointer handlers (doc, ptr)` evaluates W3C XPointer Framework\nexpression `ptr` against `doc`, dispatching custom schemes to `handlers`.\n\nSupports shorthand ID pointers (`xml:id` and DTD `ID`), `element()`,\n`xmlns()`, balanced-parenthesis circumflex escaping, and left-to-right\nfallthrough across pointer parts.\n\n**Raises** `XIncludeError` if `ptr` violates the XPointer Framework syntax.\n\n**Example** `case evaluateXPointer [] (Xml.parse \"<a><b/><c>ok</c></a>\", \"element(/1/2)\") of [Xml.Element e] => #localName (#name e) = \"c\" | _ => false`\n\n",
+     "page": "sig/XINCLUDE.md#val-evaluatexpointer"
+    },
+    {
+     "kind": "val",
+     "name": "process",
+     "spec": "val process : config -> Xml.document -> Xml.document",
+     "doc": "`process cfg doc` expands all `<xi:include>` elements in `doc` according\nto `cfg` and returns the resulting XML Infoset document.\n\n**Raises** `XIncludeError` on fatal XInclude errors, circular inclusions,\nexceeded depth limits, or unrecovered resource errors.\n\n**Example** `Xml.toString (process default (Xml.parse \"<doc xmlns:xi=\\\"http://www.w3.org/2001/XInclude\\\"><xi:include href=\\\"missing.xml\\\"><xi:fallback>ok</xi:fallback></xi:include></doc>\")) = \"<doc xmlns:xi=\\\"http://www.w3.org/2001/XInclude\\\">ok</doc>\"`\n\n",
+     "page": "sig/XINCLUDE.md#val-process"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "XInclude": "XINCLUDE"
+ }
+}

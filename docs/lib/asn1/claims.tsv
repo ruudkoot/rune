@@ -1,0 +1,31 @@
+name	kind	signature	realisations	status	origin	source
+ASN1	signature			required	declared	lib/asn1/asn1_sig.sml
+ASN1_BUILD	signature			required	declared	lib/asn1/asn1_build_sig.sml
+ASN1_CODEC	signature			required	declared	lib/asn1/asn1_codec_sig.sml
+ASN1_CONFIG	signature			required	declared	lib/asn1/asn1_config_sig.sml
+ASN1_CURSOR	signature			required	declared	lib/asn1/asn1_cursor_sig.sml
+ASN1_DOC	signature			required	declared	lib/asn1/asn1_doc_sig.sml
+ASN1_OID	signature			required	declared	lib/asn1/asn1_oid_sig.sml
+ASN1_PATH	signature			required	declared	lib/asn1/asn1_path_sig.sml
+ASN1_POS	signature			required	declared	lib/asn1/asn1_pos_sig.sml
+ASN1_SCHEMA	signature			required	declared	lib/asn1/asn1_schema_sig.sml
+ASN1_SCHEMA_CURSOR	signature			required	declared	lib/asn1/asn1_schema_cursor_sig.sml
+ASN1_SCHEMA_DOC	signature			required	declared	lib/asn1/asn1_schema_doc_sig.sml
+ASN1_STREAM	signature			required	declared	lib/asn1/asn1_stream_sig.sml
+ASN1_TAG	signature			required	declared	lib/asn1/asn1_tag_sig.sml
+ASN1_TIME	signature			required	declared	lib/asn1/asn1_time_sig.sml
+Asn1	structure	ASN1		required	claimed	lib/asn1/asn1.sml
+Asn1Build	structure	ASN1_BUILD		required	claimed	lib/asn1/asn1_build.sml
+Asn1Codec	structure	ASN1_CODEC		required	claimed	lib/asn1/asn1_codec.sml
+Asn1Config	structure	ASN1_CONFIG		required	claimed	lib/asn1/asn1_config.sml
+Asn1Cursor	structure	ASN1_CURSOR		required	claimed	lib/asn1/asn1_cursor.sml
+Asn1Doc	structure	ASN1_DOC		required	claimed	lib/asn1/asn1_doc.sml
+Asn1Oid	structure	ASN1_OID		required	claimed	lib/asn1/asn1_oid.sml
+Asn1Path	structure	ASN1_PATH		required	claimed	lib/asn1/asn1_path.sml
+Asn1Pos	structure	ASN1_POS		required	claimed	lib/asn1/asn1_pos.sml
+Asn1Schema	structure	ASN1_SCHEMA		required	claimed	lib/asn1/asn1_schema.sml
+Asn1SchemaCursor	structure	ASN1_SCHEMA_CURSOR		required	claimed	lib/asn1/asn1_schema_cursor.sml
+Asn1SchemaDoc	structure	ASN1_SCHEMA_DOC		required	claimed	lib/asn1/asn1_schema_doc.sml
+Asn1Stream	structure	ASN1_STREAM		required	claimed	lib/asn1/asn1_stream.sml
+Asn1Tag	structure	ASN1_TAG		required	claimed	lib/asn1/asn1_tag.sml
+Asn1Time	structure	ASN1_TIME		required	claimed	lib/asn1/asn1_time.sml

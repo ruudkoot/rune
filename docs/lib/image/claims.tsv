@@ -1,0 +1,5 @@
+name	kind	signature	realisations	status	origin	source
+IMAGE	signature			required	declared	lib/image/image_sig.sml
+IMAGE_CONVERT	signature			required	declared	lib/image/image_convert_sig.sml
+Image	structure	IMAGE		required	claimed	lib/image/image.sml
+ImageConvert	structure	IMAGE_CONVERT		required	claimed	lib/image/image_convert.sml

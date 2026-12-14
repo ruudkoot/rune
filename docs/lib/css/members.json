@@ -1,0 +1,706 @@
+{
+ "signatures": {
+  "CSS_CASCADE": {
+   "doc": "CSS Cascading and Inheritance Level 4 engine with SVG 1.1/2 property\nregistry and cycle-checked `--*`/`var(...)` custom property resolution over\n`Xml.document`.\n\nImplements Level 4 origin, importance, specificity, and source-order sorting\n(including SVG presentation attributes below author stylesheets), `@media`,\n`@supports`, `@namespace`, opt-in `@import` (`NONE` denies external imports\nby default), shorthand expansion, inheritance, CSS-wide keywords, and\ndependency-graph cycle detection for CSS custom properties.\n\n",
+   "page": "sig/CSS_CASCADE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "property_spec",
+     "spec": "type property_spec = {\n  name : string,\n  inherited : bool,\n  initial : string\n}",
+     "doc": "Metadata for a single CSS property: canonical lowercase name, whether it\ninherits by default, and its initial value text.\n\n",
+     "page": "sig/CSS_CASCADE.md#type-property_spec"
+    },
+    {
+     "kind": "type",
+     "name": "registry",
+     "spec": "type registry",
+     "doc": "An immutable registry mapping lowercase CSS property names to their\n`property_spec` metadata.\n\n",
+     "page": "sig/CSS_CASCADE.md#type-registry"
+    },
+    {
+     "kind": "val",
+     "name": "emptyRegistry",
+     "spec": "val emptyRegistry : registry",
+     "doc": "An empty property registry containing no properties.\n\n**Example** `not (Option.isSome (lookupProperty (emptyRegistry, \"fill\")))`\n\n",
+     "page": "sig/CSS_CASCADE.md#val-emptyregistry"
+    },
+    {
+     "kind": "val",
+     "name": "svgRegistry",
+     "spec": "val svgRegistry : registry",
+     "doc": "Built-in property registry covering SVG 1.1, SVG 2, and core CSS\npresentation properties with standard inheritance flags and initial values.\n\n**Example** `case lookupProperty (svgRegistry, \"fill\") of SOME s => #inherited s andalso #initial s = \"black\" | NONE => false`\n\n",
+     "page": "sig/CSS_CASCADE.md#val-svgregistry"
+    },
+    {
+     "kind": "val",
+     "name": "register",
+     "spec": "val register : property_spec -> registry -> registry",
+     "doc": "`register spec reg` returns `reg` updated with `spec` (keyed by lowercase\n`#name spec`).\n\n**Example** `Option.isSome (lookupProperty (register {name = \"x-custom\", inherited = false, initial = \"0\"} emptyRegistry, \"X-Custom\"))`\n\n",
+     "page": "sig/CSS_CASCADE.md#val-register"
+    },
+    {
+     "kind": "val",
+     "name": "lookupProperty",
+     "spec": "val lookupProperty : registry * string -> property_spec option",
+     "doc": "`lookupProperty (reg, name)` looks up `name` (ASCII case-insensitively) in\n`reg`.\n\n**Example** `case lookupProperty (svgRegistry, \"OPACITY\") of SOME s => not (#inherited s) andalso #initial s = \"1\" | NONE => false`\n\n",
+     "page": "sig/CSS_CASCADE.md#val-lookupproperty"
+    },
+    {
+     "kind": "type",
+     "name": "config",
+     "spec": "type config = {\n  registry : registry,\n  media : CssMedia.env,\n  matchEnv : CssSelect.match_env,\n  userAgentSheets : CssSheet.t list,\n  authorSheets : CssSheet.t list,\n  importResolver : (string -> string option) option,\n  presAttrNames : string list -> string list\n}",
+     "doc": "Configuration controlling cascading over an `Xml.document`.\n\n`authorSheets` are applied in order before embedded document `<style>`\nelements. `importResolver = NONE` denies all `@import` rules.\n`presAttrNames` filters an element's attribute local names to those\ntreated as low-priority presentation hints.\n\n",
+     "page": "sig/CSS_CASCADE.md#type-config"
+    },
+    {
+     "kind": "val",
+     "name": "defaultSvgConfig",
+     "spec": "val defaultSvgConfig : config",
+     "doc": "Default SVG cascade configuration with `svgRegistry` and `Deny` imports.\n\nUses `CssMedia.defaultEnv`, `CssSelect.defaultMatchEnv`, no external\nsheets, `importResolver = NONE`, and SVG presentation attribute filtering.\n\n**Example** `not (Option.isSome (#importResolver defaultSvgConfig))`\n\n",
+     "page": "sig/CSS_CASCADE.md#val-defaultsvgconfig"
+    },
+    {
+     "kind": "type",
+     "name": "computed_style",
+     "spec": "type computed_style",
+     "doc": "Resolved property table for a single element after cascading, inheritance,\nand `var(...)` substitution.\n\n",
+     "page": "sig/CSS_CASCADE.md#type-computed_style"
+    },
+    {
+     "kind": "val",
+     "name": "get",
+     "spec": "val get : computed_style * string -> string option",
+     "doc": "`get (style, name)` returns the resolved value of standard CSS property\n`name` (ASCII case-insensitively), or custom property when `name` begins\nwith `\"--\"`.\n\n**Example** `get (Vector.sub (cascadeDocument defaultSvgConfig (Xml.parse \"<svg><rect fill=\\\"red\\\"/></svg>\"), 1), \"fill\") = SOME \"red\"`\n\n",
+     "page": "sig/CSS_CASCADE.md#val-get"
+    },
+    {
+     "kind": "val",
+     "name": "getCustom",
+     "spec": "val getCustom : computed_style * string -> string option",
+     "doc": "`getCustom (style, name)` returns the resolved value of custom property\n`name` (case-sensitively), or `NONE` if unset or invalidated by a cycle.\n\n**Example** `getCustom (Vector.sub (cascadeDocument defaultSvgConfig (Xml.parse \"<svg style=\\\"--k: 4px\\\"/>\"), 0), \"--k\") = SOME \"4px\"`\n\n",
+     "page": "sig/CSS_CASCADE.md#val-getcustom"
+    },
+    {
+     "kind": "val",
+     "name": "toList",
+     "spec": "val toList : computed_style -> (string * string) list",
+     "doc": "`toList style` returns all resolved `(name, value)` pairs in `style` in\ndeterministic sorted order.\n\n**Example** `not (List.null (toList (Vector.sub (cascadeDocument defaultSvgConfig (Xml.parse \"<svg/>\"), 0))))`\n\n",
+     "page": "sig/CSS_CASCADE.md#val-tolist"
+    },
+    {
+     "kind": "val",
+     "name": "resolveVars",
+     "spec": "val resolveVars :\n  (string * string) list * CssSyntax.component_value list ->\n  CssSyntax.component_value list option",
+     "doc": "`resolveVars (customs, vals)` substitutes all `var(--name, fallback)`\ncalls in `vals` using `customs` with dependency-graph cycle detection.\n\nReturns `NONE` when a referenced variable is undefined without a fallback,\nparticipates in a dependency cycle without an outer fallback, or exceeds\nsubstitution safety limits.\n\n**Example** `Option.map CssSyntax.formatValues (resolveVars ([(\"--c\", \"red\")], CssSyntax.parseComponentValues \"var(--c)\")) = SOME \"red\"`\n\n",
+     "page": "sig/CSS_CASCADE.md#val-resolvevars"
+    },
+    {
+     "kind": "val",
+     "name": "cascadeDocument",
+     "spec": "val cascadeDocument : config -> Xml.document -> computed_style vector",
+     "doc": "`cascadeDocument cfg doc` computes the cascaded and inherited style for\nevery element in `doc`.\n\nResult indices match preorder element order in `XmlCursor` traversal.\n\n**Example** `Vector.length (cascadeDocument defaultSvgConfig (Xml.parse \"<svg><g><rect/></g></svg>\")) = 3`\n\n",
+     "page": "sig/CSS_CASCADE.md#val-cascadedocument"
+    }
+   ]
+  },
+  "CSS_MEDIA": {
+   "doc": "Media Queries Level 4 parser, boolean evaluator, and canonical formatter.\n\nEvaluates media types (`all`, `screen`, `print`), boolean combinators\n(`not`, `and`, `or`, and comma-separated lists) with Kleene three-valued\nunknown handling, discrete features (`prefers-color-scheme`,\n`prefers-reduced-motion`, `orientation`), and both legacy `min-`/`max-` and\nLevel 4 range feature queries (`width`, `height`, `aspect-ratio`,\n`resolution`).\n\n",
+   "page": "sig/CSS_MEDIA.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "color_scheme",
+     "spec": "datatype color_scheme = Light | Dark",
+     "doc": "User color-scheme preference for `(prefers-color-scheme: ...)`.\n\n",
+     "page": "sig/CSS_MEDIA.md#type-color_scheme"
+    },
+    {
+     "kind": "datatype",
+     "name": "media_type",
+     "spec": "datatype media_type = MediaAll | MediaScreen | MediaPrint | MediaOther of string",
+     "doc": "Target CSS media type (`all`, `screen`, `print`, or another lowercase\nmedia type).\n\n",
+     "page": "sig/CSS_MEDIA.md#type-media_type"
+    },
+    {
+     "kind": "type",
+     "name": "env",
+     "spec": "type env = {\n  mediaType : media_type,\n  widthPx : real,\n  heightPx : real,\n  resolutionDpi : real,\n  colorScheme : color_scheme,\n  reducedMotion : bool\n}",
+     "doc": "Evaluation environment describing the target rendering medium.\n\n",
+     "page": "sig/CSS_MEDIA.md#type-env"
+    },
+    {
+     "kind": "val",
+     "name": "defaultEnv",
+     "spec": "val defaultEnv : env",
+     "doc": "Default evaluation environment: `MediaScreen`, 800x600px, 96 dpi,\n`Light` color scheme, and `reducedMotion = false`.\n\n**Example** `#colorScheme defaultEnv = Light`\n\n",
+     "page": "sig/CSS_MEDIA.md#val-defaultenv"
+    },
+    {
+     "kind": "type",
+     "name": "query_list",
+     "spec": "type query_list",
+     "doc": "An opaque parsed Media Queries Level 4 query list.\n\n",
+     "page": "sig/CSS_MEDIA.md#type-query_list"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : CssSyntax.component_value list -> query_list",
+     "doc": "`parse vals` parses a comma-separated media query list from component\nvalues, turning individual malformed queries into `not all`.\n\n**Example** `eval defaultEnv (parse (CssSyntax.parseComponentValues \"screen and (min-width: 600px)\"))`\n\n",
+     "page": "sig/CSS_MEDIA.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "parseString",
+     "spec": "val parseString : string -> query_list",
+     "doc": "`parseString s` parses media query list text `s`.\n\n**Example** `not (eval defaultEnv (parseString \"(prefers-color-scheme: dark)\"))`\n\n",
+     "page": "sig/CSS_MEDIA.md#val-parsestring"
+    },
+    {
+     "kind": "val",
+     "name": "eval",
+     "spec": "val eval : env -> query_list -> bool",
+     "doc": "`eval env q` evaluates media query list `q` against `env`.\n\nAn empty query list evaluates to `true`; a non-empty list evaluates to\n`true` when at least one comma-separated query matches.\n\n**Example** `eval defaultEnv (parseString \"(width >= 800px)\")`\n\n",
+     "page": "sig/CSS_MEDIA.md#val-eval"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : query_list -> string",
+     "doc": "`toString q` formats `q` back to canonical Media Queries Level 4 text.\n\n**Example** `toString (parseString \"screen and (min-width: 600px)\") = \"screen and (min-width: 600px)\"`\n\n",
+     "page": "sig/CSS_MEDIA.md#val-tostring"
+    }
+   ]
+  },
+  "CSS_SELECT": {
+   "doc": "CSS Selectors Level 3 and Level 4 parsing, specificity calculation,\nformatting, and DOM matching over `XmlCursor.cursor`.\n\nSupports namespace prefixes, ID and class selectors, all seven attribute\noperators with `i`/`s` case flags, `An+B` microsyntax, structural and\nfunctional pseudo-classes (`:is`, `:where`, `:not`, `:has`, `:nth-child`\nwith `of S`, `:lang`), combinators (``, `>`, `+`, `~`), and exact Level 4\n`(a, b, c)` specificity.\n\n",
+   "page": "sig/CSS_SELECT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "specificity",
+     "spec": "type specificity = {a : int, b : int, c : int}",
+     "doc": "Level 4 selector specificity triple `(a, b, c)`: ID selectors (`a`),\nclass, attribute, and pseudo-class selectors (`b`), and type and\npseudo-element selectors (`c`).\n\n",
+     "page": "sig/CSS_SELECT.md#type-specificity"
+    },
+    {
+     "kind": "datatype",
+     "name": "ns_prefix",
+     "spec": "datatype ns_prefix = AnyNs | NoNs | DefaultNs | PrefixNs of string",
+     "doc": "Namespace qualification on a type, universal, or attribute selector.\n\n",
+     "page": "sig/CSS_SELECT.md#type-ns_prefix"
+    },
+    {
+     "kind": "datatype",
+     "name": "attr_op",
+     "spec": "datatype attr_op =\n    AttrExists\n  | AttrEq of string\n  | AttrIncludes of string\n  | AttrDashMatch of string\n  | AttrPrefix of string\n  | AttrSuffix of string\n  | AttrSubstr of string",
+     "doc": "Attribute value matching operator inside `[...]`.\n\n",
+     "page": "sig/CSS_SELECT.md#type-attr_op"
+    },
+    {
+     "kind": "datatype",
+     "name": "attr_case",
+     "spec": "datatype attr_case = CaseSensitive | CaseInsensitive",
+     "doc": "Case-sensitivity mode for attribute value matching (`s` vs `i`).\n\n",
+     "page": "sig/CSS_SELECT.md#type-attr_case"
+    },
+    {
+     "kind": "type",
+     "name": "nth",
+     "spec": "type nth = {a : int, b : int}",
+     "doc": "Parsed `An+B` index formula (`a * n + b` for non-negative integer `n`).\n\n",
+     "page": "sig/CSS_SELECT.md#type-nth"
+    },
+    {
+     "kind": "datatype",
+     "name": "simple_selector",
+     "spec": "datatype simple_selector =\n    Universal of ns_prefix\n  | TypeSel of ns_prefix * string\n  | IdSel of string\n  | ClassSel of string\n  | AttrSel of {ns : ns_prefix, name : string, op_ : attr_op, case_ : attr_case}\n  | PseudoClass of pseudo_class\n  | PseudoElement of string",
+     "doc": "A single simple selector within a compound selector.\n\n",
+     "page": "sig/CSS_SELECT.md#type-simple_selector"
+    },
+    {
+     "kind": "datatype",
+     "name": "pseudo_class",
+     "spec": "datatype pseudo_class =\n    PcRoot | PcEmpty\n  | PcFirstChild | PcLastChild | PcOnlyChild\n  | PcFirstOfType | PcLastOfType | PcOnlyOfType\n  | PcNthChild of nth * complex_selector list option\n  | PcNthLastChild of nth * complex_selector list option\n  | PcNthOfType of nth\n  | PcNthLastOfType of nth\n  | PcIs of complex_selector list\n  | PcWhere of complex_selector list\n  | PcNot of complex_selector list\n  | PcHas of (combinator option * complex_selector) list\n  | PcLang of string list\n  | PcHover | PcActive | PcFocus | PcLink | PcVisited | PcTarget\n  | PcUnknown of string * CssSyntax.component_value list option",
+     "doc": "A Selectors Level 3 or Level 4 pseudo-class condition.\n\n",
+     "page": "sig/CSS_SELECT.md#type-pseudo_class"
+    },
+    {
+     "kind": "datatype",
+     "name": "combinator",
+     "spec": "datatype combinator = Descendant | Child | NextSibling | SubsequentSibling",
+     "doc": "Relationship combinator linking adjacent compound selectors.\n\n",
+     "page": "sig/CSS_SELECT.md#type-combinator"
+    },
+    {
+     "kind": "datatype",
+     "name": "complex_selector",
+     "spec": "datatype complex_selector =\n    Complex of {\n      head : simple_selector list,\n      tail : (combinator * simple_selector list) list\n    }",
+     "doc": "A chain of compound selectors connected by combinators.\n\n",
+     "page": "sig/CSS_SELECT.md#type-complex_selector"
+    },
+    {
+     "kind": "type",
+     "name": "compound_selector",
+     "spec": "type compound_selector = simple_selector list",
+     "doc": "A sequence of simple selectors matched against a single element.\n\n",
+     "page": "sig/CSS_SELECT.md#type-compound_selector"
+    },
+    {
+     "kind": "type",
+     "name": "selector_list",
+     "spec": "type selector_list = complex_selector list",
+     "doc": "A comma-separated selector list matching when any branch matches.\n\n",
+     "page": "sig/CSS_SELECT.md#type-selector_list"
+    },
+    {
+     "kind": "type",
+     "name": "match_env",
+     "spec": "type match_env = {\n  namespaces : (string option * string) list,\n  targetId : string option,\n  activeStates : string list\n}",
+     "doc": "External state for selector matching: namespaces, target ID, and active\nstates.\n\n`namespaces` binds prefixes (`NONE` for the default namespace) to URIs,\n`targetId` selects the element matching `:target`, and `activeStates`\nenables dynamic pseudo-classes such as `\"hover\"` and `\"focus\"`.\n\n",
+     "page": "sig/CSS_SELECT.md#type-match_env"
+    },
+    {
+     "kind": "val",
+     "name": "defaultMatchEnv",
+     "spec": "val defaultMatchEnv : match_env",
+     "doc": "Empty matching environment with no namespace bindings, no target ID, and\nno active dynamic states.\n\n**Example** `List.null (#namespaces defaultMatchEnv)`\n\n",
+     "page": "sig/CSS_SELECT.md#val-defaultmatchenv"
+    },
+    {
+     "kind": "exception",
+     "name": "SelectorError",
+     "spec": "exception SelectorError of string",
+     "doc": "Raised by `parse` and `parseFromValues` on malformed selector syntax.\n\n",
+     "page": "sig/CSS_SELECT.md#exn-selectorerror"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> selector_list",
+     "doc": "`parse s` parses CSS selector list `s`.\n\n**Raises** `SelectorError` if `s` is empty or contains invalid selector syntax.\n\n**Example** `toString (parse \"svg > g.layer #box\") = \"svg > g.layer #box\"`\n\n",
+     "page": "sig/CSS_SELECT.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "parseFromValues",
+     "spec": "val parseFromValues : CssSyntax.component_value list -> selector_list",
+     "doc": "`parseFromValues vals` parses a CSS selector list from already-parsed\n`CssSyntax.component_value` tokens.\n\n**Raises** `SelectorError` if `vals` is empty or invalid.\n\n**Example** `List.length (parseFromValues (CssSyntax.parseComponentValues \"a, b\")) = 2`\n\n",
+     "page": "sig/CSS_SELECT.md#val-parsefromvalues"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : selector_list -> string",
+     "doc": "`toString sels` formats `sels` back to canonical CSS selector syntax.\n\n**Example** `toString (parse \"rect[fill^=\\\"#\\\" i]\") = \"rect[fill^=\\\"#\\\" i]\"`\n\n",
+     "page": "sig/CSS_SELECT.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "specificityOf",
+     "spec": "val specificityOf : selector_list -> specificity list",
+     "doc": "`specificityOf sels` computes the Level 4 `(a, b, c)` specificity of each\ncomplex selector in `sels`.\n\n`:where(...)` contributes `(0, 0, 0)`, while `:is(...)`, `:not(...)`, and\n`:has(...)` take the maximum specificity among their inner selectors.\n\n**Example** `specificityOf (parse \":where(#a), :is(div, #b.c)\") = [{a = 0, b = 0, c = 0}, {a = 1, b = 1, c = 0}]`\n\n",
+     "page": "sig/CSS_SELECT.md#val-specificityof"
+    },
+    {
+     "kind": "val",
+     "name": "compareSpecificity",
+     "spec": "val compareSpecificity : specificity * specificity -> order",
+     "doc": "`compareSpecificity (s1, s2)` compares `s1` and `s2` lexicographically on\n`(a, b, c)`.\n\n**Example** `compareSpecificity ({a = 1, b = 0, c = 0}, {a = 0, b = 9, c = 9}) = GREATER`\n\n",
+     "page": "sig/CSS_SELECT.md#val-comparespecificity"
+    },
+    {
+     "kind": "val",
+     "name": "matches",
+     "spec": "val matches : match_env -> selector_list * XmlCursor.cursor -> bool",
+     "doc": "`matches env (sels, cursor)` is whether the element focused by `cursor`\nmatches at least one complex selector in `sels` under `env`.\n\n**Example** `matches defaultMatchEnv (parse \"g > rect.hi\", hd (XmlCursor.childElements (XmlCursor.fromDocument (Xml.parse \"<g><rect class=\\\"hi\\\"/></g>\"))))`\n\n",
+     "page": "sig/CSS_SELECT.md#val-matches"
+    },
+    {
+     "kind": "val",
+     "name": "queryAll",
+     "spec": "val queryAll : match_env -> selector_list * Xml.document -> XmlCursor.cursor list",
+     "doc": "`queryAll env (sels, doc)` returns cursors for every element in `doc`\nmatching `sels` under `env`, in preorder document order.\n\n**Example** `List.length (queryAll defaultMatchEnv (parse \"rect\", Xml.parse \"<svg><rect/><g><rect/></g></svg>\")) = 2`\n\n",
+     "page": "sig/CSS_SELECT.md#val-queryall"
+    },
+    {
+     "kind": "val",
+     "name": "queryFirst",
+     "spec": "val queryFirst : match_env -> selector_list * Xml.document -> XmlCursor.cursor option",
+     "doc": "`queryFirst env (sels, doc)` returns the first element in `doc` (in\npreorder document order) matching `sels`, or `NONE` if none match.\n\n**Example** `Option.isSome (queryFirst defaultMatchEnv (parse \"#x\", Xml.parse \"<svg><rect id=\\\"x\\\"/></svg>\"))`\n\n",
+     "page": "sig/CSS_SELECT.md#val-queryfirst"
+    }
+   ]
+  },
+  "CSS_SHEET": {
+   "doc": "Structured CSS stylesheet AST, conversion from `CssSyntax`, and canonical\nand `Pretty`\\-backed serialization.\n\nLifts raw `CssSyntax.stylesheet` rules into typed `StyleRule`, `MediaRule`,\n`SupportsRule`, `NamespaceRule`, `ImportRule`, `FontFaceRule`,\n`KeyframesRule`, and `OtherAtRule` nodes while dropping rules with invalid\nselectors per W3C CSS error recovery.\n\n",
+   "page": "sig/CSS_SHEET.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "style_rule",
+     "spec": "type style_rule = {\n  selectors : CssSelect.selector_list,\n  declarations : CssSyntax.declaration list\n}",
+     "doc": "A qualified style rule with parsed selectors and declarations.\n\n",
+     "page": "sig/CSS_SHEET.md#type-style_rule"
+    },
+    {
+     "kind": "type",
+     "name": "font_face",
+     "spec": "type font_face = {\n  family : string option,\n  src : string list,\n  weight : string option,\n  style : string option,\n  unicodeRange : string option,\n  declarations : CssSyntax.declaration list\n}",
+     "doc": "Parsed `@font-face` descriptor summary alongside its full declaration\nlist.\n\n",
+     "page": "sig/CSS_SHEET.md#type-font_face"
+    },
+    {
+     "kind": "type",
+     "name": "keyframe_block",
+     "spec": "type keyframe_block = {\n  stops : string list,\n  declarations : CssSyntax.declaration list\n}",
+     "doc": "A single stop block inside `@keyframes` (e.g. `from`, `50%`, `to`).\n\n",
+     "page": "sig/CSS_SHEET.md#type-keyframe_block"
+    },
+    {
+     "kind": "datatype",
+     "name": "sheet_item",
+     "spec": "datatype sheet_item =\n    StyleRule of style_rule\n  | MediaRule of {query : CssMedia.query_list, items : sheet_item list}\n  | SupportsRule of {condition : CssSyntax.component_value list, items : sheet_item list}\n  | NamespaceRule of {prefix : string option, uri : string}\n  | ImportRule of {uri : string, query : CssMedia.query_list option}\n  | FontFaceRule of font_face\n  | KeyframesRule of {name : string, blocks : keyframe_block list}\n  | OtherAtRule of {\n      name : string,\n      prelude : CssSyntax.component_value list,\n      block : CssSyntax.component_value list option\n    }",
+     "doc": "A structured rule inside a stylesheet or conditional group rule.\n\n",
+     "page": "sig/CSS_SHEET.md#type-sheet_item"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t = sheet_item list",
+     "doc": "A structured stylesheet as an ordered list of `sheet_item` values.\n\n",
+     "page": "sig/CSS_SHEET.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> t",
+     "doc": "`parse s` parses CSS text `s` into a structured stylesheet.\n\n**Example** `List.length (parse \"rect { fill: red; } @media screen { circle { r: 4px; } }\") = 2`\n\n",
+     "page": "sig/CSS_SHEET.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "fromSyntax",
+     "spec": "val fromSyntax : CssSyntax.stylesheet -> t",
+     "doc": "`fromSyntax sheet` lifts a raw `CssSyntax.stylesheet` into structured\n`sheet_item` values, dropping qualified rules whose selectors fail to\nparse.\n\n**Example** `List.length (fromSyntax (CssSyntax.parseStylesheet \"@namespace svg \\\"http://www.w3.org/2000/svg\\\";\")) = 1`\n\n",
+     "page": "sig/CSS_SHEET.md#val-fromsyntax"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : t -> string",
+     "doc": "`toString sheet` serializes `sheet` to valid CSS text.\n\n**Example** `List.length (parse (toString (parse \"rect { fill: red; }\"))) = 1`\n\n",
+     "page": "sig/CSS_SHEET.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "pretty",
+     "spec": "val pretty : int -> t -> string",
+     "doc": "`pretty width sheet` pretty-prints `sheet` to target column width `width`\nusing `Pretty`.\n\n**Example** `List.length (parse (pretty 80 (parse \"@media screen { a { color: red; } }\"))) = 1`\n\n",
+     "page": "sig/CSS_SHEET.md#val-pretty"
+    }
+   ]
+  },
+  "CSS_SYNTAX": {
+   "doc": "CSS Syntax Level 3 tokenization, error-recovering parsing, and lossless,\nminified, and pretty-printed serialization.\n\nFollows W3C CSS Syntax Module Level 3 input stream preprocessing (section\n3\\.3), full tokenization with `\\XXXXXX` hex escape decoding, component-value\ntree construction, declaration-list error recovery, and `!important`\nparsing. All numeric formatters emit ASCII `-` rather than SML `~`.\n\n",
+   "page": "sig/CSS_SYNTAX.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "span",
+     "spec": "type span = {startByte : int, endByte : int, line : int, col : int}",
+     "doc": "Source location of a token: 0-based byte offsets in the original input and\n1-based line and column numbers.\n\n",
+     "page": "sig/CSS_SYNTAX.md#type-span"
+    },
+    {
+     "kind": "datatype",
+     "name": "token",
+     "spec": "datatype token =\n    Ident of string\n  | Function of string\n  | AtKeyword of string\n  | Hash of {value : string, isId : bool}\n  | String of string\n  | BadString of string\n  | Url of string\n  | BadUrl of string\n  | Delim of char\n  | Number of {value : real, repr : string, isInteger : bool}\n  | Percentage of {value : real, repr : string}\n  | Dimension of {value : real, repr : string, isInteger : bool, unit : string}\n  | Whitespace\n  | Cdo\n  | Cdc\n  | Colon\n  | Semicolon\n  | Comma\n  | LBracket | RBracket\n  | LParen | RParen\n  | LBrace | RBrace",
+     "doc": "Lexical tokens defined by CSS Syntax Module Level 3.\n\n",
+     "page": "sig/CSS_SYNTAX.md#type-token"
+    },
+    {
+     "kind": "type",
+     "name": "spanned_token",
+     "spec": "type spanned_token = {token : token, span : span}",
+     "doc": "A token paired with its source `span`.\n\n",
+     "page": "sig/CSS_SYNTAX.md#type-spanned_token"
+    },
+    {
+     "kind": "datatype",
+     "name": "component_value",
+     "spec": "datatype component_value =\n    Token of token\n  | CurlyBlock of component_value list\n  | ParenBlock of component_value list\n  | BracketBlock of component_value list\n  | FunctionBlock of {name : string, args : component_value list}",
+     "doc": "A preserved token or a balanced block or function call.\n\n",
+     "page": "sig/CSS_SYNTAX.md#type-component_value"
+    },
+    {
+     "kind": "type",
+     "name": "declaration",
+     "spec": "type declaration = {\n  name : string,\n  value : component_value list,\n  important : bool\n}",
+     "doc": "A CSS property declaration (`name: value` with optional `!important`).\n\n",
+     "page": "sig/CSS_SYNTAX.md#type-declaration"
+    },
+    {
+     "kind": "datatype",
+     "name": "rule",
+     "spec": "datatype rule =\n    QualifiedRule of {\n      prelude : component_value list,\n      block : component_value list\n    }\n  | AtRule of {\n      name : string,\n      prelude : component_value list,\n      block : component_value list option\n    }",
+     "doc": "A top-level or nested CSS rule: either a qualified rule or an at-rule.\n\n",
+     "page": "sig/CSS_SYNTAX.md#type-rule"
+    },
+    {
+     "kind": "datatype",
+     "name": "decl_item",
+     "spec": "datatype decl_item =\n    Decl of declaration\n  | NestedAtRule of {\n      name : string,\n      prelude : component_value list,\n      block : component_value list option\n    }",
+     "doc": "An item inside a declaration block: a property declaration or a nested\nat-rule.\n\n",
+     "page": "sig/CSS_SYNTAX.md#type-decl_item"
+    },
+    {
+     "kind": "type",
+     "name": "stylesheet",
+     "spec": "type stylesheet = rule list",
+     "doc": "A raw CSS stylesheet represented as a list of rules.\n\n",
+     "page": "sig/CSS_SYNTAX.md#type-stylesheet"
+    },
+    {
+     "kind": "val",
+     "name": "tokenize",
+     "spec": "val tokenize : string -> spanned_token list",
+     "doc": "`tokenize s` preprocesses `s` per CSS Syntax 3 section 3.3 and produces\nits list of spanned tokens, omitting comments.\n\n**Example** `List.length (tokenize \"a { color: red; }\") = 11`\n\n",
+     "page": "sig/CSS_SYNTAX.md#val-tokenize"
+    },
+    {
+     "kind": "val",
+     "name": "parseComponentValues",
+     "spec": "val parseComponentValues : string -> component_value list",
+     "doc": "`parseComponentValues s` parses `s` into a balanced list of component\nvalues.\n\n**Example** `List.length (parseComponentValues \"rgb(255, 0, 0)\") = 1`\n\n",
+     "page": "sig/CSS_SYNTAX.md#val-parsecomponentvalues"
+    },
+    {
+     "kind": "val",
+     "name": "parseDeclarationList",
+     "spec": "val parseDeclarationList : string -> decl_item list",
+     "doc": "`parseDeclarationList s` parses `s` into declarations and nested at-rules\nwith CSS Syntax 3 error recovery.\n\nMalformed declarations are skipped up to the next `;` or end of input\nwithout discarding subsequent valid declarations.\n\n**Example** `List.length (parseDeclarationList \"fill: red; bad; stroke: blue\") = 2`\n\n",
+     "page": "sig/CSS_SYNTAX.md#val-parsedeclarationlist"
+    },
+    {
+     "kind": "val",
+     "name": "parseDeclarations",
+     "spec": "val parseDeclarations : string -> declaration list",
+     "doc": "`parseDeclarations s` parses `s` as a declaration list and returns only\nits valid property declarations.\n\n**Example** `case parseDeclarations \"fill: red ! important\" of [d] => #name d = \"fill\" andalso #important d | _ => false`\n\n",
+     "page": "sig/CSS_SYNTAX.md#val-parsedeclarations"
+    },
+    {
+     "kind": "val",
+     "name": "parseStylesheet",
+     "spec": "val parseStylesheet : string -> stylesheet",
+     "doc": "`parseStylesheet s` parses `s` as a CSS Syntax 3 stylesheet, ignoring\ntop-level `<!--` and `-->` tokens and skipping incomplete qualified rules.\n\n**Example** `List.length (parseStylesheet \"rect { fill: red; } circle { r: 5px; }\") = 2`\n\n",
+     "page": "sig/CSS_SYNTAX.md#val-parsestylesheet"
+    },
+    {
+     "kind": "val",
+     "name": "formatValues",
+     "spec": "val formatValues : component_value list -> string",
+     "doc": "`formatValues vals` formats a component-value list back to CSS text while\npreserving token boundaries.\n\n**Example** `formatValues (parseComponentValues \"10px 20px\") = \"10px 20px\"`\n\n",
+     "page": "sig/CSS_SYNTAX.md#val-formatvalues"
+    },
+    {
+     "kind": "val",
+     "name": "formatDeclarations",
+     "spec": "val formatDeclarations : declaration list -> string",
+     "doc": "`formatDeclarations decls` formats property declarations separated by\n`\"; \"` with `!important` preserved.\n\n**Example** `formatDeclarations (parseDeclarations \"fill: red !important\") = \"fill: red !important\"`\n\n",
+     "page": "sig/CSS_SYNTAX.md#val-formatdeclarations"
+    },
+    {
+     "kind": "val",
+     "name": "formatStylesheet",
+     "spec": "val formatStylesheet : stylesheet -> string",
+     "doc": "`formatStylesheet sheet` serializes `sheet` as readable CSS text.\n\n**Example** `List.length (parseStylesheet (formatStylesheet (parseStylesheet \"a { fill: red; }\"))) = 1`\n\n",
+     "page": "sig/CSS_SYNTAX.md#val-formatstylesheet"
+    },
+    {
+     "kind": "val",
+     "name": "minifyStylesheet",
+     "spec": "val minifyStylesheet : stylesheet -> string",
+     "doc": "`minifyStylesheet sheet` serializes `sheet` into compact minified CSS\nwithout comments or redundant whitespace.\n\n**Example** `minifyStylesheet (parseStylesheet \"a { fill: red; }\") = \"a{fill:red}\"`\n\n",
+     "page": "sig/CSS_SYNTAX.md#val-minifystylesheet"
+    },
+    {
+     "kind": "val",
+     "name": "prettyStylesheet",
+     "spec": "val prettyStylesheet : int -> stylesheet -> string",
+     "doc": "`prettyStylesheet width sheet` pretty-prints `sheet` to target column\nwidth `width` using `Pretty`.\n\n**Example** `List.length (parseStylesheet (prettyStylesheet 80 (parseStylesheet \"a{fill:red;stroke:blue}\"))) = 1`\n\n",
+     "page": "sig/CSS_SYNTAX.md#val-prettystylesheet"
+    }
+   ]
+  },
+  "CSS_VALUE": {
+   "doc": "CSS Values and Units Level 3 and Level 4 parsing, dimensional math\nevaluation (`calc`, `min`, `max`, `clamp`), formatting, and shorthand\nexpansion.\n\nSupports all CSS absolute, font-relative, viewport-relative, and percentage\nlength units (`1in = 96px = 2.54cm = 25.4mm = 72pt = 6pc = 101.6Q`), angles,\ntimes, frequencies, resolutions, URLs, colors (via `Color`), numeric lists,\nand shorthand expansion for SVG and core CSS properties.\n\n",
+   "page": "sig/CSS_VALUE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "length_unit",
+     "spec": "datatype length_unit =\n    Px | Pt | Pc | Mm | Cm | In | Q\n  | Em | Ex | Ch | Rem | Lh\n  | Vw | Vh | Vmin | Vmax\n  | Percent",
+     "doc": "CSS absolute, font-relative, viewport-relative, and percentage length\nunits.\n\n",
+     "page": "sig/CSS_VALUE.md#type-length_unit"
+    },
+    {
+     "kind": "datatype",
+     "name": "angle_unit",
+     "spec": "datatype angle_unit = Deg | Grad | Rad | Turn",
+     "doc": "CSS angle units (`deg`, `grad`, `rad`, `turn`).\n\n",
+     "page": "sig/CSS_VALUE.md#type-angle_unit"
+    },
+    {
+     "kind": "datatype",
+     "name": "time_unit",
+     "spec": "datatype time_unit = Sec | Ms",
+     "doc": "CSS duration units (`s`, `ms`).\n\n",
+     "page": "sig/CSS_VALUE.md#type-time_unit"
+    },
+    {
+     "kind": "datatype",
+     "name": "freq_unit",
+     "spec": "datatype freq_unit = Hz | KHz",
+     "doc": "CSS frequency units (`Hz`, `kHz`).\n\n",
+     "page": "sig/CSS_VALUE.md#type-freq_unit"
+    },
+    {
+     "kind": "datatype",
+     "name": "res_unit",
+     "spec": "datatype res_unit = Dpi | Dpcm | Dppx",
+     "doc": "CSS resolution units (`dpi`, `dpcm`, `dppx`).\n\n",
+     "page": "sig/CSS_VALUE.md#type-res_unit"
+    },
+    {
+     "kind": "datatype",
+     "name": "css_wide",
+     "spec": "datatype css_wide = Initial | Inherit | Unset | Revert",
+     "doc": "CSS-wide property keywords valid on every property.\n\n",
+     "page": "sig/CSS_VALUE.md#type-css_wide"
+    },
+    {
+     "kind": "datatype",
+     "name": "calc_expr",
+     "spec": "datatype calc_expr =\n    CalcNum of real\n  | CalcLen of real * length_unit\n  | CalcAngle of real * angle_unit\n  | CalcAdd of calc_expr * calc_expr\n  | CalcSub of calc_expr * calc_expr\n  | CalcMul of calc_expr * calc_expr\n  | CalcDiv of calc_expr * calc_expr\n  | CalcMin of calc_expr list\n  | CalcMax of calc_expr list\n  | CalcClamp of calc_expr * calc_expr * calc_expr",
+     "doc": "AST of CSS `calc()`, `min()`, `max()`, and `clamp()` math expressions.\n\n",
+     "page": "sig/CSS_VALUE.md#type-calc_expr"
+    },
+    {
+     "kind": "datatype",
+     "name": "length",
+     "spec": "datatype length =\n    ZeroLen\n  | DimLen of real * length_unit\n  | CalcLength of calc_expr",
+     "doc": "A parsed CSS length, percentage, or math length expression.\n\n",
+     "page": "sig/CSS_VALUE.md#type-length"
+    },
+    {
+     "kind": "type",
+     "name": "resolve_env",
+     "spec": "type resolve_env = {\n  dpi : real,\n  fontSizePx : real,\n  rootFontSizePx : real,\n  viewportWidthPx : real,\n  viewportHeightPx : real,\n  percentBasePx : real\n}",
+     "doc": "Context used by `resolveLengthPx` to convert relative and physical lengths\ninto CSS pixels.\n\n",
+     "page": "sig/CSS_VALUE.md#type-resolve_env"
+    },
+    {
+     "kind": "val",
+     "name": "defaultEnv",
+     "spec": "val defaultEnv : resolve_env",
+     "doc": "Default resolution context: 96 dpi, 16px font and root font sizes,\n800x600px viewport, and 100px percentage base.\n\n**Example** `Real.== (#dpi defaultEnv, 96.0)`\n\n",
+     "page": "sig/CSS_VALUE.md#val-defaultenv"
+    },
+    {
+     "kind": "val",
+     "name": "parseCssWide",
+     "spec": "val parseCssWide : CssSyntax.component_value list -> css_wide option",
+     "doc": "`parseCssWide vals` parses a CSS-wide keyword (`initial`, `inherit`,\n`unset`, or `revert`), case-insensitively.\n\n**Example** `parseCssWide (CssSyntax.parseComponentValues \"INHERIT\") = SOME Inherit`\n\n",
+     "page": "sig/CSS_VALUE.md#val-parsecsswide"
+    },
+    {
+     "kind": "val",
+     "name": "parseLength",
+     "spec": "val parseLength : CssSyntax.component_value list -> length option",
+     "doc": "`parseLength vals` parses a strict CSS length, percentage, `0`, or\n`calc`/`min`/`max`/`clamp` expression.\n\n**Example** `case parseLength (CssSyntax.parseComponentValues \"1in\") of SOME l => Option.map (fn x => Real.== (x, 96.0)) (resolveLengthPx defaultEnv l) = SOME true | NONE => false`\n\n",
+     "page": "sig/CSS_VALUE.md#val-parselength"
+    },
+    {
+     "kind": "val",
+     "name": "parseLengthOrNumber",
+     "spec": "val parseLengthOrNumber : CssSyntax.component_value list -> length option",
+     "doc": "`parseLengthOrNumber vals` parses a CSS length as `parseLength` does, and\nalso accepts a unitless non-zero number as `Px` for SVG user units.\n\n**Example** `case parseLengthOrNumber (CssSyntax.parseComponentValues \"2.5\") of SOME l => Option.map (fn x => Real.== (x, 2.5)) (resolveLengthPx defaultEnv l) = SOME true | NONE => false`\n\n",
+     "page": "sig/CSS_VALUE.md#val-parselengthornumber"
+    },
+    {
+     "kind": "val",
+     "name": "resolveLengthPx",
+     "spec": "val resolveLengthPx : resolve_env -> length -> real option",
+     "doc": "`resolveLengthPx env len` resolves `len` to CSS pixels under `env`, or\nreturns `NONE` on dimensional mismatch, division by zero, or non-finite\nresults.\n\n**Example** `case parseLength (CssSyntax.parseComponentValues \"calc(1in + 4px)\") of SOME l => Option.map (fn x => Real.== (x, 100.0)) (resolveLengthPx defaultEnv l) = SOME true | NONE => false`\n\n",
+     "page": "sig/CSS_VALUE.md#val-resolvelengthpx"
+    },
+    {
+     "kind": "val",
+     "name": "formatLength",
+     "spec": "val formatLength : length -> string",
+     "doc": "`formatLength len` formats `len` as canonical CSS text using ASCII `-`\nfor negative numbers.\n\n**Example** `formatLength (DimLen (~12.5, Px)) = \"-12.5px\"`\n\n",
+     "page": "sig/CSS_VALUE.md#val-formatlength"
+    },
+    {
+     "kind": "val",
+     "name": "parseAngleDeg",
+     "spec": "val parseAngleDeg : CssSyntax.component_value list -> real option",
+     "doc": "`parseAngleDeg vals` parses a CSS angle (`deg`, `grad`, `rad`, `turn`, or\nan angle `calc`/`min`/`max`/`clamp` expression) into degrees.\n\n**Example** `case parseAngleDeg (CssSyntax.parseComponentValues \"0.5turn\") of SOME d => Real.== (d, 180.0) | NONE => false`\n\n",
+     "page": "sig/CSS_VALUE.md#val-parseangledeg"
+    },
+    {
+     "kind": "val",
+     "name": "parseTimeSec",
+     "spec": "val parseTimeSec : CssSyntax.component_value list -> real option",
+     "doc": "`parseTimeSec vals` parses a CSS duration (`s` or `ms`) into seconds.\n\n**Example** `case parseTimeSec (CssSyntax.parseComponentValues \"250ms\") of SOME t => Real.== (t, 0.25) | NONE => false`\n\n",
+     "page": "sig/CSS_VALUE.md#val-parsetimesec"
+    },
+    {
+     "kind": "val",
+     "name": "parseResolutionDpi",
+     "spec": "val parseResolutionDpi : CssSyntax.component_value list -> real option",
+     "doc": "`parseResolutionDpi vals` parses a non-negative CSS resolution (`dpi`,\n`dpcm`, `dppx`, or `x`) into dots per inch.\n\n**Example** `case parseResolutionDpi (CssSyntax.parseComponentValues \"2dppx\") of SOME r => Real.== (r, 192.0) | NONE => false`\n\n",
+     "page": "sig/CSS_VALUE.md#val-parseresolutiondpi"
+    },
+    {
+     "kind": "val",
+     "name": "parseUrl",
+     "spec": "val parseUrl : CssSyntax.component_value list -> string option",
+     "doc": "`parseUrl vals` extracts the target string from an unquoted `url(...)`\ntoken or quoted `url(\"...\")` function.\n\n**Example** `parseUrl (CssSyntax.parseComponentValues \"url(#grad1)\") = SOME \"#grad1\"`\n\n",
+     "page": "sig/CSS_VALUE.md#val-parseurl"
+    },
+    {
+     "kind": "val",
+     "name": "parseColor",
+     "spec": "val parseColor : CssSyntax.component_value list -> Color.t option",
+     "doc": "`parseColor vals` parses a CSS Color Level 3 or Level 4 value by\ndelegating to `Color.parse`.\n\n**Example** `Option.map Color.toHex (parseColor (CssSyntax.parseComponentValues \"rebeccapurple\")) = SOME \"#663399\"`\n\n",
+     "page": "sig/CSS_VALUE.md#val-parsecolor"
+    },
+    {
+     "kind": "val",
+     "name": "parseNumberList",
+     "spec": "val parseNumberList : CssSyntax.component_value list -> real list option",
+     "doc": "`parseNumberList vals` parses a whitespace- or comma-separated list of\nCSS numbers.\n\n**Example** `Option.map List.length (parseNumberList (CssSyntax.parseComponentValues \"1, 2 3.5\")) = SOME 3`\n\n",
+     "page": "sig/CSS_VALUE.md#val-parsenumberlist"
+    },
+    {
+     "kind": "val",
+     "name": "expandShorthand",
+     "spec": "val expandShorthand : CssSyntax.declaration -> CssSyntax.declaration list",
+     "doc": "`expandShorthand decl` expands supported CSS and SVG shorthands into\ntheir constituent longhand declarations, preserving `!important`.\n\nHandles `marker`, `overflow`, `margin`, `padding`, `font`, `border`,\n`border-width`, `border-color`, and `border-style`. Declarations\ncontaining `var(...)` or unrecognized properties are returned unchanged.\n\n**Example** `List.length (expandShorthand (hd (CssSyntax.parseDeclarations \"marker: url(#dot)\"))) = 3`\n\n",
+     "page": "sig/CSS_VALUE.md#val-expandshorthand"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "CssCascade": "CSS_CASCADE",
+  "CssMedia": "CSS_MEDIA",
+  "CssSelect": "CSS_SELECT",
+  "CssSheet": "CSS_SHEET",
+  "CssSyntax": "CSS_SYNTAX",
+  "CssValue": "CSS_VALUE"
+ }
+}

@@ -1,0 +1,5 @@
+name	kind	signature	realisations	status	origin	source
+GEOM2D	signature			required	declared	lib/geom2d/geom2d_sig.sml
+GEOM2D_RASTER	signature			required	declared	lib/geom2d/geom2d_raster_sig.sml
+Geom2d	structure	GEOM2D		required	claimed	lib/geom2d/geom2d.sml
+Geom2dRaster	structure	GEOM2D_RASTER		required	claimed	lib/geom2d/geom2d_raster.sml

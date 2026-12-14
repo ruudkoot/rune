@@ -1,0 +1,14 @@
+(* Regular expressions for Unicode, XML Schema 1.1 Appendix G and XPath 3.1
+   section 7.6 (docs/plans/lib/xml-part2.md, M2): packed Unicode CaseFolding
+   and Blocks tables, linear-time Thompson/Pike NFA execution and bounded
+   memoized backtracking for backreferences. *)
+requires collections unicode end
+exports (structure Regex, signature REGEX)
+annotate "demand" in
+  regex_unicode_data.sml
+  regex_class.sml
+  regex_ast.sml
+  regex_vm.sml
+  regex_sig.sml
+  regex.sml
+end

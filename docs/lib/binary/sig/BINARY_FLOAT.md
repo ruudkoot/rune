@@ -1,0 +1,152 @@
+# signature BINARY_FLOAT
+
+[Binary](../README.md) &rsaquo; Data structures and binary &rsaquo; **BINARY_FLOAT**
+
+|  |  |
+| --- | --- |
+| Status | required |
+| Implementations | 1 |
+| Documentation | 12 of 12 entries documented |
+| Tests | not listed |
+| Source | [lib/binary/binary\_float\_sig.sml](../../../../lib/binary/binary_float_sig.sml) |
+
+## Synopsis
+
+```sml
+signature BINARY_FLOAT
+structure BinaryFloat :> BINARY_FLOAT
+```
+
+| Implementation |  | Source |
+| --- | --- | --- |
+| [`BinaryFloat`](../str/BinaryFloat.md) | BinaryFloat: pure-SML IEEE-754 binary32 and binary64 byte packing with exact round-to-nearest-even, subnormals, signed zero, infinity, and NaN across all six native SML hosts and Rune. | [lib/binary/binary\_float.sml](../../../../lib/binary/binary_float.sml) |
+
+Portable IEEE-754 binary32 and binary64 big- and little-endian byte packing.
+
+Uses pure-SML round-to-nearest-even binary32/binary64 bit conversion so all
+six native SML hosts (including hosts lacking `PackReal32*`) agree bit-for-bit,
+with fast aligned paths where supported.
+
+## Interface
+
+<pre>
+signature BINARY_FLOAT =
+sig
+  val <a href="#val-getf32be">getF32BE</a> : Word8Vector.vector * int -&gt; real
+  val <a href="#val-getf32le">getF32LE</a> : Word8Vector.vector * int -&gt; real
+  val <a href="#val-getf64be">getF64BE</a> : Word8Vector.vector * int -&gt; real
+  val <a href="#val-getf64le">getF64LE</a> : Word8Vector.vector * int -&gt; real
+  val <a href="#val-getf32">getF32</a> : Binary.order -&gt; Word8Vector.vector * int -&gt; real
+  val <a href="#val-getf64">getF64</a> : Binary.order -&gt; Word8Vector.vector * int -&gt; real
+  val <a href="#val-setf32be">setF32BE</a> : Word8Array.array * int * real -&gt; unit
+  val <a href="#val-setf32le">setF32LE</a> : Word8Array.array * int * real -&gt; unit
+  val <a href="#val-setf64be">setF64BE</a> : Word8Array.array * int * real -&gt; unit
+  val <a href="#val-setf64le">setF64LE</a> : Word8Array.array * int * real -&gt; unit
+  val <a href="#val-encodef32">encodeF32</a> : Binary.order * real -&gt; Word8Vector.vector
+  val <a href="#val-encodef64">encodeF64</a> : Binary.order * real -&gt; Word8Vector.vector
+end
+</pre>
+
+### <a name="val-getf32be"></a>`getF32BE`
+
+```sml
+val getF32BE : Word8Vector.vector * int -> real
+```
+
+`getF32BE (v, i)` decodes 4-byte IEEE-754 big-endian float at offset `i` into [`real`](../../basis/sig/REAL.md#val-fromint).
+
+### <a name="val-getf32le"></a>`getF32LE`
+
+```sml
+val getF32LE : Word8Vector.vector * int -> real
+```
+
+`getF32LE (v, i)` decodes 4-byte IEEE-754 little-endian float at offset `i` into [`real`](../../basis/sig/REAL.md#val-fromint).
+
+### <a name="val-getf64be"></a>`getF64BE`
+
+```sml
+val getF64BE : Word8Vector.vector * int -> real
+```
+
+`getF64BE (v, i)` decodes 8-byte IEEE-754 big-endian double at offset `i` into [`real`](../../basis/sig/REAL.md#val-fromint).
+
+### <a name="val-getf64le"></a>`getF64LE`
+
+```sml
+val getF64LE : Word8Vector.vector * int -> real
+```
+
+`getF64LE (v, i)` decodes 8-byte IEEE-754 little-endian double at offset `i` into [`real`](../../basis/sig/REAL.md#val-fromint).
+
+### <a name="val-getf32"></a>`getF32`
+
+```sml
+val getF32 : Binary.order -> Word8Vector.vector * int -> real
+```
+
+`getF32 ord (v, i)` decodes 4-byte IEEE-754 float in byte order `ord`.
+
+### <a name="val-getf64"></a>`getF64`
+
+```sml
+val getF64 : Binary.order -> Word8Vector.vector * int -> real
+```
+
+`getF64 ord (v, i)` decodes 8-byte IEEE-754 double in byte order `ord`.
+
+### <a name="val-setf32be"></a>`setF32BE`
+
+```sml
+val setF32BE : Word8Array.array * int * real -> unit
+```
+
+`setF32BE (a, i, x)` encodes `x` as 4-byte IEEE-754 big-endian float at `a[i..i+3]`.
+
+### <a name="val-setf32le"></a>`setF32LE`
+
+```sml
+val setF32LE : Word8Array.array * int * real -> unit
+```
+
+`setF32LE (a, i, x)` encodes `x` as 4-byte IEEE-754 little-endian float at `a[i..i+3]`.
+
+### <a name="val-setf64be"></a>`setF64BE`
+
+```sml
+val setF64BE : Word8Array.array * int * real -> unit
+```
+
+`setF64BE (a, i, x)` encodes `x` as 8-byte IEEE-754 big-endian double at `a[i..i+7]`.
+
+### <a name="val-setf64le"></a>`setF64LE`
+
+```sml
+val setF64LE : Word8Array.array * int * real -> unit
+```
+
+`setF64LE (a, i, x)` encodes `x` as 8-byte IEEE-754 little-endian double at `a[i..i+7]`.
+
+### <a name="val-encodef32"></a>`encodeF32`
+
+```sml
+val encodeF32 : Binary.order * real -> Word8Vector.vector
+```
+
+`encodeF32 (ord, x)` encodes `x` as a 4-byte IEEE-754 [`Word8Vector.vector`](../../basis/sig/MONO_VECTOR.md#type-vector).
+
+**Example** `Real.== (BinaryFloat.getF32BE (BinaryFloat.encodeF32 (Binary.BigEndian, 1.5), 0), 1.5)`
+
+### <a name="val-encodef64"></a>`encodeF64`
+
+```sml
+val encodeF64 : Binary.order * real -> Word8Vector.vector
+```
+
+`encodeF64 (ord, x)` encodes `x` as an 8-byte IEEE-754 [`Word8Vector.vector`](../../basis/sig/MONO_VECTOR.md#type-vector).
+
+**Example** `Real.== (BinaryFloat.getF64LE (BinaryFloat.encodeF64 (Binary.LittleEndian, ~2.25), 0), ~2.25)`
+
+---
+
+<sub>Generated by runedoc from lib/binary/binary\_float\_sig.sml; do not edit.</sub>

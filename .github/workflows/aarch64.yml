@@ -1,8 +1,10 @@
 # The host build of the register VM on aarch64-linux (docs/building.md,
 # Another machine's VM). ubuntu-24.04-arm is a native arm64 machine, so
 # `make bin/runevm` links JIT_SRCS_A64, the same encoder as the qemu cross
-# target bin/runevm-aarch64. MLton is only what bin/rune-build needs to
-# configure GMP before the VM is linked.
+# target bin/runevm-aarch64. bin/rune-build, which configures GMP before
+# the VM is linked, is built by the Rune release, which make fetches itself
+# (scripts/boot-host.sh; the release ships a VM for aarch64); the MLton
+# installed below builds it should the release not be had.
 name: aarch64
 
 on:

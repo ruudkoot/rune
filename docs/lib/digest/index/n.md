@@ -1,6 +1,6 @@
 # Index: N
 
-[Overview](../README.md) &middot; [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [h](h.md) [m](m.md) **n** [s](s.md) [t](t.md) [u](u.md)
+[Overview](../README.md) &middot; [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [h](h.md) [i](i.md) [m](m.md) **n** [s](s.md) [u](u.md)
 
 - `name` (val): [DIGEST](../sig/DIGEST.md#val-name)
 

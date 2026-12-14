@@ -1,0 +1,614 @@
+(* Lossless dual physical/logical byte-span-preserving Concrete Syntax Tree
+   (CST) engine for lib/ini (docs/plans/lib/ini.md, M6/M7).
+
+   Every physical block, section header, entry (including multi-line
+   continuations), comment (including disabled `# key = val` / `; key = val`
+   entries), and blank line holds an exact Clean byte slice into `source`,
+   turning Dirty only when edited. Zero-edit round-trips satisfy:
+     toString (parseWith cfg s) = s
+     toBytes (parseBytes cfg b) = b *)
+structure IniCst =
+struct
+  type raw_slice = {lo : int, hi : int}
+
+  datatype span_text =
+      Clean of raw_slice
+    | Dirty of string
+
+  type header_node = {
+    raw : span_text,
+    indent : string,
+    header : Ini.section_key,
+    beforeCommentWs : string,
+    inlineComment : (char * string) option,
+    eol : string
+  }
+
+  type entry_node = {
+    raw : span_text,
+    indent : string,
+    key : string,
+    arrayKey : IniStream.array_key option,
+    afterKeyWs : string,
+    delimiter : char option,
+    afterDelimWs : string,
+    value : string option,
+    rawValue : string option,
+    quoteChar : char option,
+    beforeCommentWs : string,
+    inlineComment : (char * string) option,
+    eol : string
+  }
+
+  type comment_node = {
+    raw : span_text,
+    indent : string,
+    prefix : char,
+    text : string,
+    (* Recognized disabled entry `# key = val` / `; key = val` *)
+    disabledEntry : {
+      afterPrefixWs : string,
+      key : string,
+      afterKeyWs : string,
+      delimiter : char,
+      afterDelimWs : string,
+      rawRest : string
+    } option,
+    eol : string
+  }
+
+  datatype item =
+      ItemEntry of entry_node
+    | ItemComment of comment_node
+    | ItemBlank of {raw : span_text}
+
+  type block = {
+    header : Ini.section_key,
+    headerNode : header_node option,
+    items : item list
+  }
+
+  type doc = {
+    source : string,
+    cfg : IniConfig.config,
+    encoding : Encoding.scheme,
+    hasBom : bool,
+    lineEnding : string,
+    blocks : block list,
+    rewrittenItems : int,
+    insertedItems : int,
+    deletedItems : int
+  }
+
+  fun spanLen (source : string, st : span_text) : int =
+    case st of
+      Clean {lo, hi} => hi - lo
+    | Dirty s => String.size s
+
+  fun renderSpan (source : string, st : span_text) : string =
+    case st of
+      Clean {lo, hi} => String.substring (source, lo, hi - lo)
+    | Dirty s => s
+
+  fun preservedOfSpan (st : span_text) : int =
+    case st of
+      Clean {lo, hi} => hi - lo
+    | Dirty _ => 0
+
+  (* Split `source` into exact physical lines with exact [lo, hi) and eol spans. *)
+  type phys_line = {
+    text : string,
+    eol : string,
+    lo : int,
+    hi : int, (* includes eol *)
+    lineNo : int
+  }
+
+  fun splitPhysLines (source : string) : phys_line list * string =
+    let
+      val n = String.size source
+      fun scan (i, lineNo, crlfCount, lfCount, acc) =
+        if i >= n then
+          let
+            val domEol = if crlfCount > lfCount then "\r\n" else "\n"
+          in
+            (List.rev acc, domEol)
+          end
+        else
+          let
+            fun findEol j =
+              if j >= n then (n, "")
+              else
+                let val c = String.sub (source, j)
+                in
+                  if c = #"\r" then
+                    if j + 1 < n andalso String.sub (source, j + 1) = #"\n" then (j, "\r\n")
+                    else (j, "\r")
+                  else if c = #"\n" then (j, "\n")
+                  else findEol (j + 1)
+                end
+            val (eolStart, eol) = findEol i
+            val eolLen = String.size eol
+            val hi = eolStart + eolLen
+            val pl : phys_line = {
+              text = String.substring (source, i, eolStart - i),
+              eol = eol,
+              lo = i,
+              hi = hi,
+              lineNo = lineNo
+            }
+            val (c1, l1) =
+              if eol = "\r\n" then (crlfCount + 1, lfCount)
+              else if eol = "\n" then (crlfCount, lfCount + 1)
+              else (crlfCount, lfCount)
+          in
+            scan (hi, lineNo + 1, c1, l1, pl :: acc)
+          end
+    in
+      scan (0, 1, 0, 0, [])
+    end
+
+  (* Detect if a comment line looks like a commented-out `key = val` / `key : val`. *)
+  fun detectDisabledEntry (cfg : IniConfig.config, commentBody : string) =
+    let
+      val n = String.size commentBody
+      val kLo = IniLexer.skipHspace (commentBody, 0)
+      val afterPrefixWs = String.substring (commentBody, 0, kLo)
+      val delims = IniConfig.delimitersOf cfg
+      fun findDelim i =
+        if i >= n then NONE
+        else
+          let val c = String.sub (commentBody, i)
+          in
+            if IniLexer.charIn (c, delims) then SOME (i, c)
+            else if c = #"[" orelse c = #"]" then NONE
+            else findDelim (i + 1)
+          end
+    in
+      if kLo >= n then NONE
+      else
+        case findDelim kLo of
+          NONE => NONE
+        | SOME (dIdx, dChar) =>
+            let
+              val kHi = IniLexer.trimRightHspaceIdx (commentBody, kLo, dIdx)
+              val kStr = String.substring (commentBody, kLo, kHi - kLo)
+              val afterKeyWs = String.substring (commentBody, kHi, dIdx - kHi)
+              val vLo = IniLexer.skipHspace (commentBody, dIdx + 1)
+              val afterDelimWs = String.substring (commentBody, dIdx + 1, vLo - dIdx - 1)
+              val rawRest = String.substring (commentBody, vLo, n - vLo)
+              (* Reject prose sentences like `# Note: foo = bar` where key has spaces *)
+              val validKey =
+                String.size kStr > 0
+                andalso not (CharVector.exists (fn c => IniLexer.isHspace c orelse c = #"#" orelse c = #";") kStr)
+            in
+              if validKey then
+                SOME {
+                  afterPrefixWs = afterPrefixWs,
+                  key = kStr,
+                  afterKeyWs = afterKeyWs,
+                  delimiter = dChar,
+                  afterDelimWs = afterDelimWs,
+                  rawRest = rawRest
+                }
+              else NONE
+            end
+    end
+
+  fun detectQuoteChar (rawValOpt : string option) : char option =
+    case rawValOpt of
+      NONE => NONE
+    | SOME rv =>
+        let val m = String.size rv
+        in
+          if m >= 2 andalso String.sub (rv, 0) = #"\"" andalso String.sub (rv, m - 1) = #"\"" then SOME #"\""
+          else if m >= 2 andalso String.sub (rv, 0) = #"'" andalso String.sub (rv, m - 1) = #"'" then SOME #"'"
+          else NONE
+        end
+
+  fun fromLexArrayKey (ak : IniLexer.array_key option) : IniStream.array_key option =
+    case ak of
+      NONE => NONE
+    | SOME IniLexer.ArrayPush => SOME IniStream.ArrayPush
+    | SOME (IniLexer.ArrayAssoc s) => SOME (IniStream.ArrayAssoc s)
+
+  fun toLexArrayKey (ak : IniStream.array_key option) : IniLexer.array_key option =
+    case ak of
+      NONE => NONE
+    | SOME IniStream.ArrayPush => SOME IniLexer.ArrayPush
+    | SOME (IniStream.ArrayAssoc s) => SOME (IniLexer.ArrayAssoc s)
+
+  (* Parse a lossless CST from decoded UTF-8 `source` plus encoding/BOM metadata.
+     Also validates against `Ini.parseWith cfg` so all dialect policies & limits apply identically. *)
+  fun parseFromText (cfg : IniConfig.config, source : string, encoding : Encoding.scheme, hasBom : bool) : doc =
+    let
+      (* Full semantic & limit validation first via Ini.parseWith *)
+      val _ = Ini.parseWith cfg source
+      val (physLines, detectedEol) = splitPhysLines source
+      val domEol =
+        if List.null physLines then
+          if IniConfig.dialectOf cfg = IniConfig.Windows then "\r\n" else "\n"
+        else detectedEol
+      val srcName = IniConfig.sourceNameOf cfg
+      val mlMode = IniConfig.multilineModeOf cfg
+
+      (* Helper to build a single-line or multi-line entry_node from physical line(s) *)
+      fun makeEntryNode (pl : phys_line, e, endHi : int, finalEol : string,
+                         fullValue : string option, fullRawVal : string option,
+                         icOpt : IniLexer.inline_comment option) : entry_node =
+        let
+          val txt = #text pl
+          val indent = String.substring (txt, 0, #keyStart e)
+          val (afterKeyWs, afterDelimWs, beforeCommentWs) =
+            case #delimOffset e of
+              NONE =>
+                let
+                  val bc =
+                    case icOpt of
+                      SOME ic =>
+                        let val cIdx = #startCol ic - 1
+                        in if cIdx >= #keyEnd e then String.substring (txt, #keyEnd e, cIdx - #keyEnd e) else " " end
+                    | NONE => ""
+                in
+                  ("", "", bc)
+                end
+            | SOME dIdx =>
+                let
+                  val ak = String.substring (txt, #keyEnd e, dIdx - #keyEnd e)
+                  val vStart = Option.getOpt (#valStart e, dIdx + 1)
+                  val vEnd = Option.getOpt (#valEnd e, vStart)
+                  val ad = String.substring (txt, dIdx + 1, vStart - dIdx - 1)
+                  val bc =
+                    case icOpt of
+                      SOME ic =>
+                        let val cIdx = #startCol ic - 1
+                        in
+                          if endHi = #hi pl andalso cIdx >= vEnd then
+                            String.substring (txt, vEnd, cIdx - vEnd)
+                          else " "
+                        end
+                    | NONE => ""
+                in
+                  (ak, ad, bc)
+                end
+          val icPair = Option.map (fn ic => (#prefix ic, #text ic)) icOpt
+        in
+          {
+            raw = Clean {lo = #lo pl, hi = endHi},
+            indent = indent,
+            key = #key e,
+            arrayKey = fromLexArrayKey (#arrayKey e),
+            afterKeyWs = afterKeyWs,
+            delimiter = #delimiter e,
+            afterDelimWs = afterDelimWs,
+            value = fullValue,
+            rawValue = fullRawVal,
+            quoteChar = detectQuoteChar fullRawVal,
+            beforeCommentWs = beforeCommentWs,
+            inlineComment = icPair,
+            eol = finalEol
+          }
+        end
+
+      (* Consume physical lines into physical blocks while preserving exact spans *)
+      fun consume (lines : phys_line list, curBlock : block, blocksRev : block list) : block list =
+        case lines of
+          [] =>
+            let
+              val finalBlocks =
+                if #header curBlock = Ini.Root andalso List.null (#items curBlock) andalso not (List.null blocksRev) then
+                  blocksRev
+                else curBlock :: blocksRev
+            in
+              List.rev (List.map (fn b => {header = #header b, headerNode = #headerNode b, items = List.rev (#items b)}) finalBlocks)
+            end
+        | pl :: rest =>
+            let
+              val lk = IniLexer.lexLine (cfg, srcName, #lo pl, #lineNo pl, #text pl)
+              fun pushItem it =
+                {header = #header curBlock, headerNode = #headerNode curBlock, items = it :: #items curBlock}
+            in
+              case lk of
+                IniLexer.LineBlank =>
+                  consume (rest, pushItem (ItemBlank {raw = Clean {lo = #lo pl, hi = #hi pl}}), blocksRev)
+              | IniLexer.LineComment {prefix, text, col} =>
+                  let
+                    val indent = String.substring (#text pl, 0, col - 1)
+                    val cn : comment_node = {
+                      raw = Clean {lo = #lo pl, hi = #hi pl},
+                      indent = indent,
+                      prefix = prefix,
+                      text = text,
+                      disabledEntry = detectDisabledEntry (cfg, text),
+                      eol = #eol pl
+                    }
+                  in
+                    consume (rest, pushItem (ItemComment cn), blocksRev)
+                  end
+              | IniLexer.LineSection {name, subsection, rawHeader, inlineComment} =>
+                  let
+                    val first = IniLexer.skipHspace (#text pl, 0)
+                    val indent = String.substring (#text pl, 0, first)
+                    val hdrEnd = first + String.size rawHeader
+                    val bc =
+                      case inlineComment of
+                        SOME ic =>
+                          let val cIdx = #startCol ic - 1
+                          in if cIdx >= hdrEnd then String.substring (#text pl, hdrEnd, cIdx - hdrEnd) else " " end
+                      | NONE => ""
+                    val sk = Ini.Section {name = name, subsection = subsection}
+                    val hn : header_node = {
+                      raw = Clean {lo = #lo pl, hi = #hi pl},
+                      indent = indent,
+                      header = sk,
+                      beforeCommentWs = bc,
+                      inlineComment = Option.map (fn ic => (#prefix ic, #text ic)) inlineComment,
+                      eol = #eol pl
+                    }
+                    val nextBlocksRev =
+                      if #header curBlock = Ini.Root andalso List.null (#items curBlock) then blocksRev
+                      else curBlock :: blocksRev
+                    val newBlock : block = {header = sk, headerNode = SOME hn, items = []}
+                  in
+                    consume (rest, newBlock, nextBlocksRev)
+                  end
+              | IniLexer.LineEntry e =>
+                  (* Handle multi-line continuations so the whole logical entry is one ItemEntry *)
+                  if #needsBackslashCont e then
+                    case mlMode of
+                      IniConfig.BackslashContinuation {joinWith, skipComments} =>
+                        let
+                          val rawAfter = Option.getOpt (#rawAfterDelim e, "")
+                          val stripped0 = IniLexer.stripTrailingBackslash rawAfter
+                          val part0 = if skipComments then IniLexer.trimHspace stripped0 else stripped0
+                          fun gather (rem, partsRev, lastHi, lastEol) =
+                            case rem of
+                              [] => (rem, partsRev, lastHi, lastEol)
+                            | nx :: rem2 =>
+                                let
+                                  val f = IniLexer.skipHspace (#text nx, 0)
+                                  val isCom =
+                                    skipComments andalso f < String.size (#text nx)
+                                    andalso IniLexer.charIn (String.sub (#text nx, f), IniConfig.commentPrefixesOf cfg)
+                                in
+                                  if isCom then
+                                    gather (rem2, partsRev, #hi nx, #eol nx)
+                                  else
+                                    let
+                                      val cont = IniLexer.needsCont (cfg, #text nx)
+                                      val rawP = if cont then IniLexer.stripTrailingBackslash (#text nx) else #text nx
+                                      val part = if skipComments then IniLexer.trimHspace rawP else rawP
+                                    in
+                                      if cont then gather (rem2, part :: partsRev, #hi nx, #eol nx)
+                                      else (rem2, part :: partsRev, #hi nx, #eol nx)
+                                    end
+                                end
+                          val (remAfter, partsRev, endHi, endEol) = gather (rest, [part0], #hi pl, #eol pl)
+                          val joined = String.concatWith joinWith (List.rev partsRev)
+                          val (decVal, icOpt, _) =
+                            IniLexer.decodeValue (cfg, srcName, #lo pl, #lineNo pl, Option.getOpt (#valStart e, 0) + 1, joined)
+                          val en = makeEntryNode (pl, e, endHi, endEol, SOME decVal, SOME (IniLexer.trimHspace joined), icOpt)
+                        in
+                          consume (remAfter, pushItem (ItemEntry en), blocksRev)
+                        end
+                    | _ =>
+                        let val en = makeEntryNode (pl, e, #hi pl, #eol pl, #value e, #rawValue e, #inlineComment e)
+                        in consume (rest, pushItem (ItemEntry en), blocksRev) end
+                  else if #unclosedQuote e then
+                    let
+                      val raw0 = Option.getOpt (#rawAfterDelim e, "")
+                      fun gatherQ (rem, accRaw, lastHi, lastEol) =
+                        case rem of
+                          [] => (rem, accRaw, lastHi, lastEol)
+                        | nx :: rem2 =>
+                            let
+                              val combined = accRaw ^ "\n" ^ #text nx
+                              val (_, _, stillOpen) =
+                                IniLexer.decodeValue (cfg, srcName, #lo pl, #lineNo pl, Option.getOpt (#valStart e, 0) + 1, combined)
+                            in
+                              if stillOpen then gatherQ (rem2, combined, #hi nx, #eol nx)
+                              else (rem2, combined, #hi nx, #eol nx)
+                            end
+                      val (remAfter, fullRaw, endHi, endEol) = gatherQ (rest, raw0, #hi pl, #eol pl)
+                      val (decVal, icOpt, _) =
+                        IniLexer.decodeValue (cfg, srcName, #lo pl, #lineNo pl, Option.getOpt (#valStart e, 0) + 1, fullRaw)
+                      val en = makeEntryNode (pl, e, endHi, endEol, SOME decVal, SOME (IniLexer.trimHspace fullRaw), icOpt)
+                    in
+                      consume (remAfter, pushItem (ItemEntry en), blocksRev)
+                    end
+                  else
+                    case mlMode of
+                      IniConfig.IndentContinuation {allowEmptyLines} =>
+                        let
+                          fun gatherInd (rem, contRev, pendBlanksRev, lastHi, lastEol) =
+                            case rem of
+                              [] => (List.revAppend (pendBlanksRev, rem), contRev, lastHi, lastEol)
+                            | nx :: rem2 =>
+                                let
+                                  val txt = #text nx
+                                  val len = String.size txt
+                                  val f = IniLexer.skipHspace (txt, 0)
+                                in
+                                  if f >= len then
+                                    if allowEmptyLines then
+                                      gatherInd (rem2, contRev, nx :: pendBlanksRev, lastHi, lastEol)
+                                    else
+                                      (rem, contRev, lastHi, lastEol)
+                                  else
+                                    let val c0 = String.sub (txt, f)
+                                    in
+                                      if IniLexer.charIn (c0, IniConfig.commentPrefixesOf cfg) then
+                                        (* Keep comments inside indented continuation span? Only if followed by another indented line! *)
+                                        gatherInd (rem2, contRev, nx :: pendBlanksRev, lastHi, lastEol)
+                                      else if f > 0 andalso #value e <> NONE then
+                                        let
+                                          val (vPart, _) = IniLexer.splitInlineComment (cfg, String.substring (txt, f, len - f), f + 1)
+                                          val trimmed = IniLexer.trimHspace vPart
+                                          val blankStrs =
+                                            List.mapPartial (fn bpl =>
+                                              let val bf = IniLexer.skipHspace (#text bpl, 0)
+                                              in if bf >= String.size (#text bpl) then SOME "" else NONE end) (List.rev pendBlanksRev)
+                                        in
+                                          gatherInd (rem2, trimmed :: List.revAppend (blankStrs, contRev), [], #hi nx, #eol nx)
+                                        end
+                                      else
+                                        (List.revAppend (pendBlanksRev, rem), contRev, lastHi, lastEol)
+                                    end
+                                end
+                          val (remAfter, contRev, endHi, endEol) = gatherInd (rest, [], [], #hi pl, #eol pl)
+                          val fullVal =
+                            case (#value e, List.rev contRev) of
+                              (NONE, []) => NONE
+                            | (NONE, xs) => SOME (String.concatWith "\n" xs)
+                            | (SOME v, []) => SOME v
+                            | (SOME v, xs) => SOME (String.concatWith "\n" (v :: xs))
+                          val en = makeEntryNode (pl, e, endHi, endEol, fullVal, fullVal, #inlineComment e)
+                        in
+                          consume (remAfter, pushItem (ItemEntry en), blocksRev)
+                        end
+                    | _ =>
+                        let val en = makeEntryNode (pl, e, #hi pl, #eol pl, #value e, #rawValue e, #inlineComment e)
+                        in consume (rest, pushItem (ItemEntry en), blocksRev) end
+            end
+
+      val rootInit : block = {header = Ini.Root, headerNode = NONE, items = []}
+      val blocks = consume (physLines, rootInit, [])
+    in
+      {
+        source = source,
+        cfg = cfg,
+        encoding = encoding,
+        hasBom = hasBom,
+        lineEnding = domEol,
+        blocks = blocks,
+        rewrittenItems = 0,
+        insertedItems = 0,
+        deletedItems = 0
+      }
+    end
+
+  fun renderDoc (d : doc) : string =
+    let
+      val src = #source d
+      val buf = CharBuf.new 64
+      fun emitBlock (b : block) =
+        let
+          val () =
+            case #headerNode b of
+              NONE => ()
+            | SOME hn => CharBuf.pushString (buf, renderSpan (src, #raw hn))
+          fun emitItem it =
+            case it of
+              ItemEntry en => CharBuf.pushString (buf, renderSpan (src, #raw en))
+            | ItemComment cn => CharBuf.pushString (buf, renderSpan (src, #raw cn))
+            | ItemBlank {raw} => CharBuf.pushString (buf, renderSpan (src, raw))
+        in
+          List.app emitItem (#items b)
+        end
+      val () = List.app emitBlock (#blocks d)
+    in
+      CharBuf.contents buf
+    end
+
+  fun computeDiffStats (d : doc) =
+    let
+      val src = #source d
+      val total = ref 0
+      val preserved = ref 0
+      fun addSt st =
+        (total := !total + spanLen (src, st);
+         preserved := !preserved + preservedOfSpan st)
+      fun scanBlock (b : block) =
+        let
+          val () = case #headerNode b of NONE => () | SOME hn => addSt (#raw hn)
+          fun scanItem it =
+            case it of
+              ItemEntry en => addSt (#raw en)
+            | ItemComment cn => addSt (#raw cn)
+            | ItemBlank {raw} => addSt raw
+        in
+          List.app scanItem (#items b)
+        end
+      val () = List.app scanBlock (#blocks d)
+    in
+      {
+        totalBytes = !total,
+        preservedBytes = !preserved,
+        rewrittenItems = #rewrittenItems d,
+        insertedItems = #insertedItems d,
+        deletedItems = #deletedItems d
+      }
+    end
+
+  (* Format an entry_node back into Dirty text preserving indent, key, alignment,
+     delimiter, quote style, inline comment, and eol. *)
+  fun formatEntryValue (cfg : IniConfig.config, quoteChar : char option, eol : string, v : string) : string =
+    let
+      val opts = IniConfig.emitFor (IniConfig.dialectOf cfg)
+      val opts1 = {
+        dialect = #dialect opts, delimiter = #delimiter opts,
+        spaceAroundDelimiter = #spaceAroundDelimiter opts, indent = #indent opts,
+        commentPrefix = #commentPrefix opts, blankLineBetweenSections = #blankLineBetweenSections opts,
+        sortSections = false, sortKeys = false, quoteValues = Option.isSome quoteChar,
+        lineEnding = eol, encoding = #encoding opts, emitBom = false
+      }
+    in
+      case quoteChar of
+        SOME #"'" =>
+          if IniConfig.quoteModeOf cfg = IniConfig.StripOuterQuotes
+             orelse IniConfig.quoteModeOf cfg = IniConfig.StandardQuoted then
+            if CharVector.exists (fn c => c = #"'" orelse c = #"\n" orelse c = #"\r") v then
+              IniEmitter.formatValue (opts1, v)
+            else "'" ^ v ^ "'"
+          else IniEmitter.formatValue (opts1, v)
+      | _ => IniEmitter.formatValue (opts1, v)
+    end
+
+  fun renderEntryDirty (cfg : IniConfig.config, en : entry_node, rawOverride : string option) : string =
+    let
+      val kStr = IniEmitter.formatKeyWithArray (#key en, toLexArrayKey (#arrayKey en))
+      val valPart =
+        case (#delimiter en, rawOverride, #value en) of
+          (NONE, NONE, NONE) => ""
+        | (NONE, SOME rv, _) => " = " ^ rv
+        | (NONE, NONE, SOME v) =>
+            if IniConfig.valuelessPolicyOf cfg = IniConfig.ValuelessAsTrue andalso v = "true" andalso #rawValue en = NONE then ""
+            else " = " ^ formatEntryValue (cfg, #quoteChar en, #eol en, v)
+        | (SOME dCh, SOME rv, _) =>
+            #afterKeyWs en ^ String.str dCh ^ #afterDelimWs en ^ rv
+        | (SOME dCh, NONE, SOME v) =>
+            let
+              val fv = formatEntryValue (cfg, #quoteChar en, #eol en, v)
+              val ad = if String.size fv = 0 andalso #afterDelimWs en = " " then "" else #afterDelimWs en
+            in
+              #afterKeyWs en ^ String.str dCh ^ ad ^ fv
+            end
+        | (SOME dCh, NONE, NONE) =>
+            #afterKeyWs en ^ String.str dCh
+      val icPart =
+        case #inlineComment en of
+          NONE => ""
+        | SOME (p, txt) =>
+            let val ws = if String.size (#beforeCommentWs en) > 0 then #beforeCommentWs en else " "
+            in ws ^ String.str p ^ txt end
+    in
+      #indent en ^ kStr ^ valPart ^ icPart ^ #eol en
+    end
+
+  fun renderHeaderDirty (cfg : IniConfig.config, hn : header_node) : string =
+    let
+      val opts = IniConfig.emitFor (IniConfig.dialectOf cfg)
+      val hdrStr =
+        case #header hn of
+          Ini.Root => ""
+        | Ini.Section {name, subsection} => IniEmitter.formatSectionHeader (opts, name, subsection)
+      val icPart =
+        case #inlineComment hn of
+          NONE => ""
+        | SOME (p, txt) =>
+            let val ws = if String.size (#beforeCommentWs hn) > 0 then #beforeCommentWs hn else " "
+            in ws ^ String.str p ^ txt end
+    in
+      #indent hn ^ hdrStr ^ icPart ^ #eol hn
+    end
+end

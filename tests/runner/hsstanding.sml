@@ -980,8 +980,7 @@ struct
         if List.exists (fn (s, _) => s = set) shardsOf then SOME (protect (fn () => runSet (set, number k, number n))) else NONE
     | _ => NONE
 
-  val covers = ["covers:lib/language/haskell/*", "covers:src/rhc/*", "covers:share/rhc/*", "covers:rhc.build",
-                "covers:tests/runner/hsstanding.sml"]
+  val components = ["component:rhc"]
   fun tree () =
     let
       val job = HsOracles.job
@@ -1002,16 +1001,16 @@ struct
                   else check
     in
       List.foldl (fn (c, t) => Test.tag c t)
-        (Test.requires ["rhc"]
+        (Test.needs ["bin/rhc"]
           (Test.describe "hs-standing"
              [check, Test.tag "nightly" (Test.tag "check-hs98-faults" (job ("@faults", ["hs-standing", "faults"], [], 7200, 2000))),
-              Test.tag "nightly" (Test.tag "covers:tests/hs/manifest.tsv"
+              Test.tag "nightly"
                 (Test.describe "manifest"
                    (List.tabulate (manifestShards, fn i => job (Int.toString (i + 1) ^ "-of-" ^ Int.toString manifestShards,
                                                                 ["hs-standing", "manifest", Int.toString (i + 1),
                                                                  Int.toString manifestShards], [], 7200, 2000))
                     @ [job ("@stale", ["hs-standing", "manifest-stale"], [], 600, 500),
-                       Test.tag "check-hs98-faults" (job ("@faults", ["hs-standing", "manifest-faults"], [], 7200, 2000))])))]))
-        covers
+                       Test.tag "check-hs98-faults" (job ("@faults", ["hs-standing", "manifest-faults"], [], 7200, 2000))]))]))
+        components
     end
 end

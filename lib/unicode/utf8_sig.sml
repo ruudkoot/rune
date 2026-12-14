@@ -27,6 +27,11 @@ sig
      Example: `isScalar 0x10FFFF andalso not (isScalar 0xD800)` *)
   val isScalar : int -> bool
 
+  (* `leadWidth b` returns the expected UTF-8 sequence length (`1..4`) for lead byte `b`, or `NONE` if invalid.
+
+     Example: `Utf8.leadWidth 0xE2 = SOME 3 andalso Utf8.leadWidth 0x80 = NONE` *)
+  val leadWidth : int -> int option
+
   (* `encode c` is the bytes of the code point `c`: one for ASCII, up to
      four.
 

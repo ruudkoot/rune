@@ -2,6 +2,7 @@
 
 [Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [h](h.md) [i](i.md) **l** [m](m.md) [n](n.md) [o](o.md) [p](p.md) [q](q.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md) [y](y.md)
 
+- `leadWidth` (val): [UTF8](../sig/UTF8.md#val-leadwidth)
 - `Letter` (con): [CODE_POINT](../sig/CODE_POINT.md#con-letter)
 - `LetterNumber` (con): [CODE_POINT](../sig/CODE_POINT.md#con-letternumber)
 - `LimitedUse` (con): [UNICODE_SECURITY](../sig/UNICODE_SECURITY.md#con-limiteduse)

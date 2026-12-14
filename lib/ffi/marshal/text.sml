@@ -26,18 +26,29 @@ struct
   fun encode{encoding,littleEndian,terminated,text}=
     let val ()=if terminated then case CharVector.findi(fn(_,c)=>c= #"\000")text of
           SOME(i,_)=>fail i "embedded NUL in terminated foreign text" | NONE=>() else ()
-        fun unit cp=ForeignBytes.integer{width=2,signed=false,littleEndian=littleEndian,value=IntInf.fromInt cp}
-        fun units(_,cp)=if cp<=65535 then unit cp else
-          let val n=cp-65536 in unit(55296+n div 1024) ^ unit(56320+n mod 1024) end
+        val ord = if littleEndian then Binary.LittleEndian else Binary.BigEndian
         val output=case encoding of Bytes=>text
           | Utf8=>(ignore(codepoints false text);text)
           | Wtf8=>(ignore(codepoints true text);text)
-          | Utf16=>String.concat(List.map units(codepoints true text))
+          | Utf16=>
+              let
+                val b = ByteBuf.new (size text * 2)
+                fun push (_, cp) =
+                  if cp <= 65535 then ByteBuf.pushU16 ord (b, cp)
+                  else
+                    let val n = cp - 65536
+                    in ByteBuf.pushU16 ord (b, 55296 + n div 1024); ByteBuf.pushU16 ord (b, 56320 + n mod 1024) end
+              in
+                List.app push (codepoints true text);
+                Byte.bytesToString (ByteBuf.toVector b)
+              end
     in output ^ (if terminated then if encoding=Utf16 then "\000\000" else "\000" else "") end
   fun decode{encoding,littleEndian,terminated,bytes}=
     let val ()=if encoding=Utf16 andalso size bytes mod 2<>0 then fail(size bytes-1)"odd UTF-16 byte count" else ()
         val input=prefix (if encoding=Utf16 then 2 else 1) terminated bytes
-        fun unit i=IntInf.toInt(ForeignBytes.value{signed=false,littleEndian=littleEndian,bytes=String.substring(input,i,2)})
+        val ord = if littleEndian then Binary.LittleEndian else Binary.BigEndian
+        val inputBytes = Byte.stringToBytes input
+        fun unit i = Binary.getU16 ord (inputBytes, i)
         fun wide(i,acc)=if i=size input then String.concat(rev acc) else
           let val first=unit i
               val pair=first>=55296 andalso first<=56319 andalso i+2<size input andalso unit(i+2)>=56320 andalso unit(i+2)<=57343

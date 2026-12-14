@@ -1,0 +1,18 @@
+(* Scheme SML runtime support layer (docs/plans/language/scheme.md, D7,
+   D19-D22, M7): core values, exact/inexact numeric tower, cycle-safe `equal?`,
+   `dynamic-wind`/exceptions/parameters, unified records & conditions,
+   ports/transcoders, bytevectors, hash tables, enums, primitives, and flat
+   Mid support ABI. *)
+files
+  scm_val.sml
+  scm_num.sml
+  scm_equal.sml
+  scm_control.sml
+  scm_records.sml
+  scm_ports.sml
+  scm_bytevec.sml
+  scm_hashtab.sml
+  scm_enums.sml
+  scm_prims.sml
+  scm_support.sml
+end

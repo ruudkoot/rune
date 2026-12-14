@@ -1,0 +1,195 @@
+{
+ "signatures": {
+  "XSD": {
+   "doc": "XML Schema Definition Language (XSD) 1.1 Part 1 Structures and Part 2\nuser-defined simple types, Counting Automata, assertions, and PSVI.\n\nSupports schema composition (`include`, chameleon namespaces, `import`,\n`redefine`, XSD 1.1 `override`), all twelve XSD 1.1 simple-type facets plus\n`<xs:assertion>`, Counting Automata for bounded `minOccurs`/`maxOccurs`\nwithout state unfolding, extended `<xs:all>`, `<xs:openContent>`, negative\nwildcards, weakened UPA, `<xs:alternative>`, `<xs:assert>`, identity\nconstraints (`unique`, `key`, `keyref`), and PSVI-annotated `Xdm.node`\noutput over documents, streams and XDM trees.\n\n",
+   "page": "sig/XSD.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "result",
+     "spec": "datatype ('a, 'b) result =\n    Ok of 'a\n  | Err of 'b",
+     "doc": "Result of validating a lexical value against a simple type: either the\ntyped atomic value list or one or more validation errors.\n\n",
+     "page": "sig/XSD.md#type-result"
+    },
+    {
+     "kind": "type",
+     "name": "schema",
+     "spec": "type schema",
+     "doc": "A compiled, immutable XML Schema 1.1 (or 1.0) schema component model.\n\n",
+     "page": "sig/XSD.md#type-schema"
+    },
+    {
+     "kind": "type",
+     "name": "config",
+     "spec": "type config",
+     "doc": "Immutable compiler configuration controlling XSD version, schema resolver,\nand Counting Automaton state limits.\n\n",
+     "page": "sig/XSD.md#type-config"
+    },
+    {
+     "kind": "datatype",
+     "name": "validity",
+     "spec": "datatype validity =\n    Valid\n  | Invalid\n  | NotKnown",
+     "doc": "Assessment outcome for a validated document or element node.\n\n",
+     "page": "sig/XSD.md#type-validity"
+    },
+    {
+     "kind": "datatype",
+     "name": "validation_mode",
+     "spec": "datatype validation_mode =\n    Strict\n  | Lax",
+     "doc": "Validation strictness mode for tree validation (`Strict` or `Lax`).\n\n",
+     "page": "sig/XSD.md#type-validation_mode"
+    },
+    {
+     "kind": "type",
+     "name": "validation_error",
+     "spec": "type validation_error = {\n  code : string,\n  message : string,\n  span : XmlPos.span option,\n  path : string\n}",
+     "doc": "A single schema validation error with W3C `cvc-*` code, message, optional\nsource span, and element path.\n\n",
+     "page": "sig/XSD.md#type-validation_error"
+    },
+    {
+     "kind": "type",
+     "name": "validation_result",
+     "spec": "type validation_result = {\n  valid : bool,\n  validity : validity,\n  psvi : Xdm.node,\n  errors : validation_error list\n}",
+     "doc": "Result of schema validation carrying overall validity, PSVI-annotated XDM\ntree, and all collected validation errors.\n\n",
+     "page": "sig/XSD.md#type-validation_result"
+    },
+    {
+     "kind": "exception",
+     "name": "SchemaError",
+     "spec": "exception SchemaError of {\n  code : string,\n  message : string,\n  span : XmlPos.span option\n}",
+     "doc": "Raised when a schema document is malformed, violates schema-for-schemas\nrules, fails EDC/UPA checks, or has an invalid XPath expression.\n\n",
+     "page": "sig/XSD.md#exn-schemaerror"
+    },
+    {
+     "kind": "val",
+     "name": "defaultConfig",
+     "spec": "val defaultConfig : config",
+     "doc": "Default XSD 1.1 configuration with schema resolver denied, assertions\nenabled, and bounded counter state limit.\n\n**Example** `let val s = compileDocument defaultConfig (Xml.parse \"<xs:schema xmlns:xs=\\\"http://www.w3.org/2001/XMLSchema\\\"><xs:element name=\\\"n\\\" type=\\\"xs:int\\\"/></xs:schema>\") in #valid (validateDocument s (Xml.parse \"<n>42</n>\")) end`\n\n",
+     "page": "sig/XSD.md#val-defaultconfig"
+    },
+    {
+     "kind": "val",
+     "name": "withSchemaResolver",
+     "spec": "val withSchemaResolver : (Uri.t -> Xml.document option) -> config -> config",
+     "doc": "`withSchemaResolver f cfg` sets external schema loader callback `f` on `cfg`.\n\n",
+     "page": "sig/XSD.md#val-withschemaresolver"
+    },
+    {
+     "kind": "val",
+     "name": "withUriStringResolver",
+     "spec": "val withUriStringResolver : (string -> Xml.document option) -> config -> config",
+     "doc": "`withUriStringResolver f cfg` sets external schema loader `f` receiving\nresolved URI strings on `cfg`.\n\n",
+     "page": "sig/XSD.md#val-withuristringresolver"
+    },
+    {
+     "kind": "val",
+     "name": "withXsdVersion1_0",
+     "spec": "val withXsdVersion1_0 : bool -> config -> config",
+     "doc": "`withXsdVersion1_0 b cfg` selects strict XSD 1.0 mode when `b` is `true`,\nor XSD 1.1 mode when `b` is `false`.\n\n",
+     "page": "sig/XSD.md#val-withxsdversion1_0"
+    },
+    {
+     "kind": "val",
+     "name": "withMaxCounterStates",
+     "spec": "val withMaxCounterStates : int option -> config -> config",
+     "doc": "`withMaxCounterStates nOpt cfg` caps concurrent Counting Automaton states\nper content model (`NONE` disables the cap).\n\n",
+     "page": "sig/XSD.md#val-withmaxcounterstates"
+    },
+    {
+     "kind": "val",
+     "name": "compileDocument",
+     "spec": "val compileDocument : config -> Xml.document -> schema",
+     "doc": "`compileDocument cfg doc` compiles a single `<xs:schema>` XML document.\n\n**Raises** `SchemaError` if `doc` is not a valid schema or violates EDC, UPA,\nor XPath compilation rules.\n\n",
+     "page": "sig/XSD.md#val-compiledocument"
+    },
+    {
+     "kind": "val",
+     "name": "compileDocuments",
+     "spec": "val compileDocuments : config -> Xml.document list -> schema",
+     "doc": "`compileDocuments cfg docs` compiles and composes schema documents `docs`.\n\n**Raises** `SchemaError` if any schema is invalid or declarations conflict.\n\n",
+     "page": "sig/XSD.md#val-compiledocuments"
+    },
+    {
+     "kind": "val",
+     "name": "validateDocument",
+     "spec": "val validateDocument : schema -> Xml.document -> validation_result",
+     "doc": "`validateDocument schema doc` validates `doc` against `schema` and returns\nits PSVI-annotated `Xdm.node` and error list.\n\n**Example** `let val s = compileDocument defaultConfig (Xml.parse \"<xs:schema xmlns:xs=\\\"http://www.w3.org/2001/XMLSchema\\\"><xs:element name=\\\"r\\\" type=\\\"xs:integer\\\"/></xs:schema>\") in not (#valid (validateDocument s (Xml.parse \"<r>abc</r>\"))) end`\n\n",
+     "page": "sig/XSD.md#val-validatedocument"
+    },
+    {
+     "kind": "val",
+     "name": "validateStream",
+     "spec": "val validateStream : schema -> XmlStream.reader -> validation_result",
+     "doc": "`validateStream schema reader` validates `reader` in one pass with source\nspans and returns its PSVI-annotated `Xdm.node` and errors.\n\n**Example** `let val s = compileDocument defaultConfig (Xml.parse \"<xs:schema xmlns:xs=\\\"http://www.w3.org/2001/XMLSchema\\\"><xs:element name=\\\"x\\\" type=\\\"xs:boolean\\\"/></xs:schema>\") val r = XmlStream.fromString XmlConfig.default \"<x>true</x>\" in #valid (validateStream s r) end`\n\n",
+     "page": "sig/XSD.md#val-validatestream"
+    },
+    {
+     "kind": "val",
+     "name": "validateNode",
+     "spec": "val validateNode : schema -> Xdm.node -> validation_result",
+     "doc": "`validateNode schema node` validates XDM document or element `node` in\nstrict mode and returns its PSVI-annotated `Xdm.node`.\n\n",
+     "page": "sig/XSD.md#val-validatenode"
+    },
+    {
+     "kind": "val",
+     "name": "validateNodeWithMode",
+     "spec": "val validateNodeWithMode : schema * validation_mode * Xdm.node -> validation_result",
+     "doc": "`validateNodeWithMode (schema, mode, node)` validates XDM `node` under\n`Strict` or `Lax` validation mode.\n\n",
+     "page": "sig/XSD.md#val-validatenodewithmode"
+    },
+    {
+     "kind": "val",
+     "name": "validateElementAsType",
+     "spec": "val validateElementAsType : schema * XmlName.qname * Xdm.node -> validation_result",
+     "doc": "`validateElementAsType (schema, typeName, node)` validates element or\ndocument `node` directly against named type `typeName`.\n\n",
+     "page": "sig/XSD.md#val-validateelementastype"
+    },
+    {
+     "kind": "val",
+     "name": "validateSimpleType",
+     "spec": "val validateSimpleType : schema * XmlName.qname * string -> (XdmAtomic.atomic list, validation_error list) result",
+     "doc": "`validateSimpleType (schema, typeName, lexical)` validates lexical string\n`lexical` against simple type `typeName`.\n\n**Example** `let val s = compileDocument defaultConfig (Xml.parse \"<xs:schema xmlns:xs=\\\"http://www.w3.org/2001/XMLSchema\\\"><xs:simpleType name=\\\"even\\\"><xs:restriction base=\\\"xs:integer\\\"><xs:assertion test=\\\"$value mod 2 eq 0\\\"/></xs:restriction></xs:simpleType></xs:schema>\") in case validateSimpleType (s, {uri = NONE, localName = \"even\", prefix = NONE}, \"42\") of Ok [_] => true | _ => false end`\n\n",
+     "page": "sig/XSD.md#val-validatesimpletype"
+    },
+    {
+     "kind": "val",
+     "name": "isSubtype",
+     "spec": "val isSubtype : schema * XmlName.qname * XmlName.qname -> bool",
+     "doc": "`isSubtype (schema, sub, sup)` reports whether type `sub` derives from\ntype `sup` in `schema` or the XSD 1.1 built-in type hierarchy.\n\n**Example** `let val s = compileDocument defaultConfig (Xml.parse \"<xs:schema xmlns:xs=\\\"http://www.w3.org/2001/XMLSchema\\\"/>\") val xsInt = {uri = SOME XdmAtomic.xsNamespace, localName = \"int\", prefix = SOME \"xs\"} val xsDec = {uri = SOME XdmAtomic.xsNamespace, localName = \"decimal\", prefix = SOME \"xs\"} in isSubtype (s, xsInt, xsDec) end`\n\n",
+     "page": "sig/XSD.md#val-issubtype"
+    },
+    {
+     "kind": "val",
+     "name": "hasGlobalElement",
+     "spec": "val hasGlobalElement : schema * XmlName.qname -> bool",
+     "doc": "`hasGlobalElement (schema, qname)` reports whether `schema` declares a\nglobal element with expanded name `qname`.\n\n",
+     "page": "sig/XSD.md#val-hasglobalelement"
+    },
+    {
+     "kind": "val",
+     "name": "hasGlobalAttribute",
+     "spec": "val hasGlobalAttribute : schema * XmlName.qname -> bool",
+     "doc": "`hasGlobalAttribute (schema, qname)` reports whether `schema` declares a\nglobal attribute with expanded name `qname`.\n\n",
+     "page": "sig/XSD.md#val-hasglobalattribute"
+    },
+    {
+     "kind": "val",
+     "name": "hasType",
+     "spec": "val hasType : schema * XmlName.qname -> bool",
+     "doc": "`hasType (schema, qname)` reports whether `qname` is a declared user type\nor XSD 1.1 built-in type in `schema`.\n\n",
+     "page": "sig/XSD.md#val-hastype"
+    },
+    {
+     "kind": "val",
+     "name": "substitutionGroupMembers",
+     "spec": "val substitutionGroupMembers : schema * XmlName.qname -> XmlName.qname list",
+     "doc": "`substitutionGroupMembers (schema, head)` returns all concrete global\nelement names in the substitution group of `head` (including `head`).\n\n",
+     "page": "sig/XSD.md#val-substitutiongroupmembers"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Xsd": "XSD"
+ }
+}

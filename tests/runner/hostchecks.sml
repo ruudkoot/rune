@@ -86,28 +86,144 @@ struct
       val () = check ("matching failure uses deviation", null (LibHosts.unused ls "mlton" ["random.kat"]))
       val () = check ("stale strict deviation", length (LibHosts.unused ls "mlton" []) = 1)
       val () = check ("another host's deviation", null (LibHosts.unused ls "smlnj32" []))
-      val () = check ("library inventory", length LibHosts.tests = 43)
+      val () = check ("library inventory", length LibHosts.tests = 55)
       val () = check ("C frontend host coverage", List.exists (fn t : LibHosts.test =>
-        #label t = "language.c.frontend" andalso #libraries t = ["unit", "language/c"]
+        #label t = "language.c.frontend" andalso #libraries t = ["unit", "collections", "language/c"]
         andalso #source t = "tests/lib/language/c/frontend.sml") LibHosts.tests)
       val () = check ("C target host coverage", List.exists (fn t : LibHosts.test =>
-        #label t = "language.c.target" andalso #libraries t = ["unit", "language/c"]
+        #label t = "language.c.target" andalso #libraries t = ["unit", "collections", "language/c"]
         andalso #source t = "tests/lib/language/c/target.sml") LibHosts.tests)
       val () = check ("FFI model host coverage", List.exists (fn t : LibHosts.test =>
-        #label t = "ffi.model.policy" andalso #libraries t = ["unit","unicode","json","language/c","ffi/model"]
+        #label t = "ffi.model.policy"
+        andalso #libraries t = ["unit", "collections", "unicode", "pretty", "regex", "json", "language/c", "ffi/model"]
         andalso #source t = "tests/lib/ffi/model/policy.sml") LibHosts.tests)
       val () = check ("C preprocessor host coverage", List.exists (fn t : LibHosts.test =>
-        #label t = "language.cpp.cpp" andalso #libraries t = ["unit", "language/c", "language/cpp"]
+        #label t = "language.cpp.cpp" andalso #libraries t = ["unit", "collections", "language/c", "language/cpp"]
         andalso #source t = "tests/lib/language/cpp/cpp.sml") LibHosts.tests)
+      (* The hosts have no library.build: a host's source list names each
+         library after those its library.build requires or is written on.
+         lib/json came to require collections, unicode, pretty and regex,
+         and the lists of the FFI model's shims and -no_ri controls named
+         none of them: eleven host tests failed in the nightly (run
+         49044353196) on "Undefined structure: CharBuf" *)
+      fun uncomment s =
+        let fun go (#"(" :: #"*" :: r, d, acc) = go (r, d + 1, acc)
+              | go (#"*" :: #")" :: r, d, acc) = if d > 0 then go (r, d - 1, acc) else go (r, d, #")" :: #"*" :: acc)
+              | go (c :: r, d, acc) = go (r, d, if d > 0 then acc else c :: acc)
+              | go ([], _, acc) = String.implode (rev acc)
+        in go (String.explode s, 0, []) end
+      fun dependencies library =
+        let val file = "lib/" ^ library ^ "/library.build"
+            fun names ("end" :: rest) = scan rest
+              | names (n :: rest) = n :: names rest
+              | names [] = []
+            and scan (w :: rest) = if w = "requires" orelse w = "libraries" then names rest else scan rest
+              | scan [] = []
+        in if OS.FileSys.access (file, []) then scan (String.tokens Char.isSpace (uncomment (read file))) else [] end
+      (* LibHosts.files: unit and property stand for the test libraries *)
+      fun named "unit" = ["random", "test/property", "test/unit"]
+        | named "property" = ["random", "test/property", "test/property/basis"]
+        | named library = [library]
+      fun misordered libraries =
+        let fun go (_, []) = []
+              | go (seen, l :: rest) =
+                  List.mapPartial (fn d => if List.exists (fn s => s = d) seen then NONE
+                                           else SOME ("names " ^ l ^ " but not before it " ^ d ^ ", which lib/" ^ l
+                                                      ^ "/library.build requires"))
+                    (dependencies l)
+                  @ go (seen @ named l, rest)
+        in go ([], libraries) end
+      fun ordered (what, libraries) = List.app (fn m => say ("FAIL host-adapter: " ^ what ^ " " ^ m ^ "\n")) (misordered libraries)
+      val () = check ("the FFI model's requirements read", dependencies "json" = ["collections", "unicode", "pretty", "regex"]
+                      andalso dependencies "ffi/model" = ["collections", "json", "language/c"])
+      val () = check ("the shims' former list refused", not (null (misordered ["unicode", "json", "language/c", "ffi/model"])))
+      val () = ordered ("Hosts.ffiModel", Hosts.ffiModel)
+      val () = List.app (fn t : LibHosts.test => ordered ("lib-hosts " ^ #label t, #libraries t)) LibHosts.tests
       val () = check ("C analysis host coverage", List.exists (fn t : LibHosts.test =>
         #label t = "language.c.analysis" andalso #source t = "tests/lib/language/c/analysis.sml") LibHosts.tests)
       val () = check ("target profile host coverage", List.exists (fn t : LibHosts.test =>
         #label t = "ffi.model.target" andalso #source t = "tests/lib/ffi/model/target.sml") LibHosts.tests)
+
+      (* What a library test reads, the key of its output names
+         (LibHosts.readsOf; the testing-time roadmap's M5): an edit of a
+         file it reads that left its key as it was would judge last night's
+         output again instead of a new one *)
+      val keyed = List.map (fn t : LibHosts.test => (#label t, LibHosts.readsOf (#label t, #source t))) LibHosts.tests
+      fun filesOf label =
+        case List.find (fn (l, _) => l = label) keyed of
+          SOME (_, r) => List.map (HostOutputs.relative []) (#files r) | NONE => []
+      fun wordsOf label = case List.find (fn (l, _) => l = label) keyed of SOME (_, r) => #words r | NONE => []
+      fun keys (label, path) = List.exists (fn f => f = path) (filesOf label)
+      fun below p = List.map (HostOutputs.relative []) (HostOutputs.tree (fromRoot (OS.Path.mkCanonical p)))
+      (* every file below each path a string of its source names in the tree *)
+      val () = List.app (fn t : LibHosts.test =>
+        let
+          val text = read (fromRoot (#source t))
+          val paths = List.filter (fn s => String.isSubstring "/" s andalso not (String.isPrefix "/" s)
+                                           andalso not (String.isSubstring ".." s) andalso exists (fromRoot s))
+                        (HostOutputs.strings text)
+          val missed = List.filter (fn p => not (List.all (fn f => keys (#label t, f)) (below p))) paths
+          (* a compiler's session on lib finds libraries by paths it makes *)
+          val session = String.isSubstring "lib=SOME\"lib\"" (String.translate (fn c => if Char.isSpace c then "" else str c) text)
+        in
+          List.app (fn p => say ("FAIL host-adapter: lib-hosts " ^ #label t ^ " names " ^ p ^ ", which its key leaves out\n")) missed;
+          if session andalso not (List.exists (fn (l, _) => l = #label t) LibHosts.reads)
+          then say ("FAIL host-adapter: lib-hosts " ^ #label t ^ " opens a compiler's session on lib, and LibHosts.reads names none of its reads\n")
+          else ()
+        end) LibHosts.tests
+      (* what a trace of each test's run on Poly/ML found it read (strace
+         -f, 2026-12-13): the paths the compiler's sessions on lib made, and
+         some of the data of those that read data *)
+      val traced =
+        [("compiler.api", ["lib/json/library.build", "lib/jsonrpc/library.build", "lib/test/unit/library.build", "library.build"]),
+         ("compiler.analysis", ["examples/virtual/table/main.sml", "examples/virtual/table/rune.workspace", "examples/virtual/table/tree.build",
+                                "examples/virtual/table/libraries/table-tree/library.build", "lib/basis/library.build",
+                                "lib/basis/list.sml", "library.build"]),
+         ("digest.digest", ["tests/lib/digest/python.txt"]),
+         ("json.suite", ["tests/lib/json/parsing/i_number_huge_exp.json"]),
+         ("language.c.frontend", ["tests/ffi/preprocess.h"]),
+         ("unicode.case-fold", ["tests/lib/unicode/CaseFolding.txt", "tests/lib/unicode/SpecialCasing.txt"]),
+         ("unicode.code-point", ["tests/lib/unicode/PropertyValueAliases.txt", "tests/lib/unicode/UnicodeData.txt"]),
+         ("unicode.graphemes", ["tests/lib/unicode/GraphemeBreakTest.txt"]),
+         ("unicode.identifier", ["tests/lib/unicode/DerivedCoreProperties.txt", "tests/lib/unicode/confusables.txt"]),
+         ("unicode.normalize", ["tests/lib/unicode/NormalizationTest.txt"]),
+         ("unicode.security", ["tests/lib/unicode/IdentifierStatus.txt", "tests/lib/unicode/ScriptExtensions.txt",
+                               "tests/lib/unicode/Scripts.txt"])]
+      val () = List.app (fn (label, paths) => List.app (fn p =>
+        if keys (label, p) then ()
+        else say ("FAIL host-adapter: lib-hosts " ^ label ^ " reads " ^ p ^ ", which its key leaves out\n")) paths) traced
+      (* the libraries a session on lib looks for and does not find
+         (lib/scoped, lib/table: compiler.analysis's projects) come with
+         their names; lib/cache is the libraries' cache, which no key names *)
+      val () = check ("a session on lib keys the libraries installed", List.all (fn label =>
+        List.exists (fn w => String.isPrefix "libraries " w andalso String.isSubstring " json " w
+                             andalso not (String.isSubstring " cache " w)) (wordsOf label)
+        andalso not (List.exists (String.isPrefix "lib/cache/") (filesOf label))) ["compiler.api", "compiler.analysis"])
+      (* the strings that name the tree's files, planted *)
+      val planted = dir ^ "/named.sml"
+      val () = write (planted, String.concat (List.map (fn s => "val _ = \"" ^ s ^ "\"\n")
+        ["examples/virtual/table", "docs/testing.md", "tests/lib/unicode/", "lib", "tests", "/etc/passwd", "../README.md",
+         "lib/no-such-library"]) ^ "(* \"lib/json\" *)\n")
+      val named = List.map (HostOutputs.relative []) (HostOutputs.named planted)
+      fun has p = List.exists (fn f => f = p) named
+      val () = check ("strings name the tree's files", has "examples/virtual/table/main.sml" andalso has "docs/testing.md"
+        andalso has "tests/lib/unicode/UnicodeData.txt"
+        andalso not (List.exists (fn f => String.isPrefix "lib/" f orelse String.isPrefix "/" f
+                                          orelse String.isSubstring "//" f orelse f = "README.md") named))
+      (* a key changes with a file's bytes and with its coming *)
+      val file = dir ^ "/read.txt"
+      fun keyOf () = HostOutputs.key {words = ["planted"], files = [("read.txt", file)]} (dir ^ "/planted-key")
+      val () = OS.FileSys.remove file handle OS.SysErr _ => ()
+      val absent = keyOf ()
+      val () = write (file, "one\n")
+      val one = keyOf ()
+      val () = write (file, "two\n")
+      val two = keyOf ()
+      val () = check ("a key follows what is read", absent <> one andalso one <> two andalso keyOf () = two)
     in () end
 
   fun command ["host-adapter-checks"] = SOME one
     | command _ = NONE
-  val tree = Test.tag "check" (Test.tag "quick" (Test.tag "covers:tests/runner/hosts.sml"
-    (Test.tag "covers:tests/runner/libhosts.sml" (Test.tag "covers:tests/runner/hostchecks.sml"
-      (Test.describe "runner" [LibHosts.job ("host-adapter", ["host-adapter-checks"], [], 256)])))))
+  val tree = Test.tag "check" (Test.tag "quick" (Test.tag "component:hosts"
+    (Test.describe "runner" [LibHosts.job ("host-adapter", ["host-adapter-checks"], [], 256)])))
 end

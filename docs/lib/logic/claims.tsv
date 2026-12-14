@@ -1,0 +1,37 @@
+name	kind	signature	realisations	status	origin	source
+COEFF_FIELD	signature			required	declared	lib/logic/groebner_sig.sml
+COMPLETION	signature			required	declared	lib/logic/completion_sig.sml
+FOL	signature			required	declared	lib/logic/fol_sig.sml
+GROEBNER	signature			required	declared	lib/logic/groebner_sig.sml
+HO_TERM	signature			required	declared	lib/logic/ho_term_sig.sml
+MIXFIX	signature			required	declared	lib/logic/mixfix_sig.sml
+MODAL	signature			required	declared	lib/logic/modal_sig.sml
+PROOF_EXPORT	signature			required	declared	lib/logic/proof_export_sig.sml
+REWRITE	signature			required	declared	lib/logic/rewrite_sig.sml
+SAT	signature			required	declared	lib/logic/sat_sig.sml
+SIGNATURE	signature			required	declared	lib/logic/signature_sig.sml
+TERM	signature			required	declared	lib/logic/term_sig.sml
+TERM_ORDER	signature			required	declared	lib/logic/term_order_sig.sml
+THEORIES	signature			required	declared	lib/logic/theories_sig.sml
+UNIFY	signature			required	declared	lib/logic/unify_sig.sml
+UNIVERSAL_ALGEBRA	signature			required	declared	lib/logic/universal_algebra_sig.sml
+Completion	structure	COMPLETION		required	claimed	lib/logic/completion.sml
+Fol	structure	FOL		required	claimed	lib/logic/fol.sml
+Gf2Field	structure	COEFF_FIELD		required	claimed	lib/logic/groebner.sml
+Gf2Groebner	structure	GROEBNER	where type coeff = Gf2Field.t	required	claimed	lib/logic/groebner.sml
+GroebnerFn	functor	GROEBNER		required	claimed	lib/logic/groebner.sml
+HoTerm	structure	HO_TERM		required	claimed	lib/logic/ho_term.sml
+Mixfix	structure	MIXFIX		required	claimed	lib/logic/mixfix.sml
+Modal	structure	MODAL		required	claimed	lib/logic/modal.sml
+PrimeFieldFn	functor	COEFF_FIELD		required	claimed	lib/logic/groebner.sml
+ProofExport	structure	PROOF_EXPORT		required	claimed	lib/logic/proof_export.sml
+RatField	structure	COEFF_FIELD	where type t = Rational.t	required	claimed	lib/logic/groebner.sml
+RatGroebner	structure	GROEBNER	where type coeff = RatField.t	required	claimed	lib/logic/groebner.sml
+Rewrite	structure	REWRITE		required	claimed	lib/logic/rewrite.sml
+Sat	structure	SAT		required	claimed	lib/logic/sat.sml
+Signature	structure	SIGNATURE		required	claimed	lib/logic/signature.sml
+Term	structure	TERM		required	claimed	lib/logic/term.sml
+TermOrder	structure	TERM_ORDER		required	claimed	lib/logic/term_order.sml
+Theories	structure	THEORIES		required	claimed	lib/logic/theories.sml
+Unify	structure	UNIFY		required	claimed	lib/logic/unify.sml
+UniversalAlgebra	structure	UNIVERSAL_ALGEBRA		required	claimed	lib/logic/universal_algebra.sml

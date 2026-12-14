@@ -1,0 +1,129 @@
+(* Portable big-endian and little-endian binary integer codecs, byte swaps, and bit reversal.
+
+   Area: Data structures and binary *)
+signature BINARY =
+sig
+  (* Byte order for multi-byte integer codecs. *)
+  datatype order = BigEndian | LittleEndian
+
+  (* `getU8 (v, i)` reads unsigned 8-bit integer at byte offset `i`.
+
+     Raises: `Subscript` if `i` is out of bounds. *)
+  val getU8 : Word8Vector.vector * int -> int
+
+  (* `getI8 (v, i)` reads two's-complement signed 8-bit integer (`~128..127`) at offset `i`. *)
+  val getI8 : Word8Vector.vector * int -> int
+
+  (* `getU16BE (v, i)` reads unsigned 16-bit big-endian integer at offset `i`.
+
+     Example: `Binary.getU16BE (Word8Vector.fromList [0wx12, 0wx34], 0) = 0x1234` *)
+  val getU16BE : Word8Vector.vector * int -> int
+
+  (* `getU16LE (v, i)` reads unsigned 16-bit little-endian integer at offset `i`. *)
+  val getU16LE : Word8Vector.vector * int -> int
+
+  (* `getI16BE (v, i)` reads signed 16-bit big-endian integer (`~32768..32767`) at offset `i`. *)
+  val getI16BE : Word8Vector.vector * int -> int
+
+  (* `getI16LE (v, i)` reads signed 16-bit little-endian integer (`~32768..32767`) at offset `i`. *)
+  val getI16LE : Word8Vector.vector * int -> int
+
+  (* `getU24BE (v, i)` reads unsigned 24-bit big-endian integer at offset `i`. *)
+  val getU24BE : Word8Vector.vector * int -> int
+
+  (* `getU32BE (v, i)` reads unsigned 32-bit big-endian word at offset `i`. *)
+  val getU32BE : Word8Vector.vector * int -> Word32.word
+
+  (* `getU32LE (v, i)` reads unsigned 32-bit little-endian word at offset `i`. *)
+  val getU32LE : Word8Vector.vector * int -> Word32.word
+
+  (* `getI32BE (v, i)` reads signed 32-bit big-endian `Int32.int` at offset `i`. *)
+  val getI32BE : Word8Vector.vector * int -> Int32.int
+
+  (* `getI32LE (v, i)` reads signed 32-bit little-endian `Int32.int` at offset `i`. *)
+  val getI32LE : Word8Vector.vector * int -> Int32.int
+
+  (* `getU64BE (v, i)` reads unsigned 64-bit big-endian `IntInf.int` at offset `i`. *)
+  val getU64BE : Word8Vector.vector * int -> IntInf.int
+
+  (* `getU64LE (v, i)` reads unsigned 64-bit little-endian `IntInf.int` at offset `i`. *)
+  val getU64LE : Word8Vector.vector * int -> IntInf.int
+
+  (* `getI64BE (v, i)` reads signed 64-bit big-endian `IntInf.int` at offset `i`. *)
+  val getI64BE : Word8Vector.vector * int -> IntInf.int
+
+  (* `getI64LE (v, i)` reads signed 64-bit little-endian `IntInf.int` at offset `i`. *)
+  val getI64LE : Word8Vector.vector * int -> IntInf.int
+
+  (* `getU16 ord (v, i)` reads unsigned 16-bit integer in byte order `ord`. *)
+  val getU16 : order -> Word8Vector.vector * int -> int
+
+  (* `getI16 ord (v, i)` reads signed 16-bit integer in byte order `ord`. *)
+  val getI16 : order -> Word8Vector.vector * int -> int
+
+  (* `getU32 ord (v, i)` reads unsigned 32-bit word in byte order `ord`. *)
+  val getU32 : order -> Word8Vector.vector * int -> Word32.word
+
+  (* `getI32 ord (v, i)` reads signed 32-bit integer in byte order `ord`. *)
+  val getI32 : order -> Word8Vector.vector * int -> Int32.int
+
+  (* `getU64 ord (v, i)` reads unsigned 64-bit `IntInf.int` in byte order `ord`. *)
+  val getU64 : order -> Word8Vector.vector * int -> IntInf.int
+
+  (* `setU16BE (a, i, n)` writes low 16 bits of `n` in big-endian order at `a[i..i+1]`. *)
+  val setU16BE : Word8Array.array * int * int -> unit
+
+  (* `setU16LE (a, i, n)` writes low 16 bits of `n` in little-endian order at `a[i..i+1]`. *)
+  val setU16LE : Word8Array.array * int * int -> unit
+
+  (* `setU32BE (a, i, w)` writes 32-bit word `w` in big-endian order at `a[i..i+3]`. *)
+  val setU32BE : Word8Array.array * int * Word32.word -> unit
+
+  (* `setU32LE (a, i, w)` writes 32-bit word `w` in little-endian order at `a[i..i+3]`. *)
+  val setU32LE : Word8Array.array * int * Word32.word -> unit
+
+  (* `setU64BE (a, i, n)` writes low 64 bits of `n` in big-endian order at `a[i..i+7]`. *)
+  val setU64BE : Word8Array.array * int * IntInf.int -> unit
+
+  (* `setU64LE (a, i, n)` writes low 64 bits of `n` in little-endian order at `a[i..i+7]`. *)
+  val setU64LE : Word8Array.array * int * IntInf.int -> unit
+
+  (* `setU16 ord (a, i, n)` writes low 16 bits of `n` in byte order `ord`. *)
+  val setU16 : order -> Word8Array.array * int * int -> unit
+
+  (* `setU32 ord (a, i, w)` writes 32-bit word `w` in byte order `ord`. *)
+  val setU32 : order -> Word8Array.array * int * Word32.word -> unit
+
+  (* `setU64 ord (a, i, n)` writes low 64 bits of `n` in byte order `ord`. *)
+  val setU64 : order -> Word8Array.array * int * IntInf.int -> unit
+
+  (* `u32ToInt w` converts `w` to `SOME n` if `w` fits in non-negative `Int.int`, else `NONE`. *)
+  val u32ToInt : Word32.word -> int option
+
+  (* `word32ToInt32 w` reinterprets two's-complement 32-bit word `w` as `Int32.int`. *)
+  val word32ToInt32 : Word32.word -> Int32.int
+
+  (* `int32ToWord32 n` reinterprets `Int32.int` `n` as two's-complement `Word32.word`. *)
+  val int32ToWord32 : Int32.int -> Word32.word
+
+  (* `word32ToReal w` converts unsigned 32-bit `w` exactly to IEEE-754 `real`. *)
+  val word32ToReal : Word32.word -> real
+
+  (* `swap16 v` swaps adjacent byte pairs across `v`.
+
+     Raises: `Size` if `Word8Vector.length v` is odd. *)
+  val swap16 : Word8Vector.vector -> Word8Vector.vector
+
+  (* `swap32 v` reverses byte order of every 4-byte group in `v`.
+
+     Raises: `Size` if `Word8Vector.length v` is not a multiple of 4. *)
+  val swap32 : Word8Vector.vector -> Word8Vector.vector
+
+  (* `reverseBitsByte b` reverses the 8 bits of `b` via a 256-byte lookup table.
+
+     Example: `Binary.reverseBitsByte 0wx80 = 0wx01` *)
+  val reverseBitsByte : Word8.word -> Word8.word
+
+  (* `reverseBitsVec v` reverses the 8 bits of every byte in `v`. *)
+  val reverseBitsVec : Word8Vector.vector -> Word8Vector.vector
+end

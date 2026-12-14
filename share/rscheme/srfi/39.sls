@@ -1,0 +1,76 @@
+#!r6rs
+(library (srfi 39)
+  (export make-parameter parameterize)
+  (import (rnrs base (6))
+          (rnrs control (6)))
+
+  (define %param-token (list 'rscheme-srfi39-param))
+
+  (define make-parameter
+    (case-lambda
+      ((init)
+       (let ((cell (vector init)))
+         (case-lambda
+           (() (vector-ref cell 0))
+           ((tok cmd val)
+            (if (eq? tok %param-token)
+                (cond
+                  ((eq? cmd 'swap!)
+                   (let ((old (vector-ref cell 0)))
+                     (vector-set! cell 0 val)
+                     old))
+                  ((eq? cmd 'convert) val)
+                  (else (assertion-violation 'parameter "internal error" cmd)))
+                (assertion-violation 'parameter "wrong number of arguments" 3)))
+           (args (assertion-violation 'parameter "wrong number of arguments" (length args))))))
+      ((init conv)
+       (unless (procedure? conv)
+         (assertion-violation 'make-parameter "converter must be a procedure" conv))
+       (let ((cell (vector (conv init))))
+         (case-lambda
+           (() (vector-ref cell 0))
+           ((tok cmd val)
+            (if (eq? tok %param-token)
+                (cond
+                  ((eq? cmd 'swap!)
+                   (let ((old (vector-ref cell 0)))
+                     (vector-set! cell 0 val)
+                     old))
+                  ((eq? cmd 'convert) (conv val))
+                  (else (assertion-violation 'parameter "internal error" cmd)))
+                (assertion-violation 'parameter "wrong number of arguments" 3)))
+           (args (assertion-violation 'parameter "wrong number of arguments" (length args))))))))
+
+  (define (%parameterize-call params vals thunk)
+    (let* ((n (length params))
+           (pvec (make-vector n))
+           (cvec (make-vector n))
+           (svec (make-vector n)))
+      (let fill ((i 0) (ps params))
+        (when (pair? ps)
+          (vector-set! pvec i (car ps))
+          (fill (+ i 1) (cdr ps))))
+      (let convert ((i 0) (ps params) (vs vals))
+        (if (null? ps)
+            (dynamic-wind
+              (lambda ()
+                (do ((j 0 (+ j 1)))
+                    ((= j n))
+                  (vector-set! svec j ((vector-ref pvec j) %param-token 'swap! (vector-ref cvec j)))))
+              thunk
+              (lambda ()
+                (do ((j (- n 1) (- j 1)))
+                    ((< j 0))
+                  ((vector-ref pvec j) %param-token 'swap! (vector-ref svec j)))))
+            (let ((p (car ps)))
+              (unless (procedure? p)
+                (assertion-violation 'parameterize "expected parameter" p))
+              (vector-set! cvec i (p %param-token 'convert (car vs)))
+              (convert (+ i 1) (cdr ps) (cdr vs)))))))
+
+  (define-syntax parameterize
+    (syntax-rules ()
+      ((_ () body1 body2 ...)
+       (let () body1 body2 ...))
+      ((_ ((p e) ...) body1 body2 ...)
+       (%parameterize-call (list p ...) (list e ...) (lambda () body1 body2 ...))))))

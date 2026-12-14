@@ -200,8 +200,7 @@ struct
                 fun cont k = let val x = Char.ord (String.sub (run, k)) in x >= 0x80 andalso x <= 0xBF end
                 fun back k = if k > 0 andalso n - k < 3 andalso cont (k - 1) then back (k - 1) else k
                 val lead = back n - 1
-                fun need x = if x >= 0xC2 andalso x <= 0xDF then 2 else if x >= 0xE0 andalso x <= 0xEF then 3
-                             else if x >= 0xF0 andalso x <= 0xF4 then 4 else 1
+                fun need x = Option.getOpt (Utf8.leadWidth x, 1)
                 val keep = if e = size bytes andalso lead >= 0 andalso n - lead < need (Char.ord (String.sub (run, lead)))
                            then lead else n
                 val () = List.app printCluster (Grapheme.clusters (String.substring (run, 0, keep)))

@@ -28,27 +28,41 @@ sig
   (* A report being written. *)
   type report
 
-  (* `start {reader, events, total}` begins the report of a run of `total`
-     tests, its events written to the file `events`. *)
-  val start : {reader : reader, events : string, total : int} -> report
+  (* `start {reader, events, total, about}` begins the report of a run of
+     `total` tests, its events written to the file `events`.
+
+     `about` is what the run was asked, names and values (its level, its
+     filter, the seed of the level milestone); unless it is empty it is
+     the events' first line, `{"run":{NAME:VALUE,...}}`, which is no test's
+     event. *)
+  val start : {reader : reader, events : string, total : int, about : (string * string) list} -> report
 
   (* `tick (r, running)` redraws the status line, or writes the line that
      says the run goes on, when it is time to. *)
   val tick : report * int -> unit
 
-  (* What a test ended with: its path, its verdict and why, what it cost,
-     where its outputs are kept, and the command that reruns it.
+  (* What a test ended with: its path, its suite and tags, its verdict and
+     why, what it cost, where its outputs are kept, and the command that
+     reruns it.
+
+     The suite is `Costs.suite`'s; the tags are the test's, its components
+     among them (`Components.tag`).
 
      The verdict is one of `PASS`, `FAIL`, `TIMEOUT`, `CRASH`, `LEAK`,
      `ERROR`, `SKIP`, `ACCEPTED` (a golden file written, `Run.accept`),
      `FLAKY` (a failure, then a pass) and `QUARANTINED`; the first, `SKIP`
      and the last three are not failures. *)
-  type ended = {path : string, verdict : string, reason : string, wall : Time.time, user : Time.time,
-                system : Time.time, peakResident : int, outputBytes : int, kept : string list,
-                command : string, rerun : string}
+  type ended = {path : string, suite : string, tags : string list, verdict : string, reason : string,
+                wall : Time.time, user : Time.time, system : Time.time, peakResident : int, outputBytes : int,
+                kept : string list, command : string, rerun : string}
 
   (* `test (r, e)` reports `e`: a failure as a block, a skip as a line with
-     its reason, a pass as a count, and each as an event. *)
+     its reason, a pass as a count, and each as an event.
+
+     An event is a line of JSON with the keys `path`, `suite`, `tags`,
+     `verdict`, `reason`, `wall`, `user` and `system` (in seconds),
+     `peakResidentKB`, `outputBytes` and `kept`; a run before
+     testing-time's M2 wrote no `suite` and no `tags`. *)
   val test : report * ended -> unit
 
   (* `finish (r, {cpus, freed, keptBytes})` writes the summary and the

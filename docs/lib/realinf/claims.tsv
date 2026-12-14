@@ -1,0 +1,29 @@
+name	kind	signature	realisations	status	origin	source
+BALL_CALC	signature			required	declared	lib/realinf/ball_calc_sig.sml
+BALL_LINALG	signature			required	declared	lib/realinf/ball_linalg_sig.sml
+BALL_SERIES	signature			required	declared	lib/realinf/ball_series_sig.sml
+BIG_FLOAT	signature			required	declared	lib/realinf/big_float_sig.sml
+COMPLEX_BALL	signature			required	declared	lib/realinf/complex_ball_sig.sml
+COMPLEX_ELEM	signature			required	declared	lib/realinf/complex_elem_sig.sml
+COMPLEX_INF	signature			required	declared	lib/realinf/complex_inf_sig.sml
+MAG	signature			required	declared	lib/realinf/mag_sig.sml
+REAL_BALL	signature			required	declared	lib/realinf/real_ball_sig.sml
+REAL_CONST	signature			required	declared	lib/realinf/real_const_sig.sml
+REAL_ELEM	signature			required	declared	lib/realinf/real_elem_sig.sml
+REAL_INF	signature			required	declared	lib/realinf/real_inf_sig.sml
+REAL_INF_REPL	signature			required	declared	lib/realinf/real_inf_repl_sig.sml
+SPECIAL_BALL	signature			required	declared	lib/realinf/special_ball_sig.sml
+BallCalc	structure	BALL_CALC		required	ascribed	lib/realinf/ball_calc.sml
+BallLinAlg	structure	BALL_LINALG		required	ascribed	lib/realinf/ball_linalg.sml
+BallSeries	structure	BALL_SERIES		required	ascribed	lib/realinf/ball_series.sml
+BigFloat	structure	BIG_FLOAT		required	ascribed	lib/realinf/big_float.sml
+ComplexBall	structure	COMPLEX_BALL		required	ascribed	lib/realinf/complex_ball.sml
+ComplexElem	structure	COMPLEX_ELEM		required	ascribed	lib/realinf/complex_elem.sml
+ComplexInf	structure	COMPLEX_INF		required	ascribed	lib/realinf/complex_inf.sml
+Mag	structure	MAG		required	ascribed	lib/realinf/mag.sml
+RealBall	structure	REAL_BALL		required	ascribed	lib/realinf/real_ball.sml
+RealConst	structure	REAL_CONST		required	ascribed	lib/realinf/real_const.sml
+RealElem	structure	REAL_ELEM		required	ascribed	lib/realinf/real_elem.sml
+RealInf	structure	REAL_INF		required	ascribed	lib/realinf/real_inf.sml
+RealInfRepl	structure	REAL_INF_REPL		required	ascribed	lib/realinf/real_inf_repl.sml
+SpecialBall	structure	SPECIAL_BALL		required	ascribed	lib/realinf/special_ball.sml

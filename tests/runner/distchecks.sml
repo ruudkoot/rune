@@ -219,6 +219,147 @@ struct
                        andalso read (prefix ^ "/bin/unrelated") = "keep\n",
                        "rhc uninstall retained owned files or removed unrelated files")
     in say "PASS distribution/rhc-install-run-uninstall\n" end
+  fun rschemeArchives () =
+    let val dir = directory () ^ "/rscheme"
+        val () = InstallChecks.openTree dir
+        val () = rmTree dir
+        val () = mkdirs dir
+        val share = dir ^ "/share"
+        val () = List.app (fn (path, text) => put share path text)
+          [("r7rs/scheme/base.sld", "(define-library (scheme base) (export))\n"),
+           ("r6rs/rnrs/base.sls", "(library (rnrs base (6)) (export) (import))\n"),
+           ("r7rs/.rscheme/stale/entry", "stale\n"),
+           ("r7rs/.cm/base.sml", "cm\n"),
+           ("r7rs/stray.rbc", "bytecode\n")]
+        val sup = dir ^ "/support"
+        val () = List.app (fn (path, text) => put sup path text)
+          [("registers/units", "u1.rbu\n"), ("registers/u1.rbu", "unit-reg\n"),
+           ("stack/units", "u1.rbu\n"), ("stack/u1.rbu", "unit-stk\n"),
+           (".done", ""), ("registers/u1.tmp-x", "half\n")]
+        val evl = dir ^ "/eval-support"
+        val () = List.app (fn (path, text) => put evl path text)
+          [("registers/units", "e1.rbu\n"), ("registers/e1.rbu", "eval-reg\n"),
+           ("stack/units", "e1.rbu\n"), ("stack/e1.rbu", "eval-stk\n"),
+           (".done", ""), ("registers/e1.tmp-x", "half\n")]
+        val snap = dir ^ "/snap"
+        val () = List.app (fn (path, text) => put snap path text)
+          [("c1/k1/e1", "unit1\n"), ("c1/units/about", "tool rscheme\n"),
+           ("memo/units/trimmed", "memo\n"), ("steps/pre-1", "step\n"), ("c1/k1/e2.tmp-x", "half\n")]
+        val (linux, windows) = maps false
+        fun runPack label extra =
+          InstallChecks.execute dir label root ""
+            ([fromRoot "bin/rune-build", "make-dist", "--version", "rscheme1", "--out", dir ^ "/archives",
+              "--lib", directory () ^ "/lib", "--license", fromRoot "LICENSE",
+              "--compiler", directory () ^ "/rune.rbc", "--repl", directory () ^ "/rune-repl.img", "--fixture"]
+             @ List.concat (List.map (fn (arch, file) => ["--linux", arch ^ "=" ^ file]) linux)
+             @ List.concat (List.map (fn (arch, file) => ["--windows", arch ^ "=" ^ file]) windows)
+             @ extra)
+        val noShare = runPack "no-share" ["--rscheme", directory () ^ "/rune.rbc"]
+        val () = need (#status noShare <> 0 andalso String.isSubstring "--rscheme-share" (#errors noShare),
+                       "packaged --rscheme without --rscheme-share")
+        val noRscheme = runPack "no-rscheme" ["--rscheme-share", share]
+        val () = need (#status noRscheme <> 0 andalso String.isSubstring "--rscheme" (#errors noRscheme),
+                       "packaged --rscheme-share without --rscheme")
+        val () = put dir "empty-share/r7rs/README.md" "no base.sld\n"
+        val noBase = runPack "no-base" ["--rscheme", directory () ^ "/rune.rbc", "--rscheme-share", dir ^ "/empty-share"]
+        val () = need (#status noBase <> 0 andalso String.isSubstring "base.sld" (#errors noBase),
+                       "packaged --rscheme-share without base.sld")
+        val () = Scenarios.success (runPack "pack-fixture"
+          ["--rscheme", directory () ^ "/rune.rbc", "--rscheme-share", share,
+           "--rscheme-support", sup, "--rscheme-eval-support", evl, "--rscheme-snapshot", snap])
+        val tarfile = dir ^ "/archives/rune-rscheme1-linux.tar.gz"
+        val tar = ArchiveCheck.tar (ArchiveCheck.decode dir "rscheme.tar" ["gzip", "-dc", tarfile])
+        val top = "rune-rscheme1-linux/"
+        val rsMembers = List.map (fn m : ArchiveCheck.member => String.extract (#name m, size top, NONE))
+          (List.filter (fn m : ArchiveCheck.member => String.isPrefix (top ^ "lib/rscheme/") (#name m)) tar)
+        val () = ArchiveCheck.memberNames
+          ["lib/rscheme/rscheme.rbc", "lib/rscheme/r6rs/rnrs/base.sls", "lib/rscheme/r7rs/scheme/base.sld",
+           "lib/rscheme/rscheme.support.layer/registers/u1.rbu", "lib/rscheme/rscheme.support.layer/registers/units",
+           "lib/rscheme/rscheme.support.layer/stack/u1.rbu", "lib/rscheme/rscheme.support.layer/stack/units",
+           "lib/rscheme/rscheme.eval.layer/registers/e1.rbu", "lib/rscheme/rscheme.eval.layer/registers/units",
+           "lib/rscheme/rscheme.eval.layer/stack/e1.rbu", "lib/rscheme/rscheme.eval.layer/stack/units",
+           "lib/rscheme/rscheme.layer/c1/k1/e1", "lib/rscheme/rscheme.layer/c1/units/about"] rsMembers
+        val () = need (List.all (fn m : ArchiveCheck.member =>
+          (not (String.isPrefix (top ^ "lib/rscheme/rscheme.layer/") (#name m))
+           andalso not (String.isPrefix (top ^ "lib/rscheme/rscheme.support.layer/") (#name m))
+           andalso not (String.isPrefix (top ^ "lib/rscheme/rscheme.eval.layer/") (#name m)))
+          orelse #mode m = 292) tar,
+          "rscheme layers in Linux tar are not read-only")
+        val zipfile = dir ^ "/archives/rune-rscheme1-windows.zip"
+        val zipped = ArchiveCheck.zip (ArchiveCheck.binary zipfile)
+        val wtop = "rune-rscheme1-windows/"
+        val wrs = List.map (fn m : ArchiveCheck.zipped => String.extract (#name m, size wtop, NONE))
+          (List.filter (fn m : ArchiveCheck.zipped =>
+            String.isPrefix (wtop ^ "lib/rscheme/") (#name m) orelse #name m = wtop ^ "wrappers/rscheme.cmd") zipped)
+        val () = ArchiveCheck.memberNames
+          ["lib/rscheme/rscheme.rbc", "lib/rscheme/r6rs/rnrs/base.sls", "lib/rscheme/r7rs/scheme/base.sld",
+           "lib/rscheme/rscheme.support.layer/registers/u1.rbu", "lib/rscheme/rscheme.support.layer/registers/units",
+           "lib/rscheme/rscheme.support.layer/stack/u1.rbu", "lib/rscheme/rscheme.support.layer/stack/units",
+           "lib/rscheme/rscheme.eval.layer/registers/e1.rbu", "lib/rscheme/rscheme.eval.layer/registers/units",
+           "lib/rscheme/rscheme.eval.layer/stack/e1.rbu", "lib/rscheme/rscheme.eval.layer/stack/units",
+           "lib/rscheme/rscheme.layer/c1/k1/e1", "lib/rscheme/rscheme.layer/c1/units/about",
+           "wrappers/rscheme.cmd"] wrs
+        val cmdData = ArchiveCheck.decode dir "rscheme-cmd" ["unzip", "-p", zipfile, wtop ^ "wrappers/rscheme.cmd"]
+        val () = need (String.isSubstring "\r\n" cmdData andalso String.isSubstring "..\\lib\\rscheme\\rscheme.rbc" cmdData
+                       andalso String.isSubstring "..\\lib\\rscheme\\rscheme.support.layer" cmdData
+                       andalso String.isSubstring "..\\lib\\rscheme\\rscheme.eval.layer" cmdData
+                       andalso String.isSubstring "..\\lib\\rscheme\\rscheme.layer" cmdData,
+                       "Windows rscheme.cmd is missing CRLF or launcher commands")
+        (* real end-to-end check: pack real rscheme, share/rscheme, support/eval/snapshot layers and bin/runevm *)
+        val () = need (exists (fromRoot "bin/rscheme.rbc")
+                       andalso isDir (fromRoot "bin/rscheme.support.layer")
+                       andalso isDir (fromRoot "bin/rscheme.eval.layer")
+                       andalso isDir (fromRoot "bin/rscheme.layer"),
+                       "no built rscheme or layers to ship (make rscheme)")
+        val result = InstallChecks.execute dir "pack-real" root ""
+          ([fromRoot "bin/rune-build", "make-dist", "--version", "rscheme2", "--out", dir ^ "/real",
+            "--lib", directory () ^ "/lib", "--license", fromRoot "LICENSE",
+            "--compiler", directory () ^ "/rune.rbc", "--repl", directory () ^ "/rune-repl.img",
+            "--rscheme", fromRoot "bin/rscheme.rbc", "--rscheme-share", fromRoot "share/rscheme",
+            "--rscheme-support", fromRoot "bin/rscheme.support.layer",
+            "--rscheme-eval-support", fromRoot "bin/rscheme.eval.layer",
+            "--rscheme-snapshot", fromRoot "bin/rscheme.layer",
+            "--fixture"]
+           @ List.concat (List.map (fn (arch, file) => ["--linux", arch ^ "=" ^ (if arch = "x86_64" then fromRoot "bin/runevm" else file)]) linux)
+           @ List.concat (List.map (fn (arch, file) => ["--windows", arch ^ "=" ^ file]) windows))
+        val () = Scenarios.success result
+        val tree = dir ^ "/tree"
+        val () = mkdirs tree
+        val () = Scenarios.success (InstallChecks.execute dir "extract" root "" ["tar", "-xzf", dir ^ "/real/rune-rscheme2-linux.tar.gz", "-C", tree])
+        val prefix = dir ^ "/RScheme relocated prefix"
+        val script = tree ^ "/rune-rscheme2-linux/install.sh"
+        val () = Scenarios.success (InstallChecks.execute dir "install" root "" ["sh", script, "--prefix", prefix, "--arch", "x86_64"])
+        val wrapper = read (prefix ^ "/bin/rscheme")
+        val () = need (String.isSubstring "../lib/rscheme/rscheme.rbc" wrapper andalso not (String.isSubstring root wrapper),
+                       "rscheme launcher is not relocatable")
+        val layer = prefix ^ "/lib/rscheme/rscheme.layer"
+        fun filesOf d = if isDir d then List.concat (List.map (fn n => filesOf (d ^ "/" ^ n)) (entries d)) else [d]
+        val shipped = filesOf layer
+        val () = need (not (List.null shipped) andalso List.all (fn f => not (OS.FileSys.access (f, [OS.FileSys.A_WRITE]))) shipped,
+                       "installed rscheme.layer is missing or not read-only")
+        val work = dir ^ "/work"
+        val () = put work "main.scm" "(import (scheme base) (scheme write))\n(write (+ 20 22))\n(newline)\n"
+        val () = Scenarios.success (InstallChecks.execute dir "rscheme-version" work "" [prefix ^ "/bin/rscheme", "--version"])
+        val compiled = InstallChecks.execute dir "rscheme-compile" work ""
+          [prefix ^ "/bin/rscheme", "--language=r7rs-small", "--show-units", "--store", dir ^ "/own-store", "main.scm", "-o", "main.rbc"]
+        val () = Scenarios.success compiled
+        val () = need (String.isSubstring "cached" (#errors compiled) orelse String.isSubstring "cached" (#output compiled),
+                       "installed rscheme did not take R7RS library units from rscheme.layer")
+        val () = need (filesOf layer = shipped, "installed rscheme wrote into read-only rscheme.layer")
+        val () = Scenarios.output (InstallChecks.execute dir "rscheme-run" work "" [prefix ^ "/bin/runevm", "main.rbc"]) "42\n"
+        val () = Scenarios.output (InstallChecks.execute dir "rscheme-interp" work ""
+          [prefix ^ "/bin/rscheme", "--language=r7rs-small", "--store", dir ^ "/own-store", "main.scm"]) "42\n"
+        val () = Scenarios.output (InstallChecks.execute dir "rscheme-r6rs" work ""
+          [prefix ^ "/bin/rscheme", "--language=r6rs", "--no-store", "-e", "#!r6rs (import (rnrs base) (rnrs io simple)) (write (+ 40 2)) (newline)"]) "42\n"
+        val () = Scenarios.output (InstallChecks.execute dir "rscheme-srfi" work ""
+          [prefix ^ "/bin/rscheme", "--language=r7rs-small", "--ext=srfi", "--no-store", "-e", "(import (scheme base) (srfi 1)) (fold + 0 (iota 5))"]) "10\n"
+        val () = write (prefix ^ "/bin/unrelated", "keep\n")
+        val () = Scenarios.success (InstallChecks.execute dir "uninstall" root "" ["sh", script, "--prefix", prefix, "--uninstall"])
+        val () = need (not (exists (prefix ^ "/bin/rscheme")) andalso not (exists (prefix ^ "/lib/rscheme"))
+                       andalso not (exists (prefix ^ "/lib/rune"))
+                       andalso read (prefix ^ "/bin/unrelated") = "keep\n",
+                       "rscheme uninstall retained owned files or removed unrelated files")
+    in say "PASS distribution/rscheme-install-run-uninstall\n" end
   fun archives () =
     let val dir = directory ()
         val (linux, windows) = maps false
@@ -522,6 +663,19 @@ struct
                        "Windows installer omitted rhc launcher, Prelude, or snapshot")
         val () = Scenarios.success (InstallChecks.execute dir "windows-rhc-uninstall" (stage ^ "/rhc-prefix") "" ["cmd.exe", "/c", "uninstall.bat"])
         val () = need (not (exists (stage ^ "/rhc-prefix")), "Windows rhc uninstall left its prefix")
+        (* Verify rscheme.cmd and rscheme library installation and clean uninstall on Windows. *)
+        val rschemeZip = dir ^ "/rscheme/archives/rune-rscheme1-windows.zip"
+        val () = Scenarios.success (InstallChecks.execute dir "windows-rscheme-extract" root "" ["unzip", "-q", rschemeZip, "-d", stage])
+        val () = Scenarios.success (InstallChecks.execute dir "windows-rscheme-install" stage ""
+            ["cmd.exe", "/c", "set RUNE_INSTALL_PAUSE=1&& call rune-rscheme1-windows\\install.bat --prefix rscheme-prefix --arch x86_64 --no-register"])
+        val () = need (exists (stage ^ "/rscheme-prefix/bin/rscheme.cmd") andalso exists (stage ^ "/rscheme-prefix/lib/rscheme/rscheme.rbc")
+                       andalso exists (stage ^ "/rscheme-prefix/lib/rscheme/r7rs/scheme/base.sld")
+                       andalso exists (stage ^ "/rscheme-prefix/lib/rscheme/rscheme.support.layer/registers/u1.rbu")
+                       andalso exists (stage ^ "/rscheme-prefix/lib/rscheme/rscheme.eval.layer/registers/e1.rbu")
+                       andalso exists (stage ^ "/rscheme-prefix/lib/rscheme/rscheme.layer/c1/k1/e1"),
+                       "Windows installer omitted rscheme launcher, base.sld, or layers")
+        val () = Scenarios.success (InstallChecks.execute dir "windows-rscheme-uninstall" (stage ^ "/rscheme-prefix") "" ["cmd.exe", "/c", "uninstall.bat"])
+        val () = need (not (exists (stage ^ "/rscheme-prefix")), "Windows rscheme uninstall left its prefix")
         val () = rmTree stage
     in say "PASS distribution/windows-installer\n" end
 end

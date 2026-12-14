@@ -266,6 +266,12 @@
   --rune-syn-number-style: normal;
   --rune-syn-number-decoration: none;
   --rune-syn-number-opacity: 1;
+  --rune-syn-imaginary-color: #bc05bc;
+  --rune-syn-imaginary-background: transparent;
+  --rune-syn-imaginary-weight: normal;
+  --rune-syn-imaginary-style: italic;
+  --rune-syn-imaginary-decoration: none;
+  --rune-syn-imaginary-opacity: 1;
   --rune-syn-type-color: #0451a5;
   --rune-syn-type-background: transparent;
   --rune-syn-type-weight: normal;
@@ -605,6 +611,12 @@
   --rune-syn-number-style: normal;
   --rune-syn-number-decoration: none;
   --rune-syn-number-opacity: 1;
+  --rune-syn-imaginary-color: #c19c00;
+  --rune-syn-imaginary-background: transparent;
+  --rune-syn-imaginary-weight: normal;
+  --rune-syn-imaginary-style: italic;
+  --rune-syn-imaginary-decoration: none;
+  --rune-syn-imaginary-opacity: 1;
   --rune-syn-type-color: #61d6d6;
   --rune-syn-type-background: transparent;
   --rune-syn-type-weight: normal;
@@ -723,6 +735,7 @@
 .rune-syn-punct { color: var(--rune-syn-punct-color); background: var(--rune-syn-punct-background); font-weight: var(--rune-syn-punct-weight); font-style: var(--rune-syn-punct-style); text-decoration: var(--rune-syn-punct-decoration); opacity: var(--rune-syn-punct-opacity); }
 .rune-syn-constructor { color: var(--rune-syn-constructor-color); background: var(--rune-syn-constructor-background); font-weight: var(--rune-syn-constructor-weight); font-style: var(--rune-syn-constructor-style); text-decoration: var(--rune-syn-constructor-decoration); opacity: var(--rune-syn-constructor-opacity); }
 .rune-syn-number { color: var(--rune-syn-number-color); background: var(--rune-syn-number-background); font-weight: var(--rune-syn-number-weight); font-style: var(--rune-syn-number-style); text-decoration: var(--rune-syn-number-decoration); opacity: var(--rune-syn-number-opacity); }
+.rune-syn-imaginary { color: var(--rune-syn-imaginary-color); background: var(--rune-syn-imaginary-background); font-weight: var(--rune-syn-imaginary-weight); font-style: var(--rune-syn-imaginary-style); text-decoration: var(--rune-syn-imaginary-decoration); opacity: var(--rune-syn-imaginary-opacity); }
 .rune-syn-type { color: var(--rune-syn-type-color); background: var(--rune-syn-type-background); font-weight: var(--rune-syn-type-weight); font-style: var(--rune-syn-type-style); text-decoration: var(--rune-syn-type-decoration); opacity: var(--rune-syn-type-opacity); }
 .rune-syn-tyvar { color: var(--rune-syn-tyvar-color); background: var(--rune-syn-tyvar-background); font-weight: var(--rune-syn-tyvar-weight); font-style: var(--rune-syn-tyvar-style); text-decoration: var(--rune-syn-tyvar-decoration); opacity: var(--rune-syn-tyvar-opacity); }
 .rune-syn-module { color: var(--rune-syn-module-color); background: var(--rune-syn-module-background); font-weight: var(--rune-syn-module-weight); font-style: var(--rune-syn-module-style); text-decoration: var(--rune-syn-module-decoration); opacity: var(--rune-syn-module-opacity); }

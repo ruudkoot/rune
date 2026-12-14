@@ -1,0 +1,5 @@
+(import (scheme base) (scheme char) (scheme write))
+(let ((a '#0=(x . #0#))
+      (b '#1=(x x . #1#)))
+  (write (vector (equal? a b) (string-foldcase "STRASSE") (digit-value #\٥)))
+  (newline))

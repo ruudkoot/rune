@@ -390,8 +390,7 @@ struct
     | _ => []
   fun hold (why, t) = case why of SOME w => Test.pending w t | NONE => t
   fun job (name, args) = Oracles.jobIn ("", name, args, [], 1, 600, 1800)
-  val covers = ["covers:tests/hs/lang/*", "covers:tests/hs/meta/*", "covers:lib/language/haskell/*", "covers:src/rhc/*",
-                "covers:tests/runner/hsmeta.sml"]
+  val components = ["component:rhc"]
   fun tree () =
     let
       val progs = glob ("tests/hs/lang", ".hs")
@@ -400,17 +399,17 @@ struct
         List.map (fn src =>
                     let val n = OS.Path.base (OS.Path.file src)
                     in hold (case HsConformance.pendingFile src of SOME w => SOME w | NONE => HsConformance.pendingUntil rows,
-                             Test.requires ["rhc"] (job (relation ^ "/" ^ n, ["hs-meta", relation, src])))
+                             Test.needs ["bin/rhc"] (job (relation ^ "/" ^ n, ["hs-meta", relation, src])))
                     end) srcs
       val mech = mechOf progs
       fun base src = OS.Path.base (OS.Path.file src)
       (* rhc's names on an even sample, which runs today *)
       fun names relation =
-        List.map (fn src => Test.requires ["rhc"] (job ("names/" ^ relation ^ "/" ^ OS.Path.base (OS.Path.file src), ["hs-meta-names", relation, src])))
+        List.map (fn src => Test.needs ["bin/rhc"] (job ("names/" ^ relation ^ "/" ^ OS.Path.base (OS.Path.file src), ["hs-meta-names", relation, src])))
                  (CompilerMutants.evenSample (progs, 30))
       fun pair src =
         let val n = OS.Path.base (OS.Path.file src)
-        in hold (HsConformance.pendingUntil (rowsOf src), Test.requires ["rhc"] (job ("pairs/" ^ n, ["hs-meta-pair", src]))) end
+        in hold (HsConformance.pendingUntil (rowsOf src), Test.needs ["bin/rhc"] (job ("pairs/" ^ n, ["hs-meta-pair", src]))) end
       (* make check's: one mechanical relation (braces) on the sample of
          ruling 47 (HsLang.sampled, never a program of lang-nightly.txt), the
          pairs and one relation of names (reorder); nightly every program in
@@ -427,6 +426,6 @@ struct
       List.foldl (fn (c, t) => Test.tag c t)
         (Test.tag "hs" (Test.describe "hs" [Test.describe "meta"
            [Test.tag "check" (Test.describe "" checked), Test.tag "nightly" (Test.describe "" nightly)]]))
-        covers
+        components
     end
 end

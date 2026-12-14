@@ -294,6 +294,7 @@ struct
       val index = R.indexOf (modules, claims, isPublic, strPages)
       val links = ref []
       val anchors = ref []
+      val artifacts = ref (StringMap.empty : DocArtifacts.artifact StringMap.map)
       val declared = List.concat (List.map (fn I.Decl {names, ...} => names | _ => []) modules)
       (* what the annotations say, by the member of a structure: every member
          that a page shows is one of a signature that a structure claims, a
@@ -341,7 +342,7 @@ struct
                    topLevel = topLevel, tests = tests, annotations = annotated,
                    ownSignature = fn s => List.exists (fn r => r = s) own,
                    strPageOf = strPageOf,
-                   links = links, anchors = anchors, outer = outer} : P.env)
+                   links = links, anchors = anchors, artifacts = artifacts, outer = outer} : P.env)
     end
 
   (* Individual source files retain the legacy visibility convention. *)
@@ -516,6 +517,9 @@ struct
     ^ "  **Example**, **Complexity** and **See also** are what they say. An example is more than an\n"
     ^ "  illustration: it is a claim that is true, compiled when the pages are made, with the members of\n"
     ^ "  the signature in scope, and the test suite tries it.\n"
+    ^ "- A **figure** shows a rendered SVG image produced from a `Figure:` comment's `Draw.scene`\n"
+    ^ "  expression, followed by a folded **Code** block (`<details><summary>Code</summary>`) holding\n"
+    ^ "  the self-contained SML snippet that generated it.\n"
     ^ "- A datatype has a table of its constructors, a record one of its fields.\n"
     ^ "- A quoted block is a note on how the library reads its specification: a **Reading** of text that is\n"
     ^ "  silent, ambiguous or contradictory, an **Erratum** of the specification, a **Deviation** of the\n"
@@ -900,6 +904,7 @@ struct
                                                                   strPageOf = #strPageOf env,
                                                                   tests = #tests env, annotations = #annotations env,
                                                                   links = #links env, anchors = #anchors env,
+                                                                  artifacts = #artifacts env,
                                                                   outer = #outer env},
                                                                  path, {page = R.sigPage (#signat o'), anchor = #anchor o'},
                                                                  Source.noSpan) ^ ")") g) ^ "\n"
@@ -978,7 +983,19 @@ struct
                SOME area => "Area: " ^ area ^ "\n\n" ^ String.concatWith "\n" more
              | NONE => String.concatWith "\n" (l :: more))
         | [] => ""
-      fun parsed body = T.parse (fn why => DocDiag.error (span, why)) body
+      fun parsed body =
+        let
+          val doc = T.parse (fn why => DocDiag.error (span, why)) body
+          val () =
+            List.app (fn T.Artifact _ =>
+                           DocDiag.error (span, "`Figure:` is only permitted in `.sml` doc comments, not in `README.md`")
+                       | T.Reserved {keyword = "Figure", ...} =>
+                           DocDiag.error (span, "`Figure:` is only permitted in `.sml` doc comments, not in `README.md`")
+                       | _ => ())
+                     doc
+        in
+          doc
+        end
       fun bad () =
         (DocDiag.error (span, "a library's README.md begins with its name, `# Debug Adapter Protocol`");
          {title = "", doc = []})
@@ -1071,7 +1088,7 @@ struct
   (* Every anchor of a page once, and every link to a page and an anchor that
      are there. pages: the pages that exist, or NONE when only some pages were
      made and links to others cannot be judged. *)
-  fun verify (env : P.env, pages : string list option) : unit =
+  fun verifyLinks (env : P.env, pages : string list option, checkArtifacts : bool) : unit =
     let
       val anchors = List.rev (!(#anchors env))
       val () =
@@ -1089,7 +1106,8 @@ struct
       fun exists page = case pages of SOME ps => List.exists (fn p => p = page) ps | NONE => true
     in
       List.app (fn (page, a, span) =>
-                  if not (exists page) then
+                  if not checkArtifacts andalso String.isPrefix "fig/" page then ()
+                  else if not (exists page) then
                     DocDiag.error (span, "a link leads to " ^ page ^ ", which is not generated")
                   else if a <> "" andalso (isSome pages orelse StringMap.member (made, page))
                           andalso not (StringMap.member (known, page ^ "#" ^ a)) then
@@ -1097,6 +1115,8 @@ struct
                   else ())
                (List.rev (!(#links env)))
     end
+
+  fun verify (env : P.env, pages : string list option) : unit = verifyLinks (env, pages, true)
 
   (* ---- every specified member has a check ---- *)
   (* For every structure that claims a signature, every value and exception
@@ -1611,6 +1631,7 @@ struct
              | "Status" => ""
              | "Implements" => ""
              | "Pinned by" => ""
+             | "Figure" => ""
              | _ =>
                  if T.isNote keyword then "> **" ^ modified (keyword, modifier) ^ "** " ^ inl body ^ "\n\n"
                  else "**" ^ modified (keyword, modifier) ^ "** " ^ inl body ^ "\n\n")
@@ -1709,6 +1730,7 @@ struct
   fun build {dir : string, prelude : DocElab.prelude, title : string option, out : string, tests : string option,
              annotations : string option, lawSkips : string option, basisDocs : string option,
              libraryDocs : (string * string) list, basisLibrary : bool,
+             artifactsDir : string option,
              shared : {href : string, emit : bool}} : file list =
     let
       val {title, overview} = pageTitle (dir, title)
@@ -1744,6 +1766,19 @@ struct
                           SOME (I.Signature {doc, ...}) => P.statusOf doc
                         | _ => "required"
       val exampleStructure = exampleStructureOf (claims, sigStatus)
+      val structDocs = List.map (fn (name, _, body : I.structRecord, _) => {name = name, doc = #doc body}) paged
+      val artifacts =
+        if not (DocArtifacts.hasAny {sigs = sigs, structs = structDocs}) then []
+        else
+          let
+            val fp = DocArtifacts.depFingerprint {libDir = #root prelude, dir = dir, runLibraries = ["draw", "svg"]}
+          in
+            DocArtifacts.extract {sigs = sigs, structs = structDocs, structureOf = exampleStructure, depFingerprint = fp}
+          end
+      val () =
+        #artifacts (env "") :=
+          List.foldl (fn (a : DocArtifacts.artifact, m) => StringMap.insert (m, #id a, a))
+                     StringMap.empty artifacts
       (* the claims that name a signature of the library, checked by the compiler *)
       val elaborated = DocElab.library (dir, prelude)
       val () =
@@ -1807,7 +1842,12 @@ struct
              DocPage.lawVariables :=
                (fn (signat, code) =>
                   Option.map #2 (List.find (fn (l : DocLaws.law, _) => #signat l = signat andalso #code l = code)
-                                           (!DocLaws.elaborated))))
+                                           (!DocLaws.elaborated)));
+             if List.null artifacts then ()
+             else
+               (case DocElab.extendForArtifacts (dir, prelude, lib, DocArtifacts.requiredElabLibraries artifacts) of
+                  SOME artLib => List.app (DocElab.checkArtifact artLib) artifacts
+                | NONE => ()))
         | NONE => ()
       val functors = List.mapPartial (fn I.Functor f => if isPublic (#name f) then SOME f else NONE | _ => NONE) modules
       val sigPages = List.map (fn s : I.signatureRecord => (R.sigPage (#name s), P.signaturePage (env "../", title) s)) sigs
@@ -2096,6 +2136,14 @@ struct
              :: (case elaborated of
                    SOME lib => [("types.md", typesPage isPublic (env "", title, modules, lib, DocElab.typeNames (lib, isPublic)))]
                  | NONE => [])
+      val preLoadErrors = DocDiag.numErrors ()
+      val artifactFiles =
+        case (artifactsDir, artifacts) of
+          (SOME d, _ :: _) =>
+            if preLoadErrors > 0 then []
+            else DocArtifacts.loadFromDir {dir = d, artifacts = artifacts}
+        | _ => []
+      val checkArtifactLinks = isSome artifactsDir andalso DocDiag.numErrors () = preLoadErrors
       val files =
         ("README.md", readme (env "", title, overview, sigs, List.map (fn f => (#name f, #doc f)) functors, letters,
                               isSome elaborated, basisLibrary, #href shared))
@@ -2125,8 +2173,8 @@ struct
                                          List.map (fn s : I.signatureRecord => (#name s, #file s))
                                                   (List.filter (fn s : I.signatureRecord => isPublic (#name s)) sigs)))
         :: sigPages @ strPages @ funPages @ indexFiles
-        @ basisPages)
-      val () = verify (env "", SOME (List.map #1 files))
+        @ basisPages @ artifactFiles)
+      val () = verifyLinks (env "", SOME (List.map #1 files), checkArtifactLinks)
       (* file names differ in more than case, for the file systems that ignore it *)
       val () =
         ignore (List.foldl (fn ((path, _), seen) =>
@@ -2227,6 +2275,47 @@ struct
       coverageOf isPublic (modules, claims, index, DocTests.suite tests, tests)
     end
 
+  (* Emit a single batched SML + .build artifact renderer program for a library,
+     writing nothing and returning NONE when the library declares 0 artifacts
+     or when all artifacts match `existingManifest`. *)
+  fun artifactsProgram {dir : string, prelude : DocElab.prelude, outFile : string,
+                        libDir : string option, library : string,
+                        existingManifest : string option} : {smlFile : string, buildFile : string} option =
+    let
+      val isPublic = publicOf dir
+      val modules = load dir
+      val sigs = sort (fn (a : I.signatureRecord, b : I.signatureRecord) => String.compare (#name a, #name b) = LESS) (signaturesOf isPublic modules)
+      val (claims, index, paged, _) = envOfUsing isPublic (modules, "", [], [], NONE, [])
+      fun sigStatus s = case StringMap.find (#signatures index, s) of
+                          SOME (I.Signature {doc, ...}) => P.statusOf doc
+                        | _ => "required"
+      val exampleStructure = exampleStructureOf (claims, sigStatus)
+      val structDocs = List.map (fn (name, _, body : I.structRecord, _) => {name = name, doc = #doc body}) paged
+    in
+      if not (DocArtifacts.hasAny {sigs = sigs, structs = structDocs}) then
+        (DocArtifacts.removeProgram outFile; NONE)
+      else
+        let
+          val fp = DocArtifacts.depFingerprint {libDir = libDir, dir = dir, runLibraries = ["draw", "svg"]}
+          val artifacts = DocArtifacts.extract {sigs = sigs, structs = structDocs, structureOf = exampleStructure, depFingerprint = fp}
+        in
+          (case DocElab.library (dir, prelude) of
+             SOME lib =>
+               (case DocElab.extendForArtifacts (dir, prelude, lib, DocArtifacts.requiredElabLibraries artifacts) of
+                  SOME artLib => List.app (DocElab.checkArtifact artLib) artifacts
+                | NONE => ())
+           | NONE => ());
+          if DocDiag.numErrors () > 0 then
+            (DocArtifacts.removeProgram outFile; NONE)
+          else if (case existingManifest of
+                     SOME mf => DocArtifacts.allCached {existingManifest = mf, artifacts = artifacts}
+                   | NONE => false) then
+            (DocArtifacts.removeProgram outFile; NONE)
+          else
+            DocArtifacts.emitProgram {outFile = outFile, libDir = libDir, library = library, artifacts = artifacts}
+        end
+    end
+
   (* ---- on disk ---- *)
   fun readFile (path : string) : string option =
     let val ins = TextIO.openIn path
@@ -2241,7 +2330,7 @@ struct
                           in (if isDir p then () else OS.FileSys.mkDir p); p end)
                        (if String.isPrefix "/" path then "/" else "") (components path))
 
-  (* The generated files that are in a directory: .md and .tsv, below out. *)
+  (* The generated files that are in a directory: .md, .tsv, .sml and .svg below out. *)
   fun existing (out : string) : string list =
     let
       fun walk (rel : string) : string list =
@@ -2255,7 +2344,9 @@ struct
                                    let val r = if rel = "" then n else rel ^ "/" ^ n
                                    in
                                      if isDir (out ^ "/" ^ r) then walk r
-                                     else if String.isSuffix ".md" n orelse String.isSuffix ".tsv" n orelse String.isSuffix ".sml" n then [r] else []
+                                     else if String.isSuffix ".md" n orelse String.isSuffix ".tsv" n
+                                             orelse String.isSuffix ".sml" n orelse String.isSuffix ".svg" n
+                                     then [r] else []
                                    end) names)
         end
     in
@@ -2264,6 +2355,37 @@ struct
 
   fun stale (out : string, files : file list) : string list =
     List.filter (fn p => not (List.exists (fn (q, _) => q = p) files)) (existing out)
+
+  val atomicSeq = ref 0
+
+  fun writeAtomic (full : string, text : string) : unit =
+    if readFile full = SOME text then ()
+    else
+      let
+        val seq = !atomicSeq
+        val () = atomicSeq := seq + 1
+        val dir = OS.Path.dir full
+        val base = OS.Path.file full
+        val pid = Int.toString (SysWord.toInt (Posix.Process.pidToWord (Posix.ProcEnv.getpid ())))
+        val tmp =
+          (if dir = "" orelse dir = "." then "" else dir ^ "/")
+          ^ "." ^ base ^ ".tmp." ^ pid ^ "." ^ Int.toString seq
+        val outsOpt : TextIO.outstream option ref = ref NONE
+      in
+        (let
+           val outs = TextIO.openOut tmp
+           val () = outsOpt := SOME outs
+           val () = TextIO.output (outs, text)
+           val () = outsOpt := NONE
+           val () = TextIO.closeOut outs
+         in
+           OS.FileSys.rename {old = tmp, new = full}
+         end)
+        handle ex =>
+          ((case !outsOpt of SOME outs => (TextIO.closeOut outs handle IO.Io _ => ()) | NONE => ());
+           (OS.FileSys.remove tmp handle OS.SysErr _ => ());
+           raise ex)
+      end
 
   fun write (out : string, files : file list) : unit =
     (List.app (fn (path, text) =>
@@ -2274,10 +2396,12 @@ struct
                              | [] => out
                  in
                    makeDirs dir;
-                   if readFile full = SOME text then ()
-                   else let val outs = TextIO.openOut full in TextIO.output (outs, text); TextIO.closeOut outs end
+                   writeAtomic (full, text)
                  end) files;
-     List.app (fn p => OS.FileSys.remove (out ^ "/" ^ p)) (stale (out, files)))
+     List.app (fn p => OS.FileSys.remove (out ^ "/" ^ p)) (stale (out, files));
+     if not (List.exists (fn (p, _) => String.isPrefix "fig/" p) files) andalso isDir (out ^ "/fig") then
+       (OS.FileSys.rmDir (out ^ "/fig") handle OS.SysErr _ => ())
+     else ())
 
   (* What differs between the tree on disk and what would be generated. *)
   fun check (out : string, files : file list) : string list =

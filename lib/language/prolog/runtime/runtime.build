@@ -1,0 +1,20 @@
+(* Prolog SML runtime support layer (docs/plans/language/prolog.md, M8, M11,
+   M12, M19, M20-M26): arithmetic, streams and read_term/write_term, Logical
+   Update View dynamic database, trail-synchronized CLP(B/Q/R/FD) + CHR
+   solvers, SLG tabling engine, built-in dispatcher, and flat Mid support ABI. *)
+files
+  pl_arith_sig.sml
+  pl_arith.sml
+  pl_io_sig.sml
+  pl_io.sml
+  pl_db_sig.sml
+  pl_db.sml
+  pl_solvers_sig.sml
+  pl_solvers.sml
+  pl_tabling_sig.sml
+  pl_tabling.sml
+  pl_builtins_sig.sml
+  pl_builtins.sml
+  pl_support_sig.sml
+  pl_support.sml
+end

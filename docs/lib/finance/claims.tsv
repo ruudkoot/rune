@@ -1,0 +1,27 @@
+name	kind	signature	realisations	status	origin	source
+CONTRACT	signature			required	declared	lib/finance/contract_sig.sml
+CREDIT_CURVE	signature			required	declared	lib/finance/credit_curve_sig.sml
+INSTRUMENT	signature			required	declared	lib/finance/instrument_sig.sml
+LEGAL	signature			required	declared	lib/finance/legal_sig.sml
+MARKET	signature			required	declared	lib/finance/market_sig.sml
+MONEY	signature			required	declared	lib/finance/money_sig.sml
+MONTE_CARLO	signature			required	declared	lib/finance/monte_carlo_sig.sml
+PRICING	signature			required	declared	lib/finance/pricing_sig.sml
+RISK	signature			required	declared	lib/finance/risk_sig.sml
+SYNTHETIC_MARKET	signature			required	declared	lib/finance/synthetic_market_sig.sml
+VOL_SURFACE	signature			required	declared	lib/finance/vol_surface_sig.sml
+XVA	signature			required	declared	lib/finance/xva_sig.sml
+YIELD_CURVE	signature			required	declared	lib/finance/yield_curve_sig.sml
+Contract	structure	CONTRACT		required	claimed	lib/finance/contract.sml
+CreditCurve	structure	CREDIT_CURVE		required	claimed	lib/finance/credit_curve.sml
+Instrument	structure	INSTRUMENT		required	claimed	lib/finance/instrument.sml
+Legal	structure	LEGAL		required	claimed	lib/finance/legal.sml
+Market	structure	MARKET		required	claimed	lib/finance/market.sml
+Money	structure	MONEY		required	claimed	lib/finance/money.sml
+MonteCarlo	structure	MONTE_CARLO		required	claimed	lib/finance/monte_carlo.sml
+Pricing	structure	PRICING		required	claimed	lib/finance/pricing.sml
+Risk	structure	RISK		required	claimed	lib/finance/risk.sml
+SyntheticMarket	structure	SYNTHETIC_MARKET		required	claimed	lib/finance/synthetic_market.sml
+VolSurface	structure	VOL_SURFACE		required	claimed	lib/finance/vol_surface.sml
+Xva	structure	XVA		required	claimed	lib/finance/xva.sml
+YieldCurve	structure	YIELD_CURVE		required	claimed	lib/finance/yield_curve.sml
