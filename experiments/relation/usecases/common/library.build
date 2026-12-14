@@ -1,0 +1,8 @@
+(* Shared canonical datasets and contract specifications for UC1..UC12 + UC12b (M9A). *)
+requires collections pretty json sqlite calendar math plot svg png font draw color rational realinf logic random unicode end
+exports (structure UcContract,
+         structure UcData)
+annotate "demand" in
+  uc_contract.sml
+  uc_data.sml
+end

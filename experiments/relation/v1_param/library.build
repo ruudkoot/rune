@@ -1,0 +1,11 @@
+(* V1 Pure SML '97 Parametric Record Relations (M2). *)
+requires ./experiments/relation/shared collections pretty json sqlite calendar math random rational unicode end
+exports (structure V1Index,
+         signature V1_REL, structure V1Rel,
+         structure V1Window)
+annotate "demand" in
+  v1_index.sml
+  v1_rel_sig.sml
+  v1_rel.sml
+  v1_window.sml
+end

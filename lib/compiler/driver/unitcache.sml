@@ -160,6 +160,8 @@ struct
      ("intbits", Int.toString (!Target.intBits)), ("flex", Elaborate.flexModeName (!Elaborate.flexRecords)),
      ("overloading", Elaborate.overloadModeName (!Elaborate.overloading)),
      ("freetyvars", Elaborate.freeModeName (!Elaborate.freeTyvars)),
+     ("experimental-relations", if !Parser.experimentalRelations then "1" else "0"),
+     ("experimental-records", if !Parser.experimentalRecords then "1" else "0"),
      ("fuel", case !Pass.fuel of NONE => "-" | SOME n => Int.toString n), ("hash", P.probe ()),
      (* what a limit gives is what the compile gives: --functor-budget
         changes the code, --type-work and --match-work whether there is any *)
@@ -185,7 +187,7 @@ struct
      width, the limits and what is inlined, none of which moves a static hash
      (E24). An analysis reads a static layer, so it takes an entry of any
      configuration whose static settings are its own *)
-  val staticNames = ["identity", "cache", "basis", "hash", "flex", "overloading", "freetyvars"]
+  val staticNames = ["identity", "cache", "basis", "hash", "flex", "overloading", "freetyvars", "experimental-relations", "experimental-records"]
   fun staticSettings () : (string * string) list =
     List.filter (fn (n, _) => List.exists (fn m => m = n) staticNames) (settings ())
 

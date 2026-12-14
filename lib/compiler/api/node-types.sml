@@ -128,6 +128,7 @@ struct
         | S.Record fs => List.concat (List.map (vars o #2) fs)
         | S.Arrow (a, b) => vars a @ vars b
         | S.Flex {tv, eq, fields, ...} => (tv, eq) :: List.concat (List.map (vars o #2) fields)
+        | S.Relation {fields, ...} => List.concat (List.map (vars o #2) fields)
       val occurring = vars (#ty n)
       val own = List.mapPartial (fn tv => Option.map (fn (_, eq) => S.toStringWith printer (S.var (tv, eq, NONE, [], true)))
                                                     (List.find (fn (v, _) => v = tv) occurring)) (#own n)

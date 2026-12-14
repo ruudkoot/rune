@@ -1,0 +1,7 @@
+experiments/relation/v3_columnar/v3_col.sml
+experiments/relation/v3_columnar/v3_expr.sml
+experiments/relation/v3_columnar/v3_plan.sml
+experiments/relation/v3_columnar/v3_opt.sml
+experiments/relation/v3_columnar/v3_exec.sml
+experiments/relation/v3_columnar/v3_df_sig.sml
+experiments/relation/v3_columnar/v3_df.sml

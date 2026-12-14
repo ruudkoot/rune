@@ -1,0 +1,14 @@
+(* V5: Pure SML '97 Worst-Case Optimal Join (WCOJ / Leapfrog Triejoin) & Datalog (M6). *)
+requires collections pretty json sqlite calendar math rational unicode random ./experiments/relation/shared end
+exports (structure TrieRel,
+         structure Lftj,
+         structure Datalog,
+         signature V5_REL,
+         structure V5)
+annotate "demand" in
+  v5_trie.sml
+  v5_lftj.sml
+  v5_datalog.sml
+  v5_rel_sig.sml
+  v5_rel.sml
+end

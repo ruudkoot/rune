@@ -47,6 +47,71 @@ struct
       | ECase (e,rs,s, _) => let val s=note ("ECase",s,[count rs]) in ECase (exp e,List.map rule rs,s, freshId ()) end
       | EFn (rs,_,s, _) => let val s=note ("EFn",s,[count rs]) in EFn (List.map rule rs,ref NONE,s, freshId ()) end
       | EPrim (n,t,_,s, _) => let val s=note ("EPrim",s,[n]) in EPrim (n,ty t,ref NONE,s, freshId ()) end
+      | ERelation (es,spec,_,s, _) =>
+          let val s=note ("ERelation",s,[count es,count (#keys spec),count (#fds spec)])
+          in ERelation (List.map exp es,spec,ref NONE,s, freshId ()) end
+      | ERelSelect (e,p,_,_,s, _) =>
+          let val s=note ("ERelSelect",s,[])
+          in ERelSelect (exp e,exp p,ref [],ref NONE,s, freshId ()) end
+      | ERelProject (e,ls,spec,_,s, _) =>
+          let val s=note ("ERelProject",s,List.map #1 ls)
+          in ERelProject (exp e,List.map (fn (n,l) => (n,shift l)) ls,spec,ref NONE,s, freshId ()) end
+      | ERelExtend (e,fs,_,_,s, _) =>
+          let val s=note ("ERelExtend",s,List.map #1 fs)
+          in ERelExtend (exp e,List.map (fn (n,e',l) => (n,exp e',shift l)) fs,ref [],ref NONE,s, freshId ()) end
+      | ERelRename (e,fs,_,s, _) =>
+          let val s=note ("ERelRename",s,List.map (fn (a,b,_) => a ^ "=" ^ b) fs)
+          in ERelRename (exp e,List.map (fn (a,b,l) => (a,b,shift l)) fs,ref NONE,s, freshId ()) end
+      | ERelJoin (k,a,b,_,_,s, _) =>
+          let
+            fun joinKind k =
+              case k of
+                JoinProduct => JoinProduct | JoinNatural => JoinNatural | JoinEqui ps => JoinEqui ps
+              | JoinTheta p => JoinTheta (exp p) | JoinLeft ps => JoinLeft ps | JoinRight ps => JoinRight ps
+              | JoinFull ps => JoinFull ps | JoinSemi ps => JoinSemi ps | JoinAnti ps => JoinAnti ps
+            val tag = case k of JoinProduct => "product" | JoinNatural => "natural" | JoinEqui _ => "equi"
+              | JoinTheta _ => "theta" | JoinLeft _ => "left" | JoinRight _ => "right"
+              | JoinFull _ => "full" | JoinSemi _ => "semi" | JoinAnti _ => "anti"
+            val s=note ("ERelJoin",s,[tag])
+          in ERelJoin (joinKind k,exp a,exp b,ref [],ref NONE,s, freshId ()) end
+      | ERelSetOp (opk,a,b,_,s, _) =>
+          let val tag = case opk of RelUnion => "union" | RelDifference => "difference" | RelIntersect => "intersect"
+              val s=note ("ERelSetOp",s,[tag])
+          in ERelSetOp (opk,exp a,exp b,ref NONE,s, freshId ()) end
+      | ERelDivide (a,b,_,s, _) =>
+          let val s=note ("ERelDivide",s,[])
+          in ERelDivide (exp a,exp b,ref NONE,s, freshId ()) end
+      | ERelGroupBy (e,ks,ags,_,_,s, _) =>
+          let
+            fun aggCopy a =
+              case a of
+                AggCount => AggCount
+              | AggCountDistinct (c, _) => AggCountDistinct (c, ref NONE)
+              | AggSum (c, _) => AggSum (c, ref NONE)
+              | AggAvg (c, _) => AggAvg (c, ref NONE)
+              | AggMin (c, _) => AggMin (c, ref NONE)
+              | AggMax (c, _) => AggMax (c, ref NONE)
+              | AggExpr e' => AggExpr (exp e')
+            val s=note ("ERelGroupBy",s,List.map #1 ks @ List.map #1 ags)
+          in
+            ERelGroupBy (exp e,List.map (fn (n,l) => (n,shift l)) ks,
+              List.map (fn (n,a,l) => (n,aggCopy a,shift l)) ags,ref [],ref NONE,s, freshId ())
+          end
+      | ERecUpdate (r,l,e,_,s, _) =>
+          let val s=note ("ERecUpdate",s,[l])
+          in ERecUpdate (exp r,l,exp e,ref NONE,s, freshId ()) end
+      | ERecExtend (r,l,e,_,s, _) =>
+          let val s=note ("ERecExtend",s,[l])
+          in ERecExtend (exp r,l,exp e,ref NONE,s, freshId ()) end
+      | ERecRestrict (r,ls,_,s, _) =>
+          let val s=note ("ERecRestrict",s,ls)
+          in ERecRestrict (exp r,ls,ref NONE,s, freshId ()) end
+      | ERecMerge (a,b,_,s, _) =>
+          let val s=note ("ERecMerge",s,[])
+          in ERecMerge (exp a,exp b,ref NONE,s, freshId ()) end
+      | EOrdHash (_,s, _) =>
+          let val s=note ("EOrdHash",s,[])
+          in EOrdHash (ref NONE,s, freshId ()) end
       and rule (p,e)=(pat p,exp e)
       and pat p = case p of
         PWild (s, _) => PWild (note ("PWild",s,[]), freshId ())
@@ -67,6 +132,9 @@ struct
       | TyTuple (ts,s, _) => let val s=note ("TyTuple",s,[count ts]) in TyTuple (List.map ty ts,s, freshId ()) end
       | TyCon (ts,id,s, _) => let val s=note ("TyCon",s,count ts :: lid id) in TyCon (List.map ty ts,id,s, freshId ()) end
       | TyArrow (a,b,s, _) => let val s=note ("TyArrow",s,[]) in TyArrow (ty a,ty b,s, freshId ()) end
+      | TyRelation (t,spec,s, _) =>
+          let val s=note ("TyRelation",s,[count (#keys spec),count (#fds spec)])
+          in TyRelation (ty t,spec,s, freshId ()) end
       and dec d = case d of
         DVal (vs,bs,s, _) => let val s=note ("DVal",s,count bs :: List.map #1 vs) in DVal (tyvars vs,List.map rule bs,s, freshId ()) end
       | DValRec (vs,bs,s, _) => let val s=note ("DValRec",s,count bs :: List.map #1 vs) in DValRec (tyvars vs,List.map rule bs,s, freshId ()) end
@@ -88,6 +156,9 @@ struct
       | DStructure (bs,s, _) => let val s=note ("DStructure",s,[count bs]) in DStructure (List.map strbind bs,s, freshId ()) end
       | DSignature (bs,s, _) => let val s=note ("DSignature",s,[count bs]) in DSignature (List.map sigbind bs,s, freshId ()) end
       | DFunctor (bs,s, _) => let val s=note ("DFunctor",s,[count bs]) in DFunctor (List.map funbind bs,s, freshId ()) end
+      | DOrderType (id,_,c,h,s, _) =>
+          let val s=note ("DOrderType",s,lid id)
+          in DOrderType (id,ref NONE,exp c,optional exp h,s, freshId ()) end
       and fundef ({name,clauses,span,...}:Ast.fundef) =
         let val cs=List.map clause clauses
             val span=note ("fundef",span,[name,count clauses])

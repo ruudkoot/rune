@@ -21,8 +21,10 @@ struct
   datatype ctx = Top | Str | Let
 
   fun parseChunk (toks : Lexer.item vector, initialFixity : Fixity.env,
-                  first : int, orPatterns : bool, reuse, remember) =
+                  first : int, orPatterns : bool, experimentalRelations : bool, experimentalRecords : bool, reuse, remember) =
     let
+      val relExt = experimentalRelations
+      val recExt = experimentalRecords
       val ntoks = Vector.length toks
       val pos = ref first
       val topdecEnds = ref [] : int list ref
@@ -140,11 +142,64 @@ struct
           val start = peekSpan ()
           fun loop t =
             case peek () of
-              ID s => if s = "*" then t else (advance (); loop (TyCon ([t], ([], s), spanFrom start, freshId ())))
+              ID "relation" =>
+                if relExt then
+                  (advance ();
+                   let val spec = parseRelFdSpec ()
+                   in loop (TyRelation (t, spec, spanFrom start, freshId ())) end)
+                else (advance (); loop (TyCon ([t], ([], "relation"), spanFrom start, freshId ())))
+            | ID s => if s = "*" then t else (advance (); loop (TyCon ([t], ([], s), spanFrom start, freshId ())))
             | LONGID (p, s) => (advance (); loop (TyCon ([t], (p, s), spanFrom start, freshId ())))
             | _ => t
         in
           loop (parseAtTy ())
+        end
+
+      and parseRelLabelList () : string list =
+        case peek () of
+          RPAREN => []
+        | _ =>
+            let
+              fun loop acc =
+                let val l = parseLabel ()
+                in if peek () = COMMA then (advance (); loop (l :: acc)) else List.rev (l :: acc) end
+            in loop [] end
+
+      and parseRelFdClause () : string list * string list =
+        let
+          val lhs =
+            case peek () of
+              ARROW => []
+            | _ => parseRelLabelList ()
+          val () = expect ARROW
+          val rhs = parseRelLabelList ()
+        in (lhs, rhs) end
+
+      and parseRelFdSpec () : rel_fd_spec =
+        let
+          val keys : string list list ref = ref []
+          val fds : (string list * string list) list ref = ref []
+          fun loop () =
+            case (peek (), peekAt 1) of
+              (ID "key", LPAREN) =>
+                (advance (); advance ();
+                 let val ks = parseRelLabelList ()
+                 in expect RPAREN;
+                    if List.null ks then err "key (...) requires at least one attribute"
+                    else (keys := ks :: !keys; loop ())
+                 end)
+            | (ID "fd", LPAREN) =>
+                (advance (); advance ();
+                 let
+                   fun clauses acc =
+                     let val c = parseRelFdClause ()
+                     in if peek () = SEMI then (advance (); clauses (c :: acc)) else List.rev (c :: acc) end
+                   val cs = if peek () = RPAREN then [] else clauses []
+                 in expect RPAREN; fds := !fds @ cs; loop () end)
+            | _ => ()
+          val () = loop ()
+        in
+          {keys = List.rev (!keys), fds = !fds}
         end
 
       and parseAtTy () =
@@ -377,7 +432,7 @@ struct
         case t of
           INT _ => true | WORD _ => true | REAL _ => true | STRING _ => true | WIDESTRING _ => true | CHAR _ => true
         | ID _ => true | LONGID _ => true | OP => true | LBRACE => true | HASH => true
-        | LPAREN => true | LBRACKET => true | LET => true | PRIM => true | EQUALS => true
+        | LPAREN => true | LBRACKET => true | LET => true | PRIM => true | ORDHASH => true | EQUALS => true
         | _ => false
 
       fun parseExp () : exp =
@@ -459,10 +514,44 @@ struct
 
       and parseInfExp () : exp =
         let
+          fun app (f, a) = EApp (f, a, Source.join (spanOfExp f, spanOfExp a), freshId ())
+          fun popAppPrefix (Atom e :: rest, atoms) = popAppPrefix (rest, e :: atoms)
+            | popAppPrefix (rest, atoms) = (atoms, rest)
           fun collect acc =
             case peek () of
               ID s =>
-                if isInfixId s then
+                if (relExt orelse recExt) andalso s = "order" andalso peekAt 1 = TYPE then
+                  List.rev acc
+                else if recExt andalso s = "\\" andalso peekAt 1 = LBRACE
+                   andalso not (isInfixId "\\")
+                   andalso (case acc of Atom _ :: _ => true | _ => false) then
+                  let
+                    val (atoms, rest) = popAppPrefix (acc, [])
+                    val lhs = List.foldl (fn (arg, fnExp) => app (fnExp, arg)) (hd atoms) (tl atoms)
+                    val () = advance ()
+                    val () = advance ()
+                    fun loop ls =
+                      if peek () = RBRACE then List.rev ls
+                      else let val l = parseLabel ()
+                           in if peek () = COMMA then (advance (); loop (l :: ls)) else List.rev (l :: ls) end
+                    val ls = loop []
+                    val () = expect RBRACE
+                    val () = if List.null ls then err "expected at least one label in record restriction" else ()
+                    val whole = spanFrom (spanOfExp lhs)
+                  in
+                    collect (Atom (ERecRestrict (lhs, ls, ref NONE, whole, freshId ())) :: rest)
+                  end
+                else if relExt andalso (case acc of Atom _ :: _ => true | _ => false)
+                   andalso (s = "union" orelse s = "difference" orelse s = "intersect")
+                   andalso (startsAtExp (peekAt 1) orelse isPrefixStart (peekAt 1)) then
+                  let val sp = peekSpan ()
+                  in advance (); collect (Oper (s, Fixity.Infix 3, sp) :: acc) end
+                else if recExt andalso s = "++" andalso not (isInfixId s)
+                   andalso (case acc of Atom _ :: _ => true | _ => false)
+                   andalso (startsAtExp (peekAt 1) orelse isPrefixStart (peekAt 1)) then
+                  let val sp = peekSpan ()
+                  in advance (); collect (Oper (s, Fixity.Infix 5, sp) :: acc) end
+                else if isInfixId s then
                   let val sp = peekSpan ()
                   in advance (); collect (Oper (s, Fixity.lookup (!fixenv, s), sp) :: acc) end
                 else collect (Atom (parseAtExp ()) :: acc)
@@ -471,17 +560,399 @@ struct
                 in advance (); collect (Oper ("=", Fixity.lookup (!fixenv, "="), sp) :: acc) end
             | t => if startsAtExp t then collect (Atom (parseAtExp ()) :: acc) else List.rev acc
           val items = collect []
-          fun app (f, a) = EApp (f, a, Source.join (spanOfExp f, spanOfExp a), freshId ())
           fun binop (s, sp, l, r) =
             let val whole = Source.join (spanOfExp l, spanOfExp r)
-            in EApp (EVar (([], s), ref NONE, sp, freshId ()), ETuple ([l, r], whole, freshId ()), whole, freshId ()) end
+            in
+              if relExt andalso s = "union" then ERelSetOp (RelUnion, l, r, ref NONE, whole, freshId ())
+              else if relExt andalso s = "difference" then ERelSetOp (RelDifference, l, r, ref NONE, whole, freshId ())
+              else if relExt andalso s = "intersect" then ERelSetOp (RelIntersect, l, r, ref NONE, whole, freshId ())
+              else if recExt andalso s = "++" andalso not (isInfixId s) then ERecMerge (l, r, ref NONE, whole, freshId ())
+              else EApp (EVar (([], s), ref NONE, sp, freshId ()), ETuple ([l, r], whole, freshId ()), whole, freshId ())
+            end
         in
           resolve (items, app, binop, "expression")
+        end
+
+      and parseRelPairList () : (string * string) list =
+        let
+          val () = expect LPAREN
+          fun pair () =
+            let val l1 = parseLabel ()
+            in expect EQUALS; (l1, parseLabel ()) end
+          fun loop acc =
+            let val p = pair ()
+            in if peek () = COMMA then (advance (); loop (p :: acc)) else List.rev (p :: acc) end
+          val ps = if peek () = RPAREN then [] else loop []
+        in expect RPAREN; ps end
+
+      and parseRelLabelSpanList () : (string * span) list =
+        let
+          fun item () = let val sp = peekSpan () val l = parseLabel () in (l, sp) end
+          fun loop acc =
+            let val x = item ()
+            in if peek () = COMMA then (advance (); loop (x :: acc)) else List.rev (x :: acc) end
+        in
+          case peek () of
+            LBRACE =>
+              (advance ();
+               let val ls = if peek () = RBRACE then [] else loop []
+               in expect RBRACE; ls end)
+          | LPAREN =>
+              (advance ();
+               let val ls = if peek () = RPAREN then [] else loop []
+               in expect RPAREN; ls end)
+          | t => err ("expected '{' or '(' for attribute list but found '" ^ toString t ^ "'")
+        end
+
+      and parseRelAgg (start) : rel_agg =
+        case (peek (), peekAt 1) of
+          (ID "count", COMMA) => (advance (); AggCount)
+        | (ID "count", RBRACE) => (advance (); AggCount)
+        | (ID "count", LPAREN) =>
+            if peekAt 2 = RPAREN then (advance (); advance (); advance (); AggCount)
+            else AggExpr (parseExp ())
+        | (ID "countDistinct", _) =>
+            (let
+               val _ = advance ()
+               val c = parseLabel ()
+             in
+               if peek () = COMMA orelse peek () = RBRACE then AggCountDistinct (c, ref NONE)
+               else (pos := start; AggExpr (parseExp ()))
+             end
+             handle Error.CompileError _ => (pos := start; AggExpr (parseExp ())))
+        | (ID "sum", _) =>
+            (let
+               val _ = advance ()
+               val c = parseLabel ()
+             in
+               if peek () = COMMA orelse peek () = RBRACE then AggSum (c, ref NONE)
+               else (pos := start; AggExpr (parseExp ()))
+             end
+             handle Error.CompileError _ => (pos := start; AggExpr (parseExp ())))
+        | (ID "avg", _) =>
+            (let
+               val _ = advance ()
+               val c = parseLabel ()
+             in
+               if peek () = COMMA orelse peek () = RBRACE then AggAvg (c, ref NONE)
+               else (pos := start; AggExpr (parseExp ()))
+             end
+             handle Error.CompileError _ => (pos := start; AggExpr (parseExp ())))
+        | (ID "min", _) =>
+            (let
+               val _ = advance ()
+               val c = parseLabel ()
+             in
+               if peek () = COMMA orelse peek () = RBRACE then AggMin (c, ref NONE)
+               else (pos := start; AggExpr (parseExp ()))
+             end
+             handle Error.CompileError _ => (pos := start; AggExpr (parseExp ())))
+        | (ID "max", _) =>
+            (let
+               val _ = advance ()
+               val c = parseLabel ()
+             in
+               if peek () = COMMA orelse peek () = RBRACE then AggMax (c, ref NONE)
+               else (pos := start; AggExpr (parseExp ()))
+             end
+             handle Error.CompileError _ => (pos := start; AggExpr (parseExp ())))
+        | _ => AggExpr (parseExp ())
+
+      and tryRelAtExp (start : Source.span) : exp option =
+        let
+          val save = !pos
+          fun fail () = (pos := save; NONE)
+        in
+          case peek () of
+            ID "relation" =>
+              if peekAt 1 = LBRACKET orelse peekAt 1 = ID "key" orelse peekAt 1 = ID "fd" then
+                let
+                  val () = advance ()
+                  val spec1 = parseRelFdSpec ()
+                in
+                  if peek () <> LBRACKET then fail ()
+                  else
+                    let
+                      val () = advance ()
+                      val rows =
+                        if peek () = RBRACKET then (advance (); [])
+                        else
+                          let fun loop acc = if peek () = COMMA then (advance (); loop (parseExp () :: acc)) else List.rev acc
+                              val es = loop [parseExp ()]
+                          in expect RBRACKET; es end
+                      val spec2 = parseRelFdSpec ()
+                      val spec = {keys = #keys spec1 @ #keys spec2, fds = #fds spec1 @ #fds spec2}
+                    in
+                      SOME (ERelation (rows, spec, ref NONE, spanFrom start, freshId ()))
+                    end
+                end
+              else NONE
+          | ID "select" =>
+              if not (startsAtExp (peekAt 1)) then NONE
+              else
+                (let
+                  val () = advance ()
+                  val e = parseAtExp ()
+                in
+                  if startsAtExp (peek ()) then
+                    let val pred = parseAtExp ()
+                    in SOME (ERelSelect (e, pred, ref [], ref NONE, spanFrom start, freshId ())) end
+                  else fail ()
+                end
+                handle Error.CompileError _ => fail ())
+          | ID "project" =>
+              if not (startsAtExp (peekAt 1)) then NONE
+              else
+                (let
+                  val () = advance ()
+                  val e = parseAtExp ()
+                in
+                  if peek () <> LBRACE then fail ()
+                  else
+                    let
+                      val brPos = !pos
+                      val isPlainProj =
+                        case peekAt 1 of
+                          RBRACE => true
+                        | ID _ => peekAt 2 = COMMA orelse peekAt 2 = RBRACE
+                        | INT _ => peekAt 2 = COMMA orelse peekAt 2 = RBRACE
+                        | _ => false
+                    in
+                      if not isPlainProj then fail ()
+                      else
+                        let
+                          val () = pos := brPos
+                          val labs = parseRelLabelSpanList ()
+                          val spec = parseRelFdSpec ()
+                        in
+                          SOME (ERelProject (e, labs, spec, ref NONE, spanFrom start, freshId ()))
+                        end
+                    end
+                end
+                handle Error.CompileError _ => fail ())
+          | ID "extend" =>
+              if not (startsAtExp (peekAt 1)) then NONE
+              else
+                (let
+                  val () = advance ()
+                  val e = parseAtExp ()
+                in
+                  if peek () <> LBRACE then fail ()
+                  else
+                    let
+                      val isExt =
+                        case peekAt 1 of
+                          RBRACE => true
+                        | ID _ => peekAt 2 = EQUALS
+                        | INT _ => peekAt 2 = EQUALS
+                        | _ => false
+                    in
+                      if not isExt then fail ()
+                      else
+                        let
+                          val () = advance ()
+                          fun field () =
+                            let val lsp = peekSpan () val lab = parseLabel ()
+                            in expect EQUALS; (lab, parseExp (), lsp) end
+                          fun loop acc =
+                            if peek () = RBRACE then List.rev acc
+                            else let val f = field ()
+                                 in if peek () = COMMA then (advance (); loop (f :: acc)) else List.rev (f :: acc) end
+                          val fs = loop []
+                        in
+                          expect RBRACE;
+                          SOME (ERelExtend (e, fs, ref [], ref NONE, spanFrom start, freshId ()))
+                        end
+                    end
+                end
+                handle Error.CompileError _ => fail ())
+          | ID "rename" =>
+              if not (startsAtExp (peekAt 1)) then NONE
+              else
+                (let
+                  val () = advance ()
+                  val e = parseAtExp ()
+                in
+                  if peek () <> LBRACE then fail ()
+                  else
+                    let
+                      val isRen =
+                        case peekAt 1 of
+                          RBRACE => true
+                        | ID _ => peekAt 2 = EQUALS andalso (case peekAt 3 of ID _ => peekAt 4 = COMMA orelse peekAt 4 = RBRACE | INT _ => peekAt 4 = COMMA orelse peekAt 4 = RBRACE | _ => false)
+                        | INT _ => peekAt 2 = EQUALS andalso (case peekAt 3 of ID _ => peekAt 4 = COMMA orelse peekAt 4 = RBRACE | INT _ => peekAt 4 = COMMA orelse peekAt 4 = RBRACE | _ => false)
+                        | _ => false
+                    in
+                      if not isRen then fail ()
+                      else
+                        let
+                          val () = advance ()
+                          fun field () =
+                            let val lsp = peekSpan () val a = parseLabel ()
+                            in expect EQUALS; (a, parseLabel (), lsp) end
+                          fun loop acc =
+                            if peek () = RBRACE then List.rev acc
+                            else let val f = field ()
+                                 in if peek () = COMMA then (advance (); loop (f :: acc)) else List.rev (f :: acc) end
+                          val fs = loop []
+                        in
+                          expect RBRACE;
+                          SOME (ERelRename (e, fs, ref NONE, spanFrom start, freshId ()))
+                        end
+                    end
+                end
+                handle Error.CompileError _ => fail ())
+          | ID "product" =>
+              if not (startsAtExp (peekAt 1)) then NONE
+              else
+                (let
+                  val () = advance ()
+                  val e1 = parseAtExp ()
+                in
+                  if startsAtExp (peek ()) then
+                    let val e2 = parseAtExp ()
+                    in SOME (ERelJoin (JoinProduct, e1, e2, ref [], ref NONE, spanFrom start, freshId ())) end
+                  else fail ()
+                end
+                handle Error.CompileError _ => fail ())
+          | ID "naturalJoin" =>
+              (let
+                val () = advance ()
+              in
+                if peek () = LPAREN then
+                  let
+                    val () = advance ()
+                    val e1 = parseExp ()
+                  in
+                    if peek () = COMMA then
+                      let val () = advance ()
+                          val e2 = parseExp ()
+                      in expect RPAREN; SOME (ERelJoin (JoinNatural, e1, e2, ref [], ref NONE, spanFrom start, freshId ())) end
+                    else fail ()
+                  end
+                else if startsAtExp (peek ()) then
+                  let
+                    val e1 = parseAtExp ()
+                  in
+                    if startsAtExp (peek ()) then
+                      let val e2 = parseAtExp ()
+                      in SOME (ERelJoin (JoinNatural, e1, e2, ref [], ref NONE, spanFrom start, freshId ())) end
+                    else fail ()
+                  end
+                else fail ()
+              end
+              handle Error.CompileError _ => fail ())
+          | ID "equijoin" =>
+              if not (startsAtExp (peekAt 1)) then NONE
+              else
+                (let
+                  val () = advance ()
+                  val e1 = parseAtExp ()
+                  val e2 = if startsAtExp (peek ()) then parseAtExp () else raise Error.CompileError (peekSpan (), "")
+                in
+                  if peek () = ID "on" andalso peekAt 1 = LPAREN then
+                    let val () = advance ()
+                        val ps = parseRelPairList ()
+                    in SOME (ERelJoin (JoinEqui ps, e1, e2, ref [], ref NONE, spanFrom start, freshId ())) end
+                  else fail ()
+                end
+                handle Error.CompileError _ => fail ())
+          | ID "thetaJoin" =>
+              if not (startsAtExp (peekAt 1)) then NONE
+              else
+                (let
+                  val () = advance ()
+                  val e1 = parseAtExp ()
+                  val e2 = if startsAtExp (peek ()) then parseAtExp () else raise Error.CompileError (peekSpan (), "")
+                in
+                  if peek () = ID "on" andalso startsAtExp (peekAt 1) then
+                    let val () = advance ()
+                        val pred = parseAtExp ()
+                    in SOME (ERelJoin (JoinTheta pred, e1, e2, ref [], ref NONE, spanFrom start, freshId ())) end
+                  else fail ()
+                end
+                handle Error.CompileError _ => fail ())
+          | ID kw =>
+              let
+                fun optOnJoin mk =
+                  if not (startsAtExp (peekAt 1)) then NONE
+                  else
+                    (let
+                      val () = advance ()
+                      val e1 = parseAtExp ()
+                    in
+                      if startsAtExp (peek ()) then
+                        let
+                          val e2 = parseAtExp ()
+                          val onOpt =
+                            if peek () = ID "on" andalso peekAt 1 = LPAREN then
+                              (advance (); SOME (parseRelPairList ()))
+                            else NONE
+                        in SOME (ERelJoin (mk onOpt, e1, e2, ref [], ref NONE, spanFrom start, freshId ())) end
+                      else fail ()
+                    end
+                    handle Error.CompileError _ => fail ())
+              in
+                case kw of
+                  "leftJoin" => optOnJoin JoinLeft
+                | "rightJoin" => optOnJoin JoinRight
+                | "fullJoin" => optOnJoin JoinFull
+                | "semijoin" => optOnJoin JoinSemi
+                | "antijoin" => optOnJoin JoinAnti
+                | "divide" =>
+                    if not (startsAtExp (peekAt 1)) then NONE
+                    else
+                      (let
+                        val () = advance ()
+                        val e1 = parseAtExp ()
+                      in
+                        if peek () = ID "by" andalso startsAtExp (peekAt 1) then
+                          let val () = advance ()
+                              val e2 = parseAtExp ()
+                          in SOME (ERelDivide (e1, e2, ref NONE, spanFrom start, freshId ())) end
+                        else fail ()
+                      end
+                      handle Error.CompileError _ => fail ())
+                | "groupby" =>
+                    if not (startsAtExp (peekAt 1)) then NONE
+                    else
+                      (let
+                        val () = advance ()
+                        val e = parseAtExp ()
+                      in
+                        if peek () <> ID "by" then fail ()
+                        else
+                          let
+                            val () = advance ()
+                            val keys = parseRelLabelSpanList ()
+                            val () = expect LBRACE
+                            fun aggField () =
+                              let val lsp = peekSpan () val lab = parseLabel ()
+                                  val () = expect EQUALS
+                                  val a = parseRelAgg (!pos)
+                              in (lab, a, lsp) end
+                            fun loop acc =
+                              if peek () = RBRACE then List.rev acc
+                              else let val f = aggField ()
+                                   in if peek () = COMMA then (advance (); loop (f :: acc)) else List.rev (f :: acc) end
+                            val aggs = loop []
+                            val () = expect RBRACE
+                          in
+                            SOME (ERelGroupBy (e, keys, aggs, ref [], ref NONE, spanFrom start, freshId ()))
+                          end
+                      end
+                      handle Error.CompileError _ => fail ())
+                | _ => NONE
+              end
+          | _ => NONE
         end
 
       and parseAtExp () : exp =
         let val start = peekSpan ()
         in
+          case (if relExt then tryRelAtExp start else NONE) of
+            SOME e => e
+          | NONE =>
           case peek () of
             INT i => (advance (); EScon (SInt i, ref NONE, start, freshId ()))
           | WORD w => (advance (); EScon (SWord w, ref NONE, start, freshId ()))
@@ -509,11 +980,47 @@ struct
                   if peek () = RBRACE then List.rev acc
                   else let val f = field ()
                        in if peek () = COMMA then (advance (); loop (f :: acc)) else List.rev (f :: acc) end
-                val fields = loop []
+                fun startsLabel t =
+                  case t of ID _ => true | INT i => i >= 1 | _ => false
               in
-                expect RBRACE;
-                (case fields of [] => ETuple ([], spanFrom start, freshId ()) | _ => ERecord (fields, spanFrom start, freshId ()))
+                if peek () = RBRACE then
+                  (advance (); ETuple ([], spanFrom start, freshId ()))
+                else if not recExt orelse (startsLabel (peek ()) andalso peekAt 1 = EQUALS) then
+                  let val fields = loop []
+                  in expect RBRACE; ERecord (fields, spanFrom start, freshId ()) end
+                else
+                  let
+                    val base = parseExp ()
+                  in
+                    case peek () of
+                      WHERE =>
+                        let
+                          val () = advance ()
+                          val fs = loop []
+                          val () = expect RBRACE
+                          val whole = spanFrom start
+                        in
+                          case fs of
+                            [] => err "expected at least one field in '{r where ...}'"
+                          | _ => List.foldl (fn ((l, v, _), acc) => ERecUpdate (acc, l, v, ref NONE, whole, freshId ())) base fs
+                        end
+                    | WITH =>
+                        let
+                          val () = advance ()
+                          val fs = loop []
+                          val () = expect RBRACE
+                          val whole = spanFrom start
+                        in
+                          case fs of
+                            [] => err "expected at least one field in '{r with ...}'"
+                          | _ => List.foldl (fn ((l, v, _), acc) => ERecExtend (acc, l, v, ref NONE, whole, freshId ())) base fs
+                        end
+                    | _ => err "expected 'where', 'with', or '='"
+                  end
               end
+          | ORDHASH =>
+              if recExt then (advance (); EOrdHash (ref NONE, start, freshId ()))
+              else err "_ordHash requires --experimental-records"
           | HASH =>
               let
                 val () = advance ()
@@ -948,7 +1455,21 @@ struct
                 val () = fixenv := saved
               in DAbstype (dbs, tbs, decs, spanFrom start, freshId ()) end
           | t =>
-              if ctx = Top andalso (startsAtExp t orelse isPrefixStart t) then
+              if (relExt orelse recExt) andalso t = ID "order" andalso peekAt 1 = TYPE then
+                let
+                  val () = advance ()
+                  val () = advance ()
+                  val id = case next () of
+                             ID s => ([], s)
+                           | LONGID (p, s) => (p, s)
+                           | _ => err "expected type name after 'order type'"
+                  val () = expect EQUALS
+                  val cmpExp = parseExp ()
+                  val hashOpt = if peek () = AND then (advance (); SOME (parseExp ())) else NONE
+                in
+                  DOrderType (id, ref NONE, cmpExp, hashOpt, spanFrom start, freshId ())
+                end
+              else if ctx = Top andalso (startsAtExp t orelse isPrefixStart t) then
                 (* derived form of programs (Appendix A):  exp ;  ==>  val it = exp ; *)
                 let val e = parseExp ()
                 in DVal ([], [(PVar (([], "it"), ref NONE, spanOfExp e, freshId ()), e)], spanFrom start, freshId ()) end

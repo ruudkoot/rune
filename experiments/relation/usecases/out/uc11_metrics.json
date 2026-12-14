@@ -1,0 +1,208 @@
+{
+  "variants": [
+    {
+      "variant": "V1",
+      "name": "V1 Parametric Records",
+      "session_file": "experiments/relation/usecases/uc11_repl/sessions/v1_session.sml",
+      "flags": [],
+      "ok": true,
+      "error_count": 0,
+      "exit_code": 0,
+      "elapsed_ms": 34942.3,
+      "metrics": {
+        "total_lines": 58,
+        "total_decls": 20,
+        "total_keystrokes": 3143,
+        "compact_keystrokes": 2957,
+        "setup_lines": 37,
+        "setup_keystrokes": 2032,
+        "query_lines": 21,
+        "query_keystrokes": 963
+      },
+      "schema_ceremony": "High (explicit row types, specs, Col.* descriptors, parseRow)",
+      "auto_table_display": "Requires 0-arg datatype wrapper for Compiler.addPrettyPrinter (opaque :> + parameterized 'a rel), or explicit V1Rel.format"
+    },
+    {
+      "variant": "V2",
+      "name": "V2 Typed-Column Witnesses",
+      "session_file": "experiments/relation/usecases/uc11_repl/sessions/v2_session.sml",
+      "flags": [],
+      "ok": true,
+      "error_count": 0,
+      "exit_code": 0,
+      "elapsed_ms": 7274.7,
+      "metrics": {
+        "total_lines": 15,
+        "total_decls": 11,
+        "total_keystrokes": 854,
+        "compact_keystrokes": 832,
+        "setup_lines": 4,
+        "setup_keystrokes": 303,
+        "query_lines": 11,
+        "query_keystrokes": 533
+      },
+      "schema_ceremony": "Low (schema inferred from CSV; typed Col.* handles for queries)",
+      "auto_table_display": "Full Unicode TableFmt auto-display after top-level Compiler.addPrettyPrinter on V2.t / V2.ordered"
+    },
+    {
+      "variant": "V3",
+      "name": "V3 Columnar Ordered-Bag",
+      "session_file": "experiments/relation/usecases/uc11_repl/sessions/v3_session.sml",
+      "flags": [],
+      "ok": true,
+      "error_count": 0,
+      "exit_code": 0,
+      "elapsed_ms": 9169.1,
+      "metrics": {
+        "total_lines": 13,
+        "total_decls": 8,
+        "total_keystrokes": 656,
+        "compact_keystrokes": 602,
+        "setup_lines": 3,
+        "setup_keystrokes": 142,
+        "query_lines": 10,
+        "query_keystrokes": 465
+      },
+      "schema_ceremony": "Lowest (zero upfront schema/type defs; string column expressions)",
+      "auto_table_display": "Default ReplShow prints raw record {cols, nrows}; 1-line datatype wrapper + Compiler.addPrettyPrinter enables TableFmt auto-display"
+    },
+    {
+      "variant": "V4",
+      "name": "V4 Functor Schema + K-Rel",
+      "session_file": "experiments/relation/usecases/uc11_repl/sessions/v4_session.sml",
+      "flags": [],
+      "ok": true,
+      "error_count": 0,
+      "exit_code": 0,
+      "elapsed_ms": 10027.4,
+      "metrics": {
+        "total_lines": 47,
+        "total_decls": 14,
+        "total_keystrokes": 2860,
+        "compact_keystrokes": 2719,
+        "setup_lines": 30,
+        "setup_keystrokes": 1718,
+        "query_lines": 17,
+        "query_keystrokes": 1034
+      },
+      "schema_ceremony": "Highest (full SCHEMA module + functor application + OrdHash per output type)",
+      "auto_table_display": "Full Unicode TableFmt auto-display on SchemaTableFn.t via top-level Compiler.addPrettyPrinter"
+    },
+    {
+      "variant": "V5",
+      "name": "V5 WCOJ / Leapfrog Triejoin",
+      "session_file": "experiments/relation/usecases/uc11_repl/sessions/v5_session.sml",
+      "flags": [],
+      "ok": true,
+      "error_count": 0,
+      "exit_code": 0,
+      "elapsed_ms": 9468.5,
+      "metrics": {
+        "total_lines": 25,
+        "total_decls": 9,
+        "total_keystrokes": 1466,
+        "compact_keystrokes": 1386,
+        "setup_lines": 18,
+        "setup_keystrokes": 973,
+        "query_lines": 7,
+        "query_keystrokes": 429
+      },
+      "schema_ceremony": "Low (fromCsvString infers schema; V5.ReplRel wrapper for auto-display)",
+      "auto_table_display": "Full Unicode TableFmt auto-display via top-level Compiler.addPrettyPrinter on V5.repl_rel / V5.repl_ordered"
+    },
+    {
+      "variant": "V6",
+      "name": "V6 --experimental-relations",
+      "session_file": "experiments/relation/usecases/uc11_repl/sessions/v6_session.sml",
+      "flags": [
+        "--experimental-relations"
+      ],
+      "ok": true,
+      "error_count": 0,
+      "exit_code": 0,
+      "elapsed_ms": 35656.3,
+      "metrics": {
+        "total_lines": 39,
+        "total_decls": 10,
+        "total_keystrokes": 2415,
+        "compact_keystrokes": 2241,
+        "setup_lines": 0,
+        "setup_keystrokes": 0,
+        "query_lines": 39,
+        "query_keystrokes": 2270
+      },
+      "schema_ceremony": "Low for literals/queries; CSV bridge needs explicit row conversion into relation",
+      "auto_table_display": "Native ReplShow TRelation printing (record list + inferred fd (...) type), plus TableFmt.formatString"
+    },
+    {
+      "variant": "V7",
+      "name": "V7 --experimental-records",
+      "session_file": "experiments/relation/usecases/uc11_repl/sessions/v7_session.sml",
+      "flags": [
+        "--experimental-records"
+      ],
+      "ok": true,
+      "error_count": 0,
+      "exit_code": 0,
+      "elapsed_ms": 13659.9,
+      "metrics": {
+        "total_lines": 63,
+        "total_decls": 18,
+        "total_keystrokes": 3146,
+        "compact_keystrokes": 2977,
+        "setup_lines": 43,
+        "setup_keystrokes": 2043,
+        "query_lines": 18,
+        "query_keystrokes": 810
+      },
+      "schema_ceremony": "Medium (specs + parseRow, but _ordHash & #lab eliminate OrdHash boilerplate; note: loading lib/opentype under --experimental-records hits COpGetSet ICE at opentype.sml:4:11)",
+      "auto_table_display": "Requires 0-arg datatype wrapper for Compiler.addPrettyPrinter (opaque :> + parameterized 'a V7Rel.rel)"
+    },
+    {
+      "variant": "V8",
+      "name": "V8 Pure SML '97 Hybrid",
+      "session_file": "experiments/relation/usecases/uc11_repl/sessions/v8_session.sml",
+      "flags": [],
+      "ok": true,
+      "error_count": 0,
+      "exit_code": 0,
+      "elapsed_ms": 15832.2,
+      "metrics": {
+        "total_lines": 19,
+        "total_decls": 14,
+        "total_keystrokes": 953,
+        "compact_keystrokes": 927,
+        "setup_lines": 2,
+        "setup_keystrokes": 191,
+        "query_lines": 17,
+        "query_keystrokes": 741
+      },
+      "schema_ceremony": "Low (typed Col.* witnesses + explicit schema list for fromCsvString; zero record boilerplate)",
+      "auto_table_display": "Full Unicode TableFmt auto-display after top-level Compiler.addPrettyPrinter on V8.t / V8.ordered"
+    },
+    {
+      "variant": "V9",
+      "name": "V9 --experimental-records Hybrid",
+      "session_file": "experiments/relation/usecases/uc11_repl/sessions/v9_session.sml",
+      "flags": [
+        "--experimental-records"
+      ],
+      "ok": true,
+      "error_count": 0,
+      "exit_code": 0,
+      "elapsed_ms": 6640.4,
+      "metrics": {
+        "total_lines": 63,
+        "total_decls": 18,
+        "total_keystrokes": 3146,
+        "compact_keystrokes": 2977,
+        "setup_lines": 43,
+        "setup_keystrokes": 2043,
+        "query_lines": 18,
+        "query_keystrokes": 810
+      },
+      "schema_ceremony": "Medium (specs + parseRow, but _ordHash & #lab eliminate OrdHash boilerplate; note: loading lib/opentype under --experimental-records hits COpGetSet ICE at opentype.sml:4:11)",
+      "auto_table_display": "Requires 0-arg datatype wrapper for Compiler.addPrettyPrinter (opaque :> + parameterized 'a V9Rel.rel)"
+    }
+  ]
+}

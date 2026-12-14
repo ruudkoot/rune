@@ -725,6 +725,24 @@ struct
           (* where :reload! comes back to, before the init file and the files *)
           val () = mark true
           val () = if init then Option.app (fn f => use f handle e => uncaught e) (ReplFront.initFile ()) else ()
+          (* Preload pure-Basis RelRt backend when --experimental-relations is enabled. *)
+          val () =
+            if !Parser.experimentalRelations andalso not (List.exists (fn f => OS.Path.file f = "rel_rt.sml") files) then
+              let
+                val rtPath = OS.Path.concat (OS.Path.dir lib, "experiments/relation/v6_relext/rel_rt.sml")
+                val fallback = "experiments/relation/v6_relext/rel_rt.sml"
+                val chosen =
+                  if (OS.FileSys.access (rtPath, [OS.FileSys.A_READ]) handle OS.SysErr _ => false) then SOME rtPath
+                  else if (OS.FileSys.access (fallback, [OS.FileSys.A_READ]) handle OS.SysErr _ => false) then SOME fallback
+                  else NONE
+              in
+                case chosen of
+                  SOME f =>
+                    let val q = !ReplSession.quiet
+                    in ReplSession.quiet := true; (use f handle e => (ReplSession.quiet := q; raise e)); ReplSession.quiet := q end
+                | NONE => ()
+              end
+            else ()
           (* `--unicode latin1` uses latin1, since --unicode takes its
              encoding only after an = *)
           fun hint f = if (f = "utf8" orelse f = "latin1") andalso not (OS.FileSys.access (f, []) handle OS.SysErr _ => false)

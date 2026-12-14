@@ -1,0 +1,7 @@
+PASS V6RelExt/union commutativity, associativity, idempotence, identity
+PASS V6RelExt/difference & intersection identities
+PASS V6RelExt/selection commutativity, conjunction & naturalJoin pushdown
+PASS V6RelExt/projection composition, compile-time Darwen FD key-drop & division bound
+PASS V6RelExt/compile-time Darwen FD preservation across project & real totalOrder keys
+PASS V6RelExt/RelRt.realDict IEEE totalOrder laws
+SUMMARY 6 tests, 6 passed, 0 failed, 0 skipped

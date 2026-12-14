@@ -87,6 +87,20 @@ struct
         case p of
           [] => if StringMap.member (#tys sc, n) then () else use (Tycon, n)
         | _ => longStr (sc, id)
+      fun noteOrderDeps () =
+        (use (Tycon, "order");
+         if noting then
+           List.app (fn m => mentioned := StringMap.insert (!mentioned, m, ()))
+             ["order", "LESS", "EQUAL", "GREATER"]
+         else ())
+      fun noteRelDeps (sc : scope) =
+        (if StringMap.member (#strs sc, "RelRt") then () else use (Str, "RelRt");
+         use (Tycon, "option");
+         use (Tycon, "order");
+         if noting then
+           List.app (fn m => mentioned := StringMap.insert (!mentioned, m, ()))
+             ["option", "SOME", "NONE", "order", "LESS", "EQUAL", "GREATER"]
+         else ())
       fun ty (sc, t) =
         case t of
           TyVar _ => ()
@@ -94,6 +108,7 @@ struct
         | TyTuple (ts, _, _) => List.app (fn t => ty (sc, t)) ts
         | TyCon (args, id, _, _) => (List.app (fn t => ty (sc, t)) args; longTy (sc, id))
         | TyArrow (a, b, _, _) => (ty (sc, a); ty (sc, b))
+        | TyRelation (t, _, _, _) => (noteRelDeps sc; ty (sc, t))
       fun pat (sc, p) =
         case p of
           PVar (id, _, _, _) => longStr (sc, id)
@@ -145,7 +160,26 @@ struct
         | ECase (e, rs, _, _) => (exp (sc, e); rules (sc, rs))
         | EFn (rs, _, _, _) => rules (sc, rs)
         | EPrim (_, t, _, _, _) => ty (sc, t)
+        | ERelation (es, _, _, _, _) => (relRtUse sc; List.app (fn e => exp (sc, e)) es)
+        | ERelSelect (e, p, _, _, _, _) => (relRtUse sc; exp (sc, e); exp (sc, p))
+        | ERelProject (e, _, _, _, _, _) => (relRtUse sc; exp (sc, e))
+        | ERelExtend (e, fs, _, _, _, _) => (relRtUse sc; exp (sc, e); List.app (fn (_, x, _) => exp (sc, x)) fs)
+        | ERelRename (e, _, _, _, _) => (relRtUse sc; exp (sc, e))
+        | ERelJoin (k, a, b, _, _, _, _) =>
+            (relRtUse sc; exp (sc, a); exp (sc, b);
+             case k of JoinTheta p => exp (sc, p) | _ => ())
+        | ERelSetOp (_, a, b, _, _, _) => (relRtUse sc; exp (sc, a); exp (sc, b))
+        | ERelDivide (a, b, _, _, _) => (relRtUse sc; exp (sc, a); exp (sc, b))
+        | ERelGroupBy (e, _, aggs, _, _, _, _) =>
+            (relRtUse sc; exp (sc, e);
+             List.app (fn (_, AggExpr x, _) => exp (sc, x) | _ => ()) aggs)
+        | ERecUpdate (r, _, e, _, _, _) => (exp (sc, r); exp (sc, e))
+        | ERecExtend (r, _, e, _, _, _) => (exp (sc, r); exp (sc, e))
+        | ERecRestrict (r, _, _, _, _) => exp (sc, r)
+        | ERecMerge (a, b, _, _, _) => (exp (sc, a); exp (sc, b))
+        | EOrdHash _ => ()
         | _ => ()
+      and relRtUse sc = noteRelDeps sc
       and rules (sc, rs) = List.app (fn (p, e) => (pat (sc, p); exp (sc, e))) rs
       (* a declaration's uses, and the scope after it *)
       and dec (sc : scope, d : dec) : scope =
@@ -177,6 +211,7 @@ struct
         | DLocal (a, b, _, _) => afterLocal (sc, decs (decs (sc, a), b), b)
         | DOpen (ids, _, _) => (List.app (fn (p, n) => longStr (sc, (p @ [n], ""))) ids; sc)
         | DOverload {strid, ...} => (case strid of s :: _ => longStr (sc, ([s], "")) | [] => (); sc)
+        | DOrderType (id, _, c, h, _, _) => (noteOrderDeps (); longTy (sc, id); exp (sc, c); Option.app (fn e => exp (sc, e)) h; sc)
         | DStructure (bs, _, _) =>
             (List.app (fn (b : strbind) => strexp (sc, #strexp b)) bs; List.foldl (fn (b : strbind, sc) => bindStr (sc, #name b)) sc bs)
         | DSignature (bs, _, _) => (List.app (fn (b : sigbind) => ignore (sigexp (sc, #sigexp b))) bs; sc)
@@ -273,6 +308,7 @@ struct
         | DInfix (_, ns, _, _) => (binding (d, "a fixity directive", ns); dec (sc, d))
         | DInfixr (_, ns, _, _) => (binding (d, "a fixity directive", ns); dec (sc, d))
         | DNonfix (ns, _, _) => (binding (d, "a fixity directive", ns); dec (sc, d))
+        | DOrderType _ => dec (sc, d)
       val _ = List.foldl (fn (d, sc) => top (sc, d, true)) empty prog
       fun parse k = case String.fields (fn c => c = #" ") k of
                       [kn, n] => (case kn of "structure" => (Str, n) | "signature" => (Sig, n) | "functor" => (Fun, n)

@@ -29,6 +29,7 @@ struct
     | Types.TVar _ => C (~1, [])
     | Types.TCon (c, args) => C (#stamp c, List.map (termOf side) args)
     | Types.TRecord fs => R (List.map (fn (l, a) => (l, termOf side a)) fs)
+    | Types.TRelation {fields, ...} => R (List.map (fn (l, a) => (l, termOf side a)) fields)
     | Types.TArrow (a, b) => F (termOf side a, termOf side b)
 
   fun isTuple (fs : (string * term) list) =

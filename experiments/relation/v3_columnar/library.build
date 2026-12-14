@@ -1,0 +1,17 @@
+(* V3 closed-universe columnar ordered-bag DataFrame + lazy optimizer (M4). *)
+requires ./experiments/relation/shared collections pretty json sqlite calendar math random unicode end
+exports (structure V3Col,
+         structure V3Expr,
+         structure V3Plan,
+         structure V3Opt,
+         structure V3Exec,
+         signature V3_DF, structure V3)
+annotate "demand" in
+  v3_col.sml
+  v3_expr.sml
+  v3_plan.sml
+  v3_opt.sml
+  v3_exec.sml
+  v3_df_sig.sml
+  v3_df.sml
+end

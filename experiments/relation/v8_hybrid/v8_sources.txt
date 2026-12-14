@@ -1,0 +1,11 @@
+experiments/relation/v8_hybrid/v8_col.sml
+experiments/relation/v8_hybrid/v8_expr.sml
+experiments/relation/v8_hybrid/v8_oltp.sml
+experiments/relation/v8_hybrid/v8_wcoj.sml
+experiments/relation/v8_hybrid/v8_ivm.sml
+experiments/relation/v8_hybrid/v8_plan.sml
+experiments/relation/v8_hybrid/v8_opt.sml
+experiments/relation/v8_hybrid/v8_exec.sml
+experiments/relation/v8_hybrid/v8_rel_sig.sml
+experiments/relation/v8_hybrid/v8_rel.sml
+experiments/relation/v8_hybrid/v8.sml

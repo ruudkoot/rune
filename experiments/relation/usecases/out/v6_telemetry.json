@@ -1,0 +1,21 @@
+{
+  "variant": "V6",
+  "pushdowns": [
+    {
+      "variant": "V6",
+      "workload": "uc12b_pushdown",
+      "totalDbRows": 100500,
+      "fetchedRows": 100500,
+      "pushedDown": false,
+      "notes": "V6 RelRt has no SQL pushdown; eagerly loads full dims+facts via SqliteBridge"
+    },
+    {
+      "variant": "V6",
+      "workload": "uc12b_hybrid",
+      "totalDbRows": 100500,
+      "fetchedRows": 100500,
+      "pushedDown": false,
+      "notes": "V6 RelRt eagerly loads full dims+facts via SqliteBridge before SML UDF predicate"
+    }
+  ]
+}

@@ -1099,7 +1099,10 @@ struct
          tests/runner/cacheflags.sml). Where none is given a key is what it
          was *)
       val inputSettings = [if !Options.defaultInt64 then "int64" else "", if !Options.defaultWord64 then "word64" else ""]
-      val fileSettings = [if !Options.orPatterns then "or-patterns" else "", if !Lexer.lints then "" else "no-unicode-lints"]
+      val fileSettings = [if !Options.orPatterns then "or-patterns" else "",
+                          if !Options.experimentalRelations then "experimental-relations" else "",
+                          if !Options.experimentalRecords then "experimental-records" else "",
+                          if !Lexer.lints then "" else "no-unicode-lints"]
       val userNames = List.foldl (fn ((_, _, _, ident, _), m) => StringMap.insert (m, ident, ())) StringMap.empty userPart
       (* and the unit's mode, where it is not the default: a unit read in
          one mode is not taken for one read in another (docs/plans/utf8.md,
@@ -1980,6 +1983,10 @@ struct
      Options.settle ();
      Pass.startup ();
      Parser.orPatterns := !Options.orPatterns;
+     Parser.experimentalRelations := !Options.experimentalRelations;
+     Elaborate.experimentalRelations := !Options.experimentalRelations;
+     Parser.experimentalRecords := !Options.experimentalRecords;
+     Elaborate.experimentalRecords := !Options.experimentalRecords;
      Diagnostic.install {color = !Options.color, full = !Options.diagnostics, json = !Options.diagnosticsJson};
      if !Options.showHelp then (print Options.usage; OS.Process.success)
      else if !Options.showVersion then (println ("rune " ^ Config.version); OS.Process.success)

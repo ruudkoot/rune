@@ -9,6 +9,41 @@ struct
   val allowPrim = ref false
   val () = CompilerState.cellRoot ("Elaborate.allowPrim", allowPrim)
 
+  val experimentalRelations = ref false
+  val () = CompilerState.cellRoot ("Elaborate.experimentalRelations", experimentalRelations)
+
+  val experimentalRecords = Types.experimentalRecords
+
+  (* Registry of user-supplied order/hash overrides from `order type T = cmp and h`:
+     maps type constructor stamp -> {cmp, hash, global} value stamps. *)
+  val orderTypes = Types.orderTypes
+
+  val pendingPoly : (tvar ref * span) list ref = ref []
+  val () = CompilerState.cellRoot ("Elaborate.pendingPoly", pendingPoly)
+
+  val instMaps : (int * ty) list IntTable.table = IntTable.table 64
+  val () = CompilerState.tableRoot ("Elaborate.instMaps", instMaps)
+
+  val ascribeCoercions : SigMatch.coercion list IntTable.table = IntTable.table 32
+  val () = CompilerState.tableRoot ("Elaborate.ascribeCoercions", ascribeCoercions)
+
+  val coercedFromMap : int IntTable.table = IntTable.table 32
+  val () = CompilerState.tableRoot ("Elaborate.coercedFromMap", coercedFromMap)
+
+  fun instMapAt (id : int) : (int * ty) list = getOpt (IntTable.find (instMaps, id), [])
+  fun coercionsAt (id : int) : SigMatch.coercion list = getOpt (IntTable.find (ascribeCoercions, id), [])
+  fun coercedFrom (newStamp : int) : int option = IntTable.find (coercedFromMap, newStamp)
+
+  val relRtEnv : env option ref = ref NONE
+  val () = CompilerState.cellRoot ("Elaborate.relRtEnv", relRtEnv)
+
+  val orderTypeInfo : {orderTy : ty, lessTag : int, equalTag : int, greaterTag : int,
+                       someTag : int, noneTag : int, optFcn : tyfcn option} option ref = ref NONE
+  val () = CompilerState.cellRoot ("Elaborate.orderTypeInfo", orderTypeInfo)
+
+  val relInputs : ((string * ty) list * (string * ty) list option) IntTable.table = IntTable.table 64
+  val () = CompilerState.tableRoot ("Elaborate.relInputs", relInputs)
+
   (* What AstLint reads beside the witnesses (elab/astlint.sml; the linting
      roadmap's D5), kept only where it will run (lintRecords, which the
      driver sets at --lint=2 and above): each declaration at top level that elaborated, with the environment it
@@ -347,6 +382,7 @@ struct
       TVar r => (case !r of Unbound {kind = KOverload _, ...} => pendingOverloads := (r, node, sp) :: !pendingOverloads | _ => ())
     | TCon (_, args) => List.app (fn a => registerOverloads (a, node, sp)) args
     | TRecord fields => List.app (fn (_, a) => registerOverloads (a, node, sp)) fields
+    | TRelation {fields, ...} => List.app (fn (_, a) => registerOverloads (a, node, sp)) fields
     | TArrow (a, b) => (registerOverloads (a, node, sp); registerOverloads (b, node, sp))
 
   (* The types that an int or a word constant, or an operator of the
@@ -443,10 +479,26 @@ struct
                  else ()) (List.rev (!pendingFlex));
      pendingFlex := [])
 
+  fun settlePoly () =
+    (List.app (fn (r, sp) =>
+                 case prune (TVar r) of
+                   TVar (ref (Unbound {level, kind, ordHash, ...})) =>
+                     let
+                       val isPoly = case kind of KPolyRec _ => true | _ => false
+                     in
+                       if level <> genericLevel andalso (isPoly orelse ordHash) then
+                         err (sp, if isPoly then "unresolved polymorphic record constraint (value restriction)"
+                                  else "unresolved _ordHash type constraint (value restriction)")
+                       else ()
+                     end
+                 | _ => ()) (List.rev (!pendingPoly));
+     pendingPoly := [])
+
   fun finish () =
     let
       val () = ElabStats.reset ()
       val () = settleFlex ()
+      val () = settlePoly ()
       val () = List.app (fn f => f ()) (List.rev (!pendingChecks))
       val () = pendingChecks := []
       (* no type can change any more: the witnesses may be read *)
@@ -466,6 +518,7 @@ struct
     | TVar _ => false
     | TCon (_, args) => List.exists (fn a => flexAbove (level, a)) args
     | TRecord fields => List.exists (fn (_, a) => flexAbove (level, a)) fields
+    | TRelation {fields, ...} => List.exists (fn (_, a) => flexAbove (level, a)) fields
     | TArrow (a, b) => flexAbove (level, a) orelse flexAbove (level, b)
   fun lowerFlex (level : int, t : ty) : unit =
     case prune t of
@@ -474,6 +527,7 @@ struct
     | TVar _ => ()
     | TCon (_, args) => List.app (fn a => lowerFlex (level, a)) args
     | TRecord fields => List.app (fn (_, a) => lowerFlex (level, a)) fields
+    | TRelation {fields, ...} => List.app (fn (_, a) => lowerFlex (level, a)) fields
     | TArrow (a, b) => (lowerFlex (level, a); lowerFlex (level, b))
   fun generalizeBinding (level : int, t : ty, sp : span) : unit = generalizeNoting (fn _ => ()) (level, t, sp)
   (* the same, each variable generalised given to note *)
@@ -495,15 +549,31 @@ struct
   fun candidates (level : int, t : ty) : tvar ref list =
     let
       val found : tvar ref list ref = ref []
+      val visited : tvar ref list ref = ref []
       fun go t =
         case prune t of
           TVar (r as ref (Unbound {level = l, kind, ...})) =>
             (if l > level andalso l <> genericLevel andalso not (List.exists (fn r' => r' = r) (!found))
              then found := r :: !found else ();
-             case kind of KFlex (fields, _) => List.app (fn (_, a) => go a) fields | _ => ())
+             if List.exists (fn r' => r' = r) (!visited) then ()
+             else
+               (visited := r :: !visited;
+                case kind of
+                  KFlex (fields, _) => List.app (fn (_, a) => go a) fields
+                | KPolyRec {fields, ops, ...} =>
+                    (List.app (fn (_, a) => go a) fields;
+                     List.app (fn RowExt {fieldTy, out, ...} => (go fieldTy; go out)
+                                | RowRestrict {fields = rfs, out} => (List.app (fn (_, a) => go a) rfs; go out)
+                                | RowMerge {right, out} => (go right; go out)
+                                | RevExt {src, fieldTy, ...} => (go src; go fieldTy)
+                                | RevRestrict {src, fields = rfs} => (go src; List.app (fn (_, a) => go a) rfs)
+                                | RevMergeRight {left, out} => (go left; go out)
+                                | RevMergeOut {left, right} => (go left; go right)) ops)
+                | _ => ()))
         | TVar _ => ()
         | TCon (_, args) => List.app go args
         | TRecord fields => List.app (fn (_, a) => go a) fields
+        | TRelation {fields, ...} => List.app (fn (_, a) => go a) fields
         | TArrow (a, b) => (go a; go b)
     in go t; List.rev (!found) end
   fun generalisedOf (vs : tvar ref list) : tvar ref list =
@@ -569,6 +639,7 @@ struct
     | TyTuple (ts, _, _) => List.foldl tyvarsOfTy acc ts
     | TyCon (args, _, _, _) => List.foldl tyvarsOfTy acc args
     | TyArrow (a, b, _, _) => tyvarsOfTy (b, tyvarsOfTy (a, acc))
+    | TyRelation (t, _, _, _) => tyvarsOfTy (t, acc)
 
   fun minusTyvars (vs, bound) = List.filter (fn v => not (List.exists (fn w => w = v) bound)) vs
 
@@ -596,6 +667,23 @@ struct
     | ECase (e, rules, _, _) => unguardedRules (rules, unguardedExp (e, acc))
     | EFn (rules, _, _, _) => unguardedRules (rules, acc)
     | EPrim (_, t, _, _, _) => tyvarsOfTy (t, acc)
+    | ERelation (es, _, _, _, _) => List.foldl unguardedExp acc es
+    | ERelSelect (e, p, _, _, _, _) => unguardedExp (p, unguardedExp (e, acc))
+    | ERelProject (e, _, _, _, _, _) => unguardedExp (e, acc)
+    | ERelExtend (e, fs, _, _, _, _) => List.foldl (fn ((_, x, _), a) => unguardedExp (x, a)) (unguardedExp (e, acc)) fs
+    | ERelRename (e, _, _, _, _) => unguardedExp (e, acc)
+    | ERelJoin (k, a, b, _, _, _, _) =>
+        let val acc' = unguardedExp (b, unguardedExp (a, acc))
+        in case k of JoinTheta p => unguardedExp (p, acc') | _ => acc' end
+    | ERelSetOp (_, a, b, _, _, _) => unguardedExp (b, unguardedExp (a, acc))
+    | ERelDivide (a, b, _, _, _) => unguardedExp (b, unguardedExp (a, acc))
+    | ERelGroupBy (e, _, aggs, _, _, _, _) =>
+        List.foldl (fn ((_, AggExpr x, _), a) => unguardedExp (x, a) | ((_, _, _), a) => a) (unguardedExp (e, acc)) aggs
+    | ERecUpdate (r, _, e, _, _, _) => unguardedExp (e, unguardedExp (r, acc))
+    | ERecExtend (r, _, e, _, _, _) => unguardedExp (e, unguardedExp (r, acc))
+    | ERecRestrict (r, _, _, _, _) => unguardedExp (r, acc)
+    | ERecMerge (a, b, _, _, _) => unguardedExp (b, unguardedExp (a, acc))
+    | EOrdHash _ => acc
 
   and unguardedRules (rules : mrule list, acc) =
     List.foldl (fn ((p, e), acc) => unguardedExp (e, unguardedPat (p, acc))) acc rules
@@ -720,6 +808,7 @@ struct
           TVar r => if isFree r andalso not (List.exists (fn r' => r' = r) (!found)) then found := r :: !found else ()
         | TCon (_, args) => List.app ty args
         | TRecord fields => List.app (fn (_, a) => ty a) fields
+        | TRelation {fields, ...} => List.app (fn (_, a) => ty a) fields
         | TArrow (a, b) => (ty a; ty b)
     in List.app (fn (e, _, _) => appEnvTypes ty e) (!pendingClosed); !found end
 
@@ -736,6 +825,7 @@ struct
         | TVar r => if isFree r andalso not (List.exists (fn r' => r' = r) shared) then raise Open else ()
         | TCon (_, args) => List.app ty args
         | TRecord fields => List.app (fn (_, a) => ty a) fields
+        | TRelation {fields, ...} => List.app (fn (_, a) => ty a) fields
         | TArrow (a, b) => (ty a; ty b)
     in (appEnvTypes ty e; true) handle Open => false end
 
@@ -751,6 +841,7 @@ struct
           TVar r => isFree r andalso not (List.exists (fn r' => r' = r) shared)
         | TCon (_, args) => List.exists free args
         | TRecord fields => List.exists (fn (_, a) => free a) fields
+        | TRelation {fields, ...} => List.exists (fn (_, a) => free a) fields
         | TArrow (a, b) => free a orelse free b
       fun walk (prefix, Env {vals, strs, ...}) =
         (StringMap.appi (fn (n, Val {scheme, ...}) => if free scheme then raise Found (prefix ^ n, scheme) else ()
@@ -765,10 +856,11 @@ struct
   fun freeTyvar (t : ty) : ty option =
     case prune t of
       t as TVar (ref (Unbound {level, kind, ...})) =>
-        (case kind of KFlex _ => NONE | KOverload _ => NONE | _ => if level = genericLevel then NONE else SOME t)
+        (case kind of KFlex _ => NONE | KPolyRec _ => NONE | KOverload _ => NONE | _ => if level = genericLevel then NONE else SOME t)
     | TVar _ => NONE
     | TCon (_, args) => List.foldl (fn (a, NONE) => freeTyvar a | (_, r) => r) NONE args
     | TRecord fields => List.foldl (fn ((_, a), NONE) => freeTyvar a | (_, r) => r) NONE fields
+    | TRelation {fields, ...} => List.foldl (fn ((_, a), NONE) => freeTyvar a | (_, r) => r) NONE fields
     | TArrow (a, b) => (case freeTyvar a of NONE => freeTyvar b | r => r)
 
   (* the free type variables of a type, each once, in the order met *)
@@ -783,6 +875,7 @@ struct
               TVar r => if List.exists (fn r' => r' = r) (!found) then () else found := r :: !found
             | TCon (_, args) => List.app ty args
             | TRecord fields => List.app (fn (_, a) => ty a) fields
+            | TRelation {fields, ...} => List.app (fn (_, a) => ty a) fields
             | TArrow (a, b) => (ty a; ty b)
     in ty t; List.rev (!found) end
 
@@ -1058,8 +1151,9 @@ struct
      specification's type, which is the argument's realised and would only
      be kept (all but a primitive's, whose type at the specification picks
      it) *)
-  fun argRecordOf (specE : env, actual : env, descs : desc list) : record =
+  fun argRecordOf (specE : env, actual : env, descs : desc list, cs : SigMatch.coercion list ref) : record =
     let
+      val n0 = List.length (!cs)
       fun get (m, n) = case StringMap.find (m, n) of SOME x => x | NONE => Error.bug ("argRecordOf: missing " ^ n)
       fun slot (n, sv) =
         case (sv, get (vals actual, n)) of
@@ -1067,14 +1161,33 @@ struct
         | (Val {scheme, ...}, Prim {name, ...}) => SOME (n, Prim {scheme = scheme, name = name})
         | (Val _, Con {scheme, info}) => SOME (n, ConAsVal {scheme = scheme, info = info})
         | (Val _, Exn {ty, info}) => SOME (n, ExnAsVal {ty = ty, info = info})
+        | (Val {scheme = specScheme, ...}, Val {scheme = actualScheme, stamp, global}) =>
+            if !experimentalRecords andalso SigMatch.schemeHasConstraints actualScheme
+               andalso not (equalTy (actualScheme, specScheme)) then
+              let
+                val newStamp = freshStamp ()
+                val c : SigMatch.coercion =
+                  {newStamp = newStamp, oldStamp = stamp,
+                   actualScheme = actualScheme, specScheme = specScheme, isGlobal = false, oldGlobal = global}
+              in
+                cs := c :: !cs;
+                IntTable.insert (coercedFromMap, newStamp, stamp);
+                SOME (n, Val {scheme = specScheme, stamp = newStamp, global = false})
+              end
+            else SOME (n, Val {scheme = actualScheme, stamp = stamp, global = global})
         | (_, v) => SOME (n, v)
       val vals = List.mapPartial slot (StringMap.listItemsi (Env.vals specE))
-      val strs = List.map (fn (n, s) => (n, argRecordOf (s, get (Env.strs actual, n), []))) (StringMap.listItemsi (Env.strs specE))
-      val r as Record {id, ...} = mkRecord (vals, descs, strs, NONE)
+      val strs = List.map (fn (n, s) => (n, argRecordOf (s, get (Env.strs actual, n), [], cs))) (StringMap.listItemsi (Env.strs specE))
     in
-      case Option.mapPartial (fn i => IntMap.find (!inReach, i)) id of
-        SOME h => Record {vals = vals, descs = descs, strs = strs, id = id, shared = SOME h}
-      | NONE => r
+      if List.length (!cs) > n0 then
+        Record {vals = vals, descs = descs, strs = strs, id = NONE, shared = NONE}
+      else
+        let val r as Record {id, ...} = mkRecord (vals, descs, strs, NONE)
+        in
+          case Option.mapPartial (fn i => IntMap.find (!inReach, i)) id of
+            SOME h => Record {vals = vals, descs = descs, strs = strs, id = id, shared = SOME h}
+          | NONE => r
+        end
     end
 
   (* What Translate makes of a functor's declaration and of an
@@ -1144,6 +1257,8 @@ struct
               if List.length xs = List.length ys then ListPair.app same (xs, ys) else ()
             end
         | (TRecord fs, TRecord gs) =>
+            if List.map #1 fs = List.map #1 gs then ListPair.app (fn ((_, a), (_, b)) => same (a, b)) (fs, gs) else ()
+        | (TRelation {fields = fs, ...}, TRelation {fields = gs, ...}) =>
             if List.map #1 fs = List.map #1 gs then ListPair.app (fn ((_, a), (_, b)) => same (a, b)) (fs, gs) else ()
         | (TArrow (a1, b1), TArrow (a2, b2)) => (same (a1, a2); same (b1, b2))
         | _ => ()
@@ -1224,7 +1339,7 @@ struct
       fun value v =
         case v of
           Val {scheme, ...} =>
-            let val s = freshStamp () in Ty.bindVar (s, scheme); Val {scheme = scheme, stamp = s, global = false} end
+            let val s = freshStamp () in Ty.bindVar (s, scheme); Ty.markScheme s; Val {scheme = scheme, stamp = s, global = false} end
         | Exn {ty, info} =>
             if isSome (#builtin info) then v
             else
@@ -1242,7 +1357,7 @@ struct
   fun freshSlots (g : bool, Env {vals, tys, strs, origins}) : env =
     let
       fun bindVal (scheme : ty) : valstatus =
-        let val s = freshStamp () in Ty.bindVar (s, scheme); Val {scheme = scheme, stamp = s, global = g} end
+        let val s = freshStamp () in Ty.bindVar (s, scheme); Ty.markScheme s; Val {scheme = scheme, stamp = s, global = g} end
       fun value v =
         case v of
           Val {scheme, ...} => bindVal scheme
@@ -1277,6 +1392,7 @@ struct
           TVar _ => ()
         | TCon (c, args) => (name c; List.app ty args)
         | TRecord fields => List.app (fn (_, a) => ty a) fields
+        | TRelation {fields, ...} => List.app (fn (_, a) => ty a) fields
         | TArrow (a, b) => (ty a; ty b)
     in appEnvTypes ty e; IntMap.listItems (!seen) end
 
@@ -1517,6 +1633,92 @@ struct
     end
 
   (* ------------------------------------------------------------------ *)
+  (* Comparable key attribute check (used in elabTy and elabExp)        *)
+  fun isComparableKeyType (visited : int list, t : ty) : string option =
+    case prune t of
+      TVar (ref (Unbound {kind = KOverload _, ...})) => NONE
+    | TVar (ref (Unbound {kind = KRigid n, ...})) =>
+        SOME ("explicit type variable " ^ n ^ " is not a ground comparable key type")
+    | TVar _ => SOME ("unresolved polymorphic key type " ^ toString t)
+    | TArrow _ => SOME ("function type " ^ toString t ^ " cannot be a relation key")
+    | TRecord fs => firstFailKey (visited, fs)
+    | TRelation {fields, ...} => firstFailKey (visited, fields)
+    | TCon (c, args) =>
+        if IntMap.member (!orderTypes, #stamp c) then
+          firstFailKeyList (visited, args)
+        else if sameTycon (c, refTycon) orelse sameTycon (c, arrayTycon)
+                orelse sameTycon (c, exnTycon) orelse sameTycon (c, bytearrayTycon)
+                orelse sameTycon (c, realarrayTycon) orelse sameTycon (c, suspTycon) then
+          SOME ("type " ^ toString t ^ " cannot be ordered or hashed")
+        else if sameTycon (c, intTycon) orelse sameTycon (c, wordTycon)
+                orelse sameTycon (c, realTycon) orelse sameTycon (c, charTycon)
+                orelse sameTycon (c, stringTycon) orelse sameTycon (c, boolTycon)
+                orelse sameTycon (c, int64Tycon) orelse sameTycon (c, word64Tycon)
+                orelse sameTycon (c, intinfTycon) orelse sameTycon (c, listTycon)
+                orelse sameTycon (c, vectorTycon)
+                orelse #name c = "order" orelse #name c = "option" then
+          firstFailKeyList (visited, args)
+        else if List.exists (fn s => s = #stamp c) visited then NONE
+        else
+          (case IntMap.find (!Ty.datatypes, #stamp c) of
+             SOME {params, cons, ...} =>
+               let
+                 fun checkCon i =
+                   if i >= Vector.length cons then NONE
+                   else
+                     case #2 (Vector.sub (cons, i)) of
+                       NONE => checkCon (i + 1)
+                     | SOME (Ty.FromElab argT) =>
+                         let
+                           val subT = if List.null params then argT else substitute (params, args, argT)
+                         in
+                           case isComparableKeyType (#stamp c :: visited, subT) of
+                             NONE => checkCon (i + 1)
+                           | someErr => someErr
+                         end
+                     | SOME _ => checkCon (i + 1)
+               in
+                 checkCon 0
+               end
+           | NONE => SOME ("abstract type " ^ toString t ^ " has no 'order type' declaration"))
+
+  and firstFailKey (visited, []) = NONE
+    | firstFailKey (visited, (_, t) :: rest) =
+        case isComparableKeyType (visited, t) of
+          NONE => firstFailKey (visited, rest)
+        | errOpt => errOpt
+
+  and firstFailKeyList (visited, []) = NONE
+    | firstFailKeyList (visited, t :: rest) =
+        case isComparableKeyType (visited, t) of
+          NONE => firstFailKeyList (visited, rest)
+        | errOpt => errOpt
+
+  and checkKeyAttr (sp, col, t) =
+    case isComparableKeyType ([], t) of
+      NONE => ()
+    | SOME reason => err (sp, "non-comparable key attribute '" ^ col ^ "': " ^ reason)
+
+  and checkAllAttrsComparable (sp, what, fields) =
+    List.app (fn (l, t) =>
+      case isComparableKeyType ([], t) of
+        NONE => ()
+      | SOME reason => err (sp, what ^ " requires comparable attributes ('" ^ l ^ "': " ^ reason ^ ")")) fields
+
+  and checkRelKeyAttrs (sp, fields, fdsOpt) =
+    case fdsOpt of
+      NONE => checkAllAttrsComparable (sp, "relation", fields)
+    | SOME fs =>
+        let
+          val universe = List.map #1 fields
+          val ckeys = FdSet.candidateKeys {universe = universe, fds = fs}
+          val keySet = List.foldl FdSet.setUnion [] ckeys
+        in
+          List.app (fn (l, t) =>
+            if FdSet.setMem (l, keySet) then checkKeyAttr (sp, l, t) else ()) fields
+        end
+
+  (* ------------------------------------------------------------------ *)
   (* Types                                                                *)
   fun elabTy (env, scope : scope, level, t : Ast.ty) : ty =
     case t of
@@ -1548,6 +1750,32 @@ struct
               else applyFcn (fcn, args'))
         end
     | TyArrow (a, b, _, _) => TArrow (elabTy (env, scope, level, a), elabTy (env, scope, level, b))
+    | TyRelation (rowAst, spec, sp, _) =>
+        let
+          val rowTy = elabTy (env, scope, level, rowAst)
+          val fields =
+            case prune rowTy of
+              TRecord fs => fs
+            | _ => err (sp, "relation type requires a record row type, found " ^ toString rowTy)
+          val universe = List.map #1 fields
+          fun checkAttr a =
+            if List.exists (fn (l, _) => l = a) fields then ()
+            else err (sp, "relation attribute '" ^ a ^ "' does not exist in row schema")
+          val () = List.app (List.app checkAttr) (#keys spec)
+          val () = List.app (fn (ls, rs) => (List.app checkAttr ls; List.app checkAttr rs)) (#fds spec)
+          val fds =
+            if List.null (#keys spec) andalso List.null (#fds spec) then NONE
+            else
+              let
+                val kFds = List.concat (List.map (FdSet.fdFromKey universe) (#keys spec))
+              in
+                SOME (FdSet.normalize (kFds @ #fds spec))
+              end
+          val resTy = TRelation {fields = fields, fds = fds}
+          val () = deferCheck (fn () => checkRelKeyAttrs (sp, fields, fds))
+        in
+          resTy
+        end
 
   (* A generic parameter variable for type abbreviations and datatypes. *)
   fun paramVar (name : string) : int * ty =
@@ -1724,8 +1952,10 @@ struct
       EScon _ => true
     | EVar _ => true
     | EFn _ => true
+    | ERelation _ => true
     | EPrim _ => true
     | ESelect _ => true
+    | EOrdHash _ => true
     | ETuple (es, _, _) => List.all nonexpansive es
     | ERecord (fs, _, _) => List.all (fn (_, e, _) => nonexpansive e) fs
     | EList (es, _, _, _) => List.all nonexpansive es
@@ -1744,8 +1974,23 @@ struct
         (Env.noteUse (env,"v",longid,sp);case findVal (env, longid) of
            NONE => err (sp, "unbound variable or constructor: " ^ longidToString longid)
          | SOME (Val {scheme, stamp, global}) =>
-             let val t = Unify.instantiate (level, scheme)
-             in slot := SOME (if global then VGlobal (stamp, t) else VLocal (stamp, t)); t end
+             if !experimentalRecords andalso SigMatch.schemeHasConstraints scheme then
+               let
+                 val (t, map) = Unify.instantiateWithMap (level, scheme)
+                 val () =
+                   List.app (fn (_, ty) =>
+                     case prune ty of
+                       TVar (rr as ref (Unbound {kind, ordHash, ...})) =>
+                         (case kind of
+                            KPolyRec _ => pendingPoly := (rr, sp) :: !pendingPoly
+                          | _ => if ordHash then pendingPoly := (rr, sp) :: !pendingPoly else ())
+                     | _ => ()) map
+               in IntTable.insert (instMaps, n, map);
+                  slot := SOME (if global then VGlobal (stamp, t) else VLocal (stamp, t)); t
+               end
+             else
+               let val t = Unify.instantiate (level, scheme)
+               in slot := SOME (if global then VGlobal (stamp, t) else VLocal (stamp, t)); t end
          | SOME (Con {scheme, info}) =>
              let val t = Unify.instantiate (level, scheme) in noteOpen (scheme, info); slot := SOME (VCon (info, t)); t end
          | SOME (Exn {ty, info}) => (slot := SOME (VExn (info, ty)); ty)
@@ -1761,14 +2006,24 @@ struct
     | ETuple ([], _, _) => unitTy
     | ETuple (es, _, _) => tupleTy (List.map (fn e => elabExp (env, level, scope, e)) es)
     | ESelect (lab, slot, sp, _) =>
-        let
-          val a = fresh level
-          val r = freshFlex (level, [(lab, a)], false)
-        in
-          case r of TVar rr => pendingFlex := (rr, sp) :: !pendingFlex | _ => ();
-          slot := SOME r;
-          TArrow (r, a)
-        end
+        if !experimentalRecords then
+          let
+            val a = fresh level
+            val r = freshPolyRec (level, [(lab, a)], [], [], false, false)
+          in
+            (case r of TVar rr => pendingPoly := (rr, sp) :: !pendingPoly | _ => ());
+            slot := SOME r;
+            TArrow (r, a)
+          end
+        else
+          let
+            val a = fresh level
+            val r = freshFlex (level, [(lab, a)], false)
+          in
+            case r of TVar rr => pendingFlex := (rr, sp) :: !pendingFlex | _ => ();
+            slot := SOME r;
+            TArrow (r, a)
+          end
     | EList (es, slot, _, _) =>
         let val a = fresh level
         in
@@ -1843,7 +2098,722 @@ struct
         else
           (case Prims.find name of
              NONE => err (sp, "unknown primitive '" ^ name ^ "'")
-           | SOME _ => let val ty = elabTy (env, scope, level, t) in slot := SOME ty; ty end))
+           | SOME _ => let val ty = elabTy (env, scope, level, t) in slot := SOME ty; ty end)
+    | ERelation (rows, spec, slot, sp, _) =>
+        if not (!experimentalRelations) then err (sp, "relation syntax requires --experimental-relations")
+        else
+          (case rows of
+             [] =>
+               let
+                 val tv = fresh level
+                 val () = slot := SOME tv
+                 val () = deferCheck (fn () =>
+                   case prune tv of
+                     TRelation {fields, fds} =>
+                       let
+                         val universe = List.map #1 fields
+                         fun checkAttr a =
+                           if List.exists (fn (l, _) => l = a) fields then ()
+                           else err (sp, "relation attribute '" ^ a ^ "' does not exist in row schema")
+                         val () = List.app (List.app checkAttr) (#keys spec)
+                         val () = List.app (fn (ls, rs) => (List.app checkAttr ls; List.app checkAttr rs)) (#fds spec)
+                         val finalFds =
+                           if List.null (#keys spec) andalso List.null (#fds spec) then fds
+                           else
+                             let val kFds = List.concat (List.map (FdSet.fdFromKey universe) (#keys spec))
+                                 val specFds = FdSet.normalize (kFds @ #fds spec)
+                             in
+                               (case fds of
+                                  NONE => ()
+                                | SOME fs =>
+                                    if FdSet.equivalent (fs, specFds) then ()
+                                    else err (sp, "relation literal FDs conflict with annotated type"));
+                               SOME specFds
+                             end
+                       in
+                         slot := SOME (TRelation {fields = fields, fds = finalFds});
+                         checkRelKeyAttrs (sp, fields, finalFds)
+                       end
+                   | _ => err (sp, "cannot infer schema of empty relation literal; add a type annotation"))
+               in
+                 tv
+               end
+           | _ =>
+               let
+                 val rowTy = fresh level
+                 val () = List.app (fn r => unifyAt (spanOfExp r, rowTy, elabExp (env, level, scope, r), "relation element")) rows
+                 val fields =
+                   case prune rowTy of
+                     TRecord fs => fs
+                   | t => err (sp, "relation literal elements must be records, found " ^ toString t)
+                 val universe = List.map #1 fields
+                 fun checkAttr a =
+                   if List.exists (fn (l, _) => l = a) fields then ()
+                   else err (sp, "relation attribute '" ^ a ^ "' does not exist in row schema")
+                 val () = List.app (List.app checkAttr) (#keys spec)
+                 val () = List.app (fn (ls, rs) => (List.app checkAttr ls; List.app checkAttr rs)) (#fds spec)
+                 val fds =
+                   if List.null (#keys spec) andalso List.null (#fds spec) then NONE
+                   else SOME (FdSet.normalize (List.concat (List.map (FdSet.fdFromKey universe) (#keys spec)) @ #fds spec))
+                 val resTy = TRelation {fields = fields, fds = fds}
+                 val () = slot := SOME resTy
+                 val () = deferCheck (fn () => checkRelKeyAttrs (sp, fields, fds))
+               in
+                 resTy
+               end)
+    | ERelSelect (e, pred, colsSlot, tySlot, sp, n) =>
+        let
+          val {fields, fds} = expectRel (spanOfExp e, elabExp (env, level, scope, e), "select")
+          val () = IntTable.insert (relInputs, n, (fields, NONE))
+          val cols = List.map (fn (l, t) =>
+            let val s = freshStamp ()
+            in Ty.bindVar (s, t); Ty.nameVar (s, l, t); (l, s, t) end) fields
+          val () = colsSlot := cols
+          val env' = List.foldl (fn ((l, s, t), acc) => bindVal (acc, l, Val {scheme = t, stamp = s, global = false})) env cols
+          val pt = elabExp (env', level, scope, pred)
+          val () = unifyAt (spanOfExp pred, boolTy, pt, "select predicate")
+          val colNames = List.map #1 fields
+          val fds' =
+            case fds of
+              NONE => NONE
+            | SOME fs =>
+                let
+                  val extra = extractSelectFdHints (colNames, pred)
+                in
+                  SOME (FdSet.normalize (fs @ extra))
+                end
+          val outTy = TRelation {fields = fields, fds = fds'}
+          val () = tySlot := SOME outTy
+        in
+          outTy
+        end
+    | ERelProject (e, labs, spec, tySlot, sp, n) =>
+        let
+          val {fields, fds} = expectRel (spanOfExp e, elabExp (env, level, scope, e), "project")
+          val () = IntTable.insert (relInputs, n, (fields, NONE))
+          fun checkDup [] = ()
+            | checkDup ((l, lsp) :: rest) =
+                if List.exists (fn (m, _) => m = l) rest then err (lsp, "duplicate attribute '" ^ l ^ "' in project")
+                else checkDup rest
+          val () = checkDup labs
+          val () = List.app (fn (l, lsp) =>
+            if List.exists (fn (f, _) => f = l) fields then ()
+            else err (lsp, "project: unknown attribute '" ^ l ^ "'")) labs
+          val keepNames = FdSet.setNormalize (List.map #1 labs)
+          val universe = List.map #1 fields
+          val projFields = List.filter (fn (l, _) => FdSet.setMem (l, keepNames)) fields
+          fun checkSpecAttr a =
+            if FdSet.setMem (a, keepNames) then ()
+            else err (sp, "project key/fd attribute '" ^ a ^ "' is not in projected attributes")
+          val () = List.app (List.app checkSpecAttr) (#keys spec)
+          val () = List.app (fn (ls, rs) => (List.app checkSpecAttr ls; List.app checkSpecAttr rs)) (#fds spec)
+          val outFds =
+            if not (List.null (#keys spec)) orelse not (List.null (#fds spec)) then
+              SOME (FdSet.normalize (List.concat (List.map (FdSet.fdFromKey keepNames) (#keys spec)) @ #fds spec))
+            else
+              (case fds of
+                 NONE => NONE
+               | SOME fs =>
+                   let
+                     val projFds = FdSet.project {universe = universe, fds = fs} keepNames
+                     val preservesKey =
+                       FdSet.isSuperkey {universe = universe, fds = fs} keepNames
+                       orelse not (List.null projFds)
+                   in
+                     if preservesKey then SOME projFds
+                     else err (sp, "project drops all candidate keys of relation; specify an explicit key (...) or keep a key")
+                   end)
+          val outTy = TRelation {fields = projFields, fds = outFds}
+          val () = tySlot := SOME outTy
+          val () = deferCheck (fn () => checkRelKeyAttrs (sp, projFields, outFds))
+        in
+          outTy
+        end
+    | ERelExtend (e, extFields, colsSlot, tySlot, sp, n) =>
+        let
+          val {fields, fds} = expectRel (spanOfExp e, elabExp (env, level, scope, e), "extend")
+          val () = IntTable.insert (relInputs, n, (fields, NONE))
+          fun checkDup [] = ()
+            | checkDup ((l, _, lsp) :: rest) =
+                if List.exists (fn (m, _, _) => m = l) rest then err (lsp, "duplicate attribute '" ^ l ^ "' in extend")
+                else checkDup rest
+          val () = checkDup extFields
+          val () = List.app (fn (l, _, lsp) =>
+            if List.exists (fn (f, _) => f = l) fields then err (lsp, "extend: attribute '" ^ l ^ "' already exists in relation")
+            else ()) extFields
+          val baseCols = List.map (fn (l, t) =>
+            let val s = freshStamp ()
+            in Ty.bindVar (s, t); Ty.nameVar (s, l, t); (l, s, t) end) fields
+          val baseEnv = List.foldl (fn ((l, s, t), acc) => bindVal (acc, l, Val {scheme = t, stamp = s, global = false})) env baseCols
+          fun step ((l, ex, _), (curEnv, knownNames, revNewCols, revNewFields, curFds)) =
+            let
+              val t = elabExp (curEnv, level, scope, ex)
+              val s = freshStamp ()
+              val () = Ty.bindVar (s, t)
+              val () = Ty.nameVar (s, l, t)
+              val env' = bindVal (curEnv, l, Val {scheme = t, stamp = s, global = false})
+              val deps = collectExprCols (knownNames, ex)
+              val curFds' = Option.map (fn fs => FdSet.extend {fds = fs} (l, deps)) curFds
+            in
+              (env', l :: knownNames, (l, s, t) :: revNewCols, (l, t) :: revNewFields, curFds')
+            end
+          val (_, _, revNewCols, revNewFields, outFds) =
+            List.foldl step (baseEnv, List.map #1 fields, [], [], fds) extFields
+          val () = colsSlot := baseCols @ List.rev revNewCols
+          val outFields = sortFields (fields @ List.rev revNewFields)
+          val outTy = TRelation {fields = outFields, fds = outFds}
+          val () = tySlot := SOME outTy
+          val () = deferCheck (fn () => checkRelKeyAttrs (sp, outFields, outFds))
+        in
+          outTy
+        end
+    | ERelRename (e, pairs, tySlot, sp, n) =>
+        let
+          val {fields, fds} = expectRel (spanOfExp e, elabExp (env, level, scope, e), "rename")
+          val () = IntTable.insert (relInputs, n, (fields, NONE))
+          fun checkOld [] = ()
+            | checkOld ((a, _, lsp) :: rest) =
+                if List.exists (fn (b, _, _) => b = a) rest then err (lsp, "rename: attribute '" ^ a ^ "' listed twice")
+                else if List.exists (fn (f, _) => f = a) fields then checkOld rest
+                else err (lsp, "rename: unknown attribute '" ^ a ^ "'")
+          val () = checkOld pairs
+          fun ren a =
+            case List.find (fn (old, _, _) => old = a) pairs of
+              SOME (_, nw, _) => nw
+            | NONE => a
+          val outRaw = List.map (fn (l, t) => (ren l, t)) fields
+          fun checkFinalDups [] = ()
+            | checkFinalDups ((l, _) :: rest) =
+                if List.exists (fn (m, _) => m = l) rest then err (sp, "rename produces duplicate attribute '" ^ l ^ "'")
+                else checkFinalDups rest
+          val () = checkFinalDups outRaw
+          val outFields = sortFields outRaw
+          val outFds = Option.map (fn fs => FdSet.rename {fds = fs} (List.map (fn (a, b, _) => (a, b)) pairs)) fds
+          val outTy = TRelation {fields = outFields, fds = outFds}
+          val () = tySlot := SOME outTy
+        in
+          outTy
+        end
+    | ERelSetOp (opk, e1, e2, tySlot, sp, n) =>
+        let
+          val opName = case opk of RelUnion => "union" | RelDifference => "difference" | RelIntersect => "intersect"
+          val {fields = f1, fds = fd1} = expectRel (spanOfExp e1, elabExp (env, level, scope, e1), opName)
+          val {fields = f2, fds = fd2} = expectRel (spanOfExp e2, elabExp (env, level, scope, e2), opName)
+          val () = IntTable.insert (relInputs, n, (f1, SOME f2))
+          fun unifySchema ([], []) = ()
+            | unifySchema ((l1, t1) :: r1, (l2, t2) :: r2) =
+                if l1 = l2 then (unifyAt (sp, t1, t2, opName ^ " attribute '" ^ l1 ^ "'"); unifySchema (r1, r2))
+                else err (sp, opName ^ ": schema mismatch between '" ^ l1 ^ "' and '" ^ l2 ^ "'")
+            | unifySchema _ = err (sp, opName ^ ": relations have different numbers of attributes")
+          val () = unifySchema (f1, f2)
+          val u = List.map #1 f1
+          val outFds =
+            case opk of
+              RelUnion =>
+                (case (fd1, fd2) of
+                   (SOME a, SOME b) => SOME (FdSet.union u (a, b))
+                 | _ => NONE)
+            | RelDifference => fd1
+            | RelIntersect =>
+                (case (fd1, fd2) of
+                   (SOME a, SOME b) => SOME (FdSet.intersect (a, b))
+                 | (SOME a, NONE) => SOME a
+                 | (NONE, SOME b) => SOME b
+                 | (NONE, NONE) => NONE)
+          val outTy = TRelation {fields = f1, fds = outFds}
+          val () = tySlot := SOME outTy
+          val () = deferCheck (fn () => checkAllAttrsComparable (sp, opName, f1))
+        in
+          outTy
+        end
+    | ERelDivide (e1, e2, tySlot, sp, n) =>
+        let
+          val {fields = f1, fds = fd1} = expectRel (spanOfExp e1, elabExp (env, level, scope, e1), "divide")
+          val {fields = f2, fds = _} = expectRel (spanOfExp e2, elabExp (env, level, scope, e2), "divide")
+          val () = IntTable.insert (relInputs, n, (f1, SOME f2))
+          val () = List.app (fn (l, t2) =>
+            case List.find (fn (x, _) => x = l) f1 of
+              SOME (_, t1) => unifyAt (sp, t1, t2, "divide divisor attribute '" ^ l ^ "'")
+            | NONE => err (sp, "divide: divisor attribute '" ^ l ^ "' does not exist in dividend")) f2
+          val divNames = FdSet.setNormalize (List.map #1 f2)
+          val remFields = List.filter (fn (l, _) => not (FdSet.setMem (l, divNames))) f1
+          val keepNames = List.map #1 remFields
+          val outFds = Option.map (fn fs => FdSet.project {universe = List.map #1 f1, fds = fs} keepNames) fd1
+          val outTy = TRelation {fields = remFields, fds = outFds}
+          val () = tySlot := SOME outTy
+          val () = deferCheck (fn () => (checkAllAttrsComparable (sp, "divide divisor", f2); checkAllAttrsComparable (sp, "divide quotient", remFields)))
+        in
+          outTy
+        end
+    | ERelJoin (kind, e1, e2, colsSlot, tySlot, sp, n) =>
+        let
+          val {fields = f1, fds = fd1} = expectRel (spanOfExp e1, elabExp (env, level, scope, e1), "join")
+          val {fields = f2, fds = fd2} = expectRel (spanOfExp e2, elabExp (env, level, scope, e2), "join")
+          val () = IntTable.insert (relInputs, n, (f1, SOME f2))
+          fun findField (fs, a) = List.find (fn (l, _) => l = a) fs
+          fun optTy t =
+            case findOptionTycon (env, sp) of
+              SOME tc => applyFcn (tc, [t])
+            | NONE => err (sp, "outer join requires 'option' in scope")
+          fun joinFds (fd1, fd2, pairs) =
+            case (fd1, fd2) of
+              (NONE, NONE) => NONE
+            | _ => SOME (FdSet.equijoin {fds1 = getOpt (fd1, []), fds2 = getOpt (fd2, []), pairs = pairs})
+          val common = List.filter (fn (l, _) => isSome (findField (f2, l))) f1
+          val (outFields, outFds) =
+            case kind of
+              JoinProduct =>
+                (List.app (fn (l, _) => err (sp, "product: duplicate attribute '" ^ l ^ "' (use rename)")) common;
+                 (sortFields (f1 @ f2), joinFds (fd1, fd2, [])))
+            | JoinNatural =>
+                let
+                  val () = List.app (fn (l, t1) =>
+                    let val (_, t2) = valOf (findField (f2, l))
+                    in unifyAt (sp, t1, t2, "naturalJoin attribute '" ^ l ^ "'") end) common
+                  val () = deferCheck (fn () => checkAllAttrsComparable (sp, "naturalJoin", common))
+                  val f2Rest = List.filter (fn (l, _) => not (isSome (findField (f1, l)))) f2
+                in
+                  (sortFields (f1 @ f2Rest), joinFds (fd1, fd2, []))
+                end
+            | JoinEqui pairs =>
+                let
+                  val () = List.app (fn (l, r) =>
+                    let
+                      val t1 = case findField (f1, l) of SOME (_, t) => t | NONE => err (sp, "equijoin: unknown left attribute '" ^ l ^ "'")
+                      val t2 = case findField (f2, r) of SOME (_, t) => t | NONE => err (sp, "equijoin: unknown right attribute '" ^ r ^ "'")
+                    in
+                      unifyAt (sp, t1, t2, "equijoin on " ^ l ^ " = " ^ r);
+                      deferCheck (fn () => checkKeyAttr (sp, l, t1))
+                    end) pairs
+                  val mergedRight = List.mapPartial (fn (l, r) => if l = r then SOME r else NONE) pairs
+                  val f2Rest = List.filter (fn (r, _) => not (List.exists (fn m => m = r) mergedRight)) f2
+                  val () = List.app (fn (r, _) =>
+                    if isSome (findField (f1, r)) then err (sp, "equijoin: overlapping attribute '" ^ r ^ "' must be renamed")
+                    else ()) f2Rest
+                in
+                  (sortFields (f1 @ f2Rest), joinFds (fd1, fd2, pairs))
+                end
+            | JoinTheta pred =>
+                let
+                  val () = List.app (fn (l, _) => err (sp, "thetaJoin: overlapping attribute '" ^ l ^ "' must be renamed")) common
+                  val allFields = sortFields (f1 @ f2)
+                  val cols = List.map (fn (l, t) =>
+                    let val s = freshStamp ()
+                    in Ty.bindVar (s, t); Ty.nameVar (s, l, t); (l, s, t) end) allFields
+                  val () = colsSlot := cols
+                  val env' = List.foldl (fn ((l, s, t), acc) => bindVal (acc, l, Val {scheme = t, stamp = s, global = false})) env cols
+                  val pt = elabExp (env', level, scope, pred)
+                  val () = unifyAt (spanOfExp pred, boolTy, pt, "thetaJoin predicate")
+                in
+                  (allFields, joinFds (fd1, fd2, []))
+                end
+            | JoinSemi optPairs =>
+                let
+                  val pairs = case optPairs of SOME ps => ps | NONE => List.map (fn (l, _) => (l, l)) common
+                  val () = List.app (fn (l, r) =>
+                    let
+                      val t1 = case findField (f1, l) of SOME (_, t) => t | NONE => err (sp, "semijoin: unknown left attribute '" ^ l ^ "'")
+                      val t2 = case findField (f2, r) of SOME (_, t) => t | NONE => err (sp, "semijoin: unknown right attribute '" ^ r ^ "'")
+                    in
+                      unifyAt (sp, t1, t2, "semijoin on " ^ l ^ " = " ^ r);
+                      deferCheck (fn () => checkKeyAttr (sp, l, t1))
+                    end) pairs
+                in
+                  (f1, fd1)
+                end
+            | JoinAnti optPairs =>
+                let
+                  val pairs = case optPairs of SOME ps => ps | NONE => List.map (fn (l, _) => (l, l)) common
+                  val () = List.app (fn (l, r) =>
+                    let
+                      val t1 = case findField (f1, l) of SOME (_, t) => t | NONE => err (sp, "antijoin: unknown left attribute '" ^ l ^ "'")
+                      val t2 = case findField (f2, r) of SOME (_, t) => t | NONE => err (sp, "antijoin: unknown right attribute '" ^ r ^ "'")
+                    in
+                      unifyAt (sp, t1, t2, "antijoin on " ^ l ^ " = " ^ r);
+                      deferCheck (fn () => checkKeyAttr (sp, l, t1))
+                    end) pairs
+                in
+                  (f1, fd1)
+                end
+            | JoinLeft optPairs =>
+                let
+                  val pairs = case optPairs of SOME ps => ps | NONE => List.map (fn (l, _) => (l, l)) common
+                  val () = List.app (fn (l, r) =>
+                    let
+                      val t1 = case findField (f1, l) of SOME (_, t) => t | NONE => err (sp, "leftJoin: unknown left attribute '" ^ l ^ "'")
+                      val t2 = case findField (f2, r) of SOME (_, t) => t | NONE => err (sp, "leftJoin: unknown right attribute '" ^ r ^ "'")
+                    in
+                      unifyAt (sp, t1, t2, "leftJoin on " ^ l ^ " = " ^ r);
+                      deferCheck (fn () => checkKeyAttr (sp, l, t1))
+                    end) pairs
+                  val mergedRight = List.mapPartial (fn (l, r) => if l = r then SOME r else NONE) pairs
+                  val f2Rest = List.filter (fn (r, _) => not (List.exists (fn m => m = r) mergedRight)) f2
+                  val () = List.app (fn (r, _) =>
+                    if isSome (findField (f1, r)) then err (sp, "leftJoin: overlapping attribute '" ^ r ^ "' must be renamed")
+                    else ()) f2Rest
+                  val f2Opt = List.map (fn (r, t) => (r, optTy t)) f2Rest
+                in
+                  (sortFields (f1 @ f2Opt), fd1)
+                end
+            | JoinRight optPairs =>
+                let
+                  val pairs = case optPairs of SOME ps => ps | NONE => List.map (fn (l, _) => (l, l)) common
+                  val () = List.app (fn (l, r) =>
+                    let
+                      val t1 = case findField (f1, l) of SOME (_, t) => t | NONE => err (sp, "rightJoin: unknown left attribute '" ^ l ^ "'")
+                      val t2 = case findField (f2, r) of SOME (_, t) => t | NONE => err (sp, "rightJoin: unknown right attribute '" ^ r ^ "'")
+                    in
+                      unifyAt (sp, t1, t2, "rightJoin on " ^ l ^ " = " ^ r);
+                      deferCheck (fn () => checkKeyAttr (sp, r, t2))
+                    end) pairs
+                  val mergedLeft = List.mapPartial (fn (l, r) => if l = r then SOME l else NONE) pairs
+                  val f1Rest = List.filter (fn (l, _) => not (List.exists (fn m => m = l) mergedLeft)) f1
+                  val () = List.app (fn (l, _) =>
+                    if isSome (findField (f2, l)) then err (sp, "rightJoin: overlapping attribute '" ^ l ^ "' must be renamed")
+                    else ()) f1Rest
+                  val f1Opt = List.map (fn (l, t) => (l, optTy t)) f1Rest
+                in
+                  (sortFields (f1Opt @ f2), fd2)
+                end
+            | JoinFull optPairs =>
+                let
+                  val pairs = case optPairs of SOME ps => ps | NONE => List.map (fn (l, _) => (l, l)) common
+                  val () = List.app (fn (l, r) =>
+                    let
+                      val t1 = case findField (f1, l) of SOME (_, t) => t | NONE => err (sp, "fullJoin: unknown left attribute '" ^ l ^ "'")
+                      val t2 = case findField (f2, r) of SOME (_, t) => t | NONE => err (sp, "fullJoin: unknown right attribute '" ^ r ^ "'")
+                    in
+                      unifyAt (sp, t1, t2, "fullJoin on " ^ l ^ " = " ^ r);
+                      deferCheck (fn () => checkKeyAttr (sp, l, t1))
+                    end) pairs
+                  val merged = List.mapPartial (fn (l, r) => if l = r then SOME l else NONE) pairs
+                  val f1Merged = List.filter (fn (l, _) => List.exists (fn m => m = l) merged) f1
+                  val f1Rest = List.filter (fn (l, _) => not (List.exists (fn m => m = l) merged)) f1
+                  val f2Rest = List.filter (fn (r, _) => not (List.exists (fn m => m = r) merged)) f2
+                  val () = List.app (fn (r, _) =>
+                    if isSome (findField (f1, r)) then err (sp, "fullJoin: overlapping attribute '" ^ r ^ "' must be renamed")
+                    else ()) f2Rest
+                  val allOpt = f1Merged @ List.map (fn (l, t) => (l, optTy t)) f1Rest @ List.map (fn (r, t) => (r, optTy t)) f2Rest
+                in
+                  (sortFields allOpt, NONE)
+                end
+          val outTy = TRelation {fields = outFields, fds = outFds}
+          val () = tySlot := SOME outTy
+        in
+          outTy
+        end
+    | ERelGroupBy (e, keys, aggs, colsSlot, tySlot, sp, n) =>
+        let
+          val {fields, fds = _} = expectRel (spanOfExp e, elabExp (env, level, scope, e), "groupby")
+          val () = IntTable.insert (relInputs, n, (fields, NONE))
+          fun checkDupKey [] = ()
+            | checkDupKey ((k, ksp) :: rest) =
+                if List.exists (fn (m, _) => m = k) rest then err (ksp, "duplicate grouping key '" ^ k ^ "'")
+                else checkDupKey rest
+          val () = checkDupKey keys
+          val keyFields =
+            List.map (fn (k, ksp) =>
+              case List.find (fn (l, _) => l = k) fields of
+                SOME ft => ft
+              | NONE => err (ksp, "groupby: unknown grouping key '" ^ k ^ "'")) keys
+          val () = deferCheck (fn () => checkAllAttrsComparable (sp, "groupby key", keyFields))
+          fun checkDupAgg [] = ()
+            | checkDupAgg ((a, _, asp) :: rest) =
+                if List.exists (fn (b, _, _) => b = a) rest then err (asp, "duplicate aggregate '" ^ a ^ "'")
+                else if List.exists (fn (k, _) => k = a) keys then err (asp, "groupby: aggregate '" ^ a ^ "' collides with grouping key")
+                else checkDupAgg rest
+          val () = checkDupAgg aggs
+          val keyCols = List.map (fn (k, t) =>
+            let val s = freshStamp ()
+            in Ty.bindVar (s, t); Ty.nameVar (s, k, t); (k, s, t) end) keyFields
+          val rowsStamp = freshStamp ()
+          val rowsTy = listTy (TRecord fields)
+          val () = Ty.bindVar (rowsStamp, rowsTy)
+          val () = Ty.nameVar (rowsStamp, "rows", rowsTy)
+          val cols =
+            if List.exists (fn (k, _) => k = "rows") keys then keyCols
+            else keyCols @ [("rows", rowsStamp, rowsTy)]
+          val () = colsSlot := cols
+          val env' = List.foldl (fn ((l, s, t), acc) => bindVal (acc, l, Val {scheme = t, stamp = s, global = false})) env cols
+          fun checkCol (c, asp) =
+            case List.find (fn (l, _) => l = c) fields of
+              SOME (_, t) => t
+            | NONE => err (asp, "groupby: unknown attribute '" ^ c ^ "'")
+          val aggFields =
+            List.map (fn (aname, agg, asp) =>
+              let
+                val outT =
+                  case agg of
+                    AggCount => intTy
+                  | AggCountDistinct (c, slot) =>
+                      let val ct = checkCol (c, asp)
+                      in slot := SOME ct; deferCheck (fn () => checkKeyAttr (asp, c, ct)); intTy end
+                  | AggSum (c, slot) =>
+                      let val ct = checkCol (c, asp)
+                      in
+                        slot := SOME ct;
+                        deferCheck (fn () => checkNumericAttr (asp, "sum", c, ct));
+                        ct
+                      end
+                  | AggAvg (c, slot) =>
+                      let val ct = checkCol (c, asp)
+                      in
+                        slot := SOME ct;
+                        deferCheck (fn () => checkNumericAttr (asp, "avg", c, ct));
+                        realTy
+                      end
+                  | AggMin (c, slot) =>
+                      let val ct = checkCol (c, asp)
+                      in slot := SOME ct; deferCheck (fn () => checkKeyAttr (asp, c, ct)); ct end
+                  | AggMax (c, slot) =>
+                      let val ct = checkCol (c, asp)
+                      in slot := SOME ct; deferCheck (fn () => checkKeyAttr (asp, c, ct)); ct end
+                  | AggExpr ex => elabExp (env', level, scope, ex)
+              in
+                (aname, outT)
+              end) aggs
+          val outFields = sortFields (keyFields @ aggFields)
+          val outFds = SOME (FdSet.fdFromKey (List.map #1 outFields) (List.map #1 keys))
+          val outTy = TRelation {fields = outFields, fds = outFds}
+          val () = tySlot := SOME outTy
+        in
+          outTy
+        end
+    | ERecUpdate (base, lab, valExp, slot, sp, _) =>
+        if not (!experimentalRecords) then err (sp, "record update requires --experimental-records")
+        else
+          let
+            val tr = elabExp (env, level, scope, base)
+            val tv = elabExp (env, level, scope, valExp)
+            val r = freshPolyRec (level, [(lab, tv)], [], [], false, false)
+            val () = case r of TVar rr => pendingPoly := (rr, sp) :: !pendingPoly | _ => ()
+            val () = unifyAt (spanOfExp base, r, tr, "record update")
+            val () = slot := SOME r
+          in
+            prune r
+          end
+    | ERecExtend (base, lab, valExp, slot, sp, _) =>
+        if not (!experimentalRecords) then err (sp, "record extension requires --experimental-records")
+        else
+          let
+            val tr = elabExp (env, level, scope, base)
+            val tv = elabExp (env, level, scope, valExp)
+            val r = freshPolyRec (level, [], [lab], [], false, false)
+            val out = freshPolyRec (level, [(lab, tv)], [], [RevExt {src = r, label = lab, fieldTy = tv}], false, false)
+            val () =
+              case r of
+                TVar rr =>
+                  (case !rr of
+                     Unbound {id, level = l, kind = KPolyRec {fields, absent, ops, group}, eq, ordHash} =>
+                       rr := Unbound {id = id, level = l,
+                                      kind = KPolyRec {fields = fields, absent = absent,
+                                                       ops = RowExt {label = lab, fieldTy = tv, out = out} :: ops,
+                                                       group = group},
+                                      eq = eq, ordHash = ordHash}
+                   | _ => ();
+                   pendingPoly := (rr, sp) :: !pendingPoly)
+              | _ => ()
+            val () = case out of TVar ro => pendingPoly := (ro, sp) :: !pendingPoly | _ => ()
+            val () = unifyAt (spanOfExp base, r, tr, "record extension")
+            val () = slot := SOME (r, out)
+          in
+            prune out
+          end
+    | ERecRestrict (base, labels, slot, sp, _) =>
+        if not (!experimentalRecords) then err (sp, "record restriction requires --experimental-records")
+        else
+          let
+            fun checkDup [] = ()
+              | checkDup (l :: rest) =
+                  if List.exists (fn l' => l' = l) rest then err (sp, "duplicate label '" ^ l ^ "' in record restriction")
+                  else checkDup rest
+            val () = checkDup labels
+            val tr = elabExp (env, level, scope, base)
+            val sortedLabels = sortLabels labels
+            val rfs = List.map (fn l => (l, fresh level)) sortedLabels
+            val r = freshPolyRec (level, rfs, [], [], false, false)
+            val out = freshPolyRec (level, [], sortedLabels, [RevRestrict {src = r, fields = rfs}], false, false)
+            val () =
+              case r of
+                TVar rr =>
+                  (case !rr of
+                     Unbound {id, level = l, kind = KPolyRec {fields, absent, ops, group}, eq, ordHash} =>
+                       rr := Unbound {id = id, level = l,
+                                      kind = KPolyRec {fields = fields, absent = absent,
+                                                       ops = RowRestrict {fields = rfs, out = out} :: ops,
+                                                       group = group},
+                                      eq = eq, ordHash = ordHash}
+                   | _ => ();
+                   pendingPoly := (rr, sp) :: !pendingPoly)
+              | _ => ()
+            val () = case out of TVar ro => pendingPoly := (ro, sp) :: !pendingPoly | _ => ()
+            val () = unifyAt (spanOfExp base, r, tr, "record restriction")
+            val () = slot := SOME (r, out)
+          in
+            prune out
+          end
+    | ERecMerge (e1, e2, slot, sp, _) =>
+        if not (!experimentalRecords) then err (sp, "record merge requires --experimental-records")
+        else
+          let
+            val t1 = elabExp (env, level, scope, e1)
+            val t2 = elabExp (env, level, scope, e2)
+            val r1 = freshPolyRec (level, [], [], [], false, false)
+            val r2 = freshPolyRec (level, [], [], [], false, false)
+            val out = freshPolyRec (level, [], [], [RevMergeOut {left = r1, right = r2}], false, false)
+            fun attachOp (v, opk) =
+              case v of
+                TVar rv =>
+                  (case !rv of
+                     Unbound {id, level = l, kind = KPolyRec {fields, absent, ops, group}, eq, ordHash} =>
+                       rv := Unbound {id = id, level = l,
+                                      kind = KPolyRec {fields = fields, absent = absent, ops = opk :: ops, group = group},
+                                      eq = eq, ordHash = ordHash}
+                   | _ => ();
+                   pendingPoly := (rv, sp) :: !pendingPoly)
+              | _ => ()
+            val () = attachOp (r1, RowMerge {right = r2, out = out})
+            val () = attachOp (r2, RevMergeRight {left = r1, out = out})
+            val () = case out of TVar ro => pendingPoly := (ro, sp) :: !pendingPoly | _ => ()
+            val () = unifyAt (spanOfExp e1, r1, t1, "left operand of '++'")
+            val () = unifyAt (spanOfExp e2, r2, t2, "right operand of '++'")
+            val () = slot := SOME (r1, r2, out)
+          in
+            prune out
+          end
+    | EOrdHash (slot, sp, _) =>
+        if not (!experimentalRecords) then err (sp, "_ordHash requires --experimental-records")
+        else
+          let
+            val a = freshTvarFull (level, KPlain, false, true)
+            val () = case a of TVar rr => pendingPoly := (rr, sp) :: !pendingPoly | _ => ()
+            val () = slot := SOME a
+            val ordT = findOrderTy (env, sp)
+            val cmpT = TArrow (tupleTy [a, a], ordT)
+            val hashT = TArrow (a, wordTy)
+            val showT = TArrow (a, stringTy)
+          in
+            TRecord (sortFields [("compare", cmpT), ("hash", hashT), ("show", showT)])
+          end)
+
+  and expectRel (sp, t : ty, what : string) : {fields : (string * ty) list, fds : (string list * string list) list option} =
+    case prune t of
+      TRelation r => r
+    | TCon (c, [rowArg]) =>
+        if Unify.isRelRtTycon c then
+          (case prune rowArg of
+             TRecord fs => {fields = fs, fds = NONE}
+           | _ => err (sp, what ^ ": unresolved RelRt relation row schema"))
+        else err (sp, what ^ " requires a relation, found " ^ toString t)
+    | _ => err (sp, what ^ " requires a relation, found " ^ toString t)
+
+  and findOptionTycon (env, sp) =
+    case findTy (env, ([], "option")) of
+      SOME (TyStr {fcn, ...}) => SOME fcn
+    | NONE =>
+        (case findTy (env, (["Option"], "option")) of
+           SOME (TyStr {fcn, ...}) => SOME fcn
+         | NONE => NONE)
+
+  and findOrderTy (env, sp) =
+    let
+      val ot =
+        case findTy (env, ([], "order")) of
+          SOME (TyStr {fcn, ...}) => applyFcn (fcn, [])
+        | NONE =>
+            (case findTy (env, (["General"], "order")) of
+               SOME (TyStr {fcn, ...}) => applyFcn (fcn, [])
+             | NONE => err (sp, "order type requires 'order' datatype in scope"))
+    in
+      Types.orderTy := SOME ot;
+      ot
+    end
+
+  and checkNumericAttr (sp, what, col, t) =
+    case prune t of
+      TCon (c, []) =>
+        if sameTycon (c, intTycon) orelse sameTycon (c, realTycon) then ()
+        else err (sp, what ^ " on attribute '" ^ col ^ "' requires int or real, found " ^ toString t)
+    | _ => err (sp, what ^ " on attribute '" ^ col ^ "' requires int or real, found " ^ toString t)
+
+  and extractSelectFdHints (colNames : string list, pred : exp) : FdSet.fd list =
+    let
+      fun hasFreeCol (e : exp) : bool =
+        case e of
+          EScon _ => false
+        | EVar (([], v), _, _, _) => List.exists (fn c => c = v) colNames
+        | EVar _ => false
+        | ERecord (fs, _, _) => List.exists (hasFreeCol o #2) fs
+        | ETuple (es, _, _) => List.exists hasFreeCol es
+        | ESelect _ => false
+        | EList (es, _, _, _) => List.exists hasFreeCol es
+        | ESeq (es, _, _) => List.exists hasFreeCol es
+        | ELet (_, body, _, _) => hasFreeCol body
+        | EApp (f, a, _, _) => hasFreeCol f orelse hasFreeCol a
+        | ETyped (e', _, _, _) => hasFreeCol e'
+        | EAndalso (a, b, _, _) => hasFreeCol a orelse hasFreeCol b
+        | EOrelse (a, b, _, _) => hasFreeCol a orelse hasFreeCol b
+        | EHandle (e', _, _, _) => hasFreeCol e'
+        | ERaise (e', _, _) => hasFreeCol e'
+        | EIf (a, b, c, _, _) => hasFreeCol a orelse hasFreeCol b orelse hasFreeCol c
+        | EWhile (a, b, _, _) => hasFreeCol a orelse hasFreeCol b
+        | ECase (e', _, _, _) => hasFreeCol e'
+        | EFn _ => false
+        | EPrim _ => false
+        | _ => false
+      fun bareCol (EVar (([], v), _, _, _)) =
+            if List.exists (fn c => c = v) colNames then SOME v else NONE
+        | bareCol (ETyped (e', _, _, _)) = bareCol e'
+        | bareCol _ = NONE
+      fun conjuncts (EAndalso (a, b, _, _)) = conjuncts a @ conjuncts b
+        | conjuncts e = [e]
+      fun one e =
+        case e of
+          EApp (EVar (([], "="), _, _, _), ETuple ([l, r], _, _), _, _) =>
+            (case (bareCol l, bareCol r) of
+               (SOME c1, SOME c2) => if c1 = c2 then [] else [([c1], [c2]), ([c2], [c1])]
+             | (SOME c1, NONE) => if not (hasFreeCol r) then [([], [c1])] else []
+             | (NONE, SOME c2) => if not (hasFreeCol l) then [([], [c2])] else []
+             | (NONE, NONE) => [])
+        | _ => []
+    in
+      List.concat (List.map one (conjuncts pred))
+    end
+
+  and collectExprCols (colNames : string list, ex : exp) : string list =
+    let
+      val found : string list ref = ref []
+      fun add v = if List.exists (fn c => c = v) colNames andalso not (List.exists (fn x => x = v) (!found))
+                  then found := v :: !found else ()
+      fun go e =
+        case e of
+          EScon _ => ()
+        | EVar (([], v), _, _, _) => add v
+        | EVar _ => ()
+        | ERecord (fs, _, _) => List.app (go o #2) fs
+        | ETuple (es, _, _) => List.app go es
+        | ESelect _ => ()
+        | EList (es, _, _, _) => List.app go es
+        | ESeq (es, _, _) => List.app go es
+        | ELet (ds, b, _, _) => (List.app goDec ds; go b)
+        | EApp (f, a, _, _) => (go f; go a)
+        | ETyped (e', _, _, _) => go e'
+        | EAndalso (a, b, _, _) => (go a; go b)
+        | EOrelse (a, b, _, _) => (go a; go b)
+        | EHandle (e', rs, _, _) => (go e'; List.app (go o #2) rs)
+        | ERaise (e', _, _) => go e'
+        | EIf (a, b, c, _, _) => (go a; go b; go c)
+        | EWhile (a, b, _, _) => (go a; go b)
+        | ECase (e', rs, _, _) => (go e'; List.app (go o #2) rs)
+        | EFn (rs, _, _, _) => List.app (go o #2) rs
+        | _ => ()
+      and goDec (DVal (_, bs, _, _)) = List.app (go o #2) bs
+        | goDec (DValRec (_, bs, _, _)) = List.app (go o #2) bs
+        | goDec _ = ()
+    in
+      go ex;
+      !found
+    end
 
   (* Section 4.11: a fn match must be exhaustive, every match irredundant. *)
   and elabMatch (env, level, scope, rules : mrule list, argTy, resTy, exhaustive : bool, sp) =
@@ -1922,7 +2892,9 @@ struct
               if List.exists (fn (m, _) => m = n) rest then err (sp, "duplicate variable '" ^ n ^ "' in val declaration")
               else checkDups rest
         in
-          checkDups flat; checkGeneralised (scope, scoped, level, sp);
+          checkDups flat;
+          List.app (fn (_, Val {stamp, ...}) => Ty.markScheme stamp | _ => ()) flat;
+          checkGeneralised (scope, scoped, level, sp);
           if top andalso !flexRecords = FlexDeclaration then settleFlex () else ();
           bindingsToEnv flat
         end
@@ -1948,6 +2920,7 @@ struct
                                           in
                                             checkBindable (name, psp, true);
                                             Ty.bindVar (stamp, tv);
+                                            Ty.markScheme stamp;
                                             Ty.nameVar (stamp, name, tv);Env.noteStamp (stamp,name,psp);
                                             slot := SOME (PIVar (stamp, globalAt top));
                                             (name, Val {scheme = tv, stamp = stamp, global = globalAt top})
@@ -1989,6 +2962,7 @@ struct
                            val stamp = freshStamp ()
                            val tv = fresh (level + 1)
                            val () = Ty.bindVar (stamp, tv)
+                           val () = Ty.markScheme stamp
                            val () = Ty.nameVar (stamp, #name f, tv)
                            val () = Env.noteFunction (stamp,f)
                            val () = #info f := SOME (PIVar (stamp, globalAt top))
@@ -2138,6 +3112,7 @@ struct
                      sameTycon (c, refTycon) orelse sameTycon (c, arrayTycon)
                      orelse (#eq c andalso List.all (admitsUnder assume) args))
             | TRecord fields => List.all (fn (_, a) => admitsUnder assume a) fields
+            | TRelation {fields, ...} => List.all (fn (_, a) => admitsUnder assume a) fields
             | TArrow _ => false
           fun iterate assume =
             let
@@ -2249,6 +3224,44 @@ struct
           case Overload.kindOf tycon of
             SOME _ => ()
           | NONE => Overload.register (tycon, kind, List.map operator (Overload.operators kind), lit);
+          Env.empty
+        end
+    | DOrderType (longid, slot, cmpExp, hashOpt, sp, _) =>
+        let
+          val () = if !experimentalRelations orelse !experimentalRecords then ()
+                   else err (sp, "order type requires --experimental-relations or --experimental-records")
+          val tc =
+            case findTy (env, longid) of
+              SOME tystr =>
+                (case Env.tyStrName tystr of
+                   SOME c => c
+                 | NONE => err (sp, "order type: " ^ longidToString longid ^ " is not a type name"))
+            | NONE => err (sp, "unbound type constructor: " ^ longidToString longid)
+          val () = if #arity tc = 0 then () else err (sp, "order type currently expects a nullary type constructor")
+          val () = slot := SOME tc
+          val tyT = TCon (tc, [])
+          val orderT = findOrderTy (env, sp)
+          val scope = ref (!outerScope)
+          val cmpTarget = TArrow (tupleTy [tyT, tyT], orderT)
+          val hashTarget = TArrow (tyT, wordTy)
+          val () =
+            case hashOpt of
+              SOME hashExp =>
+                (unifyAt (spanOfExp cmpExp, cmpTarget, elabExp (env, level + 1, scope, cmpExp), "order type comparator");
+                 unifyAt (spanOfExp hashExp, hashTarget, elabExp (env, level + 1, scope, hashExp), "order type hash"))
+            | NONE =>
+                let
+                  val recTy = sortFields [("compare", cmpTarget), ("hash", hashTarget)]
+                in
+                  unifyAt (spanOfExp cmpExp, TRecord recTy, elabExp (env, level + 1, scope, cmpExp), "order type dictionary")
+                end
+          val cmpStamp = freshStamp ()
+          val hashStamp = freshStamp ()
+          val isGlob = globalAt top
+          val () = Ty.bindVar (cmpStamp, cmpTarget)
+          val () = Ty.bindVar (hashStamp, hashTarget)
+          val () = orderTypes := IntMap.insert (!orderTypes, #stamp tc, {cmp = cmpStamp, hash = hashStamp, global = isGlob})
+        in
           Env.empty
         end
     | DStructure (binds, _, _) =>
@@ -2516,7 +3529,16 @@ struct
           val e = elabStrexp (env, level, top, scope, se)
           val sigma = elabSigexp (env, sigexp)
           val _ = noteModule (freshFrom, n, !tyconCounter)
-        in noteModule (moduleResults, n, ElabStats.during ElabStats.Match (fn () => SigMatch.ascribe (sigma, e, opaque, sp))) end
+          val cs : SigMatch.coercion list ref = ref []
+          val savedHook = !SigMatch.ascribeHook
+          val () = SigMatch.ascribeHook := (fn c =>
+            (cs := c :: !cs;
+             IntTable.insert (coercedFromMap, #newStamp c, #oldStamp c)))
+          val res = ElabStats.during ElabStats.Match (fn () => SigMatch.ascribe (sigma, e, opaque, sp))
+                    handle ex => (SigMatch.ascribeHook := savedHook; raise ex)
+          val () = SigMatch.ascribeHook := savedHook
+          val () = case !cs of [] => () | xs => IntTable.insert (ascribeCoercions, n, List.rev xs)
+        in noteModule (moduleResults, n, res) end
     | StrApp (funid, arg, sp, n) =>
         (Usage.use ("fun", funid);
          case StringMap.find (!funs, funid) of
@@ -2550,7 +3572,9 @@ struct
                    val r = freshStamp ()
                    val record = recordOf res
                    val () = Ty.bindVar (r, recordTy record)
-                   val arg = argRecordOf (specE, argEnv, descs)
+                   val cs : SigMatch.coercion list ref = ref []
+                   val arg = argRecordOf (specE, argEnv, descs, cs)
+                   val () = case !cs of [] => () | xs => IntTable.insert (ascribeCoercions, n, List.rev xs)
                    (* a record made in a body, in reach for what comes after *)
                    val argVar = case arg of
                                   Record {shared = NONE, id = SOME _, ...} =>
@@ -2817,23 +3841,26 @@ struct
   type snapshot = {sigs : SigMatch.sigma StringMap.map, funs : funinfo StringMap.map,
                    datatypes : Ty.datatypeInfo IntMap.map, overloads : Overload.entry IntMap.map,
                    dataCons : (string * valstatus) list IntMap.map,
-                   pendingFlex : (tvar ref * span) list, pendingChecks : (unit -> unit) list,
+                   orderTypes : {cmp : int, hash : int, global : bool} IntMap.map,
+                   pendingFlex : (tvar ref * span) list, pendingPoly : (tvar ref * span) list, pendingChecks : (unit -> unit) list,
                    pendingClosed : (env * span * string option) list,
                    pendingOverloads : (tvar ref * int * span) list, pendingLiterals : (scon * ty * Source.span) list,
                    witnesses : int}
   fun snapshot () : snapshot =
     {sigs = !sigs, funs = !funs, datatypes = !Ty.datatypes, overloads = !Overload.table, dataCons = !dataCons,
-     pendingFlex = !pendingFlex, pendingChecks = !pendingChecks, pendingClosed = !pendingClosed,
+     orderTypes = !orderTypes,
+     pendingFlex = !pendingFlex, pendingPoly = !pendingPoly, pendingChecks = !pendingChecks, pendingClosed = !pendingClosed,
      pendingOverloads = !pendingOverloads, pendingLiterals = !pendingLiterals, witnesses = Witness.mark ()}
   (* also the declarations whose free variables wait for the topdec's end:
      the one that failed is not checked again at each end after it; and
      the overloading the declarations before it leave to the topdec's end
      (--overloading=topdec), none in the other modes; and what the
      elaborator recorded of the nodes since (Witness) *)
-  fun restore ({sigs = s, funs = f, datatypes = d, overloads = ov, dataCons = dc, pendingFlex = pf, pendingChecks = pc,
+  fun restore ({sigs = s, funs = f, datatypes = d, overloads = ov, dataCons = dc, orderTypes = ot, pendingFlex = pf, pendingPoly = pp, pendingChecks = pc,
                 pendingClosed = pcl, pendingOverloads = po, pendingLiterals = pl, witnesses = w} : snapshot) =
     (sigs := s; funs := f; Ty.datatypes := d; Ty.extras := Ty.Unknown; Overload.table := ov; dataCons := dc;
-     pendingOverloads := po; pendingLiterals := pl; pendingFlex := pf; pendingChecks := pc; pendingClosed := pcl;
+     orderTypes := ot;
+     pendingOverloads := po; pendingLiterals := pl; pendingFlex := pf; pendingPoly := pp; pendingChecks := pc; pendingClosed := pcl;
      Witness.dropSince w)
 
   (* What the last elabTop added to the environment, its declarations' in
@@ -2852,11 +3879,64 @@ struct
         | _ => ("core", "")
     in ElabStats.emit (Source.describe (spanOfDec d), kind, name, !Types.workLimit - !Types.workLeft) end
 
+  fun syncRelRtStamp (e : env) : unit =
+    let
+      val () =
+        if not (!experimentalRelations) then
+          (Types.relRtStamp := NONE; relRtEnv := NONE)
+        else
+          let
+            val rOpt = findStr' (e, ["RelRt"])
+            val () = relRtEnv := rOpt
+          in
+            case rOpt of
+              SOME r =>
+                (case StringMap.find (tys r, "t") of
+                   SOME tystr => (case Env.tyStrName tystr of SOME c => Types.relRtStamp := SOME (#stamp c) | NONE => ())
+                 | NONE => ())
+            | NONE => ()
+          end
+    in
+      if not (!experimentalRelations orelse !experimentalRecords) then
+        (Types.orderTy := NONE; orderTypeInfo := NONE)
+      else
+        let
+          fun conTagOf name =
+            case StringMap.find (vals e, name) of
+              SOME (Con {info, ...}) => SOME (#tag info)
+            | SOME (ConAsVal {info, ...}) => SOME (#tag info)
+            | _ => NONE
+          val ordTyOpt =
+            case StringMap.find (tys e, "order") of
+              SOME (TyStr {fcn, ...}) => SOME (applyFcn (fcn, []))
+            | NONE =>
+                (case findStr' (e, ["General"]) of
+                   SOME g => (case StringMap.find (tys g, "order") of SOME (TyStr {fcn, ...}) => SOME (applyFcn (fcn, [])) | NONE => NONE)
+                 | NONE => NONE)
+          val optFcn =
+            case StringMap.find (tys e, "option") of
+              SOME (TyStr {fcn, ...}) => SOME fcn
+            | NONE =>
+                (case findStr' (e, ["Option"]) of
+                   SOME oenv => (case StringMap.find (tys oenv, "option") of SOME (TyStr {fcn, ...}) => SOME fcn | NONE => NONE)
+                 | NONE => NONE)
+        in
+          Types.orderTy := ordTyOpt;
+          case (ordTyOpt, conTagOf "LESS", conTagOf "EQUAL", conTagOf "GREATER") of
+            (SOME ot, SOME lt, SOME et, SOME gt) =>
+              orderTypeInfo := SOME {orderTy = ot, lessTag = lt, equalTag = et, greaterTag = gt,
+                                     someTag = getOpt (conTagOf "SOME", 1), noneTag = getOpt (conTagOf "NONE", 0), optFcn = optFcn}
+          | _ => ()
+        end
+    end
+
   fun elabTop (env : env ref, decs : dec list) : unit =
     let val scopeEnd=ref 0
     in (lastDelta := Env.empty;
+     syncRelRtStamp (!env);
      (* types change again until finish *)
      SourceTy.settled := false;
+     SourceTy.reset ();
      (* a type of a message is named as the top level names it *)
      Types.qualifier := (fn c => Env.qualifiedName (!env, c));
      List.app (fn d =>
@@ -2887,6 +3967,7 @@ struct
                           ends (--free-tyvars=later, later-monotype) *)
                        pendingClosed := (delta, spanOfDec d, NONE) :: !pendingClosed;
                        env := plus (!env, delta);
+                       syncRelRtStamp (!env);
                        lastDelta := plus (!lastDelta, delta);
                        if ends then
                          ((if flexByTopdec then settleFlex () else ());

@@ -1,0 +1,22 @@
+(* V4: Functorized Static-Schema + Semiring K-Relations (M5). *)
+requires ./experiments/relation/shared collections pretty json sqlite calendar math random rational unicode end
+exports (signature SEMIRING, signature SIGNED_SEMIRING,
+         signature TROPICAL_SEMIRING, signature WHY_SEMIRING,
+         structure BoolSemiring, structure NatSemiring,
+         structure ZSemiring, structure TropicalSemiring,
+         structure WhySemiring,
+         signature K_REL, signature SIGNED_K_REL, signature DBSP_REL,
+         signature V4_AGG, signature V4_WINDOW,
+         signature SCHEMA_KEY, signature SCHEMA, signature SCHEMA_TABLE,
+         structure V4PMap,
+         functor KRelFn, functor SignedKRelFn,
+         structure BoolRel, structure NatRel, structure TropicalRel,
+         structure WhyRel, structure ZRel,
+         structure V4Agg, structure V4Window,
+         structure SchemaKey, functor SchemaTableFn)
+annotate "demand" in
+  v4_semiring_sig.sml
+  v4_semirings.sml
+  v4_krel_sig.sml
+  v4_krel.sml
+end

@@ -77,6 +77,9 @@ struct
      records are *)
   datatype dynamicRecord = DynRecord of (int * Types.ty * bool) list * dynamicRecord list
 
+  datatype rel_set_op = RelUnion | RelDifference | RelIntersect
+  type rel_fd_spec = {keys : string list list, fds : (string list * string list) list}
+
   datatype exp =
       EScon of scon * Types.ty option ref * span * id   (* the type of an int or word constant, filled by elaboration *)
     | EVar of longid * varinfo option ref * span * id
@@ -97,6 +100,40 @@ struct
     | ECase of exp * mrule list * span * id
     | EFn of mrule list * Types.ty option ref * span * id   (* the type of the function, filled by elaboration *)
     | EPrim of string * ty * Types.ty option ref * span * id   (* _prim "name" : ty, and ty elaborated *)
+    | ERelation of exp list * rel_fd_spec * Types.ty option ref * span * id
+    | ERelSelect of exp * exp * (string * int * Types.ty) list ref * Types.ty option ref * span * id
+    | ERelProject of exp * (string * span) list * rel_fd_spec * Types.ty option ref * span * id
+    | ERelExtend of exp * (string * exp * span) list * (string * int * Types.ty) list ref * Types.ty option ref * span * id
+    | ERelRename of exp * (string * string * span) list * Types.ty option ref * span * id
+    | ERelJoin of rel_join_kind * exp * exp * (string * int * Types.ty) list ref * Types.ty option ref * span * id
+    | ERelSetOp of rel_set_op * exp * exp * Types.ty option ref * span * id
+    | ERelDivide of exp * exp * Types.ty option ref * span * id
+    | ERelGroupBy of exp * (string * span) list * (string * rel_agg * span) list * (string * int * Types.ty) list ref * Types.ty option ref * span * id
+    | ERecUpdate of exp * string * exp * Types.ty option ref * span * id
+    | ERecExtend of exp * string * exp * (Types.ty * Types.ty) option ref * span * id
+    | ERecRestrict of exp * string list * (Types.ty * Types.ty) option ref * span * id
+    | ERecMerge of exp * exp * (Types.ty * Types.ty * Types.ty) option ref * span * id
+    | EOrdHash of Types.ty option ref * span * id
+
+  and rel_join_kind =
+      JoinProduct
+    | JoinNatural
+    | JoinEqui of (string * string) list
+    | JoinTheta of exp
+    | JoinLeft of (string * string) list option
+    | JoinRight of (string * string) list option
+    | JoinFull of (string * string) list option
+    | JoinSemi of (string * string) list option
+    | JoinAnti of (string * string) list option
+
+  and rel_agg =
+      AggCount
+    | AggCountDistinct of string * Types.ty option ref
+    | AggSum of string * Types.ty option ref
+    | AggAvg of string * Types.ty option ref
+    | AggMin of string * Types.ty option ref
+    | AggMax of string * Types.ty option ref
+    | AggExpr of exp
 
   and pat =
       PWild of span * id
@@ -117,6 +154,7 @@ struct
     | TyTuple of ty list * span * id
     | TyCon of ty list * longid * span * id
     | TyArrow of ty * ty * span * id
+    | TyRelation of ty * rel_fd_spec * span * id
 
   and dec =
       DVal of tyvarseq * (pat * exp) list * span * id
@@ -136,6 +174,7 @@ struct
     | DStructure of strbind list * span * id
     | DSignature of sigbind list * span * id
     | DFunctor of funbind list * span * id
+    | DOrderType of longid * Types.tycon option ref * exp * exp option * span * id
 
   and strexp =
       StrStruct of dec list * span * id
@@ -199,6 +238,14 @@ struct
     | EOrelse (_, _, s, _) => s | EHandle (_, _, s, _) => s | ERaise (_, s, _) => s
     | EIf (_, _, _, s, _) => s | EWhile (_, _, s, _) => s | ECase (_, _, s, _) => s
     | EFn (_, _, s, _) => s | EPrim (_, _, _, s, _) => s
+    | ERelation (_, _, _, s, _) => s | ERelSelect (_, _, _, _, s, _) => s
+    | ERelProject (_, _, _, _, s, _) => s | ERelExtend (_, _, _, _, s, _) => s
+    | ERelRename (_, _, _, s, _) => s | ERelJoin (_, _, _, _, _, s, _) => s
+    | ERelSetOp (_, _, _, _, s, _) => s | ERelDivide (_, _, _, s, _) => s
+    | ERelGroupBy (_, _, _, _, _, s, _) => s
+    | ERecUpdate (_, _, _, _, s, _) => s | ERecExtend (_, _, _, _, s, _) => s
+    | ERecRestrict (_, _, _, s, _) => s | ERecMerge (_, _, _, s, _) => s
+    | EOrdHash (_, s, _) => s
 
   fun spanOfPat p =
     case p of
@@ -246,14 +293,15 @@ struct
   fun spanOfTy t =
     case t of
       TyVar (_, s, _) => s | TyRecord (_, s, _) => s | TyTuple (_, s, _) => s | TyCon (_, _, s, _) => s
-    | TyArrow (_, _, s, _) => s
+    | TyArrow (_, _, s, _) => s | TyRelation (_, _, s, _) => s
 
   fun spanOfDec d =
     case d of
       DVal (_, _, s, _) => s | DValRec (_, _, s, _) => s | DFun (_, _, s, _) => s | DType (_, s, _) => s
     | DDatatype (_, _, s, _) => s | DDatatypeRepl (_, _, s, _) => s | DAbstype (_, _, _, s, _) => s | DException (_, s, _) => s
     | DLocal (_, _, s, _) => s | DOpen (_, s, _) => s | DInfix (_, _, s, _) => s | DInfixr (_, _, s, _) => s
-    | DNonfix (_, s, _) => s | DOverload {span = s, ...} => s | DStructure (_, s, _) => s | DSignature (_, s, _) => s | DFunctor (_, s, _) => s
+    | DNonfix (_, s, _) => s | DOverload {span = s, ...} => s | DStructure (_, s, _) => s | DSignature (_, s, _) => s
+    | DFunctor (_, s, _) => s | DOrderType (_, _, _, _, s, _) => s
 
   fun spanOfStrexp e =
     case e of
@@ -289,6 +337,14 @@ struct
     | EOrelse (_, _, _, n) => n | EHandle (_, _, _, n) => n | ERaise (_, _, n) => n
     | EIf (_, _, _, _, n) => n | EWhile (_, _, _, n) => n | ECase (_, _, _, n) => n
     | EFn (_, _, _, n) => n | EPrim (_, _, _, _, n) => n
+    | ERelation (_, _, _, _, n) => n | ERelSelect (_, _, _, _, _, n) => n
+    | ERelProject (_, _, _, _, _, n) => n | ERelExtend (_, _, _, _, _, n) => n
+    | ERelRename (_, _, _, _, n) => n | ERelJoin (_, _, _, _, _, _, n) => n
+    | ERelSetOp (_, _, _, _, _, n) => n | ERelDivide (_, _, _, _, n) => n
+    | ERelGroupBy (_, _, _, _, _, _, n) => n
+    | ERecUpdate (_, _, _, _, _, n) => n | ERecExtend (_, _, _, _, _, n) => n
+    | ERecRestrict (_, _, _, _, n) => n | ERecMerge (_, _, _, _, n) => n
+    | EOrdHash (_, _, n) => n
   fun idOfPat p =
     case p of
       PWild (_, n) => n | PScon (_, _, _, n) => n | PVar (_, _, _, n) => n | PRecord (_, _, _, _, n) => n
@@ -297,14 +353,14 @@ struct
   fun idOfTy t =
     case t of
       TyVar (_, _, n) => n | TyRecord (_, _, n) => n | TyTuple (_, _, n) => n | TyCon (_, _, _, n) => n
-    | TyArrow (_, _, _, n) => n
+    | TyArrow (_, _, _, n) => n | TyRelation (_, _, _, n) => n
   fun idOfDec d =
     case d of
       DVal (_, _, _, n) => n | DValRec (_, _, _, n) => n | DFun (_, _, _, n) => n | DType (_, _, n) => n
     | DDatatype (_, _, _, n) => n | DDatatypeRepl (_, _, _, n) => n | DAbstype (_, _, _, _, n) => n
     | DException (_, _, n) => n | DLocal (_, _, _, n) => n | DOpen (_, _, n) => n | DInfix (_, _, _, n) => n
     | DInfixr (_, _, _, n) => n | DNonfix (_, _, n) => n | DOverload {id = n, ...} => n | DStructure (_, _, n) => n
-    | DSignature (_, _, n) => n | DFunctor (_, _, n) => n
+    | DSignature (_, _, n) => n | DFunctor (_, _, n) => n | DOrderType (_, _, _, _, _, n) => n
   fun idOfStrexp e =
     case e of
       StrStruct (_, _, n) => n | StrId (_, _, n) => n | StrAscribe (_, _, _, _, n) => n
@@ -359,6 +415,24 @@ struct
     | ECase (e, m, _, _) => "(case " ^ expToString e ^ " of " ^ matchToString m ^ ")"
     | EFn (m, _, _, _) => "(fn " ^ matchToString m ^ ")"
     | EPrim (n, t, _, _, _) => "(_prim \"" ^ n ^ "\" : " ^ tyToString t ^ ")"
+    | ERelation (es, _, _, _, _) => "(relation [" ^ String.concatWith ", " (List.map expToString es) ^ "])"
+    | ERelSelect (e, p, _, _, _, _) => "(select " ^ expToString e ^ " " ^ expToString p ^ ")"
+    | ERelProject (e, ls, _, _, _, _) => "(project " ^ expToString e ^ " {" ^ String.concatWith ", " (List.map #1 ls) ^ "})"
+    | ERelExtend (e, fs, _, _, _, _) => "(extend " ^ expToString e ^ " {" ^ String.concatWith ", " (List.map (fn (l, x, _) => l ^ " = " ^ expToString x) fs) ^ "})"
+    | ERelRename (e, fs, _, _, _) => "(rename " ^ expToString e ^ " {" ^ String.concatWith ", " (List.map (fn (a, b, _) => a ^ " = " ^ b) fs) ^ "})"
+    | ERelJoin (_, a, b, _, _, _, _) => "(join " ^ expToString a ^ " " ^ expToString b ^ ")"
+    | ERelSetOp (RelUnion, a, b, _, _, _) => "(" ^ expToString a ^ " union " ^ expToString b ^ ")"
+    | ERelSetOp (RelDifference, a, b, _, _, _) => "(" ^ expToString a ^ " difference " ^ expToString b ^ ")"
+    | ERelSetOp (RelIntersect, a, b, _, _, _) => "(" ^ expToString a ^ " intersect " ^ expToString b ^ ")"
+    | ERelDivide (a, b, _, _, _) => "(divide " ^ expToString a ^ " by " ^ expToString b ^ ")"
+    | ERelGroupBy (e, ks, ags, _, _, _, _) =>
+        "(groupby " ^ expToString e ^ " by {" ^ String.concatWith ", " (List.map #1 ks) ^ "} {"
+        ^ String.concatWith ", " (List.map #1 ags) ^ "})"
+    | ERecUpdate (r, l, e, _, _, _) => "{" ^ expToString r ^ " where " ^ l ^ " = " ^ expToString e ^ "}"
+    | ERecExtend (r, l, e, _, _, _) => "{" ^ expToString r ^ " with " ^ l ^ " = " ^ expToString e ^ "}"
+    | ERecRestrict (r, ls, _, _, _) => "(" ^ expToString r ^ " \\ {" ^ String.concatWith ", " ls ^ "})"
+    | ERecMerge (a, b, _, _, _) => "(" ^ expToString a ^ " ++ " ^ expToString b ^ ")"
+    | EOrdHash _ => "_ordHash"
 
   and matchToString rules =
     String.concatWith " | " (List.map (fn (p, e) => patToString p ^ " => " ^ expToString e) rules)
@@ -387,6 +461,7 @@ struct
     | TyCon ([], id, _, _) => longidToString id
     | TyCon (ts, id, _, _) => "(" ^ String.concatWith ", " (List.map tyToString ts) ^ ") " ^ longidToString id
     | TyArrow (a, b, _, _) => "(" ^ tyToString a ^ " -> " ^ tyToString b ^ ")"
+    | TyRelation (t, _, _, _) => "(" ^ tyToString t ^ " relation)"
 
   and decToString d =
     let
@@ -444,6 +519,8 @@ struct
                           name ^ " (" ^ (case param of SOME p => p ^ " : " ^ sigexpToString paramSig
                                                        | NONE => (case paramSig of SigSig (ss, _, _) => specsToString ss | _ => sigexpToString paramSig))
                           ^ ") = " ^ strexpToString body) bs)
+      | DOrderType (id, _, c, NONE, _, _) => "order type " ^ longidToString id ^ " = " ^ expToString c
+      | DOrderType (id, _, c, SOME h, _, _) => "order type " ^ longidToString id ^ " = " ^ expToString c ^ " and " ^ expToString h
     end
 
   and strexpToString e =

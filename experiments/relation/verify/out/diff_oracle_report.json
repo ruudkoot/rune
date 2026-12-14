@@ -1,0 +1,2150 @@
+{
+  "versions": {
+    "python": "3.12.3",
+    "sqlite3": "3.45.1",
+    "numpy": "1.26.4",
+    "scipy": "1.11.4"
+  },
+  "tolerances": {
+    "relTol": 1e-09,
+    "absTol": 1e-12
+  },
+  "oracleWorkloads": [
+    "uc01_ra",
+    "uc01_semijoin",
+    "uc01_antijoin",
+    "uc01_setops",
+    "uc01_divide",
+    "uc02_q1",
+    "uc02_q3",
+    "uc02_q5",
+    "uc02_q9",
+    "uc02_q21",
+    "uc04_etl",
+    "uc04_describe",
+    "uc04_pivot",
+    "uc04_melt",
+    "uc04_explode",
+    "uc05_asof",
+    "uc05_ohlcv",
+    "uc05_window",
+    "uc06_triangles",
+    "uc06_4cliques",
+    "uc06_diamonds",
+    "uc06_reach",
+    "uc12a_roundtrip",
+    "uc12b_pushdown",
+    "uc12b_hybrid"
+  ],
+  "totalComparisons": 225,
+  "passed": 225,
+  "failed": 0,
+  "variants": {
+    "V1": {
+      "passed": 25,
+      "failed": 0,
+      "total": 25,
+      "maxRelErr": 4.398804723843379e-12,
+      "skippedInParity": [],
+      "metaNotes": []
+    },
+    "V2": {
+      "passed": 25,
+      "failed": 0,
+      "total": 25,
+      "maxRelErr": 4.398804723843379e-12,
+      "skippedInParity": [],
+      "metaNotes": []
+    },
+    "V3": {
+      "passed": 25,
+      "failed": 0,
+      "total": 25,
+      "maxRelErr": 4.398804723843379e-12,
+      "skippedInParity": [
+        {
+          "workload": "uc08_domains",
+          "reason": "closed column universe excludes custom ADTs / RealBall / Rational / Term"
+        }
+      ],
+      "metaNotes": []
+    },
+    "V4": {
+      "passed": 25,
+      "failed": 0,
+      "total": 25,
+      "maxRelErr": 4.398804723843379e-12,
+      "skippedInParity": [],
+      "metaNotes": []
+    },
+    "V5": {
+      "passed": 25,
+      "failed": 0,
+      "total": 25,
+      "maxRelErr": 4.398804723843379e-12,
+      "skippedInParity": [],
+      "metaNotes": [
+        "uc04_explode: column type metadata differs: expected [['itemId', 'int'], ['tag', 'string']], got [['itemId', 'int'], ['tag', 'cell']]"
+      ]
+    },
+    "V6": {
+      "passed": 25,
+      "failed": 0,
+      "total": 25,
+      "maxRelErr": 4.398804723843379e-12,
+      "skippedInParity": [],
+      "metaNotes": []
+    },
+    "V7": {
+      "passed": 25,
+      "failed": 0,
+      "total": 25,
+      "maxRelErr": 4.398804723843379e-12,
+      "skippedInParity": [],
+      "metaNotes": []
+    },
+    "V8": {
+      "passed": 25,
+      "failed": 0,
+      "total": 25,
+      "maxRelErr": 1.0410900023676322e-10,
+      "skippedInParity": [],
+      "metaNotes": []
+    },
+    "V9": {
+      "passed": 25,
+      "failed": 0,
+      "total": 25,
+      "maxRelErr": 4.398804723843379e-12,
+      "skippedInParity": [],
+      "metaNotes": []
+    }
+  },
+  "details": [
+    {
+      "variant": "V1",
+      "workload": "uc01_ra",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V1",
+      "workload": "uc01_semijoin",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V1",
+      "workload": "uc01_antijoin",
+      "passed": true,
+      "nrows": 2,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V1",
+      "workload": "uc01_setops",
+      "passed": true,
+      "nrows": 4,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V1",
+      "workload": "uc01_divide",
+      "passed": true,
+      "nrows": 2,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V1",
+      "workload": "uc02_q1",
+      "passed": true,
+      "nrows": 3,
+      "maxRelErr": 4.3820312673104006e-12,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V1",
+      "workload": "uc02_q3",
+      "passed": true,
+      "nrows": 6,
+      "maxRelErr": 1.6177854296591481e-16,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V1",
+      "workload": "uc02_q5",
+      "passed": true,
+      "nrows": 2,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V1",
+      "workload": "uc02_q9",
+      "passed": true,
+      "nrows": 99,
+      "maxRelErr": 2.19590297353536e-16,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V1",
+      "workload": "uc02_q21",
+      "passed": true,
+      "nrows": 7,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V1",
+      "workload": "uc04_etl",
+      "passed": true,
+      "nrows": 12,
+      "maxRelErr": 2.6312049061948024e-12,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V1",
+      "workload": "uc04_describe",
+      "passed": true,
+      "nrows": 2,
+      "maxRelErr": 7.353587381135727e-13,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V1",
+      "workload": "uc04_pivot",
+      "passed": true,
+      "nrows": 4,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V1",
+      "workload": "uc04_melt",
+      "passed": true,
+      "nrows": 12,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V1",
+      "workload": "uc04_explode",
+      "passed": true,
+      "nrows": 8,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V1",
+      "workload": "uc05_asof",
+      "passed": true,
+      "nrows": 60,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V1",
+      "workload": "uc05_ohlcv",
+      "passed": true,
+      "nrows": 122,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V1",
+      "workload": "uc05_window",
+      "passed": true,
+      "nrows": 84,
+      "maxRelErr": 4.398804723843379e-12,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V1",
+      "workload": "uc06_triangles",
+      "passed": true,
+      "nrows": 25,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V1",
+      "workload": "uc06_4cliques",
+      "passed": true,
+      "nrows": 6,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V1",
+      "workload": "uc06_diamonds",
+      "passed": true,
+      "nrows": 134,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V1",
+      "workload": "uc06_reach",
+      "passed": true,
+      "nrows": 56,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V1",
+      "workload": "uc12a_roundtrip",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V1",
+      "workload": "uc12b_pushdown",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 2.1398047848144218e-16,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V1",
+      "workload": "uc12b_hybrid",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 1.23985145623684e-15,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V2",
+      "workload": "uc01_ra",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V2",
+      "workload": "uc01_semijoin",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V2",
+      "workload": "uc01_antijoin",
+      "passed": true,
+      "nrows": 2,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V2",
+      "workload": "uc01_setops",
+      "passed": true,
+      "nrows": 4,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V2",
+      "workload": "uc01_divide",
+      "passed": true,
+      "nrows": 2,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V2",
+      "workload": "uc02_q1",
+      "passed": true,
+      "nrows": 3,
+      "maxRelErr": 4.3820312673104006e-12,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V2",
+      "workload": "uc02_q3",
+      "passed": true,
+      "nrows": 6,
+      "maxRelErr": 1.6177854296591481e-16,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V2",
+      "workload": "uc02_q5",
+      "passed": true,
+      "nrows": 2,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V2",
+      "workload": "uc02_q9",
+      "passed": true,
+      "nrows": 99,
+      "maxRelErr": 2.19590297353536e-16,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V2",
+      "workload": "uc02_q21",
+      "passed": true,
+      "nrows": 7,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V2",
+      "workload": "uc04_etl",
+      "passed": true,
+      "nrows": 12,
+      "maxRelErr": 2.6312049061948024e-12,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V2",
+      "workload": "uc04_describe",
+      "passed": true,
+      "nrows": 2,
+      "maxRelErr": 7.353587381135727e-13,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V2",
+      "workload": "uc04_pivot",
+      "passed": true,
+      "nrows": 4,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V2",
+      "workload": "uc04_melt",
+      "passed": true,
+      "nrows": 12,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V2",
+      "workload": "uc04_explode",
+      "passed": true,
+      "nrows": 8,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V2",
+      "workload": "uc05_asof",
+      "passed": true,
+      "nrows": 60,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V2",
+      "workload": "uc05_ohlcv",
+      "passed": true,
+      "nrows": 122,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V2",
+      "workload": "uc05_window",
+      "passed": true,
+      "nrows": 84,
+      "maxRelErr": 4.398804723843379e-12,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V2",
+      "workload": "uc06_triangles",
+      "passed": true,
+      "nrows": 25,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V2",
+      "workload": "uc06_4cliques",
+      "passed": true,
+      "nrows": 6,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V2",
+      "workload": "uc06_diamonds",
+      "passed": true,
+      "nrows": 134,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V2",
+      "workload": "uc06_reach",
+      "passed": true,
+      "nrows": 56,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V2",
+      "workload": "uc12a_roundtrip",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V2",
+      "workload": "uc12b_pushdown",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 2.1398047848144218e-16,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V2",
+      "workload": "uc12b_hybrid",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 1.23985145623684e-15,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V3",
+      "workload": "uc01_ra",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V3",
+      "workload": "uc01_semijoin",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V3",
+      "workload": "uc01_antijoin",
+      "passed": true,
+      "nrows": 2,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V3",
+      "workload": "uc01_setops",
+      "passed": true,
+      "nrows": 4,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V3",
+      "workload": "uc01_divide",
+      "passed": true,
+      "nrows": 2,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V3",
+      "workload": "uc02_q1",
+      "passed": true,
+      "nrows": 3,
+      "maxRelErr": 4.3820312673104006e-12,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V3",
+      "workload": "uc02_q3",
+      "passed": true,
+      "nrows": 6,
+      "maxRelErr": 1.6177854296591481e-16,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V3",
+      "workload": "uc02_q5",
+      "passed": true,
+      "nrows": 2,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V3",
+      "workload": "uc02_q9",
+      "passed": true,
+      "nrows": 99,
+      "maxRelErr": 2.19590297353536e-16,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V3",
+      "workload": "uc02_q21",
+      "passed": true,
+      "nrows": 7,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V3",
+      "workload": "uc04_etl",
+      "passed": true,
+      "nrows": 12,
+      "maxRelErr": 2.6312049061948024e-12,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V3",
+      "workload": "uc04_describe",
+      "passed": true,
+      "nrows": 2,
+      "maxRelErr": 7.353587381135727e-13,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V3",
+      "workload": "uc04_pivot",
+      "passed": true,
+      "nrows": 4,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V3",
+      "workload": "uc04_melt",
+      "passed": true,
+      "nrows": 12,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V3",
+      "workload": "uc04_explode",
+      "passed": true,
+      "nrows": 8,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V3",
+      "workload": "uc05_asof",
+      "passed": true,
+      "nrows": 60,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V3",
+      "workload": "uc05_ohlcv",
+      "passed": true,
+      "nrows": 122,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V3",
+      "workload": "uc05_window",
+      "passed": true,
+      "nrows": 84,
+      "maxRelErr": 4.398804723843379e-12,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V3",
+      "workload": "uc06_triangles",
+      "passed": true,
+      "nrows": 25,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V3",
+      "workload": "uc06_4cliques",
+      "passed": true,
+      "nrows": 6,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V3",
+      "workload": "uc06_diamonds",
+      "passed": true,
+      "nrows": 134,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V3",
+      "workload": "uc06_reach",
+      "passed": true,
+      "nrows": 56,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V3",
+      "workload": "uc12a_roundtrip",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V3",
+      "workload": "uc12b_pushdown",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 2.1398047848144218e-16,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V3",
+      "workload": "uc12b_hybrid",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 1.23985145623684e-15,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V4",
+      "workload": "uc01_ra",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V4",
+      "workload": "uc01_semijoin",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V4",
+      "workload": "uc01_antijoin",
+      "passed": true,
+      "nrows": 2,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V4",
+      "workload": "uc01_setops",
+      "passed": true,
+      "nrows": 4,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V4",
+      "workload": "uc01_divide",
+      "passed": true,
+      "nrows": 2,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V4",
+      "workload": "uc02_q1",
+      "passed": true,
+      "nrows": 3,
+      "maxRelErr": 4.3820312673104006e-12,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V4",
+      "workload": "uc02_q3",
+      "passed": true,
+      "nrows": 6,
+      "maxRelErr": 1.6177854296591481e-16,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V4",
+      "workload": "uc02_q5",
+      "passed": true,
+      "nrows": 2,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V4",
+      "workload": "uc02_q9",
+      "passed": true,
+      "nrows": 99,
+      "maxRelErr": 2.19590297353536e-16,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V4",
+      "workload": "uc02_q21",
+      "passed": true,
+      "nrows": 7,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V4",
+      "workload": "uc04_etl",
+      "passed": true,
+      "nrows": 12,
+      "maxRelErr": 2.6312049061948024e-12,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V4",
+      "workload": "uc04_describe",
+      "passed": true,
+      "nrows": 2,
+      "maxRelErr": 7.353587381135727e-13,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V4",
+      "workload": "uc04_pivot",
+      "passed": true,
+      "nrows": 4,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V4",
+      "workload": "uc04_melt",
+      "passed": true,
+      "nrows": 12,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V4",
+      "workload": "uc04_explode",
+      "passed": true,
+      "nrows": 8,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V4",
+      "workload": "uc05_asof",
+      "passed": true,
+      "nrows": 60,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V4",
+      "workload": "uc05_ohlcv",
+      "passed": true,
+      "nrows": 122,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V4",
+      "workload": "uc05_window",
+      "passed": true,
+      "nrows": 84,
+      "maxRelErr": 4.398804723843379e-12,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V4",
+      "workload": "uc06_triangles",
+      "passed": true,
+      "nrows": 25,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V4",
+      "workload": "uc06_4cliques",
+      "passed": true,
+      "nrows": 6,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V4",
+      "workload": "uc06_diamonds",
+      "passed": true,
+      "nrows": 134,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V4",
+      "workload": "uc06_reach",
+      "passed": true,
+      "nrows": 56,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V4",
+      "workload": "uc12a_roundtrip",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V4",
+      "workload": "uc12b_pushdown",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 2.1398047848144218e-16,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V4",
+      "workload": "uc12b_hybrid",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 1.23985145623684e-15,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V5",
+      "workload": "uc01_ra",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V5",
+      "workload": "uc01_semijoin",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V5",
+      "workload": "uc01_antijoin",
+      "passed": true,
+      "nrows": 2,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V5",
+      "workload": "uc01_setops",
+      "passed": true,
+      "nrows": 4,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V5",
+      "workload": "uc01_divide",
+      "passed": true,
+      "nrows": 2,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V5",
+      "workload": "uc02_q1",
+      "passed": true,
+      "nrows": 3,
+      "maxRelErr": 4.3820312673104006e-12,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V5",
+      "workload": "uc02_q3",
+      "passed": true,
+      "nrows": 6,
+      "maxRelErr": 1.6177854296591481e-16,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V5",
+      "workload": "uc02_q5",
+      "passed": true,
+      "nrows": 2,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V5",
+      "workload": "uc02_q9",
+      "passed": true,
+      "nrows": 99,
+      "maxRelErr": 2.19590297353536e-16,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V5",
+      "workload": "uc02_q21",
+      "passed": true,
+      "nrows": 7,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V5",
+      "workload": "uc04_etl",
+      "passed": true,
+      "nrows": 12,
+      "maxRelErr": 2.6312049061948024e-12,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V5",
+      "workload": "uc04_describe",
+      "passed": true,
+      "nrows": 2,
+      "maxRelErr": 7.353587381135727e-13,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V5",
+      "workload": "uc04_pivot",
+      "passed": true,
+      "nrows": 4,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V5",
+      "workload": "uc04_melt",
+      "passed": true,
+      "nrows": 12,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V5",
+      "workload": "uc04_explode",
+      "passed": true,
+      "nrows": 8,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": "column type metadata differs: expected [['itemId', 'int'], ['tag', 'string']], got [['itemId', 'int'], ['tag', 'cell']]"
+    },
+    {
+      "variant": "V5",
+      "workload": "uc05_asof",
+      "passed": true,
+      "nrows": 60,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V5",
+      "workload": "uc05_ohlcv",
+      "passed": true,
+      "nrows": 122,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V5",
+      "workload": "uc05_window",
+      "passed": true,
+      "nrows": 84,
+      "maxRelErr": 4.398804723843379e-12,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V5",
+      "workload": "uc06_triangles",
+      "passed": true,
+      "nrows": 25,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V5",
+      "workload": "uc06_4cliques",
+      "passed": true,
+      "nrows": 6,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V5",
+      "workload": "uc06_diamonds",
+      "passed": true,
+      "nrows": 134,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V5",
+      "workload": "uc06_reach",
+      "passed": true,
+      "nrows": 56,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V5",
+      "workload": "uc12a_roundtrip",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V5",
+      "workload": "uc12b_pushdown",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 2.1398047848144218e-16,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V5",
+      "workload": "uc12b_hybrid",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 1.23985145623684e-15,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V6",
+      "workload": "uc01_ra",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V6",
+      "workload": "uc01_semijoin",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V6",
+      "workload": "uc01_antijoin",
+      "passed": true,
+      "nrows": 2,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V6",
+      "workload": "uc01_setops",
+      "passed": true,
+      "nrows": 4,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V6",
+      "workload": "uc01_divide",
+      "passed": true,
+      "nrows": 2,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V6",
+      "workload": "uc02_q1",
+      "passed": true,
+      "nrows": 3,
+      "maxRelErr": 4.3820312673104006e-12,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V6",
+      "workload": "uc02_q3",
+      "passed": true,
+      "nrows": 6,
+      "maxRelErr": 1.6177854296591481e-16,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V6",
+      "workload": "uc02_q5",
+      "passed": true,
+      "nrows": 2,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V6",
+      "workload": "uc02_q9",
+      "passed": true,
+      "nrows": 99,
+      "maxRelErr": 2.19590297353536e-16,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V6",
+      "workload": "uc02_q21",
+      "passed": true,
+      "nrows": 7,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V6",
+      "workload": "uc04_etl",
+      "passed": true,
+      "nrows": 12,
+      "maxRelErr": 2.6312049061948024e-12,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V6",
+      "workload": "uc04_describe",
+      "passed": true,
+      "nrows": 2,
+      "maxRelErr": 7.353587381135727e-13,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V6",
+      "workload": "uc04_pivot",
+      "passed": true,
+      "nrows": 4,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V6",
+      "workload": "uc04_melt",
+      "passed": true,
+      "nrows": 12,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V6",
+      "workload": "uc04_explode",
+      "passed": true,
+      "nrows": 8,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V6",
+      "workload": "uc05_asof",
+      "passed": true,
+      "nrows": 60,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V6",
+      "workload": "uc05_ohlcv",
+      "passed": true,
+      "nrows": 122,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V6",
+      "workload": "uc05_window",
+      "passed": true,
+      "nrows": 84,
+      "maxRelErr": 4.398804723843379e-12,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V6",
+      "workload": "uc06_triangles",
+      "passed": true,
+      "nrows": 25,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V6",
+      "workload": "uc06_4cliques",
+      "passed": true,
+      "nrows": 6,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V6",
+      "workload": "uc06_diamonds",
+      "passed": true,
+      "nrows": 134,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V6",
+      "workload": "uc06_reach",
+      "passed": true,
+      "nrows": 56,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V6",
+      "workload": "uc12a_roundtrip",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V6",
+      "workload": "uc12b_pushdown",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 2.1398047848144218e-16,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V6",
+      "workload": "uc12b_hybrid",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 1.23985145623684e-15,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V7",
+      "workload": "uc01_ra",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V7",
+      "workload": "uc01_semijoin",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V7",
+      "workload": "uc01_antijoin",
+      "passed": true,
+      "nrows": 2,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V7",
+      "workload": "uc01_setops",
+      "passed": true,
+      "nrows": 4,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V7",
+      "workload": "uc01_divide",
+      "passed": true,
+      "nrows": 2,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V7",
+      "workload": "uc02_q1",
+      "passed": true,
+      "nrows": 3,
+      "maxRelErr": 4.382194513994893e-12,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V7",
+      "workload": "uc02_q3",
+      "passed": true,
+      "nrows": 6,
+      "maxRelErr": 1.6177854296591481e-16,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V7",
+      "workload": "uc02_q5",
+      "passed": true,
+      "nrows": 2,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V7",
+      "workload": "uc02_q9",
+      "passed": true,
+      "nrows": 99,
+      "maxRelErr": 2.19590297353536e-16,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V7",
+      "workload": "uc02_q21",
+      "passed": true,
+      "nrows": 7,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V7",
+      "workload": "uc04_etl",
+      "passed": true,
+      "nrows": 12,
+      "maxRelErr": 2.6312049061948024e-12,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V7",
+      "workload": "uc04_describe",
+      "passed": true,
+      "nrows": 2,
+      "maxRelErr": 7.353587381135727e-13,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V7",
+      "workload": "uc04_pivot",
+      "passed": true,
+      "nrows": 4,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V7",
+      "workload": "uc04_melt",
+      "passed": true,
+      "nrows": 12,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V7",
+      "workload": "uc04_explode",
+      "passed": true,
+      "nrows": 8,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V7",
+      "workload": "uc05_asof",
+      "passed": true,
+      "nrows": 60,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V7",
+      "workload": "uc05_ohlcv",
+      "passed": true,
+      "nrows": 122,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V7",
+      "workload": "uc05_window",
+      "passed": true,
+      "nrows": 84,
+      "maxRelErr": 4.398804723843379e-12,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V7",
+      "workload": "uc06_triangles",
+      "passed": true,
+      "nrows": 25,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V7",
+      "workload": "uc06_4cliques",
+      "passed": true,
+      "nrows": 6,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V7",
+      "workload": "uc06_diamonds",
+      "passed": true,
+      "nrows": 134,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V7",
+      "workload": "uc06_reach",
+      "passed": true,
+      "nrows": 56,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V7",
+      "workload": "uc12a_roundtrip",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V7",
+      "workload": "uc12b_pushdown",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 2.1398047848144218e-16,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V7",
+      "workload": "uc12b_hybrid",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 1.23985145623684e-15,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V8",
+      "workload": "uc01_ra",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V8",
+      "workload": "uc01_semijoin",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V8",
+      "workload": "uc01_antijoin",
+      "passed": true,
+      "nrows": 2,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V8",
+      "workload": "uc01_setops",
+      "passed": true,
+      "nrows": 4,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V8",
+      "workload": "uc01_divide",
+      "passed": true,
+      "nrows": 2,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V8",
+      "workload": "uc02_q1",
+      "passed": true,
+      "nrows": 3,
+      "maxRelErr": 4.3820312673104006e-12,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V8",
+      "workload": "uc02_q3",
+      "passed": true,
+      "nrows": 6,
+      "maxRelErr": 1.6177854296591481e-16,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V8",
+      "workload": "uc02_q5",
+      "passed": true,
+      "nrows": 2,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V8",
+      "workload": "uc02_q9",
+      "passed": true,
+      "nrows": 99,
+      "maxRelErr": 2.19590297353536e-16,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V8",
+      "workload": "uc02_q21",
+      "passed": true,
+      "nrows": 7,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V8",
+      "workload": "uc04_etl",
+      "passed": true,
+      "nrows": 12,
+      "maxRelErr": 2.6312049061948024e-12,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V8",
+      "workload": "uc04_describe",
+      "passed": true,
+      "nrows": 2,
+      "maxRelErr": 7.353587381135727e-13,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V8",
+      "workload": "uc04_pivot",
+      "passed": true,
+      "nrows": 4,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V8",
+      "workload": "uc04_melt",
+      "passed": true,
+      "nrows": 12,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V8",
+      "workload": "uc04_explode",
+      "passed": true,
+      "nrows": 8,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V8",
+      "workload": "uc05_asof",
+      "passed": true,
+      "nrows": 60,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V8",
+      "workload": "uc05_ohlcv",
+      "passed": true,
+      "nrows": 122,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V8",
+      "workload": "uc05_window",
+      "passed": true,
+      "nrows": 84,
+      "maxRelErr": 1.0410900023676322e-10,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V8",
+      "workload": "uc06_triangles",
+      "passed": true,
+      "nrows": 25,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V8",
+      "workload": "uc06_4cliques",
+      "passed": true,
+      "nrows": 6,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V8",
+      "workload": "uc06_diamonds",
+      "passed": true,
+      "nrows": 134,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V8",
+      "workload": "uc06_reach",
+      "passed": true,
+      "nrows": 56,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V8",
+      "workload": "uc12a_roundtrip",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V8",
+      "workload": "uc12b_pushdown",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 2.1398047848144218e-16,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V8",
+      "workload": "uc12b_hybrid",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 1.23985145623684e-15,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V9",
+      "workload": "uc01_ra",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V9",
+      "workload": "uc01_semijoin",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V9",
+      "workload": "uc01_antijoin",
+      "passed": true,
+      "nrows": 2,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V9",
+      "workload": "uc01_setops",
+      "passed": true,
+      "nrows": 4,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V9",
+      "workload": "uc01_divide",
+      "passed": true,
+      "nrows": 2,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V9",
+      "workload": "uc02_q1",
+      "passed": true,
+      "nrows": 3,
+      "maxRelErr": 4.3820312673104006e-12,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V9",
+      "workload": "uc02_q3",
+      "passed": true,
+      "nrows": 6,
+      "maxRelErr": 1.6177854296591481e-16,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V9",
+      "workload": "uc02_q5",
+      "passed": true,
+      "nrows": 2,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V9",
+      "workload": "uc02_q9",
+      "passed": true,
+      "nrows": 99,
+      "maxRelErr": 2.19590297353536e-16,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V9",
+      "workload": "uc02_q21",
+      "passed": true,
+      "nrows": 7,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V9",
+      "workload": "uc04_etl",
+      "passed": true,
+      "nrows": 12,
+      "maxRelErr": 2.6312049061948024e-12,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V9",
+      "workload": "uc04_describe",
+      "passed": true,
+      "nrows": 2,
+      "maxRelErr": 7.353587381135727e-13,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V9",
+      "workload": "uc04_pivot",
+      "passed": true,
+      "nrows": 4,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V9",
+      "workload": "uc04_melt",
+      "passed": true,
+      "nrows": 12,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V9",
+      "workload": "uc04_explode",
+      "passed": true,
+      "nrows": 8,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V9",
+      "workload": "uc05_asof",
+      "passed": true,
+      "nrows": 60,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V9",
+      "workload": "uc05_ohlcv",
+      "passed": true,
+      "nrows": 122,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V9",
+      "workload": "uc05_window",
+      "passed": true,
+      "nrows": 84,
+      "maxRelErr": 4.398804723843379e-12,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V9",
+      "workload": "uc06_triangles",
+      "passed": true,
+      "nrows": 25,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V9",
+      "workload": "uc06_4cliques",
+      "passed": true,
+      "nrows": 6,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V9",
+      "workload": "uc06_diamonds",
+      "passed": true,
+      "nrows": 134,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V9",
+      "workload": "uc06_reach",
+      "passed": true,
+      "nrows": 56,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V9",
+      "workload": "uc12a_roundtrip",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 0.0,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V9",
+      "workload": "uc12b_pushdown",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 2.1398047848144218e-16,
+      "error": null,
+      "metaNote": null
+    },
+    {
+      "variant": "V9",
+      "workload": "uc12b_hybrid",
+      "passed": true,
+      "nrows": 10,
+      "maxRelErr": 1.23985145623684e-15,
+      "error": null,
+      "metaNote": null
+    }
+  ]
+}

@@ -275,7 +275,10 @@ struct
      so that a file whose text is the same but whose fixity before it is not
      is read again *)
   fun factsKey {text : string, path : string, mode : Source.mode, fixity : string} : string =
-    hash (String.concatWith "\000" [text, path, Source.modeName mode, fixity, if !Parser.orPatterns then "or-patterns" else ""])
+    hash (String.concatWith "\000" [text, path, Source.modeName mode, fixity,
+                                    if !Parser.orPatterns then "or-patterns" else "",
+                                    if !Parser.experimentalRelations then "experimental-relations" else "",
+                                    if !Parser.experimentalRecords then "experimental-records" else ""])
 
   (* What a file is, from its tokens read in fx (facts). One that does not
      parse in fx raises the parser's error, as a library's file does; for a

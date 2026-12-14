@@ -10,10 +10,20 @@ struct
     | TCon of tycon * ty list
     | TRecord of (string * ty) list         (* labels sorted by labelCompare *)
     | TArrow of ty * ty
+    | TRelation of {fields : (string * ty) list, fds : (string list * string list) list option}
 
   and tvar =
-      Unbound of {id : int, level : int, kind : kind, eq : bool}
+      Unbound of {id : int, level : int, kind : kind, eq : bool, ordHash : bool}
     | Bound of ty
+
+  and row_op =
+      RowExt of {label : string, fieldTy : ty, out : ty}
+    | RowRestrict of {fields : (string * ty) list, out : ty}
+    | RowMerge of {right : ty, out : ty}
+    | RevExt of {src : ty, label : string, fieldTy : ty}
+    | RevRestrict of {src : ty, fields : (string * ty) list}
+    | RevMergeRight of {left : ty, out : ty}
+    | RevMergeOut of {left : ty, right : ty}
 
   and kind =
       KPlain
@@ -23,6 +33,8 @@ struct
         (* known fields of a flexible record, and the variables that stand
            for the same record (a generalised one and its instances): when
            one of them learns its full set of labels, all of them do *)
+    | KPolyRec of {fields : (string * ty) list, absent : string list, ops : row_op list, group : flexgroup}
+        (* generalizable extensible/polymorphic record constraint (--experimental-records) *)
 
   withtype flexgroup = tvar ref list ref
 
@@ -43,6 +55,21 @@ struct
      may read types without spending work. *)
   val workLimit = ref 50000000
   val () = CompilerState.cellRoot ("Types.workLimit", workLimit)
+
+  (* Stamp of RelRt.t when --experimental-relations is active and RelRt is in scope. *)
+  val relRtStamp : int option ref = ref NONE
+  val () = CompilerState.cellRoot ("Types.relRtStamp", relRtStamp)
+
+  (* Whether --experimental-records is active (V7). *)
+  val experimentalRecords = ref false
+  val () = CompilerState.cellRoot ("Types.experimentalRecords", experimentalRecords)
+
+  (* Type of General.order when available in scope, and user-supplied `order type` overrides. *)
+  val orderTy : ty option ref = ref NONE
+  val () = CompilerState.cellRoot ("Types.orderTy", orderTy)
+
+  val orderTypes : {cmp : int, hash : int, global : bool} IntMap.map ref = ref IntMap.empty
+  val () = CompilerState.cellRoot ("Types.orderTypes", orderTypes)
   val workLeft = ref 1000000000
   val () = CompilerState.cellRoot ("Types.workLeft", workLeft)
   val working = ref false
@@ -138,9 +165,10 @@ struct
   val tvarCounter = ref 0
   val () = CompilerState.cellRoot ("Types.tvarCounter", tvarCounter)
   val () = Pass.counter tvarCounter
-  fun freshTvar (level, kind, eq) =
+  fun freshTvarFull (level, kind, eq, ordHash) =
     let val id = !tvarCounter
-    in tvarCounter := id + 1; TVar (ref (Unbound {id = id, level = level, kind = kind, eq = eq})) end
+    in tvarCounter := id + 1; TVar (ref (Unbound {id = id, level = level, kind = kind, eq = eq, ordHash = ordHash})) end
+  fun freshTvar (level, kind, eq) = freshTvarFull (level, kind, eq, false)
   fun fresh level = freshTvar (level, KPlain, false)
 
   (* A new flexible record variable, alone in its group. *)
@@ -156,6 +184,20 @@ struct
   (* A flexible record variable linked to the group of another one. *)
   fun freshFlexIn (level, fields, eq, group : flexgroup) : ty =
     let val t = freshTvar (level, KFlex (fields, group), eq)
+    in (case t of TVar r => group := r :: !group | _ => ()); t end
+
+  (* A new polymorphic record variable, alone in its group. *)
+  fun freshPolyRec (level, fields, absent, ops, eq, ordHash) : ty =
+    let
+      val group : flexgroup = ref []
+      val t = freshTvarFull (level, KPolyRec {fields = fields, absent = absent, ops = ops, group = group}, eq, ordHash)
+    in
+      (case t of TVar r => group := [r] | _ => ());
+      t
+    end
+
+  fun freshPolyRecIn (level, fields, absent, ops, eq, ordHash, group : flexgroup) : ty =
+    let val t = freshTvarFull (level, KPolyRec {fields = fields, absent = absent, ops = ops, group = group}, eq, ordHash)
     in (case t of TVar r => group := r :: !group | _ => ()); t end
 
   (* --- record labels --- *)
@@ -177,6 +219,19 @@ struct
         | ins (f as (l, _), (g as (l', _)) :: rest) =
           if labelCompare (l, l') = GREATER then g :: ins (f, rest) else f :: g :: rest
     in List.foldl ins [] fields end
+
+  fun insertLabel (l : string, []) = [l]
+    | insertLabel (l, g :: rest) =
+      (case labelCompare (l, g) of
+         LESS => l :: g :: rest
+       | EQUAL => g :: rest
+       | GREATER => g :: insertLabel (l, rest))
+
+  fun sortLabels (ls : string list) : string list =
+    List.foldl insertLabel [] ls
+
+  fun mergeLabels (a : string list, b : string list) : string list =
+    List.foldl insertLabel a b
 
   (* --- the tags of a datatype's constructors --- *)
   (* The constructors of a datatype are numbered by their names sorted
@@ -273,15 +328,33 @@ struct
   (* Names generated inside a let cannot occur in its result or in a type
      shared with its surrounding environment, including flexible records. *)
   fun noEscape (first : int, sp : Source.span, t : ty) : unit =
-    case prune t of
-      TVar (ref (Unbound {kind = KFlex (fields, _), ...})) =>
-        List.app (fn (_, a) => noEscape (first, sp, a)) fields
-    | TVar _ => ()
-    | TCon (c, args) =>
-        if #stamp c >= first then Error.error (sp, "local datatype escapes its scope: " ^ #name c)
-        else List.app (fn a => noEscape (first, sp, a)) args
-    | TRecord fields => List.app (fn (_, a) => noEscape (first, sp, a)) fields
-    | TArrow (a, b) => (noEscape (first, sp, a); noEscape (first, sp, b))
+    let
+      val seen : tvar ref list ref = ref []
+      fun go t =
+        case prune t of
+          TVar (r as ref (Unbound {kind = KFlex (fields, _), ...})) =>
+            if List.exists (fn r' => r' = r) (!seen) then ()
+            else (seen := r :: !seen; List.app (fn (_, a) => go a) fields)
+        | TVar (r as ref (Unbound {kind = KPolyRec {fields, ops, ...}, ...})) =>
+            if List.exists (fn r' => r' = r) (!seen) then ()
+            else
+              (seen := r :: !seen;
+               List.app (fn (_, a) => go a) fields;
+               List.app (fn RowExt {fieldTy, out, ...} => (go fieldTy; go out)
+                          | RowRestrict {fields = rfs, out} => (List.app (fn (_, a) => go a) rfs; go out)
+                          | RowMerge {right, out} => (go right; go out)
+                          | RevExt {fieldTy, ...} => go fieldTy
+                          | RevRestrict {fields = rfs, ...} => List.app (fn (_, a) => go a) rfs
+                          | RevMergeRight _ => ()
+                          | RevMergeOut _ => ()) ops)
+        | TVar _ => ()
+        | TCon (c, args) =>
+            if #stamp c >= first then Error.error (sp, "local datatype escapes its scope: " ^ #name c)
+            else List.app go args
+        | TRecord fields => List.app (fn (_, a) => go a) fields
+        | TRelation {fields, ...} => List.app (fn (_, a) => go a) fields
+        | TArrow (a, b) => (go a; go b)
+    in go t end
 
   (* Fully dereference (for the backend). *)
   fun resolve t =
@@ -289,6 +362,7 @@ struct
       TVar r => TVar r
     | TCon (c, args) => TCon (c, List.map resolve args)
     | TRecord fs => TRecord (List.map (fn (l, t) => (l, resolve t)) fs)
+    | TRelation {fields, fds} => TRelation {fields = List.map (fn (l, t) => (l, resolve t)) fields, fds = fds}
     | TArrow (a, b) => TArrow (resolve a, resolve b)
 
   (* --- type functions --- *)
@@ -308,6 +382,7 @@ struct
              | Bound _ => t)
         | TCon (c, args) => TCon (c, List.map copy args)
         | TRecord fields => TRecord (List.map (fn (l, a) => (l, copy a)) fields)
+        | TRelation {fields, fds} => TRelation {fields = List.map (fn (l, a) => (l, copy a)) fields, fds = fds}
         | TArrow (a, b) => TArrow (copy a, copy b)
     in copy body end
 
@@ -339,48 +414,147 @@ struct
   fun changed () = changes := !changes + 0w1
 
   fun realize (phi : realisation, t : ty) : ty =
-    (case prune t of
-       t' as TVar _ => t'
-     | t' as TCon (c, args) =>
-         let
-           val n = !changes
-           val args' = realizeList (phi, args)
-         in
-           case IntMap.find (phi, #stamp c) of
-             SOME f => (changed (); applyFcn (f, args'))
-           | NONE => if !changes = n then t' else TCon (c, args')
-         end
-     | t' as TRecord fields =>
-         let
-           val n = !changes
-           val fields' = realizeFields (phi, fields)
-         in if !changes = n then t' else TRecord fields' end
-     | t' as TArrow (a, b) =>
-         let
-           val n = !changes
-           val a' = realize (phi, a)
-           val b' = realize (phi, b)
-         in if !changes = n then t' else TArrow (a', b') end)
-
-  and realizeList (phi : realisation, l : ty list) : ty list =
-    case l of
-      [] => l
-    | a :: rest =>
+    if IntMap.isEmpty phi then t
+    else
+    let
+      type memo_entry = {origR : tvar ref, newR : tvar ref, done : bool ref, realized : bool ref, inCycle : bool ref}
+      val memo : memo_entry list ref = ref []
+      val pending : (memo_entry * memo_entry list * (unit -> unit)) list ref = ref []
+      val tick = ref 0
+      fun bump () = tick := !tick + 1
+      val curDeps : memo_entry list ref = ref []
+      fun addDep (e : memo_entry) =
+        if List.exists (fn e0 => #origR e0 = #origR e) (!curDeps) then ()
+        else curDeps := e :: !curDeps
+      fun findMemo r = List.find (fn e => #origR e = r) (!memo)
+      val n0 = !changes
+      fun go t =
+        (case prune t of
+           t' as TVar r =>
+             (case findMemo r of
+                SOME (e as {newR, done, realized, inCycle, ...}) =>
+                  if not (!done) then (inCycle := true; addDep e; bump (); TVar newR)
+                  else if !realized orelse !inCycle then (addDep e; bump (); TVar newR)
+                  else t'
+              | NONE =>
+                  (case !r of
+                     Unbound {id, level, kind = KFlex (fields, _), eq, ordHash} =>
+                       let
+                         val r' = ref (Bound t')
+                         val e : memo_entry = {origR = r, newR = r', done = ref false, realized = ref false, inCycle = ref false}
+                         val () = memo := e :: !memo
+                         val k = !tick
+                         val nc = !changes
+                         val savedDeps = !curDeps
+                         val () = curDeps := []
+                         val fields' = goFields fields
+                         val deps = !curDeps
+                         val () = curDeps := savedDeps
+                         val () = #done e := true
+                         fun materialize () =
+                           let val g' : flexgroup = ref [r']
+                           in
+                             r' := Unbound {id = id, level = level, kind = KFlex (fields', g'), eq = eq, ordHash = ordHash};
+                             #realized e := true
+                           end
+                       in
+                         if !tick = k then t'
+                         else if !changes <> nc then (materialize (); addDep e; TVar r')
+                         else (#inCycle e := true; pending := (e, deps, materialize) :: !pending; addDep e; TVar r')
+                       end
+                   | Unbound {id, level, kind = KPolyRec {fields, absent, ops, ...}, eq, ordHash} =>
+                       let
+                         val r' = ref (Bound t')
+                         val e : memo_entry = {origR = r, newR = r', done = ref false, realized = ref false, inCycle = ref false}
+                         val () = memo := e :: !memo
+                         val k = !tick
+                         val nc = !changes
+                         val savedDeps = !curDeps
+                         val () = curDeps := []
+                         val fields' = goFields fields
+                         val ops' = List.map goOp ops
+                         val deps = !curDeps
+                         val () = curDeps := savedDeps
+                         val () = #done e := true
+                         fun materialize () =
+                           let val g' : flexgroup = ref [r']
+                           in
+                             r' := Unbound {id = id, level = level,
+                                            kind = KPolyRec {fields = fields', absent = absent, ops = ops', group = g'},
+                                            eq = eq, ordHash = ordHash};
+                             #realized e := true
+                           end
+                       in
+                         if !tick = k then t'
+                         else if !changes <> nc then (materialize (); addDep e; TVar r')
+                         else (#inCycle e := true; pending := (e, deps, materialize) :: !pending; addDep e; TVar r')
+                       end
+                   | _ => t'))
+         | t' as TCon (c, args) =>
+             let
+               val k = !tick
+               val args' = goList args
+             in
+               case IntMap.find (phi, #stamp c) of
+                 SOME f => (changed (); bump (); applyFcn (f, args'))
+               | NONE => if !tick = k then t' else TCon (c, args')
+             end
+         | t' as TRecord fields =>
+             let
+               val k = !tick
+               val fields' = goFields fields
+             in if !tick = k then t' else TRecord fields' end
+         | t' as TRelation {fields, fds} =>
+             let
+               val k = !tick
+               val fields' = goFields fields
+             in if !tick = k then t' else TRelation {fields = fields', fds = fds} end
+         | t' as TArrow (a, b) =>
+             let
+               val k = !tick
+               val a' = go a
+               val b' = go b
+             in if !tick = k then t' else TArrow (a', b') end)
+      and goList l =
+        case l of
+          [] => l
+        | a :: rest =>
+            let
+              val k = !tick
+              val a' = go a
+              val rest' = goList rest
+            in if !tick = k then l else a' :: rest' end
+      and goFields l =
+        case l of
+          [] => l
+        | (lab, a) :: rest =>
+            let
+              val k = !tick
+              val a' = go a
+              val rest' = goFields rest
+            in if !tick = k then l else (lab, a') :: rest' end
+      and goOp opk =
+        case opk of
+          RowExt {label, fieldTy, out} => RowExt {label = label, fieldTy = go fieldTy, out = go out}
+        | RowRestrict {fields, out} => RowRestrict {fields = goFields fields, out = go out}
+        | RowMerge {right, out} => RowMerge {right = go right, out = go out}
+        | RevExt {src, label, fieldTy} => RevExt {src = go src, label = label, fieldTy = go fieldTy}
+        | RevRestrict {src, fields} => RevRestrict {src = go src, fields = goFields fields}
+        | RevMergeRight {left, out} => RevMergeRight {left = go left, out = go out}
+        | RevMergeOut {left, right} => RevMergeOut {left = go left, right = go right}
+      val res = go t
+      fun settle () =
         let
-          val n = !changes
-          val a' = realize (phi, a)
-          val rest' = realizeList (phi, rest)
-        in if !changes = n then l else a' :: rest' end
-
-  and realizeFields (phi : realisation, l : (string * ty) list) : (string * ty) list =
-    case l of
-      [] => l
-    | (lab, a) :: rest =>
-        let
-          val n = !changes
-          val a' = realize (phi, a)
-          val rest' = realizeFields (phi, rest)
-        in if !changes = n then l else (lab, a') :: rest' end
+          val flipped = ref false
+          val () = List.app (fn (e, deps, mat) =>
+            if not (!(#realized e)) andalso List.exists (fn d => !(#realized d)) deps then
+              (mat (); flipped := true)
+            else ()) (!pending)
+        in if !flipped then settle () else () end
+      val () = settle ()
+    in
+      if !changes = n0 then t else res
+    end
 
   fun realizeFcn (phi : realisation, f : tyfcn) : tyfcn =
     case f of
@@ -402,6 +576,7 @@ struct
         sameTycon (c, refTycon) orelse sameTycon (c, arrayTycon)
         orelse (#eq c andalso List.all admitsEq args)
     | TRecord fields => List.all (fn (_, a) => admitsEq a) fields
+    | TRelation {fields, ...} => List.all (fn (_, a) => admitsEq a) fields
     | TArrow _ => false
 
   fun fcnAdmitsEq (TName c) = #eq c
@@ -416,6 +591,13 @@ struct
     | (TRecord f1, TRecord f2) =>
         List.length f1 = List.length f2
         andalso ListPair.all (fn ((l1, a), (l2, b)) => l1 = l2 andalso equalTy (a, b)) (f1, f2)
+    | (TRelation {fields = f1, fds = fd1}, TRelation {fields = f2, fds = fd2}) =>
+        List.length f1 = List.length f2
+        andalso ListPair.all (fn ((l1, a), (l2, b)) => l1 = l2 andalso equalTy (a, b)) (f1, f2)
+        andalso (case (fd1, fd2) of
+                   (NONE, NONE) => true
+                 | (SOME a, SOME b) => FdSet.equivalent (a, b)
+                 | _ => false)
     | (TArrow (a1, b1), TArrow (a2, b2)) => equalTy (a1, a2) andalso equalTy (b1, b2)
     | _ => false
 
@@ -465,6 +647,7 @@ struct
           in names := (id, s) :: !names; s end
       fun paren (b, s) = if b then "(" ^ s ^ ")" else s
       (* prec: 0 = top, 1 = arrow domain, 2 = tuple operand, 3 = tycon argument *)
+      val visiting : int list ref = ref []
       fun go (prec, t) =
         case prune t of
           TVar r =>
@@ -478,6 +661,20 @@ struct
                  else (case kinds of k :: _ => k | [] => tvName (id, false))
              | Unbound {kind = KFlex (fields, _), ...} =>
                  "{" ^ String.concatWith ", " (List.map (fn (l, t) => l ^ " : " ^ go (0, t)) fields) ^ ", ...}"
+             | Unbound {id, kind = KPolyRec {fields, absent, ...}, eq, ...} =>
+                 if List.exists (fn i => i = id) (!visiting) then tvName (id, eq)
+                 else
+                   let
+                     val () = visiting := id :: !visiting
+                     val fStr = String.concatWith ", " (List.map (fn (l, ft) => l ^ " : " ^ go (0, ft)) fields)
+                     val aStr =
+                       case absent of
+                         [] => ""
+                       | _ => (if fStr = "" then "" else ", ") ^ "\\ {" ^ String.concatWith ", " absent ^ "}"
+                   in
+                     visiting := List.filter (fn i => i <> id) (!visiting);
+                     tvName (id, eq) ^ " # {" ^ fStr ^ aStr ^ "}"
+                   end
              | Bound _ => "?")
         | TCon (c, []) => tcName c
         | TCon (c, [a]) => go (3, a) ^ " " ^ tcName c
@@ -487,6 +684,20 @@ struct
             if isTuple fields then
               paren (prec >= 2, String.concatWith " * " (List.map (fn (_, t) => go (2, t)) fields))
             else "{" ^ String.concatWith ", " (List.map (fn (l, t) => l ^ " : " ^ go (0, t)) fields) ^ "}"
+        | TRelation {fields, fds} =>
+            let
+              val rowStr = "{" ^ String.concatWith ", " (List.map (fn (l, t) => l ^ " : " ^ go (0, t)) fields) ^ "}"
+              val fdStr =
+                case fds of
+                  NONE => ""
+                | SOME [] => ""
+                | SOME fs =>
+                    " fd (" ^ String.concatWith "; "
+                      (List.map (fn (l, r) =>
+                        String.concatWith ", " l ^ " -> " ^ String.concatWith ", " r) fs) ^ ")"
+            in
+              paren (prec >= 3, rowStr ^ " relation" ^ fdStr)
+            end
         | TArrow (a, b) => paren (prec >= 1, go (1, a) ^ " -> " ^ go (0, b))
     in go (0, t) end
 

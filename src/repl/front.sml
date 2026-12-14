@@ -52,6 +52,10 @@ struct
     \  --flex-records=M  what must determine a flexible record's labels: binding, declaration,\n\
     \                 topdec-monomorphic, topdec (the default) or program, the end of the input (docs/language.md)\n\
     \  --or-patterns  allow or-patterns (p1 | p2), which are not Standard ML\n\
+    \  --experimental-relations\n\
+    \                 allow experimental relational algebra syntax and types (V6)\n\
+    \  --experimental-records\n\
+    \                 allow polymorphic record extension and _ordHash (V7)\n\
     \  --engine       the engine, for a front: JSON-RPC on the descriptors 3 and 4 (docs/repl-protocol.md)\n\
     \  --engine-connect PORT  the same on a connection to 127.0.0.1:PORT, its token in RUNE_ENGINE_TOKEN\n\
     \  FILE           used before the first prompt\n"
@@ -122,6 +126,10 @@ struct
                    | NONE => raise Usage ("--flex-records takes binding, declaration, topdec-monomorphic, topdec or program, not "
                                           ^ String.extract (a, 15, NONE)))
                 else if a = "--or-patterns" then (Parser.orPatterns := true; go rest)
+                else if a = "--experimental-relations" then
+                  (Parser.experimentalRelations := true; Elaborate.experimentalRelations := true; go rest)
+                else if a = "--experimental-records" then
+                  (Parser.experimentalRecords := true; Elaborate.experimentalRecords := true; go rest)
                 else if String.isPrefix "--free-tyvars=" a then
                   (case Elaborate.freeModeOf (String.extract (a, 14, NONE)) of
                      SOME m => (Elaborate.freeTyvars := m; go rest)

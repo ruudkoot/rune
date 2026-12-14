@@ -10,7 +10,7 @@ struct
   type nested={base:int,origin:int,context:SyntaxParser.ctx,key:(Token.token*int*int) list,
     incoming:(string*Fixity.fixity) list,directives:(string*Fixity.fixity) list,syntax:Ast.dec,consumed:int}
   type work={lexedBytes:int,reusedTokens:int,parsedDeclarations:int,reusedDeclarations:int}
-  datatype t=Syntax of {file:string,text:string,mode:Source.mode,orPatterns:bool,
+  datatype t=Syntax of {file:string,text:string,mode:Source.mode,orPatterns:bool,experimentalRelations:bool,experimentalRecords:bool,
     lexemes:(int*lexeme) vector,chunks:chunk list,nested:nested list,initial:Fixity.env,fixity:Fixity.env,work:work}
   fun text (Syntax {text,...})=text
   fun fixity (Syntax {fixity,...})=fixity
@@ -81,7 +81,7 @@ struct
   fun tokens lexemes file =
     Vector.fromList (Vector.foldr (fn ((at,item:lexeme),all) => case #token item of NONE => all | SOME token =>
       (token,{file=file,start=at+size (#gap item),stop=at+width item}) :: all) [] lexemes)
-  fun make {file,text,mode,orPatterns,initial,previous,change} =
+  fun make {file,text,mode,orPatterns,experimentalRelations,experimentalRecords,initial,previous,change} =
     let
       val (lexemes,lexedBytes,reusedTokens)=lexical {file=file,text=text,mode=mode,previous=previous,change=change}
       val toks=tokens lexemes file
@@ -140,7 +140,7 @@ struct
                  ({base=base,key= #key chunk,incoming=incomingKey,directives= #directives chunk,syntax= #syntax chunk,
                    ends= #ends chunk,problems=[],consumed= #consumed chunk}:chunk,Fixity.extend (incoming,#directives chunk)))
               | NONE =>
-                let val (syntax,outgoing,next,ends,problems)=SyntaxParser.parseChunk (toks,incoming,i,orPatterns,reuse,remember)
+                let val (syntax,outgoing,next,ends,problems)=SyntaxParser.parseChunk (toks,incoming,i,orPatterns,experimentalRelations,experimentalRecords,reuse,remember)
                     val next=Int.max (i+1,next)
                     val problems=if null syntax andalso null problems then [(#2 (at i),"unexpected '" ^ Token.toString (#1 (at i)) ^ "'")] else problems
                     val consumed=next-i
@@ -155,13 +155,15 @@ struct
       val starts=IntMap.fromList (List.tabulate (ntoks,fn i => (#start (#2 (at i)),i)))
       val nested=IntMap.foldli (fn (base,node,all) => case IntMap.find (starts,base) of NONE => all | SOME i =>
         if sameKey (#key node,i,#consumed node,base) then node :: all else all) [] (!memo)
-    in Syntax {file=file,text=text,mode=mode,orPatterns=orPatterns,initial=initial,fixity=fixity,lexemes=lexemes,chunks=chunks,nested=nested,
+    in Syntax {file=file,text=text,mode=mode,orPatterns=orPatterns,experimentalRelations=experimentalRelations,experimentalRecords=experimentalRecords,initial=initial,fixity=fixity,lexemes=lexemes,chunks=chunks,nested=nested,
       work={lexedBytes=lexedBytes,reusedTokens=reusedTokens,parsedDeclarations= !parsed,reusedDeclarations= !reused}} end
+  fun parseWith {file,text,mode,orPatterns,experimentalRelations,experimentalRecords,fixity} =
+    make {file=file,text=text,mode=mode,orPatterns=orPatterns,experimentalRelations=experimentalRelations,experimentalRecords=experimentalRecords,initial=fixity,previous=NONE,change=NONE}
   fun parse {file,text,mode,orPatterns,fixity} =
-    make {file=file,text=text,mode=mode,orPatterns=orPatterns,initial=fixity,previous=NONE,change=NONE}
-  fun edit (previous as Syntax {file,text=old,mode,orPatterns,...},{start,stop,text,fixity}) =
+    make {file=file,text=text,mode=mode,orPatterns=orPatterns,experimentalRelations=false,experimentalRecords=false,initial=fixity,previous=NONE,change=NONE}
+  fun edit (previous as Syntax {file,text=old,mode,orPatterns,experimentalRelations,experimentalRecords,...},{start,stop,text,fixity}) =
     if start<0 orelse stop<start orelse stop>size old then raise Subscript else
-    make {file=file,text=String.substring (old,0,start) ^ text ^ String.extract (old,stop,NONE),mode=mode,orPatterns=orPatterns,
+    make {file=file,text=String.substring (old,0,start) ^ text ^ String.extract (old,stop,NONE),mode=mode,orPatterns=orPatterns,experimentalRelations=experimentalRelations,experimentalRecords=experimentalRecords,
       initial=fixity,previous=SOME previous,change=SOME {start=start,stop=stop,text=text}}
   fun bridge (Syntax {chunks,...}) =
     List.concat (List.map (fn (chunk:chunk) => SyntaxAst.copy (#syntax chunk,#base chunk)) chunks)

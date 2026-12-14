@@ -101,6 +101,7 @@ program
           unit compiler:util/stamp.sml lib/compiler/util/stamp.sml ascii
           unit compiler:util/literal.sml lib/compiler/util/literal.sml ascii
           unit compiler:util/ident.sml lib/compiler/util/ident.sml ascii
+          unit compiler:elab/fdset.sml lib/compiler/elab/fdset.sml ascii
           unit compiler:util/source.sml lib/compiler/util/source.sml ascii
           unit compiler:util/error.sml lib/compiler/util/error.sml ascii
           unit compiler:util/color.sml lib/compiler/util/color.sml ascii
@@ -202,7 +203,7 @@ provenance
   input lib/compiler/internal.build e210e1580040535ecf4ed5a26bccc7affe2794db4cf64b4ca5d1744e2a8e48c1
   input lib/compiler/frontend.build 7a5119344cc494b5398efc5f23d1def1b248a3ea337cf6b0b6174eed17b0b0fb
   input lib/compiler/mid.build 3457b8d2776d3c493c09d63ea2ee5df01b4dfe1a92dc0195f2922a10ea3587cf
-  input lib/compiler/util.build e98081b0ee19aba660c6f0fd98f0465c97b7d67a63a33f40830425f02e3b83d3
+  input lib/compiler/util.build c988b09e67f631db80ccf94cd855a859379ff86f8412574f647af45900fcd775
   input lib/unicode/library.build 42cdca6c7a42751aa157daed9075addeab517255c0921fa97608db708344edcc
   input lib/json/library.build 535eacfae52659f77ab2fc08720620f8810bced49f70b23e2e124b4d692d10ac
   input lib/digest/library.build 71ffb914bc78d6c5f20cd2980de01a0cc950684f78c23d4f2da19b2be3a2d44f

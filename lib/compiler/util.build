@@ -8,6 +8,7 @@ files
   util/stamp.sml
   util/literal.sml
   util/ident.sml
+  elab/fdset.sml
   util/source.sml
   util/error.sml
   util/color.sml

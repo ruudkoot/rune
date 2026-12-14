@@ -176,6 +176,7 @@ struct
     case Types.prune t of
       Types.TRecord [] => false
     | Types.TRecord _ => true
+    | Types.TRelation _ => true
     | Types.TCon (c, _) =>
         let val s = #stamp c
         in

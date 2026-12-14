@@ -1,0 +1,24 @@
+(* Shared foundations for the lib/relation design-space exploration (M1). *)
+requires collections pretty json sqlite calendar rational unicode end
+exports (signature ORD_HASH, structure OrdHash,
+         signature FD_SET, structure FdSet,
+         signature CSV, structure Csv,
+         structure JsonBridge,
+         structure SqliteBridge,
+         signature TABLE_FMT, structure TableFmt,
+         structure RelReplPrinter,
+         structure ParityHarness)
+annotate "demand" in
+  ord_hash_sig.sml
+  ord_hash.sml
+  fd_set_sig.sml
+  fd_set.sml
+  csv_sig.sml
+  csv.sml
+  json_bridge.sml
+  sqlite_bridge.sml
+  table_fmt_sig.sml
+  table_fmt.sml
+  repl_printer.sml
+  parity_harness.sml
+end

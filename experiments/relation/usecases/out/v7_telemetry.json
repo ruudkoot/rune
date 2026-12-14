@@ -1,0 +1,21 @@
+{
+  "variant": "V7",
+  "pushdowns": [
+    {
+      "variant": "V7",
+      "workload": "uc12b_pushdown",
+      "totalDbRows": 100500,
+      "fetchedRows": 100500,
+      "pushedDown": false,
+      "notes": "Eager pure-library V7Rel materializes all 100k facts + 500 dims via V7Rel.fromSqlite before filtering/joining in SML"
+    },
+    {
+      "variant": "V7",
+      "workload": "uc12b_hybrid",
+      "totalDbRows": 100500,
+      "fetchedRows": 100500,
+      "pushedDown": false,
+      "notes": "Eager pure-library V7Rel materializes all 100k facts + 500 dims via V7Rel.fromSqlite and applies local SML UDF predicate"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+PASS M10QcLaws/OrdHash/realTotal reflexivity, antisymmetry, transitivity, hash congruence
+PASS M10QcLaws/OrdHash/realTotal -0.0 == +0.0 and canonical NaN > +inf
+PASS M10QcLaws/FdSet/Armstrong axioms & closure idempotence
+PASS M10QcLaws/FdSet/canonicalCover equivalence & candidateKey minimality
+PASS M10QcLaws/FdSet/Darwen propagation soundness via verifyOnRows
+PASS M10QcLaws/V1SetRA/union commutativity, associativity, idempotence, identity
+PASS M10QcLaws/V1SetRA/difference & intersection identities
+PASS M10QcLaws/V1SetRA/selection commutativity, conjunction & equijoin pushdown
+PASS M10QcLaws/V1SetRA/projection composition & division bound (R / S) x S <= R
+PASS M10QcLaws/V2SetRA/union commutativity, associativity, idempotence, identity
+PASS M10QcLaws/V2SetRA/difference & intersection identities
+PASS M10QcLaws/V2SetRA/selection commutativity, conjunction & equijoin pushdown
+PASS M10QcLaws/V2SetRA/projection composition & division bound (R / S) x S <= R
+PASS M10QcLaws/V3BagAndOpt/ordered-bag unionAll & select preserve multiplicity vs distinct
+PASS M10QcLaws/V3BagAndOpt/lazy optimizer equivalence collect(optimize p) == collectUnoptimized(p)
+PASS M10QcLaws/V3BagAndOpt/projection pruning never reads unused columns (scanTracked)
+PASS M10QcLaws/V4SemiringAndZSet/BoolRel union, difference, intersect, select, project, division bound
+PASS M10QcLaws/V4SemiringAndZSet/ZRel DBSP delta homomorphisms (joinDelta, stepJoin, selectDelta, projectDelta, groupSumDelta, distinctDelta)
+PASS M10QcLaws/V4SemiringAndZSet/NatRel bag & TropicalRel min-plus semiring distributivity and associativity
+PASS M10QcLaws/V5WcojAndDatalog/V5 set/RA laws: union, difference, intersect, select, project, division bound
+PASS M10QcLaws/V5WcojAndDatalog/Lftj.wcoj == nested binary equijoin on triangles, diamonds, 4-cliques
+PASS M10QcLaws/V5WcojAndDatalog/Datalog semi-naive == naive on random transitive closure + stratified negation
+PASS M10QcLaws/V8Hybrid/V8 set/RA laws: filter, project, join, union, diff, intersect, division bound
+PASS M10QcLaws/V8Hybrid/V8.wcojRel triangle == reference & symmetric varOrder
+PASS M10QcLaws/V8Hybrid/V8.Ivm DBSP stepJoin & groupSumDelta equal batch recomputation
+PASS M10QcLaws/V8Hybrid/V8.Oltp round-trip, point/range lookup, and persistent snapshot isolation
+PASS M10QcLaws/V8Hybrid/V8 lazy plan optimization & SQLite pushdown == materialized execution
+SUMMARY 27 tests, 27 passed, 0 failed, 0 skipped

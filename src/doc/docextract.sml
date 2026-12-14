@@ -146,6 +146,7 @@ struct
     | Ast.TyTuple (tys, _, _) => firstOf tys
     | Ast.TyCon (tys, _, _, _) => firstOf tys
     | Ast.TyArrow (a, b, _, _) => firstOf [a, b]
+    | Ast.TyRelation (t, _, _, _) => recordOf t
   and firstOf tys =
     case tys of
       [] => NONE

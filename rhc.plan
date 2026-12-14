@@ -252,6 +252,7 @@ program
       unit compiler:util/stamp.sml lib/compiler/util/stamp.sml ascii
       unit compiler:util/literal.sml lib/compiler/util/literal.sml ascii
       unit compiler:util/ident.sml lib/compiler/util/ident.sml ascii
+      unit compiler:elab/fdset.sml lib/compiler/elab/fdset.sml ascii
       unit compiler:util/source.sml lib/compiler/util/source.sml ascii
       unit compiler:util/error.sml lib/compiler/util/error.sml ascii
       unit compiler:util/color.sml lib/compiler/util/color.sml ascii
@@ -317,7 +318,7 @@ end
 provenance
   input rhc.build 6054e9cd867b10d0d8c594888fb7cf00c5826199097fe4551326842965445858
   input lib/compiler/mid.build 3457b8d2776d3c493c09d63ea2ee5df01b4dfe1a92dc0195f2922a10ea3587cf
-  input lib/compiler/util.build e98081b0ee19aba660c6f0fd98f0465c97b7d67a63a33f40830425f02e3b83d3
+  input lib/compiler/util.build c988b09e67f631db80ccf94cd855a859379ff86f8412574f647af45900fcd775
   input lib/unicode/library.build 42cdca6c7a42751aa157daed9075addeab517255c0921fa97608db708344edcc
   input lib/language/haskell/library.build 1f17587958ad901893a6f0ccdc4292b5d986f73d348bf87d8ca6e122da591368
   input lib/language/haskell/syntax.build ae53aa318e52bbb664485875f438073846ed42768f79bb86ce94ac5e969c7021

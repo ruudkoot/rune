@@ -10,6 +10,8 @@ struct
   val basisCheck = ref false       (* --basis-check: verify the Basis Library's index *)
   val allowPrim = ref false
   val orPatterns = ref false
+  val experimentalRelations = ref false
+  val experimentalRecords = ref false
   (* --unicode, --unicode=ENC: the mode of the input files; the libraries are
      read in the default (Source.mode) *)
   val sourceMode = ref Source.Ascii
@@ -81,6 +83,10 @@ struct
     \  --int-bits=N      the precision of int and word on the VM: 63 (default), or\n\
     \                    64 for a VM built with -DRUNE_INT64\n\
     \  --or-patterns     allow or-patterns (p1 | p2), which are not Standard ML\n\
+    \  --experimental-relations\n\
+    \                    allow experimental relational algebra syntax and types (V6)\n\
+    \  --experimental-records\n\
+    \                    allow polymorphic record extension and _ordHash (V7)\n\
     \  --unicode[=ENC]   read the input files as Unicode text in the encoding ENC:\n\
     \                    utf8 (the default) or latin1 (docs/units.md, Source modes)\n\
     \  --no-unicode-lints  do not warn of what UTS #39 finds in names and comments:\n\
@@ -290,6 +296,8 @@ struct
     | "--int-bits=63" :: rest => (Overload.setIntBits 63; Target.intBits := 63; parse rest)
     | "--int-bits=64" :: rest => (Overload.setIntBits 64; Target.intBits := 64; parse rest)
     | "--or-patterns" :: rest => (orPatterns := true; parse rest)
+    | "--experimental-relations" :: rest => (experimentalRelations := true; parse rest)
+    | "--experimental-records" :: rest => (experimentalRecords := true; parse rest)
     | "--unicode" :: rest => (sourceMode := Source.Unicode Source.Utf8; parse rest)
     | "--no-unicode-lints" :: rest => (Lexer.lints := false; parse rest)
     | "--default-type=int" :: rest => (defaultInt64 := false; parse rest)

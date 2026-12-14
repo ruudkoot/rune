@@ -46,7 +46,7 @@ struct
         let
           val s =
             case IntTable.find (Ty.binders, g) of
-              SOME t => let val t = Ty.fromTypes t in (gens t, t) end
+              SOME t => let val t = Ty.schemeTypeOf (g, t) in (gens t, t) end
             | NONE =>
                 if isSome (IntTable.find (Ty.exnArgs, g)) then ([], Ty.exnCon)
                 else case IntTable.find (!importedSchemes, g) of

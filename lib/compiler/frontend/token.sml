@@ -31,6 +31,7 @@ struct
   | DYNAMIC                               (* _dynamic *)
   | EXPORT                                (* _export *)
   | VIRTUAL                               (* _virtual *)
+  | ORDHASH                               (* _ordHash *)
   | EOF
 
   fun toString t =
@@ -64,6 +65,7 @@ struct
     | DYNAMIC => "_dynamic"
     | EXPORT => "_export"
     | VIRTUAL => "_virtual"
+    | ORDHASH => "_ordHash"
     | EOF => "<eof>"
 
   val reserved : (string * token) list =

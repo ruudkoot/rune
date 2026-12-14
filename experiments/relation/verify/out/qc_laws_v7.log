@@ -1,0 +1,7 @@
+PASS V7RecExt/_ordHash IEEE totalOrder & record dict congruence
+PASS V7RecExt/extensible record laws (#lab, with, where, \, ++)
+PASS V7RecExt/V7Rel union commutativity, associativity, idempotence, identity
+PASS V7RecExt/V7Rel difference & intersection identities
+PASS V7RecExt/V7Rel selection commutativity, conjunction & equijoin pushdown (r1 ++ (r2 \ {k}))
+PASS V7RecExt/V7Rel projection composition & division bound (R / S) x S <= R
+SUMMARY 6 tests, 6 passed, 0 failed, 0 skipped

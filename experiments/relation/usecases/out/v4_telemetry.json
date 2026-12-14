@@ -1,0 +1,57 @@
+{
+  "variant": "V4",
+  "tableCount": 32,
+  "rowCounts": {
+    "uc01_ra": 10,
+    "uc01_semijoin": 10,
+    "uc01_antijoin": 2,
+    "uc01_setops": 4,
+    "uc01_divide": 2,
+    "uc02_q1": 3,
+    "uc02_q3": 6,
+    "uc02_q5": 2,
+    "uc02_q9": 99,
+    "uc02_q21": 7,
+    "uc03_oltp": 26,
+    "uc03_snapshot": 4,
+    "uc04_etl": 12,
+    "uc04_describe": 2,
+    "uc04_pivot": 4,
+    "uc04_melt": 12,
+    "uc04_explode": 8,
+    "uc05_asof": 60,
+    "uc05_ohlcv": 122,
+    "uc05_window": 84,
+    "uc06_triangles": 25,
+    "uc06_4cliques": 6,
+    "uc06_diamonds": 134,
+    "uc06_reach": 56,
+    "uc07_ivm": 4,
+    "uc07_history": 51,
+    "uc08_domains": 11,
+    "uc10_fd": 6,
+    "uc10_bcnf": 8,
+    "uc12a_roundtrip": 10,
+    "uc12b_pushdown": 10,
+    "uc12b_hybrid": 10
+  },
+  "skipped": [],
+  "pushdowns": [
+    {
+      "variant": "V4",
+      "workload": "uc12b_pushdown",
+      "totalDbRows": 100500,
+      "fetchedRows": 100500,
+      "pushedDown": false,
+      "notes": "eager V4 SchemaTableFn.loadSqliteCounted materializes 100500 rows before SML execution"
+    },
+    {
+      "variant": "V4",
+      "workload": "uc12b_hybrid",
+      "totalDbRows": 100500,
+      "fetchedRows": 100500,
+      "pushedDown": false,
+      "notes": "eager V4 SchemaTableFn.loadSqliteCounted materializes 100500 rows before SML execution (with local SML UDF)"
+    }
+  ]
+}

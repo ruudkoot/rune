@@ -1,0 +1,10 @@
+variant,uc_file,uc_total_lines,uc_code_loc,uc_tokens,uc_non_ws_chars,boilerplate_hits,engine_files,engine_code_loc,engine_tokens,compiler_files_touched,compiler_loc_delta,notes
+V1,experiments/relation/usecases/v1/uc_v1.sml,2181,1983,18847,59484,369,4,2877,24406,0,0,full UC1-UC8+UC10+UC12
+V2,experiments/relation/usecases/v2/uc_v2.sml,1243,1050,10723,35515,503,4,5430,48731,0,0,full UC1-UC8+UC10+UC12
+V3,experiments/relation/usecases/v3/uc_v3.sml,1197,1074,10089,33228,0,7,6069,54591,0,0,skips UC8 (closed universe)
+V4,experiments/relation/usecases/v4/uc_v4.sml,1843,1661,15340,48761,422,4,3110,25235,0,0,full UC1-UC8+UC10+UC12
+V5,experiments/relation/usecases/v5/uc_v5.sml,1292,1162,13578,40727,60,5,4589,37570,0,0,full UC1-UC8+UC10+UC12
+V6,experiments/relation/usecases/v6/uc_v6.sml,1271,1099,10020,33837,45,2,1178,9974,34,750,full UC1-UC8+UC10+UC12
+V7,experiments/relation/usecases/v7/uc_v7.sml,2006,1809,18027,58033,387,2,1676,16786,30,358,full UC1-UC8+UC10+UC12
+V8,experiments/relation/usecases/v8/uc_v8.sml,1298,1098,10943,36507,523,11,12442,114967,0,0,full UC1-UC8+UC10+UC12
+V9,experiments/relation/usecases/v9/uc_v9.sml,1835,1641,16708,54078,356,8,7623,70394,30,358,full UC1-UC8+UC10+UC12

@@ -1000,6 +1000,7 @@ struct
                     fun visit ty=case Types.prune ty of Types.TCon (c,args) =>
                         (constructors:=StringMap.insert (!constructors,typeId (#stamp c),());List.app visit args)
                       | Types.TRecord fields => List.app (visit o #2) fields
+                      | Types.TRelation {fields,...} => List.app (visit o #2) fields
                       | Types.TArrow (a,b) => (visit a;visit b) | _ => ()
                     val shown=show ty
                     val ()=visit ty

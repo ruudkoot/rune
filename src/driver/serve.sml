@@ -187,6 +187,20 @@ struct
         | Ast.EWhile (a, b, _, _) => (exp a; exp b)
         | Ast.ECase (e, ms, _, _) => (exp e; List.app (exp o #2) ms)
         | Ast.EFn (ms, _, _, _) => List.app (exp o #2) ms
+        | Ast.ERelation (es, _, _, _, _) => List.app exp es
+        | Ast.ERelSelect (e, p, _, _, _, _) => (exp e; exp p)
+        | Ast.ERelProject (e, _, _, _, _, _) => exp e
+        | Ast.ERelExtend (e, fs, _, _, _, _) => (exp e; List.app (exp o #2) fs)
+        | Ast.ERelRename (e, _, _, _, _) => exp e
+        | Ast.ERelJoin (k, a, b, _, _, _, _) => (exp a; exp b; case k of Ast.JoinTheta p => exp p | _ => ())
+        | Ast.ERelSetOp (_, a, b, _, _, _) => (exp a; exp b)
+        | Ast.ERelDivide (a, b, _, _, _) => (exp a; exp b)
+        | Ast.ERelGroupBy (e, _, aggs, _, _, _, _) => (exp e; List.app (fn (_, Ast.AggExpr x, _) => exp x | _ => ()) aggs)
+        | Ast.ERecUpdate (r, _, e, _, _, _) => (exp r; exp e)
+        | Ast.ERecExtend (r, _, e, _, _, _) => (exp r; exp e)
+        | Ast.ERecRestrict (r, _, _, _, _) => exp r
+        | Ast.ERecMerge (a, b, _, _, _) => (exp a; exp b)
+        | Ast.EOrdHash _ => ()
         | _ => ()
       and dec d =
         case d of

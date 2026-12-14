@@ -323,6 +323,13 @@ struct
   val extras = ref Unknown
   val () = CompilerState.cellRoot ("Ty.extras", extras)
 
+  val valSchemes : unit IntTable.table = IntTable.table 64
+  val () = CompilerState.tableRoot ("Ty.valSchemes", valSchemes)
+  fun markScheme (stamp : int) : unit =
+    if !Types.experimentalRecords then IntTable.insert (valSchemes, stamp, ()) else ()
+  fun isScheme (stamp : int) : bool =
+    !Types.experimentalRecords andalso isSome (IntTable.find (valSchemes, stamp))
+
   fun bindVar (stamp : int, t : Types.ty) = IntTable.insert (binders, stamp, t)
   (* the names and types of the variables bound, kept where the REPL
      debugs (`-g`; the REPL roadmap's M12), which shows them: binders loses
@@ -400,6 +407,7 @@ struct
          | SOME (Types.TAbbrev (params, body)) => scan (Types.substitute (params, args, body), acc)
          | NONE => List.foldl scan (gens, IntMap.insert (stamps, #stamp c, ())) args)
     | Types.TRecord fields => List.foldl (fn ((_, t), acc) => scan (t, acc)) acc fields
+    | Types.TRelation {fields, ...} => List.foldl (fn ((_, t), acc) => scan (t, acc)) acc fields
     | Types.TArrow (a, b) => scan (b, scan (a, acc))
 
   (* whether an elaborator's type names a generic variable not in params *)
@@ -414,6 +422,7 @@ struct
          | SOME (Types.TAbbrev (ps, body)) => namesOther params (Types.substitute (ps, args, body))
          | NONE => List.exists (namesOther params) args)
     | Types.TRecord fields => List.exists (namesOther params o #2) fields
+    | Types.TRelation {fields, ...} => List.exists (namesOther params o #2) fields
     | Types.TArrow (a, b) => namesOther params a orelse namesOther params b
 
   (* each datatype's extra parameters (extras), where it has some *)
@@ -504,6 +513,13 @@ struct
                      [] => con (#stamp c, #name c, List.map go args)
                    | extra => con (#stamp c, #name c, List.map go args @ List.map gen extra))))
     | Types.TRecord fields => tuple (List.map (go o #2) fields)
+    | Types.TRelation {fields, ...} =>
+        let val rowTy = tuple (List.map (go o #2) fields)
+        in
+          case !Types.relRtStamp of
+            SOME s => con (s, "t", [rowTy])
+          | NONE => rowTy
+        end
     | Types.TArrow (a, b) => arrow (go a, go b)
 
   exception Big
@@ -530,6 +546,130 @@ struct
 
   fun fromTypes (t : Types.ty) : ty =
     (treeSteps := 0; tree t) handle Big => memoised t
+
+  datatype rec_constraint =
+      COpGetSet of int * string * Types.ty
+    | COpExt of int * string * Types.ty * Types.ty
+    | COpRestrict of int * string list * Types.ty
+    | COpMerge of int * Types.ty * Types.ty
+    | COpMergeRight of int * Types.ty * Types.ty
+    | COpOrdHash of int
+
+  fun sortRowOps (ops : Types.row_op list) : Types.row_op list =
+    let
+      fun opKey opk =
+        case opk of
+          Types.RowExt {label, ...} => (0, label)
+        | Types.RowRestrict {fields, ...} => (1, String.concatWith "," (List.map #1 fields))
+        | Types.RowMerge _ => (2, "")
+        | Types.RevMergeRight _ => (3, "")
+        | _ => (9, "")
+      fun less (a, b) =
+        let val (ta, ka) = opKey a val (tb, kb) = opKey b
+        in ta < tb orelse (ta = tb andalso Types.labelCompare (ka, kb) = LESS) end
+      val forwards = List.filter (fn Types.RowExt _ => true
+                                   | Types.RowRestrict _ => true
+                                   | Types.RowMerge _ => true
+                                   | Types.RevMergeRight {left, ...} =>
+                                       (case Types.prune left of Types.TRecord _ => true | _ => false)
+                                   | _ => false) ops
+    in
+      Types.sortBy less forwards
+    end
+
+  fun constraintsExcluding (excludeIds : int list) (root : Types.ty) : rec_constraint list =
+    if not (!Types.experimentalRecords) then []
+    else
+      let
+        val seenIds : int list ref = ref []
+        val acc : rec_constraint list ref = ref []
+        fun mem (x, xs) = List.exists (fn y => y = x) xs
+        fun go t =
+          case Types.prune t of
+            Types.TVar (ref (Types.Unbound {id, level, kind, ordHash, ...})) =>
+              if mem (id, !seenIds) then ()
+              else
+                (seenIds := id :: !seenIds;
+                 if level = Types.genericLevel andalso not (mem (id, excludeIds)) then
+                   (if ordHash then acc := COpOrdHash id :: !acc else ();
+                    case kind of
+                      Types.KPolyRec {fields, ops, ...} =>
+                        let val fops = sortRowOps ops
+                        in
+                          List.app (fn (l, ft) => acc := COpGetSet (id, l, ft) :: !acc) fields;
+                          List.app (fn Types.RowExt {label, fieldTy, out} =>
+                                         acc := COpExt (id, label, fieldTy, out) :: !acc
+                                     | Types.RowRestrict {fields = rfs, out} =>
+                                         acc := COpRestrict (id, List.map #1 rfs, out) :: !acc
+                                     | Types.RowMerge {right, out} =>
+                                         acc := COpMerge (id, right, out) :: !acc
+                                     | Types.RevMergeRight {left, out} =>
+                                         acc := COpMergeRight (id, left, out) :: !acc
+                                     | _ => ()) fops;
+                          List.app (fn (_, ft) => go ft) fields;
+                          List.app (fn Types.RowExt {fieldTy, out, ...} => (go fieldTy; go out)
+                                     | Types.RowRestrict {fields = rfs, out} =>
+                                         (List.app (fn (_, ft) => go ft) rfs; go out)
+                                     | Types.RowMerge {right, out} => (go right; go out)
+                                     | Types.RevMergeRight {left, out} => (go left; go out)
+                                     | _ => ()) fops
+                        end
+                    | Types.KFlex (fields, _) => List.app (fn (_, ft) => go ft) fields
+                    | _ => ())
+                 else
+                   (case kind of
+                      Types.KPolyRec {fields, ops, ...} =>
+                        (List.app (fn (_, ft) => go ft) fields;
+                         List.app (fn Types.RowExt {fieldTy, out, ...} => (go fieldTy; go out)
+                                    | Types.RowRestrict {fields = rfs, out} =>
+                                        (List.app (fn (_, ft) => go ft) rfs; go out)
+                                    | Types.RowMerge {right, out} => (go right; go out)
+                                    | Types.RevMergeRight {left, out} => (go left; go out)
+                                    | _ => ()) (sortRowOps ops))
+                    | Types.KFlex (fields, _) => List.app (fn (_, ft) => go ft) fields
+                    | _ => ()))
+          | Types.TVar _ => ()
+          | Types.TCon (_, args) => List.app go args
+          | Types.TRecord fields => List.app (fn (_, ft) => go ft) fields
+          | Types.TRelation {fields, ...} => List.app (fn (_, ft) => go ft) fields
+          | Types.TArrow (a, b) => (go a; go b)
+      in
+        go root;
+        List.rev (!acc)
+      end
+
+  fun evItemTys (c : rec_constraint) : ty list =
+    case c of
+      COpOrdHash id =>
+        let
+          val a = gen id
+          val ordT = case !Types.orderTy of SOME ot => fromTypes ot | NONE => fromTypes Types.intTy
+        in
+          [tuple [arrow (tuple [a, a], ordT), arrow (a, fromTypes Types.wordTy), arrow (a, fromTypes Types.stringTy)]]
+        end
+    | COpGetSet (id, _, ft) =>
+        let val r = gen id val ft' = fromTypes ft
+        in [arrow (r, ft'), arrow (tuple [r, ft'], r)] end
+    | COpExt (id, _, ft, outTy) =>
+        let val r = gen id val ft' = fromTypes ft val out' = fromTypes outTy
+        in [arrow (tuple [r, ft'], out')] end
+    | COpRestrict (id, _, outTy) =>
+        [arrow (gen id, fromTypes outTy)]
+    | COpMerge (leftId, rightTy, outTy) =>
+        [arrow (tuple [gen leftId, fromTypes rightTy], fromTypes outTy)]
+    | COpMergeRight (rightId, leftTy, outTy) =>
+        [arrow (tuple [fromTypes leftTy, gen rightId], fromTypes outTy)]
+
+  fun evTupleTy (cs : rec_constraint list) : ty =
+    tuple (List.concat (List.map evItemTys cs))
+
+  fun schemeFromTypes (excludeIds : int list) (t : Types.ty) : ty =
+    case constraintsExcluding excludeIds t of
+      [] => fromTypes t
+    | cs => arrow (evTupleTy cs, fromTypes t)
+
+  fun schemeTypeOf (stamp : int, t : Types.ty) : ty =
+    if isScheme stamp then schemeFromTypes [] t else fromTypes t
 
   fun argOf (FromElab t) = fromTypes t
     | argOf (Direct t) = t
@@ -655,6 +795,8 @@ struct
   (* ---- the types the translation makes ---- *)
 
   val int = con (#stamp Types.intTycon, "int", [])
+  val word = con (#stamp Types.wordTycon, "word", [])
+  val real = con (#stamp Types.realTycon, "real", [])
   val int64 = con (#stamp Types.int64Tycon, #name Types.int64Tycon, [])
   val word64 = con (#stamp Types.word64Tycon, #name Types.word64Tycon, [])
   val bool = con (#stamp Types.boolTycon, "bool", [])

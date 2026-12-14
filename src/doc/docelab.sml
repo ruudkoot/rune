@@ -313,6 +313,9 @@ struct
                 | (Types.TRecord fs, Types.TRecord gs) =>
                     List.length fs = List.length gs
                     andalso ListPair.all (fn ((l, x), (l', y)) => l = l' andalso same (x, y)) (fs, gs)
+                | (Types.TRelation {fields = fs, ...}, Types.TRelation {fields = gs, ...}) =>
+                    List.length fs = List.length gs
+                    andalso ListPair.all (fn ((l, x), (l', y)) => l = l' andalso same (x, y)) (fs, gs)
                 | (Types.TArrow (a, b), Types.TArrow (a', b')) => same (a, a') andalso same (b, b')
                 | _ => false
               fun go (pat, t, binds) =
@@ -326,6 +329,9 @@ struct
                 | (Types.TCon (c, ps), Types.TCon (c', ts)) =>
                     if #stamp c = #stamp c' andalso List.length ps = List.length ts then all (ps, ts, binds) else NONE
                 | (Types.TRecord fs, Types.TRecord gs) =>
+                    if List.length fs = List.length gs andalso ListPair.all (fn ((l, _), (l', _)) => l = l') (fs, gs)
+                    then all (List.map #2 fs, List.map #2 gs, binds) else NONE
+                | (Types.TRelation {fields = fs, ...}, Types.TRelation {fields = gs, ...}) =>
                     if List.length fs = List.length gs andalso ListPair.all (fn ((l, _), (l', _)) => l = l') (fs, gs)
                     then all (List.map #2 fs, List.map #2 gs, binds) else NONE
                 | (Types.TArrow (a, b), Types.TArrow (a', b')) => all ([a, b], [a', b'], binds)
@@ -357,6 +363,7 @@ struct
             case Types.prune t of
               Types.TCon (c, args) => Types.TCon (c, List.map fold args)
             | Types.TRecord fs => Types.TRecord (List.map (fn (l, x) => (l, fold x)) fs)
+            | Types.TRelation {fields, fds} => Types.TRelation {fields = List.map (fn (l, x) => (l, fold x)) fields, fds = fds}
             | Types.TArrow (a, b) => Types.TArrow (fold a, fold b)
             | other => other
           (* a printer for each member, so that the variables of every type
@@ -790,6 +797,7 @@ struct
             else if labels fs = ["cc", "cflag", "iflag", "ispeed", "lflag", "oflag", "ospeed"] then SOME "SystemArb.termiosFields"
             else if labels fs = ["class", "digits", "exp", "sign"] then SOME "IEEERealArb.decimalApprox"
             else NONE
+        | Types.TRelation _ => NONE
         | Types.TCon (c, args) =>
             let
               val ns = names c

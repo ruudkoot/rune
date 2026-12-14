@@ -1,0 +1,5 @@
+experiments/relation/v5_wcoj/v5_trie.sml
+experiments/relation/v5_wcoj/v5_lftj.sml
+experiments/relation/v5_wcoj/v5_datalog.sml
+experiments/relation/v5_wcoj/v5_rel_sig.sml
+experiments/relation/v5_wcoj/v5_rel.sml

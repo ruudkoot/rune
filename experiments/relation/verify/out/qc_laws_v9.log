@@ -1,0 +1,6 @@
+PASS M12CQcLawsV9/V9HybridRecords/V9Rel bulk fromList/fromVector == V7Rel semantics + union, diff, intersect, join, project, divide
+PASS M12CQcLawsV9/V9HybridRecords/V9Rel OLTP ops (insert, upsert, deleteByKey, lookup, rangeLookup, snapshots) on EagerHash & EagerAvl
+PASS M12CQcLawsV9/V9HybridRecords/V9Wcoj.triangles == binary equijoin == reference, plus reach transitive closure
+PASS M12CQcLawsV9/V9HybridRecords/V9Ivm DBSP stepJoin & groupCountSumRealDelta equal full recompute
+PASS M12CQcLawsV9/V9HybridRecords/V9Plan collect == collectUnoptimized & scanSqlite pushdown == in-memory
+SUMMARY 5 tests, 5 passed, 0 failed, 0 skipped

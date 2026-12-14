@@ -8,6 +8,32 @@ struct
 
   type sigma = {bound : tycon list, env : env,origin:Env.origin}
 
+  type coercion = {newStamp : int, oldStamp : int, actualScheme : scheme, specScheme : scheme, isGlobal : bool, oldGlobal : bool}
+  val ascribeHook : (coercion -> unit) ref = ref (fn _ => ())
+  val () = CompilerState.cellRoot ("SigMatch.ascribeHook", ascribeHook)
+
+  fun schemeHasConstraints (t : ty) : bool =
+    let
+      val seen : int list ref = ref []
+      fun go t =
+        case prune t of
+          TVar (ref (Unbound {id, level, kind, ordHash, ...})) =>
+            if level <> genericLevel then false
+            else if List.exists (fn i => i = id) (!seen) then false
+            else
+              (seen := id :: !seen;
+               ordHash orelse
+               (case kind of
+                  KPolyRec _ => true
+                | KFlex (fs, _) => List.exists (fn (_, a) => go a) fs
+                | _ => false))
+        | TVar _ => false
+        | TCon (_, args) => List.exists go args
+        | TRecord fs => List.exists (fn (_, a) => go a) fs
+        | TRelation {fields, ...} => List.exists (fn (_, a) => go a) fields
+        | TArrow (a, b) => go a orelse go b
+    in go t end
+
   fun err (sp, msg) = Error.error (sp, msg)
   fun pathString (path, name) = String.concatWith "." (path @ [name])
 
@@ -134,6 +160,13 @@ struct
         | (TRecord f1, TRecord f2) =>
             List.length f1 = List.length f2
             andalso ListPair.all (fn ((l1, a), (l2, b)) => l1 = l2 andalso equalNow (a, b)) (f1, f2)
+        | (TRelation {fields = f1, fds = fd1}, TRelation {fields = f2, fds = fd2}) =>
+            List.length f1 = List.length f2
+            andalso ListPair.all (fn ((l1, a), (l2, b)) => l1 = l2 andalso equalNow (a, b)) (f1, f2)
+            andalso (case (fd1, fd2) of
+                       (NONE, NONE) => true
+                     | (SOME a, SOME b) => FdSet.equivalent (a, b)
+                     | _ => false)
         | (TArrow (a1, b1), TArrow (a2, b2)) => equalNow (a1, a2) andalso equalNow (b1, b2)
         | _ => false
       fun fcnEqualNow (f1 : tyfcn, f2 : tyfcn) : bool =
@@ -207,6 +240,7 @@ struct
              | Bound _ => Error.bug "skolemize")
         | TCon (c, args) => TCon (c, List.map copy args)
         | TRecord fields => TRecord (List.map (fn (l, a) => (l, copy a)) fields)
+        | TRelation {fields, fds} => TRelation {fields = List.map (fn (l, a) => (l, copy a)) fields, fds = fds}
         | TArrow (a, b) => TArrow (copy a, copy b)
       val t = copy scheme
     in (t, !skolems) end
@@ -216,6 +250,7 @@ struct
       TVar _ => false
     | TCon (c, args) => List.exists (fn s => s = #stamp c) stamps orelse List.exists (fn a => mentions (stamps, a)) args
     | TRecord fields => List.exists (fn (_, a) => mentions (stamps, a)) fields
+    | TRelation {fields, ...} => List.exists (fn (_, a) => mentions (stamps, a)) fields
     | TArrow (a, b) => mentions (stamps, a) orelse mentions (stamps, b)
 
   (* The structure's scheme must be at least as general as the signature's:
@@ -229,7 +264,7 @@ struct
         err (sp, "signature mismatch: " ^ what () ^ " has type " ^ toStringWith printer actual
                  ^ " in the structure but " ^ toStringWith printer spec ^ " in the signature" ^ reason)
     in
-      (Unify.unify (Unify.instantiate (0, actual), specTy)
+      (Unify.unifySubsumes (Unify.instantiate (0, actual), specTy)
        handle Unify.Unify reason => mismatch (" (" ^ reason ^ ")"));
       if mentions (skolems, actual) then mismatch " (the structure's type is less general)" else ()
     end
@@ -245,10 +280,11 @@ struct
     case prune t of
       TVar (ref (Unbound {id, level, kind, ...})) =>
         if level <> genericLevel then SOME acc
-        else (case kind of KFlex _ => NONE | _ => SOME (if List.exists (fn i => i = id) acc then acc else id :: acc))
+        else (case kind of KFlex _ => NONE | KPolyRec _ => NONE | _ => SOME (if List.exists (fn i => i = id) acc then acc else id :: acc))
     | TVar _ => SOME acc
     | TCon (_, args) => List.foldl (fn (a, SOME acc) => genericIds (a, acc) | (_, NONE) => NONE) (SOME acc) args
     | TRecord fields => List.foldl (fn ((_, a), SOME acc) => genericIds (a, acc) | (_, NONE) => NONE) (SOME acc) fields
+    | TRelation {fields, ...} => List.foldl (fn ((_, a), SOME acc) => genericIds (a, acc) | (_, NONE) => NONE) (SOME acc) fields
     | TArrow (a, b) => (case genericIds (a, acc) of SOME acc => genericIds (b, acc) | NONE => NONE)
 
   fun atLeastAsGeneral (actual : scheme, spec : scheme, what : unit -> string, sp) : unit =
@@ -335,7 +371,16 @@ struct
         StringMap.mapi
           (fn (n, sv) =>
               case (sv, get (vals actual, n)) of
-                (Val {scheme, ...}, Val {stamp, global, ...}) => Val {scheme = scheme, stamp = stamp, global = global}
+                (Val {scheme = specScheme, ...}, Val {scheme = actualScheme, stamp, global}) =>
+                  if !Types.experimentalRecords andalso schemeHasConstraints actualScheme
+                     andalso not (equalTy (actualScheme, specScheme)) then
+                    let val newStamp = Stamp.fresh ()
+                    in
+                      (!ascribeHook) {newStamp = newStamp, oldStamp = stamp,
+                                      actualScheme = actualScheme, specScheme = specScheme, isGlobal = global, oldGlobal = global};
+                      Val {scheme = specScheme, stamp = newStamp, global = global}
+                    end
+                  else Val {scheme = specScheme, stamp = stamp, global = global}
               | (Val {scheme, ...}, Con {info, ...}) => ConAsVal {scheme = scheme, info = info}
               | (Val {scheme, ...}, ConAsVal {info, ...}) => ConAsVal {scheme = scheme, info = info}
               | (Val {scheme, ...}, Exn {info, ...}) => ExnAsVal {ty = scheme, info = info}

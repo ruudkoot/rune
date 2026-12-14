@@ -1,0 +1,152 @@
+{
+  "variant": "V2",
+  "skipped": [],
+  "rowCounts": [
+    {
+      "workload": "uc01_ra",
+      "rows": 10
+    },
+    {
+      "workload": "uc01_semijoin",
+      "rows": 10
+    },
+    {
+      "workload": "uc01_antijoin",
+      "rows": 2
+    },
+    {
+      "workload": "uc01_setops",
+      "rows": 4
+    },
+    {
+      "workload": "uc01_divide",
+      "rows": 2
+    },
+    {
+      "workload": "uc02_q1",
+      "rows": 3
+    },
+    {
+      "workload": "uc02_q3",
+      "rows": 6
+    },
+    {
+      "workload": "uc02_q5",
+      "rows": 2
+    },
+    {
+      "workload": "uc02_q9",
+      "rows": 99
+    },
+    {
+      "workload": "uc02_q21",
+      "rows": 7
+    },
+    {
+      "workload": "uc03_oltp",
+      "rows": 26
+    },
+    {
+      "workload": "uc03_snapshot",
+      "rows": 4
+    },
+    {
+      "workload": "uc04_etl",
+      "rows": 12
+    },
+    {
+      "workload": "uc04_describe",
+      "rows": 2
+    },
+    {
+      "workload": "uc04_pivot",
+      "rows": 4
+    },
+    {
+      "workload": "uc04_melt",
+      "rows": 12
+    },
+    {
+      "workload": "uc04_explode",
+      "rows": 8
+    },
+    {
+      "workload": "uc05_asof",
+      "rows": 60
+    },
+    {
+      "workload": "uc05_ohlcv",
+      "rows": 122
+    },
+    {
+      "workload": "uc05_window",
+      "rows": 84
+    },
+    {
+      "workload": "uc06_triangles",
+      "rows": 25
+    },
+    {
+      "workload": "uc06_4cliques",
+      "rows": 6
+    },
+    {
+      "workload": "uc06_diamonds",
+      "rows": 134
+    },
+    {
+      "workload": "uc06_reach",
+      "rows": 56
+    },
+    {
+      "workload": "uc07_ivm",
+      "rows": 4
+    },
+    {
+      "workload": "uc07_history",
+      "rows": 51
+    },
+    {
+      "workload": "uc08_domains",
+      "rows": 11
+    },
+    {
+      "workload": "uc10_fd",
+      "rows": 6
+    },
+    {
+      "workload": "uc10_bcnf",
+      "rows": 8
+    },
+    {
+      "workload": "uc12a_roundtrip",
+      "rows": 10
+    },
+    {
+      "workload": "uc12b_pushdown",
+      "rows": 10
+    },
+    {
+      "workload": "uc12b_hybrid",
+      "rows": 10
+    }
+  ],
+  "pushdowns": [
+    {
+      "variant": "V2",
+      "workload": "uc12b_pushdown",
+      "totalDbRows": 100500,
+      "fetchedRows": 100500,
+      "pushedDown": false,
+      "notes": "V2 eager in-memory load via SqliteBridge.loadTableCounted (100000 facts + 500 dims)"
+    },
+    {
+      "variant": "V2",
+      "workload": "uc12b_hybrid",
+      "totalDbRows": 100500,
+      "fetchedRows": 100500,
+      "pushedDown": false,
+      "notes": "V2 eager in-memory load + local SML UDF predicate (tag=\"A\" orelse round(amount) mod 3 = 0)"
+    }
+  ]
+}

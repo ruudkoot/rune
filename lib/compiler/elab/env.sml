@@ -172,6 +172,12 @@ struct
       (TVar r1, TVar r2) => r1 = r2
     | (TCon (c1, a1), TCon (c2, a2)) => #stamp c1 = #stamp c2 andalso ListPair.allEq sameTy' (a1, a2)
     | (TRecord f1, TRecord f2) => ListPair.allEq (fn ((l1, t1), (l2, t2)) => l1 = l2 andalso sameTy' (t1, t2)) (f1, f2)
+    | (TRelation {fields = f1, fds = fd1}, TRelation {fields = f2, fds = fd2}) =>
+        ListPair.allEq (fn ((l1, t1), (l2, t2)) => l1 = l2 andalso sameTy' (t1, t2)) (f1, f2)
+        andalso (case (fd1, fd2) of
+                   (NONE, NONE) => true
+                 | (SOME a, SOME b) => FdSet.equivalent (a, b)
+                 | _ => false)
     | (TArrow (a1, b1), TArrow (a2, b2)) => sameTy' (a1, a2) andalso sameTy' (b1, b2)
     | _ => false
 
@@ -352,8 +358,8 @@ struct
       end
 
   (* --- initial environment --- *)
-  fun generic (id, eq) = TVar (ref (Unbound {id = id, level = genericLevel, kind = KPlain, eq = eq}))
-  fun overloaded (id, names) = TVar (ref (Unbound {id = id, level = genericLevel, kind = KOverload names, eq = false}))
+  fun generic (id, eq) = TVar (ref (Unbound {id = id, level = genericLevel, kind = KPlain, eq = eq, ordHash = false}))
+  fun overloaded (id, names) = TVar (ref (Unbound {id = id, level = genericLevel, kind = KOverload names, eq = false, ordHash = false}))
 
   val a = generic (~1, false)
   val b = generic (~2, false)

@@ -380,6 +380,7 @@ program
       unit compiler:util/stamp.sml lib/compiler/util/stamp.sml ascii
       unit compiler:util/literal.sml lib/compiler/util/literal.sml ascii
       unit compiler:util/ident.sml lib/compiler/util/ident.sml ascii
+      unit compiler:elab/fdset.sml lib/compiler/elab/fdset.sml ascii
       unit compiler:util/source.sml lib/compiler/util/source.sml ascii
       unit compiler:util/error.sml lib/compiler/util/error.sml ascii
       unit compiler:util/color.sml lib/compiler/util/color.sml ascii
@@ -454,7 +455,7 @@ end
 provenance
   input rprolog.build def0e02d46b95230508f720e415187015fc0fc18a028b5129e5bb76d2fea9233
   input lib/compiler/mid.build 3457b8d2776d3c493c09d63ea2ee5df01b4dfe1a92dc0195f2922a10ea3587cf
-  input lib/compiler/util.build e98081b0ee19aba660c6f0fd98f0465c97b7d67a63a33f40830425f02e3b83d3
+  input lib/compiler/util.build c988b09e67f631db80ccf94cd855a859379ff86f8412574f647af45900fcd775
   input lib/language/prolog/lower/lower.build 982ac429849f7cce78bbce5f568476818a316012ca58738117359159342027a3
   input lib/collections/library.build a494abcab84a2405a3942c85cbbc99729b0159f846fce088b55b84982106d07c
   input lib/binary/library.build e87761eadd62af71d8bf84aff82dc59e5c6b97f1809b4eb04e4e9a11d0985989

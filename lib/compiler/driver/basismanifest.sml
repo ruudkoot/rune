@@ -95,14 +95,37 @@ struct
   type names = unit StringMap.map
 
   (* The identifiers of a token stream, and the heads of its long identifiers. *)
+  fun isRelKeyword s =
+    case s of
+      "relation" => true | "select" => true | "project" => true | "extend" => true
+    | "rename" => true | "product" => true | "naturalJoin" => true | "equijoin" => true
+    | "thetaJoin" => true | "leftJoin" => true | "rightJoin" => true | "fullJoin" => true
+    | "semijoin" => true | "antijoin" => true | "divide" => true | "groupby" => true
+    | "union" => true | "difference" => true | "intersect" => true | "order" => true
+    | _ => false
+
   fun namesOf (toks : Lexer.item vector, acc : names) : names =
-    Vector.foldl (fn ((Token.ID s, _), acc) => StringMap.insert (acc, s, ())
-                   | ((Token.LONGID (s :: _, _), _), acc) => StringMap.insert (acc, s, ())
-                   (* a dynamic module's boundary is RuneDynamic's (docs/units.md) *)
-                   | ((Token.DYNAMIC, _), acc) => StringMap.insert (acc, "RuneDynamic", ())
-                   | ((Token.EXPORT, _), acc) => StringMap.insert (acc, "RuneDynamic", ())
-                   | ((Token.VIRTUAL, _), acc) => StringMap.insert (acc, "RuneDynamic", ())
-                   | (_, acc) => acc) acc toks
+    let
+      val relOn = !Parser.experimentalRelations
+      val recOn = !Parser.experimentalRecords
+      fun addRel m =
+        List.foldl (fn (n, a) => StringMap.insert (a, n, ())) m
+          ["RelRt", "option", "SOME", "NONE", "order", "LESS", "EQUAL", "GREATER"]
+      fun addOrdHash m =
+        List.foldl (fn (n, a) => StringMap.insert (a, n, ())) m
+          ["order", "LESS", "EQUAL", "GREATER"]
+    in
+      Vector.foldl (fn ((Token.ID s, _), acc) =>
+                        let val acc' = StringMap.insert (acc, s, ())
+                        in if (relOn andalso isRelKeyword s) orelse (recOn andalso s = "order") then addRel acc' else acc' end
+                     | ((Token.LONGID (s :: _, _), _), acc) => StringMap.insert (acc, s, ())
+                     (* a dynamic module's boundary is RuneDynamic's (docs/units.md) *)
+                     | ((Token.ORDHASH, _), acc) => if recOn then addOrdHash acc else acc
+                     | ((Token.DYNAMIC, _), acc) => StringMap.insert (acc, "RuneDynamic", ())
+                     | ((Token.EXPORT, _), acc) => StringMap.insert (acc, "RuneDynamic", ())
+                     | ((Token.VIRTUAL, _), acc) => StringMap.insert (acc, "RuneDynamic", ())
+                     | (_, acc) => acc) acc toks
+    end
 
   (* what a dynamic module's boundary mentions, which is in no name of it *)
   fun boundaryNames (toks : Lexer.item vector, acc : names) : names =

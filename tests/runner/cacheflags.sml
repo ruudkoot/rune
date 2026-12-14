@@ -89,6 +89,8 @@ struct
         --no-unicode-lints in every unit's (lib-* below) *)
      on "prim" (key ("allow-prim", "--allow-prim", ["--allow-prim"])),
      on "orpat" (key ("or-patterns", "--or-patterns", ["--or-patterns"])),
+     on "relext" (key ("experimental-relations", "--experimental-relations", ["--experimental-relations"])),
+     on "recext" (key ("experimental-records", "--experimental-records", ["--experimental-records"])),
      on "unicode" (key ("unicode", "--unicode", ["--unicode"])),
      on "unicode" (key ("unicode-latin1", "--unicode", ["--unicode=latin1"])),
      on "lookalike" (over ["--unicode"] (key ("no-unicode-lints", "--no-unicode-lints", ["--unicode", "--no-unicode-lints"]))),
@@ -99,6 +101,8 @@ struct
         library is lexed, parsed and elaborated under, and those of the input
         files alone, which it is not *)
      library true (on "orpat" (key ("or-patterns", "--or-patterns", ["--or-patterns"]))),
+     library true (on "relext" (key ("experimental-relations", "--experimental-relations", ["--experimental-relations"]))),
+     library true (on "recext" (key ("experimental-records", "--experimental-records", ["--experimental-records"]))),
      library true (on "comment" (key ("no-unicode-lints", "--no-unicode-lints", ["--no-unicode-lints"]))),
      library true (on "flex" (key ("flex-records", "--flex-records", ["--flex-records=program"]))),
      library true (on "plain" (key ("overloading", "--overloading", ["--overloading=topdec"]))),
@@ -254,12 +258,16 @@ struct
   fun fixture "plain" = (a, b)
     | fixture "prim" = ("val g = _prim \"int_abs\" : int -> int", "val () = print (Int.toString (g ~1) ^ \"\\n\")")
     | fixture "orpat" = ("fun f (1 | 2) = \"a\\n\" | f _ = \"b\\n\"", "val () = print (f 1)")
+    | fixture "relext" = ("type r = {id : int, name : string} relation key (id)", "val x : r list = [] val () = print (Int.toString (List.length x) ^ \"\\n\")")
+    | fixture "recext" = ("fun f r = {r with b = 2}", "val x = f {a = 1} val () = print (Int.toString (#b x) ^ \"\\n\")")
     | fixture "unicode" = ("val s = \"caf\195\169\\n\"", "val () = print s")
     | fixture "lookalike" = ("val v\208\176l = 1", "val () = print (Int.toString v\208\176l ^ \"\\n\")")
     | fixture "int64" = ("val big = 4611686018427387904", "val () = print (Int64.toString big ^ \"\\n\")")
     | fixture "word64" = ("val big = 0wxF000000000000000", "val () = print (Word64.toString big ^ \"\\n\")")
     (* a library's file, structure L, and the program's, which names it *)
     | fixture "lib-orpat" = ("structure L = struct fun f (1 | 2) = \"a\\n\" | f _ = \"b\\n\" end", "val () = print (L.f 1)")
+    | fixture "lib-relext" = ("structure L = struct type r = {id : int, name : string} relation key (id) val xs : r list = [] end", "val () = print (Int.toString (List.length L.xs) ^ \"\\n\")")
+    | fixture "lib-recext" = ("structure L = struct fun f r = {r with b = 2} val x = f {a = 1} end", "val () = print (Int.toString (#b L.x) ^ \"\\n\")")
     | fixture "lib-comment" = ("structure L = struct (* a lookalike: \226\136\151) *) val s = \"c\\n\" end", "val () = print L.s")
     | fixture "lib-flex" = ("structure L = struct fun get r = #a r  val n = get {a = 1, b = 2} end",
                             "val () = print (Int.toString L.n ^ \"\\n\")")

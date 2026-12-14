@@ -32,6 +32,8 @@ struct
     | Arrow of ty * ty
       (* a flexible record still open: a generalised one, in a scheme *)
     | Flex of {tv : int, eq : bool, generic : bool, fields : (string * ty) list}
+      (* an experimental relation type with fields and optional normalized FDs *)
+    | Relation of {fields : (string * ty) list, fds : (string list * string list) list option}
 
   fun id (T {id, ...}) = id
   fun node (T {node, ...}) = node
@@ -44,6 +46,7 @@ struct
     | KRecord of (string * int) list
     | KArrow of int * int
     | KFlex of int * bool * bool * (string * int) list
+    | KRelation of (string * int) list * (string list * string list) list option
 
   (* within 31 bits wherever it is computed, so that no host's int
      overflows (SML/NJ's 32-bit one has 31, MLton's 32) *)
@@ -57,6 +60,7 @@ struct
     | KRecord fs => List.foldl (fn ((l, x), h) => mix (mixString (h, l), x)) 3 fs
     | KArrow (a, b) => mix (mix (4, a), b)
     | KFlex (tv, _, _, fs) => List.foldl (fn ((l, x), h) => mix (mixString (h, l), x)) (mix (5, tv)) fs
+    | KRelation (fs, _) => List.foldl (fn ((l, x), h) => mix (mixString (h, l), x)) 6 fs
 
   fun keyOf (n : node) : key =
     case n of
@@ -65,29 +69,33 @@ struct
     | Record fs => KRecord (List.map (fn (l, t) => (l, id t)) fs)
     | Arrow (a, b) => KArrow (id a, id b)
     | Flex {tv, eq, generic, fields} => KFlex (tv, eq, generic, List.map (fn (l, t) => (l, id t)) fields)
+    | Relation {fields, fds} => KRelation (List.map (fn (l, t) => (l, id t)) fields, fds)
 
   (* the nodes made, by the hash of their keys; the number of the next *)
-  val pool : (key * ty) list IntTable.table = IntTable.table 16
-  val () = CompilerState.tableRoot ("SourceTy.pool", pool)
+  val pool : (key * ty) list IntTable.table ref = ref (IntTable.table 16)
+  val () = CompilerState.refRoot ("SourceTy.pool", pool, IntTable.copy)
   val made = ref 0
   val () = CompilerState.cellRoot ("SourceTy.made", made)
+
+  fun reset () = (pool := IntTable.table 16; made := 0)
 
   fun mk (n : node) : ty =
     let
       val k = keyOf n
       val h = hash k
-      val bucket = getOpt (IntTable.find (pool, h), [])
+      val bucket = getOpt (IntTable.find (!pool, h), [])
     in
       case List.find (fn (k', _) => k' = k) bucket of
         SOME (_, t) => t
       | NONE =>
           let val t = T {id = !made, node = n}
-          in made := !made + 1; IntTable.insert (pool, h, (k, t) :: bucket); t end
+          in made := !made + 1; IntTable.insert (!pool, h, (k, t) :: bucket); t end
     end
 
   fun var (tv, eq, name, classes, generic) = mk (Var {tv = tv, eq = eq, name = name, classes = classes, generic = generic})
   fun con (stamp, name, args) = mk (Con {stamp = stamp, name = name, args = args})
   fun record fs = mk (Record fs)
+  fun relation (fs, fds) = mk (Relation {fields = fs, fds = fds})
   fun arrow (a, b) = mk (Arrow (a, b))
   (* a tuple: a record of the labels 1 to n, in Types' order *)
   fun tuple (ts : ty list) = record (ListPair.zip (List.tabulate (List.length ts, fn i => Int.toString (i + 1)), ts))
@@ -152,7 +160,7 @@ struct
               if stamp <= markerBase then valOf (Array.sub (!results, markerBase - stamp))
               else let val z = zonk t' in remember (r, z); z end
           | Types.Bound t' => let val z = zonk t' in remember (r, z); z end
-          | Types.Unbound {id = tv, kind, eq, level} =>
+          | Types.Unbound {id = tv, kind, eq, level, ...} =>
               let val generic = level = Types.genericLevel
               in
                 case kind of
@@ -161,6 +169,8 @@ struct
                 | Types.KOverload ns => var (tv, eq, NONE, ns, generic)
                 | Types.KFlex (fields, _) =>
                     mk (Flex {tv = tv, eq = eq, generic = generic, fields = List.map (fn (l, a) => (l, zonk a)) fields})
+                | Types.KPolyRec {fields, ...} =>
+                    mk (Flex {tv = tv, eq = eq, generic = generic, fields = List.map (fn (l, a) => (l, zonk a)) fields})
               end)
      | Types.TCon (c, args) =>
          ((case IntTable.find (equality, #stamp c) of
@@ -168,6 +178,7 @@ struct
            | SOME _ => ());
           con (#stamp c, #name c, List.map zonk args))
      | Types.TRecord fs => record (List.map (fn (l, a) => (l, zonk a)) fs)
+     | Types.TRelation {fields, fds} => relation (List.map (fn (l, a) => (l, zonk a)) fields, fds)
      | Types.TArrow (a, b) => arrow (zonk a, zonk b))
 
   (* f, a batch of zonks: the cells put back and the steps counted afresh
@@ -235,6 +246,20 @@ struct
             else "{" ^ fields fs ^ "}"
         | Arrow (a, b) => paren (prec >= 1, go (1, a) ^ " -> " ^ go (0, b))
         | Flex {fields = fs, ...} => "{" ^ fields fs ^ ", ...}"
+        | Relation {fields = fs, fds} =>
+            let
+              val rowStr = "{" ^ fields fs ^ "}"
+              val fdStr =
+                case fds of
+                  NONE => ""
+                | SOME [] => ""
+                | SOME xs =>
+                    " fd (" ^ String.concatWith "; "
+                      (List.map (fn (l, r) =>
+                        String.concatWith ", " l ^ " -> " ^ String.concatWith ", " r) xs) ^ ")"
+            in
+              paren (prec >= 3, rowStr ^ " relation" ^ fdStr)
+            end
     in go (0, t) end
 
   fun toString t = toStringWith (newPrinter ()) t

@@ -42,6 +42,22 @@ struct
         | ECase (e,rs,_, _) => (exp e;List.app rule rs)
         | EFn (rs,slot,span, _) => (add (span,!slot);List.app rule rs)
         | EPrim (_,_,slot,span, _) => add (span,!slot)
+        | ERelation (es,_,slot,span, _) => (add (span,!slot);List.app exp es)
+        | ERelSelect (e,p,_,slot,span, _) => (add (span,!slot);exp e;exp p)
+        | ERelProject (e,_,_,slot,span, _) => (add (span,!slot);exp e)
+        | ERelExtend (e,fs,_,slot,span, _) => (add (span,!slot);exp e;List.app (exp o #2) fs)
+        | ERelRename (e,_,slot,span, _) => (add (span,!slot);exp e)
+        | ERelJoin (k,a,b,_,slot,span, _) =>
+            (add (span,!slot);exp a;exp b;case k of JoinTheta p => exp p | _ => ())
+        | ERelSetOp (_,a,b,slot,span, _) => (add (span,!slot);exp a;exp b)
+        | ERelDivide (a,b,slot,span, _) => (add (span,!slot);exp a;exp b)
+        | ERelGroupBy (e,_,aggs,_,slot,span, _) =>
+            (add (span,!slot);exp e;List.app (fn (_,AggExpr x,_) => exp x | _ => ()) aggs)
+        | ERecUpdate (r,_,e,slot,span, _) => (add (span,!slot);exp r;exp e)
+        | ERecExtend (r,_,e,slot,span, _) => (add (span,Option.map #2 (!slot));exp r;exp e)
+        | ERecRestrict (r,_,slot,span, _) => (add (span,Option.map #2 (!slot));exp r)
+        | ERecMerge (a,b,slot,span, _) => (add (span,Option.map #3 (!slot));exp a;exp b)
+        | EOrdHash (slot,span, _) => add (span,!slot)
         | _ => ()
       and dec d =
         case d of

@@ -1,0 +1,326 @@
+{
+  "totalVariants": 9,
+  "workloads": [
+    "uc12b_pushdown",
+    "uc12b_hybrid"
+  ],
+  "entries": [
+    {
+      "variant": "V1",
+      "workload": "uc12b_pushdown",
+      "totalDbRows": 100500,
+      "fetchedRows": 100500,
+      "fetchPct": 100.0000,
+      "pushedDown": false,
+      "notes": "eager V1Rel.fromSqlite fetches all 100000 facts + 500 dims before SML select/equijoin/groupBy/orderBy/head"
+    },
+    {
+      "variant": "V1",
+      "workload": "uc12b_hybrid",
+      "totalDbRows": 100500,
+      "fetchedRows": 100500,
+      "fetchPct": 100.0000,
+      "pushedDown": false,
+      "notes": "eager V1Rel.fromSqlite fetches all 100000 facts + 500 dims before hybrid SML UDF filter"
+    },
+    {
+      "variant": "V2",
+      "workload": "uc12b_pushdown",
+      "totalDbRows": 100500,
+      "fetchedRows": 100500,
+      "fetchPct": 100.0000,
+      "pushedDown": false,
+      "notes": "V2 eager in-memory load via SqliteBridge.loadTableCounted (100000 facts + 500 dims)"
+    },
+    {
+      "variant": "V2",
+      "workload": "uc12b_hybrid",
+      "totalDbRows": 100500,
+      "fetchedRows": 100500,
+      "fetchPct": 100.0000,
+      "pushedDown": false,
+      "notes": "V2 eager in-memory load + local SML UDF predicate (tag=\"A\" orelse round(amount) mod 3 = 0)"
+    },
+    {
+      "variant": "V3",
+      "workload": "uc12b_pushdown",
+      "totalDbRows": 100000,
+      "fetchedRows": 10,
+      "fetchPct": 0.0100,
+      "pushedDown": true,
+      "notes": "SqliteScan full SQL pushdown (WHERE/JOIN/GROUP BY/ORDER BY/LIMIT): SqliteScan[facts] SQL=(SELECT \"t1\".\"region\" AS \"region\", COUNT(*) AS \"n_facts\", SUM((\"t0\".\"amount\" * \"t1\".\"weight\")) AS \"total_amt\" FROM \"facts\" AS \"t0\" INNER JOIN \"dims\" AS \"t1\" ON \"t0\".\"dim_id\" = \"t1\".\"dim_id\" WHERE (\"t0\".\"amount\" > 50.0) AND (\"t1\".\"dim_cat\" = 'Hardware') GROUP BY \"t1\".\"region\" ORDER BY \"total_amt\" DESC NULLS LAST LIMIT 10)"
+    },
+    {
+      "variant": "V3",
+      "workload": "uc12b_hybrid",
+      "totalDbRows": 100000,
+      "fetchedRows": 79107,
+      "fetchPct": 79.1070,
+      "pushedDown": true,
+      "notes": "SqliteScan partial SQL pushdown (WHERE pushed, local SML UDF residual): Limit(offset=0, len=10)\n  +- Sort([total_amt DESC])\n    +- GroupBy([region], [count(*) AS n_facts, sum((amount * weight)) AS total_amt])\n      +- Join[Inner, Hash[build=right]] on (dim_id) = (dim_id)\n        +- Filter(udf:tag_or_round_mod3(tag, amount))\n          +- SqliteScan[facts] SQL=(SELECT \"t0\".\"dim_id\" AS \"dim_id\", \"t0\".\"amount\" AS \"amount\", \"t0\".\"tag\" AS \"tag\" FROM \"facts\" AS \"t0\" WHERE (\"t0\".\"amount\" > 50.0))\n        +- SqliteScan[dims] SQL=(SELECT \"t0\".\"dim_id\" AS \"dim_id\", \"t0\".\"region\" AS \"region\", \"t0\".\"weight\" AS \"weight\" FROM \"dims\" AS \"t0\" WHERE (\"t0\".\"dim_cat\" = 'Hardware'))"
+    },
+    {
+      "variant": "V4",
+      "workload": "uc12b_pushdown",
+      "totalDbRows": 100500,
+      "fetchedRows": 100500,
+      "fetchPct": 100.0000,
+      "pushedDown": false,
+      "notes": "eager V4 SchemaTableFn.loadSqliteCounted materializes 100500 rows before SML execution"
+    },
+    {
+      "variant": "V4",
+      "workload": "uc12b_hybrid",
+      "totalDbRows": 100500,
+      "fetchedRows": 100500,
+      "fetchPct": 100.0000,
+      "pushedDown": false,
+      "notes": "eager V4 SchemaTableFn.loadSqliteCounted materializes 100500 rows before SML execution (with local SML UDF)"
+    },
+    {
+      "variant": "V5",
+      "workload": "uc12b_pushdown",
+      "totalDbRows": 100500,
+      "fetchedRows": 100500,
+      "fetchPct": 100.0000,
+      "pushedDown": false,
+      "notes": "Eager V5.fromSqliteQueryCounted materializes facts (100000) + dims (500) into TrieRel before SML select/equijoin/groupByAggs/head"
+    },
+    {
+      "variant": "V5",
+      "workload": "uc12b_hybrid",
+      "totalDbRows": 100500,
+      "fetchedRows": 100500,
+      "fetchPct": 100.0000,
+      "pushedDown": false,
+      "notes": "Eager V5.fromSqliteQueryCounted materializes facts (100000) + dims (500) before SML filter+UDF/equijoin/groupByAggs/head"
+    },
+    {
+      "variant": "V6",
+      "workload": "uc12b_pushdown",
+      "totalDbRows": 100500,
+      "fetchedRows": 100500,
+      "fetchPct": 100.0000,
+      "pushedDown": false,
+      "notes": "V6 RelRt has no SQL pushdown; eagerly loads full dims+facts via SqliteBridge"
+    },
+    {
+      "variant": "V6",
+      "workload": "uc12b_hybrid",
+      "totalDbRows": 100500,
+      "fetchedRows": 100500,
+      "fetchPct": 100.0000,
+      "pushedDown": false,
+      "notes": "V6 RelRt eagerly loads full dims+facts via SqliteBridge before SML UDF predicate"
+    },
+    {
+      "variant": "V7",
+      "workload": "uc12b_pushdown",
+      "totalDbRows": 100500,
+      "fetchedRows": 100500,
+      "fetchPct": 100.0000,
+      "pushedDown": false,
+      "notes": "Eager pure-library V7Rel materializes all 100k facts + 500 dims via V7Rel.fromSqlite before filtering/joining in SML"
+    },
+    {
+      "variant": "V7",
+      "workload": "uc12b_hybrid",
+      "totalDbRows": 100500,
+      "fetchedRows": 100500,
+      "fetchPct": 100.0000,
+      "pushedDown": false,
+      "notes": "Eager pure-library V7Rel materializes all 100k facts + 500 dims via V7Rel.fromSqlite and applies local SML UDF predicate"
+    },
+    {
+      "variant": "V8",
+      "workload": "uc12b_pushdown",
+      "totalDbRows": 100000,
+      "fetchedRows": 10,
+      "fetchPct": 0.0100,
+      "pushedDown": true,
+      "notes": "V8.fromSqlite + V8Plan full SQL pushdown (WHERE/JOIN/GROUP BY/ORDER BY/LIMIT): SqliteScan[facts] SQL=(SELECT \"t1\".\"region\" AS \"region\", COUNT(*) AS \"n_facts\", SUM((\"facts\".\"amount\" * \"t1\".\"weight\")) AS \"total_amt\" FROM \"facts\" AS \"facts\" INNER JOIN \"dims\" AS \"t1\" ON \"facts\".\"dim_id\" = \"t1\".\"dim_id\" WHERE (\"facts\".\"amount\" > 50.0) AND (\"t1\".\"dim_cat\" = 'Hardware') GROUP BY \"t1\".\"region\" ORDER BY \"total_amt\" DESC NULLS LAST LIMIT 10)"
+    },
+    {
+      "variant": "V8",
+      "workload": "uc12b_hybrid",
+      "totalDbRows": 100000,
+      "fetchedRows": 19874,
+      "fetchPct": 19.8740,
+      "pushedDown": true,
+      "notes": "V8.fromSqlite SQL JOIN + WHERE pushdown with local SML UDF residual: === Logical Plan ===\nGroupBy([region], [count(*) AS n_facts, sum((amount * weight)) AS total_amt])\n  +- Join[Inner, Auto] on (dim_id) = (dim_id)\n    +- Filter(((tag = 'A') OR udf:map(amount)))\n      +- Filter((amount > 50))\n        +- SqliteScan[facts] SQL=(SELECT \"facts\".\"fact_id\" AS \"fact_id\", \"facts\".\"dim_id\" AS \"dim_id\", \"facts\".\"amount\" AS \"amount\", \"facts\".\"qty\" AS \"qty\", \"facts\".\"tag\" AS \"tag\" FROM \"facts\" AS \"facts\")\n    +- Filter((dim_cat = 'Hardware'))\n      +- SqliteScan[dims] SQL=(SELECT \"dims\".\"dim_id\" AS \"dim_id\", \"dims\".\"region\" AS \"region\", \"dims\".\"dim_cat\" AS \"dim_cat\", \"dims\".\"weight\" AS \"weight\" FROM \"dims\" AS \"dims\")\n\n=== Optimized Physical Plan ===\nGroupBy([region], [count(*) AS n_facts, sum((amount * weight)) AS total_amt])\n  +- Filter(((tag = 'A') OR udf:map(amount)))\n    +- SqliteScan[facts] SQL=(SELECT \"facts\".\"amount\" AS \"amount\", \"facts\".\"tag\" AS \"tag\", \"t1\".\"region\" AS \"region\", \"t1\".\"weight\" AS \"weight\" FROM \"facts\" AS \"facts\" INNER JOIN \"dims\" AS \"t1\" ON \"facts\".\"dim_id\" = \"t1\".\"dim_id\" WHERE (\"facts\".\"amount\" > 50.0) AND (\"t1\".\"dim_cat\" = 'Hardware'))"
+    },
+    {
+      "variant": "V9",
+      "workload": "uc12b_pushdown",
+      "totalDbRows": 100500,
+      "fetchedRows": 10,
+      "fetchPct": 0.0100,
+      "pushedDown": true,
+      "notes": "V9Plan full SQL pushdown (WHERE/JOIN/GROUP BY/ORDER BY/LIMIT): SqliteScan[facts] SQL=(SELECT \"t1\".\"region\" AS \"region\", COUNT(*) AS \"n_facts\", SUM((\"t0\".\"amount\" * \"t1\".\"weight\")) AS \"total_amt\" FROM \"facts\" AS \"t0\" INNER JOIN \"dims\" AS \"t1\" ON \"t0\".\"dim_id\" = \"t1\".\"dim_id\" WHERE (\"t0\".\"amount\" > 50.0) AND (\"t1\".\"dim_cat\" = 'Hardware') GROUP BY \"t1\".\"region\" ORDER BY \"total_amt\" DESC NULLS LAST, \"region\" ASC NULLS LAST LIMIT 10)"
+    },
+    {
+      "variant": "V9",
+      "workload": "uc12b_hybrid",
+      "totalDbRows": 100500,
+      "fetchedRows": 19874,
+      "fetchPct": 19.7751,
+      "pushedDown": true,
+      "notes": "V9Plan partial SQL pushdown (JOIN + WHERE pushed to SQLite, local SML UDF residual): Limit(offset=0, len=10)\n  +- Sort([total_amt DESC, region ASC])\n    +- GroupBy([region], [count(*) AS n_facts, sum((amount * weight)) AS total_amt])\n      +- Filter(tag_or_round_mod3(tag, amount))\n        +- SqliteScan[facts] SQL=(SELECT \"t0\".\"amount\" AS \"amount\", \"t0\".\"tag\" AS \"tag\", \"t1\".\"region\" AS \"region\", \"t1\".\"weight\" AS \"weight\" FROM \"facts\" AS \"t0\" INNER JOIN \"dims\" AS \"t1\" ON \"t0\".\"dim_id\" = \"t1\".\"dim_id\" WHERE (\"t0\".\"amount\" > 50.0) AND (\"t1\".\"dim_cat\" = 'Hardware'))"
+    }
+  ],
+  "byVariant": [
+    {
+      "variant": "V1",
+      "uc12b_pushdown": {
+        "totalDbRows": 100500,
+        "fetchedRows": 100500,
+        "fetchPct": 100.0000,
+        "pushedDown": false,
+        "notes": "eager V1Rel.fromSqlite fetches all 100000 facts + 500 dims before SML select/equijoin/groupBy/orderBy/head"
+      },
+      "uc12b_hybrid": {
+        "totalDbRows": 100500,
+        "fetchedRows": 100500,
+        "fetchPct": 100.0000,
+        "pushedDown": false,
+        "notes": "eager V1Rel.fromSqlite fetches all 100000 facts + 500 dims before hybrid SML UDF filter"
+      }
+    },
+    {
+      "variant": "V2",
+      "uc12b_pushdown": {
+        "totalDbRows": 100500,
+        "fetchedRows": 100500,
+        "fetchPct": 100.0000,
+        "pushedDown": false,
+        "notes": "V2 eager in-memory load via SqliteBridge.loadTableCounted (100000 facts + 500 dims)"
+      },
+      "uc12b_hybrid": {
+        "totalDbRows": 100500,
+        "fetchedRows": 100500,
+        "fetchPct": 100.0000,
+        "pushedDown": false,
+        "notes": "V2 eager in-memory load + local SML UDF predicate (tag=\"A\" orelse round(amount) mod 3 = 0)"
+      }
+    },
+    {
+      "variant": "V3",
+      "uc12b_pushdown": {
+        "totalDbRows": 100000,
+        "fetchedRows": 10,
+        "fetchPct": 0.0100,
+        "pushedDown": true,
+        "notes": "SqliteScan full SQL pushdown (WHERE/JOIN/GROUP BY/ORDER BY/LIMIT): SqliteScan[facts] SQL=(SELECT \"t1\".\"region\" AS \"region\", COUNT(*) AS \"n_facts\", SUM((\"t0\".\"amount\" * \"t1\".\"weight\")) AS \"total_amt\" FROM \"facts\" AS \"t0\" INNER JOIN \"dims\" AS \"t1\" ON \"t0\".\"dim_id\" = \"t1\".\"dim_id\" WHERE (\"t0\".\"amount\" > 50.0) AND (\"t1\".\"dim_cat\" = 'Hardware') GROUP BY \"t1\".\"region\" ORDER BY \"total_amt\" DESC NULLS LAST LIMIT 10)"
+      },
+      "uc12b_hybrid": {
+        "totalDbRows": 100000,
+        "fetchedRows": 79107,
+        "fetchPct": 79.1070,
+        "pushedDown": true,
+        "notes": "SqliteScan partial SQL pushdown (WHERE pushed, local SML UDF residual): Limit(offset=0, len=10)\n  +- Sort([total_amt DESC])\n    +- GroupBy([region], [count(*) AS n_facts, sum((amount * weight)) AS total_amt])\n      +- Join[Inner, Hash[build=right]] on (dim_id) = (dim_id)\n        +- Filter(udf:tag_or_round_mod3(tag, amount))\n          +- SqliteScan[facts] SQL=(SELECT \"t0\".\"dim_id\" AS \"dim_id\", \"t0\".\"amount\" AS \"amount\", \"t0\".\"tag\" AS \"tag\" FROM \"facts\" AS \"t0\" WHERE (\"t0\".\"amount\" > 50.0))\n        +- SqliteScan[dims] SQL=(SELECT \"t0\".\"dim_id\" AS \"dim_id\", \"t0\".\"region\" AS \"region\", \"t0\".\"weight\" AS \"weight\" FROM \"dims\" AS \"t0\" WHERE (\"t0\".\"dim_cat\" = 'Hardware'))"
+      }
+    },
+    {
+      "variant": "V4",
+      "uc12b_pushdown": {
+        "totalDbRows": 100500,
+        "fetchedRows": 100500,
+        "fetchPct": 100.0000,
+        "pushedDown": false,
+        "notes": "eager V4 SchemaTableFn.loadSqliteCounted materializes 100500 rows before SML execution"
+      },
+      "uc12b_hybrid": {
+        "totalDbRows": 100500,
+        "fetchedRows": 100500,
+        "fetchPct": 100.0000,
+        "pushedDown": false,
+        "notes": "eager V4 SchemaTableFn.loadSqliteCounted materializes 100500 rows before SML execution (with local SML UDF)"
+      }
+    },
+    {
+      "variant": "V5",
+      "uc12b_pushdown": {
+        "totalDbRows": 100500,
+        "fetchedRows": 100500,
+        "fetchPct": 100.0000,
+        "pushedDown": false,
+        "notes": "Eager V5.fromSqliteQueryCounted materializes facts (100000) + dims (500) into TrieRel before SML select/equijoin/groupByAggs/head"
+      },
+      "uc12b_hybrid": {
+        "totalDbRows": 100500,
+        "fetchedRows": 100500,
+        "fetchPct": 100.0000,
+        "pushedDown": false,
+        "notes": "Eager V5.fromSqliteQueryCounted materializes facts (100000) + dims (500) before SML filter+UDF/equijoin/groupByAggs/head"
+      }
+    },
+    {
+      "variant": "V6",
+      "uc12b_pushdown": {
+        "totalDbRows": 100500,
+        "fetchedRows": 100500,
+        "fetchPct": 100.0000,
+        "pushedDown": false,
+        "notes": "V6 RelRt has no SQL pushdown; eagerly loads full dims+facts via SqliteBridge"
+      },
+      "uc12b_hybrid": {
+        "totalDbRows": 100500,
+        "fetchedRows": 100500,
+        "fetchPct": 100.0000,
+        "pushedDown": false,
+        "notes": "V6 RelRt eagerly loads full dims+facts via SqliteBridge before SML UDF predicate"
+      }
+    },
+    {
+      "variant": "V7",
+      "uc12b_pushdown": {
+        "totalDbRows": 100500,
+        "fetchedRows": 100500,
+        "fetchPct": 100.0000,
+        "pushedDown": false,
+        "notes": "Eager pure-library V7Rel materializes all 100k facts + 500 dims via V7Rel.fromSqlite before filtering/joining in SML"
+      },
+      "uc12b_hybrid": {
+        "totalDbRows": 100500,
+        "fetchedRows": 100500,
+        "fetchPct": 100.0000,
+        "pushedDown": false,
+        "notes": "Eager pure-library V7Rel materializes all 100k facts + 500 dims via V7Rel.fromSqlite and applies local SML UDF predicate"
+      }
+    },
+    {
+      "variant": "V8",
+      "uc12b_pushdown": {
+        "totalDbRows": 100000,
+        "fetchedRows": 10,
+        "fetchPct": 0.0100,
+        "pushedDown": true,
+        "notes": "V8.fromSqlite + V8Plan full SQL pushdown (WHERE/JOIN/GROUP BY/ORDER BY/LIMIT): SqliteScan[facts] SQL=(SELECT \"t1\".\"region\" AS \"region\", COUNT(*) AS \"n_facts\", SUM((\"facts\".\"amount\" * \"t1\".\"weight\")) AS \"total_amt\" FROM \"facts\" AS \"facts\" INNER JOIN \"dims\" AS \"t1\" ON \"facts\".\"dim_id\" = \"t1\".\"dim_id\" WHERE (\"facts\".\"amount\" > 50.0) AND (\"t1\".\"dim_cat\" = 'Hardware') GROUP BY \"t1\".\"region\" ORDER BY \"total_amt\" DESC NULLS LAST LIMIT 10)"
+      },
+      "uc12b_hybrid": {
+        "totalDbRows": 100000,
+        "fetchedRows": 19874,
+        "fetchPct": 19.8740,
+        "pushedDown": true,
+        "notes": "V8.fromSqlite SQL JOIN + WHERE pushdown with local SML UDF residual: === Logical Plan ===\nGroupBy([region], [count(*) AS n_facts, sum((amount * weight)) AS total_amt])\n  +- Join[Inner, Auto] on (dim_id) = (dim_id)\n    +- Filter(((tag = 'A') OR udf:map(amount)))\n      +- Filter((amount > 50))\n        +- SqliteScan[facts] SQL=(SELECT \"facts\".\"fact_id\" AS \"fact_id\", \"facts\".\"dim_id\" AS \"dim_id\", \"facts\".\"amount\" AS \"amount\", \"facts\".\"qty\" AS \"qty\", \"facts\".\"tag\" AS \"tag\" FROM \"facts\" AS \"facts\")\n    +- Filter((dim_cat = 'Hardware'))\n      +- SqliteScan[dims] SQL=(SELECT \"dims\".\"dim_id\" AS \"dim_id\", \"dims\".\"region\" AS \"region\", \"dims\".\"dim_cat\" AS \"dim_cat\", \"dims\".\"weight\" AS \"weight\" FROM \"dims\" AS \"dims\")\n\n=== Optimized Physical Plan ===\nGroupBy([region], [count(*) AS n_facts, sum((amount * weight)) AS total_amt])\n  +- Filter(((tag = 'A') OR udf:map(amount)))\n    +- SqliteScan[facts] SQL=(SELECT \"facts\".\"amount\" AS \"amount\", \"facts\".\"tag\" AS \"tag\", \"t1\".\"region\" AS \"region\", \"t1\".\"weight\" AS \"weight\" FROM \"facts\" AS \"facts\" INNER JOIN \"dims\" AS \"t1\" ON \"facts\".\"dim_id\" = \"t1\".\"dim_id\" WHERE (\"facts\".\"amount\" > 50.0) AND (\"t1\".\"dim_cat\" = 'Hardware'))"
+      }
+    },
+    {
+      "variant": "V9",
+      "uc12b_pushdown": {
+        "totalDbRows": 100500,
+        "fetchedRows": 10,
+        "fetchPct": 0.0100,
+        "pushedDown": true,
+        "notes": "V9Plan full SQL pushdown (WHERE/JOIN/GROUP BY/ORDER BY/LIMIT): SqliteScan[facts] SQL=(SELECT \"t1\".\"region\" AS \"region\", COUNT(*) AS \"n_facts\", SUM((\"t0\".\"amount\" * \"t1\".\"weight\")) AS \"total_amt\" FROM \"facts\" AS \"t0\" INNER JOIN \"dims\" AS \"t1\" ON \"t0\".\"dim_id\" = \"t1\".\"dim_id\" WHERE (\"t0\".\"amount\" > 50.0) AND (\"t1\".\"dim_cat\" = 'Hardware') GROUP BY \"t1\".\"region\" ORDER BY \"total_amt\" DESC NULLS LAST, \"region\" ASC NULLS LAST LIMIT 10)"
+      },
+      "uc12b_hybrid": {
+        "totalDbRows": 100500,
+        "fetchedRows": 19874,
+        "fetchPct": 19.7751,
+        "pushedDown": true,
+        "notes": "V9Plan partial SQL pushdown (JOIN + WHERE pushed to SQLite, local SML UDF residual): Limit(offset=0, len=10)\n  +- Sort([total_amt DESC, region ASC])\n    +- GroupBy([region], [count(*) AS n_facts, sum((amount * weight)) AS total_amt])\n      +- Filter(tag_or_round_mod3(tag, amount))\n        +- SqliteScan[facts] SQL=(SELECT \"t0\".\"amount\" AS \"amount\", \"t0\".\"tag\" AS \"tag\", \"t1\".\"region\" AS \"region\", \"t1\".\"weight\" AS \"weight\" FROM \"facts\" AS \"t0\" INNER JOIN \"dims\" AS \"t1\" ON \"t0\".\"dim_id\" = \"t1\".\"dim_id\" WHERE (\"t0\".\"amount\" > 50.0) AND (\"t1\".\"dim_cat\" = 'Hardware'))"
+      }
+    }
+  ]
+}

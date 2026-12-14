@@ -408,6 +408,23 @@ struct
           List.foldl (fn ((_, body), a) => exp opens body a) (exp opens e' acc) mrules
       | Ast.EFn (mrules, _, _, _) =>
           List.foldl (fn ((_, body), a) => exp opens body a) acc mrules
+      | Ast.ERelation (es, _, _, _, _) => List.foldl (fn (e', a) => exp opens e' a) acc es
+      | Ast.ERelSelect (e', p, _, _, _, _) => exp opens p (exp opens e' acc)
+      | Ast.ERelProject (e', _, _, _, _, _) => exp opens e' acc
+      | Ast.ERelExtend (e', fs, _, _, _, _) => List.foldl (fn ((_, x, _), a) => exp opens x a) (exp opens e' acc) fs
+      | Ast.ERelRename (e', _, _, _, _) => exp opens e' acc
+      | Ast.ERelJoin (k, a, b, _, _, _, _) =>
+          let val acc' = exp opens b (exp opens a acc)
+          in case k of Ast.JoinTheta p => exp opens p acc' | _ => acc' end
+      | Ast.ERelSetOp (_, a, b, _, _, _) => exp opens b (exp opens a acc)
+      | Ast.ERelDivide (a, b, _, _, _) => exp opens b (exp opens a acc)
+      | Ast.ERelGroupBy (e', _, aggs, _, _, _, _) =>
+          List.foldl (fn ((_, Ast.AggExpr x, _), a) => exp opens x a | ((_, _, _), a) => a) (exp opens e' acc) aggs
+      | Ast.ERecUpdate (r, _, e', _, _, _) => exp opens e' (exp opens r acc)
+      | Ast.ERecExtend (r, _, e', _, _, _) => exp opens e' (exp opens r acc)
+      | Ast.ERecRestrict (r, _, _, _, _) => exp opens r acc
+      | Ast.ERecMerge (a, b, _, _, _) => exp opens b (exp opens a acc)
+      | Ast.EOrdHash _ => acc
     end
 
   and walkDec (envOpt : Env.env option, stamps : string IntMap.map) (opens : string list list) (d : Ast.dec) (acc : string list)

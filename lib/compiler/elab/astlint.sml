@@ -106,6 +106,11 @@ struct
     | EList _ => "EList" | ESeq _ => "ESeq" | ELet _ => "ELet" | EApp _ => "EApp" | ETyped _ => "ETyped"
     | EAndalso _ => "EAndalso" | EOrelse _ => "EOrelse" | EHandle _ => "EHandle" | ERaise _ => "ERaise" | EIf _ => "EIf"
     | EWhile _ => "EWhile" | ECase _ => "ECase" | EFn _ => "EFn" | EPrim _ => "EPrim"
+    | ERelation _ => "ERelation" | ERelSelect _ => "ERelSelect" | ERelProject _ => "ERelProject"
+    | ERelExtend _ => "ERelExtend" | ERelRename _ => "ERelRename" | ERelJoin _ => "ERelJoin"
+    | ERelSetOp _ => "ERelSetOp" | ERelDivide _ => "ERelDivide" | ERelGroupBy _ => "ERelGroupBy"
+    | ERecUpdate _ => "ERecUpdate" | ERecExtend _ => "ERecExtend" | ERecRestrict _ => "ERecRestrict"
+    | ERecMerge _ => "ERecMerge" | EOrdHash _ => "EOrdHash"
   fun kindOfPat p =
     case p of
       PWild _ => "PWild" | PScon _ => "PScon" | PVar _ => "PVar" | PRecord _ => "PRecord" | PTuple _ => "PTuple"
@@ -149,6 +154,7 @@ struct
     | TyTuple (ts, _, _) => List.foldl tyvarsOfTy acc ts
     | TyCon (ts, _, _, _) => List.foldl tyvarsOfTy acc ts
     | TyArrow (a, b, _, _) => tyvarsOfTy (b, tyvarsOfTy (a, acc))
+    | TyRelation (t, _, _, _) => tyvarsOfTy (t, acc)
 
   (* 4.6: the explicit type variables a value declaration scopes are those
      occurring in it unguarded, in no smaller value declaration (and not
@@ -172,6 +178,23 @@ struct
     | ECase (e, rs, _, _) => ungRules (rs, ungExp (e, acc))
     | EFn (rs, _, _, _) => ungRules (rs, acc)
     | EPrim (_, t, _, _, _) => tyvarsOfTy (t, acc)
+    | ERelation (es, _, _, _, _) => List.foldl ungExp acc es
+    | ERelSelect (e, p, _, _, _, _) => ungExp (p, ungExp (e, acc))
+    | ERelProject (e, _, _, _, _, _) => ungExp (e, acc)
+    | ERelExtend (e, fs, _, _, _, _) => List.foldl (fn ((_, x, _), a) => ungExp (x, a)) (ungExp (e, acc)) fs
+    | ERelRename (e, _, _, _, _) => ungExp (e, acc)
+    | ERelJoin (k, a, b, _, _, _, _) =>
+        let val acc' = ungExp (b, ungExp (a, acc))
+        in case k of JoinTheta p => ungExp (p, acc') | _ => acc' end
+    | ERelSetOp (_, a, b, _, _, _) => ungExp (b, ungExp (a, acc))
+    | ERelDivide (a, b, _, _, _) => ungExp (b, ungExp (a, acc))
+    | ERelGroupBy (e, _, aggs, _, _, _, _) =>
+        List.foldl (fn ((_, AggExpr x, _), a) => ungExp (x, a) | ((_, _, _), a) => a) (ungExp (e, acc)) aggs
+    | ERecUpdate (r, _, e, _, _, _) => ungExp (e, ungExp (r, acc))
+    | ERecExtend (r, _, e, _, _, _) => ungExp (e, ungExp (r, acc))
+    | ERecRestrict (r, _, _, _, _) => ungExp (r, acc)
+    | ERecMerge (a, b, _, _, _) => ungExp (b, ungExp (a, acc))
+    | EOrdHash _ => acc
     | _ => acc
   and ungRules (rs, acc) = List.foldl (fn ((p, e), a) => ungExp (e, ungPat (p, a))) acc rs
   and ungPat (p, acc) =
@@ -281,6 +304,8 @@ struct
       fun faulty (kind : string) : bool = if !fault = kind then (fault := ""; true) else false
 
       val exnTy = S.con (exnStamp, "exn", [])
+      val wordTy = S.con (#stamp Types.wordTycon, "word", [])
+      val stringTy = S.con (#stamp Types.stringTycon, "string", [])
       val boolTy = S.con (boolStamp, "bool", [])
       val unitTy = S.record []
       fun listTy t = S.con (listStamp, "list", [t])
@@ -299,6 +324,7 @@ struct
                         S.Var {tv, ...} => [tv]
                       | S.Con {args, ...} => List.foldl (fn (a, acc) => union (tyvars a, acc)) [] args
                       | S.Record fs => List.foldl (fn ((_, a), acc) => union (tyvars a, acc)) [] fs
+                      | S.Relation {fields, ...} => List.foldl (fn ((_, a), acc) => union (tyvars a, acc)) [] fields
                       | S.Arrow (a, b) => union (tyvars a, tyvars b)
                       | S.Flex {tv, fields, ...} => List.foldl (fn ((_, a), acc) => union (tyvars a, acc)) [tv] fields
             in IntTable.insert (tvMemo, S.id t, l); l end
@@ -315,6 +341,7 @@ struct
                  S.Var {tv, generic, ...} => if generic andalso not (member (tv, !acc)) then acc := tv :: !acc else ()
                | S.Con {args, ...} => List.app go args
                | S.Record fs => List.app (go o #2) fs
+               | S.Relation {fields, ...} => List.app (go o #2) fields
                | S.Arrow (a, b) => (go a; go b)
                | S.Flex {tv, generic, fields, ...} =>
                    ((if generic andalso not (member (tv, !acc)) then acc := tv :: !acc else ()); List.app (go o #2) fields))
@@ -330,6 +357,7 @@ struct
                         S.Var _ => []
                       | S.Con {stamp, args, ...} => stamp :: List.concat (List.map names args)
                       | S.Record fs => List.concat (List.map (names o #2) fs)
+                      | S.Relation {fields, ...} => List.concat (List.map (names o #2) fields)
                       | S.Arrow (a, b) => names a @ names b
                       | S.Flex {fields, ...} => List.concat (List.map (names o #2) fields)
             in IntTable.insert (namesMemo, S.id t, l); l end
@@ -354,6 +382,7 @@ struct
           S.Var {eq, ...} => eq
         | S.Con {stamp, args, ...} => stamp = refStamp orelse stamp = arrayStamp orelse (nameEq stamp andalso List.all admitsEq args)
         | S.Record fs => List.all (admitsEq o #2) fs
+        | S.Relation {fields, ...} => List.all (admitsEq o #2) fields
         | S.Arrow _ => false
         | S.Flex {eq, ...} => eq
 
@@ -371,6 +400,7 @@ struct
                                 S.Var {tv, ...} => getOpt (IntMap.find (m, tv), t)
                               | S.Con {stamp, name, args} => S.con (stamp, name, List.map go args)
                               | S.Record fs => S.record (List.map (fn (l, a) => (l, go a)) fs)
+                              | S.Relation {fields, fds} => S.relation (List.map (fn (l, a) => (l, go a)) fields, fds)
                               | S.Arrow (a, b) => S.arrow (go a, go b)
                               | S.Flex {tv, eq, generic, fields} =>
                                   S.mk (S.Flex {tv = tv, eq = eq, generic = generic, fields = List.map (fn (l, a) => (l, go a)) fields})
@@ -388,8 +418,41 @@ struct
          the other modes of --flex-records, by the record the row became).
          The scheme's free variables stand for themselves. NONE where the
          instance is none. *)
-      fun matchScheme (sp, what, {bound, ty} : scheme, inst : S.ty) : bool =
-        if List.null bound then S.same (ty, inst)
+      fun fdsCompat (dir : int) (fd1, fd2) : bool =
+        case (fd1, fd2) of
+          (SOME x, SOME y) =>
+            if dir > 0 then FdSet.impliesAll (x, y)
+            else if dir < 0 then FdSet.impliesAll (y, x)
+            else FdSet.equivalent (x, y)
+        | (SOME _, NONE) => true
+        | (NONE, NONE) => true
+        | (NONE, SOME _) => dir = 0
+
+      fun subsumesCompat (dir : int) (a : S.ty, b : S.ty) : bool =
+        if S.same (a, b) then true
+        else
+          case (S.node a, S.node b) of
+            (S.Relation {fields = f1, fds = fd1}, S.Relation {fields = f2, fds = fd2}) =>
+              List.length f1 = List.length f2
+              andalso ListPair.all (fn ((l1, x), (l2, y)) => l1 = l2 andalso subsumesCompat dir (x, y)) (f1, f2)
+              andalso fdsCompat dir (fd1, fd2)
+          | (S.Relation {fields, ...}, S.Con {stamp, args = [r], ...}) =>
+              (case !Types.relRtStamp of SOME s => stamp = s andalso subsumesCompat dir (S.record fields, r) | NONE => false)
+          | (S.Con {stamp, args = [r], ...}, S.Relation {fields, ...}) =>
+              (case !Types.relRtStamp of SOME s => stamp = s andalso subsumesCompat dir (r, S.record fields) | NONE => false)
+          | (S.Record f1, S.Record f2) =>
+              List.length f1 = List.length f2
+              andalso ListPair.all (fn ((l1, x), (l2, y)) => l1 = l2 andalso subsumesCompat dir (x, y)) (f1, f2)
+          | (S.Arrow (x1, y1), S.Arrow (x2, y2)) =>
+              subsumesCompat (~dir) (x1, x2) andalso subsumesCompat dir (y1, y2)
+          | (S.Con {stamp = s1, args = a1, ...}, S.Con {stamp = s2, args = a2, ...}) =>
+              s1 = s2 andalso List.length a1 = List.length a2 andalso ListPair.all (subsumesCompat dir) (a1, a2)
+          | _ => false
+
+      fun matchScheme0 (subsumes : bool) (sp, what, {bound, ty} : scheme, inst : S.ty) : bool =
+        let val initDir = if subsumes then 1 else 0
+        in
+        if List.null bound then subsumesCompat initDir (ty, inst)
         else
           let
             val m = ref IntMap.empty
@@ -398,19 +461,19 @@ struct
             fun isBound tv = member (tv, bound)
             fun bind (tv, b) =
               case IntMap.find (!m, tv) of
-                SOME img => if S.same (img, b) then () else raise No
+                SOME img => if subsumesCompat 0 (img, b) then () else raise No
               | NONE => m := IntMap.insert (!m, tv, b)
-            fun go (a, b) =
+            fun go (dir : int) (a, b) =
               let val k = ((S.id a mod 1048573) * 31 + S.id b mod 1048573) mod 1048573   (* within 31 bits *)
               in
                 if List.exists (fn (x, y) => x = S.id a andalso y = S.id b) (getOpt (IntTable.find (seen, k), [])) then ()
                 else
                   (IntTable.insert (seen, k, (S.id a, S.id b) :: getOpt (IntTable.find (seen, k), []));
-                   if not (List.exists isBound (tyvars a)) then (if S.same (a, b) then () else raise No)
+                   if not (List.exists isBound (tyvars a)) then (if subsumesCompat dir (a, b) then () else raise No)
                    else
                      case (S.node a, S.node b) of
                        (S.Var {tv, eq, classes, ...}, _) =>
-                         if not (isBound tv) then (if S.same (a, b) then () else raise No)
+                         if not (isBound tv) then (if subsumesCompat dir (a, b) then () else raise No)
                          else
                            (if isSome (IntMap.find (!m, tv)) then ()
                             else
@@ -433,20 +496,39 @@ struct
                                     | _ => alarm ("E overloading", sp, what ^ ": " ^ show b ^ " is no type of an overloading class")));
                             bind (tv, b))
                      | (S.Con {stamp = s1, args = a1, ...}, S.Con {stamp = s2, args = a2, ...}) =>
-                         if s1 = s2 andalso List.length a1 = List.length a2 then ListPair.app go (a1, a2) else raise No
+                         if s1 = s2 andalso List.length a1 = List.length a2 then ListPair.app (go dir) (a1, a2) else raise No
                      | (S.Record f1, S.Record f2) =>
                          if List.length f1 = List.length f2 andalso ListPair.all (fn ((l1, _), (l2, _)) => l1 = l2) (f1, f2)
-                         then ListPair.app (fn ((_, x), (_, y)) => go (x, y)) (f1, f2) else raise No
-                     | (S.Arrow (x1, y1), S.Arrow (x2, y2)) => (go (x1, x2); go (y1, y2))
+                         then ListPair.app (fn ((_, x), (_, y)) => go dir (x, y)) (f1, f2) else raise No
+                     | (S.Relation {fields = f1, fds = fd1}, S.Relation {fields = f2, fds = fd2}) =>
+                         if List.length f1 = List.length f2 andalso ListPair.all (fn ((l1, _), (l2, _)) => l1 = l2) (f1, f2)
+                            andalso fdsCompat dir (fd1, fd2)
+                         then ListPair.app (fn ((_, x), (_, y)) => go dir (x, y)) (f1, f2) else raise No
+                     | (S.Con {stamp, args = [r], ...}, S.Relation {fields, ...}) =>
+                         (case !Types.relRtStamp of
+                            SOME s => if stamp = s then go dir (r, S.record fields) else raise No
+                          | NONE => raise No)
+                     | (S.Relation {fields, ...}, S.Con {stamp, args = [r], ...}) =>
+                         (case !Types.relRtStamp of
+                            SOME s => if stamp = s then go dir (S.record fields, r) else raise No
+                          | NONE => raise No)
+                     | (S.Arrow (x1, y1), S.Arrow (x2, y2)) => (go (~dir) (x1, x2); go dir (y1, y2))
                      | (S.Flex {tv, fields, ...}, S.Record f2) =>
                          (List.app (fn (l, x) => case List.find (fn (l', _) => l' = l) f2 of
-                                                   SOME (_, y) => go (x, y)
+                                                   SOME (_, y) => go dir (x, y)
                                                  | NONE => raise No) fields;
                           if isBound tv then bind (tv, b) else ())
                      | (S.Flex {tv = t1, ...}, S.Flex {tv = t2, ...}) => if isBound t1 then bind (t1, b) else if t1 = t2 then () else raise No
                      | _ => raise No)
               end
-          in (go (ty, inst); true) handle No => false end
+          in (go initDir (ty, inst); true) handle No => false end
+        end
+
+      fun matchScheme (sp, what, sc : scheme, inst : S.ty) : bool =
+        matchScheme0 false (sp, what, sc, inst)
+
+      fun matchSchemeEnrich (sp, what, sc : scheme, inst : S.ty) : bool =
+        matchScheme0 true (sp, what, sc, inst)
 
       (* ---- the environment ---- *)
       fun zonk (t : Types.ty) : S.ty = S.zonk t
@@ -552,8 +634,11 @@ struct
         case #binder reader stamp of
           SOME t => let val z = zonk t in if faulty "binder" then other z else z end
         | NONE => stop ("witness", sp, "no type of the variable's binder")
+      fun sameTyCompat (a : S.ty, b : S.ty) : bool =
+        subsumesCompat 0 (a, b)
+
       fun expect (rule, sp, what, want : S.ty, got : S.ty) =
-        if S.same (want, got) then () else alarm (rule, sp, what ^ ": " ^ show want ^ " expected, " ^ show got ^ " found")
+        if sameTyCompat (want, got) then () else alarm (rule, sp, what ^ ": " ^ show want ^ " expected, " ^ show got ^ " found")
 
       (* ---- type expressions (rules 44-49) ---- *)
       fun applyFcn (sp, fcn, args : S.ty list) : S.ty =
@@ -577,6 +662,16 @@ struct
             (case findTy (#env c, longid) of
                SOME (TS {fcn, ...}) => applyFcn (sp, fcn, List.map (fn a => elabTy (c, a)) args)
              | NONE => stop ("49 type", sp, "unbound type constructor " ^ longidToString longid))
+        | TyRelation (rowAst, spec, sp, _) =>
+            (case S.node (elabTy (c, rowAst)) of
+               S.Record fs =>
+                 let
+                   val universe = List.map #1 fs
+                   val fds =
+                     if List.null (#keys spec) andalso List.null (#fds spec) then NONE
+                     else SOME (FdSet.normalize (List.concat (List.map (FdSet.fdFromKey universe) (#keys spec)) @ #fds spec))
+                 in S.relation (fs, fds) end
+             | _ => stop ("rel", sp, "relation row must be record"))
 
       (* ---- the module language (5.5, 5.6): enrichment, one way ---- *)
       (* a type function's arity, and two equal as functions: applied to
@@ -605,6 +700,7 @@ struct
                                      SOME fcn => applyFcn (Source.noSpan, fcn, List.map go args)
                                    | NONE => S.con (stamp, name, List.map go args))
                               | S.Record fs => S.record (List.map (fn (l, a) => (l, go a)) fs)
+                              | S.Relation {fields, fds} => S.relation (List.map (fn (l, a) => (l, go a)) fields, fds)
                               | S.Arrow (a, b) => S.arrow (go a, go b)
                               | S.Flex {tv, eq, generic, fields} =>
                                   S.mk (S.Flex {tv = tv, eq = eq, generic = generic, fields = List.map (fn (l, a) => (l, go a)) fields})
@@ -618,7 +714,7 @@ struct
          as general as the specification's, whose bound variables stand for
          themselves *)
       fun asGeneral (sp, what, actual : scheme, spec : scheme) =
-        if S.same (#ty actual, #ty spec) orelse matchScheme (sp, what, actual, #ty spec) then ()
+        if S.same (#ty actual, #ty spec) orelse matchSchemeEnrich (sp, what, actual, #ty spec) then ()
         else alarm ("5.5 enrichment", sp, what ^ ": " ^ show (#ty actual) ^ " in the structure is not as general as "
                                          ^ show (#ty spec))
       fun bothWays (sp, what, a : scheme, b : scheme) =
@@ -724,7 +820,8 @@ struct
             (fn (n, rv) =>
                 case (rv, findValIn (actual, n)) of
                   (_, NONE) => ()
-                | (Env.Val {stamp, ...}, SOME (LVal {stamp = s, ...})) => if s = stamp andalso not (faulty "identity") then () else another n
+                | (Env.Val {stamp, ...}, SOME (LVal {stamp = s, ...})) =>
+                    if (s = stamp orelse Elaborate.coercedFrom stamp = SOME s) andalso not (faulty "identity") then () else another n
                 | (Env.Con {info, ...}, SOME (LCon {info = i, ...})) => con (n, info, i)
                 | (Env.ConAsVal {info, ...}, SOME (LCon {info = i, ...})) => con (n, info, i)
                 | (Env.ConAsVal {info, ...}, SOME (LConAsVal {info = i, ...})) => con (n, info, i)
@@ -846,7 +943,9 @@ struct
       fun nonexpansive (c : ctx, e) =
         case e of
           EScon _ => true | EVar _ => true | EFn _ => true | ESelect _ => true | EPrim _ => true
+        | EOrdHash _ => true
         | ERecord (fs, _, _) => List.all (fn (_, e, _) => nonexpansive (c, e)) fs
+        | ERelation _ => true
         | ETuple (es, _, _) => List.all (fn e => nonexpansive (c, e)) es
         | EList (es, _, _, _) => List.all (fn e => nonexpansive (c, e)) es
         | ETyped (e, _, _, _) => nonexpansive (c, e)
@@ -1080,6 +1179,12 @@ struct
                   (case List.find (fn (l, _) => l = lab) fs of
                      SOME (_, t) => S.arrow (r, t)
                    | NONE => stop ("38 record", sp, "#" ^ lab ^ " of " ^ show r))
+              | S.Flex {fields = fs, ...} =>
+                  if !Types.experimentalRecords then
+                    (case List.find (fn (l, _) => l = lab) fs of
+                       SOME (_, t) => S.arrow (r, t)
+                     | NONE => stop ("38 record", sp, "#" ^ lab ^ " of " ^ show r))
+                  else stop ("38 record", sp, "#" ^ lab ^ " of a record left open, " ^ show r)
               | _ => stop ("38 record", sp, "#" ^ lab ^ " of a record left open, " ^ show r)
             end
         | EList ([], slot, sp, _) =>
@@ -1165,6 +1270,81 @@ struct
         | EPrim (_, ty, slot, sp, _) =>
             (* an extension (_prim, the Basis's), its annotation trusted *)
             let val t = elabTy (c, ty) in slotAgrees (sp, "_prim", !slot, t); t end
+        | ERelation (rows, _, slot, sp, _) =>
+            let val () = List.app (fn r => ignore (synthExp (c, r))) rows
+            in slotTy (sp, "relation", !slot, "relation") end
+        | ERelSelect (e, pred, colsSlot, tySlot, sp, _) =>
+            let
+              val _ = synthExp (c, e)
+              val bs = List.map (fn (l, s, t) =>
+                let val bt = binderTy (sp, s)
+                in expect ("rel", sp, "select col " ^ l, zonk t, bt); (l, s, bt, false, sp) end) (!colsSlot)
+              val () = expect ("rel", sp, "select predicate", boolTy, synthExp (bindingsCtx (c, bs), pred))
+            in slotTy (sp, "select", !tySlot, "select") end
+        | ERelProject (e, _, _, tySlot, sp, _) =>
+            (ignore (synthExp (c, e)); slotTy (sp, "project", !tySlot, "project"))
+        | ERelExtend (e, extFields, colsSlot, tySlot, sp, _) =>
+            let
+              val _ = synthExp (c, e)
+              val nBase = List.length (!colsSlot) - List.length extFields
+              val baseCols = List.take (!colsSlot, Int.max (0, nBase))
+              val baseBs = List.map (fn (l, s, t) =>
+                let val bt = binderTy (sp, s)
+                in expect ("rel", sp, "extend col " ^ l, zonk t, bt); (l, s, bt, false, sp) end) baseCols
+              val newCols = List.drop (!colsSlot, Int.max (0, nBase))
+              val _ = ListPair.foldl (fn ((_, ex, fsp), (l, s, _), bsAcc) =>
+                let
+                  val et = synthExp (bindingsCtx (c, bsAcc), ex)
+                  val bt = binderTy (sp, s)
+                  val () = expect ("rel", sp, "extend field " ^ l, bt, et)
+                in bsAcc @ [(l, s, bt, false, fsp)] end) baseBs (extFields, newCols)
+            in slotTy (sp, "extend", !tySlot, "extend") end
+        | ERelRename (e, _, tySlot, sp, _) =>
+            (ignore (synthExp (c, e)); slotTy (sp, "rename", !tySlot, "rename"))
+        | ERelJoin (kind, e1, e2, colsSlot, tySlot, sp, _) =>
+            let
+              val _ = synthExp (c, e1)
+              val _ = synthExp (c, e2)
+              val () =
+                case kind of
+                  JoinTheta pred =>
+                    let
+                      val bs = List.map (fn (l, s, _) =>
+                        let val bt = binderTy (sp, s)
+                        in (l, s, bt, false, sp) end) (!colsSlot)
+                    in expect ("rel", sp, "thetaJoin predicate", boolTy, synthExp (bindingsCtx (c, bs), pred)) end
+                | _ => ()
+            in slotTy (sp, "join", !tySlot, "join") end
+        | ERelSetOp (_, e1, e2, tySlot, sp, _) =>
+            (ignore (synthExp (c, e1)); ignore (synthExp (c, e2)); slotTy (sp, "setop", !tySlot, "setop"))
+        | ERelDivide (e1, e2, tySlot, sp, _) =>
+            (ignore (synthExp (c, e1)); ignore (synthExp (c, e2)); slotTy (sp, "divide", !tySlot, "divide"))
+        | ERelGroupBy (e, _, aggs, colsSlot, tySlot, sp, _) =>
+            let
+              val _ = synthExp (c, e)
+              val bs = List.map (fn (l, s, _) =>
+                let val bt = binderTy (sp, s)
+                in (l, s, bt, false, sp) end) (!colsSlot)
+              val () = List.app (fn (_, AggExpr ex, _) => ignore (synthExp (bindingsCtx (c, bs), ex)) | _ => ()) aggs
+            in slotTy (sp, "groupby", !tySlot, "groupby") end
+        | ERecUpdate (r, _, e, slot, sp, _) =>
+            (ignore (synthExp (c, r)); ignore (synthExp (c, e)); slotTy (sp, "record update", !slot, "record update"))
+        | ERecExtend (r, _, e, slot, sp, _) =>
+            (ignore (synthExp (c, r)); ignore (synthExp (c, e));
+             slotTy (sp, "record extension", Option.map #2 (!slot), "record extension"))
+        | ERecRestrict (r, _, slot, sp, _) =>
+            (ignore (synthExp (c, r)); slotTy (sp, "record restriction", Option.map #2 (!slot), "record restriction"))
+        | ERecMerge (a, b, slot, sp, _) =>
+            (ignore (synthExp (c, a)); ignore (synthExp (c, b));
+             slotTy (sp, "record merge", Option.map #3 (!slot), "record merge"))
+        | EOrdHash (slot, sp, _) =>
+            let
+              val a = slotTy (sp, "_ordHash", !slot, "_ordHash")
+              val ordT = case !Types.orderTy of SOME ot => zonk ot | NONE => wordTy
+              val cmpT = S.arrow (S.tuple [a, a], ordT)
+              val hashT = S.arrow (a, wordTy)
+              val showT = S.arrow (a, stringTy)
+            in S.record (Types.sortFields [("compare", cmpT), ("hash", hashT), ("show", showT)]) end
 
       (* rules 13, 14 *)
       and synthMatch (c : ctx, rules : mrule list, sp) : S.ty * S.ty =
@@ -1189,14 +1369,72 @@ struct
       and closure (c : ctx, us : int list, sp, t : S.ty, nonexp : bool, node : int, what) : int list =
         let
           val mine = if nonexp then List.filter (fn v => not (IntMap.member (#ftv c, v))) (tyvars t) else []
+          fun polyOpsVars (rs : Types.tvar ref list, seedIds : int list) : int list =
+            let
+              val seen : Types.tvar ref list ref = ref []
+              val ids : int list ref = ref []
+              fun addId v = if member (v, !ids) then () else ids := v :: !ids
+              fun walkTy ty =
+                case ty of
+                  Types.TVar r =>
+                    if List.exists (fn r0 => r0 = r) (!seen) then ()
+                    else
+                      (seen := r :: !seen;
+                       case !r of
+                         Types.Unbound {id, kind, ...} =>
+                           (addId id;
+                            List.app addId (tyvars (zonk (Types.TVar r)));
+                            case kind of
+                              Types.KFlex (fs, _) => List.app (fn (_, a) => walkTy a) fs
+                            | Types.KPolyRec {fields, ops, ...} =>
+                                (List.app (fn (_, a) => walkTy a) fields;
+                                 List.app walkOp ops)
+                            | _ => ())
+                       | Types.Bound (t' as Types.TCon ({stamp, ...}, _)) =>
+                           if stamp <= S.markerBase then
+                             let val vs = tyvars (zonk ty)
+                             in
+                               List.app addId vs;
+                               List.app (fn r1 =>
+                                 if List.exists (fn v => member (v, vs)) (tyvars (zonk (Types.TVar r1)))
+                                 then walkTy (Types.TVar r1) else ()) rs
+                             end
+                           else walkTy t'
+                       | Types.Bound t' => walkTy t')
+                | Types.TCon (_, args) => List.app walkTy args
+                | Types.TRecord fs => List.app (fn (_, a) => walkTy a) fs
+                | Types.TRelation {fields, ...} => List.app (fn (_, a) => walkTy a) fields
+                | Types.TArrow (a, b) => (walkTy a; walkTy b)
+              and walkOp opk =
+                case opk of
+                  Types.RowExt {fieldTy, out, ...} => (walkTy fieldTy; walkTy out)
+                | Types.RowRestrict {fields, out} => (List.app (fn (_, a) => walkTy a) fields; walkTy out)
+                | Types.RowMerge {right, out} => (walkTy right; walkTy out)
+                | Types.RevExt {src, fieldTy, ...} => (walkTy src; walkTy fieldTy)
+                | Types.RevRestrict {src, fields} => (walkTy src; List.app (fn (_, a) => walkTy a) fields)
+                | Types.RevMergeRight {left, out} => (walkTy left; walkTy out)
+                | Types.RevMergeOut {left, right} => (walkTy left; walkTy right)
+              fun seedMatches r =
+                List.exists (fn v => member (v, seedIds)) (tyvars (zonk (Types.TVar r)))
+            in
+              List.app (fn r => if seedMatches r then walkTy (Types.TVar r) else ()) rs;
+              !ids
+            end
           (* each variable the elaborator generalised, as it is after
              finish: a flexible record's row settled since by its uses
              (4.11.program, --flex-records) is the variables of the record
              it became *)
-          val theirs = case entry (#generalised reader, node) of
-                         SOME rs => List.foldl (fn (r, acc) => List.foldl (fn (v, acc) => if member (v, acc) then acc else v :: acc)
-                                                                          acc (tyvars (zonk (Types.TVar r)))) [] rs
-                       | NONE => []
+          val rawRs = case entry (#generalised reader, node) of SOME rs => rs | NONE => []
+          val theirs =
+            List.foldl (fn (r, acc) =>
+                          List.foldl (fn (v, acc) =>
+                                        if IntMap.member (#ftv c, v) orelse member (v, acc) then acc else v :: acc)
+                                     acc (tyvars (zonk (Types.TVar r)))) [] rawRs
+          val theirs =
+            if !Types.experimentalRecords then
+              let val reach = polyOpsVars (rawRs, mine)
+              in List.filter (fn v => member (v, mine) orelse not (member (v, reach))) theirs end
+            else theirs
           val theirs = case theirs of _ :: rest => if faulty "generalise" then rest else theirs | [] => []
           val () = if sameSet (mine, theirs) then ()
                    else alarm ("15 Clos", sp, what ^ ": Clos generalises " ^ Int.toString (List.length mine) ^ " variables of "
@@ -1360,6 +1598,7 @@ struct
                        SOME (_, b) => b andalso List.all (admitsUnder assume) args
                      | NONE => stamp = refStamp orelse stamp = arrayStamp orelse (nameEq stamp andalso List.all (admitsUnder assume) args))
                 | S.Record fs => List.all (admitsUnder assume o #2) fs
+                | S.Relation {fields, ...} => List.all (admitsUnder assume o #2) fields
                 | S.Arrow _ => false
                 | S.Flex _ => false
               fun iterate assume =
@@ -1431,6 +1670,7 @@ struct
         | DInfixr _ => []
         | DNonfix _ => []
         | DOverload _ => []
+        | DOrderType (_, _, cExp, hOpt, _, _) => (ignore (synthExp (c, cExp)); Option.app (fn h => ignore (synthExp (c, h))) hOpt; [])
         | DStructure (binds, _, _) =>
             [Own {vals = StringMap.empty, tys = StringMap.empty,
                   strs = List.foldl (fn (b : strbind, m) => StringMap.insert (m, #name b, checkStrexp (c, #strexp b, made))) StringMap.empty binds}]

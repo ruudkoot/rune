@@ -1,0 +1,27 @@
+{
+  "variant": "V3",
+  "pushdowns": [
+    {
+      "variant": "V3",
+      "workload": "uc12b_pushdown",
+      "totalDbRows": 100000,
+      "fetchedRows": 10,
+      "pushedDown": true,
+      "notes": "SqliteScan full SQL pushdown (WHERE/JOIN/GROUP BY/ORDER BY/LIMIT): SqliteScan[facts] SQL=(SELECT \"t1\".\"region\" AS \"region\", COUNT(*) AS \"n_facts\", SUM((\"t0\".\"amount\" * \"t1\".\"weight\")) AS \"total_amt\" FROM \"facts\" AS \"t0\" INNER JOIN \"dims\" AS \"t1\" ON \"t0\".\"dim_id\" = \"t1\".\"dim_id\" WHERE (\"t0\".\"amount\" > 50.0) AND (\"t1\".\"dim_cat\" = 'Hardware') GROUP BY \"t1\".\"region\" ORDER BY \"total_amt\" DESC NULLS LAST LIMIT 10)"
+    },
+    {
+      "variant": "V3",
+      "workload": "uc12b_hybrid",
+      "totalDbRows": 100000,
+      "fetchedRows": 79107,
+      "pushedDown": true,
+      "notes": "SqliteScan partial SQL pushdown (WHERE pushed, local SML UDF residual): Limit(offset=0, len=10)\n  +- Sort([total_amt DESC])\n    +- GroupBy([region], [count(*) AS n_facts, sum((amount * weight)) AS total_amt])\n      +- Join[Inner, Hash[build=right]] on (dim_id) = (dim_id)\n        +- Filter(udf:tag_or_round_mod3(tag, amount))\n          +- SqliteScan[facts] SQL=(SELECT \"t0\".\"dim_id\" AS \"dim_id\", \"t0\".\"amount\" AS \"amount\", \"t0\".\"tag\" AS \"tag\" FROM \"facts\" AS \"t0\" WHERE (\"t0\".\"amount\" > 50.0))\n        +- SqliteScan[dims] SQL=(SELECT \"t0\".\"dim_id\" AS \"dim_id\", \"t0\".\"region\" AS \"region\", \"t0\".\"weight\" AS \"weight\" FROM \"dims\" AS \"t0\" WHERE (\"t0\".\"dim_cat\" = 'Hardware'))"
+    }
+  ],
+  "skipped": [
+    {
+      "workload": "uc08_domains",
+      "reason": "closed column universe excludes custom ADTs / RealBall / Rational / Term"
+    }
+  ]
+}

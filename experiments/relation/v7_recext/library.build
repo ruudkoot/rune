@@ -1,0 +1,7 @@
+(* V7 Pure-Library Relations over --experimental-records (M8). *)
+requires ./experiments/relation/shared collections pretty json sqlite calendar math random rational unicode end
+exports (signature V7_REL, structure V7Rel)
+annotate "demand" in
+  v7_rel_sig.sml
+  v7_rel.sml
+end

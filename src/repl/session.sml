@@ -115,6 +115,7 @@ struct
       case Types.prune t of
         Types.TCon (c, args) => Types.TCon (getOpt (IntMap.find (m, #stamp c), c), List.map (retype m) args)
       | Types.TRecord fs => Types.TRecord (List.map (fn (l, a) => (l, retype m a)) fs)
+      | Types.TRelation {fields, fds} => Types.TRelation {fields = List.map (fn (l, a) => (l, retype m a)) fields, fds = fds}
       | Types.TArrow (a, b) => Types.TArrow (retype m a, retype m b)
       | t => t
 
@@ -381,6 +382,8 @@ struct
       val settings = String.concatWith " " (List.filter (fn s => s <> "")
                                               [if srcMode = Source.Ascii then "" else Source.modeName srcMode,
                                                if !Parser.orPatterns then "or-patterns" else "",
+                                               if !Parser.experimentalRelations then "experimental-relations" else "",
+                                               if !Parser.experimentalRecords then "experimental-records" else "",
                                                if !Lexer.lints then "" else "no-unicode-lints"])
       val cache =
         case cached of
@@ -569,6 +572,8 @@ struct
             String.concatWith " " (List.filter (fn s => s <> "")
                                                ["repl-lib",
                                                 if !Parser.orPatterns then "or-patterns" else "",
+                                                if !Parser.experimentalRelations then "experimental-relations" else "",
+                                                if !Parser.experimentalRecords then "experimental-records" else "",
                                                 if !Lexer.lints then "" else "no-unicode-lints"])
           fun entriesOf d =
             case List.find (fn (d', _) => d' = d) allEntries of

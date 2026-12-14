@@ -43,6 +43,7 @@ struct
     | TVar r => TVar r
     | TCon (c, args) => TCon (c, List.map (subst m) args)
     | TRecord fs => TRecord (List.map (fn (l, a) => (l, subst m a)) fs)
+    | TRelation {fields, fds} => TRelation {fields = List.map (fn (l, a) => (l, subst m a)) fields, fds = fds}
     | TArrow (a, b) => TArrow (subst m a, subst m b)
 
   (* a constructor's argument at the datatype's arguments *)
@@ -232,6 +233,19 @@ struct
     case prune t of
       TVar _ => "RuneShow.hidden"
     | TArrow _ => "RuneShow.function"
+    | TRelation {fields, ...} =>
+        (case Env.findStr (#env g, ["RelRt"]) of
+           SOME _ =>
+             let
+               val rowP =
+                 "(fn d => fn v => RuneShow.record d ["
+                 ^ String.concatWith ", "
+                     (List.map (fn (l, a) => "(" ^ quote l ^ ", fn d => " ^ printer (g, a) ^ " d (#" ^ l ^ " v))") fields)
+                 ^ "])"
+             in
+               "(fn d => fn r => RuneShow.list " ^ rowP ^ " d (RelRt.toRows r))"
+             end
+         | NONE => "RuneShow.hidden")
     | TRecord [] => "RuneShow.unit"
     | TRecord fields =>
         if isTuple fields then
@@ -355,10 +369,38 @@ struct
     | (bound, exns) =>
         let
           val g = newGen env
+          fun hasPolyConstraint (t : ty) : bool =
+            let
+              val visited : int list ref = ref []
+              fun go t =
+                case prune t of
+                  TVar (ref (Unbound {id, kind, ordHash, ...})) =>
+                    if List.exists (fn i => i = id) (!visited) then false
+                    else
+                      (visited := id :: !visited;
+                       ordHash orelse
+                       (case kind of
+                          KPolyRec _ => true
+                        | KFlex (fs, _) => List.exists (fn (_, a) => go a) fs
+                        | _ => false))
+                | TVar _ => false
+                | TCon (_, args) => List.exists go args
+                | TRecord fs => List.exists (fn (_, a) => go a) fs
+                | TRelation {fields, ...} => List.exists (fn (_, a) => go a) fields
+                | TArrow (a, b) => go a orelse go b
+            in go t end
           val lines =
             List.map (fn (n, t, value) =>
-                        "val () = RuneShow.echo (" ^ quote n ^ ", fn () => " ^ printer (g, t) ^ " (!RuneCompiler.printDepth) ("
-                        ^ value ^ "), " ^ quote (typeIn env t) ^ ")") bound
+                        let
+                          val body =
+                            if !Types.experimentalRecords andalso hasPolyConstraint t then
+                              (case prune t of
+                                 TArrow _ => "RuneShow.function (!RuneCompiler.printDepth) ()"
+                               | _ => "RuneShow.hidden (!RuneCompiler.printDepth) ()")
+                            else printer (g, t) ^ " (!RuneCompiler.printDepth) (" ^ value ^ ")"
+                        in
+                          "val () = RuneShow.echo (" ^ quote n ^ ", fn () => " ^ body ^ ", " ^ quote (typeIn env t) ^ ")"
+                        end) bound
             @ List.map (fn (path, n, a) =>
                           "val () = RuneShow.addExn (fn d => fn e => case e of " ^ path ^ " a => SOME (RuneShow.con1 d ("
                           ^ quote n ^ ", fn d => " ^ printer (g, a) ^ " d a)) | _ => NONE)") exns

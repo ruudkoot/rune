@@ -43,7 +43,7 @@ struct
       (* the type of a global: its scheme, or an exception constructor's *)
       fun globalTy g =
         case IntTable.find (Ty.binders, g) of
-          SOME t => Ty.fromTypes t
+          SOME t => Ty.schemeTypeOf (g, t)
         | NONE =>
             if isSome (IntTable.find (Ty.exnArgs, g)) then Ty.exnCon
             else Error.bug ("global g" ^ Int.toString g ^ " has no type")

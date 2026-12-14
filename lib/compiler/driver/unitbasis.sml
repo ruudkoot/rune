@@ -79,7 +79,7 @@ struct
      anchor, which its list of siblings is written once by (big-adts D6 C);
      25: a Case's keys signed (zigzag), as an int's value may be below 0
      (big-adts F3) *)
-  val version = 25
+  val version = 28
   val magic = "RBI"
 
   (* ---- the kinds of names ---- *)
@@ -237,6 +237,7 @@ struct
   (* the templates a basis's references to those structures are read
      from, by the same keys (makeTemplate) *)
   datatype tnode = NVar | NCon of T.tycon * int list | NRec of (string * int) list | NArr of int * int
+                 | NRel of (string * int) list * (string list * string list) list option
   type template = {nodes : tnode vector, orig : T.ty vector, owned : bool vector, slots : int vector}
   val templates : template StringMap.map ref = ref StringMap.empty
   val () = CompilerState.cellRoot ("UnitBasis.templates", templates)
@@ -490,12 +491,33 @@ struct
 
   (* the type names a type names, but a signature's own (local) *)
   fun tyconsOf (local' : int IntMap.map, t : T.ty, acc : T.tycon list) : T.tycon list =
-    case T.prune t of
-      T.TVar _ => acc
-    | T.TCon (c, args) =>
-        List.foldl (fn (a, acc) => tyconsOf (local', a, acc)) (if IntMap.member (local', #stamp c) then acc else c :: acc) args
-    | T.TRecord fs => List.foldl (fn ((_, a), acc) => tyconsOf (local', a, acc)) acc fs
-    | T.TArrow (a, b) => tyconsOf (local', b, tyconsOf (local', a, acc))
+    let
+      val seen : int list ref = ref []
+      fun go (t, acc) =
+        case T.prune t of
+          T.TVar (ref (T.Unbound {id, kind = T.KPolyRec {fields, ops, ...}, ...})) =>
+            if List.exists (fn i => i = id) (!seen) then acc
+            else
+              (seen := id :: !seen;
+               let
+                 val acc1 = List.foldl (fn ((_, a), ac) => go (a, ac)) acc fields
+                 fun doOp (opk, ac) =
+                   case opk of
+                     T.RowExt {fieldTy, out, ...} => go (out, go (fieldTy, ac))
+                   | T.RowRestrict {fields = rfs, out} => go (out, List.foldl (fn ((_, a), x) => go (a, x)) ac rfs)
+                   | T.RowMerge {right, out} => go (out, go (right, ac))
+                   | T.RevExt {src, fieldTy, ...} => go (fieldTy, go (src, ac))
+                   | T.RevRestrict {src, fields = rfs} => List.foldl (fn ((_, a), x) => go (a, x)) (go (src, ac)) rfs
+                   | T.RevMergeRight {left, out} => go (out, go (left, ac))
+                   | T.RevMergeOut {left, right} => go (right, go (left, ac))
+               in List.foldl doOp acc1 ops end)
+        | T.TVar _ => acc
+        | T.TCon (c, args) =>
+            List.foldl go (if IntMap.member (local', #stamp c) then acc else c :: acc) args
+        | T.TRecord fs => List.foldl (fn ((_, a), acc) => go (a, acc)) acc fs
+        | T.TRelation {fields, ...} => List.foldl (fn ((_, a), acc) => go (a, acc)) acc fields
+        | T.TArrow (a, b) => go (b, go (a, acc))
+    in go (t, acc) end
 
   fun schemeOf (v : Env.valstatus) : T.ty =
     case v of
@@ -570,24 +592,55 @@ struct
   (* of a type: its generic variables numbered by first occurrence (tvs) *)
   fun fpTy (w : P.writer, tvs : int list ref, local' : int IntMap.map, t : T.ty) : unit =
     case T.prune t of
-      T.TVar (ref (T.Unbound {id, eq, ...})) =>
+      T.TVar (ref (T.Unbound {id, kind, eq, ordHash, ...})) =>
         let
           fun index (_, []) = NONE
             | index (i, x :: rest) = if x = id then SOME i else index (i + 1, rest)
+          val tag = (if eq then 1 else 0) + (if ordHash then 2 else 0)
         in
-          (* an equality variable is another type: ''a -> int is not
-             'a -> int (docs/plans/build-cache-issues.md, issue 16) *)
-          P.byte (w, if eq then 2 else 1);
+          (* an equality/ordHash/polyrec variable is another type *)
+          P.byte (w, 1 + tag);
           case index (0, !tvs) of
             SOME i => P.nat (w, i)
-          | NONE => (tvs := !tvs @ [id]; P.nat (w, List.length (!tvs) - 1))
+          | NONE =>
+              (tvs := !tvs @ [id];
+               P.nat (w, List.length (!tvs) - 1);
+               case kind of
+                 T.KPolyRec {fields, absent, ops, ...} =>
+                   (P.byte (w, 1);
+                    P.nat (w, List.length fields);
+                    List.app (fn (l, ft) => (P.string (w, l); fpTy (w, tvs, local', ft))) fields;
+                    P.list P.string (w, absent);
+                    P.nat (w, List.length ops);
+                    List.app (fn T.RowExt {label, fieldTy, out} =>
+                                   (P.byte (w, 0); P.string (w, label); fpTy (w, tvs, local', fieldTy); fpTy (w, tvs, local', out))
+                               | T.RowRestrict {fields = rfs, out} =>
+                                   (P.byte (w, 1); P.nat (w, List.length rfs);
+                                    List.app (fn (l, ft) => (P.string (w, l); fpTy (w, tvs, local', ft))) rfs;
+                                    fpTy (w, tvs, local', out))
+                               | T.RowMerge {right, out} =>
+                                   (P.byte (w, 2); fpTy (w, tvs, local', right); fpTy (w, tvs, local', out))
+                               | T.RevExt {src, label, fieldTy} =>
+                                   (P.byte (w, 3); P.string (w, label); fpTy (w, tvs, local', src); fpTy (w, tvs, local', fieldTy))
+                               | T.RevRestrict {src, fields = rfs} =>
+                                   (P.byte (w, 4); fpTy (w, tvs, local', src); P.nat (w, List.length rfs);
+                                    List.app (fn (l, ft) => (P.string (w, l); fpTy (w, tvs, local', ft))) rfs)
+                               | T.RevMergeRight {left, out} =>
+                                   (P.byte (w, 5); fpTy (w, tvs, local', left); fpTy (w, tvs, local', out))
+                               | T.RevMergeOut {left, right} =>
+                                   (P.byte (w, 6); fpTy (w, tvs, local', left); fpTy (w, tvs, local', right))) ops)
+               | _ => P.byte (w, 0))
         end
-    | T.TVar _ => P.byte (w, 3)
+    | T.TVar _ => P.byte (w, 8)
     | T.TCon (c, args) =>
-        (P.byte (w, 4); fpTyconRef (w, local', c); P.nat (w, List.length args); List.app (fn a => fpTy (w, tvs, local', a)) args)
+        (P.byte (w, 9); fpTyconRef (w, local', c); P.nat (w, List.length args); List.app (fn a => fpTy (w, tvs, local', a)) args)
     | T.TRecord fs =>
-        (P.byte (w, 5); P.nat (w, List.length fs); List.app (fn (l, a) => (P.string (w, l); fpTy (w, tvs, local', a))) fs)
-    | T.TArrow (a, b) => (P.byte (w, 6); fpTy (w, tvs, local', a); fpTy (w, tvs, local', b))
+        (P.byte (w, 10); P.nat (w, List.length fs); List.app (fn (l, a) => (P.string (w, l); fpTy (w, tvs, local', a))) fs)
+    | T.TRelation {fields, fds} =>
+        (P.byte (w, 12); P.nat (w, List.length fields);
+         List.app (fn (l, a) => (P.string (w, l); fpTy (w, tvs, local', a))) fields;
+         P.option (P.list (fn (w, (ls, rs)) => (P.list P.string (w, ls); P.list P.string (w, rs)))) (w, fds))
+    | T.TArrow (a, b) => (P.byte (w, 11); fpTy (w, tvs, local', a); fpTy (w, tvs, local', b))
 
   (* a type name: a signature's own by its place, one of the group being
      written by its anchor, any other by its fingerprint *)
@@ -807,11 +860,25 @@ struct
         let val s = #stamp c
         in if IntMap.member (local', s) andalso not (IntMap.member (!seen, s))
            then (seen := IntMap.insert (!seen, s, ()); order := s :: !order) else () end
+      val activeTvars : int list ref = ref []
       fun ty t =
         case T.prune t of
-          T.TVar _ => ()
+          T.TVar (ref (T.Unbound {id, kind = T.KPolyRec {fields, ops, ...}, ...})) =>
+            if List.exists (fn i => i = id) (!activeTvars) then ()
+            else
+              (activeTvars := id :: !activeTvars;
+               List.app (fn (_, a) => ty a) fields;
+               List.app (fn T.RowExt {fieldTy, out, ...} => (ty fieldTy; ty out)
+                          | T.RowRestrict {fields = rfs, out} => (List.app (fn (_, a) => ty a) rfs; ty out)
+                          | T.RowMerge {right, out} => (ty right; ty out)
+                          | T.RevExt {src, fieldTy, ...} => (ty src; ty fieldTy)
+                          | T.RevRestrict {src, fields = rfs} => (ty src; List.app (fn (_, a) => ty a) rfs)
+                          | T.RevMergeRight {left, out} => (ty left; ty out)
+                          | T.RevMergeOut {left, right} => (ty left; ty right)) ops)
+        | T.TVar _ => ()
         | T.TCon (c, args) => (tc c; List.app ty args)
         | T.TRecord fs => List.app (fn (_, a) => ty a) fs
+        | T.TRelation {fields, ...} => List.app (fn (_, a) => ty a) fields
         | T.TArrow (a, b) => (ty a; ty b)
       fun fcn f = case f of T.TName c => tc c | T.TAbbrev (_, b) => ty b
       fun walk (Env.Env {vals, tys, strs, ...}) =
@@ -890,6 +957,12 @@ struct
   (* the realisation by which en is c, a structure whose own type names are
      cl, by their stamps; NoMatch where it is not (the checks above). bare:
      a value's stamp may differ where neither has a fact a stream writes *)
+  fun sameFds (fd1, fd2) =
+    case (fd1, fd2) of
+      (NONE, NONE) => true
+    | (SOME x, SOME y) => FdSet.equivalent (x, y)
+    | _ => false
+
   fun realisation (cl : int IntMap.map, c : Env.env, en : Env.env, bare : bool) : T.tyfcn IntMap.map =
     let
       val phi : T.tyfcn IntMap.map ref = ref IntMap.empty
@@ -908,15 +981,23 @@ struct
           T.TVar _ => raise NoMatch
         | T.TCon (_, args) => List.app noTvars args
         | T.TRecord fs => List.app (fn (_, a) => noTvars a) fs
+        | T.TRelation {fields, ...} => List.app (fn (_, a) => noTvars a) fields
         | T.TArrow (a, b) => (noTvars a; noTvars b)
       (* two types of en, the same where type variables are in the same places *)
       fun plain (tv : (int * int) list ref) (t1 : T.ty, t2 : T.ty) : unit =
         case (T.prune t1, T.prune t2) of
-          (T.TVar (ref (T.Unbound {id = a, eq = e1, ...})), T.TVar (ref (T.Unbound {id = b, eq = e2, ...}))) => tvPair tv (a, e1, b, e2)
+          (T.TVar (ref (T.Unbound {id = a, kind = T.KPlain, eq = e1, ordHash = oh1, ...})),
+           T.TVar (ref (T.Unbound {id = b, kind = T.KPlain, eq = e2, ordHash = oh2, ...}))) =>
+            if oh1 = oh2 then tvPair tv (a, e1, b, e2) else raise NoMatch
+        | (T.TVar _, T.TVar _) => raise NoMatch
         | (T.TCon (k1, a1), T.TCon (k2, a2)) =>
             if #stamp k1 = #stamp k2 andalso List.length a1 = List.length a2 then ListPair.app (plain tv) (a1, a2) else raise NoMatch
         | (T.TRecord f1, T.TRecord f2) =>
             if List.length f1 = List.length f2
+            then ListPair.app (fn ((l1, x), (l2, y)) => if l1 = l2 then plain tv (x, y) else raise NoMatch) (f1, f2)
+            else raise NoMatch
+        | (T.TRelation {fields = f1, fds = fd1}, T.TRelation {fields = f2, fds = fd2}) =>
+            if List.length f1 = List.length f2 andalso sameFds (fd1, fd2)
             then ListPair.app (fn ((l1, x), (l2, y)) => if l1 = l2 then plain tv (x, y) else raise NoMatch) (f1, f2)
             else raise NoMatch
         | (T.TArrow (a1, b1), T.TArrow (a2, b2)) => (plain tv (a1, a2); plain tv (b1, b2))
@@ -924,7 +1005,10 @@ struct
       (* a type of c and one of en: the second the first realised *)
       fun ty (tv : (int * int) list ref) (t1 : T.ty, t2 : T.ty) : unit =
         case (T.prune t1, T.prune t2) of
-          (T.TVar (ref (T.Unbound {id = a, eq = e1, ...})), T.TVar (ref (T.Unbound {id = b, eq = e2, ...}))) => tvPair tv (a, e1, b, e2)
+          (T.TVar (ref (T.Unbound {id = a, kind = T.KPlain, eq = e1, ordHash = oh1, ...})),
+           T.TVar (ref (T.Unbound {id = b, kind = T.KPlain, eq = e2, ordHash = oh2, ...}))) =>
+            if oh1 = oh2 then tvPair tv (a, e1, b, e2) else raise NoMatch
+        | (T.TVar _, T.TVar _) => raise NoMatch
         | (T.TCon (k, args1), t2') =>
             if isLocal k then
               (case IntMap.find (!phi, #stamp k) of
@@ -953,6 +1037,10 @@ struct
                | _ => raise NoMatch)
         | (T.TRecord f1, T.TRecord f2) =>
             if List.length f1 = List.length f2
+            then ListPair.app (fn ((l1, x), (l2, y)) => if l1 = l2 then ty tv (x, y) else raise NoMatch) (f1, f2)
+            else raise NoMatch
+        | (T.TRelation {fields = f1, fds = fd1}, T.TRelation {fields = f2, fds = fd2}) =>
+            if List.length f1 = List.length f2 andalso sameFds (fd1, fd2)
             then ListPair.app (fn ((l1, x), (l2, y)) => if l1 = l2 then ty tv (x, y) else raise NoMatch) (f1, f2)
             else raise NoMatch
         | (T.TArrow (a1, b1), T.TArrow (a2, b2)) => (ty tv (a1, a2); ty tv (b1, b2))
@@ -1042,21 +1130,30 @@ struct
           T.TVar _ => raise NoMatch
         | T.TCon (_, args) => List.app noTvars args
         | T.TRecord fs => List.app (fn (_, a) => noTvars a) fs
+        | T.TRelation {fields, ...} => List.app (fn (_, a) => noTvars a) fields
         | T.TArrow (a, b) => (noTvars a; noTvars b)
       fun plain (t1 : T.ty, t2 : T.ty) : unit =
         case (T.prune t1, T.prune t2) of
-          (T.TVar r1, T.TVar r2) => if r1 = r2 then () else raise NoMatch
+          (T.TVar (r1 as ref (T.Unbound {kind = T.KPlain, ...})), T.TVar (r2 as ref (T.Unbound {kind = T.KPlain, ...}))) =>
+            if r1 = r2 then () else raise NoMatch
+        | (T.TVar _, T.TVar _) => raise NoMatch
         | (T.TCon (k1, a1), T.TCon (k2, a2)) =>
             if sameTycon (k1, k2) andalso List.length a1 = List.length a2 then ListPair.app plain (a1, a2) else raise NoMatch
         | (T.TRecord f1, T.TRecord f2) =>
             if List.length f1 = List.length f2
             then ListPair.app (fn ((l1, x), (l2, y)) => if l1 = l2 then plain (x, y) else raise NoMatch) (f1, f2)
             else raise NoMatch
+        | (T.TRelation {fields = f1, fds = fd1}, T.TRelation {fields = f2, fds = fd2}) =>
+            if List.length f1 = List.length f2 andalso sameFds (fd1, fd2)
+            then ListPair.app (fn ((l1, x), (l2, y)) => if l1 = l2 then plain (x, y) else raise NoMatch) (f1, f2)
+            else raise NoMatch
         | (T.TArrow (a1, b1), T.TArrow (a2, b2)) => (plain (a1, a2); plain (b1, b2))
         | _ => raise NoMatch
       fun ty (t1 : T.ty, t2 : T.ty) : unit =
         case (T.prune t1, T.prune t2) of
-          (T.TVar r1, T.TVar r2) => if r1 = r2 then () else raise NoMatch
+          (T.TVar (r1 as ref (T.Unbound {kind = T.KPlain, ...})), T.TVar (r2 as ref (T.Unbound {kind = T.KPlain, ...}))) =>
+            if r1 = r2 then () else raise NoMatch
+        | (T.TVar _, T.TVar _) => raise NoMatch
         | (T.TCon (k, args1), t2') =>
             if isLocal k then
               (case IntMap.find (!phi, #stamp k) of
@@ -1085,6 +1182,10 @@ struct
                | _ => raise NoMatch)
         | (T.TRecord f1, T.TRecord f2) =>
             if List.length f1 = List.length f2
+            then ListPair.app (fn ((l1, x), (l2, y)) => if l1 = l2 then ty (x, y) else raise NoMatch) (f1, f2)
+            else raise NoMatch
+        | (T.TRelation {fields = f1, fds = fd1}, T.TRelation {fields = f2, fds = fd2}) =>
+            if List.length f1 = List.length f2 andalso sameFds (fd1, fd2)
             then ListPair.app (fn ((l1, x), (l2, y)) => if l1 = l2 then ty (x, y) else raise NoMatch) (f1, f2)
             else raise NoMatch
         | (T.TArrow (a1, b1), T.TArrow (a2, b2)) => (ty (a1, a2); ty (b1, b2))
@@ -1210,6 +1311,11 @@ struct
         | t' as T.TRecord fs =>
             let val ks = List.map (fn (_, a) => intern a) fs
             in add (2 :: ks, List.map #1 fs, NRec (ListPair.zip (List.map #1 fs, ks)), t', List.exists owned ks) end
+        | t' as T.TRelation {fields = fs, fds} =>
+            let
+              val ks = List.map (fn (_, a) => intern a) fs
+              val fdLabels = case fds of NONE => ["NONE"] | SOME xs => "SOME" :: List.concat (List.map (fn (l, r) => "|" :: l @ ["->"] @ r) xs)
+            in add (4 :: ks, List.map #1 fs @ fdLabels, NRel (ListPair.zip (List.map #1 fs, ks), fds), t', List.exists owned ks) end
         | t' as T.TArrow (a, b) =>
             let val ka = intern a val kb = intern b
             in add ([3, ka, kb], [], NArr (ka, kb), t', owned ka orelse owned kb) end
@@ -1241,6 +1347,7 @@ struct
                  | SOME (T.TAbbrev ([], b)) => if List.null ks then b else T.realize (phi, orig)
                  | SOME _ => T.realize (phi, orig))
             | NRec fs => T.TRecord (List.map (fn (l, j) => (l, r j)) fs)
+            | NRel (fs, fds) => T.TRelation {fields = List.map (fn (l, j) => (l, r j)) fs, fds = fds}
             | NArr (a, b) => T.TArrow (r a, r b)
         end
       fun loop i = if i >= n then () else (Array.update (res, i, one i); loop (i + 1))
@@ -1846,6 +1953,7 @@ struct
       Ty.openTypes := IntMap.filteri (fn (s, _) => outside kTycon s) (!Ty.openTypes);
       Env.typeOrigins := IntMap.filteri (fn (s, _) => outside kTycon s) (!Env.typeOrigins);
       Elaborate.dataCons := IntMap.filteri (fn (s, _) => outside kTycon s) (!Elaborate.dataCons);
+      Elaborate.orderTypes := IntMap.filteri (fn (s, _) => outside kTycon s) (!Elaborate.orderTypes);
       Translate.primAliases := IntMap.filteri (fn (s, _) => outside kStamp s) (!Translate.primAliases);
       Lower.knownBefore := IntMap.filteri (fn (s, _) => outside kStamp s) (!Lower.knownBefore);
       setCounters at
@@ -1961,35 +2069,15 @@ struct
            P.byte (w, 0); name (e, kTycon, #stamp c); P.string (w, #name c); P.nat (w, #arity c); P.bool (w, #eq c))
     end
 
-  fun tkind (e : enc, k : T.kind) : unit =
-    let val w = #w e
-    in
-      case k of
-        T.KPlain => P.byte (w, 0)
-      | T.KRigid s => (P.byte (w, 1); P.string (w, s))
-      | T.KOverload ss => (P.byte (w, 2); P.list P.string (w, ss))
-      | T.KFlex _ => bug "a flexible record in a unit's basis"
-    end
+  val activeWriteTvars : int list ref = ref []
+  val () = CompilerState.cellRoot ("UnitBasis.activeWriteTvars", activeWriteTvars)
 
   (* A type is written once: after that, as the number of the first time
-     (byte 4), which the reader takes for the same object. A basis names
-     the same types over and over -- every value's in its environment and
-     again in Ty.binders, the types of a signature's specifications -- and
-     written whole each time, they were read as that many copies: a unit
-     of MLton's whose signature took 3.7 MB elaborated took 15.7 MB read
-     back (docs/plans/build-cache-issues.md, issue 14). The key is the
-     type's structure, its names by stamp. *)
-  (* A type and its parts, each with its key: a number for what it is made
-     of, the same for two types alike in every part (intern), worked out
-     once from the parts' keys, so that writing a type looks at each part
-     once (it was the text of the whole part at each part, the square of
-     the type's depth; functors-units, M4) *)
+     (byte 4), which the reader takes for the same object. *)
   datatype keyed = Keyed of int * T.ty * keyed list
 
   fun intern (e : enc, t : T.ty) : keyed =
     let
-      (* what a part is made of: numbers (its kind, its name, its parts'
-         keys) and labels, looked up by a number worked out from them *)
       fun keyOf (ints : int list, labels : string list, parts : keyed list) : keyed =
         let
           val ints = ints @ List.map (fn Keyed (k, _, _) => k) parts
@@ -2006,29 +2094,72 @@ struct
       | T.TVar _ => bug "a type pruned to a bound variable"
       | T.TCon (c, args) => keyOf ([1, #stamp c], [], List.map (fn a => intern (e, a)) args)
       | T.TRecord fs => keyOf ([2], List.map #1 fs, List.map (fn (_, a) => intern (e, a)) fs)
+      | T.TRelation {fields = fs, fds} =>
+          let
+            val fdLabels = case fds of NONE => ["NONE"] | SOME xs => "SOME" :: List.concat (List.map (fn (l, r) => "|" :: l @ ["->"] @ r) xs)
+          in keyOf ([4], List.map #1 fs @ fdLabels, List.map (fn (_, a) => intern (e, a)) fs) end
       | T.TArrow (a, b) => keyOf ([3], [], [intern (e, a), intern (e, b)])
     end
 
-  fun ty (e : enc, t : T.ty) : unit = keyedTy (e, intern (e, t))
+  fun tkind (e : enc, k : T.kind) : unit =
+    let val w = #w e
+    in
+      case k of
+        T.KPlain => P.byte (w, 0)
+      | T.KRigid s => (P.byte (w, 1); P.string (w, s))
+      | T.KOverload ss => (P.byte (w, 2); P.list P.string (w, ss))
+      | T.KFlex _ => bug "a flexible record in a unit's basis"
+      | T.KPolyRec {fields, absent, ops, ...} =>
+          (P.byte (w, 3);
+           P.list (fn (_, (l, ft)) => (P.string (w, l); ty (e, ft))) (w, fields);
+           P.list P.string (w, absent);
+           P.list (fn (_, opk) =>
+             case opk of
+               T.RowExt {label, fieldTy, out} => (P.byte (w, 0); P.string (w, label); ty (e, fieldTy); ty (e, out))
+             | T.RowRestrict {fields = rfs, out} =>
+                 (P.byte (w, 1); P.list (fn (_, (l, ft)) => (P.string (w, l); ty (e, ft))) (w, rfs); ty (e, out))
+             | T.RowMerge {right, out} => (P.byte (w, 2); ty (e, right); ty (e, out))
+             | T.RevExt {src, label, fieldTy} => (P.byte (w, 3); ty (e, src); P.string (w, label); ty (e, fieldTy))
+             | T.RevRestrict {src, fields = rfs} =>
+                 (P.byte (w, 4); ty (e, src); P.list (fn (_, (l, ft)) => (P.string (w, l); ty (e, ft))) (w, rfs))
+             | T.RevMergeRight {left, out} => (P.byte (w, 5); ty (e, left); ty (e, out))
+             | T.RevMergeOut {left, right} => (P.byte (w, 6); ty (e, left); ty (e, right))) (w, ops))
+    end
+
+  and ty (e : enc, t : T.ty) : unit = keyedTy (e, intern (e, t))
   and keyedTy (e : enc, Keyed (k, t, parts)) : unit =
     let val w = #w e
     in
       case IntMap.find (!(#types e), k) of
         SOME i => (P.byte (w, 4); P.nat (w, i))
       | NONE =>
-          ((case (T.prune t, parts) of
-              (T.TVar (ref (T.Unbound {id, level, kind, eq})), _) =>
-                (P.byte (w, 0); name (e, kTvar, id); P.nat (w, if level = T.genericLevel then 0 else level + 1);
-                 tkind (e, kind); P.bool (w, eq))
-            | (T.TVar _, _) => bug "a type pruned to a bound variable"
-            | (T.TCon (c, _), _) => (P.byte (w, 1); tycon (e, c); P.list (fn (_, a) => keyedTy (e, a)) (w, parts))
-            | (T.TRecord fs, _) =>
-                (P.byte (w, 2); P.list (fn (_, ((l, _), a)) => (P.string (w, l); keyedTy (e, a))) (w, ListPair.zip (fs, parts)))
-            | (T.TArrow _, [a, b]) => (P.byte (w, 3); keyedTy (e, a); keyedTy (e, b))
-            | (T.TArrow _, _) => bug "an arrow of other than two parts");
-           (* numbered when it is written whole, as the reader numbers it *)
-           #types e := IntMap.insert (!(#types e), k, !(#ntypes e));
-           #ntypes e := !(#ntypes e) + 1)
+          (case (T.prune t, parts) of
+             (T.TVar (ref (T.Unbound {id, level, kind, eq, ordHash})), _) =>
+               if List.exists (fn i => i = id) (!activeWriteTvars) then
+                 (P.byte (w, 6); name (e, kTvar, id))
+               else
+                 (activeWriteTvars := id :: !activeWriteTvars;
+                  ((P.byte (w, 0); name (e, kTvar, id);
+                    P.nat (w, if level = T.genericLevel then 0 else level + 1);
+                    P.bool (w, eq); P.bool (w, ordHash); tkind (e, kind);
+                    #types e := IntMap.insert (!(#types e), k, !(#ntypes e));
+                    #ntypes e := !(#ntypes e) + 1)
+                   before activeWriteTvars := List.filter (fn i => i <> id) (!activeWriteTvars))
+                  handle ex => (activeWriteTvars := List.filter (fn i => i <> id) (!activeWriteTvars); raise ex))
+           | _ =>
+               ((case (T.prune t, parts) of
+                   (T.TVar _, _) => bug "a type pruned to a bound variable"
+                 | (T.TCon (c, _), _) => (P.byte (w, 1); tycon (e, c); P.list (fn (_, a) => keyedTy (e, a)) (w, parts))
+                 | (T.TRecord fs, _) =>
+                     (P.byte (w, 2); P.list (fn (_, ((l, _), a)) => (P.string (w, l); keyedTy (e, a))) (w, ListPair.zip (fs, parts)))
+                 | (T.TRelation {fields = fs, fds}, _) =>
+                     (P.byte (w, 5); P.list (fn (_, ((l, _), a)) => (P.string (w, l); keyedTy (e, a))) (w, ListPair.zip (fs, parts));
+                      P.option (P.list (fn (w, (ls, rs)) => (P.list P.string (w, ls); P.list P.string (w, rs)))) (w, fds))
+                 | (T.TArrow _, [a, b]) => (P.byte (w, 3); keyedTy (e, a); keyedTy (e, b))
+                 | (T.TArrow _, _) => bug "an arrow of other than two parts");
+                (* numbered when it is written whole, as the reader numbers it *)
+                #types e := IntMap.insert (!(#types e), k, !(#ntypes e));
+                #ntypes e := !(#ntypes e) + 1))
     end
 
   (* A constructor's information is written once, and so is its list of
@@ -2429,6 +2560,12 @@ struct
     | (T.TCon (c1, a1), T.TCon (c2, a2)) => #stamp c1 = #stamp c2 andalso ListPair.allEq sameType (a1, a2)
     | (T.TRecord f1, T.TRecord f2) =>
         ListPair.allEq (fn ((l1, t1), (l2, t2)) => l1 = l2 andalso sameType (t1, t2)) (f1, f2)
+    | (T.TRelation {fields = f1, fds = fd1}, T.TRelation {fields = f2, fds = fd2}) =>
+        ListPair.allEq (fn ((l1, t1), (l2, t2)) => l1 = l2 andalso sameType (t1, t2)) (f1, f2)
+        andalso (case (fd1, fd2) of
+                   (NONE, NONE) => true
+                 | (SOME x, SOME y) => FdSet.equivalent (x, y)
+                 | _ => false)
     | (T.TArrow (a1, b1), T.TArrow (a2, b2)) => sameType (a1, a2) andalso sameType (b1, b2)
     | _ => false
 
@@ -2903,6 +3040,10 @@ struct
       val before' = #overloads (#snapshot start)
       val () = P.list (fn (_, x) => overload (e, x))
                       (w, IntMap.listItemsi (IntMap.filteri (fn (s, _) => not (IntMap.member (before', s))) (!Overload.table)))
+      val beforeOrders = #orderTypes (#snapshot start)
+      val newOrders = IntMap.listItemsi
+        (IntMap.filteri (fn (s, v) => #global v andalso not (IntMap.member (beforeOrders, s))) (!Elaborate.orderTypes))
+      val () = P.list (fn (_, (tcS, _)) => name (e, kTycon, tcS)) (w, newOrders)
       val () = staticTables e
       val staticTycons = !(Vector.sub (#nimports e, kTycon))
       val staticTvars = !(Vector.sub (#nimports e, kTvar))
@@ -2929,6 +3070,8 @@ struct
                                         {name = g, label = NONE, tyvars = vs, params = [], result = t,
                                          body = Mid.Return (Mid.Atom Mid.Unit)})
                       (a, #schemes k)
+      val () = P.list (fn (_, (_, {cmp, hash, ...})) =>
+        (name (ea, kStamp, cmp); name (ea, kStamp, hash))) (a, newOrders)
       val () = abiTables ea
       val static = P.contents w
       val abi = P.contents a
@@ -3097,14 +3240,37 @@ struct
       | _ => raise P.Bad "not a type name"
     end
 
-  fun rkind (d : dec) : T.kind =
-    case P.rbyte (#r d) of
-      0 => T.KPlain
-    | 1 => T.KRigid (P.rstring (#r d))
-    | 2 => T.KOverload (P.rlist P.rstring (#r d))
-    | _ => raise P.Bad "not a kind"
+  and rkind (d : dec) : T.kind =
+    let val r = #r d
+    in
+      case P.rbyte r of
+        0 => T.KPlain
+      | 1 => T.KRigid (P.rstring r)
+      | 2 => T.KOverload (P.rlist P.rstring r)
+      | 3 =>
+          let
+            val fields = P.rlist (fn r => let val l = P.rstring r in (l, rty d) end) r
+            val absent = P.rlist P.rstring r
+            val ops =
+              P.rlist (fn r =>
+                case P.rbyte r of
+                  0 => let val l = P.rstring r val ft = rty d val o' = rty d in T.RowExt {label = l, fieldTy = ft, out = o'} end
+                | 1 => let val rfs = P.rlist (fn r => let val l = P.rstring r in (l, rty d) end) r val o' = rty d
+                       in T.RowRestrict {fields = rfs, out = o'} end
+                | 2 => let val ri = rty d val o' = rty d in T.RowMerge {right = ri, out = o'} end
+                | 3 => let val s = rty d val l = P.rstring r val ft = rty d in T.RevExt {src = s, label = l, fieldTy = ft} end
+                | 4 => let val s = rty d val rfs = P.rlist (fn r => let val l = P.rstring r in (l, rty d) end) r
+                       in T.RevRestrict {src = s, fields = rfs} end
+                | 5 => let val le = rty d val o' = rty d in T.RevMergeRight {left = le, out = o'} end
+                | 6 => let val le = rty d val ri = rty d in T.RevMergeOut {left = le, right = ri} end
+                | _ => raise P.Bad "not a row op") r
+          in
+            T.KPolyRec {fields = fields, absent = absent, ops = ops, group = ref []}
+          end
+      | _ => raise P.Bad "not a kind"
+    end
 
-  fun rty (d : dec) : T.ty =
+  and rty (d : dec) : T.ty =
     let
       val r = #r d
       (* a type read whole, numbered as the writer numbered it *)
@@ -3120,6 +3286,13 @@ struct
     in
       case P.rbyte r of
         4 => let val i = P.rnat r in if i < !(#ntypes d) then Array.sub (!(#types d), i) else raise P.Bad "a type out of range" end
+      | 6 =>
+          let val id = rname (d, kTvar)
+          in
+            case IntTable.find (!tvars, id) of
+              SOME cell => T.TVar cell
+            | NONE => raise P.Bad "back-var out of scope"
+          end
       | b => keep (rtyWhole (d, b))
     end
   and rtyWhole (d : dec, b : int) : T.ty =
@@ -3130,18 +3303,28 @@ struct
           let
             val id = rname (d, kTvar)
             val lv = P.rnat r
-            val kind = rkind d
             val eq = P.rbool r
+            val oh = P.rbool r
+            val lvl = if lv = 0 then T.genericLevel else lv - 1
+            val cell =
+              case IntTable.find (!tvars, id) of
+                SOME c => c
+              | NONE =>
+                  let val c = ref (T.Unbound {id = id, level = lvl, kind = T.KPlain, eq = eq, ordHash = oh})
+                  in IntTable.insert (!tvars, id, c); c end
+            val kind = rkind d
           in
-            case IntTable.find (!tvars, id) of
-              SOME cell => T.TVar cell
-            | NONE =>
-                let val cell = ref (T.Unbound {id = id, level = if lv = 0 then T.genericLevel else lv - 1, kind = kind, eq = eq})
-                in IntTable.insert (!tvars, id, cell); T.TVar cell end
+            cell := T.Unbound {id = id, level = lvl, kind = kind, eq = eq, ordHash = oh};
+            T.TVar cell
           end
       | 1 => let val c = rtycon d in T.TCon (c, P.rlist (fn _ => rty d) r) end
       | 2 => T.TRecord (P.rlist (fn r => let val l = P.rstring r in (l, rty d) end) r)
       | 3 => let val a = rty d in T.TArrow (a, rty d) end
+      | 5 =>
+          let
+            val fs = P.rlist (fn r => let val l = P.rstring r in (l, rty d) end) r
+            val fds = P.roption (P.rlist (fn r => (P.rlist P.rstring r, P.rlist P.rstring r))) r
+          in T.TRelation {fields = fs, fds = fds} end
       | _ => raise P.Bad "not a type"
     end
 
@@ -3552,10 +3735,11 @@ struct
       val flipped = ref false
       fun flip t =
         case T.prune t of
-          T.TVar (ref (T.Unbound {id, level, kind, eq})) =>
-            if !flipped then t else (flipped := true; T.TVar (ref (T.Unbound {id = id, level = level, kind = kind, eq = not eq})))
+          T.TVar (ref (T.Unbound {id, level, kind, eq, ordHash})) =>
+            if !flipped then t else (flipped := true; T.TVar (ref (T.Unbound {id = id, level = level, kind = kind, eq = not eq, ordHash = ordHash})))
         | T.TCon (c, args) => T.TCon (c, List.map flip args)
         | T.TRecord fs => T.TRecord (List.map (fn (l, a) => (l, flip a)) fs)
+        | T.TRelation {fields, fds} => T.TRelation {fields = List.map (fn (l, a) => (l, flip a)) fields, fds = fds}
         | T.TArrow (a, b) => let val a' = flip a in T.TArrow (a', flip b) end
         | t' => t'
       val f = flip t
@@ -4164,6 +4348,7 @@ struct
         in ownFuns := IntMap.insert (!ownFuns, code, f); written := code :: !written; f end
       val funs = P.rlist (fn r => let val n = P.rstring r in (n, rfunref r) end) r
       val overloads = P.rlist (fn _ => let val s = rname (d, kTycon) in (s, roverloadEntry d) end) r
+      val orderTycons = P.rlist (fn _ => rname (d, kTycon)) r
       (* what a type name's static part says, in either layer (staticTycon) *)
       fun rstatic (dd : dec, c : int) : unit =
         let
@@ -4300,7 +4485,7 @@ struct
               else
                 (Option.app (fn h => IntTable.insert (!Expand.globalAliases, v, h)) same;
                  Option.app (fn p => IntTable.insert (!Expand.primGlobals, v, p)) prim;
-                 Option.app (fn t => Ty.bindVar (v, t)) binder;
+                 Option.app (fn t => (Ty.bindVar (v, t); Ty.markScheme v)) binder;
                  Option.app (fn e => Ty.bindExn (v, e)) exnArg;
                  Option.app (fn p => Translate.primAliases := IntMap.insert (!Translate.primAliases, v, p)) alias;
                  if known then Lower.knownBefore := IntMap.insert (!Lower.knownBefore, v, ()) else ());
@@ -4309,7 +4494,21 @@ struct
         | 2 => (rabi (Vector.sub (base, kTycon) + P.rnat a); entries ())
         | 3 => let val c = Vector.sub (base, kTycon) + P.rnat a in rstatic (da, c); rabi c; entries () end
         | _ => raise P.Bad "not a table's entry"
+      val orderFns =
+        if only then []
+        else P.rlist (fn _ =>
+          let val cmp = rname (da, kStamp) val hash = rname (da, kStamp)
+          in {cmp = cmp, hash = hash, global = true} end) a
       val () = if only then () else entries ()
+      val () = if only orelse blank then
+                 List.app (fn tcS =>
+                   if IntMap.member (!Elaborate.orderTypes, tcS) then ()
+                   else Elaborate.orderTypes := IntMap.insert (!Elaborate.orderTypes, tcS, {cmp = ~1, hash = ~1, global = true}))
+                   orderTycons
+               else
+                 ListPair.app (fn (tcS, v) =>
+                   Elaborate.orderTypes := IntMap.insert (!Elaborate.orderTypes, tcS, v))
+                   (orderTycons, orderFns)
       val () = if only orelse P.atEnd a then () else raise P.Bad "bytes after the basis"
       val () = case side of
                  SOME x => if only orelse P.atEnd x then () else raise P.Bad "bytes after the sidecar"
