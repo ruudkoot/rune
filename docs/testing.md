@@ -1802,12 +1802,15 @@ rhc never compiles itself. Each names the jobs that must fail on it, jobs
 that run (rows out of `Planned`). Its job builds it, says how many of rhc's
 outputs (tokens, tree, check) on an even sample of `tests/hs`'s programs
 differ from the good rhc's, and runs the jobs it names in a tree of links to
-the root in which `bin/rhc.rbc` is the mutant's and there is no
-`bin/rhc.layer`, so that the mutant makes the library's units itself rather
-than take the good rhc's snapshot: `CAUGHT` by the first that
+the root in which `bin/rhc.rbc` is the mutant's and `bin/rhc.layer` an empty
+file, so that the mutant makes the library's units itself rather
+than take the good rhc's snapshot. That run makes nothing (`--no-build`): a make in a
+tree of links would write through them into the root and make `bin/rhc.rbc`
+again from the sources unedited. `CAUGHT` by the first that
 fails, else `UNCAUGHT`, or `UNEXERCISED` where no output differs, or
-`STILLBORN`, each but the first a failure, as is a named job that does not
-run. A mutant that names no job is `EQUIVALENT` once it builds, its note
+`STILLBORN`, or `ERROR` where the run made a target or lacked one, each but
+the first a failure, as is a named job that does not
+run; `hs-mutants/tree` checks the tree itself. A mutant that names no job is `EQUIVALENT` once it builds, its note
 arguing, after `equivalent:`, that no program tells it from rhc. `make check` holds the list to the sources (`hs-mutants/prepare`, and
 the first mutant's `built-ID`, a canary); `make test-rhc-mutants`, nightly,
 builds the others and judges them
