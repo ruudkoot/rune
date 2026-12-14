@@ -1,9 +1,13 @@
 # Index: M
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [d](d.md) [e](e.md) [i](i.md) **m** [n](n.md) [o](o.md) [s](s.md) [t](t.md) [v](v.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [j](j.md) [k](k.md) [l](l.md) **m** [n](n.md) [o](o.md) [p](p.md) [q](q.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md)
 
 - `maxDepth` (val): [JSON](../sig/JSON.md#val-maxdepth)
 - `member` (val): [JSON](../sig/JSON.md#val-member)
+- `mergeObject` (val): [JSON_DOC](../sig/JSON_DOC.md#val-mergeobject)
+- `modify` (val): [JSON_DOC](../sig/JSON_DOC.md#val-modify)
+- `modifyValue` (val): [JSON_CURSOR](../sig/JSON_CURSOR.md#val-modifyvalue)
+- `Move` (con): [JSON_PATCH](../sig/JSON_PATCH.md#con-move)
 
 ---
 

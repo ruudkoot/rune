@@ -1,0 +1,524 @@
+{
+ "signatures": {
+  "FONT_BIDI": {
+   "doc": "Unicode UAX \\#9 Bidirectional Algorithm, UAX \\#24 Script Itemization, and\nUAX \\#14 Line Breaking Opportunities.\n\n",
+   "page": "sig/FONT_BIDI.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "base_dir",
+     "spec": "datatype base_dir =\n    DirAuto\n  | DirLtr\n  | DirRtl",
+     "doc": "Requested paragraph base direction for UAX \\#9 paragraph level detection.\n\n",
+     "page": "sig/FONT_BIDI.md#type-base_dir"
+    },
+    {
+     "kind": "datatype",
+     "name": "dir",
+     "spec": "datatype dir =\n    Ltr\n  | Rtl",
+     "doc": "Resolved directional sense of a single visual or logical run.\n\n",
+     "page": "sig/FONT_BIDI.md#type-dir"
+    },
+    {
+     "kind": "datatype",
+     "name": "break_kind",
+     "spec": "datatype break_kind =\n    BreakMandatory\n  | BreakAllowed\n  | BreakProhibited",
+     "doc": "UAX \\#14 line break opportunity classification at a byte boundary.\n\n",
+     "page": "sig/FONT_BIDI.md#type-break_kind"
+    },
+    {
+     "kind": "type",
+     "name": "bidi_run",
+     "spec": "type bidi_run = {\n  startByte : int,\n  endByte : int,\n  level : int,\n  dir : dir,\n  script : string\n}",
+     "doc": "A contiguous byte slice sharing a resolved BiDi embedding level and ISO 15924 script.\n\n",
+     "page": "sig/FONT_BIDI.md#type-bidi_run"
+    },
+    {
+     "kind": "val",
+     "name": "itemize",
+     "spec": "val itemize : base_dir -> string -> {baseLevel : int, runs : bidi_run list}",
+     "doc": "`itemize base s` runs UAX \\#9 bidirectional resolution and UAX \\#24 script itemization on UTF-8 string `s`.\n\nReturns the paragraph `baseLevel` (`0` for LTR, `1` for RTL) and contiguous logical `runs` covering `s`.\n\n**Example** `let val r = itemize DirAuto \"Hello\" in #baseLevel r = 0 andalso List.length (#runs r) = 1 end`\n\n",
+     "page": "sig/FONT_BIDI.md#val-itemize"
+    },
+    {
+     "kind": "val",
+     "name": "reorderLineVisual",
+     "spec": "val reorderLineVisual : bidi_run list -> bidi_run list",
+     "doc": "`reorderLineVisual runs` reorders a line's logical runs into visual left-to-right order per UAX \\#9 rule L2.\n\n**Example** `List.map #startByte (reorderLineVisual [{startByte = 0, endByte = 2, level = 1, dir = Rtl, script = \"Arab\"}, {startByte = 2, endByte = 4, level = 2, dir = Ltr, script = \"Latn\"}]) = [2, 0]`\n\n",
+     "page": "sig/FONT_BIDI.md#val-reorderlinevisual"
+    },
+    {
+     "kind": "val",
+     "name": "mirrorCodepoint",
+     "spec": "val mirrorCodepoint : int -> int option",
+     "doc": "`mirrorCodepoint cp` returns the UAX \\#9 Bidi\\_Mirroring\\_Glyph for `cp`, or `NONE` if `cp` does not mirror.\n\n**Example** `mirrorCodepoint 0x28 = SOME 0x29 andalso mirrorCodepoint 0x41 = NONE`\n\n",
+     "page": "sig/FONT_BIDI.md#val-mirrorcodepoint"
+    },
+    {
+     "kind": "val",
+     "name": "scriptOf",
+     "spec": "val scriptOf : int -> string",
+     "doc": "`scriptOf cp` returns the 4-character ISO 15924 script tag for Unicode code point `cp` per UAX \\#24.\n\n**Example** `scriptOf 0x41 = \"Latn\" andalso scriptOf 0x0627 = \"Arab\" andalso scriptOf 0x03B1 = \"Grek\"`\n\n",
+     "page": "sig/FONT_BIDI.md#val-scriptof"
+    },
+    {
+     "kind": "val",
+     "name": "lineBreakOpportunities",
+     "spec": "val lineBreakOpportunities : string -> (int * break_kind) vector",
+     "doc": "`lineBreakOpportunities s` returns UAX \\#14 line break opportunities `(byteOffset, kind)` after each character of `s`.\n\n**Example** `let val ops = lineBreakOpportunities \"a b\" in Vector.length ops = 3 andalso #2 (Vector.sub (ops, 1)) = BreakAllowed andalso #2 (Vector.sub (ops, 2)) = BreakMandatory end`\n\n",
+     "page": "sig/FONT_BIDI.md#val-linebreakopportunities"
+    }
+   ]
+  },
+  "FONT_BOOK": {
+   "doc": "CSS Fonts Level 4 font discovery, pure-SML embedded geometric sans and math\nfallback OpenType fonts, host font directory scanner, and per-codepoint\nfallback cascade.\n\n",
+   "page": "sig/FONT_BOOK.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "slant",
+     "spec": "datatype slant =\n    Upright\n  | Italic\n  | Oblique",
+     "doc": "Font posture style matching CSS `font-style`.\n\n",
+     "page": "sig/FONT_BOOK.md#type-slant"
+    },
+    {
+     "kind": "datatype",
+     "name": "stretch",
+     "spec": "datatype stretch =\n    UltraCondensed\n  | ExtraCondensed\n  | Condensed\n  | SemiCondensed\n  | NormalStretch\n  | SemiExpanded\n  | Expanded\n  | ExtraExpanded\n  | UltraExpanded",
+     "doc": "Font width classification matching CSS `font-stretch`.\n\n",
+     "page": "sig/FONT_BOOK.md#type-stretch"
+    },
+    {
+     "kind": "type",
+     "name": "query",
+     "spec": "type query = {\n  families : string list,\n  weight : int,\n  slant : slant,\n  stretch : stretch,\n  monospace : bool\n}",
+     "doc": "CSS Fonts Level 4 font selection query with ordered family cascade.\n\n",
+     "page": "sig/FONT_BOOK.md#type-query"
+    },
+    {
+     "kind": "type",
+     "name": "face_info",
+     "spec": "type face_info = {\n  family : string,\n  style : string,\n  weight : int,\n  slant : slant,\n  monospace : bool,\n  opticalSizePt : real option,\n  hasMathTable : bool\n}",
+     "doc": "Summary metadata for one loaded OpenType font face.\n\n",
+     "page": "sig/FONT_BOOK.md#type-face_info"
+    },
+    {
+     "kind": "type",
+     "name": "typeface_pair",
+     "spec": "type typeface_pair = {\n  prose : query,\n  mathFamily : string,\n  scaleMathToExHeight : bool\n}",
+     "doc": "Coordinated prose-and-math superfamily pair for seamless LaTeX typography.\n\n",
+     "page": "sig/FONT_BOOK.md#type-typeface_pair"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "An immutable collection of loaded OpenType faces with an embedded fallback font.\n\n",
+     "page": "sig/FONT_BOOK.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "defaultQuery",
+     "spec": "val defaultQuery : query",
+     "doc": "Default upright sans-serif prose query targeting the embedded fallback font.\n\n**Example** `#weight defaultQuery = 400 andalso #slant defaultQuery = Upright`\n\n",
+     "page": "sig/FONT_BOOK.md#val-defaultquery"
+    },
+    {
+     "kind": "val",
+     "name": "mathQuery",
+     "spec": "val mathQuery : query",
+     "doc": "Default math font query preferring Latin Modern Math and DejaVu Math TeX Gyre.\n\n**Example** `not (List.null (#families mathQuery))`\n\n",
+     "page": "sig/FONT_BOOK.md#val-mathquery"
+    },
+    {
+     "kind": "val",
+     "name": "latinModernPair",
+     "spec": "val latinModernPair : typeface_pair",
+     "doc": "Coordinated Latin Modern Roman and Latin Modern Math typeface pair with optical-size selection.\n\n**Example** `#mathFamily latinModernPair = \"Latin Modern Math\"`\n\n",
+     "page": "sig/FONT_BOOK.md#val-latinmodernpair"
+    },
+    {
+     "kind": "val",
+     "name": "dejaVuPair",
+     "spec": "val dejaVuPair : typeface_pair",
+     "doc": "Coordinated DejaVu Serif and DejaVu Math TeX Gyre typeface pair with x-height matching.\n\n**Example** `#scaleMathToExHeight dejaVuPair`\n\n",
+     "page": "sig/FONT_BOOK.md#val-dejavupair"
+    },
+    {
+     "kind": "val",
+     "name": "default",
+     "spec": "val default : unit -> t",
+     "doc": "`default ()` returns a font book containing only the pure-SML embedded text and math fallback font.\n\n**Example** `List.length (faces (default ())) = 1`\n\n",
+     "page": "sig/FONT_BOOK.md#val-default"
+    },
+    {
+     "kind": "val",
+     "name": "withSystemFonts",
+     "spec": "val withSystemFonts : unit -> t",
+     "doc": "`withSystemFonts ()` returns a font book populated with embedded and discovered host system fonts.\n\nScans Latin Modern, DejaVu, and standard `/usr/share/fonts` directories when present on the host.\n\n",
+     "page": "sig/FONT_BOOK.md#val-withsystemfonts"
+    },
+    {
+     "kind": "val",
+     "name": "addFont",
+     "spec": "val addFont : t * OpenType.font -> t",
+     "doc": "`addFont (book, font)` returns `book` extended with parsed OpenType face `font`.\n\n",
+     "page": "sig/FONT_BOOK.md#val-addfont"
+    },
+    {
+     "kind": "val",
+     "name": "addFontBytes",
+     "spec": "val addFontBytes : t * Word8Vector.vector -> t",
+     "doc": "`addFontBytes (book, bytes)` parses a single sfnt or TTC/OTC collection from `bytes` and adds all faces to `book`.\n\n**Raises** `OpenType.OpenTypeError` if `bytes` is not a valid OpenType or TrueType font container.\n\n",
+     "page": "sig/FONT_BOOK.md#val-addfontbytes"
+    },
+    {
+     "kind": "val",
+     "name": "addDirectory",
+     "spec": "val addDirectory : t * string -> t",
+     "doc": "`addDirectory (book, dir)` recursively scans `dir` for `.ttf`, `.otf`, `.ttc`, and `.otc` files and adds valid faces to `book`.\n\n",
+     "page": "sig/FONT_BOOK.md#val-adddirectory"
+    },
+    {
+     "kind": "val",
+     "name": "faces",
+     "spec": "val faces : t -> face_info list",
+     "doc": "`faces book` returns metadata records for all faces currently loaded in `book`.\n\n**Example** `List.all (fn f => #hasMathTable f) (faces (default ()))`\n\n",
+     "page": "sig/FONT_BOOK.md#val-faces"
+    },
+    {
+     "kind": "val",
+     "name": "resolve",
+     "spec": "val resolve : t * query -> OpenType.font",
+     "doc": "`resolve (book, q)` selects the best-matching face in `book` for query `q` using CSS Fonts Level 4 matching.\n\n**Example** `let val b = default () val f = resolve (b, defaultQuery) in Option.isSome (OpenType.glyphId (f, 65)) end`\n\n",
+     "page": "sig/FONT_BOOK.md#val-resolve"
+    },
+    {
+     "kind": "val",
+     "name": "resolveOptical",
+     "spec": "val resolveOptical : t * query * real -> OpenType.font",
+     "doc": "`resolveOptical (book, q, sizePt)` selects the best-matching face for `q` whose optical design size is closest to `sizePt`.\n\n**Example** `let val b = default () val f = resolveOptical (b, defaultQuery, 10.0) in #unitsPerEm (OpenType.metrics f) > 0 end`\n\n",
+     "page": "sig/FONT_BOOK.md#val-resolveoptical"
+    },
+    {
+     "kind": "val",
+     "name": "resolveForCodepoint",
+     "spec": "val resolveForCodepoint : t * query * int -> OpenType.font",
+     "doc": "`resolveForCodepoint (book, q, cp)` selects the best-matching face for `q` that provides a glyph for Unicode code point `cp`.\n\n**Example** `let val b = default () val f = resolveForCodepoint (b, defaultQuery, 0x03B1) in Option.isSome (OpenType.glyphId (f, 0x03B1)) end`\n\n",
+     "page": "sig/FONT_BOOK.md#val-resolveforcodepoint"
+    },
+    {
+     "kind": "val",
+     "name": "resolveMath",
+     "spec": "val resolveMath : t * typeface_pair * real -> {font : OpenType.font, effectiveSizePt : real}",
+     "doc": "`resolveMath (book, pair, sizePt)` resolves the math font for `pair` and computes its x-height-matched effective point size.\n\n**Example** `let val b = default () val r = resolveMath (b, latinModernPair, 12.0) in #effectiveSizePt r > 0.0 end`\n\n",
+     "page": "sig/FONT_BOOK.md#val-resolvemath"
+    },
+    {
+     "kind": "val",
+     "name": "mathFont",
+     "spec": "val mathFont : t -> OpenType.font",
+     "doc": "`mathFont book` returns the preferred math-capable OpenType font in `book`.\n\n**Example** `Option.isSome (OpenType.rawTable (mathFont (default ()), \"MATH\"))`\n\n",
+     "page": "sig/FONT_BOOK.md#val-mathfont"
+    }
+   ]
+  },
+  "FONT_LAYOUT": {
+   "doc": "Multi-line bidirectional paragraph layout with greedy and Knuth-Plass (1981)\noptimal line breaking and mixed prose / inline LaTeX math spans.\n\n",
+   "page": "sig/FONT_LAYOUT.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "wrap_mode",
+     "spec": "datatype wrap_mode =\n    NoWrap\n  | GreedyWrap\n  | KnuthPlassOptimal",
+     "doc": "Line-wrapping algorithm used to break paragraphs across `maxWidthPt`.\n\n",
+     "page": "sig/FONT_LAYOUT.md#type-wrap_mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "align",
+     "spec": "datatype align =\n    AlignLeft\n  | AlignCenter\n  | AlignRight\n  | AlignJustify",
+     "doc": "Horizontal alignment of lines within the paragraph measure.\n\n",
+     "page": "sig/FONT_LAYOUT.md#type-align"
+    },
+    {
+     "kind": "datatype",
+     "name": "inline",
+     "spec": "datatype inline =\n    TextSpan of {\n      text : string,\n      query : FontBook.query,\n      sizePt : real,\n      features : FontShape.feature list\n    }\n  | InlineMath of {\n      latex : string,\n      sizePt : real,\n      style : FontMath.math_style\n    }",
+     "doc": "A single inline element in a rich styled paragraph.\n\n",
+     "page": "sig/FONT_LAYOUT.md#type-inline"
+    },
+    {
+     "kind": "type",
+     "name": "positioned_glyph",
+     "spec": "type positioned_glyph = {\n  font : OpenType.font,\n  glyphId : int,\n  codepoint : int option,\n  sizePt : real,\n  xPt : real,\n  yPt : real,\n  cluster : int\n}",
+     "doc": "A shaped glyph positioned relative to its line's `y = 0` baseline (Y-up in points).\n\n",
+     "page": "sig/FONT_LAYOUT.md#type-positioned_glyph"
+    },
+    {
+     "kind": "type",
+     "name": "rule_box",
+     "spec": "type rule_box = {xPt : real, yPt : real, widthPt : real, heightPt : real}",
+     "doc": "A filled axis-aligned rule (such as a fraction bar or radical vinculum) relative to the line baseline.\n\n",
+     "page": "sig/FONT_LAYOUT.md#type-rule_box"
+    },
+    {
+     "kind": "type",
+     "name": "line",
+     "spec": "type line = {\n  glyphs : positioned_glyph list,\n  rules : rule_box list,\n  widthPt : real,\n  ascentPt : real,\n  descentPt : real,\n  baselineYPt : real\n}",
+     "doc": "One laid-out horizontal line with shared-baseline glyphs, math rules, and vertical metrics.\n\n",
+     "page": "sig/FONT_LAYOUT.md#type-line"
+    },
+    {
+     "kind": "type",
+     "name": "paragraph",
+     "spec": "type paragraph = {\n  lines : line list,\n  widthPt : real,\n  heightPt : real,\n  firstBaselineYPt : real\n}",
+     "doc": "A laid-out multi-line paragraph with aggregate dimensions and first-line baseline offset.\n\n",
+     "page": "sig/FONT_LAYOUT.md#type-paragraph"
+    },
+    {
+     "kind": "type",
+     "name": "paragraph_options",
+     "spec": "type paragraph_options = {\n  book : FontBook.t,\n  typeface : FontBook.typeface_pair,\n  sizePt : real,\n  maxWidthPt : real option,\n  lineHeightFactor : real,\n  baseDir : FontBidi.base_dir,\n  wrap : wrap_mode,\n  align : align,\n  tabularNums : bool\n}",
+     "doc": "Formatting, wrapping, alignment, and typeface options for paragraph layout.\n\n",
+     "page": "sig/FONT_LAYOUT.md#type-paragraph_options"
+    },
+    {
+     "kind": "val",
+     "name": "layoutParagraph",
+     "spec": "val layoutParagraph : paragraph_options -> string -> paragraph",
+     "doc": "`layoutParagraph opts text` lays out plain bidirectional UTF-8 prose `text` into wrapped lines.\n\n**Example** `let val b = FontBook.default () val p = layoutParagraph {book = b, typeface = FontBook.latinModernPair, sizePt = 12.0, maxWidthPt = NONE, lineHeightFactor = 1.2, baseDir = FontBidi.DirAuto, wrap = NoWrap, align = AlignLeft, tabularNums = true} \"Hello world\" in List.length (#lines p) = 1 andalso #widthPt p > 0.0 end`\n\n",
+     "page": "sig/FONT_LAYOUT.md#val-layoutparagraph"
+    },
+    {
+     "kind": "val",
+     "name": "layoutMixedMath",
+     "spec": "val layoutMixedMath : paragraph_options -> string -> paragraph",
+     "doc": "`layoutMixedMath opts text` splits `text` on unescaped `$...$` math spans (honoring `\\$`) and lays out prose and math on one shared `y = 0` baseline.\n\n**Example** `let val b = FontBook.default () val p = layoutMixedMath {book = b, typeface = FontBook.latinModernPair, sizePt = 12.0, maxWidthPt = NONE, lineHeightFactor = 1.2, baseDir = FontBidi.DirLtr, wrap = NoWrap, align = AlignLeft, tabularNums = true} \"Value $x^2 + 1$\" in List.length (#lines p) = 1 andalso #widthPt p > 0.0 end`\n\n",
+     "page": "sig/FONT_LAYOUT.md#val-layoutmixedmath"
+    },
+    {
+     "kind": "val",
+     "name": "layoutRich",
+     "spec": "val layoutRich : {\n  book : FontBook.t,\n  maxWidthPt : real option,\n  lineHeightFactor : real,\n  baseDir : FontBidi.base_dir,\n  wrap : wrap_mode,\n  align : align\n} -> inline list -> paragraph",
+     "doc": "`layoutRich cfg spans` lays out a heterogeneous list of styled `TextSpan` and `InlineMath` items.\n\n**Example** `let val b = FontBook.default () val p = layoutRich {book = b, maxWidthPt = NONE, lineHeightFactor = 1.2, baseDir = FontBidi.DirLtr, wrap = NoWrap, align = AlignLeft} [TextSpan {text = \"A \", query = FontBook.defaultQuery, sizePt = 12.0, features = []}, InlineMath {latex = \"x+1\", sizePt = 12.0, style = FontMath.TextStyle}] in List.length (#lines p) = 1 end`\n\n",
+     "page": "sig/FONT_LAYOUT.md#val-layoutrich"
+    }
+   ]
+  },
+  "FONT_MATH": {
+   "doc": "LaTeX math parser and ISO/IEC 14496-22 section 6.3.6 OpenType MATH table\nplus Knuth TeXbook Appendix G formula layout engine.\n\n",
+   "page": "sig/FONT_MATH.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "math_style",
+     "spec": "datatype math_style =\n    DisplayStyle\n  | TextStyle\n  | ScriptStyle\n  | ScriptScriptStyle",
+     "doc": "TeX math display style level controlling scaling, limits, and mu-spacing.\n\n",
+     "page": "sig/FONT_MATH.md#type-math_style"
+    },
+    {
+     "kind": "datatype",
+     "name": "math_font_style",
+     "spec": "datatype math_font_style =\n    MathDefault\n  | MathRoman\n  | MathBold\n  | MathItalic\n  | MathSans\n  | MathMono\n  | MathCal\n  | MathBlackboard",
+     "doc": "Mathematical alphabet style selected by font commands such as `\\mathbf` or `\\mathbb`.\n\n",
+     "page": "sig/FONT_MATH.md#type-math_font_style"
+    },
+    {
+     "kind": "datatype",
+     "name": "math_ast",
+     "spec": "datatype math_ast =\n    MOrd of string\n  | MOp of {text : string, limits : bool option}\n  | MBin of string\n  | MRel of string\n  | MOpen of string\n  | MClose of string\n  | MPunct of string\n  | MFrac of {num : math_ast, den : math_ast, barThickness : real option}\n  | MSqrt of {index : math_ast option, radicand : math_ast}\n  | MScript of {base : math_ast, sub : math_ast option, sup : math_ast option}\n  | MAccent of {accent : string, wide : bool, body : math_ast}\n  | MDelim of {left : string, right : string, body : math_ast}\n  | MMatrix of {left : string, right : string, rows : math_ast list list}\n  | MText of string\n  | MStyled of math_font_style * math_ast\n  | MSpace of real\n  | MRow of math_ast list",
+     "doc": "Typed abstract syntax tree produced by `parseLatex` and consumed by `layoutAst`.\n\n",
+     "page": "sig/FONT_MATH.md#type-math_ast"
+    },
+    {
+     "kind": "datatype",
+     "name": "math_prim",
+     "spec": "datatype math_prim =\n    MathGlyph of {\n      font : OpenType.font,\n      glyphId : int,\n      codepoint : int option,\n      sizePt : real,\n      xPt : real,\n      yPt : real\n    }\n  | MathRule of {xPt : real, yPt : real, widthPt : real, heightPt : real}",
+     "doc": "Positioned drawing primitive emitted inside a `math_box` in baseline-relative Y-up points.\n\n",
+     "page": "sig/FONT_MATH.md#type-math_prim"
+    },
+    {
+     "kind": "type",
+     "name": "math_box",
+     "spec": "type math_box = {\n  widthPt : real,\n  ascentPt : real,\n  descentPt : real,\n  italicCorrPt : real,\n  prims : math_prim list\n}",
+     "doc": "Measured and laid-out mathematical formula box aligned to baseline `y = 0`.\n\n",
+     "page": "sig/FONT_MATH.md#type-math_box"
+    },
+    {
+     "kind": "exception",
+     "name": "MathParseError",
+     "spec": "exception MathParseError of {offset : int, message : string}",
+     "doc": "Raised by `parseLatex` and `typeset` on syntax errors or excessive nesting depth (`> 64`).\n\n",
+     "page": "sig/FONT_MATH.md#exn-mathparseerror"
+    },
+    {
+     "kind": "val",
+     "name": "parseLatex",
+     "spec": "val parseLatex : string -> math_ast",
+     "doc": "`parseLatex src` parses LaTeX math source `src` into a `math_ast`.\n\nEnforces a maximum nesting depth of 64 levels.\n\n**Raises** `MathParseError` on malformed syntax, unmatched delimiters, or excessive nesting.\n\n**Example** `case parseLatex \"\\\\frac{a}{b}\" of MFrac _ => true | _ => false`\n\n",
+     "page": "sig/FONT_MATH.md#val-parselatex"
+    },
+    {
+     "kind": "val",
+     "name": "layoutAst",
+     "spec": "val layoutAst : FontBook.t * {\n  typeface : FontBook.typeface_pair,\n  sizePt : real,\n  style : math_style\n} -> math_ast -> math_box",
+     "doc": "`layoutAst (book, cfg) ast` typesets `ast` into a positioned `math_box` using OpenType `MATH` and Knuth Appendix G rules.\n\nApplies the 8-state cramped style lattice, 8x8 mu-spacing with unary `+/-` demotion,\n`ssty`/`dtls` substitutions, and paired prose shaping for `MText`.\n\n",
+     "page": "sig/FONT_MATH.md#val-layoutast"
+    },
+    {
+     "kind": "val",
+     "name": "typeset",
+     "spec": "val typeset : FontBook.t * {\n  typeface : FontBook.typeface_pair,\n  sizePt : real,\n  style : math_style\n} -> string -> math_box",
+     "doc": "`typeset (book, cfg) latex` parses and lays out LaTeX formula `latex` into a `math_box`.\n\n**Raises** `MathParseError` if `latex` fails to parse.\n\n**Example** `let val b = FontBook.default () val box = typeset (b, {typeface = FontBook.latinModernPair, sizePt = 12.0, style = DisplayStyle}) \"x^2 + 1\" in #widthPt box > 0.0 andalso not (List.null (#prims box)) end`\n\n",
+     "page": "sig/FONT_MATH.md#val-typeset"
+    },
+    {
+     "kind": "val",
+     "name": "toOutlinesPt",
+     "spec": "val toOutlinesPt : math_box -> Geom2d.segment list list",
+     "doc": "`toOutlinesPt box` converts all glyphs and rules in `box` into closed 2D vector contours in points.\n\n**Example** `let val b = FontBook.default () val box = typeset (b, {typeface = FontBook.latinModernPair, sizePt = 12.0, style = TextStyle}) \"\\\\frac{1}{2}\" in not (List.null (toOutlinesPt box)) end`\n\n",
+     "page": "sig/FONT_MATH.md#val-tooutlinespt"
+    }
+   ]
+  },
+  "FONT_RASTER": {
+   "doc": "FreeType-style stem and blue-zone auto-hinter, exact analytical\nsigned-trapezoid glyph rasterizer (linear-light GrayscaleAA, 5-tap FIR\nSubpixelLcdRgb, and Sdf), and bounded LRU glyph cache.\n\n",
+   "page": "sig/FONT_RASTER.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "hint_mode",
+     "spec": "datatype hint_mode =\n    HintNone\n  | HintAutoGrid",
+     "doc": "Outline grid-fitting mode applied prior to rasterization.\n\n",
+     "page": "sig/FONT_RASTER.md#type-hint_mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "mask_kind",
+     "spec": "datatype mask_kind =\n    GrayscaleAA\n  | SubpixelLcdRgb\n  | Sdf of {spreadPx : real}",
+     "doc": "Coverage mask representation emitted by `rasterizeGlyph`.\n\n",
+     "page": "sig/FONT_RASTER.md#type-mask_kind"
+    },
+    {
+     "kind": "type",
+     "name": "glyph_bitmap",
+     "spec": "type glyph_bitmap = {\n  leftPx : int,\n  topPx : int,\n  width : int,\n  height : int,\n  stride : int,\n  kind : mask_kind,\n  data : Word8Vector.vector\n}",
+     "doc": "A rasterized glyph coverage bitmap positioned relative to the glyph origin `(0, 0)`.\n\n",
+     "page": "sig/FONT_RASTER.md#type-glyph_bitmap"
+    },
+    {
+     "kind": "type",
+     "name": "cache",
+     "spec": "type cache",
+     "doc": "Mutable bounded least-recently-used cache of rasterized `glyph_bitmap` entries.\n\n",
+     "page": "sig/FONT_RASTER.md#type-cache"
+    },
+    {
+     "kind": "val",
+     "name": "createCache",
+     "spec": "val createCache : {maxEntries : int, maxBytes : int} -> cache",
+     "doc": "`createCache cfg` allocates an empty bounded LRU glyph cache capped at `maxEntries` and `maxBytes`.\n\n**Example** `let val c = createCache {maxEntries = 16, maxBytes = 65536} val st = cacheStats c in #entries st = 0 andalso #hits st = 0 end`\n\n",
+     "page": "sig/FONT_RASTER.md#val-createcache"
+    },
+    {
+     "kind": "val",
+     "name": "cacheStats",
+     "spec": "val cacheStats : cache -> {entries : int, bytes : int, hits : int, misses : int}",
+     "doc": "`cacheStats c` returns the current entry count, cached byte footprint, hit count, and miss count of `c`.\n\n**Example** `let val c = createCache {maxEntries = 8, maxBytes = 16384} in #bytes (cacheStats c) = 0 end`\n\n",
+     "page": "sig/FONT_RASTER.md#val-cachestats"
+    },
+    {
+     "kind": "val",
+     "name": "rasterizeGlyph",
+     "spec": "val rasterizeGlyph : cache -> {\n  font : OpenType.font,\n  glyphId : int,\n  sizePx : real,\n  subpixelX : real,\n  subpixelY : real,\n  hint : hint_mode,\n  kind : mask_kind\n} -> glyph_bitmap",
+     "doc": "`rasterizeGlyph c req` rasterizes glyph `glyphId` of `font` at `sizePx` pixels with subpixel shift, hinting, and mask format, caching the result in `c`.\n\n**Example** `let val b = FontBook.default () val f = FontBook.resolve (b, FontBook.defaultQuery) val g = Option.valOf (OpenType.glyphId (f, 65)) val c = createCache {maxEntries = 16, maxBytes = 65536} val bm = rasterizeGlyph c {font = f, glyphId = g, sizePx = 16.0, subpixelX = 0.0, subpixelY = 0.0, hint = HintNone, kind = GrayscaleAA} in #width bm > 0 andalso #height bm > 0 end`\n\n",
+     "page": "sig/FONT_RASTER.md#val-rasterizeglyph"
+    },
+    {
+     "kind": "val",
+     "name": "compositeParagraph",
+     "spec": "val compositeParagraph : cache -> {\n  dst : Image.t,\n  xPx : real,\n  yPx : real,\n  color : Color.t,\n  dpi : real,\n  hint : hint_mode,\n  lcd : bool\n} -> FontLayout.paragraph -> Image.t",
+     "doc": "`compositeParagraph c cfg para` renders every glyph and math rule of `para` onto a copy of `dst` using linear-light sRGB compositing.\n\n**Example** `let val b = FontBook.default () val p = FontLayout.layoutParagraph {book = b, typeface = FontBook.latinModernPair, sizePt = 12.0, maxWidthPt = NONE, lineHeightFactor = 1.2, baseDir = FontBidi.DirLtr, wrap = FontLayout.NoWrap, align = FontLayout.AlignLeft, tabularNums = true} \"A\" val dst = Image.tabulate {width = 32, height = 32, layout = Image.Rgba8, colorSpace = Image.SRgb, alpha = Image.Unassociated} (fn _ => (1.0, 1.0, 1.0, 1.0)) val c = createCache {maxEntries = 16, maxBytes = 65536} val out = compositeParagraph c {dst = dst, xPx = 2.0, yPx = 2.0, color = Color.black, dpi = 96.0, hint = HintNone, lcd = false} p in Image.width out = 32 end`\n\n",
+     "page": "sig/FONT_RASTER.md#val-compositeparagraph"
+    },
+    {
+     "kind": "val",
+     "name": "compositeMathBox",
+     "spec": "val compositeMathBox : cache -> {\n  dst : Image.t,\n  xPx : real,\n  yPx : real,\n  color : Color.t,\n  dpi : real\n} -> FontMath.math_box -> Image.t",
+     "doc": "`compositeMathBox c cfg box` renders every glyph and rule of `box` onto a copy of `dst` with its baseline at `(xPx, yPx)` using linear-light sRGB compositing.\n\n**Example** `let val b = FontBook.default () val m = FontMath.typeset (b, {typeface = FontBook.latinModernPair, sizePt = 12.0, style = FontMath.DisplayStyle}) \"x+1\" val dst = Image.tabulate {width = 48, height = 32, layout = Image.Rgba8, colorSpace = Image.SRgb, alpha = Image.Unassociated} (fn _ => (1.0, 1.0, 1.0, 1.0)) val c = createCache {maxEntries = 16, maxBytes = 65536} val out = compositeMathBox c {dst = dst, xPx = 4.0, yPx = 20.0, color = Color.black, dpi = 96.0} m in Image.height out = 32 end`\n\n",
+     "page": "sig/FONT_RASTER.md#val-compositemathbox"
+    }
+   ]
+  },
+  "FONT_SHAPE": {
+   "doc": "HarfBuzz-model OpenType GDEF, GSUB (Lookups 1..8), and GPOS (Lookups 1..9)\nshaping engine with kern fallback, Arabic joining, and tabular numerals.\n\n",
+   "page": "sig/FONT_SHAPE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "feature",
+     "spec": "type feature = {tag : string, value : int}",
+     "doc": "An OpenType feature tag (4 ASCII characters) and integer parameter value (`0` disables, `>= 1` enables).\n\n",
+     "page": "sig/FONT_SHAPE.md#type-feature"
+    },
+    {
+     "kind": "type",
+     "name": "shaped_glyph",
+     "spec": "type shaped_glyph = {\n  font : OpenType.font,\n  glyphId : int,\n  codepoint : int option,\n  cluster : int,\n  sizePt : real,\n  xAdvancePt : real,\n  yAdvancePt : real,\n  xOffsetPt : real,\n  yOffsetPt : real\n}",
+     "doc": "A single shaped and positioned glyph in visual order with advances and offsets in typographic points.\n\n",
+     "page": "sig/FONT_SHAPE.md#type-shaped_glyph"
+    },
+    {
+     "kind": "type",
+     "name": "shape_options",
+     "spec": "type shape_options = {\n  sizePt : real,\n  script : string option,\n  language : string option,\n  dir : FontBidi.dir,\n  features : feature list,\n  tabularNums : bool\n}",
+     "doc": "Configuration controlling script, language, direction, OpenType features, and tabular numerals.\n\n",
+     "page": "sig/FONT_SHAPE.md#type-shape_options"
+    },
+    {
+     "kind": "type",
+     "name": "run_metrics",
+     "spec": "type run_metrics = {\n  advancePt : real,\n  ascentPt : real,\n  descentPt : real,\n  bboxPt : Geom2d.bbox\n}",
+     "doc": "Aggregate advance, vertical line metrics, and tight outline bounding box of a shaped run in points.\n\n",
+     "page": "sig/FONT_SHAPE.md#type-run_metrics"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : real -> shape_options",
+     "doc": "`defaultOptions sizePt` returns default LTR shaping options at `sizePt` points with tabular numerals enabled.\n\n**Example** `Real.== (#sizePt (defaultOptions 12.0), 12.0) andalso #tabularNums (defaultOptions 12.0)`\n\n",
+     "page": "sig/FONT_SHAPE.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "shapeRun",
+     "spec": "val shapeRun : FontBook.t * FontBook.query * shape_options * string -> shaped_glyph list",
+     "doc": "`shapeRun (book, query, opts, text)` shapes UTF-8 `text` into positioned glyphs using OpenType `GDEF`, `GSUB`, `GPOS`, and `kern`.\n\nApplies per-codepoint font fallback, BiDi mirroring for RTL runs, Arabic contextual joining,\nmonotonic byte clusters, lookup recursion cap `<= 64`, and expansion cap `<= 8x`.\n\n**Example** `let val b = FontBook.default () val gs = shapeRun (b, FontBook.defaultQuery, defaultOptions 12.0, \"Hello\") in List.length gs = 5 end`\n\n",
+     "page": "sig/FONT_SHAPE.md#val-shaperun"
+    },
+    {
+     "kind": "val",
+     "name": "measureRun",
+     "spec": "val measureRun : shaped_glyph list -> run_metrics",
+     "doc": "`measureRun glyphs` computes total horizontal advance, maximum ascent, maximum descent, and tight outline bounding box in points.\n\n**Example** `let val b = FontBook.default () val m = measureRun (shapeRun (b, FontBook.defaultQuery, defaultOptions 12.0, \"Hi\")) in #advancePt m > 0.0 andalso #ascentPt m > 0.0 end`\n\n",
+     "page": "sig/FONT_SHAPE.md#val-measurerun"
+    },
+    {
+     "kind": "val",
+     "name": "glyphOutlinePt",
+     "spec": "val glyphOutlinePt : shaped_glyph -> Geom2d.segment list list",
+     "doc": "`glyphOutlinePt g` extracts the vector outline contours of shaped glyph `g` scaled to points at `#sizePt g`.\n\n**Example** `let val b = FontBook.default () val gs = shapeRun (b, FontBook.defaultQuery, defaultOptions 12.0, \"A\") in not (List.null (glyphOutlinePt (List.hd gs))) end`\n\n",
+     "page": "sig/FONT_SHAPE.md#val-glyphoutlinept"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "FontBidi": "FONT_BIDI",
+  "FontBook": "FONT_BOOK",
+  "FontLayout": "FONT_LAYOUT",
+  "FontMath": "FONT_MATH",
+  "FontRaster": "FONT_RASTER",
+  "FontShape": "FONT_SHAPE"
+ }
+}

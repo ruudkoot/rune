@@ -224,8 +224,8 @@ struct
 
   (* ---- the tree ---- *)
 
-  val covers = ["covers:lib/language/haskell/*", "covers:src/rhc/*", "covers:share/rhc/*", "covers:tests/hs/ffi/*",
-                "covers:tests/runner/hsffi.sml", "covers:rhc.build", "covers:rhc.plan", "covers:runtime/foreign*"]
+  (* rhc's foreign imports test rhc and the VM's foreign calls *)
+  val components = ["component:rhc", "component:ffi"]
 
   fun tree () =
     let
@@ -237,8 +237,8 @@ struct
          2010 Main *)
       fun held t = case HsConformance.language2010 () of SOME why => Test.pending why t | NONE => t
     in
-      tagged (["hs"] @ covers)
-        (Test.requires ["rhc", "ffi-runtime"]
+      tagged (["hs"] @ components)
+        ((Test.requires ["ffi-runtime"] o Test.needs ["bin/rhc", "bin/runevm"])
            (Test.describe "hs/ffi" (List.map (held o tagged ["check"]) (programs @ refused @ [cost]))))
     end
 

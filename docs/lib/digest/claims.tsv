@@ -1,10 +1,14 @@
 name	kind	signature	realisations	status	origin	source
+CONSTANT_TIME	signature			required	declared	lib/digest/constant_time_sig.sml
 DIGEST	signature			required	declared	lib/digest/digest_sig.sml
-HEX	signature			required	declared	lib/digest/hex_sig.sml
+FNV1A	signature			required	declared	lib/digest/fnv1a_sig.sml
 HMAC	signature			required	declared	lib/digest/hmac_sig.sml
 MURMUR2	signature			required	declared	lib/digest/murmur2_sig.sml
-Hex	structure	HEX		required	claimed	lib/digest/hex.sml
+ConstantTime	structure	CONSTANT_TIME		required	claimed	lib/digest/constant_time.sml
+Fnv1a	structure	FNV1A		required	claimed	lib/digest/fnv1a.sml
 HmacFn	functor	HMAC		required	claimed	lib/digest/hmac_fn.sml
+HmacMd5	structure	HMAC		required	claimed	lib/digest/hmac_fn.sml
 HmacSha256	structure	HMAC		required	claimed	lib/digest/hmac_fn.sml
+Md5	structure	DIGEST		required	claimed	lib/digest/md5.sml
 Murmur2	structure	MURMUR2		required	ascribed	lib/digest/murmur2.sml
 Sha256	structure	DIGEST		required	claimed	lib/digest/sha256.sml

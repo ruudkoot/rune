@@ -10,6 +10,7 @@ files
   util/ident.sml
   util/source.sml
   util/error.sml
+  util/jsonemit.sml
   util/color.sml
   util/diagnostic.sml
   util/pass.sml

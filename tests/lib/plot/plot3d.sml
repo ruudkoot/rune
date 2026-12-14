@@ -1,0 +1,173 @@
+(* libraries: test/unit color geom2d geom3d math image font draw plot *)
+(* Unit tests for 3D mathematical plotting: surface3d (with wireframe and floor
+   contours), parametricSurface3d, complexSurface3d, curve3d, scatter3d,
+   quiver3d, odeTrajectory3d (Lorenz attractor), BspExactVector & DepthSortPainter
+   projection, 3D hitTestFigure picking, and native Image.t rendering. *)
+structure Plot3dTests =
+struct
+  val check = Expect.that
+  structure G2 = Geom2d
+  structure G3 = Geom3d
+
+  fun countDistinctColors (img : Image.t) : int =
+    let
+      val w = Image.width img
+      val h = Image.height img
+      (* Sample a stride grid and count distinct quantized RGB buckets *)
+      val seen = Array.array (512, false)
+      val cnt = ref 0
+      fun scanY y =
+        if y >= h then ()
+        else
+          let
+            fun scanX x =
+              if x >= w then ()
+              else
+                let
+                  val (r, g, b, _) = Image.getRgba8 (img, x, y)
+                  val bucket = (Word8.toInt r div 32) * 64 + (Word8.toInt g div 32) * 8 + (Word8.toInt b div 32)
+                in
+                  if not (Array.sub (seen, bucket)) then (
+                    Array.update (seen, bucket, true);
+                    cnt := !cnt + 1
+                  ) else ();
+                  scanX (x + 2)
+                end
+          in scanX 0; scanY (y + 2) end
+    in
+      scanY 0;
+      !cnt
+    end
+
+  fun testSurface3dWithFloorContoursAndBsp () =
+    let
+      val book = FontBook.default ()
+      fun sombrero (x, y) =
+        let val r = Math.sqrt (x * x + y * y)
+        in if r < 1.0e~6 then 1.0 else Math.sin r / r end
+
+      val p3 =
+        Plot.withTitle3d "Sombrero $z = \\frac{\\sin r}{r}$" (
+          Plot.withAxisLabels3d ("$x$", "$y$", "$z$") (
+            Plot.withCamera3d {azimuthDeg = 38.0, elevationDeg = 30.0, distance = 4.2} (
+              Plot.withSizePt3d (200.0, 160.0) (
+                Plot.plot3d [
+                  Plot.withLabel3d "sombrero" (
+                    Plot.withColormap3d ColorPalette.viridis (
+                      Plot.surface3d ({
+                        xRange = (~6.0, 6.0), yRange = (~6.0, 6.0),
+                        grid = (14, 14), wireframe = true, floorContours = true
+                      }, sombrero)))
+                ]))))
+
+      val figBsp = Plot.single3d (Plot.withHsr3d (Draw3d.BspExactVector {maxBspFragments = 40000}) p3)
+      val figPaint = Plot.single3d (Plot.withHsr3d Draw3d.DepthSortPainter p3)
+
+      val cfBsp = Plot.compile book figBsp
+      val imgBsp = Plot.toImage (book, {dpi = 72.0}) figBsp
+      val imgPaint = Plot.toImage (book, {dpi = 72.0}) figPaint
+
+      val pv3 = Vector.sub (#panels3d cfBsp, 0)
+      val hitCenter = Plot.hitTestFigure (cfBsp, G2.pt (100.0, 88.0), 4.0)
+      val hitSurface = List.exists (fn
+        Plot.HitSurface3d {series = "sombrero", ...} => true
+      | _ => false) hitCenter
+    in
+      check ("3D surface compiles with valid panel3d_view dataBox",
+        Vector.length (#panels3d cfBsp) = 1
+        andalso #minX (#dataBox pv3) <= ~5.9 andalso #maxX (#dataBox pv3) >= 5.9
+        andalso #maxZ (#dataBox pv3) >= 0.8);
+      check ("BspExactVector projection renders multi-colored surface to Image.t",
+        Image.width imgBsp = 200 andalso Image.height imgBsp = 160
+        andalso countDistinctColors imgBsp >= 8);
+      check ("DepthSortPainter projection renders cleanly to Image.t",
+        Image.width imgPaint = 200 andalso Image.height imgPaint = 160
+        andalso countDistinctColors imgPaint >= 8);
+      check ("hitTestFigure picks HitSurface3d on 3D surface center", hitSurface)
+    end
+
+  fun testParametricComplexScatterQuiverAndLorenz () =
+    let
+      val book = FontBook.default ()
+
+      (* Parametric torus *)
+      fun torus (u, v) =
+        let
+          val rMaj = 2.0
+          val rMin = 0.7
+          val c = rMaj + rMin * Math.cos v
+        in
+          G3.pt3 (c * Math.cos u, c * Math.sin u, rMin * Math.sin v)
+        end
+
+      val figTorus = Plot.single3d (
+        Plot.withSizePt3d (180.0, 150.0) (
+          Plot.withHsr3d Draw3d.DepthSortPainter (
+            Plot.plot3d [
+              Plot.withLabel3d "torus" (
+                Plot.parametricSurface3d ({
+                  uRange = (0.0, 2.0 * Math.pi), vRange = (0.0, 2.0 * Math.pi),
+                  grid = (12, 10), wireframe = false
+                }, torus))
+            ])))
+
+      (* Complex Riemann surface + 3D curve + scatter + quiver *)
+      val pts3 = Vector.fromList [
+        G3.pt3 (~1.0, ~1.0, 0.2), G3.pt3 (0.0, 0.0, 1.0), G3.pt3 (1.0, 1.0, 0.5)
+      ]
+      val figComplex = Plot.single3d (
+        Plot.withSizePt3d (180.0, 150.0) (
+          Plot.withHsr3d Draw3d.DepthSortPainter (
+            Plot.plot3d [
+              Plot.complexSurface3d ({
+                reRange = (~2.0, 2.0), imRange = (~2.0, 2.0),
+                grid = (10, 10), maxModulus = 3.0
+              }, fn z => Complex.div (Complex.one, Complex.add (Complex.mul (z, z), Complex.one))),
+              Plot.withLabel3d "pts" (Plot.scatter3d pts3),
+              Plot.curve3d ((0.0, 4.0 * Math.pi), fn t => G3.pt3 (Math.cos t, Math.sin t, t * 0.2)),
+              Plot.quiver3d ({
+                box = {minX = ~1.5, maxX = 1.5, minY = ~1.5, maxY = 1.5, minZ = 0.0, maxZ = 2.0},
+                grid = (3, 3, 2)
+              }, fn p => G3.vec3 (~(#y p), #x p, 0.2))
+            ])))
+
+      (* Lorenz attractor 3D ODE trajectory *)
+      val figLorenz = Plot.single3d (
+        Plot.withTitle3d "Lorenz Attractor" (
+          Plot.withSizePt3d (180.0, 150.0) (
+            Plot.withHsr3d Draw3d.DepthSortPainter (
+              Plot.plot3d [
+                Plot.odeTrajectory3d ({
+                  initials = [G3.pt3 (1.0, 1.0, 1.0)],
+                  tSpan = (0.0, 15.0),
+                  odeOptions = Ode.defaultOptions
+                }, fn (_, p) =>
+                  let val x = #x p; val y = #y p; val z = #z p
+                  in G3.vec3 (10.0 * (y - x), x * (28.0 - z) - y, x * y - (8.0 / 3.0) * z) end)
+              ]))))
+
+      val cfTorus = Plot.compile book figTorus
+      val cfComplex = Plot.compile book figComplex
+      val cfLorenz = Plot.compile book figLorenz
+      val imgLorenz = Plot.toImage (book, {dpi = 72.0}) figLorenz
+      val pvLorenz = Vector.sub (#panels3d cfLorenz, 0)
+    in
+      check ("Parametric torus compiles with valid 2D vector bounds",
+        case Draw.bounds (#root (#scene cfTorus)) of G2.Box _ => true | G2.EmptyBox => false);
+      check ("Complex Riemann surface + scatter3d + curve3d + quiver3d compiles with HitPoint3d tags",
+        Vector.exists (fn (_, Plot.HitPoint3d _) => true | _ => false) (#hits cfComplex));
+      check ("Lorenz attractor spans characteristic 3D wings (X span > 15, Z span > 20)",
+        (#maxX (#dataBox pvLorenz) - #minX (#dataBox pvLorenz)) > 15.0
+        andalso (#maxZ (#dataBox pvLorenz) - #minZ (#dataBox pvLorenz)) > 20.0
+        andalso countDistinctColors imgLorenz >= 3)
+    end
+
+  val tests =
+    Test.describe "plot/plot3d"
+      [Test.it "surface3d-floor-contours-and-bsp" testSurface3dWithFloorContoursAndBsp,
+       Test.it "parametric-complex-scatter-quiver-lorenz" testParametricComplexScatterQuiverAndLorenz]
+end
+
+structure Plot3dTestsMain =
+  Main (struct val name = "plot/plot3d" val tests = Plot3dTests.tests end)
+val () = Plot3dTestsMain.main ()

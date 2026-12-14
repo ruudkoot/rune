@@ -1,7 +1,7 @@
 (* The native SML hosts used by the library suites and the matrix. Commands
    are arguments, never shell text. Each build has its own directory;
-   MLKit also caches beside its sources, so its jobs share the matrix pool.
-   Every child has a memory limit and a process group. *)
+   MLKit caches beside its sources, so its builds copy them there first
+   (build). Every child has a memory limit and a process group. *)
 structure Hosts =
 struct
   open Sh
@@ -25,8 +25,21 @@ struct
          library = fromRoot (env ("MLKIT_LIB", home ^ "/mlkit/lib/mlkit"))} : host
     | NONE => raise Fail ("unknown host: " ^ name)
 
+  (* the arguments that make a host say its version, on its first line
+     (MatrixModel.version reads the number from it) *)
+  fun versionArgs name =
+    if name = "mlton" then [] else if name = "polyml" then ["-v"] else if name = "mlkit" then ["--version"] else ["@SMLversion"]
+  (* what a host says its version is, the first line, in a directory of a
+     test's; "" where it says nothing *)
+  fun versionLine ({name, program, ...} : host) dir =
+    let
+      val () = mkdirs dir
+      val out = dir ^ "/version.out"
+      val _ = exec {cmd = program :: versionArgs name, dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 30}
+    in case String.fields (fn c => c = #"\n") (read out) of l :: _ => l | [] => "" end
+
   val capabilities = List.map
-    (fn n => {name = "host:" ^ n, probe = "test -x " ^ quote (#program (get n)), hint = "run: make hosts"}) names
+    (fn n => {name = "host:" ^ n, probe = "test -x " ^ quote (#program (get n)), hint = "run: make hosts HOSTS=" ^ n}) names
 
   fun trim s = Substring.string (Substring.dropl Char.isSpace (Substring.dropr Char.isSpace (Substring.full s)))
   type source = {path : string, host : bool, provides : string list, requires : string list}
@@ -52,6 +65,11 @@ struct
       val () = if status = 0 then () else raise Fail ("the index of " ^ dir ^ ": " ^ read (out ^ ".err"))
     in List.mapPartial one (lines (read out)) end
   fun portable library = List.map #path (List.filter #host (manifest library))
+  (* The FFI model's libraries on the hosts, each after the libraries its
+     library.build requires (json: collections, unicode, pretty and regex;
+     language/c: collections). The hosts have no library.build, so every
+     source list of the model names them in this order *)
+  val ffiModel = ["collections", "unicode", "pretty", "regex", "json", "language/c", "ffi/model"]
 
   fun cleanEnv changes e =
     List.foldl (fn ((k, v), e) => setEnv (k, v) e) (unsetEnv ["FORCE_COLOR", "CLICOLOR_FORCE"] e) changes

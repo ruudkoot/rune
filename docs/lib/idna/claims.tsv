@@ -1,0 +1,9 @@
+name	kind	signature	realisations	status	origin	source
+IDNA	signature			required	declared	lib/idna/idna_sig.sml
+IDNA_SECURITY	signature			required	declared	lib/idna/idna_security_sig.sml
+IDNA_TABLE	signature			required	declared	lib/idna/idna_table_sig.sml
+PUNYCODE	signature			required	declared	lib/idna/punycode_sig.sml
+Idna	structure	IDNA		required	claimed	lib/idna/idna.sml
+IdnaSecurity	structure	IDNA_SECURITY		required	claimed	lib/idna/idna_security.sml
+IdnaTable	structure	IDNA_TABLE		required	claimed	lib/idna/idna_table.sml
+Punycode	structure	PUNYCODE		required	claimed	lib/idna/punycode.sml

@@ -3,7 +3,7 @@
 [Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [j](j.md) [k](k.md) [l](l.md) **m** [n](n.md) [o](o.md) [p](p.md) [q](q.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `Group.members` (val): [POSIX_SYS_DB](../sig/POSIX_SYS_DB.md#val-group.members)
-- `map` (val): [LIST](../sig/LIST.md#val-map), [LIST_PAIR](../sig/LIST_PAIR.md#val-map), [MONO_VECTOR](../sig/MONO_VECTOR.md#val-map), [MONO_VECTOR_SLICE](../sig/MONO_VECTOR_SLICE.md#val-map), [OPTION](../sig/OPTION.md#val-map), [STRING](../sig/STRING.md#val-map), [VECTOR](../sig/VECTOR.md#val-map), [VECTOR_SLICE](../sig/VECTOR_SLICE.md#val-map)
+- `map` (val): [LIST](../sig/LIST.md#val-map), [LIST_PAIR](../sig/LIST_PAIR.md#val-map), [MONO_VECTOR](../sig/MONO_VECTOR.md#val-map), [MONO_VECTOR_SLICE](../sig/MONO_VECTOR_SLICE.md#val-map), [OPTION](../sig/OPTION.md#val-map), [SHM](../sig/SHM.md#val-map), [STRING](../sig/STRING.md#val-map), [VECTOR](../sig/VECTOR.md#val-map), [VECTOR_SLICE](../sig/VECTOR_SLICE.md#val-map)
 - `mapEq` (val): [LIST_PAIR](../sig/LIST_PAIR.md#val-mapeq)
 - `mapi` (val): [MONO_VECTOR](../sig/MONO_VECTOR.md#val-mapi), [MONO_VECTOR_SLICE](../sig/MONO_VECTOR_SLICE.md#val-mapi), [VECTOR](../sig/VECTOR.md#val-mapi), [VECTOR_SLICE](../sig/VECTOR_SLICE.md#val-mapi)
 - `mapPartial` (val): [LIST](../sig/LIST.md#val-mappartial), [OPTION](../sig/OPTION.md#val-mappartial)

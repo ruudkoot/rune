@@ -1,0 +1,538 @@
+{
+ "signatures": {
+  "IMAGE": {
+   "doc": "Immutable strided unboxed raster images, scoped mutable pixel buffers,\northogonal color-space and alpha-mode descriptors, and lossless discrete\npixel-grid operations.\n\nEach `Image.t` stores pixels in a contiguous unboxed `Word8Vector.vector`\nwith explicit byte `offset` and row `pitch`, enabling O(1) zero-copy\n`subimage` views and pitched row blitting. Multi-byte integer layouts\n(`Gray16`, `GrayAlpha16`, `Rgb16`, `Rgba16`, `Cmyk16`) and floating-point\nlayouts (`Float32x4`, `Float64x4`) are stored in little-endian byte order.\n\n",
+   "page": "sig/IMAGE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "An immutable, validated raster image backed by a strided byte vector.\n\n",
+     "page": "sig/IMAGE.md#type-t"
+    },
+    {
+     "kind": "datatype",
+     "name": "pixel_layout",
+     "spec": "datatype pixel_layout =\n    Gray8\n  | GrayAlpha8\n  | Rgb8\n  | Rgba8\n  | Bgra8\n  | Cmyk8\n  | Indexed8 of Word8Vector.vector\n  | Gray16\n  | GrayAlpha16\n  | Rgb16\n  | Rgba16\n  | Cmyk16\n  | Float32x4\n  | Float64x4",
+     "doc": "Packed per-pixel byte storage layouts over contiguous byte buffers.\n\n",
+     "page": "sig/IMAGE.md#type-pixel_layout"
+    },
+    {
+     "kind": "datatype",
+     "name": "alpha_mode",
+     "spec": "datatype alpha_mode =\n    Opaque\n  | Unassociated\n  | Premultiplied",
+     "doc": "Interpretation of the alpha channel relative to color channels.\n\n",
+     "page": "sig/IMAGE.md#type-alpha_mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "orientation",
+     "spec": "datatype orientation =\n    TopLeft\n  | TopRight\n  | BottomRight\n  | BottomLeft\n  | LeftTop\n  | RightTop\n  | RightBottom\n  | LeftBottom",
+     "doc": "The eight discrete dihedral D4 orientations corresponding to Exif tags 1..8.\n\n",
+     "page": "sig/IMAGE.md#type-orientation"
+    },
+    {
+     "kind": "type",
+     "name": "chromaticities",
+     "spec": "type chromaticities = {\n  wx : real,\n  wy : real,\n  rx : real,\n  ry : real,\n  gx : real,\n  gy : real,\n  bx : real,\n  by : real\n}",
+     "doc": "CIE 1931 xy chromaticity coordinates of an RGB color space white point and primaries.\n\n",
+     "page": "sig/IMAGE.md#type-chromaticities"
+    },
+    {
+     "kind": "datatype",
+     "name": "color_space",
+     "spec": "datatype color_space =\n    SGray\n  | LinearGray\n  | GrayGamma of real\n  | SRgb\n  | LinearSRgb\n  | DisplayP3\n  | LinearDisplayP3\n  | AdobeRgb1998\n  | ProPhotoRgb\n  | Rec709\n  | Rec2020\n  | Rec2100Pq\n  | Rec2100Hlg\n  | CustomRgbChromaticities of {chromaticities : chromaticities, gamma : real}\n  | YCbCrBt601Full\n  | YCbCrBt601Limited\n  | YCbCrBt709Full\n  | YCbCrBt2020Full\n  | DeviceCmyk\n  | CieXyzD65\n  | CieXyzD50\n  | CieLabD50\n  | Oklab\n  | IccProfile of {profile : Icc.profile, intent : Icc.rendering_intent}",
+     "doc": "Colorimetric interpretation of channel samples, orthogonal to `pixel_layout`.\n\n",
+     "page": "sig/IMAGE.md#type-color_space"
+    },
+    {
+     "kind": "type",
+     "name": "rect",
+     "spec": "type rect = {\n  x : int,\n  y : int,\n  width : int,\n  height : int\n}",
+     "doc": "An axis-aligned integer pixel rectangle within an image grid.\n\n",
+     "page": "sig/IMAGE.md#type-rect"
+    },
+    {
+     "kind": "datatype",
+     "name": "error_code",
+     "spec": "datatype error_code =\n    InvalidDimensions\n  | InvalidStride\n  | InvalidBufferSize\n  | InvalidPalette\n  | IncompatibleColorSpace\n  | IncompatibleAlphaMode\n  | OutOfBounds",
+     "doc": "Structured diagnostic categories carried by `ImageError`.\n\n",
+     "page": "sig/IMAGE.md#type-error_code"
+    },
+    {
+     "kind": "exception",
+     "name": "ImageError",
+     "spec": "exception ImageError of {code : error_code, message : string}",
+     "doc": "Raised on invalid image dimensions, strides, buffers, palettes, metadata, or coordinates.\n\n",
+     "page": "sig/IMAGE.md#exn-imageerror"
+    },
+    {
+     "kind": "val",
+     "name": "width",
+     "spec": "val width : t -> int",
+     "doc": "`width img` returns the width of `img` in pixels.\n\n**Example** `width (tabulate {width = 3, height = 2, layout = Gray8, colorSpace = SGray, alpha = Opaque} (fn _ => (0.0, 0.0, 0.0, 1.0))) = 3`\n\n",
+     "page": "sig/IMAGE.md#val-width"
+    },
+    {
+     "kind": "val",
+     "name": "height",
+     "spec": "val height : t -> int",
+     "doc": "`height img` returns the height of `img` in pixels.\n\n**Example** `height (tabulate {width = 3, height = 2, layout = Gray8, colorSpace = SGray, alpha = Opaque} (fn _ => (0.0, 0.0, 0.0, 1.0))) = 2`\n\n",
+     "page": "sig/IMAGE.md#val-height"
+    },
+    {
+     "kind": "val",
+     "name": "layout",
+     "spec": "val layout : t -> pixel_layout",
+     "doc": "`layout img` returns the packed `pixel_layout` of `img`.\n\n**Example** `layout (tabulate {width = 1, height = 1, layout = Bgra8, colorSpace = SRgb, alpha = Unassociated} (fn _ => (0.0, 0.0, 0.0, 1.0))) = Bgra8`\n\n",
+     "page": "sig/IMAGE.md#val-layout"
+    },
+    {
+     "kind": "val",
+     "name": "colorSpace",
+     "spec": "val colorSpace : t -> color_space",
+     "doc": "`colorSpace img` returns the `color_space` descriptor of `img`.\n\n**Example** `case colorSpace (tabulate {width = 1, height = 1, layout = Rgb8, colorSpace = DisplayP3, alpha = Opaque} (fn _ => (0.0, 0.0, 0.0, 1.0))) of DisplayP3 => true | _ => false`\n\n",
+     "page": "sig/IMAGE.md#val-colorspace"
+    },
+    {
+     "kind": "val",
+     "name": "alphaMode",
+     "spec": "val alphaMode : t -> alpha_mode",
+     "doc": "`alphaMode img` returns the `alpha_mode` of `img`.\n\n**Example** `alphaMode (tabulate {width = 1, height = 1, layout = Rgba8, colorSpace = SRgb, alpha = Premultiplied} (fn _ => (0.0, 0.0, 0.0, 1.0))) = Premultiplied`\n\n",
+     "page": "sig/IMAGE.md#val-alphamode"
+    },
+    {
+     "kind": "val",
+     "name": "pitch",
+     "spec": "val pitch : t -> int",
+     "doc": "`pitch img` returns the byte stride between consecutive rows of `img`.\n\n**Example** `pitch (tabulate {width = 4, height = 2, layout = Rgba8, colorSpace = SRgb, alpha = Opaque} (fn _ => (0.0, 0.0, 0.0, 1.0))) = 16`\n\n",
+     "page": "sig/IMAGE.md#val-pitch"
+    },
+    {
+     "kind": "val",
+     "name": "bytesPerPixel",
+     "spec": "val bytesPerPixel : pixel_layout -> int",
+     "doc": "`bytesPerPixel lay` returns the storage size in bytes of one pixel in `lay`.\n\n**Example** `bytesPerPixel Rgba8 = 4 andalso bytesPerPixel Float32x4 = 16 andalso bytesPerPixel Float64x4 = 32`\n\n",
+     "page": "sig/IMAGE.md#val-bytesperpixel"
+    },
+    {
+     "kind": "val",
+     "name": "channelCount",
+     "spec": "val channelCount : pixel_layout -> int",
+     "doc": "`channelCount lay` returns the number of logical channels exposed by `lay`.\n\n**Example** `channelCount Gray8 = 1 andalso channelCount Rgb16 = 3 andalso channelCount Bgra8 = 4`\n\n",
+     "page": "sig/IMAGE.md#val-channelcount"
+    },
+    {
+     "kind": "val",
+     "name": "hasAlpha",
+     "spec": "val hasAlpha : pixel_layout -> bool",
+     "doc": "`hasAlpha lay` is whether `lay` can represent a per-pixel alpha channel.\n\n**Example** `hasAlpha Rgba8 andalso hasAlpha Bgra8 andalso not (hasAlpha Rgb8)`\n\n",
+     "page": "sig/IMAGE.md#val-hasalpha"
+    },
+    {
+     "kind": "val",
+     "name": "isCompact",
+     "spec": "val isCompact : t -> bool",
+     "doc": "`isCompact img` is whether `img` has zero offset, minimal pitch, and exact byte length.\n\n**Example** `let val img = tabulate {width = 4, height = 4, layout = Gray8, colorSpace = SGray, alpha = Opaque} (fn _ => (0.5, 0.5, 0.5, 1.0)) in isCompact img andalso not (isCompact (subimage (img, {x = 1, y = 1, width = 2, height = 2}))) end`\n\n",
+     "page": "sig/IMAGE.md#val-iscompact"
+    },
+    {
+     "kind": "val",
+     "name": "isCompatibleColorSpace",
+     "spec": "val isCompatibleColorSpace : pixel_layout * color_space -> bool",
+     "doc": "`isCompatibleColorSpace (lay, cs)` is whether `cs` is valid for layout `lay`.\n\n**Example** `isCompatibleColorSpace (Gray8, SGray) andalso not (isCompatibleColorSpace (Gray8, SRgb)) andalso isCompatibleColorSpace (Float32x4, Oklab)`\n\n",
+     "page": "sig/IMAGE.md#val-iscompatiblecolorspace"
+    },
+    {
+     "kind": "val",
+     "name": "fromBytes",
+     "spec": "val fromBytes : {\n  width : int, height : int, layout : pixel_layout,\n  colorSpace : color_space, alpha : alpha_mode,\n  bytes : Word8Vector.vector\n} -> t",
+     "doc": "`fromBytes {width, height, layout, colorSpace, alpha, bytes}` constructs a compact image from raw pixel bytes.\n\nValidates dimensions, palette, color-space compatibility, alpha mode, and exact byte length.\n\n**Raises** `ImageError` if any invariant is violated.\n\n**Example** `let val img = fromBytes {width = 1, height = 1, layout = Rgb8, colorSpace = SRgb, alpha = Opaque, bytes = Word8Vector.fromList [0w10, 0w20, 0w30]} in getRgba8 (img, 0, 0) = (0w10, 0w20, 0w30, 0w255) end`\n\n",
+     "page": "sig/IMAGE.md#val-frombytes"
+    },
+    {
+     "kind": "val",
+     "name": "fromStridedBytes",
+     "spec": "val fromStridedBytes : {\n  width : int, height : int, offset : int, pitch : int,\n  layout : pixel_layout, colorSpace : color_space, alpha : alpha_mode,\n  bytes : Word8Vector.vector\n} -> t",
+     "doc": "`fromStridedBytes {width, height, offset, pitch, layout, colorSpace, alpha, bytes}` builds an image view over a strided buffer.\n\nValidates `offset >= 0`, `pitch >= width * bytesPerPixel layout`, and overflow-safe buffer coverage without copying `bytes`.\n\n**Raises** `ImageError` if any invariant is violated.\n\n**Example** `let val v = Word8Vector.fromList [0w0, 0w10, 0w20, 0w99, 0w30, 0w40] val img = fromStridedBytes {width = 2, height = 2, offset = 1, pitch = 3, layout = Gray8, colorSpace = SGray, alpha = Opaque, bytes = v} in #1 (getRgba8 (img, 1, 1)) = 0w40 end`\n\n",
+     "page": "sig/IMAGE.md#val-fromstridedbytes"
+    },
+    {
+     "kind": "val",
+     "name": "rawBytes",
+     "spec": "val rawBytes : t -> {bytes : Word8Vector.vector, offset : int, pitch : int}",
+     "doc": "`rawBytes img` returns the underlying backing vector, starting byte `offset`, and row `pitch` in O(1) without copying.\n\n**Example** `let val img = fromBytes {width = 2, height = 1, layout = Gray8, colorSpace = SGray, alpha = Opaque, bytes = Word8Vector.fromList [0w1, 0w2]} val r = rawBytes img in #offset r = 0 andalso #pitch r = 2 end`\n\n",
+     "page": "sig/IMAGE.md#val-rawbytes"
+    },
+    {
+     "kind": "val",
+     "name": "toCompactBytes",
+     "spec": "val toCompactBytes : t -> Word8Vector.vector",
+     "doc": "`toCompactBytes img` returns a tightly packed byte vector containing only the active pixels of `img`.\n\nReturns the backing vector directly in O(1) when `isCompact img` holds.\n\n**Example** `let val img = fromStridedBytes {width = 2, height = 2, offset = 0, pitch = 3, layout = Gray8, colorSpace = SGray, alpha = Opaque, bytes = Word8Vector.fromList [0w1, 0w2, 0w9, 0w3, 0w4, 0w9]} in Word8Vector.length (toCompactBytes img) = 4 end`\n\n",
+     "page": "sig/IMAGE.md#val-tocompactbytes"
+    },
+    {
+     "kind": "val",
+     "name": "rowSlice",
+     "spec": "val rowSlice : t * int -> Word8VectorSlice.slice",
+     "doc": "`rowSlice (img, y)` returns a zero-copy byte slice covering row `y` of `img`.\n\n**Raises** `ImageError` (`OutOfBounds`) if `y < 0` or `y >= height img`.\n\n**Example** `let val img = fromBytes {width = 2, height = 2, layout = Gray8, colorSpace = SGray, alpha = Opaque, bytes = Word8Vector.fromList [0w1, 0w2, 0w3, 0w4]} in Word8VectorSlice.sub (rowSlice (img, 1), 0) = 0w3 end`\n\n",
+     "page": "sig/IMAGE.md#val-rowslice"
+    },
+    {
+     "kind": "val",
+     "name": "copyToStrided",
+     "spec": "val copyToStrided : t -> {bytes : Word8Array.array, offset : int, pitch : int} -> unit",
+     "doc": "`copyToStrided img {bytes, offset, pitch}` copies every active row of `img` into a strided mutable byte array.\n\n**Raises** `ImageError` if `pitch` or `bytes` cannot accommodate `img` at `offset`.\n\n**Example** `let val img = fromBytes {width = 2, height = 1, layout = Gray8, colorSpace = SGray, alpha = Opaque, bytes = Word8Vector.fromList [0w7, 0w8]} val a = Word8Array.array (4, 0w0) val () = copyToStrided img {bytes = a, offset = 1, pitch = 2} in Word8Array.sub (a, 2) = 0w8 end`\n\n",
+     "page": "sig/IMAGE.md#val-copytostrided"
+    },
+    {
+     "kind": "val",
+     "name": "retagColorSpace",
+     "spec": "val retagColorSpace : color_space -> t -> t",
+     "doc": "`retagColorSpace cs img` returns a zero-copy view of `img` reinterpreted under color space `cs`.\n\n**Raises** `ImageError` (`IncompatibleColorSpace`) if `cs` is incompatible with `layout img`.\n\n**Example** `let val img = fromBytes {width = 1, height = 1, layout = Rgb8, colorSpace = SRgb, alpha = Opaque, bytes = Word8Vector.fromList [0w1, 0w2, 0w3]} in case colorSpace (retagColorSpace LinearSRgb img) of LinearSRgb => true | _ => false end`\n\n",
+     "page": "sig/IMAGE.md#val-retagcolorspace"
+    },
+    {
+     "kind": "val",
+     "name": "getRgba8",
+     "spec": "val getRgba8 : t * int * int -> Word8.word * Word8.word * Word8.word * Word8.word",
+     "doc": "`getRgba8 (img, x, y)` reads pixel `(x, y)` as 8-bit logical `(r, g, b, a)`.\n\nDecodes `Bgra8` from memory `(B, G, R, A)` into `(R, G, B, A)`, resolves `Indexed8` palette entries, scales 16-bit samples unbiasedly, and converts `Cmyk8`/`Cmyk16` via device CMYK.\n\n**Raises** `ImageError` (`OutOfBounds`) if `(x, y)` lies outside `img`.\n\n**Example** `let val img = fromBytes {width = 1, height = 1, layout = Bgra8, colorSpace = SRgb, alpha = Unassociated, bytes = Word8Vector.fromList [0w30, 0w20, 0w10, 0w200]} in getRgba8 (img, 0, 0) = (0w10, 0w20, 0w30, 0w200) end`\n\n",
+     "page": "sig/IMAGE.md#val-getrgba8"
+    },
+    {
+     "kind": "val",
+     "name": "getChannelsF64",
+     "spec": "val getChannelsF64 : t * int * int -> real * real * real * real",
+     "doc": "`getChannelsF64 (img, x, y)` reads pixel `(x, y)` as 4 double-precision channels `(c0, c1, c2, c3)`.\n\nReturns `(g, g, g, a)` for grayscale layouts, `(r, g, b, a)` for RGB/BGRA/Indexed8, `(c, m, y, k)` for CMYK, and exact stored floats for `Float32x4`/`Float64x4`.\n\n**Raises** `ImageError` (`OutOfBounds`) if `(x, y)` lies outside `img`.\n\n**Example** `let val img = fromBytes {width = 1, height = 1, layout = Gray8, colorSpace = SGray, alpha = Opaque, bytes = Word8Vector.fromList [0w255]} val (g, _, _, a) = getChannelsF64 (img, 0, 0) in Real.== (g, 1.0) andalso Real.== (a, 1.0) end`\n\n",
+     "page": "sig/IMAGE.md#val-getchannelsf64"
+    },
+    {
+     "kind": "val",
+     "name": "tabulate",
+     "spec": "val tabulate : {\n  width : int, height : int, layout : pixel_layout,\n  colorSpace : color_space, alpha : alpha_mode\n} -> (int * int -> real * real * real * real) -> t",
+     "doc": "`tabulate {width, height, layout, colorSpace, alpha} f` builds a compact image by evaluating `f (x, y)` across every pixel.\n\nFor grayscale layouts, writes `c0` as luminance and `c3` as alpha; for `Bgra8`, encodes `(c2, c1, c0, c3)`.\n\n**Raises** `ImageError` if the image descriptor is invalid.\n\n**Example** `let val img = tabulate {width = 2, height = 1, layout = Gray8, colorSpace = SGray, alpha = Opaque} (fn (x, _) => if x = 0 then (0.0, 0.0, 0.0, 1.0) else (1.0, 1.0, 1.0, 1.0)) in #1 (getRgba8 (img, 1, 0)) = 0w255 end`\n\n",
+     "page": "sig/IMAGE.md#val-tabulate"
+    },
+    {
+     "kind": "val",
+     "name": "mapPixels",
+     "spec": "val mapPixels : (real * real * real * real -> real * real * real * real) -> t -> t",
+     "doc": "`mapPixels f img` applies `f` to every pixel's `(c0, c1, c2, c3)` tuple and returns a compact image with the same metadata.\n\n**Example** `let val img = fromBytes {width = 1, height = 1, layout = Gray8, colorSpace = SGray, alpha = Opaque, bytes = Word8Vector.fromList [0w0]} val inv = mapPixels (fn (g, _, _, a) => (1.0 - g, 1.0 - g, 1.0 - g, a)) img in #1 (getRgba8 (inv, 0, 0)) = 0w255 end`\n\n",
+     "page": "sig/IMAGE.md#val-mappixels"
+    },
+    {
+     "kind": "val",
+     "name": "foldPixels",
+     "spec": "val foldPixels : (int * int * (real * real * real * real) * 'a -> 'a) -> 'a -> t -> 'a",
+     "doc": "`foldPixels f init img` folds `f (x, y, channels, acc)` in row-major order over all pixels of `img`.\n\n**Example** `let val img = tabulate {width = 2, height = 3, layout = Gray8, colorSpace = SGray, alpha = Opaque} (fn _ => (0.0, 0.0, 0.0, 1.0)) in foldPixels (fn (_, _, _, n) => n + 1) 0 img = 6 end`\n\n",
+     "page": "sig/IMAGE.md#val-foldpixels"
+    },
+    {
+     "kind": "val",
+     "name": "subimage",
+     "spec": "val subimage : t * rect -> t",
+     "doc": "`subimage (img, r)` returns an O(1) zero-copy strided view of rectangle `r` inside `img`.\n\n**Raises** `ImageError` (`InvalidDimensions` or `OutOfBounds`) if `r` is non-positive or extends outside `img`.\n\n**Example** `let val img = fromBytes {width = 2, height = 2, layout = Gray8, colorSpace = SGray, alpha = Opaque, bytes = Word8Vector.fromList [0w1, 0w2, 0w3, 0w4]} val sub = subimage (img, {x = 1, y = 1, width = 1, height = 1}) in #1 (getRgba8 (sub, 0, 0)) = 0w4 end`\n\n",
+     "page": "sig/IMAGE.md#val-subimage"
+    },
+    {
+     "kind": "val",
+     "name": "crop",
+     "spec": "val crop : t * rect -> t",
+     "doc": "`crop (img, r)` copies rectangle `r` of `img` into a fresh compact image.\n\n**Raises** `ImageError` (`InvalidDimensions` or `OutOfBounds`) if `r` is non-positive or extends outside `img`.\n\n**Example** `let val img = fromBytes {width = 2, height = 2, layout = Gray8, colorSpace = SGray, alpha = Opaque, bytes = Word8Vector.fromList [0w1, 0w2, 0w3, 0w4]} val c = crop (img, {x = 1, y = 0, width = 1, height = 2}) in isCompact c andalso #1 (getRgba8 (c, 0, 1)) = 0w4 end`\n\n",
+     "page": "sig/IMAGE.md#val-crop"
+    },
+    {
+     "kind": "val",
+     "name": "flipHorizontal",
+     "spec": "val flipHorizontal : t -> t",
+     "doc": "`flipHorizontal img` mirrors `img` left-to-right losslessly on raw pixel bytes.\n\n**Example** `let val img = fromBytes {width = 2, height = 1, layout = Gray8, colorSpace = SGray, alpha = Opaque, bytes = Word8Vector.fromList [0w10, 0w20]} in #1 (getRgba8 (flipHorizontal img, 0, 0)) = 0w20 end`\n\n",
+     "page": "sig/IMAGE.md#val-fliphorizontal"
+    },
+    {
+     "kind": "val",
+     "name": "flipVertical",
+     "spec": "val flipVertical : t -> t",
+     "doc": "`flipVertical img` mirrors `img` top-to-bottom losslessly on raw pixel bytes.\n\n**Example** `let val img = fromBytes {width = 1, height = 2, layout = Gray8, colorSpace = SGray, alpha = Opaque, bytes = Word8Vector.fromList [0w10, 0w20]} in #1 (getRgba8 (flipVertical img, 0, 0)) = 0w20 end`\n\n",
+     "page": "sig/IMAGE.md#val-flipvertical"
+    },
+    {
+     "kind": "val",
+     "name": "transpose",
+     "spec": "val transpose : t -> t",
+     "doc": "`transpose img` swaps pixel rows and columns (`dst(x, y) = src(y, x)`), exchanging width and height.\n\n**Example** `let val img = fromBytes {width = 2, height = 1, layout = Gray8, colorSpace = SGray, alpha = Opaque, bytes = Word8Vector.fromList [0w10, 0w20]} val t = transpose img in width t = 1 andalso height t = 2 andalso #1 (getRgba8 (t, 0, 1)) = 0w20 end`\n\n",
+     "page": "sig/IMAGE.md#val-transpose"
+    },
+    {
+     "kind": "val",
+     "name": "rotate90",
+     "spec": "val rotate90 : t -> t",
+     "doc": "`rotate90 img` rotates `img` 90 degrees clockwise losslessly.\n\n**Example** `let val img = fromBytes {width = 2, height = 1, layout = Gray8, colorSpace = SGray, alpha = Opaque, bytes = Word8Vector.fromList [0w10, 0w20]} val r = rotate90 img in width r = 1 andalso height r = 2 andalso #1 (getRgba8 (r, 0, 0)) = 0w10 end`\n\n",
+     "page": "sig/IMAGE.md#val-rotate90"
+    },
+    {
+     "kind": "val",
+     "name": "rotate180",
+     "spec": "val rotate180 : t -> t",
+     "doc": "`rotate180 img` rotates `img` 180 degrees losslessly.\n\n**Example** `let val img = fromBytes {width = 2, height = 2, layout = Gray8, colorSpace = SGray, alpha = Opaque, bytes = Word8Vector.fromList [0w1, 0w2, 0w3, 0w4]} in #1 (getRgba8 (rotate180 img, 0, 0)) = 0w4 end`\n\n",
+     "page": "sig/IMAGE.md#val-rotate180"
+    },
+    {
+     "kind": "val",
+     "name": "rotate270",
+     "spec": "val rotate270 : t -> t",
+     "doc": "`rotate270 img` rotates `img` 90 degrees counter-clockwise losslessly.\n\n**Example** `let val img = fromBytes {width = 2, height = 1, layout = Gray8, colorSpace = SGray, alpha = Opaque, bytes = Word8Vector.fromList [0w10, 0w20]} val r = rotate270 img in width r = 1 andalso height r = 2 andalso #1 (getRgba8 (r, 0, 0)) = 0w20 end`\n\n",
+     "page": "sig/IMAGE.md#val-rotate270"
+    },
+    {
+     "kind": "val",
+     "name": "orientationFromExif",
+     "spec": "val orientationFromExif : int -> orientation option",
+     "doc": "`orientationFromExif tag` decodes an Exif Orientation tag integer `1..8`, returning `NONE` outside `1..8`.\n\n**Example** `orientationFromExif 6 = SOME RightTop andalso orientationFromExif 0 = NONE`\n\n",
+     "page": "sig/IMAGE.md#val-orientationfromexif"
+    },
+    {
+     "kind": "val",
+     "name": "orientationToExif",
+     "spec": "val orientationToExif : orientation -> int",
+     "doc": "`orientationToExif ori` encodes an `orientation` as its Exif Orientation integer `1..8`.\n\n**Example** `orientationToExif LeftBottom = 8`\n\n",
+     "page": "sig/IMAGE.md#val-orientationtoexif"
+    },
+    {
+     "kind": "val",
+     "name": "applyOrientation",
+     "spec": "val applyOrientation : orientation * t -> t",
+     "doc": "`applyOrientation (ori, img)` normalizes `img` from Exif orientation `ori` into canonical `TopLeft` orientation.\n\n**Example** `let val img = fromBytes {width = 2, height = 1, layout = Gray8, colorSpace = SGray, alpha = Opaque, bytes = Word8Vector.fromList [0w1, 0w2]} in toCompactBytes (applyOrientation (TopRight, img)) = toCompactBytes (flipHorizontal img) end`\n\n",
+     "page": "sig/IMAGE.md#val-applyorientation"
+    },
+    {
+     "kind": "val",
+     "name": "extractChannel",
+     "spec": "val extractChannel : t * int -> t",
+     "doc": "`extractChannel (img, ch)` extracts logical channel `ch` (`0 .. channelCount - 1`) into a single-channel image.\n\nProduces `Gray8` for 8-bit layouts, `Gray16` for 16-bit layouts, and `Float32x4`/`Float64x4` with `LinearGray` for floating-point layouts.\n\n**Raises** `ImageError` (`OutOfBounds`) if `ch` is negative or `>= channelCount (layout img)`.\n\n**Example** `let val img = fromBytes {width = 1, height = 1, layout = Rgb8, colorSpace = SRgb, alpha = Opaque, bytes = Word8Vector.fromList [0w10, 0w20, 0w30]} in #1 (getRgba8 (extractChannel (img, 1), 0, 0)) = 0w20 end`\n\n",
+     "page": "sig/IMAGE.md#val-extractchannel"
+    },
+    {
+     "kind": "val",
+     "name": "withAlpha",
+     "spec": "val withAlpha : t * t -> t",
+     "doc": "`withAlpha (img, alphaImg)` attaches or replaces the alpha channel of `img` from a matching single-channel `alphaImg`.\n\nUpgrades `Gray8 -> GrayAlpha8`, `Gray16 -> GrayAlpha16`, `Rgb8/Indexed8 -> Rgba8`, `Rgb16 -> Rgba16`, and replaces alpha on `GrayAlpha*`/`Rgba*`/`Bgra8`/`Float*`, setting `Unassociated`.\n\n**Raises** `ImageError` (`InvalidDimensions` or `IncompatibleAlphaMode`) if dimensions differ, `alphaImg` is not grayscale/float, or `img` is CMYK.\n\n**Example** `let val rgb = fromBytes {width = 1, height = 1, layout = Rgb8, colorSpace = SRgb, alpha = Opaque, bytes = Word8Vector.fromList [0w10, 0w20, 0w30]} val a = fromBytes {width = 1, height = 1, layout = Gray8, colorSpace = LinearGray, alpha = Opaque, bytes = Word8Vector.fromList [0w128]} in getRgba8 (withAlpha (rgb, a), 0, 0) = (0w10, 0w20, 0w30, 0w128) end`\n\n",
+     "page": "sig/IMAGE.md#val-withalpha"
+    },
+    {
+     "kind": "val",
+     "name": "stripAlpha",
+     "spec": "val stripAlpha : t -> t",
+     "doc": "`stripAlpha img` removes the alpha channel and returns an `Opaque` image.\n\nMaps `GrayAlpha8 -> Gray8`, `GrayAlpha16 -> Gray16`, `Rgba8/Bgra8/Indexed8 -> Rgb8`, `Rgba16 -> Rgb16`, and sets alpha to `1.0` on `Float32x4`/`Float64x4`.\n\n**Example** `let val rgba = fromBytes {width = 1, height = 1, layout = Rgba8, colorSpace = SRgb, alpha = Unassociated, bytes = Word8Vector.fromList [0w10, 0w20, 0w30, 0w128]} val s = stripAlpha rgba in layout s = Rgb8 andalso alphaMode s = Opaque end`\n\n",
+     "page": "sig/IMAGE.md#val-stripalpha"
+    },
+    {
+     "kind": "structure",
+     "name": "Buffer",
+     "spec": "structure Buffer : sig ... end",
+     "doc": "Scoped mutable pixel buffer backed by `Word8Array.array` for in-place generation and codec decoding.\n\n",
+     "page": "sig/IMAGE.md#str-buffer"
+    },
+    {
+     "kind": "type",
+     "name": "Buffer.buffer",
+     "spec": "type buffer",
+     "doc": "A mutable, compactly packed pixel buffer.\n\n",
+     "page": "sig/IMAGE.md#type-buffer.buffer"
+    },
+    {
+     "kind": "val",
+     "name": "Buffer.create",
+     "spec": "val create : {\n  width : int, height : int, layout : pixel_layout,\n  colorSpace : color_space, alpha : alpha_mode\n} -> buffer",
+     "doc": "`create {width, height, layout, colorSpace, alpha}` allocates a zero-initialized mutable pixel buffer.\n\n**Raises** `ImageError` if any image descriptor invariant is violated.\n\n**Example** `width (create {width = 3, height = 2, layout = Rgba8, colorSpace = SRgb, alpha = Unassociated}) = 3`\n\n",
+     "page": "sig/IMAGE.md#val-buffer.create"
+    },
+    {
+     "kind": "val",
+     "name": "Buffer.fromImage",
+     "spec": "val fromImage : t -> buffer",
+     "doc": "`fromImage img` copies the active pixels of `img` into a new compact mutable buffer.\n\n**Example** `let val img = Image.fromBytes {width = 1, height = 1, layout = Gray8, colorSpace = SGray, alpha = Opaque, bytes = Word8Vector.fromList [0w42]} in #1 (getRgba8 (fromImage img, 0, 0)) = 0w42 end`\n\n",
+     "page": "sig/IMAGE.md#val-buffer.fromimage"
+    },
+    {
+     "kind": "val",
+     "name": "Buffer.freeze",
+     "spec": "val freeze : buffer -> t",
+     "doc": "`freeze buf` turns `buf` into an immutable compact `Image.t`.\n\n**Example** `let val b = create {width = 1, height = 1, layout = Gray8, colorSpace = SGray, alpha = Opaque} val () = setRgba8 (b, 0, 0, (0w99, 0w99, 0w99, 0w255)) in #1 (Image.getRgba8 (freeze b, 0, 0)) = 0w99 end`\n\n",
+     "page": "sig/IMAGE.md#val-buffer.freeze"
+    },
+    {
+     "kind": "val",
+     "name": "Buffer.snapshot",
+     "spec": "val snapshot : buffer -> t",
+     "doc": "`snapshot buf` copies `buf` into an immutable `Image.t` while keeping `buf` usable for further writes.\n\n**Example** `let val b = create {width = 1, height = 1, layout = Gray8, colorSpace = SGray, alpha = Opaque} val () = setRgba8 (b, 0, 0, (0w10, 0w10, 0w10, 0w255)) val s = snapshot b val () = setRgba8 (b, 0, 0, (0w20, 0w20, 0w20, 0w255)) in #1 (Image.getRgba8 (s, 0, 0)) = 0w10 end`\n\n",
+     "page": "sig/IMAGE.md#val-buffer.snapshot"
+    },
+    {
+     "kind": "val",
+     "name": "Buffer.width",
+     "spec": "val width : buffer -> int",
+     "doc": "`width buf` returns the width of `buf` in pixels.\n\n**Example** `width (create {width = 5, height = 2, layout = Rgb8, colorSpace = SRgb, alpha = Opaque}) = 5`\n\n",
+     "page": "sig/IMAGE.md#val-buffer.width"
+    },
+    {
+     "kind": "val",
+     "name": "Buffer.height",
+     "spec": "val height : buffer -> int",
+     "doc": "`height buf` returns the height of `buf` in pixels.\n\n**Example** `height (create {width = 5, height = 2, layout = Rgb8, colorSpace = SRgb, alpha = Opaque}) = 2`\n\n",
+     "page": "sig/IMAGE.md#val-buffer.height"
+    },
+    {
+     "kind": "val",
+     "name": "Buffer.pitch",
+     "spec": "val pitch : buffer -> int",
+     "doc": "`pitch buf` returns the byte stride of one row of `buf`.\n\n**Example** `pitch (create {width = 5, height = 2, layout = Rgb8, colorSpace = SRgb, alpha = Opaque}) = 15`\n\n",
+     "page": "sig/IMAGE.md#val-buffer.pitch"
+    },
+    {
+     "kind": "val",
+     "name": "Buffer.layout",
+     "spec": "val layout : buffer -> pixel_layout",
+     "doc": "`layout buf` returns the `pixel_layout` of `buf`.\n\n**Example** `layout (create {width = 1, height = 1, layout = Rgb16, colorSpace = SRgb, alpha = Opaque}) = Rgb16`\n\n",
+     "page": "sig/IMAGE.md#val-buffer.layout"
+    },
+    {
+     "kind": "val",
+     "name": "Buffer.colorSpace",
+     "spec": "val colorSpace : buffer -> color_space",
+     "doc": "`colorSpace buf` returns the `color_space` of `buf`.\n\n**Example** `case colorSpace (create {width = 1, height = 1, layout = Rgb8, colorSpace = SRgb, alpha = Opaque}) of SRgb => true | _ => false`\n\n",
+     "page": "sig/IMAGE.md#val-buffer.colorspace"
+    },
+    {
+     "kind": "val",
+     "name": "Buffer.alphaMode",
+     "spec": "val alphaMode : buffer -> alpha_mode",
+     "doc": "`alphaMode buf` returns the `alpha_mode` of `buf`.\n\n**Example** `alphaMode (create {width = 1, height = 1, layout = Rgba8, colorSpace = SRgb, alpha = Premultiplied}) = Premultiplied`\n\n",
+     "page": "sig/IMAGE.md#val-buffer.alphamode"
+    },
+    {
+     "kind": "val",
+     "name": "Buffer.rawArray",
+     "spec": "val rawArray : buffer -> {bytes : Word8Array.array, offset : int, pitch : int}",
+     "doc": "`rawArray buf` returns the mutable backing `Word8Array.array`, byte `offset`, and row `pitch` in O(1).\n\n**Example** `let val b = create {width = 2, height = 1, layout = Gray8, colorSpace = SGray, alpha = Opaque} val r = rawArray b in #offset r = 0 andalso #pitch r = 2 end`\n\n",
+     "page": "sig/IMAGE.md#val-buffer.rawarray"
+    },
+    {
+     "kind": "val",
+     "name": "Buffer.getRgba8",
+     "spec": "val getRgba8 : buffer * int * int -> Word8.word * Word8.word * Word8.word * Word8.word",
+     "doc": "`getRgba8 (buf, x, y)` reads pixel `(x, y)` of `buf` as logical 8-bit `(r, g, b, a)`.\n\n**Raises** `ImageError` (`OutOfBounds`) if `(x, y)` lies outside `buf`.\n\n**Example** `let val b = create {width = 1, height = 1, layout = Rgba8, colorSpace = SRgb, alpha = Unassociated} in getRgba8 (b, 0, 0) = (0w0, 0w0, 0w0, 0w0) end`\n\n",
+     "page": "sig/IMAGE.md#val-buffer.getrgba8"
+    },
+    {
+     "kind": "val",
+     "name": "Buffer.setRgba8",
+     "spec": "val setRgba8 : buffer * int * int * (Word8.word * Word8.word * Word8.word * Word8.word) -> unit",
+     "doc": "`setRgba8 (buf, x, y, rgba)` writes logical 8-bit `(r, g, b, a)` to pixel `(x, y)` of `buf`.\n\n**Raises** `ImageError` (`OutOfBounds`) if `(x, y)` lies outside `buf`.\n\n**Example** `let val b = create {width = 1, height = 1, layout = Bgra8, colorSpace = SRgb, alpha = Unassociated} val () = setRgba8 (b, 0, 0, (0w10, 0w20, 0w30, 0w40)) in getRgba8 (b, 0, 0) = (0w10, 0w20, 0w30, 0w40) end`\n\n",
+     "page": "sig/IMAGE.md#val-buffer.setrgba8"
+    },
+    {
+     "kind": "val",
+     "name": "Buffer.getChannelsF64",
+     "spec": "val getChannelsF64 : buffer * int * int -> real * real * real * real",
+     "doc": "`getChannelsF64 (buf, x, y)` reads pixel `(x, y)` of `buf` as 4 double-precision channels.\n\n**Raises** `ImageError` (`OutOfBounds`) if `(x, y)` lies outside `buf`.\n\n**Example** `let val b = create {width = 1, height = 1, layout = Float64x4, colorSpace = CieXyzD50, alpha = Unassociated} val () = setChannelsF64 (b, 0, 0, (0.25, 0.5, 0.75, 1.0)) val (x, _, _, _) = getChannelsF64 (b, 0, 0) in Real.== (x, 0.25) end`\n\n",
+     "page": "sig/IMAGE.md#val-buffer.getchannelsf64"
+    },
+    {
+     "kind": "val",
+     "name": "Buffer.setChannelsF64",
+     "spec": "val setChannelsF64 : buffer * int * int * (real * real * real * real) -> unit",
+     "doc": "`setChannelsF64 (buf, x, y, chs)` writes 4 double-precision channels `(c0, c1, c2, c3)` to pixel `(x, y)`.\n\n**Raises** `ImageError` (`OutOfBounds`) if `(x, y)` lies outside `buf`.\n\n**Example** `let val b = create {width = 1, height = 1, layout = GrayAlpha8, colorSpace = SGray, alpha = Unassociated} val () = setChannelsF64 (b, 0, 0, (1.0, 0.0, 0.0, 0.0)) in getRgba8 (b, 0, 0) = (0w255, 0w255, 0w255, 0w0) end`\n\n",
+     "page": "sig/IMAGE.md#val-buffer.setchannelsf64"
+    },
+    {
+     "kind": "val",
+     "name": "Buffer.fill",
+     "spec": "val fill : buffer * (real * real * real * real) -> unit",
+     "doc": "`fill (buf, chs)` fills every pixel of `buf` with the 4-channel tuple `chs`.\n\n**Example** `let val b = create {width = 2, height = 2, layout = Rgb8, colorSpace = SRgb, alpha = Opaque} val () = fill (b, (1.0, 0.0, 0.0, 1.0)) in getRgba8 (b, 1, 1) = (0w255, 0w0, 0w0, 0w255) end`\n\n",
+     "page": "sig/IMAGE.md#val-buffer.fill"
+    },
+    {
+     "kind": "val",
+     "name": "Buffer.copyRowFrom",
+     "spec": "val copyRowFrom : buffer * int * Word8VectorSlice.slice -> unit",
+     "doc": "`copyRowFrom (buf, y, slice)` overwrites row `y` of `buf` from a byte slice of length `pitch buf`.\n\n**Raises** `ImageError` (`OutOfBounds` or `InvalidBufferSize`) if `y` is out of range or `slice` length differs from `pitch buf`.\n\n**Example** `let val b = create {width = 2, height = 2, layout = Gray8, colorSpace = SGray, alpha = Opaque} val row = Word8VectorSlice.full (Word8Vector.fromList [0w5, 0w6]) val () = copyRowFrom (b, 1, row) in #1 (getRgba8 (b, 1, 1)) = 0w6 end`\n\n",
+     "page": "sig/IMAGE.md#val-buffer.copyrowfrom"
+    }
+   ]
+  },
+  "IMAGE_CONVERT": {
+   "doc": "Color-space, alpha-mode, bit-depth, and palette conversions over `Image.t`,\nplus `Color.t` extraction and PSNR / max-channel-difference image metrics.\n\nProvides precomputed LUT fast paths for common 8-bit, 16-bit, and\n`SRgb`/`LinearSRgb` conversions, a full CIE XYZ D50 and `Icc` color hub\ncovering wide-gamut RGB, HDR `Rec2100Pq`/`Rec2100Hlg`, `YCbCr`,\n`DeviceCmyk`, `CieLabD50`, `Oklab`, and ICC v2.4/v4.4 profiles, ordered\nBayer 4x4 and Floyd-Steinberg dithering, and Heckbert median-cut `Indexed8`\nquantization.\n\n",
+   "page": "sig/IMAGE_CONVERT.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "dither",
+     "spec": "datatype dither =\n    RoundNearest\n  | OrderedBayer4x4\n  | FloydSteinberg",
+     "doc": "Quantization and dithering strategy used when narrowing channel precision or mapping palettes.\n\n",
+     "page": "sig/IMAGE_CONVERT.md#type-dither"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  layout : Image.pixel_layout,\n  colorSpace : Image.color_space,\n  alpha : Image.alpha_mode,\n  intent : Icc.rendering_intent,\n  dither : dither\n}",
+     "doc": "Complete target specification for `convertWith`.\n\n",
+     "page": "sig/IMAGE_CONVERT.md#type-options"
+    },
+    {
+     "kind": "val",
+     "name": "convert",
+     "spec": "val convert : {layout : Image.pixel_layout, colorSpace : Image.color_space} -> Image.t -> Image.t",
+     "doc": "`convert {layout, colorSpace} img` converts `img` to `layout` and `colorSpace` using default options.\n\nPreserves `alphaMode img` when `layout` supports alpha (otherwise flattens to `Image.Opaque`), uses `RoundNearest`, and selects the rendering intent from any involved `IccProfile` (defaulting to `Icc.RelativeColorimetric`).\n\n**Raises** `Image.ImageError` if `layout` and `colorSpace` are incompatible or `Indexed8` has an invalid palette.\n\n**Raises** `Icc.IccError` if an ICC profile transform cannot be constructed.\n\n**Example** `let val img = Image.fromBytes {width = 1, height = 1, layout = Image.Rgb8, colorSpace = Image.SRgb, alpha = Image.Opaque, bytes = Word8Vector.fromList [0w255, 0w0, 0w0]} val out = convert {layout = Image.Bgra8, colorSpace = Image.SRgb} img in Image.getRgba8 (out, 0, 0) = (0w255, 0w0, 0w0, 0w255) end`\n\n",
+     "page": "sig/IMAGE_CONVERT.md#val-convert"
+    },
+    {
+     "kind": "val",
+     "name": "convertWith",
+     "spec": "val convertWith : options -> Image.t -> Image.t",
+     "doc": "`convertWith {layout, colorSpace, alpha, intent, dither} img` converts `img` with full control over layout, color space, alpha mode, ICC intent, and dithering.\n\nPre-compiles any `Icc.transform` or chromaticity matrix once per image rather than per pixel, unpremultiplies before cross-space transforms, and uses fast integer/LUT loops for common 8/16-bit and `SRgb`/`LinearSRgb` paths.\n\n**Raises** `Image.ImageError` if the target descriptor is invalid.\n\n**Raises** `Icc.IccError` if an ICC profile transform cannot be constructed.\n\n**Example** `let val img = Image.fromBytes {width = 1, height = 1, layout = Image.Rgb8, colorSpace = Image.SRgb, alpha = Image.Opaque, bytes = Word8Vector.fromList [0w128, 0w128, 0w128]} val lin = convertWith {layout = Image.Rgb16, colorSpace = Image.LinearSRgb, alpha = Image.Opaque, intent = Icc.RelativeColorimetric, dither = RoundNearest} img val back = convertWith {layout = Image.Rgb8, colorSpace = Image.SRgb, alpha = Image.Opaque, intent = Icc.RelativeColorimetric, dither = RoundNearest} lin in maxChannelDiff (img, back) <= 1 end`\n\n",
+     "page": "sig/IMAGE_CONVERT.md#val-convertwith"
+    },
+    {
+     "kind": "val",
+     "name": "convertAlpha",
+     "spec": "val convertAlpha : Image.alpha_mode -> Image.t -> Image.t",
+     "doc": "`convertAlpha mode img` converts the alpha association mode of `img` while keeping its layout and color space.\n\n**Raises** `Image.ImageError` (`IncompatibleAlphaMode`) if `mode` is not supported by `Image.layout img`.\n\n**Example** `let val img = Image.fromBytes {width = 1, height = 1, layout = Image.Rgba8, colorSpace = Image.SRgb, alpha = Image.Unassociated, bytes = Word8Vector.fromList [0w200, 0w100, 0w50, 0w128]} val pm = convertAlpha Image.Premultiplied img in Image.alphaMode pm = Image.Premultiplied andalso #1 (Image.getRgba8 (pm, 0, 0)) = 0w100 end`\n\n",
+     "page": "sig/IMAGE_CONVERT.md#val-convertalpha"
+    },
+    {
+     "kind": "val",
+     "name": "quantizeToIndexed8",
+     "spec": "val quantizeToIndexed8 : {maxColors : int, dither : dither} -> Image.t -> Image.t",
+     "doc": "`quantizeToIndexed8 {maxColors, dither} img` quantizes `img` into an `Image.Indexed8` image with at most `maxColors` (`1..256`) palette entries.\n\nUses exact palettes when the image already has at most `maxColors` distinct colors, otherwise runs Heckbert median-cut box splitting (preserving a transparent entry if any pixel has alpha `< 128`) and maps pixels with `dither`.\n\n**Raises** `Image.ImageError` (`InvalidPalette`) if `maxColors < 1` or `maxColors > 256`.\n\n**Example** `let val img = Image.fromBytes {width = 2, height = 1, layout = Image.Rgb8, colorSpace = Image.SRgb, alpha = Image.Opaque, bytes = Word8Vector.fromList [0w255, 0w0, 0w0, 0w0, 0w0, 0w255]} val q = quantizeToIndexed8 {maxColors = 4, dither = RoundNearest} img in maxChannelDiff (img, q) = 0 end`\n\n",
+     "page": "sig/IMAGE_CONVERT.md#val-quantizetoindexed8"
+    },
+    {
+     "kind": "val",
+     "name": "toColor",
+     "spec": "val toColor : Image.t * int * int -> Color.t",
+     "doc": "`toColor (img, x, y)` converts pixel `(x, y)` of `img` from any color space and alpha mode into an unassociated `Color.t` (extended sRGB with alpha).\n\n**Raises** `Image.ImageError` (`OutOfBounds`) if `(x, y)` lies outside `img`.\n\n**Raises** `Icc.IccError` if `img` uses an ICC profile that cannot convert to PCS XYZ.\n\n**Example** `let val img = Image.fromBytes {width = 1, height = 1, layout = Image.Rgb8, colorSpace = Image.SRgb, alpha = Image.Opaque, bytes = Word8Vector.fromList [0w255, 0w0, 0w128]} in Color.toHex (toColor (img, 0, 0)) = \"#ff0080\" end`\n\n",
+     "page": "sig/IMAGE_CONVERT.md#val-tocolor"
+    },
+    {
+     "kind": "val",
+     "name": "psnr",
+     "spec": "val psnr : Image.t * Image.t -> real",
+     "doc": "`psnr (img1, img2)` computes the Peak Signal-to-Noise Ratio in decibels between two same-sized images, returning `Real.posInf` when identical.\n\n**Raises** `Image.ImageError` (`InvalidDimensions`) if `img1` and `img2` have different dimensions.\n\n**Example** `let val img = Image.fromBytes {width = 2, height = 1, layout = Image.Gray8, colorSpace = Image.SGray, alpha = Image.Opaque, bytes = Word8Vector.fromList [0w10, 0w20]} in not (Real.isFinite (psnr (img, img))) andalso psnr (img, img) > 0.0 end`\n\n",
+     "page": "sig/IMAGE_CONVERT.md#val-psnr"
+    },
+    {
+     "kind": "val",
+     "name": "maxChannelDiff",
+     "spec": "val maxChannelDiff : Image.t * Image.t -> int",
+     "doc": "`maxChannelDiff (img1, img2)` computes the maximum absolute 8-bit channel difference (`0..255`) across all pixels of two same-sized images.\n\n**Raises** `Image.ImageError` (`InvalidDimensions`) if `img1` and `img2` have different dimensions.\n\n**Example** `let val a = Image.fromBytes {width = 1, height = 1, layout = Image.Rgb8, colorSpace = Image.SRgb, alpha = Image.Opaque, bytes = Word8Vector.fromList [0w10, 0w20, 0w30]} val b = Image.fromBytes {width = 1, height = 1, layout = Image.Rgb8, colorSpace = Image.SRgb, alpha = Image.Opaque, bytes = Word8Vector.fromList [0w10, 0w25, 0w28]} in maxChannelDiff (a, b) = 5 end`\n\n",
+     "page": "sig/IMAGE_CONVERT.md#val-maxchanneldiff"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Image": "IMAGE",
+  "ImageConvert": "IMAGE_CONVERT"
+ }
+}

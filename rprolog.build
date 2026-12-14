@@ -1,0 +1,36 @@
+(* rprolog, the ISO Prolog compiler with SWI-Prolog extensions
+   (docs/plans/language/prolog.md) and interactive top-level REPL & Byrd
+   6-port debugger (docs/plans/language/prolog-repl.md): its front end,
+   WAM-lite IR, clause compiler, and runtime from lib/language/prolog,
+   the back-end layer from Mid on in lib/compiler/mid.build (which that
+   library names it a friend to use), direct WAM-to-Mid lowering in
+   lib/language/prolog/lower/lower.build, and its driver and REPL under
+   src/rprolog. src/rprolog/config.sml, rprolog's own version and
+   identity, is written by
+   `scripts/gen-version.sh --config rprolog.plan src/rprolog/config.sml` so
+   edits to rprolog change its store identity independently of rune's.
+   Rune alone builds it (D17). *)
+libraries language/prolog unicode rational bdd simplex fd terminal pretty end
+src/rprolog/config.sml
+use lib/compiler/mid.build
+use lib/language/prolog/lower/lower.build
+files
+  src/rprolog/options.sml
+  src/rprolog/iface.sml
+  src/rprolog/store.sml
+  src/rprolog/units.sml
+  src/rprolog/driver.sml
+  src/rprolog/repl/repl_session.sml
+  src/rprolog/repl/repl_front.sml
+  src/rprolog/repl/repl_scan.sml
+  src/rprolog/repl/repl_highlight.sml
+  src/rprolog/repl/repl_complete.sml
+  src/rprolog/repl/repl_answer.sml
+  src/rprolog/repl/repl_help.sml
+  src/rprolog/repl/repl_debug.sml
+  src/rprolog/repl/repl_loader.sml
+  src/rprolog/repl/repl_commands.sml
+  src/rprolog/repl/repl_loop.sml
+  src/rprolog/main.sml
+end
+src/main/rprolog-main.sml

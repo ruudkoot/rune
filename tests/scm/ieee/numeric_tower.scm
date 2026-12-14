@@ -1,0 +1,118 @@
+;;; IEEE 1178-1990 Numeric Tower Test Suite
+
+(define *failures* 0)
+(define *checks* 0)
+
+(define (check name actual expected)
+  (set! *checks* (+ *checks* 1))
+  (if (not (equal? actual expected))
+      (begin
+        (set! *failures* (+ *failures* 1))
+        (display "FAIL ")
+        (display name)
+        (display ": expected ")
+        (write expected)
+        (display " got ")
+        (write actual)
+        (newline))))
+
+(define (check-approx name actual expected tol)
+  (set! *checks* (+ *checks* 1))
+  (if (or (not (number? actual))
+          (> (magnitude (- actual expected)) tol))
+      (begin
+        (set! *failures* (+ *failures* 1))
+        (display "FAIL ")
+        (display name)
+        (display ": expected ~")
+        (write expected)
+        (display " got ")
+        (write actual)
+        (newline))))
+
+;; 1. Predicates & tower inclusion
+(check "number? 3+4i" (number? 3+4i) #t)
+(check "complex? 3" (complex? 3) #t)
+(check "real? 3" (real? 3) #t)
+(check "real? 3+0i" (real? 3+0i) #t)
+(check "real? 3+4i" (real? 3+4i) #f)
+(check "rational? 3/4" (rational? 3/4) #t)
+(check "integer? 6/2" (integer? 6/2) #t)
+(check "integer? 3.0" (integer? 3.0) #t)
+(check "integer? 3.5" (integer? 3.5) #f)
+(check "exact? 3/4" (exact? 3/4) #t)
+(check "inexact? 3.0" (inexact? 3.0) #t)
+
+;; 2. Comparisons & sign/parity
+(check "= multi" (= 2 2.0 4/2) #t)
+(check "< multi" (< 1 3/2 2 2.5) #t)
+(check "> multi" (> 5 4 3.5) #t)
+(check "<= multi" (<= 1 1 2) #t)
+(check ">= multi" (>= 3 3 2) #t)
+(check "zero?" (list (zero? 0) (zero? 0.0) (zero? 1)) '(#t #t #f))
+(check "positive?/negative?" (list (positive? 5) (positive? -1) (negative? -1)) '(#t #f #t))
+(check "odd?/even?" (list (odd? 3) (even? 4) (even? -2.0)) '(#t #t #t))
+
+;; 3. Arithmetic, quotient/remainder/modulo, gcd/lcm, max/min
+(check "bignum mul" (* 1000000000000 1000000000000) 1000000000000000000000000)
+(check "rational add" (+ 1/3 1/6) 1/2)
+(check "contagion" (+ 1 2.5) 3.5)
+(check "abs" (list (abs -7) (abs -3/4) (abs -2.5)) '(7 3/4 2.5))
+(check "quotient/rem/mod"
+       (list (modulo 13 4) (remainder 13 4)
+             (modulo -13 4) (remainder -13 4)
+             (modulo 13 -4) (remainder 13 -4)
+             (modulo -13 -4) (remainder -13 -4)
+             (quotient -13 4))
+       '(1 1 3 -1 -3 1 -1 -1 -3))
+(check "gcd/lcm" (list (gcd 32 -36) (gcd) (lcm 32 -36) (lcm)) '(4 0 288 1))
+(check "max/min" (list (max 3 4) (max 3.9 4) (min 5 2 8)) '(4 4.0 2))
+
+;; 4. numerator, denominator, rounding, rationalize
+(check "num/den exact" (list (numerator (/ 6 4)) (denominator (/ 6 4))) '(3 2))
+(check "num/den inexact" (denominator (exact->inexact (/ 6 4))) 2.0)
+(check "floor" (list (floor -4.3) (floor 3.5) (floor -3/2) (floor 3)) '(-5.0 3.0 -2 3))
+(check "ceiling" (list (ceiling -4.3) (ceiling 3.5) (ceiling 3/2) (ceiling -3)) '(-4.0 4.0 2 -3))
+(check "truncate" (list (truncate -4.3) (truncate 3.5) (truncate -3/2)) '(-4.0 3.0 -1))
+(check "round" (list (round -4.3) (round 3.5) (round 7/2) (round 5/2) (round 7) (round -2.5))
+       '(-4.0 4.0 4 2 7 -2.0))
+(check "rationalize exact" (list (rationalize 3/10 1/10) (rationalize -3/10 1/10)) '(1/3 -1/3))
+(check "rationalize inexact" (rationalize (inexact->exact 0.3) 1/10) 1/3)
+(check "rationalize inexact out" (inexact? (rationalize 0.3 0.1)) #t)
+
+;; 5. Transcendental, sqrt, expt, complex
+(check "sqrt exact" (list (sqrt 0) (sqrt 4) (sqrt 9/16) (sqrt -4)) '(0 2 3/4 0+2i))
+(check-approx "sqrt 2" (sqrt 2) 1.4142135623730951 1e-14)
+(check "expt exact" (list (expt 0 0) (expt 0 3) (expt 2 10) (expt 2 -3) (expt -2 3))
+       '(1 0 1024 1/8 -8))
+(check "expt inexact" (list (expt 0.0 0) (expt -2 2.0)) '(1.0 4.0))
+(check-approx "expt frac" (expt 2 0.5) 1.4142135623730951 1e-13)
+(check-approx "exp/log" (log (exp 2.5)) 2.5 1e-14)
+(check "exp/log exact0/1" (list (exp 0) (log 1)) '(1 0))
+(check-approx "sin^2+cos^2" (+ (* (sin 1.2) (sin 1.2)) (* (cos 1.2) (cos 1.2))) 1.0 1e-14)
+(check-approx "tan" (tan 0.7) (/ (sin 0.7) (cos 0.7)) 1e-14)
+(check-approx "asin" (sin (asin 0.6)) 0.6 1e-14)
+(check-approx "acos" (cos (acos -0.4)) -0.4 1e-14)
+(check-approx "atan 1-arg" (atan 1.0) 0.7853981633974483 1e-14)
+(check-approx "atan 2-arg" (atan -1.0 -1.0) -2.356194490192345 1e-14)
+
+(check "complex rect" (let ((z (make-rectangular 3 4)))
+                        (list (real-part z) (imag-part z) (magnitude z)))
+       '(3 4 5.0))
+(check-approx "complex polar" (real-part (make-polar 2.0 0.0)) 2.0 1e-14)
+(check-approx "complex angle" (angle -1) 3.141592653589793 1e-14)
+
+;; 6. number->string & string->number
+(check "number->string hex ci" (string-ci=? (number->string 255 16) "ff") #t)
+(check "number->string bin/oct/dec" (list (number->string 10 2) (number->string 64 8) (number->string -42))
+       '("1010" "100" "-42"))
+(check "string->number" (list (string->number "100") (string->number "-42.5") (string->number "xyz"))
+       '(100 -42.5 #f))
+
+(if (> *failures* 0)
+    (error "ieee numeric_tower failed" *failures*)
+    (begin
+      (display "PASS ieee/numeric_tower (")
+      (display *checks*)
+      (display " checks)")
+      (newline)))

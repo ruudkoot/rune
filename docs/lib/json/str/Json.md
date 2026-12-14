@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`JSON`](../sig/JSON.md) |
 | Status | required |
-| Members | 11 |
+| Members | 40 |
 | Tests | not listed |
 | Source | [lib/json/json.sml](../../../../lib/json/json.sml) |
 
@@ -22,17 +22,46 @@ What each means is on [`JSON`](../sig/JSON.md); the types are this structure's o
 
 |  | Member | Is |
 | --- | --- | --- |
+| datatype | [`role`](../sig/JSON.md#type-role) | `KeyRole` &#124; `StringRole` &#124; `NumberRole` &#124; `BoolRole` &#124; `NullRole` &#124; `CommentRole` &#124; `PunctRole` |
 | datatype | [`value`](../sig/JSON.md#type-value) | `Null` &#124; `Bool` &#124; `Number` &#124; `String` &#124; `Array` &#124; `Object` |
 | exception | [`Syntax`](../sig/JSON.md#exn-syntax) | `of int * string` |
+| val | [`compare`](../sig/JSON.md#val-compare) | `value * value -> order` |
+| val | [`compareNumber`](../sig/JSON.md#val-comparenumber) | `string * string -> order` |
 | val | [`decode`](../sig/JSON.md#val-decode) | `string -> value` |
 | val | [`encode`](../sig/JSON.md#val-encode) | `value -> string` |
+| val | [`encodeCanonical`](../sig/JSON.md#val-encodecanonical) | `value -> string` |
 | val | [`encodeIndented`](../sig/JSON.md#val-encodeindented) | `int -> value -> string` |
+| val | [`encodeLines`](../sig/JSON.md#val-encodelines) | `value list -> string` |
+| val | [`encodeSeq`](../sig/JSON.md#val-encodeseq) | `value list -> string` |
+| val | [`encodeWith`](../sig/JSON.md#val-encodewith) | `{asciiOnly : bool, canonical : bool, indent : int option, lineEnding : string, sortKeys : bool, trailingComma : bool, width : int} -> value -> string` |
+| val | [`equal`](../sig/JSON.md#val-equal) | `value * value -> bool` |
+| val | [`equalNumber`](../sig/JSON.md#val-equalnumber) | `string * string -> bool` |
+| val | [`getField`](../sig/JSON.md#val-getfield) | `string * value -> value option` |
+| val | [`getIn`](../sig/JSON.md#val-getin) | `string list * value -> value option` |
+| val | [`getIndex`](../sig/JSON.md#val-getindex) | `int * value -> value option` |
 | val | [`int`](../sig/JSON.md#val-int) | `int -> value` |
 | val | [`intInf`](../sig/JSON.md#val-intinf) | `IntInf.int -> value` |
+| val | [`isNull`](../sig/JSON.md#val-isnull) | `value -> bool` |
+| val | [`keys`](../sig/JSON.md#val-keys) | `value -> string list` |
 | val | [`maxDepth`](../sig/JSON.md#val-maxdepth) | `int` |
 | val | [`member`](../sig/JSON.md#val-member) | `string * value -> value option` |
+| val | [`parse`](../sig/JSON.md#val-parse) | `string -> value` |
+| val | [`parseBytes`](../sig/JSON.md#val-parsebytes) | `JsonConfig.config -> Word8Vector.vector -> value` |
+| val | [`parseFile`](../sig/JSON.md#val-parsefile) | `JsonConfig.config -> string -> value` |
+| val | [`parseLines`](../sig/JSON.md#val-parselines) | `JsonConfig.config -> string -> value list` |
+| val | [`parseSeq`](../sig/JSON.md#val-parseseq) | `JsonConfig.config -> string -> value list` |
+| val | [`parseWith`](../sig/JSON.md#val-parsewith) | `JsonConfig.config -> string -> value` |
+| val | [`pretty`](../sig/JSON.md#val-pretty) | `int -> value -> string` |
+| val | [`prettyWith`](../sig/JSON.md#val-prettywith) | `{asciiOnly : bool, canonical : bool, indent : int option, lineEnding : string, sortKeys : bool, trailingComma : bool, width : int} -> int -> value -> string` |
+| val | [`toArray`](../sig/JSON.md#val-toarray) | `value -> value list option` |
+| val | [`toBool`](../sig/JSON.md#val-tobool) | `value -> bool option` |
+| val | [`toDoc`](../sig/JSON.md#val-todoc) | `{asciiOnly : bool, canonical : bool, indent : int option, lineEnding : string, sortKeys : bool, trailingComma : bool, width : int} -> value -> role Pretty.doc` |
 | val | [`toInt`](../sig/JSON.md#val-toint) | `value -> int option` |
 | val | [`toIntInf`](../sig/JSON.md#val-tointinf) | `value -> IntInf.int option` |
+| val | [`toObject`](../sig/JSON.md#val-toobject) | `value -> (string * value) list option` |
+| val | [`toReal`](../sig/JSON.md#val-toreal) | `value -> real option` |
+| val | [`toStringVal`](../sig/JSON.md#val-tostringval) | `value -> string option` |
+| val | [`writeFile`](../sig/JSON.md#val-writefile) | `{asciiOnly : bool, canonical : bool, indent : int option, lineEnding : string, sortKeys : bool, trailingComma : bool, width : int} -> string -> value -> unit` |
 
 ---
 

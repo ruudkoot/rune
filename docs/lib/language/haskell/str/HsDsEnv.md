@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`HS_DS_ENV`](../sig/HS_DS_ENV.md) |
 | Status | required |
-| Members | 62 |
+| Members | 63 |
 | Tests | not listed |
 | Source | [lib/language/haskell/desugar\_env.sml](../../../../../lib/language/haskell/desugar_env.sml) |
 
@@ -79,6 +79,7 @@ What each means is on [`HS_DS_ENV`](../sig/HS_DS_ENV.md); the types are this str
 | val | [`toHaskell`](../sig/HS_DS_ENV.md#val-tohaskell) | `(Core.exp * Core.ty) * Core.ty -> Core.exp * Core.ty` |
 | val | [`ty`](../sig/HS_DS_ENV.md#val-ty) | `env -> HsTypes.ty -> Core.ty` |
 | val | [`tyGen`](../sig/HS_DS_ENV.md#val-tygen) | `env * Core.ty list -> HsTypes.ty -> Core.ty` |
+| val | [`tyconKind`](../sig/HS_DS_ENV.md#val-tyconkind) | `string -> HsTypes.kind option` |
 | val | [`tyconName`](../sig/HS_DS_ENV.md#val-tyconname) | `string -> string` |
 | val | [`typeVars`](../sig/HS_DS_ENV.md#val-typevars) | `env -> (string * Core.kind) list` |
 | val | [`useOf`](../sig/HS_DS_ENV.md#val-useof) | `{file : string, start : int, stop : int} -> {dicts : HsEvidence.dict list, tys : HsTypes.ty list}` |

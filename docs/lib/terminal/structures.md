@@ -21,6 +21,7 @@ the signature names and no others.
 | [`LineEdit`](str/LineEdit.md) | : | [`LINE_EDIT`](sig/LINE_EDIT.md) |  | an application of `LineEditFn` | [lib/terminal/line\_edit.sml](../../../lib/terminal/line_edit.sml) |
 | [`PosixDevice`](str/PosixDevice.md) | :> | [`DEVICE`](sig/DEVICE.md) |  |  | [lib/terminal/posix\_device.sml](../../../lib/terminal/posix_device.sml) |
 | [`Style`](str/Style.md) | :> | [`STYLE`](sig/STYLE.md) |  |  | [lib/terminal/style.sml](../../../lib/terminal/style.sml) |
+| [`TerminalSession`](str/TerminalSession.md) | : | [`TERMINAL_SESSION`](sig/TERMINAL_SESSION.md) |  | an application of `TerminalSessionFn` | [lib/terminal/session.sml](../../../lib/terminal/session.sml) |
 
 ---
 

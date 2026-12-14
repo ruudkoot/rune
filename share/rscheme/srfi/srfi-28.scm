@@ -1,0 +1,62 @@
+;;; SRFI-28: Basic Format Strings
+;;; Expects: %srfi-error, open-output-string, get-output-string,
+;;;          output-port?, current-output-port, display, write, write-char.
+
+(define (%format28-to port fmt args)
+  (unless (string? fmt)
+    (%srfi-error "expected format string" 'format fmt))
+  (let ((len (string-length fmt)))
+    (let loop ((i 0) (rest args))
+      (cond
+        ((= i len)
+         (unless (null? rest)
+           (%srfi-error "too many arguments for format string" 'format rest)))
+        ((char=? (string-ref fmt i) #\~)
+         (if (>= (+ i 1) len)
+             (%srfi-error "incomplete ~ escape at end of format string" 'format fmt)
+             (let ((spec (string-ref fmt (+ i 1))))
+               (case spec
+                 ((#\a #\A)
+                  (when (null? rest)
+                    (%srfi-error "too few arguments for ~a" 'format fmt))
+                  (display (car rest) port)
+                  (loop (+ i 2) (cdr rest)))
+                 ((#\s #\S)
+                  (when (null? rest)
+                    (%srfi-error "too few arguments for ~s" 'format fmt))
+                  (write (car rest) port)
+                  (loop (+ i 2) (cdr rest)))
+                 ((#\%)
+                  (newline port)
+                  (loop (+ i 2) rest))
+                 ((#\~)
+                  (write-char #\~ port)
+                  (loop (+ i 2) rest))
+                 (else
+                  (%srfi-error "unrecognized format directive" 'format spec))))))
+        (else
+         (write-char (string-ref fmt i) port)
+         (loop (+ i 1) rest))))))
+
+(define (format first . rest)
+  (cond
+    ((string? first)
+     (let ((p (open-output-string)))
+       (%format28-to p first rest)
+       (get-output-string p)))
+    ((eq? first #f)
+     (when (null? rest)
+       (%srfi-error "missing format string" 'format))
+     (let ((p (open-output-string)))
+       (%format28-to p (car rest) (cdr rest))
+       (get-output-string p)))
+    ((eq? first #t)
+     (when (null? rest)
+       (%srfi-error "missing format string" 'format))
+     (%format28-to (current-output-port) (car rest) (cdr rest)))
+    ((output-port? first)
+     (when (null? rest)
+       (%srfi-error "missing format string" 'format))
+     (%format28-to first (car rest) (cdr rest)))
+    (else
+     (%srfi-error "invalid first argument to format" 'format first))))

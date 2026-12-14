@@ -1,9 +1,10 @@
 # Index: E
 
-[Overview](../README.md) &middot; [b](b.md) [c](c.md) [d](d.md) **e** [f](f.md) [h](h.md) [m](m.md) [n](n.md) [s](s.md) [t](t.md) [u](u.md)
+[Overview](../README.md) &middot; [b](b.md) [c](c.md) [d](d.md) **e** [f](f.md) [h](h.md) [i](i.md) [m](m.md) [n](n.md) [s](s.md) [u](u.md)
 
 - `empty` (val): [DIGEST](../sig/DIGEST.md#val-empty)
-- `equal` (val): [HMAC](../sig/HMAC.md#val-equal)
+- `equal` (val): [CONSTANT_TIME](../sig/CONSTANT_TIME.md#val-equal), [HMAC](../sig/HMAC.md#val-equal)
+- `equalBytes` (val): [CONSTANT_TIME](../sig/CONSTANT_TIME.md#val-equalbytes)
 
 ---
 

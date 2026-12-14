@@ -1,0 +1,136 @@
+(* libraries: test/unit encoding unicode xml sgml *)
+(* TC2 Annex K WebSGML, ESIS, ISO/IEC 13673 RAST, and bidirectional lib/xml
+   bridge test suite (docs/plans/lib/sgml.md, M11). *)
+structure SgmlWebSgmlSuite =
+struct
+  val check = Expect.that
+
+  fun testWebSgmlImplydefAndHexRefs () =
+    let
+      (* DTD-less WebSGML using IMPLYDEF DOCTYPE/ELEMENT/ATTLIST + NETENABL IMMEDNET + HCRO *)
+      val src = "<doc lang=\"en\"><empty/><item id=\"a\">&#x41;&#x20AC; &amp; &lt;ok&gt;</item></doc>"
+      val d = Sgml.parseWith SgmlConfig.webSgml src
+      val () = check ("WebSGML case-sensitive root", #gi (Sgml.rootOf d) = "doc")
+      val item = valOf (SgmlPath.findFirst (SgmlPath.parse "/doc/item") d)
+      val () = check ("HCRO hex refs + syntax ENTITIES",
+        Sgml.textContent item = "A\226\130\172 & <ok>")
+      val () = check ("EMPTYNRM self-closing empty element",
+        case SgmlPath.findFirst (SgmlPath.parse "/doc/empty") d of
+          SOME e => null (#children e)
+        | NONE => false)
+
+      (* #ALL and #IMPLICIT attlists + multiple merged ATTLISTs + DATA attr *)
+      val tc2Dtd =
+        "<!DOCTYPE doc [\n" ^
+        "<!NOTATION json SYSTEM \"application/json\">\n" ^
+        "<!ELEMENT doc - - (a, b)>\n" ^
+        "<!ELEMENT (a|b) - - (#PCDATA)>\n" ^
+        "<!ATTLIST #ALL role CDATA \"generic\">\n" ^
+        "<!ATTLIST a payload DATA json #IMPLIED>\n" ^
+        "<!ATTLIST a x CDATA \"1\">\n" ^
+        "<!ATTLIST a x CDATA \"ignored\" y CDATA \"2\">\n" ^
+        "]><doc><a payload=\"{}\">hi</a><b>there</b></doc>"
+      val dt = Sgml.parse tc2Dtd
+      val ea = valOf (SgmlPath.findFirst (SgmlPath.parse "/doc/a") dt)
+      val eb = valOf (SgmlPath.findFirst (SgmlPath.parse "/doc/b") dt)
+      val () = check ("#ALL role defaulted on b", Sgml.attrOf (eb, "ROLE") = SOME "generic")
+      val () = check ("merged ATTLIST first wins on x", Sgml.attrOf (ea, "X") = SOME "1")
+      val () = check ("merged ATTLIST adds y", Sgml.attrOf (ea, "Y") = SOME "2")
+      val () = check ("DATA notation attr value", Sgml.attrOf (ea, "PAYLOAD") = SOME "{}")
+    in ()
+    end
+
+  fun testEsisRastAndXmlBridge () =
+    let
+      val src =
+        "<!DOCTYPE doc [\n" ^
+        "<!ELEMENT doc - - (p+, br?)>\n" ^
+        "<!ELEMENT p - O (#PCDATA | em)*>\n" ^
+        "<!ELEMENT em - - (#PCDATA)>\n" ^
+        "<!ELEMENT br - O EMPTY>\n" ^
+        "<!ATTLIST p id ID #IMPLIED class CDATA \"std\" mode (a|b) #IMPLIED>\n" ^
+        "<!ENTITY eac SDATA \"[eacute]\">\n" ^
+        "]>\n" ^
+        "<doc><?target data><p id=\"p1\">Hello <em/world/&eac;\n" ^
+        "line2<br></doc>"
+      val d = Sgml.parse src
+      val esis = Sgml.toEsis d
+      val expectedEsis =
+        "(DOC\n" ^
+        "?target data\n" ^
+        "AID TOKEN P1\n" ^
+        "ACLASS CDATA std\n" ^
+        "AMODE IMPLIED\n" ^
+        "(P\n" ^
+        "-Hello \n" ^
+        "(EM\n" ^
+        "-world\n" ^
+        ")EM\n" ^
+        "-\\|[eacute]\\|\\nline2\n" ^
+        ")P\n" ^
+        "(BR\n" ^
+        ")BR\n" ^
+        ")DOC\n" ^
+        "C\n"
+      val () = check ("ESIS exact match with onsgmls", esis = expectedEsis)
+
+      val rast = Sgml.toRast d
+      val expectedRast =
+        "[DOC]\n" ^
+        "[?\n" ^
+        "|target data|\n" ^
+        "]\n" ^
+        "[P\n" ^
+        "CLASS=\n" ^
+        "!std!\n" ^
+        "ID=\n" ^
+        "!P1!\n" ^
+        "MODE=\n" ^
+        "#IMPLIED\n" ^
+        "]\n" ^
+        "|Hello |\n" ^
+        "[EM]\n" ^
+        "|world|\n" ^
+        "[/EM]\n" ^
+        "#SDATA-TEXT\n" ^
+        "![eacute]!\n" ^
+        "#END-SDATA\n" ^
+        "#RE\n" ^
+        "|line2|\n" ^
+        "[/P]\n" ^
+        "[BR]\n" ^
+        "[/BR]\n" ^
+        "[/DOC]\n"
+      val () = check ("ISO/IEC 13673 RAST exact match with onsgmls -t", rast = expectedRast)
+
+      (* ESIS parse round-trip *)
+      val dFromEsis = Sgml.parseEsis esis
+      val () = check ("parseEsis root GI", #gi (Sgml.rootOf dFromEsis) = "DOC")
+
+      (* Bidirectional lib/xml bridge *)
+      val xdoc = Sgml.toXml Sgml.defaultXmlBridgeConfig d
+      val xstr = Xml.toString xdoc
+      val () = check ("toXml maps SDATA eacute to UTF-8",
+        String.isSubstring "\195\169" xstr)
+      val xreparsed = Xml.parse xstr
+      val backToSgml = Sgml.fromXml xreparsed
+      val () = check ("fromXml preserves structure",
+        #gi (Sgml.rootOf backToSgml) = "doc")
+
+      (* XML 1.0 document parsed under SgmlConfig.xml10 *)
+      val xmlSrc = "<!DOCTYPE a [<!ELEMENT a (b)><!ELEMENT b (#PCDATA)>]><a><b>hello\nworld</b></a>"
+      val dXml = Sgml.parseWith SgmlConfig.xml10 xmlSrc
+      val () = check ("xml10 KEEPRSRE keeps newlines",
+        Sgml.textContent (valOf (SgmlPath.findFirst (SgmlPath.parse "/a/b") dXml)) = "hello\nworld")
+    in ()
+    end
+
+  val suite =
+    Test.describe "sgml/websgml" [
+      Test.it "websgml_implydef_and_tc2" testWebSgmlImplydefAndHexRefs,
+      Test.it "esis_rast_and_xml_bridge" testEsisRastAndXmlBridge
+    ]
+end
+
+structure SgmlWebSgmlMain = Main (struct val name = "sgml/websgml" val tests = SgmlWebSgmlSuite.suite end)
+val () = SgmlWebSgmlMain.main ()

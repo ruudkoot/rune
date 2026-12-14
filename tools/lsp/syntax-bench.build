@@ -1,7 +1,7 @@
 (* The measurement of the editor's syntax, on the compiler's API graph: a friend
    of the compiler's library, which sees all it declares (docs/build.md, A
    library's header). *)
-libraries unicode json digest compiler end
+libraries unicode json binary digest compiler end
 files
   ../../tools/lsp/syntax-bench.sml
   ../../src/main/lsp-syntax-bench-main.sml

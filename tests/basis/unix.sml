@@ -50,13 +50,16 @@ struct
   (* "If the child process fails to execute the command (i.e., the execve
      call fails), then it should exit with a status code of 126", or
      executeInEnv raises OS.SysErr, "the case where cmd does not name an
-     executable file" being one reason. *)
+     executable file" being one reason. A section, which a known hang
+     leaves out (deviations.txt, HOST-HANG). *)
+  (*<< no-such-program *)
   val () = eqB ("Unix.execute/no-such-program", true,
                 fn () => status (Unix.execute ("./no-such-program", []) : text) = Unix.W_EXITSTATUS (w8 126)
                          handle OS.SysErr _ => true)
   val () = eqB ("Unix.executeInEnv/no-such-program", true,
                 fn () => status (Unix.executeInEnv ("./no-such-program", [], []) : text) = Unix.W_EXITSTATUS (w8 126)
                          handle OS.SysErr _ => true)
+  (*>> no-such-program *)
 
   (* ---- streams: textInstreamOf and binInstreamOf are "connected to the
      standard output stream of the process pr", textOutstreamOf and

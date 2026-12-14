@@ -1,0 +1,168 @@
+(* libraries: test/unit encoding unicode sgml *)
+(* Lossless minimal-diff CST updating (`SgmlDoc`), `EntityBoundary` safety,
+   encoding/BOM/CRLF preservation, internal DTD entity edits, marked-section
+   flipping, atomic `updateFile`, and `SgmlCursor` zipper edits
+   (docs/plans/lib/sgml.md, M11). *)
+structure SgmlUpdateSuite =
+struct
+  val check = Expect.that
+
+  fun testZeroEditAndMinimalDiff () =
+    let
+      val docbookLike =
+        "<!DOCTYPE chapter [\n" ^
+        "  <!-- Release metadata -->\n" ^
+        "  <!ENTITY product \"Rune\">\n" ^
+        "  <!ENTITY version \"4.5\">\n" ^
+        "  <!ELEMENT chapter - - (title, para+)>\n" ^
+        "  <!ELEMENT title - - (#PCDATA)>\n" ^
+        "  <!ELEMENT para - O (#PCDATA | emphasis)*>\n" ^
+        "  <!ELEMENT emphasis - - (#PCDATA)>\n" ^
+        "  <!ATTLIST chapter id ID #IMPLIED lang CDATA \"en\">\n" ^
+        "  <!ATTLIST para id ID #IMPLIED role CDATA #IMPLIED>\n" ^
+        "]>\n" ^
+        "<!-- Top-level chapter comment -->\n" ^
+        "<chapter id=\"ch1\" lang='en'>\n" ^
+        "  <title>Using &product; &version;</title>\n" ^
+        "  <para id=\"p1\">First <emphasis/important/ paragraph.\n" ^
+        "  <para id=\"p2\" role='draft'>Draft note.<![ IGNORE [ Secret draft section ]]>\n" ^
+        "</chapter>\n"
+
+      val d0 = SgmlDoc.parse docbookLike
+      val () = check ("zero-edit toString verbatim", SgmlDoc.toString d0 = docbookLike)
+      val st0 = SgmlDoc.diffStats d0
+      val () = check ("zero-edit 100% preserved",
+        #preservedBytes st0 = #originalBytes st0 andalso #changedSpans st0 = 0)
+
+      (* Single surgical internal entity bump *)
+      val d1 = SgmlDoc.setInternalEntity "version" "4.6" d0
+      val st1 = SgmlDoc.diffStats d1
+      val () = check ("entity bump preserves > 99% bytes",
+        #preservedBytes st1 * 100 >= #originalBytes st1 * 99)
+      val () = check ("entity bump updated text",
+        String.isSubstring "<!ENTITY version \"4.6\">" (SgmlDoc.toString d1))
+      val () = check ("logical text reflects new entity",
+        Option.map Sgml.textContent (SgmlPath.findFirst (SgmlPath.parse "/chapter/title") (SgmlDoc.toSgml d1))
+        = SOME "Using Rune 4.6")
+
+      (* Surgical attribute update preserves single-quote style on role='draft' *)
+      val d2 = SgmlDoc.setAttr (SgmlPath.parse "#p2") "role" "final" d0
+      val () = check ("single-quote style preserved",
+        String.isSubstring "role='final'" (SgmlDoc.toString d2))
+      val () = check ("NET <emphasis/important/ preserved verbatim",
+        String.isSubstring "<emphasis/important/" (SgmlDoc.toString d2))
+
+      (* Flip marked section IGNORE -> INCLUDE in place *)
+      val d3 = SgmlDoc.setMarkedSectionStatus 0 SgmlStream.MsInclude d0
+      val () = check ("marked section flipped to INCLUDE",
+        String.isSubstring "<![ INCLUDE [ Secret draft section ]]>" (SgmlDoc.toString d3))
+      val () = check ("logical doc now sees included text",
+        String.isSubstring "Secret draft section"
+          (Sgml.textContent (valOf (SgmlPath.findFirst (SgmlPath.parse "#p2") (SgmlDoc.toSgml d3)))))
+
+      (* Comment edit, add/delete internal entity, appendChild, renameElement *)
+      val d4 = SgmlDoc.setComment 1 " Updated chapter comment " d0
+      val () = check ("comment updated in place",
+        String.isSubstring "<!-- Updated chapter comment -->" (SgmlDoc.toString d4))
+
+      val d5 = SgmlDoc.addInternalEntity "author" "Ruud" d0
+      val () = check ("internal entity added",
+        String.isSubstring "<!ENTITY author \"Ruud\">" (SgmlDoc.toString d5))
+      val d6 = SgmlDoc.deleteInternalEntity "author" d5
+      val () = check ("internal entity deleted cleanly",
+        not (String.isSubstring "<!ENTITY author" (SgmlDoc.toString d6)))
+
+      val d7 = SgmlDoc.appendChild (SgmlPath.parse "#ch1")
+                 (SgmlBuild.node (SgmlBuild.el "para" [SgmlBuild.idAttr ("id", "p3")] [SgmlBuild.txt "Appended"])) d0
+      val () = check ("appendChild valid",
+        Option.map Sgml.textContent (SgmlPath.findFirst (SgmlPath.parse "#p3") (SgmlDoc.toSgml d7)) = SOME "Appended")
+
+      (* EntityBoundary guard: title contains &product; &version; so direct setText raises EntityBoundary *)
+      val boundaryRaised =
+        (ignore (SgmlDoc.setText (SgmlPath.parse "/chapter/title") "Replaced" d0); false)
+        handle SgmlPos.SgmlError e => #category e = SgmlPos.EntityBoundary
+      val () = check ("EntityBoundary protects unexpanded entity references", boundaryRaised)
+    in ()
+    end
+
+  fun testEncodingBomCrlfAndAtomicFile () =
+    let
+      val src =
+        "<!DOCTYPE note [<!ELEMENT note - - (p)><!ELEMENT p - - (#PCDATA)>]>\r\n" ^
+        "<note><p>Caf\195\169</p></note>\r\n"
+      (* UTF-16LE with BOM *)
+      val utf16Bytes =
+        Word8Vector.concat [
+          Word8Vector.fromList [0wxFF, 0wxFE],
+          Encoding.encodeString (Encoding.Utf16LE, src)
+        ]
+      val d16 = SgmlDoc.parseBytes SgmlConfig.default utf16Bytes
+      val () = check ("UTF-16LE BOM zero-edit toBytes verbatim",
+        SgmlDoc.toBytes d16 = utf16Bytes)
+      val d16u = SgmlDoc.setText (SgmlPath.parse "/note/p") "Th\195\169" d16
+      val reparsed16 = SgmlDoc.parseBytes SgmlConfig.default (SgmlDoc.toBytes d16u)
+      val () = check ("UTF-16LE edited toBytes round-trips",
+        Sgml.textContent (valOf (SgmlPath.findFirst (SgmlPath.parse "/note/p") (SgmlDoc.toSgml reparsed16)))
+        = "Th\195\169")
+
+      (* ISO-8859-1 round-trip *)
+      val lat1Bytes = Encoding.encodeString (Encoding.Iso8859_1, src)
+      val latCfg = SgmlConfig.withEncoding (SOME Encoding.Iso8859_1) SgmlConfig.default
+      val dLat = SgmlDoc.parseBytes latCfg lat1Bytes
+      val () = check ("ISO-8859-1 zero-edit toBytes verbatim",
+        SgmlDoc.toBytes dLat = lat1Bytes)
+
+      (* Atomic updateFile on a file of its own *)
+      val tmpPath = OS.FileSys.tmpName ()
+      val () = SgmlDoc.writeFile tmpPath d16
+      val stats = SgmlDoc.updateFile SgmlConfig.default tmpPath
+                    (SgmlDoc.setText (SgmlPath.parse "/note/p") "Updated")
+      val () = check ("atomic updateFile recorded 1 span", #changedSpans stats = 1)
+      val reloaded = SgmlDoc.parseFile SgmlConfig.default tmpPath
+      val () = check ("atomic updateFile persisted text",
+        Sgml.textContent (valOf (SgmlPath.findFirst (SgmlPath.parse "/note/p") (SgmlDoc.toSgml reloaded)))
+        = "Updated")
+      val () = OS.FileSys.remove tmpPath handle _ => ()
+    in ()
+    end
+
+  fun testCursorLosslessEdits () =
+    let
+      val src =
+        "<!DOCTYPE book [\n" ^
+        "<!ELEMENT book - - (sec+) +(note)>\n" ^
+        "<!ELEMENT sec - - (p+) -(bad)>\n" ^
+        "<!ELEMENT (p|note|bad) - - (#PCDATA)>\n" ^
+        "<!ATTLIST sec id ID #IMPLIED>\n" ^
+        "]>\n" ^
+        "<!-- keep -->\n" ^
+        "<book><sec id=\"s1\"><p>One</p></sec><sec id=\"s2\"><p>Two</p></sec></book>"
+      val d0 = SgmlDoc.parse src
+      val c0 = SgmlCursor.fromDoc d0
+      val s2 = valOf (SgmlCursor.findById (c0, "s2"))
+      val () = check ("treeLocOf s2", SgmlCursor.treeLocOf s2 = [1, 2])
+      val () = check ("inScopeInclusions inherited NOTE",
+        SgmlCursor.inScopeInclusions s2 = ["NOTE"])
+      val () = check ("inScopeExclusions inherited BAD",
+        SgmlCursor.inScopeExclusions s2 = ["BAD"])
+      val p2 = valOf (SgmlCursor.firstChild s2)
+      val cEdited = SgmlCursor.setText "Two-Edited" p2
+      val d1 = valOf (SgmlCursor.toDoc cEdited)
+      val () = check ("cursor lossless edit preserves banner comment",
+        String.isSubstring "<!-- keep -->" (SgmlDoc.toString d1))
+      val () = check ("cursor lossless edit updated s2/p",
+        Option.map Sgml.textContent (SgmlPath.findFirst (SgmlPath.parse "#s2/p") (SgmlDoc.toSgml d1))
+        = SOME "Two-Edited")
+    in ()
+    end
+
+  val suite =
+    Test.describe "sgml/update" [
+      Test.it "zero_edit_and_minimal_diff" testZeroEditAndMinimalDiff,
+      Test.it "encoding_bom_crlf_and_atomic_file" testEncodingBomCrlfAndAtomicFile,
+      Test.it "cursor_lossless_edits" testCursorLosslessEdits
+    ]
+end
+
+structure SgmlUpdateMain = Main (struct val name = "sgml/update" val tests = SgmlUpdateSuite.suite end)
+val () = SgmlUpdateMain.main ()

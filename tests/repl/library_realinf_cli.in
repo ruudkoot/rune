@@ -1,0 +1,11 @@
+(* Option R2: --library realinf CLI startup and warm-cache printer activation *);
+:load realinf
+BigFloat.fromInt 7;
+RealBall.sqrt 64 (RealBall.fromInt 2);
+ComplexBall.rect (RealBall.fromInt 1, RealElem.sin 64 (RealBall.fromInt 3));
+RealInf.pi;
+RealInf.sin RealInf.pi;
+ComplexInf.+ (ComplexInf.exp (ComplexInf.rect (RealInf.zero, RealInf.pi)), ComplexInf.one);
+ComplexInf.rect (RealInf.one, RealInf.sin RealInf.pi);
+RealInfRepl.setDigits 12;
+RealInf.e;

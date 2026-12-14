@@ -1,0 +1,1040 @@
+(* High-level multi-dialect INI data model, lookups, interpolation, typed
+   getters, Pretty layout, Json bridge, diff/merge, and atomic persistence
+   (docs/plans/lib/ini.md, M4/M5). *)
+
+(* Implements: INI *)
+structure Ini :> INI =
+struct
+  datatype section_key =
+      Root
+    | Section of {name : string, subsection : string option}
+
+  type entry = {
+    key : string,
+    arrayKey : IniStream.array_key option,
+    value : string option,
+    rawValue : string option
+  }
+
+  type section = {
+    header : section_key,
+    entries : entry list
+  }
+
+  datatype json_multi_policy =
+      JsonLastValue
+    | JsonArrayOnMulti
+    | JsonAlwaysArray
+
+  datatype role =
+      SectionRole
+    | SubsectionRole
+    | KeyRole
+    | DelimiterRole
+    | ValueRole
+    | CommentRole
+    | PunctRole
+
+  datatype diff_entry =
+      AddedSection of section_key
+    | RemovedSection of section_key
+    | AddedKey of section_key * string * string list
+    | RemovedKey of section_key * string * string list
+    | ChangedKey of section_key * string * string list * string list
+
+  type document = {
+    cfg : IniConfig.config,
+    sections : section list
+  }
+
+  fun err (cat, code, msg, sp) =
+    raise IniPos.IniError {
+      category = cat,
+      code = code,
+      message = msg,
+      span = sp,
+      context = NONE
+    }
+
+  fun sec name = Section {name = name, subsection = NONE}
+  fun subsec (name, sub) = Section {name = name, subsection = SOME sub}
+
+  fun normSecKey (cfg : IniConfig.config, s : section_key) : section_key =
+    case s of
+      Root => Root
+    | Section {name, subsection} =>
+        Section {
+          name = IniInput.normalizeCase (IniConfig.sectionCaseOf cfg, name),
+          subsection = Option.map (fn sub => IniInput.normalizeCase (IniConfig.subsectionCaseOf cfg, sub)) subsection
+        }
+
+  fun normKey (cfg : IniConfig.config, k : string) : string =
+    IniInput.normalizeCase (IniConfig.keyCaseOf cfg, k)
+
+  fun sameSec (cfg, a, b) = normSecKey (cfg, a) = normSecKey (cfg, b)
+  fun sameKey (cfg, a, b) = normKey (cfg, a) = normKey (cfg, b)
+
+  fun sectionLabel (s : section_key) : string =
+    case s of
+      Root => ""
+    | Section {name, subsection = NONE} => name
+    | Section {name, subsection = SOME sub} => name ^ "." ^ sub
+
+  fun empty (cfg : IniConfig.config) : document = {cfg = cfg, sections = []}
+  fun configOf (d : document) = #cfg d
+
+  (* ---- Document construction from streaming events ---- *)
+
+  fun addEntryToList (cfg : IniConfig.config, sp : IniPos.span, entries : entry list, e : entry) : entry list =
+    let
+      val kNorm = normKey (cfg, #key e)
+      fun matches (x : entry) =
+        normKey (cfg, #key x) = kNorm andalso #arrayKey x = #arrayKey e
+      val hasDup = List.exists matches entries
+    in
+      case IniConfig.keyDupPolicyOf cfg of
+        IniConfig.KeepAll => entries @ [e]
+      | IniConfig.KeepLast =>
+          if hasDup then List.filter (not o matches) entries @ [e]
+          else entries @ [e]
+      | IniConfig.KeepFirst =>
+          if hasDup then entries else entries @ [e]
+      | IniConfig.ErrorDuplicateKey =>
+          if hasDup then
+            err (IniPos.DuplicateKey, "D002", "duplicate key '" ^ #key e ^ "'", sp)
+          else entries @ [e]
+      | IniConfig.SystemdResetOnEmpty =>
+          (case #value e of
+             SOME "" => List.filter (not o matches) entries
+           | _ => entries @ [e])
+    end
+
+  fun parseReader (cfg : IniConfig.config, r : IniStream.reader) : document =
+    let
+      (* Use mutable list of sections in reverse or map? Keep ordered section list cleanly. *)
+      fun findSec (secs : section list, target : section_key) : section option =
+        List.find (fn s => sameSec (cfg, #header s, target)) secs
+
+      fun updateSec (secs : section list, target : section_key, f : section -> section) : section list =
+        List.map (fn s => if sameSec (cfg, #header s, target) then f s else s) secs
+
+      fun step (ev, sp, (curSec : section_key, ignoreCur : bool, secs : section list)) =
+        case ev of
+          IniStream.StartDocument _ => (curSec, ignoreCur, secs)
+        | IniStream.EndDocument => (curSec, ignoreCur, secs)
+        | IniStream.Comment _ => (curSec, ignoreCur, secs)
+        | IniStream.BlankLine => (curSec, ignoreCur, secs)
+        | IniStream.SectionHeader {name, subsection, ...} =>
+            let
+              val sk = Section {name = name, subsection = subsection}
+              val exists = Option.isSome (findSec (secs, sk))
+            in
+              if not exists then
+                (sk, false, secs @ [{header = sk, entries = []}])
+              else
+                case IniConfig.sectionDupPolicyOf cfg of
+                  IniConfig.MergeSections => (sk, false, secs)
+                | IniConfig.ErrorDuplicateSection =>
+                    err (IniPos.DuplicateSection, "D001",
+                         "duplicate section '" ^ sectionLabel sk ^ "'", sp)
+                | IniConfig.KeepLastSection =>
+                    let val pruned = List.filter (fn s => not (sameSec (cfg, #header s, sk))) secs
+                    in (sk, false, pruned @ [{header = sk, entries = []}]) end
+                | IniConfig.KeepFirstSection =>
+                    (sk, true, secs)
+            end
+        | IniStream.Entry {key, arrayKey, value, rawValue, ...} =>
+            if ignoreCur then (curSec, true, secs)
+            else
+              let
+                val ent : entry = {key = key, arrayKey = arrayKey, value = value, rawValue = rawValue}
+                val secs1 =
+                  case findSec (secs, curSec) of
+                    NONE => secs @ [{header = curSec, entries = [ent]}]
+                  | SOME _ =>
+                      updateSec (secs, curSec, fn s =>
+                        {header = #header s, entries = addEntryToList (cfg, sp, #entries s, ent)})
+              in
+                (curSec, false, secs1)
+              end
+
+      val (_, _, finalSecs) = IniStream.fold step (Root, false, []) r
+    in
+      {cfg = cfg, sections = finalSecs}
+    end
+
+  fun parseWith (cfg : IniConfig.config) (s : string) : document =
+    parseReader (cfg, IniStream.fromString cfg s)
+
+  fun parse (s : string) : document =
+    parseWith IniConfig.default s
+
+  fun parseBytes (cfg : IniConfig.config) (bytes : Word8Vector.vector) : document =
+    parseReader (cfg, IniStream.fromBytes cfg bytes)
+
+  fun parseFile (cfg : IniConfig.config) (path : string) : document =
+    parseBytes cfg (IniInput.readFileBytes path)
+
+  (* ---- Inspection & lookup ---- *)
+
+  fun sections (d : document) : section_key list =
+    List.map #header (#sections d)
+
+  fun toList (d : document) : section list = #sections d
+
+  fun findSection (d : document, s : section_key) : section option =
+    List.find (fn sec => sameSec (#cfg d, #header sec, s)) (#sections d)
+
+  fun hasSection (d : document, s : section_key) : bool =
+    Option.isSome (findSection (d, s))
+
+  fun entries (d : document, s : section_key) : entry list =
+    case findSection (d, s) of
+      SOME sec => #entries sec
+    | NONE => []
+
+  fun keys (d : document, s : section_key) : string list =
+    let
+      val cfg = #cfg d
+      val es = entries (d, s)
+      fun collect ([], _, acc) = List.rev acc
+        | collect (e :: rest, seen, acc) =
+            let val nk = normKey (cfg, #key e)
+            in
+              if List.exists (fn x => x = nk) seen then collect (rest, seen, acc)
+              else collect (rest, nk :: seen, #key e :: acc)
+            end
+    in
+      collect (es, [], [])
+    end
+
+  fun lookupDirectEntries (d : document, s : section_key, k : string) : entry list =
+    let
+      val cfg = #cfg d
+      val nk = normKey (cfg, k)
+    in
+      List.filter (fn e => normKey (cfg, #key e) = nk) (entries (d, s))
+    end
+
+  fun defaultSectionKey (cfg : IniConfig.config) : section_key option =
+    Option.map sec (IniConfig.defaultSectionOf cfg)
+
+  fun lookupRawLast (d : document, s : section_key, k : string) : entry option =
+    let
+      fun lastOf [] = NONE
+        | lastOf [x] = SOME x
+        | lastOf (_ :: xs) = lastOf xs
+    in
+      case lastOf (lookupDirectEntries (d, s, k)) of
+        SOME e => SOME e
+      | NONE =>
+          (case defaultSectionKey (#cfg d) of
+             SOME defSec =>
+               if sameSec (#cfg d, s, defSec) then NONE
+               else lastOf (lookupDirectEntries (d, defSec, k))
+           | NONE => NONE)
+    end
+
+  fun hasKey (d : document, s : section_key, k : string) : bool =
+    Option.isSome (lookupRawLast (d, s, k))
+
+  fun getRaw (d : document, s : section_key, k : string) : string option option =
+    Option.map #value (lookupRawLast (d, s, k))
+
+  fun makeLookup (d : document, activeSec : section_key) : IniInterp.lookup =
+    fn (secOpt, k) =>
+      let
+        val targetSec =
+          case secOpt of
+            NONE => activeSec
+          | SOME name => sec name
+      in
+        case lookupRawLast (d, targetSec, k) of
+          SOME e => #value e
+        | NONE => NONE
+      end
+
+  fun expandIfNeeded (d : document, s : section_key, k : string, v : string) : string =
+    let
+      val cfg = #cfg d
+    in
+      case IniConfig.interpolationOf cfg of
+        IniConfig.NoInterpolation => v
+      | _ =>
+          let
+            val opts = IniInterp.optionsFromConfig cfg
+          in
+            IniInterp.expand opts (makeLookup (d, s)) {
+              section = sectionLabel s,
+              key = k,
+              raw = v
+            }
+          end
+    end
+
+  fun get (d : document, s : section_key, k : string) : string option =
+    case lookupRawLast (d, s, k) of
+      NONE => NONE
+    | SOME e =>
+        (case #value e of
+           NONE => NONE
+         | SOME v => SOME (expandIfNeeded (d, s, #key e, v)))
+
+  fun getAll (d : document, s : section_key, k : string) : string list =
+    let
+      val direct = lookupDirectEntries (d, s, k)
+      val chosen =
+        if not (List.null direct) then direct
+        else
+          case defaultSectionKey (#cfg d) of
+            SOME defSec =>
+              if sameSec (#cfg d, s, defSec) then []
+              else lookupDirectEntries (d, defSec, k)
+          | NONE => []
+    in
+      List.mapPartial (fn e =>
+        case #value e of
+          NONE => NONE
+        | SOME v => SOME (expandIfNeeded (d, s, #key e, v))) chosen
+    end
+
+  fun getOr (d, s, k, fallback) =
+    case get (d, s, k) of
+      SOME v => v
+    | NONE => fallback
+
+  fun resolveWith (opts : IniInterp.options) (d : document) : document =
+    let
+      fun resolveSec (s : section) : section =
+        let
+          val hdr = #header s
+          val lkp = makeLookup (d, hdr)
+          fun resolveEnt (e : entry) : entry =
+            case #value e of
+              NONE => e
+            | SOME v =>
+                let
+                  val expanded = IniInterp.expand opts lkp {
+                    section = sectionLabel hdr,
+                    key = #key e,
+                    raw = v
+                  }
+                in
+                  {key = #key e, arrayKey = #arrayKey e, value = SOME expanded, rawValue = SOME expanded}
+                end
+        in
+          {header = hdr, entries = List.map resolveEnt (#entries s)}
+        end
+    in
+      {
+        cfg = IniConfig.withInterpolation IniConfig.NoInterpolation (#cfg d),
+        sections = List.map resolveSec (#sections d)
+      }
+    end
+
+  (* ---- Typed value getters ---- *)
+
+  fun typeErr (k, msg) =
+    err (IniPos.TypeMismatch, "T001", "key '" ^ k ^ "': " ^ msg, IniPos.emptySpan)
+
+  fun getBool (d : document, s : section_key, k : string) : bool option =
+    case get (d, s, k) of
+      NONE => NONE
+    | SOME raw =>
+        let
+          val dial = IniConfig.dialectOf (#cfg d)
+          val v = IniLexer.trimHspace raw
+        in
+          if dial = IniConfig.Freedesktop then
+            if v = "true" then SOME true
+            else if v = "false" then SOME false
+            else typeErr (k, "expected Freedesktop boolean 'true' or 'false', got '" ^ v ^ "'")
+          else
+            let val lo = Ascii.toLower v
+            in
+              case lo of
+                "true" => SOME true
+              | "yes" => SOME true
+              | "on" => SOME true
+              | "1" => SOME true
+              | "false" => SOME false
+              | "no" => SOME false
+              | "off" => SOME false
+              | "0" => SOME false
+              | "none" =>
+                  if dial = IniConfig.Php then SOME false
+                  else typeErr (k, "invalid boolean '" ^ v ^ "'")
+              | "" =>
+                  if dial = IniConfig.Git orelse dial = IniConfig.Php then SOME false
+                  else typeErr (k, "empty boolean value")
+              | _ => typeErr (k, "invalid boolean '" ^ v ^ "'")
+            end
+        end
+
+  fun parseSignedIntInf (k : string, raw : string) : IntInf.int =
+    let
+      val s = IniLexer.trimHspace raw
+      val n = String.size s
+      val () = if n = 0 then typeErr (k, "empty integer value") else ()
+      val (neg, startIdx) =
+        case String.sub (s, 0) of
+          #"-" => (true, 1)
+        | #"+" => (false, 1)
+        | _ => (false, 0)
+      val body = String.substring (s, startIdx, n - startIdx)
+      val m = String.size body
+      val () = if m = 0 then typeErr (k, "invalid integer '" ^ s ^ "'") else ()
+      val (radix, digits) =
+        if m >= 2 andalso String.sub (body, 0) = #"0" then
+          let val p = Ascii.toLowerChar (String.sub (body, 1))
+          in
+            if p = #"x" then (16, String.substring (body, 2, m - 2))
+            else if p = #"o" then (8, String.substring (body, 2, m - 2))
+            else if p = #"b" then (2, String.substring (body, 2, m - 2))
+            else (10, body)
+          end
+        else (10, body)
+      val dn = String.size digits
+      val () = if dn = 0 then typeErr (k, "invalid integer '" ^ s ^ "'") else ()
+      val base = IntInf.fromInt radix
+      fun loop (i, acc) =
+        if i >= dn then acc
+        else
+          let
+            val c = String.sub (digits, i)
+            val dv =
+              case Ascii.hexVal c of
+                SOME d => if d < radix then d else typeErr (k, "invalid digit in integer '" ^ s ^ "'")
+              | NONE => typeErr (k, "invalid digit in integer '" ^ s ^ "'")
+          in
+            loop (i + 1, IntInf.+ (IntInf.* (acc, base), IntInf.fromInt dv))
+          end
+      val mag = loop (0, IntInf.fromInt 0)
+    in
+      if neg then IntInf.~ mag else mag
+    end
+
+  fun getIntInf (d, s, k) =
+    Option.map (fn v => parseSignedIntInf (k, v)) (get (d, s, k))
+
+  fun getInt (d, s, k) =
+    case getIntInf (d, s, k) of
+      NONE => NONE
+    | SOME i =>
+        (SOME (IntInf.toInt i)
+         handle Overflow => typeErr (k, "integer out of platform int range"))
+
+  fun getGitInt (d, s, k) =
+    case get (d, s, k) of
+      NONE => NONE
+    | SOME raw =>
+        let
+          val t = IniLexer.trimHspace raw
+          val n = String.size t
+          val () = if n = 0 then typeErr (k, "empty Git integer value") else ()
+          val lastC = Ascii.toLowerChar (String.sub (t, n - 1))
+          val (numPart, mult) =
+            if lastC = #"k" then (String.substring (t, 0, n - 1), IntInf.fromInt 1024)
+            else if lastC = #"m" then (String.substring (t, 0, n - 1), IntInf.fromInt (1024 * 1024))
+            else if lastC = #"g" then (String.substring (t, 0, n - 1), IntInf.fromInt (1024 * 1024 * 1024))
+            else (t, IntInf.fromInt 1)
+        in
+          SOME (IntInf.* (parseSignedIntInf (k, numPart), mult))
+        end
+
+  fun getReal (d, s, k) =
+    case get (d, s, k) of
+      NONE => NONE
+    | SOME raw =>
+        let
+          val t = IniLexer.trimHspace raw
+          val n = String.size t
+          val () = if n = 0 then typeErr (k, "empty float value") else ()
+          (* Convert ASCII '-' to SML '~' for Real.fromString, and disallow SML '~' *)
+          val () =
+            if CharVector.exists (fn c => c = #"~") t then
+              typeErr (k, "invalid float '" ^ t ^ "'")
+            else ()
+          val smlStr = String.map (fn #"-" => #"~" | c => c) t
+        in
+          case StringCvt.scanString Real.scan smlStr of
+            SOME x =>
+              (* Verify entire string was consumed *)
+              let
+                fun validFloatStr () =
+                  case Real.scan Substring.getc (Substring.full smlStr) of
+                    SOME (_, rest) => Substring.isEmpty rest
+                  | NONE => false
+              in
+                if validFloatStr () then SOME x
+                else typeErr (k, "invalid float '" ^ t ^ "'")
+              end
+          | NONE => typeErr (k, "invalid float '" ^ t ^ "'")
+        end
+
+  fun splitFreedesktopList (sep : char, raw : string) : string list =
+    let
+      val n = String.size raw
+      val cur = CharBuf.new 64
+      fun loop (i, itemsRev) =
+        if i >= n then
+          let val tail = CharBuf.contents cur
+          in
+            if String.size tail = 0 andalso List.null itemsRev then []
+            else if String.size tail = 0 then List.rev itemsRev
+            else List.rev (tail :: itemsRev)
+          end
+        else
+          let val c = String.sub (raw, i)
+          in
+            if c = #"\\" andalso i + 1 < n then
+              let val nx = String.sub (raw, i + 1)
+              in
+                (case nx of
+                   #"s" => CharBuf.pushChar (cur, #" ")
+                 | #"n" => CharBuf.pushChar (cur, #"\n")
+                 | #"t" => CharBuf.pushChar (cur, #"\t")
+                 | #"r" => CharBuf.pushChar (cur, #"\r")
+                 | #"\\" => CharBuf.pushChar (cur, #"\\")
+                 | _ => if nx = sep then CharBuf.pushChar (cur, sep)
+                        else (CharBuf.pushChar (cur, #"\\"); CharBuf.pushChar (cur, nx)));
+                loop (i + 2, itemsRev)
+              end
+            else if c = sep then
+              let
+                val item = CharBuf.contents cur
+                val () = CharBuf.clear cur
+              in
+                loop (i + 1, item :: itemsRev)
+              end
+            else (CharBuf.pushChar (cur, c); loop (i + 1, itemsRev))
+          end
+    in
+      if n = 0 then [] else loop (0, [])
+    end
+
+  fun getList (sep : char) (d : document, s : section_key, k : string) : string list option =
+    if IniConfig.dialectOf (#cfg d) = IniConfig.Freedesktop then
+      case lookupRawLast (d, s, k) of
+        NONE => NONE
+      | SOME e =>
+          (case #rawValue e of
+             SOME rv => SOME (splitFreedesktopList (sep, rv))
+           | NONE =>
+               (case #value e of
+                  SOME v => SOME (splitFreedesktopList (sep, v))
+                | NONE => NONE))
+    else
+      case get (d, s, k) of
+        NONE => NONE
+      | SOME v =>
+          let val t = IniLexer.trimHspace v
+          in
+            if String.size t = 0 then SOME []
+            else SOME (List.map IniLexer.trimHspace (String.fields (fn c => c = sep) t))
+          end
+
+  (* Freedesktop Desktop Entry section 5 locale fallback *)
+  fun localeCandidates (locale : string) : string list =
+    let
+      val n = String.size locale
+      fun findCh (ch, s, i) =
+        if i >= String.size s then NONE
+        else if String.sub (s, i) = ch then SOME i
+        else findCh (ch, s, i + 1)
+      (* Split off @modifier *)
+      val (beforeMod, modOpt) =
+        case findCh (#"@", locale, 0) of
+          NONE => (locale, NONE)
+        | SOME mi => (String.substring (locale, 0, mi), SOME (String.substring (locale, mi + 1, n - mi - 1)))
+      (* Strip .ENCODING *)
+      val base =
+        case findCh (#".", beforeMod, 0) of
+          NONE => beforeMod
+        | SOME di => String.substring (beforeMod, 0, di)
+      val (lang, countryOpt) =
+        case findCh (#"_", base, 0) of
+          NONE => (base, NONE)
+        | SOME ui => (String.substring (base, 0, ui), SOME (String.substring (base, ui + 1, String.size base - ui - 1)))
+    in
+      if String.size lang = 0 then []
+      else
+        case (countryOpt, modOpt) of
+          (SOME c, SOME m) => [lang ^ "_" ^ c ^ "@" ^ m, lang ^ "_" ^ c, lang ^ "@" ^ m, lang]
+        | (SOME c, NONE) => [lang ^ "_" ^ c, lang]
+        | (NONE, SOME m) => [lang ^ "@" ^ m, lang]
+        | (NONE, NONE) => [lang]
+    end
+
+  fun getLocalized (d : document, s : section_key, k : string, locale : string) : string option =
+    let
+      fun tryAll [] = get (d, s, k)
+        | tryAll (cand :: rest) =
+            case get (d, s, k ^ "[" ^ cand ^ "]") of
+              SOME v => SOME v
+            | NONE => tryAll rest
+    in
+      tryAll (localeCandidates locale)
+    end
+
+  (* ---- Pure functional document updates, merge & diff ---- *)
+
+  fun setAll (d : document, s : section_key, k : string, vs : string list) : document =
+    let
+      val cfg = #cfg d
+      val nk = normKey (cfg, k)
+      val newEntries = List.map (fn v => {key = k, arrayKey = NONE, value = SOME v, rawValue = SOME v}) vs
+      fun updSec (sec : section) : section =
+        let
+          val kept = List.filter (fn e => normKey (cfg, #key e) <> nk) (#entries sec)
+        in
+          {header = #header sec, entries = kept @ newEntries}
+        end
+      val secs1 =
+        if hasSection (d, s) then
+          List.map (fn sec => if sameSec (cfg, #header sec, s) then updSec sec else sec) (#sections d)
+        else
+          #sections d @ [{header = s, entries = newEntries}]
+    in
+      {cfg = cfg, sections = secs1}
+    end
+
+  fun set (d, s, k, v) = setAll (d, s, k, [v])
+
+  fun add (d : document, s : section_key, k : string, v : string) : document =
+    let
+      val cfg = #cfg d
+      val ent : entry = {key = k, arrayKey = NONE, value = SOME v, rawValue = SOME v}
+      val secs1 =
+        if hasSection (d, s) then
+          List.map (fn sec =>
+            if sameSec (cfg, #header sec, s) then
+              {header = #header sec, entries = #entries sec @ [ent]}
+            else sec) (#sections d)
+        else
+          #sections d @ [{header = s, entries = [ent]}]
+    in
+      {cfg = cfg, sections = secs1}
+    end
+
+  fun remove (d : document, s : section_key, k : string) : document =
+    let
+      val cfg = #cfg d
+      val nk = normKey (cfg, k)
+      val secs1 =
+        List.map (fn sec =>
+          if sameSec (cfg, #header sec, s) then
+            {header = #header sec, entries = List.filter (fn e => normKey (cfg, #key e) <> nk) (#entries sec)}
+          else sec) (#sections d)
+    in
+      {cfg = cfg, sections = secs1}
+    end
+
+  fun removeSection (d : document, s : section_key) : document =
+    {cfg = #cfg d, sections = List.filter (fn sec => not (sameSec (#cfg d, #header sec, s))) (#sections d)}
+
+  fun merge (base : document, overlay : document) : document =
+    let
+      val cfg = #cfg base
+      fun applySec (ovSec : section, acc : document) : document =
+        let
+          val hdr = #header ovSec
+          val acc0 =
+            if hasSection (acc, hdr) then acc
+            else {cfg = cfg, sections = #sections acc @ [{header = hdr, entries = []}]}
+          fun applyEnt (e : entry, doc : document) : document =
+            case #value e of
+              NONE =>
+                {cfg = cfg,
+                 sections = List.map (fn sec =>
+                   if sameSec (cfg, #header sec, hdr) then
+                     {header = #header sec, entries = #entries sec @ [e]}
+                   else sec) (#sections doc)}
+            | SOME v =>
+                (case IniConfig.keyDupPolicyOf cfg of
+                   IniConfig.KeepAll => add (doc, hdr, #key e, v)
+                 | IniConfig.SystemdResetOnEmpty =>
+                     if v = "" then remove (doc, hdr, #key e) else add (doc, hdr, #key e, v)
+                 | IniConfig.KeepFirst =>
+                     if hasKey (doc, hdr, #key e) then doc else set (doc, hdr, #key e, v)
+                 | _ => set (doc, hdr, #key e, v))
+        in
+          List.foldl applyEnt acc0 (#entries ovSec)
+        end
+    in
+      List.foldl applySec base (#sections overlay)
+    end
+
+  fun diff (oldDoc : document, newDoc : document) : diff_entry list =
+    let
+      val cfg = #cfg oldDoc
+      val oldSecs = sections oldDoc
+      val newSecs = sections newDoc
+      val removedSecs =
+        List.mapPartial (fn s => if hasSection (newDoc, s) then NONE else SOME (RemovedSection s)) oldSecs
+      val addedSecs =
+        List.mapPartial (fn s => if hasSection (oldDoc, s) then NONE else SOME (AddedSection s)) newSecs
+      fun diffSec s =
+        let
+          val ok = keys (oldDoc, s)
+          val nk = keys (newDoc, s)
+          val remKs =
+            List.mapPartial (fn k =>
+              if List.exists (fn k2 => sameKey (cfg, k, k2)) nk then NONE
+              else SOME (RemovedKey (s, k, getAll (oldDoc, s, k)))) ok
+          val addKs =
+            List.mapPartial (fn k =>
+              if List.exists (fn k2 => sameKey (cfg, k, k2)) ok then NONE
+              else SOME (AddedKey (s, k, getAll (newDoc, s, k)))) nk
+          val chgKs =
+            List.mapPartial (fn k =>
+              if List.exists (fn k2 => sameKey (cfg, k, k2)) ok then
+                let
+                  val ov = getAll (oldDoc, s, k)
+                  val nv = getAll (newDoc, s, k)
+                in
+                  if ov = nv then NONE else SOME (ChangedKey (s, k, ov, nv))
+                end
+              else NONE) nk
+        in
+          remKs @ addKs @ chgKs
+        end
+      val commonChanges =
+        List.concat (List.mapPartial (fn s => if hasSection (newDoc, s) then SOME (diffSec s) else NONE) oldSecs)
+    in
+      removedSecs @ addedSecs @ commonChanges
+    end
+
+  (* ---- Encoding, atomic file writing & Pretty layout ---- *)
+
+  fun sortSectionKey (a : section, b : section) : order =
+    case (#header a, #header b) of
+      (Root, Root) => EQUAL
+    | (Root, Section _) => LESS
+    | (Section _, Root) => GREATER
+    | (Section sa, Section sb) =>
+        (case String.compare (#name sa, #name sb) of
+           EQUAL =>
+             (case (#subsection sa, #subsection sb) of
+                (NONE, NONE) => EQUAL
+              | (NONE, SOME _) => LESS
+              | (SOME _, NONE) => GREATER
+              | (SOME x, SOME y) => String.compare (x, y))
+         | ord => ord)
+
+  fun orderedSections (opts : IniConfig.emit_config, d : document) : section list =
+    let
+      (* Always place Root first if present *)
+      val (roots, nonRoots) = List.partition (fn s => #header s = Root) (#sections d)
+      val sortedNonRoots =
+        if #sortSections opts then ListSort.sort sortSectionKey nonRoots else nonRoots
+      val allSecs = roots @ sortedNonRoots
+      fun sortEnts (s : section) : section =
+        if #sortKeys opts then
+          {header = #header s,
+           entries = ListSort.sort (fn (a, b) => String.compare (#key a, #key b)) (#entries s)}
+        else s
+    in
+      List.map sortEnts allSecs
+    end
+
+  fun toStringWith (opts : IniConfig.emit_config) (d : document) : string =
+    let
+      val buf = CharBuf.new 64
+      val w = IniStream.writerToSink opts (fn s => CharBuf.pushString (buf, s))
+      val secs = orderedSections (opts, d)
+      val () = IniStream.writeEvent (w, IniStream.StartDocument {encoding = #encoding opts, hasBom = #emitBom opts})
+      val () =
+        List.app (fn sec =>
+          let
+            val () =
+              case #header sec of
+                Root => ()
+              | Section {name, subsection} =>
+                  IniStream.writeEvent (w, IniStream.SectionHeader {
+                    name = name, subsection = subsection,
+                    rawHeader = IniEmitter.formatSectionHeader (opts, name, subsection)
+                  })
+          in
+            List.app (fn e =>
+              IniStream.writeEvent (w, IniStream.Entry {
+                key = #key e,
+                arrayKey = #arrayKey e,
+                delimiter = SOME (#delimiter opts),
+                value = #value e,
+                rawValue = #rawValue e
+              })) (#entries sec)
+          end) secs
+      val () = IniStream.writeEvent (w, IniStream.EndDocument)
+      val () = IniStream.finishWriter w
+    in
+      CharBuf.contents buf
+    end
+
+  fun toString (d : document) : string =
+    toStringWith (IniConfig.emitFor (IniConfig.dialectOf (#cfg d))) d
+
+  fun toBytes (opts : IniConfig.emit_config) (d : document) : Word8Vector.vector =
+    IniInput.encodeWithBom (#encoding opts, #emitBom opts, toStringWith opts d)
+
+  fun writeFile (opts : IniConfig.emit_config) (path : string) (d : document) : unit =
+    IniInput.atomicWriteBytes (path, toBytes opts d)
+
+  fun toDoc (opts : IniConfig.emit_config) (d : document) : role Pretty.doc =
+    let
+      val secs = orderedSections (opts, d)
+      fun renderHeader (s : section_key) : role Pretty.doc =
+        case s of
+          Root => Pretty.empty
+        | Section {name, subsection = NONE} =>
+            Pretty.concat [
+              Pretty.annotate (PunctRole, Pretty.text "["),
+              Pretty.annotate (SectionRole, Pretty.text name),
+              Pretty.annotate (PunctRole, Pretty.text "]"),
+              Pretty.hardline
+            ]
+        | Section {name, subsection = SOME sub} =>
+            let
+              val full = IniEmitter.formatSectionHeader (opts, name, SOME sub)
+              val quotedSub = String.substring (full, String.size name + 2, String.size full - String.size name - 3)
+            in
+              Pretty.concat [
+                Pretty.annotate (PunctRole, Pretty.text "["),
+                Pretty.annotate (SectionRole, Pretty.text name),
+                Pretty.text " ",
+                Pretty.annotate (SubsectionRole, Pretty.text quotedSub),
+                Pretty.annotate (PunctRole, Pretty.text "]"),
+                Pretty.hardline
+              ]
+            end
+      fun formatStreamKeyWithArray (k : string, ak : IniStream.array_key option) : string =
+        case ak of
+          NONE => k
+        | SOME IniStream.ArrayPush => k ^ "[]"
+        | SOME (IniStream.ArrayAssoc sub) => k ^ "[" ^ sub ^ "]"
+      fun renderEntry (e : entry) : role Pretty.doc =
+        let
+          val kText = formatStreamKeyWithArray (#key e, #arrayKey e)
+          val indDoc = if String.size (#indent opts) > 0 then Pretty.text (#indent opts) else Pretty.empty
+        in
+          case #value e of
+            NONE => Pretty.concat [indDoc, Pretty.annotate (KeyRole, Pretty.text kText), Pretty.hardline]
+          | SOME v =>
+              let
+                val sepStr =
+                  if #spaceAroundDelimiter opts then " " ^ String.str (#delimiter opts) ^ " "
+                  else String.str (#delimiter opts)
+                val vStr = IniEmitter.formatValue (opts, v)
+                val vLines = String.fields (fn c => c = #"\n") vStr
+                val vDoc =
+                  case vLines of
+                    [] => Pretty.empty
+                  | [one] => Pretty.annotate (ValueRole, Pretty.text one)
+                  | first :: rest =>
+                      Pretty.concat (
+                        Pretty.annotate (ValueRole, Pretty.text first)
+                        :: List.concat (List.map (fn ln => [Pretty.hardline, Pretty.annotate (ValueRole, Pretty.text ln)]) rest))
+              in
+                Pretty.concat [
+                  indDoc,
+                  Pretty.annotate (KeyRole, Pretty.text kText),
+                  Pretty.annotate (DelimiterRole, Pretty.text sepStr),
+                  vDoc,
+                  Pretty.hardline
+                ]
+              end
+        end
+      fun renderSec (idx, s : section) =
+        let
+          val sep =
+            if idx > 0 andalso #blankLineBetweenSections opts then [Pretty.hardline] else []
+          val hdr = if #header s = Root then [] else [renderHeader (#header s)]
+          val ents = List.map renderEntry (#entries s)
+        in
+          Pretty.concat (sep @ hdr @ ents)
+        end
+      fun indexed ([], _) = []
+        | indexed (x :: xs, i) = (i, x) :: indexed (xs, i + 1)
+    in
+      Pretty.concat (List.map renderSec (indexed (secs, 0)))
+    end
+
+  fun prettyWith (opts : IniConfig.emit_config) (width : int) (d : document) : string =
+    Pretty.render width (toDoc opts d)
+
+  fun pretty (width : int) (d : document) : string =
+    prettyWith (IniConfig.emitFor (IniConfig.dialectOf (#cfg d))) width d
+
+  (* ---- Bidirectional lib/json bridge ---- *)
+
+  fun toJson (policy : json_multi_policy) (d : document) : Json.value =
+    let
+      val cfg = #cfg d
+      fun secObj (s : section) : string * Json.value =
+        let
+          val hdr = #header s
+          val ks = keys (d, hdr)
+          fun keyField k =
+            let
+              val es = lookupDirectEntries (d, hdr, k)
+              val vals =
+                List.map (fn e =>
+                  case #value e of
+                    NONE => Json.Null
+                  | SOME v => Json.String (expandIfNeeded (d, hdr, #key e, v))) es
+              val jv =
+                case policy of
+                  JsonLastValue =>
+                    (case List.rev vals of
+                       [] => Json.Null
+                     | v :: _ => v)
+                | JsonArrayOnMulti =>
+                    (case vals of
+                       [] => Json.Null
+                     | [single] => single
+                     | many => Json.Array many)
+                | JsonAlwaysArray => Json.Array vals
+            in
+              (k, jv)
+            end
+        in
+          (sectionLabel hdr, Json.Object (List.map keyField ks))
+        end
+      val _ = cfg
+    in
+      Json.Object (List.map secObj (#sections d))
+    end
+
+  fun jsonScalarToOpt (j : Json.value) : string option =
+    case j of
+      Json.String s => SOME s
+    | Json.Number n => SOME n
+    | Json.Bool true => SOME "true"
+    | Json.Bool false => SOME "false"
+    | Json.Null => NONE
+    | _ => err (IniPos.Serialization, "J002", "INI JSON value must be a scalar or array of scalars", IniPos.emptySpan)
+
+  fun fromJson (cfg : IniConfig.config) (j : Json.value) : document =
+    case j of
+      Json.Object secFields =>
+        let
+          fun parseSecKey (name : string) : section_key =
+            if name = "" then Root
+            else if IniConfig.sectionSyntaxOf cfg = IniConfig.GitSubsection then
+              let
+                fun findDot i =
+                  if i >= String.size name then NONE
+                  else if String.sub (name, i) = #"." then SOME i
+                  else findDot (i + 1)
+              in
+                case findDot 0 of
+                  NONE => sec name
+                | SOME di =>
+                    subsec (String.substring (name, 0, di),
+                            String.substring (name, di + 1, String.size name - di - 1))
+              end
+            else sec name
+
+          fun convSection (sName, sVal) : section =
+            case sVal of
+              Json.Object kFields =>
+                let
+                  val hdr = parseSecKey sName
+                  fun convField (k, v) : entry list =
+                    case v of
+                      Json.Array xs =>
+                        List.map (fn item =>
+                          let val sv = jsonScalarToOpt item
+                          in {key = k, arrayKey = NONE, value = sv, rawValue = sv} end) xs
+                    | scalar =>
+                        let val sv = jsonScalarToOpt scalar
+                        in [{key = k, arrayKey = NONE, value = sv, rawValue = sv}] end
+                in
+                  {header = hdr, entries = List.concat (List.map convField kFields)}
+                end
+            | _ => err (IniPos.Serialization, "J001", "each section in JSON must be an object", IniPos.emptySpan)
+        in
+          {cfg = cfg, sections = List.map convSection secFields}
+        end
+    | _ => err (IniPos.Serialization, "J001", "top-level JSON value for Ini.fromJson must be an object", IniPos.emptySpan)
+
+  (* ---- Deterministic equality & total ordering ---- *)
+
+  fun canonicalSnapshot (d : document) : (section_key * (string * string option list) list) list =
+    let
+      val cfg = #cfg d
+      fun secSnap (s : section) =
+        let
+          val nhdr = normSecKey (cfg, #header s)
+          val ks = keys (d, #header s)
+          fun keySnap k =
+            let
+              val nk = normKey (cfg, k)
+              val es = lookupDirectEntries (d, #header s, k)
+              val vs =
+                List.map (fn e =>
+                  case #value e of
+                    NONE => NONE
+                  | SOME v => SOME (expandIfNeeded (d, #header s, #key e, v))) es
+            in
+              (nk, vs)
+            end
+          val sortedKs = ListSort.sort (fn ((a, _), (b, _)) => String.compare (a, b)) (List.map keySnap ks)
+        in
+          (nhdr, sortedKs)
+        end
+      fun cmpSk (Root, Root) = EQUAL
+        | cmpSk (Root, Section _) = LESS
+        | cmpSk (Section _, Root) = GREATER
+        | cmpSk (Section a, Section b) =
+            (case String.compare (#name a, #name b) of
+               EQUAL =>
+                 (case (#subsection a, #subsection b) of
+                    (NONE, NONE) => EQUAL
+                  | (NONE, SOME _) => LESS
+                  | (SOME _, NONE) => GREATER
+                  | (SOME x, SOME y) => String.compare (x, y))
+             | ord => ord)
+    in
+      ListSort.sort (fn ((a, _), (b, _)) => cmpSk (a, b)) (List.map secSnap (#sections d))
+    end
+
+  fun compareOptStr (NONE, NONE) = EQUAL
+    | compareOptStr (NONE, SOME _) = LESS
+    | compareOptStr (SOME _, NONE) = GREATER
+    | compareOptStr (SOME a, SOME b) = String.compare (a, b)
+
+  fun compareList cmp ([], []) = EQUAL
+    | compareList _ ([], _ :: _) = LESS
+    | compareList _ (_ :: _, []) = GREATER
+    | compareList cmp (x :: xs, y :: ys) =
+        (case cmp (x, y) of
+           EQUAL => compareList cmp (xs, ys)
+         | ord => ord)
+
+  fun compareSecKey (Root, Root) = EQUAL
+    | compareSecKey (Root, Section _) = LESS
+    | compareSecKey (Section _, Root) = GREATER
+    | compareSecKey (Section a, Section b) =
+        (case String.compare (#name a, #name b) of
+           EQUAL => compareOptStr (#subsection a, #subsection b)
+         | ord => ord)
+
+  fun compare (a : document, b : document) : order =
+    let
+      val sa = canonicalSnapshot a
+      val sb = canonicalSnapshot b
+      fun cmpKeyEntry ((k1, v1), (k2, v2)) =
+        case String.compare (k1, k2) of
+          EQUAL => compareList compareOptStr (v1, v2)
+        | ord => ord
+      fun cmpSec ((h1, ks1), (h2, ks2)) =
+        case compareSecKey (h1, h2) of
+          EQUAL => compareList cmpKeyEntry (ks1, ks2)
+        | ord => ord
+    in
+      compareList cmpSec (sa, sb)
+    end
+
+  fun equal (a, b) = compare (a, b) = EQUAL
+end

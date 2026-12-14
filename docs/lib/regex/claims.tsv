@@ -1,0 +1,3 @@
+name	kind	signature	realisations	status	origin	source
+REGEX	signature			required	declared	lib/regex/regex_sig.sml
+Regex	structure	REGEX		required	claimed	lib/regex/regex.sml

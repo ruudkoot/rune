@@ -1,0 +1,503 @@
+{
+ "signatures": {
+  "GEOM3D": {
+   "doc": "Pure 3D points, vectors, monoidal bounding boxes, unit quaternions, 4x4\nhomogeneous transforms, perspective/orthographic/isometric cameras,\n6-plane clip-space frustum clipping, and 3D plane splitting.\n\n",
+   "page": "sig/GEOM3D.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "point3",
+     "spec": "type point3 = {x : real, y : real, z : real}",
+     "doc": "A 3D Cartesian point with `(x, y, z)` coordinates.\n\n",
+     "page": "sig/GEOM3D.md#type-point3"
+    },
+    {
+     "kind": "type",
+     "name": "vec3",
+     "spec": "type vec3 = {dx : real, dy : real, dz : real}",
+     "doc": "A 3D displacement, direction, or normal vector `(dx, dy, dz)`.\n\n",
+     "page": "sig/GEOM3D.md#type-vec3"
+    },
+    {
+     "kind": "type",
+     "name": "box3",
+     "spec": "type box3 = {minX : real, minY : real, minZ : real, maxX : real, maxY : real, maxZ : real}",
+     "doc": "A non-empty 3D axis-aligned bounding box `[minX, maxX] x [minY, maxY] x [minZ, maxZ]`.\n\n",
+     "page": "sig/GEOM3D.md#type-box3"
+    },
+    {
+     "kind": "datatype",
+     "name": "bbox3",
+     "spec": "datatype bbox3 =\n    EmptyBox3\n  | Box3 of box3",
+     "doc": "A 3D axis-aligned bounding box that may be empty, forming a monoid under `unionBox3`.\n\n",
+     "page": "sig/GEOM3D.md#type-bbox3"
+    },
+    {
+     "kind": "type",
+     "name": "quat",
+     "spec": "type quat = {w : real, x : real, y : real, z : real}",
+     "doc": "A quaternion `w + x*i + y*j + z*k` representing 3D orientations when unit-length.\n\n",
+     "page": "sig/GEOM3D.md#type-quat"
+    },
+    {
+     "kind": "type",
+     "name": "plane3",
+     "spec": "type plane3 = {normal : vec3, d : real}",
+     "doc": "A 3D plane satisfying `dot3 (normal, p) + d = 0`.\n\n",
+     "page": "sig/GEOM3D.md#type-plane3"
+    },
+    {
+     "kind": "type",
+     "name": "ray3",
+     "spec": "type ray3 = {origin : point3, dir : vec3}",
+     "doc": "A 3D ray starting at `origin` and extending along unit direction `dir`.\n\n",
+     "page": "sig/GEOM3D.md#type-ray3"
+    },
+    {
+     "kind": "type",
+     "name": "mat4",
+     "spec": "type mat4",
+     "doc": "A column-major 4x4 homogeneous transformation matrix operating on column vectors.\n\n",
+     "page": "sig/GEOM3D.md#type-mat4"
+    },
+    {
+     "kind": "datatype",
+     "name": "projection",
+     "spec": "datatype projection =\n    Perspective of {fovYRad : real, aspect : real, near : real, far : real}\n  | Orthographic of {left : real, right : real, bottom : real, top : real, near : real, far : real}\n  | Isometric of {scale : real, aspect : real, near : real, far : real}",
+     "doc": "Camera projection models mapping eye space to OpenGL symmetric NDC `[-1, 1]^3`.\n\n",
+     "page": "sig/GEOM3D.md#type-projection"
+    },
+    {
+     "kind": "type",
+     "name": "camera",
+     "spec": "type camera = {\n  eye : point3,\n  target : point3,\n  up : vec3,\n  projection : projection\n}",
+     "doc": "A right-handed 3D camera with eye position, look target, up hint, and projection.\n\n",
+     "page": "sig/GEOM3D.md#type-camera"
+    },
+    {
+     "kind": "datatype",
+     "name": "split_result",
+     "spec": "datatype split_result =\n    AllFront\n  | AllBack\n  | AllCoplanar\n  | Split of {front : point3 list, back : point3 list}",
+     "doc": "Classification and split output of a 3D polygon tested against a splitting plane.\n\n",
+     "page": "sig/GEOM3D.md#type-split_result"
+    },
+    {
+     "kind": "val",
+     "name": "origin3",
+     "spec": "val origin3 : point3",
+     "doc": "The 3D origin point `(0.0, 0.0, 0.0)`.\n\n**Example** `Real.== (#x origin3, 0.0) andalso Real.== (#y origin3, 0.0) andalso Real.== (#z origin3, 0.0)`\n\n",
+     "page": "sig/GEOM3D.md#val-origin3"
+    },
+    {
+     "kind": "val",
+     "name": "zeroVec3",
+     "spec": "val zeroVec3 : vec3",
+     "doc": "The zero 3D vector `(0.0, 0.0, 0.0)`.\n\n**Example** `Real.== (norm3 zeroVec3, 0.0)`\n\n",
+     "page": "sig/GEOM3D.md#val-zerovec3"
+    },
+    {
+     "kind": "val",
+     "name": "unitX",
+     "spec": "val unitX : vec3",
+     "doc": "The unit vector along the positive X axis `(1.0, 0.0, 0.0)`.\n\n**Example** `Real.== (#dx unitX, 1.0) andalso Real.== (norm3 unitX, 1.0)`\n\n",
+     "page": "sig/GEOM3D.md#val-unitx"
+    },
+    {
+     "kind": "val",
+     "name": "unitY",
+     "spec": "val unitY : vec3",
+     "doc": "The unit vector along the positive Y axis `(0.0, 1.0, 0.0)`.\n\n**Example** `Real.== (#dy unitY, 1.0) andalso Real.== (norm3 unitY, 1.0)`\n\n",
+     "page": "sig/GEOM3D.md#val-unity"
+    },
+    {
+     "kind": "val",
+     "name": "unitZ",
+     "spec": "val unitZ : vec3",
+     "doc": "The unit vector along the positive Z axis `(0.0, 0.0, 1.0)`.\n\n**Example** `Real.== (#dz unitZ, 1.0) andalso Real.== (norm3 unitZ, 1.0)`\n\n",
+     "page": "sig/GEOM3D.md#val-unitz"
+    },
+    {
+     "kind": "val",
+     "name": "pt3",
+     "spec": "val pt3 : real * real * real -> point3",
+     "doc": "`pt3 (x, y, z)` constructs the 3D point `{x = x, y = y, z = z}`.\n\n**Example** `Real.== (#z (pt3 (1.0, 2.0, 3.0)), 3.0)`\n\n",
+     "page": "sig/GEOM3D.md#val-pt3"
+    },
+    {
+     "kind": "val",
+     "name": "vec3",
+     "spec": "val vec3 : real * real * real -> vec3",
+     "doc": "`vec3 (dx, dy, dz)` constructs the 3D vector `{dx = dx, dy = dy, dz = dz}`.\n\n**Example** `Real.== (#dy (vec3 (1.0, ~2.0, 3.0)), ~2.0)`\n\n",
+     "page": "sig/GEOM3D.md#val-vec3"
+    },
+    {
+     "kind": "val",
+     "name": "add3",
+     "spec": "val add3 : point3 * vec3 -> point3",
+     "doc": "`add3 (p, v)` translates point `p` by displacement vector `v`.\n\n**Example** `Real.== (#z (add3 (pt3 (1.0, 2.0, 3.0), vec3 (4.0, 5.0, 6.0))), 9.0)`\n\n",
+     "page": "sig/GEOM3D.md#val-add3"
+    },
+    {
+     "kind": "val",
+     "name": "sub3",
+     "spec": "val sub3 : point3 * vec3 -> point3",
+     "doc": "`sub3 (p, v)` translates point `p` by the negation of vector `v`.\n\n**Example** `Real.== (#x (sub3 (pt3 (5.0, 4.0, 3.0), vec3 (2.0, 1.0, 1.0))), 3.0)`\n\n",
+     "page": "sig/GEOM3D.md#val-sub3"
+    },
+    {
+     "kind": "val",
+     "name": "diff3",
+     "spec": "val diff3 : point3 * point3 -> vec3",
+     "doc": "`diff3 (p1, p2)` is the displacement vector `p1 - p2` from `p2` to `p1`.\n\n**Example** `Real.== (#dx (diff3 (pt3 (5.0, 2.0, 1.0), pt3 (2.0, 2.0, 1.0))), 3.0)`\n\n",
+     "page": "sig/GEOM3D.md#val-diff3"
+    },
+    {
+     "kind": "val",
+     "name": "addVec3",
+     "spec": "val addVec3 : vec3 * vec3 -> vec3",
+     "doc": "`addVec3 (u, v)` is the componentwise sum `u + v`.\n\n**Example** `Real.== (#dz (addVec3 (vec3 (1.0, 2.0, 3.0), vec3 (4.0, 5.0, 6.0))), 9.0)`\n\n",
+     "page": "sig/GEOM3D.md#val-addvec3"
+    },
+    {
+     "kind": "val",
+     "name": "subVec3",
+     "spec": "val subVec3 : vec3 * vec3 -> vec3",
+     "doc": "`subVec3 (u, v)` is the componentwise difference `u - v`.\n\n**Example** `Real.== (#dy (subVec3 (vec3 (5.0, 7.0, 9.0), vec3 (1.0, 2.0, 3.0))), 5.0)`\n\n",
+     "page": "sig/GEOM3D.md#val-subvec3"
+    },
+    {
+     "kind": "val",
+     "name": "negVec3",
+     "spec": "val negVec3 : vec3 -> vec3",
+     "doc": "`negVec3 v` negates all three components of `v`.\n\n**Example** `Real.== (#dx (negVec3 (vec3 (3.0, ~4.0, 5.0))), ~3.0)`\n\n",
+     "page": "sig/GEOM3D.md#val-negvec3"
+    },
+    {
+     "kind": "val",
+     "name": "scale3",
+     "spec": "val scale3 : real * vec3 -> vec3",
+     "doc": "`scale3 (s, v)` multiplies all three components of `v` by scalar `s`.\n\n**Example** `Real.== (#dz (scale3 (2.5, vec3 (1.0, 2.0, 4.0))), 10.0)`\n\n",
+     "page": "sig/GEOM3D.md#val-scale3"
+    },
+    {
+     "kind": "val",
+     "name": "dot3",
+     "spec": "val dot3 : vec3 * vec3 -> real",
+     "doc": "`dot3 (u, v)` is the Euclidean inner product `u.dx * v.dx + u.dy * v.dy + u.dz * v.dz`.\n\n**Example** `Real.== (dot3 (vec3 (1.0, 2.0, 3.0), vec3 (4.0, 5.0, 6.0)), 32.0)`\n\n",
+     "page": "sig/GEOM3D.md#val-dot3"
+    },
+    {
+     "kind": "val",
+     "name": "cross3",
+     "spec": "val cross3 : vec3 * vec3 -> vec3",
+     "doc": "`cross3 (u, v)` is the right-handed 3D cross product `u x v`.\n\n**Example** `Real.== (#dz (cross3 (unitX, unitY)), 1.0)`\n\n",
+     "page": "sig/GEOM3D.md#val-cross3"
+    },
+    {
+     "kind": "val",
+     "name": "normSq3",
+     "spec": "val normSq3 : vec3 -> real",
+     "doc": "`normSq3 v` is the squared Euclidean length `dot3 (v, v)`.\n\n**Example** `Real.== (normSq3 (vec3 (2.0, 3.0, 6.0)), 49.0)`\n\n",
+     "page": "sig/GEOM3D.md#val-normsq3"
+    },
+    {
+     "kind": "val",
+     "name": "norm3",
+     "spec": "val norm3 : vec3 -> real",
+     "doc": "`norm3 v` is the Euclidean length of `v`, scaled to avoid overflow and underflow.\n\n**Example** `Real.== (norm3 (vec3 (2.0, 3.0, 6.0)), 7.0)`\n\n",
+     "page": "sig/GEOM3D.md#val-norm3"
+    },
+    {
+     "kind": "val",
+     "name": "normalize3",
+     "spec": "val normalize3 : vec3 -> vec3",
+     "doc": "`normalize3 v` returns the unit vector in the direction of `v`, or `zeroVec3` when zero.\n\n**Example** `Real.abs (norm3 (normalize3 (vec3 (3.0, 4.0, 12.0))) - 1.0) < 1.0e~12`\n\n",
+     "page": "sig/GEOM3D.md#val-normalize3"
+    },
+    {
+     "kind": "val",
+     "name": "dist3",
+     "spec": "val dist3 : point3 * point3 -> real",
+     "doc": "`dist3 (p1, p2)` is the Euclidean distance between `p1` and `p2`.\n\n**Example** `Real.== (dist3 (pt3 (1.0, 2.0, 3.0), pt3 (3.0, 5.0, 9.0)), 7.0)`\n\n",
+     "page": "sig/GEOM3D.md#val-dist3"
+    },
+    {
+     "kind": "val",
+     "name": "lerp3",
+     "spec": "val lerp3 : point3 * point3 * real -> point3",
+     "doc": "`lerp3 (p0, p1, t)` linearly interpolates between `p0` at `t = 0.0` and `p1` at `t = 1.0`.\n\n**Example** `Real.== (#z (lerp3 (pt3 (0.0, 0.0, 0.0), pt3 (4.0, 8.0, 12.0), 0.25)), 3.0)`\n\n",
+     "page": "sig/GEOM3D.md#val-lerp3"
+    },
+    {
+     "kind": "val",
+     "name": "emptyBox3",
+     "spec": "val emptyBox3 : bbox3",
+     "doc": "The empty 3D bounding box `EmptyBox3`, left and right identity of `unionBox3`.\n\n**Example** `case emptyBox3 of EmptyBox3 => true | Box3 _ => false`\n\n",
+     "page": "sig/GEOM3D.md#val-emptybox3"
+    },
+    {
+     "kind": "val",
+     "name": "pointBox3",
+     "spec": "val pointBox3 : point3 -> bbox3",
+     "doc": "`pointBox3 p` returns the degenerate `Box3` whose minimum and maximum corners both equal `p`.\n\n**Example** `case pointBox3 (pt3 (1.0, 2.0, 3.0)) of Box3 b => Real.== (#minZ b, 3.0) andalso Real.== (#maxZ b, 3.0) | EmptyBox3 => false`\n\n",
+     "page": "sig/GEOM3D.md#val-pointbox3"
+    },
+    {
+     "kind": "val",
+     "name": "unionBox3",
+     "spec": "val unionBox3 : bbox3 * bbox3 -> bbox3",
+     "doc": "`unionBox3 (a, b)` is the monoidal union of two possibly empty 3D bounding boxes.\n\n**Example** `case unionBox3 (pointBox3 (pt3 (1.0, 2.0, 3.0)), pointBox3 (pt3 (~1.0, 5.0, 0.0))) of Box3 b => Real.== (#minX b, ~1.0) andalso Real.== (#maxY b, 5.0) | EmptyBox3 => false`\n\n",
+     "page": "sig/GEOM3D.md#val-unionbox3"
+    },
+    {
+     "kind": "val",
+     "name": "expandBox3",
+     "spec": "val expandBox3 : bbox3 * point3 -> bbox3",
+     "doc": "`expandBox3 (bb, p)` returns the smallest `bbox3` containing both `bb` and point `p`.\n\n**Example** `case expandBox3 (emptyBox3, pt3 (4.0, 5.0, 6.0)) of Box3 b => Real.== (#maxX b, 4.0) | EmptyBox3 => false`\n\n",
+     "page": "sig/GEOM3D.md#val-expandbox3"
+    },
+    {
+     "kind": "val",
+     "name": "boxCenter3",
+     "spec": "val boxCenter3 : box3 -> point3",
+     "doc": "`boxCenter3 b` returns the midpoint of bounding box `b`.\n\n**Example** `Real.== (#y (boxCenter3 {minX = 0.0, minY = 2.0, minZ = 4.0, maxX = 2.0, maxY = 6.0, maxZ = 8.0}), 4.0)`\n\n",
+     "page": "sig/GEOM3D.md#val-boxcenter3"
+    },
+    {
+     "kind": "val",
+     "name": "quatIdentity",
+     "spec": "val quatIdentity : quat",
+     "doc": "The identity unit quaternion `{w = 1.0, x = 0.0, y = 0.0, z = 0.0}`.\n\n**Example** `Real.== (#w quatIdentity, 1.0) andalso Real.== (#x quatIdentity, 0.0)`\n\n",
+     "page": "sig/GEOM3D.md#val-quatidentity"
+    },
+    {
+     "kind": "val",
+     "name": "quatNormalize",
+     "spec": "val quatNormalize : quat -> quat",
+     "doc": "`quatNormalize q` normalizes `q` to unit length, returning `quatIdentity` if zero or non-finite.\n\n**Example** `let val q = quatNormalize {w = 0.0, x = 3.0, y = 4.0, z = 0.0} in Real.abs (#x q - 0.6) < 1.0e~12 andalso Real.abs (#y q - 0.8) < 1.0e~12 end`\n\n",
+     "page": "sig/GEOM3D.md#val-quatnormalize"
+    },
+    {
+     "kind": "val",
+     "name": "quatFromAxisAngle",
+     "spec": "val quatFromAxisAngle : vec3 * real -> quat",
+     "doc": "`quatFromAxisAngle (axis, angleRad)` builds the unit quaternion rotating by `angleRad` about `axis`.\n\nReturns `quatIdentity` when `axis` has zero length.\n\n**Example** `let val q = quatFromAxisAngle (unitZ, Math.pi / 2.0) val v = quatRotateVec (q, unitX) in Real.abs (#dx v) < 1.0e~12 andalso Real.abs (#dy v - 1.0) < 1.0e~12 end`\n\n",
+     "page": "sig/GEOM3D.md#val-quatfromaxisangle"
+    },
+    {
+     "kind": "val",
+     "name": "quatMul",
+     "spec": "val quatMul : quat * quat -> quat",
+     "doc": "`quatMul (q1, q2)` computes the Hamilton product `q1 * q2`.\n\nRotating a vector by `quatMul (q1, q2)` applies `q2` first and then `q1`.\n\n**Example** `let val q = quatFromAxisAngle (unitZ, Math.pi / 2.0) val v = quatRotateVec (quatMul (q, q), unitX) in Real.abs (#dx v + 1.0) < 1.0e~12 end`\n\n",
+     "page": "sig/GEOM3D.md#val-quatmul"
+    },
+    {
+     "kind": "val",
+     "name": "quatConj",
+     "spec": "val quatConj : quat -> quat",
+     "doc": "`quatConj q` returns the conjugate `{w = #w q, x = ~(#x q), y = ~(#y q), z = ~(#z q)}`.\n\n**Example** `Real.== (#z (quatConj {w = 1.0, x = 2.0, y = 3.0, z = 4.0}), ~4.0)`\n\n",
+     "page": "sig/GEOM3D.md#val-quatconj"
+    },
+    {
+     "kind": "val",
+     "name": "quatRotateVec",
+     "spec": "val quatRotateVec : quat * vec3 -> vec3",
+     "doc": "`quatRotateVec (q, v)` rotates vector `v` by unit quaternion `q` (normalizing `q` first).\n\n**Example** `let val v = quatRotateVec (quatFromAxisAngle (unitX, Math.pi / 2.0), unitY) in Real.abs (#dz v - 1.0) < 1.0e~12 end`\n\n",
+     "page": "sig/GEOM3D.md#val-quatrotatevec"
+    },
+    {
+     "kind": "val",
+     "name": "quatSlerp",
+     "spec": "val quatSlerp : quat * quat * real -> quat",
+     "doc": "`quatSlerp (q0, q1, t)` performs shortest-arc spherical linear interpolation between `q0` and `q1`.\n\nNegates `q1` when `q0 . q1 < 0` to follow the shorter great-circle arc and falls back to normalized linear interpolation when `cos Omega > 0.9995`.\n\n**Example** `let val q = quatSlerp (quatIdentity, quatFromAxisAngle (unitZ, Math.pi / 2.0), 0.5) val v = quatRotateVec (q, unitX) in Real.abs (#dx v - Math.sqrt 0.5) < 1.0e~12 end`\n\n",
+     "page": "sig/GEOM3D.md#val-quatslerp"
+    },
+    {
+     "kind": "val",
+     "name": "quatToMat4",
+     "spec": "val quatToMat4 : quat -> mat4",
+     "doc": "`quatToMat4 q` converts unit quaternion `q` to its equivalent 4x4 rotation matrix.\n\n**Example** `let val m = quatToMat4 (quatFromAxisAngle (unitY, Math.pi / 2.0)) val v = transformVec4 (m, unitZ) in Real.abs (#dx v - 1.0) < 1.0e~12 end`\n\n",
+     "page": "sig/GEOM3D.md#val-quattomat4"
+    },
+    {
+     "kind": "val",
+     "name": "identity4",
+     "spec": "val identity4 : mat4",
+     "doc": "The 4x4 identity matrix.\n\n**Example** `Real.== (#x (transformPoint4 (identity4, pt3 (3.0, 4.0, 5.0))), 3.0)`\n\n",
+     "page": "sig/GEOM3D.md#val-identity4"
+    },
+    {
+     "kind": "val",
+     "name": "translate4",
+     "spec": "val translate4 : real * real * real -> mat4",
+     "doc": "`translate4 (tx, ty, tz)` builds the 4x4 translation matrix shifting points by `(tx, ty, tz)`.\n\n**Example** `Real.== (#z (transformPoint4 (translate4 (1.0, 2.0, 3.0), pt3 (4.0, 5.0, 6.0))), 9.0)`\n\n",
+     "page": "sig/GEOM3D.md#val-translate4"
+    },
+    {
+     "kind": "val",
+     "name": "scale4",
+     "spec": "val scale4 : real * real * real -> mat4",
+     "doc": "`scale4 (sx, sy, sz)` builds the 4x4 scaling matrix multiplying axes by `(sx, sy, sz)`.\n\n**Example** `Real.== (#y (transformPoint4 (scale4 (2.0, 3.0, 4.0), pt3 (1.0, 2.0, 3.0))), 6.0)`\n\n",
+     "page": "sig/GEOM3D.md#val-scale4"
+    },
+    {
+     "kind": "val",
+     "name": "rotateX4",
+     "spec": "val rotateX4 : real -> mat4",
+     "doc": "`rotateX4 rad` builds the right-handed 4x4 rotation matrix by `rad` radians around `+X`.\n\n**Example** `Real.abs (#dz (transformVec4 (rotateX4 (Math.pi / 2.0), unitY)) - 1.0) < 1.0e~12`\n\n",
+     "page": "sig/GEOM3D.md#val-rotatex4"
+    },
+    {
+     "kind": "val",
+     "name": "rotateY4",
+     "spec": "val rotateY4 : real -> mat4",
+     "doc": "`rotateY4 rad` builds the right-handed 4x4 rotation matrix by `rad` radians around `+Y`.\n\n**Example** `Real.abs (#dx (transformVec4 (rotateY4 (Math.pi / 2.0), unitZ)) - 1.0) < 1.0e~12`\n\n",
+     "page": "sig/GEOM3D.md#val-rotatey4"
+    },
+    {
+     "kind": "val",
+     "name": "rotateZ4",
+     "spec": "val rotateZ4 : real -> mat4",
+     "doc": "`rotateZ4 rad` builds the right-handed 4x4 rotation matrix by `rad` radians around `+Z`.\n\n**Example** `Real.abs (#dy (transformVec4 (rotateZ4 (Math.pi / 2.0), unitX)) - 1.0) < 1.0e~12`\n\n",
+     "page": "sig/GEOM3D.md#val-rotatez4"
+    },
+    {
+     "kind": "val",
+     "name": "mul4",
+     "spec": "val mul4 : mat4 * mat4 -> mat4",
+     "doc": "`mul4 (a, b)` multiplies 4x4 matrices `a` and `b` so `b` applies first and `a` applies second.\n\n**Example** `Real.== (#x (transformPoint4 (mul4 (translate4 (10.0, 0.0, 0.0), scale4 (2.0, 2.0, 2.0)), pt3 (3.0, 0.0, 0.0))), 16.0)`\n\n",
+     "page": "sig/GEOM3D.md#val-mul4"
+    },
+    {
+     "kind": "val",
+     "name": "invert4",
+     "spec": "val invert4 : mat4 -> mat4 option",
+     "doc": "`invert4 m` returns `SOME mInv` such that `mul4 (m, mInv) = identity4`, or `NONE` if singular.\n\nUses Gauss-Jordan elimination with partial pivoting and returns `NONE` when `|det m| < 1e~12` or any entry is non-finite.\n\n**Example** `not (isSome (invert4 (scale4 (1.0, 0.0, 1.0))))`\n\n",
+     "page": "sig/GEOM3D.md#val-invert4"
+    },
+    {
+     "kind": "val",
+     "name": "transformPoint4",
+     "spec": "val transformPoint4 : mat4 * point3 -> point3",
+     "doc": "`transformPoint4 (m, p)` applies `m` to homogeneous point `(x, y, z, 1)` and divides by `w`.\n\nFor affine transforms `w = 1.0`; if `|w| <= 1e~15`, division is skipped.\n\n**Example** `Real.== (#y (transformPoint4 (translate4 (1.0, 2.0, 3.0), pt3 (10.0, 20.0, 30.0))), 22.0)`\n\n",
+     "page": "sig/GEOM3D.md#val-transformpoint4"
+    },
+    {
+     "kind": "val",
+     "name": "transformVec4",
+     "spec": "val transformVec4 : mat4 * vec3 -> vec3",
+     "doc": "`transformVec4 (m, v)` applies the upper-left 3x3 linear part of `m` to `v`, ignoring translation.\n\n**Example** `Real.== (#dx (transformVec4 (translate4 (99.0, 99.0, 99.0), vec3 (2.0, 3.0, 4.0))), 2.0)`\n\n",
+     "page": "sig/GEOM3D.md#val-transformvec4"
+    },
+    {
+     "kind": "val",
+     "name": "transformHomogeneous4",
+     "spec": "val transformHomogeneous4 : mat4 * point3 -> real * real * real * real",
+     "doc": "`transformHomogeneous4 (m, p)` multiplies `m` by `(x, y, z, 1.0)` and returns `(xc, yc, zc, wc)`.\n\n**Example** `let val (x, y, z, w) = transformHomogeneous4 (translate4 (1.0, 2.0, 3.0), pt3 (4.0, 5.0, 6.0)) in Real.== (x, 5.0) andalso Real.== (w, 1.0) end`\n\n",
+     "page": "sig/GEOM3D.md#val-transformhomogeneous4"
+    },
+    {
+     "kind": "val",
+     "name": "lookAt",
+     "spec": "val lookAt : {eye : point3, target : point3, up : vec3} -> mat4",
+     "doc": "`lookAt cfg` builds a right-handed view matrix looking from `eye` toward `target` along `-Z`.\n\nHandles degenerate parallel `up` vectors by selecting an orthogonal fallback axis.\n\n**Example** `let val v = lookAt {eye = pt3 (0.0, 0.0, 5.0), target = origin3, up = unitY} val p = transformPoint4 (v, origin3) in Real.abs (#z p + 5.0) < 1.0e~12 end`\n\n",
+     "page": "sig/GEOM3D.md#val-lookat"
+    },
+    {
+     "kind": "val",
+     "name": "orbitCamera",
+     "spec": "val orbitCamera : {\n  target : point3,\n  distance : real,\n  azimuthDeg : real,\n  elevationDeg : real,\n  projection : projection\n} -> camera",
+     "doc": "`orbitCamera cfg` places a Z-up spherical orbit camera around `target` at `distance`.\n\nClamps `elevationDeg` to `[~89.9, 89.9]` so the right vector never degenerates at the poles.\n\n**Example** `let val c = orbitCamera {target = origin3, distance = 10.0, azimuthDeg = 0.0, elevationDeg = 95.0, projection = Isometric {scale = 5.0, aspect = 1.0, near = 0.1, far = 100.0}} in Real.abs (dist3 (#eye c, origin3) - 10.0) < 1.0e~9 end`\n\n",
+     "page": "sig/GEOM3D.md#val-orbitcamera"
+    },
+    {
+     "kind": "val",
+     "name": "viewMatrix",
+     "spec": "val viewMatrix : camera -> mat4",
+     "doc": "`viewMatrix cam` returns the right-handed `lookAt` view matrix of `cam`.\n\n**Example** `let val c = {eye = pt3 (0.0, 0.0, 4.0), target = origin3, up = unitY, projection = Isometric {scale = 2.0, aspect = 1.0, near = 1.0, far = 10.0}} in Real.abs (#z (transformPoint4 (viewMatrix c, #eye c))) < 1.0e~12 end`\n\n",
+     "page": "sig/GEOM3D.md#val-viewmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "projMatrix",
+     "spec": "val projMatrix : camera -> mat4",
+     "doc": "`projMatrix cam` returns the OpenGL symmetric NDC `[-1, 1]^3` projection matrix of `cam`.\n\n**Example** `let val c = {eye = pt3 (0.0, 0.0, 5.0), target = origin3, up = unitY, projection = Perspective {fovYRad = Math.pi / 2.0, aspect = 1.0, near = 1.0, far = 10.0}} val p = transformPoint4 (projMatrix c, pt3 (0.0, 0.0, ~1.0)) in Real.abs (#z p + 1.0) < 1.0e~12 end`\n\n",
+     "page": "sig/GEOM3D.md#val-projmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "viewProjMatrix",
+     "spec": "val viewProjMatrix : camera -> mat4",
+     "doc": "`viewProjMatrix cam` returns `mul4 (projMatrix cam, viewMatrix cam)`.\n\n**Example** `let val c = {eye = pt3 (0.0, 0.0, 5.0), target = origin3, up = unitY, projection = Perspective {fovYRad = Math.pi / 2.0, aspect = 1.0, near = 1.0, far = 10.0}} val p = transformPoint4 (viewProjMatrix c, pt3 (0.0, 0.0, 4.0)) in Real.abs (#z p + 1.0) < 1.0e~12 end`\n\n",
+     "page": "sig/GEOM3D.md#val-viewprojmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "projectPoint",
+     "spec": "val projectPoint : mat4 * Geom2d.box -> point3 -> (Geom2d.point * real) option",
+     "doc": "`projectPoint (vp, viewport) p` projects `p` into top-down `viewport` coordinates and NDC depth.\n\nReturns `NONE` if the clip-space `w` coordinate is `<= 1e~12` or non-finite. NDC `y = 1.0` maps to `minY` and `y = ~1.0` maps to `maxY`.\n\n**Example** `let val c = {eye = pt3 (0.0, 0.0, 5.0), target = origin3, up = unitY, projection = Perspective {fovYRad = Math.pi / 2.0, aspect = 1.0, near = 1.0, far = 10.0}} val vp = viewProjMatrix c val box = {minX = 0.0, minY = 0.0, maxX = 100.0, maxY = 100.0} in case projectPoint (vp, box) origin3 of SOME (q, _) => Real.abs (#x q - 50.0) < 1.0e~12 andalso Real.abs (#y q - 50.0) < 1.0e~12 | NONE => false end`\n\n",
+     "page": "sig/GEOM3D.md#val-projectpoint"
+    },
+    {
+     "kind": "val",
+     "name": "unprojectRay",
+     "spec": "val unprojectRay : mat4 * Geom2d.box -> Geom2d.point -> ray3 option",
+     "doc": "`unprojectRay (vp, viewport) pt` casts a world-space ray from the near plane through `pt`.\n\nExact inverse of `projectPoint` for invertible `vp` and non-degenerate `viewport`; returns `NONE` if `vp` is singular or `viewport` has zero width or height.\n\n**Example** `let val c = {eye = pt3 (0.0, 0.0, 5.0), target = origin3, up = unitY, projection = Perspective {fovYRad = Math.pi / 2.0, aspect = 1.0, near = 1.0, far = 10.0}} val vp = viewProjMatrix c val box = {minX = 0.0, minY = 0.0, maxX = 100.0, maxY = 100.0} in case unprojectRay (vp, box) (Geom2d.pt (50.0, 50.0)) of SOME r => Real.abs (#dz (#dir r) + 1.0) < 1.0e~12 | NONE => false end`\n\n",
+     "page": "sig/GEOM3D.md#val-unprojectray"
+    },
+    {
+     "kind": "val",
+     "name": "clipSegmentFrustum",
+     "spec": "val clipSegmentFrustum : mat4 -> point3 * point3 -> (point3 * point3) option",
+     "doc": "`clipSegmentFrustum vp (a, b)` clips segment `(a, b)` against all 6 homogeneous frustum planes.\n\nUses homogeneous Liang-Barsky strictly before perspective division and returns the clipped world-space endpoints, or `NONE` if completely outside.\n\n**Example** `let val c = {eye = pt3 (0.0, 0.0, 5.0), target = origin3, up = unitY, projection = Perspective {fovYRad = Math.pi / 2.0, aspect = 1.0, near = 1.0, far = 10.0}} in case clipSegmentFrustum (viewProjMatrix c) (pt3 (0.0, 0.0, 10.0), pt3 (0.0, 0.0, 0.0)) of SOME (a, b) => Real.abs (#z a - 4.0) < 1.0e~12 andalso Real.abs (#z b) < 1.0e~12 | NONE => false end`\n\n",
+     "page": "sig/GEOM3D.md#val-clipsegmentfrustum"
+    },
+    {
+     "kind": "val",
+     "name": "clipPolygonFrustum",
+     "spec": "val clipPolygonFrustum : mat4 -> point3 list -> point3 list",
+     "doc": "`clipPolygonFrustum vp pts` clips polygon `pts` against all 6 homogeneous frustum planes.\n\nApplies 4D Sutherland-Hodgman before perspective division and returns the surviving world-space polygon vertices, or `[]` if fewer than 3 vertices remain.\n\n**Example** `let val c = {eye = pt3 (0.0, 0.0, 5.0), target = origin3, up = unitY, projection = Perspective {fovYRad = Math.pi / 2.0, aspect = 1.0, near = 1.0, far = 10.0}} in List.length (clipPolygonFrustum (viewProjMatrix c) [pt3 (~0.5, ~0.5, 0.0), pt3 (0.5, ~0.5, 0.0), pt3 (0.0, 0.5, 0.0)]) = 3 end`\n\n",
+     "page": "sig/GEOM3D.md#val-clippolygonfrustum"
+    },
+    {
+     "kind": "val",
+     "name": "clipTriangleFrustum",
+     "spec": "val clipTriangleFrustum : mat4 -> point3 * point3 * point3 -> (point3 * point3 * point3) list",
+     "doc": "`clipTriangleFrustum vp (a, b, c)` clips triangle `(a, b, c)` to the frustum and fan-triangulates it.\n\nHandles near-plane crossing triangles (`wc <= 0`) without perspective blowups and preserves counter-clockwise winding.\n\n**Example** `let val c = {eye = pt3 (0.0, 0.0, 5.0), target = origin3, up = unitY, projection = Perspective {fovYRad = Math.pi / 2.0, aspect = 1.0, near = 1.0, far = 10.0}} in List.length (clipTriangleFrustum (viewProjMatrix c) (pt3 (~0.5, ~0.5, 0.0), pt3 (0.5, ~0.5, 0.0), pt3 (0.0, 0.5, 0.0))) = 1 end`\n\n",
+     "page": "sig/GEOM3D.md#val-cliptrianglefrustum"
+    },
+    {
+     "kind": "val",
+     "name": "planeFromTriangle",
+     "spec": "val planeFromTriangle : point3 * point3 * point3 -> plane3 option",
+     "doc": "`planeFromTriangle (a, b, c)` computes the unit-normal plane of triangle `(a, b, c)`.\n\nUses right-handed normal `normalize3 (cross3 (diff3 (b, a), diff3 (c, a)))` and returns `NONE` for degenerate or collinear triangles.\n\n**Example** `case planeFromTriangle (origin3, pt3 (1.0, 0.0, 0.0), pt3 (0.0, 1.0, 0.0)) of SOME pl => Real.abs (#dz (#normal pl) - 1.0) < 1.0e~12 andalso Real.abs (#d pl) < 1.0e~12 | NONE => false`\n\n",
+     "page": "sig/GEOM3D.md#val-planefromtriangle"
+    },
+    {
+     "kind": "val",
+     "name": "signedPlaneDist",
+     "spec": "val signedPlaneDist : plane3 * point3 -> real",
+     "doc": "`signedPlaneDist (plane, p)` returns `dot3 (#normal plane, p) + #d plane`.\n\nPositive values lie on the front side toward `#normal plane` and negative values lie behind it.\n\n**Example** `Real.== (signedPlaneDist ({normal = unitZ, d = ~2.0}, pt3 (0.0, 0.0, 5.0)), 3.0)`\n\n",
+     "page": "sig/GEOM3D.md#val-signedplanedist"
+    },
+    {
+     "kind": "val",
+     "name": "splitPolygonByPlane",
+     "spec": "val splitPolygonByPlane : plane3 * real -> point3 list -> split_result",
+     "doc": "`splitPolygonByPlane (plane, eps) pts` classifies and splits polygon `pts` against `plane`.\n\nVertices within `|s| <= |eps|` are coplanar; straddling polygons split cleanly while preserving winding order and total area.\n\n**Example** `case splitPolygonByPlane ({normal = unitX, d = 0.0}, 1.0e~7) [pt3 (~1.0, 0.0, 0.0), pt3 (1.0, 0.0, 0.0), pt3 (1.0, 1.0, 0.0), pt3 (~1.0, 1.0, 0.0)] of Split {front, back} => List.length front = 4 andalso List.length back = 4 | _ => false`\n\n",
+     "page": "sig/GEOM3D.md#val-splitpolygonbyplane"
+    },
+    {
+     "kind": "val",
+     "name": "splitSegmentByPlane",
+     "spec": "val splitSegmentByPlane : plane3 * real -> point3 * point3 -> {front : (point3 * point3) option, back : (point3 * point3) option}",
+     "doc": "`splitSegmentByPlane (plane, eps) (a, b)` splits segment `(a, b)` into front and back pieces.\n\nCoplanar segments are placed in `front` with `back = NONE` so total segment length is conserved without duplication.\n\n**Example** `let val r = splitSegmentByPlane ({normal = unitX, d = 0.0}, 1.0e~7) (pt3 (~2.0, 0.0, 0.0), pt3 (2.0, 0.0, 0.0)) in isSome (#front r) andalso isSome (#back r) end`\n\n",
+     "page": "sig/GEOM3D.md#val-splitsegmentbyplane"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Geom3d": "GEOM3D"
+ }
+}

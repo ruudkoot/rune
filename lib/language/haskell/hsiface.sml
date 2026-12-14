@@ -94,8 +94,8 @@ struct
   fun space (w, s) = tag (w, case s of Mo.Value => #"v" | Mo.Type => #"t")
   fun entity (w, {space = sp, home, name} : Mo.entity) = (space (w, sp); str (w, home); str (w, name))
   fun sort (w, s) =
-    tag (w, case s of Mo.Var => #"v" | Mo.Con => #"c" | Mo.Field => #"f" | Mo.Method => #"m" | Mo.TyCon => #"t"
-                    | Mo.Synonym => #"s" | Mo.Class => #"k")
+    tag (w, case s of Mo.Var => #"v" | Mo.Con => #"c" | Mo.Field => #"f" | Mo.Label => #"l" | Mo.Method => #"m"
+                    | Mo.TyCon => #"t" | Mo.Synonym => #"s" | Mo.Class => #"k")
   fun def (w, {entity = e, sort = s, parent, arity, span = {file, start, stop}} : Mo.def) =
     (entity (w, e); sort (w, s); option entity (w, parent); int (w, arity); str (w, file); int (w, start); int (w, stop))
   fun fixity (w, (k, (f, p))) =
@@ -208,8 +208,8 @@ struct
   fun rentity r = let val sp = rspace r val h = rstr r in {space = sp, home = h, name = rstr r} end
   fun rsort r =
     case rtag r of
-      #"v" => Mo.Var | #"c" => Mo.Con | #"f" => Mo.Field | #"m" => Mo.Method | #"t" => Mo.TyCon | #"s" => Mo.Synonym
-    | #"k" => Mo.Class | _ => bad (r, "a sort")
+      #"v" => Mo.Var | #"c" => Mo.Con | #"f" => Mo.Field | #"l" => Mo.Label | #"m" => Mo.Method | #"t" => Mo.TyCon
+    | #"s" => Mo.Synonym | #"k" => Mo.Class | _ => bad (r, "a sort")
   fun rdef r =
     let
       val e = rentity r val s = rsort r val p = roption rentity r val a = rint r

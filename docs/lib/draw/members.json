@@ -1,0 +1,377 @@
+{
+ "signatures": {
+  "DRAW": {
+   "doc": "Immutable algebraic 2D scalable vector scene DAG with paint shaders,\nPorter-Duff / W3C SVG blend modes, clipping, masking, and rich text/math.\n\n",
+   "page": "sig/DRAW.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "fill_rule",
+     "spec": "datatype fill_rule =\n    NonZero\n  | EvenOdd",
+     "doc": "Winding rule determining interior regions of filled and clipped paths.\n\n",
+     "page": "sig/DRAW.md#type-fill_rule"
+    },
+    {
+     "kind": "datatype",
+     "name": "blend_mode",
+     "spec": "datatype blend_mode =\n    SrcOver\n  | Multiply\n  | Screen\n  | Overlay\n  | Darken\n  | Lighten",
+     "doc": "Compositing and W3C SVG separable blend modes evaluated in linear sRGB.\n\n",
+     "page": "sig/DRAW.md#type-blend_mode"
+    },
+    {
+     "kind": "type",
+     "name": "gradient_stop",
+     "spec": "type gradient_stop = {offset : real, color : Color.t}",
+     "doc": "Single color stop at normalized position `offset` in `[0.0, 1.0]`.\n\n",
+     "page": "sig/DRAW.md#type-gradient_stop"
+    },
+    {
+     "kind": "datatype",
+     "name": "paint",
+     "spec": "datatype paint =\n    Solid of Color.t\n  | LinearGradient of {\n      p0 : Geom2d.point,\n      p1 : Geom2d.point,\n      space : ColorPalette.interp_space,\n      stops : gradient_stop list\n    }\n  | RadialGradient of {\n      center : Geom2d.point,\n      focal : Geom2d.point,\n      radius : real,\n      space : ColorPalette.interp_space,\n      stops : gradient_stop list\n    }\n  | ImagePattern of {\n      image : Image.t,\n      transform : Geom2d.matrix,\n      bilinear : bool\n    }",
+     "doc": "Surface paint shader applied to filled, stroked, and text geometry.\n\n",
+     "page": "sig/DRAW.md#type-paint"
+    },
+    {
+     "kind": "datatype",
+     "name": "mask_mode",
+     "spec": "datatype mask_mode =\n    MaskAlpha\n  | MaskLuminance",
+     "doc": "Channel function converting a rendered mask subtree into scalar coverage.\n\n",
+     "page": "sig/DRAW.md#type-mask_mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "node",
+     "spec": "datatype node =\n    Empty\n  | Fill of {\n      contours : Geom2d.segment list list,\n      rule : fill_rule,\n      paint : paint\n    }\n  | Stroke of {\n      contours : Geom2d.segment list list,\n      style : DrawPath.stroke_style,\n      paint : paint\n    }\n  | FillAndStroke of {\n      contours : Geom2d.segment list list,\n      rule : fill_rule,\n      fill : paint,\n      style : DrawPath.stroke_style,\n      stroke : paint\n    }\n  | GlyphRun of {\n      origin : Geom2d.point,\n      glyphs : FontShape.shaped_glyph list,\n      paint : paint\n    }\n  | Paragraph of {\n      origin : Geom2d.point,\n      paragraph : FontLayout.paragraph,\n      paint : paint\n    }\n  | Math of {\n      origin : Geom2d.point,\n      mathBox : FontMath.math_box,\n      paint : paint\n    }\n  | Raster of {\n      image : Image.t,\n      dest : Geom2d.box,\n      bilinear : bool\n    }\n  | Tagged of {id : int, role : string, child : node}\n  | Group of node list\n  | Transform of Geom2d.matrix * node\n  | Clip of {contours : Geom2d.segment list list, rule : fill_rule, child : node}\n  | Mask of {mode : mask_mode, mask : node, child : node}\n  | Opacity of real * node\n  | Blend of blend_mode * node",
+     "doc": "Algebraic 2D scene graph node in top-down point coordinates.\n\n",
+     "page": "sig/DRAW.md#type-node"
+    },
+    {
+     "kind": "type",
+     "name": "scene",
+     "spec": "type scene = {\n  widthPt : real,\n  heightPt : real,\n  background : Color.t option,\n  root : node\n}",
+     "doc": "Root 2D vector drawing canvas with point dimensions and optional background fill.\n\n",
+     "page": "sig/DRAW.md#type-scene"
+    },
+    {
+     "kind": "val",
+     "name": "bounds",
+     "spec": "val bounds : node -> Geom2d.bbox",
+     "doc": "`bounds n` computes the tight analytical axis-aligned bounding box of `n`.\n\n**Example** `case bounds (Fill {contours = DrawPath.rect {minX = 2.0, minY = 3.0, maxX = 12.0, maxY = 18.0}, rule = NonZero, paint = Solid Color.black}) of Geom2d.Box b => Real.== (#minX b, 2.0) andalso Real.== (#maxY b, 18.0) | Geom2d.EmptyBox => false`\n\n",
+     "page": "sig/DRAW.md#val-bounds"
+    },
+    {
+     "kind": "val",
+     "name": "hitTest",
+     "spec": "val hitTest : scene * Geom2d.point * real -> int list",
+     "doc": "`hitTest (sc, pt, tolPt)` returns matching `Tagged` IDs at `pt` in topmost-first order.\n\nHonors nested `Transform` and `Clip` scopes, exact `NonZero`/`EvenOdd` inclusion on fills, and `tolPt` proximity on strokes.\n\n**Example** `let val n = Tagged {id = 7, role = \"box\", child = Fill {contours = DrawPath.rect {minX = 0.0, minY = 0.0, maxX = 10.0, maxY = 10.0}, rule = NonZero, paint = Solid Color.black}} val sc = {widthPt = 20.0, heightPt = 20.0, background = NONE, root = n} in hitTest (sc, Geom2d.pt (5.0, 5.0), 0.5) = [7] end`\n\n",
+     "page": "sig/DRAW.md#val-hittest"
+    },
+    {
+     "kind": "val",
+     "name": "flattenStrokes",
+     "spec": "val flattenStrokes : scene -> scene",
+     "doc": "`flattenStrokes sc` rewrites all `Stroke` and `FillAndStroke` nodes in `sc` into `Fill` nodes.\n\nUses `DrawPath.strokeToFill` so downstream backends see filled contours only.\n\n**Example** `let val n = Stroke {contours = DrawPath.polyline (Vector.fromList [Geom2d.origin, Geom2d.pt (10.0, 0.0)]), style = DrawPath.defaultStroke, paint = Solid Color.black} val sc = flattenStrokes {widthPt = 20.0, heightPt = 20.0, background = NONE, root = n} in case #root sc of Fill _ => true | _ => false end`\n\n",
+     "page": "sig/DRAW.md#val-flattenstrokes"
+    },
+    {
+     "kind": "val",
+     "name": "translate",
+     "spec": "val translate : real * real -> node -> node",
+     "doc": "`translate (tx, ty) n` wraps `n` in a translation `Transform` by `(tx, ty)`.\n\n**Example** `case bounds (translate (5.0, 10.0) (Fill {contours = DrawPath.rect {minX = 0.0, minY = 0.0, maxX = 2.0, maxY = 3.0}, rule = NonZero, paint = Solid Color.black})) of Geom2d.Box b => Real.== (#minX b, 5.0) andalso Real.== (#maxY b, 13.0) | Geom2d.EmptyBox => false`\n\n",
+     "page": "sig/DRAW.md#val-translate"
+    },
+    {
+     "kind": "val",
+     "name": "scale",
+     "spec": "val scale : real * real -> node -> node",
+     "doc": "`scale (sx, sy) n` wraps `n` in a scaling `Transform` by `(sx, sy)`.\n\n**Example** `case bounds (scale (2.0, 3.0) (Fill {contours = DrawPath.rect {minX = 1.0, minY = 1.0, maxX = 4.0, maxY = 5.0}, rule = NonZero, paint = Solid Color.black})) of Geom2d.Box b => Real.== (#maxX b, 8.0) andalso Real.== (#maxY b, 15.0) | Geom2d.EmptyBox => false`\n\n",
+     "page": "sig/DRAW.md#val-scale"
+    },
+    {
+     "kind": "val",
+     "name": "rotateDeg",
+     "spec": "val rotateDeg : real -> node -> node",
+     "doc": "`rotateDeg deg n` wraps `n` in a rotation `Transform` by `deg` degrees around the origin.\n\n**Example** `case bounds (rotateDeg 90.0 (Fill {contours = DrawPath.rect {minX = 0.0, minY = 0.0, maxX = 10.0, maxY = 0.0}, rule = NonZero, paint = Solid Color.black})) of Geom2d.Box b => Real.abs (#maxY b - 10.0) < 1.0e~9 | Geom2d.EmptyBox => false`\n\n",
+     "page": "sig/DRAW.md#val-rotatedeg"
+    }
+   ]
+  },
+  "DRAW3D": {
+   "doc": "Native 3D vector scene DAG with 6-plane frustum clipping, normal lighting,\nBSP exact vector 3D-to-2D projection, and float32 Z-buffer rasterization.\n\n",
+   "page": "sig/DRAW3D.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "shading",
+     "spec": "datatype shading =\n    Unlit\n  | FlatDirectional\n  | HemisphereSmooth\n  | ShadedWireframe of {wireColor : Color.t, wireWidthPt : real}",
+     "doc": "Surface illumination and optional wireframe overlay model for 3D polygons and meshes.\n\n",
+     "page": "sig/DRAW3D.md#type-shading"
+    },
+    {
+     "kind": "datatype",
+     "name": "hsr_mode",
+     "spec": "datatype hsr_mode =\n    BspExactVector of {maxBspFragments : int}\n  | DepthSortPainter",
+     "doc": "Hidden-surface removal strategy used by `projectTo2d`.\n\n",
+     "page": "sig/DRAW3D.md#type-hsr_mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "node3d",
+     "spec": "datatype node3d =\n    Empty3d\n  | Polyline3d of {\n      points : Geom3d.point3 vector,\n      color : Color.t,\n      widthPt : real,\n      dash : real list\n    }\n  | ColoredPolyline3d of {\n      points : (Geom3d.point3 * Color.t) vector,\n      widthPt : real\n    }\n  | Polygon3d of {\n      vertices : Geom3d.point3 vector,\n      fill : Color.t,\n      stroke : (Color.t * real) option,\n      shading : shading,\n      opacity : real\n    }\n  | Mesh3d of {\n      vertices : Geom3d.point3 vector,\n      normals : Geom3d.vec3 vector option,\n      colors : Color.t vector,\n      triangles : (int * int * int) vector,\n      shading : shading,\n      opacity : real\n    }\n  | Points3d of {\n      points : (Geom3d.point3 * Color.t * real) vector\n    }\n  | Arrows3d of {\n      arrows : {origin : Geom3d.point3, dir : Geom3d.vec3, color : Color.t} vector,\n      widthPt : real,\n      headSizePt : real\n    }\n  | Billboard3d of {\n      anchor : Geom3d.point3,\n      offsetPt : Geom2d.vec,\n      node : Draw.node\n    }\n  | Tagged3d of {id : int, role : string, child : node3d}\n  | Group3d of node3d list\n  | Transform3d of Geom3d.mat4 * node3d",
+     "doc": "Algebraic 3D vector scene graph node in right-handed world coordinates.\n\n",
+     "page": "sig/DRAW3D.md#type-node3d"
+    },
+    {
+     "kind": "type",
+     "name": "scene3d",
+     "spec": "type scene3d = {\n  widthPt : real,\n  heightPt : real,\n  background : Color.t option,\n  camera : Geom3d.camera,\n  lightDir : Geom3d.vec3,\n  ambient : real,\n  root : node3d\n}",
+     "doc": "Complete 3D scene specification with output viewport size, camera, lighting, and root node.\n\n",
+     "page": "sig/DRAW3D.md#type-scene3d"
+    },
+    {
+     "kind": "val",
+     "name": "defaultHsr",
+     "spec": "val defaultHsr : hsr_mode",
+     "doc": "Default exact vector HSR mode (`BspExactVector {maxBspFragments = 200000}`).\n\n**Example** `case defaultHsr of BspExactVector {maxBspFragments} => maxBspFragments = 200000 | DepthSortPainter => false`\n\n",
+     "page": "sig/DRAW3D.md#val-defaulthsr"
+    },
+    {
+     "kind": "val",
+     "name": "projectTo2d",
+     "spec": "val projectTo2d : hsr_mode -> scene3d -> Draw.scene",
+     "doc": "`projectTo2d hsr sc` clips `sc` against the 6 frustum planes and projects it into a 2D `Draw.scene`.\n\nApplies directional/hemisphere shading, resolves occlusion via `hsr`, and propagates `Tagged3d` to `Draw.Tagged`.\n\n**Example** `let val cam = Geom3d.orbitCamera {target = Geom3d.origin3, distance = 5.0, azimuthDeg = 0.0, elevationDeg = 0.0, projection = Geom3d.Perspective {fovYRad = Math.pi / 3.0, aspect = 1.0, near = 0.5, far = 20.0}} val sc = {widthPt = 100.0, heightPt = 100.0, background = SOME Color.white, camera = cam, lightDir = Geom3d.unitZ, ambient = 0.3, root = Polygon3d {vertices = Vector.fromList [Geom3d.pt3 (~1.0, ~1.0, 0.0), Geom3d.pt3 (1.0, ~1.0, 0.0), Geom3d.pt3 (0.0, 1.0, 0.0)], fill = Color.black, stroke = NONE, shading = Unlit, opacity = 1.0}} val d = projectTo2d defaultHsr sc in Real.== (#widthPt d, 100.0) end`\n\n",
+     "page": "sig/DRAW3D.md#val-projectto2d"
+    },
+    {
+     "kind": "val",
+     "name": "rasterizeZBuffer",
+     "spec": "val rasterizeZBuffer : FontBook.t * {dpi : real, supersample : int} -> scene3d -> Image.t",
+     "doc": "`rasterizeZBuffer (book, cfg) sc` renders `sc` directly into an `Image.t` using a supersampled Z-buffer.\n\nPerforms 4D homogeneous frustum clipping, perspective-correct interpolation, depth-biased wireframes, and 2D billboard overlays.\n\n**Raises** `DrawRaster.RasterLimitError` if `dpi` or canvas dimensions violate raster safety limits.\n\n**Example** `let val b = FontBook.default () val cam = Geom3d.orbitCamera {target = Geom3d.origin3, distance = 5.0, azimuthDeg = 0.0, elevationDeg = 0.0, projection = Geom3d.Isometric {scale = 2.0, aspect = 1.0, near = 0.5, far = 20.0}} val sc = {widthPt = 16.0, heightPt = 16.0, background = SOME Color.white, camera = cam, lightDir = Geom3d.unitZ, ambient = 0.3, root = Empty3d} val img = rasterizeZBuffer (b, {dpi = 72.0, supersample = 1}) sc in Image.width img = 16 andalso Image.height img = 16 end`\n\n",
+     "page": "sig/DRAW3D.md#val-rasterizezbuffer"
+    }
+   ]
+  },
+  "DRAW_PATH": {
+   "doc": "2D vector path builder, arclength dasher, and Kurbo / Tiller-Hanson\nparallel Bezier stroke-to-fill expansion over Geom2d contours.\n\n",
+   "page": "sig/DRAW_PATH.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "line_cap",
+     "spec": "datatype line_cap =\n    CapButt\n  | CapRound\n  | CapSquare",
+     "doc": "Endpoint cap geometry applied to open stroked subpaths and zero-length contours.\n\n",
+     "page": "sig/DRAW_PATH.md#type-line_cap"
+    },
+    {
+     "kind": "datatype",
+     "name": "line_join",
+     "spec": "datatype line_join =\n    JoinMiter of real\n  | JoinRound\n  | JoinBevel",
+     "doc": "Corner join geometry connecting adjacent segments in a stroked subpath.\n\n",
+     "page": "sig/DRAW_PATH.md#type-line_join"
+    },
+    {
+     "kind": "type",
+     "name": "stroke_style",
+     "spec": "type stroke_style = {\n  widthPt : real,\n  cap : line_cap,\n  join : line_join,\n  dash : real list,\n  dashOffset : real\n}",
+     "doc": "Stroke width, endpoint cap, corner join, and arclength dash configuration.\n\n",
+     "page": "sig/DRAW_PATH.md#type-stroke_style"
+    },
+    {
+     "kind": "type",
+     "name": "builder",
+     "spec": "type builder",
+     "doc": "Immutable fluent accumulator for building multi-contour `Geom2d.segment` paths.\n\n",
+     "page": "sig/DRAW_PATH.md#type-builder"
+    },
+    {
+     "kind": "val",
+     "name": "defaultStroke",
+     "spec": "val defaultStroke : stroke_style",
+     "doc": "Default 1 pt solid stroke style with `CapButt` and `JoinMiter 4.0`.\n\n**Example** `Real.== (#widthPt defaultStroke, 1.0) andalso #cap defaultStroke = CapButt`\n\n",
+     "page": "sig/DRAW_PATH.md#val-defaultstroke"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : builder",
+     "doc": "Empty path builder with no open or completed contours.\n\n**Example** `List.null (build empty)`\n\n",
+     "page": "sig/DRAW_PATH.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "moveTo",
+     "spec": "val moveTo : Geom2d.point -> builder -> builder",
+     "doc": "`moveTo p b` finishes any open subpath in `b` and starts a new subpath at `p`.\n\n**Example** `List.length (build (lineTo (Geom2d.pt (10.0, 0.0)) (moveTo Geom2d.origin empty))) = 1`\n\n",
+     "page": "sig/DRAW_PATH.md#val-moveto"
+    },
+    {
+     "kind": "val",
+     "name": "lineTo",
+     "spec": "val lineTo : Geom2d.point -> builder -> builder",
+     "doc": "`lineTo p b` appends a straight segment from the current point of `b` to `p`.\n\nStarts a new subpath at `p` if `b` has no current point.\n\n**Example** `List.length (List.hd (build (lineTo (Geom2d.pt (5.0, 0.0)) (moveTo Geom2d.origin empty)))) = 1`\n\n",
+     "page": "sig/DRAW_PATH.md#val-lineto"
+    },
+    {
+     "kind": "val",
+     "name": "quadTo",
+     "spec": "val quadTo : Geom2d.point * Geom2d.point -> builder -> builder",
+     "doc": "`quadTo (c, p) b` appends a quadratic Bezier from the current point through `c` to `p`.\n\n**Example** `List.length (List.hd (build (quadTo (Geom2d.pt (5.0, 5.0), Geom2d.pt (10.0, 0.0)) (moveTo Geom2d.origin empty)))) = 1`\n\n",
+     "page": "sig/DRAW_PATH.md#val-quadto"
+    },
+    {
+     "kind": "val",
+     "name": "cubicTo",
+     "spec": "val cubicTo : Geom2d.point * Geom2d.point * Geom2d.point -> builder -> builder",
+     "doc": "`cubicTo (c1, c2, p) b` appends a cubic Bezier with control points `c1`, `c2` to `p`.\n\n**Example** `List.length (List.hd (build (cubicTo (Geom2d.pt (2.0, 6.0), Geom2d.pt (8.0, 6.0), Geom2d.pt (10.0, 0.0)) (moveTo Geom2d.origin empty)))) = 1`\n\n",
+     "page": "sig/DRAW_PATH.md#val-cubicto"
+    },
+    {
+     "kind": "val",
+     "name": "closePath",
+     "spec": "val closePath : builder -> builder",
+     "doc": "`closePath b` closes the current subpath back to its initial `moveTo` point.\n\n**Example** `List.length (List.hd (build (closePath (lineTo (Geom2d.pt (0.0, 10.0)) (lineTo (Geom2d.pt (10.0, 0.0)) (moveTo Geom2d.origin empty)))))) = 3`\n\n",
+     "page": "sig/DRAW_PATH.md#val-closepath"
+    },
+    {
+     "kind": "val",
+     "name": "build",
+     "spec": "val build : builder -> Geom2d.segment list list",
+     "doc": "`build b` finalizes `b` and returns all accumulated contours in construction order.\n\n**Example** `List.length (build (moveTo (Geom2d.pt (1.0, 1.0)) (lineTo (Geom2d.pt (2.0, 0.0)) (moveTo Geom2d.origin empty)))) = 1`\n\n",
+     "page": "sig/DRAW_PATH.md#val-build"
+    },
+    {
+     "kind": "val",
+     "name": "rect",
+     "spec": "val rect : Geom2d.box -> Geom2d.segment list list",
+     "doc": "`rect box` returns a closed 4-edge contour for axis-aligned rectangle `box`.\n\n**Example** `List.length (List.hd (rect {minX = 0.0, minY = 0.0, maxX = 10.0, maxY = 20.0})) = 4`\n\n",
+     "page": "sig/DRAW_PATH.md#val-rect"
+    },
+    {
+     "kind": "val",
+     "name": "roundedRect",
+     "spec": "val roundedRect : Geom2d.box * real * real -> Geom2d.segment list list",
+     "doc": "`roundedRect (box, rx, ry)` builds a closed rectangle contour with elliptical corners.\n\nRadii `rx` and `ry` are clamped to half the width and height of `box`.\n\n**Example** `List.length (List.hd (roundedRect ({minX = 0.0, minY = 0.0, maxX = 20.0, maxY = 10.0}, 3.0, 3.0))) = 8`\n\n",
+     "page": "sig/DRAW_PATH.md#val-roundedrect"
+    },
+    {
+     "kind": "val",
+     "name": "circle",
+     "spec": "val circle : Geom2d.point * real -> Geom2d.segment list list",
+     "doc": "`circle (center, r)` builds a closed 4-cubic circular contour of radius `r` at `center`.\n\nReturns `[]` when `r <= 0.0` or inputs are non-finite.\n\n**Example** `List.length (List.hd (circle (Geom2d.pt (5.0, 5.0), 10.0))) = 4`\n\n",
+     "page": "sig/DRAW_PATH.md#val-circle"
+    },
+    {
+     "kind": "val",
+     "name": "ellipse",
+     "spec": "val ellipse : Geom2d.point * real * real -> Geom2d.segment list list",
+     "doc": "`ellipse (center, rx, ry)` builds a closed 4-cubic elliptical contour with radii `rx`, `ry`.\n\nReturns `[]` when `rx <= 0.0`, `ry <= 0.0`, or inputs are non-finite.\n\n**Example** `List.length (List.hd (ellipse (Geom2d.origin, 8.0, 4.0))) = 4`\n\n",
+     "page": "sig/DRAW_PATH.md#val-ellipse"
+    },
+    {
+     "kind": "val",
+     "name": "polyline",
+     "spec": "val polyline : Geom2d.point vector -> Geom2d.segment list list",
+     "doc": "`polyline pts` builds an open polyline contour connecting consecutive points in `pts`.\n\nReturns `[]` if `pts` has fewer than 2 points.\n\n**Example** `List.length (List.hd (polyline (Vector.fromList [Geom2d.pt (0.0, 0.0), Geom2d.pt (5.0, 0.0), Geom2d.pt (5.0, 5.0)]))) = 2`\n\n",
+     "page": "sig/DRAW_PATH.md#val-polyline"
+    },
+    {
+     "kind": "val",
+     "name": "polygon",
+     "spec": "val polygon : Geom2d.point vector -> Geom2d.segment list list",
+     "doc": "`polygon pts` builds a closed polygon contour from vertices `pts`.\n\nReturns `[]` if `pts` has fewer than 2 points.\n\n**Example** `List.length (List.hd (polygon (Vector.fromList [Geom2d.pt (0.0, 0.0), Geom2d.pt (4.0, 0.0), Geom2d.pt (2.0, 3.0)]))) = 3`\n\n",
+     "page": "sig/DRAW_PATH.md#val-polygon"
+    },
+    {
+     "kind": "val",
+     "name": "catmullRom",
+     "spec": "val catmullRom : Geom2d.point vector * bool -> Geom2d.segment list list",
+     "doc": "`catmullRom (pts, closed)` interpolates `pts` with a centripetal Catmull-Rom cubic spline.\n\nWraps tangents periodically when `closed` is `true`; returns `[]` for fewer than 2 points.\n\n**Example** `List.length (List.hd (catmullRom (Vector.fromList [Geom2d.pt (0.0, 0.0), Geom2d.pt (5.0, 5.0), Geom2d.pt (10.0, 0.0)], false))) = 2`\n\n",
+     "page": "sig/DRAW_PATH.md#val-catmullrom"
+    },
+    {
+     "kind": "val",
+     "name": "dashContours",
+     "spec": "val dashContours : real list * real -> Geom2d.segment list list -> Geom2d.segment list list",
+     "doc": "`dashContours (pattern, offset) contours` splits `contours` along arclength dashes.\n\nOdd-length patterns are doubled per SVG/Cairo rules; non-positive or degenerate patterns leave `contours` unchanged.\n\n**Example** `List.length (dashContours ([4.0, 4.0], 0.0) (polyline (Vector.fromList [Geom2d.pt (0.0, 0.0), Geom2d.pt (20.0, 0.0)]))) = 3`\n\n",
+     "page": "sig/DRAW_PATH.md#val-dashcontours"
+    },
+    {
+     "kind": "val",
+     "name": "strokeToFill",
+     "spec": "val strokeToFill : stroke_style -> Geom2d.segment list list -> Geom2d.segment list list",
+     "doc": "`strokeToFill style contours` expands stroked `contours` into closed `NonZero`\\-fillable outlines.\n\nApplies arclength dashing, Kurbo parallel Bezier offsetting (`< 0.05 pt` error) with cusp subdivision, and exact caps and joins.\n\n**Example** `not (List.null (strokeToFill defaultStroke (polyline (Vector.fromList [Geom2d.pt (0.0, 0.0), Geom2d.pt (10.0, 0.0)]))))`\n\n",
+     "page": "sig/DRAW_PATH.md#val-stroketofill"
+    }
+   ]
+  },
+  "DRAW_RASTER": {
+   "doc": "Pure-SML 2D analytical area-coverage scanline software rasterizer to\nlib/image with linear-sRGB blending, Oklab/LinearRGB gradients, dirty-rect\nclipping, persistent glyph caching, and bounds.\n\n",
+   "page": "sig/DRAW_RASTER.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  maxWidthPx : int,\n  maxHeightPx : int,\n  maxPixels : int,\n  maxDepth : int\n}",
+     "doc": "Hard safety caps bounding output dimensions, total pixels, and scene recursion depth.\n\n",
+     "page": "sig/DRAW_RASTER.md#type-limits"
+    },
+    {
+     "kind": "type",
+     "name": "rect_px",
+     "spec": "type rect_px = {x : int, y : int, width : int, height : int}",
+     "doc": "Integer pixel sub-rectangle for dirty-rect partial rasterization (`clipRectPx`).\n\n",
+     "page": "sig/DRAW_RASTER.md#type-rect_px"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  dpi : real,\n  tolerancePx : real,\n  hintText : FontRaster.hint_mode,\n  lcdText : bool,\n  clipRectPx : rect_px option,\n  limits : limits\n}",
+     "doc": "Rasterization DPI, curve flattening tolerance, text hinting/LCD settings, scissor rect, and limits.\n\n",
+     "page": "sig/DRAW_RASTER.md#type-options"
+    },
+    {
+     "kind": "exception",
+     "name": "RasterLimitError",
+     "spec": "exception RasterLimitError of string",
+     "doc": "Raised when scene dimensions, DPI, pixel count, `clipRectPx`, or scene nesting depth violate `limits`.\n\n",
+     "page": "sig/DRAW_RASTER.md#exn-rasterlimiterror"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLimits",
+     "spec": "val defaultLimits : limits",
+     "doc": "Default safety limits (`16384 x 16384`, `64,000,000` pixels, nesting depth `64`).\n\n**Example** `#maxWidthPx defaultLimits = 16384 andalso #maxDepth defaultLimits = 64`\n\n",
+     "page": "sig/DRAW_RASTER.md#val-defaultlimits"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default options: `96.0` DPI, `0.05` px flatness, `FontRaster.HintNone`, grayscale text, no scissor rect.\n\n**Example** `Real.== (#dpi defaultOptions, 96.0) andalso not (#lcdText defaultOptions)`\n\n",
+     "page": "sig/DRAW_RASTER.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "rasterize",
+     "spec": "val rasterize : FontBook.t * options -> Draw.scene -> Image.t",
+     "doc": "`rasterize (book, opts) sc` renders 2D vector scene `sc` to an `Image.Rgba8` `Image.SRgb` image.\n\nComposites all geometry, gradients, patterns, clips, masks, and text/math in premultiplied linear sRGB.\n\n**Raises** `RasterLimitError` if dimensions, pixel count, `clipRectPx`, or recursion depth violate `opts`.\n\n**Example** `let val b = FontBook.default () val sc = {widthPt = 16.0, heightPt = 16.0, background = SOME Color.white, root = Draw.Empty} val img = rasterize (b, {dpi = 72.0, tolerancePx = 0.05, hintText = FontRaster.HintNone, lcdText = false, clipRectPx = NONE, limits = defaultLimits}) sc in Image.width img = 16 andalso Image.height img = 16 end`\n\n",
+     "page": "sig/DRAW_RASTER.md#val-rasterize"
+    },
+    {
+     "kind": "val",
+     "name": "rasterizeWithCache",
+     "spec": "val rasterizeWithCache : FontRaster.cache * FontBook.t * options -> Draw.scene -> Image.t",
+     "doc": "`rasterizeWithCache (cache, book, opts) sc` renders `sc` while reusing persistent glyph cache `cache`.\n\nIdentical pixel output to `rasterize`, retaining rasterized glyphs in `cache` across animation or hover frames.\n\n**Raises** `RasterLimitError` if dimensions, pixel count, `clipRectPx`, or recursion depth violate `opts`.\n\n**Example** `let val b = FontBook.default () val c = FontRaster.createCache {maxEntries = 32, maxBytes = 65536} val sc = {widthPt = 12.0, heightPt = 8.0, background = SOME Color.black, root = Draw.Empty} val img = rasterizeWithCache (c, b, {dpi = 72.0, tolerancePx = 0.05, hintText = FontRaster.HintNone, lcdText = false, clipRectPx = NONE, limits = defaultLimits}) sc in Image.width img = 12 andalso Image.height img = 8 end`\n\n",
+     "page": "sig/DRAW_RASTER.md#val-rasterizewithcache"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Draw": "DRAW",
+  "Draw3d": "DRAW3D",
+  "DrawPath": "DRAW_PATH",
+  "DrawRaster": "DRAW_RASTER"
+ }
+}

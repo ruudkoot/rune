@@ -1,4 +1,4 @@
-(* HmacFn: HMAC over a hash function; HmacSha256 is it over Sha256.
+(* HmacFn: HMAC over a hash function; HmacSha256 and HmacMd5 instantiate it.
 
    Implements: HMAC *)
 functor HmacFn (structure Hash : DIGEST) :> HMAC =
@@ -22,20 +22,15 @@ struct
 
   fun mac {key, message} = macParts {key = key, parts = [message]}
 
-  fun equal (a, b) =
-    String.size a = String.size b
-    andalso
-      let
-        fun go (i, acc) =
-          if i = String.size a then acc = 0w0
-          else go (i + 1, Word.orb (acc, Word.xorb (Word.fromInt (Char.ord (String.sub (a, i))),
-                                                   Word.fromInt (Char.ord (String.sub (b, i))))))
-      in
-        go (0, 0w0)
-      end
+  val equal = ConstantTime.equal
 end
 
 (* HmacSha256: HMAC-SHA-256, the code RFC 4231's vectors check.
 
    Implements: HMAC *)
 structure HmacSha256 = HmacFn (structure Hash = Sha256)
+
+(* HmacMd5: HMAC-MD5, the code RFC 2104 and RFC 2202's vectors check.
+
+   Implements: HMAC *)
+structure HmacMd5 = HmacFn (structure Hash = Md5)

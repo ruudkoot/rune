@@ -1,0 +1,14 @@
+(* Unified Scheme library system IR, R7RS-small define-library loader,
+   R6RS library and top-level program loader (version matching, explicit and
+   implicit phasing, .sls search, #!r6rs, export/import immutability),
+   cond-expand, include/include-ci/include-library-declarations, dependency
+   topological sorting, and unit linking for rscheme
+   (docs/plans/language/scheme.md, M14 and M18). *)
+use ../syntax/syntax.build
+use ../core/core.build
+use ../expand/expand.build
+files
+  scm_library_sig.sml
+  scm_r6rs_lib.sml
+  scm_library.sml
+end

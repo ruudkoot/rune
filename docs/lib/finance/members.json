@@ -1,0 +1,2407 @@
+{
+ "signatures": {
+  "CONTRACT": {
+   "doc": "Composable multi-currency financial contract combinator language\n(Peyton Jones, Eber &amp; Seward 2000; Bahr, Berthold &amp; Elsman 2015) with\npath functionals, credit default triggers, Bermudan/American exercise,\nstatic market-dependency extraction, algebraic simplification, and\npath-step residual reduction.\n\n",
+   "page": "sig/CONTRACT.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "maxContractDepth",
+     "spec": "val maxContractDepth : int",
+     "doc": "Maximum nesting depth permitted in a validated contract or observable AST (`512`).\n\n",
+     "page": "sig/CONTRACT.md#val-maxcontractdepth"
+    },
+    {
+     "kind": "val",
+     "name": "maxContractNodes",
+     "spec": "val maxContractNodes : int",
+     "doc": "Maximum total AST node count permitted in a validated contract (`100000`).\n\n",
+     "page": "sig/CONTRACT.md#val-maxcontractnodes"
+    },
+    {
+     "kind": "val",
+     "name": "maxExerciseDates",
+     "spec": "val maxExerciseDates : int",
+     "doc": "Maximum discrete exercise dates permitted in a single `Anytime` node (`2500`).\n\n",
+     "page": "sig/CONTRACT.md#val-maxexercisedates"
+    },
+    {
+     "kind": "datatype",
+     "name": "obs_date",
+     "spec": "datatype obs_date =\n    AtDate of CivilDate.t",
+     "doc": "Contract observation date anchor.\n\n",
+     "page": "sig/CONTRACT.md#type-obs_date"
+    },
+    {
+     "kind": "datatype",
+     "name": "obs",
+     "spec": "datatype obs =\n    Const of real\n  | DaysSince of CivilDate.t\n  | EquitySpotObs of string\n  | FxRateObs of Money.currency * Money.currency\n  | DiscountFactorObs of {curveId : string, maturity : CivilDate.t}\n  | ForwardRateObs of {\n      curveId : string,\n      dayCount : BusinessCalendar.day_count,\n      startDate : CivilDate.t,\n      endDate : CivilDate.t\n    }\n  | FixingObs of {indexId : string, date : CivilDate.t}\n  | SurvivalObs of string\n  | RunningMaxObs of {underlying : obs, dates : CivilDate.t vector}\n  | RunningMinObs of {underlying : obs, dates : CivilDate.t vector}\n  | RunningAvgObs of {underlying : obs, dates : CivilDate.t vector}\n  | NegObs of obs\n  | AbsObs of obs\n  | ExpObs of obs\n  | LogObs of obs\n  | SqrtObs of obs\n  | AddObs of obs * obs\n  | SubObs of obs * obs\n  | MulObs of obs * obs\n  | DivObs of obs * obs\n  | MaxObs of obs * obs\n  | MinObs of obs * obs\n  | CondObs of cond * obs * obs",
+     "doc": "Real-valued stochastic or deterministic market observable evaluated along a path.\n\n",
+     "page": "sig/CONTRACT.md#type-obs"
+    },
+    {
+     "kind": "datatype",
+     "name": "cond",
+     "spec": "datatype cond =\n    TrueCond\n  | FalseCond\n  | NotCond of cond\n  | AndCond of cond * cond\n  | OrCond of cond * cond\n  | DefaultedBy of {entityId : string, byDate : CivilDate.t}\n  | LtObs of obs * obs\n  | LeObs of obs * obs\n  | GtObs of obs * obs\n  | GeObs of obs * obs",
+     "doc": "Boolean stochastic event or barrier condition evaluated along a path.\n\n",
+     "page": "sig/CONTRACT.md#type-cond"
+    },
+    {
+     "kind": "datatype",
+     "name": "t",
+     "spec": "datatype t =\n    Zero\n  | One of Money.currency\n  | Give of t\n  | Scale of obs * t\n  | And of t * t\n  | Or of t * t\n  | Cond of cond * t * t\n  | When of obs_date * t\n  | Anytime of {window : DateRange.t, exerciseDates : CivilDate.t vector, inner : t}\n  | Until of cond * t",
+     "doc": "Composable multi-currency derivative contract combinator AST.\n\n",
+     "page": "sig/CONTRACT.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "cashflow",
+     "spec": "val cashflow : CivilDate.t * Money.currency * real -> t",
+     "doc": "`cashflow (d, ccy, amt)` builds `When (AtDate d, Scale (Const amt, One ccy))`.\n\n**Example** `horizon (cashflow (CivilDate.fromYmd {year = 2027, month = 6, day = 15}, Money.usd, 100.0)) = SOME (CivilDate.fromYmd {year = 2027, month = 6, day = 15})`\n\n",
+     "page": "sig/CONTRACT.md#val-cashflow"
+    },
+    {
+     "kind": "val",
+     "name": "allOf",
+     "spec": "val allOf : t list -> t",
+     "doc": "`allOf cs` combines a list of contracts with `And` (returning `Zero` on `[]`).\n\n",
+     "page": "sig/CONTRACT.md#val-allof"
+    },
+    {
+     "kind": "val",
+     "name": "europeanCall",
+     "spec": "val europeanCall : {\n  expiry : CivilDate.t,\n  settlement : CivilDate.t,\n  currency : Money.currency,\n  notional : real,\n  underlying : obs,\n  strike : real\n} -> t",
+     "doc": "`europeanCall spec` builds a standard European call payoff `max(underlying - strike, 0) * notional` settled on `#settlement spec`.\n\n",
+     "page": "sig/CONTRACT.md#val-europeancall"
+    },
+    {
+     "kind": "val",
+     "name": "europeanPut",
+     "spec": "val europeanPut : {\n  expiry : CivilDate.t,\n  settlement : CivilDate.t,\n  currency : Money.currency,\n  notional : real,\n  underlying : obs,\n  strike : real\n} -> t",
+     "doc": "`europeanPut spec` builds a standard European put payoff `max(strike - underlying, 0) * notional` settled on `#settlement spec`.\n\n",
+     "page": "sig/CONTRACT.md#val-europeanput"
+    },
+    {
+     "kind": "val",
+     "name": "validate",
+     "spec": "val validate : t -> unit",
+     "doc": "`validate c` checks `maxContractDepth`, `maxContractNodes`, `maxExerciseDates`, and finiteness of all `Const` scalars.\n\n**Raises** `Money.FinanceError` if any safety bound or invariant is violated.\n\n",
+     "page": "sig/CONTRACT.md#val-validate"
+    },
+    {
+     "kind": "val",
+     "name": "nodeCount",
+     "spec": "val nodeCount : t -> int",
+     "doc": "`nodeCount c` returns the total number of contract, observable, and condition AST nodes in `c`.\n\n",
+     "page": "sig/CONTRACT.md#val-nodecount"
+    },
+    {
+     "kind": "val",
+     "name": "depth",
+     "spec": "val depth : t -> int",
+     "doc": "`depth c` returns the maximum nesting depth of `c`.\n\n",
+     "page": "sig/CONTRACT.md#val-depth"
+    },
+    {
+     "kind": "val",
+     "name": "horizon",
+     "spec": "val horizon : t -> CivilDate.t option",
+     "doc": "`horizon c` returns `SOME` of the latest observation, settlement, or exercise date in `c`, or `NONE` if `c` has no dated obligations.\n\n",
+     "page": "sig/CONTRACT.md#val-horizon"
+    },
+    {
+     "kind": "val",
+     "name": "eventDates",
+     "spec": "val eventDates : t -> CivilDate.t vector",
+     "doc": "`eventDates c` returns all distinct observation, fixing, settlement, and exercise dates in `c` in strict chronological order.\n\n",
+     "page": "sig/CONTRACT.md#val-eventdates"
+    },
+    {
+     "kind": "val",
+     "name": "currencies",
+     "spec": "val currencies : t -> Money.currency list",
+     "doc": "`currencies c` returns all distinct `Money.currency` values referenced by `c` in canonical order.\n\n",
+     "page": "sig/CONTRACT.md#val-currencies"
+    },
+    {
+     "kind": "val",
+     "name": "dependencies",
+     "spec": "val dependencies : t -> Money.market_id_set",
+     "doc": "`dependencies c` statically extracts the complete `Money.market_id_set` read by `c` for incremental pricing invalidation.\n\n",
+     "page": "sig/CONTRACT.md#val-dependencies"
+    },
+    {
+     "kind": "val",
+     "name": "simplify",
+     "spec": "val simplify : t -> t",
+     "doc": "`simplify c` performs semantics-preserving algebraic simplification (`Give (Give c) = c`, `And (Zero, c) = c`, `Scale (Const 0.0, c) = Zero`, constant folding).\n\n**Example** `(case simplify (Give (Give (One Money.usd))) of One c => c = Money.usd | _ => false)`\n\n",
+     "page": "sig/CONTRACT.md#val-simplify"
+    },
+    {
+     "kind": "val",
+     "name": "advance",
+     "spec": "val advance : {\n  fromDate : CivilDate.t,\n  toDate : CivilDate.t,\n  evalObsAt : CivilDate.t * obs -> real,\n  evalCondAt : CivilDate.t * cond -> bool,\n  chooseOr : CivilDate.t * t * t -> bool\n} -> t -> Money.bag * t",
+     "doc": "`advance env c` performs one Bahr-Berthold-Elsman horizon step across `(fromDate, toDate]`, returning `(realizedCashflows, simplifiedResidualContract)`.\n\n",
+     "page": "sig/CONTRACT.md#val-advance"
+    }
+   ]
+  },
+  "CREDIT_CURVE": {
+   "doc": "Single-name credit survival and piecewise-constant hazard-rate curves\nbootstrapped from ISDA standard par CDS spread quotes.\n\n",
+   "page": "sig/CREDIT_CURVE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Immutable calibrated credit survival curve for a reference entity or counterparty.\n\n",
+     "page": "sig/CREDIT_CURVE.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "cds_quote",
+     "spec": "type cds_quote = {\n  tenorLabel : string,\n  maturity : CivilDate.t,\n  parSpreadBps : real,\n  runningCouponBps : real,\n  paymentTenor : BusinessCalendar.tenor,\n  calendar : BusinessCalendar.t,\n  roll : BusinessCalendar.roll_convention,\n  dayCount : BusinessCalendar.day_count,\n  accruedOnDefault : bool\n}",
+     "doc": "Par single-name Credit Default Swap calibration quote.\n\n",
+     "page": "sig/CREDIT_CURVE.md#type-cds_quote"
+    },
+    {
+     "kind": "val",
+     "name": "maxKnots",
+     "spec": "val maxKnots : int",
+     "doc": "Maximum number of hazard-rate knots permitted per credit curve (`256`).\n\n",
+     "page": "sig/CREDIT_CURVE.md#val-maxknots"
+    },
+    {
+     "kind": "val",
+     "name": "flat",
+     "spec": "val flat : {\n  entityId : string,\n  currency : Money.currency,\n  asOf : CivilDate.t,\n  hazardRate : real,\n  recoveryRate : real,\n  dayCount : BusinessCalendar.day_count\n} -> t",
+     "doc": "`flat spec` builds a constant-hazard credit curve `S(0, t) = exp(-hazardRate * t)` with `#recoveryRate spec` in `[0, 1)`.\n\n**Raises** `Money.FinanceError` if `hazardRate < 0.0` or `recoveryRate` is outside `[0.0, 1.0)`.\n\n**Example** `let val d0 = CivilDate.fromYmd {year = 2026, month = 1, day = 1} val cc = flat {entityId = \"ACME\", currency = Money.usd, asOf = d0, hazardRate = 0.02, recoveryRate = 0.4, dayCount = BusinessCalendar.Act365Fixed} in Real.abs (survivalAtTime (cc, 1.0) - Math.exp ~0.02) < 1.0e~14 end`\n\n",
+     "page": "sig/CREDIT_CURVE.md#val-flat"
+    },
+    {
+     "kind": "val",
+     "name": "fromPiecewiseHazard",
+     "spec": "val fromPiecewiseHazard : {\n  entityId : string,\n  currency : Money.currency,\n  asOf : CivilDate.t,\n  recoveryRate : real,\n  dayCount : BusinessCalendar.day_count,\n  knots : (CivilDate.t * real) vector\n} -> t",
+     "doc": "`fromPiecewiseHazard spec` builds a credit curve from strictly increasing knot dates and non-negative piecewise-constant hazard intensities.\n\n**Raises** `Money.FinanceError` if knots are empty, unsorted, exceed `maxKnots`, contain negative hazard rates, or have invalid recovery.\n\n",
+     "page": "sig/CREDIT_CURVE.md#val-frompiecewisehazard"
+    },
+    {
+     "kind": "val",
+     "name": "bootstrapCds",
+     "spec": "val bootstrapCds : {\n  entityId : string,\n  currency : Money.currency,\n  asOf : CivilDate.t,\n  recoveryRate : real,\n  discountCurve : YieldCurve.t,\n  quotes : cds_quote list\n} -> t",
+     "doc": "`bootstrapCds spec` sequentially strips piecewise-constant hazard rates from `#quotes spec` discounted on `#discountCurve spec` under the ISDA standard CDS integral.\n\n**Raises** `Money.FinanceError` on invalid quotes, non-positive spreads, or negative implied hazard intensity.\n\n",
+     "page": "sig/CREDIT_CURVE.md#val-bootstrapcds"
+    },
+    {
+     "kind": "val",
+     "name": "entityId",
+     "spec": "val entityId : t -> string",
+     "doc": "`entityId c` returns the reference entity or counterparty identifier of `c`.\n\n",
+     "page": "sig/CREDIT_CURVE.md#val-entityid"
+    },
+    {
+     "kind": "val",
+     "name": "currency",
+     "spec": "val currency : t -> Money.currency",
+     "doc": "`currency c` returns the denomination currency of `c`.\n\n",
+     "page": "sig/CREDIT_CURVE.md#val-currency"
+    },
+    {
+     "kind": "val",
+     "name": "asOf",
+     "spec": "val asOf : t -> CivilDate.t",
+     "doc": "`asOf c` returns the valuation anchor date of `c`.\n\n",
+     "page": "sig/CREDIT_CURVE.md#val-asof"
+    },
+    {
+     "kind": "val",
+     "name": "recoveryRate",
+     "spec": "val recoveryRate : t -> real",
+     "doc": "`recoveryRate c` returns the assumed recovery fraction `R` in `[0, 1)` of `c`.\n\n",
+     "page": "sig/CREDIT_CURVE.md#val-recoveryrate"
+    },
+    {
+     "kind": "val",
+     "name": "knots",
+     "spec": "val knots : t -> (CivilDate.t * real) vector",
+     "doc": "`knots c` returns the calibrated `(knotDate, hazardRate)` vector of `c`.\n\n",
+     "page": "sig/CREDIT_CURVE.md#val-knots"
+    },
+    {
+     "kind": "val",
+     "name": "survival",
+     "spec": "val survival : t * CivilDate.t -> real",
+     "doc": "`survival (c, d)` evaluates the survival probability `S(asOf, d)` in `(0, 1]`.\n\n**Raises** `Money.FinanceError` if `d < asOf c`.\n\n",
+     "page": "sig/CREDIT_CURVE.md#val-survival"
+    },
+    {
+     "kind": "val",
+     "name": "survivalAtTime",
+     "spec": "val survivalAtTime : t * real -> real",
+     "doc": "`survivalAtTime (c, tYears)` evaluates `S(0, tYears)` for `tYears >= 0.0`.\n\n",
+     "page": "sig/CREDIT_CURVE.md#val-survivalattime"
+    },
+    {
+     "kind": "val",
+     "name": "forwardSurvival",
+     "spec": "val forwardSurvival : t * CivilDate.t * CivilDate.t -> real",
+     "doc": "`forwardSurvival (c, d1, d2)` evaluates conditional survival `S(0, d2) / S(0, d1)` for `asOf <= d1 <= d2`.\n\n",
+     "page": "sig/CREDIT_CURVE.md#val-forwardsurvival"
+    },
+    {
+     "kind": "val",
+     "name": "defaultProb",
+     "spec": "val defaultProb : t * CivilDate.t -> real",
+     "doc": "`defaultProb (c, d)` evaluates cumulative default probability `1.0 - survival (c, d)`.\n\n",
+     "page": "sig/CREDIT_CURVE.md#val-defaultprob"
+    },
+    {
+     "kind": "val",
+     "name": "hazardRateAtTime",
+     "spec": "val hazardRateAtTime : t * real -> real",
+     "doc": "`hazardRateAtTime (c, tYears)` returns the piecewise-constant hazard intensity `lambda(tYears)` at `tYears >= 0.0`.\n\n",
+     "page": "sig/CREDIT_CURVE.md#val-hazardrateattime"
+    },
+    {
+     "kind": "val",
+     "name": "shiftHazardBps",
+     "spec": "val shiftHazardBps : t * real -> t",
+     "doc": "`shiftHazardBps (c, bps)` returns a credit curve whose piecewise hazard rates are shifted by `bps * 1e~4` (floored at `0.0`).\n\n",
+     "page": "sig/CREDIT_CURVE.md#val-shifthazardbps"
+    }
+   ]
+  },
+  "INSTRUMENT": {
+   "doc": "Strongly typed canonical financial instruments across Cash, FX, Equity,\nFixed Income, Interest Rate Derivatives, Credit Default Swaps, and bespoke\n`CustomContract` payoffs, with lossless lowering to `Contract.t`, directed\n`trade` perspective, and `portfolio` containers.\n\n",
+   "page": "sig/INSTRUMENT.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "call_put",
+     "spec": "datatype call_put =\n    Call\n  | Put",
+     "doc": "Option payoff parity (call vs. put).\n\n",
+     "page": "sig/INSTRUMENT.md#type-call_put"
+    },
+    {
+     "kind": "datatype",
+     "name": "pay_receive",
+     "spec": "datatype pay_receive =\n    PayFixed\n  | ReceiveFixed",
+     "doc": "Interest-rate swap fixed-leg direction.\n\n",
+     "page": "sig/INSTRUMENT.md#type-pay_receive"
+    },
+    {
+     "kind": "datatype",
+     "name": "protection_side",
+     "spec": "datatype protection_side =\n    ProtectionBuyer\n  | ProtectionSeller",
+     "doc": "Credit Default Swap protection direction.\n\n",
+     "page": "sig/INSTRUMENT.md#type-protection_side"
+    },
+    {
+     "kind": "datatype",
+     "name": "exercise_style",
+     "spec": "datatype exercise_style =\n    EuropeanExercise\n  | BermudanExercise of CivilDate.t vector\n  | AmericanExercise of {gridSteps : int}",
+     "doc": "Option exercise schedule style.\n\n",
+     "page": "sig/INSTRUMENT.md#type-exercise_style"
+    },
+    {
+     "kind": "datatype",
+     "name": "barrier_kind",
+     "spec": "datatype barrier_kind =\n    UpAndOut\n  | DownAndOut\n  | UpAndIn\n  | DownAndIn\n  | DoubleKnockOut of real",
+     "doc": "Single or double barrier monitoring type.\n\n",
+     "page": "sig/INSTRUMENT.md#type-barrier_kind"
+    },
+    {
+     "kind": "type",
+     "name": "barrier_spec",
+     "spec": "type barrier_spec = {\n  kind : barrier_kind,\n  level : real,\n  rebate : real,\n  observationDates : CivilDate.t vector option\n}",
+     "doc": "Barrier monitoring specification (`observationDates = NONE` implies continuous / PDE monitoring).\n\n",
+     "page": "sig/INSTRUMENT.md#type-barrier_spec"
+    },
+    {
+     "kind": "datatype",
+     "name": "asian_kind",
+     "spec": "datatype asian_kind =\n    ArithmeticAverage\n  | GeometricAverage",
+     "doc": "Asian option averaging convention.\n\n",
+     "page": "sig/INSTRUMENT.md#type-asian_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "basket_payoff",
+     "spec": "datatype basket_payoff =\n    WeightedSumBasket of real vector\n  | BestOfBasket of real vector\n  | WorstOfBasket of real vector\n  | OutperformanceBasket of real * real",
+     "doc": "Multi-underlying equity basket aggregation function.\n\n",
+     "page": "sig/INSTRUMENT.md#type-basket_payoff"
+    },
+    {
+     "kind": "datatype",
+     "name": "bond_coupon",
+     "spec": "datatype bond_coupon =\n    ZeroCouponBond\n  | FixedCouponBond of {\n      couponRate : real,\n      schedule : BusinessCalendar.schedule_spec,\n      dayCount : BusinessCalendar.day_count\n    }\n  | FloatingRateBond of {\n      indexCurveId : string,\n      indexName : string,\n      spreadBps : real,\n      schedule : BusinessCalendar.schedule_spec,\n      dayCount : BusinessCalendar.day_count\n    }",
+     "doc": "Bond coupon leg structure.\n\n",
+     "page": "sig/INSTRUMENT.md#type-bond_coupon"
+    },
+    {
+     "kind": "datatype",
+     "name": "cap_floor_kind",
+     "spec": "datatype cap_floor_kind =\n    Cap\n  | Floor",
+     "doc": "Interest-rate caplet / floorlet polarity.\n\n",
+     "page": "sig/INSTRUMENT.md#type-cap_floor_kind"
+    },
+    {
+     "kind": "type",
+     "name": "swaption_swap",
+     "spec": "type swaption_swap = {\n  currency : Money.currency,\n  notional : real,\n  strikeRate : real,\n  fixedSchedule : BusinessCalendar.schedule_spec,\n  fixedDayCount : BusinessCalendar.day_count,\n  floatSchedule : BusinessCalendar.schedule_spec,\n  floatDayCount : BusinessCalendar.day_count,\n  discountCurveId : string,\n  projectionCurveId : string\n}",
+     "doc": "Underlying fixed-vs-floating swap parameters for a European `Swaption`.\n\n",
+     "page": "sig/INSTRUMENT.md#type-swaption_swap"
+    },
+    {
+     "kind": "datatype",
+     "name": "t",
+     "spec": "datatype t =\n    Cash of {\n      currency : Money.currency,\n      amount : real,\n      settlementDate : CivilDate.t\n    }\n  | FxForward of {\n      baseCcy : Money.currency,\n      quoteCcy : Money.currency,\n      notionalBase : real,\n      strike : real,\n      deliveryDate : CivilDate.t,\n      settlementCcy : Money.currency option\n    }\n  | FxSwap of {\n      baseCcy : Money.currency,\n      quoteCcy : Money.currency,\n      notionalBase : real,\n      nearDate : CivilDate.t,\n      nearRate : real,\n      farDate : CivilDate.t,\n      farRate : real\n    }\n  | FxOption of {\n      baseCcy : Money.currency,\n      quoteCcy : Money.currency,\n      volSurfaceId : string,\n      optionKind : call_put,\n      exercise : exercise_style,\n      barrier : barrier_spec option,\n      notionalBase : real,\n      strike : real,\n      expiryDate : CivilDate.t,\n      deliveryDate : CivilDate.t\n    }\n  | EquitySpot of {\n      ticker : string,\n      shares : real\n    }\n  | EquityOption of {\n      ticker : string,\n      optionKind : call_put,\n      exercise : exercise_style,\n      barrier : barrier_spec option,\n      asian : (asian_kind * CivilDate.t vector) option,\n      contracts : real,\n      strike : real,\n      expiryDate : CivilDate.t,\n      settlementDate : CivilDate.t\n    }\n  | EquityBasketOption of {\n      tickers : string vector,\n      payoff : basket_payoff,\n      optionKind : call_put,\n      exercise : exercise_style,\n      currency : Money.currency,\n      notional : real,\n      strike : real,\n      expiryDate : CivilDate.t,\n      settlementDate : CivilDate.t\n    }\n  | Bond of {\n      currency : Money.currency,\n      notional : real,\n      issueDate : CivilDate.t,\n      maturityDate : CivilDate.t,\n      discountCurveId : string,\n      issuerEntityId : string option,\n      coupon : bond_coupon\n    }\n  | InterestRateSwap of {\n      currency : Money.currency,\n      side : pay_receive,\n      notional : real,\n      notionalSchedule : (CivilDate.t * real) list option,\n      fixedRate : real,\n      fixedSchedule : BusinessCalendar.schedule_spec,\n      fixedDayCount : BusinessCalendar.day_count,\n      floatSchedule : BusinessCalendar.schedule_spec,\n      floatDayCount : BusinessCalendar.day_count,\n      discountCurveId : string,\n      projectionCurveId : string,\n      fixingIndexId : string,\n      floatSpreadBps : real\n    }\n  | Swaption of {\n      optionSide : pay_receive,\n      expiryDate : CivilDate.t,\n      volSurfaceId : string,\n      volQuoteType : VolSurface.vol_quote_type,\n      underlyingSwap : swaption_swap\n    }\n  | CapFloor of {\n      currency : Money.currency,\n      kind : cap_floor_kind,\n      notional : real,\n      strikeRate : real,\n      schedule : BusinessCalendar.schedule_spec,\n      dayCount : BusinessCalendar.day_count,\n      discountCurveId : string,\n      projectionCurveId : string,\n      volSurfaceId : string,\n      volQuoteType : VolSurface.vol_quote_type,\n      fixingIndexId : string\n    }\n  | CreditDefaultSwap of {\n      referenceEntityId : string,\n      currency : Money.currency,\n      side : protection_side,\n      notional : real,\n      runningCouponBps : real,\n      schedule : BusinessCalendar.schedule_spec,\n      dayCount : BusinessCalendar.day_count,\n      discountCurveId : string,\n      upfrontAmount : real,\n      upfrontDate : CivilDate.t option,\n      accruedOnDefault : bool\n    }\n  | CustomContract of {\n      label : string,\n      productClass : Legal.product_class,\n      reportingCcy : Money.currency,\n      contract : Contract.t\n    }",
+     "doc": "Canonical financial instrument sum type across all initial asset classes plus arbitrary `CustomContract`.\n\n",
+     "page": "sig/INSTRUMENT.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "trade",
+     "spec": "type trade = {\n  id : string,\n  instrument : t,\n  ourParty : Legal.party_id,\n  counterparty : Legal.party_id,\n  tradeDate : CivilDate.t,\n  masterAgreementId : string option,\n  csaId : string option,\n  book : string option\n}",
+     "doc": "Directed financial trade binding an instrument to `ourParty` (reporting institution) and external `counterparty`.\n\n",
+     "page": "sig/INSTRUMENT.md#type-trade"
+    },
+    {
+     "kind": "type",
+     "name": "portfolio",
+     "spec": "type portfolio = {\n  id : string,\n  ourParty : Legal.party_id,\n  reportingCurrency : Money.currency,\n  trades : trade vector\n}",
+     "doc": "Named collection of trades valued under a shared reporting perspective and reporting currency.\n\n",
+     "page": "sig/INSTRUMENT.md#type-portfolio"
+    },
+    {
+     "kind": "val",
+     "name": "maxPortfolioTrades",
+     "spec": "val maxPortfolioTrades : int",
+     "doc": "Maximum trades permitted in a single portfolio validation call (`100000`).\n\n",
+     "page": "sig/INSTRUMENT.md#val-maxportfoliotrades"
+    },
+    {
+     "kind": "val",
+     "name": "productClass",
+     "spec": "val productClass : t -> Legal.product_class",
+     "doc": "`productClass inst` returns the legal/regulatory `Legal.product_class` of `inst`.\n\n**Example** `productClass (Cash {currency = Money.usd, amount = 100.0, settlementDate = CivilDate.fromYmd {year = 2026, month = 6, day = 1}}) = Legal.CashProduct`\n\n",
+     "page": "sig/INSTRUMENT.md#val-productclass"
+    },
+    {
+     "kind": "val",
+     "name": "maturity",
+     "spec": "val maturity : t -> CivilDate.t",
+     "doc": "`maturity inst` returns the final cashflow, delivery, or exercise maturity date of `inst`.\n\n",
+     "page": "sig/INSTRUMENT.md#val-maturity"
+    },
+    {
+     "kind": "val",
+     "name": "currencies",
+     "spec": "val currencies : Market.t * t -> Money.currency list",
+     "doc": "`currencies (m, inst)` returns all distinct ISO currencies involved in `inst`.\n\n",
+     "page": "sig/INSTRUMENT.md#val-currencies"
+    },
+    {
+     "kind": "val",
+     "name": "dependencies",
+     "spec": "val dependencies : Market.t * t -> Money.market_id_set",
+     "doc": "`dependencies (m, inst)` statically extracts all `Money.market_id` dependencies of `inst` for incremental repricing.\n\n",
+     "page": "sig/INSTRUMENT.md#val-dependencies"
+    },
+    {
+     "kind": "val",
+     "name": "toContract",
+     "spec": "val toContract : {\n  asOf : CivilDate.t,\n  market : Market.t,\n  fixings : Market.fixings\n} -> t -> Contract.t",
+     "doc": "`toContract env inst` canonically lowers any `Instrument.t` into an equivalent `Contract.t` payoff representation.\n\nRealized `#fixings env` are substituted for resets prior to `#asOf env`.\n\n**Raises** `Money.FinanceError` if required historical fixings or schedules are invalid.\n\n",
+     "page": "sig/INSTRUMENT.md#val-tocontract"
+    },
+    {
+     "kind": "val",
+     "name": "validatePortfolio",
+     "spec": "val validatePortfolio : portfolio -> unit",
+     "doc": "`validatePortfolio pf` checks unique trade IDs, consistent `ourParty`, `maxPortfolioTrades`, and valid underlying contracts.\n\n**Raises** `Money.FinanceError` if any portfolio invariant fails.\n\n",
+     "page": "sig/INSTRUMENT.md#val-validateportfolio"
+    },
+    {
+     "kind": "val",
+     "name": "toLegalRefs",
+     "spec": "val toLegalRefs : portfolio -> Legal.trade_ref list",
+     "doc": "`toLegalRefs pf` extracts `Legal.trade_ref` descriptors for `Legal.resolveNettingSets`.\n\n",
+     "page": "sig/INSTRUMENT.md#val-tolegalrefs"
+    }
+   ]
+  },
+  "LEGAL": {
+   "doc": "Point-in-time legal agreements: counterparty credit and funding profiles,\nISDA 1992/2002 Master Agreements, VM/IM Credit Support Annexes (thresholds,\nMTAs, independent amounts, one-way/two-way posting, Margin Period of Risk),\nand deterministic as-of netting-set and collateral-pool resolution.\n\n",
+   "page": "sig/LEGAL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "party_id",
+     "spec": "type party_id = string",
+     "doc": "Canonical counterparty or legal-entity identifier string.\n\n",
+     "page": "sig/LEGAL.md#type-party_id"
+    },
+    {
+     "kind": "datatype",
+     "name": "product_class",
+     "spec": "datatype product_class =\n    CashProduct\n  | FxProduct\n  | EquityProduct\n  | RatesProduct\n  | CreditProduct\n  | HybridProduct",
+     "doc": "Product-class eligibility tag governing ISDA Master Agreement and CSA scope.\n\n",
+     "page": "sig/LEGAL.md#type-product_class"
+    },
+    {
+     "kind": "type",
+     "name": "party",
+     "spec": "type party = {\n  id : party_id,\n  name : string,\n  creditCurveId : string,\n  fundingSpreadPosBps : real,\n  fundingSpreadNegBps : real,\n  rating : string option\n}",
+     "doc": "Counterparty or reporting-institution legal entity carrying credit and funding terms.\n\n",
+     "page": "sig/LEGAL.md#type-party"
+    },
+    {
+     "kind": "datatype",
+     "name": "isda_version",
+     "spec": "datatype isda_version =\n    Isda1992\n  | Isda2002",
+     "doc": "Governing ISDA Master Agreement edition.\n\n",
+     "page": "sig/LEGAL.md#type-isda_version"
+    },
+    {
+     "kind": "type",
+     "name": "master_agreement",
+     "spec": "type master_agreement = {\n  id : string,\n  version : isda_version,\n  partyA : party_id,\n  partyB : party_id,\n  effectiveDate : CivilDate.t,\n  terminationDate : CivilDate.t option,\n  closeOutNettingEnforceable : bool,\n  eligibleProducts : product_class list option\n}",
+     "doc": "Point-in-time ISDA Master Agreement defining close-out netting across eligible trades.\n\n",
+     "page": "sig/LEGAL.md#type-master_agreement"
+    },
+    {
+     "kind": "datatype",
+     "name": "posting_direction",
+     "spec": "datatype posting_direction =\n    TwoWay\n  | OneWayCounterpartyPosts\n  | OneWayWePost",
+     "doc": "Variation-margin collateral posting asymmetry under a Credit Support Annex.\n\n",
+     "page": "sig/LEGAL.md#type-posting_direction"
+    },
+    {
+     "kind": "type",
+     "name": "csa",
+     "spec": "type csa = {\n  id : string,\n  masterAgreementId : string,\n  effectiveDate : CivilDate.t,\n  terminationDate : CivilDate.t option,\n  baseCurrency : Money.currency,\n  collateralCurveId : string,\n  postingDirection : posting_direction,\n  thresholdCpty : real,\n  thresholdOwn : real,\n  mtaCpty : real,\n  mtaOwn : real,\n  independentAmount : real,\n  marginPeriodOfRiskDays : int,\n  marginCalendar : BusinessCalendar.t,\n  eligibleProducts : product_class list option\n}",
+     "doc": "Point-in-time Credit Support Annex attached beneath an ISDA Master Agreement.\n\n",
+     "page": "sig/LEGAL.md#type-csa"
+    },
+    {
+     "kind": "type",
+     "name": "book",
+     "spec": "type book",
+     "doc": "Immutable repository of legal entities, ISDA Master Agreements, and CSAs.\n\n",
+     "page": "sig/LEGAL.md#type-book"
+    },
+    {
+     "kind": "type",
+     "name": "trade_ref",
+     "spec": "type trade_ref = {\n  tradeId : string,\n  ourParty : party_id,\n  counterparty : party_id,\n  productClass : product_class,\n  masterAgreementId : string option,\n  csaId : string option\n}",
+     "doc": "Lightweight trade legal-routing descriptor extracted from `Instrument.portfolio`.\n\n",
+     "page": "sig/LEGAL.md#type-trade_ref"
+    },
+    {
+     "kind": "type",
+     "name": "collateral_pool",
+     "spec": "type collateral_pool = {\n  poolId : string,\n  csa : csa option,\n  tradeIds : string list\n}",
+     "doc": "Resolved collateral sub-pool beneath a close-out netting set (`csa = NONE` indicates uncollateralized trades).\n\n",
+     "page": "sig/LEGAL.md#type-collateral_pool"
+    },
+    {
+     "kind": "type",
+     "name": "netting_set",
+     "spec": "type netting_set = {\n  nettingSetId : string,\n  counterparty : party_id,\n  masterAgreement : master_agreement option,\n  isNetted : bool,\n  pools : collateral_pool list,\n  allTradeIds : string list\n}",
+     "doc": "Resolved close-out netting set at valuation date `asOf` (`isNetted = false` for singleton unnetted trades).\n\n",
+     "page": "sig/LEGAL.md#type-netting_set"
+    },
+    {
+     "kind": "val",
+     "name": "emptyBook",
+     "spec": "val emptyBook : book",
+     "doc": "The empty legal agreement `book`.\n\n",
+     "page": "sig/LEGAL.md#val-emptybook"
+    },
+    {
+     "kind": "val",
+     "name": "withParty",
+     "spec": "val withParty : book * party -> book",
+     "doc": "`withParty (b, p)` registers or updates party `p` in `b`.\n\n**Raises** `Money.FinanceError` if `#id p` is empty or funding spreads are non-finite.\n\n**Example** `let val p = {id = \"US\", name = \"Rune Bank\", creditCurveId = \"US-CDS\", fundingSpreadPosBps = 45.0, fundingSpreadNegBps = 35.0, rating = SOME \"AA\"} val b = withParty (emptyBook, p) in #id (party (b, \"US\")) = \"US\" end`\n\n",
+     "page": "sig/LEGAL.md#val-withparty"
+    },
+    {
+     "kind": "val",
+     "name": "withMasterAgreement",
+     "spec": "val withMasterAgreement : book * master_agreement -> book",
+     "doc": "`withMasterAgreement (b, ma)` registers ISDA Master Agreement `ma` in `b`.\n\n**Raises** `Money.FinanceError` if `partyA = partyB`, dates are inverted, or ID is empty.\n\n",
+     "page": "sig/LEGAL.md#val-withmasteragreement"
+    },
+    {
+     "kind": "val",
+     "name": "withCsa",
+     "spec": "val withCsa : book * csa -> book",
+     "doc": "`withCsa (b, annex)` registers Credit Support Annex `annex` in `b`.\n\n**Raises** `Money.FinanceError` if thresholds/MTAs/MPoR are negative, dates are inverted, or parent MA is missing.\n\n",
+     "page": "sig/LEGAL.md#val-withcsa"
+    },
+    {
+     "kind": "val",
+     "name": "party",
+     "spec": "val party : book * party_id -> party",
+     "doc": "`party (b, pid)` looks up legal entity `pid` in `b`.\n\n**Raises** `Money.FinanceError` if `pid` is not registered.\n\n",
+     "page": "sig/LEGAL.md#val-party"
+    },
+    {
+     "kind": "val",
+     "name": "masterAgreement",
+     "spec": "val masterAgreement : book * string -> master_agreement",
+     "doc": "`masterAgreement (b, maId)` looks up ISDA Master Agreement `maId` in `b`.\n\n**Raises** `Money.FinanceError` if `maId` is not registered.\n\n",
+     "page": "sig/LEGAL.md#val-masteragreement"
+    },
+    {
+     "kind": "val",
+     "name": "csa",
+     "spec": "val csa : book * string -> csa",
+     "doc": "`csa (b, csaId)` looks up Credit Support Annex `csaId` in `b`.\n\n**Raises** `Money.FinanceError` if `csaId` is not registered.\n\n",
+     "page": "sig/LEGAL.md#val-csa"
+    },
+    {
+     "kind": "val",
+     "name": "isMasterActiveOn",
+     "spec": "val isMasterActiveOn : master_agreement * CivilDate.t -> bool",
+     "doc": "`isMasterActiveOn (ma, asOf)` returns `true` iff `ma` is effective and not terminated on `asOf`.\n\n",
+     "page": "sig/LEGAL.md#val-ismasteractiveon"
+    },
+    {
+     "kind": "val",
+     "name": "isCsaActiveOn",
+     "spec": "val isCsaActiveOn : csa * CivilDate.t -> bool",
+     "doc": "`isCsaActiveOn (annex, asOf)` returns `true` iff `annex` is effective and not terminated on `asOf`.\n\n",
+     "page": "sig/LEGAL.md#val-iscsaactiveon"
+    },
+    {
+     "kind": "val",
+     "name": "resolveNettingSets",
+     "spec": "val resolveNettingSets : {\n  asOf : CivilDate.t,\n  ourParty : party_id,\n  legalBook : book,\n  trades : trade_ref list\n} -> netting_set list",
+     "doc": "`resolveNettingSets spec` partitions `#trades spec` deterministically into unnetted singletons and ISDA close-out netting sets as of `#asOf spec`.\n\nTrades without an active enforceable ISDA MA stay unnetted; netted trades are grouped with their active CSA collateral pools.\n\n**Raises** `Money.FinanceError` on duplicate trade IDs, unknown counterparties, or mismatched explicit agreement references.\n\n",
+     "page": "sig/LEGAL.md#val-resolvenettingsets"
+    },
+    {
+     "kind": "val",
+     "name": "dependenciesOfNettingSet",
+     "spec": "val dependenciesOfNettingSet : book * netting_set -> Money.market_id_set",
+     "doc": "`dependenciesOfNettingSet (b, ns)` returns all `Money.market_id` credit curves and collateral discount curves required to evaluate XVA on `ns`.\n\n",
+     "page": "sig/LEGAL.md#val-dependenciesofnettingset"
+    }
+   ]
+  },
+  "MARKET": {
+   "doc": "Point-in-time market environment separating forward bumpable quotes and\ncalibrated curves/surfaces from immutable historical fixings, paired with\nPSD correlation matrices (Higham 2002 repair), Sha256 component fingerprints,\nand selective incremental recalibration on factor bumps.\n\n",
+   "page": "sig/MARKET.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "fixings",
+     "spec": "type fixings",
+     "doc": "Immutable store of past rate/FX/equity fixings and past credit default events strictly prior to `asOf`.\n\n",
+     "page": "sig/MARKET.md#type-fixings"
+    },
+    {
+     "kind": "type",
+     "name": "correlation_matrix",
+     "spec": "type correlation_matrix",
+     "doc": "Validated symmetric unit-diagonal positive-semidefinite correlation matrix over named risk factors.\n\n",
+     "page": "sig/MARKET.md#type-correlation_matrix"
+    },
+    {
+     "kind": "type",
+     "name": "discrete_dividend",
+     "spec": "type discrete_dividend = {exDate : CivilDate.t, cashAmount : real}",
+     "doc": "Discrete ex-date cash dividend payment for an equity underlying.\n\n",
+     "page": "sig/MARKET.md#type-discrete_dividend"
+    },
+    {
+     "kind": "type",
+     "name": "equity_data",
+     "spec": "type equity_data = {\n  ticker : string,\n  currency : Money.currency,\n  spot : real,\n  dividendYield : real,\n  discreteDividends : discrete_dividend list,\n  discountCurveId : string,\n  volSurfaceId : string\n}",
+     "doc": "Equity market data record bound to its denomination currency, discount curve, and volatility surface.\n\n",
+     "page": "sig/MARKET.md#type-equity_data"
+    },
+    {
+     "kind": "datatype",
+     "name": "bump_value",
+     "spec": "datatype bump_value =\n    ShiftAbsolute of real\n  | ShiftRelative of real\n  | OverrideValue of real",
+     "doc": "Magnitude and convention of a market risk-factor bump.\n\n",
+     "page": "sig/MARKET.md#type-bump_value"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Immutable point-in-time market snapshot at `asOf` holding raw quote recipes, calibrated curves/surfaces, and component digests.\n\n",
+     "page": "sig/MARKET.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "emptyFixings",
+     "spec": "val emptyFixings : fixings",
+     "doc": "The empty historical `fixings` store.\n\n",
+     "page": "sig/MARKET.md#val-emptyfixings"
+    },
+    {
+     "kind": "val",
+     "name": "addFixing",
+     "spec": "val addFixing : fixings * string * CivilDate.t * real -> fixings",
+     "doc": "`addFixing (fx, indexId, date, value)` records a historical fixing observation for `(indexId, date)`.\n\n**Raises** `Money.FinanceError` if `value` is non-finite.\n\n**Example** `let val d = CivilDate.fromYmd {year = 2026, month = 1, day = 2} val fx = addFixing (emptyFixings, \"USD-SOFR\", d, 0.0425) in case lookupFixing (fx, \"USD-SOFR\", d) of SOME v => Real.abs (v - 0.0425) < 1.0e~15 | NONE => false end`\n\n",
+     "page": "sig/MARKET.md#val-addfixing"
+    },
+    {
+     "kind": "val",
+     "name": "addFixings",
+     "spec": "val addFixings : fixings * string * (CivilDate.t * real) list -> fixings",
+     "doc": "`addFixings (fx, indexId, rows)` bulk-inserts `(date, value)` fixing rows for `indexId`.\n\n",
+     "page": "sig/MARKET.md#val-addfixings"
+    },
+    {
+     "kind": "val",
+     "name": "lookupFixing",
+     "spec": "val lookupFixing : fixings * string * CivilDate.t -> real option",
+     "doc": "`lookupFixing (fx, indexId, date)` looks up a recorded fixing for `(indexId, date)`.\n\n",
+     "page": "sig/MARKET.md#val-lookupfixing"
+    },
+    {
+     "kind": "val",
+     "name": "requireFixing",
+     "spec": "val requireFixing : fixings * string * CivilDate.t -> real",
+     "doc": "`requireFixing (fx, indexId, date)` returns the recorded fixing or raises `Money.FinanceError` if missing.\n\n",
+     "page": "sig/MARKET.md#val-requirefixing"
+    },
+    {
+     "kind": "val",
+     "name": "recordDefault",
+     "spec": "val recordDefault : fixings * string * {defaultDate : CivilDate.t, realizedRecovery : real} -> fixings",
+     "doc": "`recordDefault (fx, entityId, info)` records a historical credit default event prior to `asOf`.\n\n**Raises** `Money.FinanceError` if `#realizedRecovery info` is outside `[0.0, 1.0]`.\n\n",
+     "page": "sig/MARKET.md#val-recorddefault"
+    },
+    {
+     "kind": "val",
+     "name": "lookupDefault",
+     "spec": "val lookupDefault : fixings * string -> {defaultDate : CivilDate.t, realizedRecovery : real} option",
+     "doc": "`lookupDefault (fx, entityId)` returns `SOME` historical default event if `entityId` has already defaulted.\n\n",
+     "page": "sig/MARKET.md#val-lookupdefault"
+    },
+    {
+     "kind": "val",
+     "name": "identityCorrelation",
+     "spec": "val identityCorrelation : string vector -> correlation_matrix",
+     "doc": "`identityCorrelation factors` creates an identity correlation matrix over distinct `factors`.\n\n**Raises** `Money.FinanceError` if `factors` contains duplicate names.\n\n",
+     "page": "sig/MARKET.md#val-identitycorrelation"
+    },
+    {
+     "kind": "val",
+     "name": "correlationFromMatrix",
+     "spec": "val correlationFromMatrix : string vector * LinAlg.mat -> correlation_matrix",
+     "doc": "`correlationFromMatrix (factors, mat)` validates symmetry, unit diagonal, `[-1, 1]` bounds, and positive-semidefiniteness of `mat`.\n\n**Raises** `Money.FinanceError` if `mat` is not a valid PSD correlation matrix.\n\n",
+     "page": "sig/MARKET.md#val-correlationfrommatrix"
+    },
+    {
+     "kind": "val",
+     "name": "nearestCorrelationMatrix",
+     "spec": "val nearestCorrelationMatrix : {maxIters : int, tol : real} -> string vector * LinAlg.mat -> correlation_matrix",
+     "doc": "`nearestCorrelationMatrix opts (factors, mat)` projects `mat` onto the nearest PSD unit-diagonal correlation matrix via Higham (2002).\n\n**Raises** `Money.FinanceError` if `mat` is not square, non-finite, or `factors` mismatches dimension.\n\n",
+     "page": "sig/MARKET.md#val-nearestcorrelationmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "correlationFactors",
+     "spec": "val correlationFactors : correlation_matrix -> string vector",
+     "doc": "`correlationFactors cm` returns the ordered factor name vector of `cm`.\n\n",
+     "page": "sig/MARKET.md#val-correlationfactors"
+    },
+    {
+     "kind": "val",
+     "name": "correlationOf",
+     "spec": "val correlationOf : correlation_matrix * string * string -> real",
+     "doc": "`correlationOf (cm, factorA, factorB)` returns the pairwise correlation (`1.0` if `factorA = factorB`, `0.0` if absent).\n\n",
+     "page": "sig/MARKET.md#val-correlationof"
+    },
+    {
+     "kind": "val",
+     "name": "correlationMatrix",
+     "spec": "val correlationMatrix : correlation_matrix -> LinAlg.mat",
+     "doc": "`correlationMatrix cm` returns the dense `LinAlg.mat` view of `cm`.\n\n",
+     "page": "sig/MARKET.md#val-correlationmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "choleskyFactor",
+     "spec": "val choleskyFactor : correlation_matrix -> LinAlg.mat",
+     "doc": "`choleskyFactor cm` returns the lower-triangular Cholesky / pivoted-PSD factor `L` satisfying `L * L^T = cm`.\n\n",
+     "page": "sig/MARKET.md#val-choleskyfactor"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : CivilDate.t -> t",
+     "doc": "`empty asOf` creates an empty market snapshot anchored at `asOf`.\n\n",
+     "page": "sig/MARKET.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "asOf",
+     "spec": "val asOf : t -> CivilDate.t",
+     "doc": "`asOf m` returns the valuation date of `m`.\n\n",
+     "page": "sig/MARKET.md#val-asof"
+    },
+    {
+     "kind": "val",
+     "name": "withYieldCurve",
+     "spec": "val withYieldCurve : t * YieldCurve.t -> t",
+     "doc": "`withYieldCurve (m, curve)` installs pre-built yield curve `curve` under `YieldCurve.id curve`.\n\n",
+     "page": "sig/MARKET.md#val-withyieldcurve"
+    },
+    {
+     "kind": "val",
+     "name": "withBootstrappedDiscountCurve",
+     "spec": "val withBootstrappedDiscountCurve : t * {\n  id : string,\n  currency : Money.currency,\n  dayCount : BusinessCalendar.day_count,\n  interp : YieldCurve.interp_kind,\n  helpers : YieldCurve.rate_helper list\n} -> t",
+     "doc": "`withBootstrappedDiscountCurve (m, spec)` bootstraps an OIS/discount curve, records its raw helper recipe for pillar bumping, and installs it in `m`.\n\n",
+     "page": "sig/MARKET.md#val-withbootstrappeddiscountcurve"
+    },
+    {
+     "kind": "val",
+     "name": "withBootstrappedProjectionCurve",
+     "spec": "val withBootstrappedProjectionCurve : t * {\n  id : string,\n  currency : Money.currency,\n  dayCount : BusinessCalendar.day_count,\n  interp : YieldCurve.interp_kind,\n  discountCurveId : string,\n  helpers : YieldCurve.rate_helper list\n} -> t",
+     "doc": "`withBootstrappedProjectionCurve (m, spec)` bootstraps a projection curve against `#discountCurveId spec`, records its recipe, and installs it in `m`.\n\n**Raises** `Money.FinanceError` if `#discountCurveId spec` is missing or forms a dependency cycle.\n\n",
+     "page": "sig/MARKET.md#val-withbootstrappedprojectioncurve"
+    },
+    {
+     "kind": "val",
+     "name": "withCurrencyDiscountCurve",
+     "spec": "val withCurrencyDiscountCurve : t * Money.currency * string -> t",
+     "doc": "`withCurrencyDiscountCurve (m, ccy, curveId)` binds `curveId` as the default CSA/OIS discount curve for currency `ccy`.\n\n",
+     "page": "sig/MARKET.md#val-withcurrencydiscountcurve"
+    },
+    {
+     "kind": "val",
+     "name": "yieldCurve",
+     "spec": "val yieldCurve : t * string -> YieldCurve.t",
+     "doc": "`yieldCurve (m, curveId)` retrieves the calibrated yield curve `curveId`.\n\n**Raises** `Money.FinanceError` if `curveId` is not present in `m`.\n\n",
+     "page": "sig/MARKET.md#val-yieldcurve"
+    },
+    {
+     "kind": "val",
+     "name": "discountCurveForCurrency",
+     "spec": "val discountCurveForCurrency : t * Money.currency -> YieldCurve.t",
+     "doc": "`discountCurveForCurrency (m, ccy)` retrieves the default OIS discount curve bound to `ccy`.\n\n**Raises** `Money.FinanceError` if no default discount curve is registered for `ccy`.\n\n",
+     "page": "sig/MARKET.md#val-discountcurveforcurrency"
+    },
+    {
+     "kind": "val",
+     "name": "withFxSpot",
+     "spec": "val withFxSpot : t * Money.currency * Money.currency * real -> t",
+     "doc": "`withFxSpot (m, base, quote, rate)` registers spot exchange rate `rate` (quote units per 1 base unit).\n\n**Raises** `Money.FinanceError` if `base = quote` or `rate <= 0.0` or non-finite.\n\n",
+     "page": "sig/MARKET.md#val-withfxspot"
+    },
+    {
+     "kind": "val",
+     "name": "fxSpot",
+     "spec": "val fxSpot : t * Money.currency * Money.currency -> real",
+     "doc": "`fxSpot (m, base, quote)` returns `1.0` when `base = quote`, direct or inverse spot, or triangular cross rate via available hub currencies.\n\n**Raises** `Money.FinanceError` if no FX path connects `base` and `quote`.\n\n",
+     "page": "sig/MARKET.md#val-fxspot"
+    },
+    {
+     "kind": "val",
+     "name": "fxForward",
+     "spec": "val fxForward : t * Money.currency * Money.currency * CivilDate.t -> real",
+     "doc": "`fxForward (m, base, quote, maturity)` computes the covered-interest-parity outright FX forward `S * P_base(0, T) / P_quote(0, T)`.\n\n",
+     "page": "sig/MARKET.md#val-fxforward"
+    },
+    {
+     "kind": "val",
+     "name": "withEquity",
+     "spec": "val withEquity : t * equity_data -> t",
+     "doc": "`withEquity (m, eq)` installs equity spot, dividend yield, discrete dividends, and curve/vol bindings in `m`.\n\n**Raises** `Money.FinanceError` if `#spot eq <= 0.0` or non-finite.\n\n",
+     "page": "sig/MARKET.md#val-withequity"
+    },
+    {
+     "kind": "val",
+     "name": "equity",
+     "spec": "val equity : t * string -> equity_data",
+     "doc": "`equity (m, ticker)` retrieves equity market data for `ticker`.\n\n**Raises** `Money.FinanceError` if `ticker` is absent.\n\n",
+     "page": "sig/MARKET.md#val-equity"
+    },
+    {
+     "kind": "val",
+     "name": "equityForward",
+     "spec": "val equityForward : t * string * CivilDate.t -> real",
+     "doc": "`equityForward (m, ticker, maturity)` computes the no-arbitrage forward equity price adjusted for continuous dividend yield and discrete ex-date cash dividends.\n\n",
+     "page": "sig/MARKET.md#val-equityforward"
+    },
+    {
+     "kind": "val",
+     "name": "withVolSurface",
+     "spec": "val withVolSurface : t * VolSurface.t -> t",
+     "doc": "`withVolSurface (m, surf)` installs calibrated volatility surface `surf` under `VolSurface.id surf`.\n\n",
+     "page": "sig/MARKET.md#val-withvolsurface"
+    },
+    {
+     "kind": "val",
+     "name": "volSurface",
+     "spec": "val volSurface : t * string -> VolSurface.t",
+     "doc": "`volSurface (m, surfaceId)` retrieves volatility surface `surfaceId`.\n\n**Raises** `Money.FinanceError` if `surfaceId` is absent.\n\n",
+     "page": "sig/MARKET.md#val-volsurface"
+    },
+    {
+     "kind": "val",
+     "name": "withCreditCurve",
+     "spec": "val withCreditCurve : t * CreditCurve.t -> t",
+     "doc": "`withCreditCurve (m, cc)` installs pre-built credit curve `cc` under `CreditCurve.entityId cc`.\n\n",
+     "page": "sig/MARKET.md#val-withcreditcurve"
+    },
+    {
+     "kind": "val",
+     "name": "withBootstrappedCreditCurve",
+     "spec": "val withBootstrappedCreditCurve : t * {\n  entityId : string,\n  currency : Money.currency,\n  recoveryRate : real,\n  discountCurveId : string,\n  quotes : CreditCurve.cds_quote list\n} -> t",
+     "doc": "`withBootstrappedCreditCurve (m, spec)` bootstraps a par-CDS credit curve against `#discountCurveId spec`, stores its quote recipe, and installs it in `m`.\n\n",
+     "page": "sig/MARKET.md#val-withbootstrappedcreditcurve"
+    },
+    {
+     "kind": "val",
+     "name": "creditCurve",
+     "spec": "val creditCurve : t * string -> CreditCurve.t",
+     "doc": "`creditCurve (m, entityId)` retrieves the credit survival curve for `entityId`.\n\n**Raises** `Money.FinanceError` if `entityId` is absent.\n\n",
+     "page": "sig/MARKET.md#val-creditcurve"
+    },
+    {
+     "kind": "val",
+     "name": "withCorrelations",
+     "spec": "val withCorrelations : t * correlation_matrix -> t",
+     "doc": "`withCorrelations (m, cm)` installs global cross-factor correlation matrix `cm` in `m`.\n\n",
+     "page": "sig/MARKET.md#val-withcorrelations"
+    },
+    {
+     "kind": "val",
+     "name": "correlations",
+     "spec": "val correlations : t -> correlation_matrix",
+     "doc": "`correlations m` returns the installed `correlation_matrix` (or empty identity matrix if none was set).\n\n",
+     "page": "sig/MARKET.md#val-correlations"
+    },
+    {
+     "kind": "val",
+     "name": "riskFactors",
+     "spec": "val riskFactors : t -> Money.risk_factor_key list",
+     "doc": "`riskFactors m` enumerates all bumpable `Money.risk_factor_key` pillars currently registered in `m`.\n\n",
+     "page": "sig/MARKET.md#val-riskfactors"
+    },
+    {
+     "kind": "val",
+     "name": "fingerprint",
+     "spec": "val fingerprint : t -> string",
+     "doc": "`fingerprint m` returns the deterministic SHA-256 hex digest of all calibrated market state in `m`.\n\n",
+     "page": "sig/MARKET.md#val-fingerprint"
+    },
+    {
+     "kind": "val",
+     "name": "componentFingerprint",
+     "spec": "val componentFingerprint : t * Money.market_id -> string",
+     "doc": "`componentFingerprint (m, id)` returns the deterministic SHA-256 hex digest of a single market component `id`.\n\n",
+     "page": "sig/MARKET.md#val-componentfingerprint"
+    },
+    {
+     "kind": "val",
+     "name": "applyBump",
+     "spec": "val applyBump : t * (Money.risk_factor_key * bump_value) -> t * Money.market_id_set",
+     "doc": "`applyBump (m, (factor, bump))` applies `bump` to `factor`, selectively re-bootstraps ONLY curves/surfaces depending on `factor`, and returns `(bumpedMarket, dirtyIds)`.\n\n**Raises** `Money.FinanceError` if `factor` is unknown or the bumped quote violates positivity/arbitrage bounds.\n\n",
+     "page": "sig/MARKET.md#val-applybump"
+    },
+    {
+     "kind": "val",
+     "name": "rollAsOf",
+     "spec": "val rollAsOf : t * CivilDate.t -> t",
+     "doc": "`rollAsOf (m, newAsOf)` advances `asOf m` to `newAsOf >= asOf m` for Theta calculation.\n\nTerm-structure zero rates and implied vols are held fixed by residual tenor.\n\n**Raises** `Money.FinanceError` if `newAsOf < asOf m`.\n\n",
+     "page": "sig/MARKET.md#val-rollasof"
+    }
+   ]
+  },
+  "MONEY": {
+   "doc": "Currency-safe ISO 4217 monetary amounts, multi-currency cash bags, typed\nmarket dependency identifiers, structured risk-factor pillar keys, and\nISDA SIMM / Basel III FRTB risk-class taxonomy.\n\n",
+   "page": "sig/MONEY.md",
+   "members": [
+    {
+     "kind": "exception",
+     "name": "FinanceError",
+     "spec": "exception FinanceError of string",
+     "doc": "Unified domain, calibration, pricing, currency-mismatch, and DoS-guard exception.\n\n",
+     "page": "sig/MONEY.md#exn-financeerror"
+    },
+    {
+     "kind": "eqtype",
+     "name": "currency",
+     "spec": "eqtype currency",
+     "doc": "ISO 4217 currency identifier carrying minor-unit precision and default spot lag.\n\n",
+     "page": "sig/MONEY.md#type-currency"
+    },
+    {
+     "kind": "type",
+     "name": "amount",
+     "spec": "type amount = {currency : currency, amount : real}",
+     "doc": "Currency-tagged monetary quantity (`amount` in major currency units).\n\n",
+     "page": "sig/MONEY.md#type-amount"
+    },
+    {
+     "kind": "type",
+     "name": "bag",
+     "spec": "type bag",
+     "doc": "Immutable canonically sorted multi-currency cash balance map.\n\n",
+     "page": "sig/MONEY.md#type-bag"
+    },
+    {
+     "kind": "datatype",
+     "name": "risk_class",
+     "spec": "datatype risk_class =\n    Girr\n  | CsrNonSec\n  | EquityRisk\n  | FxRisk\n  | CommodityRisk",
+     "doc": "Regulatory sensitivity asset-class taxonomy aligned with ISDA SIMM and Basel III FRTB SBA.\n\n",
+     "page": "sig/MONEY.md#type-risk_class"
+    },
+    {
+     "kind": "datatype",
+     "name": "market_id",
+     "spec": "datatype market_id =\n    YieldCurveId of string\n  | FxSpotId of currency * currency\n  | VolSurfaceId of string\n  | EquitySpotId of string\n  | DividendCurveId of string\n  | CreditCurveId of string\n  | CorrelationMatrixId",
+     "doc": "Canonical identifier of a calibrated market object for static dependency tracking.\n\n",
+     "page": "sig/MONEY.md#type-market_id"
+    },
+    {
+     "kind": "type",
+     "name": "market_id_set",
+     "spec": "type market_id_set",
+     "doc": "Canonical sorted set of `market_id` values used by incremental pricing caches.\n\n",
+     "page": "sig/MONEY.md#type-market_id_set"
+    },
+    {
+     "kind": "datatype",
+     "name": "risk_factor_key",
+     "spec": "datatype risk_factor_key =\n    RatePillar of {curveId : string, tenor : string}\n  | FxSpotFactor of {base : currency, quote : currency}\n  | VolFactor of {surfaceId : string, expiry : string, strikeOrDelta : string}\n  | EquitySpotFactor of {ticker : string}\n  | DividendFactor of {ticker : string}\n  | CreditPillar of {entityId : string, tenor : string}\n  | CorrelationFactor of {factorA : string, factorB : string}",
+     "doc": "Structured individual market risk-factor pillar key for bumping and CRIF reporting.\n\n",
+     "page": "sig/MONEY.md#type-risk_factor_key"
+    },
+    {
+     "kind": "val",
+     "name": "usd",
+     "spec": "val usd : currency",
+     "doc": "Built-in ISO 4217 United States Dollar (`USD`, 2 minor units, T+2).\n\n",
+     "page": "sig/MONEY.md#val-usd"
+    },
+    {
+     "kind": "val",
+     "name": "eur",
+     "spec": "val eur : currency",
+     "doc": "Built-in ISO 4217 Euro (`EUR`, 2 minor units, T+2).\n\n",
+     "page": "sig/MONEY.md#val-eur"
+    },
+    {
+     "kind": "val",
+     "name": "gbp",
+     "spec": "val gbp : currency",
+     "doc": "Built-in ISO 4217 British Pound Sterling (`GBP`, 2 minor units, T+2).\n\n",
+     "page": "sig/MONEY.md#val-gbp"
+    },
+    {
+     "kind": "val",
+     "name": "jpy",
+     "spec": "val jpy : currency",
+     "doc": "Built-in ISO 4217 Japanese Yen (`JPY`, 0 minor units, T+2).\n\n",
+     "page": "sig/MONEY.md#val-jpy"
+    },
+    {
+     "kind": "val",
+     "name": "chf",
+     "spec": "val chf : currency",
+     "doc": "Built-in ISO 4217 Swiss Franc (`CHF`, 2 minor units, T+2).\n\n",
+     "page": "sig/MONEY.md#val-chf"
+    },
+    {
+     "kind": "val",
+     "name": "cad",
+     "spec": "val cad : currency",
+     "doc": "Built-in ISO 4217 Canadian Dollar (`CAD`, 2 minor units, T+1).\n\n",
+     "page": "sig/MONEY.md#val-cad"
+    },
+    {
+     "kind": "val",
+     "name": "aud",
+     "spec": "val aud : currency",
+     "doc": "Built-in ISO 4217 Australian Dollar (`AUD`, 2 minor units, T+2).\n\n",
+     "page": "sig/MONEY.md#val-aud"
+    },
+    {
+     "kind": "val",
+     "name": "nzd",
+     "spec": "val nzd : currency",
+     "doc": "Built-in ISO 4217 New Zealand Dollar (`NZD`, 2 minor units, T+2).\n\n",
+     "page": "sig/MONEY.md#val-nzd"
+    },
+    {
+     "kind": "val",
+     "name": "sek",
+     "spec": "val sek : currency",
+     "doc": "Built-in ISO 4217 Swedish Krona (`SEK`, 2 minor units, T+2).\n\n",
+     "page": "sig/MONEY.md#val-sek"
+    },
+    {
+     "kind": "val",
+     "name": "nok",
+     "spec": "val nok : currency",
+     "doc": "Built-in ISO 4217 Norwegian Krone (`NOK`, 2 minor units, T+2).\n\n",
+     "page": "sig/MONEY.md#val-nok"
+    },
+    {
+     "kind": "val",
+     "name": "dkk",
+     "spec": "val dkk : currency",
+     "doc": "Built-in ISO 4217 Danish Krone (`DKK`, 2 minor units, T+2).\n\n",
+     "page": "sig/MONEY.md#val-dkk"
+    },
+    {
+     "kind": "val",
+     "name": "hkd",
+     "spec": "val hkd : currency",
+     "doc": "Built-in ISO 4217 Hong Kong Dollar (`HKD`, 2 minor units, T+2).\n\n",
+     "page": "sig/MONEY.md#val-hkd"
+    },
+    {
+     "kind": "val",
+     "name": "sgd",
+     "spec": "val sgd : currency",
+     "doc": "Built-in ISO 4217 Singapore Dollar (`SGD`, 2 minor units, T+2).\n\n",
+     "page": "sig/MONEY.md#val-sgd"
+    },
+    {
+     "kind": "val",
+     "name": "cny",
+     "spec": "val cny : currency",
+     "doc": "Built-in ISO 4217 Chinese Yuan Renminbi (`CNY`, 2 minor units, T+2).\n\n",
+     "page": "sig/MONEY.md#val-cny"
+    },
+    {
+     "kind": "val",
+     "name": "brl",
+     "spec": "val brl : currency",
+     "doc": "Built-in ISO 4217 Brazilian Real (`BRL`, 2 minor units, T+2).\n\n",
+     "page": "sig/MONEY.md#val-brl"
+    },
+    {
+     "kind": "val",
+     "name": "mxn",
+     "spec": "val mxn : currency",
+     "doc": "Built-in ISO 4217 Mexican Peso (`MXN`, 2 minor units, T+2).\n\n",
+     "page": "sig/MONEY.md#val-mxn"
+    },
+    {
+     "kind": "val",
+     "name": "zar",
+     "spec": "val zar : currency",
+     "doc": "Built-in ISO 4217 South African Rand (`ZAR`, 2 minor units, T+2).\n\n",
+     "page": "sig/MONEY.md#val-zar"
+    },
+    {
+     "kind": "val",
+     "name": "currencyFromCode",
+     "spec": "val currencyFromCode : string -> currency",
+     "doc": "`currencyFromCode code` looks up a built-in uppercase 3-letter ISO 4217 currency code.\n\n**Raises** `FinanceError` if `code` is not a recognized built-in currency code.\n\n**Example** `currencyFromCode \"USD\" = usd`\n\n",
+     "page": "sig/MONEY.md#val-currencyfromcode"
+    },
+    {
+     "kind": "val",
+     "name": "customCurrency",
+     "spec": "val customCurrency : {code : string, minorUnits : int, spotLagDays : int} -> currency",
+     "doc": "`customCurrency spec` constructs a custom 3-letter uppercase ISO currency with validated `minorUnits` (`0..6`) and `spotLagDays` (`0..5`).\n\n**Raises** `FinanceError` if `code` is not 3 ASCII uppercase letters or counts are out of range.\n\n",
+     "page": "sig/MONEY.md#val-customcurrency"
+    },
+    {
+     "kind": "val",
+     "name": "currencyCode",
+     "spec": "val currencyCode : currency -> string",
+     "doc": "`currencyCode c` returns the 3-letter ISO 4217 code string of `c`.\n\n**Example** `currencyCode eur = \"EUR\"`\n\n",
+     "page": "sig/MONEY.md#val-currencycode"
+    },
+    {
+     "kind": "val",
+     "name": "minorUnits",
+     "spec": "val minorUnits : currency -> int",
+     "doc": "`minorUnits c` returns the number of decimal minor-unit digits of `c` (`0` for `JPY`, `2` for `USD`).\n\n",
+     "page": "sig/MONEY.md#val-minorunits"
+    },
+    {
+     "kind": "val",
+     "name": "spotLagDays",
+     "spec": "val spotLagDays : currency -> int",
+     "doc": "`spotLagDays c` returns the standard FX/money-market spot settlement lag in business days for `c`.\n\n",
+     "page": "sig/MONEY.md#val-spotlagdays"
+    },
+    {
+     "kind": "val",
+     "name": "compareCurrency",
+     "spec": "val compareCurrency : currency * currency -> order",
+     "doc": "`compareCurrency (a, b)` defines a strict total lexicographic order on ISO currency codes.\n\n",
+     "page": "sig/MONEY.md#val-comparecurrency"
+    },
+    {
+     "kind": "val",
+     "name": "money",
+     "spec": "val money : currency * real -> amount",
+     "doc": "`money (c, x)` constructs a finite currency-tagged `amount`.\n\n**Raises** `FinanceError` if `x` is NaN or infinite.\n\n",
+     "page": "sig/MONEY.md#val-money"
+    },
+    {
+     "kind": "val",
+     "name": "zero",
+     "spec": "val zero : currency -> amount",
+     "doc": "`zero c` returns `{currency = c, amount = 0.0}`.\n\n",
+     "page": "sig/MONEY.md#val-zero"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : amount * amount -> amount",
+     "doc": "`add (a, b)` adds two same-currency monetary amounts.\n\n**Raises** `FinanceError` if `#currency a <> #currency b` or the sum is non-finite.\n\n**Example** `Real.abs (#amount (add (money (usd, 10.0), money (usd, 2.5))) - 12.5) < 1.0e~12`\n\n",
+     "page": "sig/MONEY.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : amount * amount -> amount",
+     "doc": "`sub (a, b)` subtracts `b` from `a` in the same currency.\n\n**Raises** `FinanceError` if `#currency a <> #currency b` or the difference is non-finite.\n\n",
+     "page": "sig/MONEY.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : amount -> amount",
+     "doc": "`neg a` negates the amount of `a` while preserving its currency.\n\n",
+     "page": "sig/MONEY.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "scale",
+     "spec": "val scale : real * amount -> amount",
+     "doc": "`scale (k, a)` multiplies the amount of `a` by finite scalar `k`.\n\n**Raises** `FinanceError` if `k` or the product is non-finite.\n\n",
+     "page": "sig/MONEY.md#val-scale"
+    },
+    {
+     "kind": "val",
+     "name": "roundMinor",
+     "spec": "val roundMinor : amount -> amount",
+     "doc": "`roundMinor a` rounds `#amount a` to the nearest minor unit of `#currency a`.\n\n",
+     "page": "sig/MONEY.md#val-roundminor"
+    },
+    {
+     "kind": "val",
+     "name": "convert",
+     "spec": "val convert : (currency * currency -> real) -> currency -> amount -> amount",
+     "doc": "`convert fxRate target a` converts `a` into `target` currency using `fxRate (source, target)` (quote-per-base multiplier).\n\n**Raises** `FinanceError` if the FX rate is non-positive or non-finite.\n\n",
+     "page": "sig/MONEY.md#val-convert"
+    },
+    {
+     "kind": "val",
+     "name": "formatAmount",
+     "spec": "val formatAmount : amount -> string",
+     "doc": "`formatAmount a` formats `a` as `\"1234.50 USD\"` rounded to its minor-unit decimals.\n\n",
+     "page": "sig/MONEY.md#val-formatamount"
+    },
+    {
+     "kind": "val",
+     "name": "emptyBag",
+     "spec": "val emptyBag : bag",
+     "doc": "The empty zero multi-currency cash bag.\n\n",
+     "page": "sig/MONEY.md#val-emptybag"
+    },
+    {
+     "kind": "val",
+     "name": "singleBag",
+     "spec": "val singleBag : amount -> bag",
+     "doc": "`singleBag a` creates a `bag` containing only `a`.\n\n",
+     "page": "sig/MONEY.md#val-singlebag"
+    },
+    {
+     "kind": "val",
+     "name": "fromAmounts",
+     "spec": "val fromAmounts : amount list -> bag",
+     "doc": "`fromAmounts xs` sums a list of possibly multi-currency amounts into a canonical `bag`.\n\n",
+     "page": "sig/MONEY.md#val-fromamounts"
+    },
+    {
+     "kind": "val",
+     "name": "toAmounts",
+     "spec": "val toAmounts : bag -> amount list",
+     "doc": "`toAmounts b` returns the non-zero currency amounts in `b` sorted by `compareCurrency`.\n\n",
+     "page": "sig/MONEY.md#val-toamounts"
+    },
+    {
+     "kind": "val",
+     "name": "amountIn",
+     "spec": "val amountIn : bag * currency -> real",
+     "doc": "`amountIn (b, c)` returns the balance of currency `c` in `b` (`0.0` if absent).\n\n",
+     "page": "sig/MONEY.md#val-amountin"
+    },
+    {
+     "kind": "val",
+     "name": "addBag",
+     "spec": "val addBag : bag * bag -> bag",
+     "doc": "`addBag (a, b)` merges two multi-currency bags currency-by-currency.\n\n",
+     "page": "sig/MONEY.md#val-addbag"
+    },
+    {
+     "kind": "val",
+     "name": "subBag",
+     "spec": "val subBag : bag * bag -> bag",
+     "doc": "`subBag (a, b)` subtracts bag `b` from bag `a` currency-by-currency.\n\n",
+     "page": "sig/MONEY.md#val-subbag"
+    },
+    {
+     "kind": "val",
+     "name": "negBag",
+     "spec": "val negBag : bag -> bag",
+     "doc": "`negBag b` negates every currency balance in `b`.\n\n",
+     "page": "sig/MONEY.md#val-negbag"
+    },
+    {
+     "kind": "val",
+     "name": "scaleBag",
+     "spec": "val scaleBag : real * bag -> bag",
+     "doc": "`scaleBag (k, b)` multiplies every balance in `b` by finite scalar `k`.\n\n**Raises** `FinanceError` if `k` is non-finite.\n\n",
+     "page": "sig/MONEY.md#val-scalebag"
+    },
+    {
+     "kind": "val",
+     "name": "valueIn",
+     "spec": "val valueIn : (currency * currency -> real) -> currency -> bag -> amount",
+     "doc": "`valueIn fxRate target b` converts and sums every currency balance in `b` into `target`.\n\n",
+     "page": "sig/MONEY.md#val-valuein"
+    },
+    {
+     "kind": "val",
+     "name": "compareMarketId",
+     "spec": "val compareMarketId : market_id * market_id -> order",
+     "doc": "`compareMarketId (a, b)` defines a strict total order on `market_id` keys.\n\n",
+     "page": "sig/MONEY.md#val-comparemarketid"
+    },
+    {
+     "kind": "val",
+     "name": "emptyIds",
+     "spec": "val emptyIds : market_id_set",
+     "doc": "The empty `market_id_set`.\n\n",
+     "page": "sig/MONEY.md#val-emptyids"
+    },
+    {
+     "kind": "val",
+     "name": "singleId",
+     "spec": "val singleId : market_id -> market_id_set",
+     "doc": "`singleId id` builds a singleton `market_id_set`.\n\n",
+     "page": "sig/MONEY.md#val-singleid"
+    },
+    {
+     "kind": "val",
+     "name": "idsFromList",
+     "spec": "val idsFromList : market_id list -> market_id_set",
+     "doc": "`idsFromList xs` constructs a deduplicated sorted `market_id_set`.\n\n",
+     "page": "sig/MONEY.md#val-idsfromlist"
+    },
+    {
+     "kind": "val",
+     "name": "idsToList",
+     "spec": "val idsToList : market_id_set -> market_id list",
+     "doc": "`idsToList s` lists all elements of `s` in canonical sorted order.\n\n",
+     "page": "sig/MONEY.md#val-idstolist"
+    },
+    {
+     "kind": "val",
+     "name": "idMember",
+     "spec": "val idMember : market_id_set * market_id -> bool",
+     "doc": "`idMember (s, id)` tests membership in `s` in O(log n).\n\n",
+     "page": "sig/MONEY.md#val-idmember"
+    },
+    {
+     "kind": "val",
+     "name": "unionIds",
+     "spec": "val unionIds : market_id_set * market_id_set -> market_id_set",
+     "doc": "`unionIds (a, b)` computes the set union of `a` and `b`.\n\n",
+     "page": "sig/MONEY.md#val-unionids"
+    },
+    {
+     "kind": "val",
+     "name": "intersectIds",
+     "spec": "val intersectIds : market_id_set * market_id_set -> market_id_set",
+     "doc": "`intersectIds (a, b)` computes the set intersection of `a` and `b`.\n\n",
+     "page": "sig/MONEY.md#val-intersectids"
+    },
+    {
+     "kind": "val",
+     "name": "disjointIds",
+     "spec": "val disjointIds : market_id_set * market_id_set -> bool",
+     "doc": "`disjointIds (a, b)` returns `true` iff `a` and `b` share no `market_id`.\n\n",
+     "page": "sig/MONEY.md#val-disjointids"
+    },
+    {
+     "kind": "val",
+     "name": "compareRiskFactor",
+     "spec": "val compareRiskFactor : risk_factor_key * risk_factor_key -> order",
+     "doc": "`compareRiskFactor (a, b)` defines a strict total order on `risk_factor_key` values.\n\n",
+     "page": "sig/MONEY.md#val-compareriskfactor"
+    },
+    {
+     "kind": "val",
+     "name": "riskClassOf",
+     "spec": "val riskClassOf : risk_factor_key -> risk_class",
+     "doc": "`riskClassOf k` maps risk-factor pillar `k` to its ISDA SIMM / FRTB `risk_class`.\n\n**Example** `riskClassOf (RatePillar {curveId = \"USD-SOFR\", tenor = \"5Y\"}) = Girr`\n\n",
+     "page": "sig/MONEY.md#val-riskclassof"
+    },
+    {
+     "kind": "val",
+     "name": "riskFactorToString",
+     "spec": "val riskFactorToString : risk_factor_key -> string",
+     "doc": "`riskFactorToString k` renders a canonical ASCII identifier string for `k`.\n\n",
+     "page": "sig/MONEY.md#val-riskfactortostring"
+    }
+   ]
+  },
+  "MONTE_CARLO": {
+   "doc": "Correlated multi-currency, multi-asset Monte Carlo engine: Hull-White\n1-Factor short rates with closed-form affine discount bond reconstruction,\nFX diffusion, Equity GBM / Local-Vol / Andersen QE Heston, Cox credit\ndefaults, counter-based CRN (`Random.hash`), antithetic variates, and\nLongstaff-Schwartz (`LSM`) backward QR regression.\n\n",
+   "page": "sig/MONTE_CARLO.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "maxScenarioCells",
+     "spec": "val maxScenarioCells : int",
+     "doc": "Maximum `(numPaths * numSteps * numFactors)` simulation cell budget (`25000000`) to prevent allocation bombs.\n\n",
+     "page": "sig/MONTE_CARLO.md#val-maxscenariocells"
+    },
+    {
+     "kind": "type",
+     "name": "hw1f_params",
+     "spec": "type hw1f_params = {meanReversion : real, sigma : real}",
+     "doc": "Hull-White 1-Factor Gaussian short-rate parameters (`meanReversion > 0`, `sigma >= 0`).\n\n",
+     "page": "sig/MONTE_CARLO.md#type-hw1f_params"
+    },
+    {
+     "kind": "datatype",
+     "name": "equity_dynamics",
+     "spec": "datatype equity_dynamics =\n    LognormalGbm\n  | DupireLocalVol\n  | HestonQe of {\n      v0 : real,\n      kappa : real,\n      theta : real,\n      xi : real,\n      rhoSpotVar : real\n    }",
+     "doc": "Equity spot diffusion process choice.\n\n",
+     "page": "sig/MONTE_CARLO.md#type-equity_dynamics"
+    },
+    {
+     "kind": "type",
+     "name": "model_spec",
+     "spec": "type model_spec = {\n  defaultHw1f : hw1f_params,\n  currencyHw1f : (Money.currency * hw1f_params) list,\n  equityModels : (string * equity_dynamics) list,\n  lsmPolynomialDegree : int\n}",
+     "doc": "Multi-asset diffusion model calibration specification.\n\n",
+     "page": "sig/MONTE_CARLO.md#type-model_spec"
+    },
+    {
+     "kind": "type",
+     "name": "config",
+     "spec": "type config = {\n  numPaths : int,\n  antithetic : bool,\n  seed : Word64.word,\n  timeGrid : CivilDate.t vector option,\n  maxStepsPerYear : int,\n  model : model_spec\n}",
+     "doc": "Monte Carlo simulation configuration with deterministic `seed`, antithetic pairing, and time-grid controls.\n\n",
+     "page": "sig/MONTE_CARLO.md#type-config"
+    },
+    {
+     "kind": "type",
+     "name": "mc_estimate",
+     "spec": "type mc_estimate = {\n  mean : Money.amount,\n  stdError : real,\n  ci95Lo : real,\n  ci95Hi : real,\n  effectivePaths : int\n}",
+     "doc": "Monte Carlo price estimate with standard error and 95% asymptotic confidence interval.\n\n",
+     "page": "sig/MONTE_CARLO.md#type-mc_estimate"
+    },
+    {
+     "kind": "type",
+     "name": "scenario_cube",
+     "spec": "type scenario_cube",
+     "doc": "Immutable simulated multi-factor joint scenario cube over `(stepIdx, pathIdx)` with exact HW1F affine bond reconstruction.\n\n",
+     "page": "sig/MONTE_CARLO.md#type-scenario_cube"
+    },
+    {
+     "kind": "val",
+     "name": "defaultModelSpec",
+     "spec": "val defaultModelSpec : model_spec",
+     "doc": "Default multi-factor diffusion parameters (`a = 0.05`, `sigma = 0.01`, `LognormalGbm`, degree-3 LSM basis).\n\n",
+     "page": "sig/MONTE_CARLO.md#val-defaultmodelspec"
+    },
+    {
+     "kind": "val",
+     "name": "defaultConfig",
+     "spec": "val defaultConfig : config",
+     "doc": "Default Monte Carlo configuration (`4096` antithetic paths, deterministic seed, quarterly/monthly grid).\n\n",
+     "page": "sig/MONTE_CARLO.md#val-defaultconfig"
+    },
+    {
+     "kind": "val",
+     "name": "buildTimeGrid",
+     "spec": "val buildTimeGrid : {\n  asOf : CivilDate.t,\n  horizon : CivilDate.t,\n  requiredDates : CivilDate.t vector,\n  maxStepsPerYear : int\n} -> CivilDate.t vector",
+     "doc": "`buildTimeGrid spec` constructs a sorted deduplicated simulation date grid starting at `#asOf spec`.\n\nIncludes all `#requiredDates spec` and subdivides long gaps according to `#maxStepsPerYear spec`.\n\n**Raises** `Money.FinanceError` if `#horizon spec < #asOf spec` or `#maxStepsPerYear spec < 1`.\n\n**Example** `let val d0 = CivilDate.fromYmd {year = 2026, month = 1, day = 1} val d1 = CivilDate.fromYmd {year = 2027, month = 1, day = 1} val g = buildTimeGrid {asOf = d0, horizon = d1, requiredDates = Vector.fromList [d1], maxStepsPerYear = 4} in Vector.length g >= 5 andalso Vector.sub (g, 0) = d0 end`\n\n",
+     "page": "sig/MONTE_CARLO.md#val-buildtimegrid"
+    },
+    {
+     "kind": "val",
+     "name": "simulate",
+     "spec": "val simulate : config -> {\n  market : Market.t,\n  dependencies : Money.market_id_set,\n  dates : CivilDate.t vector\n} -> scenario_cube",
+     "doc": "`simulate cfg spec` generates a correlated joint `scenario_cube` covering all factors in `#dependencies spec` across `#dates spec` using counter-based `CRN` draws.\n\n**Raises** `Money.FinanceError` if cell count exceeds `maxScenarioCells` or model parameters are invalid.\n\n",
+     "page": "sig/MONTE_CARLO.md#val-simulate"
+    },
+    {
+     "kind": "val",
+     "name": "cubeDates",
+     "spec": "val cubeDates : scenario_cube -> CivilDate.t vector",
+     "doc": "`cubeDates cube` returns the chronological simulation date grid of `cube`.\n\n",
+     "page": "sig/MONTE_CARLO.md#val-cubedates"
+    },
+    {
+     "kind": "val",
+     "name": "cubePaths",
+     "spec": "val cubePaths : scenario_cube -> int",
+     "doc": "`cubePaths cube` returns the number of simulated paths in `cube`.\n\n",
+     "page": "sig/MONTE_CARLO.md#val-cubepaths"
+    },
+    {
+     "kind": "val",
+     "name": "hw1fBondPrice",
+     "spec": "val hw1fBondPrice : scenario_cube -> {\n  currency : Money.currency,\n  stepIdx : int,\n  pathIdx : int,\n  maturity : CivilDate.t\n} -> real",
+     "doc": "`hw1fBondPrice cube q` computes the exact closed-form Hull-White 1F conditional discount factor `P_c(t_k, maturity)` at `(#stepIdx q, #pathIdx q)`.\n\n",
+     "page": "sig/MONTE_CARLO.md#val-hw1fbondprice"
+    },
+    {
+     "kind": "val",
+     "name": "fxSpotAt",
+     "spec": "val fxSpotAt : scenario_cube -> {\n  base : Money.currency,\n  quote : Money.currency,\n  stepIdx : int,\n  pathIdx : int\n} -> real",
+     "doc": "`fxSpotAt cube q` reads the simulated FX rate `(base, quote)` at `(#stepIdx q, #pathIdx q)`.\n\n",
+     "page": "sig/MONTE_CARLO.md#val-fxspotat"
+    },
+    {
+     "kind": "val",
+     "name": "equitySpotAt",
+     "spec": "val equitySpotAt : scenario_cube -> {\n  ticker : string,\n  stepIdx : int,\n  pathIdx : int\n} -> real",
+     "doc": "`equitySpotAt cube q` reads the simulated spot price of `#ticker q` at `(#stepIdx q, #pathIdx q)`.\n\n",
+     "page": "sig/MONTE_CARLO.md#val-equityspotat"
+    },
+    {
+     "kind": "val",
+     "name": "numeraireAt",
+     "spec": "val numeraireAt : scenario_cube -> {\n  currency : Money.currency,\n  stepIdx : int,\n  pathIdx : int\n} -> real",
+     "doc": "`numeraireAt cube q` reads the simulated money-market account `M_c(t_k)` in `#currency q` at `(#stepIdx q, #pathIdx q)`.\n\n",
+     "page": "sig/MONTE_CARLO.md#val-numeraireat"
+    },
+    {
+     "kind": "val",
+     "name": "defaultedByAt",
+     "spec": "val defaultedByAt : scenario_cube -> {\n  entityId : string,\n  stepIdx : int,\n  pathIdx : int\n} -> bool",
+     "doc": "`defaultedByAt cube q` tests whether `#entityId q` has defaulted on or before `#stepIdx q` on path `#pathIdx q`.\n\n",
+     "page": "sig/MONTE_CARLO.md#val-defaultedbyat"
+    },
+    {
+     "kind": "val",
+     "name": "priceContract",
+     "spec": "val priceContract : config -> {\n  market : Market.t,\n  fixings : Market.fixings,\n  reportingCurrency : Money.currency,\n  contract : Contract.t\n} -> mc_estimate",
+     "doc": "`priceContract cfg env` prices any `Contract.t` (including path-dependent and Bermudan/American `Anytime` contracts via `LSM`) under `cfg`.\n\n",
+     "page": "sig/MONTE_CARLO.md#val-pricecontract"
+    },
+    {
+     "kind": "val",
+     "name": "exposurePathsContract",
+     "spec": "val exposurePathsContract : {\n  cube : scenario_cube,\n  market : Market.t,\n  fixings : Market.fixings,\n  reportingCurrency : Money.currency,\n  lsmDegree : int\n} -> Contract.t -> real vector vector",
+     "doc": "`exposurePathsContract env c` computes the conditional clean MtM matrix `V[stepIdx][pathIdx]` of `c` in `#reportingCurrency env` across `#cube env`.\n\nUses backward `LSM` regression with zero nested Monte Carlo.\n\n",
+     "page": "sig/MONTE_CARLO.md#val-exposurepathscontract"
+    }
+   ]
+  },
+  "PRICING": {
+   "doc": "Fair-value pricing dispatcher combining exact closed-form / Fourier\nanalytical kernels, 1D Crank-Nicolson-Rannacher-PSOR finite-difference PDE,\nand contract-lowered Monte Carlo, plus fixed-income, swap, CDS, and option\nanalytics.\n\n",
+   "page": "sig/PRICING.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "maxPdeGridNodes",
+     "spec": "val maxPdeGridNodes : int",
+     "doc": "Maximum `(spaceNodes * timeSteps)` cell cap (`5000000`) and single-axis node cap (`50000`) for 1D PDE grids.\n\n",
+     "page": "sig/PRICING.md#val-maxpdegridnodes"
+    },
+    {
+     "kind": "type",
+     "name": "pde_config",
+     "spec": "type pde_config = {\n  spaceNodes : int,\n  timeSteps : int,\n  rannacherSteps : int,\n  stdDevs : real\n}",
+     "doc": "1D log-spot Crank-Nicolson finite-difference PDE configuration with Rannacher half-step smoothing.\n\n",
+     "page": "sig/PRICING.md#type-pde_config"
+    },
+    {
+     "kind": "type",
+     "name": "heston_params",
+     "spec": "type heston_params = {\n  v0 : real,\n  kappa : real,\n  theta : real,\n  xi : real,\n  rho : real\n}",
+     "doc": "Heston (1993) stochastic-volatility parameters for Fourier characteristic-function pricing.\n\n",
+     "page": "sig/PRICING.md#type-heston_params"
+    },
+    {
+     "kind": "datatype",
+     "name": "method",
+     "spec": "datatype method =\n    Analytical\n  | HestonFourier of heston_params\n  | Pde1d of pde_config\n  | MonteCarloMethod of MonteCarlo.config\n  | AutoMethod",
+     "doc": "Pricing engine selection strategy.\n\n",
+     "page": "sig/PRICING.md#type-method"
+    },
+    {
+     "kind": "type",
+     "name": "valuation",
+     "spec": "type valuation = {\n  npv : Money.amount,\n  nativeNpv : Money.bag,\n  methodUsed : string,\n  stdError : real option\n}",
+     "doc": "Fair-value pricing result in reporting currency plus native multi-currency PV breakdown.\n\n",
+     "page": "sig/PRICING.md#type-valuation"
+    },
+    {
+     "kind": "type",
+     "name": "option_greeks",
+     "spec": "type option_greeks = {\n  price : real,\n  delta : real,\n  gamma : real,\n  vega : real,\n  thetaPerDay : real,\n  rho : real,\n  foreignRho : real option,\n  vanna : real,\n  volga : real\n}",
+     "doc": "Complete first- and second-order analytical or PDE/FD option Greeks.\n\n",
+     "page": "sig/PRICING.md#type-option_greeks"
+    },
+    {
+     "kind": "type",
+     "name": "bond_metrics",
+     "spec": "type bond_metrics = {\n  cleanPricePct : real,\n  dirtyPricePct : real,\n  accruedInterestPct : real,\n  npv : Money.amount,\n  ytm : real,\n  macaulayDuration : real,\n  modifiedDuration : real,\n  convexity : real,\n  zSpreadBps : real\n}",
+     "doc": "Institutional fixed-income bond analytics.\n\n",
+     "page": "sig/PRICING.md#type-bond_metrics"
+    },
+    {
+     "kind": "type",
+     "name": "swap_metrics",
+     "spec": "type swap_metrics = {\n  npv : Money.amount,\n  parRate : real,\n  annuity : real,\n  fixedLegPv : real,\n  floatLegPv : real\n}",
+     "doc": "Multi-curve interest-rate swap analytics.\n\n",
+     "page": "sig/PRICING.md#type-swap_metrics"
+    },
+    {
+     "kind": "type",
+     "name": "cds_metrics",
+     "spec": "type cds_metrics = {\n  npv : Money.amount,\n  cleanNpv : real,\n  parSpreadBps : real,\n  rpv01 : real,\n  protectionLegPv : real,\n  premiumLegPv : real,\n  accruedPremium : real\n}",
+     "doc": "ISDA standard Credit Default Swap analytics.\n\n",
+     "page": "sig/PRICING.md#type-cds_metrics"
+    },
+    {
+     "kind": "val",
+     "name": "defaultPdeConfig",
+     "spec": "val defaultPdeConfig : pde_config",
+     "doc": "Default 1D PDE configuration (`200` space nodes, `100` time steps, `4` Rannacher half-steps, `6.0` stdDevs).\n\n",
+     "page": "sig/PRICING.md#val-defaultpdeconfig"
+    },
+    {
+     "kind": "val",
+     "name": "blackScholes",
+     "spec": "val blackScholes : {\n  optionKind : Instrument.call_put,\n  spot : real,\n  strike : real,\n  rate : real,\n  divYield : real,\n  vol : real,\n  expiry : real\n} -> option_greeks",
+     "doc": "`blackScholes spec` evaluates exact Black-Scholes-Merton (1973) price and first/second-order Greeks.\n\n**Raises** `Money.FinanceError` if `spot <= 0`, `strike <= 0`, `vol <= 0`, or `expiry < 0`.\n\n**Example** `let val g = blackScholes {optionKind = Instrument.Call, spot = 100.0, strike = 100.0, rate = 0.05, divYield = 0.0, vol = 0.2, expiry = 1.0} in Real.abs (#price g - 10.450583572185565) < 1.0e~9 end`\n\n",
+     "page": "sig/PRICING.md#val-blackscholes"
+    },
+    {
+     "kind": "val",
+     "name": "garmanKohlhagen",
+     "spec": "val garmanKohlhagen : {\n  optionKind : Instrument.call_put,\n  spot : real,\n  strike : real,\n  domRate : real,\n  forRate : real,\n  vol : real,\n  expiry : real\n} -> option_greeks",
+     "doc": "`garmanKohlhagen spec` evaluates exact Garman-Kohlhagen (1983) FX option price and domestic/foreign Greeks.\n\n",
+     "page": "sig/PRICING.md#val-garmankohlhagen"
+    },
+    {
+     "kind": "val",
+     "name": "black76",
+     "spec": "val black76 : {\n  optionKind : Instrument.call_put,\n  forward : real,\n  strike : real,\n  discountFactor : real,\n  vol : real,\n  expiry : real\n} -> {price : real, deltaFwd : real, gammaFwd : real, vega : real}",
+     "doc": "`black76 spec` evaluates the Black (1976) lognormal forward-measure option price and forward Greeks.\n\n",
+     "page": "sig/PRICING.md#val-black76"
+    },
+    {
+     "kind": "val",
+     "name": "bachelier",
+     "spec": "val bachelier : {\n  optionKind : Instrument.call_put,\n  forward : real,\n  strike : real,\n  discountFactor : real,\n  normalVol : real,\n  expiry : real\n} -> {price : real, deltaFwd : real, gammaFwd : real, normalVega : real}",
+     "doc": "`bachelier spec` evaluates the Bachelier (1900) normal forward-measure option price and Greeks (supporting negative rates/strikes).\n\n",
+     "page": "sig/PRICING.md#val-bachelier"
+    },
+    {
+     "kind": "val",
+     "name": "hestonEuropean",
+     "spec": "val hestonEuropean : heston_params -> {\n  optionKind : Instrument.call_put,\n  spot : real,\n  strike : real,\n  rate : real,\n  divYield : real,\n  expiry : real\n} -> real",
+     "doc": "`hestonEuropean params spec` evaluates a European option under Heston (1993) stochastic volatility via Little-Trap Fourier quadrature.\n\n",
+     "page": "sig/PRICING.md#val-hestoneuropean"
+    },
+    {
+     "kind": "val",
+     "name": "impliedVolBlack",
+     "spec": "val impliedVolBlack : {\n  optionKind : Instrument.call_put,\n  forward : real,\n  strike : real,\n  discountFactor : real,\n  expiry : real,\n  targetPrice : real\n} -> real",
+     "doc": "`impliedVolBlack spec` inverts `black76` via safeguarded Brent root-finding to recover lognormal Black implied volatility.\n\n**Raises** `Money.FinanceError` if `#targetPrice spec` violates no-arbitrage intrinsic bounds.\n\n",
+     "page": "sig/PRICING.md#val-impliedvolblack"
+    },
+    {
+     "kind": "val",
+     "name": "priceContract",
+     "spec": "val priceContract : MonteCarlo.config -> {\n  market : Market.t,\n  fixings : Market.fixings,\n  reportingCurrency : Money.currency\n} -> Contract.t -> valuation",
+     "doc": "`priceContract cfg env c` prices arbitrary `Contract.t` `c` via `MonteCarlo.priceContract`.\n\n",
+     "page": "sig/PRICING.md#val-pricecontract"
+    },
+    {
+     "kind": "val",
+     "name": "priceInstrument",
+     "spec": "val priceInstrument : method -> {\n  market : Market.t,\n  fixings : Market.fixings,\n  reportingCurrency : Money.currency\n} -> Instrument.t -> valuation",
+     "doc": "`priceInstrument meth env inst` prices any `Instrument.t` under pricing strategy `meth`.\n\n**Raises** `Money.FinanceError` if `meth` is incompatible with `inst` (e.g. `Pde1d` on a 5-stock basket) or market inputs are missing.\n\n",
+     "page": "sig/PRICING.md#val-priceinstrument"
+    },
+    {
+     "kind": "val",
+     "name": "priceTrade",
+     "spec": "val priceTrade : method -> {\n  market : Market.t,\n  fixings : Market.fixings,\n  reportingCurrency : Money.currency,\n  perspective : Legal.party_id\n} -> Instrument.trade -> valuation",
+     "doc": "`priceTrade meth env tr` prices directed `Instrument.trade` `tr` from `#perspective env` (`+1` for `ourParty`, `-1` for `counterparty`).\n\n",
+     "page": "sig/PRICING.md#val-pricetrade"
+    },
+    {
+     "kind": "val",
+     "name": "optionGreeks",
+     "spec": "val optionGreeks : method -> {\n  market : Market.t,\n  fixings : Market.fixings\n} -> Instrument.t -> option_greeks",
+     "doc": "`optionGreeks meth env inst` computes first- and second-order option Greeks for `FxOption` or `EquityOption`.\n\n",
+     "page": "sig/PRICING.md#val-optiongreeks"
+    },
+    {
+     "kind": "val",
+     "name": "bondMetrics",
+     "spec": "val bondMetrics : {\n  market : Market.t,\n  fixings : Market.fixings\n} -> Instrument.t -> bond_metrics",
+     "doc": "`bondMetrics env inst` computes clean/dirty price, accrued interest, YTM, Macaulay/Modified duration, convexity, and Z-spread for `Instrument.Bond`.\n\n",
+     "page": "sig/PRICING.md#val-bondmetrics"
+    },
+    {
+     "kind": "val",
+     "name": "swapMetrics",
+     "spec": "val swapMetrics : {\n  market : Market.t,\n  fixings : Market.fixings\n} -> Instrument.t -> swap_metrics",
+     "doc": "`swapMetrics env inst` computes NPV, par fixed rate, annuity, and leg present values for `Instrument.InterestRateSwap`.\n\n",
+     "page": "sig/PRICING.md#val-swapmetrics"
+    },
+    {
+     "kind": "val",
+     "name": "cdsMetrics",
+     "spec": "val cdsMetrics : {\n  market : Market.t,\n  fixings : Market.fixings\n} -> Instrument.t -> cds_metrics",
+     "doc": "`cdsMetrics env inst` computes NPV, clean NPV, par spread (bps), risky PV01, and protection/premium legs for `Instrument.CreditDefaultSwap`.\n\n",
+     "page": "sig/PRICING.md#val-cdsmetrics"
+    }
+   ]
+  },
+  "RISK": {
+   "doc": "Dependency-filtered incremental bump-and-reprice sensitivity engine with\nvaluation caching, CRN variance reduction, ISDA SIMM CRIF / Basel III FRTB\nSBA-ready risk records, Fair Value and XVA Greeks, and desk risk ladders.\n\n",
+   "page": "sig/RISK.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "diff_scheme",
+     "spec": "datatype diff_scheme =\n    ForwardDiff\n  | CentralDiff",
+     "doc": "Finite-difference numerical differentiation stencil.\n\n",
+     "page": "sig/RISK.md#type-diff_scheme"
+    },
+    {
+     "kind": "datatype",
+     "name": "measure_kind",
+     "spec": "datatype measure_kind =\n    BaseValue\n  | DeltaMeasure\n  | GammaMeasure\n  | VegaMeasure\n  | CurvatureMeasure\n  | ThetaMeasure",
+     "doc": "Standardized sensitivity measure tag aligned with ISDA SIMM CRIF and FRTB SBA.\n\n",
+     "page": "sig/RISK.md#type-measure_kind"
+    },
+    {
+     "kind": "type",
+     "name": "bump_config",
+     "spec": "type bump_config = {\n  scheme : diff_scheme,\n  rateBumpBps : real,\n  creditBumpBps : real,\n  fxSpotPct : real,\n  equitySpotPct : real,\n  volShiftAbs : real,\n  correlationShift : real,\n  thetaDays : int\n}",
+     "doc": "Standard bump sizes and differencing stencil configuration.\n\n",
+     "page": "sig/RISK.md#type-bump_config"
+    },
+    {
+     "kind": "type",
+     "name": "sensitivity",
+     "spec": "type sensitivity = {\n  tradeId : string option,\n  nettingSetId : string option,\n  riskClass : Money.risk_class,\n  factor : Money.risk_factor_key,\n  bucket : string,\n  tenor : string option,\n  qualifier : string option,\n  measure : measure_kind,\n  currency : Money.currency,\n  value : real\n}",
+     "doc": "Structured additive sensitivity record ready for downstream VaR, ISDA SIMM CRIF, and FRTB SBA aggregation.\n\n",
+     "page": "sig/RISK.md#type-sensitivity"
+    },
+    {
+     "kind": "type",
+     "name": "valuation_cache",
+     "spec": "type valuation_cache",
+     "doc": "Mutable incremental pricing cache keyed by `(tradeId, dependencySha256Fingerprints)` skipping unaffected trades and curves on bumps.\n\n",
+     "page": "sig/RISK.md#type-valuation_cache"
+    },
+    {
+     "kind": "val",
+     "name": "maxBumpFactors",
+     "spec": "val maxBumpFactors : int",
+     "doc": "Maximum distinct risk factors permitted in one automatic bump sweep (`4096`).\n\n",
+     "page": "sig/RISK.md#val-maxbumpfactors"
+    },
+    {
+     "kind": "val",
+     "name": "defaultBumpConfig",
+     "spec": "val defaultBumpConfig : bump_config",
+     "doc": "Default desk bump configuration (`CentralDiff`, 1 bp rate/credit, 1% FX/equity, 1% vol, 1% corr, 1-day Theta).\n\n",
+     "page": "sig/RISK.md#val-defaultbumpconfig"
+    },
+    {
+     "kind": "val",
+     "name": "newCache",
+     "spec": "val newCache : unit -> valuation_cache",
+     "doc": "`newCache ()` creates an empty incremental `valuation_cache`.\n\n**Example** `#tradeHits (cacheStats (newCache ())) = 0`\n\n",
+     "page": "sig/RISK.md#val-newcache"
+    },
+    {
+     "kind": "val",
+     "name": "clearCache",
+     "spec": "val clearCache : valuation_cache -> unit",
+     "doc": "`clearCache cache` evicts all cached valuations and resets hit/miss counters.\n\n",
+     "page": "sig/RISK.md#val-clearcache"
+    },
+    {
+     "kind": "val",
+     "name": "cacheStats",
+     "spec": "val cacheStats : valuation_cache -> {\n  tradeHits : int,\n  tradeMisses : int,\n  curveRebuildsSaved : int\n}",
+     "doc": "`cacheStats cache` returns cumulative incremental cache telemetry `(tradeHits, tradeMisses, curveRebuildsSaved)`.\n\n",
+     "page": "sig/RISK.md#val-cachestats"
+    },
+    {
+     "kind": "val",
+     "name": "pricePortfolioCached",
+     "spec": "val pricePortfolioCached : valuation_cache -> Pricing.method -> {\n  market : Market.t,\n  fixings : Market.fixings\n} -> Instrument.portfolio -> Xva.portfolio_fair_value",
+     "doc": "`pricePortfolioCached cache meth env pf` values `pf` reusing cached trade PVs whenever a trade's `Instrument.dependencies` fingerprints are unchanged.\n\n",
+     "page": "sig/RISK.md#val-priceportfoliocached"
+    },
+    {
+     "kind": "val",
+     "name": "fairValueSensitivities",
+     "spec": "val fairValueSensitivities : {\n  cache : valuation_cache option,\n  method : Pricing.method,\n  bumps : bump_config,\n  factors : Money.risk_factor_key list option\n} -> {\n  market : Market.t,\n  fixings : Market.fixings\n} -> Instrument.portfolio -> sensitivity vector",
+     "doc": "`fairValueSensitivities opts env pf` computes dependency-filtered bump-and-reprice Fair Value sensitivities for `pf`.\n\nBumps `#factors opts`, or all `Market.riskFactors` relevant to `pf` when `NONE`.\n\n",
+     "page": "sig/RISK.md#val-fairvaluesensitivities"
+    },
+    {
+     "kind": "val",
+     "name": "xvaSensitivities",
+     "spec": "val xvaSensitivities : {\n  cache : valuation_cache option,\n  xvaConfig : Xva.config,\n  bumps : bump_config,\n  factors : Money.risk_factor_key list option\n} -> {\n  market : Market.t,\n  fixings : Market.fixings,\n  legalBook : Legal.book\n} -> Instrument.portfolio -> {\n  fairValueRisks : sensitivity vector,\n  cvaRisks : sensitivity vector,\n  totalXvaRisks : sensitivity vector\n}",
+     "doc": "`xvaSensitivities opts env pf` computes Fair Value, CVA, and Total XVA sensitivities across `#factors opts` on shared `CRN` streams.\n\nRe-simulates only netting sets whose trade and legal dependencies are dirtied by each bump.\n\n",
+     "page": "sig/RISK.md#val-xvasensitivities"
+    },
+    {
+     "kind": "val",
+     "name": "pv01",
+     "spec": "val pv01 : {\n  cache : valuation_cache option,\n  method : Pricing.method,\n  curveId : string\n} -> {\n  market : Market.t,\n  fixings : Market.fixings\n} -> Instrument.portfolio -> Money.amount",
+     "doc": "`pv01 opts env pf` computes parallel +1 bp Present Value of a Basis Point on `#curveId opts`.\n\n",
+     "page": "sig/RISK.md#val-pv01"
+    },
+    {
+     "kind": "val",
+     "name": "dv01Ladder",
+     "spec": "val dv01Ladder : sensitivity vector * string -> (string * real) vector",
+     "doc": "`dv01Ladder (risks, curveId)` extracts sorted `(tenorLabel, dv01Value)` pillars for `curveId` from `risks`.\n\n",
+     "page": "sig/RISK.md#val-dv01ladder"
+    },
+    {
+     "kind": "val",
+     "name": "cs01Ladder",
+     "spec": "val cs01Ladder : sensitivity vector * string -> (string * real) vector",
+     "doc": "`cs01Ladder (risks, entityId)` extracts sorted `(tenorLabel, cs01Value)` credit pillars for `entityId` from `risks`.\n\n",
+     "page": "sig/RISK.md#val-cs01ladder"
+    },
+    {
+     "kind": "val",
+     "name": "fxDeltaTable",
+     "spec": "val fxDeltaTable : sensitivity vector -> {pair : string, delta : real} vector",
+     "doc": "`fxDeltaTable risks` aggregates net FX spot delta per currency pair from `risks`.\n\n",
+     "page": "sig/RISK.md#val-fxdeltatable"
+    },
+    {
+     "kind": "val",
+     "name": "eqGreeksTable",
+     "spec": "val eqGreeksTable : sensitivity vector -> {ticker : string, delta : real, gamma : real, vega : real} vector",
+     "doc": "`eqGreeksTable risks` aggregates net equity Delta, Gamma, and Vega per ticker from `risks`.\n\n",
+     "page": "sig/RISK.md#val-eqgreekstable"
+    },
+    {
+     "kind": "val",
+     "name": "vegaMatrix",
+     "spec": "val vegaMatrix : sensitivity vector * string -> {\n  expiries : string vector,\n  strikes : string vector,\n  values : LinAlg.mat\n}",
+     "doc": "`vegaMatrix (risks, surfaceId)` pivots surface Vega sensitivities for `surfaceId` into an expiry-by-strike `LinAlg.mat`.\n\n",
+     "page": "sig/RISK.md#val-vegamatrix"
+    }
+   ]
+  },
+  "SYNTHETIC_MARKET": {
+   "doc": "Reproducible arbitrage-free synthetic market data generators seeded by\n`Random.gen`: Nelson-Siegel-Svensson yield curves, SVI equity smirks, SABR\nFX/IR smiles, rating-tiered CDS curves, PSD cross-asset correlation matrices,\nhistorical fixing paths, and a standard multi-currency environment.\n\n",
+   "page": "sig/SYNTHETIC_MARKET.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "curve_shape",
+     "spec": "datatype curve_shape =\n    NormalUpward\n  | InvertedCurve\n  | HumpedCurve\n  | LowRateCurve",
+     "doc": "Parametric yield-curve regime shape for Nelson-Siegel-Svensson quote generation.\n\n",
+     "page": "sig/SYNTHETIC_MARKET.md#type-curve_shape"
+    },
+    {
+     "kind": "datatype",
+     "name": "credit_tier",
+     "spec": "datatype credit_tier =\n    TierAAA\n  | TierAA\n  | TierA\n  | TierBBB\n  | TierBB\n  | TierB\n  | TierCCC",
+     "doc": "Broad credit quality tier controlling par CDS spread levels and curve slope.\n\n",
+     "page": "sig/SYNTHETIC_MARKET.md#type-credit_tier"
+    },
+    {
+     "kind": "type",
+     "name": "nss_params",
+     "spec": "type nss_params = {\n  beta0 : real,\n  beta1 : real,\n  beta2 : real,\n  beta3 : real,\n  tau1 : real,\n  tau2 : real\n}",
+     "doc": "Nelson-Siegel-Svensson 6-parameter continuous zero-rate model.\n\n",
+     "page": "sig/SYNTHETIC_MARKET.md#type-nss_params"
+    },
+    {
+     "kind": "val",
+     "name": "defaultNss",
+     "spec": "val defaultNss : curve_shape -> nss_params",
+     "doc": "`defaultNss shape` returns calibrated realistic NSS parameters for `shape`.\n\n",
+     "page": "sig/SYNTHETIC_MARKET.md#val-defaultnss"
+    },
+    {
+     "kind": "val",
+     "name": "nssZeroRate",
+     "spec": "val nssZeroRate : nss_params -> real -> real",
+     "doc": "`nssZeroRate params tYears` evaluates the NSS continuous zero rate at `tYears >= 0.0`.\n\n**Example** `Real.abs (nssZeroRate (defaultNss NormalUpward) 0.0 - (#beta0 (defaultNss NormalUpward) + #beta1 (defaultNss NormalUpward))) < 1.0e~12`\n\n",
+     "page": "sig/SYNTHETIC_MARKET.md#val-nsszerorate"
+    },
+    {
+     "kind": "val",
+     "name": "genYieldHelpers",
+     "spec": "val genYieldHelpers : {\n  asOf : CivilDate.t,\n  currency : Money.currency,\n  calendar : BusinessCalendar.t,\n  shape : curve_shape,\n  iborBasisBps : real option,\n  jitterBps : real\n} -> Random.gen -> YieldCurve.rate_helper list * Random.gen",
+     "doc": "`genYieldHelpers spec rng` generates deposit and OIS/IBOR swap calibration helpers from `#shape spec`.\n\nApplies optional bounded random quote jitter according to `#jitterBps spec`.\n\n",
+     "page": "sig/SYNTHETIC_MARKET.md#val-genyieldhelpers"
+    },
+    {
+     "kind": "val",
+     "name": "genEquitySviSurface",
+     "spec": "val genEquitySviSurface : {\n  id : string,\n  asOf : CivilDate.t,\n  spot : real,\n  rate : real,\n  divYield : real,\n  atmVol1Y : real,\n  skew : real\n} -> Random.gen -> VolSurface.t * Random.gen",
+     "doc": "`genEquitySviSurface spec rng` builds a calendar- and butterfly-arbitrage-free multi-expiry SVI equity volatility surface.\n\nEncodes realistic negative downside skew controlled by `#skew spec`.\n\n",
+     "page": "sig/SYNTHETIC_MARKET.md#val-genequitysvisurface"
+    },
+    {
+     "kind": "val",
+     "name": "genFxSabrSurface",
+     "spec": "val genFxSabrSurface : {\n  id : string,\n  asOf : CivilDate.t,\n  spot : real,\n  domRate : real,\n  forRate : real,\n  atmVol1Y : real,\n  rr25 : real,\n  bf25 : real\n} -> Random.gen -> VolSurface.t * Random.gen",
+     "doc": "`genFxSabrSurface spec rng` builds an arbitrage-free multi-expiry SABR FX volatility surface matching `#atmVol1Y spec`, `#rr25 spec`, and `#bf25 spec`.\n\n",
+     "page": "sig/SYNTHETIC_MARKET.md#val-genfxsabrsurface"
+    },
+    {
+     "kind": "val",
+     "name": "genCdsQuotes",
+     "spec": "val genCdsQuotes : {\n  asOf : CivilDate.t,\n  calendar : BusinessCalendar.t,\n  tier : credit_tier,\n  jitterBps : real\n} -> Random.gen -> {recoveryRate : real, quotes : CreditCurve.cds_quote list} * Random.gen",
+     "doc": "`genCdsQuotes spec rng` generates realistic 1Y/3Y/5Y/7Y/10Y par CDS quotes and standard recovery rate for `#tier spec`.\n\n",
+     "page": "sig/SYNTHETIC_MARKET.md#val-gencdsquotes"
+    },
+    {
+     "kind": "val",
+     "name": "genCorrelationMatrix",
+     "spec": "val genCorrelationMatrix : {\n  factors : string vector,\n  numLatentFactors : int\n} -> Random.gen -> Market.correlation_matrix * Random.gen",
+     "doc": "`genCorrelationMatrix spec rng` generates a realistic factor-structured PSD `Market.correlation_matrix` over `#factors spec`.\n\n",
+     "page": "sig/SYNTHETIC_MARKET.md#val-gencorrelationmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "genFixingHistory",
+     "spec": "val genFixingHistory : {\n  indexId : string,\n  calendar : BusinessCalendar.t,\n  startDate : CivilDate.t,\n  endDate : CivilDate.t,\n  initialValue : real,\n  meanRevertLevel : real,\n  speed : real,\n  vol : real,\n  lognormal : bool\n} -> Random.gen -> (CivilDate.t * real) list * Random.gen",
+     "doc": "`genFixingHistory spec rng` generates deterministic daily historical fixings via OU or GBM dynamics.\n\nSamples `#calendar spec` business days across `[#startDate spec .. #endDate spec]`.\n\n",
+     "page": "sig/SYNTHETIC_MARKET.md#val-genfixinghistory"
+    },
+    {
+     "kind": "val",
+     "name": "standardMultiCurrency",
+     "spec": "val standardMultiCurrency : CivilDate.t -> Random.gen -> {\n  market : Market.t,\n  fixings : Market.fixings,\n  nextGen : Random.gen\n}",
+     "doc": "`standardMultiCurrency asOf rng` builds a calibrated 4-currency (`USD`, `EUR`, `GBP`, `JPY`) multi-curve market plus 1-year historical fixings.\n\nIncludes OIS/IBOR curves, FX spots, 5 equities with SVI/SABR surfaces, 6 credit entities, and a PSD cross-asset correlation matrix.\n\n",
+     "page": "sig/SYNTHETIC_MARKET.md#val-standardmulticurrency"
+    }
+   ]
+  },
+  "VOL_SURFACE": {
+   "doc": "Arbitrage-aware implied volatility surfaces: total-variance interpolation,\nGatheral SVI, Hagan SABR (lognormal Black and normal Bachelier), FX Delta\nrisk-reversal/butterfly smile inversion, Dupire local volatility, and\ncalendar/butterfly no-arbitrage checks.\n\n",
+   "page": "sig/VOL_SURFACE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Immutable calibrated implied volatility surface.\n\n",
+     "page": "sig/VOL_SURFACE.md#type-t"
+    },
+    {
+     "kind": "datatype",
+     "name": "vol_quote_type",
+     "spec": "datatype vol_quote_type =\n    LognormalBlack\n  | NormalBachelier",
+     "doc": "Volatility quoting convention (lognormal Black vs. normal Bachelier for low/negative rates).\n\n",
+     "page": "sig/VOL_SURFACE.md#type-vol_quote_type"
+    },
+    {
+     "kind": "type",
+     "name": "svi_params",
+     "spec": "type svi_params = {a : real, b : real, rho : real, m : real, sigma : real}",
+     "doc": "Gatheral raw SVI total-variance slice parameters `w(k) = a + b*(rho*(k - m) + sqrt((k - m)^2 + sigma^2))`.\n\n",
+     "page": "sig/VOL_SURFACE.md#type-svi_params"
+    },
+    {
+     "kind": "type",
+     "name": "sabr_params",
+     "spec": "type sabr_params = {alpha : real, beta : real, rho : real, nu : real}",
+     "doc": "Hagan et al. (2002) SABR stochastic-volatility parameters (`alpha > 0`, `beta in [0, 1]`, `|rho| < 1`, `nu >= 0`).\n\n",
+     "page": "sig/VOL_SURFACE.md#type-sabr_params"
+    },
+    {
+     "kind": "type",
+     "name": "fx_delta_slice",
+     "spec": "type fx_delta_slice = {\n  expiry : real,\n  forward : real,\n  atmVol : real,\n  rr25 : real,\n  bf25 : real,\n  rr10 : real option,\n  bf10 : real option\n}",
+     "doc": "Market-standard FX Delta-quoted smile slice (ATM straddle + 25D/10D Risk Reversal and Butterfly).\n\n",
+     "page": "sig/VOL_SURFACE.md#type-fx_delta_slice"
+    },
+    {
+     "kind": "type",
+     "name": "arbitrage_report",
+     "spec": "type arbitrage_report = {\n  calendarFree : bool,\n  butterflyFree : bool,\n  minTotalVarianceSlope : real,\n  minDensityProxy : real,\n  notes : string list\n}",
+     "doc": "Diagnostic report of calendar-spread (`d_T w >= 0`) and Durrleman butterfly (`g(k) >= 0`) no-arbitrage checks.\n\n",
+     "page": "sig/VOL_SURFACE.md#type-arbitrage_report"
+    },
+    {
+     "kind": "val",
+     "name": "maxSlices",
+     "spec": "val maxSlices : int",
+     "doc": "Maximum expiry slices permitted on a surface (`128`).\n\n",
+     "page": "sig/VOL_SURFACE.md#val-maxslices"
+    },
+    {
+     "kind": "val",
+     "name": "flatBlack",
+     "spec": "val flatBlack : {\n  id : string,\n  asOf : CivilDate.t,\n  dayCount : BusinessCalendar.day_count,\n  vol : real\n} -> t",
+     "doc": "`flatBlack spec` constructs a constant lognormal Black volatility surface.\n\n**Raises** `Money.FinanceError` if `#vol spec <= 0.0` or non-finite.\n\n**Example** `let val s = flatBlack {id = \"SPX\", asOf = CivilDate.fromYmd {year = 2026, month = 1, day = 1}, dayCount = BusinessCalendar.Act365Fixed, vol = 0.2} in Real.abs (impliedVolBlack s {expiry = 1.0, forward = 100.0, strike = 100.0} - 0.2) < 1.0e~15 end`\n\n",
+     "page": "sig/VOL_SURFACE.md#val-flatblack"
+    },
+    {
+     "kind": "val",
+     "name": "flatNormal",
+     "spec": "val flatNormal : {\n  id : string,\n  asOf : CivilDate.t,\n  dayCount : BusinessCalendar.day_count,\n  normalVol : real\n} -> t",
+     "doc": "`flatNormal spec` constructs a constant Bachelier normal volatility surface.\n\n**Raises** `Money.FinanceError` if `#normalVol spec <= 0.0` or non-finite.\n\n",
+     "page": "sig/VOL_SURFACE.md#val-flatnormal"
+    },
+    {
+     "kind": "val",
+     "name": "fromStrikeGrid",
+     "spec": "val fromStrikeGrid : {\n  id : string,\n  asOf : CivilDate.t,\n  dayCount : BusinessCalendar.day_count,\n  quoteType : vol_quote_type,\n  expiries : real vector,\n  forwards : real vector,\n  strikes : real vector,\n  vols : real vector vector\n} -> t",
+     "doc": "`fromStrikeGrid spec` builds a total-variance surface interpolated via PCHIP in log-moneyness and linear total variance across expiries.\n\n**Raises** `Money.FinanceError` on mismatched dimensions, non-increasing expiries/strikes, or non-positive volatilities.\n\n",
+     "page": "sig/VOL_SURFACE.md#val-fromstrikegrid"
+    },
+    {
+     "kind": "val",
+     "name": "fromSviSlices",
+     "spec": "val fromSviSlices : {\n  id : string,\n  asOf : CivilDate.t,\n  dayCount : BusinessCalendar.day_count,\n  slices : {expiry : real, forward : real, params : svi_params} vector\n} -> t",
+     "doc": "`fromSviSlices spec` builds a surface from calibrated Gatheral SVI expiry slices interpolated linearly in total variance.\n\n**Raises** `Money.FinanceError` on invalid SVI constraints or non-increasing expiries.\n\n",
+     "page": "sig/VOL_SURFACE.md#val-fromsvislices"
+    },
+    {
+     "kind": "val",
+     "name": "fromSabrSlices",
+     "spec": "val fromSabrSlices : {\n  id : string,\n  asOf : CivilDate.t,\n  dayCount : BusinessCalendar.day_count,\n  quoteType : vol_quote_type,\n  slices : {expiry : real, forward : real, params : sabr_params} vector\n} -> t",
+     "doc": "`fromSabrSlices spec` builds a surface from Hagan SABR expiry slices under `#quoteType spec`.\n\n**Raises** `Money.FinanceError` on invalid SABR parameters or non-increasing expiries.\n\n",
+     "page": "sig/VOL_SURFACE.md#val-fromsabrslices"
+    },
+    {
+     "kind": "val",
+     "name": "fromFxDeltaSlices",
+     "spec": "val fromFxDeltaSlices : {\n  id : string,\n  asOf : CivilDate.t,\n  dayCount : BusinessCalendar.day_count,\n  slices : fx_delta_slice vector\n} -> t",
+     "doc": "`fromFxDeltaSlices spec` inverts market-standard FX Delta quotes (`ATM`, `25D`/`10D` RR &amp; BF) to strike space and fits SABR expiry slices.\n\n**Raises** `Money.FinanceError` on non-positive forwards/ATM vols or invalid delta spreads.\n\n",
+     "page": "sig/VOL_SURFACE.md#val-fromfxdeltaslices"
+    },
+    {
+     "kind": "val",
+     "name": "sviTotalVariance",
+     "spec": "val sviTotalVariance : svi_params -> real -> real",
+     "doc": "`sviTotalVariance params k` evaluates Gatheral raw SVI total variance `w(k)` at log-moneyness `k = ln(K / F)`.\n\n",
+     "page": "sig/VOL_SURFACE.md#val-svitotalvariance"
+    },
+    {
+     "kind": "val",
+     "name": "sabrImpliedVolBlack",
+     "spec": "val sabrImpliedVolBlack : sabr_params -> {forward : real, strike : real, expiry : real} -> real",
+     "doc": "`sabrImpliedVolBlack params q` evaluates the Hagan (2002) lognormal Black implied volatility for `q`.\n\n**Raises** `Money.FinanceError` if `forward <= 0`, `strike <= 0`, `expiry <= 0`, or SABR parameters are invalid.\n\n",
+     "page": "sig/VOL_SURFACE.md#val-sabrimpliedvolblack"
+    },
+    {
+     "kind": "val",
+     "name": "sabrImpliedVolNormal",
+     "spec": "val sabrImpliedVolNormal : sabr_params -> {forward : real, strike : real, expiry : real} -> real",
+     "doc": "`sabrImpliedVolNormal params q` evaluates the Hagan (2002) Bachelier normal implied volatility for `q`.\n\n**Raises** `Money.FinanceError` if `expiry <= 0` or SABR parameters are invalid.\n\n",
+     "page": "sig/VOL_SURFACE.md#val-sabrimpliedvolnormal"
+    },
+    {
+     "kind": "val",
+     "name": "calibrateSviSlice",
+     "spec": "val calibrateSviSlice : {\n  expiry : real,\n  forward : real,\n  strikes : real vector,\n  blackVols : real vector\n} -> {params : svi_params, rmseVol : real}",
+     "doc": "`calibrateSviSlice spec` fits no-arbitrage-constrained SVI parameters to strike/Black-vol pairs via damped least squares.\n\n**Raises** `Money.FinanceError` if fewer than 3 valid quotes are supplied.\n\n",
+     "page": "sig/VOL_SURFACE.md#val-calibratesvislice"
+    },
+    {
+     "kind": "val",
+     "name": "calibrateSabrSlice",
+     "spec": "val calibrateSabrSlice : {\n  expiry : real,\n  forward : real,\n  beta : real,\n  strikes : real vector,\n  vols : real vector,\n  quoteType : vol_quote_type\n} -> {params : sabr_params, rmseVol : real}",
+     "doc": "`calibrateSabrSlice spec` fits SABR `(alpha, rho, nu)` for fixed `#beta spec` to strike/vol quotes under `#quoteType spec`.\n\n**Raises** `Money.FinanceError` if fewer than 3 valid quotes are supplied or `beta` is outside `[0, 1]`.\n\n",
+     "page": "sig/VOL_SURFACE.md#val-calibratesabrslice"
+    },
+    {
+     "kind": "val",
+     "name": "id",
+     "spec": "val id : t -> string",
+     "doc": "`id s` returns the surface identifier of `s`.\n\n",
+     "page": "sig/VOL_SURFACE.md#val-id"
+    },
+    {
+     "kind": "val",
+     "name": "asOf",
+     "spec": "val asOf : t -> CivilDate.t",
+     "doc": "`asOf s` returns the anchor valuation date of `s`.\n\n",
+     "page": "sig/VOL_SURFACE.md#val-asof"
+    },
+    {
+     "kind": "val",
+     "name": "dayCount",
+     "spec": "val dayCount : t -> BusinessCalendar.day_count",
+     "doc": "`dayCount s` returns the year-fraction convention of `s`.\n\n",
+     "page": "sig/VOL_SURFACE.md#val-daycount"
+    },
+    {
+     "kind": "val",
+     "name": "quoteType",
+     "spec": "val quoteType : t -> vol_quote_type",
+     "doc": "`quoteType s` returns the native quoting convention of `s`.\n\n",
+     "page": "sig/VOL_SURFACE.md#val-quotetype"
+    },
+    {
+     "kind": "val",
+     "name": "impliedVolBlack",
+     "spec": "val impliedVolBlack : t -> {expiry : real, forward : real, strike : real} -> real",
+     "doc": "`impliedVolBlack s q` evaluates the lognormal Black implied volatility at `q`.\n\n",
+     "page": "sig/VOL_SURFACE.md#val-impliedvolblack"
+    },
+    {
+     "kind": "val",
+     "name": "impliedVolBlackAtDate",
+     "spec": "val impliedVolBlackAtDate : t -> {expiryDate : CivilDate.t, forward : real, strike : real} -> real",
+     "doc": "`impliedVolBlackAtDate s q` evaluates the lognormal Black implied volatility at `#expiryDate q`.\n\n",
+     "page": "sig/VOL_SURFACE.md#val-impliedvolblackatdate"
+    },
+    {
+     "kind": "val",
+     "name": "impliedVolNormal",
+     "spec": "val impliedVolNormal : t -> {expiry : real, forward : real, strike : real} -> real",
+     "doc": "`impliedVolNormal s q` evaluates the Bachelier normal implied volatility at `q`.\n\n",
+     "page": "sig/VOL_SURFACE.md#val-impliedvolnormal"
+    },
+    {
+     "kind": "val",
+     "name": "totalVariance",
+     "spec": "val totalVariance : t -> {expiry : real, forward : real, strike : real} -> real",
+     "doc": "`totalVariance s q` evaluates total lognormal variance `w(k, T) = T * sigma_B^2`.\n\n",
+     "page": "sig/VOL_SURFACE.md#val-totalvariance"
+    },
+    {
+     "kind": "val",
+     "name": "localVolDupire",
+     "spec": "val localVolDupire : t -> {expiry : real, forward : real, strike : real} -> real",
+     "doc": "`localVolDupire s q` evaluates Dupire local volatility `sigma_loc(K, T)` from total-variance finite differences.\n\n",
+     "page": "sig/VOL_SURFACE.md#val-localvoldupire"
+    },
+    {
+     "kind": "val",
+     "name": "checkArbitrage",
+     "spec": "val checkArbitrage : t -> {\n  expiries : real vector,\n  forwards : real vector,\n  logMoneynessGrid : real vector\n} -> arbitrage_report",
+     "doc": "`checkArbitrage s grid` checks calendar-spread and Durrleman butterfly no-arbitrage across `grid`.\n\n",
+     "page": "sig/VOL_SURFACE.md#val-checkarbitrage"
+    },
+    {
+     "kind": "val",
+     "name": "parallelShiftVol",
+     "spec": "val parallelShiftVol : t * real -> t",
+     "doc": "`parallelShiftVol (s, shiftAbs)` shifts the surface volatility uniformly by `shiftAbs` (floored at `1e~4`).\n\n",
+     "page": "sig/VOL_SURFACE.md#val-parallelshiftvol"
+    }
+   ]
+  },
+  "XVA": {
+   "doc": "Portfolio fair-value and linearized bilateral XVA valuation engine:\nISDA Master Agreement netting-set resolution, CSA collateral dynamics with\nMargin Period of Risk (MPoR), exposure profiles (EPE/ENE/EffEPE/PFE),\nCVA/DVA/FCA/FBA/ColVA/MVA, and pre-deal marginal incremental XVA.\n\n",
+   "page": "sig/XVA.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "xva_mode",
+     "spec": "datatype xva_mode =\n    UnilateralCva\n  | BilateralCvaDva\n  | FullLinearXva",
+     "doc": "Linearized XVA valuation scope controlling bilateral survival conditioning and funding terms.\n\n",
+     "page": "sig/XVA.md#type-xva_mode"
+    },
+    {
+     "kind": "type",
+     "name": "config",
+     "spec": "type config = {\n  mode : xva_mode,\n  mc : MonteCarlo.config,\n  pfeQuantile1 : real,\n  pfeQuantile2 : real,\n  mvaInitialMarginQuantile : real,\n  wrongWayCorrelation : bool\n}",
+     "doc": "Portfolio XVA simulation and quantile configuration.\n\n",
+     "page": "sig/XVA.md#type-config"
+    },
+    {
+     "kind": "type",
+     "name": "exposure_profile",
+     "spec": "type exposure_profile = {\n  dates : CivilDate.t vector,\n  yearFracs : real vector,\n  expectedMtM : real vector,\n  epe : real vector,\n  ene : real vector,\n  effectiveEpe : real vector,\n  pfe1 : real vector,\n  pfe2 : real vector,\n  expectedCollateral : real vector\n}",
+     "doc": "Term-structure exposure profile on the simulation grid for plotting and regulatory reporting.\n\n",
+     "page": "sig/XVA.md#type-exposure_profile"
+    },
+    {
+     "kind": "type",
+     "name": "xva_amounts",
+     "spec": "type xva_amounts = {\n  currency : Money.currency,\n  baseFairValue : real,\n  cva : real,\n  dva : real,\n  fca : real,\n  fba : real,\n  fva : real,\n  colva : real,\n  mva : real,\n  totalXva : real,\n  adjustedValue : real\n}",
+     "doc": "Signed valuation adjustments in reporting currency (`adjustedValue = baseFairValue + totalXva`, with `cva <= 0`, `dva >= 0`).\n\n",
+     "page": "sig/XVA.md#type-xva_amounts"
+    },
+    {
+     "kind": "type",
+     "name": "netting_set_report",
+     "spec": "type netting_set_report = {\n  nettingSet : Legal.netting_set,\n  uncollateralizedProfile : exposure_profile,\n  collateralizedProfile : exposure_profile,\n  amounts : xva_amounts\n}",
+     "doc": "Per-netting-set XVA report comparing uncollateralized and CSA-collateralized exposure profiles.\n\n",
+     "page": "sig/XVA.md#type-netting_set_report"
+    },
+    {
+     "kind": "type",
+     "name": "portfolio_fair_value",
+     "spec": "type portfolio_fair_value = {\n  portfolioId : string,\n  reportingCurrency : Money.currency,\n  totalNpv : Money.amount,\n  tradeNpvs : (string * Money.amount) vector\n}",
+     "doc": "Portfolio Fair Value mode summary with per-trade valuations.\n\n",
+     "page": "sig/XVA.md#type-portfolio_fair_value"
+    },
+    {
+     "kind": "type",
+     "name": "portfolio_xva_report",
+     "spec": "type portfolio_xva_report = {\n  portfolioId : string,\n  reportingCurrency : Money.currency,\n  totals : xva_amounts,\n  unnettedEpePeak : real,\n  nettedUncollateralizedEpePeak : real,\n  collateralizedEpePeak : real,\n  nettingBenefitRatio : real,\n  nettingSets : netting_set_report vector\n}",
+     "doc": "Complete portfolio XVA report aggregating all unnetted singletons and ISDA netting sets.\n\n",
+     "page": "sig/XVA.md#type-portfolio_xva_report"
+    },
+    {
+     "kind": "val",
+     "name": "defaultConfig",
+     "spec": "val defaultConfig : config",
+     "doc": "Default XVA configuration (`FullLinearXva`, `pfeQuantile1 = 0.95`, `pfeQuantile2 = 0.99`, `mvaInitialMarginQuantile = 0.99`).\n\n",
+     "page": "sig/XVA.md#val-defaultconfig"
+    },
+    {
+     "kind": "val",
+     "name": "valuePortfolioFairValue",
+     "spec": "val valuePortfolioFairValue : Pricing.method -> {\n  market : Market.t,\n  fixings : Market.fixings\n} -> Instrument.portfolio -> portfolio_fair_value",
+     "doc": "`valuePortfolioFairValue meth env pf` values all trades in `pf` in Fair Value mode under `meth` (zero credit/funding adjustments).\n\n**Example** `let val pf = {id = \"EMPTY\", ourParty = \"US\", reportingCurrency = Money.usd, trades = Vector.fromList []} val m = Market.empty (CivilDate.fromYmd {year = 2026, month = 1, day = 1}) val fv = valuePortfolioFairValue Pricing.Analytical {market = m, fixings = Market.emptyFixings} pf in Real.abs (#amount (#totalNpv fv)) < 1.0e~15 end`\n\n",
+     "page": "sig/XVA.md#val-valueportfoliofairvalue"
+    },
+    {
+     "kind": "val",
+     "name": "valuePortfolioXva",
+     "spec": "val valuePortfolioXva : config -> {\n  market : Market.t,\n  fixings : Market.fixings,\n  legalBook : Legal.book\n} -> Instrument.portfolio -> portfolio_xva_report",
+     "doc": "`valuePortfolioXva cfg env pf` resolves netting sets, simulates joint correlated scenarios, models CSA `MPoR` collateral, and computes portfolio XVA.\n\nEvaluates pathwise trade MtMs without nested MC using `Legal.resolveNettingSets` as of `Market.asOf (#market env)`.\n\n",
+     "page": "sig/XVA.md#val-valueportfolioxva"
+    },
+    {
+     "kind": "val",
+     "name": "incrementalXva",
+     "spec": "val incrementalXva : config -> {\n  market : Market.t,\n  fixings : Market.fixings,\n  legalBook : Legal.book,\n  existingPortfolio : Instrument.portfolio,\n  candidateTrade : Instrument.trade\n} -> {standaloneXva : xva_amounts, marginalXva : xva_amounts}",
+     "doc": "`incrementalXva cfg env` computes both standalone XVA and pre-deal marginal XVA (`XVA(pf + trade) - XVA(pf)`) of `#candidateTrade env` on common random numbers.\n\n",
+     "page": "sig/XVA.md#val-incrementalxva"
+    }
+   ]
+  },
+  "YIELD_CURVE": {
+   "doc": "Multi-curve interest-rate term structures: OIS/CSA discount curves, IBOR/RFR\ntenor projection curves, FX-swap-implied cross-currency basis curves,\narbitrage-aware interpolation, and Brent sequential bootstrapping.\n\n",
+   "page": "sig/YIELD_CURVE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Immutable calibrated yield term structure anchored at a valuation date `asOf`.\n\n",
+     "page": "sig/YIELD_CURVE.md#type-t"
+    },
+    {
+     "kind": "datatype",
+     "name": "interp_kind",
+     "spec": "datatype interp_kind =\n    LogLinearDiscount\n  | MonotonePchipZero\n  | LogCubicDiscount",
+     "doc": "Arbitrage-aware curve interpolation scheme between calibrated maturity pillars.\n\n",
+     "page": "sig/YIELD_CURVE.md#type-interp_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "rate_compounding",
+     "spec": "datatype rate_compounding =\n    Continuous\n  | Simple\n  | Periodic of int",
+     "doc": "Rate compounding convention for zero-rate extraction and construction.\n\n",
+     "page": "sig/YIELD_CURVE.md#type-rate_compounding"
+    },
+    {
+     "kind": "datatype",
+     "name": "rate_helper",
+     "spec": "datatype rate_helper =\n    DepositHelper of {\n      tenorLabel : string,\n      startDate : CivilDate.t,\n      maturity : CivilDate.t,\n      rate : real,\n      dayCount : BusinessCalendar.day_count\n    }\n  | FraHelper of {\n      tenorLabel : string,\n      startDate : CivilDate.t,\n      endDate : CivilDate.t,\n      rate : real,\n      dayCount : BusinessCalendar.day_count\n    }\n  | OisSwapHelper of {\n      tenorLabel : string,\n      schedule : BusinessCalendar.schedule_spec,\n      fixedRate : real,\n      fixedDayCount : BusinessCalendar.day_count,\n      floatDayCount : BusinessCalendar.day_count\n    }\n  | IborSwapHelper of {\n      tenorLabel : string,\n      fixedSchedule : BusinessCalendar.schedule_spec,\n      floatSchedule : BusinessCalendar.schedule_spec,\n      fixedRate : real,\n      fixedDayCount : BusinessCalendar.day_count,\n      floatDayCount : BusinessCalendar.day_count\n    }\n  | ZeroBondHelper of {\n      tenorLabel : string,\n      maturity : CivilDate.t,\n      pricePct : real\n    }\n  | CouponBondHelper of {\n      tenorLabel : string,\n      schedule : BusinessCalendar.schedule_spec,\n      couponRate : real,\n      dirtyPricePct : real,\n      dayCount : BusinessCalendar.day_count\n    }",
+     "doc": "Par market calibration instrument consumed by single- and dual-curve bootstrappers.\n\n",
+     "page": "sig/YIELD_CURVE.md#type-rate_helper"
+    },
+    {
+     "kind": "val",
+     "name": "maxPillars",
+     "spec": "val maxPillars : int",
+     "doc": "Maximum number of calibration pillars permitted per curve (`512`) to bound bootstrap work.\n\n",
+     "page": "sig/YIELD_CURVE.md#val-maxpillars"
+    },
+    {
+     "kind": "val",
+     "name": "flat",
+     "spec": "val flat : {\n  id : string,\n  currency : Money.currency,\n  asOf : CivilDate.t,\n  continuousRate : real,\n  dayCount : BusinessCalendar.day_count\n} -> t",
+     "doc": "`flat spec` builds a flat continuously compounded yield curve at `#continuousRate spec`.\n\n**Raises** `Money.FinanceError` if `#continuousRate spec` is non-finite.\n\n**Example** `let val d0 = CivilDate.fromYmd {year = 2026, month = 1, day = 1} val c = flat {id = \"USD-OIS\", currency = Money.usd, asOf = d0, continuousRate = 0.04, dayCount = BusinessCalendar.Act365Fixed} in Real.abs (discount (c, d0) - 1.0) < 1.0e~15 end`\n\n",
+     "page": "sig/YIELD_CURVE.md#val-flat"
+    },
+    {
+     "kind": "val",
+     "name": "fromDiscountFactors",
+     "spec": "val fromDiscountFactors : {\n  id : string,\n  currency : Money.currency,\n  asOf : CivilDate.t,\n  dayCount : BusinessCalendar.day_count,\n  interp : interp_kind,\n  pillars : (CivilDate.t * real) vector\n} -> t",
+     "doc": "`fromDiscountFactors spec` builds a curve directly from strictly increasing pillar dates and positive discount factors.\n\n**Raises** `Money.FinanceError` if pillars are empty, unsorted, exceed `maxPillars`, or have non-positive discount factors.\n\n",
+     "page": "sig/YIELD_CURVE.md#val-fromdiscountfactors"
+    },
+    {
+     "kind": "val",
+     "name": "fromZeroRates",
+     "spec": "val fromZeroRates : {\n  id : string,\n  currency : Money.currency,\n  asOf : CivilDate.t,\n  dayCount : BusinessCalendar.day_count,\n  compounding : rate_compounding,\n  interp : interp_kind,\n  pillars : (CivilDate.t * real) vector\n} -> t",
+     "doc": "`fromZeroRates spec` builds a curve from strictly increasing pillar dates and zero rates under `#compounding spec`.\n\n**Raises** `Money.FinanceError` if pillars are invalid or produce non-positive discount factors.\n\n",
+     "page": "sig/YIELD_CURVE.md#val-fromzerorates"
+    },
+    {
+     "kind": "val",
+     "name": "bootstrapDiscount",
+     "spec": "val bootstrapDiscount : {\n  id : string,\n  currency : Money.currency,\n  asOf : CivilDate.t,\n  dayCount : BusinessCalendar.day_count,\n  interp : interp_kind,\n  helpers : rate_helper list\n} -> t",
+     "doc": "`bootstrapDiscount spec` sequentially bootstraps an OIS/discount curve from `#helpers spec` via safeguarded Brent root-finding.\n\n**Raises** `Money.FinanceError` on duplicate/unsorted maturities, arbitrage violations, or solver failure.\n\n",
+     "page": "sig/YIELD_CURVE.md#val-bootstrapdiscount"
+    },
+    {
+     "kind": "val",
+     "name": "bootstrapProjection",
+     "spec": "val bootstrapProjection : {\n  id : string,\n  currency : Money.currency,\n  asOf : CivilDate.t,\n  dayCount : BusinessCalendar.day_count,\n  interp : interp_kind,\n  discountCurve : t,\n  helpers : rate_helper list\n} -> t",
+     "doc": "`bootstrapProjection spec` bootstraps a multi-curve tenor projection curve given an already calibrated `#discountCurve spec`.\n\n**Raises** `Money.FinanceError` on invalid helpers, currency mismatch, or solver failure.\n\n",
+     "page": "sig/YIELD_CURVE.md#val-bootstrapprojection"
+    },
+    {
+     "kind": "val",
+     "name": "bootstrapFxImpliedDiscount",
+     "spec": "val bootstrapFxImpliedDiscount : {\n  id : string,\n  quoteCurrency : Money.currency,\n  asOf : CivilDate.t,\n  dayCount : BusinessCalendar.day_count,\n  interp : interp_kind,\n  spotQuotePerBase : real,\n  baseDiscountCurve : t,\n  pillars : {tenorLabel : string, maturity : CivilDate.t, outrightForward : real} list\n} -> t",
+     "doc": "`bootstrapFxImpliedDiscount spec` constructs a cross-currency basis-adjusted quote-currency discount curve via covered interest-rate parity.\n\nCalibrates against `#baseDiscountCurve spec`.\n\n**Raises** `Money.FinanceError` if spot or outright forwards are non-positive or pillars are invalid.\n\n",
+     "page": "sig/YIELD_CURVE.md#val-bootstrapfximplieddiscount"
+    },
+    {
+     "kind": "val",
+     "name": "id",
+     "spec": "val id : t -> string",
+     "doc": "`id c` returns the curve identifier string of `c`.\n\n",
+     "page": "sig/YIELD_CURVE.md#val-id"
+    },
+    {
+     "kind": "val",
+     "name": "currency",
+     "spec": "val currency : t -> Money.currency",
+     "doc": "`currency c` returns the ISO currency of `c`.\n\n",
+     "page": "sig/YIELD_CURVE.md#val-currency"
+    },
+    {
+     "kind": "val",
+     "name": "asOf",
+     "spec": "val asOf : t -> CivilDate.t",
+     "doc": "`asOf c` returns the valuation anchor date of `c`.\n\n",
+     "page": "sig/YIELD_CURVE.md#val-asof"
+    },
+    {
+     "kind": "val",
+     "name": "dayCount",
+     "spec": "val dayCount : t -> BusinessCalendar.day_count",
+     "doc": "`dayCount c` returns the internal curve year-fraction convention of `c`.\n\n",
+     "page": "sig/YIELD_CURVE.md#val-daycount"
+    },
+    {
+     "kind": "val",
+     "name": "interp",
+     "spec": "val interp : t -> interp_kind",
+     "doc": "`interp c` returns the interpolation scheme of `c`.\n\n",
+     "page": "sig/YIELD_CURVE.md#val-interp"
+    },
+    {
+     "kind": "val",
+     "name": "pillars",
+     "spec": "val pillars : t -> (CivilDate.t * real) vector",
+     "doc": "`pillars c` returns the calibrated `(maturityDate, discountFactor)` pillar vector of `c`.\n\n",
+     "page": "sig/YIELD_CURVE.md#val-pillars"
+    },
+    {
+     "kind": "val",
+     "name": "yearFrac",
+     "spec": "val yearFrac : t * CivilDate.t -> real",
+     "doc": "`yearFrac (c, d)` computes the curve time in years from `asOf c` to `d`.\n\n",
+     "page": "sig/YIELD_CURVE.md#val-yearfrac"
+    },
+    {
+     "kind": "val",
+     "name": "discount",
+     "spec": "val discount : t * CivilDate.t -> real",
+     "doc": "`discount (c, d)` evaluates the discount factor `P(asOf, d)` (`1.0` at `d = asOf`).\n\n**Raises** `Money.FinanceError` if `d` precedes `asOf c`.\n\n",
+     "page": "sig/YIELD_CURVE.md#val-discount"
+    },
+    {
+     "kind": "val",
+     "name": "discountAtTime",
+     "spec": "val discountAtTime : t * real -> real",
+     "doc": "`discountAtTime (c, tYears)` evaluates `P(0, tYears)` for `tYears >= 0.0`.\n\n**Raises** `Money.FinanceError` if `tYears < 0.0` or non-finite.\n\n",
+     "page": "sig/YIELD_CURVE.md#val-discountattime"
+    },
+    {
+     "kind": "val",
+     "name": "forwardDiscount",
+     "spec": "val forwardDiscount : t * CivilDate.t * CivilDate.t -> real",
+     "doc": "`forwardDiscount (c, d1, d2)` evaluates `P(asOf, d2) / P(asOf, d1)` for `asOf <= d1 <= d2`.\n\n**Raises** `Money.FinanceError` if `d1 < asOf c` or `d2 < d1`.\n\n",
+     "page": "sig/YIELD_CURVE.md#val-forwarddiscount"
+    },
+    {
+     "kind": "val",
+     "name": "zeroRate",
+     "spec": "val zeroRate : t * rate_compounding * CivilDate.t -> real",
+     "doc": "`zeroRate (c, comp, d)` returns the zero rate at `d` under compounding convention `comp`.\n\n**Raises** `Money.FinanceError` if `d < asOf c` or `Periodic m` has `m <= 0`.\n\n",
+     "page": "sig/YIELD_CURVE.md#val-zerorate"
+    },
+    {
+     "kind": "val",
+     "name": "zeroRateAtTime",
+     "spec": "val zeroRateAtTime : t * real -> real",
+     "doc": "`zeroRateAtTime (c, tYears)` returns the continuously compounded zero rate at `tYears >= 0.0`.\n\n",
+     "page": "sig/YIELD_CURVE.md#val-zerorateattime"
+    },
+    {
+     "kind": "val",
+     "name": "instForwardAtTime",
+     "spec": "val instForwardAtTime : t * real -> real",
+     "doc": "`instForwardAtTime (c, tYears)` evaluates the instantaneous forward rate `f(0, tYears) = -d/dt ln P(0, t)`.\n\n",
+     "page": "sig/YIELD_CURVE.md#val-instforwardattime"
+    },
+    {
+     "kind": "val",
+     "name": "forwardRate",
+     "spec": "val forwardRate : t * BusinessCalendar.day_count * CivilDate.t * CivilDate.t -> real",
+     "doc": "`forwardRate (c, dc, d1, d2)` evaluates the simply compounded forward rate `(P(0, d1)/P(0, d2) - 1) / tau(d1, d2)`.\n\n**Raises** `Money.FinanceError` if `d2 <= d1` or `d1 < asOf c`.\n\n",
+     "page": "sig/YIELD_CURVE.md#val-forwardrate"
+    },
+    {
+     "kind": "val",
+     "name": "compoundedRfr",
+     "spec": "val compoundedRfr : {\n  curve : t,\n  calendar : BusinessCalendar.t,\n  dayCount : BusinessCalendar.day_count,\n  startDate : CivilDate.t,\n  endDate : CivilDate.t,\n  lookupFixing : CivilDate.t -> real option\n} -> real",
+     "doc": "`compoundedRfr spec` computes the backward-looking daily compounded RFR over `[#startDate spec, #endDate spec]`.\n\nCombines historical `#lookupFixing spec` on dates `< asOf c` with projected overnight forward rates from `c` on dates `>= asOf c`.\n\n",
+     "page": "sig/YIELD_CURVE.md#val-compoundedrfr"
+    },
+    {
+     "kind": "val",
+     "name": "parallelShiftBps",
+     "spec": "val parallelShiftBps : t * real -> t",
+     "doc": "`parallelShiftBps (c, bps)` returns a curve whose continuous zero rates are shifted uniformly by `bps * 1e~4`.\n\n",
+     "page": "sig/YIELD_CURVE.md#val-parallelshiftbps"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Contract": "CONTRACT",
+  "CreditCurve": "CREDIT_CURVE",
+  "Instrument": "INSTRUMENT",
+  "Legal": "LEGAL",
+  "Market": "MARKET",
+  "Money": "MONEY",
+  "MonteCarlo": "MONTE_CARLO",
+  "Pricing": "PRICING",
+  "Risk": "RISK",
+  "SyntheticMarket": "SYNTHETIC_MARKET",
+  "VolSurface": "VOL_SURFACE",
+  "Xva": "XVA",
+  "YieldCurve": "YIELD_CURVE"
+ }
+}
