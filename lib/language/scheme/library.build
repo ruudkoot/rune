@@ -1,0 +1,55 @@
+(* The Scheme front end, core IR, Flatt sets-of-scopes hygienic expander,
+   and runtime support layer of rscheme (docs/plans/language/scheme.md):
+   dialect-aware UTF-8 syntax/reader/printer (M4), ScmCore IR and CPS
+   reference interpreter (M6), sets-of-scopes expander (M5), and SML runtime
+   support + numeric tower + ports + bytevectors + records (M7).
+   Rune alone builds it (D17). *)
+requires collections binary unicode digest rational math random end
+exports (
+  (* syntax *)
+  structure ScmSource, signature SCM_SOURCE,
+  structure ScmDialect, signature SCM_DIALECT,
+  structure ScmDatum, signature SCM_DATUM,
+  structure ScmLexer, signature SCM_LEXER,
+  structure ScmReader, signature SCM_READER,
+  structure ScmPrint, signature SCM_PRINT,
+  (* core *)
+  structure ScmCore, signature SCM_CORE,
+  structure ScmLetrec, signature SCM_LETREC,
+  structure ScmAssignConv, signature SCM_ASSIGN_CONV,
+  structure ScmCoreText, signature SCM_CORE_TEXT,
+  structure ScmCoreLint, signature SCM_CORE_LINT,
+  structure ScmInterp, signature SCM_INTERP,
+  (* expand *)
+  structure ScmScopes, signature SCM_SCOPES,
+  structure ScmSyntaxObj, signature SCM_SYNTAX_OBJ,
+  structure ScmExpand, signature SCM_EXPAND,
+  structure ScmExpandLint, signature SCM_EXPAND_LINT,
+  (* runtime *)
+  structure ScmVal, signature SCM_VAL,
+  structure ScmNum, signature SCM_NUM,
+  structure ScmEqual, signature SCM_EQUAL,
+  structure ScmControl, signature SCM_CONTROL,
+  structure ScmRecords, signature SCM_RECORDS,
+  structure ScmPorts, signature SCM_PORTS,
+  structure ScmBytevec, signature SCM_BYTEVEC,
+  structure ScmHashtab, signature SCM_HASHTAB,
+  structure ScmEnums, signature SCM_ENUMS,
+  structure ScmPrims, signature SCM_PRIMS,
+  structure ScmSupport, signature SCM_SUPPORT,
+  (* library *)
+  structure ScmLibrary, signature SCM_LIBRARY,
+  structure ScmR6rsLib, signature SCM_R6RS_LIB
+)
+friends ../../../rscheme.build ../../../tests/scm/abi/support_abi.build end
+annotate "demand" in
+  use syntax/syntax.build
+  use core/core.build
+  use expand/expand.build
+  use runtime/runtime.build
+  files
+    library/scm_library_sig.sml
+    library/scm_r6rs_lib.sml
+    library/scm_library.sml
+  end
+end

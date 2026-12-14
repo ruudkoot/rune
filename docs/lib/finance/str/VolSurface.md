@@ -1,0 +1,57 @@
+# structure VolSurface
+
+[Financial instruments, derivatives pricing, risk, and XVA](../README.md) &rsaquo; Finance &rsaquo; [Structures](../structures.md) &rsaquo; **VolSurface**
+
+|  |  |
+| --- | --- |
+| Signature | [`VOL_SURFACE`](../sig/VOL_SURFACE.md) |
+| Status | required |
+| Members | 29 |
+| Tests | not listed |
+| Source | [lib/finance/vol\_surface.sml](../../../../lib/finance/vol_surface.sml) |
+
+## Synopsis
+
+```sml
+structure VolSurface :> VOL_SURFACE
+```
+
+## Members
+
+What each means is on [`VOL_SURFACE`](../sig/VOL_SURFACE.md); the types are this structure's own.
+
+|  | Member | Is |
+| --- | --- | --- |
+| type | [`arbitrage_report`](../sig/VOL_SURFACE.md#type-arbitrage_report) | `{butterflyFree : bool, calendarFree : bool, minDensityProxy : real, minTotalVarianceSlope : real, notes : string list}` |
+| type | [`fx_delta_slice`](../sig/VOL_SURFACE.md#type-fx_delta_slice) | `{atmVol : real, bf10 : real option, bf25 : real, expiry : real, forward : real, rr10 : real option, rr25 : real}` |
+| type | [`sabr_params`](../sig/VOL_SURFACE.md#type-sabr_params) | `{alpha : real, beta : real, nu : real, rho : real}` |
+| type | [`svi_params`](../sig/VOL_SURFACE.md#type-svi_params) | `{a : real, b : real, m : real, rho : real, sigma : real}` |
+| type | [`t`](../sig/VOL_SURFACE.md#type-t) | *a type of its own* |
+| datatype | [`vol_quote_type`](../sig/VOL_SURFACE.md#type-vol_quote_type) | `LognormalBlack` &#124; `NormalBachelier` |
+| val | [`asOf`](../sig/VOL_SURFACE.md#val-asof) | `t -> CivilDate.t` |
+| val | [`calibrateSabrSlice`](../sig/VOL_SURFACE.md#val-calibratesabrslice) | `{beta : real, expiry : real, forward : real, quoteType : vol_quote_type, strikes : real vector, vols : real vector} -> {params : sabr_params, rmseVol : real}` |
+| val | [`calibrateSviSlice`](../sig/VOL_SURFACE.md#val-calibratesvislice) | `{blackVols : real vector, expiry : real, forward : real, strikes : real vector} -> {params : svi_params, rmseVol : real}` |
+| val | [`checkArbitrage`](../sig/VOL_SURFACE.md#val-checkarbitrage) | `t -> {expiries : real vector, forwards : real vector, logMoneynessGrid : real vector} -> arbitrage_report` |
+| val | [`dayCount`](../sig/VOL_SURFACE.md#val-daycount) | `t -> BusinessCalendar.day_count` |
+| val | [`flatBlack`](../sig/VOL_SURFACE.md#val-flatblack) | `{asOf : CivilDate.t, dayCount : BusinessCalendar.day_count, id : string, vol : real} -> t` |
+| val | [`flatNormal`](../sig/VOL_SURFACE.md#val-flatnormal) | `{asOf : CivilDate.t, dayCount : BusinessCalendar.day_count, id : string, normalVol : real} -> t` |
+| val | [`fromFxDeltaSlices`](../sig/VOL_SURFACE.md#val-fromfxdeltaslices) | `{asOf : CivilDate.t, dayCount : BusinessCalendar.day_count, id : string, slices : fx_delta_slice vector} -> t` |
+| val | [`fromSabrSlices`](../sig/VOL_SURFACE.md#val-fromsabrslices) | `{asOf : CivilDate.t, dayCount : BusinessCalendar.day_count, id : string, quoteType : vol_quote_type, slices : {expiry : real, forward : real, params : sabr_params} vector} -> t` |
+| val | [`fromStrikeGrid`](../sig/VOL_SURFACE.md#val-fromstrikegrid) | `{asOf : CivilDate.t, dayCount : BusinessCalendar.day_count, expiries : real vector, forwards : real vector, id : string, quoteType : vol_quote_type, strikes : real vector, vols : real vector vector} -> t` |
+| val | [`fromSviSlices`](../sig/VOL_SURFACE.md#val-fromsvislices) | `{asOf : CivilDate.t, dayCount : BusinessCalendar.day_count, id : string, slices : {expiry : real, forward : real, params : svi_params} vector} -> t` |
+| val | [`id`](../sig/VOL_SURFACE.md#val-id) | `t -> string` |
+| val | [`impliedVolBlack`](../sig/VOL_SURFACE.md#val-impliedvolblack) | `t -> {expiry : real, forward : real, strike : real} -> real` |
+| val | [`impliedVolBlackAtDate`](../sig/VOL_SURFACE.md#val-impliedvolblackatdate) | `t -> {expiryDate : CivilDate.t, forward : real, strike : real} -> real` |
+| val | [`impliedVolNormal`](../sig/VOL_SURFACE.md#val-impliedvolnormal) | `t -> {expiry : real, forward : real, strike : real} -> real` |
+| val | [`localVolDupire`](../sig/VOL_SURFACE.md#val-localvoldupire) | `t -> {expiry : real, forward : real, strike : real} -> real` |
+| val | [`maxSlices`](../sig/VOL_SURFACE.md#val-maxslices) | `int` |
+| val | [`parallelShiftVol`](../sig/VOL_SURFACE.md#val-parallelshiftvol) | `t * real -> t` |
+| val | [`quoteType`](../sig/VOL_SURFACE.md#val-quotetype) | `t -> vol_quote_type` |
+| val | [`sabrImpliedVolBlack`](../sig/VOL_SURFACE.md#val-sabrimpliedvolblack) | `sabr_params -> {expiry : real, forward : real, strike : real} -> real` |
+| val | [`sabrImpliedVolNormal`](../sig/VOL_SURFACE.md#val-sabrimpliedvolnormal) | `sabr_params -> {expiry : real, forward : real, strike : real} -> real` |
+| val | [`sviTotalVariance`](../sig/VOL_SURFACE.md#val-svitotalvariance) | `svi_params -> real -> real` |
+| val | [`totalVariance`](../sig/VOL_SURFACE.md#val-totalvariance) | `t -> {expiry : real, forward : real, strike : real} -> real` |
+
+---
+
+<sub>Generated by runedoc from lib/finance/vol\_surface.sml; do not edit.</sub>

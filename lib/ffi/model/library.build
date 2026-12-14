@@ -1,5 +1,5 @@
 (* Foreign declarations, policy and projection; independent of native calls. *)
-libraries json language/c end
+libraries collections json language/c end
 annotate "demand" in
   model_sig.sml
   model.sml

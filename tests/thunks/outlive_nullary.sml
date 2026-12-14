@@ -12,7 +12,9 @@ struct
 end
 fun churn 0 acc = acc
   | churn n acc = churn (n - 1) (n :: acc)
-fun spin n = let fun go (0, s) = s | go (i, s) = go (i - 1, s + length (churn 3000 [])) in go (n, 0) end
+(* a tenth of the churn it had, and then a full collection, so that every way
+   collects here, the plain ones too, at a tenth of the cost under --gc-stress *)
+fun spin n = let fun go (0, s) = s | go (i, s) = go (i - 1, s + length (churn 3000 [])) in go (n div 10, 0) before Runtime.collect () end
 datatype color = Red | Green
 fun name Red = "red" | name Green = "green"
 fun run () =

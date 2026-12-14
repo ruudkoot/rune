@@ -23,10 +23,10 @@ struct
     let val environment = case level of NONE => NONE | SOME n => SOME
               (setEnv ("RUNE_BENCH_COMPILE_OPTIONS", "-O" ^ Int.toString n)
                       (unsetEnv ["FORCE_COLOR", "CLICOLOR_FORCE"] (Posix.ProcEnv.environ ())))
-    in Test.requires requires (Test.it name {program = "/bin/sh", args = ["sh", "-c",
+    in HostSuites.suites requires (Test.requires requires (Test.needs (BenchChecks.made requires) (Test.it name {program = "/bin/sh", args = ["sh", "-c",
           "exec \"$RUNE_TEST_ROOT\"/bin/rune-bench-check " ^ String.concatWith " " (List.map quote args)],
           env = environment, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds 3600, cap = 0,
-          cpus = 1, memory = memory, pools = [], exclusive = false, after = after, judge = failLines} : Run.command Test.tree) end
+          cpus = 1, memory = memory, pools = [], exclusive = false, after = after, judge = failLines} : Run.command Test.tree))) end
   fun nativeRequirements spec = case String.fields (fn c => c = #":") spec of
           ["native", host] => ["host:" ^ host] | ["rune", "opt"] => ["native-host"] | _ => []
   fun catalogueTree () =
@@ -40,7 +40,7 @@ struct
           (List.map (fn spec => job (MatrixSuite.path spec) ["bench-catalogue-case", #name r, profile, spec] []
                           (Int.max (100, #memory r div 1024)) (nativeRequirements spec) (if active then NONE else SOME 2)) configs)
         val tags = if active then ["benchmark-catalogue"] else ["check", "bench-smoke", "bench-routine"]
-    in tagged ("covers:examples/benchmarks/*" :: tags) (Test.describe "benchmark-catalogue" (List.map row rows)) end
+    in tagged ("component:perf" :: tags) (Test.describe "benchmark-catalogue" (List.map row rows)) end
   fun tree () =
     let val validation = job "catalogue-valid" ["bench-catalogue-validate"] [] 500 [] NONE
         val routineFaults = List.map (fn (name, args, requires) => job name args [] 1000 requires NONE)
@@ -66,10 +66,10 @@ struct
                  in job name ["inventory-one", name] [] 300 [] NONE end) (InventoryTests.cases ())
     in Test.describe ""
        [Budgets.tree (), BenchChecks.tree (), catalogueTree (),
-        tagged ["check", "bench-smoke", "covers:tests/benchmarks/*"] (Test.describe "benchmark-controller" (validation :: routineFaults)),
-        tagged ["benchmark-extra-checks", "covers:tests/benchmarks/*"] (Test.describe "benchmark-controller" (special @ negative @ states @ oracles @ extras)),
-        tagged ["benchmark-inventory-tests", "covers:tools/generate/inventory*.sml", "covers:tests/runner/inventory-cases.json"]
+        tagged ["check", "bench-smoke", "component:perf"] (Test.describe "benchmark-controller" (validation :: routineFaults)),
+        tagged ["benchmark-extra-checks", "component:perf"] (Test.describe "benchmark-controller" (special @ negative @ states @ oracles @ extras)),
+        tagged ["benchmark-inventory-tests", "component:perf", "component:build"]
              (Test.describe "benchmark-inventory" (job "controller-faults" ["inventory-faults"] [] 500 [] NONE :: inventory)),
-        tagged ["check", "quick", "covers:tests/perf/*"] (Test.describe "benchmark-controller" [job "budget-faults" ["bench-budget-faults"] [] 300 [] NONE])]
+        tagged ["check", "quick", "component:perf"] (Test.describe "benchmark-controller" [job "budget-faults" ["bench-budget-faults"] [] 300 [] NONE])]
     end
 end

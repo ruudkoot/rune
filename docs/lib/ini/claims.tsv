@@ -1,0 +1,19 @@
+name	kind	signature	realisations	status	origin	source
+INI	signature			required	declared	lib/ini/ini_sig.sml
+INI_BUILD	signature			required	declared	lib/ini/ini_build_sig.sml
+INI_CONFIG	signature			required	declared	lib/ini/ini_config_sig.sml
+INI_CURSOR	signature			required	declared	lib/ini/ini_cursor_sig.sml
+INI_DOC	signature			required	declared	lib/ini/ini_doc_sig.sml
+INI_INTERP	signature			required	declared	lib/ini/ini_interp_sig.sml
+INI_PATH	signature			required	declared	lib/ini/ini_path_sig.sml
+INI_POS	signature			required	declared	lib/ini/ini_pos_sig.sml
+INI_STREAM	signature			required	declared	lib/ini/ini_stream_sig.sml
+Ini	structure	INI		required	claimed	lib/ini/ini.sml
+IniBuild	structure	INI_BUILD		required	claimed	lib/ini/ini_build.sml
+IniConfig	structure	INI_CONFIG		required	claimed	lib/ini/ini_config.sml
+IniCursor	structure	INI_CURSOR		required	claimed	lib/ini/ini_cursor.sml
+IniDoc	structure	INI_DOC		required	claimed	lib/ini/ini_doc.sml
+IniInterp	structure	INI_INTERP		required	claimed	lib/ini/ini_interp.sml
+IniPath	structure	INI_PATH		required	claimed	lib/ini/ini_path.sml
+IniPos	structure	INI_POS		required	claimed	lib/ini/ini_pos.sml
+IniStream	structure	INI_STREAM		required	claimed	lib/ini/ini_stream.sml

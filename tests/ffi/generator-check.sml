@@ -244,7 +244,7 @@ struct
         val sources=support @ List.map(fn file=>selected ^ "/" ^ file)["raw_sig.sml","raw.sml","public_sig.sml","public.sml"] @ ["tests/ffi/generator/safe-client.sml"]
         fun one target vm options=
           let val bytecode=directory ^ "/safe-" ^ target ^ ".rbc"
-              val ()=ignore(command true([env("RUNE","bin/rune"),"--target=" ^ target,"--library","ffi/runtime"] @ sources @ ["-o",bytecode]))
+              val ()=ignore(command true([env("RUNE","bin/rune"),"--target=" ^ target,"--library","binary","--library","ffi/runtime"] @ sources @ ["-o",bytecode]))
               val output=command true(vm::options @ ["--gc-stress","7","--gc-verify",bytecode,subject])
               val ()=need(String.isSubstring "PASS generated safe registry cleanup" output,"generated safe fixture did not complete")
           in say output;bytecode end

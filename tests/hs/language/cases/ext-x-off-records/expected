@@ -1,0 +1,3 @@
+Main.hs:6:14: error: conflicting definitions of `x`
+hint: `DuplicateRecordFields` would allow it: -XDuplicateRecordFields on the command line (a module of Haskell 98 reads no extension from its header)
+status 1

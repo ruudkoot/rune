@@ -46,18 +46,24 @@ struct
   (* Markdown for the terminal, at the REPL's width and in its styles *)
   fun render (markdown : string) : string =
     let
-      fun roleOf (r : Markdown.role) =
+      fun roleOf (r : Md.role) =
         case r of
-          Markdown.Head _ => "doc.heading"
-        | Markdown.Mono => "doc.code"
-        | Markdown.Bold => "strong"
-        | Markdown.Anchor _ => "doc.link"
-        | Markdown.Quoted => "faint"
-        | Markdown.Marker => "repl.ui"
-        | Markdown.Ruler => "repl.ui"
-        | Markdown.Italic => "text"
+          Md.Head _ => "doc.heading"
+        | Md.Mono => "doc.code"
+        | Md.Bold => "strong"
+        | Md.Anchor _ => "doc.link"
+        | Md.Quoted => "faint"
+        | Md.AlertRole _ => "faint"
+        | Md.Marker => "repl.ui"
+        | Md.TaskChecked => "repl.ui"
+        | Md.TaskUnchecked => "repl.ui"
+        | Md.Ruler => "repl.ui"
+        | Md.Italic => "text"
+        | Md.Strike => "faint"
+        | Md.MathRole => "doc.code"
+        | Md.FrontmatterRole => "faint"
     in
-      ReplFront.renderAs roleOf (Markdown.toDoc (Markdown.parse markdown))
+      ReplFront.renderAs roleOf (Md.toDoc (Md.parse markdown))
     end
 
   fun paint role s = ReplFront.paint role s

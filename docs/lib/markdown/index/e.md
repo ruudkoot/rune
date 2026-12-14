@@ -1,8 +1,31 @@
 # Index: E
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) **e** [h](h.md) [i](i.md) [l](l.md) [m](m.md) [p](p.md) [q](q.md) [r](r.md) [s](s.md) [t](t.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) **e** [f](f.md) [g](g.md) [h](h.md) [i](i.md) [j](j.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [q](q.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) [w](w.md) [y](y.md)
 
-- `Emphasis` (con): [MARKDOWN](../sig/MARKDOWN.md#con-emphasis)
+- `em` (val): [MD_BUILD](../sig/MD_BUILD.md#val-em)
+- `EmAsterisk` (con): [MD_CONFIG](../sig/MD_CONFIG.md#con-emasterisk)
+- `emit_config` (type): [MD_CONFIG](../sig/MD_CONFIG.md#type-emit_config)
+- `Emphasis` (con): [MD_AST](../sig/MD_AST.md#con-emphasis)
+- `emphasis_char` (type): [MD_CONFIG](../sig/MD_CONFIG.md#type-emphasis_char)
+- `EmphasisEnd` (con): [MD_STREAM](../sig/MD_STREAM.md#con-emphasisend)
+- `EmphasisStart` (con): [MD_STREAM](../sig/MD_STREAM.md#con-emphasisstart)
+- `EmptyLinkTarget` (con): [MD_POS](../sig/MD_POS.md#con-emptylinktarget)
+- `emptySpan` (val): [MD_POS](../sig/MD_POS.md#val-emptyspan)
+- `EmUnderscore` (con): [MD_CONFIG](../sig/MD_CONFIG.md#con-emunderscore)
+- `encode` (val): [MD](../sig/MD.md#val-encode)
+- `encodeWith` (val): [MD](../sig/MD.md#val-encodewith)
+- `equal` (val): [MD_AST](../sig/MD_AST.md#val-equal), [MD_PATH](../sig/MD_PATH.md#val-equal)
+- `equalBlock` (val): [MD_AST](../sig/MD_AST.md#val-equalblock)
+- `equalInline` (val): [MD_AST](../sig/MD_AST.md#val-equalinline)
+- `error` (type): [MD_POS](../sig/MD_POS.md#type-error)
+- `error_category` (type): [MD_POS](../sig/MD_POS.md#type-error_category)
+- `event` (type): [MD_STREAM](../sig/MD_STREAM.md#type-event)
+- `exists` (val): [MD_PATH](../sig/MD_PATH.md#val-exists)
+- `extractCodeBlocks` (val): [MD_AST](../sig/MD_AST.md#val-extractcodeblocks)
+- `extractImages` (val): [MD_AST](../sig/MD_AST.md#val-extractimages)
+- `extractLinks` (val): [MD_AST](../sig/MD_AST.md#val-extractlinks)
+- `extractTasks` (val): [MD_AST](../sig/MD_AST.md#val-extracttasks)
+- `extractToc` (val): [MD_AST](../sig/MD_AST.md#val-extracttoc)
 
 ---
 

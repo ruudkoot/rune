@@ -13,20 +13,30 @@ struct
     | Code of string              (* on one line: a line end in the source is a blank *)
     | Url of string
 
+  datatype artifact_kind = DrawSvg
+
+  fun artifactKindName (k : artifact_kind) : string =
+    case k of
+      DrawSvg => "draw-svg"
+
   datatype block =
       Para of inline list
     | CodeBlock of string
     | Bullets of inline list list
     | Reserved of {keyword : string, modifier : string option, body : inline list}
+    | Artifact of {kind : artifact_kind, slug : string option, caption : inline list, code : string, span : Source.span}
 
   (* The reserved paragraphs. The notes are those that record how the library
      reads or departs from its specification (D5). *)
   val notes = ["Reading", "Erratum", "Deviation", "Implementation", "Limitation"]
   val keywords = ["Raises", "Example", "Counterexample", "Law", "Complexity", "See also", "Area", "Status", "Implements",
-                  "Pinned by"] @ notes
+                  "Pinned by", "Figure"] @ notes
   val statuses = ["required", "optional", "extension"]
 
   fun isNote k = List.exists (fn n => n = k) notes
+
+  fun isValidSlug (s : string) : bool =
+    s <> "" andalso CharVector.all (fn c => (c >= #"a" andalso c <= #"z") orelse (c >= #"0" andalso c <= #"9") orelse c = #"-") s
 
   (* ---- inlines ---- *)
   fun oneLine (s : string) : string = String.concatWith " " (String.tokens Char.isSpace s)
@@ -146,8 +156,108 @@ struct
     | b :: rest => b :: mergeCode rest
     | [] => []
 
+  fun plain (body : inline list) : string =
+    oneLine (String.concat (List.map (fn Text t => t | Code c => c | Url u => u) body))
+
+  fun trim (s : string) : string =
+    Substring.string (Substring.dropr Char.isSpace (Substring.dropl Char.isSpace (Substring.full s)))
+
+  (* Remove inline Code spans from a Figure: inline-form body and tidy adjacent whitespace. *)
+  fun stripInlineCode (is : inline list) : inline list =
+    let
+      fun trimLeft s = Substring.string (Substring.dropl Char.isSpace (Substring.full s))
+      fun trimRight s = Substring.string (Substring.dropr Char.isSpace (Substring.full s))
+      val without = List.filter (fn Code _ => false | _ => true) is
+      fun collapse xs =
+        case xs of
+          [] => []
+        | Text a :: Text b :: rest =>
+            let
+              val join =
+                if a <> "" andalso b <> "" andalso Char.isSpace (String.sub (a, String.size a - 1))
+                   andalso Char.isSpace (String.sub (b, 0))
+                then a ^ trimLeft b
+                else a ^ b
+            in
+              collapse (Text join :: rest)
+            end
+        | x :: rest => x :: collapse rest
+      val collapsed = collapse without
+      fun trimEnds [] = []
+        | trimEnds [Text t] = let val t' = trim t in if t' = "" then [] else [Text t'] end
+        | trimEnds (Text t :: rest) =
+            let val t' = trimLeft t
+            in if t' = "" then trimEnds rest else Text t' :: trimLast rest end
+        | trimEnds (x :: rest) = x :: trimLast rest
+      and trimLast [] = []
+        | trimLast [Text t] = let val t' = trimRight t in if t' = "" then [] else [Text t'] end
+        | trimLast (x :: rest) = x :: trimLast rest
+    in
+      trimEnds collapsed
+    end
+
+  (* Pair `Figure:` / `Figure (slug):` reserved paragraphs with an immediately
+     following `CodeBlock` or a single inline `Code` span. *)
+  fun pairArtifacts (span : Source.span) (bad : string -> unit) (bs : block list) : block list =
+    case bs of
+      [] => []
+    | (b as Reserved {keyword = "Figure", modifier, body}) :: rest =>
+        let
+          val slugOk =
+            case modifier of
+              NONE => true
+            | SOME s =>
+                if isValidSlug s then true
+                else (bad ("`Figure (" ^ s ^ "):` names a figure with other than lowercase letters, digits and hyphens"); false)
+        in
+          case rest of
+            CodeBlock code :: rest' =>
+              if plain body = "" then
+                (bad "`Figure:` needs a non-empty caption";
+                 b :: pairArtifacts span bad rest')
+              else if trim code = "" then
+                (bad "`Figure:` has an empty code block";
+                 b :: pairArtifacts span bad rest')
+              else
+                (ignore slugOk;
+                 Artifact {kind = DrawSvg, slug = modifier, caption = body, code = code, span = span}
+                 :: pairArtifacts span bad rest')
+          | _ =>
+              let
+                val codes = List.mapPartial (fn Code c => SOME c | _ => NONE) body
+              in
+                case codes of
+                  [] =>
+                    (bad (if plain body = ""
+                          then "`Figure:` needs a caption and a code block or inline expression in backquotes"
+                          else "`Figure:` needs an indented code block or an inline expression in backquotes");
+                     b :: pairArtifacts span bad rest)
+                | [expr] =>
+                    let val caption = stripInlineCode body
+                    in
+                      if trim expr = "" then
+                        (bad "`Figure:` has an empty inline expression";
+                         b :: pairArtifacts span bad rest)
+                      else if plain caption = "" then
+                        (bad "`Figure:` needs a non-empty caption";
+                         b :: pairArtifacts span bad rest)
+                      else
+                        (ignore slugOk;
+                         Artifact {kind = DrawSvg, slug = modifier, caption = caption, code = expr, span = span}
+                         :: pairArtifacts span bad rest)
+                    end
+                | _ =>
+                    (bad "`Figure:` has multiple inline code spans; use an indented code block or a single inline expression";
+                     b :: pairArtifacts span bad rest)
+              end
+        end
+    | b :: rest => b :: pairArtifacts span bad rest
+
+  fun parseAt (span : Source.span) (bad : string -> unit) (text : string) : block list =
+    pairArtifacts span bad (mergeCode (List.map (block bad) (paragraphs (String.fields (fn c => c = #"\n") text))))
+
   fun parse (bad : string -> unit) (text : string) : block list =
-    mergeCode (List.map (block bad) (paragraphs (String.fields (fn c => c = #"\n") text)))
+    parseAt Source.noSpan bad text
 
   (* ---- what a reserved paragraph must look like ---- *)
   fun firstCode (body : inline list) : string option =
@@ -156,21 +266,27 @@ struct
     | Text t :: rest => if List.all Char.isSpace (String.explode t) then firstCode rest else NONE
     | _ => NONE
 
-  fun plain (body : inline list) : string =
-    oneLine (String.concat (List.map (fn Text t => t | Code c => c | Url u => u) body))
-
   (* The complaint about a reserved paragraph that is not well formed. *)
   fun malformed ({keyword, modifier, body} : {keyword : string, modifier : string option, body : inline list}) : string option =
     let
       val hasCode = List.exists (fn Code _ => true | _ => false) body
     in
       if isSome modifier andalso not (keyword = "Reading" andalso modifier = SOME "the suite differs")
-         andalso keyword <> "Law" then
+         andalso keyword <> "Law" andalso keyword <> "Figure" then
         SOME ("`" ^ keyword ^ " (" ^ valOf modifier ^ "):` is not known: a modifier is a law's name, `Law (Associative):`, "
               ^ "or `Reading (the suite differs):`")
       else if keyword = "Law" andalso isSome modifier
               andalso not (CharVector.all (fn c => Char.isAlphaNum c orelse c = #"-" orelse c = #" ") (valOf modifier)) then
         SOME ("`Law (" ^ valOf modifier ^ "):` names a law with other than letters, digits, hyphens and blanks")
+      else if keyword = "Figure" then
+        (if isSome modifier andalso not (isValidSlug (valOf modifier)) then
+           SOME ("`Figure (" ^ valOf modifier ^ "):` names a figure with other than lowercase letters, digits and hyphens")
+         else if plain body = "" then
+           SOME "`Figure:` needs a non-empty caption"
+         else if List.length (List.mapPartial (fn Code c => SOME c | _ => NONE) body) > 1 then
+           SOME "`Figure:` has multiple inline code spans; use an indented code block or a single inline expression"
+         else
+           SOME "`Figure:` needs an indented code block or an inline expression in backquotes")
       else if isNote keyword then
         (if isSome (firstCode body) then NONE
          else SOME ("`" ^ keyword ^ ":` begins with the note's id in backquotes, as in `" ^ keyword ^ ": `Char.fromString/unescaped-double-quote`. ...`"))

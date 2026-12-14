@@ -41,7 +41,7 @@ with the reasons for what it does.
 ## The command line
 
 ```
-rune-repl [-q] [-e DECLARATIONS]... [--no-init] [--color=WHEN] [--basic] [--unicode[=ENC]] [--no-unicode-lints] [FILE]...
+rune-repl [-q] [-e DECLARATIONS]... [--no-init] [--color=WHEN] [--basic] [--unicode[=ENC]] [--no-unicode-lints] [--library NAME]... [--lib DIR] [FILE]...
 ```
 
 * `-q`: no banner on a terminal.
@@ -75,6 +75,10 @@ rune-repl [-q] [-e DECLARATIONS]... [--no-init] [--color=WHEN] [--basic] [--unic
   marked to be inlined are not ([build.md](build.md), *Functors inlined
   across units*, *Functions inlined across units*), as `rune` takes the
   option.
+* `--library NAME`: load the library `NAME` (and the libraries it
+  requires) from `lib/` before the init file and `FILE`s; repeatable.
+* `--lib DIR`: the directory of libraries (defaulting to the build's
+  `lib/`).
 
 On Windows, `rune-repl.cmd` beside `runevm.exe` is `rune-repl` for the
 command prompt and PowerShell.
@@ -134,7 +138,7 @@ lib/terminal ([plans/repl.md](plans/repl.md), M5 and M6):
   palette (`lib/compiler/util/color.sml`; `RUNE_COLORS` restyles them). A diagnostic
   shows the line it is about, with `^` under the place.
 * **Completion.** Tab completes what the cursor is in: after a `:` at the
-  start, a command; in a string after `use`, a file; after a structure's
+  start, a command; after `:load `, a library under `lib/`; in a string after `use`, a file; after a structure's
   name and a dot, its members; elsewhere the session's values,
   constructors and structures, and its types after `:`, `of`, `->` or
   `*`. One Tab completes as far as every candidate agrees, a second shows
@@ -201,6 +205,7 @@ and any unique prefix of a command's name names it (`:t` for `:type`).
 | `:doc name` | the documentation of a name of the Basis Library, its Markdown laid out for the terminal |
 | `:search text` | values whose name holds the text; with `->`, values whose type is like it, arguments in any order, curried or tupled, the nearest first |
 | `:use file` | `use` |
+| `:load library` | loads a library (and what it requires) from `lib/` into the session |
 | `:reload`, `:reload!` | uses again the files that changed and those that name what they bind; `!` goes back to the start or the mark first (*Reload*) |
 | `:mark` | where `:reload!` comes back to from now on |
 | `:edit [name or file]` | `$VISUAL` or `$EDITOR` at a name's definition or at a file, and the file used again |

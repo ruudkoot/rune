@@ -1,0 +1,251 @@
+{
+ "signatures": {
+  "PNG": {
+   "doc": "W3C Portable Network Graphics (PNG) Third Edition reader, O(1) header\ninspector, writer, metadata codec, and APNG animation decoder/encoder.\n\nSupports all five PNG color types across bit depths 1, 2, 4, 8, and 16, all\nfive scanline filters plus adaptive minimum-SAD selection, Adam7 7-pass\ninterlacing, pre-allocation limits with bounded ZLIB decompression, PNG-3\ncolor-space precedence (`cICP > iCCP > sRGB > cHRM+gAMA`), HDR/WCG chunks\n(`cICP`, `mDCV`, `cLLI`), `iCCP`, `eXIf`, `tRNS`, `bKGD`, `pHYs`, `sBIT`,\n`tIME`, `tEXt`/`zTXt`/`iTXt`, preserved unknown ancillary chunks, and APNG\n(`acTL`, `fcTL`, `fdAT`) frame access, coalescing, and encoding.\n\n",
+   "page": "sig/PNG.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "filter_strategy",
+     "spec": "datatype filter_strategy =\n    Adaptive\n  | FilterNone\n  | FilterSub\n  | FilterUp\n  | FilterAverage\n  | FilterPaeth",
+     "doc": "Scanline pre-compression filter selection policy used by the PNG encoder.\n\n",
+     "page": "sig/PNG.md#type-filter_strategy"
+    },
+    {
+     "kind": "datatype",
+     "name": "dispose_op",
+     "spec": "datatype dispose_op =\n    DisposeNone\n  | DisposeBackground\n  | DisposePrevious",
+     "doc": "APNG frame disposal method applied to the frame rectangle after display (PNG-3 section 11.3.7.2).\n\n",
+     "page": "sig/PNG.md#type-dispose_op"
+    },
+    {
+     "kind": "datatype",
+     "name": "blend_op",
+     "spec": "datatype blend_op =\n    BlendSource\n  | BlendOver",
+     "doc": "APNG frame compositing operator applied when rendering a sub-frame onto the canvas.\n\n",
+     "page": "sig/PNG.md#type-blend_op"
+    },
+    {
+     "kind": "type",
+     "name": "cicp",
+     "spec": "type cicp = {\n  primaries : int,\n  transfer : int,\n  matrix : int,\n  fullRange : bool\n}",
+     "doc": "Coding-independent code points carried in a PNG-3 `cICP` chunk (ITU-T H.273).\n\n",
+     "page": "sig/PNG.md#type-cicp"
+    },
+    {
+     "kind": "type",
+     "name": "mdcv",
+     "spec": "type mdcv = {\n  rx : real,\n  ry : real,\n  gx : real,\n  gy : real,\n  bx : real,\n  by : real,\n  wx : real,\n  wy : real,\n  maxLuminance : real,\n  minLuminance : real\n}",
+     "doc": "Mastering Display Color Volume metadata carried in a PNG-3 `mDCV` chunk.\n\n",
+     "page": "sig/PNG.md#type-mdcv"
+    },
+    {
+     "kind": "type",
+     "name": "clli",
+     "spec": "type clli = {\n  maxCll : real,\n  maxFall : real\n}",
+     "doc": "Content Light Level Information carried in a PNG-3 `cLLI` chunk.\n\n",
+     "page": "sig/PNG.md#type-clli"
+    },
+    {
+     "kind": "type",
+     "name": "text_chunk",
+     "spec": "type text_chunk = {\n  keyword : string,\n  text : string,\n  compressed : bool,\n  languageTag : string option,\n  translatedKeyword : string option\n}",
+     "doc": "Decoded or to-be-encoded `tEXt`, `zTXt`, or `iTXt` textual metadata chunk.\n\n",
+     "page": "sig/PNG.md#type-text_chunk"
+    },
+    {
+     "kind": "type",
+     "name": "phys",
+     "spec": "type phys = {\n  xPerUnit : int,\n  yPerUnit : int,\n  meterUnit : bool\n}",
+     "doc": "Physical pixel dimensions carried in a `pHYs` chunk.\n\n",
+     "page": "sig/PNG.md#type-phys"
+    },
+    {
+     "kind": "type",
+     "name": "time_stamp",
+     "spec": "type time_stamp = {\n  year : int,\n  month : int,\n  day : int,\n  hour : int,\n  minute : int,\n  second : int\n}",
+     "doc": "Last-modification UTC timestamp carried in a `tIME` chunk.\n\n",
+     "page": "sig/PNG.md#type-time_stamp"
+    },
+    {
+     "kind": "type",
+     "name": "sbit",
+     "spec": "type sbit = {\n  channels : int vector\n}",
+     "doc": "Significant bits per source sample channel carried in an `sBIT` chunk.\n\n",
+     "page": "sig/PNG.md#type-sbit"
+    },
+    {
+     "kind": "datatype",
+     "name": "background",
+     "spec": "datatype background =\n    BgGray of int\n  | BgRgb of int * int * int\n  | BgIndexed of int",
+     "doc": "Suggested default background color carried in a `bKGD` chunk.\n\n",
+     "page": "sig/PNG.md#type-background"
+    },
+    {
+     "kind": "datatype",
+     "name": "transparency_key",
+     "spec": "datatype transparency_key =\n    TrnsGray of int\n  | TrnsRgb of int * int * int",
+     "doc": "Single-color transparency key carried in a `tRNS` chunk for color types 0 and 2.\n\n",
+     "page": "sig/PNG.md#type-transparency_key"
+    },
+    {
+     "kind": "type",
+     "name": "frame_control",
+     "spec": "type frame_control = {\n  seqNum : int,\n  width : int,\n  height : int,\n  xOffset : int,\n  yOffset : int,\n  delayNum : int,\n  delayDen : int,\n  dispose : dispose_op,\n  blend : blend_op\n}",
+     "doc": "Parsed APNG `fcTL` frame control record specifying sub-frame geometry, timing, disposal, and blending.\n\n",
+     "page": "sig/PNG.md#type-frame_control"
+    },
+    {
+     "kind": "type",
+     "name": "raw_chunk",
+     "spec": "type raw_chunk = {\n  tag : string,\n  data : Word8Vector.vector\n}",
+     "doc": "Preserved unknown ancillary chunk with its 4-byte ASCII tag and raw payload.\n\n",
+     "page": "sig/PNG.md#type-raw_chunk"
+    },
+    {
+     "kind": "type",
+     "name": "metadata",
+     "spec": "type metadata = {\n  cicp : cicp option,\n  iccp : {name : string, profile : Icc.profile} option,\n  srgbIntent : Icc.rendering_intent option,\n  chrm : Image.chromaticities option,\n  gamma : real option,\n  mdcv : mdcv option,\n  clli : clli option,\n  exif : Exif.t option,\n  phys : phys option,\n  time : time_stamp option,\n  sbit : sbit option,\n  background : background option,\n  trnsKey : transparency_key option,\n  texts : text_chunk list,\n  rawChunks : raw_chunk list\n}",
+     "doc": "Complete collection of parsed or writable PNG-3 ancillary metadata chunks.\n\n",
+     "page": "sig/PNG.md#type-metadata"
+    },
+    {
+     "kind": "type",
+     "name": "animation",
+     "spec": "type animation = {\n  numPlays : int,\n  defaultIsFirstFrame : bool,\n  frames : {control : frame_control, subImage : Image.t} vector\n}",
+     "doc": "Decoded APNG animation payload carrying loop count, default-frame flag, and raw sub-frames.\n\n",
+     "page": "sig/PNG.md#type-animation"
+    },
+    {
+     "kind": "type",
+     "name": "header_info",
+     "spec": "type header_info = {\n  width : int,\n  height : int,\n  bitDepth : int,\n  colorType : int,\n  interlaced : bool\n}",
+     "doc": "Decoded `IHDR` image header fields returned by `inspectHeader` and stored on `document`.\n\n",
+     "page": "sig/PNG.md#type-header_info"
+    },
+    {
+     "kind": "type",
+     "name": "document",
+     "spec": "type document = {\n  header : header_info,\n  image : Image.t,\n  metadata : metadata,\n  animation : animation option\n}",
+     "doc": "Full decoded PNG-3 document combining header, default image, metadata, and optional APNG animation.\n\n",
+     "page": "sig/PNG.md#type-document"
+    },
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  maxWidth : int,\n  maxHeight : int,\n  maxPixels : int,\n  maxMetadataBytes : int,\n  maxFrames : int\n}",
+     "doc": "Pre-allocation resource bounds enforced against untrusted PNG and APNG inputs.\n\n",
+     "page": "sig/PNG.md#type-limits"
+    },
+    {
+     "kind": "type",
+     "name": "encode_options",
+     "spec": "type encode_options = {\n  compression : Deflate.level,\n  filter : filter_strategy,\n  interlace : bool,\n  metadata : metadata\n}",
+     "doc": "Complete encoder configuration for `encodeWith` and `encodeAnimation`.\n\n",
+     "page": "sig/PNG.md#type-encode_options"
+    },
+    {
+     "kind": "datatype",
+     "name": "error_code",
+     "spec": "datatype error_code =\n    InvalidSignature\n  | InvalidChunk\n  | BadCrc\n  | InvalidHeader\n  | InvalidOrder\n  | UnknownCriticalChunk\n  | InvalidPalette\n  | InvalidFilter\n  | InvalidZlib\n  | InvalidApng\n  | LimitExceeded\n  | TruncatedData\n  | UnsupportedImageLayout",
+     "doc": "Structured diagnostic categories reported through `PngError`.\n\n",
+     "page": "sig/PNG.md#type-error_code"
+    },
+    {
+     "kind": "exception",
+     "name": "PngError",
+     "spec": "exception PngError of {code : error_code, offset : int option, message : string}",
+     "doc": "Raised on malformed PNG/APNG input, CRC or ZLIB errors, security limit violations, or invalid encoder arguments.\n\n",
+     "page": "sig/PNG.md#exn-pngerror"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLimits",
+     "spec": "val defaultLimits : limits",
+     "doc": "Default pre-allocation limits (`32768 x 32768`, 64 MP, 16 MiB metadata, 64 APNG frames).\n\n**Example** `#maxWidth defaultLimits = 32768 andalso #maxHeight defaultLimits = 32768 andalso #maxPixels defaultLimits = 67108864 andalso #maxMetadataBytes defaultLimits = 16777216 andalso #maxFrames defaultLimits = 64`\n\n",
+     "page": "sig/PNG.md#val-defaultlimits"
+    },
+    {
+     "kind": "val",
+     "name": "defaultMetadata",
+     "spec": "val defaultMetadata : metadata",
+     "doc": "Empty PNG-3 metadata record with all optional chunks set to `NONE` and empty text and raw chunk lists.\n\n**Example** `null (#texts defaultMetadata) andalso null (#rawChunks defaultMetadata)`\n\n",
+     "page": "sig/PNG.md#val-defaultmetadata"
+    },
+    {
+     "kind": "val",
+     "name": "defaultEncodeOptions",
+     "spec": "val defaultEncodeOptions : encode_options",
+     "doc": "Default encoding options (`Deflate.Default`, `Adaptive` filtering, non-interlaced, `defaultMetadata`).\n\n**Example** `#filter defaultEncodeOptions = Adaptive andalso not (#interlace defaultEncodeOptions)`\n\n",
+     "page": "sig/PNG.md#val-defaultencodeoptions"
+    },
+    {
+     "kind": "val",
+     "name": "inspectHeader",
+     "spec": "val inspectHeader : Word8Vector.vector -> header_info",
+     "doc": "`inspectHeader bytes` validates the 8-byte PNG signature and `IHDR` chunk (including CRC-32) in O(1) without reading `IDAT`.\n\n**Raises** `PngError` if the signature is wrong, `IHDR` is missing, truncated, fails CRC-32, or has invalid fields.\n\n**Example** `let val img = Image.fromBytes {width = 2, height = 3, layout = Image.Rgb8, colorSpace = Image.SRgb, alpha = Image.Opaque, bytes = Word8Vector.tabulate (18, fn _ => 0w0)} val h = inspectHeader (encode img) in #width h = 2 andalso #height h = 3 andalso #colorType h = 2 andalso #bitDepth h = 8 end`\n\n",
+     "page": "sig/PNG.md#val-inspectheader"
+    },
+    {
+     "kind": "val",
+     "name": "decode",
+     "spec": "val decode : Word8Vector.vector -> Image.t",
+     "doc": "`decode bytes` decodes the default image of a PNG datastream using `defaultLimits`.\n\nApplies PNG-3 color-space precedence (`cICP > iCCP > sRGB > cHRM+gAMA > untagged`), promotes `tRNS` keys on color types 0 and 2 to straight alpha, and unpacks 1/2/4/8/16-bit and Adam7 streams.\n\n**Raises** `PngError` on malformed PNG data, CRC/ZLIB errors, or limit violations.\n\n**Example** `let val img = Image.fromBytes {width = 1, height = 1, layout = Image.Rgba8, colorSpace = Image.SRgb, alpha = Image.Unassociated, bytes = Word8Vector.fromList [0w10, 0w20, 0w30, 0w40]} in Image.getRgba8 (decode (encode img), 0, 0) = (0w10, 0w20, 0w30, 0w40) end`\n\n",
+     "page": "sig/PNG.md#val-decode"
+    },
+    {
+     "kind": "val",
+     "name": "decodeWithLimits",
+     "spec": "val decodeWithLimits : limits -> Word8Vector.vector -> Image.t",
+     "doc": "`decodeWithLimits limits bytes` decodes the default image of a PNG datastream enforcing `limits` before allocating buffers.\n\n**Raises** `PngError` with `LimitExceeded` if header dimensions, pixel count, or metadata bytes exceed `limits`, or on any PNG decoding error.\n\n**Example** `let val img = Image.fromBytes {width = 2, height = 1, layout = Image.Gray8, colorSpace = Image.SGray, alpha = Image.Opaque, bytes = Word8Vector.fromList [0w12, 0w34]} in Image.toCompactBytes (decodeWithLimits defaultLimits (encode img)) = Word8Vector.fromList [0w12, 0w34] end`\n\n",
+     "page": "sig/PNG.md#val-decodewithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "decodeDocument",
+     "spec": "val decodeDocument : Word8Vector.vector -> document",
+     "doc": "`decodeDocument bytes` decodes a full PNG-3 / APNG document (header, default image, metadata, and optional animation) using `defaultLimits`.\n\n**Raises** `PngError` on malformed PNG/APNG data, CRC/ZLIB errors, or limit violations.\n\n**Example** `let val img = Image.fromBytes {width = 1, height = 1, layout = Image.Rgb8, colorSpace = Image.SRgb, alpha = Image.Opaque, bytes = Word8Vector.fromList [0w1, 0w2, 0w3]} val doc = decodeDocument (encode img) in #bitDepth (#header doc) = 8 andalso not (Option.isSome (#animation doc)) end`\n\n",
+     "page": "sig/PNG.md#val-decodedocument"
+    },
+    {
+     "kind": "val",
+     "name": "decodeDocumentWithLimits",
+     "spec": "val decodeDocumentWithLimits : limits -> Word8Vector.vector -> document",
+     "doc": "`decodeDocumentWithLimits limits bytes` decodes a full PNG-3 / APNG document enforcing `limits` on `IHDR`, every `fcTL` frame, frame count, and ancillary metadata.\n\n**Raises** `PngError` with `LimitExceeded` if any limit is exceeded, or on any PNG/APNG decoding error.\n\n**Example** `let val img = Image.fromBytes {width = 1, height = 1, layout = Image.Gray8, colorSpace = Image.SGray, alpha = Image.Opaque, bytes = Word8Vector.fromList [0w7]} val doc = decodeDocumentWithLimits defaultLimits (encode img) in #colorType (#header doc) = 0 end`\n\n",
+     "page": "sig/PNG.md#val-decodedocumentwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "coalesceAnimation",
+     "spec": "val coalesceAnimation : document -> {delayMs : real, image : Image.t} vector",
+     "doc": "`coalesceAnimation doc` renders all APNG frames of `doc` onto a full canvas according to PNG-3 section 11.3.7 disposal and blending rules.\n\nReturns a single-frame vector containing `#image doc` with `delayMs = 0.0` when `#animation doc` is `NONE`. Preserves 8-bit or 16-bit depth (`Rgba8` or `Rgba16`, `Unassociated`) and converts `(delayNum, delayDen)` to milliseconds (`delayDen = 0` treated as `100`).\n\n**Example** `let val img = Image.fromBytes {width = 1, height = 1, layout = Image.Rgba8, colorSpace = Image.SRgb, alpha = Image.Unassociated, bytes = Word8Vector.fromList [0w5, 0w6, 0w7, 0w255]} val frames = coalesceAnimation (decodeDocument (encode img)) in Vector.length frames = 1 end`\n\n",
+     "page": "sig/PNG.md#val-coalesceanimation"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : Image.t -> Word8Vector.vector",
+     "doc": "`encode img` encodes `img` as a PNG-3 datastream using `defaultEncodeOptions`.\n\nAutomatically converts premultiplied alpha to unassociated, `Bgra8` to `Rgba8`, floating-point layouts to `Rgba16`, and `Cmyk8`/`Cmyk16` to `Rgb8`/`Rgb16`, and emits a color-space chunk matching `Image.colorSpace img`.\n\n**Raises** `PngError` if an image or metadata argument cannot be validly encoded.\n\n**Example** `Word8Vector.sub (encode (Image.fromBytes {width = 1, height = 1, layout = Image.Gray8, colorSpace = Image.SGray, alpha = Image.Opaque, bytes = Word8Vector.fromList [0w0]}), 0) = 0wx89`\n\n",
+     "page": "sig/PNG.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "encodeWith",
+     "spec": "val encodeWith : encode_options -> Image.t -> Word8Vector.vector",
+     "doc": "`encodeWith opts img` encodes `img` as a PNG-3 datastream using explicit compression, filter strategy, interlacing, and metadata options.\n\nWhen `#metadata opts` omits all color-space chunks (`cicp`, `iccp`, `srgbIntent`, `chrm`, `gamma`), automatically emits the chunk corresponding to `Image.colorSpace img`.\n\n**Raises** `PngError` if metadata fields (such as chunk tags, text keywords, or timestamps) are invalid.\n\n**Example** `let val img = Image.fromBytes {width = 2, height = 2, layout = Image.Rgb8, colorSpace = Image.SRgb, alpha = Image.Opaque, bytes = Word8Vector.tabulate (12, Word8.fromInt)} val opts = {compression = Deflate.Fast, filter = FilterPaeth, interlace = true, metadata = defaultMetadata} in Image.toCompactBytes (decode (encodeWith opts img)) = Image.toCompactBytes img end`\n\n",
+     "page": "sig/PNG.md#val-encodewith"
+    },
+    {
+     "kind": "val",
+     "name": "encodeAnimation",
+     "spec": "val encodeAnimation : encode_options -> {\n  numPlays : int,\n  trimSubRects : bool,\n  frames : {delayNum : int, delayDen : int, image : Image.t} vector\n} -> Word8Vector.vector",
+     "doc": "`encodeAnimation opts {numPlays, trimSubRects, frames}` encodes an APNG animation datastream (`acTL`, `fcTL`, `IDAT`, `fdAT`).\n\nAll frames must share identical canvas dimensions. When `trimSubRects` is true, frames after frame 0 are trimmed to the minimal bounding rectangle changed relative to the preceding frame with `DisposeNone` and `BlendSource`.\n\n**Raises** `PngError` (`InvalidApng`) if `frames` is empty, frame dimensions differ, `numPlays < 0`, or delay values fall outside `0..65535`.\n\n**Example** `let val f0 = Image.fromBytes {width = 2, height = 1, layout = Image.Rgba8, colorSpace = Image.SRgb, alpha = Image.Unassociated, bytes = Word8Vector.fromList [0w1, 0w2, 0w3, 0w255, 0w4, 0w5, 0w6, 0w255]} val f1 = Image.fromBytes {width = 2, height = 1, layout = Image.Rgba8, colorSpace = Image.SRgb, alpha = Image.Unassociated, bytes = Word8Vector.fromList [0w1, 0w2, 0w3, 0w255, 0w9, 0w8, 0w7, 0w255]} val bytes = encodeAnimation defaultEncodeOptions {numPlays = 0, trimSubRects = true, frames = Vector.fromList [{delayNum = 1, delayDen = 10, image = f0}, {delayNum = 1, delayDen = 10, image = f1}]} val out = coalesceAnimation (decodeDocument bytes) in Vector.length out = 2 andalso Image.getRgba8 (#image (Vector.sub (out, 1)), 1, 0) = (0w9, 0w8, 0w7, 0w255) end`\n\n",
+     "page": "sig/PNG.md#val-encodeanimation"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Png": "PNG"
+ }
+}

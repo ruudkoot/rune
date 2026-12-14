@@ -1,0 +1,3 @@
+Main.hs:10:25: error: `not` is ambiguous: it is Main's and Prelude's
+hint: `DisambiguateRecordFields` would allow it: {-# LANGUAGE DisambiguateRecordFields #-} or -XDisambiguateRecordFields
+status 1

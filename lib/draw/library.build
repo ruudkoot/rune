@@ -1,0 +1,21 @@
+(* Native 2D and 3D scalable vector graphics, Kurbo Bezier stroke expansion,
+   analytical scanline software rasterization, and 3D BSP/Z-buffer projection
+   (docs/plans/lib/plot.md, M8-M10). *)
+requires unicode collections color geom2d geom3d opentype font icc image end
+exports (structure DrawPath, signature DRAW_PATH,
+         structure Draw, signature DRAW,
+         structure DrawRaster, signature DRAW_RASTER,
+         structure Draw3d, signature DRAW3D)
+annotate "demand" in
+  draw_kurbo.sml
+  draw_path_sig.sml
+  draw_path.sml
+  draw_sig.sml
+  draw.sml
+  draw_scanline.sml
+  draw_raster_sig.sml
+  draw_raster.sml
+  draw_bsp.sml
+  draw3d_sig.sml
+  draw3d.sml
+end

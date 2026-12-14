@@ -1,0 +1,288 @@
+(* Experiment E4b: Uniform Vector-Arg Closures (ProcVec of (k, scm vector) -> unit).
+   Identical workloads & checksums as E4a to settle D22. *)
+
+(datatype scm ()
+  (0 "Nil")
+  (1 "Fix" : int)
+  (2 "Pair" : scm * scm))
+
+(datatype proc ()
+  (0 "ProcVec" : ((scm -> unit) * scm vector) -> unit))
+
+(val gNil : scm (return (con0 0 : scm)))
+
+(funs
+  (fn gtoInt ((v1_v : scm)) : int "to_int"
+    (case v1_v (1 (return (decon 1 v1_v : scm))) (else (return 0))))
+
+  (fn gcallVec ((v2_p : proc) (v2_k : scm -> unit) (v2_vec : scm vector)) : unit "call_vec"
+    (case v2_p
+      (0 (let (v2_f : ((scm -> unit) * scm vector) -> unit) (decon 0 v2_p : proc)
+         (let (v2_arg : (scm -> unit) * scm vector) (tuple v2_k v2_vec)
+         (return (app v2_f v2_arg)))))
+      (else (return (app v2_k gNil)))))
+
+  (fn gcall0 ((v3_p : proc) (v3_k : scm -> unit)) : unit "call0"
+    (let (v3_arr : scm array) (prim array_new 0 gNil : (int * scm) -> scm array)
+    (let (v3_vec : scm vector) (prim array_to_vector v3_arr : scm array -> scm vector)
+    (return (app gcallVec v3_p v3_k v3_vec)))))
+
+  (fn gcall1 ((v4_p : proc) (v4_k : scm -> unit) (v4_a : scm)) : unit "call1"
+    (let (v4_arr : scm array) (prim array_new 1 v4_a : (int * scm) -> scm array)
+    (let (v4_vec : scm vector) (prim array_to_vector v4_arr : scm array -> scm vector)
+    (return (app gcallVec v4_p v4_k v4_vec)))))
+
+  (fn gcall2 ((v5_p : proc) (v5_k : scm -> unit) (v5_a : scm) (v5_b : scm)) : unit "call2"
+    (let (v5_arr : scm array) (prim array_new 2 v5_a : (int * scm) -> scm array)
+    (let (v5_u : unit) (prim array_update v5_arr 1 v5_b : (scm array * int * scm) -> unit)
+    (let (v5_vec : scm vector) (prim array_to_vector v5_arr : scm array -> scm vector)
+    (return (app gcallVec v5_p v5_k v5_vec))))))
+
+  (fn gcall3 ((v6_p : proc) (v6_k : scm -> unit) (v6_a : scm) (v6_b : scm) (v6_c : scm)) : unit "call3"
+    (let (v6_arr : scm array) (prim array_new 3 v6_a : (int * scm) -> scm array)
+    (let (v6_u1 : unit) (prim array_update v6_arr 1 v6_b : (scm array * int * scm) -> unit)
+    (let (v6_u2 : unit) (prim array_update v6_arr 2 v6_c : (scm array * int * scm) -> unit)
+    (let (v6_vec : scm vector) (prim array_to_vector v6_arr : scm array -> scm vector)
+    (return (app gcallVec v6_p v6_k v6_vec)))))))
+
+  (fn gcall4 ((v7_p : proc) (v7_k : scm -> unit) (v7_a : scm) (v7_b : scm) (v7_c : scm) (v7_d : scm)) : unit "call4"
+    (let (v7_arr : scm array) (prim array_new 4 v7_a : (int * scm) -> scm array)
+    (let (v7_u1 : unit) (prim array_update v7_arr 1 v7_b : (scm array * int * scm) -> unit)
+    (let (v7_u2 : unit) (prim array_update v7_arr 2 v7_c : (scm array * int * scm) -> unit)
+    (let (v7_u3 : unit) (prim array_update v7_arr 3 v7_d : (scm array * int * scm) -> unit)
+    (let (v7_vec : scm vector) (prim array_to_vector v7_arr : scm array -> scm vector)
+    (return (app gcallVec v7_p v7_k v7_vec))))))))
+
+  (fn gsumVec ((v10_vec : scm vector) (v10_idx : int) (v10_len : int) (v10_acc : int)) : int "sum_vec"
+    (let (v10_done : bool) (prim int_ge v10_idx v10_len : (int * int) -> bool)
+    (if v10_done (return v10_acc)
+      (let (v10_e : scm) (prim vector_sub v10_vec v10_idx : (scm vector * int) -> scm)
+      (let (v10_ei : int) (app gtoInt v10_e)
+      (let (v10_s : int) (prim int_add v10_acc v10_ei : (int * int) -> int)
+      (let (v10_i1 : int) (prim int_add v10_idx 1 : (int * int) -> int)
+      (return (app gsumVec v10_vec v10_i1 v10_len v10_s)))))))))
+
+  (fn gmkFixed1 ((v11_u : unit)) : proc "mk_p1"
+    (fun (fn v11_f ((v11_arg : (scm -> unit) * scm vector)) : unit
+           (let (v11_k : scm -> unit) (select 0 v11_arg)
+           (let (v11_vec : scm vector) (select 1 v11_arg)
+           (let (v11_a : scm) (prim vector_sub v11_vec 0 : (scm vector * int) -> scm)
+           (let (v11_ai : int) (app gtoInt v11_a)
+           (let (v11_r : int) (prim int_add v11_ai 1 : (int * int) -> int)
+           (let (v11_rs : scm) (con 1 v11_r : scm)
+           (return (app v11_k v11_rs)))))))))
+    (return (con 0 v11_f : proc))))
+
+  (fn gmkFixed2 ((v12_u : unit)) : proc "mk_p2"
+    (fun (fn v12_f ((v12_arg : (scm -> unit) * scm vector)) : unit
+           (let (v12_k : scm -> unit) (select 0 v12_arg)
+           (let (v12_vec : scm vector) (select 1 v12_arg)
+           (let (v12_a : scm) (prim vector_sub v12_vec 0 : (scm vector * int) -> scm)
+           (let (v12_b : scm) (prim vector_sub v12_vec 1 : (scm vector * int) -> scm)
+           (let (v12_ai : int) (app gtoInt v12_a)
+           (let (v12_bi : int) (app gtoInt v12_b)
+           (let (v12_r : int) (prim int_add v12_ai v12_bi : (int * int) -> int)
+           (let (v12_rs : scm) (con 1 v12_r : scm)
+           (return (app v12_k v12_rs)))))))))))
+    (return (con 0 v12_f : proc))))
+
+  (fn gmkFixed3 ((v13_u : unit)) : proc "mk_p3"
+    (fun (fn v13_f ((v13_arg : (scm -> unit) * scm vector)) : unit
+           (let (v13_k : scm -> unit) (select 0 v13_arg)
+           (let (v13_vec : scm vector) (select 1 v13_arg)
+           (let (v13_a : scm) (prim vector_sub v13_vec 0 : (scm vector * int) -> scm)
+           (let (v13_b : scm) (prim vector_sub v13_vec 1 : (scm vector * int) -> scm)
+           (let (v13_c : scm) (prim vector_sub v13_vec 2 : (scm vector * int) -> scm)
+           (let (v13_ai : int) (app gtoInt v13_a)
+           (let (v13_bi : int) (app gtoInt v13_b)
+           (let (v13_ci : int) (app gtoInt v13_c)
+           (let (v13_s1 : int) (prim int_add v13_ai v13_bi : (int * int) -> int)
+           (let (v13_r : int) (prim int_add v13_s1 v13_ci : (int * int) -> int)
+           (let (v13_rs : scm) (con 1 v13_r : scm)
+           (return (app v13_k v13_rs))))))))))))))
+    (return (con 0 v13_f : proc))))
+
+  (fn gmkFixed4 ((v14_u : unit)) : proc "mk_p4"
+    (fun (fn v14_f ((v14_arg : (scm -> unit) * scm vector)) : unit
+           (let (v14_k : scm -> unit) (select 0 v14_arg)
+           (let (v14_vec : scm vector) (select 1 v14_arg)
+           (let (v14_a : scm) (prim vector_sub v14_vec 0 : (scm vector * int) -> scm)
+           (let (v14_b : scm) (prim vector_sub v14_vec 1 : (scm vector * int) -> scm)
+           (let (v14_c : scm) (prim vector_sub v14_vec 2 : (scm vector * int) -> scm)
+           (let (v14_d : scm) (prim vector_sub v14_vec 3 : (scm vector * int) -> scm)
+           (let (v14_ai : int) (app gtoInt v14_a)
+           (let (v14_bi : int) (app gtoInt v14_b)
+           (let (v14_ci : int) (app gtoInt v14_c)
+           (let (v14_di : int) (app gtoInt v14_d)
+           (let (v14_s1 : int) (prim int_add v14_ai v14_bi : (int * int) -> int)
+           (let (v14_s2 : int) (prim int_add v14_ci v14_di : (int * int) -> int)
+           (let (v14_r : int) (prim int_add v14_s1 v14_s2 : (int * int) -> int)
+           (let (v14_rs : scm) (con 1 v14_r : scm)
+           (return (app v14_k v14_rs)))))))))))))))))
+    (return (con 0 v14_f : proc))))
+
+  (fn gmkVar ((v15_u : unit)) : proc "mk_pn"
+    (fun (fn v15_f ((v15_arg : (scm -> unit) * scm vector)) : unit
+           (let (v15_k : scm -> unit) (select 0 v15_arg)
+           (let (v15_vec : scm vector) (select 1 v15_arg)
+           (let (v15_len : int) (prim vector_length v15_vec : scm vector -> int)
+           (let (v15_sum : int) (app gsumVec v15_vec 0 v15_len 0)
+           (let (v15_rs : scm) (con 1 v15_sum : scm)
+           (return (app v15_k v15_rs))))))))
+    (return (con 0 v15_f : proc))))
+
+  (fn gmkCase ((v16_u : unit)) : proc "mk_case"
+    (fun (fn v16_f ((v16_arg : (scm -> unit) * scm vector)) : unit
+           (let (v16_k : scm -> unit) (select 0 v16_arg)
+           (let (v16_vec : scm vector) (select 1 v16_arg)
+           (let (v16_len : int) (prim vector_length v16_vec : scm vector -> int)
+           (case v16_len
+             (0 (let (v16_r0 : scm) (con 1 10 : scm)
+                (return (app v16_k v16_r0))))
+             (1 (let (v16_a : scm) (prim vector_sub v16_vec 0 : (scm vector * int) -> scm)
+                (let (v16_ai : int) (app gtoInt v16_a)
+                (let (v16_r1 : int) (prim int_add v16_ai 1 : (int * int) -> int)
+                (let (v16_rs1 : scm) (con 1 v16_r1 : scm)
+                (return (app v16_k v16_rs1)))))))
+             (2 (let (v16_a2 : scm) (prim vector_sub v16_vec 0 : (scm vector * int) -> scm)
+                (let (v16_b2 : scm) (prim vector_sub v16_vec 1 : (scm vector * int) -> scm)
+                (let (v16_a2i : int) (app gtoInt v16_a2)
+                (let (v16_b2i : int) (app gtoInt v16_b2)
+                (let (v16_r2 : int) (prim int_add v16_a2i v16_b2i : (int * int) -> int)
+                (let (v16_rs2 : scm) (con 1 v16_r2 : scm)
+                (return (app v16_k v16_rs2)))))))))
+             (else (let (v16_sum : int) (app gsumVec v16_vec 0 v16_len 0)
+                   (let (v16_rsn : scm) (con 1 v16_sum : scm)
+                   (return (app v16_k v16_rsn))))))))))
+    (return (con 0 v16_f : proc))))
+
+  (fn grunFixed ((v17_i : int) (v17_p1 : proc) (v17_p2 : proc) (v17_p3 : proc) (v17_p4 : proc) (v17_acc : int ref)) : unit "run_fixed"
+    (let (v17_done : bool) (prim int_le v17_i 0 : (int * int) -> bool)
+    (if v17_done (return ())
+      (let (v17_s1 : scm) (con 1 v17_i : scm)
+      (let (v17_s2 : scm) (con 1 2 : scm)
+      (let (v17_s3 : scm) (con 1 3 : scm)
+      (let (v17_s4 : scm) (con 1 4 : scm)
+      (fun (fn v17_k1 ((v17_r1 : scm)) : unit
+             (fun (fn v17_k2 ((v17_r2 : scm)) : unit
+                    (fun (fn v17_k3 ((v17_r3 : scm)) : unit
+                           (fun (fn v17_k4 ((v17_r4 : scm)) : unit
+                                  (let (v17_i1 : int) (app gtoInt v17_r1)
+                                  (let (v17_i2 : int) (app gtoInt v17_r2)
+                                  (let (v17_i3 : int) (app gtoInt v17_r3)
+                                  (let (v17_i4 : int) (app gtoInt v17_r4)
+                                  (let (v17_a12 : int) (prim int_add v17_i1 v17_i2 : (int * int) -> int)
+                                  (let (v17_a34 : int) (prim int_add v17_i3 v17_i4 : (int * int) -> int)
+                                  (let (v17_sum : int) (prim int_add v17_a12 v17_a34 : (int * int) -> int)
+                                  (let (v17_prev : int) (prim ref_get v17_acc : int ref -> int)
+                                  (let (v17_tot : int) (prim int_add v17_prev v17_sum : (int * int) -> int)
+                                  (return (prim ref_set v17_acc v17_tot : (int ref * int) -> unit))))))))))))
+                           (return (app gcall4 v17_p4 v17_k4 v17_s1 v17_s2 v17_s3 v17_s4))))
+                    (return (app gcall3 v17_p3 v17_k3 v17_s1 v17_s2 v17_s3))))
+             (return (app gcall2 v17_p2 v17_k2 v17_s1 v17_s2))))
+      (let (v17_u : unit) (app gcall1 v17_p1 v17_k1 v17_s1)
+      (let (v17_nxt : int) (prim int_sub v17_i 1 : (int * int) -> int)
+      (return (app grunFixed v17_nxt v17_p1 v17_p2 v17_p3 v17_p4 v17_acc))))))))))))
+
+  (fn grunVar ((v18_i : int) (v18_pn : proc) (v18_acc : int ref)) : unit "run_var"
+    (let (v18_done : bool) (prim int_le v18_i 0 : (int * int) -> bool)
+    (if v18_done (return ())
+      (let (v18_s1 : scm) (con 1 v18_i : scm)
+      (let (v18_s2 : scm) (con 1 2 : scm)
+      (let (v18_s3 : scm) (con 1 3 : scm)
+      (let (v18_s4 : scm) (con 1 4 : scm)
+      (let (v18_s5 : scm) (con 1 5 : scm)
+      (let (v18_arr : scm array) (prim array_new 5 v18_s1 : (int * scm) -> scm array)
+      (let (v18_u1 : unit) (prim array_update v18_arr 1 v18_s2 : (scm array * int * scm) -> unit)
+      (let (v18_u2 : unit) (prim array_update v18_arr 2 v18_s3 : (scm array * int * scm) -> unit)
+      (let (v18_u3 : unit) (prim array_update v18_arr 3 v18_s4 : (scm array * int * scm) -> unit)
+      (let (v18_u4 : unit) (prim array_update v18_arr 4 v18_s5 : (scm array * int * scm) -> unit)
+      (let (v18_vec : scm vector) (prim array_to_vector v18_arr : scm array -> scm vector)
+      (fun (fn v18_k ((v18_r : scm)) : unit
+             (let (v18_ri : int) (app gtoInt v18_r)
+             (let (v18_prev : int) (prim ref_get v18_acc : int ref -> int)
+             (let (v18_tot : int) (prim int_add v18_prev v18_ri : (int * int) -> int)
+             (return (prim ref_set v18_acc v18_tot : (int ref * int) -> unit))))))
+      (let (v18_u5 : unit) (app gcallVec v18_pn v18_k v18_vec)
+      (let (v18_nxt : int) (prim int_sub v18_i 1 : (int * int) -> int)
+      (return (app grunVar v18_nxt v18_pn v18_acc)))))))))))))))))))
+
+  (fn grunCase ((v19_i : int) (v19_pc : proc) (v19_acc : int ref)) : unit "run_case"
+    (let (v19_done : bool) (prim int_le v19_i 0 : (int * int) -> bool)
+    (if v19_done (return ())
+      (let (v19_s1 : scm) (con 1 v19_i : scm)
+      (let (v19_s2 : scm) (con 1 3 : scm)
+      (fun (fn v19_k0 ((v19_r0 : scm)) : unit
+             (fun (fn v19_k1 ((v19_r1 : scm)) : unit
+                    (fun (fn v19_k2 ((v19_r2 : scm)) : unit
+                           (let (v19_i0 : int) (app gtoInt v19_r0)
+                           (let (v19_i1 : int) (app gtoInt v19_r1)
+                           (let (v19_i2 : int) (app gtoInt v19_r2)
+                           (let (v19_a : int) (prim int_add v19_i0 v19_i1 : (int * int) -> int)
+                           (let (v19_sum : int) (prim int_add v19_a v19_i2 : (int * int) -> int)
+                           (let (v19_prev : int) (prim ref_get v19_acc : int ref -> int)
+                           (let (v19_tot : int) (prim int_add v19_prev v19_sum : (int * int) -> int)
+                           (return (prim ref_set v19_acc v19_tot : (int ref * int) -> unit))))))))))
+                    (return (app gcall2 v19_pc v19_k2 v19_s1 v19_s2))))
+             (return (app gcall1 v19_pc v19_k1 v19_s1))))
+      (let (v19_u : unit) (app gcall0 v19_pc v19_k0)
+      (let (v19_nxt : int) (prim int_sub v19_i 1 : (int * int) -> int)
+      (return (app grunCase v19_nxt v19_pc v19_acc))))))))))
+
+  (fn gprintKV ((v20_k : string) (v20_v : int)) : unit "print_kv"
+    (let (v20_s1 : string) (prim int_to_string v20_v : int -> string)
+    (let (v20_s2 : string) (prim string_concat v20_k v20_s1 : (string * string) -> string)
+    (let (v20_s3 : string) (prim string_concat v20_s2 "\n" : (string * string) -> string)
+    (return (prim print v20_s3 : string -> unit))))))
+)
+
+(val gMain : unit
+  (let (v21_P1 : proc) (app gmkFixed1 ())
+  (let (v21_P2 : proc) (app gmkFixed2 ())
+  (let (v21_P3 : proc) (app gmkFixed3 ())
+  (let (v21_P4 : proc) (app gmkFixed4 ())
+  (let (v21_PN : proc) (app gmkVar ())
+  (let (v21_PC : proc) (app gmkCase ())
+  (let (v21_A1 : int ref) (prim ref_new 0 : int -> int ref)
+  (let (v21_A2 : int ref) (prim ref_new 0 : int -> int ref)
+  (let (v21_A3 : int ref) (prim ref_new 0 : int -> int ref)
+
+  (let (v21_FI0 : int) (prim rt_instructions () : unit -> int)
+  (let (v21_FT0 : int) (prim rt_clock_ns () : unit -> int)
+  (let (v21_U1 : unit) (app grunFixed 200000 v21_P1 v21_P2 v21_P3 v21_P4 v21_A1)
+  (let (v21_FT1 : int) (prim rt_clock_ns () : unit -> int)
+  (let (v21_FI1 : int) (prim rt_instructions () : unit -> int)
+
+  (let (v21_VI0 : int) (prim rt_instructions () : unit -> int)
+  (let (v21_VT0 : int) (prim rt_clock_ns () : unit -> int)
+  (let (v21_U2 : unit) (app grunVar 100000 v21_PN v21_A2)
+  (let (v21_VT1 : int) (prim rt_clock_ns () : unit -> int)
+  (let (v21_VI1 : int) (prim rt_instructions () : unit -> int)
+
+  (let (v21_CI0 : int) (prim rt_instructions () : unit -> int)
+  (let (v21_CT0 : int) (prim rt_clock_ns () : unit -> int)
+  (let (v21_U3 : unit) (app grunCase 200000 v21_PC v21_A3)
+  (let (v21_CT1 : int) (prim rt_clock_ns () : unit -> int)
+  (let (v21_CI1 : int) (prim rt_instructions () : unit -> int)
+
+  (let (v21_C1 : int) (prim ref_get v21_A1 : int ref -> int)
+  (let (v21_C2 : int) (prim ref_get v21_A2 : int ref -> int)
+  (let (v21_C3 : int) (prim ref_get v21_A3 : int ref -> int)
+  (let (v21_S12 : int) (prim int_add v21_C1 v21_C2 : (int * int) -> int)
+  (let (v21_Chk : int) (prim int_add v21_S12 v21_C3 : (int * int) -> int)
+
+  (let (v21_FDT : int) (prim int_sub v21_FT1 v21_FT0 : (int * int) -> int)
+  (let (v21_FDI : int) (prim int_sub v21_FI1 v21_FI0 : (int * int) -> int)
+  (let (v21_VDT : int) (prim int_sub v21_VT1 v21_VT0 : (int * int) -> int)
+  (let (v21_VDI : int) (prim int_sub v21_VI1 v21_VI0 : (int * int) -> int)
+  (let (v21_CDT : int) (prim int_sub v21_CT1 v21_CT0 : (int * int) -> int)
+  (let (v21_CDI : int) (prim int_sub v21_CI1 v21_CI0 : (int * int) -> int)
+
+  (let (v21_P0 : unit) (prim print "=== E4b: Uniform Vector-Arg Closures ===\n" : string -> unit)
+  (let (v21_P1_ : unit) (app gprintKV "checksum=" v21_Chk)
+  (let (v21_P2_ : unit) (app gprintKV "fixed_ns=" v21_FDT)
+  (let (v21_P3_ : unit) (app gprintKV "fixed_ins=" v21_FDI)
+  (let (v21_P4_ : unit) (app gprintKV "var_ns=" v21_VDT)
+  (let (v21_P5_ : unit) (app gprintKV "var_ins=" v21_VDI)
+  (let (v21_P6_ : unit) (app gprintKV "case_ns=" v21_CDT)
+  (return (app gprintKV "case_ins=" v21_CDI)))))))))))))))))))))))))))))))))))))))))))))

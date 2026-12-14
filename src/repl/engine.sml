@@ -113,8 +113,27 @@ struct
 
   (* ---- what the loop prints, taken ---- *)
 
+  fun diagnosticJson (level, sp, msg) : Json.value =
+    let
+      val {severity, message, path, startByte, endByte, range, rendered} =
+        Diagnostic.itemRecord (level, sp, msg)
+      val rangeJson =
+        case range of
+          NONE => Json.Null
+        | SOME {startLineNumber, startColumn, endLineNumber, endColumn} =>
+            Json.Object [("startLineNumber", Json.int startLineNumber),
+                         ("startColumn", Json.int startColumn),
+                         ("endLineNumber", Json.int endLineNumber),
+                         ("endColumn", Json.int endColumn)]
+    in
+      Json.Object [("severity", Json.String severity), ("message", Json.String message),
+                   ("path", Json.String path), ("startByte", Json.int startByte),
+                   ("endByte", Json.int endByte), ("range", rangeJson),
+                   ("rendered", Json.String rendered)]
+    end
+
   fun diagnostics () : Json.value list =
-    List.map (fn (level, sp, msg) => Diagnostic.item (level, sp, msg)) (List.rev (!Error.kept))
+    List.map diagnosticJson (List.rev (!Error.kept))
 
   (* f () with the REPL's output taken as data, and its ok; inside another
      (an evaluation at a stop of the debugger, within the one that ran the

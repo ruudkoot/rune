@@ -16,6 +16,7 @@ files
   src/doc/docanchor.sml
   src/doc/docmarkdown.sml
   src/doc/docclaims.sml
+  src/doc/docartifacts.sml
   src/doc/docelab.sml
   src/doc/doctests.sml
   src/doc/docnotes.sml

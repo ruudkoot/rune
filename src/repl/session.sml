@@ -184,11 +184,54 @@ struct
     let val inp = BinIO.openIn path
     in Byte.bytesToString (BinIO.inputAll inp) before BinIO.closeIn inp end
 
+  val libRoot : string ref = ref "lib"
+  fun setLibDir (dir : string) : unit = libRoot := (if dir = "" then "." else OS.Path.mkCanonical dir)
+  fun libDir () : string = !libRoot
+  val inlineEnabled : bool ref = ref true
+
+  val basisState : LibraryScope.state ref =
+    ref {basis = {env = Env.initial, sigs = StringMap.empty, funs = StringMap.empty},
+         fixity = Fixity.initial, binders = StringMap.empty}
+
+  type libRecord = {dir : string, change : LibraryScope.change, filter : LibraryScope.exports option,
+                    units : string list}
+  val loadedDirs : string list ref = ref []
+  val libraryRecords : libRecord list ref = ref []
+  type libMark = {loaded : string list, records : libRecord list, binders : string StringMap.map,
+                  inlineFunctors : unit StringMap.map, inlineValues : unit StringMap.map}
+  val markedLibs : libMark option ref = ref NONE
+
+  fun loadedLibraries () : string list = !loadedDirs
+
+  fun markLibraries () : unit =
+    markedLibs := SOME {loaded = !loadedDirs, records = !libraryRecords, binders = !UnitBasis.binders,
+                        inlineFunctors = !Elaborate.inlineFunctors, inlineValues = !Elaborate.inlineValues}
+
+  fun restoreMarkedLibraries () : unit =
+    case !markedLibs of
+      NONE => ()
+    | SOME {loaded, records, binders, inlineFunctors, inlineValues} =>
+        let
+          val gone = List.concat (List.map #units (List.filter (fn r : libRecord =>
+                       not (List.exists (fn d => d = #dir r) loaded)) (!libraryRecords)))
+        in
+          if List.null gone then () else ignore (UnitBasis.truncate gone);
+          loadedDirs := loaded;
+          libraryRecords := records;
+          UnitBasis.binders := binders;
+          Elaborate.inlineFunctors := inlineFunctors;
+          Elaborate.inlineValues := inlineValues
+        end
+
   (* start {units, sources, lib}: the units the REPL program was loaded from
      and the source of each, as the build named them; the bases of the
      Basis's among them loaded, each from the file beside its code (.rbi) *)
   fun start {units : string list, sources : string list, lib : string} : unit =
     let
+      val () = libRoot := OS.Path.mkCanonical lib
+      val () = loadedDirs := []
+      val () = libraryRecords := []
+      val () = markedLibs := NONE
       val () = Pass.whole := false
       val () = Elaborate.recover := false
       val () = UnitBasis.startSession ()
@@ -223,7 +266,9 @@ struct
       (* where Compiler.addPrettyPrinter puts the printers (Translate) *)
       case Env.findVal (!env, (["RuneShow"], "addPrinterAt")) of
         SOME (Env.Val {stamp, ...}) => Translate.printerTarget := SOME stamp
-      | _ => raise Failed "the library has no RuneShow.addPrinterAt"
+      | _ => raise Failed "the library has no RuneShow.addPrinterAt";
+      basisState := {basis = {env = !env, sigs = !Elaborate.sigs, funs = !Elaborate.funs},
+                     fixity = !fixity, binders = !UnitBasis.binders}
     end
 
   (* The values a declaration bound, in the order of their names, with
@@ -272,6 +317,16 @@ struct
      is the session's already -- and what to echo of what is not a value.
      A declaration that does not elaborate leaves the session as it was and
      raises Error.CompileError, as the batch compiler does. *)
+  (* Does cached unit u call RuneShow.addPrinterAt? When an upstream unit
+     is remapped, Translate.printerAdd baked the old unit's identity as a
+     string literal into u's bytecode, so cached printer-installing units
+     cannot safely reuse remapped code. *)
+  fun installsPrinter (u : Link.unitCode) : bool =
+    case Option.mapPartial (fn s => UnitBasis.stableName (UnitBasis.kStamp, s)) (!Translate.printerTarget) of
+      NONE => false
+    | SOME target =>
+        List.exists (fn (_, {unit, number}) => unit ^ "#" ^ Int.toString number = target) (#imports u)
+
   (* The store of a file's units (UnitCache): RUNE_CACHE, else the
      workspace's, .rune by the nearest rune.workspace above the file, which
      its builds share, else .rune beside the file; NONE where RUNE_CACHE is
@@ -363,26 +418,31 @@ struct
                val remap = case cache of
                              SOME (d, c, _) => UnitBasis.remapping (pickle, u, UnitCache.pathsIn ([d], c))
                            | NONE => []
-               val u = UnitBasis.remapKeys (u, remap)
-               val () = Option.app (fn i => raise UnitBasis.Missing i) (UnitBasis.absent u)
-               (* the schemes of what it names of other units, against those
-                  units now (UnitBasis.schemesHold) *)
-               val () = if List.null remap then UnitBasis.checkSchemes schemes else ()
-               (* a file used again, the same text against the same units:
-                  loaded and linked under an identity of its own, that what
-                  named the first's globals still does (UnitBasis.unused) *)
-               val as' = UnitBasis.unused identity
-               val l = UnitBasis.loadKnown ({pickle = pickle, sidecar = "", file = file, at = at}, SOME as', remap)
-               (* its source, and those of the functors' bodies it
-                  applied, where they are now, in its code's files *)
-               val code = if UnitBasis.moves (u, was, file, others) orelse not (List.null remap) orelse as' <> identity
-                          then String.concat (UnitFile.chunks (fp, UnitBasis.relocate (UnitBasis.renamed (u, as'), was, file, others)))
-                          else code
-               val run = linkFor (code, IntMap.empty)
              in
-               (* the warnings its compile gave, again *)
-               UnitCache.giveWarnings (warnings, was, file);
-               SOME (result (l, run))
+               if not (List.null remap) andalso installsPrinter u then NONE
+               else
+                 let
+                   val u = UnitBasis.remapKeys (u, remap)
+                   val () = Option.app (fn i => raise UnitBasis.Missing i) (UnitBasis.absent u)
+                   (* the schemes of what it names of other units, against those
+                      units now (UnitBasis.schemesHold) *)
+                   val () = if List.null remap then UnitBasis.checkSchemes schemes else ()
+                   (* a file used again, the same text against the same units:
+                      loaded and linked under an identity of its own, that what
+                      named the first's globals still does (UnitBasis.unused) *)
+                   val as' = UnitBasis.unused identity
+                   val l = UnitBasis.loadKnown ({pickle = pickle, sidecar = "", file = file, at = at}, SOME as', remap)
+                   (* its source, and those of the functors' bodies it
+                      applied, where they are now, in its code's files *)
+                   val code = if UnitBasis.moves (u, was, file, others) orelse not (List.null remap) orelse as' <> identity
+                              then String.concat (UnitFile.chunks (fp, UnitBasis.relocate (UnitBasis.renamed (u, as'), was, file, others)))
+                              else code
+                   val run = linkFor (code, IntMap.empty)
+                 in
+                   (* the warnings its compile gave, again *)
+                   UnitCache.giveWarnings (warnings, was, file);
+                   SOME (result (l, run))
+                 end
              end)
             handle Pickle.Bad _ => (UnitBasis.abandon at; NONE)
                  | UnitBasis.Missing _ => (UnitBasis.abandon at; NONE)
@@ -481,6 +541,270 @@ struct
          result (loaded, linkFor (linked, if !debugging then tyconsMoved (delta, #delta loaded) else IntMap.empty))
        end)
       handle e => (UnitBasis.undo start; Source.unregister echoName; raise e)
+    end
+
+  fun loadLibrary (name : string) : string list =
+    let
+      val root = !libRoot
+      val closure = LibraryIndex.libraries (root, [name])
+                    handle BasisManifest.Usage msg => raise Fail msg
+      val basisDir = OS.Path.mkCanonical (root ^ "/basis")
+      fun isLoadedDir d =
+        OS.Path.mkCanonical d = basisDir orelse List.exists (fn x => x = d) (!loadedDirs)
+      val todo = List.filter (not o isLoadedDir) closure
+    in
+      if List.null todo then []
+      else
+        let
+          val allEntries = List.map (fn d => (d, LibraryIndex.entries {root = root, dir = d})) closure
+                           handle BasisManifest.Usage msg => raise Fail msg
+          val scopes = LibraryIndex.scopes {root = root, building = NONE, names = [name], headed = false,
+                                            libraries = allEntries, view = NONE}
+                       handle BasisManifest.Usage msg => raise Fail msg
+          val windows = Workspace.onWindows ()
+          val logical = Workspace.names (Workspace.ofFiles {file = root ^ "/.", workspace = NONE,
+                                                            lib = SOME root, windows = windows})
+          val ranks = Workspace.ranks ()
+          val libSettings =
+            String.concatWith " " (List.filter (fn s => s <> "")
+                                               ["repl-lib",
+                                                if !Parser.orPatterns then "or-patterns" else "",
+                                                if !Lexer.lints then "" else "no-unicode-lints"])
+          fun entriesOf d =
+            case List.find (fn (d', _) => d' = d) allEntries of
+              SOME (_, es) => List.filter (fn e : BasisManifest.entry =>
+                                            #when e <> BasisManifest.Final andalso not (isSome (#view e))) es
+            | NONE => []
+          fun initStateFor dir =
+            let
+              fun addDep (d, names, renames, st) =
+                case List.find (fn r : libRecord => #dir r = d) (!libraryRecords) of
+                  SOME {change, ...} => LibraryScope.add (st, change, names, renames)
+                | NONE => st
+            in
+              case BasisManifest.importsOf (scopes, dir) of
+                SOME imports =>
+                  List.foldl (fn (d, st) =>
+                                case List.find (fn {dir = d', ...} : BasisManifest.import => d' = d) imports of
+                                  SOME {names, renames, ...} => addDep (d, names, renames, st)
+                                | NONE => st) (!basisState) closure
+              | NONE =>
+                  let
+                    fun beforeDir ([], _) = []
+                      | beforeDir (d :: rest, acc) = if d = dir then List.rev acc else beforeDir (rest, d :: acc)
+                  in
+                    List.foldl (fn (d, st) =>
+                                  case List.find (fn r : libRecord => #dir r = d) (!libraryRecords) of
+                                    SOME {change, filter, ...} => LibraryScope.add (st, change, filter, [])
+                                  | NONE => st) (!basisState) (beforeDir (closure, []))
+                  end
+            end
+          fun loadEntry (loadedUnits : string list ref) (e : BasisManifest.entry) : unit =
+            let
+              val path = BasisManifest.path e
+              val uname = Workspace.fresh (ranks, Workspace.ofEntry (logical, {dir = #dir e, file = #file e}))
+              val text = #text (Source.readFile (Source.Ascii, path))
+                         handle IO.Io _ => raise Fail ("cannot read " ^ path)
+              val cache = Option.map (fn (d, c) =>
+                            (d, c, UnitCache.key {name = uname, text = text, allow = false, settings = libSettings}))
+                                     (cacheOf path)
+              val found =
+                case cache of
+                  NONE => NONE
+                | SOME (d, c, key) =>
+                    (UnitBasis.position (!env, !fixity);
+                     case UnitCache.take (d, c, key) of UnitCache.Found entry => SOME entry | UnitCache.Missed _ => NONE)
+              val against =
+                case found of
+                  SOME (entry as {usages, pickle, ...}) =>
+                    if UnitCache.verifying () andalso UnitBasis.exactEntry (usages, pickle) then SOME entry else NONE
+                | NONE => NONE
+              val hit =
+                case if UnitCache.verifying () then NONE else found of
+                  NONE => NONE
+                | SOME {pickle, identity, code, warnings, file = was, others, schemes, ...} =>
+                    let val at = UnitBasis.counters ()
+                    in
+                      (let
+                         val (fp, u) = UnitFile.read code
+                         val remap = case cache of
+                                       SOME (d, c, _) => UnitBasis.remapping (pickle, u, UnitCache.pathsIn ([d], c))
+                                     | NONE => []
+                       in
+                         if not (List.null remap) andalso installsPrinter u then NONE
+                         else
+                           let
+                             val u = UnitBasis.remapKeys (u, remap)
+                             val () = Option.app (fn i => raise UnitBasis.Missing i) (UnitBasis.absent u)
+                             val () = if List.null remap then UnitBasis.checkSchemes schemes else ()
+                             val as' = if UnitBasis.isLoaded identity then UnitBasis.unused identity else identity
+                             val l = UnitBasis.loadKnown ({pickle = pickle, sidecar = "", file = path, at = at}, SOME as', remap)
+                             val code = if UnitBasis.moves (u, was, path, others) orelse not (List.null remap) orelse as' <> identity
+                                        then String.concat (UnitFile.chunks (fp, UnitBasis.relocate (UnitBasis.renamed (u, as'), was, path, others)))
+                                        else code
+                             val run = linkFor (code, IntMap.empty)
+                           in
+                             UnitCache.giveWarnings (warnings, was, path);
+                             run ();
+                             env := Env.plus (!env, #delta l);
+                             fixity := Fixity.extend (!fixity, #directives l);
+                             UnitBasis.bind l;
+                             loadedUnits := #identity (#unit l) :: !loadedUnits;
+                             SOME ()
+                           end
+                       end)
+                      handle Pickle.Bad _ => (UnitBasis.abandon at; NONE)
+                           | UnitBasis.Missing _ => (UnitBasis.abandon at; NONE)
+                           | UnitBasis.SchemeChanged _ => (UnitBasis.abandon at; NONE)
+                           | UnitFile.Bad _ => (UnitBasis.abandon at; NONE)
+                           | Fail _ => (UnitBasis.abandon at; NONE)
+                    end
+            in
+              case hit of
+                SOME () => ()
+              | NONE =>
+                  let
+                    val start = UnitBasis.begin (!env, !fixity)
+                  in
+                    (let
+                       val fileRec = Source.load (Source.Ascii, path)
+                                     handle IO.Io _ => raise Fail ("cannot read " ^ path)
+                       val warnings : (Source.span * string) list ref = ref []
+                       val ((decs, delta), names) =
+                         Usage.record
+                           (fn () =>
+                              let
+                                val (decs, fx') = Parser.parseTokensWith (Lexer.tokenize fileRec, !fixity)
+                                val () = fixity := fx'
+                                val () = Lexer.report path
+                                val errors = !Error.errors
+                                val recovering = !Elaborate.recover
+                                val () = (Elaborate.allowPrim := false; Elaborate.recover := true;
+                                          Elaborate.lintRecords := Pass.linting' 2)
+                                val () = Elaborate.elabTop (env, decs)
+                                         handle ex => (Elaborate.recover := recovering; Elaborate.lintRecords := false; raise ex)
+                                val () = Elaborate.recover := recovering
+                                val () = if !Error.errors > errors then
+                                           (Error.warnings := []; Elaborate.lintRecords := false;
+                                            Elaborate.forgetLintRecords (); raise Reported)
+                                         else ()
+                                val () = Elaborate.finish ()
+                                val () = Pass.checkAt ("astlint", 2) AstLint.check ()
+                                         handle ex => (Elaborate.lintRecords := false; raise ex)
+                                val () = Elaborate.lintRecords := false
+                                val delta = !Elaborate.lastDelta
+                                val () = warnings := List.rev (!Error.warnings)
+                                val () = Error.flushWarnings ()
+                              in (decs, delta) end)
+                       val usages = UnitBasis.usagesOf names
+                       val {code, loaded, exported} =
+                         Pipeline.unitThrough {start = start, name = uname, file = path, text = fn () => text,
+                                               mode = Source.Ascii, decs = decs, delta = delta, fixity = !fixity,
+                                               used = names, fresh = false}
+                       val bytes = String.concat (UnitFile.chunks (Pipeline.fingerprint (), code))
+                       val () = Pass.checkAt ("code-rt", 2) (Pipeline.codeRoundTrip (Pipeline.fingerprint (), bytes)) code
+                       val linked =
+                         if #identity (#unit loaded) = #identity code then bytes
+                         else String.concat (UnitFile.chunks (Pipeline.fingerprint (), UnitBasis.renamed (code, #identity (#unit loaded))))
+                       val () =
+                         case against of
+                           SOME entry =>
+                             if UnitCache.verifies (entry, path, #pickle exported, bytes, "") then ()
+                             else raise Fail ("the cache's entry for " ^ uname ^ " is not what compiling it gives")
+                         | NONE => ()
+                       val () =
+                         case cache of
+                           SOME (d, c, key) =>
+                             (UnitCache.storePaths (d, c, #identity exported, UnitBasis.pathsOf (#unit loaded));
+                              UnitCache.store (d, c, key, {usages = usages, warnings = !warnings, file = path,
+                                                            others = UnitBasis.sourcesOf (code, path), pickle = #pickle exported,
+                                                            identity = #identity exported, code = bytes, mid = "",
+                                                            level = UnitCache.level (), schemes = UnitBasis.importedSchemes code}))
+                         | NONE => ()
+                       val () = Source.keepLines path
+                       val run = linkFor (linked, IntMap.empty)
+                     in
+                       run ();
+                       env := Env.plus (#env start, #delta loaded);
+                       fixity := Fixity.extend (#fixity start, #directives loaded);
+                       UnitBasis.bind loaded;
+                       loadedUnits := #identity (#unit loaded) :: !loadedUnits
+                     end)
+                    handle ex => (UnitBasis.undo start; Source.keepLines path; raise ex)
+                  end
+            end
+          fun loadOne (dir : string) : unit =
+            let
+              val entries = entriesOf dir
+            in
+              if List.null entries then loadedDirs := !loadedDirs @ [dir]
+              else
+                let
+                  val userState : LibraryScope.state =
+                    {basis = {env = !env, sigs = !Elaborate.sigs, funs = !Elaborate.funs},
+                     fixity = !fixity, binders = !UnitBasis.binders}
+                  val savedInlineFuns = !Elaborate.inlineFunctors
+                  val savedInlineVals = !Elaborate.inlineValues
+                  val savedQuiet = !quiet
+                  val initState = initStateFor dir
+                  val () =
+                    if !inlineEnabled then
+                      (Elaborate.inlineFunctors :=
+                         List.foldl (fn (n, m) => StringMap.insert (m, n, ())) (!Elaborate.inlineFunctors)
+                                    (LibraryIndex.inlineFunctors {root = root, dir = dir});
+                       Elaborate.inlineValues :=
+                         List.foldl (fn (n, m) => StringMap.insert (m, n, ())) (!Elaborate.inlineValues)
+                                    (LibraryIndex.inlineValues {root = root, dir = dir}))
+                    else ()
+                  val () = (quiet := true;
+                            env := #env (#basis initState);
+                            Elaborate.sigs := #sigs (#basis initState);
+                            Elaborate.funs := #funs (#basis initState);
+                            fixity := #fixity initState;
+                            UnitBasis.binders := #binders initState)
+                  val unitStart = UnitBasis.begin (!env, !fixity)
+                  val loadedUnits : string list ref = ref []
+                in
+                  (List.app (loadEntry loadedUnits) entries;
+                   let
+                     val rawState : LibraryScope.state =
+                       {basis = {env = !env, sigs = !Elaborate.sigs, funs = !Elaborate.funs},
+                        fixity = !fixity, binders = !UnitBasis.binders}
+                     val provides = List.concat (List.map #provides entries)
+                     val filter = BasisManifest.scopeOf entries
+                     val change : LibraryScope.change = (initState, rawState, provides)
+                     val nextUser = LibraryScope.add (userState, change, filter, [])
+                     val exportedDelta = #env (LibraryScope.crossing (#basis initState, #basis rawState, provides, filter))
+                   in
+                     quiet := savedQuiet;
+                     env := #env (#basis nextUser);
+                     Elaborate.sigs := #sigs (#basis nextUser);
+                     Elaborate.funs := #funs (#basis nextUser);
+                     fixity := #fixity nextUser;
+                     UnitBasis.binders := #binders nextUser;
+                     noteDefined (exportedDelta, LibraryIndex.libraryShown (root, dir), 0);
+                     libraryRecords := !libraryRecords @ [{dir = dir, change = change, filter = filter,
+                                                           units = List.rev (!loadedUnits)}];
+                     loadedDirs := !loadedDirs @ [dir]
+                   end)
+                  handle ex =>
+                    (UnitBasis.undo unitStart;
+                     if List.null (!loadedUnits) then () else ignore (UnitBasis.truncate (!loadedUnits));
+                     quiet := savedQuiet;
+                     env := #env (#basis userState);
+                     Elaborate.sigs := #sigs (#basis userState);
+                     Elaborate.funs := #funs (#basis userState);
+                     fixity := #fixity userState;
+                     UnitBasis.binders := #binders userState;
+                     Elaborate.inlineFunctors := savedInlineFuns;
+                     Elaborate.inlineValues := savedInlineVals;
+                     raise ex)
+                end
+            end
+        in
+          List.app loadOne todo;
+          todo
+        end
     end
 end
 

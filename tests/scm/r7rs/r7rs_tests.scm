@@ -1,0 +1,656 @@
+;;; Comprehensive Chibi-style R7RS-small Conformance Suite (`--language=r7rs-small`)
+;;; Covers all 16 R7RS-small standard libraries and R7RS-small report sections 2-7:
+;;;   (scheme base), (scheme case-lambda), (scheme char), (scheme complex),
+;;;   (scheme cxr), (scheme eval), (scheme file), (scheme inexact),
+;;;   (scheme lazy), (scheme load), (scheme process-context), (scheme r5rs),
+;;;   (scheme read), (scheme repl), (scheme time), (scheme write),
+;;;   plus inline (define-library ...), export/rename, import modifiers, cond-expand.
+
+(define-library (r7rs local-test-lib)
+  (export lib-add (rename lib-hidden lib-public) lib-feature-ok)
+  (import (scheme base))
+  (cond-expand
+    ((and r7rs (library (scheme base)) (not (library (rnrs base))) (not srfi-1))
+     (begin (define lib-feature-ok #t)))
+    (else
+     (begin (define lib-feature-ok #f))))
+  (begin
+    (define (lib-add x y) (+ x y))
+    (define (lib-hidden) 'from-local-lib)))
+
+(import (scheme base)
+        (scheme case-lambda)
+        (scheme char)
+        (scheme complex)
+        (scheme cxr)
+        (scheme eval)
+        (scheme file)
+        (scheme inexact)
+        (scheme lazy)
+        (scheme load)
+        (scheme process-context)
+        (prefix (scheme r5rs) r5:)
+        (scheme read)
+        (scheme repl)
+        (scheme time)
+        (scheme write)
+        (prefix (rename (only (r7rs local-test-lib) lib-add lib-public lib-feature-ok)
+                        (lib-add add2))
+                tl:))
+
+(define *checks* 0)
+(define *failures* 0)
+
+(define (test-equal name expect actual)
+  (set! *checks* (+ *checks* 1))
+  (unless (equal? expect actual)
+    (set! *failures* (+ *failures* 1))
+    (display "FAIL ")
+    (display name)
+    (display ": expected ")
+    (write expect)
+    (display " got ")
+    (write actual)
+    (newline)))
+
+(define (test-approx name expect actual tol)
+  (set! *checks* (+ *checks* 1))
+  (when (or (not (number? actual))
+            (> (magnitude (- actual expect)) tol))
+    (set! *failures* (+ *failures* 1))
+    (display "FAIL approx ")
+    (display name)
+    (display ": expected ~")
+    (write expect)
+    (display " got ")
+    (write actual)
+    (newline)))
+
+(define-syntax test
+  (syntax-rules ()
+    ((test expect expr)
+     (test-equal 'expr expect expr))))
+
+(define-syntax test-assert
+  (syntax-rules ()
+    ((test-assert name expr)
+     (test-equal name #t (if expr #t #f)))))
+
+(define-syntax test-error
+  (syntax-rules ()
+    ((test-error name expr)
+     (test-equal name #t
+                 (guard (e (else #t))
+                   expr
+                   #f)))))
+
+;;; =====================================================================
+;;; Section 1: Library System (R7RS 5.2, 5.6)
+;;; =====================================================================
+(test 42 (tl:add2 19 23))
+(test 'from-local-lib (tl:lib-public))
+(test #t tl:lib-feature-ok)
+(test 'ok (cond-expand
+            ((and r7rs exact-closed exact-complex ieee-float full-unicode ratios rscheme)
+             (cond-expand
+               (srfi-1 'bad-srfi-leak)
+               (else 'ok)))
+            (else 'bad)))
+(test-assert "features includes r7rs and rscheme, no srfi-*"
+  (let ((fs (features)))
+    (and (memq 'r7rs fs)
+         (memq 'rscheme fs)
+         (memq 'exact-closed fs)
+         (memq 'exact-complex fs)
+         (memq 'ieee-float fs)
+         (memq 'full-unicode fs)
+         (memq 'ratios fs)
+         (not (memq 'srfi-1 fs))
+         (not (memq 'srfi-13 fs)))))
+
+;;; =====================================================================
+;;; Section 2: Lexical Syntax & External Representations (R7RS 2)
+;;; =====================================================================
+(define CaseVar 10)
+(define casevar 20)
+(test '(10 20 #f) (list CaseVar casevar (eq? 'Alpha 'alpha)))
+(test '(foo Bar)
+      (let ((p (open-input-string "#!fold-case FOO #!no-fold-case Bar")))
+        (let* ((a (read p)) (b (read p)))
+          (list a b))))
+(test 99
+      (read (open-input-string
+             "; single-line\n#| outer #| inner |# outer |# #;(#;1 2) 99")))
+(test '("two words" "a b\t|\\" "" "+")
+      (list (symbol->string '|two words|)
+            (symbol->string '|a\x20;b\t\|\\|)
+            (symbol->string '||)
+            (symbol->string '|+|)))
+(test '(#t #f #t #f #f #t #f)
+      (list #t #f #true #false (eq? #f '())
+            (boolean=? #t #true #t)
+            (boolean=? #f #false #t)))
+(test '(7 8 127 27 10 0 13 32 9 65 955)
+      (map char->integer
+           '(#\alarm #\backspace #\delete #\escape #\newline
+             #\null #\return #\space #\tab #\x41 #\x03bb)))
+(test (string #\a (integer->char 7) #\b (integer->char 8) #\c #\tab
+              #\d #\newline #\e #\return #\f #\" #\g #\\ #\h #\| #\A #\z)
+      "a\ab\bc\td\ne\rf\"g\\h\|A\   
+   z")
+(test '(0 3 255)
+      (list (bytevector-length #u8())
+            (bytevector-length #u8(1 2 255))
+            (bytevector-u8-ref #u8(1 2 255) 2)))
+(test #t (equal? '#0=(a b . #0#) '#1=(a b a b . #1#)))
+(test #t (equal? '#0=#(1 #0#) '#1=#(1 #(1 #1#))))
+(test '(5 63 42 255 3/2 0.75 1 -1 #t #t #t #t #t #t #t)
+      (list #b101 #o77 #d42 #xFF #e1.5 #i3/4
+            (real-part 1+2i) (imag-part -i)
+            (infinite? +inf.0) (infinite? -inf.0) (nan? +nan.0)
+            (= 1s2 100.0) (= 1f2 100.0) (= 1d2 100.0) (= 1l2 100.0)))
+(test-approx "polar literal 1@0" 1 (real-part 1@0) 1e-12)
+(test-approx "polar literal 1@pi/2" 1.0 (imag-part 1@1.5707963267948966) 1e-12)
+
+;;; =====================================================================
+;;; Section 3: Core Forms, Control, Hygiene, Records, Exceptions (R7RS 4, 5)
+;;; =====================================================================
+;; lambda, define, define-values, set!
+(test '(6 (1 2 (3 4)) (1 2 ()))
+      (list ((lambda (a b c) (+ a b c)) 1 2 3)
+            ((lambda (a b . r) (list a b r)) 1 2 3 4)
+            ((lambda (a b . r) (list a b r)) 1 2)))
+(test 42
+      (let ()
+        (define (ev? n) (if (= n 0) #t (od? (- n 1))))
+        (define (od? n) (if (= n 0) #f (ev? (- n 1))))
+        (define-values () (values))
+        (define-values (x y . rest) (values 10 20 6 6))
+        (if (and (ev? 10) (od? 9))
+            (+ x y (car rest) (cadr rest))
+            0)))
+(test 15
+      (let ((n 10))
+        (set! n (+ n 5))
+        n))
+
+;; conditionals
+(test 'yes (if 0 (if '() (if "" 'yes 'no) 'no) 'no))
+(test 20 (cond ((assv 'b '((a 10) (b 20))) => cadr) (else 0)))
+(test 42 (cond (#f 1) (42) (else 99)))
+(test 60 (case (* 2 3) ((2 3 5) => list) ((4 6) => (lambda (x) (* x 10))) (else 'none)))
+(test "z" (case 'z ((a b) 'ab) (else => symbol->string)))
+(test '(a c)
+      (let ((acc '()))
+        (when #t (set! acc (cons 'a acc)))
+        (when #f (set! acc (cons 'b acc)))
+        (unless #f (set! acc (cons 'c acc)))
+        (unless #t (set! acc (cons 'd acc)))
+        (reverse acc)))
+(test '(#t last #f ok) (list (and) (and 1 2 'last) (or) (or #f #f 'ok)))
+
+;; bindings
+(test '(7 5 10 5)
+      (let ((x 2) (y 3))
+        (let ((x 7) (z (+ x y)))
+          (let* ((a 2) (b (+ a 3)) (a (* b 2)))
+            (list x z a b)))))
+(test '(1 3 4)
+      (letrec* ((a 1) (b (+ a 2)) (c (+ a b)))
+        (list a b c)))
+(test '(3 7 10)
+      (let-values (((a b) (values 1 2))
+                   ((c . d) (values 7 10)))
+        (let*-values (((s) (+ a b))
+                      ((p) (+ s c)))
+          (list s c p))))
+
+;; iteration & proper tail recursion
+(test 120
+      (let loop ((n 5) (acc 1))
+        (if (= n 0) acc (loop (- n 1) (* n acc)))))
+(test '#(0 1 4 9 16)
+      (do ((v (make-vector 5)) (i 0 (+ i 1)))
+          ((= i 5) v)
+        (vector-set! v i (* i i))))
+(test 100000
+      (let ()
+        (define (tco-cond n acc)
+          (cond ((= n 0) acc) (else (tco-cond (- n 1) (+ acc 1)))))
+        (tco-cond 100000 0)))
+(test #t
+      (let ()
+        (define (tco-and n) (if (= n 0) #t (and #t (tco-and (- n 1)))))
+        (tco-and 100000)))
+(test 'done
+      (let ()
+        (define (tco-or n) (if (= n 0) 'done (or #f (tco-or (- n 1)))))
+        (tco-or 100000)))
+
+;; quasiquote
+(test '(1 3 4 5 #(1 4 9))
+      `(1 ,(+ 1 2) ,@(list 4 5) #(1 ,(* 2 2) ,@(list 9))))
+(test '(a `(b ,(+ 1 2) ,(foo 4 d) e) f)
+      `(a `(b ,(+ 1 2) ,(foo ,(+ 1 3) d) e) f))
+
+;; parameters & dynamic-wind & call/cc
+(test '(20 20 20 10 3)
+      (let* ((conv-count 0)
+             (p (make-parameter 1 (lambda (x) (set! conv-count (+ conv-count 1)) (* x 10))))
+             (saved-k #f)
+             (obs '()))
+        (parameterize ((p 2))
+          (set! obs (cons (p) obs))
+          (call/cc (lambda (k) (set! saved-k k) 'first))
+          (set! obs (cons (p) obs))
+          (when (< (length obs) 3)
+            (parameterize ((p 5))
+              (saved-k 'second))))
+        (append (reverse obs) (list (p) conv-count))))
+
+;; exceptions & guard
+(test '(caught "boom" (1 2) #t #f #f)
+      (guard (e ((error-object? e)
+                 (list 'caught
+                       (error-object-message e)
+                       (error-object-irritants e)
+                       (error-object? e)
+                       (read-error? e)
+                       (file-error? e))))
+        (error "boom" 1 2)))
+(test 'arrow-hit
+      (guard (e ((assq 'k '((k . arrow-hit))) => cdr) (else 'miss))
+        (raise 'anything)))
+(test '(outer sym)
+      (guard (outer ((symbol? outer) (list 'outer outer)))
+        (guard (inner ((number? inner) 'num))
+          (raise 'sym))))
+(test 107
+      (with-exception-handler
+        (lambda (e) (+ e 100))
+        (lambda () (+ 7 (raise-continuable 0)))))
+(test 'non-cont
+      (guard (outer (else 'non-cont))
+        (with-exception-handler
+          (lambda (e) 'bad-return)
+          (lambda () (raise 'boom)))))
+
+;; hygienic syntax-rules (custom ellipsis, _, vector patterns)
+(test '(99 (2 1) (e 10 20 30) (1 2 (3 4)) outer)
+      (let ()
+        (define-syntax r7-or
+          (syntax-rules ()
+            ((_) #f)
+            ((_ e) e)
+            ((_ e1 e2 ...)
+             (let ((t e1)) (if t t (r7-or e2 ...))))))
+        (define-syntax r7-swap
+          (syntax-rules ()
+            ((_ a b) (let ((tmp a)) (set! a b) (set! b tmp)))))
+        (define-syntax r7-ellip
+          (syntax-rules ::: ()
+            ((_ x :::) (list 'e x :::))))
+        (define-syntax r7-vpat
+          (syntax-rules ()
+            ((_ #(a b (c ...))) (list a b (list c ...)))))
+        (let ((t 99) (tmp 1) (other 2) (x 'outer))
+          (r7-swap tmp other)
+          (list (r7-or #f t)
+                (list tmp other)
+                (r7-ellip 10 20 30)
+                (r7-vpat #(1 2 (3 4)))
+                (let-syntax ((m (syntax-rules () ((m) x))))
+                  (let ((x 'inner)) (m)))))))
+
+;; define-record-type
+(test '(#t #f #f #f 99 20 #t #f)
+      (let ()
+        (define-record-type <pt>
+          (make-pt y x)
+          pt?
+          (x pt-x set-pt-x!)
+          (y pt-y))
+        (define-record-type <empty> (make-empty) empty?)
+        (let ((p1 (make-pt 20 10))
+              (p2 (make-pt 20 99))
+              (em (make-empty)))
+          (set-pt-x! p1 99)
+          (list (pt? p1) (vector? p1) (pt? em) (empty? p1)
+                (pt-x p1) (pt-y p1) (equal? p1 p2) (eqv? p1 p2)))))
+
+;;; =====================================================================
+;;; Section 4: Equivalence, Numbers, Booleans, Pairs, Symbols, Chars,
+;;;            Strings, Vectors, Bytevectors, Control, Ports (R7RS 6)
+;;; =====================================================================
+;; equivalence
+(test #t (eqv? 42 42))
+(test #f (eqv? 42 42.0))
+(test #t (let ((a (list 1)) (b (list 1)))
+           (set-cdr! a a)
+           (set-cdr! b b)
+           (equal? a b)))
+(test #f (let ((a (list 1)) (b (list 2)))
+           (set-cdr! a a)
+           (set-cdr! b b)
+           (equal? a b)))
+
+;; numbers
+(test '(#t #f #f #t #t #t #f)
+      (list (exact-integer? 5) (exact-integer? 5.0) (exact-integer? 1/2)
+            (number? 1+2i) (complex? 1+2i) (real? -2.5+0i) (real? -2.5+0.0i)))
+(test '(49 (2 1) (-3 1) (-2 -1) -3 1 -2 -1)
+      (list (square -7)
+            (call-with-values (lambda () (floor/ 5 2)) list)
+            (call-with-values (lambda () (floor/ -5 2)) list)
+            (call-with-values (lambda () (truncate/ -5 2)) list)
+            (floor-quotient -5 2) (floor-remainder -5 2)
+            (truncate-quotient -5 2) (truncate-remainder -5 2)))
+(test '((0 0) (5 2) (10000000000 1))
+      (list (call-with-values (lambda () (exact-integer-sqrt 0)) list)
+            (call-with-values (lambda () (exact-integer-sqrt 27)) list)
+            (call-with-values (lambda () (exact-integer-sqrt 100000000000000000001)) list)))
+(test '(1/3 -1/3 4 2 4 32 -4.0 -5.0 -4.0 -4.0)
+      (list (rationalize 3/10 1/10) (rationalize -3/10 1/10)
+            (round 7/2) (round 5/2) (gcd 32 -36) (lcm 8 16 32)
+            (ceiling -4.3) (floor -4.3) (truncate -4.3) (round -4.3)))
+(test '("ff" 255 3/4 #f #f)
+      (list (number->string 255 16)
+            (string->number "ff" 16)
+            (string->number "3/4")
+            (string->number "bad")
+            (string->number "1/0")))
+
+;; booleans
+(test '(#t #f #t #t #f)
+      (list (not #f) (boolean? '()) (boolean=? #t #t #t)
+            (boolean=? #f #f #f) (boolean=? #t #f #t)))
+(test-error "boolean=? rejects non-bool" (boolean=? #t #t 1))
+
+;; pairs & lists
+(test '(#t #f (x x x) (1 2 . 3) (a z c) ("b" "c") ("b" . 2))
+      (let ((cyc (list 1 2))
+            (xs (list 'a 'b 'c)))
+        (set-cdr! (cdr cyc) cyc)
+        (list-set! xs 1 'z)
+        (list (list? '(1 2 3))
+              (list? cyc)
+              (make-list 3 'x)
+              (list-copy '(1 2 . 3))
+              xs
+              (member "B" '("a" "b" "c") string-ci=?)
+              (assoc "B" '(("a" . 1) ("b" . 2)) string-ci=?))))
+
+;; symbols & chars
+(test '(#t #f #t "hello")
+      (list (symbol=? 'a 'a 'a)
+            (symbol=? 'a 'b 'a)
+            (char<? #\a #\b #\c)
+            (symbol->string (string->symbol "hello"))))
+(test-error "integer->char rejects surrogate" (integer->char #xd800))
+
+;; strings
+(test '("ab" "xy" (#\b #\c) "abcd" "ababc" "aZZZe" "BC")
+      (let ((s1 (string-copy "abcde"))
+            (s2 (string-copy "abcde")))
+        (string-copy! s1 2 s1 0 3)
+        (string-fill! s2 #\Z 1 4)
+        (list (substring "abcd" 0 2)
+              (string-copy "wxyz" 1 3)
+              (string->list "abcd" 1 3)
+              (string-append "ab" "cd")
+              s1
+              s2
+              (string-map char-upcase "bc"))))
+(let ((acc '()))
+  (string-for-each (lambda (a b) (set! acc (cons (list a b) acc))) "abc" "12")
+  (test '((#\a #\1) (#\b #\2)) (reverse acc)))
+
+;; vectors
+(test '(#(1 1 2 3 5) #(a z z d) #(1 2 3) #(11 22) "bc" #(#\x #\y))
+      (let ((v1 (vector 1 2 3 4 5))
+            (v2 (vector 'a 'b 'c 'd)))
+        (vector-copy! v1 1 v1 0 3)
+        (vector-fill! v2 'z 1 3)
+        (list v1 v2
+              (vector-append #(1 2) #(3) #())
+              (vector-map + #(1 2 3) #(10 20))
+              (vector->string #(#\a #\b #\c) 1 3)
+              (string->vector "wxyz" 1 3))))
+(let ((acc '()))
+  (vector-for-each (lambda (a b) (set! acc (cons (+ a b) acc))) #(1 2 3) #(10 20))
+  (test '(11 22) (reverse acc)))
+
+;; bytevectors
+(test '(#u8(1 1 2 3) #u8(2 3) #u8(1 2 3 4) "ll")
+      (let* ((bv1 (bytevector 1 2 3 4))
+             (bv2 (bytevector-copy bv1 1 3))
+             (u (string->utf8 "hello!" 1 5)))
+        (bytevector-copy! bv1 1 bv1 0 3)
+        (list bv1 bv2 (bytevector-append #u8(1 2) #u8(3 4)) (utf8->string u 1 3))))
+
+;; control (apply, map, for-each, call/cc, values, call-with-values, dynamic-wind)
+(test '(10 (11 22) 99 (b0 b1 in1 a1 b2 a2 b1 in1 a1 a0))
+      (list (apply + 1 2 '(3 4))
+            (map + '(1 2 3) '(10 20))
+            (call/cc (lambda (k) (+ 1 (k 99))))
+            (let ((log '()) (k-in #f) (jumped #f))
+              (define (rec x) (set! log (cons x log)))
+              (dynamic-wind
+                (lambda () (rec 'b0))
+                (lambda ()
+                  (dynamic-wind
+                    (lambda () (rec 'b1))
+                    (lambda ()
+                      (call-with-current-continuation (lambda (k) (set! k-in k) 'init))
+                      (rec 'in1))
+                    (lambda () (rec 'a1)))
+                  (unless jumped
+                    (dynamic-wind
+                      (lambda () (rec 'b2))
+                      (lambda () (set! jumped #t) (k-in 'again))
+                      (lambda () (rec 'a2)))))
+                (lambda () (rec 'a0)))
+              (reverse log))))
+
+;; ports (textual & binary string/bytevector ports + call-with-port)
+(test '(#t #t #t #f "hello" #\w "world" "xy" #t "ab\nc" #f)
+      (let* ((ip (open-input-string "hello\r\nworld\rxy"))
+             (l1 (read-line ip))
+             (c1 (peek-char ip))
+             (l2 (read-line ip))
+             (s3 (read-string 10 ip))
+             (e1 (eof-object? (read-char ip)))
+             (op (open-output-string)))
+        (call-with-port op (lambda (p) (write-string "ab" p) (newline p) (write-char #\c p)))
+        (list (port? ip) (input-port? ip) (textual-port? ip) (binary-port? ip)
+              l1 c1 l2 s3 e1 (get-output-string op) (output-port-open? op))))
+(test '(#t #t 65 65 #u8(66 67) 2 #u8(0 68 69 0) #t #u8(1 3 4))
+      (let* ((bip (open-input-bytevector #u8(65 66 67 68 69)))
+             (u0 (peek-u8 bip))
+             (u1 (read-u8 bip))
+             (bv (read-bytevector 2 bip))
+             (dst (make-bytevector 4 0))
+             (nr (read-bytevector! dst bip 1 3))
+             (e2 (eof-object? (read-u8 bip)))
+             (bop (open-output-bytevector)))
+        (write-u8 1 bop)
+        (write-bytevector #u8(2 3 4 5) bop 1 3)
+        (list (binary-port? bip) (u8-ready? bip)
+              u0 u1 bv nr dst e2 (get-output-bytevector bop))))
+
+;;; =====================================================================
+;;; Section 5: Remaining 15 R7RS-small Libraries
+;;; =====================================================================
+;; (scheme case-lambda)
+(test '(zero (one 10) (many 1 2 (3 4)))
+      (let ((f (case-lambda
+                 (() 'zero)
+                 ((a) (list 'one a))
+                 ((a b . r) (list 'many a b r)))))
+        (list (f) (f 10) (f 1 2 3 4))))
+(test-error "case-lambda arity mismatch" ((case-lambda ((x) x)) 1 2))
+
+;; (scheme char)
+(test '(#t #t #t #t #t 5 5 #f "FUSS" "aς" "aσb" "fussσ" #t #t)
+      (list (char-alphabetic? #\x03bb)
+            (char-numeric? #\x0665)
+            (char-whitespace? #\x0085)
+            (char-upper-case? #\x2160)
+            (char-lower-case? #\x03c2)
+            (digit-value #\x0665)
+            (digit-value #\x096b)
+            (digit-value #\x2160)
+            (string-upcase "fu\x00df;")
+            (string-downcase "A\x03a3;")
+            (string-downcase "A\x03a3;B")
+            (string-foldcase "Fu\x00df;\x03a3;")
+            (string-ci=? "Fu\x00df;" "FUSS")
+            (string-ci=? "\x03a3;" "\x03c2;")))
+
+;; (scheme complex)
+(test '(3 4 #t)
+      (list (real-part 3+4i) (imag-part 3+4i) (= (magnitude 3+4i) 5)))
+(test-approx "angle -1" 3.141592653589793 (angle -1) 1e-12)
+(test-approx "make-polar" 2.0 (magnitude (make-polar 2.0 0.7)) 1e-12)
+
+;; (scheme cxr): all 24 3- and 4-level accessors
+(test '((1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16)
+        ((1 . 2) (3 . 4) (5 . 6) (7 . 8) (9 . 10) (11 . 12) (13 . 14) (15 . 16)))
+      (let ((d '((((1 . 2) . (3 . 4)) . ((5 . 6) . (7 . 8)))
+                 . (((9 . 10) . (11 . 12)) . ((13 . 14) . (15 . 16))))))
+        (list
+          (list (caaaar d) (cdaaar d) (cadaar d) (cddaar d)
+                (caadar d) (cdadar d) (caddar d) (cdddar d)
+                (caaadr d) (cdaadr d) (cadadr d) (cddadr d)
+                (caaddr d) (cdaddr d) (cadddr d) (cddddr d))
+          (list (caaar d) (cdaar d) (cadar d) (cddar d)
+                (caadr d) (cdadr d) (caddr d) (cdddr d)))))
+
+;; (scheme inexact)
+(test '(#t #t #t #t 3/4 0+2i)
+      (list (finite? 1e200) (infinite? (/ 1.0 0.0))
+            (infinite? (/ -1.0 0.0)) (nan? (/ 0.0 0.0))
+            (sqrt 9/16) (sqrt -4)))
+(test-approx "exp 1" 2.718281828459045 (exp 1) 1e-12)
+(test-approx "log 8 2" 3.0 (log 8 2) 1e-12)
+(test-approx "sin^2+cos^2" 1.0 (+ (square (sin 0.7)) (square (cos 0.7))) 1e-12)
+(test-approx "tan" (/ (sin 0.5) (cos 0.5)) (tan 0.5) 1e-12)
+(test-approx "asin" 0.5 (sin (asin 0.5)) 1e-12)
+(test-approx "acos" 0.5 (cos (acos 0.5)) 1e-12)
+(test-approx "atan -0.0 -1.0" -3.141592653589793 (atan -0.0 -1.0) 1e-12)
+
+;; (scheme lazy)
+(test '(zero 42 (42 42 1) (10 20) #f #t)
+      (let ()
+        (define (cd n) (delay-force (if (= n 0) (delay 'zero) (cd (- n 1)))))
+        (let* ((ticks 0)
+               (p (delay (begin (set! ticks (+ ticks 1)) 42)))
+               (a (force p))
+               (b (force p))
+               (mv (delay (values 10 20))))
+          (list (force (cd 100000))
+                (force (make-promise 42))
+                (list a b ticks)
+                (call-with-values (lambda () (force mv)) list)
+                (promise? 123)
+                (promise? p)))))
+
+;; (scheme file), (scheme load), (scheme eval), (scheme repl)
+(let ((txt-f "_r7rs_test_txt.tmp")
+      (bin-f "_r7rs_test_bin.tmp")
+      (ld-f "_r7rs_test_load.tmp"))
+  (when (file-exists? txt-f) (delete-file txt-f))
+  (when (file-exists? bin-f) (delete-file bin-f))
+  (when (file-exists? ld-f) (delete-file ld-f))
+
+  (with-output-to-file txt-f
+    (lambda () (write '(hello r7rs)) (newline)))
+  (test #t (file-exists? txt-f))
+  (test '(hello r7rs) (with-input-from-file txt-f read))
+  (delete-file txt-f)
+  (test #f (file-exists? txt-f))
+
+  (call-with-output-file txt-f
+    (lambda (p) (write-string "abc" p)))
+  (test "abc" (call-with-input-file txt-f (lambda (p) (read-string 10 p))))
+  (delete-file txt-f)
+
+  (let ((bp (open-binary-output-file bin-f)))
+    (write-u8 72 bp)
+    (write-bytevector #u8(105 33) bp)
+    (close-port bp))
+  (let* ((bi (open-binary-input-file bin-f))
+         (got (read-bytevector 10 bi)))
+    (close-port bi)
+    (delete-file bin-f)
+    (test #u8(72 105 33) got))
+
+  (with-output-to-file ld-f
+    (lambda ()
+      (write '(define r7-loaded-val 321))
+      (newline)))
+  (let ((env (environment '(scheme base))))
+    (load ld-f env)
+    (test 321 (eval 'r7-loaded-val env)))
+  (load ld-f)
+  (delete-file ld-f)
+  (test 321 (eval 'r7-loaded-val (interaction-environment)))
+  (test 49 (eval '(let-syntax ((sq (syntax-rules () ((sq x) (* x x))))) (sq 7))
+                 (environment '(scheme base)))))
+
+;; (scheme process-context)
+(test #t (and (pair? (command-line)) (string? (car (command-line)))))
+(test #t (list? (get-environment-variables)))
+(test #t (let ((p (get-environment-variable "PATH")))
+           (or (string? p) (not p))))
+(test #t (and (procedure? exit) (procedure? emergency-exit)))
+
+;; (scheme time)
+(test #t (let* ((jps (jiffies-per-second))
+                (j1 (current-jiffy))
+                (j2 (current-jiffy))
+                (s1 (current-second)))
+           (and (integer? jps) (> jps 0)
+                (integer? j1) (integer? j2) (>= j2 j1)
+                (real? s1) (> s1 1000000000.0))))
+
+;; (scheme r5rs)
+(test '(0.75 3/4 -3 -1 3 15 42)
+      (r5:let ((x 1) (y 2))
+        (r5:list (r5:exact->inexact 3/4)
+                 (r5:inexact->exact 0.75)
+                 (r5:quotient -13 4)
+                 (r5:remainder -13 4)
+                 (r5:modulo -13 4)
+                 (r5:do ((i 0 (r5:+ i 1)) (s 0 (r5:+ s i)))
+                        ((r5:= i 6) s))
+                 (r5:eval '(+ 40 2) (r5:scheme-report-environment 5)))))
+
+;; (scheme read) & (scheme write)
+(let* ((sub (list 1 2))
+       (dag (list sub sub))
+       (cyc (list 'a 'b)))
+  (set-cdr! (cdr cyc) cyc)
+  (let ((s-w (open-output-string))
+        (s-ws (open-output-string))
+        (s-wsi (open-output-string))
+        (s-cw (open-output-string))
+        (s-d (open-output-string)))
+    (write dag s-w)
+    (write-shared dag s-ws)
+    (write-simple dag s-wsi)
+    (write cyc s-cw)
+    (display (list "hi" #\space) s-d)
+    (test "((1 2) (1 2))" (get-output-string s-w))
+    (test "(#0=(1 2) #0#)" (get-output-string s-ws))
+    (test "((1 2) (1 2))" (get-output-string s-wsi))
+    (test "#0=(a b . #0#)" (get-output-string s-cw))
+    (test "(hi  )" (get-output-string s-d))))
+
+(if (> *failures* 0)
+    (error "r7rs_tests failed" *failures*)
+    (begin
+      (display "PASS r7rs/r7rs_tests (")
+      (display *checks*)
+      (display " checks)")
+      (newline)))

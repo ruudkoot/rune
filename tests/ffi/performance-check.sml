@@ -60,7 +60,7 @@ struct
   val productionSources=sourceMain::cliMain::List.map(fn path=>sourceRoot ^ "/" ^ path)
     ["tests/ffi/generator/scalars.ffi","tests/ffi/generator/scalars.h","tests/ffi/generator/transitive.h",
      "tests/ffi/generator/safe.ffi","tests/ffi/generator/safe.h","ffi/targets/linux-x86_64.json"] @
-    List.concat(List.map(fn name=>sourcesUnder(lib ^ "/" ^ name))["basis","language/c","ffi/model","ffi/marshal","ffi/runtime","digest","json","unicode"])
+    List.concat(List.map(fn name=>sourcesUnder(lib ^ "/" ^ name))["basis","language/c","ffi/model","ffi/marshal","ffi/runtime","binary","digest","json","unicode"])
   val sourceHashes=List.map(fn path=>(path,hashValue path))(benchmarkSources @ productionSources)
   val vmHash=hashValue vm
   val compilerHash=hashValue compiler
@@ -73,9 +73,9 @@ struct
   val ()=ignore(command(compiler::flags @ [fromRoot "tests/ffi/performance-direct.c","-L" ^ directory,"-lsubject",
     "-Wl,-rpath," ^ directory,"-o",direct]))
   val ()=ignore(command[rune,"--lib",lib,"--library","ffi/runtime","--library","json",fromRoot "tests/ffi/performance.sml","-o",worker])
-  val ()=ignore(command[rune,"--lib",lib,"--library","ffi/model","--library","digest",sourceMain,
+  val ()=ignore(command[rune,"--lib",lib,"--library","ffi/model","--library","binary","--library","digest",sourceMain,
     fromRoot "tests/ffi/performance-generation.sml","-o",generation])
-  val ()=ignore(command[rune,"--lib",lib,"--library","ffi/model","--library","digest",sourceMain,cliMain,"-o",cli])
+  val ()=ignore(command[rune,"--lib",lib,"--library","ffi/model","--library","binary","--library","digest",sourceMain,cliMain,"-o",cli])
   val safeRoot=sourceRoot ^ "/tests/ffi/generator"
   val shimRoot=directory ^ "/generated-shim"
   val ()=ignore(command(vm::vmOptions @ [cli,"generate","--config",safeRoot ^ "/safe.ffi",

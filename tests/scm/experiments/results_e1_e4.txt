@@ -1,0 +1,104 @@
+# Real Measured Benchmark Results: E1-E4 (Milestone M3, settling D19-D22)
+# Date: 2026-12-09
+# Host: Linux x86_64
+# External Scheme Oracles:
+#   - Chez Scheme 9.5.8 (/usr/bin/chezscheme --program)
+#   - Racket v8.10 [cs] (/usr/bin/plt-r6rs)
+#   - GNU Guile 3.0.9 (/usr/bin/guile --no-auto-compile -q --r6rs)
+# Rune VM Memory Cap: --heap-limit 536870912 (512 MiB) on every invocation
+# Timing Method: median wall time (ms) across 3 runs;
+#                VM --count from runevm --jit=opt --count / runevm-stack --count;
+#                per-kernel ns/ins from rt_clock_ns / rt_instructions inside each .mid kernel.
+# Verification: -O2 == -O0 == runevm-stack == runeopt, --lint=2 passed, cross-variant checksum parity OK.
+
+========================================================================
+EXPERIMENT E1: Pure CPS vs. Selective Direct-Style & Error Bailout (Settles D19)
+========================================================================
+Workload: tak(18,12,6)x10 + fib(30) + nrev(30)x1000 + cpstak(18,12,6)x5 + ctak(18,12,6)x5
+Checksum (all 4 variants, -O2, -O0, stack, native, and all 3 R6RS oracles): 5792180
+
+Variant                          | Tier2 wall | Tier2 ins  | Bytes alloc  | Objects    | Tier1   | Tier0    | Stack (ins)           | runeopt (native)
+---------------------------------|------------|------------|--------------|------------|---------|----------|-----------------------|-----------------
+e1_cps (Pure CPS)                |    55.63ms | 85,023,475 | 252,158,432B | 10,262,302 | 80.79ms | 425.57ms | 585.55ms (123,959,580)| 159.03ms
+e1_direct_unchecked (Total)      |    43.23ms | 69,525,913 | 126,921,984B |  6,626,694 | 63.42ms | 340.52ms | 600.60ms (108,683,027)| 104.41ms
+e1_direct_okerr (Ok/Err wrapper) |    40.35ms | 80,432,735 | 185,091,688B | 10,262,301 | 70.21ms | 435.01ms | 594.43ms (127,266,063)| 126.22ms
+e1_direct_flag (Error-flag check)|    41.01ms | 80,432,734 | 126,921,992B |  6,626,695 | 72.99ms | 435.69ms | 444.92ms (119,939,898)| 132.48ms
+
+Per-kernel Tier-2 breakdown (ns / instructions):
+  e1_cps:              tak= 6.85ms (12.88M) | fib=27.37ms (56.54M) | nrev=6.58ms (7.57M) | cpstak=1.89ms (3.26M) | ctak=2.93ms (4.77M)
+  e1_direct_unchecked: tak= 4.66ms (10.02M) | fib=19.74ms (45.77M) | nrev=6.41ms (5.70M) | cpstak=4.76ms (3.26M) | ctak=5.26ms (4.77M)
+  e1_direct_okerr:     tak=10.71ms (11.45M) | fib=23.58ms (53.85M) | nrev=5.20ms (7.10M) | cpstak=1.79ms (3.26M) | ctak=2.44ms (4.77M)
+  e1_direct_flag:      tak= 4.84ms (11.45M) | fib=29.20ms (53.85M) | nrev=5.56ms (7.10M) | cpstak=1.75ms (3.26M) | ctak=2.64ms (4.77M)
+
+External Scheme Oracles (ref_scheme.scm, identical workload, median wall ms incl. startup):
+  chezscheme 9.5.8:       103.58ms (checksum=5792180)
+  plt-r6rs (Racket 8.10): 951.38ms (checksum=5792180)
+  guile 3.0.9 (--r6rs):  5461.39ms (checksum=5792180)
+
+-> Decision D19: Selective direct-style twins for provably cont_free procedures:
+   total cont_free procedures return scm_val directly without checks (saving 18.2% ins
+   and 49.7% bytes vs CPS); fallible cont_free procedures use global error-flag bailout
+   (errFlag : bool ref + errVal : scm_val ref) rather than Ok/Err wrappers (eliminating
+   58.2 MB of Ok wrapper allocations while keeping exact with-exception-handler dynamic extent).
+
+========================================================================
+EXPERIMENT E2: ScmVal Hot-Path Layout (Settles D20)
+========================================================================
+Workload: fib(30) + sumfp(100000) + nrev(30)x1000 + deriv x10000 + eq-id 200k
+Checksum (all 3 variants, -O2, -O0, stack, native): 5007072040
+
+Variant                            | Tier2 wall | Tier2 ins   | Bytes alloc  | Objects    | Tier1    | Tier0    | Stack (ins)            | runeopt
+-----------------------------------|------------|-------------|--------------|------------|----------|----------|------------------------|---------
+e2_flat_lazy (Flat+2refs+LazyID)   |    49.18ms |  74,826,709 | 142,665,816B |  8,234,062 |  86.65ms | 518.45ms | 553.36ms (116,935,676) | 172.12ms
+e2_flat_eager (Flat+2refs+EagerID) |    47.71ms |  83,737,011 | 153,586,232B |  8,234,064 |  76.42ms | 508.39ms | 559.93ms (131,516,202) | 159.03ms
+e2_nested (Num(Real(...))+2-array) |    84.92ms | 112,484,777 | 258,067,944B | 15,446,694 | 157.05ms | 720.54ms | 887.95ms (183,311,675) | 245.19ms
+
+Per-kernel Tier-2 breakdown (ns / instructions):
+  e2_flat_lazy:  fib=29.92ms (45.77M) | sumfp=1.05ms (1.30M) | nrev= 6.26ms (5.70M) | deriv=18.20ms (18.05M) | eq=1.09ms (4.00M)
+  e2_flat_eager: fib=21.89ms (45.77M) | sumfp=1.17ms (1.30M) | nrev= 6.77ms (8.49M) | deriv=16.98ms (24.57M) | eq=0.76ms (3.60M)
+  e2_nested:     fib=41.07ms (75.39M) | sumfp=1.58ms (3.00M) | nrev=12.49ms (7.74M) | deriv=29.46ms (22.35M) | eq=1.00ms (4.00M)
+
+-> Decision D20: Flat Fix of int and Flo of real directly on scm_val (avoiding +50.3% ins,
+   +80.9% bytes, +87.6% objects of nested Num(Real(...))), Pair as 2 refs
+   (scm_val ref * scm_val ref * bool), and lazy obj_id (assigned via GC-safe side table
+   only on eq-hashing/cycles, avoiding +11.9% ins and +10.9 MB on normal cons/car/cdr).
+
+========================================================================
+EXPERIMENT E3: Multiple-Values Continuation Convention (Settles D21)
+========================================================================
+Workload: single-value sum(200k)x5 + floor/ loop x200k + partition(30)x5k
+Checksum (all 3 variants, -O2, -O0, stack, native): 102866232148
+
+Variant                                | Tier2 wall | Tier2 ins  | Bytes alloc | Objects   | Tier1   | Tier0    | Stack (ins)          | runeopt
+---------------------------------------|------------|------------|-------------|-----------|---------|----------|----------------------|--------
+e3_multival_sentinel (1-arg k+MultiVal)|    32.20ms | 21,415,441 | 35,642,440B | 1,570,117 | 39.10ms | 119.15ms | 132.69ms (36,765,796)| 40.24ms
+e3_two_arg_k (2-arg k (v0, rest))      |    11.16ms | 17,240,441 | 20,362,408B |   815,117 | 20.42ms |  62.45ms |  90.37ms (28,580,796)| 26.47ms
+e3_cwv_fusion (1-arg k+MultiVal+fusion)|     9.23ms | 16,220,441 | 13,442,440B |   460,117 | 18.59ms |  55.87ms |  88.81ms (26,445,796)| 24.48ms
+
+Per-kernel Tier-2 breakdown (ns / instructions):
+  e3_multival_sentinel: sum=1.44ms (8.00M) | floor=11.47ms (7.20M) | part=11.04ms (6.22M)
+  e3_two_arg_k:         sum=1.40ms (8.00M) | floor= 1.69ms (3.80M) | part= 3.02ms (5.44M)
+  e3_cwv_fusion:        sum=1.56ms (8.00M) | floor= 1.22ms (3.40M) | part= 3.12ms (4.82M)
+
+-> Decision D21: Single-arg k : scm_val -> unit with MultiVal of scm_val vector sentinel for
+   0 or >=2 values (zero overhead on single-value calls), paired with call-with-values fusion
+   in ScmOpt (3.49x faster Tier-2 wall, -62.3% bytes, -70.7% objects vs unfused MultiVal).
+
+========================================================================
+EXPERIMENT E4: Procedure Arity & case-lambda Dispatch (Settles D22)
+========================================================================
+Workload: fixed 1..4-arg calls (200k) + variadic sum_var (100k) + case-lambda 0..2 args (200k)
+Checksum (all 2 variants, -O2, -O0, stack, native): 125008250000
+
+Variant                              | Tier2 wall | Tier2 ins  | Bytes alloc  | Objects   | Tier1    | Tier0    | Stack (ins)           | runeopt
+-------------------------------------|------------|------------|--------------|-----------|----------|----------|-----------------------|---------
+e4_specialized (Proc0..4+ProcN+Case) |    46.04ms | 64,600,140 | 192,001,536B | 6,200,073 |  60.46ms | 330.89ms | 354.78ms (101,800,218)|  89.66ms
+e4_uniform_vec (ProcVec vector args) |   110.32ms | 76,900,133 | 252,801,448B | 9,200,069 | 123.58ms | 445.08ms | 483.69ms (122,500,211)| 161.46ms
+
+Per-kernel Tier-2 breakdown (ns / instructions):
+  e4_specialized: fixed=16.73ms (33.80M) | var=8.36ms (11.80M) | case= 8.83ms (19.00M)
+  e4_uniform_vec: fixed=64.14ms (41.40M) | var=8.25ms (11.90M) | case=34.25ms (23.60M)
+
+-> Decision D22: Specialized fast-entry closures (Proc0..Proc4 + ProcN + CaseLam) rather than
+   uniform vector-arg closures (2.40x faster overall in Tier 2, 3.83x faster on fixed calls,
+   3.88x faster on case-lambda, -24.0% allocated bytes, -3.00M objects).

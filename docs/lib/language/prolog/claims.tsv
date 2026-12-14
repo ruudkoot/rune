@@ -1,0 +1,49 @@
+name	kind	signature	realisations	status	origin	source
+PL_ARITH	signature			required	declared	lib/language/prolog/runtime/pl_arith_sig.sml
+PL_AST	signature			required	declared	lib/language/prolog/syntax/ast_sig.sml
+PL_BUILTINS	signature			required	declared	lib/language/prolog/runtime/pl_builtins_sig.sml
+PL_CHR	signature			required	declared	lib/language/prolog/expand/chr_sig.sml
+PL_COMPILE	signature			required	declared	lib/language/prolog/compile/compile_sig.sml
+PL_DB	signature			required	declared	lib/language/prolog/runtime/pl_db_sig.sml
+PL_DCG	signature			required	declared	lib/language/prolog/expand/dcg_sig.sml
+PL_IO	signature			required	declared	lib/language/prolog/runtime/pl_io_sig.sml
+PL_LEXER	signature			required	declared	lib/language/prolog/syntax/lexer_sig.sml
+PL_MODULE	signature			required	declared	lib/language/prolog/modules/module_sig.sml
+PL_OP	signature			required	declared	lib/language/prolog/syntax/op_sig.sml
+PL_PARSER	signature			required	declared	lib/language/prolog/syntax/parser_sig.sml
+PL_PRINT	signature			required	declared	lib/language/prolog/syntax/print_sig.sml
+PL_SOLVERS	signature			required	declared	lib/language/prolog/runtime/pl_solvers_sig.sml
+PL_SOURCE	signature			required	declared	lib/language/prolog/syntax/source_sig.sml
+PL_SUPPORT	signature			required	declared	lib/language/prolog/runtime/pl_support_sig.sml
+PL_TABLE_EXPAND	signature			required	declared	lib/language/prolog/expand/table_expand_sig.sml
+PL_TABLING	signature			required	declared	lib/language/prolog/runtime/pl_tabling_sig.sml
+PL_TERM	signature			required	declared	lib/language/prolog/wam/pl_term_sig.sml
+PL_TOKEN	signature			required	declared	lib/language/prolog/syntax/token_sig.sml
+WAM	signature			required	declared	lib/language/prolog/wam/wam_sig.sml
+WAM_INTERP	signature			required	declared	lib/language/prolog/wam/wam_interp_sig.sml
+WAM_LINT	signature			required	declared	lib/language/prolog/wam/wam_lint_sig.sml
+WAM_TEXT	signature			required	declared	lib/language/prolog/wam/wam_text_sig.sml
+PlArith	structure	PL_ARITH		required	claimed	lib/language/prolog/runtime/pl_arith.sml
+PlAst	structure	PL_AST		required	claimed	lib/language/prolog/syntax/ast.sml
+PlBuiltins	structure	PL_BUILTINS		required	claimed	lib/language/prolog/runtime/pl_builtins.sml
+PlChr	structure	PL_CHR		required	claimed	lib/language/prolog/expand/chr.sml
+PlCompile	structure	PL_COMPILE		required	claimed	lib/language/prolog/compile/compile.sml
+PlDb	structure	PL_DB		required	claimed	lib/language/prolog/runtime/pl_db.sml
+PlDcg	structure	PL_DCG		required	claimed	lib/language/prolog/expand/dcg.sml
+PlIo	structure	PL_IO		required	claimed	lib/language/prolog/runtime/pl_io.sml
+PlLexer	structure	PL_LEXER		required	claimed	lib/language/prolog/syntax/lexer.sml
+PlModule	structure	PL_MODULE		required	claimed	lib/language/prolog/modules/module.sml
+PlOp	structure	PL_OP		required	claimed	lib/language/prolog/syntax/op.sml
+PlParser	structure	PL_PARSER		required	claimed	lib/language/prolog/syntax/parser.sml
+PlPrint	structure	PL_PRINT		required	claimed	lib/language/prolog/syntax/print.sml
+PlSolvers	structure	PL_SOLVERS		required	claimed	lib/language/prolog/runtime/pl_solvers.sml
+PlSource	structure	PL_SOURCE		required	claimed	lib/language/prolog/syntax/source.sml
+PlSupport	structure	PL_SUPPORT		required	claimed	lib/language/prolog/runtime/pl_support.sml
+PlTableExpand	structure	PL_TABLE_EXPAND		required	claimed	lib/language/prolog/expand/table_expand.sml
+PlTabling	structure	PL_TABLING		required	claimed	lib/language/prolog/runtime/pl_tabling.sml
+PlTerm	structure	PL_TERM		required	claimed	lib/language/prolog/wam/pl_term.sml
+PlToken	structure	PL_TOKEN		required	claimed	lib/language/prolog/syntax/token.sml
+Wam	structure	WAM		required	claimed	lib/language/prolog/wam/wam.sml
+WamInterp	structure	WAM_INTERP		required	claimed	lib/language/prolog/wam/wam_interp.sml
+WamLint	structure	WAM_LINT		required	claimed	lib/language/prolog/wam/wam_lint.sml
+WamText	structure	WAM_TEXT		required	claimed	lib/language/prolog/wam/wam_text.sml

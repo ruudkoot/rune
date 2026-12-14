@@ -1,0 +1,11 @@
+(define-library (e7 stats)
+  (import (scheme base) (e7 math) (e7 list) (e7 macros))
+  (export compute-summary)
+  (begin
+    (define (compute-summary n)
+      (let* ((xs (iota-from 1 n))
+             (evens (filter-pred even? xs))
+             (s1 (fold-sum evens))
+             (s2 (sum-polys 2 3 5 4 7))
+             (s3 (with-scaled 1 2 3 (gcd2 84 36))))
+        (+ s1 s2 s3 (fib-iter 12))))))

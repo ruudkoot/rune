@@ -1,0 +1,9 @@
+name	kind	signature	realisations	status	origin	source
+XDM	signature			required	declared	lib/xdm/xdm_sig.sml
+XDM_ATOMIC	signature			required	declared	lib/xdm/xdm_atomic_sig.sml
+XDM_DECIMAL	signature			required	declared	lib/xdm/xdm_decimal_sig.sml
+XDM_SERIALIZE	signature			required	declared	lib/xdm/xdm_serialize_sig.sml
+Xdm	structure	XDM		required	claimed	lib/xdm/xdm.sml
+XdmAtomic	structure	XDM_ATOMIC		required	claimed	lib/xdm/xdm_atomic.sml
+XdmDecimal	structure	XDM_DECIMAL		required	claimed	lib/xdm/xdm_decimal.sml
+XdmSerialize	structure	XDM_SERIALIZE		required	claimed	lib/xdm/xdm_serialize.sml

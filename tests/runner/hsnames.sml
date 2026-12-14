@@ -250,14 +250,14 @@ struct
 
   fun tagged tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
 
-  val covers = ["covers:lib/language/haskell/*", "covers:src/rhc/*", "covers:share/rhc/*", "covers:tests/hs/names/*",
-                "covers:tests/hs/types/*",
-                "covers:tests/runner/hsnames.sml", "covers:rhc.build", "covers:rhc.plan"]
+  val components = ["component:rhc"]
 
+  (* rhc's names and types (bin/rhc --dump-names, --dump-types), and the
+     mutants' drivers, which bin/rune builds (Test.needs) *)
   fun tree () =
-    Test.describe ""
+    Test.needs ["bin/rhc", "bin/runevm"] (Test.describe ""
       [Test.describe "hs/names"
-         [tagged (["hs"] @ covers)
+         [tagged (["hs"] @ components)
             (Test.describe ""
                (List.concat
                   (List.map (fn (f, ms) =>
@@ -266,16 +266,16 @@ struct
                                  ms)
                      (fixtures ()))
                 (* the mutants nightly (the roadmap's D56, the lead's ruling 45) *)
-                @ [Test.tag "nightly" (job ("mutants", "\"$RUNE_TEST_ROOT\"/bin/rune-test hs-names-mutants", 3600))]))],
+                @ [Test.tag "nightly" (Test.needs ["bin/rune"] (job ("mutants", "\"$RUNE_TEST_ROOT\"/bin/rune-test hs-names-mutants", 3600)))]))],
        Test.describe "hs/types"
-         [tagged (["check", "hs"] @ covers)
+         [tagged (["check", "hs"] @ components)
             (Test.describe ""
                (List.concat
                   (List.map (fn (f, ms) =>
                                List.map (fn m => tagged ["quick"]
                                                    (job (f ^ "/" ^ m, "\"$RUNE_TEST_ROOT\"/bin/rune-test hs-types " ^ f ^ " " ^ m, 600)))
                                  ms)
-                     (typeFixtures ()))))]]
+                     (typeFixtures ()))))]])
 
   fun command args =
     case args of

@@ -9,6 +9,10 @@ struct
      those above it first. *)
   type doc = DocText.block list
 
+  datatype artifact_kind = datatype DocText.artifact_kind
+  val artifactKindName = DocText.artifactKindName
+  type artifact = {kind : artifact_kind, slug : string option, caption : DocText.inline list, code : string, span : Source.span}
+
   datatype kind = Val | Type | Eqtype | Datatype | Exception | Structure | Include | Sharing
 
   fun kindName k =
@@ -109,7 +113,12 @@ struct
                   | DocText.Reserved {keyword, modifier, body} =>
                       textLines (n, "reserved " ^ keyword ^ (case modifier of SOME m => " (" ^ m ^ ")" | NONE => ""),
                                  DocText.inlinesText body)
-                      @ (if keyword = "Law" then lawLines (n + 1, body) else []))
+                      @ (if keyword = "Law" then lawLines (n + 1, body) else [])
+                  | DocText.Artifact {kind, slug, caption, code, ...} =>
+                      textLines (n, "artifact " ^ artifactKindName kind
+                                    ^ (case slug of SOME s => " (" ^ s ^ ")" | NONE => ""),
+                                 DocText.inlinesText caption)
+                      @ textLines (n + 1, "code", code))
                 doc)
 
   (* how the grammar of laws reads a `Law:` paragraph (quickcheck M7) *)

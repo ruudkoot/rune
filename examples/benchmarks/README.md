@@ -562,7 +562,7 @@ make bench-check BENCH_FILTER=primes
 ```
 
 The default `rune,hosts` selects Rune and the six hosts installed by
-`make hosts`. Standalone `xc1` exports remain unavailable; see the measurement
+`make hosts HOSTS=all`. Standalone `xc1` exports remain unavailable; see the measurement
 document for the adapter limitation. Missing requested
 configurations fail visibly; they do not count as passing comparisons.
 These commands check correctness. `make bench`, `make bench-count` and

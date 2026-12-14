@@ -9,6 +9,7 @@
 - `ForwardChar` (con): [LINE_EDIT](../sig/LINE_EDIT.md#con-forwardchar)
 - `ForwardWord` (con): [LINE_EDIT](../sig/LINE_EDIT.md#con-forwardword)
 - `frame` (type): [LINE_EDIT](../sig/LINE_EDIT.md#type-frame)
+- `freshLine` (val): [TERMINAL_SESSION](../sig/TERMINAL_SESSION.md#val-freshline)
 
 ---
 

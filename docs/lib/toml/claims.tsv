@@ -1,0 +1,19 @@
+name	kind	signature	realisations	status	origin	source
+TOML	signature			required	declared	lib/toml/toml_sig.sml
+TOML_BUILD	signature			required	declared	lib/toml/toml_build_sig.sml
+TOML_CONFIG	signature			required	declared	lib/toml/toml_config_sig.sml
+TOML_CURSOR	signature			required	declared	lib/toml/toml_cursor_sig.sml
+TOML_DATE_TIME	signature			required	declared	lib/toml/toml_datetime_sig.sml
+TOML_DOC	signature			required	declared	lib/toml/toml_doc_sig.sml
+TOML_PATH	signature			required	declared	lib/toml/toml_path_sig.sml
+TOML_POS	signature			required	declared	lib/toml/toml_pos_sig.sml
+TOML_STREAM	signature			required	declared	lib/toml/toml_stream_sig.sml
+Toml	structure	TOML		required	claimed	lib/toml/toml.sml
+TomlBuild	structure	TOML_BUILD		required	claimed	lib/toml/toml_build.sml
+TomlConfig	structure	TOML_CONFIG		required	claimed	lib/toml/toml_config.sml
+TomlCursor	structure	TOML_CURSOR		required	claimed	lib/toml/toml_cursor.sml
+TomlDateTime	structure	TOML_DATE_TIME		required	claimed	lib/toml/toml_datetime.sml
+TomlDoc	structure	TOML_DOC		required	claimed	lib/toml/toml_doc.sml
+TomlPath	structure	TOML_PATH		required	claimed	lib/toml/toml_path.sml
+TomlPos	structure	TOML_POS		required	claimed	lib/toml/toml_pos.sml
+TomlStream	structure	TOML_STREAM		required	claimed	lib/toml/toml_stream.sml

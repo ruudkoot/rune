@@ -65,6 +65,7 @@ struct
         val () = List.app library builds
         val () = need (not (List.exists (fn path =>
           String.isSubstring "/.cm/" path orelse String.isSubstring "/.rune/" path orelse String.isSubstring "/.rhc/" path
+          orelse String.isSubstring "/.rprolog/" path orelse String.isSubstring "/.rscheme/" path
           orelse String.isSubstring "/MLB/" path orelse String.isSubstring "/__pycache__/" path) (files (prefix ^ "/lib"))),
           "installed libraries contain build or cache artifacts")
         val versionLine = valOf (List.find (String.isPrefix "#define RUNE_VERSION ") (lines (read (fromRoot "runtime/version.h"))))
@@ -91,7 +92,10 @@ struct
         val () = Scenarios.success (command "translate-native" "" [bin ^ "/runeopt", "stack.rbc", "-o", "hello-native"])
         val () = Scenarios.bytecode (work ^ "/hello-native")
         val () = Scenarios.output (command "native" "" [work ^ "/hello-native"]) "hello\n"
-        val () = Scenarios.success (command "runedoc" "" [bin ^ "/runedoc", "--library", "json", "--out", "doc"])
+        (* json is written on collections, unicode, pretty and regex: as `make docs`, name where their pages are *)
+        val () = Scenarios.success (command "runedoc" "" ([bin ^ "/runedoc", "--library", "json"]
+                   @ List.concat (List.map (fn l => ["--library-docs", l, "../" ^ l]) ["collections", "unicode", "pretty", "regex"])
+                   @ ["--out", "doc"]))
         val () = Scenarios.bytecode (work ^ "/doc/README.md")
         val input = work ^ "/repl.input"
         val () = write (input, "val x = 1 + 41;\n")
@@ -119,6 +123,23 @@ struct
         val () = need (length locations = 4, "kernel specification must name four installed resources")
         val () = List.app (fn path => need (String.isPrefix (stage ^ "/") (OS.Path.mkCanonical path) andalso exists path,
                                     "kernel names a missing or external resource: " ^ path)) locations
+        val () = need (exists (bin ^ "/rscheme") andalso exists (prefix ^ "/lib/rscheme/rscheme.rbc")
+                       andalso isDir (prefix ^ "/lib/rscheme/rscheme.layer"),
+                       "installed rscheme launcher, bytecode, or snapshot layer is missing")
+        val () = Scenarios.output (command "rscheme-r7rs" ""
+                   [bin ^ "/rscheme", "--language=r7rs-small", "--no-store", "-e", "(import (scheme base)) (+ 20 22)"]) "42\n"
+        val () = Scenarios.output (command "rscheme-r6rs" ""
+                   [bin ^ "/rscheme", "--language=r6rs", "--no-store", "-e", "#!r6rs (import (rnrs base) (rnrs io simple)) (write (+ 40 2)) (newline)"]) "42\n"
+        val () = Scenarios.output (command "rscheme-srfi" ""
+                   [bin ^ "/rscheme", "--language=r7rs-small", "--ext=srfi", "--no-store", "-e", "(import (scheme base) (srfi 1)) (fold + 0 (iota 5))"]) "10\n"
+        val () = write (work ^ "/hello.scm", "(import (scheme base) (scheme write))\n(write (+ 20 22))\n(newline)\n")
+        val scmCompiled = command "rscheme-compile" ""
+          [bin ^ "/rscheme", "--language=r7rs-small", "--show-units", "--store", dir ^ "/rscheme-store", "hello.scm", "-o", "hello-scm.rbc"]
+        val () = Scenarios.success scmCompiled
+        val () = Scenarios.bytecode (work ^ "/hello-scm.rbc")
+        val () = need (String.isSubstring "cached" (#errors scmCompiled) orelse String.isSubstring "cached" (#output scmCompiled),
+                       "installed rscheme did not take R7RS library units from rscheme.layer")
+        val () = Scenarios.output (command "rscheme-run" "" [bin ^ "/runevm", "hello-scm.rbc"]) "42\n"
         val () = Scenarios.success (install true)
         val () = need (null (files stage), "uninstall left staged files")
     in say ("PASS install/" ^ name ^ "\n") end

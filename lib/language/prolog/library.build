@@ -1,0 +1,40 @@
+(* The Prolog front end, WAM-lite IR, clause compiler, and runtime support
+   layer of rprolog (docs/plans/language/prolog.md): syntax (M6), ISO
+   13211-2 and Quintus modules (M14, M17a), DCG/CHR/tabling expanders
+   (M13, M20, M24-M26), WAM-lite IR and reference interpreter (M7),
+   clause compiler (M9a), and SML runtime support + solver bridges (M8,
+   M11, M12, M19-M26). Rune alone builds it (D17). *)
+requires collections binary unicode digest rational bdd simplex fd end
+exports (structure PlSource, signature PL_SOURCE,
+         structure PlToken, signature PL_TOKEN,
+         structure PlOp, signature PL_OP,
+         structure PlAst, signature PL_AST,
+         structure PlLexer, signature PL_LEXER,
+         structure PlParser, signature PL_PARSER,
+         structure PlPrint, signature PL_PRINT,
+         structure PlModule, signature PL_MODULE,
+         structure PlDcg, signature PL_DCG,
+         structure PlChr, signature PL_CHR,
+         structure PlTableExpand, signature PL_TABLE_EXPAND,
+         structure PlTerm, signature PL_TERM,
+         structure Wam, signature WAM,
+         structure WamText, signature WAM_TEXT,
+         structure WamLint, signature WAM_LINT,
+         structure WamInterp, signature WAM_INTERP,
+         structure PlCompile, signature PL_COMPILE,
+         structure PlArith, signature PL_ARITH,
+         structure PlIo, signature PL_IO,
+         structure PlDb, signature PL_DB,
+         structure PlSolvers, signature PL_SOLVERS,
+         structure PlTabling, signature PL_TABLING,
+         structure PlBuiltins, signature PL_BUILTINS,
+         structure PlSupport, signature PL_SUPPORT)
+friends ../../../rprolog.build ../../../tests/pl/abi/support_abi.build end
+annotate "demand" in
+  use syntax/syntax.build
+  use modules/modules.build
+  use expand/expand.build
+  use wam/wam.build
+  use compile/compile.build
+  use runtime/runtime.build
+end

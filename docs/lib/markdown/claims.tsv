@@ -1,3 +1,19 @@
 name	kind	signature	realisations	status	origin	source
-MARKDOWN	signature			required	declared	lib/markdown/markdown_sig.sml
-Markdown	structure	MARKDOWN		required	claimed	lib/markdown/markdown.sml
+MD	signature			required	declared	lib/markdown/md_sig.sml
+MD_AST	signature			required	declared	lib/markdown/md_ast_sig.sml
+MD_BUILD	signature			required	declared	lib/markdown/md_build_sig.sml
+MD_CONFIG	signature			required	declared	lib/markdown/md_config_sig.sml
+MD_CURSOR	signature			required	declared	lib/markdown/md_cursor_sig.sml
+MD_DOC	signature			required	declared	lib/markdown/md_doc_sig.sml
+MD_PATH	signature			required	declared	lib/markdown/md_path_sig.sml
+MD_POS	signature			required	declared	lib/markdown/md_pos_sig.sml
+MD_STREAM	signature			required	declared	lib/markdown/md_stream_sig.sml
+Md	structure	MD		required	claimed	lib/markdown/md.sml
+MdAst	structure	MD_AST		required	claimed	lib/markdown/md_ast.sml
+MdBuild	structure	MD_BUILD		required	claimed	lib/markdown/md_build.sml
+MdConfig	structure	MD_CONFIG		required	claimed	lib/markdown/md_config.sml
+MdCursor	structure	MD_CURSOR		required	claimed	lib/markdown/md_cursor.sml
+MdDoc	structure	MD_DOC		required	claimed	lib/markdown/md_doc.sml
+MdPath	structure	MD_PATH		required	claimed	lib/markdown/md_path.sml
+MdPos	structure	MD_POS		required	claimed	lib/markdown/md_pos.sml
+MdStream	structure	MD_STREAM		required	claimed	lib/markdown/md_stream.sml

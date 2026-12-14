@@ -9,6 +9,7 @@
 - `codePoint` (val): [DISPLAY_WIDTH](../sig/DISPLAY_WIDTH.md#val-codepoint)
 - `columns` (val): [DISPLAY_WIDTH](../sig/DISPLAY_WIDTH.md#val-columns)
 - `combiningClass` (val): [NORMALIZE](../sig/NORMALIZE.md#val-combiningclass)
+- `compareCI` (val): [UNICODE_CASE_FOLD](../sig/UNICODE_CASE_FOLD.md#val-compareci)
 - `ConnectorPunctuation` (con): [CODE_POINT](../sig/CODE_POINT.md#con-connectorpunctuation)
 - `Control` (con): [CODE_POINT](../sig/CODE_POINT.md#con-control)
 - `count` (val): [GRAPHEME](../sig/GRAPHEME.md#val-count)

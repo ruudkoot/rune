@@ -249,7 +249,7 @@ the inventory already contains its declaration.
 
 ## Verification and transport performance
 
-`make test-lsp-protocol` covers lifecycle, old/modern capability sets,
+`bin/rune-test run --tier test-lsp-protocol` (`lsp/*`; `make test-lsp-protocol`, an alias for one release) covers lifecycle, old/modern capability sets,
 full-width integer IDs, progress order, malformed envelopes, notifications,
 response ownership, limits, truncation, trace traffic and interactive
 stdio. `tests/lib/lsp/protocol.sml` also runs on the native SML hosts.

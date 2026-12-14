@@ -1,0 +1,306 @@
+(* Experiment E4: Inline deref Peeling (0/1/2 steps) & Switch Lowering
+   (dense Mid.Case/SwitchInt vs binary halving vs linear if-chain) — Decides D22.
+
+   Part A: 400,000 term dereferences over realistic Prolog chain mix
+           (50% depth-0 non-var, 35% depth-1 var->val, 15% depth-2 var->var->val).
+   Part B: 400,000 functor/atom dispatches across 16 clauses (IDs 0..15). *)
+
+(datatype binding ()
+  (0 "Unbound" : int * int)
+  (1 "Bound" : term))
+
+(datatype term ()
+  (0 "Atom" : int)
+  (1 "Int" : int)
+  (2 "Var" : binding ref))
+
+(funs
+  (fn gderef ((vdT : term)) : term "deref"
+    (case vdT
+      (2 (let (vdR : binding ref) (decon 2 vdT : term)
+         (let (vdB : binding) (prim ref_get vdR : binding ref -> binding)
+         (case vdB
+           (1 (let (vdN : term) (decon 1 vdB : binding)
+              (return (app gderef vdN))))
+           (else (return vdT))))))
+      (else (return vdT))))
+
+  (fn gmkBound ((vmbVal : term)) : term "mk_bound"
+    (let (vmbB : binding) (con 1 vmbVal : binding)
+    (let (vmbR : binding ref) (prim ref_new vmbB : binding -> binding ref)
+    (return (con 2 vmbR : term)))))
+
+  (* Fill 20-element sample: 0..9 depth-0 (50%), 10..16 depth-1 (35%), 17..19 depth-2 (15%) *)
+  (fn gfillSample ((vfsArr : term array) (vfsI : int)) : unit "fill_sample"
+    (let (vfsDone : bool) (prim int_ge vfsI 20 : (int * int) -> bool)
+    (if vfsDone
+      (return ())
+      (let (vfsBase : term) (con 1 vfsI : term)
+      (let (vfsIs0 : bool) (prim int_lt vfsI 10 : (int * int) -> bool)
+      (let (vfsI1 : int) (prim int_add vfsI 1 : (int * int) -> int)
+      (if vfsIs0
+        (let (vfsU0 : unit) (prim array_update vfsArr vfsI vfsBase : (term array * int * term) -> unit)
+        (return (app gfillSample vfsArr vfsI1)))
+        (let (vfsIs1 : bool) (prim int_lt vfsI 17 : (int * int) -> bool)
+        (if vfsIs1
+          (let (vfsT1 : term) (app gmkBound vfsBase)
+          (let (vfsU1 : unit) (prim array_update vfsArr vfsI vfsT1 : (term array * int * term) -> unit)
+          (return (app gfillSample vfsArr vfsI1))))
+          (let (vfsT1b : term) (app gmkBound vfsBase)
+          (let (vfsT2 : term) (app gmkBound vfsT1b)
+          (let (vfsU2 : unit) (prim array_update vfsArr vfsI vfsT2 : (term array * int * term) -> unit)
+          (return (app gfillSample vfsArr vfsI1))))))))))))))
+
+  (* E4a-0: 0-step deref (always calls gderef) *)
+  (fn gloopDeref0 ((vd0I : int) (vd0Idx : int) (vd0Arr : term array) (vd0Acc : int)) : int "deref_peel0"
+    (let (vd0Done : bool) (prim int_le vd0I 0 : (int * int) -> bool)
+    (if vd0Done
+      (return vd0Acc)
+      (let (vd0T0 : term) (prim array_sub vd0Arr vd0Idx : (term array * int) -> term)
+      (let (vd0T : term) (app gderef vd0T0)
+      (let (vd0Next : int) (prim int_add vd0Idx 1 : (int * int) -> int)
+      (let (vd0Wrap : bool) (prim imm_eq vd0Next 20 : (int * int) -> bool)
+      (let (vd0I1 : int) (prim int_sub vd0I 1 : (int * int) -> int)
+      (join jd0Cont ((vd0V : int))
+        (let (vd0Acc1 : int) (prim int_add vd0Acc vd0V : (int * int) -> int)
+        (if vd0Wrap
+          (return (app gloopDeref0 vd0I1 0 vd0Arr vd0Acc1))
+          (return (app gloopDeref0 vd0I1 vd0Next vd0Arr vd0Acc1))))
+      (case vd0T
+        (1 (let (vd0K : int) (decon 1 vd0T : term) (jump jd0Cont vd0K)))
+        (else (jump jd0Cont 0))))))))))))
+
+  (* E4a-1: 1-step inline peeled deref *)
+  (fn gloopDeref1 ((vd1I : int) (vd1Idx : int) (vd1Arr : term array) (vd1Acc : int)) : int "deref_peel1"
+    (let (vd1Done : bool) (prim int_le vd1I 0 : (int * int) -> bool)
+    (if vd1Done
+      (return vd1Acc)
+      (let (vd1T0 : term) (prim array_sub vd1Arr vd1Idx : (term array * int) -> term)
+      (let (vd1Next : int) (prim int_add vd1Idx 1 : (int * int) -> int)
+      (let (vd1Wrap : bool) (prim imm_eq vd1Next 20 : (int * int) -> bool)
+      (let (vd1I1 : int) (prim int_sub vd1I 1 : (int * int) -> int)
+      (join jd1Use ((vd1T : term))
+        (join jd1Cont ((vd1V : int))
+          (let (vd1Acc1 : int) (prim int_add vd1Acc vd1V : (int * int) -> int)
+          (if vd1Wrap
+            (return (app gloopDeref1 vd1I1 0 vd1Arr vd1Acc1))
+            (return (app gloopDeref1 vd1I1 vd1Next vd1Arr vd1Acc1))))
+        (case vd1T
+          (1 (let (vd1K : int) (decon 1 vd1T : term) (jump jd1Cont vd1K)))
+          (else (jump jd1Cont 0))))
+      (case vd1T0
+        (2 (let (vd1R1 : binding ref) (decon 2 vd1T0 : term)
+           (let (vd1B1 : binding) (prim ref_get vd1R1 : binding ref -> binding)
+           (case vd1B1
+             (1 (let (vd1N1 : term) (decon 1 vd1B1 : binding)
+                (case vd1N1
+                  (2 (let (vd1Fin : term) (app gderef vd1N1)
+                     (jump jd1Use vd1Fin)))
+                  (else (jump jd1Use vd1N1)))))
+             (else (jump jd1Use vd1T0))))))
+        (else (jump jd1Use vd1T0)))))))))))
+
+  (* E4a-2: 2-step inline peeled deref *)
+  (fn gloopDeref2 ((vd2I : int) (vd2Idx : int) (vd2Arr : term array) (vd2Acc : int)) : int "deref_peel2"
+    (let (vd2Done : bool) (prim int_le vd2I 0 : (int * int) -> bool)
+    (if vd2Done
+      (return vd2Acc)
+      (let (vd2T0 : term) (prim array_sub vd2Arr vd2Idx : (term array * int) -> term)
+      (let (vd2Next : int) (prim int_add vd2Idx 1 : (int * int) -> int)
+      (let (vd2Wrap : bool) (prim imm_eq vd2Next 20 : (int * int) -> bool)
+      (let (vd2I1 : int) (prim int_sub vd2I 1 : (int * int) -> int)
+      (join jd2Use ((vd2T : term))
+        (join jd2Cont ((vd2V : int))
+          (let (vd2Acc1 : int) (prim int_add vd2Acc vd2V : (int * int) -> int)
+          (if vd2Wrap
+            (return (app gloopDeref2 vd2I1 0 vd2Arr vd2Acc1))
+            (return (app gloopDeref2 vd2I1 vd2Next vd2Arr vd2Acc1))))
+        (case vd2T
+          (1 (let (vd2K : int) (decon 1 vd2T : term) (jump jd2Cont vd2K)))
+          (else (jump jd2Cont 0))))
+      (case vd2T0
+        (2 (let (vd2R1 : binding ref) (decon 2 vd2T0 : term)
+           (let (vd2B1 : binding) (prim ref_get vd2R1 : binding ref -> binding)
+           (case vd2B1
+             (1 (let (vd2N1 : term) (decon 1 vd2B1 : binding)
+                (case vd2N1
+                  (2 (let (vd2R2 : binding ref) (decon 2 vd2N1 : term)
+                     (let (vd2B2 : binding) (prim ref_get vd2R2 : binding ref -> binding)
+                     (case vd2B2
+                       (1 (let (vd2N2 : term) (decon 1 vd2B2 : binding)
+                          (case vd2N2
+                            (2 (let (vd2Fin : term) (app gderef vd2N2)
+                               (jump jd2Use vd2Fin)))
+                            (else (jump jd2Use vd2N2)))))
+                       (else (jump jd2Use vd2N1))))))
+                  (else (jump jd2Use vd2N1)))))
+             (else (jump jd2Use vd2T0))))))
+        (else (jump jd2Use vd2T0)))))))))))
+
+  (* E4b-1: 16-way dense Mid.Case -> SwitchInt jump table *)
+  (fn gswCase ((vscK : int)) : int "switch_case16"
+    (case vscK
+      (0 (return 11))
+      (1 (return 23))
+      (2 (return 37))
+      (3 (return 41))
+      (4 (return 53))
+      (5 (return 67))
+      (6 (return 71))
+      (7 (return 83))
+      (8 (return 97))
+      (9 (return 101))
+      (10 (return 113))
+      (11 (return 127))
+      (12 (return 131))
+      (13 (return 149))
+      (14 (return 157))
+      (15 (return 163))
+      (else (return 0))))
+
+  (* E4b-2: 16-way balanced binary halving *)
+  (fn gswBin ((vsbK : int)) : int "switch_bin16"
+    (let (vsbL8 : bool) (prim int_lt vsbK 8 : (int * int) -> bool)
+    (if vsbL8
+      (let (vsbL4 : bool) (prim int_lt vsbK 4 : (int * int) -> bool)
+      (if vsbL4
+        (let (vsbL2 : bool) (prim int_lt vsbK 2 : (int * int) -> bool)
+        (if vsbL2
+          (let (vsbE0 : bool) (prim imm_eq vsbK 0 : (int * int) -> bool)
+          (if vsbE0 (return 11) (return 23)))
+          (let (vsbE2 : bool) (prim imm_eq vsbK 2 : (int * int) -> bool)
+          (if vsbE2 (return 37) (return 41)))))
+        (let (vsbL6 : bool) (prim int_lt vsbK 6 : (int * int) -> bool)
+        (if vsbL6
+          (let (vsbE4 : bool) (prim imm_eq vsbK 4 : (int * int) -> bool)
+          (if vsbE4 (return 53) (return 67)))
+          (let (vsbE6 : bool) (prim imm_eq vsbK 6 : (int * int) -> bool)
+          (if vsbE6 (return 71) (return 83)))))))
+      (let (vsbL12 : bool) (prim int_lt vsbK 12 : (int * int) -> bool)
+      (if vsbL12
+        (let (vsbL10 : bool) (prim int_lt vsbK 10 : (int * int) -> bool)
+        (if vsbL10
+          (let (vsbE8 : bool) (prim imm_eq vsbK 8 : (int * int) -> bool)
+          (if vsbE8 (return 97) (return 101)))
+          (let (vsbE10 : bool) (prim imm_eq vsbK 10 : (int * int) -> bool)
+          (if vsbE10 (return 113) (return 127)))))
+        (let (vsbL14 : bool) (prim int_lt vsbK 14 : (int * int) -> bool)
+        (if vsbL14
+          (let (vsbE12 : bool) (prim imm_eq vsbK 12 : (int * int) -> bool)
+          (if vsbE12 (return 131) (return 149)))
+          (let (vsbE14 : bool) (prim imm_eq vsbK 14 : (int * int) -> bool)
+          (if vsbE14 (return 157) (return 163))))))))))
+
+  (* E4b-3: 16-way linear if-chain *)
+  (fn gswLin ((vslK : int)) : int "switch_lin16"
+    (let (vsl0 : bool) (prim imm_eq vslK 0 : (int * int) -> bool) (if vsl0 (return 11)
+    (let (vsl1 : bool) (prim imm_eq vslK 1 : (int * int) -> bool) (if vsl1 (return 23)
+    (let (vsl2 : bool) (prim imm_eq vslK 2 : (int * int) -> bool) (if vsl2 (return 37)
+    (let (vsl3 : bool) (prim imm_eq vslK 3 : (int * int) -> bool) (if vsl3 (return 41)
+    (let (vsl4 : bool) (prim imm_eq vslK 4 : (int * int) -> bool) (if vsl4 (return 53)
+    (let (vsl5 : bool) (prim imm_eq vslK 5 : (int * int) -> bool) (if vsl5 (return 67)
+    (let (vsl6 : bool) (prim imm_eq vslK 6 : (int * int) -> bool) (if vsl6 (return 71)
+    (let (vsl7 : bool) (prim imm_eq vslK 7 : (int * int) -> bool) (if vsl7 (return 83)
+    (let (vsl8 : bool) (prim imm_eq vslK 8 : (int * int) -> bool) (if vsl8 (return 97)
+    (let (vsl9 : bool) (prim imm_eq vslK 9 : (int * int) -> bool) (if vsl9 (return 101)
+    (let (vsl10 : bool) (prim imm_eq vslK 10 : (int * int) -> bool) (if vsl10 (return 113)
+    (let (vsl11 : bool) (prim imm_eq vslK 11 : (int * int) -> bool) (if vsl11 (return 127)
+    (let (vsl12 : bool) (prim imm_eq vslK 12 : (int * int) -> bool) (if vsl12 (return 131)
+    (let (vsl13 : bool) (prim imm_eq vslK 13 : (int * int) -> bool) (if vsl13 (return 149)
+    (let (vsl14 : bool) (prim imm_eq vslK 14 : (int * int) -> bool) (if vsl14 (return 157)
+    (return 163))))))))))))))))))))))))))))))))
+
+  (fn gloopSwCase ((vlscI : int) (vlscK : int) (vlscAcc : int)) : int "loop_sw_case"
+    (let (vlscDone : bool) (prim int_le vlscI 0 : (int * int) -> bool)
+    (if vlscDone
+      (return vlscAcc)
+      (let (vlscV : int) (app gswCase vlscK)
+      (let (vlscAcc1 : int) (prim int_add vlscAcc vlscV : (int * int) -> int)
+      (let (vlscK1 : int) (prim int_add vlscK 7 : (int * int) -> int)
+      (let (vlscKm : int) (prim int_rem vlscK1 16 : (int * int) -> int)
+      (let (vlscI1 : int) (prim int_sub vlscI 1 : (int * int) -> int)
+      (return (app gloopSwCase vlscI1 vlscKm vlscAcc1))))))))))
+
+  (fn gloopSwBin ((vlsbI : int) (vlsbK : int) (vlsbAcc : int)) : int "loop_sw_bin"
+    (let (vlsbDone : bool) (prim int_le vlsbI 0 : (int * int) -> bool)
+    (if vlsbDone
+      (return vlsbAcc)
+      (let (vlsbV : int) (app gswBin vlsbK)
+      (let (vlsbAcc1 : int) (prim int_add vlsbAcc vlsbV : (int * int) -> int)
+      (let (vlsbK1 : int) (prim int_add vlsbK 7 : (int * int) -> int)
+      (let (vlsbKm : int) (prim int_rem vlsbK1 16 : (int * int) -> int)
+      (let (vlsbI1 : int) (prim int_sub vlsbI 1 : (int * int) -> int)
+      (return (app gloopSwBin vlsbI1 vlsbKm vlsbAcc1))))))))))
+
+  (fn gloopSwLin ((vlslI : int) (vlslK : int) (vlslAcc : int)) : int "loop_sw_lin"
+    (let (vlslDone : bool) (prim int_le vlslI 0 : (int * int) -> bool)
+    (if vlslDone
+      (return vlslAcc)
+      (let (vlslV : int) (app gswLin vlslK)
+      (let (vlslAcc1 : int) (prim int_add vlslAcc vlslV : (int * int) -> int)
+      (let (vlslK1 : int) (prim int_add vlslK 7 : (int * int) -> int)
+      (let (vlslKm : int) (prim int_rem vlslK1 16 : (int * int) -> int)
+      (let (vlslI1 : int) (prim int_sub vlslI 1 : (int * int) -> int)
+      (return (app gloopSwLin vlslI1 vlslKm vlslAcc1))))))))))
+
+  (fn gprintKV ((vpkK : string) (vpkV : int)) : unit "print_kv"
+    (let (vpkS1 : string) (prim int_to_string vpkV : int -> string)
+    (let (vpkS2 : string) (prim string_concat vpkK vpkS1 : (string * string) -> string)
+    (let (vpkS3 : string) (prim string_concat vpkS2 "\n" : (string * string) -> string)
+    (return (prim print vpkS3 : string -> unit))))))
+
+  (fn gprintRow ((vprHdr : string) (vprChk : int) (vprI0 : int) (vprI1 : int) (vprT0 : int) (vprT1 : int)) : unit "print_row"
+    (let (vprDI : int) (prim int_sub vprI1 vprI0 : (int * int) -> int)
+    (let (vprDT : int) (prim int_sub vprT1 vprT0 : (int * int) -> int)
+    (let (vprP0 : unit) (prim print vprHdr : string -> unit)
+    (let (vprP1 : unit) (app gprintKV "checksum=" vprChk)
+    (let (vprP2 : unit) (app gprintKV "instructions=" vprDI)
+    (return (app gprintKV "ns=" vprDT))))))))
+)
+
+(val gMain : unit
+  (let (vZero : term) (con 1 0 : term)
+  (let (vSample : term array) (prim array_new 20 vZero : (int * term) -> term array)
+  (let (vFill : unit) (app gfillSample vSample 0)
+
+  (let (vD0_I0 : int) (prim rt_instructions () : unit -> int)
+  (let (vD0_T0 : int) (prim rt_clock_ns () : unit -> int)
+  (let (vChk0 : int) (app gloopDeref0 400000 0 vSample 0)
+  (let (vD0_T1 : int) (prim rt_clock_ns () : unit -> int)
+  (let (vD0_I1 : int) (prim rt_instructions () : unit -> int)
+  (let (vP0 : unit) (app gprintRow "=== E4a-0: deref 400k (0-step call) ===\n" vChk0 vD0_I0 vD0_I1 vD0_T0 vD0_T1)
+
+  (let (vD1_I0 : int) (prim rt_instructions () : unit -> int)
+  (let (vD1_T0 : int) (prim rt_clock_ns () : unit -> int)
+  (let (vChk1 : int) (app gloopDeref1 400000 0 vSample 0)
+  (let (vD1_T1 : int) (prim rt_clock_ns () : unit -> int)
+  (let (vD1_I1 : int) (prim rt_instructions () : unit -> int)
+  (let (vP1 : unit) (app gprintRow "=== E4a-1: deref 400k (1-step inline peel) ===\n" vChk1 vD1_I0 vD1_I1 vD1_T0 vD1_T1)
+
+  (let (vD2_I0 : int) (prim rt_instructions () : unit -> int)
+  (let (vD2_T0 : int) (prim rt_clock_ns () : unit -> int)
+  (let (vChk2 : int) (app gloopDeref2 400000 0 vSample 0)
+  (let (vD2_T1 : int) (prim rt_clock_ns () : unit -> int)
+  (let (vD2_I1 : int) (prim rt_instructions () : unit -> int)
+  (let (vP2 : unit) (app gprintRow "=== E4a-2: deref 400k (2-step inline peel) ===\n" vChk2 vD2_I0 vD2_I1 vD2_T0 vD2_T1)
+
+  (let (vSC_I0 : int) (prim rt_instructions () : unit -> int)
+  (let (vSC_T0 : int) (prim rt_clock_ns () : unit -> int)
+  (let (vChkSC : int) (app gloopSwCase 400000 0 0)
+  (let (vSC_T1 : int) (prim rt_clock_ns () : unit -> int)
+  (let (vSC_I1 : int) (prim rt_instructions () : unit -> int)
+  (let (vP3 : unit) (app gprintRow "=== E4b-case: 16-way SwitchInt (Mid.Case) x 400k ===\n" vChkSC vSC_I0 vSC_I1 vSC_T0 vSC_T1)
+
+  (let (vSB_I0 : int) (prim rt_instructions () : unit -> int)
+  (let (vSB_T0 : int) (prim rt_clock_ns () : unit -> int)
+  (let (vChkSB : int) (app gloopSwBin 400000 0 0)
+  (let (vSB_T1 : int) (prim rt_clock_ns () : unit -> int)
+  (let (vSB_I1 : int) (prim rt_instructions () : unit -> int)
+  (let (vP4 : unit) (app gprintRow "=== E4b-bin: 16-way binary halving x 400k ===\n" vChkSB vSB_I0 vSB_I1 vSB_T0 vSB_T1)
+
+  (let (vSL_I0 : int) (prim rt_instructions () : unit -> int)
+  (let (vSL_T0 : int) (prim rt_clock_ns () : unit -> int)
+  (let (vChkSL : int) (app gloopSwLin 400000 0 0)
+  (let (vSL_T1 : int) (prim rt_clock_ns () : unit -> int)
+  (let (vSL_I1 : int) (prim rt_instructions () : unit -> int)
+  (return (app gprintRow "=== E4b-lin: 16-way linear if-chain x 400k ===\n" vChkSL vSL_I0 vSL_I1 vSL_T0 vSL_T1)))))))))))))))))))))))))))))))))))))))))
