@@ -1,0 +1,3 @@
+name	kind	signature	realisations	status	origin	source
+TIFF	signature			required	declared	lib/tiff/tiff_sig.sml
+Tiff	structure	TIFF		required	claimed	lib/tiff/tiff.sml

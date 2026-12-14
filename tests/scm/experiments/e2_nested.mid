@@ -1,0 +1,304 @@
+(* Experiment E2c: Nested Num(Real(Fix/Flo)) + Pair of 2-slot scm array.
+   Identical workloads & checksums as E2a/E2b to settle D20. *)
+
+(datatype real_num ()
+  (0 "Fix" : int)
+  (1 "Flo" : real))
+
+(datatype scm_num ()
+  (0 "Real" : real_num)
+  (1 "Comp" : real_num * real_num))
+
+(datatype scm ()
+  (0 "Nil")
+  (1 "Num" : scm_num)
+  (2 "Sym" : int)
+  (3 "Pair" : scm array))
+
+(val gNil : scm (return (con0 0 : scm)))
+(val gSymX : scm (return (con 2 10 : scm)))
+(val gSymAdd : scm (return (con 2 1 : scm)))
+(val gSymMul : scm (return (con 2 2 : scm)))
+(val gZero : scm
+  (let (vzR : real_num) (con 0 0 : real_num)
+  (let (vzN : scm_num) (con 0 vzR : scm_num)
+  (return (con 1 vzN : scm)))))
+(val gOne : scm
+  (let (voR : real_num) (con 0 1 : real_num)
+  (let (voN : scm_num) (con 0 voR : scm_num)
+  (return (con 1 voN : scm)))))
+(val gNextId : int ref (return (prim ref_new 1 : int -> int ref)))
+
+(funs
+  (fn gmkFix ((v1_i : int)) : scm "mk_fix"
+    (let (v1_r : real_num) (con 0 v1_i : real_num)
+    (let (v1_n : scm_num) (con 0 v1_r : scm_num)
+    (return (con 1 v1_n : scm)))))
+
+  (fn gmkFlo ((v2_f : real)) : scm "mk_flo"
+    (let (v2_r : real_num) (con 1 v2_f : real_num)
+    (let (v2_n : scm_num) (con 0 v2_r : scm_num)
+    (return (con 1 v2_n : scm)))))
+
+  (fn gcons ((v3_a : scm) (v3_d : scm)) : scm "cons"
+    (let (v3_arr : scm array) (prim array_new 2 v3_a : (int * scm) -> scm array)
+    (let (v3_u : unit) (prim array_update v3_arr 1 v3_d : (scm array * int * scm) -> unit)
+    (return (con 3 v3_arr : scm)))))
+
+  (fn gcar ((v4_p : scm)) : scm "car"
+    (case v4_p
+      (3 (let (v4_arr : scm array) (decon 3 v4_p : scm)
+         (return (prim array_sub v4_arr 0 : (scm array * int) -> scm))))
+      (else (return gNil))))
+
+  (fn gcdr ((v5_p : scm)) : scm "cdr"
+    (case v5_p
+      (3 (let (v5_arr : scm array) (decon 3 v5_p : scm)
+         (return (prim array_sub v5_arr 1 : (scm array * int) -> scm))))
+      (else (return gNil))))
+
+  (fn gtoInt ((v6_v : scm)) : int "to_int"
+    (case v6_v
+      (1 (let (v6_n : scm_num) (decon 1 v6_v : scm)
+         (case v6_n
+           (0 (let (v6_r : real_num) (decon 0 v6_n : scm_num)
+              (case v6_r
+                (0 (return (decon 0 v6_r : real_num)))
+                (else (return 0)))))
+           (else (return 0)))))
+      (else (return 0))))
+
+  (fn gtoReal ((v7_v : scm)) : real "to_real"
+    (case v7_v
+      (1 (let (v7_n : scm_num) (decon 1 v7_v : scm)
+         (case v7_n
+           (0 (let (v7_r : real_num) (decon 0 v7_n : scm_num)
+              (case v7_r
+                (1 (return (decon 1 v7_r : real_num)))
+                (else (return 0.0)))))
+           (else (return 0.0)))))
+      (else (return 0.0))))
+
+  (fn gfib ((v8_n : scm)) : scm "fib"
+    (let (v8_ni : int) (app gtoInt v8_n)
+    (let (v8_b : bool) (prim int_lt v8_ni 2 : (int * int) -> bool)
+    (if v8_b
+      (return v8_n)
+      (let (v8_n1 : int) (prim int_sub v8_ni 1 : (int * int) -> int)
+      (let (v8_s1 : scm) (app gmkFix v8_n1)
+      (let (v8_a : scm) (app gfib v8_s1)
+      (let (v8_n2 : int) (prim int_sub v8_ni 2 : (int * int) -> int)
+      (let (v8_s2 : scm) (app gmkFix v8_n2)
+      (let (v8_c : scm) (app gfib v8_s2)
+      (let (v8_ai : int) (app gtoInt v8_a)
+      (let (v8_ci : int) (app gtoInt v8_c)
+      (let (v8_sum : int) (prim int_add v8_ai v8_ci : (int * int) -> int)
+      (return (app gmkFix v8_sum)))))))))))))))
+
+  (fn gsumfp ((v9_i : int) (v9_n : int) (v9_acc : scm)) : scm "sumfp"
+    (let (v9_done : bool) (prim int_gt v9_i v9_n : (int * int) -> bool)
+    (if v9_done
+      (return v9_acc)
+      (let (v9_r : real) (prim int_to_real v9_i : int -> real)
+      (let (v9_rf : scm) (app gmkFlo v9_r)
+      (let (v9_a : real) (app gtoReal v9_acc)
+      (let (v9_b : real) (app gtoReal v9_rf)
+      (let (v9_sum : real) (prim real_add v9_a v9_b : (real * real) -> real)
+      (let (v9_acc1 : scm) (app gmkFlo v9_sum)
+      (let (v9_i1 : int) (prim int_add v9_i 1 : (int * int) -> int)
+      (return (app gsumfp v9_i1 v9_n v9_acc1))))))))))))
+
+  (fn gappend ((v10_xs : scm) (v10_ys : scm)) : scm "append"
+    (case v10_xs
+      (0 (return v10_ys))
+      (3 (let (v10_h : scm) (app gcar v10_xs)
+         (let (v10_t : scm) (app gcdr v10_xs)
+         (let (v10_rest : scm) (app gappend v10_t v10_ys)
+         (return (app gcons v10_h v10_rest))))))
+      (else (return v10_ys))))
+
+  (fn gnrev ((v11_xs : scm)) : scm "nrev"
+    (case v11_xs
+      (0 (return gNil))
+      (3 (let (v11_h : scm) (app gcar v11_xs)
+         (let (v11_t : scm) (app gcdr v11_xs)
+         (let (v11_rev : scm) (app gnrev v11_t)
+         (let (v11_one : scm) (app gcons v11_h gNil)
+         (return (app gappend v11_rev v11_one)))))))
+      (else (return gNil))))
+
+  (fn gmkList2 ((v12_op : scm) (v12_a : scm) (v12_b : scm)) : scm "mk_bin"
+    (let (v12_c2 : scm) (app gcons v12_b gNil)
+    (let (v12_c1 : scm) (app gcons v12_a v12_c2)
+    (return (app gcons v12_op v12_c1)))))
+
+  (fn gderiv ((v13_e : scm)) : scm "deriv"
+    (case v13_e
+      (1 (return gZero))
+      (2 (let (v13_id : int) (decon 2 v13_e : scm)
+         (let (v13_isx : bool) (prim imm_eq v13_id 10 : (int * int) -> bool)
+         (if v13_isx (return gOne) (return gZero)))))
+      (3 (let (v13_op : scm) (app gcar v13_e)
+         (let (v13_args : scm) (app gcdr v13_e)
+         (let (v13_a : scm) (app gcar v13_args)
+         (let (v13_args2 : scm) (app gcdr v13_args)
+         (let (v13_b : scm) (app gcar v13_args2)
+         (case v13_op
+           (2 (let (v13_opid : int) (decon 2 v13_op : scm)
+              (let (v13_isAdd : bool) (prim imm_eq v13_opid 1 : (int * int) -> bool)
+              (if v13_isAdd
+                (let (v13_da : scm) (app gderiv v13_a)
+                (let (v13_db : scm) (app gderiv v13_b)
+                (return (app gmkList2 gSymAdd v13_da v13_db))))
+                (let (v13_da2 : scm) (app gderiv v13_a)
+                (let (v13_db2 : scm) (app gderiv v13_b)
+                (let (v13_p1 : scm) (app gmkList2 gSymMul v13_da2 v13_b)
+                (let (v13_p2 : scm) (app gmkList2 gSymMul v13_a v13_db2)
+                (return (app gmkList2 gSymAdd v13_p1 v13_p2))))))))))
+           (else (return gZero)))))))))
+      (else (return gZero))))
+
+  (fn gderivSize ((v14_e : scm)) : int "deriv_size"
+    (case v14_e
+      (1 (return 1))
+      (2 (return 1))
+      (3 (let (v14_args : scm) (app gcdr v14_e)
+         (let (v14_a : scm) (app gcar v14_args)
+         (let (v14_args2 : scm) (app gcdr v14_args)
+         (let (v14_b : scm) (app gcar v14_args2)
+         (let (v14_sa : int) (app gderivSize v14_a)
+         (let (v14_sb : int) (app gderivSize v14_b)
+         (let (v14_s1 : int) (prim int_add v14_sa v14_sb : (int * int) -> int)
+         (return (prim int_add v14_s1 1 : (int * int) -> int))))))))))
+      (else (return 0))))
+
+  (fn gmkList ((v15_k : int) (v15_n : int)) : scm "mk_list"
+    (let (v15_d : bool) (prim int_gt v15_k v15_n : (int * int) -> bool)
+    (if v15_d (return gNil)
+      (let (v15_k1 : int) (prim int_add v15_k 1 : (int * int) -> int)
+      (let (v15_t : scm) (app gmkList v15_k1 v15_n)
+      (let (v15_h : scm) (app gmkFix v15_k)
+      (return (app gcons v15_h v15_t))))))))
+
+  (fn glistCheck ((v16_l : scm) (v16_p : int) (v16_a : int)) : int "list_check"
+    (case v16_l
+      (3 (let (v16_h : scm) (app gcar v16_l)
+         (let (v16_t : scm) (app gcdr v16_l)
+         (let (v16_hi : int) (app gtoInt v16_h)
+         (let (v16_tm : int) (prim int_mul v16_p v16_hi : (int * int) -> int)
+         (let (v16_a1 : int) (prim int_add v16_a v16_tm : (int * int) -> int)
+         (let (v16_p1 : int) (prim int_add v16_p 1 : (int * int) -> int)
+         (return (app glistCheck v16_t v16_p1 v16_a1)))))))))
+      (else (return v16_a))))
+
+  (fn grunNrev ((v17_i : int) (v17_l : scm) (v17_acc : int)) : int "run_nrev"
+    (let (v17_d : bool) (prim int_le v17_i 0 : (int * int) -> bool)
+    (if v17_d (return v17_acc)
+      (let (v17_r : scm) (app gnrev v17_l)
+      (let (v17_c : int) (app glistCheck v17_r 1 0)
+      (let (v17_s : int) (prim int_add v17_acc v17_c : (int * int) -> int)
+      (let (v17_i1 : int) (prim int_sub v17_i 1 : (int * int) -> int)
+      (return (app grunNrev v17_i1 v17_l v17_s)))))))))
+
+  (fn grunDeriv ((v18_i : int) (v18_e : scm) (v18_acc : int)) : int "run_deriv"
+    (let (v18_d : bool) (prim int_le v18_i 0 : (int * int) -> bool)
+    (if v18_d (return v18_acc)
+      (let (v18_r : scm) (app gderiv v18_e)
+      (let (v18_c : int) (app gderivSize v18_r)
+      (let (v18_s : int) (prim int_add v18_acc v18_c : (int * int) -> int)
+      (let (v18_i1 : int) (prim int_sub v18_i 1 : (int * int) -> int)
+      (return (app grunDeriv v18_i1 v18_e v18_s)))))))))
+
+  (fn grunEqLazy ((v19_i : int) (v19_p1 : scm) (v19_p2 : scm) (v19_acc : int)) : int "run_eq_lazy"
+    (let (v19_d : bool) (prim int_le v19_i 0 : (int * int) -> bool)
+    (if v19_d (return v19_acc)
+      (let (v19_same : bool) (prim ptr_eq v19_p1 v19_p2 : (scm * scm) -> bool)
+      (let (v19_id : int) (prim ref_get gNextId : int ref -> int)
+      (let (v19_id1 : int) (prim int_add v19_id 1 : (int * int) -> int)
+      (let (v19_u : unit) (prim ref_set gNextId v19_id1 : (int ref * int) -> unit)
+      (join jnext ((v19_bit : int))
+        (let (v19_s : int) (prim int_add v19_acc v19_bit : (int * int) -> int)
+        (let (v19_i1 : int) (prim int_sub v19_i 1 : (int * int) -> int)
+        (return (app grunEqLazy v19_i1 v19_p1 v19_p2 v19_s))))
+      (if v19_same (jump jnext 1) (jump jnext 0))))))))))
+
+  (fn gprintKV ((v20_k : string) (v20_v : int)) : unit "print_kv"
+    (let (v20_s1 : string) (prim int_to_string v20_v : int -> string)
+    (let (v20_s2 : string) (prim string_concat v20_k v20_s1 : (string * string) -> string)
+    (let (v20_s3 : string) (prim string_concat v20_s2 "\n" : (string * string) -> string)
+    (return (prim print v20_s3 : string -> unit))))))
+)
+
+(val gMain : unit
+  (let (v21_L30 : scm) (app gmkList 1 30)
+  (let (v21_Two : scm) (app gmkFix 2)
+  (let (v21_XX : scm) (app gmkList2 gSymMul gSymX gSymX)
+  (let (v21_TwoX : scm) (app gmkList2 gSymMul v21_Two gSymX)
+  (let (v21_Sum1 : scm) (app gmkList2 gSymAdd v21_XX v21_TwoX)
+  (let (v21_Expr : scm) (app gmkList2 gSymAdd v21_Sum1 gOne)
+  (let (v21_Expr2 : scm) (app gmkList2 gSymMul v21_Expr v21_Expr)
+  (let (v21_Expr3 : scm) (app gmkList2 gSymMul v21_Expr2 v21_Expr)
+
+  (let (v21_FI0 : int) (prim rt_instructions () : unit -> int)
+  (let (v21_FT0 : int) (prim rt_clock_ns () : unit -> int)
+  (let (v21_F30 : scm) (app gmkFix 30)
+  (let (v21_FV : scm) (app gfib v21_F30)
+  (let (v21_C1 : int) (app gtoInt v21_FV)
+  (let (v21_FT1 : int) (prim rt_clock_ns () : unit -> int)
+  (let (v21_FI1 : int) (prim rt_instructions () : unit -> int)
+
+  (let (v21_SI0 : int) (prim rt_instructions () : unit -> int)
+  (let (v21_ST0 : int) (prim rt_clock_ns () : unit -> int)
+  (let (v21_Z0 : scm) (app gmkFlo 0.0)
+  (let (v21_SF : scm) (app gsumfp 1 100000 v21_Z0)
+  (let (v21_SFR : real) (app gtoReal v21_SF)
+  (let (v21_C2 : int) (prim real_trunc v21_SFR : real -> int)
+  (let (v21_ST1 : int) (prim rt_clock_ns () : unit -> int)
+  (let (v21_SI1 : int) (prim rt_instructions () : unit -> int)
+
+  (let (v21_NI0 : int) (prim rt_instructions () : unit -> int)
+  (let (v21_NT0 : int) (prim rt_clock_ns () : unit -> int)
+  (let (v21_C3 : int) (app grunNrev 1000 v21_L30 0)
+  (let (v21_NT1 : int) (prim rt_clock_ns () : unit -> int)
+  (let (v21_NI1 : int) (prim rt_instructions () : unit -> int)
+
+  (let (v21_DI0 : int) (prim rt_instructions () : unit -> int)
+  (let (v21_DT0 : int) (prim rt_clock_ns () : unit -> int)
+  (let (v21_C4 : int) (app grunDeriv 10000 v21_Expr3 0)
+  (let (v21_DT1 : int) (prim rt_clock_ns () : unit -> int)
+  (let (v21_DI1 : int) (prim rt_instructions () : unit -> int)
+
+  (let (v21_EI0 : int) (prim rt_instructions () : unit -> int)
+  (let (v21_ET0 : int) (prim rt_clock_ns () : unit -> int)
+  (let (v21_C5 : int) (app grunEqLazy 200000 v21_L30 v21_L30 0)
+  (let (v21_ET1 : int) (prim rt_clock_ns () : unit -> int)
+  (let (v21_EI1 : int) (prim rt_instructions () : unit -> int)
+
+  (let (v21_S12 : int) (prim int_add v21_C1 v21_C2 : (int * int) -> int)
+  (let (v21_S34 : int) (prim int_add v21_C3 v21_C4 : (int * int) -> int)
+  (let (v21_S1234 : int) (prim int_add v21_S12 v21_S34 : (int * int) -> int)
+  (let (v21_Chk : int) (prim int_add v21_S1234 v21_C5 : (int * int) -> int)
+
+  (let (v21_FDT : int) (prim int_sub v21_FT1 v21_FT0 : (int * int) -> int)
+  (let (v21_FDI : int) (prim int_sub v21_FI1 v21_FI0 : (int * int) -> int)
+  (let (v21_SDT : int) (prim int_sub v21_ST1 v21_ST0 : (int * int) -> int)
+  (let (v21_SDI : int) (prim int_sub v21_SI1 v21_SI0 : (int * int) -> int)
+  (let (v21_NDT : int) (prim int_sub v21_NT1 v21_NT0 : (int * int) -> int)
+  (let (v21_NDI : int) (prim int_sub v21_NI1 v21_NI0 : (int * int) -> int)
+  (let (v21_DDT : int) (prim int_sub v21_DT1 v21_DT0 : (int * int) -> int)
+  (let (v21_DDI : int) (prim int_sub v21_DI1 v21_DI0 : (int * int) -> int)
+  (let (v21_EDT : int) (prim int_sub v21_ET1 v21_ET0 : (int * int) -> int)
+  (let (v21_EDI : int) (prim int_sub v21_EI1 v21_EI0 : (int * int) -> int)
+
+  (let (v21_P0 : unit) (prim print "=== E2c: Nested Num(Real(Fix/Flo)) + Pair(2-slot array) ===\n" : string -> unit)
+  (let (v21_P1 : unit) (app gprintKV "checksum=" v21_Chk)
+  (let (v21_P2 : unit) (app gprintKV "fib_ns=" v21_FDT)
+  (let (v21_P3 : unit) (app gprintKV "fib_ins=" v21_FDI)
+  (let (v21_P4 : unit) (app gprintKV "sumfp_ns=" v21_SDT)
+  (let (v21_P5 : unit) (app gprintKV "sumfp_ins=" v21_SDI)
+  (let (v21_P6 : unit) (app gprintKV "nrev_ns=" v21_NDT)
+  (let (v21_P7 : unit) (app gprintKV "nrev_ins=" v21_NDI)
+  (let (v21_P8 : unit) (app gprintKV "deriv_ns=" v21_DDT)
+  (let (v21_P9 : unit) (app gprintKV "deriv_ins=" v21_DDI)
+  (let (v21_Pa : unit) (app gprintKV "eq_ns=" v21_EDT)
+  (return (app gprintKV "eq_ins=" v21_EDI))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))

@@ -1,0 +1,629 @@
+{
+ "signatures": {
+  "COLOR": {
+   "doc": "CSS Color Level 3 and Level 4 color spaces, conversions, lexical parsing,\nprofile-aware formatting, and WCAG 2.1 contrast metrics.\n\nValues of type `t` are immutable colors stored in extended sRGB with an\nalpha channel clamped to `[0, 1]`, preserving wide-gamut conversions across\n`LinearRGB`, `CIE XYZ D65`, `CIE Lab` and `LCH` (D50), `Oklab`, and `Oklch`.\nAll formatters emit ASCII `-` rather than SML `~` for negative numbers.\n\n",
+   "page": "sig/COLOR.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "An immutable color stored canonically in extended sRGB with alpha.\n\n",
+     "page": "sig/COLOR.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "srgb",
+     "spec": "type srgb = {r : real, g : real, b : real, a : real}",
+     "doc": "Gamma-encoded sRGB channels (`r`, `g`, `b` nominally in `[0, 1]`, extended\nfor wide-gamut round-trips) and alpha `a` in `[0, 1]`.\n\n",
+     "page": "sig/COLOR.md#type-srgb"
+    },
+    {
+     "kind": "type",
+     "name": "srgb8",
+     "spec": "type srgb8 = {r : Word8.word, g : Word8.word, b : Word8.word, a : Word8.word}",
+     "doc": "Clamped 8-bit unsigned sRGB channels and alpha (`0w0`..`0w255`).\n\n",
+     "page": "sig/COLOR.md#type-srgb8"
+    },
+    {
+     "kind": "type",
+     "name": "linear_rgb",
+     "spec": "type linear_rgb = {r : real, g : real, b : real, a : real}",
+     "doc": "Linear-light sRGB channels under the IEC 61966-2-1 transfer function and\nalpha `a` in `[0, 1]`.\n\n",
+     "page": "sig/COLOR.md#type-linear_rgb"
+    },
+    {
+     "kind": "type",
+     "name": "hsl",
+     "spec": "type hsl = {h : real, s : real, l : real, a : real}",
+     "doc": "Cylindrical HSL coordinates: hue `h` in `[0, 360)` degrees, saturation `s`\nand lightness `l` in `[0, 1]`, and alpha `a` in `[0, 1]`.\n\n",
+     "page": "sig/COLOR.md#type-hsl"
+    },
+    {
+     "kind": "type",
+     "name": "hwb",
+     "spec": "type hwb = {h : real, w : real, b : real, a : real}",
+     "doc": "Cylindrical HWB coordinates: hue `h` in `[0, 360)` degrees, whiteness `w`\nand blackness `b` in `[0, 1]`, and alpha `a` in `[0, 1]`.\n\n",
+     "page": "sig/COLOR.md#type-hwb"
+    },
+    {
+     "kind": "type",
+     "name": "xyz_d65",
+     "spec": "type xyz_d65 = {x : real, y : real, z : real, a : real}",
+     "doc": "CIE 1931 XYZ tristimulus coordinates relative to the D65 white point\n(`Y = 1` for white) and alpha `a` in `[0, 1]`.\n\n",
+     "page": "sig/COLOR.md#type-xyz_d65"
+    },
+    {
+     "kind": "type",
+     "name": "lab",
+     "spec": "type lab = {l : real, a : real, b : real, alpha : real}",
+     "doc": "CIE L\\*a\\*b\\* coordinates (D50 adapted per CSS Color 4): `l` in `[0, 100]`,\nopponent axes `a` and `b`, and `alpha` in `[0, 1]`.\n\n",
+     "page": "sig/COLOR.md#type-lab"
+    },
+    {
+     "kind": "type",
+     "name": "lch",
+     "spec": "type lch = {l : real, c : real, h : real, a : real}",
+     "doc": "Polar CIE LCH coordinates (D50): lightness `l` in `[0, 100]`, chroma\n`c >= 0`, hue `h` in `[0, 360)` degrees, and alpha `a` in `[0, 1]`.\n\n",
+     "page": "sig/COLOR.md#type-lch"
+    },
+    {
+     "kind": "type",
+     "name": "oklab",
+     "spec": "type oklab = {l : real, a : real, b : real, alpha : real}",
+     "doc": "Bjorn Ottosson's perceptual Oklab coordinates: lightness `l` in `[0, 1]`,\nopponent axes `a` and `b`, and `alpha` in `[0, 1]`.\n\n",
+     "page": "sig/COLOR.md#type-oklab"
+    },
+    {
+     "kind": "type",
+     "name": "oklch",
+     "spec": "type oklch = {l : real, c : real, h : real, a : real}",
+     "doc": "Polar Oklch coordinates: lightness `l` in `[0, 1]`, chroma `c >= 0`, hue\n`h` in `[0, 360)` degrees, and alpha `a` in `[0, 1]`.\n\n",
+     "page": "sig/COLOR.md#type-oklch"
+    },
+    {
+     "kind": "type",
+     "name": "cmyk",
+     "spec": "type cmyk = {c : real, m : real, y : real, k : real, a : real}",
+     "doc": "Device CMYK channels `c`, `m`, `y`, `k` in `[0, 1]` and alpha `a` in\n`[0, 1]`.\n\n",
+     "page": "sig/COLOR.md#type-cmyk"
+    },
+    {
+     "kind": "val",
+     "name": "approxEqual",
+     "spec": "val approxEqual : real -> t * t -> bool",
+     "doc": "`approxEqual eps (c1, c2)` is whether every sRGB and alpha channel of `c1`\nand `c2` differs by at most `eps`.\n\n**Example** `approxEqual 1e~6 (black, fromRgb8 (0, 0, 0))`\n\n",
+     "page": "sig/COLOR.md#val-approxequal"
+    },
+    {
+     "kind": "val",
+     "name": "fromSrgb",
+     "spec": "val fromSrgb : srgb -> t",
+     "doc": "`fromSrgb c` builds a color from extended sRGB coordinates and alpha.\n\n**Example** `toHex (fromSrgb {r = 1.0, g = 0.0, b = 0.5, a = 1.0}) = \"#ff0080\"`\n\n",
+     "page": "sig/COLOR.md#val-fromsrgb"
+    },
+    {
+     "kind": "val",
+     "name": "fromRgb8",
+     "spec": "val fromRgb8 : int * int * int -> t",
+     "doc": "`fromRgb8 (r, g, b)` builds an opaque color from integer sRGB bytes\nclamped to `0..255`.\n\n**Example** `toHex (fromRgb8 (102, 51, 153)) = \"#663399\"`\n\n",
+     "page": "sig/COLOR.md#val-fromrgb8"
+    },
+    {
+     "kind": "val",
+     "name": "fromRgba8",
+     "spec": "val fromRgba8 : int * int * int * real -> t",
+     "doc": "`fromRgba8 (r, g, b, a)` builds a color from integer sRGB bytes clamped to\n`0..255` and alpha clamped to `[0, 1]`.\n\n**Example** `toHex (fromRgba8 (255, 0, 0, 0.0)) = \"#ff000000\"`\n\n",
+     "page": "sig/COLOR.md#val-fromrgba8"
+    },
+    {
+     "kind": "val",
+     "name": "fromLinearRgb",
+     "spec": "val fromLinearRgb : linear_rgb -> t",
+     "doc": "`fromLinearRgb c` converts linear-light sRGB coordinates to a color via\nthe IEC 61966-2-1 transfer function.\n\n**Example** `approxEqual 1e~6 (fromLinearRgb {r = 1.0, g = 1.0, b = 1.0, a = 1.0}, white)`\n\n",
+     "page": "sig/COLOR.md#val-fromlinearrgb"
+    },
+    {
+     "kind": "val",
+     "name": "fromHsl",
+     "spec": "val fromHsl : hsl -> t",
+     "doc": "`fromHsl c` converts cylindrical HSL coordinates to a color.\n\n**Example** `toHex (fromHsl {h = 120.0, s = 1.0, l = 0.5, a = 1.0}) = \"#00ff00\"`\n\n",
+     "page": "sig/COLOR.md#val-fromhsl"
+    },
+    {
+     "kind": "val",
+     "name": "fromHwb",
+     "spec": "val fromHwb : hwb -> t",
+     "doc": "`fromHwb c` converts cylindrical HWB coordinates to a color.\n\n**Example** `toHex (fromHwb {h = 240.0, w = 0.0, b = 0.0, a = 1.0}) = \"#0000ff\"`\n\n",
+     "page": "sig/COLOR.md#val-fromhwb"
+    },
+    {
+     "kind": "val",
+     "name": "fromXyzD65",
+     "spec": "val fromXyzD65 : xyz_d65 -> t",
+     "doc": "`fromXyzD65 c` converts CIE 1931 XYZ (D65) tristimulus coordinates to a\ncolor using the CSS Color 4 matrix.\n\n",
+     "page": "sig/COLOR.md#val-fromxyzd65"
+    },
+    {
+     "kind": "val",
+     "name": "fromLab",
+     "spec": "val fromLab : lab -> t",
+     "doc": "`fromLab c` converts CIE Lab (D50) coordinates to a color via Bradford\nchromatic adaptation to D65.\n\n**Example** `approxEqual 1e~4 (fromLab {l = 100.0, a = 0.0, b = 0.0, alpha = 1.0}, white)`\n\n",
+     "page": "sig/COLOR.md#val-fromlab"
+    },
+    {
+     "kind": "val",
+     "name": "fromLch",
+     "spec": "val fromLch : lch -> t",
+     "doc": "`fromLch c` converts polar CIE LCH (D50) coordinates to a color.\n\n",
+     "page": "sig/COLOR.md#val-fromlch"
+    },
+    {
+     "kind": "val",
+     "name": "fromOklab",
+     "spec": "val fromOklab : oklab -> t",
+     "doc": "`fromOklab c` converts Oklab coordinates to a color.\n\n**Example** `approxEqual 1e~5 (fromOklab {l = 0.0, a = 0.0, b = 0.0, alpha = 1.0}, black)`\n\n",
+     "page": "sig/COLOR.md#val-fromoklab"
+    },
+    {
+     "kind": "val",
+     "name": "fromOklch",
+     "spec": "val fromOklch : oklch -> t",
+     "doc": "`fromOklch c` converts polar Oklch coordinates to a color.\n\n**Example** `approxEqual 1e~4 (fromOklch {l = 1.0, c = 0.0, h = 0.0, a = 1.0}, white)`\n\n",
+     "page": "sig/COLOR.md#val-fromoklch"
+    },
+    {
+     "kind": "val",
+     "name": "fromCmyk",
+     "spec": "val fromCmyk : cmyk -> t",
+     "doc": "`fromCmyk c` converts device CMYK coordinates to a color.\n\n**Example** `toHex (fromCmyk {c = 1.0, m = 0.0, y = 0.0, k = 0.0, a = 1.0}) = \"#00ffff\"`\n\n",
+     "page": "sig/COLOR.md#val-fromcmyk"
+    },
+    {
+     "kind": "val",
+     "name": "toSrgb",
+     "spec": "val toSrgb : t -> srgb",
+     "doc": "`toSrgb c` returns the extended sRGB coordinates and alpha of `c`.\n\n",
+     "page": "sig/COLOR.md#val-tosrgb"
+    },
+    {
+     "kind": "val",
+     "name": "toSrgb8",
+     "spec": "val toSrgb8 : t -> srgb8",
+     "doc": "`toSrgb8 c` clamps `c` to `[0, 1]` and rounds each channel to an 8-bit\nunsigned byte.\n\n**Example** `#r (toSrgb8 white) = 0w255`\n\n",
+     "page": "sig/COLOR.md#val-tosrgb8"
+    },
+    {
+     "kind": "val",
+     "name": "toLinearRgb",
+     "spec": "val toLinearRgb : t -> linear_rgb",
+     "doc": "`toLinearRgb c` converts `c` to linear-light sRGB using the IEC 61966-2-1\nthreshold `0.04045`.\n\n",
+     "page": "sig/COLOR.md#val-tolinearrgb"
+    },
+    {
+     "kind": "val",
+     "name": "toHsl",
+     "spec": "val toHsl : t -> hsl",
+     "doc": "`toHsl c` converts `c` (clamped to the sRGB gamut) to HSL.\n\n",
+     "page": "sig/COLOR.md#val-tohsl"
+    },
+    {
+     "kind": "val",
+     "name": "toHwb",
+     "spec": "val toHwb : t -> hwb",
+     "doc": "`toHwb c` converts `c` (clamped to the sRGB gamut) to HWB.\n\n",
+     "page": "sig/COLOR.md#val-tohwb"
+    },
+    {
+     "kind": "val",
+     "name": "toXyzD65",
+     "spec": "val toXyzD65 : t -> xyz_d65",
+     "doc": "`toXyzD65 c` converts `c` to CIE 1931 XYZ under the D65 white point.\n\n",
+     "page": "sig/COLOR.md#val-toxyzd65"
+    },
+    {
+     "kind": "val",
+     "name": "toLab",
+     "spec": "val toLab : t -> lab",
+     "doc": "`toLab c` converts `c` to CIE Lab (D50) using CSS Color 4 matrices.\n\n",
+     "page": "sig/COLOR.md#val-tolab"
+    },
+    {
+     "kind": "val",
+     "name": "toLch",
+     "spec": "val toLch : t -> lch",
+     "doc": "`toLch c` converts `c` to polar CIE LCH (D50) with hue in `[0, 360)`.\n\n",
+     "page": "sig/COLOR.md#val-tolch"
+    },
+    {
+     "kind": "val",
+     "name": "toOklab",
+     "spec": "val toOklab : t -> oklab",
+     "doc": "`toOklab c` converts `c` to Bjorn Ottosson's Oklab space.\n\n",
+     "page": "sig/COLOR.md#val-tooklab"
+    },
+    {
+     "kind": "val",
+     "name": "toOklch",
+     "spec": "val toOklch : t -> oklch",
+     "doc": "`toOklch c` converts `c` to polar Oklch with hue in `[0, 360)`.\n\n",
+     "page": "sig/COLOR.md#val-tooklch"
+    },
+    {
+     "kind": "val",
+     "name": "toCmyk",
+     "spec": "val toCmyk : t -> cmyk",
+     "doc": "`toCmyk c` converts `c` (clamped to the sRGB gamut) to device CMYK.\n\n",
+     "page": "sig/COLOR.md#val-tocmyk"
+    },
+    {
+     "kind": "val",
+     "name": "alpha",
+     "spec": "val alpha : t -> real",
+     "doc": "`alpha c` returns the alpha channel of `c` in `[0, 1]`.\n\n**Example** `Real.== (alpha transparent, 0.0)`\n\n",
+     "page": "sig/COLOR.md#val-alpha"
+    },
+    {
+     "kind": "val",
+     "name": "withAlpha",
+     "spec": "val withAlpha : real -> t -> t",
+     "doc": "`withAlpha a c` returns `c` with its alpha replaced by `a` clamped to\n`[0, 1]`.\n\n**Example** `Real.== (alpha (withAlpha 0.25 black), 0.25)`\n\n",
+     "page": "sig/COLOR.md#val-withalpha"
+    },
+    {
+     "kind": "val",
+     "name": "named",
+     "spec": "val named : string -> t option",
+     "doc": "`named name` looks up a CSS Color 4 / SVG 1.1 named color (all 148 named\ncolors plus `\"transparent\"`), case-insensitively in ASCII.\n\n**Example** `Option.map toHex (named \"RebeccaPurple\") = SOME \"#663399\"`\n\n",
+     "page": "sig/COLOR.md#val-named"
+    },
+    {
+     "kind": "val",
+     "name": "namedList",
+     "spec": "val namedList : (string * t) list",
+     "doc": "All 148 CSS Color 4 / SVG 1.1 named colors (`\"aliceblue\"` through\n`\"yellowgreen\"`, including `\"rebeccapurple\"`), sorted alphabetically.\n\n**Example** `List.length namedList = 148`\n\n",
+     "page": "sig/COLOR.md#val-namedlist"
+    },
+    {
+     "kind": "val",
+     "name": "fromHex",
+     "spec": "val fromHex : string -> t option",
+     "doc": "`fromHex s` parses a CSS hexadecimal color `#rgb`, `#rgba`, `#rrggbb`, or\n`#rrggbbaa` (case-insensitive, surrounding ASCII whitespace ignored).\n\n**Example** `Option.map toHex (fromHex \"#f08\") = SOME \"#ff0088\"`\n\n",
+     "page": "sig/COLOR.md#val-fromhex"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> t option",
+     "doc": "`parse s` parses a CSS Color Level 3 or Level 4 color string.\n\nAccepts hexadecimal colors, named colors and `\"transparent\"`, legacy\ncomma-separated `rgb`/`rgba`/`hsl`/`hsla`, and modern CSS Color 4\nspace-separated `rgb`/`rgba`/`hsl`/`hsla`/`hwb`/`lab`/`lch`/`oklab`/\n`oklch`/`color(...)` forms with optional `/ alpha` and angle units.\n\n**Example** `Option.map toHex (parse \"rgb(255 0 128 / 50%)\") = SOME \"#ff008080\"`\n\n",
+     "page": "sig/COLOR.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "toHex",
+     "spec": "val toHex : t -> string",
+     "doc": "`toHex c` formats `c` as lowercase `#rrggbb` when opaque or `#rrggbbaa`\nwhen translucent.\n\n**Example** `toHex black = \"#000000\" andalso toHex transparent = \"#00000000\"`\n\n",
+     "page": "sig/COLOR.md#val-tohex"
+    },
+    {
+     "kind": "val",
+     "name": "toHex6",
+     "spec": "val toHex6 : t -> string",
+     "doc": "`toHex6 c` formats the clamped sRGB channels of `c` as lowercase `#rrggbb`,\nignoring alpha.\n\n**Example** `toHex6 (withAlpha 0.2 white) = \"#ffffff\"`\n\n",
+     "page": "sig/COLOR.md#val-tohex6"
+    },
+    {
+     "kind": "val",
+     "name": "toCss3",
+     "spec": "val toCss3 : t -> string",
+     "doc": "`toCss3 c` formats `c` as CSS Color Level 3 (`#rrggbb` when opaque,\notherwise `rgba(r, g, b, a)`).\n\n**Example** `toCss3 (withAlpha 0.5 (fromRgb8 (255, 0, 0))) = \"rgba(255, 0, 0, 0.5)\"`\n\n",
+     "page": "sig/COLOR.md#val-tocss3"
+    },
+    {
+     "kind": "val",
+     "name": "toCss4",
+     "spec": "val toCss4 : t -> string",
+     "doc": "`toCss4 c` formats `c` in a compact modern CSS Color Level 4 syntax that\nround-trips accurately through `parse`.\n\nUses `#rgb`, `#rrggbb`, `#rgba`, `#rrggbbaa`, or `rgb(r g b / a)` for\nexact 8-bit sRGB colors, and `color(srgb r g b)` (with optional `/ a`) for\nhigh-precision or wide-gamut values.\n\n**Example** `toCss4 white = \"#fff\" andalso toCss4 transparent = \"#0000\"`\n\n",
+     "page": "sig/COLOR.md#val-tocss4"
+    },
+    {
+     "kind": "val",
+     "name": "toOklchCss",
+     "spec": "val toOklchCss : t -> string",
+     "doc": "`toOklchCss c` formats `c` as a CSS Color 4 `oklch(L C H)` or\n`oklch(L C H / a)` expression using ASCII `-` for negative signs.\n\n**Example** `toOklchCss black = \"oklch(0 0 0)\"`\n\n",
+     "page": "sig/COLOR.md#val-tooklchcss"
+    },
+    {
+     "kind": "val",
+     "name": "toSvg1_1",
+     "spec": "val toSvg1_1 : t -> {color : string, opacity : real option}",
+     "doc": "`toSvg1_1 c` splits `c` into a strict SVG 1.1 `#rrggbb` paint string and an\noptional opacity (`NONE` when `alpha c >= 1.0 - 1e~9`).\n\n**Example** `#color (toSvg1_1 (withAlpha 0.5 white)) = \"#ffffff\"`\n\n",
+     "page": "sig/COLOR.md#val-tosvg1_1"
+    },
+    {
+     "kind": "val",
+     "name": "luminance",
+     "spec": "val luminance : t -> real",
+     "doc": "`luminance c` returns the WCAG 2.1 relative luminance of `c` in `[0, 1]`.\n\n**Example** `Real.== (luminance black, 0.0) andalso Real.== (luminance white, 1.0)`\n\n",
+     "page": "sig/COLOR.md#val-luminance"
+    },
+    {
+     "kind": "val",
+     "name": "contrastRatio",
+     "spec": "val contrastRatio : t * t -> real",
+     "doc": "`contrastRatio (c1, c2)` returns the symmetric WCAG 2.1 contrast ratio of\n`c1` and `c2` in `[1, 21]`.\n\n**Example** `Real.== (contrastRatio (black, white), 21.0)`\n\n",
+     "page": "sig/COLOR.md#val-contrastratio"
+    },
+    {
+     "kind": "val",
+     "name": "bestTextColor",
+     "spec": "val bestTextColor : t -> t",
+     "doc": "`bestTextColor bg` returns `black` or `white`, whichever yields the higher\nWCAG 2.1 contrast ratio against `bg`.\n\n**Example** `toHex (bestTextColor black) = \"#ffffff\" andalso toHex (bestTextColor white) = \"#000000\"`\n\n",
+     "page": "sig/COLOR.md#val-besttextcolor"
+    },
+    {
+     "kind": "val",
+     "name": "black",
+     "spec": "val black : t",
+     "doc": "Opaque black (`#000000`).\n\n",
+     "page": "sig/COLOR.md#val-black"
+    },
+    {
+     "kind": "val",
+     "name": "white",
+     "spec": "val white : t",
+     "doc": "Opaque white (`#ffffff`).\n\n",
+     "page": "sig/COLOR.md#val-white"
+    },
+    {
+     "kind": "val",
+     "name": "transparent",
+     "spec": "val transparent : t",
+     "doc": "Fully transparent black (`rgba(0, 0, 0, 0)`).\n\n",
+     "page": "sig/COLOR.md#val-transparent"
+    }
+   ]
+  },
+  "COLOR_PALETTE": {
+   "doc": "Perceptual color interpolation, piecewise multi-stop color ramps, and\ncurated colorblind-safe and perceptually uniform scientific palettes.\n\n`mix`, `ramp`, and `sample` interpolate in `InterpOklab`, `InterpOklch`\n(shortest-arc hue with achromatic endpoint handling), `InterpLinearRgb`, or\n`InterpSrgb`. Categorical palettes (`okabeIto`, `tableau10`) are vectors;\ncontinuous colormaps (`viridis`, `cividis`, `magma`, `plasma`, `coolwarm`)\nare normalized `[0, 1]` stop lists.\n\n",
+   "page": "sig/COLOR_PALETTE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "interp_space",
+     "spec": "datatype interp_space =\n    InterpOklab\n  | InterpOklch\n  | InterpLinearRgb\n  | InterpSrgb",
+     "doc": "Color space in which `mix`, `ramp`, and `sample` interpolate channels.\n\n",
+     "page": "sig/COLOR_PALETTE.md#type-interp_space"
+    },
+    {
+     "kind": "val",
+     "name": "mix",
+     "spec": "val mix : interp_space -> real -> Color.t * Color.t -> Color.t",
+     "doc": "`mix space t (c1, c2)` interpolates between `c1` (`t <= 0`) and `c2`\n(`t >= 1`) in `space`.\n\nIn `InterpOklch`, hue follows the shortest arc across 0/360 degrees; if\none endpoint is achromatic (`c < 1e~6`), it inherits the other endpoint's\nhue.\n\n**Example** `Color.approxEqual 1e~6 (mix InterpOklab 0.0 (Color.black, Color.white), Color.black)`\n\n",
+     "page": "sig/COLOR_PALETTE.md#val-mix"
+    },
+    {
+     "kind": "val",
+     "name": "ramp",
+     "spec": "val ramp : interp_space -> (real * Color.t) list -> real -> Color.t",
+     "doc": "`ramp space stops t` evaluates a piecewise-interpolated color ramp at `t`\nusing `space`.\n\nStops are sorted by position ascending; `t` below the first stop returns\nthe first color, `t` above the last returns the last color, and an empty\nstop list returns `Color.black`.\n\n**Example** `Color.approxEqual 1e~6 (ramp InterpSrgb [(0.0, Color.black), (1.0, Color.white)] 1.0, Color.white)`\n\n",
+     "page": "sig/COLOR_PALETTE.md#val-ramp"
+    },
+    {
+     "kind": "val",
+     "name": "sample",
+     "spec": "val sample : interp_space -> (real * Color.t) list -> int -> Color.t list",
+     "doc": "`sample space stops n` draws `n` evenly spaced colors along `stops` over\n`[0, 1]`.\n\nReturns `[]` when `n <= 0`, `[ramp space stops 0.5]` when `n = 1`, and\npositions `i / (n - 1)` for `i = 0 .. n - 1` when `n >= 2`.\n\n**Example** `List.length (sample InterpOklab viridis 5) = 5`\n\n",
+     "page": "sig/COLOR_PALETTE.md#val-sample"
+    },
+    {
+     "kind": "val",
+     "name": "okabeIto",
+     "spec": "val okabeIto : Color.t vector",
+     "doc": "Okabe and Ito's 8-color colorblind-safe categorical palette: orange, sky\nblue, bluish green, yellow, blue, vermilion, reddish purple, and black.\n\n**Example** `Vector.length okabeIto = 8`\n\n",
+     "page": "sig/COLOR_PALETTE.md#val-okabeito"
+    },
+    {
+     "kind": "val",
+     "name": "tableau10",
+     "spec": "val tableau10 : Color.t vector",
+     "doc": "Tableau 10 categorical palette of 10 perceptually distinct series colors.\n\n**Example** `Vector.length tableau10 = 10`\n\n",
+     "page": "sig/COLOR_PALETTE.md#val-tableau10"
+    },
+    {
+     "kind": "val",
+     "name": "viridis",
+     "spec": "val viridis : (real * Color.t) list",
+     "doc": "Viridis perceptually uniform sequential colormap (dark purple through\nteal to bright yellow), 11 normalized stops over `[0, 1]`.\n\n**Example** `List.length viridis = 11`\n\n",
+     "page": "sig/COLOR_PALETTE.md#val-viridis"
+    },
+    {
+     "kind": "val",
+     "name": "cividis",
+     "spec": "val cividis : (real * Color.t) list",
+     "doc": "Cividis CVD-safe perceptually uniform sequential colormap (deep blue to\nyellow), 11 normalized stops over `[0, 1]`.\n\n**Example** `List.length cividis = 11`\n\n",
+     "page": "sig/COLOR_PALETTE.md#val-cividis"
+    },
+    {
+     "kind": "val",
+     "name": "magma",
+     "spec": "val magma : (real * Color.t) list",
+     "doc": "Magma perceptually uniform sequential colormap (near-black through purple\nand orange to pale yellow), 11 normalized stops over `[0, 1]`.\n\n**Example** `List.length magma = 11`\n\n",
+     "page": "sig/COLOR_PALETTE.md#val-magma"
+    },
+    {
+     "kind": "val",
+     "name": "plasma",
+     "spec": "val plasma : (real * Color.t) list",
+     "doc": "Plasma perceptually uniform sequential colormap (deep indigo through\nmagenta and orange to yellow), 11 normalized stops over `[0, 1]`.\n\n**Example** `List.length plasma = 11`\n\n",
+     "page": "sig/COLOR_PALETTE.md#val-plasma"
+    },
+    {
+     "kind": "val",
+     "name": "coolwarm",
+     "spec": "val coolwarm : (real * Color.t) list",
+     "doc": "Moreland's cool-warm perceptually balanced diverging colormap (cool blue\nthrough neutral light gray at `0.5` to warm red), 11 stops over `[0, 1]`.\n\n**Example** `List.length coolwarm = 11`\n\n",
+     "page": "sig/COLOR_PALETTE.md#val-coolwarm"
+    }
+   ]
+  },
+  "COLOR_SPACE": {
+   "doc": "Low-level scalar and 3x3 color-science transforms shared by `color`, `icc`, `image`, `font`, and `draw`.\n\nExplicitly separates CSS Color 4 D50 (`d50Css`) from ICC.1:2022-05\ns15Fixed16 D50 (`d50Icc`) so both W3C and Little CMS bit-exact tests hold.\n\n",
+   "page": "sig/COLOR_SPACE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "xyz",
+     "spec": "type xyz = real * real * real",
+     "doc": "A 3D tristimulus vector or white point `(x, y, z)`.\n\n",
+     "page": "sig/COLOR_SPACE.md#type-xyz"
+    },
+    {
+     "kind": "type",
+     "name": "mat3",
+     "spec": "type mat3 = (real * real * real) * (real * real * real) * (real * real * real)",
+     "doc": "A row-major 3x3 linear color matrix `((r0), (r1), (r2))`.\n\n",
+     "page": "sig/COLOR_SPACE.md#type-mat3"
+    },
+    {
+     "kind": "val",
+     "name": "d50Css",
+     "spec": "val d50Css : xyz",
+     "doc": "CSS Color 4 D50 white point (`0.3457 / 0.3585, 1.0, (1.0 - 0.3457 - 0.3585) / 0.3585`).\n\n",
+     "page": "sig/COLOR_SPACE.md#val-d50css"
+    },
+    {
+     "kind": "val",
+     "name": "d50Icc",
+     "spec": "val d50Icc : xyz",
+     "doc": "ICC.1:2022-05 D50 PCS white point (`0.96420288, 1.0, 0.82490540`).\n\n",
+     "page": "sig/COLOR_SPACE.md#val-d50icc"
+    },
+    {
+     "kind": "val",
+     "name": "d65",
+     "spec": "val d65 : xyz",
+     "doc": "CIE standard illuminant D65 white point (`0.95047, 1.0, 1.08883`).\n\n",
+     "page": "sig/COLOR_SPACE.md#val-d65"
+    },
+    {
+     "kind": "val",
+     "name": "mat3MulVec",
+     "spec": "val mat3MulVec : mat3 * xyz -> xyz",
+     "doc": "`mat3MulVec (m, v)` multiplies 3x3 matrix `m` by 3-vector `v`.\n\n",
+     "page": "sig/COLOR_SPACE.md#val-mat3mulvec"
+    },
+    {
+     "kind": "val",
+     "name": "mat3MulMat",
+     "spec": "val mat3MulMat : mat3 * mat3 -> mat3",
+     "doc": "`mat3MulMat (a, b)` multiplies 3x3 matrices `a` and `b`.\n\n",
+     "page": "sig/COLOR_SPACE.md#val-mat3mulmat"
+    },
+    {
+     "kind": "val",
+     "name": "mat3Invert",
+     "spec": "val mat3Invert : mat3 -> mat3 option",
+     "doc": "`mat3Invert m` inverts 3x3 matrix `m`, or returns `NONE` if singular.\n\n",
+     "page": "sig/COLOR_SPACE.md#val-mat3invert"
+    },
+    {
+     "kind": "val",
+     "name": "bradfordMatrix",
+     "spec": "val bradfordMatrix : xyz * xyz -> mat3",
+     "doc": "`bradfordMatrix (srcWhite, dstWhite)` computes the Bradford chromatic adaptation matrix from `srcWhite` to `dstWhite`.\n\n",
+     "page": "sig/COLOR_SPACE.md#val-bradfordmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "xyToXyz",
+     "spec": "val xyToXyz : real * real -> xyz",
+     "doc": "`xyToXyz (x, y)` converts CIE xy chromaticity to XYZ with `Y = 1`.\n\n",
+     "page": "sig/COLOR_SPACE.md#val-xytoxyz"
+    },
+    {
+     "kind": "val",
+     "name": "rgbPrimariesToD50",
+     "spec": "val rgbPrimariesToD50 : {\n  red : real * real,\n  green : real * real,\n  blue : real * real,\n  white : real * real,\n  d50 : xyz\n} -> mat3",
+     "doc": "`rgbPrimariesToD50 spec` computes the 3x3 linear-RGB-to-XYZ-D50 matrix adapted via Bradford from `white` to `d50`.\n\n",
+     "page": "sig/COLOR_SPACE.md#val-rgbprimariestod50"
+    },
+    {
+     "kind": "val",
+     "name": "xyzToLab",
+     "spec": "val xyzToLab : xyz -> xyz -> real * real * real",
+     "doc": "`xyzToLab white (x, y, z)` converts CIE XYZ to CIE L\\*a\\*b\\* relative to `white`.\n\n",
+     "page": "sig/COLOR_SPACE.md#val-xyztolab"
+    },
+    {
+     "kind": "val",
+     "name": "labToXyz",
+     "spec": "val labToXyz : xyz -> real * real * real -> xyz",
+     "doc": "`labToXyz white (l, a, b)` converts CIE L\\*a\\*b\\* relative to `white` back to CIE XYZ.\n\n",
+     "page": "sig/COLOR_SPACE.md#val-labtoxyz"
+    },
+    {
+     "kind": "val",
+     "name": "srgbToLinear",
+     "spec": "val srgbToLinear : real -> real",
+     "doc": "`srgbToLinear c` applies the IEC 61966-2-1 extended sRGB EOTF (sign-preserving).\n\n**Example** `Real.abs (ColorSpace.srgbToLinear 1.0 - 1.0) < 1.0e~12`\n\n",
+     "page": "sig/COLOR_SPACE.md#val-srgbtolinear"
+    },
+    {
+     "kind": "val",
+     "name": "linearToSrgb",
+     "spec": "val linearToSrgb : real -> real",
+     "doc": "`linearToSrgb c` applies the IEC 61966-2-1 extended sRGB OETF (sign-preserving).\n\n",
+     "page": "sig/COLOR_SPACE.md#val-lineartosrgb"
+    },
+    {
+     "kind": "val",
+     "name": "srgb8ToLinear",
+     "spec": "val srgb8ToLinear : int -> real",
+     "doc": "`srgb8ToLinear b` converts an 8-bit sRGB channel `0..255` to linear light via a 256-entry LUT.\n\n",
+     "page": "sig/COLOR_SPACE.md#val-srgb8tolinear"
+    },
+    {
+     "kind": "val",
+     "name": "linearToSrgb8Fast",
+     "spec": "val linearToSrgb8Fast : real -> int",
+     "doc": "`linearToSrgb8Fast c` converts linear light `c` in `[0, 1]` to 8-bit sRGB `0..255` via a fast LUT without `Math.pow`.\n\n",
+     "page": "sig/COLOR_SPACE.md#val-lineartosrgb8fast"
+    },
+    {
+     "kind": "val",
+     "name": "linSrgbToOklab",
+     "spec": "val linSrgbToOklab : real * real * real -> real * real * real",
+     "doc": "`linSrgbToOklab (r, g, b)` converts linear sRGB to Bjorn Ottosson's Oklab `(L, a, b)`.\n\n",
+     "page": "sig/COLOR_SPACE.md#val-linsrgbtooklab"
+    },
+    {
+     "kind": "val",
+     "name": "oklabToLinSrgb",
+     "spec": "val oklabToLinSrgb : real * real * real -> real * real * real",
+     "doc": "`oklabToLinSrgb (l, a, b)` converts Oklab `(L, a, b)` to linear sRGB `(r, g, b)`.\n\n",
+     "page": "sig/COLOR_SPACE.md#val-oklabtolinsrgb"
+    },
+    {
+     "kind": "val",
+     "name": "deviceCmykToSrgb",
+     "spec": "val deviceCmykToSrgb : real * real * real * real -> real * real * real",
+     "doc": "`deviceCmykToSrgb (c, m, y, k)` converts naive device CMYK channels to sRGB `(r, g, b)`.\n\n",
+     "page": "sig/COLOR_SPACE.md#val-devicecmyktosrgb"
+    },
+    {
+     "kind": "val",
+     "name": "srgbToDeviceCmyk",
+     "spec": "val srgbToDeviceCmyk : real * real * real -> real * real * real * real",
+     "doc": "`srgbToDeviceCmyk (r, g, b)` converts sRGB channels to naive device CMYK `(c, m, y, k)`.\n\n",
+     "page": "sig/COLOR_SPACE.md#val-srgbtodevicecmyk"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Color": "COLOR",
+  "ColorPalette": "COLOR_PALETTE",
+  "ColorSpace": "COLOR_SPACE"
+ }
+}

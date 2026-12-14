@@ -75,7 +75,7 @@ struct
         val ()=mkdirs directory
         val ()=write(wrapper,"#!/bin/sh\nexec " ^ quote(#program host) ^ " -no_ri \"$@\"\n")
         val ()=Posix.FileSys.chmod(wrapper,Posix.FileSys.S.flags[Posix.FileSys.S.irusr,Posix.FileSys.S.iwusr,Posix.FileSys.S.ixusr])
-        val sources=List.concat(List.map Hosts.portable["unicode","json","language/c","ffi/model"])
+        val sources=List.concat(List.map Hosts.portable Hosts.ffiModel)
           @ (if subject="target" then Hosts.portable "random" @ Hosts.portable "test/property" @ Hosts.portable "test/unit" else [])
           @ ["tests/lib/ffi/model/" ^ subject ^ ".sml"]
         val result=Hosts.build{host={name="mlkit",program=fromRoot wrapper,library= #library host},name="policy-no-ri",
@@ -83,7 +83,7 @@ struct
         val ()=need(#built result andalso #status result=0,"MLKit -no_ri: " ^ #messages result ^ #output result)
         val marker=if subject="target" then "SUMMARY 19 tests, 19 passed" else "PASS foreign policy:"
     in need(String.isSubstring marker (#output result),"MLKit -no_ri did not finish");
-       say("PASS foreign " ^ subject ^ " on MLKit -no_ri; default region inference remains HOST-BUG\n") end
+       say("PASS foreign " ^ subject ^ " on MLKit -no_ri\n") end
   fun native ()=
     let val ()=inventory "linux-x86_64" "sdl"
         val output=directory ^ "/fixture.json"

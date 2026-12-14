@@ -3,11 +3,28 @@
 #include "vm.h"
 #include "intinf.h"
 #include "sys/sys.h"
-#ifdef RUNE_CENSUS
+#if defined(RUNE_CENSUS) || defined(RUNE_PCCOV)
 #include "register/jit.h"
 #endif
 
 #include <errno.h>
+
+#ifdef RUNE_PCCOV
+/* the coverage guard's VM (runtime/census/census.h): the map of the
+   instructions that run, and the program's positions to write with it */
+static void pccov_begin(const Program *p) {
+    size_t cap = 1, n = 0;
+    for (uint32_t i = 0; i < p->nlines; i++) cap += strlen(p->files[p->lines[i].file]) + 40;
+    char *text = malloc(cap);
+    if (!text) return;
+    for (uint32_t i = 0; i < p->nlines; i++) {
+        const LineEntry *e = &p->lines[i];
+        n += (size_t)snprintf(text + n, cap - n, "%u\t%s\t%u\t%u\n", (unsigned)e->pc, p->files[e->file],
+                              (unsigned)e->line, (unsigned)e->col);
+    }
+    pccov_start(p->code_len, text, n);
+}
+#endif
 
 static void usage(void) {
     fprintf(stderr,
@@ -368,6 +385,9 @@ int main(int argc, char **argv) {
     vm->jit.mode = JIT_OFF;
     if (census_dir) census_init(vm, census_dir, (uint64_t)census_every_arg, (int)census_fields, census_summary, (uint64_t)census_ids, census_graph);
 #endif
+#ifdef RUNE_PCCOV
+    if (getenv("RUNE_PCCOV")) vm->jit.mode = JIT_OFF;   /* the interpreter alone marks what runs */
+#endif
 
     char err[256];
     if (!load_program(vm, argv[i], err, sizeof err)) {
@@ -380,6 +400,9 @@ int main(int argc, char **argv) {
     if (census_static_mode) { census_static(&vm->prog, argv[i], stdout); vm_destroy(vm); return 0; }
 #endif
 
+#ifdef RUNE_PCCOV
+    if (getenv("RUNE_PCCOV")) pccov_begin(&vm->prog);
+#endif
     vm_exit(vm, vm_run(vm));   /* does not return */
     return 0;
 }

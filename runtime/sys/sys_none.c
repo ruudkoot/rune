@@ -301,3 +301,22 @@ void *sys_library_symbol(void *l,const char *p,size_t n) { (void)l;(void)p;(void
 int sys_library_close(void *l) { (void)l;return fail(); }
 void sys_library_error(int *e,uint32_t *n,char *p,size_t c) { *e=ENOSYS;*n=0;if(c)p[0]=0; }
 void sys_foreign_capture(int *e,uint32_t *n) { *e=ENOSYS;*n=0; }
+
+int sys_shm_map(int fd, int64_t offset, int64_t length, int writable) {
+    (void)fd; (void)offset; (void)length; (void)writable; return fail();
+}
+int sys_shm_unmap(int token) { (void)token; return fail(); }
+int64_t sys_shm_read(int token, int64_t offset, char *buf, int64_t length) {
+    (void)token; (void)offset; (void)buf; (void)length; return (int64_t)fail();
+}
+int sys_shm_write(int token, int64_t offset, const char *buf, int64_t length) {
+    (void)token; (void)offset; (void)buf; (void)length; return fail();
+}
+int sys_shm_load32(int token, int64_t offset, uint32_t *out) {
+    (void)token; (void)offset; (void)out; return fail();
+}
+int sys_shm_store32(int token, int64_t offset, uint32_t val) {
+    (void)token; (void)offset; (void)val; return fail();
+}
+void sys_shm_fence(void) {}
+void sys_shm_cleanup_all(void) {}

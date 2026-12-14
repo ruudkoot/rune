@@ -1,0 +1,33 @@
+map invalid fd: true
+map zero length: true
+map negative offset: true
+map unaligned offset: true
+map huge offset: true
+length 32768: true
+writable true: true
+read written: true
+read zero at end: true
+write zero at end: true
+load32 high bit: true
+read negative off: true
+read negative len: true
+read overflow: true
+write overflow: true
+load32 unaligned: true
+store32 unaligned: true
+load32 past end: true
+load32 overflow: true
+store32 overflow: true
+readonly writable false: true
+readonly sees store32: true
+readonly write exn: true
+readonly store32 exn: true
+unmap idempotent: true
+closed read: true
+closed write: true
+closed load32: true
+closed store32: true
+withRegion cleans on raise: true
+fork child saw parent writes: true
+fork parent saw child writes: true
+fork child exited 0: true

@@ -177,6 +177,7 @@ the signature names and no others.
 | [`Repl`](str/Repl.md) | : | [`REPL`](sig/REPL.md) |  | extension | is `RuneRepl` | [lib/basis/repl.sml](../../../lib/basis/repl.sml) |
 | [`Runtime`](str/Runtime.md) | : | [`RUNTIME`](sig/RUNTIME.md) |  | extension | is `RuneRuntime` | [lib/basis/runtime.sml](../../../lib/basis/runtime.sml) |
 | [`SML90`](str/SML90.md) | : | [`SML90`](sig/SML90.md) |  | optional |  | [lib/basis/sml90.sml](../../../lib/basis/sml90.sml) |
+| [`Shm`](str/Shm.md) | : | [`SHM`](sig/SHM.md) |  | extension |  | [lib/basis/shm.sml](../../../lib/basis/shm.sml) |
 | [`Socket`](str/Socket.md) | : | [`SOCKET`](sig/SOCKET.md) |  | optional | is `RuneSocket` | [lib/basis/socket.sml](../../../lib/basis/socket.sml) |
 | [`Socket.AF`](str/Socket.AF.md) | *in* | [`SOCKET`](sig/SOCKET.md) |  | optional |  | [lib/basis/socket.sml](../../../lib/basis/socket.sml) |
 | [`Socket.Ctl`](str/Socket.Ctl.md) | *in* | [`SOCKET`](sig/SOCKET.md) |  | optional |  | [lib/basis/socket.sml](../../../lib/basis/socket.sml) |

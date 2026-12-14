@@ -1,0 +1,23 @@
+name	kind	signature	realisations	status	origin	source
+SGML	signature			required	declared	lib/sgml/sgml_sig.sml
+SGML_BUILD	signature			required	declared	lib/sgml/sgml_build_sig.sml
+SGML_CATALOG	signature			required	declared	lib/sgml/sgml_catalog_sig.sml
+SGML_CONFIG	signature			required	declared	lib/sgml/sgml_config_sig.sml
+SGML_CURSOR	signature			required	declared	lib/sgml/sgml_cursor_sig.sml
+SGML_DECL	signature			required	declared	lib/sgml/sgml_decl_sig.sml
+SGML_DOC	signature			required	declared	lib/sgml/sgml_doc_sig.sml
+SGML_DTD	signature			required	declared	lib/sgml/sgml_dtd_sig.sml
+SGML_PATH	signature			required	declared	lib/sgml/sgml_path_sig.sml
+SGML_POS	signature			required	declared	lib/sgml/sgml_pos_sig.sml
+SGML_STREAM	signature			required	declared	lib/sgml/sgml_stream_sig.sml
+Sgml	structure	SGML		required	ascribed	lib/sgml/sgml.sml
+SgmlBuild	structure	SGML_BUILD		required	ascribed	lib/sgml/sgml_build.sml
+SgmlCatalog	structure	SGML_CATALOG		required	ascribed	lib/sgml/sgml_catalog.sml
+SgmlConfig	structure	SGML_CONFIG		required	ascribed	lib/sgml/sgml_config.sml
+SgmlCursor	structure	SGML_CURSOR		required	ascribed	lib/sgml/sgml_cursor.sml
+SgmlDecl	structure	SGML_DECL		required	ascribed	lib/sgml/sgml_decl.sml
+SgmlDoc	structure	SGML_DOC		required	ascribed	lib/sgml/sgml_doc.sml
+SgmlDtd	structure	SGML_DTD		required	ascribed	lib/sgml/sgml_dtd.sml
+SgmlPath	structure	SGML_PATH		required	ascribed	lib/sgml/sgml_path.sml
+SgmlPos	structure	SGML_POS		required	ascribed	lib/sgml/sgml_pos.sml
+SgmlStream	structure	SGML_STREAM		required	ascribed	lib/sgml/sgml_stream.sml

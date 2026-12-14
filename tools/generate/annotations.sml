@@ -21,7 +21,7 @@ struct
                       List.exists (fn p => String.isPrefix p label) ["PrimIO.","StreamIO.","ImperativeIO."] then NONE else
                    let val who=host config val reason=trim (String.concatWith "|" reason)
                    in if who="" then NONE else if who="?" then raise Failed ("deviations.txt:" ^ Int.toString i ^ ": unknown configuration " ^ config) else
-                     let val text=case category of "HOST-BUG" => reason | "HOST-ABSENT" => "not there: " ^ reason
+                     let val text=case category of "HOST-BUG" => reason | "HOST-HANG" => reason | "HOST-ABSENT" => "not there: " ^ reason
                           | "SPEC-AMBIGUOUS" => "another reading of the specification: " ^ reason
                           | _ => raise Failed ("deviations.txt:" ^ Int.toString i ^ ": unknown category " ^ category)
                    in SOME (label ^ " | " ^ who ^ " | " ^ text) end end end

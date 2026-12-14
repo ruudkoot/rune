@@ -162,8 +162,15 @@ struct
           val props = ZmtpWire.properties data handle ZmtpWire.Malformed _ => []
           val given = case List.find (fn (k, _) => k = "Identity") props of SOME (_, v) => v | NONE => ""
           val id = if given <> "" then given
-                   else (#counter s := !(#counter s) + 1;
-                         "\000" ^ CharVector.tabulate (4, fn i => Char.chr ((!(#counter s) div (case i of 0 => 16777216 | 1 => 65536 | 2 => 256 | _ => 1)) mod 256)))
+                   else
+                     let
+                       val () = #counter s := !(#counter s) + 1
+                       val b = ByteBuf.new 5
+                     in
+                       ByteBuf.pushByte (b, 0w0);
+                       ByteBuf.pushU32BE (b, Word32.fromInt (!(#counter s)));
+                       Byte.bytesToString (ByteBuf.toVector b)
+                     end
         in
           #identity p := id; #state p := Ready
         end

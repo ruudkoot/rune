@@ -3692,6 +3692,90 @@ static int p_pty_close(VM *vm) {
     return ret(vm, 1, mk_int(sys_pty_close(x >= 0 && x <= INT_MAX ? (int)x : -1)));
 }
 
+/* Shared memory-mapped file regions stay in the system layer; SML gets an
+   opaque non-negative integer token and bounds-checked data/atomic access. */
+static int p_shm_map(VM *vm) {
+    check_tag(vm, ARG(3), T_INT, "shm_map");
+    check_tag(vm, ARG(2), T_INT, "shm_map");
+    check_tag(vm, ARG(1), T_INT, "shm_map");
+    check_tag(vm, ARG(0), T_CON0, "shm_map");
+    int64_t fd64 = val_imm(ARG(3));
+    int64_t off = val_imm(ARG(2));
+    int64_t len = val_imm(ARG(1));
+    int64_t writable = val_imm(ARG(0));
+    if (writable < 0 || writable > 1) vm_fatal(vm, "primitive shm_map: invalid boolean");
+    int fd = fd64 >= 0 && fd64 <= INT_MAX ? (int)fd64 : -1;
+    int token = sys_shm_map(fd, off, len, (int)writable);
+    return ret(vm, 4, mk_int(token));
+}
+static int p_shm_unmap(VM *vm) {
+    check_tag(vm, ARG(0), T_INT, "shm_unmap");
+    int64_t tok64 = val_imm(ARG(0));
+    int tok = tok64 >= 0 && tok64 <= INT_MAX ? (int)tok64 : -1;
+    return ret(vm, 1, mk_int(sys_shm_unmap(tok)));
+}
+static int p_shm_read(VM *vm) {
+    check_tag(vm, ARG(2), T_INT, "shm_read");
+    check_tag(vm, ARG(1), T_INT, "shm_read");
+    check_tag(vm, ARG(0), T_INT, "shm_read");
+    int64_t tok64 = val_imm(ARG(2));
+    int64_t off = val_imm(ARG(1));
+    int64_t len = val_imm(ARG(0));
+    if (len < 0 || (uint64_t)len > MAX_STRING) return raise_with(vm, 3, EXN_SIZE);
+    int tok = tok64 >= 0 && tok64 <= INT_MAX ? (int)tok64 : -1;
+    char *buf = malloc(len > 0 ? (size_t)len : 1);
+    if (!buf) return raise_with(vm, 3, EXN_SIZE);
+    int64_t n = sys_shm_read(tok, off, buf, len);
+    if (n < 0) {
+        free(buf);
+        return raise_with(vm, 3, EXN_SUBSCRIPT);
+    }
+    Obj *s = read_string(vm, buf, (size_t)n);
+    if (!s) return raise_with(vm, 3, EXN_SIZE);
+    return ret(vm, 3, mk_ptr(s));
+}
+static int p_shm_write(VM *vm) {
+    check_tag(vm, ARG(2), T_INT, "shm_write");
+    check_tag(vm, ARG(1), T_INT, "shm_write");
+    Obj *s = check_obj(vm, ARG(0), K_STRING, "shm_write");
+    int64_t tok64 = val_imm(ARG(2));
+    int64_t off = val_imm(ARG(1));
+    uint64_t len = obj_length(s);
+    int tok = tok64 >= 0 && tok64 <= INT_MAX ? (int)tok64 : -1;
+    if (len > (uint64_t)INT64_MAX) {
+        sys_set_errno(EINVAL);
+        return ret(vm, 3, mk_int(-1));
+    }
+    return ret(vm, 3, mk_int(sys_shm_write(tok, off, obj_bytes(s), (int64_t)len)));
+}
+static int p_shm_load32(VM *vm) {
+    check_tag(vm, ARG(1), T_INT, "shm_load32");
+    check_tag(vm, ARG(0), T_INT, "shm_load32");
+    int64_t tok64 = val_imm(ARG(1));
+    int64_t off = val_imm(ARG(0));
+    int tok = tok64 >= 0 && tok64 <= INT_MAX ? (int)tok64 : -1;
+    uint32_t w = 0;
+    if (sys_shm_load32(tok, off, &w) < 0)
+        return raise_with(vm, 2, (off < 0 || (off & 3) != 0) ? EXN_DOMAIN : EXN_SUBSCRIPT);
+    return ret(vm, 2, mk_word((uint64_t)w));
+}
+static int p_shm_store32(VM *vm) {
+    check_tag(vm, ARG(2), T_INT, "shm_store32");
+    check_tag(vm, ARG(1), T_INT, "shm_store32");
+    check_tag(vm, ARG(0), T_WORD, "shm_store32");
+    int64_t tok64 = val_imm(ARG(2));
+    int64_t off = val_imm(ARG(1));
+    uint32_t w = (uint32_t)val_word(ARG(0));
+    int tok = tok64 >= 0 && tok64 <= INT_MAX ? (int)tok64 : -1;
+    return ret(vm, 3, mk_int(sys_shm_store32(tok, off, w)));
+}
+static int p_shm_fence(VM *vm) {
+    check_tag(vm, ARG(0), T_UNIT, "shm_fence");
+    if (val_imm(ARG(0)) != 0) vm_fatal(vm, "primitive shm_fence: wrong argument type");
+    sys_shm_fence();
+    return ret(vm, 1, mk_unit());
+}
+
 #include "foreign_prim.h"
 #include "address_prim.h"
 

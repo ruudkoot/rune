@@ -25,7 +25,7 @@ What each means is on [`FOREIGN_MODEL`](../sig/FOREIGN_MODEL.md); the types are 
 | datatype | [`byteOrder`](../sig/FOREIGN_MODEL.md#type-byteorder) | `Little` &#124; `Big` |
 | type | [`capabilities`](../sig/FOREIGN_MODEL.md#type-capabilities) | `{backend : string, callbacks : string list, families : string list, mechanisms : string list, unsupported : string list}` |
 | type | [`declaration`](../sig/FOREIGN_MODEL.md#type-declaration) | `{identity : identity, source : source, storage : string list, ty : foreignType}` |
-| type | [`environment`](../sig/FOREIGN_MODEL.md#type-environment) | `(string * declaration) list array` |
+| type | [`environment`](../sig/FOREIGN_MODEL.md#type-environment) | `declaration list StringTable.table` |
 | type | [`expression`](../sig/FOREIGN_MODEL.md#type-expression) | `{family : string, source : source, text : string}` |
 | datatype | [`field`](../sig/FOREIGN_MODEL.md#type-field) | `Field` |
 | datatype | [`foreignType`](../sig/FOREIGN_MODEL.md#type-foreigntype) | `Scalar` &#124; `Named` &#124; `Pointer` &#124; `Array` &#124; `Callable` &#124; `Aggregate` &#124; `Enumeration` &#124; `Attributed` &#124; `Macro` &#124; `BackendType` |

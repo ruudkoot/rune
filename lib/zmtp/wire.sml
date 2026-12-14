@@ -7,11 +7,21 @@ struct
   datatype frame = Data of {more : bool, body : string} | Command of {name : string, data : string}
   exception Malformed of string
 
-  fun zeros n = CharVector.tabulate (n, fn _ => #"\000")
-
   fun greeting {mechanism, server} =
-    "\255" ^ zeros 8 ^ "\127" ^ "\003\001" ^ mechanism ^ zeros (20 - size mechanism)
-    ^ (if server then "\001" else "\000") ^ zeros 31
+    let
+      val b = ByteBuf.new 64
+    in
+      ByteBuf.pushByte (b, 0wxFF);
+      ByteBuf.pushZeros (b, 8);
+      ByteBuf.pushByte (b, 0wx7F);
+      ByteBuf.pushByte (b, 0wx03);
+      ByteBuf.pushByte (b, 0wx01);
+      ByteBuf.pushString (b, mechanism);
+      ByteBuf.pushZeros (b, 20 - size mechanism);
+      ByteBuf.pushByte (b, if server then 0wx01 else 0wx00);
+      ByteBuf.pushZeros (b, 31);
+      Byte.bytesToString (ByteBuf.toVector b)
+    end
 
   fun byte (s, i) = Char.ord (String.sub (s, i))
 
@@ -26,10 +36,6 @@ struct
               server = byte (s, 32) = 1}
       end
 
-  (* n in k bytes, the most significant first *)
-  fun bigEndian (n, k) =
-    CharVector.tabulate (k, fn i => Char.chr (IntInf.toInt (IntInf.andb (IntInf.~>> (IntInf.fromInt n, Word.fromInt (8 * (k - 1 - i))), 255))))
-
   fun encode f =
     let
       val (flags, body) =
@@ -37,9 +43,17 @@ struct
           Data {more, body} => (if more then 1 else 0, body)
         | Command {name, data} => (4, String.str (Char.chr (size name)) ^ name ^ data)
       val n = size body
+      val b = ByteBuf.new ((if n < 256 then 2 else 9) + n)
     in
-      if n < 256 then String.implode [Char.chr flags, Char.chr n] ^ body
-      else String.str (Char.chr (flags + 2)) ^ bigEndian (n, 8) ^ body
+      if n < 256 then (
+        ByteBuf.pushIntByte (b, flags);
+        ByteBuf.pushIntByte (b, n)
+      ) else (
+        ByteBuf.pushIntByte (b, flags + 2);
+        ByteBuf.pushU64BE (b, IntInf.fromInt n)
+      );
+      ByteBuf.pushString (b, body);
+      Byte.bytesToString (ByteBuf.toVector b)
     end
 
   fun message parts =
@@ -54,26 +68,31 @@ struct
   type reader = string
   val reader = ""
 
-  fun number (s, i, k) =
-    let fun go (j, n) = if j = k then n else go (j + 1, n * 256 + byte (s, i + j))
-    in go (0, 0) end
+  fun u64ToInt (v, i) =
+    IntInf.toInt (Binary.getU64BE (v, i))
     handle Overflow => raise Malformed "a frame larger than this system holds"
+
+  fun u32ToInt (v, i) =
+    case Binary.u32ToInt (Binary.getU32BE (v, i)) of
+      SOME n => n
+    | NONE => raise Malformed "a frame larger than this system holds"
 
   fun feed (buf, more) =
     let
       val s = buf ^ more
+      val v = Byte.stringToBytes s
       fun go (i, acc) =
         if i + 2 > size s then (rev acc, String.extract (s, i, NONE))
         else
           let
-            val flags = byte (s, i)
+            val flags = Binary.getU8 (v, i)
             val long = Word.andb (Word.fromInt flags, 0w2) <> 0w0
             val head = if long then 9 else 2
           in
             if i + head > size s then (rev acc, String.extract (s, i, NONE))
             else
               let
-                val n = if long then number (s, i + 1, 8) else byte (s, i + 1)
+                val n = if long then u64ToInt (v, i + 1) else Binary.getU8 (v, i + 1)
                 val () = if n > String.maxSize then raise Malformed "a frame larger than a string" else ()
               in
                 if i + head + n > size s then (rev acc, String.extract (s, i, NONE))
@@ -98,19 +117,28 @@ struct
     end
 
   fun ready props =
-    Command {name = "READY",
-             data = String.concat (map (fn (k, v) => String.str (Char.chr (size k)) ^ k ^ bigEndian (size v, 4) ^ v) props)}
+    let
+      val b = ByteBuf.new 64
+      val () = List.app (fn (k, v) => (
+        ByteBuf.pushIntByte (b, Char.ord (Char.chr (size k)));
+        ByteBuf.pushString (b, k);
+        ByteBuf.pushU32BE (b, Word32.fromInt (size v));
+        ByteBuf.pushString (b, v))) props
+    in
+      Command {name = "READY", data = Byte.bytesToString (ByteBuf.toVector b)}
+    end
 
   fun properties d =
     let
+      val v = Byte.stringToBytes d
       fun go (i, acc) =
         if i >= size d then rev acc
         else
           let
-            val k = byte (d, i)
+            val k = Binary.getU8 (v, i)
             val () = if i + 1 + k + 4 > size d then raise Malformed "metadata cut short" else ()
             val name = String.substring (d, i + 1, k)
-            val n = number (d, i + 1 + k, 4)
+            val n = u32ToInt (v, i + 1 + k)
             val at = i + 1 + k + 4
             val () = if at + n > size d then raise Malformed "a value cut short" else ()
           in

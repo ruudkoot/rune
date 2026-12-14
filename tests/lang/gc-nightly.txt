@@ -1,0 +1,14 @@
+# The programs of tests/lang that run in the ways that verify the heap at every collection or collect every 101
+# allocations (tests/runner/lang.sml, gcWays) nightly, and in make check in the other ways: each allocates hundreds of MB
+# on purpose, and took 30 s of CPU or more in one of those ways (make check 2026-11-30 and 2026-12-01; the testing-time
+# roadmap's E6, results/E6/slow-verdicts.tsv). In make check of 2026-12-12 (409 programs) the seven took 5,078 s of
+# CPU in those ways, and the next program, rt.size_lists, at most 17.1 s in one.
+#
+# NAME  (the most CPU of a way, seconds, and the way)
+rt.gc_stress  210.9  (register-gc-low-pause-cycles)
+rt.deeprec_closure  261.2  (register-gc-low-pause-cycles)
+rt.deeprec_stack  240.9  (register-gc-low-pause-cycles)
+rt.limit_heap  136.0  (gc-low-pause-cycles)
+rt.gc_return-barrier  130.7  (register-gc-low-pause-compact)
+basis.real_stored  61.6  (gc-low-pause)
+rt.gc_pointer-homes  65.6  (gc-low-pause-cycles)

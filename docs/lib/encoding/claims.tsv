@@ -1,0 +1,3 @@
+name	kind	signature	realisations	status	origin	source
+ENCODING	signature			required	declared	lib/encoding/encoding_sig.sml
+Encoding	structure	ENCODING		required	claimed	lib/encoding/encoding.sml

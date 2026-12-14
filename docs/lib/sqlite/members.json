@@ -1,0 +1,2589 @@
+{
+ "signatures": {
+  "SQLITE": {
+   "doc": "Idiomatic Standard ML '97 SQLite 3 database engine API: connections,\nprepared statements, typed row decoders, exception-safe transactions and\nsavepoints, UDFs, collations, virtual tables, authorizer, hooks, and backup.\n\n",
+   "page": "sig/SQLITE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "error_code",
+     "spec": "datatype error_code =\n    ErrError\n  | ErrInternal\n  | ErrPerm\n  | ErrAbort\n  | ErrBusy\n  | ErrLocked\n  | ErrNoMem\n  | ErrReadOnly\n  | ErrInterrupt\n  | ErrIoErr\n  | ErrCorrupt\n  | ErrNotFound\n  | ErrFull\n  | ErrCantOpen\n  | ErrProtocol\n  | ErrSchema\n  | ErrTooBig\n  | ErrConstraint\n  | ErrMismatch\n  | ErrMisuse\n  | ErrRange\n  | ErrNotADb\n  | ErrAuth\n  | ErrFormat",
+     "doc": "Primary SQLite 3 error codes.\n\n",
+     "page": "sig/SQLITE.md#type-error_code"
+    },
+    {
+     "kind": "type",
+     "name": "error_info",
+     "spec": "type error_info =\n  {code : error_code,\n   extendedCode : int,\n   message : string,\n   sql : string option,\n   offset : int option}",
+     "doc": "Structured diagnostic payload carried by `SqliteError`.\n\n",
+     "page": "sig/SQLITE.md#type-error_info"
+    },
+    {
+     "kind": "exception",
+     "name": "SqliteError",
+     "spec": "exception SqliteError of error_info",
+     "doc": "Raised on SQL, constraint, locking, I/O, or misuse errors.\n\n",
+     "page": "sig/SQLITE.md#exn-sqliteerror"
+    },
+    {
+     "kind": "datatype",
+     "name": "limit_kind",
+     "spec": "datatype limit_kind =\n    LimitLength\n  | LimitSqlLength\n  | LimitColumn\n  | LimitExprDepth\n  | LimitCompoundSelect\n  | LimitVdbeOp\n  | LimitFunctionArg\n  | LimitAttached\n  | LimitLikePatternLength\n  | LimitVariableNumber\n  | LimitTriggerDepth",
+     "doc": "Per-connection DoS and complexity resource limits (`sqlite3_limit`).\n\n",
+     "page": "sig/SQLITE.md#type-limit_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "auth_action",
+     "spec": "datatype auth_action =\n    AuthCreateTable\n  | AuthCreateIndex\n  | AuthCreateView\n  | AuthCreateTrigger\n  | AuthDropTable\n  | AuthDropIndex\n  | AuthDropView\n  | AuthDropTrigger\n  | AuthInsert\n  | AuthUpdate\n  | AuthDelete\n  | AuthSelect\n  | AuthRead\n  | AuthPragma\n  | AuthTransaction\n  | AuthAttach\n  | AuthDetach\n  | AuthAlterTable\n  | AuthReindex\n  | AuthAnalyze\n  | AuthFunction\n  | AuthSavepoint\n  | AuthRecursive",
+     "doc": "Action tags delivered to a connection authorizer callback.\n\n",
+     "page": "sig/SQLITE.md#type-auth_action"
+    },
+    {
+     "kind": "datatype",
+     "name": "auth_result",
+     "spec": "datatype auth_result =\n    AuthOk\n  | AuthDeny\n  | AuthIgnore",
+     "doc": "Verdict returned by a connection authorizer callback.\n\n",
+     "page": "sig/SQLITE.md#type-auth_result"
+    },
+    {
+     "kind": "datatype",
+     "name": "update_kind",
+     "spec": "datatype update_kind =\n    UpdateInsert\n  | UpdateUpdate\n  | UpdateDelete",
+     "doc": "Row-mutation event kind delivered to an update hook.\n\n",
+     "page": "sig/SQLITE.md#type-update_kind"
+    },
+    {
+     "kind": "type",
+     "name": "open_options",
+     "spec": "type open_options =\n  {vfs : SqliteVfs.vfs option,\n   readOnly : bool,\n   create : bool,\n   uri : bool,\n   cachePages : int option,\n   busyTimeoutMs : int option}",
+     "doc": "Options for `openWith`.\n\n",
+     "page": "sig/SQLITE.md#type-open_options"
+    },
+    {
+     "kind": "type",
+     "name": "db",
+     "spec": "type db",
+     "doc": "An open SQLite 3 database connection.\n\n",
+     "page": "sig/SQLITE.md#type-db"
+    },
+    {
+     "kind": "type",
+     "name": "stmt",
+     "spec": "type stmt",
+     "doc": "A prepared SQL statement bound to a connection.\n\n",
+     "page": "sig/SQLITE.md#type-stmt"
+    },
+    {
+     "kind": "type",
+     "name": "row",
+     "spec": "type row",
+     "doc": "A single result row yielded by `step`, `query`, or `fold`.\n\n",
+     "page": "sig/SQLITE.md#type-row"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOpenOptions",
+     "spec": "val defaultOpenOptions : open_options",
+     "doc": "Default connection options (read-write, create if missing, `DiskVfs`).\n\n**Example** `#create Sqlite.defaultOpenOptions = true`\n\n",
+     "page": "sig/SQLITE.md#val-defaultopenoptions"
+    },
+    {
+     "kind": "val",
+     "name": "version",
+     "spec": "val version : string",
+     "doc": "Engine compatibility version string (e.g. `\"3.45.1-rune\"`).\n\n**Example** `String.isPrefix \"3.45.\" Sqlite.version = true`\n\n",
+     "page": "sig/SQLITE.md#val-version"
+    },
+    {
+     "kind": "val",
+     "name": "openDb",
+     "spec": "val openDb : string -> db",
+     "doc": "`openDb path` opens or creates SQLite 3 database `path` with `defaultOpenOptions`.\n\n",
+     "page": "sig/SQLITE.md#val-opendb"
+    },
+    {
+     "kind": "val",
+     "name": "openWith",
+     "spec": "val openWith : string * open_options -> db",
+     "doc": "`openWith (path, opts)` opens `path` with explicit VFS, mode, and cache options.\n\n",
+     "page": "sig/SQLITE.md#val-openwith"
+    },
+    {
+     "kind": "val",
+     "name": "openMemory",
+     "spec": "val openMemory : unit -> db",
+     "doc": "`openMemory ()` opens a private in-memory database (`:memory:`).\n\n",
+     "page": "sig/SQLITE.md#val-openmemory"
+    },
+    {
+     "kind": "val",
+     "name": "close",
+     "spec": "val close : db -> unit",
+     "doc": "`close db` finalizes remaining state and closes `db`. Idempotent.\n\n",
+     "page": "sig/SQLITE.md#val-close"
+    },
+    {
+     "kind": "val",
+     "name": "withDb",
+     "spec": "val withDb : string -> (db -> 'a) -> 'a",
+     "doc": "`withDb path f` opens `path`, runs `f db`, and closes `db` on return or raise.\n\n",
+     "page": "sig/SQLITE.md#val-withdb"
+    },
+    {
+     "kind": "val",
+     "name": "withMemory",
+     "spec": "val withMemory : (db -> 'a) -> 'a",
+     "doc": "`withMemory f` opens an in-memory database, runs `f db`, and closes it on exit.\n\n",
+     "page": "sig/SQLITE.md#val-withmemory"
+    },
+    {
+     "kind": "val",
+     "name": "exec",
+     "spec": "val exec : db * string -> unit",
+     "doc": "`exec (db, sql)` executes one or more semicolon-separated SQL statements,\ndiscarding result rows.\n\n",
+     "page": "sig/SQLITE.md#val-exec"
+    },
+    {
+     "kind": "val",
+     "name": "prepare",
+     "spec": "val prepare : db * string -> stmt",
+     "doc": "`prepare (db, sql)` compiles a single SQL statement into a reusable `stmt`.\n\n",
+     "page": "sig/SQLITE.md#val-prepare"
+    },
+    {
+     "kind": "val",
+     "name": "withStmt",
+     "spec": "val withStmt : db * string -> (stmt -> 'a) -> 'a",
+     "doc": "`withStmt (db, sql) f` prepares `sql`, runs `f st`, and finalizes `st` on exit.\n\n",
+     "page": "sig/SQLITE.md#val-withstmt"
+    },
+    {
+     "kind": "val",
+     "name": "finalize",
+     "spec": "val finalize : stmt -> unit",
+     "doc": "`finalize st` releases resources owned by prepared statement `st`.\n\n",
+     "page": "sig/SQLITE.md#val-finalize"
+    },
+    {
+     "kind": "val",
+     "name": "reset",
+     "spec": "val reset : stmt -> unit",
+     "doc": "`reset st` resets `st` to its initial state for re-execution, keeping bindings.\n\n",
+     "page": "sig/SQLITE.md#val-reset"
+    },
+    {
+     "kind": "val",
+     "name": "clearBindings",
+     "spec": "val clearBindings : stmt -> unit",
+     "doc": "`clearBindings st` resets all bound parameters on `st` to `SqliteValue.Null`.\n\n",
+     "page": "sig/SQLITE.md#val-clearbindings"
+    },
+    {
+     "kind": "val",
+     "name": "bind",
+     "spec": "val bind : stmt * int * SqliteValue.value -> unit",
+     "doc": "`bind (st, idx, v)` binds value `v` to 1-based parameter `idx`.\n\n",
+     "page": "sig/SQLITE.md#val-bind"
+    },
+    {
+     "kind": "val",
+     "name": "bindAll",
+     "spec": "val bindAll : stmt * SqliteValue.value list -> unit",
+     "doc": "`bindAll (st, vals)` binds `vals` sequentially to parameters `1..length vals`.\n\n",
+     "page": "sig/SQLITE.md#val-bindall"
+    },
+    {
+     "kind": "val",
+     "name": "bindNamed",
+     "spec": "val bindNamed : stmt * string * SqliteValue.value -> unit",
+     "doc": "`bindNamed (st, name, v)` binds `v` to named parameter `name` (`:x`, `@x`, `$x`).\n\n",
+     "page": "sig/SQLITE.md#val-bindnamed"
+    },
+    {
+     "kind": "val",
+     "name": "bindInt",
+     "spec": "val bindInt : stmt * int * int -> unit",
+     "doc": "`bindInt (st, idx, n)` binds SML `int` `n` as 64-bit SQLite integer at `idx`.\n\n",
+     "page": "sig/SQLITE.md#val-bindint"
+    },
+    {
+     "kind": "val",
+     "name": "bindInt64",
+     "spec": "val bindInt64 : stmt * int * Int64.int -> unit",
+     "doc": "`bindInt64 (st, idx, n)` binds `Int64.int` `n` at 1-based parameter `idx`.\n\n",
+     "page": "sig/SQLITE.md#val-bindint64"
+    },
+    {
+     "kind": "val",
+     "name": "bindReal",
+     "spec": "val bindReal : stmt * int * real -> unit",
+     "doc": "`bindReal (st, idx, r)` binds `real` `r` (or `Null` if NaN) at `idx`.\n\n",
+     "page": "sig/SQLITE.md#val-bindreal"
+    },
+    {
+     "kind": "val",
+     "name": "bindText",
+     "spec": "val bindText : stmt * int * string -> unit",
+     "doc": "`bindText (st, idx, s)` binds UTF-8 string `s` at 1-based parameter `idx`.\n\n",
+     "page": "sig/SQLITE.md#val-bindtext"
+    },
+    {
+     "kind": "val",
+     "name": "bindBlob",
+     "spec": "val bindBlob : stmt * int * Word8Vector.vector -> unit",
+     "doc": "`bindBlob (st, idx, b)` binds raw bytes `b` at 1-based parameter `idx`.\n\n",
+     "page": "sig/SQLITE.md#val-bindblob"
+    },
+    {
+     "kind": "val",
+     "name": "bindNull",
+     "spec": "val bindNull : stmt * int -> unit",
+     "doc": "`bindNull (st, idx)` binds `NULL` at 1-based parameter `idx`.\n\n",
+     "page": "sig/SQLITE.md#val-bindnull"
+    },
+    {
+     "kind": "val",
+     "name": "step",
+     "spec": "val step : stmt -> row option",
+     "doc": "`step st` advances `st` by one result row, returning `SOME row` or `NONE` when done.\n\n",
+     "page": "sig/SQLITE.md#val-step"
+    },
+    {
+     "kind": "val",
+     "name": "stepAll",
+     "spec": "val stepAll : stmt -> row list",
+     "doc": "`stepAll st` steps `st` to completion and returns all remaining rows in order.\n\n",
+     "page": "sig/SQLITE.md#val-stepall"
+    },
+    {
+     "kind": "val",
+     "name": "fold",
+     "spec": "val fold : (row * 'a -> 'a) -> 'a -> stmt -> 'a",
+     "doc": "`fold f init st` streams every row of `st` through `f` in O(1) memory.\n\n",
+     "page": "sig/SQLITE.md#val-fold"
+    },
+    {
+     "kind": "val",
+     "name": "query",
+     "spec": "val query : db * string * SqliteValue.value list -> row list",
+     "doc": "`query (db, sql, params)` prepares, binds `params`, collects all rows, and finalizes.\n\n",
+     "page": "sig/SQLITE.md#val-query"
+    },
+    {
+     "kind": "val",
+     "name": "queryOne",
+     "spec": "val queryOne : db * string * SqliteValue.value list -> row option",
+     "doc": "`queryOne (db, sql, params)` returns the first row of `sql`, or `NONE` if empty.\n\n",
+     "page": "sig/SQLITE.md#val-queryone"
+    },
+    {
+     "kind": "val",
+     "name": "execParams",
+     "spec": "val execParams : db * string * SqliteValue.value list -> unit",
+     "doc": "`execParams (db, sql, params)` executes a parameterized statement, discarding rows.\n\n",
+     "page": "sig/SQLITE.md#val-execparams"
+    },
+    {
+     "kind": "val",
+     "name": "columnCount",
+     "spec": "val columnCount : stmt -> int",
+     "doc": "`columnCount st` is the number of result columns of prepared statement `st`.\n\n",
+     "page": "sig/SQLITE.md#val-columncount"
+    },
+    {
+     "kind": "val",
+     "name": "columnName",
+     "spec": "val columnName : stmt * int -> string",
+     "doc": "`columnName (st, i)` is the name of 0-based result column `i`.\n\n",
+     "page": "sig/SQLITE.md#val-columnname"
+    },
+    {
+     "kind": "val",
+     "name": "columnValues",
+     "spec": "val columnValues : row -> SqliteValue.value list",
+     "doc": "`columnValues r` returns all values of result row `r` as a list.\n\n",
+     "page": "sig/SQLITE.md#val-columnvalues"
+    },
+    {
+     "kind": "val",
+     "name": "colValue",
+     "spec": "val colValue : row * int -> SqliteValue.value",
+     "doc": "`colValue (r, i)` returns the raw dynamic value at 0-based column `i`.\n\n",
+     "page": "sig/SQLITE.md#val-colvalue"
+    },
+    {
+     "kind": "val",
+     "name": "colInt",
+     "spec": "val colInt : row * int -> int",
+     "doc": "`colInt (r, i)` decodes 0-based column `i` as an SML `int`. Raises `SqliteError (ErrMismatch, ...)` on `Null` or overflow.\n\n",
+     "page": "sig/SQLITE.md#val-colint"
+    },
+    {
+     "kind": "val",
+     "name": "colInt64",
+     "spec": "val colInt64 : row * int -> Int64.int",
+     "doc": "`colInt64 (r, i)` decodes 0-based column `i` as `Int64.int`.\n\n",
+     "page": "sig/SQLITE.md#val-colint64"
+    },
+    {
+     "kind": "val",
+     "name": "colReal",
+     "spec": "val colReal : row * int -> real",
+     "doc": "`colReal (r, i)` decodes 0-based column `i` as `real`.\n\n",
+     "page": "sig/SQLITE.md#val-colreal"
+    },
+    {
+     "kind": "val",
+     "name": "colText",
+     "spec": "val colText : row * int -> string",
+     "doc": "`colText (r, i)` decodes 0-based column `i` as UTF-8 `string`.\n\n",
+     "page": "sig/SQLITE.md#val-coltext"
+    },
+    {
+     "kind": "val",
+     "name": "colBlob",
+     "spec": "val colBlob : row * int -> Word8Vector.vector",
+     "doc": "`colBlob (r, i)` decodes 0-based column `i` as `Word8Vector.vector`.\n\n",
+     "page": "sig/SQLITE.md#val-colblob"
+    },
+    {
+     "kind": "val",
+     "name": "colOpt",
+     "spec": "val colOpt : (row * int -> 'a) -> row * int -> 'a option",
+     "doc": "`colOpt dec (r, i)` returns `NONE` if column `i` is `Null`, else `SOME (dec (r, i))`.\n\n",
+     "page": "sig/SQLITE.md#val-colopt"
+    },
+    {
+     "kind": "val",
+     "name": "colByName",
+     "spec": "val colByName : row * string -> SqliteValue.value",
+     "doc": "`colByName (r, name)` looks up a column value in `r` by case-insensitive column name.\n\n",
+     "page": "sig/SQLITE.md#val-colbyname"
+    },
+    {
+     "kind": "val",
+     "name": "withTransaction",
+     "spec": "val withTransaction : db -> SqliteSql.tx_kind -> (db -> 'a) -> 'a",
+     "doc": "`withTransaction db kind f` begins a transaction of `kind`, runs `f db`,\ncommits on normal return, and rolls back before re-raising on exception.\n\n",
+     "page": "sig/SQLITE.md#val-withtransaction"
+    },
+    {
+     "kind": "val",
+     "name": "withSavepoint",
+     "spec": "val withSavepoint : db -> string -> (db -> 'a) -> 'a",
+     "doc": "`withSavepoint db name f` opens savepoint `name`, runs `f db`, releases\non normal return, and rolls back to and releases `name` on exception.\n\n",
+     "page": "sig/SQLITE.md#val-withsavepoint"
+    },
+    {
+     "kind": "val",
+     "name": "inTransaction",
+     "spec": "val inTransaction : db -> bool",
+     "doc": "`inTransaction db` is `true` iff `db` is currently inside an explicit transaction.\n\n",
+     "page": "sig/SQLITE.md#val-intransaction"
+    },
+    {
+     "kind": "val",
+     "name": "changes",
+     "spec": "val changes : db -> Int64.int",
+     "doc": "`changes db` is the number of rows modified by the most recent DML statement.\n\n",
+     "page": "sig/SQLITE.md#val-changes"
+    },
+    {
+     "kind": "val",
+     "name": "totalChanges",
+     "spec": "val totalChanges : db -> Int64.int",
+     "doc": "`totalChanges db` is the cumulative count of rows modified since `db` opened.\n\n",
+     "page": "sig/SQLITE.md#val-totalchanges"
+    },
+    {
+     "kind": "val",
+     "name": "lastInsertRowid",
+     "spec": "val lastInsertRowid : db -> Int64.int",
+     "doc": "`lastInsertRowid db` is the 64-bit `rowid` of the most recent successful `INSERT`.\n\n",
+     "page": "sig/SQLITE.md#val-lastinsertrowid"
+    },
+    {
+     "kind": "val",
+     "name": "createScalarFn",
+     "spec": "val createScalarFn :\n  db * {name : string, arity : int option, deterministic : bool}\n  * (SqliteValue.value list -> SqliteValue.value) -> unit",
+     "doc": "`createScalarFn (db, spec, f)` registers a custom SML scalar SQL function.\n\n",
+     "page": "sig/SQLITE.md#val-createscalarfn"
+    },
+    {
+     "kind": "val",
+     "name": "createAggregateFn",
+     "spec": "val createAggregateFn :\n  db * {name : string, arity : int option, deterministic : bool}\n  * (unit -> {step : SqliteValue.value list -> unit,\n              final : unit -> SqliteValue.value}) -> unit",
+     "doc": "`createAggregateFn (db, spec, mk)` registers a custom SML aggregate SQL function.\n\n",
+     "page": "sig/SQLITE.md#val-createaggregatefn"
+    },
+    {
+     "kind": "val",
+     "name": "createWindowFn",
+     "spec": "val createWindowFn :\n  db * {name : string, arity : int option, deterministic : bool}\n  * (unit -> {step : SqliteValue.value list -> unit,\n              inverse : SqliteValue.value list -> unit,\n              value : unit -> SqliteValue.value,\n              final : unit -> SqliteValue.value}) -> unit",
+     "doc": "`createWindowFn (db, spec, mk)` registers a custom SML window SQL function\nsupporting moving frames via `inverse` and `value`.\n\n",
+     "page": "sig/SQLITE.md#val-createwindowfn"
+    },
+    {
+     "kind": "val",
+     "name": "createCollation",
+     "spec": "val createCollation : db * string * SqliteValue.collation -> unit",
+     "doc": "`createCollation (db, name, cmp)` registers custom collation `name` on `db`.\n\n",
+     "page": "sig/SQLITE.md#val-createcollation"
+    },
+    {
+     "kind": "val",
+     "name": "registerModule",
+     "spec": "val registerModule : db * string * SqliteVtab.module_impl -> unit",
+     "doc": "`registerModule (db, name, m)` registers virtual table module `name` on `db`.\n\n",
+     "page": "sig/SQLITE.md#val-registermodule"
+    },
+    {
+     "kind": "val",
+     "name": "registerFts5Tokenizer",
+     "spec": "val registerFts5Tokenizer : db * SqliteFts5.tokenizer -> unit",
+     "doc": "`registerFts5Tokenizer (db, tok)` registers a custom FTS5 tokenizer on `db`.\n\n",
+     "page": "sig/SQLITE.md#val-registerfts5tokenizer"
+    },
+    {
+     "kind": "val",
+     "name": "registerRtreeGeom",
+     "spec": "val registerRtreeGeom : db * string * SqliteRtree.geom_callback -> unit",
+     "doc": "`registerRtreeGeom (db, name, cb)` registers an R\\*Tree `MATCH` geometry callback.\n\n",
+     "page": "sig/SQLITE.md#val-registerrtreegeom"
+    },
+    {
+     "kind": "val",
+     "name": "setBusyTimeout",
+     "spec": "val setBusyTimeout : db * int -> unit",
+     "doc": "`setBusyTimeout (db, ms)` configures exponential backoff up to `ms` ms on `ErrBusy`.\n\n",
+     "page": "sig/SQLITE.md#val-setbusytimeout"
+    },
+    {
+     "kind": "val",
+     "name": "setBusyHandler",
+     "spec": "val setBusyHandler : db * (int -> bool) option -> unit",
+     "doc": "`setBusyHandler (db, h)` installs or clears a custom retry predicate (`attempts -> retry`).\n\n",
+     "page": "sig/SQLITE.md#val-setbusyhandler"
+    },
+    {
+     "kind": "val",
+     "name": "setProgressHandler",
+     "spec": "val setProgressHandler : db * int * (unit -> bool) option -> unit",
+     "doc": "`setProgressHandler (db, stepInterval, h)` installs or clears a query-cancellation\ncallback invoked every `stepInterval` execution steps (`true` interrupts).\n\n",
+     "page": "sig/SQLITE.md#val-setprogresshandler"
+    },
+    {
+     "kind": "val",
+     "name": "interrupt",
+     "spec": "val interrupt : db -> unit",
+     "doc": "`interrupt db` marks any in-progress query on `db` to abort with `ErrInterrupt`.\n\n",
+     "page": "sig/SQLITE.md#val-interrupt"
+    },
+    {
+     "kind": "val",
+     "name": "setAuthorizer",
+     "spec": "val setAuthorizer :\n  db * ({action : auth_action, arg1 : string option, arg2 : string option,\n         dbName : string option, triggerOrView : string option} -> auth_result) option\n  -> unit",
+     "doc": "`setAuthorizer (db, f)` installs or clears a compile-time SQL authorizer.\n\n",
+     "page": "sig/SQLITE.md#val-setauthorizer"
+    },
+    {
+     "kind": "val",
+     "name": "setTraceHook",
+     "spec": "val setTraceHook : db * (string -> unit) option -> unit",
+     "doc": "`setTraceHook (db, f)` installs or clears a SQL execution trace callback.\n\n",
+     "page": "sig/SQLITE.md#val-settracehook"
+    },
+    {
+     "kind": "val",
+     "name": "setUpdateHook",
+     "spec": "val setUpdateHook :\n  db * ({kind : update_kind, dbName : string, tableName : string, rowid : Int64.int} -> unit) option\n  -> unit",
+     "doc": "`setUpdateHook (db, f)` installs or clears a row-level DML notification hook.\n\n",
+     "page": "sig/SQLITE.md#val-setupdatehook"
+    },
+    {
+     "kind": "val",
+     "name": "setLimit",
+     "spec": "val setLimit : db * limit_kind * int -> int",
+     "doc": "`setLimit (db, kind, newVal)` sets limit `kind` (if `newVal >= 0`) and\nreturns the previous limit value.\n\n",
+     "page": "sig/SQLITE.md#val-setlimit"
+    },
+    {
+     "kind": "val",
+     "name": "getLimit",
+     "spec": "val getLimit : db * limit_kind -> int",
+     "doc": "`getLimit (db, kind)` returns the current value of resource limit `kind`.\n\n",
+     "page": "sig/SQLITE.md#val-getlimit"
+    },
+    {
+     "kind": "val",
+     "name": "schema",
+     "spec": "val schema : db -> SqliteSchema.catalog",
+     "doc": "`schema db` returns the loaded `SqliteSchema.catalog` for `db`'s `main` database.\n\n",
+     "page": "sig/SQLITE.md#val-schema"
+    },
+    {
+     "kind": "val",
+     "name": "explainQueryPlan",
+     "spec": "val explainQueryPlan : db * string -> SqlitePlan.eqp_row list",
+     "doc": "`explainQueryPlan (db, sql)` returns the `EXPLAIN QUERY PLAN` tree for `sql`.\n\n",
+     "page": "sig/SQLITE.md#val-explainqueryplan"
+    },
+    {
+     "kind": "val",
+     "name": "backupTo",
+     "spec": "val backupTo : {src : db, dest : db, pagesPerStep : int} -> unit",
+     "doc": "`backupTo {src, dest, pagesPerStep}` performs an online backup from `src`\nto `dest` using `SqliteBackup`.\n\n",
+     "page": "sig/SQLITE.md#val-backupto"
+    }
+   ]
+  },
+  "SQLITE_BACKUP": {
+   "doc": "Stepped online SQLite 3 database backup API (`sqlite3_backup_*` equivalent),\ncopying pages atomically while tolerating concurrent writes to the source.\n\n",
+   "page": "sig/SQLITE_BACKUP.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "backup",
+     "spec": "type backup",
+     "doc": "An active page-by-page online backup session.\n\n",
+     "page": "sig/SQLITE_BACKUP.md#type-backup"
+    },
+    {
+     "kind": "datatype",
+     "name": "step_status",
+     "spec": "datatype step_status =\n    More of {remaining : int, pageCount : int}\n  | Done of {pageCount : int}",
+     "doc": "Progress returned by a single `step` call.\n\n",
+     "page": "sig/SQLITE_BACKUP.md#type-step_status"
+    },
+    {
+     "kind": "val",
+     "name": "init",
+     "spec": "val init : {dest : SqlitePager.pager, src : SqlitePager.pager} -> backup",
+     "doc": "`init {dest, src}` starts an online backup from source pager `src` into\ndestination pager `dest`.\n\n",
+     "page": "sig/SQLITE_BACKUP.md#val-init"
+    },
+    {
+     "kind": "val",
+     "name": "step",
+     "spec": "val step : backup * int -> step_status",
+     "doc": "`step (b, nPages)` copies up to `nPages` pages (or all remaining pages\nwhen `nPages < 0`), automatically restarting if `src` is modified concurrently.\n\n",
+     "page": "sig/SQLITE_BACKUP.md#val-step"
+    },
+    {
+     "kind": "val",
+     "name": "remaining",
+     "spec": "val remaining : backup -> int",
+     "doc": "`remaining b` is the number of pages still left to copy in `b`.\n\n",
+     "page": "sig/SQLITE_BACKUP.md#val-remaining"
+    },
+    {
+     "kind": "val",
+     "name": "pageCount",
+     "spec": "val pageCount : backup -> int",
+     "doc": "`pageCount b` is the total source page count observed by `b`.\n\n",
+     "page": "sig/SQLITE_BACKUP.md#val-pagecount"
+    },
+    {
+     "kind": "val",
+     "name": "finish",
+     "spec": "val finish : backup -> unit",
+     "doc": "`finish b` commits the completed backup (or rolls back if incomplete) and\nreleases all locks held by `b`.\n\n",
+     "page": "sig/SQLITE_BACKUP.md#val-finish"
+    }
+   ]
+  },
+  "SQLITE_BTREE": {
+   "doc": "SQLite 3 B-tree storage engine supporting table and index B-trees,\n`WITHOUT ROWID` tables, overflow chains, freelist and `auto_vacuum`\npointer-map pages, `VACUUM`, and `PRAGMA integrity_check`.\n\n",
+   "page": "sig/SQLITE_BTREE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "tree_kind",
+     "spec": "datatype tree_kind =\n    TableTree\n  | IndexTree",
+     "doc": "Whether a B-tree maps 64-bit `rowid` to payload or ordered record keys.\n\n",
+     "page": "sig/SQLITE_BTREE.md#type-tree_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "auto_vacuum",
+     "spec": "datatype auto_vacuum =\n    VacuumNone\n  | VacuumFull\n  | VacuumIncremental",
+     "doc": "Database `PRAGMA auto_vacuum` mode.\n\n",
+     "page": "sig/SQLITE_BTREE.md#type-auto_vacuum"
+    },
+    {
+     "kind": "datatype",
+     "name": "seek_result",
+     "spec": "datatype seek_result =\n    Exact\n  | Before\n  | After\n  | Empty",
+     "doc": "Outcome of positioning a cursor on a key.\n\n",
+     "page": "sig/SQLITE_BTREE.md#type-seek_result"
+    },
+    {
+     "kind": "type",
+     "name": "key_cmp",
+     "spec": "type key_cmp = SqliteValue.value list * SqliteValue.value list -> order",
+     "doc": "Comparator for index B-tree key tuples (honoring per-column collations\nand `ASC`/`DESC` sort directions).\n\n",
+     "page": "sig/SQLITE_BTREE.md#type-key_cmp"
+    },
+    {
+     "kind": "type",
+     "name": "btree",
+     "spec": "type btree",
+     "doc": "A B-tree handle over an open `SqlitePager.pager`.\n\n",
+     "page": "sig/SQLITE_BTREE.md#type-btree"
+    },
+    {
+     "kind": "type",
+     "name": "cursor",
+     "spec": "type cursor",
+     "doc": "A positioned cursor over a single B-tree rooted at a `page_no`.\n\n",
+     "page": "sig/SQLITE_BTREE.md#type-cursor"
+    },
+    {
+     "kind": "exception",
+     "name": "BtreeError",
+     "spec": "exception BtreeError of string",
+     "doc": "Raised on structural corruption, invalid cursor state, or constraint violation.\n\n",
+     "page": "sig/SQLITE_BTREE.md#exn-btreeerror"
+    },
+    {
+     "kind": "val",
+     "name": "openBtree",
+     "spec": "val openBtree : SqlitePager.pager -> btree",
+     "doc": "`openBtree p` wraps pager `p` as a SQLite 3 B-tree layer.\n\n",
+     "page": "sig/SQLITE_BTREE.md#val-openbtree"
+    },
+    {
+     "kind": "val",
+     "name": "pager",
+     "spec": "val pager : btree -> SqlitePager.pager",
+     "doc": "`pager t` is the underlying pager of `t`.\n\n",
+     "page": "sig/SQLITE_BTREE.md#val-pager"
+    },
+    {
+     "kind": "val",
+     "name": "createTable",
+     "spec": "val createTable : btree * tree_kind -> SqlitePager.page_no",
+     "doc": "`createTable (t, kind)` allocates and initializes an empty root page for\na new table or index B-tree and returns its root `page_no`.\n\n",
+     "page": "sig/SQLITE_BTREE.md#val-createtable"
+    },
+    {
+     "kind": "val",
+     "name": "dropTable",
+     "spec": "val dropTable : btree * SqlitePager.page_no -> unit",
+     "doc": "`dropTable (t, root)` returns all pages of the B-tree rooted at `root`\n(including overflow chains) to the freelist.\n\n",
+     "page": "sig/SQLITE_BTREE.md#val-droptable"
+    },
+    {
+     "kind": "val",
+     "name": "clearTable",
+     "spec": "val clearTable : btree * SqlitePager.page_no -> Int64.int",
+     "doc": "`clearTable (t, root)` deletes all entries from `root` while preserving\nthe root page, returning the count of deleted entries.\n\n",
+     "page": "sig/SQLITE_BTREE.md#val-cleartable"
+    },
+    {
+     "kind": "val",
+     "name": "openCursor",
+     "spec": "val openCursor :\n  {tree : btree,\n   root : SqlitePager.page_no,\n   kind : tree_kind,\n   cmp : key_cmp option,\n   writable : bool} -> cursor",
+     "doc": "`openCursor spec` opens a read or read-write cursor on B-tree `root`.\n\n",
+     "page": "sig/SQLITE_BTREE.md#val-opencursor"
+    },
+    {
+     "kind": "val",
+     "name": "closeCursor",
+     "spec": "val closeCursor : cursor -> unit",
+     "doc": "`closeCursor c` releases cursor `c`.\n\n",
+     "page": "sig/SQLITE_BTREE.md#val-closecursor"
+    },
+    {
+     "kind": "val",
+     "name": "first",
+     "spec": "val first : cursor -> bool",
+     "doc": "`first c` moves `c` to the smallest key, returning `false` if empty.\n\n",
+     "page": "sig/SQLITE_BTREE.md#val-first"
+    },
+    {
+     "kind": "val",
+     "name": "last",
+     "spec": "val last : cursor -> bool",
+     "doc": "`last c` moves `c` to the largest key, returning `false` if empty.\n\n",
+     "page": "sig/SQLITE_BTREE.md#val-last"
+    },
+    {
+     "kind": "val",
+     "name": "next",
+     "spec": "val next : cursor -> bool",
+     "doc": "`next c` advances `c` to the next entry, returning `false` at EOF.\n\n",
+     "page": "sig/SQLITE_BTREE.md#val-next"
+    },
+    {
+     "kind": "val",
+     "name": "prev",
+     "spec": "val prev : cursor -> bool",
+     "doc": "`prev c` moves `c` to the previous entry, returning `false` before BOF.\n\n",
+     "page": "sig/SQLITE_BTREE.md#val-prev"
+    },
+    {
+     "kind": "val",
+     "name": "seekRowid",
+     "spec": "val seekRowid : cursor * Int64.int -> seek_result",
+     "doc": "`seekRowid (c, rowid)` positions table cursor `c` at or adjacent to `rowid`.\n\n",
+     "page": "sig/SQLITE_BTREE.md#val-seekrowid"
+    },
+    {
+     "kind": "val",
+     "name": "seekIndex",
+     "spec": "val seekIndex : cursor * SqliteValue.value list -> seek_result",
+     "doc": "`seekIndex (c, key)` positions index cursor `c` at or adjacent to `key`.\n\n",
+     "page": "sig/SQLITE_BTREE.md#val-seekindex"
+    },
+    {
+     "kind": "val",
+     "name": "currentRowid",
+     "spec": "val currentRowid : cursor -> Int64.int",
+     "doc": "`currentRowid c` returns the 64-bit `rowid` of the current table entry.\n\n",
+     "page": "sig/SQLITE_BTREE.md#val-currentrowid"
+    },
+    {
+     "kind": "val",
+     "name": "currentPayload",
+     "spec": "val currentPayload : cursor -> Word8Vector.vector",
+     "doc": "`currentPayload c` returns the reassembled payload bytes (following any\noverflow page chain) at `c`.\n\n",
+     "page": "sig/SQLITE_BTREE.md#val-currentpayload"
+    },
+    {
+     "kind": "val",
+     "name": "currentRecord",
+     "spec": "val currentRecord : cursor -> SqliteValue.value list",
+     "doc": "`currentRecord c` decodes `currentPayload c` into SQLite column values.\n\n",
+     "page": "sig/SQLITE_BTREE.md#val-currentrecord"
+    },
+    {
+     "kind": "val",
+     "name": "insertTable",
+     "spec": "val insertTable : cursor * Int64.int * Word8Vector.vector -> unit",
+     "doc": "`insertTable (c, rowid, payload)` inserts or replaces `(rowid, payload)`,\nsplitting and balancing B-tree nodes and allocating overflow pages as needed.\n\n",
+     "page": "sig/SQLITE_BTREE.md#val-inserttable"
+    },
+    {
+     "kind": "val",
+     "name": "insertIndex",
+     "spec": "val insertIndex : cursor * SqliteValue.value list * Word8Vector.vector -> unit",
+     "doc": "`insertIndex (c, key, payload)` inserts an index record payload ordered by\n`key`, balancing pages as needed.\n\n",
+     "page": "sig/SQLITE_BTREE.md#val-insertindex"
+    },
+    {
+     "kind": "val",
+     "name": "deleteCurrent",
+     "spec": "val deleteCurrent : cursor -> unit",
+     "doc": "`deleteCurrent c` removes the entry at `c`, freeing overflow pages and\nrebalancing underfull sibling pages.\n\n",
+     "page": "sig/SQLITE_BTREE.md#val-deletecurrent"
+    },
+    {
+     "kind": "val",
+     "name": "countEntries",
+     "spec": "val countEntries : btree * SqlitePager.page_no -> Int64.int",
+     "doc": "`countEntries (t, root)` counts all cells in the B-tree rooted at `root`.\n\n",
+     "page": "sig/SQLITE_BTREE.md#val-countentries"
+    },
+    {
+     "kind": "val",
+     "name": "setAutoVacuum",
+     "spec": "val setAutoVacuum : btree * auto_vacuum -> unit",
+     "doc": "`setAutoVacuum (t, mode)` configures `auto_vacuum` on a fresh database.\n\n",
+     "page": "sig/SQLITE_BTREE.md#val-setautovacuum"
+    },
+    {
+     "kind": "val",
+     "name": "incrementalVacuum",
+     "spec": "val incrementalVacuum : btree * int -> int",
+     "doc": "`incrementalVacuum (t, maxPages)` reclaims up to `maxPages` (`0` \\= all)\nfreelist pages in incremental-vacuum mode, returning pages reclaimed.\n\n",
+     "page": "sig/SQLITE_BTREE.md#val-incrementalvacuum"
+    },
+    {
+     "kind": "val",
+     "name": "vacuum",
+     "spec": "val vacuum : btree * string option -> unit",
+     "doc": "`vacuum (t, destPath)` rebuilds `t` compactly in place (`NONE`) or into\na new database file (`SOME path`, implementing `VACUUM INTO`).\n\n",
+     "page": "sig/SQLITE_BTREE.md#val-vacuum"
+    },
+    {
+     "kind": "val",
+     "name": "integrityCheck",
+     "spec": "val integrityCheck : btree * int -> string list",
+     "doc": "`integrityCheck (t, maxErrors)` checks every B-tree structural and key invariant.\n\nVerifies page headers, cell non-overlap, key ordering, overflow chains,\nfreelist, and pointer-map entries, returning `[\"ok\"]` when clean or up to\n`maxErrors` diagnostic strings.\n\n",
+     "page": "sig/SQLITE_BTREE.md#val-integritycheck"
+    },
+    {
+     "kind": "val",
+     "name": "quickCheck",
+     "spec": "val quickCheck : btree * int -> string list",
+     "doc": "`quickCheck (t, maxErrors)` checks B-tree structure and freelist without\ncross-checking secondary index contents.\n\n",
+     "page": "sig/SQLITE_BTREE.md#val-quickcheck"
+    }
+   ]
+  },
+  "SQLITE_FORMAT": {
+   "doc": "Binary codecs for the SQLite 3 database file format, Huffman-free big-endian\nvarints, record payloads, B-tree page headers, rollback journals, WAL frames,\nand `-shm` WAL-index headers.\n\n",
+   "page": "sig/SQLITE_FORMAT.md",
+   "members": [
+    {
+     "kind": "exception",
+     "name": "FormatError",
+     "spec": "exception FormatError of string",
+     "doc": "Raised when a database, record, journal, or WAL structure is malformed.\n\n",
+     "page": "sig/SQLITE_FORMAT.md#exn-formaterror"
+    },
+    {
+     "kind": "val",
+     "name": "headerMagic",
+     "spec": "val headerMagic : string",
+     "doc": "The 16-byte SQLite 3 magic header string `\"SQLite format 3\\000\"`.\n\n**Example** `size SqliteFormat.headerMagic = 16`\n\n",
+     "page": "sig/SQLITE_FORMAT.md#val-headermagic"
+    },
+    {
+     "kind": "val",
+     "name": "headerSize",
+     "spec": "val headerSize : int",
+     "doc": "Size of the database file header in bytes (`100`).\n\n**Example** `SqliteFormat.headerSize = 100`\n\n",
+     "page": "sig/SQLITE_FORMAT.md#val-headersize"
+    },
+    {
+     "kind": "val",
+     "name": "minPageSize",
+     "spec": "val minPageSize : int",
+     "doc": "Minimum SQLite 3 page size (`512`).\n\n**Example** `SqliteFormat.minPageSize = 512`\n\n",
+     "page": "sig/SQLITE_FORMAT.md#val-minpagesize"
+    },
+    {
+     "kind": "val",
+     "name": "maxPageSize",
+     "spec": "val maxPageSize : int",
+     "doc": "Maximum SQLite 3 page size (`65536`, encoded as `1` in the header).\n\n**Example** `SqliteFormat.maxPageSize = 65536`\n\n",
+     "page": "sig/SQLITE_FORMAT.md#val-maxpagesize"
+    },
+    {
+     "kind": "val",
+     "name": "lockByteOffset",
+     "spec": "val lockByteOffset : Position.int",
+     "doc": "Byte offset of the SQLite lock-byte page (`0x40000000 = 1073741824`).\n\n**Example** `SqliteFormat.lockByteOffset = Position.fromInt 1073741824`\n\n",
+     "page": "sig/SQLITE_FORMAT.md#val-lockbyteoffset"
+    },
+    {
+     "kind": "val",
+     "name": "journalMagic",
+     "spec": "val journalMagic : Word8Vector.vector",
+     "doc": "The 8-byte rollback journal header magic `0xd9d505f920a163d7`.\n\n",
+     "page": "sig/SQLITE_FORMAT.md#val-journalmagic"
+    },
+    {
+     "kind": "val",
+     "name": "walMagicLe",
+     "spec": "val walMagicLe : Word32.word",
+     "doc": "Little-endian WAL checksum magic (`0x377f0682`).\n\n",
+     "page": "sig/SQLITE_FORMAT.md#val-walmagicle"
+    },
+    {
+     "kind": "val",
+     "name": "walMagicBe",
+     "spec": "val walMagicBe : Word32.word",
+     "doc": "Big-endian WAL checksum magic (`0x377f0683`).\n\n",
+     "page": "sig/SQLITE_FORMAT.md#val-walmagicbe"
+    },
+    {
+     "kind": "val",
+     "name": "walHeaderSize",
+     "spec": "val walHeaderSize : int",
+     "doc": "WAL file header size (`32` bytes).\n\n",
+     "page": "sig/SQLITE_FORMAT.md#val-walheadersize"
+    },
+    {
+     "kind": "val",
+     "name": "walFrameHeaderSize",
+     "spec": "val walFrameHeaderSize : int",
+     "doc": "WAL frame header size (`24` bytes).\n\n",
+     "page": "sig/SQLITE_FORMAT.md#val-walframeheadersize"
+    },
+    {
+     "kind": "val",
+     "name": "walIndexHdrSize",
+     "spec": "val walIndexHdrSize : int",
+     "doc": "WAL-index (`-shm`) header size (`136` bytes, including `aReadMark` and locks).\n\n",
+     "page": "sig/SQLITE_FORMAT.md#val-walindexhdrsize"
+    },
+    {
+     "kind": "type",
+     "name": "db_header",
+     "spec": "type db_header =\n  {pageSize : int,\n   writeVersion : int,\n   readVersion : int,\n   reservedSpace : int,\n   maxEmbeddedPayloadFrac : int,\n   minEmbeddedPayloadFrac : int,\n   leafPayloadFrac : int,\n   fileChangeCounter : Word32.word,\n   databaseSizePages : Word32.word,\n   firstFreelistTrunk : Word32.word,\n   totalFreelistPages : Word32.word,\n   schemaCookie : Word32.word,\n   schemaFormat : Word32.word,\n   defaultCacheSize : Int32.int,\n   largestRootPage : Word32.word,\n   textEncoding : SqliteValue.text_encoding,\n   userVersion : Int32.int,\n   incrementalVacuum : Word32.word,\n   applicationId : Int32.int,\n   versionValidFor : Word32.word,\n   sqliteVersionNumber : Word32.word}",
+     "doc": "Decoded 100-byte SQLite 3 database file header (Page 1, bytes `0..99`).\n\n",
+     "page": "sig/SQLITE_FORMAT.md#type-db_header"
+    },
+    {
+     "kind": "datatype",
+     "name": "page_kind",
+     "spec": "datatype page_kind =\n    InteriorIndex\n  | InteriorTable\n  | LeafIndex\n  | LeafTable",
+     "doc": "The four SQLite 3 B-tree page types (`0x02`, `0x05`, `0x0A`, `0x0D`).\n\n",
+     "page": "sig/SQLITE_FORMAT.md#type-page_kind"
+    },
+    {
+     "kind": "type",
+     "name": "btree_page_header",
+     "spec": "type btree_page_header =\n  {kind : page_kind,\n   firstFreeblock : int,\n   cellCount : int,\n   cellContentStart : int,\n   fragmentedFreeBytes : int,\n   rightMostChild : Word32.word option}",
+     "doc": "Decoded 8-byte (leaf) or 12-byte (interior) B-tree page header.\n\n",
+     "page": "sig/SQLITE_FORMAT.md#type-btree_page_header"
+    },
+    {
+     "kind": "type",
+     "name": "journal_header",
+     "spec": "type journal_header =\n  {pageCount : Int32.int,\n   nonce : Word32.word,\n   initialDbPages : Word32.word,\n   sectorSize : Word32.word,\n   pageSize : Word32.word}",
+     "doc": "Decoded 28-byte rollback journal segment header.\n\n",
+     "page": "sig/SQLITE_FORMAT.md#type-journal_header"
+    },
+    {
+     "kind": "type",
+     "name": "wal_header",
+     "spec": "type wal_header =\n  {magic : Word32.word,\n   formatVersion : Word32.word,\n   pageSize : Word32.word,\n   checkpointSeq : Word32.word,\n   salt1 : Word32.word,\n   salt2 : Word32.word,\n   checksum1 : Word32.word,\n   checksum2 : Word32.word}",
+     "doc": "Decoded 32-byte Write-Ahead Log file header.\n\n",
+     "page": "sig/SQLITE_FORMAT.md#type-wal_header"
+    },
+    {
+     "kind": "type",
+     "name": "wal_frame_header",
+     "spec": "type wal_frame_header =\n  {pageNo : Word32.word,\n   dbSizeAfterCommit : Word32.word,\n   salt1 : Word32.word,\n   salt2 : Word32.word,\n   checksum1 : Word32.word,\n   checksum2 : Word32.word}",
+     "doc": "Decoded 24-byte WAL frame header preceding each WAL page image.\n\n",
+     "page": "sig/SQLITE_FORMAT.md#type-wal_frame_header"
+    },
+    {
+     "kind": "type",
+     "name": "wal_index_header",
+     "spec": "type wal_index_header =\n  {version : Word32.word,\n   isInit : bool,\n   bigEndCksum : bool,\n   pageSize : int,\n   mxFrame : Word32.word,\n   nPage : Word32.word,\n   frameCksum1 : Word32.word,\n   frameCksum2 : Word32.word,\n   salt1 : Word32.word,\n   salt2 : Word32.word,\n   cksum1 : Word32.word,\n   cksum2 : Word32.word}",
+     "doc": "Decoded 48-byte WAL-index (`-shm`) header (stored twice as `hdr1`/`hdr2`).\n\n",
+     "page": "sig/SQLITE_FORMAT.md#type-wal_index_header"
+    },
+    {
+     "kind": "val",
+     "name": "defaultHeader",
+     "spec": "val defaultHeader : {pageSize : int, encoding : SqliteValue.text_encoding} -> db_header",
+     "doc": "`defaultHeader {pageSize, encoding}` builds a valid fresh SQLite 3.45\ndatabase header with schema format 4.\n\nRaises `FormatError` if `pageSize` is not a power of two in `512..65536`.\n\n**Example** `#pageSize (SqliteFormat.defaultHeader {pageSize = 4096, encoding = SqliteValue.Utf8}) = 4096`\n\n",
+     "page": "sig/SQLITE_FORMAT.md#val-defaultheader"
+    },
+    {
+     "kind": "val",
+     "name": "decodeDbHeader",
+     "spec": "val decodeDbHeader : Word8Vector.vector -> db_header",
+     "doc": "`decodeDbHeader bytes` parses the 100-byte database header.\n\nRaises `FormatError` if magic, page size, or payload fractions are invalid.\n\n",
+     "page": "sig/SQLITE_FORMAT.md#val-decodedbheader"
+    },
+    {
+     "kind": "val",
+     "name": "encodeDbHeader",
+     "spec": "val encodeDbHeader : db_header -> Word8Vector.vector",
+     "doc": "`encodeDbHeader hdr` serializes `hdr` into exactly 100 bytes.\n\n",
+     "page": "sig/SQLITE_FORMAT.md#val-encodedbheader"
+    },
+    {
+     "kind": "val",
+     "name": "encodeVarint",
+     "spec": "val encodeVarint : Word64.word -> Word8Vector.vector",
+     "doc": "`encodeVarint w` encodes unsigned 64-bit `w` as a 1..9 byte SQLite varint.\n\n**Example** `Word8Vector.length (SqliteFormat.encodeVarint 0w127) = 1`\n\n",
+     "page": "sig/SQLITE_FORMAT.md#val-encodevarint"
+    },
+    {
+     "kind": "val",
+     "name": "decodeVarint",
+     "spec": "val decodeVarint : Word8Vector.vector * int -> Word64.word * int",
+     "doc": "`decodeVarint (v, off)` decodes a SQLite varint at `off`, returning\n`(value, nextOffset)`.\n\nRaises `FormatError` on truncated input.\n\n",
+     "page": "sig/SQLITE_FORMAT.md#val-decodevarint"
+    },
+    {
+     "kind": "val",
+     "name": "encodeRecord",
+     "spec": "val encodeRecord : SqliteValue.text_encoding * SqliteValue.value list -> Word8Vector.vector",
+     "doc": "`encodeRecord (enc, vals)` encodes a SQLite record payload (header +\nserial types + big-endian values) in text encoding `enc`.\n\n",
+     "page": "sig/SQLITE_FORMAT.md#val-encoderecord"
+    },
+    {
+     "kind": "val",
+     "name": "decodeRecord",
+     "spec": "val decodeRecord : SqliteValue.text_encoding * Word8Vector.vector -> SqliteValue.value list",
+     "doc": "`decodeRecord (enc, bytes)` decodes a SQLite record payload into its\ncolumn values. Raises `FormatError` on corrupt serial types or truncation.\n\n",
+     "page": "sig/SQLITE_FORMAT.md#val-decoderecord"
+    },
+    {
+     "kind": "val",
+     "name": "decodePageHeader",
+     "spec": "val decodePageHeader : Word8Vector.vector * int -> btree_page_header",
+     "doc": "`decodePageHeader (page, hdrOff)` parses a B-tree page header (`hdrOff`\nis `100` for Page 1 and `0` for all other pages).\n\n",
+     "page": "sig/SQLITE_FORMAT.md#val-decodepageheader"
+    },
+    {
+     "kind": "val",
+     "name": "encodePageHeader",
+     "spec": "val encodePageHeader : btree_page_header -> Word8Vector.vector",
+     "doc": "`encodePageHeader hdr` encodes an 8-byte (leaf) or 12-byte (interior)\nB-tree page header.\n\n",
+     "page": "sig/SQLITE_FORMAT.md#val-encodepageheader"
+    },
+    {
+     "kind": "val",
+     "name": "pageChecksum",
+     "spec": "val pageChecksum : Word8Vector.vector * Word32.word -> Word32.word",
+     "doc": "`pageChecksum (page, nonce)` computes the SQLite rollback-journal checksum\nover every 200th byte of `page` seeded with `nonce`.\n\n",
+     "page": "sig/SQLITE_FORMAT.md#val-pagechecksum"
+    },
+    {
+     "kind": "val",
+     "name": "walChecksum",
+     "spec": "val walChecksum : bool * Word8Vector.vector * int * int * (Word32.word * Word32.word)\n                  -> Word32.word * Word32.word",
+     "doc": "`walChecksum (bigEnd, buf, off, len, prev)` updates the cumulative 64-bit\n(`s0, s1`) WAL checksum over an 8-byte-multiple slice of `buf`.\n\n",
+     "page": "sig/SQLITE_FORMAT.md#val-walchecksum"
+    },
+    {
+     "kind": "val",
+     "name": "encodeJournalHeader",
+     "spec": "val encodeJournalHeader : journal_header -> Word8Vector.vector",
+     "doc": "`encodeJournalHeader hdr` encodes a 28-byte rollback journal header.\n\n",
+     "page": "sig/SQLITE_FORMAT.md#val-encodejournalheader"
+    },
+    {
+     "kind": "val",
+     "name": "decodeJournalHeader",
+     "spec": "val decodeJournalHeader : Word8Vector.vector -> journal_header option",
+     "doc": "`decodeJournalHeader buf` parses a rollback journal header, returning\n`NONE` if the magic bytes do not match.\n\n",
+     "page": "sig/SQLITE_FORMAT.md#val-decodejournalheader"
+    },
+    {
+     "kind": "val",
+     "name": "encodeWalHeader",
+     "spec": "val encodeWalHeader : wal_header -> Word8Vector.vector",
+     "doc": "`encodeWalHeader hdr` encodes a 32-byte WAL file header with checksums.\n\n",
+     "page": "sig/SQLITE_FORMAT.md#val-encodewalheader"
+    },
+    {
+     "kind": "val",
+     "name": "decodeWalHeader",
+     "spec": "val decodeWalHeader : Word8Vector.vector -> wal_header option",
+     "doc": "`decodeWalHeader buf` parses and checksum-verifies a 32-byte WAL header.\n\n",
+     "page": "sig/SQLITE_FORMAT.md#val-decodewalheader"
+    },
+    {
+     "kind": "val",
+     "name": "encodeWalFrameHeader",
+     "spec": "val encodeWalFrameHeader : wal_frame_header -> Word8Vector.vector",
+     "doc": "`encodeWalFrameHeader hdr` encodes a 24-byte WAL frame header.\n\n",
+     "page": "sig/SQLITE_FORMAT.md#val-encodewalframeheader"
+    },
+    {
+     "kind": "val",
+     "name": "decodeWalFrameHeader",
+     "spec": "val decodeWalFrameHeader : Word8Vector.vector * int -> wal_frame_header",
+     "doc": "`decodeWalFrameHeader (buf, off)` decodes a 24-byte WAL frame header.\n\n",
+     "page": "sig/SQLITE_FORMAT.md#val-decodewalframeheader"
+    },
+    {
+     "kind": "val",
+     "name": "encodeWalIndexHeader",
+     "spec": "val encodeWalIndexHeader : wal_index_header -> Word8Vector.vector",
+     "doc": "`encodeWalIndexHeader hdr` encodes a 48-byte WAL-index header.\n\n",
+     "page": "sig/SQLITE_FORMAT.md#val-encodewalindexheader"
+    },
+    {
+     "kind": "val",
+     "name": "decodeWalIndexHeader",
+     "spec": "val decodeWalIndexHeader : Word8Vector.vector * int -> wal_index_header option",
+     "doc": "`decodeWalIndexHeader (buf, off)` decodes and checksum-verifies a 48-byte\nWAL-index header.\n\n",
+     "page": "sig/SQLITE_FORMAT.md#val-decodewalindexheader"
+    }
+   ]
+  },
+  "SQLITE_FTS5": {
+   "doc": "SQLite FTS5 Full-Text Search virtual table module with binary-compatible\nshadow tables (`%_data`, `%_idx`, `%_content`, `%_docsize`, `%_config`),\nbuilt-in tokenizers, BM25 ranking, `highlight`, and `snippet`.\n\n",
+   "page": "sig/SQLITE_FTS5.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "token",
+     "spec": "type token =\n  {text : string,\n   startByte : int,\n   endByte : int,\n   colocated : bool}",
+     "doc": "A single token emitted by an FTS5 tokenizer with UTF-8 byte offsets.\n\n",
+     "page": "sig/SQLITE_FTS5.md#type-token"
+    },
+    {
+     "kind": "type",
+     "name": "tokenizer",
+     "spec": "type tokenizer =\n  {name : string,\n   tokenize : string -> token list}",
+     "doc": "Pluggable FTS5 tokenizer specification.\n\n",
+     "page": "sig/SQLITE_FTS5.md#type-tokenizer"
+    },
+    {
+     "kind": "val",
+     "name": "unicode61Tokenizer",
+     "spec": "val unicode61Tokenizer :\n  {removeDiacritics : int, tokenChars : string, separators : string} -> tokenizer",
+     "doc": "`unicode61Tokenizer opts` builds the default SQLite FTS5 `unicode61`\ntokenizer with configurable diacritic removal (`0`, `1`, or `2`), extra\n`tokenChars`, and `separators`.\n\n**Example** `#name (SqliteFts5.unicode61Tokenizer {removeDiacritics = 1, tokenChars = \"\", separators = \"\"}) = \"unicode61\"`\n\n",
+     "page": "sig/SQLITE_FTS5.md#val-unicode61tokenizer"
+    },
+    {
+     "kind": "val",
+     "name": "asciiTokenizer",
+     "spec": "val asciiTokenizer : {tokenChars : string, separators : string} -> tokenizer",
+     "doc": "`asciiTokenizer opts` builds the FTS5 ASCII-only case-folding tokenizer.\n\n**Example** `#name (SqliteFts5.asciiTokenizer {tokenChars = \"\", separators = \"\"}) = \"ascii\"`\n\n",
+     "page": "sig/SQLITE_FTS5.md#val-asciitokenizer"
+    },
+    {
+     "kind": "val",
+     "name": "porterTokenizer",
+     "spec": "val porterTokenizer : tokenizer -> tokenizer",
+     "doc": "`porterTokenizer base` wraps `base` with the Porter English stemmer.\n\n**Example** `#name (SqliteFts5.porterTokenizer (SqliteFts5.asciiTokenizer {tokenChars = \"\", separators = \"\"})) = \"porter\"`\n\n",
+     "page": "sig/SQLITE_FTS5.md#val-portertokenizer"
+    },
+    {
+     "kind": "val",
+     "name": "trigramTokenizer",
+     "spec": "val trigramTokenizer : {caseSensitive : bool} -> tokenizer",
+     "doc": "`trigramTokenizer {caseSensitive}` builds the FTS5 3-character substring\ntokenizer supporting `LIKE` and `GLOB` acceleration.\n\n**Example** `#name (SqliteFts5.trigramTokenizer {caseSensitive = false}) = \"trigram\"`\n\n",
+     "page": "sig/SQLITE_FTS5.md#val-trigramtokenizer"
+    },
+    {
+     "kind": "val",
+     "name": "moduleImpl",
+     "spec": "val moduleImpl : tokenizer list -> SqliteVtab.module_impl",
+     "doc": "`moduleImpl extraTokenizers` constructs the `fts5` virtual table module\nregistered by default on every `Sqlite.db` connection.\n\n",
+     "page": "sig/SQLITE_FTS5.md#val-moduleimpl"
+    }
+   ]
+  },
+  "SQLITE_PAGER": {
+   "doc": "Transactional page cache, rollback journal, Write-Ahead Log (`WAL`),\nbinary-compatible `-shm` WAL-index, hot-journal/WAL crash recovery, and\nnested savepoints.\n\n",
+   "page": "sig/SQLITE_PAGER.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "page_no",
+     "spec": "type page_no = Word32.word",
+     "doc": "1-based SQLite page number (`1` is Page 1 carrying the 100-byte header).\n\n",
+     "page": "sig/SQLITE_PAGER.md#type-page_no"
+    },
+    {
+     "kind": "datatype",
+     "name": "journal_mode",
+     "spec": "datatype journal_mode =\n    JournalDelete\n  | JournalTruncate\n  | JournalPersist\n  | JournalMemory\n  | JournalWal\n  | JournalOff",
+     "doc": "Supported SQLite journal modes.\n\n",
+     "page": "sig/SQLITE_PAGER.md#type-journal_mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "synchronous",
+     "spec": "datatype synchronous =\n    SyncOff\n  | SyncNormal\n  | SyncFull\n  | SyncExtra",
+     "doc": "Durability fsync policy (`PRAGMA synchronous`).\n\n",
+     "page": "sig/SQLITE_PAGER.md#type-synchronous"
+    },
+    {
+     "kind": "datatype",
+     "name": "locking_mode",
+     "spec": "datatype locking_mode =\n    LockingNormal\n  | LockingExclusive",
+     "doc": "Connection locking mode (`PRAGMA locking_mode`).\n\n",
+     "page": "sig/SQLITE_PAGER.md#type-locking_mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "checkpoint_mode",
+     "spec": "datatype checkpoint_mode =\n    CheckpointPassive\n  | CheckpointFull\n  | CheckpointRestart\n  | CheckpointTruncate",
+     "doc": "WAL checkpoint aggressiveness (`PRAGMA wal_checkpoint(...)`).\n\n",
+     "page": "sig/SQLITE_PAGER.md#type-checkpoint_mode"
+    },
+    {
+     "kind": "type",
+     "name": "checkpoint_result",
+     "spec": "type checkpoint_result =\n  {busy : bool,\n   logFrames : int,\n   checkpointedFrames : int}",
+     "doc": "Outcome reported by `checkpoint`.\n\n",
+     "page": "sig/SQLITE_PAGER.md#type-checkpoint_result"
+    },
+    {
+     "kind": "type",
+     "name": "pager_config",
+     "spec": "type pager_config =\n  {vfs : SqliteVfs.vfs,\n   path : string,\n   readOnly : bool,\n   create : bool,\n   pageSize : int,\n   cachePages : int,\n   journalMode : journal_mode,\n   synchronous : synchronous,\n   lockingMode : locking_mode,\n   walAutoCheckpoint : int,\n   busyTimeoutMs : int}",
+     "doc": "Configuration for opening a pager instance.\n\n",
+     "page": "sig/SQLITE_PAGER.md#type-pager_config"
+    },
+    {
+     "kind": "type",
+     "name": "pager",
+     "spec": "type pager",
+     "doc": "An open transactional pager handle.\n\n",
+     "page": "sig/SQLITE_PAGER.md#type-pager"
+    },
+    {
+     "kind": "exception",
+     "name": "PagerError",
+     "spec": "exception PagerError of SqliteVfs.io_error_kind * string",
+     "doc": "Raised on pager I/O, locking, or corruption errors.\n\n",
+     "page": "sig/SQLITE_PAGER.md#exn-pagererror"
+    },
+    {
+     "kind": "val",
+     "name": "openPager",
+     "spec": "val openPager : pager_config -> pager",
+     "doc": "`openPager cfg` opens the database file on `#vfs cfg` (detecting existing\npage size, WAL mode, and any hot journal).\n\n",
+     "page": "sig/SQLITE_PAGER.md#val-openpager"
+    },
+    {
+     "kind": "val",
+     "name": "closePager",
+     "spec": "val closePager : pager -> unit",
+     "doc": "`closePager p` rolls back any active transaction, checkpoints if exclusive\nor last WAL connection, and closes all file and `-shm` handles.\n\n",
+     "page": "sig/SQLITE_PAGER.md#val-closepager"
+    },
+    {
+     "kind": "val",
+     "name": "pageSize",
+     "spec": "val pageSize : pager -> int",
+     "doc": "`pageSize p` is the database page size in bytes (`512..65536`).\n\n",
+     "page": "sig/SQLITE_PAGER.md#val-pagesize"
+    },
+    {
+     "kind": "val",
+     "name": "pageCount",
+     "spec": "val pageCount : pager -> Word32.word",
+     "doc": "`pageCount p` is the logical database size in pages for the current snapshot.\n\n",
+     "page": "sig/SQLITE_PAGER.md#val-pagecount"
+    },
+    {
+     "kind": "val",
+     "name": "journalMode",
+     "spec": "val journalMode : pager -> journal_mode",
+     "doc": "`journalMode p` is the active journal mode of `p`.\n\n",
+     "page": "sig/SQLITE_PAGER.md#val-journalmode"
+    },
+    {
+     "kind": "val",
+     "name": "setJournalMode",
+     "spec": "val setJournalMode : pager * journal_mode -> journal_mode",
+     "doc": "`setJournalMode (p, mode)` switches `p` to `mode` (updating header\nversions `1 <-> 2` when entering/leaving WAL) and returns the active mode.\n\n",
+     "page": "sig/SQLITE_PAGER.md#val-setjournalmode"
+    },
+    {
+     "kind": "val",
+     "name": "setSynchronous",
+     "spec": "val setSynchronous : pager * synchronous -> unit",
+     "doc": "`setSynchronous (p, s)` updates the fsync durability policy of `p`.\n\n",
+     "page": "sig/SQLITE_PAGER.md#val-setsynchronous"
+    },
+    {
+     "kind": "val",
+     "name": "setCachePages",
+     "spec": "val setCachePages : pager * int -> unit",
+     "doc": "`setCachePages (p, n)` bounds the LRU page cache to at most `n` clean pages.\n\n",
+     "page": "sig/SQLITE_PAGER.md#val-setcachepages"
+    },
+    {
+     "kind": "val",
+     "name": "setLockingMode",
+     "spec": "val setLockingMode : pager * locking_mode -> locking_mode",
+     "doc": "`setLockingMode (p, m)` sets `LockingNormal` or `LockingExclusive`.\n\n",
+     "page": "sig/SQLITE_PAGER.md#val-setlockingmode"
+    },
+    {
+     "kind": "val",
+     "name": "beginRead",
+     "spec": "val beginRead : pager -> unit",
+     "doc": "`beginRead p` acquires a consistent read snapshot (SHARED lock or WAL\nread mark, recovering any hot journal or unindexed WAL frames first).\n\n",
+     "page": "sig/SQLITE_PAGER.md#val-beginread"
+    },
+    {
+     "kind": "val",
+     "name": "beginWrite",
+     "spec": "val beginWrite : pager -> unit",
+     "doc": "`beginWrite p` acquires a write transaction (RESERVED/EXCLUSIVE or\n`WAL_WRITE_LOCK`).\n\n",
+     "page": "sig/SQLITE_PAGER.md#val-beginwrite"
+    },
+    {
+     "kind": "val",
+     "name": "commit",
+     "spec": "val commit : pager -> unit",
+     "doc": "`commit p` atomically commits all dirty pages via the active journal or WAL.\n\n",
+     "page": "sig/SQLITE_PAGER.md#val-commit"
+    },
+    {
+     "kind": "val",
+     "name": "rollback",
+     "spec": "val rollback : pager -> unit",
+     "doc": "`rollback p` discards dirty pages and restores pre-transaction state.\n\n",
+     "page": "sig/SQLITE_PAGER.md#val-rollback"
+    },
+    {
+     "kind": "val",
+     "name": "endRead",
+     "spec": "val endRead : pager -> unit",
+     "doc": "`endRead p` releases the active read snapshot when no write is open.\n\n",
+     "page": "sig/SQLITE_PAGER.md#val-endread"
+    },
+    {
+     "kind": "val",
+     "name": "savepoint",
+     "spec": "val savepoint : pager -> int",
+     "doc": "`savepoint p` opens a nested statement/savepoint journal and returns its\nsavepoint id.\n\n",
+     "page": "sig/SQLITE_PAGER.md#val-savepoint"
+    },
+    {
+     "kind": "val",
+     "name": "releaseSavepoint",
+     "spec": "val releaseSavepoint : pager * int -> unit",
+     "doc": "`releaseSavepoint (p, id)` merges savepoint `id` (and nested children)\ninto its parent transaction.\n\n",
+     "page": "sig/SQLITE_PAGER.md#val-releasesavepoint"
+    },
+    {
+     "kind": "val",
+     "name": "rollbackToSavepoint",
+     "spec": "val rollbackToSavepoint : pager * int -> unit",
+     "doc": "`rollbackToSavepoint (p, id)` restores pages modified since `id` while\nkeeping savepoint `id` active.\n\n",
+     "page": "sig/SQLITE_PAGER.md#val-rollbacktosavepoint"
+    },
+    {
+     "kind": "val",
+     "name": "getPage",
+     "spec": "val getPage : pager * page_no -> Word8Vector.vector",
+     "doc": "`getPage (p, pgno)` reads page `pgno` from cache, WAL, or database file.\n\n",
+     "page": "sig/SQLITE_PAGER.md#val-getpage"
+    },
+    {
+     "kind": "val",
+     "name": "writePage",
+     "spec": "val writePage : pager * page_no * Word8Vector.vector -> unit",
+     "doc": "`writePage (p, pgno, bytes)` journals the original page (in rollback mode)\nand marks `pgno` dirty with `bytes` (length must equal `pageSize p`).\n\n",
+     "page": "sig/SQLITE_PAGER.md#val-writepage"
+    },
+    {
+     "kind": "val",
+     "name": "allocatePage",
+     "spec": "val allocatePage : pager -> page_no",
+     "doc": "`allocatePage p` extends the database by one page and returns its number,\nskipping the 1 GiB lock-byte page automatically.\n\n",
+     "page": "sig/SQLITE_PAGER.md#val-allocatepage"
+    },
+    {
+     "kind": "val",
+     "name": "truncatePages",
+     "spec": "val truncatePages : pager * Word32.word -> unit",
+     "doc": "`truncatePages (p, n)` shrinks the logical database size to `n` pages.\n\n",
+     "page": "sig/SQLITE_PAGER.md#val-truncatepages"
+    },
+    {
+     "kind": "val",
+     "name": "checkpoint",
+     "spec": "val checkpoint : pager * checkpoint_mode -> checkpoint_result",
+     "doc": "`checkpoint (p, mode)` transfers committed WAL frames back into the main\ndatabase file according to `mode`.\n\n",
+     "page": "sig/SQLITE_PAGER.md#val-checkpoint"
+    },
+    {
+     "kind": "val",
+     "name": "dbHeader",
+     "spec": "val dbHeader : pager -> SqliteFormat.db_header",
+     "doc": "`dbHeader p` returns the decoded 100-byte database header of Page 1.\n\n",
+     "page": "sig/SQLITE_PAGER.md#val-dbheader"
+    },
+    {
+     "kind": "val",
+     "name": "setDbHeader",
+     "spec": "val setDbHeader : pager * SqliteFormat.db_header -> unit",
+     "doc": "`setDbHeader (p, hdr)` updates the 100-byte database header on Page 1.\n\n",
+     "page": "sig/SQLITE_PAGER.md#val-setdbheader"
+    }
+   ]
+  },
+  "SQLITE_PLAN": {
+   "doc": "Cost-based SQL query planner (`ANALYZE`, `sqlite_stat1`, index and join\nselection, `EXPLAIN QUERY PLAN`) and Volcano resumable pull-cursor executor.\n\n",
+   "page": "sig/SQLITE_PLAN.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "eqp_row",
+     "spec": "type eqp_row =\n  {id : int,\n   parent : int,\n   notused : int,\n   detail : string}",
+     "doc": "A single row of SQLite `EXPLAIN QUERY PLAN` output.\n\n",
+     "page": "sig/SQLITE_PLAN.md#type-eqp_row"
+    },
+    {
+     "kind": "type",
+     "name": "plan_step",
+     "spec": "type plan_step =\n  {addr : int,\n   opcode : string,\n   p1 : int,\n   p2 : int,\n   p3 : int,\n   p4 : string,\n   p5 : int,\n   comment : string}",
+     "doc": "A single row of native physical-plan `EXPLAIN` output.\n\n",
+     "page": "sig/SQLITE_PLAN.md#type-plan_step"
+    },
+    {
+     "kind": "type",
+     "name": "stat1_entry",
+     "spec": "type stat1_entry =\n  {table : string,\n   index : string option,\n   stat : string}",
+     "doc": "Decoded `sqlite_stat1` selectivity row.\n\n",
+     "page": "sig/SQLITE_PLAN.md#type-stat1_entry"
+    },
+    {
+     "kind": "type",
+     "name": "plan",
+     "spec": "type plan",
+     "doc": "A compiled, immutable physical query plan.\n\n",
+     "page": "sig/SQLITE_PLAN.md#type-plan"
+    },
+    {
+     "kind": "type",
+     "name": "cursor",
+     "spec": "type cursor",
+     "doc": "A stateful, resumable Volcano pull-iterator execution cursor.\n\n",
+     "page": "sig/SQLITE_PLAN.md#type-cursor"
+    },
+    {
+     "kind": "val",
+     "name": "explainQueryPlan",
+     "spec": "val explainQueryPlan : plan -> eqp_row list",
+     "doc": "`explainQueryPlan p` returns the SQLite-compatible `EXPLAIN QUERY PLAN`\ntree for compiled plan `p`.\n\n",
+     "page": "sig/SQLITE_PLAN.md#val-explainqueryplan"
+    },
+    {
+     "kind": "val",
+     "name": "explainSteps",
+     "spec": "val explainSteps : plan -> plan_step list",
+     "doc": "`explainSteps p` returns the structured native physical-plan steps for `p`.\n\n",
+     "page": "sig/SQLITE_PLAN.md#val-explainsteps"
+    },
+    {
+     "kind": "val",
+     "name": "prettyPlan",
+     "spec": "val prettyPlan : plan -> unit Pretty.doc",
+     "doc": "`prettyPlan p` renders the physical operator tree of `p` as a `Pretty.doc`.\n\n",
+     "page": "sig/SQLITE_PLAN.md#val-prettyplan"
+    },
+    {
+     "kind": "val",
+     "name": "columnNames",
+     "spec": "val columnNames : plan -> string list",
+     "doc": "`columnNames p` returns the declared output column names of `p`.\n\n",
+     "page": "sig/SQLITE_PLAN.md#val-columnnames"
+    },
+    {
+     "kind": "val",
+     "name": "paramCount",
+     "spec": "val paramCount : plan -> int",
+     "doc": "`paramCount p` returns the highest bind-parameter index in `p`.\n\n",
+     "page": "sig/SQLITE_PLAN.md#val-paramcount"
+    },
+    {
+     "kind": "val",
+     "name": "paramIndex",
+     "spec": "val paramIndex : plan * string -> int option",
+     "doc": "`paramIndex (p, name)` returns the 1-based parameter index for named\nparameter `name` (`:x`, `@x`, `$x`), if present.\n\n",
+     "page": "sig/SQLITE_PLAN.md#val-paramindex"
+    },
+    {
+     "kind": "val",
+     "name": "isReadOnly",
+     "spec": "val isReadOnly : plan -> bool",
+     "doc": "`isReadOnly p` is `true` iff executing `p` cannot modify database state.\n\n",
+     "page": "sig/SQLITE_PLAN.md#val-isreadonly"
+    },
+    {
+     "kind": "val",
+     "name": "step",
+     "spec": "val step : cursor -> SqliteValue.value vector option",
+     "doc": "`step c` pulls the next result row from cursor `c`, or `NONE` when done.\n\n",
+     "page": "sig/SQLITE_PLAN.md#val-step"
+    },
+    {
+     "kind": "val",
+     "name": "reset",
+     "spec": "val reset : cursor -> unit",
+     "doc": "`reset c` rewinds cursor `c` so it can be re-executed with new bindings.\n\n",
+     "page": "sig/SQLITE_PLAN.md#val-reset"
+    },
+    {
+     "kind": "val",
+     "name": "close",
+     "spec": "val close : cursor -> unit",
+     "doc": "`close c` releases all B-tree and virtual-table cursors held by `c`.\n\n",
+     "page": "sig/SQLITE_PLAN.md#val-close"
+    }
+   ]
+  },
+  "SQLITE_RTREE": {
+   "doc": "SQLite R\\*Tree spatial index virtual table modules (`rtree` float32 and\n`rtree_i32` int32) with binary-compatible shadow tables (`%_node`,\n`%_rowid`, `%_parent`), 1D to 5D bounding boxes, and custom geometry queries.\n\n",
+   "page": "sig/SQLITE_RTREE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "bbox",
+     "spec": "type bbox = (real * real) list",
+     "doc": "A 1D..5D axis-aligned bounding box as `[(min0, max0), ...]`.\n\n",
+     "page": "sig/SQLITE_RTREE.md#type-bbox"
+    },
+    {
+     "kind": "datatype",
+     "name": "geom_test",
+     "spec": "datatype geom_test =\n    FullyWithin\n  | PartlyWithin\n  | NotWithin",
+     "doc": "Spatial containment verdict returned by custom `MATCH` geometry callbacks.\n\n",
+     "page": "sig/SQLITE_RTREE.md#type-geom_test"
+    },
+    {
+     "kind": "type",
+     "name": "geom_callback",
+     "spec": "type geom_callback = SqliteValue.value list * bbox -> geom_test",
+     "doc": "Custom geometry predicate `(queryArgs, nodeOrEntryBbox) -> geom_test`.\n\n",
+     "page": "sig/SQLITE_RTREE.md#type-geom_callback"
+    },
+    {
+     "kind": "val",
+     "name": "rtreeModule",
+     "spec": "val rtreeModule : (string * geom_callback) list -> SqliteVtab.module_impl",
+     "doc": "`rtreeModule callbacks` constructs the IEEE-754 float32 `rtree` virtual\ntable module implementing Beckman et al. R\\*-tree split and reinsert.\n\n",
+     "page": "sig/SQLITE_RTREE.md#val-rtreemodule"
+    },
+    {
+     "kind": "val",
+     "name": "rtreeI32Module",
+     "spec": "val rtreeI32Module : (string * geom_callback) list -> SqliteVtab.module_impl",
+     "doc": "`rtreeI32Module callbacks` constructs the 32-bit signed integer\n`rtree_i32` virtual table module.\n\n",
+     "page": "sig/SQLITE_RTREE.md#val-rtreei32module"
+    }
+   ]
+  },
+  "SQLITE_SCHEMA": {
+   "doc": "SQLite 3 catalog (`sqlite_schema` / `sqlite_master`) loader and schema\nmetadata structures for tables, indexes, views, triggers, and constraints.\n\n",
+   "page": "sig/SQLITE_SCHEMA.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "generated_kind",
+     "spec": "datatype generated_kind =\n    GenVirtual\n  | GenStored",
+     "doc": "Whether a generated column is computed on read (`VIRTUAL`) or materialized (`STORED`).\n\n",
+     "page": "sig/SQLITE_SCHEMA.md#type-generated_kind"
+    },
+    {
+     "kind": "type",
+     "name": "column_info",
+     "spec": "type column_info =\n  {name : string,\n   typeName : string,\n   affinity : SqliteValue.affinity,\n   notNull : bool,\n   defaultExpr : SqliteSql.expr option,\n   primaryKeyOrder : int,\n   collation : string,\n   generated : (SqliteSql.expr * generated_kind) option,\n   hidden : bool}",
+     "doc": "Resolved metadata for a single table column.\n\n",
+     "page": "sig/SQLITE_SCHEMA.md#type-column_info"
+    },
+    {
+     "kind": "type",
+     "name": "foreign_key_info",
+     "spec": "type foreign_key_info =\n  {id : int,\n   table : string,\n   fromCols : string list,\n   toCols : string list,\n   onDelete : SqliteSql.fk_action,\n   onUpdate : SqliteSql.fk_action,\n   deferrable : bool,\n   initiallyDeferred : bool}",
+     "doc": "Resolved foreign-key constraint metadata.\n\n",
+     "page": "sig/SQLITE_SCHEMA.md#type-foreign_key_info"
+    },
+    {
+     "kind": "type",
+     "name": "index_col_info",
+     "spec": "type index_col_info =\n  {colIdx : int option,\n   expr : SqliteSql.expr option,\n   collation : string,\n   order : SqliteSql.sort_order}",
+     "doc": "Resolved indexed key column or expression.\n\n",
+     "page": "sig/SQLITE_SCHEMA.md#type-index_col_info"
+    },
+    {
+     "kind": "type",
+     "name": "index_info",
+     "spec": "type index_info =\n  {name : string,\n   tableName : string,\n   rootPage : SqlitePager.page_no,\n   unique : bool,\n   isPrimaryKey : bool,\n   partialWhere : SqliteSql.expr option,\n   cols : index_col_info list,\n   sql : string option}",
+     "doc": "Resolved metadata for an explicit or automatic index.\n\n",
+     "page": "sig/SQLITE_SCHEMA.md#type-index_info"
+    },
+    {
+     "kind": "type",
+     "name": "table_info",
+     "spec": "type table_info =\n  {name : string,\n   rootPage : SqlitePager.page_no,\n   columns : column_info list,\n   integerPkCol : int option,\n   autoIncrement : bool,\n   withoutRowid : bool,\n   strict : bool,\n   checkExprs : SqliteSql.expr list,\n   foreignKeys : foreign_key_info list,\n   indexes : index_info list,\n   virtualModule : (string * string list) option,\n   sql : string}",
+     "doc": "Resolved metadata for a base or virtual table.\n\n",
+     "page": "sig/SQLITE_SCHEMA.md#type-table_info"
+    },
+    {
+     "kind": "type",
+     "name": "view_info",
+     "spec": "type view_info =\n  {name : string,\n   colNames : string list option,\n   query : SqliteSql.select_stmt,\n   sql : string}",
+     "doc": "Resolved metadata for a SQL view.\n\n",
+     "page": "sig/SQLITE_SCHEMA.md#type-view_info"
+    },
+    {
+     "kind": "type",
+     "name": "trigger_info",
+     "spec": "type trigger_info =\n  {name : string,\n   tableName : string,\n   timing : SqliteSql.trigger_timing,\n   event : SqliteSql.trigger_event,\n   whenExpr : SqliteSql.expr option,\n   body : SqliteSql.stmt list,\n   sql : string}",
+     "doc": "Resolved metadata for a SQL trigger.\n\n",
+     "page": "sig/SQLITE_SCHEMA.md#type-trigger_info"
+    },
+    {
+     "kind": "type",
+     "name": "catalog",
+     "spec": "type catalog",
+     "doc": "Loaded immutable schema catalog for an attached database.\n\n",
+     "page": "sig/SQLITE_SCHEMA.md#type-catalog"
+    },
+    {
+     "kind": "val",
+     "name": "load",
+     "spec": "val load : SqliteBtree.btree -> catalog",
+     "doc": "`load tree` reads `sqlite_schema` on Page 1 of `tree` and resolves all\ntables, indexes, views, and triggers.\n\n",
+     "page": "sig/SQLITE_SCHEMA.md#val-load"
+    },
+    {
+     "kind": "val",
+     "name": "tables",
+     "spec": "val tables : catalog -> table_info list",
+     "doc": "`tables cat` lists all tables in `cat` in deterministic name order.\n\n",
+     "page": "sig/SQLITE_SCHEMA.md#val-tables"
+    },
+    {
+     "kind": "val",
+     "name": "findTable",
+     "spec": "val findTable : catalog * string -> table_info option",
+     "doc": "`findTable (cat, name)` looks up a table case-insensitively by ASCII name.\n\n",
+     "page": "sig/SQLITE_SCHEMA.md#val-findtable"
+    },
+    {
+     "kind": "val",
+     "name": "findIndex",
+     "spec": "val findIndex : catalog * string -> index_info option",
+     "doc": "`findIndex (cat, name)` looks up an index case-insensitively by ASCII name.\n\n",
+     "page": "sig/SQLITE_SCHEMA.md#val-findindex"
+    },
+    {
+     "kind": "val",
+     "name": "findView",
+     "spec": "val findView : catalog * string -> view_info option",
+     "doc": "`findView (cat, name)` looks up a view case-insensitively by ASCII name.\n\n",
+     "page": "sig/SQLITE_SCHEMA.md#val-findview"
+    },
+    {
+     "kind": "val",
+     "name": "triggersFor",
+     "spec": "val triggersFor : catalog * string -> trigger_info list",
+     "doc": "`triggersFor (cat, tableName)` returns all triggers attached to `tableName`.\n\n",
+     "page": "sig/SQLITE_SCHEMA.md#val-triggersfor"
+    },
+    {
+     "kind": "val",
+     "name": "schemaCookie",
+     "spec": "val schemaCookie : catalog -> Word32.word",
+     "doc": "`schemaCookie cat` is the database `schema_cookie` from which `cat` was loaded.\n\n",
+     "page": "sig/SQLITE_SCHEMA.md#val-schemacookie"
+    }
+   ]
+  },
+  "SQLITE_SQL": {
+   "doc": "SQLite 3.45 SQL lexer, recursive-descent and Pratt expression parser,\ntyped Abstract Syntax Tree, and `Pretty.doc` formatter.\n\n",
+   "page": "sig/SQLITE_SQL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "span",
+     "spec": "type span = int * int",
+     "doc": "Source span as 0-based byte offsets `(startOff, endOff)`.\n\n",
+     "page": "sig/SQLITE_SQL.md#type-span"
+    },
+    {
+     "kind": "exception",
+     "name": "ParseError",
+     "spec": "exception ParseError of {offset : int, line : int, col : int, message : string}",
+     "doc": "Raised on lexical or syntactic errors in SQL input.\n\n",
+     "page": "sig/SQLITE_SQL.md#exn-parseerror"
+    },
+    {
+     "kind": "datatype",
+     "name": "conflict_action",
+     "spec": "datatype conflict_action =\n    OnAbort\n  | OnFail\n  | OnIgnore\n  | OnReplace\n  | OnRollback",
+     "doc": "Conflict resolution clause (`ON CONFLICT ...` / `INSERT OR ...`).\n\n",
+     "page": "sig/SQLITE_SQL.md#type-conflict_action"
+    },
+    {
+     "kind": "datatype",
+     "name": "sort_order",
+     "spec": "datatype sort_order =\n    Asc\n  | Desc",
+     "doc": "Column or index sort direction.\n\n",
+     "page": "sig/SQLITE_SQL.md#type-sort_order"
+    },
+    {
+     "kind": "datatype",
+     "name": "nulls_order",
+     "spec": "datatype nulls_order =\n    NullsFirst\n  | NullsLast",
+     "doc": "Explicit `NULLS FIRST` / `NULLS LAST` placement.\n\n",
+     "page": "sig/SQLITE_SQL.md#type-nulls_order"
+    },
+    {
+     "kind": "datatype",
+     "name": "join_kind",
+     "spec": "datatype join_kind =\n    JoinInner\n  | JoinLeft\n  | JoinRight\n  | JoinFull\n  | JoinCross",
+     "doc": "SQL join operator kind.\n\n",
+     "page": "sig/SQLITE_SQL.md#type-join_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "tx_kind",
+     "spec": "datatype tx_kind =\n    TxDeferred\n  | TxImmediate\n  | TxExclusive",
+     "doc": "SQL transaction begin kind.\n\n",
+     "page": "sig/SQLITE_SQL.md#type-tx_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "fk_action",
+     "spec": "datatype fk_action =\n    FkNoAction\n  | FkRestrict\n  | FkSetNull\n  | FkSetDefault\n  | FkCascade",
+     "doc": "Foreign-key referential action.\n\n",
+     "page": "sig/SQLITE_SQL.md#type-fk_action"
+    },
+    {
+     "kind": "datatype",
+     "name": "trigger_timing",
+     "spec": "datatype trigger_timing =\n    Before\n  | After\n  | InsteadOf",
+     "doc": "Trigger firing timing.\n\n",
+     "page": "sig/SQLITE_SQL.md#type-trigger_timing"
+    },
+    {
+     "kind": "datatype",
+     "name": "trigger_event",
+     "spec": "datatype trigger_event =\n    TrigInsert\n  | TrigDelete\n  | TrigUpdate of string list option",
+     "doc": "Trigger firing DML event.\n\n",
+     "page": "sig/SQLITE_SQL.md#type-trigger_event"
+    },
+    {
+     "kind": "datatype",
+     "name": "bin_op",
+     "spec": "datatype bin_op =\n    OpConcat\n  | OpJsonExtract\n  | OpJsonExtractText\n  | OpMul\n  | OpDiv\n  | OpMod\n  | OpAdd\n  | OpSub\n  | OpShl\n  | OpShr\n  | OpBitAnd\n  | OpBitOr\n  | OpLt\n  | OpLe\n  | OpGt\n  | OpGe\n  | OpEq\n  | OpNe\n  | OpIs\n  | OpIsNot\n  | OpAnd\n  | OpOr",
+     "doc": "Binary SQL expression operator.\n\n",
+     "page": "sig/SQLITE_SQL.md#type-bin_op"
+    },
+    {
+     "kind": "datatype",
+     "name": "un_op",
+     "spec": "datatype un_op =\n    OpNeg\n  | OpPos\n  | OpBitNot\n  | OpNot",
+     "doc": "Unary SQL expression operator.\n\n",
+     "page": "sig/SQLITE_SQL.md#type-un_op"
+    },
+    {
+     "kind": "datatype",
+     "name": "frame_unit",
+     "spec": "datatype frame_unit =\n    FrameRows\n  | FrameRange\n  | FrameGroups",
+     "doc": "Window frame unit (`ROWS`, `RANGE`, `GROUPS`).\n\n",
+     "page": "sig/SQLITE_SQL.md#type-frame_unit"
+    },
+    {
+     "kind": "datatype",
+     "name": "frame_bound",
+     "spec": "datatype frame_bound =\n    UnboundedPreceding\n  | Preceding of expr\n  | CurrentRow\n  | Following of expr\n  | UnboundedFollowing",
+     "doc": "Window frame boundary.\n\n",
+     "page": "sig/SQLITE_SQL.md#type-frame_bound"
+    },
+    {
+     "kind": "datatype",
+     "name": "frame_exclude",
+     "spec": "datatype frame_exclude =\n    ExcludeNoOthers\n  | ExcludeCurrentRow\n  | ExcludeGroup\n  | ExcludeTies",
+     "doc": "Window frame exclusion clause.\n\n",
+     "page": "sig/SQLITE_SQL.md#type-frame_exclude"
+    },
+    {
+     "kind": "datatype",
+     "name": "window_spec",
+     "spec": "datatype window_spec =\n    WindowSpec of\n      {baseName : string option,\n       partitionBy : expr list,\n       orderBy : order_term list,\n       frame : {frameUnit : frame_unit,\n                start : frame_bound,\n                finish : frame_bound option,\n                exclude : frame_exclude} option}",
+     "doc": "Inline or named window specification (`OVER (...)`).\n\n",
+     "page": "sig/SQLITE_SQL.md#type-window_spec"
+    },
+    {
+     "kind": "datatype",
+     "name": "bind_param",
+     "spec": "datatype bind_param =\n    ParamAnon of int\n  | ParamNumbered of int\n  | ParamNamed of string",
+     "doc": "Bind parameter syntax (`?`, `?NNN`, `:name`, `@name`, `$name`).\n\n",
+     "page": "sig/SQLITE_SQL.md#type-bind_param"
+    },
+    {
+     "kind": "datatype",
+     "name": "expr",
+     "spec": "datatype expr =\n    ELiteral of SqliteValue.value\n  | EParam of bind_param\n  | EColumn of {schema : string option, table : string option, column : string}\n  | EUnary of un_op * expr\n  | EBinary of bin_op * expr * expr\n  | ECollate of expr * string\n  | EBetween of {value : expr, negated : bool, low : expr, high : expr}\n  | EInList of {value : expr, negated : bool, items : expr list}\n  | EInSelect of {value : expr, negated : bool, query : select_stmt}\n  | EInTable of {value : expr, negated : bool, schema : string option, table : string, args : expr list option}\n  | ELike of {value : expr, negated : bool, pattern : expr, escape : expr option, isGlob : bool}\n  | EMatch of {value : expr, negated : bool, pattern : expr, matchOp : string}\n  | EIsNull of {value : expr, negated : bool}\n  | ECast of expr * string\n  | ECase of {operand : expr option, whens : (expr * expr) list, elseExpr : expr option}\n  | ECall of {name : string, distinct : bool, args : expr list, star : bool,\n              filter : expr option, over : window_spec option}\n  | ESubquery of select_stmt\n  | EExists of {negated : bool, query : select_stmt}\n  | ERaise of {action : conflict_action option, message : string option}\n  | ETuple of expr list",
+     "doc": "SQL expression AST.\n\n",
+     "page": "sig/SQLITE_SQL.md#type-expr"
+    },
+    {
+     "kind": "datatype",
+     "name": "order_term",
+     "spec": "datatype order_term =\n    OrderTerm of {expr : expr, order : sort_order, nulls : nulls_order option}",
+     "doc": "Single `ORDER BY` term.\n\n",
+     "page": "sig/SQLITE_SQL.md#type-order_term"
+    },
+    {
+     "kind": "datatype",
+     "name": "result_column",
+     "spec": "datatype result_column =\n    ResAll\n  | ResTableAll of string\n  | ResExpr of expr * string option",
+     "doc": "Single `SELECT` projection item.\n\n",
+     "page": "sig/SQLITE_SQL.md#type-result_column"
+    },
+    {
+     "kind": "datatype",
+     "name": "table_ref",
+     "spec": "datatype table_ref =\n    FromTable of {schema : string option, name : string, args : expr list option,\n                  alias : string option, indexedBy : string option, notIndexed : bool}\n  | FromSubquery of {query : select_stmt, alias : string option}\n  | FromJoin of {left : table_ref, kind : join_kind, natural : bool,\n                 right : table_ref, on : expr option, using : string list option}",
+     "doc": "`FROM` clause table source or join tree.\n\n",
+     "page": "sig/SQLITE_SQL.md#type-table_ref"
+    },
+    {
+     "kind": "datatype",
+     "name": "cte",
+     "spec": "datatype cte =\n    Cte of {name : string, columns : string list option,\n            materialized : bool option, query : select_stmt}",
+     "doc": "Common Table Expression (`WITH [RECURSIVE] ...`).\n\n",
+     "page": "sig/SQLITE_SQL.md#type-cte"
+    },
+    {
+     "kind": "datatype",
+     "name": "compound_op",
+     "spec": "datatype compound_op =\n    Union\n  | UnionAll\n  | Intersect\n  | Except",
+     "doc": "Compound `SELECT` combiner.\n\n",
+     "page": "sig/SQLITE_SQL.md#type-compound_op"
+    },
+    {
+     "kind": "datatype",
+     "name": "select_core",
+     "spec": "datatype select_core =\n    SelectCore of\n      {distinct : bool,\n       columns : result_column list,\n       from : table_ref option,\n       whereExpr : expr option,\n       groupBy : expr list,\n       having : expr option,\n       windows : (string * window_spec) list}\n  | ValuesCore of expr list list",
+     "doc": "Single `SELECT` core or `VALUES` clause.\n\n",
+     "page": "sig/SQLITE_SQL.md#type-select_core"
+    },
+    {
+     "kind": "datatype",
+     "name": "select_stmt",
+     "spec": "datatype select_stmt =\n    SelectStmt of\n      {recursive : bool,\n       ctes : cte list,\n       head : select_core,\n       compounds : (compound_op * select_core) list,\n       orderBy : order_term list,\n       limit : {count : expr, offset : expr option} option}",
+     "doc": "Complete `SELECT` statement with CTEs, compounds, `ORDER BY`, and `LIMIT`.\n\n",
+     "page": "sig/SQLITE_SQL.md#type-select_stmt"
+    },
+    {
+     "kind": "datatype",
+     "name": "fk_clause",
+     "spec": "datatype fk_clause =\n    FkClause of\n      {table : string,\n       columns : string list,\n       onDelete : fk_action,\n       onUpdate : fk_action,\n       deferrable : bool,\n       initiallyDeferred : bool}",
+     "doc": "Foreign-key reference specification.\n\n",
+     "page": "sig/SQLITE_SQL.md#type-fk_clause"
+    },
+    {
+     "kind": "datatype",
+     "name": "col_constraint",
+     "spec": "datatype col_constraint =\n    ColPrimaryKey of {order : sort_order, conflict : conflict_action option, autoIncrement : bool}\n  | ColNotNull of conflict_action option\n  | ColUnique of conflict_action option\n  | ColCheck of expr\n  | ColDefault of expr\n  | ColCollate of string\n  | ColForeignKey of fk_clause\n  | ColGenerated of {expr : expr, stored : bool}",
+     "doc": "Column-level constraint in `CREATE TABLE`.\n\n",
+     "page": "sig/SQLITE_SQL.md#type-col_constraint"
+    },
+    {
+     "kind": "datatype",
+     "name": "table_constraint",
+     "spec": "datatype table_constraint =\n    TblPrimaryKey of {cols : order_term list, conflict : conflict_action option}\n  | TblUnique of {cols : order_term list, conflict : conflict_action option}\n  | TblCheck of expr\n  | TblForeignKey of {columns : string list, fkRef : fk_clause}",
+     "doc": "Table-level constraint in `CREATE TABLE`.\n\n",
+     "page": "sig/SQLITE_SQL.md#type-table_constraint"
+    },
+    {
+     "kind": "datatype",
+     "name": "col_def",
+     "spec": "datatype col_def =\n    ColDef of {name : string, typeName : string, constraints : col_constraint list}",
+     "doc": "Column definition in `CREATE TABLE` or `ALTER TABLE ADD COLUMN`.\n\n",
+     "page": "sig/SQLITE_SQL.md#type-col_def"
+    },
+    {
+     "kind": "datatype",
+     "name": "upsert_clause",
+     "spec": "datatype upsert_clause =\n    Upsert of\n      {targetCols : order_term list option,\n       targetWhere : expr option,\n       doUpdate : {sets : (string list * expr) list, whereExpr : expr option} option}",
+     "doc": "`ON CONFLICT ... DO NOTHING / DO UPDATE` upsert clause.\n\n",
+     "page": "sig/SQLITE_SQL.md#type-upsert_clause"
+    },
+    {
+     "kind": "datatype",
+     "name": "alter_action",
+     "spec": "datatype alter_action =\n    AlterRenameTable of string\n  | AlterRenameColumn of string * string\n  | AlterAddColumn of col_def\n  | AlterDropColumn of string",
+     "doc": "`ALTER TABLE` action.\n\n",
+     "page": "sig/SQLITE_SQL.md#type-alter_action"
+    },
+    {
+     "kind": "datatype",
+     "name": "pragma_value",
+     "spec": "datatype pragma_value =\n    PragmaIdent of string\n  | PragmaLiteral of SqliteValue.value",
+     "doc": "`PRAGMA` argument form.\n\n",
+     "page": "sig/SQLITE_SQL.md#type-pragma_value"
+    },
+    {
+     "kind": "datatype",
+     "name": "stmt",
+     "spec": "datatype stmt =\n    SSelect of select_stmt\n  | SInsert of\n      {recursive : bool, ctes : cte list, conflict : conflict_action option,\n       schema : string option, table : string, alias : string option,\n       columns : string list option, source : select_stmt option,\n       upserts : upsert_clause list, returning : result_column list}\n  | SUpdate of\n      {recursive : bool, ctes : cte list, conflict : conflict_action option,\n       schema : string option, table : string, alias : string option,\n       sets : (string list * expr) list, from : table_ref option,\n       whereExpr : expr option, returning : result_column list,\n       orderBy : order_term list, limit : {count : expr, offset : expr option} option}\n  | SDelete of\n      {recursive : bool, ctes : cte list, schema : string option, table : string,\n       alias : string option, whereExpr : expr option, returning : result_column list,\n       orderBy : order_term list, limit : {count : expr, offset : expr option} option}\n  | SCreateTable of\n      {temp : bool, ifNotExists : bool, schema : string option, name : string,\n       columns : col_def list, constraints : table_constraint list,\n       withoutRowid : bool, strict : bool, asSelect : select_stmt option}\n  | SCreateIndex of\n      {unique : bool, ifNotExists : bool, schema : string option, name : string,\n       table : string, columns : order_term list, whereExpr : expr option}\n  | SCreateView of\n      {temp : bool, ifNotExists : bool, schema : string option, name : string,\n       columns : string list option, query : select_stmt}\n  | SCreateTrigger of\n      {temp : bool, ifNotExists : bool, schema : string option, name : string,\n       timing : trigger_timing, event : trigger_event, table : string,\n       whenExpr : expr option, body : stmt list}\n  | SCreateVirtualTable of\n      {ifNotExists : bool, schema : string option, name : string,\n       moduleName : string, moduleArgs : string list}\n  | SAlterTable of {schema : string option, table : string, action : alter_action}\n  | SDrop of {kind : string, ifExists : bool, schema : string option, name : string}\n  | SBegin of tx_kind\n  | SCommit\n  | SRollback of string option\n  | SSavepoint of string\n  | SRelease of string\n  | SPragma of {schema : string option, name : string, value : pragma_value option}\n  | SAttach of {expr : expr, schema : string}\n  | SDetach of string\n  | SVacuum of {schema : string option, into : expr option}\n  | SAnalyze of {schema : string option, target : string option}\n  | SReindex of {schema : string option, target : string option}\n  | SExplain of {queryPlan : bool, stmt : stmt}",
+     "doc": "Top-level SQLite 3.45 SQL statement AST.\n\n",
+     "page": "sig/SQLITE_SQL.md#type-stmt"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> stmt list",
+     "doc": "`parse sql` parses zero or more semicolon-separated SQL statements.\n\nRaises `ParseError` on syntax errors.\n\n**Example** `length (SqliteSql.parse \"SELECT 1; SELECT 2;\") = 2`\n\n",
+     "page": "sig/SQLITE_SQL.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "parseOne",
+     "spec": "val parseOne : string -> stmt",
+     "doc": "`parseOne sql` parses exactly one SQL statement.\n\nRaises `ParseError` if `sql` is empty, malformed, or contains extra statements.\n\n",
+     "page": "sig/SQLITE_SQL.md#val-parseone"
+    },
+    {
+     "kind": "val",
+     "name": "parseExpr",
+     "spec": "val parseExpr : string -> expr",
+     "doc": "`parseExpr sql` parses a single standalone SQL expression.\n\n",
+     "page": "sig/SQLITE_SQL.md#val-parseexpr"
+    },
+    {
+     "kind": "val",
+     "name": "prettyStmt",
+     "spec": "val prettyStmt : stmt -> unit Pretty.doc",
+     "doc": "`prettyStmt s` lays out statement `s` as a `Pretty.doc`.\n\n",
+     "page": "sig/SQLITE_SQL.md#val-prettystmt"
+    },
+    {
+     "kind": "val",
+     "name": "prettyExpr",
+     "spec": "val prettyExpr : expr -> unit Pretty.doc",
+     "doc": "`prettyExpr e` lays out expression `e` as a `Pretty.doc`.\n\n",
+     "page": "sig/SQLITE_SQL.md#val-prettyexpr"
+    },
+    {
+     "kind": "val",
+     "name": "formatStmt",
+     "spec": "val formatStmt : stmt -> string",
+     "doc": "`formatStmt s` renders `s` as canonical SQL text at width 80.\n\n",
+     "page": "sig/SQLITE_SQL.md#val-formatstmt"
+    }
+   ]
+  },
+  "SQLITE_VALUE": {
+   "doc": "SQLite 3 dynamic values, storage classes, type affinities, collations,\nand exact SQLite arithmetic and total ordering semantics.\n\n",
+   "page": "sig/SQLITE_VALUE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "storage_class",
+     "spec": "datatype storage_class =\n    NullClass\n  | IntClass\n  | RealClass\n  | TextClass\n  | BlobClass",
+     "doc": "The five SQLite 3 storage classes, ordered from lowest to highest.\n\n",
+     "page": "sig/SQLITE_VALUE.md#type-storage_class"
+    },
+    {
+     "kind": "datatype",
+     "name": "value",
+     "spec": "datatype value =\n    Null\n  | Int of Int64.int\n  | Real of real\n  | Text of string\n  | Blob of Word8Vector.vector",
+     "doc": "A dynamic SQLite 3 value. Integers are exact 64-bit signed two's\ncomplement (`Int64.int`); floats are finite IEEE-754 binary64 (SQLite\nconverts NaN to `Null`).\n\n",
+     "page": "sig/SQLITE_VALUE.md#type-value"
+    },
+    {
+     "kind": "datatype",
+     "name": "affinity",
+     "spec": "datatype affinity =\n    AffinityBlob\n  | AffinityText\n  | AffinityNumeric\n  | AffinityInteger\n  | AffinityReal",
+     "doc": "The five SQLite 3 column type affinities.\n\n",
+     "page": "sig/SQLITE_VALUE.md#type-affinity"
+    },
+    {
+     "kind": "datatype",
+     "name": "text_encoding",
+     "spec": "datatype text_encoding =\n    Utf8\n  | Utf16Le\n  | Utf16Be",
+     "doc": "The three SQLite 3 database text encodings.\n\n",
+     "page": "sig/SQLITE_VALUE.md#type-text_encoding"
+    },
+    {
+     "kind": "type",
+     "name": "collation",
+     "spec": "type collation = string * string -> order",
+     "doc": "A string collation comparing two UTF-8 text values.\n\n",
+     "page": "sig/SQLITE_VALUE.md#type-collation"
+    },
+    {
+     "kind": "val",
+     "name": "storageClass",
+     "spec": "val storageClass : value -> storage_class",
+     "doc": "`storageClass v` is the SQLite storage class of `v`.\n\n**Example** `SqliteValue.storageClass (SqliteValue.Int 42) = SqliteValue.IntClass`\n\n",
+     "page": "sig/SQLITE_VALUE.md#val-storageclass"
+    },
+    {
+     "kind": "val",
+     "name": "typeName",
+     "spec": "val typeName : value -> string",
+     "doc": "`typeName v` is the SQL `typeof(v)` name: `\"null\"`, `\"integer\"`,\n`\"real\"`, `\"text\"`, or `\"blob\"`.\n\n**Example** `SqliteValue.typeName SqliteValue.Null = \"null\"`\n\n",
+     "page": "sig/SQLITE_VALUE.md#val-typename"
+    },
+    {
+     "kind": "val",
+     "name": "isNull",
+     "spec": "val isNull : value -> bool",
+     "doc": "`isNull v` is `true` iff `v` is `Null`.\n\n**Example** `SqliteValue.isNull SqliteValue.Null = true`\n\n",
+     "page": "sig/SQLITE_VALUE.md#val-isnull"
+    },
+    {
+     "kind": "val",
+     "name": "isTruthy",
+     "spec": "val isTruthy : value -> bool",
+     "doc": "`isTruthy v` is `true` iff `v` evaluates to true in a SQL `WHERE` clause\n(non-zero numeric conversion; `Null` is `false`).\n\n**Example** `SqliteValue.isTruthy (SqliteValue.Int 1) = true`\n\n",
+     "page": "sig/SQLITE_VALUE.md#val-istruthy"
+    },
+    {
+     "kind": "val",
+     "name": "binaryCollation",
+     "spec": "val binaryCollation : collation",
+     "doc": "`binaryCollation (a, b)` compares UTF-8 strings byte-for-byte (`BINARY`).\n\n**Example** `SqliteValue.binaryCollation (\"a\", \"b\") = LESS`\n\n",
+     "page": "sig/SQLITE_VALUE.md#val-binarycollation"
+    },
+    {
+     "kind": "val",
+     "name": "nocaseCollation",
+     "spec": "val nocaseCollation : collation",
+     "doc": "`nocaseCollation (a, b)` compares strings folding ASCII `A`..`Z` to\n`a`..`z` (`NOCASE`, matching C SQLite).\n\n**Example** `SqliteValue.nocaseCollation (\"Abc\", \"abc\") = EQUAL`\n\n",
+     "page": "sig/SQLITE_VALUE.md#val-nocasecollation"
+    },
+    {
+     "kind": "val",
+     "name": "rtrimCollation",
+     "spec": "val rtrimCollation : collation",
+     "doc": "`rtrimCollation (a, b)` compares strings ignoring trailing ASCII space\nbytes (`0x20`, `RTRIM`).\n\n**Example** `SqliteValue.rtrimCollation (\"hi  \", \"hi\") = EQUAL`\n\n",
+     "page": "sig/SQLITE_VALUE.md#val-rtrimcollation"
+    },
+    {
+     "kind": "val",
+     "name": "compareWith",
+     "spec": "val compareWith : collation -> value * value -> order",
+     "doc": "`compareWith coll (a, b)` compares `a` and `b` in SQLite's total order.\n\nOrders `Null < (Int/Real numerically) < Text (via coll) < Blob`, comparing\n`Int64.int` and `real` exactly without precision loss near `2^53`.\n\n**Example** `SqliteValue.compareWith SqliteValue.binaryCollation (SqliteValue.Null, SqliteValue.Int 0) = LESS`\n\n",
+     "page": "sig/SQLITE_VALUE.md#val-comparewith"
+    },
+    {
+     "kind": "val",
+     "name": "compare",
+     "spec": "val compare : value * value -> order",
+     "doc": "`compare (a, b)` is `compareWith binaryCollation (a, b)`.\n\n**Example** `SqliteValue.compare (SqliteValue.Int 2, SqliteValue.Real 2.0) = EQUAL`\n\n",
+     "page": "sig/SQLITE_VALUE.md#val-compare"
+    },
+    {
+     "kind": "val",
+     "name": "equalWith",
+     "spec": "val equalWith : collation -> value * value -> bool",
+     "doc": "`equalWith coll (a, b)` is `compareWith coll (a, b) = EQUAL`.\n\n**Example** `SqliteValue.equalWith SqliteValue.nocaseCollation (SqliteValue.Text \"A\", SqliteValue.Text \"a\") = true`\n\n",
+     "page": "sig/SQLITE_VALUE.md#val-equalwith"
+    },
+    {
+     "kind": "val",
+     "name": "affinityFromTypeName",
+     "spec": "val affinityFromTypeName : string -> affinity",
+     "doc": "`affinityFromTypeName s` derives the SQLite 3.1 column affinity from a\ndeclared SQL type name string.\n\n**Example** `SqliteValue.affinityFromTypeName \"VARCHAR(64)\" = SqliteValue.AffinityText`\n\n",
+     "page": "sig/SQLITE_VALUE.md#val-affinityfromtypename"
+    },
+    {
+     "kind": "val",
+     "name": "applyAffinity",
+     "spec": "val applyAffinity : affinity * value -> value",
+     "doc": "`applyAffinity (aff, v)` coerces `v` according to SQLite affinity `aff`,\npreserving values that do not cleanly convert.\n\n**Example** `SqliteValue.compare (SqliteValue.applyAffinity (SqliteValue.AffinityInteger, SqliteValue.Text \"42\"), SqliteValue.Int 42) = EQUAL`\n\n",
+     "page": "sig/SQLITE_VALUE.md#val-applyaffinity"
+    },
+    {
+     "kind": "val",
+     "name": "toInt64",
+     "spec": "val toInt64 : value -> Int64.int",
+     "doc": "`toInt64 v` converts `v` to a 64-bit integer using SQLite `CAST(... AS INTEGER)` rules.\n\n**Example** `SqliteValue.toInt64 (SqliteValue.Text \"123abc\") = Int64.fromInt 123`\n\n",
+     "page": "sig/SQLITE_VALUE.md#val-toint64"
+    },
+    {
+     "kind": "val",
+     "name": "toReal",
+     "spec": "val toReal : value -> real",
+     "doc": "`toReal v` converts `v` to binary64 using SQLite `CAST(... AS REAL)` rules.\n\n**Example** `Real.== (SqliteValue.toReal (SqliteValue.Int 7), 7.0)`\n\n",
+     "page": "sig/SQLITE_VALUE.md#val-toreal"
+    },
+    {
+     "kind": "val",
+     "name": "toText",
+     "spec": "val toText : value -> string",
+     "doc": "`toText v` converts `v` to UTF-8 text using SQLite `CAST(... AS TEXT)` rules.\n\n**Example** `SqliteValue.toText (SqliteValue.Int 99) = \"99\"`\n\n",
+     "page": "sig/SQLITE_VALUE.md#val-totext"
+    },
+    {
+     "kind": "val",
+     "name": "toBlob",
+     "spec": "val toBlob : value -> Word8Vector.vector",
+     "doc": "`toBlob v` converts `v` to raw bytes using SQLite `CAST(... AS BLOB)` rules.\n\n**Example** `Word8Vector.length (SqliteValue.toBlob (SqliteValue.Text \"hi\")) = 2`\n\n",
+     "page": "sig/SQLITE_VALUE.md#val-toblob"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : value * value -> value",
+     "doc": "`add (a, b)` computes SQLite `a + b`, promoting 64-bit integer overflow to `Real`.\n\n**Example** `SqliteValue.compare (SqliteValue.add (SqliteValue.Int 2, SqliteValue.Int 3), SqliteValue.Int 5) = EQUAL`\n\n",
+     "page": "sig/SQLITE_VALUE.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : value * value -> value",
+     "doc": "`sub (a, b)` computes SQLite `a - b`, promoting 64-bit integer overflow to `Real`.\n\n**Example** `SqliteValue.compare (SqliteValue.sub (SqliteValue.Int 5, SqliteValue.Int 2), SqliteValue.Int 3) = EQUAL`\n\n",
+     "page": "sig/SQLITE_VALUE.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : value * value -> value",
+     "doc": "`mul (a, b)` computes SQLite `a * b`, promoting 64-bit integer overflow to `Real`.\n\n**Example** `SqliteValue.compare (SqliteValue.mul (SqliteValue.Int 4, SqliteValue.Int 5), SqliteValue.Int 20) = EQUAL`\n\n",
+     "page": "sig/SQLITE_VALUE.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "divide",
+     "spec": "val divide : value * value -> value",
+     "doc": "`divide (a, b)` computes SQLite `a / b`, returning `Null` on division by zero.\n\n**Example** `SqliteValue.isNull (SqliteValue.divide (SqliteValue.Int 1, SqliteValue.Int 0)) = true`\n\n",
+     "page": "sig/SQLITE_VALUE.md#val-divide"
+    },
+    {
+     "kind": "val",
+     "name": "modulo",
+     "spec": "val modulo : value * value -> value",
+     "doc": "`modulo (a, b)` computes SQLite `a % b`, returning `Null` on division by zero.\n\n**Example** `SqliteValue.compare (SqliteValue.modulo (SqliteValue.Int 7, SqliteValue.Int 3), SqliteValue.Int 1) = EQUAL`\n\n",
+     "page": "sig/SQLITE_VALUE.md#val-modulo"
+    },
+    {
+     "kind": "val",
+     "name": "negate",
+     "spec": "val negate : value -> value",
+     "doc": "`negate v` computes SQLite unary `-v`, promoting `-Int64.minInt` to `Real`.\n\n**Example** `SqliteValue.compare (SqliteValue.negate (SqliteValue.Int 5), SqliteValue.Int ~5) = EQUAL`\n\n",
+     "page": "sig/SQLITE_VALUE.md#val-negate"
+    },
+    {
+     "kind": "val",
+     "name": "bitAnd",
+     "spec": "val bitAnd : value * value -> value",
+     "doc": "`bitAnd (a, b)` computes SQLite bitwise `a & b`.\n\n**Example** `SqliteValue.compare (SqliteValue.bitAnd (SqliteValue.Int 6, SqliteValue.Int 3), SqliteValue.Int 2) = EQUAL`\n\n",
+     "page": "sig/SQLITE_VALUE.md#val-bitand"
+    },
+    {
+     "kind": "val",
+     "name": "bitOr",
+     "spec": "val bitOr : value * value -> value",
+     "doc": "`bitOr (a, b)` computes SQLite bitwise `a | b`.\n\n**Example** `SqliteValue.compare (SqliteValue.bitOr (SqliteValue.Int 4, SqliteValue.Int 2), SqliteValue.Int 6) = EQUAL`\n\n",
+     "page": "sig/SQLITE_VALUE.md#val-bitor"
+    },
+    {
+     "kind": "val",
+     "name": "bitNot",
+     "spec": "val bitNot : value -> value",
+     "doc": "`bitNot v` computes SQLite bitwise `~v`.\n\n**Example** `SqliteValue.compare (SqliteValue.bitNot (SqliteValue.Int 0), SqliteValue.Int ~1) = EQUAL`\n\n",
+     "page": "sig/SQLITE_VALUE.md#val-bitnot"
+    },
+    {
+     "kind": "val",
+     "name": "shiftLeft",
+     "spec": "val shiftLeft : value * value -> value",
+     "doc": "`shiftLeft (a, b)` computes SQLite bitwise `a << b` with exact 64-bit rules.\n\n**Example** `SqliteValue.compare (SqliteValue.shiftLeft (SqliteValue.Int 1, SqliteValue.Int 4), SqliteValue.Int 16) = EQUAL`\n\n",
+     "page": "sig/SQLITE_VALUE.md#val-shiftleft"
+    },
+    {
+     "kind": "val",
+     "name": "shiftRight",
+     "spec": "val shiftRight : value * value -> value",
+     "doc": "`shiftRight (a, b)` computes SQLite arithmetic `a >> b` with exact 64-bit rules.\n\n**Example** `SqliteValue.compare (SqliteValue.shiftRight (SqliteValue.Int 16, SqliteValue.Int 2), SqliteValue.Int 4) = EQUAL`\n\n",
+     "page": "sig/SQLITE_VALUE.md#val-shiftright"
+    },
+    {
+     "kind": "val",
+     "name": "sqlQuote",
+     "spec": "val sqlQuote : value -> string",
+     "doc": "`sqlQuote v` renders `v` as a SQLite SQL literal (the SQL `quote()` function).\n\n**Example** `SqliteValue.sqlQuote (SqliteValue.Text \"a'b\") = \"'a''b'\"`\n\n",
+     "page": "sig/SQLITE_VALUE.md#val-sqlquote"
+    }
+   ]
+  },
+  "SQLITE_VFS": {
+   "doc": "Pluggable Virtual File System (`DiskVfs`, `MemVfs`, and Antithesis-style\n`SimVfs` deterministic crash and fault-injection simulator).\n\nEvery storage, fsync, byte-range locking, and WAL-index shared-memory\noperation in `lib/sqlite` passes through this interface.\n\n",
+   "page": "sig/SQLITE_VFS.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "open_flag",
+     "spec": "datatype open_flag =\n    ReadOnly\n  | ReadWrite\n  | Create\n  | Exclusive\n  | MainDb\n  | MainJournal\n  | TempDb\n  | Wal\n  | Subjournal",
+     "doc": "File open flags matching SQLite VFS semantics.\n\n",
+     "page": "sig/SQLITE_VFS.md#type-open_flag"
+    },
+    {
+     "kind": "datatype",
+     "name": "lock_level",
+     "spec": "datatype lock_level =\n    LockNone\n  | LockShared\n  | LockReserved\n  | LockPending\n  | LockExclusive",
+     "doc": "The five SQLite rollback-journal advisory lock levels.\n\n",
+     "page": "sig/SQLITE_VFS.md#type-lock_level"
+    },
+    {
+     "kind": "datatype",
+     "name": "sync_mode",
+     "spec": "datatype sync_mode =\n    SyncNormal\n  | SyncFull\n  | SyncDataOnly",
+     "doc": "Durability level requested by `sync`.\n\n",
+     "page": "sig/SQLITE_VFS.md#type-sync_mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "shm_lock_op",
+     "spec": "datatype shm_lock_op =\n    ShmLockShared\n  | ShmLockExclusive\n  | ShmUnlockShared\n  | ShmUnlockExclusive",
+     "doc": "WAL-index (`-shm`) byte-range lock operations.\n\n",
+     "page": "sig/SQLITE_VFS.md#type-shm_lock_op"
+    },
+    {
+     "kind": "datatype",
+     "name": "io_error_kind",
+     "spec": "datatype io_error_kind =\n    IoRead\n  | IoShortRead\n  | IoWrite\n  | IoFsync\n  | IoDirFsync\n  | IoTruncate\n  | IoFstat\n  | IoLock\n  | IoBusy\n  | IoNoSpc\n  | IoAcces\n  | IoCorrupt\n  | IoShmMap\n  | IoShmLock\n  | IoOther of string",
+     "doc": "Structured VFS I/O and locking failure classes.\n\n",
+     "page": "sig/SQLITE_VFS.md#type-io_error_kind"
+    },
+    {
+     "kind": "exception",
+     "name": "VfsError",
+     "spec": "exception VfsError of io_error_kind * string",
+     "doc": "Raised by VFS operations on I/O, permission, or space errors.\n\n",
+     "page": "sig/SQLITE_VFS.md#exn-vfserror"
+    },
+    {
+     "kind": "type",
+     "name": "file",
+     "spec": "type file",
+     "doc": "An open VFS file handle.\n\n",
+     "page": "sig/SQLITE_VFS.md#type-file"
+    },
+    {
+     "kind": "type",
+     "name": "shm_region",
+     "spec": "type shm_region",
+     "doc": "A mapped shared-memory WAL-index (`-shm`) region.\n\n",
+     "page": "sig/SQLITE_VFS.md#type-shm_region"
+    },
+    {
+     "kind": "type",
+     "name": "vfs",
+     "spec": "type vfs",
+     "doc": "A Virtual File System backend instance.\n\n",
+     "page": "sig/SQLITE_VFS.md#type-vfs"
+    },
+    {
+     "kind": "type",
+     "name": "sim_config",
+     "spec": "type sim_config =\n  {seed : Word64.word,\n   sectorSize : int,\n   failAfterWrites : int option,\n   failAfterSyncs : int option,\n   ioErrorRatePpm : int,\n   shortReadRatePpm : int,\n   enospcLimitBytes : Position.int option,\n   tearSectorOnCrash : bool,\n   reorderUnflushed : bool}",
+     "doc": "Configuration for deterministic simulation and fault injection (`SimVfs`).\n\n",
+     "page": "sig/SQLITE_VFS.md#type-sim_config"
+    },
+    {
+     "kind": "type",
+     "name": "sim_stats",
+     "spec": "type sim_stats =\n  {reads : int,\n   writes : int,\n   syncs : int,\n   dirSyncs : int,\n   truncates : int,\n   lockOps : int,\n   injectedFaults : int,\n   crashes : int}",
+     "doc": "Counters collected by a `SimVfs` simulation environment.\n\n",
+     "page": "sig/SQLITE_VFS.md#type-sim_stats"
+    },
+    {
+     "kind": "type",
+     "name": "sim_env",
+     "spec": "type sim_env",
+     "doc": "Controller handle for inspecting and crashing a simulated disk environment.\n\n",
+     "page": "sig/SQLITE_VFS.md#type-sim_env"
+    },
+    {
+     "kind": "val",
+     "name": "defaultSimConfig",
+     "spec": "val defaultSimConfig : Word64.word -> sim_config",
+     "doc": "`defaultSimConfig seed` is a clean `SimVfs` config with 512-byte sectors,\nzero fault rates, torn sectors enabled on crash, and volatile write reordering.\n\n**Example** `#sectorSize (SqliteVfs.defaultSimConfig 0w1) = 512`\n\n",
+     "page": "sig/SQLITE_VFS.md#val-defaultsimconfig"
+    },
+    {
+     "kind": "val",
+     "name": "diskVfs",
+     "spec": "val diskVfs : unit -> vfs",
+     "doc": "`diskVfs ()` is the production OS filesystem VFS backed by `Posix` and `Shm`\nwith a process-local `(dev, ino)` lock table.\n\n",
+     "page": "sig/SQLITE_VFS.md#val-diskvfs"
+    },
+    {
+     "kind": "val",
+     "name": "memVfs",
+     "spec": "val memVfs : unit -> vfs",
+     "doc": "`memVfs ()` is a pure in-memory VFS with shared-memory and advisory lock\nemulation for `:memory:` and named in-memory databases.\n\n",
+     "page": "sig/SQLITE_VFS.md#val-memvfs"
+    },
+    {
+     "kind": "val",
+     "name": "simVfs",
+     "spec": "val simVfs : sim_config -> sim_env * vfs",
+     "doc": "`simVfs cfg` constructs a deterministic simulated filesystem separating\nvolatile page cache from durable disk sectors.\n\n",
+     "page": "sig/SQLITE_VFS.md#val-simvfs"
+    },
+    {
+     "kind": "val",
+     "name": "simPowerCut",
+     "spec": "val simPowerCut : sim_env -> unit",
+     "doc": "`simPowerCut env` simulates instantaneous power loss on `env`.\n\nDrops all un-fsynced writes and directory mutations (with optional torn\n512-byte sectors) and forcibly invalidates all open handles and locks.\n\n",
+     "page": "sig/SQLITE_VFS.md#val-simpowercut"
+    },
+    {
+     "kind": "val",
+     "name": "simStats",
+     "spec": "val simStats : sim_env -> sim_stats",
+     "doc": "`simStats env` returns the operation and injected-fault counters of `env`.\n\n",
+     "page": "sig/SQLITE_VFS.md#val-simstats"
+    },
+    {
+     "kind": "val",
+     "name": "simSetConfig",
+     "spec": "val simSetConfig : sim_env * sim_config -> unit",
+     "doc": "`simSetConfig (env, cfg)` updates fault-injection parameters on `env`.\n\n",
+     "page": "sig/SQLITE_VFS.md#val-simsetconfig"
+    },
+    {
+     "kind": "val",
+     "name": "simSnapshotDisk",
+     "spec": "val simSnapshotDisk : sim_env -> (string * Word8Vector.vector) list",
+     "doc": "`simSnapshotDisk env` returns every durable file on the simulated disk as\n`(path, bytes)` for inspection or cross-checking with C SQLite 3.\n\n",
+     "page": "sig/SQLITE_VFS.md#val-simsnapshotdisk"
+    },
+    {
+     "kind": "val",
+     "name": "openFile",
+     "spec": "val openFile : vfs * string * open_flag list -> file",
+     "doc": "`openFile (v, path, flags)` opens or creates `path` on VFS `v`.\n\nRaises `VfsError` on failure.\n\n",
+     "page": "sig/SQLITE_VFS.md#val-openfile"
+    },
+    {
+     "kind": "val",
+     "name": "closeFile",
+     "spec": "val closeFile : file -> unit",
+     "doc": "`closeFile f` closes `f` and releases its locks safely without dropping\nlocks held by sibling descriptors on the same inode.\n\n",
+     "page": "sig/SQLITE_VFS.md#val-closefile"
+    },
+    {
+     "kind": "val",
+     "name": "readAt",
+     "spec": "val readAt : file * Position.int * int -> Word8Vector.vector",
+     "doc": "`readAt (f, offset, len)` reads up to `len` bytes starting at `offset`.\n\nZero-fills short reads past EOF per SQLite VFS semantics or raises\n`VfsError (IoShortRead, ...)` when configured.\n\n",
+     "page": "sig/SQLITE_VFS.md#val-readat"
+    },
+    {
+     "kind": "val",
+     "name": "writeAt",
+     "spec": "val writeAt : file * Position.int * Word8Vector.vector -> unit",
+     "doc": "`writeAt (f, offset, bytes)` writes all bytes at `offset`.\n\nRaises `VfsError` on short write, `ENOSPC`, or I/O error.\n\n",
+     "page": "sig/SQLITE_VFS.md#val-writeat"
+    },
+    {
+     "kind": "val",
+     "name": "truncate",
+     "spec": "val truncate : file * Position.int -> unit",
+     "doc": "`truncate (f, size)` sets the length of `f` to `size` bytes.\n\n",
+     "page": "sig/SQLITE_VFS.md#val-truncate"
+    },
+    {
+     "kind": "val",
+     "name": "sync",
+     "spec": "val sync : file * sync_mode -> unit",
+     "doc": "`sync (f, mode)` flushes file data to durable storage.\n\n",
+     "page": "sig/SQLITE_VFS.md#val-sync"
+    },
+    {
+     "kind": "val",
+     "name": "fileSize",
+     "spec": "val fileSize : file -> Position.int",
+     "doc": "`fileSize f` returns the current byte length of `f`.\n\n",
+     "page": "sig/SQLITE_VFS.md#val-filesize"
+    },
+    {
+     "kind": "val",
+     "name": "lock",
+     "spec": "val lock : file * lock_level -> bool",
+     "doc": "`lock (f, level)` attempts to upgrade `f`'s advisory lock to `level`,\nreturning `false` if another connection holds a conflicting lock.\n\n",
+     "page": "sig/SQLITE_VFS.md#val-lock"
+    },
+    {
+     "kind": "val",
+     "name": "unlock",
+     "spec": "val unlock : file * lock_level -> unit",
+     "doc": "`unlock (f, level)` downgrades `f`'s advisory lock to `level`.\n\n",
+     "page": "sig/SQLITE_VFS.md#val-unlock"
+    },
+    {
+     "kind": "val",
+     "name": "checkReservedLock",
+     "spec": "val checkReservedLock : file -> bool",
+     "doc": "`checkReservedLock f` is `true` if any connection holds a `LockReserved`\nor stronger lock on `f`.\n\n",
+     "page": "sig/SQLITE_VFS.md#val-checkreservedlock"
+    },
+    {
+     "kind": "val",
+     "name": "shmMap",
+     "spec": "val shmMap : file * int * int * bool -> shm_region",
+     "doc": "`shmMap (f, regionIdx, regionSize, extend)` maps 32 KiB `-shm` region\n`regionIdx` associated with database file `f`.\n\n",
+     "page": "sig/SQLITE_VFS.md#val-shmmap"
+    },
+    {
+     "kind": "val",
+     "name": "shmUnmap",
+     "spec": "val shmUnmap : file * bool -> unit",
+     "doc": "`shmUnmap (f, deleteFlag)` unmaps all `-shm` regions of `f`, unlinking\nthe `-shm` file when `deleteFlag` is `true`.\n\n",
+     "page": "sig/SQLITE_VFS.md#val-shmunmap"
+    },
+    {
+     "kind": "val",
+     "name": "shmLock",
+     "spec": "val shmLock : file * int * int * shm_lock_op -> bool",
+     "doc": "`shmLock (f, offset, count, lockOp)` acquires or releases `count` WAL-index\nlock slots starting at `offset` (`0..7`), returning `false` if busy.\n\n",
+     "page": "sig/SQLITE_VFS.md#val-shmlock"
+    },
+    {
+     "kind": "val",
+     "name": "shmRead",
+     "spec": "val shmRead : shm_region * int * int -> Word8Vector.vector",
+     "doc": "`shmRead (r, off, len)` copies `len` bytes from `-shm` region `r` at `off`.\n\n",
+     "page": "sig/SQLITE_VFS.md#val-shmread"
+    },
+    {
+     "kind": "val",
+     "name": "shmWrite",
+     "spec": "val shmWrite : shm_region * int * Word8Vector.vector -> unit",
+     "doc": "`shmWrite (r, off, bytes)` writes `bytes` into `-shm` region `r` at `off`.\n\n",
+     "page": "sig/SQLITE_VFS.md#val-shmwrite"
+    },
+    {
+     "kind": "val",
+     "name": "shmLoad32",
+     "spec": "val shmLoad32 : shm_region * int -> Word32.word",
+     "doc": "`shmLoad32 (r, off)` atomically loads an aligned 32-bit word from `r`.\n\n",
+     "page": "sig/SQLITE_VFS.md#val-shmload32"
+    },
+    {
+     "kind": "val",
+     "name": "shmStore32",
+     "spec": "val shmStore32 : shm_region * int * Word32.word -> unit",
+     "doc": "`shmStore32 (r, off, w)` atomically stores an aligned 32-bit word into `r`.\n\n",
+     "page": "sig/SQLITE_VFS.md#val-shmstore32"
+    },
+    {
+     "kind": "val",
+     "name": "shmBarrier",
+     "spec": "val shmBarrier : file -> unit",
+     "doc": "`shmBarrier f` issues a full memory barrier across shared-memory mappings.\n\n",
+     "page": "sig/SQLITE_VFS.md#val-shmbarrier"
+    },
+    {
+     "kind": "val",
+     "name": "deleteFile",
+     "spec": "val deleteFile : vfs * string * bool -> unit",
+     "doc": "`deleteFile (v, path, syncDir)` removes `path`, optionally syncing its\nparent directory for crash durability.\n\n",
+     "page": "sig/SQLITE_VFS.md#val-deletefile"
+    },
+    {
+     "kind": "val",
+     "name": "fileExists",
+     "spec": "val fileExists : vfs * string -> bool",
+     "doc": "`fileExists (v, path)` is `true` iff `path` exists on `v`.\n\n",
+     "page": "sig/SQLITE_VFS.md#val-fileexists"
+    },
+    {
+     "kind": "val",
+     "name": "fullPath",
+     "spec": "val fullPath : vfs * string -> string",
+     "doc": "`fullPath (v, path)` canonicalizes `path` on `v`.\n\n",
+     "page": "sig/SQLITE_VFS.md#val-fullpath"
+    },
+    {
+     "kind": "val",
+     "name": "randomBytes",
+     "spec": "val randomBytes : vfs * int -> Word8Vector.vector",
+     "doc": "`randomBytes (v, n)` returns `n` pseudo-random bytes (deterministic on `SimVfs`).\n\n",
+     "page": "sig/SQLITE_VFS.md#val-randombytes"
+    },
+    {
+     "kind": "val",
+     "name": "sleepMicros",
+     "spec": "val sleepMicros : vfs * int -> unit",
+     "doc": "`sleepMicros (v, us)` sleeps for `us` microseconds (advances virtual clock on `SimVfs`).\n\n",
+     "page": "sig/SQLITE_VFS.md#val-sleepmicros"
+    }
+   ]
+  },
+  "SQLITE_VTAB": {
+   "doc": "Virtual Table (`VTAB`) protocol for table-valued functions and custom\nstorage engines (including built-in `FTS5`, `R*Tree`, `json_each`, and `json_tree`).\n\n",
+   "page": "sig/SQLITE_VTAB.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "constraint_op",
+     "spec": "datatype constraint_op =\n    Eq\n  | Gt\n  | Le\n  | Lt\n  | Ge\n  | Match\n  | Like\n  | Glob\n  | Regexp\n  | Ne\n  | IsNot\n  | IsNotNull\n  | IsNull\n  | Is\n  | Limit\n  | Offset",
+     "doc": "Planner constraint operators pushed down to `bestIndex`.\n\n",
+     "page": "sig/SQLITE_VTAB.md#type-constraint_op"
+    },
+    {
+     "kind": "type",
+     "name": "index_constraint",
+     "spec": "type index_constraint =\n  {col : int,\n   cOp : constraint_op,\n   usable : bool}",
+     "doc": "A single planner `WHERE` constraint on column `col`.\n\n",
+     "page": "sig/SQLITE_VTAB.md#type-index_constraint"
+    },
+    {
+     "kind": "type",
+     "name": "order_by_term",
+     "spec": "type order_by_term =\n  {col : int,\n   desc : bool}",
+     "doc": "A requested `ORDER BY` column from the planner.\n\n",
+     "page": "sig/SQLITE_VTAB.md#type-order_by_term"
+    },
+    {
+     "kind": "type",
+     "name": "index_info",
+     "spec": "type index_info =\n  {constraints : index_constraint list,\n   orderBy : order_by_term list,\n   colUsed : Word64.word}",
+     "doc": "Input passed to a virtual table's `bestIndex` method.\n\n",
+     "page": "sig/SQLITE_VTAB.md#type-index_info"
+    },
+    {
+     "kind": "type",
+     "name": "constraint_usage",
+     "spec": "type constraint_usage =\n  {argvIndex : int option,\n   omit : bool}",
+     "doc": "Per-constraint disposition chosen by `bestIndex`.\n\n",
+     "page": "sig/SQLITE_VTAB.md#type-constraint_usage"
+    },
+    {
+     "kind": "type",
+     "name": "index_plan",
+     "spec": "type index_plan =\n  {usage : constraint_usage list,\n   idxNum : int,\n   idxStr : string,\n   orderByConsumed : bool,\n   estimatedCost : real,\n   estimatedRows : Int64.int,\n   unique : bool}",
+     "doc": "Query plan returned by `bestIndex` to the cost-based planner.\n\n",
+     "page": "sig/SQLITE_VTAB.md#type-index_plan"
+    },
+    {
+     "kind": "datatype",
+     "name": "update_op",
+     "spec": "datatype update_op =\n    VtabDelete of Int64.int\n  | VtabInsert of {rowid : Int64.int option, values : SqliteValue.value list}\n  | VtabUpdate of {oldRowid : Int64.int, newRowid : Int64.int, values : SqliteValue.value list}",
+     "doc": "Mutation request passed to a writable virtual table's `update` method.\n\n",
+     "page": "sig/SQLITE_VTAB.md#type-update_op"
+    },
+    {
+     "kind": "type",
+     "name": "cursor",
+     "spec": "type cursor =\n  {filter : int * string * SqliteValue.value list -> unit,\n   next : unit -> unit,\n   eof : unit -> bool,\n   column : int -> SqliteValue.value,\n   rowid : unit -> Int64.int,\n   close : unit -> unit}",
+     "doc": "Pull-based scan cursor over a virtual table instance.\n\n",
+     "page": "sig/SQLITE_VTAB.md#type-cursor"
+    },
+    {
+     "kind": "type",
+     "name": "vtab",
+     "spec": "type vtab =\n  {schemaSql : string,\n   bestIndex : index_info -> index_plan,\n   openCursor : unit -> cursor,\n   update : (update_op -> Int64.int) option,\n   beginTx : (unit -> unit) option,\n   syncTx : (unit -> unit) option,\n   commitTx : (unit -> unit) option,\n   rollbackTx : (unit -> unit) option,\n   savepoint : (int -> unit) option,\n   release : (int -> unit) option,\n   rollbackTo : (int -> unit) option,\n   rename : (string -> unit) option,\n   disconnect : unit -> unit,\n   destroy : unit -> unit}",
+     "doc": "Live virtual table instance bound to a schema table name.\n\n",
+     "page": "sig/SQLITE_VTAB.md#type-vtab"
+    },
+    {
+     "kind": "type",
+     "name": "exec_sql",
+     "spec": "type exec_sql = string * SqliteValue.value list -> SqliteValue.value list list",
+     "doc": "Callback allowing shadow-table virtual modules to execute internal SQL.\n\n",
+     "page": "sig/SQLITE_VTAB.md#type-exec_sql"
+    },
+    {
+     "kind": "type",
+     "name": "module_impl",
+     "spec": "type module_impl =\n  {create : (exec_sql * string * string * string list -> vtab) option,\n   connect : exec_sql * string * string * string list -> vtab}",
+     "doc": "Registered virtual table module factory (`xCreate` and `xConnect`).\n\n",
+     "page": "sig/SQLITE_VTAB.md#type-module_impl"
+    },
+    {
+     "kind": "val",
+     "name": "readOnlyModule",
+     "spec": "val readOnlyModule : (exec_sql * string * string * string list -> vtab) -> module_impl",
+     "doc": "`readOnlyModule connect` constructs an eponymous read-only module\n(where `create = NONE`).\n\n",
+     "page": "sig/SQLITE_VTAB.md#val-readonlymodule"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Sqlite": "SQLITE",
+  "SqliteBackup": "SQLITE_BACKUP",
+  "SqliteBtree": "SQLITE_BTREE",
+  "SqliteFormat": "SQLITE_FORMAT",
+  "SqliteFts5": "SQLITE_FTS5",
+  "SqlitePager": "SQLITE_PAGER",
+  "SqlitePlan": "SQLITE_PLAN",
+  "SqliteRtree": "SQLITE_RTREE",
+  "SqliteSchema": "SQLITE_SCHEMA",
+  "SqliteSql": "SQLITE_SQL",
+  "SqliteValue": "SQLITE_VALUE",
+  "SqliteVfs": "SQLITE_VFS",
+  "SqliteVtab": "SQLITE_VTAB"
+ }
+}

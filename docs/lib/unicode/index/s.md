@@ -9,6 +9,7 @@
 - `skeleton` (val): [UNICODE_SECURITY](../sig/UNICODE_SECURITY.md#val-skeleton)
 - `SpaceSeparator` (con): [CODE_POINT](../sig/CODE_POINT.md#con-spaceseparator)
 - `SpacingMark` (con): [CODE_POINT](../sig/CODE_POINT.md#con-spacingmark)
+- `startsWith` (val): [ASCII](../sig/ASCII.md#val-startswith)
 - `status` (type): [UNICODE_SECURITY](../sig/UNICODE_SECURITY.md#type-status)
 - `status` (val): [UNICODE_SECURITY](../sig/UNICODE_SECURITY.md#val-status)
 - `Surrogate` (con): [CODE_POINT](../sig/CODE_POINT.md#con-surrogate)

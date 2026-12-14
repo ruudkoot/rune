@@ -1,41 +1,43 @@
-(* A hash function that reads its message in pieces: the context holds
-   what it has read, and `finish` gives the digest, as raw bytes.
+(* Extended streaming cryptographic digest signature supporting both `string` and `Word8Vector.vector`.
 
    Area: Digests *)
 signature DIGEST =
 sig
-  (* The function's name, as its standard writes it.
-
-     Example: `Sha256.name = "SHA-256"` *)
+  (* The algorithm's standard name (e.g. `"SHA-256"`, `"MD5"`). *)
   val name : string
 
-  (* The bytes of a digest.
-
-     Example: `Sha256.size = 32` *)
+  (* The digest output size in bytes (32 for SHA-256, 16 for MD5). *)
   val size : int
 
-  (* The bytes of a block, what HMAC pads its key to.
-
-     Example: `Sha256.blockSize = 64` *)
+  (* The compression block size in bytes (64 for SHA-256 and MD5). *)
   val blockSize : int
 
-  (* What has been read of a message. *)
+  (* Immutable running hash state. *)
   type context
 
-  (* The context that has read nothing. *)
+  (* Fresh initial context before reading any message bytes. *)
   val empty : context
 
-  (* `update (c, s)` is `c` having read `s` after what it had read. *)
+  (* `update (c, s)` feeds raw string bytes `s` into `c`. *)
   val update : context * string -> context
 
-  (* `finish c` is the digest of what `c` has read.
+  (* `updateBytes (c, v)` feeds `Word8Vector.vector` `v` into `c`. *)
+  val updateBytes : context * Word8Vector.vector -> context
 
-     Law: `finish (update (update (empty, a), b)) = digest (a ^ b)` *)
+  (* `updateSlice (c, sl)` feeds `Word8VectorSlice.slice` `sl` into `c` without copying. *)
+  val updateSlice : context * Word8VectorSlice.slice -> context
+
+  (* `finish c` finalizes `c` and returns the raw digest byte string. *)
   val finish : context -> string
 
-  (* `digest s` is the digest of `s`.
+  (* `finishBytes c` finalizes `c` and returns the raw digest as a `Word8Vector.vector`. *)
+  val finishBytes : context -> Word8Vector.vector
 
-     Example: `Hex.fromBytes (Sha256.digest "abc") =
-     "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"` *)
+  (* `digest s` hashes raw byte string `s` in one shot.
+
+     Example: `String.size (Md5.digest "") = 16 andalso Char.ord (String.sub (Md5.digest "", 0)) = 0xd4` *)
   val digest : string -> string
+
+  (* `digestBytes v` hashes `Word8Vector.vector` `v` in one shot. *)
+  val digestBytes : Word8Vector.vector -> Word8Vector.vector
 end

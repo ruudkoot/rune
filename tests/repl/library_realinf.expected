@@ -1,0 +1,40 @@
+- = - marked: :reload! comes back here
+- loaded lib/rational, lib/realinf
+- already loaded realinf
+- val it = 42 : BigFloat.t
+- val it = 1 : RealBall.t
+- val it = 1.4142135623730950488 ± 9.043e-20 : RealBall.t
+- val it = 3 - 4i : ComplexBall.t
+- val it = 1 + (0.1411200080598672221 ± 9.001e-21)i : ComplexBall.t
+- val it = 3.1415926535897932385 : RealInf.t
+- val it = () : unit
+- val it = 3.1415926535897932384626433832795028841971693993751 : RealInf.t
+- val it = 0 ± 2.026e-308 : RealInf.t
+- val it = (0 ± 5.563e-309) + (0 ± 2.649e-318)i : ComplexInf.t
+- val it = 1 + (0 ± 2.649e-318)i : ComplexInf.t
+- val it = 3.1415926535897932384626433832795028841971693993751 + 2.7182818284590452353602874713526624977572470937i
+  : ComplexInf.t
+- val it = () : unit
+- val it = 1.4142135623730950488016887242096980785696718753769 ± 4.808e-50
+  : RealInf.t
+- val it = () : unit
+- val it = 0 +/- 3.552e-64 : RealInf.t
+- val it = () : unit
+- val it = 10 : int
+- val it = () : unit
+- val it = () : unit
+- val it = 3.1415926536 : RealInf.t
+- val it = () : unit
+- val it = () : unit
+- back to the mark
+- stdIn:1:1: error: unbound variable or constructor: RealInf.pi
+- loaded lib/rational, lib/realinf
+- val it = 3.1415926535897932385 : RealInf.t
+- marked: :reload! comes back here
+- loaded lib/unicode, lib/collections, lib/math
+- val it = {im = 0.0, re = 0.0} : {im : real, re : real}
+- stdIn:1:1: error: unbound variable or constructor: MathInternal.pi
+- back to the mark
+- stdIn:1:1: error: unbound variable or constructor: Complex.zero
+- val it = 3.1415926535897932385 : RealInf.t
+- 

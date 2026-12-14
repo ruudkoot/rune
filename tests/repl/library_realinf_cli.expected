@@ -1,0 +1,11 @@
+- - already loaded realinf
+- val it = 7 : BigFloat.t
+- val it = 1.4142135623730950488 ± 9.043e-20 : RealBall.t
+- val it = 1 + (0.1411200080598672221 ± 9.001e-21)i : ComplexBall.t
+- val it = 3.1415926535897932385 : RealInf.t
+- val it = 0 ± 2.031e-308 : RealInf.t
+- val it = (0 ± 5.563e-309) + (0 ± 2.649e-318)i : ComplexInf.t
+- val it = 1 + (0 ± 2.649e-318)i : ComplexInf.t
+- val it = () : unit
+- val it = 2.71828182846 : RealInf.t
+- 

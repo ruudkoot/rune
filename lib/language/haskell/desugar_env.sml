@@ -59,6 +59,7 @@ struct
 
   fun classes () = HsInfer.classes (#infer (prog ()))
   fun valueScheme k = HsInfer.valueScheme (#infer (prog ()), k)
+  fun tyconKind k = HsInfer.tyconKind (#infer (prog ()), k)
 
   fun prelude (space, name) =
     case #prelude (prog ()) (space, name) of
