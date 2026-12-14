@@ -55,8 +55,8 @@ What it rests on:
 ## Status
 
 Written 2026-12-06 against master `778e32b691`, on branch `testing-time`. Rebased onto master `9efdc7cf11` (PR #101)
-and decided by the owner on 2026-12-12: every decision as recommended. Being implemented on `testing-time`; each
-milestone is merged there from its own branch.
+and decided by the owner on 2026-12-12: every decision as recommended. Implemented on `testing-time`: each milestone
+was merged there from its own branch, and the branch waits for the owner's merge into master.
 
 | Milestone | Decision | State |
 |---|---|---|
@@ -64,19 +64,26 @@ milestone is merged there from its own branch.
 | M1. The nightly under six hours | D8, D10 | done, `df648a864e` and `4a8bbc626c`; on CI 5 h 28 in one job, then replaced by M9's fan-out |
 | M2. Measurement in the runner | D10, D1 | done, `a36ed07720` |
 | M3. Components and suites | D2 | done, `876d27e5b3` |
-| M4. The levels | D1, D4, D5, D9 | done, `bc3e26d2f9`; `make check` passes; its 15-minute run waits for an idle machine |
-| M5. The hosts' outputs cached | D3, D6 | not started (after M6) |
-| M6. The hosts out of the default | D6 | in progress |
+| M4. The levels | D1, D4, D5, D9 | done, `bc3e26d2f9`; `make check` passes; at this campaign's cap of 12 CPUs it took 21.9 min, 13 to 16 min with 16 CPUs [estimate]; the owner accepted that timing |
+| M5. The hosts' outputs cached | D3, D6 | done, `f112da6437`; a second Poly/ML run took 78 % less of the host's CPU, with the same verdicts; on CI the second night reused all 3,033 outputs kept, and the host tests took 95 % less CPU (run 49185026867) |
+| M6. The hosts out of the default | D6 | done, `cc2c6dbef5`; with the hosts hidden, `make`, `make check` and the campaign pass but for failures explained and fixed since |
 | M7. Slow tests | D10, D4 | done, `e5b2343809`; `quick` within its budget, `634ce5c1f7` and `7973fadde2` |
 | M8. Make to the runner | D9 | done, `b508105f59`; in a tree built by `make` alone the milestone passed but for one test's needs, fixed in `b9def195d8` |
-| M9. CI | D7, D8, D5 | the runner's and CI's side done, `902e28f50b` and `bffcdccc54`: on CI the check passes in 1 h 11 and the nightly in 1 h 25-1 h 35; a job per host waits for M6 |
-| M10. Docs, instructions and memory | D12 | the part that M6 does not touch done, `d105f5a84a`; the rest after M6 |
+| M9. CI | D7, D8, D5 | done: the runner's and CI's side `902e28f50b` and `bffcdccc54`; a job per host `24db4ee7f7`, and its first nights' fixes `dc08e3fa0e`. On CI the check passes in 47 min to 1 h 13; the nightly passes every job in 1 h 29 to 2 h 04 (runs 49175414492 and 49185026867) |
+| M10. Docs, instructions and memory | D12 | done, `d105f5a84a`, `01dd99c950` and `182e6eb2bd`; the agents' memory and the cloud session hook wait for the owner's merge |
 | M11. The coverage guard | D11 | done, `634ce5c1f7`; D11's split ruled and done, `e1b6f611bb`; passes on CI |
 
-**Open with the owner.** Two things, neither blocking:
-- the lead's ruling under D11, which splits the coverage guard (M11 in *What the implementation changed in the
-  plan*);
-- whether CI should also run the `hs` corpus and the FFI portability tests (*The first runs on GitHub*).
+**Open with the owner.** None blocks the merge:
+- the merge of `testing-time` into master, by pull request;
+- the agents' memory, rewritten at that merge, and the cloud session hook (M10 in *What the implementation changed
+  in the plan*);
+- the lead's ruling under D11, which splits the coverage guard (M11, ibid.);
+- the lead's ruling that `cross` runs in a job of its own beside the hosts' jobs (M9's host side, ibid.);
+- whether CI should also run the `hs` corpus, the FFI portability tests (*The first runs on GitHub*) and the
+  Windows tests (defect 48).
+
+The owner accepted the milestone's timing and runs the 15-minute run on the whole machine; SML/NJ's archives get no
+second source (2026-12-14).
 
 The lead starts the workflow runs on the branch (the owner, 2026-12-12).
 
@@ -157,6 +164,33 @@ The lead started these runs on the branch `testing-time` (the owner, 2026-12-12)
   - Rune's six groups 20-60 min, the compiler mutants 32-62 min, the guard 43 min (before D11's ruling below).
 - **With the guard's split and M10's first part** (run 49101801575, `d105f5a84a`): passed in 1 h 25. The longest
   jobs were the hosts' longer job and rhc's first shard, 1 h 16 each.
+- **With a job per host** (run 49151800718, `366346655b`, every cache empty): 2 h 06.
+  - build 7 min; Rune's six groups, the compiler mutants, the guard and `sdl` passed;
+  - `cross` built every host, SML/NJ 2026.2's LLVM among them, and passed in 1 h 11; Poly/ML took 9 min, MLton
+    25 min, MLKit 49 min;
+  - `measure` set the time at 1 h 59; its 241 tests took 1.77 times the CPU of the night before (below);
+  - five jobs failed, each in what the job per host changed (below).
+- **With those fixes** (run 49166936118, `836e4c2c67`): 1 h 20. Every job passed but `cross`, which SML/NJ's
+  server did not answer (below). `measure` took 1 h 07, and the hosts' jobs 12 min (Poly/ML) to 1 h 12 (SML/NJ 2026.2,
+  which built its LLVM).
+- **With M5 and the archives' cache** (run 49175414492, `dc08e3fa0e`, the hosts' caches empty again): every job
+  passed, in 1 h 29. MLKit took 1 h 09, `cross` 1 h 02 and `measure` 1 h 23.
+- **The next night** (run 49185026867, the same commit): every job passed, in 2 h 04, of which `measure` took 1 h 58
+  on a slow runner (below).
+  - Every output kept the night before was reused, 3,033 of them, and none was refused. The host tests took 737
+    CPU-s, against 14,945 [counted]:
+
+    | Host | Outputs reused | Host tests' CPU-s, first night | Next night | Job, first night | Next night |
+    |---|---|---|---|---|---|
+    | MLKit | 508 (11 ran, explained by `HOST-FLAKY`) | 6,836 | 369 | 69 min | 13 min |
+    | MLton | 519 | 4,298 | 63 | 43 min | 6 min |
+    | SML/NJ 2026.2 | 518 (1 ran) | 1,985 | 86 | 53 min | 6 min |
+    | SML/NJ 110.99.9, 32-bit | 452 (1 ran) | 802 | 109 | 12 min | 6 min |
+    | SML/NJ 110.99.9 | 518 (1 ran) | 649 | 58 | 10 min | 4 min |
+    | Poly/ML | 518 | 375 | 52 | 8 min | 4 min |
+
+  - The first night also built the hosts from their archives, so its jobs' times overstate M5's share; the CPU of the
+    host tests is M5's alone. `cross` took 27 min with its cache warm.
 
 **The pull-request check.**
 - **In M9's shape** (run 49080161550, `d09f4982d8`): build 13 min, then 8 shards of 26-41 min.
@@ -167,7 +201,9 @@ The lead started these runs on the branch `testing-time` (the owner, 2026-12-12)
   - 1 h 11 in all, of which two shards waited 18 and 22 min for a runner beside a nightly.
   - Alone, about 54 min [estimate].
 - **Again** (run 49101799370, `d105f5a84a`): passed in 1 h 11, with two shards queued 17-20 min.
-
+- **With no shard waiting** (run 49151798146, `366346655b`): passed in 47 min. Build 7 min, shards 28-40 min.
+- **Beside a nightly** (runs 49166933221 and 49185030519): passed in 1 h 13 and in 56 min, with shards waiting for a
+  runner for up to half an hour.
 **What failed, and the fixes** (`bffcdccc54`, `454b0756ba`):
 - **19 `budgets/*` tests**, 7 times over their instruction budgets; the nightly's "rest" group failed the same way.
   - The cause: the compiler's memo of the library sources keeps each file's device, inode, size, mtime and ctime
@@ -201,6 +237,52 @@ The lead started these runs on the branch `testing-time` (the owner, 2026-12-12)
   - 3 FFI portability tests, which need libffi's cross builds.
 
   Running either in CI would be new coverage, not a fix, and is left out.
+
+**The runners differ.** The same tests took different CPU on different nights, as the median ratio of each test's
+CPU to the night before shows (run 49151800718 against 49101801575, tests over 5 s) [counted]:
+- `measure` 1.77 (from 1.72 to 1.84 for nine tests in ten);
+- Rune's `lang` group 1.23;
+- rhc's first shard 0.62.
+
+Within a job the ratio is nearly the same for every test, and between jobs it goes both ways, which a change of
+code would not do: the jobs ran on machines of different speeds. So a figure from one CI job carries a spread of
+about three times; the CPU of record and the budgets are taken on this machine for that reason.
+
+**What failed on the first nights of a job per host, and the fixes** (`dc08e3fa0e`):
+- **`hosts (smlnj32)`, 631 ERROR, and `hosts (smlnj-legacy)`'s install scenario.**
+  - SML/NJ 110.99.9's four builds waited on each other across both widths, by order-only prerequisites: CM keeps
+    the 64-bit and 32-bit builds in the same `.cm` directories.
+  - make makes a missing order-only prerequisite, so in a job with one width the other width's build was tried,
+    failed its doctor, and took its dependants with it.
+  - Now the chain goes only through a width whose `ml-build` is installed; with both, it is as before (defect 50).
+- **`oracles`: `lib/svg/diff_oracles`, on its first run in CI.**
+  - On Java before 19 a curve's bounds take in its control points (JDK-8176501). The runner's `java` is Temurin 17,
+    so Batik's bounds were wider than `SvgEdit.bounds`, which are the curve's.
+  - The capability `batik` now asks for Java 19 or later, and the job makes apt's OpenJDK 21 the default
+    (defect 51). It passed on the next night.
+- **`hosts (smlnj-dev)`, then `cross`: SML/NJ's server did not answer the runners.**
+  - smlnj.org did not answer for 9 minutes one night; the next night neither name answered for 8 minutes. It
+    answered from this machine both times.
+  - The two names are one machine (128.135.56.139), so trying the other name does not help when the machine is
+    down, and no copy of the archives exists on GitHub.
+  - So the archives are now kept in `<prefix>/src` and fetched once. A job of their own caches them under a key of
+    the pins alone, and the hosts' jobs build from them where their own caches miss. A change to
+    `fetch-hosts.sh` then rebuilds the hosts with no fetch (defect 52).
+  - An installed host fetches nothing: before, the smlnj-legacy and smlnj32 jobs fetched `config.tgz` every night,
+    whatever their caches held.
+  - A machine is given up after four failed connects in a row, at 30 s each.
+- **The hosts' caches were saved only when their job passed** (`actions/cache`). The smlnj32 and smlnj-legacy jobs
+  installed their hosts and cached nothing. They are now saved once `make hosts` has installed them (defect 53).
+- **`hosts (mlkit)`, 2 ERROR: "make could not make `bin/runeffi`".**
+  - `bin/runeffi` was up to date. The runner read what make made from make's output.
+  - At `-j 2` its mark for `bin/runeffi` came in the middle of one of MLKit's progress lines, which MLKit writes in
+    pieces, so the mark did not begin a line.
+  - The runner now reads the targets made from a file of their own. Its make runs with `--output-sync=target
+    --trace` (GNU make 4.3 is required already).
+  - A failed make is reported by make's own errors, each after its recipe's output, not by the log's last lines.
+    Twice those lines had been another target's (defect 54; test `runner/make-report`).
+- **The host jobs keep `make.log` and the files a failing test's reason names**, so that their next failure
+  explains itself.
 
 ### What the implementation changed in the plan
 
@@ -376,6 +458,127 @@ The lead started these runs on the branch `testing-time` (the owner, 2026-12-12)
 
   They stay in the campaign level; M7's rule applies to them.
 - **`pl/ext`'s 30 s compile timeouts depend on the load.** They fail on a loaded machine.
+- **M6 as built** (`cc2c6dbef5`):
+  - Stage 0 is v0.3, run from its own directory `$(HOSTS_DIR)/rune-0.3`. `fetch-hosts` adds `rune-X.Y` and never
+    repoints the link `rune`, which closes defect 40 by design.
+  - `BOOTHOST=previous` is opt-in: D6 named the previous build as an option, and M6's text said it was reused.
+  - `HOSTS` is now the list of hosts, and `HOSTS_DIR` the directory they install in. One variable did both.
+  - `make -n`, `-q` and `-t` fetch nothing (`899280f559`). Defect 39's remaking stays: it is make's rule.
+  - The host suites are tagged `host:NAME`: 14,713 tests, none of them in the quick, milestone or campaign level.
+  - With the hosts hidden, the campaign ran 49,501 tests with no ERROR, in 101,265 CPU-s [timed, `-j 8`], against
+    the levels' 116,000. Its 13 FAIL and 1 TIMEOUT were explained:
+    - 8 were artefacts of the user namespace the run was in (setuid-root files under a root uid map), and they
+      pass outside it;
+    - 5 were Windows Basis tests: PR #101's `Shm`, fixed (below);
+    - `cache-random/projects` was over its limit; it is split in five parts and a shared one.
+  - Defect 34 is fixed (`70eb1bcf06`). A font of bitmaps alone has no outline, and `glyphOutline` raises
+    `MissingRequiredTable`, as fontTools and FreeType refuse it.
+  - The compiler's programs on the hosts get 1,200 s (`b6b2f5d80e`): MLKit's builds took 444-532 s alone and
+    passed 600 s under load.
+  - **Corrections to the plan.**
+    - M6's Touches and size were low.
+    - `hs`'s oracles (ghc, hugs, nhc98, mhs) are requirements of the campaign's machine, not host suites. D6 did
+      not say so.
+    - Other libraries' `diff_oracles` use outside tools without a capability: icc, exif, png, tiff, font, pdf,
+      calendar (not planned).
+    - Each new commit makes every host build stale, through the version: defect 21's other face.
+- **M9's host side** (`24db4ee7f7`):
+  - The nightly has a job per host (mlkit, mlton, polyml, smlnj-dev, smlnj-legacy, smlnj32), with `cross` and
+    `oracles` beside them. Their selections together are `make check-hosts HOSTS=all`, 14,221 tests. 1,063 of
+    Rune's own tests repeat in each host job, about 2 min each.
+  - **The lead's ruling: `cross` runs in a job of its own beside the hosts' jobs,** not after them as M9 says. It
+    builds the six compilers itself, so no artefact passes between jobs. Its 3-hour limit covers a night with
+    every cache empty.
+  - MLKit's pool is dropped for the matrix and for the lib-hosts tests built with regions. Three runs with and
+    without it gave the same results and wrote nowhere outside their own directories. The builds without regions
+    keep it: MLKit's release has no cache for them, and the first build writes MLKit's library.
+  - Defect 47 is fixed (`ab2df7672e`). A host's Basis test with a failure that no deviation explains is collected
+    again from its run, and is FLAKY where the second run explains everything.
+  - `matrix/report/HOST` is made per host. Each host job's cache holds the release `rune-0.3`, which every make
+    runs since M6. MLton builds at `-j1` in its jobs.
+  - 1,561 host-tagged tests stay outside the nightly: `benchmark-checks/*/native-HOST` (1,501) and
+    `benchmark-controller` (46), which belong to the benchmark tier; `host-laws` (12; 8 GiB and 12 hours); and
+    the FFI's host projects for SDL and for Windows.
+- **M5 as built** (`f112da6437`):
+  - It is opt-in: `RUNE_HOST_OUTPUTS=DIR`, set in the nightly's host jobs. Two kinds of output are kept:
+    - each `matrix/{native,xc1}-HOST/collect/TEST`'s record;
+    - each `lib-hosts/HOST/LABEL`'s status, output and messages.
+  - A verdict is never kept. On a hit the host does not run, and the judgement runs on the kept output: the
+    comparisons, the deviations, the `accepts` rules and the `HOST-HANG` rules. A kept output that today's
+    judgement fails is refused, and the host runs as on a first run.
+  - **The key** is a SHA-256 of words and of files' bytes:
+    - the host: its name, its pin in `fetch-hosts.sh`, its program and the program's real path, MLKit's library,
+      and the version the host prints;
+    - the matrix's harness: `MATRIX_DEPS`, read from the Makefile, the runner's files and the shared files of
+      `tests/basis`;
+    - for `xc1`, Rune's Basis by the bytes the host loads;
+    - each test's own files and limits;
+    - for a library test, every file of its directory, each path in the tree that a string of its source names,
+      the reads listed for it, and `terminal.session`'s environment.
+
+    Rune's compiler, its VM and the commit are not in it: a host's output does not depend on them.
+    `deviations.txt` and the expected files are not in it either: they feed only the judgement.
+  - **Never kept:** an unexplained first run, defect 47's second collect, a run that a `HOST-FLAKY` row explains,
+    a time-out, and a hang.
+  - **The key was checked by tracing** every library test on Poly/ML (`strace -f`, 61 tests) and the 55 Basis
+    tests that touch files, natively and on `xc1` (227 runs).
+    - Two tests read outside their first key: `compiler.api` read the installed libraries' `library.build` files,
+      and `compiler.analysis` read `examples/virtual/table` and `lib/basis`.
+    - Both are keyed now. `runner/host-adapter` holds every key to the trace: it fails with 38 lines on the first
+      key.
+  - **Measured** (Poly/ML, `-j 4`, 3,139 tests) [timed]:
+    - a second run reused all 518 outputs, and its host tests took 78 % less CPU (1,359.9 to 297.4 CPU-s), with
+      the same verdicts (3,046 PASS, 93 SKIP);
+    - a changed pin, and a changed version printed, missed every entry;
+    - a corrupted entry ran the host again.
+  - **Predicted per host job on a night with nothing changed** [estimate]:
+
+    | Job | Share of its time cached | Saved |
+    |---|---|---|
+    | MLKit | 88 % | ~38 of 55 min |
+    | MLton | 90 % | ~22 of 35 min |
+    | SML/NJ 2026.2 | 85 % | ~15 of 26 min |
+    | SML/NJ 110.99.9, 32-bit | 72 % | ~7 of 15 min |
+    | SML/NJ 110.99.9 | 69 % | ~6 of 15 min |
+    | Poly/ML | 60 % | ~3 of 12 min |
+
+    That is on an unchanged night; on an average night about three quarters of it, and about half on a night
+    after master changed (E4.4's rates).
+  - **Not cached:** `compile/HOST`, `errors/HOST` and `lang/host-HOST`, which change with the compiler; the
+    prepares; the laws and the benchmarks, which are not nightly; the FFI's host builds; the outside oracles of the
+    job `oracles`; and Rune's own configurations (D3 A).
+  - **Corrections to the plan.**
+    - Only outputs are kept, not compiled programs: the judgement needs nothing else.
+    - An entry is per host and runner image, written once a night, not one per host.
+    - E4.4's inputs missed what a library test reads outside its library (`language.c` reads
+      `tests/ffi/preprocess.h`) and the environment.
+    - M5's Touches is `tests/runner/hostoutputs.sml` (new), `matrix.sml`, `matrixsuite.sml`, `libhosts.sml`,
+      `hosts.sml`, `matrixmodel.sml`, the Makefile, `components.tsv`, `nightly.yml` and the docs, not `lang.sml`
+      and `oracles.sml`.
+    - The size was about 750 lines, not 250.
+  - After a night of hits, `test-history.tsv` holds the reused tests' short times. On a night they miss they are
+    scheduled late, which costs wall time only.
+- **M10's second part** (`01dd99c950`, `182e6eb2bd`):
+  - It covers docs/testing.md's requirements and tiers and docs/building.md. That includes `make isa`, which builds
+    `bin/runeisa.rbc` with Rune, not MLton.
+  - It also covers the Makefile's header and its comments of what holds each target, cloud/SETUP.md,
+    cloud/ENVIRONMENT.md, and the stale script names in READMEs.
+  - The drafts of the agents' memory follow M6.
+  - The cloud session hook is the owner's. By cloud/SETUP.md it should restore the SML hosts and install their
+    packages only when asked, then run `make doctor SCOPE=all`, and install the oracles' packages the same way.
+    Its comment "3. The host SML systems" is stale.
+- **Two faults of the runtime were fixed while implementing:**
+  - **Defect 31 bit.** `make check` at `cc2c6dbef5` failed `hs/hslint/faults`.
+    - Under make the environment was 8,379 bytes, so the runner's `RHC_STORE=` fell past the 8 KiB cut.
+    - rhc then kept stores beside the `tests/hs` programs and reused a unit it had not linted.
+    - The buffers now grow (`c699f5bcb4`), on POSIX and Windows. That covers the environment, a group's members, a
+      host's aliases and addresses, protocols and services.
+    - The test `low-level/basic/environ` (milestone level, 0.8 s) passes a 20 KiB variable and a marker through
+      `Posix.ProcEnv.environ` and `Children.exec`.
+  - **PR #101's `Shm` faulted on Windows.** `sys_shm_load32` used `InterlockedCompareExchange`, a write, on a
+    read-only view: exit 5, which is 0xC0000005 cut to 8 bits.
+    - It is now an acquire load, as on POSIX (`b8b6aef068`). `windows/*/*/basis.*` pass, 489 of 489.
+    - No workflow runs the Windows tests, so CI could not see it (defect 48).
 
 ## Found while writing this roadmap
 
@@ -2878,12 +3081,67 @@ runner, a check that each moved test still finds what it found, and runs that on
 
 ## At the close
 
-Not started. When the milestones are built, this section records what was built against what was planned, the
-figures of *Measuring* after each milestone, and what is put to the owner.
+Every milestone was built on `testing-time` from 2026-12-12 to 2026-12-13 and merged there from its own branch. The
+branch is pushed and waits for the owner's merge into master. Agents A, B, C and F built the milestones; the
+lead reviewed and merged each branch, ran the local checks and started the runs on GitHub.
 
 ### What was built against what was planned
 
+Lines are those added, without data (`*.tsv`, `*.json`), generated pages (`docs/lib/`) and this roadmap
+[counted]. Against master: 190 such files, 11,829 lines added and 2,831 removed.
+
+| Milestone | Planned | Built | What differs |
+|---|---|---|---|
+| M0b. Master's check made green | none | 786 | master's check after PR #101 first |
+| M1. The nightly under six hours | 150 | 483 | its one job took 5 h 28 on CI; M9's fan-out replaced it |
+| M2. Measurement in the runner | 350 | 851 | |
+| M3. Components and suites | 600 | 895 | |
+| M4. The levels | 450 | 1,053 | built before M8; the 15-minute run (below) |
+| M5. The hosts' outputs cached | 250 | 748 | outputs only, keyed by what a trace found the tests read |
+| M6. The hosts out of the default | 500 | 1,035 | stage 0 run from its versioned directory; `BOOTHOST=previous` opt-in |
+| M7. Slow tests | 700 | 991 | |
+| M8. Make to the runner | 800 | 1,243 | |
+| M9. CI | 400 | 2,663 | a job per host, `cross` beside them, the hosts' archives cached, the runner's make |
+| M10. Docs, instructions and memory | 600 of prose | 351 | most docs changed with their milestone; the memory waits for the merge |
+| M11. The coverage guard | 400 | 1,744 | D11's split |
+
+**The bars of *Measuring*.**
+- **The milestone level** holds 12,636 tests, against the check tier's 33,072. Its CPU of record is 11,382.5 s,
+  within the budget of 11,500 [counted].
+  - Measured here it took 11,148 to 12,955 CPU-s at `-j 10` and `-j 12` under load [timed].
+  - At this campaign's cap of 12 CPUs it took 21.9 min of wall, with 3.4 min of that spent making its
+    prerequisites (load about 12.7, another session's builds beside it) [timed].
+  - With 16 CPUs its CPU bounds the wall at 13.1 min, and its longest test takes 4.9 min. So 13 to 16 min on an
+    idle machine [estimate]. The owner accepted that timing and runs the 15-minute run on the whole machine.
+  - The guard's figures held: the milestone set kills 61 of 61 mutants and catches 37 of 44 faults, as many as the
+    campaign's tests of the tag `check`. It reaches 12,858 of the campaign's 12,859 runtime lines, 11,831 of
+    11,885 branch arcs and all 25,257 of the compiler's positions; none of the 110 figures fell below the baseline
+    (run 49166936118).
+- **The nightly** takes 1 h 20 to 2 h 06 with a job per host, from 5 h 28 in one job and the 6-hour kills before.
+  No job took over 2 h: `measure` came closest, at 1 h 07 to 1 h 59 as fast or slow runners fell
+  to it. With M5 the hosts' jobs take 4 to 13 min on a night when nothing about them changed.
+- **The pull-request check** passed in 47 min alone, and in 56 min to 1 h 13 when its shards waited for runners
+  beside a nightly. The bar was under 1 h.
+- **The developer's loop:** `--changed` selects everything for no branch commit of E1's sample (M3).
+
 ### For the owner
+
+- **Merge `testing-time` into master** by pull request. Then rewrite the agents' memory (`rune-verification.md`,
+  `rune-branch-rules.md` and the others in *Appendix: what each document must say*); the drafts are ready.
+- **The cloud session hook** should restore the SML hosts and install their packages only when asked (M10).
+- **Two rulings by the lead:**
+  - D11's guard split: the nightly guard holds the milestone to the campaign's tests of the tag `check`, and the
+    weekly `coverage-nightly` is reported, not judged;
+  - `cross` runs beside the hosts' jobs, not after them.
+- **Coverage that no CI runs:**
+  - the Windows tests (defect 48: PR #101's fault waited for a run on this machine);
+  - the `hs` corpus;
+  - the FFI's portability tests.
+- **SML/NJ's server** (defect 52), one machine under two names, did not answer GitHub's runners on two nights. The
+  archives' cache covers every night but one that changes an SML/NJ pin; on that night the SML/NJ jobs may fail.
+  The owner chose no second source.
+- **Not planned and left open:** defects 20, 22, 32, 33, 35, 36, 38, 39, 45's status and 49, and the outside tools
+  of other libraries' `diff_oracles`.
 
 ## References
 
@@ -2950,7 +3208,7 @@ drafts' `results/`. "Fixed in" names the milestone that fixes it; "not planned" 
 | 28 | The runner's prune stopped the run at a read-only tree left by an earlier run | `lib/test/runner/run.sml` | implementing (M0b) | M0b (`5ef05a67cd`) |
 | 29 | The Basis annotations' generator knew no `HOST-HANG` deviation, so M1's new category failed `documentation/annotations` | `tools/generate/annotations.sml` | implementing (M1) | M1 (`4a8bbc626c`) |
 | 30 | `bin/rune-test levels --write` with no run reads the last run that ended, however small, and drops the lines it lacks: 1,586 of them for a run of 6 tests | `lib/test/runner/levels.sml` | implementing (M0b) | M4 follow-up |
-| 31 | `Posix.ProcEnv.environ` truncates the environment at 8 KiB: a large `MAKEFLAGS` made `bin/rune-build` lose `PATH` | `runtime/sys/sys_posix.c:863`, `runtime/sys/sys_win.c:2638` | implementing (M8) | not planned (the runtime's fix) |
+| 31 | `Posix.ProcEnv.environ` truncates the environment at 8 KiB: a large `MAKEFLAGS` made `bin/rune-build` lose `PATH` | `runtime/sys/sys_posix.c:863`, `runtime/sys/sys_win.c:2638` | implementing (M8) | the runtime (`c699f5bcb4`), after it failed `make check` (M6) |
 | 32 | The Makefile has no `.DELETE_ON_ERROR`: `bin/runevm` stays made after its `record-vm-build` step fails | `Makefile` | implementing (M8) | not planned |
 | 33 | `$(GMP_DIR)/config.mk` depends on `bin/rune-build`, so every rebuild of `rune-build` makes every VM stale | `Makefile:253`, `tools/builder/gmp-config.sml:68` | implementing (M8) | not planned (no small fix) |
 | 34 | `lib/opentype/diff_oracles` depends on the fonts installed on the machine | `tests/lib/opentype/diff_oracles.sml` | implementing (M0b) | M6 |
@@ -2966,7 +3224,14 @@ drafts' `results/`. "Fixed in" names the milestone that fixes it; "not planned" 
 | 44 | `make/test-lsp-scale` and `make/test-lsp-scale-oracle` empty and remake one store, and could run at once | `tests/runner/main.sml:181-188` | implementing (M9) | M9 (pool `lsp-scale`) |
 | 45 | A failed exec of a child, a missing program included, exits 126, so a missing VM looks like a refused one | `runtime/sys/sys_posix.c:668`, `tests/runner/ffimodeljobs.sml` | implementing (M9) | M9 (the test's needs); the status not planned |
 | 46 | The version took `git rev-parse --short`, whose length grows with the clone's depth: two clones of one commit disagreed, and the deeper rebuilt everything | `scripts/gen-version.sh:43` | implementing (M9) | M9 (`--short=10`) |
-| 47 | A matrix test's retry (the `flaky` tag of every host test) repeats the comparison, not the run that produced the output, so a host's flaky run fails anyway | `tests/runner/matrix.sml:186-188` | implementing (M9) | not planned |
+| 47 | A matrix test's retry (the `flaky` tag of every host test) repeats the comparison, not the run that produced the output, so a host's flaky run fails anyway | `tests/runner/matrix.sml:186-188` | implementing (M9) | M9 (`ab2df7672e`: collected again) |
+| 48 | No workflow runs the Windows tests: PR #101's fault in `windows/*/*/basis.shm_mmap` waited for a campaign run on this machine | `.github/workflows/` | implementing (M6) | not planned (the owner's) |
+| 49 | `bin/rune-measure sim-report3` reads `test2.log`, which only the retired `test2.sh` wrote, and without it reports "0 checks, 0 failures" | `tools/measure/sim-report3.sml:30` | implementing (M10) | not planned |
+| 50 | SML/NJ 110.99.9's four builds wait on each other across both widths, so a job with one width cannot build its own | `Makefile:838`, `Makefile:1114` | implementing (M9) | M9 (`6a5a91380e`) |
+| 51 | On Java before 19 Batik's bounds of a curve take in its control points, so the svg oracle fails on the runners' default Temurin 17 | `tests/runner/main.sml:311`, `.github/workflows/nightly.yml` | implementing (M9) | M9 (`0987c8b306`) |
+| 52 | CI fetched SML/NJ from its one server on every cold cache: twice it did not answer the runners | `scripts/fetch-hosts.sh` | implementing (M9) | M9 (`0b876c6e38`, `369fcb4b83`: the archives cached by their pins) |
+| 53 | `actions/cache` saves only when the job passes, so a host that a failing job installed is installed again the next night | `.github/workflows/nightly.yml` | implementing (M9) | M9 (`3457251a2a`) |
+| 54 | The runner read what make made from make's output, where under `-j` another recipe's half line could hide a mark; and it reported a failed make by the log's last lines, not its error | `lib/test/runner/run.sml` | implementing (M9) | M9 (`95657aabe4`) |
 
 ## Appendix: prototypes
 
