@@ -57,6 +57,7 @@ sig
     | <a href="#con-infixl">INFIXL</a> | <a href="#con-infixr">INFIXR</a> | <a href="#con-instance">INSTANCE</a> | <a href="#con-let">LET</a> | <a href="#con-module">MODULE</a> | <a href="#con-newtype">NEWTYPE</a> | <a href="#con-of">OF</a> | <a href="#con-then">THEN</a> | <a href="#con-type">TYPE</a> | <a href="#con-where">WHERE</a>
     | <a href="#con-underscore">UNDERSCORE</a>
     | <a href="#con-foreign">FOREIGN</a>
+    | <a href="#con-bang">BANG</a>
     | <a href="#con-vlbrace">VLBRACE</a>
     | <a href="#con-vsemi">VSEMI</a>
     | <a href="#con-vrbrace">VRBRACE</a>
@@ -106,6 +107,7 @@ datatype token =
   | INFIXL | INFIXR | INSTANCE | LET | MODULE | NEWTYPE | OF | THEN | TYPE | WHERE
   | UNDERSCORE
   | FOREIGN
+  | BANG
   | VLBRACE
   | VSEMI
   | VRBRACE
@@ -172,6 +174,7 @@ keeps its value and its text as written.
 | <a name="con-where"></a>`WHERE` |  |  |
 | <a name="con-underscore"></a>`UNDERSCORE` |  | `reservedid` |
 | <a name="con-foreign"></a>`FOREIGN` |  | Haskell 2010's `foreign` (8.3), reserved where the module's language has ForeignFunctionInterface |
+| <a name="con-bang"></a>`BANG` |  | `!` where it is a prefix occurrence, a space or an opening token before it and an opening token right after it, in a module whose language has BangPatterns (GHC's proposal 229): a bang pattern or a strict field; any other `!` is the operator, `VARSYM "!"` |
 | <a name="con-vlbrace"></a>`VLBRACE` |  | layout's `{` |
 | <a name="con-vsemi"></a>`VSEMI` |  | layout's `;` |
 | <a name="con-vrbrace"></a>`VRBRACE` |  | layout's `}` |

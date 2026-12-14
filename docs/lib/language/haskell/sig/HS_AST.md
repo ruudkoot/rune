@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 52 of 52 entries documented |
+| Documentation | 53 of 53 entries documented |
 | Tests | not listed |
 | Source | [lib/language/haskell/ast\_sig.sml](../../../../../lib/language/haskell/ast_sig.sml) |
 
@@ -91,14 +91,17 @@ sig
     | <a href="#con-pparen">PParen</a> of pat
     | <a href="#con-pas">PAs</a> of name * pat
     | <a href="#con-plazy">PLazy</a> of pat
+    | <a href="#con-pbang">PBang</a> of pat
     | <a href="#con-pnplusk">PNPlusK</a> of name * lit
     | <a href="#con-pseq">PSeq</a> of patitem list
     | <a href="#con-pjux">PJux</a> of pat list
     | <a href="#con-ppun">PPun</a>
     | <a href="#con-precwild">PRecWild</a>
     | <a href="#con-psig">PSig</a> of pat * ty
+    | <a href="#con-pview">PView</a> of exp * pat
+    | <a href="#con-por">POr</a> of pat list
   and <a href="#type-patitem">patitem</a> = <a href="#con-pa">PA</a> of pat | <a href="#con-po">PO</a> of qop
-  datatype <a href="#type-exp">exp</a> = <a href="#con-e">E</a> of ann * exp_
+  and <a href="#type-exp">exp</a> = <a href="#con-e">E</a> of ann * exp_
   and <a href="#type-exp_">exp_</a> =
       <a href="#con-evar">EVar</a> of name
     | <a href="#con-econ">ECon</a> of name
@@ -165,10 +168,11 @@ sig
   and <a href="#type-fundep">fundep</a> = <a href="#con-fundep">FunDep</a> of name list * name list
   and <a href="#type-constr">constr</a> = <a href="#con-c">C</a> of ann * constr_
   and <a href="#type-constr_">constr_</a> =
-      <a href="#con-cplain">CPlain</a> of name * (bool * ty) list
-    | <a href="#con-cinfix">CInfix</a> of (bool * ty) * name * (bool * ty)
+      <a href="#con-cplain">CPlain</a> of name * (strictness * ty) list
+    | <a href="#con-cinfix">CInfix</a> of (strictness * ty) * name * (strictness * ty)
     | <a href="#con-crec">CRec</a> of name * field list
-  and <a href="#type-field">field</a> = <a href="#con-field">Field</a> of ann * name list * bool * ty
+  and <a href="#type-field">field</a> = <a href="#con-field">Field</a> of ann * name list * strictness * ty
+  and <a href="#type-strictness">strictness</a> = <a href="#con-strict">Strict</a> | <a href="#con-lazy">Lazy</a> | <a href="#con-unmarked">Unmarked</a>
   and <a href="#type-strategy">strategy</a> = <a href="#con-stock">Stock</a> | <a href="#con-newtype">Newtype</a> | <a href="#con-anyclass">Anyclass</a> | <a href="#con-via">Via</a> of ty
   and <a href="#type-deriv">deriv</a> = <a href="#con-deriv">Deriv</a> of ann * strategy option * bool * (name * ty list) list
   datatype <a href="#type-entity">entity</a> = <a href="#con-ent">Ent</a> of ann * entity_
@@ -421,12 +425,15 @@ datatype pat_ =
   | PParen of pat
   | PAs of name * pat
   | PLazy of pat
+  | PBang of pat
   | PNPlusK of name * lit
   | PSeq of patitem list
   | PJux of pat list
   | PPun
   | PRecWild
   | PSig of pat * ty
+  | PView of exp * pat
+  | POr of pat list
 ```
 
 The forms of a pattern.
@@ -444,12 +451,15 @@ The forms of a pattern.
 | <a name="con-pparen"></a>`PParen` | `pat` | `(p)` |
 | <a name="con-pas"></a>`PAs` | `name * pat` | `x@p` |
 | <a name="con-plazy"></a>`PLazy` | `pat` | `~p` |
+| <a name="con-pbang"></a>`PBang` | `pat` | `!p`, which forces its value before matching `p` (BangPatterns) |
 | <a name="con-pnplusk"></a>`PNPlusK` | `name * lit` | `n+k` |
 | <a name="con-pseq"></a>`PSeq` | `patitem list` | operands and constructor operators, before fixity |
 | <a name="con-pjux"></a>`PJux` | `pat list` | juxtaposed patterns: the parser's, and a `\cases` alternative's |
 | <a name="con-ppun"></a>`PPun` |  | a punned field's pattern, `f` of `C {f}`: the variable `f` (NamedFieldPuns) |
 | <a name="con-precwild"></a>`PRecWild` |  | the last field of `C {f1 = p1, ..}`, named `..`: each field not named the variable of its name (RecordWildCards) |
 | <a name="con-psig"></a>`PSig` | `pat * ty` | `p :: t`, in parentheses or before `<-` (ScopedTypeVariables) |
+| <a name="con-pview"></a>`PView` | `exp * pat` | `e -> p`, in parentheses, a tuple's, a list's or a field's: e applied to the value, its result matched against p (ViewPatterns) |
+| <a name="con-por"></a>`POr` | `pat list` | `(p1; ...; pn)`, its parentheses its own: the first that matches, none binding a variable (OrPatterns) |
 
 ### <a name="type-patitem"></a>`patitem`
 
@@ -786,8 +796,8 @@ A constructor of `data` or `newtype`.
 
 ```sml
 datatype constr_ =
-    CPlain of name * (bool * ty) list
-  | CInfix of (bool * ty) * name * (bool * ty)
+    CPlain of name * (strictness * ty) list
+  | CInfix of (strictness * ty) * name * (strictness * ty)
   | CRec of name * field list
 ```
 
@@ -795,21 +805,39 @@ The forms of a constructor.
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
-| <a name="con-cplain"></a>`CPlain` | `name * (bool * ty) list` | `K t1 ... tn`, each argument strict with `!` or not |
-| <a name="con-cinfix"></a>`CInfix` | `(bool * ty) * name * (bool * ty)` | `t1 :+ t2` |
+| <a name="con-cplain"></a>`CPlain` | `name * (strictness * ty) list` | `K t1 ... tn`, each argument with its mark |
+| <a name="con-cinfix"></a>`CInfix` | `(strictness * ty) * name * (strictness * ty)` | `t1 :+ t2` |
 | <a name="con-crec"></a>`CRec` | `name * field list` | `K {f1, f2 :: t, ...}` |
 
 ### <a name="type-field"></a>`field`
 
 ```sml
-datatype field = Field of ann * name list * bool * ty
+datatype field = Field of ann * name list * strictness * ty
 ```
 
 The fields of a record constructor that one type has.
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
-| <a name="con-field"></a>`Field` | `ann * name list * bool * ty` |  |
+| <a name="con-field"></a>`Field` | `ann * name list * strictness * ty` |  |
+
+### <a name="type-strictness"></a>`strictness`
+
+```sml
+datatype strictness = Strict | Lazy | Unmarked
+```
+
+How a constructor's field is marked: `!t`, strict; `~t`, lazy; or
+neither.
+
+Only StrictData allows `~t`. A field marked neither is lazy, and strict
+under StrictData, as the renamer makes it (HsRename).
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-strict"></a>`Strict` |  |  |
+| <a name="con-lazy"></a>`Lazy` |  |  |
+| <a name="con-unmarked"></a>`Unmarked` |  |  |
 
 ### <a name="type-strategy"></a>`strategy`
 

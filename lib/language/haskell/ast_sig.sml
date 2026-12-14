@@ -224,9 +224,11 @@ sig
     | CRec of name * field list      (* `K {f1, f2 :: t, ...}` *)
   (* The fields of a record constructor that one type has. *)
   and field = Field of ann * name list * strictness * ty
-  (* How a constructor's field is marked: `!t`, strict; `~t`, lazy, which
-     only StrictData allows; or neither, which is lazy, and strict under
-     StrictData, as the renamer makes it (HsRename). *)
+  (* How a constructor's field is marked: `!t`, strict; `~t`, lazy; or
+     neither.
+
+     Only StrictData allows `~t`. A field marked neither is lazy, and strict
+     under StrictData, as the renamer makes it (HsRename). *)
   and strictness = Strict | Lazy | Unmarked
   (* How a `deriving` clause or declaration derives (DerivingStrategies).
 

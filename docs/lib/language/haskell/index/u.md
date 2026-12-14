@@ -20,6 +20,7 @@
 - `Unlifted` (con): [CORE](../sig/CORE.md#con-unlifted)
 - `unlit` (val): [HS_LITERATE](../sig/HS_LITERATE.md#val-unlit)
 - `unlitWith` (val): [HS_LITERATE](../sig/HS_LITERATE.md#val-unlitwith)
+- `Unmarked` (con): [HS_AST](../sig/HS_AST.md#con-unmarked)
 - `unresolved` (val): [CORE_UNITS](../sig/CORE_UNITS.md#val-unresolved)
 - `Unsupported` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-unsupported)
 - `Unsupported` (exn): [CORE_TO_MID](../sig/CORE_TO_MID.md#exn-unsupported)

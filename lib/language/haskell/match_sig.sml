@@ -23,13 +23,14 @@
    value less `k` (rule (s)); a record pattern tests its constructor and
    matches its fields in the pattern's order (rules (m) to (o)); `!p`
    (BangPatterns) evaluates the value, where matching `p` would not, and
-   then matches `p` (GHC's rule (w), `strict.rst`); `(e -> p)`
-   (ViewPatterns) applies `e` to the value and matches its result against
-   `p`, `e` in the scope of the variables the patterns before it bind
-   (`view_patterns.rst`); `(p1; ...; pn)` (OrPatterns) matches where the
-   first of its alternatives that matches does, none binding a variable,
-   and what follows it is made once, no alternative tried again where it
-   falls (`or_patterns.rst`).
+   then matches `p` (GHC's rule (w), its users' guide's strict.rst);
+   `(e -> p)` (ViewPatterns) applies `e` to the value and matches its
+   result against `p`, `e` in the scope of the variables the patterns
+   before it bind (GHC's users' guide, view_patterns.rst); `(p1; ...; pn)`
+   (OrPatterns) matches where the first of its alternatives that matches
+   does, none binding a variable, and what follows it is made once, no
+   alternative tried again where it falls (GHC's users' guide,
+   or_patterns.rst).
 
    Sestoft's order (Sestoft 1996) matches the same patterns in the same
    order, but makes no test whose outcome the tests made already decide:
@@ -59,10 +60,13 @@ sig
   (* What is matched: an atom of Core and its type. *)
   type occurrence = Core.atom * Core.ty
 
-  (* `viewExp (env, e)` is the expression of a view pattern, `(e -> p)`,
-     desugared in `env`, which binds the variables the patterns before it
-     bind: the desugarer's (HsDesugar), which sets it. *)
-  val viewExp : (HsDsEnv.env * HsAst.exp -> HsDsCore.texp) ref
+  (* How the expression of a view pattern is desugared: given `env` and
+     the `e` of `(e -> p)`, `e` desugared in `env`, which binds the
+     variables the patterns before it bind. *)
+  type viewer = HsDsEnv.env * HsAst.exp -> HsDsCore.texp
+
+  (* The desugarer's `viewer` (HsDesugar), which sets it. *)
+  val viewExp : viewer ref
 
   (* `tupleForm n` is whether a pattern binding or a lazy pattern of `n`
      variables takes the tuple form (the roadmap's D17, C).

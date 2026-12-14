@@ -64,6 +64,7 @@ sig
     | <a href="#con-haskell2010">Haskell2010</a>
   datatype <a href="#type-feature">feature</a> =
       <a href="#con-allowambiguoustypes">AllowAmbiguousTypes</a>
+    | <a href="#con-bangpatterns">BangPatterns</a>
     | <a href="#con-blockarguments">BlockArguments</a>
     | <a href="#con-constrainedclassmethods">ConstrainedClassMethods</a>
     | <a href="#con-cpp">Cpp</a>
@@ -95,6 +96,7 @@ sig
     | <a href="#con-multiparamtypeclasses">MultiParamTypeClasses</a>
     | <a href="#con-namedfieldpuns">NamedFieldPuns</a>
     | <a href="#con-npluskpatterns">NPlusKPatterns</a>
+    | <a href="#con-orpatterns">OrPatterns</a>
     | <a href="#con-overlappinginstances">OverlappingInstances</a>
     | <a href="#con-overloadedstrings">OverloadedStrings</a>
     | <a href="#con-parallellistcomp">ParallelListComp</a>
@@ -106,11 +108,14 @@ sig
     | <a href="#con-shebangline">ShebangLine</a>
     | <a href="#con-standalonederiving">StandaloneDeriving</a>
     | <a href="#con-staristype">StarIsType</a>
+    | <a href="#con-strict">Strict</a>
+    | <a href="#con-strictdata">StrictData</a>
     | <a href="#con-traditionalrecordsyntax">TraditionalRecordSyntax</a>
     | <a href="#con-tuplesections">TupleSections</a>
     | <a href="#con-typeapplications">TypeApplications</a>
     | <a href="#con-typesynonyminstances">TypeSynonymInstances</a>
     | <a href="#con-undecidableinstances">UndecidableInstances</a>
+    | <a href="#con-viewpatterns">ViewPatterns</a>
   datatype <a href="#type-step">step</a> =
       <a href="#con-on">On</a> of feature
     | <a href="#con-off">Off</a> of feature
@@ -175,6 +180,7 @@ The Reports rhc reads a module by.
 ```sml
 datatype feature =
     AllowAmbiguousTypes
+  | BangPatterns
   | BlockArguments
   | ConstrainedClassMethods
   | Cpp
@@ -206,6 +212,7 @@ datatype feature =
   | MultiParamTypeClasses
   | NamedFieldPuns
   | NPlusKPatterns
+  | OrPatterns
   | OverlappingInstances
   | OverloadedStrings
   | ParallelListComp
@@ -217,11 +224,14 @@ datatype feature =
   | ShebangLine
   | StandaloneDeriving
   | StarIsType
+  | Strict
+  | StrictData
   | TraditionalRecordSyntax
   | TupleSections
   | TypeApplications
   | TypeSynonymInstances
   | UndecidableInstances
+  | ViewPatterns
 ```
 
 A rule a stage of rhc tests, which a module's language has or not.
@@ -237,13 +247,14 @@ extensions (the roadmap's M19, M21, M22, M23 and M24) are off unless a
 module asks for them; turning on MultiParamTypeClasses turns on
 ConstrainedClassMethods, FunctionalDependencies MultiParamTypeClasses
 and so ConstrainedClassMethods, FlexibleInstances TypeSynonymInstances,
-ScopedTypeVariables ExplicitForAll, and RecordWildCards and
-DuplicateRecordFields DisambiguateRecordFields, as GHC's implications
-do.
+ScopedTypeVariables ExplicitForAll, RecordWildCards and
+DuplicateRecordFields DisambiguateRecordFields, and Strict StrictData,
+as GHC's implications do.
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
 | <a name="con-allowambiguoustypes"></a>`AllowAmbiguousTypes` |  | a context on a variable the type lacks, a method's type without its class's (M24) |
+| <a name="con-bangpatterns"></a>`BangPatterns` |  | `!p`, a pattern that forces its value, and `!p = e`, a strict local binding: a prefix `!` a bang (HsToken.BANG), never the operator |
 | <a name="con-blockarguments"></a>`BlockArguments` |  | `do`, a lambda, `let`, `if` and `case` as an argument without parentheses |
 | <a name="con-constrainedclassmethods"></a>`ConstrainedClassMethods` |  | a method's context constrains its class's variables (M22) |
 | <a name="con-cpp"></a>`Cpp` |  | the C preprocessor's directives, read before the module is lexed (M20; HsCpp) |
@@ -275,6 +286,7 @@ do.
 | <a name="con-multiparamtypeclasses"></a>`MultiParamTypeClasses` |  | a class of several parameters (M22) |
 | <a name="con-namedfieldpuns"></a>`NamedFieldPuns` |  | `C {f}` for `C {f = f}`, in a pattern, a construction and an update |
 | <a name="con-npluskpatterns"></a>`NPlusKPatterns` |  | n+k patterns (98's 3.17.2), which 2010 removes |
+| <a name="con-orpatterns"></a>`OrPatterns` |  | `(p1; ...; pn)`, the first alternative that matches, none binding a variable (GHC 9.12's, judged from its guide: 9.4.7 has it not) |
 | <a name="con-overlappinginstances"></a>`OverlappingInstances` |  | every instance of the module overlappable and overlapping (M22) |
 | <a name="con-overloadedstrings"></a>`OverloadedStrings` |  | a string literal `fromString "..."`, of IsString's types (M22c) |
 | <a name="con-parallellistcomp"></a>`ParallelListComp` |  | `[e \| qs1 \| qs2]`, the branches' bindings zipped |
@@ -286,11 +298,14 @@ do.
 | <a name="con-shebangline"></a>`ShebangLine` |  | a first line `#!`, as GHC allows one (the haskell2010 roadmap's D6), which 98 has not |
 | <a name="con-standalonederiving"></a>`StandaloneDeriving` |  | `deriving instance cx => C t`, a derived instance apart from its type |
 | <a name="con-staristype"></a>`StarIsType` |  | `*` in a kind is the kind of types; its No form refuses it, there being no `Type` |
+| <a name="con-strict"></a>`Strict` |  | each match's outermost pattern a bang but a `~p`'s, which is `p`, and a local binding of no argument strict |
+| <a name="con-strictdata"></a>`StrictData` |  | a constructor's field strict unless `~t` marks it lazy, which only it allows |
 | <a name="con-traditionalrecordsyntax"></a>`TraditionalRecordSyntax` |  | records' syntax (2010's 3.15, 4.2.1); its No form refuses it |
 | <a name="con-tuplesections"></a>`TupleSections` |  | `(, e)` and `(e1, , e3)`, a tuple with components missing as a function |
 | <a name="con-typeapplications"></a>`TypeApplications` |  | `f @t`, a type for the next specified variable of `f`'s type (M24) |
 | <a name="con-typesynonyminstances"></a>`TypeSynonymInstances` |  | an instance at a type synonym, expanded (M22) |
 | <a name="con-undecidableinstances"></a>`UndecidableInstances` |  | an instance's context past the Paterson conditions, a depth of 200 (M22) |
+| <a name="con-viewpatterns"></a>`ViewPatterns` |  | `(e -> p)`: e applied to the value, and its result matched against p |
 
 ### <a name="type-step"></a>`step`
 

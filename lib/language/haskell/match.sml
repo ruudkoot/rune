@@ -11,7 +11,9 @@ struct
 
   type occurrence = Core.atom * Core.ty
 
-  val viewExp : (V.env * A.exp -> C.texp) ref = ref (fn _ => raise Fail "HsMatch: no desugarer of a view's expression")
+  type viewer = V.env * A.exp -> C.texp
+
+  val viewExp : viewer ref = ref (fn _ => raise Fail "HsMatch: no desugarer of a view's expression")
 
   (* ---- Selectors (the roadmap's D17, C: Wadler's rule) ---- *)
 
