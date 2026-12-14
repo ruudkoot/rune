@@ -1251,6 +1251,24 @@ struct
      below, the variables the patterns before it bind in scope *)
   val viewType : (A.exp -> T.ty) ref = ref (fn _ => raise General.Fail "HsInfer: no checker of a view's expression")
 
+  (* whether a pattern has a view pattern in it (ViewPatterns) *)
+  fun hasView (A.P (_, x)) =
+    case x of
+      A.PView _ => true
+    | A.PCon (_, ps) => List.exists hasView ps
+    | A.PRec (_, fs) => List.exists (fn (_, q) => hasView q) fs
+    | A.PTuple ps => List.exists hasView ps
+    | A.PList ps => List.exists hasView ps
+    | A.PParen q => hasView q
+    | A.PAs (_, q) => hasView q
+    | A.PLazy q => hasView q
+    | A.PBang q => hasView q
+    | A.PSig (q, _) => hasView q
+    | A.PSeq items => List.exists (fn A.PA q => hasView q | _ => false) items
+    | A.PJux ps => List.exists hasView ps
+    | A.POr ps => List.exists hasView ps
+    | _ => false
+
   (* `pat bind p` is the type of p; `bind (name, ty)` binds a variable *)
   fun pat (bind : A.name * T.ty -> unit) (p as A.P ({span, ...}, x)) : T.ty =
     (curSpan := span;
@@ -1306,9 +1324,14 @@ struct
          let val t = newMeta ()
          in List.app (fn q => unifyAt (span, "an element of the list pattern") (t, pat bind q)) ps; T.list t end
      | A.PParen q => pat bind q
+     (* `v@q`: where q has a view, v is bound first, for the view's
+        expression may name it; elsewhere after q, the order of the
+        checker's names that 98 mode's Core holds (M3) *)
      | A.PAs (v, q) =>
-         let val t = newMeta ()
-         in bind (v, t); unifyAt (span, "an as-pattern") (t, pat bind q); t end
+         if hasView q then
+           let val t = newMeta ()
+           in bind (v, t); unifyAt (span, "an as-pattern") (t, pat bind q); t end
+         else let val t = pat bind q in bind (v, t); t end
      | A.PLazy q => pat bind q
      | A.PBang q => pat bind q
      (* ViewPatterns' `(e -> p)`: e of a function type whose result p
