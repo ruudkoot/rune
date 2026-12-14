@@ -646,6 +646,28 @@ desugarer see Haskell 2010 alone:
   types is refused: GADTs and ExistentialQuantification are the roadmap's
   M25.
 
+GHC's names of records, off in both editions until `-X` or a header names
+them, are the renamer's, which writes a record's fields as the Report's:
+
+- DisambiguateRecordFields: a field of a construction or a pattern, `C {f
+  = e}`, is the field of C's type that `f` names, or, written unqualified,
+  C's type's field `f` in scope by any name, qualified or not; a field of
+  an update, `e {f = e'}`, is among the fields `f` names alone.
+- DuplicateRecordFields, which turns on DisambiguateRecordFields: types of
+  one module may have fields of one name, each its own; the name alone is
+  ambiguous, an export list names such a field by its type's list, and an
+  update whose field is several types' is of the one type that has a field
+  of each name it gives. GHC tells such an update, or a selector, by a type
+  signature too, and rhc does not.
+- RecordWildCards, which turns on DisambiguateRecordFields: `..`, a
+  record's last field, `C {f1 = p1, ..}`, stands for each field of C not
+  named before it and in scope by any name, which in a pattern binds the
+  variable of its name, and in a construction is the variable of its name
+  where a local binds one, a parameter or a `let`'s, the field otherwise
+  left out. It is refused in an update, for a constructor declared
+  without fields, and, unlike GHC, in a pattern binding of the top level,
+  a class or an instance, whose variables would be the module's own.
+
 KindSignatures, off in both editions until `-X` or a header names it, lets
 the head of a `data`, `newtype`, `type` or `class` declaration give a type
 variable its kind, `(a :: k)`: a kind is `*` or `k1 -> k2`, to the right,
@@ -656,12 +678,15 @@ that nothing uses has that kind, not `*`. A kind variable (PolyKinds) and
 `Type` (Data.Kind's, which neither library has) are refused where written,
 and so, as yet, is a kind signature on a type, `(t :: k)`.
 
-Three of the Report's rules that GHC names are features in both editions'
+Four of the Report's rules that GHC names are features in both editions'
 own sets, so that only their `No` forms change a module:
 NoTraditionalRecordSyntax refuses a record's declaration, construction,
 update and pattern, NoDatatypeContexts a context on `data` or `newtype`,
-and NoStarIsType a `*` in a kind (where it would be an operator, and no
-other name of the kind of types is in scope).
+NoStarIsType a `*` in a kind (where it would be an operator, and no other
+name of the kind of types is in scope), and NoFieldSelectors takes a
+field's selector away (2010's 3.15.1): a field is then no value, its name
+alone in an expression any other value of its name, and another value of
+the module may have its name.
 
 ## The library
 
@@ -818,20 +843,23 @@ where no default does: `--eta=ghc` breaks `seq` on a partial application
   declaration with no constructors, `foreign import`, dotted module names
   and 4.5.1's signatures (R21), and at tuple sections, `\case`, a pun in
   a record's braces, a second branch of a comprehension, an existential's
-  `forall`, GADT syntax, record wildcards, deriving strategies, standalone
-  deriving, `via`, the classes only an extension derives, a deriving
-  strategy or a type of no constructor that needs another, a record or a
-  data type's context under NoTraditionalRecordSyntax or
-  NoDatatypeContexts, a `do` block or another expression as an argument
-  without parentheses, an import's `qualified` after its module, contexts
-  and instance heads of other forms, a class or an instance of several
-  parameters, functional dependencies, an instance at a synonym, a
-  method's context on its class's variables, an instance's context past
-  the Paterson conditions or the Coverage Condition, and a type variable
-  of a declaration's head with its kind, `(a :: k)`. Where Haskell
-  2010's first line already names what would allow it (M22's `, which
-  FlexibleContexts allows`), the hint says it again, with how to turn it
-  on.
+  `forall`, GADT syntax, a record's `..` in a pattern or a construction,
+  deriving strategies, standalone deriving, `via`, the classes only an
+  extension derives, a deriving strategy or a type of no constructor that
+  needs another, a record or a data type's context under
+  NoTraditionalRecordSyntax or NoDatatypeContexts, a `do` block or another
+  expression as an argument without parentheses, an import's `qualified`
+  after its module, contexts and instance heads of other forms, a class or
+  an instance of several parameters, functional dependencies, an instance
+  at a synonym, a method's context on its class's variables, an instance's
+  context past the Paterson conditions or the Coverage Condition, a type
+  variable of a declaration's head with its kind, `(a :: k)`, two
+  definitions of a name that are fields of two types or a field and another
+  value, a field named alone where its selector is gone (NoFieldSelectors),
+  and an ambiguous field of a record that the record's type, or the update's
+  other fields, would tell. Where Haskell 2010's first line already names
+  what would allow it (M22's `, which FlexibleContexts allows`), the hint
+  says it again, with how to turn it on.
 - A warning is a line `FILE:LINE:COL: warning: MESSAGE`, or `rhc: warning:
   MESSAGE` of the command line, on standard error, before the errors; rhc
   gives them of a module's header alone, in a module whose edition is not

@@ -4,8 +4,8 @@
 # (scripts/plan-files.sh), less build/config.sml, which each loads first,
 # and the program's own entry point, for which each has its own.
 # Usage: scripts/gen-build-files.sh [ROOT_DIR]
-# For every program (rune from rune.plan, runedoc from runedoc.plan,
-# runeopt from runeopt.plan, runeisa from runeisa.plan, runeffi from runeffi.plan)
+# For every program (rune from rune.plan, runeopt from runeopt.plan,
+# runeisa from runeisa.plan, runeffi from runeffi.plan)
 # produces build/PROG.mlb (MLton), build/PROG.cm (SML/NJ),
 # build/PROG-polyml-build.sml (Poly/ML, run from ROOT; polyml-build.sml for
 # rune) and build/PROG-mlkit.mlb (MLKit). Each loads build/config.sml first,
@@ -79,9 +79,8 @@ gen() {
 }
 
 gen rune rune.plan "" polyml-build.sml
-gen runedoc runedoc.plan runedoc- runedoc-polyml-build.sml
 gen runeopt runeopt.plan runeopt- runeopt-polyml-build.sml
 gen runeisa runeisa.plan runeisa- runeisa-polyml-build.sml
 gen runeffi runeffi.plan runeffi- runeffi-polyml-build.sml
 
-echo "generated build/rune.mlb build/rune.cm build/polyml-build.sml build/rune-mlkit.mlb build/runedoc.mlb build/runedoc.cm build/runedoc-polyml-build.sml build/runedoc-mlkit.mlb build/runeopt.mlb build/runeopt.cm build/runeopt-polyml-build.sml build/runeopt-mlkit.mlb build/runeisa.mlb build/runeisa.cm build/runeisa-polyml-build.sml build/runeisa-mlkit.mlb build/runeffi.mlb build/runeffi.cm build/runeffi-polyml-build.sml build/runeffi-mlkit.mlb"
+echo "generated build/rune.mlb build/rune.cm build/polyml-build.sml build/rune-mlkit.mlb build/runeopt.mlb build/runeopt.cm build/runeopt-polyml-build.sml build/runeopt-mlkit.mlb build/runeisa.mlb build/runeisa.cm build/runeisa-polyml-build.sml build/runeisa-mlkit.mlb build/runeffi.mlb build/runeffi.cm build/runeffi-polyml-build.sml build/runeffi-mlkit.mlb"

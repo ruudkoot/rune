@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`UTF8`](../sig/UTF8.md) |
 | Status | required |
-| Members | 10 |
+| Members | 11 |
 | Tests | not listed |
 | Source | [lib/unicode/utf8.sml](../../../../lib/unicode/utf8.sml) |
 
@@ -29,6 +29,7 @@ What each means is on [`UTF8`](../sig/UTF8.md); the types are this structure's o
 | val | [`implode`](../sig/UTF8.md#val-implode) | `int list -> string` |
 | val | [`isScalar`](../sig/UTF8.md#val-isscalar) | `int -> bool` |
 | val | [`isValid`](../sig/UTF8.md#val-isvalid) | `string -> bool` |
+| val | [`leadWidth`](../sig/UTF8.md#val-leadwidth) | `int -> int option` |
 | val | [`next`](../sig/UTF8.md#val-next) | `string * int -> int * int` |
 | val | [`replacement`](../sig/UTF8.md#val-replacement) | `int` |
 | val | [`size`](../sig/UTF8.md#val-size) | `string -> int` |

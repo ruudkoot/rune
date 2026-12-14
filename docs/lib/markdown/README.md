@@ -1,15 +1,28 @@
 # Markdown
 
-Markdown: CommonMark's blocks and inlines, with GitHub's tables, parsed
-into a tree and written back as HTML or as a document of `Pretty`.
+CommonMark 0.31.2, full GitHub Flavored Markdown 0.29 (tables, strikethrough,
+task lists, extended autolinks, and disallowed raw-HTML tagfilter), and opt-in
+YAML/TOML/JSON frontmatter, footnotes, heading IDs, math, GitHub alerts, smart
+punctuation, and definition lists: bounded-memory streaming, context-safe
+Markdown emission, HTML/XML/JSON/`Pretty` rendering, validating builders,
+structural paths, lossless CST minimal-diff updating with native `YamlDoc` and
+`TomlDoc` frontmatter bridges, and a pure Huet zipper cursor.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [h](index/h.md) [i](index/i.md) [l](index/l.md) [m](index/m.md) [p](index/p.md) [q](index/q.md) [r](index/r.md) [s](index/s.md) [t](index/t.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [g](index/g.md) [h](index/h.md) [i](index/i.md) [j](index/j.md) [l](index/l.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [p](index/p.md) [q](index/q.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [u](index/u.md) [w](index/w.md) [y](index/y.md)
 
-## Text
+## Markdown
 
 | Signature |  |
 | --- | --- |
-| [`MARKDOWN`](sig/MARKDOWN.md) | Markdown: CommonMark's (0.31.2) blocks and inlines, with GitHub's tables, parsed into a tree; written back as the HTML of CommonMark's reference implementation, or laid out as a document of `Pretty` whose annotations say what each piece is, for a terminal or plain text. |
+| [`MD`](sig/MD.md) | High-level CommonMark 0.31.2, GFM 0.29, and extension parser, context-safe Markdown serializer, HTML &amp; CommonMark XML renderers, and JSON/Pretty bridges. |
+| [`MD_AST`](sig/MD_AST.md) | Full span-annotated CommonMark 0.31.2, GFM 0.29, and extension AST with first-class `lib/yaml`, `lib/toml`, and `lib/json` frontmatter, extractors, walkers, and document linting. |
+| [`MD_BUILD`](sig/MD_BUILD.md) | Validating SML '97 combinators for constructing CommonMark, GFM, and frontmatter Markdown documents guaranteed to emit valid Markdown and HTML. |
+| [`MD_CONFIG`](sig/MD_CONFIG.md) | Forward-compatible configuration, extension toggles, HTML/Markdown output options, and resource bounds for `lib/markdown`. |
+| [`MD_CURSOR`](sig/MD_CURSOR.md) | Pure functional Huet zipper over [`MdDoc.doc`](sig/MD_DOC.md#type-doc). |
+| [`MD_DOC`](sig/MD_DOC.md) | Lossless span-preserving Concrete Syntax Tree (CST) for minimal-diff updates of CommonMark, GFM, and YAML/TOML-frontmatter Markdown files. |
+| [`MD_PATH`](sig/MD_PATH.md) | Structural Markdown document path expressions supporting heading-section paths, block/table/list/task indices, and typed selectors. |
+| [`MD_POS`](sig/MD_POS.md) | Source positions, spans, structured errors, and lint warnings for Markdown parsing, frontmatter decoding, linting, path queries, editing, and emission. |
+| [`MD_STREAM`](sig/MD_STREAM.md) | Bounded-memory CommonMark 0.31.2 / GFM 0.29 streaming event parser, pure incremental push decoder, and symmetric streaming HTML &amp; Markdown writers. |
 
 ---
 

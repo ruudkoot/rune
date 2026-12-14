@@ -95,6 +95,7 @@ sig
     | <a href="#con-pseq">PSeq</a> of patitem list
     | <a href="#con-pjux">PJux</a> of pat list
     | <a href="#con-ppun">PPun</a>
+    | <a href="#con-precwild">PRecWild</a>
     | <a href="#con-psig">PSig</a> of pat * ty
   and <a href="#type-patitem">patitem</a> = <a href="#con-pa">PA</a> of pat | <a href="#con-po">PO</a> of qop
   datatype <a href="#type-exp">exp</a> = <a href="#con-e">E</a> of ann * exp_
@@ -125,6 +126,7 @@ sig
     | <a href="#con-eparcomp">EParComp</a> of exp * stmt list list
     | <a href="#con-epostfixsec">EPostfixSec</a> of exp * qop
     | <a href="#con-epun">EPun</a>
+    | <a href="#con-erecwild">ERecWild</a>
     | <a href="#con-etyapp">ETyApp</a> of exp * ty option
   and <a href="#type-expitem">expitem</a> = <a href="#con-ea">EA</a> of exp | <a href="#con-eo">EO</a> of qop | <a href="#con-eneg">ENeg</a>
   and <a href="#type-stmt">stmt</a> = <a href="#con-s">S</a> of ann * stmt_
@@ -423,6 +425,7 @@ datatype pat_ =
   | PSeq of patitem list
   | PJux of pat list
   | PPun
+  | PRecWild
   | PSig of pat * ty
 ```
 
@@ -445,6 +448,7 @@ The forms of a pattern.
 | <a name="con-pseq"></a>`PSeq` | `patitem list` | operands and constructor operators, before fixity |
 | <a name="con-pjux"></a>`PJux` | `pat list` | juxtaposed patterns: the parser's, and a `\cases` alternative's |
 | <a name="con-ppun"></a>`PPun` |  | a punned field's pattern, `f` of `C {f}`: the variable `f` (NamedFieldPuns) |
+| <a name="con-precwild"></a>`PRecWild` |  | the last field of `C {f1 = p1, ..}`, named `..`: each field not named the variable of its name (RecordWildCards) |
 | <a name="con-psig"></a>`PSig` | `pat * ty` | `p :: t`, in parentheses or before `<-` (ScopedTypeVariables) |
 
 ### <a name="type-patitem"></a>`patitem`
@@ -502,6 +506,7 @@ datatype exp_ =
   | EParComp of exp * stmt list list
   | EPostfixSec of exp * qop
   | EPun
+  | ERecWild
   | ETyApp of exp * ty option
 ```
 
@@ -535,6 +540,7 @@ The forms of an expression.
 | <a name="con-eparcomp"></a>`EParComp` | `exp * stmt list list` | `[e \| quals1 \| quals2 ...]` (ParallelListComp) |
 | <a name="con-epostfixsec"></a>`EPostfixSec` | `exp * qop` | `(e op)` that means `op e` (PostfixOperators) |
 | <a name="con-epun"></a>`EPun` |  | a punned field's value, `f` of `C {f}`: the variable `f` (NamedFieldPuns) |
+| <a name="con-erecwild"></a>`ERecWild` |  | the last field of `C {f1 = e1, ..}`, named `..`: each field not named the variable of its name bound there (RecordWildCards) |
 | <a name="con-etyapp"></a>`ETyApp` | `exp * ty option` | `e @t`, a type argument, `NONE` for `@_` (TypeApplications) |
 
 ### <a name="type-expitem"></a>`expitem`

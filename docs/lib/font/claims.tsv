@@ -1,0 +1,13 @@
+name	kind	signature	realisations	status	origin	source
+FONT_BIDI	signature			required	declared	lib/font/font_bidi_sig.sml
+FONT_BOOK	signature			required	declared	lib/font/font_book_sig.sml
+FONT_LAYOUT	signature			required	declared	lib/font/font_layout_sig.sml
+FONT_MATH	signature			required	declared	lib/font/font_math_sig.sml
+FONT_RASTER	signature			required	declared	lib/font/font_raster_sig.sml
+FONT_SHAPE	signature			required	declared	lib/font/font_shape_sig.sml
+FontBidi	structure	FONT_BIDI		required	claimed	lib/font/font_bidi.sml
+FontBook	structure	FONT_BOOK		required	claimed	lib/font/font_book.sml
+FontLayout	structure	FONT_LAYOUT		required	claimed	lib/font/font_layout.sml
+FontMath	structure	FONT_MATH		required	claimed	lib/font/font_math.sml
+FontRaster	structure	FONT_RASTER		required	claimed	lib/font/font_raster.sml
+FontShape	structure	FONT_SHAPE		required	claimed	lib/font/font_shape.sml

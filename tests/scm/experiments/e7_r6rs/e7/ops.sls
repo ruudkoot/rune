@@ -1,0 +1,10 @@
+#!r6rs
+(library (e7 ops (1))
+  (export make-acc acc-score compute-batch)
+  (import (rnrs base (6)))
+  (define (make-acc k v) (cons k v))
+  (define (acc-score r)
+    (+ (* (car r) 10) (cdr r)))
+  (define (compute-batch n)
+    (let loop ((i 1) (s 0))
+      (if (> i n) s (loop (+ i 1) (+ s (* i i)))))))

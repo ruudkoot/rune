@@ -1,0 +1,1203 @@
+{
+ "signatures": {
+  "XDM": {
+   "doc": "XQuery and XPath Data Model (XDM) 3.1: immutable preorder-indexed TinyTree\nnodes, lazy sequences, persistent maps and arrays, and function items.\n\nEvery document or constructed node lives in an immutable TinyTree backed by\nflat dense preorder vectors with a globally unique tree identifier, giving\nO(1) node identity (`sameNode`), O(1) document order (`compareOrder`),\nO(depth) ancestor walks, and contiguous linear scans for descendants and\nfollowing nodes.\n\n",
+   "page": "sig/XDM.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "node_kind",
+     "spec": "datatype node_kind =\n    DocumentNode\n  | ElementNode\n  | AttributeNode\n  | NamespaceNode\n  | TextNode\n  | CommentNode\n  | PINode",
+     "doc": "The seven XDM 3.1 node kinds.\n\n",
+     "page": "sig/XDM.md#type-node_kind"
+    },
+    {
+     "kind": "type",
+     "name": "node",
+     "spec": "type node",
+     "doc": "Immutable handle into a preorder-indexed TinyTree with global identity.\n\n",
+     "page": "sig/XDM.md#type-node"
+    },
+    {
+     "kind": "type",
+     "name": "xdm_map",
+     "spec": "type xdm_map",
+     "doc": "Persistent XDM 3.1 map keyed by `XdmAtomic.sameKey`.\n\n",
+     "page": "sig/XDM.md#type-xdm_map"
+    },
+    {
+     "kind": "type",
+     "name": "xdm_array",
+     "spec": "type xdm_array",
+     "doc": "Persistent XDM 3.1 array with 1-based indexing.\n\n",
+     "page": "sig/XDM.md#type-xdm_array"
+    },
+    {
+     "kind": "type",
+     "name": "func_item",
+     "spec": "type func_item",
+     "doc": "First-class XDM 3.1 function item.\n\n",
+     "page": "sig/XDM.md#type-func_item"
+    },
+    {
+     "kind": "datatype",
+     "name": "item",
+     "spec": "datatype item =\n    Node of node\n  | Atomic of XdmAtomic.atomic\n  | Map of xdm_map\n  | Array of xdm_array\n  | Func of func_item",
+     "doc": "An XDM 3.1 item: node, atomic value, map, array or function item.\n\n",
+     "page": "sig/XDM.md#type-item"
+    },
+    {
+     "kind": "type",
+     "name": "seq",
+     "spec": "type seq",
+     "doc": "Memoized lazy XDM 3.1 sequence supporting O(1) short-circuiting.\n\n",
+     "page": "sig/XDM.md#type-seq"
+    },
+    {
+     "kind": "type",
+     "name": "psvi_annotation",
+     "spec": "type psvi_annotation = {\n  typeName : XmlName.qname,\n  typedValue : XdmAtomic.atomic list,\n  nilled : bool,\n  isId : bool,\n  isIdrefs : bool\n}",
+     "doc": "PSVI type annotation attachable to element and attribute nodes.\n\n",
+     "page": "sig/XDM.md#type-psvi_annotation"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : seq",
+     "doc": "The empty XDM sequence `()`.\n\n**Example** `isEmpty empty andalso count empty = 0`\n\n",
+     "page": "sig/XDM.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "singleton",
+     "spec": "val singleton : item -> seq",
+     "doc": "`singleton x` creates a one-item sequence containing `x`.\n\n",
+     "page": "sig/XDM.md#val-singleton"
+    },
+    {
+     "kind": "val",
+     "name": "fromList",
+     "spec": "val fromList : item list -> seq",
+     "doc": "`fromList xs` converts item list `xs` into an XDM sequence.\n\n",
+     "page": "sig/XDM.md#val-fromlist"
+    },
+    {
+     "kind": "val",
+     "name": "fromThunk",
+     "spec": "val fromThunk : (unit -> (item * seq) option) -> seq",
+     "doc": "`fromThunk f` creates a memoized lazy sequence driven by thunk `f`.\n\n",
+     "page": "sig/XDM.md#val-fromthunk"
+    },
+    {
+     "kind": "val",
+     "name": "toList",
+     "spec": "val toList : seq -> item list",
+     "doc": "`toList s` materializes every item of sequence `s` into a list.\n\n",
+     "page": "sig/XDM.md#val-tolist"
+    },
+    {
+     "kind": "val",
+     "name": "append",
+     "spec": "val append : seq * seq -> seq",
+     "doc": "`append (a, b)` lazily concatenates sequence `a` followed by `b`.\n\n",
+     "page": "sig/XDM.md#val-append"
+    },
+    {
+     "kind": "val",
+     "name": "uncons",
+     "spec": "val uncons : seq -> (item * seq) option",
+     "doc": "`uncons s` forces and splits `s` into `SOME (head, tail)` or `NONE`.\n\n",
+     "page": "sig/XDM.md#val-uncons"
+    },
+    {
+     "kind": "val",
+     "name": "isEmpty",
+     "spec": "val isEmpty : seq -> bool",
+     "doc": "`isEmpty s` is `true` when sequence `s` has no items.\n\n",
+     "page": "sig/XDM.md#val-isempty"
+    },
+    {
+     "kind": "val",
+     "name": "head",
+     "spec": "val head : seq -> item option",
+     "doc": "`head s` returns the first item of `s`, or `NONE` if empty.\n\n",
+     "page": "sig/XDM.md#val-head"
+    },
+    {
+     "kind": "val",
+     "name": "count",
+     "spec": "val count : seq -> int",
+     "doc": "`count s` returns the number of items in `s`.\n\n",
+     "page": "sig/XDM.md#val-count"
+    },
+    {
+     "kind": "val",
+     "name": "mapSeq",
+     "spec": "val mapSeq : (item -> item) -> seq -> seq",
+     "doc": "`mapSeq f s` lazily applies `f` to every item of `s`.\n\n",
+     "page": "sig/XDM.md#val-mapseq"
+    },
+    {
+     "kind": "val",
+     "name": "concatMapSeq",
+     "spec": "val concatMapSeq : (item -> seq) -> seq -> seq",
+     "doc": "`concatMapSeq f s` lazily maps `f` over `s` and concatenates results.\n\n",
+     "page": "sig/XDM.md#val-concatmapseq"
+    },
+    {
+     "kind": "val",
+     "name": "filterSeq",
+     "spec": "val filterSeq : (item -> bool) -> seq -> seq",
+     "doc": "`filterSeq p s` lazily retains only items of `s` satisfying `p`.\n\n",
+     "page": "sig/XDM.md#val-filterseq"
+    },
+    {
+     "kind": "val",
+     "name": "takeSeq",
+     "spec": "val takeSeq : int * seq -> seq",
+     "doc": "`takeSeq (n, s)` lazily yields at most the first `n` items of `s`.\n\n",
+     "page": "sig/XDM.md#val-takeseq"
+    },
+    {
+     "kind": "val",
+     "name": "dropSeq",
+     "spec": "val dropSeq : int * seq -> seq",
+     "doc": "`dropSeq (n, s)` lazily skips the first `n` items of `s`.\n\n",
+     "page": "sig/XDM.md#val-dropseq"
+    },
+    {
+     "kind": "val",
+     "name": "fromDocument",
+     "spec": "val fromDocument : Xml.document -> node",
+     "doc": "`fromDocument doc` builds a TinyTree `DocumentNode` from an XML document.\n\n**Example** `stringValue (fromDocument (Xml.parse \"<a>hi<b>!</b></a>\")) = \"hi!\"`\n\n",
+     "page": "sig/XDM.md#val-fromdocument"
+    },
+    {
+     "kind": "val",
+     "name": "fromStream",
+     "spec": "val fromStream : {keepSpans : bool, baseUri : string option} -> XmlStream.reader -> node",
+     "doc": "`fromStream opts reader` builds a TinyTree in one pass over `reader`.\n\nCoalesces adjacent text nodes, drops empty text nodes, resolves inherited\nnamespaces and `xml:base`, and records source spans when `keepSpans` is\n`true`.\n\n",
+     "page": "sig/XDM.md#val-fromstream"
+    },
+    {
+     "kind": "val",
+     "name": "toXmlDocument",
+     "spec": "val toXmlDocument : node -> Xml.document",
+     "doc": "`toXmlDocument n` converts a `DocumentNode` or `ElementNode` to an XML document.\n\n**Raises** `Domain` if `n` has no document element or is another node kind.\n\n",
+     "page": "sig/XDM.md#val-toxmldocument"
+    },
+    {
+     "kind": "val",
+     "name": "toXmlNode",
+     "spec": "val toXmlNode : node -> Xml.node option",
+     "doc": "`toXmlNode n` converts an element, text, comment or PI node to an XML node.\n\n",
+     "page": "sig/XDM.md#val-toxmlnode"
+    },
+    {
+     "kind": "val",
+     "name": "makeDocument",
+     "spec": "val makeDocument : {baseUri : Uri.t option, children : node list} -> node",
+     "doc": "`makeDocument opts` builds a fresh immutable `DocumentNode` TinyTree.\n\nDeep-copies `children`, coalesces adjacent text nodes and drops empty\ntext nodes.\n\n**Raises** `Domain` if `children` contains an attribute or namespace node.\n\n",
+     "page": "sig/XDM.md#val-makedocument"
+    },
+    {
+     "kind": "val",
+     "name": "makeElement",
+     "spec": "val makeElement : {\n  name : XmlName.qname,\n  attributes : node list,\n  namespaces : (string option * string) list,\n  children : node list,\n  baseUri : Uri.t option\n} -> node",
+     "doc": "`makeElement opts` builds a fresh parentless `ElementNode` TinyTree.\n\nDeep-copies `children` (unwrapping `DocumentNode` children), installs\n`attributes` and in-scope `namespaces`, and coalesces adjacent text.\n\n**Raises** `Domain` if `attributes` contains a non-attribute node or if\n`children` contains an attribute or namespace node.\n\n",
+     "page": "sig/XDM.md#val-makeelement"
+    },
+    {
+     "kind": "val",
+     "name": "makeAttribute",
+     "spec": "val makeAttribute : {name : XmlName.qname, value : string} -> node",
+     "doc": "`makeAttribute opts` builds a standalone parentless `AttributeNode`.\n\n",
+     "page": "sig/XDM.md#val-makeattribute"
+    },
+    {
+     "kind": "val",
+     "name": "makeNamespace",
+     "spec": "val makeNamespace : {prefix : string option, uri : string} -> node",
+     "doc": "`makeNamespace opts` builds a standalone parentless `NamespaceNode`.\n\n",
+     "page": "sig/XDM.md#val-makenamespace"
+    },
+    {
+     "kind": "val",
+     "name": "makeText",
+     "spec": "val makeText : string -> node",
+     "doc": "`makeText s` builds a standalone parentless `TextNode` containing `s`.\n\n",
+     "page": "sig/XDM.md#val-maketext"
+    },
+    {
+     "kind": "val",
+     "name": "makeComment",
+     "spec": "val makeComment : string -> node",
+     "doc": "`makeComment s` builds a standalone parentless `CommentNode`.\n\n",
+     "page": "sig/XDM.md#val-makecomment"
+    },
+    {
+     "kind": "val",
+     "name": "makePI",
+     "spec": "val makePI : {target : string, data : string} -> node",
+     "doc": "`makePI opts` builds a standalone parentless `PINode`.\n\n",
+     "page": "sig/XDM.md#val-makepi"
+    },
+    {
+     "kind": "val",
+     "name": "copySubtree",
+     "spec": "val copySubtree : node -> node",
+     "doc": "`copySubtree n` deep-copies `n` into a fresh TinyTree with new identity.\n\n**Example** `let val d = fromDocument (Xml.parse \"<a/>\") in not (sameNode (d, copySubtree d)) end`\n\n",
+     "page": "sig/XDM.md#val-copysubtree"
+    },
+    {
+     "kind": "val",
+     "name": "withPsvi",
+     "spec": "val withPsvi : (node -> psvi_annotation option) -> node -> node",
+     "doc": "`withPsvi annotate n` returns a fresh tree with PSVI annotations attached.\n\nCalls `annotate` on each element and attribute node in `n`'s tree.\n\n",
+     "page": "sig/XDM.md#val-withpsvi"
+    },
+    {
+     "kind": "val",
+     "name": "nodeKind",
+     "spec": "val nodeKind : node -> node_kind",
+     "doc": "`nodeKind n` returns which of the seven XDM 3.1 node kinds `n` is.\n\n",
+     "page": "sig/XDM.md#val-nodekind"
+    },
+    {
+     "kind": "val",
+     "name": "treeId",
+     "spec": "val treeId : node -> int",
+     "doc": "`treeId n` returns the unique integer identifier of `n`'s TinyTree.\n\n",
+     "page": "sig/XDM.md#val-treeid"
+    },
+    {
+     "kind": "val",
+     "name": "sameNode",
+     "spec": "val sameNode : node * node -> bool",
+     "doc": "`sameNode (a, b)` is XPath `is` node identity comparison in O(1).\n\n",
+     "page": "sig/XDM.md#val-samenode"
+    },
+    {
+     "kind": "val",
+     "name": "compareOrder",
+     "spec": "val compareOrder : node * node -> order",
+     "doc": "`compareOrder (a, b)` compares `a` and `b` in total XDM document order.\n\nWithin one tree, an element precedes its namespace nodes, which precede\nits attribute nodes, which precede its children and descendants.\n\n",
+     "page": "sig/XDM.md#val-compareorder"
+    },
+    {
+     "kind": "val",
+     "name": "nodeName",
+     "spec": "val nodeName : node -> XmlName.qname option",
+     "doc": "`nodeName n` returns the expanded name of `n`, or `NONE` when unnamed.\n\n",
+     "page": "sig/XDM.md#val-nodename"
+    },
+    {
+     "kind": "val",
+     "name": "stringValue",
+     "spec": "val stringValue : node -> string",
+     "doc": "`stringValue n` returns the XDM 3.1 `dm:string-value` of `n`.\n\n",
+     "page": "sig/XDM.md#val-stringvalue"
+    },
+    {
+     "kind": "val",
+     "name": "typedValue",
+     "spec": "val typedValue : node -> XdmAtomic.atomic list",
+     "doc": "`typedValue n` returns the XDM 3.1 `dm:typed-value` atomic list of `n`.\n\n",
+     "page": "sig/XDM.md#val-typedvalue"
+    },
+    {
+     "kind": "val",
+     "name": "typeName",
+     "spec": "val typeName : node -> XmlName.qname",
+     "doc": "`typeName n` returns the XDM 3.1 `dm:type-name` of `n`.\n\n",
+     "page": "sig/XDM.md#val-typename"
+    },
+    {
+     "kind": "val",
+     "name": "isNilled",
+     "spec": "val isNilled : node -> bool",
+     "doc": "`isNilled n` returns the XDM 3.1 `dm:nilled` property of `n`.\n\n",
+     "page": "sig/XDM.md#val-isnilled"
+    },
+    {
+     "kind": "val",
+     "name": "isId",
+     "spec": "val isId : node -> bool",
+     "doc": "`isId n` returns the XDM 3.1 `dm:is-id` property of `n`.\n\n",
+     "page": "sig/XDM.md#val-isid"
+    },
+    {
+     "kind": "val",
+     "name": "isIdrefs",
+     "spec": "val isIdrefs : node -> bool",
+     "doc": "`isIdrefs n` returns the XDM 3.1 `dm:is-idrefs` property of `n`.\n\n",
+     "page": "sig/XDM.md#val-isidrefs"
+    },
+    {
+     "kind": "val",
+     "name": "piTarget",
+     "spec": "val piTarget : node -> string option",
+     "doc": "`piTarget n` returns `SOME target` when `n` is a `PINode`, else `NONE`.\n\n",
+     "page": "sig/XDM.md#val-pitarget"
+    },
+    {
+     "kind": "val",
+     "name": "nsPrefix",
+     "spec": "val nsPrefix : node -> string option",
+     "doc": "`nsPrefix n` returns the bound prefix when `n` is a `NamespaceNode`.\n\n",
+     "page": "sig/XDM.md#val-nsprefix"
+    },
+    {
+     "kind": "val",
+     "name": "nsUri",
+     "spec": "val nsUri : node -> string option",
+     "doc": "`nsUri n` returns the namespace URI when `n` is a `NamespaceNode`.\n\n",
+     "page": "sig/XDM.md#val-nsuri"
+    },
+    {
+     "kind": "val",
+     "name": "baseUri",
+     "spec": "val baseUri : node -> Uri.t option",
+     "doc": "`baseUri n` returns the effective XML Base URI of `n`, if known.\n\n",
+     "page": "sig/XDM.md#val-baseuri"
+    },
+    {
+     "kind": "val",
+     "name": "documentUri",
+     "spec": "val documentUri : node -> Uri.t option",
+     "doc": "`documentUri n` returns the document URI for a `DocumentNode`, else `NONE`.\n\n",
+     "page": "sig/XDM.md#val-documenturi"
+    },
+    {
+     "kind": "val",
+     "name": "sourceSpan",
+     "spec": "val sourceSpan : node -> XmlPos.span option",
+     "doc": "`sourceSpan n` returns the original XML source span of `n`, if recorded.\n\n",
+     "page": "sig/XDM.md#val-sourcespan"
+    },
+    {
+     "kind": "val",
+     "name": "unparsedEntities",
+     "spec": "val unparsedEntities : node -> XmlDtd.unparsed_entity_info list",
+     "doc": "`unparsedEntities n` lists DTD unparsed entities declared on `n`'s document.\n\n",
+     "page": "sig/XDM.md#val-unparsedentities"
+    },
+    {
+     "kind": "val",
+     "name": "unparsedEntitySystemId",
+     "spec": "val unparsedEntitySystemId : node * string -> string option",
+     "doc": "`unparsedEntitySystemId (n, name)` resolves the system ID of entity `name`.\n\n",
+     "page": "sig/XDM.md#val-unparsedentitysystemid"
+    },
+    {
+     "kind": "val",
+     "name": "unparsedEntityPublicId",
+     "spec": "val unparsedEntityPublicId : node * string -> string option",
+     "doc": "`unparsedEntityPublicId (n, name)` resolves the public ID of entity `name`.\n\n",
+     "page": "sig/XDM.md#val-unparsedentitypublicid"
+    },
+    {
+     "kind": "val",
+     "name": "parent",
+     "spec": "val parent : node -> node option",
+     "doc": "`parent n` returns the parent node of `n`, or `NONE` if `n` is a root.\n\n",
+     "page": "sig/XDM.md#val-parent"
+    },
+    {
+     "kind": "val",
+     "name": "root",
+     "spec": "val root : node -> node",
+     "doc": "`root n` returns the root node of `n`'s TinyTree in O(1).\n\n",
+     "page": "sig/XDM.md#val-root"
+    },
+    {
+     "kind": "val",
+     "name": "children",
+     "spec": "val children : node -> node list",
+     "doc": "`children n` lists direct children of `n` in document order.\n\n",
+     "page": "sig/XDM.md#val-children"
+    },
+    {
+     "kind": "val",
+     "name": "attributes",
+     "spec": "val attributes : node -> node list",
+     "doc": "`attributes n` lists `AttributeNode`s of element `n` in document order.\n\n",
+     "page": "sig/XDM.md#val-attributes"
+    },
+    {
+     "kind": "val",
+     "name": "namespaces",
+     "spec": "val namespaces : node -> (string option * string) list",
+     "doc": "`namespaces n` lists all in-scope `(prefixOpt, uri)` bindings of `n`.\n\nIncludes the implicit `xml` namespace binding on every element node.\n\n",
+     "page": "sig/XDM.md#val-namespaces"
+    },
+    {
+     "kind": "val",
+     "name": "namespaceNodes",
+     "spec": "val namespaceNodes : node -> node list",
+     "doc": "`namespaceNodes n` lists `NamespaceNode` handles for element `n`.\n\n",
+     "page": "sig/XDM.md#val-namespacenodes"
+    },
+    {
+     "kind": "val",
+     "name": "ancestors",
+     "spec": "val ancestors : node -> node list",
+     "doc": "`ancestors n` lists strict ancestors of `n` in document order (root first).\n\nReverse the list to obtain XPath reverse-axis proximity order.\n\n",
+     "page": "sig/XDM.md#val-ancestors"
+    },
+    {
+     "kind": "val",
+     "name": "descendants",
+     "spec": "val descendants : node -> node list",
+     "doc": "`descendants n` lists strict descendants of `n` in document order.\n\n",
+     "page": "sig/XDM.md#val-descendants"
+    },
+    {
+     "kind": "val",
+     "name": "precedingSiblings",
+     "spec": "val precedingSiblings : node -> node list",
+     "doc": "`precedingSiblings n` lists siblings before `n` in document order.\n\nReverse the list to obtain XPath reverse-axis proximity order.\n\n",
+     "page": "sig/XDM.md#val-precedingsiblings"
+    },
+    {
+     "kind": "val",
+     "name": "followingSiblings",
+     "spec": "val followingSiblings : node -> node list",
+     "doc": "`followingSiblings n` lists siblings after `n` in document order.\n\n",
+     "page": "sig/XDM.md#val-followingsiblings"
+    },
+    {
+     "kind": "val",
+     "name": "preceding",
+     "spec": "val preceding : node -> node list",
+     "doc": "`preceding n` lists non-ancestor nodes before `n` in document order.\n\nReverse the list to obtain XPath reverse-axis proximity order.\n\n",
+     "page": "sig/XDM.md#val-preceding"
+    },
+    {
+     "kind": "val",
+     "name": "following",
+     "spec": "val following : node -> node list",
+     "doc": "`following n` lists non-descendant nodes after `n` in document order.\n\n",
+     "page": "sig/XDM.md#val-following"
+    },
+    {
+     "kind": "val",
+     "name": "mapEmpty",
+     "spec": "val mapEmpty : xdm_map",
+     "doc": "The empty persistent XDM map.\n\n**Example** `mapSize mapEmpty = 0`\n\n",
+     "page": "sig/XDM.md#val-mapempty"
+    },
+    {
+     "kind": "val",
+     "name": "mapSize",
+     "spec": "val mapSize : xdm_map -> int",
+     "doc": "`mapSize m` returns the number of entries in `m` in O(1).\n\n",
+     "page": "sig/XDM.md#val-mapsize"
+    },
+    {
+     "kind": "val",
+     "name": "mapGet",
+     "spec": "val mapGet : xdm_map * XdmAtomic.atomic -> seq option",
+     "doc": "`mapGet (m, k)` looks up key `k` in `m` under `XdmAtomic.sameKey`.\n\n",
+     "page": "sig/XDM.md#val-mapget"
+    },
+    {
+     "kind": "val",
+     "name": "mapContains",
+     "spec": "val mapContains : xdm_map * XdmAtomic.atomic -> bool",
+     "doc": "`mapContains (m, k)` is whether `m` contains a key matching `k`.\n\n",
+     "page": "sig/XDM.md#val-mapcontains"
+    },
+    {
+     "kind": "val",
+     "name": "mapPut",
+     "spec": "val mapPut : xdm_map * XdmAtomic.atomic * seq -> xdm_map",
+     "doc": "`mapPut (m, k, v)` returns a new map with `k` bound to `v`.\n\n**Example** `mapSize (mapPut (mapEmpty, XdmAtomic.parseLexical (XdmAtomic.Integer, \"1\"), empty)) = 1`\n\n",
+     "page": "sig/XDM.md#val-mapput"
+    },
+    {
+     "kind": "val",
+     "name": "mapRemove",
+     "spec": "val mapRemove : xdm_map * XdmAtomic.atomic -> xdm_map",
+     "doc": "`mapRemove (m, k)` returns a new map with any entry matching `k` removed.\n\n",
+     "page": "sig/XDM.md#val-mapremove"
+    },
+    {
+     "kind": "val",
+     "name": "mapKeys",
+     "spec": "val mapKeys : xdm_map -> XdmAtomic.atomic list",
+     "doc": "`mapKeys m` returns all keys of `m` ordered by `XdmAtomic.compareSameKey`.\n\n",
+     "page": "sig/XDM.md#val-mapkeys"
+    },
+    {
+     "kind": "val",
+     "name": "mapEntries",
+     "spec": "val mapEntries : xdm_map -> (XdmAtomic.atomic * seq) list",
+     "doc": "`mapEntries m` returns all `(key, value)` pairs of `m` in key order.\n\n",
+     "page": "sig/XDM.md#val-mapentries"
+    },
+    {
+     "kind": "val",
+     "name": "arrayEmpty",
+     "spec": "val arrayEmpty : xdm_array",
+     "doc": "The empty persistent XDM array.\n\n**Example** `arraySize arrayEmpty = 0`\n\n",
+     "page": "sig/XDM.md#val-arrayempty"
+    },
+    {
+     "kind": "val",
+     "name": "arrayFromList",
+     "spec": "val arrayFromList : seq list -> xdm_array",
+     "doc": "`arrayFromList xs` builds a persistent array from sequence list `xs`.\n\n",
+     "page": "sig/XDM.md#val-arrayfromlist"
+    },
+    {
+     "kind": "val",
+     "name": "arrayToList",
+     "spec": "val arrayToList : xdm_array -> seq list",
+     "doc": "`arrayToList a` returns all member sequences of `a` in order.\n\n",
+     "page": "sig/XDM.md#val-arraytolist"
+    },
+    {
+     "kind": "val",
+     "name": "arraySize",
+     "spec": "val arraySize : xdm_array -> int",
+     "doc": "`arraySize a` returns the number of members in `a` in O(1).\n\n",
+     "page": "sig/XDM.md#val-arraysize"
+    },
+    {
+     "kind": "val",
+     "name": "arrayGet",
+     "spec": "val arrayGet : xdm_array * int -> seq",
+     "doc": "`arrayGet (a, i)` returns the 1-based `i`\\-th member of `a`.\n\n**Raises** `Subscript` if `i < 1` or `i > arraySize a`.\n\n",
+     "page": "sig/XDM.md#val-arrayget"
+    },
+    {
+     "kind": "val",
+     "name": "arrayPut",
+     "spec": "val arrayPut : xdm_array * int * seq -> xdm_array",
+     "doc": "`arrayPut (a, i, v)` returns a new array with 1-based slot `i` set to `v`.\n\n**Raises** `Subscript` if `i < 1` or `i > arraySize a`.\n\n",
+     "page": "sig/XDM.md#val-arrayput"
+    },
+    {
+     "kind": "val",
+     "name": "arrayAppend",
+     "spec": "val arrayAppend : xdm_array * seq -> xdm_array",
+     "doc": "`arrayAppend (a, v)` returns a new array with `v` appended at the end.\n\n",
+     "page": "sig/XDM.md#val-arrayappend"
+    },
+    {
+     "kind": "val",
+     "name": "arraySubarray",
+     "spec": "val arraySubarray : xdm_array * int * int -> xdm_array",
+     "doc": "`arraySubarray (a, start, len)` extracts `len` members starting at 1-based `start`.\n\n**Raises** `Subscript` if `start < 1`, `len < 0` or `start - 1 + len > arraySize a`.\n\n",
+     "page": "sig/XDM.md#val-arraysubarray"
+    },
+    {
+     "kind": "val",
+     "name": "makeFunc",
+     "spec": "val makeFunc : {\n  name : XmlName.qname option,\n  arity : int,\n  call : seq list -> seq\n} -> func_item",
+     "doc": "`makeFunc spec` creates a first-class XDM 3.1 function item.\n\n",
+     "page": "sig/XDM.md#val-makefunc"
+    },
+    {
+     "kind": "val",
+     "name": "funcName",
+     "spec": "val funcName : func_item -> XmlName.qname option",
+     "doc": "`funcName f` returns the optional QName of function item `f`.\n\n",
+     "page": "sig/XDM.md#val-funcname"
+    },
+    {
+     "kind": "val",
+     "name": "funcArity",
+     "spec": "val funcArity : func_item -> int",
+     "doc": "`funcArity f` returns the declared arity of function item `f`.\n\n",
+     "page": "sig/XDM.md#val-funcarity"
+    },
+    {
+     "kind": "val",
+     "name": "callFunc",
+     "spec": "val callFunc : func_item * seq list -> seq",
+     "doc": "`callFunc (f, args)` invokes function item `f` with argument sequences `args`.\n\n**Raises** `Domain` if `length args <> funcArity f`.\n\n",
+     "page": "sig/XDM.md#val-callfunc"
+    }
+   ]
+  },
+  "XDM_ATOMIC": {
+   "doc": "XML Schema 1.1 Part 2 built-in atomic types, 7-property date/time and\nduration arithmetic, F&amp;O 3.1 casting, and exact `op:same-key` equality.\n\nSupports all 46 XSD 1.1 built-in atomic types including `xs:dateTimeStamp`\nand year `0000` in the proleptic Gregorian calendar, `24:00:00` rollover,\nXSD 1.1 Appendix E duration addition, the full F&amp;O 3.1 section 19 cast\nmatrix, and exact rational comparison across integer, decimal, float and\ndouble values.\n\n",
+   "page": "sig/XDM_ATOMIC.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "xsNamespace",
+     "spec": "val xsNamespace : string",
+     "doc": "The XML Schema namespace URI (`\"http://www.w3.org/2001/XMLSchema\"`).\n\n**Example** `xsNamespace = \"http://www.w3.org/2001/XMLSchema\"`\n\n",
+     "page": "sig/XDM_ATOMIC.md#val-xsnamespace"
+    },
+    {
+     "kind": "type",
+     "name": "date_time",
+     "spec": "type date_time = {\n  year : IntInf.int option,\n  month : int option,\n  day : int option,\n  hour : int option,\n  minute : int option,\n  second : XdmDecimal.decimal option,\n  tzMinutes : int option\n}",
+     "doc": "Exact 7-property XSD 1.1 date/time value.\n\n`tzMinutes` is `NONE` for untimezoned values or `SOME m` with\n`~840 <= m <= 840`.\n\n",
+     "page": "sig/XDM_ATOMIC.md#type-date_time"
+    },
+    {
+     "kind": "type",
+     "name": "duration",
+     "spec": "type duration = {\n  months : IntInf.int,\n  seconds : XdmDecimal.decimal\n}",
+     "doc": "Normalized XSD 1.1 duration split into integer months and exact seconds.\n\n",
+     "page": "sig/XDM_ATOMIC.md#type-duration"
+    },
+    {
+     "kind": "datatype",
+     "name": "builtin_type",
+     "spec": "datatype builtin_type =\n    AnyAtomicType\n  | UntypedAtomic\n  | String | NormalizedString | Token | Language\n  | Nmtoken | Name | NCName | Id | IdRef | Entity\n  | Boolean\n  | Decimal | Integer\n  | NonPositiveInteger | NegativeInteger | Long | Int | Short | Byte\n  | NonNegativeInteger | UnsignedLong | UnsignedInt | UnsignedShort | UnsignedByte | PositiveInteger\n  | Float\n  | Double\n  | Duration | YearMonthDuration | DayTimeDuration\n  | DateTime | DateTimeStamp | Date | Time\n  | GYearMonth | GYear | GMonthDay | GDay | GMonth\n  | HexBinary | Base64Binary\n  | AnyURI\n  | QName\n  | Notation",
+     "doc": "All 46 XML Schema 1.1 built-in atomic types.\n\n",
+     "page": "sig/XDM_ATOMIC.md#type-builtin_type"
+    },
+    {
+     "kind": "datatype",
+     "name": "primitive_val",
+     "spec": "datatype primitive_val =\n    AUntyped of string\n  | AString of string\n  | ABool of bool\n  | ADecimal of XdmDecimal.decimal\n  | AInteger of IntInf.int\n  | AFloat of Real32.real\n  | ADouble of real\n  | ADuration of duration\n  | ADateTime of date_time\n  | ADate of date_time\n  | ATime of date_time\n  | AGYearMonth of date_time\n  | AGYear of date_time\n  | AGMonthDay of date_time\n  | AGDay of date_time\n  | AGMonth of date_time\n  | AHexBinary of Word8Vector.vector\n  | ABase64Binary of Word8Vector.vector\n  | AAnyURI of string\n  | AQName of XmlName.qname\n  | ANotation of XmlName.qname",
+     "doc": "Underlying primitive value payload of an XDM 3.1 atomic value.\n\n",
+     "page": "sig/XDM_ATOMIC.md#type-primitive_val"
+    },
+    {
+     "kind": "type",
+     "name": "atomic",
+     "spec": "type atomic = {\n  builtin : builtin_type,\n  typeName : XmlName.qname option,\n  value : primitive_val\n}",
+     "doc": "An XDM 3.1 atomic item pairing its built-in type, optional user type name,\nand primitive value.\n\n",
+     "page": "sig/XDM_ATOMIC.md#type-atomic"
+    },
+    {
+     "kind": "exception",
+     "name": "CastError",
+     "spec": "exception CastError of {code : string, message : string}",
+     "doc": "Raised on invalid lexical values, out-of-range casts, type errors or\ndate and duration arithmetic overflow.\n\nCarries standard F&amp;O 3.1 error codes (`FORG0001`, `FOCA0001`..`FOCA0005`,\n`FODT0001`, `FODT0002`, `XPTY0004`, `XPST0080`).\n\n",
+     "page": "sig/XDM_ATOMIC.md#exn-casterror"
+    },
+    {
+     "kind": "val",
+     "name": "builtinName",
+     "spec": "val builtinName : builtin_type -> string",
+     "doc": "`builtinName t` is the XML Schema local name of built-in type `t`.\n\n**Example** `builtinName DateTimeStamp = \"dateTimeStamp\" andalso builtinName Id = \"ID\"`\n\n",
+     "page": "sig/XDM_ATOMIC.md#val-builtinname"
+    },
+    {
+     "kind": "val",
+     "name": "builtinFromName",
+     "spec": "val builtinFromName : string -> builtin_type option",
+     "doc": "`builtinFromName s` resolves XML Schema local name `s` to its `builtin_type`.\n\n**Example** `builtinFromName \"unsignedByte\" = SOME UnsignedByte andalso builtinFromName \"nope\" = NONE`\n\n",
+     "page": "sig/XDM_ATOMIC.md#val-builtinfromname"
+    },
+    {
+     "kind": "val",
+     "name": "mkAtomic",
+     "spec": "val mkAtomic : builtin_type * primitive_val -> atomic",
+     "doc": "`mkAtomic (t, v)` constructs an atomic value of type `t` with payload `v`.\n\nValidates payload compatibility and integer subtype bounds.\n\n**Raises** `CastError` if `v` does not match `t` or violates subtype bounds.\n\n",
+     "page": "sig/XDM_ATOMIC.md#val-mkatomic"
+    },
+    {
+     "kind": "val",
+     "name": "isSubtypeOf",
+     "spec": "val isSubtypeOf : builtin_type * builtin_type -> bool",
+     "doc": "`isSubtypeOf (sub, sup)` is whether `sub` derives from `sup` in XSD 1.1.\n\n**Example** `isSubtypeOf (UnsignedByte, Decimal) andalso isSubtypeOf (DateTimeStamp, DateTime) andalso not (isSubtypeOf (Float, Double))`\n\n",
+     "page": "sig/XDM_ATOMIC.md#val-issubtypeof"
+    },
+    {
+     "kind": "val",
+     "name": "castBuiltin",
+     "spec": "val castBuiltin : atomic * builtin_type -> atomic",
+     "doc": "`castBuiltin (a, target)` casts `a` to `target` per F&amp;O 3.1 section 19.\n\n**Raises** `CastError` with standard F&amp;O error codes (`FORG0001`, `FOCA0001`,\n`FOCA0002`, `FOCA0003`, `XPTY0004`, `XPST0080`) on failure.\n\n**Example** `canonicalString (castBuiltin (parseLexical (DateTime, \"2026-12-07T10:30:00Z\"), Date)) = \"2026-12-07Z\"`\n\n",
+     "page": "sig/XDM_ATOMIC.md#val-castbuiltin"
+    },
+    {
+     "kind": "val",
+     "name": "parseLexical",
+     "spec": "val parseLexical : builtin_type * string -> atomic",
+     "doc": "`parseLexical (t, s)` parses lexical string `s` into built-in type `t`.\n\nApplies XSD 1.1 whitespace facets and lexical/range constraints.\n\n**Raises** `CastError` on invalid syntax or out-of-range values.\n\n**Example** `canonicalString (parseLexical (DateTime, \"2024-02-28T24:00:00Z\")) = \"2024-02-29T00:00:00Z\"`\n\n",
+     "page": "sig/XDM_ATOMIC.md#val-parselexical"
+    },
+    {
+     "kind": "val",
+     "name": "canonicalString",
+     "spec": "val canonicalString : atomic -> string",
+     "doc": "`canonicalString a` formats `a` in XPath 3.1 canonical string form.\n\n**Example** `canonicalString (parseLexical (HexBinary, \"0aFf\")) = \"0AFF\"`\n\n",
+     "page": "sig/XDM_ATOMIC.md#val-canonicalstring"
+    },
+    {
+     "kind": "val",
+     "name": "compareNumericExact",
+     "spec": "val compareNumericExact : atomic * atomic -> order option",
+     "doc": "`compareNumericExact (a, b)` compares two numeric atomics by exact value.\n\nReturns `NONE` if either argument is `NaN` or not numeric. Compares\nfloating-point values by exact IEEE 754 dyadic rational value against\narbitrary-precision integers and decimals.\n\n**Example** `compareNumericExact (parseLexical (Integer, \"9007199254740993\"), parseLexical (Double, \"9007199254740992.0e0\")) = SOME GREATER`\n\n",
+     "page": "sig/XDM_ATOMIC.md#val-comparenumericexact"
+    },
+    {
+     "kind": "val",
+     "name": "sameKey",
+     "spec": "val sameKey : atomic * atomic -> bool",
+     "doc": "`sameKey (a, b)` is XPath 3.1 `op:same-key` equivalence for map keys.\n\nCompares numerics by exact mathematical value (`NaN` equals `NaN`, `-0.0`\nequals `0`), unifies string/`anyURI`/`untypedAtomic`, and never equates\ntimezoned with untimezoned date/time values.\n\n**Example** `not (sameKey (parseLexical (Integer, \"9007199254740993\"), parseLexical (Double, \"9007199254740992.0e0\")))`\n\n",
+     "page": "sig/XDM_ATOMIC.md#val-samekey"
+    },
+    {
+     "kind": "val",
+     "name": "compareSameKey",
+     "spec": "val compareSameKey : atomic * atomic -> order",
+     "doc": "`compareSameKey (a, b)` is a strict total ordering consistent with `sameKey`.\n\nReturns `EQUAL` if and only if `sameKey (a, b)` is `true`.\n\n",
+     "page": "sig/XDM_ATOMIC.md#val-comparesamekey"
+    },
+    {
+     "kind": "val",
+     "name": "compareDates",
+     "spec": "val compareDates : date_time * date_time * int option -> order option",
+     "doc": "`compareDates (a, b, implicitTz)` compares two `date_time` values.\n\nWhen `implicitTz` is `SOME tz`, untimezoned values use `tz` (XPath 3.1).\nWhen `NONE`, mixed timezoned/untimezoned comparisons follow XSD 1.1\nsection 3.3.7.4 partial order (`NONE` when within 14 hours).\n\n",
+     "page": "sig/XDM_ATOMIC.md#val-comparedates"
+    },
+    {
+     "kind": "val",
+     "name": "addDurationToDateTime",
+     "spec": "val addDurationToDateTime : date_time * duration -> date_time",
+     "doc": "`addDurationToDateTime (dt, dur)` adds `dur` to `dt` per XSD 1.1 Appendix E.\n\nPreserves `tzMinutes` and which calendar/time fields are present on `dt`.\n\n",
+     "page": "sig/XDM_ATOMIC.md#val-adddurationtodatetime"
+    },
+    {
+     "kind": "val",
+     "name": "subDateTimes",
+     "spec": "val subDateTimes : date_time * date_time * int option -> duration",
+     "doc": "`subDateTimes (a, b, implicitTz)` returns the exact day-time duration `a - b`.\n\n",
+     "page": "sig/XDM_ATOMIC.md#val-subdatetimes"
+    },
+    {
+     "kind": "val",
+     "name": "addDurations",
+     "spec": "val addDurations : duration * duration -> duration",
+     "doc": "`addDurations (a, b)` returns componentwise sum `a + b`.\n\n",
+     "page": "sig/XDM_ATOMIC.md#val-adddurations"
+    },
+    {
+     "kind": "val",
+     "name": "subDurations",
+     "spec": "val subDurations : duration * duration -> duration",
+     "doc": "`subDurations (a, b)` returns componentwise difference `a - b`.\n\n",
+     "page": "sig/XDM_ATOMIC.md#val-subdurations"
+    },
+    {
+     "kind": "val",
+     "name": "mulDuration",
+     "spec": "val mulDuration : duration * real -> duration",
+     "doc": "`mulDuration (d, factor)` multiplies duration `d` by binary64 `factor`.\n\n**Raises** `CastError` (`FOCA0005` on `NaN`, `FODT0002` on infinity).\n\n",
+     "page": "sig/XDM_ATOMIC.md#val-mulduration"
+    },
+    {
+     "kind": "val",
+     "name": "divDuration",
+     "spec": "val divDuration : duration * real -> duration",
+     "doc": "`divDuration (d, divisor)` divides duration `d` by binary64 `divisor`.\n\n**Raises** `CastError` (`FOCA0005` on `NaN`, `FODT0002` on zero).\n\n",
+     "page": "sig/XDM_ATOMIC.md#val-divduration"
+    },
+    {
+     "kind": "val",
+     "name": "negDuration",
+     "spec": "val negDuration : duration -> duration",
+     "doc": "`negDuration d` negates both `months` and `seconds` of `d`.\n\n",
+     "page": "sig/XDM_ATOMIC.md#val-negduration"
+    }
+   ]
+  },
+  "XDM_DECIMAL": {
+   "doc": "Exact base-10 arithmetic for XML Schema 1.1 `xs:decimal` and XPath 3.1.\n\nValues are represented exactly as `unscaled * 10^(-scale)` with\narbitrary-precision `IntInf.int` significands and normalized `scale >= 0`\n(trailing fractional zeros stripped, zero normalized to scale 0). All\naddition, subtraction, multiplication, integer division, remainder,\ncomparison and rounding operations are exact with no binary floating-point\nrounding drift.\n\n",
+   "page": "sig/XDM_DECIMAL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "decimal",
+     "spec": "type decimal",
+     "doc": "An exact normalized base-10 decimal value (`unscaled * 10^(-scale)`).\n\n",
+     "page": "sig/XDM_DECIMAL.md#type-decimal"
+    },
+    {
+     "kind": "exception",
+     "name": "DecimalOverflow",
+     "spec": "exception DecimalOverflow",
+     "doc": "Raised when a decimal operation exceeds the supported scale bound.\n\n",
+     "page": "sig/XDM_DECIMAL.md#exn-decimaloverflow"
+    },
+    {
+     "kind": "exception",
+     "name": "DivideByZero",
+     "spec": "exception DivideByZero",
+     "doc": "Raised on division, integer division or remainder by zero.\n\n",
+     "page": "sig/XDM_DECIMAL.md#exn-dividebyzero"
+    },
+    {
+     "kind": "val",
+     "name": "zero",
+     "spec": "val zero : decimal",
+     "doc": "The exact decimal value `0`.\n\n**Example** `toString zero = \"0\"`\n\n",
+     "page": "sig/XDM_DECIMAL.md#val-zero"
+    },
+    {
+     "kind": "val",
+     "name": "one",
+     "spec": "val one : decimal",
+     "doc": "The exact decimal value `1`.\n\n**Example** `toString one = \"1\"`\n\n",
+     "page": "sig/XDM_DECIMAL.md#val-one"
+    },
+    {
+     "kind": "val",
+     "name": "fromInt",
+     "spec": "val fromInt : int -> decimal",
+     "doc": "`fromInt n` converts fixed-width integer `n` to an exact decimal.\n\n**Example** `toString (fromInt ~42) = \"-42\"`\n\n",
+     "page": "sig/XDM_DECIMAL.md#val-fromint"
+    },
+    {
+     "kind": "val",
+     "name": "fromIntInf",
+     "spec": "val fromIntInf : IntInf.int -> decimal",
+     "doc": "`fromIntInf n` converts arbitrary-precision integer `n` to a decimal.\n\n**Example** `toString (fromIntInf (IntInf.fromInt 12345)) = \"12345\"`\n\n",
+     "page": "sig/XDM_DECIMAL.md#val-fromintinf"
+    },
+    {
+     "kind": "val",
+     "name": "fromString",
+     "spec": "val fromString : string -> decimal option",
+     "doc": "`fromString s` parses XSD lexical decimal `s`, returning `NONE` if invalid.\n\nLeading and trailing XML whitespace is trimmed. Scientific notation\n(`e`/`E`) and SML's `~` sign are rejected per XSD 1.1 `xs:decimal`.\n\n**Example** `Option.map toString (fromString \"  -00.500 \") = SOME \"-0.5\"`\n\n",
+     "page": "sig/XDM_DECIMAL.md#val-fromstring"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : decimal -> string",
+     "doc": "`toString d` formats `d` in XPath 3.1 canonical lexical form.\n\nNo scientific notation is emitted, trailing fractional zeros are stripped,\ninteger-valued decimals omit `.0`, and zero always formats as `\"0\"`.\n\n**Example** `Option.map toString (fromString \"12.00\") = SOME \"12\"`\n\n",
+     "page": "sig/XDM_DECIMAL.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "toIntInfTrunc",
+     "spec": "val toIntInfTrunc : decimal -> IntInf.int",
+     "doc": "`toIntInfTrunc d` truncates `d` toward zero to an `IntInf.int`.\n\n**Example** `toIntInfTrunc (valOf (fromString \"-2.9\")) = IntInf.fromInt ~2`\n\n",
+     "page": "sig/XDM_DECIMAL.md#val-tointinftrunc"
+    },
+    {
+     "kind": "val",
+     "name": "toReal",
+     "spec": "val toReal : decimal -> real",
+     "doc": "`toReal d` converts `d` to the nearest IEEE 754 binary64 `real`.\n\n",
+     "page": "sig/XDM_DECIMAL.md#val-toreal"
+    },
+    {
+     "kind": "val",
+     "name": "toReal32",
+     "spec": "val toReal32 : decimal -> Real32.real",
+     "doc": "`toReal32 d` converts `d` directly to the nearest IEEE 754 binary32 float.\n\n",
+     "page": "sig/XDM_DECIMAL.md#val-toreal32"
+    },
+    {
+     "kind": "val",
+     "name": "fromReal",
+     "spec": "val fromReal : real -> decimal option",
+     "doc": "`fromReal r` converts finite binary64 `r` to a decimal, or `NONE` on NaN/Inf.\n\nUses the shortest decimal representation that rounds back to `r`.\n\n**Example** `Option.map toString (fromReal 0.1) = SOME \"0.1\" andalso not (isSome (fromReal Real.posInf))`\n\n",
+     "page": "sig/XDM_DECIMAL.md#val-fromreal"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : decimal * decimal -> decimal",
+     "doc": "`add (a, b)` is the exact sum `a + b`.\n\n**Example** `toString (add (valOf (fromString \"0.1\"), valOf (fromString \"0.2\"))) = \"0.3\"`\n\n",
+     "page": "sig/XDM_DECIMAL.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : decimal * decimal -> decimal",
+     "doc": "`sub (a, b)` is the exact difference `a - b`.\n\n**Example** `toString (sub (valOf (fromString \"1.0\"), valOf (fromString \"0.3\"))) = \"0.7\"`\n\n",
+     "page": "sig/XDM_DECIMAL.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : decimal * decimal -> decimal",
+     "doc": "`mul (a, b)` is the exact product `a * b`.\n\n**Raises** `DecimalOverflow` if the resulting scale exceeds the scale limit.\n\n**Example** `toString (mul (valOf (fromString \"1.25\"), valOf (fromString \"0.4\"))) = \"0.5\"`\n\n",
+     "page": "sig/XDM_DECIMAL.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "divWithPrecision",
+     "spec": "val divWithPrecision : int -> decimal * decimal -> decimal",
+     "doc": "`divWithPrecision prec (a, b)` divides `a` by `b` to `prec` decimal places.\n\nRounds ties to even (half-to-even) and strips trailing fractional zeros.\n\n**Raises** `DivideByZero` when `b` is zero.\n\n**Raises** `DecimalOverflow` when `prec` exceeds the scale limit.\n\n**Example** `toString (divWithPrecision 6 (one, fromInt 3)) = \"0.333333\"`\n\n",
+     "page": "sig/XDM_DECIMAL.md#val-divwithprecision"
+    },
+    {
+     "kind": "val",
+     "name": "idiv",
+     "spec": "val idiv : decimal * decimal -> IntInf.int",
+     "doc": "`idiv (a, b)` is the integer quotient of `a / b` truncated toward zero.\n\n**Raises** `DivideByZero` when `b` is zero.\n\n**Example** `idiv (valOf (fromString \"-10.5\"), fromInt 3) = IntInf.fromInt ~3`\n\n",
+     "page": "sig/XDM_DECIMAL.md#val-idiv"
+    },
+    {
+     "kind": "val",
+     "name": "rem",
+     "spec": "val rem : decimal * decimal -> decimal",
+     "doc": "`rem (a, b)` is the exact remainder `a - (idiv (a, b)) * b`.\n\n**Raises** `DivideByZero` when `b` is zero.\n\n**Example** `toString (rem (valOf (fromString \"4.5\"), valOf (fromString \"1.2\"))) = \"0.9\"`\n\n",
+     "page": "sig/XDM_DECIMAL.md#val-rem"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : decimal -> decimal",
+     "doc": "`neg d` is `-d`.\n\n**Example** `toString (neg (valOf (fromString \"3.5\"))) = \"-3.5\"`\n\n",
+     "page": "sig/XDM_DECIMAL.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "abs",
+     "spec": "val abs : decimal -> decimal",
+     "doc": "`abs d` is the absolute value `|d|`.\n\n**Example** `toString (abs (valOf (fromString \"-3.5\"))) = \"3.5\"`\n\n",
+     "page": "sig/XDM_DECIMAL.md#val-abs"
+    },
+    {
+     "kind": "val",
+     "name": "compare",
+     "spec": "val compare : decimal * decimal -> order",
+     "doc": "`compare (a, b)` orders `a` and `b` by exact mathematical value.\n\n**Example** `compare (valOf (fromString \"1.50\"), valOf (fromString \"1.5\")) = EQUAL`\n\n",
+     "page": "sig/XDM_DECIMAL.md#val-compare"
+    },
+    {
+     "kind": "val",
+     "name": "round",
+     "spec": "val round : decimal * int -> decimal",
+     "doc": "`round (d, prec)` rounds `d` to `prec` fractional digits using XPath rules.\n\nTies at half are rounded toward positive infinity (XPath `fn:round`).\nNegative `prec` rounds to powers of ten to the left of the decimal point.\n\n**Example** `toString (round (valOf (fromString \"-2.5\"), 0)) = \"-2\" andalso toString (round (valOf (fromString \"2.5\"), 0)) = \"3\"`\n\n",
+     "page": "sig/XDM_DECIMAL.md#val-round"
+    },
+    {
+     "kind": "val",
+     "name": "roundHalfToEven",
+     "spec": "val roundHalfToEven : decimal * int -> decimal",
+     "doc": "`roundHalfToEven (d, prec)` rounds `d` to `prec` digits with ties to even.\n\nNegative `prec` rounds to powers of ten to the left of the decimal point.\n\n**Example** `toString (roundHalfToEven (valOf (fromString \"2.5\"), 0)) = \"2\" andalso toString (roundHalfToEven (valOf (fromString \"3.5\"), 0)) = \"4\"`\n\n",
+     "page": "sig/XDM_DECIMAL.md#val-roundhalftoeven"
+    },
+    {
+     "kind": "val",
+     "name": "floor",
+     "spec": "val floor : decimal -> IntInf.int",
+     "doc": "`floor d` is the largest integer less than or equal to `d`.\n\n**Example** `floor (valOf (fromString \"-2.1\")) = IntInf.fromInt ~3`\n\n",
+     "page": "sig/XDM_DECIMAL.md#val-floor"
+    },
+    {
+     "kind": "val",
+     "name": "ceiling",
+     "spec": "val ceiling : decimal -> IntInf.int",
+     "doc": "`ceiling d` is the smallest integer greater than or equal to `d`.\n\n**Example** `ceiling (valOf (fromString \"-2.1\")) = IntInf.fromInt ~2`\n\n",
+     "page": "sig/XDM_DECIMAL.md#val-ceiling"
+    }
+   ]
+  },
+  "XDM_SERIALIZE": {
+   "doc": "XSLT and XQuery Serialization 3.1 across all six standard output methods.\n\nImplements sequence normalization, character maps, Unicode normalization\n(`NFC`/`NFD`/`fully-normalized`), target character encoding with numeric\ncharacter reference fallback and optional BOM, and the `xml`, `xhtml`,\n`html` (4.01 and 5.0), `text`, `json` and `adaptive` output methods.\n\n",
+   "page": "sig/XDM_SERIALIZE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "method",
+     "spec": "datatype method = Xml | Xhtml | Html | Text | Json | Adaptive",
+     "doc": "The six W3C Serialization 3.1 output methods.\n\n",
+     "page": "sig/XDM_SERIALIZE.md#type-method"
+    },
+    {
+     "kind": "type",
+     "name": "params",
+     "spec": "type params",
+     "doc": "Immutable serialization parameter bundle configured via `with*` modifiers.\n\n",
+     "page": "sig/XDM_SERIALIZE.md#type-params"
+    },
+    {
+     "kind": "val",
+     "name": "default",
+     "spec": "val default : params",
+     "doc": "Default serialization parameters (`Xml`, version `\"1.0\"`, UTF-8, unindented).\n\n**Example** `serializeString (withOmitXmlDecl true default) (Xdm.singleton (Xdm.Node (Xdm.fromDocument (Xml.parse \"<a/>\")))) = \"<a/>\"`\n\n",
+     "page": "sig/XDM_SERIALIZE.md#val-default"
+    },
+    {
+     "kind": "val",
+     "name": "withMethod",
+     "spec": "val withMethod : method -> params -> params",
+     "doc": "`withMethod m p` sets the serialization output method to `m`.\n\n**Example** `serializeString (withMethod Text default) (Xdm.fromList [Xdm.Atomic (XdmAtomic.parseLexical (XdmAtomic.Integer, \"1\")), Xdm.Atomic (XdmAtomic.parseLexical (XdmAtomic.Integer, \"2\"))]) = \"1 2\"`\n\n",
+     "page": "sig/XDM_SERIALIZE.md#val-withmethod"
+    },
+    {
+     "kind": "val",
+     "name": "withVersion",
+     "spec": "val withVersion : string -> params -> params",
+     "doc": "`withVersion v p` sets the output specification version (e.g. `\"1.0\"`, `\"1.1\"`).\n\n",
+     "page": "sig/XDM_SERIALIZE.md#val-withversion"
+    },
+    {
+     "kind": "val",
+     "name": "withHtmlVersion",
+     "spec": "val withHtmlVersion : string -> params -> params",
+     "doc": "`withHtmlVersion v p` sets the HTML version for `Html` and `Xhtml` (e.g. `\"5.0\"`, `\"4.01\"`).\n\n",
+     "page": "sig/XDM_SERIALIZE.md#val-withhtmlversion"
+    },
+    {
+     "kind": "val",
+     "name": "withEncoding",
+     "spec": "val withEncoding : Encoding.scheme -> params -> params",
+     "doc": "`withEncoding enc p` sets the target character encoding scheme.\n\n",
+     "page": "sig/XDM_SERIALIZE.md#val-withencoding"
+    },
+    {
+     "kind": "val",
+     "name": "withIndent",
+     "spec": "val withIndent : bool -> params -> params",
+     "doc": "`withIndent b p` enables or disables whitespace indentation of output.\n\n",
+     "page": "sig/XDM_SERIALIZE.md#val-withindent"
+    },
+    {
+     "kind": "val",
+     "name": "withOmitXmlDecl",
+     "spec": "val withOmitXmlDecl : bool -> params -> params",
+     "doc": "`withOmitXmlDecl b p` controls whether the XML declaration is omitted.\n\n",
+     "page": "sig/XDM_SERIALIZE.md#val-withomitxmldecl"
+    },
+    {
+     "kind": "val",
+     "name": "withStandalone",
+     "spec": "val withStandalone : bool option -> params -> params",
+     "doc": "`withStandalone s p` sets the `standalone` XML declaration flag (`SOME true/false` or `NONE`).\n\n",
+     "page": "sig/XDM_SERIALIZE.md#val-withstandalone"
+    },
+    {
+     "kind": "val",
+     "name": "withDoctype",
+     "spec": "val withDoctype : {publicId : string option, systemId : string option} option -> params -> params",
+     "doc": "`withDoctype dt p` sets optional DOCTYPE public and system identifiers.\n\n",
+     "page": "sig/XDM_SERIALIZE.md#val-withdoctype"
+    },
+    {
+     "kind": "val",
+     "name": "withCdataElements",
+     "spec": "val withCdataElements : XmlName.qname list -> params -> params",
+     "doc": "`withCdataElements qs p` lists element QNames whose text children use CDATA sections.\n\n",
+     "page": "sig/XDM_SERIALIZE.md#val-withcdataelements"
+    },
+    {
+     "kind": "val",
+     "name": "withSuppressIndentation",
+     "spec": "val withSuppressIndentation : XmlName.qname list -> params -> params",
+     "doc": "`withSuppressIndentation qs p` lists element QNames exempt from indentation.\n\n",
+     "page": "sig/XDM_SERIALIZE.md#val-withsuppressindentation"
+    },
+    {
+     "kind": "val",
+     "name": "withCharacterMap",
+     "spec": "val withCharacterMap : (int * string) list -> params -> params",
+     "doc": "`withCharacterMap pairs p` sets raw `(codePoint, replacement)` character-map entries.\n\n",
+     "page": "sig/XDM_SERIALIZE.md#val-withcharactermap"
+    },
+    {
+     "kind": "val",
+     "name": "withItemSeparator",
+     "spec": "val withItemSeparator : string option -> params -> params",
+     "doc": "`withItemSeparator sep p` sets the separator inserted between serialized items.\n\n",
+     "page": "sig/XDM_SERIALIZE.md#val-withitemseparator"
+    },
+    {
+     "kind": "val",
+     "name": "withAllowDuplicateNames",
+     "spec": "val withAllowDuplicateNames : bool -> params -> params",
+     "doc": "`withAllowDuplicateNames b p` controls whether duplicate JSON object keys are permitted.\n\n",
+     "page": "sig/XDM_SERIALIZE.md#val-withallowduplicatenames"
+    },
+    {
+     "kind": "val",
+     "name": "withNormalizationForm",
+     "spec": "val withNormalizationForm : string option -> params -> params",
+     "doc": "`withNormalizationForm nf p` sets Unicode normalization (`\"NFC\"`, `\"NFD\"`, `\"fully-normalized\"` or `\"none\"`).\n\n",
+     "page": "sig/XDM_SERIALIZE.md#val-withnormalizationform"
+    },
+    {
+     "kind": "val",
+     "name": "withByteOrderMark",
+     "spec": "val withByteOrderMark : bool -> params -> params",
+     "doc": "`withByteOrderMark b p` controls whether `serializeBytes` prepends a BOM.\n\n",
+     "page": "sig/XDM_SERIALIZE.md#val-withbyteordermark"
+    },
+    {
+     "kind": "val",
+     "name": "withUndeclarePrefixes",
+     "spec": "val withUndeclarePrefixes : bool -> params -> params",
+     "doc": "`withUndeclarePrefixes b p` enables XML 1.1 `xmlns:p=\"\"` prefix undeclaration.\n\n",
+     "page": "sig/XDM_SERIALIZE.md#val-withundeclareprefixes"
+    },
+    {
+     "kind": "val",
+     "name": "withIncludeContentType",
+     "spec": "val withIncludeContentType : bool -> params -> params",
+     "doc": "`withIncludeContentType b p` controls `<meta>` Content-Type injection in `Xhtml`/`Html`.\n\n",
+     "page": "sig/XDM_SERIALIZE.md#val-withincludecontenttype"
+    },
+    {
+     "kind": "val",
+     "name": "withJsonNodeOutputMethod",
+     "spec": "val withJsonNodeOutputMethod : method -> params -> params",
+     "doc": "`withJsonNodeOutputMethod m p` sets the output method used to serialize nodes inside `Json`.\n\n",
+     "page": "sig/XDM_SERIALIZE.md#val-withjsonnodeoutputmethod"
+    },
+    {
+     "kind": "val",
+     "name": "methodFromString",
+     "spec": "val methodFromString : string -> method option",
+     "doc": "`methodFromString s` parses a W3C Serialization 3.1 output method name case-insensitively.\n\nAccepts `\"xml\"`, `\"xhtml\"`, `\"html\"`, `\"text\"`, `\"json\"`, or `\"adaptive\"`,\nreturning `NONE` if unrecognized.\n\n**Example** `methodFromString \"HTML\" = SOME Html andalso methodFromString \"unknown\" = NONE`\n\n",
+     "page": "sig/XDM_SERIALIZE.md#val-methodfromstring"
+    },
+    {
+     "kind": "val",
+     "name": "applyParam",
+     "spec": "val applyParam : (string * string) * params -> params",
+     "doc": "`applyParam ((name, value), p)` applies one W3C Serialization 3.1 parameter pair onto `p`.\n\nSupports `method`, `version`, `html-version`, `encoding`, `indent`,\n`omit-xml-declaration`, `standalone`, `doctype-public`, `doctype-system`,\n`cdata-section-elements`, `suppress-indentation`, `item-separator`,\n`allow-duplicate-names`, `normalization-form`, `byte-order-mark`,\n`undeclare-prefixes`, `include-content-type`, `json-node-output-method`,\nand `media-type`.\n\n**Raises** `SerializationError` (`SEPM0016`, `SESU0007`) on invalid method,\nboolean, or encoding values.\n\n**Example** `serializeString (applyParam ((\"omit-xml-declaration\", \"yes\"), default)) (Xdm.singleton (Xdm.Node (Xdm.fromDocument (Xml.parse \"<a/>\")))) = \"<a/>\"`\n\n",
+     "page": "sig/XDM_SERIALIZE.md#val-applyparam"
+    },
+    {
+     "kind": "val",
+     "name": "fromPairs",
+     "spec": "val fromPairs : (string * string) list -> params",
+     "doc": "`fromPairs kvs` constructs a `params` bundle by folding `applyParam` over\n`kvs` starting from `default`.\n\n**Raises** `SerializationError` (`SEPM0016`, `SESU0007`) on invalid parameter values.\n\n**Example** `serializeString (fromPairs [(\"method\", \"xml\"), (\"omit-xml-declaration\", \"yes\")]) (Xdm.singleton (Xdm.Node (Xdm.fromDocument (Xml.parse \"<x/>\")))) = \"<x/>\"`\n\n",
+     "page": "sig/XDM_SERIALIZE.md#val-frompairs"
+    },
+    {
+     "kind": "exception",
+     "name": "SerializationError",
+     "spec": "exception SerializationError of {code : string, message : string}",
+     "doc": "Raised on serialization parameter conflicts or unserializable items.\n\nCarries standard W3C Serialization 3.1 error codes (`SENR0001`,\n`SEPM0009`, `SEPM0010`, `SERE0003`, `SERE0006`, `SERE0008`, `SERE0012`,\n`SERE0020`..`SERE0023`, `SESU0011`, `SESU0013`).\n\n",
+     "page": "sig/XDM_SERIALIZE.md#exn-serializationerror"
+    },
+    {
+     "kind": "val",
+     "name": "serializeString",
+     "spec": "val serializeString : params -> Xdm.seq -> string",
+     "doc": "`serializeString p seq` serializes `seq` to a UTF-8 string under `p`.\n\n**Raises** `SerializationError` on invalid parameters or unserializable items.\n\n**Example** `serializeString (withMethod Json default) Xdm.empty = \"null\"`\n\n",
+     "page": "sig/XDM_SERIALIZE.md#val-serializestring"
+    },
+    {
+     "kind": "val",
+     "name": "serializeBytes",
+     "spec": "val serializeBytes : params -> Xdm.seq -> Word8Vector.vector",
+     "doc": "`serializeBytes p seq` serializes `seq` and encodes it under `#encoding` of `p`.\n\n**Raises** `SerializationError` if serialization or target encoding fails.\n\n",
+     "page": "sig/XDM_SERIALIZE.md#val-serializebytes"
+    },
+    {
+     "kind": "val",
+     "name": "serializeToStream",
+     "spec": "val serializeToStream : params * BinIO.outstream * Xdm.seq -> unit",
+     "doc": "`serializeToStream (p, outs, seq)` writes `serializeBytes p seq` to `outs`.\n\n**Raises** `SerializationError` if serialization or target encoding fails.\n\n",
+     "page": "sig/XDM_SERIALIZE.md#val-serializetostream"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Xdm": "XDM",
+  "XdmAtomic": "XDM_ATOMIC",
+  "XdmDecimal": "XDM_DECIMAL",
+  "XdmSerialize": "XDM_SERIALIZE"
+ }
+}

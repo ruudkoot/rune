@@ -1,0 +1,10 @@
+(* 3D projective geometry, unit quaternions, cameras, 6-plane frustum clipping,
+   and 3D plane splitting (docs/plans/lib/plot.md, M1). *)
+requires
+  geom2d
+end
+exports (structure Geom3d, signature GEOM3D)
+annotate "demand" in
+  geom3d_sig.sml
+  geom3d.sml
+end

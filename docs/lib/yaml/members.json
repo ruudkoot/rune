@@ -1,0 +1,2141 @@
+{
+ "signatures": {
+  "YAML": {
+   "doc": "High-level YAML 1.2.2 / 1.1 data values, parsing, encoding, `lib/pretty`\nsyntax-annotated layout, and strict RFC 8259 `lib/json` interoperability.\n\nMapping keys may be arbitrary YAML values (preserving source order), integers\nare arbitrary-precision `IntInf.int`, binary blobs use `Word8Vector.vector`,\nand YAML 1.1 timestamps bridge cleanly to `lib/calendar`. Because `value`\ncontains IEEE-754 `real`, total deterministic `equal` and `compare` functions\nare provided explicitly.\n\n",
+   "page": "sig/YAML.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "timestamp",
+     "spec": "datatype timestamp =\n    Date of CivilDate.t\n  | PlainDateTime of DateTime.plain\n  | ZonedDateTime of {instant : DateTime.instant, offsetSec : int}",
+     "doc": "A YAML 1.1 `!!timestamp` value backed by `lib/calendar`.\n\n",
+     "page": "sig/YAML.md#type-timestamp"
+    },
+    {
+     "kind": "datatype",
+     "name": "value",
+     "spec": "datatype value =\n    Null\n  | Bool of bool\n  | Int of IntInf.int\n  | Float of real\n  | String of string\n  | Bytes of Word8Vector.vector\n  | Timestamp of timestamp\n  | Seq of value list\n  | Map of (value * value) list",
+     "doc": "A resolved YAML data value.\n\n",
+     "page": "sig/YAML.md#type-value"
+    },
+    {
+     "kind": "datatype",
+     "name": "role",
+     "spec": "datatype role =\n    KeyRole\n  | StringRole\n  | NumberRole\n  | BoolRole\n  | NullRole\n  | TagRole\n  | AnchorRole\n  | AliasRole\n  | CommentRole\n  | PunctRole\n  | DirectiveRole",
+     "doc": "Semantic syntax roles for `lib/pretty`\\-annotated YAML rendering.\n\n",
+     "page": "sig/YAML.md#type-role"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> value",
+     "doc": "`parse s` parses a single YAML 1.2.2 document from `s` under `YamlConfig.default`.\n\n**Raises** `YamlPos.YamlError` on syntax, schema, cyclic-alias, duplicate-key,\nmulti-document, or limit errors.\n\n**Example** `Yaml.equal (Yaml.parse \"a: 1\\nb: true\\n\", Yaml.Map [(Yaml.String \"a\", Yaml.Int (IntInf.fromInt 1)), (Yaml.String \"b\", Yaml.Bool true)])`\n\n",
+     "page": "sig/YAML.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "parseWith",
+     "spec": "val parseWith : YamlConfig.config -> string -> value",
+     "doc": "`parseWith cfg s` parses a single YAML document from `s` under `cfg`.\n\n",
+     "page": "sig/YAML.md#val-parsewith"
+    },
+    {
+     "kind": "val",
+     "name": "parseAll",
+     "spec": "val parseAll : string -> value list",
+     "doc": "`parseAll s` parses all documents in multi-document YAML stream `s`.\n\n",
+     "page": "sig/YAML.md#val-parseall"
+    },
+    {
+     "kind": "val",
+     "name": "parseAllWith",
+     "spec": "val parseAllWith : YamlConfig.config -> string -> value list",
+     "doc": "`parseAllWith cfg s` parses all documents in `s` under `cfg`.\n\n",
+     "page": "sig/YAML.md#val-parseallwith"
+    },
+    {
+     "kind": "val",
+     "name": "parseBytes",
+     "spec": "val parseBytes : YamlConfig.config -> Word8Vector.vector -> value",
+     "doc": "`parseBytes cfg bytes` parses a single YAML document from raw `bytes`.\n\n",
+     "page": "sig/YAML.md#val-parsebytes"
+    },
+    {
+     "kind": "val",
+     "name": "parseAllBytes",
+     "spec": "val parseAllBytes : YamlConfig.config -> Word8Vector.vector -> value list",
+     "doc": "`parseAllBytes cfg bytes` parses all YAML documents from raw `bytes`.\n\n",
+     "page": "sig/YAML.md#val-parseallbytes"
+    },
+    {
+     "kind": "val",
+     "name": "parseFile",
+     "spec": "val parseFile : YamlConfig.config -> string -> value",
+     "doc": "`parseFile cfg path` parses a single YAML document from file `path`.\n\n",
+     "page": "sig/YAML.md#val-parsefile"
+    },
+    {
+     "kind": "val",
+     "name": "parseAllFile",
+     "spec": "val parseAllFile : YamlConfig.config -> string -> value list",
+     "doc": "`parseAllFile cfg path` parses all YAML documents from file `path`.\n\n",
+     "page": "sig/YAML.md#val-parseallfile"
+    },
+    {
+     "kind": "val",
+     "name": "fromNode",
+     "spec": "val fromNode : YamlConfig.config -> YamlNode.document -> value",
+     "doc": "`fromNode cfg doc` resolves a `YamlNode.document` into a `value`,\napplying schema resolution, bounded alias expansion, and opt-in `<<` merges.\n\n",
+     "page": "sig/YAML.md#val-fromnode"
+    },
+    {
+     "kind": "val",
+     "name": "toNode",
+     "spec": "val toNode : value -> YamlNode.node",
+     "doc": "`toNode v` converts `v` into a clean `YamlNode.node` with optimal styles.\n\n",
+     "page": "sig/YAML.md#val-tonode"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : value -> string",
+     "doc": "`encode v` encodes `v` as a UTF-8 YAML 1.2.2 string using `YamlConfig.defaultEmit`.\n\n**Example** `Yaml.equal (Yaml.parse (Yaml.encode (Yaml.String \"true\")), Yaml.String \"true\")`\n\n",
+     "page": "sig/YAML.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "encodeWith",
+     "spec": "val encodeWith : YamlConfig.emit_config -> value -> string",
+     "doc": "`encodeWith opts v` encodes `v` using explicit emission options `opts`.\n\n",
+     "page": "sig/YAML.md#val-encodewith"
+    },
+    {
+     "kind": "val",
+     "name": "encodeAll",
+     "spec": "val encodeAll : value list -> string",
+     "doc": "`encodeAll vs` encodes a list of documents separated by `---` markers.\n\n",
+     "page": "sig/YAML.md#val-encodeall"
+    },
+    {
+     "kind": "val",
+     "name": "encodeAllWith",
+     "spec": "val encodeAllWith : YamlConfig.emit_config -> value list -> string",
+     "doc": "`encodeAllWith opts vs` encodes `vs` under explicit emission options `opts`.\n\n",
+     "page": "sig/YAML.md#val-encodeallwith"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : YamlConfig.emit_config -> string -> value -> unit",
+     "doc": "`writeFile opts path v` atomically writes `v` to `path` via temp file,\n`Posix.IO.fsync`, and `OS.FileSys.rename`.\n\n",
+     "page": "sig/YAML.md#val-writefile"
+    },
+    {
+     "kind": "val",
+     "name": "writeAllFile",
+     "spec": "val writeAllFile : YamlConfig.emit_config -> string -> value list -> unit",
+     "doc": "`writeAllFile opts path vs` atomically writes multi-document stream `vs` to `path`.\n\n",
+     "page": "sig/YAML.md#val-writeallfile"
+    },
+    {
+     "kind": "val",
+     "name": "toDoc",
+     "spec": "val toDoc : YamlConfig.emit_config -> value -> role Pretty.doc",
+     "doc": "`toDoc opts v` builds a syntax-annotated `Pretty.doc` for `v`.\n\n",
+     "page": "sig/YAML.md#val-todoc"
+    },
+    {
+     "kind": "val",
+     "name": "pretty",
+     "spec": "val pretty : int -> value -> string",
+     "doc": "`pretty width v` renders `v` laid out cleanly at column width `width`.\n\n",
+     "page": "sig/YAML.md#val-pretty"
+    },
+    {
+     "kind": "val",
+     "name": "prettyWith",
+     "spec": "val prettyWith : YamlConfig.emit_config -> int -> value -> string",
+     "doc": "`prettyWith opts width v` renders `v` under `opts` at column width `width`.\n\n",
+     "page": "sig/YAML.md#val-prettywith"
+    },
+    {
+     "kind": "val",
+     "name": "fromJson",
+     "spec": "val fromJson : Json.value -> value",
+     "doc": "`fromJson j` converts a `Json.value` losslessly into a `Yaml.value`.\n\n**Example** `Yaml.equal (Yaml.fromJson (Json.Bool true), Yaml.Bool true)`\n\n",
+     "page": "sig/YAML.md#val-fromjson"
+    },
+    {
+     "kind": "val",
+     "name": "toJson",
+     "spec": "val toJson : value -> Json.value",
+     "doc": "`toJson v` converts `v` into a `Json.value`.\n\nStringifies non-string keys, Base64-encodes `Bytes`, ISO-formats\n`Timestamp`, and maps non-finite floats to `Json.Null`.\n\n",
+     "page": "sig/YAML.md#val-tojson"
+    },
+    {
+     "kind": "val",
+     "name": "toJsonStrict",
+     "spec": "val toJsonStrict : value -> Json.value",
+     "doc": "`toJsonStrict v` converts `v` into a `Json.value` strictly.\n\n**Raises** `YamlPos.YamlError` (`Serialization`) on non-string mapping keys,\nnon-finite floats, `Bytes`, or `Timestamp` values.\n\n",
+     "page": "sig/YAML.md#val-tojsonstrict"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : value * value -> bool",
+     "doc": "`equal (a, b)` is deterministic YAML value equality (`NaN = NaN`, exact\n`IntInf` vs `Float` distinction, ordered mapping equality).\n\n",
+     "page": "sig/YAML.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "compare",
+     "spec": "val compare : value * value -> order",
+     "doc": "`compare (a, b)` defines a strict total order over all YAML values.\n\n",
+     "page": "sig/YAML.md#val-compare"
+    },
+    {
+     "kind": "val",
+     "name": "isNull",
+     "spec": "val isNull : value -> bool",
+     "doc": "`isNull v` is `true` iff `v` is `Null`.\n\n",
+     "page": "sig/YAML.md#val-isnull"
+    },
+    {
+     "kind": "val",
+     "name": "toBool",
+     "spec": "val toBool : value -> bool option",
+     "doc": "`toBool v` returns `SOME b` if `v` is `Bool b`, or `NONE`.\n\n",
+     "page": "sig/YAML.md#val-tobool"
+    },
+    {
+     "kind": "val",
+     "name": "toInt",
+     "spec": "val toInt : value -> int option",
+     "doc": "`toInt v` returns `SOME n` if `v` is `Int i` fitting in `int`, or `NONE`.\n\n",
+     "page": "sig/YAML.md#val-toint"
+    },
+    {
+     "kind": "val",
+     "name": "toIntInf",
+     "spec": "val toIntInf : value -> IntInf.int option",
+     "doc": "`toIntInf v` returns `SOME i` if `v` is `Int i`, or `NONE`.\n\n",
+     "page": "sig/YAML.md#val-tointinf"
+    },
+    {
+     "kind": "val",
+     "name": "toReal",
+     "spec": "val toReal : value -> real option",
+     "doc": "`toReal v` returns `SOME x` if `v` is `Float x` (or exact `Int` convertible to `real`), or `NONE`.\n\n",
+     "page": "sig/YAML.md#val-toreal"
+    },
+    {
+     "kind": "val",
+     "name": "toStringVal",
+     "spec": "val toStringVal : value -> string option",
+     "doc": "`toStringVal v` returns `SOME s` if `v` is `String s`, or `NONE`.\n\n",
+     "page": "sig/YAML.md#val-tostringval"
+    },
+    {
+     "kind": "val",
+     "name": "toBytes",
+     "spec": "val toBytes : value -> Word8Vector.vector option",
+     "doc": "`toBytes v` returns `SOME b` if `v` is `Bytes b`, or `NONE`.\n\n",
+     "page": "sig/YAML.md#val-tobytes"
+    },
+    {
+     "kind": "val",
+     "name": "toTimestamp",
+     "spec": "val toTimestamp : value -> timestamp option",
+     "doc": "`toTimestamp v` returns `SOME ts` if `v` is `Timestamp ts`, or `NONE`.\n\n",
+     "page": "sig/YAML.md#val-totimestamp"
+    },
+    {
+     "kind": "val",
+     "name": "toSeq",
+     "spec": "val toSeq : value -> value list option",
+     "doc": "`toSeq v` returns `SOME xs` if `v` is `Seq xs`, or `NONE`.\n\n",
+     "page": "sig/YAML.md#val-toseq"
+    },
+    {
+     "kind": "val",
+     "name": "toMap",
+     "spec": "val toMap : value -> (value * value) list option",
+     "doc": "`toMap v` returns `SOME kvs` if `v` is `Map kvs`, or `NONE`.\n\n",
+     "page": "sig/YAML.md#val-tomap"
+    },
+    {
+     "kind": "val",
+     "name": "getField",
+     "spec": "val getField : string * value -> value option",
+     "doc": "`getField (k, v)` looks up string key `k` in mapping `v`.\n\n",
+     "page": "sig/YAML.md#val-getfield"
+    },
+    {
+     "kind": "val",
+     "name": "getKey",
+     "spec": "val getKey : value * value -> value option",
+     "doc": "`getKey (k, v)` looks up arbitrary YAML key `k` in mapping `v` via `equal`.\n\n",
+     "page": "sig/YAML.md#val-getkey"
+    },
+    {
+     "kind": "val",
+     "name": "getIndex",
+     "spec": "val getIndex : int * value -> value option",
+     "doc": "`getIndex (i, v)` returns element `i` (0-based) of sequence `v`, or `NONE`.\n\n",
+     "page": "sig/YAML.md#val-getindex"
+    },
+    {
+     "kind": "val",
+     "name": "getIn",
+     "spec": "val getIn : string list * value -> value option",
+     "doc": "`getIn (ks, v)` walks nested string mapping keys `ks` inside `v`.\n\n",
+     "page": "sig/YAML.md#val-getin"
+    },
+    {
+     "kind": "val",
+     "name": "keys",
+     "spec": "val keys : value -> value list",
+     "doc": "`keys v` returns the list of keys if `v` is a `Map`, or `[]` otherwise.\n\n",
+     "page": "sig/YAML.md#val-keys"
+    }
+   ]
+  },
+  "YAML_BUILD": {
+   "doc": "Validating SML '97 combinators for constructing YAML values, styled nodes,\nanchored graphs, and multi-document streams.\n\nEvery combinator validates UTF-8 scalar text, anchor names, and tag syntax\nso emitted YAML is guaranteed well-formed.\n\n",
+   "page": "sig/YAML_BUILD.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "null",
+     "spec": "val null : Yaml.value",
+     "doc": "The YAML null value.\n\n",
+     "page": "sig/YAML_BUILD.md#val-null"
+    },
+    {
+     "kind": "val",
+     "name": "bool",
+     "spec": "val bool : bool -> Yaml.value",
+     "doc": "`bool b` constructs `Yaml.Bool b`.\n\n",
+     "page": "sig/YAML_BUILD.md#val-bool"
+    },
+    {
+     "kind": "val",
+     "name": "int",
+     "spec": "val int : int -> Yaml.value",
+     "doc": "`int n` constructs `Yaml.Int (IntInf.fromInt n)`.\n\n",
+     "page": "sig/YAML_BUILD.md#val-int"
+    },
+    {
+     "kind": "val",
+     "name": "intInf",
+     "spec": "val intInf : IntInf.int -> Yaml.value",
+     "doc": "`intInf n` constructs `Yaml.Int n`.\n\n",
+     "page": "sig/YAML_BUILD.md#val-intinf"
+    },
+    {
+     "kind": "val",
+     "name": "real",
+     "spec": "val real : real -> Yaml.value",
+     "doc": "`real x` constructs `Yaml.Float x`.\n\n",
+     "page": "sig/YAML_BUILD.md#val-real"
+    },
+    {
+     "kind": "val",
+     "name": "str",
+     "spec": "val str : string -> Yaml.value",
+     "doc": "`str s` constructs a validated UTF-8 `Yaml.String s`.\n\n**Raises** `YamlPos.YamlError` (`Serialization`) if `s` is ill-formed UTF-8.\n\n",
+     "page": "sig/YAML_BUILD.md#val-str"
+    },
+    {
+     "kind": "val",
+     "name": "bytes",
+     "spec": "val bytes : Word8Vector.vector -> Yaml.value",
+     "doc": "`bytes b` constructs `Yaml.Bytes b`.\n\n",
+     "page": "sig/YAML_BUILD.md#val-bytes"
+    },
+    {
+     "kind": "val",
+     "name": "date",
+     "spec": "val date : CivilDate.t -> Yaml.value",
+     "doc": "`date d` constructs `Yaml.Timestamp (Yaml.Date d)`.\n\n",
+     "page": "sig/YAML_BUILD.md#val-date"
+    },
+    {
+     "kind": "val",
+     "name": "plainDateTime",
+     "spec": "val plainDateTime : DateTime.plain -> Yaml.value",
+     "doc": "`plainDateTime p` constructs `Yaml.Timestamp (Yaml.PlainDateTime p)`.\n\n",
+     "page": "sig/YAML_BUILD.md#val-plaindatetime"
+    },
+    {
+     "kind": "val",
+     "name": "zonedDateTime",
+     "spec": "val zonedDateTime : {instant : DateTime.instant, offsetSec : int} -> Yaml.value",
+     "doc": "`zonedDateTime z` constructs `Yaml.Timestamp (Yaml.ZonedDateTime z)`.\n\n",
+     "page": "sig/YAML_BUILD.md#val-zoneddatetime"
+    },
+    {
+     "kind": "val",
+     "name": "seq",
+     "spec": "val seq : Yaml.value list -> Yaml.value",
+     "doc": "`seq vs` constructs `Yaml.Seq vs`.\n\n",
+     "page": "sig/YAML_BUILD.md#val-seq"
+    },
+    {
+     "kind": "val",
+     "name": "field",
+     "spec": "val field : string * Yaml.value -> (Yaml.value * Yaml.value) list",
+     "doc": "`field (k, v)` creates a `(Yaml.String k, v)` mapping entry.\n\n",
+     "page": "sig/YAML_BUILD.md#val-field"
+    },
+    {
+     "kind": "val",
+     "name": "optField",
+     "spec": "val optField : string * Yaml.value option -> (Yaml.value * Yaml.value) list",
+     "doc": "`optField (k, vo)` creates a single mapping entry when `vo = SOME v`, or `[]`.\n\n",
+     "page": "sig/YAML_BUILD.md#val-optfield"
+    },
+    {
+     "kind": "val",
+     "name": "map",
+     "spec": "val map : (Yaml.value * Yaml.value) list list -> Yaml.value",
+     "doc": "`map entries` builds a `Yaml.Map` by concatenating field lists.\n\n**Example** `case Yaml.getField (\"port\", YamlBuild.map [YamlBuild.field (\"port\", YamlBuild.int 8080)]) of SOME v => Yaml.equal (v, Yaml.Int (IntInf.fromInt 8080)) | NONE => false`\n\n",
+     "page": "sig/YAML_BUILD.md#val-map"
+    },
+    {
+     "kind": "val",
+     "name": "mapRaw",
+     "spec": "val mapRaw : (Yaml.value * Yaml.value) list -> Yaml.value",
+     "doc": "`mapRaw entries` builds a `Yaml.Map` with arbitrary YAML key values.\n\n",
+     "page": "sig/YAML_BUILD.md#val-mapraw"
+    },
+    {
+     "kind": "val",
+     "name": "nPlain",
+     "spec": "val nPlain : string -> YamlNode.node",
+     "doc": "`nPlain s` constructs a plain-style `YamlNode.Scalar`.\n\n",
+     "page": "sig/YAML_BUILD.md#val-nplain"
+    },
+    {
+     "kind": "val",
+     "name": "nSingle",
+     "spec": "val nSingle : string -> YamlNode.node",
+     "doc": "`nSingle s` constructs a single-quoted `YamlNode.Scalar`.\n\n",
+     "page": "sig/YAML_BUILD.md#val-nsingle"
+    },
+    {
+     "kind": "val",
+     "name": "nDouble",
+     "spec": "val nDouble : string -> YamlNode.node",
+     "doc": "`nDouble s` constructs a double-quoted `YamlNode.Scalar`.\n\n",
+     "page": "sig/YAML_BUILD.md#val-ndouble"
+    },
+    {
+     "kind": "val",
+     "name": "nLiteral",
+     "spec": "val nLiteral : YamlSchema.chomp -> string -> YamlNode.node",
+     "doc": "`nLiteral chomp s` constructs a literal block (`|`) scalar with chomping `chomp`.\n\n",
+     "page": "sig/YAML_BUILD.md#val-nliteral"
+    },
+    {
+     "kind": "val",
+     "name": "nFolded",
+     "spec": "val nFolded : YamlSchema.chomp -> string -> YamlNode.node",
+     "doc": "`nFolded chomp s` constructs a folded block (`>`) scalar with chomping `chomp`.\n\n",
+     "page": "sig/YAML_BUILD.md#val-nfolded"
+    },
+    {
+     "kind": "val",
+     "name": "nSeq",
+     "spec": "val nSeq : YamlNode.node list -> YamlNode.node",
+     "doc": "`nSeq items` constructs a block-style `YamlNode.Seq`.\n\n",
+     "page": "sig/YAML_BUILD.md#val-nseq"
+    },
+    {
+     "kind": "val",
+     "name": "nFlowSeq",
+     "spec": "val nFlowSeq : YamlNode.node list -> YamlNode.node",
+     "doc": "`nFlowSeq items` constructs a flow-style (`[...]`) `YamlNode.Seq`.\n\n",
+     "page": "sig/YAML_BUILD.md#val-nflowseq"
+    },
+    {
+     "kind": "val",
+     "name": "nMap",
+     "spec": "val nMap : (YamlNode.node * YamlNode.node) list -> YamlNode.node",
+     "doc": "`nMap entries` constructs a block-style `YamlNode.Map`.\n\n",
+     "page": "sig/YAML_BUILD.md#val-nmap"
+    },
+    {
+     "kind": "val",
+     "name": "nFlowMap",
+     "spec": "val nFlowMap : (YamlNode.node * YamlNode.node) list -> YamlNode.node",
+     "doc": "`nFlowMap entries` constructs a flow-style (`{...}`) `YamlNode.Map`.\n\n",
+     "page": "sig/YAML_BUILD.md#val-nflowmap"
+    },
+    {
+     "kind": "val",
+     "name": "nTagged",
+     "spec": "val nTagged : string * YamlNode.node -> YamlNode.node",
+     "doc": "`nTagged (tag, n)` attaches validated tag URI `tag` to node `n`.\n\n",
+     "page": "sig/YAML_BUILD.md#val-ntagged"
+    },
+    {
+     "kind": "val",
+     "name": "nAnchored",
+     "spec": "val nAnchored : string * YamlNode.node -> YamlNode.node",
+     "doc": "`nAnchored (name, n)` attaches validated anchor `&name` to node `n`.\n\n",
+     "page": "sig/YAML_BUILD.md#val-nanchored"
+    },
+    {
+     "kind": "val",
+     "name": "nAlias",
+     "spec": "val nAlias : string -> YamlNode.node",
+     "doc": "`nAlias name` constructs a validated `*name` alias node.\n\n",
+     "page": "sig/YAML_BUILD.md#val-nalias"
+    },
+    {
+     "kind": "val",
+     "name": "nDoc",
+     "spec": "val nDoc : YamlNode.node -> YamlNode.document",
+     "doc": "`nDoc root` wraps `root` in a `YamlNode.document`.\n\n",
+     "page": "sig/YAML_BUILD.md#val-ndoc"
+    },
+    {
+     "kind": "val",
+     "name": "nStream",
+     "spec": "val nStream : YamlNode.document list -> YamlNode.stream",
+     "doc": "`nStream docs` wraps `docs` in a UTF-8 `YamlNode.stream`.\n\n",
+     "page": "sig/YAML_BUILD.md#val-nstream"
+    }
+   ]
+  },
+  "YAML_CONFIG": {
+   "doc": "Forward-compatible configuration and resource bounds for YAML parsing,\nschema resolution, and emission.\n\n`config` is abstract so future options (such as custom tag hooks or lenient\nrecovery policies) can be added without breaking SML '97 callers.\n\n",
+   "page": "sig/YAML_CONFIG.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "version_mode",
+     "spec": "datatype version_mode =\n    Strict1_2\n  | Auto1_1\n  | Force1_1",
+     "doc": "Policy for `%YAML` directives and version-specific grammar rules.\n\n",
+     "page": "sig/YAML_CONFIG.md#type-version_mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "duplicate_key_policy",
+     "spec": "datatype duplicate_key_policy =\n    RejectDuplicate\n  | KeepLast\n  | KeepFirst\n  | PreserveAll",
+     "doc": "Policy when a mapping contains two equal keys.\n\n",
+     "page": "sig/YAML_CONFIG.md#type-duplicate_key_policy"
+    },
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  maxDepth : int option,\n  maxAliasExpansions : int option,\n  maxExpandedNodes : int option,\n  maxExpandedBytes : int option,\n  maxScalarBytes : int option,\n  maxSimpleKeyBytes : int option,\n  maxDocuments : int option,\n  maxInputBytes : int option\n}",
+     "doc": "Configurable DoS and memory-safety resource bounds.\n\n",
+     "page": "sig/YAML_CONFIG.md#type-limits"
+    },
+    {
+     "kind": "type",
+     "name": "emit_config",
+     "spec": "type emit_config = {\n  indent : int,\n  width : int,\n  canonical : bool,\n  explicitStart : bool,\n  explicitEnd : bool,\n  flowLevel : int option,\n  safeForYaml11 : bool,\n  sortKeys : bool,\n  lineEnding : string,\n  encoding : Encoding.scheme\n}",
+     "doc": "Formatting options for YAML emission and serialization.\n\n",
+     "page": "sig/YAML_CONFIG.md#type-emit_config"
+    },
+    {
+     "kind": "type",
+     "name": "config",
+     "spec": "type config",
+     "doc": "Abstract parser and resolver configuration.\n\n",
+     "page": "sig/YAML_CONFIG.md#type-config"
+    },
+    {
+     "kind": "val",
+     "name": "default",
+     "spec": "val default : config",
+     "doc": "Strict YAML 1.2.2 Core Schema configuration with safe default limits.\n\n",
+     "page": "sig/YAML_CONFIG.md#val-default"
+    },
+    {
+     "kind": "val",
+     "name": "strict12",
+     "spec": "val strict12 : config",
+     "doc": "Alias for strict YAML 1.2.2 Core Schema (`default`).\n\n",
+     "page": "sig/YAML_CONFIG.md#val-strict12"
+    },
+    {
+     "kind": "val",
+     "name": "compat11",
+     "spec": "val compat11 : config",
+     "doc": "Opt-in YAML 1.1 compatibility preset (`Force1_1`, `YamlSchema.yaml11`,\nmerge keys enabled, `KeepLast` duplicate keys).\n\n",
+     "page": "sig/YAML_CONFIG.md#val-compat11"
+    },
+    {
+     "kind": "val",
+     "name": "jsonCompat",
+     "spec": "val jsonCompat : config",
+     "doc": "Strict YAML 1.2.2 JSON Schema preset (`YamlSchema.json`).\n\n",
+     "page": "sig/YAML_CONFIG.md#val-jsoncompat"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLimits",
+     "spec": "val defaultLimits : limits",
+     "doc": "Safe default resource bounds preventing alias bombs and stack overflow.\n\n",
+     "page": "sig/YAML_CONFIG.md#val-defaultlimits"
+    },
+    {
+     "kind": "val",
+     "name": "unlimited",
+     "spec": "val unlimited : limits",
+     "doc": "Unbounded limits for trusted large streaming inputs (`YamlStream`).\n\n",
+     "page": "sig/YAML_CONFIG.md#val-unlimited"
+    },
+    {
+     "kind": "val",
+     "name": "defaultEmit",
+     "spec": "val defaultEmit : emit_config",
+     "doc": "Default human-readable block-style emission options (`indent = 2`,\n`width = 80`, `safeForYaml11 = true`, UTF-8, LF).\n\n",
+     "page": "sig/YAML_CONFIG.md#val-defaultemit"
+    },
+    {
+     "kind": "val",
+     "name": "withVersionMode",
+     "spec": "val withVersionMode : version_mode -> config -> config",
+     "doc": "`withVersionMode m cfg` sets the YAML version handling policy.\n\n",
+     "page": "sig/YAML_CONFIG.md#val-withversionmode"
+    },
+    {
+     "kind": "val",
+     "name": "withSchema",
+     "spec": "val withSchema : YamlSchema.schema -> config -> config",
+     "doc": "`withSchema s cfg` sets the active tag and scalar resolution schema.\n\n",
+     "page": "sig/YAML_CONFIG.md#val-withschema"
+    },
+    {
+     "kind": "val",
+     "name": "withDuplicateKeys",
+     "spec": "val withDuplicateKeys : duplicate_key_policy -> config -> config",
+     "doc": "`withDuplicateKeys p cfg` sets the duplicate mapping-key policy.\n\n",
+     "page": "sig/YAML_CONFIG.md#val-withduplicatekeys"
+    },
+    {
+     "kind": "val",
+     "name": "withMergeKeys",
+     "spec": "val withMergeKeys : bool -> config -> config",
+     "doc": "`withMergeKeys b cfg` enables or disables YAML 1.1 `<<` mapping merges.\n\n",
+     "page": "sig/YAML_CONFIG.md#val-withmergekeys"
+    },
+    {
+     "kind": "val",
+     "name": "withResolveAliases",
+     "spec": "val withResolveAliases : bool -> config -> config",
+     "doc": "`withResolveAliases b cfg` controls whether `Yaml` expands `*alias` nodes\nwhen building `Yaml.value` trees.\n\n",
+     "page": "sig/YAML_CONFIG.md#val-withresolvealiases"
+    },
+    {
+     "kind": "val",
+     "name": "withReportComments",
+     "spec": "val withReportComments : bool -> config -> config",
+     "doc": "`withReportComments b cfg` controls whether `YamlStream` emits `Comment`\nevents during streaming.\n\n",
+     "page": "sig/YAML_CONFIG.md#val-withreportcomments"
+    },
+    {
+     "kind": "val",
+     "name": "withEncoding",
+     "spec": "val withEncoding : Encoding.scheme option -> config -> config",
+     "doc": "`withEncoding enc cfg` overrides automatic BOM / section 5.2 encoding detection.\n\n",
+     "page": "sig/YAML_CONFIG.md#val-withencoding"
+    },
+    {
+     "kind": "val",
+     "name": "withSourceName",
+     "spec": "val withSourceName : string option -> config -> config",
+     "doc": "`withSourceName name cfg` attaches a file or stream name to all spans.\n\n",
+     "page": "sig/YAML_CONFIG.md#val-withsourcename"
+    },
+    {
+     "kind": "val",
+     "name": "withLimits",
+     "spec": "val withLimits : limits -> config -> config",
+     "doc": "`withLimits lim cfg` sets parser and expansion resource bounds.\n\n",
+     "page": "sig/YAML_CONFIG.md#val-withlimits"
+    },
+    {
+     "kind": "val",
+     "name": "versionModeOf",
+     "spec": "val versionModeOf : config -> version_mode",
+     "doc": "`versionModeOf cfg` returns the active YAML version mode of `cfg`.\n\n",
+     "page": "sig/YAML_CONFIG.md#val-versionmodeof"
+    },
+    {
+     "kind": "val",
+     "name": "schemaOf",
+     "spec": "val schemaOf : config -> YamlSchema.schema",
+     "doc": "`schemaOf cfg` returns the active `YamlSchema.schema` of `cfg`.\n\n",
+     "page": "sig/YAML_CONFIG.md#val-schemaof"
+    },
+    {
+     "kind": "val",
+     "name": "duplicateKeysOf",
+     "spec": "val duplicateKeysOf : config -> duplicate_key_policy",
+     "doc": "`duplicateKeysOf cfg` returns the duplicate mapping-key policy of `cfg`.\n\n",
+     "page": "sig/YAML_CONFIG.md#val-duplicatekeysof"
+    },
+    {
+     "kind": "val",
+     "name": "mergeKeysOf",
+     "spec": "val mergeKeysOf : config -> bool",
+     "doc": "`mergeKeysOf cfg` is `true` iff YAML 1.1 `<<` merge keys are enabled.\n\n",
+     "page": "sig/YAML_CONFIG.md#val-mergekeysof"
+    },
+    {
+     "kind": "val",
+     "name": "resolveAliasesOf",
+     "spec": "val resolveAliasesOf : config -> bool",
+     "doc": "`resolveAliasesOf cfg` is `true` iff `*alias` nodes are expanded in `Yaml`.\n\n",
+     "page": "sig/YAML_CONFIG.md#val-resolvealiasesof"
+    },
+    {
+     "kind": "val",
+     "name": "reportCommentsOf",
+     "spec": "val reportCommentsOf : config -> bool",
+     "doc": "`reportCommentsOf cfg` is `true` iff `YamlStream` emits `Comment` events.\n\n",
+     "page": "sig/YAML_CONFIG.md#val-reportcommentsof"
+    },
+    {
+     "kind": "val",
+     "name": "encodingOf",
+     "spec": "val encodingOf : config -> Encoding.scheme option",
+     "doc": "`encodingOf cfg` returns the forced input encoding override, if any.\n\n",
+     "page": "sig/YAML_CONFIG.md#val-encodingof"
+    },
+    {
+     "kind": "val",
+     "name": "sourceNameOf",
+     "spec": "val sourceNameOf : config -> string option",
+     "doc": "`sourceNameOf cfg` returns the source label attached to spans, if any.\n\n",
+     "page": "sig/YAML_CONFIG.md#val-sourcenameof"
+    },
+    {
+     "kind": "val",
+     "name": "limitsOf",
+     "spec": "val limitsOf : config -> limits",
+     "doc": "`limitsOf cfg` returns the active resource limits of `cfg`.\n\n",
+     "page": "sig/YAML_CONFIG.md#val-limitsof"
+    }
+   ]
+  },
+  "YAML_CURSOR": {
+   "doc": "Pure functional Huet zipper over `YamlDoc.doc` and `YamlDoc.stream`.\n\nProvides O(1) parent, child, and sibling navigation together with local\nlossless CST edits without mutable pointers, mirroring `XmlCursor`.\n\n",
+   "page": "sig/YAML_CURSOR.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "cursor",
+     "spec": "type cursor",
+     "doc": "A pure cursor focused on a CST node inside a `YamlDoc.doc`.\n\n",
+     "page": "sig/YAML_CURSOR.md#type-cursor"
+    },
+    {
+     "kind": "val",
+     "name": "fromDoc",
+     "spec": "val fromDoc : YamlDoc.doc -> cursor",
+     "doc": "`fromDoc d` focuses on the root node of `d`.\n\n",
+     "page": "sig/YAML_CURSOR.md#val-fromdoc"
+    },
+    {
+     "kind": "val",
+     "name": "fromStream",
+     "spec": "val fromStream : YamlDoc.stream * int -> cursor",
+     "doc": "`fromStream (strm, docIdx)` focuses on the root node of document `docIdx`\ninside multi-document `strm`.\n\n",
+     "page": "sig/YAML_CURSOR.md#val-fromstream"
+    },
+    {
+     "kind": "val",
+     "name": "currentNode",
+     "spec": "val currentNode : cursor -> YamlNode.node",
+     "doc": "`currentNode c` returns the `YamlNode.node` focused by `c`.\n\n",
+     "page": "sig/YAML_CURSOR.md#val-currentnode"
+    },
+    {
+     "kind": "val",
+     "name": "currentValue",
+     "spec": "val currentValue : YamlConfig.config -> cursor -> Yaml.value",
+     "doc": "`currentValue cfg c` resolves the focused node into a `Yaml.value`.\n\n",
+     "page": "sig/YAML_CURSOR.md#val-currentvalue"
+    },
+    {
+     "kind": "val",
+     "name": "currentKey",
+     "spec": "val currentKey : cursor -> Yaml.value option",
+     "doc": "`currentKey c` returns `SOME k` when focused on a mapping entry's value.\n\n",
+     "page": "sig/YAML_CURSOR.md#val-currentkey"
+    },
+    {
+     "kind": "val",
+     "name": "currentIndex",
+     "spec": "val currentIndex : cursor -> int option",
+     "doc": "`currentIndex c` returns `SOME i` when focused on element `i` of a sequence.\n\n",
+     "page": "sig/YAML_CURSOR.md#val-currentindex"
+    },
+    {
+     "kind": "val",
+     "name": "path",
+     "spec": "val path : cursor -> YamlPath.path",
+     "doc": "`path c` returns the concrete `YamlPath.path` from the document root to `c`.\n\n",
+     "page": "sig/YAML_CURSOR.md#val-path"
+    },
+    {
+     "kind": "val",
+     "name": "parent",
+     "spec": "val parent : cursor -> cursor option",
+     "doc": "`parent c` moves up to the enclosing sequence or mapping, or `NONE` at root.\n\n",
+     "page": "sig/YAML_CURSOR.md#val-parent"
+    },
+    {
+     "kind": "val",
+     "name": "root",
+     "spec": "val root : cursor -> cursor",
+     "doc": "`root c` moves back to the document root.\n\n",
+     "page": "sig/YAML_CURSOR.md#val-root"
+    },
+    {
+     "kind": "val",
+     "name": "downKey",
+     "spec": "val downKey : cursor * string -> cursor option",
+     "doc": "`downKey (c, k)` moves from a mapping to the value bound to string key `k`.\n\n",
+     "page": "sig/YAML_CURSOR.md#val-downkey"
+    },
+    {
+     "kind": "val",
+     "name": "downValueKey",
+     "spec": "val downValueKey : cursor * Yaml.value -> cursor option",
+     "doc": "`downValueKey (c, k)` moves from a mapping to the value bound to YAML key `k`.\n\n",
+     "page": "sig/YAML_CURSOR.md#val-downvaluekey"
+    },
+    {
+     "kind": "val",
+     "name": "downIndex",
+     "spec": "val downIndex : cursor * int -> cursor option",
+     "doc": "`downIndex (c, i)` moves from a sequence to element `i` (0-based).\n\n",
+     "page": "sig/YAML_CURSOR.md#val-downindex"
+    },
+    {
+     "kind": "val",
+     "name": "firstChild",
+     "spec": "val firstChild : cursor -> cursor option",
+     "doc": "`firstChild c` moves to the first sequence element or first mapping value.\n\n",
+     "page": "sig/YAML_CURSOR.md#val-firstchild"
+    },
+    {
+     "kind": "val",
+     "name": "lastChild",
+     "spec": "val lastChild : cursor -> cursor option",
+     "doc": "`lastChild c` moves to the last sequence element or last mapping value.\n\n",
+     "page": "sig/YAML_CURSOR.md#val-lastchild"
+    },
+    {
+     "kind": "val",
+     "name": "nextSibling",
+     "spec": "val nextSibling : cursor -> cursor option",
+     "doc": "`nextSibling c` moves to the immediately following sibling item or entry.\n\n",
+     "page": "sig/YAML_CURSOR.md#val-nextsibling"
+    },
+    {
+     "kind": "val",
+     "name": "prevSibling",
+     "spec": "val prevSibling : cursor -> cursor option",
+     "doc": "`prevSibling c` moves to the immediately preceding sibling item or entry.\n\n",
+     "page": "sig/YAML_CURSOR.md#val-prevsibling"
+    },
+    {
+     "kind": "val",
+     "name": "children",
+     "spec": "val children : cursor -> cursor list",
+     "doc": "`children c` lists cursors for every direct child of `c` in document order.\n\n",
+     "page": "sig/YAML_CURSOR.md#val-children"
+    },
+    {
+     "kind": "val",
+     "name": "replaceValue",
+     "spec": "val replaceValue : Yaml.value -> cursor -> cursor",
+     "doc": "`replaceValue v c` replaces the focused node with `v`, preserving surrounding\nindentation and the focused line's inline comment.\n\n",
+     "page": "sig/YAML_CURSOR.md#val-replacevalue"
+    },
+    {
+     "kind": "val",
+     "name": "replaceNode",
+     "spec": "val replaceNode : YamlNode.node -> cursor -> cursor",
+     "doc": "`replaceNode n c` replaces the focused node with styled `YamlNode.node` `n`.\n\n",
+     "page": "sig/YAML_CURSOR.md#val-replacenode"
+    },
+    {
+     "kind": "val",
+     "name": "modifyValue",
+     "spec": "val modifyValue : YamlConfig.config -> (Yaml.value -> Yaml.value) -> cursor -> cursor",
+     "doc": "`modifyValue cfg f c` applies `f` to the focused resolved value.\n\n",
+     "page": "sig/YAML_CURSOR.md#val-modifyvalue"
+    },
+    {
+     "kind": "val",
+     "name": "delete",
+     "spec": "val delete : cursor -> cursor option",
+     "doc": "`delete c` removes the focused sequence item or mapping entry and returns\na cursor focused on its parent (or `NONE` if deleting the document root).\n\n",
+     "page": "sig/YAML_CURSOR.md#val-delete"
+    },
+    {
+     "kind": "val",
+     "name": "insertAfterSeq",
+     "spec": "val insertAfterSeq : Yaml.value -> cursor -> cursor",
+     "doc": "`insertAfterSeq v c` inserts `v` immediately after the focused sequence item.\n\n",
+     "page": "sig/YAML_CURSOR.md#val-insertafterseq"
+    },
+    {
+     "kind": "val",
+     "name": "insertAfterMap",
+     "spec": "val insertAfterMap : string * Yaml.value -> cursor -> cursor",
+     "doc": "`insertAfterMap (k, v) c` inserts `(k, v)` immediately after the focused\nmapping entry.\n\n",
+     "page": "sig/YAML_CURSOR.md#val-insertaftermap"
+    },
+    {
+     "kind": "val",
+     "name": "setHeaderComment",
+     "spec": "val setHeaderComment : string option -> cursor -> cursor",
+     "doc": "`setHeaderComment opt c` sets or clears the header comment of the focused node.\n\n",
+     "page": "sig/YAML_CURSOR.md#val-setheadercomment"
+    },
+    {
+     "kind": "val",
+     "name": "setInlineComment",
+     "spec": "val setInlineComment : string option -> cursor -> cursor",
+     "doc": "`setInlineComment opt c` sets or clears the inline comment of the focused node.\n\n",
+     "page": "sig/YAML_CURSOR.md#val-setinlinecomment"
+    },
+    {
+     "kind": "val",
+     "name": "toDoc",
+     "spec": "val toDoc : cursor -> YamlDoc.doc",
+     "doc": "`toDoc c` zips `c` back to the root and returns the updated lossless `YamlDoc.doc`.\n\n",
+     "page": "sig/YAML_CURSOR.md#val-todoc"
+    },
+    {
+     "kind": "val",
+     "name": "toStream",
+     "spec": "val toStream : cursor -> YamlDoc.stream",
+     "doc": "`toStream c` zips `c` back into its parent `YamlDoc.stream` when created via\n`fromStream`, or wraps `toDoc c` as a 1-document stream.\n\n",
+     "page": "sig/YAML_CURSOR.md#val-tostream"
+    }
+   ]
+  },
+  "YAML_DOC": {
+   "doc": "Lossless span-preserving Concrete Syntax Tree (CST) for minimal-diff updates\nof single- and multi-document YAML files.\n\nUntouched subtrees and sibling documents preserve their exact original source\nbytes -- comments (header, inline, footer, standalone), blank lines,\ndirectives, `---`/`...` markers, quote styles, block chomping indicators,\nindentation, line endings, and `&anchor`/`*alias` references. Modified nodes\nre-render cleanly matching surrounding indentation and style.\n\n",
+   "page": "sig/YAML_DOC.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "doc",
+     "spec": "type doc",
+     "doc": "An immutable lossless CST for a single YAML document.\n\n",
+     "page": "sig/YAML_DOC.md#type-doc"
+    },
+    {
+     "kind": "type",
+     "name": "stream",
+     "spec": "type stream",
+     "doc": "An immutable lossless CST for a multi-document YAML stream (including\nleading/trailing stream comments, BOM, and document separators).\n\n",
+     "page": "sig/YAML_DOC.md#type-stream"
+    },
+    {
+     "kind": "datatype",
+     "name": "anchor_policy",
+     "spec": "datatype anchor_policy =\n    UpdateAnchorInPlace\n  | DetachAlias\n  | RejectDanglingAnchor\n  | InlineBeforeDelete",
+     "doc": "Policy governing edits that touch an anchored node or an `*alias` node.\n\n",
+     "page": "sig/YAML_DOC.md#type-anchor_policy"
+    },
+    {
+     "kind": "type",
+     "name": "diff_stats",
+     "spec": "type diff_stats = {\n  totalBytes : int,\n  preservedBytes : int,\n  rewrittenNodes : int,\n  touchedDocuments : int\n}",
+     "doc": "Diff summary reporting how much of the original source stayed verbatim.\n\n",
+     "page": "sig/YAML_DOC.md#type-diff_stats"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> doc",
+     "doc": "`parse s` parses a single-document lossless CST from `s` under `YamlConfig.default`.\n\nSatisfies the exact round-trip identity `toString (parse s) = s` on zero edits.\n\n**Raises** `YamlPos.YamlError` on syntax, encoding, or multi-document errors.\n\n**Example** `let val s = \"# keep\\na: 1  # inline\\n\" in YamlDoc.toString (YamlDoc.parse s) = s end`\n\n",
+     "page": "sig/YAML_DOC.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "parseWith",
+     "spec": "val parseWith : YamlConfig.config -> string -> doc",
+     "doc": "`parseWith cfg s` parses a single-document lossless CST under `cfg`.\n\n",
+     "page": "sig/YAML_DOC.md#val-parsewith"
+    },
+    {
+     "kind": "val",
+     "name": "parseStream",
+     "spec": "val parseStream : string -> stream",
+     "doc": "`parseStream s` parses a multi-document lossless CST stream under `YamlConfig.default`.\n\n",
+     "page": "sig/YAML_DOC.md#val-parsestream"
+    },
+    {
+     "kind": "val",
+     "name": "parseStreamWith",
+     "spec": "val parseStreamWith : YamlConfig.config -> string -> stream",
+     "doc": "`parseStreamWith cfg s` parses a multi-document lossless CST stream under `cfg`.\n\n",
+     "page": "sig/YAML_DOC.md#val-parsestreamwith"
+    },
+    {
+     "kind": "val",
+     "name": "parseBytes",
+     "spec": "val parseBytes : YamlConfig.config -> Word8Vector.vector -> stream",
+     "doc": "`parseBytes cfg bytes` parses a lossless CST stream from raw `bytes`\npreserving its original `Encoding.scheme` and BOM.\n\n",
+     "page": "sig/YAML_DOC.md#val-parsebytes"
+    },
+    {
+     "kind": "val",
+     "name": "parseFile",
+     "spec": "val parseFile : YamlConfig.config -> string -> stream",
+     "doc": "`parseFile cfg path` reads and parses a lossless CST stream from `path`.\n\n",
+     "page": "sig/YAML_DOC.md#val-parsefile"
+    },
+    {
+     "kind": "val",
+     "name": "fromValue",
+     "spec": "val fromValue : YamlConfig.emit_config -> Yaml.value -> doc",
+     "doc": "`fromValue opts v` constructs a fresh `doc` formatted according to `opts`.\n\n",
+     "page": "sig/YAML_DOC.md#val-fromvalue"
+    },
+    {
+     "kind": "val",
+     "name": "fromNode",
+     "spec": "val fromNode : YamlConfig.emit_config -> YamlNode.document -> doc",
+     "doc": "`fromNode opts n` constructs a fresh `doc` from a styled `YamlNode.document`.\n\n",
+     "page": "sig/YAML_DOC.md#val-fromnode"
+    },
+    {
+     "kind": "val",
+     "name": "documentCount",
+     "spec": "val documentCount : stream -> int",
+     "doc": "`documentCount strm` returns the number of documents in `strm`.\n\n",
+     "page": "sig/YAML_DOC.md#val-documentcount"
+    },
+    {
+     "kind": "val",
+     "name": "documentAt",
+     "spec": "val documentAt : stream * int -> doc",
+     "doc": "`documentAt (strm, idx)` returns document `idx` (0-based) of `strm`.\n\n**Raises** `Subscript` if `idx` is out of range.\n\n",
+     "page": "sig/YAML_DOC.md#val-documentat"
+    },
+    {
+     "kind": "val",
+     "name": "documents",
+     "spec": "val documents : stream -> doc list",
+     "doc": "`documents strm` returns all documents in `strm` in order.\n\n",
+     "page": "sig/YAML_DOC.md#val-documents"
+    },
+    {
+     "kind": "val",
+     "name": "mapDocumentAt",
+     "spec": "val mapDocumentAt : stream * int * (doc -> doc) -> stream",
+     "doc": "`mapDocumentAt (strm, idx, f)` replaces document `idx` with `f doc`, leaving\nall other documents in `strm` byte-for-byte untouched.\n\n",
+     "page": "sig/YAML_DOC.md#val-mapdocumentat"
+    },
+    {
+     "kind": "val",
+     "name": "appendDocument",
+     "spec": "val appendDocument : stream * doc -> stream",
+     "doc": "`appendDocument (strm, d)` appends `d` to `strm` with a `---` separator.\n\n",
+     "page": "sig/YAML_DOC.md#val-appenddocument"
+    },
+    {
+     "kind": "val",
+     "name": "insertDocumentAt",
+     "spec": "val insertDocumentAt : stream * int * doc -> stream",
+     "doc": "`insertDocumentAt (strm, idx, d)` inserts `d` at index `idx` of `strm`.\n\n",
+     "page": "sig/YAML_DOC.md#val-insertdocumentat"
+    },
+    {
+     "kind": "val",
+     "name": "deleteDocumentAt",
+     "spec": "val deleteDocumentAt : stream * int -> stream",
+     "doc": "`deleteDocumentAt (strm, idx)` removes document `idx` from `strm`.\n\n",
+     "page": "sig/YAML_DOC.md#val-deletedocumentat"
+    },
+    {
+     "kind": "val",
+     "name": "toValue",
+     "spec": "val toValue : YamlConfig.config -> doc -> Yaml.value",
+     "doc": "`toValue cfg d` resolves `d` into a `Yaml.value` under `cfg`.\n\n",
+     "page": "sig/YAML_DOC.md#val-tovalue"
+    },
+    {
+     "kind": "val",
+     "name": "toNode",
+     "spec": "val toNode : doc -> YamlNode.document",
+     "doc": "`toNode d` projects `d` into a `YamlNode.document`.\n\n",
+     "page": "sig/YAML_DOC.md#val-tonode"
+    },
+    {
+     "kind": "val",
+     "name": "get",
+     "spec": "val get : doc * YamlPath.path -> Yaml.value option",
+     "doc": "`get (d, p)` returns the resolved `Yaml.value` at concrete path `p`, or `NONE`.\n\n",
+     "page": "sig/YAML_DOC.md#val-get"
+    },
+    {
+     "kind": "val",
+     "name": "getNode",
+     "spec": "val getNode : doc * YamlPath.path -> YamlNode.node option",
+     "doc": "`getNode (d, p)` returns the `YamlNode.node` at concrete path `p`, or `NONE`.\n\n",
+     "page": "sig/YAML_DOC.md#val-getnode"
+    },
+    {
+     "kind": "val",
+     "name": "exists",
+     "spec": "val exists : doc * YamlPath.path -> bool",
+     "doc": "`exists (d, p)` is `true` iff `p` resolves to a node in `d`.\n\n",
+     "page": "sig/YAML_DOC.md#val-exists"
+    },
+    {
+     "kind": "val",
+     "name": "keys",
+     "spec": "val keys : doc * YamlPath.path -> Yaml.value list",
+     "doc": "`keys (d, p)` returns the mapping keys at `p` in source order.\n\n",
+     "page": "sig/YAML_DOC.md#val-keys"
+    },
+    {
+     "kind": "val",
+     "name": "set",
+     "spec": "val set : doc * YamlPath.path * Yaml.value -> doc",
+     "doc": "`set (d, p, v)` updates or inserts value `v` at concrete path `p`,\npreserving untouched bytes, sibling comments, and the target's inline comment.\n\n**Raises** `YamlPos.YamlError` (`Path`, `Patch`, or `Anchor`) on invalid target.\n\n",
+     "page": "sig/YAML_DOC.md#val-set"
+    },
+    {
+     "kind": "val",
+     "name": "setWithPolicy",
+     "spec": "val setWithPolicy : doc * anchor_policy * YamlPath.path * Yaml.value -> doc",
+     "doc": "`setWithPolicy (d, policy, p, v)` is `set` under explicit anchor policy `policy`.\n\n",
+     "page": "sig/YAML_DOC.md#val-setwithpolicy"
+    },
+    {
+     "kind": "val",
+     "name": "setNode",
+     "spec": "val setNode : doc * YamlPath.path * YamlNode.node -> doc",
+     "doc": "`setNode (d, p, n)` updates or inserts styled `YamlNode.node` `n` at `p`.\n\n",
+     "page": "sig/YAML_DOC.md#val-setnode"
+    },
+    {
+     "kind": "val",
+     "name": "modify",
+     "spec": "val modify : doc * YamlPath.path * (Yaml.value -> Yaml.value) -> doc",
+     "doc": "`modify (d, p, f)` replaces the existing value `v` at `p` with `f v`.\n\n",
+     "page": "sig/YAML_DOC.md#val-modify"
+    },
+    {
+     "kind": "val",
+     "name": "delete",
+     "spec": "val delete : doc * YamlPath.path -> doc",
+     "doc": "`delete (d, p)` deletes the entry or element at `p` (rejecting dangling\nanchors by default).\n\n",
+     "page": "sig/YAML_DOC.md#val-delete"
+    },
+    {
+     "kind": "val",
+     "name": "deleteWithPolicy",
+     "spec": "val deleteWithPolicy : doc * anchor_policy * YamlPath.path -> doc",
+     "doc": "`deleteWithPolicy (d, policy, p)` deletes the target at `p` under `policy`.\n\n",
+     "page": "sig/YAML_DOC.md#val-deletewithpolicy"
+    },
+    {
+     "kind": "val",
+     "name": "insertMapBefore",
+     "spec": "val insertMapBefore : doc * YamlPath.path * string * string * Yaml.value -> doc",
+     "doc": "`insertMapBefore (d, mapPath, existingKey, newKey, v)` inserts `(newKey, v)`\ndirectly before `existingKey` inside the mapping at `mapPath`.\n\n",
+     "page": "sig/YAML_DOC.md#val-insertmapbefore"
+    },
+    {
+     "kind": "val",
+     "name": "insertMapAfter",
+     "spec": "val insertMapAfter : doc * YamlPath.path * string * string * Yaml.value -> doc",
+     "doc": "`insertMapAfter (d, mapPath, existingKey, newKey, v)` inserts `(newKey, v)`\ndirectly after `existingKey` inside the mapping at `mapPath`.\n\n",
+     "page": "sig/YAML_DOC.md#val-insertmapafter"
+    },
+    {
+     "kind": "val",
+     "name": "renameKey",
+     "spec": "val renameKey : doc * YamlPath.path * string * string -> doc",
+     "doc": "`renameKey (d, mapPath, oldKey, newKey)` renames mapping key `oldKey` to\n`newKey` in place without disturbing its value, indentation, or comments.\n\n",
+     "page": "sig/YAML_DOC.md#val-renamekey"
+    },
+    {
+     "kind": "val",
+     "name": "mergeMap",
+     "spec": "val mergeMap : doc * YamlPath.path * (string * Yaml.value) list -> doc",
+     "doc": "`mergeMap (d, mapPath, entries)` updates existing keys in place and appends\nnew keys at the end of the mapping at `mapPath`.\n\n",
+     "page": "sig/YAML_DOC.md#val-mergemap"
+    },
+    {
+     "kind": "val",
+     "name": "appendSeq",
+     "spec": "val appendSeq : doc * YamlPath.path * Yaml.value -> doc",
+     "doc": "`appendSeq (d, seqPath, v)` appends `v` to the sequence at `seqPath`.\n\n",
+     "page": "sig/YAML_DOC.md#val-appendseq"
+    },
+    {
+     "kind": "val",
+     "name": "prependSeq",
+     "spec": "val prependSeq : doc * YamlPath.path * Yaml.value -> doc",
+     "doc": "`prependSeq (d, seqPath, v)` prepends `v` to the sequence at `seqPath`.\n\n",
+     "page": "sig/YAML_DOC.md#val-prependseq"
+    },
+    {
+     "kind": "val",
+     "name": "insertSeqAt",
+     "spec": "val insertSeqAt : doc * YamlPath.path * int * Yaml.value -> doc",
+     "doc": "`insertSeqAt (d, seqPath, idx, v)` inserts `v` at index `idx` of `seqPath`.\n\n",
+     "page": "sig/YAML_DOC.md#val-insertseqat"
+    },
+    {
+     "kind": "val",
+     "name": "headerComment",
+     "spec": "val headerComment : doc * YamlPath.path -> string option",
+     "doc": "`headerComment (d, p)` returns the comment block immediately preceding `p`.\n\n",
+     "page": "sig/YAML_DOC.md#val-headercomment"
+    },
+    {
+     "kind": "val",
+     "name": "setHeaderComment",
+     "spec": "val setHeaderComment : doc * YamlPath.path * string option -> doc",
+     "doc": "`setHeaderComment (d, p, c)` sets or removes the header comment above `p`.\n\n",
+     "page": "sig/YAML_DOC.md#val-setheadercomment"
+    },
+    {
+     "kind": "val",
+     "name": "inlineComment",
+     "spec": "val inlineComment : doc * YamlPath.path -> string option",
+     "doc": "`inlineComment (d, p)` returns the trailing `# ...` comment on the line of `p`.\n\n",
+     "page": "sig/YAML_DOC.md#val-inlinecomment"
+    },
+    {
+     "kind": "val",
+     "name": "setInlineComment",
+     "spec": "val setInlineComment : doc * YamlPath.path * string option -> doc",
+     "doc": "`setInlineComment (d, p, c)` sets or removes the inline comment at `p`.\n\n",
+     "page": "sig/YAML_DOC.md#val-setinlinecomment"
+    },
+    {
+     "kind": "val",
+     "name": "footerComment",
+     "spec": "val footerComment : doc * YamlPath.path -> string option",
+     "doc": "`footerComment (d, p)` returns the footer comment following `p`.\n\n",
+     "page": "sig/YAML_DOC.md#val-footercomment"
+    },
+    {
+     "kind": "val",
+     "name": "setFooterComment",
+     "spec": "val setFooterComment : doc * YamlPath.path * string option -> doc",
+     "doc": "`setFooterComment (d, p, c)` sets or removes the footer comment after `p`.\n\n",
+     "page": "sig/YAML_DOC.md#val-setfootercomment"
+    },
+    {
+     "kind": "val",
+     "name": "setScalarStyle",
+     "spec": "val setScalarStyle : doc * YamlPath.path * YamlSchema.scalar_style -> doc",
+     "doc": "`setScalarStyle (d, p, style)` changes the scalar presentation style at `p`.\n\n",
+     "page": "sig/YAML_DOC.md#val-setscalarstyle"
+    },
+    {
+     "kind": "val",
+     "name": "setCollectionStyle",
+     "spec": "val setCollectionStyle : doc * YamlPath.path * YamlSchema.collection_style -> doc",
+     "doc": "`setCollectionStyle (d, p, style)` switches a sequence or mapping at `p`\nbetween `Block` and `Flow` style.\n\n",
+     "page": "sig/YAML_DOC.md#val-setcollectionstyle"
+    },
+    {
+     "kind": "val",
+     "name": "setAnchor",
+     "spec": "val setAnchor : doc * YamlPath.path * string option -> doc",
+     "doc": "`setAnchor (d, p, nameOpt)` attaches or removes an `&anchor` at `p`.\n\n",
+     "page": "sig/YAML_DOC.md#val-setanchor"
+    },
+    {
+     "kind": "val",
+     "name": "setTag",
+     "spec": "val setTag : doc * YamlPath.path * string option -> doc",
+     "doc": "`setTag (d, p, tagOpt)` attaches or removes an explicit tag at `p`.\n\n",
+     "page": "sig/YAML_DOC.md#val-settag"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : doc -> string",
+     "doc": "`toString d` renders `d` as UTF-8 YAML, copying untouched source spans verbatim.\n\n",
+     "page": "sig/YAML_DOC.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "streamToString",
+     "spec": "val streamToString : stream -> string",
+     "doc": "`streamToString strm` renders multi-document `strm` verbatim for untouched docs.\n\n",
+     "page": "sig/YAML_DOC.md#val-streamtostring"
+    },
+    {
+     "kind": "val",
+     "name": "streamToBytes",
+     "spec": "val streamToBytes : stream -> Word8Vector.vector",
+     "doc": "`streamToBytes strm` encodes `strm` back in its original `Encoding.scheme` and BOM.\n\n",
+     "page": "sig/YAML_DOC.md#val-streamtobytes"
+    },
+    {
+     "kind": "val",
+     "name": "diffStats",
+     "spec": "val diffStats : stream -> diff_stats",
+     "doc": "`diffStats strm` reports preserved-vs-rewritten byte and node counts for `strm`.\n\n",
+     "page": "sig/YAML_DOC.md#val-diffstats"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : string -> stream -> unit",
+     "doc": "`writeFile path strm` atomically writes `strm` to `path` via sibling temp\nfile, `Posix.IO.fsync`, and `OS.FileSys.rename`.\n\n",
+     "page": "sig/YAML_DOC.md#val-writefile"
+    },
+    {
+     "kind": "val",
+     "name": "updateFile",
+     "spec": "val updateFile : YamlConfig.config -> string -> (stream -> stream) -> diff_stats",
+     "doc": "`updateFile cfg path f` parses `path` under `cfg`, applies pure edit `f`,\nand atomically writes back only if modified.\n\n",
+     "page": "sig/YAML_DOC.md#val-updatefile"
+    }
+   ]
+  },
+  "YAML_NODE": {
+   "doc": "Cycle-safe YAML 1.2.2 Representation Graph preserving tags, anchors,\nexplicit aliases, presentation styles, directives, and source spans.\n\nAll types in `YAML_NODE` admit SML '97 polymorphic equality (`=`). Because\naliases remain explicit `Alias` nodes, cyclic YAML graphs (`&a [*a]`) and\nalias-heavy documents are represented in O(input size) memory without\nexponential expansion.\n\n",
+   "page": "sig/YAML_NODE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "scalar_data",
+     "spec": "type scalar_data = {\n  anchor : string option,\n  tag : string option,\n  value : string,\n  style : YamlSchema.scalar_style,\n  chomp : YamlSchema.chomp,\n  plainImplicit : bool,\n  quotedImplicit : bool,\n  span : YamlPos.span\n}",
+     "doc": "A YAML scalar node with full presentation metadata and source span.\n\n",
+     "page": "sig/YAML_NODE.md#type-scalar_data"
+    },
+    {
+     "kind": "type",
+     "name": "map_entry_data",
+     "spec": "type 'node map_entry_data = {\n  key : 'node,\n  value : 'node\n}",
+     "doc": "Parameterized mapping entry (`withtype` is forbidden in SML '97 signatures).\n\n",
+     "page": "sig/YAML_NODE.md#type-map_entry_data"
+    },
+    {
+     "kind": "type",
+     "name": "seq_data",
+     "spec": "type 'node seq_data = {\n  anchor : string option,\n  tag : string option,\n  style : YamlSchema.collection_style,\n  items : 'node list,\n  span : YamlPos.span\n}",
+     "doc": "Parameterized sequence node payload.\n\n",
+     "page": "sig/YAML_NODE.md#type-seq_data"
+    },
+    {
+     "kind": "type",
+     "name": "map_data",
+     "spec": "type 'node map_data = {\n  anchor : string option,\n  tag : string option,\n  style : YamlSchema.collection_style,\n  entries : 'node map_entry_data list,\n  span : YamlPos.span\n}",
+     "doc": "Parameterized mapping node payload preserving source entry order.\n\n",
+     "page": "sig/YAML_NODE.md#type-map_data"
+    },
+    {
+     "kind": "datatype",
+     "name": "node",
+     "spec": "datatype node =\n    Scalar of scalar_data\n  | Seq of node seq_data\n  | Map of node map_data\n  | Alias of {name : string, span : YamlPos.span}",
+     "doc": "A YAML representation node (pure `eqtype`).\n\n",
+     "page": "sig/YAML_NODE.md#type-node"
+    },
+    {
+     "kind": "type",
+     "name": "map_entry",
+     "spec": "type map_entry = node map_entry_data",
+     "doc": "Instantiated mapping entry type (`node map_entry_data`).\n\n",
+     "page": "sig/YAML_NODE.md#type-map_entry"
+    },
+    {
+     "kind": "type",
+     "name": "seq_node",
+     "spec": "type seq_node = node seq_data",
+     "doc": "Instantiated sequence node payload (`node seq_data`).\n\n",
+     "page": "sig/YAML_NODE.md#type-seq_node"
+    },
+    {
+     "kind": "type",
+     "name": "map_node",
+     "spec": "type map_node = node map_data",
+     "doc": "Instantiated mapping node payload (`node map_data`).\n\n",
+     "page": "sig/YAML_NODE.md#type-map_node"
+    },
+    {
+     "kind": "type",
+     "name": "document",
+     "spec": "type document = {\n  version : YamlStream.version option,\n  tags : YamlStream.tag_directive list,\n  explicitStart : bool,\n  explicitEnd : bool,\n  root : node,\n  span : YamlPos.span\n}",
+     "doc": "A single YAML document within a stream.\n\n",
+     "page": "sig/YAML_NODE.md#type-document"
+    },
+    {
+     "kind": "type",
+     "name": "stream",
+     "spec": "type stream = {\n  encoding : Encoding.scheme,\n  documents : document list\n}",
+     "doc": "A complete multi-document YAML stream.\n\n",
+     "page": "sig/YAML_NODE.md#type-stream"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> document",
+     "doc": "`parse s` parses the first YAML document from `s` using `YamlConfig.default`.\n\n**Raises** `YamlPos.YamlError` on syntax, anchor, or multi-document errors.\n\n",
+     "page": "sig/YAML_NODE.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "parseWith",
+     "spec": "val parseWith : YamlConfig.config -> string -> document",
+     "doc": "`parseWith cfg s` parses a single YAML document from `s` under `cfg`.\n\n",
+     "page": "sig/YAML_NODE.md#val-parsewith"
+    },
+    {
+     "kind": "val",
+     "name": "parseStream",
+     "spec": "val parseStream : string -> stream",
+     "doc": "`parseStream s` parses all documents in `s` using `YamlConfig.default`.\n\n",
+     "page": "sig/YAML_NODE.md#val-parsestream"
+    },
+    {
+     "kind": "val",
+     "name": "parseStreamWith",
+     "spec": "val parseStreamWith : YamlConfig.config -> string -> stream",
+     "doc": "`parseStreamWith cfg s` parses all documents in `s` under `cfg`.\n\n",
+     "page": "sig/YAML_NODE.md#val-parsestreamwith"
+    },
+    {
+     "kind": "val",
+     "name": "parseBytes",
+     "spec": "val parseBytes : YamlConfig.config -> Word8Vector.vector -> stream",
+     "doc": "`parseBytes cfg bytes` parses all documents in raw `bytes` under `cfg`.\n\n",
+     "page": "sig/YAML_NODE.md#val-parsebytes"
+    },
+    {
+     "kind": "val",
+     "name": "parseFile",
+     "spec": "val parseFile : YamlConfig.config -> string -> stream",
+     "doc": "`parseFile cfg path` parses all documents from file `path` under `cfg`.\n\n",
+     "page": "sig/YAML_NODE.md#val-parsefile"
+    },
+    {
+     "kind": "val",
+     "name": "fromEvents",
+     "spec": "val fromEvents : (YamlStream.event * YamlPos.span) list -> stream",
+     "doc": "`fromEvents evs` composes a `stream` directly from a `YamlStream` event list.\n\n",
+     "page": "sig/YAML_NODE.md#val-fromevents"
+    },
+    {
+     "kind": "val",
+     "name": "toEvents",
+     "spec": "val toEvents : stream -> YamlStream.event list",
+     "doc": "`toEvents strm` serializes `strm` back into a `YamlStream.event` list.\n\n",
+     "page": "sig/YAML_NODE.md#val-toevents"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : YamlConfig.emit_config -> stream -> string",
+     "doc": "`encode opts strm` emits `strm` as a UTF-8 YAML string honoring node styles,\ntags, anchors, and aliases.\n\n",
+     "page": "sig/YAML_NODE.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "encodeDoc",
+     "spec": "val encodeDoc : YamlConfig.emit_config -> document -> string",
+     "doc": "`encodeDoc opts doc` emits a single `document` as a UTF-8 YAML string.\n\n",
+     "page": "sig/YAML_NODE.md#val-encodedoc"
+    },
+    {
+     "kind": "val",
+     "name": "anchorOf",
+     "spec": "val anchorOf : node -> string option",
+     "doc": "`anchorOf n` returns the anchor name attached to `n`, or `NONE`.\n\n",
+     "page": "sig/YAML_NODE.md#val-anchorof"
+    },
+    {
+     "kind": "val",
+     "name": "tagOf",
+     "spec": "val tagOf : node -> string option",
+     "doc": "`tagOf n` returns the resolved tag URI attached to `n`, or `NONE`.\n\n",
+     "page": "sig/YAML_NODE.md#val-tagof"
+    },
+    {
+     "kind": "val",
+     "name": "spanOf",
+     "spec": "val spanOf : node -> YamlPos.span",
+     "doc": "`spanOf n` returns the source span of `n`.\n\n",
+     "page": "sig/YAML_NODE.md#val-spanof"
+    },
+    {
+     "kind": "val",
+     "name": "anchorsOf",
+     "spec": "val anchorsOf : document -> (string * node) list",
+     "doc": "`anchorsOf doc` returns all `(name, node)` anchor definitions in `doc`\nin document order.\n\n",
+     "page": "sig/YAML_NODE.md#val-anchorsof"
+    },
+    {
+     "kind": "val",
+     "name": "hasCycles",
+     "spec": "val hasCycles : document -> bool",
+     "doc": "`hasCycles doc` is `true` iff alias references in `doc` form a cycle\n(detected via `lib/collections`'s `Graph`).\n\n",
+     "page": "sig/YAML_NODE.md#val-hascycles"
+    }
+   ]
+  },
+  "YAML_PATH": {
+   "doc": "Typed YAML path expressions supporting RFC 6901 JSON Pointer and dot/yq\nnavigation syntax for querying and surgically updating YAML documents.\n\n",
+   "page": "sig/YAML_PATH.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "segment",
+     "spec": "datatype segment =\n    Key of string\n  | ValueKey of Yaml.value\n  | Index of int\n  | Append\n  | Wildcard\n  | Recursive",
+     "doc": "A single navigation step in a YAML path.\n\n",
+     "page": "sig/YAML_PATH.md#type-segment"
+    },
+    {
+     "kind": "type",
+     "name": "path",
+     "spec": "type path",
+     "doc": "A compiled path sequence from document root to target node(s).\n\n",
+     "page": "sig/YAML_PATH.md#type-path"
+    },
+    {
+     "kind": "val",
+     "name": "root",
+     "spec": "val root : path",
+     "doc": "The root path (zero segments).\n\n",
+     "page": "sig/YAML_PATH.md#val-root"
+    },
+    {
+     "kind": "val",
+     "name": "fromSegments",
+     "spec": "val fromSegments : segment list -> path",
+     "doc": "`fromSegments segs` builds a `path` from explicit segments.\n\n",
+     "page": "sig/YAML_PATH.md#val-fromsegments"
+    },
+    {
+     "kind": "val",
+     "name": "segments",
+     "spec": "val segments : path -> segment list",
+     "doc": "`segments p` returns the segment list of `p`.\n\n",
+     "page": "sig/YAML_PATH.md#val-segments"
+    },
+    {
+     "kind": "val",
+     "name": "child",
+     "spec": "val child : path * string -> path",
+     "doc": "`child (p, k)` appends `Key k` to `p`.\n\n",
+     "page": "sig/YAML_PATH.md#val-child"
+    },
+    {
+     "kind": "val",
+     "name": "index",
+     "spec": "val index : path * int -> path",
+     "doc": "`index (p, i)` appends `Index i` to `p`.\n\n",
+     "page": "sig/YAML_PATH.md#val-index"
+    },
+    {
+     "kind": "val",
+     "name": "append",
+     "spec": "val append : path -> path",
+     "doc": "`append p` appends the `Append` (`-`) segment to `p`.\n\n",
+     "page": "sig/YAML_PATH.md#val-append"
+    },
+    {
+     "kind": "val",
+     "name": "concat",
+     "spec": "val concat : path * path -> path",
+     "doc": "`concat (p1, p2)` concatenates `p1` followed by `p2`.\n\n",
+     "page": "sig/YAML_PATH.md#val-concat"
+    },
+    {
+     "kind": "val",
+     "name": "isConcrete",
+     "spec": "val isConcrete : path -> bool",
+     "doc": "`isConcrete p` is `true` iff `p` contains no `Wildcard` or `Recursive`\nsegments (valid as a single-target update path).\n\n",
+     "page": "sig/YAML_PATH.md#val-isconcrete"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : path * path -> bool",
+     "doc": "`equal (p1, p2)` tests path equality using `Yaml.equal` on `ValueKey`s.\n\n",
+     "page": "sig/YAML_PATH.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "parseJsonPointer",
+     "spec": "val parseJsonPointer : string -> path",
+     "doc": "`parseJsonPointer s` parses an RFC 6901 JSON Pointer (`\"\"`, `\"/a/b/0\"`,\n`\"/a~1b/c~0d/-\"`).\n\n**Raises** `YamlPos.YamlError` (`Path`) on missing leading `/` or invalid `~` escape.\n\n**Example** `YamlPath.toJsonPointer (YamlPath.parseJsonPointer \"/a/b/0\") = \"/a/b/0\"`\n\n",
+     "page": "sig/YAML_PATH.md#val-parsejsonpointer"
+    },
+    {
+     "kind": "val",
+     "name": "toJsonPointer",
+     "spec": "val toJsonPointer : path -> string",
+     "doc": "`toJsonPointer p` renders a concrete string/index/append path as RFC 6901.\n\n**Raises** `YamlPos.YamlError` (`Path`) if `p` contains wildcards or non-string keys.\n\n",
+     "page": "sig/YAML_PATH.md#val-tojsonpointer"
+    },
+    {
+     "kind": "val",
+     "name": "parseDot",
+     "spec": "val parseDot : string -> path",
+     "doc": "`parseDot s` parses a dot/yq path expression (`\".\"`, `\".services.web.ports[0]\"`,\n`\".items[].name\"`, `\".\\\"a.b\\\"[-1]\"`).\n\n**Raises** `YamlPos.YamlError` (`Path`) on invalid syntax.\n\n**Example** `YamlPath.toDot (YamlPath.parseDot \".services.web.ports[0]\") = \".services.web.ports[0]\"`\n\n",
+     "page": "sig/YAML_PATH.md#val-parsedot"
+    },
+    {
+     "kind": "val",
+     "name": "toDot",
+     "spec": "val toDot : path -> string",
+     "doc": "`toDot p` renders `p` in canonical dot/yq syntax.\n\n",
+     "page": "sig/YAML_PATH.md#val-todot"
+    },
+    {
+     "kind": "val",
+     "name": "get",
+     "spec": "val get : path * Yaml.value -> Yaml.value option",
+     "doc": "`get (p, v)` evaluates concrete path `p` against `v`, returning `SOME target`\nor `NONE`.\n\n",
+     "page": "sig/YAML_PATH.md#val-get"
+    },
+    {
+     "kind": "val",
+     "name": "getAll",
+     "spec": "val getAll : path * Yaml.value -> Yaml.value list",
+     "doc": "`getAll (p, v)` evaluates general path `p` (including wildcards and\nrecursive descent) against `v`, returning all matched values in document order.\n\n",
+     "page": "sig/YAML_PATH.md#val-getall"
+    },
+    {
+     "kind": "val",
+     "name": "exists",
+     "spec": "val exists : path * Yaml.value -> bool",
+     "doc": "`exists (p, v)` is `true` iff `p` matches at least one node in `v`.\n\n",
+     "page": "sig/YAML_PATH.md#val-exists"
+    }
+   ]
+  },
+  "YAML_POS": {
+   "doc": "Source positions, spans, and structured diagnostics for YAML lexing,\nparsing, schema resolution, path lookup, lossless editing, and emission.\n\nByte offsets use Rune's 63-bit `int` so streaming multi-gigabyte YAML\nstreams works without overflow or heap allocation. Line and column numbers\nare 1-based, with columns counted in Unicode scalar values.\n\n",
+   "page": "sig/YAML_POS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "pos",
+     "spec": "type pos = {byteOffset : int, line : int, column : int}",
+     "doc": "A point in a YAML input stream: 0-based byte offset and 1-based line\nand column.\n\n",
+     "page": "sig/YAML_POS.md#type-pos"
+    },
+    {
+     "kind": "type",
+     "name": "span",
+     "spec": "type span = {source : string option, startPos : pos, endPos : pos}",
+     "doc": "A source range between `startPos` and `endPos`, optionally tagged with\na file or stream name.\n\n",
+     "page": "sig/YAML_POS.md#type-span"
+    },
+    {
+     "kind": "datatype",
+     "name": "error_category",
+     "spec": "datatype error_category =\n    Lexical\n  | Syntax\n  | Directive\n  | Tag\n  | Anchor\n  | Alias\n  | CyclicAlias\n  | DuplicateKey\n  | Schema\n  | Encoding\n  | Limit\n  | Path\n  | Patch\n  | Serialization\n  | Io",
+     "doc": "Classification of a YAML error.\n\n",
+     "page": "sig/YAML_POS.md#type-error_category"
+    },
+    {
+     "kind": "type",
+     "name": "error",
+     "spec": "type error = {\n  category : error_category,\n  code : string,\n  message : string,\n  span : span,\n  context : string option\n}",
+     "doc": "A structured YAML error carrying category, short machine code, human\nmessage, source span, and optional context note.\n\n",
+     "page": "sig/YAML_POS.md#type-error"
+    },
+    {
+     "kind": "exception",
+     "name": "YamlError",
+     "spec": "exception YamlError of error",
+     "doc": "Raised by YAML parsers, schema resolvers, editors, combinators, and\nemitters.\n\n",
+     "page": "sig/YAML_POS.md#exn-yamlerror"
+    },
+    {
+     "kind": "val",
+     "name": "start",
+     "spec": "val start : pos",
+     "doc": "The initial position at byte offset 0, line 1, column 1.\n\n**Example** `#line YamlPos.start = 1 andalso #column YamlPos.start = 1`\n\n",
+     "page": "sig/YAML_POS.md#val-start"
+    },
+    {
+     "kind": "val",
+     "name": "emptySpan",
+     "spec": "val emptySpan : span",
+     "doc": "A synthetic empty span at `start` with no source name.\n\n",
+     "page": "sig/YAML_POS.md#val-emptyspan"
+    },
+    {
+     "kind": "val",
+     "name": "formatPos",
+     "spec": "val formatPos : pos -> string",
+     "doc": "`formatPos p` formats `p` as `\"line:column\"`.\n\n**Example** `YamlPos.formatPos YamlPos.start = \"1:1\"`\n\n",
+     "page": "sig/YAML_POS.md#val-formatpos"
+    },
+    {
+     "kind": "val",
+     "name": "formatError",
+     "spec": "val formatError : error -> string",
+     "doc": "`formatError e` formats `e` as a single human-readable diagnostic line.\n\n**Example** `YamlPos.formatError {category = YamlPos.Syntax, code = \"E001\", message = \"bad indent\", span = {source = SOME \"a.yaml\", startPos = YamlPos.start, endPos = YamlPos.start}, context = NONE} = \"a.yaml:1:1: [Syntax/E001] bad indent\"`\n\n",
+     "page": "sig/YAML_POS.md#val-formaterror"
+    },
+    {
+     "kind": "val",
+     "name": "formatErrorWithSource",
+     "spec": "val formatErrorWithSource : string * error -> string",
+     "doc": "`formatErrorWithSource (src, e)` formats `e` followed by the offending\nsource line and a caret underline pointing at `span`.\n\n",
+     "page": "sig/YAML_POS.md#val-formaterrorwithsource"
+    }
+   ]
+  },
+  "YAML_SCHEMA": {
+   "doc": "YAML 1.2.2 standard schemas (Failsafe, JSON, Core), opt-in YAML 1.1 type\nrepository resolution, scalar/collection presentation styles, and safe\nplain-scalar quoting checks.\n\n",
+   "page": "sig/YAML_SCHEMA.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "scalar_style",
+     "spec": "datatype scalar_style =\n    Plain\n  | SingleQuoted\n  | DoubleQuoted\n  | Literal\n  | Folded",
+     "doc": "Presentation style of a YAML scalar node.\n\n",
+     "page": "sig/YAML_SCHEMA.md#type-scalar_style"
+    },
+    {
+     "kind": "datatype",
+     "name": "chomp",
+     "spec": "datatype chomp =\n    Clip\n  | Strip\n  | Keep",
+     "doc": "Block scalar trailing-newline chomping indicator (YAML 1.2.2 section 8.1.1.2).\n\n",
+     "page": "sig/YAML_SCHEMA.md#type-chomp"
+    },
+    {
+     "kind": "datatype",
+     "name": "collection_style",
+     "spec": "datatype collection_style =\n    Block\n  | Flow",
+     "doc": "Presentation style of a YAML sequence or mapping node.\n\n",
+     "page": "sig/YAML_SCHEMA.md#type-collection_style"
+    },
+    {
+     "kind": "datatype",
+     "name": "schema_kind",
+     "spec": "datatype schema_kind =\n    Failsafe\n  | Json\n  | Core\n  | Yaml1_1",
+     "doc": "Built-in YAML schema presets.\n\n",
+     "page": "sig/YAML_SCHEMA.md#type-schema_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "tag_kind",
+     "spec": "datatype tag_kind =\n    NullTag\n  | BoolTag\n  | IntTag\n  | FloatTag\n  | StrTag\n  | BinaryTag\n  | TimestampTag\n  | SeqTag\n  | MapTag\n  | MergeTag\n  | SetTag\n  | OmapTag\n  | PairsTag\n  | CustomTag of string",
+     "doc": "Canonical resolved YAML tag classification.\n\n",
+     "page": "sig/YAML_SCHEMA.md#type-tag_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "resolved_scalar",
+     "spec": "datatype resolved_scalar =\n    ResolvedNull\n  | ResolvedBool of bool\n  | ResolvedInt of IntInf.int\n  | ResolvedFloat of real\n  | ResolvedStr of string\n  | ResolvedBytes of Word8Vector.vector\n  | ResolvedDate of CivilDate.t\n  | ResolvedPlainDateTime of DateTime.plain\n  | ResolvedZonedDateTime of {instant : DateTime.instant, offsetSec : int}\n  | ResolvedMerge",
+     "doc": "A resolved scalar interpretation produced by a schema.\n\n",
+     "page": "sig/YAML_SCHEMA.md#type-resolved_scalar"
+    },
+    {
+     "kind": "type",
+     "name": "schema",
+     "spec": "type schema",
+     "doc": "An immutable tag and scalar resolution schema.\n\n",
+     "page": "sig/YAML_SCHEMA.md#type-schema"
+    },
+    {
+     "kind": "val",
+     "name": "nullTagUri",
+     "spec": "val nullTagUri : string",
+     "doc": "Canonical URI for the YAML null tag (`\"tag:yaml.org,2002:null\"`).\n\n",
+     "page": "sig/YAML_SCHEMA.md#val-nulltaguri"
+    },
+    {
+     "kind": "val",
+     "name": "boolTagUri",
+     "spec": "val boolTagUri : string",
+     "doc": "Canonical URI for the YAML boolean tag (`\"tag:yaml.org,2002:bool\"`).\n\n",
+     "page": "sig/YAML_SCHEMA.md#val-booltaguri"
+    },
+    {
+     "kind": "val",
+     "name": "intTagUri",
+     "spec": "val intTagUri : string",
+     "doc": "Canonical URI for the YAML integer tag (`\"tag:yaml.org,2002:int\"`).\n\n",
+     "page": "sig/YAML_SCHEMA.md#val-inttaguri"
+    },
+    {
+     "kind": "val",
+     "name": "floatTagUri",
+     "spec": "val floatTagUri : string",
+     "doc": "Canonical URI for the YAML float tag (`\"tag:yaml.org,2002:float\"`).\n\n",
+     "page": "sig/YAML_SCHEMA.md#val-floattaguri"
+    },
+    {
+     "kind": "val",
+     "name": "strTagUri",
+     "spec": "val strTagUri : string",
+     "doc": "Canonical URI for the YAML string tag (`\"tag:yaml.org,2002:str\"`).\n\n",
+     "page": "sig/YAML_SCHEMA.md#val-strtaguri"
+    },
+    {
+     "kind": "val",
+     "name": "seqTagUri",
+     "spec": "val seqTagUri : string",
+     "doc": "Canonical URI for the YAML sequence tag (`\"tag:yaml.org,2002:seq\"`).\n\n",
+     "page": "sig/YAML_SCHEMA.md#val-seqtaguri"
+    },
+    {
+     "kind": "val",
+     "name": "mapTagUri",
+     "spec": "val mapTagUri : string",
+     "doc": "Canonical URI for the YAML mapping tag (`\"tag:yaml.org,2002:map\"`).\n\n",
+     "page": "sig/YAML_SCHEMA.md#val-maptaguri"
+    },
+    {
+     "kind": "val",
+     "name": "binaryTagUri",
+     "spec": "val binaryTagUri : string",
+     "doc": "Canonical URI for the YAML 1.1 binary tag (`\"tag:yaml.org,2002:binary\"`).\n\n",
+     "page": "sig/YAML_SCHEMA.md#val-binarytaguri"
+    },
+    {
+     "kind": "val",
+     "name": "timestampTagUri",
+     "spec": "val timestampTagUri : string",
+     "doc": "Canonical URI for the YAML 1.1 timestamp tag (`\"tag:yaml.org,2002:timestamp\"`).\n\n",
+     "page": "sig/YAML_SCHEMA.md#val-timestamptaguri"
+    },
+    {
+     "kind": "val",
+     "name": "mergeTagUri",
+     "spec": "val mergeTagUri : string",
+     "doc": "Canonical URI for the YAML 1.1 merge-key tag (`\"tag:yaml.org,2002:merge\"`).\n\n",
+     "page": "sig/YAML_SCHEMA.md#val-mergetaguri"
+    },
+    {
+     "kind": "val",
+     "name": "setTagUri",
+     "spec": "val setTagUri : string",
+     "doc": "Canonical URI for the YAML 1.1 set tag (`\"tag:yaml.org,2002:set\"`).\n\n",
+     "page": "sig/YAML_SCHEMA.md#val-settaguri"
+    },
+    {
+     "kind": "val",
+     "name": "omapTagUri",
+     "spec": "val omapTagUri : string",
+     "doc": "Canonical URI for the YAML 1.1 ordered-map tag (`\"tag:yaml.org,2002:omap\"`).\n\n",
+     "page": "sig/YAML_SCHEMA.md#val-omaptaguri"
+    },
+    {
+     "kind": "val",
+     "name": "pairsTagUri",
+     "spec": "val pairsTagUri : string",
+     "doc": "Canonical URI for the YAML 1.1 pairs tag (`\"tag:yaml.org,2002:pairs\"`).\n\n",
+     "page": "sig/YAML_SCHEMA.md#val-pairstaguri"
+    },
+    {
+     "kind": "val",
+     "name": "failsafe",
+     "spec": "val failsafe : schema",
+     "doc": "YAML 1.2.2 Failsafe Schema (section 10.1): only `map`, `seq`, and `str`.\n\n",
+     "page": "sig/YAML_SCHEMA.md#val-failsafe"
+    },
+    {
+     "kind": "val",
+     "name": "json",
+     "spec": "val json : schema",
+     "doc": "YAML 1.2.2 JSON Schema (section 10.2): strict RFC 8259 scalar typing.\n\n",
+     "page": "sig/YAML_SCHEMA.md#val-json"
+    },
+    {
+     "kind": "val",
+     "name": "core",
+     "spec": "val core : schema",
+     "doc": "YAML 1.2.2 Core Schema (section 10.3, default).\n\n",
+     "page": "sig/YAML_SCHEMA.md#val-core"
+    },
+    {
+     "kind": "val",
+     "name": "yaml11",
+     "spec": "val yaml11 : schema",
+     "doc": "Opt-in YAML 1.1 schema (`yes`/`no`/`on`/`off`, legacy octals, `<<` merge,\n`!!binary`, `!!timestamp`, `!!set`, `!!omap`, `!!pairs`).\n\n",
+     "page": "sig/YAML_SCHEMA.md#val-yaml11"
+    },
+    {
+     "kind": "val",
+     "name": "fromKind",
+     "spec": "val fromKind : schema_kind -> schema",
+     "doc": "`fromKind k` returns the built-in schema corresponding to `k`.\n\n",
+     "page": "sig/YAML_SCHEMA.md#val-fromkind"
+    },
+    {
+     "kind": "val",
+     "name": "custom",
+     "spec": "val custom : {\n  name : string,\n  base : schema,\n  resolvePlain : string -> (tag_kind * resolved_scalar) option,\n  resolveExplicit : string * string -> resolved_scalar option\n} -> schema",
+     "doc": "`custom spec` builds a schema extending `base` with custom plain-scalar\nand explicit-tag resolvers.\n\n",
+     "page": "sig/YAML_SCHEMA.md#val-custom"
+    },
+    {
+     "kind": "val",
+     "name": "name",
+     "spec": "val name : schema -> string",
+     "doc": "`name s` returns the human-readable name of schema `s`.\n\n**Example** `YamlSchema.name YamlSchema.core = \"core\"`\n\n",
+     "page": "sig/YAML_SCHEMA.md#val-name"
+    },
+    {
+     "kind": "val",
+     "name": "classifyTag",
+     "spec": "val classifyTag : string -> tag_kind",
+     "doc": "`classifyTag uri` maps a resolved tag URI (such as `\"tag:yaml.org,2002:int\"`)\nto its `tag_kind`.\n\n**Example** `YamlSchema.classifyTag YamlSchema.intTagUri = YamlSchema.IntTag`\n\n",
+     "page": "sig/YAML_SCHEMA.md#val-classifytag"
+    },
+    {
+     "kind": "val",
+     "name": "resolveScalar",
+     "spec": "val resolveScalar : schema -> {\n  tag : string option,\n  style : scalar_style,\n  value : string\n} -> tag_kind * resolved_scalar",
+     "doc": "`resolveScalar s {tag, style, value}` resolves a scalar token under schema `s`.\n\n**Raises** `YamlPos.YamlError` (`Schema` or `Tag`) if an explicit tag or strict\nJSON-schema plain scalar fails validation.\n\n",
+     "page": "sig/YAML_SCHEMA.md#val-resolvescalar"
+    },
+    {
+     "kind": "val",
+     "name": "isSafePlain",
+     "spec": "val isSafePlain : schema -> {inFlow : bool, value : string} -> bool",
+     "doc": "`isSafePlain s {inFlow, value}` is `true` iff `value` emits safely as a plain string under `s`.\n\nChecks lexical plain-scalar rules in block or flow context and verifies\nthat `value` round-trips back as `ResolvedStr value`.\n\n**Example** `not (YamlSchema.isSafePlain YamlSchema.core {inFlow = false, value = \"true\"})`\n\n",
+     "page": "sig/YAML_SCHEMA.md#val-issafeplain"
+    },
+    {
+     "kind": "val",
+     "name": "needsQuoting",
+     "spec": "val needsQuoting : schema -> {inFlow : bool, safeForYaml11 : bool, value : string} -> bool",
+     "doc": "`needsQuoting s {inFlow, safeForYaml11, value}` is `true` iff `value` must be quoted under `s`.\n\nWhen `safeForYaml11` is `true`, also requires quoting for YAML 1.1\nambiguous tokens such as `\"NO\"` or `\"0755\"`.\n\n**Example** `YamlSchema.needsQuoting YamlSchema.core {inFlow = false, safeForYaml11 = true, value = \"NO\"}`\n\n",
+     "page": "sig/YAML_SCHEMA.md#val-needsquoting"
+    },
+    {
+     "kind": "val",
+     "name": "parseTimestamp",
+     "spec": "val parseTimestamp : string -> resolved_scalar option",
+     "doc": "`parseTimestamp s` parses a YAML 1.1 `!!timestamp` scalar via `lib/calendar`, or `NONE`.\n\nReturns `ResolvedDate`, `ResolvedPlainDateTime`, or `ResolvedZonedDateTime`\nwhen `s` matches the YAML timestamp grammar.\n\n",
+     "page": "sig/YAML_SCHEMA.md#val-parsetimestamp"
+    },
+    {
+     "kind": "val",
+     "name": "formatTimestamp",
+     "spec": "val formatTimestamp : resolved_scalar -> string",
+     "doc": "`formatTimestamp t` formats a `ResolvedDate`, `ResolvedPlainDateTime`, or\n`ResolvedZonedDateTime` value in canonical ISO-8601 YAML timestamp form.\n\n**Raises** `Domain` for non-timestamp `resolved_scalar` inputs.\n\n",
+     "page": "sig/YAML_SCHEMA.md#val-formattimestamp"
+    }
+   ]
+  },
+  "YAML_STREAM": {
+   "doc": "Bounded-memory YAML 1.2.2 / 1.1 streaming event parser, incremental push\ndecoder, symmetric streaming writer, and official `yaml-test-suite`\n`.event` format codec.\n\n",
+   "page": "sig/YAML_STREAM.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "version",
+     "spec": "type version = {major : int, minor : int}",
+     "doc": "A `%YAML major.minor` version directive value.\n\n",
+     "page": "sig/YAML_STREAM.md#type-version"
+    },
+    {
+     "kind": "type",
+     "name": "tag_directive",
+     "spec": "type tag_directive = {handleName : string, prefix : string}",
+     "doc": "A `%TAG handle prefix` directive binding.\n\n",
+     "page": "sig/YAML_STREAM.md#type-tag_directive"
+    },
+    {
+     "kind": "datatype",
+     "name": "event",
+     "spec": "datatype event =\n    StreamStart of {encoding : Encoding.scheme}\n  | StreamEnd\n  | DocumentStart of {\n      version : version option,\n      tags : tag_directive list,\n      implicit : bool\n    }\n  | DocumentEnd of {implicit : bool}\n  | Alias of string\n  | Scalar of {\n      anchor : string option,\n      tag : string option,\n      value : string,\n      style : YamlSchema.scalar_style,\n      chomp : YamlSchema.chomp,\n      plainImplicit : bool,\n      quotedImplicit : bool\n    }\n  | SequenceStart of {\n      anchor : string option,\n      tag : string option,\n      style : YamlSchema.collection_style,\n      implicit : bool\n    }\n  | SequenceEnd\n  | MappingStart of {\n      anchor : string option,\n      tag : string option,\n      style : YamlSchema.collection_style,\n      implicit : bool\n    }\n  | MappingEnd\n  | Comment of {text : string, inline : bool}",
+     "doc": "A YAML 1.2.2 presentation/serialization stream event (pure `eqtype`).\n\n",
+     "page": "sig/YAML_STREAM.md#type-event"
+    },
+    {
+     "kind": "type",
+     "name": "reader",
+     "spec": "type reader",
+     "doc": "A stateful pull reader yielding YAML events one at a time.\n\n",
+     "page": "sig/YAML_STREAM.md#type-reader"
+    },
+    {
+     "kind": "val",
+     "name": "fromString",
+     "spec": "val fromString : YamlConfig.config -> string -> reader",
+     "doc": "`fromString cfg s` constructs a pull reader over UTF-8 string `s`.\n\n",
+     "page": "sig/YAML_STREAM.md#val-fromstring"
+    },
+    {
+     "kind": "val",
+     "name": "fromSubstring",
+     "spec": "val fromSubstring : YamlConfig.config -> Substring.substring -> reader",
+     "doc": "`fromSubstring cfg ss` constructs a pull reader over substring `ss`.\n\n",
+     "page": "sig/YAML_STREAM.md#val-fromsubstring"
+    },
+    {
+     "kind": "val",
+     "name": "fromBytes",
+     "spec": "val fromBytes : YamlConfig.config -> Word8Vector.vector -> reader",
+     "doc": "`fromBytes cfg bytes` constructs a pull reader over raw bytes with BOM\nand YAML section 5.2 encoding auto-detection.\n\n",
+     "page": "sig/YAML_STREAM.md#val-frombytes"
+    },
+    {
+     "kind": "val",
+     "name": "fromBinStream",
+     "spec": "val fromBinStream : YamlConfig.config -> BinIO.instream -> reader",
+     "doc": "`fromBinStream cfg ins` constructs a pull reader streaming chunks from `ins`.\n\n",
+     "page": "sig/YAML_STREAM.md#val-frombinstream"
+    },
+    {
+     "kind": "val",
+     "name": "fromTextStream",
+     "spec": "val fromTextStream : YamlConfig.config -> TextIO.instream -> reader",
+     "doc": "`fromTextStream cfg ins` constructs a pull reader streaming chunks from `ins`.\n\n",
+     "page": "sig/YAML_STREAM.md#val-fromtextstream"
+    },
+    {
+     "kind": "val",
+     "name": "fromChunks",
+     "spec": "val fromChunks : YamlConfig.config -> (unit -> Word8VectorSlice.slice option) -> reader",
+     "doc": "`fromChunks cfg refill` constructs a pull reader pulling raw byte chunks\nfrom `refill ()` until `NONE`.\n\n",
+     "page": "sig/YAML_STREAM.md#val-fromchunks"
+    },
+    {
+     "kind": "val",
+     "name": "next",
+     "spec": "val next : reader -> (event * YamlPos.span) option",
+     "doc": "`next r` returns the next `(event, span)` from `r`, or `NONE` after `StreamEnd`.\n\n**Raises** `YamlPos.YamlError` on lexical, syntax, encoding, or limit errors.\n\n",
+     "page": "sig/YAML_STREAM.md#val-next"
+    },
+    {
+     "kind": "val",
+     "name": "fold",
+     "spec": "val fold : (event * YamlPos.span * 'a -> 'a) -> 'a -> reader -> 'a",
+     "doc": "`fold f init r` folds `f` left-to-right over every `(event, span)` in `r`.\n\n",
+     "page": "sig/YAML_STREAM.md#val-fold"
+    },
+    {
+     "kind": "val",
+     "name": "app",
+     "spec": "val app : (event * YamlPos.span -> unit) -> reader -> unit",
+     "doc": "`app f r` applies `f` to every `(event, span)` in `r`.\n\n",
+     "page": "sig/YAML_STREAM.md#val-app"
+    },
+    {
+     "kind": "val",
+     "name": "toList",
+     "spec": "val toList : reader -> (event * YamlPos.span) list",
+     "doc": "`toList r` drains all remaining events from `r` into a list.\n\n",
+     "page": "sig/YAML_STREAM.md#val-tolist"
+    },
+    {
+     "kind": "type",
+     "name": "push_decoder",
+     "spec": "type push_decoder",
+     "doc": "An immutable incremental YAML event decoder.\n\n",
+     "page": "sig/YAML_STREAM.md#type-push_decoder"
+    },
+    {
+     "kind": "val",
+     "name": "pushDecoder",
+     "spec": "val pushDecoder : YamlConfig.config -> push_decoder",
+     "doc": "`pushDecoder cfg` creates a fresh incremental decoder under `cfg`.\n\n",
+     "page": "sig/YAML_STREAM.md#val-pushdecoder"
+    },
+    {
+     "kind": "val",
+     "name": "feed",
+     "spec": "val feed : push_decoder * Word8VectorSlice.slice -> (event * YamlPos.span) list * push_decoder",
+     "doc": "`feed (dec, slice)` processes `slice`, returning completed events and the\nupdated decoder state.\n\n**Raises** `YamlPos.YamlError` on malformed input or limit violations.\n\n",
+     "page": "sig/YAML_STREAM.md#val-feed"
+    },
+    {
+     "kind": "val",
+     "name": "finishPush",
+     "spec": "val finishPush : push_decoder -> (event * YamlPos.span) list",
+     "doc": "`finishPush dec` flushes end-of-stream events from `dec`.\n\n**Raises** `YamlPos.YamlError` on truncated input or unclosed collections.\n\n",
+     "page": "sig/YAML_STREAM.md#val-finishpush"
+    },
+    {
+     "kind": "type",
+     "name": "writer",
+     "spec": "type writer",
+     "doc": "A streaming YAML event emitter.\n\n",
+     "page": "sig/YAML_STREAM.md#type-writer"
+    },
+    {
+     "kind": "val",
+     "name": "writerToSink",
+     "spec": "val writerToSink : YamlConfig.emit_config -> (string -> unit) -> writer",
+     "doc": "`writerToSink opts sink` creates a streaming emitter writing UTF-8 chunks to `sink`.\n\n",
+     "page": "sig/YAML_STREAM.md#val-writertosink"
+    },
+    {
+     "kind": "val",
+     "name": "writerToTextStream",
+     "spec": "val writerToTextStream : YamlConfig.emit_config -> TextIO.outstream -> writer",
+     "doc": "`writerToTextStream opts outs` creates a streaming emitter writing to `outs`.\n\n",
+     "page": "sig/YAML_STREAM.md#val-writertotextstream"
+    },
+    {
+     "kind": "val",
+     "name": "writerToBinStream",
+     "spec": "val writerToBinStream : YamlConfig.emit_config -> BinIO.outstream -> writer",
+     "doc": "`writerToBinStream opts outs` creates a streaming emitter encoding bytes to `outs`.\n\n",
+     "page": "sig/YAML_STREAM.md#val-writertobinstream"
+    },
+    {
+     "kind": "val",
+     "name": "writeEvent",
+     "spec": "val writeEvent : writer * event -> unit",
+     "doc": "`writeEvent (w, ev)` emits `ev` to `w`.\n\n**Raises** `YamlPos.YamlError` (`Serialization`) if `ev` violates YAML event grammar.\n\n",
+     "page": "sig/YAML_STREAM.md#val-writeevent"
+    },
+    {
+     "kind": "val",
+     "name": "finishWriter",
+     "spec": "val finishWriter : writer -> unit",
+     "doc": "`finishWriter w` validates stream completion and flushes `w`.\n\n",
+     "page": "sig/YAML_STREAM.md#val-finishwriter"
+    },
+    {
+     "kind": "val",
+     "name": "toTestEvents",
+     "spec": "val toTestEvents : event list -> string",
+     "doc": "`toTestEvents evs` formats `evs` in the canonical yaml-test-suite\ntest.event line format (`+STR`, `+DOC`, `=VAL`, `=ALI`, `+SEQ`, `+MAP`, ...).\n\n**Example** `YamlStream.toTestEvents [YamlStream.StreamStart {encoding = Encoding.Utf8}, YamlStream.StreamEnd] = \"+STR\\n-STR\\n\"`\n\n",
+     "page": "sig/YAML_STREAM.md#val-totestevents"
+    },
+    {
+     "kind": "val",
+     "name": "parseTestEvents",
+     "spec": "val parseTestEvents : string -> event list",
+     "doc": "`parseTestEvents text` parses a yaml-test-suite test.event transcript\nback into canonical events for differential comparison.\n\n**Raises** `YamlPos.YamlError` (`Syntax`) on malformed event lines.\n\n",
+     "page": "sig/YAML_STREAM.md#val-parsetestevents"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Yaml": "YAML",
+  "YamlBuild": "YAML_BUILD",
+  "YamlConfig": "YAML_CONFIG",
+  "YamlCursor": "YAML_CURSOR",
+  "YamlDoc": "YAML_DOC",
+  "YamlNode": "YAML_NODE",
+  "YamlPath": "YAML_PATH",
+  "YamlPos": "YAML_POS",
+  "YamlSchema": "YAML_SCHEMA",
+  "YamlStream": "YAML_STREAM"
+ }
+}

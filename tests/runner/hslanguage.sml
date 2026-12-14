@@ -492,9 +492,7 @@ struct
 
   (* ---- the tree ---- *)
 
-  val covers = ["covers:lib/language/haskell/*", "covers:src/rhc/*", "covers:share/rhc/*", "covers:tests/hs/language/*",
-                "covers:lib/test/unit/*",
-                "covers:tests/runner/hslanguage.sml", "covers:rhc.build", "covers:rhc.plan"]
+  val components = ["component:rhc"]
 
   fun tree () =
     let
@@ -506,8 +504,8 @@ struct
                    Tools.job ("resolution", ["hs-language-resolution"], [], 500, 900),
                    Tools.job ("environment", ["hs-language-environment"], [], 500, 900)]
     in
-      tagged (["hs"] @ covers)
-        (Test.requires ["rhc"]
+      tagged (["hs"] @ components)
+        (Test.needs ["bin/rhc"]
            (Test.describe "hs/language" (List.map (tagged ["check"]) (cases @ edits @ prints @ names))))
     end
 

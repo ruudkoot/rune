@@ -1,0 +1,42 @@
+(* The INI library (docs/plans/lib/ini.md): multi-dialect INI streaming parser
+   and writer (Standard, Strict, Python configparser, Git git-config,
+   Freedesktop/GLib GKeyFile, systemd, PHP, Windows, EditorConfig), cycle-safe
+   variable interpolation, typed Standard ML '97 data model with JSON and Pretty
+   bridges, validating creation combinators, path expressions, lossless
+   span-preserving CST minimal-diff document editor, and pure Huet zipper
+   cursor. *)
+requires collections unicode encoding pretty json end
+exports (structure IniPos, signature INI_POS,
+         structure IniConfig, signature INI_CONFIG,
+         structure IniStream, signature INI_STREAM,
+         structure IniInterp, signature INI_INTERP,
+         structure Ini, signature INI,
+         structure IniBuild, signature INI_BUILD,
+         structure IniPath, signature INI_PATH,
+         structure IniDoc, signature INI_DOC,
+         structure IniCursor, signature INI_CURSOR)
+annotate "demand" in
+  ini_pos_sig.sml
+  ini_pos.sml
+  ini_config_sig.sml
+  ini_config.sml
+  ini_input.sml
+  ini_lexer.sml
+  ini_parser.sml
+  ini_emitter.sml
+  ini_stream_sig.sml
+  ini_stream.sml
+  ini_interp_sig.sml
+  ini_interp.sml
+  ini_sig.sml
+  ini.sml
+  ini_build_sig.sml
+  ini_build.sml
+  ini_path_sig.sml
+  ini_path.sml
+  ini_cst.sml
+  ini_doc_sig.sml
+  ini_doc.sml
+  ini_cursor_sig.sml
+  ini_cursor.sml
+end

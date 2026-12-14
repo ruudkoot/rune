@@ -836,7 +836,71 @@ int sys_processors(void) {
 int sys_alarm(int seconds) { return (int)alarm((unsigned)seconds); }
 int sys_pause(void) { pause(); return 0; }
 static void term_restore(void);
-void sys_exit_now(int status) { term_restore(); _exit(status); }
+#ifdef RUNE_COV
+/* the coverage guard's gcov builds of the VMs (make guard-vms): their
+   counters, which _exit would lose */
+extern void __gcov_dump(void);
+#endif
+#ifdef RUNE_PCCOV
+unsigned char *pccov_map;
+static size_t pccov_len;
+static char *pccov_text;
+static size_t pccov_text_len;
+void pccov_start(size_t code_len, char *positions, size_t positions_len) {
+    pccov_map = calloc(code_len ? code_len : 1, 1);
+    pccov_len = code_len;
+    pccov_text = positions;
+    pccov_text_len = positions_len;
+}
+static void pccov_write(int fd, const unsigned char *b, size_t n) {
+    off_t at = 0;
+    while (n > 0) {
+        ssize_t k = pwrite(fd, b, n, at);
+        if (k <= 0) return;
+        b += k; n -= (size_t)k; at += k;
+    }
+}
+void pccov_flush(void) {
+    const char *dir = getenv("RUNE_PCCOV");
+    if (!pccov_map || !dir) return;
+    char path[PATH_MAX];
+    snprintf(path, sizeof path, "%s/positions", dir);
+    int fd = open(path, O_WRONLY | O_CREAT | O_EXCL, 0644);
+    if (fd >= 0) { pccov_write(fd, (const unsigned char *)pccov_text, pccov_text_len); close(fd); }
+    snprintf(path, sizeof path, "%s/map", dir);
+    fd = open(path, O_RDWR | O_CREAT, 0644);
+    struct flock lock = {0};
+    lock.l_type = F_WRLCK;
+    lock.l_whence = SEEK_SET;
+    if (fd >= 0 && fcntl(fd, F_SETLKW, &lock) == 0) {
+        unsigned char *old = calloc(pccov_len ? pccov_len : 1, 1);
+        if (old) {
+            size_t have = 0;
+            while (have < pccov_len) {
+                ssize_t k = pread(fd, old + have, pccov_len - have, (off_t)have);
+                if (k <= 0) break;
+                have += (size_t)k;
+            }
+            for (size_t i = 0; i < have; i++) pccov_map[i] |= old[i];
+            pccov_write(fd, pccov_map, pccov_len);
+            free(old);
+        }
+    }
+    if (fd >= 0) close(fd);   /* and the lock with it */
+    free(pccov_map);
+    pccov_map = NULL;
+}
+#endif
+void sys_exit_now(int status) {
+    term_restore();
+#ifdef RUNE_PCCOV
+    pccov_flush();
+#endif
+#ifdef RUNE_COV
+    __gcov_dump();
+#endif
+    _exit(status);
+}
 int64_t sys_getpid(void) { return (int64_t)getpid(); }
 int64_t sys_getppid(void) { return (int64_t)getppid(); }
 int64_t sys_getuid(void) { return (int64_t)getuid(); }
@@ -859,23 +923,55 @@ int64_t sys_getpgrp(void) { return (int64_t)getpgrp(); }
 int64_t sys_setsid(void) { return (int64_t)setsid(); }
 int sys_setpgid(int64_t pid, int64_t pgid) { return setpgid((pid_t)pid, (pid_t)pgid); }
 
-/* The strings of a call, one after another, each ending with a NUL. */
-static char strings[8192];
+/* The strings of a call, one after another, each ending with a NUL, then an
+   empty one. The buffer grows to hold them all, for an environment, the
+   members of a group or the names of a host have no bound, and the next
+   call reuses it. */
+typedef struct { char *bytes; size_t size; } Packed;
+static Packed strings, members;
+
+/* Room for n bytes at at; 0, with ENOMEM, when there is no memory for it. */
+static int packed_room(Packed *p, size_t at, size_t n) {
+    if (at <= p->size && n <= p->size - at) return 1;
+    size_t size = p->size ? p->size : 256;
+    while (at > size || n > size - at) {
+        if (size > SIZE_MAX / 2) { errno = ENOMEM; return 0; }
+        size *= 2;
+    }
+    char *bytes = realloc(p->bytes, size);
+    if (!bytes) { errno = ENOMEM; return 0; }
+    p->bytes = bytes;
+    p->size = size;
+    return 1;
+}
+
+/* The empty list of strings. */
+static int packed_start(Packed *p) {
+    if (!packed_room(p, 0, 1)) return 0;
+    p->bytes[0] = 0;
+    return 1;
+}
+
+/* part and its NUL at *at, then the empty string that ends the list. */
+static int packed_add(Packed *p, size_t *at, const char *part) {
+    size_t n = strlen(part);
+    if (n > SIZE_MAX - 2) { errno = ENOMEM; return 0; }
+    if (!packed_room(p, *at, n + 2)) return 0;
+    memcpy(p->bytes + *at, part, n + 1);
+    *at += n + 1;
+    p->bytes[*at] = 0;
+    return 1;
+}
 
 const char *sys_uname(void) {
     struct utsname u;
     if (uname(&u) != 0) return NULL;
     const char *parts[5] = { u.sysname, u.nodename, u.release, u.version, u.machine };
     size_t at = 0;
-    for (int i = 0; i < 5; i++) {
-        size_t n = strlen(parts[i]);
-        if (at + n + 2 >= sizeof strings) break;
-        memcpy(strings + at, parts[i], n);
-        at += n;
-        strings[at++] = 0;
-    }
-    strings[at] = 0;
-    return strings;
+    if (!packed_start(&strings)) return NULL;
+    for (int i = 0; i < 5; i++)
+        if (!packed_add(&strings, &at, parts[i])) return NULL;
+    return strings.bytes;
 }
 
 int sys_times(int64_t out[5]) {
@@ -895,15 +991,10 @@ int sys_times(int64_t out[5]) {
 
 const char *sys_environ(void) {
     size_t at = 0;
-    for (char **e = environ; *e; e++) {
-        size_t n = strlen(*e);
-        if (at + n + 2 >= sizeof strings) break;
-        memcpy(strings + at, *e, n);
-        at += n;
-        strings[at++] = 0;
-    }
-    strings[at] = 0;
-    return strings;
+    if (!packed_start(&strings)) return NULL;
+    for (char **e = environ; *e; e++)
+        if (!packed_add(&strings, &at, *e)) return NULL;
+    return strings.bytes;
 }
 
 const char *sys_ctermid(void) { return ctermid(path_buffer); }
@@ -1078,8 +1169,6 @@ int sys_symlink(const char *from, const char *to) { return symlink(from, to); }
 int sys_mkfifo(const char *path, int mode) { return mkfifo(path, (mode_t)mode); }
 int sys_umask(int mask) { return (int)umask((mode_t)mask); }
 
-static char members[8192];
-
 const char *sys_getpw(const char *name, int64_t uid, int64_t out[2]) {
     struct passwd *pw = name ? getpwnam(name) : getpwuid((uid_t)uid);
     if (!pw) return NULL;
@@ -1087,15 +1176,10 @@ const char *sys_getpw(const char *name, int64_t uid, int64_t out[2]) {
     out[1] = (int64_t)pw->pw_gid;
     const char *parts[3] = { pw->pw_name, pw->pw_dir, pw->pw_shell };
     size_t at = 0;
-    for (int i = 0; i < 3; i++) {
-        size_t n = strlen(parts[i]);
-        if (at + n + 2 >= sizeof strings) break;
-        memcpy(strings + at, parts[i], n);
-        at += n;
-        strings[at++] = 0;
-    }
-    strings[at] = 0;
-    return strings;
+    if (!packed_start(&strings)) return NULL;
+    for (int i = 0; i < 3; i++)
+        if (!packed_add(&strings, &at, parts[i])) return NULL;
+    return strings.bytes;
 }
 
 const char *sys_getgr(const char *name, int64_t gid, int64_t *id) {
@@ -1103,20 +1187,15 @@ const char *sys_getgr(const char *name, int64_t gid, int64_t *id) {
     if (!gr) return NULL;
     *id = (int64_t)gr->gr_gid;
     size_t at = 0;
-    for (char **m = gr->gr_mem; m && *m; m++) {
-        size_t n = strlen(*m);
-        if (at + n + 2 >= sizeof members) break;
-        memcpy(members + at, *m, n);
-        at += n;
-        members[at++] = 0;
-    }
-    members[at] = 0;
-    snprintf(strings, sizeof strings, "%s", gr->gr_name);
-    strings[strlen(gr->gr_name) + 1] = 0;
-    return strings;
+    if (!packed_start(&members)) return NULL;
+    for (char **m = gr->gr_mem; m && *m; m++)
+        if (!packed_add(&members, &at, *m)) return NULL;
+    at = 0;
+    if (!packed_start(&strings) || !packed_add(&strings, &at, gr->gr_name)) return NULL;
+    return strings.bytes;
 }
 
-const char *sys_group_members(void) { return members; }
+const char *sys_group_members(void) { return members.bytes; }
 
 /* ---------------------------------------------------------------- sockets */
 static char address[128];
@@ -1303,41 +1382,37 @@ const char *sys_unix_path(const char *addr, int n) {
 static const char *pack(const char *first, char **rest, const char *second) {
     size_t at = 0;
     const char *parts[2] = { first, second };
-    for (int i = 0; i < 2; i++) {
-        if (!parts[i]) continue;
-        size_t n = strlen(parts[i]);
-        if (at + n + 2 >= sizeof strings) break;
-        memcpy(strings + at, parts[i], n);
-        at += n;
-        strings[at++] = 0;
-    }
-    for (char **p = rest; p && *p; p++) {
-        size_t n = strlen(*p);
-        if (at + n + 2 >= sizeof strings) break;
-        memcpy(strings + at, *p, n);
-        at += n;
-        strings[at++] = 0;
-    }
-    strings[at] = 0;
-    return strings;
+    if (!packed_start(&strings)) return NULL;
+    for (int i = 0; i < 2; i++)
+        if (parts[i] && !packed_add(&strings, &at, parts[i])) return NULL;
+    for (char **p = rest; p && *p; p++)
+        if (!packed_add(&strings, &at, *p)) return NULL;
+    return strings.bytes;
 }
 
-/* The addresses of a host go in one part, separated by spaces. */
+/* The addresses of a host go in one part, separated by spaces: each with
+   its space takes at most INET_ADDRSTRLEN bytes. */
 static const char *pack_host(struct hostent *h) {
     if (!h) return NULL;
-    char dotted[1024] = "";
-    size_t at = 0;
+    size_t count = 0;
     if (h->h_addrtype == AF_INET && h->h_addr_list)
-        for (char **a = h->h_addr_list; *a; a++) {
-            char one[INET_ADDRSTRLEN];
-            if (!inet_ntop(AF_INET, *a, one, sizeof one)) continue;
-            size_t n = strlen(one);
-            if (at + n + 2 >= sizeof dotted) break;
-            if (at > 0) dotted[at++] = ' ';
-            memcpy(dotted + at, one, n + 1);
-            at += n;
-        }
-    return pack(h->h_name, h->h_aliases, dotted);
+        while (h->h_addr_list[count]) count++;
+    if (count > (SIZE_MAX - 1) / INET_ADDRSTRLEN) { errno = ENOMEM; return NULL; }
+    char *dotted = malloc(count * INET_ADDRSTRLEN + 1);
+    if (!dotted) { errno = ENOMEM; return NULL; }
+    size_t at = 0;
+    dotted[0] = 0;
+    for (size_t i = 0; i < count; i++) {
+        char one[INET_ADDRSTRLEN];
+        if (!inet_ntop(AF_INET, h->h_addr_list[i], one, sizeof one)) continue;
+        size_t n = strlen(one);
+        if (at > 0) dotted[at++] = ' ';
+        memcpy(dotted + at, one, n + 1);
+        at += n;
+    }
+    const char *packed = pack(h->h_name, h->h_aliases, dotted);
+    free(dotted);
+    return packed;
 }
 
 const char *sys_host_byname(const char *name) { return pack_host(gethostbyname(name)); }
@@ -1370,22 +1445,12 @@ static const char *pack_serv(struct servent *s) {
     /* the name, the port, the protocol, then the other names */
     size_t at = 0;
     const char *parts[3] = { s->s_name, number, s->s_proto };
-    for (int i = 0; i < 3; i++) {
-        size_t n = strlen(parts[i]);
-        if (at + n + 2 >= sizeof strings) break;
-        memcpy(strings + at, parts[i], n);
-        at += n;
-        strings[at++] = 0;
-    }
-    for (char **p = s->s_aliases; p && *p; p++) {
-        size_t n = strlen(*p);
-        if (at + n + 2 >= sizeof strings) break;
-        memcpy(strings + at, *p, n);
-        at += n;
-        strings[at++] = 0;
-    }
-    strings[at] = 0;
-    return strings;
+    if (!packed_start(&strings)) return NULL;
+    for (int i = 0; i < 3; i++)
+        if (!packed_add(&strings, &at, parts[i])) return NULL;
+    for (char **p = s->s_aliases; p && *p; p++)
+        if (!packed_add(&strings, &at, *p)) return NULL;
+    return strings.bytes;
 }
 
 const char *sys_serv_byname(const char *name, const char *protocol) {
@@ -1821,3 +1886,123 @@ int sys_library_close(void *l) { (void)l;errno=ENOSYS;return -1; }
 void sys_library_error(int *e,uint32_t *n,char *p,size_t c) { *e=ENOSYS;*n=0;if(c)p[0]=0; }
 #endif
 void sys_foreign_capture(int *number, uint32_t *native) { *number = errno; *native = 0; }
+
+/* ---------------------------------------------------------- shared memory regions */
+#define MAX_SHM_REGIONS 4096
+
+typedef struct {
+    int used;
+    int writable;
+    char *map_base;
+    size_t map_len;
+    char *base;
+    int64_t length;
+} ShmRegion;
+
+static ShmRegion shm_regions[MAX_SHM_REGIONS];
+
+static ShmRegion *shm_slot(int token) {
+    if (token < 0 || token >= MAX_SHM_REGIONS || !shm_regions[token].used) {
+        errno = EBADF;
+        return NULL;
+    }
+    return &shm_regions[token];
+}
+
+static int shm_bounds_ok(const ShmRegion *r, int64_t offset, int64_t length) {
+    return offset >= 0 && length >= 0 && offset <= r->length && length <= r->length - offset;
+}
+
+int sys_shm_map(int fd, int64_t offset, int64_t length, int writable) {
+    if (fd < 0 || offset < 0 || length <= 0) { errno = EINVAL; return -1; }
+    if (offset > INT64_MAX - length) { errno = EOVERFLOW; return -1; }
+    long pg = sysconf(_SC_PAGESIZE);
+    size_t page_size = pg > 0 ? (size_t)pg : 4096;
+    int64_t delta = offset % (int64_t)page_size;
+    int64_t aligned_off = offset - delta;
+    if ((uint64_t)length > (uint64_t)SIZE_MAX || (uint64_t)delta > (uint64_t)SIZE_MAX - (uint64_t)length) {
+        errno = ENOMEM;
+        return -1;
+    }
+    size_t map_len = (size_t)((uint64_t)length + (uint64_t)delta);
+    int token = -1;
+    for (int i = 0; i < MAX_SHM_REGIONS; i++) {
+        if (!shm_regions[i].used) { token = i; break; }
+    }
+    if (token < 0) { errno = EMFILE; return -1; }
+    void *p = mmap(NULL, map_len, PROT_READ | (writable ? PROT_WRITE : 0), MAP_SHARED, fd, (off_t)aligned_off);
+    if (p == MAP_FAILED) return -1;
+    shm_regions[token].used = 1;
+    shm_regions[token].writable = writable ? 1 : 0;
+    shm_regions[token].map_base = (char *)p;
+    shm_regions[token].map_len = map_len;
+    shm_regions[token].base = (char *)p + delta;
+    shm_regions[token].length = length;
+    return token;
+}
+
+int sys_shm_unmap(int token) {
+    ShmRegion *r = shm_slot(token);
+    if (!r) return -1;
+    char *mb = r->map_base;
+    size_t ml = r->map_len;
+    memset(r, 0, sizeof *r);
+    return munmap(mb, ml) == 0 ? 0 : -1;
+}
+
+int64_t sys_shm_read(int token, int64_t offset, char *buf, int64_t length) {
+    ShmRegion *r = shm_slot(token);
+    if (!r) return -1;
+    if (!shm_bounds_ok(r, offset, length)) { errno = EINVAL; return -1; }
+    if (length > 0) memcpy(buf, r->base + offset, (size_t)length);
+    return length;
+}
+
+int sys_shm_write(int token, int64_t offset, const char *buf, int64_t length) {
+    ShmRegion *r = shm_slot(token);
+    if (!r) return -1;
+    if (!r->writable) { errno = EACCES; return -1; }
+    if (!shm_bounds_ok(r, offset, length)) { errno = EINVAL; return -1; }
+    if (length > 0) memcpy(r->base + offset, buf, (size_t)length);
+    return 0;
+}
+
+int sys_shm_load32(int token, int64_t offset, uint32_t *out) {
+    ShmRegion *r = shm_slot(token);
+    if (!r) return -1;
+    if (offset < 0 || (offset & 3) != 0 || 4 > r->length || offset > r->length - 4 ||
+        ((uintptr_t)(r->base + offset) & 3) != 0) {
+        errno = EINVAL;
+        return -1;
+    }
+    *out = __atomic_load_n((const uint32_t *)(const void *)(r->base + offset), __ATOMIC_ACQUIRE);
+    return 0;
+}
+
+int sys_shm_store32(int token, int64_t offset, uint32_t val) {
+    ShmRegion *r = shm_slot(token);
+    if (!r) return -1;
+    if (!r->writable) { errno = EACCES; return -1; }
+    if (offset < 0 || (offset & 3) != 0 || 4 > r->length || offset > r->length - 4 ||
+        ((uintptr_t)(r->base + offset) & 3) != 0) {
+        errno = EINVAL;
+        return -1;
+    }
+    __atomic_store_n((uint32_t *)(void *)(r->base + offset), val, __ATOMIC_RELEASE);
+    return 0;
+}
+
+void sys_shm_fence(void) {
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
+}
+
+void sys_shm_cleanup_all(void) {
+    for (int i = 0; i < MAX_SHM_REGIONS; i++) {
+        if (shm_regions[i].used) {
+            char *mb = shm_regions[i].map_base;
+            size_t ml = shm_regions[i].map_len;
+            memset(&shm_regions[i], 0, sizeof shm_regions[i]);
+            munmap(mb, ml);
+        }
+    }
+}

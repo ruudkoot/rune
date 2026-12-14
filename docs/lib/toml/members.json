@@ -1,0 +1,1616 @@
+{
+ "signatures": {
+  "TOML": {
+   "doc": "High-level TOML 1.1.0 / 1.0.0 data values, parsing, encoding, `lib/pretty`\nsyntax-annotated layout, `lib/json` interoperability, and native `toml-test`\ntagged-JSON codecs.\n\nTables preserve key insertion order, integers are arbitrary-precision\n`IntInf.int`, floats are IEEE-754 `real`, and all four TOML temporal types\nbridge directly to `lib/calendar` via `TomlDateTime`. Because `value`\ncontains `real`, deterministic total `equal` and `compare` functions are\nprovided explicitly.\n\n",
+   "page": "sig/TOML.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "value",
+     "spec": "datatype value =\n    Bool of bool\n  | Int of IntInf.int\n  | Float of real\n  | String of string\n  | OffsetDateTime of TomlDateTime.offset_datetime\n  | LocalDateTime of TomlDateTime.local_datetime\n  | LocalDate of TomlDateTime.local_date\n  | LocalTime of TomlDateTime.local_time\n  | Array of value list\n  | Table of (string * value) list",
+     "doc": "A resolved TOML data value.\n\n",
+     "page": "sig/TOML.md#type-value"
+    },
+    {
+     "kind": "type",
+     "name": "table",
+     "spec": "type table = (string * value) list",
+     "doc": "Alias for a TOML table's ordered key-value entries.\n\n",
+     "page": "sig/TOML.md#type-table"
+    },
+    {
+     "kind": "datatype",
+     "name": "null_policy",
+     "spec": "datatype null_policy =\n    RejectNull\n  | OmitNullFields\n  | NullAsEmptyString",
+     "doc": "Policy governing `Json.Null` when converting from `lib/json` to TOML.\n\n",
+     "page": "sig/TOML.md#type-null_policy"
+    },
+    {
+     "kind": "datatype",
+     "name": "role",
+     "spec": "datatype role =\n    TableHeaderRole\n  | KeyRole\n  | StringRole\n  | NumberRole\n  | BoolRole\n  | DateTimeRole\n  | CommentRole\n  | PunctRole",
+     "doc": "Semantic syntax roles for `lib/pretty`\\-annotated TOML rendering.\n\n",
+     "page": "sig/TOML.md#type-role"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> value",
+     "doc": "`parse s` parses a TOML 1.1.0 document from `s` under `TomlConfig.default`,\nreturning the root `Table` value.\n\n**Raises** `TomlPos.TomlError` on syntax, UTF-8, provenance, date-time, or\nlimit errors.\n\n**Example** `Toml.equal (Toml.parse \"port = 8080\\n\", Toml.Table [(\"port\", Toml.Int (IntInf.fromInt 8080))])`\n\n",
+     "page": "sig/TOML.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "parseWith",
+     "spec": "val parseWith : TomlConfig.config -> string -> value",
+     "doc": "`parseWith cfg s` parses a TOML document from `s` under `cfg`.\n\n",
+     "page": "sig/TOML.md#val-parsewith"
+    },
+    {
+     "kind": "val",
+     "name": "parseTable",
+     "spec": "val parseTable : TomlConfig.config -> string -> table",
+     "doc": "`parseTable cfg s` parses a TOML document under `cfg` and returns its root\ntable entries directly.\n\n",
+     "page": "sig/TOML.md#val-parsetable"
+    },
+    {
+     "kind": "val",
+     "name": "parseBytes",
+     "spec": "val parseBytes : TomlConfig.config -> Word8Vector.vector -> value",
+     "doc": "`parseBytes cfg bytes` parses a TOML document from UTF-8 `bytes`.\n\n",
+     "page": "sig/TOML.md#val-parsebytes"
+    },
+    {
+     "kind": "val",
+     "name": "parseFile",
+     "spec": "val parseFile : TomlConfig.config -> string -> value",
+     "doc": "`parseFile cfg path` reads and parses a TOML document from `path`.\n\n",
+     "page": "sig/TOML.md#val-parsefile"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : value -> string",
+     "doc": "`encode v` encodes a root `Table` value `v` as a UTF-8 TOML 1.1.0 string\nusing `TomlConfig.defaultEmit`.\n\n**Raises** `TomlPos.TomlError` (`Serialization`) if `v` is not a `Table` or\ncontains ill-formed UTF-8 strings or duplicate keys.\n\n**Example** `Toml.equal (Toml.parse (Toml.encode (Toml.Table [(\"a\", Toml.Bool true)])), Toml.Table [(\"a\", Toml.Bool true)])`\n\n",
+     "page": "sig/TOML.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "encodeWith",
+     "spec": "val encodeWith : TomlConfig.emit_config -> value -> string",
+     "doc": "`encodeWith opts v` encodes `v` under explicit emission options `opts`.\n\n",
+     "page": "sig/TOML.md#val-encodewith"
+    },
+    {
+     "kind": "val",
+     "name": "encodeTable",
+     "spec": "val encodeTable : TomlConfig.emit_config -> table -> string",
+     "doc": "`encodeTable opts tbl` encodes top-level table entries `tbl` under `opts`.\n\n",
+     "page": "sig/TOML.md#val-encodetable"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : TomlConfig.emit_config -> string -> value -> unit",
+     "doc": "`writeFile opts path v` atomically writes `v` to `path` via sibling temp\nfile, `Posix.IO.fsync`, and `OS.FileSys.rename`.\n\n",
+     "page": "sig/TOML.md#val-writefile"
+    },
+    {
+     "kind": "val",
+     "name": "toDoc",
+     "spec": "val toDoc : TomlConfig.emit_config -> value -> role Pretty.doc",
+     "doc": "`toDoc opts v` builds a syntax-annotated `Pretty.doc` for `v`.\n\n",
+     "page": "sig/TOML.md#val-todoc"
+    },
+    {
+     "kind": "val",
+     "name": "pretty",
+     "spec": "val pretty : int -> value -> string",
+     "doc": "`pretty width v` renders `v` laid out cleanly at column width `width`.\n\n",
+     "page": "sig/TOML.md#val-pretty"
+    },
+    {
+     "kind": "val",
+     "name": "prettyWith",
+     "spec": "val prettyWith : TomlConfig.emit_config -> int -> value -> string",
+     "doc": "`prettyWith opts width v` renders `v` under `opts` at column width `width`.\n\n",
+     "page": "sig/TOML.md#val-prettywith"
+    },
+    {
+     "kind": "val",
+     "name": "toJson",
+     "spec": "val toJson : value -> Json.value",
+     "doc": "`toJson v` converts `v` into a plain `Json.value` (ISO-formatting temporal\nvalues as strings and mapping non-finite floats to `Json.Null`).\n\n",
+     "page": "sig/TOML.md#val-tojson"
+    },
+    {
+     "kind": "val",
+     "name": "toJsonStrict",
+     "spec": "val toJsonStrict : value -> Json.value",
+     "doc": "`toJsonStrict v` converts `v` into a `Json.value`, raising\n`TomlPos.TomlError` (`Serialization`) on non-finite floats or temporal\nvalues that have no native JSON type.\n\n",
+     "page": "sig/TOML.md#val-tojsonstrict"
+    },
+    {
+     "kind": "val",
+     "name": "fromJson",
+     "spec": "val fromJson : null_policy -> Json.value -> value",
+     "doc": "`fromJson policy j` converts a `Json.value` into a `Toml.value` under\n`policy` (preserving integer vs. float distinction from `Json.Number`).\n\n",
+     "page": "sig/TOML.md#val-fromjson"
+    },
+    {
+     "kind": "val",
+     "name": "fromJsonStrict",
+     "spec": "val fromJsonStrict : Json.value -> value",
+     "doc": "`fromJsonStrict j` converts a root `Json.Object` with no `Json.Null`\ndescendants into a `Toml.value`.\n\n**Raises** `TomlPos.TomlError` (`Serialization`) if `j` is not a `Json.Object`\nor contains any `Json.Null`.\n\n",
+     "page": "sig/TOML.md#val-fromjsonstrict"
+    },
+    {
+     "kind": "val",
+     "name": "toTaggedJson",
+     "spec": "val toTaggedJson : value -> Json.value",
+     "doc": "`toTaggedJson v` converts `v` into the official `toml-test` v2 tagged JSON\nrepresentation (`{\"type\": \"...\", \"value\": \"...\"}` leaves).\n\n",
+     "page": "sig/TOML.md#val-totaggedjson"
+    },
+    {
+     "kind": "val",
+     "name": "fromTaggedJson",
+     "spec": "val fromTaggedJson : Json.value -> value",
+     "doc": "`fromTaggedJson j` decodes an official `toml-test` v2 tagged JSON document\ninto a `Toml.value`.\n\n**Raises** `TomlPos.TomlError` (`Syntax` or `DateTimeError`) on invalid\ntagged-JSON structure or values.\n\n",
+     "page": "sig/TOML.md#val-fromtaggedjson"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : value * value -> bool",
+     "doc": "`equal (a, b)` tests deterministic structural TOML value equality.\n\nTreats `NaN = NaN`, distinguishes `Int` from `Float`, compares temporal\nkinds and offset styles strictly, and ignores table key order.\n\n",
+     "page": "sig/TOML.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "equalSemantic",
+     "spec": "val equalSemantic : value * value -> bool",
+     "doc": "`equalSemantic (a, b)` tests `toml-test` semantic value equivalence.\n\nCompares `OffsetDateTime` by UTC instant, treats `NaN = NaN` and\n`-0.0 = +0.0`, and ignores table key order.\n\n",
+     "page": "sig/TOML.md#val-equalsemantic"
+    },
+    {
+     "kind": "val",
+     "name": "compare",
+     "spec": "val compare : value * value -> order",
+     "doc": "`compare (a, b)` defines a strict total order over all TOML values.\n\n",
+     "page": "sig/TOML.md#val-compare"
+    },
+    {
+     "kind": "val",
+     "name": "toBool",
+     "spec": "val toBool : value -> bool option",
+     "doc": "`toBool v` returns `SOME b` if `v` is `Bool b`, or `NONE`.\n\n",
+     "page": "sig/TOML.md#val-tobool"
+    },
+    {
+     "kind": "val",
+     "name": "toInt",
+     "spec": "val toInt : value -> int option",
+     "doc": "`toInt v` returns `SOME n` if `v` is `Int i` fitting in `int`, or `NONE`.\n\n",
+     "page": "sig/TOML.md#val-toint"
+    },
+    {
+     "kind": "val",
+     "name": "toIntInf",
+     "spec": "val toIntInf : value -> IntInf.int option",
+     "doc": "`toIntInf v` returns `SOME i` if `v` is `Int i`, or `NONE`.\n\n",
+     "page": "sig/TOML.md#val-tointinf"
+    },
+    {
+     "kind": "val",
+     "name": "toReal",
+     "spec": "val toReal : value -> real option",
+     "doc": "`toReal v` returns `SOME x` if `v` is `Float x`, or `NONE`.\n\n",
+     "page": "sig/TOML.md#val-toreal"
+    },
+    {
+     "kind": "val",
+     "name": "toStringVal",
+     "spec": "val toStringVal : value -> string option",
+     "doc": "`toStringVal v` returns `SOME s` if `v` is `String s`, or `NONE`.\n\n",
+     "page": "sig/TOML.md#val-tostringval"
+    },
+    {
+     "kind": "val",
+     "name": "toOffsetDateTime",
+     "spec": "val toOffsetDateTime : value -> TomlDateTime.offset_datetime option",
+     "doc": "`toOffsetDateTime v` returns `SOME dt` if `v` is `OffsetDateTime dt`, or `NONE`.\n\n",
+     "page": "sig/TOML.md#val-tooffsetdatetime"
+    },
+    {
+     "kind": "val",
+     "name": "toLocalDateTime",
+     "spec": "val toLocalDateTime : value -> TomlDateTime.local_datetime option",
+     "doc": "`toLocalDateTime v` returns `SOME dt` if `v` is `LocalDateTime dt`, or `NONE`.\n\n",
+     "page": "sig/TOML.md#val-tolocaldatetime"
+    },
+    {
+     "kind": "val",
+     "name": "toLocalDate",
+     "spec": "val toLocalDate : value -> TomlDateTime.local_date option",
+     "doc": "`toLocalDate v` returns `SOME d` if `v` is `LocalDate d`, or `NONE`.\n\n",
+     "page": "sig/TOML.md#val-tolocaldate"
+    },
+    {
+     "kind": "val",
+     "name": "toLocalTime",
+     "spec": "val toLocalTime : value -> TomlDateTime.local_time option",
+     "doc": "`toLocalTime v` returns `SOME t` if `v` is `LocalTime t`, or `NONE`.\n\n",
+     "page": "sig/TOML.md#val-tolocaltime"
+    },
+    {
+     "kind": "val",
+     "name": "toArray",
+     "spec": "val toArray : value -> value list option",
+     "doc": "`toArray v` returns `SOME xs` if `v` is `Array xs`, or `NONE`.\n\n",
+     "page": "sig/TOML.md#val-toarray"
+    },
+    {
+     "kind": "val",
+     "name": "toTable",
+     "spec": "val toTable : value -> table option",
+     "doc": "`toTable v` returns `SOME kvs` if `v` is `Table kvs`, or `NONE`.\n\n",
+     "page": "sig/TOML.md#val-totable"
+    },
+    {
+     "kind": "val",
+     "name": "getField",
+     "spec": "val getField : string * value -> value option",
+     "doc": "`getField (k, v)` looks up key `k` in table `v`, or `NONE`.\n\n",
+     "page": "sig/TOML.md#val-getfield"
+    },
+    {
+     "kind": "val",
+     "name": "getIndex",
+     "spec": "val getIndex : int * value -> value option",
+     "doc": "`getIndex (i, v)` returns element `i` (0-based) of array `v`, or `NONE`.\n\n",
+     "page": "sig/TOML.md#val-getindex"
+    },
+    {
+     "kind": "val",
+     "name": "getIn",
+     "spec": "val getIn : string list * value -> value option",
+     "doc": "`getIn (ks, v)` walks nested table keys `ks` inside `v`.\n\n",
+     "page": "sig/TOML.md#val-getin"
+    },
+    {
+     "kind": "val",
+     "name": "keys",
+     "spec": "val keys : value -> string list",
+     "doc": "`keys v` returns the key names in insertion order if `v` is a `Table`, or `[]`.\n\n",
+     "page": "sig/TOML.md#val-keys"
+    }
+   ]
+  },
+  "TOML_BUILD": {
+   "doc": "Validating SML '97 combinators for constructing TOML values and styled\ntables/documents guaranteed to serialize as valid TOML 1.1.0 / 1.0.0.\n\nEvery combinator validates UTF-8 strings, duplicate table keys, and temporal\nyear bounds eagerly.\n\n",
+   "page": "sig/TOML_BUILD.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "bool",
+     "spec": "val bool : bool -> Toml.value",
+     "doc": "`bool b` constructs `Toml.Bool b`.\n\n",
+     "page": "sig/TOML_BUILD.md#val-bool"
+    },
+    {
+     "kind": "val",
+     "name": "int",
+     "spec": "val int : int -> Toml.value",
+     "doc": "`int n` constructs `Toml.Int (IntInf.fromInt n)`.\n\n",
+     "page": "sig/TOML_BUILD.md#val-int"
+    },
+    {
+     "kind": "val",
+     "name": "intInf",
+     "spec": "val intInf : IntInf.int -> Toml.value",
+     "doc": "`intInf n` constructs `Toml.Int n`.\n\n",
+     "page": "sig/TOML_BUILD.md#val-intinf"
+    },
+    {
+     "kind": "val",
+     "name": "real",
+     "spec": "val real : real -> Toml.value",
+     "doc": "`real x` constructs `Toml.Float x`.\n\n",
+     "page": "sig/TOML_BUILD.md#val-real"
+    },
+    {
+     "kind": "val",
+     "name": "str",
+     "spec": "val str : string -> Toml.value",
+     "doc": "`str s` constructs a validated UTF-8 `Toml.String s`.\n\n**Raises** `TomlPos.TomlError` (`Utf8`) if `s` is ill-formed UTF-8.\n\n",
+     "page": "sig/TOML_BUILD.md#val-str"
+    },
+    {
+     "kind": "val",
+     "name": "offsetDateTime",
+     "spec": "val offsetDateTime : TomlDateTime.offset_datetime -> Toml.value",
+     "doc": "`offsetDateTime dt` constructs `Toml.OffsetDateTime dt`.\n\n",
+     "page": "sig/TOML_BUILD.md#val-offsetdatetime"
+    },
+    {
+     "kind": "val",
+     "name": "localDateTime",
+     "spec": "val localDateTime : TomlDateTime.local_datetime -> Toml.value",
+     "doc": "`localDateTime dt` constructs `Toml.LocalDateTime dt`.\n\n",
+     "page": "sig/TOML_BUILD.md#val-localdatetime"
+    },
+    {
+     "kind": "val",
+     "name": "localDate",
+     "spec": "val localDate : TomlDateTime.local_date -> Toml.value",
+     "doc": "`localDate d` constructs `Toml.LocalDate d` after checking `0000..9999`.\n\n",
+     "page": "sig/TOML_BUILD.md#val-localdate"
+    },
+    {
+     "kind": "val",
+     "name": "localTime",
+     "spec": "val localTime : TomlDateTime.local_time -> Toml.value",
+     "doc": "`localTime t` constructs `Toml.LocalTime t`.\n\n",
+     "page": "sig/TOML_BUILD.md#val-localtime"
+    },
+    {
+     "kind": "val",
+     "name": "array",
+     "spec": "val array : Toml.value list -> Toml.value",
+     "doc": "`array vs` constructs `Toml.Array vs`.\n\n",
+     "page": "sig/TOML_BUILD.md#val-array"
+    },
+    {
+     "kind": "val",
+     "name": "field",
+     "spec": "val field : string * Toml.value -> Toml.table",
+     "doc": "`field (k, v)` creates a validated single-entry table fragment `[(k, v)]`.\n\n**Raises** `TomlPos.TomlError` (`Utf8`) if `k` is ill-formed UTF-8.\n\n",
+     "page": "sig/TOML_BUILD.md#val-field"
+    },
+    {
+     "kind": "val",
+     "name": "optField",
+     "spec": "val optField : string * Toml.value option -> Toml.table",
+     "doc": "`optField (k, vo)` creates `[(k, v)]` when `vo = SOME v`, or `[]`.\n\n",
+     "page": "sig/TOML_BUILD.md#val-optfield"
+    },
+    {
+     "kind": "val",
+     "name": "table",
+     "spec": "val table : Toml.table list -> Toml.value",
+     "doc": "`table fragments` builds a `Toml.Table` by concatenating fragments and\nrejecting duplicate keys.\n\n**Raises** `TomlPos.TomlError` (`DuplicateKey`) on repeated keys.\n\n**Example** `case Toml.getField (\"name\", TomlBuild.table [TomlBuild.field (\"name\", TomlBuild.str \"rune\")]) of SOME v => Toml.equal (v, Toml.String \"rune\") | NONE => false`\n\n",
+     "page": "sig/TOML_BUILD.md#val-table"
+    },
+    {
+     "kind": "val",
+     "name": "arrayOfTables",
+     "spec": "val arrayOfTables : Toml.table list list -> Toml.value",
+     "doc": "`arrayOfTables tables` constructs a `Toml.Array` of table values.\n\n",
+     "page": "sig/TOML_BUILD.md#val-arrayoftables"
+    },
+    {
+     "kind": "val",
+     "name": "isBareKey",
+     "spec": "val isBareKey : string -> bool",
+     "doc": "`isBareKey s` is `true` iff `s` is non-empty and consists solely of ASCII\nletters, digits, `_`, and `-`.\n\n**Example** `TomlBuild.isBareKey \"serde_json-2\" andalso not (TomlBuild.isBareKey \"a.b\")`\n\n",
+     "page": "sig/TOML_BUILD.md#val-isbarekey"
+    },
+    {
+     "kind": "val",
+     "name": "formatKey",
+     "spec": "val formatKey : string -> string",
+     "doc": "`formatKey s` emits `s` as a bare key when legal, else as a properly\nescaped basic quoted key.\n\n**Example** `TomlBuild.formatKey \"a.b\" = \"\\\"a.b\\\"\"`\n\n",
+     "page": "sig/TOML_BUILD.md#val-formatkey"
+    },
+    {
+     "kind": "val",
+     "name": "formatDottedKey",
+     "spec": "val formatDottedKey : string list -> string",
+     "doc": "`formatDottedKey ks` joins key segments `ks` with `.` using `formatKey`.\n\n",
+     "page": "sig/TOML_BUILD.md#val-formatdottedkey"
+    }
+   ]
+  },
+  "TOML_CONFIG": {
+   "doc": "Forward-compatible configuration and resource bounds for TOML 1.1.0 and\nstrict TOML 1.0.0 parsing, streaming, and emission.\n\n`config` is abstract so future options (such as custom diagnostic hooks or\nfuture TOML revisions) can be added without breaking SML '97 callers.\n\n",
+   "page": "sig/TOML_CONFIG.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "version",
+     "spec": "datatype version =\n    V1_1\n  | V1_0",
+     "doc": "Target TOML specification version.\n\n",
+     "page": "sig/TOML_CONFIG.md#type-version"
+    },
+    {
+     "kind": "datatype",
+     "name": "int_range",
+     "spec": "datatype int_range =\n    Arbitrary\n  | Int64",
+     "doc": "Integer range enforcement policy.\n\n",
+     "page": "sig/TOML_CONFIG.md#type-int_range"
+    },
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  maxDepth : int option,\n  maxKeySegments : int option,\n  maxKeys : int option,\n  maxTables : int option,\n  maxArrayItems : int option,\n  maxStringBytes : int option,\n  maxNumberDigits : int option,\n  maxInputBytes : int option\n}",
+     "doc": "Configurable DoS and memory-safety resource bounds.\n\n",
+     "page": "sig/TOML_CONFIG.md#type-limits"
+    },
+    {
+     "kind": "type",
+     "name": "emit_config",
+     "spec": "type emit_config = {\n  version : version,\n  indent : int,\n  width : int,\n  sortKeys : bool,\n  preferInlineTables : bool,\n  inlineTableMaxKeys : int,\n  multilineStrings : bool,\n  trailingComma : bool,\n  lineEnding : string\n}",
+     "doc": "Formatting options for TOML emission and serialization.\n\n",
+     "page": "sig/TOML_CONFIG.md#type-emit_config"
+    },
+    {
+     "kind": "type",
+     "name": "config",
+     "spec": "type config",
+     "doc": "Abstract parser and streaming configuration.\n\n",
+     "page": "sig/TOML_CONFIG.md#type-config"
+    },
+    {
+     "kind": "val",
+     "name": "default",
+     "spec": "val default : config",
+     "doc": "Default TOML v1.1.0 configuration with safe default resource bounds.\n\n",
+     "page": "sig/TOML_CONFIG.md#val-default"
+    },
+    {
+     "kind": "val",
+     "name": "v1_1",
+     "spec": "val v1_1 : config",
+     "doc": "Explicit TOML v1.1.0 preset (`default`).\n\n",
+     "page": "sig/TOML_CONFIG.md#val-v1_1"
+    },
+    {
+     "kind": "val",
+     "name": "v1_0",
+     "spec": "val v1_0 : config",
+     "doc": "Strict TOML v1.0.0 preset rejecting all TOML 1.1.0 syntax extensions.\n\n",
+     "page": "sig/TOML_CONFIG.md#val-v1_0"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLimits",
+     "spec": "val defaultLimits : limits",
+     "doc": "Safe default resource bounds preventing deep nesting and flood DoS.\n\n",
+     "page": "sig/TOML_CONFIG.md#val-defaultlimits"
+    },
+    {
+     "kind": "val",
+     "name": "unlimited",
+     "spec": "val unlimited : limits",
+     "doc": "Unbounded limits for trusted large streaming inputs (`TomlStream`).\n\n",
+     "page": "sig/TOML_CONFIG.md#val-unlimited"
+    },
+    {
+     "kind": "val",
+     "name": "defaultEmit",
+     "spec": "val defaultEmit : emit_config",
+     "doc": "Default human-readable TOML v1.1.0 emission options (`indent = 2`,\n`width = 80`, LF line endings).\n\n",
+     "page": "sig/TOML_CONFIG.md#val-defaultemit"
+    },
+    {
+     "kind": "val",
+     "name": "emitV1_0",
+     "spec": "val emitV1_0 : emit_config",
+     "doc": "Strict TOML v1.0.0-compatible emission options (single-line inline tables,\nno `\\e`/`\\xHH`, always emits seconds in times/datetimes).\n\n",
+     "page": "sig/TOML_CONFIG.md#val-emitv1_0"
+    },
+    {
+     "kind": "val",
+     "name": "withVersion",
+     "spec": "val withVersion : version -> config -> config",
+     "doc": "`withVersion v cfg` selects TOML version `v` (`V1_1` or `V1_0`).\n\n",
+     "page": "sig/TOML_CONFIG.md#val-withversion"
+    },
+    {
+     "kind": "val",
+     "name": "withIntRange",
+     "spec": "val withIntRange : int_range -> config -> config",
+     "doc": "`withIntRange r cfg` selects arbitrary-precision or strict 64-bit integer bounds.\n\n",
+     "page": "sig/TOML_CONFIG.md#val-withintrange"
+    },
+    {
+     "kind": "val",
+     "name": "withAllowBom",
+     "spec": "val withAllowBom : bool -> config -> config",
+     "doc": "`withAllowBom b cfg` allows or rejects a leading UTF-8 BOM (`0xEF 0xBB 0xBF`;\ndefault `false`).\n\n",
+     "page": "sig/TOML_CONFIG.md#val-withallowbom"
+    },
+    {
+     "kind": "val",
+     "name": "withReportComments",
+     "spec": "val withReportComments : bool -> config -> config",
+     "doc": "`withReportComments b cfg` controls whether `TomlStream` emits `Comment` events.\n\n",
+     "page": "sig/TOML_CONFIG.md#val-withreportcomments"
+    },
+    {
+     "kind": "val",
+     "name": "withSourceName",
+     "spec": "val withSourceName : string option -> config -> config",
+     "doc": "`withSourceName name cfg` attaches a file or stream name to all spans.\n\n",
+     "page": "sig/TOML_CONFIG.md#val-withsourcename"
+    },
+    {
+     "kind": "val",
+     "name": "withLimits",
+     "spec": "val withLimits : limits -> config -> config",
+     "doc": "`withLimits lim cfg` sets parser and scanner resource bounds.\n\n",
+     "page": "sig/TOML_CONFIG.md#val-withlimits"
+    },
+    {
+     "kind": "val",
+     "name": "versionOf",
+     "spec": "val versionOf : config -> version",
+     "doc": "`versionOf cfg` returns the active TOML specification version of `cfg`.\n\n**Example** `TomlConfig.versionOf TomlConfig.default = TomlConfig.V1_1`\n\n",
+     "page": "sig/TOML_CONFIG.md#val-versionof"
+    },
+    {
+     "kind": "val",
+     "name": "intRangeOf",
+     "spec": "val intRangeOf : config -> int_range",
+     "doc": "`intRangeOf cfg` returns the integer range policy of `cfg`.\n\n",
+     "page": "sig/TOML_CONFIG.md#val-intrangeof"
+    },
+    {
+     "kind": "val",
+     "name": "allowBomOf",
+     "spec": "val allowBomOf : config -> bool",
+     "doc": "`allowBomOf cfg` is `true` iff a leading UTF-8 BOM is accepted.\n\n",
+     "page": "sig/TOML_CONFIG.md#val-allowbomof"
+    },
+    {
+     "kind": "val",
+     "name": "reportCommentsOf",
+     "spec": "val reportCommentsOf : config -> bool",
+     "doc": "`reportCommentsOf cfg` is `true` iff `TomlStream` emits `Comment` events.\n\n",
+     "page": "sig/TOML_CONFIG.md#val-reportcommentsof"
+    },
+    {
+     "kind": "val",
+     "name": "sourceNameOf",
+     "spec": "val sourceNameOf : config -> string option",
+     "doc": "`sourceNameOf cfg` returns the source label attached to spans, if any.\n\n",
+     "page": "sig/TOML_CONFIG.md#val-sourcenameof"
+    },
+    {
+     "kind": "val",
+     "name": "limitsOf",
+     "spec": "val limitsOf : config -> limits",
+     "doc": "`limitsOf cfg` returns the active resource limits of `cfg`.\n\n",
+     "page": "sig/TOML_CONFIG.md#val-limitsof"
+    }
+   ]
+  },
+  "TOML_CURSOR": {
+   "doc": "Pure functional Huet zipper over `TomlDoc.doc`.\n\nProvides O(1) parent, child, and sibling navigation together with local\nlossless CST edits without mutable pointers, mirroring `XmlCursor` and\n`YamlCursor`.\n\n",
+   "page": "sig/TOML_CURSOR.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "cursor",
+     "spec": "type cursor",
+     "doc": "A pure cursor focused on a table, array, or leaf value inside a `TomlDoc.doc`.\n\n",
+     "page": "sig/TOML_CURSOR.md#type-cursor"
+    },
+    {
+     "kind": "val",
+     "name": "fromDoc",
+     "spec": "val fromDoc : TomlDoc.doc -> cursor",
+     "doc": "`fromDoc d` focuses on the root table of `d`.\n\n",
+     "page": "sig/TOML_CURSOR.md#val-fromdoc"
+    },
+    {
+     "kind": "val",
+     "name": "currentValue",
+     "spec": "val currentValue : cursor -> Toml.value",
+     "doc": "`currentValue c` returns the resolved `Toml.value` focused by `c`.\n\n",
+     "page": "sig/TOML_CURSOR.md#val-currentvalue"
+    },
+    {
+     "kind": "val",
+     "name": "currentKey",
+     "spec": "val currentKey : cursor -> string option",
+     "doc": "`currentKey c` returns `SOME k` when focused on a table entry's value.\n\n",
+     "page": "sig/TOML_CURSOR.md#val-currentkey"
+    },
+    {
+     "kind": "val",
+     "name": "currentIndex",
+     "spec": "val currentIndex : cursor -> int option",
+     "doc": "`currentIndex c` returns `SOME i` when focused on element `i` of an array.\n\n",
+     "page": "sig/TOML_CURSOR.md#val-currentindex"
+    },
+    {
+     "kind": "val",
+     "name": "path",
+     "spec": "val path : cursor -> TomlPath.path",
+     "doc": "`path c` returns the concrete `TomlPath.path` from the document root to `c`.\n\n",
+     "page": "sig/TOML_CURSOR.md#val-path"
+    },
+    {
+     "kind": "val",
+     "name": "parent",
+     "spec": "val parent : cursor -> cursor option",
+     "doc": "`parent c` moves up to the enclosing table or array, or `NONE` at root.\n\n",
+     "page": "sig/TOML_CURSOR.md#val-parent"
+    },
+    {
+     "kind": "val",
+     "name": "root",
+     "spec": "val root : cursor -> cursor",
+     "doc": "`root c` moves back to the document root table.\n\n",
+     "page": "sig/TOML_CURSOR.md#val-root"
+    },
+    {
+     "kind": "val",
+     "name": "downKey",
+     "spec": "val downKey : cursor * string -> cursor option",
+     "doc": "`downKey (c, k)` moves from a table to the value bound to key `k`.\n\n",
+     "page": "sig/TOML_CURSOR.md#val-downkey"
+    },
+    {
+     "kind": "val",
+     "name": "downIndex",
+     "spec": "val downIndex : cursor * int -> cursor option",
+     "doc": "`downIndex (c, i)` moves from an array to element `i` (0-based).\n\n",
+     "page": "sig/TOML_CURSOR.md#val-downindex"
+    },
+    {
+     "kind": "val",
+     "name": "firstChild",
+     "spec": "val firstChild : cursor -> cursor option",
+     "doc": "`firstChild c` moves to the first array element or first table entry.\n\n",
+     "page": "sig/TOML_CURSOR.md#val-firstchild"
+    },
+    {
+     "kind": "val",
+     "name": "lastChild",
+     "spec": "val lastChild : cursor -> cursor option",
+     "doc": "`lastChild c` moves to the last array element or last table entry.\n\n",
+     "page": "sig/TOML_CURSOR.md#val-lastchild"
+    },
+    {
+     "kind": "val",
+     "name": "nextSibling",
+     "spec": "val nextSibling : cursor -> cursor option",
+     "doc": "`nextSibling c` moves to the immediately following sibling entry or item.\n\n",
+     "page": "sig/TOML_CURSOR.md#val-nextsibling"
+    },
+    {
+     "kind": "val",
+     "name": "prevSibling",
+     "spec": "val prevSibling : cursor -> cursor option",
+     "doc": "`prevSibling c` moves to the immediately preceding sibling entry or item.\n\n",
+     "page": "sig/TOML_CURSOR.md#val-prevsibling"
+    },
+    {
+     "kind": "val",
+     "name": "children",
+     "spec": "val children : cursor -> cursor list",
+     "doc": "`children c` lists cursors for every direct child of `c` in document order.\n\n",
+     "page": "sig/TOML_CURSOR.md#val-children"
+    },
+    {
+     "kind": "val",
+     "name": "replaceValue",
+     "spec": "val replaceValue : Toml.value -> cursor -> cursor",
+     "doc": "`replaceValue v c` replaces the focused value with `v`, preserving\nsurrounding formatting and inline comment.\n\n",
+     "page": "sig/TOML_CURSOR.md#val-replacevalue"
+    },
+    {
+     "kind": "val",
+     "name": "modifyValue",
+     "spec": "val modifyValue : (Toml.value -> Toml.value) -> cursor -> cursor",
+     "doc": "`modifyValue f c` applies `f` to the focused `Toml.value`.\n\n",
+     "page": "sig/TOML_CURSOR.md#val-modifyvalue"
+    },
+    {
+     "kind": "val",
+     "name": "delete",
+     "spec": "val delete : cursor -> cursor option",
+     "doc": "`delete c` removes the focused entry or element and returns a cursor\nfocused on its parent (or `NONE` if deleting the document root).\n\n",
+     "page": "sig/TOML_CURSOR.md#val-delete"
+    },
+    {
+     "kind": "val",
+     "name": "insertAfterArray",
+     "spec": "val insertAfterArray : Toml.value -> cursor -> cursor",
+     "doc": "`insertAfterArray v c` inserts `v` immediately after the focused array item.\n\n",
+     "page": "sig/TOML_CURSOR.md#val-insertafterarray"
+    },
+    {
+     "kind": "val",
+     "name": "insertAfterKey",
+     "spec": "val insertAfterKey : string * Toml.value -> cursor -> cursor",
+     "doc": "`insertAfterKey (k, v) c` inserts `(k, v)` immediately after the focused\ntable entry.\n\n",
+     "page": "sig/TOML_CURSOR.md#val-insertafterkey"
+    },
+    {
+     "kind": "val",
+     "name": "setHeaderComment",
+     "spec": "val setHeaderComment : string option -> cursor -> cursor",
+     "doc": "`setHeaderComment opt c` sets or clears the header comment of the focused item.\n\n",
+     "page": "sig/TOML_CURSOR.md#val-setheadercomment"
+    },
+    {
+     "kind": "val",
+     "name": "setInlineComment",
+     "spec": "val setInlineComment : string option -> cursor -> cursor",
+     "doc": "`setInlineComment opt c` sets or clears the inline comment of the focused item.\n\n",
+     "page": "sig/TOML_CURSOR.md#val-setinlinecomment"
+    },
+    {
+     "kind": "val",
+     "name": "toDoc",
+     "spec": "val toDoc : cursor -> TomlDoc.doc",
+     "doc": "`toDoc c` zips `c` back to the root and returns the updated lossless `TomlDoc.doc`.\n\n",
+     "page": "sig/TOML_CURSOR.md#val-todoc"
+    }
+   ]
+  },
+  "TOML_DATE_TIME": {
+   "doc": "TOML's four native temporal types bridged directly to `lib/calendar`:\nOffset Date-Time, Local Date-Time, Local Date, and Local Time.\n\nSupports proleptic Gregorian years `0000..9999`, full nanosecond precision\n(9 fractional digits) with strict truncation (never rounding) of excess\ndigits per TOML 1.0/1.1, RFC 3339 `-00:00` unknown-local-offset distinction,\nand version-gated TOML 1.1.0 optional seconds.\n\n",
+   "page": "sig/TOML_DATE_TIME.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "offset_style",
+     "spec": "datatype offset_style =\n    UtcZ\n  | UnknownLocal\n  | FixedOffset of int",
+     "doc": "Timezone offset presentation on a TOML Offset Date-Time.\n\n",
+     "page": "sig/TOML_DATE_TIME.md#type-offset_style"
+    },
+    {
+     "kind": "type",
+     "name": "offset_datetime",
+     "spec": "type offset_datetime = {\n  instant : DateTime.instant,\n  offset : offset_style\n}",
+     "doc": "A TOML Offset Date-Time (RFC 3339 instant paired with its original offset).\n\n",
+     "page": "sig/TOML_DATE_TIME.md#type-offset_datetime"
+    },
+    {
+     "kind": "type",
+     "name": "local_datetime",
+     "spec": "type local_datetime = DateTime.plain",
+     "doc": "A TOML Local Date-Time (unzoned wall-clock date and time).\n\n",
+     "page": "sig/TOML_DATE_TIME.md#type-local_datetime"
+    },
+    {
+     "kind": "type",
+     "name": "local_date",
+     "spec": "type local_date = CivilDate.t",
+     "doc": "A TOML Local Date (proleptic Gregorian civil date in `0000..9999`).\n\n",
+     "page": "sig/TOML_DATE_TIME.md#type-local_date"
+    },
+    {
+     "kind": "type",
+     "name": "local_time",
+     "spec": "type local_time = TimeOfDay.t",
+     "doc": "A TOML Local Time (wall-clock time of day in `00:00:00..23:59:59.999999999`).\n\n",
+     "page": "sig/TOML_DATE_TIME.md#type-local_time"
+    },
+    {
+     "kind": "datatype",
+     "name": "temporal",
+     "spec": "datatype temporal =\n    OffsetDateTime of offset_datetime\n  | LocalDateTime of local_datetime\n  | LocalDate of local_date\n  | LocalTime of local_time",
+     "doc": "Unified discriminated sum of all four TOML temporal values (pure `eqtype`).\n\n",
+     "page": "sig/TOML_DATE_TIME.md#type-temporal"
+    },
+    {
+     "kind": "val",
+     "name": "makeOffsetDateTime",
+     "spec": "val makeOffsetDateTime : {\n  date : CivilDate.t,\n  time : TimeOfDay.t,\n  offset : offset_style\n} -> offset_datetime",
+     "doc": "`makeOffsetDateTime {date, time, offset}` constructs a validated\n`offset_datetime` from wall-clock `date`, `time`, and `offset`.\n\n**Raises** `TomlPos.TomlError` (`DateTimeError`) if `date` year is outside\n`0000..9999` or `FixedOffset` minutes lie outside `~1439..1439`.\n\n",
+     "page": "sig/TOML_DATE_TIME.md#val-makeoffsetdatetime"
+    },
+    {
+     "kind": "val",
+     "name": "offsetMinutes",
+     "spec": "val offsetMinutes : offset_style -> int",
+     "doc": "`offsetMinutes off` returns the signed east-of-UTC offset in minutes\n(`0` for both `UtcZ` and `UnknownLocal`).\n\n**Example** `TomlDateTime.offsetMinutes (TomlDateTime.FixedOffset ~420) = ~420`\n\n",
+     "page": "sig/TOML_DATE_TIME.md#val-offsetminutes"
+    },
+    {
+     "kind": "val",
+     "name": "offsetToLocalPlain",
+     "spec": "val offsetToLocalPlain : offset_datetime -> DateTime.plain",
+     "doc": "`offsetToLocalPlain dt` projects `dt` to its wall-clock civil date and time\nat its recorded offset.\n\n",
+     "page": "sig/TOML_DATE_TIME.md#val-offsettolocalplain"
+    },
+    {
+     "kind": "val",
+     "name": "parseTemporal",
+     "spec": "val parseTemporal : TomlConfig.version -> string -> temporal",
+     "doc": "`parseTemporal ver s` parses any of the four TOML temporal literals under\nspecification version `ver` (allowing omitted seconds iff `ver = V1_1`).\n\n**Raises** `TomlPos.TomlError` (`DateTimeError` or `VersionError`) on invalid\nsyntax, invalid calendar date, leap second `:60`, or out-of-range fields.\n\n**Example** `case TomlDateTime.parseTemporal TomlConfig.V1_1 \"1979-05-27\" of TomlDateTime.LocalDate d => CivilDate.toYmd d = {year = 1979, month = 5, day = 27} | _ => false`\n\n",
+     "page": "sig/TOML_DATE_TIME.md#val-parsetemporal"
+    },
+    {
+     "kind": "val",
+     "name": "parseOffsetDateTime",
+     "spec": "val parseOffsetDateTime : TomlConfig.version -> string -> offset_datetime",
+     "doc": "`parseOffsetDateTime ver s` parses a TOML Offset Date-Time literal.\n\n",
+     "page": "sig/TOML_DATE_TIME.md#val-parseoffsetdatetime"
+    },
+    {
+     "kind": "val",
+     "name": "parseLocalDateTime",
+     "spec": "val parseLocalDateTime : TomlConfig.version -> string -> local_datetime",
+     "doc": "`parseLocalDateTime ver s` parses a TOML Local Date-Time literal.\n\n",
+     "page": "sig/TOML_DATE_TIME.md#val-parselocaldatetime"
+    },
+    {
+     "kind": "val",
+     "name": "parseLocalDate",
+     "spec": "val parseLocalDate : string -> local_date",
+     "doc": "`parseLocalDate s` parses a TOML Local Date (`YYYY-MM-DD`).\n\n",
+     "page": "sig/TOML_DATE_TIME.md#val-parselocaldate"
+    },
+    {
+     "kind": "val",
+     "name": "parseLocalTime",
+     "spec": "val parseLocalTime : TomlConfig.version -> string -> local_time",
+     "doc": "`parseLocalTime ver s` parses a TOML Local Time (`HH:MM[:SS[.frac]]`).\n\n",
+     "page": "sig/TOML_DATE_TIME.md#val-parselocaltime"
+    },
+    {
+     "kind": "val",
+     "name": "formatOffsetDateTime",
+     "spec": "val formatOffsetDateTime : offset_datetime -> string",
+     "doc": "`formatOffsetDateTime dt` formats `dt` in canonical RFC 3339 form.\n\nEmits `YYYY-MM-DDTHH:MM:SS[.fff](Z|-00:00|+/-HH:MM)`, omitting trailing\nfractional zeros while preserving precision up to nanoseconds.\n\n",
+     "page": "sig/TOML_DATE_TIME.md#val-formatoffsetdatetime"
+    },
+    {
+     "kind": "val",
+     "name": "formatLocalDateTime",
+     "spec": "val formatLocalDateTime : local_datetime -> string",
+     "doc": "`formatLocalDateTime dt` formats `dt` as `YYYY-MM-DDTHH:MM:SS[.fff]`.\n\n",
+     "page": "sig/TOML_DATE_TIME.md#val-formatlocaldatetime"
+    },
+    {
+     "kind": "val",
+     "name": "formatLocalDate",
+     "spec": "val formatLocalDate : local_date -> string",
+     "doc": "`formatLocalDate d` formats `d` as `YYYY-MM-DD`.\n\n**Raises** `TomlPos.TomlError` (`DateTimeError`) if year is outside `0000..9999`.\n\n",
+     "page": "sig/TOML_DATE_TIME.md#val-formatlocaldate"
+    },
+    {
+     "kind": "val",
+     "name": "formatLocalTime",
+     "spec": "val formatLocalTime : local_time -> string",
+     "doc": "`formatLocalTime t` formats `t` as `HH:MM:SS[.fff]`.\n\n",
+     "page": "sig/TOML_DATE_TIME.md#val-formatlocaltime"
+    },
+    {
+     "kind": "val",
+     "name": "formatTemporal",
+     "spec": "val formatTemporal : temporal -> string",
+     "doc": "`formatTemporal t` formats any of the four TOML temporal values.\n\n",
+     "page": "sig/TOML_DATE_TIME.md#val-formattemporal"
+    },
+    {
+     "kind": "val",
+     "name": "equalOffset",
+     "spec": "val equalOffset : offset_datetime * offset_datetime -> bool",
+     "doc": "`equalOffset (a, b)` tests exact equality of two `offset_datetime` values\n(comparing both UTC instant and `offset_style`).\n\n",
+     "page": "sig/TOML_DATE_TIME.md#val-equaloffset"
+    },
+    {
+     "kind": "val",
+     "name": "equalInstant",
+     "spec": "val equalInstant : offset_datetime * offset_datetime -> bool",
+     "doc": "`equalInstant (a, b)` is `true` iff `a` and `b` denote the same UTC instant\nregardless of offset spelling (used by `toml-test` datetime comparison).\n\n",
+     "page": "sig/TOML_DATE_TIME.md#val-equalinstant"
+    },
+    {
+     "kind": "val",
+     "name": "compareTemporal",
+     "spec": "val compareTemporal : temporal * temporal -> order",
+     "doc": "`compareTemporal (a, b)` defines a strict total order across all four\nTOML temporal types.\n\n",
+     "page": "sig/TOML_DATE_TIME.md#val-comparetemporal"
+    }
+   ]
+  },
+  "TOML_DOC": {
+   "doc": "Lossless dual physical/logical span-preserving Concrete Syntax Tree (CST) for\nminimal-diff updates of TOML 1.1.0 and 1.0.0 files.\n\nUntouched sections, entries, comments (header, section, inline, array-item,\nmultiline-inline-table, footer), blank lines, key quoting, string styles,\ninteger radices/underscores, and CRLF/LF line endings re-emit byte-for-byte\nverbatim (`TomlDoc.toString (TomlDoc.parse s) = s`). Modified values and\ninserted items match surrounding formatting cleanly.\n\n",
+   "page": "sig/TOML_DOC.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "doc",
+     "spec": "type doc",
+     "doc": "An immutable lossless CST for a TOML document.\n\n",
+     "page": "sig/TOML_DOC.md#type-doc"
+    },
+    {
+     "kind": "datatype",
+     "name": "table_form",
+     "spec": "datatype table_form =\n    StandardHeader\n  | DottedKeys\n  | InlineTable\n  | MultilineInlineTable",
+     "doc": "Physical presentation form of a table inside a TOML document.\n\n",
+     "page": "sig/TOML_DOC.md#type-table_form"
+    },
+    {
+     "kind": "datatype",
+     "name": "array_layout",
+     "spec": "datatype array_layout =\n    SingleLine\n  | MultiLine",
+     "doc": "Physical presentation layout of an array literal.\n\n",
+     "page": "sig/TOML_DOC.md#type-array_layout"
+    },
+    {
+     "kind": "type",
+     "name": "diff_stats",
+     "spec": "type diff_stats = {\n  totalBytes : int,\n  preservedBytes : int,\n  rewrittenItems : int,\n  insertedItems : int,\n  deletedItems : int\n}",
+     "doc": "Diff summary reporting how much of the original source stayed verbatim.\n\n",
+     "page": "sig/TOML_DOC.md#type-diff_stats"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> doc",
+     "doc": "`parse s` parses a lossless CST from `s` under `TomlConfig.default`.\n\nSatisfies the exact round-trip identity `toString (parse s) = s` on zero edits.\n\n**Raises** `TomlPos.TomlError` on syntax, UTF-8, provenance, or limit errors.\n\n**Example** `let val s = \"# header\\n[pkg]\\nname = \\\"rune\\\"  # inline\\n\" in TomlDoc.toString (TomlDoc.parse s) = s end`\n\n",
+     "page": "sig/TOML_DOC.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "parseWith",
+     "spec": "val parseWith : TomlConfig.config -> string -> doc",
+     "doc": "`parseWith cfg s` parses a lossless CST from `s` under `cfg`.\n\n",
+     "page": "sig/TOML_DOC.md#val-parsewith"
+    },
+    {
+     "kind": "val",
+     "name": "parseBytes",
+     "spec": "val parseBytes : TomlConfig.config -> Word8Vector.vector -> doc",
+     "doc": "`parseBytes cfg bytes` parses a lossless CST from UTF-8 `bytes`.\n\n",
+     "page": "sig/TOML_DOC.md#val-parsebytes"
+    },
+    {
+     "kind": "val",
+     "name": "parseFile",
+     "spec": "val parseFile : TomlConfig.config -> string -> doc",
+     "doc": "`parseFile cfg path` reads and parses a lossless CST from `path`.\n\n",
+     "page": "sig/TOML_DOC.md#val-parsefile"
+    },
+    {
+     "kind": "val",
+     "name": "fromValue",
+     "spec": "val fromValue : TomlConfig.emit_config -> Toml.value -> doc",
+     "doc": "`fromValue opts v` constructs a fresh `doc` formatted according to `opts`.\n\n",
+     "page": "sig/TOML_DOC.md#val-fromvalue"
+    },
+    {
+     "kind": "val",
+     "name": "toValue",
+     "spec": "val toValue : doc -> Toml.value",
+     "doc": "`toValue d` resolves `d` into a `Toml.value` (`Table _`).\n\n",
+     "page": "sig/TOML_DOC.md#val-tovalue"
+    },
+    {
+     "kind": "val",
+     "name": "get",
+     "spec": "val get : doc * TomlPath.path -> Toml.value option",
+     "doc": "`get (d, p)` returns the resolved `Toml.value` at concrete path `p`, or `NONE`.\n\n",
+     "page": "sig/TOML_DOC.md#val-get"
+    },
+    {
+     "kind": "val",
+     "name": "exists",
+     "spec": "val exists : doc * TomlPath.path -> bool",
+     "doc": "`exists (d, p)` is `true` iff `p` resolves to a node in `d`.\n\n",
+     "page": "sig/TOML_DOC.md#val-exists"
+    },
+    {
+     "kind": "val",
+     "name": "keys",
+     "spec": "val keys : doc * TomlPath.path -> string list",
+     "doc": "`keys (d, p)` returns the table keys at `p` in physical source order.\n\n",
+     "page": "sig/TOML_DOC.md#val-keys"
+    },
+    {
+     "kind": "val",
+     "name": "set",
+     "spec": "val set : doc * TomlPath.path * Toml.value -> doc",
+     "doc": "`set (d, p, v)` updates or inserts `v` at concrete path `p`, preserving\nuntouched sections, key quoting, `=` spacing, and any inline comment.\n\n**Raises** `TomlPos.TomlError` (`Path` or `Patch`) if an ancestor is not a\ntable/array or `p` is non-concrete.\n\n",
+     "page": "sig/TOML_DOC.md#val-set"
+    },
+    {
+     "kind": "val",
+     "name": "modify",
+     "spec": "val modify : doc * TomlPath.path * (Toml.value -> Toml.value) -> doc",
+     "doc": "`modify (d, p, f)` replaces the existing value `v` at `p` with `f v`.\n\n",
+     "page": "sig/TOML_DOC.md#val-modify"
+    },
+    {
+     "kind": "val",
+     "name": "delete",
+     "spec": "val delete : doc * TomlPath.path -> doc",
+     "doc": "`delete (d, p)` deletes the key, table section, or array element at `p`.\n\n",
+     "page": "sig/TOML_DOC.md#val-delete"
+    },
+    {
+     "kind": "val",
+     "name": "insertBefore",
+     "spec": "val insertBefore : doc * TomlPath.path * string * string * Toml.value -> doc",
+     "doc": "`insertBefore (d, tblPath, existingKey, newKey, v)` inserts `(newKey, v)`\ndirectly before `existingKey` inside the table at `tblPath`.\n\n",
+     "page": "sig/TOML_DOC.md#val-insertbefore"
+    },
+    {
+     "kind": "val",
+     "name": "insertAfter",
+     "spec": "val insertAfter : doc * TomlPath.path * string * string * Toml.value -> doc",
+     "doc": "`insertAfter (d, tblPath, existingKey, newKey, v)` inserts `(newKey, v)`\ndirectly after `existingKey` inside the table at `tblPath`.\n\n",
+     "page": "sig/TOML_DOC.md#val-insertafter"
+    },
+    {
+     "kind": "val",
+     "name": "renameKey",
+     "spec": "val renameKey : doc * TomlPath.path * string * string -> doc",
+     "doc": "`renameKey (d, tblPath, oldKey, newKey)` renames `oldKey` to `newKey` in\nplace without disturbing its value, indentation, or comments.\n\n",
+     "page": "sig/TOML_DOC.md#val-renamekey"
+    },
+    {
+     "kind": "val",
+     "name": "mergeTable",
+     "spec": "val mergeTable : doc * TomlPath.path * Toml.table -> doc",
+     "doc": "`mergeTable (d, tblPath, entries)` updates existing keys in place and\nappends new keys at the end of the table at `tblPath`.\n\n",
+     "page": "sig/TOML_DOC.md#val-mergetable"
+    },
+    {
+     "kind": "val",
+     "name": "ensureTable",
+     "spec": "val ensureTable : doc * TomlPath.path * table_form -> doc",
+     "doc": "`ensureTable (d, tblPath, form)` ensures a table exists at `tblPath`,\ncreating it in presentation `form` if absent.\n\n",
+     "page": "sig/TOML_DOC.md#val-ensuretable"
+    },
+    {
+     "kind": "val",
+     "name": "appendArray",
+     "spec": "val appendArray : doc * TomlPath.path * Toml.value -> doc",
+     "doc": "`appendArray (d, arrPath, v)` appends `v` to the array at `arrPath`.\n\n",
+     "page": "sig/TOML_DOC.md#val-appendarray"
+    },
+    {
+     "kind": "val",
+     "name": "prependArray",
+     "spec": "val prependArray : doc * TomlPath.path * Toml.value -> doc",
+     "doc": "`prependArray (d, arrPath, v)` prepends `v` to the array at `arrPath`.\n\n",
+     "page": "sig/TOML_DOC.md#val-prependarray"
+    },
+    {
+     "kind": "val",
+     "name": "insertArrayAt",
+     "spec": "val insertArrayAt : doc * TomlPath.path * int * Toml.value -> doc",
+     "doc": "`insertArrayAt (d, arrPath, idx, v)` inserts `v` at index `idx` of `arrPath`.\n\n",
+     "page": "sig/TOML_DOC.md#val-insertarrayat"
+    },
+    {
+     "kind": "val",
+     "name": "appendTable",
+     "spec": "val appendTable : doc * TomlPath.path * Toml.table -> doc",
+     "doc": "`appendTable (d, aotPath, tbl)` appends a new `[[aotPath]]` table section\nright after the existing array-of-tables block (or creates it if absent).\n\n",
+     "page": "sig/TOML_DOC.md#val-appendtable"
+    },
+    {
+     "kind": "val",
+     "name": "deleteTableAt",
+     "spec": "val deleteTableAt : doc * TomlPath.path * int -> doc",
+     "doc": "`deleteTableAt (d, aotPath, idx)` deletes element `idx` of an array of tables.\n\n",
+     "page": "sig/TOML_DOC.md#val-deletetableat"
+    },
+    {
+     "kind": "val",
+     "name": "headerComment",
+     "spec": "val headerComment : doc * TomlPath.path -> string option",
+     "doc": "`headerComment (d, p)` returns the comment block immediately preceding `p`.\n\n",
+     "page": "sig/TOML_DOC.md#val-headercomment"
+    },
+    {
+     "kind": "val",
+     "name": "setHeaderComment",
+     "spec": "val setHeaderComment : doc * TomlPath.path * string option -> doc",
+     "doc": "`setHeaderComment (d, p, c)` sets or removes the header comment above `p`.\n\n",
+     "page": "sig/TOML_DOC.md#val-setheadercomment"
+    },
+    {
+     "kind": "val",
+     "name": "inlineComment",
+     "spec": "val inlineComment : doc * TomlPath.path -> string option",
+     "doc": "`inlineComment (d, p)` returns the trailing `# ...` comment on the line of `p`.\n\n",
+     "page": "sig/TOML_DOC.md#val-inlinecomment"
+    },
+    {
+     "kind": "val",
+     "name": "setInlineComment",
+     "spec": "val setInlineComment : doc * TomlPath.path * string option -> doc",
+     "doc": "`setInlineComment (d, p, c)` sets or removes the inline comment at `p`.\n\n",
+     "page": "sig/TOML_DOC.md#val-setinlinecomment"
+    },
+    {
+     "kind": "val",
+     "name": "footerComment",
+     "spec": "val footerComment : doc -> string option",
+     "doc": "`footerComment d` returns the trailing file-footer comment block of `d`.\n\n",
+     "page": "sig/TOML_DOC.md#val-footercomment"
+    },
+    {
+     "kind": "val",
+     "name": "setFooterComment",
+     "spec": "val setFooterComment : doc * string option -> doc",
+     "doc": "`setFooterComment (d, c)` sets or removes the trailing file-footer comment.\n\n",
+     "page": "sig/TOML_DOC.md#val-setfootercomment"
+    },
+    {
+     "kind": "val",
+     "name": "setStringStyle",
+     "spec": "val setStringStyle : doc * TomlPath.path * TomlStream.string_style -> doc",
+     "doc": "`setStringStyle (d, p, style)` changes the string presentation style at `p`.\n\n",
+     "page": "sig/TOML_DOC.md#val-setstringstyle"
+    },
+    {
+     "kind": "val",
+     "name": "setIntRadix",
+     "spec": "val setIntRadix : doc * TomlPath.path * TomlStream.int_radix -> doc",
+     "doc": "`setIntRadix (d, p, radix)` changes the integer radix formatting at `p`.\n\n",
+     "page": "sig/TOML_DOC.md#val-setintradix"
+    },
+    {
+     "kind": "val",
+     "name": "setTableForm",
+     "spec": "val setTableForm : doc * TomlPath.path * table_form -> doc",
+     "doc": "`setTableForm (d, p, form)` converts the table at `p` to `form`.\n\n",
+     "page": "sig/TOML_DOC.md#val-settableform"
+    },
+    {
+     "kind": "val",
+     "name": "setArrayLayout",
+     "spec": "val setArrayLayout : doc * TomlPath.path * array_layout -> doc",
+     "doc": "`setArrayLayout (d, p, layout)` switches the array at `p` between\n`SingleLine` and `MultiLine` layout.\n\n",
+     "page": "sig/TOML_DOC.md#val-setarraylayout"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : doc -> string",
+     "doc": "`toString d` renders `d` as UTF-8 TOML, copying untouched spans verbatim.\n\n",
+     "page": "sig/TOML_DOC.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "toBytes",
+     "spec": "val toBytes : doc -> Word8Vector.vector",
+     "doc": "`toBytes d` renders `d` as UTF-8 bytes (preserving leading BOM if parsed with one).\n\n",
+     "page": "sig/TOML_DOC.md#val-tobytes"
+    },
+    {
+     "kind": "val",
+     "name": "diffStats",
+     "spec": "val diffStats : doc -> diff_stats",
+     "doc": "`diffStats d` reports preserved-vs-rewritten byte and item counts for `d`.\n\n",
+     "page": "sig/TOML_DOC.md#val-diffstats"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : string -> doc -> unit",
+     "doc": "`writeFile path d` atomically writes `d` to `path` via sibling temp file,\n`Posix.IO.fsync`, and `OS.FileSys.rename`.\n\n",
+     "page": "sig/TOML_DOC.md#val-writefile"
+    },
+    {
+     "kind": "val",
+     "name": "updateFile",
+     "spec": "val updateFile : TomlConfig.config -> string -> (doc -> doc) -> diff_stats",
+     "doc": "`updateFile cfg path f` parses `path` under `cfg`, applies pure edit `f`,\nand atomically writes back only if modified.\n\n",
+     "page": "sig/TOML_DOC.md#val-updatefile"
+    }
+   ]
+  },
+  "TOML_PATH": {
+   "doc": "Typed TOML path expressions supporting native TOML dotted-key + index syntax\nand RFC 6901 JSON Pointer for querying and surgically updating TOML documents.\n\n",
+   "page": "sig/TOML_PATH.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "segment",
+     "spec": "datatype segment =\n    Key of string\n  | Index of int\n  | Append\n  | Wildcard\n  | Recursive",
+     "doc": "A single navigation step in a TOML path.\n\n",
+     "page": "sig/TOML_PATH.md#type-segment"
+    },
+    {
+     "kind": "type",
+     "name": "path",
+     "spec": "type path",
+     "doc": "A compiled path sequence from document root to target node(s).\n\n",
+     "page": "sig/TOML_PATH.md#type-path"
+    },
+    {
+     "kind": "val",
+     "name": "root",
+     "spec": "val root : path",
+     "doc": "The root path (zero segments, targeting the root table).\n\n",
+     "page": "sig/TOML_PATH.md#val-root"
+    },
+    {
+     "kind": "val",
+     "name": "fromSegments",
+     "spec": "val fromSegments : segment list -> path",
+     "doc": "`fromSegments segs` builds a `path` from explicit segments.\n\n",
+     "page": "sig/TOML_PATH.md#val-fromsegments"
+    },
+    {
+     "kind": "val",
+     "name": "segments",
+     "spec": "val segments : path -> segment list",
+     "doc": "`segments p` returns the segment list of `p`.\n\n",
+     "page": "sig/TOML_PATH.md#val-segments"
+    },
+    {
+     "kind": "val",
+     "name": "child",
+     "spec": "val child : path * string -> path",
+     "doc": "`child (p, k)` appends `Key k` to `p`.\n\n",
+     "page": "sig/TOML_PATH.md#val-child"
+    },
+    {
+     "kind": "val",
+     "name": "index",
+     "spec": "val index : path * int -> path",
+     "doc": "`index (p, i)` appends `Index i` to `p`.\n\n",
+     "page": "sig/TOML_PATH.md#val-index"
+    },
+    {
+     "kind": "val",
+     "name": "append",
+     "spec": "val append : path -> path",
+     "doc": "`append p` appends the `Append` segment to `p`.\n\n",
+     "page": "sig/TOML_PATH.md#val-append"
+    },
+    {
+     "kind": "val",
+     "name": "concat",
+     "spec": "val concat : path * path -> path",
+     "doc": "`concat (p1, p2)` concatenates `p1` followed by `p2`.\n\n",
+     "page": "sig/TOML_PATH.md#val-concat"
+    },
+    {
+     "kind": "val",
+     "name": "isConcrete",
+     "spec": "val isConcrete : path -> bool",
+     "doc": "`isConcrete p` is `true` iff `p` contains no `Wildcard` or `Recursive`\nsegments (valid as a single-target update path).\n\n",
+     "page": "sig/TOML_PATH.md#val-isconcrete"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : path * path -> bool",
+     "doc": "`equal (p1, p2)` tests structural path equality.\n\n",
+     "page": "sig/TOML_PATH.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> path",
+     "doc": "`parse s` parses a native TOML path (`\"\"`, `\"package.version\"`,\n`\"dependencies.\\\"serde-json\\\".features[0]\"`, `\"bin[-1].name\"`,\n`\"products[].price\"`).\n\n**Raises** `TomlPos.TomlError` (`Path`) on invalid syntax.\n\n**Example** `TomlPath.toString (TomlPath.parse \"package.version\") = \"package.version\"`\n\n",
+     "page": "sig/TOML_PATH.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : path -> string",
+     "doc": "`toString p` renders `p` in canonical TOML path syntax.\n\n",
+     "page": "sig/TOML_PATH.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "parseJsonPointer",
+     "spec": "val parseJsonPointer : string -> path",
+     "doc": "`parseJsonPointer s` parses an RFC 6901 JSON Pointer (`\"\"`, `\"/package/name\"`,\n`\"/bin/0/name\"`, `\"/a~1b/c~0d/-\"`).\n\n**Raises** `TomlPos.TomlError` (`Path`) on missing leading `/` or bad `~` escape.\n\n**Example** `TomlPath.toJsonPointer (TomlPath.parseJsonPointer \"/package/name\") = \"/package/name\"`\n\n",
+     "page": "sig/TOML_PATH.md#val-parsejsonpointer"
+    },
+    {
+     "kind": "val",
+     "name": "toJsonPointer",
+     "spec": "val toJsonPointer : path -> string",
+     "doc": "`toJsonPointer p` renders a concrete path as RFC 6901 JSON Pointer.\n\n**Raises** `TomlPos.TomlError` (`Path`) if `p` contains wildcards or recursion.\n\n",
+     "page": "sig/TOML_PATH.md#val-tojsonpointer"
+    },
+    {
+     "kind": "val",
+     "name": "get",
+     "spec": "val get : path * Toml.value -> Toml.value option",
+     "doc": "`get (p, v)` evaluates concrete path `p` against `v`, returning `SOME target`\nor `NONE`.\n\n",
+     "page": "sig/TOML_PATH.md#val-get"
+    },
+    {
+     "kind": "val",
+     "name": "getAll",
+     "spec": "val getAll : path * Toml.value -> Toml.value list",
+     "doc": "`getAll (p, v)` evaluates general path `p` (including wildcards and\nrecursive descent) against `v`, returning all matched values in document order.\n\n",
+     "page": "sig/TOML_PATH.md#val-getall"
+    },
+    {
+     "kind": "val",
+     "name": "exists",
+     "spec": "val exists : path * Toml.value -> bool",
+     "doc": "`exists (p, v)` is `true` iff `p` matches at least one value in `v`.\n\n",
+     "page": "sig/TOML_PATH.md#val-exists"
+    }
+   ]
+  },
+  "TOML_POS": {
+   "doc": "Source positions, spans, and structured diagnostics for TOML lexing,\nparsing, table provenance checks, date-time validation, path lookup,\nlossless editing, and emission.\n\nByte offsets use Rune's 63-bit `int` so streaming multi-gigabyte TOML\ninputs works without overflow or heap allocation. Line and column numbers\nare 1-based, with columns counted in Unicode scalar values.\n\n",
+   "page": "sig/TOML_POS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "pos",
+     "spec": "type pos = {byteOffset : int, line : int, column : int}",
+     "doc": "A point in a TOML input stream: 0-based byte offset and 1-based line\nand column.\n\n",
+     "page": "sig/TOML_POS.md#type-pos"
+    },
+    {
+     "kind": "type",
+     "name": "span",
+     "spec": "type span = {source : string option, startPos : pos, endPos : pos}",
+     "doc": "A source range between `startPos` and `endPos`, optionally tagged with\na file or stream name.\n\n",
+     "page": "sig/TOML_POS.md#type-span"
+    },
+    {
+     "kind": "datatype",
+     "name": "error_category",
+     "spec": "datatype error_category =\n    Lexical\n  | Syntax\n  | Utf8\n  | ControlChar\n  | DuplicateKey\n  | TableRedefinition\n  | ImmutableInlineTable\n  | VersionError\n  | IntegerOverflow\n  | DateTimeError\n  | Limit\n  | Path\n  | Patch\n  | Serialization\n  | Io",
+     "doc": "Classification of a TOML error.\n\n",
+     "page": "sig/TOML_POS.md#type-error_category"
+    },
+    {
+     "kind": "type",
+     "name": "error",
+     "spec": "type error = {\n  category : error_category,\n  code : string,\n  message : string,\n  span : span,\n  context : string option\n}",
+     "doc": "A structured TOML error carrying category, short machine code, human\nmessage, source span, and optional context note.\n\n",
+     "page": "sig/TOML_POS.md#type-error"
+    },
+    {
+     "kind": "exception",
+     "name": "TomlError",
+     "spec": "exception TomlError of error",
+     "doc": "Raised by TOML parsers, date-time codecs, editors, combinators, and\nemitters.\n\n",
+     "page": "sig/TOML_POS.md#exn-tomlerror"
+    },
+    {
+     "kind": "val",
+     "name": "start",
+     "spec": "val start : pos",
+     "doc": "The initial position at byte offset 0, line 1, column 1.\n\n**Example** `#line TomlPos.start = 1 andalso #column TomlPos.start = 1`\n\n",
+     "page": "sig/TOML_POS.md#val-start"
+    },
+    {
+     "kind": "val",
+     "name": "emptySpan",
+     "spec": "val emptySpan : span",
+     "doc": "A synthetic empty span at `start` with no source name.\n\n",
+     "page": "sig/TOML_POS.md#val-emptyspan"
+    },
+    {
+     "kind": "val",
+     "name": "formatPos",
+     "spec": "val formatPos : pos -> string",
+     "doc": "`formatPos p` formats `p` as `\"line:column\"`.\n\n**Example** `TomlPos.formatPos TomlPos.start = \"1:1\"`\n\n",
+     "page": "sig/TOML_POS.md#val-formatpos"
+    },
+    {
+     "kind": "val",
+     "name": "formatError",
+     "spec": "val formatError : error -> string",
+     "doc": "`formatError e` formats `e` as a single human-readable diagnostic line.\n\n**Example** `TomlPos.formatError {category = TomlPos.Syntax, code = \"E001\", message = \"expected value\", span = {source = SOME \"Cargo.toml\", startPos = TomlPos.start, endPos = TomlPos.start}, context = NONE} = \"Cargo.toml:1:1: [Syntax/E001] expected value\"`\n\n",
+     "page": "sig/TOML_POS.md#val-formaterror"
+    },
+    {
+     "kind": "val",
+     "name": "formatErrorWithSource",
+     "spec": "val formatErrorWithSource : string * error -> string",
+     "doc": "`formatErrorWithSource (src, e)` formats `e` followed by the offending\nsource line and a caret underline pointing at `span`.\n\n",
+     "page": "sig/TOML_POS.md#val-formaterrorwithsource"
+    }
+   ]
+  },
+  "TOML_STREAM": {
+   "doc": "Bounded-memory TOML 1.1.0 / 1.0.0 streaming event parser, pure incremental\npush decoder, and symmetric streaming event writer.\n\nEvents carry lexical representations and pure `eqtype` payloads so streaming\nruns in O(depth) live heap over multi-hundred-megabyte TOML inputs.\n\n",
+   "page": "sig/TOML_STREAM.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "string_style",
+     "spec": "datatype string_style =\n    Basic\n  | MultilineBasic\n  | Literal\n  | MultilineLiteral",
+     "doc": "Presentation style of a TOML string literal.\n\n",
+     "page": "sig/TOML_STREAM.md#type-string_style"
+    },
+    {
+     "kind": "datatype",
+     "name": "int_radix",
+     "spec": "datatype int_radix =\n    Decimal\n  | Hex\n  | Octal\n  | Binary",
+     "doc": "Radix presentation of a TOML integer literal.\n\n",
+     "page": "sig/TOML_STREAM.md#type-int_radix"
+    },
+    {
+     "kind": "datatype",
+     "name": "key_style",
+     "spec": "datatype key_style =\n    BareKey\n  | BasicKey\n  | LiteralKey",
+     "doc": "Key presentation style for a single key segment.\n\n",
+     "page": "sig/TOML_STREAM.md#type-key_style"
+    },
+    {
+     "kind": "type",
+     "name": "key_part",
+     "spec": "type key_part = {name : string, style : key_style}",
+     "doc": "A key segment paired with its source presentation style.\n\n",
+     "page": "sig/TOML_STREAM.md#type-key_part"
+    },
+    {
+     "kind": "datatype",
+     "name": "event",
+     "spec": "datatype event =\n    DocumentStart\n  | DocumentEnd\n  | TableHeader of key_part list\n  | ArrayTableHeader of key_part list\n  | Key of key_part list\n  | BoolVal of bool\n  | IntVal of {value : IntInf.int, raw : string, radix : int_radix}\n  | FloatVal of {raw : string}\n  | StringVal of {value : string, style : string_style}\n  | TemporalVal of TomlDateTime.temporal\n  | ArrayStart\n  | ArrayEnd\n  | InlineTableStart\n  | InlineTableEnd\n  | Comment of {text : string, inline : bool}",
+     "doc": "A streaming TOML event (pure `eqtype`).\n\n",
+     "page": "sig/TOML_STREAM.md#type-event"
+    },
+    {
+     "kind": "type",
+     "name": "reader",
+     "spec": "type reader",
+     "doc": "A stateful pull reader yielding TOML events one at a time.\n\n",
+     "page": "sig/TOML_STREAM.md#type-reader"
+    },
+    {
+     "kind": "val",
+     "name": "fromString",
+     "spec": "val fromString : TomlConfig.config -> string -> reader",
+     "doc": "`fromString cfg s` constructs a pull reader over UTF-8 string `s`.\n\n",
+     "page": "sig/TOML_STREAM.md#val-fromstring"
+    },
+    {
+     "kind": "val",
+     "name": "fromSubstring",
+     "spec": "val fromSubstring : TomlConfig.config -> Substring.substring -> reader",
+     "doc": "`fromSubstring cfg ss` constructs a pull reader over substring `ss`.\n\n",
+     "page": "sig/TOML_STREAM.md#val-fromsubstring"
+    },
+    {
+     "kind": "val",
+     "name": "fromBytes",
+     "spec": "val fromBytes : TomlConfig.config -> Word8Vector.vector -> reader",
+     "doc": "`fromBytes cfg bytes` constructs a pull reader over UTF-8 `bytes`.\n\n",
+     "page": "sig/TOML_STREAM.md#val-frombytes"
+    },
+    {
+     "kind": "val",
+     "name": "fromBinStream",
+     "spec": "val fromBinStream : TomlConfig.config -> BinIO.instream -> reader",
+     "doc": "`fromBinStream cfg ins` constructs a pull reader streaming chunks from `ins`.\n\n",
+     "page": "sig/TOML_STREAM.md#val-frombinstream"
+    },
+    {
+     "kind": "val",
+     "name": "fromTextStream",
+     "spec": "val fromTextStream : TomlConfig.config -> TextIO.instream -> reader",
+     "doc": "`fromTextStream cfg ins` constructs a pull reader streaming chunks from `ins`.\n\n",
+     "page": "sig/TOML_STREAM.md#val-fromtextstream"
+    },
+    {
+     "kind": "val",
+     "name": "fromChunks",
+     "spec": "val fromChunks : TomlConfig.config -> (unit -> Word8VectorSlice.slice option) -> reader",
+     "doc": "`fromChunks cfg refill` constructs a pull reader pulling raw UTF-8 byte\nchunks from `refill ()` until `NONE`.\n\n",
+     "page": "sig/TOML_STREAM.md#val-fromchunks"
+    },
+    {
+     "kind": "val",
+     "name": "next",
+     "spec": "val next : reader -> (event * TomlPos.span) option",
+     "doc": "`next r` returns the next `(event, span)` from `r`, or `NONE` after `DocumentEnd`.\n\n**Raises** `TomlPos.TomlError` on lexical, syntax, UTF-8, version, or limit errors.\n\n",
+     "page": "sig/TOML_STREAM.md#val-next"
+    },
+    {
+     "kind": "val",
+     "name": "fold",
+     "spec": "val fold : (event * TomlPos.span * 'a -> 'a) -> 'a -> reader -> 'a",
+     "doc": "`fold f init r` folds `f` left-to-right over every `(event, span)` in `r`.\n\n",
+     "page": "sig/TOML_STREAM.md#val-fold"
+    },
+    {
+     "kind": "val",
+     "name": "app",
+     "spec": "val app : (event * TomlPos.span -> unit) -> reader -> unit",
+     "doc": "`app f r` applies `f` to every `(event, span)` in `r`.\n\n",
+     "page": "sig/TOML_STREAM.md#val-app"
+    },
+    {
+     "kind": "val",
+     "name": "toList",
+     "spec": "val toList : reader -> (event * TomlPos.span) list",
+     "doc": "`toList r` drains all remaining events from `r` into a list.\n\n",
+     "page": "sig/TOML_STREAM.md#val-tolist"
+    },
+    {
+     "kind": "type",
+     "name": "push_decoder",
+     "spec": "type push_decoder",
+     "doc": "An immutable incremental TOML event decoder.\n\n",
+     "page": "sig/TOML_STREAM.md#type-push_decoder"
+    },
+    {
+     "kind": "val",
+     "name": "pushDecoder",
+     "spec": "val pushDecoder : TomlConfig.config -> push_decoder",
+     "doc": "`pushDecoder cfg` creates a fresh incremental decoder under `cfg`.\n\n",
+     "page": "sig/TOML_STREAM.md#val-pushdecoder"
+    },
+    {
+     "kind": "val",
+     "name": "feed",
+     "spec": "val feed : push_decoder * Word8VectorSlice.slice -> (event * TomlPos.span) list * push_decoder",
+     "doc": "`feed (dec, slice)` processes `slice`, returning completed events and the\nupdated decoder state.\n\n**Raises** `TomlPos.TomlError` on malformed input or limit violations.\n\n",
+     "page": "sig/TOML_STREAM.md#val-feed"
+    },
+    {
+     "kind": "val",
+     "name": "finishPush",
+     "spec": "val finishPush : push_decoder -> (event * TomlPos.span) list",
+     "doc": "`finishPush dec` flushes end-of-document events from `dec`.\n\n**Raises** `TomlPos.TomlError` on truncated input or unclosed collections.\n\n",
+     "page": "sig/TOML_STREAM.md#val-finishpush"
+    },
+    {
+     "kind": "type",
+     "name": "writer",
+     "spec": "type writer",
+     "doc": "A streaming TOML event emitter.\n\n",
+     "page": "sig/TOML_STREAM.md#type-writer"
+    },
+    {
+     "kind": "val",
+     "name": "writerToSink",
+     "spec": "val writerToSink : TomlConfig.emit_config -> (string -> unit) -> writer",
+     "doc": "`writerToSink opts sink` creates a streaming emitter writing UTF-8 chunks to `sink`.\n\n",
+     "page": "sig/TOML_STREAM.md#val-writertosink"
+    },
+    {
+     "kind": "val",
+     "name": "writerToTextStream",
+     "spec": "val writerToTextStream : TomlConfig.emit_config -> TextIO.outstream -> writer",
+     "doc": "`writerToTextStream opts outs` creates a streaming emitter writing to `outs`.\n\n",
+     "page": "sig/TOML_STREAM.md#val-writertotextstream"
+    },
+    {
+     "kind": "val",
+     "name": "writerToBinStream",
+     "spec": "val writerToBinStream : TomlConfig.emit_config -> BinIO.outstream -> writer",
+     "doc": "`writerToBinStream opts outs` creates a streaming emitter writing UTF-8 bytes to `outs`.\n\n",
+     "page": "sig/TOML_STREAM.md#val-writertobinstream"
+    },
+    {
+     "kind": "val",
+     "name": "writeEvent",
+     "spec": "val writeEvent : writer * event -> unit",
+     "doc": "`writeEvent (w, ev)` emits `ev` to `w`.\n\n**Raises** `TomlPos.TomlError` (`Serialization`) if `ev` violates TOML event grammar.\n\n",
+     "page": "sig/TOML_STREAM.md#val-writeevent"
+    },
+    {
+     "kind": "val",
+     "name": "finishWriter",
+     "spec": "val finishWriter : writer -> unit",
+     "doc": "`finishWriter w` validates document completion and flushes `w`.\n\n",
+     "page": "sig/TOML_STREAM.md#val-finishwriter"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Toml": "TOML",
+  "TomlBuild": "TOML_BUILD",
+  "TomlConfig": "TOML_CONFIG",
+  "TomlCursor": "TOML_CURSOR",
+  "TomlDateTime": "TOML_DATE_TIME",
+  "TomlDoc": "TOML_DOC",
+  "TomlPath": "TOML_PATH",
+  "TomlPos": "TOML_POS",
+  "TomlStream": "TOML_STREAM"
+ }
+}

@@ -1,0 +1,5 @@
+requires random end
+exports (signature FIGURES_DOC, structure FiguresDoc)
+annotate "demand" in
+  figures.sml
+end

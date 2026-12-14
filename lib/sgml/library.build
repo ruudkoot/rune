@@ -1,0 +1,52 @@
+(* The SGML library (docs/plans/lib/sgml.md): full ISO 8879:1986 + Amendment 1
+   + TC1 (Annex J) + TC2 (Annex K WebSGML) streaming, validation, OASIS TR 9401
+   catalogs, grove-ready ADT, ESIS/RAST/XML/Pretty bridges, validating builders,
+   structural paths, lossless minimal-diff CST updating, and pure Huet zipper. *)
+requires collections unicode encoding uri entities pretty xml end
+exports (structure SgmlPos, signature SGML_POS,
+         structure SgmlDecl, signature SGML_DECL,
+         structure SgmlCatalog, signature SGML_CATALOG,
+         structure SgmlConfig, signature SGML_CONFIG,
+         structure SgmlDtd, signature SGML_DTD,
+         structure SgmlStream, signature SGML_STREAM,
+         structure Sgml, signature SGML,
+         structure SgmlBuild, signature SGML_BUILD,
+         structure SgmlPath, signature SGML_PATH,
+         structure SgmlDoc, signature SGML_DOC,
+         structure SgmlCursor, signature SGML_CURSOR)
+annotate "demand" in
+  sgml_pos_sig.sml
+  sgml_pos.sml
+  sgml_decl_sig.sml
+  sgml_decl.sml
+  sgml_catalog_sig.sml
+  sgml_catalog.sml
+  sgml_config_sig.sml
+  sgml_config.sml
+  sgml_input.sml
+  sgml_lexer.sml
+  sgml_model.sml
+  sgml_dtd_parse.sml
+  sgml_dtd_sig.sml
+  sgml_dtd.sml
+  sgml_features.sml
+  sgml_parser.sml
+  sgml_stream_sig.sml
+  sgml_stream.sml
+  sgml_types.sml
+  sgml_esis.sml
+  sgml_rast.sml
+  sgml_xml.sml
+  sgml_emit.sml
+  sgml_sig.sml
+  sgml.sml
+  sgml_build_sig.sml
+  sgml_build.sml
+  sgml_path_sig.sml
+  sgml_path.sml
+  sgml_cst.sml
+  sgml_doc_sig.sml
+  sgml_doc.sml
+  sgml_cursor_sig.sml
+  sgml_cursor.sml
+end

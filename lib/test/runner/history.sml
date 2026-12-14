@@ -1,56 +1,28 @@
 (* The history of runs: a table by path, read and written as TSV. *)
 structure History :> HISTORY =
 struct
-  type entry = {path : string, walls : real list, passed : bool, flips : int}
+  type entry = {path : string, walls : real list, passed : bool, flips : int, verdicts : bool list}
 
-  (* by path, in an AVL tree of strings, each node with its height: a
-     history is read in the order of its paths, which would make a plain
-     tree a list *)
-  datatype history = Leaf | Node of history * entry * history * int
+  (* the runs a record keeps: wall times and verdicts *)
+  val window = 5
 
-  val empty = Leaf
+  type history = entry StringMap.map
 
-  fun height Leaf = 0
-    | height (Node (_, _, _, h)) = h
-  fun node (l, e, r) = Node (l, e, r, 1 + Int.max (height l, height r))
-  fun rotateRight (Node (Node (a, x, b, _), y, c, _)) = node (a, x, node (b, y, c))
-    | rotateRight t = t
-  fun rotateLeft (Node (a, x, Node (b, y, c, _), _)) = node (node (a, x, b), y, c)
-    | rotateLeft t = t
-  fun balance (l, e, r) =
-    let val d = height l - height r
-    in
-      if d > 1 then
-        (case l of
-           Node (ll, _, lr, _) => rotateRight (node (if height lr > height ll then rotateLeft l else l, e, r))
-         | Leaf => node (l, e, r))
-      else if d < ~1 then
-        (case r of
-           Node (rl, _, rr, _) => rotateLeft (node (l, e, if height rl > height rr then rotateRight r else r))
-         | Leaf => node (l, e, r))
-      else node (l, e, r)
-    end
+  val empty : history = StringMap.empty
 
-  fun find (Leaf, _) = NONE
-    | find (Node (l, e, r, _), p) =
-        case String.compare (p, #path e) of LESS => find (l, p) | GREATER => find (r, p) | EQUAL => SOME e
+  fun find (h, p) = StringMap.find (h, p)
 
-  fun insert (Leaf, e) = node (Leaf, e, Leaf)
-    | insert (Node (l, x, r, h), e) =
-        case String.compare (#path e, #path x) of
-          LESS => balance (insert (l, e), x, r)
-        | GREATER => balance (l, x, insert (r, e))
-        | EQUAL => Node (l, e, r, h)
+  fun insert (h, e : entry) = StringMap.insert (h, #path e, e)
 
-  fun entries h =
-    let fun go (Leaf, acc) = acc | go (Node (l, e, r, _), acc) = go (l, e :: go (r, acc)) in go (h, []) end
+  fun entries h = StringMap.listItems h
 
   fun record (h, {path, wall, passed}) =
     case find (h, path) of
-      NONE => insert (h, {path = path, walls = [wall], passed = passed, flips = 0})
-    | SOME {walls, passed = earlier, flips, ...} =>
-        insert (h, {path = path, walls = List.take (wall :: walls, Int.min (5, 1 + length walls)), passed = passed,
-                    flips = if earlier = passed then flips else flips + 1})
+      NONE => insert (h, {path = path, walls = [wall], passed = passed, flips = 0, verdicts = [passed]})
+    | SOME {walls, passed = earlier, flips, verdicts, ...} =>
+        insert (h, {path = path, walls = List.take (wall :: walls, Int.min (window, 1 + length walls)), passed = passed,
+                    flips = if earlier = passed then flips else flips + 1,
+                    verdicts = List.take (passed :: verdicts, Int.min (window, 1 + length verdicts))})
 
   fun cost (h, p) =
     case find (h, p) of
@@ -59,18 +31,36 @@ struct
 
   fun failedLast (h, p) = case find (h, p) of SOME {passed, ...} => not passed | NONE => false
 
-  (* path, walls joined by commas, 1 or 0, flips *)
-  fun line ({path, walls, passed, flips} : entry) =
-    path ^ "\t" ^ String.concatWith "," (List.map (Real.fmt (StringCvt.FIX (SOME 3))) walls) ^ "\t"
-    ^ (if passed then "1" else "0") ^ "\t" ^ Int.toString flips ^ "\n"
+  fun shaky ({passed, verdicts, ...} : entry) =
+    let fun changed (a :: (rest as b :: _)) = a <> b orelse changed rest
+          | changed _ = false
+    in not passed orelse changed verdicts end
 
+  fun bit b = if b then "1" else "0"
+
+  (* path, walls joined by commas, 1 or 0, flips, and the verdicts as 1 or
+     0 joined by commas, newest first *)
+  fun line ({path, walls, passed, flips, verdicts} : entry) =
+    path ^ "\t" ^ String.concatWith "," (List.map (Real.fmt (StringCvt.FIX (SOME 3))) walls) ^ "\t"
+    ^ bit passed ^ "\t" ^ Int.toString flips ^ "\t" ^ String.concatWith "," (List.map bit verdicts) ^ "\n"
+
+  (* a line of before the verdicts has four fields: its last verdict alone *)
   fun parse l =
-    case String.fields (fn c => c = #"\t") l of
-      [path, walls, passed, flips] =>
-        (case (List.mapPartial Real.fromString (String.tokens (fn c => c = #",") walls), Int.fromString flips) of
-           (ws, SOME f) => SOME {path = path, walls = ws, passed = passed = "1", flips = f}
-         | _ => NONE)
-    | _ => NONE
+    let
+      fun entry (path, walls, passed, flips, verdicts) =
+        case (List.mapPartial Real.fromString (String.tokens (fn c => c = #",") walls), Int.fromString flips) of
+          (ws, SOME f) =>
+            let val last = passed = "1"
+                val vs = List.map (fn v => v = "1") (String.tokens (fn c => c = #",") verdicts)
+            in SOME {path = path, walls = ws, passed = last, flips = f,
+                     verdicts = if null vs then [last] else List.take (vs, Int.min (window, length vs))} end
+        | _ => NONE
+    in
+      case String.fields (fn c => c = #"\t") l of
+        [path, walls, passed, flips] => entry (path, walls, passed, flips, "")
+      | [path, walls, passed, flips, verdicts] => entry (path, walls, passed, flips, verdicts)
+      | _ => NONE
+    end
 
   fun read file =
     let
@@ -78,8 +68,8 @@ struct
       fun go h = case TextIO.inputLine s of
                    NONE => h
                  | SOME l => go (case parse (String.substring (l, 0, size l - 1)) of SOME e => insert (h, e) | NONE => h)
-    in go Leaf before TextIO.closeIn s end
-    handle IO.Io _ => Leaf
+    in go empty before TextIO.closeIn s end
+    handle IO.Io _ => empty
 
   fun write (file, h) =
     let

@@ -1,0 +1,5 @@
+name	kind	signature	realisations	status	origin	source
+XPATH	signature			required	declared	lib/xpath/xpath_sig.sml
+XPATH_EVAL	signature			required	declared	lib/xpath/xpath_eval_sig.sml
+XPath	structure	XPATH		required	claimed	lib/xpath/xpath.sml
+XPathEval	structure	XPATH_EVAL		required	claimed	lib/xpath/xpath_eval.sml

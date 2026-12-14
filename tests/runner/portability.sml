@@ -101,11 +101,21 @@ struct
        timeout = Time.fromSeconds 7200, cap = 0, cpus = cpus, memory = memory, pools = pools, exclusive = false, after = [],
        judge = Run.exitZero} : Run.command Test.tree
 
-  (* a VM under qemu needs qemu, registered for its machine *)
-  fun needs vm t = if String.isSubstring "ppc64" vm orelse String.isSubstring "aarch64" vm then Test.requires ["qemu"] t else t
+  (* a VM needs itself made and bin/rune-windows, which runs it; under qemu,
+     qemu registered for its machine *)
+  fun needs vm t =
+    Test.needs [vm, "bin/rune-windows"] (if String.isSubstring "ppc64" vm orelse String.isSubstring "aarch64" vm then Test.requires ["qemu"] t else t)
+
+  (* what the portability tests run: the VMs of other machines (make
+     portability), the stack compiler, and the programs that run them, with
+     what the matrix's run inside needs (a run that makes nothing makes
+     nothing inside either) *)
+  val made = ["bin/runevm-stack32", "bin/runevm-stack-ppc64", "bin/runevm32", "bin/runevm-ppc64", "bin/runevm-aarch64",
+              "build/register/divconst_test-aarch64", "bin/rune", "bin/rune-stack", "bin/rune-windows", "bin/rune-matrix",
+              "bin/runevm", "bin/runevm-stack"]
 
   val tree =
-    Test.tag "nightly" (Test.tag "test-portability" (Test.tag "portability" (Test.tag "vm"
+    Test.needs made (Test.tag "nightly" (Test.tag "test-portability" (Test.tag "portability" (Test.tag "vm"
       (Test.describe ""
          [Test.describe "portability"
             (List.concat (List.map (fn (family, _, _, vms, def) =>
@@ -122,6 +132,6 @@ struct
                                                          Int.max (1, Runtime.processors () div 2), 2000, ["matrix"]))]),
           Test.requires ["qemu"] (Oracles.jitTree ("bin/runevm-aarch64", "port-jit")),
           (* the steps of a division by a constant on aarch64 (functors-units M1) *)
-          Test.requires ["qemu"] (Test.tag "covers:tests/register/divconst_test.c"
-            (script ("port-divconst/aarch64", "exec build/register/divconst_test-aarch64", 1, 100, [])))]))))
+          Test.requires ["qemu"] (Components.tag ["runtime/register", "runtime/jit"]
+            (script ("port-divconst/aarch64", "exec build/register/divconst_test-aarch64", 1, 100, [])))])))))
 end

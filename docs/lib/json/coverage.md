@@ -6,8 +6,17 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`JSON`](sig/JSON.md) | 11 | 11 | 100% | 8 | 8 |
-| **all** | 11 | 11 | 100% | 8 | 8 |
+| [`JSON`](sig/JSON.md) | 40 | 40 | 100% | 36 | 36 |
+| [`JSON_BUILD`](sig/JSON_BUILD.md) | 12 | 12 | 100% | 11 | 11 |
+| [`JSON_CONFIG`](sig/JSON_CONFIG.md) | 26 | 26 | 100% | 12 | 12 |
+| [`JSON_CURSOR`](sig/JSON_CURSOR.md) | 23 | 23 | 100% | 22 | 22 |
+| [`JSON_DOC`](sig/JSON_DOC.md) | 32 | 32 | 100% | 30 | 30 |
+| [`JSON_PATCH`](sig/JSON_PATCH.md) | 9 | 9 | 100% | 7 | 7 |
+| [`JSON_PATH`](sig/JSON_PATH.md) | 8 | 8 | 100% | 6 | 6 |
+| [`JSON_POINTER`](sig/JSON_POINTER.md) | 17 | 17 | 100% | 15 | 15 |
+| [`JSON_POS`](sig/JSON_POS.md) | 10 | 10 | 100% | 3 | 3 |
+| [`JSON_STREAM`](sig/JSON_STREAM.md) | 27 | 27 | 100% | 21 | 21 |
+| **all** | 204 | 204 | 100% | 163 | 163 |
 
 ## Members a signature describes
 
@@ -16,12 +25,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-1 structures have a page, with 11 members, of which 11 (100%) are described by a signature.
+10 structures have a page, with 204 members, of which 204 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 10 of them, in [`JSON`](sig/JSON.md) (10).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 22 of them, in [`JSON`](sig/JSON.md) (13), [`JSON_BUILD`](sig/JSON_BUILD.md) (1), [`JSON_CONFIG`](sig/JSON_CONFIG.md) (1), [`JSON_DOC`](sig/JSON_DOC.md) (1), [`JSON_PATCH`](sig/JSON_PATCH.md) (1), [`JSON_PATH`](sig/JSON_PATH.md) (1), [`JSON_POINTER`](sig/JSON_POINTER.md) (1), [`JSON_POS`](sig/JSON_POS.md) (3).
 
 ---
 

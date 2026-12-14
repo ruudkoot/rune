@@ -1,11 +1,36 @@
-# The tier nightly (docs/testing.md, Tiers, profiles and what changed) once a
-# day, on a machine set up as check.yml's plus the portability sysroots
-# (cloud/SETUP.md, Optional tools): what make check does not run -- the
-# sanitizers, stress, the VMs of other machines under qemu, every
-# configuration of the matrix, the hosts' runs of the libraries, native code
-# under stress. A test whose capability the machine lacks (Windows, here) is
-# skipped with its reason. The runner's summary goes to the job's page, and
-# its JUnit and failures to the artefact.
+# The level nightly (docs/testing.md, Levels and CI) once a day, built once
+# and run in jobs at once (the testing-time roadmap's D8 and M9), on a
+# machine set up as check.yml's plus the portability sysroots
+# (cloud/SETUP.md, Optional tools). Beside it, the job archives keeps the
+# archives of the hosts' releases in a cache keyed by their pins (below).
+# The job build makes what the tests
+# need, the VMs of other machines among them, and hands its tree to the
+# test jobs as one tar, which keeps the files' modes and times. Then:
+#
+# - rune: Rune's own tests, the level campaign (the level nightly less the
+#   hosts' tests), in a job for each group of components: rhc in two
+#   shards, the compiler, the language and runtime, the tools, the rest;
+# - hosts, cross, oracles: the hosts' tests (the level nightly less the
+#   campaign and measure), a job for each SML host (its suite host:NAME),
+#   one for cross/* (host:cross, which needs all six) and one for the
+#   outside oracles (the other Prologs and Schemes, the Python, image, font
+#   and SVG libraries), each test run once more when it fails
+#   (docs/testing.md, Flaky tests); their failure fails none of the jobs
+#   rune;
+# - compiler-mutants: the mutants of the compiler and of the cache, in
+#   four shards;
+# - sdl: headless SDL and the shared Win32 behaviour;
+# - measure: the harnesses that measure, alone on a runner;
+# - guard: the coverage guard, the level milestone held to its baseline,
+#   its mutants and replays on Sundays and after the compiler changed;
+# - report: the summaries of the jobs, which fails when one of Rune's
+#   failed (rune, compiler-mutants, sdl), and lists the hosts' (hosts,
+#   cross, oracles), measure's and guard's results apart.
+#
+# A test whose capability the machine lacks (Windows, here) is skipped with
+# its reason. The tests run at -j 2, set here so that runs compare (the
+# runner would take the processors less the load it finds at its start),
+# each job with its own history kept between runs.
 name: nightly
 
 on:
@@ -16,53 +41,83 @@ on:
 permissions:
   contents: read
 
+env:
+  FFI: "yes"
+
 jobs:
-  # The compiler's mutants in full (docs/testing.md, Mutants of the compiler):
-  # hours on two cores, too long for make check, which only builds them, and
-  # for the job below. It fails where a mutant stops compiling or a mutant a
-  # lint catches stops being caught.
-  compiler-mutants:
+  # The archives of the hosts' releases (scripts/fetch-hosts.sh --archives:
+  # <prefix>/src/*.tgz and *.tar.gz, SML/NJ 110.99.9's parts among them), a
+  # cache of their own keyed by the pins alone, the lines
+  # VARIABLE=${VARIABLE:-VALUE} of scripts/fetch-hosts.sh. A change to the
+  # script empties the hosts' caches below (their keys hash it); where it
+  # keeps the pins, the hosts are built again from these archives with no
+  # fetch, and SML/NJ's server, one machine under two names, which
+  # GitHub's runners have not always reached, is needed only on a night
+  # that changed one of its pins, or after GitHub evicted this entry. They
+  # are fetched here once, beside build, and the jobs hosts and cross
+  # restore them where their own caches miss. An entry is saved only
+  # whole: where a fetch fails nothing is saved, and those jobs fetch what
+  # they lack themselves (fetch-hosts.sh gives a machine up after four
+  # failed connects in a row). An older entry (a pin changed) brings the
+  # archives of the other pins; those that the run did not touch, the old
+  # pin's, are dropped before the save. It is restored every night, so
+  # that GitHub, which evicts an entry unused for a week, keeps it.
+  archives:
     runs-on: ubuntu-24.04
-    timeout-minutes: 350
-    env:
-      FFI: "yes"
+    timeout-minutes: 30
+    outputs:
+      key: ${{ steps.pins.outputs.key }}
     steps:
       - uses: actions/checkout@v4
 
-      - name: Packages
+      - name: The pins
+        id: pins
         run: |
-          sudo apt-get update -q
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
-            libgmp-dev libffi-dev pkg-config gcc-multilib cmake g++ python3
+          pins=$(grep -E '^[A-Z0-9_]+=\$\{[A-Z0-9_]+:-' scripts/fetch-hosts.sh | sha256sum | cut -c1-16)
+          echo "key=rune-archives-$RUNNER_OS-$RUNNER_ARCH-$pins" >> "$GITHUB_OUTPUT"
 
-      - name: Host SML systems (cache)
-        uses: actions/cache@v4
+      - name: The archives (cache)
+        id: archives-cache
+        uses: actions/cache/restore@v4
         with:
-          path: ~/.local/rune-hosts
-          key: rune-hosts-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/fetch-hosts.sh') }}
+          path: |
+            ~/.local/rune-hosts/src/*.tgz
+            ~/.local/rune-hosts/src/*.tar.gz
+          key: ${{ steps.pins.outputs.key }}
+          restore-keys: rune-archives-${{ runner.os }}-${{ runner.arch }}-
 
-      - name: make hosts
-        run: make hosts
+      - name: The archives (fetch)
+        id: fetch
+        if: steps.archives-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: |
+          touch "$RUNNER_TEMP/archives-start"
+          sh scripts/fetch-hosts.sh --archives all
+          find ~/.local/rune-hosts/src -maxdepth 1 -type f \( -name '*.tgz' -o -name '*.tar.gz' \) \
+            ! -newer "$RUNNER_TEMP/archives-start" -print -delete
 
-      - name: make test-compiler-mutants
-        run: env --default-signal=PIPE make test-compiler-mutants
-
-      - name: Keep the verdicts
-        if: always()
-        uses: actions/upload-artifact@v4
+      - name: The archives (cache, save)
+        if: steps.archives-cache.outputs.cache-hit != 'true' && steps.fetch.outcome == 'success'
+        uses: actions/cache/save@v4
         with:
-          name: compiler-mutants
-          path: tests/out/compiler-mutants/*
-          if-no-files-found: ignore
-          retention-days: 14
+          path: |
+            ~/.local/rune-hosts/src/*.tgz
+            ~/.local/rune-hosts/src/*.tar.gz
+          key: ${{ steps.pins.outputs.key }}
 
-  nightly:
+  build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 360
-    env:
-      FFI: "yes"
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+
+      # Every file and directory of the checkout at one old time, which each
+      # job sets alike, and a mark of the build's start: what is newer at
+      # its end, the build made or changed (check.yml).
+      - name: The sources' times
+        run: |
+          find . -path ./.git -prune -o -exec touch -h -d @946684800 {} +
+          touch "$RUNNER_TEMP/build-start"
 
       - name: Packages
         run: |
@@ -73,30 +128,803 @@ jobs:
           v=$(gcc -dumpversion | cut -d. -f1)
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
             libgmp-dev libffi-dev pkg-config gcc-multilib cmake g++ python3 gdb lldb dwarfdump valgrind \
-            python3-jupyter-client python3-zmq \
+            python3-jupyter-client python3-zmq zstd \
             qemu-user clang \
             libc6-dev-ppc64-cross binutils-powerpc64-linux-gnu \
-            libgcc-${v:-13}-dev-ppc64-cross \
+            "libgcc-${v:-13}-dev-ppc64-cross" \
             libc6-dev-arm64-cross binutils-aarch64-linux-gnu \
-            libgcc-${v:-13}-dev-arm64-cross
+            "libgcc-${v:-13}-dev-arm64-cross"
           python3 -c 'import jupyter_client, zmq'
+          # binfmt as the jobs rune have it, so that the capabilities the
+          # runner finds here are theirs (below)
           sudo sh -c 'cat /usr/lib/binfmt.d/qemu-ppc64.conf > /proc/sys/fs/binfmt_misc/register' || true
           sudo sh -c 'cat /usr/lib/binfmt.d/qemu-aarch64.conf > /proc/sys/fs/binfmt_misc/register' || true
 
-      - name: Host SML systems (cache)
+      # The Rune release of make hosts, no other host: the hosts' builds
+      # are the hosts' suites', which the job hosts makes (below).
+      - name: The Rune release (cache)
         uses: actions/cache@v4
         with:
           path: ~/.local/rune-hosts
           key: rune-hosts-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/fetch-hosts.sh') }}
 
-      # fetch-hosts.sh puts SIGPIPE back at its default before SML/NJ links
-      # its heap. The heap records the disposition and restores it on
-      # startup, which would undo the flag on the run below.
       - name: make hosts
         run: make hosts
 
       - name: make check-tools portability
         run: make check-tools portability
+
+      # What else the level campaign's tests that can run here name, and a
+      # second dry run that fails the build if a target is still missing or
+      # out of date (check.yml): the jobs rune make nothing (--no-build).
+      - name: What else the level campaign needs
+        env:
+          NATIVE_HOST: "yes"
+          MAKE: make
+        run: |
+          bin/rune-test run --level campaign --dry-run > "$RUNNER_TEMP/dry-run"
+          sed -n 's/^make \([^ ]*\)  (missing or out of date)$/\1/p' "$RUNNER_TEMP/dry-run" > "$RUNNER_TEMP/stale"
+          if [ -s "$RUNNER_TEMP/stale" ]; then xargs make -k < "$RUNNER_TEMP/stale"; fi
+          bin/rune-test run --no-build --level campaign --dry-run > "$RUNNER_TEMP/dry-run"
+          if grep '(missing or out of date)$' "$RUNNER_TEMP/dry-run"; then exit 1; fi
+          grep '^dry run' "$RUNNER_TEMP/dry-run"
+
+      # What the build made or changed, by its time, each entry alone with
+      # its mode and time (check.yml); not the runs (tests/out).
+      - name: Pack the build
+        run: |
+          find . \( -path ./.git -o -path ./tests/out \) -prune \
+            -o -newer "$RUNNER_TEMP/build-start" -print0 \
+            | tar --null --no-recursion -T - -c -f - | zstd -T0 -3 -q -o "$RUNNER_TEMP/build.tar.zst"
+          ls -l "$RUNNER_TEMP/build.tar.zst"
+
+      - name: Keep the build
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-build
+          path: ${{ runner.temp }}/build.tar.zst
+          compression-level: 0
+          retention-days: 1
+
+  # Rune's own tests, a group of components to a job, each group the tests
+  # of its components that no group above holds, and rest what none does:
+  # together the level campaign, each test once but those that tests of
+  # two groups wait for. rhc, the largest, is in two shards.
+  rune:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: rhc-1
+            select: --component rhc --shard 1/2
+          - group: rhc-2
+            select: --component rhc --shard 2/2
+          - group: compiler
+            select: --component compiler '!tag:component:rhc'
+          - group: lang
+            select: >-
+              --component lang,runtime,runtime/gc,runtime/jit,runtime/register,runtime/stack,opt-native
+              '!tag:component:rhc & !tag:component:compiler'
+          - group: tools
+            select: >-
+              --component rscheme,rprolog,lsp,repl,dap,jupyter,zmtp,jsonrpc,terminal
+              '!tag:component:rhc & !tag:component:compiler & !tag:component:lang & !tag:component:runtime
+              & !tag:component:runtime/gc & !tag:component:runtime/jit & !tag:component:runtime/register
+              & !tag:component:runtime/stack & !tag:component:opt-native'
+          - group: rest
+            select: >-
+              '!tag:component:rhc & !tag:component:compiler & !tag:component:lang & !tag:component:runtime
+              & !tag:component:runtime/gc & !tag:component:runtime/jit & !tag:component:runtime/register
+              & !tag:component:runtime/stack & !tag:component:opt-native & !tag:component:rscheme
+              & !tag:component:rprolog & !tag:component:lsp & !tag:component:repl & !tag:component:dap
+              & !tag:component:jupyter & !tag:component:zmtp & !tag:component:jsonrpc & !tag:component:terminal'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The sources' times
+        run: find . -path ./.git -prune -o -exec touch -h -d @946684800 {} +
+
+      - name: Packages
+        run: |
+          sudo apt-get update -q
+          v=$(gcc -dumpversion | cut -d. -f1)
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
+            libgmp-dev libffi-dev pkg-config gcc-multilib cmake g++ python3 gdb lldb dwarfdump valgrind \
+            python3-jupyter-client python3-zmq zstd \
+            qemu-user clang \
+            libc6-dev-ppc64-cross binutils-powerpc64-linux-gnu \
+            "libgcc-${v:-13}-dev-ppc64-cross" \
+            libc6-dev-arm64-cross binutils-aarch64-linux-gnu \
+            "libgcc-${v:-13}-dev-arm64-cross"
+          python3 -c 'import jupyter_client, zmq'
+          sudo sh -c 'cat /usr/lib/binfmt.d/qemu-ppc64.conf > /proc/sys/fs/binfmt_misc/register' || true
+          sudo sh -c 'cat /usr/lib/binfmt.d/qemu-aarch64.conf > /proc/sys/fs/binfmt_misc/register' || true
+
+      - name: The build (download)
+        uses: actions/download-artifact@v4
+        with:
+          name: nightly-build
+          path: ${{ runner.temp }}
+
+      - name: The build (unpack)
+        run: |
+          zstd -d -q -c "$RUNNER_TEMP/build.tar.zst" | tar -x -f -
+          rm -f "$RUNNER_TEMP/build.tar.zst"
+
+      # The compiler that builds stage 0 is chosen anew by every make that
+      # reaches bin/rune (scripts/boot-host.sh), which fetches the Rune
+      # release the job build chose when it is not installed: fetched once
+      # here, before the tests' makes.
+      - name: The boot host
+        run: make build/bootstrap/boot.host && cat build/bootstrap/boot.host
+
+      # The frozen layer's stats taken again here (make basis-cache-stats):
+      # lib/cache's stat memo holds the build's (device, inode, the times a
+      # file was written and changed), with which no file of this job's
+      # agrees, so that every compile would read and hash the libraries'
+      # sources again, which the instruction budgets of tests/perf count
+      # (docs/units.md, The stat memo). After the boot host: a file the
+      # unpack wrote is more than two seconds old by then, as the memo asks
+      - name: The frozen layer's stats
+        run: make basis-cache-stats
+
+      # The runner's history, each test's last walls, which orders its jobs,
+      # the longest first (docs/testing.md, Running the tests): kept between
+      # runs of this group on this branch (a branch's first run takes the
+      # latest of any it may read, master's), and saved even when a test
+      # fails (not when the run is cancelled). A cache entry is written once,
+      # so each run saves one of its own.
+      - name: Test history (restore)
+        uses: actions/cache/restore@v4
+        with:
+          path: build/test-history.tsv
+          key: test-history-${{ github.workflow }}-${{ github.job }}-${{ matrix.group }}-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            test-history-${{ github.workflow }}-${{ github.job }}-${{ matrix.group }}-${{ github.head_ref || github.ref_name }}-
+            test-history-${{ github.workflow }}-${{ github.job }}-${{ matrix.group }}-
+
+      # SIGPIPE back at its default (check.yml); NATIVE_HOST and MAKE are
+      # what make check-campaign gives the runner (Makefile, RUNE_TEST);
+      # --no-build: the job makes nothing, and a target the build did not
+      # leave up to date is an error of the tests that need it.
+      - name: bin/rune-test run --level campaign (${{ matrix.group }})
+        run: |
+          env --default-signal=PIPE NATIVE_HOST=yes MAKE=make \
+            bin/rune-test run -j 2 --no-build --level campaign ${{ matrix.select }}
+
+      - name: Test history (save)
+        if: ${{ !cancelled() && hashFiles('build/test-history.tsv') != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: build/test-history.tsv
+          key: test-history-${{ github.workflow }}-${{ github.job }}-${{ matrix.group }}-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Keep the runner's results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-rune-${{ matrix.group }}
+          path: |
+            tests/out/r/*/summary.md
+            tests/out/r/*/junit.xml
+            tests/out/r/*/events.jsonl
+            tests/out/r/*/failed
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The hosts' tests (the level nightly less the campaign and measure:
+  # docs/testing.md, Hosts), a job for each SML host, its suite host:NAME
+  # with what that waits for: the host's build of the compiler compiling
+  # and running the tests, its matrix of the Basis with its report
+  # (tests/out/matrix/report-NAME.md, of its configurations alone), its
+  # library and FFI runs. Each is tagged flaky, and runs once more when it
+  # fails; a known failure goes into tests/runner/quarantine.txt with its
+  # end date (docs/testing.md, Flaky tests). Strict: a host that did not
+  # install is an error, not a skip. The job makes what its tests need that
+  # the build did not: the host's own builds, which make check-tools leaves
+  # out since the testing-time roadmap's M6. MLKit's, the longest, first.
+  # Its failure fails none of the jobs rune: report lists it apart.
+  hosts:
+    needs: [build, archives]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [mlkit, mlton, smlnj-dev, smlnj32, smlnj-legacy, polyml]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The sources' times
+        run: find . -path ./.git -prune -o -exec touch -h -d @946684800 {} +
+
+      # What the hosts' builds and runs take (the compiler-mutants' set):
+      # gcc-multilib for SML/NJ's 32-bit build, cmake and g++ for SML/NJ
+      # 2026.2's LLVM where it is built here (no cache).
+      - name: Packages
+        run: |
+          sudo apt-get update -q
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
+            libgmp-dev libffi-dev pkg-config gcc-multilib cmake g++ python3 zstd
+
+      # The host and the Rune release, a cache of their own: fetch-hosts.sh's
+      # <prefix>/<host>-<version> and the link <prefix>/<host> it reads back
+      # (and SML/NJ 110.99.9's other link, smlnj), and the release in its
+      # versioned directory, <prefix>/rune-X.Y, which every make here runs
+      # (bin/rune-build, stage 0's choice: scripts/boot-host.sh), not the
+      # link <prefix>/rune. Where there is no entry yet (a first run, or one
+      # GitHub evicted), the cache of every host that the job cross keeps,
+      # so that no job builds SML/NJ 2026.2's LLVM again when one has, and
+      # the archives (the job archives), so that what is built here is
+      # built with no fetch; this job's entry is then saved with its host
+      # and the release alone, as soon as make hosts has installed them
+      # (below). An install restored needs no archive: fetch-hosts.sh
+      # fetches nothing for a host that is there.
+      - name: The host and the release (cache)
+        id: host-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.local/rune-hosts/${{ matrix.host }}
+            ~/.local/rune-hosts/${{ matrix.host }}-[0-9]*
+            ~/.local/rune-hosts/rune-[0-9]*
+            ${{ matrix.host == 'smlnj-legacy' && '~/.local/rune-hosts/smlnj' || '' }}
+          key: rune-hosts-${{ runner.os }}-${{ runner.arch }}-${{ matrix.host }}-${{ hashFiles('scripts/fetch-hosts.sh') }}
+
+      - name: Every host (cache, where the host has none)
+        if: steps.host-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.local/rune-hosts/*
+            !~/.local/rune-hosts/src
+          key: rune-hosts-all-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/fetch-hosts.sh') }}
+
+      - name: The archives (cache, where the host has none)
+        if: steps.host-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.local/rune-hosts/src/*.tgz
+            ~/.local/rune-hosts/src/*.tar.gz
+          key: ${{ needs.archives.outputs.key }}
+          restore-keys: rune-archives-${{ runner.os }}-${{ runner.arch }}-
+
+      # fetch-hosts.sh puts SIGPIPE back at its default before SML/NJ links
+      # its heap. The heap records the disposition and restores it on
+      # startup, which would undo the flag on the run of the tests.
+      - name: make hosts HOSTS="rune ${{ matrix.host }}"
+        run: make hosts HOSTS="rune ${{ matrix.host }}"
+
+      # Saved once make hosts has installed them, not at the job's end,
+      # which saves nothing when a test fails: a host is cached when its
+      # tests fail, never when its fetch or build did (the step above failed).
+      - name: The host and the release (cache, save)
+        if: steps.host-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.local/rune-hosts/${{ matrix.host }}
+            ~/.local/rune-hosts/${{ matrix.host }}-[0-9]*
+            ~/.local/rune-hosts/rune-[0-9]*
+            ${{ matrix.host == 'smlnj-legacy' && '~/.local/rune-hosts/smlnj' || '' }}
+          key: ${{ steps.host-cache.outputs.cache-primary-key }}
+
+      - name: The build (download)
+        uses: actions/download-artifact@v4
+        with:
+          name: nightly-build
+          path: ${{ runner.temp }}
+
+      - name: The build (unpack)
+        run: |
+          zstd -d -q -c "$RUNNER_TEMP/build.tar.zst" | tar -x -f -
+          rm -f "$RUNNER_TEMP/build.tar.zst"
+
+      # Stage 0's compiler, the release that make hosts installed, chosen
+      # once before the tests' makes; and the frozen layer's stats (the
+      # jobs rune).
+      - name: The boot host
+        run: make build/bootstrap/boot.host && cat build/bootstrap/boot.host
+
+      - name: The frozen layer's stats
+        run: make basis-cache-stats
+
+      # MLton's builds one at a time, before the run's make, which makes
+      # what the tests need two at a time: each can take about 10 GB
+      # (docs/testing.md, Hosts), and the runner has 16. One that fails
+      # here the run's make meets again, and fails the tests that need it.
+      - name: MLton's builds, one at a time
+        if: matrix.host == 'mlton'
+        env:
+          NATIVE_HOST: "yes"
+          MAKE: make
+        run: |
+          bin/rune-test run --dry-run --level nightly 'tag:host:mlton' > "$RUNNER_TEMP/dry-run"
+          sed -n 's/^make \(bin\/[a-z]*-mlton\)  (missing or out of date)$/\1/p' "$RUNNER_TEMP/dry-run" > "$RUNNER_TEMP/mlton"
+          cat "$RUNNER_TEMP/mlton"
+          if [ -s "$RUNNER_TEMP/mlton" ]; then xargs make -j1 -k < "$RUNNER_TEMP/mlton" || echo "MLton's builds: one failed, which the run makes again"; fi
+
+      - name: Test history (restore)
+        uses: actions/cache/restore@v4
+        with:
+          path: build/test-history.tsv
+          key: test-history-${{ github.workflow }}-${{ github.job }}-${{ matrix.host }}-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            test-history-${{ github.workflow }}-${{ github.job }}-${{ matrix.host }}-${{ github.head_ref || github.ref_name }}-
+            test-history-${{ github.workflow }}-${{ github.job }}-${{ matrix.host }}-
+
+      # The host's outputs kept (the testing-time roadmap's M5; docs/
+      # testing.md, Hosts): the matrix's records of the host's runs and its
+      # runs of the libraries, each under a key of what it depends on (the
+      # host, its version and pin, the test, the suite's shared files, the
+      # harness and, for xc1, Rune's Basis: tests/runner/hostoutputs.sml),
+      # which a run whose key is unchanged judges again instead of running
+      # the host. An entry of the host's and the runner image's, with the
+      # pins in its key, so that a new image or pin starts from none; a new
+      # one each run, as an entry is written once, from the last any run
+      # saved. Before the save, what this run did not take nor keep goes
+      # (the stamp: a run sets the time of each entry it takes).
+      - name: The runner's image
+        id: image
+        run: echo "image=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
+
+      - name: The host's outputs (restore)
+        uses: actions/cache/restore@v4
+        with:
+          path: build/host-outputs
+          key: host-outputs-${{ runner.os }}-${{ runner.arch }}-${{ matrix.host }}-${{ steps.image.outputs.image }}-${{ hashFiles('scripts/fetch-hosts.sh') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            host-outputs-${{ runner.os }}-${{ runner.arch }}-${{ matrix.host }}-${{ steps.image.outputs.image }}-${{ hashFiles('scripts/fetch-hosts.sh') }}-
+
+      - name: bin/rune-test run --level nightly tag:host:${{ matrix.host }}
+        env:
+          RUNE_HOST_OUTPUTS: build/host-outputs
+        run: |
+          mkdir -p build/host-outputs && date -u > build/host-outputs.stamp
+          env --default-signal=PIPE NATIVE_HOST=yes MAKE=make \
+            bin/rune-test run -j 2 --strict --level nightly 'tag:host:${{ matrix.host }}'
+
+      - name: The host's outputs (prune)
+        if: ${{ !cancelled() && hashFiles('build/host-outputs.stamp') != '' }}
+        run: |
+          find build/host-outputs -mindepth 1 -maxdepth 1 \( -name '*.tmp.*' -o ! -newer build/host-outputs.stamp \) -exec rm -rf {} +
+          echo "entries: $(find build/host-outputs -mindepth 1 -maxdepth 1 | wc -l), $(du -sh build/host-outputs | cut -f1)"
+
+      - name: The host's outputs (save)
+        if: ${{ !cancelled() && hashFiles('build/host-outputs.stamp') != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: build/host-outputs
+          key: host-outputs-${{ runner.os }}-${{ runner.arch }}-${{ matrix.host }}-${{ steps.image.outputs.image }}-${{ hashFiles('scripts/fetch-hosts.sh') }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Test history (save)
+        if: ${{ !cancelled() && hashFiles('build/test-history.tsv') != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: build/test-history.tsv
+          key: test-history-${{ github.workflow }}-${{ github.job }}-${{ matrix.host }}-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      # The files that a failing test's reason names (a library suite's .out,
+      # a comparison's outputs), copied under the run's explain/, each at
+      # most 8 MB and 200 of them: the run's directory is too big to keep
+      # whole. With the run's make.log (make-question.log under --no-build).
+      - name: The failures' files
+        if: always()
+        run: |
+          for r in tests/out/r/*; do
+            [ -f "$r/events.jsonl" ] || continue
+            grep -v '"verdict":"\(PASS\|SKIP\|ACCEPTED\|FLAKY\|QUARANTINED\)"' "$r/events.jsonl" |
+              grep -o "$PWD/$r/[^ )\"]*" | sort -u | head -n 200 |
+              while read -r f; do
+                rel=${f#"$PWD/$r/"}
+                case $rel in failed/*|explain/*|make.log|make-question.log) continue ;; esac
+                [ -f "$f" ] || continue
+                mkdir -p "$r/explain/$(dirname "$rel")"
+                head -c 8388608 "$f" > "$r/explain/$rel"
+              done || true
+          done
+
+      - name: Keep the runner's results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-hosts-${{ matrix.host }}
+          path: |
+            tests/out/r/*/summary.md
+            tests/out/r/*/junit.xml
+            tests/out/r/*/events.jsonl
+            tests/out/r/*/failed
+            tests/out/r/*/make.log
+            tests/out/r/*/make-question.log
+            tests/out/r/*/explain
+            tests/out/r/*/host-outputs
+            tests/out/matrix/report*.md
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # cross/*, the seven builds of the compiler, runedoc and runeopt making
+  # the same bytes (host:cross): beside the jobs hosts, not after them as
+  # the testing-time roadmap's D6 has it, since it installs every host
+  # from a cache of its own and makes their builds itself, and nothing
+  # passes between the jobs; after them would add its wall to MLKit's.
+  # Up to 3 h, as theirs: a run with no cache builds every host first
+  # (SML/NJ 2026.2's LLVM the longest). Flaky and strict as theirs; its
+  # failure fails none of the jobs rune.
+  cross:
+    needs: [build, archives]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The sources' times
+        run: find . -path ./.git -prune -o -exec touch -h -d @946684800 {} +
+
+      - name: Packages
+        run: |
+          sudo apt-get update -q
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
+            libgmp-dev libffi-dev pkg-config gcc-multilib cmake g++ python3 zstd
+
+      # Every host, the cache that the job hosts had before each host had a
+      # job, which the jobs hosts start from where theirs is missing; saved
+      # once make hosts has installed them all, as theirs. Not <prefix>/src,
+      # where the archives are, which are a cache of their own (the job
+      # archives), restored where this one misses.
+      - name: Every host (cache)
+        id: all-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.local/rune-hosts/*
+            !~/.local/rune-hosts/src
+          key: rune-hosts-all-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/fetch-hosts.sh') }}
+
+      - name: The archives (cache, where the hosts have none)
+        if: steps.all-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.local/rune-hosts/src/*.tgz
+            ~/.local/rune-hosts/src/*.tar.gz
+          key: ${{ needs.archives.outputs.key }}
+          restore-keys: rune-archives-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: make hosts HOSTS=all
+        run: make hosts HOSTS=all
+
+      - name: Every host (cache, save)
+        if: steps.all-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.local/rune-hosts/*
+            !~/.local/rune-hosts/src
+          key: ${{ steps.all-cache.outputs.cache-primary-key }}
+
+      - name: The build (download)
+        uses: actions/download-artifact@v4
+        with:
+          name: nightly-build
+          path: ${{ runner.temp }}
+
+      - name: The build (unpack)
+        run: |
+          zstd -d -q -c "$RUNNER_TEMP/build.tar.zst" | tar -x -f -
+          rm -f "$RUNNER_TEMP/build.tar.zst"
+
+      - name: The boot host
+        run: make build/bootstrap/boot.host && cat build/bootstrap/boot.host
+
+      - name: The frozen layer's stats
+        run: make basis-cache-stats
+
+      # MLton's builds one at a time, as in the job hosts of MLton.
+      - name: MLton's builds, one at a time
+        env:
+          NATIVE_HOST: "yes"
+          MAKE: make
+        run: |
+          bin/rune-test run --dry-run --level nightly 'tag:host:cross' > "$RUNNER_TEMP/dry-run"
+          sed -n 's/^make \(bin\/[a-z]*-mlton\)  (missing or out of date)$/\1/p' "$RUNNER_TEMP/dry-run" > "$RUNNER_TEMP/mlton"
+          cat "$RUNNER_TEMP/mlton"
+          if [ -s "$RUNNER_TEMP/mlton" ]; then xargs make -j1 -k < "$RUNNER_TEMP/mlton" || echo "MLton's builds: one failed, which the run makes again"; fi
+
+      - name: Test history (restore)
+        uses: actions/cache/restore@v4
+        with:
+          path: build/test-history.tsv
+          key: test-history-${{ github.workflow }}-${{ github.job }}-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            test-history-${{ github.workflow }}-${{ github.job }}-${{ github.head_ref || github.ref_name }}-
+            test-history-${{ github.workflow }}-${{ github.job }}-
+
+      - name: bin/rune-test run --level nightly tag:host:cross
+        run: |
+          env --default-signal=PIPE NATIVE_HOST=yes MAKE=make \
+            bin/rune-test run -j 2 --strict --level nightly 'tag:host:cross'
+
+      - name: Test history (save)
+        if: ${{ !cancelled() && hashFiles('build/test-history.tsv') != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: build/test-history.tsv
+          key: test-history-${{ github.workflow }}-${{ github.job }}-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      # The files that a failing test's reason names (a library suite's .out,
+      # a comparison's outputs), copied under the run's explain/, each at
+      # most 8 MB and 200 of them: the run's directory is too big to keep
+      # whole. With the run's make.log (make-question.log under --no-build).
+      - name: The failures' files
+        if: always()
+        run: |
+          for r in tests/out/r/*; do
+            [ -f "$r/events.jsonl" ] || continue
+            grep -v '"verdict":"\(PASS\|SKIP\|ACCEPTED\|FLAKY\|QUARANTINED\)"' "$r/events.jsonl" |
+              grep -o "$PWD/$r/[^ )\"]*" | sort -u | head -n 200 |
+              while read -r f; do
+                rel=${f#"$PWD/$r/"}
+                case $rel in failed/*|explain/*|make.log|make-question.log) continue ;; esac
+                [ -f "$f" ] || continue
+                mkdir -p "$r/explain/$(dirname "$rel")"
+                head -c 8388608 "$f" > "$r/explain/$rel"
+              done || true
+          done
+
+      - name: Keep the runner's results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-hosts-cross
+          path: |
+            tests/out/r/*/summary.md
+            tests/out/r/*/junit.xml
+            tests/out/r/*/events.jsonl
+            tests/out/r/*/failed
+            tests/out/r/*/make.log
+            tests/out/r/*/make-question.log
+            tests/out/r/*/explain
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The outside oracles' suites, every host's test that is of no SML host's
+  # suite nor cross's: rprolog's and rscheme's comparisons with the other
+  # Prologs and Schemes, and the oracles of lib/image, lib/jpeg, lib/plot,
+  # lib/opentype and lib/svg (host:swipl, host:guile, host:pillow,
+  # host:fonttools, host:batik, ...; docs/testing.md, Hosts). Their packages
+  # only this job installs. Its tests need only what the build made
+  # (--no-build). Flaky and strict as the jobs hosts'; its failure fails
+  # none of the jobs rune.
+  oracles:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The sources' times
+        run: find . -path ./.git -prune -o -exec touch -h -d @946684800 {} +
+
+      - name: Packages
+        run: |
+          sudo apt-get update -q
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
+            libgmp-dev libffi-dev pkg-config gcc-multilib cmake g++ python3 zstd \
+            swi-prolog-nox gprolog guile-3.0 racket chezscheme chibi-scheme \
+            python3-pil python3-numpy python3-scipy python3-matplotlib liblcms2-2 imagemagick libgs-common \
+            python3-fonttools libfreetype6 libharfbuzz0b fonts-dejavu fonts-liberation fonts-urw-base35 \
+            libbatik-java default-jdk librsvg2-2 libcairo2 libxml2-utils
+          # the other Prologs and Schemes of the host suites pl/iso, pl/ext and
+          # scm/*/differential* (host:swipl, host:guile, ...), ImageMagick of
+          # lib/jpeg/diff_oracles (host:imagemagick), Batik and xmllint of
+          # lib/svg/diff_oracles
+          for p in swipl gprolog guile plt-r5rs plt-r6rs chezscheme chibi-scheme convert identify java javac xmllint; do command -v "$p"; done
+          # Batik's oracle wants Java 19 or later (the capability batik): the
+          # runner's /usr/bin/java and javac are its Temurin 17, which apt's
+          # OpenJDK 21 leaves the default.
+          for p in java javac; do sudo update-alternatives --set "$p" "/usr/lib/jvm/java-21-openjdk-amd64/bin/$p"; done
+          java -version && javac -version
+          # the Python oracles of lib/image, lib/jpeg, lib/plot and lib/opentype
+          # (host:pillow, host:lcms2, host:matplotlib, host:fonttools) and
+          # librsvg with Cairo (host:librsvg)
+          python3 -c 'import PIL, numpy, scipy.stats, matplotlib, fontTools.ttLib, ctypes; [ctypes.CDLL(l) for l in ("liblcms2.so.2", "libfreetype.so.6", "librsvg-2.so.2", "libcairo.so.2")]'
+
+      - name: The build (download)
+        uses: actions/download-artifact@v4
+        with:
+          name: nightly-build
+          path: ${{ runner.temp }}
+
+      - name: The build (unpack)
+        run: |
+          zstd -d -q -c "$RUNNER_TEMP/build.tar.zst" | tar -x -f -
+          rm -f "$RUNNER_TEMP/build.tar.zst"
+
+      # The Rune release, which the runner's make (its question, here) runs
+      # (bin/rune-build, stage 0's choice), fetched once; and the frozen
+      # layer's stats (the jobs rune).
+      - name: The boot host
+        run: make build/bootstrap/boot.host && cat build/bootstrap/boot.host
+
+      - name: The frozen layer's stats
+        run: make basis-cache-stats
+
+      - name: Test history (restore)
+        uses: actions/cache/restore@v4
+        with:
+          path: build/test-history.tsv
+          key: test-history-${{ github.workflow }}-${{ github.job }}-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            test-history-${{ github.workflow }}-${{ github.job }}-${{ github.head_ref || github.ref_name }}-
+            test-history-${{ github.workflow }}-${{ github.job }}-
+
+      # The hosts' tests less those of the SML hosts and cross: an oracle
+      # added to a host suite lands here.
+      - name: bin/rune-test run --level nightly (the oracles)
+        run: |
+          env --default-signal=PIPE NATIVE_HOST=yes MAKE=make \
+            bin/rune-test run -j 2 --no-build --strict --level nightly \
+            '!tag:campaign & !tag:measure & !tag:host:mlton & !tag:host:polyml & !tag:host:smlnj-legacy
+            & !tag:host:smlnj-dev & !tag:host:smlnj32 & !tag:host:mlkit & !tag:host:cross'
+
+      - name: Test history (save)
+        if: ${{ !cancelled() && hashFiles('build/test-history.tsv') != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: build/test-history.tsv
+          key: test-history-${{ github.workflow }}-${{ github.job }}-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      # The files that a failing test's reason names (a library suite's .out,
+      # a comparison's outputs), copied under the run's explain/, each at
+      # most 8 MB and 200 of them: the run's directory is too big to keep
+      # whole. With the run's make.log (make-question.log under --no-build).
+      - name: The failures' files
+        if: always()
+        run: |
+          for r in tests/out/r/*; do
+            [ -f "$r/events.jsonl" ] || continue
+            grep -v '"verdict":"\(PASS\|SKIP\|ACCEPTED\|FLAKY\|QUARANTINED\)"' "$r/events.jsonl" |
+              grep -o "$PWD/$r/[^ )\"]*" | sort -u | head -n 200 |
+              while read -r f; do
+                rel=${f#"$PWD/$r/"}
+                case $rel in failed/*|explain/*|make.log|make-question.log) continue ;; esac
+                [ -f "$f" ] || continue
+                mkdir -p "$r/explain/$(dirname "$rel")"
+                head -c 8388608 "$f" > "$r/explain/$rel"
+              done || true
+          done
+
+      - name: Keep the runner's results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-hosts-oracles
+          path: |
+            tests/out/r/*/summary.md
+            tests/out/r/*/junit.xml
+            tests/out/r/*/events.jsonl
+            tests/out/r/*/failed
+            tests/out/r/*/make.log
+            tests/out/r/*/make-question.log
+            tests/out/r/*/explain
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The compiler's mutants in full (docs/testing.md, Mutants of the
+  # compiler), every fourth from the I-th, of the compiler and of the cache
+  # (COMPILER_MUTANTS_SHARD), each shard with its own prepare, good parts
+  # and summaries: hours on two cores in one job. A shard fails where a
+  # mutant stops compiling or a mutant a lint catches stops being caught.
+  compiler-mutants:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    env:
+      COMPILER_MUTANTS_SHARD: ${{ matrix.shard }}/4
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The sources' times
+        run: find . -path ./.git -prune -o -exec touch -h -d @946684800 {} +
+
+      - name: Packages
+        run: |
+          sudo apt-get update -q
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
+            libgmp-dev libffi-dev pkg-config gcc-multilib cmake g++ python3 zstd
+
+      - name: The build (download)
+        uses: actions/download-artifact@v4
+        with:
+          name: nightly-build
+          path: ${{ runner.temp }}
+
+      - name: The build (unpack)
+        run: |
+          zstd -d -q -c "$RUNNER_TEMP/build.tar.zst" | tar -x -f -
+          rm -f "$RUNNER_TEMP/build.tar.zst"
+
+      - name: The boot host
+        run: make build/bootstrap/boot.host && cat build/bootstrap/boot.host
+
+      # the frozen layer's stats taken again (the job rune)
+      - name: The frozen layer's stats
+        run: make basis-cache-stats
+
+      - name: Test history (restore)
+        uses: actions/cache/restore@v4
+        with:
+          path: build/test-history.tsv
+          key: test-history-${{ github.workflow }}-${{ github.job }}-${{ matrix.shard }}-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            test-history-${{ github.workflow }}-${{ github.job }}-${{ matrix.shard }}-${{ github.head_ref || github.ref_name }}-
+            test-history-${{ github.workflow }}-${{ github.job }}-${{ matrix.shard }}-
+
+      - name: make test-compiler-mutants (shard ${{ matrix.shard }} of 4)
+        run: env --default-signal=PIPE make test-compiler-mutants JOBS=2
+
+      - name: Test history (save)
+        if: ${{ !cancelled() && hashFiles('build/test-history.tsv') != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: build/test-history.tsv
+          key: test-history-${{ github.workflow }}-${{ github.job }}-${{ matrix.shard }}-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Keep the verdicts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-compiler-mutants-${{ matrix.shard }}
+          path: |
+            tests/out/compiler-mutants/*
+            tests/out/r/*/summary.md
+            tests/out/r/*/events.jsonl
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # Headless SDL and the shared Win32 behaviour: the pinned SDL3, built
+  # here, and the make targets that test with it.
+  sdl:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The sources' times
+        run: find . -path ./.git -prune -o -exec touch -h -d @946684800 {} +
+
+      - name: Packages
+        run: |
+          sudo apt-get update -q
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
+            libgmp-dev libffi-dev pkg-config gcc-multilib cmake g++ python3 clang zstd
+
+      - name: The build (download)
+        uses: actions/download-artifact@v4
+        with:
+          name: nightly-build
+          path: ${{ runner.temp }}
+
+      - name: The build (unpack)
+        run: |
+          zstd -d -q -c "$RUNNER_TEMP/build.tar.zst" | tar -x -f -
+          rm -f "$RUNNER_TEMP/build.tar.zst"
+
+      - name: The boot host
+        run: make build/bootstrap/boot.host && cat build/bootstrap/boot.host
+
+      # the frozen layer's stats taken again (the job rune)
+      - name: The frozen layer's stats
+        run: make basis-cache-stats
 
       - name: Pinned headless SDL3
         run: make ffi-sdl FFI_DEPS_OPTIONS=--headless JOBS=2
@@ -108,18 +936,235 @@ jobs:
           env --default-signal=PIPE make test-sdl test-win32-sdl-driver \
             test-win32-sdl-contract test-win32-app-sdl JOBS=2
 
-      - name: bin/rune-test run --tier nightly
-        run: env --default-signal=PIPE bin/rune-test run --tier nightly
+  # The tag measure (docs/testing.md, Tiers, profiles and what changed),
+  # which neither the level campaign nor nightly holds: the census and perf
+  # runs of hs/simplify's corpus programs and lazy ports
+  # (hs/simplify-figures/*, whose judges stay in the jobs rune) and make
+  # test-lsp-scale-times. Alone on a runner of its own, so that no other
+  # test's load moves what it measures, and reported apart: its result does
+  # not fail the nightly's report, nor the other way round. The figures go
+  # to the artefact with the runner's results.
+  measure:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
 
-      - name: Keep the runner's results
+      - name: The sources' times
+        run: find . -path ./.git -prune -o -exec touch -h -d @946684800 {} +
+
+      - name: Packages
+        run: |
+          sudo apt-get update -q
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
+            libgmp-dev libffi-dev pkg-config gcc-multilib cmake g++ python3 gdb lldb dwarfdump valgrind \
+            python3-jupyter-client python3-zmq clang zstd
+
+      - name: The build (download)
+        uses: actions/download-artifact@v4
+        with:
+          name: nightly-build
+          path: ${{ runner.temp }}
+
+      - name: The build (unpack)
+        run: |
+          zstd -d -q -c "$RUNNER_TEMP/build.tar.zst" | tar -x -f -
+          rm -f "$RUNNER_TEMP/build.tar.zst"
+
+      - name: The boot host
+        run: make build/bootstrap/boot.host && cat build/bootstrap/boot.host
+
+      # the frozen layer's stats taken again (the job rune)
+      - name: The frozen layer's stats
+        run: make basis-cache-stats
+
+      - name: Test history (restore)
+        uses: actions/cache/restore@v4
+        with:
+          path: build/test-history.tsv
+          key: test-history-${{ github.workflow }}-${{ github.job }}-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            test-history-${{ github.workflow }}-${{ github.job }}-${{ github.head_ref || github.ref_name }}-
+            test-history-${{ github.workflow }}-${{ github.job }}-
+
+      - name: bin/rune-test run --tier measure
+        run: env --default-signal=PIPE NATIVE_HOST=yes MAKE=make bin/rune-test run -j 2 --tier measure
+
+      - name: Test history (save)
+        if: ${{ !cancelled() && hashFiles('build/test-history.tsv') != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: build/test-history.tsv
+          key: test-history-${{ github.workflow }}-${{ github.job }}-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Keep the runner's results and the figures
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: nightly-results
+          name: measure-results
           path: |
             tests/out/r/*/summary.md
             tests/out/r/*/junit.xml
             tests/out/r/*/events.jsonl
             tests/out/r/*/failed
+            tests/out/r/*/hs-simplify-figures
           if-no-files-found: ignore
           retention-days: 14
+
+  # The coverage guard (docs/testing.md, The coverage guard; the
+  # testing-time roadmap's M11): the level milestone against the level
+  # campaign's tests of the tag check, held to tests/guard/baseline.tsv, on
+  # the build's tree and the gcov builds of the VMs (make guard-vms), made
+  # here. Each night the runtime's and the compiler's coverage and the
+  # catalogue counted (make guard); on Sundays, after a day in which the
+  # compiler's sources changed, and when started by hand, the mutants and
+  # the catalogue's replays (make guard-weekly), and on Sundays and by hand
+  # the coverage of the campaign's other tests, reported apart. Each fails
+  # where a figure of the level milestone is below the baseline; report
+  # lists its result apart.
+  guard:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 200
+
+      - name: The sources' times
+        run: find . -path ./.git -prune -o -exec touch -h -d @946684800 {} +
+
+      - name: Packages
+        run: |
+          sudo apt-get update -q
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
+            libgmp-dev libffi-dev pkg-config gcc-multilib cmake g++ python3 gdb lldb dwarfdump valgrind \
+            python3-jupyter-client python3-zmq zstd clang
+
+      - name: The build (download)
+        uses: actions/download-artifact@v4
+        with:
+          name: nightly-build
+          path: ${{ runner.temp }}
+
+      - name: The build (unpack)
+        run: |
+          zstd -d -q -c "$RUNNER_TEMP/build.tar.zst" | tar -x -f -
+          rm -f "$RUNNER_TEMP/build.tar.zst"
+
+      - name: The boot host
+        run: make build/bootstrap/boot.host && cat build/bootstrap/boot.host
+
+      # the frozen layer's stats taken again (the job rune)
+      - name: The frozen layer's stats
+        run: make basis-cache-stats
+
+      - name: make guard-vms
+        run: make guard-vms
+
+      - name: make guard
+        run: env --default-signal=PIPE make guard GUARD_FLAGS="-j 4"
+
+      # the weekly part: on Sundays, where a commit of the last day changed
+      # a source of the compiler (rune.plan's files), or by hand; the
+      # coverage of the campaign's tests not of the tag check, a figure
+      # reported and not judged, on Sundays and by hand alone
+      - name: The weekly part today?
+        id: weekly
+        if: ${{ !cancelled() }}
+        run: |
+          # the plan's files, a word each
+          # shellcheck disable=SC2046
+          changed=$(git log --since='26 hours ago' --format=%h -- $(sh scripts/plan-files.sh rune.plan) | head -1)
+          sunday=no
+          if [ "$(date -u +%u)" = 7 ] || [ "${{ github.event_name }}" = workflow_dispatch ]; then
+            sunday=yes
+          fi
+          if [ "$sunday" = yes ] || [ -n "$changed" ]; then
+            echo "run=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=no" >> "$GITHUB_OUTPUT"
+          fi
+          echo "coverage=$sunday" >> "$GITHUB_OUTPUT"
+
+      - name: make guard-weekly
+        if: ${{ !cancelled() && steps.weekly.outputs.run == 'yes' }}
+        run: env --default-signal=PIPE make guard-weekly GUARD_FLAGS="-j 4" GUARD_COVERAGE_NIGHTLY="${{ steps.weekly.outputs.coverage }}"
+
+      - name: Keep the figures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: guard
+          path: |
+            build/guard/out/*
+            build/guard/runs/*/runner.log
+            build/guard/runs/*/make.log
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The night's summaries on one page: a table for Rune's jobs, which fails
+  # when one of them did (or the build), and one for the hosts' (hosts,
+  # cross, oracles) and measure's, which does not (a cancelled run is no
+  # pass).
+  report:
+    if: always()
+    needs: [build, rune, hosts, cross, oracles, compiler-mutants, sdl, measure, guard]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: The jobs' results (download)
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: nightly-*-*
+          path: results
+
+      - name: The jobs' summaries
+        run: |
+          table() {
+            title=$1; shift
+            rows=
+            for d in "$@"; do
+              f=$(find "results/$d" -name summary.md 2>/dev/null | sort | tail -n 1) || true
+              row=
+              [ -n "$f" ] && row=$(sed -n 's/^RESULT: \([^ ]*\) [0-9]* of \([0-9]*\) tests (\([^)]*\)), \([0-9.]*\) s wall, \([0-9.]*\) s CPU.*/\1|\2|\3|\4|\5/p' "$f" | head -n 1)
+              rows="$rows${d#nightly-}|$row
+          "
+            done
+            printf '# %s\n\n| Job | Result | Tests | Verdicts | Wall s | CPU s |\n|---|---|---|---|---|---|\n' "$title"
+            printf '%s' "$rows" | awk -F'|' '
+              NF < 6 { printf "| %s | no summary: the job did not finish | | | | |\n", $1; bad = 1; next }
+              { printf "| %s | %s | %s | %s | %s | %s |\n", $1, $2, $3, $4, $5, $6
+                if ($2 != "PASS") bad = 1
+                tests += $3; cpu += $6; if ($5 + 0 > wall) wall = $5 + 0 }
+              END { printf "| all | %s | %d | | %.1f (the longest) | %.1f |\n", bad ? "FAIL" : "PASS", tests, wall, cpu }'
+            for d in "$@"; do
+              f=$(find "results/$d" -name summary.md 2>/dev/null | sort | tail -n 1) || true
+              printf '\n## %s\n\n' "${d#nightly-}"
+              if [ -n "$f" ]; then sed '1,2d' "$f"; else echo "No summary: the job did not finish."; fi
+            done
+          }
+          {
+            table "Rune's tests" nightly-rune-rhc-1 nightly-rune-rhc-2 nightly-rune-compiler nightly-rune-lang \
+              nightly-rune-tools nightly-rune-rest nightly-compiler-mutants-1 nightly-compiler-mutants-2 \
+              nightly-compiler-mutants-3 nightly-compiler-mutants-4
+            echo
+            echo "sdl: ${{ needs.sdl.result }}; measure: ${{ needs.measure.result }} (its results are the artefact measure-results)"
+            echo
+            echo "guard: ${{ needs.guard.result }} (apart; its figures are the artefact guard)"
+            echo
+            table "The hosts' tests (apart: they fail none of Rune's)" nightly-hosts-mlkit nightly-hosts-mlton \
+              nightly-hosts-smlnj-dev nightly-hosts-smlnj32 nightly-hosts-smlnj-legacy nightly-hosts-polyml \
+              nightly-hosts-cross nightly-hosts-oracles
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Rune's jobs passed
+        run: |
+          echo "build ${{ needs.build.result }}, rune ${{ needs.rune.result }}, compiler-mutants ${{ needs.compiler-mutants.result }}, sdl ${{ needs.sdl.result }}"
+          echo "apart: hosts ${{ needs.hosts.result }}, cross ${{ needs.cross.result }}, oracles ${{ needs.oracles.result }}, measure ${{ needs.measure.result }}, guard ${{ needs.guard.result }}"
+          test "${{ needs.build.result }}" = success
+          test "${{ needs.rune.result }}" = success
+          test "${{ needs.compiler-mutants.result }}" = success
+          test "${{ needs.sdl.result }}" = success

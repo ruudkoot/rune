@@ -1,0 +1,20 @@
+(* Internationalized Domain Names for Applications (docs/plans/lib/idna.md):
+   RFC 3492 Punycode, Unicode 18.0.0 UTS #46 Revision 36, RFC 5890-5894
+   IDNA2008, WHATWG URL host processing, and UTS #39 display security over
+   lib/unicode. *)
+requires unicode end
+exports (signature PUNYCODE, structure Punycode,
+         signature IDNA_TABLE, structure IdnaTable,
+         signature IDNA, structure Idna,
+         signature IDNA_SECURITY, structure IdnaSecurity)
+annotate "demand" in
+  punycode_sig.sml
+  punycode.sml
+  idna_data.sml
+  idna_table_sig.sml
+  idna_table.sml
+  idna_sig.sml
+  idna.sml
+  idna_security_sig.sml
+  idna_security.sml
+end

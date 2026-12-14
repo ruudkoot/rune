@@ -1,0 +1,62 @@
+{
+ "signatures": {
+  "ENTITIES": {
+   "doc": "W3C XML Entity Definitions for Characters (Third Edition, 2023): lookup\nof named character references across the HTML/MathML and ISO entity sets,\nplus offline W3C Public/System catalog resolution for XML DTD external\nsubsets.\n\nSeveral W3C character entities expand to two Unicode scalar values (for\nexample `bne` and `fjlig`), so replacement values are UTF-8 strings rather\nthan single code points. `lookup` returns bare Unicode characters matching\nHTML5 and CommonMark; `setEntries` and `lookupIn` for XML DTD catalog\nexpansion preserve the leading space that W3C `.ent` files prepend to the\nfour combining-mark entities (`DotDot`, `DownBreve`, `TripleDot`, `tdot`)\nfor XML 1.1 full-normalization safety.\n\n",
+   "page": "sig/ENTITIES.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "version",
+     "spec": "val version : string",
+     "doc": "The pinned edition of W3C XML Entity Definitions for Characters.\n\n**Example** `version = \"3e-20230307\"`\n\n",
+     "page": "sig/ENTITIES.md#val-version"
+    },
+    {
+     "kind": "datatype",
+     "name": "set",
+     "spec": "datatype set =\n    HtmlMathMl\n  | W3cAll\n  | Xhtml1Lat1\n  | Xhtml1Symbol\n  | Xhtml1Special\n  | IsoLat1\n  | IsoLat2\n  | IsoNum\n  | IsoPub\n  | IsoTech\n  | IsoDia\n  | IsoBox\n  | IsoGrk1\n  | IsoGrk2\n  | IsoGrk3\n  | IsoGrk4\n  | IsoCyr1\n  | IsoCyr2\n  | IsoAmsA\n  | IsoAmsB\n  | IsoAmsC\n  | IsoAmsN\n  | IsoAmsO\n  | IsoAmsR\n  | MmlExtra\n  | MmlAlias",
+     "doc": "Standard named entity sets defined by W3C `xml-entity-names` (3e).\n\n",
+     "page": "sig/ENTITIES.md#type-set"
+    },
+    {
+     "kind": "val",
+     "name": "lookup",
+     "spec": "val lookup : string -> string option",
+     "doc": "`lookup name` is the UTF-8 character string of the HTML5 / MathML named\nentity `name` (without `&` or `;`), or `NONE` if `name` is not in the\n2,125-entry `HtmlMathMl` set.\n\n**Example** `lookup \"amp\" = SOME \"&\" andalso lookup \"copy\" = SOME \"\\194\\169\" andalso lookup \"notAnEntity\" = NONE`\n\n",
+     "page": "sig/ENTITIES.md#val-lookup"
+    },
+    {
+     "kind": "val",
+     "name": "lookupIn",
+     "spec": "val lookupIn : set * string -> string option",
+     "doc": "`lookupIn (s, name)` is the XML DTD replacement string of `name` in the\nentity set `s`, or `NONE` if `s` does not define `name`.\n\n**Example** `lookupIn (Xhtml1Lat1, \"nbsp\") = SOME \"\\194\\160\" andalso lookupIn (Xhtml1Lat1, \"alpha\") = NONE`\n\n",
+     "page": "sig/ENTITIES.md#val-lookupin"
+    },
+    {
+     "kind": "val",
+     "name": "entries",
+     "spec": "val entries : (string * string) vector",
+     "doc": "All 2,125 `(name, utf8Value)` pairs of the `HtmlMathMl` set, sorted by\n`name`.\n\n",
+     "page": "sig/ENTITIES.md#val-entries"
+    },
+    {
+     "kind": "val",
+     "name": "setEntries",
+     "spec": "val setEntries : set -> (string * string) vector",
+     "doc": "`setEntries s` is the sorted `(name, xmlReplacement)` vector for the\nW3C entity set `s`.\n\n**Example** `Vector.length (setEntries HtmlMathMl) = 2125`\n\n",
+     "page": "sig/ENTITIES.md#val-setentries"
+    },
+    {
+     "kind": "val",
+     "name": "resolveCatalog",
+     "spec": "val resolveCatalog : {publicId : string option, systemId : string} -> set option",
+     "doc": "`resolveCatalog {publicId, systemId}` matches standard W3C Public IDs or\nSystem URIs to their offline entity set.\n\nRecognises W3C Public IDs and `http://www.w3.org/2003/entities/2007/*.ent`\n(or `xhtml-*.ent`) System URIs, returning `NONE` when unrecognised.\n\n**Example** `resolveCatalog {publicId = SOME \"-//W3C//ENTITIES Combined Set//EN//XML\", systemId = \"\"} = SOME W3cAll`\n\n",
+     "page": "sig/ENTITIES.md#val-resolvecatalog"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Entities": "ENTITIES"
+ }
+}

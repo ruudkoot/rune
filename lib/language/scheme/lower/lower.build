@@ -1,0 +1,14 @@
+(* ScmCore optimizer, ScmToMid lowering, and frozen SML support layer linker
+   (docs/plans/language/scheme.md, D19-D22, M7, and M8).
+
+   Included by friend build files (`rscheme.build`,
+   `tests/scm/abi/support_abi.build`) after `lib/compiler/mid.build` and
+   `lib/language/scheme/core/core.build` (or `libraries language/scheme`). *)
+files
+  support_abi_sig.sml
+  support_abi.sml
+  scm_opt_sig.sml
+  scm_opt.sml
+  scm_to_mid_sig.sml
+  scm_to_mid.sml
+end

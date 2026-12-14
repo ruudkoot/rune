@@ -1,0 +1,139 @@
+{
+ "signatures": {
+  "XPROC": {
+   "doc": "XProc 3.0 XML Pipeline Language compiler, multi-content-type port scheduler,\ncompound steps, and Standard Step Library.\n\nCompiles `<p:declare-step>` and `<p:library>` pipelines with implicit\nprimary port wiring, static dependency sorting with `err:XS0001` cycle\nrejection, compound steps (`p:for-each`, `p:viewport`, `p:choose`, `p:if`,\n`p:group`, `p:try`/`p:catch`/`p:finally`), multi-content-type ports\n(XML, JSON, text, binary), cross-library steps (`p:xinclude`, `p:xslt`,\n`p:xquery`, `p:validate-with-xml-schema`, `p:validate-with-dtd`),\ndefault-deny sandboxed I/O, and a pluggable `p:xsl-formatter` hook.\n\n",
+   "page": "sig/XPROC.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "payload",
+     "spec": "datatype payload =\n    XmlPayload of Xdm.node\n  | JsonPayload of Xdm.item\n  | TextPayload of string\n  | BinaryPayload of Word8Vector.vector",
+     "doc": "Typed document content flowing across XProc 3.0 ports.\n\n",
+     "page": "sig/XPROC.md#type-payload"
+    },
+    {
+     "kind": "type",
+     "name": "port_doc",
+     "spec": "type port_doc = {\n  contentType : string,\n  properties : Xdm.xdm_map,\n  payload : payload\n}",
+     "doc": "A document traveling through a pipeline port with its MIME media type,\ndocument properties map, and typed payload.\n\n",
+     "page": "sig/XPROC.md#type-port_doc"
+    },
+    {
+     "kind": "type",
+     "name": "step_handler",
+     "spec": "type step_handler = {\n  inputs : (string * port_doc list) list,\n  options : (XmlName.qname * Xdm.seq) list\n} -> (string * port_doc list) list",
+     "doc": "Handler function implementing a custom atomic step registered via\n`withCustomStep`.\n\n",
+     "page": "sig/XPROC.md#type-step_handler"
+    },
+    {
+     "kind": "type",
+     "name": "config",
+     "spec": "type config",
+     "doc": "Immutable XProc 3.0 compiler and runtime configuration.\n\n",
+     "page": "sig/XPROC.md#type-config"
+    },
+    {
+     "kind": "type",
+     "name": "compiled_pipeline",
+     "spec": "type compiled_pipeline",
+     "doc": "A compiled, statically validated, topologically sorted XProc 3.0 pipeline.\n\n",
+     "page": "sig/XPROC.md#type-compiled_pipeline"
+    },
+    {
+     "kind": "exception",
+     "name": "XProcError",
+     "spec": "exception XProcError of {\n  code : XmlName.qname,\n  message : string,\n  span : XmlPos.span option\n}",
+     "doc": "Raised on static (`err:XS*`), dynamic (`err:XD*`), and step (`err:XC*`)\npipeline errors.\n\n",
+     "page": "sig/XPROC.md#exn-xprocerror"
+    },
+    {
+     "kind": "val",
+     "name": "defaultConfig",
+     "spec": "val defaultConfig : config",
+     "doc": "Default offline-safe configuration denying external `p:load`, `p:store`,\n`p:http-request`, and `p:os-exec` steps.\n\n**Example** `let val p = compile defaultConfig (Xml.parse \"<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc'><p:input port='source'/><p:output port='result'/><p:add-attribute match='/*' attribute-name='ok' attribute-value='1'/></p:declare-step>\") val out = run p {inputs = [(\"source\", [xmlDoc (Xdm.fromDocument (Xml.parse \"<a/>\"))])], options = []} in case out of [(\"result\", [{payload = XmlPayload n, ...}])] => XdmSerialize.serializeString (XdmSerialize.withOmitXmlDecl true XdmSerialize.default) (Xdm.singleton (Xdm.Node n)) = \"<a ok=\\\"1\\\"/>\" | _ => false end`\n\n",
+     "page": "sig/XPROC.md#val-defaultconfig"
+    },
+    {
+     "kind": "val",
+     "name": "withResolver",
+     "spec": "val withResolver : XPath.resource_resolver -> config -> config",
+     "doc": "`withResolver r cfg` installs external document and text resource resolver\n`r` on `cfg` for `p:load`, `<p:document>`, `p:xinclude`, and XPath.\n\n",
+     "page": "sig/XPROC.md#val-withresolver"
+    },
+    {
+     "kind": "val",
+     "name": "withImportResolver",
+     "spec": "val withImportResolver : (Uri.t -> Xml.document option) -> config -> config",
+     "doc": "`withImportResolver r cfg` installs `<p:import>` pipeline and library\nloader `r` on `cfg`.\n\n",
+     "page": "sig/XPROC.md#val-withimportresolver"
+    },
+    {
+     "kind": "val",
+     "name": "withOutputSink",
+     "spec": "val withOutputSink : (Uri.t * port_doc -> unit) -> config -> config",
+     "doc": "`withOutputSink s cfg` installs output sink callback `s` on `cfg` for\n`p:store`.\n\n",
+     "page": "sig/XPROC.md#val-withoutputsink"
+    },
+    {
+     "kind": "val",
+     "name": "withCustomStep",
+     "spec": "val withCustomStep : XmlName.qname * step_handler -> config -> config",
+     "doc": "`withCustomStep (name, h) cfg` registers step handler `h` for step QName\n`name` on `cfg`, overriding any built-in step with the same name.\n\n",
+     "page": "sig/XPROC.md#val-withcustomstep"
+    },
+    {
+     "kind": "val",
+     "name": "withXslFormatter",
+     "spec": "val withXslFormatter : (port_doc * (XmlName.qname * Xdm.seq) list -> port_doc) -> config -> config",
+     "doc": "`withXslFormatter f cfg` installs callback `f` for `p:xsl-formatter` on\n`cfg`.\n\n**Example** `let val cfg = withXslFormatter (fn (d, _) => textDoc (\"PDF:\" ^ (case #payload d of XmlPayload n => Xdm.stringValue n | _ => \"\"))) defaultConfig val p = compile cfg (Xml.parse \"<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc'><p:input port='source'/><p:output port='result'/><p:xsl-formatter/></p:declare-step>\") val out = run p {inputs = [(\"source\", [xmlDoc (Xdm.fromDocument (Xml.parse \"<fo>hi</fo>\"))])], options = []} in case out of [(\"result\", [{payload = TextPayload s, ...}])] => s = \"PDF:hi\" | _ => false end`\n\n",
+     "page": "sig/XPROC.md#val-withxslformatter"
+    },
+    {
+     "kind": "val",
+     "name": "xmlDoc",
+     "spec": "val xmlDoc : Xdm.node -> port_doc",
+     "doc": "`xmlDoc n` wraps XDM node `n` as an `application/xml` port document.\n\n",
+     "page": "sig/XPROC.md#val-xmldoc"
+    },
+    {
+     "kind": "val",
+     "name": "jsonDoc",
+     "spec": "val jsonDoc : Xdm.item -> port_doc",
+     "doc": "`jsonDoc it` wraps XDM item `it` as an `application/json` port document.\n\n",
+     "page": "sig/XPROC.md#val-jsondoc"
+    },
+    {
+     "kind": "val",
+     "name": "textDoc",
+     "spec": "val textDoc : string -> port_doc",
+     "doc": "`textDoc s` wraps UTF-8 string `s` as a `text/plain` port document.\n\n",
+     "page": "sig/XPROC.md#val-textdoc"
+    },
+    {
+     "kind": "val",
+     "name": "binaryDoc",
+     "spec": "val binaryDoc : Word8Vector.vector -> port_doc",
+     "doc": "`binaryDoc bv` wraps bytes `bv` as an `application/octet-stream` port\ndocument.\n\n",
+     "page": "sig/XPROC.md#val-binarydoc"
+    },
+    {
+     "kind": "val",
+     "name": "compile",
+     "spec": "val compile : config -> Xml.document -> compiled_pipeline",
+     "doc": "`compile cfg doc` parses, resolves ports, checks cycles, and compiles\nXProc 3.0 XML document `doc` under `cfg`.\n\n**Raises** `XProcError` (`XS0001` on cyclic dependencies, `XS0022` on invalid\npipes, `XS0032` on unbound primary inputs, `XS0044` on unknown steps).\n\n",
+     "page": "sig/XPROC.md#val-compile"
+    },
+    {
+     "kind": "val",
+     "name": "run",
+     "spec": "val run : compiled_pipeline -> {\n  inputs : (string * port_doc list) list,\n  options : (XmlName.qname * Xdm.seq) list\n} -> (string * port_doc list) list",
+     "doc": "`run pipe req` executes compiled pipeline `pipe` with input ports and\noptions from `req`, returning all output port sequences.\n\n**Raises** `XProcError` on dynamic (`XD*`) or step (`XC*`) execution errors.\n\n**Example** `let val p = compile defaultConfig (Xml.parse \"<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc'><p:input port='source' sequence='true'/><p:output port='result'/><p:count/></p:declare-step>\") val out = run p {inputs = [(\"source\", [textDoc \"a\", textDoc \"b\", textDoc \"c\"])], options = []} in case out of [(\"result\", [{payload = XmlPayload n, ...}])] => Xdm.stringValue n = \"3\" | _ => false end`\n\n",
+     "page": "sig/XPROC.md#val-run"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "XProc": "XPROC"
+ }
+}

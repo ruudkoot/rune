@@ -1,9 +1,17 @@
 # Index: M
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [h](h.md) [i](i.md) [l](l.md) **m** [p](p.md) [q](q.md) [r](r.md) [s](s.md) [t](t.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [j](j.md) [l](l.md) **m** [n](n.md) [o](o.md) [p](p.md) [q](q.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) [w](w.md) [y](y.md)
 
-- `Marker` (con): [MARKDOWN](../sig/MARKDOWN.md#con-marker)
-- `Mono` (con): [MARKDOWN](../sig/MARKDOWN.md#con-mono)
+- `mapInlines` (val): [MD_AST](../sig/MD_AST.md#val-mapinlines)
+- `Marker` (con): [MD](../sig/MD.md#con-marker)
+- `MathBlock` (con): [MD_AST](../sig/MD_AST.md#con-mathblock), [MD_STREAM](../sig/MD_STREAM.md#con-mathblock)
+- `mathBlock` (val): [MD_BUILD](../sig/MD_BUILD.md#val-mathblock)
+- `mathOf` (val): [MD_CONFIG](../sig/MD_CONFIG.md#val-mathof)
+- `MathRole` (con): [MD](../sig/MD.md#con-mathrole)
+- `MdError` (exn): [MD_POS](../sig/MD_POS.md#exn-mderror)
+- `mdWriterToSink` (val): [MD_STREAM](../sig/MD_STREAM.md#val-mdwritertosink)
+- `mdWriterToTextStream` (val): [MD_STREAM](../sig/MD_STREAM.md#val-mdwritertotextstream)
+- `Mono` (con): [MD](../sig/MD.md#con-mono)
 
 ---
 

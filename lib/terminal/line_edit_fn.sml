@@ -36,6 +36,7 @@ struct
   type frame = {rows : cell list vector, cursor : int * int}
   datatype outcome = Continue | Accept of string | Cancelled | EndOfInput | Clear | Stop
   datatype result = Line of string | Interrupted | End
+  datatype key_result = KeyEvent of Key.event | KeyInterrupted | KeyEnd
 
   (* ------------------------------------------------------------ keys *)
 
@@ -295,8 +296,8 @@ struct
   val menuSize = 8
   fun fuzzyScore (query : string, entry : string) : int option =
     let
-      val q = String.map Char.toLower query
-      val e = String.map Char.toLower entry
+      val q = Ascii.toLower query
+      val e = Ascii.toLower entry
       fun go (qi, ei, prev, score) =
         if qi >= size q then SOME score
         else if ei >= size e then NONE
@@ -476,8 +477,8 @@ struct
             in
               cont (edit (s, setLine (b, swapped, q), Other))
             end
-      | UpcaseWord => cont (caseWord (s, String.map Char.toUpper))
-      | DowncaseWord => cont (caseWord (s, String.map Char.toLower))
+      | UpcaseWord => cont (caseWord (s, Ascii.toUpper))
+      | DowncaseWord => cont (caseWord (s, Ascii.toLower))
       | CapitalizeWord => cont (caseWord (s, capitalize))
       | Undo =>
           (case #undo s of
@@ -795,18 +796,8 @@ struct
       end) (Grapheme.clusters t))
 
   (* spans by where they begin, those that begin together in their order *)
-  fun sortSpans [] = []
-    | sortSpans [x] = [x]
-    | sortSpans xs =
-        let
-          val half = List.length xs div 2
-          fun merge ([], ys) = ys
-            | merge (xs, []) = xs
-            | merge ((x as (a, _, _)) :: xs', (y as (b, _, _)) :: ys') =
-                if b < a then y :: merge (x :: xs', ys') else x :: merge (xs', y :: ys')
-        in
-          merge (sortSpans (List.take (xs, half)), sortSpans (List.drop (xs, half)))
-        end
+  fun sortSpans xs =
+    ListSort.sort (fn ((a, _, _), (b, _, _)) => Int.compare (a, b)) xs
 
   fun trimRow cells =
     let
@@ -1123,11 +1114,13 @@ struct
 
   fun env name = case OS.Process.getEnv name of SOME v => v | NONE => ""
 
-  fun isBasic (c : config) =
-    #basic c orelse not (Device.available ())
+  fun envBasic () =
+    not (Device.available ())
     orelse List.exists (fn t => env "TERM" = t) ["dumb", "unknown", "cons25", "emacs"]
     orelse String.isSubstring "comint" (env "INSIDE_EMACS")
     orelse env "RUNE_BASIC_REPL" <> ""
+
+  fun isBasic (c : config) = #basic c orelse envBasic ()
 
   val basic = isBasic
   val keepRaw = ref false
@@ -1360,6 +1353,87 @@ struct
         unshape ();
         restore ();
         (case (result, h) of (Line t, SOME h) => History.add (h, t) | _ => ());
+        result
+      end
+
+  fun basicKey (prompt : string) : key_result =
+    (TextIO.output (TextIO.stdOut, prompt); TextIO.flushOut TextIO.stdOut;
+     case TextIO.inputLine TextIO.stdIn of
+       NONE => KeyEnd
+     | SOME line =>
+         let
+           val n = size line
+           val n = if n > 0 andalso String.sub (line, n - 1) = #"\n" then n - 1 else n
+           val n = if n > 0 andalso String.sub (line, n - 1) = #"\r" then n - 1 else n
+         in
+           if n = 0 then KeyEvent (Key.Named (Key.Enter, Key.none))
+           else
+             let val (cp, _) = Utf8.next (String.substring (line, 0, n), 0) in
+               if cp = 9 then KeyEvent (Key.Named (Key.Tab, Key.none))
+               else KeyEvent (Key.Char (cp, Key.none))
+             end
+         end)
+
+  fun readKey {prompt : string, promptStyle : Style.style, basic : bool, escapeTimeout : Time.time} : key_result =
+    if basic orelse envBasic () then basicKey prompt
+    else
+      let
+        val kittyOn = !kitty
+        val undo = if kittyOn then "\027[<u" else ""
+        fun writePrompt () =
+          if prompt = "" then ()
+          else if promptStyle = Style.plain then Device.write prompt
+          else Device.write (Style.sgr promptStyle ^ prompt ^ Style.sgr Style.plain)
+        fun classify (e : Key.event) : key_result =
+          if e = ctrlKey #"c" then KeyInterrupted
+          else if e = ctrlKey #"d" then KeyEnd
+          else KeyEvent e
+        fun takeEof ([], _) = KeyEnd
+          | takeEof (e :: es, d) =
+              if answered e then takeEof (es, d)
+              else (ahead := (es, d); classify e)
+        fun take ([], d) = loop d
+          | take (e :: es, d) =
+              if answered e then take (es, d)
+              else (ahead := (es, d); classify e)
+        and loop d =
+          let
+            val wait = if Key.pending d then SOME escapeTimeout else NONE
+          in
+            case Device.read wait of
+              NONE =>
+                if Key.pending d then
+                  let val (events, d') = Key.flush d
+                  in takeEof (events, d') end
+                else KeyEnd
+            | SOME bytes =>
+                let
+                  val (events, d') =
+                    if bytes = "" then
+                      if Key.pending d then Key.flush d else ([], d)
+                    else Key.feed (d, bytes)
+                in
+                  take (events, d')
+                end
+          end
+        val () = Device.enter {undo = undo}
+        val result =
+          let
+            val () = if kittyOn then Device.write "\027[>1u" else ()
+            val () = writePrompt ()
+            val (early, d) = !ahead
+            val () = ahead := ([], Key.empty)
+          in
+            take (early, d)
+          end
+          handle x => (Device.leave (); raise x)
+        fun restore () =
+          if !keepRaw andalso (case result of KeyEvent _ => true | _ => false) then
+            ((if kittyOn then Device.write "\027[<u" else ());
+             (Device.quiet () handle x => (Device.leave (); raise x)))
+          else Device.leave ()
+      in
+        restore ();
         result
       end
 end

@@ -1,0 +1,8 @@
+(* Clause compiler from resolved Prolog modules to WAM-lite IR
+   (docs/plans/language/prolog.md, D2, D4, and M9a). It is written on the
+   Basis Library, syntax.build, modules.build, expand.build, and wam.build,
+   and is used by lib/language/prolog/library.build. *)
+files
+  compile_sig.sml
+  compile.sml
+end

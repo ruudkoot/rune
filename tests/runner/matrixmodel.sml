@@ -52,9 +52,7 @@ struct
   fun first text = case String.fields (fn c => c = #"\n") text of line :: _ => line | [] => ""
   fun version dir (h : Hosts.host) =
     let val name = #name h
-        val args = if name = "mlton" then [] else if name = "polyml" then ["-v"]
-                   else if name = "mlkit" then ["--version"] else ["@SMLversion"]
-        val (_, output, _) = trial dir "version" (fn e => e) (#program h :: args)
+        val (_, output, _) = trial dir "version" (fn e => e) (#program h :: Hosts.versionArgs name)
         val prefix = if name = "mlton" then "MLton " else if name = "polyml" then "Poly/ML "
                      else if name = "mlkit" then "MLKit v" else "sml "
         val line = first output

@@ -1,0 +1,3 @@
+name	kind	signature	realisations	status	origin	source
+URI	signature			required	declared	lib/uri/uri_sig.sml
+Uri	structure	URI		required	claimed	lib/uri/uri.sml
