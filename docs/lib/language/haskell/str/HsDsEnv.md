@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`HS_DS_ENV`](../sig/HS_DS_ENV.md) |
 | Status | required |
-| Members | 63 |
+| Members | 64 |
 | Tests | not listed |
 | Source | [lib/language/haskell/desugar\_env.sml](../../../../../lib/language/haskell/desugar_env.sml) |
 
