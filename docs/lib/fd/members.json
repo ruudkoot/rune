@@ -1,0 +1,587 @@
+{
+ "signatures": {
+  "FD_DOMAIN": {
+   "doc": "Finite-domain integer sets represented as canonical sorted disjoint\nnon-adjacent closed intervals over arbitrary-precision integers.\n\nA domain is a value representing a subset of the integers, possibly\nunbounded below (`NegInf`) or above (`PosInf`). Consecutive intervals\nalways have a gap of at least one integer between them, so `empty` is\nrepresented by the empty list, `universal` by `[(NegInf, PosInf)]`, and\ntwo domains are equal if and only if their interval lists agree.\n\n",
+   "page": "sig/FD_DOMAIN.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "bound",
+     "spec": "datatype bound =\n    NegInf\n  | Finite of IntInf.int\n  | PosInf",
+     "doc": "An endpoint of a closed integer interval.\n\n",
+     "page": "sig/FD_DOMAIN.md#type-bound"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "A canonical set of arbitrary-precision integers.\n\n",
+     "page": "sig/FD_DOMAIN.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "compareBound",
+     "spec": "val compareBound : bound * bound -> order",
+     "doc": "`compareBound (a, b)` compares `a` and `b` with `NegInf < Finite x < PosInf`.\n\n**Example** `compareBound (NegInf, Finite 0) = LESS`\n\n",
+     "page": "sig/FD_DOMAIN.md#val-comparebound"
+    },
+    {
+     "kind": "val",
+     "name": "minBound",
+     "spec": "val minBound : bound * bound -> bound",
+     "doc": "`minBound (a, b)` is the smaller of `a` and `b` under `compareBound`.\n\n**Example** `minBound (Finite 3, PosInf) = Finite 3`\n\n",
+     "page": "sig/FD_DOMAIN.md#val-minbound"
+    },
+    {
+     "kind": "val",
+     "name": "maxBound",
+     "spec": "val maxBound : bound * bound -> bound",
+     "doc": "`maxBound (a, b)` is the larger of `a` and `b` under `compareBound`.\n\n**Example** `maxBound (NegInf, Finite 3) = Finite 3`\n\n",
+     "page": "sig/FD_DOMAIN.md#val-maxbound"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : t",
+     "doc": "The empty domain, containing no integers.\n\n",
+     "page": "sig/FD_DOMAIN.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "universal",
+     "spec": "val universal : t",
+     "doc": "The universal domain, containing every integer from `NegInf` to `PosInf`.\n\n",
+     "page": "sig/FD_DOMAIN.md#val-universal"
+    },
+    {
+     "kind": "val",
+     "name": "singleton",
+     "spec": "val singleton : IntInf.int -> t",
+     "doc": "`singleton x` is the domain containing only the integer `x`.\n\n**Example** `isSingleton (singleton 42) = SOME 42`\n\n",
+     "page": "sig/FD_DOMAIN.md#val-singleton"
+    },
+    {
+     "kind": "val",
+     "name": "interval",
+     "spec": "val interval : bound * bound -> t",
+     "doc": "`interval (lo, hi)` is the closed interval of integers between `lo` and `hi`.\n\nReturns `empty` whenever `lo` exceeds `hi`, `lo` is `PosInf`, or `hi` is\n`NegInf`.\n\n**Example** `size (interval (Finite 1, Finite 5)) = SOME 5`\n\n",
+     "page": "sig/FD_DOMAIN.md#val-interval"
+    },
+    {
+     "kind": "val",
+     "name": "fromList",
+     "spec": "val fromList : IntInf.int list -> t",
+     "doc": "`fromList xs` is the domain containing exactly the integers in `xs`.\n\n**Example** `intervals (fromList [3, 1, 2, 5]) = [(Finite 1, Finite 3), (Finite 5, Finite 5)]`\n\n",
+     "page": "sig/FD_DOMAIN.md#val-fromlist"
+    },
+    {
+     "kind": "val",
+     "name": "fromIntervals",
+     "spec": "val fromIntervals : (bound * bound) list -> t",
+     "doc": "`fromIntervals is` is the union of all closed intervals in `is`, normalized.\n\n**Example** `intervals (fromIntervals [(Finite 4, Finite 5), (Finite 1, Finite 3)]) = [(Finite 1, Finite 5)]`\n\n",
+     "page": "sig/FD_DOMAIN.md#val-fromintervals"
+    },
+    {
+     "kind": "val",
+     "name": "isEmpty",
+     "spec": "val isEmpty : t -> bool",
+     "doc": "`isEmpty d` is `true` if `d` contains no integers.\n\n**Example** `isEmpty empty = true`\n\n",
+     "page": "sig/FD_DOMAIN.md#val-isempty"
+    },
+    {
+     "kind": "val",
+     "name": "isSingleton",
+     "spec": "val isSingleton : t -> IntInf.int option",
+     "doc": "`isSingleton d` is `SOME x` if `d` contains only `x`, and `NONE` otherwise.\n\n**Example** `isSingleton (interval (Finite 7, Finite 7)) = SOME 7`\n\n",
+     "page": "sig/FD_DOMAIN.md#val-issingleton"
+    },
+    {
+     "kind": "val",
+     "name": "isBounded",
+     "spec": "val isBounded : t -> bool",
+     "doc": "`isBounded d` is `true` if `d` is finite (including `empty`).\n\n**Example** `isBounded universal = false`\n\n",
+     "page": "sig/FD_DOMAIN.md#val-isbounded"
+    },
+    {
+     "kind": "val",
+     "name": "size",
+     "spec": "val size : t -> IntInf.int option",
+     "doc": "`size d` is `SOME n` when `d` contains `n` integers, or `NONE` if unbounded.\n\n**Example** `size empty = SOME 0`\n\n",
+     "page": "sig/FD_DOMAIN.md#val-size"
+    },
+    {
+     "kind": "val",
+     "name": "min",
+     "spec": "val min : t -> bound",
+     "doc": "`min d` is the least lower bound (infimum) of `d`, or `PosInf` when empty.\n\n**Example** `min (fromList [5, 2, 9]) = Finite 2`\n\n",
+     "page": "sig/FD_DOMAIN.md#val-min"
+    },
+    {
+     "kind": "val",
+     "name": "max",
+     "spec": "val max : t -> bound",
+     "doc": "`max d` is the greatest upper bound (supremum) of `d`, or `NegInf` when empty.\n\n**Example** `max (fromList [5, 2, 9]) = Finite 9`\n\n",
+     "page": "sig/FD_DOMAIN.md#val-max"
+    },
+    {
+     "kind": "val",
+     "name": "member",
+     "spec": "val member : t * IntInf.int -> bool",
+     "doc": "`member (d, x)` is `true` if the integer `x` belongs to `d`.\n\n**Example** `member (interval (Finite 1, Finite 3), 2) = true`\n\n",
+     "page": "sig/FD_DOMAIN.md#val-member"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : t * t -> bool",
+     "doc": "`equal (a, b)` is `true` if `a` and `b` contain the exact same integers.\n\n**Example** `equal (fromList [1, 2, 3], interval (Finite 1, Finite 3)) = true`\n\n",
+     "page": "sig/FD_DOMAIN.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "subset",
+     "spec": "val subset : t * t -> bool",
+     "doc": "`subset (a, b)` is `true` if every integer in `a` also belongs to `b`.\n\n**Example** `subset (singleton 2, interval (Finite 1, Finite 3)) = true`\n\n",
+     "page": "sig/FD_DOMAIN.md#val-subset"
+    },
+    {
+     "kind": "val",
+     "name": "disjoint",
+     "spec": "val disjoint : t * t -> bool",
+     "doc": "`disjoint (a, b)` is `true` if `a` and `b` share no integers.\n\n**Example** `disjoint (singleton 1, singleton 2) = true`\n\n",
+     "page": "sig/FD_DOMAIN.md#val-disjoint"
+    },
+    {
+     "kind": "val",
+     "name": "intervals",
+     "spec": "val intervals : t -> (bound * bound) list",
+     "doc": "`intervals d` is the canonical sorted disjoint non-adjacent interval list of `d`.\n\n**Example** `intervals empty = []`\n\n",
+     "page": "sig/FD_DOMAIN.md#val-intervals"
+    },
+    {
+     "kind": "val",
+     "name": "toList",
+     "spec": "val toList : t -> IntInf.int list option",
+     "doc": "`toList d` is `SOME xs` with all integers of `d` in ascending order, or `NONE` if unbounded.\n\nOnly call on domains with manageable finite size.\n\n**Example** `toList (interval (Finite 1, Finite 3)) = SOME [1, 2, 3]`\n\n",
+     "page": "sig/FD_DOMAIN.md#val-tolist"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : t -> string",
+     "doc": "`toString d` formats `d` in readable interval-union notation.\n\n**Example** `toString empty = \"{}\"`\n\n",
+     "page": "sig/FD_DOMAIN.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "union",
+     "spec": "val union : t * t -> t",
+     "doc": "`union (a, b)` is the set union of `a` and `b`.\n\n**Example** `equal (union (interval (Finite 1, Finite 2), interval (Finite 3, Finite 4)), interval (Finite 1, Finite 4))`\n\n",
+     "page": "sig/FD_DOMAIN.md#val-union"
+    },
+    {
+     "kind": "val",
+     "name": "inter",
+     "spec": "val inter : t * t -> t",
+     "doc": "`inter (a, b)` is the set intersection of `a` and `b`.\n\n**Example** `equal (inter (interval (Finite 1, Finite 4), interval (Finite 3, Finite 6)), interval (Finite 3, Finite 4))`\n\n",
+     "page": "sig/FD_DOMAIN.md#val-inter"
+    },
+    {
+     "kind": "val",
+     "name": "diff",
+     "spec": "val diff : t * t -> t",
+     "doc": "`diff (a, b)` is the set difference of integers in `a` and not in `b`.\n\n**Example** `intervals (diff (interval (Finite 1, Finite 5), singleton 3)) = [(Finite 1, Finite 2), (Finite 4, Finite 5)]`\n\n",
+     "page": "sig/FD_DOMAIN.md#val-diff"
+    },
+    {
+     "kind": "val",
+     "name": "complement",
+     "spec": "val complement : t -> t",
+     "doc": "`complement d` is the set of all integers not belonging to `d`.\n\n**Example** `equal (complement universal, empty)`\n\n",
+     "page": "sig/FD_DOMAIN.md#val-complement"
+    },
+    {
+     "kind": "val",
+     "name": "addElement",
+     "spec": "val addElement : t * IntInf.int -> t",
+     "doc": "`addElement (d, x)` is `union (d, singleton x)`.\n\n**Example** `equal (addElement (interval (Finite 1, Finite 2), 3), interval (Finite 1, Finite 3))`\n\n",
+     "page": "sig/FD_DOMAIN.md#val-addelement"
+    },
+    {
+     "kind": "val",
+     "name": "delElement",
+     "spec": "val delElement : t * IntInf.int -> t",
+     "doc": "`delElement (d, x)` is `diff (d, singleton x)`.\n\n**Example** `equal (delElement (interval (Finite 1, Finite 3), 2), fromList [1, 3])`\n\n",
+     "page": "sig/FD_DOMAIN.md#val-delelement"
+    },
+    {
+     "kind": "val",
+     "name": "removeBelow",
+     "spec": "val removeBelow : t * IntInf.int -> t",
+     "doc": "`removeBelow (d, lo)` keeps only integers `x` in `d` with `x >= lo`.\n\n**Example** `equal (removeBelow (interval (Finite 1, Finite 5), 3), interval (Finite 3, Finite 5))`\n\n",
+     "page": "sig/FD_DOMAIN.md#val-removebelow"
+    },
+    {
+     "kind": "val",
+     "name": "removeAbove",
+     "spec": "val removeAbove : t * IntInf.int -> t",
+     "doc": "`removeAbove (d, hi)` keeps only integers `x` in `d` with `x <= hi`.\n\n**Example** `equal (removeAbove (interval (Finite 1, Finite 5), 3), interval (Finite 1, Finite 3))`\n\n",
+     "page": "sig/FD_DOMAIN.md#val-removeabove"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : t -> t",
+     "doc": "`neg d` is the exact set of negated integers `~x` for `x` in `d`.\n\n**Example** `intervals (neg (interval (Finite 1, Finite 3))) = [(Finite ~3, Finite ~1)]`\n\n",
+     "page": "sig/FD_DOMAIN.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "shift",
+     "spec": "val shift : t * IntInf.int -> t",
+     "doc": "`shift (d, k)` is the exact set of integers `x + k` for `x` in `d`.\n\n**Example** `intervals (shift (interval (Finite 1, Finite 3), 10)) = [(Finite 11, Finite 13)]`\n\n",
+     "page": "sig/FD_DOMAIN.md#val-shift"
+    },
+    {
+     "kind": "val",
+     "name": "scale",
+     "spec": "val scale : IntInf.int * t -> t",
+     "doc": "`scale (c, d)` is a sound enclosure of `{c * x | x in d}`.\n\nExact when `c` is `0`, `1`, or `~1`, or when `d` is a singleton.\n\n**Example** `equal (scale (0, universal), singleton 0)`\n\n",
+     "page": "sig/FD_DOMAIN.md#val-scale"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : t * t -> t",
+     "doc": "`add (a, b)` is a sound enclosure of `{x + y | x in a, y in b}`.\n\nExact when `a` and `b` have few intervals, and falls back to the tightest\nenclosing interval otherwise.\n\n**Example** `equal (add (interval (Finite 1, Finite 2), interval (Finite 10, Finite 20)), interval (Finite 11, Finite 22))`\n\n",
+     "page": "sig/FD_DOMAIN.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : t * t -> t",
+     "doc": "`sub (a, b)` is a sound enclosure of `{x - y | x in a, y in b}`.\n\n**Example** `equal (sub (interval (Finite 10, Finite 20), interval (Finite 1, Finite 2)), interval (Finite 8, Finite 19))`\n\n",
+     "page": "sig/FD_DOMAIN.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : t * t -> t",
+     "doc": "`mul (a, b)` is a sound enclosure of `{x * y | x in a, y in b}`.\n\nSplits operands around zero to handle infinite bounds cleanly without\nspurious `0 * infinity` widening.\n\n**Example** `equal (mul (singleton 0, universal), singleton 0)`\n\n",
+     "page": "sig/FD_DOMAIN.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "divFloor",
+     "spec": "val divFloor : t * t -> t",
+     "doc": "`divFloor (a, b)` is a sound enclosure of `{IntInf.div (x, y) | x in a, y in b, y <> 0}`.\n\nUses floored division toward negative infinity.\n\n**Example** `equal (divFloor (singleton ~7, singleton 2), singleton ~4)`\n\n",
+     "page": "sig/FD_DOMAIN.md#val-divfloor"
+    },
+    {
+     "kind": "val",
+     "name": "modFloor",
+     "spec": "val modFloor : t * t -> t",
+     "doc": "`modFloor (a, b)` is a sound enclosure of `{IntInf.mod (x, y) | x in a, y in b, y <> 0}`.\n\nRemainder has the sign of the divisor `y`.\n\n**Example** `equal (modFloor (singleton ~7, singleton 2), singleton 1)`\n\n",
+     "page": "sig/FD_DOMAIN.md#val-modfloor"
+    },
+    {
+     "kind": "val",
+     "name": "quotTrunc",
+     "spec": "val quotTrunc : t * t -> t",
+     "doc": "`quotTrunc (a, b)` is a sound enclosure of `{IntInf.quot (x, y) | x in a, y in b, y <> 0}`.\n\nUses truncated division toward zero.\n\n**Example** `equal (quotTrunc (singleton ~7, singleton 2), singleton ~3)`\n\n",
+     "page": "sig/FD_DOMAIN.md#val-quottrunc"
+    },
+    {
+     "kind": "val",
+     "name": "remTrunc",
+     "spec": "val remTrunc : t * t -> t",
+     "doc": "`remTrunc (a, b)` is a sound enclosure of `{IntInf.rem (x, y) | x in a, y in b, y <> 0}`.\n\nRemainder has the sign of the dividend `x`.\n\n**Example** `equal (remTrunc (singleton ~7, singleton 2), singleton ~1)`\n\n",
+     "page": "sig/FD_DOMAIN.md#val-remtrunc"
+    },
+    {
+     "kind": "val",
+     "name": "abs",
+     "spec": "val abs : t -> t",
+     "doc": "`abs d` is the exact set of absolute values `IntInf.abs x` for `x` in `d`.\n\n**Example** `equal (abs (interval (Finite ~3, Finite 2)), interval (Finite 0, Finite 3))`\n\n",
+     "page": "sig/FD_DOMAIN.md#val-abs"
+    }
+   ]
+  },
+  "FD_SOLVER": {
+   "doc": "Finite-domain constraint satisfaction and optimization solver over\narbitrary-precision integers (`IntInf.int`).\n\n`FdSolver` maintains a trail-reversible constraint store with event-driven\npropagation. Constraints cover linear and non-linear arithmetic, general\nand specialized reification, Boolean connectives, and global constraints\n(`allDifferent`, Regin domain-consistent `allDistinct`, flow-based\n`globalCardinality`, `element`, `tuplesIn`, `cumulative`, `circuit`,\n`automaton`, and `lexChain`). `label` performs backtracking search with\nconfigurable variable selection, value ordering, and branch-and-bound\noptimization.\n\n",
+   "page": "sig/FD_SOLVER.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "store",
+     "spec": "type store",
+     "doc": "A mutable, trail-reversible finite-domain constraint store.\n\n",
+     "page": "sig/FD_SOLVER.md#type-store"
+    },
+    {
+     "kind": "type",
+     "name": "var",
+     "spec": "type var = int",
+     "doc": "A zero-based integer identifier for a finite-domain variable in a store.\n\n",
+     "page": "sig/FD_SOLVER.md#type-var"
+    },
+    {
+     "kind": "datatype",
+     "name": "rel",
+     "spec": "datatype rel =\n    Eq\n  | Neq\n  | Lt\n  | Le\n  | Gt\n  | Ge",
+     "doc": "Relational operator for linear arithmetic constraints.\n\n",
+     "page": "sig/FD_SOLVER.md#type-rel"
+    },
+    {
+     "kind": "datatype",
+     "name": "var_sel",
+     "spec": "datatype var_sel =\n    Leftmost\n  | FirstFail\n  | FirstFailConstrained\n  | MinBound\n  | MaxBound",
+     "doc": "Variable-selection heuristic for `label`.\n\n",
+     "page": "sig/FD_SOLVER.md#type-var_sel"
+    },
+    {
+     "kind": "datatype",
+     "name": "val_ord",
+     "spec": "datatype val_ord =\n    Up\n  | Down\n  | Bisect",
+     "doc": "Value-ordering strategy for branching on a selected variable in `label`.\n\n",
+     "page": "sig/FD_SOLVER.md#type-val_ord"
+    },
+    {
+     "kind": "datatype",
+     "name": "obj",
+     "spec": "datatype obj =\n    NoObj\n  | Minimize of var\n  | Maximize of var",
+     "doc": "Optimization objective for branch-and-bound search in `label`.\n\n",
+     "page": "sig/FD_SOLVER.md#type-obj"
+    },
+    {
+     "kind": "val",
+     "name": "create",
+     "spec": "val create : unit -> store",
+     "doc": "`create ()` creates a fresh, empty constraint store.\n\n",
+     "page": "sig/FD_SOLVER.md#val-create"
+    },
+    {
+     "kind": "val",
+     "name": "checkpoint",
+     "spec": "val checkpoint : store -> int",
+     "doc": "`checkpoint st` records a reversible trail mark for `st`.\n\n",
+     "page": "sig/FD_SOLVER.md#val-checkpoint"
+    },
+    {
+     "kind": "val",
+     "name": "restore",
+     "spec": "val restore : store * int -> unit",
+     "doc": "`restore (st, mark)` restores `st` to the exact state at `mark`.\n\nUndoes domain narrowings, newly allocated variables, posted propagators,\nentailment deactivations, failure flags, and internal propagator state.\n\n**Raises** `Subscript` if `mark` is negative or past the current trail top.\n\n",
+     "page": "sig/FD_SOLVER.md#val-restore"
+    },
+    {
+     "kind": "val",
+     "name": "freshVar",
+     "spec": "val freshVar : store * FdDomain.t -> var",
+     "doc": "`freshVar (st, dom)` allocates a new variable in `st` with initial domain `dom`.\n\n",
+     "page": "sig/FD_SOLVER.md#val-freshvar"
+    },
+    {
+     "kind": "val",
+     "name": "domain",
+     "spec": "val domain : store * var -> FdDomain.t",
+     "doc": "`domain (st, v)` is the current domain of variable `v` in `st`.\n\n**Raises** `Subscript` if `v` is not a live variable in `st`.\n\n",
+     "page": "sig/FD_SOLVER.md#val-domain"
+    },
+    {
+     "kind": "val",
+     "name": "degree",
+     "spec": "val degree : store * var -> int",
+     "doc": "`degree (st, v)` is the number of active propagators attached to `v` in `st`.\n\n**Raises** `Subscript` if `v` is not a live variable in `st`.\n\n",
+     "page": "sig/FD_SOLVER.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "constrainDomain",
+     "spec": "val constrainDomain : store * var * FdDomain.t -> bool",
+     "doc": "`constrainDomain (st, v, dom)` intersects `v`'s domain with `dom` and propagates.\n\nReturns `true` if `st` remains consistent, or `false` on failure.\n\n**Raises** `Subscript` if `v` is not a live variable in `st`.\n\n",
+     "page": "sig/FD_SOLVER.md#val-constraindomain"
+    },
+    {
+     "kind": "val",
+     "name": "propagate",
+     "spec": "val propagate : store -> bool",
+     "doc": "`propagate st` runs all queued propagators in `st` to a fixpoint.\n\nReturns `true` if `st` is consistent, or `false` if a failure was detected.\n\n",
+     "page": "sig/FD_SOLVER.md#val-propagate"
+    },
+    {
+     "kind": "val",
+     "name": "linear",
+     "spec": "val linear : store * (IntInf.int * var) list * rel * IntInf.int -> bool",
+     "doc": "`linear (st, terms, rel, rhs)` posts `sum (c * v) rel rhs` and propagates.\n\nEnforces bounds consistency over arbitrary-precision `IntInf.int`\ncoefficients, plus domain consistency for unit-coefficient binary\nequalities and GCD divisibility checks.\n\n",
+     "page": "sig/FD_SOLVER.md#val-linear"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : store * var * var * var -> bool",
+     "doc": "`mul (st, x, y, z)` posts `x * y = z` and propagates.\n\n",
+     "page": "sig/FD_SOLVER.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "divMod",
+     "spec": "val divMod : store * var * var * var * var -> bool",
+     "doc": "`divMod (st, x, y, q, r)` posts floored division `(q, r) = IntInf.divMod (x, y)` with `y <> 0`.\n\n",
+     "page": "sig/FD_SOLVER.md#val-divmod"
+    },
+    {
+     "kind": "val",
+     "name": "quotRem",
+     "spec": "val quotRem : store * var * var * var * var -> bool",
+     "doc": "`quotRem (st, x, y, q, r)` posts truncated division `(q, r) = IntInf.quotRem (x, y)` with `y <> 0`.\n\n",
+     "page": "sig/FD_SOLVER.md#val-quotrem"
+    },
+    {
+     "kind": "val",
+     "name": "absVal",
+     "spec": "val absVal : store * var * var -> bool",
+     "doc": "`absVal (st, x, y)` posts `|x| = y` with domain consistency and propagates.\n\n",
+     "page": "sig/FD_SOLVER.md#val-absval"
+    },
+    {
+     "kind": "val",
+     "name": "reify",
+     "spec": "val reify : store * var * (store -> bool) * (store -> bool) -> bool",
+     "doc": "`reify (st, b, postPos, postNeg)` reifies `b = 1 <=> postPos` and `b = 0 <=> postNeg`.\n\nConstrains `b` to `0..1`, discovers referenced variables automatically,\nand propagates in both directions via speculative probing.\n\n",
+     "page": "sig/FD_SOLVER.md#val-reify"
+    },
+    {
+     "kind": "val",
+     "name": "reifyLinear",
+     "spec": "val reifyLinear : store * var * (IntInf.int * var) list * rel * IntInf.int -> bool",
+     "doc": "`reifyLinear (st, b, terms, rel, rhs)` reifies `b = 1 <=> sum (c * v) rel rhs`.\n\n",
+     "page": "sig/FD_SOLVER.md#val-reifylinear"
+    },
+    {
+     "kind": "val",
+     "name": "reifyDomain",
+     "spec": "val reifyDomain : store * var * var * FdDomain.t -> bool",
+     "doc": "`reifyDomain (st, b, x, dom)` reifies `b = 1 <=> x in dom`.\n\n",
+     "page": "sig/FD_SOLVER.md#val-reifydomain"
+    },
+    {
+     "kind": "val",
+     "name": "boolNot",
+     "spec": "val boolNot : store * var * var -> bool",
+     "doc": "`boolNot (st, x, y)` constrains Boolean variables `x, y in 0..1` with `y = not x`.\n\n",
+     "page": "sig/FD_SOLVER.md#val-boolnot"
+    },
+    {
+     "kind": "val",
+     "name": "boolAnd",
+     "spec": "val boolAnd : store * var * var * var -> bool",
+     "doc": "`boolAnd (st, r, x, y)` constrains Boolean variables with `r <=> (x and y)`.\n\n",
+     "page": "sig/FD_SOLVER.md#val-booland"
+    },
+    {
+     "kind": "val",
+     "name": "boolOr",
+     "spec": "val boolOr : store * var * var * var -> bool",
+     "doc": "`boolOr (st, r, x, y)` constrains Boolean variables with `r <=> (x or y)`.\n\n",
+     "page": "sig/FD_SOLVER.md#val-boolor"
+    },
+    {
+     "kind": "val",
+     "name": "boolXor",
+     "spec": "val boolXor : store * var * var * var -> bool",
+     "doc": "`boolXor (st, r, x, y)` constrains Boolean variables with `r <=> (x xor y)`.\n\n",
+     "page": "sig/FD_SOLVER.md#val-boolxor"
+    },
+    {
+     "kind": "val",
+     "name": "boolImp",
+     "spec": "val boolImp : store * var * var * var -> bool",
+     "doc": "`boolImp (st, r, x, y)` constrains Boolean variables with `r <=> (x => y)`.\n\n",
+     "page": "sig/FD_SOLVER.md#val-boolimp"
+    },
+    {
+     "kind": "val",
+     "name": "boolEquiv",
+     "spec": "val boolEquiv : store * var * var * var -> bool",
+     "doc": "`boolEquiv (st, r, x, y)` constrains Boolean variables with `r <=> (x <=> y)`.\n\n",
+     "page": "sig/FD_SOLVER.md#val-boolequiv"
+    },
+    {
+     "kind": "val",
+     "name": "allDifferent",
+     "spec": "val allDifferent : store * var list -> bool",
+     "doc": "`allDifferent (st, vars)` constrains all variables in `vars` to be pairwise distinct.\n\nPerforms singleton value-removal propagation.\n\n",
+     "page": "sig/FD_SOLVER.md#val-alldifferent"
+    },
+    {
+     "kind": "val",
+     "name": "allDistinct",
+     "spec": "val allDistinct : store * var list -> bool",
+     "doc": "`allDistinct (st, vars)` constrains all variables in `vars` to be pairwise distinct.\n\nUses Regin's (1994) domain-consistent filtering via Hopcroft-Karp\nmaximum bipartite matching and Tarjan SCCs on the residual graph, with\nHall-interval bounds fallback when variables are unbounded or very wide.\n\n",
+     "page": "sig/FD_SOLVER.md#val-alldistinct"
+    },
+    {
+     "kind": "val",
+     "name": "globalCardinality",
+     "spec": "val globalCardinality : store * var list * (IntInf.int * var) list * bool -> bool",
+     "doc": "`globalCardinality (st, vars, counts, closed)` constrains value occurrence counts in `vars`.\n\nEach pair `(k, c)` in `counts` constrains `c` to equal the number of\nvariables in `vars` assigned `k`. When `closed` is `true`, every\nvariable in `vars` must take one of the keys in `counts`. Uses counting\nbounds plus network-flow and residual-SCC filtering.\n\n",
+     "page": "sig/FD_SOLVER.md#val-globalcardinality"
+    },
+    {
+     "kind": "val",
+     "name": "element",
+     "spec": "val element : store * var * var vector * var -> bool",
+     "doc": "`element (st, idx, arr, valVar)` constrains 1-based lookup `arr[idx] = valVar`.\n\nConstrains `idx` to `1..Vector.length arr` and maintains bidirectional\ndomain consistency.\n\n",
+     "page": "sig/FD_SOLVER.md#val-element"
+    },
+    {
+     "kind": "val",
+     "name": "tuplesIn",
+     "spec": "val tuplesIn : store * var list list * IntInf.int list list -> bool",
+     "doc": "`tuplesIn (st, rows, tuples)` constrains every row in `rows` to belong to `tuples`.\n\nMaintains domain consistency via trail-reversible STR2 active-tuple\nfiltering.\n\n",
+     "page": "sig/FD_SOLVER.md#val-tuplesin"
+    },
+    {
+     "kind": "val",
+     "name": "cumulative",
+     "spec": "val cumulative : store * {start : var, dur : var, end_ : var, height : var} list * var -> bool",
+     "doc": "`cumulative (st, tasks, limit)` constrains cumulative resource usage to at most `limit`.\n\nEnforces `dur >= 0`, `height >= 0`, `limit >= 0`, `start + dur = end_`,\ncompulsory-part time-table pruning, and energetic overload checks.\n\n",
+     "page": "sig/FD_SOLVER.md#val-cumulative"
+    },
+    {
+     "kind": "val",
+     "name": "circuit",
+     "spec": "val circuit : store * var vector -> bool",
+     "doc": "`circuit (st, succs)` constrains `succs` to form a single 1-based Hamiltonian cycle.\n\nEnforces `allDistinct`, no self-loops (for length at least 2), subtour\nelimination on fixed chains, and strong connectivity of the domain graph.\n\n",
+     "page": "sig/FD_SOLVER.md#val-circuit"
+    },
+    {
+     "kind": "val",
+     "name": "automaton",
+     "spec": "val automaton : store * var list * int * int list * (int * IntInf.int * int) list -> bool",
+     "doc": "`automaton (st, vars, startState, acceptStates, transitions)` constrains `vars` to an automaton language.\n\nEach transition `(fromState, sym, toState)` allows moving from\n`fromState` to `toState` on symbol `sym`. Uses layered forward/backward\nreachability for full domain consistency on both DFAs and NFAs.\n\n",
+     "page": "sig/FD_SOLVER.md#val-automaton"
+    },
+    {
+     "kind": "val",
+     "name": "lexChain",
+     "spec": "val lexChain : store * var list list -> bool",
+     "doc": "`lexChain (st, rows)` constrains consecutive rows in `rows` to be lexicographically non-decreasing.\n\nUses linear-time domain-consistent lexicographic propagation for each\nadjacent pair of rows.\n\n",
+     "page": "sig/FD_SOLVER.md#val-lexchain"
+    },
+    {
+     "kind": "val",
+     "name": "label",
+     "spec": "val label : store * {vars : var list, sel : var_sel, ord : val_ord, obj : obj}\n            -> ((var * IntInf.int) list -> bool) -> unit",
+     "doc": "`label (st, {vars, sel, ord, obj}) onSolution` searches for solutions over `vars`.\n\nInvokes `onSolution` with `(var * IntInf.int)` bindings in `vars` order\nfor each solution (or each strictly improving incumbent under `Minimize`\nor `Maximize`). Search continues while `onSolution` returns `true` and\nstops when it returns `false`. Restores `st` to its entry state before\nreturning.\n\n**Raises** `Domain` if branching encounters an unbounded variable for `ord`.\n\n",
+     "page": "sig/FD_SOLVER.md#val-label"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "FdDomain": "FD_DOMAIN",
+  "FdSolver": "FD_SOLVER"
+ }
+}

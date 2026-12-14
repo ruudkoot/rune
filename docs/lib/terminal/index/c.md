@@ -18,6 +18,7 @@
 - `Complete` (con): [LINE_EDIT](../sig/LINE_EDIT.md#con-complete)
 - `config` (type): [LINE_EDIT](../sig/LINE_EDIT.md#type-config)
 - `Continue` (con): [LINE_EDIT](../sig/LINE_EDIT.md#con-continue)
+- `create` (val): [TERMINAL_SESSION](../sig/TERMINAL_SESSION.md#val-create)
 - `cursor` (val): [EMULATOR](../sig/EMULATOR.md#val-cursor), [LINE_EDIT](../sig/LINE_EDIT.md#val-cursor)
 - `CursorAt` (con): [KEY](../sig/KEY.md#con-cursorat)
 

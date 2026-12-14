@@ -1,0 +1,2512 @@
+{
+ "signatures": {
+  "BUSINESS_CALENDAR": {
+   "doc": "Bitset-compiled business-day calendars with O(1) lookup, O(1) popcount\nbusiness-day counts, O(log W) business-day addition, joint FX calendars,\nISDA roll conventions, tenors, coupon schedules, and exact day-count fractions.\n\n",
+   "page": "sig/BUSINESS_CALENDAR.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Immutable compiled business-day calendar backed by a 1-bit/day bitmap and prefix-sum popcount rank table.\n\n",
+     "page": "sig/BUSINESS_CALENDAR.md#type-t"
+    },
+    {
+     "kind": "datatype",
+     "name": "observed_rule",
+     "spec": "datatype observed_rule =\n    Unobserved\n  | NearestWeekday\n  | NextMonday\n  | NextBusinessDay",
+     "doc": "Observed-holiday shift policy when a fixed holiday lands on a weekend.\n\n",
+     "page": "sig/BUSINESS_CALENDAR.md#type-observed_rule"
+    },
+    {
+     "kind": "datatype",
+     "name": "easter_kind",
+     "spec": "datatype easter_kind =\n    WesternGregorian\n  | EasternOrthodox",
+     "doc": "Christian Easter computational basis.\n\n",
+     "page": "sig/BUSINESS_CALENDAR.md#type-easter_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "holiday_rule",
+     "spec": "datatype holiday_rule =\n    FixedDate of {\n      name : string, month : int, day : int,\n      observed : observed_rule,\n      fromYear : int option, toYear : int option\n    }\n  | NthWeekday of {\n      name : string, month : int, weekday : CivilDate.weekday, nth : int,\n      fromYear : int option, toYear : int option\n    }\n  | LastWeekday of {\n      name : string, month : int, weekday : CivilDate.weekday,\n      fromYear : int option, toYear : int option\n    }\n  | EasterOffset of {\n      name : string, kind : easter_kind, offsetDays : int,\n      fromYear : int option, toYear : int option\n    }\n  | CalendarHoliday of {\n      name : string, system : CalendarSystem.system,\n      month : int, isLeapMonth : bool, day : int,\n      observed : observed_rule,\n      fromYear : int option, toYear : int option\n    }\n  | VernalEquinoxJp of {name : string, observed : observed_rule, fromYear : int option, toYear : int option}\n  | AutumnalEquinoxJp of {name : string, observed : observed_rule, fromYear : int option, toYear : int option}\n  | CitizensSandwichJp of {name : string, fromYear : int option, toYear : int option}\n  | IncidentalHoliday of {name : string, date : CivilDate.t}\n  | ExtraWorkingDay of {name : string, date : CivilDate.t}",
+     "doc": "Declarative recurring or incidental holiday or working-day rule.\n\n",
+     "page": "sig/BUSINESS_CALENDAR.md#type-holiday_rule"
+    },
+    {
+     "kind": "type",
+     "name": "weekend_regime",
+     "spec": "type weekend_regime = {\n  fromDate : CivilDate.t option,\n  weekends : CivilDate.weekday list\n}",
+     "doc": "Historical weekend regime effective from `fromDate` (inclusive).\n\n",
+     "page": "sig/BUSINESS_CALENDAR.md#type-weekend_regime"
+    },
+    {
+     "kind": "type",
+     "name": "spec",
+     "spec": "type spec = {\n  name : string,\n  compiledYears : int * int,\n  weekends : CivilDate.weekday list,\n  weekendRegimes : weekend_regime list,\n  rules : holiday_rule list\n}",
+     "doc": "Compilation specification with explicit bitmap window cap.\n\n",
+     "page": "sig/BUSINESS_CALENDAR.md#type-spec"
+    },
+    {
+     "kind": "datatype",
+     "name": "roll_convention",
+     "spec": "datatype roll_convention =\n    Unadjusted\n  | Following\n  | ModifiedFollowing\n  | Preceding\n  | ModifiedPreceding\n  | EndOfMonthModifiedFollowing",
+     "doc": "ISDA 2006/2021 business-day adjustment roll conventions.\n\n",
+     "page": "sig/BUSINESS_CALENDAR.md#type-roll_convention"
+    },
+    {
+     "kind": "datatype",
+     "name": "tenor",
+     "spec": "datatype tenor =\n    Spot of int\n  | TenorDays of int\n  | TenorWeeks of int\n  | TenorMonths of int\n  | TenorYears of int\n  | ImmQuarterly of int",
+     "doc": "Financial tenor descriptors for schedule and maturity calculation.\n\n",
+     "page": "sig/BUSINESS_CALENDAR.md#type-tenor"
+    },
+    {
+     "kind": "datatype",
+     "name": "stub_rule",
+     "spec": "datatype stub_rule =\n    ShortFront\n  | LongFront\n  | ShortBack\n  | LongBack",
+     "doc": "Coupon schedule stub placement policy.\n\n",
+     "page": "sig/BUSINESS_CALENDAR.md#type-stub_rule"
+    },
+    {
+     "kind": "type",
+     "name": "schedule_spec",
+     "spec": "type schedule_spec = {\n  effective : CivilDate.t,\n  termination : CivilDate.t,\n  tenor : tenor,\n  calendar : t,\n  roll : roll_convention,\n  stub : stub_rule,\n  endOfMonth : bool,\n  maxPeriods : int\n}",
+     "doc": "Bond or swap coupon schedule generator specification.\n\n",
+     "page": "sig/BUSINESS_CALENDAR.md#type-schedule_spec"
+    },
+    {
+     "kind": "datatype",
+     "name": "day_count",
+     "spec": "datatype day_count =\n    Act360\n  | Act365Fixed\n  | ActActIsda\n  | ActActIcma of {frequency : int, refStart : CivilDate.t, refEnd : CivilDate.t}\n  | Thirty360Us\n  | ThirtyE360Eurobond\n  | ThirtyE360Isda of {isMaturity : bool}\n  | Bus252 of t",
+     "doc": "ISDA / ICMA day-count fraction conventions.\n\n",
+     "page": "sig/BUSINESS_CALENDAR.md#type-day_count"
+    },
+    {
+     "kind": "val",
+     "name": "maxCompiledYears",
+     "spec": "val maxCompiledYears : int",
+     "doc": "Maximum span in years allowed in `compiledYears` (`1000`) to bound bitmap allocation.\n\n",
+     "page": "sig/BUSINESS_CALENDAR.md#val-maxcompiledyears"
+    },
+    {
+     "kind": "val",
+     "name": "compile",
+     "spec": "val compile : spec -> t",
+     "doc": "`compile spec` compiles declarative weekend and holiday rules into a bitset-indexed calendar.\n\n**Raises** `CivilDate.CalendarError` if `compiledYears` is invalid or exceeds `maxCompiledYears`.\n\n",
+     "page": "sig/BUSINESS_CALENDAR.md#val-compile"
+    },
+    {
+     "kind": "val",
+     "name": "name",
+     "spec": "val name : t -> string",
+     "doc": "`name cal` returns the display identifier of `cal`.\n\n",
+     "page": "sig/BUSINESS_CALENDAR.md#val-name"
+    },
+    {
+     "kind": "val",
+     "name": "withExtraHolidays",
+     "spec": "val withExtraHolidays : t * (CivilDate.t * string) list -> t",
+     "doc": "`withExtraHolidays (cal, hs)` returns a calendar adding incidental closures `hs` to `cal`.\n\n",
+     "page": "sig/BUSINESS_CALENDAR.md#val-withextraholidays"
+    },
+    {
+     "kind": "val",
+     "name": "withExtraWorkingDays",
+     "spec": "val withExtraWorkingDays : t * (CivilDate.t * string) list -> t",
+     "doc": "`withExtraWorkingDays (cal, ws)` returns a calendar adding make-up working days `ws` to `cal`.\n\n",
+     "page": "sig/BUSINESS_CALENDAR.md#val-withextraworkingdays"
+    },
+    {
+     "kind": "val",
+     "name": "joinIntersection",
+     "spec": "val joinIntersection : string * t * t -> t",
+     "doc": "`joinIntersection (label, a, b)` builds a joint calendar open only when both `a` and `b` are open.\n\n",
+     "page": "sig/BUSINESS_CALENDAR.md#val-joinintersection"
+    },
+    {
+     "kind": "val",
+     "name": "joinUnion",
+     "spec": "val joinUnion : string * t * t -> t",
+     "doc": "`joinUnion (label, a, b)` builds a joint calendar open whenever either `a` or `b` is open.\n\n",
+     "page": "sig/BUSINESS_CALENDAR.md#val-joinunion"
+    },
+    {
+     "kind": "val",
+     "name": "easterDate",
+     "spec": "val easterDate : easter_kind * int -> CivilDate.t",
+     "doc": "`easterDate (kind, year)` computes Western Gregorian or Eastern Orthodox Easter Sunday for `year`.\n\n**Example** `easterDate (WesternGregorian, 2026) = CivilDate.fromYmd {year = 2026, month = 4, day = 5}`\n\n",
+     "page": "sig/BUSINESS_CALENDAR.md#val-easterdate"
+    },
+    {
+     "kind": "val",
+     "name": "isBusinessDay",
+     "spec": "val isBusinessDay : t * CivilDate.t -> bool",
+     "doc": "`isBusinessDay (cal, d)` tests whether `d` is a business day in `cal` (O(1) inside the compiled window).\n\n**Example** `isBusinessDay (isoWeekends, CivilDate.fromYmd {year = 2026, month = 12, day = 8}) andalso not (isBusinessDay (isoWeekends, CivilDate.fromYmd {year = 2026, month = 12, day = 6}))`\n\n",
+     "page": "sig/BUSINESS_CALENDAR.md#val-isbusinessday"
+    },
+    {
+     "kind": "val",
+     "name": "isWeekend",
+     "spec": "val isWeekend : t * CivilDate.t -> bool",
+     "doc": "`isWeekend (cal, d)` is `true` iff `d` falls on a configured weekend day for `cal`.\n\n",
+     "page": "sig/BUSINESS_CALENDAR.md#val-isweekend"
+    },
+    {
+     "kind": "val",
+     "name": "isHoliday",
+     "spec": "val isHoliday : t * CivilDate.t -> bool",
+     "doc": "`isHoliday (cal, d)` is `true` iff `d` is closed due to a holiday rule (excluding extra working days).\n\n",
+     "page": "sig/BUSINESS_CALENDAR.md#val-isholiday"
+    },
+    {
+     "kind": "val",
+     "name": "holidayNames",
+     "spec": "val holidayNames : t * CivilDate.t -> string list",
+     "doc": "`holidayNames (cal, d)` returns the list of holiday names observed on `d` in `cal`.\n\n",
+     "page": "sig/BUSINESS_CALENDAR.md#val-holidaynames"
+    },
+    {
+     "kind": "val",
+     "name": "adjust",
+     "spec": "val adjust : roll_convention -> t * CivilDate.t -> CivilDate.t",
+     "doc": "`adjust roll (cal, d)` adjusts `d` according to ISDA roll convention `roll` under `cal`.\n\n",
+     "page": "sig/BUSINESS_CALENDAR.md#val-adjust"
+    },
+    {
+     "kind": "val",
+     "name": "nextBusinessDay",
+     "spec": "val nextBusinessDay : t * CivilDate.t -> CivilDate.t",
+     "doc": "`nextBusinessDay (cal, d)` returns the earliest business day strictly after `d`.\n\n",
+     "page": "sig/BUSINESS_CALENDAR.md#val-nextbusinessday"
+    },
+    {
+     "kind": "val",
+     "name": "prevBusinessDay",
+     "spec": "val prevBusinessDay : t * CivilDate.t -> CivilDate.t",
+     "doc": "`prevBusinessDay (cal, d)` returns the latest business day strictly before `d`.\n\n",
+     "page": "sig/BUSINESS_CALENDAR.md#val-prevbusinessday"
+    },
+    {
+     "kind": "val",
+     "name": "addBusinessDays",
+     "spec": "val addBusinessDays : t * CivilDate.t * int -> CivilDate.t",
+     "doc": "`addBusinessDays (cal, d, n)` moves `d` by `n` signed business days via O(log W) rank search.\n\n",
+     "page": "sig/BUSINESS_CALENDAR.md#val-addbusinessdays"
+    },
+    {
+     "kind": "val",
+     "name": "businessDaysBetween",
+     "spec": "val businessDaysBetween : t * CivilDate.t * CivilDate.t -> int",
+     "doc": "`businessDaysBetween (cal, d1, d2)` returns the signed business-day count in `[d1, d2)` via O(1) popcount rank.\n\n",
+     "page": "sig/BUSINESS_CALENDAR.md#val-businessdaysbetween"
+    },
+    {
+     "kind": "val",
+     "name": "businessDaysInRange",
+     "spec": "val businessDaysInRange : {calendar : t, range : DateRange.t, maxDays : int} -> CivilDate.t list",
+     "doc": "`businessDaysInRange {calendar, range, maxDays}` lists all business days in `range` chronologically.\n\n**Raises** `CivilDate.CalendarError` if `maxDays < 0` or the count exceeds `maxDays`.\n\n",
+     "page": "sig/BUSINESS_CALENDAR.md#val-businessdaysinrange"
+    },
+    {
+     "kind": "val",
+     "name": "immDate",
+     "spec": "val immDate : int * int -> CivilDate.t",
+     "doc": "`immDate (year, quarter)` returns the IMM third Wednesday of March, June, September, or December (`quarter` in `1..4`).\n\n**Raises** `CivilDate.CalendarError` if `quarter` is outside `1..4`.\n\n",
+     "page": "sig/BUSINESS_CALENDAR.md#val-immdate"
+    },
+    {
+     "kind": "val",
+     "name": "nextImmDate",
+     "spec": "val nextImmDate : CivilDate.t -> CivilDate.t",
+     "doc": "`nextImmDate d` returns the first IMM quarterly date strictly after `d`.\n\n",
+     "page": "sig/BUSINESS_CALENDAR.md#val-nextimmdate"
+    },
+    {
+     "kind": "val",
+     "name": "advanceTenor",
+     "spec": "val advanceTenor : t * roll_convention -> CivilDate.t * tenor -> CivilDate.t",
+     "doc": "`advanceTenor (cal, roll) (d, ten)` advances `d` by tenor `ten` and adjusts under `(cal, roll)`.\n\n",
+     "page": "sig/BUSINESS_CALENDAR.md#val-advancetenor"
+    },
+    {
+     "kind": "val",
+     "name": "generateSchedule",
+     "spec": "val generateSchedule : schedule_spec -> CivilDate.t list",
+     "doc": "`generateSchedule spec` generates an adjusted coupon date schedule from `spec`.\n\n**Raises** `CivilDate.CalendarError` on invalid bounds, non-positive tenor, or exceeding `maxPeriods`.\n\n",
+     "page": "sig/BUSINESS_CALENDAR.md#val-generateschedule"
+    },
+    {
+     "kind": "val",
+     "name": "yearFractionRational",
+     "spec": "val yearFractionRational : day_count -> CivilDate.t * CivilDate.t -> Rational.t",
+     "doc": "`yearFractionRational dc (d1, d2)` computes the exact reduced `Rational.t` day-count fraction from `d1` to `d2`.\n\n**Example** `yearFractionRational Act360 (CivilDate.fromYmd {year = 2026, month = 1, day = 1}, CivilDate.fromYmd {year = 2026, month = 4, day = 1}) = yearFractionRational Thirty360Us (CivilDate.fromYmd {year = 2026, month = 1, day = 1}, CivilDate.fromYmd {year = 2026, month = 4, day = 1})`\n\n",
+     "page": "sig/BUSINESS_CALENDAR.md#val-yearfractionrational"
+    },
+    {
+     "kind": "val",
+     "name": "yearFraction",
+     "spec": "val yearFraction : day_count -> CivilDate.t * CivilDate.t -> real",
+     "doc": "`yearFraction dc (d1, d2)` computes the floating-point day-count fraction from `d1` to `d2`.\n\n",
+     "page": "sig/BUSINESS_CALENDAR.md#val-yearfraction"
+    },
+    {
+     "kind": "val",
+     "name": "isoWeekends",
+     "spec": "val isoWeekends : t",
+     "doc": "Built-in calendar closing Saturdays and Sundays with no holidays.\n\n",
+     "page": "sig/BUSINESS_CALENDAR.md#val-isoweekends"
+    },
+    {
+     "kind": "val",
+     "name": "target2",
+     "spec": "val target2 : t",
+     "doc": "Built-in Eurozone TARGET2 payment system holiday calendar.\n\n",
+     "page": "sig/BUSINESS_CALENDAR.md#val-target2"
+    },
+    {
+     "kind": "val",
+     "name": "usNyse",
+     "spec": "val usNyse : t",
+     "doc": "Built-in New York Stock Exchange holiday calendar.\n\n",
+     "page": "sig/BUSINESS_CALENDAR.md#val-usnyse"
+    },
+    {
+     "kind": "val",
+     "name": "usFederal",
+     "spec": "val usFederal : t",
+     "doc": "Built-in United States Federal Reserve holiday calendar.\n\n",
+     "page": "sig/BUSINESS_CALENDAR.md#val-usfederal"
+    },
+    {
+     "kind": "val",
+     "name": "ukLondon",
+     "spec": "val ukLondon : t",
+     "doc": "Built-in United Kingdom (London) bank holiday calendar.\n\n",
+     "page": "sig/BUSINESS_CALENDAR.md#val-uklondon"
+    },
+    {
+     "kind": "val",
+     "name": "jpTokyo",
+     "spec": "val jpTokyo : t",
+     "doc": "Built-in Japan (Tokyo) national and market holiday calendar.\n\n",
+     "page": "sig/BUSINESS_CALENDAR.md#val-jptokyo"
+    }
+   ]
+  },
+  "CALENDAR_FORMAT": {
+   "doc": "Unified Unicode UTS \\#35 CLDR / JSR-310 and Unix strftime custom format\ncompiler, multi-calendar pretty-printer and parser, and fast-path ISO 8601,\nRFC 3339, and RFC 9557 IXDTF codecs.\n\n",
+   "page": "sig/CALENDAR_FORMAT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "locale",
+     "spec": "type locale = {\n  tag : string,\n  weekdaysWide : string vector,\n  weekdaysAbbr : string vector,\n  weekdaysNarrow : string vector,\n  monthsWide : CalendarSystem.system -> string vector,\n  monthsAbbr : CalendarSystem.system -> string vector,\n  quartersWide : string vector,\n  quartersAbbr : string vector,\n  eraName : CalendarSystem.system * int -> string,\n  leapMonthPrefix : string,\n  amPm : string * string\n}",
+     "doc": "Extensible locale table for weekday, month, quarter, era, and AM/PM names.\n\n",
+     "page": "sig/CALENDAR_FORMAT.md#type-locale"
+    },
+    {
+     "kind": "type",
+     "name": "pattern",
+     "spec": "type pattern",
+     "doc": "Compiled reusable format pattern AST.\n\n",
+     "page": "sig/CALENDAR_FORMAT.md#type-pattern"
+    },
+    {
+     "kind": "type",
+     "name": "rfc9557_value",
+     "spec": "type rfc9557_value = {\n  zoned : TimeZone.zoned,\n  calendar : CalendarSystem.system option\n}",
+     "doc": "RFC 9557 IXDTF decoded payload preserving optional calendar annotation.\n\n",
+     "page": "sig/CALENDAR_FORMAT.md#type-rfc9557_value"
+    },
+    {
+     "kind": "val",
+     "name": "isoLocale",
+     "spec": "val isoLocale : locale",
+     "doc": "Built-in ISO neutral locale table.\n\n",
+     "page": "sig/CALENDAR_FORMAT.md#val-isolocale"
+    },
+    {
+     "kind": "val",
+     "name": "enUsLocale",
+     "spec": "val enUsLocale : locale",
+     "doc": "Built-in US English (`en-US`) locale table with multi-calendar month and era names.\n\n",
+     "page": "sig/CALENDAR_FORMAT.md#val-enuslocale"
+    },
+    {
+     "kind": "val",
+     "name": "compileCldr",
+     "spec": "val compileCldr : string -> pattern",
+     "doc": "`compileCldr pat` compiles a Unicode UTS \\#35 CLDR / JSR-310 date-time format string.\n\n**Raises** `CivilDate.CalendarError` on unterminated quotes, unknown pattern letters, or excessive length.\n\n",
+     "page": "sig/CALENDAR_FORMAT.md#val-compilecldr"
+    },
+    {
+     "kind": "val",
+     "name": "compileStrftime",
+     "spec": "val compileStrftime : string -> pattern",
+     "doc": "`compileStrftime pat` compiles a Unix `strftime` format string into a reusable `pattern`.\n\n**Raises** `CivilDate.CalendarError` on dangling `%`, unsupported directives, or excessive length.\n\n",
+     "page": "sig/CALENDAR_FORMAT.md#val-compilestrftime"
+    },
+    {
+     "kind": "val",
+     "name": "formatCivilDate",
+     "spec": "val formatCivilDate : locale * pattern -> CivilDate.t -> string",
+     "doc": "`formatCivilDate (loc, pat) d` formats proleptic Gregorian date `d` using `(loc, pat)`.\n\n",
+     "page": "sig/CALENDAR_FORMAT.md#val-formatcivildate"
+    },
+    {
+     "kind": "val",
+     "name": "formatCalDate",
+     "spec": "val formatCalDate : locale * pattern -> CalendarSystem.cal_date -> string",
+     "doc": "`formatCalDate (loc, pat) cd` formats multi-calendar date `cd` using `(loc, pat)`.\n\n",
+     "page": "sig/CALENDAR_FORMAT.md#val-formatcaldate"
+    },
+    {
+     "kind": "val",
+     "name": "formatBucket",
+     "spec": "val formatBucket : locale * pattern -> CalendarSystem.bucket -> string",
+     "doc": "`formatBucket (loc, pat) b` formats chronological pivot bucket `b` using `(loc, pat)`.\n\n",
+     "page": "sig/CALENDAR_FORMAT.md#val-formatbucket"
+    },
+    {
+     "kind": "val",
+     "name": "formatTimeOfDay",
+     "spec": "val formatTimeOfDay : locale * pattern -> TimeOfDay.t -> string",
+     "doc": "`formatTimeOfDay (loc, pat) t` formats civil wall-clock time `t` using `(loc, pat)`.\n\n",
+     "page": "sig/CALENDAR_FORMAT.md#val-formattimeofday"
+    },
+    {
+     "kind": "val",
+     "name": "formatPlainDateTime",
+     "spec": "val formatPlainDateTime : locale * pattern -> DateTime.plain -> string",
+     "doc": "`formatPlainDateTime (loc, pat) p` formats unzoned plain date-time `p` using `(loc, pat)`.\n\n",
+     "page": "sig/CALENDAR_FORMAT.md#val-formatplaindatetime"
+    },
+    {
+     "kind": "val",
+     "name": "formatInstant",
+     "spec": "val formatInstant : locale * pattern -> DateTime.instant -> string",
+     "doc": "`formatInstant (loc, pat) inst` formats UTC instant `inst` (at `+00:00` / `UTC`) using `(loc, pat)`.\n\n",
+     "page": "sig/CALENDAR_FORMAT.md#val-formatinstant"
+    },
+    {
+     "kind": "val",
+     "name": "formatZoned",
+     "spec": "val formatZoned : locale * pattern -> TimeZone.zoned -> string",
+     "doc": "`formatZoned (loc, pat) z` formats timezone-aware `z` using `(loc, pat)`.\n\n",
+     "page": "sig/CALENDAR_FORMAT.md#val-formatzoned"
+    },
+    {
+     "kind": "val",
+     "name": "parseCivilDate",
+     "spec": "val parseCivilDate : locale * pattern -> string -> CivilDate.t",
+     "doc": "`parseCivilDate (loc, pat) text` parses a civil date matching `(loc, pat)`.\n\n**Raises** `CivilDate.CalendarError` if `text` does not match `pat` or yields an invalid date.\n\n",
+     "page": "sig/CALENDAR_FORMAT.md#val-parsecivildate"
+    },
+    {
+     "kind": "val",
+     "name": "parseTimeOfDay",
+     "spec": "val parseTimeOfDay : locale * pattern * DateTime.leap_second_mode -> string -> TimeOfDay.t",
+     "doc": "`parseTimeOfDay (loc, pat, leapMode) text` parses a wall-clock time matching `pat` under `leapMode`.\n\n**Raises** `CivilDate.CalendarError` on mismatch, invalid time, or rejected `:60`.\n\n",
+     "page": "sig/CALENDAR_FORMAT.md#val-parsetimeofday"
+    },
+    {
+     "kind": "val",
+     "name": "parsePlainDateTime",
+     "spec": "val parsePlainDateTime : locale * pattern * DateTime.leap_second_mode -> string -> DateTime.plain",
+     "doc": "`parsePlainDateTime (loc, pat, leapMode) text` parses an unzoned plain date-time matching `pat`.\n\n**Raises** `CivilDate.CalendarError` on mismatch or invalid fields.\n\n",
+     "page": "sig/CALENDAR_FORMAT.md#val-parseplaindatetime"
+    },
+    {
+     "kind": "val",
+     "name": "parseZoned",
+     "spec": "val parseZoned : {\n  locale : locale,\n  pattern : pattern,\n  cache : TimeZone.tz_cache,\n  leapMode : DateTime.leap_second_mode,\n  leapTable : DateTime.leap_table,\n  disambiguation : TimeZone.disambiguation\n} -> string -> TimeZone.zoned",
+     "doc": "`parseZoned cfg text` parses a timezone-aware date-time according to `cfg`.\n\n**Raises** `CivilDate.CalendarError` or `TimeZone.TimeZoneError` on parse, leap-second, or zone errors.\n\n",
+     "page": "sig/CALENDAR_FORMAT.md#val-parsezoned"
+    },
+    {
+     "kind": "val",
+     "name": "toIsoDate",
+     "spec": "val toIsoDate : CivilDate.t -> string",
+     "doc": "`toIsoDate d` formats `d` as ISO 8601 `YYYY-MM-DD` (with signed extended years outside `0000..9999`).\n\n**Example** `toIsoDate CivilDate.unixEpoch = \"1970-01-01\"`\n\n",
+     "page": "sig/CALENDAR_FORMAT.md#val-toisodate"
+    },
+    {
+     "kind": "val",
+     "name": "fromIsoDate",
+     "spec": "val fromIsoDate : string -> CivilDate.t",
+     "doc": "`fromIsoDate text` parses an ISO 8601 calendar date string.\n\n**Raises** `CivilDate.CalendarError` on invalid syntax or date.\n\n**Example** `fromIsoDate \"2026-12-08\" = CivilDate.fromYmd {year = 2026, month = 12, day = 8}`\n\n",
+     "page": "sig/CALENDAR_FORMAT.md#val-fromisodate"
+    },
+    {
+     "kind": "val",
+     "name": "toIsoTime",
+     "spec": "val toIsoTime : TimeOfDay.t -> string",
+     "doc": "`toIsoTime t` formats `t` as ISO 8601 `HH:MM:SS` with minimal fractional seconds when non-zero.\n\n",
+     "page": "sig/CALENDAR_FORMAT.md#val-toisotime"
+    },
+    {
+     "kind": "val",
+     "name": "fromIsoTime",
+     "spec": "val fromIsoTime : DateTime.leap_second_mode -> string -> TimeOfDay.t",
+     "doc": "`fromIsoTime mode text` parses an ISO 8601 time-of-day string under leap-second policy `mode`.\n\n**Raises** `CivilDate.CalendarError` on invalid syntax or rejected `:60`.\n\n",
+     "page": "sig/CALENDAR_FORMAT.md#val-fromisotime"
+    },
+    {
+     "kind": "val",
+     "name": "toIsoPlain",
+     "spec": "val toIsoPlain : DateTime.plain -> string",
+     "doc": "`toIsoPlain p` formats `p` as ISO 8601 `YYYY-MM-DDTHH:MM:SS[.fff]`.\n\n",
+     "page": "sig/CALENDAR_FORMAT.md#val-toisoplain"
+    },
+    {
+     "kind": "val",
+     "name": "fromIsoPlain",
+     "spec": "val fromIsoPlain : DateTime.leap_second_mode -> string -> DateTime.plain",
+     "doc": "`fromIsoPlain mode text` parses an ISO 8601 unzoned date-time string under `mode`.\n\n**Raises** `CivilDate.CalendarError` on invalid syntax or date/time.\n\n",
+     "page": "sig/CALENDAR_FORMAT.md#val-fromisoplain"
+    },
+    {
+     "kind": "val",
+     "name": "toRfc3339Utc",
+     "spec": "val toRfc3339Utc : DateTime.instant -> string",
+     "doc": "`toRfc3339Utc inst` formats UTC instant `inst` as RFC 3339 ending in `Z`.\n\n",
+     "page": "sig/CALENDAR_FORMAT.md#val-torfc3339utc"
+    },
+    {
+     "kind": "val",
+     "name": "toRfc3339Zoned",
+     "spec": "val toRfc3339Zoned : TimeZone.zoned -> string",
+     "doc": "`toRfc3339Zoned z` formats `z` as RFC 3339 with its numeric `+/-HH:MM` offset.\n\n",
+     "page": "sig/CALENDAR_FORMAT.md#val-torfc3339zoned"
+    },
+    {
+     "kind": "val",
+     "name": "fromRfc3339",
+     "spec": "val fromRfc3339 : {leapMode : DateTime.leap_second_mode, leapTable : DateTime.leap_table} -> string -> DateTime.instant",
+     "doc": "`fromRfc3339 {leapMode, leapTable} text` parses an RFC 3339 timestamp with `Z` or numeric offset.\n\n**Raises** `CivilDate.CalendarError` on invalid syntax or rejected `:60`.\n\n",
+     "page": "sig/CALENDAR_FORMAT.md#val-fromrfc3339"
+    },
+    {
+     "kind": "val",
+     "name": "toRfc9557",
+     "spec": "val toRfc9557 : {zoned : TimeZone.zoned, calendar : CalendarSystem.system option} -> string",
+     "doc": "`toRfc9557 {zoned, calendar}` formats an RFC 9557 IXDTF string with zone and optional `[u-ca=...]` suffix.\n\n",
+     "page": "sig/CALENDAR_FORMAT.md#val-torfc9557"
+    },
+    {
+     "kind": "val",
+     "name": "fromRfc9557",
+     "spec": "val fromRfc9557 : {\n  cache : TimeZone.tz_cache,\n  leapMode : DateTime.leap_second_mode,\n  leapTable : DateTime.leap_table,\n  offsetConflict : TimeZone.offset_conflict,\n  disambiguation : TimeZone.disambiguation\n} -> string -> rfc9557_value",
+     "doc": "`fromRfc9557 cfg text` parses an RFC 9557 IXDTF timestamp, resolving zone and calendar annotations per `cfg`.\n\n**Raises** `CivilDate.CalendarError` or `TimeZone.TimeZoneError` on invalid syntax, conflict, or unknown annotations.\n\n",
+     "page": "sig/CALENDAR_FORMAT.md#val-fromrfc9557"
+    },
+    {
+     "kind": "val",
+     "name": "durationToIso8601",
+     "spec": "val durationToIso8601 : DateTime.duration -> string",
+     "doc": "`durationToIso8601 dur` formats exact civil duration `dur` in ISO 8601 `P_DT_H_M_S` form.\n\n",
+     "page": "sig/CALENDAR_FORMAT.md#val-durationtoiso8601"
+    },
+    {
+     "kind": "val",
+     "name": "durationFromIso8601",
+     "spec": "val durationFromIso8601 : string -> DateTime.duration",
+     "doc": "`durationFromIso8601 text` parses an ISO 8601 day/time duration string.\n\n**Raises** `CivilDate.CalendarError` on invalid syntax or calendar year/month designators.\n\n",
+     "page": "sig/CALENDAR_FORMAT.md#val-durationfromiso8601"
+    },
+    {
+     "kind": "val",
+     "name": "periodToIso8601",
+     "spec": "val periodToIso8601 : CivilDate.period -> string",
+     "doc": "`periodToIso8601 per` formats calendar period `per` in ISO 8601 `P_Y_M_W_D` form.\n\n",
+     "page": "sig/CALENDAR_FORMAT.md#val-periodtoiso8601"
+    },
+    {
+     "kind": "val",
+     "name": "periodFromIso8601",
+     "spec": "val periodFromIso8601 : string -> CivilDate.period",
+     "doc": "`periodFromIso8601 text` parses an ISO 8601 calendar period string (`P_Y_M_W_D`).\n\n**Raises** `CivilDate.CalendarError` on invalid syntax or overflow.\n\n",
+     "page": "sig/CALENDAR_FORMAT.md#val-periodfromiso8601"
+    }
+   ]
+  },
+  "CALENDAR_RECURRENCE": {
+   "doc": "Bounded RFC 5545 RRULE recurrence parser, serializer, and schedule iterator.\n\n",
+   "page": "sig/CALENDAR_RECURRENCE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "freq",
+     "spec": "datatype freq =\n    Daily\n  | Weekly\n  | Monthly\n  | Yearly",
+     "doc": "Recurrence base frequency (`FREQ`).\n\n",
+     "page": "sig/CALENDAR_RECURRENCE.md#type-freq"
+    },
+    {
+     "kind": "type",
+     "name": "weekday_nth",
+     "spec": "type weekday_nth = {nth : int option, weekday : CivilDate.weekday}",
+     "doc": "Weekday selector with optional signed nth-occurrence specifier (`NONE` \\= every, `SOME 3` \\= 3rd, `SOME ~1` \\= last).\n\n",
+     "page": "sig/CALENDAR_RECURRENCE.md#type-weekday_nth"
+    },
+    {
+     "kind": "type",
+     "name": "rrule",
+     "spec": "type rrule = {\n  freq : freq,\n  interval : int,\n  count : int option,\n  until : CivilDate.t option,\n  wkst : CivilDate.weekday,\n  byMonth : int list,\n  byMonthDay : int list,\n  byDay : weekday_nth list,\n  bySetPos : int list\n}",
+     "doc": "RFC 5545 RRULE value.\n\n",
+     "page": "sig/CALENDAR_RECURRENCE.md#type-rrule"
+    },
+    {
+     "kind": "type",
+     "name": "schedule",
+     "spec": "type schedule = {\n  dtStart : CivilDate.t,\n  rrule : rrule,\n  rDates : CivilDate.t list,\n  exDates : CivilDate.t list\n}",
+     "doc": "Complete recurrence schedule anchored at `dtStart` with explicit inclusions and exclusions.\n\n",
+     "page": "sig/CALENDAR_RECURRENCE.md#type-schedule"
+    },
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  maxResults : int,\n  maxSteps : int\n}",
+     "doc": "Hard evaluation limits preventing starvation on unsatisfiable filters.\n\n",
+     "page": "sig/CALENDAR_RECURRENCE.md#type-limits"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLimits",
+     "spec": "val defaultLimits : limits",
+     "doc": "Default bounded evaluation limits preventing runaway expansion.\n\n",
+     "page": "sig/CALENDAR_RECURRENCE.md#val-defaultlimits"
+    },
+    {
+     "kind": "val",
+     "name": "defaultRrule",
+     "spec": "val defaultRrule : freq -> rrule",
+     "doc": "`defaultRrule f` constructs a minimal `rrule` with frequency `f`, `interval = 1`, and `wkst = Mon`.\n\n**Example** `#freq (defaultRrule Daily) = Daily andalso #interval (defaultRrule Daily) = 1`\n\n",
+     "page": "sig/CALENDAR_RECURRENCE.md#val-defaultrrule"
+    },
+    {
+     "kind": "val",
+     "name": "parseRrule",
+     "spec": "val parseRrule : string -> rrule",
+     "doc": "`parseRrule text` parses an RFC 5545 `RRULE` property value string.\n\n**Raises** `CivilDate.CalendarError` on unknown keys, invalid values, or missing `FREQ`.\n\n",
+     "page": "sig/CALENDAR_RECURRENCE.md#val-parserrule"
+    },
+    {
+     "kind": "val",
+     "name": "toRruleString",
+     "spec": "val toRruleString : rrule -> string",
+     "doc": "`toRruleString r` formats `r` as a canonical RFC 5545 `RRULE` string.\n\n",
+     "page": "sig/CALENDAR_RECURRENCE.md#val-torrulestring"
+    },
+    {
+     "kind": "val",
+     "name": "occurrencesBetween",
+     "spec": "val occurrencesBetween : limits -> schedule * DateRange.t -> CivilDate.t list",
+     "doc": "`occurrencesBetween lim (sched, range)` yields all sorted occurrences of `sched` inside `range` within `lim`.\n\n**Raises** `CivilDate.CalendarError` if `lim` is invalid or exceeded.\n\n",
+     "page": "sig/CALENDAR_RECURRENCE.md#val-occurrencesbetween"
+    },
+    {
+     "kind": "val",
+     "name": "takeOccurrences",
+     "spec": "val takeOccurrences : limits -> schedule * int -> CivilDate.t list",
+     "doc": "`takeOccurrences lim (sched, n)` yields up to `n` sorted occurrences of `sched` starting from `dtStart`.\n\n**Raises** `CivilDate.CalendarError` if `n < 0` or `lim` is exceeded.\n\n**Example** `List.length (takeOccurrences defaultLimits ({dtStart = CivilDate.fromYmd {year = 2026, month = 1, day = 1}, rrule = defaultRrule Daily, rDates = [], exDates = []}, 3)) = 3`\n\n",
+     "page": "sig/CALENDAR_RECURRENCE.md#val-takeoccurrences"
+    },
+    {
+     "kind": "val",
+     "name": "nextAfter",
+     "spec": "val nextAfter : limits -> schedule * CivilDate.t -> CivilDate.t option",
+     "doc": "`nextAfter lim (sched, d)` finds the first occurrence of `sched` strictly after `d`, or `NONE`.\n\n",
+     "page": "sig/CALENDAR_RECURRENCE.md#val-nextafter"
+    }
+   ]
+  },
+  "CALENDAR_SERIES": {
+   "doc": "Polymorphic pivot-table temporal aggregations, OHLC resampling, rolling\nwindows, as-of joins, and multi-scale hierarchical calendar ticks.\n\n",
+   "page": "sig/CALENDAR_SERIES.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "timed",
+     "spec": "type 'a timed = {date : CivilDate.t, value : 'a}",
+     "doc": "Observation stamped with a civil date.\n\n",
+     "page": "sig/CALENDAR_SERIES.md#type-timed"
+    },
+    {
+     "kind": "type",
+     "name": "instant_obs",
+     "spec": "type 'a instant_obs = {instant : DateTime.instant, value : 'a}",
+     "doc": "Observation stamped with an exact UTC instant.\n\n",
+     "page": "sig/CALENDAR_SERIES.md#type-instant_obs"
+    },
+    {
+     "kind": "type",
+     "name": "ohlc",
+     "spec": "type ohlc = {\n  bucket : CalendarSystem.bucket,\n  range : DateRange.t,\n  openVal : real,\n  highVal : real,\n  lowVal : real,\n  closeVal : real,\n  volume : real,\n  count : int\n}",
+     "doc": "Aggregated OHLCV financial bar for one temporal bucket.\n\n",
+     "page": "sig/CALENDAR_SERIES.md#type-ohlc"
+    },
+    {
+     "kind": "type",
+     "name": "axis_tick",
+     "spec": "type axis_tick = {\n  value : real,\n  label : string,\n  major : bool\n}",
+     "doc": "Axis tick emitted for plotting libraries (structurally compatible with PlotScale.tick).\n\n",
+     "page": "sig/CALENDAR_SERIES.md#type-axis_tick"
+    },
+    {
+     "kind": "val",
+     "name": "groupByBucket",
+     "spec": "val groupByBucket : {\n  system : CalendarSystem.system,\n  grain : CalendarSystem.grain\n} -> 'a timed vector -> (CalendarSystem.bucket * 'a timed vector) vector",
+     "doc": "`groupByBucket {system, grain} xs` partitions observations `xs` into chronologically sorted calendar buckets.\n\n**Example** `Vector.length (groupByBucket {system = CalendarSystem.Gregorian, grain = CalendarSystem.GrainMonth} (Vector.fromList [{date = CivilDate.fromYmd {year = 2026, month = 1, day = 5}, value = 1}, {date = CivilDate.fromYmd {year = 2026, month = 1, day = 20}, value = 2}])) = 1`\n\n",
+     "page": "sig/CALENDAR_SERIES.md#val-groupbybucket"
+    },
+    {
+     "kind": "val",
+     "name": "aggregateByBucket",
+     "spec": "val aggregateByBucket : {\n  system : CalendarSystem.system,\n  grain : CalendarSystem.grain,\n  reduce : 'a timed vector -> 'b\n} -> 'a timed vector -> (CalendarSystem.bucket * 'b) vector",
+     "doc": "`aggregateByBucket {system, grain, reduce} xs` groups `xs` by calendar bucket and summarizes each bucket via `reduce`.\n\n",
+     "page": "sig/CALENDAR_SERIES.md#val-aggregatebybucket"
+    },
+    {
+     "kind": "val",
+     "name": "fillMissingBuckets",
+     "spec": "val fillMissingBuckets : {\n  default : CalendarSystem.bucket -> 'b,\n  maxBuckets : int\n} -> (CalendarSystem.bucket * 'b) vector -> (CalendarSystem.bucket * 'b) vector",
+     "doc": "`fillMissingBuckets {default, maxBuckets} bs` inserts missing contiguous buckets between the first and last key in `bs`.\n\n**Raises** `CivilDate.CalendarError` if `maxBuckets < 0` or the dense bucket span exceeds `maxBuckets`.\n\n",
+     "page": "sig/CALENDAR_SERIES.md#val-fillmissingbuckets"
+    },
+    {
+     "kind": "val",
+     "name": "ohlcByBucket",
+     "spec": "val ohlcByBucket : {\n  system : CalendarSystem.system,\n  grain : CalendarSystem.grain,\n  price : 'a -> real,\n  volume : 'a -> real\n} -> 'a timed vector -> ohlc vector",
+     "doc": "`ohlcByBucket {system, grain, price, volume} xs` aggregates observations `xs` into chronological OHLCV bars.\n\n",
+     "page": "sig/CALENDAR_SERIES.md#val-ohlcbybucket"
+    },
+    {
+     "kind": "val",
+     "name": "rollingWindowDays",
+     "spec": "val rollingWindowDays : {\n  windowDays : int,\n  reduce : 'a timed vector -> 'b\n} -> 'a timed vector -> 'b timed vector",
+     "doc": "`rollingWindowDays {windowDays, reduce} xs` applies `reduce` over trailing `[d - windowDays + 1 .. d]` windows.\n\n**Raises** `CivilDate.CalendarError` if `windowDays <= 0`.\n\n",
+     "page": "sig/CALENDAR_SERIES.md#val-rollingwindowdays"
+    },
+    {
+     "kind": "val",
+     "name": "rollingWindowCount",
+     "spec": "val rollingWindowCount : {\n  windowSize : int,\n  reduce : 'a timed vector -> 'b\n} -> 'a timed vector -> 'b timed vector",
+     "doc": "`rollingWindowCount {windowSize, reduce} xs` applies `reduce` over trailing windows of at most `windowSize` observations.\n\n**Raises** `CivilDate.CalendarError` if `windowSize <= 0`.\n\n",
+     "page": "sig/CALENDAR_SERIES.md#val-rollingwindowcount"
+    },
+    {
+     "kind": "val",
+     "name": "asOfJoin",
+     "spec": "val asOfJoin : {\n  maxStaleDays : int option\n} -> 'a timed vector * 'b timed vector -> {date : CivilDate.t, left : 'a, right : 'b option} vector",
+     "doc": "`asOfJoin {maxStaleDays} (left, right)` joins each `left` observation with the latest `right` observation on or before its date.\n\n",
+     "page": "sig/CALENDAR_SERIES.md#val-asofjoin"
+    },
+    {
+     "kind": "val",
+     "name": "autoDateTicks",
+     "spec": "val autoDateTicks : {\n  system : CalendarSystem.system,\n  locale : CalendarFormat.locale,\n  first : CivilDate.t,\n  last : CivilDate.t,\n  targetCount : int\n} -> axis_tick list",
+     "doc": "`autoDateTicks {system, locale, first, last, targetCount}` generates hierarchical calendar axis ticks over `[first .. last]`.\n\n",
+     "page": "sig/CALENDAR_SERIES.md#val-autodateticks"
+    },
+    {
+     "kind": "val",
+     "name": "autoInstantTicks",
+     "spec": "val autoInstantTicks : {\n  zone : TimeZone.t,\n  locale : CalendarFormat.locale,\n  start : DateTime.instant,\n  stop : DateTime.instant,\n  targetCount : int\n} -> axis_tick list",
+     "doc": "`autoInstantTicks {zone, locale, start, stop, targetCount}` generates hierarchical zoned axis ticks over `[start, stop]`.\n\n",
+     "page": "sig/CALENDAR_SERIES.md#val-autoinstantticks"
+    },
+    {
+     "kind": "val",
+     "name": "autoBusinessDayTicks",
+     "spec": "val autoBusinessDayTicks : {\n  calendar : BusinessCalendar.t,\n  locale : CalendarFormat.locale,\n  first : CivilDate.t,\n  last : CivilDate.t,\n  targetCount : int\n} -> axis_tick list",
+     "doc": "`autoBusinessDayTicks {calendar, locale, first, last, targetCount}` generates gap-compressed business-day axis ticks.\n\n",
+     "page": "sig/CALENDAR_SERIES.md#val-autobusinessdayticks"
+    }
+   ]
+  },
+  "CALENDAR_SYSTEM": {
+   "doc": "Twelve human and astronomical calendar systems with lossless Rata Die\ninterchange and chronologically ordered temporal buckets for pivot tables.\n\n",
+   "page": "sig/CALENDAR_SYSTEM.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "fiscal_kind",
+     "spec": "datatype fiscal_kind =\n    FiscalMonthly of {startMonth : int, labelByEndYear : bool}\n  | FiscalRetail445 of {\n      pattern : int * int * int,\n      endMonth : int,\n      lastWeekday : CivilDate.weekday\n    }",
+     "doc": "Corporate fiscal year and retail 4-4-5 accounting calendar rules.\n\n",
+     "page": "sig/CALENDAR_SYSTEM.md#type-fiscal_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "system",
+     "spec": "datatype system =\n    Gregorian\n  | Julian\n  | JulianGregorian of CivilDate.t\n  | IsoWeek\n  | Fiscal of fiscal_kind\n  | Hebrew\n  | IslamicTabularCivil\n  | IslamicTabularAstro\n  | IslamicUmmAlQura\n  | PersianAstro\n  | PersianArithmetic\n  | Chinese\n  | Coptic\n  | Ethiopic\n  | IndianCivil\n  | Japanese",
+     "doc": "Supported human, civil, historical, fiscal, and astronomical calendar systems.\n\n",
+     "page": "sig/CALENDAR_SYSTEM.md#type-system"
+    },
+    {
+     "kind": "datatype",
+     "name": "grain",
+     "spec": "datatype grain =\n    GrainEra\n  | GrainYear\n  | GrainHalfYear\n  | GrainQuarter\n  | GrainMonth\n  | GrainWeek\n  | GrainDay",
+     "doc": "Temporal aggregation grain for pivot tables and time-series bucketing.\n\n",
+     "page": "sig/CALENDAR_SYSTEM.md#type-grain"
+    },
+    {
+     "kind": "type",
+     "name": "cal_date",
+     "spec": "type cal_date = {\n  system : system,\n  era : int,\n  year : int,\n  month : int,\n  isLeapMonth : bool,\n  day : int\n}",
+     "doc": "Typed date in a specific calendar system.\n\nFor `Gregorian` and `Julian`, `era = 0` is BCE (`year >= 1`) and `era = 1` is CE.\nFor `Japanese`, `era` is `1..5` (`Meiji..Reiwa`) and `0` for pre-Meiji Gregorian.\nFor `Hebrew`, `month` is `1..12` (`1 = Nisan .. 7 = Tishrei .. 12 = Adar/AdarI`) and `13 = AdarII` with `isLeapMonth = true`.\nFor `Chinese`, `era` is the 60-year sexagenary cycle (`1 = 2637 BCE`), `year` is `1..60`, `month` is `1..12`, and `isLeapMonth` marks intercalary months.\n\n",
+     "page": "sig/CALENDAR_SYSTEM.md#type-cal_date"
+    },
+    {
+     "kind": "datatype",
+     "name": "japanese_era",
+     "spec": "datatype japanese_era =\n    PreMeiji\n  | Meiji\n  | Taisho\n  | Showa\n  | Heisei\n  | Reiwa",
+     "doc": "Japanese imperial era descriptor.\n\n",
+     "page": "sig/CALENDAR_SYSTEM.md#type-japanese_era"
+    },
+    {
+     "kind": "type",
+     "name": "chinese_stem_branch",
+     "spec": "type chinese_stem_branch = {\n  cycle : int,\n  yearInCycle : int,\n  stem : int,\n  branch : int\n}",
+     "doc": "Chinese sexagenary cycle, year-in-cycle (`1..60`), Heavenly Stem (`1..10`), and Earthly Branch (`1..12`).\n\n",
+     "page": "sig/CALENDAR_SYSTEM.md#type-chinese_stem_branch"
+    },
+    {
+     "kind": "eqtype",
+     "name": "bucket",
+     "spec": "eqtype bucket",
+     "doc": "Chronologically ordered abstract temporal bucket key for pivot tables.\n\n",
+     "page": "sig/CALENDAR_SYSTEM.md#type-bucket"
+    },
+    {
+     "kind": "type",
+     "name": "bucket_parts",
+     "spec": "type bucket_parts = {\n  system : system,\n  grain : grain,\n  era : int,\n  year : int,\n  index : int,\n  isLeap : bool\n}",
+     "doc": "Decomposed fields of a `bucket` for display or custom formatting.\n\n",
+     "page": "sig/CALENDAR_SYSTEM.md#type-bucket_parts"
+    },
+    {
+     "kind": "val",
+     "name": "systemId",
+     "spec": "val systemId : system -> string",
+     "doc": "`systemId sys` returns the canonical BCP-47 / RFC 9557 identifier string for `sys`.\n\n**Example** `systemFromId (systemId Gregorian) = SOME Gregorian`\n\n",
+     "page": "sig/CALENDAR_SYSTEM.md#val-systemid"
+    },
+    {
+     "kind": "val",
+     "name": "systemFromId",
+     "spec": "val systemFromId : string -> system option",
+     "doc": "`systemFromId id` parses a calendar system identifier string into `SOME sys`, or `NONE`.\n\n",
+     "page": "sig/CALENDAR_SYSTEM.md#val-systemfromid"
+    },
+    {
+     "kind": "val",
+     "name": "fromCivilDate",
+     "spec": "val fromCivilDate : system -> CivilDate.t -> cal_date",
+     "doc": "`fromCivilDate sys d` converts proleptic Gregorian `d` into calendar system `sys`.\n\n**Example** `toCivilDate (fromCivilDate Gregorian CivilDate.unixEpoch) = CivilDate.unixEpoch`\n\n",
+     "page": "sig/CALENDAR_SYSTEM.md#val-fromcivildate"
+    },
+    {
+     "kind": "val",
+     "name": "toCivilDate",
+     "spec": "val toCivilDate : cal_date -> CivilDate.t",
+     "doc": "`toCivilDate cd` converts calendar date `cd` to its proleptic Gregorian `CivilDate.t`.\n\n**Raises** `CivilDate.CalendarError` if `cd` is invalid or out of range.\n\n",
+     "page": "sig/CALENDAR_SYSTEM.md#val-tocivildate"
+    },
+    {
+     "kind": "val",
+     "name": "toCivilDateOpt",
+     "spec": "val toCivilDateOpt : cal_date -> CivilDate.t option",
+     "doc": "`toCivilDateOpt cd` returns `SOME d` if `cd` is a valid calendar date, or `NONE`.\n\n",
+     "page": "sig/CALENDAR_SYSTEM.md#val-tocivildateopt"
+    },
+    {
+     "kind": "val",
+     "name": "isValidCalDate",
+     "spec": "val isValidCalDate : cal_date -> bool",
+     "doc": "`isValidCalDate cd` is `true` iff `cd` is a valid date in `#system cd`.\n\n",
+     "page": "sig/CALENDAR_SYSTEM.md#val-isvalidcaldate"
+    },
+    {
+     "kind": "val",
+     "name": "isLeapYear",
+     "spec": "val isLeapYear : system * int * int -> bool",
+     "doc": "`isLeapYear (sys, era, year)` is `true` iff `(era, year)` is a leap year in `sys`.\n\n**Example** `isLeapYear (Gregorian, 1, 2000) andalso not (isLeapYear (Gregorian, 1, 1900))`\n\n",
+     "page": "sig/CALENDAR_SYSTEM.md#val-isleapyear"
+    },
+    {
+     "kind": "val",
+     "name": "monthsInYear",
+     "spec": "val monthsInYear : system * int * int -> int",
+     "doc": "`monthsInYear (sys, era, year)` returns the number of months in `(era, year)` under `sys`.\n\n",
+     "page": "sig/CALENDAR_SYSTEM.md#val-monthsinyear"
+    },
+    {
+     "kind": "val",
+     "name": "daysInMonth",
+     "spec": "val daysInMonth : system * int * int * int * bool -> int",
+     "doc": "`daysInMonth (sys, era, year, month, isLeapMonth)` returns the number of days in that month under `sys`.\n\n**Raises** `CivilDate.CalendarError` if the month or leap-month flag is invalid for `(era, year)`.\n\n",
+     "page": "sig/CALENDAR_SYSTEM.md#val-daysinmonth"
+    },
+    {
+     "kind": "val",
+     "name": "japaneseEraOf",
+     "spec": "val japaneseEraOf : CivilDate.t -> japanese_era * int",
+     "doc": "`japaneseEraOf d` returns the Japanese imperial era and era year containing `d`.\n\n",
+     "page": "sig/CALENDAR_SYSTEM.md#val-japaneseeraof"
+    },
+    {
+     "kind": "val",
+     "name": "chineseStemBranchOf",
+     "spec": "val chineseStemBranchOf : CivilDate.t -> chinese_stem_branch",
+     "doc": "`chineseStemBranchOf d` returns the Chinese sexagenary cycle, stem, and branch for the lunisolar year of `d`.\n\n",
+     "page": "sig/CALENDAR_SYSTEM.md#val-chinesestembranchof"
+    },
+    {
+     "kind": "val",
+     "name": "bucketOf",
+     "spec": "val bucketOf : system * grain -> CivilDate.t -> bucket",
+     "doc": "`bucketOf (sys, g) d` maps civil date `d` to its chronological bucket at grain `g` in `sys`.\n\n",
+     "page": "sig/CALENDAR_SYSTEM.md#val-bucketof"
+    },
+    {
+     "kind": "val",
+     "name": "compareBucket",
+     "spec": "val compareBucket : bucket * bucket -> order",
+     "doc": "`compareBucket (a, b)` orders two buckets chronologically by their covered date spans.\n\n",
+     "page": "sig/CALENDAR_SYSTEM.md#val-comparebucket"
+    },
+    {
+     "kind": "val",
+     "name": "bucketRange",
+     "spec": "val bucketRange : bucket -> DateRange.t",
+     "doc": "`bucketRange b` returns the exact contiguous `DateRange.t` covered by bucket `b`.\n\n",
+     "page": "sig/CALENDAR_SYSTEM.md#val-bucketrange"
+    },
+    {
+     "kind": "val",
+     "name": "stepBucket",
+     "spec": "val stepBucket : bucket * int -> bucket",
+     "doc": "`stepBucket (b, n)` advances or rewinds bucket `b` by `n` contiguous buckets of the same system and grain.\n\n**Raises** `CivilDate.CalendarError` if stepping moves outside representable dates.\n\n",
+     "page": "sig/CALENDAR_SYSTEM.md#val-stepbucket"
+    },
+    {
+     "kind": "val",
+     "name": "bucketParts",
+     "spec": "val bucketParts : bucket -> bucket_parts",
+     "doc": "`bucketParts b` decomposes `b` into its `bucket_parts` fields.\n\n",
+     "page": "sig/CALENDAR_SYSTEM.md#val-bucketparts"
+    },
+    {
+     "kind": "val",
+     "name": "bucketsInRange",
+     "spec": "val bucketsInRange : {system : system, grain : grain, range : DateRange.t, maxBuckets : int} -> bucket list",
+     "doc": "`bucketsInRange {system, grain, range, maxBuckets}` lists all buckets intersecting `range` in chronological order.\n\n**Raises** `CivilDate.CalendarError` if `maxBuckets < 0` or the resulting count exceeds `maxBuckets`.\n\n",
+     "page": "sig/CALENDAR_SYSTEM.md#val-bucketsinrange"
+    }
+   ]
+  },
+  "CIVIL_DATE": {
+   "doc": "Unboxed 63-bit Rata Die proleptic Gregorian civil dates, ISO-8601 week dates,\nastronomical Julian Day Numbers, and calendar-relative period arithmetic.\n\n",
+   "page": "sig/CIVIL_DATE.md",
+   "members": [
+    {
+     "kind": "eqtype",
+     "name": "t",
+     "spec": "eqtype t",
+     "doc": "Calendar-agnostic civil day represented as an unboxed 63-bit Rata Die integer.\n\n`RD 1` is proleptic Gregorian `0001-01-01`, and `RD 719163` is `1970-01-01`.\n\n",
+     "page": "sig/CIVIL_DATE.md#type-t"
+    },
+    {
+     "kind": "exception",
+     "name": "CalendarError",
+     "spec": "exception CalendarError of string",
+     "doc": "Raised on invalid dates, range overflow, or strict month-roll rejection.\n\n",
+     "page": "sig/CIVIL_DATE.md#exn-calendarerror"
+    },
+    {
+     "kind": "datatype",
+     "name": "weekday",
+     "spec": "datatype weekday =\n    Mon\n  | Tue\n  | Wed\n  | Thu\n  | Fri\n  | Sat\n  | Sun",
+     "doc": "ISO-8601 days of the week (`Mon = 1` through `Sun = 7`).\n\n",
+     "page": "sig/CIVIL_DATE.md#type-weekday"
+    },
+    {
+     "kind": "datatype",
+     "name": "roll_month_mode",
+     "spec": "datatype roll_month_mode =\n    ConstrainEndOfMonth\n  | OverflowMonth\n  | PreserveEndOfMonth\n  | RejectInvalidDay",
+     "doc": "Policy governing end-of-month overflow when adding years or months.\n\n",
+     "page": "sig/CIVIL_DATE.md#type-roll_month_mode"
+    },
+    {
+     "kind": "type",
+     "name": "ymd",
+     "spec": "type ymd = {year : int, month : int, day : int}",
+     "doc": "Proleptic Gregorian year-month-day triple with astronomical year numbering (`0 = 1 BCE`).\n\n",
+     "page": "sig/CIVIL_DATE.md#type-ymd"
+    },
+    {
+     "kind": "type",
+     "name": "iso_week",
+     "spec": "type iso_week = {weekYear : int, week : int, weekday : weekday}",
+     "doc": "ISO-8601 week date with `week` in `1..53`.\n\n",
+     "page": "sig/CIVIL_DATE.md#type-iso_week"
+    },
+    {
+     "kind": "type",
+     "name": "period",
+     "spec": "type period = {years : int, months : int, weeks : int, days : int}",
+     "doc": "Calendar-relative signed period vector (ISO 8601 `P_Y_M_W_D`).\n\n",
+     "page": "sig/CIVIL_DATE.md#type-period"
+    },
+    {
+     "kind": "val",
+     "name": "unixEpoch",
+     "spec": "val unixEpoch : t",
+     "doc": "The Unix epoch date `1970-01-01` (`RD 719163`).\n\n**Example** `toRataDie unixEpoch = 719163`\n\n",
+     "page": "sig/CIVIL_DATE.md#val-unixepoch"
+    },
+    {
+     "kind": "val",
+     "name": "rataDieEpoch",
+     "spec": "val rataDieEpoch : t",
+     "doc": "The Rata Die epoch `0001-01-01` (`RD 1`).\n\n**Example** `toRataDie rataDieEpoch = 1`\n\n",
+     "page": "sig/CIVIL_DATE.md#val-ratadieepoch"
+    },
+    {
+     "kind": "val",
+     "name": "minDate",
+     "spec": "val minDate : t",
+     "doc": "The earliest representable civil date (`~1000000000-01-01`).\n\n",
+     "page": "sig/CIVIL_DATE.md#val-mindate"
+    },
+    {
+     "kind": "val",
+     "name": "maxDate",
+     "spec": "val maxDate : t",
+     "doc": "The latest representable civil date (`1000000000-12-31`).\n\n",
+     "page": "sig/CIVIL_DATE.md#val-maxdate"
+    },
+    {
+     "kind": "val",
+     "name": "fromRataDie",
+     "spec": "val fromRataDie : int -> t",
+     "doc": "`fromRataDie rd` constructs the civil date for Rata Die day number `rd`.\n\n**Raises** `CalendarError` if `rd` lies outside `[toRataDie minDate, toRataDie maxDate]`.\n\n**Example** `toYmd (fromRataDie 719163) = {year = 1970, month = 1, day = 1}`\n\n",
+     "page": "sig/CIVIL_DATE.md#val-fromratadie"
+    },
+    {
+     "kind": "val",
+     "name": "toRataDie",
+     "spec": "val toRataDie : t -> int",
+     "doc": "`toRataDie d` returns the Rata Die day number of `d` (`RD 1 = 0001-01-01`).\n\n",
+     "page": "sig/CIVIL_DATE.md#val-toratadie"
+    },
+    {
+     "kind": "val",
+     "name": "fromUnixDays",
+     "spec": "val fromUnixDays : int -> t",
+     "doc": "`fromUnixDays u` constructs the civil date `u` days after `1970-01-01`.\n\n**Raises** `CalendarError` if the resulting date lies outside `[minDate, maxDate]`.\n\n**Example** `fromUnixDays 0 = unixEpoch`\n\n",
+     "page": "sig/CIVIL_DATE.md#val-fromunixdays"
+    },
+    {
+     "kind": "val",
+     "name": "toUnixDays",
+     "spec": "val toUnixDays : t -> int",
+     "doc": "`toUnixDays d` returns the signed day count from `1970-01-01` to `d`.\n\n",
+     "page": "sig/CIVIL_DATE.md#val-tounixdays"
+    },
+    {
+     "kind": "val",
+     "name": "fromJdn",
+     "spec": "val fromJdn : int -> t",
+     "doc": "`fromJdn jdn` constructs the civil date for astronomical Julian Day Number `jdn`.\n\n**Raises** `CalendarError` if the resulting date lies outside `[minDate, maxDate]`.\n\n**Example** `fromJdn 2440588 = unixEpoch`\n\n",
+     "page": "sig/CIVIL_DATE.md#val-fromjdn"
+    },
+    {
+     "kind": "val",
+     "name": "toJdn",
+     "spec": "val toJdn : t -> int",
+     "doc": "`toJdn d` returns the integer noon-to-noon Julian Day Number (`toRataDie d + 1721425`).\n\n",
+     "page": "sig/CIVIL_DATE.md#val-tojdn"
+    },
+    {
+     "kind": "val",
+     "name": "fromMjd",
+     "spec": "val fromMjd : int -> t",
+     "doc": "`fromMjd mjd` constructs the civil date for Modified Julian Day `mjd`.\n\n**Raises** `CalendarError` if the resulting date lies outside `[minDate, maxDate]`.\n\n**Example** `fromMjd 40587 = unixEpoch`\n\n",
+     "page": "sig/CIVIL_DATE.md#val-frommjd"
+    },
+    {
+     "kind": "val",
+     "name": "toMjd",
+     "spec": "val toMjd : t -> int",
+     "doc": "`toMjd d` returns the integer Modified Julian Day (`toRataDie d - 678576`).\n\n",
+     "page": "sig/CIVIL_DATE.md#val-tomjd"
+    },
+    {
+     "kind": "val",
+     "name": "fromYmd",
+     "spec": "val fromYmd : ymd -> t",
+     "doc": "`fromYmd ymd` constructs a validated proleptic Gregorian date via Neri-Schneider EAF.\n\n**Raises** `CalendarError` if `ymd` is out of range or not a valid calendar date.\n\n**Example** `toYmd (fromYmd {year = 2024, month = 2, day = 29}) = {year = 2024, month = 2, day = 29}`\n\n",
+     "page": "sig/CIVIL_DATE.md#val-fromymd"
+    },
+    {
+     "kind": "val",
+     "name": "fromYmdOpt",
+     "spec": "val fromYmdOpt : ymd -> t option",
+     "doc": "`fromYmdOpt ymd` returns `SOME d` if `ymd` is a valid representable date, or `NONE`.\n\n**Example** `fromYmdOpt {year = 2026, month = 2, day = 29} = NONE`\n\n",
+     "page": "sig/CIVIL_DATE.md#val-fromymdopt"
+    },
+    {
+     "kind": "val",
+     "name": "toYmd",
+     "spec": "val toYmd : t -> ymd",
+     "doc": "`toYmd d` decomposes `d` into its proleptic Gregorian year, month, and day.\n\n",
+     "page": "sig/CIVIL_DATE.md#val-toymd"
+    },
+    {
+     "kind": "val",
+     "name": "fromOrdinal",
+     "spec": "val fromOrdinal : {year : int, dayOfYear : int} -> t",
+     "doc": "`fromOrdinal {year, dayOfYear}` constructs a date from year and 1-based ordinal day (`1..366`).\n\n**Raises** `CalendarError` if `year` or `dayOfYear` is invalid.\n\n**Example** `toYmd (fromOrdinal {year = 2024, dayOfYear = 60}) = {year = 2024, month = 2, day = 29}`\n\n",
+     "page": "sig/CIVIL_DATE.md#val-fromordinal"
+    },
+    {
+     "kind": "val",
+     "name": "toOrdinal",
+     "spec": "val toOrdinal : t -> {year : int, dayOfYear : int}",
+     "doc": "`toOrdinal d` returns `{year, dayOfYear}` with 1-based `dayOfYear` in `1..366`.\n\n",
+     "page": "sig/CIVIL_DATE.md#val-toordinal"
+    },
+    {
+     "kind": "val",
+     "name": "fromIsoWeek",
+     "spec": "val fromIsoWeek : iso_week -> t",
+     "doc": "`fromIsoWeek w` constructs the civil date for ISO-8601 week date `w`.\n\n**Raises** `CalendarError` if the week number or resulting date is out of range.\n\n**Example** `toYmd (fromIsoWeek {weekYear = 2020, week = 1, weekday = Mon}) = {year = 2019, month = 12, day = 30}`\n\n",
+     "page": "sig/CIVIL_DATE.md#val-fromisoweek"
+    },
+    {
+     "kind": "val",
+     "name": "toIsoWeek",
+     "spec": "val toIsoWeek : t -> iso_week",
+     "doc": "`toIsoWeek d` decomposes `d` into its ISO-8601 week year, week (`1..53`), and weekday.\n\n",
+     "page": "sig/CIVIL_DATE.md#val-toisoweek"
+    },
+    {
+     "kind": "val",
+     "name": "isLeapYear",
+     "spec": "val isLeapYear : int -> bool",
+     "doc": "`isLeapYear y` is `true` iff proleptic Gregorian year `y` has 366 days.\n\n**Example** `isLeapYear 2000 andalso not (isLeapYear 1900)`\n\n",
+     "page": "sig/CIVIL_DATE.md#val-isleapyear"
+    },
+    {
+     "kind": "val",
+     "name": "daysInMonth",
+     "spec": "val daysInMonth : int * int -> int",
+     "doc": "`daysInMonth (y, m)` returns the number of days in month `m` (`1..12`) of year `y`.\n\n**Raises** `CalendarError` if `m` is outside `1..12`.\n\n",
+     "page": "sig/CIVIL_DATE.md#val-daysinmonth"
+    },
+    {
+     "kind": "val",
+     "name": "daysInYear",
+     "spec": "val daysInYear : int -> int",
+     "doc": "`daysInYear y` returns `366` if `y` is a leap year and `365` otherwise.\n\n",
+     "page": "sig/CIVIL_DATE.md#val-daysinyear"
+    },
+    {
+     "kind": "val",
+     "name": "isoWeeksInYear",
+     "spec": "val isoWeeksInYear : int -> int",
+     "doc": "`isoWeeksInYear y` returns `53` if ISO week-year `y` has 53 weeks and `52` otherwise.\n\n**Example** `isoWeeksInYear 2020 = 53 andalso isoWeeksInYear 2021 = 52`\n\n",
+     "page": "sig/CIVIL_DATE.md#val-isoweeksinyear"
+    },
+    {
+     "kind": "val",
+     "name": "weekday",
+     "spec": "val weekday : t -> weekday",
+     "doc": "`weekday d` returns the ISO-8601 day of the week of `d`.\n\n**Example** `weekday unixEpoch = Thu`\n\n",
+     "page": "sig/CIVIL_DATE.md#val-weekday"
+    },
+    {
+     "kind": "val",
+     "name": "weekdayToIso",
+     "spec": "val weekdayToIso : weekday -> int",
+     "doc": "`weekdayToIso w` maps `Mon..Sun` to `1..7`.\n\n",
+     "page": "sig/CIVIL_DATE.md#val-weekdaytoiso"
+    },
+    {
+     "kind": "val",
+     "name": "weekdayFromIso",
+     "spec": "val weekdayFromIso : int -> weekday",
+     "doc": "`weekdayFromIso n` maps `1..7` to `Mon..Sun`.\n\n**Raises** `CalendarError` if `n` is outside `1..7`.\n\n",
+     "page": "sig/CIVIL_DATE.md#val-weekdayfromiso"
+    },
+    {
+     "kind": "val",
+     "name": "quarter",
+     "spec": "val quarter : t -> int",
+     "doc": "`quarter d` returns the calendar quarter `1..4` containing `d`.\n\n",
+     "page": "sig/CIVIL_DATE.md#val-quarter"
+    },
+    {
+     "kind": "val",
+     "name": "isEndOfMonth",
+     "spec": "val isEndOfMonth : t -> bool",
+     "doc": "`isEndOfMonth d` is `true` iff `d` is the final day of its Gregorian month.\n\n",
+     "page": "sig/CIVIL_DATE.md#val-isendofmonth"
+    },
+    {
+     "kind": "val",
+     "name": "startOfMonth",
+     "spec": "val startOfMonth : t -> t",
+     "doc": "`startOfMonth d` returns the first day of the month containing `d`.\n\n",
+     "page": "sig/CIVIL_DATE.md#val-startofmonth"
+    },
+    {
+     "kind": "val",
+     "name": "endOfMonth",
+     "spec": "val endOfMonth : t -> t",
+     "doc": "`endOfMonth d` returns the last day of the month containing `d`.\n\n",
+     "page": "sig/CIVIL_DATE.md#val-endofmonth"
+    },
+    {
+     "kind": "val",
+     "name": "startOfQuarter",
+     "spec": "val startOfQuarter : t -> t",
+     "doc": "`startOfQuarter d` returns the first day of the calendar quarter containing `d`.\n\n",
+     "page": "sig/CIVIL_DATE.md#val-startofquarter"
+    },
+    {
+     "kind": "val",
+     "name": "endOfQuarter",
+     "spec": "val endOfQuarter : t -> t",
+     "doc": "`endOfQuarter d` returns the last day of the calendar quarter containing `d`.\n\n",
+     "page": "sig/CIVIL_DATE.md#val-endofquarter"
+    },
+    {
+     "kind": "val",
+     "name": "startOfYear",
+     "spec": "val startOfYear : t -> t",
+     "doc": "`startOfYear d` returns January 1 of the year containing `d`.\n\n",
+     "page": "sig/CIVIL_DATE.md#val-startofyear"
+    },
+    {
+     "kind": "val",
+     "name": "endOfYear",
+     "spec": "val endOfYear : t -> t",
+     "doc": "`endOfYear d` returns December 31 of the year containing `d`.\n\n",
+     "page": "sig/CIVIL_DATE.md#val-endofyear"
+    },
+    {
+     "kind": "val",
+     "name": "nextWeekday",
+     "spec": "val nextWeekday : t * weekday -> t",
+     "doc": "`nextWeekday (d, w)` returns the first date strictly after `d` with weekday `w`.\n\n",
+     "page": "sig/CIVIL_DATE.md#val-nextweekday"
+    },
+    {
+     "kind": "val",
+     "name": "prevWeekday",
+     "spec": "val prevWeekday : t * weekday -> t",
+     "doc": "`prevWeekday (d, w)` returns the last date strictly before `d` with weekday `w`.\n\n",
+     "page": "sig/CIVIL_DATE.md#val-prevweekday"
+    },
+    {
+     "kind": "val",
+     "name": "onOrAfterWeekday",
+     "spec": "val onOrAfterWeekday : t * weekday -> t",
+     "doc": "`onOrAfterWeekday (d, w)` returns `d` if `weekday d = w`, else `nextWeekday (d, w)`.\n\n",
+     "page": "sig/CIVIL_DATE.md#val-onorafterweekday"
+    },
+    {
+     "kind": "val",
+     "name": "onOrBeforeWeekday",
+     "spec": "val onOrBeforeWeekday : t * weekday -> t",
+     "doc": "`onOrBeforeWeekday (d, w)` returns `d` if `weekday d = w`, else `prevWeekday (d, w)`.\n\n",
+     "page": "sig/CIVIL_DATE.md#val-onorbeforeweekday"
+    },
+    {
+     "kind": "val",
+     "name": "nthWeekdayOfMonth",
+     "spec": "val nthWeekdayOfMonth : {year : int, month : int, weekday : weekday, nth : int} -> t",
+     "doc": "`nthWeekdayOfMonth {year, month, weekday, nth}` finds the `nth` occurrence of `weekday` in `month`.\n\nPositive `nth` (`1..5`) counts from month start; negative `nth` (`~1..~5`) counts backward from month end.\n\n**Raises** `CalendarError` if `nth` is `0` or that occurrence does not exist in the month.\n\n**Example** `toYmd (nthWeekdayOfMonth {year = 2026, month = 11, weekday = Thu, nth = 4}) = {year = 2026, month = 11, day = 26}`\n\n",
+     "page": "sig/CIVIL_DATE.md#val-nthweekdayofmonth"
+    },
+    {
+     "kind": "val",
+     "name": "addDays",
+     "spec": "val addDays : t * int -> t",
+     "doc": "`addDays (d, n)` shifts `d` by `n` signed days.\n\n**Raises** `CalendarError` if the result lies outside `[minDate, maxDate]`.\n\n",
+     "page": "sig/CIVIL_DATE.md#val-adddays"
+    },
+    {
+     "kind": "val",
+     "name": "diffDays",
+     "spec": "val diffDays : t * t -> int",
+     "doc": "`diffDays (d1, d2)` returns the signed day count `toRataDie d2 - toRataDie d1` from `d1` to `d2`.\n\n**Example** `diffDays (fromYmd {year = 2026, month = 1, day = 1}, fromYmd {year = 2026, month = 1, day = 11}) = 10`\n\n",
+     "page": "sig/CIVIL_DATE.md#val-diffdays"
+    },
+    {
+     "kind": "val",
+     "name": "zeroPeriod",
+     "spec": "val zeroPeriod : period",
+     "doc": "The zero period `{years = 0, months = 0, weeks = 0, days = 0}`.\n\n",
+     "page": "sig/CIVIL_DATE.md#val-zeroperiod"
+    },
+    {
+     "kind": "val",
+     "name": "negatePeriod",
+     "spec": "val negatePeriod : period -> period",
+     "doc": "`negatePeriod p` negates every component of `p`.\n\n**Raises** `CalendarError` if any component overflows on negation.\n\n",
+     "page": "sig/CIVIL_DATE.md#val-negateperiod"
+    },
+    {
+     "kind": "val",
+     "name": "addPeriod",
+     "spec": "val addPeriod : roll_month_mode -> t * period -> t",
+     "doc": "`addPeriod mode (d, p)` adds calendar period `p` to `d` using end-of-month policy `mode`.\n\n**Raises** `CalendarError` on out-of-range results or `RejectInvalidDay` failure.\n\n**Example** `toYmd (addPeriod ConstrainEndOfMonth (fromYmd {year = 2026, month = 1, day = 31}, {years = 0, months = 1, weeks = 0, days = 0})) = {year = 2026, month = 2, day = 28}`\n\n",
+     "page": "sig/CIVIL_DATE.md#val-addperiod"
+    },
+    {
+     "kind": "val",
+     "name": "diffPeriod",
+     "spec": "val diffPeriod : t * t -> period",
+     "doc": "`diffPeriod (d1, d2)` returns the signed `(years, months, 0, days)` period from `d1` to `d2`.\n\nSatisfies `addPeriod ConstrainEndOfMonth (d1, diffPeriod (d1, d2)) = d2`.\n\n",
+     "page": "sig/CIVIL_DATE.md#val-diffperiod"
+    },
+    {
+     "kind": "val",
+     "name": "compare",
+     "spec": "val compare : t * t -> order",
+     "doc": "`compare (a, b)` orders two civil dates chronologically.\n\n",
+     "page": "sig/CIVIL_DATE.md#val-compare"
+    },
+    {
+     "kind": "val",
+     "name": "min",
+     "spec": "val min : t * t -> t",
+     "doc": "`min (a, b)` returns the earlier of `a` and `b`.\n\n",
+     "page": "sig/CIVIL_DATE.md#val-min"
+    },
+    {
+     "kind": "val",
+     "name": "max",
+     "spec": "val max : t * t -> t",
+     "doc": "`max (a, b)` returns the later of `a` and `b`.\n\n",
+     "page": "sig/CIVIL_DATE.md#val-max"
+    },
+    {
+     "kind": "val",
+     "name": "fromBasisDate",
+     "spec": "val fromBasisDate : Date.date -> t",
+     "doc": "`fromBasisDate d` extracts the civil date reading of Basis `Date.date` `d`.\n\n**Raises** `CalendarError` if the year, month, or day is outside `[minDate, maxDate]` or invalid.\n\n",
+     "page": "sig/CIVIL_DATE.md#val-frombasisdate"
+    },
+    {
+     "kind": "val",
+     "name": "toBasisDateUtc",
+     "spec": "val toBasisDateUtc : t -> Date.date",
+     "doc": "`toBasisDateUtc d` converts `d` to a Basis `Date.date` at `00:00:00` UTC (`offset = SOME Time.zeroTime`).\n\n**Example** `fromBasisDate (toBasisDateUtc unixEpoch) = unixEpoch`\n\n",
+     "page": "sig/CIVIL_DATE.md#val-tobasisdateutc"
+    }
+   ]
+  },
+  "DATE_RANGE": {
+   "doc": "Discrete civil date ranges, canonical coalesced range sets, continuous\nhalf-open date-time intervals, and Allen's 13 Interval Algebra relations.\n\n",
+   "page": "sig/DATE_RANGE.md",
+   "members": [
+    {
+     "kind": "eqtype",
+     "name": "t",
+     "spec": "eqtype t",
+     "doc": "Closed discrete civil date range `[first .. last]` or empty.\n\n",
+     "page": "sig/DATE_RANGE.md#type-t"
+    },
+    {
+     "kind": "eqtype",
+     "name": "set",
+     "spec": "eqtype set",
+     "doc": "Canonical sorted, non-overlapping, non-adjacent coalesced union of `t`.\n\n",
+     "page": "sig/DATE_RANGE.md#type-set"
+    },
+    {
+     "kind": "eqtype",
+     "name": "plain_interval",
+     "spec": "eqtype plain_interval",
+     "doc": "Half-open continuous interval `[start, stop)` over `DateTime.plain`.\n\n",
+     "page": "sig/DATE_RANGE.md#type-plain_interval"
+    },
+    {
+     "kind": "eqtype",
+     "name": "instant_interval",
+     "spec": "eqtype instant_interval",
+     "doc": "Half-open continuous interval `[start, stop)` over `DateTime.instant`.\n\n",
+     "page": "sig/DATE_RANGE.md#type-instant_interval"
+    },
+    {
+     "kind": "datatype",
+     "name": "allen_relation",
+     "spec": "datatype allen_relation =\n    Before\n  | Meets\n  | Overlaps\n  | FinishedBy\n  | Contains\n  | Starts\n  | Equals\n  | StartedBy\n  | During\n  | Finishes\n  | OverlappedBy\n  | MetBy\n  | After",
+     "doc": "All 13 mutually exclusive relations of J. F. Allen (1983) between two non-empty ranges or intervals `a` and `b`.\n\n",
+     "page": "sig/DATE_RANGE.md#type-allen_relation"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : t",
+     "doc": "The empty discrete date range.\n\n**Example** `isEmpty empty andalso dayCount empty = 0`\n\n",
+     "page": "sig/DATE_RANGE.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "singleton",
+     "spec": "val singleton : CivilDate.t -> t",
+     "doc": "`singleton d` constructs the single-day closed range `[d .. d]`.\n\n",
+     "page": "sig/DATE_RANGE.md#val-singleton"
+    },
+    {
+     "kind": "val",
+     "name": "closed",
+     "spec": "val closed : CivilDate.t * CivilDate.t -> t",
+     "doc": "`closed (first, last)` constructs the closed range `[first .. last]`, or `empty` if `first > last`.\n\n**Example** `dayCount (closed (CivilDate.fromYmd {year = 2026, month = 1, day = 1}, CivilDate.fromYmd {year = 2026, month = 1, day = 10})) = 10`\n\n",
+     "page": "sig/DATE_RANGE.md#val-closed"
+    },
+    {
+     "kind": "val",
+     "name": "halfOpen",
+     "spec": "val halfOpen : CivilDate.t * CivilDate.t -> t",
+     "doc": "`halfOpen (start, stop)` constructs the half-open discrete range `[start, stop)`, or `empty` if `start >= stop`.\n\n",
+     "page": "sig/DATE_RANGE.md#val-halfopen"
+    },
+    {
+     "kind": "val",
+     "name": "isEmpty",
+     "spec": "val isEmpty : t -> bool",
+     "doc": "`isEmpty r` is `true` iff `r` contains no civil dates.\n\n",
+     "page": "sig/DATE_RANGE.md#val-isempty"
+    },
+    {
+     "kind": "val",
+     "name": "bounds",
+     "spec": "val bounds : t -> {first : CivilDate.t, last : CivilDate.t} option",
+     "doc": "`bounds r` returns `SOME {first, last}` for a non-empty range, or `NONE` for `empty`.\n\n",
+     "page": "sig/DATE_RANGE.md#val-bounds"
+    },
+    {
+     "kind": "val",
+     "name": "dayCount",
+     "spec": "val dayCount : t -> int",
+     "doc": "`dayCount r` returns the number of civil dates in `r` (`0` for `empty`).\n\n",
+     "page": "sig/DATE_RANGE.md#val-daycount"
+    },
+    {
+     "kind": "val",
+     "name": "contains",
+     "spec": "val contains : t * CivilDate.t -> bool",
+     "doc": "`contains (r, d)` is `true` iff `d` lies within `r`.\n\n",
+     "page": "sig/DATE_RANGE.md#val-contains"
+    },
+    {
+     "kind": "val",
+     "name": "overlaps",
+     "spec": "val overlaps : t * t -> bool",
+     "doc": "`overlaps (a, b)` is `true` iff `a` and `b` share at least one civil date.\n\n",
+     "page": "sig/DATE_RANGE.md#val-overlaps"
+    },
+    {
+     "kind": "val",
+     "name": "adjacent",
+     "spec": "val adjacent : t * t -> bool",
+     "doc": "`adjacent (a, b)` is `true` iff `a` and `b` are non-empty, disjoint, and meet with zero gap.\n\n",
+     "page": "sig/DATE_RANGE.md#val-adjacent"
+    },
+    {
+     "kind": "val",
+     "name": "isSubrange",
+     "spec": "val isSubrange : t * t -> bool",
+     "doc": "`isSubrange (a, b)` is `true` iff every date in `a` also belongs to `b`.\n\n",
+     "page": "sig/DATE_RANGE.md#val-issubrange"
+    },
+    {
+     "kind": "val",
+     "name": "intersect",
+     "spec": "val intersect : t * t -> t",
+     "doc": "`intersect (a, b)` returns the range of dates belonging to both `a` and `b`.\n\n",
+     "page": "sig/DATE_RANGE.md#val-intersect"
+    },
+    {
+     "kind": "val",
+     "name": "hull",
+     "spec": "val hull : t * t -> t",
+     "doc": "`hull (a, b)` returns the smallest single range containing both `a` and `b`.\n\n",
+     "page": "sig/DATE_RANGE.md#val-hull"
+    },
+    {
+     "kind": "val",
+     "name": "clamp",
+     "spec": "val clamp : t * CivilDate.t -> CivilDate.t option",
+     "doc": "`clamp (r, d)` clamps `d` to the nearest date inside `r`, or returns `NONE` if `r` is empty.\n\n",
+     "page": "sig/DATE_RANGE.md#val-clamp"
+    },
+    {
+     "kind": "val",
+     "name": "allen",
+     "spec": "val allen : t * t -> allen_relation option",
+     "doc": "`allen (a, b)` classifies the Allen (1983) interval relation between non-empty ranges `a` and `b`, or `NONE`.\n\n**Example** `allen (closed (CivilDate.fromYmd {year = 2026, month = 1, day = 1}, CivilDate.fromYmd {year = 2026, month = 1, day = 5}), closed (CivilDate.fromYmd {year = 2026, month = 1, day = 6}, CivilDate.fromYmd {year = 2026, month = 1, day = 10})) = SOME Meets`\n\n",
+     "page": "sig/DATE_RANGE.md#val-allen"
+    },
+    {
+     "kind": "val",
+     "name": "splitEveryDays",
+     "spec": "val splitEveryDays : {range : t, stepDays : int, maxChunks : int} -> t list",
+     "doc": "`splitEveryDays {range, stepDays, maxChunks}` partitions `range` into contiguous chunks of at most `stepDays` days.\n\n**Raises** `CivilDate.CalendarError` if `stepDays <= 0`, `maxChunks < 0`, or the chunk count exceeds `maxChunks`.\n\n",
+     "page": "sig/DATE_RANGE.md#val-spliteverydays"
+    },
+    {
+     "kind": "val",
+     "name": "foldDays",
+     "spec": "val foldDays : (CivilDate.t * 'a -> 'a) -> 'a -> t -> 'a",
+     "doc": "`foldDays f init r` folds `f` left-to-right over every civil date in `r` from `first` to `last`.\n\n",
+     "page": "sig/DATE_RANGE.md#val-folddays"
+    },
+    {
+     "kind": "val",
+     "name": "toList",
+     "spec": "val toList : {range : t, maxDays : int} -> CivilDate.t list",
+     "doc": "`toList {range, maxDays}` expands `range` into a chronological list of civil dates.\n\n**Raises** `CivilDate.CalendarError` if `maxDays < 0` or `dayCount range > maxDays`.\n\n",
+     "page": "sig/DATE_RANGE.md#val-tolist"
+    },
+    {
+     "kind": "val",
+     "name": "compare",
+     "spec": "val compare : t * t -> order",
+     "doc": "`compare (a, b)` orders ranges with `empty` first and non-empty ranges by `(first, last)`.\n\n",
+     "page": "sig/DATE_RANGE.md#val-compare"
+    },
+    {
+     "kind": "val",
+     "name": "emptySet",
+     "spec": "val emptySet : set",
+     "doc": "The empty coalesced date-range set.\n\n",
+     "page": "sig/DATE_RANGE.md#val-emptyset"
+    },
+    {
+     "kind": "val",
+     "name": "setFromList",
+     "spec": "val setFromList : t list -> set",
+     "doc": "`setFromList rs` normalizes `rs` by dropping empties, sorting, and coalescing overlapping or adjacent spans.\n\n**Example** `Vector.length (setRanges (setFromList [closed (CivilDate.fromYmd {year = 2026, month = 1, day = 1}, CivilDate.fromYmd {year = 2026, month = 1, day = 3}), closed (CivilDate.fromYmd {year = 2026, month = 1, day = 4}, CivilDate.fromYmd {year = 2026, month = 1, day = 5})])) = 1`\n\n",
+     "page": "sig/DATE_RANGE.md#val-setfromlist"
+    },
+    {
+     "kind": "val",
+     "name": "setRanges",
+     "spec": "val setRanges : set -> t vector",
+     "doc": "`setRanges s` returns the canonical vector of sorted, disjoint, non-adjacent non-empty spans in `s`.\n\n",
+     "page": "sig/DATE_RANGE.md#val-setranges"
+    },
+    {
+     "kind": "val",
+     "name": "setIsEmpty",
+     "spec": "val setIsEmpty : set -> bool",
+     "doc": "`setIsEmpty s` is `true` iff `s` contains no civil dates.\n\n",
+     "page": "sig/DATE_RANGE.md#val-setisempty"
+    },
+    {
+     "kind": "val",
+     "name": "setTotalDays",
+     "spec": "val setTotalDays : set -> IntInf.int",
+     "doc": "`setTotalDays s` returns the exact total number of distinct civil dates contained in `s`.\n\n",
+     "page": "sig/DATE_RANGE.md#val-settotaldays"
+    },
+    {
+     "kind": "val",
+     "name": "setMember",
+     "spec": "val setMember : set * CivilDate.t -> bool",
+     "doc": "`setMember (s, d)` tests membership of `d` in `s` via O(log n) binary search.\n\n",
+     "page": "sig/DATE_RANGE.md#val-setmember"
+    },
+    {
+     "kind": "val",
+     "name": "setUnion",
+     "spec": "val setUnion : set * set -> set",
+     "doc": "`setUnion (a, b)` computes the canonical coalesced union of `a` and `b` in O(n + m).\n\n",
+     "page": "sig/DATE_RANGE.md#val-setunion"
+    },
+    {
+     "kind": "val",
+     "name": "setIntersect",
+     "spec": "val setIntersect : set * set -> set",
+     "doc": "`setIntersect (a, b)` computes the canonical intersection of `a` and `b` in O(n + m).\n\n",
+     "page": "sig/DATE_RANGE.md#val-setintersect"
+    },
+    {
+     "kind": "val",
+     "name": "setDifference",
+     "spec": "val setDifference : set * set -> set",
+     "doc": "`setDifference (a, b)` computes the canonical set difference `a \\ b` in O(n + m).\n\n",
+     "page": "sig/DATE_RANGE.md#val-setdifference"
+    },
+    {
+     "kind": "val",
+     "name": "setComplementWithin",
+     "spec": "val setComplementWithin : {universe : t, exclude : set} -> set",
+     "doc": "`setComplementWithin {universe, exclude}` returns all dates in `universe` not contained in `exclude`.\n\n",
+     "page": "sig/DATE_RANGE.md#val-setcomplementwithin"
+    },
+    {
+     "kind": "val",
+     "name": "setGaps",
+     "spec": "val setGaps : set -> t list",
+     "doc": "`setGaps s` returns the non-empty gap ranges strictly between consecutive spans of `s`.\n\n",
+     "page": "sig/DATE_RANGE.md#val-setgaps"
+    },
+    {
+     "kind": "val",
+     "name": "makePlainInterval",
+     "spec": "val makePlainInterval : DateTime.plain * DateTime.plain -> plain_interval",
+     "doc": "`makePlainInterval (start, stop)` constructs the half-open interval `[start, stop)`, empty if `start >= stop`.\n\n",
+     "page": "sig/DATE_RANGE.md#val-makeplaininterval"
+    },
+    {
+     "kind": "val",
+     "name": "plainIntervalBounds",
+     "spec": "val plainIntervalBounds : plain_interval -> {start : DateTime.plain, stop : DateTime.plain} option",
+     "doc": "`plainIntervalBounds iv` returns `SOME {start, stop}` when non-empty, or `NONE` when empty.\n\n",
+     "page": "sig/DATE_RANGE.md#val-plainintervalbounds"
+    },
+    {
+     "kind": "val",
+     "name": "plainIntervalContains",
+     "spec": "val plainIntervalContains : plain_interval * DateTime.plain -> bool",
+     "doc": "`plainIntervalContains (iv, p)` is `true` iff `start <= p < stop` for non-empty `iv`.\n\n",
+     "page": "sig/DATE_RANGE.md#val-plainintervalcontains"
+    },
+    {
+     "kind": "val",
+     "name": "plainIntervalDuration",
+     "spec": "val plainIntervalDuration : plain_interval -> DateTime.duration",
+     "doc": "`plainIntervalDuration iv` returns the duration of `iv`, or `DateTime.zeroDuration` when empty.\n\n",
+     "page": "sig/DATE_RANGE.md#val-plainintervalduration"
+    },
+    {
+     "kind": "val",
+     "name": "plainIntervalIntersect",
+     "spec": "val plainIntervalIntersect : plain_interval * plain_interval -> plain_interval",
+     "doc": "`plainIntervalIntersect (a, b)` returns the half-open intersection of `a` and `b`.\n\n",
+     "page": "sig/DATE_RANGE.md#val-plainintervalintersect"
+    },
+    {
+     "kind": "val",
+     "name": "plainIntervalAllen",
+     "spec": "val plainIntervalAllen : plain_interval * plain_interval -> allen_relation option",
+     "doc": "`plainIntervalAllen (a, b)` classifies the Allen (1983) relation between non-empty plain intervals `a` and `b`.\n\n",
+     "page": "sig/DATE_RANGE.md#val-plainintervalallen"
+    },
+    {
+     "kind": "val",
+     "name": "makeInstantInterval",
+     "spec": "val makeInstantInterval : DateTime.instant * DateTime.instant -> instant_interval",
+     "doc": "`makeInstantInterval (start, stop)` constructs the half-open UTC interval `[start, stop)`, empty if `start >= stop`.\n\n",
+     "page": "sig/DATE_RANGE.md#val-makeinstantinterval"
+    },
+    {
+     "kind": "val",
+     "name": "instantIntervalBounds",
+     "spec": "val instantIntervalBounds : instant_interval -> {start : DateTime.instant, stop : DateTime.instant} option",
+     "doc": "`instantIntervalBounds iv` returns `SOME {start, stop}` when non-empty, or `NONE` when empty.\n\n",
+     "page": "sig/DATE_RANGE.md#val-instantintervalbounds"
+    },
+    {
+     "kind": "val",
+     "name": "instantIntervalContains",
+     "spec": "val instantIntervalContains : instant_interval * DateTime.instant -> bool",
+     "doc": "`instantIntervalContains (iv, inst)` is `true` iff `start <= inst < stop` for non-empty `iv`.\n\n",
+     "page": "sig/DATE_RANGE.md#val-instantintervalcontains"
+    },
+    {
+     "kind": "val",
+     "name": "instantIntervalDuration",
+     "spec": "val instantIntervalDuration : instant_interval -> DateTime.duration",
+     "doc": "`instantIntervalDuration iv` returns the duration of `iv`, or `DateTime.zeroDuration` when empty.\n\n",
+     "page": "sig/DATE_RANGE.md#val-instantintervalduration"
+    },
+    {
+     "kind": "val",
+     "name": "instantIntervalIntersect",
+     "spec": "val instantIntervalIntersect : instant_interval * instant_interval -> instant_interval",
+     "doc": "`instantIntervalIntersect (a, b)` returns the half-open intersection of `a` and `b`.\n\n",
+     "page": "sig/DATE_RANGE.md#val-instantintervalintersect"
+    },
+    {
+     "kind": "val",
+     "name": "instantIntervalAllen",
+     "spec": "val instantIntervalAllen : instant_interval * instant_interval -> allen_relation option",
+     "doc": "`instantIntervalAllen (a, b)` classifies the Allen (1983) relation between non-empty instant intervals `a` and `b`.\n\n",
+     "page": "sig/DATE_RANGE.md#val-instantintervalallen"
+    }
+   ]
+  },
+  "DATE_TIME": {
+   "doc": "Exact civil durations, unzoned plain date-times, unambiguous UTC instants,\nastronomical Julian Dates, and the embedded IERS leap-second TAI bridge.\n\n",
+   "page": "sig/DATE_TIME.md",
+   "members": [
+    {
+     "kind": "eqtype",
+     "name": "duration",
+     "spec": "eqtype duration",
+     "doc": "Exact signed civil duration normalized to `{days, nanos}` with `0 <= nanos < 86400000000000`.\n\n",
+     "page": "sig/DATE_TIME.md#type-duration"
+    },
+    {
+     "kind": "eqtype",
+     "name": "plain",
+     "spec": "eqtype plain",
+     "doc": "Unzoned civil wall-clock date and time with O(1) zero-division projection to `CivilDate.t` and `TimeOfDay.t`.\n\n",
+     "page": "sig/DATE_TIME.md#type-plain"
+    },
+    {
+     "kind": "eqtype",
+     "name": "instant",
+     "spec": "eqtype instant",
+     "doc": "Unambiguous UTC proleptic timeline instant with 1 ns resolution across +/- 10^9 years.\n\n",
+     "page": "sig/DATE_TIME.md#type-instant"
+    },
+    {
+     "kind": "datatype",
+     "name": "leap_second_mode",
+     "spec": "datatype leap_second_mode =\n    ClampTo59_999999999\n  | RollToNextSecond\n  | ValidateIersTable\n  | RejectLeapSecond",
+     "doc": "Leap-second handling policy used by RFC 3339, ISO 8601, and RFC 9557 parsers.\n\n",
+     "page": "sig/DATE_TIME.md#type-leap_second_mode"
+    },
+    {
+     "kind": "type",
+     "name": "leap_table",
+     "spec": "type leap_table",
+     "doc": "Immutable IERS UTC-to-TAI leap-second table.\n\n",
+     "page": "sig/DATE_TIME.md#type-leap_table"
+    },
+    {
+     "kind": "type",
+     "name": "leap_entry",
+     "spec": "type leap_entry = {\n  effectiveDate : CivilDate.t,\n  taiMinusUtcSec : int\n}",
+     "doc": "Single IERS leap-second entry effective at `00:00:00` UTC on `effectiveDate`.\n\n",
+     "page": "sig/DATE_TIME.md#type-leap_entry"
+    },
+    {
+     "kind": "val",
+     "name": "zeroDuration",
+     "spec": "val zeroDuration : duration",
+     "doc": "The zero duration (`0` days, `0` nanoseconds).\n\n**Example** `durationToDaysNanos zeroDuration = (0, 0)`\n\n",
+     "page": "sig/DATE_TIME.md#val-zeroduration"
+    },
+    {
+     "kind": "val",
+     "name": "durationFromDaysNanos",
+     "spec": "val durationFromDaysNanos : int * int -> duration",
+     "doc": "`durationFromDaysNanos (days, nanos)` normalizes signed `days` and `nanos` into a `duration`.\n\n**Raises** `CivilDate.CalendarError` if the normalized day count overflows `int`.\n\n",
+     "page": "sig/DATE_TIME.md#val-durationfromdaysnanos"
+    },
+    {
+     "kind": "val",
+     "name": "durationFromSeconds",
+     "spec": "val durationFromSeconds : IntInf.int -> duration",
+     "doc": "`durationFromSeconds s` constructs a `duration` from `s` signed civil seconds.\n\n**Raises** `CivilDate.CalendarError` if the normalized day count overflows `int`.\n\n",
+     "page": "sig/DATE_TIME.md#val-durationfromseconds"
+    },
+    {
+     "kind": "val",
+     "name": "durationFromMillis",
+     "spec": "val durationFromMillis : IntInf.int -> duration",
+     "doc": "`durationFromMillis ms` constructs a `duration` from `ms` signed milliseconds.\n\n**Raises** `CivilDate.CalendarError` if the normalized day count overflows `int`.\n\n",
+     "page": "sig/DATE_TIME.md#val-durationfrommillis"
+    },
+    {
+     "kind": "val",
+     "name": "durationFromMicros",
+     "spec": "val durationFromMicros : IntInf.int -> duration",
+     "doc": "`durationFromMicros us` constructs a `duration` from `us` signed microseconds.\n\n**Raises** `CivilDate.CalendarError` if the normalized day count overflows `int`.\n\n",
+     "page": "sig/DATE_TIME.md#val-durationfrommicros"
+    },
+    {
+     "kind": "val",
+     "name": "durationFromNanos",
+     "spec": "val durationFromNanos : IntInf.int -> duration",
+     "doc": "`durationFromNanos ns` constructs a `duration` from `ns` signed nanoseconds.\n\n**Raises** `CivilDate.CalendarError` if the normalized day count overflows `int`.\n\n",
+     "page": "sig/DATE_TIME.md#val-durationfromnanos"
+    },
+    {
+     "kind": "val",
+     "name": "durationToDaysNanos",
+     "spec": "val durationToDaysNanos : duration -> int * int",
+     "doc": "`durationToDaysNanos d` returns normalized `(days, nanos)` with `0 <= nanos < 86400000000000`.\n\n",
+     "page": "sig/DATE_TIME.md#val-durationtodaysnanos"
+    },
+    {
+     "kind": "val",
+     "name": "durationToTotalNanos",
+     "spec": "val durationToTotalNanos : duration -> IntInf.int",
+     "doc": "`durationToTotalNanos d` returns the exact signed total nanosecond count of `d`.\n\n",
+     "page": "sig/DATE_TIME.md#val-durationtototalnanos"
+    },
+    {
+     "kind": "val",
+     "name": "durationToSecondsReal",
+     "spec": "val durationToSecondsReal : duration -> real",
+     "doc": "`durationToSecondsReal d` converts `d` to floating-point seconds.\n\n",
+     "page": "sig/DATE_TIME.md#val-durationtosecondsreal"
+    },
+    {
+     "kind": "val",
+     "name": "durationAdd",
+     "spec": "val durationAdd : duration * duration -> duration",
+     "doc": "`durationAdd (a, b)` returns the exact sum `a + b`.\n\n**Raises** `CivilDate.CalendarError` if the normalized day count overflows `int`.\n\n",
+     "page": "sig/DATE_TIME.md#val-durationadd"
+    },
+    {
+     "kind": "val",
+     "name": "durationSub",
+     "spec": "val durationSub : duration * duration -> duration",
+     "doc": "`durationSub (a, b)` returns the exact difference `a - b`.\n\n**Raises** `CivilDate.CalendarError` if the normalized day count overflows `int`.\n\n",
+     "page": "sig/DATE_TIME.md#val-durationsub"
+    },
+    {
+     "kind": "val",
+     "name": "durationNeg",
+     "spec": "val durationNeg : duration -> duration",
+     "doc": "`durationNeg d` returns the exact negation `~d`.\n\n**Raises** `CivilDate.CalendarError` if the normalized day count overflows `int`.\n\n",
+     "page": "sig/DATE_TIME.md#val-durationneg"
+    },
+    {
+     "kind": "val",
+     "name": "durationAbs",
+     "spec": "val durationAbs : duration -> duration",
+     "doc": "`durationAbs d` returns the non-negative magnitude of `d`.\n\n**Raises** `CivilDate.CalendarError` if negation overflows `int`.\n\n",
+     "page": "sig/DATE_TIME.md#val-durationabs"
+    },
+    {
+     "kind": "val",
+     "name": "durationScale",
+     "spec": "val durationScale : duration * int -> duration",
+     "doc": "`durationScale (d, k)` multiplies `d` by signed integer factor `k`.\n\n**Raises** `CivilDate.CalendarError` if the normalized day count overflows `int`.\n\n",
+     "page": "sig/DATE_TIME.md#val-durationscale"
+    },
+    {
+     "kind": "val",
+     "name": "compareDuration",
+     "spec": "val compareDuration : duration * duration -> order",
+     "doc": "`compareDuration (a, b)` orders two durations chronologically.\n\n",
+     "page": "sig/DATE_TIME.md#val-compareduration"
+    },
+    {
+     "kind": "val",
+     "name": "durationFromBasisTime",
+     "spec": "val durationFromBasisTime : Time.time -> duration",
+     "doc": "`durationFromBasisTime t` converts a Basis `Time.time` losslessly at microsecond precision.\n\n",
+     "page": "sig/DATE_TIME.md#val-durationfrombasistime"
+    },
+    {
+     "kind": "val",
+     "name": "durationToBasisTime",
+     "spec": "val durationToBasisTime : duration -> Time.time",
+     "doc": "`durationToBasisTime d` converts `d` to Basis `Time.time`, truncating sub-microsecond nanoseconds toward zero.\n\n**Raises** `CivilDate.CalendarError` if `d` lies outside the Basis `Time.time` range.\n\n",
+     "page": "sig/DATE_TIME.md#val-durationtobasistime"
+    },
+    {
+     "kind": "val",
+     "name": "makePlain",
+     "spec": "val makePlain : CivilDate.t * TimeOfDay.t -> plain",
+     "doc": "`makePlain (d, t)` combines civil date `d` and time of day `t` without division.\n\n**Example** `plainDate (makePlain (CivilDate.unixEpoch, TimeOfDay.noon)) = CivilDate.unixEpoch`\n\n",
+     "page": "sig/DATE_TIME.md#val-makeplain"
+    },
+    {
+     "kind": "val",
+     "name": "plainDate",
+     "spec": "val plainDate : plain -> CivilDate.t",
+     "doc": "`plainDate p` projects the `CivilDate.t` component of `p` in O(1).\n\n",
+     "page": "sig/DATE_TIME.md#val-plaindate"
+    },
+    {
+     "kind": "val",
+     "name": "plainTime",
+     "spec": "val plainTime : plain -> TimeOfDay.t",
+     "doc": "`plainTime p` projects the `TimeOfDay.t` component of `p` in O(1).\n\n",
+     "page": "sig/DATE_TIME.md#val-plaintime"
+    },
+    {
+     "kind": "val",
+     "name": "plainAddDuration",
+     "spec": "val plainAddDuration : plain * duration -> plain",
+     "doc": "`plainAddDuration (p, dur)` shifts unzoned plain date-time `p` by exact civil duration `dur`.\n\n**Raises** `CivilDate.CalendarError` if the resulting date lies outside `[CivilDate.minDate, CivilDate.maxDate]`.\n\n",
+     "page": "sig/DATE_TIME.md#val-plainaddduration"
+    },
+    {
+     "kind": "val",
+     "name": "plainDiff",
+     "spec": "val plainDiff : plain * plain -> duration",
+     "doc": "`plainDiff (p1, p2)` returns the exact signed civil duration from `p1` to `p2`.\n\n",
+     "page": "sig/DATE_TIME.md#val-plaindiff"
+    },
+    {
+     "kind": "val",
+     "name": "plainAddPeriod",
+     "spec": "val plainAddPeriod : CivilDate.roll_month_mode -> plain * CivilDate.period -> plain",
+     "doc": "`plainAddPeriod mode (p, per)` adds calendar period `per` to `plainDate p` while preserving `plainTime p`.\n\n**Raises** `CivilDate.CalendarError` if `CivilDate.addPeriod` fails.\n\n",
+     "page": "sig/DATE_TIME.md#val-plainaddperiod"
+    },
+    {
+     "kind": "val",
+     "name": "comparePlain",
+     "spec": "val comparePlain : plain * plain -> order",
+     "doc": "`comparePlain (a, b)` orders two plain date-times by date then time of day.\n\n",
+     "page": "sig/DATE_TIME.md#val-compareplain"
+    },
+    {
+     "kind": "val",
+     "name": "unixEpochInstant",
+     "spec": "val unixEpochInstant : instant",
+     "doc": "The Unix epoch instant `1970-01-01T00:00:00Z`.\n\n**Example** `instantToEpochNanos unixEpochInstant = IntInf.fromInt 0`\n\n",
+     "page": "sig/DATE_TIME.md#val-unixepochinstant"
+    },
+    {
+     "kind": "val",
+     "name": "now",
+     "spec": "val now : unit -> instant",
+     "doc": "`now ()` returns the current system UTC instant obtained from `Time.now`.\n\n",
+     "page": "sig/DATE_TIME.md#val-now"
+    },
+    {
+     "kind": "val",
+     "name": "instantFromUtcPlain",
+     "spec": "val instantFromUtcPlain : plain -> instant",
+     "doc": "`instantFromUtcPlain p` interprets `p` as a UTC wall-clock instant.\n\n",
+     "page": "sig/DATE_TIME.md#val-instantfromutcplain"
+    },
+    {
+     "kind": "val",
+     "name": "instantToUtcPlain",
+     "spec": "val instantToUtcPlain : instant -> plain",
+     "doc": "`instantToUtcPlain inst` projects `inst` to its UTC civil date and time of day.\n\n",
+     "page": "sig/DATE_TIME.md#val-instanttoutcplain"
+    },
+    {
+     "kind": "val",
+     "name": "instantFromOffsetPlain",
+     "spec": "val instantFromOffsetPlain : plain * int -> instant",
+     "doc": "`instantFromOffsetPlain (p, offsetSec)` converts wall-clock `p` at ISO east-of-UTC `offsetSec` to a UTC instant.\n\n**Raises** `CivilDate.CalendarError` if the resulting instant lies out of range.\n\n",
+     "page": "sig/DATE_TIME.md#val-instantfromoffsetplain"
+    },
+    {
+     "kind": "val",
+     "name": "instantToOffsetPlain",
+     "spec": "val instantToOffsetPlain : instant * int -> plain",
+     "doc": "`instantToOffsetPlain (inst, offsetSec)` projects `inst` to wall-clock civil time at ISO east-of-UTC `offsetSec`.\n\n**Raises** `CivilDate.CalendarError` if the resulting date lies out of range.\n\n",
+     "page": "sig/DATE_TIME.md#val-instanttooffsetplain"
+    },
+    {
+     "kind": "val",
+     "name": "instantFromEpochSeconds",
+     "spec": "val instantFromEpochSeconds : IntInf.int * int -> instant",
+     "doc": "`instantFromEpochSeconds (secs, nanos)` constructs an instant from signed Unix epoch seconds and nanoseconds.\n\n**Raises** `CivilDate.CalendarError` if the resulting instant lies out of range.\n\n",
+     "page": "sig/DATE_TIME.md#val-instantfromepochseconds"
+    },
+    {
+     "kind": "val",
+     "name": "instantToEpochSeconds",
+     "spec": "val instantToEpochSeconds : instant -> IntInf.int * int",
+     "doc": "`instantToEpochSeconds inst` returns `(secs, nanos)` with floored `secs` and `0 <= nanos < 1000000000`.\n\n",
+     "page": "sig/DATE_TIME.md#val-instanttoepochseconds"
+    },
+    {
+     "kind": "val",
+     "name": "instantFromEpochMillis",
+     "spec": "val instantFromEpochMillis : IntInf.int -> instant",
+     "doc": "`instantFromEpochMillis ms` constructs an instant from signed Unix epoch milliseconds.\n\n**Raises** `CivilDate.CalendarError` if the resulting instant lies out of range.\n\n",
+     "page": "sig/DATE_TIME.md#val-instantfromepochmillis"
+    },
+    {
+     "kind": "val",
+     "name": "instantToEpochMillis",
+     "spec": "val instantToEpochMillis : instant -> IntInf.int",
+     "doc": "`instantToEpochMillis inst` returns floored signed Unix epoch milliseconds.\n\n",
+     "page": "sig/DATE_TIME.md#val-instanttoepochmillis"
+    },
+    {
+     "kind": "val",
+     "name": "instantFromEpochNanos",
+     "spec": "val instantFromEpochNanos : IntInf.int -> instant",
+     "doc": "`instantFromEpochNanos ns` constructs an instant from signed Unix epoch nanoseconds.\n\n**Raises** `CivilDate.CalendarError` if the resulting instant lies out of range.\n\n",
+     "page": "sig/DATE_TIME.md#val-instantfromepochnanos"
+    },
+    {
+     "kind": "val",
+     "name": "instantToEpochNanos",
+     "spec": "val instantToEpochNanos : instant -> IntInf.int",
+     "doc": "`instantToEpochNanos inst` returns exact signed Unix epoch nanoseconds.\n\n",
+     "page": "sig/DATE_TIME.md#val-instanttoepochnanos"
+    },
+    {
+     "kind": "val",
+     "name": "instantToJulianDate",
+     "spec": "val instantToJulianDate : instant -> real",
+     "doc": "`instantToJulianDate inst` returns the continuous astronomical Julian Date (`J2000.0 = 2451545.0`).\n\n**Example** `Real.== (instantToJulianDate (instantFromUtcPlain (makePlain (CivilDate.fromYmd {year = 2000, month = 1, day = 1}, TimeOfDay.noon))), 2451545.0)`\n\n",
+     "page": "sig/DATE_TIME.md#val-instanttojuliandate"
+    },
+    {
+     "kind": "val",
+     "name": "instantFromJulianDate",
+     "spec": "val instantFromJulianDate : real -> instant",
+     "doc": "`instantFromJulianDate jd` converts a finite Julian Date to the nearest nanosecond UTC instant.\n\n**Raises** `CivilDate.CalendarError` if `jd` is non-finite or out of range.\n\n",
+     "page": "sig/DATE_TIME.md#val-instantfromjuliandate"
+    },
+    {
+     "kind": "val",
+     "name": "instantToModifiedJulianDate",
+     "spec": "val instantToModifiedJulianDate : instant -> real",
+     "doc": "`instantToModifiedJulianDate inst` returns the continuous Modified Julian Date (`JD - 2400000.5`).\n\n",
+     "page": "sig/DATE_TIME.md#val-instanttomodifiedjuliandate"
+    },
+    {
+     "kind": "val",
+     "name": "instantFromModifiedJulianDate",
+     "spec": "val instantFromModifiedJulianDate : real -> instant",
+     "doc": "`instantFromModifiedJulianDate mjd` converts a finite Modified Julian Date to the nearest nanosecond UTC instant.\n\n**Raises** `CivilDate.CalendarError` if `mjd` is non-finite or out of range.\n\n",
+     "page": "sig/DATE_TIME.md#val-instantfrommodifiedjuliandate"
+    },
+    {
+     "kind": "val",
+     "name": "instantAdd",
+     "spec": "val instantAdd : instant * duration -> instant",
+     "doc": "`instantAdd (inst, dur)` advances UTC instant `inst` by civil duration `dur`.\n\n**Raises** `CivilDate.CalendarError` if the resulting instant lies out of range.\n\n",
+     "page": "sig/DATE_TIME.md#val-instantadd"
+    },
+    {
+     "kind": "val",
+     "name": "instantDiff",
+     "spec": "val instantDiff : instant * instant -> duration",
+     "doc": "`instantDiff (a, b)` returns the exact signed civil duration from `a` to `b`.\n\n",
+     "page": "sig/DATE_TIME.md#val-instantdiff"
+    },
+    {
+     "kind": "val",
+     "name": "compareInstant",
+     "spec": "val compareInstant : instant * instant -> order",
+     "doc": "`compareInstant (a, b)` orders two UTC instants chronologically.\n\n",
+     "page": "sig/DATE_TIME.md#val-compareinstant"
+    },
+    {
+     "kind": "val",
+     "name": "instantFromBasisTime",
+     "spec": "val instantFromBasisTime : Time.time -> instant",
+     "doc": "`instantFromBasisTime t` converts a Basis `Time.time` (since Unix epoch) to a UTC instant.\n\n**Raises** `CivilDate.CalendarError` if out of range.\n\n",
+     "page": "sig/DATE_TIME.md#val-instantfrombasistime"
+    },
+    {
+     "kind": "val",
+     "name": "instantToBasisTime",
+     "spec": "val instantToBasisTime : instant -> Time.time",
+     "doc": "`instantToBasisTime inst` converts `inst` to Basis `Time.time`, truncating sub-microsecond nanoseconds toward zero.\n\n**Raises** `CivilDate.CalendarError` if `inst` lies outside the Basis `Time.time` range.\n\n",
+     "page": "sig/DATE_TIME.md#val-instanttobasistime"
+    },
+    {
+     "kind": "val",
+     "name": "defaultIersLeapTable",
+     "spec": "val defaultIersLeapTable : leap_table",
+     "doc": "Embedded IERS leap-second table from `1972-01-01` (`10s`) through `2017-01-01` (`37s`, 27 leap seconds).\n\n**Example** `taiMinusUtcSeconds (defaultIersLeapTable, instantFromUtcPlain (makePlain (CivilDate.fromYmd {year = 2017, month = 1, day = 1}, TimeOfDay.midnight))) = 37`\n\n",
+     "page": "sig/DATE_TIME.md#val-defaultiersleaptable"
+    },
+    {
+     "kind": "val",
+     "name": "parseLeapSecondsList",
+     "spec": "val parseLeapSecondsList : string -> leap_table",
+     "doc": "`parseLeapSecondsList text` parses an IERS/NIST `leap-seconds.list` file (NTP epoch `1900-01-01`).\n\n**Raises** `CivilDate.CalendarError` on malformed lines, non-day NTP timestamps, empty tables, or non-monotonic dates.\n\n",
+     "page": "sig/DATE_TIME.md#val-parseleapsecondslist"
+    },
+    {
+     "kind": "val",
+     "name": "leapEntries",
+     "spec": "val leapEntries : leap_table -> leap_entry list",
+     "doc": "`leapEntries table` returns the chronological list of `leap_entry` records in `table`.\n\n",
+     "page": "sig/DATE_TIME.md#val-leapentries"
+    },
+    {
+     "kind": "val",
+     "name": "isLeapSecondUtc",
+     "spec": "val isLeapSecondUtc : leap_table * CivilDate.t -> bool",
+     "doc": "`isLeapSecondUtc (table, d)` is `true` iff UTC day `d` ends with a positive `23:59:60` leap second in `table`.\n\n**Example** `isLeapSecondUtc (defaultIersLeapTable, CivilDate.fromYmd {year = 2016, month = 12, day = 31})`\n\n",
+     "page": "sig/DATE_TIME.md#val-isleapsecondutc"
+    },
+    {
+     "kind": "val",
+     "name": "taiMinusUtcSeconds",
+     "spec": "val taiMinusUtcSeconds : leap_table * instant -> int",
+     "doc": "`taiMinusUtcSeconds (table, inst)` returns integer `TAI - UTC` seconds effective at `inst`, or `0` before the first entry.\n\n",
+     "page": "sig/DATE_TIME.md#val-taiminusutcseconds"
+    },
+    {
+     "kind": "val",
+     "name": "elapsedSiNanos",
+     "spec": "val elapsedSiNanos : leap_table -> instant * instant -> IntInf.int",
+     "doc": "`elapsedSiNanos table (a, b)` returns signed SI nanoseconds from `a` to `b`, including leap seconds inserted in `(a, b]`.\n\n**Example** `elapsedSiNanos defaultIersLeapTable (instantFromUtcPlain (makePlain (CivilDate.fromYmd {year = 2016, month = 12, day = 31}, TimeOfDay.fromHms {hour = 23, minute = 59, second = 59})), instantFromUtcPlain (makePlain (CivilDate.fromYmd {year = 2017, month = 1, day = 1}, TimeOfDay.fromHms {hour = 0, minute = 0, second = 1}))) = IntInf.fromInt 3000000000`\n\n",
+     "page": "sig/DATE_TIME.md#val-elapsedsinanos"
+    }
+   ]
+  },
+  "TIME_OF_DAY": {
+   "doc": "Unboxed 63-bit nanosecond-resolution civil wall-clock time of day in\n`[00:00:00.000000000 .. 23:59:59.999999999]`.\n\n",
+   "page": "sig/TIME_OF_DAY.md",
+   "members": [
+    {
+     "kind": "eqtype",
+     "name": "t",
+     "spec": "eqtype t",
+     "doc": "Civil time of day stored as an unboxed 63-bit nanosecond count since midnight.\n\n",
+     "page": "sig/TIME_OF_DAY.md#type-t"
+    },
+    {
+     "kind": "datatype",
+     "name": "unit_grain",
+     "spec": "datatype unit_grain =\n    Hour\n  | Minute\n  | Second\n  | Millisecond\n  | Microsecond\n  | Nanosecond",
+     "doc": "Sub-day unit granularity for truncation and rounding.\n\n",
+     "page": "sig/TIME_OF_DAY.md#type-unit_grain"
+    },
+    {
+     "kind": "datatype",
+     "name": "rounding_mode",
+     "spec": "datatype rounding_mode =\n    Trunc\n  | Floor\n  | Ceil\n  | HalfEven\n  | HalfExpand",
+     "doc": "Rounding tie-breaking strategy.\n\n",
+     "page": "sig/TIME_OF_DAY.md#type-rounding_mode"
+    },
+    {
+     "kind": "type",
+     "name": "hms_nano",
+     "spec": "type hms_nano = {hour : int, minute : int, second : int, nanosecond : int}",
+     "doc": "Decomposed civil time fields (`hour` in `0..23`, `minute` in `0..59`, `second` in `0..59`, `nanosecond` in `0..999999999`).\n\n",
+     "page": "sig/TIME_OF_DAY.md#type-hms_nano"
+    },
+    {
+     "kind": "val",
+     "name": "nanosPerSecond",
+     "spec": "val nanosPerSecond : int",
+     "doc": "Number of nanoseconds in one second (`1000000000`).\n\n",
+     "page": "sig/TIME_OF_DAY.md#val-nanospersecond"
+    },
+    {
+     "kind": "val",
+     "name": "nanosPerMinute",
+     "spec": "val nanosPerMinute : int",
+     "doc": "Number of nanoseconds in one minute (`60000000000`).\n\n",
+     "page": "sig/TIME_OF_DAY.md#val-nanosperminute"
+    },
+    {
+     "kind": "val",
+     "name": "nanosPerHour",
+     "spec": "val nanosPerHour : int",
+     "doc": "Number of nanoseconds in one hour (`3600000000000`).\n\n",
+     "page": "sig/TIME_OF_DAY.md#val-nanosperhour"
+    },
+    {
+     "kind": "val",
+     "name": "nanosPerDay",
+     "spec": "val nanosPerDay : int",
+     "doc": "Number of nanoseconds in one civil day (`86400000000000`).\n\n",
+     "page": "sig/TIME_OF_DAY.md#val-nanosperday"
+    },
+    {
+     "kind": "val",
+     "name": "midnight",
+     "spec": "val midnight : t",
+     "doc": "Midnight `00:00:00.000000000`.\n\n**Example** `toNanos midnight = 0`\n\n",
+     "page": "sig/TIME_OF_DAY.md#val-midnight"
+    },
+    {
+     "kind": "val",
+     "name": "noon",
+     "spec": "val noon : t",
+     "doc": "Solar noon `12:00:00.000000000`.\n\n**Example** `hour noon = 12`\n\n",
+     "page": "sig/TIME_OF_DAY.md#val-noon"
+    },
+    {
+     "kind": "val",
+     "name": "maxTime",
+     "spec": "val maxTime : t",
+     "doc": "Latest representable civil time `23:59:59.999999999`.\n\n",
+     "page": "sig/TIME_OF_DAY.md#val-maxtime"
+    },
+    {
+     "kind": "val",
+     "name": "fromNanos",
+     "spec": "val fromNanos : int -> t",
+     "doc": "`fromNanos n` constructs a time of day from nanoseconds since midnight in `[0, nanosPerDay)`.\n\n**Raises** `CivilDate.CalendarError` if `n` is negative or `>= nanosPerDay`.\n\n",
+     "page": "sig/TIME_OF_DAY.md#val-fromnanos"
+    },
+    {
+     "kind": "val",
+     "name": "fromNanosOpt",
+     "spec": "val fromNanosOpt : int -> t option",
+     "doc": "`fromNanosOpt n` returns `SOME t` if `n` is in `[0, nanosPerDay)`, or `NONE`.\n\n",
+     "page": "sig/TIME_OF_DAY.md#val-fromnanosopt"
+    },
+    {
+     "kind": "val",
+     "name": "toNanos",
+     "spec": "val toNanos : t -> int",
+     "doc": "`toNanos t` returns the nanosecond offset of `t` since midnight.\n\n",
+     "page": "sig/TIME_OF_DAY.md#val-tonanos"
+    },
+    {
+     "kind": "val",
+     "name": "fromSeconds",
+     "spec": "val fromSeconds : int -> t",
+     "doc": "`fromSeconds s` constructs a time of day from whole seconds since midnight in `[0, 86400)`.\n\n**Raises** `CivilDate.CalendarError` if `s` is outside `0..86399`.\n\n",
+     "page": "sig/TIME_OF_DAY.md#val-fromseconds"
+    },
+    {
+     "kind": "val",
+     "name": "fromHms",
+     "spec": "val fromHms : {hour : int, minute : int, second : int} -> t",
+     "doc": "`fromHms {hour, minute, second}` constructs a time of day with zero sub-second nanoseconds.\n\n**Raises** `CivilDate.CalendarError` if any field is out of range.\n\n**Example** `fromHms {hour = 12, minute = 0, second = 0} = noon`\n\n",
+     "page": "sig/TIME_OF_DAY.md#val-fromhms"
+    },
+    {
+     "kind": "val",
+     "name": "fromHmsNano",
+     "spec": "val fromHmsNano : hms_nano -> t",
+     "doc": "`fromHmsNano hms` constructs a validated time of day from `hms`.\n\n**Raises** `CivilDate.CalendarError` if any field is out of range.\n\n",
+     "page": "sig/TIME_OF_DAY.md#val-fromhmsnano"
+    },
+    {
+     "kind": "val",
+     "name": "fromHmsNanoOpt",
+     "spec": "val fromHmsNanoOpt : hms_nano -> t option",
+     "doc": "`fromHmsNanoOpt hms` returns `SOME t` if all fields of `hms` are valid, or `NONE`.\n\n**Example** `fromHmsNanoOpt {hour = 24, minute = 0, second = 0, nanosecond = 0} = NONE`\n\n",
+     "page": "sig/TIME_OF_DAY.md#val-fromhmsnanoopt"
+    },
+    {
+     "kind": "val",
+     "name": "toHmsNano",
+     "spec": "val toHmsNano : t -> hms_nano",
+     "doc": "`toHmsNano t` decomposes `t` into `{hour, minute, second, nanosecond}`.\n\n",
+     "page": "sig/TIME_OF_DAY.md#val-tohmsnano"
+    },
+    {
+     "kind": "val",
+     "name": "hour",
+     "spec": "val hour : t -> int",
+     "doc": "`hour t` returns the hour component in `0..23`.\n\n",
+     "page": "sig/TIME_OF_DAY.md#val-hour"
+    },
+    {
+     "kind": "val",
+     "name": "minute",
+     "spec": "val minute : t -> int",
+     "doc": "`minute t` returns the minute component in `0..59`.\n\n",
+     "page": "sig/TIME_OF_DAY.md#val-minute"
+    },
+    {
+     "kind": "val",
+     "name": "second",
+     "spec": "val second : t -> int",
+     "doc": "`second t` returns the second component in `0..59`.\n\n",
+     "page": "sig/TIME_OF_DAY.md#val-second"
+    },
+    {
+     "kind": "val",
+     "name": "millisecond",
+     "spec": "val millisecond : t -> int",
+     "doc": "`millisecond t` returns the whole sub-second milliseconds in `0..999`.\n\n",
+     "page": "sig/TIME_OF_DAY.md#val-millisecond"
+    },
+    {
+     "kind": "val",
+     "name": "microsecond",
+     "spec": "val microsecond : t -> int",
+     "doc": "`microsecond t` returns the whole sub-second microseconds in `0..999999`.\n\n",
+     "page": "sig/TIME_OF_DAY.md#val-microsecond"
+    },
+    {
+     "kind": "val",
+     "name": "nanosecond",
+     "spec": "val nanosecond : t -> int",
+     "doc": "`nanosecond t` returns the sub-second nanoseconds in `0..999999999`.\n\n",
+     "page": "sig/TIME_OF_DAY.md#val-nanosecond"
+    },
+    {
+     "kind": "val",
+     "name": "addNanosWrap",
+     "spec": "val addNanosWrap : t * IntInf.int -> {time : t, dayCarry : int}",
+     "doc": "`addNanosWrap (t, delta)` adds signed `delta` nanoseconds to `t`, wrapping modulo `nanosPerDay`.\n\nReturns `{time, dayCarry}` using floored division so `0 <= toNanos time < nanosPerDay`.\n\n**Raises** `CivilDate.CalendarError` if `dayCarry` overflows `int`.\n\n**Example** `addNanosWrap (midnight, IntInf.fromInt ~1) = {time = maxTime, dayCarry = ~1}`\n\n",
+     "page": "sig/TIME_OF_DAY.md#val-addnanoswrap"
+    },
+    {
+     "kind": "val",
+     "name": "diffNanos",
+     "spec": "val diffNanos : t * t -> int",
+     "doc": "`diffNanos (t1, t2)` returns the signed nanosecond difference `toNanos t2 - toNanos t1`.\n\n",
+     "page": "sig/TIME_OF_DAY.md#val-diffnanos"
+    },
+    {
+     "kind": "val",
+     "name": "truncate",
+     "spec": "val truncate : unit_grain -> t -> t",
+     "doc": "`truncate g t` truncates `t` downward to the boundary of unit grain `g`.\n\n",
+     "page": "sig/TIME_OF_DAY.md#val-truncate"
+    },
+    {
+     "kind": "val",
+     "name": "round",
+     "spec": "val round : unit_grain * rounding_mode -> t -> {time : t, dayCarry : int}",
+     "doc": "`round (g, m) t` rounds `t` to unit grain `g` under rounding mode `m`, returning `{time, dayCarry}`.\n\n**Example** `round (Hour, HalfEven) (fromHms {hour = 23, minute = 30, second = 0}) = {time = midnight, dayCarry = 1}`\n\n",
+     "page": "sig/TIME_OF_DAY.md#val-round"
+    },
+    {
+     "kind": "val",
+     "name": "compare",
+     "spec": "val compare : t * t -> order",
+     "doc": "`compare (a, b)` orders two times of day chronologically within a day.\n\n",
+     "page": "sig/TIME_OF_DAY.md#val-compare"
+    },
+    {
+     "kind": "val",
+     "name": "min",
+     "spec": "val min : t * t -> t",
+     "doc": "`min (a, b)` returns the earlier of `a` and `b`.\n\n",
+     "page": "sig/TIME_OF_DAY.md#val-min"
+    },
+    {
+     "kind": "val",
+     "name": "max",
+     "spec": "val max : t * t -> t",
+     "doc": "`max (a, b)` returns the later of `a` and `b`.\n\n",
+     "page": "sig/TIME_OF_DAY.md#val-max"
+    }
+   ]
+  },
+  "TIME_ZONE": {
+   "doc": "Pure-SML IANA RFC 8536 TZif (v1/v2/v3) and POSIX.1-2017 TZ rule engine with\nTC39 Temporal DST disambiguation and ZonedDateTime arithmetic.\n\n",
+   "page": "sig/TIME_ZONE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Immutable compiled time zone (UTC, fixed east-of-UTC offset, POSIX rule, or RFC 8536 TZif table).\n\n",
+     "page": "sig/TIME_ZONE.md#type-t"
+    },
+    {
+     "kind": "exception",
+     "name": "TimeZoneError",
+     "spec": "exception TimeZoneError of string",
+     "doc": "Raised on malformed TZif payloads, invalid POSIX TZ rules, missing zone files, or rejected gaps/folds.\n\n",
+     "page": "sig/TIME_ZONE.md#exn-timezoneerror"
+    },
+    {
+     "kind": "datatype",
+     "name": "disambiguation",
+     "spec": "datatype disambiguation =\n    DisambiguateCompatible\n  | DisambiguateEarlier\n  | DisambiguateLater\n  | DisambiguateReject",
+     "doc": "Policy for resolving skipped DST spring-forward gaps and ambiguous fall-back folds (TC39 Temporal).\n\n",
+     "page": "sig/TIME_ZONE.md#type-disambiguation"
+    },
+    {
+     "kind": "datatype",
+     "name": "offset_conflict",
+     "spec": "datatype offset_conflict =\n    OffsetReject\n  | OffsetUseInstant\n  | OffsetPreferWall\n  | OffsetClip",
+     "doc": "Policy when parsing a timestamp whose explicit offset disagrees with its named IANA time zone (RFC 9557).\n\n",
+     "page": "sig/TIME_ZONE.md#type-offset_conflict"
+    },
+    {
+     "kind": "type",
+     "name": "offset_info",
+     "spec": "type offset_info = {\n  offsetSec : int,\n  abbr : string,\n  isDst : bool\n}",
+     "doc": "Offset metadata in effect at a particular instant.\n\n",
+     "page": "sig/TIME_ZONE.md#type-offset_info"
+    },
+    {
+     "kind": "type",
+     "name": "transition",
+     "spec": "type transition = {\n  at : DateTime.instant,\n  beforeInfo : offset_info,\n  afterInfo : offset_info\n}",
+     "doc": "Single UTC offset transition.\n\n",
+     "page": "sig/TIME_ZONE.md#type-transition"
+    },
+    {
+     "kind": "datatype",
+     "name": "local_lookup",
+     "spec": "datatype local_lookup =\n    Unique of {instant : DateTime.instant, info : offset_info}\n  | AmbiguousFold of {\n      earlier : DateTime.instant, earlierInfo : offset_info,\n      later : DateTime.instant, laterInfo : offset_info\n    }\n  | SkippedGap of {\n      beforeInfo : offset_info,\n      afterInfo : offset_info,\n      gapSeconds : int,\n      transitionAt : DateTime.instant\n    }",
+     "doc": "Result of mapping a civil wall-clock `DateTime.plain` into a time zone.\n\n",
+     "page": "sig/TIME_ZONE.md#type-local_lookup"
+    },
+    {
+     "kind": "type",
+     "name": "zoned",
+     "spec": "type zoned = {\n  instant : DateTime.instant,\n  zone : t,\n  localPlain : DateTime.plain,\n  info : offset_info\n}",
+     "doc": "Timezone-aware date-time binding an unambiguous instant to a zone and its local reading.\n\n",
+     "page": "sig/TIME_ZONE.md#type-zoned"
+    },
+    {
+     "kind": "type",
+     "name": "tz_cache",
+     "spec": "type tz_cache",
+     "doc": "Bounded LRU cache for host `/usr/share/zoneinfo` TZif lookups.\n\n",
+     "page": "sig/TIME_ZONE.md#type-tz_cache"
+    },
+    {
+     "kind": "val",
+     "name": "utc",
+     "spec": "val utc : t",
+     "doc": "The built-in UTC time zone (`offsetSec = 0`, `isDst = false`).\n\n**Example** `#offsetSec (offsetAt (utc, DateTime.unixEpochInstant)) = 0 andalso not (#isDst (offsetAt (utc, DateTime.unixEpochInstant)))`\n\n",
+     "page": "sig/TIME_ZONE.md#val-utc"
+    },
+    {
+     "kind": "val",
+     "name": "fixedOffset",
+     "spec": "val fixedOffset : int -> t",
+     "doc": "`fixedOffset offsetSec` creates a fixed ISO east-of-UTC offset zone (`+3600 = UTC+01:00`).\n\n**Raises** `TimeZoneError` if `offsetSec` lies outside valid bounds.\n\n**Example** `#offsetSec (offsetAt (fixedOffset 3600, DateTime.unixEpochInstant)) = 3600`\n\n",
+     "page": "sig/TIME_ZONE.md#val-fixedoffset"
+    },
+    {
+     "kind": "val",
+     "name": "name",
+     "spec": "val name : t -> string",
+     "doc": "`name tz` returns the canonical identifier of `tz`.\n\n",
+     "page": "sig/TIME_ZONE.md#val-name"
+    },
+    {
+     "kind": "val",
+     "name": "fromTzifBytes",
+     "spec": "val fromTzifBytes : string * Word8Vector.vector -> t",
+     "doc": "`fromTzifBytes (id, bytes)` compiles an RFC 8536 TZif v1/v2/v3 binary payload named `id`.\n\n**Raises** `TimeZoneError` on malformed, truncated, unsorted, or out-of-bounds payloads.\n\n",
+     "page": "sig/TIME_ZONE.md#val-fromtzifbytes"
+    },
+    {
+     "kind": "val",
+     "name": "fromPosixTz",
+     "spec": "val fromPosixTz : string * string -> t",
+     "doc": "`fromPosixTz (id, rule)` compiles a POSIX.1-2017 TZ rule string named `id`.\n\n**Raises** `TimeZoneError` if `rule` is syntactically invalid.\n\n",
+     "page": "sig/TIME_ZONE.md#val-fromposixtz"
+    },
+    {
+     "kind": "val",
+     "name": "createCache",
+     "spec": "val createCache : {zoneinfoDir : string, maxEntries : int} -> tz_cache",
+     "doc": "`createCache {zoneinfoDir, maxEntries}` creates a bounded LRU zoneinfo cache rooted at `zoneinfoDir`.\n\n**Raises** `TimeZoneError` if `maxEntries <= 0`.\n\n",
+     "page": "sig/TIME_ZONE.md#val-createcache"
+    },
+    {
+     "kind": "val",
+     "name": "defaultCache",
+     "spec": "val defaultCache : unit -> tz_cache",
+     "doc": "`defaultCache ()` returns a bounded LRU cache targeting `/usr/share/zoneinfo`.\n\n",
+     "page": "sig/TIME_ZONE.md#val-defaultcache"
+    },
+    {
+     "kind": "val",
+     "name": "load",
+     "spec": "val load : tz_cache * string -> t",
+     "doc": "`load (cache, id)` loads and caches IANA time zone `id` from `cache`.\n\n**Raises** `TimeZoneError` on invalid zone names, path traversal, missing files, or malformed TZif data.\n\n",
+     "page": "sig/TIME_ZONE.md#val-load"
+    },
+    {
+     "kind": "val",
+     "name": "availableZones",
+     "spec": "val availableZones : tz_cache -> string list",
+     "doc": "`availableZones cache` lists available zone identifiers under the cache's zoneinfo directory.\n\n",
+     "page": "sig/TIME_ZONE.md#val-availablezones"
+    },
+    {
+     "kind": "val",
+     "name": "offsetAt",
+     "spec": "val offsetAt : t * DateTime.instant -> offset_info",
+     "doc": "`offsetAt (tz, inst)` returns the `offset_info` active in `tz` at UTC instant `inst`.\n\n",
+     "page": "sig/TIME_ZONE.md#val-offsetat"
+    },
+    {
+     "kind": "val",
+     "name": "nextTransition",
+     "spec": "val nextTransition : t * DateTime.instant -> transition option",
+     "doc": "`nextTransition (tz, inst)` returns the first offset transition strictly after `inst`, if any.\n\n",
+     "page": "sig/TIME_ZONE.md#val-nexttransition"
+    },
+    {
+     "kind": "val",
+     "name": "prevTransition",
+     "spec": "val prevTransition : t * DateTime.instant -> transition option",
+     "doc": "`prevTransition (tz, inst)` returns the latest offset transition at or before `inst`, if any.\n\n",
+     "page": "sig/TIME_ZONE.md#val-prevtransition"
+    },
+    {
+     "kind": "val",
+     "name": "lookupLocal",
+     "spec": "val lookupLocal : t * DateTime.plain -> local_lookup",
+     "doc": "`lookupLocal (tz, plain)` classifies wall-clock `plain` in `tz` as `Unique`, `AmbiguousFold`, or `SkippedGap`.\n\n",
+     "page": "sig/TIME_ZONE.md#val-lookuplocal"
+    },
+    {
+     "kind": "val",
+     "name": "fromInstant",
+     "spec": "val fromInstant : t * DateTime.instant -> zoned",
+     "doc": "`fromInstant (tz, inst)` projects UTC instant `inst` into a `zoned` reading in `tz`.\n\n",
+     "page": "sig/TIME_ZONE.md#val-frominstant"
+    },
+    {
+     "kind": "val",
+     "name": "resolveLocal",
+     "spec": "val resolveLocal : disambiguation -> t * DateTime.plain -> zoned",
+     "doc": "`resolveLocal mode (tz, plain)` resolves wall-clock `plain` in `tz` using DST disambiguation `mode`.\n\n**Raises** `TimeZoneError` if `mode` is `DisambiguateReject` on a gap or fold.\n\n",
+     "page": "sig/TIME_ZONE.md#val-resolvelocal"
+    },
+    {
+     "kind": "val",
+     "name": "resolveWithOffset",
+     "spec": "val resolveWithOffset : offset_conflict * disambiguation -> t * DateTime.plain * int -> zoned",
+     "doc": "`resolveWithOffset (conflict, disamb) (tz, plain, offsetSec)` resolves `plain` with explicit `offsetSec` in `tz`.\n\n**Raises** `TimeZoneError` if `conflict` or `disamb` rejects the input.\n\n",
+     "page": "sig/TIME_ZONE.md#val-resolvewithoffset"
+    },
+    {
+     "kind": "val",
+     "name": "zonedAddDuration",
+     "spec": "val zonedAddDuration : zoned * DateTime.duration -> zoned",
+     "doc": "`zonedAddDuration (z, dur)` advances `z` by exact elapsed duration `dur` on the UTC timeline.\n\n",
+     "page": "sig/TIME_ZONE.md#val-zonedaddduration"
+    },
+    {
+     "kind": "val",
+     "name": "zonedAddPeriod",
+     "spec": "val zonedAddPeriod : CivilDate.roll_month_mode * disambiguation -> zoned * CivilDate.period -> zoned",
+     "doc": "`zonedAddPeriod (roll, disamb) (z, per)` adds calendar period `per` to `#localPlain z` and re-resolves in `#zone z`.\n\n",
+     "page": "sig/TIME_ZONE.md#val-zonedaddperiod"
+    },
+    {
+     "kind": "val",
+     "name": "withZoneSameInstant",
+     "spec": "val withZoneSameInstant : zoned * t -> zoned",
+     "doc": "`withZoneSameInstant (z, tz)` re-projects `#instant z` into time zone `tz`.\n\n",
+     "page": "sig/TIME_ZONE.md#val-withzonesameinstant"
+    },
+    {
+     "kind": "val",
+     "name": "withZoneSameLocal",
+     "spec": "val withZoneSameLocal : disambiguation -> zoned * t -> zoned",
+     "doc": "`withZoneSameLocal disamb (z, tz)` re-interprets `#localPlain z` in time zone `tz` using `disamb`.\n\n",
+     "page": "sig/TIME_ZONE.md#val-withzonesamelocal"
+    },
+    {
+     "kind": "val",
+     "name": "compareZonedInstant",
+     "spec": "val compareZonedInstant : zoned * zoned -> order",
+     "doc": "`compareZonedInstant (a, b)` orders two zoned date-times by their underlying UTC instants.\n\n",
+     "page": "sig/TIME_ZONE.md#val-comparezonedinstant"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "BusinessCalendar": "BUSINESS_CALENDAR",
+  "CalendarFormat": "CALENDAR_FORMAT",
+  "CalendarRecurrence": "CALENDAR_RECURRENCE",
+  "CalendarSeries": "CALENDAR_SERIES",
+  "CalendarSystem": "CALENDAR_SYSTEM",
+  "CivilDate": "CIVIL_DATE",
+  "DateRange": "DATE_RANGE",
+  "DateTime": "DATE_TIME",
+  "TimeOfDay": "TIME_OF_DAY",
+  "TimeZone": "TIME_ZONE"
+ }
+}

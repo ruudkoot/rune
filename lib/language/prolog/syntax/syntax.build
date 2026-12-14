@@ -1,0 +1,21 @@
+(* The syntax of ISO Prolog and its extensions (the prolog roadmap's M6):
+   source spans, tokens, dynamic operator tables, abstract syntax trees,
+   UTF-8 and WD TS 13211-4 lexer, Pratt term parser, and exact and
+   canonical printers. It is written on the Basis Library and lib/unicode
+   alone, and is used by lib/language/prolog/library.build. *)
+files
+  source_sig.sml
+  source.sml
+  token_sig.sml
+  token.sml
+  op_sig.sml
+  op.sml
+  ast_sig.sml
+  ast.sml
+  lexer_sig.sml
+  lexer.sml
+  parser_sig.sml
+  parser.sml
+  print_sig.sml
+  print.sml
+end

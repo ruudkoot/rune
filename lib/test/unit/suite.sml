@@ -58,10 +58,11 @@ struct
   fun jsonOpt f NONE = "null"
     | jsonOpt f (SOME x) = f x
 
-  fun metaJson ({tags, timeout, requires, cpus, memory, pending} : Test.meta) =
+  fun metaJson ({tags, timeout, requires, needs, cpus, memory, pending} : Test.meta) =
     "\"tags\":" ^ jsonList tags
     ^ ",\"timeout\":" ^ jsonOpt (fn t => Real.fmt (StringCvt.FIX (SOME 3)) (Time.toReal t)) timeout
     ^ ",\"requires\":" ^ jsonList requires
+    ^ ",\"needs\":" ^ jsonList needs
     ^ ",\"cpus\":" ^ jsonOpt Int.toString cpus
     ^ ",\"memory\":" ^ jsonOpt Int.toString memory
     ^ ",\"pending\":" ^ jsonOpt json pending

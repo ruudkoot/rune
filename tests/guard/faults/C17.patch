@@ -1,0 +1,15 @@
+diff --git a/lib/compiler/elab/elaborate.sml b/lib/compiler/elab/elaborate.sml
+index 5aae1ba..bb2d8f2 100644
+--- a/lib/compiler/elab/elaborate.sml
++++ b/lib/compiler/elab/elaborate.sml
+@@ -1497,8 +1497,8 @@ struct
+         in IntMap.find (byTag, tag) end
+     in
+       List.map (fn (c, tag, _) =>
+-                  case Option.mapPartial fcnIsName (IntMap.find (phi, #stamp c)) of
+-                    SOME a =>
++                  case IntMap.find (phi, #stamp c) of
++                    SOME (TName a) =>
+                       (case openAt (#stamp a, tag) of
+                          SOME {desc, ...} => DescVar desc
+                        | NONE =>

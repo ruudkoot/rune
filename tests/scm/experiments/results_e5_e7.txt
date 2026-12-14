@@ -1,0 +1,167 @@
+========================================================================
+EXPERIMENT E5: Real Scheme Workloads & Direct-Style vs Full-CPS
+========================================================================
+Host: Linux 6.18.33.2-microsoft-standard-WSL2 x86_64, VM heap cap: 536870912 bytes, median of 3 sequential runs
+chezscheme: 9.5.8
+racket: Welcome to Racket v8.10 [cs].
+guile: guile (GNU Guile) 3.0.9
+chibi-scheme: chibi-scheme 0.9.1 "fluoride" (chibi r7rs ratios complex uvector threads full-unicode modules dynamic-loading linux little-endian)
+
+E5 | e5_numeric | checksum=832110
+   ScmInterp:   wall=3022.89ms rss=51668KiB
+   Tier2 (-O2): wall=134.32ms rss=28748KiB | 145826138 instructions, 167393824 bytes, 10429597 objects
+   Tier2 (-O0): wall=148.41ms rss=29456KiB | 173877724 instructions, 167414160 bytes, 10429552 objects
+   Tier1 (-O2): wall=196.79ms | Tier0 (-O2): wall=764.75ms
+   Stack (-O2): wall=889.06ms rss=28860KiB
+   runeopt:     wall=348.36ms rss=39412KiB
+   Hosts:       chez=100.63ms (49452KiB) | plt-r6rs=902.27ms (137656KiB) | guile=798.07ms (20092KiB) | chibi=538.48ms (11840KiB)
+E5 | e5_numeric_cps | checksum=832110
+   ScmInterp:   wall=21884.47ms rss=51804KiB
+   Tier2 (-O2): wall=608.58ms rss=28704KiB | 773908548 instructions, 1085502520 bytes, 50214116 objects
+   Tier2 (-O0): wall=862.10ms rss=29632KiB | 977593213 instructions, 2259152352 bytes, 93168204 objects
+   Tier1 (-O2): wall=927.04ms | Tier0 (-O2): wall=7908.42ms
+   Stack (-O2): wall=5594.78ms rss=28908KiB
+   runeopt:     wall=1473.47ms rss=40428KiB
+   Hosts:       chez=118.48ms (49496KiB) | plt-r6rs=990.09ms (137896KiB) | guile=950.38ms (20000KiB) | chibi=506.19ms (11800KiB)
+E5 | e5_hof | checksum=605035
+   ScmInterp:   wall=1939.94ms rss=52148KiB
+   Tier2 (-O2): wall=150.54ms rss=30888KiB | 58207397 instructions, 90675080 bytes, 4318194 objects
+   Tier2 (-O0): wall=270.01ms rss=31620KiB | 109500453 instructions, 275124656 bytes, 10429834 objects
+   Tier1 (-O2): wall=208.43ms | Tier0 (-O2): wall=493.12ms
+   Stack (-O2): wall=562.03ms rss=29248KiB
+   runeopt:     wall=272.58ms rss=41208KiB
+   Hosts:       chez=117.74ms (49468KiB) | plt-r6rs=1052.13ms (136912KiB) | guile=540.40ms (20384KiB) | chibi=469.73ms (11816KiB)
+E5 | e5_alloc | checksum=4602005
+   ScmInterp:   wall=6796.95ms rss=51888KiB
+   Tier2 (-O2): wall=291.41ms rss=32196KiB | 230325658 instructions, 327093472 bytes, 12052725 objects
+   Tier2 (-O0): wall=372.22ms rss=33104KiB | 289250096 instructions, 641869680 bytes, 23195591 objects
+   Tier1 (-O2): wall=400.63ms | Tier0 (-O2): wall=1654.05ms
+   Stack (-O2): wall=1751.47ms rss=29676KiB
+   runeopt:     wall=586.98ms rss=41808KiB
+   Hosts:       chez=136.45ms (49464KiB) | plt-r6rs=1087.52ms (136636KiB) | guile=492.19ms (20208KiB) | chibi=501.91ms (11828KiB)
+E5 | e5_callcc | checksum=22255
+   ScmInterp:   wall=1347.03ms rss=49100KiB
+   Tier2 (-O2): wall=137.73ms rss=28864KiB | 48283607 instructions, 95593200 bytes, 3713555 objects
+   Tier2 (-O0): wall=153.42ms rss=29604KiB | 60862158 instructions, 180262568 bytes, 5781981 objects
+   Tier1 (-O2): wall=151.23ms | Tier0 (-O2): wall=368.32ms
+   Stack (-O2): wall=470.16ms rss=29072KiB
+   runeopt:     wall=277.17ms rss=39656KiB
+   Hosts:       chez=94.36ms (49436KiB) | plt-r6rs=931.34ms (142320KiB) | guile=4846.47ms (20164KiB) | chibi=1726.61ms (11960KiB)
+E5 | e5_io_str | checksum=405232200
+   ScmInterp:   wall=1969.80ms rss=49052KiB
+   Tier2 (-O2): wall=295.52ms rss=36324KiB | 99054666 instructions, 139838496 bytes, 5835204 objects
+   Tier2 (-O0): wall=326.98ms rss=37432KiB | 114954547 instructions, 232272840 bytes, 8761405 objects
+   Tier1 (-O2): wall=296.23ms | Tier0 (-O2): wall=804.33ms
+   Stack (-O2): wall=966.63ms rss=28960KiB
+   runeopt:     wall=392.47ms rss=42468KiB
+   Hosts:       chez=89.12ms (49432KiB) | plt-r6rs=907.72ms (136968KiB) | guile=89.07ms (19888KiB) | chibi=508.96ms (11956KiB)
+
+========================================================================
+EXPERIMENT E6: Split Support Layers Footprint & Startup Audit
+========================================================================
+Disk sizes:
+  bin/rscheme.rbc           = 6764128 B
+  bin/rscheme.support.layer = 6983023 B (registers=4149776 B / 182 units, stack=2833247 B / 182 units)
+  bin/rscheme.eval.layer    = 2561467 B (registers=1569618 B / 45 units, stack=991849 B / 45 units)
+  bin/rscheme.layer         = 140052053 B
+
+GATE OK: e6_noeval_r7 linked cleanly without eval.layer
+GATE OK: e6_noeval_r5 linked cleanly without eval.layer
+GATE OK: e6_eval_r7 properly detected missing eval.layer
+GATE OK: e6_eval_r5 properly detected missing eval.layer
+
+E6 | e6_noeval_r7 (--language=r7rs-small)
+   registers: rbc=7150255 B | compile=5236.58ms (3319529017 ins, 341988KiB) | startup T2=89.22ms (28568KiB) | T0=78.17ms | 564054 instructions, 1327920 bytes, 50874 objects
+   stack:     rbc=3952973 B | compile=5009.29ms (3185396092 ins, 280500KiB) | startup=165.93ms (28860KiB) | 
+   runeopt:   size=53505944B wall=152.58ms rss=39052KiB
+E6 | e6_eval_r7 (--language=r7rs-small)
+   registers: rbc=8634994 B | compile=6021.75ms (3550362493 ins, 407928KiB) | startup T2=189.05ms (34016KiB) | T0=165.09ms | 1347925 instructions, 2731040 bytes, 97221 objects
+   stack:     rbc=4890911 B | compile=12199.88ms (3387035051 ins, 360312KiB) | startup=379.48ms (34720KiB) | 
+   runeopt:   size=62991784B wall=412.00ms rss=45948KiB
+E6 | e6_noeval_r5 (--language=r5rs)
+   registers: rbc=2580855 B | compile=3366.27ms (381688891 ins, 124816KiB) | startup T2=72.04ms (12504KiB) | T0=59.88ms | 133610 instructions, 252008 bytes, 9117 objects
+   stack:     rbc=1524813 B | compile=2417.53ms (323316748 ins, 107552KiB) | startup=107.62ms (11800KiB) | 
+   runeopt:   size=16919544B wall=97.41ms rss=15508KiB
+E6 | e6_eval_r5 (--language=r5rs)
+   registers: rbc=4065042 B | compile=3793.20ms (563960530 ins, 184432KiB) | startup T2=113.45ms (17916KiB) | T0=121.97ms | 916584 instructions, 1653736 bytes, 55405 objects
+   stack:     rbc=2462454 B | compile=3384.33ms (476526701 ins, 153872KiB) | startup=137.23ms (17868KiB) | 
+   runeopt:   size=26393096B wall=121.69ms rss=23024KiB
+
+========================================================================
+EXPERIMENT E7: Separate Compilation, Macro Serialization & Snapshot
+========================================================================
+--- E7A-R7RS (--language=r7rs-small ) ---
+E7 | E7A-R7RS | --whole              | wall=14711.69ms | rss=327776KiB | ins=3861176021 | compiled=9 cached=0 | rbc=7239343B
+E7 | E7A-R7RS | cold (no snapshot)   | wall=14893.46ms | rss=374908KiB | ins=4063551675 | compiled=9 cached=0
+E7 | E7A-R7RS | snapshot + cold      | wall=12051.15ms | rss=342276KiB | ins=3888171019 | compiled=5 cached=4
+E7 | E7A-R7RS | warm (all cached)    | wall=2521.40ms | rss=89364KiB | ins=704443049 | compiled=0 cached=9
+E7 | E7A-R7RS | byte-identity        | PASS (--whole == cold == snapshot == warm, 7239343 B)
+E7 | E7A-R7RS | incr body edit       | wall=13639.19ms | rss=371576KiB | ins=3835914945 | compiled=2 cached=7
+     rscheme: unit (scheme base): cached
+     rscheme: unit (scheme char): cached
+     rscheme: unit (scheme case-lambda): cached
+     rscheme: unit (scheme write): cached
+     rscheme: unit (e7 math): cached
+     rscheme: unit (e7 list): cached
+     rscheme: unit (e7 macros): cached
+     rscheme: unit (e7 stats): compiled
+     rscheme: link: compiled
+E7 | E7A-R7RS | incr byte-identity   | PASS (incr == --whole)
+E7 | E7A-R7RS | output before->after | e7_r7rs=538 -> e7_r7rs=627
+E7 | E7A-R7RS | --check-only         | whole=3371.03ms (702719800 ins) | snap+cold=1969.71ms (539994123 ins) | warm=1877.86ms (411092785 ins)
+
+--- E7B-R6RS (--language=r6rs --phasing=explicit) ---
+E7 | E7B-R6RS | --whole              | wall=40414.82ms | rss=886500KiB | ins=10487780359 | compiled=18 cached=0 | rbc=18929111B
+E7 | E7B-R6RS | cold (no snapshot)   | wall=37517.81ms | rss=980172KiB | ins=11104944190 | compiled=18 cached=0
+E7 | E7B-R6RS | snapshot + cold      | wall=31310.63ms | rss=957364KiB | ins=10098259475 | compiled=5 cached=13
+E7 | E7B-R6RS | warm (all cached)    | wall=4004.55ms | rss=203160KiB | ins=3535837101 | compiled=0 cached=18
+E7 | E7B-R6RS | byte-identity        | PASS (--whole == cold == snapshot == warm, 18929111 B)
+E7 | E7B-R6RS | incr body edit       | wall=16013.23ms | rss=858700KiB | ins=10033877267 | compiled=2 cached=16
+     rscheme: unit (rnrs records procedural): cached
+     rscheme: unit (rnrs conditions): cached
+     rscheme: unit (rnrs exceptions): cached
+     rscheme: unit (rnrs base): cached
+     rscheme: unit (rnrs control): cached
+     rscheme: unit (rnrs syntax-case): cached
+     rscheme: unit (rnrs arithmetic bitwise): cached
+     rscheme: unit (rnrs bytevectors): cached
+     rscheme: unit (rnrs unicode): cached
+     rscheme: unit (rnrs io ports): cached
+     rscheme: unit (rnrs io simple): cached
+     rscheme: unit (rnrs lists): cached
+     rscheme: unit (rnrs sorting): cached
+     rscheme: unit (e7 ops): compiled
+     rscheme: unit (e7 meta): cached
+     rscheme: unit (e7 syntax): cached
+     rscheme: unit (e7 driver): cached
+     rscheme: link: compiled
+E7 | E7B-R6RS | incr byte-identity   | PASS (incr == --whole)
+E7 | E7B-R6RS | output before->after | e7_r6rs=1549 -> e7_r6rs=1934
+E7 | E7B-R6RS | --check-only         | whole=4319.61ms (4003555984 ins) | snap+cold=2869.04ms (3125908825 ins) | warm=2922.43ms (3072300329 ins)
+
+========================================================================
+CLINGER r7rs-benchmarks (20 R7RS-small kernels)
+========================================================================
+VM heap cap: 536870912 bytes, median of 3 sequential runs
+
+R7RS | ack | ack=5105 | Interp=4486.72ms | Tier2=137.62ms | Stack=1047.74ms | runeopt=319.67ms | chez=88.76ms | plt=942.44ms | guile=985.46ms | chibi=443.78ms | 160177116 instructions, 251205336 bytes, 15667985 objects
+R7RS | cpstak | cpstak=35 | Interp=872.51ms | Tier2=91.05ms | Stack=277.19ms | runeopt=172.02ms | chez=94.68ms | plt=926.75ms | guile=342.79ms | chibi=382.50ms | 18618718 instructions, 33777400 bytes, 1482420 objects
+R7RS | ctak | ctak=35 | Interp=1692.11ms | Tier2=139.88ms | Stack=487.09ms | runeopt=259.56ms | chez=125.33ms | plt=1111.62ms | guile=5426.49ms | chibi=2167.59ms | 48195995 instructions, 95476712 bytes, 3708681 objects
+R7RS | deriv | deriv=605000 | Interp=999.55ms | Tier2=122.99ms | Stack=415.97ms | runeopt=216.68ms | chez=91.86ms | plt=919.52ms | guile=251.83ms | chibi=426.94ms | 40156505 instructions, 58231416 bytes, 2886858 objects
+R7RS | diviter | diviter=200000 | Interp=783.84ms | Tier2=105.48ms | Stack=271.37ms | runeopt=199.53ms | chez=94.64ms | plt=922.84ms | guile=124.17ms | chibi=344.47ms | 22494171 instructions, 40281152 bytes, 1676872 objects
+R7RS | divrec | divrec=200000 | Interp=703.09ms | Tier2=113.38ms | Stack=288.55ms | runeopt=202.00ms | chez=90.13ms | plt=1016.05ms | guile=124.56ms | chibi=348.28ms | 22693684 instructions, 43480384 bytes, 1876843 objects
+R7RS | earley | earley=1820 | Interp=933.96ms | Tier2=231.75ms | Stack=612.22ms | runeopt=264.92ms | chez=98.43ms | plt=938.64ms | guile=100.75ms | chibi=390.26ms | 52413431 instructions, 77480440 bytes, 3010677 objects
+R7RS | fft | fft=23045 | Interp=1282.28ms | Tier2=315.20ms | Stack=1014.73ms | runeopt=404.02ms | chez=96.29ms | plt=918.98ms | guile=114.07ms | chibi=352.23ms | 89057262 instructions, 140681936 bytes, 6089748 objects
+R7RS | fib | fib=832040 | Interp=2089.25ms | Tier2=135.83ms | Stack=772.28ms | runeopt=351.49ms | chez=106.45ms | plt=903.45ms | guile=681.76ms | chibi=425.82ms | 123082977 instructions, 152122872 bytes, 9475258 objects
+R7RS | gcbench | gcbench=17784 | Interp=7113.67ms | Tier2=551.69ms | Stack=3051.60ms | runeopt=1187.41ms | chez=100.20ms | plt=1279.77ms | guile=306.84ms | chibi=886.17ms | 356572440 instructions, 533765240 bytes, 21533488 objects
+R7RS | mbrot | mbrot=86109 | Interp=791.25ms | Tier2=541.10ms | Stack=2521.76ms | runeopt=953.03ms | chez=107.07ms | plt=944.49ms | guile=182.59ms | chibi=383.04ms | 267223884 instructions, 432252640 bytes, 21435594 objects
+R7RS | nboyer | nboyer=18940 | Interp=66424.60ms | Tier2=3640.79ms | Stack=26033.73ms | runeopt=8071.03ms | chez=192.59ms | plt=1140.58ms | guile=4575.22ms | chibi=4490.45ms | 3624521388 instructions, 1631780808 bytes, 59794758 objects
+R7RS | nqueens | nqueens=460 | Interp=1030.77ms | Tier2=138.57ms | Stack=302.57ms | runeopt=229.54ms | chez=130.15ms | plt=1241.63ms | guile=168.26ms | chibi=390.46ms | 13763615 instructions, 13449664 bytes, 704414 objects
+R7RS | peval | peval=122000 | Interp=993.13ms | Tier2=181.78ms | Stack=482.74ms | runeopt=244.17ms | chez=97.54ms | plt=1237.01ms | guile=409.04ms | chibi=1201.67ms | 34514675 instructions, 47031632 bytes, 2031900 objects
+R7RS | primes | primes=215360 | Interp=460.08ms | Tier2=118.31ms | Stack=227.44ms | runeopt=166.01ms | chez=86.07ms | plt=900.95ms | guile=87.60ms | chibi=311.04ms | 11415884 instructions, 19881432 bytes, 897291 objects
+R7RS | puzzle | puzzle=2005 | Interp=7416.05ms | Tier2=325.46ms | Stack=1527.16ms | runeopt=520.26ms | chez=111.76ms | plt=955.45ms | guile=362.40ms | chibi=365.47ms | 217128464 instructions, 314975536 bytes, 11399311 objects
+R7RS | sum | sum=1000100000 | Interp=1506.15ms | Tier2=163.01ms | Stack=432.51ms | runeopt=390.01ms | chez=225.69ms | plt=2851.14ms | guile=314.24ms | chibi=681.74ms | 10579797 instructions, 14151272 bytes, 851887 objects
+R7RS | sumfp | sumfp=1000100000 | Interp=1584.88ms | Tier2=525.69ms | Stack=2513.60ms | runeopt=913.38ms | chez=232.43ms | plt=2418.92ms | guile=360.13ms | chibi=722.88ms | 100840037 instructions, 203073992 bytes, 10257629 objects
+R7RS | tak | tak=70 | Interp=3790.84ms | Tier2=264.45ms | Stack=599.15ms | runeopt=367.98ms | chez=293.47ms | plt=2402.14ms | guile=639.93ms | chibi=858.72ms | 23308583 instructions, 16601016 bytes, 1005288 objects
+R7RS | wc | wc=(400 5200 27200) | Interp=4219.29ms | Tier2=495.43ms | Stack=1768.81ms | runeopt=693.51ms | chez=223.03ms | plt=2669.59ms | guile=354.68ms | chibi=1359.50ms | 71171574 instructions, 99012968 bytes, 4162080 objects
+

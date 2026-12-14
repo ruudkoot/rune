@@ -47,8 +47,8 @@ Python remains only where an explicitly retained independent arithmetic or
 latency oracle supplies expected answers. No measurement invokes a retired
 Python or shell measurement controller.
 
-Timing selections are outside `make check`: `bin/rune-test --tier
-measurement-runs` runs exclusively. The MMU closed forms and frozen independent
+Timing selections are outside every level: `bin/rune-test run
+'tag:measurement-runs'` runs them exclusively. The MMU closed forms and frozen independent
 scan vectors are deterministic checks. `make bench`, `make bench-count` and
 `make bench-stats` use the same public controller. Timed and instrumented
 phases remain separate; failed output or missing counters cannot produce a

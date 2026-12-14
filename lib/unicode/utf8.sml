@@ -12,6 +12,14 @@ struct
 
   fun isScalar c = c >= 0 andalso c <= 0x10FFFF andalso (c < 0xD800 orelse c > 0xDFFF)
 
+  fun leadWidth b =
+    if b < 0 then NONE
+    else if b < 0x80 then SOME 1
+    else if b >= 0xC2 andalso b <= 0xDF then SOME 2
+    else if b >= 0xE0 andalso b <= 0xEF then SOME 3
+    else if b >= 0xF0 andalso b <= 0xF4 then SOME 4
+    else NONE
+
   fun byte b = Char.chr b
 
   fun encode c =

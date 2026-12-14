@@ -1,0 +1,21 @@
+name	kind	signature	realisations	status	origin	source
+BUSINESS_CALENDAR	signature			required	declared	lib/calendar/business_calendar_sig.sml
+CALENDAR_FORMAT	signature			required	declared	lib/calendar/calendar_format_sig.sml
+CALENDAR_RECURRENCE	signature			required	declared	lib/calendar/calendar_recurrence_sig.sml
+CALENDAR_SERIES	signature			required	declared	lib/calendar/calendar_series_sig.sml
+CALENDAR_SYSTEM	signature			required	declared	lib/calendar/calendar_system_sig.sml
+CIVIL_DATE	signature			required	declared	lib/calendar/civil_date_sig.sml
+DATE_RANGE	signature			required	declared	lib/calendar/date_range_sig.sml
+DATE_TIME	signature			required	declared	lib/calendar/date_time_sig.sml
+TIME_OF_DAY	signature			required	declared	lib/calendar/time_of_day_sig.sml
+TIME_ZONE	signature			required	declared	lib/calendar/time_zone_sig.sml
+BusinessCalendar	structure	BUSINESS_CALENDAR		required	claimed	lib/calendar/business_calendar.sml
+CalendarFormat	structure	CALENDAR_FORMAT		required	claimed	lib/calendar/calendar_format.sml
+CalendarRecurrence	structure	CALENDAR_RECURRENCE		required	claimed	lib/calendar/calendar_recurrence.sml
+CalendarSeries	structure	CALENDAR_SERIES		required	claimed	lib/calendar/calendar_series.sml
+CalendarSystem	structure	CALENDAR_SYSTEM		required	claimed	lib/calendar/calendar_system.sml
+CivilDate	structure	CIVIL_DATE		required	claimed	lib/calendar/civil_date.sml
+DateRange	structure	DATE_RANGE		required	claimed	lib/calendar/date_range.sml
+DateTime	structure	DATE_TIME		required	claimed	lib/calendar/date_time.sml
+TimeOfDay	structure	TIME_OF_DAY		required	claimed	lib/calendar/time_of_day.sml
+TimeZone	structure	TIME_ZONE		required	claimed	lib/calendar/time_zone.sml

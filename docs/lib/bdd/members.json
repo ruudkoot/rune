@@ -1,0 +1,258 @@
+{
+ "signatures": {
+  "BDD": {
+   "doc": "Reduced Ordered Binary Decision Diagrams (ROBDDs) for canonical boolean\nfunctions over non-negative integer variables.\n\nA `manager` owns a per-variable hash-consed unique table and memoization\ncaches so that equivalent boolean functions under the manager share one\ncanonical `node` handle. Terminal nodes represent false (`zero`) and true\n(`one`); every internal node strictly orders its variable above both\nchildren and eliminates redundant tests (`low = high`). Dynamic variable\nreordering (`reorderSift`) uses Rudell's adjacent level swaps while\nupdating nodes in place, preserving the identity and boolean semantics of\nevery live handle.\n\n",
+   "page": "sig/BDD.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "manager",
+     "spec": "type manager",
+     "doc": "A mutable ROBDD manager holding the unique tables, variable ordering, and\noperation caches.\n\n",
+     "page": "sig/BDD.md#type-manager"
+    },
+    {
+     "kind": "eqtype",
+     "name": "node",
+     "spec": "eqtype node",
+     "doc": "A canonical handle to a boolean function managed by a `manager`.\n\nHandles belonging to the same manager represent the same boolean function\nif and only if `=` (or `same`) returns `true`. Handles remain valid with\nidentical semantics across `reorderSift`.\n\n",
+     "page": "sig/BDD.md#type-node"
+    },
+    {
+     "kind": "type",
+     "name": "var",
+     "spec": "type var = int",
+     "doc": "A 0-indexed boolean variable identifier (must be non-negative).\n\n",
+     "page": "sig/BDD.md#type-var"
+    },
+    {
+     "kind": "exception",
+     "name": "NodeLimit",
+     "spec": "exception NodeLimit",
+     "doc": "Raised when node allocation would exceed a manager's configured `maxNodes` limit.\n\n",
+     "page": "sig/BDD.md#exn-nodelimit"
+    },
+    {
+     "kind": "val",
+     "name": "create",
+     "spec": "val create : unit -> manager",
+     "doc": "`create ()` is a fresh empty ROBDD manager.\n\n",
+     "page": "sig/BDD.md#val-create"
+    },
+    {
+     "kind": "val",
+     "name": "createWithLimit",
+     "spec": "val createWithLimit : {maxNodes : int} -> manager",
+     "doc": "`createWithLimit {maxNodes}` allocates a manager capped at `maxNodes` live nodes (`maxNodes >= 2`).\n\n**Raises** `Domain` if `maxNodes < 2`.\n\n**Example** `let val m = createWithLimit {maxNodes = 16} in nodeCount m = 2 end`\n\n",
+     "page": "sig/BDD.md#val-createwithlimit"
+    },
+    {
+     "kind": "val",
+     "name": "nodeCount",
+     "spec": "val nodeCount : manager -> int",
+     "doc": "`nodeCount mgr` returns the count of live nodes in `mgr` (including terminals `zero` and `one`).\n\n",
+     "page": "sig/BDD.md#val-nodecount"
+    },
+    {
+     "kind": "val",
+     "name": "isValid",
+     "spec": "val isValid : manager * node -> bool",
+     "doc": "`isValid (mgr, f)` reports whether `f` is a live node handle belonging to `mgr`.\n\n**Example** `let val m = create () in isValid (m, zero m) andalso isValid (m, var (m, 0)) end`\n\n",
+     "page": "sig/BDD.md#val-isvalid"
+    },
+    {
+     "kind": "val",
+     "name": "inspect",
+     "spec": "val inspect : manager * node -> (var * node * node) option",
+     "doc": "`inspect (mgr, f)` returns `NONE` for terminals or `SOME (v, lo, hi)` in O(1) for internal nodes.\n\n**Raises** `Domain` if `f` is not a valid live node of `mgr`.\n\n**Example** `let val m = create () val x = var (m, 3) in inspect (m, x) = SOME (3, zero m, one m) end`\n\n",
+     "page": "sig/BDD.md#val-inspect"
+    },
+    {
+     "kind": "val",
+     "name": "zero",
+     "spec": "val zero : manager -> node",
+     "doc": "`zero mgr` is the constant false function of `mgr`.\n\n**Example** `let val m = create () in isZero (m, zero m) end`\n\n",
+     "page": "sig/BDD.md#val-zero"
+    },
+    {
+     "kind": "val",
+     "name": "one",
+     "spec": "val one : manager -> node",
+     "doc": "`one mgr` is the constant true function of `mgr`.\n\n**Example** `let val m = create () in isOne (m, one m) end`\n\n",
+     "page": "sig/BDD.md#val-one"
+    },
+    {
+     "kind": "val",
+     "name": "var",
+     "spec": "val var : manager * var -> node",
+     "doc": "`var (mgr, v)` is the projection function of variable `v`.\n\n**Raises** `Domain` if `v < 0`.\n\n**Example** `let val m = create () in same (var (m, 0), var (m, 0)) end`\n\n",
+     "page": "sig/BDD.md#val-var"
+    },
+    {
+     "kind": "val",
+     "name": "same",
+     "spec": "val same : node * node -> bool",
+     "doc": "`same (a, b)` is `true` if `a` and `b` denote the same canonical node.\n\nComparing handles from the same manager tests exact semantic equivalence\nof their boolean functions in constant time.\n\n",
+     "page": "sig/BDD.md#val-same"
+    },
+    {
+     "kind": "val",
+     "name": "compare",
+     "spec": "val compare : node * node -> order",
+     "doc": "`compare (a, b)` defines a deterministic total order on canonical node handles.\n\nHandles keep their relative order across `reorderSift`.\n\n",
+     "page": "sig/BDD.md#val-compare"
+    },
+    {
+     "kind": "val",
+     "name": "hash",
+     "spec": "val hash : node -> Word32.word",
+     "doc": "`hash f` returns a deterministic 32-bit hash of node handle `f` stable across `reorderSift`.\n\n",
+     "page": "sig/BDD.md#val-hash"
+    },
+    {
+     "kind": "val",
+     "name": "isZero",
+     "spec": "val isZero : manager * node -> bool",
+     "doc": "`isZero (mgr, f)` is `true` if `f` is the constant false function.\n\n**Example** `let val m = create () val x = var (m, 0) in isZero (m, conj (m, x, neg (m, x))) end`\n\n",
+     "page": "sig/BDD.md#val-iszero"
+    },
+    {
+     "kind": "val",
+     "name": "isOne",
+     "spec": "val isOne : manager * node -> bool",
+     "doc": "`isOne (mgr, f)` is `true` if `f` is the constant true function.\n\n**Example** `let val m = create () val x = var (m, 0) in isOne (m, disj (m, x, neg (m, x))) end`\n\n",
+     "page": "sig/BDD.md#val-isone"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : manager * node -> node",
+     "doc": "`neg (mgr, f)` is the logical negation of `f`.\n\n**Example** `let val m = create () val x = var (m, 0) in same (neg (m, neg (m, x)), x) end`\n\n",
+     "page": "sig/BDD.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "conj",
+     "spec": "val conj : manager * node * node -> node",
+     "doc": "`conj (mgr, f, g)` is the logical conjunction of `f` and `g`.\n\n",
+     "page": "sig/BDD.md#val-conj"
+    },
+    {
+     "kind": "val",
+     "name": "disj",
+     "spec": "val disj : manager * node * node -> node",
+     "doc": "`disj (mgr, f, g)` is the logical disjunction of `f` and `g`.\n\n",
+     "page": "sig/BDD.md#val-disj"
+    },
+    {
+     "kind": "val",
+     "name": "xor",
+     "spec": "val xor : manager * node * node -> node",
+     "doc": "`xor (mgr, f, g)` is the exclusive disjunction of `f` and `g`.\n\n",
+     "page": "sig/BDD.md#val-xor"
+    },
+    {
+     "kind": "val",
+     "name": "iff",
+     "spec": "val iff : manager * node * node -> node",
+     "doc": "`iff (mgr, f, g)` is the biconditional (equivalence) of `f` and `g`.\n\n",
+     "page": "sig/BDD.md#val-iff"
+    },
+    {
+     "kind": "val",
+     "name": "imp",
+     "spec": "val imp : manager * node * node -> node",
+     "doc": "`imp (mgr, f, g)` is the material implication from `f` to `g`.\n\n",
+     "page": "sig/BDD.md#val-imp"
+    },
+    {
+     "kind": "val",
+     "name": "ite",
+     "spec": "val ite : manager * node * node * node -> node",
+     "doc": "`ite (mgr, f, g, h)` is the if-then-else function: if `f` then `g` else `h`.\n\nEquivalent to `(f /\\ g) \\/ (~f /\\ h)` and memoized over node triples.\n\n",
+     "page": "sig/BDD.md#val-ite"
+    },
+    {
+     "kind": "val",
+     "name": "card",
+     "spec": "val card : manager * (int * int) list * node list -> node",
+     "doc": "`card (mgr, ranges, nodes)` is the cardinality constraint that the count of\ntrue expressions in `nodes` lies in at least one closed interval of `ranges`.\n\nEach `(lo, hi)` in `ranges` accepts integer sums `k` with `lo <= k` and\n`k <= hi`; an interval with `lo > hi` is empty. Built by dynamic\nprogramming over the expressions, so arbitrary boolean formulas in `nodes`\nare supported.\n\n**Example** `let val m = create () val xs = [var (m, 0), var (m, 1)] in same (card (m, [(1, 1)], xs), xor (m, var (m, 0), var (m, 1))) end`\n\n",
+     "page": "sig/BDD.md#val-card"
+    },
+    {
+     "kind": "val",
+     "name": "restrict",
+     "spec": "val restrict : manager * node * var * bool -> node",
+     "doc": "`restrict (mgr, f, v, b)` is the cofactor of `f` with variable `v` fixed to `b`.\n\n**Raises** `Domain` if `v < 0`.\n\n",
+     "page": "sig/BDD.md#val-restrict"
+    },
+    {
+     "kind": "val",
+     "name": "exists",
+     "spec": "val exists : manager * var list * node -> node",
+     "doc": "`exists (mgr, vars, f)` existentially quantifies every variable in `vars` out of `f`.\n\nDuplicate variables and variables absent from `f` are handled cleanly.\n\n**Raises** `Domain` if any variable in `vars` is negative.\n\n",
+     "page": "sig/BDD.md#val-exists"
+    },
+    {
+     "kind": "val",
+     "name": "forall",
+     "spec": "val forall : manager * var list * node -> node",
+     "doc": "`forall (mgr, vars, f)` universally quantifies every variable in `vars` out of `f`.\n\nDuplicate variables and variables absent from `f` are handled cleanly.\n\n**Raises** `Domain` if any variable in `vars` is negative.\n\n",
+     "page": "sig/BDD.md#val-forall"
+    },
+    {
+     "kind": "val",
+     "name": "support",
+     "spec": "val support : manager * node -> var list",
+     "doc": "`support (mgr, f)` is the sorted, duplicate-free list of variables on which `f` depends.\n\nBecause ROBDDs are reduced, a variable appears in `support (mgr, f)` if and\nonly if its positive and negative cofactors of `f` differ.\n\n",
+     "page": "sig/BDD.md#val-support"
+    },
+    {
+     "kind": "val",
+     "name": "impliedUnits",
+     "spec": "val impliedUnits : manager * node -> (var * bool) list",
+     "doc": "`impliedUnits (mgr, f)` is the sorted list of `(v, b)` pairs forced in every\nsatisfying assignment of `f`.\n\nRuns in linear time in the size of the BDD and registered variables by\nscanning non-zero edges and skipped levels. Returns `[]` if `f` is `zero`\nor `one`.\n\n",
+     "page": "sig/BDD.md#val-impliedunits"
+    },
+    {
+     "kind": "val",
+     "name": "satOne",
+     "spec": "val satOne : manager * node -> (var * bool) list option",
+     "doc": "`satOne (mgr, f)` is `NONE` if `f` is unsatisfiable, or `SOME a` for a\ndeterministic satisfying partial assignment `a` sorted by variable.\n\nEvery extension of `a` to unassigned variables satisfies `f`. Returns\n`SOME []` when `f` is `one`.\n\n",
+     "page": "sig/BDD.md#val-satone"
+    },
+    {
+     "kind": "val",
+     "name": "satCount",
+     "spec": "val satCount : manager * var list * node -> IntInf.int",
+     "doc": "`satCount (mgr, vars, f)` is the exact `IntInf.int` count of satisfying\nassignments over the unique variables in `vars`.\n\nVariables in `vars` absent from `support (mgr, f)` act as don't-care bits\nand double the count; any variable in `support (mgr, f)` outside `vars` is\nexistentially projected out before counting.\n\n**Raises** `Domain` if any variable in `vars` is negative.\n\n**Example** `let val m = create () val f = disj (m, var (m, 0), var (m, 1)) in satCount (m, [0, 1, 2], f) = IntInf.fromInt 6 end`\n\n",
+     "page": "sig/BDD.md#val-satcount"
+    },
+    {
+     "kind": "val",
+     "name": "weightedMax",
+     "spec": "val weightedMax : manager * (var * IntInf.int) list * node -> (IntInf.int * (var * bool) list) option",
+     "doc": "`weightedMax (mgr, weights, f)` maximizes the linear weight sum over\nsatisfying assignments of `f`, returning `NONE` if `f` is unsatisfiable.\n\nEach `(v, w)` contributes `w` when `v` is `true` and `0` when `v` is\n`false`; duplicate entries for a variable have their weights summed.\nHandles negative, zero, and positive `IntInf.int` weights as well as\nweighted variables absent from `support (mgr, f)`. The returned assignment\ncovers every unique variable of `weights` in ascending variable order.\n\n**Raises** `Domain` if any variable in `weights` is negative.\n\n",
+     "page": "sig/BDD.md#val-weightedmax"
+    },
+    {
+     "kind": "val",
+     "name": "foldModels",
+     "spec": "val foldModels : manager * var list * node -> ((var * bool) list * 'a -> 'a) -> 'a -> 'a",
+     "doc": "`foldModels (mgr, vars, f) step init` folds `step` over every satisfying\nassignment to the unique variables in `vars`, starting from `init`.\n\nEach yielded assignment lists the unique variables of `vars` in ascending\norder. Any variable in `support (mgr, f)` outside `vars` is existentially\nprojected out so the number of yielded models always equals\n`satCount (mgr, vars, f)`.\n\n**Raises** `Domain` if any variable in `vars` is negative.\n\n",
+     "page": "sig/BDD.md#val-foldmodels"
+    },
+    {
+     "kind": "val",
+     "name": "reorderSift",
+     "spec": "val reorderSift : manager * node list -> unit",
+     "doc": "`reorderSift (mgr, roots)` reduces the BDD size reachable from `roots` using\nRudell's dynamic variable sifting.\n\nAdjacent levels are swapped in place so every existing `node` handle in\n`mgr` remains valid and preserves its exact boolean semantics.\n\n",
+     "page": "sig/BDD.md#val-reordersift"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Bdd": "BDD"
+ }
+}

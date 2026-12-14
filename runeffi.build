@@ -1,6 +1,6 @@
 (* Runeffi's reusable C frontend, binding policy and deterministic generator.
    This file describes SML compilation only; generation is an explicit command. *)
-libraries unicode json digest language/c ffi/model end
+libraries collections unicode json digest binary language/c ffi/model end
 files
   src/ffi/main.sml
 end

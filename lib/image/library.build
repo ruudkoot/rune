@@ -1,0 +1,15 @@
+(* In-memory raster image containers and color-space/pixel-format conversions
+   (docs/plans/lib/image.md, M3-M4): 14 packed unboxed strided layouts,
+   orthogonal color spaces and alpha modes, scoped mutable buffers, discrete
+   lattice symmetries, LUT/ICC color conversion hub, and quantization. *)
+requires binary collections color icc end
+exports (structure Image, signature IMAGE, structure ImageConvert, signature IMAGE_CONVERT)
+annotate "demand" in
+  image_pack.sml
+  image_spaces.sml
+  image_quant.sml
+  image_sig.sml
+  image.sml
+  image_convert_sig.sml
+  image_convert.sml
+end

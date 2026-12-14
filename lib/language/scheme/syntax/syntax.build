@@ -1,0 +1,14 @@
+(* Dialect-aware UTF-8 lexer, multi-standard datum reader, and cycle-aware
+   printer for rscheme (docs/plans/language/scheme.md, M4).
+   Uses only collections, unicode, rational, and math. *)
+files
+  scm_source.sml
+  scm_dialect.sml
+  scm_datum.sml
+  scm_lexer_sig.sml
+  scm_lexer.sml
+  scm_reader_sig.sml
+  scm_reader.sml
+  scm_print_sig.sml
+  scm_print.sml
+end

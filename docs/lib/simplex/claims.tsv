@@ -1,0 +1,6 @@
+name	kind	signature	realisations	status	origin	source
+SIMPLEX	signature			required	declared	lib/simplex/simplex_sig.sml
+SIMPLEX_FIELD	signature			required	declared	lib/simplex/simplex_field_sig.sml
+FloatSimplex	structure	SIMPLEX	where type F.num = real	required	claimed	lib/simplex/float_simplex.sml
+RationalSimplex	structure	SIMPLEX	where type F.num = Rational.t	required	claimed	lib/simplex/rational_simplex.sml
+SimplexFn	functor	SIMPLEX		required	claimed	lib/simplex/simplex_fn.sml

@@ -299,10 +299,9 @@ struct
     | ["hs2010-guards", name] => SOME (own name)
     | _ => NONE
 
-  val covers = ["covers:tests/runner/hsguards.sml", "covers:tests/hs2010/guards/*", "covers:lib/language/haskell/*",
-                "covers:src/rhc/*"]
+  val components = ["component:rhc"]
 
-  fun job (name, args, timeout) = Test.requires ["rhc"] (Oracles.job (name, ["hs2010-guards"] @ args, [], 1, 800, timeout))
+  fun job (name, args, timeout) = Test.needs ["bin/rhc"] (Oracles.job (name, ["hs2010-guards"] @ args, [], 1, 800, timeout))
 
   fun tree () =
     let
@@ -313,6 +312,6 @@ struct
            [Test.tag "check" (Test.describe "" (List.map (fn n => job (n, [n], 1800)) (names ()))),
             Test.tag "check" (held (job ("table", ["table"], 3600))),
             Test.tag "nightly" (Test.requires ["hs2010-corpus"] (held (job ("corpus", ["corpus"], 14400))))]))
-        covers
+        components
     end
 end

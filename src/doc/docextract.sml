@@ -24,7 +24,7 @@ struct
               binds : I.binding IntMap.map ref}   (* what the identifiers of a signature bind, by where they stand *)
 
   (* What a comment documents decides which reserved paragraphs it may have. *)
-  datatype place = Value | Entry | Part | SignatureDoc | StructureDoc | FunctorDoc | ProseDoc | DeclarationDoc
+  datatype place = Value | Entry | IncludeDoc | SharingDoc | Part | SignatureDoc | StructureDoc | FunctorDoc | ProseDoc | DeclarationDoc
 
   fun allowed (place : place, keyword : string) : bool =
     case keyword of
@@ -36,11 +36,15 @@ struct
     | "Area" => place = SignatureDoc orelse place = StructureDoc orelse place = FunctorDoc
     | "Status" => place = SignatureDoc orelse place = StructureDoc orelse place = FunctorDoc
     | "Implements" => place = StructureDoc orelse place = FunctorDoc
+    | "Figure" => place = SignatureDoc orelse place = ProseDoc orelse place = Value
+                  orelse place = Entry orelse place = StructureDoc
     | _ => true
 
   fun placeName (place : place) : string =
     case place of
-      Value => "a value" | Entry => "this specification" | Part => "a constructor or a field"
+      Value => "a value" | Entry => "this specification"
+    | IncludeDoc => "an include specification" | SharingDoc => "a sharing specification"
+    | Part => "a constructor or a field"
     | SignatureDoc => "a signature" | StructureDoc => "a structure" | FunctorDoc => "a functor" | ProseDoc => "prose"
     | DeclarationDoc => "a declaration"
 
@@ -48,12 +52,13 @@ struct
   fun blocksOf (ctx : ctx, place : place, {start, stop, text} : C.comment) : T.block list =
     let
       val span = {file = S.name (#src ctx), start = start, stop = stop}
-      val blocks = T.parse (fn why => DocDiag.error (span, why)) text
+      val blocks = T.parseAt span (fn why => DocDiag.error (span, why)) text
       fun check (prev, bs) =
         case bs of
           [] => ()
         | (b as T.Reserved (r as {keyword, ...})) :: rest =>
-            ((case T.malformed r of SOME why => DocDiag.error (span, why) | NONE => ());
+            ((if keyword = "Figure" then ()
+              else case T.malformed r of SOME why => DocDiag.error (span, why) | NONE => ());
              if allowed (place, keyword) then ()
              else DocDiag.error (span, "`" ^ keyword ^ ":` does not belong in the comment of " ^ placeName place);
              if keyword = "Pinned by"
@@ -61,9 +66,40 @@ struct
              then DocDiag.error (span, "`Pinned by:` follows the note it pins directly")
              else ();
              check (SOME b, rest))
+        | (b as T.Artifact _) :: rest =>
+            (if allowed (place, "Figure") then ()
+             else DocDiag.error (span, "`Figure:` does not belong in the comment of " ^ placeName place);
+             check (SOME b, rest))
         | b :: rest => check (SOME b, rest)
     in
       check (NONE, blocks); blocks
+    end
+
+  (* When an item has 2 or more figures, every figure on it must have a
+     distinct slug. *)
+  fun checkDocFigures (spannedDocs : (Source.span * I.doc) list) : unit =
+    let
+      fun figsOf (sp, doc) =
+        List.mapPartial (fn T.Artifact {slug, span, ...} => SOME (slug, span)
+                          | T.Reserved {keyword = "Figure", modifier, ...} => SOME (modifier, sp)
+                          | _ => NONE)
+                        doc
+      val figs = List.concat (List.map figsOf spannedDocs)
+    in
+      if List.length figs < 2 then ()
+      else
+        ignore
+          (List.foldl
+             (fn ((slug, sp), seen) =>
+                case slug of
+                  NONE =>
+                    (DocDiag.error (sp, "when an item has multiple figures, every `Figure:` must have a slug `Figure (slug):`");
+                     seen)
+                | SOME s =>
+                    if List.exists (fn s' => s' = s) seen then
+                      (DocDiag.error (sp, "duplicate figure slug `" ^ s ^ "` on the same item"); seen)
+                    else s :: seen)
+             [] figs)
     end
 
   fun margin (ctx : ctx, span : Source.span) : string = if #texts ctx then S.sliceAtMargin (#src ctx, span) else ""
@@ -72,8 +108,16 @@ struct
 
   (* The documentation of the item at [start, stop); the item is noted. *)
   fun docAt (ctx : ctx, place : place, start : int, stop : int) : I.doc =
-    (#items ctx := (start, stop) :: !(#items ctx);
-     List.concat (List.map (fn c => blocksOf (ctx, place, c)) (C.docsOf (#table ctx, start))))
+    let
+      val () = #items ctx := (start, stop) :: !(#items ctx)
+      val file = S.name (#src ctx)
+      val perComment =
+        List.map (fn c => ({file = file, start = #start c, stop = #stop c}, blocksOf (ctx, place, c)))
+                 (C.docsOf (#table ctx, start))
+      val () = if allowed (place, "Figure") then checkDocFigures perComment else ()
+    in
+      List.concat (List.map #2 perComment)
+    end
 
   fun docOf (ctx : ctx, place : place, {start, stop, ...} : Source.span) : I.doc = docAt (ctx, place, start, stop)
 
@@ -163,11 +207,20 @@ struct
     end
 
   fun entry (ctx : ctx, path : string list) {kind, name, spec, span, cons, fields, sigref, body} : I.item =
-    (if name = "" orelse kind = I.Include then () else bind (ctx, span, {bound = I.BEntry kind, path = path, name = name});
-     I.Item (I.Entry {kind = kind, name = name, path = path, spec = spec, span = span, cons = cons, fields = fields,
-                     sigref = sigref, body = body, adjacent = #texts ctx andalso adjacent (#src ctx, #start span),
-                     heads = [], leader = NONE,
-                     doc = docOf (ctx, if kind = I.Val then Value else Entry, span)}))
+    let
+      val place =
+        case kind of
+          I.Val => Value
+        | I.Include => IncludeDoc
+        | I.Sharing => SharingDoc
+        | _ => Entry
+    in
+      (if name = "" orelse kind = I.Include then () else bind (ctx, span, {bound = I.BEntry kind, path = path, name = name});
+       I.Item (I.Entry {kind = kind, name = name, path = path, spec = spec, span = span, cons = cons, fields = fields,
+                       sigref = sigref, body = body, adjacent = #texts ctx andalso adjacent (#src ctx, #start span),
+                       heads = [], leader = NONE,
+                       doc = docOf (ctx, place, span)}))
+    end
 
   (* ---- usage heads and groups ---- *)
   fun firstParagraphCode (doc : I.doc) : string list =
@@ -231,7 +284,14 @@ struct
       val src = #src ctx
       fun toItem (c : C.comment) =
         if C.isHeading c then I.Section (C.headingTitle c)
-        else I.Prose (blocksOf (ctx, ProseDoc, c))
+        else
+          let
+            val span = {file = S.name src, start = #start c, stop = #stop c}
+            val doc = blocksOf (ctx, ProseDoc, c)
+          in
+            checkDocFigures [(span, doc)];
+            I.Prose doc
+          end
       fun merge (es, []) = es
         | merge ([], cs) = List.map toItem cs
         | merge (e :: es, c :: cs) =

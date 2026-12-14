@@ -301,10 +301,10 @@ struct
                                        | _ => NONE)
     | _ => NONE
 
-  val covers = ["covers:tests/runner/hsgen.sml", "covers:lib/language/haskell/*", "covers:src/rhc/*"]
+  val components = ["component:rhc"]
   fun tree () =
     let
-      fun job (name, args, timeout) = Test.requires ["rhc"] (Oracles.jobIn ("", name, args, [], 1, 800, timeout))
+      fun job (name, args, timeout) = Test.needs ["bin/rhc"] (Oracles.jobIn ("", name, args, [], 1, 800, timeout))
       fun held t = case HsConformance.pendingUntil rows of SOME w => Test.pending w t | NONE => t
     in
       List.foldl (fn (c, t) => Test.tag c t)
@@ -315,6 +315,6 @@ struct
             (* the literal rules against decision trees (tr.case.obligation,
                R86): the same programs compiled with Sestoft's trees *)
             Test.tag "nightly" (held (job ("@orders", ["hs-generated-orders", "1000", "400"], 21600)))]))
-        covers
+        components
     end
 end

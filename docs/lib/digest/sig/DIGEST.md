@@ -5,8 +5,8 @@
 |  |  |
 | --- | --- |
 | Status | required |
-| Implementations | 1 |
-| Documentation | 8 of 8 entries documented |
+| Implementations | 2 |
+| Documentation | 12 of 12 entries documented |
 | Tests | not listed |
 | Source | [lib/digest/digest\_sig.sml](../../../../lib/digest/digest_sig.sml) |
 
@@ -14,15 +14,16 @@
 
 ```sml
 signature DIGEST
+structure Md5 :> DIGEST
 structure Sha256 :> DIGEST
 ```
 
 | Implementation |  | Source |
 | --- | --- | --- |
+| [`Md5`](../str/Md5.md) | Md5: MD5 of RFC 1321, on Word32. | [lib/digest/md5.sml](../../../../lib/digest/md5.sml) |
 | [`Sha256`](../str/Sha256.md) | Sha256: SHA-256 of FIPS 180-4, on Word32. | [lib/digest/sha256.sml](../../../../lib/digest/sha256.sml) |
 
-A hash function that reads its message in pieces: the context holds
-what it has read, and [`finish`](#val-finish) gives the digest, as raw bytes.
+Extended streaming cryptographic digest signature supporting both `string` and [`Word8Vector.vector`](../../basis/sig/MONO_VECTOR.md#type-vector).
 
 ## Interface
 
@@ -35,8 +36,12 @@ sig
   type <a href="#type-context">context</a>
   val <a href="#val-empty">empty</a> : context
   val <a href="#val-update">update</a> : context * string -&gt; context
+  val <a href="#val-updatebytes">updateBytes</a> : context * Word8Vector.vector -&gt; context
+  val <a href="#val-updateslice">updateSlice</a> : context * Word8VectorSlice.slice -&gt; context
   val <a href="#val-finish">finish</a> : context -&gt; string
+  val <a href="#val-finishbytes">finishBytes</a> : context -&gt; Word8Vector.vector
   val <a href="#val-digest">digest</a> : string -&gt; string
+  val <a href="#val-digestbytes">digestBytes</a> : Word8Vector.vector -&gt; Word8Vector.vector
 end
 </pre>
 
@@ -46,9 +51,7 @@ end
 val name : string
 ```
 
-The function's name, as its standard writes it.
-
-**Example** `Sha256.name = "SHA-256"`
+The algorithm's standard name (e.g. `"SHA-256"`, `"MD5"`).
 
 ### <a name="val-size"></a>`size`
 
@@ -56,9 +59,7 @@ The function's name, as its standard writes it.
 val size : int
 ```
 
-The bytes of a digest.
-
-**Example** `Sha256.size = 32`
+The digest output size in bytes (32 for SHA-256, 16 for MD5).
 
 ### <a name="val-blocksize"></a>`blockSize`
 
@@ -66,9 +67,7 @@ The bytes of a digest.
 val blockSize : int
 ```
 
-The bytes of a block, what HMAC pads its key to.
-
-**Example** `Sha256.blockSize = 64`
+The compression block size in bytes (64 for SHA-256 and MD5).
 
 ### <a name="type-context"></a>`context`
 
@@ -76,7 +75,7 @@ The bytes of a block, what HMAC pads its key to.
 type context
 ```
 
-What has been read of a message.
+Immutable running hash state.
 
 ### <a name="val-empty"></a>`empty`
 
@@ -84,7 +83,7 @@ What has been read of a message.
 val empty : context
 ```
 
-The context that has read nothing.
+Fresh initial context before reading any message bytes.
 
 ### <a name="val-update"></a>`update`
 
@@ -92,7 +91,23 @@ The context that has read nothing.
 val update : context * string -> context
 ```
 
-`update (c, s)` is `c` having read `s` after what it had read.
+`update (c, s)` feeds raw string bytes `s` into `c`.
+
+### <a name="val-updatebytes"></a>`updateBytes`
+
+```sml
+val updateBytes : context * Word8Vector.vector -> context
+```
+
+`updateBytes (c, v)` feeds [`Word8Vector.vector`](../../basis/sig/MONO_VECTOR.md#type-vector) `v` into `c`.
+
+### <a name="val-updateslice"></a>`updateSlice`
+
+```sml
+val updateSlice : context * Word8VectorSlice.slice -> context
+```
+
+`updateSlice (c, sl)` feeds [`Word8VectorSlice.slice`](../../basis/sig/MONO_VECTOR_SLICE.md#val-slice) `sl` into `c` without copying.
 
 ### <a name="val-finish"></a>`finish`
 
@@ -100,9 +115,15 @@ val update : context * string -> context
 val finish : context -> string
 ```
 
-`finish c` is the digest of what `c` has read.
+`finish c` finalizes `c` and returns the raw digest byte string.
 
-**Law** `finish (update (update (empty, a), b)) = digest (a ^ b)` (for every `a : string`, `b : string`)
+### <a name="val-finishbytes"></a>`finishBytes`
+
+```sml
+val finishBytes : context -> Word8Vector.vector
+```
+
+`finishBytes c` finalizes `c` and returns the raw digest as a [`Word8Vector.vector`](../../basis/sig/MONO_VECTOR.md#type-vector).
 
 ### <a name="val-digest"></a>`digest`
 
@@ -110,9 +131,17 @@ val finish : context -> string
 val digest : string -> string
 ```
 
-`digest s` is the digest of `s`.
+`digest s` hashes raw byte string `s` in one shot.
 
-**Example** `Hex.fromBytes (Sha256.digest "abc") = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"`
+**Example** `String.size (Md5.digest "") = 16 andalso Char.ord (String.sub (Md5.digest "", 0)) = 0xd4`
+
+### <a name="val-digestbytes"></a>`digestBytes`
+
+```sml
+val digestBytes : Word8Vector.vector -> Word8Vector.vector
+```
+
+`digestBytes v` hashes [`Word8Vector.vector`](../../basis/sig/MONO_VECTOR.md#type-vector) `v` in one shot.
 
 ---
 

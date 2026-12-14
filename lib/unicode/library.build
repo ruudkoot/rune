@@ -28,4 +28,9 @@ annotate "demand" in
   code_point_data.sml
   code_point_sig.sml
   code_point.sml
+  case_fold_data.sml
+  case_fold_sig.sml
+  case_fold.sml
+  ascii_sig.sml
+  ascii.sml
 end

@@ -1,0 +1,1133 @@
+{
+ "signatures": {
+  "PLOT": {
+   "doc": "State-of-the-art functional mathematical and statistical 2D/3D plotting\nlibrary with delayed adaptive SML closure sampling, pole splitting,\nMarching Squares contours, Jobard-Lefer streamlines, ODE phase portraits,\nOklch complex domain coloring, R statistical layers, multi-panel grids,\nand pure native Draw.scene / Image.t output.\n\n",
+   "page": "sig/PLOT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "layer2d",
+     "spec": "type layer2d",
+     "doc": "Immutable 2D mathematical or statistical plot layer with delayed adaptive sampling.\n\n",
+     "page": "sig/PLOT.md#type-layer2d"
+    },
+    {
+     "kind": "type",
+     "name": "layer3d",
+     "spec": "type layer3d",
+     "doc": "Immutable 3D mathematical plot layer lowered to `Draw3d.scene3d`.\n\n",
+     "page": "sig/PLOT.md#type-layer3d"
+    },
+    {
+     "kind": "type",
+     "name": "plot2d",
+     "spec": "type plot2d",
+     "doc": "Configured single 2D coordinate panel containing one or more `layer2d` overlays.\n\n",
+     "page": "sig/PLOT.md#type-plot2d"
+    },
+    {
+     "kind": "type",
+     "name": "plot3d",
+     "spec": "type plot3d",
+     "doc": "Configured single 3D coordinate panel with orbit camera and hidden-surface mode.\n\n",
+     "page": "sig/PLOT.md#type-plot3d"
+    },
+    {
+     "kind": "type",
+     "name": "figure",
+     "spec": "type figure",
+     "doc": "Composable single-panel or multi-panel figure layout.\n\n",
+     "page": "sig/PLOT.md#type-figure"
+    },
+    {
+     "kind": "datatype",
+     "name": "marker",
+     "spec": "datatype marker =\n    MarkerCircle\n  | MarkerSquare\n  | MarkerTriangle\n  | MarkerDiamond\n  | MarkerPlus\n  | MarkerCross\n  | MarkerNone",
+     "doc": "Point marker glyph rendered on scatter, bubble, line, error-bar, and Q-Q layers.\n\n",
+     "page": "sig/PLOT.md#type-marker"
+    },
+    {
+     "kind": "datatype",
+     "name": "legend_pos",
+     "spec": "datatype legend_pos =\n    LegendAuto\n  | LegendTopRight\n  | LegendTopLeft\n  | LegendBottomRight\n  | LegendBottomLeft\n  | LegendOutsideRight\n  | LegendNone",
+     "doc": "Legend box placement relative to the 2D plot area.\n\n",
+     "page": "sig/PLOT.md#type-legend_pos"
+    },
+    {
+     "kind": "val",
+     "name": "fun2d",
+     "spec": "val fun2d : (real -> real) -> layer2d",
+     "doc": "`fun2d f` creates an adaptive 2D curve layer sampling `y = f x` over the resolved X domain.\n\n**Example** `let val sc = toDraw (FontBook.default ()) (single (plot2d [fun2d Math.sin])) in #widthPt sc > 0.0 end`\n\n",
+     "page": "sig/PLOT.md#val-fun2d"
+    },
+    {
+     "kind": "val",
+     "name": "fun2dRange",
+     "spec": "val fun2dRange : (real * real) * (real -> real) -> layer2d",
+     "doc": "`fun2dRange ((a, b), f)` creates an adaptive 2D curve layer for `y = f x` over `[a, b]` with pole splitting.\n\n",
+     "page": "sig/PLOT.md#val-fun2drange"
+    },
+    {
+     "kind": "val",
+     "name": "funBand2d",
+     "spec": "val funBand2d : (real * real) * (real -> real) * (real -> real) -> layer2d",
+     "doc": "`funBand2d ((a, b), fLo, fHi)` creates a shaded band between `fLo x` and `fHi x` over `[a, b]`.\n\n",
+     "page": "sig/PLOT.md#val-funband2d"
+    },
+    {
+     "kind": "val",
+     "name": "parametric2d",
+     "spec": "val parametric2d : (real * real) * (real -> real * real) -> layer2d",
+     "doc": "`parametric2d ((t0, t1), f)` creates an adaptive 2D parametric curve `(x, y) = f t` over `[t0, t1]`.\n\n",
+     "page": "sig/PLOT.md#val-parametric2d"
+    },
+    {
+     "kind": "val",
+     "name": "polar2d",
+     "spec": "val polar2d : (real * real) * (real -> real) -> layer2d",
+     "doc": "`polar2d ((th0, th1), f)` creates an adaptive 2D polar curve `r = f theta` over `[th0, th1]`.\n\n",
+     "page": "sig/PLOT.md#val-polar2d"
+    },
+    {
+     "kind": "val",
+     "name": "implicit2d",
+     "spec": "val implicit2d : {xRange : real * real, yRange : real * real, grid : int * int} * (real * real -> real) -> layer2d",
+     "doc": "`implicit2d (cfg, f)` extracts the zero contour `f (x, y) = 0` via asymptotic-decider Marching Squares.\n\n",
+     "page": "sig/PLOT.md#val-implicit2d"
+    },
+    {
+     "kind": "val",
+     "name": "inequality2d",
+     "spec": "val inequality2d : {xRange : real * real, yRange : real * real, grid : int * int} * (real * real -> bool) -> layer2d",
+     "doc": "`inequality2d (cfg, pred)` shades the 2D region where `pred (x, y)` holds over the specified grid.\n\n",
+     "page": "sig/PLOT.md#val-inequality2d"
+    },
+    {
+     "kind": "val",
+     "name": "contour2d",
+     "spec": "val contour2d : {\n  xRange : real * real,\n  yRange : real * real,\n  grid : int * int,\n  levels : int,\n  filled : bool,\n  showLabels : bool\n} * (real * real -> real) -> layer2d",
+     "doc": "`contour2d (cfg, f)` draws Marching Squares contour lines, optional filled isobands, and inline labels for `f`.\n\n",
+     "page": "sig/PLOT.md#val-contour2d"
+    },
+    {
+     "kind": "val",
+     "name": "quiver2d",
+     "spec": "val quiver2d : {\n  xRange : real * real,\n  yRange : real * real,\n  grid : int * int\n} * (real * real -> real * real) -> layer2d",
+     "doc": "`quiver2d (cfg, vf)` draws a 2D vector arrow field for `(u, v) = vf (x, y)` on a regular grid.\n\n",
+     "page": "sig/PLOT.md#val-quiver2d"
+    },
+    {
+     "kind": "val",
+     "name": "stream2d",
+     "spec": "val stream2d : {\n  xRange : real * real,\n  yRange : real * real,\n  density : real\n} * (real * real -> real * real) -> layer2d",
+     "doc": "`stream2d (cfg, vf)` traces evenly spaced Jobard-Lefer (1997) streamlines for 2D vector field `vf`.\n\n",
+     "page": "sig/PLOT.md#val-stream2d"
+    },
+    {
+     "kind": "val",
+     "name": "odeDirectionField2d",
+     "spec": "val odeDirectionField2d : {\n  xRange : real * real,\n  yRange : real * real,\n  grid : int * int\n} * (real * real -> real) -> layer2d",
+     "doc": "`odeDirectionField2d (cfg, slope)` draws a 2D direction field for scalar ODE `y' = slope (x, y)`.\n\n",
+     "page": "sig/PLOT.md#val-odedirectionfield2d"
+    },
+    {
+     "kind": "val",
+     "name": "odePhase2d",
+     "spec": "val odePhase2d : {\n  xRange : real * real,\n  yRange : real * real,\n  initials : (real * real) list,\n  tSpan : real * real,\n  odeOptions : Ode.options\n} * (real * real -> real * real) -> layer2d",
+     "doc": "`odePhase2d (cfg, rhs)` integrates autonomous 2D ODE trajectories from `#initials cfg` via `Ode.solveIvp`.\n\n",
+     "page": "sig/PLOT.md#val-odephase2d"
+    },
+    {
+     "kind": "val",
+     "name": "complexDomain",
+     "spec": "val complexDomain : {\n  reRange : real * real,\n  imRange : real * real,\n  grid : int * int,\n  phaseContours : bool,\n  modContours : bool\n} * (Complex.t -> Complex.t) -> layer2d",
+     "doc": "`complexDomain (cfg, f)` renders perceptual `Oklch` domain coloring of complex map `f` with optional contours.\n\n",
+     "page": "sig/PLOT.md#val-complexdomain"
+    },
+    {
+     "kind": "val",
+     "name": "curve3d",
+     "spec": "val curve3d : (real * real) * (real -> Geom3d.point3) -> layer3d",
+     "doc": "`curve3d ((t0, t1), f)` creates an adaptive 3D space curve `p = f t` over `[t0, t1]`.\n\n",
+     "page": "sig/PLOT.md#val-curve3d"
+    },
+    {
+     "kind": "val",
+     "name": "surface3d",
+     "spec": "val surface3d : {\n  xRange : real * real,\n  yRange : real * real,\n  grid : int * int,\n  wireframe : bool,\n  floorContours : bool\n} * (real * real -> real) -> layer3d",
+     "doc": "`surface3d (cfg, f)` creates a colormap-shaded 3D surface `z = f (x, y)` with optional wireframe and floor contours.\n\n",
+     "page": "sig/PLOT.md#val-surface3d"
+    },
+    {
+     "kind": "val",
+     "name": "parametricSurface3d",
+     "spec": "val parametricSurface3d : {\n  uRange : real * real,\n  vRange : real * real,\n  grid : int * int,\n  wireframe : bool\n} * (real * real -> Geom3d.point3) -> layer3d",
+     "doc": "`parametricSurface3d (cfg, f)` creates a shaded 3D parametric surface `p = f (u, v)`.\n\n",
+     "page": "sig/PLOT.md#val-parametricsurface3d"
+    },
+    {
+     "kind": "val",
+     "name": "complexSurface3d",
+     "spec": "val complexSurface3d : {\n  reRange : real * real,\n  imRange : real * real,\n  grid : int * int,\n  maxModulus : real\n} * (Complex.t -> Complex.t) -> layer3d",
+     "doc": "`complexSurface3d (cfg, f)` plots height `min(|f(z)|, maxModulus)` colored by `Oklch` phase `arg(f(z))`.\n\n",
+     "page": "sig/PLOT.md#val-complexsurface3d"
+    },
+    {
+     "kind": "val",
+     "name": "scatter3d",
+     "spec": "val scatter3d : Geom3d.point3 vector -> layer3d",
+     "doc": "`scatter3d pts` plots 3D scatter markers at each point in `pts` with per-point picking tags.\n\n",
+     "page": "sig/PLOT.md#val-scatter3d"
+    },
+    {
+     "kind": "val",
+     "name": "quiver3d",
+     "spec": "val quiver3d : {\n  box : Geom3d.box3,\n  grid : int * int * int\n} * (Geom3d.point3 -> Geom3d.vec3) -> layer3d",
+     "doc": "`quiver3d (cfg, vf)` plots a 3D vector arrow field for `vf` over `#box cfg`.\n\n",
+     "page": "sig/PLOT.md#val-quiver3d"
+    },
+    {
+     "kind": "val",
+     "name": "odeTrajectory3d",
+     "spec": "val odeTrajectory3d : {\n  initials : Geom3d.point3 list,\n  tSpan : real * real,\n  odeOptions : Ode.options\n} * (real * Geom3d.point3 -> Geom3d.vec3) -> layer3d",
+     "doc": "`odeTrajectory3d (cfg, rhs)` integrates 3D ODE trajectories from `#initials cfg` via `Ode.solveIvp`.\n\n",
+     "page": "sig/PLOT.md#val-odetrajectory3d"
+    },
+    {
+     "kind": "val",
+     "name": "scatter",
+     "spec": "val scatter : (real * real) vector -> layer2d",
+     "doc": "`scatter pts` plots 2D data points `(x, y)` with markers and per-point hit-testing tags.\n\n",
+     "page": "sig/PLOT.md#val-scatter"
+    },
+    {
+     "kind": "val",
+     "name": "bubble",
+     "spec": "val bubble : (real * real * real) vector -> layer2d",
+     "doc": "`bubble pts` plots 2D points `(x, y, size)` with area-scaled circular markers.\n\n",
+     "page": "sig/PLOT.md#val-bubble"
+    },
+    {
+     "kind": "val",
+     "name": "line",
+     "spec": "val line : (real * real) vector -> layer2d",
+     "doc": "`line pts` plots connected 2D polylines through `(x, y)`, breaking at non-finite points.\n\n",
+     "page": "sig/PLOT.md#val-line"
+    },
+    {
+     "kind": "val",
+     "name": "step",
+     "spec": "val step : (real * real) vector -> layer2d",
+     "doc": "`step pts` plots a post-step staircase polyline connecting `(x, y)` observations.\n\n",
+     "page": "sig/PLOT.md#val-step"
+    },
+    {
+     "kind": "val",
+     "name": "ribbon",
+     "spec": "val ribbon : {x : real, yLo : real, yHi : real} vector -> layer2d",
+     "doc": "`ribbon rows` plots a shaded vertical band spanning `yLo` to `yHi` across `x`.\n\n",
+     "page": "sig/PLOT.md#val-ribbon"
+    },
+    {
+     "kind": "val",
+     "name": "errorBars",
+     "spec": "val errorBars : {x : real, y : real, yLo : real, yHi : real} vector -> layer2d",
+     "doc": "`errorBars rows` plots center markers with capped vertical intervals `[yLo, yHi]`.\n\n",
+     "page": "sig/PLOT.md#val-errorbars"
+    },
+    {
+     "kind": "val",
+     "name": "hline",
+     "spec": "val hline : real -> layer2d",
+     "doc": "`hline y` draws a horizontal reference line across the full plot width at `y` (see `abline` for a composite reference-annotation figure).\n\n",
+     "page": "sig/PLOT.md#val-hline"
+    },
+    {
+     "kind": "val",
+     "name": "vline",
+     "spec": "val vline : real -> layer2d",
+     "doc": "`vline x` draws a vertical reference line across the full plot height at `x` (see `abline` for a composite reference-annotation figure).\n\n",
+     "page": "sig/PLOT.md#val-vline"
+    },
+    {
+     "kind": "val",
+     "name": "abline",
+     "spec": "val abline : {intercept : real, slope : real} -> layer2d",
+     "doc": "`abline cfg` draws a reference line `y = #intercept cfg + #slope cfg * x` across the plot width.\n\n",
+     "page": "sig/PLOT.md#val-abline"
+    },
+    {
+     "kind": "val",
+     "name": "textAnnot",
+     "spec": "val textAnnot : {x : real, y : real, text : string} -> layer2d",
+     "doc": "`textAnnot cfg` places prose or inline `$...$` LaTeX math `#text cfg` at data coordinate `(#x cfg, #y cfg)` (see `abline` for a composite figure).\n\n",
+     "page": "sig/PLOT.md#val-textannot"
+    },
+    {
+     "kind": "val",
+     "name": "histogram",
+     "spec": "val histogram : {bins : Stats.bin_rule, density : bool} -> real vector -> layer2d",
+     "doc": "`histogram cfg xs` bins `xs` with `Stats.histogram` and plots count or density bars.\n\n",
+     "page": "sig/PLOT.md#val-histogram"
+    },
+    {
+     "kind": "val",
+     "name": "freqPoly",
+     "spec": "val freqPoly : {bins : Stats.bin_rule, density : bool} -> real vector -> layer2d",
+     "doc": "`freqPoly cfg xs` plots a frequency polygon connecting the midpoints of `Stats.histogram` bins.\n\n",
+     "page": "sig/PLOT.md#val-freqpoly"
+    },
+    {
+     "kind": "val",
+     "name": "kde",
+     "spec": "val kde : {bandwidth : Stats.bw_rule, filled : bool} -> real vector -> layer2d",
+     "doc": "`kde cfg xs` plots a 1D kernel density estimate computed via `Stats.kde1d`, optionally filled.\n\n",
+     "page": "sig/PLOT.md#val-kde"
+    },
+    {
+     "kind": "val",
+     "name": "kde2dContour",
+     "spec": "val kde2dContour : {grid : int * int, levels : int, filled : bool} -> real vector * real vector -> layer2d",
+     "doc": "`kde2dContour cfg (xs, ys)` computes a 2D KDE via `Stats.kde2d` and plots contours or filled bands.\n\n",
+     "page": "sig/PLOT.md#val-kde2dcontour"
+    },
+    {
+     "kind": "val",
+     "name": "hexbin",
+     "spec": "val hexbin : {bins : int} -> (real * real) vector -> layer2d",
+     "doc": "`hexbin cfg pts` aggregates 2D points into hexagonal bins colored by bin count.\n\n",
+     "page": "sig/PLOT.md#val-hexbin"
+    },
+    {
+     "kind": "val",
+     "name": "boxplot",
+     "spec": "val boxplot : {notched : bool} -> (string * real vector) list -> layer2d",
+     "doc": "`boxplot cfg groups` draws Tukey boxplots (with optional 95% notches) for labeled groups.\n\n",
+     "page": "sig/PLOT.md#val-boxplot"
+    },
+    {
+     "kind": "val",
+     "name": "violin",
+     "spec": "val violin : {showBoxplot : bool} -> (string * real vector) list -> layer2d",
+     "doc": "`violin cfg groups` draws mirrored 1D KDE violin distributions with optional inner boxplots.\n\n",
+     "page": "sig/PLOT.md#val-violin"
+    },
+    {
+     "kind": "val",
+     "name": "ridgeline",
+     "spec": "val ridgeline : {overlap : real} -> (string * real vector) list -> layer2d",
+     "doc": "`ridgeline cfg groups` draws vertically stacked overlapping density ridges for labeled groups.\n\n",
+     "page": "sig/PLOT.md#val-ridgeline"
+    },
+    {
+     "kind": "val",
+     "name": "stripJitter",
+     "spec": "val stripJitter : {seed : int} -> (string * real vector) list -> layer2d",
+     "doc": "`stripJitter cfg groups` draws deterministically jittered 1D strip points per labeled group.\n\n",
+     "page": "sig/PLOT.md#val-stripjitter"
+    },
+    {
+     "kind": "val",
+     "name": "bar",
+     "spec": "val bar : (string * real) list -> layer2d",
+     "doc": "`bar items` draws vertical categorical bars for `(category, value)` pairs with hit tags.\n\n",
+     "page": "sig/PLOT.md#val-bar"
+    },
+    {
+     "kind": "val",
+     "name": "groupedBar",
+     "spec": "val groupedBar : (string * (string * real) list) list -> layer2d",
+     "doc": "`groupedBar groups` draws side-by-side multi-series bars per category with legend entries.\n\n",
+     "page": "sig/PLOT.md#val-groupedbar"
+    },
+    {
+     "kind": "val",
+     "name": "stackedBar",
+     "spec": "val stackedBar : (string * (string * real) list) list -> layer2d",
+     "doc": "`stackedBar groups` draws vertically stacked multi-series bars per category with legend entries.\n\n",
+     "page": "sig/PLOT.md#val-stackedbar"
+    },
+    {
+     "kind": "val",
+     "name": "ecdf",
+     "spec": "val ecdf : {showConfidence95 : bool} -> real vector -> layer2d",
+     "doc": "`ecdf cfg xs` plots the empirical CDF step curve with optional 95% DKW simultaneous band.\n\n",
+     "page": "sig/PLOT.md#val-ecdf"
+    },
+    {
+     "kind": "val",
+     "name": "qqNorm",
+     "spec": "val qqNorm : {showEnvelope95 : bool} -> real vector -> layer2d",
+     "doc": "`qqNorm cfg xs` plots a normal Q-Q diagram with quartile reference line and optional 95% envelope.\n\n",
+     "page": "sig/PLOT.md#val-qqnorm"
+    },
+    {
+     "kind": "val",
+     "name": "qqDist",
+     "spec": "val qqDist : Dist.t -> real vector -> layer2d",
+     "doc": "`qqDist dist xs` plots a Q-Q diagram comparing sample `xs` against continuous distribution `dist`.\n\n",
+     "page": "sig/PLOT.md#val-qqdist"
+    },
+    {
+     "kind": "val",
+     "name": "smoothOls",
+     "spec": "val smoothOls : {showCi95 : bool} -> (real * real) vector -> layer2d",
+     "doc": "`smoothOls cfg pts` fits `Stats.ols` and draws the regression line with optional 95% confidence band.\n\n",
+     "page": "sig/PLOT.md#val-smoothols"
+    },
+    {
+     "kind": "val",
+     "name": "smoothPoly",
+     "spec": "val smoothPoly : {degree : int, showCi95 : bool} -> (real * real) vector -> layer2d",
+     "doc": "`smoothPoly cfg pts` fits `Stats.polyFit` of `#degree cfg` with optional 95% confidence band.\n\n",
+     "page": "sig/PLOT.md#val-smoothpoly"
+    },
+    {
+     "kind": "val",
+     "name": "smoothLoess",
+     "spec": "val smoothLoess : {span : real, degree : int, showCi95 : bool} -> (real * real) vector -> layer2d",
+     "doc": "`smoothLoess cfg pts` fits Cleveland `Stats.loess` with optional pointwise 95% confidence band.\n\n",
+     "page": "sig/PLOT.md#val-smoothloess"
+    },
+    {
+     "kind": "val",
+     "name": "heatmap",
+     "spec": "val heatmap : {xLabels : string vector, yLabels : string vector, annotate : bool} -> real vector vector -> layer2d",
+     "doc": "`heatmap cfg mat` plots a labeled 2D matrix heatmap with colorbar and optional value annotations.\n\n",
+     "page": "sig/PLOT.md#val-heatmap"
+    },
+    {
+     "kind": "val",
+     "name": "corrMatrix",
+     "spec": "val corrMatrix : {names : string vector, annotate : bool} -> real vector vector -> layer2d",
+     "doc": "`corrMatrix cfg series` computes pairwise Pearson correlations and plots a diverging `[-1, 1]` heatmap.\n\n",
+     "page": "sig/PLOT.md#val-corrmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "withLabel",
+     "spec": "val withLabel : string -> layer2d -> layer2d",
+     "doc": "`withLabel lbl layer` assigns legend and picking series label `lbl` to 2D `layer`.\n\n",
+     "page": "sig/PLOT.md#val-withlabel"
+    },
+    {
+     "kind": "val",
+     "name": "withColor",
+     "spec": "val withColor : Color.t -> layer2d -> layer2d",
+     "doc": "`withColor col layer` sets the primary stroke or marker color of 2D `layer`.\n\n",
+     "page": "sig/PLOT.md#val-withcolor"
+    },
+    {
+     "kind": "val",
+     "name": "withFillColor",
+     "spec": "val withFillColor : Color.t -> layer2d -> layer2d",
+     "doc": "`withFillColor col layer` sets the interior fill color of 2D `layer`.\n\n",
+     "page": "sig/PLOT.md#val-withfillcolor"
+    },
+    {
+     "kind": "val",
+     "name": "withLineWidth",
+     "spec": "val withLineWidth : real -> layer2d -> layer2d",
+     "doc": "`withLineWidth w layer` sets the stroke width in points of 2D `layer`.\n\n",
+     "page": "sig/PLOT.md#val-withlinewidth"
+    },
+    {
+     "kind": "val",
+     "name": "withDash",
+     "spec": "val withDash : real list -> layer2d -> layer2d",
+     "doc": "`withDash pat layer` sets the dash length pattern in points of 2D `layer`.\n\n",
+     "page": "sig/PLOT.md#val-withdash"
+    },
+    {
+     "kind": "val",
+     "name": "withOpacity",
+     "spec": "val withOpacity : real -> layer2d -> layer2d",
+     "doc": "`withOpacity alpha layer` sets the opacity multiplier in `[0, 1]` of 2D `layer`.\n\n",
+     "page": "sig/PLOT.md#val-withopacity"
+    },
+    {
+     "kind": "val",
+     "name": "withMarker",
+     "spec": "val withMarker : marker * real -> layer2d -> layer2d",
+     "doc": "`withMarker (mk, radiusPt) layer` sets marker shape `mk` and radius `radiusPt` on 2D `layer`.\n\n",
+     "page": "sig/PLOT.md#val-withmarker"
+    },
+    {
+     "kind": "val",
+     "name": "withColormap",
+     "spec": "val withColormap : (real * Color.t) list -> layer2d -> layer2d",
+     "doc": "`withColormap cmap layer` overrides the continuous colormap stops on 2D `layer`.\n\n",
+     "page": "sig/PLOT.md#val-withcolormap"
+    },
+    {
+     "kind": "val",
+     "name": "withLabel3d",
+     "spec": "val withLabel3d : string -> layer3d -> layer3d",
+     "doc": "`withLabel3d lbl layer` assigns series label `lbl` to 3D `layer`.\n\n",
+     "page": "sig/PLOT.md#val-withlabel3d"
+    },
+    {
+     "kind": "val",
+     "name": "withColor3d",
+     "spec": "val withColor3d : Color.t -> layer3d -> layer3d",
+     "doc": "`withColor3d col layer` sets the primary color of 3D `layer`.\n\n",
+     "page": "sig/PLOT.md#val-withcolor3d"
+    },
+    {
+     "kind": "val",
+     "name": "withColormap3d",
+     "spec": "val withColormap3d : (real * Color.t) list -> layer3d -> layer3d",
+     "doc": "`withColormap3d cmap layer` overrides the surface colormap stops on 3D `layer`.\n\n",
+     "page": "sig/PLOT.md#val-withcolormap3d"
+    },
+    {
+     "kind": "val",
+     "name": "withOpacity3d",
+     "spec": "val withOpacity3d : real -> layer3d -> layer3d",
+     "doc": "`withOpacity3d alpha layer` sets the surface or curve opacity in `[0, 1]` of 3D `layer`.\n\n",
+     "page": "sig/PLOT.md#val-withopacity3d"
+    },
+    {
+     "kind": "val",
+     "name": "plot2d",
+     "spec": "val plot2d : layer2d list -> plot2d",
+     "doc": "`plot2d layers` creates a 2D plot configured with `PlotTheme.publication` and `layers`.\n\n",
+     "page": "sig/PLOT.md#val-plot2d"
+    },
+    {
+     "kind": "val",
+     "name": "plot3d",
+     "spec": "val plot3d : layer3d list -> plot3d",
+     "doc": "`plot3d layers` creates a 3D plot configured with `PlotTheme.publication`, orbit camera, and `layers`.\n\n",
+     "page": "sig/PLOT.md#val-plot3d"
+    },
+    {
+     "kind": "val",
+     "name": "withTitle",
+     "spec": "val withTitle : string -> plot2d -> plot2d",
+     "doc": "`withTitle txt p` sets the main title (supporting inline `$...$` LaTeX math) of `p`.\n\n",
+     "page": "sig/PLOT.md#val-withtitle"
+    },
+    {
+     "kind": "val",
+     "name": "withSubtitle",
+     "spec": "val withSubtitle : string -> plot2d -> plot2d",
+     "doc": "`withSubtitle txt p` sets the subtitle below the main title of `p`.\n\n",
+     "page": "sig/PLOT.md#val-withsubtitle"
+    },
+    {
+     "kind": "val",
+     "name": "withXLabel",
+     "spec": "val withXLabel : string -> plot2d -> plot2d",
+     "doc": "`withXLabel txt p` sets the horizontal axis label of `p`.\n\n",
+     "page": "sig/PLOT.md#val-withxlabel"
+    },
+    {
+     "kind": "val",
+     "name": "withYLabel",
+     "spec": "val withYLabel : string -> plot2d -> plot2d",
+     "doc": "`withYLabel txt p` sets the vertical axis label of `p`.\n\n",
+     "page": "sig/PLOT.md#val-withylabel"
+    },
+    {
+     "kind": "val",
+     "name": "withXLim",
+     "spec": "val withXLim : real * real -> plot2d -> plot2d",
+     "doc": "`withXLim (lo, hi) p` locks the explicit X data limits of `p` to `[lo, hi]`.\n\n",
+     "page": "sig/PLOT.md#val-withxlim"
+    },
+    {
+     "kind": "val",
+     "name": "withYLim",
+     "spec": "val withYLim : real * real -> plot2d -> plot2d",
+     "doc": "`withYLim (lo, hi) p` locks the explicit Y data limits of `p` to `[lo, hi]`.\n\n",
+     "page": "sig/PLOT.md#val-withylim"
+    },
+    {
+     "kind": "val",
+     "name": "withXScale",
+     "spec": "val withXScale : PlotScale.continuous -> plot2d -> plot2d",
+     "doc": "`withXScale sc p` sets the continuous horizontal axis scale of `p`.\n\n",
+     "page": "sig/PLOT.md#val-withxscale"
+    },
+    {
+     "kind": "val",
+     "name": "withYScale",
+     "spec": "val withYScale : PlotScale.continuous -> plot2d -> plot2d",
+     "doc": "`withYScale sc p` sets the continuous vertical axis scale of `p`.\n\n",
+     "page": "sig/PLOT.md#val-withyscale"
+    },
+    {
+     "kind": "val",
+     "name": "withXTicks",
+     "spec": "val withXTicks : PlotScale.tick list option -> plot2d -> plot2d",
+     "doc": "`withXTicks ticksOpt p` overrides the horizontal axis ticks of `p` with `ticks` when `SOME ticks`, or restores automatic ticks when `NONE`.\n\n",
+     "page": "sig/PLOT.md#val-withxticks"
+    },
+    {
+     "kind": "val",
+     "name": "withYTicks",
+     "spec": "val withYTicks : PlotScale.tick list option -> plot2d -> plot2d",
+     "doc": "`withYTicks ticksOpt p` overrides the vertical axis ticks of `p` with `ticks` when `SOME ticks`, or restores automatic ticks when `NONE`.\n\n",
+     "page": "sig/PLOT.md#val-withyticks"
+    },
+    {
+     "kind": "val",
+     "name": "withAspectEqual",
+     "spec": "val withAspectEqual : bool -> plot2d -> plot2d",
+     "doc": "`withAspectEqual flag p` enforces equal data-unit aspect ratio along X and Y when `flag` is `true`.\n\n",
+     "page": "sig/PLOT.md#val-withaspectequal"
+    },
+    {
+     "kind": "val",
+     "name": "withLegend",
+     "spec": "val withLegend : legend_pos -> plot2d -> plot2d",
+     "doc": "`withLegend pos p` sets legend placement `pos` on `p`.\n\n",
+     "page": "sig/PLOT.md#val-withlegend"
+    },
+    {
+     "kind": "val",
+     "name": "withTheme",
+     "spec": "val withTheme : PlotTheme.t -> plot2d -> plot2d",
+     "doc": "`withTheme th p` applies visual theme `th` to `p`.\n\n",
+     "page": "sig/PLOT.md#val-withtheme"
+    },
+    {
+     "kind": "val",
+     "name": "withSizePt",
+     "spec": "val withSizePt : real * real -> plot2d -> plot2d",
+     "doc": "`withSizePt (w, h) p` sets the canvas size of `p` in typographic points.\n\n",
+     "page": "sig/PLOT.md#val-withsizept"
+    },
+    {
+     "kind": "val",
+     "name": "withTitle3d",
+     "spec": "val withTitle3d : string -> plot3d -> plot3d",
+     "doc": "`withTitle3d txt p` sets the main title of 3D plot `p`.\n\n",
+     "page": "sig/PLOT.md#val-withtitle3d"
+    },
+    {
+     "kind": "val",
+     "name": "withAxisLabels3d",
+     "spec": "val withAxisLabels3d : string * string * string -> plot3d -> plot3d",
+     "doc": "`withAxisLabels3d (xl, yl, zl) p` sets the X, Y, and Z axis labels of 3D plot `p`.\n\n",
+     "page": "sig/PLOT.md#val-withaxislabels3d"
+    },
+    {
+     "kind": "val",
+     "name": "withCamera3d",
+     "spec": "val withCamera3d : {azimuthDeg : real, elevationDeg : real, distance : real} -> plot3d -> plot3d",
+     "doc": "`withCamera3d cfg p` configures the spherical orbit camera of 3D plot `p`.\n\n",
+     "page": "sig/PLOT.md#val-withcamera3d"
+    },
+    {
+     "kind": "val",
+     "name": "withHsr3d",
+     "spec": "val withHsr3d : Draw3d.hsr_mode -> plot3d -> plot3d",
+     "doc": "`withHsr3d mode p` selects the hidden-surface removal mode (`BspExactVector` or `DepthSortPainter`) for `p`.\n\n",
+     "page": "sig/PLOT.md#val-withhsr3d"
+    },
+    {
+     "kind": "val",
+     "name": "withTheme3d",
+     "spec": "val withTheme3d : PlotTheme.t -> plot3d -> plot3d",
+     "doc": "`withTheme3d th p` applies visual theme `th` to 3D plot `p`.\n\n",
+     "page": "sig/PLOT.md#val-withtheme3d"
+    },
+    {
+     "kind": "val",
+     "name": "withSizePt3d",
+     "spec": "val withSizePt3d : real * real -> plot3d -> plot3d",
+     "doc": "`withSizePt3d (w, h) p` sets the canvas size of 3D plot `p` in typographic points.\n\n",
+     "page": "sig/PLOT.md#val-withsizept3d"
+    },
+    {
+     "kind": "val",
+     "name": "single",
+     "spec": "val single : plot2d -> figure",
+     "doc": "`single p` lifts a single 2D plot into a `figure`.\n\n",
+     "page": "sig/PLOT.md#val-single"
+    },
+    {
+     "kind": "val",
+     "name": "single3d",
+     "spec": "val single3d : plot3d -> figure",
+     "doc": "`single3d p` lifts a single 3D plot into a `figure`.\n\n",
+     "page": "sig/PLOT.md#val-single3d"
+    },
+    {
+     "kind": "val",
+     "name": "grid",
+     "spec": "val grid : {rows : int, cols : int, gapPt : real} -> figure list -> figure",
+     "doc": "`grid cfg figs` arranges `figs` row-major in a `#rows cfg` by `#cols cfg` grid separated by `#gapPt cfg`.\n\n",
+     "page": "sig/PLOT.md#val-grid"
+    },
+    {
+     "kind": "val",
+     "name": "row",
+     "spec": "val row : real -> figure list -> figure",
+     "doc": "`row gapPt figs` arranges `figs` horizontally in a single row separated by `gapPt` (see `grid` for multi-panel layout).\n\n",
+     "page": "sig/PLOT.md#val-row"
+    },
+    {
+     "kind": "val",
+     "name": "col",
+     "spec": "val col : real -> figure list -> figure",
+     "doc": "`col gapPt figs` arranges `figs` vertically in a single column separated by `gapPt` (see `grid` for multi-panel layout).\n\n",
+     "page": "sig/PLOT.md#val-col"
+    },
+    {
+     "kind": "val",
+     "name": "pairs",
+     "spec": "val pairs : {names : string vector, theme : PlotTheme.t} -> real vector vector -> figure",
+     "doc": "`pairs cfg series` builds a `p`\\-by-`p` scatter and marginal density matrix for variable vectors `series`.\n\n",
+     "page": "sig/PLOT.md#val-pairs"
+    },
+    {
+     "kind": "val",
+     "name": "jointPlot",
+     "spec": "val jointPlot : {title : string option, xLabel : string, yLabel : string, theme : PlotTheme.t} -> (real * real) vector -> figure",
+     "doc": "`jointPlot cfg pts` builds a main 2D scatter-and-smooth panel aligned with top and right marginal distributions.\n\n",
+     "page": "sig/PLOT.md#val-jointplot"
+    },
+    {
+     "kind": "type",
+     "name": "panel2d_view",
+     "spec": "type panel2d_view = {\n  panelId : int,\n  screenRectPt : Geom2d.box,\n  xScale : PlotScale.continuous,\n  yScale : PlotScale.continuous,\n  xLim : real * real,\n  yLim : real * real,\n  dataToScreen : real * real -> Geom2d.point,\n  screenToData : Geom2d.point -> (real * real) option\n}",
+     "doc": "Resolved 2D panel viewport and invertible data/screen coordinate mappings.\n\n",
+     "page": "sig/PLOT.md#type-panel2d_view"
+    },
+    {
+     "kind": "type",
+     "name": "panel3d_view",
+     "spec": "type panel3d_view = {\n  panelId : int,\n  screenRectPt : Geom2d.box,\n  camera : Geom3d.camera,\n  dataBox : Geom3d.box3\n}",
+     "doc": "Resolved 3D panel viewport, orbit camera, and world-space data bounding box.\n\n",
+     "page": "sig/PLOT.md#type-panel3d_view"
+    },
+    {
+     "kind": "datatype",
+     "name": "hit_target",
+     "spec": "datatype hit_target =\n    HitPoint2d of {panelId : int, series : string, index : int, x : real, y : real}\n  | HitCurve2d of {panelId : int, series : string}\n  | HitBar of {panelId : int, series : string, category : string, value : real}\n  | HitBoxplot of {panelId : int, category : string, stats : Stats.boxplot_stats}\n  | HitLegendItem of {panelId : int, series : string}\n  | HitPoint3d of {panelId : int, series : string, index : int, point : Geom3d.point3}\n  | HitSurface3d of {panelId : int, series : string}",
+     "doc": "Semantic target identified by geometric picking in `hitTestFigure`.\n\n",
+     "page": "sig/PLOT.md#type-hit_target"
+    },
+    {
+     "kind": "type",
+     "name": "compiled_figure",
+     "spec": "type compiled_figure = {\n  scene : Draw.scene,\n  panels2d : panel2d_view vector,\n  panels3d : panel3d_view vector,\n  hits : (int * hit_target) vector\n}",
+     "doc": "Compiled figure combining the rendered 2D `Draw.scene`, panel coordinate views, and picking table.\n\n",
+     "page": "sig/PLOT.md#type-compiled_figure"
+    },
+    {
+     "kind": "val",
+     "name": "compile",
+     "spec": "val compile : FontBook.t -> figure -> compiled_figure",
+     "doc": "`compile book fig` resolves domains, samples functions, lays out all panels, and builds a `compiled_figure`.\n\n**Example** `let val cf = compile (FontBook.default ()) (single (plot2d [scatter (Vector.fromList [(0.0, 0.0), (1.0, 1.0)])])) in Vector.length (#panels2d cf) = 1 end`\n\n",
+     "page": "sig/PLOT.md#val-compile"
+    },
+    {
+     "kind": "val",
+     "name": "hitTestFigure",
+     "spec": "val hitTestFigure : compiled_figure * Geom2d.point * real -> hit_target list",
+     "doc": "`hitTestFigure (cf, pt, tolPt)` returns semantic `hit_target`s hit at screen point `pt` within `tolPt`, topmost first.\n\n",
+     "page": "sig/PLOT.md#val-hittestfigure"
+    },
+    {
+     "kind": "val",
+     "name": "toDraw",
+     "spec": "val toDraw : FontBook.t -> figure -> Draw.scene",
+     "doc": "`toDraw book fig` compiles `fig` and returns its pure native `Draw.scene`.\n\n",
+     "page": "sig/PLOT.md#val-todraw"
+    },
+    {
+     "kind": "val",
+     "name": "toImage",
+     "spec": "val toImage : FontBook.t * {dpi : real} -> figure -> Image.t",
+     "doc": "`toImage (book, cfg) fig` compiles `fig` and rasterizes it at `#dpi cfg` into a pure native `Image.t`.\n\n",
+     "page": "sig/PLOT.md#val-toimage"
+    }
+   ]
+  },
+  "PLOT_CALENDAR": {
+   "doc": "Demand-loaded economic and financial time-series plotting bridge over\n`lib/calendar` and `lib/plot`: multi-scale hierarchical calendar axes,\nbusiness-day gap-compressed axes, step-hold policy-rate curves, OHLC\ncandlesticks, and NBER-style recession/event shading bands.\n\n",
+   "page": "sig/PLOT_CALENDAR.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "date_axis",
+     "spec": "type date_axis",
+     "doc": "Calendar x-axis coordinate mapping between `CivilDate.t` and plot X `real`.\n\n",
+     "page": "sig/PLOT_CALENDAR.md#type-date_axis"
+    },
+    {
+     "kind": "type",
+     "name": "instant_axis",
+     "spec": "type instant_axis",
+     "doc": "Instant x-axis coordinate mapping between `DateTime.instant` and plot X `real`.\n\n",
+     "page": "sig/PLOT_CALENDAR.md#type-instant_axis"
+    },
+    {
+     "kind": "type",
+     "name": "business_day_axis",
+     "spec": "type business_day_axis",
+     "doc": "Business-day compressed x-axis collapsing weekends and holidays into\nuniform contiguous integer slots (`businessDaysBetween(origin, d)`).\n\n",
+     "page": "sig/PLOT_CALENDAR.md#type-business_day_axis"
+    },
+    {
+     "kind": "type",
+     "name": "ohlc_bar",
+     "spec": "type ohlc_bar = {\n  date : CivilDate.t,\n  openVal : real,\n  highVal : real,\n  lowVal : real,\n  closeVal : real\n}",
+     "doc": "OHLC bar rendered by `candlestick2d` and `ohlcBars2d`.\n\n",
+     "page": "sig/PLOT_CALENDAR.md#type-ohlc_bar"
+    },
+    {
+     "kind": "val",
+     "name": "dateAxis",
+     "spec": "val dateAxis : {\n  system : CalendarSystem.system,\n  locale : CalendarFormat.locale,\n  first : CivilDate.t,\n  last : CivilDate.t,\n  targetTicks : int\n} -> date_axis",
+     "doc": "`dateAxis cfg` builds a calendar `date_axis` spanning `[#first cfg .. #last cfg]` with hierarchical ticks in `#system cfg`.\n\n**Example** `let val d0 = CivilDate.fromYmd {year = 2026, month = 1, day = 1} val d1 = CivilDate.fromYmd {year = 2026, month = 12, day = 31} val ax = dateAxis {system = CalendarSystem.Gregorian, locale = CalendarFormat.enUsLocale, first = d0, last = d1, targetTicks = 6} in xToDate ax (dateToX ax d0) = d0 end`\n\n",
+     "page": "sig/PLOT_CALENDAR.md#val-dateaxis"
+    },
+    {
+     "kind": "val",
+     "name": "instantAxis",
+     "spec": "val instantAxis : {\n  zone : TimeZone.t,\n  locale : CalendarFormat.locale,\n  start : DateTime.instant,\n  stop : DateTime.instant,\n  targetTicks : int\n} -> instant_axis",
+     "doc": "`instantAxis cfg` builds a timezone-aware `instant_axis` spanning `[#start cfg, #stop cfg]` with hierarchical ticks in `#zone cfg`.\n\n",
+     "page": "sig/PLOT_CALENDAR.md#val-instantaxis"
+    },
+    {
+     "kind": "val",
+     "name": "businessDayAxis",
+     "spec": "val businessDayAxis : {\n  calendar : BusinessCalendar.t,\n  locale : CalendarFormat.locale,\n  first : CivilDate.t,\n  last : CivilDate.t,\n  targetTicks : int\n} -> business_day_axis",
+     "doc": "`businessDayAxis cfg` builds a gap-compressed `business_day_axis` collapsing non-business days in `#calendar cfg`.\n\n**Example** `let val fri = CivilDate.fromYmd {year = 2026, month = 1, day = 9} val mon = CivilDate.fromYmd {year = 2026, month = 1, day = 12} val ax = businessDayAxis {calendar = BusinessCalendar.isoWeekends, locale = CalendarFormat.enUsLocale, first = fri, last = mon, targetTicks = 4} in Real.== (businessDateToX ax mon - businessDateToX ax fri, 1.0) end`\n\n",
+     "page": "sig/PLOT_CALENDAR.md#val-businessdayaxis"
+    },
+    {
+     "kind": "val",
+     "name": "dateToX",
+     "spec": "val dateToX : date_axis -> CivilDate.t -> real",
+     "doc": "`dateToX axis d` maps civil date `d` to its horizontal plot coordinate along `axis`.\n\n",
+     "page": "sig/PLOT_CALENDAR.md#val-datetox"
+    },
+    {
+     "kind": "val",
+     "name": "xToDate",
+     "spec": "val xToDate : date_axis -> real -> CivilDate.t",
+     "doc": "`xToDate axis x` maps finite plot coordinate `x` back to the nearest `CivilDate.t` on `axis`.\n\n**Raises** `CivilDate.CalendarError` if `x` is non-finite or out of range.\n\n",
+     "page": "sig/PLOT_CALENDAR.md#val-xtodate"
+    },
+    {
+     "kind": "val",
+     "name": "instantToX",
+     "spec": "val instantToX : instant_axis -> DateTime.instant -> real",
+     "doc": "`instantToX axis inst` maps UTC instant `inst` to its horizontal plot coordinate along `axis`.\n\n",
+     "page": "sig/PLOT_CALENDAR.md#val-instanttox"
+    },
+    {
+     "kind": "val",
+     "name": "xToInstant",
+     "spec": "val xToInstant : instant_axis -> real -> DateTime.instant",
+     "doc": "`xToInstant axis x` maps finite plot coordinate `x` back to a UTC `DateTime.instant` on `axis`.\n\n**Raises** `CivilDate.CalendarError` if `x` is non-finite or out of range.\n\n",
+     "page": "sig/PLOT_CALENDAR.md#val-xtoinstant"
+    },
+    {
+     "kind": "val",
+     "name": "businessDateToX",
+     "spec": "val businessDateToX : business_day_axis -> CivilDate.t -> real",
+     "doc": "`businessDateToX axis d` maps civil date `d` to its compressed business-day slot index on `axis`.\n\n",
+     "page": "sig/PLOT_CALENDAR.md#val-businessdatetox"
+    },
+    {
+     "kind": "val",
+     "name": "xToBusinessDate",
+     "spec": "val xToBusinessDate : business_day_axis -> real -> CivilDate.t",
+     "doc": "`xToBusinessDate axis x` maps finite slot coordinate `x` back to the nearest business day on `axis`.\n\n**Raises** `CivilDate.CalendarError` if `x` is non-finite or out of range.\n\n",
+     "page": "sig/PLOT_CALENDAR.md#val-xtobusinessdate"
+    },
+    {
+     "kind": "val",
+     "name": "timeSeries2d",
+     "spec": "val timeSeries2d : date_axis -> real CalendarSeries.timed vector -> Plot.layer2d",
+     "doc": "`timeSeries2d axis obs` builds a 2D line layer plotting date-stamped observations `obs` along `axis`.\n\n",
+     "page": "sig/PLOT_CALENDAR.md#val-timeseries2d"
+    },
+    {
+     "kind": "val",
+     "name": "instantSeries2d",
+     "spec": "val instantSeries2d : instant_axis -> real CalendarSeries.instant_obs vector -> Plot.layer2d",
+     "doc": "`instantSeries2d axis obs` builds a 2D line layer plotting instant-stamped observations `obs` along `axis`.\n\n",
+     "page": "sig/PLOT_CALENDAR.md#val-instantseries2d"
+    },
+    {
+     "kind": "val",
+     "name": "businessSeries2d",
+     "spec": "val businessSeries2d : business_day_axis -> real CalendarSeries.timed vector -> Plot.layer2d",
+     "doc": "`businessSeries2d axis obs` builds a 2D line layer plotting observations `obs` on gap-compressed `axis`.\n\n",
+     "page": "sig/PLOT_CALENDAR.md#val-businessseries2d"
+    },
+    {
+     "kind": "val",
+     "name": "stepHold2d",
+     "spec": "val stepHold2d : date_axis -> real CalendarSeries.timed vector -> Plot.layer2d",
+     "doc": "`stepHold2d axis obs` builds a zero-order-hold post-step layer along `axis` for policy rates and discrete schedules.\n\n",
+     "page": "sig/PLOT_CALENDAR.md#val-stephold2d"
+    },
+    {
+     "kind": "val",
+     "name": "candlestick2d",
+     "spec": "val candlestick2d : {\n  axis : business_day_axis,\n  upColor : Color.t,\n  downColor : Color.t,\n  bodyWidthRatio : real\n} -> ohlc_bar vector -> Plot.layer2d list",
+     "doc": "`candlestick2d cfg bars` builds 2D candlestick wick and body layers for OHLC `bars` on `#axis cfg`.\n\n",
+     "page": "sig/PLOT_CALENDAR.md#val-candlestick2d"
+    },
+    {
+     "kind": "val",
+     "name": "ohlcBars2d",
+     "spec": "val ohlcBars2d : {\n  axis : business_day_axis,\n  upColor : Color.t,\n  downColor : Color.t\n} -> ohlc_bar vector -> Plot.layer2d list",
+     "doc": "`ohlcBars2d cfg bars` builds 2D high-low range bars with open/close ticks for `bars` on `#axis cfg`.\n\n",
+     "page": "sig/PLOT_CALENDAR.md#val-ohlcbars2d"
+    },
+    {
+     "kind": "val",
+     "name": "eventBands2d",
+     "spec": "val eventBands2d : {\n  axis : date_axis,\n  yRange : real * real,\n  color : Color.t,\n  opacity : real\n} -> DateRange.t list -> Plot.layer2d list",
+     "doc": "`eventBands2d cfg ranges` builds translucent vertical shading bands across `#yRange cfg` for each date range in `ranges`.\n\n",
+     "page": "sig/PLOT_CALENDAR.md#val-eventbands2d"
+    },
+    {
+     "kind": "val",
+     "name": "verticalEvents2d",
+     "spec": "val verticalEvents2d : {\n  axis : date_axis,\n  color : Color.t,\n  dash : real list\n} -> (CivilDate.t * string) list -> Plot.layer2d list",
+     "doc": "`verticalEvents2d cfg events` builds vertical dashed marker lines with optional legend labels for `(date, label)` entries in `events`.\n\n",
+     "page": "sig/PLOT_CALENDAR.md#val-verticalevents2d"
+    },
+    {
+     "kind": "val",
+     "name": "applyDateXAxis",
+     "spec": "val applyDateXAxis : date_axis -> Plot.plot2d -> Plot.plot2d",
+     "doc": "`applyDateXAxis axis plot` locks X limits and installs the hierarchical calendar ticks of `axis` onto `plot`.\n\n",
+     "page": "sig/PLOT_CALENDAR.md#val-applydatexaxis"
+    },
+    {
+     "kind": "val",
+     "name": "applyInstantXAxis",
+     "spec": "val applyInstantXAxis : instant_axis -> Plot.plot2d -> Plot.plot2d",
+     "doc": "`applyInstantXAxis axis plot` locks X limits and installs the zoned instant ticks of `axis` onto `plot`.\n\n",
+     "page": "sig/PLOT_CALENDAR.md#val-applyinstantxaxis"
+    },
+    {
+     "kind": "val",
+     "name": "applyBusinessDayXAxis",
+     "spec": "val applyBusinessDayXAxis : business_day_axis -> Plot.plot2d -> Plot.plot2d",
+     "doc": "`applyBusinessDayXAxis axis plot` locks X limits and installs the gap-compressed business-day ticks of `axis` onto `plot`.\n\n",
+     "page": "sig/PLOT_CALENDAR.md#val-applybusinessdayxaxis"
+    }
+   ]
+  },
+  "PLOT_SCALE": {
+   "doc": "Continuous, logarithmic, symlog, categorical, and perceptual colormap scales\nwith Talbot-Lin-Hanrahan (2010) Extended Wilkinson tick placement.\n\n",
+   "page": "sig/PLOT_SCALE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "continuous",
+     "spec": "datatype continuous =\n    Linear\n  | Log10\n  | LogBase of real\n  | Symlog of {linThresh : real}\n  | Sqrt\n  | Reverse of continuous",
+     "doc": "Continuous 1D coordinate transformation mapping data values to linear axis coordinates.\n\n",
+     "page": "sig/PLOT_SCALE.md#type-continuous"
+    },
+    {
+     "kind": "datatype",
+     "name": "color_scale",
+     "spec": "datatype color_scale =\n    Sequential of (real * Color.t) list\n  | Diverging of {cmap : (real * Color.t) list, pivot : real}\n  | Categorical of Color.t vector",
+     "doc": "Mapping from scalar data values or category indices to colors.\n\n",
+     "page": "sig/PLOT_SCALE.md#type-color_scale"
+    },
+    {
+     "kind": "type",
+     "name": "tick",
+     "spec": "type tick = {\n  value : real,\n  label : string,\n  major : bool\n}",
+     "doc": "Single axis tick mark with data value, formatted label, and major/minor flag.\n\n",
+     "page": "sig/PLOT_SCALE.md#type-tick"
+    },
+    {
+     "kind": "val",
+     "name": "forward",
+     "spec": "val forward : continuous -> real -> real",
+     "doc": "`forward scale x` maps data coordinate `x` into transformed axis space under `scale`.\n\nReturns `NaN` when `x` lies outside the domain of `scale` (such as `x <= 0` for `Log10`).\n\n**Example** `Real.abs (forward Log10 1000.0 - 3.0) < 1.0e~12`\n\n",
+     "page": "sig/PLOT_SCALE.md#val-forward"
+    },
+    {
+     "kind": "val",
+     "name": "inverse",
+     "spec": "val inverse : continuous -> real -> real",
+     "doc": "`inverse scale u` maps transformed coordinate `u` back into data space under `scale`.\n\nExact inverse of `forward scale` across valid domain values.\n\n**Example** `Real.abs (inverse (Symlog {linThresh = 1.0}) (forward (Symlog {linThresh = 1.0}) ~25.0) + 25.0) < 1.0e~11`\n\n",
+     "page": "sig/PLOT_SCALE.md#val-inverse"
+    },
+    {
+     "kind": "val",
+     "name": "ticks",
+     "spec": "val ticks : {\n  scale : continuous,\n  minVal : real,\n  maxVal : real,\n  targetCount : int,\n  availablePt : real,\n  labelSizePt : real\n} -> tick list",
+     "doc": "`ticks cfg` computes nice major and optional minor ticks spanning `[#minVal cfg, #maxVal cfg]`.\n\nUses Talbot-Lin-Hanrahan (2010) Extended Wilkinson scoring for linear scales, decade\nformatting (`$10^{k}$`) for `Log10`, and ASCII `-` signs on all negative labels.\n\n**Example** `not (List.null (ticks {scale = Linear, minVal = 0.0, maxVal = 10.0, targetCount = 5, availablePt = 300.0, labelSizePt = 8.5}))`\n\n",
+     "page": "sig/PLOT_SCALE.md#val-ticks"
+    },
+    {
+     "kind": "val",
+     "name": "sampleColor",
+     "spec": "val sampleColor : color_scale * (real * real) -> real -> Color.t",
+     "doc": "`sampleColor (cs, (lo, hi)) v` evaluates color scale `cs` at `v` over domain `[lo, hi]`.\n\nSequential and diverging scales interpolate in perceptual Oklab space; categorical scales\nwrap cyclically over the palette vector.\n\n**Example** `Color.approxEqual 1e~6 (sampleColor (Sequential ColorPalette.viridis, (0.0, 1.0)) 0.0, ColorPalette.ramp ColorPalette.InterpOklab ColorPalette.viridis 0.0)`\n\n",
+     "page": "sig/PLOT_SCALE.md#val-samplecolor"
+    }
+   ]
+  },
+  "PLOT_STAT": {
+   "doc": "Polymorphic typed-record Grammar-of-Graphics aesthetics and small-multiple\nfaceting over arbitrary SML row datasets with zero stringly-typed column\nlookups.\n\n",
+   "page": "sig/PLOT_STAT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "dataset",
+     "spec": "type 'row dataset = 'row vector",
+     "doc": "Polymorphic immutable tabular dataset represented as a vector of typed rows.\n\n",
+     "page": "sig/PLOT_STAT.md#type-dataset"
+    },
+    {
+     "kind": "val",
+     "name": "scatterBy",
+     "spec": "val scatterBy : {\n  x : 'row -> real,\n  y : 'row -> real,\n  colorBy : ('row -> string) option,\n  sizeBy : ('row -> real) option\n} -> 'row dataset -> Plot.layer2d list",
+     "doc": "`scatterBy aes ds` projects rows of `ds` into grouped scatter or bubble `Plot.layer2d` layers.\n\nPartitions by `#colorBy aes` when present and emits area-scaled bubbles when `#sizeBy aes` is given.\n\n**Example** `List.length (scatterBy {x = #1, y = #2, colorBy = NONE, sizeBy = NONE} (Vector.fromList [(1.0, 2.0), (3.0, 4.0)])) = 1`\n\n",
+     "page": "sig/PLOT_STAT.md#val-scatterby"
+    },
+    {
+     "kind": "val",
+     "name": "lineBy",
+     "spec": "val lineBy : {\n  x : 'row -> real,\n  y : 'row -> real,\n  groupBy : ('row -> string) option\n} -> 'row dataset -> Plot.layer2d list",
+     "doc": "`lineBy aes ds` projects rows of `ds` into grouped x-sorted line `Plot.layer2d` layers.\n\n",
+     "page": "sig/PLOT_STAT.md#val-lineby"
+    },
+    {
+     "kind": "val",
+     "name": "histogramBy",
+     "spec": "val histogramBy : {\n  x : 'row -> real,\n  groupBy : ('row -> string) option,\n  bins : Stats.bin_rule,\n  density : bool\n} -> 'row dataset -> Plot.layer2d list",
+     "doc": "`histogramBy aes ds` projects rows of `ds` into grouped histogram `Plot.layer2d` layers.\n\n",
+     "page": "sig/PLOT_STAT.md#val-histogramby"
+    },
+    {
+     "kind": "val",
+     "name": "kdeBy",
+     "spec": "val kdeBy : {\n  x : 'row -> real,\n  groupBy : ('row -> string) option,\n  bandwidth : Stats.bw_rule,\n  filled : bool\n} -> 'row dataset -> Plot.layer2d list",
+     "doc": "`kdeBy aes ds` projects rows of `ds` into grouped 1D KDE `Plot.layer2d` layers.\n\n",
+     "page": "sig/PLOT_STAT.md#val-kdeby"
+    },
+    {
+     "kind": "val",
+     "name": "boxplotBy",
+     "spec": "val boxplotBy : {\n  group : 'row -> string,\n  y : 'row -> real,\n  notched : bool\n} -> 'row dataset -> Plot.layer2d",
+     "doc": "`boxplotBy aes ds` groups rows of `ds` by `#group aes` and constructs a `Plot.boxplot` layer.\n\n",
+     "page": "sig/PLOT_STAT.md#val-boxplotby"
+    },
+    {
+     "kind": "val",
+     "name": "violinBy",
+     "spec": "val violinBy : {\n  group : 'row -> string,\n  y : 'row -> real,\n  showBoxplot : bool\n} -> 'row dataset -> Plot.layer2d",
+     "doc": "`violinBy aes ds` groups rows of `ds` by `#group aes` and constructs a `Plot.violin` layer.\n\n",
+     "page": "sig/PLOT_STAT.md#val-violinby"
+    },
+    {
+     "kind": "val",
+     "name": "ridgelineBy",
+     "spec": "val ridgelineBy : {\n  group : 'row -> string,\n  x : 'row -> real,\n  overlap : real\n} -> 'row dataset -> Plot.layer2d",
+     "doc": "`ridgelineBy aes ds` groups rows of `ds` by `#group aes` and constructs a `Plot.ridgeline` layer.\n\n",
+     "page": "sig/PLOT_STAT.md#val-ridgelineby"
+    },
+    {
+     "kind": "val",
+     "name": "smoothOlsBy",
+     "spec": "val smoothOlsBy : {\n  x : 'row -> real,\n  y : 'row -> real,\n  groupBy : ('row -> string) option,\n  showCi95 : bool\n} -> 'row dataset -> Plot.layer2d list",
+     "doc": "`smoothOlsBy aes ds` groups rows of `ds` and builds `Plot.smoothOls` layers with optional 95% CI bands.\n\n",
+     "page": "sig/PLOT_STAT.md#val-smootholsby"
+    },
+    {
+     "kind": "val",
+     "name": "smoothLoessBy",
+     "spec": "val smoothLoessBy : {\n  x : 'row -> real,\n  y : 'row -> real,\n  groupBy : ('row -> string) option,\n  span : real,\n  showCi95 : bool\n} -> 'row dataset -> Plot.layer2d list",
+     "doc": "`smoothLoessBy aes ds` groups rows of `ds` and builds `Plot.smoothLoess` layers with optional 95% CI bands.\n\n",
+     "page": "sig/PLOT_STAT.md#val-smoothloessby"
+    },
+    {
+     "kind": "val",
+     "name": "facetWrap",
+     "spec": "val facetWrap : {\n  by : 'row -> string,\n  cols : int,\n  freeScales : bool\n} -> (string * 'row dataset -> Plot.plot2d) -> 'row dataset -> Plot.figure",
+     "doc": "`facetWrap cfg mkPlot ds` partitions `ds` by `#by cfg` into a wrapped multi-panel `Plot.figure`.\n\nEnforces shared X and Y axis limits across all panels when `#freeScales cfg` is `false`.\n\n**Example** `let val ds = Vector.fromList [(\"A\", 1.0, 2.0), (\"B\", 3.0, 4.0)] val fig = facetWrap {by = #1, cols = 2, freeScales = false} (fn (_, sub) => Plot.plot2d (scatterBy {x = #2, y = #3, colorBy = NONE, sizeBy = NONE} sub)) ds in Vector.length (#panels2d (Plot.compile (FontBook.default ()) fig)) = 2 end`\n\n",
+     "page": "sig/PLOT_STAT.md#val-facetwrap"
+    },
+    {
+     "kind": "val",
+     "name": "facetGrid",
+     "spec": "val facetGrid : {\n  rowBy : 'row -> string,\n  colBy : 'row -> string,\n  freeScales : bool\n} -> (string * string * 'row dataset -> Plot.plot2d) -> 'row dataset -> Plot.figure",
+     "doc": "`facetGrid cfg mkPlot ds` partitions `ds` into a 2D row-by-column small-multiple `Plot.figure`.\n\nEnforces shared X and Y axis limits across all grid panels when `#freeScales cfg` is `false`.\n\n",
+     "page": "sig/PLOT_STAT.md#val-facetgrid"
+    }
+   ]
+  },
+  "PLOT_THEME": {
+   "doc": "Publication and scientific plot visual themes controlling typography,\ncolorblind-safe series cycles, spines, gridlines, and layout margins.\n\n",
+   "page": "sig/PLOT_THEME.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t = {\n  name : string,\n  widthPt : real,\n  heightPt : real,\n  background : Color.t,\n  panelBackground : Color.t,\n  foreground : Color.t,\n  gridColor : Color.t,\n  minorGridColor : Color.t option,\n  showMajorGrid : bool,\n  showMinorGrid : bool,\n  showTopRightSpines : bool,\n  typeface : FontBook.typeface_pair,\n  titleSizePt : real,\n  axisLabelSizePt : real,\n  tickLabelSizePt : real,\n  legendSizePt : real,\n  lineWidthPt : real,\n  palette : Color.t vector,\n  colormap : (real * Color.t) list\n}",
+     "doc": "Visual theme record specifying dimensions, colors, gridlines, spines, typography, and palettes.\n\n",
+     "page": "sig/PLOT_THEME.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "publication",
+     "spec": "val publication : t",
+     "doc": "Clean journal-ready theme using `FontBook.latinModernPair`, Okabe-Ito series colors, and Viridis colormap.\n\n**Example** `#name publication = \"publication\" andalso not (#showTopRightSpines publication)`\n\n",
+     "page": "sig/PLOT_THEME.md#val-publication"
+    },
+    {
+     "kind": "val",
+     "name": "classic",
+     "spec": "val classic : t",
+     "doc": "Traditional four-spine scientific plot theme with major and minor gridlines.\n\n**Example** `#name classic = \"classic\" andalso #showTopRightSpines classic`\n\n",
+     "page": "sig/PLOT_THEME.md#val-classic"
+    },
+    {
+     "kind": "val",
+     "name": "minimal",
+     "spec": "val minimal : t",
+     "doc": "Low-clutter light theme with subtle gridlines, Tableau-10 palette, and Cividis colormap.\n\n**Example** `#name minimal = \"minimal\" andalso #showMajorGrid minimal`\n\n",
+     "page": "sig/PLOT_THEME.md#val-minimal"
+    },
+    {
+     "kind": "val",
+     "name": "ggplotGray",
+     "spec": "val ggplotGray : t",
+     "doc": "Grammar-of-Graphics gray panel theme with crisp white major and minor gridlines.\n\n**Example** `#name ggplotGray = \"ggplotGray\" andalso #showMinorGrid ggplotGray`\n\n",
+     "page": "sig/PLOT_THEME.md#val-ggplotgray"
+    },
+    {
+     "kind": "val",
+     "name": "dark",
+     "spec": "val dark : t",
+     "doc": "High-contrast dark-background scientific theme with bright colorblind-safe series palette and Plasma colormap.\n\n**Example** `#name dark = \"dark\" andalso Color.luminance (#background dark) < 0.1`\n\n",
+     "page": "sig/PLOT_THEME.md#val-dark"
+    },
+    {
+     "kind": "val",
+     "name": "tufte",
+     "spec": "val tufte : t",
+     "doc": "Edward Tufte high data-ink ratio theme without background grids or top/right spines.\n\n**Example** `#name tufte = \"tufte\" andalso not (#showMajorGrid tufte)`\n\n",
+     "page": "sig/PLOT_THEME.md#val-tufte"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Plot": "PLOT",
+  "PlotCalendar": "PLOT_CALENDAR",
+  "PlotScale": "PLOT_SCALE",
+  "PlotStat": "PLOT_STAT",
+  "PlotTheme": "PLOT_THEME"
+ }
+}

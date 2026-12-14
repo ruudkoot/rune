@@ -3,7 +3,8 @@
 Self-checking tests of the [SML Basis Library](https://smlfamily.github.io/Basis/),
 written in portable Standard ML '97 so that the same files run
 
-* on Rune (`make test-basis`, part of `make check`),
+* on Rune (`bin/rune-test run 'tag:test-basis'`, or `make test-basis`; in
+  the level campaign, and most of it in the milestone, `make check`),
 * against the Basis Library of MLton, SML/NJ, Poly/ML and MLKit ("native"
   configurations), which checks the *tests*: an expectation that four
   independent implementations reject is probably a misreading of the
@@ -46,26 +47,34 @@ filtered run of four tests went from 1 m 18 s to 5 s on SML/NJ, 1 m 40 s to
 `RUNE_MATRIX_NO_IMAGE=1` and `RUNE_MATRIX_NO_SUBSET=1` turn the first two
 off, which is how the numbers above were measured.
 
-The hosts are the releases `make hosts` installs (scripts/fetch-hosts.sh):
+The hosts are the releases `make hosts HOSTS=all` installs
+(scripts/fetch-hosts.sh), which only the hosts' configurations need:
 MLton, SML/NJ 110.99.9 built for 64 and for 32 bits (its 31-bit `int` and
 `word` have found many portability bugs), SML/NJ 2026.2 (the development
 line, 64-bit only), Poly/ML and MLKit (63-bit `int` and `word`), never the
 machine's own.
-`make check` runs the suite in Rune's four configurations, `rune`, `rune:new`,
+The levels run the suite in Rune's four configurations, `rune`, `rune:new`,
 `rune:jit` and `rune:opt`, on the runner (`tests/runner/basis.sml`, which
-judges the programs and reads `deviations.txt` as run-matrix.sh does; `make
-test-basis` is the first), with the examples of the library's documentation
+judges the programs and reads `deviations.txt` as the retired
+`run-matrix.sh` did; `make test-basis` is the first), with the examples of the library's documentation
 that are equations (`docs/doc-comments.md`): `runedoc --examples` writes a
 program for each signature into `build/basis-examples`, and each is compiled
 and run with Rune.
 `make matrix` runs every configuration, `make matrix-quick` Rune and the
 `xc1` ones, `make test-windows` Rune on the two VMs of Windows
-(`--configs windows`), and `sh tests/basis/run-matrix.sh --configs all [FILTER]` runs
-the tests whose names contain FILTER; the script's header describes the
-configurations, the report, the timing statistics it ends with and the exit
-status.
+(`--configs windows`), and `bin/rune-matrix --configs all [FILTER]` runs
+the tests whose names contain FILTER (`--one CONFIG TEST` one test in one
+configuration; `tests/runner/matrix-main.sml` lists its options, and
+`tests/runner/matrixmodel.sml` the configurations).
 Differences between implementations are recorded in `deviations.txt` and
 described in [docs/basis-compat.md](../../docs/basis-compat.md).
+
+Where `RUNE_HOST_OUTPUTS` names a directory, as it does in the nightly's
+jobs `hosts`, a collect of a host's configuration keeps the host's record
+of the test there. A later collect takes the record instead of running the
+host while nothing the record depends on has changed: the host, the test,
+the suite's shared files, the harness and, for xc1, the library's files.
+Its compare judges the record again each time (docs/testing.md, Hosts).
 
 ## Files
 
@@ -77,15 +86,15 @@ described in [docs/basis-compat.md](../../docs/basis-compat.md).
 | `<name>_sig.sml` | the structure matches the signature of the specification |
 | `spec-sigs/<SIG>.sml` | `signature SPEC_<SIG>`: the signature transcribed from the specification page, independently of `lib/basis` |
 | `fn/<name>.sml` | helpers and test functors shared by tests, named in their `uses:` headers |
-| `host/` | what the `xc1` configurations need: `gen-host-basis.sh` and `rune-prim.sml`, the VM's primitives on a host's library |
+| `host/` | what the `xc1` configurations need: `rune-prim.sml`, the VM's primitives on a host's library (the rest of it `bin/rune-generate host-basis` writes) |
 | `xc2/` | what the `xc2` configurations need: a generator, a shim and a patch of the host's sources per host (`xc2/mlton/`, `xc2/mlkit/`, `xc2/smlnj-legacy/`, `xc2/smlnj-dev/`, `xc2/polyml/`), and what they share ([xc2/README.md](xc2/README.md)) |
 | `deviations.txt` | every known failure, with its category and reason |
-| `annotations.txt` | what `deviations.txt` says about the hosts, in the format the documentation generator reads (`runedoc --annotations`); made by `gen-annotations.sh`, committed, and checked by `make check-docs`. After a change to a host line of `deviations.txt`: `bin/rune-generate annotations`, then `make docs` |
+| `annotations.txt` | what `deviations.txt` says about the hosts, in the format the documentation generator reads (`runedoc --annotations`); made by `bin/rune-generate annotations`, committed, and checked by `make check-docs`. After a change to a host line of `deviations.txt`: `bin/rune-generate annotations`, then `make docs` |
 
 ## Writing a test
 
 Every program runs in the same time zone, whatever the machine's:
-`run-matrix.sh` (and `bin/rune-suite`) set `TZ` to a POSIX rule, 3:30
+the runner's suites (`bin/rune-matrix`, `bin/rune-suite`) set `TZ` to a POSIX rule, 3:30
 west of UTC with summer time, which the C library reads without a time zone
 database. A check of local time may rely on that zone being different from
 UTC, but not on any other property of it.
@@ -142,7 +151,9 @@ end
   (`(*<< name *)` ... `(*>> name *)`, each marker on its own line, not nested,
   independent of other sections). A section that does not load in a
   configuration is left out and reported as the failed check
-  `@section/<test>/<name>`.
+  `@section/<test>/<name>`. So is a check whose run on a host never ends,
+  for the host's bug: a `HOST-HANG` line leaves its section out there
+  (below).
 * Nothing may depend on the precision of `int` or `word`: the hosts have
   31, 32, 63 and 64 bit integers. Derive such values from `Int.precision`,
   `Int.maxInt`, `Word.wordSize`.
@@ -175,7 +186,14 @@ sometimes, or only on some machines: for an ordinary user and not for
 root), `SPEC-AMBIGUOUS` (the specification allows both behaviours; the
 reason states the reading the test takes), `WIDTH` (follows from the
 precision of a type), `XC1-NA` (not meaningful for Rune's library on a host),
-`XC2-NA` (not meaningful for a host's library on Rune, or not made by its shim).
+`XC2-NA` (not meaningful for a host's library on Rune, or not made by its shim),
+`HOST-HANG` (the host's run of the check never ends, for its own bug: the
+sections of the test that hold a check the line names are not run in its
+configurations, and their checks are reported as `SKIP`, where each would
+wait for its time; the line names the host's version, so that a new one runs
+them again, and `RUNE_HOST_HANGS=run` runs them all the same, where the line
+explains their failures, a check that still hangs runs the test out of its
+time, `@load/TEST`, and the line is stale when they pass).
 A line that stops matching a failure is an error, so fixed deviations must be
 removed; a `HOST-FLAKY` line is exempt. Besides checks, a label can be `@section/TEST/NAME`
 (a section that does not load), `@load/TEST` (a test that does not load or

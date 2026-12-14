@@ -1,0 +1,97 @@
+{
+ "signatures": {
+  "XLINK": {
+   "doc": "W3C XML Linking Language (XLink) Version 1.1 extraction and validation over\nXML Infoset documents and streaming XML readers.\n\nSupports XLink 1.1 implicit simple links (elements carrying `xlink:href`\nwithout `xlink:type`), `xlink:type=\"none\"` suppression, extended links with\nlocators, resources, arcs and titles, `xml:base` inheritance and full\ndocument validation.\n\n",
+   "page": "sig/XLINK.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "xlinkNamespace",
+     "spec": "val xlinkNamespace : string",
+     "doc": "The W3C XLink namespace URI (`\"http://www.w3.org/1999/xlink\"`).\n\n**Example** `xlinkNamespace = \"http://www.w3.org/1999/xlink\"`\n\n",
+     "page": "sig/XLINK.md#val-xlinknamespace"
+    },
+    {
+     "kind": "datatype",
+     "name": "link_type",
+     "spec": "datatype link_type =\n    Simple\n  | Extended\n  | Locator\n  | Arc\n  | Resource\n  | Title\n  | NoLink",
+     "doc": "The kind of an XLink element as determined by `xlink:type` or the XLink\n1\\.1 implicit `Simple` rule.\n\n",
+     "page": "sig/XLINK.md#type-link_type"
+    },
+    {
+     "kind": "datatype",
+     "name": "show",
+     "spec": "datatype show = New | Replace | Embed | OtherShow | NoneShow",
+     "doc": "Values of the `xlink:show` behavior attribute (`new`, `replace`, `embed`,\n`other`, `none`).\n\n",
+     "page": "sig/XLINK.md#type-show"
+    },
+    {
+     "kind": "datatype",
+     "name": "actuate",
+     "spec": "datatype actuate = OnLoad | OnRequest | OtherActuate | NoneActuate",
+     "doc": "Values of the `xlink:actuate` behavior attribute (`onLoad`, `onRequest`,\n`other`, `none`).\n\n",
+     "page": "sig/XLINK.md#type-actuate"
+    },
+    {
+     "kind": "type",
+     "name": "simple_link",
+     "spec": "type simple_link = {\n  href : string option,\n  role : string option,\n  arcrole : string option,\n  title : string option,\n  show : show option,\n  actuate : actuate option,\n  baseUri : Uri.t option,\n  element : XmlName.qname\n}",
+     "doc": "An extracted XLink simple link together with its inherited `xml:base` URI\nand carrying element QName.\n\n",
+     "page": "sig/XLINK.md#type-simple_link"
+    },
+    {
+     "kind": "type",
+     "name": "arc_traversal",
+     "spec": "type arc_traversal = {\n  fromLabel : string option,\n  toLabel : string option,\n  arcrole : string option,\n  title : string option,\n  show : show option,\n  actuate : actuate option\n}",
+     "doc": "A traversal arc child (`xlink:type=\"arc\"`) of an extended link.\n\n",
+     "page": "sig/XLINK.md#type-arc_traversal"
+    },
+    {
+     "kind": "type",
+     "name": "extended_link",
+     "spec": "type extended_link = {\n  role : string option,\n  title : string option,\n  locators : {label : string option, href : string, role : string option, title : string option} list,\n  resources : {label : string option, role : string option, title : string option} list,\n  arcs : arc_traversal list,\n  baseUri : Uri.t option,\n  element : XmlName.qname\n}",
+     "doc": "An extracted XLink extended link with its direct locator, resource and arc\nchildren, inherited `xml:base` URI and carrying element QName.\n\n",
+     "page": "sig/XLINK.md#type-extended_link"
+    },
+    {
+     "kind": "datatype",
+     "name": "link",
+     "spec": "datatype link =\n    SimpleLink of simple_link\n  | ExtendedLink of extended_link",
+     "doc": "A top-level or nested link extracted from an XML document or stream.\n\n",
+     "page": "sig/XLINK.md#type-link"
+    },
+    {
+     "kind": "exception",
+     "name": "XLinkError",
+     "spec": "exception XLinkError of {code : string, message : string, span : XmlPos.span option}",
+     "doc": "Raised by `extractDocument` and `extractStream` on malformed XLink\nattributes or missing required attributes.\n\n",
+     "page": "sig/XLINK.md#exn-xlinkerror"
+    },
+    {
+     "kind": "val",
+     "name": "extractDocument",
+     "spec": "val extractDocument : Xml.document -> link list",
+     "doc": "`extractDocument doc` extracts all XLink simple and extended links from\n`doc` in document start-element order.\n\n**Raises** `XLinkError` if an element has an invalid `xlink:type`,\n`xlink:show`, `xlink:actuate`, non-NCName label/from/to, or a locator\nmissing `xlink:href`.\n\n**Example** `case extractDocument (Xml.parse \"<a xmlns:xl=\\\"http://www.w3.org/1999/xlink\\\" xl:href=\\\"https://example.org/\\\"/>\") of [SimpleLink s] => #href s = SOME \"https://example.org/\" | _ => false`\n\n",
+     "page": "sig/XLINK.md#val-extractdocument"
+    },
+    {
+     "kind": "val",
+     "name": "extractStream",
+     "spec": "val extractStream : XmlStream.reader -> link list",
+     "doc": "`extractStream r` extracts all XLink simple and extended links from pull\nreader `r` in document start-element order.\n\n**Raises** `XLinkError` with the offending element span on malformed XLink\nattributes or a locator missing `xlink:href`.\n\n**Example** `extractStream (XmlStream.fromString XmlConfig.default \"<a xmlns:xl=\\\"http://www.w3.org/1999/xlink\\\" xl:href=\\\"u\\\"/>\") = extractDocument (Xml.parse \"<a xmlns:xl=\\\"http://www.w3.org/1999/xlink\\\" xl:href=\\\"u\\\"/>\")`\n\n",
+     "page": "sig/XLINK.md#val-extractstream"
+    },
+    {
+     "kind": "val",
+     "name": "validateDocument",
+     "spec": "val validateDocument : Xml.document -> {code : string, message : string} list",
+     "doc": "`validateDocument doc` checks all XLink 1.1 attribute and structural\nconstraints on `doc` and returns every violation as `{code, message}`.\n\n**Example** `null (validateDocument (Xml.parse \"<a xmlns:xl=\\\"http://www.w3.org/1999/xlink\\\" xl:href=\\\"https://example.org/\\\" xl:show=\\\"new\\\"/>\"))`\n\n",
+     "page": "sig/XLINK.md#val-validatedocument"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "XLink": "XLINK"
+ }
+}

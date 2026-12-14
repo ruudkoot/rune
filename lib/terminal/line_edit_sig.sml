@@ -186,6 +186,25 @@ sig
      is set. *)
   val readLine : config * History.history option -> result
 
+  (* Outcome of reading a single unbuffered keystroke: an event, an
+     interrupt, or the end of the input. *)
+  datatype key_result =
+      KeyEvent of Key.event
+    | KeyInterrupted
+    | KeyEnd
+
+  (* `readKey {prompt, promptStyle, basic, escapeTimeout}` draws `prompt`
+     and reads a single keystroke without waiting for Enter on a terminal.
+
+     Draws `prompt` styled with `promptStyle` when not basic. Consumes
+     queued keys from the editor's typeahead buffer first so keys typed
+     ahead across `readLine` and `readKey` boundaries are not lost. In
+     basic mode (or on a pipe or dumb terminal), reads a line via
+     `TextIO.inputLine` and returns its first code point (or
+     `Key.Named (Key.Enter, Key.none)` for an empty line). *)
+  val readKey : {prompt : string, promptStyle : Style.style,
+                 basic : bool, escapeTimeout : Time.time} -> key_result
+
   (* `terminal ()` is what the terminal said of itself at the first
      `readLine`, once its answers have come.
 
