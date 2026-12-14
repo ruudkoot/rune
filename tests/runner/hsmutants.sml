@@ -2,8 +2,9 @@
    docs/testing.md, rhc's mutants): which job sees which bug seeded in rhc.
    CompilerMutants' machinery with rhc in Rune's place: a mutant
    (tests/runner/hsmutantlist.sml) is exact edits of rhc's sources, built by
-   the good Rune from rhc.plan's files (CompilerMutants.buildFrom; rhc never
-   compiles itself, so there is no stage two), into an rhc of its own.
+   the good Rune as make builds bin/rhc.rbc, from rhc.build (`build` below;
+   rhc never compiles itself, so there is no stage two), into an rhc of its
+   own.
 
    Its corpus is rhc's suites, an even sample of the files of tests/hs/accept,
    errors and lang: what rhc says of each by the commands that show a stage
@@ -58,12 +59,61 @@ struct
       need (code = 0, "scripts/plan-files.sh rhc.plan failed: " ^ firstNonEmpty (out ^ ".err"));
       String.tokens Char.isSpace (read out)
     end
-  (* a mutant built in a directory of its own, dirOf dir, which the build
-     empties first: ID's job builds in ID and built-ID's in built-ID, since
-     the tier may run the two at once, and in one directory each removed the
-     other's files (docs/bugreport/rune/hs-mutants-built-race) *)
-  fun build (m : mutant, dir) =
-    CompilerMutants.buildFrom {id = #id m, edits = #edits m, srcs = sources dir, dir = dirOf dir, out = "rhc.rbc"}
+  (* rhc with `edits`, built in the directory d, which the build empties
+     first, into d/rhc.rbc: by the good Rune from rhc.build (`--build`), as
+     make builds bin/rhc.rbc, so that the build file's annotations hold, which
+     a list of rhc.plan's files does not carry (src/rhc/address.sml's
+     allowAddress, docs/ffi/addresses.md, The interpreter's door). In d/tree,
+     a tree of links to the root's files, each directory of a file edited a
+     real one of links and the file a copy with its edits, each edit's old
+     text there once; with no store (--no-cache), so that no entry is read
+     or written. hs-standing's planted faults are built so too *)
+  fun buildRhc {id, edits : CompilerMutantList.edit list, srcs, dir = d} : string option * string =
+    let
+      val () = (rmTree d; mkdirs d)
+      val t = d ^ "/tree"
+      val () = mkdirs t
+      fun linkAll rel = List.app (fn e => Posix.FileSys.symlink {old = root ^ "/" ^ rel ^ e, new = t ^ "/" ^ rel ^ e})
+                                 (entries (root ^ "/" ^ rel))
+      val () = linkAll ""
+      (* the directory of path rel, and each above it, made a real one of links *)
+      fun shadow rel =
+        List.foldl (fn (part, pre) =>
+                      let val p = pre ^ part
+                      in
+                        if (OS.FileSys.isLink (t ^ "/" ^ p) handle OS.SysErr _ => false)
+                        then (OS.FileSys.remove (t ^ "/" ^ p); OS.FileSys.mkDir (t ^ "/" ^ p); linkAll (p ^ "/"))
+                        else ();
+                        p ^ "/"
+                      end)
+                   "" (List.rev (tl (List.rev (String.fields (fn c => c = #"/") rel))))
+      fun edit file ({old, new, ...} : CompilerMutantList.edit, text) =
+        case CompilerMutants.places (text, old) of
+          [i] => String.substring (text, 0, i) ^ new ^ String.extract (text, i + size old, NONE)
+        | _ => raise Failed (id ^ ": its old text is not in " ^ file ^ " once")
+      val files = List.foldl (fn ({file, ...} : CompilerMutantList.edit, fs) =>
+                                if List.exists (fn f => f = file) fs then fs else fs @ [file]) [] edits
+      fun apply file =
+        let val text = List.foldl (edit file) (read (fromRoot file)) (List.filter (fn e => #file e = file) edits)
+        in
+          need (List.exists (fn s => s = file) srcs, id ^ ": " ^ file ^ " is no file of rhc.plan");
+          ignore (shadow file);
+          OS.FileSys.remove (t ^ "/" ^ file);
+          write (t ^ "/" ^ file, text)
+        end
+      val () = List.app apply files
+      val err = d ^ "/build.err"
+      val code = CompilerMutants.execute (900, [CompilerMutants.vm, "--heap-size", "67108864", CompilerMutants.good,
+                                                "--lib", t ^ "/lib", "--no-cache", "--build", t ^ "/rhc.build",
+                                                "-o", d ^ "/rhc.rbc"], t, "", err, err)
+    in
+      if code = 0 then (SOME (d ^ "/rhc.rbc"), "built") else (NONE, "stillborn: " ^ CompilerMutants.errLine (read err))
+    end
+  (* a mutant built in a directory of its own, dirOf dir: ID's job builds in
+     ID and built-ID's in built-ID, since the tier may run the two at once,
+     and in one directory each removed the other's files
+     (docs/bugreport/rune/hs-mutants-built-race) *)
+  fun build (m : mutant, dir) = buildRhc {id = #id m, edits = #edits m, srcs = sources dir, dir = dirOf dir}
 
   (* ---- the corpus *)
   val sample = 160

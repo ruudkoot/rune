@@ -1796,9 +1796,12 @@ guard's `<-`.
 **rhc's mutants** (D55; `tests/runner/hsmutants.sml`, the list in
 `tests/runner/hsmutantlist.sml`). The machinery of the compiler's mutants
 with rhc in Rune's place: a mutant is exact edits of a file of `rhc.plan`,
-built by the good Rune from that plan's files
-(`CompilerMutants.buildFrom`) into an rhc of its own, with no stage two, as
-rhc never compiles itself. Each names the jobs that must fail on it, jobs
+built by the good Rune as make builds `bin/rhc.rbc`, from `rhc.build`
+(`HsMutants.buildRhc`: in a tree of links to the root's files, the edited
+files copies, with no store), so that the build file's annotations hold,
+which a list of the plan's files does not carry (`src/rhc/address.sml`'s
+`allowAddress`), into an rhc of its own, with no stage two, as rhc never
+compiles itself. Each names the jobs that must fail on it, jobs
 that run (rows out of `Planned`). Its job builds it, says how many of rhc's
 outputs (tokens, tree, check) on an even sample of `tests/hs`'s programs
 differ from the good rhc's, and runs the jobs it names in a tree of links to
