@@ -72,6 +72,7 @@ struct
     | A.PSeq items => line (a, "PSeq", fn () => List.app (fn A.PA p => pat p | A.PO q => qop q) items)
     | A.PJux ps => line (a, "PJux", fn () => List.app pat ps)
     | A.PPun => leafLine (a, "PPun")
+    | A.PRecWild => leafLine (a, "PRecWild")
     | A.PSig (p, t) => line (a, "PSig", fn () => (pat p; ty t))
 
   fun exp (A.E (a, x)) =
@@ -107,6 +108,7 @@ struct
     | A.EPostfixSec (e, q) => line (a, "EPostfixSec", fn () => (exp e; qop q))
     | A.EPrefixNeg e => line (a, "EPrefixNeg", fn () => exp e)
     | A.EPun => leafLine (a, "EPun")
+    | A.ERecWild => leafLine (a, "ERecWild")
     | A.ETyApp (e, t) => line (a, "ETyApp", fn () => (exp e; case t of SOME t => ty t | NONE => leafLine (A.noAnn, "wildcard")))
 
   and fields fs = List.app (fn (f, e) => line (A.noAnn, "field " ^ nameText f, fn () => exp e)) fs

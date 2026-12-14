@@ -83,7 +83,7 @@ struct
         | appendAll (x :: rest) = binop (x, "++", appendAll rest)
       fun isSymbolic (c : constr) = case #name c of A.Name (_, q) => A.isSymbolic q
       fun cname (c : constr) = case #name c of A.Name (_, {name, ...}) => name
-      fun fname (f : A.name) = case f of A.Name (_, {name, ...}) => name
+      fun fname (f : A.name) = case f of A.Name (_, {name, ...}) => HsModules.label name
       (* a constructor's position, an Int by its signature, by a case: a
          literal alone would take its type from the module's `default` *)
       fun intType () = A.T (ann (), A.TCon (named ("t", "Int")))

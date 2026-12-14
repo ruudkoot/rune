@@ -16,10 +16,13 @@ struct
     | DeriveFunctor
     | DerivingStrategies
     | DerivingVia
+    | DisambiguateRecordFields
     | DoAndIfThenElse
+    | DuplicateRecordFields
     | EmptyDataDecls
     | EmptyDataDeriving
     | ExplicitForAll
+    | FieldSelectors
     | FlexibleContexts
     | FlexibleInstances
     | ForeignFunctionInterface
@@ -46,6 +49,7 @@ struct
     | ParallelListComp
     | PatternGuards
     | PostfixOperators
+    | RecordWildCards
     | RelaxedPolyRec
     | ScopedTypeVariables
     | ShebangLine
@@ -83,10 +87,13 @@ struct
     | DeriveFunctor => "DeriveFunctor"
     | DerivingStrategies => "DerivingStrategies"
     | DerivingVia => "DerivingVia"
+    | DisambiguateRecordFields => "DisambiguateRecordFields"
     | DoAndIfThenElse => "DoAndIfThenElse"
+    | DuplicateRecordFields => "DuplicateRecordFields"
     | EmptyDataDecls => "EmptyDataDecls"
     | EmptyDataDeriving => "EmptyDataDeriving"
     | ExplicitForAll => "ExplicitForAll"
+    | FieldSelectors => "FieldSelectors"
     | FlexibleContexts => "FlexibleContexts"
     | FlexibleInstances => "FlexibleInstances"
     | ForeignFunctionInterface => "ForeignFunctionInterface"
@@ -113,6 +120,7 @@ struct
     | ParallelListComp => "ParallelListComp"
     | PatternGuards => "PatternGuards"
     | PostfixOperators => "PostfixOperators"
+    | RecordWildCards => "RecordWildCards"
     | RelaxedPolyRec => "RelaxedPolyRec"
     | ScopedTypeVariables => "ScopedTypeVariables"
     | ShebangLine => "ShebangLine"
@@ -147,15 +155,15 @@ struct
     let
       val fs = [AllowAmbiguousTypes, BinaryLiterals, BlockArguments, ConstrainedClassMethods, Cpp, CycleDefaultScc,
                 DatatypeContexts, DefaultSignatures, DeriveAnyClass, DeriveFunctor, DerivingStrategies, DerivingVia,
-                DoAndIfThenElse, EmptyDataDecls, EmptyDataDeriving, ExplicitForAll, FlexibleContexts,
-                FlexibleInstances, ForeignFunctionInterface, FunctionalDependencies, GADTSyntax,
-                GeneralizedNewtypeDeriving, HexFloatLiterals, HierarchicalModules, ImportQualifiedPost, InstanceSigs,
-                KindSignatures, LambdaCase, LexicalNegation, MultiParamTypeClasses, MultilineStrings, NPlusKPatterns,
-                NamedFieldPuns, NegativeLiterals, NondecreasingIndentation, NumDecimals, NumericUnderscores,
-                OverlappingInstances, OverloadedStrings, ParallelListComp, PatternGuards, PostfixOperators,
-                RelaxedPolyRec, ScopedTypeVariables, ShebangLine, StandaloneDeriving, StarIsType,
-                TraditionalRecordSyntax, TupleSections, TypeApplications, TypeSynonymInstances, UndecidableInstances,
-                UnicodeSyntax]
+                DisambiguateRecordFields, DoAndIfThenElse, DuplicateRecordFields, EmptyDataDecls, EmptyDataDeriving,
+                ExplicitForAll, FieldSelectors, FlexibleContexts, FlexibleInstances, ForeignFunctionInterface,
+                FunctionalDependencies, GADTSyntax, GeneralizedNewtypeDeriving, HexFloatLiterals, HierarchicalModules,
+                ImportQualifiedPost, InstanceSigs, KindSignatures, LambdaCase, LexicalNegation, MultiParamTypeClasses,
+                MultilineStrings, NPlusKPatterns, NamedFieldPuns, NegativeLiterals, NondecreasingIndentation,
+                NumDecimals, NumericUnderscores, OverlappingInstances, OverloadedStrings, ParallelListComp,
+                PatternGuards, PostfixOperators, RecordWildCards, RelaxedPolyRec, ScopedTypeVariables, ShebangLine,
+                StandaloneDeriving, StarIsType, TraditionalRecordSyntax, TupleSections, TypeApplications,
+                TypeSynonymInstances, UndecidableInstances, UnicodeSyntax]
       fun insert (f, []) = [f]
         | insert (f, g :: gs) = if String.< (featureName f, featureName g) then f :: g :: gs else g :: insert (f, gs)
     in
@@ -209,10 +217,10 @@ struct
      row ("DeriveTraversable", U, U, [(true, "DeriveFunctor"), (true, "DeriveFoldable")], NONE),
      row ("DerivingStrategies", S, S, [], NONE),
      row ("DerivingVia", S, S, [(true, "DerivingStrategies")], NONE),
-     row ("DisambiguateRecordFields", U, U, [], NONE),
+     row ("DisambiguateRecordFields", S, S, [], NONE),
      row ("DoAndIfThenElse", S, S, [], NONE),
      alias ("DoRec", "RecursiveDo", U, U, [], SOME (BothForms, "use RecursiveDo")),
-     row ("DuplicateRecordFields", U, U, [(true, "DisambiguateRecordFields")], NONE),
+     row ("DuplicateRecordFields", S, S, [(true, "DisambiguateRecordFields")], NONE),
      row ("EmptyCase", U, U, [], NONE),
      row ("EmptyDataDecls", S, S, [], NONE),
      row ("EmptyDataDeriving", S, S, [], NONE),
@@ -222,7 +230,7 @@ struct
      row ("ExplicitNamespaces", U, U, [], NONE),
      row ("ExtendedDefaultRules", U, U, [], NONE),
      row ("ExtendedLiterals", U, U, [], NONE),
-     row ("FieldSelectors", S, U, [], NONE),
+     row ("FieldSelectors", S, S, [], NONE),
      row ("FlexibleContexts", S, S, [], NONE),
      row ("FlexibleInstances", S, S, [(true, "TypeSynonymInstances")], NONE),
      row ("ForeignFunctionInterface", S, S, [], NONE),
@@ -289,7 +297,7 @@ struct
      row ("RankNTypes", U, U, [(true, "ExplicitForAll")], NONE),
      row ("RebindableSyntax", U, U, [(false, "ImplicitPrelude")], NONE),
      alias ("RecordPuns", "NamedFieldPuns", S, S, [], SOME (BothForms, "use NamedFieldPuns")),
-     row ("RecordWildCards", U, U, [(true, "DisambiguateRecordFields")], NONE),
+     row ("RecordWildCards", S, S, [(true, "DisambiguateRecordFields")], NONE),
      row ("RecursiveDo", U, U, [], NONE),
      row ("RelaxedLayout", U, U, [], NONE),
      row ("RelaxedPolyRec", S, I, [], SOME (OffForm, "")),
@@ -338,9 +346,9 @@ struct
   (* ---- Languages ---- *)
 
   (* the rules of the Reports that both editions have: DatatypeContexts,
-     StarIsType and TraditionalRecordSyntax are features, whose No forms rhc
-     implements (M19); the others rhc cannot yet turn off, names with no
-     feature (D4) *)
+     FieldSelectors, StarIsType and TraditionalRecordSyntax are features,
+     whose No forms rhc implements (M19); the others rhc cannot yet turn
+     off, names with no feature (D4) *)
   val reportRules = ["DatatypeContexts", "FieldSelectors", "ImplicitPrelude", "MonomorphismRestriction", "StarIsType",
                      "TraditionalRecordSyntax"]
 

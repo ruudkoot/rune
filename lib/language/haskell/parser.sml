@@ -588,21 +588,34 @@ struct
       more [item ()]
     end
 
+  (* a record's `..`, at it, the last of its fields (RecordWildCards):
+     the node owns the token, and the name `..` has the node's span *)
+  fun dotdot (node, what) =
+    let
+      val m = mark ()
+      val () = advance ()
+      val a = ann m
+    in
+      if !cur = T.RBRACE then () else expected ("`}`", "after the `..` of " ^ what ^ ", its last field");
+      (A.Name ({span = spanOf a, toks = []}, q0 ".."), node a)
+    end
+
   fun fieldPats s q =
     (* at its { *)
     let
       val () = if on HsLanguage.TraditionalRecordSyntax then () else noRecords "a record pattern"
       val () = advance ()
       fun fld () =
-        let
-          val f = case !cur of
-                    T.DOTDOT => expectedOr ("a variable", "as a field of a record pattern",
-                                            fn _ => SOME (HsLanguage.One "RecordWildCards"))
-                  | _ => qvar "as a field of a record pattern"
-        in
-          if on HsLanguage.NamedFieldPuns andalso (!cur = T.COMMA orelse !cur = T.RBRACE) then (f, mkP (mark ()) A.PPun)
-          else (expectOr (T.EQUALS, "after a field of a record pattern", punned); (f, toPat true (lseq ())))
-        end
+        case !cur of
+          T.DOTDOT =>
+            if on HsLanguage.RecordWildCards then dotdot (fn a => A.P (a, A.PRecWild), "a record pattern")
+            else expectedOr ("a variable", "as a field of a record pattern", fn _ => SOME (HsLanguage.One "RecordWildCards"))
+        | _ =>
+            let val f = qvar "as a field of a record pattern"
+            in
+              if on HsLanguage.NamedFieldPuns andalso (!cur = T.COMMA orelse !cur = T.RBRACE) then (f, mkP (mark ()) A.PPun)
+              else (expectOr (T.EQUALS, "after a field of a record pattern", punned); (f, toPat true (lseq ())))
+            end
       val fs =
         case !cur of
           T.RBRACE => (advance (); [])
@@ -1074,11 +1087,16 @@ struct
       val () = if on HsLanguage.TraditionalRecordSyntax then () else noRecords "a record construction or update"
       val () = advance ()
       fun fld () =
-        let val f = qvar "as a field"
-        in
-          if on HsLanguage.NamedFieldPuns andalso (!cur = T.COMMA orelse !cur = T.RBRACE) then (f, mkE (mark ()) A.EPun)
-          else (expectOr (T.EQUALS, "after a field", punned); (f, exp ()))
-        end
+        case !cur of
+          T.DOTDOT =>
+            if on HsLanguage.RecordWildCards then dotdot (fn a => A.E (a, A.ERecWild), "a record construction")
+            else expectedOr ("a variable", "as a field", fn _ => SOME (HsLanguage.One "RecordWildCards"))
+        | _ =>
+            let val f = qvar "as a field"
+            in
+              if on HsLanguage.NamedFieldPuns andalso (!cur = T.COMMA orelse !cur = T.RBRACE) then (f, mkE (mark ()) A.EPun)
+              else (expectOr (T.EQUALS, "after a field", punned); (f, exp ()))
+            end
     in
       case !cur of
         T.RBRACE => (advance (); [])
@@ -1097,6 +1115,8 @@ struct
                 A.ECon q => recordSuffix (A.E (absorb (ann s, toksOf ea), A.ERecCon (q, fs)))
               | _ =>
                   if null fs then failFrom (s, "a record update with no fields")
+                  else if List.exists (fn (_, A.E (_, A.ERecWild)) => true | _ => false) fs then
+                    failFrom (s, "a record update with `..`, which stands in a construction or a pattern alone")
                   else recordSuffix (mkE s (A.ERecUpd (e, fs)))
             end
         | _ => e
