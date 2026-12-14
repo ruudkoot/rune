@@ -1247,6 +1247,10 @@ struct
         if overloadedStrings span then let val t = newMeta () in litPred (span, "lit", t, [preludeClass "IsString"]); t end
         else T.list (preludeTy "Char")
 
+  (* the type of a view pattern's expression (ViewPatterns): `exp`'s, set
+     below, the variables the patterns before it bind in scope *)
+  val viewType : (A.exp -> T.ty) ref = ref (fn _ => raise General.Fail "HsInfer: no checker of a view's expression")
+
   (* `pat bind p` is the type of p; `bind (name, ty)` binds a variable *)
   fun pat (bind : A.name * T.ty -> unit) (p as A.P ({span, ...}, x)) : T.ty =
     (curSpan := span;
@@ -1302,9 +1306,29 @@ struct
          let val t = newMeta ()
          in List.app (fn q => unifyAt (span, "an element of the list pattern") (t, pat bind q)) ps; T.list t end
      | A.PParen q => pat bind q
-     | A.PAs (v, q) => let val t = pat bind q in bind (v, t); t end
+     | A.PAs (v, q) =>
+         let val t = newMeta ()
+         in bind (v, t); unifyAt (span, "an as-pattern") (t, pat bind q); t end
      | A.PLazy q => pat bind q
      | A.PBang q => pat bind q
+     (* ViewPatterns' `(e -> p)`: e of a function type whose result p
+        matches, the pattern of its argument's type, recorded for the
+        desugarer *)
+     | A.PView (e, q) =>
+         let
+           val te = !viewType e
+           val () = curSpan := span
+           val t1 = newMeta ()
+           val tq = pat bind q
+         in
+           unifyAt (span, "a view pattern's expression and its pattern (ViewPatterns)") (te, T.fn_ (t1, tq));
+           record ("view", span, fn () => E.Overloaded {ty = T.zonk t1, dicts = []});
+           t1
+         end
+     (* OrPatterns' `(p1; ...; pn)`: its alternatives of one type *)
+     | A.POr ps =>
+         let val t = newMeta ()
+         in List.app (fn q => unifyAt (span, "an alternative of an or-pattern (OrPatterns)") (t, pat bind q)) ps; t end
      | A.PNPlusK (v, _) =>
          let val t = newMeta ()
          in litPred (span, "npk", t, [preludeClass "Integral"]); bind (v, t); t end
@@ -1387,6 +1411,7 @@ struct
     | A.PAs (v, p) => v :: patVars p
     | A.PLazy p => patVars p
     | A.PBang p => patVars p
+    | A.PView (_, p) => patVars p
     | A.PNPlusK (v, _) => [v]
     | A.PSeq items => List.concat (List.map (fn A.PA p => patVars p | _ => []) items)
     | A.PSig (p, _) => patVars p
@@ -1968,10 +1993,10 @@ struct
               A.EVar v => n v
             | A.EApp (f, a) => (e f; e a)
             | A.ESeq items => List.app (fn A.EA x => e x | A.EO (A.VarOp v) => n v | _ => ()) items
-            | A.ELam (_, b) => e b
+            | A.ELam (ps, b) => (List.app pt ps; e b)
             | A.ELet (ds, b) => (List.app d ds; e b)
             | A.EIf (a, b, c) => (e a; e b; e c)
-            | A.ECase (x, alts) => (e x; List.app (fn A.Alt (_, _, r) => rh r) alts)
+            | A.ECase (x, alts) => (e x; List.app (fn A.Alt (_, q, r) => (pt q; rh r)) alts)
             | A.EDo ss => List.app st ss
             | A.ETuple es => List.app e es
             | A.EParen x => e x
@@ -1984,14 +2009,34 @@ struct
             | A.ERecUpd (x, fs) => (e x; List.app (fn (_, y) => e y) fs)
             | A.ESig (x, _, _) => e x
             | _ => ()
-          and st (A.S (_, s)) = case s of A.SBind (_, x) => e x | A.SLet ds => List.app d ds | A.SExp x => e x
+          and st (A.S (_, s)) = case s of A.SBind (q, x) => (pt q; e x) | A.SLet ds => List.app d ds | A.SExp x => e x
           and rh (A.Rhs (_, x)) =
             case x of
               A.Plain (x, w) => (e x; Option.app (List.app d) w)
             | A.Guarded (gs, w) => (List.app (fn A.Guard (_, qs, x) => (List.app st qs; e x)) gs; Option.app (List.app d) w)
-          and d (A.D (_, x)) = case x of A.DFun (_, r) => rh r | A.DPat (_, r) => rh r | _ => ()
+          and d (A.D (_, x)) =
+            case x of A.DFun (f, r) => (List.app pt (funArgs f); rh r) | A.DPat (q, r) => (pt q; rh r) | _ => ()
+          (* a pattern's views' expressions (ViewPatterns) *)
+          and pt (A.P (_, x)) =
+            case x of
+              A.PView (v, q) => (e v; pt q)
+            | A.PCon (_, ps) => List.app pt ps
+            | A.PRec (_, fs) => List.app (fn (_, q) => pt q) fs
+            | A.PTuple ps => List.app pt ps
+            | A.PList ps => List.app pt ps
+            | A.PParen q => pt q
+            | A.PAs (_, q) => pt q
+            | A.PLazy q => pt q
+            | A.PBang q => pt q
+            | A.PSig (q, _) => pt q
+            | A.PSeq items => List.app (fn A.PA q => pt q | _ => ()) items
+            | A.PJux ps => List.app pt ps
+            | A.POr ps => List.app pt ps
+            | _ => ()
         in
-          (case b of FunB {clauses, ...} => List.app (fn (_, r) => rh r) clauses | PatB {rhs = r, ...} => rh r);
+          (case b of
+             FunB {clauses, ...} => List.app (fn (f, r) => (List.app pt (funArgs f); rh r)) clauses
+           | PatB {pat = q, rhs = r, ...} => (pt q; rh r));
           !out
         end
       val keys = List.map bkey bs
@@ -2508,6 +2553,8 @@ struct
                                                       params = params})
     end
     handle Fail e => err e
+
+  val () = viewType := exp
 
   (* ---- declarations of a unit ---- *)
 

@@ -119,10 +119,10 @@ struct
           A.EVar v => n v
         | A.EApp (f, a) => (e f; e a)
         | A.ESeq items => List.app (fn A.EA x => e x | A.EO (A.VarOp v) => n v | _ => ()) items
-        | A.ELam (_, b) => e b
+        | A.ELam (ps, b) => (List.app pt ps; e b)
         | A.ELet (ds, b) => (List.app d ds; e b)
         | A.EIf (a, b, c) => (e a; e b; e c)
-        | A.ECase (x, alts) => (e x; List.app (fn A.Alt (_, _, r) => rh r) alts)
+        | A.ECase (x, alts) => (e x; List.app (fn A.Alt (_, q, r) => (pt q; rh r)) alts)
         | A.EDo ss => List.app st ss
         | A.ETuple es => List.app e es
         | A.EParen x => e x
@@ -136,14 +136,34 @@ struct
         | A.ESig (x, _, _) => e x
         | A.ETyApp (x, _) => e x
         | _ => ()
-      and st (A.S (_, s)) = case s of A.SBind (_, x) => e x | A.SLet ds => List.app d ds | A.SExp x => e x
+      and st (A.S (_, s)) = case s of A.SBind (q, x) => (pt q; e x) | A.SLet ds => List.app d ds | A.SExp x => e x
       and rh (A.Rhs (_, x)) =
         case x of
           A.Plain (x, w) => (e x; Option.app (List.app d) w)
         | A.Guarded (gs, w) => (List.app (fn A.Guard (_, qs, x) => (List.app st qs; e x)) gs; Option.app (List.app d) w)
-      and d (A.D (_, x)) = case x of A.DFun (_, r) => rh r | A.DPat (_, r) => rh r | _ => ()
+      and d (A.D (_, x)) =
+        case x of A.DFun (f, r) => (List.app pt (funArgs f); rh r) | A.DPat (q, r) => (pt q; rh r) | _ => ()
+      (* a pattern's views' expressions (ViewPatterns) *)
+      and pt (A.P (_, x)) =
+        case x of
+          A.PView (v, q) => (e v; pt q)
+        | A.PCon (_, ps) => List.app pt ps
+        | A.PRec (_, fs) => List.app (fn (_, q) => pt q) fs
+        | A.PTuple ps => List.app pt ps
+        | A.PList ps => List.app pt ps
+        | A.PParen q => pt q
+        | A.PAs (_, q) => pt q
+        | A.PLazy q => pt q
+        | A.PBang q => pt q
+        | A.PSig (q, _) => pt q
+        | A.PSeq items => List.app (fn A.PA q => pt q | _ => ()) items
+        | A.PJux ps => List.app pt ps
+        | A.POr ps => List.app pt ps
+        | _ => ()
     in
-      (case b of FunB {clauses, ...} => List.app (fn (_, r) => rh r) clauses | PatB {rhs = r, ...} => rh r);
+      (case b of
+         FunB {clauses, ...} => List.app (fn (f, r) => (List.app pt (funArgs f); rh r)) clauses
+       | PatB {pat = q, rhs = r, ...} => (pt q; rh r));
       !out
     end
 
@@ -271,6 +291,8 @@ struct
     | A.PLazy p => patType env p
     | A.PBang p => patType env p
     | A.PParen p => patType env p
+    | A.PView _ => V.ty env (#1 (V.overloadedOf ("view", span)))
+    | A.POr (p :: _) => patType env p
     | A.PSig (p, _) => patType env p
     | A.PSeq [A.PA _, A.PO (A.ConOp c), A.PA _] => conType (env, c)
     | _ => raise Untyped ("a pattern at " ^ #file span ^ ":" ^ Int.toString (#start span))
@@ -1207,6 +1229,9 @@ struct
     in
       go (groups, env)
     end
+
+  (* a view pattern's expression, HsMatch's (ViewPatterns) *)
+  val () = Mt.viewExp := (fn (env, e) => exp (env, NONE) e)
 
   (* ---- The program ---- *)
 

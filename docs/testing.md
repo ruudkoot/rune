@@ -2304,6 +2304,12 @@ bangs in each place a pattern stands, strict bindings of `let` and `where`, and 
 Sestoft's trees (`bangpatterns.tree`, `--match=sestoft`); Strict's bangs and StrictData's strict fields, each undone
 by `~`; their refusals, a strict binding of the top level or an instance, a bang in an expression, and a field's `~`
 without StrictData, with a space after it, and on a newtype's field; and from the extension corpus GHC's read042.
+Those of M19f's names of patterns (`viewpatterns.*`, `orpatterns.*`): views in each place a pattern stands, naming
+the arguments and the variables to their left, nested, of sections and of a class's method, and or-patterns of
+constructors and literals, nested and on lines of their own, matching anything first and with no backtracking past a
+guard, both also in Sestoft's trees (`*.tree`, `--match=sestoft`), the or-patterns' judged from GHC 9.12's guide;
+their refusals, each name off, a view naming a variable to its right or of its own group, and an or-pattern that
+binds; and from the extension corpus GHC's T3342.
 
 ## rhc's Core
 

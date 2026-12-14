@@ -11,6 +11,8 @@ struct
 
   type occurrence = Core.atom * Core.ty
 
+  val viewExp : (V.env * A.exp -> C.texp) ref = ref (fn _ => raise Fail "HsMatch: no desugarer of a view's expression")
+
   (* ---- Selectors (the roadmap's D17, C: Wadler's rule) ---- *)
 
   (* a pattern binding and a lazy pattern of two variables or more take the
@@ -81,6 +83,7 @@ struct
     | A.PAs (v, p) => v :: variables p
     | A.PLazy p => variables p
     | A.PBang p => variables p
+    | A.PView (_, p) => variables p
     | A.PNPlusK (v, _) => [v]
     | A.PSeq items => List.concat (List.map (fn A.PA p => variables p | _ => []) items)
     | A.PJux ps => List.concat (List.map variables ps)
@@ -198,6 +201,26 @@ struct
         (* BangPatterns' `!p`: the value evaluated, then matched against p *)
         if forces q then pattern (env, occ, q, success, failure)
         else evaluated (occ, pattern (env, occ, q, success, failure))
+    | A.PView (e, q) =>
+        (* ViewPatterns' `(e -> p)`: e applied to the value, in the scope of
+           what the patterns before it bind, and its result matched *)
+        C.atom (C.appAtoms (!viewExp (env, e), [(Core.Atom a, t)]), fn occ' => pattern (env, occ', q, success, failure))
+    | A.POr ps =>
+        (* OrPatterns' `(p1; ...; pn)`: whether one alternative matches,
+           tried in order, each falling to the next; then what follows,
+           made once, and no alternative tried again where it falls *)
+        let
+          val boolTy = Core.TCon "Bool"
+          fun matched [] = C.con ("False", [], [])
+            | matched (p :: rest) =
+                let val f = C.fresh "or"
+                in
+                  C.let_ (f, boolTy, matched rest,
+                          pattern (env, occ, p, fn _ => C.con ("True", [], []), (Core.Atom (Core.Var f), boolTy)))
+                end
+        in
+          C.ifBool (matched ps, success env, failure)
+        end
     | A.PLazy q =>
         if lazy q then pattern (env, occ, q, success, failure)
         else if tupleForm (length (variables q)) then

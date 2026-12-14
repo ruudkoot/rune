@@ -695,6 +695,30 @@ Haskell 2010 mean, so each is a probe's (`tests/hs/language`, `bang-*`,
   derived Functor of `data T a = C ~a` is `C` of a bottom in rhc and a
   bottom in GHC.
 
+Two of GHC's names of patterns, off in both editions until `-X` or a header
+names them, change no program of Haskell 2010, which the byte-identical
+sweep holds (the haskell2010 roadmap's D36):
+
+- ViewPatterns: `(e -> p)` applies `e` to the value and matches its result
+  against `p`, written in parentheses or as an element of a tuple's, a
+  list's or a field's pattern (GHC's view_patterns.rst). The parser reads
+  a pattern there first, and an expression where `->` follows it or no
+  pattern reads. In `e` are the variables the patterns before it bind:
+  those to its left in its pattern, and a function's or a lambda's
+  arguments before it; a pattern binding's views see none of their own
+  group's. A view applies `e` only where its result is matched, in the
+  Report's order; Sestoft's trees match a clause with a view in that order
+  where they reach it, and pass it over where what they know refutes it
+  before the view. The checker records the type a view matches, which the
+  desugarer reads. A view of a pattern binding of the top level may name
+  the module's own values, which GHC's renamer has not in scope there.
+- OrPatterns (GHC 9.12's, judged from its guide, or_patterns.rst, since
+  9.4.7 has it not): `(p1; ...; pn)` matches where the first of its
+  alternatives that matches does; an alternative binds no variable, and
+  one that does is refused. What follows the or-pattern is made once, and
+  a guard that fails after it tries no other alternative (no
+  backtracking). A `;` of layout between alternatives counts as one.
+
 Four of the Report's rules that GHC names are features in both editions'
 own sets, so that only their `No` forms change a module:
 NoTraditionalRecordSyntax refuses a record's declaration, construction,

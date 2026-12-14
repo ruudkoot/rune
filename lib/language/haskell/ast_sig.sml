@@ -111,11 +111,15 @@ sig
     | PRecWild                       (* the last field of `C {f1 = p1, ..}`, named `..`: each field not named the
                                         variable of its name (RecordWildCards) *)
     | PSig of pat * ty               (* `p :: t`, in parentheses or before `<-` (ScopedTypeVariables) *)
+    | PView of exp * pat             (* `e -> p`, in parentheses, a tuple's, a list's or a field's: e applied to
+                                        the value, its result matched against p (ViewPatterns) *)
+    | POr of pat list                (* `(p1; ...; pn)`, its parentheses its own: the first that matches, none
+                                        binding a variable (OrPatterns) *)
   (* An item of a sequence of patterns. *)
   and patitem = PA of pat | PO of qop
 
   (* An expression. *)
-  datatype exp = E of ann * exp_
+  and exp = E of ann * exp_
   (* The forms of an expression. *)
   and exp_ =
       EVar of name                   (* a variable, `(+)` among them *)

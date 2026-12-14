@@ -89,7 +89,7 @@ NondecreasingIndentation	extension	NondecreasingIndentation	U	U
 NullaryTypeClasses	extension	NullaryTypeClasses	U	U
 NumDecimals	extension	NumDecimals	U	U
 NumericUnderscores	extension	NumericUnderscores	U	U
-OrPatterns	extension	OrPatterns	U	U
+OrPatterns	extension	OrPatterns	S	S
 OverlappingInstances	extension	OverlappingInstances	S	S
 OverloadedLabels	extension	OverloadedLabels	U	U
 OverloadedLists	extension	OverloadedLists	U	U
@@ -150,4 +150,4 @@ UnliftedDatatypes	extension	UnliftedDatatypes	U	U
 UnliftedFFITypes	extension	UnliftedFFITypes	U	U
 UnliftedNewtypes	extension	UnliftedNewtypes	U	U
 Unsafe	safety	Unsafe	M	-
-ViewPatterns	extension	ViewPatterns	U	U
+ViewPatterns	extension	ViewPatterns	S	S

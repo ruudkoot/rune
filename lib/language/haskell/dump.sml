@@ -75,8 +75,10 @@ struct
     | A.PPun => leafLine (a, "PPun")
     | A.PRecWild => leafLine (a, "PRecWild")
     | A.PSig (p, t) => line (a, "PSig", fn () => (pat p; ty t))
+    | A.PView (e, p) => line (a, "PView", fn () => (exp e; pat p))
+    | A.POr ps => line (a, "POr", fn () => List.app pat ps)
 
-  fun exp (A.E (a, x)) =
+  and exp (A.E (a, x)) =
     case x of
       A.EVar v => leafLine (a, "EVar " ^ nameText v)
     | A.ECon c => leafLine (a, "ECon " ^ nameText c)

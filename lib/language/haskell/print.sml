@@ -253,11 +253,13 @@ struct
       | A.PJux ps => List.app pat ps
       | A.PPun => ()
       | A.PRecWild => kw ".."
-      | A.PSig (p, t) => (pat p; kw "::"; ty t))
+      | A.PSig (p, t) => (pat p; kw "::"; ty t)
+      | A.PView (e, p) => (exp e; kw "->"; pat p)
+      | A.POr ps => (tk ("(", Open); sepBy (pat, fn () => tk (";", Close)) ps; tk (")", Close)))
 
   (* ---- expressions and declarations ---- *)
 
-  fun exp (A.E (a, x)) =
+  and exp (A.E (a, x)) =
     node a (fn () =>
       case x of
         A.EVar v => var v

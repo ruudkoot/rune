@@ -23,14 +23,21 @@
    value less `k` (rule (s)); a record pattern tests its constructor and
    matches its fields in the pattern's order (rules (m) to (o)); `!p`
    (BangPatterns) evaluates the value, where matching `p` would not, and
-   then matches `p` (GHC's rule (w), `strict.rst`).
+   then matches `p` (GHC's rule (w), `strict.rst`); `(e -> p)`
+   (ViewPatterns) applies `e` to the value and matches its result against
+   `p`, `e` in the scope of the variables the patterns before it bind
+   (`view_patterns.rst`); `(p1; ...; pn)` (OrPatterns) matches where the
+   first of its alternatives that matches does, none binding a variable,
+   and what follows it is made once, no alternative tried again where it
+   falls (`or_patterns.rst`).
 
    Sestoft's order (Sestoft 1996) matches the same patterns in the same
    order, but makes no test whose outcome the tests made already decide:
    a decision tree whose right-hand sides are functions of their
    variables, so that none is copied. Its only freedom is in tests on
    values already forced (D34). A clause with a pattern it does not take
-   apart (a literal, `~p`, `n+k`, a newtype's or a record's) is matched
+   apart (a literal, `~p`, `n+k`, a newtype's or a record's, a view or an
+   or-pattern) is matched
    from there on in the Report's way. A bang is taken apart: it evaluates
    the value where no test on the tree's path has, and the value is then
    known evaluated. A pattern guard whose expression is
@@ -51,6 +58,11 @@ sig
 
   (* What is matched: an atom of Core and its type. *)
   type occurrence = Core.atom * Core.ty
+
+  (* `viewExp (env, e)` is the expression of a view pattern, `(e -> p)`,
+     desugared in `env`, which binds the variables the patterns before it
+     bind: the desugarer's (HsDesugar), which sets it. *)
+  val viewExp : (HsDsEnv.env * HsAst.exp -> HsDsCore.texp) ref
 
   (* `tupleForm n` is whether a pattern binding or a lazy pattern of `n`
      variables takes the tuple form (the roadmap's D17, C).

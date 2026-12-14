@@ -587,6 +587,14 @@ struct
       (A.Name ({span = spanOf a, toks = []}, q0 ".."), node a)
     end
 
+  (* the parser's state, kept to read the tokens again another way *)
+  fun save () = (L.save (), !seq, !pending, !trace)
+  fun restore (m, k, p, t) = (L.restore m; seq := k; pending := p; trace := t)
+
+  (* the expression parser, for a view pattern's expression: the patterns'
+     knot is tied before the expressions' *)
+  val expHook : (unit -> A.exp) ref = ref (fn () => raise Fail "HsParser: no expression parser")
+
   fun fieldPats s q =
     (* at its { *)
     let
@@ -601,7 +609,7 @@ struct
             let val f = qvar "as a field of a record pattern"
             in
               if on HsLanguage.NamedFieldPuns andalso (!cur = T.COMMA orelse !cur = T.RBRACE) then (f, mkP (mark ()) A.PPun)
-              else (expectOr (T.EQUALS, "after a field of a record pattern", punned); (f, toPat true (lseq ())))
+              else (expectOr (T.EQUALS, "after a field of a record pattern", punned); (f, toPat true (viewPat lseq)))
             end
       val fs =
         case !cur of
@@ -634,7 +642,7 @@ struct
           (advance ();
            case !cur of
              T.RBRACKET => (advance (); mkP s (A.PCon (mkName s (q0 "[]"), [])))
-           | _ => mkP s (A.PList (commaList (lseq, T.RBRACKET, "in a list pattern"))))
+           | _ => mkP s (A.PList (commaList (fn () => viewPat lseq, T.RBRACKET, "in a list pattern"))))
       | T.LPAREN =>
           (advance ();
            case !cur of
@@ -683,8 +691,38 @@ struct
       | _ => p
     end
 
+  (* the name a `->` after a pattern in parentheses or a tuple's wants *)
+  and viewWanted t = case t of T.RARROW => SOME (HsLanguage.One "ViewPatterns") | _ => NONE
+
+  (* `(e -> p)`, a view pattern (ViewPatterns), where `read` reads a
+     pattern: a pattern is tried first, and failing it, or with `->`
+     after it, the stream goes back and an expression is read *)
+  and viewPat read : A.pat =
+    if not (on HsLanguage.ViewPatterns) then read ()
+    else
+      let
+        val s = mark ()
+        val st = save ()
+        val tried = (SOME (read ()) handle HsSource.Error _ => NONE)
+        fun view () =
+          let
+            val e = !expHook ()
+            val () = expect (T.RARROW, "after the expression of a view pattern")
+            val p = viewPat read
+          in
+            mkP s (A.PView (e, p))
+          end
+      in
+        case tried of
+          SOME p => if !cur = T.RARROW then (restore st; view ()) else p
+        | NONE =>
+            (restore st;
+             (* neither: what the pattern's reading said *)
+             (view () handle HsSource.Error _ => (restore st; read ())))
+      end
+
   and parenPat s =
-    let val p = sigPat ()
+    let val p = viewPat sigPat
     in
       case !cur of
         T.RPAREN => (advance (); mkP s (A.PParen p))
@@ -692,13 +730,30 @@ struct
           let
             fun more acc =
               case !cur of
-                T.COMMA => (advance (); more (sigPat () :: acc))
+                T.COMMA => (advance (); more (viewPat sigPat :: acc))
               | T.RPAREN => (advance (); List.rev acc)
-              | _ => expected ("`,` or `)`", "in a tuple pattern")
+              | _ => expectedOr ("`,` or `)`", "in a tuple pattern", viewWanted)
           in
             mkP s (A.PTuple (more [p]))
           end
-      | _ => expected ("`,` or `)`", "in a pattern in parentheses")
+      | t =>
+          if (t = T.SEMI orelse t = T.VSEMI) andalso on HsLanguage.OrPatterns then
+            (* `(p1; ...; pn)`, an or-pattern (OrPatterns): its `;` maybe
+               layout's, as GHC's grammar has it *)
+            let
+              fun more acc =
+                case !cur of
+                  T.SEMI => (advance (); more (viewPat sigPat :: acc))
+                | T.VSEMI => (advance (); more (viewPat sigPat :: acc))
+                | T.RPAREN => (advance (); List.rev acc)
+                | _ => expected ("`;` or `)`", "in an or-pattern")
+            in
+              mkP s (A.POr (more [p]))
+            end
+          else
+            expectedOr ("`,` or `)`", "in a pattern in parentheses",
+                        fn T.SEMI => SOME (HsLanguage.One "OrPatterns") | T.VSEMI => SOME (HsLanguage.One "OrPatterns")
+                         | t => viewWanted t)
     end
 
   (* an operand: - and a numeric literal, or a run of apats *)
@@ -774,6 +829,8 @@ struct
     | A.PBang p => A.P (sp, A.PBang (toPat false p))
     | A.PRec (c, fs) => A.P (sp, A.PRec (c, fs))
     | A.PSig (p, t) => A.P (sp, A.PSig (toPat true p, t))
+    | A.PView (e, p) => A.P (sp, A.PView (e, toPat true p))
+    | A.POr ps => A.P (sp, A.POr (List.map (toPat true) ps))
     | _ => A.P (sp, x)
 
   fun pat () = toPat true (lseq ())
@@ -1565,8 +1622,8 @@ struct
       A.D (absorb (ann s, toksOf pa), A.DSig (vs, c, t))
     end
 
-  and save () = (L.save (), !seq, !pending, !trace)
-  and restore (m, k, p, t) = (L.restore m; seq := k; pending := p; trace := t)
+  (* a view pattern's expression (ViewPatterns) *)
+  val () = expHook := exp
 
   (* ---- declarations of the top level ---- *)
 

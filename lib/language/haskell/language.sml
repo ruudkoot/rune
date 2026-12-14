@@ -37,6 +37,7 @@ struct
     | MultiParamTypeClasses
     | NPlusKPatterns
     | NamedFieldPuns
+    | OrPatterns
     | OverlappingInstances
     | OverloadedStrings
     | ParallelListComp
@@ -55,6 +56,7 @@ struct
     | TypeApplications
     | TypeSynonymInstances
     | UndecidableInstances
+    | ViewPatterns
 
   datatype step = On of feature | Off of feature | Written of bool * string
 
@@ -102,6 +104,7 @@ struct
     | MultiParamTypeClasses => "MultiParamTypeClasses"
     | NPlusKPatterns => "NPlusKPatterns"
     | NamedFieldPuns => "NamedFieldPuns"
+    | OrPatterns => "OrPatterns"
     | OverlappingInstances => "OverlappingInstances"
     | OverloadedStrings => "OverloadedStrings"
     | ParallelListComp => "ParallelListComp"
@@ -120,6 +123,7 @@ struct
     | TypeApplications => "TypeApplications"
     | TypeSynonymInstances => "TypeSynonymInstances"
     | UndecidableInstances => "UndecidableInstances"
+    | ViewPatterns => "ViewPatterns"
 
   fun editionName Haskell98 = "Haskell98"
     | editionName Haskell2010 = "Haskell2010"
@@ -147,10 +151,10 @@ struct
                 ExplicitForAll, FieldSelectors, FlexibleContexts, FlexibleInstances, ForeignFunctionInterface,
                 FunctionalDependencies, GADTSyntax, GeneralizedNewtypeDeriving, HierarchicalModules,
                 ImportQualifiedPost, InstanceSigs, KindSignatures, LambdaCase, MultiParamTypeClasses, NPlusKPatterns,
-                NamedFieldPuns, OverlappingInstances, OverloadedStrings, ParallelListComp, PatternGuards,
+                NamedFieldPuns, OrPatterns, OverlappingInstances, OverloadedStrings, ParallelListComp, PatternGuards,
                 PostfixOperators, RecordWildCards, RelaxedPolyRec, ScopedTypeVariables, ShebangLine,
                 StandaloneDeriving, StarIsType, Strict, StrictData, TraditionalRecordSyntax, TupleSections, TypeApplications,
-                TypeSynonymInstances, UndecidableInstances]
+                TypeSynonymInstances, UndecidableInstances, ViewPatterns]
       fun insert (f, []) = [f]
         | insert (f, g :: gs) = if String.< (featureName f, featureName g) then f :: g :: gs else g :: insert (f, gs)
     in
@@ -259,7 +263,7 @@ struct
      row ("NullaryTypeClasses", U, U, [], SOME (BothForms, "use MultiParamTypeClasses")),
      row ("NumDecimals", U, U, [], NONE),
      row ("NumericUnderscores", U, U, [], NONE),
-     row ("OrPatterns", U, U, [], NONE),
+     row ("OrPatterns", S, S, [], NONE),
      row ("OverlappingInstances", S, S, [], SOME (BothForms, "")),
      row ("OverloadedLabels", U, U, [], NONE),
      row ("OverloadedLists", U, U, [], NONE),
@@ -320,7 +324,7 @@ struct
      row ("UnliftedDatatypes", U, U, [(true, "DataKinds"), (true, "StandaloneKindSignatures")], NONE),
      row ("UnliftedFFITypes", U, U, [], NONE),
      row ("UnliftedNewtypes", U, U, [], NONE),
-     row ("ViewPatterns", U, U, [], NONE)]
+     row ("ViewPatterns", S, S, [], NONE)]
 
   fun rowOf name = List.find (fn (r : row) => #name r = name) rows
 

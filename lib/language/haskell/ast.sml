@@ -58,9 +58,11 @@ struct
     | PPun
     | PRecWild
     | PSig of pat * ty
+    | PView of exp * pat
+    | POr of pat list
   and patitem = PA of pat | PO of qop
 
-  datatype exp = E of ann * exp_
+  and exp = E of ann * exp_
   and exp_ =
       EVar of name
     | ECon of name

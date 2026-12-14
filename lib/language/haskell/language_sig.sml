@@ -84,6 +84,8 @@ sig
     | MultiParamTypeClasses      (* a class of several parameters (M22) *)
     | NamedFieldPuns             (* `C {f}` for `C {f = f}`, in a pattern, a construction and an update *)
     | NPlusKPatterns             (* n+k patterns (98's 3.17.2), which 2010 removes *)
+    | OrPatterns                 (* `(p1; ...; pn)`, the first alternative that matches, none binding a variable
+                                    (GHC 9.12's, judged from its guide: 9.4.7 has it not) *)
     | OverlappingInstances       (* every instance of the module overlappable and overlapping (M22) *)
     | OverloadedStrings          (* a string literal `fromString "..."`, of IsString's types (M22c) *)
     | ParallelListComp           (* `[e | qs1 | qs2]`, the branches' bindings zipped *)
@@ -103,6 +105,7 @@ sig
     | TypeApplications           (* `f @t`, a type for the next specified variable of `f`'s type (M24) *)
     | TypeSynonymInstances       (* an instance at a type synonym, expanded (M22) *)
     | UndecidableInstances       (* an instance's context past the Paterson conditions, a depth of 200 (M22) *)
+    | ViewPatterns               (* `(e -> p)`: e applied to the value, and its result matched against p *)
 
   (* A step of a setting.
 

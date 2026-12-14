@@ -170,10 +170,12 @@ struct
         | A.PNPlusK (n, l) => (binder n; lit (span, l))
         | A.PSeq items => List.app (fn A.PA p => pat p | A.PO (A.ConOp c) => name c | A.PO (A.VarOp v) => name v) items
         | A.PSig (p, _) => pat p
+        | A.PView (e, p) => (exp e; pat p)
+        | A.POr ps => List.app pat ps
         | _ => ()
-      fun qop (A.VarOp n) = name n
+      and qop (A.VarOp n) = name n
         | qop (A.ConOp n) = name n
-      fun exp (A.E ({span, ...}, x)) =
+      and exp (A.E ({span, ...}, x)) =
         case x of
           A.EVar n => name n
         | A.ECon n => name n
@@ -249,6 +251,7 @@ struct
         | A.PAs (n, p) => if T.idEq (nameOf n, id) then SOME (nameSpan n) else inPat p
         | A.PLazy p => inPat p
         | A.PBang p => inPat p
+        | A.PView (_, p) => inPat p
         | A.PSeq items => first (List.mapPartial (fn A.PA p => SOME p | _ => NONE) items)
         | A.PSig (p, _) => inPat p
         | _ => NONE

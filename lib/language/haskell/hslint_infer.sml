@@ -303,9 +303,18 @@ struct
 
   (* ---- patterns (11.2) ---- *)
 
+  (* ViewPatterns: the locals a view's expression is checked among, those
+     of where its pattern is (`withViews`), and the variables the patterns
+     before it bind, as they are bound; the check of an expression,
+     tiExp's, set below *)
+  val viewEnv : env ref = ref empty
+  val leftBinds : (string * T.ty) list ref = ref []
+  val viewExp : (env * A.exp -> T.ty) ref = ref (fn _ => raise Fail "hslint: no check of a view's expression")
+  fun left (k, t) = leftBinds := (k, t) :: !leftBinds
+
   fun tiPat (A.P ({span, ...}, x)) : (string * T.ty) list * T.ty =
     case x of
-      A.PVar n => let val t = T.newTVar T.Star in ([(key n, t)], t) end
+      A.PVar n => let val t = T.newTVar T.Star in left (key n, t); ([(key n, t)], t) end
     | A.PWild => ([], T.newTVar T.Star)
     | A.PLit (l as A.Lit (ann, A.LString _)) =>
         (* compared by `==`, IsString having no superclass to give Eq *)
@@ -351,11 +360,36 @@ struct
           (List.concat bss, T.list a)
         end
     | A.PParen p => tiPat p
-    | A.PAs (n, p) => let val (bs, t) = tiPat p in ((key n, t) :: bs, t) end
+    | A.PAs (n, p) =>
+        let
+          val a = T.newTVar T.Star
+          val () = left (key n, a)
+          val (bs, t) = tiPat p
+        in
+          unify (span, "an as-pattern", a, t); ((key n, a) :: bs, a)
+        end
     | A.PLazy p => tiPat p
     | A.PBang p => tiPat p
     | A.PNPlusK (n, _) =>
-        let val a = T.newTVar T.Star in push [T.IsIn (cls "Integral", [a])]; ([(key n, a)], a) end
+        let val a = T.newTVar T.Star in push [T.IsIn (cls "Integral", [a])]; left (key n, a); ([(key n, a)], a) end
+    (* ViewPatterns' `(e -> p)`, of e's argument's type, its result p's *)
+    | A.PView (e, p) =>
+        let
+          val te = !viewExp (extendMono (!viewEnv, List.rev (!leftBinds)), e)
+          val (bs, tp) = tiPat p
+          val a = T.newTVar T.Star
+        in
+          unify (span, "a view pattern's expression and its pattern (ViewPatterns)", te, T.fn_ (a, tp)); (bs, a)
+        end
+    (* OrPatterns' `(p1; ...; pn)`: its alternatives of one type, none
+       binding a variable *)
+    | A.POr ps =>
+        let
+          val a = T.newTVar T.Star
+          val () = List.app (fn p => let val (_, t) = tiPat p in unify (A.spanOfPat p, "an alternative of an or-pattern", t, a) end) ps
+        in
+          ([], a)
+        end
     | A.PSeq [A.PA l, A.PO (A.ConOp c), A.PA r] => conPat (span, c, [l, r])
     (* M24: a pattern's signature, its names not in scope bound to fresh
        variables, in scope where the pattern's variables are *)
@@ -391,6 +425,20 @@ struct
 
   fun tiPats ps = let val (bss, ts) = ListPair.unzip (List.map tiPat ps) in (List.concat bss, ts) end
 
+  (* `withViews (env, f)`: `f ()`, the patterns it checks where `env`'s
+     locals are, each view's expression among them and the variables the
+     patterns before it bind *)
+  fun withViews (env : env, f) =
+    let
+      val saved = (!viewEnv, !leftBinds)
+      fun back () = (viewEnv := #1 saved; leftBinds := #2 saved)
+    in
+      viewEnv := env; leftBinds := [];
+      (f () before back ()) handle e => (back (); raise e)
+    end
+  fun tiPatIn (env, p) = withViews (env, fn () => tiPat p)
+  fun tiPatsIn (env, ps) = withViews (env, fn () => tiPats ps)
+
   (* ---- the bindings of a declaration list ---- *)
 
   datatype bind =
@@ -408,6 +456,7 @@ struct
     | A.PAs (n, p) => nameOf n :: binders p
     | A.PLazy p => binders p
     | A.PBang p => binders p
+    | A.PView (_, p) => binders p
     | A.PNPlusK (n, _) => [nameOf n]
     | A.PSeq items => List.concat (List.map (fn A.PA p => binders p | A.PO _ => []) items)
     | A.PSig (p, _) => binders p
@@ -479,10 +528,10 @@ struct
     | A.EApp (f, a) => fvExp (a, fvExp (f, acc))
     | A.ESeq items => List.foldl (fn (A.EA e, acc) => fvExp (e, acc) | (A.EO (A.VarOp n), acc) => key n :: acc | (_, acc) => acc)
                         acc items
-    | A.ELam (_, b) => fvExp (b, acc)
+    | A.ELam (ps, b) => fvExp (b, fvPats (ps, acc))
     | A.ELet (ds, b) => fvExp (b, fvDecls (ds, acc))
     | A.EIf (a, b, c) => fvExp (c, fvExp (b, fvExp (a, acc)))
-    | A.ECase (e, alts) => List.foldl (fn (A.Alt (_, _, r), acc) => fvRhs (r, acc)) (fvExp (e, acc)) alts
+    | A.ECase (e, alts) => List.foldl (fn (A.Alt (_, p, r), acc) => fvRhs (r, fvPats ([p], acc))) (fvExp (e, acc)) alts
     | A.EDo ss => fvStmts (ss, acc)
     | A.ETuple es => List.foldl fvExp acc es
     | A.EParen e => fvExp (e, acc)
@@ -502,7 +551,7 @@ struct
   and fvStmts (ss, acc) =
     List.foldl (fn (A.S (_, s), acc) =>
                   case s of
-                    A.SBind (_, e) => fvExp (e, acc)
+                    A.SBind (p, e) => fvExp (e, fvPats ([p], acc))
                   | A.SLet ds => fvDecls (ds, acc)
                   | A.SExp e => fvExp (e, acc))
       acc ss
@@ -515,13 +564,31 @@ struct
   and fvDecls (ds, acc) =
     List.foldl (fn (A.D (_, x), acc) =>
                   case x of
-                    A.DFun (_, r) => fvRhs (r, acc)
-                  | A.DPat (_, r) => fvRhs (r, acc)
+                    A.DFun (f, r) => fvRhs (r, fvPats (funArgs f, acc))
+                  | A.DPat (p, r) => fvRhs (r, fvPats ([p], acc))
                   | _ => acc)
       acc ds
+  (* the free variables of patterns' views' expressions (ViewPatterns) *)
+  and fvPats (ps, acc) =
+    List.foldl (fn (A.P (_, x), acc) =>
+                  case x of
+                    A.PView (e, p) => fvPats ([p], fvExp (e, acc))
+                  | A.PCon (_, ps) => fvPats (ps, acc)
+                  | A.PRec (_, fs) => fvPats (List.map #2 fs, acc)
+                  | A.PTuple ps => fvPats (ps, acc)
+                  | A.PList ps => fvPats (ps, acc)
+                  | A.PParen p => fvPats ([p], acc)
+                  | A.PAs (_, p) => fvPats ([p], acc)
+                  | A.PLazy p => fvPats ([p], acc)
+                  | A.PBang p => fvPats ([p], acc)
+                  | A.PSig (p, _) => fvPats ([p], acc)
+                  | A.PSeq items => fvPats (List.mapPartial (fn A.PA p => SOME p | _ => NONE) items, acc)
+                  | A.POr ps => fvPats (ps, acc)
+                  | _ => acc)
+      acc ps
 
-  fun fvBind (Fun {clauses, ...}) = List.foldl (fn ((_, r), acc) => fvRhs (r, acc)) [] clauses
-    | fvBind (Pat {rhs, ...}) = fvRhs (rhs, [])
+  fun fvBind (Fun {clauses, ...}) = List.foldl (fn ((ps, r), acc) => fvRhs (r, fvPats (ps, acc))) [] clauses
+    | fvBind (Pat {pat, rhs, ...}) = fvRhs (rhs, fvPats ([pat], []))
 
   (* the declaration groups of a list of bindings, dependencies first;
      under RelaxedPolyRec (2010's 4.5.1), as `relaxed b` says of a
@@ -569,7 +636,7 @@ struct
     | A.ELam (ps, b) =>
         scoped (fn () =>
           let
-            val (binds, ts) = tiPats ps
+            val (binds, ts) = tiPatsIn (env, ps)
             val r = tiExp (extendMono (env, binds)) b
           in
             T.fnMany (ts, r)
@@ -590,7 +657,7 @@ struct
           List.app (fn A.Alt ({span = sp, ...}, p, rhs) =>
                       scoped (fn () =>
                         let
-                          val (binds, tp) = tiPat p
+                          val (binds, tp) = tiPatIn (env, p)
                           val () = unify (A.spanOfPat p, "a pattern of `case` (exp.case.type.pats)", tp, te)
                         in
                           unify (sp, "the bodies of `case` (exp.case.type.bodies)", tiRhs (extendMono (env, binds), rhs), r)
@@ -610,7 +677,7 @@ struct
                 case s of
                   A.SExp e => monadicIn (env, e, T.newTVar T.Star, fn () => go (env, rest))
                 | A.SBind (p, e) =>
-                    let val (binds, tp) = tiPat p
+                    let val (binds, tp) = tiPatIn (env, p)
                     in monadicIn (env, e, tp, fn () => go (extendMono (env, binds), rest)) end
                 | A.SLet ds => go (tiDecls (env, ds), rest)
           and monadicIn (env, e, ta, rest) =
@@ -649,7 +716,7 @@ struct
                   A.SBind (p, g) =>
                     let
                       val tg = tiExp env g
-                      val (binds, tp) = tiPat p
+                      val (binds, tp) = tiPatIn (env, p)
                     in
                       unify (A.spanOfExp g, "a generator (exp.comp.gen.type)", tg, T.list tp);
                       go (extendMono (env, binds), rest)
@@ -904,7 +971,7 @@ struct
                 | A.SBind (p, g) =>
                     let
                       val tg = tiExp env g
-                      val (binds, tp) = tiPat p
+                      val (binds, tp) = tiPatIn (env, p)
                     in
                       unify (A.spanOfExp g, "a pattern guard (exp.guard.pattern.type)", tg, tp);
                       quals (extendMono (env, binds), rest)
@@ -925,7 +992,7 @@ struct
     List.app (fn (ps, rhs) =>
                 scoped (fn () =>
                   let
-                    val (binds, ts) = tiPats ps
+                    val (binds, ts) = tiPatsIn (env, ps)
                     val r = tiRhs (extendMono (env, binds), rhs)
                   in
                     unify (span, "a clause", T.fnMany (ts, r), t)
@@ -1109,7 +1176,7 @@ struct
         case b of
           Fun {id, ...} => let val t = T.newTVar T.Star in ([(id, t)], NONE) end
         | Pat {pat, ...} =>
-            let val (binds, t) = tiPat pat
+            let val (binds, t) = tiPatIn (env, pat)
             in (List.map (fn (k, t) => (valOf (List.find (fn id => T.idKey id = k) (bound b)), t)) binds, SOME t) end
       val ((assumed, ()), ps) =
         collecting (fn () => scoped (fn () =>
@@ -1195,6 +1262,8 @@ struct
     in
       go (env0, groupsOf (bindsOf decls, fn _ => relaxed, fn k => M.member (sigs, k)))
     end
+
+  val () = viewExp := (fn (env, e) => tiExp env e)
 
   (* ---- the top level of a group of modules (11.6.4) ---- *)
 
