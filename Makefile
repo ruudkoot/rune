@@ -1398,7 +1398,7 @@ WIN_SRCS    := runtime/main.c runtime/stack/interp.c $(RT_SRCS) runtime/sys/sys_
 # runtime/register for Windows: its loop and its instruction set's part in place of
 # the stack bytecode's (runtime/stack/isa_stack.c), as bin/runevm-asan is built
 WIN_NEW_SRCS := runtime/main.c runtime/register/interp.c runtime/register/debug_loop.c runtime/register/isa_regs.c runtime/register/live.c $(JIT_SRCS_X64) $(filter-out runtime/stack/isa_stack.c,$(RT_SRCS)) runtime/sys/sys_win.c
-WIN_LIBS    := -lws2_32 -ladvapi32 -lshell32 -luser32 -lpsapi
+WIN_LIBS    := -lws2_32 -ladvapi32 -lshell32 -luser32 -lpsapi -liphlpapi
 FFI_WIN64_PREFIX ?= build/deps/libffi-win64/install
 FFI_WIN32_PREFIX ?= build/deps/libffi-win32/install
 FFI_WIN64_ENABLED := $(if $(filter no,$(FFI)),,$(wildcard $(FFI_WIN64_PREFIX)/include/ffi.h))
@@ -1907,7 +1907,7 @@ check-docs: check-docs-generated bin/rune-test bin/rune-doc-check
 
 check-docs-generated: $(RUNE) $(RUNEDOC) FORCE
 	$(RUNE_STACK) --basis-check
-	$(RUNEDOC) --lint lib/basis/*.sml lib/random/*.sml lib/rational/*.sml lib/bdd/*.sml lib/simplex/*.sml lib/fd/*.sml lib/test/property/*.sml lib/test/property/basis/*.sml lib/test/property/basis/*/*.sml lib/test/unit/*.sml lib/test/runner/*.sml lib/language/c/*.sml lib/language/haskell/*.sml lib/language/prolog/*/*.sml lib/language/scheme/*/*.sml lib/ffi/model/*.sml lib/ffi/marshal/*.sml lib/ffi/runtime/*.sml lib/sdl/*.sml lib/ffi/win32/common/*.sml lib/ffi/win32/native/*.sml lib/ffi/win32/sdldriver/*.sml lib/ffi/win32/model/*.sml lib/ffi/win32/mock/*.sml $(foreach l,$(REPL_LIBS),lib/$(l)/*.sml) lib/compiler/*.sml lib/compiler/*/*.sml src/*/*.sml && echo "lint-docs: OK (the comments of the libraries and of src are in the language of doc comments)"
+	$(RUNEDOC) --lint lib/basis/*.sml lib/random/*.sml lib/rational/*.sml lib/bdd/*.sml lib/simplex/*.sml lib/fd/*.sml lib/test/property/*.sml lib/test/property/basis/*.sml lib/test/property/basis/*/*.sml lib/test/unit/*.sml lib/test/runner/*.sml lib/language/c/*.sml lib/language/haskell/*.sml lib/language/prolog/*/*.sml lib/language/scheme/*/*.sml lib/ffi/model/*.sml lib/ffi/marshal/*.sml lib/ffi/runtime/*.sml lib/sdl/*.sml lib/ffi/win32/common/*.sml lib/ffi/win32/native/*.sml lib/ffi/win32/sdldriver/*.sml lib/ffi/win32/model/*.sml lib/ffi/win32/mock/*.sml lib/net/*.sml lib/net/addr/*.sml lib/net/sim/*.sml $(foreach l,$(REPL_LIBS),lib/$(l)/*.sml) lib/compiler/*.sml lib/compiler/*/*.sml src/*/*.sml && echo "lint-docs: OK (the comments of the libraries and of src are in the language of doc comments)"
 	$(RUNEDOC) $(DOCS_BASIS) --check
 	$(RUNEDOC) $(DOCS_RANDOM) --check
 	$(RUNEDOC) $(DOCS_RATIONAL) --check
@@ -1931,6 +1931,9 @@ check-docs-generated: $(RUNE) $(RUNEDOC) FORCE
 	$(RUNEDOC) $(DOCS_SDL) --check
 	$(RUNEDOC) $(DOCS_WIN32_SDL_DRIVER) --check
 	$(RUNEDOC) $(DOCS_WIN32_NATIVE) --check
+	$(RUNEDOC) $(DOCS_NET_ADDR) --check
+	$(RUNEDOC) $(DOCS_NET) --check
+	$(RUNEDOC) $(DOCS_NET_SIM) --check
 	$(foreach l,$(DOC_LIBS),$(RUNEDOC) $(call docs_lib,$(l)) $(if $(and $(filter $(l),$(ARTIFACT_LIBS)),$(wildcard docs/lib/$(l)/artifacts.tsv)),--artifacts-dir docs/lib/$(l),) --check &&) true
 	$(RUNEDOC) $(DOCS_OVERVIEW) --check
 	$(RUNEDOC) --palette docs/lib/palette --check
@@ -1961,6 +1964,17 @@ DOCS_UNIT := --lib lib --library test/unit --out docs/lib/test/unit --basis-docs
 DOCS_RUNNER := --lib lib --library test/runner --out docs/lib/test/runner --basis-docs ../../basis \
                --library-docs collections ../../collections --library-docs test/unit ../unit --library-docs terminal ../../terminal \
                --conventions ../../conventions.md
+# the networking libraries (docs/plans/lib/net.md): the addresses, which
+# every SML system builds, the sockets and the simulated network, each in a
+# directory of its own beside the others (runedoc removes from its output
+# what it did not write)
+DOCS_NET_ADDR := --lib lib --library net/addr --out docs/lib/net-addr --basis-docs ../basis \
+                 --conventions ../conventions.md
+DOCS_NET := --lib lib --library net --out docs/lib/net --basis-docs ../basis \
+            --library-docs net/addr ../net-addr --conventions ../conventions.md
+DOCS_NET_SIM := --lib lib --library net/sim --out docs/lib/net-sim --basis-docs ../basis \
+                --library-docs net/addr ../net-addr --library-docs net ../net --library-docs random ../random \
+                --conventions ../conventions.md
 DOCS_WIN32_MODEL := --lib lib --library ffi/win32/model --out docs/lib/ffi/win32/model --basis-docs ../../../basis \
                     --library-docs ffi/win32/common ../common --library-docs unicode ../../../unicode \
                     --conventions ../../../conventions.md
@@ -2113,6 +2127,9 @@ DOCS_OVERVIEW := --lib lib --overview docs/lib \
 	--library-page dap \
 	--library-page zmtp \
 	--library-page jupyter \
+	--library-page net/addr net-addr \
+	--library-page net \
+	--library-page net/sim net-sim \
 	--library-page digest \
 	--library-page compress \
 	--library-page color \
@@ -2178,6 +2195,9 @@ docs: $(RUNEDOC) $(RUNE) $(RUNEVM_REGISTER) FORCE
 	$(RUNEDOC) $(DOCS_SDL)
 	$(RUNEDOC) $(DOCS_WIN32_SDL_DRIVER)
 	$(RUNEDOC) $(DOCS_WIN32_NATIVE)
+	$(RUNEDOC) $(DOCS_NET_ADDR)
+	$(RUNEDOC) $(DOCS_NET)
+	$(RUNEDOC) $(DOCS_NET_SIM)
 	$(foreach l,$(filter-out $(ARTIFACT_LIBS),$(DOC_LIBS)),$(RUNEDOC) $(call docs_lib,$(l)) &&) true
 	$(foreach l,$(ARTIFACT_LIBS),$(call docs_with_artifacts,$(l)) &&) true
 	$(RUNEDOC) $(DOCS_OVERVIEW)

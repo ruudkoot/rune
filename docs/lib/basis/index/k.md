@@ -10,6 +10,11 @@
 - `killpid_arg` (type): [POSIX_PROCESS](../sig/POSIX_PROCESS.md#type-killpid_arg)
 - `Kind` (str): [OS_IO](../sig/OS_IO.md#str-kind)
 - `kind` (val): [OS_IO](../sig/OS_IO.md#val-kind)
+- `Opt.keepAlive` (val): [NET_SYS](../sig/NET_SYS.md#val-opt.keepalive)
+- `Opt.keepCount` (val): [NET_SYS](../sig/NET_SYS.md#val-opt.keepcount)
+- `Opt.keepIdle` (val): [NET_SYS](../sig/NET_SYS.md#val-opt.keepidle)
+- `Opt.keepInterval` (val): [NET_SYS](../sig/NET_SYS.md#val-opt.keepinterval)
+- `Opt.kind` (val): [NET_SYS](../sig/NET_SYS.md#val-opt.kind)
 - `V.kill` (val): [POSIX_TTY](../sig/POSIX_TTY.md#val-v.kill)
 
 ---

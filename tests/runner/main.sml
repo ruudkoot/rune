@@ -290,6 +290,9 @@ struct
     @ List.map (fn h => {name = h, probe = "test -x " ^ Sh.quote (#program (Hosts.get h)), hint = "run: make hosts HOSTS=" ^ h}) Lang.hosts
     @ [{name = "oracle-corpora", probe = "test -r \"$RUNE_ORACLE_HOL4\" && test -r \"$RUNE_ORACLE_MLTON\"",
         hint = "set RUNE_ORACLE_HOL4 and RUNE_ORACLE_MLTON to the build files of tests/lsp/README.md, Keeping what is computed"}]
+    @ [{name = "strace", probe = "command -v strace", hint = "install strace (apt, dnf, pacman: strace)"}]
+    @ [{name = "netns", probe = "unshare -rnm true && command -v tc && command -v ip",
+        hint = "Linux with unprivileged user namespaces (sysctl kernel.unprivileged_userns_clone=1; Ubuntu: kernel.apparmor_restrict_unprivileged_userns=0) and iproute2 (apt: iproute2)"}]
     @ [{name="jupyter-client",probe="python3 -c 'import jupyter_client, zmq'",
         hint="install jupyter_client and pyzmq for python3 (Ubuntu: python3-jupyter-client python3-zmq)"}]
     (* the other systems of the libraries' host suites (Tools.hostLibSuites) *)

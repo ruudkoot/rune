@@ -267,6 +267,8 @@ tests/layouts/tables.py	python	P2.14	retired	83f48bc289683fb39410d16bc5bf444efad
 tests/lib/digest/gen-vectors.py	python	P2.15	retired	a80fe5f2b55adc0af85e58b5ccc96701a5827696	tools/generate/fixtures.sml	P2.15-full-shadow-pins-hosts-and-faults; CLI=bin/rune-generate digest-vectors
 tests/lib/jupyter/interop.sh	shell	P2.12	retired	7d9b70aa15ed2a98baf0b900a40f8d015823779b	tests/runner/protocolchecks.sml	p2.12/root-final.log+kernel-windows-new.log+dap-windows-new.log+faults.log
 tests/lib/jupyter/interop/client.py	python	Retain: independent oracles/peers	retained	ac40165b11ea2b033bdd40a8bd8bd1d0f97eeaff	-	independent oracles/peers
+tests/lib/net/addr/gen_vectors.py	python	Retain: independent oracles/peers	retained	ec03dd8471ba9cd059167a589bfc71a0f9f23664	-	independent oracles/peers
+tests/lib/net/interop/peer.py	python	Retain: independent oracles/peers	retained	18fe89a77b2fd71da1b7efe2488fda1c46deaa5c	-	independent oracles/peers
 tests/lib/sqlite/z3_planner.py	python	Retain: independent oracles/peers	retained	e712621bbcb0f6b6ca56cfc875d50e4c5464f218	-	independent Z3 proof of SqlitePlan rewrites (3-valued logic, value order, affinities); sqliteconf --z3-check
 tests/lib/zmtp/interop.sh	shell	P2.12	retired	1a5b3e8fe95ce694de03c59e03da088877325f38	tests/runner/protocolchecks.sml	p2.12/root-final.log+kernel-windows-new.log+dap-windows-new.log+faults.log
 tests/lib/zmtp/interop/peer.py	python	Retain: independent oracles/peers	retained	6b7878b38144398b68557d7dc66bd40aec9b6a56	-	independent oracles/peers

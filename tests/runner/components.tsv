@@ -358,6 +358,13 @@ tests/lib/markdown/*	markdown
 examples/markdown/*	markdown
 lib/math/*	math
 tests/lib/math/*	math
+lib/net/*	net
+tests/lib/net/*	net
+examples/net/*	net
+lib/net/addr/*	net/addr
+tests/lib/net/addr/*	net/addr
+lib/net/sim/*	net/sim
+tests/lib/net/sim/*	net/sim
 lib/opentype/*	opentype
 tests/lib/opentype/*	opentype
 examples/opentype/*	opentype

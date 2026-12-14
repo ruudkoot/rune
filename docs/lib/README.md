@@ -68,6 +68,9 @@ Library is what every program starts with.
 | [Debug Adapter Protocol](dap/README.md) `dap` | The Debug Adapter Protocol's messages. Requests, responses and events are values, read from JSON and written to it, framed as the protocol frames them. |
 | [ZMTP](zmtp/README.md) `zmtp` | ZeroMQ's sockets over ZMTP 3.1 with the NULL mechanism, on the Basis's TCP sockets, and the bytes of that protocol: the greeting, the frames and the commands. |
 | [Jupyter](jupyter/README.md) `jupyter` | Jupyter's messaging protocol for a kernel: the connection file, the signed messages of the wire, and a kernel's loop on its five channels, the language's part given as handlers. |
+| [Network addresses](net-addr/README.md) `net/addr` | Network addresses as values: IPv4 and IPv6 addresses with their strict text and the IANA special-purpose registries (`IpAddr`), CIDR prefixes (`IpPrefix`), longest-prefix-match tables (`IpTrie`) and sets of addresses (`IpSet`), the addresses of sockets (`SockAddr`), `host:port` text (`HostPort`) and IEEE 802 hardware addresses (`MacAddr`). |
+| [Networking](net/README.md) `net` | Sockets of TCP, UDP and the file system, written in direct style: a call returns when it is done, or raises `NetError.Error` with the kind of the failure, the operation, the address and how many bytes moved. Every call that waits takes a deadline (`NetDeadline`), on a clock the driver owns, so that a program and its tests can bound every wait; a deadline that passes moves nothing. |
+| [Simulated networks](net-sim/README.md) `net/sim` | A simulated network for tests (`SimNet`): hosts with addresses, links with latency, loss, reordering and bandwidth, partitions, a virtual clock and a seed, under the networking library's driver, so that the code of `Tcp`, `Udp`, `NetConn` and `NetLoop` runs in it unchanged and the same seed gives the same run, event for event. |
 
 ## Data formats
 

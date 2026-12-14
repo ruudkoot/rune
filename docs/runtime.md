@@ -859,7 +859,10 @@ D11):
   `poll` first, which a signal ends whatever `SA_RESTART` says, and the
   read is begun again where the interrupt is masked. `OS.IO.poll` ended by
   it raises it the same way, so that a program that waits for several
-  descriptors can be interrupted. Every other call into the system is begun again,
+  descriptors can be interrupted, and so do the waits of `NetSys` (`wait`,
+  `Poller.wait`); masked, they wait on for the time that is left. Windows,
+  where no signal ends `WSAPoll`, waits in slices of 50 ms while the
+  interrupt is caught. Every other call into the system is begun again,
   as before, and the interrupt waits for the next poll; a primitive that is
   running finishes first, but `=`, whose walk is one primitive and may be long:
   it reads the flag every 2^16 steps and, finding it set and not masked, gives
@@ -1214,6 +1217,24 @@ case-sensitive directories, so lowercasing can change the named object.
 Temporary names and link targets retain their native spelling. WTF-8 preserves
 lone UTF-16 surrogates at every Windows boundary.
 A restored image refreshes `OS.Path` for the restoring operating system.
+
+The networking calls of `NetSys` (sys.h, *Networking*; the primitives
+`net_*`, [bytecode.md](bytecode.md)) keep to stricter rules than the rest of
+the layer, so that a concurrent runtime can make them from several threads
+(docs/plans/lib/net.md, D2 and R5): each answers `r >= 0` or a negated error
+(`EWOULDBLOCK` given as `EAGAIN`) and reads and sets neither `sys_errno` nor
+a buffer of the layer's, an address crosses the boundary in one encoding
+of the layer's (a family byte, then big-endian fields) rather than as a
+`sockaddr`, an option by NetSys's number, and the cold calls -- the
+resolver, the interfaces -- answer in a buffer the caller frees. A socket
+is made close-on-exec (on Windows non-inheritable) always, and
+non-blocking where asked. Readiness is epoll on Linux, `poll` on other
+POSIX systems and `WSAPoll` on Windows, in a poller the program keeps
+(`NetSys.Poller`); a poller made before a fork answers `EBADF` in the child.
+A `write` of the POSIX layer to a socket whose peer has gone fails with
+`EPIPE`: `SIGPIPE` is held off around it and taken back where the
+descriptor is a socket, so that a pipe keeps its signal. The databases of
+hosts, protocols and services answer in malloc'd buffers too.
 
 A call the platform cannot make answers `ENOSYS`, which the library turns
 into `OS.SysErr`. Which those are is listed per platform in
