@@ -319,7 +319,7 @@ struct
          | NONE => lambda (env, List.map (patType env) ps, NONE, ps, b))
     | A.ELet (ds, b) => localBindings (env, ds, fn env' => exp (env', want) b)
     | A.EIf (c, t, f) => C.ifBool (exp (env, SOME boolTy) c, exp (env, want) t, exp (env, want) f)
-    | A.ECase (s, alts) => caseOf (env, want, s, alts)
+    | A.ECase (s, alts) => caseOf (env, want, span, s, alts)
     | A.EDo ss => doBlock (env, want, span, ss)
     | A.ETuple es =>
         let
@@ -522,20 +522,33 @@ struct
       C.lam (ListPair.map Core.ValBinder (names, ptys), m)
     end
 
-  and caseOf (env, want, s, alts) =
-    let
-      val scrut =
-        exp (env, NONE) s
-        handle Untyped _ =>
-          (case List.mapPartial (fn A.Alt (_, p, _) => (SOME (patType env p) handle Untyped _ => NONE)) alts of
-             t :: _ => exp (env, SOME t) s
-           | [] => raise Untyped ("a case's scrutinee at " ^ #file (A.spanOfExp s) ^ ":" ^ Int.toString (#start (A.spanOfExp s))))
-    in
-      C.atom (scrut, fn (a, t) =>
-        Mt.guarded (env, [(a, C.lazyTy t)],
-                    List.map (fn A.Alt (_, p, r) => (([p], fn (env', fl) => rhs (env', want, r, fl)), arms (want, [p], r))) alts,
-                    fn t => C.fail ("exn_pattern", "no match in a case", t)))
-    end
+  (* A `case` of no alternatives (EmptyCase): its scrutinee forced, through
+     every newtype at its head, then a match that fails, at the type the
+     checker gave the `case` where nothing wants one *)
+  and caseOf (env, want, span, s, []) =
+      let
+        val t =
+          case (want, V.records ("case", span)) of
+            (SOME t, _) => t
+          | (NONE, E.Mono ty :: _) => V.ty env ty
+          | (NONE, _) => bug "a case of no alternatives and no type"
+      in
+        C.forceRep (exp (env, NONE) s, fn () => C.fail ("exn_pattern", "no match in a case", t))
+      end
+    | caseOf (env, want, _, s, alts) =
+      let
+        val scrut =
+          exp (env, NONE) s
+          handle Untyped _ =>
+            (case List.mapPartial (fn A.Alt (_, p, _) => (SOME (patType env p) handle Untyped _ => NONE)) alts of
+               t :: _ => exp (env, SOME t) s
+             | [] => raise Untyped ("a case's scrutinee at " ^ #file (A.spanOfExp s) ^ ":" ^ Int.toString (#start (A.spanOfExp s))))
+      in
+        C.atom (scrut, fn (a, t) =>
+          Mt.guarded (env, [(a, C.lazyTy t)],
+                      List.map (fn A.Alt (_, p, r) => (([p], fn (env', fl) => rhs (env', want, r, fl)), arms (want, [p], r))) alts,
+                      fn t => C.fail ("exn_pattern", "no match in a case", t)))
+      end
 
   and rhs (env, want, A.Rhs (_, x), fl) =
     case x of

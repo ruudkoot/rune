@@ -18,6 +18,7 @@ struct
     | DisambiguateRecordFields
     | DoAndIfThenElse
     | DuplicateRecordFields
+    | EmptyCase
     | EmptyDataDecls
     | EmptyDataDeriving
     | ExplicitForAll
@@ -34,6 +35,7 @@ struct
     | KindSignatures
     | LambdaCase
     | MultiParamTypeClasses
+    | MultiWayIf
     | NPlusKPatterns
     | NamedFieldPuns
     | OverlappingInstances
@@ -41,6 +43,7 @@ struct
     | ParallelListComp
     | PatternGuards
     | PostfixOperators
+    | QualifiedDo
     | RecordWildCards
     | RelaxedPolyRec
     | ScopedTypeVariables
@@ -80,6 +83,7 @@ struct
     | DisambiguateRecordFields => "DisambiguateRecordFields"
     | DoAndIfThenElse => "DoAndIfThenElse"
     | DuplicateRecordFields => "DuplicateRecordFields"
+    | EmptyCase => "EmptyCase"
     | EmptyDataDecls => "EmptyDataDecls"
     | EmptyDataDeriving => "EmptyDataDeriving"
     | ExplicitForAll => "ExplicitForAll"
@@ -96,6 +100,7 @@ struct
     | KindSignatures => "KindSignatures"
     | LambdaCase => "LambdaCase"
     | MultiParamTypeClasses => "MultiParamTypeClasses"
+    | MultiWayIf => "MultiWayIf"
     | NPlusKPatterns => "NPlusKPatterns"
     | NamedFieldPuns => "NamedFieldPuns"
     | OverlappingInstances => "OverlappingInstances"
@@ -103,6 +108,7 @@ struct
     | ParallelListComp => "ParallelListComp"
     | PatternGuards => "PatternGuards"
     | PostfixOperators => "PostfixOperators"
+    | QualifiedDo => "QualifiedDo"
     | RecordWildCards => "RecordWildCards"
     | RelaxedPolyRec => "RelaxedPolyRec"
     | ScopedTypeVariables => "ScopedTypeVariables"
@@ -137,14 +143,14 @@ struct
     let
       val fs = [AllowAmbiguousTypes, BlockArguments, ConstrainedClassMethods, Cpp, CycleDefaultScc, DatatypeContexts,
                 DefaultSignatures, DeriveAnyClass, DeriveFunctor, DerivingStrategies, DerivingVia,
-                DisambiguateRecordFields, DoAndIfThenElse, DuplicateRecordFields, EmptyDataDecls, EmptyDataDeriving,
-                ExplicitForAll, FieldSelectors, FlexibleContexts, FlexibleInstances, ForeignFunctionInterface,
-                FunctionalDependencies, GADTSyntax, GeneralizedNewtypeDeriving, HierarchicalModules,
-                ImportQualifiedPost, InstanceSigs, KindSignatures, LambdaCase, MultiParamTypeClasses, NPlusKPatterns,
-                NamedFieldPuns, OverlappingInstances, OverloadedStrings, ParallelListComp, PatternGuards,
-                PostfixOperators, RecordWildCards, RelaxedPolyRec, ScopedTypeVariables, ShebangLine,
-                StandaloneDeriving, StarIsType, TraditionalRecordSyntax, TupleSections, TypeApplications,
-                TypeSynonymInstances, UndecidableInstances]
+                DisambiguateRecordFields, DoAndIfThenElse, DuplicateRecordFields, EmptyCase, EmptyDataDecls,
+                EmptyDataDeriving, ExplicitForAll, FieldSelectors, FlexibleContexts, FlexibleInstances,
+                ForeignFunctionInterface, FunctionalDependencies, GADTSyntax, GeneralizedNewtypeDeriving,
+                HierarchicalModules, ImportQualifiedPost, InstanceSigs, KindSignatures, LambdaCase,
+                MultiParamTypeClasses, MultiWayIf, NPlusKPatterns, NamedFieldPuns, OverlappingInstances,
+                OverloadedStrings, ParallelListComp, PatternGuards, PostfixOperators, QualifiedDo, RecordWildCards,
+                RelaxedPolyRec, ScopedTypeVariables, ShebangLine, StandaloneDeriving, StarIsType,
+                TraditionalRecordSyntax, TupleSections, TypeApplications, TypeSynonymInstances, UndecidableInstances]
       fun insert (f, []) = [f]
         | insert (f, g :: gs) = if String.< (featureName f, featureName g) then f :: g :: gs else g :: insert (f, gs)
     in
@@ -202,7 +208,7 @@ struct
      row ("DoAndIfThenElse", S, S, [], NONE),
      alias ("DoRec", "RecursiveDo", U, U, [], SOME (BothForms, "use RecursiveDo")),
      row ("DuplicateRecordFields", S, S, [(true, "DisambiguateRecordFields")], NONE),
-     row ("EmptyCase", U, U, [], NONE),
+     row ("EmptyCase", S, S, [], NONE),
      row ("EmptyDataDecls", S, S, [], NONE),
      row ("EmptyDataDeriving", S, S, [], NONE),
      row ("ExistentialQuantification", U, U, [(true, "ExplicitForAll")], NONE),
@@ -242,7 +248,7 @@ struct
      row ("MonoLocalBinds", U, U, [], NONE),
      row ("MonomorphismRestriction", S, U, [], NONE),
      row ("MultiParamTypeClasses", S, S, [(true, "ConstrainedClassMethods")], NONE),
-     row ("MultiWayIf", U, U, [], NONE),
+     row ("MultiWayIf", S, S, [], NONE),
      row ("MultilineStrings", U, U, [], NONE),
      row ("NPlusKPatterns", S, S, [], NONE),
      row ("NamedDefaults", U, U, [], NONE),
@@ -271,7 +277,7 @@ struct
      row ("PolyKinds", U, U, [(true, "KindSignatures")], NONE),
      alias ("PolymorphicComponents", "RankNTypes", U, U, [(true, "ExplicitForAll")], NONE),
      row ("PostfixOperators", S, S, [], NONE),
-     row ("QualifiedDo", U, U, [], NONE),
+     row ("QualifiedDo", S, S, [], NONE),
      row ("QuantifiedConstraints", U, U, [(true, "ExplicitForAll")], NONE),
      row ("QuasiQuotes", U, U, [], NONE),
      alias ("Rank2Types", "RankNTypes", U, U, [(true, "ExplicitForAll")], NONE),

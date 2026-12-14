@@ -73,6 +73,11 @@ sig
      result is `false`. *)
   val closeImplicit : unit -> bool
 
+  (* `closeIf ()` is `closeImplicit` for a multi-way `if`'s guards: where
+     the context on top is theirs it is closed and the result is `true`;
+     otherwise nothing changes and the result is `false` (MultiWayIf). *)
+  val closeIf : unit -> bool
+
   (* `peek k` is the `k`th written token after the current one, from 0,
      as the lexer read it: layout does not see that far. *)
   val peek : int -> HsToken.token

@@ -1,0 +1,7 @@
+one two three => 23
+start lookup stopped => nothing
+lookup pair => 6
+[2,2,2,2,12,12,12,12]
+two unit => 42
+nested => [1,10,2,20]
+ => 'c'

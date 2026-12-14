@@ -797,6 +797,7 @@ struct
     | T.INTEGER _ => true | T.FLOAT _ => true | T.CHAR _ => true | T.STRING _ => true
     | T.LPAREN => true | T.LBRACKET => true
     | T.LET => true | T.IF => true | T.CASE => true | T.DO => true | T.BACKSLASH => true
+    | T.QDO _ => true
     | T.VARSYM "-" => true
     | _ => false
 
@@ -915,7 +916,7 @@ struct
                  (advance ();
                   let val alts = block ("an alternative", "the alternatives of `\\case`", startsAlt, alt)
                   in
-                    if null alts then failFrom (s, "a `\\case` with no alternatives") else ();
+                    if null alts then noAlternatives (s, "a `\\case` with no alternatives") else ();
                     mkE s (A.ELamCase alts)
                   end)
                else lambda s
@@ -947,6 +948,8 @@ struct
            end)
       | T.IF =>
           (advance ();
+           if on HsLanguage.MultiWayIf andalso (!cur = T.BAR orelse !cur = T.LBRACE) then multiIf s
+           else
            let
              (* DoAndIfThenElse (Haskell 2010's 3.6, `if exp [;] then exp [;]
                 else exp`): a semicolon before `then` or `else`, written or
@@ -955,6 +958,9 @@ struct
              fun semi t = if on HsLanguage.DoAndIfThenElse andalso semiBefore t (!cur) then advance () else ()
              fun lacks t tok = if lacking HsLanguage.DoAndIfThenElse andalso semiBefore t tok
                                then SOME (HsLanguage.One "DoAndIfThenElse") else NONE
+             (* `if |`, a multi-way `if`, which MultiWayIf allows *)
+             val () = if !cur = T.BAR then expectedOr ("an expression", "", fn _ => SOME (HsLanguage.One "MultiWayIf"))
+                      else ()
              val c = exp ()
              val () = semi T.THEN
              val () = expectOr (T.THEN, "after the condition of `if`", lacks T.THEN)
@@ -972,21 +978,53 @@ struct
              val () = expect (T.OF, "after the scrutinee of `case`")
              val alts = block ("an alternative", "the alternatives of `case`", startsAlt, alt)
            in
-             if null alts then failFrom (s, "a `case` with no alternatives") else ();
+             if null alts then noAlternatives (s, "a `case` with no alternatives") else ();
              mkE s (A.ECase (e, alts))
            end)
-      | T.DO =>
-          (advance ();
-           let val ss = block ("a statement", "a `do` block", startsStmt, stmt)
-           in
-             (case List.rev ss of
-                A.S (_, A.SExp _) :: _ => ()
-              | A.S (a, A.SLet _) :: _ => failAt (a, "the last statement of a `do` block is a `let`, not an expression")
-              | A.S (a, A.SBind _) :: _ => failAt (a, "the last statement of a `do` block is a binding `<-`, not an expression")
-              | [] => failFrom (s, "a `do` block with no statements"));
-             mkE s (A.EDo ss)
-           end)
+      | T.DO => (advance (); mkE s (A.EDo (doStmts s)))
+      (* `M.do`, whose operations are `M`'s (QualifiedDo) *)
+      | T.QDO q => (advance (); mkE s (A.EQualDo (q, doStmts s)))
       | _ => fexp ()
+    end
+
+  (* a `do` block's statements, after its `do`, the last an expression *)
+  and doStmts s =
+    let val ss = block ("a statement", "a `do` block", startsStmt, stmt)
+    in
+      (case List.rev ss of
+         A.S (_, A.SExp _) :: _ => ()
+       | A.S (a, A.SLet _) :: _ => failAt (a, "the last statement of a `do` block is a `let`, not an expression")
+       | A.S (a, A.SBind _) :: _ => failAt (a, "the last statement of a `do` block is a binding `<-`, not an expression")
+       | [] => failFrom (s, "a `do` block with no statements"));
+      ss
+    end
+
+  (* a `case` or `\case` of no alternatives, which EmptyCase allows; its
+     refusal hinted where the module lacks it *)
+  and noAlternatives (s, what) =
+    if on HsLanguage.EmptyCase then () else failFrom (s, hinted (what, HsLanguage.One "EmptyCase"))
+
+  (* `if | g1 -> e1 | g2 -> e2`, after its `if` (MultiWayIf): the guards
+     in braces, or in the context layout opened at the first `|`, which
+     ends by layout or by parse-error(t), as `block`'s does *)
+  and multiIf s =
+    let
+      val explicit = !cur = T.LBRACE
+      val () = if explicit then advance () else ()
+      fun gds acc =
+        case !cur of
+          T.BAR => gds (guardWith (T.RARROW, "a multi-way `if`") :: acc)
+        | _ => List.rev acc
+      val gs = gds []
+      val () = if null gs then expected ("`|`", "after `if`") else ()
+      val () =
+        if explicit then expect (T.RBRACE, "after the guards of a multi-way `if`")
+        else
+          case !cur of
+            T.VRBRACE => advance ()
+          | _ => if L.closeIf () then noteClose () else ()
+    in
+      mkE s (A.EMultiIf gs)
     end
 
   (* a lambda, after its `\` *)
@@ -1022,7 +1060,7 @@ struct
       fun open' t =
         case t of
           T.BACKSLASH => SOME "a lambda" | T.LET => SOME "a `let` expression" | T.IF => SOME "an `if` expression"
-        | T.CASE => SOME "a `case` expression" | T.DO => SOME "a `do` block"
+        | T.CASE => SOME "a `case` expression" | T.DO => SOME "a `do` block" | T.QDO _ => SOME "a `do` block"
         | _ => NONE
       fun loop acc =
         if startsAexp (!cur) then let val a = aexp () in loop (mkE s (A.EApp (acc, a))) end
@@ -1393,33 +1431,7 @@ struct
           let
             fun gds acc =
               case !cur of
-                T.BAR =>
-                  let
-                    val g = mark ()
-                    val () = advance ()
-                    (* In an alternative, a type in the guard that took the
-                       alternative's arrow is read again stopping before it:
-                       `| let b = not a in b :: Bool -> a` (3.13's note). *)
-                    val st = save ()
-                    val c =
-                      if sep <> T.RARROW then guardQuals ()
-                      else
-                        case ((let val c = guardQuals () in if !cur = sep then SOME c else NONE end)
-                              handle HsSource.Error _ => NONE) of
-                          SOME c => c
-                        | NONE =>
-                            (restore st;
-                             stopArrow := true;
-                             (guardQuals () before stopArrow := false) handle e => (stopArrow := false; raise e))
-                    (* a pattern guard's `<-`, or a guard's qualifiers'
-                       `,`, which PatternGuards allows (2010's 3.13) *)
-                    val () = expectOr (sep, "after a guard of " ^ whose,
-                                       fn t => if lacking HsLanguage.PatternGuards andalso (t = T.LARROW orelse t = T.COMMA)
-                                               then SOME (HsLanguage.One "PatternGuards") else NONE)
-                    val e = exp ()
-                  in
-                    gds (A.Guard (ann g, c, e) :: acc)
-                  end
+                T.BAR => gds (guardWith (sep, whose) :: acc)
               | _ => List.rev acc
             val gs = gds []
             val w = maybeWhere ()
@@ -1441,6 +1453,37 @@ struct
                            fn T.IMPORT => if lacking HsLanguage.ForeignFunctionInterface
                                           then SOME (HsLanguage.One "ForeignFunctionInterface") else NONE
                             | _ => NONE)
+    end
+
+  (* A guard and its expression, `| quals sep e`, at its `|`: of an
+     equation, `sep` is `=`, and of an alternative or a multi-way `if`,
+     `->` *)
+  and guardWith (sep : T.token, whose : string) : A.guard =
+    let
+      val g = mark ()
+      val () = advance ()
+      (* Where the arrow is `->`, a type in the guard that took it is read
+         again stopping before it: `| let b = not a in b :: Bool -> a`
+         (3.13's note). *)
+      val st = save ()
+      val c =
+        if sep <> T.RARROW then guardQuals ()
+        else
+          case ((let val c = guardQuals () in if !cur = sep then SOME c else NONE end)
+                handle HsSource.Error _ => NONE) of
+            SOME c => c
+          | NONE =>
+              (restore st;
+               stopArrow := true;
+               (guardQuals () before stopArrow := false) handle e => (stopArrow := false; raise e))
+      (* a pattern guard's `<-`, or a guard's qualifiers' `,`, which
+         PatternGuards allows (2010's 3.13) *)
+      val () = expectOr (sep, "after a guard of " ^ whose,
+                         fn t => if lacking HsLanguage.PatternGuards andalso (t = T.LARROW orelse t = T.COMMA)
+                                 then SOME (HsLanguage.One "PatternGuards") else NONE)
+      val e = exp ()
+    in
+      A.Guard (ann g, c, e)
     end
 
   (* A guard's qualifiers. Haskell 98's guard is one boolean, an

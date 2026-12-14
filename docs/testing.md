@@ -1509,7 +1509,12 @@ construction stands, over records of other modules by what is in scope, and its 
 several types, through exports and re-exports, an update told by its fields, and the ambiguities; a field named by
 its constructor's type; a field without its selector, beside a value of its name, and NoFieldSelectors' probe, the
 Report's selector (`fieldselectors.on`) against GHC's refusal (`nofieldselectors.selector`); and from the extension
-corpus GHC's rn065 and T24381.
+corpus GHC's rn065 and T24381. Those of M19e's expression names: EmptyCase's (`emptycase.*`) absurd of a type of no
+constructors, its scrutinee forced and its match failing, and its refusals, `\cases` among them; MultiWayIf's
+(`multiwayif.*`) layout and guards, GHC's ParserMultiWayIf, T10807 and DsMultiWayIf, braces without semicolons, and a
+pattern guard refused in 98 mode without PatternGuards; QualifiedDo's (`qualifieddo.*`) blocks of a logger of no Monad
+instance and of a module of no `fail`, GHC's qdorun004, `fail` named for a constructor's pattern, `M.do` as a block
+argument, and its probe (`qualifieddo.probe.off` against `qualifieddo.probe.on`).
 
 ## rhc's Core
 

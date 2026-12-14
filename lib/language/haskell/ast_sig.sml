@@ -146,6 +146,8 @@ sig
     | ERecWild                       (* the last field of `C {f1 = e1, ..}`, named `..`: each field not named the
                                         variable of its name bound there (RecordWildCards) *)
     | ETyApp of exp * ty option      (* `e @t`, a type argument, `NONE` for `@_` (TypeApplications) *)
+    | EMultiIf of guard list         (* `if | g1 -> e1 | g2 -> e2`, each guard's arrow `->` (MultiWayIf) *)
+    | EQualDo of string * stmt list  (* `M.do stmts`, the qualifier as written (QualifiedDo) *)
   (* An item of a sequence: an operand, an operator, or `-` as negation. *)
   and expitem = EA of exp | EO of qop | ENeg
   (* A statement of `do`, or a qualifier of a comprehension. *)

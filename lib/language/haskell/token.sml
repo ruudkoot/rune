@@ -13,6 +13,7 @@ struct
     | CASE | CLASS | DATA | DEFAULT | DERIVING | DO | ELSE | IF | IMPORT | IN | INFIX
     | INFIXL | INFIXR | INSTANCE | LET | MODULE | NEWTYPE | OF | THEN | TYPE | WHERE | UNDERSCORE
     | FOREIGN
+    | QDO of string
     | VLBRACE | VSEMI | VRBRACE
     | EOF
 
@@ -78,6 +79,7 @@ struct
     | INSTANCE => "instance" | LET => "let" | MODULE => "module"
     | NEWTYPE => "newtype" | OF => "of" | THEN => "then" | TYPE => "type"
     | WHERE => "where" | UNDERSCORE => "_" | FOREIGN => "foreign"
+    | QDO m => qual (m, "do")
     | VLBRACE => "{v" | VSEMI => "v;" | VRBRACE => "v}"
     | EOF => "<eof>"
 

@@ -35,6 +35,8 @@ sig
     | UNDERSCORE                          (* `reservedid` *)
     | FOREIGN                             (* Haskell 2010's `foreign` (8.3), reserved where the module's language
                                              has ForeignFunctionInterface *)
+    | QDO of string                       (* `M.do`, a `do` qualified by the module name `M`, read where the
+                                             module's language has QualifiedDo *)
     | VLBRACE                             (* layout's `{` *)
     | VSEMI                               (* layout's `;` *)
     | VRBRACE                             (* layout's `}` *)

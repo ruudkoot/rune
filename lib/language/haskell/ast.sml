@@ -89,6 +89,8 @@ struct
     | EPun
     | ERecWild
     | ETyApp of exp * ty option
+    | EMultiIf of guard list
+    | EQualDo of string * stmt list
   and expitem = EA of exp | EO of qop | ENeg
   and stmt = S of ann * stmt_
   and stmt_ =

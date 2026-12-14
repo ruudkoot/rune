@@ -34,7 +34,7 @@ DisambiguateRecordFields	extension	DisambiguateRecordFields	S	S
 DoAndIfThenElse	extension	DoAndIfThenElse	S	S
 DoRec	deprecated	RecursiveDo	U	U
 DuplicateRecordFields	extension	DuplicateRecordFields	S	S
-EmptyCase	extension	EmptyCase	U	U
+EmptyCase	extension	EmptyCase	S	S
 EmptyDataDecls	extension	EmptyDataDecls	S	S
 EmptyDataDeriving	extension	EmptyDataDeriving	S	S
 ExistentialQuantification	extension	ExistentialQuantification	U	U
@@ -78,7 +78,7 @@ MonadComprehensions	extension	MonadComprehensions	U	U
 MonoLocalBinds	extension	MonoLocalBinds	U	U
 MonomorphismRestriction	extension	MonomorphismRestriction	S	U
 MultiParamTypeClasses	extension	MultiParamTypeClasses	S	S
-MultiWayIf	extension	MultiWayIf	U	U
+MultiWayIf	extension	MultiWayIf	S	S
 MultilineStrings	extension	MultilineStrings	U	U
 NPlusKPatterns	extension	NPlusKPatterns	S	S
 NamedDefaults	extension	NamedDefaults	U	U
@@ -106,7 +106,7 @@ PatternSynonyms	extension	PatternSynonyms	U	U
 PolyKinds	extension	PolyKinds	U	U
 PolymorphicComponents	alternate	RankNTypes	U	U
 PostfixOperators	extension	PostfixOperators	S	S
-QualifiedDo	extension	QualifiedDo	U	U
+QualifiedDo	extension	QualifiedDo	S	S
 QuantifiedConstraints	extension	QuantifiedConstraints	U	U
 QuasiQuotes	extension	QuasiQuotes	U	U
 Rank2Types	alternate	RankNTypes	U	U
