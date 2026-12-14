@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`HS_LAYOUT`](../sig/HS_LAYOUT.md) |
 | Status | required |
-| Members | 14 |
+| Members | 15 |
 | Tests | not listed |
 | Source | [lib/language/haskell/layout.sml](../../../../../lib/language/haskell/layout.sml) |
 
@@ -24,6 +24,7 @@ What each means is on [`HS_LAYOUT`](../sig/HS_LAYOUT.md); the types are this str
 | --- | --- | --- |
 | type | [`mark`](../sig/HS_LAYOUT.md#type-mark) | *a type of its own* |
 | val | [`advance`](../sig/HS_LAYOUT.md#val-advance) | `unit -> unit` |
+| val | [`closeIf`](../sig/HS_LAYOUT.md#val-closeif) | `unit -> bool` |
 | val | [`closeImplicit`](../sig/HS_LAYOUT.md#val-closeimplicit) | `unit -> bool` |
 | val | [`current`](../sig/HS_LAYOUT.md#val-current) | `HsToken.token ref` |
 | val | [`currentStart`](../sig/HS_LAYOUT.md#val-currentstart) | `unit -> int` |

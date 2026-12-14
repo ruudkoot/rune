@@ -4,9 +4,11 @@
 
 - `QCONID` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-qconid)
 - `QCONSYM` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-qconsym)
+- `QDO` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-qdo)
 - `qname` (type): [HS_AST](../sig/HS_AST.md#type-qname)
 - `qname` (val): [HS_AST](../sig/HS_AST.md#val-qname)
 - `qop` (type): [HS_AST](../sig/HS_AST.md#type-qop)
+- `QualifiedDo` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-qualifieddo)
 - `Quote` (con): [HS_CHAR](../sig/HS_CHAR.md#con-quote)
 - `QVARID` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-qvarid)
 - `QVARSYM` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-qvarsym)

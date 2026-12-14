@@ -33,7 +33,7 @@ What each means is on [`HS_AST`](../sig/HS_AST.md); the types are this structure
 | datatype | [`entity`](../sig/HS_AST.md#type-entity) | `Ent` |
 | datatype | [`entity_`](../sig/HS_AST.md#type-entity_) | `EntVar` &#124; `EntType` &#124; `EntModule` |
 | datatype | [`exp`](../sig/HS_AST.md#type-exp) | `E` |
-| datatype | [`exp_`](../sig/HS_AST.md#type-exp_) | `EVar` &#124; `ECon` &#124; `ELit` &#124; `EApp` &#124; `ESeq` &#124; `ELam` &#124; `ELet` &#124; `EIf` &#124; `ECase` &#124; `EDo` &#124; `ETuple` &#124; `EParen` &#124; `EList` &#124; `EEnum` &#124; `EComp` &#124; `ELeftSec` &#124; `ERightSec` &#124; `ERecCon` &#124; `ERecUpd` &#124; `ESig` &#124; `ELamCase` &#124; `ELamCases` &#124; `ETupleSec` &#124; `EParComp` &#124; `EPostfixSec` &#124; `EPun` &#124; `ERecWild` &#124; `ETyApp` |
+| datatype | [`exp_`](../sig/HS_AST.md#type-exp_) | `EVar` &#124; `ECon` &#124; `ELit` &#124; `EApp` &#124; `ESeq` &#124; `ELam` &#124; `ELet` &#124; `EIf` &#124; `ECase` &#124; `EDo` &#124; `ETuple` &#124; `EParen` &#124; `EList` &#124; `EEnum` &#124; `EComp` &#124; `ELeftSec` &#124; `ERightSec` &#124; `ERecCon` &#124; `ERecUpd` &#124; `ESig` &#124; `ELamCase` &#124; `ELamCases` &#124; `ETupleSec` &#124; `EParComp` &#124; `EPostfixSec` &#124; `EPun` &#124; `ERecWild` &#124; `ETyApp` &#124; `EMultiIf` &#124; `EQualDo` |
 | datatype | [`expitem`](../sig/HS_AST.md#type-expitem) | `EA` &#124; `EO` &#124; `ENeg` |
 | datatype | [`field`](../sig/HS_AST.md#type-field) | `Field` |
 | datatype | [`fixity`](../sig/HS_AST.md#type-fixity) | `Infix` &#124; `Infixl` &#124; `Infixr` |

@@ -33,6 +33,7 @@
 - `moduleName` (val): [HS_MODULES](../sig/HS_MODULES.md#val-modulename)
 - `Mono` (con): [HS_EVIDENCE](../sig/HS_EVIDENCE.md#con-mono)
 - `MultiParamTypeClasses` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-multiparamtypeclasses)
+- `MultiWayIf` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-multiwayif)
 
 ---
 
