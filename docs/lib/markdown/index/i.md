@@ -1,10 +1,27 @@
 # Index: I
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [h](h.md) **i** [l](l.md) [m](m.md) [p](p.md) [q](q.md) [r](r.md) [s](s.md) [t](t.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) **i** [j](j.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [q](q.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) [w](w.md) [y](y.md)
 
-- `Image` (con): [MARKDOWN](../sig/MARKDOWN.md#con-image)
-- `inline` (type): [MARKDOWN](../sig/MARKDOWN.md#type-inline)
-- `Italic` (con): [MARKDOWN](../sig/MARKDOWN.md#con-italic)
+- `Image` (con): [MD_AST](../sig/MD_AST.md#con-image)
+- `image` (val): [MD_BUILD](../sig/MD_BUILD.md#val-image)
+- `image_info` (type): [MD_AST](../sig/MD_AST.md#type-image_info)
+- `ImageEnd` (con): [MD_STREAM](../sig/MD_STREAM.md#con-imageend)
+- `ImageStart` (con): [MD_STREAM](../sig/MD_STREAM.md#con-imagestart)
+- `inline` (type): [MD_AST](../sig/MD_AST.md#type-inline)
+- `InlineHtml` (con): [MD_AST](../sig/MD_AST.md#con-inlinehtml), [MD_STREAM](../sig/MD_STREAM.md#con-inlinehtml)
+- `inlineHtml` (val): [MD_BUILD](../sig/MD_BUILD.md#val-inlinehtml)
+- `InlineMath` (con): [MD_AST](../sig/MD_AST.md#con-inlinemath), [MD_STREAM](../sig/MD_STREAM.md#con-inlinemath)
+- `inlineMath` (val): [MD_BUILD](../sig/MD_BUILD.md#val-inlinemath)
+- `inlineSpan` (val): [MD_AST](../sig/MD_AST.md#val-inlinespan)
+- `insertAfter` (val): [MD_CURSOR](../sig/MD_CURSOR.md#val-insertafter)
+- `insertBefore` (val): [MD_CURSOR](../sig/MD_CURSOR.md#val-insertbefore)
+- `insertBlockAfter` (val): [MD_DOC](../sig/MD_DOC.md#val-insertblockafter)
+- `insertBlockBefore` (val): [MD_DOC](../sig/MD_DOC.md#val-insertblockbefore)
+- `insertSectionAfter` (val): [MD_DOC](../sig/MD_DOC.md#val-insertsectionafter)
+- `Io` (con): [MD_POS](../sig/MD_POS.md#con-io)
+- `isConcrete` (val): [MD_PATH](../sig/MD_PATH.md#val-isconcrete)
+- `Italic` (con): [MD](../sig/MD.md#con-italic)
+- `Item` (con): [MD_PATH](../sig/MD_PATH.md#con-item)
 
 ---
 

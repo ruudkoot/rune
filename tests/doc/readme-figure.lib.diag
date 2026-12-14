@@ -1,0 +1,1 @@
+tests/doc/readme-figure.lib/README.md: error: `Figure:` is only permitted in `.sml` doc comments, not in `README.md`

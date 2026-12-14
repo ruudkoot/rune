@@ -1,0 +1,308 @@
+(* Experiment E3: Unconditional Trailing vs cp_gen-Conditional Trailing
+   vs cp_gen + Cut Trail Trimming (tidy_trail) — Decides D21.
+
+   Workload 1: Deterministic nrev(30) x 200 under one active outer choice point
+               (outer_gen = 1). Measures trail pushes, peak depth, GC, and time.
+   Workload 2: Deep tail-cut loop (50,000 iterations) where each iteration creates
+               a local var at gen = outer_gen (1), opens a local choice point
+               (gen = 2), binds the var (vgen = 1 < 2), and cuts back to gen = 1.
+               Measures peak trail depth (O(N) leak vs O(1) bounded), GC, and time. *)
+
+(datatype binding ()
+  (0 "Unbound" : int * int)
+  (1 "Bound" : term))
+
+(datatype term ()
+  (0 "Atom" : int)
+  (1 "Int" : int)
+  (2 "List" : term * term)
+  (3 "Var" : binding ref))
+
+(val gDummyBind : binding
+  (let (vdbP : int * int) (tuple 0 0)
+  (return (con 0 vdbP : binding))))
+
+(val gDummyRef : binding ref
+  (return (prim ref_new gDummyBind : binding -> binding ref)))
+
+(* Trail capacity 131072 to hold unconditional nrev(30) x 200 (~100k binds) *)
+(val gTrailRefs : binding ref array
+  (return (prim array_new 131072 gDummyRef : (int * binding ref) -> binding ref array)))
+
+(val gTrailOld : binding array
+  (return (prim array_new 131072 gDummyBind : (int * binding) -> binding array)))
+
+(val gTrailTop : int ref (return (prim ref_new 0 : int -> int ref)))
+(val gTrailPeak : int ref (return (prim ref_new 0 : int -> int ref)))
+(val gTrailPushes : int ref (return (prim ref_new 0 : int -> int ref)))
+(val gCpGen : int ref (return (prim ref_new 0 : int -> int ref)))
+(val gNextVid : int ref (return (prim ref_new 1 : int -> int ref)))
+(val gNilAtom : term (return (con 0 0 : term)))
+
+(funs
+  (fn gresetTrail ((vrGen : int)) : unit "reset_trail"
+    (let (vrU1 : unit) (prim ref_set gTrailTop 0 : (int ref * int) -> unit)
+    (let (vrU2 : unit) (prim ref_set gTrailPeak 0 : (int ref * int) -> unit)
+    (let (vrU3 : unit) (prim ref_set gTrailPushes 0 : (int ref * int) -> unit)
+    (return (prim ref_set gCpGen vrGen : (int ref * int) -> unit))))))
+
+  (fn gpushTrail ((vpR : binding ref) (vpOld : binding)) : unit "push_trail"
+    (let (vpTop : int) (prim ref_get gTrailTop : int ref -> int)
+    (let (vpU1 : unit) (prim array_update gTrailRefs vpTop vpR : (binding ref array * int * binding ref) -> unit)
+    (let (vpU2 : unit) (prim array_update gTrailOld vpTop vpOld : (binding array * int * binding) -> unit)
+    (let (vpTop1 : int) (prim int_add vpTop 1 : (int * int) -> int)
+    (let (vpU3 : unit) (prim ref_set gTrailTop vpTop1 : (int ref * int) -> unit)
+    (let (vpP : int) (prim ref_get gTrailPushes : int ref -> int)
+    (let (vpP1 : int) (prim int_add vpP 1 : (int * int) -> int)
+    (let (vpU4 : unit) (prim ref_set gTrailPushes vpP1 : (int ref * int) -> unit)
+    (let (vpPeak : int) (prim ref_get gTrailPeak : int ref -> int)
+    (let (vpGt : bool) (prim int_gt vpTop1 vpPeak : (int * int) -> bool)
+    (if vpGt
+      (return (prim ref_set gTrailPeak vpTop1 : (int ref * int) -> unit))
+      (return ())))))))))))))
+
+  (* Mode 0: unconditional trailing; Mode 1 & 2: cp_gen-conditional trailing *)
+  (fn gbindMode ((vbmMode : int) (vbmR : binding ref) (vbmVal : term)) : unit "bind_mode"
+    (let (vbmOld : binding) (prim ref_get vbmR : binding ref -> binding)
+    (case vbmOld
+      (0 (let (vbmIsUncond : bool) (prim imm_eq vbmMode 0 : (int * int) -> bool)
+         (join jbmSet ()
+           (let (vbmNew : binding) (con 1 vbmVal : binding)
+           (return (prim ref_set vbmR vbmNew : (binding ref * binding) -> unit)))
+         (if vbmIsUncond
+           (let (vbmU1 : unit) (app gpushTrail vbmR vbmOld)
+           (jump jbmSet))
+           (let (vbmP : int * int) (decon 0 vbmOld : binding)
+           (let (vbmVgen : int) (select 1 vbmP)
+           (let (vbmCur : int) (prim ref_get gCpGen : int ref -> int)
+           (let (vbmNeed : bool) (prim int_lt vbmVgen vbmCur : (int * int) -> bool)
+           (if vbmNeed
+             (let (vbmU2 : unit) (app gpushTrail vbmR vbmOld)
+             (jump jbmSet))
+             (jump jbmSet))))))))))
+      (else (return ())))))
+
+  (* Tidy trail at cut: compact entries in [idx, top) keeping only vgen < targetGen *)
+  (fn gtidyLoop ((vtlIdx : int) (vtlDst : int) (vtlTop : int) (vtlGen : int)) : int "tidy_loop"
+    (let (vtlDone : bool) (prim int_ge vtlIdx vtlTop : (int * int) -> bool)
+    (if vtlDone
+      (return vtlDst)
+      (let (vtlOld : binding) (prim array_sub gTrailOld vtlIdx : (binding array * int) -> binding)
+      (let (vtlIdx1 : int) (prim int_add vtlIdx 1 : (int * int) -> int)
+      (case vtlOld
+        (0 (let (vtlP : int * int) (decon 0 vtlOld : binding)
+           (let (vtlVgen : int) (select 1 vtlP)
+           (let (vtlKeep : bool) (prim int_lt vtlVgen vtlGen : (int * int) -> bool)
+           (if vtlKeep
+             (let (vtlR : binding ref) (prim array_sub gTrailRefs vtlIdx : (binding ref array * int) -> binding ref)
+             (let (vtlU1 : unit) (prim array_update gTrailRefs vtlDst vtlR : (binding ref array * int * binding ref) -> unit)
+             (let (vtlU2 : unit) (prim array_update gTrailOld vtlDst vtlOld : (binding array * int * binding) -> unit)
+             (let (vtlDst1 : int) (prim int_add vtlDst 1 : (int * int) -> int)
+             (return (app gtidyLoop vtlIdx1 vtlDst1 vtlTop vtlGen))))))
+             (let (vtlU3 : unit) (prim array_update gTrailRefs vtlIdx gDummyRef : (binding ref array * int * binding ref) -> unit)
+             (let (vtlU4 : unit) (prim array_update gTrailOld vtlIdx gDummyBind : (binding array * int * binding) -> unit)
+             (return (app gtidyLoop vtlIdx1 vtlDst vtlTop vtlGen)))))))))
+        (else (return (app gtidyLoop vtlIdx1 vtlDst vtlTop vtlGen)))))))))
+
+  (fn gtidyTrail ((vttMark : int) (vttTargetGen : int)) : unit "tidy_trail"
+    (let (vttTop : int) (prim ref_get gTrailTop : int ref -> int)
+    (let (vttNewTop : int) (app gtidyLoop vttMark vttMark vttTop vttTargetGen)
+    (return (prim ref_set gTrailTop vttNewTop : (int ref * int) -> unit)))))
+
+  (fn gderef ((vdT : term)) : term "deref"
+    (case vdT
+      (3 (let (vdR : binding ref) (decon 3 vdT : term)
+         (let (vdB : binding) (prim ref_get vdR : binding ref -> binding)
+         (case vdB
+           (1 (let (vdNext : term) (decon 1 vdB : binding)
+              (return (app gderef vdNext))))
+           (else (return vdT))))))
+      (else (return vdT))))
+
+  (fn gfreshVar ((vfU : unit)) : term "fresh_var"
+    (let (vfId : int) (prim ref_get gNextVid : int ref -> int)
+    (let (vfId1 : int) (prim int_add vfId 1 : (int * int) -> int)
+    (let (vfU1 : unit) (prim ref_set gNextVid vfId1 : (int ref * int) -> unit)
+    (let (vfGen : int) (prim ref_get gCpGen : int ref -> int)
+    (let (vfP : int * int) (tuple vfId vfGen)
+    (let (vfB : binding) (con 0 vfP : binding)
+    (let (vfR : binding ref) (prim ref_new vfB : binding -> binding ref)
+    (return (con 3 vfR : term))))))))))
+
+  (fn gunify ((vunM : int) (vunA0 : term) (vunB0 : term)) : bool "unify"
+    (let (vunA : term) (app gderef vunA0)
+    (let (vunB : term) (app gderef vunB0)
+    (case vunA
+      (3 (let (vunRA : binding ref) (decon 3 vunA : term)
+         (let (vunU1 : unit) (app gbindMode vunM vunRA vunB)
+         (return (con0 1 : bool)))))
+      (else
+        (case vunB
+          (3 (let (vunRB : binding ref) (decon 3 vunB : term)
+             (let (vunU2 : unit) (app gbindMode vunM vunRB vunA)
+             (return (con0 1 : bool)))))
+          (0 (return (con0 1 : bool)))
+          (else (return (con0 0 : bool)))))))))
+
+  (fn gappend ((vaM : int) (va1 : term) (va2 : term) (va3 : term)) : bool "append_e3"
+    (let (va1d : term) (app gderef va1)
+    (case va1d
+      (0 (return (app gunify vaM va2 va3)))
+      (2 (let (vaP1 : term * term) (decon 2 va1d : term)
+         (let (vaX : term) (select 0 vaP1)
+         (let (vaXs : term) (select 1 vaP1)
+         (let (va3d : term) (app gderef va3)
+         (case va3d
+           (3 (let (vaR3 : binding ref) (decon 3 va3d : term)
+              (let (vaZs : term) (app gfreshVar ())
+              (let (vaPair : term * term) (tuple vaX vaZs)
+              (let (vaCell : term) (con 2 vaPair : term)
+              (let (vaU : unit) (app gbindMode vaM vaR3 vaCell)
+              (return (app gappend vaM vaXs va2 vaZs))))))))
+           (else (return (con0 0 : bool)))))))))
+      (else (return (con0 0 : bool))))))
+
+  (fn gnrev ((vnM : int) (vn1 : term) (vn2 : term)) : bool "nrev_e3"
+    (let (vn1d : term) (app gderef vn1)
+    (case vn1d
+      (0 (return (app gunify vnM vn2 gNilAtom)))
+      (2 (let (vnP : term * term) (decon 2 vn1d : term)
+         (let (vnX : term) (select 0 vnP)
+         (let (vnXs : term) (select 1 vnP)
+         (let (vnYs : term) (app gfreshVar ())
+         (let (vnOk : bool) (app gnrev vnM vnXs vnYs)
+         (if vnOk
+           (let (vnSP : term * term) (tuple vnX gNilAtom)
+           (let (vnSingle : term) (con 2 vnSP : term)
+           (return (app gappend vnM vnYs vnSingle vn2))))
+           (return (con0 0 : bool)))))))))
+      (else (return (con0 0 : bool))))))
+
+  (fn gmkList ((vmK : int) (vmN : int)) : term "mk_list"
+    (let (vmDone : bool) (prim int_gt vmK vmN : (int * int) -> bool)
+    (if vmDone
+      (return gNilAtom)
+      (let (vmK1 : int) (prim int_add vmK 1 : (int * int) -> int)
+      (let (vmTail : term) (app gmkList vmK1 vmN)
+      (let (vmHead : term) (con 1 vmK : term)
+      (let (vmP : term * term) (tuple vmHead vmTail)
+      (return (con 2 vmP : term)))))))))
+
+  (fn glistLen ((vll0 : term) (vllAcc : int)) : int "list_len"
+    (let (vll : term) (app gderef vll0)
+    (case vll
+      (2 (let (vllP : term * term) (decon 2 vll : term)
+         (let (vllT : term) (select 1 vllP)
+         (let (vllA1 : int) (prim int_add vllAcc 1 : (int * int) -> int)
+         (return (app glistLen vllT vllA1))))))
+      (0 (return vllAcc))
+      (else (return ~1)))))
+
+  (* Workload 1: nrev(30) x 200 under active outer choice point (cp_gen = 1) *)
+  (fn grunNrev ((vrnMode : int) (vrnI : int) (vrnList : term) (vrnAcc : int)) : int "run_nrev"
+    (let (vrnDone : bool) (prim int_le vrnI 0 : (int * int) -> bool)
+    (if vrnDone
+      (return vrnAcc)
+      (let (vrnRes : term) (app gfreshVar ())
+      (let (vrnOk : bool) (app gnrev vrnMode vrnList vrnRes)
+      (let (vrnLen : int) (app glistLen vrnRes 0)
+      (let (vrnAcc1 : int) (prim int_add vrnAcc vrnLen : (int * int) -> int)
+      (let (vrnI1 : int) (prim int_sub vrnI 1 : (int * int) -> int)
+      (return (app grunNrev vrnMode vrnI1 vrnList vrnAcc1))))))))))
+
+  (* Workload 2: deep tail-cut loop (50,000 steps) under outer choice point (gen = 1).
+     Each iteration allocates X at gen=1, opens local CP (gen=2), binds X -> Int(i),
+     and cuts back to gen=1 (optionally running tidy_trail in mode 2). *)
+  (fn grunTailCut ((vtcMode : int) (vtcI : int) (vtcAcc : int)) : int "run_tail_cut"
+    (let (vtcDone : bool) (prim int_le vtcI 0 : (int * int) -> bool)
+    (if vtcDone
+      (return vtcAcc)
+      (let (vtcVar : term) (app gfreshVar ())
+      (let (vtcMark : int) (prim ref_get gTrailTop : int ref -> int)
+      (let (vtcU1 : unit) (prim ref_set gCpGen 2 : (int ref * int) -> unit)
+      (let (vtcVal : term) (con 1 vtcI : term)
+      (let (vtcOk : bool) (app gunify vtcMode vtcVar vtcVal)
+      (* Cut back to outer gen = 1 *)
+      (let (vtcU2 : unit) (prim ref_set gCpGen 1 : (int ref * int) -> unit)
+      (let (vtcDoTidy : bool) (prim imm_eq vtcMode 2 : (int * int) -> bool)
+      (join jtcAfter ()
+        (let (vtcD : term) (app gderef vtcVar)
+        (case vtcD
+          (1 (let (vtcK : int) (decon 1 vtcD : term)
+             (let (vtcAcc1 : int) (prim int_add vtcAcc vtcK : (int * int) -> int)
+             (let (vtcI1 : int) (prim int_sub vtcI 1 : (int * int) -> int)
+             (return (app grunTailCut vtcMode vtcI1 vtcAcc1))))))
+          (else (return ~1))))
+      (if vtcDoTidy
+        (let (vtcU3 : unit) (app gtidyTrail vtcMark 1)
+        (jump jtcAfter))
+        (jump jtcAfter)))))))))))))
+
+  (fn gprintKV ((vpkK : string) (vpkV : int)) : unit "print_kv"
+    (let (vpkS1 : string) (prim int_to_string vpkV : int -> string)
+    (let (vpkS2 : string) (prim string_concat vpkK vpkS1 : (string * string) -> string)
+    (let (vpkS3 : string) (prim string_concat vpkS2 "\n" : (string * string) -> string)
+    (return (prim print vpkS3 : string -> unit))))))
+
+  (fn gmeasureNrev ((vmnLabel : string) (vmnMode : int) (vmnList : term)) : unit "measure_nrev"
+    (let (vmnU0 : unit) (app gresetTrail 1)
+    (let (vmnI0 : int) (prim rt_instructions () : unit -> int)
+    (let (vmnB0 : int) (prim rt_bytes () : unit -> int)
+    (let (vmnC0 : int) (prim rt_collections () : unit -> int)
+    (let (vmnT0 : int) (prim rt_clock_ns () : unit -> int)
+    (let (vmnChk : int) (app grunNrev vmnMode 200 vmnList 0)
+    (let (vmnT1 : int) (prim rt_clock_ns () : unit -> int)
+    (let (vmnC1 : int) (prim rt_collections () : unit -> int)
+    (let (vmnB1 : int) (prim rt_bytes () : unit -> int)
+    (let (vmnI1 : int) (prim rt_instructions () : unit -> int)
+    (let (vmnPeak : int) (prim ref_get gTrailPeak : int ref -> int)
+    (let (vmnPush : int) (prim ref_get gTrailPushes : int ref -> int)
+    (let (vmnDI : int) (prim int_sub vmnI1 vmnI0 : (int * int) -> int)
+    (let (vmnDB : int) (prim int_sub vmnB1 vmnB0 : (int * int) -> int)
+    (let (vmnDC : int) (prim int_sub vmnC1 vmnC0 : (int * int) -> int)
+    (let (vmnDT : int) (prim int_sub vmnT1 vmnT0 : (int * int) -> int)
+    (let (vmnP0 : unit) (prim print vmnLabel : string -> unit)
+    (let (vmnP1 : unit) (app gprintKV "checksum=" vmnChk)
+    (let (vmnP2 : unit) (app gprintKV "trail_pushes=" vmnPush)
+    (let (vmnP3 : unit) (app gprintKV "trail_peak=" vmnPeak)
+    (let (vmnP4 : unit) (app gprintKV "instructions=" vmnDI)
+    (let (vmnP5 : unit) (app gprintKV "bytes=" vmnDB)
+    (let (vmnP6 : unit) (app gprintKV "collections=" vmnDC)
+    (return (app gprintKV "ns=" vmnDT))))))))))))))))))))))))))
+
+  (fn gmeasureCut ((vmcLabel : string) (vmcMode : int)) : unit "measure_cut"
+    (let (vmcU0 : unit) (app gresetTrail 1)
+    (let (vmcI0 : int) (prim rt_instructions () : unit -> int)
+    (let (vmcB0 : int) (prim rt_bytes () : unit -> int)
+    (let (vmcC0 : int) (prim rt_collections () : unit -> int)
+    (let (vmcT0 : int) (prim rt_clock_ns () : unit -> int)
+    (let (vmcChk : int) (app grunTailCut vmcMode 50000 0)
+    (let (vmcT1 : int) (prim rt_clock_ns () : unit -> int)
+    (let (vmcC1 : int) (prim rt_collections () : unit -> int)
+    (let (vmcB1 : int) (prim rt_bytes () : unit -> int)
+    (let (vmcI1 : int) (prim rt_instructions () : unit -> int)
+    (let (vmcPeak : int) (prim ref_get gTrailPeak : int ref -> int)
+    (let (vmcPush : int) (prim ref_get gTrailPushes : int ref -> int)
+    (let (vmcTop : int) (prim ref_get gTrailTop : int ref -> int)
+    (let (vmcDI : int) (prim int_sub vmcI1 vmcI0 : (int * int) -> int)
+    (let (vmcDB : int) (prim int_sub vmcB1 vmcB0 : (int * int) -> int)
+    (let (vmcDC : int) (prim int_sub vmcC1 vmcC0 : (int * int) -> int)
+    (let (vmcDT : int) (prim int_sub vmcT1 vmcT0 : (int * int) -> int)
+    (let (vmcP0 : unit) (prim print vmcLabel : string -> unit)
+    (let (vmcP1 : unit) (app gprintKV "checksum=" vmcChk)
+    (let (vmcP2 : unit) (app gprintKV "trail_pushes=" vmcPush)
+    (let (vmcP3 : unit) (app gprintKV "trail_peak=" vmcPeak)
+    (let (vmcP4 : unit) (app gprintKV "trail_end=" vmcTop)
+    (let (vmcP5 : unit) (app gprintKV "instructions=" vmcDI)
+    (let (vmcP6 : unit) (app gprintKV "bytes=" vmcDB)
+    (let (vmcP7 : unit) (app gprintKV "collections=" vmcDC)
+    (return (app gprintKV "ns=" vmcDT))))))))))))))))))))))))))))
+)
+
+(val gMain : unit
+  (let (vL30 : term) (app gmkList 1 30)
+  (let (vU1 : unit) (app gmeasureNrev "=== E3a: nrev(30)x200 under CP (unconditional trail) ===\n" 0 vL30)
+  (let (vU2 : unit) (app gmeasureNrev "=== E3b: nrev(30)x200 under CP (cp_gen conditional) ===\n" 1 vL30)
+  (let (vU3 : unit) (app gmeasureCut "=== E3c: tail-cut 50k (unconditional trail) ===\n" 0)
+  (let (vU4 : unit) (app gmeasureCut "=== E3d: tail-cut 50k (cp_gen conditional, no tidy) ===\n" 1)
+  (return (app gmeasureCut "=== E3e: tail-cut 50k (cp_gen + cut tidy_trail) ===\n" 2))))))))

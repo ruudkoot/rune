@@ -4,13 +4,15 @@ structure BuildChecks =
 struct
   open Sh
   fun tagged tags tree=List.foldl (fn (tag,tree) => Test.tag tag tree) tree tags
-  fun job name args after=Test.it name
+  (* the targets of make a subcommand runs (Test.needs) *)
+  fun made args = ["bin/rune","bin/runevm"] @ (case args of ["build-migrate"] => ["bin/rune-migrate"] | _ => [])
+  fun job name args after=Test.needs (made args) (Test.it name
     {program="/bin/sh",args=["sh","-c","exec \"$RUNE_TEST_ROOT\"/bin/rune-test " ^ String.concatWith " " (List.map quote args)],
      env=NONE,dir=SOME ".",stdin=NONE,timeout=Time.fromSeconds 1800,cap=0,cpus=1,memory=1000,
-     pools=[],exclusive=false,after=after,judge=failLines} : Run.command Test.tree
-  fun executable name program args=Test.it name
+     pools=[],exclusive=false,after=after,judge=failLines} : Run.command Test.tree)
+  fun executable name program args=Test.needs [program] (Test.it name
     {program=fromRoot program,args=program::args,env=NONE,dir=SOME ".",stdin=NONE,
-     timeout=Time.fromSeconds 300,cap=0,cpus=1,memory=500,pools=[],exclusive=false,after=[],judge=failLines} : Run.command Test.tree
+     timeout=Time.fromSeconds 300,cap=0,cpus=1,memory=500,pools=[],exclusive=false,after=[],judge=failLines} : Run.command Test.tree)
   val portableFiles=["runtime/register/jit/emit.c","runtime/register/jit/masm.c","runtime/register/jit/masm.h","runtime/register/jit/divplan.h",
        "runtime/register/jit/compile.c","runtime/register/jit/compile.h","runtime/register/jit/dump.c","runtime/register/jit.c"]
   fun encoderFree text =
@@ -373,7 +375,7 @@ struct
          since a second compiler's build reaches into the compiler's library
          as rune.build does (docs/build.md, Reaching in); the rest is the
          checkout's, its scripts among them *)
-      val () = List.app link ["scripts", "src", "lib/basis", "lib/json", "lib/digest"]
+      val () = List.app link ["scripts", "src", "lib/basis", "lib/json", "lib/digest", "lib/binary"]
       val () = List.app (fn (d, own) => List.app (fn f => if List.exists (fn o' => o' = f) own then () else link (d ^ "/" ^ f))
                                                  (entries (fromRoot d)))
                  [("lib/unicode", ["utf8.sml"]), ("lib/compiler", ["config.sml", "library.build"])]
@@ -388,8 +390,8 @@ struct
       val written = String.fields (fn c => c = #"\n") (read (fromRoot "rune.build"))
       val through =
         if List.exists (String.isPrefix "libraries ") written then written
-        else "libraries unicode json digest end" ::
-             List.filter (fn l => not (List.exists (fn p => String.isPrefix p l) ["  lib/unicode/", "  lib/json/", "  lib/digest/"])) written
+        else "libraries unicode json digest binary end" ::
+             List.filter (fn l => not (List.exists (fn p => String.isPrefix p l) ["  lib/unicode/", "  lib/json/", "  lib/digest/", "  lib/binary/"])) written
       val () = write (tree ^ "/rune.build", String.concatWith "\n" through)
       val () = need (List.exists (fn l => l = "build/config.sml") through, "rune.build names build/config.sml on no line of its own")
       val () = write (tree ^ "/toy.build", String.concatWith "\n"
@@ -668,6 +670,36 @@ struct
       val ()=need (get "lib/hand/library.build"=hand,"a header a person wrote grew")
       val (status,log)=invoke (migrator @ ["--write","--clients","other","files"])
     in need (status=0 andalso String.isSubstring "changed: 0" log,"a run after the client changed: " ^ log) end
+  (* A VM reads its environment whole (testing-time's defect 31): the POSIX
+     layer copied environ into 8192 bytes and dropped the rest without a
+     word, so that a runner under make, whose environment is past that,
+     started its tests without the variables at its end. A child given
+     20 KiB and a marker after them sees both in Posix.ProcEnv.environ, and
+     so does the child it starts with Children.exec, as the runner starts
+     every test. The child is the VM itself, not bin/rune-test, whose shell
+     would order the environment as it likes. *)
+  val environBig="RUNE_ENVIRON_BIG=" ^ CharVector.tabulate (20480,fn _ => #"x")
+  val environMarker="RUNE_ENVIRON_MARKER=past-the-big-one"
+  val environLimits={addressSpace=NONE,cpuTime=SOME 60,fileSize=SOME (1024*1024),core=SOME 0}
+  fun environChild ()=
+    let val e=Posix.ProcEnv.environ ()
+        fun has v=List.exists (fn s => s=v) e
+        val ()=if has environBig then () else say "FAIL environ: Posix.ProcEnv.environ lacks the 20 KiB variable or cuts it\n"
+        val ()=if has environMarker then () else say "FAIL environ: Posix.ProcEnv.environ lacks the marker after the 20 KiB variable\n"
+        val status=Children.exec environLimits (fn e => e)
+          {cmd=["/bin/sh","-c","test \"$RUNE_ENVIRON_MARKER\" = past-the-big-one && test ${#RUNE_ENVIRON_BIG} -eq 20480"],
+           dir=NONE,stdin="",stdout="",stderr="",timeout=60}
+    in if status=0 then () else say "FAIL environ: the child Children.exec started lacks the marker or the 20 KiB variable\n" end
+  fun environ ()=
+    let val out=run ^ "/low-level/environ"
+        val ()=mkdirs out
+        val log=out ^ "/child.out"
+        val status=Children.exec environLimits (fn e => e @ [environBig,environMarker])
+          {cmd=[fromRoot "bin/runevm",fromRoot "bin/rune-test.rbc","build-environ-child"],
+           dir=NONE,stdin="",stdout=log,stderr=log,timeout=120}
+    in say (read log);
+       if status=0 then () else say ("FAIL environ: the child exited with " ^ Int.toString status ^ "\n")
+    end
   fun command ["build-asm-check"]=SOME asmCheck
     | command ["build-asm-faults"]=SOME asmFaults
     | command ["build-jit-compile"]=SOME compile
@@ -684,41 +716,39 @@ struct
     | command ["build-identity"]=SOME identity
     | command ["build-compiler-api"]=SOME compilerApi
     | command ["build-migrate"]=SOME migrate
+    | command ["build-environ"]=SOME environ
+    | command ["build-environ-child"]=SOME environChild
     | command _=NONE
-  val vm=Test.it "vm-refusals"
+  val vm=Test.needs ["bin/rune-windows","bin/runevm-stack"] (Test.it "vm-refusals"
     {program="/bin/sh",args=["sh","-c","exec \"$RUNE_TEST_ROOT\"/bin/rune-windows vm --vm \"${RUNEVM:-bin/runevm-stack}\" --out \"$RUNE_TEST_RUN/low-level/vm\""],
-     env=NONE,dir=SOME ".",stdin=NONE,timeout=Time.fromSeconds 900,cap=0,cpus=1,memory=500,pools=[],exclusive=false,after=[],judge=failLines} : Run.command Test.tree
+     env=NONE,dir=SOME ".",stdin=NONE,timeout=Time.fromSeconds 900,cap=0,cpus=1,memory=500,pools=[],exclusive=false,after=[],judge=failLines} : Run.command Test.tree)
   val tree=Test.describe "low-level"
-    [tagged ["check","test-build","covers:lib/compiler/*","covers:*.build","covers:scripts/plan-files.sh","covers:scripts/mlkit-build-root.sh"]
+    [tagged ["check","test-build","component:compiler","component:build"]
        (job "compiler-layout" ["build-compiler-layout"] []),
-     tagged ["check","test-build","test-lib","covers:lib/compiler/*","covers:tests/lib/exports/*"]
+     tagged ["check","test-build","test-lib","component:compiler"]
        (job "library-exports" ["build-library-exports"] []),
-     tagged ["check","test-build","test-lib","covers:lib/compiler/*","covers:src/driver/*","covers:tests/runner/librarymodel.sml"]
+     tagged ["check","test-build","test-lib","component:compiler"]
        (job "library-model" ["build-library-model"] []),
-     tagged ["check","test-build","test-lib","covers:lib/compiler/*","covers:src/driver/*","covers:lib/basis/library.build",
-             "covers:tests/runner/librarymodel.sml"]
+     tagged ["check","test-build","test-lib","component:compiler","component:basis"]
        (job "namespaces" ["build-namespaces"] []),
-     tagged ["check","test-build","test-lib","covers:lib/compiler/*","covers:src/driver/*","covers:examples/virtual/*",
-             "covers:scripts/plan-files.sh","covers:tests/runner/librarymodel.sml"]
+     tagged ["check","test-build","test-lib","component:compiler"]
        (job "virtual-libraries" ["build-virtual-libraries"] []),
-     tagged ["check","test-build","covers:lib/compiler/*","covers:src/driver/*","covers:*.build"]
+     tagged ["check","test-build","component:compiler","component:build"]
        (job "plan-round-trip" ["build-plan-round-trip"] []),
-     tagged ["check","quick","test-build","covers:*.build","covers:*.plan","covers:scripts/plan-files.sh","covers:lib/compiler/*"]
+     tagged ["check","quick","test-build","component:build","component:compiler"]
        (job "plans" ["build-plans"] []),
-     tagged ["check","test-build","test-incremental","covers:*.build","covers:*.plan","covers:scripts/gen-version.sh",
-             "covers:scripts/plan-files.sh","covers:lib/compiler/*","covers:src/driver/*"]
+     tagged ["check","test-build","test-incremental","component:build","component:compiler"]
        (job "identity" ["build-identity"] []),
-     tagged ["check","test-build","covers:tools/migrate/*","covers:lib/compiler/driver/*"]
+     tagged ["check","test-build","component:build","component:compiler"]
        (job "migrate" ["build-migrate"] []),
-     tagged ["check","test-compiler-api","test-lib","covers:lib/compiler/*","covers:tests/compiler/api*.sml"]
+     tagged ["check","test-compiler-api","test-lib","component:compiler"]
        (job "compiler-api" ["build-compiler-api"] []),
-     tagged ["check","test","test-low-level","covers:tests/compiler/*","covers:tests/runtime/*"]
-       (Test.describe "basic" [vm,executable "heap" "build/heap_test" []]),
-     tagged ["check","layout","test-heap","test-heap-hooks","covers:tests/runtime/*"]
+     tagged ["check","test","test-low-level","component:runtime"]
+       (Test.describe "basic" [vm,executable "heap" "build/heap_test" [],job "environ" ["build-environ"] []]),
+     tagged ["check","layout","test-heap","test-heap-hooks","component:runtime/gc"]
        (Test.describe "heap-hooks" (List.map (fn (name,binary) => executable name binary [])
           [("default","build/heap_test"),("gc-bits","build/heap_test-gcbits"),("cards","build/heap_test-cards")])),
-     tagged ["check","test-register-jit","test-register-jit-steps","covers:tests/register/*",
-             "covers:tests/lang/rt.deeprec_stack.*"]
+     tagged ["check","test-register-jit","test-register-jit-steps","component:runtime/jit"]
        (Test.describe "jit"
          [job "encoder-independence" ["build-asm-check"] [],
           tagged ["quick"] (job "encoder-faults" ["build-asm-faults"] []),

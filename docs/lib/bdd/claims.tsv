@@ -1,0 +1,3 @@
+name	kind	signature	realisations	status	origin	source
+BDD	signature			required	declared	lib/bdd/bdd_sig.sml
+Bdd	structure	BDD		required	claimed	lib/bdd/bdd.sml

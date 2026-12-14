@@ -1199,8 +1199,9 @@ the instructions callgrind saw by role (the cost of a call is the
 difference of two runs, per call); the same directory holds perf's
 jitdump of the code, so that `perf record -k mono`, `perf inject --jit`
 and `perf annotate` read it. `make test-register-jit` holds the dump to
-its format (`tests/register/jit-dump.py`).
-`make test-register-jit` (part of `make check`) runs `tests/lang` and the Basis
+its format (`tests/runner/jitdumpcheck.sml`).
+`make test-register-jit` (`bin/rune-test run 'tag:test-register-jit'`; in
+the level campaign, a part of it in the milestone) runs `tests/lang` and the Basis
 Library suite with every function given to the JIT (`--jit=all`), holds
 every program of `tests/lang` and `tests/perf` and the primitives' edge
 cases to the same output and `--count` in both modes and every
@@ -1208,7 +1209,8 @@ instruction to occurring in them (the oracle `jit` of `tests/runner/oracles.sml`
 `--jit-check`, and a recursion 200,000 deep under a machine stack of 1
 MB; `make test-stress`, `make test-register-asan` and `make test-windows` run
 the suites under the JIT as well.
-`make test-register` (part of `make check`) runs `tests/lang` on it, holds every
+`make test-register` (`bin/rune-test run 'tag:test-register'`; in the
+level campaign, most of it in the milestone) runs `tests/lang` on it, holds every
 program's allocation and the compiler's own output to `runevm-stack`'s and the
 primitives of `fastprim.h` to their edge cases (the oracle `register` of `tests/runner/oracles.sml`),
 and runs the Basis Library suite; `make test-register-asan` and `make

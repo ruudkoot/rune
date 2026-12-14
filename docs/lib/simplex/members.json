@@ -1,0 +1,252 @@
+{
+ "signatures": {
+  "SIMPLEX": {
+   "doc": "Incremental linear constraint solver using general Simplex with symbolic\ninfinitesimals, Bland's rule, backtracking trails, branch-and-bound MIP,\nand Fourier-Motzkin variable projection.\n\nConstraints are affine forms `sum (c_i * x_i) + const` related to zero by\n`EQ`, `LE`, `LT`, `GE`, or `GT`. Strict inequalities are handled exactly\nusing symbolic infinitesimals `(v, k)` representing `v + k * eps`.\n\n",
+   "page": "sig/SIMPLEX.md",
+   "members": [
+    {
+     "kind": "structure",
+     "name": "F",
+     "spec": "structure F : SIMPLEX_FIELD",
+     "doc": "The scalar field used for coefficients, bounds, and solutions.\n\n",
+     "page": "sig/SIMPLEX.md#str-f"
+    },
+    {
+     "kind": "type",
+     "name": "state",
+     "spec": "type state",
+     "doc": "Mutable, trail-checkpointable Simplex tableau and constraint store.\n\n",
+     "page": "sig/SIMPLEX.md#type-state"
+    },
+    {
+     "kind": "type",
+     "name": "var",
+     "spec": "type var = int",
+     "doc": "Variable identifier allocated by `freshVar`.\n\n",
+     "page": "sig/SIMPLEX.md#type-var"
+    },
+    {
+     "kind": "type",
+     "name": "lin",
+     "spec": "type lin = (var * F.num) list * F.num",
+     "doc": "Affine linear expression `(terms, const)` representing `sum (c_i * x_i) + const`.\n\n",
+     "page": "sig/SIMPLEX.md#type-lin"
+    },
+    {
+     "kind": "datatype",
+     "name": "rel",
+     "spec": "datatype rel =\n    EQ\n  | LE\n  | LT\n  | GE\n  | GT",
+     "doc": "Comparison relation between an affine linear expression and zero.\n\n",
+     "page": "sig/SIMPLEX.md#type-rel"
+    },
+    {
+     "kind": "datatype",
+     "name": "opt_result",
+     "spec": "datatype opt_result =\n    Unbounded\n  | Infeasible\n  | Optimal of F.num * bool",
+     "doc": "Outcome of optimizing an affine linear expression over the current store.\n\n",
+     "page": "sig/SIMPLEX.md#type-opt_result"
+    },
+    {
+     "kind": "val",
+     "name": "create",
+     "spec": "val create : unit -> state",
+     "doc": "`create ()` is a new empty feasible solver state with no variables.\n\n",
+     "page": "sig/SIMPLEX.md#val-create"
+    },
+    {
+     "kind": "val",
+     "name": "checkpoint",
+     "spec": "val checkpoint : state -> int",
+     "doc": "`checkpoint st` returns a trail mark capturing the current logical state of `st`.\n\n",
+     "page": "sig/SIMPLEX.md#val-checkpoint"
+    },
+    {
+     "kind": "val",
+     "name": "restore",
+     "spec": "val restore : state * int -> unit",
+     "doc": "`restore (st, mark)` reverts all variables, bounds, and constraints added after `mark`.\n\n**Raises** `Domain` if `mark` is negative or beyond the current trail depth.\n\n",
+     "page": "sig/SIMPLEX.md#val-restore"
+    },
+    {
+     "kind": "val",
+     "name": "freshVar",
+     "spec": "val freshVar : state -> var",
+     "doc": "`freshVar st` allocates and returns a new unconstrained variable in `st`.\n\n",
+     "page": "sig/SIMPLEX.md#val-freshvar"
+    },
+    {
+     "kind": "val",
+     "name": "addConstraint",
+     "spec": "val addConstraint : state * lin * rel -> bool",
+     "doc": "`addConstraint (st, lin, rel)` asserts `lin rel 0`, returning `true` iff `st` remains satisfiable.\n\nIf the constraint makes `st` unsatisfiable, `st` becomes infeasible until\nrestored to an earlier feasible checkpoint via `restore`.\n\n",
+     "page": "sig/SIMPLEX.md#val-addconstraint"
+    },
+    {
+     "kind": "val",
+     "name": "entailed",
+     "spec": "val entailed : state * lin * rel -> bool",
+     "doc": "`entailed (st, lin, rel)` is `true` iff every solution of `st` satisfies `lin rel 0`.\n\nTests unsatisfiability of the negated constraint under an internal\ncheckpoint and restores `st` before returning.\n\n",
+     "page": "sig/SIMPLEX.md#val-entailed"
+    },
+    {
+     "kind": "val",
+     "name": "fixedValue",
+     "spec": "val fixedValue : state * var -> F.num option",
+     "doc": "`fixedValue (st, v)` is `SOME c` iff `st` is feasible and implies `v = c`, and `NONE` otherwise.\n\n",
+     "page": "sig/SIMPLEX.md#val-fixedvalue"
+    },
+    {
+     "kind": "val",
+     "name": "inf",
+     "spec": "val inf : state * lin -> opt_result",
+     "doc": "`inf (st, lin)` computes the infimum of `lin` over the current feasible region of `st`.\n\nReturns `Optimal (v, true)` when `v` is a strict (unattained) infimum and\n`Optimal (v, false)` when `v` is attained.\n\n",
+     "page": "sig/SIMPLEX.md#val-inf"
+    },
+    {
+     "kind": "val",
+     "name": "sup",
+     "spec": "val sup : state * lin -> opt_result",
+     "doc": "`sup (st, lin)` computes the supremum of `lin` over the current feasible region of `st`.\n\nReturns `Optimal (v, true)` when `v` is a strict (unattained) supremum and\n`Optimal (v, false)` when `v` is attained.\n\n",
+     "page": "sig/SIMPLEX.md#val-sup"
+    },
+    {
+     "kind": "val",
+     "name": "minimize",
+     "spec": "val minimize : state * lin -> bool",
+     "doc": "`minimize (st, lin)` constrains `lin` to its infimum when finite and attained, returning `true` iff attained.\n\n",
+     "page": "sig/SIMPLEX.md#val-minimize"
+    },
+    {
+     "kind": "val",
+     "name": "maximize",
+     "spec": "val maximize : state * lin -> bool",
+     "doc": "`maximize (st, lin)` constrains `lin` to its supremum when finite and attained, returning `true` iff attained.\n\n",
+     "page": "sig/SIMPLEX.md#val-maximize"
+    },
+    {
+     "kind": "val",
+     "name": "bbInf",
+     "spec": "val bbInf : state * var list * lin * F.num -> (F.num * (var * F.num) list) option",
+     "doc": "`bbInf (st, intVars, lin, eps)` minimizes `lin` with `intVars` constrained to integers by branch-and-bound.\n\nPrunes branches whose LP lower bound is within `eps` of the current\nincumbent. Returns `SOME (bestVal, assignment)` with integer values for\n`intVars`, or `NONE` if the mixed-integer problem is infeasible or\nunbounded. Restores `st` before returning.\n\n",
+     "page": "sig/SIMPLEX.md#val-bbinf"
+    },
+    {
+     "kind": "val",
+     "name": "project",
+     "spec": "val project : state * var list -> (lin * rel) list",
+     "doc": "`project (st, keepVars)` eliminates all variables outside `keepVars` and removes redundant constraints.\n\nUses Gaussian elimination for equalities, Fourier-Motzkin elimination for\ninequalities, implicit-equality detection, and entailment-based redundancy\nremoval. Does not modify `st`.\n\n",
+     "page": "sig/SIMPLEX.md#val-project"
+    }
+   ]
+  },
+  "SIMPLEX_FIELD": {
+   "doc": "Ordered field arithmetic interface required by `SimplexFn`.\n\nExact instantiations (such as `RationalSimplex` over exact rationals) perform\nexact zero tests and comparisons, whereas floating-point instantiations\n(such as `FloatSimplex` over `real`) incorporate an epsilon tolerance.\n\n",
+   "page": "sig/SIMPLEX_FIELD.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "num",
+     "spec": "type num",
+     "doc": "The scalar coefficient type of the linear solver.\n\n",
+     "page": "sig/SIMPLEX_FIELD.md#type-num"
+    },
+    {
+     "kind": "val",
+     "name": "zero",
+     "spec": "val zero : num",
+     "doc": "The additive identity zero.\n\n",
+     "page": "sig/SIMPLEX_FIELD.md#val-zero"
+    },
+    {
+     "kind": "val",
+     "name": "one",
+     "spec": "val one : num",
+     "doc": "The multiplicative identity one.\n\n",
+     "page": "sig/SIMPLEX_FIELD.md#val-one"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : num * num -> num",
+     "doc": "`add (x, y)` is the sum of `x` and `y`.\n\n",
+     "page": "sig/SIMPLEX_FIELD.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : num * num -> num",
+     "doc": "`sub (x, y)` is the difference of `x` minus `y`.\n\n",
+     "page": "sig/SIMPLEX_FIELD.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : num * num -> num",
+     "doc": "`mul (x, y)` is the product of `x` and `y`.\n\n",
+     "page": "sig/SIMPLEX_FIELD.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "div",
+     "spec": "val div : num * num -> num",
+     "doc": "`x div y` is the quotient of `x` divided by a non-zero `y`.\n\n",
+     "page": "sig/SIMPLEX_FIELD.md#val-div"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : num -> num",
+     "doc": "`neg x` is the additive inverse of `x`.\n\n",
+     "page": "sig/SIMPLEX_FIELD.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "abs",
+     "spec": "val abs : num -> num",
+     "doc": "`abs x` is the non-negative magnitude of `x`.\n\n",
+     "page": "sig/SIMPLEX_FIELD.md#val-abs"
+    },
+    {
+     "kind": "val",
+     "name": "compare",
+     "spec": "val compare : num * num -> order",
+     "doc": "`compare (x, y)` orders `x` and `y` in the field's total order.\n\n",
+     "page": "sig/SIMPLEX_FIELD.md#val-compare"
+    },
+    {
+     "kind": "val",
+     "name": "isZero",
+     "spec": "val isZero : num -> bool",
+     "doc": "`isZero x` is `true` when `x` is zero (exact for rationals, within epsilon for floats).\n\n",
+     "page": "sig/SIMPLEX_FIELD.md#val-iszero"
+    },
+    {
+     "kind": "val",
+     "name": "isInt",
+     "spec": "val isInt : num -> bool",
+     "doc": "`isInt x` is `true` when `x` represents an integer value.\n\n",
+     "page": "sig/SIMPLEX_FIELD.md#val-isint"
+    },
+    {
+     "kind": "val",
+     "name": "floor",
+     "spec": "val floor : num -> IntInf.int",
+     "doc": "`floor x` is the greatest integer less than or equal to `x`.\n\n",
+     "page": "sig/SIMPLEX_FIELD.md#val-floor"
+    },
+    {
+     "kind": "val",
+     "name": "ceil",
+     "spec": "val ceil : num -> IntInf.int",
+     "doc": "`ceil x` is the least integer greater than or equal to `x`.\n\n",
+     "page": "sig/SIMPLEX_FIELD.md#val-ceil"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "FloatSimplex": "SIMPLEX",
+  "RationalSimplex": "SIMPLEX",
+  "SimplexFn": "SIMPLEX"
+ }
+}

@@ -113,6 +113,7 @@ the system answer on Windows only.
 | [`PTY`](sig/PTY.md) | A child attached to a new pseudo-terminal, independent of any terminal emulator program. POSIX supplies a controlling terminal and session; Windows supplies ConPTY. The session owns its descriptors; callers own waiting for its child. This interface is Rune's extension. | extension |
 | [`REPL`](sig/REPL.md) | What a program can ask of the REPL it runs in: its commands, as functions, for init files, scripts and HOL4 (docs/repl.md, Commands). | extension |
 | [`RUNTIME`](sig/RUNTIME.md) | What a program can ask about the machine it is running on: how much work it has done, and how much memory that took. | extension |
+| [`SHM`](sig/SHM.md) | Shared memory-mapped file regions with atomic 32-bit word access and memory barriers, backing multi-process WAL-index (`-shm`) sharing. | extension |
 | [`SUBPROCESS`](sig/SUBPROCESS.md) | Programs started as children that a runner of tests supervises (docs/plans/unit-testing.md, M2): in a directory of their own, in a process group (a job on Windows) that can be ended as one, under limits, with the signals at their default actions, and waited for with what they cost. | extension |
 | [`TERMINAL`](sig/TERMINAL.md) | The terminal of a program that edits what is typed at it, as a line editor does: the window's size and its changes, keys read one by one with a time limit, and a terminal put back as it was whatever way the program ends (docs/plans/repl.md, D4 and D5). | extension |
 

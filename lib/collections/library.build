@@ -1,0 +1,48 @@
+(* Portable pure-SML data structures, sorting, searching, and graph algorithms
+   (docs/plans/lib/lib-refactor1.md). *)
+exports (signature ORD_KEY, signature ORD_MAP, signature ORD_SET,
+         functor OrdMapFn, functor OrdSetFn,
+         structure StringMap, structure IntMap,
+         structure StringSet, structure IntSet,
+         signature HASH, structure Hash,
+         signature HASH_KEY, signature HASH_TABLE,
+         functor HashTableFn, structure StringTable, structure IntTable,
+         signature INTERN_TABLE, functor InternTableFn, structure StringIntern,
+         signature DYN_ARRAY, structure DynArray,
+         signature CHAR_BUF, structure CharBuf,
+         signature QUEUE, structure Queue,
+         signature LIST_SORT, structure ListSort,
+         signature ARRAY_SORT, structure ArraySort,
+         signature VECTOR_SORT, structure VectorSort,
+         signature BINARY_SEARCH, structure BinarySearch,
+         signature GRAPH, structure Graph)
+annotate "demand" in
+  ord_key_sig.sml
+  ord_map_sig.sml
+  ord_map.sml
+  ord_set_sig.sml
+  ord_set.sml
+  hash_sig.sml
+  hash.sml
+  hash_key_sig.sml
+  hash_table_sig.sml
+  hash_table.sml
+  intern_table_sig.sml
+  intern_table.sml
+  dyn_array_sig.sml
+  dyn_array.sml
+  char_buf_sig.sml
+  char_buf.sml
+  queue_sig.sml
+  queue.sml
+  list_sort_sig.sml
+  list_sort.sml
+  array_sort_sig.sml
+  array_sort.sml
+  vector_sort_sig.sml
+  vector_sort.sml
+  binary_search_sig.sml
+  binary_search.sml
+  graph_sig.sml
+  graph.sml
+end

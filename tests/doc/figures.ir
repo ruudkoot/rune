@@ -1,0 +1,99 @@
+file tests/doc/figures.sml
+  signature FIGURES
+    para: A signature overview with a multi-line figure.
+    artifact draw-svg: Overview figure with blank line inside the code block.
+      code:
+        |let
+        |  val x = 1
+        |
+        |in
+        |  x + 1
+        |end
+    para: Unrelated prose after the figure.
+    code: val standalone = 42
+    section Types
+    type t
+      spec: type t
+      para: Type `t` with a block figure.
+      artifact draw-svg: Block figure on a type entry.
+        code: plotType ()
+    eqtype u
+      spec: eqtype u
+      para: Equality type `u` with an inline figure.
+      artifact draw-svg: Inline figure on an eqtype entry.
+        code: plotEq ()
+    datatype d
+      spec: datatype d = A | B
+      para: Datatype `d` with a block figure.
+      artifact draw-svg: Block figure on a datatype entry.
+        code: plotData ()
+      con A
+      con B
+    exception Bad
+      spec: exception Bad
+      para: Exception `Bad` with an inline figure.
+      artifact draw-svg: Inline figure on an exception entry.
+        code: plotExn ()
+    section Values
+    prose
+      para: First standalone prose block with an unnamed figure.
+      artifact draw-svg: First prose figure.
+        code: prose1 ()
+    prose
+      para: Second standalone prose block with an unnamed figure.
+      artifact draw-svg: Second prose figure.
+        code: prose2 ()
+    val wave
+      spec: val wave : real -> t
+      head of wave: wave x (arguments: x)
+      para: `wave x` plots two curves.
+      artifact draw-svg (sine): Sine curve of `sin x` with inline code in caption.
+        code: plotSine ()
+      artifact draw-svg (cosine): Cosine curve inline.
+        code: plotCos ()
+      para: Standalone code after the figures:
+      code: val notConsumed = 0
+      reserved Example: `1 = 1`
+    structure Sub
+      spec: structure Sub : sig ... end
+      para: Substructure `Sub` with a figure.
+      artifact draw-svg: Substructure figure.
+        code: plotSub ()
+      val inner
+        spec: val inner : int -> int
+        head of inner: inner x (arguments: x)
+        para: `inner x` has a figure.
+        artifact draw-svg: Value inside substructure.
+          code: plotInner ()
+    source:
+      |signature FIGURES =
+      |sig
+      |
+      |  type t
+      |
+      |  eqtype u
+      |
+      |  datatype d = A | B
+      |
+      |  exception Bad
+      |
+      |  val wave : real -> t
+      |
+      |  structure Sub :
+      |  sig
+      |    val inner : int -> int
+      |  end
+      |end
+  structure Fig
+    para: Top-level structure with two named figures.
+    reserved Implements: FIGURES
+    artifact draw-svg (overview-a): First structure figure.
+      code: strFigA ()
+    artifact draw-svg (overview-b): Second structure figure.
+      code: strFigB ()
+    members: t u d A B Bad wave Sub
+    structure Sub
+      para: Nested structure with one unnamed figure.
+      artifact draw-svg: Nested structure figure.
+        code: nestedFig ()
+      members: inner

@@ -1,0 +1,8 @@
+(* Module resolution for ISO/IEC 13211-2:2000 and Quintus/SWI Prolog
+   (the prolog roadmap's M14 and M17a). It is written on the Basis Library,
+   lib/unicode, and syntax.build, and is used by
+   lib/language/prolog/library.build. *)
+files
+  module_sig.sml
+  module.sml
+end

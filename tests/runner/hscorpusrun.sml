@@ -254,8 +254,7 @@ struct
       fun names (kind, prefix, keep) =
         List.map (fn s => HsOracles.job (prefix ^ s, ["hs-rhc-corpus-vendored", kind, s], [], 1800, 2000))
                  (setsOf (List.filter keep vrows))
-      val covers = ["covers:tests/hs/corpus/*", "covers:tests/runner/hscorpusrun.sml", "covers:lib/language/haskell/*",
-                    "covers:src/rhc/*"]
+      val components = ["component:rhc"]
       (* ruling 59's way, nightly: the 188 whose run in the Report's order no
          line explains, each compiled with Sestoft's decision trees *)
       val right = runRight ()
@@ -266,7 +265,7 @@ struct
       fun levelsJob id = hold (Test.requires ["hs-corpus"] (HsOracles.job ("levels/" ^ id, ["hs-corpus-levels", id], [], 3600, 2000)))
     in
       List.foldl (fn (c, t) => Test.tag c t)
-        (Test.requires ["rhc"]
+        (Test.needs ["bin/rhc"]
           (Test.describe ""
              [Test.describe "hs-corpus-run"
                 [Test.tag "check" (Test.describe "" (List.map (fn r => hold (job (HsCorpus.field r "id"))) inTree
@@ -286,6 +285,6 @@ struct
               Test.describe "hs-rhc-corpus"
                 [Test.tag "check" (Test.describe "" (names ("licence", "vendored-", underLicence))),
                  Test.tag "nightly" (Test.describe "" (names ("provenance", "provenance-", not o underLicence)))]]))
-        ("hs" :: covers)
+        ("hs" :: components)
     end
 end

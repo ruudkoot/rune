@@ -1,0 +1,3 @@
+name	kind	signature	realisations	status	origin	source
+XLINK	signature			required	declared	lib/xlink/xlink_sig.sml
+XLink	structure	XLINK		required	claimed	lib/xlink/xlink.sml

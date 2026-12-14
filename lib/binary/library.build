@@ -1,0 +1,19 @@
+(* Portable zero-dependency binary I/O, byte buffers, Base64, and Hex codecs
+   (docs/plans/lib/lib-refactor1.md). *)
+exports (signature BINARY, structure Binary,
+         signature BINARY_FLOAT, structure BinaryFloat,
+         signature BYTE_BUF, structure ByteBuf,
+         signature BASE64, structure Base64,
+         signature HEX, structure Hex)
+annotate "demand" in
+  binary_sig.sml
+  binary.sml
+  binary_float_sig.sml
+  binary_float.sml
+  byte_buf_sig.sml
+  byte_buf.sml
+  base64_sig.sml
+  base64.sml
+  hex_sig.sml
+  hex.sml
+end

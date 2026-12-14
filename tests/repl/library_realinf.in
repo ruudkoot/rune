@@ -1,0 +1,39 @@
+(* Option R2: :load, idempotency, :mark/:reload!, export boundary, and
+   RealInfRepl automatic pretty-printing across all 5 numeric types *);
+:mark
+:load realinf
+:load realinf
+BigFloat.fromInt 42;
+RealBall.fromRational 64 (Rational.fromInt 1);
+RealBall.sqrt 64 (RealBall.fromInt 2);
+ComplexBall.rect (RealBall.fromInt 3, RealBall.fromInt ~4);
+ComplexBall.rect (RealBall.fromInt 1, RealElem.sin 64 (RealBall.fromInt 3));
+RealInf.pi;
+RealInf.replDigits := 50;
+RealInf.pi;
+RealInf.sin RealInf.pi;
+ComplexInf.+ (ComplexInf.exp (ComplexInf.rect (RealInf.zero, RealInf.pi)), ComplexInf.one);
+ComplexInf.rect (RealInf.one, RealInf.sin RealInf.pi);
+ComplexInf.rect (RealInf.pi, RealInf.e);
+RealInf.replStyle := RealInf.StyleBall;
+RealInf.sqrt (RealInf.fromInt 2);
+RealInf.replAscii := true;
+RealInf.sin RealInf.pi;
+RealInfRepl.setDigits 10;
+RealInfRepl.getDigits ();
+RealInfRepl.setStyle RealInf.StyleFixed;
+RealInfRepl.setAscii false;
+RealInf.pi;
+RealInfRepl.setDigits 20;
+RealInfRepl.setStyle RealInf.StyleAuto;
+:reload!
+RealInf.pi;
+:load realinf
+RealInf.pi;
+:mark
+:load math
+Complex.zero;
+MathInternal.pi;
+:reload!
+Complex.zero;
+RealInf.pi;

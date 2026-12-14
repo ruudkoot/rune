@@ -1,84 +1,209 @@
 {
  "signatures": {
+  "CONSTANT_TIME": {
+   "doc": "Constant-time byte-sequence comparison avoiding early-exit timing leaks.\n\n",
+   "page": "sig/CONSTANT_TIME.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : string * string -> bool",
+     "doc": "`equal (a, b)` tests byte-string equality inspecting every byte when lengths match.\n\n**Example** `ConstantTime.equal (\"abc\", \"abc\") andalso not (ConstantTime.equal (\"abc\", \"abd\"))`\n\n",
+     "page": "sig/CONSTANT_TIME.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "equalBytes",
+     "spec": "val equalBytes : Word8Vector.vector * Word8Vector.vector -> bool",
+     "doc": "`equalBytes (a, b)` tests `Word8Vector.vector` equality inspecting every byte when lengths match.\n\n",
+     "page": "sig/CONSTANT_TIME.md#val-equalbytes"
+    }
+   ]
+  },
   "DIGEST": {
-   "doc": "A hash function that reads its message in pieces: the context holds\nwhat it has read, and `finish` gives the digest, as raw bytes.\n\n",
+   "doc": "Extended streaming cryptographic digest signature supporting both `string` and `Word8Vector.vector`.\n\n",
    "page": "sig/DIGEST.md",
    "members": [
     {
      "kind": "val",
      "name": "name",
      "spec": "val name : string",
-     "doc": "The function's name, as its standard writes it.\n\n**Example** `Sha256.name = \"SHA-256\"`\n\n",
+     "doc": "The algorithm's standard name (e.g. `\"SHA-256\"`, `\"MD5\"`).\n\n",
      "page": "sig/DIGEST.md#val-name"
     },
     {
      "kind": "val",
      "name": "size",
      "spec": "val size : int",
-     "doc": "The bytes of a digest.\n\n**Example** `Sha256.size = 32`\n\n",
+     "doc": "The digest output size in bytes (32 for SHA-256, 16 for MD5).\n\n",
      "page": "sig/DIGEST.md#val-size"
     },
     {
      "kind": "val",
      "name": "blockSize",
      "spec": "val blockSize : int",
-     "doc": "The bytes of a block, what HMAC pads its key to.\n\n**Example** `Sha256.blockSize = 64`\n\n",
+     "doc": "The compression block size in bytes (64 for SHA-256 and MD5).\n\n",
      "page": "sig/DIGEST.md#val-blocksize"
     },
     {
      "kind": "type",
      "name": "context",
      "spec": "type context",
-     "doc": "What has been read of a message.\n\n",
+     "doc": "Immutable running hash state.\n\n",
      "page": "sig/DIGEST.md#type-context"
     },
     {
      "kind": "val",
      "name": "empty",
      "spec": "val empty : context",
-     "doc": "The context that has read nothing.\n\n",
+     "doc": "Fresh initial context before reading any message bytes.\n\n",
      "page": "sig/DIGEST.md#val-empty"
     },
     {
      "kind": "val",
      "name": "update",
      "spec": "val update : context * string -> context",
-     "doc": "`update (c, s)` is `c` having read `s` after what it had read.\n\n",
+     "doc": "`update (c, s)` feeds raw string bytes `s` into `c`.\n\n",
      "page": "sig/DIGEST.md#val-update"
+    },
+    {
+     "kind": "val",
+     "name": "updateBytes",
+     "spec": "val updateBytes : context * Word8Vector.vector -> context",
+     "doc": "`updateBytes (c, v)` feeds `Word8Vector.vector` `v` into `c`.\n\n",
+     "page": "sig/DIGEST.md#val-updatebytes"
+    },
+    {
+     "kind": "val",
+     "name": "updateSlice",
+     "spec": "val updateSlice : context * Word8VectorSlice.slice -> context",
+     "doc": "`updateSlice (c, sl)` feeds `Word8VectorSlice.slice` `sl` into `c` without copying.\n\n",
+     "page": "sig/DIGEST.md#val-updateslice"
     },
     {
      "kind": "val",
      "name": "finish",
      "spec": "val finish : context -> string",
-     "doc": "`finish c` is the digest of what `c` has read.\n\n**Law** `finish (update (update (empty, a), b)) = digest (a ^ b)`\n\n",
+     "doc": "`finish c` finalizes `c` and returns the raw digest byte string.\n\n",
      "page": "sig/DIGEST.md#val-finish"
+    },
+    {
+     "kind": "val",
+     "name": "finishBytes",
+     "spec": "val finishBytes : context -> Word8Vector.vector",
+     "doc": "`finishBytes c` finalizes `c` and returns the raw digest as a `Word8Vector.vector`.\n\n",
+     "page": "sig/DIGEST.md#val-finishbytes"
     },
     {
      "kind": "val",
      "name": "digest",
      "spec": "val digest : string -> string",
-     "doc": "`digest s` is the digest of `s`.\n\n**Example** `Hex.fromBytes (Sha256.digest \"abc\") = \"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"`\n\n",
+     "doc": "`digest s` hashes raw byte string `s` in one shot.\n\n**Example** `String.size (Md5.digest \"\") = 16 andalso Char.ord (String.sub (Md5.digest \"\", 0)) = 0xd4`\n\n",
      "page": "sig/DIGEST.md#val-digest"
-    }
-   ]
-  },
-  "HEX": {
-   "doc": "Bytes written as hexadecimal digits, two to a byte, and read back.\n\n",
-   "page": "sig/HEX.md",
-   "members": [
-    {
-     "kind": "val",
-     "name": "fromBytes",
-     "spec": "val fromBytes : string -> string",
-     "doc": "`fromBytes s` is the bytes of `s` as lower-case hexadecimal.\n\n**Example** `fromBytes \"\\001\\171\" = \"01ab\"`\n\n",
-     "page": "sig/HEX.md#val-frombytes"
     },
     {
      "kind": "val",
-     "name": "toBytes",
-     "spec": "val toBytes : string -> string option",
-     "doc": "`toBytes h` is the bytes that the hexadecimal `h` writes, in either\ncase, or `NONE` when `h` has an odd length or a character that is no\nhexadecimal digit.\n\n**Law** `toBytes (fromBytes s) = SOME s`\n\n**Example** `toBytes \"01AB\" = SOME \"\\001\\171\" andalso toBytes \"1\" = NONE`\n\n",
-     "page": "sig/HEX.md#val-tobytes"
+     "name": "digestBytes",
+     "spec": "val digestBytes : Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`digestBytes v` hashes `Word8Vector.vector` `v` in one shot.\n\n",
+     "page": "sig/DIGEST.md#val-digestbytes"
+    }
+   ]
+  },
+  "FNV1A": {
+   "doc": "Portable 32-bit and 64-bit FNV-1a non-cryptographic hash functions.\n\nUses explicit `Word32.word` and `Word64.word` arithmetic so 31-bit and\n63-bit Standard ML hosts produce identical hash values.\n\n",
+   "page": "sig/FNV1A.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "init32",
+     "spec": "val init32 : Word32.word",
+     "doc": "Standard 32-bit FNV-1a offset basis (`0wx811C9DC5`).\n\n",
+     "page": "sig/FNV1A.md#val-init32"
+    },
+    {
+     "kind": "val",
+     "name": "updateByte32",
+     "spec": "val updateByte32 : Word32.word * Word8.word -> Word32.word",
+     "doc": "`updateByte32 (h, b)` folds one byte `b` into 32-bit FNV-1a state `h`.\n\n",
+     "page": "sig/FNV1A.md#val-updatebyte32"
+    },
+    {
+     "kind": "val",
+     "name": "updateString32",
+     "spec": "val updateString32 : Word32.word * string -> Word32.word",
+     "doc": "`updateString32 (h, s)` folds all bytes of `s` into 32-bit FNV-1a state `h`.\n\n",
+     "page": "sig/FNV1A.md#val-updatestring32"
+    },
+    {
+     "kind": "val",
+     "name": "updateBytes32",
+     "spec": "val updateBytes32 : Word32.word * Word8Vector.vector -> Word32.word",
+     "doc": "`updateBytes32 (h, v)` folds all bytes of `v` into 32-bit FNV-1a state `h`.\n\n",
+     "page": "sig/FNV1A.md#val-updatebytes32"
+    },
+    {
+     "kind": "val",
+     "name": "updateInt32",
+     "spec": "val updateInt32 : Word32.word * int -> Word32.word",
+     "doc": "`updateInt32 (h, n)` folds integer `n` into 32-bit FNV-1a state `h`.\n\n",
+     "page": "sig/FNV1A.md#val-updateint32"
+    },
+    {
+     "kind": "val",
+     "name": "hash32",
+     "spec": "val hash32 : string -> Word32.word",
+     "doc": "`hash32 s` computes the 32-bit FNV-1a hash of string `s`.\n\n**Example** `Fnv1a.hash32 \"\" = Fnv1a.init32`\n\n",
+     "page": "sig/FNV1A.md#val-hash32"
+    },
+    {
+     "kind": "val",
+     "name": "hashBytes32",
+     "spec": "val hashBytes32 : Word8Vector.vector -> Word32.word",
+     "doc": "`hashBytes32 v` computes the 32-bit FNV-1a hash of `v`.\n\n",
+     "page": "sig/FNV1A.md#val-hashbytes32"
+    },
+    {
+     "kind": "val",
+     "name": "init64",
+     "spec": "val init64 : Word64.word",
+     "doc": "Standard 64-bit FNV-1a offset basis (`0wxCBF29CE484222325`).\n\n",
+     "page": "sig/FNV1A.md#val-init64"
+    },
+    {
+     "kind": "val",
+     "name": "updateByte64",
+     "spec": "val updateByte64 : Word64.word * Word8.word -> Word64.word",
+     "doc": "`updateByte64 (h, b)` folds one byte `b` into 64-bit FNV-1a state `h`.\n\n",
+     "page": "sig/FNV1A.md#val-updatebyte64"
+    },
+    {
+     "kind": "val",
+     "name": "updateString64",
+     "spec": "val updateString64 : Word64.word * string -> Word64.word",
+     "doc": "`updateString64 (h, s)` folds all bytes of `s` into 64-bit FNV-1a state `h`.\n\n",
+     "page": "sig/FNV1A.md#val-updatestring64"
+    },
+    {
+     "kind": "val",
+     "name": "updateBytes64",
+     "spec": "val updateBytes64 : Word64.word * Word8Vector.vector -> Word64.word",
+     "doc": "`updateBytes64 (h, v)` folds all bytes of `v` into 64-bit FNV-1a state `h`.\n\n",
+     "page": "sig/FNV1A.md#val-updatebytes64"
+    },
+    {
+     "kind": "val",
+     "name": "hash64",
+     "spec": "val hash64 : string -> Word64.word",
+     "doc": "`hash64 s` computes the 64-bit FNV-1a hash of string `s`.\n\n**Example** `Fnv1a.hash64 \"\" = Fnv1a.init64`\n\n",
+     "page": "sig/FNV1A.md#val-hash64"
+    },
+    {
+     "kind": "val",
+     "name": "hashBytes64",
+     "spec": "val hashBytes64 : Word8Vector.vector -> Word64.word",
+     "doc": "`hashBytes64 v` computes the 64-bit FNV-1a hash of `v`.\n\n",
+     "page": "sig/FNV1A.md#val-hashbytes64"
     }
    ]
   },
@@ -97,7 +222,7 @@
      "kind": "val",
      "name": "mac",
      "spec": "val mac : {key : string, message : string} -> string",
-     "doc": "`mac {key, message}` is the code of `message` under `key`, raw bytes.\n\n**Example** `Hex.fromBytes (HmacSha256.mac {key = \"Jefe\", message = \"what do ya want for nothing?\"}) = \"5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843\"`\n\n",
+     "doc": "`mac {key, message}` is the code of `message` under `key`, raw bytes.\n\n**Example** `let val m = HmacSha256.mac {key = \"Jefe\", message = \"what do ya want for nothing?\"} in String.size m = 32 andalso Char.ord (String.sub (m, 0)) = 0x5b end`\n\n",
      "page": "sig/HMAC.md#val-mac"
     },
     {
@@ -131,9 +256,12 @@
   }
  },
  "structures": {
-  "Hex": "HEX",
+  "ConstantTime": "CONSTANT_TIME",
+  "Fnv1a": "FNV1A",
   "HmacFn": "HMAC",
+  "HmacMd5": "HMAC",
   "HmacSha256": "HMAC",
+  "Md5": "DIGEST",
   "Murmur2": "MURMUR2",
   "Sha256": "DIGEST"
  }

@@ -940,6 +940,9 @@ int vm_destroy(VM *vm) {
 void vm_exit(VM *vm, int status) {
     fflush(stdout);
     CENSUS_EXIT(vm);
+#ifdef RUNE_PCCOV
+    pccov_flush();
+#endif
     if (vm->intinf_stats) vm_intinf_report(vm, stderr);
     if (vm->count)
         fprintf(stderr, "runevm: count: %llu instructions, %llu bytes, %llu objects\n",
@@ -977,5 +980,6 @@ void vm_exit(VM *vm, int status) {
     heap_log_close(vm);
     fflush(stderr);
     if (vm_destroy(vm)) foreign_abandon(vm->foreign);
+    sys_shm_cleanup_all();
     exit(status);
 }

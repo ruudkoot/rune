@@ -1,0 +1,9 @@
+(* The character encoding library (docs/plans/lib/xml.md, M1): streaming and
+   whole-buffer byte codecs over lib/unicode, BOM detection and IANA charset
+   name lookup; its files in load order, in the form of lib/basis/library.build. *)
+requires unicode end
+exports (structure Encoding, signature ENCODING)
+annotate "demand" in
+  encoding_sig.sml
+  encoding.sml
+end

@@ -1,0 +1,32 @@
+(* rscheme, the multi-standard Scheme compiler and interpreter
+   (docs/plans/language/scheme.md): its front end, ScmCore IR, Flatt
+   sets-of-scopes hygienic expander, and runtime from lib/language/scheme,
+   the back-end layer from Mid on in lib/compiler/mid.build (which that
+   library names it a friend to use), direct ScmCore-to-Mid lowering in
+   lib/language/scheme/lower/lower.build, and its driver under src/rscheme.
+   src/rscheme/config.sml, rscheme's own version and identity, is written by
+   `scripts/gen-version.sh --config rscheme.plan src/rscheme/config.sml` so
+   edits to rscheme change its store identity independently of rune's.
+   Rune alone builds it (D17). *)
+libraries language/scheme unicode rational math random collections binary digest terminal pretty end
+src/rscheme/config.sml
+use lib/compiler/mid.build
+use lib/language/scheme/lower/lower.build
+files
+  src/rscheme/options.sml
+  src/rscheme/iface.sml
+  src/rscheme/store.sml
+  src/rscheme/units.sml
+  src/rscheme/repl/repl_front.sml
+  src/rscheme/repl/repl_scan.sml
+  src/rscheme/repl/repl_session.sml
+  src/rscheme/repl/repl_print.sml
+  src/rscheme/repl/repl_highlight.sml
+  src/rscheme/repl/repl_complete.sml
+  src/rscheme/repl/repl_debug.sml
+  src/rscheme/repl/repl_commands.sml
+  src/rscheme/repl/repl_loop.sml
+  src/rscheme/driver.sml
+  src/rscheme/main.sml
+end
+src/main/rscheme-main.sml

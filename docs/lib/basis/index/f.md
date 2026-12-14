@@ -17,6 +17,7 @@
 - `fdToIOD` (val): [POSIX_FILE_SYS](../sig/POSIX_FILE_SYS.md#val-fdtoiod)
 - `fdToWord` (val): [POSIX_FILE_SYS](../sig/POSIX_FILE_SYS.md#val-fdtoword)
 - `Feb` (con): [DATE](../sig/DATE.md#con-feb)
+- `fence` (val): [SHM](../sig/SHM.md#val-fence)
 - `fields` (val): [STRING](../sig/STRING.md#val-fields), [SUBSTRING](../sig/SUBSTRING.md#val-fields)
 - `fieldsOf` (val): [POSIX_TTY](../sig/POSIX_TTY.md#val-fieldsof)
 - `file` (val): [OS_PATH](../sig/OS_PATH.md#val-file)

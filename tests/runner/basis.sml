@@ -1,7 +1,9 @@
 (* The Basis Library suite on the runner (docs/plans/unit-testing.md, M7;
-   tests/basis/README.md): what tests/basis/run-matrix.sh did in make check's
-   four configurations of Rune, rune, rune:new, rune:jit and rune:opt, and
-   tests/basis/run-examples.sh.
+   tests/basis/README.md) in Rune's four configurations, rune, rune:new,
+   rune:jit and rune:opt (what the retired tests/basis/run-matrix.sh did in
+   them; bin/rune-matrix runs every configuration), and the examples of the
+   documentation that are equations (the retired
+   tests/basis/run-examples.sh).
 
    A test of tests/basis is a program: harness.sml, the files its `uses`
    header names, the test and finish.sml, compiled once by each compiler
@@ -24,7 +26,8 @@
    Rune's library is meant to be complete.
 
    The examples of the Basis Library's documentation are programs that
-   runedoc writes into build/basis-examples (make check-tools), each a job
+   runedoc writes into build/basis-examples (make
+   build/basis-examples/.done, which the tests need), each a job
    `basis-examples/NAME` that compiles and runs it with bin/rune and
    bin/runevm: every example must print PASS. *)
 structure Basis =
@@ -67,7 +70,7 @@ struct
                           (lines (read ("tests/basis/" ^ t ^ ".sml"))))
 
   val timeout = getOpt (Int.fromString (env ("RUNE_MATRIX_TIMEOUT", "120")), 120)
-  val native = case OS.Process.getEnv "NATIVE_HOST" of SOME v => v = "yes" | NONE => exists "bin/runevm-native"
+  val native = Lang.native
   (* a compiler: its name and command; a configuration: its id, its
      directory's name, its compiler, its VM and the make target's tag *)
   val compilers = [("stack", "bin/rune-stack"), ("register", "bin/rune")]
@@ -91,12 +94,15 @@ struct
 
   fun firstLine s = case lines s of l :: _ => l | [] => ""
 
+  (* the program of a command that make makes *)
+  fun made command = case String.tokens Char.isSpace command of c :: _ => if String.isPrefix "bin/" c then [c] else [] | [] => []
+
   fun compile (compiler, command) t =
     let
       val root = "\"$RUNE_TEST_ROOT\"/tests/basis/"
       val sources = [root ^ "harness.sml"] @ List.map (fn u => root ^ u) (uses t) @ [root ^ t ^ ".sml", root ^ "finish.sml"]
     in
-      Test.it t
+      Test.needs (made command) (Test.it t
         (shell (tz ^ "mkdir -p " ^ rbcDir (compiler, t) ^ " && exec " ^ command ^ " " ^ String.concatWith " " sources
                 ^ " -o " ^ rbc (compiler, t),
                 SOME ".", 600, 400, [],
@@ -105,7 +111,7 @@ struct
                     Supervisor.Exited 0 => NONE
                   | Supervisor.Exited _ =>
                       SOME ("FAIL", "@load/" ^ t ^ ": does not compile: " ^ firstLine (read stderr ^ read stdout))
-                  | _ => Run.exitZero (r, files)))
+                  | _ => Run.exitZero (r, files))))
     end
 
   (* ---- the deviations, and what a run used of them *)
@@ -181,9 +187,9 @@ struct
     end
 
   fun run (id, _, compiler, vm, _) t =
-    Test.it t
+    Test.needs (made vm) (Test.it t
       (shell (tz ^ "cp " ^ rbc (compiler, t) ^ " prog.rbc && exec \"$RUNE_TEST_ROOT\"/" ^ vm ^ " prog.rbc",
-              NONE, LargeInt.fromInt timeout, 300, ["basis-compile/" ^ compiler ^ "/" ^ t], runJudge (id, t)))
+              NONE, LargeInt.fromInt timeout, 300, ["basis-compile/" ^ compiler ^ "/" ^ t], runJudge (id, t))))
 
   (* the stale lines of a configuration, once its programs ran *)
   fun stale (id, dir, _, _, _) =
@@ -204,10 +210,10 @@ struct
                 end))
 
   (* ---- the examples of the documentation *)
-  val examples = files ("build/basis-examples", ".sml")
+  val done = "build/basis-examples/.done"
 
   fun example name =
-    Test.it name
+    Test.needs ["bin/rune", "bin/runevm", done] (Test.it name
       (shell ("\"$RUNE_TEST_ROOT\"/bin/rune -o example.rbc \"$RUNE_TEST_ROOT\"/build/basis-examples/" ^ name ^ ".sml > compile.log 2>&1"
               ^ " || { echo \"its examples do not compile: $(head -1 compile.log)\" >&2; exit 125; }; exec \"$RUNE_TEST_ROOT\"/bin/runevm example.rbc",
               NONE, 600, 300, [],
@@ -222,22 +228,32 @@ struct
                       SOME ("FAIL", "the program ended with status " ^ Int.toString n ^ ": "
                                     ^ (case rev (lines (read stdout ^ read stderr)) of l :: _ => l | [] => ""))
                   | _ => Run.exitZero (r, files)
-                end))
+                end)))
+
+  (* while build/basis-examples is not made, its examples are not known: a
+     test in their place needs it, which a run makes and then reads the
+     inventory again (Cli.mainWith's listed) *)
+  val unmade =
+    Test.needs [done] (Test.it "@made"
+      (shell ("test -e " ^ done ^ " || { echo 'build/basis-examples is not made: make " ^ done ^ "' >&2; exit 1; }",
+              SOME ".", 60, 10, [], Run.exitZero)))
 
   fun tagged tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
-  val covers = ["covers:tests/basis/*"]
+  val components = ["component:basis"]
 
-  val tree =
+  fun tree () =
     Test.describe ""
       [Test.describe "basis-compile"
-         (List.map (fn (c, command) => tagged ("check" :: covers) (Test.describe c (List.map (compile (c, command)) tests)))
+         (List.map (fn (c, command) => tagged ("check" :: components) (Test.describe c (List.map (compile (c, command)) tests)))
                    compilers
-          @ [tagged ("check" :: covers)
+          @ [tagged ("check" :: components)
                (Test.it "stack-done"
                   (shell ("true", SOME ".", 60, 10, List.map (fn t => "basis-compile/stack/" ^ t) tests, Run.exitZero)))]),
        Test.describe "basis"
          (List.map (fn cfg as (_, dir, _, _, tag) =>
-                      tagged (["check", tag] @ covers) (Test.describe dir (List.map (run cfg) tests @ [stale cfg])))
+                      tagged (["check", tag] @ components) (Test.describe dir (List.map (run cfg) tests @ [stale cfg])))
                    configs),
-       tagged ["check", "test-basis", "covers:lib/basis/*"] (Test.describe "basis-examples" (List.map example examples))]
+       tagged ["check", "test-basis", "component:basis"] (Test.describe "basis-examples"
+         (List.map example (files ("build/basis-examples", ".sml"))
+          @ (if exists done then [] else [unmade])))]
 end

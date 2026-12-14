@@ -97,6 +97,7 @@ set is closed and case-sensitive.
 | `Complexity:` | a value | prose |
 | `Example:` | anything | code; every piece is a closed `bool` that is true, and is run (below) |
 | `Counterexample:` | anything an example may document | a claim, in backquotes, that does not hold (*Counterexamples*) |
+| `Figure:` `Figure (slug):` | signature overview, prose, signature entry (not `include`/`sharing`), structure | caption/alt text + indented code block (or one inline code span) of type `Draw.scene` (*Figures*) |
 | `See also:` | anything | references in backquotes |
 | `Area:` | a signature, a functor, a structure that no signature describes | the area of the library's overview page that lists it |
 | `Status:` | a signature, structure or functor | `required`, `optional` or `extension`; a signature without one is required, a structure without one has the status of its signature |
@@ -313,6 +314,72 @@ counts its failure as known and its pass as a line to remove. A law that can
 be restated so that it holds is restated instead, with the case that broke it
 as a `Counterexample:`.
 
+## Figures
+
+A `Figure:` or `Figure (slug):` paragraph embeds a code-generated SVG figure
+rendered from a `lib/draw` (`Draw.scene`) expression.
+
+**Block and inline forms.** In the standard block form, the `Figure:` paragraph
+prose is the figure's caption and GFM alt text (non-empty), and it consumes the
+**single immediately following** four-space indented code block (internal blank
+lines are preserved) as its SML expression:
+
+```sml
+(* `contour2d (cfg, f)` draws Marching Squares contours.
+
+   Figure (filled): Filled contours of `sin x * cos y`.
+
+       let
+         val _ = FontBook.default ()
+       in
+         toDraw (FontBook.default ())
+           (single (plot2d [contour2d ({...}, fn (x, y) => Math.sin x * Math.cos y)]))
+       end *)
+```
+
+When no code block immediately follows the `Figure:` paragraph, the inline form
+is accepted for one-liners: the paragraph must contain **exactly one** inline
+`` `expr` `` span (the SML expression) and non-empty surrounding prose (the alt
+text). Empty captions, missing expressions, or multiple inline code spans
+without a following code block are errors in `runedoc --lint`.
+
+**Slugs and asset naming.** An optional slug `Figure (slug):` must be
+non-empty and match `[a-z0-9-]+` (lowercase ASCII letters, digits, and hyphens,
+preventing case-insensitive filename collisions). When an item carries two or
+more `Figure:` blocks, **every** `Figure:` on that item must carry a distinct
+explicit slug. Each figure is written to `fig/<id>.svg` (for example
+`SIG-overview[-slug]`, `SIG-prose-k[-slug]`, `SIG-<anchor>[-slug]`, or
+`str-<Struct>[-slug]`) and recorded in `artifacts.tsv`.
+
+**Permitted and forbidden sites.** `Figure:` is allowed on `signature` overview
+comments, signature section prose comments, `val`/`type`/`eqtype`/`datatype`/
+`exception`/`structure` entries in signatures, and `structure` comments. It is
+forbidden on datatype constructors, record fields, `include` and `sharing`
+specifications, `functor` comments, declarations inside `struct ... end`, and
+in `README.md` (which GitHub renders directly).
+
+**Typechecking, determinism, and purity.** Under the same scope rules as
+`Example:` (`open S` for a signature's implementing structure, or `open S` on a
+`structure S`, with top-level fixity), the expression must elaborate to
+`Draw.scene`. For libraries that do not list `draw` in their `library.build`,
+`runedoc` lazily loads `lib/draw` solely when checking figures. To keep rendered
+SVGs deterministic across machines and CI, figures must call
+`FontBook.default ()` explicitly (no implicit `book` variable is bound) and
+`Random.fromSeed` is permitted for synthetic datasets; static lint rejects
+`FontBook.withSystemFonts`, `FontBook.addDirectory`, `Random.fromEntropy`,
+`Time.now`, `Date.fromTimeLocal`, `OS.Process.getEnv` (and process, I/O,
+filesystem, or network APIs such as `OS.FileSys`, `Posix`, `TextIO`, `BinIO`,
+`Socket`, `Subprocess`, `CommandLine`).
+
+**Opaque background and SVG/GFM output.** Every `Draw.scene` figure must set
+`#background = SOME color` (covering the canvas with an opaque fill) so figures
+remain legible on both light and dark pages. Rendered SVGs target SVG 1.1
+(`Svg.Svg1_1`), are sanitized and validated (`<= 131072` bytes, positive
+finite dimensions `<= 4096.0` pt, no scripts/event handlers/`<foreignObject>`/
+external URIs; `data:image/png;base64,` is allowed on `<image>`), and render on
+generated pages as GFM `![alt](../fig/<id>.svg)` followed by a collapsed
+`<details><summary>Code</summary>` fenced `sml` block.
+
 ## Annotations
 
 What is said about a member from outside the library's sources comes in a
@@ -366,8 +433,11 @@ bin/runedoc --lint FILE...      # what is wrong with the comments of the files
 bin/runedoc --page FILE...      # the pages of the signatures of the files, on the standard output
 bin/runedoc --dump-ir FILE...   # what the generator makes of them, before any rendering
 bin/runedoc --library basis --examples DIR   # the examples, as programs
+bin/runedoc --library plot --artifacts-program build/doc-artifacts/plot/render.sml  # batched figure program
+bin/runedoc --library ./mylib --out docs/mylib --render  # render figures and build pages in one step
+bin/runedoc --library plot --out docs/lib/plot --artifacts-dir DIR  # build pages from pre-rendered SVGs
 make build/basis-examples/.done && bin/rune-test run 'basis-examples/*'  # write them, compile and run them
-make docs                       # write docs/lib, including its overview; commit the result
+make docs                       # write docs/lib, including rendered figures and overview; commit the result
 ```
 
-`bin/runedoc-mlton` does the same at once; `bin/runedoc` runs on the VM.
+`bin/runedoc` runs on Rune's VM (`bin/runedoc.rbc`).
