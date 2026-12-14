@@ -2,14 +2,18 @@
 structure RuneINetSock =
 struct
   local
-    val inetAddr = _prim "socket_inet_addr" : string * int -> string
-    val inetParts = _prim "socket_inet_parts" : string -> string list
-    val const = _prim "posix_const" : string -> int
-    val getopt' = _prim "socket_getopt" : int * int * int -> int
-    val setopt' = _prim "socket_setopt" : int * int * int * int -> int
-    fun named name = case const name of ~1 => 0 | v => v
-    fun number s = case Int.fromString s of SOME n => n | NONE => 0
+    structure N = RuneNetSys
+    val getOpt' = _prim "net_getopt" : int * int -> int
+    val setOpt' = _prim "net_setopt" : int * int * int -> int
     datatype inet' = InetFamily
+    (* the four bytes of the dotted text of an address, which NetHostDB
+       always writes as four decimal numbers *)
+    fun quad text =
+      case List.mapPartial Int.fromString (String.fields (fn c => c = #".") text) of
+        l as [_, _, _, _] =>
+          if List.all (fn b => b >= 0 andalso b <= 255) l then String.implode (List.map Char.chr l)
+          else raise N.invalid ()
+      | _ => raise N.invalid ()
   in
     type inet = inet'
     type 'sock_type sock = (inet, 'sock_type) RuneSocket.sock
@@ -17,19 +21,18 @@ struct
     type dgram_sock = RuneSocket.dgram sock
     type sock_addr = inet RuneSocket.sock_addr
 
-    val inetAF = RuneNet.familyFromInt (named "AF_INET")
+    val inetAF = RuneNet.familyFromInt N.inet
 
+    (* the family byte 4, the port and the address (RuneNetSys) *)
     fun toAddr (host : RuneNetHostDB.in_addr, port) : sock_addr =
-      case inetAddr (RuneNet.toText host, port) of
-        "" => raise RuneError.lastError ()
-      | a => RuneSocket.ADDR a
+      RuneSocket.ADDR (String.str (Char.chr 4) ^ N.be16 port ^ quad (RuneNet.toText host))
 
-    fun any port : sock_addr = case inetAddr ("", port) of "" => raise RuneError.lastError () | a => RuneSocket.ADDR a
+    fun any port : sock_addr = RuneSocket.ADDR (String.str (Char.chr 4) ^ N.be16 port ^ quad "0.0.0.0")
 
     fun fromAddr (RuneSocket.ADDR a : sock_addr) =
-      case inetParts a of
-        [host, port] => (RuneNet.ofText host, number port)
-      | _ => raise RuneError.lastError ()
+      if size a <> 7 orelse N.byteOf (a, 0) <> 4 then raise N.invalid ()
+      else (RuneNet.ofText (String.concatWith "." (List.tabulate (4, fn i => Int.toString (N.byteOf (a, 3 + i))))),
+            N.u16 (a, 1))
 
     (* The datagram sockets of IPv4, which carry messages that may be lost or
        arrive out of order. *)
@@ -45,10 +48,9 @@ struct
     struct
       fun 'mode socket () : 'mode stream_sock = RuneSocket.socket (inetAF, RuneSocket.SOCK.stream)
       fun 'mode socket' protocol : 'mode stream_sock = RuneSocket.socket' (inetAF, RuneSocket.SOCK.stream, protocol)
-      fun 'mode getNODELAY (RuneSocket.SOCK fd : 'mode stream_sock) =
-        getopt' (fd, named "IPPROTO_TCP", named "TCP_NODELAY") <> 0
+      fun 'mode getNODELAY (RuneSocket.SOCK fd : 'mode stream_sock) = N.check (getOpt' (fd, N.optNoDelay)) <> 0
       fun 'mode setNODELAY (RuneSocket.SOCK fd : 'mode stream_sock, v) =
-        ignore (setopt' (fd, named "IPPROTO_TCP", named "TCP_NODELAY", if v then 1 else 0))
+        ignore (N.check (setOpt' (fd, N.optNoDelay, if v then 1 else 0)))
     end
   end
 end
@@ -56,10 +58,7 @@ end
 structure RuneUnixSock =
 struct
   local
-    val unixAddr = _prim "socket_unix_addr" : string -> string
-    val unixPath = _prim "socket_unix_path" : string -> string
-    val const = _prim "posix_const" : string -> int
-    fun named name = case const name of ~1 => 0 | v => v
+    structure N = RuneNetSys
     datatype unix' = UnixFamily
   in
     type unix = unix'
@@ -68,13 +67,23 @@ struct
     type dgram_sock = RuneSocket.dgram sock
     type sock_addr = unix RuneSocket.sock_addr
 
-    val unixAF = RuneNet.familyFromInt (named "AF_UNIX")
+    val unixAF = RuneNet.familyFromInt N.unix
 
+    (* A path is the family byte 1, its length and its bytes; one that
+       begins with a NUL is the rest of it as a name of Linux's abstract
+       space, family 2, which no file stands for. The system says whether
+       it takes the path when the address is bound or connected to. *)
     fun toAddr path : sock_addr =
-      case unixAddr path of
-        "" => raise RuneError.lastError ()
-      | a => RuneSocket.ADDR a
-    fun fromAddr (RuneSocket.ADDR a : sock_addr) = unixPath a
+      if size path > 0 andalso String.sub (path, 0) = #"\000" then
+        RuneSocket.ADDR (String.str (Char.chr 2) ^ N.be16 (size path - 1) ^ String.extract (path, 1, NONE))
+      else RuneSocket.ADDR (String.str (Char.chr 1) ^ N.be16 (size path) ^ path)
+    fun fromAddr (RuneSocket.ADDR a : sock_addr) =
+      if size a < 3 then raise N.invalid ()
+      else
+        case N.byteOf (a, 0) of
+          1 => String.extract (a, 3, NONE)
+        | 2 => "\000" ^ String.extract (a, 3, NONE)
+        | _ => raise N.invalid ()
 
     (* UnixSock.Strm: the stream sockets of the Unix family. *)
     structure Strm =

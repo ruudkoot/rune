@@ -23,8 +23,8 @@ struct
 
   fun main () =
     let
-      val pid = SysWord.toString (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
-      val tmpDir = "/tmp/opencode/rune_tar_ex1_" ^ pid
+      val tmpDir = OS.FileSys.tmpName ()
+      val () = OS.FileSys.remove tmpDir handle _ => ()
       val outDir = OS.Path.concat (tmpDir, "out")
       val arcPath = OS.Path.concat (tmpDir, "release.tar.xz")
       val () = OS.FileSys.mkDir tmpDir

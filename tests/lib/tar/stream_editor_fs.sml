@@ -4,13 +4,10 @@ structure TarStreamEditorFsTests =
 struct
   val check = Expect.that
 
-  val tmpSeq = ref 0
-  fun mkTempDir tag =
+  fun mkTempDir _ =
     let
-      val seq = !tmpSeq
-      val () = tmpSeq := seq + 1
-      val pid = SysWord.toString (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
-      val d = "/tmp/opencode/rune_tar_test_" ^ tag ^ "_" ^ pid ^ "_" ^ Int.toString seq
+      val d = OS.FileSys.tmpName ()
+      val () = OS.FileSys.remove d handle _ => ()
       val () = OS.FileSys.mkDir d
     in d end
 

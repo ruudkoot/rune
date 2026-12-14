@@ -1,8 +1,9 @@
 # Index: W
 
-[Overview](../README.md) &middot; [a](a.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [j](j.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [q](q.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) [v](v.md) **w**
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [q](q.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) [v](v.md) **w**
 
-- `write` (val): [HISTORY](../sig/HISTORY.md#val-write)
+- `Way` (con): [LEVELS](../sig/LEVELS.md#con-way)
+- `write` (val): [HISTORY](../sig/HISTORY.md#val-write), [LEVELS](../sig/LEVELS.md#val-write)
 
 ---
 

@@ -207,13 +207,16 @@ struct
   fun job (way, name) =
     let val vm = if way = "stack" then "${RUNEVM:-bin/runevm-stack}" else "${RUNEVM_REGISTER:-bin/runevm}"
         val needs : string list = []
-    in Test.requires needs (Test.it name {program = "/bin/sh", args = ["sh", "-c", "RUNEVM=\"" ^ vm
+        val made = ["bin/rune-budget", "bin/rune", "bin/rune-generate"]
+                   @ (if way = "stack" then ["bin/runevm-stack", "bin/rune.stack.rbc", "bin/runedoc.stack.rbc"]
+                      else ["bin/runevm", "bin/rune.rbc", "bin/runedoc.rbc"])
+    in Test.requires needs (Test.needs made (Test.it name {program = "/bin/sh", args = ["sh", "-c", "RUNEVM=\"" ^ vm
           ^ "\" exec \"$RUNE_TEST_ROOT\"/bin/rune-budget budget-one " ^ way ^ " " ^ quote name],
         env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds 1800,
-        cap = 0, cpus = 1, memory = 1000, pools = [], exclusive = false, after = [], judge = failLines}) : Run.command Test.tree end
+        cap = 0, cpus = 1, memory = 1000, pools = [], exclusive = false, after = [], judge = failLines})) : Run.command Test.tree end
   fun tree () =
     let val names = names ()
         fun mode (way, names) = Test.describe way (List.map (fn name => job (way, name)) names)
-    in Test.tag "check" (Test.tag "perf-check" (Test.tag "covers:tests/perf/*"
+    in Test.tag "check" (Test.tag "perf-check" (Test.tag "component:perf"
       (Test.describe "budgets" [mode ("register", names), mode ("stack", List.filter (fn name => value name "nostack" = "") names)]))) end
 end

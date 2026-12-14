@@ -25,7 +25,8 @@ struct
     describe "lib"
       [tag "slow" (describe "basis" [it "word64" 1, it "int" 2]),
        timeout (Time.fromSeconds 5) (it "json" 3),
-       requires ["tmux"] (resources {cpus = 2, memory = 300} (describe "terminal" [requires ["python3"] (it "screen" 4)])),
+       requires ["tmux"] (resources {cpus = 2, memory = 300}
+                            (needs ["bin/runevm"] (describe "terminal" [requires ["python3"] (needs ["bin/rune-terminal"] (it "screen" 4))]))),
        pending "not yet" (it "later" 5)]
 
   fun trees () =
@@ -40,6 +41,8 @@ struct
       check ("timeout", #timeout (metaOf "lib/json") = SOME (Time.fromSeconds 5)
                         andalso #timeout (metaOf "lib/basis/int") = NONE);
       check ("requirements add up", #requires (metaOf "lib/terminal/screen") = ["tmux", "python3"]);
+      check ("targets add up", #needs (metaOf "lib/terminal/screen") = ["bin/runevm", "bin/rune-terminal"]
+                               andalso #needs (metaOf "lib/json") = []);
       check ("resources", #cpus (metaOf "lib/terminal/screen") = SOME 2 andalso #memory (metaOf "lib/terminal/screen") = SOME 300);
       check ("pending", #pending (metaOf "lib/later") = SOME "not yet" andalso #pending (metaOf "lib/json") = NONE);
       check ("map", List.map #leaf (leaves (map (fn x => x * 10) tree)) = [10, 20, 30, 40, 50]);

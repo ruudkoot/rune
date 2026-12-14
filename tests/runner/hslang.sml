@@ -33,11 +33,9 @@ struct
   open Sh
 
   (* ---- rhc's suite *)
-  (* what rhc's programs cover, for --affected: a change to rhc, its
-     library or its Prelude selects them, and not Rune's *)
-  val covers = ["covers:tests/hs/lang/*", "covers:tests/hs/errors/*", "covers:tests/hs/accept/*",
-                "covers:lib/language/haskell/*", "covers:src/rhc/*", "covers:share/rhc/*",
-                "covers:rhc.build", "covers:rhc.plan"]
+  (* rhc's programs test rhc: a change to rhc, its library or its Prelude
+     selects them, and not Rune's *)
+  val components = ["component:rhc"]
   val suffixes = [".hs", ".lhs"]
   val mains = ["Main.hs", "Main.lhs"]
 
@@ -82,9 +80,9 @@ struct
       "errors/typecheck" => ["nightly"]
     | "accept" => ["check"]
     | _ =>
-        if String.isPrefix "errors/" kind then ["check", "quick"]
+        if String.isPrefix "errors/" kind then ["check"] @ (if sampled (#name p) then ["quick"] else [])
         else if late (#name p) then ["nightly"]
-        else ["check"] @ (if kind = "lang/register" then ["quick"] else [])
+        else ["check"] @ (if kind = "lang/register" andalso sampled (#name p) then ["quick"] else [])
 
   (* A program's .vmargs, its words (Lang's header): the options of each
      of its runs on a VM, in every family that runs it *)
@@ -132,18 +130,17 @@ struct
         getProgName, the file's base name (the lead's ruling 33), is prog *)
      binary = fn name => name ^ "/prog.rbc", scratch = "hs/",
      writer = "register", writerWay = "register",
-     typecheck = SOME "bin/rhc --typecheck-only", stackDone = false, covers = covers,
-     compileTags = ["hs"], errorTags = fn _ => ["hs"], typecheckTags = ["hs"],
+     typecheck = SOME "bin/rhc --typecheck-only", stackDone = false, components = fn _ => ["rhc"],
+     compileTags = fn _ => ["hs"], errorTags = fn _ => ["hs"], typecheckTags = ["hs"],
      wayTags = fn (w : Lang.way) => ["hs"],
      (* a permission refusal (NAME.err.perm) cannot be seen by root: skipped
         there, with that reason (the lead's ruling 32) *)
-     needs = fn (n : string) => Test.requires (["rhc"] @ (if String.isSubstring ".err.perm" n then ["unprivileged"] else [])),
+     needs = fn (n : string) => Test.needs ["bin/rhc"] o Test.requires (if String.isSubstring ".err.perm" n then ["unprivileged"] else []),
      wayNeeds = fn _ => fn t => t,
      selected = fn _ => fn _ => true, pending = HsConformance.pending, programTags = tiers}
 
   val capabilities =
-    [{name = "rhc", probe = "test -x bin/rhc", hint = "run: make bin/rhc (rhc.build; docs/testing.md, rhc's tests)"},
-     {name = "unprivileged", probe = "test \"$(id -u)\" -ne 0",
+    [{name = "unprivileged", probe = "test \"$(id -u)\" -ne 0",
       hint = "a permission refusal cannot be seen as root: run the tests as another user"}]
 
   (* ---- the runner's own suite *)
@@ -151,9 +148,6 @@ struct
   val stubWay = {name = "stub", compiler = "stub", vm = "bin/rune-test hs-stub-run", tag = "hs", skip = NONE} : Lang.way
   val silentWay = {name = "silent", compiler = "stub", vm = "bin/rune-test hs-stub-run --silent", tag = "hs", skip = NONE}
                   : Lang.way
-  (* not tests/runner/lang.sml: a change there selects every test, Rune's
-     programs among them *)
-  val runnerCovers = ["covers:tests/hs/runner/*", "covers:tests/runner/hslang.sml"]
   val runnerTags = ["check", "hs", "quick"]
 
   val stub : Lang.suite =
@@ -164,8 +158,8 @@ struct
      scratch = "hs-runner/",
      (* --accept writes none of the fixtures *)
      writer = "", writerWay = "",
-     typecheck = SOME (stubCompile ^ " --typecheck-only"), stackDone = false, covers = runnerCovers,
-     compileTags = runnerTags, errorTags = fn _ => runnerTags, typecheckTags = runnerTags,
+     typecheck = SOME (stubCompile ^ " --typecheck-only"), stackDone = false, components = fn _ => ["rhc"],
+     compileTags = fn _ => runnerTags, errorTags = fn _ => runnerTags, typecheckTags = runnerTags,
      wayTags = fn _ => runnerTags, needs = fn _ => fn t => t, wayNeeds = fn _ => fn t => t,
      selected = fn _ => fn _ => true, pending = fn _ => NONE, programTags = fn _ => fn _ => []}
 
@@ -440,11 +434,10 @@ struct
   fun tree () =
     Test.describe ""
       [Lang.tree rhc,
-       Test.requires ["rhc"] (tagged (["nightly", "hs"] @ covers)
+       Test.needs ["bin/rhc"] (tagged (["nightly", "hs"] @ components)
                                 (Test.describe "hs/jit" (List.map jit (Lang.programsOf (#lang rhc, suffixes, mains))))),
-       Test.requires ["rhc", "jit"]
-         (tagged (["check", "hs"] @ covers @ ["covers:tests/hs/selectors/*", "covers:runtime/heap.c", "covers:runtime/gc/*",
-                                              "covers:runtime/register/*", "covers:runtime/stack/*"])
+       (Test.requires ["jit"] o Test.needs ["bin/rhc"])
+         (tagged (["check", "hs"] @ components @ ["component:runtime/gc"])
             (Test.describe "hs/selectors"
                (List.map (fn b => Oracles.jobIn ("RUNE_TEST_RUN=\"$RUNE_TEST_RUN\"/hs-selectors ", OS.Path.file b,
                                                  ["jit-one-with", "bin/rhc", b, b ^ ".hs"], [], 1, 600, 3600))
@@ -453,7 +446,7 @@ struct
                    Oracles.jobIn ("", "generalised", ["hs-selectors-generalised", "tests/hs/selectors/generalised"], [], 1, 600,
                                   3600),
                    Oracles.jobIn ("", "shapes", ["hs-selectors-shapes", "tests/hs/selectors/count"], [], 1, 600, 3600)]))),
-       tagged (runnerTags @ runnerCovers)
+       tagged (runnerTags @ components)
          (Test.describe "hs/runner"
             [Test.describe "silent" (List.map silent (Lang.programsOf (#lang stub, suffixes, mains))),
              Test.it "programs"

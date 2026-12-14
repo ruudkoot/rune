@@ -39,7 +39,7 @@ struct
       val () = print (SevenZip.formatListing arch ^ "\n")
       val rep = SevenZip.validate arch
       val () = if #valid rep andalso SevenZip.headerEncrypted arch then () else raise Fail "archive invalid"
-      val outDir = "/tmp/opencode/rune_ex_7z_inspect"
+      val outDir = OS.FileSys.tmpName ()
       val () = rmTree outDir
       val extOpts : SevenZipFs.extract_options = {
         readOptions = rOpts, overwrite = SevenZipFs.Overwrite,

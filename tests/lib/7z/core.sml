@@ -40,7 +40,7 @@ struct
 
   fun testMultiVolumeSplitAndReproducible () =
     let
-      val base = "/tmp/opencode/rune_7z_mv_test.7z"
+      val base = let val p = OS.FileSys.tmpName () val () = OS.FileSys.remove p handle _ => () in p ^ ".7z" end
       val payload = Byte.stringToBytes (String.concat (List.tabulate (120, fn i => "line-" ^ Int.toString i ^ "-0123456789abcdef\n")))
       val specsA = [
         {header = SevenZip.makeEntryHeader "z.txt", data = payload},

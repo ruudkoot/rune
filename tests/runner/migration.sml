@@ -124,9 +124,8 @@ struct
     | command ["migration-faults"] = SOME faults
     | command ["migration-baseline", dir] = SOME (fn () => baseline dir)
     | command _ = NONE
-  val tree = Test.tag "check" (Test.tag "quick" (Test.tag ("covers:" ^ inventory)
-    (Test.tag "covers:tests/runner/migration.sml"
+  val tree = Test.tag "check" (Test.tag "quick" (Test.tag "component:build"
       (Test.describe "runner"
         [LibHosts.job ("migration-inventory", ["migration-check"], [], 100),
-         LibHosts.job ("migration-faults", ["migration-faults"], [], 100)]))))
+         LibHosts.job ("migration-faults", ["migration-faults"], [], 100)])))
 end

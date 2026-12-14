@@ -32,6 +32,7 @@ MONO_VECTOR_SLICE	signature			required	declared	lib/basis/mono_sigs.sml
 NET_HOST_DB	signature			optional	declared	lib/basis/sig_net_host_db.sml
 NET_PROT_DB	signature			optional	declared	lib/basis/sig_net_prot_db.sml
 NET_SERV_DB	signature			optional	declared	lib/basis/sig_net_serv_db.sml
+NET_SYS	signature			extension	declared	lib/basis/netsys_sig.sml
 OPTION	signature			required	declared	lib/basis/sig_option.sml
 OS	signature			required	declared	lib/basis/sig_os.sml
 OS_FILE_SYS	signature			required	declared	lib/basis/sig_os_file_sys.sml
@@ -164,6 +165,7 @@ Math	structure	MATH	where type real = Real.real	required	claimed	lib/basis/real.
 NetHostDB	structure	NET_HOST_DB		optional	claimed	lib/basis/netdb.sml
 NetProtDB	structure	NET_PROT_DB		optional	claimed	lib/basis/netdb.sml
 NetServDB	structure	NET_SERV_DB		optional	claimed	lib/basis/netdb.sml
+NetSys	structure	NET_SYS		extension	claimed	lib/basis/netsys.sml
 OS	structure	OS		required	claimed	lib/basis/os.sml
 OS.FileSys	structure	OS_FILE_SYS		required	claimed	lib/basis/os.sml
 OS.IO	structure	OS_IO		required	claimed	lib/basis/os.sml

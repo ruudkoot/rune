@@ -3,6 +3,7 @@
 [Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) **h** [i](i.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [q](q.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `C.hupcl` (val): [POSIX_TTY](../sig/POSIX_TTY.md#val-c.hupcl)
+- `hangup` (val): [NET_SYS](../sig/NET_SYS.md#val-hangup)
 - `hash` (val): [OS_FILE_SYS](../sig/OS_FILE_SYS.md#val-hash), [OS_IO](../sig/OS_IO.md#val-hash)
 - `hd` (val): [LIST](../sig/LIST.md#val-hd)
 - `HEX` (con): [STRING_CVT](../sig/STRING_CVT.md#con-hex)

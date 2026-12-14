@@ -113,7 +113,7 @@ struct
         handle OpcSig.SigError _ => true
 
       (* 10. O(1)-memory streaming proof: write & read 10,000 rows x 6 cols inside 16 MiB fixed heap! *)
-      val tmpPath = "/tmp/opencode/ooxml_bomb_stream_test.xlsx"
+      val tmpPath = OS.FileSys.tmpName ()
       val sw = OoxmlXlsxStream.writeToFile {
         conformance = OoxmlNs.Transitional, dateSystem = OoxmlNumFmt.Date1900, zipOptions = Zip.defaultWriteOptions
       } tmpPath

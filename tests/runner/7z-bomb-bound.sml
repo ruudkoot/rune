@@ -205,7 +205,7 @@ struct
       val () = expectReject ("13b. corrupted NextHeader CRC-32", fn () => SevenZip.openBytes badCrc7z)
 
       (* 14. Zip-Slip traversal blocked *)
-      val tmpDir = "/tmp/opencode/rune_7z_bomb_jail"
+      val tmpDir = OS.FileSys.tmpName ()
       val () = rmTree tmpDir
       val evilPath = SevenZip.createBytes SevenZip.defaultWriteOptions [
         {header = SevenZip.makeEntryHeader "../../evil.txt", data = Byte.stringToBytes "pwn"}

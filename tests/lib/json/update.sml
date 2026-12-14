@@ -167,7 +167,7 @@ struct
 
   fun testAtomicFileUpdate () =
     let
-      val path = "/tmp/opencode/rune-json-update-test.jsonc"
+      val path = OS.FileSys.tmpName ()
       val d0 = JsonDoc.parseWith JsonConfig.jsonc tsconfigSample
       val () = JsonDoc.writeFile path d0
       val stNoop = JsonDoc.updateFile JsonConfig.jsonc path (fn d => d)

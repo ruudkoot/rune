@@ -211,8 +211,7 @@ struct
   (* 10. O(1)-memory streaming write + read of 10,000 rows x 6 columns inside 16 MiB fixed heap! *)
   fun testStreaming10kRows () =
     let
-      val pid = SysWord.toInt (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
-      val tmpPath = "/tmp/opencode/odf_stream10k_" ^ Int.toString pid ^ ".ods"
+      val tmpPath = OS.FileSys.tmpName ()
       val w = OdfOdsStream.writeToFile {version = OdfNs.V1_3, zipOptions = Zip.defaultWriteOptions} tmpPath
       val () = OdfOdsStream.beginSheet w "Big10K"
       fun writeRows i =

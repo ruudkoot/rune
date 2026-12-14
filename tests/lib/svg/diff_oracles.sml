@@ -1,7 +1,10 @@
 (* libraries: test/unit unicode encoding uri pretty compress xml xlink color geom2d css *)
 (* M10 live differential oracle tests (docs/plans/lib/svg.md):
    - Oracle 1: Apache Batik 1.17 (/usr/share/java/batik-all.jar) SVG 1.1 DOM/CSS/
-     GVT bridge verification and GraphicsNode.getPrimitiveBounds() checks.
+     GVT bridge verification and GraphicsNode.getPrimitiveBounds() checks. On
+     Java 19 or later (the runner's capability batik): before 19 the JDK's
+     bounds of a curve took in its control points (JDK-8176501), wider than
+     SvgEdit.bounds, which are the curve's.
    - Oracle 2: GNOME librsvg 2.58.0 + Cairo (librsvg-2.so.2 + libcairo.so.2 via
      python3 ctypes) bounding-box checks and 200x200 ARGB32 pixel-equivalence
      checks across parse/toString, inlineStylesheets, shapesToPaths,

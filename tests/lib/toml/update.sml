@@ -131,7 +131,7 @@ struct
         val d0 = TomlDoc.parse crlfDoc
         val d1 = TomlDoc.set (d0, TomlPath.parse "s.a.b", Toml.Int (IntInf.fromInt 99))
         val out = TomlDoc.toString d1
-        val tmpPath = "/tmp/opencode/toml-update-test.toml"
+        val tmpPath = OS.FileSys.tmpName ()
         val () = TomlDoc.writeFile tmpPath d0
         val stats = TomlDoc.updateFile TomlConfig.default tmpPath (fn doc =>
           TomlDoc.set (doc, TomlPath.parse "s.c", Toml.Int (IntInf.fromInt 200)))

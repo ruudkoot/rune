@@ -1,0 +1,783 @@
+{
+ "signatures": {
+  "HOST_PORT": {
+   "doc": "A host and maybe a port, as a program is told them: `\"example.com\"`,\n`\"example.com:443\"`, `\"192.0.2.1:80\"`, `\"[2001:db8::1]:443\"`,\n`\"[fe80::1%eth0]:80\"`. The host is a name, which a resolver has still to\nlook up, or an IP address, with an IPv6 address's zone kept as its text\nfor the program to resolve.\n\nThe text is that of the host and port of a URI's authority (RFC 3986,\nsection 3.2.2): an IPv6 address is in brackets, which a port may\nfollow, and its zone is in the brackets after `%`, as RFC 4007, section\n11, writes it (not RFC 6874's `%25`). An IPv6 address without brackets\nis read too, when no port follows it.\n\n**See also** `SOCK_ADDR`, `IP_ADDR`\n\n",
+   "page": "sig/HOST_PORT.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "host",
+     "spec": "datatype host =\n    Name of string\n  | Addr of IpAddr.t * string option",
+     "doc": "A host: a name, or an address with the zone that follows an IPv6\naddress, as its text.\n\n",
+     "page": "sig/HOST_PORT.md#type-host"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t = {host : host, port : int option}",
+     "doc": "A host and its port, if one was given.\n\n",
+     "page": "sig/HOST_PORT.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "fromString",
+     "spec": "val fromString : string -> t option",
+     "doc": "`fromString s` is the host and port that the whole of `s` writes, and\n`NONE` when it writes none.\n\nThe text is a host, then maybe `:` and a port of decimal digits whose\nvalue is at most 65535. The host is an IPv4 address as\n`IpAddr.fromString` reads it, an IPv6 address with maybe a `%` and a\nzone, in brackets, or a name. Text with two or more colons and no\nbrackets is an IPv6 address with no port, since a port cannot be told\nfrom its last group: `\"::1\"` is an address and `\"2001:db8::1:80\"` is\none too, never a port.\n\nA name is not empty and is made of labels joined by dots, none of them\nempty but for one after a final dot. It may hold any byte but the ASCII\nones that WHATWG's URL Standard forbids in a domain: the controls,\nspace, delete and `# % / : < > ? @ [ \\ ] ^ |`. Bytes past ASCII are\ntaken as they are, for lib/idna to convert before the name is looked\nup. A name whose last label is a number, decimal or after `0x`,\nis refused, as WHATWG's URL Standard reads such text as an IPv4\naddress: `\"192.0.2.01\"`, `\"1.2.3\"` and `\"0x7f.1\"` are not names. A\nzone is made of the bytes a name may hold, dots among them.\n\n**Example** `fromString \"example.com:443\" = SOME {host = Name \"example.com\", port = SOME 443}`\n\n**Example** `fromString \"[fe80::1%eth0]:80\" = SOME {host = Addr (valOf (IpAddr.fromString \"fe80::1\"), SOME \"eth0\"), port = SOME 80}`\n\n**Example** `fromString \"::1\" = SOME {host = Addr (IpAddr.loopbackV6, NONE), port = NONE}`\n\n**Example** `fromString \"example.com:65536\" = NONE andalso fromString \":80\" = NONE andalso fromString \"a..b\" = NONE`\n\n",
+     "page": "sig/HOST_PORT.md#val-fromstring"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : t -> string",
+     "doc": "`toString hp` is the text of `hp` that `fromString` reads.\n\nIt is the name, the IPv4 address, or the IPv6 address in brackets with\nits zone, then `:` and the port if there is one. A zone of an IPv4\naddress is not written.\n\n**Example** `toString {host = Addr (IpAddr.loopbackV6, NONE), port = SOME 80} = \"[::1]:80\"`\n\n**Example** `toString {host = Name \"example.com\", port = NONE} = \"example.com\"`\n\n",
+     "page": "sig/HOST_PORT.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "withDefaultPort",
+     "spec": "val withDefaultPort : t * int -> {host : host, port : int}",
+     "doc": "`withDefaultPort (hp, p)` is the host of `hp` and its port, or `p` when\nit has none.\n\n**Raises** `Domain` when `p` is not in 0 .. 65535.\n\n**Example** `withDefaultPort (valOf (fromString \"example.com\"), 443) = {host = Name \"example.com\", port = 443}`\n\n",
+     "page": "sig/HOST_PORT.md#val-withdefaultport"
+    }
+   ]
+  },
+  "IP_ADDR": {
+   "doc": "Addresses of the Internet Protocol, versions 4 (RFC 791) and 6\n(RFC 4291), as values: their text, their bytes, their order, and the\nblocks that the IANA special-purpose registries set apart (RFC 6890).\n\nAn address keeps its version. An IPv4 address and the IPv6 address that\nmaps it, `::ffff:192.0.2.1`, are two addresses, which `toMapped` and\n`unmap` relate; nothing here turns one into the other behind a\nprogram's back.\n\nThe text read by default is strict. An IPv4 address is four decimal\nnumbers of 0 to 255 without leading zeros (RFC 6943, section 3.1.1), so\nthat `\"010.0.0.1\"` is not read as one thing by one program and as\nanother by the next. An IPv6 address is any text of RFC 4291, section\n2\\.2, an IPv4 address in its last 32 bits included, with no zone: a zone\nis a socket's business (`SockAddr`, `HostPort`; RFC 4007, section 11).\n`fromStringLegacy` reads the older forms of `inet_aton` as well.\n\nThe classification follows the IANA IPv4 and IPv6 Special-Purpose\nAddress Registries, transcribed in `registry` as they stood on\n2026-12-08 (IPv4) and 2025-10-09 (IPv6).\n\n**See also** `IP_PREFIX`, `SOCK_ADDR`, `HOST_PORT`\n\n",
+   "page": "sig/IP_ADDR.md",
+   "members": [
+    {
+     "kind": "eqtype",
+     "name": "t",
+     "spec": "eqtype t",
+     "doc": "An address of one version. Two are equal when they are the same\naddress of the same version.\n\n**Example** `fromString \"::ffff:192.0.2.1\" <> fromString \"192.0.2.1\"`\n\n",
+     "page": "sig/IP_ADDR.md#type-t"
+    },
+    {
+     "kind": "datatype",
+     "name": "version",
+     "spec": "datatype version = V4 | V6",
+     "doc": "The versions of the protocol.\n\n",
+     "page": "sig/IP_ADDR.md#type-version"
+    },
+    {
+     "kind": "val",
+     "name": "version",
+     "spec": "val version : t -> version",
+     "doc": "`version a` is the version of `a`.\n\n**Example** `version (valOf (fromString \"2001:db8::1\")) = V6`\n\n",
+     "page": "sig/IP_ADDR.md#val-version"
+    },
+    {
+     "kind": "val",
+     "name": "v4",
+     "spec": "val v4 : Word8.word * Word8.word * Word8.word * Word8.word -> t",
+     "doc": "`v4 (a, b, c, d)` is the IPv4 address of the four bytes, the first\nthe most significant.\n\n**Example** `toString (v4 (0w192, 0w0, 0w2, 0w1)) = \"192.0.2.1\"`\n\n",
+     "page": "sig/IP_ADDR.md#val-v4"
+    },
+    {
+     "kind": "val",
+     "name": "fromWord32",
+     "spec": "val fromWord32 : Word32.word -> t",
+     "doc": "`fromWord32 w` is the IPv4 address whose 32 bits are `w`, the most\nsignificant first.\n\n**Law** `toWord32 (fromWord32 w) = SOME w`\n\n**Law** `Option.map toString (fromString (toString (fromWord32 w))) = SOME (toString (fromWord32 w))`\n\n**Example** `fromWord32 0wxC0000201 = v4 (0w192, 0w0, 0w2, 0w1)`\n\n",
+     "page": "sig/IP_ADDR.md#val-fromword32"
+    },
+    {
+     "kind": "val",
+     "name": "toWord32",
+     "spec": "val toWord32 : t -> Word32.word option",
+     "doc": "`toWord32 a` is the 32 bits of an IPv4 address `a`, and `NONE` for an\nIPv6 one.\n\n**Example** `toWord32 loopbackV4 = SOME 0wx7F000001 andalso toWord32 loopbackV6 = NONE`\n\n",
+     "page": "sig/IP_ADDR.md#val-toword32"
+    },
+    {
+     "kind": "val",
+     "name": "v6",
+     "spec": "val v6 : Word32.word * Word32.word * Word32.word * Word32.word -> t",
+     "doc": "`v6 (w0, w1, w2, w3)` is the IPv6 address of the four 32-bit words,\nthe most significant first.\n\n**Example** `toString (v6 (0wx20010DB8, 0w0, 0w0, 0w1)) = \"2001:db8::1\"`\n\n",
+     "page": "sig/IP_ADDR.md#val-v6"
+    },
+    {
+     "kind": "val",
+     "name": "toWords",
+     "spec": "val toWords : t -> Word32.word * Word32.word * Word32.word * Word32.word",
+     "doc": "`toWords a` is the four words of the IPv6 address `a`, the most\nsignificant first; of an IPv4 address, those of `toMapped a`.\n\n**Example** `toWords (v4 (0w192, 0w0, 0w2, 0w1)) = (0w0, 0w0, 0wxFFFF, 0wxC0000201)`\n\n",
+     "page": "sig/IP_ADDR.md#val-towords"
+    },
+    {
+     "kind": "val",
+     "name": "fromBytes",
+     "spec": "val fromBytes : Word8Vector.vector -> t option",
+     "doc": "`fromBytes v` is the address of the 4 (IPv4) or 16 (IPv6) bytes of\n`v` in network order, and `NONE` for any other length.\n\n**Example** `fromBytes (Word8Vector.fromList [0w127, 0w0, 0w0, 0w1]) = SOME loopbackV4`\n\n",
+     "page": "sig/IP_ADDR.md#val-frombytes"
+    },
+    {
+     "kind": "val",
+     "name": "toBytes",
+     "spec": "val toBytes : t -> Word8Vector.vector",
+     "doc": "`toBytes a` is the 4 or 16 bytes of `a` in network order.\n\n**Example** `Word8Vector.length (toBytes loopbackV6) = 16`\n\n",
+     "page": "sig/IP_ADDR.md#val-tobytes"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : t -> string",
+     "doc": "`toString a` is the dotted quad of an IPv4 address and the text of\nRFC 5952 of an IPv6 one.\n\nRFC 5952 writes the groups in lower case without leading zeros, the\nlongest run of two or more zero groups as `::` (the first of the\nlongest), and never `::` for a single group. The last 32 bits are\nwritten as a dotted quad for an IPv4-mapped address (`::ffff:0:0/96`)\nand for an IPv4-compatible one (the first 96 bits zero, the next 16\nnot), and only there, as `inet_ntop` and `INet6Sock.toString` write\nthem.\n\n**Example** `toString (valOf (fromString \"2001:DB8:0:0:1:0:0:1\")) = \"2001:db8::1:0:0:1\"`\n\n**Example** `toString (toMapped (v4 (0w192, 0w0, 0w2, 0w1))) = \"::ffff:192.0.2.1\"`\n\n**Example** `toString (v6 (0w0, 0w0, 0w0, 0w2)) = \"::2\"`\n\n",
+     "page": "sig/IP_ADDR.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "fromString",
+     "spec": "val fromString : string -> t option",
+     "doc": "`fromString s` is the address that the whole of `s` writes, and `NONE`\nwhen it writes none.\n\nAn IPv4 address is four decimal numbers of 0 to 255 joined by dots,\neach without a leading zero. An IPv6 address is eight groups of one to\nfour hexadecimal digits in either case, joined by colons, of which a\nrun of one or more zero groups may be `::` once, and whose last two may\nbe an IPv4 address written as above. Nothing else is read: no white\nspace, no zone after `%`, no brackets.\n\n**Example** `fromString \"192.0.2.1\" = SOME (v4 (0w192, 0w0, 0w2, 0w1))`\n\n**Example** `fromString \"192.0.2.01\" = NONE andalso fromString \"1.2.3\" = NONE`\n\n**Example** `fromString \"fe80::1%eth0\" = NONE`\n\n",
+     "page": "sig/IP_ADDR.md#val-fromstring"
+    },
+    {
+     "kind": "val",
+     "name": "scan",
+     "spec": "val scan : (char, 'a) StringCvt.reader -> (t, 'a) StringCvt.reader",
+     "doc": "`scan getc src` reads an address from the start of `src`, as\n`fromString` reads one.\n\nIt reads the longest text that `fromString` reads and that does not\nend inside a run of hexadecimal digits, and skips no white space.\n\n**Example** `StringCvt.scanString scan \"192.0.2.1:80\" = SOME (v4 (0w192, 0w0, 0w2, 0w1))`\n\n",
+     "page": "sig/IP_ADDR.md#val-scan"
+    },
+    {
+     "kind": "val",
+     "name": "fromStringLegacy",
+     "spec": "val fromStringLegacy : string -> t option",
+     "doc": "`fromStringLegacy s` is `fromString s`, and reads as well the forms of\nIPv4 address that `inet_aton`, `NetHostDB.fromString` and WHATWG's URL\nhost parser take.\n\nThese are one to four numbers joined by dots, each decimal, octal\nafter a leading `0` or hexadecimal after `0x`. Each number but the last\nis a byte, and the last fills the bits the others leave: two numbers\nare a byte and 24 bits. Text with a number past its bits is not read.\n\n**Example** `fromStringLegacy \"0x7f.1\" = fromString \"127.0.0.1\"`\n\n**Example** `fromStringLegacy \"192.0.2.010\" = fromString \"192.0.2.8\"`\n\n",
+     "page": "sig/IP_ADDR.md#val-fromstringlegacy"
+    },
+    {
+     "kind": "val",
+     "name": "toExpandedString",
+     "spec": "val toExpandedString : t -> string",
+     "doc": "`toExpandedString a` is the eight groups of four hexadecimal digits of\nan IPv6 address, in lower case, and the dotted quad of an IPv4 one.\n\n**Example** `toExpandedString loopbackV6 = \"0000:0000:0000:0000:0000:0000:0000:0001\"`\n\n",
+     "page": "sig/IP_ADDR.md#val-toexpandedstring"
+    },
+    {
+     "kind": "val",
+     "name": "toReverseName",
+     "spec": "val toReverseName : t -> string",
+     "doc": "`toReverseName a` is the domain name under which the DNS keeps the\nname of `a`, with no final dot.\n\nIt is the bytes of an IPv4 address in reverse order under\n\"in-addr.arpa\" (RFC 1035, section 3.5), and the hexadecimal digits of\nan IPv6 one in reverse order under \"ip6.arpa\" (RFC 3596, section 2.5).\n\n**Example** `toReverseName (v4 (0w192, 0w0, 0w2, 0w1)) = \"1.2.0.192.in-addr.arpa\"`\n\n",
+     "page": "sig/IP_ADDR.md#val-toreversename"
+    },
+    {
+     "kind": "val",
+     "name": "anyV4",
+     "spec": "val anyV4 : t",
+     "doc": "The IPv4 address that means none in particular, `0.0.0.0`.\n\n",
+     "page": "sig/IP_ADDR.md#val-anyv4"
+    },
+    {
+     "kind": "val",
+     "name": "anyV6",
+     "spec": "val anyV6 : t",
+     "doc": "The IPv6 address that means none in particular, `::`.\n\n",
+     "page": "sig/IP_ADDR.md#val-anyv6"
+    },
+    {
+     "kind": "val",
+     "name": "loopbackV4",
+     "spec": "val loopbackV4 : t",
+     "doc": "The IPv4 loopback address, `127.0.0.1`.\n\n",
+     "page": "sig/IP_ADDR.md#val-loopbackv4"
+    },
+    {
+     "kind": "val",
+     "name": "loopbackV6",
+     "spec": "val loopbackV6 : t",
+     "doc": "The IPv6 loopback address, `::1`.\n\n",
+     "page": "sig/IP_ADDR.md#val-loopbackv6"
+    },
+    {
+     "kind": "val",
+     "name": "broadcast",
+     "spec": "val broadcast : t",
+     "doc": "The IPv4 limited broadcast address, `255.255.255.255`.\n\n",
+     "page": "sig/IP_ADDR.md#val-broadcast"
+    },
+    {
+     "kind": "val",
+     "name": "toMapped",
+     "spec": "val toMapped : t -> t",
+     "doc": "`toMapped a` is the IPv4-mapped IPv6 address `::ffff:a.b.c.d` of an\nIPv4 address `a` (RFC 4291, section 2.5.5.2), and `a` itself when it\nis an IPv6 address.\n\n**Example** `toMapped loopbackV4 = valOf (fromString \"::ffff:127.0.0.1\")`\n\n",
+     "page": "sig/IP_ADDR.md#val-tomapped"
+    },
+    {
+     "kind": "val",
+     "name": "unmap",
+     "spec": "val unmap : t -> t",
+     "doc": "`unmap a` is the IPv4 address that an IPv4-mapped `a` carries, and `a`\nitself otherwise.\n\n**Law** `toWord32 (unmap (toMapped (fromWord32 w))) = SOME w`\n\n**Example** `unmap (valOf (fromString \"::ffff:192.0.2.1\")) = v4 (0w192, 0w0, 0w2, 0w1)`\n\n",
+     "page": "sig/IP_ADDR.md#val-unmap"
+    },
+    {
+     "kind": "type",
+     "name": "special",
+     "spec": "type special = {network : t, length : int, name : string, rfc : string,\n                allocated : string, terminated : string option,\n                source : bool option, destination : bool option, forwardable : bool option,\n                globallyReachable : bool option, reservedByProtocol : bool option}",
+     "doc": "A row of an IANA special-purpose address registry: its block, name,\nRFC, dates and its five columns.\n\nThe name and the RFC are as the registry writes them, and the dates\nare when the block was made and when it ends. A column is `NONE` where the registry gives no value: \"N/A\" for\nTeredo and 6to4, whose reach depends on the address inside, and\nnothing for the blocks no longer in use. `source` and `destination` say\nwhether an address of the block is valid as the source or the\ndestination of a datagram that crosses two devices; `forwardable`\nwhether a router may forward one to it between external interfaces;\n`globallyReachable` whether it may go beyond an administrative domain;\nand `reservedByProtocol` whether IP itself treats the block specially.\n\n",
+     "page": "sig/IP_ADDR.md#type-special"
+    },
+    {
+     "kind": "val",
+     "name": "registry",
+     "spec": "val registry : special list",
+     "doc": "The rows of the IPv4 registry, then those of the IPv6 one, in their\norder.\n\nThe IPv4 registry is transcribed as it was updated on 2026-12-08, and\nthe IPv6 one as it was updated on 2025-10-09. The row of\n\"192.0.0.170/32, 192.0.0.171/32\" is one entry for each block.\n\n**Example** `length registry = 26 + 25`\n\n",
+     "page": "sig/IP_ADDR.md#val-registry"
+    },
+    {
+     "kind": "val",
+     "name": "special",
+     "spec": "val special : t -> special option",
+     "doc": "`special a` is the row of `registry` whose block holds `a` and is the\nsmallest such, and `NONE` when no block holds it.\n\n**Example** `Option.map #name (special (v4 (0w192, 0w0, 0w2, 0w1))) = SOME \"Documentation (TEST-NET-1)\"`\n\n",
+     "page": "sig/IP_ADDR.md#val-special"
+    },
+    {
+     "kind": "val",
+     "name": "isUnspecified",
+     "spec": "val isUnspecified : t -> bool",
+     "doc": "`isUnspecified a` is whether `a` is `0.0.0.0` or `::`.\n\n**Example** `isUnspecified anyV6 andalso not (isUnspecified loopbackV6)`\n\n",
+     "page": "sig/IP_ADDR.md#val-isunspecified"
+    },
+    {
+     "kind": "val",
+     "name": "isLoopback",
+     "spec": "val isLoopback : t -> bool",
+     "doc": "`isLoopback a` is whether `a` is in `127.0.0.0/8` or is `::1`.\n\n**Example** `isLoopback (v4 (0w127, 0w1, 0w2, 0w3)) andalso not (isLoopback (toMapped loopbackV4))`\n\n",
+     "page": "sig/IP_ADDR.md#val-isloopback"
+    },
+    {
+     "kind": "val",
+     "name": "isPrivate",
+     "spec": "val isPrivate : t -> bool",
+     "doc": "`isPrivate a` is whether `a` is in a block of private use of RFC 1918,\nor is a unique local address of RFC 4193.\n\nThe blocks are `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` and\n`fc00::/7`. Shared, link-local and loopback addresses are not private\nin this sense: `isGlobal` says what is not globally reachable.\n\n**Example** `isPrivate (v4 (0w172, 0w31, 0w255, 0w255)) andalso not (isPrivate (v4 (0w172, 0w32, 0w0, 0w0)))`\n\n",
+     "page": "sig/IP_ADDR.md#val-isprivate"
+    },
+    {
+     "kind": "val",
+     "name": "isLinkLocal",
+     "spec": "val isLinkLocal : t -> bool",
+     "doc": "`isLinkLocal a` is whether `a` is a unicast address of the link:\n`169.254.0.0/16` (RFC 3927) or `fe80::/10` (RFC 4291).\n\n**Example** `isLinkLocal (valOf (fromString \"fe80::1\"))`\n\n",
+     "page": "sig/IP_ADDR.md#val-islinklocal"
+    },
+    {
+     "kind": "val",
+     "name": "isSharedAddressSpace",
+     "spec": "val isSharedAddressSpace : t -> bool",
+     "doc": "`isSharedAddressSpace a` is whether `a` is in `100.64.0.0/10`, the\naddresses of carrier-grade NAT (RFC 6598).\n\n**Example** `isSharedAddressSpace (v4 (0w100, 0w127, 0w0, 0w1))`\n\n",
+     "page": "sig/IP_ADDR.md#val-issharedaddressspace"
+    },
+    {
+     "kind": "val",
+     "name": "isDocumentation",
+     "spec": "val isDocumentation : t -> bool",
+     "doc": "`isDocumentation a` is whether `a` is in a block kept for examples\nand documentation.\n\nThe blocks are `192.0.2.0/24`, `198.51.100.0/24` and `203.0.113.0/24`\n(RFC 5737), `2001:db8::/32` (RFC 3849) and `3fff::/20` (RFC 9637).\n\n**Example** `isDocumentation (valOf (fromString \"3fff:fff::1\"))`\n\n",
+     "page": "sig/IP_ADDR.md#val-isdocumentation"
+    },
+    {
+     "kind": "val",
+     "name": "isBenchmarking",
+     "spec": "val isBenchmarking : t -> bool",
+     "doc": "`isBenchmarking a` is whether `a` is in `198.18.0.0/15` (RFC 2544) or\n`2001:2::/48` (RFC 5180).\n\n**Example** `isBenchmarking (v4 (0w198, 0w19, 0w0, 0w1))`\n\n",
+     "page": "sig/IP_ADDR.md#val-isbenchmarking"
+    },
+    {
+     "kind": "val",
+     "name": "isMulticast",
+     "spec": "val isMulticast : t -> bool",
+     "doc": "`isMulticast a` is whether `a` is in `224.0.0.0/4` (RFC 5771) or\n`ff00::/8` (RFC 4291).\n\n**Example** `isMulticast (valOf (fromString \"ff02::1\"))`\n\n",
+     "page": "sig/IP_ADDR.md#val-ismulticast"
+    },
+    {
+     "kind": "val",
+     "name": "isBroadcast",
+     "spec": "val isBroadcast : t -> bool",
+     "doc": "`isBroadcast a` is whether `a` is `255.255.255.255`.\n\n**Example** `isBroadcast broadcast`\n\n",
+     "page": "sig/IP_ADDR.md#val-isbroadcast"
+    },
+    {
+     "kind": "val",
+     "name": "isReserved",
+     "spec": "val isReserved : t -> bool",
+     "doc": "`isReserved a` is the registries' column Reserved-by-Protocol for `a`:\nwhether IP itself treats it specially.\n\nThe smallest block of `registry` that holds `a` and has a value\ndecides, and an address in none is not reserved. So the blocks of\n\"this network\", loopback, link-local and NAT64 discovery, `240.0.0.0/4`,\nthe limited broadcast address, `::`, `::1` and the IPv4-mapped\naddresses are reserved.\n\n**Example** `isReserved (v4 (0w240, 0w0, 0w0, 0w1)) andalso not (isReserved (v4 (0w10, 0w0, 0w0, 0w1)))`\n\n",
+     "page": "sig/IP_ADDR.md#val-isreserved"
+    },
+    {
+     "kind": "val",
+     "name": "isGlobal",
+     "spec": "val isGlobal : t -> bool",
+     "doc": "`isGlobal a` is the registries' column Globally Reachable for `a`:\nwhether a datagram to it may be forwarded beyond an administrative\ndomain.\n\nThe smallest block of `registry` that holds `a` and has a value\ndecides, so that `192.0.0.9` is globally reachable inside\n`192.0.0.0/24`, which is not, and Teredo's `2001::/32` (N/A) takes the\nvalue of `2001::/23`; an address in no block is globally reachable.\nMulticast blocks are not in these registries: their reach is\n`multicastScope`'s. An IPv4-mapped address is not globally reachable;\na program that reads it as the IPv4 address asks `isGlobal (unmap a)`.\n\n**Example** `isGlobal (v4 (0w8, 0w8, 0w8, 0w8)) andalso not (isGlobal (v4 (0w192, 0w168, 0w1, 0w1)))`\n\n**Example** `isGlobal (v4 (0w192, 0w0, 0w0, 0w9)) andalso not (isGlobal (v4 (0w192, 0w0, 0w0, 0w8)))`\n\n",
+     "page": "sig/IP_ADDR.md#val-isglobal"
+    },
+    {
+     "kind": "val",
+     "name": "multicastScope",
+     "spec": "val multicastScope : t -> int option",
+     "doc": "`multicastScope a` is the scope of a multicast address `a`, as the\nscope field of RFC 4291, section 2.7, numbers them, and `NONE` when\n`a` is not a multicast address.\n\nFor IPv6 it is the field itself: 1 interface-local, 2 link-local,\n3 realm-local, 4 admin-local, 5 site-local, 8 organization-local,\n14 global. IPv4 has no such field, and its blocks are given the scope\nthat RFC 5771 and RFC 2365 give them: `224.0.0.0/24` link-local (2),\n`239.255.0.0/16` site-local (5), `239.192.0.0/14` organization-local\n(8), the rest of `239.0.0.0/8`, scoped by its administrators,\nadmin-local (4), and the rest of `224.0.0.0/4` global (14).\n\n**Example** `multicastScope (valOf (fromString \"ff05::2\")) = SOME 5`\n\n**Example** `multicastScope (v4 (0w224, 0w0, 0w0, 0w251)) = SOME 2 andalso multicastScope loopbackV4 = NONE`\n\n",
+     "page": "sig/IP_ADDR.md#val-multicastscope"
+    },
+    {
+     "kind": "val",
+     "name": "compare",
+     "spec": "val compare : t * t -> order",
+     "doc": "`compare (a, b)` puts IPv4 addresses before IPv6 ones, and orders the\naddresses of a version as the numbers they are.\n\n**Example** `compare (broadcast, anyV6) = LESS`\n\n",
+     "page": "sig/IP_ADDR.md#val-compare"
+    },
+    {
+     "kind": "val",
+     "name": "hash",
+     "spec": "val hash : t -> word",
+     "doc": "`hash a` is a hash of `a`: equal addresses have equal hashes.\n\n",
+     "page": "sig/IP_ADDR.md#val-hash"
+    },
+    {
+     "kind": "val",
+     "name": "succ",
+     "spec": "val succ : t -> t option",
+     "doc": "`succ a` is the address after `a` of its version, and `NONE` after\nthe last.\n\n**Example** `succ (v4 (0w192, 0w0, 0w2, 0w255)) = SOME (v4 (0w192, 0w0, 0w3, 0w0)) andalso succ broadcast = NONE`\n\n",
+     "page": "sig/IP_ADDR.md#val-succ"
+    },
+    {
+     "kind": "val",
+     "name": "pred",
+     "spec": "val pred : t -> t option",
+     "doc": "`pred a` is the address before `a` of its version, and `NONE` before\nthe first.\n\n**Example** `pred loopbackV6 = SOME anyV6 andalso pred anyV6 = NONE`\n\n",
+     "page": "sig/IP_ADDR.md#val-pred"
+    }
+   ]
+  },
+  "IP_PREFIX": {
+   "doc": "Prefixes of addresses, the blocks of Classless Inter-Domain Routing\n(RFC 4632): an address and a length, the bits of the address past the\nlength zero. `192.0.2.0/24` is the 256 addresses that begin with the 24\nbits of `192.0.2.0`.\n\nA prefix has the version of its address: its length is at most 32 for\nIPv4 and at most 128 for IPv6, and the prefixes of the two versions are\nnever in one another.\n\n**See also** `IP_ADDR`, `IP_SET`, `IP_TRIE`\n\n",
+   "page": "sig/IP_PREFIX.md",
+   "members": [
+    {
+     "kind": "eqtype",
+     "name": "t",
+     "spec": "eqtype t",
+     "doc": "A prefix. Two are equal when they have the same address and length.\n\n**Example** `fromString \"192.0.2.0/24\" = make (IpAddr.v4 (0w192, 0w0, 0w2, 0w77), 24)`\n\n",
+     "page": "sig/IP_PREFIX.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "make",
+     "spec": "val make : IpAddr.t * int -> t option",
+     "doc": "`make (a, n)` is the prefix of length `n` that holds `a`: `a` with its\nbits past the first `n` cleared. It is `NONE` when `n` is negative or\nlonger than the address.\n\n**Example** `Option.map toString (make (IpAddr.v4 (0w192, 0w0, 0w2, 0w77), 24)) = SOME \"192.0.2.0/24\"`\n\n**Example** `make (IpAddr.loopbackV4, 33) = NONE`\n\n",
+     "page": "sig/IP_PREFIX.md#val-make"
+    },
+    {
+     "kind": "val",
+     "name": "network",
+     "spec": "val network : t -> IpAddr.t",
+     "doc": "`network p` is the address of `p`, its first.\n\n**Example** `network (valOf (fromString \"10.0.0.0/8\")) = IpAddr.v4 (0w10, 0w0, 0w0, 0w0)`\n\n",
+     "page": "sig/IP_PREFIX.md#val-network"
+    },
+    {
+     "kind": "val",
+     "name": "length",
+     "spec": "val length : t -> int",
+     "doc": "`length p` is the number of bits of `p`.\n\n**Example** `length (valOf (fromString \"2001:db8::/32\")) = 32`\n\n",
+     "page": "sig/IP_PREFIX.md#val-length"
+    },
+    {
+     "kind": "val",
+     "name": "version",
+     "spec": "val version : t -> IpAddr.version",
+     "doc": "`version p` is the version of the address of `p`.\n\n**Example** `version (valOf (fromString \"::/0\")) = IpAddr.V6`\n\n",
+     "page": "sig/IP_PREFIX.md#val-version"
+    },
+    {
+     "kind": "val",
+     "name": "fromString",
+     "spec": "val fromString : string -> t option",
+     "doc": "`fromString s` is the prefix that the whole of `s` writes, and `NONE`\nwhen it writes none.\n\nThe text is an address as `IpAddr.fromString` reads it, a `/`, and the\nlength in decimal without a leading zero. It is `NONE` when a bit of\nthe address past the length is set, since such text more often means\nan address and its network than a network.\n\n**Example** `isSome (fromString \"192.0.2.0/24\") andalso fromString \"192.0.2.1/24\" = NONE`\n\n**Example** `fromString \"192.0.2.0\" = NONE andalso fromString \"192.0.2.0/024\" = NONE`\n\n",
+     "page": "sig/IP_PREFIX.md#val-fromstring"
+    },
+    {
+     "kind": "val",
+     "name": "fromStringLoose",
+     "spec": "val fromStringLoose : string -> t option",
+     "doc": "`fromStringLoose s` is `fromString s`, but clears the bits of the\naddress past the length, as `make` does.\n\n**Example** `Option.map toString (fromStringLoose \"192.0.2.1/24\") = SOME \"192.0.2.0/24\"`\n\n",
+     "page": "sig/IP_PREFIX.md#val-fromstringloose"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : t -> string",
+     "doc": "`toString p` is the address of `p` as `IpAddr.toString` writes it, a\n`/`, and the length.\n\n**Example** `toString (valOf (fromString \"2001:DB8::/32\")) = \"2001:db8::/32\"`\n\n",
+     "page": "sig/IP_PREFIX.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "contains",
+     "spec": "val contains : t * IpAddr.t -> bool",
+     "doc": "`contains (p, a)` is whether the address `a` is in `p`.\n\n**Example** `contains (valOf (fromString \"10.0.0.0/8\"), IpAddr.v4 (0w10, 0w1, 0w2, 0w3))`\n\n**Example** `not (contains (valOf (fromString \"::/0\"), IpAddr.loopbackV4))`\n\n",
+     "page": "sig/IP_PREFIX.md#val-contains"
+    },
+    {
+     "kind": "val",
+     "name": "subsumes",
+     "spec": "val subsumes : t * t -> bool",
+     "doc": "`subsumes (p, q)` is whether every address of `q` is in `p`.\n\n**Example** `subsumes (valOf (fromString \"10.0.0.0/8\"), valOf (fromString \"10.1.0.0/16\"))`\n\n",
+     "page": "sig/IP_PREFIX.md#val-subsumes"
+    },
+    {
+     "kind": "val",
+     "name": "overlaps",
+     "spec": "val overlaps : t * t -> bool",
+     "doc": "`overlaps (p, q)` is whether `p` and `q` have an address in common,\nwhich is when one of them subsumes the other.\n\n**Example** `not (overlaps (valOf (fromString \"10.0.0.0/9\"), valOf (fromString \"10.128.0.0/9\")))`\n\n",
+     "page": "sig/IP_PREFIX.md#val-overlaps"
+    },
+    {
+     "kind": "val",
+     "name": "first",
+     "spec": "val first : t -> IpAddr.t",
+     "doc": "`first p` is the first address of `p`, its network.\n\n**Example** `first (valOf (fromString \"192.0.2.0/24\")) = IpAddr.v4 (0w192, 0w0, 0w2, 0w0)`\n\n",
+     "page": "sig/IP_PREFIX.md#val-first"
+    },
+    {
+     "kind": "val",
+     "name": "last",
+     "spec": "val last : t -> IpAddr.t",
+     "doc": "`last p` is the last address of `p`: its network with every bit past\nthe length set.\n\n**Example** `last (valOf (fromString \"192.0.2.0/24\")) = IpAddr.v4 (0w192, 0w0, 0w2, 0w255)`\n\n",
+     "page": "sig/IP_PREFIX.md#val-last"
+    },
+    {
+     "kind": "val",
+     "name": "netmask",
+     "spec": "val netmask : t -> IpAddr.t",
+     "doc": "`netmask p` is the address whose first bits, as many as the length of\n`p`, are set and whose others are not.\n\n**Example** `netmask (valOf (fromString \"192.0.0.0/20\")) = IpAddr.v4 (0w255, 0w255, 0w240, 0w0)`\n\n",
+     "page": "sig/IP_PREFIX.md#val-netmask"
+    },
+    {
+     "kind": "val",
+     "name": "size",
+     "spec": "val size : t -> IntInf.int",
+     "doc": "`size p` is the number of addresses of `p`, 2 to the power of the bits\npast its length.\n\n**Example** `size (valOf (fromString \"2001:db8::/32\")) = IntInf.pow (2, 96)`\n\n",
+     "page": "sig/IP_PREFIX.md#val-size"
+    },
+    {
+     "kind": "val",
+     "name": "split",
+     "spec": "val split : t -> (t * t) option",
+     "doc": "`split p` is the two halves of `p`, one bit longer, the lower first,\nand `NONE` when `p` is a single address.\n\n**Example** `Option.map (fn (a, b) => (toString a, toString b)) (split (valOf (fromString \"10.0.0.0/8\"))) = SOME (\"10.0.0.0/9\", \"10.128.0.0/9\")`\n\n",
+     "page": "sig/IP_PREFIX.md#val-split"
+    },
+    {
+     "kind": "val",
+     "name": "supernet",
+     "spec": "val supernet : t -> t option",
+     "doc": "`supernet p` is the prefix one bit shorter that holds `p`, and `NONE`\nwhen `p` has length 0.\n\n**Example** `Option.map toString (supernet (valOf (fromString \"10.128.0.0/9\"))) = SOME \"10.0.0.0/8\"`\n\n",
+     "page": "sig/IP_PREFIX.md#val-supernet"
+    },
+    {
+     "kind": "val",
+     "name": "fromRange",
+     "spec": "val fromRange : IpAddr.t * IpAddr.t -> t list",
+     "doc": "`fromRange (lo, hi)` is the fewest prefixes whose addresses are those\nfrom `lo` to `hi`, both included, in order (RFC 4632, section 3.1).\n\nIt is `[]` when `lo` and `hi` are of different versions, or `lo` comes\nafter `hi`: a range of addresses is never empty.\n\n**Example** `List.map toString (fromRange (IpAddr.v4 (0w192, 0w0, 0w2, 0w1), IpAddr.v4 (0w192, 0w0, 0w2, 0w6))) = [\"192.0.2.1/32\", \"192.0.2.2/31\", \"192.0.2.4/31\", \"192.0.2.6/32\"]`\n\n",
+     "page": "sig/IP_PREFIX.md#val-fromrange"
+    },
+    {
+     "kind": "val",
+     "name": "aggregate",
+     "spec": "val aggregate : t list -> t list",
+     "doc": "`aggregate ps` is the fewest prefixes whose addresses are those of the\nprefixes `ps`, in the order of `compare` (RFC 4632, section 3.2).\n\nPrefixes inside others are dropped, and halves of a prefix one bit\nshorter are joined, until there are none left.\n\n**Example** `List.map toString (aggregate (List.mapPartial fromString [\"10.0.1.0/24\", \"10.0.0.0/24\", \"10.0.0.128/25\"])) = [\"10.0.0.0/23\"]`\n\n",
+     "page": "sig/IP_PREFIX.md#val-aggregate"
+    },
+    {
+     "kind": "val",
+     "name": "compare",
+     "spec": "val compare : t * t -> order",
+     "doc": "`compare (p, q)` orders prefixes by their networks, as `IpAddr.compare`\ndoes, then the shorter first.\n\nA prefix then comes before every prefix inside it, and a list in this\norder is the order of a walk of a tree of prefixes that visits a prefix\nbefore what is inside it.\n\n**Example** `compare (valOf (fromString \"10.0.0.0/8\"), valOf (fromString \"10.0.0.0/16\")) = LESS`\n\n",
+     "page": "sig/IP_PREFIX.md#val-compare"
+    }
+   ]
+  },
+  "IP_SET": {
+   "doc": "Sets of addresses of both versions, kept as the fewest prefixes that\nhold them, with their union, intersection and difference: allowed and\nblocked networks, the addresses a service answers on, what is left of a\npool.\n\nA set is a value, and has one form: two sets with the same addresses\nhave the same prefixes, so `=` compares sets.\n\n**See also** `IP_PREFIX`, `IP_TRIE`\n\n",
+   "page": "sig/IP_SET.md",
+   "members": [
+    {
+     "kind": "eqtype",
+     "name": "t",
+     "spec": "eqtype t",
+     "doc": "A set of addresses.\n\n**Example** `fromPrefixes (List.mapPartial IpPrefix.fromString [\"10.0.0.0/9\", \"10.128.0.0/9\"]) = fromPrefixes (List.mapPartial IpPrefix.fromString [\"10.0.0.0/8\"])`\n\n",
+     "page": "sig/IP_SET.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : t",
+     "doc": "The set with no address.\n\n**Example** `isEmpty empty`\n\n",
+     "page": "sig/IP_SET.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "fromPrefixes",
+     "spec": "val fromPrefixes : IpPrefix.t list -> t",
+     "doc": "`fromPrefixes ps` is the set of the addresses of the prefixes `ps`.\n\n**Example** `List.map IpPrefix.toString (toPrefixes (fromPrefixes (List.mapPartial IpPrefix.fromString [\"10.0.1.0/24\", \"10.0.0.0/24\"]))) = [\"10.0.0.0/23\"]`\n\n",
+     "page": "sig/IP_SET.md#val-fromprefixes"
+    },
+    {
+     "kind": "val",
+     "name": "toPrefixes",
+     "spec": "val toPrefixes : t -> IpPrefix.t list",
+     "doc": "`toPrefixes s` is the fewest prefixes whose addresses are those of `s`,\nin the order of `IpPrefix.compare`.\n\nIt is `IpPrefix.aggregate` of any list of prefixes that makes `s`.\n\n**Example** `toPrefixes empty = []`\n\n",
+     "page": "sig/IP_SET.md#val-toprefixes"
+    },
+    {
+     "kind": "val",
+     "name": "isEmpty",
+     "spec": "val isEmpty : t -> bool",
+     "doc": "`isEmpty s` is whether `s` has no address.\n\n**Example** `not (isEmpty (fromPrefixes (List.mapPartial IpPrefix.fromString [\"::/0\"])))`\n\n",
+     "page": "sig/IP_SET.md#val-isempty"
+    },
+    {
+     "kind": "val",
+     "name": "member",
+     "spec": "val member : t * IpAddr.t -> bool",
+     "doc": "`member (s, a)` is whether `a` is in `s`.\n\n**Complexity** logarithmic in the number of prefixes of `s`.\n\n**Example** `member (fromPrefixes (List.mapPartial IpPrefix.fromString [\"10.0.0.0/8\"]), IpAddr.v4 (0w10, 0w9, 0w8, 0w7))`\n\n",
+     "page": "sig/IP_SET.md#val-member"
+    },
+    {
+     "kind": "val",
+     "name": "size",
+     "spec": "val size : t -> IntInf.int",
+     "doc": "`size s` is the number of addresses of `s`.\n\n**Example** `size (fromPrefixes (List.mapPartial IpPrefix.fromString [\"10.0.0.0/8\", \"::/127\"])) = 16777218`\n\n",
+     "page": "sig/IP_SET.md#val-size"
+    },
+    {
+     "kind": "val",
+     "name": "union",
+     "spec": "val union : t * t -> t",
+     "doc": "`union (s, t)` is the addresses in `s` or in `t`.\n\n**Example** `union (fromPrefixes (List.mapPartial IpPrefix.fromString [\"10.0.0.0/9\"]), fromPrefixes (List.mapPartial IpPrefix.fromString [\"10.128.0.0/9\"])) = fromPrefixes (List.mapPartial IpPrefix.fromString [\"10.0.0.0/8\"])`\n\n",
+     "page": "sig/IP_SET.md#val-union"
+    },
+    {
+     "kind": "val",
+     "name": "intersection",
+     "spec": "val intersection : t * t -> t",
+     "doc": "`intersection (s, t)` is the addresses in both `s` and `t`.\n\n**Example** `intersection (fromPrefixes (List.mapPartial IpPrefix.fromString [\"10.0.0.0/8\"]), fromPrefixes (List.mapPartial IpPrefix.fromString [\"10.1.0.0/16\", \"192.0.2.0/24\"])) = fromPrefixes (List.mapPartial IpPrefix.fromString [\"10.1.0.0/16\"])`\n\n",
+     "page": "sig/IP_SET.md#val-intersection"
+    },
+    {
+     "kind": "val",
+     "name": "difference",
+     "spec": "val difference : t * t -> t",
+     "doc": "`difference (s, t)` is the addresses in `s` and not in `t`.\n\n**Example** `List.map IpPrefix.toString (toPrefixes (difference (fromPrefixes (List.mapPartial IpPrefix.fromString [\"10.0.0.0/8\"]), fromPrefixes (List.mapPartial IpPrefix.fromString [\"10.0.0.0/9\", \"10.192.0.0/10\"])))) = [\"10.128.0.0/10\"]`\n\n",
+     "page": "sig/IP_SET.md#val-difference"
+    }
+   ]
+  },
+  "IP_TRIE": {
+   "doc": "Maps from prefixes to values, with the longest-prefix match of routing\ntables: the most specific prefix that holds an address. For routes,\ntables of the networks of countries or of autonomous systems, and lists\nof blocked networks.\n\nA map is a value: `insert` and `remove` make a new one and leave the old\nas it was. It is a binary trie whose paths without a branch are one\nnode (PATRICIA, D. R. Morrison, 1968), one for each version, so that\nfinding a prefix or the prefixes that hold an address takes as many\nsteps as there are prefixes on its path, at most the bits of the\naddress, whatever the size of the map.\n\n**See also** `IP_PREFIX`, `IP_SET`\n\n",
+   "page": "sig/IP_TRIE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type 'a t",
+     "doc": "A map from prefixes to values of type `'a`.\n\n",
+     "page": "sig/IP_TRIE.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : 'a t",
+     "doc": "The map with no prefix.\n\n**Example** `size empty = 0`\n\n",
+     "page": "sig/IP_TRIE.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "insert",
+     "spec": "val insert : 'a t * IpPrefix.t * 'a -> 'a t",
+     "doc": "`insert (m, p, v)` is `m` with `p` mapped to `v`, in place of what\n`p` was mapped to before.\n\n**Example** `find (insert (insert (empty, valOf (IpPrefix.fromString \"10.0.0.0/8\"), 1), valOf (IpPrefix.fromString \"10.0.0.0/8\"), 2), valOf (IpPrefix.fromString \"10.0.0.0/8\")) = SOME 2`\n\n",
+     "page": "sig/IP_TRIE.md#val-insert"
+    },
+    {
+     "kind": "val",
+     "name": "remove",
+     "spec": "val remove : 'a t * IpPrefix.t -> 'a t",
+     "doc": "`remove (m, p)` is `m` without `p`, and `m` when it has no `p`.\n\n**Example** `size (remove (insert (empty, valOf (IpPrefix.fromString \"::/0\"), ()), valOf (IpPrefix.fromString \"::/0\"))) = 0`\n\n",
+     "page": "sig/IP_TRIE.md#val-remove"
+    },
+    {
+     "kind": "val",
+     "name": "find",
+     "spec": "val find : 'a t * IpPrefix.t -> 'a option",
+     "doc": "`find (m, p)` is what `p` itself is mapped to, and `NONE` when it is\nnot in `m`, whatever prefixes `m` has that hold it.\n\n**Example** `find (insert (empty, valOf (IpPrefix.fromString \"10.0.0.0/8\"), 1), valOf (IpPrefix.fromString \"10.0.0.0/16\")) = NONE`\n\n",
+     "page": "sig/IP_TRIE.md#val-find"
+    },
+    {
+     "kind": "val",
+     "name": "longestMatch",
+     "spec": "val longestMatch : 'a t * IpAddr.t -> (IpPrefix.t * 'a) option",
+     "doc": "`longestMatch (m, a)` is the longest prefix of `m` that holds `a`, with\nwhat it is mapped to, and `NONE` when none holds it.\n\n**Example** `Option.map #2 (longestMatch (insert (insert (empty, valOf (IpPrefix.fromString \"10.0.0.0/8\"), \"wide\"), valOf (IpPrefix.fromString \"10.1.0.0/16\"), \"narrow\"), IpAddr.v4 (0w10, 0w1, 0w2, 0w3))) = SOME \"narrow\"`\n\n",
+     "page": "sig/IP_TRIE.md#val-longestmatch"
+    },
+    {
+     "kind": "val",
+     "name": "matches",
+     "spec": "val matches : 'a t * IpAddr.t -> (IpPrefix.t * 'a) list",
+     "doc": "`matches (m, a)` is every prefix of `m` that holds `a`, with what it is\nmapped to, the longest first: the first is `longestMatch (m, a)`.\n\n**Example** `List.map #2 (matches (insert (insert (empty, valOf (IpPrefix.fromString \"10.0.0.0/8\"), 8), valOf (IpPrefix.fromString \"10.1.0.0/16\"), 16), IpAddr.v4 (0w10, 0w1, 0w2, 0w3))) = [16, 8]`\n\n",
+     "page": "sig/IP_TRIE.md#val-matches"
+    },
+    {
+     "kind": "val",
+     "name": "foldl",
+     "spec": "val foldl : (IpPrefix.t * 'a * 'b -> 'b) -> 'b -> 'a t -> 'b",
+     "doc": "`foldl f init m` folds `f` over the prefixes of `m` and their values\nin the order of `IpPrefix.compare`.\n\nThe IPv4 prefixes come first, and a prefix before the prefixes inside\nit.\n\n**Example** `foldl (fn (p, _, acc) => acc @ [IpPrefix.toString p]) [] (insert (insert (empty, valOf (IpPrefix.fromString \"10.1.0.0/16\"), ()), valOf (IpPrefix.fromString \"10.0.0.0/8\"), ())) = [\"10.0.0.0/8\", \"10.1.0.0/16\"]`\n\n",
+     "page": "sig/IP_TRIE.md#val-foldl"
+    },
+    {
+     "kind": "val",
+     "name": "size",
+     "spec": "val size : 'a t -> int",
+     "doc": "`size m` is the number of prefixes of `m`.\n\n**Complexity** constant time.\n\n",
+     "page": "sig/IP_TRIE.md#val-size"
+    }
+   ]
+  },
+  "MAC_ADDR": {
+   "doc": "The 48-bit addresses of IEEE 802 networks (MAC-48, EUI-48): Ethernet's\nand Wi-Fi's hardware addresses, in their three common texts.\n\n",
+   "page": "sig/MAC_ADDR.md",
+   "members": [
+    {
+     "kind": "eqtype",
+     "name": "t",
+     "spec": "eqtype t",
+     "doc": "An address of six bytes.\n\n",
+     "page": "sig/MAC_ADDR.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "fromBytes",
+     "spec": "val fromBytes : Word8Vector.vector -> t option",
+     "doc": "`fromBytes v` is the address of the six bytes of `v`, the first sent\nfirst, and `NONE` when `v` has another length.\n\n**Example** `isSome (fromBytes (Word8Vector.fromList [0w0, 0w26, 0w43, 0w60, 0w77, 0w94]))`\n\n",
+     "page": "sig/MAC_ADDR.md#val-frombytes"
+    },
+    {
+     "kind": "val",
+     "name": "toBytes",
+     "spec": "val toBytes : t -> Word8Vector.vector",
+     "doc": "`toBytes m` is the six bytes of `m`.\n\n**Example** `Word8Vector.length (toBytes broadcast) = 6`\n\n",
+     "page": "sig/MAC_ADDR.md#val-tobytes"
+    },
+    {
+     "kind": "val",
+     "name": "fromString",
+     "spec": "val fromString : string -> t option",
+     "doc": "`fromString s` is the address that the whole of `s` writes, and\n`NONE` when it writes none.\n\nThe text is six bytes of two hexadecimal digits joined by colons or by\nhyphens (IEEE 802's own form), or three groups of four digits joined\nby dots, the digits in either case.\n\n**Example** `fromString \"00-1A-2B-3C-4D-5E\" = fromString \"001a.2b3c.4d5e\"`\n\n**Example** `fromString \"0:1a:2b:3c:4d:5e\" = NONE andalso fromString \"00:1a-2b:3c:4d:5e\" = NONE`\n\n",
+     "page": "sig/MAC_ADDR.md#val-fromstring"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : t -> string",
+     "doc": "`toString m` is the six bytes of `m` in lower-case hexadecimal joined\nby colons.\n\n**Example** `Option.map toString (fromString \"00-1A-2B-3C-4D-5E\") = SOME \"00:1a:2b:3c:4d:5e\"`\n\n",
+     "page": "sig/MAC_ADDR.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "broadcast",
+     "spec": "val broadcast : t",
+     "doc": "The broadcast address, `ff:ff:ff:ff:ff:ff`.\n\n",
+     "page": "sig/MAC_ADDR.md#val-broadcast"
+    },
+    {
+     "kind": "val",
+     "name": "isMulticast",
+     "spec": "val isMulticast : t -> bool",
+     "doc": "`isMulticast m` is whether `m` names a group of stations, the\nbroadcast address among them.\n\nThat is the individual/group bit of `m`, the least significant bit of\nits first byte.\n\n**Example** `isMulticast broadcast andalso not (isMulticast (valOf (fromString \"00:1a:2b:3c:4d:5e\")))`\n\n",
+     "page": "sig/MAC_ADDR.md#val-ismulticast"
+    },
+    {
+     "kind": "val",
+     "name": "isLocal",
+     "spec": "val isLocal : t -> bool",
+     "doc": "`isLocal m` is whether `m` was given locally rather than by the maker\nunder its OUI.\n\nThat is the universal/local bit of `m`, the second least significant\nbit of its first byte.\n\n**Example** `isLocal (valOf (fromString \"02:00:00:00:00:01\"))`\n\n",
+     "page": "sig/MAC_ADDR.md#val-islocal"
+    },
+    {
+     "kind": "val",
+     "name": "compare",
+     "spec": "val compare : t * t -> order",
+     "doc": "`compare (m, n)` orders addresses as the numbers their bytes write.\n\n**Example** `compare (valOf (fromString \"00:00:00:00:00:01\"), broadcast) = LESS`\n\n",
+     "page": "sig/MAC_ADDR.md#val-compare"
+    }
+   ]
+  },
+  "SOCK_ADDR": {
+   "doc": "The addresses of the ends of sockets: an IP address with a port, and for\nIPv6 a flow label and a zone (RFC 3493, `sockaddr_in6`), or the name of a\nUnix socket in the file system or in Linux's abstract namespace.\n\n**See also** `IP_ADDR`, `HOST_PORT`\n\n",
+   "page": "sig/SOCK_ADDR.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "t",
+     "spec": "datatype t =\n    Ip of {addr : IpAddr.t, port : int, flow : Word32.word, scope : Word32.word}\n  | Unix of string\n  | UnixAbstract of string",
+     "doc": "An address: an IP address and port, the path of a Unix socket, or a\nname of Linux's abstract namespace.\n\n`Ip` holds an address of either version with a port of 0 to 65535;\n`flow` (the flow information) and `scope` (the zone's interface\nnumber, 0 for none) are those of IPv6 and are 0 for IPv4. `Unix` holds\na path, and `UnixAbstract` a name of the abstract namespace, without\nits first NUL.\n\n",
+     "page": "sig/SOCK_ADDR.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "ip",
+     "spec": "val ip : IpAddr.t * int -> t",
+     "doc": "`ip (a, port)` is `Ip {addr = a, port = port, flow = 0w0, scope = 0w0}`.\n\n**Raises** `Domain` when `port` is not in 0 .. 65535.\n\n**Example** `toString (ip (IpAddr.loopbackV4, 8080)) = \"127.0.0.1:8080\"`\n\n",
+     "page": "sig/SOCK_ADDR.md#val-ip"
+    },
+    {
+     "kind": "val",
+     "name": "addr",
+     "spec": "val addr : t -> IpAddr.t option",
+     "doc": "`addr s` is the IP address of `s`, and `NONE` for a Unix socket.\n\n**Example** `addr (ip (IpAddr.loopbackV6, 80)) = SOME IpAddr.loopbackV6 andalso addr (Unix \"/run/x\") = NONE`\n\n",
+     "page": "sig/SOCK_ADDR.md#val-addr"
+    },
+    {
+     "kind": "val",
+     "name": "port",
+     "spec": "val port : t -> int option",
+     "doc": "`port s` is the port of `s`, and `NONE` for a Unix socket.\n\n**Example** `port (ip (IpAddr.loopbackV6, 80)) = SOME 80`\n\n",
+     "page": "sig/SOCK_ADDR.md#val-port"
+    },
+    {
+     "kind": "val",
+     "name": "withPort",
+     "spec": "val withPort : t * int -> t",
+     "doc": "`withPort (s, p)` is `s` with the port `p`, and a Unix socket's `s`\nitself.\n\n**Raises** `Domain` when `p` is not in 0 .. 65535.\n\n**Example** `withPort (ip (IpAddr.loopbackV4, 0), 443) = ip (IpAddr.loopbackV4, 443)`\n\n",
+     "page": "sig/SOCK_ADDR.md#val-withport"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : t -> string",
+     "doc": "`toString s` is the text of `s`.\n\nIt is `192.0.2.1:80` for IPv4 and `[2001:db8::1]:80` for IPv6, with\nthe zone's number after `%` when it is not 0, as in `[fe80::1%3]:80`;\nthe flow is not written, nor is a zone of IPv4. A path is `unix:`\nfollowed by the path, as `unix:/run/x.sock`, and an abstract name is\n`unix:@` followed by the name.\n\n**Example** `toString (Ip {addr = valOf (IpAddr.fromString \"fe80::1\"), port = 80, flow = 0w0, scope = 0w3}) = \"[fe80::1%3]:80\"`\n\n**Example** `toString (UnixAbstract \"name\") = \"unix:@name\"`\n\n",
+     "page": "sig/SOCK_ADDR.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "fromString",
+     "spec": "val fromString : string -> t option",
+     "doc": "`fromString s` is the address that the whole of `s` writes in the\nforms of `toString`, and `NONE` when it writes none.\n\nThe address is read as `IpAddr.fromString` reads it, the port is\ndecimal digits with a value up to 65535, and the zone is a number\nbelow 2^32 written in decimal.\n\n**Law** `Option.map toString (fromString (toString (ip (IpAddr.fromWord32 w, 80)))) = SOME (toString (ip (IpAddr.fromWord32 w, 80)))`\n\n**Example** `fromString \"[2001:db8::1]:443\" = SOME (ip (valOf (IpAddr.fromString \"2001:db8::1\"), 443))`\n\n**Example** `fromString \"2001:db8::1:443\" = NONE andalso fromString \"192.0.2.1\" = NONE`\n\n",
+     "page": "sig/SOCK_ADDR.md#val-fromstring"
+    },
+    {
+     "kind": "val",
+     "name": "fromStringWith",
+     "spec": "val fromStringWith : (string -> Word32.word option) -> string -> t option",
+     "doc": "`fromStringWith zone s` is `fromString s`, but reads a zone that is\nnot a number as the name of an interface.\n\nThe number of the interface is what `zone` gives for its name, and\nthe address is `NONE` when `zone` gives none.\n\n**Example** `fromStringWith (fn \"eth0\" => SOME 0w2 | _ => NONE) \"[fe80::1%eth0]:80\" = fromString \"[fe80::1%2]:80\"`\n\n",
+     "page": "sig/SOCK_ADDR.md#val-fromstringwith"
+    },
+    {
+     "kind": "val",
+     "name": "compare",
+     "spec": "val compare : t * t -> order",
+     "doc": "`compare (s, t)` puts the IP addresses first, then the paths, then the\nabstract names.\n\nIP addresses are ordered by address, port, flow and zone, and paths\nand names as `String.compare` orders them.\n\n**Example** `compare (ip (IpAddr.loopbackV4, 80), Unix \"/run/x\") = LESS`\n\n",
+     "page": "sig/SOCK_ADDR.md#val-compare"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "HostPort": "HOST_PORT",
+  "IpAddr": "IP_ADDR",
+  "IpPrefix": "IP_PREFIX",
+  "IpSet": "IP_SET",
+  "IpTrie": "IP_TRIE",
+  "MacAddr": "MAC_ADDR",
+  "SockAddr": "SOCK_ADDR"
+ }
+}

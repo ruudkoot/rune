@@ -22,7 +22,7 @@ struct
       val a0 = Lha.openBytes origLzh
       val rawKeepBefore = Lha.readRawCompressed (a0, Lha.entryAt (a0, 0))
 
-      val outLzh = "/tmp/opencode/rune_ex_lha_upgraded.lzh"
+      val outLzh = OS.FileSys.tmpName ()
       val ed = LhaEditor.openBytes origLzh
       val () = ignore (LhaEditor.remove ed "drop.txt")
       val () = LhaEditor.rename ed {from = "old.txt", to = "renamed.txt"}

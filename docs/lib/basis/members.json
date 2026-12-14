@@ -3943,6 +3943,817 @@
     }
    ]
   },
+  "NET_SYS": {
+   "doc": "The system's networking calls as Rune's runtime makes them, for the\nnetworking library (lib/net; docs/plans/lib/net.md, Part A): sockets\nthat are closed on exec from the start, data moved in place, addresses\nin one encoding whatever the system, options by Rune's numbers, and waits\nthat the user's interrupt ends.\n\nA socket is a handle of the system, an `int`: a descriptor on POSIX, a\nnumber of the socket table on Windows, the same number the Basis's\n`Socket` keeps (`fromSocket`, `toSocket`). A call that can fail returns\nan `int`: what it gives when that is not negative, and the negation of\nthe number of an error (`error`) when it is, so that nothing a call says\nis left in the system for the next one to lose. A call that would have\nhad to wait on a non-blocking socket fails with `EAGAIN` (`again`).\n\nAn address is a string of the layer's encoding: a family byte -- 0 none,\n4 IPv4, 6 IPv6, 1 a Unix path, 2 a Linux abstract name -- followed by its\nfields, big-endian: for IPv4 the port (2 bytes) and the address (4); for\nIPv6 the port, the flow information (4), the scope (4) and the address\n(16); for a Unix name its length (2) and its bytes. A call that gives one\nwrites it at the start of an array of at least `maxAddr` bytes, and\n`addrAt` reads it back.\n\nThe data calls move bytes between the system and a slice in place, and\nallocate nothing while they do; none of them waits on a non-blocking\nsocket. The calls that wait -- `wait`, `Poller.wait`, `resolve`,\n`nameInfo`, `interfaces`, `icmpEcho` \\-- hold no pointer into the heap.\n\n> **Deviation** `NET_SYS/not-in-the-specification`. The specification's\n`Socket` moves no bytes in place, resolves no IPv6 names, waits for many\nsockets only by `select` and sets few options; this structure is Rune's\nown and does not port to other compilers.\n\n**See also** `SOCKET`, `INET6_SOCK`, `NET_HOST_DB`, `OS_IO`, `SHM`\n\n",
+   "page": "sig/NET_SYS.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "again",
+     "spec": "val again : int -> bool",
+     "doc": "`again r` is whether the call that returned `r` would have had to wait:\n`EAGAIN` (or `EWOULDBLOCK`), or a connection still being made\n(`EINPROGRESS`).\n\n**Example** `again 0 = false`\n\n",
+     "page": "sig/NET_SYS.md#val-again"
+    },
+    {
+     "kind": "val",
+     "name": "error",
+     "spec": "val error : int -> OS.syserror",
+     "doc": "`error r` is the error a negative result names.\n\n**Raises** `Domain` when `r` is not negative.\n\n",
+     "page": "sig/NET_SYS.md#val-error"
+    },
+    {
+     "kind": "val",
+     "name": "check",
+     "spec": "val check : string * int -> int",
+     "doc": "`check (name, r)` is `r` when it is not negative.\n\n**Raises** `OS.SysErr` with `error r`, its message beginning with `name`,\nwhen it is.\n\n**Example** `check (\"a call\", 3) = 3`\n\n",
+     "page": "sig/NET_SYS.md#val-check"
+    },
+    {
+     "kind": "val",
+     "name": "inet",
+     "spec": "val inet : int",
+     "doc": "The domain of IPv4.\n\n",
+     "page": "sig/NET_SYS.md#val-inet"
+    },
+    {
+     "kind": "val",
+     "name": "inet6",
+     "spec": "val inet6 : int",
+     "doc": "The domain of IPv6.\n\n",
+     "page": "sig/NET_SYS.md#val-inet6"
+    },
+    {
+     "kind": "val",
+     "name": "unix",
+     "spec": "val unix : int",
+     "doc": "The domain of names in the file system (and Linux's abstract ones).\n\n",
+     "page": "sig/NET_SYS.md#val-unix"
+    },
+    {
+     "kind": "val",
+     "name": "stream",
+     "spec": "val stream : int",
+     "doc": "The kind of a stream socket.\n\n",
+     "page": "sig/NET_SYS.md#val-stream"
+    },
+    {
+     "kind": "val",
+     "name": "dgram",
+     "spec": "val dgram : int",
+     "doc": "The kind of a datagram socket.\n\n",
+     "page": "sig/NET_SYS.md#val-dgram"
+    },
+    {
+     "kind": "val",
+     "name": "raw",
+     "spec": "val raw : int",
+     "doc": "The kind of a raw socket.\n\n",
+     "page": "sig/NET_SYS.md#val-raw"
+    },
+    {
+     "kind": "val",
+     "name": "seqpacket",
+     "spec": "val seqpacket : int",
+     "doc": "The kind of a socket of records, in order and whole.\n\n",
+     "page": "sig/NET_SYS.md#val-seqpacket"
+    },
+    {
+     "kind": "val",
+     "name": "peek",
+     "spec": "val peek : int",
+     "doc": "A receive's flag: look at what has come without taking it.\n\n",
+     "page": "sig/NET_SYS.md#val-peek"
+    },
+    {
+     "kind": "val",
+     "name": "oob",
+     "spec": "val oob : int",
+     "doc": "A flag: the out-of-band byte.\n\n",
+     "page": "sig/NET_SYS.md#val-oob"
+    },
+    {
+     "kind": "val",
+     "name": "dontRoute",
+     "spec": "val dontRoute : int",
+     "doc": "A send's flag: to a host on a network of this machine's alone.\n\n",
+     "page": "sig/NET_SYS.md#val-dontroute"
+    },
+    {
+     "kind": "val",
+     "name": "waitAll",
+     "spec": "val waitAll : int",
+     "doc": "A receive's flag: the whole of what is asked for, waiting for it.\n\n",
+     "page": "sig/NET_SYS.md#val-waitall"
+    },
+    {
+     "kind": "val",
+     "name": "dontWait",
+     "spec": "val dontWait : int",
+     "doc": "A flag: this call does not wait, whatever the socket's mode.\n\n",
+     "page": "sig/NET_SYS.md#val-dontwait"
+    },
+    {
+     "kind": "val",
+     "name": "readable",
+     "spec": "val readable : int",
+     "doc": "An event: there is something to read, or the end of the stream.\n\n",
+     "page": "sig/NET_SYS.md#val-readable"
+    },
+    {
+     "kind": "val",
+     "name": "writable",
+     "spec": "val writable : int",
+     "doc": "An event: there is room to write.\n\n",
+     "page": "sig/NET_SYS.md#val-writable"
+    },
+    {
+     "kind": "val",
+     "name": "priority",
+     "spec": "val priority : int",
+     "doc": "An event: an out-of-band byte waits.\n\n",
+     "page": "sig/NET_SYS.md#val-priority"
+    },
+    {
+     "kind": "val",
+     "name": "hangup",
+     "spec": "val hangup : int",
+     "doc": "An event seen: the other end has gone.\n\n",
+     "page": "sig/NET_SYS.md#val-hangup"
+    },
+    {
+     "kind": "val",
+     "name": "failed",
+     "spec": "val failed : int",
+     "doc": "An event seen: the socket has an error waiting.\n\n",
+     "page": "sig/NET_SYS.md#val-failed"
+    },
+    {
+     "kind": "val",
+     "name": "maxAddr",
+     "spec": "val maxAddr : int",
+     "doc": "The longest an address of the layer's encoding is, in bytes.\n\n",
+     "page": "sig/NET_SYS.md#val-maxaddr"
+    },
+    {
+     "kind": "val",
+     "name": "addrAt",
+     "spec": "val addrAt : Word8Array.array * int -> string",
+     "doc": "`addrAt (a, i)` is the address of the layer's encoding at `i` of `a`.\n\n**Raises** `Subscript` when `a` does not hold a whole one there.\n\n",
+     "page": "sig/NET_SYS.md#val-addrat"
+    },
+    {
+     "kind": "val",
+     "name": "socket",
+     "spec": "val socket : int * int * int * bool -> int",
+     "doc": "`socket (domain, kind, protocol, nonBlocking)` is a new socket, closed on\nexec, non-blocking where asked. `protocol` is IANA's number, or 0 for\nthe kind's own.\n\n",
+     "page": "sig/NET_SYS.md#val-socket"
+    },
+    {
+     "kind": "val",
+     "name": "socketPair",
+     "spec": "val socketPair : int * int * bool -> int * int",
+     "doc": "`socketPair (domain, kind, nonBlocking)` is two sockets connected to\neach other.\n\n**Raises** `OS.SysErr` where the system makes none.\n\n",
+     "page": "sig/NET_SYS.md#val-socketpair"
+    },
+    {
+     "kind": "val",
+     "name": "nonBlocking",
+     "spec": "val nonBlocking : int * bool option -> int",
+     "doc": "`nonBlocking (h, mode)` puts `h` in non-blocking mode (`SOME true`) or\ntakes it out (`SOME false`), or leaves it (`NONE`): 1 or 0, what it was.\n\n",
+     "page": "sig/NET_SYS.md#val-nonblocking"
+    },
+    {
+     "kind": "val",
+     "name": "bind",
+     "spec": "val bind : int * string -> int",
+     "doc": "`bind (h, addr)` gives `h` the address `addr`.\n\n",
+     "page": "sig/NET_SYS.md#val-bind"
+    },
+    {
+     "kind": "val",
+     "name": "listen",
+     "spec": "val listen : int * int -> int",
+     "doc": "`listen (h, backlog)` lets `h` keep `backlog` connections waiting.\n\n",
+     "page": "sig/NET_SYS.md#val-listen"
+    },
+    {
+     "kind": "val",
+     "name": "connect",
+     "spec": "val connect : int * string -> int",
+     "doc": "`connect (h, addr)` connects `h` to `addr`; `again` of the result where\nthe connection goes on, which `connectResult` then ends.\n\n",
+     "page": "sig/NET_SYS.md#val-connect"
+    },
+    {
+     "kind": "val",
+     "name": "connectResult",
+     "spec": "val connectResult : int -> int",
+     "doc": "`connectResult h` is 0 where the connection `h` began was made, and its\nerror where it was not.\n\n",
+     "page": "sig/NET_SYS.md#val-connectresult"
+    },
+    {
+     "kind": "val",
+     "name": "accept",
+     "spec": "val accept : int * bool * Word8Array.array -> int",
+     "doc": "`accept (h, nonBlocking, peer)` is a connection waiting on `h`, closed on\nexec and non-blocking where asked; the peer's address is written at the\nstart of `peer`.\n\n**Raises** `Subscript` where `peer` is shorter than `maxAddr`.\n\n",
+     "page": "sig/NET_SYS.md#val-accept"
+    },
+    {
+     "kind": "val",
+     "name": "recv",
+     "spec": "val recv : int * Word8ArraySlice.slice * int -> int",
+     "doc": "`recv (h, slice, flags)` reads into `slice` in place: the bytes read, 0\nat the end of the stream.\n\n",
+     "page": "sig/NET_SYS.md#val-recv"
+    },
+    {
+     "kind": "val",
+     "name": "send",
+     "spec": "val send : int * Word8VectorSlice.slice * int -> int",
+     "doc": "`send (h, slice, flags)` writes the bytes of `slice`: how many went. A\npeer that has gone is `EPIPE`, never a signal.\n\n",
+     "page": "sig/NET_SYS.md#val-send"
+    },
+    {
+     "kind": "val",
+     "name": "sendArr",
+     "spec": "val sendArr : int * Word8ArraySlice.slice * int -> int",
+     "doc": "`sendArr (h, slice, flags)` is `send` from an array's slice.\n\n",
+     "page": "sig/NET_SYS.md#val-sendarr"
+    },
+    {
+     "kind": "val",
+     "name": "sendv",
+     "spec": "val sendv : int * Word8VectorSlice.slice list * int -> int",
+     "doc": "`sendv (h, slices, flags)` writes the slices in order in one call: how\nmany bytes went. At most 1024 slices.\n\n",
+     "page": "sig/NET_SYS.md#val-sendv"
+    },
+    {
+     "kind": "val",
+     "name": "recvFrom",
+     "spec": "val recvFrom : int * Word8ArraySlice.slice * int * Word8Array.array -> int",
+     "doc": "`recvFrom (h, slice, flags, from)` reads one datagram into `slice` and\nits source's address into `from`: the bytes read.\n\n",
+     "page": "sig/NET_SYS.md#val-recvfrom"
+    },
+    {
+     "kind": "val",
+     "name": "sendTo",
+     "spec": "val sendTo : int * Word8VectorSlice.slice * int * string -> int",
+     "doc": "`sendTo (h, slice, flags, addr)` sends one datagram to `addr`.\n\n",
+     "page": "sig/NET_SYS.md#val-sendto"
+    },
+    {
+     "kind": "val",
+     "name": "sendArrTo",
+     "spec": "val sendArrTo : int * Word8ArraySlice.slice * int * string -> int",
+     "doc": "`sendArrTo (h, slice, flags, addr)` is `sendTo` from an array's slice.\n\n",
+     "page": "sig/NET_SYS.md#val-sendarrto"
+    },
+    {
+     "kind": "val",
+     "name": "recvMsg",
+     "spec": "val recvMsg : int * Word8ArraySlice.slice * int * Word8Array.array -> int",
+     "doc": "`recvMsg (h, slice, flags, meta)` is `recvFrom` that also writes into\n`meta` what the socket was asked to tell.\n\nThat is two bytes of its length, the source's address, then records of a\ntype, a length and a value (docs/bytecode.md, `net_recvmsg`).\n\n**Raises** `Subscript` where `meta` is shorter than `maxAddr + 2`.\n\n",
+     "page": "sig/NET_SYS.md#val-recvmsg"
+    },
+    {
+     "kind": "val",
+     "name": "sendMsg",
+     "spec": "val sendMsg : int * Word8VectorSlice.slice list * int * string -> int",
+     "doc": "`sendMsg (h, slices, flags, meta)` sends the slices as one datagram, with\nthe destination's address and the records of `meta`.\n\n",
+     "page": "sig/NET_SYS.md#val-sendmsg"
+    },
+    {
+     "kind": "val",
+     "name": "recvBatch",
+     "spec": "val recvBatch : int * Word8Array.array * (int * int) list * int * Word8Array.array -> int",
+     "doc": "`recvBatch (h, a, runs, flags, meta)` receives up to one datagram into\neach run `(offset, length)` of `a`: how many came.\n\nIt is one call where the system can. `meta` gets each one's length (4\nbytes), whether it was cut (1) and its source's address. At most 64\nruns.\n\n",
+     "page": "sig/NET_SYS.md#val-recvbatch"
+    },
+    {
+     "kind": "val",
+     "name": "sendBatch",
+     "spec": "val sendBatch : int * (string * Word8VectorSlice.slice) list * int -> int",
+     "doc": "`sendBatch (h, datagrams, flags)` sends each slice to its address (the\nfamily 0: the socket's peer): how many went. At most 64.\n\n",
+     "page": "sig/NET_SYS.md#val-sendbatch"
+    },
+    {
+     "kind": "val",
+     "name": "shutdown",
+     "spec": "val shutdown : int * int -> int",
+     "doc": "`shutdown (h, how)` stops receiving (0), sending (1) or both (2).\n\n",
+     "page": "sig/NET_SYS.md#val-shutdown"
+    },
+    {
+     "kind": "val",
+     "name": "close",
+     "spec": "val close : int -> int",
+     "doc": "`close h` closes `h`.\n\n",
+     "page": "sig/NET_SYS.md#val-close"
+    },
+    {
+     "kind": "val",
+     "name": "localAddr",
+     "spec": "val localAddr : int * Word8Array.array -> int",
+     "doc": "`localAddr (h, out)` writes the address of `h` at the start of `out`: its\nlength.\n\n",
+     "page": "sig/NET_SYS.md#val-localaddr"
+    },
+    {
+     "kind": "val",
+     "name": "peerAddr",
+     "spec": "val peerAddr : int * Word8Array.array -> int",
+     "doc": "`peerAddr (h, out)` writes the address at the other end.\n\n",
+     "page": "sig/NET_SYS.md#val-peeraddr"
+    },
+    {
+     "kind": "val",
+     "name": "sendFile",
+     "spec": "val sendFile : int * int * Position.int * int -> int",
+     "doc": "`sendFile (h, fd, offset, n)` sends up to `n` bytes of the file `fd` from\n`offset` by the system's own copy: how many went; `ENOSYS` where the\nsystem has no such copy.\n\n",
+     "page": "sig/NET_SYS.md#val-sendfile"
+    },
+    {
+     "kind": "structure",
+     "name": "Opt",
+     "spec": "structure Opt : sig ... end",
+     "doc": "The options of a socket, by Rune's numbers, which the layer turns into\nthe system's own: `ENOPROTOOPT` where the system has no such option.\n\nA value is an `int`: 0 or 1 for a switch, seconds for `keepIdle` and\n`keepInterval`, milliseconds for `userTimeout`, an interface's index for\n`multicastInterface`.\n\n",
+     "page": "sig/NET_SYS.md#str-opt"
+    },
+    {
+     "kind": "val",
+     "name": "Opt.reuseAddr",
+     "spec": "val reuseAddr : int",
+     "doc": "Bind an address that a closed connection still holds (POSIX's\nSO\\_REUSEADDR; on Windows, whose sockets do so already, remembered).\n\n",
+     "page": "sig/NET_SYS.md#val-opt.reuseaddr"
+    },
+    {
+     "kind": "val",
+     "name": "Opt.reusePort",
+     "spec": "val reusePort : int",
+     "doc": "Several sockets bind one address and share what comes (Linux).\n\n",
+     "page": "sig/NET_SYS.md#val-opt.reuseport"
+    },
+    {
+     "kind": "val",
+     "name": "Opt.keepAlive",
+     "spec": "val keepAlive : int",
+     "doc": "Probe a connection that is idle.\n\n",
+     "page": "sig/NET_SYS.md#val-opt.keepalive"
+    },
+    {
+     "kind": "val",
+     "name": "Opt.keepIdle",
+     "spec": "val keepIdle : int",
+     "doc": "The seconds idle before the first probe.\n\n",
+     "page": "sig/NET_SYS.md#val-opt.keepidle"
+    },
+    {
+     "kind": "val",
+     "name": "Opt.keepInterval",
+     "spec": "val keepInterval : int",
+     "doc": "The seconds between probes.\n\n",
+     "page": "sig/NET_SYS.md#val-opt.keepinterval"
+    },
+    {
+     "kind": "val",
+     "name": "Opt.keepCount",
+     "spec": "val keepCount : int",
+     "doc": "The probes unanswered before the connection is dropped.\n\n",
+     "page": "sig/NET_SYS.md#val-opt.keepcount"
+    },
+    {
+     "kind": "val",
+     "name": "Opt.sendBuffer",
+     "spec": "val sendBuffer : int",
+     "doc": "The bytes the system buffers for sending.\n\n",
+     "page": "sig/NET_SYS.md#val-opt.sendbuffer"
+    },
+    {
+     "kind": "val",
+     "name": "Opt.receiveBuffer",
+     "spec": "val receiveBuffer : int",
+     "doc": "The bytes the system buffers for receiving.\n\n",
+     "page": "sig/NET_SYS.md#val-opt.receivebuffer"
+    },
+    {
+     "kind": "val",
+     "name": "Opt.broadcast",
+     "spec": "val broadcast : int",
+     "doc": "Send datagrams to a broadcast address.\n\n",
+     "page": "sig/NET_SYS.md#val-opt.broadcast"
+    },
+    {
+     "kind": "val",
+     "name": "Opt.linger",
+     "spec": "val linger : int",
+     "doc": "SO\\_LINGER: read, 0 when off and the seconds plus 1 when on; set, the\nseconds, a negative number turning it off.\n\n",
+     "page": "sig/NET_SYS.md#val-opt.linger"
+    },
+    {
+     "kind": "val",
+     "name": "Opt.error",
+     "spec": "val error : int",
+     "doc": "The error waiting on the socket, read and cleared: its number, 0 for\nnone.\n\n",
+     "page": "sig/NET_SYS.md#val-opt.error"
+    },
+    {
+     "kind": "val",
+     "name": "Opt.kind",
+     "spec": "val kind : int",
+     "doc": "The socket's kind (read only).\n\n",
+     "page": "sig/NET_SYS.md#val-opt.kind"
+    },
+    {
+     "kind": "val",
+     "name": "Opt.bindToDevice",
+     "spec": "val bindToDevice : int",
+     "doc": "Send only from this device (Linux; `setOptBytes`, the device's name).\n\n",
+     "page": "sig/NET_SYS.md#val-opt.bindtodevice"
+    },
+    {
+     "kind": "val",
+     "name": "Opt.noDelay",
+     "spec": "val noDelay : int",
+     "doc": "Send small writes at once (TCP\\_NODELAY).\n\n",
+     "page": "sig/NET_SYS.md#val-opt.nodelay"
+    },
+    {
+     "kind": "val",
+     "name": "Opt.userTimeout",
+     "spec": "val userTimeout : int",
+     "doc": "The milliseconds sent data may go unacknowledged before the\nconnection is dropped.\n\n",
+     "page": "sig/NET_SYS.md#val-opt.usertimeout"
+    },
+    {
+     "kind": "val",
+     "name": "Opt.notSentLowWater",
+     "spec": "val notSentLowWater : int",
+     "doc": "The bytes not yet sent below which the socket is writable (Linux).\n\n",
+     "page": "sig/NET_SYS.md#val-opt.notsentlowwater"
+    },
+    {
+     "kind": "val",
+     "name": "Opt.cork",
+     "spec": "val cork : int",
+     "doc": "Hold back partial segments (TCP\\_CORK, TCP\\_NOPUSH).\n\n",
+     "page": "sig/NET_SYS.md#val-opt.cork"
+    },
+    {
+     "kind": "val",
+     "name": "Opt.fastOpen",
+     "spec": "val fastOpen : int",
+     "doc": "The queue of connections that bring data in their SYN (TCP Fast Open).\n\n",
+     "page": "sig/NET_SYS.md#val-opt.fastopen"
+    },
+    {
+     "kind": "val",
+     "name": "Opt.v6Only",
+     "spec": "val v6Only : int",
+     "doc": "An IPv6 socket that does not take IPv4.\n\n",
+     "page": "sig/NET_SYS.md#val-opt.v6only"
+    },
+    {
+     "kind": "val",
+     "name": "Opt.ttl",
+     "spec": "val ttl : int",
+     "doc": "The hop limit of what is sent (IP\\_TTL, IPV6\\_UNICAST\\_HOPS).\n\n",
+     "page": "sig/NET_SYS.md#val-opt.ttl"
+    },
+    {
+     "kind": "val",
+     "name": "Opt.trafficClass",
+     "spec": "val trafficClass : int",
+     "doc": "The traffic class of what is sent, with its ECN bits (IP\\_TOS,\nIPV6\\_TCLASS).\n\n",
+     "page": "sig/NET_SYS.md#val-opt.trafficclass"
+    },
+    {
+     "kind": "val",
+     "name": "Opt.dontFragment",
+     "spec": "val dontFragment : int",
+     "doc": "Send datagrams that may not be fragmented.\n\n",
+     "page": "sig/NET_SYS.md#val-opt.dontfragment"
+    },
+    {
+     "kind": "val",
+     "name": "Opt.mtu",
+     "spec": "val mtu : int",
+     "doc": "The path's MTU, of a connected socket (read only).\n\n",
+     "page": "sig/NET_SYS.md#val-opt.mtu"
+    },
+    {
+     "kind": "val",
+     "name": "Opt.multicastTtl",
+     "spec": "val multicastTtl : int",
+     "doc": "The hop limit of multicast datagrams sent.\n\n",
+     "page": "sig/NET_SYS.md#val-opt.multicastttl"
+    },
+    {
+     "kind": "val",
+     "name": "Opt.multicastLoop",
+     "spec": "val multicastLoop : int",
+     "doc": "Hear one's own multicast datagrams.\n\n",
+     "page": "sig/NET_SYS.md#val-opt.multicastloop"
+    },
+    {
+     "kind": "val",
+     "name": "Opt.multicastInterface",
+     "spec": "val multicastInterface : int",
+     "doc": "The interface multicast datagrams go out on, by index.\n\n",
+     "page": "sig/NET_SYS.md#val-opt.multicastinterface"
+    },
+    {
+     "kind": "val",
+     "name": "Opt.join",
+     "spec": "val join : int",
+     "doc": "Join a group (`setOptBytes`: the interface (4 bytes), the group's\naddress, then a source's or the family 0).\n\n",
+     "page": "sig/NET_SYS.md#val-opt.join"
+    },
+    {
+     "kind": "val",
+     "name": "Opt.leave",
+     "spec": "val leave : int",
+     "doc": "Leave one, likewise.\n\n",
+     "page": "sig/NET_SYS.md#val-opt.leave"
+    },
+    {
+     "kind": "val",
+     "name": "Opt.receivePacketInfo",
+     "spec": "val receivePacketInfo : int",
+     "doc": "Tell, of each datagram, the address it was sent to and the\ninterface it came in on (`recvMsg`).\n\n",
+     "page": "sig/NET_SYS.md#val-opt.receivepacketinfo"
+    },
+    {
+     "kind": "val",
+     "name": "Opt.receiveTrafficClass",
+     "spec": "val receiveTrafficClass : int",
+     "doc": "Tell each datagram's traffic class.\n\n",
+     "page": "sig/NET_SYS.md#val-opt.receivetrafficclass"
+    },
+    {
+     "kind": "val",
+     "name": "Opt.receiveHopLimit",
+     "spec": "val receiveHopLimit : int",
+     "doc": "Tell each datagram's hop limit.\n\n",
+     "page": "sig/NET_SYS.md#val-opt.receivehoplimit"
+    },
+    {
+     "kind": "val",
+     "name": "Opt.udpSegment",
+     "spec": "val udpSegment : int",
+     "doc": "The size of the segments a send is cut into by the system (GSO).\n\n",
+     "page": "sig/NET_SYS.md#val-opt.udpsegment"
+    },
+    {
+     "kind": "val",
+     "name": "Opt.udpGro",
+     "spec": "val udpGro : int",
+     "doc": "Let the system join datagrams that come together (GRO).\n\n",
+     "page": "sig/NET_SYS.md#val-opt.udpgro"
+    },
+    {
+     "kind": "val",
+     "name": "Opt.tcpInfo",
+     "spec": "val tcpInfo : int",
+     "doc": "What the system says of a connection (`getOptBytes`).\n\nThat is the round trip and its variance in microseconds, 4 bytes each,\nthe congestion window in bytes, 8, the segment's size, 4, and the\nsegments sent again, 4.\n\n",
+     "page": "sig/NET_SYS.md#val-opt.tcpinfo"
+    },
+    {
+     "kind": "val",
+     "name": "Opt.receiveLowWater",
+     "spec": "val receiveLowWater : int",
+     "doc": "The bytes a receive waits for.\n\n",
+     "page": "sig/NET_SYS.md#val-opt.receivelowwater"
+    },
+    {
+     "kind": "val",
+     "name": "Opt.oobInline",
+     "spec": "val oobInline : int",
+     "doc": "Out-of-band bytes come in the stream.\n\n",
+     "page": "sig/NET_SYS.md#val-opt.oobinline"
+    },
+    {
+     "kind": "val",
+     "name": "Opt.dontRoute",
+     "spec": "val dontRoute : int",
+     "doc": "Send without routing.\n\n",
+     "page": "sig/NET_SYS.md#val-opt.dontroute"
+    },
+    {
+     "kind": "val",
+     "name": "Opt.debug",
+     "spec": "val debug : int",
+     "doc": "The system's debugging of the socket.\n\n",
+     "page": "sig/NET_SYS.md#val-opt.debug"
+    },
+    {
+     "kind": "val",
+     "name": "Opt.nread",
+     "spec": "val nread : int",
+     "doc": "The bytes that can be read at once (read only).\n\n",
+     "page": "sig/NET_SYS.md#val-opt.nread"
+    },
+    {
+     "kind": "val",
+     "name": "Opt.atMark",
+     "spec": "val atMark : int",
+     "doc": "Whether the next byte is the out-of-band mark (read only).\n\n",
+     "page": "sig/NET_SYS.md#val-opt.atmark"
+    },
+    {
+     "kind": "val",
+     "name": "Opt.domain",
+     "spec": "val domain : int",
+     "doc": "The socket's domain, as `inet`, `inet6` or `unix` (read only).\n\n",
+     "page": "sig/NET_SYS.md#val-opt.domain"
+    },
+    {
+     "kind": "val",
+     "name": "Opt.exclusiveAddrUse",
+     "spec": "val exclusiveAddrUse : int",
+     "doc": "No other socket may bind the address (Windows).\n\n",
+     "page": "sig/NET_SYS.md#val-opt.exclusiveaddruse"
+    },
+    {
+     "kind": "val",
+     "name": "Opt.peerCredentials",
+     "spec": "val peerCredentials : int",
+     "doc": "The peer's process, user and group (Linux; `getOptBytes`, 4 bytes\neach).\n\n",
+     "page": "sig/NET_SYS.md#val-opt.peercredentials"
+    },
+    {
+     "kind": "val",
+     "name": "Opt.acceptConn",
+     "spec": "val acceptConn : int",
+     "doc": "Whether the socket listens (read only).\n\n",
+     "page": "sig/NET_SYS.md#val-opt.acceptconn"
+    },
+    {
+     "kind": "val",
+     "name": "getOpt",
+     "spec": "val getOpt : int * int -> int",
+     "doc": "`getOpt (h, opt)` is the value of `opt` on `h`.\n\n",
+     "page": "sig/NET_SYS.md#val-getopt"
+    },
+    {
+     "kind": "val",
+     "name": "setOpt",
+     "spec": "val setOpt : int * int * int -> int",
+     "doc": "`setOpt (h, opt, v)` sets it.\n\n",
+     "page": "sig/NET_SYS.md#val-setopt"
+    },
+    {
+     "kind": "val",
+     "name": "setOptBytes",
+     "spec": "val setOptBytes : int * int * string -> int",
+     "doc": "`setOptBytes (h, opt, v)` sets an option whose value is a record.\n\n",
+     "page": "sig/NET_SYS.md#val-setoptbytes"
+    },
+    {
+     "kind": "val",
+     "name": "getOptBytes",
+     "spec": "val getOptBytes : int * int * Word8Array.array -> int",
+     "doc": "`getOptBytes (h, opt, out)` reads one into `out`: its length.\n\n",
+     "page": "sig/NET_SYS.md#val-getoptbytes"
+    },
+    {
+     "kind": "val",
+     "name": "wait",
+     "spec": "val wait : int * int * Time.time option -> int",
+     "doc": "`wait (h, events, limit)` waits until `h` is ready for the `events` or\n`limit` passes: the events seen; 0 at the limit.\n\nThe events asked for are `readable`, `writable` and `priority`; those\nseen may also be `hangup` and `failed`. A limit `NONE` is no limit.\n\n**Raises** `SML90.Interrupt` where the user's interrupt, caught\n(`Runtime.catchInterrupt`), ends the wait.\n\n",
+     "page": "sig/NET_SYS.md#val-wait"
+    },
+    {
+     "kind": "structure",
+     "name": "Poller",
+     "spec": "structure Poller : sig ... end",
+     "doc": "A set of sockets waited on together: epoll on Linux, `poll` elsewhere in\nPOSIX, `WSAPoll` on Windows.\n\nWhat it reports is level-triggered: a socket is reported at every wait\nwhile it is ready. A set belongs to the process that made it: after a\nfork, the child's calls fail with `EBADF`.\n\n",
+     "page": "sig/NET_SYS.md#str-poller"
+    },
+    {
+     "kind": "val",
+     "name": "Poller.create",
+     "spec": "val create : bool -> int",
+     "doc": "`create portable` is a new set: with `portable`, the `poll` one.\n\n",
+     "page": "sig/NET_SYS.md#val-poller.create"
+    },
+    {
+     "kind": "val",
+     "name": "Poller.control",
+     "spec": "val control : int * int * int * int -> int",
+     "doc": "`control (p, h, events, token)` watches `h` for `events` under `token`\n(not negative); `events` 0 stops watching it.\n\n",
+     "page": "sig/NET_SYS.md#val-poller.control"
+    },
+    {
+     "kind": "val",
+     "name": "Poller.wait",
+     "spec": "val wait : int * Word8Array.array * Time.time option -> int",
+     "doc": "`wait (p, out, limit)` waits until a socket of `p` is ready or `limit`\npasses: how many are.\n\nIt writes into `out` a record of 8 bytes for each one ready: its\ntoken, then its events, big-endian.\n\n**Raises** `SML90.Interrupt` as `NetSys.wait` raises it.\n\n",
+     "page": "sig/NET_SYS.md#val-poller.wait"
+    },
+    {
+     "kind": "val",
+     "name": "Poller.close",
+     "spec": "val close : int -> int",
+     "doc": "`close p` frees `p`.\n\n",
+     "page": "sig/NET_SYS.md#val-poller.close"
+    },
+    {
+     "kind": "val",
+     "name": "Poller.backend",
+     "spec": "val backend : int -> string",
+     "doc": "`backend p` is \"epoll\", \"poll\" or \"wsapoll\".\n\n",
+     "page": "sig/NET_SYS.md#val-poller.backend"
+    },
+    {
+     "kind": "exception",
+     "name": "Resolver",
+     "spec": "exception Resolver of int",
+     "doc": "What the resolver says when it has no answer, by a number.\n\n1 no such name, 2 try again, 3 failed, 4 the family, 5 the service, 6\nout of memory, 7 the flags, 8 the kind, 9 another reason.\n\n",
+     "page": "sig/NET_SYS.md#exn-resolver"
+    },
+    {
+     "kind": "type",
+     "name": "resolved",
+     "spec": "type resolved = {kind : int, protocol : int, address : string}",
+     "doc": "An answer of the resolver: a socket's kind, its protocol and the\naddress.\n\n",
+     "page": "sig/NET_SYS.md#type-resolved"
+    },
+    {
+     "kind": "val",
+     "name": "resolve",
+     "spec": "val resolve : {host : string, service : string, family : int, kind : int, flags : int}\n              -> {canonical : string option, results : resolved list}",
+     "doc": "`resolve {host, service, family, kind, flags}` is what getaddrinfo\nanswers, in its order. It blocks the program.\n\n`family` is 0 any, 1 IPv4, 2 IPv6; `kind` 0 any, 1 stream, 2 datagram;\n`flags` the sum of 1 (passive), 2 (a numeric host), 4 (a numeric\nservice), 8 (the families the machine has) and 16 (the canonical\nname).\n\n**Raises** `Resolver`, or `OS.SysErr` where the system failed.\n\n",
+     "page": "sig/NET_SYS.md#val-resolve"
+    },
+    {
+     "kind": "val",
+     "name": "nameInfo",
+     "spec": "val nameInfo : string * int -> string * string",
+     "doc": "`nameInfo (addr, flags)` is the host and the service of an address, as\ngetnameinfo gives them.\n\n`flags` is the sum of 1 (a numeric host), 2 (a numeric service), 4 (a\nname, or failure), 8 (a datagram's service) and 16 (no domain for a\nlocal host).\n\n**Raises** `Resolver`, or `OS.SysErr`.\n\n",
+     "page": "sig/NET_SYS.md#val-nameinfo"
+    },
+    {
+     "kind": "type",
+     "name": "interface",
+     "spec": "type interface = {name : string, index : int, flags : int, mtu : int, hardware : string,\n                  addresses : (int * string) list}",
+     "doc": "An interface of the machine.\n\nThat is its name, its index, its flags (the sum of 1 up, 2 running, 4\nloopback, 8 multicast, 16 point-to-point and 32 broadcast), its MTU (0\nunknown), its hardware address and its addresses, each with the length\nof its prefix.\n\n",
+     "page": "sig/NET_SYS.md#type-interface"
+    },
+    {
+     "kind": "val",
+     "name": "interfaces",
+     "spec": "val interfaces : unit -> interface list",
+     "doc": "`interfaces ()` is the machine's interfaces.\n\n**Raises** `OS.SysErr` where the system will not say.\n\n",
+     "page": "sig/NET_SYS.md#val-interfaces"
+    },
+    {
+     "kind": "val",
+     "name": "interfaceIndex",
+     "spec": "val interfaceIndex : string -> int",
+     "doc": "`interfaceIndex name` is the index of an interface, 0 where there is\nnone.\n\n",
+     "page": "sig/NET_SYS.md#val-interfaceindex"
+    },
+    {
+     "kind": "val",
+     "name": "interfaceName",
+     "spec": "val interfaceName : int -> string",
+     "doc": "`interfaceName i` is its name, \"\" where there is none.\n\n",
+     "page": "sig/NET_SYS.md#val-interfacename"
+    },
+    {
+     "kind": "val",
+     "name": "icmpEcho",
+     "spec": "val icmpEcho : string * string * Time.time option * Word8Array.array -> int",
+     "doc": "`icmpEcho (addr, payload, limit, out)` is an echo of ICMP to `addr` made\nby the system itself (Windows): the length written to `out`.\n\n`out` gets the round trip in microseconds (4 bytes), the hop limit (1)\nand the address that answered. `ENOSYS` where a program makes the echo\nwith a socket.\n\n",
+     "page": "sig/NET_SYS.md#val-icmpecho"
+    },
+    {
+     "kind": "val",
+     "name": "fromSocket",
+     "spec": "val fromSocket : ('af, 'sock_type) Socket.sock -> int",
+     "doc": "`fromSocket s` is the handle of a socket of the Basis.\n\n",
+     "page": "sig/NET_SYS.md#val-fromsocket"
+    },
+    {
+     "kind": "val",
+     "name": "toSocket",
+     "spec": "val toSocket : int -> ('af, 'sock_type) Socket.sock",
+     "doc": "`toSocket h` is the Basis's socket of a handle, whose family and kind\nthe caller vouches for.\n\n",
+     "page": "sig/NET_SYS.md#val-tosocket"
+    },
+    {
+     "kind": "val",
+     "name": "ioDesc",
+     "spec": "val ioDesc : int -> OS.IO.iodesc",
+     "doc": "`ioDesc h` is the descriptor of `h`, for `OS.IO`.\n\n",
+     "page": "sig/NET_SYS.md#val-iodesc"
+    },
+    {
+     "kind": "val",
+     "name": "stableBytes",
+     "spec": "val stableBytes : unit -> int option",
+     "doc": "`stableBytes ()` is the least length of a byte array that the collector\nnever moves, or `NONE` where any may move.\n\nSuch an array is one a completion of the system could write into after\nthe call that began it returns.\n\n",
+     "page": "sig/NET_SYS.md#val-stablebytes"
+    }
+   ]
+  },
   "OPTION": {
    "doc": "Optional values: a value that may be missing, and what a partial function\nreturns instead of raising an exception.\n\n`NONE` says that there is no value and `SOME v` that there is `v`. The\nfunctions here spare a program most case analyses on options: a default for\nthe missing value (`getOpt`), functions carried over to options (`map`,\n`mapPartial`, `compose`), a predicate turned into a partial function\n(`filter`). The datatype, the exception and `getOpt`, `isSome` and `valOf`\nare also in the top-level environment.\n\n**See also** `LIST`, `LIST_PAIR`\n\n",
    "page": "sig/OPTION.md",
@@ -12664,6 +13475,7 @@
   "NetHostDB": "NET_HOST_DB",
   "NetProtDB": "NET_PROT_DB",
   "NetServDB": "NET_SERV_DB",
+  "NetSys": "NET_SYS",
   "OS": "OS",
   "OS.FileSys": "OS_FILE_SYS",
   "OS.IO": "OS_IO",

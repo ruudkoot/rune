@@ -125,7 +125,7 @@ struct
       val eD1 = Option.valOf (Lha.find (a1, "d.txt"))
 
       (* Test O(delta) appendToFile on disk *)
-      val tmpPath = "/tmp/opencode/rune_lha_append_test.lzh"
+      val tmpPath = OS.FileSys.tmpName ()
       val () = Lha.createFile Lha.defaultWriteOptions tmpPath [
         {header = Lha.makeEntryHeader "one.txt", data = Byte.stringToBytes "1111"}
       ]
@@ -153,7 +153,7 @@ struct
 
   fun testFsPackExtractAndSecurity () =
     let
-      val base = "/tmp/opencode/rune_lha_fs_test"
+      val base = OS.FileSys.tmpName ()
       val srcDir = base ^ "/src"
       val outDir = base ^ "/out"
       val lzhPath = base ^ "/pkg.lzh"

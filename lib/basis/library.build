@@ -98,6 +98,7 @@ annotate "demand" in
   mono_array_fn.sml
   mono_vector_slice_fn.sml
   mono_array_slice_fn.sml
+  byte_array_slice_fn.sml
   charvector.sml
   substring.sml
   charvectorslice.sml
@@ -173,6 +174,7 @@ annotate "demand" in
   byte.sml
   binio.sml
   runenet.sml
+  runenetsys.sml
   socket.sml
   netdb.sml
   inetsock.sml
@@ -199,6 +201,8 @@ annotate "demand" "host=no" in
   pty.sml
   shm_sig.sml
   shm.sml
+  netsys_sig.sml
+  netsys.sml
   compiler.sml
   repl_sig.sml
   repl.sml
@@ -297,6 +301,8 @@ annotate "seal" in
   seal_int64.sml
   seal_word8.sml
   seal_word8vector.sml
+  seal_word8array.sml
+  seal_chararray.sml
   seal_word16.sml
   seal_word32.sml
   seal_word64.sml
@@ -358,6 +364,7 @@ annotate "seal" "host=no" in
   seal_subprocess.sml
   seal_pty.sml
   seal_shm.sml
+  seal_netsys.sml
   seal_repl.sml
   seal_display.sml
 end

@@ -489,10 +489,10 @@ struct
              val e = setEnv ("LAWS_HOST_SELECTED", String.concatWith "," names) (Posix.ProcEnv.environ ())
          in Posix.Process.exece (vm, [vm, fromRoot "bin/rune-test.rbc", "run", "--tier", "test-laws-hosts"], e) end end
   fun job (name, args, after, memory, pools, judge) =
-    Test.it name {program = "/bin/sh", args = ["sh", "-c", "exec \"$RUNE_TEST_ROOT\"/bin/rune-laws-hosts "
+    Test.needs ["bin/rune-laws-hosts", "bin/rune", "bin/runevm", "bin/runedoc"] (Test.it name {program = "/bin/sh", args = ["sh", "-c", "exec \"$RUNE_TEST_ROOT\"/bin/rune-laws-hosts "
           ^ String.concatWith " " (List.map quote args)], env = NONE, dir = SOME ".", stdin = NONE,
       timeout = Time.fromSeconds 43200, cap = 0, cpus = 1, memory = memory, pools = pools, exclusive = false,
-      after = after, judge = judge} : Run.command Test.tree
+      after = after, judge = judge} : Run.command Test.tree)
   fun hostJudge host (result, files) =
     case failLines (result, files) of SOME why => SOME why | NONE =>
       if String.isSubstring "UNAVAILABLE " (read (#stdout files)) then
@@ -502,13 +502,13 @@ struct
         val slots = Int.max (1, getOpt (Int.fromString (env ("LAWS_HOST_JOBS", "3")), 3))
         val memory = Int.max (1, getOpt (Int.fromString (env ("LAWS_HOST_MEMORY", "8192")), 8192))
         val regex = if env ("LAWS_PROGRAMS", "") = "" then [] else ["grep-pcre"]
-        fun host (i, name) = Test.requires ["host:" ^ name] (Test.describe name
+        fun host (i, name) = HostSuites.suite name (Test.describe name
           [job ("collect", ["host-laws-collect", name], ["host-laws/prepare"], memory,
                 ("host-law-slot-" ^ Int.toString (i mod slots)) :: (if name = "mlkit" then ["matrix"] else []), failLines),
            job ("compare", ["host-laws-compare", name], ["host-laws/" ^ name ^ "/collect"], 200, [], hostJudge name)])
-    in Test.tag "test-laws-hosts" (Test.tag "covers:tests/basis/law-*" (Test.tag "covers:lib/test/property/*"
+    in Test.tag "test-laws-hosts" (Components.tag ["hosts", "basis", "test"]
       (Test.describe "host-laws"
         (Test.requires regex (job ("prepare", ["host-laws-prepare"], [], 2000, [], failLines))
          :: List.map host (ListPair.zip (List.tabulate (length hosts, fn i => i), hosts))
-         @ [job ("final", ["host-laws-final"], List.map (fn name => "host-laws/" ^ name ^ "/collect") hosts, 200, [], failLines)])))) end
+         @ [job ("final", ["host-laws-final"], List.map (fn name => "host-laws/" ^ name ^ "/collect") hosts, 200, [], failLines)]))) end
 end

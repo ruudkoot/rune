@@ -38,7 +38,7 @@ struct
       val () = print (Lha.formatListing arch ^ "\n")
       val rep = Lha.validate arch
       val () = if #valid rep then () else raise Fail "archive invalid"
-      val outDir = "/tmp/opencode/rune_ex_lha_inspect"
+      val outDir = OS.FileSys.tmpName ()
       val () = rmTree outDir
       val extOpts : LhaFs.extract_options = {
         readOptions = Lha.defaultReadOptions,

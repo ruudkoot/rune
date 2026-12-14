@@ -1,3 +1,13 @@
+(* bin/rune-measure sim-report3 LOGDIR OUTDIR: sim-validation.md and
+   sim-pretenure.md from the logs in LOGDIR (tools/heapsim/README.md), the
+   outputs of gcsim --check, bin/rune-measure validate2, validate-proto and
+   pretenure. Section 1 reads LOGDIR/test2.log, the ok and FAIL lines of the
+   closed-form tests, which the retired tools/heapsim/test2.sh wrote. Nothing
+   writes that log now: make check-gcsim runs those tests on the runner
+   (heap/gcsim/*, tests/runner/heapchecks.sml), and they print no line when
+   they pass. Without a test2.log kept from before, the section says 0
+   checks and 0 failures, as for an empty one: no check, not a pass. Not
+   planned to change. *)
 structure MeasureSimReport3 =
 struct
   open MeasureCommon
@@ -14,7 +24,7 @@ struct
     in String.concatWith "\n" (header::rows) end
   fun main [directory,output] =
     let val ()=mkdirs output
-        val command="tools/heapsim/report3.py " ^ directory ^ " " ^ output
+        val command="bin/rune-measure sim-report3 " ^ directory ^ " " ^ output
         val files=sort (List.map (fn file => directory ^ "/" ^ file) (List.filter (fn file => String.isSuffix ".log" file orelse String.isSuffix ".txt" file) (entries directory)))
         val log=List.concat (List.map (lines o read) files)
         val test=lines (read (directory ^ "/test2.log"))

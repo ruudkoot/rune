@@ -1,0 +1,11 @@
+(* A simulated network (docs/plans/lib/net.md, M8, D12 and Part D): hosts,
+   links, partitions and a virtual clock under the networking library's
+   driver, for tests that run the same way every time; its files in load
+   order, in the form of lib/basis/library.build. It is written on net,
+   net/addr and random, and is Rune's alone (AGENTS.md). *)
+requires net/addr net random end
+exports (signature SIM_NET, structure SimNet)
+annotate "demand" in
+  sim_net_sig.sml
+  sim_net.sml
+end

@@ -33,7 +33,7 @@ struct
       val a0 = SevenZip.openBytes origBytes
       val rawF0Before = readRawFolder (a0, 0)
 
-      val out7z = "/tmp/opencode/rune_ex_7z_updated.7z"
+      val out7z = OS.FileSys.tmpName ()
       val ed = SevenZipEditor.openBytes origBytes
       val () = SevenZipEditor.rename ed {from = "keep.txt", to = "kept_raw.txt"}
       val () = SevenZipEditor.replaceBytes ed ("edit.txt", Byte.stringToBytes "updated!\n")

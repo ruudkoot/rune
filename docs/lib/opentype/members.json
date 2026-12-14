@@ -328,7 +328,7 @@
      "kind": "val",
      "name": "glyphOutline",
      "spec": "val glyphOutline : OpenType.font * int -> glyph_outline",
-     "doc": "`glyphOutline (font, gid)` extracts the closed vector contours and tight bounding box of glyph `gid`.\n\nSupports TrueType `glyf`/`loca` (simple and recursive `F2Dot14` composites up to depth 32)\nand OpenType `CFF`/`CFF2` Type 2 charstrings (subroutine depth up to 64).\n\n**Raises** `OpenType.OpenTypeError` if `gid` is out of range, outline tables are corrupt, or a recursion limit is exceeded.\n\n",
+     "doc": "`glyphOutline (font, gid)` extracts the closed vector contours and tight bounding box of glyph `gid`.\n\nSupports TrueType `glyf`/`loca` (simple and recursive `F2Dot14` composites up to depth 32)\nand OpenType `CFF`/`CFF2` Type 2 charstrings (subroutine depth up to 64).\n\nA font with bitmaps alone, such as a colour font with `CBDT`/`CBLC` and neither `glyf` nor `CFF`/`CFF2`,\nhas no vector outline (OpenType's bitmaps come \"in addition to outlines\"; fontTools likewise refuses its glyph set).\n\n**Raises** `OpenType.OpenTypeError` if `gid` is out of range, the font has no outline table of its flavour\n(`MissingRequiredTable`), outline tables are corrupt, or a recursion limit is exceeded.\n\n",
      "page": "sig/OPENTYPE_OUTLINE.md#val-glyphoutline"
     },
     {

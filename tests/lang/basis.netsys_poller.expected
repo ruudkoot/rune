@@ -1,0 +1,24 @@
+the system's set:
+nothing ready within the limit: true
+one ready, by its token: true
+two ready: true
+still ready until read: true
+nothing once read: true
+watched for writing: true
+forgotten: true
+the other end closed: readable: true
+a closed poller: true
+the portable set:
+nothing ready within the limit: true
+one ready, by its token: true
+two ready: true
+still ready until read: true
+nothing once read: true
+watched for writing: true
+forgotten: true
+the other end closed: readable: true
+a closed poller: true
+the portable set is poll or WSAPoll: true
+wait: nothing within the limit: true
+wait: writable at once: true
+wait: readable: true

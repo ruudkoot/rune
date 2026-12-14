@@ -512,17 +512,20 @@ struct
 
   fun tagged tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
 
-  val covers = ["covers:share/rhc/*", "covers:tests/hs/library/*", "covers:tests/runner/hslibrary.sml",
-                "covers:src/rhc/*", "covers:lib/language/haskell/*"]
+  val components = ["component:rhc"]
 
   fun tree () =
     Test.describe "hs/library"
-      [tagged (["check", "hs", "quick"] @ covers)
+      [tagged (["check", "hs"] @ components)
          (Test.describe ""
-            [job ("overlay", "hs-library-overlay"), job ("pristine", "hs-library-pristine"),
-             job ("report", "hs-library-report"), job ("compile", "hs-library-compile"),
-             job ("exitzero", "hs-library-exitzero"), job ("devicefull", "hs-library-devicefull"),
-             job ("bottomwrite", "hs-library-bottomwrite")])]
+            [(* quick: the three under its 5 s (docs/testing.md, The tier quick) *)
+             Test.tag "quick" (job ("overlay", "hs-library-overlay")), Test.tag "quick" (job ("pristine", "hs-library-pristine")),
+             (* rhc's, run on the register VM (Test.needs) *)
+             Test.needs ["bin/rhc", "bin/runevm"]
+               (Test.describe ""
+                  [Test.tag "quick" (job ("report", "hs-library-report")), job ("compile", "hs-library-compile"),
+                   job ("exitzero", "hs-library-exitzero"), job ("devicefull", "hs-library-devicefull"),
+                   job ("bottomwrite", "hs-library-bottomwrite")])])]
 
   fun command args =
     case args of

@@ -182,7 +182,7 @@ struct
       val evilPath = Lha.createBytes Lha.defaultWriteOptions [
         {header = Lha.makeEntryHeader "../../evil.txt", data = Byte.stringToBytes "pwn"}
       ]
-      val tmpDir = "/tmp/opencode/rune_lha_bomb_jail"
+      val tmpDir = OS.FileSys.tmpName ()
       val () = rmTree tmpDir
       val () = expectReject ("13. Zip-Slip traversal blocked", fn () =>
         LhaFs.extractToDir LhaFs.defaultExtractOptions {archive = Lha.openBytes evilPath, destDir = tmpDir})

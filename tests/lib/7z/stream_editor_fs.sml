@@ -67,7 +67,7 @@ struct
       val rawF0After = readRawFolderBytes (a1, 0)
 
       (* Test fast O(delta + header) appendToFile on disk *)
-      val tmpP = "/tmp/opencode/rune_7z_append_test.7z"
+      val tmpP = OS.FileSys.tmpName ()
       val () = SevenZip.createFile opts tmpP [
         {header = SevenZip.makeEntryHeader "one.txt", data = Byte.stringToBytes "1111"}
       ]
@@ -98,7 +98,7 @@ struct
 
   fun testFsPackExtractAndSecurity () =
     let
-      val base = "/tmp/opencode/rune_7z_fs_test"
+      val base = OS.FileSys.tmpName ()
       val srcDir = base ^ "/src"
       val outDir = base ^ "/out"
       val z7Path = base ^ "/pkg.7z"

@@ -4,8 +4,7 @@ structure TarSurgicalUpdateAndRepackExample =
 struct
   fun main () =
     let
-      val pid = SysWord.toString (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
-      val path = "/tmp/opencode/rune_tar_ex3_" ^ pid ^ ".tar"
+      val path = OS.FileSys.tmpName ()
       val () = Tar.createFile Tar.defaultWriteOptions path [
         {header = Tar.makeEntryHeader "keep.txt", data = Byte.stringToBytes "untouched"},
         {header = Tar.makeEntryHeader "old.txt", data = Byte.stringToBytes "v1"},

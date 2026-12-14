@@ -182,7 +182,8 @@ sources into `bin/rune.rbc`.
 exist to build stage 0 and to check the compiler: `make bootstrap` verifies
 that the self-hosted compiler reproduces `bin/rune.rbc` byte for byte (and
 `bin/rune.stack.rbc`, the stack bytecode of the same compiler), and
-`check-cross` verifies that all seven builds agree on every test program.
+`cross/*`, the hosts' suite `host:cross` (`make check-hosts`, with every
+host), verifies that all seven builds agree on every test program.
 This works because every
 pass is deterministic (ordered maps, counter-generated stamps, reals passed
 through as text) and because the compiler sources use only what Rune itself
@@ -208,7 +209,7 @@ the payload beside it. The bytecode therefore contains no path, and
 | `runtime/gc/` | The collector: the heap's chunks of 2 MiB, the huge chunks of objects of more than half of one, and their tables (`gc.h`, `chunk.c`), the nursery and the minor collection (`minor.c`; the barrier's cards and the crossing map), the full collection, a Cheney copier (`copy.c`; roots: value stack, globals, constants, frame closures, builtin exception constructors, boxes, handles), the large-object space (`los.c`), `--gc-verify` (`check.c`) and `--gc-log` (`log.c`). |
 | `runtime/image.c` | `fork` where the system has none (Windows) or `runevm --emulate-fork` asks: the VM's whole state is written to a second VM, started as `runevm --resume`, which moves the heap's pointers to its own heap and carries on in the dispatch loop with `fork` returning 0. |
 | `runtime/prims.c` | One function per primitive; the dispatch table is generated from `src/isa/prims.sml`. |
-| `runtime/sys/sys.h`, `runtime/sys/sys_posix.c`, `runtime/sys/sys_win.c`, `runtime/sys/sys_none.c` | The system layer: what the primitives of time, files, processes, `Posix` and sockets need from the operating system. `sys_posix.c` is the one for POSIX systems and `sys_win.c` the one of `make windows` (see `docs/building.md`); `make SYS=none` links `sys_none.c` instead, which fails every call with `ENOSYS`, so the rest of the VM stays ISO C. |
+| `runtime/sys/sys.h`, `runtime/sys/sys_posix.c`, `runtime/sys/sys_win.c`, `runtime/sys/sys_none.c` | The system layer: what the primitives of time, files, processes, `Posix` and sockets need from the operating system, with the networking calls of `NetSys` (`sys_net_*`: reentrant, an error in each answer, addresses in one encoding of the layer's; [runtime.md](runtime.md), *The system layer*). `sys_posix.c` is the one for POSIX systems and `sys_win.c` the one of `make windows` (see `docs/building.md`); `make SYS=none` links `sys_none.c` instead, which fails every call with `ENOSYS`, so the rest of the VM stays ISO C. |
 | `runtime/sys/glibc_floor.h` | Binds `fmod` to its oldest version on x86-64 glibc (`GLIBC_2.2.5`), so that VMs built on a newer glibc start on glibc 2.34, the oldest the air-gap kit is carried to ([testing.md](testing.md), *The air-gap kit*); `value.h` includes it. |
 | `runtime/main.c` | Command line handling. |
 | `runtime/register/interp.c`, `runtime/register/reg_loop.h` | `runtime/register`'s loop for the register bytecode (`bin/runevm`; [bytecode.md](bytecode.md), The register bytecode): the words its bodies are written in, and the loop itself, included twice, plain and traced. Its cases are the bodies of `src/isa/regs.sml`, which `runeisa` writes into `runtime/register/reg_cases.h`, with `runtime/register/reg_labels.h` for the computed goto and the tables of `runtime/register/regops.h`. |
@@ -465,7 +466,7 @@ reusable Scheme compiler library in layered sub-builds (`library.build`):
 `ScmAssignConv`, `ScmCoreText`, `ScmCoreLint`, `ScmInterp`),
 `expand/expand.build` (`ScmScopes`, `ScmSyntaxObj`, `ScmExpand` Flatt
 sets-of-scopes expander with strict explicit R6RS phasing default and
-`--phasing=implicit`, `ScmExpandLint`), `library/library.build` (`ScmLibrary`,
+`--phasing=implicit`, `ScmExpandLint`), `library/scm_library.build` (`ScmLibrary`,
 `ScmR6rsLib`), and `runtime/runtime.build` (`ScmVal`, `ScmNum`, `ScmEqual`,
 `ScmControl`, `ScmRecords`, `ScmPorts`, `ScmBytevec`, `ScmHashtab`, `ScmEnums`,
 `ScmPrims`, `ScmSupport`). `lower/lower.build` (`ScmOpt`, `ScmToMid`,

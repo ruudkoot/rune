@@ -451,6 +451,47 @@ enum Prim {
   PRIM_shm_load32 = 445,
   PRIM_shm_store32 = 446,
   PRIM_shm_fence = 447,
+  PRIM_net_socket = 448,
+  PRIM_net_socketpair = 449,
+  PRIM_net_nonblocking = 450,
+  PRIM_net_bind = 451,
+  PRIM_net_listen = 452,
+  PRIM_net_connect = 453,
+  PRIM_net_connect_result = 454,
+  PRIM_net_accept = 455,
+  PRIM_net_recv = 456,
+  PRIM_net_send = 457,
+  PRIM_net_send_bytes = 458,
+  PRIM_net_sendv = 459,
+  PRIM_net_recvfrom = 460,
+  PRIM_net_sendto = 461,
+  PRIM_net_sendto_bytes = 462,
+  PRIM_net_recvmsg = 463,
+  PRIM_net_sendmsg = 464,
+  PRIM_net_recvmmsg = 465,
+  PRIM_net_sendmmsg = 466,
+  PRIM_net_shutdown = 467,
+  PRIM_net_close = 468,
+  PRIM_net_local = 469,
+  PRIM_net_peer = 470,
+  PRIM_net_getopt = 471,
+  PRIM_net_setopt = 472,
+  PRIM_net_setopt_bytes = 473,
+  PRIM_net_getopt_bytes = 474,
+  PRIM_net_wait = 475,
+  PRIM_net_poller_new = 476,
+  PRIM_net_poller_ctl = 477,
+  PRIM_net_poller_wait = 478,
+  PRIM_net_poller_close = 479,
+  PRIM_net_poller_backend = 480,
+  PRIM_net_resolve = 481,
+  PRIM_net_nameinfo = 482,
+  PRIM_net_interfaces = 483,
+  PRIM_net_if_index = 484,
+  PRIM_net_if_name = 485,
+  PRIM_net_sendfile = 486,
+  PRIM_net_icmp_echo = 487,
+  PRIM_net_stable_bytes = 488,
   PRIM__COUNT
 };
 
@@ -903,6 +944,47 @@ static const char *const prim_names[] = {
   "shm_load32",
   "shm_store32",
   "shm_fence",
+  "net_socket",
+  "net_socketpair",
+  "net_nonblocking",
+  "net_bind",
+  "net_listen",
+  "net_connect",
+  "net_connect_result",
+  "net_accept",
+  "net_recv",
+  "net_send",
+  "net_send_bytes",
+  "net_sendv",
+  "net_recvfrom",
+  "net_sendto",
+  "net_sendto_bytes",
+  "net_recvmsg",
+  "net_sendmsg",
+  "net_recvmmsg",
+  "net_sendmmsg",
+  "net_shutdown",
+  "net_close",
+  "net_local",
+  "net_peer",
+  "net_getopt",
+  "net_setopt",
+  "net_setopt_bytes",
+  "net_getopt_bytes",
+  "net_wait",
+  "net_poller_new",
+  "net_poller_ctl",
+  "net_poller_wait",
+  "net_poller_close",
+  "net_poller_backend",
+  "net_resolve",
+  "net_nameinfo",
+  "net_interfaces",
+  "net_if_index",
+  "net_if_name",
+  "net_sendfile",
+  "net_icmp_echo",
+  "net_stable_bytes",
 };
 
 static const unsigned char prim_arity[] = {
@@ -1353,6 +1435,47 @@ static const unsigned char prim_arity[] = {
   3,
   2,
   3,
+  1,
+  4,
+  3,
+  2,
+  2,
+  2,
+  2,
+  1,
+  3,
+  5,
+  5,
+  5,
+  4,
+  6,
+  6,
+  6,
+  6,
+  5,
+  5,
+  5,
+  2,
+  1,
+  2,
+  2,
+  2,
+  3,
+  3,
+  3,
+  3,
+  1,
+  4,
+  3,
+  1,
+  1,
+  5,
+  2,
+  1,
+  1,
+  1,
+  4,
+  4,
   1,
 };
 
@@ -1808,6 +1931,47 @@ static const unsigned char prim_result[] = {
   0,
   1,
   8,
+  1,
+  7,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  6,
+  6,
+  6,
+  1,
+  6,
+  1,
+  1,
+  1,
 };
 
 #define RUNE_PRIM_LIST(X) \
@@ -2258,6 +2422,47 @@ static const unsigned char prim_result[] = {
   X(shm_write) \
   X(shm_load32) \
   X(shm_store32) \
-  X(shm_fence)
+  X(shm_fence) \
+  X(net_socket) \
+  X(net_socketpair) \
+  X(net_nonblocking) \
+  X(net_bind) \
+  X(net_listen) \
+  X(net_connect) \
+  X(net_connect_result) \
+  X(net_accept) \
+  X(net_recv) \
+  X(net_send) \
+  X(net_send_bytes) \
+  X(net_sendv) \
+  X(net_recvfrom) \
+  X(net_sendto) \
+  X(net_sendto_bytes) \
+  X(net_recvmsg) \
+  X(net_sendmsg) \
+  X(net_recvmmsg) \
+  X(net_sendmmsg) \
+  X(net_shutdown) \
+  X(net_close) \
+  X(net_local) \
+  X(net_peer) \
+  X(net_getopt) \
+  X(net_setopt) \
+  X(net_setopt_bytes) \
+  X(net_getopt_bytes) \
+  X(net_wait) \
+  X(net_poller_new) \
+  X(net_poller_ctl) \
+  X(net_poller_wait) \
+  X(net_poller_close) \
+  X(net_poller_backend) \
+  X(net_resolve) \
+  X(net_nameinfo) \
+  X(net_interfaces) \
+  X(net_if_index) \
+  X(net_if_name) \
+  X(net_sendfile) \
+  X(net_icmp_echo) \
+  X(net_stable_bytes)
 
 #endif

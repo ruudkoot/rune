@@ -178,8 +178,8 @@ struct
       val () = expectReject ("12b. bad XZ CRC-64", fn () => ignore (Tar.openBytes badXz))
 
       (* 13..15. Extraction defenses: Zip-Slip, two-entry symlink-jail + hardlink-jail, device node *)
-      val pid = SysWord.toString (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
-      val tmpDir = "/tmp/opencode/tar_bomb_dir_" ^ pid
+      val tmpDir = OS.FileSys.tmpName ()
+      val () = OS.FileSys.remove tmpDir handle _ => ()
       val () = OS.FileSys.mkDir tmpDir
 
       val slipTar = Tar.createBytes Tar.defaultWriteOptions [
