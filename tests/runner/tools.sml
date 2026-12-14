@@ -1031,6 +1031,25 @@ struct
       else fail ("lib.ooxml: bounded-memory bomb check failed: " ^ firstLine out)
     end
 
+  fun libRelaxNgStreamBound () =
+    let
+      val rbc = libOut ^ "/relaxng-stream-bound.rbc"
+      val cerr = libOut ^ "/relaxng-stream-bound.cerr"
+      val out = libOut ^ "/relaxng-stream-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "xml", "--library", "relaxng",
+                      fromRoot "tests/runner/relaxng-stream-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.relaxng: stream-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc, "32"],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.relaxng: bounded-memory streaming/bomb check failed: " ^ firstLine out)
+    end
+
   fun libRuneOnlyExample build =
     case ExampleProjects.find build of
       NONE => fail ("lib.examples: unknown example project " ^ build)
@@ -2426,6 +2445,7 @@ struct
     | ["lib-7z-bomb-bound"] => SOME lib7zBombBound
     | ["lib-tar-bomb-bound"] => SOME libTarBombBound
     | ["lib-ooxml-bomb-bound"] => SOME libOoxmlBombBound
+    | ["lib-relaxng-stream-bound"] => SOME libRelaxNgStreamBound
     | ["lib-rune-only-example", build] => SOME (fn () => libRuneOnlyExample build)
     | ["flexrec-one", mode, p, how] => SOME (fn () => flexrecOne (mode, p, how))
     | ["flexrec-repl", p] => SOME (fn () => flexrecRepl p)
@@ -2472,9 +2492,10 @@ struct
     | "xdm" => ["collections", "binary", "unicode", "regex", "encoding", "uri", "entities", "json", "pretty", "xml"]
     | "xpath" => ["collections", "unicode", "regex", "digest", "random", "uri", "encoding", "json", "xml", "xdm"]
     | "xsd" => ["collections", "unicode", "regex", "uri", "encoding", "xml", "xdm", "xpath"]
+    | "relaxng" => ["collections", "binary", "unicode", "regex", "encoding", "uri", "pretty", "xml", "xdm", "xpath", "xsd"]
     | "xquery" => ["collections", "unicode", "regex", "digest", "random", "uri", "encoding", "json", "xml", "xdm", "xpath", "xsd"]
     | "xslt" => ["collections", "unicode", "regex", "uri", "encoding", "json", "xml", "xdm", "xpath", "xsd"]
-    | "xproc" => ["collections", "unicode", "regex", "binary", "digest", "encoding", "uri", "json", "xml", "xinclude", "xdm", "xpath", "xsd", "xquery", "xslt"]
+    | "xproc" => ["collections", "unicode", "regex", "binary", "digest", "encoding", "uri", "json", "xml", "xinclude", "xdm", "xpath", "xsd", "relaxng", "xquery", "xslt"]
     | "color" => ["collections", "unicode"]
     | "geom3d" => ["geom2d"]
     | "math" => ["collections", "unicode"]
@@ -2525,7 +2546,7 @@ struct
     | "opc" => ["binary", "collections", "unicode", "encoding", "uri", "digest", "random", "calendar", "compress", "pretty", "archive", "zip", "xml", "asn1"]
     | "ooxml" => ["binary", "collections", "unicode", "encoding", "uri", "digest", "calendar", "pretty", "xml", "xdm", "xpath", "xsd", "color", "geom2d", "geom3d", "image", "png", "jpeg", "tiff", "math", "finance", "font", "archive", "zip", "opc"]
     | _ => []
-  val replLibs = ["collections", "binary", "unicode", "encoding", "idna", "uri", "entities", "json", "yaml", "toml", "ini", "asn1", "sgml", "terminal", "digest", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "xquery", "xslt", "xproc", "compress", "archive", "zip", "arj", "lha", "7z", "tar", "opc", "ooxml", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "pdf", "calendar", "plot", "finance", "logic", "sqlite", "zmtp", "jupyter", "lsp", "rational", "realinf", "bdd", "simplex", "fd", "language/c", "language/haskell", "language/prolog", "language/scheme", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common"]
+  val replLibs = ["collections", "binary", "unicode", "encoding", "idna", "uri", "entities", "json", "yaml", "toml", "ini", "asn1", "sgml", "terminal", "digest", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "relaxng", "xquery", "xslt", "xproc", "compress", "archive", "zip", "arj", "lha", "7z", "tar", "opc", "ooxml", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "pdf", "calendar", "plot", "finance", "logic", "sqlite", "zmtp", "jupyter", "lsp", "rational", "realinf", "bdd", "simplex", "fd", "language/c", "language/haskell", "language/prolog", "language/scheme", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common"]
   val native = case OS.Process.getEnv "NATIVE_HOST" of SOME v => v = "yes" | NONE => exists "bin/runevm-native"
 
   val tree =
@@ -2631,6 +2652,8 @@ struct
                                            then [job ("tar/@bomb-bound", ["lib-tar-bomb-bound"], [], 300, 600)]
                                            else if lib="ooxml"
                                            then [job ("ooxml/@bomb-bound", ["lib-ooxml-bomb-bound"], [], 300, 600)]
+                                           else if lib="relaxng"
+                                           then [job ("relaxng/@stream-bound", ["lib-relaxng-stream-bound"], [], 300, 600)]
                                            else [])
                                         @ [job (lib ^ "/@check", ["lib-basis-check", lib], [], 300, 600),
                                            job (lib ^ "/@examples", ["lib-examples", lib, "guarded"] @ exampleLibraries lib, [], 300, 600)])

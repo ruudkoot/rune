@@ -2,6 +2,8 @@
 
 [Overview](../README.md) &middot; [c](c.md) **d** [e](e.md) [h](h.md) [i](i.md) [l](l.md) [n](n.md) [o](o.md) [r](r.md) [s](s.md) [v](v.md) [w](w.md)
 
+- `datatype_context` (type): [XSD_DATATYPES](../sig/XSD_DATATYPES.md#type-datatype_context)
+- `datatypesUri` (val): [XSD_DATATYPES](../sig/XSD_DATATYPES.md#val-datatypesuri)
 - `defaultConfig` (val): [XSD](../sig/XSD.md#val-defaultconfig)
 
 ---

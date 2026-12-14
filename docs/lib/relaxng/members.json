@@ -1,0 +1,741 @@
+{
+ "signatures": {
+  "RELAX_NG": {
+   "doc": "Primary ISO/IEC 19757-2 RELAX NG facade: compiling XML (`.rng`) and Compact\nSyntax (`.rnc`) schemas, full section 4 simplification and section 7 static\nrestriction checking, OASIS DTD Compatibility 1.0, and hash-consed memoized\nBrzozowski derivative validation over documents, streams, and XDM trees.\n\n",
+   "page": "sig/RELAX_NG.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "schema",
+     "spec": "type schema",
+     "doc": "A compiled, immutable, hash-consed RELAX NG schema ready for repeated validation.\n\n",
+     "page": "sig/RELAX_NG.md#type-schema"
+    },
+    {
+     "kind": "exception",
+     "name": "SchemaError",
+     "spec": "exception SchemaError of {\n  code : string,\n  message : string,\n  span : XmlPos.span option\n}",
+     "doc": "Structured schema-compilation error (syntax, section 4 simplification,\nsection 7 restrictions, or DTD compatibility).\n\n",
+     "page": "sig/RELAX_NG.md#exn-schemaerror"
+    },
+    {
+     "kind": "type",
+     "name": "validation_error",
+     "spec": "type validation_error = {\n  code : string,\n  message : string,\n  expected : string list,\n  span : XmlPos.span option,\n  path : string\n}",
+     "doc": "One structured validation error with machine code, message, expected names,\noptional source span, and element path.\n\n",
+     "page": "sig/RELAX_NG.md#type-validation_error"
+    },
+    {
+     "kind": "type",
+     "name": "validation_result",
+     "spec": "type validation_result = {\n  valid : bool,\n  errors : validation_error list,\n  warnings : validation_error list,\n  augmented : Xml.document option\n}",
+     "doc": "Outcome of validating an XML document, stream, or XDM node.\n\n",
+     "page": "sig/RELAX_NG.md#type-validation_result"
+    },
+    {
+     "kind": "val",
+     "name": "compileAst",
+     "spec": "val compileAst : RngConfig.config -> RngAst.schema_doc -> schema",
+     "doc": "`compileAst cfg doc` simplifies, checks section 7 restrictions (and DTD\nCompatibility when enabled on `cfg`), and compiles `doc`.\n\n**Raises** `SchemaError` if the schema is invalid.\n\n",
+     "page": "sig/RELAX_NG.md#val-compileast"
+    },
+    {
+     "kind": "val",
+     "name": "compileXmlDocument",
+     "spec": "val compileXmlDocument : RngConfig.config -> Xml.document -> schema",
+     "doc": "`compileXmlDocument cfg doc` compiles a RELAX NG XML syntax `Xml.document`.\n\n**Example** `let val s = compileXmlDocument RngConfig.default (Xml.parse \"<element name=\\\"a\\\" xmlns=\\\"http://relaxng.org/ns/structure/1.0\\\"><empty/></element>\") in #valid (validateString s \"<a/>\") end`\n\n",
+     "page": "sig/RELAX_NG.md#val-compilexmldocument"
+    },
+    {
+     "kind": "val",
+     "name": "compileXmlString",
+     "spec": "val compileXmlString : RngConfig.config -> string -> schema",
+     "doc": "`compileXmlString cfg s` parses and compiles a UTF-8 RELAX NG `.rng` string.\n\n**Example** `let val s = compileXmlString RngConfig.default \"<element name=\\\"ok\\\" xmlns=\\\"http://relaxng.org/ns/structure/1.0\\\"><text/></element>\" in #valid (validateString s \"<ok>yes</ok>\") end`\n\n",
+     "page": "sig/RELAX_NG.md#val-compilexmlstring"
+    },
+    {
+     "kind": "val",
+     "name": "compileCompactString",
+     "spec": "val compileCompactString : RngConfig.config -> string -> schema",
+     "doc": "`compileCompactString cfg s` parses and compiles a Compact Syntax `.rnc` string.\n\n**Example** `let val s = compileCompactString RngConfig.default \"element n { xsd:integer }\" in #valid (validateString s \"<n>42</n>\") andalso not (#valid (validateString s \"<n>abc</n>\")) end`\n\n",
+     "page": "sig/RELAX_NG.md#val-compilecompactstring"
+    },
+    {
+     "kind": "val",
+     "name": "compileFile",
+     "spec": "val compileFile : RngConfig.config -> string -> schema",
+     "doc": "`compileFile cfg path` reads, auto-detects (`.rnc` vs `.rng`), and compiles\nthe schema file at `path`.\n\n",
+     "page": "sig/RELAX_NG.md#val-compilefile"
+    },
+    {
+     "kind": "val",
+     "name": "simplifiedXml",
+     "spec": "val simplifiedXml : schema -> Xml.document",
+     "doc": "`simplifiedXml schema` returns the canonical ISO/IEC 19757-2 section 4.22\nsimplified normal form of `schema` as an `Xml.document`.\n\n",
+     "page": "sig/RELAX_NG.md#val-simplifiedxml"
+    },
+    {
+     "kind": "val",
+     "name": "formatError",
+     "spec": "val formatError : validation_error -> string",
+     "doc": "`formatError err` renders a human-readable single-line diagnostic for `err`.\n\n",
+     "page": "sig/RELAX_NG.md#val-formaterror"
+    },
+    {
+     "kind": "val",
+     "name": "validateDocument",
+     "spec": "val validateDocument : schema -> Xml.document -> validation_result",
+     "doc": "`validateDocument schema doc` validates `Xml.document` `doc`, populating\n`#augmented` when `RngConfig.withApplyDefaultValues true` was configured.\n\n",
+     "page": "sig/RELAX_NG.md#val-validatedocument"
+    },
+    {
+     "kind": "val",
+     "name": "validateString",
+     "spec": "val validateString : schema -> string -> validation_result",
+     "doc": "`validateString schema s` streams and validates UTF-8 XML string `s` with\nexact source spans.\n\n",
+     "page": "sig/RELAX_NG.md#val-validatestring"
+    },
+    {
+     "kind": "val",
+     "name": "validateBytes",
+     "spec": "val validateBytes : schema -> Word8Vector.vector -> validation_result",
+     "doc": "`validateBytes schema bv` streams and validates raw XML bytes `bv` with\nXML Appendix F encoding autodetection.\n\n",
+     "page": "sig/RELAX_NG.md#val-validatebytes"
+    },
+    {
+     "kind": "val",
+     "name": "validateFile",
+     "spec": "val validateFile : schema -> string -> validation_result",
+     "doc": "`validateFile schema path` opens and streams the XML file at `path` in\nO(depth) memory.\n\n",
+     "page": "sig/RELAX_NG.md#val-validatefile"
+    },
+    {
+     "kind": "val",
+     "name": "validateStream",
+     "spec": "val validateStream : schema -> XmlStream.reader -> validation_result",
+     "doc": "`validateStream schema reader` performs single-pass O(depth)-memory\nvalidation directly over `XmlStream.reader`.\n\n",
+     "page": "sig/RELAX_NG.md#val-validatestream"
+    },
+    {
+     "kind": "val",
+     "name": "validateXdmNode",
+     "spec": "val validateXdmNode : schema -> Xdm.node -> validation_result",
+     "doc": "`validateXdmNode schema node` validates an `Xdm.node` document or element.\n\n",
+     "page": "sig/RELAX_NG.md#val-validatexdmnode"
+    }
+   ]
+  },
+  "RNG_AST": {
+   "doc": "Unsimplified RELAX NG 1.0 AST shared by XML syntax (`RngXml`), Compact\nSyntax (`RngCompact`), DTD Compatibility (`RngDtdCompat`), and simplification.\n\nEvery node carries a uniform `meta` record (`ns`, `datatypeLibrary`,\n`baseUri`, foreign annotations, `a:documentation`, `a:defaultValue`, and\nexact source `span`) so all 22 simplification rules and lossless\n`.rng <-> .rnc` transcoding work without losing information.\n\n",
+   "page": "sig/RNG_AST.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "rngNamespace",
+     "spec": "val rngNamespace : string",
+     "doc": "The RELAX NG 1.0 structure namespace URI\n(`\"http://relaxng.org/ns/structure/1.0\"`).\n\n**Example** `rngNamespace = \"http://relaxng.org/ns/structure/1.0\"`\n\n",
+     "page": "sig/RNG_AST.md#val-rngnamespace"
+    },
+    {
+     "kind": "val",
+     "name": "compatNamespace",
+     "spec": "val compatNamespace : string",
+     "doc": "The OASIS RELAX NG DTD Compatibility annotations namespace URI\n(`\"http://relaxng.org/ns/compatibility/annotations/1.0\"`).\n\n**Example** `compatNamespace = \"http://relaxng.org/ns/compatibility/annotations/1.0\"`\n\n",
+     "page": "sig/RNG_AST.md#val-compatnamespace"
+    },
+    {
+     "kind": "exception",
+     "name": "SchemaError",
+     "spec": "exception SchemaError of {\n  code : string,\n  message : string,\n  span : XmlPos.span option\n}",
+     "doc": "Raised on XML syntax, Compact syntax, section 4 simplification, section 7\nrestriction, or DTD compatibility schema errors.\n\n",
+     "page": "sig/RNG_AST.md#exn-schemaerror"
+    },
+    {
+     "kind": "datatype",
+     "name": "combine",
+     "spec": "datatype combine = CombineChoice | CombineInterleave",
+     "doc": "Definition combiner mode (`combine=\"choice\"` or `combine=\"interleave\"`).\n\n",
+     "page": "sig/RNG_AST.md#type-combine"
+    },
+    {
+     "kind": "type",
+     "name": "annotation_attr",
+     "spec": "type annotation_attr = {\n  name : XmlName.qname,\n  value : string\n}",
+     "doc": "A preserved foreign annotation attribute (e.g. `a:defaultValue`).\n\n",
+     "page": "sig/RNG_AST.md#type-annotation_attr"
+    },
+    {
+     "kind": "datatype",
+     "name": "annotation_node",
+     "spec": "datatype annotation_node =\n    AnnElement of {\n      name : XmlName.qname,\n      attrs : annotation_attr list,\n      children : annotation_node list\n    }\n  | AnnText of string",
+     "doc": "A preserved foreign annotation element or text node (e.g. `a:documentation`,\nSchematron rules).\n\n",
+     "page": "sig/RNG_AST.md#type-annotation_node"
+    },
+    {
+     "kind": "type",
+     "name": "annotations",
+     "spec": "type annotations = {\n  docComments : string list,\n  attrs : annotation_attr list,\n  elems : annotation_node list,\n  followElems : annotation_node list\n}",
+     "doc": "Foreign annotations attached to a RELAX NG construct.\n\n",
+     "page": "sig/RNG_AST.md#type-annotations"
+    },
+    {
+     "kind": "val",
+     "name": "emptyAnnotations",
+     "spec": "val emptyAnnotations : annotations",
+     "doc": "Empty annotations value.\n\n**Example** `null (#docComments emptyAnnotations) andalso null (#attrs emptyAnnotations)`\n\n",
+     "page": "sig/RNG_AST.md#val-emptyannotations"
+    },
+    {
+     "kind": "type",
+     "name": "meta",
+     "spec": "type meta = {\n  ns : string option,\n  datatypeLibrary : string option,\n  baseUri : string option,\n  ann : annotations,\n  span : XmlPos.span option\n}",
+     "doc": "Uniform inherited and diagnostic metadata attached to every AST node.\n\n",
+     "page": "sig/RNG_AST.md#type-meta"
+    },
+    {
+     "kind": "val",
+     "name": "emptyMeta",
+     "spec": "val emptyMeta : meta",
+     "doc": "Empty metadata value.\n\n**Example** `not (isSome (#ns emptyMeta)) andalso not (isSome (#span emptyMeta))`\n\n",
+     "page": "sig/RNG_AST.md#val-emptymeta"
+    },
+    {
+     "kind": "datatype",
+     "name": "name_class",
+     "spec": "datatype name_class =\n    NcName of {\n      qnameRaw : string,\n      inScopeNs : (string option * string) list,\n      fromAttrShorthand : bool,\n      meta : meta\n    }\n  | NcAnyName of {except : name_class option, meta : meta}\n  | NcNsName of {except : name_class option, meta : meta}\n  | NcChoice of name_class list * meta",
+     "doc": "Unsimplified RELAX NG name class AST.\n\n",
+     "page": "sig/RNG_AST.md#type-name_class"
+    },
+    {
+     "kind": "datatype",
+     "name": "pattern",
+     "spec": "datatype pattern =\n    PElement of {nameClass : name_class, body : pattern list, meta : meta}\n  | PAttribute of {nameClass : name_class, body : pattern option, meta : meta}\n  | PGroup of pattern list * meta\n  | PInterleave of pattern list * meta\n  | PChoice of pattern list * meta\n  | POptional of pattern list * meta\n  | PZeroOrMore of pattern list * meta\n  | POneOrMore of pattern list * meta\n  | PList of pattern list * meta\n  | PMixed of pattern list * meta\n  | PRef of {name : string, meta : meta}\n  | PParentRef of {name : string, meta : meta}\n  | PEmpty of meta\n  | PText of meta\n  | PNotAllowed of meta\n  | PValue of {\n      typeName : string option,\n      value : string,\n      inScopeNs : (string option * string) list,\n      meta : meta\n    }\n  | PData of {\n      typeName : string,\n      params : (string * string * meta) list,\n      except : pattern option,\n      inScopeNs : (string option * string) list,\n      meta : meta\n    }\n  | PExternalRef of {href : string, meta : meta}\n  | PGrammar of {components : grammar_content list, meta : meta}",
+     "doc": "Unsimplified RELAX NG pattern AST.\n\n",
+     "page": "sig/RNG_AST.md#type-pattern"
+    },
+    {
+     "kind": "datatype",
+     "name": "grammar_content",
+     "spec": "datatype grammar_content =\n    GStart of {combine : combine option, body : pattern, meta : meta}\n  | GDefine of {name : string, combine : combine option, body : pattern list, meta : meta}\n  | GDiv of {components : grammar_content list, meta : meta}\n  | GInclude of {href : string, overrides : grammar_content list, meta : meta}",
+     "doc": "A component inside `<grammar>`, `<div>`, or `<include>`.\n\n",
+     "page": "sig/RNG_AST.md#type-grammar_content"
+    },
+    {
+     "kind": "type",
+     "name": "schema_doc",
+     "spec": "type schema_doc = {\n  defaultNs : string option,\n  namespaces : (string * string) list,\n  datatypes : (string * string) list,\n  baseUri : string option,\n  pattern : pattern\n}",
+     "doc": "Top-level schema document preserving namespace and datatype bindings for\nclean `.rng <-> .rnc` conversion.\n\n",
+     "page": "sig/RNG_AST.md#type-schema_doc"
+    },
+    {
+     "kind": "val",
+     "name": "patternMeta",
+     "spec": "val patternMeta : pattern -> meta",
+     "doc": "`patternMeta p` extracts the `meta` record from pattern `p`.\n\n",
+     "page": "sig/RNG_AST.md#val-patternmeta"
+    },
+    {
+     "kind": "val",
+     "name": "nameClassMeta",
+     "spec": "val nameClassMeta : name_class -> meta",
+     "doc": "`nameClassMeta nc` extracts the `meta` record from name class `nc`.\n\n",
+     "page": "sig/RNG_AST.md#val-nameclassmeta"
+    }
+   ]
+  },
+  "RNG_COMPACT": {
+   "doc": "ISO/IEC 19757-2 Annex C Compact Syntax (`.rnc`) lexer, parser, `lib/pretty`\nformatter, and lossless bidirectional `.rng <-> .rnc` converter.\n\nImplements the normative Stage-0 `\\x{H+}` Unicode escape pre-pass, all\ndeclarations (`default namespace`, `namespace`, `datatypes`), all pattern\nand name-class productions, quoted `\\keyword` identifiers, single/double/\ntriple-quoted literals with `~` concatenation, `##` documentation comments,\n`[...]` prefix annotations, and `>>` following annotations.\n\n",
+   "page": "sig/RNG_COMPACT.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "role",
+     "spec": "datatype role = Keyword | Ident | Literal | Operator | Annotation | Comment",
+     "doc": "Syntax highlighting roles attached to `Pretty.doc` output.\n\n",
+     "page": "sig/RNG_COMPACT.md#type-role"
+    },
+    {
+     "kind": "val",
+     "name": "parseString",
+     "spec": "val parseString : {baseUri : string option} -> string -> RngAst.schema_doc",
+     "doc": "`parseString {baseUri} s` parses a RELAX NG Compact Syntax (`.rnc`)\nschema string `s` into an unsimplified `RngAst.schema_doc`.\n\n**Raises** `RngAst.SchemaError` on lexical, escape, or syntax errors.\n\n**Example** `case #pattern (parseString {baseUri = NONE} \"element a { empty }\") of RngAst.PElement _ => true | _ => false`\n\n",
+     "page": "sig/RNG_COMPACT.md#val-parsestring"
+    },
+    {
+     "kind": "val",
+     "name": "parseFile",
+     "spec": "val parseFile : string -> RngAst.schema_doc",
+     "doc": "`parseFile path` reads and parses a `.rnc` file at `path`.\n\n**Raises** `RngAst.SchemaError` on I/O or syntax errors.\n\n",
+     "page": "sig/RNG_COMPACT.md#val-parsefile"
+    },
+    {
+     "kind": "val",
+     "name": "toDoc",
+     "spec": "val toDoc : RngAst.schema_doc -> role Pretty.doc",
+     "doc": "`toDoc doc` formats `RngAst.schema_doc` as a Wadler-Lindig `role Pretty.doc`\nin ISO/IEC 19757-2 Annex C Compact Syntax.\n\n",
+     "page": "sig/RNG_COMPACT.md#val-todoc"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : RngAst.schema_doc -> string",
+     "doc": "`toString doc` renders `doc` in Compact Syntax at default 80-column width.\n\n**Example** `String.isSubstring \"element\" (toString (parseString {baseUri = NONE} \"element a { empty }\"))`\n\n",
+     "page": "sig/RNG_COMPACT.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "pretty",
+     "spec": "val pretty : int -> RngAst.schema_doc -> string",
+     "doc": "`pretty width doc` renders `doc` in Compact Syntax laid out to `width` columns.\n\n",
+     "page": "sig/RNG_COMPACT.md#val-pretty"
+    },
+    {
+     "kind": "val",
+     "name": "xmlToCompact",
+     "spec": "val xmlToCompact : Xml.document -> string",
+     "doc": "`xmlToCompact doc` converts a RELAX NG XML `.rng` `Xml.document` directly\ninto formatted Compact Syntax `.rnc` text.\n\n**Example** `String.isSubstring \"empty\" (xmlToCompact (Xml.parse \"<empty xmlns=\\\"http://relaxng.org/ns/structure/1.0\\\"/>\"))`\n\n",
+     "page": "sig/RNG_COMPACT.md#val-xmltocompact"
+    },
+    {
+     "kind": "val",
+     "name": "compactToXml",
+     "spec": "val compactToXml : {baseUri : string option} -> string -> Xml.document",
+     "doc": "`compactToXml {baseUri} s` converts Compact Syntax `.rnc` text `s` directly\ninto a RELAX NG XML `.rng` `Xml.document`.\n\n**Example** `#localName (#name (#root (compactToXml {baseUri = NONE} \"element a { text }\"))) = \"element\"`\n\n",
+     "page": "sig/RNG_COMPACT.md#val-compacttoxml"
+    }
+   ]
+  },
+  "RNG_CONFIG": {
+   "doc": "Immutable configuration for RELAX NG schema compilation and validation.\n\n",
+   "page": "sig/RNG_CONFIG.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "schema_syntax",
+     "spec": "datatype schema_syntax = SyntaxAuto | SyntaxXml | SyntaxCompact",
+     "doc": "Schema syntax hint for resolved external schemas.\n\n",
+     "page": "sig/RNG_CONFIG.md#type-schema_syntax"
+    },
+    {
+     "kind": "datatype",
+     "name": "resolved_schema",
+     "spec": "datatype resolved_schema =\n    ResolvedXml of Xml.document\n  | ResolvedCompact of {source : string, baseUri : string option}\n  | ResolvedBytes of {bytes : Word8Vector.vector, syntax : schema_syntax, baseUri : string option}",
+     "doc": "External schema returned by a resolver callback for `<include>` and `<externalRef>`.\n\n",
+     "page": "sig/RNG_CONFIG.md#type-resolved_schema"
+    },
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  maxIncludeDepth : int,\n  maxPatternNodes : int,\n  maxMemoEntries : int,\n  maxListTokens : int,\n  maxTextBytes : int,\n  maxIdEntries : int,\n  maxErrors : int\n}",
+     "doc": "Resource caps guarding compilation and streaming validation against\nexponential blowup and memory bombs.\n\n",
+     "page": "sig/RNG_CONFIG.md#type-limits"
+    },
+    {
+     "kind": "type",
+     "name": "config",
+     "spec": "type config",
+     "doc": "Immutable compiler and validator configuration.\n\n",
+     "page": "sig/RNG_CONFIG.md#type-config"
+    },
+    {
+     "kind": "val",
+     "name": "default",
+     "spec": "val default : config",
+     "doc": "Default offline-safe RELAX NG configuration.\n\nDenies external schema I/O, registers built-in and W3C XSD 1.0 datatypes,\ndisables DTD Compatibility until requested, and enforces `defaultLimits`.\n\n**Example** `not (isSome (schemaResolverOf default)) andalso not (dtdCompatibilityOf default)`\n\n",
+     "page": "sig/RNG_CONFIG.md#val-default"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLimits",
+     "spec": "val defaultLimits : limits",
+     "doc": "Default resource bounds applied by `default`.\n\n**Example** `#maxIncludeDepth defaultLimits > 0 andalso #maxMemoEntries defaultLimits > 0`\n\n",
+     "page": "sig/RNG_CONFIG.md#val-defaultlimits"
+    },
+    {
+     "kind": "val",
+     "name": "withDatatypeRegistry",
+     "spec": "val withDatatypeRegistry : RngDatatype.registry -> config -> config",
+     "doc": "`withDatatypeRegistry reg cfg` sets the datatype library registry on `cfg`.\n\n",
+     "page": "sig/RNG_CONFIG.md#val-withdatatyperegistry"
+    },
+    {
+     "kind": "val",
+     "name": "withDatatypeLibrary",
+     "spec": "val withDatatypeLibrary : RngDatatype.library -> config -> config",
+     "doc": "`withDatatypeLibrary lib cfg` registers `lib` into the datatype registry of `cfg`.\n\n",
+     "page": "sig/RNG_CONFIG.md#val-withdatatypelibrary"
+    },
+    {
+     "kind": "val",
+     "name": "withSchemaResolver",
+     "spec": "val withSchemaResolver : (string -> resolved_schema option) -> config -> config",
+     "doc": "`withSchemaResolver f cfg` installs external schema loader callback `f` on `cfg`.\n\n",
+     "page": "sig/RNG_CONFIG.md#val-withschemaresolver"
+    },
+    {
+     "kind": "val",
+     "name": "withDirectoryResolver",
+     "spec": "val withDirectoryResolver : string -> config -> config",
+     "doc": "`withDirectoryResolver dir cfg` resolves relative `<include>` and\n`<externalRef>` files strictly beneath `dir`.\n\nRejects path traversal (`..`) escaping `dir`.\n\n",
+     "page": "sig/RNG_CONFIG.md#val-withdirectoryresolver"
+    },
+    {
+     "kind": "val",
+     "name": "withXmlConfig",
+     "spec": "val withXmlConfig : XmlConfig.config -> config -> config",
+     "doc": "`withXmlConfig xc cfg` sets the `XmlConfig.config` used to parse XML\nschemas and instances.\n\n",
+     "page": "sig/RNG_CONFIG.md#val-withxmlconfig"
+    },
+    {
+     "kind": "val",
+     "name": "withDtdCompatibility",
+     "spec": "val withDtdCompatibility : bool -> config -> config",
+     "doc": "`withDtdCompatibility b cfg` enables or disables full OASIS DTD\nCompatibility 1.0 (both ID/IDREF checks and `a:defaultValue` checks).\n\n",
+     "page": "sig/RNG_CONFIG.md#val-withdtdcompatibility"
+    },
+    {
+     "kind": "val",
+     "name": "withCheckIdIdref",
+     "spec": "val withCheckIdIdref : bool -> config -> config",
+     "doc": "`withCheckIdIdref b cfg` enables or disables DTD Compatibility\n`ID`/`IDREF`/`IDREFS` static and runtime checking.\n\n",
+     "page": "sig/RNG_CONFIG.md#val-withcheckididref"
+    },
+    {
+     "kind": "val",
+     "name": "withApplyDefaultValues",
+     "spec": "val withApplyDefaultValues : bool -> config -> config",
+     "doc": "`withApplyDefaultValues b cfg` enables or disables DTD Compatibility\n`a:defaultValue` static checking and Infoset augmentation.\n\n",
+     "page": "sig/RNG_CONFIG.md#val-withapplydefaultvalues"
+    },
+    {
+     "kind": "val",
+     "name": "withLimits",
+     "spec": "val withLimits : limits -> config -> config",
+     "doc": "`withLimits lim cfg` sets resource caps `lim` on `cfg`.\n\n",
+     "page": "sig/RNG_CONFIG.md#val-withlimits"
+    },
+    {
+     "kind": "val",
+     "name": "withBaseUri",
+     "spec": "val withBaseUri : string option -> config -> config",
+     "doc": "`withBaseUri baseOpt cfg` sets the base URI for relative `href` resolution.\n\n",
+     "page": "sig/RNG_CONFIG.md#val-withbaseuri"
+    },
+    {
+     "kind": "val",
+     "name": "datatypeRegistryOf",
+     "spec": "val datatypeRegistryOf : config -> RngDatatype.registry",
+     "doc": "`datatypeRegistryOf cfg` returns the active datatype registry.\n\n",
+     "page": "sig/RNG_CONFIG.md#val-datatyperegistryof"
+    },
+    {
+     "kind": "val",
+     "name": "schemaResolverOf",
+     "spec": "val schemaResolverOf : config -> (string -> resolved_schema option) option",
+     "doc": "`schemaResolverOf cfg` returns the configured external schema resolver, or `NONE`.\n\n",
+     "page": "sig/RNG_CONFIG.md#val-schemaresolverof"
+    },
+    {
+     "kind": "val",
+     "name": "xmlConfigOf",
+     "spec": "val xmlConfigOf : config -> XmlConfig.config",
+     "doc": "`xmlConfigOf cfg` returns the XML parser configuration.\n\n",
+     "page": "sig/RNG_CONFIG.md#val-xmlconfigof"
+    },
+    {
+     "kind": "val",
+     "name": "dtdCompatibilityOf",
+     "spec": "val dtdCompatibilityOf : config -> bool",
+     "doc": "`dtdCompatibilityOf cfg` is `true` when either ID/IDREF checking or\n`a:defaultValue` checking is enabled.\n\n",
+     "page": "sig/RNG_CONFIG.md#val-dtdcompatibilityof"
+    },
+    {
+     "kind": "val",
+     "name": "checkIdIdrefOf",
+     "spec": "val checkIdIdrefOf : config -> bool",
+     "doc": "`checkIdIdrefOf cfg` is whether `ID`/`IDREF`/`IDREFS` checking is enabled.\n\n",
+     "page": "sig/RNG_CONFIG.md#val-checkididrefof"
+    },
+    {
+     "kind": "val",
+     "name": "applyDefaultValuesOf",
+     "spec": "val applyDefaultValuesOf : config -> bool",
+     "doc": "`applyDefaultValuesOf cfg` is whether `a:defaultValue` augmentation is enabled.\n\n",
+     "page": "sig/RNG_CONFIG.md#val-applydefaultvaluesof"
+    },
+    {
+     "kind": "val",
+     "name": "limitsOf",
+     "spec": "val limitsOf : config -> limits",
+     "doc": "`limitsOf cfg` returns the active resource limits.\n\n",
+     "page": "sig/RNG_CONFIG.md#val-limitsof"
+    },
+    {
+     "kind": "val",
+     "name": "baseUriOf",
+     "spec": "val baseUriOf : config -> string option",
+     "doc": "`baseUriOf cfg` returns the configured base URI, if any.\n\n",
+     "page": "sig/RNG_CONFIG.md#val-baseuriof"
+    }
+   ]
+  },
+  "RNG_DATATYPE": {
+   "doc": "RELAX NG pluggable datatype library interface, built-in `\"\"` library\n(`string`, `token`), and W3C XML Schema Part 2 libraries over `XsdDatatypes`.\n\n",
+   "page": "sig/RNG_DATATYPE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "id_kind",
+     "spec": "datatype id_kind = datatype XsdDatatypes.id_kind",
+     "doc": "DTD-Compatibility ID classification for a datatype.\n\n",
+     "page": "sig/RNG_DATATYPE.md#type-id_kind"
+    },
+    {
+     "kind": "type",
+     "name": "context",
+     "spec": "type context = XsdDatatypes.datatype_context",
+     "doc": "Evaluation context for context-sensitive datatypes (`QName`, `NOTATION`,\n`ENTITY`, `ENTITIES`).\n\n",
+     "page": "sig/RNG_DATATYPE.md#type-context"
+    },
+    {
+     "kind": "type",
+     "name": "library",
+     "spec": "type library = {\n  uri : string,\n  isKnownType : string -> bool,\n  idKindOf : string -> id_kind,\n  isContextDependent : string -> bool,\n  checkParams : {typeName : string, params : (string * string) list} -> (unit, string) Xsd.result,\n  validate : {typeName : string, params : (string * string) list, context : context} -> string -> (unit, string) Xsd.result,\n  valueEqual : {typeName : string, context1 : context, value1 : string, context2 : context, value2 : string} -> bool\n}",
+     "doc": "A pluggable RELAX NG datatype library implementation.\n\n",
+     "page": "sig/RNG_DATATYPE.md#type-library"
+    },
+    {
+     "kind": "type",
+     "name": "registry",
+     "spec": "type registry",
+     "doc": "Immutable map from datatype library URI to `library`.\n\n",
+     "page": "sig/RNG_DATATYPE.md#type-registry"
+    },
+    {
+     "kind": "val",
+     "name": "builtinLibrary",
+     "spec": "val builtinLibrary : library",
+     "doc": "ISO/IEC 19757-2 built-in datatype library (`uri = \"\"`: `string` and `token`).\n\n**Example** `#uri builtinLibrary = \"\" andalso #isKnownType builtinLibrary \"token\"`\n\n",
+     "page": "sig/RNG_DATATYPE.md#val-builtinlibrary"
+    },
+    {
+     "kind": "val",
+     "name": "xsdLibrary",
+     "spec": "val xsdLibrary : library",
+     "doc": "W3C XML Schema 1.0 Part 2 datatype library\n(`\"http://www.w3.org/2001/XMLSchema-datatypes\"`) via `XsdDatatypes`.\n\n**Example** `#uri xsdLibrary = XsdDatatypes.datatypesUri andalso #isKnownType xsdLibrary \"integer\"`\n\n",
+     "page": "sig/RNG_DATATYPE.md#val-xsdlibrary"
+    },
+    {
+     "kind": "val",
+     "name": "xsd11Library",
+     "spec": "val xsd11Library : library",
+     "doc": "W3C XML Schema 1.1 Part 2 datatype library (allows XSD 1.1 year `0000`\nand `explicitTimezone` facet).\n\n**Example** `#isKnownType xsd11Library \"dateTimeStamp\"`\n\n",
+     "page": "sig/RNG_DATATYPE.md#val-xsd11library"
+    },
+    {
+     "kind": "val",
+     "name": "defaultRegistry",
+     "spec": "val defaultRegistry : registry",
+     "doc": "Default registry containing `builtinLibrary` and `xsdLibrary`.\n\n**Example** `isSome (find (defaultRegistry, \"\")) andalso isSome (find (defaultRegistry, XsdDatatypes.datatypesUri))`\n\n",
+     "page": "sig/RNG_DATATYPE.md#val-defaultregistry"
+    },
+    {
+     "kind": "val",
+     "name": "register",
+     "spec": "val register : registry * library -> registry",
+     "doc": "`register (reg, lib)` adds or overrides `lib` in `reg` by `#uri lib`.\n\n",
+     "page": "sig/RNG_DATATYPE.md#val-register"
+    },
+    {
+     "kind": "val",
+     "name": "find",
+     "spec": "val find : registry * string -> library option",
+     "doc": "`find (reg, uri)` looks up the datatype library registered for `uri`.\n\n",
+     "page": "sig/RNG_DATATYPE.md#val-find"
+    },
+    {
+     "kind": "val",
+     "name": "normalizeToken",
+     "spec": "val normalizeToken : string -> string",
+     "doc": "`normalizeToken s` collapses XML whitespace (`#x20`, `#x9`, `#xD`, `#xA`)\nper ISO/IEC 19757-2 built-in `token` semantics.\n\n**Example** `normalizeToken \"  a\\t\\n b  \" = \"a b\"`\n\n",
+     "page": "sig/RNG_DATATYPE.md#val-normalizetoken"
+    }
+   ]
+  },
+  "RNG_DTD_COMPAT": {
+   "doc": "OASIS RELAX NG DTD Compatibility 1.0 (`a:documentation`, `a:defaultValue`,\nand `ID`/`IDREF`/`IDREFS`) static compatibility checker and `XmlCursor`\\-based\nInfoset augmenter.\n\n",
+   "page": "sig/RNG_DTD_COMPAT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "default_attr",
+     "spec": "type default_attr = {\n  elemUri : string,\n  elemLocal : string,\n  attrUri : string,\n  attrLocal : string,\n  value : string\n}",
+     "doc": "A declared `a:defaultValue` attribute rule for an expanded element name.\n\n",
+     "page": "sig/RNG_DTD_COMPAT.md#type-default_attr"
+    },
+    {
+     "kind": "type",
+     "name": "compat_info",
+     "spec": "type compat_info",
+     "doc": "Compiled DTD Compatibility metadata (`a:defaultValue` and `ID`/`IDREF`/`IDREFS` tables).\n\n",
+     "page": "sig/RNG_DTD_COMPAT.md#type-compat_info"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : compat_info",
+     "doc": "Empty DTD Compatibility info with no default values or ID-typed attributes.\n\n**Example** `null (defaultAttributes empty)`\n\n",
+     "page": "sig/RNG_DTD_COMPAT.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "checkAndExtract",
+     "spec": "val checkAndExtract : RngDatatype.registry -> RngAst.schema_doc -> (compat_info, string list) Xsd.result",
+     "doc": "`checkAndExtract reg doc` checks OASIS RELAX NG DTD Compatibility 1.0\nrules for `doc` under datatype registry `reg`.\n\nSimplifies `doc`, verifies `a:defaultValue` and `ID`/`IDREF`/`IDREFS`\nstatic constraints, and returns `Xsd.Ok compat_info` or `Xsd.Err errors`.\n\n**Example** `case checkAndExtract RngDatatype.defaultRegistry (RngXml.parseString \"<element name=\\\"a\\\" xmlns=\\\"http://relaxng.org/ns/structure/1.0\\\" xmlns:a=\\\"http://relaxng.org/ns/compatibility/annotations/1.0\\\"><optional><attribute name=\\\"v\\\" a:defaultValue=\\\"1\\\"/></optional></element>\") of Xsd.Ok ci => length (defaultAttributes ci) = 1 | Xsd.Err _ => false`\n\n",
+     "page": "sig/RNG_DTD_COMPAT.md#val-checkandextract"
+    },
+    {
+     "kind": "val",
+     "name": "checkWithConfig",
+     "spec": "val checkWithConfig : RngConfig.config -> RngAst.schema_doc -> (compat_info, string list) Xsd.result",
+     "doc": "`checkWithConfig cfg doc` simplifies `doc` under full `cfg` (supporting\n`<include>` and `<externalRef>` resolvers) and checks OASIS DTD Compatibility 1.0.\n\n",
+     "page": "sig/RNG_DTD_COMPAT.md#val-checkwithconfig"
+    },
+    {
+     "kind": "val",
+     "name": "defaultAttributes",
+     "spec": "val defaultAttributes : compat_info -> default_attr list",
+     "doc": "`defaultAttributes info` returns all statically checked `a:defaultValue` rules.\n\n",
+     "page": "sig/RNG_DTD_COMPAT.md#val-defaultattributes"
+    },
+    {
+     "kind": "val",
+     "name": "idKindFor",
+     "spec": "val idKindFor : compat_info -> {\n  elemUri : string,\n  elemLocal : string,\n  attrUri : string,\n  attrLocal : string\n} -> RngDatatype.id_kind",
+     "doc": "`idKindFor info {elemUri, elemLocal, attrUri, attrLocal}` returns the\nDTD-Compatibility ID-type for the given element/attribute pair.\n\nReturns `IdType`, `IdRefType`, `IdRefsType`, or `IdNone`.\n\n",
+     "page": "sig/RNG_DTD_COMPAT.md#val-idkindfor"
+    },
+    {
+     "kind": "val",
+     "name": "defaultsForElement",
+     "spec": "val defaultsForElement : compat_info -> {uri : string, localName : string} -> default_attr list",
+     "doc": "`defaultsForElement info {uri, localName}` returns all `a:defaultValue`\nentries applicable to element `(uri, localName)`.\n\n",
+     "page": "sig/RNG_DTD_COMPAT.md#val-defaultsforelement"
+    },
+    {
+     "kind": "val",
+     "name": "augmentDocument",
+     "spec": "val augmentDocument : compat_info -> Xml.document -> Xml.document",
+     "doc": "`augmentDocument info doc` returns a new `Xml.document` with missing\n`a:defaultValue` attributes inserted (`specified = false`) using `XmlCursor`.\n\n",
+     "page": "sig/RNG_DTD_COMPAT.md#val-augmentdocument"
+    }
+   ]
+  },
+  "RNG_NAME_CLASS": {
+   "doc": "ISO/IEC 19757-2 RELAX NG Name Classes with exact Boolean algebra\n(`contains`, `overlap`, `isInfinite`) and human-readable formatting.\n\n",
+   "page": "sig/RNG_NAME_CLASS.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "name_class",
+     "spec": "datatype name_class =\n    NcAnyName\n  | NcAnyNameExcept of name_class\n  | NcNsName of string\n  | NcNsNameExcept of string * name_class\n  | NcName of {uri : string, localName : string}\n  | NcChoice of name_class * name_class",
+     "doc": "A simplified RELAX NG name class (ISO/IEC 19757-2 section 6.1).\n\n",
+     "page": "sig/RNG_NAME_CLASS.md#type-name_class"
+    },
+    {
+     "kind": "val",
+     "name": "contains",
+     "spec": "val contains : name_class * {uri : string, localName : string} -> bool",
+     "doc": "`contains (nc, {uri, localName})` is whether expanded name `(uri, localName)`\nbelongs to `nc`.\n\n**Example** `contains (NcAnyNameExcept (NcNsName \"urn:a\"), {uri = \"urn:b\", localName = \"x\"})`\n\n",
+     "page": "sig/RNG_NAME_CLASS.md#val-contains"
+    },
+    {
+     "kind": "val",
+     "name": "overlap",
+     "spec": "val overlap : name_class * name_class -> bool",
+     "doc": "`overlap (nc1, nc2)` is `true` iff any expanded name matches both `nc1`\nand `nc2`.\n\nExact witness-point decision procedure for sections 7.3 and 7.4.\n\n**Example** `not (overlap (NcNsName \"urn:a\", NcAnyNameExcept (NcNsName \"urn:a\")))`\n\n",
+     "page": "sig/RNG_NAME_CLASS.md#val-overlap"
+    },
+    {
+     "kind": "val",
+     "name": "isInfinite",
+     "spec": "val isInfinite : name_class -> bool",
+     "doc": "`isInfinite nc` is `true` iff `nc` matches infinitely many distinct\nexpanded names (required by section 7.3 for attributes inside `<oneOrMore>`).\n\n**Example** `isInfinite (NcNsName \"urn:a\") andalso not (isInfinite (NcName {uri = \"\", localName = \"id\"}))`\n\n",
+     "page": "sig/RNG_NAME_CLASS.md#val-isinfinite"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : name_class * name_class -> bool",
+     "doc": "`equal (a, b)` is structural equality on name classes.\n\n**Example** `equal (NcAnyName, NcAnyName)`\n\n",
+     "page": "sig/RNG_NAME_CLASS.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "format",
+     "spec": "val format : name_class -> string",
+     "doc": "`format nc` renders `nc` in readable RELAX NG Compact Syntax for diagnostics.\n\n**Example** `format (NcName {uri = \"\", localName = \"book\"}) = \"book\"`\n\n",
+     "page": "sig/RNG_NAME_CLASS.md#val-format"
+    }
+   ]
+  },
+  "RNG_XML": {
+   "doc": "ISO/IEC 19757-2 XML Syntax (`.rng`) parser and serializer.\n\nParses all 28 RELAX NG XML syntax elements with exact source spans via\n`XmlStream`, `xml:base` inheritance, in-scope namespace capture, and\nlossless foreign-annotation (`a:documentation`, `a:defaultValue`, custom\nelements/attributes) preservation.\n\n",
+   "page": "sig/RNG_XML.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "parseDocument",
+     "spec": "val parseDocument : Xml.document -> RngAst.schema_doc",
+     "doc": "`parseDocument doc` parses a RELAX NG XML syntax `Xml.document` into an\nunsimplified `RngAst.schema_doc`.\n\n**Raises** `RngAst.SchemaError` on invalid RELAX NG XML syntax.\n\n**Example** `case #pattern (parseDocument (Xml.parse \"<element name=\\\"a\\\" xmlns=\\\"http://relaxng.org/ns/structure/1.0\\\"><empty/></element>\")) of RngAst.PElement _ => true | _ => false`\n\n",
+     "page": "sig/RNG_XML.md#val-parsedocument"
+    },
+    {
+     "kind": "val",
+     "name": "parseStream",
+     "spec": "val parseStream : {baseUri : string option} -> XmlStream.reader -> RngAst.schema_doc",
+     "doc": "`parseStream {baseUri} reader` parses a RELAX NG XML schema from\n`XmlStream.reader`, recording exact source spans on every AST node.\n\n**Raises** `RngAst.SchemaError` on XML well-formedness or RELAX NG syntax errors.\n\n",
+     "page": "sig/RNG_XML.md#val-parsestream"
+    },
+    {
+     "kind": "val",
+     "name": "parseString",
+     "spec": "val parseString : string -> RngAst.schema_doc",
+     "doc": "`parseString s` parses a UTF-8 RELAX NG XML syntax string `s`.\n\n**Raises** `RngAst.SchemaError` on malformed XML or RELAX NG syntax errors.\n\n**Example** `case #pattern (parseString \"<empty xmlns=\\\"http://relaxng.org/ns/structure/1.0\\\"/>\") of RngAst.PEmpty _ => true | _ => false`\n\n",
+     "page": "sig/RNG_XML.md#val-parsestring"
+    },
+    {
+     "kind": "val",
+     "name": "parseFile",
+     "spec": "val parseFile : string -> RngAst.schema_doc",
+     "doc": "`parseFile path` reads and parses a RELAX NG `.rng` file at `path`,\nsetting its base URI from `path`.\n\n**Raises** `RngAst.SchemaError` on I/O, XML, or RELAX NG syntax errors.\n\n",
+     "page": "sig/RNG_XML.md#val-parsefile"
+    },
+    {
+     "kind": "val",
+     "name": "toXmlDocument",
+     "spec": "val toXmlDocument : RngAst.schema_doc -> Xml.document",
+     "doc": "`toXmlDocument doc` serializes `RngAst.schema_doc` back into a canonical\nISO/IEC 19757-2 XML `Xml.document` preserving annotations and bindings.\n\n",
+     "page": "sig/RNG_XML.md#val-toxmldocument"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : RngAst.schema_doc -> string",
+     "doc": "`toString doc` serializes `RngAst.schema_doc` to a UTF-8 `.rng` string.\n\n**Example** `String.isSubstring \"<empty\" (toString (parseString \"<empty xmlns=\\\"http://relaxng.org/ns/structure/1.0\\\"/>\"))`\n\n",
+     "page": "sig/RNG_XML.md#val-tostring"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "RelaxNg": "RELAX_NG",
+  "RngAst": "RNG_AST",
+  "RngCompact": "RNG_COMPACT",
+  "RngConfig": "RNG_CONFIG",
+  "RngDatatype": "RNG_DATATYPE",
+  "RngDtdCompat": "RNG_DTD_COMPAT",
+  "RngNameClass": "RNG_NAME_CLASS",
+  "RngXml": "RNG_XML"
+ }
+}

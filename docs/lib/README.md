@@ -53,9 +53,10 @@ Library is what every program starts with.
 | [XDM](xdm/README.md) `xdm` | XQuery and XPath Data Model (XDM) 3.1, XML Schema (XSD) 1.1 Part 2 built-in atomic types and exact decimal arithmetic, preorder-indexed `TinyTree` node storage, persistent maps and arrays, and XSLT and XQuery Serialization 3.1. |
 | [XPath](xpath/README.md) `xpath` | XML Path Language (XPath) 3.1 parser, typed sequence evaluator, collations, shared expression evaluation core, and Functions and Operators (F&amp;O) 3.1 built-in function library over `lib/xdm`. |
 | [XML Schema](xsd/README.md) `xsd` | XML Schema Definition Language (XSD) 1.1 Part 1 (Structures) and Part 2 (user-defined Datatypes, facets and assertions) compiler, Counting Automaton content-model engine, weakened UPA checker, identity-constraint evaluator, and PSVI annotator over `lib/xml`, `lib/xdm`, `lib/xpath`, and `lib/regex`. |
+| [RELAX NG](relaxng/README.md) `relaxng` | ISO/IEC 19757-2:2008 RELAX NG XML syntax, Annex C Compact Syntax (`.rnc`), OASIS RELAX NG DTD Compatibility 1.0, and hash-consed memoized Brzozowski derivative validation over `lib/xml`, `lib/xdm`, `lib/xsd`, `lib/uri`, `lib/pretty`, and `lib/regex`. |
 | [XQuery](xquery/README.md) `xquery` | XQuery 3.1 compiler and evaluator with direct bidirectional XQueryX 3.1 XML AST conversion, XQuery Update Facility 3.0 functional immutable updates, and XPath and XQuery Full Text 3.0 positional search over `lib/xdm`, `lib/xpath`, and `lib/xsd`. |
 | [XSLT](xslt/README.md) `xslt` | XSL Transformations (XSLT) 3.0 compiler, package linker, and transformation engine over `lib/xml`, `lib/xdm`, and `lib/xpath`. |
-| [XProc](xproc/README.md) `xproc` | XProc 3.0 XML Pipeline Language compiler, multi-content-type port scheduler, and Standard Step Library over `lib/xml`, `lib/xinclude`, `lib/xdm`, `lib/xpath`, `lib/xsd`, `lib/xquery`, and `lib/xslt`. |
+| [XProc](xproc/README.md) `xproc` | XProc 3.0 XML Pipeline Language compiler, multi-content-type port scheduler, and Standard Step Library over `lib/xml`, `lib/xinclude`, `lib/xdm`, `lib/xpath`, `lib/xsd`, `lib/relaxng`, `lib/xquery`, and `lib/xslt`. |
 | [CSS](css/README.md) `css` | Non-rendering W3C CSS parsing, value evaluation, selector matching, media query evaluation, structured stylesheets, and Level 4 cascading over `Xml.document`. |
 
 ## Protocols

@@ -1,3 +1,5 @@
 name	kind	signature	realisations	status	origin	source
 XSD	signature			required	declared	lib/xsd/xsd_sig.sml
+XSD_DATATYPES	signature			required	declared	lib/xsd/xsd_datatypes_sig.sml
 Xsd	structure	XSD		required	claimed	lib/xsd/xsd.sml
+XsdDatatypes	structure	XSD_DATATYPES		required	claimed	lib/xsd/xsd_datatypes.sml

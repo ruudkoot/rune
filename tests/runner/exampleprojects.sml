@@ -96,7 +96,10 @@ struct
      {build="examples/ooxml/inspect_validate_and_sign.build",libraries=["binary","calendar","xml","opc","ooxml"],sources=["examples/ooxml/inspect_validate_and_sign.sml"],gate=RuneOnly},
      {build="examples/ooxml/docx_report_and_surgical_edit.build",libraries=["binary","calendar","image","png","zip","opc","ooxml"],sources=["examples/ooxml/docx_report_and_surgical_edit.sml"],gate=RuneOnly},
      {build="examples/ooxml/xlsx_stream_and_formula_eval.build",libraries=["zip","opc","ooxml"],sources=["examples/ooxml/xlsx_stream_and_formula_eval.sml"],gate=RuneOnly},
-     {build="examples/ooxml/pptx_deck_and_template_merge.build",libraries=["opc","ooxml"],sources=["examples/ooxml/pptx_deck_and_template_merge.sml"],gate=RuneOnly}]
+     {build="examples/ooxml/pptx_deck_and_template_merge.build",libraries=["opc","ooxml"],sources=["examples/ooxml/pptx_deck_and_template_merge.sml"],gate=RuneOnly},
+     {build="examples/relaxng/validate_stream.build",libraries=["xml","relaxng"],sources=["examples/relaxng/validate_stream.sml"],gate=RuneOnly},
+     {build="examples/relaxng/rnc_to_rng_converter.build",libraries=["xml","relaxng"],sources=["examples/relaxng/rnc_to_rng_converter.sml"],gate=RuneOnly},
+     {build="examples/relaxng/odf_schema_check.build",libraries=["xml","relaxng"],sources=["examples/relaxng/odf_schema_check.sml"],gate=RuneOnly}]
   fun need(ok,message)=if ok then () else raise Fail("example inventory: " ^ message)
   fun member value values=List.exists(fn other=>other=value)values
   fun paths suffix=
