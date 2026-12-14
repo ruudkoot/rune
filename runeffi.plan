@@ -168,11 +168,13 @@ end
 library digest lib/digest
   form header
   export functor HmacFn
+  export functor Pbkdf2Fn
   export signature CONSTANT_TIME
   export signature DIGEST
   export signature FNV1A
   export signature HMAC
   export signature MURMUR2
+  export signature PBKDF2
   export structure ConstantTime
   export structure Fnv1a
   export structure HmacMd5
@@ -182,6 +184,9 @@ library digest lib/digest
   export structure HmacSha512
   export structure Md5
   export structure Murmur2
+  export structure Pbkdf2Sha1
+  export structure Pbkdf2Sha256
+  export structure Pbkdf2Sha512
   export structure Sha1
   export structure Sha256
   export structure Sha384
@@ -195,6 +200,8 @@ library digest lib/digest
   unit digest:md5.sml lib/digest/md5.sml ascii demand
   unit digest:hmac_sig.sml lib/digest/hmac_sig.sml ascii demand
   unit digest:hmac_fn.sml lib/digest/hmac_fn.sml ascii demand
+  unit digest:pbkdf2_sig.sml lib/digest/pbkdf2_sig.sml ascii demand
+  unit digest:pbkdf2_fn.sml lib/digest/pbkdf2_fn.sml ascii demand
   unit digest:fnv1a_sig.sml lib/digest/fnv1a_sig.sml ascii demand
   unit digest:fnv1a.sml lib/digest/fnv1a.sml ascii demand
   unit digest:murmur2_sig.sml lib/digest/murmur2_sig.sml ascii demand
@@ -321,7 +328,7 @@ provenance
   input lib/pretty/library.build 6d72921bdcce36b0b9809383df9f8931d48509635503621899581d94519f2b8f
   input lib/regex/library.build 42980d3555a02be625d3bbf1e18791f676680c7abb6b5efd3f978993ecdb035b
   input lib/json/library.build 89a23db43fafdd4083211d91d7555aea0d2dc357963cb08de9c2959d3f2e3cd1
-  input lib/digest/library.build 7ba2c89adc5f14eb0f7032b0691ae7cc984522e292413fd91774e714649903e1
+  input lib/digest/library.build 44ad0d74fa9595671365a451157ae22e870a45f80b9617ff73641785ed3a214d
   input lib/binary/library.build e87761eadd62af71d8bf84aff82dc59e5c6b97f1809b4eb04e4e9a11d0985989
   input lib/language/c/library.build 9a1739604ef8bdc035d480c6b6c14cf289a1ed77bf8f30c3dcaee84be2c75416
   input lib/ffi/model/library.build 10eba7a89a43506492a32feec8b4358daa253a1e7285c8e5978e52563c42f52e

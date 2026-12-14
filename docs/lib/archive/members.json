@@ -122,6 +122,48 @@
      "spec": "val ctrCryptLE : {key : key, initialCounter : IntInf.int, data : Word8Vector.vector} -> Word8Vector.vector",
      "doc": "`ctrCryptLE {key, initialCounter, data}` applies little-endian 128-bit counter-mode AES keystream (WinZip AE-1/AE-2 starts at `1`).\n\n",
      "page": "sig/ARCHIVE_AES.md#val-ctrcryptle"
+    },
+    {
+     "kind": "val",
+     "name": "cbcEncryptPkcs7",
+     "spec": "val cbcEncryptPkcs7 : {key : key, iv : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`cbcEncryptPkcs7 {key, iv, data}` encrypts `data` under AES-CBC with RFC 5652 PKCS\\#7 padding (1..16 bytes).\n\n",
+     "page": "sig/ARCHIVE_AES.md#val-cbcencryptpkcs7"
+    },
+    {
+     "kind": "val",
+     "name": "cbcDecryptPkcs7",
+     "spec": "val cbcDecryptPkcs7 : {key : key, iv : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`cbcDecryptPkcs7 {key, iv, data}` decrypts PKCS\\#7-padded AES-CBC ciphertext.\n\n**Raises** `AesError` with `\"AES-PAD\"` if padding is invalid.\n\n",
+     "page": "sig/ARCHIVE_AES.md#val-cbcdecryptpkcs7"
+    },
+    {
+     "kind": "val",
+     "name": "cbcEncryptW3cPad",
+     "spec": "val cbcEncryptW3cPad : {\n  key : key,\n  iv : Word8Vector.vector,\n  padBytes : Word8Vector.vector,\n  data : Word8Vector.vector\n} -> Word8Vector.vector",
+     "doc": "`cbcEncryptW3cPad {key, iv, padBytes, data}` encrypts `data` under AES-CBC with W3C XML Encryption 1.1 section 5.2 padding.\n\nPads with `p - 1` bytes from `padBytes` (zero-filled if shorter) followed by the final length byte `p` in `1..16` (OASIS ODF 1.2/1.3 default).\n\n",
+     "page": "sig/ARCHIVE_AES.md#val-cbcencryptw3cpad"
+    },
+    {
+     "kind": "val",
+     "name": "cbcDecryptW3cPad",
+     "spec": "val cbcDecryptW3cPad : {key : key, iv : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`cbcDecryptW3cPad {key, iv, data}` decrypts W3C XML Encryption 1.1 padded AES-CBC ciphertext.\n\n**Raises** `AesError` with `\"AES-PAD\"` if the final length byte is outside `1..16`.\n\n",
+     "page": "sig/ARCHIVE_AES.md#val-cbcdecryptw3cpad"
+    },
+    {
+     "kind": "val",
+     "name": "gcmEncrypt",
+     "spec": "val gcmEncrypt : {\n  key : key,\n  iv : Word8Vector.vector,\n  aad : Word8Vector.vector,\n  plaintext : Word8Vector.vector\n} -> {ciphertext : Word8Vector.vector, tag : Word8Vector.vector}",
+     "doc": "`gcmEncrypt {key, iv, aad, plaintext}` performs NIST SP 800-38D AES-GCM authenticated encryption.\n\nReturns `{ciphertext, tag}` with a 16-byte authentication tag.\n\n**Example** `let val k = expandKey (Word8Vector.tabulate (16, fn _ => 0w0)) val iv = Word8Vector.tabulate (12, fn _ => 0w0) val {ciphertext, tag} = gcmEncrypt {key = k, iv = iv, aad = Word8Vector.fromList [], plaintext = Byte.stringToBytes \"odf\"} in gcmDecrypt {key = k, iv = iv, aad = Word8Vector.fromList [], ciphertext = ciphertext, tag = tag} = Byte.stringToBytes \"odf\" end`\n\n",
+     "page": "sig/ARCHIVE_AES.md#val-gcmencrypt"
+    },
+    {
+     "kind": "val",
+     "name": "gcmDecrypt",
+     "spec": "val gcmDecrypt : {\n  key : key,\n  iv : Word8Vector.vector,\n  aad : Word8Vector.vector,\n  ciphertext : Word8Vector.vector,\n  tag : Word8Vector.vector\n} -> Word8Vector.vector",
+     "doc": "`gcmDecrypt {key, iv, aad, ciphertext, tag}` verifies `tag` in constant time and decrypts NIST SP 800-38D AES-GCM ciphertext.\n\n**Raises** `AesError` with `\"AES-GCM-AUTH\"` on authentication failure.\n\n",
+     "page": "sig/ARCHIVE_AES.md#val-gcmdecrypt"
     }
    ]
   },

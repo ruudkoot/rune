@@ -253,6 +253,19 @@
      "page": "sig/MURMUR2.md#val-hash"
     }
    ]
+  },
+  "PBKDF2": {
+   "doc": "Password-Based Key Derivation Function 2 (PBKDF2, RFC 2898 / RFC 8018).\n\n",
+   "page": "sig/PBKDF2.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "derive",
+     "spec": "val derive : {\n  password : Word8Vector.vector,\n  salt : Word8Vector.vector,\n  iterations : int,\n  dkLen : int\n} -> Word8Vector.vector",
+     "doc": "`derive {password, salt, iterations, dkLen}` derives a `dkLen`\\-byte key.\n\n**Raises** `Fail` if `iterations <= 0` or `dkLen < 0`.\n\n**Example** `Word8Vector.length (Pbkdf2Sha256.derive {password = Byte.stringToBytes \"password\", salt = Byte.stringToBytes \"salt\", iterations = 1, dkLen = 20}) = 20`\n\n",
+     "page": "sig/PBKDF2.md#val-derive"
+    }
+   ]
   }
  },
  "structures": {
@@ -266,6 +279,10 @@
   "HmacSha512": "HMAC",
   "Md5": "DIGEST",
   "Murmur2": "MURMUR2",
+  "Pbkdf2Fn": "PBKDF2",
+  "Pbkdf2Sha1": "PBKDF2",
+  "Pbkdf2Sha256": "PBKDF2",
+  "Pbkdf2Sha512": "PBKDF2",
   "Sha1": "DIGEST",
   "Sha256": "DIGEST",
   "Sha384": "DIGEST",

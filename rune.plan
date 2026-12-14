@@ -31,11 +31,13 @@ end
 library digest lib/digest
   form header
   export functor HmacFn
+  export functor Pbkdf2Fn
   export signature CONSTANT_TIME
   export signature DIGEST
   export signature FNV1A
   export signature HMAC
   export signature MURMUR2
+  export signature PBKDF2
   export structure ConstantTime
   export structure Fnv1a
   export structure HmacMd5
@@ -45,6 +47,9 @@ library digest lib/digest
   export structure HmacSha512
   export structure Md5
   export structure Murmur2
+  export structure Pbkdf2Sha1
+  export structure Pbkdf2Sha256
+  export structure Pbkdf2Sha512
   export structure Sha1
   export structure Sha256
   export structure Sha384
@@ -58,6 +63,8 @@ library digest lib/digest
   unit digest:md5.sml lib/digest/md5.sml ascii demand
   unit digest:hmac_sig.sml lib/digest/hmac_sig.sml ascii demand
   unit digest:hmac_fn.sml lib/digest/hmac_fn.sml ascii demand
+  unit digest:pbkdf2_sig.sml lib/digest/pbkdf2_sig.sml ascii demand
+  unit digest:pbkdf2_fn.sml lib/digest/pbkdf2_fn.sml ascii demand
   unit digest:fnv1a_sig.sml lib/digest/fnv1a_sig.sml ascii demand
   unit digest:fnv1a.sml lib/digest/fnv1a.sml ascii demand
   unit digest:murmur2_sig.sml lib/digest/murmur2_sig.sml ascii demand
@@ -207,6 +214,6 @@ provenance
   input lib/compiler/mid.build 3457b8d2776d3c493c09d63ea2ee5df01b4dfe1a92dc0195f2922a10ea3587cf
   input lib/compiler/util.build 8e16c7714fe60569ae26f9cff7c702107c8a1bd883b1db8fba5e66f2ee201b1c
   input lib/unicode/library.build 448ee85ad415928c28983a3f6b0de9d5af757e544e325035ae98c4318ad819a6
-  input lib/digest/library.build 7ba2c89adc5f14eb0f7032b0691ae7cc984522e292413fd91774e714649903e1
+  input lib/digest/library.build 44ad0d74fa9595671365a451157ae22e870a45f80b9617ff73641785ed3a214d
   input lib/binary/library.build e87761eadd62af71d8bf84aff82dc59e5c6b97f1809b4eb04e4e9a11d0985989
 end

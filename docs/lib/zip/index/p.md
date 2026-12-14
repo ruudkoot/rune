@@ -14,6 +14,7 @@
 - `plan` (val): [ZIP_EDITOR](../sig/ZIP_EDITOR.md#val-plan)
 - `prefixBytes` (val): [ZIP](../sig/ZIP.md#val-prefixbytes)
 - `prefixLength` (val): [ZIP](../sig/ZIP.md#val-prefixlength)
+- `prependStoredRaw` (val): [ZIP_EDITOR](../sig/ZIP_EDITOR.md#val-prependstoredraw)
 - `processChunk` (val): [ZIP_CRYPTO](../sig/ZIP_CRYPTO.md#val-processchunk)
 
 ---

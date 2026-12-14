@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 29 of 29 entries documented |
+| Documentation | 30 of 30 entries documented |
 | Tests | not listed |
 | Source | [lib/zip/zip\_editor\_sig.sml](../../../../lib/zip/zip_editor_sig.sml) |
 
@@ -67,6 +67,7 @@ sig
   val <a href="#val-openarchive">openArchive</a> : Zip.archive -&gt; editor
   val <a href="#val-close">close</a> : editor -&gt; unit
   val <a href="#val-addbytes">addBytes</a> : editor -&gt; Zip.entry_header * Word8Vector.vector -&gt; unit
+  val <a href="#val-prependstoredraw">prependStoredRaw</a> : editor -&gt; {<a href="#fld-prependstoredraw.name">name</a> : string, <a href="#fld-prependstoredraw.data">data</a> : Word8Vector.vector, <a href="#fld-prependstoredraw.dostime">dosTime</a> : DateTime.plain option} -&gt; unit
   val <a href="#val-addfile">addFile</a> : editor -&gt; Zip.entry_header * string -&gt; unit
   val <a href="#val-adddirectory">addDirectory</a> : editor -&gt; string -&gt; unit
   val <a href="#val-addsymlink">addSymlink</a> : editor -&gt; {<a href="#fld-addsymlink.name">name</a> : string, <a href="#fld-addsymlink.target">target</a> : string, <a href="#fld-addsymlink.mtime">mtime</a> : DateTime.instant option} -&gt; unit
@@ -235,6 +236,20 @@ val addBytes : editor -> Zip.entry_header * Word8Vector.vector -> unit
 ```
 
 `addBytes ed (hdr, data)` queues adding a new entry with bytes `data`.
+
+### <a name="val-prependstoredraw"></a>`prependStoredRaw`
+
+```sml
+val prependStoredRaw : editor -> {name : string, data : Word8Vector.vector, dosTime : DateTime.plain option} -> unit
+```
+
+`prependStoredRaw ed {name, data, dosTime}` places `name` as entry 0, stored uncompressed with zero extra fields and no Data Descriptor.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-prependstoredraw.name"></a>`name` | `string` |  |
+| <a name="fld-prependstoredraw.data"></a>`data` | `Word8Vector.vector` |  |
+| <a name="fld-prependstoredraw.dostime"></a>`dosTime` | `DateTime.plain option` |  |
 
 ### <a name="val-addfile"></a>`addFile`
 

@@ -229,10 +229,42 @@ struct
       check ("extracted file contents match", readBack = ("root-data", "leaf-data"))
     end
 
+  fun testPrependStoredRawMimetype () =
+    let
+      val mime = "application/vnd.oasis.opendocument.text"
+      val z0 = Zip.createBytes Zip.defaultWriteOptions [
+        {header = Zip.makeEntryHeader "content.xml", data = Byte.stringToBytes "<office:document-content/>"},
+        {header = Zip.makeEntryHeader "mimetype", data = Byte.stringToBytes "old"}
+      ]
+      val ed = ZipEditor.openBytes z0
+      val () = ZipEditor.prependStoredRaw ed {name = "mimetype", data = Byte.stringToBytes mime, dosTime = NONE}
+      val z1 = ZipEditor.commitToBytes Zip.defaultWriteOptions ed
+      val () = ZipEditor.close ed
+      val arch = Zip.openBytes z1
+      val es = Zip.entries arch
+      (* Check exact ODF Part 2 section 3.3 wire layout:
+         bytes 0..3 = PK\x03\x04, method = 0 (offset 8..9), flags bit 3 = 0 (offset 6..7),
+         extraLen = 0 (offset 28..29), bytes 30..37 = "mimetype", bytes 38.. = mime *)
+      val flags = Word8.toInt (Word8Vector.sub (z1, 6))
+      val method = Word8.toInt (Word8Vector.sub (z1, 8)) + Word8.toInt (Word8Vector.sub (z1, 9)) * 256
+      val extraLen = Word8.toInt (Word8Vector.sub (z1, 28)) + Word8.toInt (Word8Vector.sub (z1, 29)) * 256
+      val nameAt30 = Byte.bytesToString (Word8VectorSlice.vector (Word8VectorSlice.slice (z1, 30, SOME 8)))
+      val mimeAt38 = Byte.bytesToString (Word8VectorSlice.vector (Word8VectorSlice.slice (z1, 38, SOME (size mime))))
+      val () = Zip.close arch
+    in
+      check ("prependStoredRaw deduplicates and places entry 0", length es = 2 andalso #name (hd es) = "mimetype");
+      check ("entry 0 has Store method 0", method = 0);
+      check ("entry 0 has zero extra fields", extraLen = 0);
+      check ("entry 0 has no data descriptor (bit 3 = 0)", (flags div 8) mod 2 = 0);
+      check ("bytes 30..37 = mimetype", nameAt30 = "mimetype");
+      check ("bytes 38.. = MIME string", mimeAt38 = mime)
+    end
+
   val tests =
     Test.describe "zip/stream_editor_fs"
       [Test.it "streaming-data-descriptors" testStreamingDataDescriptors,
        Test.it "surgical-lossless-updater" testSurgicalLosslessUpdater,
+       Test.it "prepend-stored-raw-mimetype" testPrependStoredRawMimetype,
        Test.it "zipfs-pack-extract-and-security" testZipFsPackExtractAndSecurity]
 end
 

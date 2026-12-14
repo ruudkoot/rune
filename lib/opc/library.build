@@ -3,7 +3,7 @@
    ([MS-CFB] v3/v4), Office Document Cryptography ([MS-OFFCRYPTO] Agile &
    Standard), Flat OPC, and OPC XML Digital Signatures (section 13)
    (docs/plans/lib/ooxml.md, M2-M3). *)
-requires binary collections unicode encoding uri digest random calendar compress pretty archive zip xml asn1 end
+requires binary collections unicode encoding uri digest random calendar compress pretty archive zip xml asn1 xmldsig end
 exports (signature OPC_URI, structure OpcUri,
          signature OPC_MCE, structure OpcMce,
          signature OPC_CFB, structure OpcCfb,

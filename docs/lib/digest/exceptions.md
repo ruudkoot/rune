@@ -4,6 +4,7 @@
 
 From the **Raises** paragraphs of the documented entries.
 
+- `Fail`: [`derive`](sig/PBKDF2.md#val-derive) of PBKDF2
 
 ---
 

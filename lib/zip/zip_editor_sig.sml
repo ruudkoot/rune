@@ -66,6 +66,9 @@ sig
   (* `addBytes ed (hdr, data)` queues adding a new entry with bytes `data`. *)
   val addBytes : editor -> Zip.entry_header * Word8Vector.vector -> unit
 
+  (* `prependStoredRaw ed {name, data, dosTime}` places `name` as entry 0, stored uncompressed with zero extra fields and no Data Descriptor. *)
+  val prependStoredRaw : editor -> {name : string, data : Word8Vector.vector, dosTime : DateTime.plain option} -> unit
+
   (* `addFile ed (hdr, diskPath)` queues adding a new entry streamed from `diskPath`. *)
   val addFile : editor -> Zip.entry_header * string -> unit
 

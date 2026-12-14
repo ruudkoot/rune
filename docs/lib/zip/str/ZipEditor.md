@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`ZIP_EDITOR`](../sig/ZIP_EDITOR.md) |
 | Status | required |
-| Members | 29 |
+| Members | 30 |
 | Tests | not listed |
 | Source | [lib/zip/zip\_editor.sml](../../../../lib/zip/zip_editor.sml) |
 
@@ -44,6 +44,7 @@ What each means is on [`ZIP_EDITOR`](../sig/ZIP_EDITOR.md); the types are this s
 | val | [`openFile`](../sig/ZIP_EDITOR.md#val-openfile) | `string -> editor` |
 | val | [`openFileWith`](../sig/ZIP_EDITOR.md#val-openfilewith) | `{codecs : (int * {name : string, newDecoder : IntInf.int option -> {feed : Word8VectorSlice.slice -> {consumed : int, finished : bool, out : Word8Vector.vector}, finish : unit -> unit}, newEncoder : (Deflate.level -> {feed : Word8VectorSlice.slice -> Word8Vector.vector, finish : unit -> Word8Vector.vector}) option}) list, legacyEncoding : Encoding.scheme, limits : {allowDuplicateNames : bool, allowOverlappingEntries : bool, allowPrefixBytes : bool, allowTrailingBytes : bool, checkLocalCentralConsistency : bool, iso21320Only : bool, maxCommentBytes : int, maxCompressionRatio : int option, maxEntries : int option, maxEntryUncompressed : IntInf.int option, maxExtraBytes : int, maxLzmaDictBytes : int option, maxTotalUncompressed : IntInf.int option, maxZstdWindowBytes : IntInf.int option, ratioMinBytes : IntInf.int}, utf8Mode : Encoding.error_mode} -> string -> editor` |
 | val | [`plan`](../sig/ZIP_EDITOR.md#val-plan) | `editor -> edit_plan` |
+| val | [`prependStoredRaw`](../sig/ZIP_EDITOR.md#val-prependstoredraw) | `editor -> {data : Word8Vector.vector, dosTime : DateTime.plain option, name : string} -> unit` |
 | val | [`remove`](../sig/ZIP_EDITOR.md#val-remove) | `editor -> string -> bool` |
 | val | [`removeByIndex`](../sig/ZIP_EDITOR.md#val-removebyindex) | `editor -> int -> unit` |
 | val | [`removeMatching`](../sig/ZIP_EDITOR.md#val-removematching) | `editor -> ({comment : string, compressedSize : IntInf.int, crc32 : Word32.word, dosTime : DateTime.plain, encryption : ZipFormat.encryption, externalAttrs : Word32.word, extra : ZipFormat.extra_field list, flags : {centralDirEncrypted : bool, dataDescriptor : bool, encrypted : bool, lzmaEosMarker : bool, raw : Word32.word, strongEncryption : bool, utf8 : bool}, gid : IntInf.int option, hostOs : ZipFormat.host_os, index : int, internalAttrs : int, isZip64 : bool, kind : ZipFormat.entry_kind, localHeaderOffset : IntInf.int, method : ZipFormat.method, name : string, rawComment : Word8Vector.vector, rawExtra : Word8Vector.vector, rawName : Word8Vector.vector, uid : IntInf.int option, uncompressedSize : IntInf.int, unixMode : Word32.word option, utcTime : DateTime.instant option, versionMadeBy : int, versionNeeded : int} -> bool) -> int` |

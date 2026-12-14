@@ -210,6 +210,58 @@ struct
       #entryCount w := !(#entryCount w) + 1
     end
 
+  fun addStoredRaw (w : writer) {name : string, data : Word8Vector.vector, dosTime : DateTime.plain option} : unit =
+    let
+      val () =
+        if !(#finished w) then fail (Zip.IoError, SOME name, NONE, "writer already finished")
+        else if !(#activeEntry w) then fail (Zip.IoError, SOME name, NONE, "previous entry not ended")
+        else ()
+      val relOffset = IntInf.- (ArchiveIo.position (#sink w), #baseOff w)
+      val nameBytes = Byte.stringToBytes name
+      val isAscii = CharVector.all (fn c => Char.ord c < 128) name
+      val flagsInt = if isAscii then 0 else 0x0800
+      val dosPlain = Option.getOpt (dosTime, ZipFormat.dosEpoch)
+      val {dosTime = dt16, dosDate = dd16} = ZipFormat.encodeDosDateTime dosPlain
+      val crc = Crc32.compute data
+      val sz = Word8Vector.length data
+      val sz32 = Word32.fromInt sz
+      val lfh = ByteBuf.new (30 + Word8Vector.length nameBytes)
+      val () = (
+        ByteBuf.pushU32LE (lfh, 0wx04034B50);
+        ByteBuf.pushU16LE (lfh, 20);
+        ByteBuf.pushU16LE (lfh, flagsInt);
+        ByteBuf.pushU16LE (lfh, 0); (* Store *)
+        ByteBuf.pushU16LE (lfh, dt16);
+        ByteBuf.pushU16LE (lfh, dd16);
+        ByteBuf.pushU32LE (lfh, crc);
+        ByteBuf.pushU32LE (lfh, sz32);
+        ByteBuf.pushU32LE (lfh, sz32);
+        ByteBuf.pushU16LE (lfh, Word8Vector.length nameBytes);
+        ByteBuf.pushU16LE (lfh, 0); (* zero extra fields! *)
+        ByteBuf.pushBytes (lfh, nameBytes)
+      )
+      val () = ArchiveIo.writeBytes (#sink w, ByteBuf.toVector lfh)
+      val () = if sz > 0 then ArchiveIo.writeBytes (#sink w, data) else ()
+      val szInf = IntInf.fromInt sz
+    in
+      appendCdRecord (w, {
+        verMadeBy = 20,
+        verNeeded = 20,
+        flagsInt = flagsInt,
+        wireMethod = ZipFormat.Store,
+        dosTime = dt16,
+        dosDate = dd16,
+        wireCrc = crc,
+        compSize = szInf,
+        uncompSize = szInf,
+        relOffset = relOffset,
+        nameBytes = nameBytes,
+        commentBytes = Word8Vector.fromList [],
+        extAttrs = 0w0,
+        cdExtras = []
+      })
+    end
+
   fun beginEntry (w : writer) (hdr : Zip.entry_header) : entry_writer =
     let
       val () =

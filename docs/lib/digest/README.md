@@ -2,7 +2,8 @@
 
 Streaming cryptographic digests (SHA-1, SHA-256, SHA-384, SHA-512, and MD5),
 HMAC ([`HmacFn`](fun/HmacFn.md), [`HmacSha1`](str/HmacSha1.md), [`HmacSha256`](str/HmacSha256.md), [`HmacSha384`](str/HmacSha384.md), [`HmacSha512`](str/HmacSha512.md),
-[`HmacMd5`](str/HmacMd5.md)), constant-time byte comparison ([`ConstantTime`](str/ConstantTime.md)), portable 32/64-bit
+[`HmacMd5`](str/HmacMd5.md)), PBKDF2 ([`Pbkdf2Fn`](fun/Pbkdf2Fn.md), [`Pbkdf2Sha1`](str/Pbkdf2Sha1.md), [`Pbkdf2Sha256`](str/Pbkdf2Sha256.md), [`Pbkdf2Sha512`](str/Pbkdf2Sha512.md)),
+constant-time byte comparison ([`ConstantTime`](str/ConstantTime.md)), portable 32/64-bit
 FNV-1a ([`Fnv1a`](str/Fnv1a.md)), and MurmurHash2 ([`Murmur2`](str/Murmur2.md)). Hexadecimal encoding lives in
 `lib/binary`.
 
@@ -16,6 +17,7 @@ FNV-1a ([`Fnv1a`](str/Fnv1a.md)), and MurmurHash2 ([`Murmur2`](str/Murmur2.md)).
 | [`DIGEST`](sig/DIGEST.md) | Extended streaming cryptographic digest signature supporting both `string` and `Word8Vector.vector`. |
 | [`FNV1A`](sig/FNV1A.md) | Portable 32-bit and 64-bit FNV-1a non-cryptographic hash functions. |
 | [`HMAC`](sig/HMAC.md) | HMAC (RFC 2104): a message authenticated by a key, over a hash function, and the comparison of two of them in a time that does not depend on where they differ. |
+| [`PBKDF2`](sig/PBKDF2.md) | Password-Based Key Derivation Function 2 (PBKDF2, RFC 2898 / RFC 8018). |
 
 ## Data formats
 
@@ -28,6 +30,7 @@ FNV-1a ([`Fnv1a`](str/Fnv1a.md)), and MurmurHash2 ([`Murmur2`](str/Murmur2.md)).
 | Functor |  |
 | --- | --- |
 | [`HmacFn`](fun/HmacFn.md) | HmacFn: HMAC over a hash function; HmacSha256 and HmacMd5 instantiate it. |
+| [`Pbkdf2Fn`](fun/Pbkdf2Fn.md) | Pbkdf2Fn: RFC 2898 / RFC 8018 PBKDF2 over any HMAC implementation; Pbkdf2Sha1, Pbkdf2Sha256, and Pbkdf2Sha512 instantiate it (docs/plans/lib/odf.md, M1). |
 
 ---
 

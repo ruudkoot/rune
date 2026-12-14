@@ -23,6 +23,9 @@ the signature names and no others.
 | [`HmacSha512`](str/HmacSha512.md) | : | [`HMAC`](sig/HMAC.md) |  | an application of `HmacFn` | [lib/digest/hmac\_fn.sml](../../../lib/digest/hmac_fn.sml) |
 | [`Md5`](str/Md5.md) | :> | [`DIGEST`](sig/DIGEST.md) |  |  | [lib/digest/md5.sml](../../../lib/digest/md5.sml) |
 | [`Murmur2`](str/Murmur2.md) | :> | [`MURMUR2`](sig/MURMUR2.md) |  |  | [lib/digest/murmur2.sml](../../../lib/digest/murmur2.sml) |
+| [`Pbkdf2Sha1`](str/Pbkdf2Sha1.md) | : | [`PBKDF2`](sig/PBKDF2.md) |  | an application of `Pbkdf2Fn` | [lib/digest/pbkdf2\_fn.sml](../../../lib/digest/pbkdf2_fn.sml) |
+| [`Pbkdf2Sha256`](str/Pbkdf2Sha256.md) | : | [`PBKDF2`](sig/PBKDF2.md) |  | an application of `Pbkdf2Fn` | [lib/digest/pbkdf2\_fn.sml](../../../lib/digest/pbkdf2_fn.sml) |
+| [`Pbkdf2Sha512`](str/Pbkdf2Sha512.md) | : | [`PBKDF2`](sig/PBKDF2.md) |  | an application of `Pbkdf2Fn` | [lib/digest/pbkdf2\_fn.sml](../../../lib/digest/pbkdf2_fn.sml) |
 | [`Sha1`](str/Sha1.md) | :> | [`DIGEST`](sig/DIGEST.md) |  |  | [lib/digest/sha1.sml](../../../lib/digest/sha1.sml) |
 | [`Sha256`](str/Sha256.md) | :> | [`DIGEST`](sig/DIGEST.md) |  |  | [lib/digest/sha256.sml](../../../lib/digest/sha256.sml) |
 | [`Sha384`](str/Sha384.md) | :> | [`DIGEST`](sig/DIGEST.md) |  |  | [lib/digest/sha512.sml](../../../lib/digest/sha512.sml) |

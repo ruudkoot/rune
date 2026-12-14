@@ -17,8 +17,9 @@ structure OpcSig :> OPC_SIG
 ```
 
 ISO/IEC 29500-2 section 13 OPC XML Digital Signatures: OPC Relationship
-Transform, Exclusive C14N, SHA-1/256/384/512, X.509 DER via lib/asn1,
-pure-SML RSA PKCS\#1 v1.5 and ECDSA P-256/P-384 (docs/plans/lib/ooxml.md, M3).
+Transform and OPC signature packaging delegating W3C XMLDSig 1.1, X.509 DER,
+RSA PKCS\#1 v1.5, and ECDSA P-256/P-384 to shared lib/xmldsig
+(docs/plans/lib/ooxml.md, M3; docs/plans/lib/odf.md, M1).
 
 ## Members
 

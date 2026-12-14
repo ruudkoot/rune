@@ -2,6 +2,7 @@
 
 [Overview](../README.md) &middot; [b](b.md) [c](c.md) **d** [e](e.md) [f](f.md) [h](h.md) [i](i.md) [m](m.md) [n](n.md) [s](s.md) [u](u.md)
 
+- `derive` (val): [PBKDF2](../sig/PBKDF2.md#val-derive)
 - `digest` (val): [DIGEST](../sig/DIGEST.md#val-digest)
 - `digestBytes` (val): [DIGEST](../sig/DIGEST.md#val-digestbytes)
 

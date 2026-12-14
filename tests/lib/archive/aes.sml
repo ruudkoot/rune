@@ -93,10 +93,67 @@ struct
       ArchiveIo.closeSource cat
     end
 
+  fun testPaddingAndGcm () =
+    let
+      val k128 = ArchiveAes.expandKey (Word8Vector.tabulate (16, fn _ => 0w0))
+      val iv12 = Word8Vector.tabulate (12, fn _ => 0w0)
+      val emptyV = Word8Vector.fromList []
+
+      (* NIST SP 800-38D AES-128-GCM Test Case 1 & 2 *)
+      val r1 = ArchiveAes.gcmEncrypt {key = k128, iv = iv12, aad = emptyV, plaintext = emptyV}
+      val r2 = ArchiveAes.gcmEncrypt {key = k128, iv = iv12, aad = emptyV, plaintext = Word8Vector.tabulate (16, fn _ => 0w0)}
+
+      (* NIST SP 800-38D AES-256-GCM with AAD *)
+      val k256 = ArchiveAes.expandKey (hx "feffe9928665731c6d6a8f9467308308feffe9928665731c6d6a8f9467308308")
+      val r3 = ArchiveAes.gcmEncrypt {
+        key = k256,
+        iv = hx "cafebabefacedbaddecaf888",
+        aad = hx "feedfacedeadbeeffeedfacedeadbeefabaddad2",
+        plaintext = hx "d9313225f88406e5a55909c5aff5269a86a7a9531534f7da2e4c303d8a318a72"
+      }
+
+      (* AES-256-GCM with non-96-bit (16-byte) IV *)
+      val kSeq = ArchiveAes.expandKey (Word8Vector.tabulate (32, Word8.fromInt))
+      val iv16 = Word8Vector.tabulate (16, Word8.fromInt)
+      val r4 = ArchiveAes.gcmEncrypt {
+        key = kSeq, iv = iv16, aad = Byte.stringToBytes "aad-data",
+        plaintext = Byte.stringToBytes "OpenDocument 1.4 AEAD"
+      }
+      val badTag = Word8Vector.tabulate (16, fn i => if i = 0 then Word8.xorb (Word8Vector.sub (#tag r4, 0), 0w1) else Word8Vector.sub (#tag r4, i))
+      val tamperedRejected =
+        (ignore (ArchiveAes.gcmDecrypt {key = kSeq, iv = iv16, aad = Byte.stringToBytes "aad-data",
+                                        ciphertext = #ciphertext r4, tag = badTag}); false)
+        handle ArchiveAes.AesError {code = "AES-GCM-AUTH", ...} => true
+
+      (* PKCS#7 & W3C XML Encryption 1.1 padding *)
+      val msg = Byte.stringToBytes "Hello ODF 1.3!"
+      val ctPkcs = ArchiveAes.cbcEncryptPkcs7 {key = kSeq, iv = iv16, data = msg}
+      val ptPkcs = ArchiveAes.cbcDecryptPkcs7 {key = kSeq, iv = iv16, data = ctPkcs}
+      val ctW3c = ArchiveAes.cbcEncryptW3cPad {
+        key = kSeq, iv = iv16, padBytes = hx "deadbeefcafe", data = msg
+      }
+      val ptW3c = ArchiveAes.cbcDecryptW3cPad {key = kSeq, iv = iv16, data = ctW3c}
+    in
+      check ("AES-128-GCM TC1 empty tag", #tag r1 = hx "58e2fccefa7e3061367f1d57a4e7455a");
+      check ("AES-128-GCM TC2 ct", #ciphertext r2 = hx "0388dace60b6a392f328c2b971b2fe78");
+      check ("AES-128-GCM TC2 tag", #tag r2 = hx "ab6e47d42cec13bdf53a67b21257bddf");
+      check ("AES-256-GCM AAD ct", #ciphertext r3 = hx "522dc1f099567d07f47f37a32a84427d643a8cdcbfe5c0c97598a2bd2555d1aa");
+      check ("AES-256-GCM AAD tag", #tag r3 = hx "cf9bffa9bd334d8240c868342b36b506");
+      check ("AES-256-GCM 16-byte IV ct", #ciphertext r4 = hx "281cc5187d8b295df09ab55d7595028774f22ee023");
+      check ("AES-256-GCM 16-byte IV tag", #tag r4 = hx "d5be373ad8bff6dc0e465dda9f74889d");
+      check ("AES-256-GCM decrypt roundtrip",
+             ArchiveAes.gcmDecrypt {key = kSeq, iv = iv16, aad = Byte.stringToBytes "aad-data",
+                                    ciphertext = #ciphertext r4, tag = #tag r4} = Byte.stringToBytes "OpenDocument 1.4 AEAD");
+      check ("AES-GCM tampered tag rejected", tamperedRejected);
+      check ("PKCS#7 CBC roundtrip", ptPkcs = msg);
+      check ("W3C XML Enc pad CBC roundtrip", ptW3c = msg)
+    end
+
   val tests =
     Test.describe "archive/aes" [
       Test.it "fips-197-aes-128-192-256" testFips197Vectors,
       Test.it "nist-cbc-and-le-ctr" testNistCbcAndCtr,
+      Test.it "pkcs7-w3cpad-and-nist-gcm" testPaddingAndGcm,
       Test.it "concat-sources-multivolume" testConcatSources
     ]
 end

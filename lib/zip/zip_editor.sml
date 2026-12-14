@@ -70,6 +70,7 @@ struct
     ownsArchive : bool,
     closed : bool ref,
     slots : orig_slot array,
+    prepended : {name : string, data : Word8Vector.vector, dosTime : DateTime.plain option} option ref,
     additions : added_item list ref,
     commentOverride : string option ref,
     prefixOverride : Word8Vector.vector option ref
@@ -89,6 +90,7 @@ struct
        ownsArchive = owns,
        closed = ref false,
        slots = slots,
+       prepended = ref NONE,
        additions = ref [],
        commentOverride = ref NONE,
        prefixOverride = ref NONE}
@@ -141,6 +143,29 @@ struct
 
   fun addBytes (ed : editor) (hdr : Zip.entry_header, data : Word8Vector.vector) : unit =
     #additions ed := {header = hdr, payload = SrcBytes data} :: !(#additions ed)
+
+  fun prependStoredRaw (ed : editor) (spec as {name, ...} : {name : string, data : Word8Vector.vector, dosTime : DateTime.plain option}) : unit =
+    let
+      val slots = #slots ed
+      val n = Array.length slots
+      fun dropExisting i =
+        if i >= n then ()
+        else
+          let
+            val s = Array.sub (slots, i)
+            val () =
+              if slotAlive s andalso slotCurrentName s = name then
+                case s of
+                  SlotKeep {entry, ...} => Array.update (slots, i, SlotRemove entry)
+                | SlotReplace {entry, ...} => Array.update (slots, i, SlotRemove entry)
+                | SlotRemove _ => ()
+              else ()
+          in dropExisting (i + 1) end
+    in
+      dropExisting 0;
+      #additions ed := List.filter (fn {header, ...} => #name header <> name) (!(#additions ed));
+      #prepended ed := SOME spec
+    end
 
   fun addFile (ed : editor) (hdr : Zip.entry_header, diskPath : string) : unit =
     #additions ed := {header = hdr, payload = SrcFile diskPath} :: !(#additions ed)
@@ -396,6 +421,10 @@ struct
         codecs = #codecs opts
       }
       val w = ZipStream.newWriter effOpts sink
+      val () =
+        case !(#prepended ed) of
+          SOME pr => ZipStream.addStoredRaw w pr
+        | NONE => ()
       val slots = #slots ed
       val n = Array.length slots
 

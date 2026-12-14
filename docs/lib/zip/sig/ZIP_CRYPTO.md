@@ -19,7 +19,7 @@ structure ZipCrypto :> ZIP_CRYPTO
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`ZipCrypto`](../str/ZipCrypto.md) | ZIP entry encryption and decryption: Traditional PKWARE ZipCrypto (APPNOTE section 6.1) and WinZip AE-1 / AE-2 (FIPS 197 AES-128/192/256 little-endian 1-based CTR + PBKDF2-HMAC-SHA1 via lib/digest's HmacFn + constant-time HMAC-SHA1-80 via ConstantTime.equal). | [lib/zip/zip\_crypto.sml](../../../../lib/zip/zip_crypto.sml) |
+| [`ZipCrypto`](../str/ZipCrypto.md) | ZIP entry encryption and decryption: Traditional PKWARE ZipCrypto (APPNOTE section 6.1) and WinZip AE-1 / AE-2 (FIPS 197 AES-128/192/256 little-endian 1-based CTR + PBKDF2-HMAC-SHA1 via lib/digest's Pbkdf2Sha1 + constant-time HMAC-SHA1-80 via lib/digest's Sha1 and ConstantTime.equal). | [lib/zip/zip\_crypto.sml](../../../../lib/zip/zip_crypto.sml) |
 
 ZIP entry encryption and decryption: Traditional PKWARE ZipCrypto
 (APPNOTE section 6.1) and WinZip AE-1 / AE-2 (AES-128/192/256-CTR +

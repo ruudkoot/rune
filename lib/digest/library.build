@@ -8,9 +8,11 @@
 exports (structure ConstantTime, structure Fnv1a, structure HmacMd5,
          structure HmacSha1, structure HmacSha256, structure HmacSha384,
          structure HmacSha512, structure Md5, structure Murmur2,
+         structure Pbkdf2Sha1, structure Pbkdf2Sha256, structure Pbkdf2Sha512,
          structure Sha1, structure Sha256, structure Sha384, structure Sha512,
          signature CONSTANT_TIME, signature DIGEST,
-         signature FNV1A, signature HMAC, signature MURMUR2, functor HmacFn)
+         signature FNV1A, signature HMAC, signature MURMUR2, signature PBKDF2,
+         functor HmacFn, functor Pbkdf2Fn)
 annotate "demand" in
   digest_sig.sml
   constant_time_sig.sml
@@ -21,6 +23,8 @@ annotate "demand" in
   md5.sml
   hmac_sig.sml
   hmac_fn.sml
+  pbkdf2_sig.sml
+  pbkdf2_fn.sml
   fnv1a_sig.sml
   fnv1a.sml
   murmur2_sig.sml

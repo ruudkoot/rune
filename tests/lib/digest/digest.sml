@@ -316,9 +316,32 @@ struct
              = Sha512.digestBytes (Byte.stringToBytes "abc"))
     end
 
+  fun pbkdf2 () =
+    let
+      fun hexV v = Hex.fromBytes (Byte.bytesToString v)
+      fun p1 (pw, s, it, dk) = hexV (Pbkdf2Sha1.derive {password = Byte.stringToBytes pw, salt = Byte.stringToBytes s, iterations = it, dkLen = dk})
+      fun p256 (pw, s, it, dk) = hexV (Pbkdf2Sha256.derive {password = Byte.stringToBytes pw, salt = Byte.stringToBytes s, iterations = it, dkLen = dk})
+      fun p512 (pw, s, it, dk) = hexV (Pbkdf2Sha512.derive {password = Byte.stringToBytes pw, salt = Byte.stringToBytes s, iterations = it, dkLen = dk})
+    in
+      check ("PBKDF2-SHA1 c=1", p1 ("password", "salt", 1, 20) = "0c60c80f961f0e71f3a9b524af6012062fe037a6");
+      check ("PBKDF2-SHA1 c=2", p1 ("password", "salt", 2, 20) = "ea6c014dc72d6f8ccd1ed92ace1d41f0d8de8957");
+      check ("PBKDF2-SHA1 c=4096 dk=32", p1 ("password", "salt", 4096, 32) = "4b007901b765489abead49d926f721d065a429c12e463f6c4cd79401085b03db");
+      check ("PBKDF2-SHA1 multi-block", p1 ("passwordPASSWORDpassword", "saltSALTsaltSALTsaltSALTsaltSALTsalt", 4096, 40)
+                                        = "3d2eec4fe41c849b80c8d83662c0e44a8b291a964cf2f07038b6b89a48612c5a25284e6605e12329");
+      check ("PBKDF2-SHA256 c=1", p256 ("password", "salt", 1, 20) = "120fb6cffcf8b32c43e7225256c4f837a86548c9");
+      check ("PBKDF2-SHA256 c=2", p256 ("password", "salt", 2, 20) = "ae4d0c95af6b46d32d0adff928f06dd02a303f8e");
+      check ("PBKDF2-SHA256 c=4096 dk=32", p256 ("password", "salt", 4096, 32) = "c5e478d59288c841aa530db6845c4c8d962893a001ce4e11a4963873aa98134a");
+      check ("PBKDF2-SHA256 multi-block", p256 ("passwordPASSWORDpassword", "saltSALTsaltSALTsaltSALTsaltSALTsalt", 4096, 40)
+                                          = "348c89dbcbd32b2f32d814b8116e84cf2b17347ebc1800181c4e2a1fb8dd53e1c635518c7dac47e9");
+      check ("PBKDF2-SHA512 c=1", p512 ("password", "salt", 1, 20) = "867f70cf1ade02cff3752599a3a53dc4af34c7a6");
+      check ("PBKDF2-SHA512 c=2", p512 ("password", "salt", 2, 20) = "e1d9c16aa681708a45f5c7c4e215ceb66e011a2e");
+      check ("PBKDF2-SHA512 dk=0", p512 ("password", "salt", 1, 0) = "")
+    end
+
   val tests =
     Test.describe "digest"
       [Test.it "fips" fips, Test.it "sha1-sha384-sha512" sha1AndSha2,
+       Test.it "pbkdf2" pbkdf2,
        Test.it "rfc1321" rfc1321, Test.it "rfc4231" rfc4231,
        Test.it "rfc2202" rfc2202, Test.it "python" python, Test.it "pieces" pieces,
        Test.it "fnv1a" fnv1a, Test.it "constant-time-and-hex" constantTimeAndHex,

@@ -99,7 +99,11 @@ struct
      {build="examples/ooxml/pptx_deck_and_template_merge.build",libraries=["opc","ooxml"],sources=["examples/ooxml/pptx_deck_and_template_merge.sml"],gate=RuneOnly},
      {build="examples/relaxng/validate_stream.build",libraries=["xml","relaxng"],sources=["examples/relaxng/validate_stream.sml"],gate=RuneOnly},
      {build="examples/relaxng/rnc_to_rng_converter.build",libraries=["xml","relaxng"],sources=["examples/relaxng/rnc_to_rng_converter.sml"],gate=RuneOnly},
-     {build="examples/relaxng/odf_schema_check.build",libraries=["xml","relaxng"],sources=["examples/relaxng/odf_schema_check.sml"],gate=RuneOnly}]
+     {build="examples/relaxng/odf_schema_check.build",libraries=["xml","relaxng"],sources=["examples/relaxng/odf_schema_check.sml"],gate=RuneOnly},
+     {build="examples/odf/inspect_validate_and_sign.build",libraries=["binary","calendar","xml","zip","xmldsig","relaxng","odf"],sources=["examples/odf/inspect_validate_and_sign.sml"],gate=RuneOnly},
+     {build="examples/odf/odt_report_and_surgical_edit.build",libraries=["binary","calendar","image","png","xml","zip","odf"],sources=["examples/odf/odt_report_and_surgical_edit.sml"],gate=RuneOnly},
+     {build="examples/odf/ods_stream_and_formula_eval.build",libraries=["xml","zip","odf"],sources=["examples/odf/ods_stream_and_formula_eval.sml"],gate=RuneOnly},
+     {build="examples/odf/odp_deck_and_flat_xml.build",libraries=["xml","zip","odf"],sources=["examples/odf/odp_deck_and_flat_xml.sml"],gate=RuneOnly}]
   fun need(ok,message)=if ok then () else raise Fail("example inventory: " ^ message)
   fun member value values=List.exists(fn other=>other=value)values
   fun paths suffix=

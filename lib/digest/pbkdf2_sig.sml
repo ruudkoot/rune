@@ -1,0 +1,17 @@
+(* Password-Based Key Derivation Function 2 (PBKDF2, RFC 2898 / RFC 8018).
+
+   Area: Digests *)
+signature PBKDF2 =
+sig
+  (* `derive {password, salt, iterations, dkLen}` derives a `dkLen`-byte key.
+
+     Raises: `Fail` if `iterations <= 0` or `dkLen < 0`.
+
+     Example: `Word8Vector.length (Pbkdf2Sha256.derive {password = Byte.stringToBytes "password", salt = Byte.stringToBytes "salt", iterations = 1, dkLen = 20}) = 20` *)
+  val derive : {
+    password : Word8Vector.vector,
+    salt : Word8Vector.vector,
+    iterations : int,
+    dkLen : int
+  } -> Word8Vector.vector
+end

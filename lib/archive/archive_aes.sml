@@ -399,4 +399,250 @@ struct
           in Word8Array.update (out, i, b); lp (i + 1, kp' + 1) end
       val () = lp (0, 16)
     in Word8Array.vector out end
+
+  (* ---- PKCS#7 and W3C XML Encryption 1.1 Padded AES-CBC ---- *)
+
+  fun cbcEncryptPkcs7 {key : key, iv : Word8Vector.vector, data : Word8Vector.vector} : Word8Vector.vector =
+    let
+      val n = Word8Vector.length data
+      val pad = 16 - (n mod 16)
+      val padB = Word8.fromInt pad
+      val padded = Word8Vector.tabulate (n + pad, fn i => if i < n then Word8Vector.sub (data, i) else padB)
+    in
+      cbcEncrypt {key = key, iv = iv, data = padded}
+    end
+
+  fun cbcDecryptPkcs7 {key : key, iv : Word8Vector.vector, data : Word8Vector.vector} : Word8Vector.vector =
+    let
+      val n = Word8Vector.length data
+      val () = if n = 0 orelse n mod 16 <> 0 then fail ("AES-PAD", "PKCS#7 ciphertext must be non-empty multiple of 16") else ()
+      val plain = cbcDecrypt {key = key, iv = iv, data = data}
+      val pad = Word8.toInt (Word8Vector.sub (plain, n - 1))
+      val () = if pad < 1 orelse pad > 16 orelse pad > n then fail ("AES-PAD", "invalid PKCS#7 padding length") else ()
+      val padB = Word8.fromInt pad
+      fun checkPad i =
+        if i >= n then true
+        else Word8Vector.sub (plain, i) = padB andalso checkPad (i + 1)
+      val () = if checkPad (n - pad) then () else fail ("AES-PAD", "invalid PKCS#7 padding bytes")
+    in
+      Word8VectorSlice.vector (Word8VectorSlice.slice (plain, 0, SOME (n - pad)))
+    end
+
+  fun cbcEncryptW3cPad {key : key, iv : Word8Vector.vector, padBytes : Word8Vector.vector, data : Word8Vector.vector}
+      : Word8Vector.vector =
+    let
+      val n = Word8Vector.length data
+      val pad = 16 - (n mod 16)
+      val pLen = Word8Vector.length padBytes
+      val padded =
+        Word8Vector.tabulate (n + pad, fn i =>
+          if i < n then Word8Vector.sub (data, i)
+          else if i = n + pad - 1 then Word8.fromInt pad
+          else
+            let val j = i - n
+            in if j < pLen then Word8Vector.sub (padBytes, j) else 0w0 end)
+    in
+      cbcEncrypt {key = key, iv = iv, data = padded}
+    end
+
+  fun cbcDecryptW3cPad {key : key, iv : Word8Vector.vector, data : Word8Vector.vector} : Word8Vector.vector =
+    let
+      val n = Word8Vector.length data
+      val () = if n = 0 orelse n mod 16 <> 0 then fail ("AES-PAD", "W3C-padded ciphertext must be non-empty multiple of 16") else ()
+      val plain = cbcDecrypt {key = key, iv = iv, data = data}
+      val pad = Word8.toInt (Word8Vector.sub (plain, n - 1))
+      val () = if pad < 1 orelse pad > 16 orelse pad > n then fail ("AES-PAD", "invalid W3C XML Encryption padding length") else ()
+    in
+      Word8VectorSlice.vector (Word8VectorSlice.slice (plain, 0, SOME (n - pad)))
+    end
+
+  (* ---- NIST SP 800-38D AES-128/192/256-GCM AEAD ---- *)
+
+  fun getU64BE (v : Word8Vector.vector, off : int) : Word64.word =
+    let
+      fun b i = Word64.fromInt (Word8.toInt (Word8Vector.sub (v, off + i)))
+    in
+      Word64.orb (Word64.<< (b 0, 0w56),
+      Word64.orb (Word64.<< (b 1, 0w48),
+      Word64.orb (Word64.<< (b 2, 0w40),
+      Word64.orb (Word64.<< (b 3, 0w32),
+      Word64.orb (Word64.<< (b 4, 0w24),
+      Word64.orb (Word64.<< (b 5, 0w16),
+      Word64.orb (Word64.<< (b 6, 0w8), b 7)))))))
+    end
+
+  fun blockToPair (v : Word8Vector.vector) : Word64.word * Word64.word =
+    (getU64BE (v, 0), getU64BE (v, 8))
+
+  fun pairToBlock (hi : Word64.word, lo : Word64.word) : Word8Vector.vector =
+    Word8Vector.tabulate (16, fn i =>
+      let
+        val w = if i < 8 then hi else lo
+        val sh = Word.fromInt ((7 - (i mod 8)) * 8)
+      in
+        Word8.fromInt (Word64.toInt (Word64.andb (Word64.>> (w, sh), 0wxFF)))
+      end)
+
+  (* NIST SP 800-38D Algorithm 1: multiplication in GF(2^128) with R = 0xE1 << 120 *)
+  fun gf128Mul ((xHi, xLo) : Word64.word * Word64.word, (yHi, yLo) : Word64.word * Word64.word)
+      : Word64.word * Word64.word =
+    let
+      val rPoly : Word64.word = 0wxE100000000000000
+      val msb64 : Word64.word = 0wx8000000000000000
+      fun loop (i : int, zHi, zLo, vHi, vLo) =
+        if i >= 128 then (zHi, zLo)
+        else
+          let
+            val bitSet =
+              if i < 64 then
+                Word64.andb (Word64.>> (xHi, Word.fromInt (63 - i)), 0w1) <> 0w0
+              else
+                Word64.andb (Word64.>> (xLo, Word.fromInt (127 - i)), 0w1) <> 0w0
+            val (zHi', zLo') =
+              if bitSet then (Word64.xorb (zHi, vHi), Word64.xorb (zLo, vLo))
+              else (zHi, zLo)
+            val lsb = Word64.andb (vLo, 0w1) <> 0w0
+            val carry = Word64.andb (vHi, 0w1) <> 0w0
+            val vHi1 = Word64.>> (vHi, 0w1)
+            val vLo1 = Word64.orb (Word64.>> (vLo, 0w1), if carry then msb64 else 0w0)
+            val vHi2 = if lsb then Word64.xorb (vHi1, rPoly) else vHi1
+          in
+            loop (i + 1, zHi', zLo', vHi2, vLo1)
+          end
+    in
+      loop (0, 0w0, 0w0, yHi, yLo)
+    end
+
+  fun ghashFeed (h : Word64.word * Word64.word, acc : Word64.word * Word64.word, data : Word8Vector.vector)
+      : Word64.word * Word64.word =
+    let
+      val n = Word8Vector.length data
+      fun getB idx = if idx < n then Word8Vector.sub (data, idx) else 0w0
+      fun get64 off =
+        let fun b i = Word64.fromInt (Word8.toInt (getB (off + i)))
+        in
+          Word64.orb (Word64.<< (b 0, 0w56),
+          Word64.orb (Word64.<< (b 1, 0w48),
+          Word64.orb (Word64.<< (b 2, 0w40),
+          Word64.orb (Word64.<< (b 3, 0w32),
+          Word64.orb (Word64.<< (b 4, 0w24),
+          Word64.orb (Word64.<< (b 5, 0w16),
+          Word64.orb (Word64.<< (b 6, 0w8), b 7)))))))
+        end
+      fun loop (off, (aHi, aLo)) =
+        if off >= n then (aHi, aLo)
+        else
+          let
+            val bHi = get64 off
+            val bLo = get64 (off + 8)
+            val xored = (Word64.xorb (aHi, bHi), Word64.xorb (aLo, bLo))
+          in
+            loop (off + 16, gf128Mul (xored, h))
+          end
+    in
+      loop (0, acc)
+    end
+
+  fun ghashCompute (h : Word64.word * Word64.word, aad : Word8Vector.vector, ct : Word8Vector.vector)
+      : Word8Vector.vector =
+    let
+      val s1 = ghashFeed (h, (0w0, 0w0), aad)
+      val s2 = ghashFeed (h, s1, ct)
+      val aadBits = Word64.* (Word64.fromInt (Word8Vector.length aad), 0w8)
+      val ctBits = Word64.* (Word64.fromInt (Word8Vector.length ct), 0w8)
+      val (sHi, sLo) = s2
+      val final = gf128Mul ((Word64.xorb (sHi, aadBits), Word64.xorb (sLo, ctBits)), h)
+    in
+      pairToBlock final
+    end
+
+  fun inc32BE (ctr : Word8Array.array) : unit =
+    let
+      val w =
+        Word32.orb (Word32.<< (Word32.fromInt (Word8.toInt (Word8Array.sub (ctr, 12))), 0w24),
+        Word32.orb (Word32.<< (Word32.fromInt (Word8.toInt (Word8Array.sub (ctr, 13))), 0w16),
+        Word32.orb (Word32.<< (Word32.fromInt (Word8.toInt (Word8Array.sub (ctr, 14))), 0w8),
+                    Word32.fromInt (Word8.toInt (Word8Array.sub (ctr, 15))))))
+      val w' = Word32.+ (w, 0w1)
+    in
+      Word8Array.update (ctr, 12, Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (w', 0w24), 0wxFF))));
+      Word8Array.update (ctr, 13, Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (w', 0w16), 0wxFF))));
+      Word8Array.update (ctr, 14, Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (w', 0w8), 0wxFF))));
+      Word8Array.update (ctr, 15, Word8.fromInt (Word32.toInt (Word32.andb (w', 0wxFF))))
+    end
+
+  fun gcmComputeJ0 (h : Word64.word * Word64.word, iv : Word8Vector.vector) : Word8Vector.vector =
+    let val ivLen = Word8Vector.length iv
+    in
+      if ivLen = 0 then fail ("AES-IV-LEN", "AES-GCM IV must be non-empty")
+      else if ivLen = 12 then
+        Word8Vector.tabulate (16, fn i =>
+          if i < 12 then Word8Vector.sub (iv, i)
+          else if i = 15 then 0w1 else 0w0)
+      else
+        let
+          val s1 = ghashFeed (h, (0w0, 0w0), iv)
+          val ivBits = Word64.* (Word64.fromInt ivLen, 0w8)
+          val (sHi, sLo) = s1
+        in
+          pairToBlock (gf128Mul ((sHi, Word64.xorb (sLo, ivBits)), h))
+        end
+    end
+
+  fun gctrCrypt (k : key, j0 : Word8Vector.vector, data : Word8Vector.vector) : Word8Vector.vector =
+    let
+      val len = Word8Vector.length data
+      val ctr = Word8Array.tabulate (16, fn i => Word8Vector.sub (j0, i))
+      val () = inc32BE ctr
+      val ks = Word8Array.array (16, 0w0)
+      val out = Word8Array.array (len, 0w0)
+      fun lp (i, kp) =
+        if i >= len then ()
+        else
+          let
+            val kp' = if kp >= 16 then (encryptBlockInto (k, ctr, ks); inc32BE ctr; 0) else kp
+            val b = Word8.xorb (Word8Vector.sub (data, i), Word8Array.sub (ks, kp'))
+          in Word8Array.update (out, i, b); lp (i + 1, kp' + 1) end
+      val () = lp (0, 16)
+    in
+      Word8Array.vector out
+    end
+
+  fun ctEqual16 (a : Word8Vector.vector, b : Word8Vector.vector) : bool =
+    if Word8Vector.length a <> 16 orelse Word8Vector.length b <> 16 then false
+    else
+      let
+        fun loop (i, diff) =
+          if i >= 16 then diff = 0w0
+          else loop (i + 1, Word8.orb (diff, Word8.xorb (Word8Vector.sub (a, i), Word8Vector.sub (b, i))))
+      in loop (0, 0w0) end
+
+  fun gcmEncrypt {key : key, iv : Word8Vector.vector, aad : Word8Vector.vector, plaintext : Word8Vector.vector}
+      : {ciphertext : Word8Vector.vector, tag : Word8Vector.vector} =
+    let
+      val h = blockToPair (encryptBlock (key, Word8Vector.tabulate (16, fn _ => 0w0)))
+      val j0 = gcmComputeJ0 (h, iv)
+      val ct = gctrCrypt (key, j0, plaintext)
+      val s = ghashCompute (h, aad, ct)
+      val eJ0 = encryptBlock (key, j0)
+      val tag = Word8Vector.tabulate (16, fn i => Word8.xorb (Word8Vector.sub (eJ0, i), Word8Vector.sub (s, i)))
+    in
+      {ciphertext = ct, tag = tag}
+    end
+
+  fun gcmDecrypt {key : key, iv : Word8Vector.vector, aad : Word8Vector.vector,
+                  ciphertext : Word8Vector.vector, tag : Word8Vector.vector}
+      : Word8Vector.vector =
+    let
+      val h = blockToPair (encryptBlock (key, Word8Vector.tabulate (16, fn _ => 0w0)))
+      val j0 = gcmComputeJ0 (h, iv)
+      val s = ghashCompute (h, aad, ciphertext)
+      val eJ0 = encryptBlock (key, j0)
+      val expectedTag = Word8Vector.tabulate (16, fn i => Word8.xorb (Word8Vector.sub (eJ0, i), Word8Vector.sub (s, i)))
+      val () =
+        if ctEqual16 (expectedTag, tag) then ()
+        else fail ("AES-GCM-AUTH", "AES-GCM authentication tag mismatch")
+    in
+      gctrCrypt (key, j0, ciphertext)
+    end
 end

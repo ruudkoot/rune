@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 17 of 17 entries documented |
+| Documentation | 23 of 23 entries documented |
 | Tests | not listed |
 | Source | [lib/archive/archive\_aes\_sig.sml](../../../../lib/archive/archive_aes_sig.sml) |
 
@@ -47,6 +47,28 @@ sig
   val <a href="#val-cbcencryptblocks">cbcEncryptBlocks</a> : cbc_state * Word8VectorSlice.slice -&gt; Word8Vector.vector
   val <a href="#val-cbcdecryptblocks">cbcDecryptBlocks</a> : cbc_state * Word8VectorSlice.slice -&gt; Word8Vector.vector
   val <a href="#val-ctrcryptle">ctrCryptLE</a> : {<a href="#fld-ctrcryptle.key">key</a> : key, <a href="#fld-ctrcryptle.initialcounter">initialCounter</a> : IntInf.int, <a href="#fld-ctrcryptle.data">data</a> : Word8Vector.vector} -&gt; Word8Vector.vector
+  val <a href="#val-cbcencryptpkcs7">cbcEncryptPkcs7</a> : {<a href="#fld-cbcencryptpkcs7.key">key</a> : key, <a href="#fld-cbcencryptpkcs7.iv">iv</a> : Word8Vector.vector, <a href="#fld-cbcencryptpkcs7.data">data</a> : Word8Vector.vector} -&gt; Word8Vector.vector
+  val <a href="#val-cbcdecryptpkcs7">cbcDecryptPkcs7</a> : {<a href="#fld-cbcdecryptpkcs7.key">key</a> : key, <a href="#fld-cbcdecryptpkcs7.iv">iv</a> : Word8Vector.vector, <a href="#fld-cbcdecryptpkcs7.data">data</a> : Word8Vector.vector} -&gt; Word8Vector.vector
+  val <a href="#val-cbcencryptw3cpad">cbcEncryptW3cPad</a> : {
+    <a href="#fld-cbcencryptw3cpad.key">key</a> : key,
+    <a href="#fld-cbcencryptw3cpad.iv">iv</a> : Word8Vector.vector,
+    <a href="#fld-cbcencryptw3cpad.padbytes">padBytes</a> : Word8Vector.vector,
+    <a href="#fld-cbcencryptw3cpad.data">data</a> : Word8Vector.vector
+  } -&gt; Word8Vector.vector
+  val <a href="#val-cbcdecryptw3cpad">cbcDecryptW3cPad</a> : {<a href="#fld-cbcdecryptw3cpad.key">key</a> : key, <a href="#fld-cbcdecryptw3cpad.iv">iv</a> : Word8Vector.vector, <a href="#fld-cbcdecryptw3cpad.data">data</a> : Word8Vector.vector} -&gt; Word8Vector.vector
+  val <a href="#val-gcmencrypt">gcmEncrypt</a> : {
+    <a href="#fld-gcmencrypt.key">key</a> : key,
+    <a href="#fld-gcmencrypt.iv">iv</a> : Word8Vector.vector,
+    <a href="#fld-gcmencrypt.aad">aad</a> : Word8Vector.vector,
+    <a href="#fld-gcmencrypt.plaintext">plaintext</a> : Word8Vector.vector
+  } -&gt; {ciphertext : Word8Vector.vector, tag : Word8Vector.vector}
+  val <a href="#val-gcmdecrypt">gcmDecrypt</a> : {
+    <a href="#fld-gcmdecrypt.key">key</a> : key,
+    <a href="#fld-gcmdecrypt.iv">iv</a> : Word8Vector.vector,
+    <a href="#fld-gcmdecrypt.aad">aad</a> : Word8Vector.vector,
+    <a href="#fld-gcmdecrypt.ciphertext">ciphertext</a> : Word8Vector.vector,
+    <a href="#fld-gcmdecrypt.tag">tag</a> : Word8Vector.vector
+  } -&gt; Word8Vector.vector
 end
 </pre>
 
@@ -239,6 +261,122 @@ val ctrCryptLE : {key : key, initialCounter : IntInf.int, data : Word8Vector.vec
 | <a name="fld-ctrcryptle.key"></a>`key` | `key` |  |
 | <a name="fld-ctrcryptle.initialcounter"></a>`initialCounter` | `IntInf.int` |  |
 | <a name="fld-ctrcryptle.data"></a>`data` | `Word8Vector.vector` |  |
+
+### <a name="val-cbcencryptpkcs7"></a>`cbcEncryptPkcs7`
+
+```sml
+val cbcEncryptPkcs7 : {key : key, iv : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector
+```
+
+`cbcEncryptPkcs7 {key, iv, data}` encrypts `data` under AES-CBC with RFC 5652 PKCS\#7 padding (1..16 bytes).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-cbcencryptpkcs7.key"></a>`key` | `key` |  |
+| <a name="fld-cbcencryptpkcs7.iv"></a>`iv` | `Word8Vector.vector` |  |
+| <a name="fld-cbcencryptpkcs7.data"></a>`data` | `Word8Vector.vector` |  |
+
+### <a name="val-cbcdecryptpkcs7"></a>`cbcDecryptPkcs7`
+
+```sml
+val cbcDecryptPkcs7 : {key : key, iv : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector
+```
+
+`cbcDecryptPkcs7 {key, iv, data}` decrypts PKCS\#7-padded AES-CBC ciphertext.
+
+**Raises** [`AesError`](#exn-aeserror) with `"AES-PAD"` if padding is invalid.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-cbcdecryptpkcs7.key"></a>`key` | `key` |  |
+| <a name="fld-cbcdecryptpkcs7.iv"></a>`iv` | `Word8Vector.vector` |  |
+| <a name="fld-cbcdecryptpkcs7.data"></a>`data` | `Word8Vector.vector` |  |
+
+### <a name="val-cbcencryptw3cpad"></a>`cbcEncryptW3cPad`
+
+```sml
+val cbcEncryptW3cPad : {
+  key : key,
+  iv : Word8Vector.vector,
+  padBytes : Word8Vector.vector,
+  data : Word8Vector.vector
+} -> Word8Vector.vector
+```
+
+`cbcEncryptW3cPad {key, iv, padBytes, data}` encrypts `data` under AES-CBC with W3C XML Encryption 1.1 section 5.2 padding.
+
+Pads with `p - 1` bytes from `padBytes` (zero-filled if shorter) followed by the final length byte `p` in `1..16` (OASIS ODF 1.2/1.3 default).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-cbcencryptw3cpad.key"></a>`key` | `key` |  |
+| <a name="fld-cbcencryptw3cpad.iv"></a>`iv` | `Word8Vector.vector` |  |
+| <a name="fld-cbcencryptw3cpad.padbytes"></a>`padBytes` | `Word8Vector.vector` |  |
+| <a name="fld-cbcencryptw3cpad.data"></a>`data` | `Word8Vector.vector` |  |
+
+### <a name="val-cbcdecryptw3cpad"></a>`cbcDecryptW3cPad`
+
+```sml
+val cbcDecryptW3cPad : {key : key, iv : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector
+```
+
+`cbcDecryptW3cPad {key, iv, data}` decrypts W3C XML Encryption 1.1 padded AES-CBC ciphertext.
+
+**Raises** [`AesError`](#exn-aeserror) with `"AES-PAD"` if the final length byte is outside `1..16`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-cbcdecryptw3cpad.key"></a>`key` | `key` |  |
+| <a name="fld-cbcdecryptw3cpad.iv"></a>`iv` | `Word8Vector.vector` |  |
+| <a name="fld-cbcdecryptw3cpad.data"></a>`data` | `Word8Vector.vector` |  |
+
+### <a name="val-gcmencrypt"></a>`gcmEncrypt`
+
+```sml
+val gcmEncrypt : {
+  key : key,
+  iv : Word8Vector.vector,
+  aad : Word8Vector.vector,
+  plaintext : Word8Vector.vector
+} -> {ciphertext : Word8Vector.vector, tag : Word8Vector.vector}
+```
+
+`gcmEncrypt {key, iv, aad, plaintext}` performs NIST SP 800-38D AES-GCM authenticated encryption.
+
+Returns `{ciphertext, tag}` with a 16-byte authentication tag.
+
+**Example** `let val k = expandKey (Word8Vector.tabulate (16, fn _ => 0w0)) val iv = Word8Vector.tabulate (12, fn _ => 0w0) val {ciphertext, tag} = gcmEncrypt {key = k, iv = iv, aad = Word8Vector.fromList [], plaintext = Byte.stringToBytes "odf"} in gcmDecrypt {key = k, iv = iv, aad = Word8Vector.fromList [], ciphertext = ciphertext, tag = tag} = Byte.stringToBytes "odf" end`
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-gcmencrypt.key"></a>`key` | `key` |  |
+| <a name="fld-gcmencrypt.iv"></a>`iv` | `Word8Vector.vector` |  |
+| <a name="fld-gcmencrypt.aad"></a>`aad` | `Word8Vector.vector` |  |
+| <a name="fld-gcmencrypt.plaintext"></a>`plaintext` | `Word8Vector.vector` |  |
+
+### <a name="val-gcmdecrypt"></a>`gcmDecrypt`
+
+```sml
+val gcmDecrypt : {
+  key : key,
+  iv : Word8Vector.vector,
+  aad : Word8Vector.vector,
+  ciphertext : Word8Vector.vector,
+  tag : Word8Vector.vector
+} -> Word8Vector.vector
+```
+
+`gcmDecrypt {key, iv, aad, ciphertext, tag}` verifies `tag` in constant time and decrypts NIST SP 800-38D AES-GCM ciphertext.
+
+**Raises** [`AesError`](#exn-aeserror) with `"AES-GCM-AUTH"` on authentication failure.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-gcmdecrypt.key"></a>`key` | `key` |  |
+| <a name="fld-gcmdecrypt.iv"></a>`iv` | `Word8Vector.vector` |  |
+| <a name="fld-gcmdecrypt.aad"></a>`aad` | `Word8Vector.vector` |  |
+| <a name="fld-gcmdecrypt.ciphertext"></a>`ciphertext` | `Word8Vector.vector` |  |
+| <a name="fld-gcmdecrypt.tag"></a>`tag` | `Word8Vector.vector` |  |
 
 ---
 

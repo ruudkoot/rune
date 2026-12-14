@@ -1,6 +1,6 @@
 # Index: M
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [i](i.md) [k](k.md) **m** [n](n.md) [o](o.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [i](i.md) [k](k.md) **m** [n](n.md) [o](o.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md)
 
 - `mkdirsSafe` (val): [ARCHIVE_FS](../sig/ARCHIVE_FS.md#val-mkdirssafe)
 - `modeBitsToPosix` (val): [ARCHIVE_FS](../sig/ARCHIVE_FS.md#val-modebitstoposix)

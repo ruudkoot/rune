@@ -60,6 +60,9 @@ sig
   (* `addEntry w (hdr, data)` writes one whole entry to `w`. *)
   val addEntry : writer -> Zip.entry_header * Word8Vector.vector -> unit
 
+  (* `addStoredRaw w {name, data, dosTime}` writes an uncompressed entry with zero extra fields and no Data Descriptor (ODF/EPUB offset-30 `mimetype`). *)
+  val addStoredRaw : writer -> {name : string, data : Word8Vector.vector, dosTime : DateTime.plain option} -> unit
+
   (* `addDirectory w name` writes an empty directory entry (appending `/` if absent). *)
   val addDirectory : writer -> string -> unit
 

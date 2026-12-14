@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`ARCHIVE_AES`](../sig/ARCHIVE_AES.md) |
 | Status | required |
-| Members | 17 |
+| Members | 23 |
 | Tests | not listed |
 | Source | [lib/archive/archive\_aes.sml](../../../../lib/archive/archive_aes.sml) |
 
@@ -31,8 +31,12 @@ What each means is on [`ARCHIVE_AES`](../sig/ARCHIVE_AES.md); the types are this
 | exception | [`AesError`](../sig/ARCHIVE_AES.md#exn-aeserror) | `of {code : string, message : string}` |
 | val | [`cbcDecrypt`](../sig/ARCHIVE_AES.md#val-cbcdecrypt) | `{data : Word8Vector.vector, iv : Word8Vector.vector, key : key} -> Word8Vector.vector` |
 | val | [`cbcDecryptBlocks`](../sig/ARCHIVE_AES.md#val-cbcdecryptblocks) | `cbc_state * Word8VectorSlice.slice -> Word8Vector.vector` |
+| val | [`cbcDecryptPkcs7`](../sig/ARCHIVE_AES.md#val-cbcdecryptpkcs7) | `{data : Word8Vector.vector, iv : Word8Vector.vector, key : key} -> Word8Vector.vector` |
+| val | [`cbcDecryptW3cPad`](../sig/ARCHIVE_AES.md#val-cbcdecryptw3cpad) | `{data : Word8Vector.vector, iv : Word8Vector.vector, key : key} -> Word8Vector.vector` |
 | val | [`cbcEncrypt`](../sig/ARCHIVE_AES.md#val-cbcencrypt) | `{data : Word8Vector.vector, iv : Word8Vector.vector, key : key} -> Word8Vector.vector` |
 | val | [`cbcEncryptBlocks`](../sig/ARCHIVE_AES.md#val-cbcencryptblocks) | `cbc_state * Word8VectorSlice.slice -> Word8Vector.vector` |
+| val | [`cbcEncryptPkcs7`](../sig/ARCHIVE_AES.md#val-cbcencryptpkcs7) | `{data : Word8Vector.vector, iv : Word8Vector.vector, key : key} -> Word8Vector.vector` |
+| val | [`cbcEncryptW3cPad`](../sig/ARCHIVE_AES.md#val-cbcencryptw3cpad) | `{data : Word8Vector.vector, iv : Word8Vector.vector, key : key, padBytes : Word8Vector.vector} -> Word8Vector.vector` |
 | val | [`cbcEncryptZeroPad`](../sig/ARCHIVE_AES.md#val-cbcencryptzeropad) | `{data : Word8Vector.vector, iv : Word8Vector.vector, key : key} -> Word8Vector.vector` |
 | val | [`ctrCryptLE`](../sig/ARCHIVE_AES.md#val-ctrcryptle) | `{data : Word8Vector.vector, initialCounter : IntInf.int, key : key} -> Word8Vector.vector` |
 | val | [`decryptBlock`](../sig/ARCHIVE_AES.md#val-decryptblock) | `key * Word8Vector.vector -> Word8Vector.vector` |
@@ -42,6 +46,8 @@ What each means is on [`ARCHIVE_AES`](../sig/ARCHIVE_AES.md); the types are this
 | val | [`encryptBlock`](../sig/ARCHIVE_AES.md#val-encryptblock) | `key * Word8Vector.vector -> Word8Vector.vector` |
 | val | [`encryptBlockInto`](../sig/ARCHIVE_AES.md#val-encryptblockinto) | `key * Word8Array.array * Word8Array.array -> unit` |
 | val | [`expandKey`](../sig/ARCHIVE_AES.md#val-expandkey) | `Word8Vector.vector -> key` |
+| val | [`gcmDecrypt`](../sig/ARCHIVE_AES.md#val-gcmdecrypt) | `{aad : Word8Vector.vector, ciphertext : Word8Vector.vector, iv : Word8Vector.vector, key : key, tag : Word8Vector.vector} -> Word8Vector.vector` |
+| val | [`gcmEncrypt`](../sig/ARCHIVE_AES.md#val-gcmencrypt) | `{aad : Word8Vector.vector, iv : Word8Vector.vector, key : key, plaintext : Word8Vector.vector} -> {ciphertext : Word8Vector.vector, tag : Word8Vector.vector}` |
 | val | [`newCbcState`](../sig/ARCHIVE_AES.md#val-newcbcstate) | `{iv : Word8Vector.vector, key : key} -> cbc_state` |
 
 ---

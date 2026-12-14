@@ -564,6 +564,13 @@
     },
     {
      "kind": "val",
+     "name": "prependStoredRaw",
+     "spec": "val prependStoredRaw : editor -> {name : string, data : Word8Vector.vector, dosTime : DateTime.plain option} -> unit",
+     "doc": "`prependStoredRaw ed {name, data, dosTime}` places `name` as entry 0, stored uncompressed with zero extra fields and no Data Descriptor.\n\n",
+     "page": "sig/ZIP_EDITOR.md#val-prependstoredraw"
+    },
+    {
+     "kind": "val",
      "name": "addFile",
      "spec": "val addFile : editor -> Zip.entry_header * string -> unit",
      "doc": "`addFile ed (hdr, diskPath)` queues adding a new entry streamed from `diskPath`.\n\n",
@@ -1041,6 +1048,13 @@
      "spec": "val addEntry : writer -> Zip.entry_header * Word8Vector.vector -> unit",
      "doc": "`addEntry w (hdr, data)` writes one whole entry to `w`.\n\n",
      "page": "sig/ZIP_STREAM.md#val-addentry"
+    },
+    {
+     "kind": "val",
+     "name": "addStoredRaw",
+     "spec": "val addStoredRaw : writer -> {name : string, data : Word8Vector.vector, dosTime : DateTime.plain option} -> unit",
+     "doc": "`addStoredRaw w {name, data, dosTime}` writes an uncompressed entry with zero extra fields and no Data Descriptor (ODF/EPUB offset-30 `mimetype`).\n\n",
+     "page": "sig/ZIP_STREAM.md#val-addstoredraw"
     },
     {
      "kind": "val",

@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 28 of 28 entries documented |
+| Documentation | 29 of 29 entries documented |
 | Tests | not listed |
 | Source | [lib/zip/zip\_stream\_sig.sml](../../../../lib/zip/zip_stream_sig.sml) |
 
@@ -66,6 +66,7 @@ sig
   val <a href="#val-writetofile">writeToFile</a> : Zip.write_options -&gt; string -&gt; writer
   val <a href="#val-writetobytes">writeToBytes</a> : Zip.write_options -&gt; writer * (unit -&gt; Word8Vector.vector)
   val <a href="#val-addentry">addEntry</a> : writer -&gt; Zip.entry_header * Word8Vector.vector -&gt; unit
+  val <a href="#val-addstoredraw">addStoredRaw</a> : writer -&gt; {<a href="#fld-addstoredraw.name">name</a> : string, <a href="#fld-addstoredraw.data">data</a> : Word8Vector.vector, <a href="#fld-addstoredraw.dostime">dosTime</a> : DateTime.plain option} -&gt; unit
   val <a href="#val-adddirectory">addDirectory</a> : writer -&gt; string -&gt; unit
   val <a href="#val-addsymlink">addSymlink</a> : writer -&gt; {<a href="#fld-addsymlink.name">name</a> : string, <a href="#fld-addsymlink.target">target</a> : string, <a href="#fld-addsymlink.mtime">mtime</a> : DateTime.instant option} -&gt; unit
   val <a href="#val-beginentry">beginEntry</a> : writer -&gt; Zip.entry_header -&gt; entry_writer
@@ -215,6 +216,20 @@ val addEntry : writer -> Zip.entry_header * Word8Vector.vector -> unit
 ```
 
 `addEntry w (hdr, data)` writes one whole entry to `w`.
+
+### <a name="val-addstoredraw"></a>`addStoredRaw`
+
+```sml
+val addStoredRaw : writer -> {name : string, data : Word8Vector.vector, dosTime : DateTime.plain option} -> unit
+```
+
+`addStoredRaw w {name, data, dosTime}` writes an uncompressed entry with zero extra fields and no Data Descriptor (ODF/EPUB offset-30 `mimetype`).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-addstoredraw.name"></a>`name` | `string` |  |
+| <a name="fld-addstoredraw.data"></a>`data` | `Word8Vector.vector` |  |
+| <a name="fld-addstoredraw.dostime"></a>`dosTime` | `DateTime.plain option` |  |
 
 ### <a name="val-adddirectory"></a>`addDirectory`
 

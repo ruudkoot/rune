@@ -65,4 +65,50 @@ sig
 
   (* `ctrCryptLE {key, initialCounter, data}` applies little-endian 128-bit counter-mode AES keystream (WinZip AE-1/AE-2 starts at `1`). *)
   val ctrCryptLE : {key : key, initialCounter : IntInf.int, data : Word8Vector.vector} -> Word8Vector.vector
+
+  (* `cbcEncryptPkcs7 {key, iv, data}` encrypts `data` under AES-CBC with RFC 5652 PKCS#7 padding (1..16 bytes). *)
+  val cbcEncryptPkcs7 : {key : key, iv : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector
+
+  (* `cbcDecryptPkcs7 {key, iv, data}` decrypts PKCS#7-padded AES-CBC ciphertext.
+
+     Raises: `AesError` with `"AES-PAD"` if padding is invalid. *)
+  val cbcDecryptPkcs7 : {key : key, iv : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector
+
+  (* `cbcEncryptW3cPad {key, iv, padBytes, data}` encrypts `data` under AES-CBC with W3C XML Encryption 1.1 section 5.2 padding.
+
+     Pads with `p - 1` bytes from `padBytes` (zero-filled if shorter) followed by the final length byte `p` in `1..16` (OASIS ODF 1.2/1.3 default). *)
+  val cbcEncryptW3cPad : {
+    key : key,
+    iv : Word8Vector.vector,
+    padBytes : Word8Vector.vector,
+    data : Word8Vector.vector
+  } -> Word8Vector.vector
+
+  (* `cbcDecryptW3cPad {key, iv, data}` decrypts W3C XML Encryption 1.1 padded AES-CBC ciphertext.
+
+     Raises: `AesError` with `"AES-PAD"` if the final length byte is outside `1..16`. *)
+  val cbcDecryptW3cPad : {key : key, iv : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector
+
+  (* `gcmEncrypt {key, iv, aad, plaintext}` performs NIST SP 800-38D AES-GCM authenticated encryption.
+
+     Returns `{ciphertext, tag}` with a 16-byte authentication tag.
+
+     Example: `let val k = expandKey (Word8Vector.tabulate (16, fn _ => 0w0)) val iv = Word8Vector.tabulate (12, fn _ => 0w0) val {ciphertext, tag} = gcmEncrypt {key = k, iv = iv, aad = Word8Vector.fromList [], plaintext = Byte.stringToBytes "odf"} in gcmDecrypt {key = k, iv = iv, aad = Word8Vector.fromList [], ciphertext = ciphertext, tag = tag} = Byte.stringToBytes "odf" end` *)
+  val gcmEncrypt : {
+    key : key,
+    iv : Word8Vector.vector,
+    aad : Word8Vector.vector,
+    plaintext : Word8Vector.vector
+  } -> {ciphertext : Word8Vector.vector, tag : Word8Vector.vector}
+
+  (* `gcmDecrypt {key, iv, aad, ciphertext, tag}` verifies `tag` in constant time and decrypts NIST SP 800-38D AES-GCM ciphertext.
+
+     Raises: `AesError` with `"AES-GCM-AUTH"` on authentication failure. *)
+  val gcmDecrypt : {
+    key : key,
+    iv : Word8Vector.vector,
+    aad : Word8Vector.vector,
+    ciphertext : Word8Vector.vector,
+    tag : Word8Vector.vector
+  } -> Word8Vector.vector
 end

@@ -4,7 +4,7 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `AesError`: [`expandKey`](sig/ARCHIVE_AES.md#val-expandkey) of ARCHIVE_AES, [`cbcEncrypt`](sig/ARCHIVE_AES.md#val-cbcencrypt) of ARCHIVE_AES, [`cbcDecrypt`](sig/ARCHIVE_AES.md#val-cbcdecrypt) of ARCHIVE_AES, [`ecbDecrypt`](sig/ARCHIVE_AES.md#val-ecbdecrypt) of ARCHIVE_AES
+- `AesError`: [`expandKey`](sig/ARCHIVE_AES.md#val-expandkey) of ARCHIVE_AES, [`cbcEncrypt`](sig/ARCHIVE_AES.md#val-cbcencrypt) of ARCHIVE_AES, [`cbcDecrypt`](sig/ARCHIVE_AES.md#val-cbcdecrypt) of ARCHIVE_AES, [`ecbDecrypt`](sig/ARCHIVE_AES.md#val-ecbdecrypt) of ARCHIVE_AES, [`cbcDecryptPkcs7`](sig/ARCHIVE_AES.md#val-cbcdecryptpkcs7) of ARCHIVE_AES, [`cbcDecryptW3cPad`](sig/ARCHIVE_AES.md#val-cbcdecryptw3cpad) of ARCHIVE_AES, [`gcmDecrypt`](sig/ARCHIVE_AES.md#val-gcmdecrypt) of ARCHIVE_AES
 - `IO.Io`: [`fromFile`](sig/ARCHIVE_IO.md#val-fromfile) of ARCHIVE_IO, [`readExact`](sig/ARCHIVE_IO.md#val-readexact) of ARCHIVE_IO, [`patchAt`](sig/ARCHIVE_IO.md#val-patchat) of ARCHIVE_IO
 - `Subscript`: [`readAt`](sig/ARCHIVE_IO.md#val-readat) of ARCHIVE_IO
 

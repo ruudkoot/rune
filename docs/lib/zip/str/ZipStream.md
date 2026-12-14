@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`ZIP_STREAM`](../sig/ZIP_STREAM.md) |
 | Status | required |
-| Members | 28 |
+| Members | 29 |
 | Tests | not listed |
 | Source | [lib/zip/zip\_stream.sml](../../../../lib/zip/zip_stream.sml) |
 
@@ -32,6 +32,7 @@ What each means is on [`ZIP_STREAM`](../sig/ZIP_STREAM.md); the types are this s
 | type | [`writer`](../sig/ZIP_STREAM.md#type-writer) | *a type of its own* |
 | val | [`addDirectory`](../sig/ZIP_STREAM.md#val-adddirectory) | `writer -> string -> unit` |
 | val | [`addEntry`](../sig/ZIP_STREAM.md#val-addentry) | `writer -> {comment : string, deflateLevel : Deflate.level option, dosTime : DateTime.plain option, encryption : (ZipFormat.encryption * string) option, externalAttrs : Word32.word option, extra : ZipFormat.extra_field list, kind : ZipFormat.entry_kind, method : ZipFormat.method option, mtime : DateTime.instant option, name : string, unixMode : Word32.word option} * Word8Vector.vector -> unit` |
+| val | [`addStoredRaw`](../sig/ZIP_STREAM.md#val-addstoredraw) | `writer -> {data : Word8Vector.vector, dosTime : DateTime.plain option, name : string} -> unit` |
 | val | [`addSymlink`](../sig/ZIP_STREAM.md#val-addsymlink) | `writer -> {mtime : DateTime.instant option, name : string, target : string} -> unit` |
 | val | [`beginEntry`](../sig/ZIP_STREAM.md#val-beginentry) | `writer -> {comment : string, deflateLevel : Deflate.level option, dosTime : DateTime.plain option, encryption : (ZipFormat.encryption * string) option, externalAttrs : Word32.word option, extra : ZipFormat.extra_field list, kind : ZipFormat.entry_kind, method : ZipFormat.method option, mtime : DateTime.instant option, name : string, unixMode : Word32.word option} -> entry_writer` |
 | val | [`copyRawEntry`](../sig/ZIP_STREAM.md#val-copyrawentry) | `writer -> Zip.archive * {comment : string, compressedSize : IntInf.int, crc32 : Word32.word, dosTime : DateTime.plain, encryption : ZipFormat.encryption, externalAttrs : Word32.word, extra : ZipFormat.extra_field list, flags : {centralDirEncrypted : bool, dataDescriptor : bool, encrypted : bool, lzmaEosMarker : bool, raw : Word32.word, strongEncryption : bool, utf8 : bool}, gid : IntInf.int option, hostOs : ZipFormat.host_os, index : int, internalAttrs : int, isZip64 : bool, kind : ZipFormat.entry_kind, localHeaderOffset : IntInf.int, method : ZipFormat.method, name : string, rawComment : Word8Vector.vector, rawExtra : Word8Vector.vector, rawName : Word8Vector.vector, uid : IntInf.int option, uncompressedSize : IntInf.int, unixMode : Word32.word option, utcTime : DateTime.instant option, versionMadeBy : int, versionNeeded : int} -> unit` |

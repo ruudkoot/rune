@@ -11,7 +11,8 @@ documented when a comment describes it, alone or together with the entry before 
 | [`FNV1A`](sig/FNV1A.md) | 13 | 13 | 100% | 11 | 11 |
 | [`HMAC`](sig/HMAC.md) | 4 | 4 | 100% | 3 | 3 |
 | [`MURMUR2`](sig/MURMUR2.md) | 1 | 1 | 100% | 1 | 1 |
-| **all** | 32 | 32 | 100% | 24 | 24 |
+| [`PBKDF2`](sig/PBKDF2.md) | 1 | 1 | 100% | 1 | 1 |
+| **all** | 33 | 33 | 100% | 25 | 25 |
 
 ## Members a signature describes
 
@@ -20,12 +21,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-13 structures have a page, with 96 members, of which 96 (100%) are described by a signature.
+16 structures have a page, with 99 members, of which 99 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 8 of them, in [`CONSTANT_TIME`](sig/CONSTANT_TIME.md) (1), [`DIGEST`](sig/DIGEST.md) (1), [`FNV1A`](sig/FNV1A.md) (2), [`HMAC`](sig/HMAC.md) (3), [`MURMUR2`](sig/MURMUR2.md) (1).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 9 of them, in [`CONSTANT_TIME`](sig/CONSTANT_TIME.md) (1), [`DIGEST`](sig/DIGEST.md) (1), [`FNV1A`](sig/FNV1A.md) (2), [`HMAC`](sig/HMAC.md) (3), [`MURMUR2`](sig/MURMUR2.md) (1), [`PBKDF2`](sig/PBKDF2.md) (1).
 
 ## Laws that are run
 

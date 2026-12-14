@@ -7,6 +7,7 @@
 - `addDirectory` (val): [ZIP_EDITOR](../sig/ZIP_EDITOR.md#val-adddirectory), [ZIP_STREAM](../sig/ZIP_STREAM.md#val-adddirectory)
 - `addEntry` (val): [ZIP_STREAM](../sig/ZIP_STREAM.md#val-addentry)
 - `addFile` (val): [ZIP_EDITOR](../sig/ZIP_EDITOR.md#val-addfile)
+- `addStoredRaw` (val): [ZIP_STREAM](../sig/ZIP_STREAM.md#val-addstoredraw)
 - `addSymlink` (val): [ZIP_EDITOR](../sig/ZIP_EDITOR.md#val-addsymlink), [ZIP_STREAM](../sig/ZIP_STREAM.md#val-addsymlink)
 - `Aes128` (con): [ZIP_FORMAT](../sig/ZIP_FORMAT.md#con-aes128)
 - `Aes192` (con): [ZIP_FORMAT](../sig/ZIP_FORMAT.md#con-aes192)

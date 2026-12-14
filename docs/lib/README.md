@@ -58,6 +58,7 @@ Library is what every program starts with.
 | [XSLT](xslt/README.md) `xslt` | XSL Transformations (XSLT) 3.0 compiler, package linker, and transformation engine over `lib/xml`, `lib/xdm`, and `lib/xpath`. |
 | [XProc](xproc/README.md) `xproc` | XProc 3.0 XML Pipeline Language compiler, multi-content-type port scheduler, and Standard Step Library over `lib/xml`, `lib/xinclude`, `lib/xdm`, `lib/xpath`, `lib/xsd`, `lib/relaxng`, `lib/xquery`, and `lib/xslt`. |
 | [CSS](css/README.md) `css` | Non-rendering W3C CSS parsing, value evaluation, selector matching, media query evaluation, structured stylesheets, and Level 4 cascading over `Xml.document`. |
+| [XML Digital Signatures](xmldsig/README.md) `xmldsig` | W3C XML Digital Signatures 1.1 (`xmldsig-core1`), ETSI EN 319 132-1 XAdES-BES (`QualifyingProperties`), X.509 DER certificate inspection and generation (`lib/asn1`), Canonical XML 1.0 / 1.1 / Exclusive C14N 1.0 (`lib/xml`), SHA-1/256/384/512 (`lib/digest`), and pure Standard ML '97 RSA PKCS\#1 v1.5 and deterministic RFC 6979 ECDSA P-256/P-384 signing and verification. Shared by `lib/opc` and `lib/odf`. |
 
 ## Protocols
 
@@ -80,6 +81,7 @@ Library is what every program starts with.
 | [ASN.1](asn1/README.md) `asn1` | Pure Standard ML '97 Abstract Syntax Notation One (ASN.1) library covering ITU-T X.680-X.683 schema compilation and validation, strict non-malleable ITU-T X.690 (`DER` default, `BER`, `CER`), RFC 7468 PEM bundles, ITU-T X.680 Value Notation (`lib/pretty`), ITU-T X.693 `XER`/`CXER` (`lib/xml`), ITU-T X.697 `JER` (`lib/json`), ITU-T X.696 `OER`/`COER`, ITU-T X.691 `PER` (`UPER`/`CUPER`/`APER`/`CAPER`), `lib/calendar` temporal codecs, constant-memory streaming (`Asn1Stream`), and lossless minimal-diff CST updaters with Huet zippers for both binary/PEM files (`Asn1Doc`, `Asn1Cursor`) and `.asn` schema source files (`Asn1SchemaDoc`, `Asn1SchemaCursor`). |
 | [Open Packaging Conventions](opc/README.md) `opc` | Pure Standard ML '97 implementation of ISO/IEC 29500-2:2021 (Open Packaging Conventions), ISO/IEC 29500-3:2015 (Markup Compatibility and Extensibility), Microsoft `[MS-CFB]` OLE2 Compound File Binary (v3/v4), Microsoft `[MS-OFFCRYPTO]` Agile and Standard Office encryption, Flat OPC (`pkg:package`), and ISO/IEC 29500-2 section 13 XML Digital Signatures over `lib/zip`, `lib/xml`, `lib/asn1`, `lib/digest`, `lib/calendar`, and `lib/archive`. |
 | [Office Open XML](ooxml/README.md) `ooxml` | Pure Standard ML '97 Office Open XML (ISO/IEC 29500-1 Strict, ISO/IEC 29500-4 Transitional, and Office 2010-365 extensions) library built over `lib/opc`, `lib/xml`, `lib/xsd`, `lib/zip`, `lib/color`, `lib/geom2d`, `lib/font`, `lib/calendar`, and `lib/math`. Provides reading, from-scratch creation, \$O(1)\$-memory worksheet streaming, ECMA-376 formula evaluation, three-tier validation (OPC + semantic + XSD via `lib/xsd`), and preservation-first lossless surgical updating for WordprocessingML (`.docx`/`.docm`), SpreadsheetML (`.xlsx`/`.xlsm`), PresentationML (`.pptx`/`.pptm`), DrawingML, OMML math, Charts, and VML. |
+| [OpenDocument Format](odf/README.md) `odf` | Pure Standard ML '97 implementation of OASIS OpenDocument Format 1.2, 1.3 (ISO/IEC 26300:2025), and 1.4 across all four normative parts: Packages (ZIP with byte-offset-30 `mimetype`, `META-INF/manifest.xml`, embedded subdocuments, bidirectional Flat XML `.fodt`/`.fods`/`.fodp`/`.fodg`, per-entry Blowfish-CFB / AES-256-CBC W3C-pad / ODF 1.4 AES-256-GCM + RFC 9106 Argon2id encryption, XMLDSig + ETSI XAdES-BES over `lib/xmldsig`, and `manifest.rdf` metadata), Schema (styles cascade, `number:*` data styles, MathML \<-\> `lib/font` `FontMath`, Charts, Drawings over `lib/svg`/`lib/geom2d`/ `lib/geom3d`, Text `.odt`, Spreadsheets `.ods` \+ \$O(1)\$-memory `OdfOdsStream`, and Presentations/Drawings `.odp`/`.odg`), Part 4 OpenFormula (`of:=...`) evaluation, preservation-first lossless surgical editing, and three-tier validation including direct pure-SML OASIS RELAX NG validation via `lib/relaxng`. |
 
 ## Compiler tools
 
@@ -91,7 +93,7 @@ Library is what every program starts with.
 
 | Library |  |
 | --- | --- |
-| [Digests](digest/README.md) `digest` | Streaming cryptographic digests (SHA-1, SHA-256, SHA-384, SHA-512, and MD5), HMAC (`HmacFn`, `HmacSha1`, `HmacSha256`, `HmacSha384`, `HmacSha512`, `HmacMd5`), constant-time byte comparison (`ConstantTime`), portable 32/64-bit FNV-1a (`Fnv1a`), and MurmurHash2 (`Murmur2`). Hexadecimal encoding lives in `lib/binary`. |
+| [Digests](digest/README.md) `digest` | Streaming cryptographic digests (SHA-1, SHA-256, SHA-384, SHA-512, and MD5), HMAC (`HmacFn`, `HmacSha1`, `HmacSha256`, `HmacSha384`, `HmacSha512`, `HmacMd5`), PBKDF2 (`Pbkdf2Fn`, `Pbkdf2Sha1`, `Pbkdf2Sha256`, `Pbkdf2Sha512`), constant-time byte comparison (`ConstantTime`), portable 32/64-bit FNV-1a (`Fnv1a`), and MurmurHash2 (`Murmur2`). Hexadecimal encoding lives in `lib/binary`. |
 
 ## Compression
 
