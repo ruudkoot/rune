@@ -126,9 +126,73 @@ struct
     case !languageAt (#file (spanOfTy t)) of
       SOME l => HsLanguage.has (l, HsLanguage.LiberalTypeSynonyms)
     | NONE => false
-  fun liberalHint ({file, ...} : HsSource.span) =
+
+  (* the head of an application of the checker's types and its arguments *)
+  fun tySpine (T.TAp (f, a), args) = tySpine (f, a :: args)
+    | tySpine (h, args) = (h, args)
+
+  (* LiberalTypeSynonyms: a type with each synonym that heads an
+     application of all its parameters expanded, after the expansion of
+     the synonym it was an argument of *)
+  fun expandSynonyms env t =
+    let
+      fun go t =
+        case tySpine (t, []) of
+          (h as T.TCon key, args) =>
+            let val args' = List.map go args
+            in
+              case find (env, key) of
+                SOME {synonym = SOME rhs, params, ...} =>
+                  if length args' >= params then
+                    go (T.apply (T.substGen (List.take (args', params), rhs), List.drop (args', params)))
+                  else T.apply (h, args')
+              | _ => T.apply (h, args')
+            end
+        | (h, []) => h
+        | (h, args) => T.apply (h, List.map go args)
+    in
+      go t
+    end
+
+  (* the first synonym of a type still applied to fewer arguments than its
+     parameters, after expansion *)
+  fun partialSynonym env t =
+    let
+      fun first [] = NONE
+        | first (x :: xs) = case partialSynonym env x of SOME p => SOME p | NONE => first xs
+    in
+      case tySpine (t, []) of
+        (T.TCon key, args) =>
+          (case find (env, key) of
+             SOME {synonym = SOME _, params, ...} =>
+               if length args < params then SOME (key, length args, params) else first args
+           | _ => first args)
+      | (_, args) => first args
+    end
+
+  (* the type `t` as the checker's with no synonym expanded, a type
+     variable a constructor of its own *)
+  fun unexpanded (A.T (_, x)) =
+    case x of
+      A.TVar (A.Name (_, {name, ...})) => T.TCon ("'" ^ name)
+    | A.TCon n => T.TCon (keyOf n)
+    | A.TApp (f, a) => T.TAp (unexpanded f, unexpanded a)
+    | A.TFun (a, b) => T.fn_ (unexpanded a, unexpanded b)
+    | A.TList t => T.list (unexpanded t)
+    | A.TTuple ts => T.tuple (List.map unexpanded ts)
+    | A.TParen t => unexpanded t
+    | A.TForall (_, _, t) => unexpanded t
+    | A.TSeq _ => T.TCon "?"
+
+  (* D11's hint at a synonym given fewer arguments than its parameters in
+     the type `whole`, where LiberalTypeSynonyms would accept it: where
+     each synonym is applied to all its parameters once they are
+     expanded *)
+  fun liberalHint (env, whole, {file, ...} : HsSource.span) =
     case !languageAt file of
-      SOME l => "\n" ^ HsLanguage.hint (l, HsLanguage.One "LiberalTypeSynonyms")
+      SOME l =>
+        if isSome (partialSynonym env (expandSynonyms env (unexpanded whole))) then ""
+        else "\n" ^ HsLanguage.hint (l, HsLanguage.One "LiberalTypeSynonyms")
     | NONE => ""
 
   fun kindOf ({env, classKind, vars} : kenv) t =
@@ -145,7 +209,7 @@ struct
                  if args < params then
                    err (span, "the type synonym `" ^ (case n of A.Name (_, {name, ...}) => name) ^ "` is applied to " ^
                               Int.toString args ^ " of its " ^ Int.toString params ^ " parameters: a synonym is always " ^
-                              "applied to all of them" ^ liberalHint span)
+                              "applied to all of them" ^ liberalHint (env, t, span))
                  else ()
              | _ => ())
         | _ => ()
@@ -242,49 +306,6 @@ struct
 
   (* ---- types made the checker's ---- *)
 
-  (* the head of an application of the checker's types and its arguments *)
-  fun tySpine (T.TAp (f, a), args) = tySpine (f, a :: args)
-    | tySpine (h, args) = (h, args)
-
-  (* LiberalTypeSynonyms: a type with each synonym that heads an
-     application of all its parameters expanded, after the expansion of
-     the synonym it was an argument of *)
-  fun expandSynonyms env t =
-    let
-      fun go t =
-        case tySpine (t, []) of
-          (h as T.TCon key, args) =>
-            let val args' = List.map go args
-            in
-              case find (env, key) of
-                SOME {synonym = SOME rhs, params, ...} =>
-                  if length args' >= params then
-                    go (T.apply (T.substGen (List.take (args', params), rhs), List.drop (args', params)))
-                  else T.apply (h, args')
-              | _ => T.apply (h, args')
-            end
-        | (h, []) => h
-        | (h, args) => T.apply (h, List.map go args)
-    in
-      go t
-    end
-
-  (* the first synonym of a type still applied to fewer arguments than its
-     parameters, after expansion *)
-  fun partialSynonym env t =
-    let
-      fun first [] = NONE
-        | first (x :: xs) = case partialSynonym env x of SOME p => SOME p | NONE => first xs
-    in
-      case tySpine (t, []) of
-        (T.TCon key, args) =>
-          (case find (env, key) of
-             SOME {synonym = SOME _, params, ...} =>
-               if length args < params then SOME (key, length args, params) else first args
-           | _ => first args)
-      | (_, args) => first args
-    end
-
   fun convert (env, var) t =
     let
       val lib = liberal t
@@ -315,7 +336,7 @@ struct
                     else
                       err (span, "the type synonym `" ^ T.nameOfKey key ^ "` is applied to " ^ Int.toString (length args) ^
                                  " of its " ^ Int.toString params ^ " parameters: a synonym is always applied to all of them" ^
-                                 liberalHint span)
+                                 liberalHint (env, t, span))
                   else
                     T.apply (T.substGen (List.map go (List.take (args, params)), rhs), List.map go (List.drop (args, params)))
               | _ => T.apply (T.TCon key, List.map go args)

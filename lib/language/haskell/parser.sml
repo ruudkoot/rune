@@ -396,18 +396,15 @@ struct
 
   (* An operator after a type in a module lacking TypeOperators, which 2010
      refuses at once with D11's hint; 98 leaves it, its module's body
-     ending there, the hint said where the refusal is. Not `.` after
-     `forall a`, which ExplicitForAll would read (M24's). *)
-  fun opLacking (b : A.ty) =
+     ending there, the hint said where the refusal is. Not `.`, which ends
+     `forall a`, ExplicitForAll's (M24's), or follows a module's name,
+     `Prelude.()`, a qualified name the Report has not (5.5.1): no operator
+     TypeOperators would read there. *)
+  fun opLacking (_ : A.ty) =
     let
-      fun forallHead (A.T (_, x)) =
-        case x of
-          A.TVar (A.Name (_, {name = "forall", ...})) => true
-        | A.TApp (f, A.T (_, A.TVar _)) => forallHead f
-        | _ => false
       val tyOps = HsLanguage.One "TypeOperators"
     in
-      if !cur = T.VARSYM "." andalso forallHead b then ()
+      if !cur = T.VARSYM "." then ()
       else if HsLanguage.edition (!language) = HsLanguage.Haskell2010 then
         fail (hinted ("an operator in a type, " ^ (case !cur of T.BACKQUOTE => "a name in backquotes" | t => T.describe t) ^
                       ", which TypeOperators allows", tyOps))
