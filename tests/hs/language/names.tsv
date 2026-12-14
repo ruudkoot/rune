@@ -3,7 +3,7 @@
 # I inert, U not supported; E an edition rhc reads by, M a marker of Safe Haskell; - none. hs/language/names holds rhc
 # to every row (tests/runner/hslanguage.sml).
 name	kind	canonical	on	off
-AllowAmbiguousTypes	extension	AllowAmbiguousTypes	U	U
+AllowAmbiguousTypes	extension	AllowAmbiguousTypes	S	S
 AlternativeLayoutRule	extension	AlternativeLayoutRule	U	U
 AlternativeLayoutRuleTransitional	extension	AlternativeLayoutRuleTransitional	U	U
 ApplicativeDo	extension	ApplicativeDo	U	U
@@ -30,20 +30,20 @@ DeriveLift	extension	DeriveLift	U	U
 DeriveTraversable	extension	DeriveTraversable	U	U
 DerivingStrategies	extension	DerivingStrategies	S	S
 DerivingVia	extension	DerivingVia	S	S
-DisambiguateRecordFields	extension	DisambiguateRecordFields	U	U
+DisambiguateRecordFields	extension	DisambiguateRecordFields	S	S
 DoAndIfThenElse	extension	DoAndIfThenElse	S	S
 DoRec	deprecated	RecursiveDo	U	U
-DuplicateRecordFields	extension	DuplicateRecordFields	U	U
+DuplicateRecordFields	extension	DuplicateRecordFields	S	S
 EmptyCase	extension	EmptyCase	U	U
 EmptyDataDecls	extension	EmptyDataDecls	S	S
 EmptyDataDeriving	extension	EmptyDataDeriving	S	S
 ExistentialQuantification	extension	ExistentialQuantification	U	U
-ExplicitForAll	extension	ExplicitForAll	U	U
+ExplicitForAll	extension	ExplicitForAll	S	S
 ExplicitLevelImports	extension	ExplicitLevelImports	U	U
 ExplicitNamespaces	extension	ExplicitNamespaces	U	U
 ExtendedDefaultRules	extension	ExtendedDefaultRules	U	U
 ExtendedLiterals	extension	ExtendedLiterals	U	U
-FieldSelectors	extension	FieldSelectors	S	U
+FieldSelectors	extension	FieldSelectors	S	S
 FlexibleContexts	extension	FlexibleContexts	S	S
 FlexibleInstances	extension	FlexibleInstances	S	S
 ForeignFunctionInterface	extension	ForeignFunctionInterface	S	S
@@ -64,7 +64,7 @@ ImplicitStagePersistence	extension	ImplicitStagePersistence	I	U
 ImportQualifiedPost	extension	ImportQualifiedPost	S	S
 ImpredicativeTypes	extension	ImpredicativeTypes	U	U
 IncoherentInstances	extension	IncoherentInstances	U	U
-InstanceSigs	extension	InstanceSigs	U	U
+InstanceSigs	extension	InstanceSigs	S	S
 InterruptibleFFI	extension	InterruptibleFFI	U	U
 JavaScriptFFI	extension	JavaScriptFFI	U	I
 KindSignatures	extension	KindSignatures	S	S
@@ -101,7 +101,7 @@ ParallelArrays	extension	ParallelArrays	I	U
 ParallelListComp	extension	ParallelListComp	S	S
 PartialTypeSignatures	extension	PartialTypeSignatures	U	U
 PatternGuards	extension	PatternGuards	S	S
-PatternSignatures	deprecated	ScopedTypeVariables	U	U
+PatternSignatures	deprecated	ScopedTypeVariables	S	S
 PatternSynonyms	extension	PatternSynonyms	U	U
 PolyKinds	extension	PolyKinds	U	U
 PolymorphicComponents	alternate	RankNTypes	U	U
@@ -113,14 +113,14 @@ Rank2Types	alternate	RankNTypes	U	U
 RankNTypes	extension	RankNTypes	U	U
 RebindableSyntax	extension	RebindableSyntax	U	U
 RecordPuns	deprecated	NamedFieldPuns	S	S
-RecordWildCards	extension	RecordWildCards	U	U
+RecordWildCards	extension	RecordWildCards	S	S
 RecursiveDo	extension	RecursiveDo	U	U
 RelaxedLayout	extension	RelaxedLayout	U	U
 RelaxedPolyRec	extension	RelaxedPolyRec	S	I
 RequiredTypeArguments	extension	RequiredTypeArguments	U	U
 RoleAnnotations	extension	RoleAnnotations	U	U
 Safe	safety	Safe	U	-
-ScopedTypeVariables	extension	ScopedTypeVariables	U	U
+ScopedTypeVariables	extension	ScopedTypeVariables	S	S
 StandaloneDeriving	extension	StandaloneDeriving	S	S
 StandaloneKindSignatures	extension	StandaloneKindSignatures	U	U
 StarIsType	extension	StarIsType	S	S
@@ -134,7 +134,7 @@ TransformListComp	extension	TransformListComp	U	U
 Trustworthy	safety	Trustworthy	M	-
 TupleSections	extension	TupleSections	S	S
 TypeAbstractions	extension	TypeAbstractions	U	U
-TypeApplications	extension	TypeApplications	U	U
+TypeApplications	extension	TypeApplications	S	S
 TypeData	extension	TypeData	U	U
 TypeFamilies	extension	TypeFamilies	U	U
 TypeFamilyDependencies	extension	TypeFamilyDependencies	U	U

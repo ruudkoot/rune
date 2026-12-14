@@ -23,17 +23,20 @@ struct
      and its own context, the class's assertion not among it *)
   type methodinfo = {cls : string, scheme : T.scheme}
 
+  (* `specified` holds the values whose types' variables a type argument
+     may name, in their schemes' order (M24) *)
   type env = {values : T.scheme M.map, tycons : K.env, classes : C.env, cons : coninfo M.map,
-              fields : fieldinfo M.map, methods : methodinfo M.map}
+              fields : fieldinfo M.map, methods : methodinfo M.map, specified : unit M.map}
 
   fun valueScheme ({values, ...} : env, k) = M.find (values, k)
   fun classes ({classes, ...} : env) = classes
+  fun tyconKind ({tycons, ...} : env, k) = Option.map #kind (K.find (tycons, k))
 
   (* ---- a module's part of the environment (M21's interfaces) ---- *)
 
   type part = {values : (string * T.scheme) list, tycons : K.tycon list, classes : C.class list,
                instances : C.instance list, cons : (string * coninfo) list, fields : (string * fieldinfo) list,
-               methods : (string * methodinfo) list}
+               methods : (string * methodinfo) list, specified : string list}
 
   (* the module of an entity's key, `space home TAB name` *)
   fun homeOfKey k =
@@ -49,11 +52,17 @@ struct
     let
       val prefixes = ["t" ^ id ^ "\t", "v" ^ id ^ "\t"]
       fun own m = List.rev (List.foldl (fn (p, acc) => M.foldPrefix (fn (k, v, acc) => (k, v) :: acc) acc (m, p)) [] prefixes)
+      val values = own (#values env)
     in
-      {values = own (#values env), tycons = List.map #2 (own (#tycons env)),
+      {values = values, tycons = List.map #2 (own (#tycons env)),
        classes = C.classesAt (#classes env, prefixes),
        instances = C.instancesOf (#classes env, [id]),
-       cons = own (#cons env), fields = own (#fields env), methods = own (#methods env)}
+       cons = own (#cons env), fields = own (#fields env), methods = own (#methods env),
+       (* a value of no type variable is marked by none, so that a module's
+          interface keeps its bytes where only its edition changes and its
+          values have no variable (M24) *)
+       specified = List.mapPartial (fn (k, s : T.scheme) =>
+                                      if #vars s > 0 andalso M.member (#specified env, k) then SOME k else NONE) values}
     end
 
   fun extend (env : env, p : part) : env =
@@ -64,7 +73,8 @@ struct
        tycons = List.foldl (fn (t : K.tycon, m) => M.insert (m, #key t, t)) (#tycons env) (#tycons p),
        classes = List.foldl (fn (i, e) => C.addInstance (e, i))
                    (List.foldl (fn (c, e) => C.addClass (e, c)) (#classes env) (#classes p)) (#instances p),
-       cons = add (#cons env, #cons p), fields = add (#fields env, #fields p), methods = add (#methods env, #methods p)}
+       cons = add (#cons env, #cons p), fields = add (#fields env, #fields p), methods = add (#methods env, #methods p),
+       specified = List.foldl (fn (k, m) => M.insert (m, k, ())) (#specified env) (#specified p)}
     end
 
   (* ---- the built-in constructors ---- *)
@@ -94,7 +104,7 @@ struct
 
   fun initial {primitives} : env =
     {values = List.foldl (fn (k, m) => M.insert (m, k, {vars = 1, ctx = [], ty = T.TGen 0})) M.empty primitives,
-     tycons = M.empty, classes = C.empty, cons = M.empty, fields = M.empty, methods = M.empty}
+     tycons = M.empty, classes = C.empty, cons = M.empty, fields = M.empty, methods = M.empty, specified = M.empty}
 
   (* ---- dictionaries while inference runs ---- *)
 
@@ -153,6 +163,41 @@ struct
      its own module's *)
   val languages : HsLanguage.t M.map ref = ref M.empty
   fun languageOf h = getOpt (M.find (!languages, h), HsLanguage.ofEdition HsLanguage.Haskell98)
+  fun feature (h, f) = HsLanguage.has (languageOf h, f)
+
+  (* Whether the module `h` numbers a signature's variables as GHC orders
+     them, left to right over its context and then its type, and says
+     which of its values' variables a type argument names (the haskell2010
+     roadmap's M24, D9): one whose set is not Haskell 98's own, but for the
+     98 roadmap's options of a run (--dotted-names, --cycle-default), with
+     which a program of Haskell 98 keeps its bytes. A module of 98
+     keeps schemeOf's order, Core's order of its type binders. By the set
+     alone, as a unit's key is (D9). *)
+  local
+    val options = [HsLanguage.HierarchicalModules, HsLanguage.CycleDefaultScc]
+    fun core l = List.filter (fn f => not (List.exists (fn g => g = f) options)) (HsLanguage.features l)
+    val core98 = core (HsLanguage.ofEdition HsLanguage.Haskell98)
+  in
+    fun ordered h = core (languageOf h) <> core98
+  end
+
+  (* the values of the unit whose variables are specified, its top level's
+     and its locals', by key (M24) *)
+  val specifiedHere : unit M.map ref = ref M.empty
+
+  (* ScopedTypeVariables' type variables in scope (M24): each name with the
+     type it stands for, a rigid variable or, bound by a pattern's
+     signature, any type, and its kind; the innermost first *)
+  val tyScope : (string * (T.ty * T.kind)) list ref = ref []
+  fun scopeFind n = Option.map #2 (List.find (fn (m, _) => m = n) (!tyScope))
+  (* the kinds of the names in scope, for a type's kinds checked *)
+  fun scopeKinds except =
+    List.foldl (fn ((n, (_, k)), m) => if M.member (m, n) orelse except n then m else M.insert (m, n, k)) M.empty (!tyScope)
+  (* `scoped f` runs `f` and puts the names in scope back as they were *)
+  fun scoped f = let val saved = !tyScope in (f () before tyScope := saved) handle e => (tyScope := saved; raise e) end
+  (* a method's own variables and their kinds, by its key, where its
+     signature's `forall` binds them over its default (M24) *)
+  val methodScopes : (string list * T.kind list) M.map ref = ref M.empty
   (* a refusal of a construct that `wants` would allow in the module `h`:
      its message, and the hint after it (the haskell2010 roadmap's D11) *)
   fun hinted (h, msg, wants) = msg ^ "\n" ^ HsLanguage.hint (languageOf h, wants)
@@ -1006,22 +1051,25 @@ struct
     if qual = "" then name else Mo.key {space = Mo.Value, home = qual, name = name}
 
   fun nameSpan (A.Name ({span, ...}, _)) = span
-  (* a name as the source wrote it: a local's without the renamer's `#n` *)
+  (* a name as the source wrote it: a local's without the renamer's `#n`,
+     a field's without its type (HsModules.label) *)
   fun nameText (A.Name (_, {name, ...})) =
     let
       fun go i =
         if i < 0 then name
         else if Char.isDigit (String.sub (name, i)) then go (i - 1)
         else if String.sub (name, i) = #"#" andalso i > 0 andalso i < size name - 1 then String.substring (name, 0, i)
-        else name
+        else Mo.label name
     in
       go (size name - 1)
     end
 
   (* the type of a use of a variable or a constructor, its evidence recorded *)
-  fun useScheme (span, scheme : T.scheme, origin) =
+  fun useSchemeAt (span, scheme : T.scheme, origin, args : T.ty option list) =
     let
       val (tys, preds, t) = T.instantiate (scheme, !level, !home)
+      (* M24: a type argument, the type of the variable it names *)
+      val () = ListPair.app (fn (SOME a, v) => T.unify watch (v, a) | (NONE, _) => ()) (args, tys)
       val cells = List.map (fn p => let val c = ref Pending
                                     in wanted := {pred = p, cell = c, span = span, home = !home, origin = origin,
                                                   binding = !curBinding} :: !wanted; c end) preds
@@ -1029,6 +1077,7 @@ struct
       record ("use", span, fn () => E.Use {tys = List.map T.zonk tys, dicts = List.map finalCell cells});
       t
     end
+  fun useScheme (span, scheme, origin) = useSchemeAt (span, scheme, origin, [])
 
   fun lookupValue (n as A.Name ({span, ...}, {qual, name})) : T.ty =
     let
@@ -1075,18 +1124,48 @@ struct
       SOME {kinds, ...} => SOME kinds
     | NONE => NONE
 
-  (* a signature's type and context as a scheme, its variables in order of
-     appearance; with their names *)
-  fun schemeOf (ctx, t) : T.scheme * string list =
+  (* A signature's type and context as a scheme; with its variables'
+     names and kinds, and whether its `forall` binds them over its binding
+     or expression (ScopedTypeVariables). Its variables are numbered in
+     order of appearance, its type's then its context's, in a module of
+     Haskell 98; in a module `ordered`, as GHC orders them (M24): a
+     `forall`'s in its order, else left to right over the context and then
+     the type. A name in scope stands for its type, not a variable of the
+     scheme, unless its `forall` binds it again. *)
+  fun signatureOf (ctx0, t0) : {scheme : T.scheme, names : string list, kinds : T.kind list, scoped : bool} =
     let
+      val sigSpan = case t0 of A.T ({span, ...}, _) => span
+      val (binders, ctx, t) =
+        case (ctx0, t0) of
+          (NONE, A.T (_, A.TForall (bs, c, t'))) => (SOME (List.map (fn A.Name (_, {name, ...}) => name) bs), c, t')
+        | _ => (NONE, ctx0, t0)
+      fun mem (n, ns) = List.exists (fn m => m = n) ns
+      fun bound n = case binders of SOME bs => mem (n, bs) | NONE => false
+      fun outer n = if bound n then NONE else scopeFind n
       val names = K.tyVars t
       val ctxNames = case ctx of SOME c => K.tyVars c | NONE => []
-      val all = names @ List.filter (fn n => not (List.exists (fn m => m = n) names)) ctxNames
+      val written =
+        if ordered (!home) then ctxNames @ List.filter (fn n => not (mem (n, ctxNames))) names
+        else names @ List.filter (fn n => not (mem (n, names))) ctxNames
+      val all =
+        case binders of
+          SOME bs => bs
+        | NONE => List.filter (fn n => not (isSome (outer n))) written
+      (* ExplicitForAll: a `forall` binds every variable the signature
+         names but those in scope *)
+      val () =
+        case (binders, List.find (fn n => not (bound n) andalso not (isSome (outer n))) written) of
+          (SOME _, SOME v) =>
+            raise Fail (sigSpan, "the type variable `" ^ v ^ "` is not in scope: a signature with `forall` binds every " ^
+                                 "variable it names but those in scope (ExplicitForAll)")
+        | _ => ()
+      val indexed = ListPair.zip (all, List.tabulate (length all, fn i => i))
+      fun indexOf n = Option.map #2 (List.find (fn (m, _) => m = n) indexed)
       fun var n =
-        case List.find (fn (m, _) => m = n) (ListPair.zip (all, List.tabulate (length all, fn i => i))) of
-          SOME (_, i) => T.TGen i
-        | NONE => T.TGen 0
-      val vars = ref M.empty
+        case indexOf n of
+          SOME i => T.TGen i
+        | NONE => (case outer n of SOME (ty, _) => ty | NONE => T.TGen 0)
+      val vars = ref (scopeKinds bound)
       val kenv = {env = #tycons (!genv), classKind = classKindOf, vars = vars}
       val () = K.checkContext kenv ctx
       val () = K.checkType kenv (t, T.KStar)
@@ -1094,23 +1173,30 @@ struct
       val preds = K.contextPreds (#tycons (!genv), var) ctx
       (* 4.3.4: a context's variable that the type does not have is
          ambiguous, unless the context's dependencies, or its superclasses',
-         determine it from the type's (M23; Jones 2000, 6.3) *)
+         determine it from the type's (M23; Jones 2000, 6.3), or
+         AllowAmbiguousTypes lifts the rule (M24) *)
       val determined =
         if !dependent then
           List.map (fn i => List.nth (all, i))
-            (closeOver (genIndices, op =) (List.tabulate (length names, fn i => i), List.concat (List.map withSupers preds)))
+            (closeOver (genIndices, op =) (List.mapPartial indexOf names, List.concat (List.map withSupers preds)))
         else names
       val () =
-        case List.filter (fn n => not (List.exists (fn m => m = n) determined)) ctxNames of
-          [] => ()
-        | v :: _ =>
-            raise Fail (case ctx of SOME (A.T ({span, ...}, _)) => span | NONE => HsSource.noSpan,
-                        "the signature's context names `" ^ v ^ "`, which its type does not" ^
-                        (if !dependent then ", nor do the context's functional dependencies determine it from the type's"
-                         else "") ^ ": an ambiguous type (4.3.4)")
+        if feature (!home, HsLanguage.AllowAmbiguousTypes) then ()
+        else
+          case List.filter (fn n => isSome (indexOf n) andalso not (List.exists (fn m => m = n) determined)) ctxNames of
+            [] => ()
+          | v :: _ =>
+              raise Fail (case ctx of SOME (A.T ({span, ...}, _)) => span | NONE => HsSource.noSpan,
+                          "the signature's context names `" ^ v ^ "`, which its type does not" ^
+                          (if !dependent then ", nor do the context's functional dependencies determine it from the type's"
+                           else "") ^ ": an ambiguous type (4.3.4)")
     in
-      ({vars = length all, ctx = preds, ty = K.convert (#tycons (!genv), var) t}, all)
+      {scheme = {vars = length all, ctx = preds, ty = K.convert (#tycons (!genv), var) t}, names = all,
+       kinds = List.map (fn n => case M.find (!vars, n) of SOME k => T.defaultKind k | NONE => T.KStar) all,
+       scoped = isSome binders andalso feature (!home, HsLanguage.ScopedTypeVariables)}
     end
+
+  fun schemeOf (ctx, t) : T.scheme * string list = let val {scheme, names, ...} = signatureOf (ctx, t) in (scheme, names) end
 
   (* rigid variables for a scheme's, at the current level *)
   fun skolemise (names : string list) =
@@ -1224,7 +1310,25 @@ struct
      | A.PSeq [A.PA l, A.PO (A.ConOp c), A.PA r] => conPat (bind, span, c, [l, r])
      | A.PSeq items => (List.app (fn A.PA q => ignore (pat bind q) | _ => ()) items; newMeta ())
      | A.PJux ps => (List.app (fn q => ignore (pat bind q)) ps; newMeta ())
-     | A.PPun => raise General.Fail "HsInfer: a field's pun, which the renamer rewrites (HsRename)")
+     | A.PPun => raise General.Fail "HsInfer: a field's pun, which the renamer rewrites (HsRename)"
+     | A.PRecWild => raise General.Fail "HsInfer: a record's `..`, which the renamer rewrites (HsRename)"
+     (* ScopedTypeVariables: a pattern's signature, each name not in scope
+        bound here to whatever type it stands for (GHC 8.8 on), in scope
+        where the pattern's variables are (M24) *)
+     | A.PSig (q, t) =>
+         let
+           val pt = pat bind q
+           val () = List.app (fn n => case scopeFind n of
+                                        SOME _ => ()
+                                      | NONE => tyScope := (n, (newMeta (), T.newKind ())) :: !tyScope)
+                      (K.tyVars t)
+           val kenv = {env = #tycons (!genv), classKind = classKindOf, vars = ref (scopeKinds (fn _ => false))}
+           val st = (K.checkType kenv (t, T.KStar);
+                     K.convert (#tycons (!genv), fn n => case scopeFind n of SOME (ty, _) => ty | NONE => newMeta ()) t)
+                    handle HsSource.Error e => (err e; newMeta ())
+         in
+           unifyAt (span, "a pattern and its signature") (pt, st); pt
+         end)
 
   and conPat (bind, span, c, ps) =
     let
@@ -1283,6 +1387,7 @@ struct
     | A.PLazy p => patVars p
     | A.PNPlusK (v, _) => [v]
     | A.PSeq items => List.concat (List.map (fn A.PA p => patVars p | _ => []) items)
+    | A.PSig (p, _) => patVars p
     | _ => []
 
   (* the bindings of declarations, the clauses of a function together *)
@@ -1392,10 +1497,11 @@ struct
      | A.ELam (ps, b) =>
          let
            val saved = !locals
+           val savedT = !tyScope
            val ts = List.map (pat binderOf) ps
            val tb = exp b
          in
-           locals := saved; List.foldr T.fn_ tb ts
+           locals := saved; tyScope := savedT; List.foldr T.fn_ tb ts
          end
      | A.ELet (ds, b) =>
          let val saved = !locals
@@ -1413,11 +1519,11 @@ struct
            val r = newMeta ()
          in
            List.app (fn A.Alt ({span = asp, ...}, p, rh) =>
-                       let val saved = !locals
+                       let val saved = !locals val savedT = !tyScope
                        in
                          unifyAt (asp, "an alternative's pattern") (te, pat binderOf p);
                          unifyAt (asp, "an alternative's result") (r, rhs rh);
-                         locals := saved
+                         locals := saved; tyScope := savedT
                        end)
              alts;
            r
@@ -1433,6 +1539,7 @@ struct
            val m = newMeta ()
            val () = if needsMonad then litPred (span, "do", m, [preludeClass "Monad"]) else ()
            val saved = !locals
+           val savedT = !tyScope
            fun go [] = raise Fail (span, "a `do` with no statement")
              | go [A.S ({span = ssp, ...}, A.SExp e)] =
                  let val t = exp e val a = newMeta ()
@@ -1450,7 +1557,7 @@ struct
                   | A.SLet ds => (bindings (ds, false); go rest)
                   | A.SExp e => (unifyAt (ssp, "a statement of a `do`, of the `Monad` the `do` is in") (exp e, T.TAp (m, newMeta ())); go rest))
          in
-           go ss before locals := saved
+           (go ss before (locals := saved; tyScope := savedT)) handle e => (tyScope := savedT; raise e)
          end
      | A.ETuple es => T.tuple (List.map exp es)
      | A.EParen e => exp e
@@ -1468,6 +1575,7 @@ struct
      | A.EComp (e, qs) =>
          let
            val saved = !locals
+           val savedT = !tyScope
            val () =
              List.app (fn A.S ({span = ssp, ...}, s) =>
                          case s of
@@ -1478,7 +1586,7 @@ struct
                qs
            val t = exp e
          in
-           locals := saved; T.list t
+           locals := saved; tyScope := savedT; T.list t
          end
      | A.ELeftSec (e, q) =>
          let
@@ -1535,7 +1643,7 @@ struct
                         err (span, "the construction `" ^ nameText c ^ " {}` leaves out a strict field of `" ^ nameText c ^
                                    "`, where a strict field must be given (3.15.2)")
                       else
-                        err (span, "the construction of `" ^ nameText c ^ "` leaves out its strict field `" ^ T.nameOfKey fk ^
+                        err (span, "the construction of `" ^ nameText c ^ "` leaves out its strict field `" ^ Mo.label (T.nameOfKey fk) ^
                                    "` (3.15.2)")
                 end
             | NONE => ());
@@ -1613,12 +1721,14 @@ struct
          end
      | A.ESig (e, c, t) =>
          let
-           val (s, names) = schemeOf (c, t)
+           val {scheme = s, names, kinds, scoped = sc} = signatureOf (c, t)
          in
            explicitExp (span, e, s, names, case e of A.E (_, A.EVar n) => "the signature on `" ^ nameText n ^ "`"
-                                                   | _ => "the expression's signature");
+                                                   | _ => "the expression's signature",
+                        if sc then SOME kinds else NONE);
            useScheme (span, s, "the expression's signature")
          end
+     | A.ETyApp (f, t) => typeApplied (span, f, [t])
      | _ => raise General.Fail "HsInfer: an extension's form, which the renamer rewrites (HsRename)")
     handle Fail e => (err e; newMeta ())
 
@@ -1626,6 +1736,104 @@ struct
     case q of
       A.VarOp n => lookupValue n
     | A.ConOp n => lookupValue n
+
+  (* TypeApplications: `f @t1 ... @tn`, each type the next specified
+     variable of `f`'s scheme, `@_` none; `f` a variable or a constructor
+     whose variables are specified, a monotype each (M24) *)
+  and typeApplied (span, f, args : A.ty option list) =
+    case f of
+      A.E (_, A.ETyApp (g, t)) => typeApplied (span, g, t :: args)
+    | A.E (_, A.EParen g) => typeApplied (span, g, args)
+    | A.E (_, A.EVar n) => applyTypes (span, n, args)
+    | A.E (_, A.ECon n) => applyTypes (span, n, args)
+    | _ => raise Fail (span, "a type argument to an expression that is not a variable or a constructor, whose type alone " ^
+                             "has variables a type argument names (TypeApplications)")
+
+  and applyTypes (span, n as A.Name (_, {qual, name}), args) =
+    let
+      val k = nameKey n
+      val origin = "`" ^ nameText n ^ "`"
+      (* the value's scheme, and why it has no specified variable *)
+      val here = "it has no signature, or its module is of Haskell 98's own set, which numbers no variable as written"
+      val notGeneralised = "its type is not generalised"
+      fun bound b =
+        case b of
+          Poly s => SOME (s, if M.member (!specifiedHere, k) then NONE else SOME here)
+        | _ => SOME ({vars = 0, ctx = [], ty = T.unit}, SOME notGeneralised)
+      val found =
+        case (if qual = "" then M.find (!locals, k) else NONE) of
+          SOME b => bound b
+        | NONE =>
+            case M.find (!unitValues, k) of
+              SOME b => bound b
+            | NONE =>
+                case M.find (#values (!genv), k) of
+                  SOME s => SOME (s, if M.member (#specified (!genv), k) then NONE
+                                     else SOME ("its module's interface says of none: it has no signature, or its module " ^
+                                                "is of Haskell 98's own set, as the library of `--language=haskell98` is"))
+                | NONE => case (if qual = "" then builtinCon name else NONE) of SOME s => SOME (s, NONE) | NONE => NONE
+    in
+      case found of
+        SOME ({vars = 0, ty, ...}, why) =>
+          (* a type of no variable, which no interface marks *)
+          raise Fail (span, origin ^ " has no specified type variable for a type argument to name: " ^
+                            (case why of
+                               SOME w => if w = notGeneralised then w else "its type, `" ^ T.show ty ^ "`, has none"
+                             | NONE => "its type, `" ^ T.show ty ^ "`, has none") ^
+                            " (TypeApplications)")
+      | SOME (s, NONE) =>
+          if length args > #vars s then
+            raise Fail (span, origin ^ " has " ^ Int.toString (#vars s) ^ " specified type " ^
+                              (if #vars s = 1 then "variable" else "variables") ^ ", and is given " ^
+                              Int.toString (length args) ^ " type arguments (TypeApplications)")
+          else
+            let
+              val kinds = schemeKinds s
+              fun arg (_, NONE) = NONE
+                | arg (i, SOME t) =
+                    let
+                      val () = List.app (fn v => if isSome (scopeFind v) then ()
+                                                 else raise Fail (A.spanOfTy t, "the type variable `" ^ v ^ "` of a type " ^
+                                                                                "argument is not in scope (TypeApplications)"))
+                                 (K.tyVars t)
+                      val kenv = {env = #tycons (!genv), classKind = classKindOf, vars = ref (scopeKinds (fn _ => false))}
+                    in
+                      (K.checkType kenv (t, List.nth (kinds, i));
+                       SOME (K.convert (#tycons (!genv), fn v => case scopeFind v of SOME (ty, _) => ty | NONE => newMeta ()) t))
+                      handle HsSource.Error e => raise Fail e
+                    end
+            in
+              useSchemeAt (nameSpan n, s, origin, ListPair.map arg (List.tabulate (length args, fn i => i), args))
+            end
+      | SOME (_, SOME why) =>
+          raise Fail (span, origin ^ " has no specified type variable for a type argument to name: " ^ why ^
+                            " (TypeApplications)")
+      | NONE => (ignore (lookupValue n); raise Fail (span, origin ^ " has no type a type argument can name"))
+    end
+
+  (* the kinds of a scheme's variables, by their use in it, an unused one
+     `*` (M24) *)
+  and schemeKinds ({vars, ctx, ty} : T.scheme) : T.kind list =
+    let
+      val ks = List.tabulate (vars, fn _ => T.newKind ())
+      fun kindOf t =
+        case T.repr t of
+          T.TGen i => if i < vars then List.nth (ks, i) else T.newKind ()
+        | T.TCon c => (case K.find (#tycons (!genv), c) of SOME {kind, ...} => kind | NONE => T.newKind ())
+        | T.TAp (f, a) =>
+            let val kf = kindOf f val ka = kindOf a val r = T.newKind ()
+            in (T.unifyKind (kf, T.KFun (ka, r)) handle T.KindMismatch _ => ()); r end
+        | _ => T.newKind ()
+      val () = T.unifyKind (kindOf ty, T.KStar) handle T.KindMismatch _ => ()
+      val () =
+        List.app (fn {cls, tys} =>
+                    case classKindOf cls of
+                      SOME pks => ListPair.app (fn (t, k) => T.unifyKind (kindOf t, k) handle T.KindMismatch _ => ()) (tys, pks)
+                    | NONE => ())
+          ctx
+    in
+      List.map T.defaultKind ks
+    end
 
   and rhs (A.Rhs ({span, ...}, x)) : T.ty =
     let
@@ -1646,6 +1854,9 @@ struct
               List.app (fn A.Guard ({span = gsp, ...}, qs, e) =>
                           let
                             val inner = !locals
+                            (* a pattern's signature's names, in scope over
+                               the guard alone (M24) *)
+                            val innerT = !tyScope
                           in
                             List.app (fn A.S ({span = ssp, ...}, q) =>
                                         case q of
@@ -1656,7 +1867,8 @@ struct
                                         | A.SLet ds => bindings (ds, false))
                               qs;
                             unifyAt (gsp, "a guarded expression") (r, exp e) handle Fail e => err e;
-                            locals := inner
+                            locals := inner;
+                            tyScope := innerT
                           end)
                 gs;
               r
@@ -1666,7 +1878,7 @@ struct
     end
 
   (* an expression with a signature, checked against it *)
-  and explicitExp (span, e, s : T.scheme, names, what) =
+  and explicitExp (span, e, s : T.scheme, names, what, scope : T.kind list option) =
     let
       val () = level := !level + 1
       val savedW = !wanted
@@ -1676,7 +1888,12 @@ struct
       val params = List.map (fn p => (fresh "d", T.mapPred (fn t => T.substGen (rigids, t)) p)) (#ctx s)
       val () = givens := List.map (fn (n, p) => (p, IParam n)) params @ !givens
       val t = T.substGen (rigids, #ty s)
-      val () = (unifyAt (span, what ^ inBinding ()) (t, exp e)) handle Fail e => err e
+      (* ScopedTypeVariables: a `forall`'s names over the expression (M24) *)
+      fun body () =
+        case scope of
+          SOME ks => scoped (fn () => (tyScope := ListPair.zip (names, ListPair.zip (rigids, ks)) @ !tyScope; exp e))
+        | NONE => exp e
+      val () = (unifyAt (span, what ^ inBinding ()) (t, body ())) handle Fail e => err e
       val ws = solve (!wanted)
       val () = level := !level - 1
       val (deep, outer) = List.partition (fn {pred, ...} => List.exists (fn r => T.metaLevel r > !level) (T.predMetas pred)) ws
@@ -1695,12 +1912,18 @@ struct
   and groupsOf (ds : (string * A.decl) list, top : bool) : unit =
     let
       val bs = collect ds
+      (* M24: the kinds of a signature's variables where its `forall` binds
+         them over its binding (ScopedTypeVariables) *)
+      val scopes : (string list * T.kind list) M.map ref = ref M.empty
       val sigs : (T.scheme * string list * HsSource.span) M.map =
         List.foldl
           (fn ((h, A.D ({span, ...}, A.DSig (vs, c, t))), m) =>
                 ((home := h;
-                  let val (s, names) = schemeOf (c, t)
-                  in List.foldl (fn (v, m) => M.insert (m, nameKey v, (s, names, span))) m vs end)
+                  let val {scheme = s, names, kinds, scoped = sc} = signatureOf (c, t)
+                  in
+                    if sc then List.app (fn v => scopes := M.insert (!scopes, nameKey v, (names, kinds))) vs else ();
+                    List.foldl (fn (v, m) => M.insert (m, nameKey v, (s, names, span))) m vs
+                  end)
                  handle HsSource.Error e => (err e; m) | Fail e => (err e; m))
             | (_, m) => m)
           M.empty ds
@@ -1815,11 +2038,18 @@ struct
          a pattern binding that is not simple, whose use there made no
          dependency, so that its group may be typed before the variable's
          own, which then holds the binding to the signature
-         (`implicitGroup`, `patternSignature`) *)
+         (`implicitGroup`, `patternSignature`); an explicitly typed
+         binding's variables specified, in a module that orders them (M24) *)
       val anyRelaxed = List.exists relaxed bs
       val () =
         List.app (fn b => List.app (fn k => case M.find (sigs, k) of
-                                              SOME (s, _, _) => if explicit b orelse anyRelaxed then bindVar (k, Poly s) else ()
+                                              SOME (s, _, _) =>
+                                                if explicit b orelse anyRelaxed then
+                                                  (bindVar (k, Poly s);
+                                                   if explicit b andalso ordered (bhome b) then
+                                                     specifiedHere := M.insert (!specifiedHere, k, ())
+                                                   else ())
+                                                else ()
                                             | NONE => ())
                             (bkeys b))
           bs
@@ -1842,7 +2072,8 @@ struct
       List.app (fn g => let val group = List.map (fn k => valOf (M.find (byKey, k))) g
                         in implicitGroup (group, bindVar, sigOf, assumedIn group) end)
         groups;
-      List.app (fn b => if explicit b then explicitBinding (b, valOf (M.find (sigs, bkey b))) else ()) bs
+      List.app (fn b => if explicit b then explicitBinding (b, valOf (M.find (sigs, bkey b)), M.find (!scopes, bkey b))
+                        else ()) bs
     end
 
   (* Rule 1 on a declaration group `bs` (4.5.5): where a binding of it
@@ -1920,19 +2151,22 @@ struct
             (fn (f as A.F ({span, ...}, _), r) =>
                let
                  val saved = !locals
+                 val savedT = !tyScope
                  val args = List.map (pat binderOf) (funArgs f)
                  val tr = rhs r
                in
                  (unifyAt (span, "a clause of `" ^ nameText name ^ "`") (t, List.foldr T.fn_ tr args) handle Fail e => err e);
-                 locals := saved
+                 locals := saved; tyScope := savedT
                end)
             clauses;
           t
         end
     | PatB {pat = p, rhs = r, ...} =>
         let
+          val savedT = !tyScope
           val tp = pat bindPatVar p
           val tr = rhs r
+          val () = tyScope := savedT
         in
           (unifyAt (case p of A.P ({span, ...}, _) => span,
                     "the binding of " ^ String.concatWith " and " (List.map (fn v => "`" ^ nameText v ^ "`") (patVars p)) ^
@@ -2209,32 +2443,41 @@ struct
 
   (* A binding checked against a type, with givens: an explicitly typed
      binding, an instance's method, a class's default. *)
-  and checkAgainst (b, names : string list, s : T.scheme, prefix : T.ty list, more : (string * T.pred) list, span) =
+  and checkAgainst (b, names : string list, s : T.scheme, prefix : T.ty list, more : (string * T.pred) list, span,
+                    scope : (string list * T.kind list) option) =
     let
       val outer = !level
       val () = level := outer + 1
       val savedW = !wanted
       val savedG = !givens
+      val savedT = !tyScope
       val () = wanted := []
       val rigids = skolemise names
+      (* ScopedTypeVariables: a `forall`'s names over the binding, each for
+         its rigid variable (M24) *)
+      val () = case scope of
+                 SOME (ns, ks) => tyScope := ListPair.zip (ns, ListPair.zip (rigids, ks)) @ !tyScope
+               | NONE => ()
       val tys = prefix @ rigids
       val params = List.map (fn p => (fresh "d", T.mapPred (fn t => T.substGen (tys, t)) p)) (#ctx s)
       val () = givens := List.map (fn (n, p) => (p, IParam n)) (params @ more) @ !selfGivens @ !givens
       (* a refused context refuses the binding, its body unread *)
       val () = givenImprovement (span, List.map #2 (params @ more))
-               handle Fail e => (level := outer; wanted := savedW; givens := savedG; raise Fail e)
+               handle Fail e => (level := outer; wanted := savedW; givens := savedG; tyScope := savedT; raise Fail e)
       val t = T.substGen (tys, #ty s)
       val () = home := bhome b
       val outerBinding = !curBinding
       val () = curBinding := (case b of FunB {name, ...} => nameText name
                                       | PatB {vars, ...} => String.concatWith ", " (List.map nameText vars))
       val () =
-        case b of
-          FunB _ => (unifyAt (span, "the signature of `" ^ nameText (case b of FunB {name, ...} => name | _ => raise Match) ^ "`")
-                       (t, bindingBody (b, fn _ => ())) handle Fail e => err e)
-        | PatB {pat, ...} =>
-            ignore (bindingBody (b, fn (v, tv) => (unifyAt (nameSpan v, "the signature of `" ^ nameText v ^ "`") (t, tv)
-                                                   handle Fail e => err e)))
+        (case b of
+           FunB _ => (unifyAt (span, "the signature of `" ^ nameText (case b of FunB {name, ...} => name | _ => raise Match) ^ "`")
+                        (t, bindingBody (b, fn _ => ())) handle Fail e => err e)
+         | PatB {pat, ...} =>
+             ignore (bindingBody (b, fn (v, tv) => (unifyAt (nameSpan v, "the signature of `" ^ nameText v ^ "`") (t, tv)
+                                                    handle Fail e => err e))))
+        handle e => (tyScope := savedT; raise e)
+      val () = tyScope := savedT
       val ws = solve (!wanted)
       val () = level := outer
       val () = curBinding := outerBinding
@@ -2246,9 +2489,9 @@ struct
       (List.map rigidName rigids, List.map #2 params, List.map #1 params, t)
     end
 
-  and explicitBinding (b, (s : T.scheme, names, span)) =
+  and explicitBinding (b, (s : T.scheme, names, span), scope) =
     let
-      val (vars, ctx, params, t) = checkAgainst (b, names, s, [], [], span)
+      val (vars, ctx, params, t) = checkAgainst (b, names, s, [], [], span, scope)
       val n = case b of FunB {name, ...} => name | PatB {vars = [v], ...} => v | _ => raise Fail (span, "a binding")
     in
       record ("bind", nameSpan n, fn () => E.Binding {scheme = {vars = vars, ctx = List.map (T.mapPred T.zonk) ctx,
@@ -2333,7 +2576,7 @@ struct
           val ckey = nameKey n
           val scheme = {vars = length names, ctx = cctx, ty = List.foldr T.fn_ result fts}
           val fields = List.map (fn SOME f => nameKey f | NONE => "") fieldNames
-          val {values, tycons, classes, cons, fields = fs, methods} = !genv
+          val {values, tycons, classes, cons, fields = fs, methods, specified} = !genv
           val fs' =
             ListPair.foldl
               (fn (SOME f, ft, m) =>
@@ -2355,17 +2598,24 @@ struct
               (fn (SOME f, ft, m) => M.insert (m, nameKey f, {vars = length names, ctx = [], ty = T.fn_ (result, ft)})
                 | (NONE, _, m) => m)
               (M.insert (values, ckey, scheme)) (fieldNames, fts)
+          (* M24: a constructor's and a field's variables are its type's
+             parameters, specified, in their order *)
+          val specified' =
+            if ordered h then
+              List.foldl (fn (SOME f, m) => M.insert (m, nameKey f, ()) | (NONE, m) => m) (M.insert (specified, ckey, ()))
+                fieldNames
+            else specified
         in
           genv := {values = values', tycons = tycons, classes = classes,
                    cons = M.insert (cons, ckey, {tycon = tycon, arity = length fts, fields = fields, strict = constrStrict k}),
-                   fields = fs', methods = methods};
+                   fields = fs', methods = methods, specified = specified'};
           List.app (fn SOME f => let val fk = nameKey f in added := M.insert (!added, fk, getOpt (M.find (!added, fk), 0) + 1) end
                      | NONE => ())
                    fieldNames
         end
       fun inOrder () =
         let
-          val {values, tycons, classes, cons, fields, methods} = !genv
+          val {values, tycons, classes, cons, fields, methods, specified} = !genv
           val fields' =
             M.foldl (fn (fk, n, m) =>
                        case M.find (m, fk) of
@@ -2373,7 +2623,8 @@ struct
                            M.insert (m, fk, {tycon = tycon, ty = ty, cons = List.revAppend (List.take (cons, n), List.drop (cons, n))})
                        | NONE => m)
                     fields (!added)
-        in genv := {values = values, tycons = tycons, classes = classes, cons = cons, fields = fields', methods = methods} end
+        in genv := {values = values, tycons = tycons, classes = classes, cons = cons, fields = fields', methods = methods,
+                    specified = specified} end
       (* D42 (d): a constructor's tag is its position, from 0, and one with
          fields is told apart by 16 bits of its object, so one with fields
          past position 65,535 is refused, at itself *)
@@ -2564,18 +2815,59 @@ struct
               if length have' = length have then have else determinedBy have'
             end
           val constrained = HsLanguage.has (languageOf h, HsLanguage.ConstrainedClassMethods)
+          (* M24: each method's own variables in its order, by its key,
+             which its default signature's take *)
+          val ownOrder : string list M.map ref = ref M.empty
           val methods =
             List.concat
               (List.map
-                 (fn A.D (_, A.DSig (ms, mc, mt)) =>
+                 (fn A.D (_, A.DSig (ms, mc0, mt0)) =>
                        let
-                         val others = List.filter (fn m => not (List.exists (fn v => v = m) vnames))
-                                        (K.tyVars mt @ (case mc of SOME t => K.tyVars t | NONE => []))
+                         (* M24: a method's `forall` binds its own variables,
+                            in its order, every one it names but its
+                            class's; without one, a module that orders them
+                            takes them left to right over its context and
+                            then its type *)
+                         val (binders, mc, mt) =
+                           case (mc0, mt0) of
+                             (NONE, A.T (_, A.TForall (bs, c, t))) => (SOME (List.map (fn A.Name (_, {name, ...}) => name) bs), c, t)
+                           | _ => (NONE, mc0, mt0)
+                         fun isClassVar m = List.exists (fn v => v = m) vnames
+                         val ctxVars = case mc of SOME t => K.tyVars t | NONE => []
+                         val written =
+                           case binders of
+                             SOME bs => bs
+                           | NONE => if ordered h then ctxVars @ K.tyVars mt else K.tyVars mt @ ctxVars
+                         val () =
+                           case binders of
+                             SOME bs =>
+                               (case List.find isClassVar bs of
+                                  SOME v => err (A.spanOfTy mt0, "the `forall` of the method `" ^ nameText (hd ms) ^
+                                                                 "` binds the class's variable `" ^ v ^ "`, which its class binds")
+                                | NONE =>
+                                    case List.find (fn m => not (isClassVar m) andalso not (List.exists (fn b => b = m) bs))
+                                           (ctxVars @ K.tyVars mt) of
+                                      SOME v => err (A.spanOfTy mt0, "the type variable `" ^ v ^ "` is not in scope: a " ^
+                                                                     "signature with `forall` binds every variable it " ^
+                                                                     "names but those in scope (ExplicitForAll)")
+                                    | NONE => ())
+                           | NONE => ()
+                         val others = List.filter (fn m => not (isClassVar m)) written
                          val others = List.foldl (fn (n, acc) => if List.exists (fn m => m = n) acc then acc else acc @ [n]) [] others
+                         val () = List.app (fn m => ownOrder := M.insert (!ownOrder, nameKey m, others)) ms
                          val names = vnames @ others
                          val vars = ref (ListPair.foldl (fn (v, k, m) => M.insert (m, v, k)) M.empty (vnames, kinds))
                          val kenv = {env = #tycons (!genv), classKind = classKindOf, vars = vars}
                          val () = (K.checkContext kenv mc; K.checkType kenv (mt, T.KStar)) handle HsSource.Error e => err e
+                         val () =
+                           if isSome binders andalso feature (h, HsLanguage.ScopedTypeVariables) then
+                             List.app (fn m => methodScopes := M.insert (!methodScopes, nameKey m,
+                                                                          (others, List.map (fn n => case M.find (!vars, n) of
+                                                                                                        SOME k => T.defaultKind k
+                                                                                                      | NONE => T.KStar)
+                                                                                     others)))
+                               ms
+                           else ()
                          val own = {vars = length names, ctx = K.contextPreds (#tycons (!genv), varIndex names) mc,
                                     ty = K.convert (#tycons (!genv), varIndex names) mt}
                          (* 4.3.1: a method's type mentions its class's variable;
@@ -2588,9 +2880,12 @@ struct
                                                                          else NONE)
                                               (ListPair.zip (vnames, List.tabulate (n, fn i => i)))))
                          val () =
-                           case List.filter (fn v => not (List.exists (fn m => m = v) mentioned)) vnames of
-                             [] => ()
-                           | missing =>
+                           (* AllowAmbiguousTypes lifts the rule (M24) *)
+                           case (feature (h, HsLanguage.AllowAmbiguousTypes),
+                                 List.filter (fn v => not (List.exists (fn m => m = v) mentioned)) vnames) of
+                             (true, _) => ()
+                           | (_, []) => ()
+                           | (_, missing) =>
                                List.app (fn m => err (nameSpan m, "the type of the method `" ^ nameText m ^
                                                                   "` does not mention the class's variable `" ^
                                                                   (if n = 1 then vname ^ "` (4.3.1)"
@@ -2612,7 +2907,7 @@ struct
                        end
                    | _ => [])
                  (getOpt (body, [])))
-          val {values, tycons, classes, cons, fields, methods = ms} = !genv
+          val {values, tycons, classes, cons, fields, methods = ms, specified} = !genv
           val values' =
             List.foldl (fn ((k, own : T.scheme), m) =>
                           M.insert (m, k, {vars = #vars own, ctx = {cls = key, tys = List.tabulate (n, T.TGen)} :: #ctx own,
@@ -2634,6 +2929,12 @@ struct
                          val others = List.filter (fn m => not (List.exists (fn v => v = m) vnames))
                                         (K.tyVars mt @ (case mc of SOME t => K.tyVars t | NONE => []))
                          val others = List.foldl (fn (n, acc) => if List.exists (fn m => m = n) acc then acc else acc @ [n]) [] others
+                         (* M24: in its method's order, which a module that
+                            orders them may take from a `forall` or a
+                            context, so that the same type compares equal *)
+                         val order = case ms of m :: _ => getOpt (M.find (!ownOrder, nameKey m), []) | [] => []
+                         val others = List.filter (fn n => List.exists (fn x => x = n) others) order @
+                                      List.filter (fn n => not (List.exists (fn x => x = n) order)) others
                          val names = vnames @ others
                          val vars = ref (ListPair.foldl (fn (v, k, m) => M.insert (m, v, k)) M.empty (vnames, kinds))
                          val kenv = {env = #tycons (!genv), classKind = classKindOf, vars = vars}
@@ -2666,13 +2967,17 @@ struct
           genv := {values = values', tycons = tycons, cons = cons, fields = fields,
                    classes = C.addClass (classes, {key = key, supers = supers, methods = List.map #1 methods, kinds = kinds,
                                                    defaults = defaults, fundeps = fundeps}),
-                   methods = List.foldl (fn ((k, own), m) => M.insert (m, k, {cls = key, scheme = own})) ms (methods @ defaultSigs)}
+                   methods = List.foldl (fn ((k, own), m) => M.insert (m, k, {cls = key, scheme = own})) ms (methods @ defaultSigs),
+                   (* M24: a method's variables are specified, its class's
+                      first *)
+                   specified = if ordered h then List.foldl (fn ((k, _), m) => M.insert (m, k, ())) specified methods
+                               else specified}
         end
     | classDecl _ = ()
 
   fun addInstance (i : C.instance, span) =
     let
-      val {values, tycons, classes, cons, fields, methods} = !genv
+      val {values, tycons, classes, cons, fields, methods, specified} = !genv
       (* an instance of another of the same head, its variables apart *)
       val twin =
         if #tycon i <> "" andalso not (C.byMatching (classes, #cls i)) then isSome (C.findInstance (classes, #cls i, #tycon i))
@@ -2683,7 +2988,7 @@ struct
                    (if #tycon i <> "" then T.nameOfKey (#tycon i) else String.concatWith " " (List.map T.showArg (#head i))) ^
                    "`, where a program has one")
       else genv := {values = values, tycons = tycons, classes = C.addInstance (classes, i), cons = cons, fields = fields,
-                    methods = methods}
+                    methods = methods, specified = specified}
     end
 
   (* an instance's head of Haskell 98's shape: its type constructor and
@@ -3603,10 +3908,10 @@ struct
                        in
                          if key ctx = key old then changed
                          else
-                           let val {values, tycons, classes, cons, fields, methods} = !genv
+                           let val {values, tycons, classes, cons, fields, methods, specified} = !genv
                            in
                              genv := {values = values, tycons = tycons, classes = C.withContext (classes, id, ctx), cons = cons,
-                                      fields = fields, methods = methods};
+                                      fields = fields, methods = methods, specified = specified};
                              true
                            end
                        end)
@@ -3699,9 +4004,87 @@ struct
       before givens := savedG
     end
 
-  (* the methods of an instance, each checked at the instance's type *)
-  (* the methods of an instance, each checked at the instance's type *)
-  fun checkMethods (h, span, cls, headTys, params, body : A.decl list) =
+  (* `renaming (a, b)`: where the schemes `a` and `b` are one up to the
+     names of their variables, the order of their contexts' assertions
+     aside, each variable of `b`'s, `TGen j`, as `a`'s *)
+  fun renaming (a : T.scheme, b : T.scheme) : int list option =
+    if #vars a <> #vars b orelse length (#ctx a) <> length (#ctx b) then NONE
+    else
+      let
+        val ab = Array.array (#vars a, ~1)
+        val ba = Array.array (#vars b, ~1)
+        fun go (x, y) =
+          case (T.repr x, T.repr y) of
+            (T.TGen i, T.TGen j) =>
+              (case (Array.sub (ab, i), Array.sub (ba, j)) of
+                 (~1, ~1) => (Array.update (ab, i, j); Array.update (ba, j, i); true)
+               | (j', i') => j' = j andalso i' = i)
+          | (T.TAp (f, x'), T.TAp (g, y')) => go (f, g) andalso go (x', y')
+          | (T.TGen _, _) => false
+          | (_, T.TGen _) => false
+          | (x', y') => eqTy (x', y')
+        val okTy = go (#ty a, #ty b)
+        (* a variable only a context names (AllowAmbiguousTypes), by its
+           assertions in their order *)
+        val () =
+          if okTy andalso Array.exists (fn j => j < 0) ab then
+            ignore (ListPair.all (fn (p, q) => #cls p = #cls q andalso ListPair.allEq go (#tys p, #tys q)) (#ctx a, #ctx b))
+          else ()
+      in
+        if not okTy orelse Array.exists (fn j => j < 0) ab then NONE
+        else
+          let
+            val sub = List.tabulate (#vars a, fn i => T.TGen (Array.sub (ab, i)))
+            val actx = List.map (T.mapPred (fn t => T.substGen (sub, t))) (#ctx a)
+            fun within (ps, qs) = List.all (fn p => List.exists (fn q => samePred (p, q)) qs) ps
+          in
+            if within (actx, #ctx b) andalso within (#ctx b, actx) then SOME (List.tabulate (#vars b, fn j => Array.sub (ba, j)))
+            else NONE
+          end
+      end
+
+  (* the methods of an instance, each checked at the instance's type; its
+     head's variables, by name, rigid, and kind, in scope over its
+     signatures (InstanceSigs) and, under ScopedTypeVariables, its methods
+     (M24) *)
+  fun checkMethods (h, span, cls, headTys, params, body : A.decl list, headScope) =
+    let
+      val stv = feature (h, HsLanguage.ScopedTypeVariables)
+      val sigs = List.concat (List.map (fn A.D ({span, ...}, A.DSig (vs, c, t)) => List.map (fn v => (v, c, t, span)) vs | _ => [])
+                                body)
+      val bound = List.concat (List.map bkeys (collect (List.map (fn d => (h, d)) body)))
+      val () =
+        List.app (fn (v, _, _, sp) => if List.exists (fn k => k = nameKey v) bound then ()
+                                       else err (sp, "the instance gives `" ^ nameText v ^ "` a signature but no binding " ^
+                                                     "(InstanceSigs)"))
+          sigs
+      (* InstanceSigs: a method's signature in the instance is its type at
+         the instance, up to its variables' names, which, bound by a
+         `forall` under ScopedTypeVariables, stand over its binding; one
+         more general, which GHC takes, is refused (M24) *)
+      fun instanceSig (n, own : T.scheme, k) =
+        case List.find (fn (v, _, _, _) => nameKey v = nameKey n) sigs of
+          NONE => NONE
+        | SOME (_, c, t, sp) =>
+            let
+              val () = home := h
+              val {scheme = sg, names, kinds, scoped = sc} =
+                scoped (fn () => (tyScope := headScope @ !tyScope; signatureOf (c, t)))
+                handle HsSource.Error e => raise Fail e
+              val m = #vars own - k
+              val want = {vars = m, ctx = List.map (T.mapPred (fn t => T.substGen (headTys @ List.tabulate (m, T.TGen), t))) (#ctx own),
+                          ty = T.substGen (headTys @ List.tabulate (m, T.TGen), #ty own)}
+            in
+              case renaming (sg, want) of
+                SOME back =>
+                  if sc then SOME (List.map (fn i => List.nth (names, i)) back, List.map (fn i => List.nth (kinds, i)) back)
+                  else NONE
+              | NONE =>
+                  raise Fail (sp, "the instance's signature of `" ^ nameText n ^ "`, `" ^ T.showScheme sg ^ "`, is not the " ^
+                                  "method's type at the instance, `" ^ T.showScheme want ^ "`, up to its variables' names: " ^
+                                  "one more general is refused, where GHC takes it (InstanceSigs)")
+            end
+    in
     List.app
       (fn b =>
          let
@@ -3714,7 +4097,10 @@ struct
                  let
                    val ownNames = List.tabulate (#vars own - length headTys, fn i => "m" ^ Int.toString (i + 1))
                    val s = {vars = #vars own, ctx = #ctx own, ty = #ty own}
-                   val (vars, ctx, ps, ty) = checkAgainst (b, ownNames, s, headTys, params, nameSpan n)
+                   val scope = instanceSig (n, own, length headTys)
+                   val (vars, ctx, ps, ty) =
+                     scoped (fn () => (if stv then tyScope := headScope @ !tyScope else ();
+                                       checkAgainst (b, ownNames, s, headTys, params, nameSpan n, scope)))
                  in
                    record ("bind", nameSpan n, fn () => E.Binding {scheme = {vars = vars, ctx = List.map (T.mapPred T.zonk) ctx,
                                                                             ty = T.zonk ty},
@@ -3724,6 +4110,20 @@ struct
          end
          handle Fail e => err e)
       (collect (List.map (fn d => (h, d)) body))
+    end
+
+  (* an instance's head's variables, each with its rigid variable and its
+     kind at the class's parameters (M24) *)
+  fun headScopeOf (cls, ts : A.ty list, names : string list, rigids : T.ty list) =
+    let
+      val pk = case C.findClass (#classes (!genv), cls) of SOME {kinds, ...} => kinds | NONE => List.map (fn _ => T.KStar) ts
+      val vars = ref M.empty
+      val kenv = {env = #tycons (!genv), classKind = classKindOf, vars = vars}
+      val () = ListPair.app (fn (t, k) => K.checkType kenv (t, k)) (ts, pk) handle HsSource.Error _ => () | Fail _ => ()
+    in
+      ListPair.zip (names, ListPair.zip (rigids, List.map (fn n => case M.find (!vars, n) of SOME k => T.defaultKind k | NONE => T.KStar)
+                                                   names))
+    end
 
   (* DefaultSignatures: each method an instance leaves out whose default
      has a context of its own, that context at the instance's types, given
@@ -3800,7 +4200,8 @@ struct
                                     [({cls = cls, tys = headTys},
                                       IInst (#id i, rigids, List.map (fn (n, _) => ref (Solved (IParam n))) params))]
                                   else []);
-                   (checkMethods (h, span, cls, headTys, params, getOpt (body, [])) handle e => (selfGivens := []; raise e));
+                   (checkMethods (h, span, cls, headTys, params, getOpt (body, []), headScopeOf (cls, ts, names, rigids))
+                    handle e => (selfGivens := []; raise e));
                    selfGivens := [];
                    defaultEvidence (h, span, cls, headTys, params, getOpt (body, []))
                  end
@@ -3817,6 +4218,11 @@ struct
           val vnames = List.map (fn A.Name (_, {name, ...}) => name) vs
           val p = fresh "d"
           val () = record ("class", span, fn () => E.Class {param = p})
+          (* M24: under ScopedTypeVariables, the class's variables stand over
+             its defaults, and a method's own, bound by its signature's
+             `forall`, over its *)
+          val stv = feature (h, HsLanguage.ScopedTypeVariables)
+          val ckinds = case C.findClass (#classes (!genv), cls) of SOME {kinds, ...} => kinds | NONE => List.map (fn _ => T.KStar) vs
         in
           List.app
             (fn b =>
@@ -3826,17 +4232,23 @@ struct
                   case M.find (#methods (!genv), nameKey n) of
                     SOME {scheme = own, ...} =>
                       let
-                        (* DefaultSignatures: the default at its own signature *)
-                        val own = case M.find (#methods (!genv), nameKey n ^ " default") of
-                                    SOME {scheme, ...} => scheme
-                                  | NONE => own
+                        (* DefaultSignatures: the default at its own signature;
+                           M24: under ScopedTypeVariables the method's `forall`
+                           over a default of no signature of its own, its
+                           class's variables over either *)
+                        val (own, ownScope) =
+                          case M.find (#methods (!genv), nameKey n ^ " default") of
+                            SOME {scheme, ...} => (scheme, NONE)
+                          | NONE => (own, if stv then M.find (!methodScopes, nameKey n) else NONE)
                         val outerLevel = !level
                         val () = level := outerLevel + 1
                         val cvs = skolemise vnames
                         val () = level := outerLevel
                         val ownNames = List.tabulate (#vars own - length cvs, fn i => "m" ^ Int.toString (i + 1))
                         val (vars, ctx, ps, ty) =
-                          checkAgainst (b, ownNames, own, cvs, [(p, {cls = cls, tys = cvs})], nameSpan n)
+                          scoped (fn () =>
+                                    (if stv then tyScope := ListPair.zip (vnames, ListPair.zip (cvs, ckinds)) @ !tyScope else ();
+                                     checkAgainst (b, ownNames, own, cvs, [(p, {cls = cls, tys = cvs})], nameSpan n, ownScope)))
                       in
                         record ("bind", nameSpan n, fn () => E.Binding {scheme = {vars = List.map rigidName cvs @ vars,
                                                                                   ctx = List.map (T.mapPred T.zonk) ctx,
@@ -3887,7 +4299,7 @@ struct
       val () = (errors := []; said := []; monoOwners := []; argOf := ""; curBinding := ""; level := 0; wanted := []; givens := []; rigidLevels := M.empty; pendingRecords := [];
                 genv := env; preludeKey := pre; cycle := cycleDefault; unitModules := List.map #id unit; defaultsOf := M.empty;
                 crossFixings := []; locals := M.empty; unitValues := M.empty; fixityOfKey := fixity;
-                standard := std;
+                standard := std; specifiedHere := M.empty; tyScope := []; methodScopes := M.empty;
                 languages := List.foldl (fn (m : module_, t) => M.insert (t, #id m, #language m)) M.empty unit;
                 dependent := List.exists (fn {fundeps, ...} => not (null fundeps)) (C.classList (#classes env));
                 stringClass := Option.map #key (List.find (fn {key, ...} => isLibraryString key) (C.classList (#classes env))))
@@ -3897,8 +4309,9 @@ struct
                                                                  | A.DClass _ => true | _ => false) decls
       val {env = tenv, classKinds, errors = kerrs} = K.infer {env = #tycons (!genv), classKind = classKindOf, decls = typeDecls}
       val () = List.app err kerrs
-      val () = let val {values, classes, cons, fields, methods, ...} = !genv
-               in genv := {values = values, tycons = tenv, classes = classes, cons = cons, fields = fields, methods = methods} end
+      val () = let val {values, classes, cons, fields, methods, specified, ...} = !genv
+               in genv := {values = values, tycons = tenv, classes = classes, cons = cons, fields = fields, methods = methods,
+                           specified = specified} end
       val () = List.app (fn (_, d) => declWellFormed d) decls
       val () = List.app (fn d => (classDecl (#1 d, #2 d, classKinds) handle Fail e => err e | HsSource.Error e => err e)) decls
       (* 4.3.1: the superclass relation is acyclic; a class of a cycle loses
@@ -3918,8 +4331,9 @@ struct
                                       "must not be cyclic (4.3.1)");
                      case C.findClass (#classes (!genv), key) of
                        SOME {key, methods, kinds, defaults, fundeps, ...} =>
-                         let val {values, tycons, classes, cons, fields, methods = ms} = !genv
+                         let val {values, tycons, classes, cons, fields, methods = ms, specified} = !genv
                          in genv := {values = values, tycons = tycons, cons = cons, fields = fields, methods = ms,
+                                     specified = specified,
                                      classes = C.addClass (classes, {key = key, supers = [], methods = methods, kinds = kinds,
                                                                      defaults = defaults, fundeps = fundeps})}
                          end
@@ -3981,7 +4395,7 @@ struct
                        let val headTys = List.map (fn t => T.substGen (rigids, t)) (#head i)
                        in
                          home := h;
-                         checkMethods (h, span, cls, headTys, params, ds);
+                         checkMethods (h, span, cls, headTys, params, ds, []);
                          if anyclass then defaultEvidence (h, span, cls, headTys, params, ds) else ();
                          SOME (h, id, ds)
                        end
@@ -4052,7 +4466,7 @@ struct
       (* the records, closed *)
       val () = List.app (fn (k, f) => E.add (evidence, k, closeRecord (f ()))) (List.rev (!pendingRecords))
       val () = pendingRecords := []
-      val {tycons, classes, cons, fields, methods, values} = !genv
+      val {tycons, classes, cons, fields, methods, values, specified} = !genv
       val values =
         M.foldl (fn (k, b, m) =>
                    M.insert (m, k, case b of
@@ -4061,7 +4475,12 @@ struct
                                    | Mono t => {vars = 0, ctx = [], ty = ground t}
                                    | Rec (t, _) => {vars = 0, ctx = [], ty = ground t}))
           values (!unitValues)
-      val result = {values = values, tycons = tycons, classes = classes, cons = cons, fields = fields, methods = methods}
+      (* M24: the unit's top level's values with signatures, in a module
+         that orders them *)
+      val specified = M.foldl (fn (k, _, m) => if M.member (!specifiedHere, k) then M.insert (m, k, ()) else m)
+                        specified (!unitValues)
+      val result = {values = values, tycons = tycons, classes = classes, cons = cons, fields = fields, methods = methods,
+                    specified = specified}
     in
       unitValues := M.empty; locals := M.empty;
       {env = result, errors = List.rev (!errors), derived = generated}

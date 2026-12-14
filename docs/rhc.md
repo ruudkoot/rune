@@ -528,6 +528,44 @@ does not support. Under FunctionalDependencies the context of an instance
 of a class without dependencies may name a variable its head does not,
 where the context's dependencies determine it from the head's.
 
+
+ExplicitForAll, ScopedTypeVariables, TypeApplications, AllowAmbiguousTypes
+and InstanceSigs (the haskell2010 roadmap's M24) are off in both editions.
+Under ExplicitForAll (which ScopedTypeVariables turns on) a signature's
+type may begin with `forall a b.`, in a binding's, a method's, a local's
+and an expression's signature, and then binds every variable it names but
+those in scope; `forall` anywhere else in a type is refused (a type of
+higher rank, RankNTypes), and without the name it is an ordinary variable,
+as the Report has it. A module whose set is not Haskell 98's own numbers a
+signature's variables as GHC does, a `forall`'s in its order and else left
+to right over its context and then its type; Haskell 98's own set keeps
+the order of the type first, Core's order of type binders, so that its
+bytes hold. Under ScopedTypeVariables a `forall`'s variables stand over
+its binding (or the expression), a class's over its default methods with a
+method's own `forall`'s (a default at a default signature, DefaultSignatures,
+has its class's alone), an instance's head's over its methods, and a
+pattern's signature `(p :: t)` binds a variable not in scope to the type
+it meets, where the pattern's variables are in scope. A default
+signature's variables take its method's order, so that the method's type
+with a context of its own compares equal to the method's. Under
+TypeApplications `f @t1 @t2` gives a variable or constructor its specified
+variables in that order (`@_` leaves one to inference), each a type of its
+variable's kind over the variables in scope: a value with a signature in a
+module that numbers them so, a method (its class's first), a constructor
+and a field (their type's parameters); a value with no signature, or of a
+module of Haskell 98's own set, has none, and is refused. An interface
+marks such a value where its type has variables, so a client in another
+unit names the order its module wrote, and a module whose values have none
+keeps its interface's bytes under either edition. `@` is a type argument
+only with a space before it and none after (GHC's proposal 229); in a
+pattern it is the Report's as-pattern. AllowAmbiguousTypes lifts 4.3.4's
+rule on a signature's context and 4.3.1's on a method that does not
+mention its class's variable. InstanceSigs lets an instance give a
+method's signature, its head's variables in scope, which must be the
+method's type at the instance up to its variables' names; GHC takes one
+more general, and rhc refuses it. HsLint holds a signature's variables
+rigid while it infers its binding, and reads the same scope and order.
+
 A unit's key holds each member's set in a canonical form, without the
 edition, and Haskell 98's own set as nothing (D9): a store or a snapshot of
 Haskell 98's keeps its keys, two spellings of one set share a unit, and no
@@ -594,6 +632,28 @@ desugarer see Haskell 2010 alone:
   types is refused: GADTs and ExistentialQuantification are the roadmap's
   M25.
 
+GHC's names of records, off in both editions until `-X` or a header names
+them, are the renamer's, which writes a record's fields as the Report's:
+
+- DisambiguateRecordFields: a field of a construction or a pattern, `C {f
+  = e}`, is the field of C's type that `f` names, or, written unqualified,
+  C's type's field `f` in scope by any name, qualified or not; a field of
+  an update, `e {f = e'}`, is among the fields `f` names alone.
+- DuplicateRecordFields, which turns on DisambiguateRecordFields: types of
+  one module may have fields of one name, each its own; the name alone is
+  ambiguous, an export list names such a field by its type's list, and an
+  update whose field is several types' is of the one type that has a field
+  of each name it gives. GHC tells such an update, or a selector, by a type
+  signature too, and rhc does not.
+- RecordWildCards, which turns on DisambiguateRecordFields: `..`, a
+  record's last field, `C {f1 = p1, ..}`, stands for each field of C not
+  named before it and in scope by any name, which in a pattern binds the
+  variable of its name, and in a construction is the variable of its name
+  where a local binds one, a parameter or a `let`'s, the field otherwise
+  left out. It is refused in an update, for a constructor declared
+  without fields, and, unlike GHC, in a pattern binding of the top level,
+  a class or an instance, whose variables would be the module's own.
+
 KindSignatures, off in both editions until `-X` or a header names it, lets
 the head of a `data`, `newtype`, `type` or `class` declaration give a type
 variable its kind, `(a :: k)`: a kind is `*` or `k1 -> k2`, to the right,
@@ -604,12 +664,15 @@ that nothing uses has that kind, not `*`. A kind variable (PolyKinds) and
 `Type` (Data.Kind's, which neither library has) are refused where written,
 and so, as yet, is a kind signature on a type, `(t :: k)`.
 
-Three of the Report's rules that GHC names are features in both editions'
+Four of the Report's rules that GHC names are features in both editions'
 own sets, so that only their `No` forms change a module:
 NoTraditionalRecordSyntax refuses a record's declaration, construction,
 update and pattern, NoDatatypeContexts a context on `data` or `newtype`,
-and NoStarIsType a `*` in a kind (where it would be an operator, and no
-other name of the kind of types is in scope).
+NoStarIsType a `*` in a kind (where it would be an operator, and no other
+name of the kind of types is in scope), and NoFieldSelectors takes a
+field's selector away (2010's 3.15.1): a field is then no value, its name
+alone in an expression any other value of its name, and another value of
+the module may have its name.
 
 ## The library
 
@@ -818,20 +881,23 @@ where no default does: `--eta=ghc` breaks `seq` on a partial application
   declaration with no constructors, `foreign import`, dotted module names
   and 4.5.1's signatures (R21), and at tuple sections, `\case`, a pun in
   a record's braces, a second branch of a comprehension, an existential's
-  `forall`, GADT syntax, record wildcards, deriving strategies, standalone
-  deriving, `via`, the classes only an extension derives, a deriving
-  strategy or a type of no constructor that needs another, a record or a
-  data type's context under NoTraditionalRecordSyntax or
-  NoDatatypeContexts, a `do` block or another expression as an argument
-  without parentheses, an import's `qualified` after its module, contexts
-  and instance heads of other forms, a class or an instance of several
-  parameters, functional dependencies, an instance at a synonym, a
-  method's context on its class's variables, an instance's context past
-  the Paterson conditions or the Coverage Condition, and a type variable
-  of a declaration's head with its kind, `(a :: k)`. Where Haskell
-  2010's first line already names what would allow it (M22's `, which
-  FlexibleContexts allows`), the hint says it again, with how to turn it
-  on.
+  `forall`, GADT syntax, a record's `..` in a pattern or a construction,
+  deriving strategies, standalone deriving, `via`, the classes only an
+  extension derives, a deriving strategy or a type of no constructor that
+  needs another, a record or a data type's context under
+  NoTraditionalRecordSyntax or NoDatatypeContexts, a `do` block or another
+  expression as an argument without parentheses, an import's `qualified`
+  after its module, contexts and instance heads of other forms, a class or
+  an instance of several parameters, functional dependencies, an instance
+  at a synonym, a method's context on its class's variables, an instance's
+  context past the Paterson conditions or the Coverage Condition, a type
+  variable of a declaration's head with its kind, `(a :: k)`, two
+  definitions of a name that are fields of two types or a field and another
+  value, a field named alone where its selector is gone (NoFieldSelectors),
+  and an ambiguous field of a record that the record's type, or the update's
+  other fields, would tell. Where Haskell 2010's first line already names
+  what would allow it (M22's `, which FlexibleContexts allows`), the hint
+  says it again, with how to turn it on.
 - A warning is a line `FILE:LINE:COL: warning: MESSAGE`, or `rhc: warning:
   MESSAGE` of the command line, on standard error, before the errors; rhc
   gives them of a module's header alone, in a module whose edition is not

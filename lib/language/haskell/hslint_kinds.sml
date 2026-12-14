@@ -94,5 +94,8 @@ struct
       | A.TList a => (want (a, KStar); KStar)
       | A.TTuple ts => (List.app (fn t' => want (t', KStar)) ts; KStar)
       | A.TParen t' => infer {con = con, var = var} t'
+      (* a method's signature's `forall` (M24): its type's kind; the
+         variables it binds are named as the signature's others *)
+      | A.TForall (_, _, t') => infer {con = con, var = var} t'
     end
 end

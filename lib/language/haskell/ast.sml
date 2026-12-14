@@ -26,6 +26,7 @@ struct
     | TList of ty
     | TTuple of ty list
     | TParen of ty
+    | TForall of name list * ty option * ty
 
   datatype kind = K of ann * kind_
   and kind_ =
@@ -54,6 +55,8 @@ struct
     | PSeq of patitem list
     | PJux of pat list
     | PPun
+    | PRecWild
+    | PSig of pat * ty
   and patitem = PA of pat | PO of qop
 
   datatype exp = E of ann * exp_
@@ -84,6 +87,8 @@ struct
     | EParComp of exp * stmt list list
     | EPostfixSec of exp * qop
     | EPun
+    | ERecWild
+    | ETyApp of exp * ty option
   and expitem = EA of exp | EO of qop | ENeg
   and stmt = S of ann * stmt_
   and stmt_ =

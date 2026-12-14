@@ -19,7 +19,20 @@ struct
       go (size id - 1)
     end
 
-  datatype sort = Var | Con | Field | Method | TyCon | Synonym | Class
+  datatype sort = Var | Con | Field | Label | Method | TyCon | Synonym | Class
+
+  (* a field's name where another definition of its module has its name:
+     no name of the source begins `$s` *)
+  fun fieldName (label, tycon) = "$sel:" ^ label ^ ":" ^ tycon
+
+  fun label name =
+    if String.isPrefix "$sel:" name then
+      case CharVector.findi (fn (i, c) => i >= 5 andalso c = #":" andalso
+                                           not (CharVector.exists (fn d => d = #":") (String.extract (name, i + 1, NONE))))
+                             name of
+        SOME (i, _) => String.substring (name, 5, i - 5)
+      | NONE => name
+    else name
 
   type def = {entity : entity, sort : sort, parent : entity option, arity : int, span : HsSource.span}
 
@@ -43,6 +56,7 @@ struct
     | A.PNPlusK (v, _) => [v]
     | A.PSeq items => List.concat (List.map (fn A.PA p => patVars p | A.PO _ => []) items)
     | A.PJux ps => List.concat (List.map patVars ps)
+    | A.PSig (p, _) => patVars p
     | _ => []
 
   fun funName (A.F (_, x)) =
@@ -60,18 +74,59 @@ struct
         let val names = List.concat (List.map (fn A.Field (_, vs, _, _) => vs) fs)
         in (n, length names, names) end
 
-  fun defs (home, A.Module (_, {decls, ...})) =
+  (* A module's fields' names as entities: a field's own, unless a field
+     of another of its types has it too, under DuplicateRecordFields, or
+     another of its values, under NoFieldSelectors, then fieldName's of it
+     and its type (a module without them refuses either, HsRename) *)
+  fun fieldNamer (language, decls) =
+    let
+      fun datas (A.D (_, x)) =
+        case x of
+          A.DData (_, c, _, cs, _) => [(c, cs)]
+        | A.DNewtype (_, c, _, k, _) => [(c, [k])]
+        | _ => []
+      fun others (A.D (_, x)) =
+        case x of
+          A.DFun (f, _) => [funName f]
+        | A.DPat (p, _) => patVars p
+        | A.DClass (_, _, _, body) =>
+            List.concat (List.map (fn A.D (_, A.DSig (vs, _, _)) => vs | _ => []) (getOpt (body, [])))
+        | A.DForeign {export = false, var = v, ...} => [v]
+        | _ => []
+      val taken = List.foldl (fn (v, s) => M.insert (s, nameOf v, ())) M.empty (List.concat (List.map others decls))
+      val owners =
+        List.foldl
+          (fn ((c, cs), m) =>
+             List.foldl (fn (f, m) =>
+                           let val ts = getOpt (M.find (m, nameOf f), [])
+                           in if List.exists (fn t => t = nameOf c) ts then m else M.insert (m, nameOf f, nameOf c :: ts) end)
+               m (List.concat (List.map (#3 o constrParts) cs)))
+          M.empty (List.concat (List.map datas decls))
+      val duplicates = HsLanguage.has (language, HsLanguage.DuplicateRecordFields)
+      val selectors = HsLanguage.has (language, HsLanguage.FieldSelectors)
+    in
+      fn (f, tycon) =>
+        if (not selectors andalso M.member (taken, f)) orelse (duplicates andalso length (getOpt (M.find (owners, f), [])) > 1)
+        then fieldName (f, tycon)
+        else f
+    end
+
+  fun defs (home, language, A.Module (_, {decls, ...})) =
     let
       val out : def list ref = ref []
       val seen : unit M.map ref = ref M.empty
-      fun add (space, n, sort, parent, arity) =
-        let val e = {space = space, home = home, name = nameOf n}
+      fun addAs (space, n, name, sort, parent, arity) =
+        let val e = {space = space, home = home, name = name}
         in
           if M.member (!seen, key e) then ()
           else (seen := M.insert (!seen, key e, ());
                 out := {entity = e, sort = sort, parent = parent, arity = arity, span = spanOf n} :: !out);
           e
         end
+      fun add (space, n, sort, parent, arity) = addAs (space, n, nameOf n, sort, parent, arity)
+      val named = fieldNamer (language, decls)
+      (* a field without its selector is a field alone (NoFieldSelectors) *)
+      val fieldSort = if HsLanguage.has (language, HsLanguage.FieldSelectors) then Field else Label
       fun datatypeDecl (c, cons) =
         let val t = add (Type, c, TyCon, NONE, 0)
         in
@@ -80,7 +135,7 @@ struct
                let val (n, arity, fields) = constrParts k
                in
                  ignore (add (Value, n, Con, SOME t, arity));
-                 List.app (fn f => ignore (add (Value, f, Field, SOME t, 0))) fields
+                 List.app (fn f => ignore (addAs (Value, f, named (nameOf f, nameOf c), fieldSort, SOME t, 0))) fields
                end)
             cons
         end
@@ -106,9 +161,28 @@ struct
       List.rev (!out)
     end
 
+  fun recordFields (home, language, A.Module (_, {decls, ...})) =
+    let
+      val named = fieldNamer (language, decls)
+      fun ofType (c, cs) =
+        List.mapPartial
+          (fn k as A.C (_, A.CRec _) =>
+                let val (n, _, fields) = constrParts k
+                in SOME (key {space = Value, home = home, name = nameOf n}, List.map (fn f => named (nameOf f, nameOf c)) fields) end
+            | _ => NONE)
+          cs
+      fun one (A.D (_, x)) =
+        case x of
+          A.DData (_, c, _, cs, _) => ofType (c, cs)
+        | A.DNewtype (_, c, _, k, _) => ofType (c, [k])
+        | _ => []
+    in
+      List.concat (List.map one decls)
+    end
+
   (* ---- scopes ---- *)
 
-  type unit_ = {id : string, name : string, ast : A.module, imports : (A.import * string) list}
+  type unit_ = {id : string, name : string, language : HsLanguage.t, ast : A.module, imports : (A.import * string) list}
   type scope = entity list M.map
 
   fun scopeKey (space, qual, name) = spaceChar space ^ qual ^ "\t" ^ name
@@ -136,14 +210,14 @@ struct
       fun isSubOf t (e : entity) = case parentOf e of SOME p => key p = key t | NONE => false
       val inGroup = List.foldl (fn (u : unit_, s) => M.insert (s, #id u, ())) M.empty group
       val localsOf : entity list M.map =
-        List.foldl (fn (u : unit_, s) => M.insert (s, #id u, List.map #entity (defs (#id u, #ast u)))) M.empty group
+        List.foldl (fn (u : unit_, s) => M.insert (s, #id u, List.map #entity (defs (#id u, #language u, #ast u)))) M.empty group
 
       (* What an import's list selects of what the module exports. *)
       fun select (from, exported : entity list, items, hiding) =
         let
           fun named (space, n) =
             (HsUsage.read (HsUsage.Item {from = from, space = spaceChar space, name = n});
-             List.filter (fn (e : entity) => #space e = space andalso #name e = n) exported)
+             List.filter (fn (e : entity) => #space e = space andalso label (#name e) = n) exported)
           fun subsOf t = List.filter (isSubOf t) exported
           fun missing (sp, what) =
             report (sp, (if hiding then "a hiding list names " else "an import list names ") ^ what ^
@@ -164,7 +238,7 @@ struct
                   val ts = named (Type, nameOf c)
                   val subs = List.concat (List.map subsOf ts)
                   fun pick n =
-                    let val r = List.filter (fn (e : entity) => #name e = nameOf n) subs
+                    let val r = List.filter (fn (e : entity) => label (#name e) = nameOf n) subs
                     in if null r andalso not (null ts) then missing (spanOf n, "`" ^ nameOf n ^ "` as one of `" ^ nameOf c ^ "`'s") else (); r end
                 in
                   if null ts then missing (span, "`" ^ nameOf c ^ "`") else ();
@@ -180,8 +254,8 @@ struct
           val locals = getOpt (M.find (localsOf, #id u), [])
           val s0 =
             List.foldl
-              (fn (e, s) => addScope (addScope (s, scopeKey (#space e, "", #name e), e),
-                                      scopeKey (#space e, #name u, #name e), e))
+              (fn (e, s) => addScope (addScope (s, scopeKey (#space e, "", label (#name e)), e),
+                                      scopeKey (#space e, #name u, label (#name e)), e))
               M.empty locals
           fun oneImport ((A.Import (_, {qualified, module = m, as_, hiding, spec}), target), s) =
             let
@@ -196,8 +270,8 @@ struct
             in
               List.foldl
                 (fn (e, s) =>
-                   let val s = addScope (s, scopeKey (#space e, q, #name e), e)
-                   in if qualified then s else addScope (s, scopeKey (#space e, "", #name e), e) end)
+                   let val s = addScope (s, scopeKey (#space e, q, label (#name e)), e)
+                   in if qualified then s else addScope (s, scopeKey (#space e, "", label (#name e)), e) end)
                 s chosen
             end
         in
@@ -249,7 +323,7 @@ struct
                         let
                           val all = List.concat (List.map subsInScope ts)
                           fun pick n =
-                            let val r = List.filter (fn (e : entity) => #name e = nameOf n) all
+                            let val r = List.filter (fn (e : entity) => label (#name e) = nameOf n) all
                             in
                               if null r andalso not (null ts) then
                                 report (spanOf n, "an export list names `" ^ nameOf n ^ "` as one of `" ^ nameOf c ^
@@ -288,7 +362,7 @@ struct
                        if String.isPrefix ("v" ^ q ^ "\t") k orelse String.isPrefix ("t" ^ q ^ "\t") k then
                          let
                            val {space, name, ...} = hd es
-                           val un = lookup (sc, space, "", name)
+                           val un = lookup (sc, space, "", label name)
                          in
                            List.filter (fn e => List.exists (fn x => key x = key e) un) es @ acc
                          end
@@ -343,7 +417,7 @@ struct
                  List.filter (fn es => length es > 1) (List.map #2 (M.listItems byName))
                val where_ = case #ast u of A.Module (_, {name = SOME (A.Name ({span = s, ...}, _)), ...}) => s | _ => span
                fun clash es =
-                 Int.toString (length es) ^ " named `" ^ #name (hd es) ^ "` (of " ^
+                 Int.toString (length es) ^ " named `" ^ label (#name (hd es)) ^ "` (of " ^
                  String.concatWith " and " (List.map (moduleName o #home) (List.rev es)) ^ ")"
                val () =
                  if null clashes then ()

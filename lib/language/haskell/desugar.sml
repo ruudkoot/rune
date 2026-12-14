@@ -127,6 +127,7 @@ struct
         | A.ERecCon (_, fs) => List.app (fn (_, x) => e x) fs
         | A.ERecUpd (x, fs) => (e x; List.app (fn (_, y) => e y) fs)
         | A.ESig (x, _, _) => e x
+        | A.ETyApp (x, _) => e x
         | _ => ()
       and st (A.S (_, s)) = case s of A.SBind (_, x) => e x | A.SLet ds => List.app d ds | A.SExp x => e x
       and rh (A.Rhs (_, x)) =
@@ -262,6 +263,7 @@ struct
     | A.PNegLit _ => V.ty env (#1 (V.overloadedOf ("patlit", span)))
     | A.PLazy p => patType env p
     | A.PParen p => patType env p
+    | A.PSig (p, _) => patType env p
     | A.PSeq [A.PA _, A.PO (A.ConOp c), A.PA _] => conType (env, c)
     | _ => raise Untyped ("a pattern at " ^ #file span ^ ":" ^ Int.toString (#start span))
 
@@ -330,6 +332,8 @@ struct
           C.con (T.tupleCon (length es), List.map (C.lazyTy o #2) xs, xs)
         end
     | A.EParen a => exp (env, want) a
+    (* `e @t`: the types are the variable's record's (TypeApplications) *)
+    | A.ETyApp (a, _) => exp (env, want) a
     | A.EList es =>
         let
           val elemWant = case want of SOME t => (SOME (elemOf t) handle Untyped _ => NONE) | NONE => NONE
@@ -464,6 +468,7 @@ struct
     let
       fun spine (A.E (_, A.EApp (f, a)), args) = spine (f, a :: args)
         | spine (A.E (_, A.EParen f), args) = spine (f, args)
+        | spine (A.E (_, A.ETyApp (f, _)), args) = spine (f, args)
         | spine (f, args) = (f, args)
       val (head, args) = spine (e, [])
     in
@@ -1331,6 +1336,7 @@ struct
     | A.TTuple ts => SOME (T.tupleCon (length ts))
     | A.TFun _ => SOME T.arrowCon
     | A.TVar _ => NONE
+    | A.TForall _ => NONE
 
   fun foralls (ks, t) = List.foldr (fn ((a, k), r) => Core.TForall (a, k, r)) t ks
 
@@ -1412,9 +1418,14 @@ struct
         end
       val () = if first then builtins () else ()
 
-      (* the program's data types and newtypes, their kinds worked out
-         together: each type, its parameters, its constructors (key, Core
-         name, fields) and whether it is a newtype *)
+      (* the program's data types and newtypes: each type, its parameters,
+         its constructors (key, Core name, fields) and whether it is a
+         newtype. A parameter's kind is the checker's, which 4.6 gives by
+         dependency group, from every declaration of the group and from
+         contexts (the haskell2010 roadmap's D47); where the checker gives
+         none, its signature's, or worked out with the others' from the
+         fields *)
+      fun paramKinds k = case T.defaultKind k of T.KFun (a, b) => coreKind a :: paramKinds b | _ => []
       val dataDecls =
         List.mapPartial
           (fn (_, _, A.D (_, x)) =>
@@ -1432,7 +1443,11 @@ struct
                    else
                      let
                        val tname = V.tyconName (K.keyOf name)
-                       val params = List.map (fn b => (nameText (A.binderName b), Option.map astKind (A.binderKind b))) vs
+                       val given = case V.tyconKind (K.keyOf name) of SOME k => paramKinds k | NONE => []
+                       val params =
+                         if length given = length vs then
+                           ListPair.map (fn (b, k) => (nameText (A.binderName b), SOME k)) (vs, given)
+                         else List.map (fn b => (nameText (A.binderName b), Option.map astKind (A.binderKind b))) vs
                        val gens = List.map (Core.TVar o #1) params
                        fun one c =
                          let
@@ -1755,7 +1770,8 @@ struct
                             C.caseCon (Core.Var r, hd ps,
                                        List.map (fn k => (V.conName k, fn fields => let val (f, t) = List.nth (fields, index k) in C.var (f, t) end))
                                          holders,
-                                       SOME (C.fail ("exn_pattern", "no match in the field " ^ V.nameOf fk, C.lazyTy (#2 (C.params (body, 1)))))))
+                                       SOME (C.fail ("exn_pattern", "no match in the field " ^ HsModules.label (V.nameOf fk),
+                                                     C.lazyTy (#2 (C.params (body, 1)))))))
                  in
                    value (V.coreName fk, ty, mk)
                  end

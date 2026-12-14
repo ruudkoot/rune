@@ -1,0 +1,2 @@
+Main.hs:11:15: error: `twice` has no specified type variable for a type argument to name: its type, `Int -> Int`, has none (TypeApplications)
+status 1

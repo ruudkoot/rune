@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 15 of 15 entries documented |
+| Documentation | 16 of 16 entries documented |
 | Tests | not listed |
 | Source | [lib/language/haskell/infer\_sig.sml](../../../../../lib/language/haskell/infer_sig.sml) |
 
@@ -67,12 +67,13 @@ sig
                <a href="#fld-part.instances">instances</a> : HsClasses.instance list,
                <a href="#fld-part.cons">cons</a> : (string * {tycon : string, arity : int, fields : string list, strict : bool list}) list,
                <a href="#fld-part.fields">fields</a> : (string * {tycon : string, ty : HsTypes.ty, cons : (string * int) list}) list,
-               <a href="#fld-part.methods">methods</a> : (string * {cls : string, scheme : HsTypes.scheme}) list}
+               <a href="#fld-part.methods">methods</a> : (string * {cls : string, scheme : HsTypes.scheme}) list, <a href="#fld-part.specified">specified</a> : string list}
   val <a href="#val-part">part</a> : env * string -&gt; part
   val <a href="#val-extend">extend</a> : env * part -&gt; env
   val <a href="#val-setreaches">setReaches</a> : (string * string -&gt; bool) -&gt; unit
   val <a href="#val-setinscope">setInScope</a> : (string * string -&gt; bool) -&gt; unit
   val <a href="#val-valuescheme">valueScheme</a> : env * string -&gt; HsTypes.scheme option
+  val <a href="#val-tyconkind">tyconKind</a> : env * string -&gt; HsTypes.kind option
   val <a href="#val-classes">classes</a> : env -&gt; HsClasses.env
 end
 </pre>
@@ -219,7 +220,7 @@ type part = {values : (string * HsTypes.scheme) list, tycons : HsKinds.tycon lis
              instances : HsClasses.instance list,
              cons : (string * {tycon : string, arity : int, fields : string list, strict : bool list}) list,
              fields : (string * {tycon : string, ty : HsTypes.ty, cons : (string * int) list}) list,
-             methods : (string * {cls : string, scheme : HsTypes.scheme}) list}
+             methods : (string * {cls : string, scheme : HsTypes.scheme}) list, specified : string list}
 ```
 
 What the environment holds of one module's entities, by key.
@@ -228,7 +229,9 @@ That is its values' types (its constructors', fields' and methods'
 among them), its type constructors and synonyms, its classes, the
 instances it declares or derives, and what the checker keeps of its
 constructors, fields and methods. A unit's interface holds its
-modules' parts (HsModIface, the haskell98 roadmap's M21).
+modules' parts (HsModIface, the haskell98 roadmap's M21). `specified`
+are the keys of its values whose variables a type argument names, in
+their scheme's order (the haskell2010 roadmap's M24).
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -239,6 +242,7 @@ modules' parts (HsModIface, the haskell98 roadmap's M21).
 | <a name="fld-part.cons"></a>`cons` | `(string * {tycon : string, arity : int, fields : string list, strict : bool list}) list` |  |
 | <a name="fld-part.fields"></a>`fields` | `(string * {tycon : string, ty : HsTypes.ty, cons : (string * int) list}) list` |  |
 | <a name="fld-part.methods"></a>`methods` | `(string * {cls : string, scheme : HsTypes.scheme}) list` |  |
+| <a name="fld-part.specified"></a>`specified` | `string list` |  |
 
 ### <a name="val-part"></a>`part`
 
@@ -296,6 +300,18 @@ val valueScheme : env * string -> HsTypes.scheme option
 ```
 
 `valueScheme (env, key)` is the type of the value of `key`.
+
+### <a name="val-tyconkind"></a>`tyconKind`
+
+```sml
+val tyconKind : env * string -> HsTypes.kind option
+```
+
+`tyconKind (env, key)` is the kind the checker gave the type
+constructor `key`.
+
+4\.6 gives it by dependency group, from every declaration of the group
+and from contexts, and `*` where nothing fixes it.
 
 ### <a name="val-classes"></a>`classes`
 
