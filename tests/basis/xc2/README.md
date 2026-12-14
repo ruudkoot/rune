@@ -1,6 +1,6 @@
 # xc2: a host's Basis Library on Rune
 
-The configurations of `tests/basis/run-matrix.sh` cover the four ways to
+The configurations of `bin/rune-matrix` cover the four ways to
 pair a compiler with a Basis Library:
 
 | | Rune's library | the host's library |
@@ -97,9 +97,9 @@ What it does not check:
 ## Running it
 
 ```
-make hosts                    # the hosts, with the sources of their libraries
-sh tests/basis/run-matrix.sh -j 12 --configs xc2              # all five
-sh tests/basis/run-matrix.sh -j 12 --configs xc2:polyml real  # one, tests named *real*
+make hosts HOSTS=all            # the hosts, with the sources of their libraries
+bin/rune-matrix -j 12 --configs xc2              # all five
+bin/rune-matrix -j 12 --configs xc2:polyml real  # one, tests named *real*
 ```
 
 `scripts/fetch-hosts.sh` keeps what the generators read: MLton's and

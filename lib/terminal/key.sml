@@ -52,11 +52,7 @@ struct
     | addAlt e = e
 
   (* the bytes a UTF-8 character that begins with lead needs, or 1 *)
-  fun utf8Length lead =
-    if lead >= 0xC2 andalso lead <= 0xDF then 2
-    else if lead >= 0xE0 andalso lead <= 0xEF then 3
-    else if lead >= 0xF0 andalso lead <= 0xF4 then 4
-    else 1
+  fun utf8Length lead = Option.getOpt (Utf8.leadWidth lead, 1)
 
   (* Whether the bytes of s from i are the beginning of a UTF-8 character
      not yet complete. *)

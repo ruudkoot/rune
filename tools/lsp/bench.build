@@ -1,7 +1,7 @@
 (* The compiler frontend and the runelsp measurement harness: a friend of the
    compiler's library, which sees all it declares (docs/build.md, A library's
    header). *)
-libraries unicode json digest compiler end
+libraries unicode json binary digest compiler end
 files
   ../../tools/lsp/service-baseline.sml
   ../../tools/lsp/bench.sml

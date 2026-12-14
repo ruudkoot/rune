@@ -1,0 +1,13 @@
+name	kind	signature	realisations	status	origin	source
+CSS_CASCADE	signature			required	declared	lib/css/css_cascade_sig.sml
+CSS_MEDIA	signature			required	declared	lib/css/css_media_sig.sml
+CSS_SELECT	signature			required	declared	lib/css/css_select_sig.sml
+CSS_SHEET	signature			required	declared	lib/css/css_sheet_sig.sml
+CSS_SYNTAX	signature			required	declared	lib/css/css_syntax_sig.sml
+CSS_VALUE	signature			required	declared	lib/css/css_value_sig.sml
+CssCascade	structure	CSS_CASCADE		required	claimed	lib/css/css_cascade.sml
+CssMedia	structure	CSS_MEDIA		required	claimed	lib/css/css_media.sml
+CssSelect	structure	CSS_SELECT		required	claimed	lib/css/css_select.sml
+CssSheet	structure	CSS_SHEET		required	claimed	lib/css/css_sheet.sml
+CssSyntax	structure	CSS_SYNTAX		required	claimed	lib/css/css_syntax.sml
+CssValue	structure	CSS_VALUE		required	claimed	lib/css/css_value.sml

@@ -1716,4 +1716,13 @@ struct
   fun address_call (_ : Word64.word, _ : string) : bool * Word64.word * string * string * int * Word32.word =
     raise Fail "address_call: rhc's Core's alone"
 
+  (* Shm is Rune's alone (host=no); the host primitive shim reports ENOSYS. *)
+  fun shm_map (_ : int, _ : int, _ : int, _ : bool) = unsupported ~1
+  fun shm_unmap (_ : int) = unsupported ~1
+  fun shm_read (_ : int, _ : int, _ : int) = unsupported ""
+  fun shm_write (_ : int, _ : int, _ : string) = unsupported ~1
+  fun shm_load32 (_ : int, _ : int) : Word32.word = unsupported (0w0 : Word32.word)
+  fun shm_store32 (_ : int, _ : int, _ : Word32.word) = unsupported ~1
+  fun shm_fence () = unsupported ()
+
 end

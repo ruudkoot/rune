@@ -593,9 +593,10 @@ last N commits through one cache; `--verify` adds a build with
 each that fails, which must find nothing wrong with what the store keeps of
 each file for the plan. `make test-incremental` runs it briefly, with and
 without `--verify`, and `make test-cache-random` at length (150 steps of each
-small project, verified, and 12 of the compiler's sources; in the nightly
-tier, and `RUNE_CACHE_SEED=N` draws other edits). A milestone that changes a
-key runs that.
+small project, verified, a test each and two of 75 for `virtual`; ten of each
+through one cache, from one generator; and 12 of the compiler's sources; in
+the nightly tier, and `RUNE_CACHE_SEED=N` draws other edits). A milestone
+that changes a key runs that.
 
 `bin/rune-incremental soundness --old BIN --new BIN` holds a new way of
 working out fingerprints to an old one (functors-units, M4): over the same

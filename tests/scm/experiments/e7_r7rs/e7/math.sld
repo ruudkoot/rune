@@ -1,0 +1,11 @@
+(define-library (e7 math)
+  (import (scheme base))
+  (export poly-eval gcd2 fib-iter)
+  (begin
+    (define (poly-eval a b c x)
+      (+ (* a x x) (* b x) c))
+    (define (gcd2 a b)
+      (if (= b 0) (abs a) (gcd2 b (remainder a b))))
+    (define (fib-iter n)
+      (let loop ((i n) (a 0) (b 1))
+        (if (<= i 0) a (loop (- i 1) b (+ a b)))))))

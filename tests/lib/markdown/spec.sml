@@ -29,7 +29,7 @@ struct
   fun one x () =
     let
       val n = number x
-      val got = Markdown.toHtml (Markdown.parse (field ("markdown", x)))
+      val got = Md.toHtmlWith MdConfig.commonmarkHtml (Md.parseWith MdConfig.commonmark (field ("markdown", x)))
                 handle e => "raised " ^ General.exnMessage e
       val ok = got = field ("html", x)
       val isKnown = List.exists (fn k => k = n) known

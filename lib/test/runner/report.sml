@@ -11,17 +11,17 @@ struct
     else if Posix.ProcEnv.isatty Posix.FileSys.stdout then Terminal
     else Log
 
-  type ended = {path : string, verdict : string, reason : string, wall : Time.time, user : Time.time,
-                system : Time.time, peakResident : int, outputBytes : int, kept : string list,
-                command : string, rerun : string}
+  type ended = {path : string, suite : string, tags : string list, verdict : string, reason : string,
+                wall : Time.time, user : Time.time, system : Time.time, peakResident : int, outputBytes : int,
+                kept : string list, command : string, rerun : string}
 
   type report = {reader : reader, events : TextIO.outstream, eventsPath : string, total : int,
                  started : Time.time, done : int ref, failed : int ref, counts : (string * int) list ref,
                  cpu : Time.time ref, slowest : (Time.time * string) list ref, lastDraw : Time.time ref,
                  lastBeat : Time.time ref, running : int ref, color : bool,
                  failures : (string * string * string * string list) list ref,
-                 (* every test's path, verdict, reason and seconds, for JUnit *)
-                 all : (string * string * string * real) list ref}
+                 (* every test's suite, path, verdict, reason and seconds, for JUnit *)
+                 all : (string * string * string * string * real) list ref}
 
   fun say s = (TextIO.output (TextIO.stdOut, s); TextIO.flushOut TextIO.stdOut)
   fun seconds t = Real.fmt (StringCvt.FIX (SOME 1)) (Time.toReal t)
@@ -35,12 +35,17 @@ struct
         | esc c = if Char.ord c < 32 then "\\u00" ^ StringCvt.padLeft #"0" 2 (Int.fmt StringCvt.HEX (Char.ord c)) else str c
     in "\"" ^ String.translate esc s ^ "\"" end
 
-  fun start {reader, events, total} =
+  fun start {reader, events, total, about} =
     let
       val r = {reader = reader, events = TextIO.openOut events, eventsPath = events, total = total,
                started = Runtime.clock (), done = ref 0, failed = ref 0, counts = ref [], cpu = ref Time.zeroTime,
                slowest = ref [], lastDraw = ref Time.zeroTime, lastBeat = ref (Runtime.clock ()), running = ref 0,
                color = reader = Terminal andalso Style.enabled (Style.Auto, true), failures = ref [], all = ref []}
+      val () = case about of
+                 [] => ()
+               | _ => (TextIO.output (#events r, "{\"run\":{" ^ String.concatWith "," (List.map (fn (k, v) => json k ^ ":" ^ json v) about)
+                                                 ^ "}}\n");
+                       TextIO.flushOut (#events r))
     in
       (case reader of
          Agent => say ("rune-test: " ^ Int.toString total ^ " tests; events in " ^ events
@@ -81,7 +86,7 @@ struct
 
   fun test (r : report, e : ended) =
     let
-      val {path, verdict, reason, wall, user, system, peakResident, outputBytes, kept, command, rerun} = e
+      val {path, suite, tags, verdict, reason, wall, user, system, peakResident, outputBytes, kept, command, rerun} = e
       fun bump [] = [(verdict, 1)]
         | bump ((v, n) :: rest) = if v = verdict then (v, n + 1) :: rest else (v, n) :: bump rest
     in
@@ -89,9 +94,11 @@ struct
       #counts r := bump (!(#counts r));
       #cpu r := Time.+ (!(#cpu r), Time.+ (user, system));
       #slowest r := top5 ((wall, path), !(#slowest r));
-      #all r := (path, verdict, reason, Time.toReal wall) :: !(#all r);
+      #all r := (suite, path, verdict, reason, Time.toReal wall) :: !(#all r);
       TextIO.output (#events r,
-                     "{\"path\":" ^ json path ^ ",\"verdict\":" ^ json verdict ^ ",\"reason\":" ^ json reason
+                     "{\"path\":" ^ json path ^ ",\"suite\":" ^ json suite
+                     ^ ",\"tags\":[" ^ String.concatWith "," (List.map json tags) ^ "]"
+                     ^ ",\"verdict\":" ^ json verdict ^ ",\"reason\":" ^ json reason
                      ^ ",\"wall\":" ^ Real.fmt (StringCvt.FIX (SOME 3)) (Time.toReal wall)
                      ^ ",\"user\":" ^ Real.fmt (StringCvt.FIX (SOME 3)) (Time.toReal user)
                      ^ ",\"system\":" ^ Real.fmt (StringCvt.FIX (SOME 3)) (Time.toReal system)
@@ -140,15 +147,14 @@ struct
     handle IO.Io _ => ()
 
   (* the run as JUnit's XML, which CI's tools read: a test case for each
-     test, its suite the path's first part *)
+     test, its class the test's suite *)
   fun xml s = String.translate (fn #"&" => "&amp;" | #"<" => "&lt;" | #">" => "&gt;" | #"\"" => "&quot;"
                                   | c => if Char.ord c < 32 andalso c <> #"\n" andalso c <> #"\t" then "?" else str c) s
   fun junit (r : report) =
     let
       val tests = rev (!(#all r))
-      fun suite p = case String.fields (fn c => c = #"/") p of x :: _ => x | [] => p
-      fun case' (p, v, why, secs) =
-        "    <testcase classname=\"" ^ xml (suite p) ^ "\" name=\"" ^ xml p ^ "\" time=\""
+      fun case' (suite, p, v, why, secs) =
+        "    <testcase classname=\"" ^ xml suite ^ "\" name=\"" ^ xml p ^ "\" time=\""
         ^ Real.fmt (StringCvt.FIX (SOME 3)) secs ^ "\""
         ^ (case v of
              "PASS" => "/>\n"
@@ -158,8 +164,8 @@ struct
            | "QUARANTINED" => "><skipped message=\"" ^ xml ("quarantined: " ^ why) ^ "\"/></testcase>\n"
            | _ => "><failure type=\"" ^ v ^ "\" message=\"" ^ xml (case String.fields (fn c => c = #"\n") why of l :: _ => l | [] => why)
                   ^ "\">" ^ xml why ^ "</failure></testcase>\n")
-      val failures = length (List.filter (fn (_, v, _, _) => not (List.exists (fn x => x = v) ["PASS", "SKIP", "ACCEPTED", "FLAKY", "QUARANTINED"])) tests)
-      val skipped = length (List.filter (fn (_, v, _, _) => v = "SKIP" orelse v = "QUARANTINED") tests)
+      val failures = length (List.filter (fn (_, _, v, _, _) => not (List.exists (fn x => x = v) ["PASS", "SKIP", "ACCEPTED", "FLAKY", "QUARANTINED"])) tests)
+      val skipped = length (List.filter (fn (_, _, v, _, _) => v = "SKIP" orelse v = "QUARANTINED") tests)
     in
       "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites name=\"rune-test\" tests=\"" ^ Int.toString (length tests)
       ^ "\" failures=\"" ^ Int.toString failures ^ "\" skipped=\"" ^ Int.toString skipped ^ "\">\n"

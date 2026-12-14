@@ -1,0 +1,36 @@
+name	kind	signature	realisations	status	origin	source
+ARRAY_SORT	signature			required	declared	lib/collections/array_sort_sig.sml
+BINARY_SEARCH	signature			required	declared	lib/collections/binary_search_sig.sml
+CHAR_BUF	signature			required	declared	lib/collections/char_buf_sig.sml
+DYN_ARRAY	signature			required	declared	lib/collections/dyn_array_sig.sml
+GRAPH	signature			required	declared	lib/collections/graph_sig.sml
+HASH	signature			required	declared	lib/collections/hash_sig.sml
+HASH_KEY	signature			required	declared	lib/collections/hash_key_sig.sml
+HASH_TABLE	signature			required	declared	lib/collections/hash_table_sig.sml
+INTERN_TABLE	signature			required	declared	lib/collections/intern_table_sig.sml
+LIST_SORT	signature			required	declared	lib/collections/list_sort_sig.sml
+ORD_KEY	signature			required	declared	lib/collections/ord_key_sig.sml
+ORD_MAP	signature			required	declared	lib/collections/ord_map_sig.sml
+ORD_SET	signature			required	declared	lib/collections/ord_set_sig.sml
+QUEUE	signature			required	declared	lib/collections/queue_sig.sml
+VECTOR_SORT	signature			required	declared	lib/collections/vector_sort_sig.sml
+ArraySort	structure	ARRAY_SORT		required	claimed	lib/collections/array_sort.sml
+BinarySearch	structure	BINARY_SEARCH		required	claimed	lib/collections/binary_search.sml
+CharBuf	structure	CHAR_BUF		required	claimed	lib/collections/char_buf.sml
+DynArray	structure	DYN_ARRAY		required	claimed	lib/collections/dyn_array.sml
+Graph	structure	GRAPH		required	claimed	lib/collections/graph.sml
+Hash	structure	HASH		required	claimed	lib/collections/hash.sml
+HashTableFn	functor	HASH_TABLE		required	claimed	lib/collections/hash_table.sml
+IntMap	structure	ORD_MAP	where type key = int	required	claimed	lib/collections/ord_map.sml
+IntSet	structure	ORD_SET	where type item = int	required	claimed	lib/collections/ord_set.sml
+IntTable	structure	HASH_TABLE	where type key = int	required	claimed	lib/collections/hash_table.sml
+InternTableFn	functor	INTERN_TABLE		required	claimed	lib/collections/intern_table.sml
+ListSort	structure	LIST_SORT		required	claimed	lib/collections/list_sort.sml
+OrdMapFn	functor	ORD_MAP		required	claimed	lib/collections/ord_map.sml
+OrdSetFn	functor	ORD_SET		required	claimed	lib/collections/ord_set.sml
+Queue	structure	QUEUE		required	claimed	lib/collections/queue.sml
+StringIntern	structure	INTERN_TABLE	where type key = string	required	claimed	lib/collections/intern_table.sml
+StringMap	structure	ORD_MAP	where type key = string	required	claimed	lib/collections/ord_map.sml
+StringSet	structure	ORD_SET	where type item = string	required	claimed	lib/collections/ord_set.sml
+StringTable	structure	HASH_TABLE	where type key = string	required	claimed	lib/collections/hash_table.sml
+VectorSort	structure	VECTOR_SORT		required	claimed	lib/collections/vector_sort.sml

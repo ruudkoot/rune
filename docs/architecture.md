@@ -62,8 +62,9 @@ the Basis and checking declarations.
 
 ## The documentation generator
 
-`runedoc` ([docs/plans/docgen.md](plans/docgen.md)) is a second program built
-from the same sources: `runedoc.build` names the libraries `unicode` and
+`runedoc` ([docs/plans/docgen.md](plans/docgen.md)) is a Rune-only program built
+from the same sources (`bin/runedoc.rbc` running on `bin/runevm`): `runedoc.build`
+names the libraries `unicode` and
 `json`, uses the compiler library's `frontend.build` -- its utilities, its
 frontend and elaborator, `BasisManifest` and `LibraryIndex`, which come
 after the compiler from Mid on (`mid.build`) -- as a friend of
@@ -124,6 +125,7 @@ that what `runeopt` writes names fields and never gives their offsets.
 | `DocNotes` | `src/doc/docnotes.sml` | The notes of the doc comments (readings, errata, deviations, implementation choices, limitations) with what pins them: the `Pinned by:` globs, which must match checks of the suite, or the check whose label is the note's id. They are written to `notes.tsv` and `readings.md`; `bin/rune-doc-check docs-notes` compares the export with `deviations.txt`, so that the suite depends on the documentation and not the other way round. |
 | `DocAnnot` | `src/doc/docannot.sml` | Annotations: what a file made elsewhere says about the members, `glob \| whom it is about \| text`, where the glob is that of a check's label (`*`, `?`, `[...]`). An annotation is shown under every member with such a check, and one that finds none is an error. The Basis Library's file is `tests/basis/annotations.txt`, the host lines of `deviations.txt` as `bin/rune-generate annotations` writes them. |
 | `DocExamples` | `src/doc/docexamples.sml` | The pieces of `Example:` paragraphs, each a claim of type `bool`: which structure they are read in (`open Int` for `INTEGER`), the expression that `DocElab` elaborates when the documentation is made, and the program for each signature that `runedoc --examples` writes and the runner runs (`tests/runner/basis.sml`). |
+| `DocArtifacts` | `src/doc/docartifacts.sml` | Extensible registry of code-generated documentation artifacts (`Figure:` / `Draw.scene` -> compact static SVG 1.1): canonical asset IDs (`fig/<id>.svg`), `Pickle.hash` source and content digests for `artifacts.tsv`, AST determinism/purity lint, pure-SML static SVG safety verifier, and batched renderer `.sml`/`.build` codegen (`--artifacts-program`). |
 | `DocResolve` | `src/doc/docresolve.sml` | What a code span that is an identifier refers to: an argument of the usage head, a member of the signature (through its substructures and includes), a module; `List.map` leads to the page of `LIST`. |
 | `DocPage` | `src/doc/docpage.sml` | The page of a signature: status, synopsis, overview, contents, the interface with its identifiers linked, the entries with their tables of constructors and fields, notes as quotations. |
 | `DocSite` | `src/doc/docsite.sml` | A library's documentation as a tree of files: the pages, the overview by area, the index of identifiers, `coverage.md`, `structures.md` (with the names a structure declares beyond its signature), the pages of the functors, `exceptions.md` (from the `Raises:` paragraphs), `claims.tsv`, `notes.tsv`. `conventions.md` is one copy for the whole tree. The Basis Library also has `top-level.md` (what the files that every program loads declare, each name with the structure member it is and that member's description), `types.md` and `readings.md`. The ratchet of `DOCUMENTED`; checks that every anchor is unique and every link leads somewhere, that no page is too large for GitHub; writes the tree or compares it with the one on disk. |
@@ -180,7 +182,8 @@ sources into `bin/rune.rbc`.
 exist to build stage 0 and to check the compiler: `make bootstrap` verifies
 that the self-hosted compiler reproduces `bin/rune.rbc` byte for byte (and
 `bin/rune.stack.rbc`, the stack bytecode of the same compiler), and
-`check-cross` verifies that all seven builds agree on every test program.
+`cross/*`, the hosts' suite `host:cross` (`make check-hosts`, with every
+host), verifies that all seven builds agree on every test program.
 This works because every
 pass is deterministic (ordered maps, counter-generated stamps, reals passed
 through as text) and because the compiler sources use only what Rune itself
@@ -372,6 +375,127 @@ compile costs.
 of `tests/hs/conformance.tsv`, each held by tests, the corpus against the
 oracles, and the snapshot, the units and the interpreter against the whole
 compile.
+
+## rprolog
+
+rprolog, the ISO Prolog compiler with opt-in SWI-Prolog 9.0.4 extensions
+([rprolog.md](rprolog.md) for its use), is a second-class language front end
+in the style of rhc, built by Rune alone (`rprolog.build`, D17 of
+[plans/language/prolog.md](plans/language/prolog.md)):
+
+```text
+FILE.pl ──► PlLexer, PlParser ──► PlModule ──► PlDcg, PlChr, ──► PlCompile ──► Wam ──► WamToMid ──► Mid ──► MidPipeline
+            UTF-8 / WD TS         ISO 13211-2  PlTableExpand     indexing,    WamText  hybrid       MidLint (Rune's passes,
+            13211-4, dynamic op   or Quintus   DCGs, CHR w_r,    cuts, det &  WamLint  2-cont CPS   MidText  Lower, a target,
+            table, Pratt AST      module IR    SLG tabling       shift-free   WamInterp + direct             Link.unitCode)
+                                                                                                                  ▲
+                                                                                bin/rprolog.support.layer ────────┘
+```
+
+**Where it joins.** Like rhc, rprolog meets Rune's compiler at Mid (D1) through
+`lib/compiler/mid.build` (with `rprolog.build` listed in `friends` of
+`lib/compiler/library.build`) and a `Config` of its own (`src/rprolog/config.sml`
+over `rprolog.plan`), with **zero changes** to `Mid`, `Low`, the bytecodes, or
+the VM.
+
+**The front end, WAM-lite IR, and driver.** `lib/language/prolog` holds the
+reusable Prolog compiler library in layered sub-builds (`library.build`):
+`syntax/syntax.build` (`PlSource`, `PlToken`, `PlOp`, `PlAst`, `PlLexer`,
+`PlParser`, `PlPrint`), `modules/modules.build` (`PlModule`, supporting strict
+ISO/IEC 13211-2:2000 by default and Quintus/SWI modules under
+`--modules=quintus`), `expand/expand.build` (`PlDcg` for ISO TS 13211-3 DCGs,
+`PlChr` for CHR $\omega_r$, and `PlTableExpand` for SLG tabling),
+`wam/wam.build` (`PlTerm`, `Wam`, `WamText`, `WamLint`, and the `WamInterp`
+reference interpreter), `compile/compile.build` (`PlCompile`), and
+`runtime/runtime.build` (`PlArith`, `PlIo`, `PlDb`, `PlSolvers`, `PlTabling`,
+`PlBuiltins`, `PlSupport`). `lower/lower.build` (`WamToMid`, `SupportAbi`) is
+used by friend build `rprolog.build` alongside `src/rprolog` (`RprologOptions`,
+`RprologIface`, `RprologStore`, `RprologUnits`, `RprologDriver`,
+`RprologMain`).
+
+**Standalone solver libraries and Prolog libraries.** Four standalone,
+Rune-only SML libraries live directly under `lib/` (D5, D17): `lib/rational`,
+`lib/bdd`, `lib/simplex`, and `lib/fd`. Prolog source libraries live under
+`share/rprolog/`: `iso/` (`boot.pl`, `iso_modules.pl`) and `ext/` (`lists.pl`,
+`dcg.pl`, `attvar.pl`, `coroutining.pl`, `chr.pl`, `clpb.pl`, `clpq.pl`,
+`clpr.pl`, `clpfd.pl`, `tabling.pl`, `tables.pl`, `increval.pl`, `swi.pl`).
+
+**Support layer, snapshot, and units.** `make rprolog` precompiles
+`lib/language/prolog/runtime/support_entry.sml` (and its closure over
+`lib/{unicode,rational,bdd,simplex,fd}`) with `bin/rune --units` into a frozen
+SML support layer `bin/rprolog.support.layer` (`registers/` and `stack/`, each
+with a `support.abi` manifest) that compiled Prolog programs link through
+Rune's `Link.unitCode` (D6). Prolog modules are cached individually in
+`RprologStore` (over Rune's `UnitStore`) with target-independent `RprologIface`
+and `WamText` entries, prebuilt for `share/rprolog` into `bin/rprolog.layer`
+([units.md](units.md), *rprolog's units*).
+
+**Tests** are `tests/pl` (`make test-rprolog`; [testing.md](testing.md),
+*rprolog's tests*) and `tests/lib/{rational,bdd,simplex,fd}` (`make test-lib`,
+Rune-only).
+
+## rscheme
+
+rscheme, the multi-standard Scheme compiler (IEEE 1178-1990, R4RS, R5RS, R6RS,
+and R7RS-small) with opt-in 18-SRFI support and built-in interactive REPL and
+debugger ([rscheme.md](rscheme.md) for its use), is a third second-class
+language front end in the style of rhc and rprolog, built by Rune alone
+(`rscheme.build`, D17 of [plans/language/scheme.md](plans/language/scheme.md)):
+
+```text
+FILE.scm ──► ScmLexer, ScmReader ──► ScmExpand ──► ScmLibrary ──► ScmCore ──► ScmOpt ──► ScmToMid ──► Mid ──► MidPipeline
+             UTF-8, datum labels,    Flatt sets    define-lib /   letrec*,    const fold,  CPS +         MidLint (Rune's passes,
+             #!fold-case, Clinger    of scopes,    (library ...)  assign-conv cwv fusion,  direct twins  MidText  Lower, a target,
+             floats, #u8/#vu8        syntax-rules  cond-expand    ScmCoreText direct twins                         Link.unitCode)
+                                     & syntax-case                ScmCoreLint                                      ▲
+                                                                  ScmInterp                                        │
+                                                                  bin/rscheme.support.layer (always) ──────────────┤
+                                                                  bin/rscheme.eval.layer (when eval/load used) ────┘
+```
+
+**Where it joins.** Like rhc and rprolog, rscheme meets Rune's compiler at Mid
+(D3) through `lib/compiler/mid.build` (with `rscheme.build` and
+`tests/scm/abi/support_abi.build` listed in `friends` of
+`lib/compiler/library.build`) and a `Config` of its own (`src/rscheme/config.sml`
+over `rscheme.plan`), with **zero changes** to `Mid`, `Low`, the bytecodes, or
+the VM.
+
+**The front end, `ScmCore` IR, and driver.** `lib/language/scheme` holds the
+reusable Scheme compiler library in layered sub-builds (`library.build`):
+`syntax/syntax.build` (`ScmSource`, `ScmDialect`, `ScmDatum`, `ScmLexer`,
+`ScmReader`, `ScmPrint`), `core/core.build` (`ScmCore`, `ScmLetrec`,
+`ScmAssignConv`, `ScmCoreText`, `ScmCoreLint`, `ScmInterp`),
+`expand/expand.build` (`ScmScopes`, `ScmSyntaxObj`, `ScmExpand` Flatt
+sets-of-scopes expander with strict explicit R6RS phasing default and
+`--phasing=implicit`, `ScmExpandLint`), `library/scm_library.build` (`ScmLibrary`,
+`ScmR6rsLib`), and `runtime/runtime.build` (`ScmVal`, `ScmNum`, `ScmEqual`,
+`ScmControl`, `ScmRecords`, `ScmPorts`, `ScmBytevec`, `ScmHashtab`, `ScmEnums`,
+`ScmPrims`, `ScmSupport`). `lower/lower.build` (`ScmOpt`, `ScmToMid`,
+`ScmSupportAbi`) is used directly by friend build `rscheme.build` alongside
+`src/rscheme` (`ScmOptions`, `ScmIface`, `ScmStore`, `ScmUnits`, `ScmDriver`,
+`ScmMain`, and `src/rscheme/repl/*`).
+
+**Reusable library upgrades and Scheme libraries.** Full Unicode 18.0.0
+`CaseFolding.txt` (C+S+F) and `SpecialCasing.txt` (including `Final_Sigma`) live
+in host-portable `lib/unicode` (`CaseFold`, generated by
+`bin/rune-generate unicode`); exact `rationalizeExact` lives in Rune-only
+`lib/rational`. Scheme standard and SRFI library sources live under
+`share/rscheme/` (`common/`, `ieee/`, `r4rs/`, `r5rs/`, `r7rs/scheme/`,
+`r6rs/rnrs/`, and opt-in `srfi/`).
+
+**Split support layers, snapshot, and units.** `make rscheme` precompiles
+`lib/language/scheme/runtime/support_entry.sml` into `bin/rscheme.support.layer`
+(`registers/` and `stack/`), and precompiles `eval_runtime.build` into
+delta-filtered `bin/rscheme.eval.layer`, linked via `ScmSupportAbi` and
+`Link.unitCode` only when `eval`/`load`/`environment`/`interaction-environment`
+is reachable (D7). Standard libraries are cached individually in `ScmStore`
+(magic `"RSC"`, version `1`) with `ScmIface` (`"SCI1"`, serializing Flatt
+integer scope sets and `ScmCoreText` transformers) and prebuilt into
+`bin/rscheme.layer` ([units.md](units.md), *rscheme's units*).
+
+**Tests** are `tests/scm` (`make test-rscheme`; [testing.md](testing.md),
+*rscheme's tests*) and `tests/lib/{unicode,rational}` (`make test-lib`;
+`unicode.case-fold` also runs across all six SML hosts in `make test-lib-hosts`).
 
 ## Adding a language feature (checklist)
 

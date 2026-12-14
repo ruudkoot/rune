@@ -1,0 +1,174 @@
+{
+ "signatures": {
+  "TIFF": {
+   "doc": "Multi-page TIFF 6.0 and 64-bit BigTIFF image reader, header inspector,\nwriter, and tag-preserving modifier over lib/image.\n\nSupports little-endian ('II') and big-endian ('MM') Classic TIFF (0x002A)\nand BigTIFF (0x002B), strips and tiles, chunky and planar layouts,\n1/2/4/8/16/32-bit integer and 32/64-bit IEEE float samples, WhiteIsZero,\nBlackIsZero, RGB, PaletteColor, CMYK, YCbCr, CIELab, and ICCLab\nphotometrics, associated and unassociated ExtraSamples alpha, Uncompressed,\nCCITT 1D/Group 3/Group 4, LZW, PackBits, Deflate, and Tech Note \\#2 JPEG (7),\nhorizontal (2) and floating-point (3) predictors, ICC/Exif/DPI/Orientation\nmetadata, and cycle-safe pre-allocation limits.\n\n",
+   "page": "sig/TIFF.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "byte_order",
+     "spec": "datatype byte_order =\n    LittleEndian\n  | BigEndian",
+     "doc": "Byte order of a TIFF or BigTIFF binary container.\n\n",
+     "page": "sig/TIFF.md#type-byte_order"
+    },
+    {
+     "kind": "datatype",
+     "name": "compression",
+     "spec": "datatype compression =\n    Uncompressed\n  | Ccitt1D\n  | CcittGroup3\n  | CcittGroup4\n  | Lzw\n  | Jpeg\n  | Deflate\n  | PackBits",
+     "doc": "Supported TIFF compression schemes (Tag 259).\n\n",
+     "page": "sig/TIFF.md#type-compression"
+    },
+    {
+     "kind": "datatype",
+     "name": "predictor",
+     "spec": "datatype predictor =\n    PredNone\n  | PredHorizontal\n  | PredFloatingPoint",
+     "doc": "Row differencing predictor applied before compression (Tag 317).\n\n",
+     "page": "sig/TIFF.md#type-predictor"
+    },
+    {
+     "kind": "datatype",
+     "name": "storage",
+     "spec": "datatype storage =\n    Strips of int\n  | Tiles of {tileWidth : int, tileHeight : int}",
+     "doc": "Strip or tile storage geometry for encoded TIFF pages.\n\n",
+     "page": "sig/TIFF.md#type-storage"
+    },
+    {
+     "kind": "type",
+     "name": "raw_tag",
+     "spec": "type raw_tag = {\n  tag : int,\n  fieldType : int,\n  count : int,\n  bytes : Word8Vector.vector\n}",
+     "doc": "A preserved raw IFD tag storing its numeric tag id, TIFF field type, element count, and byte-order payload.\n\n",
+     "page": "sig/TIFF.md#type-raw_tag"
+    },
+    {
+     "kind": "type",
+     "name": "page_info",
+     "spec": "type page_info = {\n  width : int,\n  height : int,\n  samplesPerPixel : int,\n  bitsPerSample : int vector,\n  sampleFormat : int,\n  photometric : int,\n  compression : compression,\n  planar : bool,\n  tiled : bool,\n  orientation : int option\n}",
+     "doc": "Non-decoding per-page IFD header summary returned by `inspectHeaders` and stored in `page`.\n\n",
+     "page": "sig/TIFF.md#type-page_info"
+    },
+    {
+     "kind": "type",
+     "name": "page",
+     "spec": "type page = {\n  image : Image.t,\n  info : page_info,\n  exif : Exif.t option,\n  icc : Icc.profile option,\n  dpi : {x : real, y : real} option,\n  rawTags : raw_tag list\n}",
+     "doc": "A single decoded TIFF page carrying its raster image, header summary, metadata, and preserved raw tags.\n\n",
+     "page": "sig/TIFF.md#type-page"
+    },
+    {
+     "kind": "type",
+     "name": "document",
+     "spec": "type document = {\n  byteOrder : byte_order,\n  bigTiff : bool,\n  pages : page vector\n}",
+     "doc": "Complete multi-page TIFF or BigTIFF document together with its container byte order and version flag.\n\n",
+     "page": "sig/TIFF.md#type-document"
+    },
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  maxWidth : int,\n  maxHeight : int,\n  maxPixels : int,\n  maxPages : int,\n  maxMetadataBytes : int\n}",
+     "doc": "Pre-allocation resource bounds enforced during TIFF inspection and decoding.\n\n",
+     "page": "sig/TIFF.md#type-limits"
+    },
+    {
+     "kind": "type",
+     "name": "encode_options",
+     "spec": "type encode_options = {\n  byteOrder : byte_order,\n  bigTiff : bool,\n  compression : compression,\n  predictor : predictor,\n  storage : storage,\n  jpegQuality : int,\n  dpi : {x : real, y : real} option,\n  orientation : int option,\n  exif : Exif.t option,\n  icc : Icc.profile option,\n  extraTags : raw_tag list\n}",
+     "doc": "Configurable container, compression, predictor, storage, and metadata options for encoding TIFF pages.\n\n",
+     "page": "sig/TIFF.md#type-encode_options"
+    },
+    {
+     "kind": "datatype",
+     "name": "error_code",
+     "spec": "datatype error_code =\n    InvalidHeader\n  | InvalidIfd\n  | CyclicIfd\n  | MissingRequiredTag\n  | UnsupportedCompression\n  | UnsupportedLegacyJpeg6\n  | UnsupportedPhotometric\n  | UnsupportedBitDepth\n  | DecompressionFailed\n  | LimitExceeded\n  | TruncatedData",
+     "doc": "Structured diagnostic categories carried by `TiffError`.\n\n",
+     "page": "sig/TIFF.md#type-error_code"
+    },
+    {
+     "kind": "exception",
+     "name": "TiffError",
+     "spec": "exception TiffError of {code : error_code, offset : int option, message : string}",
+     "doc": "Raised on malformed TIFF/BigTIFF containers, unsupported codecs, limit violations, or invalid encode options.\n\n",
+     "page": "sig/TIFF.md#exn-tifferror"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLimits",
+     "spec": "val defaultLimits : limits",
+     "doc": "Default pre-allocation decode limits (65535x65535, 64 MP, 1024 pages, 16 MiB metadata).\n\n**Example** `#maxPages defaultLimits = 1024 andalso #maxPixels defaultLimits = 67108864`\n\n",
+     "page": "sig/TIFF.md#val-defaultlimits"
+    },
+    {
+     "kind": "val",
+     "name": "defaultEncodeOptions",
+     "spec": "val defaultEncodeOptions : encode_options",
+     "doc": "Default encoding options (LittleEndian Classic TIFF, Deflate, PredNone, Strips 64, JPEG quality 85).\n\n**Example** `#byteOrder defaultEncodeOptions = LittleEndian andalso not (#bigTiff defaultEncodeOptions) andalso #compression defaultEncodeOptions = Deflate`\n\n",
+     "page": "sig/TIFF.md#val-defaultencodeoptions"
+    },
+    {
+     "kind": "val",
+     "name": "inspectHeaders",
+     "spec": "val inspectHeaders : Word8Vector.vector -> page_info vector",
+     "doc": "`inspectHeaders bytes` parses every IFD header in `bytes` without allocating pixel buffers or decompressing strips.\n\nWalks the Classic TIFF or BigTIFF IFD chain with cycle detection and `defaultLimits` checks, returning one `page_info` per page.\n\n**Raises** `TiffError` if the header or any IFD is malformed, cyclic, truncated, uses legacy JPEG 6, or exceeds `defaultLimits`.\n\n**Example** `let val img = Image.fromBytes {width = 3, height = 2, layout = Image.Rgb8, colorSpace = Image.SRgb, alpha = Image.Opaque, bytes = Word8Vector.tabulate (18, fn i => Word8.fromInt (i * 10))} val hs = inspectHeaders (encode img) in Vector.length hs = 1 andalso #width (Vector.sub (hs, 0)) = 3 andalso #height (Vector.sub (hs, 0)) = 2 end`\n\n",
+     "page": "sig/TIFF.md#val-inspectheaders"
+    },
+    {
+     "kind": "val",
+     "name": "decode",
+     "spec": "val decode : Word8Vector.vector -> Image.t",
+     "doc": "`decode bytes` decodes the first page of a TIFF or BigTIFF image using `defaultLimits`.\n\n**Raises** `TiffError` if the container is invalid, cyclic, truncated, exceeds `defaultLimits`, or fails decompression.\n\n**Example** `let val px = Word8Vector.fromList [0w10, 0w20, 0w30, 0w40] val img = Image.fromBytes {width = 2, height = 2, layout = Image.Gray8, colorSpace = Image.SGray, alpha = Image.Opaque, bytes = px} in Image.toCompactBytes (decode (encode img)) = px end`\n\n",
+     "page": "sig/TIFF.md#val-decode"
+    },
+    {
+     "kind": "val",
+     "name": "decodeWithLimits",
+     "spec": "val decodeWithLimits : limits -> Word8Vector.vector -> Image.t",
+     "doc": "`decodeWithLimits lim bytes` decodes the first page of `bytes` under explicit resource limits `lim`.\n\nEnforces `maxWidth`, `maxHeight`, `maxPixels`, `maxPages`, and `maxMetadataBytes` before allocating pixel buffers or decompressing strips and tiles.\n\n**Raises** `TiffError` on malformed input, unsupported formats, decompression errors, or any violation of `lim`.\n\n",
+     "page": "sig/TIFF.md#val-decodewithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "decodeDocument",
+     "spec": "val decodeDocument : Word8Vector.vector -> document",
+     "doc": "`decodeDocument bytes` decodes every page, header summary, ICC profile, Exif block, DPI, and raw tags using `defaultLimits`.\n\n**Raises** `TiffError` if the container is invalid, cyclic, truncated, exceeds `defaultLimits`, or fails decompression.\n\n**Example** `let val a = Image.fromBytes {width = 2, height = 1, layout = Image.Gray8, colorSpace = Image.SGray, alpha = Image.Opaque, bytes = Word8Vector.fromList [0w1, 0w2]} val b = Image.fromBytes {width = 1, height = 2, layout = Image.Gray8, colorSpace = Image.SGray, alpha = Image.Opaque, bytes = Word8Vector.fromList [0w3, 0w4]} val doc = decodeDocument (encodeDocument [(defaultEncodeOptions, a), (defaultEncodeOptions, b)]) in Vector.length (#pages doc) = 2 end`\n\n",
+     "page": "sig/TIFF.md#val-decodedocument"
+    },
+    {
+     "kind": "val",
+     "name": "decodeDocumentWithLimits",
+     "spec": "val decodeDocumentWithLimits : limits -> Word8Vector.vector -> document",
+     "doc": "`decodeDocumentWithLimits lim bytes` decodes all pages and metadata of `bytes` under explicit resource limits `lim`.\n\n**Raises** `TiffError` on malformed input, unsupported formats, decompression errors, or any violation of `lim`.\n\n",
+     "page": "sig/TIFF.md#val-decodedocumentwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "extractRawBilevelG4",
+     "spec": "val extractRawBilevelG4 : Word8Vector.vector -> {\n  width : int, height : int, blackIs1 : bool, data : Word8Vector.vector\n} option",
+     "doc": "`extractRawBilevelG4 bytes` checks IFD0 in O(1) and returns the raw single-strip CCITT Group 4 bitstream when eligible.\n\nReturns `SOME {width, height, blackIs1, data}` when IFD0 is a non-tiled single-strip 1-bit CCITT Group 4 image with `FillOrder = 1` and `Predictor = 1`, enabling zero-recompression PDF `/CCITTFaxDecode` embedding; returns `NONE` otherwise.\n\n**Example** `let val img = Image.fromBytes {width = 8, height = 2, layout = Image.Gray8, colorSpace = Image.SGray, alpha = Image.Opaque, bytes = Word8Vector.fromList [0w255,0w255,0w0,0w0,0w255,0w0,0w255,0w0, 0w0,0w0,0w255,0w255,0w0,0w255,0w0,0w255]} val opts = {byteOrder = LittleEndian, bigTiff = false, compression = CcittGroup4, predictor = PredNone, storage = Strips 2, jpegQuality = 85, dpi = NONE, orientation = NONE, exif = NONE, icc = NONE, extraTags = []} in case extractRawBilevelG4 (encodeWith opts img) of SOME r => #width r = 8 andalso #height r = 2 andalso not (#blackIs1 r) | NONE => false end`\n\n",
+     "page": "sig/TIFF.md#val-extractrawbilevelg4"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : Image.t -> Word8Vector.vector",
+     "doc": "`encode img` encodes `img` as a single-page Classic TIFF using `defaultEncodeOptions`.\n\n**Raises** `TiffError` if encoding options or image parameters cannot be serialized.\n\n",
+     "page": "sig/TIFF.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "encodeWith",
+     "spec": "val encodeWith : encode_options -> Image.t -> Word8Vector.vector",
+     "doc": "`encodeWith opts img` encodes `img` as a single-page Classic TIFF or BigTIFF according to `opts`.\n\nSupports all `compression`, `predictor`, `storage`, `byteOrder`, `bigTiff`, `dpi`, `orientation`, `exif`, `icc`, and `extraTags` settings, and auto-embeds ICC profiles for `IccProfile`, `DisplayP3`, and `AdobeRgb1998` color spaces.\n\n**Raises** `TiffError` on invalid options (such as incompatible predictor, invalid JPEG quality, invalid orientation/DPI, or Classic TIFF 4 GiB overflow).\n\n",
+     "page": "sig/TIFF.md#val-encodewith"
+    },
+    {
+     "kind": "val",
+     "name": "encodeDocument",
+     "spec": "val encodeDocument : (encode_options * Image.t) list -> Word8Vector.vector",
+     "doc": "`encodeDocument pages` encodes a non-empty list of `(encode_options, Image.t)` pairs into one multi-page TIFF or BigTIFF file.\n\nUses the first page's `byteOrder` and emits BigTIFF if any page specifies `bigTiff = true`, while applying each page's own compression, predictor, storage, and metadata options independently.\n\n**Raises** `TiffError` if `pages` is empty or any page's options are invalid.\n\n",
+     "page": "sig/TIFF.md#val-encodedocument"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Tiff": "TIFF"
+ }
+}

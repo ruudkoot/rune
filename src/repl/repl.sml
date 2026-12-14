@@ -455,8 +455,9 @@ struct
   val marked : mark option ref = ref NONE
 
   fun mark (atStart : bool) : unit =
-    marked := SOME {start = UnitBasis.begin (!ReplSession.env, !ReplSession.fixity), env = !ReplSession.env,
-                    fixity = !ReplSession.fixity, defined = !ReplSession.defined, files = !usedFiles, atStart = atStart}
+    (ReplSession.markLibraries ();
+     marked := SOME {start = UnitBasis.begin (!ReplSession.env, !ReplSession.fixity), env = !ReplSession.env,
+                     fixity = !ReplSession.fixity, defined = !ReplSession.defined, files = !usedFiles, atStart = atStart})
 
   (* :reload!: the session as it was at the mark, and the files used since
      used again, as DrScheme's Run does *)
@@ -468,6 +469,7 @@ struct
           val replay = List.filter (fn u => not (List.exists (fn v => #file v = #file u) files)) (!usedFiles)
         in
           UnitBasis.undo start;
+          ReplSession.restoreMarkedLibraries ();
           ReplSession.env := env;
           ReplSession.fixity := fixity;
           ReplSession.defined := defined;
@@ -660,7 +662,8 @@ struct
       val noInline = ref false
       fun go (a :: rest) =
             if a = "--no-inline-functors" then
-              (noInline := true; Elaborate.inlineFunctors := StringMap.empty; Elaborate.inlineValues := StringMap.empty; go rest)
+              (noInline := true; ReplSession.inlineEnabled := false;
+               Elaborate.inlineFunctors := StringMap.empty; Elaborate.inlineValues := StringMap.empty; go rest)
             (* every pass's output checked, as rune --lint checks it (the
                globals of the units before a declaration typed for the lint
                by UnitBasis.startSession, as in a build in units); the
@@ -703,11 +706,19 @@ struct
          the loop, or the text of -e and the end *)
       fun session args =
         let
-          val options as {init, files, exprs, engine, ...} =
+          val options as {init, files, exprs, engine, libraries, libDir, ...} =
             ReplFront.parseArgs args
             handle ReplFront.Usage msg => (err ("rune-repl: " ^ msg ^ "\n" ^ ReplFront.usage); OS.Process.exit OS.Process.failure)
           val () = ReplFront.start options
           val () = ReplSession.mode := #mode options
+          val () = Option.app ReplSession.setLibDir libDir
+          val () =
+            List.app (fn name =>
+                        (ignore (ReplSession.loadLibrary name)
+                         handle Error.CompileError (sp, msg) => (report (sp, msg); OS.Process.exit OS.Process.failure)
+                              | ReplSession.Reported => OS.Process.exit OS.Process.failure
+                              | Fail msg => (err ("rune-repl: " ^ msg ^ "\n"); OS.Process.exit OS.Process.failure)))
+                     libraries
           (* the files of the REPL's program are the library's: the
              debugger's steps stop only in the session's *)
           val () = RuneRuntime.debugUser ()

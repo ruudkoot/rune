@@ -1,0 +1,48 @@
+# The tests of the libraries (lib/NAME, tests/lib) in the tier quick: each library's one smoke test, the cheapest of its
+# suites (tests/lib/NAME/*.sml; for random, test/property and test/unit their own jobs), and none for a library whose
+# cheapest took 5 s of CPU or more (docs/testing.md, The tier quick; tests/runner/tools.sml, libTiers). Every other test
+# of a library is in check, as it was: its suites, its @check, @examples and bounds, and the example projects. The
+# runner's test expectations/lib-quick fails on a line that names no test of lib, or a second of one library.
+#
+# Measured in make quick of 2026-12-12 at -j 12 (the testing-time roadmap's M7, brief 2's Part A): with every test of
+# the tier as it was (load 13 to 30), then with this list (load 5 to 14), where a library's test ran alone and so paid
+# for compiling the library. Out for 5 s or more in either: bdd, exif, icc, image, jupyter, language/haskell, opentype,
+# pdf, realinf, sqlite, uri, zmtp (5.0 to 6.7 s the second time); and for no test under 5 s the first time: asn1,
+# compiler, dap, draw, fd, finance, ini, jpeg, markdown, plot, png, sgml, terminal, test/runner, tiff, toy, xinclude,
+# xlink, xml, xpath, xproc, xquery, xsd, xslt, yaml.
+#
+# TEST  (CPU s: first, second)
+binary/bench  (3.8, 4.0)
+calendar/civil_time  (4.0, 4.7)
+collections/bench  (4.4, 4.6)
+color/color_space  (3.0, 3.8)
+compress/checksums  (3.4, 4.2)
+css/syntax  (3.8, 4.9)
+digest/digest  (4.4, 4.6)
+encoding/suite  (4.9, 4.4)
+entities/suite  (4.1, 3.2)
+ffi/marshal/core  (3.4, 4.2)
+ffi/model/shim  (4.1, 4.6)
+ffi/win32/common/core  (3.0, 4.6)
+ffi/win32/mock/contract  (4.5, 3.7)
+font/bidi_linebreak  (4.3, 4.2)
+geom2d/matrix  (3.1, 4.1)
+geom3d/vec_mat  (3.6, 4.9)
+idna/punycode  (3.9, 4.5)
+json/dialects  (4.3, 4.5)
+jsonrpc/jsonrpc  (4.6, 4.4)
+language/c/frontend  (3.0, 3.8)
+logic/signature_term_test  (4.7, 5.0)
+lsp/uri  (3.3, 4.7)
+math/optimize  (3.3, 4.4)
+pretty/pretty  (4.5, 4.1)
+random-kat  (2.9, 2.7)
+rational/rational  (3.2, 4.9)
+regex/suite  (4.4, 4.3)
+simplex/props  (4.4, 4.8)
+svg/num  (3.8, 4.2)
+property-laws  (4.2, 4.5)
+unit-core  (4.6, 3.7)
+toml/datetime  (3.5, 4.7)
+unicode/ascii  (4.1, 3.3)
+xdm/decimal  (3.9, 3.8)

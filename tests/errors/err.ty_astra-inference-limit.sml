@@ -1,5 +1,6 @@
 (* the budget is set (.cargs): with the default, 50000000, it runs out only
-   after minutes on the slower builds of the compiler *)
+   after minutes on the slower builds of the compiler, and at 10000000 still
+   after five on SML/NJ's; at 100000 it runs out at x14, as surely *)
 val x0 = (1,1)
 val x1 = (x0,x0)
 val x2 = (x1,x1)

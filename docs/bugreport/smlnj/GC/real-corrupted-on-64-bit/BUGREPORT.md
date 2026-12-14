@@ -168,3 +168,17 @@ for `bug.sml`'s functions).
 Rune's `tests/lib/property/core.sml` round-trips reals through their bits
 and fails on SML/NJ's 64-bit build now and then. `bug.sml` is `realOf`/`bitsOf` of `lib/test/property`, cut down to
 what still fails.
+
+In the Basis matrix, `xc1:smlnj-legacy@110.99.9` (Rune's `lib/basis` on
+the 64-bit build) failed `Real.toLargeInt/two-to-the-1000th` once, in the
+nightly of 2026-12-13 (run 49080163957). The nightly before had passed it on
+the same `lib/basis` and tests, and so did 280 runs of the test on one
+saved image here (2026-12-13), with the default allocation area and with
+`@SMLalloc` of 128k, 256k and 512k. The check's own computation, repeated
+3000 times inside a copy of `tests/basis/real.sml` (the same compilation
+unit) on that image, was wrong 141 to 148 times in each of six sessions with
+`@SMLalloc=256k` and never with the default. The same repetition on
+`xc1:smlnj-dev@2026.2`, whose back end has none of this GC code, was never
+wrong. In the same runs the suite's real laws, which have a fixed seed,
+passed in some runs and failed in others. `tests/basis/deviations.txt` has
+`HOST-FLAKY` lines for both.

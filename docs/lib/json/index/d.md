@@ -1,8 +1,24 @@
 # Index: D
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) **d** [e](e.md) [i](i.md) [m](m.md) [n](n.md) [o](o.md) [s](s.md) [t](t.md) [v](v.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) **d** [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [q](q.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md)
 
 - `decode` (val): [JSON](../sig/JSON.md#val-decode)
+- `default` (val): [JSON_CONFIG](../sig/JSON_CONFIG.md#val-default)
+- `defaultLimits` (val): [JSON_CONFIG](../sig/JSON_CONFIG.md#val-defaultlimits)
+- `delete` (val): [JSON_CURSOR](../sig/JSON_CURSOR.md#val-delete), [JSON_DOC](../sig/JSON_DOC.md#val-delete)
+- `dialect` (type): [JSON_CONFIG](../sig/JSON_CONFIG.md#type-dialect)
+- `DialectError` (con): [JSON_POS](../sig/JSON_POS.md#con-dialecterror)
+- `dialectOf` (val): [JSON_CONFIG](../sig/JSON_CONFIG.md#val-dialectof)
+- `diff` (val): [JSON_PATCH](../sig/JSON_PATCH.md#val-diff)
+- `diff_stats` (type): [JSON_DOC](../sig/JSON_DOC.md#type-diff_stats)
+- `diffMergePatch` (val): [JSON_PATCH](../sig/JSON_PATCH.md#val-diffmergepatch)
+- `diffStats` (val): [JSON_DOC](../sig/JSON_DOC.md#val-diffstats)
+- `doc` (type): [JSON_DOC](../sig/JSON_DOC.md#type-doc)
+- `downIndex` (val): [JSON_CURSOR](../sig/JSON_CURSOR.md#val-downindex)
+- `downKey` (val): [JSON_CURSOR](../sig/JSON_CURSOR.md#val-downkey)
+- `duplicate_key_policy` (type): [JSON_CONFIG](../sig/JSON_CONFIG.md#type-duplicate_key_policy)
+- `DuplicateKey` (con): [JSON_POS](../sig/JSON_POS.md#con-duplicatekey)
+- `duplicateKeysOf` (val): [JSON_CONFIG](../sig/JSON_CONFIG.md#val-duplicatekeysof)
 
 ---
 

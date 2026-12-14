@@ -35,6 +35,7 @@ struct
               strPageOf : string -> string option,
               links : (string * string * Source.span) list ref,
               anchors : (string * string * Source.span) list ref,
+              artifacts : DocArtifacts.artifact StringMap.map ref,
               (* for a library written on the Basis Library: the Basis Library's index, where a reference
                  the library does not resolve is looked up, and where its pages are from the root of the
                  output (--basis-docs), if they are to be linked *)
@@ -133,9 +134,9 @@ struct
      structures it is listed at. Set by the site. *)
   val lawSkips : (string * string -> {kind : string, why : string, at : string list} list) ref = ref (fn _ => [])
 
-  fun blocksWith (strict : bool)
-                 (env : env, page : string, sigName : string, path : string list, args : string list, span : Source.span)
-                 (doc : I.doc) : string =
+  fun blocksAt (strict : bool) (idPrefixOpt : string option)
+               (env : env, page : string, sigName : string, path : string list, args : string list, span : Source.span)
+               (doc : I.doc) : string =
     let
       (* quiet: a reference that leads nowhere is plain code, as the
          arbitrary of a law's domain is, which names the tester's library *)
@@ -215,6 +216,25 @@ struct
                  if T.isNote keyword then
                    quoted ("**" ^ keyword ^ "**" ^ (case modifier of SOME m => " (" ^ M.escape m ^ ")" | NONE => "") ^ " " ^ inl body)
                  else "")
+        | T.Artifact {kind, slug, caption, code, span = artSpan} =>
+            (case idPrefixOpt of
+               NONE => ""
+             | SOME idPrefix =>
+                 let
+                   val id = idPrefix ^ (case slug of SOME s => "-" ^ s | NONE => "")
+                   val sp = DocArtifacts.specOf kind
+                   val (relPath, altText, codeDisplay) =
+                     case StringMap.find (!(#artifacts env), id) of
+                       SOME (art : DocArtifacts.artifact) => (#path art, #alt art, #codeDisplay art)
+                     | NONE => (#subdir sp ^ "/" ^ id ^ #extension sp, T.plain caption, code)
+                   val src = #root env ^ relPath
+                   val () = #links env := (relPath, "", artSpan) :: !(#links env)
+                 in
+                   M.image {alt = altText, src = src}
+                   ^ "\n\n<details><summary>Code</summary>\n\n"
+                   ^ M.fenced ("sml", codeDisplay)
+                   ^ "</details>\n\n"
+                 end)
         | _ => M.block link b
     in
       String.concat (List.map one doc)
@@ -235,7 +255,8 @@ struct
                                   orelse keyword = "See also"
                                then SOME ("**" ^ keyword ^ "** " ^ M.cell link body) else NONE
                            | T.CodeBlock c => SOME (M.code (T.oneLine c))
-                           | T.Bullets items => SOME (String.concatWith "<br>" (List.map (fn is => "&bull; " ^ M.cell link is) items)))
+                           | T.Bullets items => SOME (String.concatWith "<br>" (List.map (fn is => "&bull; " ^ M.cell link is) items))
+                           | T.Artifact _ => NONE)
                          doc)
     end
 
@@ -246,8 +267,8 @@ struct
   (* ---- the checks of an entry ---- *)
   (* The sites that check the member at path.name of signature sigName: those
      labelled with a structure that implements it. *)
-  val blocks = blocksWith true
-  val blocksLoose = blocksWith false
+  val blocks = blocksAt true NONE
+  val blocksLoose = blocksAt false NONE
 
   fun sitesOf (env : env, sigName : string, member : string) : (string * DocTests.site) list =
     List.concat
@@ -360,7 +381,8 @@ struct
                  cellOf (env, page, sigName, owner, [], span) doc]) fields
 
   (* An entry with the entries documented with it (those it leads). *)
-  fun entry (env : env, page : string, sigName : string) (e : I.entryRecord, followers : I.entryRecord list) : string =
+  fun entry (env : env, page : string, sigName : string, proseIdx : int ref)
+            (e : I.entryRecord, followers : I.entryRecord list) : string =
     let
       val group = e :: followers
       val path = #path e
@@ -388,9 +410,10 @@ struct
       val fieldTable =
         if List.null (#fields e) then ""
         else M.table (["Field", "Type", "Description"], fieldRows (env, page, sigName, path @ [#name e], span) (#fields e))
+      val entryAnchor = DocAnchor.anchor {bound = I.BEntry (#kind e), path = path, name = #name e}
       val inner =
         case #body e of
-          SOME items => items' (env, page, sigName) items
+          SOME items => items' (env, page, sigName, proseIdx) items
         | NONE => ""
       (* the notes that the implementations have on these members *)
       val instanceNotes =
@@ -414,7 +437,7 @@ struct
                   ^ M.code s ^ "](" ^ href (env, page, {page = R.sigPage s, anchor = ""}, span) ^ ").\n\n"
              else ""
          | _ => "")
-      ^ blocks (env, page, sigName, path, args, span) (#doc e)
+      ^ blocksAt true (SOME (sigName ^ "-" ^ entryAnchor)) (env, page, sigName, path, args, span) (#doc e)
       ^ consTable ^ fieldTable
       ^ (case List.mapPartial (fn g : I.entryRecord =>
                                  if List.null (#path g) then #topLevel env (sigName, #name g) else NONE) group of
@@ -434,11 +457,14 @@ struct
     end
 
   (* The items of a body: sections, prose, and entries with their followers. *)
-  and items' (env : env, page : string, sigName : string) (items : I.item list) : string =
+  and items' (env : env, page : string, sigName : string, proseIdx : int ref) (items : I.item list) : string =
     let
       fun go [] = []
         | go (I.Section title :: rest) = ("## " ^ M.escape title ^ "\n\n") :: go rest
-        | go (I.Prose doc :: rest) = blocks (env, page, sigName, [], [], Source.noSpan) doc :: go rest
+        | go (I.Prose doc :: rest) =
+            (proseIdx := !proseIdx + 1;
+             blocksAt true (SOME (sigName ^ "-prose-" ^ Int.toString (!proseIdx)))
+                      (env, page, sigName, [], [], Source.noSpan) doc :: go rest)
         | go (I.Item (I.Entry e) :: rest) =
             if #kind e = I.Sharing then go rest
             else if #kind e = I.Include then includeNote e :: go rest
@@ -450,7 +476,7 @@ struct
                                             | [] => (List.rev acc, [])
                 val (fs, rest') = take (rest, [])
               in
-                entry (env, page, sigName) (e, List.map (fn I.Item (I.Entry f) => f | _ => e) fs) :: go rest'
+                entry (env, page, sigName, proseIdx) (e, List.map (fn I.Item (I.Entry f) => f | _ => e) fs) :: go rest'
               end
       (* `include S`: what is inherited, each member with its summary and a
          link to where it is described *)
@@ -475,7 +501,7 @@ struct
               ^ blocks (env, page, sigName, #path e, [], #span e) (#doc e)
               ^ (if List.null inherited then "" else M.table (["Member", "", ""], List.map row inherited))
             end
-        | NONE => (case #body e of SOME inner => items' (env, page, sigName) inner | NONE => "")
+        | NONE => (case #body e of SOME inner => items' (env, page, sigName, proseIdx) inner | NONE => "")
     in
       String.concat (go items)
     end
@@ -621,7 +647,7 @@ struct
                                                 "structure " ^ name ^ (if #opaque c then " :> " else " : ") ^ #signat c
                                                 ^ (if #realisations c = "" then "" else " " ^ #realisations c))
                                              mine)))
-      ^ blocksLoose (env, page, first, [], [], span) overview
+      ^ blocksAt false (SOME ("str-" ^ name)) (env, page, first, [], [], span) overview
       ^ (if List.null rows then ""
          else "## Members\n\n"
               ^ (case describedBy of
@@ -697,11 +723,11 @@ struct
                                    [strLink (env, page, #name c), M.cell link (#summary c),
                                     sourceLink (env, #root env, #file c)])
                                 mine))
-      ^ blocks (env, page, name, [], [], span) overview
+      ^ blocksAt true (SOME (name ^ "-overview")) (env, page, name, [], [], span) overview
       ^ annotationsBlock (env, name, fn structure' => [structure' ^ ":" ^ name])
       ^ contents
       ^ (if List.null pieces orelse isSome sigexp then "" else "## Interface\n\n" ^ interface (env, page, pieces, span))
-      ^ items' (env, page, name) body
+      ^ items' (env, page, name, ref 0) body
       ^ (if List.null seeAlso then ""
          else "## See also\n\n" ^ String.concatWith " &middot; " (List.map (M.inlines link) seeAlso) ^ "\n\n")
       ^ "---\n\n<sub>Generated by runedoc from " ^ M.escape (normalise file) ^ "; do not edit.</sub>\n"

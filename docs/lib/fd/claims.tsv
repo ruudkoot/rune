@@ -1,0 +1,5 @@
+name	kind	signature	realisations	status	origin	source
+FD_DOMAIN	signature			required	declared	lib/fd/fd_domain_sig.sml
+FD_SOLVER	signature			required	declared	lib/fd/fd_solver_sig.sml
+FdDomain	structure	FD_DOMAIN		required	claimed	lib/fd/fd_domain.sml
+FdSolver	structure	FD_SOLVER		required	claimed	lib/fd/fd_solver.sml

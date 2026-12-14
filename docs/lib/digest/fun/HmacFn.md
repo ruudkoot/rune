@@ -15,7 +15,7 @@ functor HmacFn (structure Hash : DIGEST) :> HMAC
 
 Its result implements [`HMAC`](../sig/HMAC.md).
 
-HmacFn: HMAC over a hash function; HmacSha256 is it over Sha256.
+HmacFn: HMAC over a hash function; HmacSha256 and HmacMd5 instantiate it.
 
 ---
 
