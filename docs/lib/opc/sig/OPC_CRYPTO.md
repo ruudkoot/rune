@@ -19,7 +19,7 @@ structure OpcCrypto :> OPC_CRYPTO
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`OpcCrypto`](../str/OpcCrypto.md) | Microsoft \[MS-OFFCRYPTO\] Agile (v4.4) and Standard (v2.2/3.2/4.2) Office Document Cryptography over OpcCfb, ArchiveAes, and lib/digest (docs/plans/lib/ooxml.md, M3). | [lib/opc/opc\_crypto.sml](../../../../lib/opc/opc_crypto.sml) |
+| [`OpcCrypto`](../str/OpcCrypto.md) | Microsoft \[MS-OFFCRYPTO\] Agile (v4.4) and Standard (v2.2/3.2/4.2) Office Document Cryptography over OpcCfb, Aes, and lib/digest (docs/plans/lib/ooxml.md, M3). | [lib/opc/opc\_crypto.sml](../../../../lib/opc/opc_crypto.sml) |
 
 Microsoft \[MS-OFFCRYPTO\] Office Document Cryptography:
 Agile Encryption (v4.4: AES-128/192/256-CBC + SHA-1/256/384/512 + HMAC)

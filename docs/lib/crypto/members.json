@@ -1,0 +1,1112 @@
+{
+ "signatures": {
+  "AES": {
+   "doc": "Pure Standard ML FIPS 197 AES-128 / AES-192 / AES-256 block cipher with\nword-level T-tables, ECB, CBC (raw, zero-pad, constant-time PKCS\\#7, W3C XML\nEnc 1.1, streaming), big-endian and little-endian CTR, NIST SP 800-38D GCM\n(with 4-bit Shoup GHASH table), RFC 3610 CCM / CCM\\_8, and RFC 3394 / 5649\nAES Key Wrap.\n\n",
+   "page": "sig/AES.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "key",
+     "spec": "type key",
+     "doc": "Expanded FIPS 197 AES round-key schedule (10, 12, or 14 rounds).\n\n",
+     "page": "sig/AES.md#type-key"
+    },
+    {
+     "kind": "type",
+     "name": "cbc_state",
+     "spec": "type cbc_state",
+     "doc": "Mutable streaming AES-CBC encryption or decryption state.\n\n",
+     "page": "sig/AES.md#type-cbc_state"
+    },
+    {
+     "kind": "exception",
+     "name": "AesError",
+     "spec": "exception AesError of {code : string, message : string}",
+     "doc": "Raised on invalid key/IV/nonce/tag length, non-block-aligned input, bad padding, or AEAD/KW authentication failure.\n\n",
+     "page": "sig/AES.md#exn-aeserror"
+    },
+    {
+     "kind": "val",
+     "name": "expandKey",
+     "spec": "val expandKey : Word8Vector.vector -> key",
+     "doc": "`expandKey rawKey` expands a 16-, 24-, or 32-byte key into an AES key schedule.\n\n**Raises** `AesError` (`\"AES-KEY-LEN\"`) if length is not 16, 24, or 32.\n\n",
+     "page": "sig/AES.md#val-expandkey"
+    },
+    {
+     "kind": "val",
+     "name": "encryptBlock",
+     "spec": "val encryptBlock : key * Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`encryptBlock (k, plain16)` encrypts one 16-byte block under `k` (FIPS 197 Cipher; also used for QUIC header protection).\n\n",
+     "page": "sig/AES.md#val-encryptblock"
+    },
+    {
+     "kind": "val",
+     "name": "decryptBlock",
+     "spec": "val decryptBlock : key * Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`decryptBlock (k, cipher16)` decrypts one 16-byte block under `k` (FIPS 197 InvCipher).\n\n**Example** `let val k = Aes.expandKey (Word8Vector.tabulate (16, Word8.fromInt)) val p = Word8Vector.tabulate (16, fn i => Word8.fromInt (i * 17)) in Aes.decryptBlock (k, Aes.encryptBlock (k, p)) = p end`\n\n",
+     "page": "sig/AES.md#val-decryptblock"
+    },
+    {
+     "kind": "val",
+     "name": "encryptBlockInto",
+     "spec": "val encryptBlockInto : key * Word8Array.array * Word8Array.array -> unit",
+     "doc": "`encryptBlockInto (k, src, dst)` encrypts 16 bytes from `src` into `dst`.\n\n",
+     "page": "sig/AES.md#val-encryptblockinto"
+    },
+    {
+     "kind": "val",
+     "name": "decryptBlockInto",
+     "spec": "val decryptBlockInto : key * Word8Array.array * Word8Array.array -> unit",
+     "doc": "`decryptBlockInto (k, src, dst)` decrypts 16 bytes from `src` into `dst`.\n\n",
+     "page": "sig/AES.md#val-decryptblockinto"
+    },
+    {
+     "kind": "val",
+     "name": "ecbEncrypt",
+     "spec": "val ecbEncrypt : {key : key, data : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`ecbEncrypt {key, data}` encrypts 16-byte-aligned `data` under AES-ECB.\n\n",
+     "page": "sig/AES.md#val-ecbencrypt"
+    },
+    {
+     "kind": "val",
+     "name": "ecbEncryptZeroPad",
+     "spec": "val ecbEncryptZeroPad : {key : key, data : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`ecbEncryptZeroPad {key, data}` encrypts `data` under AES-ECB, zero-padding any partial final block to 16 bytes.\n\n",
+     "page": "sig/AES.md#val-ecbencryptzeropad"
+    },
+    {
+     "kind": "val",
+     "name": "ecbDecrypt",
+     "spec": "val ecbDecrypt : {key : key, data : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`ecbDecrypt {key, data}` decrypts 16-byte-aligned ciphertext `data` under AES-ECB.\n\n",
+     "page": "sig/AES.md#val-ecbdecrypt"
+    },
+    {
+     "kind": "val",
+     "name": "cbcEncrypt",
+     "spec": "val cbcEncrypt : {key : key, iv : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`cbcEncrypt {key, iv, data}` encrypts 16-byte-aligned `data` under AES-CBC without adding padding.\n\n",
+     "page": "sig/AES.md#val-cbcencrypt"
+    },
+    {
+     "kind": "val",
+     "name": "cbcEncryptZeroPad",
+     "spec": "val cbcEncryptZeroPad : {key : key, iv : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`cbcEncryptZeroPad {key, iv, data}` encrypts `data` under AES-CBC, zero-padding any partial final block to 16 bytes (7z `7zAES`).\n\n",
+     "page": "sig/AES.md#val-cbcencryptzeropad"
+    },
+    {
+     "kind": "val",
+     "name": "cbcDecrypt",
+     "spec": "val cbcDecrypt : {key : key, iv : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`cbcDecrypt {key, iv, data}` decrypts 16-byte-aligned ciphertext `data` under AES-CBC.\n\n",
+     "page": "sig/AES.md#val-cbcdecrypt"
+    },
+    {
+     "kind": "val",
+     "name": "cbcEncryptPkcs7",
+     "spec": "val cbcEncryptPkcs7 : {key : key, iv : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`cbcEncryptPkcs7 {key, iv, data}` encrypts `data` under AES-CBC with RFC 5652 PKCS\\#7 padding (`1..16` bytes).\n\n",
+     "page": "sig/AES.md#val-cbcencryptpkcs7"
+    },
+    {
+     "kind": "val",
+     "name": "cbcDecryptPkcs7",
+     "spec": "val cbcDecryptPkcs7 : {key : key, iv : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`cbcDecryptPkcs7 {key, iv, data}` decrypts PKCS\\#7-padded AES-CBC ciphertext using constant-time padding validation.\n\n**Raises** `AesError` (`\"AES-PAD\"`) if padding is invalid.\n\n",
+     "page": "sig/AES.md#val-cbcdecryptpkcs7"
+    },
+    {
+     "kind": "val",
+     "name": "cbcEncryptW3cPad",
+     "spec": "val cbcEncryptW3cPad : {\n  key : key,\n  iv : Word8Vector.vector,\n  padBytes : Word8Vector.vector,\n  data : Word8Vector.vector\n} -> Word8Vector.vector",
+     "doc": "`cbcEncryptW3cPad {key, iv, padBytes, data}` encrypts `data` under AES-CBC with W3C XML Encryption 1.1 section 5.2 padding (OASIS ODF 1.2/1.3).\n\n",
+     "page": "sig/AES.md#val-cbcencryptw3cpad"
+    },
+    {
+     "kind": "val",
+     "name": "cbcDecryptW3cPad",
+     "spec": "val cbcDecryptW3cPad : {key : key, iv : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`cbcDecryptW3cPad {key, iv, data}` decrypts W3C XML Encryption 1.1 padded AES-CBC ciphertext.\n\n**Raises** `AesError` (`\"AES-PAD\"`) if the final length byte is outside `1..16`.\n\n",
+     "page": "sig/AES.md#val-cbcdecryptw3cpad"
+    },
+    {
+     "kind": "val",
+     "name": "newCbcState",
+     "spec": "val newCbcState : {key : key, iv : Word8Vector.vector} -> cbc_state",
+     "doc": "`newCbcState {key, iv}` allocates streaming AES-CBC state initialized with 16-byte `iv`.\n\n",
+     "page": "sig/AES.md#val-newcbcstate"
+    },
+    {
+     "kind": "val",
+     "name": "cbcEncryptBlocks",
+     "spec": "val cbcEncryptBlocks : cbc_state * Word8VectorSlice.slice -> Word8Vector.vector",
+     "doc": "`cbcEncryptBlocks (st, sl)` encrypts 16-byte-aligned slice `sl` in streaming CBC mode.\n\n",
+     "page": "sig/AES.md#val-cbcencryptblocks"
+    },
+    {
+     "kind": "val",
+     "name": "cbcDecryptBlocks",
+     "spec": "val cbcDecryptBlocks : cbc_state * Word8VectorSlice.slice -> Word8Vector.vector",
+     "doc": "`cbcDecryptBlocks (st, sl)` decrypts 16-byte-aligned slice `sl` in streaming CBC mode.\n\n",
+     "page": "sig/AES.md#val-cbcdecryptblocks"
+    },
+    {
+     "kind": "val",
+     "name": "ctrCryptBE",
+     "spec": "val ctrCryptBE : {key : key, iv16 : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`ctrCryptBE {key, iv16, data}` applies NIST SP 800-38A big-endian 128-bit counter mode AES keystream.\n\n",
+     "page": "sig/AES.md#val-ctrcryptbe"
+    },
+    {
+     "kind": "val",
+     "name": "ctrCryptLE",
+     "spec": "val ctrCryptLE : {key : key, initialCounter : IntInf.int, data : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`ctrCryptLE {key, initialCounter, data}` applies little-endian 128-bit counter mode AES keystream (WinZip AE-1/AE-2 starts at `1`).\n\n",
+     "page": "sig/AES.md#val-ctrcryptle"
+    },
+    {
+     "kind": "val",
+     "name": "gcmEncrypt",
+     "spec": "val gcmEncrypt : {\n  key : key,\n  iv : Word8Vector.vector,\n  aad : Word8Vector.vector,\n  plaintext : Word8Vector.vector\n} -> {ciphertext : Word8Vector.vector, tag : Word8Vector.vector}",
+     "doc": "`gcmEncrypt {key, iv, aad, plaintext}` encrypts `plaintext` under NIST SP 800-38D AES-GCM returning `ciphertext` and 16-byte `tag`.\n\n",
+     "page": "sig/AES.md#val-gcmencrypt"
+    },
+    {
+     "kind": "val",
+     "name": "gcmDecrypt",
+     "spec": "val gcmDecrypt : {\n  key : key,\n  iv : Word8Vector.vector,\n  aad : Word8Vector.vector,\n  ciphertext : Word8Vector.vector,\n  tag : Word8Vector.vector\n} -> Word8Vector.vector",
+     "doc": "`gcmDecrypt {key, iv, aad, ciphertext, tag}` authenticates `tag` in constant time and decrypts AES-GCM ciphertext.\n\n**Raises** `AesError` (`\"AES-GCM-TAG\"`) on authentication failure without releasing plaintext.\n\n",
+     "page": "sig/AES.md#val-gcmdecrypt"
+    },
+    {
+     "kind": "val",
+     "name": "ccmEncrypt",
+     "spec": "val ccmEncrypt : {\n  key : key,\n  nonce : Word8Vector.vector,\n  aad : Word8Vector.vector,\n  plaintext : Word8Vector.vector,\n  tagLen : int\n} -> {ciphertext : Word8Vector.vector, tag : Word8Vector.vector}",
+     "doc": "`ccmEncrypt spec` encrypts under RFC 3610 AES-CCM (`nonce` 7\\..13 bytes, even `tagLen` in 4..16, e.g. 16 or 8 for TLS 1.3).\n\n",
+     "page": "sig/AES.md#val-ccmencrypt"
+    },
+    {
+     "kind": "val",
+     "name": "ccmDecrypt",
+     "spec": "val ccmDecrypt : {\n  key : key,\n  nonce : Word8Vector.vector,\n  aad : Word8Vector.vector,\n  ciphertext : Word8Vector.vector,\n  tag : Word8Vector.vector\n} -> Word8Vector.vector",
+     "doc": "`ccmDecrypt {key, nonce, aad, ciphertext, tag}` authenticates `tag` in constant time and decrypts RFC 3610 AES-CCM ciphertext.\n\n**Raises** `AesError` (`\"AES-CCM-TAG\"`) on authentication failure without releasing plaintext.\n\n",
+     "page": "sig/AES.md#val-ccmdecrypt"
+    },
+    {
+     "kind": "val",
+     "name": "keyWrap",
+     "spec": "val keyWrap : {kek : key, plaintext : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`keyWrap {kek, plaintext}` wraps 8-byte-aligned `plaintext` (`>= 16` bytes) under RFC 3394 AES Key Wrap.\n\n",
+     "page": "sig/AES.md#val-keywrap"
+    },
+    {
+     "kind": "val",
+     "name": "keyUnwrap",
+     "spec": "val keyUnwrap : {kek : key, ciphertext : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`keyUnwrap {kek, ciphertext}` unwraps and verifies RFC 3394 AES Key Wrap ciphertext.\n\n**Raises** `AesError` (`\"AES-KW-TAG\"`) if integrity check value does not match `0xA6A6A6A6A6A6A6A6`.\n\n",
+     "page": "sig/AES.md#val-keyunwrap"
+    },
+    {
+     "kind": "val",
+     "name": "keyWrapPad",
+     "spec": "val keyWrapPad : {kek : key, plaintext : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`keyWrapPad {kek, plaintext}` wraps arbitrary-length `plaintext` (`>= 1` byte) under RFC 5649 AES Key Wrap with Padding.\n\n",
+     "page": "sig/AES.md#val-keywrappad"
+    },
+    {
+     "kind": "val",
+     "name": "keyUnwrapPad",
+     "spec": "val keyUnwrapPad : {kek : key, ciphertext : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`keyUnwrapPad {kek, ciphertext}` unwraps and verifies RFC 5649 AES-KWP ciphertext.\n\n**Raises** `AesError` (`\"AES-KWP-TAG\"`) if integrity check value or padding is invalid.\n\n",
+     "page": "sig/AES.md#val-keyunwrappad"
+    }
+   ]
+  },
+  "BIGINT_CRYPTO": {
+   "doc": "Arbitrary-precision modular arithmetic, RFC 8017 octet-string conversions,\nTonelli-Shanks modular square roots, and strong Miller-Rabin prime\ngeneration over Rune's GMP-backed `IntInf.int`.\n\n",
+   "page": "sig/BIGINT_CRYPTO.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "bitLength",
+     "spec": "val bitLength : IntInf.int -> int",
+     "doc": "`bitLength n` returns the minimum number of bits required to represent non-negative `n` (`0` for `0`).\n\n**Example** `BigIntCrypto.bitLength (IntInf.fromInt 255) = 8`\n\n",
+     "page": "sig/BIGINT_CRYPTO.md#val-bitlength"
+    },
+    {
+     "kind": "val",
+     "name": "byteLength",
+     "spec": "val byteLength : IntInf.int -> int",
+     "doc": "`byteLength n` returns `(bitLength n + 7) div 8` (`0` for `0`).\n\n",
+     "page": "sig/BIGINT_CRYPTO.md#val-bytelength"
+    },
+    {
+     "kind": "val",
+     "name": "os2ip",
+     "spec": "val os2ip : Word8Vector.vector -> IntInf.int",
+     "doc": "`os2ip bv` decodes big-endian unsigned bytes `bv` into a non-negative `IntInf.int` (RFC 8017 section 4.2).\n\n",
+     "page": "sig/BIGINT_CRYPTO.md#val-os2ip"
+    },
+    {
+     "kind": "val",
+     "name": "i2osp",
+     "spec": "val i2osp : IntInf.int * int -> Word8Vector.vector",
+     "doc": "`i2osp (x, len)` encodes non-negative `x` as an exact `len`\\-byte big-endian octet string (RFC 8017 section 4.1).\n\n**Raises** `Overflow` if `x < 0` or `x >= 256^len`.\n\n",
+     "page": "sig/BIGINT_CRYPTO.md#val-i2osp"
+    },
+    {
+     "kind": "val",
+     "name": "os2ipLE",
+     "spec": "val os2ipLE : Word8Vector.vector -> IntInf.int",
+     "doc": "`os2ipLE bv` decodes little-endian unsigned bytes `bv` into a non-negative `IntInf.int`.\n\n",
+     "page": "sig/BIGINT_CRYPTO.md#val-os2iple"
+    },
+    {
+     "kind": "val",
+     "name": "i2ospLE",
+     "spec": "val i2ospLE : IntInf.int * int -> Word8Vector.vector",
+     "doc": "`i2ospLE (x, len)` encodes non-negative `x` as an exact `len`\\-byte little-endian octet string.\n\n",
+     "page": "sig/BIGINT_CRYPTO.md#val-i2osple"
+    },
+    {
+     "kind": "val",
+     "name": "gcd",
+     "spec": "val gcd : IntInf.int * IntInf.int -> IntInf.int",
+     "doc": "`gcd (a, b)` computes the non-negative greatest common divisor of `a` and `b`.\n\n",
+     "page": "sig/BIGINT_CRYPTO.md#val-gcd"
+    },
+    {
+     "kind": "val",
+     "name": "modPow",
+     "spec": "val modPow : IntInf.int * IntInf.int * IntInf.int -> IntInf.int",
+     "doc": "`modPow (base, exp, modulus)` computes `base^exp mod modulus` for `exp >= 0, modulus > 0`.\n\n**Example** `BigIntCrypto.modPow (IntInf.fromInt 2, IntInf.fromInt 10, IntInf.fromInt 1000) = IntInf.fromInt 24`\n\n",
+     "page": "sig/BIGINT_CRYPTO.md#val-modpow"
+    },
+    {
+     "kind": "val",
+     "name": "modInv",
+     "spec": "val modInv : IntInf.int * IntInf.int -> IntInf.int option",
+     "doc": "`modInv (a, m)` computes the multiplicative inverse `x in [0, m)` with `a * x = 1 (mod m)`, or `NONE` if `gcd (a, m) <> 1`.\n\n**Example** `BigIntCrypto.modInv (IntInf.fromInt 3, IntInf.fromInt 11) = SOME (IntInf.fromInt 4)`\n\n",
+     "page": "sig/BIGINT_CRYPTO.md#val-modinv"
+    },
+    {
+     "kind": "val",
+     "name": "modSqrt",
+     "spec": "val modSqrt : IntInf.int * IntInf.int -> IntInf.int option",
+     "doc": "`modSqrt (a, p)` computes a square root `r` satisfying `r^2 = a (mod p)` for odd prime `p` via Tonelli-Shanks, or `NONE` if `a` is a quadratic non-residue.\n\n",
+     "page": "sig/BIGINT_CRYPTO.md#val-modsqrt"
+    },
+    {
+     "kind": "val",
+     "name": "isProbablePrime",
+     "spec": "val isProbablePrime : CryptoRandom.source -> {n : IntInf.int, rounds : int} -> bool",
+     "doc": "`isProbablePrime rng {n, rounds}` tests whether `n` is prime via small-prime trial division followed by `rounds` Miller-Rabin bases.\n\n**Example** `BigIntCrypto.isProbablePrime (CryptoRandom.drbgFromSeed (Byte.stringToBytes \"p\")) {n = IntInf.fromInt 65537, rounds = 16}`\n\n",
+     "page": "sig/BIGINT_CRYPTO.md#val-isprobableprime"
+    },
+    {
+     "kind": "val",
+     "name": "generatePrime",
+     "spec": "val generatePrime : CryptoRandom.source -> int -> IntInf.int",
+     "doc": "`generatePrime rng bits` generates a random `bits`\\-bit probable prime with top two bits set (`bits >= 16`).\n\n",
+     "page": "sig/BIGINT_CRYPTO.md#val-generateprime"
+    }
+   ]
+  },
+  "CHACHA20": {
+   "doc": "RFC 8439 ChaCha20 stream cipher, XChaCha20 (192-bit nonce), Poly1305\none-time authenticator, and ChaCha20-Poly1305 AEAD (`TLS_CHACHA20_POLY1305_SHA256`).\n\n",
+   "page": "sig/CHACHA20.md",
+   "members": [
+    {
+     "kind": "exception",
+     "name": "ChaChaError",
+     "spec": "exception ChaChaError of {code : string, message : string}",
+     "doc": "Raised on invalid key/nonce/tag length or AEAD authentication failure.\n\n",
+     "page": "sig/CHACHA20.md#exn-chachaerror"
+    },
+    {
+     "kind": "val",
+     "name": "block",
+     "spec": "val block : {key : Word8Vector.vector, counter : Word32.word, nonce12 : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`block {key, counter, nonce12}` generates one raw 64-byte ChaCha20 keystream block (also used for QUIC RFC 9001 header protection).\n\n",
+     "page": "sig/CHACHA20.md#val-block"
+    },
+    {
+     "kind": "val",
+     "name": "crypt",
+     "spec": "val crypt : {key : Word8Vector.vector, counter : Word32.word, nonce12 : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`crypt {key, counter, nonce12, data}` XORs `data` with the RFC 8439 ChaCha20 keystream starting at `counter`.\n\n",
+     "page": "sig/CHACHA20.md#val-crypt"
+    },
+    {
+     "kind": "val",
+     "name": "hchacha20",
+     "spec": "val hchacha20 : {key : Word8Vector.vector, nonce16 : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`hchacha20 {key, nonce16}` derives a 32-byte subkey per draft-irtf-cfrg-xchacha.\n\n",
+     "page": "sig/CHACHA20.md#val-hchacha20"
+    },
+    {
+     "kind": "val",
+     "name": "xchacha20Crypt",
+     "spec": "val xchacha20Crypt : {key : Word8Vector.vector, counter : Word32.word, nonce24 : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`xchacha20Crypt {key, counter, nonce24, data}` XORs `data` with the XChaCha20 keystream (192-bit nonce).\n\n",
+     "page": "sig/CHACHA20.md#val-xchacha20crypt"
+    },
+    {
+     "kind": "val",
+     "name": "poly1305",
+     "spec": "val poly1305 : {key32 : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`poly1305 {key32, data}` computes the 16-byte RFC 8439 section 2.5 Poly1305 authentication tag.\n\n",
+     "page": "sig/CHACHA20.md#val-poly1305"
+    },
+    {
+     "kind": "val",
+     "name": "aeadEncrypt",
+     "spec": "val aeadEncrypt : {\n  key : Word8Vector.vector,\n  nonce12 : Word8Vector.vector,\n  aad : Word8Vector.vector,\n  plaintext : Word8Vector.vector\n} -> {ciphertext : Word8Vector.vector, tag : Word8Vector.vector}",
+     "doc": "`aeadEncrypt {key, nonce12, aad, plaintext}` encrypts and authenticates under RFC 8439 section 2.8 ChaCha20-Poly1305.\n\n**Example** `let val k = Word8Vector.tabulate (32, Word8.fromInt) val n = Word8Vector.tabulate (12, Word8.fromInt) val p = Byte.stringToBytes \"hello\" val {ciphertext, tag} = ChaCha20.aeadEncrypt {key = k, nonce12 = n, aad = Word8Vector.fromList [], plaintext = p} in ChaCha20.aeadDecrypt {key = k, nonce12 = n, aad = Word8Vector.fromList [], ciphertext = ciphertext, tag = tag} = p end`\n\n",
+     "page": "sig/CHACHA20.md#val-aeadencrypt"
+    },
+    {
+     "kind": "val",
+     "name": "aeadDecrypt",
+     "spec": "val aeadDecrypt : {\n  key : Word8Vector.vector,\n  nonce12 : Word8Vector.vector,\n  aad : Word8Vector.vector,\n  ciphertext : Word8Vector.vector,\n  tag : Word8Vector.vector\n} -> Word8Vector.vector",
+     "doc": "`aeadDecrypt {key, nonce12, aad, ciphertext, tag}` authenticates `tag` in constant time and decrypts ChaCha20-Poly1305 ciphertext.\n\n**Raises** `ChaChaError` (`\"CHACHA-TAG\"`) on authentication failure without releasing plaintext.\n\n",
+     "page": "sig/CHACHA20.md#val-aeaddecrypt"
+    }
+   ]
+  },
+  "CRYPTO_AEAD": {
+   "doc": "Unified Authenticated Encryption with Associated Data (AEAD) facade covering\nall five TLS 1.3 RFC 8446 section B.4 cipher suites.\n\n",
+   "page": "sig/CRYPTO_AEAD.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "alg",
+     "spec": "datatype alg =\n    Aes128Gcm\n  | Aes256Gcm\n  | ChaCha20Poly1305\n  | Aes128Ccm\n  | Aes128Ccm8",
+     "doc": "All five TLS 1.3 RFC 8446 AEAD algorithms.\n\n",
+     "page": "sig/CRYPTO_AEAD.md#type-alg"
+    },
+    {
+     "kind": "val",
+     "name": "keyLen",
+     "spec": "val keyLen : alg -> int",
+     "doc": "`keyLen a` returns the required key length in bytes (`16` or `32`).\n\n**Example** `CryptoAead.keyLen CryptoAead.Aes256Gcm = 32`\n\n",
+     "page": "sig/CRYPTO_AEAD.md#val-keylen"
+    },
+    {
+     "kind": "val",
+     "name": "nonceLen",
+     "spec": "val nonceLen : alg -> int",
+     "doc": "`nonceLen a` returns the standard TLS 1.3 nonce length in bytes (`12`).\n\n",
+     "page": "sig/CRYPTO_AEAD.md#val-noncelen"
+    },
+    {
+     "kind": "val",
+     "name": "tagLen",
+     "spec": "val tagLen : alg -> int",
+     "doc": "`tagLen a` returns the authentication tag length in bytes (`16`, or `8` for `Aes128Ccm8`).\n\n",
+     "page": "sig/CRYPTO_AEAD.md#val-taglen"
+    },
+    {
+     "kind": "val",
+     "name": "seal",
+     "spec": "val seal : {\n  alg : alg,\n  key : Word8Vector.vector,\n  nonce : Word8Vector.vector,\n  aad : Word8Vector.vector,\n  plaintext : Word8Vector.vector\n} -> {ciphertext : Word8Vector.vector, tag : Word8Vector.vector}",
+     "doc": "`seal {alg, key, nonce, aad, plaintext}` encrypts and authenticates `plaintext` under `alg`.\n\n",
+     "page": "sig/CRYPTO_AEAD.md#val-seal"
+    },
+    {
+     "kind": "val",
+     "name": "openBox",
+     "spec": "val openBox : {\n  alg : alg,\n  key : Word8Vector.vector,\n  nonce : Word8Vector.vector,\n  aad : Word8Vector.vector,\n  ciphertext : Word8Vector.vector,\n  tag : Word8Vector.vector\n} -> Word8Vector.vector option",
+     "doc": "`openBox {alg, key, nonce, aad, ciphertext, tag}` verifies `tag` in constant time and returns `SOME plaintext`, or `NONE` on authentication failure.\n\n**Example** `let val k = Word8Vector.tabulate (16, Word8.fromInt) val n = Word8Vector.tabulate (12, Word8.fromInt) val p = Byte.stringToBytes \"tls13\" val {ciphertext, tag} = CryptoAead.seal {alg = CryptoAead.Aes128Gcm, key = k, nonce = n, aad = Word8Vector.fromList [], plaintext = p} in CryptoAead.openBox {alg = CryptoAead.Aes128Gcm, key = k, nonce = n, aad = Word8Vector.fromList [], ciphertext = ciphertext, tag = tag} = SOME p end`\n\n",
+     "page": "sig/CRYPTO_AEAD.md#val-openbox"
+    }
+   ]
+  },
+  "CRYPTO_RANDOM": {
+   "doc": "Fail-closed operating-system CSPRNG (`Runtime.randomBytes`) and deterministic\nNIST SP 800-90A `HMAC_DRBG(SHA-256)` for reproducible tests and KATs.\n\n",
+   "page": "sig/CRYPTO_RANDOM.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "drbg",
+     "spec": "type drbg",
+     "doc": "Mutable deterministic NIST SP 800-90A `HMAC_DRBG(SHA-256)` state.\n\n",
+     "page": "sig/CRYPTO_RANDOM.md#type-drbg"
+    },
+    {
+     "kind": "datatype",
+     "name": "source",
+     "spec": "datatype source =\n    OsRandom\n  | Drbg of drbg",
+     "doc": "Cryptographic randomness source passed explicitly to randomized algorithms.\n\n",
+     "page": "sig/CRYPTO_RANDOM.md#type-source"
+    },
+    {
+     "kind": "exception",
+     "name": "EntropyUnavailable",
+     "spec": "exception EntropyUnavailable of string",
+     "doc": "Raised when the operating system provides no cryptographic entropy or returns a short read.\n\n",
+     "page": "sig/CRYPTO_RANDOM.md#exn-entropyunavailable"
+    },
+    {
+     "kind": "val",
+     "name": "osBytes",
+     "spec": "val osBytes : int -> Word8Vector.vector",
+     "doc": "`osBytes n` returns `n` cryptographic random bytes from the operating system.\n\n**Raises** `Size` if `n < 0`; `EntropyUnavailable` if OS entropy is unavailable.\n\n**Example** `Word8Vector.length (CryptoRandom.osBytes 32) = 32`\n\n",
+     "page": "sig/CRYPTO_RANDOM.md#val-osbytes"
+    },
+    {
+     "kind": "val",
+     "name": "newHmacDrbg",
+     "spec": "val newHmacDrbg : {\n  entropy : Word8Vector.vector,\n  nonce : Word8Vector.vector,\n  personalization : Word8Vector.vector\n} -> drbg",
+     "doc": "`newHmacDrbg {entropy, nonce, personalization}` instantiates a NIST SP 800-90A `HMAC_DRBG(SHA-256)`.\n\n**Raises** `Size` if `Word8Vector.length entropy < 16`.\n\n",
+     "page": "sig/CRYPTO_RANDOM.md#val-newhmacdrbg"
+    },
+    {
+     "kind": "val",
+     "name": "drbgFromSeed",
+     "spec": "val drbgFromSeed : Word8Vector.vector -> source",
+     "doc": "`drbgFromSeed seed` creates a deterministic `source` seeded from 32+ bytes (or hashes shorter seeds via SHA-256) for tests.\n\n**Example** `let val s = CryptoRandom.drbgFromSeed (Byte.stringToBytes \"test-seed\") in Word8Vector.length (CryptoRandom.bytes s 16) = 16 end`\n\n",
+     "page": "sig/CRYPTO_RANDOM.md#val-drbgfromseed"
+    },
+    {
+     "kind": "val",
+     "name": "reseedDrbg",
+     "spec": "val reseedDrbg : drbg * Word8Vector.vector * Word8Vector.vector -> unit",
+     "doc": "`reseedDrbg (d, entropy, additional)` reseeds `d` with fresh entropy per SP 800-90A section 10.1.2.4.\n\n",
+     "page": "sig/CRYPTO_RANDOM.md#val-reseeddrbg"
+    },
+    {
+     "kind": "val",
+     "name": "bytes",
+     "spec": "val bytes : source -> int -> Word8Vector.vector",
+     "doc": "`bytes src n` generates `n` cryptographic random bytes from `src`.\n\n**Raises** `Size` if `n < 0`; `EntropyUnavailable` if `src = OsRandom` and OS entropy fails.\n\n",
+     "page": "sig/CRYPTO_RANDOM.md#val-bytes"
+    },
+    {
+     "kind": "val",
+     "name": "intInfBelow",
+     "spec": "val intInfBelow : source -> IntInf.int -> IntInf.int",
+     "doc": "`intInfBelow src bound` samples a uniform unbiased integer in `[0, bound)` via rejection sampling.\n\n**Raises** `Domain` if `bound <= 0`.\n\n",
+     "page": "sig/CRYPTO_RANDOM.md#val-intinfbelow"
+    },
+    {
+     "kind": "val",
+     "name": "intInfRange",
+     "spec": "val intInfRange : source -> IntInf.int * IntInf.int -> IntInf.int",
+     "doc": "`intInfRange src (lo, hi)` samples a uniform unbiased integer in `[lo, hi]` inclusive.\n\n**Raises** `Domain` if `lo > hi`.\n\n",
+     "page": "sig/CRYPTO_RANDOM.md#val-intinfrange"
+    },
+    {
+     "kind": "val",
+     "name": "wipeArray",
+     "spec": "val wipeArray : Word8Array.array -> unit",
+     "doc": "`wipeArray arr` overwrites every byte of mutable buffer `arr` with zero.\n\n",
+     "page": "sig/CRYPTO_RANDOM.md#val-wipearray"
+    }
+   ]
+  },
+  "EC": {
+   "doc": "Elliptic curves &amp; Diffie-Hellman primitives for PKI and TLS 1.3 / 1.2:\n\\- Jacobian-projective NIST P-256 (`secp256r1`), P-384 (`secp384r1`),\n  P-521 (`secp521r1`), and `secp256k1` (SEC 1 compressed &amp; uncompressed,\n  RFC 6979 deterministic ECDSA, NIST SP 800-56A ECDH)\n\\- RFC 7748 Montgomery X25519 and X448\n\\- RFC 8032 Twisted Edwards Ed25519 (Pure/ctx/ph) and Ed448\n\\- RFC 7919 FFDHE 2048 / 3072 / 4096\n\n",
+   "page": "sig/EC.md",
+   "members": [
+    {
+     "kind": "exception",
+     "name": "EcError",
+     "spec": "exception EcError of {code : string, message : string}",
+     "doc": "Raised on invalid points, scalars, keys, or curve parameters.\n\n",
+     "page": "sig/EC.md#exn-ecerror"
+    },
+    {
+     "kind": "datatype",
+     "name": "curve",
+     "spec": "datatype curve = P256 | P384 | P521 | Secp256k1",
+     "doc": "Short Weierstrass prime-field curves.\n\n",
+     "page": "sig/EC.md#type-curve"
+    },
+    {
+     "kind": "datatype",
+     "name": "hash_alg",
+     "spec": "datatype hash_alg = Sha1 | Sha224 | Sha256 | Sha384 | Sha512",
+     "doc": "Hash algorithms for RFC 6979 deterministic ECDSA nonce derivation.\n\n",
+     "page": "sig/EC.md#type-hash_alg"
+    },
+    {
+     "kind": "datatype",
+     "name": "ffdhe_group",
+     "spec": "datatype ffdhe_group = Ffdhe2048 | Ffdhe3072 | Ffdhe4096",
+     "doc": "RFC 7919 Finite-Field Diffie-Hellman groups (`ffdhe2048`/`3072`/`4096`).\n\n",
+     "page": "sig/EC.md#type-ffdhe_group"
+    },
+    {
+     "kind": "type",
+     "name": "point",
+     "spec": "type point = {x : IntInf.int, y : IntInf.int}",
+     "doc": "Affine non-infinity point `(x, y)` on a Weierstrass curve.\n\n",
+     "page": "sig/EC.md#type-point"
+    },
+    {
+     "kind": "val",
+     "name": "coordByteLen",
+     "spec": "val coordByteLen : curve -> int",
+     "doc": "`coordByteLen c` returns the fixed field element byte width (`32`, `48`, `66`, or `32`).\n\n",
+     "page": "sig/EC.md#val-coordbytelen"
+    },
+    {
+     "kind": "val",
+     "name": "curveOrder",
+     "spec": "val curveOrder : curve -> IntInf.int",
+     "doc": "`curveOrder c` returns the prime subgroup order `n` of `c`.\n\n",
+     "page": "sig/EC.md#val-curveorder"
+    },
+    {
+     "kind": "val",
+     "name": "isOnCurve",
+     "spec": "val isOnCurve : curve -> point -> bool",
+     "doc": "`isOnCurve c pt` verifies `0 <= x, y < p` and `y^2 = x^3 + a*x + b (mod p)`.\n\n",
+     "page": "sig/EC.md#val-isoncurve"
+    },
+    {
+     "kind": "val",
+     "name": "decodePoint",
+     "spec": "val decodePoint : curve -> Word8Vector.vector -> point option",
+     "doc": "`decodePoint c bytes` decodes a SEC 1 uncompressed (`0x04`) or compressed (`0x02`/`0x03`) point and validates `isOnCurve`.\n\n",
+     "page": "sig/EC.md#val-decodepoint"
+    },
+    {
+     "kind": "val",
+     "name": "encodePoint",
+     "spec": "val encodePoint : curve -> {compressed : bool} -> point -> Word8Vector.vector",
+     "doc": "`encodePoint c {compressed} pt` encodes `pt` as SEC 1 uncompressed or compressed bytes.\n\n",
+     "page": "sig/EC.md#val-encodepoint"
+    },
+    {
+     "kind": "val",
+     "name": "publicFromScalar",
+     "spec": "val publicFromScalar : curve -> IntInf.int -> point",
+     "doc": "`publicFromScalar c d` computes `d * G` on `c` (verifying `1 <= d < n`).\n\n",
+     "page": "sig/EC.md#val-publicfromscalar"
+    },
+    {
+     "kind": "val",
+     "name": "generateKey",
+     "spec": "val generateKey : CryptoRandom.source -> curve -> {d : IntInf.int, pub : point}",
+     "doc": "`generateKey rng c` generates a uniform EC private scalar `d in [1, n - 1]` and its public point.\n\n",
+     "page": "sig/EC.md#val-generatekey"
+    },
+    {
+     "kind": "val",
+     "name": "ecdh",
+     "spec": "val ecdh : curve -> {privateScalar : IntInf.int, peerPublicBytes : Word8Vector.vector} -> Word8Vector.vector option",
+     "doc": "`ecdh c {privateScalar, peerPublicBytes}` performs NIST SP 800-56A ECDH, returning fixed-width `x`\\-coordinate bytes or `NONE`.\n\n",
+     "page": "sig/EC.md#val-ecdh"
+    },
+    {
+     "kind": "val",
+     "name": "ecdsaSign",
+     "spec": "val ecdsaSign : {\n  curve : curve,\n  hash : hash_alg,\n  privateScalar : IntInf.int,\n  message : Word8Vector.vector\n} -> {r : IntInf.int, s : IntInf.int}",
+     "doc": "`ecdsaSign {curve, hash, privateScalar, message}` computes a deterministic RFC 6979 ECDSA signature `{r, s}`.\n\n",
+     "page": "sig/EC.md#val-ecdsasign"
+    },
+    {
+     "kind": "val",
+     "name": "ecdsaVerify",
+     "spec": "val ecdsaVerify : {\n  curve : curve,\n  hash : hash_alg,\n  publicPoint : point,\n  message : Word8Vector.vector,\n  sigVal : {r : IntInf.int, s : IntInf.int}\n} -> bool",
+     "doc": "`ecdsaVerify {curve, hash, publicPoint, message, sigVal}` verifies an ECDSA signature `{r, s}` (rejecting `r` or `s` outside `[1, n - 1]`).\n\n",
+     "page": "sig/EC.md#val-ecdsaverify"
+    },
+    {
+     "kind": "val",
+     "name": "ecdsaSigToRaw",
+     "spec": "val ecdsaSigToRaw : curve -> {r : IntInf.int, s : IntInf.int} -> Word8Vector.vector",
+     "doc": "`ecdsaSigToRaw c {r, s}` encodes `{r, s}` as fixed-width `r || s` (XMLDSig / JWS).\n\n",
+     "page": "sig/EC.md#val-ecdsasigtoraw"
+    },
+    {
+     "kind": "val",
+     "name": "ecdsaSigFromRaw",
+     "spec": "val ecdsaSigFromRaw : curve -> Word8Vector.vector -> {r : IntInf.int, s : IntInf.int} option",
+     "doc": "`ecdsaSigFromRaw c raw` decodes fixed-width `r || s`.\n\n",
+     "page": "sig/EC.md#val-ecdsasigfromraw"
+    },
+    {
+     "kind": "val",
+     "name": "ecdsaSigToDer",
+     "spec": "val ecdsaSigToDer : {r : IntInf.int, s : IntInf.int} -> Word8Vector.vector",
+     "doc": "`ecdsaSigToDer {r, s}` encodes `{r, s}` as canonical X.690 DER `SEQUENCE { INTEGER r, INTEGER s }` (X.509 / TLS).\n\n",
+     "page": "sig/EC.md#val-ecdsasigtoder"
+    },
+    {
+     "kind": "val",
+     "name": "ecdsaSigFromDer",
+     "spec": "val ecdsaSigFromDer : Word8Vector.vector -> {r : IntInf.int, s : IntInf.int} option",
+     "doc": "`ecdsaSigFromDer der` strictly parses canonical DER `Ecdsa-Sig-Value`, rejecting negative/zero/overpadded integers and trailing bytes.\n\n",
+     "page": "sig/EC.md#val-ecdsasigfromder"
+    },
+    {
+     "kind": "val",
+     "name": "x25519Base",
+     "spec": "val x25519Base : Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`x25519Base scalar32` computes the 32-byte X25519 public key `X25519(scalar32, 9)`.\n\n",
+     "page": "sig/EC.md#val-x25519base"
+    },
+    {
+     "kind": "val",
+     "name": "x25519",
+     "spec": "val x25519 : {scalar32 : Word8Vector.vector, peerPub32 : Word8Vector.vector} -> Word8Vector.vector option",
+     "doc": "`x25519 {scalar32, peerPub32}` computes the 32-byte RFC 7748 X25519 shared secret, returning `NONE` if the output is all-zero (low-order peer point!).\n\n",
+     "page": "sig/EC.md#val-x25519"
+    },
+    {
+     "kind": "val",
+     "name": "x25519GenerateKey",
+     "spec": "val x25519GenerateKey : CryptoRandom.source -> {privateKey : Word8Vector.vector, publicKey : Word8Vector.vector}",
+     "doc": "`x25519GenerateKey rng` generates a fresh 32-byte X25519 keypair `{privateKey, publicKey}`.\n\n",
+     "page": "sig/EC.md#val-x25519generatekey"
+    },
+    {
+     "kind": "val",
+     "name": "x448Base",
+     "spec": "val x448Base : Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`x448Base scalar56` computes the 56-byte X448 public key `X448(scalar56, 5)`.\n\n",
+     "page": "sig/EC.md#val-x448base"
+    },
+    {
+     "kind": "val",
+     "name": "x448",
+     "spec": "val x448 : {scalar56 : Word8Vector.vector, peerPub56 : Word8Vector.vector} -> Word8Vector.vector option",
+     "doc": "`x448 {scalar56, peerPub56}` computes the 56-byte RFC 7748 X448 shared secret, returning `NONE` if all-zero.\n\n",
+     "page": "sig/EC.md#val-x448"
+    },
+    {
+     "kind": "val",
+     "name": "x448GenerateKey",
+     "spec": "val x448GenerateKey : CryptoRandom.source -> {privateKey : Word8Vector.vector, publicKey : Word8Vector.vector}",
+     "doc": "`x448GenerateKey rng` generates a fresh 56-byte X448 keypair `{privateKey, publicKey}`.\n\n",
+     "page": "sig/EC.md#val-x448generatekey"
+    },
+    {
+     "kind": "val",
+     "name": "ed25519PublicFromSeed",
+     "spec": "val ed25519PublicFromSeed : Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`ed25519PublicFromSeed seed32` derives the 32-byte Ed25519 public key from 32-byte private seed `seed32`.\n\n",
+     "page": "sig/EC.md#val-ed25519publicfromseed"
+    },
+    {
+     "kind": "val",
+     "name": "ed25519GenerateKey",
+     "spec": "val ed25519GenerateKey : CryptoRandom.source -> {seed : Word8Vector.vector, publicKey : Word8Vector.vector}",
+     "doc": "`ed25519GenerateKey rng` generates a fresh 32-byte Ed25519 keypair `{seed, publicKey}`.\n\n",
+     "page": "sig/EC.md#val-ed25519generatekey"
+    },
+    {
+     "kind": "val",
+     "name": "ed25519Sign",
+     "spec": "val ed25519Sign : {seed32 : Word8Vector.vector, message : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`ed25519Sign {seed32, message}` produces a deterministic 64-byte RFC 8032 PureEdDSA Ed25519 signature.\n\n",
+     "page": "sig/EC.md#val-ed25519sign"
+    },
+    {
+     "kind": "val",
+     "name": "ed25519Verify",
+     "spec": "val ed25519Verify : {publicKey32 : Word8Vector.vector, message : Word8Vector.vector, signature64 : Word8Vector.vector} -> bool",
+     "doc": "`ed25519Verify {publicKey32, message, signature64}` verifies an Ed25519 signature strictly enforcing canonical `R`, canonical `A`, and `S < L`.\n\n**Example** `let val kp = Ec.ed25519GenerateKey (CryptoRandom.drbgFromSeed (Byte.stringToBytes \"ed\")) val m = Byte.stringToBytes \"hi\" val s = Ec.ed25519Sign {seed32 = #seed kp, message = m} in Ec.ed25519Verify {publicKey32 = #publicKey kp, message = m, signature64 = s} end`\n\n",
+     "page": "sig/EC.md#val-ed25519verify"
+    },
+    {
+     "kind": "val",
+     "name": "ed25519CtxSign",
+     "spec": "val ed25519CtxSign : {seed32 : Word8Vector.vector, context : Word8Vector.vector, prehash : bool, message : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`ed25519CtxSign {seed32, context, prehash, message}` signs under RFC 8032 `Ed25519ctx` (`prehash = false`) or `Ed25519ph` (`prehash = true`).\n\n",
+     "page": "sig/EC.md#val-ed25519ctxsign"
+    },
+    {
+     "kind": "val",
+     "name": "ed25519CtxVerify",
+     "spec": "val ed25519CtxVerify : {publicKey32 : Word8Vector.vector, context : Word8Vector.vector, prehash : bool, message : Word8Vector.vector, signature64 : Word8Vector.vector} -> bool",
+     "doc": "`ed25519CtxVerify {publicKey32, context, prehash, message, signature64}` verifies an `Ed25519ctx` or `Ed25519ph` signature.\n\n",
+     "page": "sig/EC.md#val-ed25519ctxverify"
+    },
+    {
+     "kind": "val",
+     "name": "ed448PublicFromSeed",
+     "spec": "val ed448PublicFromSeed : Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`ed448PublicFromSeed seed57` derives the 57-byte Ed448 public key from 57-byte private seed `seed57`.\n\n",
+     "page": "sig/EC.md#val-ed448publicfromseed"
+    },
+    {
+     "kind": "val",
+     "name": "ed448GenerateKey",
+     "spec": "val ed448GenerateKey : CryptoRandom.source -> {seed : Word8Vector.vector, publicKey : Word8Vector.vector}",
+     "doc": "`ed448GenerateKey rng` generates a fresh 57-byte Ed448 keypair `{seed, publicKey}`.\n\n",
+     "page": "sig/EC.md#val-ed448generatekey"
+    },
+    {
+     "kind": "val",
+     "name": "ed448Sign",
+     "spec": "val ed448Sign : {seed57 : Word8Vector.vector, context : Word8Vector.vector, message : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`ed448Sign {seed57, context, message}` produces a deterministic 114-byte RFC 8032 Ed448 signature (empty `context` for Pure Ed448).\n\n",
+     "page": "sig/EC.md#val-ed448sign"
+    },
+    {
+     "kind": "val",
+     "name": "ed448Verify",
+     "spec": "val ed448Verify : {publicKey57 : Word8Vector.vector, context : Word8Vector.vector, message : Word8Vector.vector, signature114 : Word8Vector.vector} -> bool",
+     "doc": "`ed448Verify {publicKey57, context, message, signature114}` strictly verifies a 114-byte RFC 8032 Ed448 signature.\n\n",
+     "page": "sig/EC.md#val-ed448verify"
+    },
+    {
+     "kind": "val",
+     "name": "ffdheByteLen",
+     "spec": "val ffdheByteLen : ffdhe_group -> int",
+     "doc": "`ffdheByteLen g` returns the modulus byte length (`256`, `384`, or `512`).\n\n",
+     "page": "sig/EC.md#val-ffdhebytelen"
+    },
+    {
+     "kind": "val",
+     "name": "ffdheGenerateKey",
+     "spec": "val ffdheGenerateKey : CryptoRandom.source -> ffdhe_group -> {privateKey : IntInf.int, publicKeyBytes : Word8Vector.vector}",
+     "doc": "`ffdheGenerateKey rng g` generates an ephemeral FFDHE keypair `{privateKey, publicKeyBytes}`.\n\n",
+     "page": "sig/EC.md#val-ffdhegeneratekey"
+    },
+    {
+     "kind": "val",
+     "name": "ffdheAgree",
+     "spec": "val ffdheAgree : ffdhe_group -> {privateKey : IntInf.int, peerPublicBytes : Word8Vector.vector} -> Word8Vector.vector option",
+     "doc": "`ffdheAgree g {privateKey, peerPublicBytes}` validates `2 <= Y <= p - 2` and returns the fixed-width shared secret bytes, or `NONE`.\n\n",
+     "page": "sig/EC.md#val-ffdheagree"
+    }
+   ]
+  },
+  "KDF": {
+   "doc": "Key Derivation Functions: RFC 9106 Argon2 (Argon2id/Argon2i/Argon2d),\nRFC 7914 scrypt, RFC 7292 PKCS\\#12 KDF, RFC 5246 TLS 1.2 PRF, and RFC 8446\nTLS 1.3 `HKDF-Expand-Label` / `Derive-Secret`.\n\n",
+   "page": "sig/KDF.md",
+   "members": [
+    {
+     "kind": "exception",
+     "name": "KdfError",
+     "spec": "exception KdfError of {code : string, message : string}",
+     "doc": "Raised on invalid parameters or exceeded DoS limits.\n\n",
+     "page": "sig/KDF.md#exn-kdferror"
+    },
+    {
+     "kind": "datatype",
+     "name": "argon2_variant",
+     "spec": "datatype argon2_variant = Argon2d | Argon2i | Argon2id",
+     "doc": "RFC 9106 Argon2 variant.\n\n",
+     "page": "sig/KDF.md#type-argon2_variant"
+    },
+    {
+     "kind": "datatype",
+     "name": "kdf_hash",
+     "spec": "datatype kdf_hash = KdfSha1 | KdfSha256 | KdfSha384 | KdfSha512",
+     "doc": "Hash algorithms supported by PKCS\\#12 KDF, TLS 1.2 PRF, and TLS 1.3 HKDF.\n\n",
+     "page": "sig/KDF.md#type-kdf_hash"
+    },
+    {
+     "kind": "datatype",
+     "name": "pkcs12_id",
+     "spec": "datatype pkcs12_id = Pkcs12Key | Pkcs12Iv | Pkcs12Mac",
+     "doc": "RFC 7292 Appendix B PKCS\\#12 derivation purpose byte.\n\n",
+     "page": "sig/KDF.md#type-pkcs12_id"
+    },
+    {
+     "kind": "type",
+     "name": "kdf_limits",
+     "spec": "type kdf_limits = {\n  maxArgon2MemoryKiB : int,\n  maxArgon2Iterations : int,\n  maxArgon2Lanes : int,\n  maxScryptN : int,\n  maxScryptR : int,\n  maxScryptP : int\n}",
+     "doc": "Resource caps protecting against KDF CPU and RAM denial-of-service attacks.\n\n",
+     "page": "sig/KDF.md#type-kdf_limits"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLimits",
+     "spec": "val defaultLimits : kdf_limits",
+     "doc": "Default safe KDF limits (`256 MiB` Argon2, `N <= 1048576` scrypt).\n\n**Example** `#maxArgon2MemoryKiB Kdf.defaultLimits = 262144`\n\n",
+     "page": "sig/KDF.md#val-defaultlimits"
+    },
+    {
+     "kind": "val",
+     "name": "argon2",
+     "spec": "val argon2 : kdf_limits -> {\n  variant : argon2_variant,\n  password : Word8Vector.vector,\n  salt : Word8Vector.vector,\n  secret : Word8Vector.vector,\n  associatedData : Word8Vector.vector,\n  iterations : int,\n  memoryKiB : int,\n  lanes : int,\n  dkLen : int\n} -> Word8Vector.vector",
+     "doc": "`argon2 limits spec` derives `dkLen` bytes under RFC 9106 Argon2d/i/id over `lib/digest` `Blake2b`.\n\n**Raises** `KdfError` (`\"KDF-LIMIT\"` or `\"KDF-PARAM\"`) if limits are exceeded or parameters are invalid.\n\n",
+     "page": "sig/KDF.md#val-argon2"
+    },
+    {
+     "kind": "val",
+     "name": "argon2id",
+     "spec": "val argon2id : kdf_limits -> {\n  password : Word8Vector.vector,\n  salt : Word8Vector.vector,\n  iterations : int,\n  memoryKiB : int,\n  lanes : int,\n  dkLen : int\n} -> Word8Vector.vector",
+     "doc": "`argon2id limits spec` derives `dkLen` bytes under RFC 9106 Argon2id with empty secret and associated data.\n\n**Example** `Word8Vector.length (Kdf.argon2id Kdf.defaultLimits {password = Byte.stringToBytes \"pw\", salt = Byte.stringToBytes \"12345678\", iterations = 1, memoryKiB = 32, lanes = 1, dkLen = 32}) = 32`\n\n",
+     "page": "sig/KDF.md#val-argon2id"
+    },
+    {
+     "kind": "val",
+     "name": "scrypt",
+     "spec": "val scrypt : kdf_limits -> {\n  password : Word8Vector.vector,\n  salt : Word8Vector.vector,\n  n : int,\n  r : int,\n  p : int,\n  dkLen : int\n} -> Word8Vector.vector",
+     "doc": "`scrypt limits {password, salt, n, r, p, dkLen}` derives `dkLen` bytes under RFC 7914 scrypt (`n` a power of two `>= 2`).\n\n**Raises** `KdfError` (`\"KDF-LIMIT\"` or `\"KDF-PARAM\"`) if `n`, `r`, `p` are invalid or exceed `limits`.\n\n",
+     "page": "sig/KDF.md#val-scrypt"
+    },
+    {
+     "kind": "val",
+     "name": "pkcs12Derive",
+     "spec": "val pkcs12Derive : {\n  hash : kdf_hash,\n  password : string,\n  salt : Word8Vector.vector,\n  iterations : int,\n  id : pkcs12_id,\n  dkLen : int\n} -> Word8Vector.vector",
+     "doc": "`pkcs12Derive {hash, password, salt, iterations, id, dkLen}` derives key/IV/MAC material per RFC 7292 Appendix B.\n\n",
+     "page": "sig/KDF.md#val-pkcs12derive"
+    },
+    {
+     "kind": "val",
+     "name": "tls12Prf",
+     "spec": "val tls12Prf : {\n  hash : kdf_hash,\n  secret : Word8Vector.vector,\n  label : string,\n  seed : Word8Vector.vector,\n  length : int\n} -> Word8Vector.vector",
+     "doc": "`tls12Prf {hash, secret, label, seed, length}` computes the RFC 5246 section 5 TLS 1.2 PRF (`P_SHA256`/`P_SHA384`/`P_SHA512`).\n\n",
+     "page": "sig/KDF.md#val-tls12prf"
+    },
+    {
+     "kind": "val",
+     "name": "tls13ExpandLabel",
+     "spec": "val tls13ExpandLabel : {\n  hash : kdf_hash,\n  secret : Word8Vector.vector,\n  label : string,\n  context : Word8Vector.vector,\n  length : int\n} -> Word8Vector.vector",
+     "doc": "`tls13ExpandLabel {hash, secret, label, context, length}` computes RFC 8446 section 7.1 `HKDF-Expand-Label` (automatically prepending `\"tls13 \"`).\n\n",
+     "page": "sig/KDF.md#val-tls13expandlabel"
+    },
+    {
+     "kind": "val",
+     "name": "tls13DeriveSecret",
+     "spec": "val tls13DeriveSecret : {\n  hash : kdf_hash,\n  secret : Word8Vector.vector,\n  label : string,\n  transcriptHash : Word8Vector.vector\n} -> Word8Vector.vector",
+     "doc": "`tls13DeriveSecret {hash, secret, label, transcriptHash}` computes RFC 8446 section 7.1 `Derive-Secret(Secret, Label, Messages)`.\n\n",
+     "page": "sig/KDF.md#val-tls13derivesecret"
+    }
+   ]
+  },
+  "LEGACY_CIPHER": {
+   "doc": "Explicitly quarantined legacy symmetric ciphers for decrypting historical\nPKCS\\#12 (`.p12`/`.pfx`), legacy PKCS\\#5/PKCS\\#8 encrypted keys, and legacy\nODF 1.0–1.2 archives: DES, Triple-DES (3DES-EDE-CBC), RC2-CBC, RC4, and\nBlowfish-CFB-64 / Blowfish-CBC.\n\nNEVER use these algorithms for new encryption; prefer `Aes` or `ChaCha20`.\n\n",
+   "page": "sig/LEGACY_CIPHER.md",
+   "members": [
+    {
+     "kind": "exception",
+     "name": "LegacyCipherError",
+     "spec": "exception LegacyCipherError of {code : string, message : string}",
+     "doc": "Raised on invalid key/IV length or invalid PKCS\\#7 padding.\n\n",
+     "page": "sig/LEGACY_CIPHER.md#exn-legacyciphererror"
+    },
+    {
+     "kind": "val",
+     "name": "desEncryptBlock",
+     "spec": "val desEncryptBlock : Word8Vector.vector * Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`desEncryptBlock (key8, block8)` encrypts one 8-byte DES block.\n\n",
+     "page": "sig/LEGACY_CIPHER.md#val-desencryptblock"
+    },
+    {
+     "kind": "val",
+     "name": "desDecryptBlock",
+     "spec": "val desDecryptBlock : Word8Vector.vector * Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`desDecryptBlock (key8, block8)` decrypts one 8-byte DES block.\n\n",
+     "page": "sig/LEGACY_CIPHER.md#val-desdecryptblock"
+    },
+    {
+     "kind": "val",
+     "name": "tripleDesCbcEncrypt",
+     "spec": "val tripleDesCbcEncrypt : {key24 : Word8Vector.vector, iv8 : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`tripleDesCbcEncrypt {key24, iv8, data}` encrypts `data` under 3-key EDE 3DES-CBC with PKCS\\#7 padding.\n\n",
+     "page": "sig/LEGACY_CIPHER.md#val-tripledescbcencrypt"
+    },
+    {
+     "kind": "val",
+     "name": "tripleDesCbcDecrypt",
+     "spec": "val tripleDesCbcDecrypt : {key24 : Word8Vector.vector, iv8 : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`tripleDesCbcDecrypt {key24, iv8, data}` decrypts PKCS\\#7-padded 3-key EDE 3DES-CBC ciphertext.\n\n**Example** `let val k = Word8Vector.tabulate (24, Word8.fromInt) val iv = Word8Vector.tabulate (8, Word8.fromInt) val p = Byte.stringToBytes \"legacy-p12\" in LegacyCipher.tripleDesCbcDecrypt {key24 = k, iv8 = iv, data = LegacyCipher.tripleDesCbcEncrypt {key24 = k, iv8 = iv, data = p}} = p end`\n\n",
+     "page": "sig/LEGACY_CIPHER.md#val-tripledescbcdecrypt"
+    },
+    {
+     "kind": "val",
+     "name": "rc2CbcEncrypt",
+     "spec": "val rc2CbcEncrypt : {key : Word8Vector.vector, effectiveBits : int, iv8 : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`rc2CbcEncrypt {key, effectiveBits, iv8, data}` encrypts `data` under RFC 2268 RC2-CBC with PKCS\\#7 padding.\n\n",
+     "page": "sig/LEGACY_CIPHER.md#val-rc2cbcencrypt"
+    },
+    {
+     "kind": "val",
+     "name": "rc2CbcDecrypt",
+     "spec": "val rc2CbcDecrypt : {key : Word8Vector.vector, effectiveBits : int, iv8 : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`rc2CbcDecrypt {key, effectiveBits, iv8, data}` decrypts PKCS\\#7-padded RC2-CBC ciphertext.\n\n",
+     "page": "sig/LEGACY_CIPHER.md#val-rc2cbcdecrypt"
+    },
+    {
+     "kind": "val",
+     "name": "rc4Crypt",
+     "spec": "val rc4Crypt : {key : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`rc4Crypt {key, data}` applies the RC4 keystream to `data`.\n\n",
+     "page": "sig/LEGACY_CIPHER.md#val-rc4crypt"
+    },
+    {
+     "kind": "val",
+     "name": "blowfishCfb64Encrypt",
+     "spec": "val blowfishCfb64Encrypt : {key : Word8Vector.vector, iv8 : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`blowfishCfb64Encrypt {key, iv8, data}` encrypts `data` under 64-bit Blowfish-CFB (ODF 1.0–1.2 legacy profile).\n\n",
+     "page": "sig/LEGACY_CIPHER.md#val-blowfishcfb64encrypt"
+    },
+    {
+     "kind": "val",
+     "name": "blowfishCfb64Decrypt",
+     "spec": "val blowfishCfb64Decrypt : {key : Word8Vector.vector, iv8 : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`blowfishCfb64Decrypt {key, iv8, data}` decrypts 64-bit Blowfish-CFB ciphertext.\n\n",
+     "page": "sig/LEGACY_CIPHER.md#val-blowfishcfb64decrypt"
+    },
+    {
+     "kind": "val",
+     "name": "blowfishCbcEncrypt",
+     "spec": "val blowfishCbcEncrypt : {key : Word8Vector.vector, iv8 : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`blowfishCbcEncrypt {key, iv8, data}` encrypts `data` under PKCS\\#7-padded Blowfish-CBC.\n\n",
+     "page": "sig/LEGACY_CIPHER.md#val-blowfishcbcencrypt"
+    },
+    {
+     "kind": "val",
+     "name": "blowfishCbcDecrypt",
+     "spec": "val blowfishCbcDecrypt : {key : Word8Vector.vector, iv8 : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`blowfishCbcDecrypt {key, iv8, data}` decrypts PKCS\\#7-padded Blowfish-CBC ciphertext.\n\n",
+     "page": "sig/LEGACY_CIPHER.md#val-blowfishcbcdecrypt"
+    }
+   ]
+  },
+  "RSA": {
+   "doc": "Full RFC 8017 (PKCS\\#1 v2.2) RSA cryptography: key generation with CRT\nparameters, CRT-accelerated private operations with blinding, strict\nRSASSA-PKCS1-v1\\_5, RSASSA-PSS (MGF1), RSAES-OAEP, and RSAES-PKCS1-v1\\_5.\n\n",
+   "page": "sig/RSA.md",
+   "members": [
+    {
+     "kind": "exception",
+     "name": "RsaError",
+     "spec": "exception RsaError of {code : string, message : string}",
+     "doc": "Raised on invalid RSA keys, unsupported parameters, or encryption/decryption failure.\n\n",
+     "page": "sig/RSA.md#exn-rsaerror"
+    },
+    {
+     "kind": "datatype",
+     "name": "hash_alg",
+     "spec": "datatype hash_alg = Sha1 | Sha224 | Sha256 | Sha384 | Sha512",
+     "doc": "Hash algorithms supported by RSA PKCS\\#1 v1.5, PSS/MGF1, and OAEP.\n\n",
+     "page": "sig/RSA.md#type-hash_alg"
+    },
+    {
+     "kind": "type",
+     "name": "public_key",
+     "spec": "type public_key = {\n  n : IntInf.int,\n  e : IntInf.int\n}",
+     "doc": "RSA public key `(n, e)`.\n\n",
+     "page": "sig/RSA.md#type-public_key"
+    },
+    {
+     "kind": "type",
+     "name": "private_key",
+     "spec": "type private_key = {\n  n : IntInf.int,\n  e : IntInf.int,\n  d : IntInf.int,\n  p : IntInf.int option,\n  q : IntInf.int option,\n  dP : IntInf.int option,\n  dQ : IntInf.int option,\n  qInv : IntInf.int option\n}",
+     "doc": "RSA private key with optional precomputed CRT parameters (`p, q, dP, dQ, qInv`).\n\n",
+     "page": "sig/RSA.md#type-private_key"
+    },
+    {
+     "kind": "val",
+     "name": "publicOf",
+     "spec": "val publicOf : private_key -> public_key",
+     "doc": "`publicOf priv` projects the public key `(n, e)` from `priv`.\n\n",
+     "page": "sig/RSA.md#val-publicof"
+    },
+    {
+     "kind": "val",
+     "name": "keyBits",
+     "spec": "val keyBits : public_key -> int",
+     "doc": "`keyBits pub` returns the bit length of modulus `n`.\n\n",
+     "page": "sig/RSA.md#val-keybits"
+    },
+    {
+     "kind": "val",
+     "name": "validatePublicKey",
+     "spec": "val validatePublicKey : {minBits : int, maxBits : int} -> public_key -> bool",
+     "doc": "`validatePublicKey {minBits, maxBits} pub` validates modulus parity, exponent `e >= 3` odd, and bit bounds.\n\n",
+     "page": "sig/RSA.md#val-validatepublickey"
+    },
+    {
+     "kind": "val",
+     "name": "validatePrivateKey",
+     "spec": "val validatePrivateKey : private_key -> bool",
+     "doc": "`validatePrivateKey priv` checks algebraic consistency of `priv` (and CRT components if present).\n\n",
+     "page": "sig/RSA.md#val-validateprivatekey"
+    },
+    {
+     "kind": "val",
+     "name": "fromCrt",
+     "spec": "val fromCrt : {n : IntInf.int, e : IntInf.int, d : IntInf.int, p : IntInf.int, q : IntInf.int} -> private_key",
+     "doc": "`fromCrt {n, e, d, p, q}` builds a `private_key` automatically computing `dP`, `dQ`, and `qInv`.\n\n",
+     "page": "sig/RSA.md#val-fromcrt"
+    },
+    {
+     "kind": "val",
+     "name": "generateKey",
+     "spec": "val generateKey : CryptoRandom.source -> {bits : int, e : IntInf.int} -> private_key",
+     "doc": "`generateKey rng {bits, e}` generates a random RSA keypair (`bits >= 512`, `e >= 3` odd, typically `65537`) with full CRT parameters.\n\n",
+     "page": "sig/RSA.md#val-generatekey"
+    },
+    {
+     "kind": "val",
+     "name": "signPkcs1v15",
+     "spec": "val signPkcs1v15 : CryptoRandom.source -> {key : private_key, hash : hash_alg, message : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`signPkcs1v15 rng {key, hash, message}` produces an RSASSA-PKCS1-v1\\_5 signature using CRT blinding.\n\n",
+     "page": "sig/RSA.md#val-signpkcs1v15"
+    },
+    {
+     "kind": "val",
+     "name": "verifyPkcs1v15",
+     "spec": "val verifyPkcs1v15 : {key : public_key, hash : hash_alg, message : Word8Vector.vector, sigBytes : Word8Vector.vector} -> bool",
+     "doc": "`verifyPkcs1v15 spec` strictly verifies an RSASSA-PKCS1-v1\\_5 signature (exact DER `DigestInfo`, immune to Bleichenbacher forgery).\n\n",
+     "page": "sig/RSA.md#val-verifypkcs1v15"
+    },
+    {
+     "kind": "val",
+     "name": "signPss",
+     "spec": "val signPss : CryptoRandom.source -> {\n  key : private_key,\n  hash : hash_alg,\n  mgfHash : hash_alg,\n  saltLen : int,\n  message : Word8Vector.vector\n} -> Word8Vector.vector",
+     "doc": "`signPss rng {key, hash, mgfHash, saltLen, message}` produces an RSASSA-PSS signature.\n\n",
+     "page": "sig/RSA.md#val-signpss"
+    },
+    {
+     "kind": "val",
+     "name": "verifyPss",
+     "spec": "val verifyPss : {\n  key : public_key,\n  hash : hash_alg,\n  mgfHash : hash_alg,\n  saltLen : int option,\n  message : Word8Vector.vector,\n  sigBytes : Word8Vector.vector\n} -> bool",
+     "doc": "`verifyPss spec` verifies an RSASSA-PSS signature (`saltLen = NONE` auto-detects per RFC 8017; `SOME k` requires exact salt length `k`).\n\n",
+     "page": "sig/RSA.md#val-verifypss"
+    },
+    {
+     "kind": "val",
+     "name": "encryptOaep",
+     "spec": "val encryptOaep : CryptoRandom.source -> {\n  key : public_key,\n  hash : hash_alg,\n  mgfHash : hash_alg,\n  label : Word8Vector.vector,\n  plaintext : Word8Vector.vector\n} -> Word8Vector.vector",
+     "doc": "`encryptOaep rng {key, hash, mgfHash, label, plaintext}` encrypts under RFC 8017 section 7.1 RSAES-OAEP.\n\n",
+     "page": "sig/RSA.md#val-encryptoaep"
+    },
+    {
+     "kind": "val",
+     "name": "decryptOaep",
+     "spec": "val decryptOaep : CryptoRandom.source -> {\n  key : private_key,\n  hash : hash_alg,\n  mgfHash : hash_alg,\n  label : Word8Vector.vector,\n  ciphertext : Word8Vector.vector\n} -> Word8Vector.vector option",
+     "doc": "`decryptOaep rng {key, hash, mgfHash, label, ciphertext}` decrypts RSAES-OAEP ciphertext, returning `NONE` on invalid padding.\n\n",
+     "page": "sig/RSA.md#val-decryptoaep"
+    },
+    {
+     "kind": "val",
+     "name": "encryptPkcs1v15",
+     "spec": "val encryptPkcs1v15 : CryptoRandom.source -> {key : public_key, plaintext : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`encryptPkcs1v15 rng {key, plaintext}` encrypts under RFC 8017 section 7.2 RSAES-PKCS1-v1\\_5.\n\n",
+     "page": "sig/RSA.md#val-encryptpkcs1v15"
+    },
+    {
+     "kind": "val",
+     "name": "decryptPkcs1v15",
+     "spec": "val decryptPkcs1v15 : CryptoRandom.source -> {key : private_key, ciphertext : Word8Vector.vector} -> Word8Vector.vector option",
+     "doc": "`decryptPkcs1v15 rng {key, ciphertext}` decrypts RSAES-PKCS1-v1\\_5 ciphertext with CRT blinding and constant-time padding validation.\n\n",
+     "page": "sig/RSA.md#val-decryptpkcs1v15"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Aes": "AES",
+  "BigIntCrypto": "BIGINT_CRYPTO",
+  "ChaCha20": "CHACHA20",
+  "CryptoAead": "CRYPTO_AEAD",
+  "CryptoRandom": "CRYPTO_RANDOM",
+  "Ec": "EC",
+  "Kdf": "KDF",
+  "LegacyCipher": "LEGACY_CIPHER",
+  "Rsa": "RSA"
+ }
+}

@@ -1,0 +1,2491 @@
+{
+ "signatures": {
+  "PKI": {
+   "doc": "Unified Public Key Infrastructure (`lib/pki`) facade providing one-shot TLS\nserver/client verification entry points (for `lib/tls` and `lib/http`),\nidentity bundle loading (PEM and PKCS\\#12), and `Pretty.doc` inspection.\n\n",
+   "page": "sig/PKI.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "tls_identity",
+     "spec": "type tls_identity = {\n  privateKey : PkiKey.private_key,\n  chain : X509.certificate list\n}",
+     "doc": "Loaded TLS server or mTLS client identity (private key + leaf-first certificate chain).\n\n",
+     "page": "sig/PKI.md#type-tls_identity"
+    },
+    {
+     "kind": "datatype",
+     "name": "pki_object",
+     "spec": "datatype pki_object =\n    ObjCertificate of X509.certificate\n  | ObjCsr of X509Csr.csr\n  | ObjCrl of X509Crl.crl\n  | ObjPublicKey of PkiKey.public_key\n  | ObjPrivateKey of PkiKey.private_key",
+     "doc": "Auto-detected PKI object parsed from PEM or DER input.\n\n",
+     "page": "sig/PKI.md#type-pki_object"
+    },
+    {
+     "kind": "val",
+     "name": "verifyTlsServer",
+     "spec": "val verifyTlsServer : {\n  chain : X509.certificate list,\n  hostName : string,\n  trustStore : PkiTrustStore.store,\n  verifyTime : DateTime.instant,\n  stapledOcsp : Word8Vector.vector option,\n  tlsSctList : Word8Vector.vector option,\n  ctLogs : PkiCt.ct_log list,\n  requireCtScts : int,\n  spkiPinsSha256 : Word8Vector.vector list\n} -> PkiVerify.verify_result",
+     "doc": "`verifyTlsServer spec` validates a TLS server certificate chain against `hostName`, `trustStore`, `verifyTime`, OCSP staple, CT SCTs, and SPKI pins.\n\n",
+     "page": "sig/PKI.md#val-verifytlsserver"
+    },
+    {
+     "kind": "val",
+     "name": "verifyTlsClient",
+     "spec": "val verifyTlsClient : {\n  chain : X509.certificate list,\n  trustStore : PkiTrustStore.store,\n  verifyTime : DateTime.instant\n} -> PkiVerify.verify_result",
+     "doc": "`verifyTlsClient spec` validates an mTLS client certificate chain against `trustStore` and `id-kp-clientAuth` EKU.\n\n",
+     "page": "sig/PKI.md#val-verifytlsclient"
+    },
+    {
+     "kind": "val",
+     "name": "loadTlsIdentityPem",
+     "spec": "val loadTlsIdentityPem : {\n  certChainPem : string,\n  privateKeyPem : string,\n  password : string option\n} -> tls_identity",
+     "doc": "`loadTlsIdentityPem {certChainPem, privateKeyPem, password}` loads and validates matching leaf certificate + intermediate chain + private key from PEM strings.\n\n",
+     "page": "sig/PKI.md#val-loadtlsidentitypem"
+    },
+    {
+     "kind": "val",
+     "name": "loadTlsIdentityPkcs12",
+     "spec": "val loadTlsIdentityPkcs12 : {\n  p12Der : Word8Vector.vector,\n  password : string\n} -> tls_identity",
+     "doc": "`loadTlsIdentityPkcs12 {p12Der, password}` loads a TLS identity from an RFC 7292 `.p12`/`.pfx` bundle.\n\n",
+     "page": "sig/PKI.md#val-loadtlsidentitypkcs12"
+    },
+    {
+     "kind": "val",
+     "name": "inspectPem",
+     "spec": "val inspectPem : {pem : string, password : string option} -> pki_object",
+     "doc": "`inspectPem {pem, password}` auto-detects and parses a PEM certificate, CSR, CRL, public key, or private key.\n\n",
+     "page": "sig/PKI.md#val-inspectpem"
+    },
+    {
+     "kind": "val",
+     "name": "toPretty",
+     "spec": "val toPretty : pki_object -> unit Pretty.doc",
+     "doc": "`toPretty obj` renders a human-readable `lib/pretty` summary of `obj`.\n\n",
+     "page": "sig/PKI.md#val-topretty"
+    }
+   ]
+  },
+  "PKI_ALG": {
+   "doc": "PKIX `AlgorithmIdentifier` codecs for digest, signature, and PBE algorithms,\nplus exact 1-to-1 RFC 8446 TLS 1.3 `SignatureScheme` mappings.\n\n",
+   "page": "sig/PKI_ALG.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "hash_alg",
+     "spec": "datatype hash_alg =\n    Md5\n  | Sha1\n  | Sha224\n  | Sha256\n  | Sha384\n  | Sha512\n  | Sha3_256\n  | Sha3_384\n  | Sha3_512",
+     "doc": "Cryptographic digest algorithms used across X.509, OCSP, CMS, and TLS.\n\n",
+     "page": "sig/PKI_ALG.md#type-hash_alg"
+    },
+    {
+     "kind": "datatype",
+     "name": "sig_alg",
+     "spec": "datatype sig_alg =\n    RsaPkcs1 of hash_alg\n  | RsaPss of {hash : hash_alg, mgfHash : hash_alg, saltLen : int}\n  | Ecdsa of hash_alg\n  | Ed25519\n  | Ed448",
+     "doc": "Signature algorithms encoded in X.509 / CRL / CSR / OCSP / CMS `AlgorithmIdentifier`.\n\n",
+     "page": "sig/PKI_ALG.md#type-sig_alg"
+    },
+    {
+     "kind": "datatype",
+     "name": "tls_sig_scheme",
+     "spec": "datatype tls_sig_scheme =\n    TlsRsaPkcs1Sha256\n  | TlsRsaPkcs1Sha384\n  | TlsRsaPkcs1Sha512\n  | TlsEcdsaSecp256r1Sha256\n  | TlsEcdsaSecp384r1Sha384\n  | TlsEcdsaSecp521r1Sha512\n  | TlsRsaPssRsaeSha256\n  | TlsRsaPssRsaeSha384\n  | TlsRsaPssRsaeSha512\n  | TlsEd25519\n  | TlsEd448\n  | TlsRsaPssPssSha256\n  | TlsRsaPssPssSha384\n  | TlsRsaPssPssSha512",
+     "doc": "All 14 RFC 8446 section 4.2.3 TLS 1.3 `SignatureScheme` values.\n\n",
+     "page": "sig/PKI_ALG.md#type-tls_sig_scheme"
+    },
+    {
+     "kind": "val",
+     "name": "hashBytes",
+     "spec": "val hashBytes : hash_alg * Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`hashBytes (alg, data)` computes the cryptographic digest of `data` under `alg`.\n\n",
+     "page": "sig/PKI_ALG.md#val-hashbytes"
+    },
+    {
+     "kind": "val",
+     "name": "hashSize",
+     "spec": "val hashSize : hash_alg -> int",
+     "doc": "`hashSize alg` returns the digest output width in bytes.\n\n**Example** `PkiAlg.hashSize PkiAlg.Sha256 = 32`\n\n",
+     "page": "sig/PKI_ALG.md#val-hashsize"
+    },
+    {
+     "kind": "val",
+     "name": "hashOid",
+     "spec": "val hashOid : hash_alg -> Asn1Oid.oid",
+     "doc": "`hashOid alg` returns the standard OID for `alg`.\n\n",
+     "page": "sig/PKI_ALG.md#val-hashoid"
+    },
+    {
+     "kind": "val",
+     "name": "hashFromOid",
+     "spec": "val hashFromOid : Asn1Oid.oid -> hash_alg option",
+     "doc": "`hashFromOid oid` decodes a digest OID.\n\n",
+     "page": "sig/PKI_ALG.md#val-hashfromoid"
+    },
+    {
+     "kind": "val",
+     "name": "encodeHashAlgId",
+     "spec": "val encodeHashAlgId : hash_alg -> Asn1.tlv",
+     "doc": "`encodeHashAlgId alg` encodes a DER `AlgorithmIdentifier` for digest `alg`.\n\n",
+     "page": "sig/PKI_ALG.md#val-encodehashalgid"
+    },
+    {
+     "kind": "val",
+     "name": "parseHashAlgId",
+     "spec": "val parseHashAlgId : Asn1.tlv -> hash_alg",
+     "doc": "`parseHashAlgId tlv` parses a digest `AlgorithmIdentifier`.\n\n",
+     "page": "sig/PKI_ALG.md#val-parsehashalgid"
+    },
+    {
+     "kind": "val",
+     "name": "parseSigAlgId",
+     "spec": "val parseSigAlgId : PkiConfig.parse_policy -> Asn1.tlv -> sig_alg",
+     "doc": "`parseSigAlgId policy tlv` parses a signature `AlgorithmIdentifier` (`RSA-PKCS1v15`, `RSASSA-PSS`, `ECDSA`, `Ed25519`, `Ed448`).\n\n",
+     "page": "sig/PKI_ALG.md#val-parsesigalgid"
+    },
+    {
+     "kind": "val",
+     "name": "encodeSigAlgId",
+     "spec": "val encodeSigAlgId : sig_alg -> Asn1.tlv",
+     "doc": "`encodeSigAlgId alg` encodes a canonical DER signature `AlgorithmIdentifier`.\n\n",
+     "page": "sig/PKI_ALG.md#val-encodesigalgid"
+    },
+    {
+     "kind": "val",
+     "name": "isWeakSigAlg",
+     "spec": "val isWeakSigAlg : sig_alg -> bool",
+     "doc": "`isWeakSigAlg alg` is `true` for MD5- and SHA-1-based signature algorithms.\n\n**Example** `PkiAlg.isWeakSigAlg (PkiAlg.RsaPkcs1 PkiAlg.Sha1) andalso not (PkiAlg.isWeakSigAlg PkiAlg.Ed25519)`\n\n",
+     "page": "sig/PKI_ALG.md#val-isweaksigalg"
+    },
+    {
+     "kind": "val",
+     "name": "sigAlgToString",
+     "spec": "val sigAlgToString : sig_alg -> string",
+     "doc": "`sigAlgToString alg` returns a human-readable algorithm label.\n\n",
+     "page": "sig/PKI_ALG.md#val-sigalgtostring"
+    },
+    {
+     "kind": "val",
+     "name": "tlsSchemeCode",
+     "spec": "val tlsSchemeCode : tls_sig_scheme -> Word16.word",
+     "doc": "`tlsSchemeCode s` returns the 16-bit IANA TLS 1.3 `SignatureScheme` wire code (e.g. `0x0807` for `Ed25519`).\n\n**Example** `PkiAlg.tlsSchemeCode PkiAlg.TlsEd25519 = 0wx0807`\n\n",
+     "page": "sig/PKI_ALG.md#val-tlsschemecode"
+    },
+    {
+     "kind": "val",
+     "name": "tlsSchemeFromCode",
+     "spec": "val tlsSchemeFromCode : Word16.word -> tls_sig_scheme option",
+     "doc": "`tlsSchemeFromCode w` decodes a 16-bit TLS 1.3 `SignatureScheme` wire code.\n\n",
+     "page": "sig/PKI_ALG.md#val-tlsschemefromcode"
+    },
+    {
+     "kind": "val",
+     "name": "tlsSchemeToSigAlg",
+     "spec": "val tlsSchemeToSigAlg : tls_sig_scheme -> sig_alg",
+     "doc": "`tlsSchemeToSigAlg s` converts a TLS 1.3 `SignatureScheme` to its underlying `sig_alg`.\n\n",
+     "page": "sig/PKI_ALG.md#val-tlsschemetosigalg"
+    }
+   ]
+  },
+  "PKI_CMS": {
+   "doc": "RFC 5652 Cryptographic Message Syntax (CMS / PKCS\\#7): attached and detached\n`SignedData` signing and verification (with canonical DER `signedAttrs`),\ncerts-only `.p7b` bundles, and `EnvelopedData` (RSA-OAEP/PKCS1v15 + AES).\n\n",
+   "page": "sig/PKI_CMS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "signed_data_info",
+     "spec": "type signed_data_info = {\n  contentType : Asn1Oid.oid,\n  content : Word8Vector.vector option,\n  certificates : X509.certificate list,\n  signerCert : X509.certificate option,\n  signingTime : DateTime.instant option,\n  signatureValid : bool\n}",
+     "doc": "Verification result for one `SignedData` structure.\n\n",
+     "page": "sig/PKI_CMS.md#type-signed_data_info"
+    },
+    {
+     "kind": "val",
+     "name": "signData",
+     "spec": "val signData : CryptoRandom.source -> {\n  contentType : Asn1Oid.oid,\n  content : Word8Vector.vector,\n  detached : bool,\n  signerCert : X509.certificate,\n  signerKey : PkiKey.private_key,\n  sigAlg : PkiAlg.sig_alg,\n  extraCerts : X509.certificate list,\n  signingTime : DateTime.instant option\n} -> Word8Vector.vector",
+     "doc": "`signData rng spec` creates a DER RFC 5652 `ContentInfo(SignedData)` (attached when `detached = false`, detached when `detached = true`).\n\n",
+     "page": "sig/PKI_CMS.md#val-signdata"
+    },
+    {
+     "kind": "val",
+     "name": "verifySignedData",
+     "spec": "val verifySignedData : {\n  cmsDer : Word8Vector.vector,\n  detachedContent : Word8Vector.vector option,\n  extraCerts : X509.certificate list\n} -> signed_data_info",
+     "doc": "`verifySignedData {cmsDer, detachedContent, extraCerts}` parses a CMS `SignedData` structure and verifies its `messageDigest` and cryptographic signature.\n\n",
+     "page": "sig/PKI_CMS.md#val-verifysigneddata"
+    },
+    {
+     "kind": "val",
+     "name": "encodeCertsOnly",
+     "spec": "val encodeCertsOnly : X509.certificate list -> Word8Vector.vector",
+     "doc": "`encodeCertsOnly certs` creates a certs-only PKCS\\#7 / CMS `.p7b` bundle.\n\n",
+     "page": "sig/PKI_CMS.md#val-encodecertsonly"
+    },
+    {
+     "kind": "val",
+     "name": "parseCertsOnly",
+     "spec": "val parseCertsOnly : Word8Vector.vector -> X509.certificate list",
+     "doc": "`parseCertsOnly der` extracts all X.509 certificates from a PKCS\\#7 / CMS `.p7b` or `SignedData` structure.\n\n",
+     "page": "sig/PKI_CMS.md#val-parsecertsonly"
+    },
+    {
+     "kind": "val",
+     "name": "encryptEnvelopedData",
+     "spec": "val encryptEnvelopedData : CryptoRandom.source -> {\n  recipientCert : X509.certificate,\n  plaintext : Word8Vector.vector\n} -> Word8Vector.vector",
+     "doc": "`encryptEnvelopedData rng {recipientCert, plaintext}` encrypts `plaintext` for an RSA recipient under AES-256-CBC + RSAES-PKCS1-v1\\_5 (`EnvelopedData`).\n\n",
+     "page": "sig/PKI_CMS.md#val-encryptenvelopeddata"
+    },
+    {
+     "kind": "val",
+     "name": "decryptEnvelopedData",
+     "spec": "val decryptEnvelopedData : CryptoRandom.source -> {\n  recipientKey : PkiKey.private_key,\n  cmsDer : Word8Vector.vector\n} -> Word8Vector.vector",
+     "doc": "`decryptEnvelopedData rng {recipientKey, cmsDer}` decrypts a CMS `EnvelopedData` structure using `recipientKey`.\n\n",
+     "page": "sig/PKI_CMS.md#val-decryptenvelopeddata"
+    }
+   ]
+  },
+  "PKI_CONFIG": {
+   "doc": "PKI parsing policies, resource and DoS limits, and structured error reporting.\n\n",
+   "page": "sig/PKI_CONFIG.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "parse_policy",
+     "spec": "datatype parse_policy =\n    StrictDer\n  | WebPkiCompat",
+     "doc": "ASN.1 DER parsing strictness mode.\n\n",
+     "page": "sig/PKI_CONFIG.md#type-parse_policy"
+    },
+    {
+     "kind": "datatype",
+     "name": "error_kind",
+     "spec": "datatype error_kind =\n    MalformedDer\n  | MalformedPem\n  | UnsupportedAlgorithm\n  | WeakAlgorithm\n  | KeyMismatch\n  | BadSignature\n  | Expired\n  | NotYetValid\n  | UntrustedRoot\n  | PathTooLong\n  | NameConstraintViolation\n  | HostnameMismatch\n  | InvalidKeyUsage\n  | InvalidExtKeyUsage\n  | CriticalUnknownExtension\n  | Revoked\n  | OcspInvalid\n  | PolicyViolation\n  | SecurityLimitExceeded\n  | WrongPassword\n  | IoError",
+     "doc": "Structured PKI error category.\n\n",
+     "page": "sig/PKI_CONFIG.md#type-error_kind"
+    },
+    {
+     "kind": "exception",
+     "name": "PkiError",
+     "spec": "exception PkiError of {kind : error_kind, code : string, message : string}",
+     "doc": "Raised on malformed DER/PEM, unsupported algorithms, password failures, or limit violations.\n\n",
+     "page": "sig/PKI_CONFIG.md#exn-pkierror"
+    },
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  maxCertBytes : int,\n  maxCrlBytes : int,\n  maxCrlEntries : int,\n  maxExtensions : int,\n  maxChainDepth : int,\n  maxPathBuilds : int,\n  maxRsaBits : int,\n  maxNameConstraintChecks : int,\n  maxPbkdf2Iterations : int,\n  maxScryptN : int,\n  maxArgon2MemoryKiB : int\n}",
+     "doc": "Adversarial DoS bounds enforced across parsing, path building, and key derivation.\n\n",
+     "page": "sig/PKI_CONFIG.md#type-limits"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLimits",
+     "spec": "val defaultLimits : limits",
+     "doc": "Default safe PKI DoS bounds.\n\n**Example** `#maxChainDepth PkiConfig.defaultLimits = 10`\n\n",
+     "page": "sig/PKI_CONFIG.md#val-defaultlimits"
+    },
+    {
+     "kind": "val",
+     "name": "asn1ConfigFor",
+     "spec": "val asn1ConfigFor : parse_policy * limits -> Asn1Config.config",
+     "doc": "`asn1ConfigFor (policy, lim)` derives the `Asn1Config.config` corresponding to `policy` and `lim`.\n\n",
+     "page": "sig/PKI_CONFIG.md#val-asn1configfor"
+    },
+    {
+     "kind": "val",
+     "name": "errorKindToString",
+     "spec": "val errorKindToString : error_kind -> string",
+     "doc": "`errorKindToString k` returns a concise diagnostic name for `k`.\n\n",
+     "page": "sig/PKI_CONFIG.md#val-errorkindtostring"
+    },
+    {
+     "kind": "val",
+     "name": "formatError",
+     "spec": "val formatError : {kind : error_kind, code : string, message : string} -> string",
+     "doc": "`formatError e` formats a `PkiError` payload as a human-readable string.\n\n",
+     "page": "sig/PKI_CONFIG.md#val-formaterror"
+    },
+    {
+     "kind": "val",
+     "name": "nowInstant",
+     "spec": "val nowInstant : unit -> DateTime.instant",
+     "doc": "`nowInstant ()` converts `Time.now ()` into a `lib/calendar` `DateTime.instant`.\n\n",
+     "page": "sig/PKI_CONFIG.md#val-nowinstant"
+    }
+   ]
+  },
+  "PKI_CT": {
+   "doc": "RFC 6962 Certificate Transparency (CT) Signed Certificate Timestamp (SCT)\nbinary list parser, precertificate TBS reconstruction, and signature\nverification for X.509 embedded SCTs, TLS extension 18, and OCSP SCTs.\n\n",
+   "page": "sig/PKI_CT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "ct_log",
+     "spec": "type ct_log = {\n  logId : Word8Vector.vector,\n  publicKey : PkiKey.public_key\n}",
+     "doc": "A trusted CT log operator key descriptor (`logId = SHA-256(SPKI)`).\n\n",
+     "page": "sig/PKI_CT.md#type-ct_log"
+    },
+    {
+     "kind": "type",
+     "name": "sct",
+     "spec": "type sct = {\n  version : int,\n  logId : Word8Vector.vector,\n  timestampMs : IntInf.int,\n  extensions : Word8Vector.vector,\n  hashAlgId : int,\n  sigAlgId : int,\n  sigBytes : Word8Vector.vector\n}",
+     "doc": "Parsed RFC 6962 section 3.2 `SignedCertificateTimestamp`.\n\n",
+     "page": "sig/PKI_CT.md#type-sct"
+    },
+    {
+     "kind": "datatype",
+     "name": "sct_origin",
+     "spec": "datatype sct_origin =\n    EmbeddedPrecert of {issuer : X509.certificate}\n  | TlsOrOcsp",
+     "doc": "Whether an SCT was delivered via X.509 embedded extension (precert) or TLS/OCSP (x509\\_entry).\n\n",
+     "page": "sig/PKI_CT.md#type-sct_origin"
+    },
+    {
+     "kind": "val",
+     "name": "makeLog",
+     "spec": "val makeLog : PkiKey.public_key -> ct_log",
+     "doc": "`makeLog publicKey` creates a `ct_log` computing `logId = PkiKey.spkiSha256 publicKey`.\n\n",
+     "page": "sig/PKI_CT.md#val-makelog"
+    },
+    {
+     "kind": "val",
+     "name": "parseSctList",
+     "spec": "val parseSctList : Word8Vector.vector -> sct list",
+     "doc": "`parseSctList raw` parses an RFC 6962 section 3.3 TLS-encoded `SignedCertificateTimestampList`.\n\n",
+     "page": "sig/PKI_CT.md#val-parsesctlist"
+    },
+    {
+     "kind": "val",
+     "name": "encodeSctList",
+     "spec": "val encodeSctList : sct list -> Word8Vector.vector",
+     "doc": "`encodeSctList scts` encodes `scts` into an RFC 6962 `SignedCertificateTimestampList`.\n\n",
+     "page": "sig/PKI_CT.md#val-encodesctlist"
+    },
+    {
+     "kind": "val",
+     "name": "extractEmbeddedScts",
+     "spec": "val extractEmbeddedScts : X509.certificate -> sct list",
+     "doc": "`extractEmbeddedScts cert` extracts and parses all SCTs from X.509 extension `1.3.6.1.4.1.11129.2.4.2`.\n\n",
+     "page": "sig/PKI_CT.md#val-extractembeddedscts"
+    },
+    {
+     "kind": "val",
+     "name": "reconstructPrecertTbs",
+     "spec": "val reconstructPrecertTbs : X509.certificate -> Word8Vector.vector",
+     "doc": "`reconstructPrecertTbs cert` rebuilds `TBSCertificate` DER with the embedded CT SCT extension excised per RFC 6962 section 3.2.\n\n",
+     "page": "sig/PKI_CT.md#val-reconstructprecerttbs"
+    },
+    {
+     "kind": "val",
+     "name": "verifySct",
+     "spec": "val verifySct : {sct : sct, cert : X509.certificate, origin : sct_origin, logs : ct_log list} -> bool",
+     "doc": "`verifySct {sct, cert, origin, logs}` verifies `sct` cryptographically against matching `logId` in `logs`.\n\n",
+     "page": "sig/PKI_CT.md#val-verifysct"
+    },
+    {
+     "kind": "val",
+     "name": "countValidScts",
+     "spec": "val countValidScts : {\n  cert : X509.certificate,\n  issuerOpt : X509.certificate option,\n  tlsSctList : Word8Vector.vector option,\n  logs : ct_log list\n} -> int",
+     "doc": "`countValidScts {cert, issuerOpt, tlsSctList, logs}` counts verified distinct-log SCTs across both embedded X.509 and TLS extension 18 sources.\n\n",
+     "page": "sig/PKI_CT.md#val-countvalidscts"
+    },
+    {
+     "kind": "val",
+     "name": "issueSct",
+     "spec": "val issueSct : CryptoRandom.source -> {\n  logKey : PkiKey.private_key,\n  cert : X509.certificate,\n  origin : sct_origin,\n  timestampMs : IntInf.int\n} -> sct",
+     "doc": "`issueSct rng {logKey, cert, origin, timestampMs}` signs a valid RFC 6962 v1 SCT (for testing &amp; CT log tooling).\n\n",
+     "page": "sig/PKI_CT.md#val-issuesct"
+    }
+   ]
+  },
+  "PKI_HOST": {
+   "doc": "RFC 9525 / RFC 6125 hostname, IDN (`lib/idna`), IPv4/IPv6 SAN matching and\nRFC 5280 section 4.2.1.10 `NameConstraints` enforcement.\n\n",
+   "page": "sig/PKI_HOST.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "host_id",
+     "spec": "datatype host_id =\n    DnsName of string\n  | IpV4 of Word8Vector.vector\n  | IpV6 of Word8Vector.vector",
+     "doc": "Normalized target service identity for TLS/HTTPS certificate verification.\n\n",
+     "page": "sig/PKI_HOST.md#type-host_id"
+    },
+    {
+     "kind": "val",
+     "name": "parseHostId",
+     "spec": "val parseHostId : string -> host_id",
+     "doc": "`parseHostId s` parses an IPv4 literal, IPv6 literal (with or without `[...]`), or normalizes a DNS/IDN name via `lib/idna` UTS \\#46 `toAscii`.\n\n**Example** `PkiHost.parseHostId \"Example.COM.\" = PkiHost.DnsName \"example.com\"`\n\n",
+     "page": "sig/PKI_HOST.md#val-parsehostid"
+    },
+    {
+     "kind": "val",
+     "name": "matchDnsPattern",
+     "spec": "val matchDnsPattern : {pattern : string, host : string} -> bool",
+     "doc": "`matchDnsPattern {pattern, host}` matches a certificate `dNSName` pattern against normalized `host` per RFC 9525 strict single-leftmost-label wildcard rules.\n\n**Example** `PkiHost.matchDnsPattern {pattern = \"*.example.com\", host = \"api.example.com\"} andalso not (PkiHost.matchDnsPattern {pattern = \"*.example.com\", host = \"a.b.example.com\"})`\n\n",
+     "page": "sig/PKI_HOST.md#val-matchdnspattern"
+    },
+    {
+     "kind": "val",
+     "name": "matchCertificate",
+     "spec": "val matchCertificate : {\n  cert : X509.certificate,\n  host : host_id,\n  allowCommonNameFallback : bool\n} -> bool",
+     "doc": "`matchCertificate spec` checks whether `cert` authorizes `host` via SAN (checking Subject `CN` only if SAN is absent and fallback is enabled).\n\n",
+     "page": "sig/PKI_HOST.md#val-matchcertificate"
+    },
+    {
+     "kind": "val",
+     "name": "checkNameConstraints",
+     "spec": "val checkNameConstraints : {\n  constraints : X509Ext.name_constraints list,\n  cert : X509.certificate,\n  maxChecks : int\n} -> bool * string option",
+     "doc": "`checkNameConstraints spec` checks all SANs and Subject DN of `cert` against ancestor `NameConstraints`, returning `(true, NONE)` or `(false, SOME reason)`.\n\n",
+     "page": "sig/PKI_HOST.md#val-checknameconstraints"
+    }
+   ]
+  },
+  "PKI_KEY": {
+   "doc": "PKI asymmetric key codecs (SPKI, PKCS\\#8 v1/v2, PKCS\\#1, SEC 1, RFC 8410,\nPBES2 encrypted PKCS\\#8, legacy OpenSSL encrypted PEM), JWK export, and\nunified signing/verification including TLS 1.3 `SignatureScheme` dispatch.\n\n",
+   "page": "sig/PKI_KEY.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "public_key",
+     "spec": "datatype public_key =\n    PubRsa of Rsa.public_key\n  | PubEc of {curve : Ec.curve, point : Ec.point}\n  | PubEd25519 of Word8Vector.vector\n  | PubEd448 of Word8Vector.vector\n  | PubX25519 of Word8Vector.vector\n  | PubX448 of Word8Vector.vector",
+     "doc": "Public key decoded from `SubjectPublicKeyInfo` or generated from a private key.\n\n",
+     "page": "sig/PKI_KEY.md#type-public_key"
+    },
+    {
+     "kind": "datatype",
+     "name": "private_key",
+     "spec": "datatype private_key =\n    PrivRsa of Rsa.private_key\n  | PrivEc of {curve : Ec.curve, d : IntInf.int, pub : Ec.point}\n  | PrivEd25519 of {seed : Word8Vector.vector, pub : Word8Vector.vector}\n  | PrivEd448 of {seed : Word8Vector.vector, pub : Word8Vector.vector}\n  | PrivX25519 of {priv : Word8Vector.vector, pub : Word8Vector.vector}\n  | PrivX448 of {priv : Word8Vector.vector, pub : Word8Vector.vector}",
+     "doc": "Private key decoded from PKCS\\#8 / PKCS\\#1 / SEC 1 or freshly generated.\n\n",
+     "page": "sig/PKI_KEY.md#type-private_key"
+    },
+    {
+     "kind": "val",
+     "name": "publicOf",
+     "spec": "val publicOf : private_key -> public_key",
+     "doc": "`publicOf priv` projects the corresponding `public_key`.\n\n",
+     "page": "sig/PKI_KEY.md#val-publicof"
+    },
+    {
+     "kind": "val",
+     "name": "keyBits",
+     "spec": "val keyBits : public_key -> int",
+     "doc": "`keyBits pub` returns the nominal bit strength (`n` bit length for RSA, curve bits for EC/Ed/X).\n\n",
+     "page": "sig/PKI_KEY.md#val-keybits"
+    },
+    {
+     "kind": "val",
+     "name": "equalPublic",
+     "spec": "val equalPublic : public_key * public_key -> bool",
+     "doc": "`equalPublic (a, b)` tests exact structural equality of two public keys.\n\n",
+     "page": "sig/PKI_KEY.md#val-equalpublic"
+    },
+    {
+     "kind": "val",
+     "name": "parseSpkiTlv",
+     "spec": "val parseSpkiTlv : PkiConfig.limits -> Asn1.tlv -> public_key",
+     "doc": "`parseSpkiTlv limits tlv` decodes a DER `SubjectPublicKeyInfo` TLV enforcing `maxRsaBits`.\n\n",
+     "page": "sig/PKI_KEY.md#val-parsespkitlv"
+    },
+    {
+     "kind": "val",
+     "name": "parseSpkiDer",
+     "spec": "val parseSpkiDer : PkiConfig.limits -> Word8Vector.vector -> public_key",
+     "doc": "`parseSpkiDer limits der` decodes a DER `SubjectPublicKeyInfo`.\n\n",
+     "page": "sig/PKI_KEY.md#val-parsespkider"
+    },
+    {
+     "kind": "val",
+     "name": "encodeSpkiTlv",
+     "spec": "val encodeSpkiTlv : public_key -> Asn1.tlv",
+     "doc": "`encodeSpkiTlv pub` encodes `pub` as a canonical DER `SubjectPublicKeyInfo` TLV.\n\n",
+     "page": "sig/PKI_KEY.md#val-encodespkitlv"
+    },
+    {
+     "kind": "val",
+     "name": "encodeSpkiDer",
+     "spec": "val encodeSpkiDer : public_key -> Word8Vector.vector",
+     "doc": "`encodeSpkiDer pub` encodes `pub` as canonical DER `SubjectPublicKeyInfo` bytes.\n\n",
+     "page": "sig/PKI_KEY.md#val-encodespkider"
+    },
+    {
+     "kind": "val",
+     "name": "parsePublicPem",
+     "spec": "val parsePublicPem : PkiConfig.limits -> string -> public_key",
+     "doc": "`parsePublicPem limits pem` decodes a `\"PUBLIC KEY\"` or `\"RSA PUBLIC KEY\"` PEM block.\n\n",
+     "page": "sig/PKI_KEY.md#val-parsepublicpem"
+    },
+    {
+     "kind": "val",
+     "name": "encodePublicPem",
+     "spec": "val encodePublicPem : public_key -> string",
+     "doc": "`encodePublicPem pub` emits a canonical RFC 7468 `\"PUBLIC KEY\"` PEM block.\n\n",
+     "page": "sig/PKI_KEY.md#val-encodepublicpem"
+    },
+    {
+     "kind": "val",
+     "name": "spkiSha256",
+     "spec": "val spkiSha256 : public_key -> Word8Vector.vector",
+     "doc": "`spkiSha256 pub` computes the SHA-256 fingerprint of `encodeSpkiDer pub` (used for HPKP / SPKI pinning).\n\n**Example** `let val kp = Ec.ed25519GenerateKey (CryptoRandom.drbgFromSeed (Byte.stringToBytes \"spki\")) in Word8Vector.length (PkiKey.spkiSha256 (PkiKey.PubEd25519 (#publicKey kp))) = 32 end`\n\n",
+     "page": "sig/PKI_KEY.md#val-spkisha256"
+    },
+    {
+     "kind": "val",
+     "name": "subjectKeyIdSha1",
+     "spec": "val subjectKeyIdSha1 : public_key -> Word8Vector.vector",
+     "doc": "`subjectKeyIdSha1 pub` computes RFC 5280 section 4.2.1.2 method 1 SKID (SHA-1 of the `subjectPublicKey` bit string bytes).\n\n",
+     "page": "sig/PKI_KEY.md#val-subjectkeyidsha1"
+    },
+    {
+     "kind": "val",
+     "name": "toJwkParams",
+     "spec": "val toJwkParams : public_key -> (string * string) list",
+     "doc": "`toJwkParams pub` exports RFC 7517 / RFC 8037 base64url JWK fields (`kty`, `crv`/`n`/`e`/`x`/`y`) for ACME and HTTP Signatures.\n\n",
+     "page": "sig/PKI_KEY.md#val-tojwkparams"
+    },
+    {
+     "kind": "val",
+     "name": "parsePrivateDer",
+     "spec": "val parsePrivateDer : PkiConfig.limits -> Word8Vector.vector -> private_key",
+     "doc": "`parsePrivateDer limits der` decodes unencrypted PKCS\\#8, PKCS\\#1 RSA, or SEC 1 EC private key DER.\n\n",
+     "page": "sig/PKI_KEY.md#val-parseprivateder"
+    },
+    {
+     "kind": "val",
+     "name": "parseEncryptedPrivateDer",
+     "spec": "val parseEncryptedPrivateDer : {password : string, der : Word8Vector.vector, limits : PkiConfig.limits} -> private_key",
+     "doc": "`parseEncryptedPrivateDer {password, der, limits}` decrypts an RFC 5958 / RFC 8018 PBES2 `EncryptedPrivateKeyInfo`.\n\n",
+     "page": "sig/PKI_KEY.md#val-parseencryptedprivateder"
+    },
+    {
+     "kind": "val",
+     "name": "parsePrivatePem",
+     "spec": "val parsePrivatePem : {password : string option, pem : string, limits : PkiConfig.limits} -> private_key",
+     "doc": "`parsePrivatePem spec` parses PEM private keys (PKCS\\#8, PBES2 encrypted PKCS\\#8, PKCS\\#1, SEC 1, and legacy OpenSSL `Proc-Type: 4,ENCRYPTED`).\n\n",
+     "page": "sig/PKI_KEY.md#val-parseprivatepem"
+    },
+    {
+     "kind": "val",
+     "name": "encodePkcs8Der",
+     "spec": "val encodePkcs8Der : private_key -> Word8Vector.vector",
+     "doc": "`encodePkcs8Der priv` encodes `priv` as canonical unencrypted RFC 5958 PKCS\\#8 `PrivateKeyInfo` DER.\n\n",
+     "page": "sig/PKI_KEY.md#val-encodepkcs8der"
+    },
+    {
+     "kind": "val",
+     "name": "encodeEncryptedPkcs8Der",
+     "spec": "val encodeEncryptedPkcs8Der : CryptoRandom.source -> {password : string, iterations : int, priv : private_key} -> Word8Vector.vector",
+     "doc": "`encodeEncryptedPkcs8Der rng {password, iterations, priv}` encrypts `priv` as RFC 8018 PBES2 (PBKDF2-HMAC-SHA256 + AES-256-CBC) `EncryptedPrivateKeyInfo` DER.\n\n",
+     "page": "sig/PKI_KEY.md#val-encodeencryptedpkcs8der"
+    },
+    {
+     "kind": "val",
+     "name": "encodePrivatePem",
+     "spec": "val encodePrivatePem : private_key -> string",
+     "doc": "`encodePrivatePem priv` emits a canonical RFC 7468 `\"PRIVATE KEY\"` PEM block.\n\n",
+     "page": "sig/PKI_KEY.md#val-encodeprivatepem"
+    },
+    {
+     "kind": "val",
+     "name": "encodeEncryptedPrivatePem",
+     "spec": "val encodeEncryptedPrivatePem : CryptoRandom.source -> {password : string, iterations : int, priv : private_key} -> string",
+     "doc": "`encodeEncryptedPrivatePem rng {password, iterations, priv}` emits a PBES2 `\"ENCRYPTED PRIVATE KEY\"` PEM block.\n\n",
+     "page": "sig/PKI_KEY.md#val-encodeencryptedprivatepem"
+    },
+    {
+     "kind": "val",
+     "name": "sign",
+     "spec": "val sign : CryptoRandom.source -> {key : private_key, alg : PkiAlg.sig_alg, data : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`sign rng {key, alg, data}` signs `data` using X.509/TLS wire format (DER `Ecdsa-Sig-Value` for ECDSA).\n\n",
+     "page": "sig/PKI_KEY.md#val-sign"
+    },
+    {
+     "kind": "val",
+     "name": "verify",
+     "spec": "val verify : {key : public_key, alg : PkiAlg.sig_alg, data : Word8Vector.vector, sigBytes : Word8Vector.vector} -> bool",
+     "doc": "`verify {key, alg, data, sigBytes}` verifies an X.509/TLS signature (strict canonical DER for ECDSA).\n\n",
+     "page": "sig/PKI_KEY.md#val-verify"
+    },
+    {
+     "kind": "val",
+     "name": "signRaw",
+     "spec": "val signRaw : CryptoRandom.source -> {key : private_key, alg : PkiAlg.sig_alg, data : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`signRaw rng {key, alg, data}` signs `data` using fixed-width `r || s` for ECDSA (XMLDSig / JWS).\n\n",
+     "page": "sig/PKI_KEY.md#val-signraw"
+    },
+    {
+     "kind": "val",
+     "name": "verifyRaw",
+     "spec": "val verifyRaw : {key : public_key, alg : PkiAlg.sig_alg, data : Word8Vector.vector, sigBytes : Word8Vector.vector} -> bool",
+     "doc": "`verifyRaw {key, alg, data, sigBytes}` verifies a raw signature (`r || s` for ECDSA).\n\n",
+     "page": "sig/PKI_KEY.md#val-verifyraw"
+    },
+    {
+     "kind": "val",
+     "name": "signTlsScheme",
+     "spec": "val signTlsScheme : CryptoRandom.source -> {key : private_key, scheme : PkiAlg.tls_sig_scheme, data : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`signTlsScheme rng {key, scheme, data}` signs `data` under RFC 8446 TLS 1.3 `SignatureScheme`, checking key-curve compatibility.\n\n",
+     "page": "sig/PKI_KEY.md#val-signtlsscheme"
+    },
+    {
+     "kind": "val",
+     "name": "verifyTlsScheme",
+     "spec": "val verifyTlsScheme : {key : public_key, scheme : PkiAlg.tls_sig_scheme, data : Word8Vector.vector, sigBytes : Word8Vector.vector} -> bool",
+     "doc": "`verifyTlsScheme {key, scheme, data, sigBytes}` verifies a TLS 1.3 `CertificateVerify` signature, enforcing strict key-curve binding.\n\n",
+     "page": "sig/PKI_KEY.md#val-verifytlsscheme"
+    }
+   ]
+  },
+  "PKI_NAME": {
+   "doc": "RFC 5280 Distinguished Names (`Name` / `RDNSequence`), RFC 4514 string\nrepresentation, RFC 4518 canonical matching, OpenSSL `X509_NAME_hash`, and\nall nine RFC 5280 `GeneralName` variants.\n\n",
+   "page": "sig/PKI_NAME.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "string_tag",
+     "spec": "datatype string_tag = Utf8 | Printable | Ia5 | Teletex | Bmp | Universal | Numeric",
+     "doc": "ASN.1 directory string tag preserved across round-trips.\n\n",
+     "page": "sig/PKI_NAME.md#type-string_tag"
+    },
+    {
+     "kind": "type",
+     "name": "atv",
+     "spec": "type atv = {\n  oid : Asn1Oid.oid,\n  tag : string_tag,\n  value : string\n}",
+     "doc": "Single `AttributeTypeAndValue` (`OID = value`).\n\n",
+     "page": "sig/PKI_NAME.md#type-atv"
+    },
+    {
+     "kind": "type",
+     "name": "rdn",
+     "spec": "type rdn = atv list",
+     "doc": "One `RelativeDistinguishedName` (`SET OF AttributeTypeAndValue`).\n\n",
+     "page": "sig/PKI_NAME.md#type-rdn"
+    },
+    {
+     "kind": "type",
+     "name": "name",
+     "spec": "type name = {\n  rdns : rdn list,\n  rawDer : Word8Vector.vector option\n}",
+     "doc": "An X.500 `Name` (`SEQUENCE OF RelativeDistinguishedName`), optionally retaining exact original DER bytes.\n\n",
+     "page": "sig/PKI_NAME.md#type-name"
+    },
+    {
+     "kind": "datatype",
+     "name": "general_name",
+     "spec": "datatype general_name =\n    GnOtherName of {typeId : Asn1Oid.oid, value : Asn1.tlv}\n  | GnRfc822Name of string\n  | GnDnsName of string\n  | GnX400Address of Asn1.tlv\n  | GnDirectoryName of name\n  | GnEdiPartyName of Asn1.tlv\n  | GnUri of string\n  | GnIpAddress of Word8Vector.vector\n  | GnRegisteredId of Asn1Oid.oid",
+     "doc": "All nine RFC 5280 section 4.2.1.6 `GeneralName` alternatives.\n\n",
+     "page": "sig/PKI_NAME.md#type-general_name"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : name",
+     "doc": "Empty distinguished name (`[]`).\n\n",
+     "page": "sig/PKI_NAME.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "make",
+     "spec": "val make : rdn list -> name",
+     "doc": "`make rdns` builds a fresh `name` from `rdns`.\n\n",
+     "page": "sig/PKI_NAME.md#val-make"
+    },
+    {
+     "kind": "val",
+     "name": "fromCommonName",
+     "spec": "val fromCommonName : string -> name",
+     "doc": "`fromCommonName cn` builds a single-RDN `CN = cn` name.\n\n**Example** `PkiName.toRfc4514 (PkiName.fromCommonName \"example.com\") = \"CN=example.com\"`\n\n",
+     "page": "sig/PKI_NAME.md#val-fromcommonname"
+    },
+    {
+     "kind": "val",
+     "name": "parseTlv",
+     "spec": "val parseTlv : Asn1.tlv * Word8Vector.vector option -> name",
+     "doc": "`parseTlv (tlv, rawDerOpt)` decodes an X.500 `Name` from an ASN.1 `SEQUENCE` TLV.\n\n",
+     "page": "sig/PKI_NAME.md#val-parsetlv"
+    },
+    {
+     "kind": "val",
+     "name": "parseDer",
+     "spec": "val parseDer : Word8Vector.vector -> name",
+     "doc": "`parseDer der` decodes an X.500 `Name` from DER bytes, retaining `rawDer = SOME der`.\n\n",
+     "page": "sig/PKI_NAME.md#val-parseder"
+    },
+    {
+     "kind": "val",
+     "name": "toTlv",
+     "spec": "val toTlv : name -> Asn1.tlv",
+     "doc": "`toTlv nm` encodes `nm` as a canonical DER `Asn1.tlv`.\n\n",
+     "page": "sig/PKI_NAME.md#val-totlv"
+    },
+    {
+     "kind": "val",
+     "name": "encodeDer",
+     "spec": "val encodeDer : name -> Word8Vector.vector",
+     "doc": "`encodeDer nm` returns the DER bytes of `nm` (using `rawDer` verbatim when present).\n\n",
+     "page": "sig/PKI_NAME.md#val-encodeder"
+    },
+    {
+     "kind": "val",
+     "name": "toRfc4514",
+     "spec": "val toRfc4514 : name -> string",
+     "doc": "`toRfc4514 nm` formats `nm` per RFC 4514 (reversed RDN order, standard attribute short names and escaping).\n\n",
+     "page": "sig/PKI_NAME.md#val-torfc4514"
+    },
+    {
+     "kind": "val",
+     "name": "fromRfc4514",
+     "spec": "val fromRfc4514 : string -> name",
+     "doc": "`fromRfc4514 s` parses an RFC 4514 distinguished name string (e.g. `\"CN=example.com,O=Rune,C=NL\"`).\n\n**Example** `PkiName.commonNames (PkiName.fromRfc4514 \"CN=a.example,O=Org\") = [\"a.example\"]`\n\n",
+     "page": "sig/PKI_NAME.md#val-fromrfc4514"
+    },
+    {
+     "kind": "val",
+     "name": "commonNames",
+     "spec": "val commonNames : name -> string list",
+     "doc": "`commonNames nm` extracts all `CN` (`2.5.4.3`) attribute values from `nm` in order.\n\n",
+     "page": "sig/PKI_NAME.md#val-commonnames"
+    },
+    {
+     "kind": "val",
+     "name": "canonicalKey",
+     "spec": "val canonicalKey : name -> string",
+     "doc": "`canonicalKey nm` computes an RFC 4518 normalized comparison key (case-folded, trimmed, internal whitespace collapsed).\n\n",
+     "page": "sig/PKI_NAME.md#val-canonicalkey"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : name * name -> bool",
+     "doc": "`equal (a, b)` tests RFC 5280 section 7.1 Distinguished Name equivalence.\n\n",
+     "page": "sig/PKI_NAME.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "isPrefixOf",
+     "spec": "val isPrefixOf : name * name -> bool",
+     "doc": "`isPrefixOf (prefix, full)` tests whether `prefix` is a leading RDN sequence prefix of `full` (used for `directoryName` `NameConstraints`).\n\n",
+     "page": "sig/PKI_NAME.md#val-isprefixof"
+    },
+    {
+     "kind": "val",
+     "name": "opensslSubjectHash",
+     "spec": "val opensslSubjectHash : name -> string",
+     "doc": "`opensslSubjectHash nm` computes the 8-character lowercase hex `X509_NAME_hash` matching OpenSSL 1.0+/3.x hashed CA directories (`<hash>.0`).\n\n",
+     "page": "sig/PKI_NAME.md#val-opensslsubjecthash"
+    },
+    {
+     "kind": "val",
+     "name": "parseGeneralName",
+     "spec": "val parseGeneralName : Asn1.tlv -> general_name",
+     "doc": "`parseGeneralName tlv` decodes one RFC 5280 `GeneralName` context-tagged TLV.\n\n",
+     "page": "sig/PKI_NAME.md#val-parsegeneralname"
+    },
+    {
+     "kind": "val",
+     "name": "encodeGeneralName",
+     "spec": "val encodeGeneralName : general_name -> Asn1.tlv",
+     "doc": "`encodeGeneralName gn` encodes one `GeneralName` into its context-tagged DER `Asn1.tlv`.\n\n",
+     "page": "sig/PKI_NAME.md#val-encodegeneralname"
+    },
+    {
+     "kind": "val",
+     "name": "parseGeneralNames",
+     "spec": "val parseGeneralNames : Asn1.tlv -> general_name list",
+     "doc": "`parseGeneralNames tlv` decodes a `GeneralNames` (`SEQUENCE OF GeneralName`) TLV.\n\n",
+     "page": "sig/PKI_NAME.md#val-parsegeneralnames"
+    },
+    {
+     "kind": "val",
+     "name": "encodeGeneralNames",
+     "spec": "val encodeGeneralNames : general_name list -> Asn1.tlv",
+     "doc": "`encodeGeneralNames gns` encodes a `GeneralNames` (`SEQUENCE OF GeneralName`) DER TLV.\n\n",
+     "page": "sig/PKI_NAME.md#val-encodegeneralnames"
+    }
+   ]
+  },
+  "PKI_OID": {
+   "doc": "Comprehensive PKIX / X.509 / PKCS / CMS / OCSP / CT / TSA Object Identifier\nregistry built over `lib/asn1` `Asn1Oid`.\n\n",
+   "page": "sig/PKI_OID.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "rsaEncryption",
+     "spec": "val rsaEncryption : Asn1Oid.oid",
+     "doc": "`1.2.840.113549.1.1.1` (`rsaEncryption`).\n\n",
+     "page": "sig/PKI_OID.md#val-rsaencryption"
+    },
+    {
+     "kind": "val",
+     "name": "md5WithRSAEncryption",
+     "spec": "val md5WithRSAEncryption : Asn1Oid.oid",
+     "doc": "`1.2.840.113549.1.1.4` (`md5WithRSAEncryption`).\n\n",
+     "page": "sig/PKI_OID.md#val-md5withrsaencryption"
+    },
+    {
+     "kind": "val",
+     "name": "sha1WithRSAEncryption",
+     "spec": "val sha1WithRSAEncryption : Asn1Oid.oid",
+     "doc": "`1.2.840.113549.1.1.5` (`sha1WithRSAEncryption`).\n\n",
+     "page": "sig/PKI_OID.md#val-sha1withrsaencryption"
+    },
+    {
+     "kind": "val",
+     "name": "sha224WithRSAEncryption",
+     "spec": "val sha224WithRSAEncryption : Asn1Oid.oid",
+     "doc": "`1.2.840.113549.1.1.14` (`sha224WithRSAEncryption`).\n\n",
+     "page": "sig/PKI_OID.md#val-sha224withrsaencryption"
+    },
+    {
+     "kind": "val",
+     "name": "sha256WithRSAEncryption",
+     "spec": "val sha256WithRSAEncryption : Asn1Oid.oid",
+     "doc": "`1.2.840.113549.1.1.11` (`sha256WithRSAEncryption`).\n\n",
+     "page": "sig/PKI_OID.md#val-sha256withrsaencryption"
+    },
+    {
+     "kind": "val",
+     "name": "sha384WithRSAEncryption",
+     "spec": "val sha384WithRSAEncryption : Asn1Oid.oid",
+     "doc": "`1.2.840.113549.1.1.12` (`sha384WithRSAEncryption`).\n\n",
+     "page": "sig/PKI_OID.md#val-sha384withrsaencryption"
+    },
+    {
+     "kind": "val",
+     "name": "sha512WithRSAEncryption",
+     "spec": "val sha512WithRSAEncryption : Asn1Oid.oid",
+     "doc": "`1.2.840.113549.1.1.13` (`sha512WithRSAEncryption`).\n\n",
+     "page": "sig/PKI_OID.md#val-sha512withrsaencryption"
+    },
+    {
+     "kind": "val",
+     "name": "rsassaPss",
+     "spec": "val rsassaPss : Asn1Oid.oid",
+     "doc": "`1.2.840.113549.1.1.10` (`id-RSASSA-PSS`).\n\n",
+     "page": "sig/PKI_OID.md#val-rsassapss"
+    },
+    {
+     "kind": "val",
+     "name": "idMgf1",
+     "spec": "val idMgf1 : Asn1Oid.oid",
+     "doc": "`1.2.840.113549.1.1.8` (`id-mgf1`).\n\n",
+     "page": "sig/PKI_OID.md#val-idmgf1"
+    },
+    {
+     "kind": "val",
+     "name": "rsaesOaep",
+     "spec": "val rsaesOaep : Asn1Oid.oid",
+     "doc": "`1.2.840.113549.1.1.7` (`id-RSAES-OAEP`).\n\n",
+     "page": "sig/PKI_OID.md#val-rsaesoaep"
+    },
+    {
+     "kind": "val",
+     "name": "idPSpecified",
+     "spec": "val idPSpecified : Asn1Oid.oid",
+     "doc": "`1.2.840.113549.1.1.9` (`id-pSpecified`).\n\n",
+     "page": "sig/PKI_OID.md#val-idpspecified"
+    },
+    {
+     "kind": "val",
+     "name": "idEcPublicKey",
+     "spec": "val idEcPublicKey : Asn1Oid.oid",
+     "doc": "`1.2.840.10045.2.1` (`id-ecPublicKey`).\n\n",
+     "page": "sig/PKI_OID.md#val-idecpublickey"
+    },
+    {
+     "kind": "val",
+     "name": "secp256r1",
+     "spec": "val secp256r1 : Asn1Oid.oid",
+     "doc": "`1.2.840.10045.3.1.7` (`secp256r1` / NIST P-256).\n\n",
+     "page": "sig/PKI_OID.md#val-secp256r1"
+    },
+    {
+     "kind": "val",
+     "name": "secp384r1",
+     "spec": "val secp384r1 : Asn1Oid.oid",
+     "doc": "`1.3.132.0.34` (`secp384r1` / NIST P-384).\n\n",
+     "page": "sig/PKI_OID.md#val-secp384r1"
+    },
+    {
+     "kind": "val",
+     "name": "secp521r1",
+     "spec": "val secp521r1 : Asn1Oid.oid",
+     "doc": "`1.3.132.0.35` (`secp521r1` / NIST P-521).\n\n",
+     "page": "sig/PKI_OID.md#val-secp521r1"
+    },
+    {
+     "kind": "val",
+     "name": "secp256k1",
+     "spec": "val secp256k1 : Asn1Oid.oid",
+     "doc": "`1.3.132.0.10` (`secp256k1`).\n\n",
+     "page": "sig/PKI_OID.md#val-secp256k1"
+    },
+    {
+     "kind": "val",
+     "name": "ecdsaWithSha1",
+     "spec": "val ecdsaWithSha1 : Asn1Oid.oid",
+     "doc": "`1.2.840.10045.4.1` (`ecdsa-with-SHA1`).\n\n",
+     "page": "sig/PKI_OID.md#val-ecdsawithsha1"
+    },
+    {
+     "kind": "val",
+     "name": "ecdsaWithSha224",
+     "spec": "val ecdsaWithSha224 : Asn1Oid.oid",
+     "doc": "`1.2.840.10045.4.3.1` (`ecdsa-with-SHA224`).\n\n",
+     "page": "sig/PKI_OID.md#val-ecdsawithsha224"
+    },
+    {
+     "kind": "val",
+     "name": "ecdsaWithSha256",
+     "spec": "val ecdsaWithSha256 : Asn1Oid.oid",
+     "doc": "`1.2.840.10045.4.3.2` (`ecdsa-with-SHA256`).\n\n",
+     "page": "sig/PKI_OID.md#val-ecdsawithsha256"
+    },
+    {
+     "kind": "val",
+     "name": "ecdsaWithSha384",
+     "spec": "val ecdsaWithSha384 : Asn1Oid.oid",
+     "doc": "`1.2.840.10045.4.3.3` (`ecdsa-with-SHA384`).\n\n",
+     "page": "sig/PKI_OID.md#val-ecdsawithsha384"
+    },
+    {
+     "kind": "val",
+     "name": "ecdsaWithSha512",
+     "spec": "val ecdsaWithSha512 : Asn1Oid.oid",
+     "doc": "`1.2.840.10045.4.3.4` (`ecdsa-with-SHA512`).\n\n",
+     "page": "sig/PKI_OID.md#val-ecdsawithsha512"
+    },
+    {
+     "kind": "val",
+     "name": "idEd25519",
+     "spec": "val idEd25519 : Asn1Oid.oid",
+     "doc": "`1.3.101.112` (`id-Ed25519`).\n\n",
+     "page": "sig/PKI_OID.md#val-ided25519"
+    },
+    {
+     "kind": "val",
+     "name": "idEd448",
+     "spec": "val idEd448 : Asn1Oid.oid",
+     "doc": "`1.3.101.113` (`id-Ed448`).\n\n",
+     "page": "sig/PKI_OID.md#val-ided448"
+    },
+    {
+     "kind": "val",
+     "name": "idX25519",
+     "spec": "val idX25519 : Asn1Oid.oid",
+     "doc": "`1.3.101.110` (`id-X25519`).\n\n",
+     "page": "sig/PKI_OID.md#val-idx25519"
+    },
+    {
+     "kind": "val",
+     "name": "idX448",
+     "spec": "val idX448 : Asn1Oid.oid",
+     "doc": "`1.3.101.111` (`id-X448`).\n\n",
+     "page": "sig/PKI_OID.md#val-idx448"
+    },
+    {
+     "kind": "val",
+     "name": "idMd5",
+     "spec": "val idMd5 : Asn1Oid.oid",
+     "doc": "`1.2.840.113549.2.5` (`md5`).\n\n",
+     "page": "sig/PKI_OID.md#val-idmd5"
+    },
+    {
+     "kind": "val",
+     "name": "idSha1",
+     "spec": "val idSha1 : Asn1Oid.oid",
+     "doc": "`1.3.14.3.2.26` (`id-sha1`).\n\n",
+     "page": "sig/PKI_OID.md#val-idsha1"
+    },
+    {
+     "kind": "val",
+     "name": "idSha224",
+     "spec": "val idSha224 : Asn1Oid.oid",
+     "doc": "`2.16.840.1.101.3.4.2.4` (`id-sha224`).\n\n",
+     "page": "sig/PKI_OID.md#val-idsha224"
+    },
+    {
+     "kind": "val",
+     "name": "idSha256",
+     "spec": "val idSha256 : Asn1Oid.oid",
+     "doc": "`2.16.840.1.101.3.4.2.1` (`id-sha256`).\n\n",
+     "page": "sig/PKI_OID.md#val-idsha256"
+    },
+    {
+     "kind": "val",
+     "name": "idSha384",
+     "spec": "val idSha384 : Asn1Oid.oid",
+     "doc": "`2.16.840.1.101.3.4.2.2` (`id-sha384`).\n\n",
+     "page": "sig/PKI_OID.md#val-idsha384"
+    },
+    {
+     "kind": "val",
+     "name": "idSha512",
+     "spec": "val idSha512 : Asn1Oid.oid",
+     "doc": "`2.16.840.1.101.3.4.2.3` (`id-sha512`).\n\n",
+     "page": "sig/PKI_OID.md#val-idsha512"
+    },
+    {
+     "kind": "val",
+     "name": "idSha3_256",
+     "spec": "val idSha3_256 : Asn1Oid.oid",
+     "doc": "`2.16.840.1.101.3.4.2.8` (`id-sha3-256`).\n\n",
+     "page": "sig/PKI_OID.md#val-idsha3_256"
+    },
+    {
+     "kind": "val",
+     "name": "idSha3_384",
+     "spec": "val idSha3_384 : Asn1Oid.oid",
+     "doc": "`2.16.840.1.101.3.4.2.9` (`id-sha3-384`).\n\n",
+     "page": "sig/PKI_OID.md#val-idsha3_384"
+    },
+    {
+     "kind": "val",
+     "name": "idSha3_512",
+     "spec": "val idSha3_512 : Asn1Oid.oid",
+     "doc": "`2.16.840.1.101.3.4.2.10` (`id-sha3-512`).\n\n",
+     "page": "sig/PKI_OID.md#val-idsha3_512"
+    },
+    {
+     "kind": "val",
+     "name": "aes128Cbc",
+     "spec": "val aes128Cbc : Asn1Oid.oid",
+     "doc": "`2.16.840.1.101.3.4.1.2` (`aes128-CBC`).\n\n",
+     "page": "sig/PKI_OID.md#val-aes128cbc"
+    },
+    {
+     "kind": "val",
+     "name": "aes192Cbc",
+     "spec": "val aes192Cbc : Asn1Oid.oid",
+     "doc": "`2.16.840.1.101.3.4.1.22` (`aes192-CBC`).\n\n",
+     "page": "sig/PKI_OID.md#val-aes192cbc"
+    },
+    {
+     "kind": "val",
+     "name": "aes256Cbc",
+     "spec": "val aes256Cbc : Asn1Oid.oid",
+     "doc": "`2.16.840.1.101.3.4.1.42` (`aes256-CBC`).\n\n",
+     "page": "sig/PKI_OID.md#val-aes256cbc"
+    },
+    {
+     "kind": "val",
+     "name": "aes128Gcm",
+     "spec": "val aes128Gcm : Asn1Oid.oid",
+     "doc": "`2.16.840.1.101.3.4.1.6` (`aes128-GCM`).\n\n",
+     "page": "sig/PKI_OID.md#val-aes128gcm"
+    },
+    {
+     "kind": "val",
+     "name": "aes256Gcm",
+     "spec": "val aes256Gcm : Asn1Oid.oid",
+     "doc": "`2.16.840.1.101.3.4.1.46` (`aes256-GCM`).\n\n",
+     "page": "sig/PKI_OID.md#val-aes256gcm"
+    },
+    {
+     "kind": "val",
+     "name": "desEde3Cbc",
+     "spec": "val desEde3Cbc : Asn1Oid.oid",
+     "doc": "`1.2.840.113549.3.7` (`des-EDE3-CBC`).\n\n",
+     "page": "sig/PKI_OID.md#val-desede3cbc"
+    },
+    {
+     "kind": "val",
+     "name": "idPbes2",
+     "spec": "val idPbes2 : Asn1Oid.oid",
+     "doc": "`1.2.840.113549.1.5.13` (`id-PBES2`).\n\n",
+     "page": "sig/PKI_OID.md#val-idpbes2"
+    },
+    {
+     "kind": "val",
+     "name": "idPbkdf2",
+     "spec": "val idPbkdf2 : Asn1Oid.oid",
+     "doc": "`1.2.840.113549.1.5.12` (`id-PBKDF2`).\n\n",
+     "page": "sig/PKI_OID.md#val-idpbkdf2"
+    },
+    {
+     "kind": "val",
+     "name": "idScrypt",
+     "spec": "val idScrypt : Asn1Oid.oid",
+     "doc": "`1.3.6.1.4.1.11591.4.11` (`id-scrypt`).\n\n",
+     "page": "sig/PKI_OID.md#val-idscrypt"
+    },
+    {
+     "kind": "val",
+     "name": "hmacWithSha1",
+     "spec": "val hmacWithSha1 : Asn1Oid.oid",
+     "doc": "`1.2.840.113549.2.7` (`hmacWithSHA1`).\n\n",
+     "page": "sig/PKI_OID.md#val-hmacwithsha1"
+    },
+    {
+     "kind": "val",
+     "name": "hmacWithSha256",
+     "spec": "val hmacWithSha256 : Asn1Oid.oid",
+     "doc": "`1.2.840.113549.2.9` (`hmacWithSHA256`).\n\n",
+     "page": "sig/PKI_OID.md#val-hmacwithsha256"
+    },
+    {
+     "kind": "val",
+     "name": "hmacWithSha384",
+     "spec": "val hmacWithSha384 : Asn1Oid.oid",
+     "doc": "`1.2.840.113549.2.10` (`hmacWithSHA384`).\n\n",
+     "page": "sig/PKI_OID.md#val-hmacwithsha384"
+    },
+    {
+     "kind": "val",
+     "name": "hmacWithSha512",
+     "spec": "val hmacWithSha512 : Asn1Oid.oid",
+     "doc": "`1.2.840.113549.2.11` (`hmacWithSHA512`).\n\n",
+     "page": "sig/PKI_OID.md#val-hmacwithsha512"
+    },
+    {
+     "kind": "val",
+     "name": "pbeWithShaAnd3KeyTripleDesCbc",
+     "spec": "val pbeWithShaAnd3KeyTripleDesCbc : Asn1Oid.oid",
+     "doc": "`1.2.840.113549.1.12.1.3` (`pbeWithSHAAnd3-KeyTripleDES-CBC`).\n\n",
+     "page": "sig/PKI_OID.md#val-pbewithshaand3keytripledescbc"
+    },
+    {
+     "kind": "val",
+     "name": "pbeWithShaAnd40BitRc2Cbc",
+     "spec": "val pbeWithShaAnd40BitRc2Cbc : Asn1Oid.oid",
+     "doc": "`1.2.840.113549.1.12.1.6` (`pbeWithSHAAnd40BitRC2-CBC`).\n\n",
+     "page": "sig/PKI_OID.md#val-pbewithshaand40bitrc2cbc"
+    },
+    {
+     "kind": "val",
+     "name": "pbeWithShaAnd128BitRc4",
+     "spec": "val pbeWithShaAnd128BitRc4 : Asn1Oid.oid",
+     "doc": "`1.2.840.113549.1.12.1.1` (`pbeWithSHAAnd128BitRC4`).\n\n",
+     "page": "sig/PKI_OID.md#val-pbewithshaand128bitrc4"
+    },
+    {
+     "kind": "val",
+     "name": "commonName",
+     "spec": "val commonName : Asn1Oid.oid",
+     "doc": "`2.5.4.3` (`CN` / `commonName`).\n\n",
+     "page": "sig/PKI_OID.md#val-commonname"
+    },
+    {
+     "kind": "val",
+     "name": "surname",
+     "spec": "val surname : Asn1Oid.oid",
+     "doc": "`2.5.4.4` (`SN` / `surname`).\n\n",
+     "page": "sig/PKI_OID.md#val-surname"
+    },
+    {
+     "kind": "val",
+     "name": "serialNumber",
+     "spec": "val serialNumber : Asn1Oid.oid",
+     "doc": "`2.5.4.5` (`serialNumber`).\n\n",
+     "page": "sig/PKI_OID.md#val-serialnumber"
+    },
+    {
+     "kind": "val",
+     "name": "countryName",
+     "spec": "val countryName : Asn1Oid.oid",
+     "doc": "`2.5.4.6` (`C` / `countryName`).\n\n",
+     "page": "sig/PKI_OID.md#val-countryname"
+    },
+    {
+     "kind": "val",
+     "name": "localityName",
+     "spec": "val localityName : Asn1Oid.oid",
+     "doc": "`2.5.4.7` (`L` / `localityName`).\n\n",
+     "page": "sig/PKI_OID.md#val-localityname"
+    },
+    {
+     "kind": "val",
+     "name": "stateOrProvinceName",
+     "spec": "val stateOrProvinceName : Asn1Oid.oid",
+     "doc": "`2.5.4.8` (`ST` / `stateOrProvinceName`).\n\n",
+     "page": "sig/PKI_OID.md#val-stateorprovincename"
+    },
+    {
+     "kind": "val",
+     "name": "streetAddress",
+     "spec": "val streetAddress : Asn1Oid.oid",
+     "doc": "`2.5.4.9` (`STREET` / `streetAddress`).\n\n",
+     "page": "sig/PKI_OID.md#val-streetaddress"
+    },
+    {
+     "kind": "val",
+     "name": "organizationName",
+     "spec": "val organizationName : Asn1Oid.oid",
+     "doc": "`2.5.4.10` (`O` / `organizationName`).\n\n",
+     "page": "sig/PKI_OID.md#val-organizationname"
+    },
+    {
+     "kind": "val",
+     "name": "organizationalUnitName",
+     "spec": "val organizationalUnitName : Asn1Oid.oid",
+     "doc": "`2.5.4.11` (`OU` / `organizationalUnitName`).\n\n",
+     "page": "sig/PKI_OID.md#val-organizationalunitname"
+    },
+    {
+     "kind": "val",
+     "name": "title",
+     "spec": "val title : Asn1Oid.oid",
+     "doc": "`2.5.4.12` (`title`).\n\n",
+     "page": "sig/PKI_OID.md#val-title"
+    },
+    {
+     "kind": "val",
+     "name": "emailAddress",
+     "spec": "val emailAddress : Asn1Oid.oid",
+     "doc": "`1.2.840.113549.1.9.1` (`emailAddress`).\n\n",
+     "page": "sig/PKI_OID.md#val-emailaddress"
+    },
+    {
+     "kind": "val",
+     "name": "domainComponent",
+     "spec": "val domainComponent : Asn1Oid.oid",
+     "doc": "`0.9.2342.19200300.100.1.25` (`DC` / `domainComponent`).\n\n",
+     "page": "sig/PKI_OID.md#val-domaincomponent"
+    },
+    {
+     "kind": "val",
+     "name": "userId",
+     "spec": "val userId : Asn1Oid.oid",
+     "doc": "`0.9.2342.19200300.100.1.1` (`UID` / `userId`).\n\n",
+     "page": "sig/PKI_OID.md#val-userid"
+    },
+    {
+     "kind": "val",
+     "name": "extSubjectKeyId",
+     "spec": "val extSubjectKeyId : Asn1Oid.oid",
+     "doc": "`2.5.29.14` (`subjectKeyIdentifier`).\n\n",
+     "page": "sig/PKI_OID.md#val-extsubjectkeyid"
+    },
+    {
+     "kind": "val",
+     "name": "extKeyUsage",
+     "spec": "val extKeyUsage : Asn1Oid.oid",
+     "doc": "`2.5.29.15` (`keyUsage`).\n\n",
+     "page": "sig/PKI_OID.md#val-extkeyusage"
+    },
+    {
+     "kind": "val",
+     "name": "extSubjectAltName",
+     "spec": "val extSubjectAltName : Asn1Oid.oid",
+     "doc": "`2.5.29.17` (`subjectAltName`).\n\n",
+     "page": "sig/PKI_OID.md#val-extsubjectaltname"
+    },
+    {
+     "kind": "val",
+     "name": "extIssuerAltName",
+     "spec": "val extIssuerAltName : Asn1Oid.oid",
+     "doc": "`2.5.29.18` (`issuerAltName`).\n\n",
+     "page": "sig/PKI_OID.md#val-extissueraltname"
+    },
+    {
+     "kind": "val",
+     "name": "extBasicConstraints",
+     "spec": "val extBasicConstraints : Asn1Oid.oid",
+     "doc": "`2.5.29.19` (`basicConstraints`).\n\n",
+     "page": "sig/PKI_OID.md#val-extbasicconstraints"
+    },
+    {
+     "kind": "val",
+     "name": "extCrlNumber",
+     "spec": "val extCrlNumber : Asn1Oid.oid",
+     "doc": "`2.5.29.20` (`cRLNumber`).\n\n",
+     "page": "sig/PKI_OID.md#val-extcrlnumber"
+    },
+    {
+     "kind": "val",
+     "name": "extCrlReason",
+     "spec": "val extCrlReason : Asn1Oid.oid",
+     "doc": "`2.5.29.21` (`cRLReason`).\n\n",
+     "page": "sig/PKI_OID.md#val-extcrlreason"
+    },
+    {
+     "kind": "val",
+     "name": "extInvalidityDate",
+     "spec": "val extInvalidityDate : Asn1Oid.oid",
+     "doc": "`2.5.29.24` (`invalidityDate`).\n\n",
+     "page": "sig/PKI_OID.md#val-extinvaliditydate"
+    },
+    {
+     "kind": "val",
+     "name": "extDeltaCrlIndicator",
+     "spec": "val extDeltaCrlIndicator : Asn1Oid.oid",
+     "doc": "`2.5.29.27` (`deltaCRLIndicator`).\n\n",
+     "page": "sig/PKI_OID.md#val-extdeltacrlindicator"
+    },
+    {
+     "kind": "val",
+     "name": "extIssuingDistPoint",
+     "spec": "val extIssuingDistPoint : Asn1Oid.oid",
+     "doc": "`2.5.29.28` (`issuingDistributionPoint`).\n\n",
+     "page": "sig/PKI_OID.md#val-extissuingdistpoint"
+    },
+    {
+     "kind": "val",
+     "name": "extCertificateIssuer",
+     "spec": "val extCertificateIssuer : Asn1Oid.oid",
+     "doc": "`2.5.29.29` (`certificateIssuer`).\n\n",
+     "page": "sig/PKI_OID.md#val-extcertificateissuer"
+    },
+    {
+     "kind": "val",
+     "name": "extNameConstraints",
+     "spec": "val extNameConstraints : Asn1Oid.oid",
+     "doc": "`2.5.29.30` (`nameConstraints`).\n\n",
+     "page": "sig/PKI_OID.md#val-extnameconstraints"
+    },
+    {
+     "kind": "val",
+     "name": "extCrlDistPoints",
+     "spec": "val extCrlDistPoints : Asn1Oid.oid",
+     "doc": "`2.5.29.31` (`cRLDistributionPoints`).\n\n",
+     "page": "sig/PKI_OID.md#val-extcrldistpoints"
+    },
+    {
+     "kind": "val",
+     "name": "extCertificatePolicies",
+     "spec": "val extCertificatePolicies : Asn1Oid.oid",
+     "doc": "`2.5.29.32` (`certificatePolicies`).\n\n",
+     "page": "sig/PKI_OID.md#val-extcertificatepolicies"
+    },
+    {
+     "kind": "val",
+     "name": "anyPolicy",
+     "spec": "val anyPolicy : Asn1Oid.oid",
+     "doc": "`2.5.29.32.0` (`anyPolicy`).\n\n",
+     "page": "sig/PKI_OID.md#val-anypolicy"
+    },
+    {
+     "kind": "val",
+     "name": "extPolicyMappings",
+     "spec": "val extPolicyMappings : Asn1Oid.oid",
+     "doc": "`2.5.29.33` (`policyMappings`).\n\n",
+     "page": "sig/PKI_OID.md#val-extpolicymappings"
+    },
+    {
+     "kind": "val",
+     "name": "extAuthorityKeyId",
+     "spec": "val extAuthorityKeyId : Asn1Oid.oid",
+     "doc": "`2.5.29.35` (`authorityKeyIdentifier`).\n\n",
+     "page": "sig/PKI_OID.md#val-extauthoritykeyid"
+    },
+    {
+     "kind": "val",
+     "name": "extPolicyConstraints",
+     "spec": "val extPolicyConstraints : Asn1Oid.oid",
+     "doc": "`2.5.29.36` (`policyConstraints`).\n\n",
+     "page": "sig/PKI_OID.md#val-extpolicyconstraints"
+    },
+    {
+     "kind": "val",
+     "name": "extExtKeyUsage",
+     "spec": "val extExtKeyUsage : Asn1Oid.oid",
+     "doc": "`2.5.29.37` (`extKeyUsage`).\n\n",
+     "page": "sig/PKI_OID.md#val-extextkeyusage"
+    },
+    {
+     "kind": "val",
+     "name": "extFreshestCrl",
+     "spec": "val extFreshestCrl : Asn1Oid.oid",
+     "doc": "`2.5.29.46` (`freshestCRL`).\n\n",
+     "page": "sig/PKI_OID.md#val-extfreshestcrl"
+    },
+    {
+     "kind": "val",
+     "name": "extInhibitAnyPolicy",
+     "spec": "val extInhibitAnyPolicy : Asn1Oid.oid",
+     "doc": "`2.5.29.54` (`inhibitAnyPolicy`).\n\n",
+     "page": "sig/PKI_OID.md#val-extinhibitanypolicy"
+    },
+    {
+     "kind": "val",
+     "name": "extAuthorityInfoAccess",
+     "spec": "val extAuthorityInfoAccess : Asn1Oid.oid",
+     "doc": "`1.3.6.1.5.5.7.1.1` (`authorityInfoAccess`).\n\n",
+     "page": "sig/PKI_OID.md#val-extauthorityinfoaccess"
+    },
+    {
+     "kind": "val",
+     "name": "extSubjectInfoAccess",
+     "spec": "val extSubjectInfoAccess : Asn1Oid.oid",
+     "doc": "`1.3.6.1.5.5.7.1.11` (`subjectInfoAccess`).\n\n",
+     "page": "sig/PKI_OID.md#val-extsubjectinfoaccess"
+    },
+    {
+     "kind": "val",
+     "name": "adOcsp",
+     "spec": "val adOcsp : Asn1Oid.oid",
+     "doc": "`1.3.6.1.5.5.7.48.1` (`id-ad-ocsp`).\n\n",
+     "page": "sig/PKI_OID.md#val-adocsp"
+    },
+    {
+     "kind": "val",
+     "name": "adCaIssuers",
+     "spec": "val adCaIssuers : Asn1Oid.oid",
+     "doc": "`1.3.6.1.5.5.7.48.2` (`id-ad-caIssuers`).\n\n",
+     "page": "sig/PKI_OID.md#val-adcaissuers"
+    },
+    {
+     "kind": "val",
+     "name": "ocspBasic",
+     "spec": "val ocspBasic : Asn1Oid.oid",
+     "doc": "`1.3.6.1.5.5.7.48.1.1` (`id-pkix-ocsp-basic`).\n\n",
+     "page": "sig/PKI_OID.md#val-ocspbasic"
+    },
+    {
+     "kind": "val",
+     "name": "ocspNonce",
+     "spec": "val ocspNonce : Asn1Oid.oid",
+     "doc": "`1.3.6.1.5.5.7.48.1.2` (`id-pkix-ocsp-nonce`).\n\n",
+     "page": "sig/PKI_OID.md#val-ocspnonce"
+    },
+    {
+     "kind": "val",
+     "name": "extOcspNoCheck",
+     "spec": "val extOcspNoCheck : Asn1Oid.oid",
+     "doc": "`1.3.6.1.5.5.7.48.1.5` (`id-pkix-ocsp-nocheck`).\n\n",
+     "page": "sig/PKI_OID.md#val-extocspnocheck"
+    },
+    {
+     "kind": "val",
+     "name": "extTlsFeature",
+     "spec": "val extTlsFeature : Asn1Oid.oid",
+     "doc": "`1.3.6.1.5.5.7.1.24` (`id-pe-tlsfeature` / OCSP Must-Staple).\n\n",
+     "page": "sig/PKI_OID.md#val-exttlsfeature"
+    },
+    {
+     "kind": "val",
+     "name": "extCtPrecertScts",
+     "spec": "val extCtPrecertScts : Asn1Oid.oid",
+     "doc": "`1.3.6.1.4.1.11129.2.4.2` (RFC 6962 embedded CT SCT list).\n\n",
+     "page": "sig/PKI_OID.md#val-extctprecertscts"
+    },
+    {
+     "kind": "val",
+     "name": "extCtPrecertPoison",
+     "spec": "val extCtPrecertPoison : Asn1Oid.oid",
+     "doc": "`1.3.6.1.4.1.11129.2.4.3` (RFC 6962 CT precertificate poison).\n\n",
+     "page": "sig/PKI_OID.md#val-extctprecertpoison"
+    },
+    {
+     "kind": "val",
+     "name": "extCtOcspScts",
+     "spec": "val extCtOcspScts : Asn1Oid.oid",
+     "doc": "`1.3.6.1.4.1.11129.2.4.5` (RFC 6962 OCSP CT SCT list).\n\n",
+     "page": "sig/PKI_OID.md#val-extctocspscts"
+    },
+    {
+     "kind": "val",
+     "name": "ekuAny",
+     "spec": "val ekuAny : Asn1Oid.oid",
+     "doc": "`2.5.29.37.0` (`anyExtendedKeyUsage`).\n\n",
+     "page": "sig/PKI_OID.md#val-ekuany"
+    },
+    {
+     "kind": "val",
+     "name": "ekuServerAuth",
+     "spec": "val ekuServerAuth : Asn1Oid.oid",
+     "doc": "`1.3.6.1.5.5.7.3.1` (`id-kp-serverAuth`).\n\n",
+     "page": "sig/PKI_OID.md#val-ekuserverauth"
+    },
+    {
+     "kind": "val",
+     "name": "ekuClientAuth",
+     "spec": "val ekuClientAuth : Asn1Oid.oid",
+     "doc": "`1.3.6.1.5.5.7.3.2` (`id-kp-clientAuth`).\n\n",
+     "page": "sig/PKI_OID.md#val-ekuclientauth"
+    },
+    {
+     "kind": "val",
+     "name": "ekuCodeSigning",
+     "spec": "val ekuCodeSigning : Asn1Oid.oid",
+     "doc": "`1.3.6.1.5.5.7.3.3` (`id-kp-codeSigning`).\n\n",
+     "page": "sig/PKI_OID.md#val-ekucodesigning"
+    },
+    {
+     "kind": "val",
+     "name": "ekuEmailProtection",
+     "spec": "val ekuEmailProtection : Asn1Oid.oid",
+     "doc": "`1.3.6.1.5.5.7.3.4` (`id-kp-emailProtection`).\n\n",
+     "page": "sig/PKI_OID.md#val-ekuemailprotection"
+    },
+    {
+     "kind": "val",
+     "name": "ekuTimeStamping",
+     "spec": "val ekuTimeStamping : Asn1Oid.oid",
+     "doc": "`1.3.6.1.5.5.7.3.8` (`id-kp-timeStamping`).\n\n",
+     "page": "sig/PKI_OID.md#val-ekutimestamping"
+    },
+    {
+     "kind": "val",
+     "name": "ekuOcspSigning",
+     "spec": "val ekuOcspSigning : Asn1Oid.oid",
+     "doc": "`1.3.6.1.5.5.7.3.9` (`id-kp-OCSPSigning`).\n\n",
+     "page": "sig/PKI_OID.md#val-ekuocspsigning"
+    },
+    {
+     "kind": "val",
+     "name": "cmsData",
+     "spec": "val cmsData : Asn1Oid.oid",
+     "doc": "`1.2.840.113549.1.7.1` (`id-data`).\n\n",
+     "page": "sig/PKI_OID.md#val-cmsdata"
+    },
+    {
+     "kind": "val",
+     "name": "cmsSignedData",
+     "spec": "val cmsSignedData : Asn1Oid.oid",
+     "doc": "`1.2.840.113549.1.7.2` (`id-signedData`).\n\n",
+     "page": "sig/PKI_OID.md#val-cmssigneddata"
+    },
+    {
+     "kind": "val",
+     "name": "cmsEnvelopedData",
+     "spec": "val cmsEnvelopedData : Asn1Oid.oid",
+     "doc": "`1.2.840.113549.1.7.3` (`id-envelopedData`).\n\n",
+     "page": "sig/PKI_OID.md#val-cmsenvelopeddata"
+    },
+    {
+     "kind": "val",
+     "name": "cmsEncryptedData",
+     "spec": "val cmsEncryptedData : Asn1Oid.oid",
+     "doc": "`1.2.840.113549.1.7.6` (`id-encryptedData`).\n\n",
+     "page": "sig/PKI_OID.md#val-cmsencrypteddata"
+    },
+    {
+     "kind": "val",
+     "name": "attrContentType",
+     "spec": "val attrContentType : Asn1Oid.oid",
+     "doc": "`1.2.840.113549.1.9.3` (`id-contentType`).\n\n",
+     "page": "sig/PKI_OID.md#val-attrcontenttype"
+    },
+    {
+     "kind": "val",
+     "name": "attrMessageDigest",
+     "spec": "val attrMessageDigest : Asn1Oid.oid",
+     "doc": "`1.2.840.113549.1.9.4` (`id-messageDigest`).\n\n",
+     "page": "sig/PKI_OID.md#val-attrmessagedigest"
+    },
+    {
+     "kind": "val",
+     "name": "attrSigningTime",
+     "spec": "val attrSigningTime : Asn1Oid.oid",
+     "doc": "`1.2.840.113549.1.9.5` (`id-signingTime`).\n\n",
+     "page": "sig/PKI_OID.md#val-attrsigningtime"
+    },
+    {
+     "kind": "val",
+     "name": "attrExtensionRequest",
+     "spec": "val attrExtensionRequest : Asn1Oid.oid",
+     "doc": "`1.2.840.113549.1.9.14` (`pkcs-9-at-extensionRequest`).\n\n",
+     "page": "sig/PKI_OID.md#val-attrextensionrequest"
+    },
+    {
+     "kind": "val",
+     "name": "attrFriendlyName",
+     "spec": "val attrFriendlyName : Asn1Oid.oid",
+     "doc": "`1.2.840.113549.1.9.20` (`pkcs-9-at-friendlyName`).\n\n",
+     "page": "sig/PKI_OID.md#val-attrfriendlyname"
+    },
+    {
+     "kind": "val",
+     "name": "attrLocalKeyId",
+     "spec": "val attrLocalKeyId : Asn1Oid.oid",
+     "doc": "`1.2.840.113549.1.9.21` (`pkcs-9-at-localKeyId`).\n\n",
+     "page": "sig/PKI_OID.md#val-attrlocalkeyid"
+    },
+    {
+     "kind": "val",
+     "name": "pkcs9X509Cert",
+     "spec": "val pkcs9X509Cert : Asn1Oid.oid",
+     "doc": "`1.2.840.113549.1.9.22.1` (`x509Certificate` certType in PKCS\\#12).\n\n",
+     "page": "sig/PKI_OID.md#val-pkcs9x509cert"
+    },
+    {
+     "kind": "val",
+     "name": "pkcs12KeyBag",
+     "spec": "val pkcs12KeyBag : Asn1Oid.oid",
+     "doc": "`1.2.840.113549.1.12.10.1.1` (`keyBag`).\n\n",
+     "page": "sig/PKI_OID.md#val-pkcs12keybag"
+    },
+    {
+     "kind": "val",
+     "name": "pkcs12ShroudedKeyBag",
+     "spec": "val pkcs12ShroudedKeyBag : Asn1Oid.oid",
+     "doc": "`1.2.840.113549.1.12.10.1.2` (`pkcs8ShroudedKeyBag`).\n\n",
+     "page": "sig/PKI_OID.md#val-pkcs12shroudedkeybag"
+    },
+    {
+     "kind": "val",
+     "name": "pkcs12CertBag",
+     "spec": "val pkcs12CertBag : Asn1Oid.oid",
+     "doc": "`1.2.840.113549.1.12.10.1.3` (`certBag`).\n\n",
+     "page": "sig/PKI_OID.md#val-pkcs12certbag"
+    },
+    {
+     "kind": "val",
+     "name": "pkcs12CrlBag",
+     "spec": "val pkcs12CrlBag : Asn1Oid.oid",
+     "doc": "`1.2.840.113549.1.12.10.1.4` (`crlBag`).\n\n",
+     "page": "sig/PKI_OID.md#val-pkcs12crlbag"
+    },
+    {
+     "kind": "val",
+     "name": "idCtTstInfo",
+     "spec": "val idCtTstInfo : Asn1Oid.oid",
+     "doc": "`1.2.840.113549.1.9.16.1.4` (`id-ct-TSTInfo` RFC 3161).\n\n",
+     "page": "sig/PKI_OID.md#val-idcttstinfo"
+    },
+    {
+     "kind": "val",
+     "name": "shortName",
+     "spec": "val shortName : Asn1Oid.oid -> string option",
+     "doc": "`shortName oid` returns a standard human-readable short name for well-known OIDs (e.g. `\"CN\"`, `\"sha256WithRSAEncryption\"`), or `NONE`.\n\n**Example** `PkiOid.shortName PkiOid.commonName = SOME \"CN\"`\n\n",
+     "page": "sig/PKI_OID.md#val-shortname"
+    }
+   ]
+  },
+  "PKI_PKCS12": {
+   "doc": "RFC 7292 PKCS\\#12 (`.p12` / `.pfx`) Personal Information Exchange keystore\nreader and writer supporting both modern OpenSSL 3 PBES2 + AES-256-CBC +\nHMAC-SHA256 and legacy 3DES-CBC / RC2-40-CBC + HMAC-SHA1.\n\n",
+   "page": "sig/PKI_PKCS12.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "bundle",
+     "spec": "type bundle = {\n  privateKey : PkiKey.private_key option,\n  leafCert : X509.certificate option,\n  caCerts : X509.certificate list,\n  friendlyName : string option\n}",
+     "doc": "Decoded contents of a PKCS\\#12 keystore bundle.\n\n",
+     "page": "sig/PKI_PKCS12.md#type-bundle"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : {password : string, der : Word8Vector.vector, limits : PkiConfig.limits} -> bundle",
+     "doc": "`parse {password, der, limits}` verifies the PKCS\\#12 MAC (if present) and decrypts all private keys and certificates from `der`.\n\n**Raises** `PkiConfig.PkiError` (`WrongPassword`, `MalformedDer`, `SecurityLimitExceeded`, or `UnsupportedAlgorithm`).\n\n",
+     "page": "sig/PKI_PKCS12.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : CryptoRandom.source -> {\n  password : string,\n  privateKey : PkiKey.private_key option,\n  leafCert : X509.certificate option,\n  caCerts : X509.certificate list,\n  friendlyName : string option,\n  modernPbes2 : bool\n} -> Word8Vector.vector",
+     "doc": "`encode rng spec` builds a password-protected RFC 7292 `.p12` archive (`modernPbes2 = true` for OpenSSL 3 AES-256-CBC; `false` for legacy 3DES/RC2).\n\n",
+     "page": "sig/PKI_PKCS12.md#val-encode"
+    }
+   ]
+  },
+  "PKI_TRUST_STORE": {
+   "doc": "Indexed X.509 trust anchor store supporting multi-PEM bundles, OpenSSL hashed\nCA directories (`<8-hex-hash>.0`), and cross-platform system CA discovery\n(`SSL_CERT_FILE`, `SSL_CERT_DIR`, `/etc/ssl/certs/ca-certificates.crt`).\n\n",
+   "page": "sig/PKI_TRUST_STORE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "store",
+     "spec": "type store",
+     "doc": "Persistent trust anchor store indexed by normalized Subject DN and SKID for O(1) lookup.\n\n",
+     "page": "sig/PKI_TRUST_STORE.md#type-store"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : store",
+     "doc": "Empty trust store containing no root anchors.\n\n",
+     "page": "sig/PKI_TRUST_STORE.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "count",
+     "spec": "val count : store -> int",
+     "doc": "`count st` returns the number of trusted anchor certificates in `st`.\n\n",
+     "page": "sig/PKI_TRUST_STORE.md#val-count"
+    },
+    {
+     "kind": "val",
+     "name": "roots",
+     "spec": "val roots : store -> X509.certificate list",
+     "doc": "`roots st` returns all trusted anchor certificates in `st`.\n\n",
+     "page": "sig/PKI_TRUST_STORE.md#val-roots"
+    },
+    {
+     "kind": "val",
+     "name": "addCert",
+     "spec": "val addCert : store * X509.certificate -> store",
+     "doc": "`addCert (st, cert)` inserts `cert` as a trust anchor into `st`.\n\n",
+     "page": "sig/PKI_TRUST_STORE.md#val-addcert"
+    },
+    {
+     "kind": "val",
+     "name": "fromCerts",
+     "spec": "val fromCerts : X509.certificate list -> store",
+     "doc": "`fromCerts certs` constructs a `store` from `certs`.\n\n",
+     "page": "sig/PKI_TRUST_STORE.md#val-fromcerts"
+    },
+    {
+     "kind": "val",
+     "name": "addPemBundle",
+     "spec": "val addPemBundle : store * string -> store",
+     "doc": "`addPemBundle (st, pem)` parses all `\"CERTIFICATE\"` blocks from `pem` (under `WebPkiCompat`) and adds them to `st`.\n\n",
+     "page": "sig/PKI_TRUST_STORE.md#val-addpembundle"
+    },
+    {
+     "kind": "val",
+     "name": "addPemFile",
+     "spec": "val addPemFile : store * string -> store",
+     "doc": "`addPemFile (st, path)` reads and adds all certificates from PEM file `path`.\n\n",
+     "page": "sig/PKI_TRUST_STORE.md#val-addpemfile"
+    },
+    {
+     "kind": "val",
+     "name": "addDirectory",
+     "spec": "val addDirectory : store * string -> store",
+     "doc": "`addDirectory (st, dir)` loads all `.pem`, `.crt`, and OpenSSL `<8-hex>.0` certificate files from `dir`.\n\n",
+     "page": "sig/PKI_TRUST_STORE.md#val-adddirectory"
+    },
+    {
+     "kind": "val",
+     "name": "loadSystem",
+     "spec": "val loadSystem : unit -> store",
+     "doc": "`loadSystem ()` loads the host OS root CA trust store (`SSL_CERT_FILE`, `SSL_CERT_DIR`, and standard system CA bundle paths).\n\n",
+     "page": "sig/PKI_TRUST_STORE.md#val-loadsystem"
+    },
+    {
+     "kind": "val",
+     "name": "findIssuers",
+     "spec": "val findIssuers : store * X509.certificate -> X509.certificate list",
+     "doc": "`findIssuers (st, cert)` returns all candidate trust anchors whose Subject DN matches `#issuer cert` (prioritizing SKID/AKID matches).\n\n",
+     "page": "sig/PKI_TRUST_STORE.md#val-findissuers"
+    },
+    {
+     "kind": "val",
+     "name": "contains",
+     "spec": "val contains : store * X509.certificate -> bool",
+     "doc": "`contains (st, cert)` is `true` iff an anchor with the exact same SHA-256 fingerprint exists in `st`.\n\n",
+     "page": "sig/PKI_TRUST_STORE.md#val-contains"
+    }
+   ]
+  },
+  "PKI_TSA": {
+   "doc": "RFC 3161 Time-Stamp Protocol (TSP / TSA): `TimeStampReq` builder,\n`TimeStampResp` and `TSTInfo` parser, and cryptographic timestamp token\nverification over `PkiCms`.\n\n",
+   "page": "sig/PKI_TSA.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "tst_info",
+     "spec": "type tst_info = {\n  version : int,\n  policy : Asn1Oid.oid,\n  hashAlgorithm : PkiAlg.hash_alg,\n  hashedMessage : Word8Vector.vector,\n  serialNumber : IntInf.int,\n  genTime : DateTime.instant,\n  nonce : IntInf.int option\n}",
+     "doc": "Decoded RFC 3161 section 2.4.2 `TSTInfo` payload.\n\n",
+     "page": "sig/PKI_TSA.md#type-tst_info"
+    },
+    {
+     "kind": "type",
+     "name": "timestamp_resp",
+     "spec": "type timestamp_resp = {\n  status : int,\n  tstInfo : tst_info option,\n  cmsInfo : PkiCms.signed_data_info option\n}",
+     "doc": "Parsed RFC 3161 `TimeStampResp`.\n\n",
+     "page": "sig/PKI_TSA.md#type-timestamp_resp"
+    },
+    {
+     "kind": "val",
+     "name": "buildRequest",
+     "spec": "val buildRequest : {\n  hash : PkiAlg.hash_alg,\n  message : Word8Vector.vector,\n  nonce : IntInf.int option,\n  certReq : bool\n} -> Word8Vector.vector",
+     "doc": "`buildRequest {hash, message, nonce, certReq}` encodes a DER RFC 3161 `TimeStampReq`.\n\n",
+     "page": "sig/PKI_TSA.md#val-buildrequest"
+    },
+    {
+     "kind": "val",
+     "name": "parseResponse",
+     "spec": "val parseResponse : Word8Vector.vector -> timestamp_resp",
+     "doc": "`parseResponse der` decodes a DER RFC 3161 `TimeStampResp` (and embedded `TSTInfo` \\+ CMS signature).\n\n",
+     "page": "sig/PKI_TSA.md#val-parseresponse"
+    },
+    {
+     "kind": "val",
+     "name": "verifyResponse",
+     "spec": "val verifyResponse : {\n  respDer : Word8Vector.vector,\n  message : Word8Vector.vector,\n  expectedNonce : IntInf.int option,\n  extraCerts : X509.certificate list\n} -> tst_info option",
+     "doc": "`verifyResponse spec` verifies the TSA CMS signature, message imprint hash, and optional nonce, returning `SOME tstInfo` if valid.\n\n",
+     "page": "sig/PKI_TSA.md#val-verifyresponse"
+    },
+    {
+     "kind": "val",
+     "name": "issueResponse",
+     "spec": "val issueResponse : CryptoRandom.source -> {\n  tsaCert : X509.certificate,\n  tsaKey : PkiKey.private_key,\n  sigAlg : PkiAlg.sig_alg,\n  policy : Asn1Oid.oid,\n  hash : PkiAlg.hash_alg,\n  message : Word8Vector.vector,\n  serialNumber : IntInf.int,\n  genTime : DateTime.instant,\n  nonce : IntInf.int option\n} -> Word8Vector.vector",
+     "doc": "`issueResponse rng spec` constructs and signs a valid RFC 3161 `TimeStampResp` (for testing &amp; TSA tooling).\n\n",
+     "page": "sig/PKI_TSA.md#val-issueresponse"
+    }
+   ]
+  },
+  "PKI_VERIFY": {
+   "doc": "Dual X.509 certificate path builder and verifier supporting both strict\nCA/B Forum WebPKI (RFC 9525) and full RFC 5280 section 6 PKIX policy graph\nvalidation, with bounded multi-path DAG search, explicit `verifyTime`,\n`NameConstraints`, CRL/OCSP stapling, CT SCTs, and SPKI pinning.\n\n",
+   "page": "sig/PKI_VERIFY.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "profile",
+     "spec": "datatype profile =\n    WebPkiProfile\n  | PkixProfile",
+     "doc": "Validation profile: modern WebPKI (TLS/HTTPS) or full RFC 5280 PKIX.\n\n",
+     "page": "sig/PKI_VERIFY.md#type-profile"
+    },
+    {
+     "kind": "datatype",
+     "name": "revocation_mode",
+     "spec": "datatype revocation_mode =\n    NoRevocation\n  | StapledOcspOnly\n  | SoftFail\n  | HardFail",
+     "doc": "Revocation checking policy.\n\n",
+     "page": "sig/PKI_VERIFY.md#type-revocation_mode"
+    },
+    {
+     "kind": "type",
+     "name": "verify_error",
+     "spec": "type verify_error = {\n  kind : PkiConfig.error_kind,\n  depth : int,\n  message : string\n}",
+     "doc": "Structured failure diagnostic recorded at a specific chain depth (`0` \\= leaf).\n\n",
+     "page": "sig/PKI_VERIFY.md#type-verify_error"
+    },
+    {
+     "kind": "type",
+     "name": "verify_options",
+     "spec": "type verify_options = {\n  profile : profile,\n  verifyTime : DateTime.instant,\n  trustStore : PkiTrustStore.store,\n  intermediates : X509.certificate list,\n  requiredEku : Asn1Oid.oid option,\n  host : PkiHost.host_id option,\n  allowCommonNameFallback : bool,\n  minRsaBits : int,\n  allowSha1 : bool,\n  requireCtScts : int,\n  ctLogs : PkiCt.ct_log list,\n  stapledOcsp : Word8Vector.vector option,\n  tlsSctList : Word8Vector.vector option,\n  crls : X509Crl.crl list,\n  revocationMode : revocation_mode,\n  fetchCrl : (string -> Word8Vector.vector option) option,\n  fetchOcsp : ({url : string, requestDer : Word8Vector.vector} -> Word8Vector.vector option) option,\n  spkiPinsSha256 : Word8Vector.vector list,\n  initialPolicySet : Asn1Oid.oid list,\n  requireExplicitPolicy : bool,\n  inhibitPolicyMapping : bool,\n  inhibitAnyPolicy : bool,\n  limits : PkiConfig.limits\n}",
+     "doc": "Full verification configuration with explicit `verifyTime` (never hidden wall-clock state).\n\n",
+     "page": "sig/PKI_VERIFY.md#type-verify_options"
+    },
+    {
+     "kind": "type",
+     "name": "verify_result",
+     "spec": "type verify_result = {\n  valid : bool,\n  verifiedChain : X509.certificate list,\n  validPolicies : Asn1Oid.oid list,\n  ocspStatus : X509Ocsp.cert_status option,\n  validScts : int,\n  errors : verify_error list\n}",
+     "doc": "Verification verdict containing the verified chain (leaf -\\> ... -\\> root) on success or diagnostics on failure.\n\n",
+     "page": "sig/PKI_VERIFY.md#type-verify_result"
+    },
+    {
+     "kind": "val",
+     "name": "defaultWebPkiOptions",
+     "spec": "val defaultWebPkiOptions : {trustStore : PkiTrustStore.store, verifyTime : DateTime.instant} -> verify_options",
+     "doc": "`defaultWebPkiOptions {trustStore, verifyTime}` builds strict CA/B Forum WebPKI options (`serverAuth`, min 2048-bit RSA, no SHA-1, no CN fallback).\n\n",
+     "page": "sig/PKI_VERIFY.md#val-defaultwebpkioptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultPkixOptions",
+     "spec": "val defaultPkixOptions : {trustStore : PkiTrustStore.store, verifyTime : DateTime.instant} -> verify_options",
+     "doc": "`defaultPkixOptions {trustStore, verifyTime}` builds RFC 5280 section 6 PKIX options.\n\n",
+     "page": "sig/PKI_VERIFY.md#val-defaultpkixoptions"
+    },
+    {
+     "kind": "val",
+     "name": "verify",
+     "spec": "val verify : verify_options -> X509.certificate -> verify_result",
+     "doc": "`verify opts leaf` builds candidate chains (handling cross-signed intermediates up to `maxPathBuilds`) and validates `leaf` against `opts`.\n\n",
+     "page": "sig/PKI_VERIFY.md#val-verify"
+    },
+    {
+     "kind": "val",
+     "name": "verifyPins",
+     "spec": "val verifyPins : {chain : X509.certificate list, spkiPinsSha256 : Word8Vector.vector list} -> bool",
+     "doc": "`verifyPins {chain, spkiPinsSha256}` returns `true` iff pins are empty or a certificate in `chain` matches a pin's SPKI SHA-256 hash.\n\n",
+     "page": "sig/PKI_VERIFY.md#val-verifypins"
+    }
+   ]
+  },
+  "X509": {
+   "doc": "RFC 5280 X.509 v1/v2/v3 certificate parser, inspector, and signature verifier\npreserving exact verbatim `TBSCertificate` wire bytes via `Asn1Doc.rawSlice`.\n\n",
+   "page": "sig/X509.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "certificate",
+     "spec": "type certificate = {\n  version : int,\n  serialNumber : IntInf.int,\n  signatureAlgorithm : PkiAlg.sig_alg,\n  issuer : PkiName.name,\n  notBefore : DateTime.instant,\n  notAfter : DateTime.instant,\n  subject : PkiName.name,\n  publicKey : PkiKey.public_key,\n  extensions : X509Ext.extension list,\n  signatureBytes : Word8Vector.vector,\n  rawDer : Word8Vector.vector,\n  tbsDer : Word8Vector.vector,\n  rawSpkiDer : Word8Vector.vector\n}",
+     "doc": "A parsed X.509 certificate retaining exact verbatim wire DER slices.\n\n",
+     "page": "sig/X509.md#type-certificate"
+    },
+    {
+     "kind": "val",
+     "name": "parseDerWith",
+     "spec": "val parseDerWith : PkiConfig.parse_policy * PkiConfig.limits -> Word8Vector.vector -> certificate",
+     "doc": "`parseDerWith (policy, limits) der` parses a DER X.509 certificate, preserving verbatim `tbsDer` and rejecting algorithm mismatches or duplicate extensions.\n\n",
+     "page": "sig/X509.md#val-parsederwith"
+    },
+    {
+     "kind": "val",
+     "name": "parseDer",
+     "spec": "val parseDer : Word8Vector.vector -> certificate",
+     "doc": "`parseDer der` parses a strict DER X.509 certificate under `PkiConfig.StrictDer` and `PkiConfig.defaultLimits`.\n\n",
+     "page": "sig/X509.md#val-parseder"
+    },
+    {
+     "kind": "val",
+     "name": "parsePemWith",
+     "spec": "val parsePemWith : PkiConfig.parse_policy * PkiConfig.limits -> string -> certificate",
+     "doc": "`parsePemWith (policy, limits) pem` parses a single `\"CERTIFICATE\"` PEM block.\n\n",
+     "page": "sig/X509.md#val-parsepemwith"
+    },
+    {
+     "kind": "val",
+     "name": "parsePem",
+     "spec": "val parsePem : string -> certificate",
+     "doc": "`parsePem pem` parses a single `\"CERTIFICATE\"` PEM block under `WebPkiCompat`.\n\n",
+     "page": "sig/X509.md#val-parsepem"
+    },
+    {
+     "kind": "val",
+     "name": "parsePemBundleWith",
+     "spec": "val parsePemBundleWith : PkiConfig.parse_policy * PkiConfig.limits -> string -> certificate list",
+     "doc": "`parsePemBundleWith (policy, limits) pem` parses all `\"CERTIFICATE\"` blocks from a multi-certificate PEM bundle (such as a TLS chain or system CA bundle).\n\n",
+     "page": "sig/X509.md#val-parsepembundlewith"
+    },
+    {
+     "kind": "val",
+     "name": "parsePemBundle",
+     "spec": "val parsePemBundle : string -> certificate list",
+     "doc": "`parsePemBundle pem` parses all `\"CERTIFICATE\"` blocks from `pem` under `WebPkiCompat`.\n\n",
+     "page": "sig/X509.md#val-parsepembundle"
+    },
+    {
+     "kind": "val",
+     "name": "encodePem",
+     "spec": "val encodePem : certificate -> string",
+     "doc": "`encodePem cert` emits a canonical RFC 7468 `\"CERTIFICATE\"` PEM block from `#rawDer cert`.\n\n",
+     "page": "sig/X509.md#val-encodepem"
+    },
+    {
+     "kind": "val",
+     "name": "fingerprintSha256",
+     "spec": "val fingerprintSha256 : certificate -> Word8Vector.vector",
+     "doc": "`fingerprintSha256 cert` returns the 32-byte SHA-256 fingerprint of `#rawDer cert`.\n\n",
+     "page": "sig/X509.md#val-fingerprintsha256"
+    },
+    {
+     "kind": "val",
+     "name": "fingerprintSha1",
+     "spec": "val fingerprintSha1 : certificate -> Word8Vector.vector",
+     "doc": "`fingerprintSha1 cert` returns the 20-byte SHA-1 fingerprint of `#rawDer cert`.\n\n",
+     "page": "sig/X509.md#val-fingerprintsha1"
+    },
+    {
+     "kind": "val",
+     "name": "spkiSha256",
+     "spec": "val spkiSha256 : certificate -> Word8Vector.vector",
+     "doc": "`spkiSha256 cert` returns the 32-byte SHA-256 fingerprint of `#rawSpkiDer cert` (for SPKI pinning).\n\n",
+     "page": "sig/X509.md#val-spkisha256"
+    },
+    {
+     "kind": "val",
+     "name": "findExtension",
+     "spec": "val findExtension : certificate * Asn1Oid.oid -> X509Ext.extension option",
+     "doc": "`findExtension (cert, oid)` looks up the extension with `oid` in `cert`.\n\n",
+     "page": "sig/X509.md#val-findextension"
+    },
+    {
+     "kind": "val",
+     "name": "basicConstraints",
+     "spec": "val basicConstraints : certificate -> X509Ext.basic_constraints option",
+     "doc": "`basicConstraints cert` returns `SOME bc` if `BasicConstraints` is present.\n\n",
+     "page": "sig/X509.md#val-basicconstraints"
+    },
+    {
+     "kind": "val",
+     "name": "keyUsage",
+     "spec": "val keyUsage : certificate -> X509Ext.key_usage option",
+     "doc": "`keyUsage cert` returns `SOME ku` if `KeyUsage` is present.\n\n",
+     "page": "sig/X509.md#val-keyusage"
+    },
+    {
+     "kind": "val",
+     "name": "extKeyUsage",
+     "spec": "val extKeyUsage : certificate -> Asn1Oid.oid list option",
+     "doc": "`extKeyUsage cert` returns `SOME oids` if `ExtendedKeyUsage` is present.\n\n",
+     "page": "sig/X509.md#val-extkeyusage"
+    },
+    {
+     "kind": "val",
+     "name": "subjectAltNames",
+     "spec": "val subjectAltNames : certificate -> PkiName.general_name list",
+     "doc": "`subjectAltNames cert` returns all `SubjectAlternativeName` entries (empty list if absent).\n\n",
+     "page": "sig/X509.md#val-subjectaltnames"
+    },
+    {
+     "kind": "val",
+     "name": "subjectKeyId",
+     "spec": "val subjectKeyId : certificate -> Word8Vector.vector option",
+     "doc": "`subjectKeyId cert` returns the `SubjectKeyIdentifier` bytes if present.\n\n",
+     "page": "sig/X509.md#val-subjectkeyid"
+    },
+    {
+     "kind": "val",
+     "name": "authorityKeyId",
+     "spec": "val authorityKeyId : certificate -> X509Ext.authority_key_id option",
+     "doc": "`authorityKeyId cert` returns the `AuthorityKeyIdentifier` if present.\n\n",
+     "page": "sig/X509.md#val-authoritykeyid"
+    },
+    {
+     "kind": "val",
+     "name": "nameConstraints",
+     "spec": "val nameConstraints : certificate -> X509Ext.name_constraints option",
+     "doc": "`nameConstraints cert` returns `NameConstraints` if present.\n\n",
+     "page": "sig/X509.md#val-nameconstraints"
+    },
+    {
+     "kind": "val",
+     "name": "ocspUrls",
+     "spec": "val ocspUrls : certificate -> string list",
+     "doc": "`ocspUrls cert` extracts all `id-ad-ocsp` HTTP(S) responder URIs from `AuthorityInfoAccess`.\n\n",
+     "page": "sig/X509.md#val-ocspurls"
+    },
+    {
+     "kind": "val",
+     "name": "crlUrls",
+     "spec": "val crlUrls : certificate -> string list",
+     "doc": "`crlUrls cert` extracts all URI entries from `CRLDistributionPoints`.\n\n",
+     "page": "sig/X509.md#val-crlurls"
+    },
+    {
+     "kind": "val",
+     "name": "isCa",
+     "spec": "val isCa : certificate -> bool",
+     "doc": "`isCa cert` is `true` iff `BasicConstraints` is present with `isCa = true`.\n\n",
+     "page": "sig/X509.md#val-isca"
+    },
+    {
+     "kind": "val",
+     "name": "isSelfIssued",
+     "spec": "val isSelfIssued : certificate -> bool",
+     "doc": "`isSelfIssued cert` is `true` iff `PkiName.equal (#issuer cert, #subject cert)`.\n\n",
+     "page": "sig/X509.md#val-isselfissued"
+    },
+    {
+     "kind": "val",
+     "name": "verifySignature",
+     "spec": "val verifySignature : {cert : certificate, issuerKey : PkiKey.public_key} -> bool",
+     "doc": "`verifySignature {cert, issuerKey}` verifies `#signatureBytes cert` over exact verbatim `#tbsDer cert` using `issuerKey`.\n\n",
+     "page": "sig/X509.md#val-verifysignature"
+    },
+    {
+     "kind": "val",
+     "name": "isSelfSigned",
+     "spec": "val isSelfSigned : certificate -> bool",
+     "doc": "`isSelfSigned cert` is `true` iff `isSelfIssued cert` and `verifySignature {cert = cert, issuerKey = #publicKey cert}`.\n\n",
+     "page": "sig/X509.md#val-isselfsigned"
+    },
+    {
+     "kind": "val",
+     "name": "isValidAt",
+     "spec": "val isValidAt : certificate * DateTime.instant -> bool",
+     "doc": "`isValidAt (cert, t)` is `true` iff `notBefore <= t <= notAfter`.\n\n",
+     "page": "sig/X509.md#val-isvalidat"
+    },
+    {
+     "kind": "val",
+     "name": "toPretty",
+     "spec": "val toPretty : certificate -> unit Pretty.doc",
+     "doc": "`toPretty cert` formats a human-readable OpenSSL-style inspection summary via `lib/pretty`.\n\n",
+     "page": "sig/X509.md#val-topretty"
+    }
+   ]
+  },
+  "X509_BUILDER": {
+   "doc": "Declarative RFC 5280 / CA/B Forum WebPKI X.509 v3 certificate builder and\nmini-CA supporting Root CAs, Intermediate CAs, TLS Server &amp; mTLS Client\ncertificates, OCSP Responders, and PKCS\\#10 CSR signing.\n\n",
+   "page": "sig/X509_BUILDER.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "cert_spec",
+     "spec": "type cert_spec = {\n  serialNumber : IntInf.int option,\n  issuer : PkiName.name,\n  issuerKey : PkiKey.private_key,\n  issuerCert : X509.certificate option,\n  subject : PkiName.name,\n  subjectPublicKey : PkiKey.public_key,\n  sigAlg : PkiAlg.sig_alg,\n  notBefore : DateTime.instant,\n  notAfter : DateTime.instant,\n  extensions : X509Ext.extension list\n}",
+     "doc": "Full specification for issuing an X.509 v3 certificate.\n\n",
+     "page": "sig/X509_BUILDER.md#type-cert_spec"
+    },
+    {
+     "kind": "val",
+     "name": "issue",
+     "spec": "val issue : CryptoRandom.source -> cert_spec -> X509.certificate",
+     "doc": "`issue rng spec` builds and signs a canonical DER X.509 v3 certificate (auto-generating a 128-bit serial and SKI/AKI when omitted).\n\n",
+     "page": "sig/X509_BUILDER.md#val-issue"
+    },
+    {
+     "kind": "val",
+     "name": "issueRootCa",
+     "spec": "val issueRootCa : CryptoRandom.source -> {\n  subject : PkiName.name,\n  key : PkiKey.private_key,\n  sigAlg : PkiAlg.sig_alg,\n  notBefore : DateTime.instant,\n  notAfter : DateTime.instant,\n  pathLenConstraint : int option,\n  extraExtensions : X509Ext.extension list\n} -> X509.certificate",
+     "doc": "`issueRootCa rng spec` issues a self-signed WebPKI/RFC 5280 v3 Root CA (`cA = true`, `keyCertSign`, `cRLSign`, `SKI`).\n\n",
+     "page": "sig/X509_BUILDER.md#val-issuerootca"
+    },
+    {
+     "kind": "val",
+     "name": "issueIntermediateCa",
+     "spec": "val issueIntermediateCa : CryptoRandom.source -> {\n  issuerCert : X509.certificate,\n  issuerKey : PkiKey.private_key,\n  subject : PkiName.name,\n  subjectPublicKey : PkiKey.public_key,\n  sigAlg : PkiAlg.sig_alg,\n  notBefore : DateTime.instant,\n  notAfter : DateTime.instant,\n  pathLenConstraint : int option,\n  nameConstraints : X509Ext.name_constraints option,\n  extraExtensions : X509Ext.extension list\n} -> X509.certificate",
+     "doc": "`issueIntermediateCa rng spec` issues a v3 Intermediate CA signed by `issuerCert`/`issuerKey`.\n\n",
+     "page": "sig/X509_BUILDER.md#val-issueintermediateca"
+    },
+    {
+     "kind": "val",
+     "name": "issueTlsServer",
+     "spec": "val issueTlsServer : CryptoRandom.source -> {\n  issuerCert : X509.certificate,\n  issuerKey : PkiKey.private_key,\n  subject : PkiName.name,\n  subjectPublicKey : PkiKey.public_key,\n  sigAlg : PkiAlg.sig_alg,\n  notBefore : DateTime.instant,\n  notAfter : DateTime.instant,\n  dnsNames : string list,\n  ipAddresses : Word8Vector.vector list,\n  extraExtensions : X509Ext.extension list\n} -> X509.certificate",
+     "doc": "`issueTlsServer rng spec` issues a WebPKI-compliant TLS server certificate (`serverAuth`, `digitalSignature`, SAN DNS/IP entries, `SKI`/`AKI`).\n\n",
+     "page": "sig/X509_BUILDER.md#val-issuetlsserver"
+    },
+    {
+     "kind": "val",
+     "name": "issueTlsClient",
+     "spec": "val issueTlsClient : CryptoRandom.source -> {\n  issuerCert : X509.certificate,\n  issuerKey : PkiKey.private_key,\n  subject : PkiName.name,\n  subjectPublicKey : PkiKey.public_key,\n  sigAlg : PkiAlg.sig_alg,\n  notBefore : DateTime.instant,\n  notAfter : DateTime.instant,\n  sans : PkiName.general_name list,\n  extraExtensions : X509Ext.extension list\n} -> X509.certificate",
+     "doc": "`issueTlsClient rng spec` issues an mTLS client authentication certificate (`clientAuth`, `digitalSignature`, `SKI`/`AKI`).\n\n",
+     "page": "sig/X509_BUILDER.md#val-issuetlsclient"
+    },
+    {
+     "kind": "val",
+     "name": "issueFromCsr",
+     "spec": "val issueFromCsr : CryptoRandom.source -> {\n  csr : X509Csr.csr,\n  issuerCert : X509.certificate,\n  issuerKey : PkiKey.private_key,\n  sigAlg : PkiAlg.sig_alg,\n  notBefore : DateTime.instant,\n  notAfter : DateTime.instant,\n  extraExtensions : X509Ext.extension list\n} -> X509.certificate",
+     "doc": "`issueFromCsr rng spec` verifies `csr`'s Proof-of-Possession signature and issues a signed X.509 v3 certificate from its subject and extensions.\n\n",
+     "page": "sig/X509_BUILDER.md#val-issuefromcsr"
+    }
+   ]
+  },
+  "X509_CRL": {
+   "doc": "RFC 5280 section 5 X.509 v2 Certificate Revocation Lists (CRLs), delta CRL\nmerging, reason codes, signature verification, and CRL issuance.\n\n",
+   "page": "sig/X509_CRL.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "crl_reason",
+     "spec": "datatype crl_reason =\n    Unspecified\n  | KeyCompromise\n  | CaCompromise\n  | AffiliationChanged\n  | Superseded\n  | CessationOfOperation\n  | CertificateHold\n  | RemoveFromCrl\n  | PrivilegeWithdrawn\n  | AaCompromise",
+     "doc": "RFC 5280 section 5.3.1 CRL revocation reason codes.\n\n",
+     "page": "sig/X509_CRL.md#type-crl_reason"
+    },
+    {
+     "kind": "type",
+     "name": "revoked_entry",
+     "spec": "type revoked_entry = {\n  serialNumber : IntInf.int,\n  revocationDate : DateTime.instant,\n  reason : crl_reason option,\n  invalidityDate : DateTime.instant option\n}",
+     "doc": "One revoked certificate entry in a CRL.\n\n",
+     "page": "sig/X509_CRL.md#type-revoked_entry"
+    },
+    {
+     "kind": "type",
+     "name": "crl",
+     "spec": "type crl = {\n  version : int,\n  signatureAlgorithm : PkiAlg.sig_alg,\n  issuer : PkiName.name,\n  thisUpdate : DateTime.instant,\n  nextUpdate : DateTime.instant option,\n  revoked : revoked_entry list,\n  crlNumber : IntInf.int option,\n  deltaCrlIndicator : IntInf.int option,\n  authorityKeyId : X509Ext.authority_key_id option,\n  extensions : X509Ext.extension list,\n  signatureBytes : Word8Vector.vector,\n  rawDer : Word8Vector.vector,\n  tbsDer : Word8Vector.vector\n}",
+     "doc": "Parsed X.509 CRL retaining exact verbatim `tbsDer`.\n\n",
+     "page": "sig/X509_CRL.md#type-crl"
+    },
+    {
+     "kind": "datatype",
+     "name": "check_result",
+     "spec": "datatype check_result =\n    NotRevoked\n  | Revoked of revoked_entry",
+     "doc": "Revocation lookup result for a certificate against a CRL.\n\n",
+     "page": "sig/X509_CRL.md#type-check_result"
+    },
+    {
+     "kind": "val",
+     "name": "parseDerWith",
+     "spec": "val parseDerWith : PkiConfig.parse_policy * PkiConfig.limits -> Word8Vector.vector -> crl",
+     "doc": "`parseDerWith (policy, limits) der` parses a DER X.509 CRL enforcing `maxCrlBytes` and `maxCrlEntries`.\n\n",
+     "page": "sig/X509_CRL.md#val-parsederwith"
+    },
+    {
+     "kind": "val",
+     "name": "parseDer",
+     "spec": "val parseDer : Word8Vector.vector -> crl",
+     "doc": "`parseDer der` parses a DER X.509 CRL under `WebPkiCompat` and `defaultLimits`.\n\n",
+     "page": "sig/X509_CRL.md#val-parseder"
+    },
+    {
+     "kind": "val",
+     "name": "parsePem",
+     "spec": "val parsePem : string -> crl",
+     "doc": "`parsePem pem` parses an `\"X509 CRL\"` PEM block.\n\n",
+     "page": "sig/X509_CRL.md#val-parsepem"
+    },
+    {
+     "kind": "val",
+     "name": "encodePem",
+     "spec": "val encodePem : crl -> string",
+     "doc": "`encodePem c` emits a canonical RFC 7468 `\"X509 CRL\"` PEM block.\n\n",
+     "page": "sig/X509_CRL.md#val-encodepem"
+    },
+    {
+     "kind": "val",
+     "name": "verifySignature",
+     "spec": "val verifySignature : {crl : crl, issuerKey : PkiKey.public_key} -> bool",
+     "doc": "`verifySignature {crl, issuerKey}` verifies the CRL signature over verbatim `#tbsDer crl`.\n\n",
+     "page": "sig/X509_CRL.md#val-verifysignature"
+    },
+    {
+     "kind": "val",
+     "name": "isFreshAt",
+     "spec": "val isFreshAt : crl * DateTime.instant -> bool",
+     "doc": "`isFreshAt (c, t)` checks `thisUpdate <= t` and (when `nextUpdate` is present) `t <= nextUpdate`.\n\n",
+     "page": "sig/X509_CRL.md#val-isfreshat"
+    },
+    {
+     "kind": "val",
+     "name": "mergeDelta",
+     "spec": "val mergeDelta : {base : crl, delta : crl} -> crl",
+     "doc": "`mergeDelta {base, delta}` merges a delta CRL onto `base` (handling `RemoveFromCrl` entries per RFC 5280 section 5.2.4).\n\n",
+     "page": "sig/X509_CRL.md#val-mergedelta"
+    },
+    {
+     "kind": "val",
+     "name": "checkCert",
+     "spec": "val checkCert : crl * IntInf.int -> check_result",
+     "doc": "`checkCert (c, serial)` looks up `serial` in `c`.\n\n",
+     "page": "sig/X509_CRL.md#val-checkcert"
+    },
+    {
+     "kind": "val",
+     "name": "issue",
+     "spec": "val issue : CryptoRandom.source -> {\n  issuer : PkiName.name,\n  issuerKey : PkiKey.private_key,\n  sigAlg : PkiAlg.sig_alg,\n  thisUpdate : DateTime.instant,\n  nextUpdate : DateTime.instant option,\n  crlNumber : IntInf.int option,\n  revoked : revoked_entry list\n} -> crl",
+     "doc": "`issue rng spec` creates and signs a canonical DER X.509 v2 CRL.\n\n",
+     "page": "sig/X509_CRL.md#val-issue"
+    }
+   ]
+  },
+  "X509_CSR": {
+   "doc": "RFC 2986 PKCS\\#10 Certificate Signing Requests (CSRs) for TLS / ACME\nautomation: DER/PEM parsing, Proof-of-Possession self-signature verification,\n`extensionRequest` extraction, and CSR creation.\n\n",
+   "page": "sig/X509_CSR.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "csr",
+     "spec": "type csr = {\n  version : int,\n  subject : PkiName.name,\n  publicKey : PkiKey.public_key,\n  requestedExtensions : X509Ext.extension list,\n  signatureAlgorithm : PkiAlg.sig_alg,\n  signatureBytes : Word8Vector.vector,\n  rawDer : Word8Vector.vector,\n  criDer : Word8Vector.vector\n}",
+     "doc": "A parsed or constructed PKCS\\#10 Certificate Signing Request.\n\n",
+     "page": "sig/X509_CSR.md#type-csr"
+    },
+    {
+     "kind": "val",
+     "name": "parseDerWith",
+     "spec": "val parseDerWith : PkiConfig.parse_policy * PkiConfig.limits -> Word8Vector.vector -> csr",
+     "doc": "`parseDerWith (policy, limits) der` parses a DER PKCS\\#10 CSR retaining exact `criDer`.\n\n",
+     "page": "sig/X509_CSR.md#val-parsederwith"
+    },
+    {
+     "kind": "val",
+     "name": "parseDer",
+     "spec": "val parseDer : Word8Vector.vector -> csr",
+     "doc": "`parseDer der` parses a strict DER PKCS\\#10 CSR.\n\n",
+     "page": "sig/X509_CSR.md#val-parseder"
+    },
+    {
+     "kind": "val",
+     "name": "parsePem",
+     "spec": "val parsePem : string -> csr",
+     "doc": "`parsePem pem` parses a `\"CERTIFICATE REQUEST\"` (or `\"NEW CERTIFICATE REQUEST\"`) PEM block.\n\n",
+     "page": "sig/X509_CSR.md#val-parsepem"
+    },
+    {
+     "kind": "val",
+     "name": "encodePem",
+     "spec": "val encodePem : csr -> string",
+     "doc": "`encodePem c` emits a canonical RFC 7468 `\"CERTIFICATE REQUEST\"` PEM block.\n\n",
+     "page": "sig/X509_CSR.md#val-encodepem"
+    },
+    {
+     "kind": "val",
+     "name": "verifyPop",
+     "spec": "val verifyPop : csr -> bool",
+     "doc": "`verifyPop c` verifies the CSR Proof-of-Possession signature over verbatim `#criDer c` using `#publicKey c`.\n\n",
+     "page": "sig/X509_CSR.md#val-verifypop"
+    },
+    {
+     "kind": "val",
+     "name": "create",
+     "spec": "val create : CryptoRandom.source -> {\n  subject : PkiName.name,\n  key : PkiKey.private_key,\n  sigAlg : PkiAlg.sig_alg,\n  sans : PkiName.general_name list,\n  extensions : X509Ext.extension list\n} -> csr",
+     "doc": "`create rng spec` generates and signs a new RFC 2986 PKCS\\#10 CSR (including optional SANs and extensions via `pkcs-9-at-extensionRequest`).\n\n",
+     "page": "sig/X509_CSR.md#val-create"
+    }
+   ]
+  },
+  "X509_EXT": {
+   "doc": "RFC 5280, CA/B Forum WebPKI, RFC 6962 (CT), and RFC 7633 (TLS Feature)\nX.509 v3 extension codecs.\n\n",
+   "page": "sig/X509_EXT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "key_usage",
+     "spec": "type key_usage = {\n  digitalSignature : bool,\n  contentCommitment : bool,\n  keyEncipherment : bool,\n  dataEncipherment : bool,\n  keyAgreement : bool,\n  keyCertSign : bool,\n  cRLSign : bool,\n  encipherOnly : bool,\n  decipherOnly : bool\n}",
+     "doc": "RFC 5280 section 4.2.1.3 `KeyUsage` bit flags.\n\n",
+     "page": "sig/X509_EXT.md#type-key_usage"
+    },
+    {
+     "kind": "val",
+     "name": "emptyKeyUsage",
+     "spec": "val emptyKeyUsage : key_usage",
+     "doc": "Empty `KeyUsage` (all flags false).\n\n",
+     "page": "sig/X509_EXT.md#val-emptykeyusage"
+    },
+    {
+     "kind": "type",
+     "name": "basic_constraints",
+     "spec": "type basic_constraints = {\n  isCa : bool,\n  pathLenConstraint : int option\n}",
+     "doc": "RFC 5280 section 4.2.1.9 `BasicConstraints`.\n\n",
+     "page": "sig/X509_EXT.md#type-basic_constraints"
+    },
+    {
+     "kind": "type",
+     "name": "general_subtree",
+     "spec": "type general_subtree = {\n  base : PkiName.general_name,\n  minimum : int,\n  maximum : int option\n}",
+     "doc": "RFC 5280 section 4.2.1.10 `GeneralSubtree` (inside `NameConstraints`).\n\n",
+     "page": "sig/X509_EXT.md#type-general_subtree"
+    },
+    {
+     "kind": "type",
+     "name": "name_constraints",
+     "spec": "type name_constraints = {\n  permitted : general_subtree list,\n  excluded : general_subtree list\n}",
+     "doc": "RFC 5280 section 4.2.1.10 `NameConstraints`.\n\n",
+     "page": "sig/X509_EXT.md#type-name_constraints"
+    },
+    {
+     "kind": "type",
+     "name": "authority_key_id",
+     "spec": "type authority_key_id = {\n  keyIdentifier : Word8Vector.vector option,\n  authorityCertIssuer : PkiName.general_name list,\n  authorityCertSerialNumber : IntInf.int option\n}",
+     "doc": "RFC 5280 section 4.2.1.1 `AuthorityKeyIdentifier`.\n\n",
+     "page": "sig/X509_EXT.md#type-authority_key_id"
+    },
+    {
+     "kind": "type",
+     "name": "access_desc",
+     "spec": "type access_desc = {\n  accessMethod : Asn1Oid.oid,\n  accessLocation : PkiName.general_name\n}",
+     "doc": "RFC 5280 section 4.2.2.1 `AccessDescription` (AIA / SIA).\n\n",
+     "page": "sig/X509_EXT.md#type-access_desc"
+    },
+    {
+     "kind": "type",
+     "name": "dist_point",
+     "spec": "type dist_point = {\n  fullNames : PkiName.general_name list,\n  crlIssuer : PkiName.general_name list\n}",
+     "doc": "RFC 5280 section 4.2.1.13 `DistributionPoint` (CRL Distribution Points).\n\n",
+     "page": "sig/X509_EXT.md#type-dist_point"
+    },
+    {
+     "kind": "type",
+     "name": "policy_constraints",
+     "spec": "type policy_constraints = {\n  requireExplicitPolicy : int option,\n  inhibitPolicyMapping : int option\n}",
+     "doc": "RFC 5280 section 4.2.1.11 `PolicyConstraints`.\n\n",
+     "page": "sig/X509_EXT.md#type-policy_constraints"
+    },
+    {
+     "kind": "datatype",
+     "name": "ext_value",
+     "spec": "datatype ext_value =\n    ExtBasicConstraints of basic_constraints\n  | ExtKeyUsage of key_usage\n  | ExtExtKeyUsage of Asn1Oid.oid list\n  | ExtSubjectAltName of PkiName.general_name list\n  | ExtIssuerAltName of PkiName.general_name list\n  | ExtSubjectKeyId of Word8Vector.vector\n  | ExtAuthorityKeyId of authority_key_id\n  | ExtNameConstraints of name_constraints\n  | ExtCertificatePolicies of Asn1Oid.oid list\n  | ExtPolicyMappings of (Asn1Oid.oid * Asn1Oid.oid) list\n  | ExtPolicyConstraints of policy_constraints\n  | ExtInhibitAnyPolicy of int\n  | ExtCrlDistPoints of dist_point list\n  | ExtFreshestCrl of dist_point list\n  | ExtAuthorityInfoAccess of access_desc list\n  | ExtSubjectInfoAccess of access_desc list\n  | ExtOcspNoCheck\n  | ExtTlsFeature of int list\n  | ExtCtPrecertScts of Word8Vector.vector\n  | ExtCtPrecertPoison\n  | ExtUnknown of Word8Vector.vector",
+     "doc": "Decoded X.509 v3 extension payload.\n\n",
+     "page": "sig/X509_EXT.md#type-ext_value"
+    },
+    {
+     "kind": "type",
+     "name": "extension",
+     "spec": "type extension = {\n  oid : Asn1Oid.oid,\n  critical : bool,\n  rawValue : Word8Vector.vector,\n  parsed : ext_value\n}",
+     "doc": "One parsed or constructed X.509 v3 `Extension`.\n\n",
+     "page": "sig/X509_EXT.md#type-extension"
+    },
+    {
+     "kind": "val",
+     "name": "make",
+     "spec": "val make : {critical : bool, value : ext_value} -> extension",
+     "doc": "`make {critical, value}` constructs a canonical DER-encoded `extension` from typed `value`.\n\n",
+     "page": "sig/X509_EXT.md#val-make"
+    },
+    {
+     "kind": "val",
+     "name": "parseExtension",
+     "spec": "val parseExtension : Asn1.tlv -> extension",
+     "doc": "`parseExtension tlv` decodes one `Extension` (`SEQUENCE { extnID, critical OPTIONAL, extnValue }`) TLV.\n\n",
+     "page": "sig/X509_EXT.md#val-parseextension"
+    },
+    {
+     "kind": "val",
+     "name": "encodeExtension",
+     "spec": "val encodeExtension : extension -> Asn1.tlv",
+     "doc": "`encodeExtension ext` encodes `ext` as a canonical DER `Extension` TLV.\n\n",
+     "page": "sig/X509_EXT.md#val-encodeextension"
+    },
+    {
+     "kind": "val",
+     "name": "parseExtensions",
+     "spec": "val parseExtensions : {maxExtensions : int} -> Asn1.tlv -> extension list",
+     "doc": "`parseExtensions {maxExtensions} tlv` decodes `Extensions` (`SEQUENCE OF Extension`), rejecting duplicate OIDs and exceeding `maxExtensions`.\n\n",
+     "page": "sig/X509_EXT.md#val-parseextensions"
+    },
+    {
+     "kind": "val",
+     "name": "encodeExtensions",
+     "spec": "val encodeExtensions : extension list -> Asn1.tlv",
+     "doc": "`encodeExtensions exts` encodes a non-empty list of extensions as `SEQUENCE OF Extension`.\n\n",
+     "page": "sig/X509_EXT.md#val-encodeextensions"
+    }
+   ]
+  },
+  "X509_OCSP": {
+   "doc": "RFC 6960 / RFC 5019 Online Certificate Status Protocol (OCSP) request\nbuilder, response parser, responder verification, and TLS OCSP Stapling\nvalidator (transport-agnostic; zero socket/HTTP dependency).\n\n",
+   "page": "sig/X509_OCSP.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "response_status",
+     "spec": "datatype response_status =\n    Successful\n  | MalformedRequest\n  | InternalError\n  | TryLater\n  | SigRequired\n  | Unauthorized",
+     "doc": "Top-level RFC 6960 section 4.2.1 `OCSPResponseStatus`.\n\n",
+     "page": "sig/X509_OCSP.md#type-response_status"
+    },
+    {
+     "kind": "datatype",
+     "name": "cert_status",
+     "spec": "datatype cert_status =\n    Good\n  | Revoked of {revocationTime : DateTime.instant, reason : X509Crl.crl_reason option}\n  | Unknown",
+     "doc": "Per-certificate OCSP revocation status.\n\n",
+     "page": "sig/X509_OCSP.md#type-cert_status"
+    },
+    {
+     "kind": "type",
+     "name": "cert_id",
+     "spec": "type cert_id = {\n  hashAlgorithm : PkiAlg.hash_alg,\n  issuerNameHash : Word8Vector.vector,\n  issuerKeyHash : Word8Vector.vector,\n  serialNumber : IntInf.int\n}",
+     "doc": "RFC 6960 `CertID`.\n\n",
+     "page": "sig/X509_OCSP.md#type-cert_id"
+    },
+    {
+     "kind": "type",
+     "name": "single_response",
+     "spec": "type single_response = {\n  certId : cert_id,\n  status : cert_status,\n  thisUpdate : DateTime.instant,\n  nextUpdate : DateTime.instant option\n}",
+     "doc": "One `SingleResponse` inside `BasicOCSPResponse`.\n\n",
+     "page": "sig/X509_OCSP.md#type-single_response"
+    },
+    {
+     "kind": "type",
+     "name": "basic_response",
+     "spec": "type basic_response = {\n  producedAt : DateTime.instant,\n  responses : single_response list,\n  nonce : Word8Vector.vector option,\n  certs : X509.certificate list,\n  signatureAlgorithm : PkiAlg.sig_alg,\n  signatureBytes : Word8Vector.vector,\n  tbsResponseDataDer : Word8Vector.vector\n}",
+     "doc": "Parsed `BasicOCSPResponse` retaining verbatim `tbsResponseDataDer`.\n\n",
+     "page": "sig/X509_OCSP.md#type-basic_response"
+    },
+    {
+     "kind": "type",
+     "name": "response",
+     "spec": "type response = {\n  status : response_status,\n  basic : basic_response option\n}",
+     "doc": "Parsed outer `OCSPResponse`.\n\n",
+     "page": "sig/X509_OCSP.md#type-response"
+    },
+    {
+     "kind": "val",
+     "name": "makeCertId",
+     "spec": "val makeCertId : {hash : PkiAlg.hash_alg, issuer : X509.certificate, subject : X509.certificate} -> cert_id",
+     "doc": "`makeCertId {hash, issuer, subject}` builds the RFC 6960 `CertID` for `subject` under `issuer`.\n\n",
+     "page": "sig/X509_OCSP.md#val-makecertid"
+    },
+    {
+     "kind": "val",
+     "name": "buildRequest",
+     "spec": "val buildRequest : {certIds : cert_id list, nonce : Word8Vector.vector option} -> Word8Vector.vector",
+     "doc": "`buildRequest {certIds, nonce}` encodes a DER RFC 6960 `OCSPRequest` (with optional `id-pkix-ocsp-nonce`).\n\n",
+     "page": "sig/X509_OCSP.md#val-buildrequest"
+    },
+    {
+     "kind": "val",
+     "name": "parseResponse",
+     "spec": "val parseResponse : Word8Vector.vector -> response",
+     "doc": "`parseResponse der` decodes a DER `OCSPResponse` (and embedded `BasicOCSPResponse` if `Successful`).\n\n",
+     "page": "sig/X509_OCSP.md#val-parseresponse"
+    },
+    {
+     "kind": "val",
+     "name": "verifyStapled",
+     "spec": "val verifyStapled : {\n  responseDer : Word8Vector.vector,\n  subject : X509.certificate,\n  issuer : X509.certificate,\n  verifyTime : DateTime.instant,\n  expectedNonce : Word8Vector.vector option\n} -> cert_status option",
+     "doc": "`verifyStapled spec` verifies a TLS stapled OCSP response (signature, delegated responder EKU, CertID, nonce, and freshness), returning `SOME status` or `NONE`.\n\n",
+     "page": "sig/X509_OCSP.md#val-verifystapled"
+    },
+    {
+     "kind": "val",
+     "name": "issueBasicResponse",
+     "spec": "val issueBasicResponse : CryptoRandom.source -> {\n  responderCert : X509.certificate,\n  responderKey : PkiKey.private_key,\n  sigAlg : PkiAlg.sig_alg,\n  producedAt : DateTime.instant,\n  responses : single_response list,\n  nonce : Word8Vector.vector option,\n  includeCerts : X509.certificate list\n} -> Word8Vector.vector",
+     "doc": "`issueBasicResponse rng spec` constructs and signs a DER RFC 6960 `OCSPResponse` (for OCSP responders and integration testing).\n\n",
+     "page": "sig/X509_OCSP.md#val-issuebasicresponse"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Pki": "PKI",
+  "PkiAlg": "PKI_ALG",
+  "PkiCms": "PKI_CMS",
+  "PkiConfig": "PKI_CONFIG",
+  "PkiCt": "PKI_CT",
+  "PkiHost": "PKI_HOST",
+  "PkiKey": "PKI_KEY",
+  "PkiName": "PKI_NAME",
+  "PkiOid": "PKI_OID",
+  "PkiPkcs12": "PKI_PKCS12",
+  "PkiTrustStore": "PKI_TRUST_STORE",
+  "PkiTsa": "PKI_TSA",
+  "PkiVerify": "PKI_VERIFY",
+  "X509": "X509",
+  "X509Builder": "X509_BUILDER",
+  "X509Crl": "X509_CRL",
+  "X509Csr": "X509_CSR",
+  "X509Ext": "X509_EXT",
+  "X509Ocsp": "X509_OCSP"
+ }
+}

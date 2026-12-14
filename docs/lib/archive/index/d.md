@@ -1,11 +1,9 @@
 # Index: D
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) **d** [e](e.md) [f](f.md) [g](g.md) [i](i.md) [k](k.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) **d** [e](e.md) [f](f.md) [i](i.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md)
 
 - `decodeDosDateTime` (val): [ARCHIVE_TIME](../sig/ARCHIVE_TIME.md#val-decodedosdatetime)
 - `decodeDosPacked32` (val): [ARCHIVE_TIME](../sig/ARCHIVE_TIME.md#val-decodedospacked32)
-- `decryptBlock` (val): [ARCHIVE_AES](../sig/ARCHIVE_AES.md#val-decryptblock)
-- `decryptBlockInto` (val): [ARCHIVE_AES](../sig/ARCHIVE_AES.md#val-decryptblockinto)
 - `dosEpoch` (val): [ARCHIVE_TIME](../sig/ARCHIVE_TIME.md#val-dosepoch)
 - `DrivePrefix` (con): [ARCHIVE_PATH](../sig/ARCHIVE_PATH.md#con-driveprefix)
 

@@ -4,7 +4,7 @@
    ZipCrypto & WinZip AE-1/AE-2 encryption, constant-memory streaming, surgical
    lossless updating, and Zip-Slip / overlap-bomb defenses over lib/compress,
    lib/encoding, and lib/calendar. *)
-requires binary collections unicode encoding digest random calendar compress pretty archive end
+requires binary collections unicode encoding digest random calendar compress pretty archive crypto end
 exports (signature ZIP_FORMAT, structure ZipFormat,
          signature ZIP_CRYPTO, structure ZipCrypto,
          signature ZIP, structure Zip,

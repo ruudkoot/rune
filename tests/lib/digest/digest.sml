@@ -338,10 +338,76 @@ struct
       check ("PBKDF2-SHA512 dk=0", p512 ("password", "salt", 1, 0) = "")
     end
 
+  fun sha224Sha3Blake2Hkdf () =
+    let
+      fun hexV v = Hex.fromBytes (Byte.bytesToString v)
+      fun unhex s = Byte.stringToBytes (Option.valOf (Hex.toBytes s))
+    in
+      (* FIPS 180-4 SHA-224 *)
+      check ("SHA-224 empty", Hex.fromBytes (Sha224.digest "") = "d14a028c2a3a2bc9476102bb288234c415a2b01f828ea62ac5b3e42f");
+      check ("SHA-224 abc", Hex.fromBytes (Sha224.digest "abc") = "23097d223405d8228642a477bda255b32aadbce4bda0b3f7e36c9da7");
+
+      (* FIPS 202 SHA3-224/256/384/512 & SHAKE128/256 *)
+      check ("SHA3-224 empty", Hex.fromBytes (Sha3_224.digest "") = "6b4e03423667dbb73b6e15454f0eb1abd4597f9a1b078e3f5b5a6bc7");
+      check ("SHA3-256 empty", Hex.fromBytes (Sha3_256.digest "") = "a7ffc6f8bf1ed76651c14756a061d662f580ff4de43b49fa82d80a4b80f8434a");
+      check ("SHA3-256 abc", Hex.fromBytes (Sha3_256.digest "abc") = "3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532");
+      check ("SHA3-384 abc",
+             Hex.fromBytes (Sha3_384.digest "abc")
+             = "ec01498288516fc926459f58e2c6ad8df9b473cb0fc08c2596da7cf0e49be4b298d88cea927ac7f539f1edf228376d25");
+      check ("SHA3-512 abc",
+             Hex.fromBytes (Sha3_512.digest "abc")
+             = "b751850b1a57168a5693cd924b6b096e08f621827444f70d884f5d0240d2712e10e116e9192af3c91a7ec57647e3934057340b4cf408d5a56592f8274eec53f0");
+      check ("SHAKE128 empty 32",
+             hexV (Shake128.hashBytes (Byte.stringToBytes "", 32))
+             = "7f9c2ba4e88f827d616045507605853ed73b8093f6efbc88eb1a6eacfa66ef26");
+      check ("SHAKE256 abc 64",
+             hexV (Shake256.hashBytes (Byte.stringToBytes "abc", 64))
+             = "483366601360a8771c6863080cc4114d8db44530f8f1e1ee4f94ea37e78b5739d5a15bef186a5386c75744c0527e1faa9f8726e462a12a4feb06bd8801e751e4");
+
+      (* RFC 7693 BLAKE2b & BLAKE2s *)
+      check ("BLAKE2b-512 abc",
+             Hex.fromBytes (Blake2b512.digest "abc")
+             = "ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d17d87c5392aab792dc252d5de4533cc9518d38aa8dbf1925ab92386edd4009923");
+      check ("BLAKE2b-256 empty",
+             Hex.fromBytes (Blake2b256.digest "")
+             = "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8");
+      check ("BLAKE2s-256 abc",
+             Hex.fromBytes (Blake2s256.digest "abc")
+             = "508c5e8c327c14e2e1a72ba34eeb452f37458b209ed63a294d999b4c86675982");
+      check ("BLAKE2b chunked parity",
+             Blake2b512.finishBytes (Blake2b512.updateBytes (Blake2b512.update (Blake2b512.empty, times (200, "a")), Byte.stringToBytes (times (150, "b"))))
+             = Blake2b512.digestBytes (Byte.stringToBytes (times (200, "a") ^ times (150, "b"))));
+
+      (* RFC 5869 HKDF-SHA-256 Test Case 1 *)
+      let
+        val ikm1  = unhex "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"
+        val salt1 = unhex "000102030405060708090a0b0c"
+        val info1 = unhex "f0f1f2f3f4f5f6f7f8f9"
+        val prk1  = HkdfSha256.extract {salt = salt1, ikm = ikm1}
+        val okm1  = HkdfSha256.expand {prk = prk1, info = info1, length = 42}
+      in
+        check ("RFC 5869 TC1 PRK", hexV prk1 = "077709362c2e32df0ddc3f0dc47bba6390b6c73bb50f9c3122ec844ad7c2b3e5");
+        check ("RFC 5869 TC1 OKM", hexV okm1 = "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865")
+      end;
+
+      (* RFC 5869 Test Case 3 (empty salt & info) *)
+      let
+        val ikm3 = unhex "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"
+        val okm3 = HkdfSha256.derive {salt = Word8Vector.fromList [], ikm = ikm3, info = Word8Vector.fromList [], length = 42}
+      in
+        check ("RFC 5869 TC3 OKM", hexV okm3 = "8da4e775a563c18f715f802a063c5a31b8a11f5c5ee1879ec3454e5f3c738d2d9d201395faa4b61a96c8")
+      end;
+
+      (* ConstantTime branchless helpers *)
+      check ("ConstantTime.isZeroByte", ConstantTime.isZeroByte 0w0 = 0w1 andalso ConstantTime.isZeroByte 0w1 = 0w0 andalso ConstantTime.isZeroByte 0wxFF = 0w0);
+      check ("ConstantTime.selectByte", ConstantTime.selectByte (0w1, 0wxAB, 0wxCD) = 0wxAB andalso ConstantTime.selectByte (0w0, 0wxAB, 0wxCD) = 0wxCD);
+      check ("ConstantTime.lessThanU32", ConstantTime.lessThanU32 (0w3, 0w4) = 0w1 andalso ConstantTime.lessThanU32 (0w4, 0w4) = 0w0 andalso ConstantTime.lessThanU32 (0w5, 0w4) = 0w0)
+    end
+
   val tests =
     Test.describe "digest"
       [Test.it "fips" fips, Test.it "sha1-sha384-sha512" sha1AndSha2,
-       Test.it "pbkdf2" pbkdf2,
+       Test.it "pbkdf2" pbkdf2, Test.it "sha224-sha3-blake2-hkdf" sha224Sha3Blake2Hkdf,
        Test.it "rfc1321" rfc1321, Test.it "rfc4231" rfc4231,
        Test.it "rfc2202" rfc2202, Test.it "python" python, Test.it "pieces" pieces,
        Test.it "fnv1a" fnv1a, Test.it "constant-time-and-hex" constantTimeAndHex,

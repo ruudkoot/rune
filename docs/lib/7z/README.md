@@ -27,7 +27,7 @@ and symlink-jail escapes.
 | Signature |  |
 | --- | --- |
 | [`SEVEN_ZIP`](sig/SEVEN_ZIP.md) | Safe-by-default random-access 7z archive reader, multi-volume opener, validator, inspector, single-pass solid-block extractor, and one-shot creator (LZMA2, LZMA1, PPMd, BZip2, Deflate, Deflate64, Zstd, Copy, 11 BCJ/Delta/Swap filters + 4-stream BCJ2, 7zAES encrypted payloads &amp; headers, POSIX symlinks, SFX stubs, reproducible builds). |
-| [`SEVEN_ZIP_CRYPTO`](sig/SEVEN_ZIP_CRYPTO.md) | 7z `7zAES` (Method `06 F1 07 01`) encryption and decryption: variable-length salt/IV/cycles property codec, UTF-16LE password `2^N`\-round SHA-256 KDF with DoS cap, and zero-padded AES-256-CBC over `ArchiveAes`. |
+| [`SEVEN_ZIP_CRYPTO`](sig/SEVEN_ZIP_CRYPTO.md) | 7z `7zAES` (Method `06 F1 07 01`) encryption and decryption: variable-length salt/IV/cycles property codec, UTF-16LE password `2^N`\-round SHA-256 KDF with DoS cap, and zero-padded AES-256-CBC over `Aes`. |
 | [`SEVEN_ZIP_EDITOR`](sig/SEVEN_ZIP_EDITOR.md) | Surgical lossless 7z archive updater. |
 | [`SEVEN_ZIP_FORMAT`](sig/SEVEN_ZIP_FORMAT.md) | 7z wire-format types, SignatureHeader (32 B), REAL\_UINT64 codec, all 20+ official 7z method IDs, general Folder Coder DAG (incl. 4-stream BCJ2), StreamsInfo / FilesInfo property trees, UTF-16LE names, POSIX mode / symlink attributes, and `ArchivePath` / `ArchiveTime` bridges. |
 | [`SEVEN_ZIP_FS`](sig/SEVEN_ZIP_FS.md) | Single-pass solid-block-aware safe filesystem extraction and deterministic directory packing for `lib/7z` built over `ArchiveFs`. |

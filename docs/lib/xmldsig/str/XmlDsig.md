@@ -16,9 +16,8 @@
 structure XmlDsig :> XML_DSIG
 ```
 
-W3C XML Digital Signatures 1.1, ETSI XAdES-BES, X.509 DER via lib/asn1,
-pure-SML RSA PKCS\#1 v1.5, and deterministic RFC 6979 ECDSA P-256/P-384
-(docs/plans/lib/odf.md, M1).
+W3C XML Digital Signatures 1.1 and ETSI XAdES-BES over lib/crypto and lib/pki
+(docs/plans/lib/odf.md, M1; docs/plans/lib/pki.md, M11).
 
 ## Members
 

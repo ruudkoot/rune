@@ -30,6 +30,11 @@ end
    Implements: HMAC *)
 structure HmacSha1 = HmacFn (structure Hash = Sha1)
 
+(* HmacSha224: HMAC-SHA-224.
+
+   Implements: HMAC *)
+structure HmacSha224 = HmacFn (structure Hash = Sha224)
+
 (* HmacSha256: HMAC-SHA-256, the code RFC 4231's vectors check.
 
    Implements: HMAC *)
@@ -44,6 +49,16 @@ structure HmacSha384 = HmacFn (structure Hash = Sha384)
 
    Implements: HMAC *)
 structure HmacSha512 = HmacFn (structure Hash = Sha512)
+
+(* HmacSha3_256: HMAC-SHA3-256.
+
+   Implements: HMAC *)
+structure HmacSha3_256 = HmacFn (structure Hash = Sha3_256)
+
+(* HmacSha3_512: HMAC-SHA3-512.
+
+   Implements: HMAC *)
+structure HmacSha3_512 = HmacFn (structure Hash = Sha3_512)
 
 (* HmacMd5: HMAC-MD5, the code RFC 2104 and RFC 2202's vectors check.
 

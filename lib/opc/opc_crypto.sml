@@ -1,5 +1,5 @@
 (* Microsoft [MS-OFFCRYPTO] Agile (v4.4) and Standard (v2.2/3.2/4.2) Office
-   Document Cryptography over OpcCfb, ArchiveAes, and lib/digest
+   Document Cryptography over OpcCfb, Aes, and lib/digest
    (docs/plans/lib/ooxml.md, M3).
 
    Implements: OPC_CRYPTO *)
@@ -135,26 +135,25 @@ struct
     end
 
   fun randomBytes (rngSeed : Word64.word option, n : int) : Word8Vector.vector * Word64.word option =
-    let
-      val g0 =
-        case rngSeed of
-          SOME s => Random.fromSeed s
-        | NONE => Random.fromEntropy ()
-      val arr = Word8Array.array (n, 0w0)
-      fun fill (i, g) =
-        if i >= n then g
-        else
-          let val (w, g') = Random.word64 g
-              fun put (j, v) =
-                if j >= 8 orelse i + j >= n then ()
-                else (Word8Array.update (arr, i + j, Word8.fromInt (Word64.toInt (Word64.andb (v, 0wxFF))));
-                      put (j + 1, Word64.>> (v, 0w8)))
-          in put (0, w); fill (i + 8, g') end
-      val g1 = fill (0, g0)
-      val nextSeed = case rngSeed of NONE => NONE | SOME _ => SOME (#1 (Random.word64 g1))
-    in
-      (Word8Array.vector arr, nextSeed)
-    end
+    case rngSeed of
+      NONE => (CryptoRandom.osBytes n, NONE)
+    | SOME s =>
+        let
+          val g0 = Random.fromSeed s
+          val arr = Word8Array.array (n, 0w0)
+          fun fill (i, g) =
+            if i >= n then g
+            else
+              let val (w, g') = Random.word64 g
+                  fun put (j, v) =
+                    if j >= 8 orelse i + j >= n then ()
+                    else (Word8Array.update (arr, i + j, Word8.fromInt (Word64.toInt (Word64.andb (v, 0wxFF))));
+                          put (j + 1, Word64.>> (v, 0w8)))
+              in put (0, w); fill (i + 8, g') end
+          val g1 = fill (0, g0)
+        in
+          (Word8Array.vector arr, SOME (#1 (Random.word64 g1)))
+        end
 
   (* ---- Agile password key derivation ([MS-OFFCRYPTO] section 2.3.4.11) ---- *)
 
@@ -384,16 +383,16 @@ struct
           let
             val keyBytes = keyBits div 8
             val rawKey = standardDeriveAesKey (salt, password, keyBytes)
-            val aesKey = ArchiveAes.expandKey rawKey
-            val verif = ArchiveAes.ecbDecrypt {key = aesKey, data = encVerifier}
-            val verifHashDec = ArchiveAes.ecbDecrypt {key = aesKey, data = encVerifierHash}
+            val aesKey = Aes.expandKey rawKey
+            val verif = Aes.ecbDecrypt {key = aesKey, data = encVerifier}
+            val verifHashDec = Aes.ecbDecrypt {key = aesKey, data = encVerifierHash}
             val expectedHash = Sha1.digestBytes verif
             val actualHash = Word8VectorSlice.vector (Word8VectorSlice.slice (verifHashDec, 0, SOME 20))
             val () =
               if not (ConstantTime.equalBytes (expectedHash, actualHash)) then
                 fail (WrongPassword, "wrong password for Standard encrypted Office package")
               else ()
-            val decPadded = ArchiveAes.ecbDecrypt {key = aesKey, data = encBody}
+            val decPadded = Aes.ecbDecrypt {key = aesKey, data = encBody}
           in
             Word8VectorSlice.vector (Word8VectorSlice.slice (decPadded, 0, SOME origLen))
           end
@@ -411,20 +410,20 @@ struct
             val kdKeyBytes = kdKeyBits div 8
             val hSpin = agileSpinHash (pkHashAlg, pkSalt, password, pkSpinCount)
             val pkIv = padOrTrunc (pkSalt, 16, 0wx36)
-            val kVerifIn = ArchiveAes.expandKey (agileDeriveKey (pkHashAlg, hSpin, blkVerifierInput, pkKeyBytes))
-            val kVerifVal = ArchiveAes.expandKey (agileDeriveKey (pkHashAlg, hSpin, blkVerifierValue, pkKeyBytes))
-            val decInput = ArchiveAes.cbcDecrypt {key = kVerifIn, iv = pkIv, data = encVerifInput}
-            val decHash = ArchiveAes.cbcDecrypt {key = kVerifVal, iv = pkIv, data = encVerifHash}
+            val kVerifIn = Aes.expandKey (agileDeriveKey (pkHashAlg, hSpin, blkVerifierInput, pkKeyBytes))
+            val kVerifVal = Aes.expandKey (agileDeriveKey (pkHashAlg, hSpin, blkVerifierValue, pkKeyBytes))
+            val decInput = Aes.cbcDecrypt {key = kVerifIn, iv = pkIv, data = encVerifInput}
+            val decHash = Aes.cbcDecrypt {key = kVerifVal, iv = pkIv, data = encVerifHash}
             val computed = hashBytes (pkHashAlg, decInput)
             val actual = Word8VectorSlice.vector (Word8VectorSlice.slice (decHash, 0, SOME (Int.min (pkHashSize, Word8Vector.length decHash))))
             val () =
               if not (ConstantTime.equalBytes (computed, actual)) then
                 fail (WrongPassword, "wrong password for Agile encrypted Office package")
               else ()
-            val kSecretWrap = ArchiveAes.expandKey (agileDeriveKey (pkHashAlg, hSpin, blkKeyValue, pkKeyBytes))
+            val kSecretWrap = Aes.expandKey (agileDeriveKey (pkHashAlg, hSpin, blkKeyValue, pkKeyBytes))
             val secretRaw = Word8VectorSlice.vector (Word8VectorSlice.slice (
-              ArchiveAes.cbcDecrypt {key = kSecretWrap, iv = pkIv, data = encKeyValue}, 0, SOME kdKeyBytes))
-            val secretKey = ArchiveAes.expandKey secretRaw
+              Aes.cbcDecrypt {key = kSecretWrap, iv = pkIv, data = encKeyValue}, 0, SOME kdKeyBytes))
+            val secretKey = Aes.expandKey secretRaw
             val () =
               case (integrity, #verifyDataIntegrity opts) of
                 (SOME {encHmacKey, encHmacValue}, true) =>
@@ -432,9 +431,9 @@ struct
                     val ivKey = agileDeriveIv (kdHashAlg, kdSalt, blkHmacKey, 16)
                     val ivVal = agileDeriveIv (kdHashAlg, kdSalt, blkHmacValue, 16)
                     val hmacKey = Word8VectorSlice.vector (Word8VectorSlice.slice (
-                      ArchiveAes.cbcDecrypt {key = secretKey, iv = ivKey, data = encHmacKey}, 0, SOME kdHashSize))
+                      Aes.cbcDecrypt {key = secretKey, iv = ivKey, data = encHmacKey}, 0, SOME kdHashSize))
                     val expectedHmac = Word8VectorSlice.vector (Word8VectorSlice.slice (
-                      ArchiveAes.cbcDecrypt {key = secretKey, iv = ivVal, data = encHmacValue}, 0, SOME kdHashSize))
+                      Aes.cbcDecrypt {key = secretKey, iv = ivVal, data = encHmacValue}, 0, SOME kdHashSize))
                     val actualHmac = hmacBytes (kdHashAlg, hmacKey, pkgBytes)
                   in
                     if not (ConstantTime.equalBytes (expectedHmac, actualHmac)) then
@@ -455,7 +454,7 @@ struct
                            else ()
                   val segCt = Word8VectorSlice.vector (Word8VectorSlice.slice (encBody, off, SOME chunkLen))
                   val segIv = agileDeriveIv (kdHashAlg, kdSalt, le32Bytes segIdx, 16)
-                  val segPt = ArchiveAes.cbcDecrypt {key = secretKey, iv = segIv, data = segCt}
+                  val segPt = Aes.cbcDecrypt {key = secretKey, iv = segIv, data = segCt}
                   val take = Int.min (rem, Word8Vector.length segPt)
                 in
                   ByteBuf.pushSlice (outBuf, Word8VectorSlice.slice (segPt, 0, SOME take));
@@ -498,7 +497,7 @@ struct
             val (verifInput, s4) = randomBytes (s3, 16)
             val (hmacKey, _) = randomBytes (s4, hSize)
 
-            val secretKey = ArchiveAes.expandKey secretRaw
+            val secretKey = Aes.expandKey secretRaw
             (* Encrypt 4096-byte segments *)
             val pkgBuf = ByteBuf.new (8 + origLen + 16)
             val () = ByteBuf.pushBytes (pkgBuf, lenHdrVec)
@@ -509,7 +508,7 @@ struct
                   val take = Int.min (4096, origLen - off)
                   val segPt = Word8VectorSlice.vector (Word8VectorSlice.slice (packageBytes, off, SOME take))
                   val segIv = agileDeriveIv (hashAlg, kdSalt, le32Bytes segIdx, 16)
-                  val segCt = ArchiveAes.cbcEncryptZeroPad {key = secretKey, iv = segIv, data = segPt}
+                  val segCt = Aes.cbcEncryptZeroPad {key = secretKey, iv = segIv, data = segPt}
                 in
                   ByteBuf.pushBytes (pkgBuf, segCt);
                   encSeg (segIdx + 1, off + take)
@@ -521,18 +520,18 @@ struct
             val hmacVal = hmacBytes (hashAlg, hmacKey, encPkgBytes)
             val ivHmacKey = agileDeriveIv (hashAlg, kdSalt, blkHmacKey, 16)
             val ivHmacVal = agileDeriveIv (hashAlg, kdSalt, blkHmacValue, 16)
-            val encHmacKey = ArchiveAes.cbcEncrypt {key = secretKey, iv = ivHmacKey, data = zeroPad16 hmacKey}
-            val encHmacVal = ArchiveAes.cbcEncrypt {key = secretKey, iv = ivHmacVal, data = zeroPad16 hmacVal}
+            val encHmacKey = Aes.cbcEncrypt {key = secretKey, iv = ivHmacKey, data = zeroPad16 hmacKey}
+            val encHmacVal = Aes.cbcEncrypt {key = secretKey, iv = ivHmacVal, data = zeroPad16 hmacVal}
 
             (* Password keyEncryptor *)
             val hSpin = agileSpinHash (hashAlg, pkSalt, password, spinCount)
             val pkIv = padOrTrunc (pkSalt, 16, 0wx36)
-            val kVerifIn = ArchiveAes.expandKey (agileDeriveKey (hashAlg, hSpin, blkVerifierInput, keyBytes))
-            val kVerifVal = ArchiveAes.expandKey (agileDeriveKey (hashAlg, hSpin, blkVerifierValue, keyBytes))
-            val kSecretWrap = ArchiveAes.expandKey (agileDeriveKey (hashAlg, hSpin, blkKeyValue, keyBytes))
-            val encVerifInput = ArchiveAes.cbcEncrypt {key = kVerifIn, iv = pkIv, data = zeroPad16 verifInput}
-            val encVerifHash = ArchiveAes.cbcEncrypt {key = kVerifVal, iv = pkIv, data = zeroPad16 (hashBytes (hashAlg, verifInput))}
-            val encKeyValue = ArchiveAes.cbcEncrypt {key = kSecretWrap, iv = pkIv, data = zeroPad16 secretRaw}
+            val kVerifIn = Aes.expandKey (agileDeriveKey (hashAlg, hSpin, blkVerifierInput, keyBytes))
+            val kVerifVal = Aes.expandKey (agileDeriveKey (hashAlg, hSpin, blkVerifierValue, keyBytes))
+            val kSecretWrap = Aes.expandKey (agileDeriveKey (hashAlg, hSpin, blkKeyValue, keyBytes))
+            val encVerifInput = Aes.cbcEncrypt {key = kVerifIn, iv = pkIv, data = zeroPad16 verifInput}
+            val encVerifHash = Aes.cbcEncrypt {key = kVerifVal, iv = pkIv, data = zeroPad16 (hashBytes (hashAlg, verifInput))}
+            val encKeyValue = Aes.cbcEncrypt {key = kSecretWrap, iv = pkIv, data = zeroPad16 secretRaw}
 
             val enc = XmlBuild.ns {prefix = NONE, uri = nsEnc}
             val pwd = XmlBuild.ns {prefix = SOME "p", uri = nsPwd}
@@ -597,10 +596,10 @@ struct
             val (salt, s1) = randomBytes (#rngSeed opts, 16)
             val (verifier, _) = randomBytes (s1, 16)
             val rawKey = standardDeriveAesKey (salt, password, keyBytes)
-            val aesKey = ArchiveAes.expandKey rawKey
-            val encVerif = ArchiveAes.ecbEncryptZeroPad {key = aesKey, data = verifier}
-            val encVerifHash = ArchiveAes.ecbEncryptZeroPad {key = aesKey, data = Sha1.digestBytes verifier}
-            val encBody = ArchiveAes.ecbEncryptZeroPad {key = aesKey, data = packageBytes}
+            val aesKey = Aes.expandKey rawKey
+            val encVerif = Aes.ecbEncryptZeroPad {key = aesKey, data = verifier}
+            val encVerifHash = Aes.ecbEncryptZeroPad {key = aesKey, data = Sha1.digestBytes verifier}
+            val encBody = Aes.ecbEncryptZeroPad {key = aesKey, data = packageBytes}
             val encPkgBytes = Word8Vector.concat [lenHdrVec, encBody]
             val cspName = Encoding.encodeString (Encoding.Utf16LE, "Microsoft Enhanced RSA and AES Cryptographic Provider\000")
             val hdrLen = 32 + Word8Vector.length cspName

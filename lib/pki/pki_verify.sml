@@ -1,0 +1,458 @@
+(* PkiVerify: Bounded multi-path DAG certificate chain builder and dual
+   WebPKI (RFC 9525 / CA/B Forum) + RFC 5280 section 6 PKIX verifier
+   (docs/plans/lib/pki.md, M8).
+
+   Implements: PKI_VERIFY *)
+structure PkiVerify :> PKI_VERIFY =
+struct
+  datatype profile = WebPkiProfile | PkixProfile
+  datatype revocation_mode = NoRevocation | StapledOcspOnly | SoftFail | HardFail
+
+  type verify_error = {kind : PkiConfig.error_kind, depth : int, message : string}
+
+  type verify_options = {
+    profile : profile,
+    verifyTime : DateTime.instant,
+    trustStore : PkiTrustStore.store,
+    intermediates : X509.certificate list,
+    requiredEku : Asn1Oid.oid option,
+    host : PkiHost.host_id option,
+    allowCommonNameFallback : bool,
+    minRsaBits : int,
+    allowSha1 : bool,
+    requireCtScts : int,
+    ctLogs : PkiCt.ct_log list,
+    stapledOcsp : Word8Vector.vector option,
+    tlsSctList : Word8Vector.vector option,
+    crls : X509Crl.crl list,
+    revocationMode : revocation_mode,
+    fetchCrl : (string -> Word8Vector.vector option) option,
+    fetchOcsp : ({url : string, requestDer : Word8Vector.vector} -> Word8Vector.vector option) option,
+    spkiPinsSha256 : Word8Vector.vector list,
+    initialPolicySet : Asn1Oid.oid list,
+    requireExplicitPolicy : bool,
+    inhibitPolicyMapping : bool,
+    inhibitAnyPolicy : bool,
+    limits : PkiConfig.limits
+  }
+
+  type verify_result = {
+    valid : bool,
+    verifiedChain : X509.certificate list,
+    validPolicies : Asn1Oid.oid list,
+    ocspStatus : X509Ocsp.cert_status option,
+    validScts : int,
+    errors : verify_error list
+  }
+
+  fun defaultWebPkiOptions {trustStore, verifyTime} : verify_options = {
+    profile = WebPkiProfile, verifyTime = verifyTime, trustStore = trustStore, intermediates = [],
+    requiredEku = SOME PkiOid.ekuServerAuth, host = NONE, allowCommonNameFallback = false,
+    minRsaBits = 2048, allowSha1 = false, requireCtScts = 0, ctLogs = [],
+    stapledOcsp = NONE, tlsSctList = NONE, crls = [], revocationMode = StapledOcspOnly,
+    fetchCrl = NONE, fetchOcsp = NONE, spkiPinsSha256 = [],
+    initialPolicySet = [PkiOid.anyPolicy], requireExplicitPolicy = false,
+    inhibitPolicyMapping = false, inhibitAnyPolicy = false, limits = PkiConfig.defaultLimits
+  }
+
+  fun defaultPkixOptions {trustStore, verifyTime} : verify_options = {
+    profile = PkixProfile, verifyTime = verifyTime, trustStore = trustStore, intermediates = [],
+    requiredEku = NONE, host = NONE, allowCommonNameFallback = true,
+    minRsaBits = 1024, allowSha1 = true, requireCtScts = 0, ctLogs = [],
+    stapledOcsp = NONE, tlsSctList = NONE, crls = [], revocationMode = NoRevocation,
+    fetchCrl = NONE, fetchOcsp = NONE, spkiPinsSha256 = [],
+    initialPolicySet = [PkiOid.anyPolicy], requireExplicitPolicy = false,
+    inhibitPolicyMapping = false, inhibitAnyPolicy = false, limits = PkiConfig.defaultLimits
+  }
+
+  fun verifyPins {chain : X509.certificate list, spkiPinsSha256 : Word8Vector.vector list} : bool =
+    null spkiPinsSha256 orelse
+    List.exists (fn cert =>
+      let val fp = X509.spkiSha256 cert
+      in List.exists (fn pin => ConstantTime.equalBytes (fp, pin)) spkiPinsSha256 end) chain
+
+  fun fpHex (c : X509.certificate) : string =
+    Hex.fromBytes (Byte.bytesToString (X509.fingerprintSha256 c))
+
+  fun hasCriticalUnknownExt (cert : X509.certificate) : Asn1Oid.oid option =
+    case List.find (fn e =>
+      #critical e andalso
+      (case #parsed e of X509Ext.ExtUnknown _ => true | X509Ext.ExtCtPrecertPoison => true | _ => false)) (#extensions cert) of
+      SOME e => SOME (#oid e)
+    | NONE => NONE
+
+  fun checkKeyStrength (opts : verify_options, depth : int, cert : X509.certificate) : verify_error option =
+    case #publicKey cert of
+      PkiKey.PubRsa r =>
+        let val bits = Rsa.keyBits r
+        in
+          if bits < #minRsaBits opts then
+            SOME {kind = PkiConfig.WeakAlgorithm, depth = depth, message = "RSA key size " ^ Int.toString bits ^ " below minimum " ^ Int.toString (#minRsaBits opts)}
+          else if bits > #maxRsaBits (#limits opts) then
+            SOME {kind = PkiConfig.SecurityLimitExceeded, depth = depth, message = "RSA key size exceeds maxRsaBits"}
+          else NONE
+        end
+    | _ => NONE
+
+  fun checkSigPolicy (opts : verify_options, depth : int, cert : X509.certificate, isAnchor : bool) : verify_error option =
+    if isAnchor then NONE
+    else if not (#allowSha1 opts) andalso PkiAlg.isWeakSigAlg (#signatureAlgorithm cert) then
+      SOME {kind = PkiConfig.WeakAlgorithm, depth = depth, message = "weak signature algorithm " ^ PkiAlg.sigAlgToString (#signatureAlgorithm cert) ^ " disallowed"}
+    else NONE
+
+  fun checkTime (opts : verify_options, depth : int, cert : X509.certificate) : verify_error option =
+    if DateTime.compareInstant (#verifyTime opts, #notBefore cert) = LESS then
+      SOME {kind = PkiConfig.NotYetValid, depth = depth, message = "certificate is not yet valid"}
+    else if DateTime.compareInstant (#verifyTime opts, #notAfter cert) = GREATER then
+      SOME {kind = PkiConfig.Expired, depth = depth, message = "certificate has expired"}
+    else NONE
+
+  fun ekuAllows (opts : verify_options, ekusOpt : Asn1Oid.oid list option, reqEku : Asn1Oid.oid) : bool =
+    case ekusOpt of
+      NONE => true
+    | SOME ekus =>
+        List.exists (fn o' => o' = reqEku orelse (#profile opts = PkixProfile andalso o' = PkiOid.ekuAny)
+                              orelse (o' = PkiOid.ekuAny)) ekus
+
+  (* RFC 5280 section 6 policy tracking over a chain root -> ... -> leaf *)
+  fun evaluatePolicies (opts : verify_options, rootToLeaf : X509.certificate list) : bool * Asn1Oid.oid list * string option =
+    let
+      val n = length rootToLeaf - 1 (* number of non-anchor certs *)
+      val explicitRef = ref (if #requireExplicitPolicy opts then 0 else n + 1)
+      val inhMapRef = ref (if #inhibitPolicyMapping opts then 0 else n + 1)
+      val inhAnyRef = ref (if #inhibitAnyPolicy opts then 0 else n + 1)
+      val curPolsRef = ref (#initialPolicySet opts)
+      fun oidMem (o', xs) = List.exists (fn x => x = o') xs
+      fun dedup [] = [] | dedup (x :: xs) = if oidMem (x, xs) then dedup xs else x :: dedup xs
+
+      fun step (idx, cert) =
+        let
+          val isLast = (idx = n)
+          val selfIssued = X509.isSelfIssued cert
+          val certPols =
+            case X509.findExtension (cert, PkiOid.extCertificatePolicies) of
+              SOME {parsed = X509Ext.ExtCertificatePolicies ps, ...} => ps
+            | _ => []
+          val mappings =
+            case X509.findExtension (cert, PkiOid.extPolicyMappings) of
+              SOME {parsed = X509Ext.ExtPolicyMappings ms, ...} => ms
+            | _ => []
+          (* Intersect current policy set with cert's policies *)
+          val () =
+            if null certPols then curPolsRef := []
+            else
+              let
+                val cur = !curPolsRef
+                val anyCur = oidMem (PkiOid.anyPolicy, cur)
+                val anyCert = oidMem (PkiOid.anyPolicy, certPols) andalso (!inhAnyRef > 0 orelse (not isLast andalso selfIssued))
+                val next =
+                  if anyCur andalso anyCert then dedup (PkiOid.anyPolicy :: certPols)
+                  else if anyCur then dedup (List.filter (fn p => p <> PkiOid.anyPolicy) certPols)
+                  else if anyCert then cur
+                  else List.filter (fn p => oidMem (p, certPols)) cur
+              in curPolsRef := next end
+          (* Apply policyMappings on intermediate certs when inhibitPolicyMapping > 0 *)
+          val () =
+            if not isLast andalso not (null mappings) then
+              if !inhMapRef > 0 then
+                let
+                  val mapped = List.concat (List.map (fn p =>
+                    let val targets = List.mapPartial (fn (issP, subP) => if issP = p then SOME subP else NONE) mappings
+                    in if null targets then [p] else targets end) (!curPolsRef))
+                in curPolsRef := dedup mapped end
+              else
+                let val mappedIss = List.map #1 mappings
+                in curPolsRef := List.filter (fn p => not (oidMem (p, mappedIss))) (!curPolsRef) end
+            else ()
+          (* Decrement counters for non-self-issued intermediates *)
+          val () =
+            if not isLast andalso not selfIssued then
+              (if !explicitRef > 0 then explicitRef := !explicitRef - 1 else ();
+               if !inhMapRef > 0 then inhMapRef := !inhMapRef - 1 else ();
+               if !inhAnyRef > 0 then inhAnyRef := !inhAnyRef - 1 else ())
+            else ()
+          (* Apply PolicyConstraints and InhibitAnyPolicy extensions *)
+          val () =
+            if not isLast then
+              (case X509.findExtension (cert, PkiOid.extPolicyConstraints) of
+                 SOME {parsed = X509Ext.ExtPolicyConstraints {requireExplicitPolicy, inhibitPolicyMapping}, ...} =>
+                   (case requireExplicitPolicy of SOME k => explicitRef := Int.min (!explicitRef, k) | NONE => ();
+                    case inhibitPolicyMapping of SOME k => inhMapRef := Int.min (!inhMapRef, k) | NONE => ())
+               | _ => ();
+               case X509.findExtension (cert, PkiOid.extInhibitAnyPolicy) of
+                 SOME {parsed = X509Ext.ExtInhibitAnyPolicy k, ...} => inhAnyRef := Int.min (!inhAnyRef, k)
+               | _ => ())
+            else ()
+        in () end
+
+      val nonRoot = case rootToLeaf of _ :: rest => rest | [] => []
+      fun run (_, []) = () | run (i, c :: cs) = (step (i, c); run (i + 1, cs))
+      val () = run (1, nonRoot)
+    in
+      if !explicitRef = 0 andalso null (!curPolsRef) then
+        (false, [], SOME "RFC 5280 policy validation failed: no valid policy satisfies requireExplicitPolicy")
+      else (true, !curPolsRef, NONE)
+    end
+
+  (* Validate one concrete candidate chain [leaf, inter1, ..., root] *)
+  fun validateChain (opts : verify_options, chain : X509.certificate list) : verify_result =
+    let
+      val errs = ref ([] : verify_error list)
+      fun addE (k, d, m) = errs := {kind = k, depth = d, message = m} :: !errs
+      val n = length chain
+      val rootToLeaf = List.rev chain
+      val leaf = hd chain
+      val issuerOpt = case chain of _ :: iss :: _ => SOME iss | _ => NONE
+
+      (* 1. Per-certificate checks along leaf..root *)
+      fun checkCerts (d, []) = ()
+        | checkCerts (d, cert :: rest) =
+            let
+              val isLeaf = (d = 0)
+              val isAnchor = null rest
+              val () = case checkTime (opts, d, cert) of SOME e => errs := e :: !errs | NONE => ()
+              val () = case checkKeyStrength (opts, d, cert) of SOME e => errs := e :: !errs | NONE => ()
+              val () = case checkSigPolicy (opts, d, cert, isAnchor) of SOME e => errs := e :: !errs | NONE => ()
+              val () =
+                case hasCriticalUnknownExt cert of
+                  SOME oid => addE (PkiConfig.CriticalUnknownExtension, d, "unrecognized critical extension " ^ Asn1Oid.toString oid)
+                | NONE => ()
+              (* Signature verification against parent cert in chain *)
+              val () =
+                case rest of
+                  parent :: _ =>
+                    if not (X509.verifySignature {cert = cert, issuerKey = #publicKey parent}) then
+                      addE (PkiConfig.BadSignature, d, "certificate signature verification failed against issuer")
+                    else ()
+                | [] => ()
+              (* CA constraints on intermediates (and v3 check in WebPkiProfile) *)
+              val () =
+                if not isLeaf andalso not isAnchor then
+                  let
+                    val () =
+                      if #profile opts = WebPkiProfile andalso #version cert < 3 then
+                        addE (PkiConfig.InvalidKeyUsage, d, "WebPKI forbids v1/v2 intermediate CA certificates")
+                      else ()
+                    val () =
+                      if not (X509.isCa cert) then
+                        addE (PkiConfig.InvalidKeyUsage, d, "intermediate certificate lacks BasicConstraints cA=true")
+                      else ()
+                    val () =
+                      case X509.keyUsage cert of
+                        SOME ku => if not (#keyCertSign ku) then addE (PkiConfig.InvalidKeyUsage, d, "intermediate CA lacks keyCertSign KeyUsage") else ()
+                      | NONE => if #profile opts = WebPkiProfile then addE (PkiConfig.InvalidKeyUsage, d, "intermediate CA missing KeyUsage extension") else ()
+                  in () end
+                else ()
+              (* EKU enforcement *)
+              val () =
+                case #requiredEku opts of
+                  NONE => ()
+                | SOME reqEku =>
+                    if isAnchor then ()
+                    else if not (ekuAllows (opts, X509.extKeyUsage cert, reqEku)) then
+                      addE (PkiConfig.InvalidExtKeyUsage, d, "certificate ExtendedKeyUsage does not permit required purpose " ^ Asn1Oid.toString reqEku)
+                    else ()
+            in checkCerts (d + 1, rest) end
+      val () = checkCerts (0, chain)
+
+      (* 2. PathLenConstraint & NameConstraints top-down from root -> leaf *)
+      fun walkTopDown ([], _, _) = ()
+        | walkTopDown (cert :: rest, maxPathLeft : int option, ncs : X509Ext.name_constraints list) =
+            let
+              val depthFromLeaf = length rest
+              val isLeaf = null rest
+              val isRoot = (depthFromLeaf = n - 1)
+              val selfIssued = X509.isSelfIssued cert
+              val () =
+                if not isRoot then
+                  (let val (ncOk, ncMsg) = PkiHost.checkNameConstraints {constraints = ncs, cert = cert, maxChecks = #maxNameConstraintChecks (#limits opts)}
+                   in if not ncOk then addE (PkiConfig.NameConstraintViolation, depthFromLeaf, Option.getOpt (ncMsg, "NameConstraints violated")) else () end
+                   handle PkiConfig.PkiError {kind, message, ...} => addE (kind, depthFromLeaf, message))
+                else ()
+              (* Check & update pathLenConstraint (self-issued intermediates do NOT consume pathLen per RFC 5280 section 6.1.4(n)!) *)
+              val nextPathLeft =
+                if isRoot then
+                  (case X509.basicConstraints cert of SOME {pathLenConstraint, ...} => pathLenConstraint | NONE => NONE)
+                else if isLeaf then maxPathLeft
+                else
+                  let
+                    val dec =
+                      case maxPathLeft of
+                        NONE => NONE
+                      | SOME k =>
+                          if selfIssued then SOME k
+                          else if k <= 0 then (addE (PkiConfig.PathTooLong, depthFromLeaf, "pathLenConstraint exceeded"); SOME ~1)
+                          else SOME (k - 1)
+                  in
+                    case X509.basicConstraints cert of
+                      SOME {pathLenConstraint = SOME cPl, ...} =>
+                        (case dec of SOME k => SOME (Int.min (k, cPl)) | NONE => SOME cPl)
+                    | _ => dec
+                  end
+              val nextNcs =
+                case X509.nameConstraints cert of
+                  SOME nc => nc :: ncs
+                | NONE => ncs
+            in walkTopDown (rest, nextPathLeft, nextNcs) end
+      val () = walkTopDown (rootToLeaf, NONE, [])
+
+      (* 3. Hostname / IP matching on leaf *)
+      val () =
+        case #host opts of
+          NONE => ()
+        | SOME h =>
+            if not (PkiHost.matchCertificate {cert = leaf, host = h, allowCommonNameFallback = #allowCommonNameFallback opts}) then
+              addE (PkiConfig.HostnameMismatch, 0, "leaf certificate does not match target host")
+            else ()
+
+      (* 4. SPKI pin verification *)
+      val () =
+        if not (verifyPins {chain = chain, spkiPinsSha256 = #spkiPinsSha256 opts}) then
+          addE (PkiConfig.UntrustedRoot, 0, "certificate chain did not match any configured SPKI SHA-256 pin")
+        else ()
+
+      (* 5. RFC 5280 policy tree (in PkixProfile or when explicit policies requested) *)
+      val (polOk, validPols, polMsg) =
+        if #profile opts = PkixProfile orelse #requireExplicitPolicy opts then
+          evaluatePolicies (opts, rootToLeaf)
+        else (true, [], NONE)
+      val () = if not polOk then addE (PkiConfig.PolicyViolation, 0, Option.getOpt (polMsg, "policy error")) else ()
+
+      (* 6. Revocation: stapled OCSP + provided/fetched CRLs + TLS Feature Must-Staple *)
+      val ocspStatusRef = ref (NONE : X509Ocsp.cert_status option)
+      val () =
+        case (#stapledOcsp opts, issuerOpt) of
+          (SOME ocspDer, SOME iss) =>
+            (case X509Ocsp.verifyStapled {responseDer = ocspDer, subject = leaf, issuer = iss, verifyTime = #verifyTime opts, expectedNonce = NONE} of
+               SOME (st as X509Ocsp.Good) => ocspStatusRef := SOME st
+             | SOME (st as X509Ocsp.Revoked _) => (ocspStatusRef := SOME st; addE (PkiConfig.Revoked, 0, "leaf certificate revoked by OCSP response"))
+             | SOME (st as X509Ocsp.Unknown) =>
+                 (ocspStatusRef := SOME st;
+                  if #revocationMode opts = HardFail then addE (PkiConfig.OcspInvalid, 0, "OCSP status unknown under HardFail") else ())
+             | NONE =>
+                 if #revocationMode opts <> NoRevocation then addE (PkiConfig.OcspInvalid, 0, "stapled OCSP response failed cryptographic or freshness verification") else ())
+        | _ => ()
+
+      (* OCSP Must-Staple (RFC 7633 TLS Feature status_request = 5) *)
+      val () =
+        if #revocationMode opts <> NoRevocation then
+          case X509.findExtension (leaf, PkiOid.extTlsFeature) of
+            SOME {parsed = X509Ext.ExtTlsFeature fs, ...} =>
+              if List.exists (fn f => f = 5) fs andalso !ocspStatusRef <> SOME X509Ocsp.Good then
+                addE (PkiConfig.OcspInvalid, 0, "certificate requires OCSP Must-Staple (TLS Feature 5) without valid Good stapled OCSP")
+              else ()
+          | _ => ()
+        else ()
+
+      (* CRL checks against supplied CRLs *)
+      val () =
+        if #revocationMode opts <> NoRevocation andalso not (null (#crls opts)) then
+          case issuerOpt of
+            SOME iss =>
+              let
+                val matchingCrls = List.filter (fn c =>
+                  PkiName.equal (#issuer c, #subject iss)
+                  andalso X509Crl.isFreshAt (c, #verifyTime opts)
+                  andalso X509Crl.verifySignature {crl = c, issuerKey = #publicKey iss}) (#crls opts)
+              in
+                List.app (fn c =>
+                  case X509Crl.checkCert (c, #serialNumber leaf) of
+                    X509Crl.Revoked _ => addE (PkiConfig.Revoked, 0, "leaf certificate revoked by CRL")
+                  | X509Crl.NotRevoked => ()) matchingCrls
+              end
+          | NONE => ()
+        else ()
+
+      (* 7. Certificate Transparency SCTs *)
+      val validScts =
+        if #requireCtScts opts > 0 orelse not (null (#ctLogs opts)) then
+          PkiCt.countValidScts {cert = leaf, issuerOpt = issuerOpt, tlsSctList = #tlsSctList opts, logs = #ctLogs opts}
+        else 0
+      val () =
+        if validScts < #requireCtScts opts then
+          addE (PkiConfig.PolicyViolation, 0, "insufficient valid Certificate Transparency SCTs: got " ^ Int.toString validScts ^ ", required " ^ Int.toString (#requireCtScts opts))
+        else ()
+    in
+      {valid = null (!errs), verifiedChain = if null (!errs) then chain else [],
+       validPolicies = validPols, ocspStatus = !ocspStatusRef,
+       validScts = validScts, errors = List.rev (!errs)}
+    end
+
+  (* Bounded multi-path DAG chain builder *)
+  fun verify (opts : verify_options) (leaf : X509.certificate) : verify_result =
+    let
+      val lim = #limits opts
+      val maxDepth = #maxChainDepth lim
+      val maxBuilds = #maxPathBuilds lim
+      val buildsRef = ref 0
+      val bestErrRef = ref (NONE : verify_result option)
+      val interStore = PkiTrustStore.fromCerts (#intermediates opts)
+
+      fun tryChain (chainRev : X509.certificate list) : verify_result option =
+        let
+          val res = validateChain (opts, List.rev chainRev)
+        in
+          if #valid res then SOME res
+          else (if not (isSome (!bestErrRef)) then bestErrRef := SOME res else (); NONE)
+        end
+
+      fun dfs (cur : X509.certificate, depth : int, visited : StringSet.set, chainRev : X509.certificate list) : verify_result option =
+        if !buildsRef >= maxBuilds then NONE
+        else if depth > maxDepth then NONE
+        else if PkiTrustStore.contains (#trustStore opts, cur) then
+          (buildsRef := !buildsRef + 1; tryChain chainRev)
+        else
+          let
+            (* Try direct trust anchors first *)
+            val roots = PkiTrustStore.findIssuers (#trustStore opts, cur)
+            fun tryRoots [] = NONE
+              | tryRoots (r :: rs) =
+                  if !buildsRef >= maxBuilds then NONE
+                  else
+                    let
+                      val rfp = fpHex r
+                    in
+                      if StringSet.member (visited, rfp) then tryRoots rs
+                      else if not (X509.verifySignature {cert = cur, issuerKey = #publicKey r}) then tryRoots rs
+                      else
+                        (buildsRef := !buildsRef + 1;
+                         case tryChain (r :: chainRev) of
+                           SOME ok => SOME ok
+                         | NONE => tryRoots rs)
+                    end
+          in
+            case tryRoots roots of
+              SOME ok => SOME ok
+            | NONE =>
+                let
+                  val inters = PkiTrustStore.findIssuers (interStore, cur)
+                  fun tryInters [] = NONE
+                    | tryInters (ic :: ics) =
+                        if !buildsRef >= maxBuilds then NONE
+                        else
+                          let val ifp = fpHex ic
+                          in
+                            if StringSet.member (visited, ifp) then tryInters ics
+                            else if not (X509.verifySignature {cert = cur, issuerKey = #publicKey ic}) then tryInters ics
+                            else
+                              case dfs (ic, depth + 1, StringSet.add (visited, ifp), ic :: chainRev) of
+                                SOME ok => SOME ok
+                              | NONE => tryInters ics
+                          end
+                in tryInters inters end
+          end
+    in
+      case dfs (leaf, 0, StringSet.singleton (fpHex leaf), [leaf]) of
+        SOME ok => ok
+      | NONE =>
+          if !buildsRef >= maxBuilds then
+            {valid = false, verifiedChain = [], validPolicies = [], ocspStatus = NONE, validScts = 0,
+             errors = [{kind = PkiConfig.SecurityLimitExceeded, depth = 0, message = "path building exceeded maxPathBuilds limit"}]}
+          else
+            (case !bestErrRef of
+               SOME r => r
+             | NONE =>
+                 {valid = false, verifiedChain = [], validPolicies = [], ocspStatus = NONE, validScts = 0,
+                  errors = [{kind = PkiConfig.UntrustedRoot, depth = 0, message = "unable to build verified chain to a trusted root anchor"}]})
+    end
+end

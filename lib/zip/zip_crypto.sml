@@ -53,7 +53,7 @@ struct
         dkLen = dkLen
       }
 
-  (* ---- Streaming Cipher Union (delegates FIPS 197 AES to ArchiveAes) ---- *)
+  (* ---- Streaming Cipher Union (delegates FIPS 197 AES to Aes) ---- *)
 
   datatype cipher =
       TradCipher of {
@@ -64,7 +64,7 @@ struct
       }
     | AesCipher of {
         encrypting : bool,
-        key : ArchiveAes.key,
+        key : Aes.key,
         ctr : Word8Array.array,
         ks : Word8Array.array,
         ksPos : int ref,
@@ -202,7 +202,7 @@ struct
       else
         AesCipher {
           encrypting = false,
-          key = ArchiveAes.expandKey encKey,
+          key = Aes.expandKey encKey,
           ctr = initCtr (),
           ks = Word8Array.array (16, 0w0),
           ksPos = ref 16,
@@ -229,7 +229,7 @@ struct
     in
       {cipher = AesCipher {
          encrypting = true,
-         key = ArchiveAes.expandKey encKey,
+         key = Aes.expandKey encKey,
          ctr = initCtr (),
          ks = Word8Array.array (16, 0w0),
          ksPos = ref 16,
@@ -277,7 +277,7 @@ struct
                   let
                     val () =
                       if !ksPos >= 16 then
-                        (ArchiveAes.encryptBlockInto (key, ctr, ks);
+                        (Aes.encryptBlockInto (key, ctr, ks);
                          incrCtrLE ctr;
                          ksPos := 0)
                       else ()

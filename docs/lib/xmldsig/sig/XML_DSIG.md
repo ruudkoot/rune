@@ -19,7 +19,7 @@ structure XmlDsig :> XML_DSIG
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`XmlDsig`](../str/XmlDsig.md) | W3C XML Digital Signatures 1.1, ETSI XAdES-BES, X.509 DER via lib/asn1, pure-SML RSA PKCS\#1 v1.5, and deterministic RFC 6979 ECDSA P-256/P-384 (docs/plans/lib/odf.md, M1). | [lib/xmldsig/xmldsig.sml](../../../../lib/xmldsig/xmldsig.sml) |
+| [`XmlDsig`](../str/XmlDsig.md) | W3C XML Digital Signatures 1.1 and ETSI XAdES-BES over lib/crypto and lib/pki (docs/plans/lib/odf.md, M1; docs/plans/lib/pki.md, M11). | [lib/xmldsig/xmldsig.sml](../../../../lib/xmldsig/xmldsig.sml) |
 
 W3C XML Digital Signatures 1.1 (`xmldsig-core1`), ETSI XAdES-BES
 (`QualifyingProperties`), X.509 DER inspection (`lib/asn1`), and pure-SML
@@ -441,7 +441,7 @@ Carries the public key of `privateKey` under `subjectCn`.
 val signBytes : sig_alg * private_key * Word8Vector.vector -> Word8Vector.vector
 ```
 
-`signBytes (alg, key, data)` computes a raw XMLDSig signature value (`RSA` PKCS\#1 v1.5 or `ECDSA` `r||s`).
+`signBytes (alg, key, data)` computes a raw XMLDSig signature value ([`RSA`](../../crypto/sig/RSA.md) PKCS\#1 v1.5 or `ECDSA` `r||s`).
 
 ### <a name="val-verifybytes"></a>`verifyBytes`
 

@@ -345,4 +345,12 @@ struct
                     fn () => let val a = Runtime.clock () in OS.Process.sleep (Time.fromMilliseconds 20);
                                                                Time.>= (Time.- (Runtime.clock (), a), Time.fromMilliseconds 10) end)
   val () = T.check ("Runtime.processors/at-least-one", fn () => Runtime.processors () >= 1)
+  val () = T.check ("Runtime.randomBytes/zero-is-empty", fn () => Runtime.randomBytes 0 = "")
+  val () = T.check ("Runtime.randomBytes/length-and-entropy",
+                    fn () =>
+                      let val a = Runtime.randomBytes 32
+                          val b = Runtime.randomBytes 32
+                      in String.size a = 32 andalso String.size b = 32 andalso a <> b end)
+  val () = T.raises ("Runtime.randomBytes/negative-raises-Size", "Size",
+                     fn () => ignore (Runtime.randomBytes ~1))
 end

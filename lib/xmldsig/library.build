@@ -1,7 +1,8 @@
-(* W3C XML Digital Signatures 1.1, ETSI XAdES-BES, X.509 DER, and pure-SML
-   RSA PKCS#1 v1.5 and deterministic ECDSA P-256/P-384 signing and verification
-   (docs/plans/lib/odf.md, M1). Shared by lib/opc and lib/odf. *)
-requires binary collections unicode encoding uri digest calendar xml asn1 end
+(* W3C XML Digital Signatures 1.1 and ETSI XAdES-BES delegating RSA, ECDSA,
+   X.509, and PKCS#8 operations to lib/crypto and lib/pki
+   (docs/plans/lib/odf.md, M1; docs/plans/lib/pki.md, M11). Shared by lib/opc
+   and lib/odf. *)
+requires binary collections unicode encoding uri digest calendar xml asn1 crypto pki end
 exports (signature XML_DSIG, structure XmlDsig)
 annotate "demand" in
   xmldsig_sig.sml

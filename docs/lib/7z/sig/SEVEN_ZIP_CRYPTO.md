@@ -19,11 +19,11 @@ structure SevenZipCrypto :> SEVEN_ZIP_CRYPTO
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`SevenZipCrypto`](../str/SevenZipCrypto.md) | 7z `7zAES` (Method `06 F1 07 01`) encryption and decryption over ArchiveAes and lib/digest Sha256 (docs/plans/lib/7zip.md, M6). | [lib/7z/seven\_zip\_crypto.sml](../../../../lib/7z/seven_zip_crypto.sml) |
+| [`SevenZipCrypto`](../str/SevenZipCrypto.md) | 7z `7zAES` (Method `06 F1 07 01`) encryption and decryption over Aes and lib/digest Sha256 (docs/plans/lib/7zip.md, M6). | [lib/7z/seven\_zip\_crypto.sml](../../../../lib/7z/seven_zip_crypto.sml) |
 
 7z `7zAES` (Method `06 F1 07 01`) encryption and decryption: variable-length
 salt/IV/cycles property codec, UTF-16LE password `2^N`\-round SHA-256 KDF
-with DoS cap, and zero-padded AES-256-CBC over [`ArchiveAes`](../../archive/str/ArchiveAes.md).
+with DoS cap, and zero-padded AES-256-CBC over [`Aes`](../../crypto/str/Aes.md).
 
 ## Interface
 

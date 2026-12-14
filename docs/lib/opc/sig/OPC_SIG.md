@@ -335,7 +335,7 @@ Carries the public key of `privateKey` under `subjectCn`.
 val signBytes : sig_alg * private_key * Word8Vector.vector -> Word8Vector.vector
 ```
 
-`signBytes (alg, key, data)` computes a raw XMLDSig signature value (`RSA` PKCS\#1 v1.5 or `ECDSA` `r||s`).
+`signBytes (alg, key, data)` computes a raw XMLDSig signature value ([`RSA`](../../crypto/sig/RSA.md) PKCS\#1 v1.5 or `ECDSA` `r||s`).
 
 ### <a name="val-verifybytes"></a>`verifyBytes`
 

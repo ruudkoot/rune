@@ -392,7 +392,7 @@
    ]
   },
   "SEVEN_ZIP_CRYPTO": {
-   "doc": "7z `7zAES` (Method `06 F1 07 01`) encryption and decryption: variable-length\nsalt/IV/cycles property codec, UTF-16LE password `2^N`\\-round SHA-256 KDF\nwith DoS cap, and zero-padded AES-256-CBC over `ArchiveAes`.\n\n",
+   "doc": "7z `7zAES` (Method `06 F1 07 01`) encryption and decryption: variable-length\nsalt/IV/cycles property codec, UTF-16LE password `2^N`\\-round SHA-256 KDF\nwith DoS cap, and zero-padded AES-256-CBC over `Aes`.\n\n",
    "page": "sig/SEVEN_ZIP_CRYPTO.md",
    "members": [
     {

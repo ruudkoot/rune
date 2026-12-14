@@ -16,7 +16,7 @@
 structure SevenZipCrypto :> SEVEN_ZIP_CRYPTO
 ```
 
-7z `7zAES` (Method `06 F1 07 01`) encryption and decryption over ArchiveAes
+7z `7zAES` (Method `06 F1 07 01`) encryption and decryption over Aes
 and lib/digest Sha256 (docs/plans/lib/7zip.md, M6).
 
 ## Members

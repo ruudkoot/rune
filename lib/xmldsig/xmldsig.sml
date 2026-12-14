@@ -1,6 +1,5 @@
-(* W3C XML Digital Signatures 1.1, ETSI XAdES-BES, X.509 DER via lib/asn1,
-   pure-SML RSA PKCS#1 v1.5, and deterministic RFC 6979 ECDSA P-256/P-384
-   (docs/plans/lib/odf.md, M1).
+(* W3C XML Digital Signatures 1.1 and ETSI XAdES-BES over lib/crypto and lib/pki
+   (docs/plans/lib/odf.md, M1; docs/plans/lib/pki.md, M11).
 
    Implements: XML_DSIG *)
 structure XmlDsig :> XML_DSIG =
@@ -72,75 +71,7 @@ struct
 
   exception SigError of string
 
-  (* ---- IntInf big-endian byte codecs & modular arithmetic ---- *)
-
-  val i0 = IntInf.fromInt 0
-  val i1 = IntInf.fromInt 1
-  val i2 = IntInf.fromInt 2
-  val i3 = IntInf.fromInt 3
-  val i256 = IntInf.fromInt 256
-  fun eqI (a : IntInf.int, b : IntInf.int) = a = b
-
-  fun hexToIntInf (s : string) : IntInf.int =
-    case StringCvt.scanString (IntInf.scan StringCvt.HEX) s of
-      SOME n => n
-    | NONE => raise SigError ("invalid hex integer '" ^ s ^ "'")
-
-  fun bytesToIntInf (bv : Word8Vector.vector) : IntInf.int =
-    let
-      val n = Word8Vector.length bv
-      fun lp (i, acc) =
-        if i >= n then acc
-        else lp (i + 1, IntInf.+ (IntInf.* (acc, i256), IntInf.fromInt (Word8.toInt (Word8Vector.sub (bv, i)))))
-    in lp (0, i0) end
-
-  fun intInfToBytes (n : IntInf.int, len : int) : Word8Vector.vector =
-    let
-      val arr = Word8Array.array (len, 0w0)
-      fun lp (i, v) =
-        if i < 0 then ()
-        else
-          let val b = IntInf.toInt (IntInf.mod (v, i256))
-          in
-            Word8Array.update (arr, i, Word8.fromInt b);
-            lp (i - 1, IntInf.div (v, i256))
-          end
-    in lp (len - 1, n); Word8Array.vector arr end
-
-  fun byteLenOfIntInf (n : IntInf.int) : int =
-    if IntInf.<= (n, i0) then 1
-    else
-      let fun lp (v, k) = if eqI (v, i0) then k else lp (IntInf.div (v, i256), k + 1)
-      in lp (n, 0) end
-
-  fun modPos (a : IntInf.int, m : IntInf.int) : IntInf.int =
-    let val r = IntInf.rem (a, m)
-    in if IntInf.< (r, i0) then IntInf.+ (r, m) else r end
-
-  fun modPow (base : IntInf.int, exp : IntInf.int, modulus : IntInf.int) : IntInf.int =
-    if eqI (modulus, i1) then i0
-    else
-      let
-        fun lp (b, e, acc) =
-          if IntInf.<= (e, i0) then acc
-          else
-            let
-              val acc' = if eqI (IntInf.rem (e, i2), i1) then IntInf.rem (IntInf.* (acc, b), modulus) else acc
-              val b' = IntInf.rem (IntInf.* (b, b), modulus)
-            in lp (b', IntInf.div (e, i2), acc') end
-      in lp (modPos (base, modulus), exp, i1) end
-
-  fun modInv (a : IntInf.int, m : IntInf.int) : IntInf.int option =
-    let
-      fun egcd (oldR, r, oldS, s) =
-        if eqI (r, i0) then (oldR, oldS)
-        else
-          let val q = IntInf.div (oldR, r)
-          in egcd (r, IntInf.- (oldR, IntInf.* (q, r)), s, IntInf.- (oldS, IntInf.* (q, s))) end
-      val (g, x) = egcd (modPos (a, m), m, i1, i0)
-    in if eqI (g, i1) then SOME (modPos (x, m)) else NONE end
-
-  (* ---- Digest & algorithm URIs ---- *)
+  (* ---- Digest & Algorithm URIs ---- *)
 
   fun digestBytes (alg : digest_alg, bv : Word8Vector.vector) : Word8Vector.vector =
     case alg of
@@ -195,381 +126,101 @@ struct
     else if uri = uriExcC14nCom then SOME (Xml.W3cExcC14n1_0 {withComments = true, inclusivePrefixes = incPrefs})
     else NONE
 
-  (* ---- RSA PKCS#1 v1.5 (RFC 8017 section 9.2) ---- *)
+  (* ---- Bridge to lib/crypto & lib/pki ---- *)
 
-  fun pkcs1DigestInfoPrefix (alg : digest_alg) : Word8Vector.vector =
+  fun toPkiSigAlg alg =
+    case alg of
+      RsaSha1 => PkiAlg.RsaPkcs1 PkiAlg.Sha1
+    | RsaSha256 => PkiAlg.RsaPkcs1 PkiAlg.Sha256
+    | RsaSha384 => PkiAlg.RsaPkcs1 PkiAlg.Sha384
+    | RsaSha512 => PkiAlg.RsaPkcs1 PkiAlg.Sha512
+    | EcdsaSha256 => PkiAlg.Ecdsa PkiAlg.Sha256
+    | EcdsaSha384 => PkiAlg.Ecdsa PkiAlg.Sha384
+
+  fun toPkiPriv (k : private_key) : PkiKey.private_key =
+    (case k of
+       RsaKey {n, e, d} =>
+         PkiKey.PrivRsa {n = n, e = e, d = d, p = NONE, q = NONE, dP = NONE, dQ = NONE, qInv = NONE}
+     | EcdsaP256Key {d} => PkiKey.PrivEc {curve = Ec.P256, d = d, pub = Ec.publicFromScalar Ec.P256 d}
+     | EcdsaP384Key {d} => PkiKey.PrivEc {curve = Ec.P384, d = d, pub = Ec.publicFromScalar Ec.P384 d}
+     | Pkcs8Der der => PkiKey.parsePrivateDer PkiConfig.defaultLimits der)
+    handle PkiConfig.PkiError {message, ...} => raise SigError message
+         | Ec.EcError {message, ...} => raise SigError message
+
+  fun fromPkiPub (pk : PkiKey.public_key) : public_key =
+    case pk of
+      PkiKey.PubRsa {n, e} => PubRsa {n = n, e = e}
+    | PkiKey.PubEc {curve = Ec.P256, point = {x, y}} => PubEcdsaP256 {x = x, y = y}
+    | PkiKey.PubEc {curve = Ec.P384, point = {x, y}} => PubEcdsaP384 {x = x, y = y}
+    | _ => PubUnknown "other-pki-key"
+
+  fun toPkiPub (pk : public_key) : PkiKey.public_key option =
+    case pk of
+      PubRsa {n, e} => SOME (PkiKey.PubRsa {n = n, e = e})
+    | PubEcdsaP256 {x, y} => SOME (PkiKey.PubEc {curve = Ec.P256, point = {x = x, y = y}})
+    | PubEcdsaP384 {x, y} => SOME (PkiKey.PubEc {curve = Ec.P384, point = {x = x, y = y}})
+    | PubUnknown _ => NONE
+
+  fun signBytes (alg : sig_alg, priv : private_key, data : Word8Vector.vector) : Word8Vector.vector =
     let
-      val hex =
-        case alg of
-          DSha1   => "3021300906052b0e03021a05000414"
-        | DSha256 => "3031300d060960864801650304020105000420"
-        | DSha384 => "3041300d060960864801650304020205000430"
-        | DSha512 => "3051300d060960864801650304020305000440"
+      val pk = toPkiPriv priv
+      val rng = CryptoRandom.drbgFromSeed (Sha256.digestBytes data)
     in
-      case Hex.decodeBytes hex of
-        SOME bv => bv
-      | NONE => raise SigError "internal hex error"
-    end
-
-  fun emsaPkcs1v15 (alg : digest_alg, msg : Word8Vector.vector, emLen : int) : Word8Vector.vector =
-    let
-      val h = digestBytes (alg, msg)
-      val t = Word8Vector.concat [pkcs1DigestInfoPrefix alg, h]
-      val tLen = Word8Vector.length t
-    in
-      if emLen < tLen + 11 then raise SigError "RSA modulus too short for PKCS#1 v1.5"
-      else
-        let val psLen = emLen - tLen - 3
-        in
-          Word8Vector.concat [
-            Word8Vector.fromList [0wx00, 0wx01],
-            Word8Vector.tabulate (psLen, fn _ => 0wxFF),
-            Word8Vector.fromList [0wx00],
-            t
-          ]
-        end
-    end
-
-  (* ---- NIST P-256 and P-384 Elliptic Curve Arithmetic ---- *)
-
-  type curve = {
-    p : IntInf.int, a : IntInf.int, b : IntInf.int,
-    n : IntInf.int, gx : IntInf.int, gy : IntInf.int, coordBytes : int
-  }
-
-  val curveP256 : curve = {
-    p = hexToIntInf "ffffffff00000001000000000000000000000000ffffffffffffffffffffffff",
-    a = hexToIntInf "ffffffff00000001000000000000000000000000fffffffffffffffffffffffc",
-    b = hexToIntInf "5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604b",
-    n = hexToIntInf "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551",
-    gx = hexToIntInf "6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296",
-    gy = hexToIntInf "4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5",
-    coordBytes = 32
-  }
-
-  val curveP384 : curve = {
-    p = hexToIntInf "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeffffffff0000000000000000ffffffff",
-    a = hexToIntInf "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeffffffff0000000000000000fffffffc",
-    b = hexToIntInf "b3312fa7e23ee7e4988e056be3f82d19181d9c6efe8141120314088f5013875ac656398d8a2ed19d2a85c8edd3ec2aef",
-    n = hexToIntInf "ffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf581a0db248b0a77aecec196accc52973",
-    gx = hexToIntInf "aa87ca22be8b05378eb1c71ef320ad746e1d3b628ba79b9859f741e082542a385502f25dbf55296c3a545e3872760ab7",
-    gy = hexToIntInf "3617de4a96262c6f5d9e98bf9292dc29f8f41dbd289a147ce9da3113b5f0b8c00a60b1ce1d7e819d7a431d7c90ea0e5f",
-    coordBytes = 48
-  }
-
-  datatype ec_point = EcInf | EcPt of IntInf.int * IntInf.int
-
-  fun ecAdd (c : curve) (p1 : ec_point, p2 : ec_point) : ec_point =
-    case (p1, p2) of
-      (EcInf, q) => q
-    | (q, EcInf) => q
-    | (EcPt (x1, y1), EcPt (x2, y2)) =>
-        let val p = #p c
-        in
-          if eqI (x1, x2) then
-            if eqI (modPos (IntInf.+ (y1, y2), p), i0) then EcInf
-            else
-              (case modInv (IntInf.* (i2, y1), p) of
-                 NONE => EcInf
-               | SOME inv2y =>
-                   let
-                     val num = modPos (IntInf.+ (IntInf.* (i3, IntInf.* (x1, x1)), #a c), p)
-                     val lam = modPos (IntInf.* (num, inv2y), p)
-                     val x3 = modPos (IntInf.- (IntInf.* (lam, lam), IntInf.* (i2, x1)), p)
-                     val y3 = modPos (IntInf.- (IntInf.* (lam, IntInf.- (x1, x3)), y1), p)
-                   in EcPt (x3, y3) end)
-          else
-            (case modInv (IntInf.- (x2, x1), p) of
-               NONE => EcInf
-             | SOME invDx =>
-                 let
-                   val lam = modPos (IntInf.* (IntInf.- (y2, y1), invDx), p)
-                   val x3 = modPos (IntInf.- (IntInf.- (IntInf.* (lam, lam), x1), x2), p)
-                   val y3 = modPos (IntInf.- (IntInf.* (lam, IntInf.- (x1, x3)), y1), p)
-                 in EcPt (x3, y3) end)
-        end
-
-  fun ecMul (c : curve) (k : IntInf.int, pt : ec_point) : ec_point =
-    let
-      fun lp (n, addend, acc) =
-        if IntInf.<= (n, i0) then acc
-        else
-          let
-            val acc' = if eqI (IntInf.rem (n, i2), i1) then ecAdd c (acc, addend) else acc
-            val addend' = ecAdd c (addend, addend)
-          in lp (IntInf.div (n, i2), addend', acc') end
-    in lp (modPos (k, #n c), pt, EcInf) end
-
-  fun deterministicNonce (alg : digest_alg, n : IntInf.int, d : IntInf.int, hBytes : Word8Vector.vector, coordBytes : int) : IntInf.int =
-    let
-      val dBytes = intInfToBytes (d, coordBytes)
-      fun hmac (key, msg) =
-        let val ks = Byte.bytesToString key val ms = Byte.bytesToString msg
-        in
-          Byte.stringToBytes (case alg of
-            DSha256 => HmacSha256.mac {key = ks, message = ms}
-          | DSha384 => HmacSha384.mac {key = ks, message = ms}
-          | DSha512 => HmacSha512.mac {key = ks, message = ms}
-          | DSha1   => HmacSha1.mac {key = ks, message = ms})
-        end
-      val hLen = Word8Vector.length hBytes
-      val v0 = Word8Vector.tabulate (hLen, fn _ => 0wx01)
-      val k0 = Word8Vector.tabulate (hLen, fn _ => 0wx00)
-      val k1 = hmac (k0, Word8Vector.concat [v0, Word8Vector.fromList [0w0], dBytes, hBytes])
-      val v1 = hmac (k1, v0)
-      val k2 = hmac (k1, Word8Vector.concat [v1, Word8Vector.fromList [0w1], dBytes, hBytes])
-      val v2 = hmac (k2, v1)
-      fun draw (kk, vv) =
-        let
-          val vv' = hmac (kk, vv)
-          val cand = bytesToIntInf (Word8VectorSlice.vector (Word8VectorSlice.slice (vv', 0, SOME (Int.min (coordBytes, Word8Vector.length vv')))))
-        in
-          if IntInf.>= (cand, i1) andalso IntInf.< (cand, n) then cand
-          else
-            let val kk' = hmac (kk, Word8Vector.concat [vv', Word8Vector.fromList [0w0]])
-                val vv'' = hmac (kk', vv')
-            in draw (kk', vv'') end
-        end
-    in draw (k2, v2) end
-
-  (* ---- PKCS#8 & X.509 parsing via lib/asn1 ---- *)
-
-  fun resolvePrivateKey (key : private_key) : private_key =
-    case key of
-      Pkcs8Der der =>
-        (case Asn1.parseDer der of
-           Asn1.Sequence (_ :: Asn1.Sequence (Asn1.Oid oid :: params) :: Asn1.OctetString inner :: _) =>
-             let val oidStr = Asn1Oid.toString oid
-             in
-               if oidStr = "1.2.840.113549.1.1.1" then
-                 (case Asn1.parseDer inner of
-                    Asn1.Sequence (_ :: Asn1.Integer n :: Asn1.Integer e :: Asn1.Integer d :: _) =>
-                      RsaKey {n = n, e = e, d = d}
-                  | _ => raise SigError "invalid RSA PKCS#1 private key inside PKCS#8")
-               else if oidStr = "1.2.840.10045.2.1" then
-                 let
-                   val curveOid = case params of Asn1.Oid cOid :: _ => Asn1Oid.toString cOid | _ => ""
-                   val dVal =
-                     case Asn1.parseDer inner of
-                       Asn1.Sequence (_ :: Asn1.OctetString dBytes :: _) => bytesToIntInf dBytes
-                     | _ => raise SigError "invalid ECPrivateKey inside PKCS#8"
-                 in
-                   if curveOid = "1.2.840.10045.3.1.7" then EcdsaP256Key {d = dVal}
-                   else if curveOid = "1.3.132.0.34" then EcdsaP384Key {d = dVal}
-                   else raise SigError ("unsupported EC curve OID '" ^ curveOid ^ "'")
-                 end
-               else raise SigError ("unsupported PKCS#8 key algorithm OID '" ^ oidStr ^ "'")
-             end
-         | _ => raise SigError "malformed PKCS#8 PrivateKeyInfo DER")
-    | other => other
-
-  fun signBytes (alg : sig_alg, key0 : private_key, data : Word8Vector.vector) : Word8Vector.vector =
-    let
-      val key = resolvePrivateKey key0
-      val dAlg = sigDigestAlg alg
-    in
-      case (alg, key) of
-        (RsaSha1, RsaKey {n, d, ...}) =>
-          let val kLen = byteLenOfIntInf n
-          in intInfToBytes (modPow (bytesToIntInf (emsaPkcs1v15 (dAlg, data, kLen)), d, n), kLen) end
-      | (RsaSha256, RsaKey {n, d, ...}) =>
-          let val kLen = byteLenOfIntInf n
-          in intInfToBytes (modPow (bytesToIntInf (emsaPkcs1v15 (dAlg, data, kLen)), d, n), kLen) end
-      | (RsaSha384, RsaKey {n, d, ...}) =>
-          let val kLen = byteLenOfIntInf n
-          in intInfToBytes (modPow (bytesToIntInf (emsaPkcs1v15 (dAlg, data, kLen)), d, n), kLen) end
-      | (RsaSha512, RsaKey {n, d, ...}) =>
-          let val kLen = byteLenOfIntInf n
-          in intInfToBytes (modPow (bytesToIntInf (emsaPkcs1v15 (dAlg, data, kLen)), d, n), kLen) end
-      | (EcdsaSha256, EcdsaP256Key {d}) =>
-          let
-            val c = curveP256
-            val hBytes = digestBytes (DSha256, data)
-            val z = bytesToIntInf hBytes
-            val k = deterministicNonce (DSha256, #n c, d, hBytes, 32)
-            val (rx, _) = case ecMul c (k, EcPt (#gx c, #gy c)) of EcPt p => p | EcInf => raise SigError "ECDSA inf"
-            val r = modPos (rx, #n c)
-            val kInv = Option.valOf (modInv (k, #n c))
-            val s = modPos (IntInf.* (kInv, IntInf.+ (z, IntInf.* (r, d))), #n c)
-          in Word8Vector.concat [intInfToBytes (r, 32), intInfToBytes (s, 32)] end
-      | (EcdsaSha384, EcdsaP384Key {d}) =>
-          let
-            val c = curveP384
-            val hBytes = digestBytes (DSha384, data)
-            val z = bytesToIntInf hBytes
-            val k = deterministicNonce (DSha384, #n c, d, hBytes, 48)
-            val (rx, _) = case ecMul c (k, EcPt (#gx c, #gy c)) of EcPt p => p | EcInf => raise SigError "ECDSA inf"
-            val r = modPos (rx, #n c)
-            val kInv = Option.valOf (modInv (k, #n c))
-            val s = modPos (IntInf.* (kInv, IntInf.+ (z, IntInf.* (r, d))), #n c)
-          in Word8Vector.concat [intInfToBytes (r, 48), intInfToBytes (s, 48)] end
-      | _ => raise SigError "private key type does not match requested signature algorithm"
+      PkiKey.signRaw rng {key = pk, alg = toPkiSigAlg alg, data = data}
+      handle PkiConfig.PkiError {message, ...} => raise SigError message
+           | Rsa.RsaError {message, ...} => raise SigError message
+           | Ec.EcError {message, ...} => raise SigError message
     end
 
   fun verifyBytes (alg : sig_alg, pub : public_key, data : Word8Vector.vector, sigBytes : Word8Vector.vector) : bool =
-    let
-      val dAlg = sigDigestAlg alg
-      fun verifyRsa (n, e) =
-        let val kLen = byteLenOfIntInf n
-        in
-          Word8Vector.length sigBytes = kLen
-          andalso ConstantTime.equalBytes (intInfToBytes (modPow (bytesToIntInf sigBytes, e, n), kLen),
-                                           emsaPkcs1v15 (dAlg, data, kLen))
-        end
-      fun verifyEc (c : curve, dA, x, y, half) =
-        if Word8Vector.length sigBytes <> half * 2 then false
-        else
-          let
-            val r = bytesToIntInf (Word8VectorSlice.vector (Word8VectorSlice.slice (sigBytes, 0, SOME half)))
-            val s = bytesToIntInf (Word8VectorSlice.vector (Word8VectorSlice.slice (sigBytes, half, SOME half)))
-          in
-            if IntInf.< (r, i1) orelse IntInf.>= (r, #n c) orelse IntInf.< (s, i1) orelse IntInf.>= (s, #n c) then false
-            else
-              let
-                val z = bytesToIntInf (digestBytes (dA, data))
-                val w = Option.valOf (modInv (s, #n c))
-                val u1 = modPos (IntInf.* (z, w), #n c)
-                val u2 = modPos (IntInf.* (r, w), #n c)
-                val pt = ecAdd c (ecMul c (u1, EcPt (#gx c, #gy c)), ecMul c (u2, EcPt (x, y)))
-              in
-                case pt of EcPt (px, _) => eqI (modPos (px, #n c), r) | EcInf => false
-              end
-          end
-    in
-      case (alg, pub) of
-        (RsaSha1, PubRsa {n, e}) => verifyRsa (n, e)
-      | (RsaSha256, PubRsa {n, e}) => verifyRsa (n, e)
-      | (RsaSha384, PubRsa {n, e}) => verifyRsa (n, e)
-      | (RsaSha512, PubRsa {n, e}) => verifyRsa (n, e)
-      | (EcdsaSha256, PubEcdsaP256 {x, y}) => verifyEc (curveP256, DSha256, x, y, 32)
-      | (EcdsaSha384, PubEcdsaP384 {x, y}) => verifyEc (curveP384, DSha384, x, y, 48)
-      | _ => false
-    end
-    handle _ => false
-
-  (* ---- X.509 Certificate Parsing & Minimal Self-Signed Builder ---- *)
-
-  fun dnAttrName oidStr =
-    case oidStr of
-      "2.5.4.3" => "CN" | "2.5.4.6" => "C" | "2.5.4.7" => "L"
-    | "2.5.4.8" => "ST" | "2.5.4.10" => "O" | "2.5.4.11" => "OU"
-    | other => other
-
-  fun asn1StringOf v =
-    case v of
-      Asn1.Utf8String s => s | Asn1.PrintableString s => s | Asn1.IA5String s => s
-    | Asn1.BmpString s => s | Asn1.NumericString s => s | Asn1.VisibleString s => s
-    | Asn1.TeletexString bv => Byte.bytesToString bv | _ => "?"
-
-  fun formatDn (Asn1.Sequence rdns) : string =
-    String.concatWith ", "
-      (List.mapPartial
-         (fn Asn1.Set (Asn1.Sequence [Asn1.Oid oid, v] :: _) =>
-               SOME (dnAttrName (Asn1Oid.toString oid) ^ "=" ^ asn1StringOf v)
-           | _ => NONE) rdns)
-    | formatDn _ = ""
-
-  fun asn1TimeToInstant v =
-    case v of
-      Asn1.UtcTime u => SOME (Asn1Time.utcTimeToInstant u)
-    | Asn1.GeneralizedTime g => Asn1Time.generalizedTimeToInstant g
-    | _ => NONE
-
-  fun parseSpki (Asn1.Sequence (Asn1.Sequence (Asn1.Oid algOid :: params) :: Asn1.BitString {bytes, ...} :: _)) : public_key =
-    let val oidStr = Asn1Oid.toString algOid
-    in
-      if oidStr = "1.2.840.113549.1.1.1" then
-        (case Asn1.parseDer bytes of
-           Asn1.Sequence [Asn1.Integer n, Asn1.Integer e] => PubRsa {n = n, e = e}
-         | _ => PubUnknown oidStr)
-      else if oidStr = "1.2.840.10045.2.1" then
-        let val curveOid = case params of Asn1.Oid co :: _ => Asn1Oid.toString co | _ => ""
-        in
-          if curveOid = "1.2.840.10045.3.1.7" andalso Word8Vector.length bytes = 65 andalso Word8Vector.sub (bytes, 0) = 0wx04 then
-            PubEcdsaP256 {
-              x = bytesToIntInf (Word8VectorSlice.vector (Word8VectorSlice.slice (bytes, 1, SOME 32))),
-              y = bytesToIntInf (Word8VectorSlice.vector (Word8VectorSlice.slice (bytes, 33, SOME 32)))
-            }
-          else if curveOid = "1.3.132.0.34" andalso Word8Vector.length bytes = 97 andalso Word8Vector.sub (bytes, 0) = 0wx04 then
-            PubEcdsaP384 {
-              x = bytesToIntInf (Word8VectorSlice.vector (Word8VectorSlice.slice (bytes, 1, SOME 48))),
-              y = bytesToIntInf (Word8VectorSlice.vector (Word8VectorSlice.slice (bytes, 49, SOME 48)))
-            }
-          else PubUnknown (oidStr ^ ":" ^ curveOid)
-        end
-      else PubUnknown oidStr
-    end
-    | parseSpki _ = PubUnknown "malformed-spki"
+    case toPkiPub pub of
+      NONE => false
+    | SOME pk => PkiKey.verifyRaw {key = pk, alg = toPkiSigAlg alg, data = data, sigBytes = sigBytes}
 
   fun parseCertDer (der : Word8Vector.vector) : cert_info =
     let
-      val v = Asn1.parseBer der handle Asn1Pos.Asn1Error {message, ...} => raise SigError ("X.509 DER error: " ^ message)
-      val tbsFields =
-        case v of
-          Asn1.Sequence (Asn1.Sequence fs :: _) => fs
-        | _ => raise SigError "X.509 Certificate must be a SEQUENCE starting with TBSCertificate"
-      val rest0 =
-        case tbsFields of
-          Asn1.Tagged _ :: r => r
-        | Asn1.RawTlv _ :: r => r
-        | r => r
+      val c = X509.parseDerWith (PkiConfig.WebPkiCompat, PkiConfig.defaultLimits) der
+        handle PkiConfig.PkiError {message, ...} => raise SigError ("X.509 DER error: " ^ message)
+      val serBytes =
+        let val s = #serialNumber c
+            val sPos = if IntInf.< (s, IntInf.fromInt 0) then IntInf.fromInt 0 else s
+            val bl = Int.max (1, BigIntCrypto.byteLength sPos)
+        in BigIntCrypto.i2osp (sPos, bl) end
     in
-      case rest0 of
-        Asn1.Integer serial :: _ :: issuerVal :: Asn1.Sequence [nbVal, naVal] :: subjectVal :: spkiVal :: _ =>
-          let val serBytes = intInfToBytes (if IntInf.< (serial, i0) then i0 else serial, byteLenOfIntInf serial)
-          in
-            {subject = formatDn subjectVal, issuer = formatDn issuerVal,
-             serialHex = Hex.encodeBytes serBytes,
-             notBefore = asn1TimeToInstant nbVal, notAfter = asn1TimeToInstant naVal,
-             publicKey = parseSpki spkiVal, der = der}
-          end
-      | _ => raise SigError "X.509 TBSCertificate has unexpected field structure"
+      {
+        subject = PkiName.toRfc4514 (#subject c),
+        issuer = PkiName.toRfc4514 (#issuer c),
+        serialHex = Hex.fromBytes (Byte.bytesToString serBytes),
+        notBefore = SOME (#notBefore c),
+        notAfter = SOME (#notAfter c),
+        publicKey = fromPkiPub (#publicKey c),
+        der = der
+      }
     end
 
   fun makeSelfSignedCertDer {subjectCn : string, privateKey : private_key} : Word8Vector.vector =
     let
-      val key = resolvePrivateKey privateKey
-      val (spki, sigOidStr, sigAlg) =
-        case key of
-          RsaKey {n, e, ...} =>
-            let
-              val pubDer = Asn1.encodeDer (Asn1.Sequence [Asn1.Integer n, Asn1.Integer e])
-              val spkiVal = Asn1.Sequence [
-                Asn1.Sequence [Asn1.Oid (Asn1Oid.parse "1.2.840.113549.1.1.1"), Asn1.Null],
-                Asn1.BitString {bytes = pubDer, unusedBits = 0}
-              ]
-            in (spkiVal, "1.2.840.113549.1.1.11", RsaSha256) end
-        | EcdsaP256Key {d} =>
-            let
-              val (qx, qy) = case ecMul curveP256 (d, EcPt (#gx curveP256, #gy curveP256)) of EcPt p => p | EcInf => raise SigError "invalid P-256 key"
-              val pubBytes = Word8Vector.concat [Word8Vector.fromList [0wx04], intInfToBytes (qx, 32), intInfToBytes (qy, 32)]
-              val spkiVal = Asn1.Sequence [
-                Asn1.Sequence [Asn1.Oid (Asn1Oid.parse "1.2.840.10045.2.1"), Asn1.Oid (Asn1Oid.parse "1.2.840.10045.3.1.7")],
-                Asn1.BitString {bytes = pubBytes, unusedBits = 0}
-              ]
-            in (spkiVal, "1.2.840.10045.4.3.2", EcdsaSha256) end
-        | EcdsaP384Key {d} =>
-            let
-              val (qx, qy) = case ecMul curveP384 (d, EcPt (#gx curveP384, #gy curveP384)) of EcPt p => p | EcInf => raise SigError "invalid P-384 key"
-              val pubBytes = Word8Vector.concat [Word8Vector.fromList [0wx04], intInfToBytes (qx, 48), intInfToBytes (qy, 48)]
-              val spkiVal = Asn1.Sequence [
-                Asn1.Sequence [Asn1.Oid (Asn1Oid.parse "1.2.840.10045.2.1"), Asn1.Oid (Asn1Oid.parse "1.3.132.0.34")],
-                Asn1.BitString {bytes = pubBytes, unusedBits = 0}
-              ]
-            in (spkiVal, "1.2.840.10045.4.3.3", EcdsaSha384) end
-        | Pkcs8Der _ => raise SigError "unreachable"
-      val algId = Asn1.Sequence [Asn1.Oid (Asn1Oid.parse sigOidStr), Asn1.Null]
-      val dn = Asn1.Sequence [Asn1.Set [Asn1.Sequence [Asn1.Oid (Asn1Oid.parse "2.5.4.3"), Asn1.Utf8String subjectCn]]]
-      val validity = Asn1.Sequence [
-        Asn1.UtcTime (Asn1Time.parseUtcTime Asn1Config.der "260101000000Z"),
-        Asn1.UtcTime (Asn1Time.parseUtcTime Asn1Config.der "360101000000Z")
-      ]
-      val tbs = Asn1.Sequence [Asn1.Integer i1, algId, dn, validity, dn, spki]
-      val tbsDer = Asn1.encodeDer tbs
-      val sigBytes = signBytes (sigAlg, key, tbsDer)
-    in
-      Asn1.encodeDer (Asn1.Sequence [tbs, algId, Asn1.BitString {bytes = sigBytes, unusedBits = 0}])
-    end
+      val pk = toPkiPriv privateKey
+      val sigAlg =
+        case pk of
+          PkiKey.PrivRsa _ => PkiAlg.RsaPkcs1 PkiAlg.Sha256
+        | PkiKey.PrivEc {curve = Ec.P384, ...} => PkiAlg.Ecdsa PkiAlg.Sha384
+        | PkiKey.PrivEc _ => PkiAlg.Ecdsa PkiAlg.Sha256
+        | PkiKey.PrivEd25519 _ => PkiAlg.Ed25519
+        | PkiKey.PrivEd448 _ => PkiAlg.Ed448
+        | _ => raise SigError "unsupported signing key for self-signed certificate"
+      val nb = CalendarFormat.fromRfc3339 {leapMode = DateTime.RejectLeapSecond, leapTable = DateTime.defaultIersLeapTable} "2026-01-01T00:00:00Z"
+      val na = CalendarFormat.fromRfc3339 {leapMode = DateTime.RejectLeapSecond, leapTable = DateTime.defaultIersLeapTable} "2036-01-01T00:00:00Z"
+      val rng = CryptoRandom.drbgFromSeed (Byte.stringToBytes ("xmldsig-cert:" ^ subjectCn))
+      val cert = X509Builder.issue rng {
+        serialNumber = SOME (IntInf.fromInt 1),
+        issuer = PkiName.fromCommonName subjectCn,
+        issuerKey = pk, issuerCert = NONE,
+        subject = PkiName.fromCommonName subjectCn,
+        subjectPublicKey = PkiKey.publicOf pk,
+        sigAlg = sigAlg, notBefore = nb, notAfter = na, extensions = []
+      }
+    in #rawDer cert end
 
   (* ---- XMLDSig + XAdES-BES Element Verification & Builder ---- *)
 
@@ -642,7 +293,7 @@ struct
                                       (case Xml.findChild (cd, {uri = SOME nsDs, localName = "DigestValue"}) of
                                          NONE => NONE
                                        | SOME dv =>
-                                           Option.map Hex.encodeBytes (Base64.decode (stripWhitespace (Xml.textContent dv))))))
+                                           Option.map (Hex.fromBytes o Byte.bytesToString) (Base64.decode (stripWhitespace (Xml.textContent dv))))))
                     in
                       SOME {signingTime = stOpt, certDigestHex = certDigOpt}
                     end))
@@ -733,11 +384,7 @@ struct
               (Xml.findChildren (ki, {uri = SOME nsDs, localName = "X509Data"})))
 
       val xadesOpt = extractXades sigElem
-      val signingTime =
-        case xadesOpt of
-          SOME {signingTime = SOME t, ...} => SOME t
-        | _ => NONE
-
+      val signingTime = case xadesOpt of SOME {signingTime = SOME t, ...} => SOME t | _ => NONE
       val signedInfoOpt = Xml.findChild (sigElem, {uri = SOME nsDs, localName = "SignedInfo"})
       val sigValOpt = Xml.findChild (sigElem, {uri = SOME nsDs, localName = "SignatureValue"})
     in
@@ -756,9 +403,7 @@ struct
               | SOME cm =>
                   (case List.find (fn ch => #localName (#name ch) = "InclusiveNamespaces") (Xml.childElements cm) of
                      SOME incEl =>
-                       (case Xml.attrVal (incEl, "PrefixList") of
-                          SOME pl => String.tokens Char.isSpace pl
-                        | NONE => [])
+                       (case Xml.attrVal (incEl, "PrefixList") of SOME pl => String.tokens Char.isSpace pl | NONE => [])
                    | NONE => [])
             val sigAlgOpt = parseSigUri sigMethodUri
             val algForInfo = Option.getOpt (sigAlgOpt, RsaSha256)

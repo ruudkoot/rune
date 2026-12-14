@@ -1,23 +1,28 @@
 # Digests
 
-Streaming cryptographic digests (SHA-1, SHA-256, SHA-384, SHA-512, and MD5),
-HMAC ([`HmacFn`](fun/HmacFn.md), [`HmacSha1`](str/HmacSha1.md), [`HmacSha256`](str/HmacSha256.md), [`HmacSha384`](str/HmacSha384.md), [`HmacSha512`](str/HmacSha512.md),
-[`HmacMd5`](str/HmacMd5.md)), PBKDF2 ([`Pbkdf2Fn`](fun/Pbkdf2Fn.md), [`Pbkdf2Sha1`](str/Pbkdf2Sha1.md), [`Pbkdf2Sha256`](str/Pbkdf2Sha256.md), [`Pbkdf2Sha512`](str/Pbkdf2Sha512.md)),
-constant-time byte comparison ([`ConstantTime`](str/ConstantTime.md)), portable 32/64-bit
-FNV-1a ([`Fnv1a`](str/Fnv1a.md)), and MurmurHash2 ([`Murmur2`](str/Murmur2.md)). Hexadecimal encoding lives in
+Streaming cryptographic digests (SHA-1, SHA-224, SHA-256, SHA-384, SHA-512 of
+FIPS 180-4; SHA3-224, SHA3-256, SHA3-384, SHA3-512, SHAKE128, and SHAKE256 of
+FIPS 202; BLAKE2b and BLAKE2s of RFC 7693; and MD5 of RFC 1321), HMAC
+([`HmacFn`](fun/HmacFn.md) and instantiations), PBKDF2 ([`Pbkdf2Fn`](fun/Pbkdf2Fn.md) and instantiations), HKDF
+([`HkdfFn`](fun/HkdfFn.md), [`HkdfSha256`](str/HkdfSha256.md), [`HkdfSha384`](str/HkdfSha384.md), [`HkdfSha512`](str/HkdfSha512.md)), constant-time byte
+comparison and selection ([`ConstantTime`](str/ConstantTime.md)), portable 32/64-bit FNV-1a
+([`Fnv1a`](str/Fnv1a.md)), and MurmurHash2 ([`Murmur2`](str/Murmur2.md)). Hexadecimal encoding lives in
 `lib/binary`.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [h](index/h.md) [i](index/i.md) [m](index/m.md) [n](index/n.md) [s](index/s.md) [u](index/u.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [h](index/h.md) [i](index/i.md) [l](index/l.md) [m](index/m.md) [n](index/n.md) [r](index/r.md) [s](index/s.md) [u](index/u.md)
 
 ## Digests
 
 | Signature |  |
 | --- | --- |
-| [`CONSTANT_TIME`](sig/CONSTANT_TIME.md) | Constant-time byte-sequence comparison avoiding early-exit timing leaks. |
+| [`BLAKE2`](sig/BLAKE2.md) | RFC 7693 BLAKE2 cryptographic hash and keyed MAC ([`Blake2b`](str/Blake2b.md) and [`Blake2s`](str/Blake2s.md)). |
+| [`CONSTANT_TIME`](sig/CONSTANT_TIME.md) | Constant-time byte-sequence comparison and branchless selection primitives avoiding early-exit and secret-dependent branch timing leaks. |
 | [`DIGEST`](sig/DIGEST.md) | Extended streaming cryptographic digest signature supporting both `string` and `Word8Vector.vector`. |
 | [`FNV1A`](sig/FNV1A.md) | Portable 32-bit and 64-bit FNV-1a non-cryptographic hash functions. |
+| [`HKDF`](sig/HKDF.md) | RFC 5869 HMAC-based Extract-and-Expand Key Derivation Function (HKDF). |
 | [`HMAC`](sig/HMAC.md) | HMAC (RFC 2104): a message authenticated by a key, over a hash function, and the comparison of two of them in a time that does not depend on where they differ. |
 | [`PBKDF2`](sig/PBKDF2.md) | Password-Based Key Derivation Function 2 (PBKDF2, RFC 2898 / RFC 8018). |
+| [`XOF`](sig/XOF.md) | Extendable-Output Function (XOF) signature for FIPS 202 `SHAKE128` and `SHAKE256`. |
 
 ## Data formats
 
@@ -31,6 +36,7 @@ FNV-1a ([`Fnv1a`](str/Fnv1a.md)), and MurmurHash2 ([`Murmur2`](str/Murmur2.md)).
 | --- | --- |
 | [`HmacFn`](fun/HmacFn.md) | HmacFn: HMAC over a hash function; HmacSha256 and HmacMd5 instantiate it. |
 | [`Pbkdf2Fn`](fun/Pbkdf2Fn.md) | Pbkdf2Fn: RFC 2898 / RFC 8018 PBKDF2 over any HMAC implementation; Pbkdf2Sha1, Pbkdf2Sha256, and Pbkdf2Sha512 instantiate it (docs/plans/lib/odf.md, M1). |
+| [`HkdfFn`](fun/HkdfFn.md) | HkdfFn: RFC 5869 HMAC-based Extract-and-Expand Key Derivation Function; HkdfSha256, HkdfSha384, and HkdfSha512 instantiate it (docs/plans/lib/pki.md, M1). |
 
 ---
 

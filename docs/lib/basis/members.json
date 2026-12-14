@@ -8559,6 +8559,13 @@
      "spec": "val processors : unit -> int",
      "doc": "`processors ()` is the number of processors this program may run on,\nat least 1.\n\nOn Linux it counts the processors of the program's affinity mask, as\n`nproc` does, and elsewhere the system's.\n\n**Example** `processors () >= 1 = true`\n\n",
      "page": "sig/RUNTIME.md#val-processors"
+    },
+    {
+     "kind": "val",
+     "name": "randomBytes",
+     "spec": "val randomBytes : int -> string",
+     "doc": "`randomBytes n` returns `n` bytes of OS cryptographic randomness (`/dev/urandom` or Windows `RtlGenRandom`), or `\"\"` when unavailable.\n\n**Raises** `Size` if `n < 0` or exceeds the maximum string size.\n\n**Example** `size (randomBytes 16) = 16`\n\n",
+     "page": "sig/RUNTIME.md#val-randombytes"
     }
    ]
   },

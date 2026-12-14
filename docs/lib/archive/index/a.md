@@ -1,9 +1,8 @@
 # Index: A
 
-[Overview](../README.md) &middot; **a** [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [i](i.md) [k](k.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md)
+[Overview](../README.md) &middot; **a** [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [i](i.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md)
 
 - `AbsolutePath` (con): [ARCHIVE_PATH](../sig/ARCHIVE_PATH.md#con-absolutepath)
-- `AesError` (exn): [ARCHIVE_AES](../sig/ARCHIVE_AES.md#exn-aeserror)
 - `applyMtime` (val): [ARCHIVE_FS](../sig/ARCHIVE_FS.md#val-applymtime)
 - `applyUnixMode` (val): [ARCHIVE_FS](../sig/ARCHIVE_FS.md#val-applyunixmode)
 

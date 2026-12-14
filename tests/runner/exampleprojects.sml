@@ -103,7 +103,13 @@ struct
      {build="examples/odf/inspect_validate_and_sign.build",libraries=["binary","calendar","xml","zip","xmldsig","relaxng","odf"],sources=["examples/odf/inspect_validate_and_sign.sml"],gate=RuneOnly},
      {build="examples/odf/odt_report_and_surgical_edit.build",libraries=["binary","calendar","image","png","xml","zip","odf"],sources=["examples/odf/odt_report_and_surgical_edit.sml"],gate=RuneOnly},
      {build="examples/odf/ods_stream_and_formula_eval.build",libraries=["xml","zip","odf"],sources=["examples/odf/ods_stream_and_formula_eval.sml"],gate=RuneOnly},
-     {build="examples/odf/odp_deck_and_flat_xml.build",libraries=["xml","zip","odf"],sources=["examples/odf/odp_deck_and_flat_xml.sml"],gate=RuneOnly}]
+     {build="examples/odf/odp_deck_and_flat_xml.build",libraries=["xml","zip","odf"],sources=["examples/odf/odp_deck_and_flat_xml.sml"],gate=RuneOnly},
+     {build="examples/crypto/aead_and_kdf_vault.build",libraries=["binary","digest","crypto"],sources=["examples/crypto/aead_and_kdf_vault.sml"],gate=RuneOnly},
+     {build="examples/crypto/key_exchange_and_signatures.build",libraries=["binary","digest","crypto"],sources=["examples/crypto/key_exchange_and_signatures.sml"],gate=RuneOnly},
+     {build="examples/pki/inspect_system_ca_bundle.build",libraries=["binary","calendar","pretty","asn1","crypto","pki"],sources=["examples/pki/inspect_system_ca_bundle.sml"],gate=RuneOnly},
+     {build="examples/pki/mini_ca_and_tls_chain.build",libraries=["binary","calendar","pretty","asn1","crypto","pki"],sources=["examples/pki/mini_ca_and_tls_chain.sml"],gate=RuneOnly},
+     {build="examples/pki/pkcs12_cms_and_timestamp.build",libraries=["binary","calendar","asn1","crypto","pki"],sources=["examples/pki/pkcs12_cms_and_timestamp.sml"],gate=RuneOnly},
+     {build="examples/pki/verify_chain_and_ocsp_staple.build",libraries=["binary","calendar","asn1","crypto","pki"],sources=["examples/pki/verify_chain_and_ocsp_staple.sml"],gate=RuneOnly}]
   fun need(ok,message)=if ok then () else raise Fail("example inventory: " ^ message)
   fun member value values=List.exists(fn other=>other=value)values
   fun paths suffix=

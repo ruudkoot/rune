@@ -1,4 +1,4 @@
-(* 7z `7zAES` (Method `06 F1 07 01`) encryption and decryption over ArchiveAes
+(* 7z `7zAES` (Method `06 F1 07 01`) encryption and decryption over Aes
    and lib/digest Sha256 (docs/plans/lib/7zip.md, M6).
 
    Implements: SEVEN_ZIP_CRYPTO *)
@@ -154,11 +154,11 @@ struct
   fun encrypt {password : string, props : aes_props, data : Word8Vector.vector} : Word8Vector.vector =
     let
       val keyBytes = deriveKey {password = password, props = props, maxCyclesPower = 62}
-      val key = ArchiveAes.expandKey keyBytes
+      val key = Aes.expandKey keyBytes
       val iv = padIv16 (#iv props)
     in
-      ArchiveAes.cbcEncryptZeroPad {key = key, iv = iv, data = data}
-      handle ArchiveAes.AesError {code, message} => fail (code, message)
+      Aes.cbcEncryptZeroPad {key = key, iv = iv, data = data}
+      handle Aes.AesError {code, message} => fail (code, message)
     end
 
   fun decrypt {password : string, props : aes_props, maxCyclesPower : int,
@@ -169,11 +169,11 @@ struct
     else
       let
         val keyBytes = deriveKey {password = password, props = props, maxCyclesPower = maxCyclesPower}
-        val key = ArchiveAes.expandKey keyBytes
+        val key = Aes.expandKey keyBytes
         val iv = padIv16 (#iv props)
         val plainPad =
-          ArchiveAes.cbcDecrypt {key = key, iv = iv, data = data}
-          handle ArchiveAes.AesError {code, message} => fail (code, message)
+          Aes.cbcDecrypt {key = key, iv = iv, data = data}
+          handle Aes.AesError {code, message} => fail (code, message)
         val pLen = Word8Vector.length plainPad
         val uLen = IntInf.toInt (IntInf.min (unpackSize, IntInf.fromInt pLen))
       in

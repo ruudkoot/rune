@@ -82,6 +82,11 @@ structure Pbkdf2Sha1 = Pbkdf2Fn (structure Hmac = HmacSha1)
    Implements: PBKDF2 *)
 structure Pbkdf2Sha256 = Pbkdf2Fn (structure Hmac = HmacSha256)
 
+(* Pbkdf2Sha384: PBKDF2-HMAC-SHA-384 (RFC 8018).
+
+   Implements: PBKDF2 *)
+structure Pbkdf2Sha384 = Pbkdf2Fn (structure Hmac = HmacSha384)
+
 (* Pbkdf2Sha512: PBKDF2-HMAC-SHA-512 (RFC 8018).
 
    Implements: PBKDF2 *)

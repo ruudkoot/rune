@@ -5,7 +5,7 @@
 |  |  |
 | --- | --- |
 | Status | required |
-| Implementations | 4 |
+| Implementations | 5 |
 | Documentation | 1 of 1 entries documented |
 | Tests | not listed |
 | Source | [lib/digest/pbkdf2\_sig.sml](../../../../lib/digest/pbkdf2_sig.sml) |
@@ -17,6 +17,7 @@ signature PBKDF2
 functor Pbkdf2Fn (...) :> PBKDF2
 structure Pbkdf2Sha1 : PBKDF2
 structure Pbkdf2Sha256 : PBKDF2
+structure Pbkdf2Sha384 : PBKDF2
 structure Pbkdf2Sha512 : PBKDF2
 ```
 
@@ -25,6 +26,7 @@ structure Pbkdf2Sha512 : PBKDF2
 | `Pbkdf2Fn` | Pbkdf2Fn: RFC 2898 / RFC 8018 PBKDF2 over any HMAC implementation; Pbkdf2Sha1, Pbkdf2Sha256, and Pbkdf2Sha512 instantiate it (docs/plans/lib/odf.md, M1). | [lib/digest/pbkdf2\_fn.sml](../../../../lib/digest/pbkdf2_fn.sml) |
 | [`Pbkdf2Sha1`](../str/Pbkdf2Sha1.md) | Pbkdf2Sha1: PBKDF2-HMAC-SHA-1 (RFC 6070). | [lib/digest/pbkdf2\_fn.sml](../../../../lib/digest/pbkdf2_fn.sml) |
 | [`Pbkdf2Sha256`](../str/Pbkdf2Sha256.md) | Pbkdf2Sha256: PBKDF2-HMAC-SHA-256 (RFC 8018). | [lib/digest/pbkdf2\_fn.sml](../../../../lib/digest/pbkdf2_fn.sml) |
+| [`Pbkdf2Sha384`](../str/Pbkdf2Sha384.md) | Pbkdf2Sha384: PBKDF2-HMAC-SHA-384 (RFC 8018). | [lib/digest/pbkdf2\_fn.sml](../../../../lib/digest/pbkdf2_fn.sml) |
 | [`Pbkdf2Sha512`](../str/Pbkdf2Sha512.md) | Pbkdf2Sha512: PBKDF2-HMAC-SHA-512 (RFC 8018). | [lib/digest/pbkdf2\_fn.sml](../../../../lib/digest/pbkdf2_fn.sml) |
 
 Password-Based Key Derivation Function 2 (PBKDF2, RFC 2898 / RFC 8018).

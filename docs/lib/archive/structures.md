@@ -14,7 +14,6 @@ the signature names and no others.
 
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
-| [`ArchiveAes`](str/ArchiveAes.md) | :> | [`ARCHIVE_AES`](sig/ARCHIVE_AES.md) |  |  | [lib/archive/archive\_aes.sml](../../../lib/archive/archive_aes.sml) |
 | [`ArchiveFs`](str/ArchiveFs.md) | :> | [`ARCHIVE_FS`](sig/ARCHIVE_FS.md) |  |  | [lib/archive/archive\_fs.sml](../../../lib/archive/archive_fs.sml) |
 | [`ArchiveIo`](str/ArchiveIo.md) | :> | [`ARCHIVE_IO`](sig/ARCHIVE_IO.md) |  |  | [lib/archive/archive\_io.sml](../../../lib/archive/archive_io.sml) |
 | [`ArchivePath`](str/ArchivePath.md) | :> | [`ARCHIVE_PATH`](sig/ARCHIVE_PATH.md) |  |  | [lib/archive/archive\_path.sml](../../../lib/archive/archive_path.sml) |

@@ -17,7 +17,7 @@ structure OpcCrypto :> OPC_CRYPTO
 ```
 
 Microsoft \[MS-OFFCRYPTO\] Agile (v4.4) and Standard (v2.2/3.2/4.2) Office
-Document Cryptography over OpcCfb, ArchiveAes, and lib/digest
+Document Cryptography over OpcCfb, Aes, and lib/digest
 (docs/plans/lib/ooxml.md, M3).
 
 ## Members

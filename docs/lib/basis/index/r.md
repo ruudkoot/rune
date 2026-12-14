@@ -6,6 +6,7 @@
 - `radix` (type): [STRING_CVT](../sig/STRING_CVT.md#type-radix)
 - `radix` (val): [REAL](../sig/REAL.md#val-radix)
 - `RandomAccessNotSupported` (exn): [IO](../sig/IO.md#exn-randomaccessnotsupported)
+- `randomBytes` (val): [RUNTIME](../sig/RUNTIME.md#val-randombytes)
 - `range` (val): [POSIX_ERROR](../sig/POSIX_ERROR.md#val-range)
 - `RD` (con): [PRIM_IO](../sig/PRIM_IO.md#con-rd)
 - `read` (val): [SHM](../sig/SHM.md#val-read), [TERMINAL](../sig/TERMINAL.md#val-read)

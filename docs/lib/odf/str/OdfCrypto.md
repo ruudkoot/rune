@@ -16,11 +16,9 @@
 structure OdfCrypto :> ODF_CRYPTO
 ```
 
-OASIS ODF Part 2 per-entry encryption across all 3 ODF eras:
-\- Era 1: Pure-SML Blowfish-CFB-64 + PBKDF2-SHA1 + SHA1/1K
-\- Era 2: ArchiveAes AES-128/192/256-CBC (W3C pad) + PBKDF2-SHA1/SHA256 + SHA256/1K
-\- Era 3: ArchiveAes AES-256-GCM + pure-SML RFC 9106 Argon2id (BLAKE2b-512)
-(docs/plans/lib/odf.md, M3).
+OASIS ODF Part 2 per-entry encryption across all 3 ODF eras, delegating all
+cryptographic primitives to lib/crypto (Aes, Kdf, LegacyCipher, CryptoRandom)
+and lib/digest (docs/plans/lib/odf.md, M3; docs/plans/lib/pki.md, M4).
 
 ## Members
 

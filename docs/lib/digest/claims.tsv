@@ -1,25 +1,48 @@
 name	kind	signature	realisations	status	origin	source
+BLAKE2	signature			required	declared	lib/digest/blake2_sig.sml
 CONSTANT_TIME	signature			required	declared	lib/digest/constant_time_sig.sml
 DIGEST	signature			required	declared	lib/digest/digest_sig.sml
 FNV1A	signature			required	declared	lib/digest/fnv1a_sig.sml
+HKDF	signature			required	declared	lib/digest/hkdf_sig.sml
 HMAC	signature			required	declared	lib/digest/hmac_sig.sml
 MURMUR2	signature			required	declared	lib/digest/murmur2_sig.sml
 PBKDF2	signature			required	declared	lib/digest/pbkdf2_sig.sml
+XOF	signature			required	declared	lib/digest/xof_sig.sml
+Blake2b	structure	BLAKE2		required	claimed	lib/digest/blake2.sml
+Blake2b256	structure	DIGEST		required	claimed	lib/digest/blake2.sml
+Blake2b512	structure	DIGEST		required	claimed	lib/digest/blake2.sml
+Blake2s	structure	BLAKE2		required	claimed	lib/digest/blake2.sml
+Blake2s256	structure	DIGEST		required	claimed	lib/digest/blake2.sml
 ConstantTime	structure	CONSTANT_TIME		required	claimed	lib/digest/constant_time.sml
 Fnv1a	structure	FNV1A		required	claimed	lib/digest/fnv1a.sml
+HkdfFn	functor	HKDF		required	claimed	lib/digest/hkdf_fn.sml
+HkdfSha256	structure	HKDF		required	claimed	lib/digest/hkdf_fn.sml
+HkdfSha384	structure	HKDF		required	claimed	lib/digest/hkdf_fn.sml
+HkdfSha512	structure	HKDF		required	claimed	lib/digest/hkdf_fn.sml
 HmacFn	functor	HMAC		required	claimed	lib/digest/hmac_fn.sml
 HmacMd5	structure	HMAC		required	claimed	lib/digest/hmac_fn.sml
 HmacSha1	structure	HMAC		required	claimed	lib/digest/hmac_fn.sml
+HmacSha224	structure	HMAC		required	claimed	lib/digest/hmac_fn.sml
 HmacSha256	structure	HMAC		required	claimed	lib/digest/hmac_fn.sml
 HmacSha384	structure	HMAC		required	claimed	lib/digest/hmac_fn.sml
+HmacSha3_256	structure	HMAC		required	claimed	lib/digest/hmac_fn.sml
+HmacSha3_512	structure	HMAC		required	claimed	lib/digest/hmac_fn.sml
 HmacSha512	structure	HMAC		required	claimed	lib/digest/hmac_fn.sml
 Md5	structure	DIGEST		required	claimed	lib/digest/md5.sml
 Murmur2	structure	MURMUR2		required	ascribed	lib/digest/murmur2.sml
 Pbkdf2Fn	functor	PBKDF2		required	claimed	lib/digest/pbkdf2_fn.sml
 Pbkdf2Sha1	structure	PBKDF2		required	claimed	lib/digest/pbkdf2_fn.sml
 Pbkdf2Sha256	structure	PBKDF2		required	claimed	lib/digest/pbkdf2_fn.sml
+Pbkdf2Sha384	structure	PBKDF2		required	claimed	lib/digest/pbkdf2_fn.sml
 Pbkdf2Sha512	structure	PBKDF2		required	claimed	lib/digest/pbkdf2_fn.sml
 Sha1	structure	DIGEST		required	claimed	lib/digest/sha1.sml
+Sha224	structure	DIGEST		required	claimed	lib/digest/sha256.sml
 Sha256	structure	DIGEST		required	claimed	lib/digest/sha256.sml
 Sha384	structure	DIGEST		required	claimed	lib/digest/sha512.sml
+Sha3_224	structure	DIGEST		required	claimed	lib/digest/sha3.sml
+Sha3_256	structure	DIGEST		required	claimed	lib/digest/sha3.sml
+Sha3_384	structure	DIGEST		required	claimed	lib/digest/sha3.sml
+Sha3_512	structure	DIGEST		required	claimed	lib/digest/sha3.sml
 Sha512	structure	DIGEST		required	claimed	lib/digest/sha512.sml
+Shake128	structure	XOF		required	claimed	lib/digest/sha3.sml
+Shake256	structure	XOF		required	claimed	lib/digest/sha3.sml

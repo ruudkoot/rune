@@ -93,7 +93,14 @@ Library is what every program starts with.
 
 | Library |  |
 | --- | --- |
-| [Digests](digest/README.md) `digest` | Streaming cryptographic digests (SHA-1, SHA-256, SHA-384, SHA-512, and MD5), HMAC (`HmacFn`, `HmacSha1`, `HmacSha256`, `HmacSha384`, `HmacSha512`, `HmacMd5`), PBKDF2 (`Pbkdf2Fn`, `Pbkdf2Sha1`, `Pbkdf2Sha256`, `Pbkdf2Sha512`), constant-time byte comparison (`ConstantTime`), portable 32/64-bit FNV-1a (`Fnv1a`), and MurmurHash2 (`Murmur2`). Hexadecimal encoding lives in `lib/binary`. |
+| [Digests](digest/README.md) `digest` | Streaming cryptographic digests (SHA-1, SHA-224, SHA-256, SHA-384, SHA-512 of FIPS 180-4; SHA3-224, SHA3-256, SHA3-384, SHA3-512, SHAKE128, and SHAKE256 of FIPS 202; BLAKE2b and BLAKE2s of RFC 7693; and MD5 of RFC 1321), HMAC (`HmacFn` and instantiations), PBKDF2 (`Pbkdf2Fn` and instantiations), HKDF (`HkdfFn`, `HkdfSha256`, `HkdfSha384`, `HkdfSha512`), constant-time byte comparison and selection (`ConstantTime`), portable 32/64-bit FNV-1a (`Fnv1a`), and MurmurHash2 (`Murmur2`). Hexadecimal encoding lives in `lib/binary`. |
+
+## Cryptography
+
+| Library |  |
+| --- | --- |
+| [Cryptographic Primitives](crypto/README.md) `crypto` | Pure Standard ML '97 cryptographic primitives built over `lib/digest`, `lib/binary`, and `Runtime.randomBytes`: fail-closed OS CSPRNG and NIST SP 800-90A `HMAC_DRBG` (`CryptoRandom`), accelerated FIPS 197 AES-128/192/256 with ECB/CBC/CTR/GCM/CCM/KW (`Aes`), RFC 8439 ChaCha20-Poly1305 and XChaCha20 (`ChaCha20`), the unified 5-suite TLS 1.3 AEAD facade (`CryptoAead`), key derivation functions for Argon2id/i/d, scrypt, PKCS\#12, TLS 1.2 PRF, and TLS 1.3 `HKDF-Expand-Label` (`Kdf`), quarantined legacy ciphers for historical PKCS\#12/ODF interop (`LegacyCipher`), arbitrary-precision modular arithmetic and primality (`BigIntCrypto`), RFC 8017 RSA keygen/PKCS\#1v1.5/PSS/OAEP (`Rsa`), and elliptic curves &amp; Diffie-Hellman (`Ec`: Jacobian P-256/P-384/ P-521/secp256k1 ECDSA &amp; ECDH, X25519/X448, Ed25519/Ed448, and RFC 7919 FFDHE). |
+| [Public Key Infrastructure](pki/README.md) `pki` | Pure Standard ML '97 Public Key Infrastructure (PKI) library built over `lib/asn1`, `lib/crypto`, `lib/digest`, `lib/idna`, `lib/uri`, `lib/calendar`, and `lib/pretty`: X.509 v1/v2/v3 certificates and all standard extensions preserving verbatim wire `TBSCertificate` DER via `Asn1Doc.rawSlice`, PKCS\#8 / PKCS\#1 / SEC 1 / RFC 8410 keys (encrypted &amp; unencrypted), PKCS\#10 CSRs, RFC 9525 hostname/wildcard/IDN/IP verification and RFC 5280 `NameConstraints`, indexed `PkiTrustStore` with system CA discovery, dual \*\*RFC 5280 PKIX\*\* and \*\*CA/B Forum WebPKI\*\* multi-path DAG chain verification, X.509 v2 CRLs &amp; delta CRLs, RFC 6960 OCSP &amp; TLS stapling, RFC 6962 Certificate Transparency SCTs, declarative `X509Builder`, RFC 7292 PKCS\#12 keystores, RFC 5652 CMS / PKCS\#7, RFC 3161 timestamps, and TLS 1.3/1.2 verification entry points. |
 
 ## Compression
 

@@ -6,12 +6,11 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`ARCHIVE_AES`](sig/ARCHIVE_AES.md) | 23 | 23 | 100% | 20 | 20 |
 | [`ARCHIVE_FS`](sig/ARCHIVE_FS.md) | 14 | 14 | 100% | 8 | 8 |
 | [`ARCHIVE_IO`](sig/ARCHIVE_IO.md) | 24 | 24 | 100% | 22 | 22 |
 | [`ARCHIVE_PATH`](sig/ARCHIVE_PATH.md) | 7 | 7 | 100% | 5 | 5 |
 | [`ARCHIVE_TIME`](sig/ARCHIVE_TIME.md) | 9 | 9 | 100% | 8 | 8 |
-| **all** | 77 | 77 | 100% | 63 | 63 |
+| **all** | 54 | 54 | 100% | 43 | 43 |
 
 ## Members a signature describes
 
@@ -20,12 +19,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-5 structures have a page, with 77 members, of which 77 (100%) are described by a signature.
+4 structures have a page, with 54 members, of which 54 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 13 of them, in [`ARCHIVE_AES`](sig/ARCHIVE_AES.md) (2), [`ARCHIVE_IO`](sig/ARCHIVE_IO.md) (2), [`ARCHIVE_PATH`](sig/ARCHIVE_PATH.md) (5), [`ARCHIVE_TIME`](sig/ARCHIVE_TIME.md) (4).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 11 of them, in [`ARCHIVE_IO`](sig/ARCHIVE_IO.md) (2), [`ARCHIVE_PATH`](sig/ARCHIVE_PATH.md) (5), [`ARCHIVE_TIME`](sig/ARCHIVE_TIME.md) (4).
 
 ---
 
