@@ -73,9 +73,10 @@ sig
      result is `false`. *)
   val closeImplicit : unit -> bool
 
-  (* `closeIf ()` is `closeImplicit` for a multi-way `if`'s guards: where
-     the context on top is theirs it is closed and the result is `true`;
-     otherwise nothing changes and the result is `false` (MultiWayIf). *)
+  (* `closeIf ()` closes the context of a multi-way `if`'s guards where it
+     is on top, and is whether it did (MultiWayIf).
+
+     It is `closeImplicit` for that context alone. *)
   val closeIf : unit -> bool
 
   (* `peek k` is the `k`th written token after the current one, from 0,
