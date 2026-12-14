@@ -7,6 +7,13 @@
 # native:smlnj32, native:smlnj-dev, native:polyml, native:mlkit), label-glob
 # the test's label. A line that matches no failure of a host that ran fails
 # the run (not a HOST-FLAKY one): remove a line when its cause is fixed.
+# HOST-HANG is a known hang: the host's run never ends, for a bug of its
+# own. Its line names the host with the version make hosts installed
+# (native:polyml@5.9.2), and the test is not run there but reported as
+# skipped, where it would wait for its time limit. A host of another
+# version runs it again, and the host's @stale fails while the line names
+# a version that is not installed; RUNE_HOST_HANGS=run runs the known hangs
+# all the same, and fails one that ends (tests/runner/libhosts.sml).
 # A library is never changed to work around a host's bug (AGENTS.md): the
 # failure is a HOST-BUG line here, with a report in docs/bugreport.
 
@@ -33,12 +40,9 @@ native:smlnj-dev | binary.props | HOST-FLAKY | 2026.2 now and then stops with "F
 # (docs/bugreport/mlkit/region-inference), a Socket without acceptNB
 # (docs/bugreport/mlkit/socket-acceptNB-absent), and a tail call that keeps
 # its region (docs/bugreport/mlkit/preserve-tail-calls).
-native:mlkit | ffi.model.policy | HOST-BUG | region inference corrupts JSON member names during sidecar decoding; the default build requests an impossible allocation or segfaults, while the same 48 checks pass with -no_ri (docs/bugreport/mlkit/region-inference)
-native:mlkit | ffi.model.target | HOST-BUG | region inference corrupts decoded JSON target profile data and requests an impossible allocation; unchanged sources pass all 19 checks with -no_ri (docs/bugreport/mlkit/region-inference)
+native:mlkit | json.roundtrip | HOST-BUG | region inference hands the program values that are no longer its own and it dies with SIGSEGV (exit 139) before its first verdict; the unchanged 4-test suite passes with -no_ri. lib/json's upgrade (2026-12-12) took this line out while the crash remained: the nightly of 2026-12-13 (run 49044353196) failed on it (docs/bugreport/mlkit/region-inference)
 native:mlkit | json.update | HOST-BUG | region inference corrupts CST slice offsets during lossless updates (raising Subscript); the unchanged 5-test suite passes with -no_ri (docs/bugreport/mlkit/region-inference)
 native:mlkit | json.props | HOST-BUG | region inference hands the program values that are no longer its own and dies with SIGSEGV (exit 139); the unchanged 4-test suite passes with -no_ri (docs/bugreport/mlkit/region-inference)
-native:mlkit | lsp.protocol | HOST-BUG | default region inference fails the decoded-capability lookup check; the same five-group suite passes with -no_ri. Observed with MLKit 4.7.25 on 2026-10-22; not reduced below the LSP suite (docs/bugreport/mlkit/region-inference)
-native:mlkit | dap.dap | HOST-BUG | region inference: the names of the members of a message lib/json decodes come back corrupt, so no message reads back; built with -no_ri it passes (docs/bugreport/mlkit/region-inference)
 native:mlkit | pretty.pretty | HOST-BUG | region inference: the random documents end in SIGSEGV; built with -no_ri the test passes (docs/bugreport/mlkit/region-inference)
 native:mlkit | zmtp.zmtp | HOST-ABSENT | MLKit's Socket has no acceptNB, which lib/zmtp's loop accepts with (docs/bugreport/mlkit/socket-acceptNB-absent)
 native:mlkit | jupyter.jupyter | HOST-ABSENT | lib/jupyter is written on lib/zmtp, which needs Socket.acceptNB (docs/bugreport/mlkit/socket-acceptNB-absent)
@@ -47,7 +51,7 @@ native:mlkit | unicode.utf8 | HOST-FLAKY | MLKit keeps a region and a frame for 
 # ---- Poly/ML 5.9.2: Socket.recvVecNB blocks on a socket that accept or
 # acceptNB returned, where it must return NONE
 # (docs/bugreport/polyml/recvVecNB-blocks-on-accepted).
-native:polyml | zmtp.zmtp | HOST-BUG | the first Zmtp.wait reads the connection the ROUTER accepted with recvVecNB, which waits for data that never comes, so the test hangs until the native library suite's time limit; on the connecting socket the same call returns NONE, and MLton and Rune return NONE on both
+native:polyml@5.9.2 | zmtp.zmtp | HOST-HANG | the first Zmtp.wait reads the connection the ROUTER accepted with recvVecNB, which waits for data that never comes, so the test would hang until the native library suite's time limit; on the connecting socket the same call returns NONE, and MLton and Rune return NONE on both
 
 # Foreign marshalling: uses optional default-real PackRealBig / PackRealLittle
 # for primitive binary64 bitcasts on Rune and hosts that bind them.
@@ -61,4 +65,3 @@ native:polyml | ffi.win32.* | HOST-ABSENT | the host Basis has no Int64 structur
 # Generator failure shapes are checked by LibHosts.generatorHostBug; these
 # expectations do not accept another assertion or an arbitrary crash.
 native:smlnj* | ffi.model.generate | HOST-BUG | polymorphic equality misses equal IntInf selector values after target conversion; only duplicate narrowed selectors rejected fails (31 of 32 pass), while specialized equality and IntInf.compare agree (docs/bugreport/smlnj/IntInf/normalized-selector-equality)
-native:mlkit | ffi.model.generate | HOST-BUG | default region inference crashes in concatStringML before the first verdict; the unchanged 32 checks pass with -no_ri in the separate ffi.model.generate-no-ri control (docs/bugreport/mlkit/region-inference)

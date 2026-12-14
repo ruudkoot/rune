@@ -61,8 +61,7 @@ struct
       val repo = OS.FileSys.fullPath repo
       val here = OS.FileSys.getDir ()
       val vm = env ("RUNEVM", repo ^ "/bin/runevm-stack")
-      val opt = program here (env ("RUNEOPT", if exists (repo ^ "/bin/runeopt-mlton")
-                                            then repo ^ "/bin/runeopt-mlton" else repo ^ "/bin/runeopt"))
+      val opt = program here (env ("RUNEOPT", repo ^ "/bin/runeopt"))
       val cache = absolute here (env ("RUNEOPT_CACHE", repo ^ "/tests/out/opt-cache"))
       val compilerOptions = List.concat (List.map
         (fn (key, flag, path) => case OS.Process.getEnv key of

@@ -15,10 +15,14 @@
    D12). One whose output is the runtime's and not Core's says so on a line
    `-- interp: no: REASON`: Core's interpreter writes a file at once, with no
    buffer, so a program that shows a handle's buffering is the VM's alone
-   (lang/lib.r.io.buffer.line_shown), and so does one the interpreter cannot
-   run in its 600 s (lang/lib.r.char.table.other.upper_unicode); a run that
-   times out is reported as one, not compared. A program is held while every row it tests is Planned, as the
-   suite's own jobs are (HsConformance). *)
+   (lang/lib.r.io.buffer.line_shown). One the interpreter cannot run in its
+   600 s says so on a line `-- interp: slow: REASON`
+   (lang/lib.r.char.table.other.upper_unicode), and is the VM's alone here
+   too; hs/desugar/orders and hs/snapshot's runs, both on the interpreter,
+   leave it out as well, where a program of `-- interp: no:` still runs. A
+   run that times out is reported as one, not compared. A program is held
+   while every row it tests is Planned, as the suite's own jobs are
+   (HsConformance). *)
 structure HsInterpVm =
 struct
   open Sh
@@ -32,9 +36,11 @@ struct
         SOME l => SOME (String.extract (l, size mark, NONE))
       | NONE => NONE
     end
-  (* the reason a program is the interpreter's alone, or the VM's alone *)
+  (* the reason a program is the interpreter's alone, or the VM's alone: its
+     output is the runtime's, or the interpreter cannot run it in time *)
   val interpreterOnly = marked "-- vm: no: "
-  val vmOnly = marked "-- interp: no: "
+  val tooSlow = marked "-- interp: slow: "
+  fun vmOnly src = case marked "-- interp: no: " src of NONE => tooSlow src | why => why
   fun stdinOf (p : Lang.program) = if exists (#base p ^ ".stdin") then fromRoot (#base p ^ ".stdin") else ""
 
   fun copyBytes (a, b) =
@@ -81,7 +87,7 @@ struct
             in
               if ic = 124 then
                 say ("FAIL " ^ #name p ^ ": the interpreter ran out of its 600 s, so nothing is compared (a program it cannot run "
-                     ^ "in time says `-- interp: no: REASON`)\n")
+                     ^ "in time says `-- interp: slow: REASON`)\n")
               else if vc = 124 then say ("FAIL " ^ #name p ^ ": the VM ran out of its 600 s\n")
               else if read (f "interp.out") <> read (f "vm.out") then
                 say ("FAIL " ^ #name p ^ ": the VM printed otherwise than the interpreter (" ^ work ^ "/interp.out, vm.out)\n")
@@ -100,7 +106,7 @@ struct
          | NONE => SOME (fn () => say ("FAIL hs-interp-vm: no program " ^ name ^ " in tests/hs/lang\n")))
     | _ => NONE
 
-  val covers = ["covers:tests/runner/hsinterp.sml", "covers:tests/hs/lang/*", "covers:lib/language/haskell/*", "covers:src/rhc/*"]
+  val components = ["component:rhc"]
   fun tree () =
     List.foldl (fn (c, t) => Test.tag c t)
       (* nightly, every program, and in make check the sample of ruling 47
@@ -110,9 +116,9 @@ struct
       (Test.tag "hs" (Test.describe "hs/interp-vm"
          (List.map (fn (p : Lang.program) =>
                       let val t = HsLang.tagAll (HsLang.sampleTags (#name p))
-                                    (Test.requires ["rhc"] (Oracles.jobIn ("", #name p, ["hs-interp-vm", #name p],
+                                    (Test.needs ["bin/rhc"] (Oracles.jobIn ("", #name p, ["hs-interp-vm", #name p],
                                                                            ["hs/compile/register/" ^ #name p], 1, 600, 1800)))
                       in case HsConformance.pending p of SOME why => Test.pending why t | NONE => t end)
                    (programs ()))))
-      covers
+      components
 end

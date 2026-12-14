@@ -112,8 +112,8 @@ struct
       val () = check ("ISO-8859-1 zero-edit toBytes verbatim",
         SgmlDoc.toBytes dLat = lat1Bytes)
 
-      (* Atomic updateFile on /tmp/opencode *)
-      val tmpPath = "/tmp/opencode/sgml_atomic_test.sgm"
+      (* Atomic updateFile on a file of its own *)
+      val tmpPath = OS.FileSys.tmpName ()
       val () = SgmlDoc.writeFile tmpPath d16
       val stats = SgmlDoc.updateFile SgmlConfig.default tmpPath
                     (SgmlDoc.setText (SgmlPath.parse "/note/p") "Updated")

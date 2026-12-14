@@ -9,10 +9,13 @@
 #
 # git decides the version. A tag that points at HEAD and starts with v is a
 # release: v1.2.3 is version 1.2.3, and any other tag is ignored. Otherwise
-# the version is HEAD's abbreviated hash. -dirty follows either when a
-# tracked file differs from HEAD (untracked files do not count, as with
-# `git describe --dirty`; git leaves the index alone, which a copy of the
-# tree may share).
+# the version is HEAD's hash in ten digits, more only where ten are
+# ambiguous: git's own length grows with the objects a clone holds, so that
+# a shallow clone and a deeper one of the same commit (CI's jobs) would say
+# two versions, and a make in the second rebuild all the first built.
+# -dirty follows either when a tracked file differs from HEAD (untracked
+# files do not count, as with `git describe --dirty`; git leaves the index
+# alone, which a copy of the tree may share).
 # Without git or a repository (a tarball, a copy without .git) the files keep
 # the version they have, or say "unknown" when there are none; the identity
 # is worked out all the same.
@@ -37,7 +40,7 @@ fi
 if tag=$(git describe --tags --exact-match --match 'v*' HEAD 2> /dev/null) &&
    [ -n "${tag#v}" ]; then
   version=${tag#v}
-elif version=$(git rev-parse --short HEAD 2> /dev/null); then
+elif version=$(git rev-parse --short=10 HEAD 2> /dev/null); then
   :
 else
   version=

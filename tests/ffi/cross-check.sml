@@ -95,7 +95,7 @@ struct
           "lib/ffi/runtime/generated_sig.sml","lib/ffi/runtime/generated.sml"]
         val sources=support @ List.map(fn name=>selected ^ "/" ^ name)["raw_sig.sml","raw.sml","public_sig.sml","public.sml"] @ ["tests/ffi/generator/safe-client.sml"]
         val ()=List.app(fn bytecode=>let val code=directory ^ "/safe-" ^ bytecode ^ ".rbc"
-          val ()=ignore(command("compile-safe-" ^ bytecode)([rune,"--target=" ^ bytecode,"--library","ffi/runtime"] @ sources @ ["-o",code]))
+          val ()=ignore(command("compile-safe-" ^ bytecode)([rune,"--target=" ^ bytecode,"--library","binary","--library","ffi/runtime"] @ sources @ ["-o",code]))
           in List.app(fn(engine,options)=>if engine=bytecode then execute bytecode options code [safeSubject] "PASS generated safe registry cleanup" else ())engines end)["stack","registers"]
         val toolchain=command "compiler-version" (cc @ ["--version"])
         val emulator=if null runner then "native Linux32 process" else command "runner-version" [hd runner,"--version"]

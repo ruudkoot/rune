@@ -453,6 +453,6 @@ struct
 
   fun tagged tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
   val tree =
-    tagged ["check", "test-register-jit", "covers:tests/thunks/*", "covers:tests/runner/thunks.sml"]
+    tagged ["check", "test-register-jit", "component:compiler", "component:runtime/jit"]
       (Test.describe "thunks" (List.map (fn k => Oracles.job (k, ["thunks-one", k], [], 1, 1000, 3600)) kernels))
 end

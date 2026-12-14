@@ -174,6 +174,14 @@ int sys_pause(void);
 /* End the process at once with the status, flushing nothing and running
    nothing registered to run at exit (Posix.Process.exit). */
 void sys_exit_now(int status);
+#ifdef RUNE_PCCOV
+/* The coverage guard's VM (runtime/census/census.h): the map of a program
+   of code_len bytes, and its positions, a line "pc\tfile\tline\tcol" for
+   each entry of its line table; at exit, the map ORed into RUNE_PCCOV/map
+   under a lock and the positions written into RUNE_PCCOV/positions, once */
+void pccov_start(size_t code_len, char *positions, size_t positions_len);
+void pccov_flush(void);
+#endif
 int64_t sys_getpid(void);
 int64_t sys_getppid(void);
 int64_t sys_getuid(void);

@@ -755,7 +755,13 @@ Basis Library's units from there where their usages hold, which they do but
 for the seals of structures the program does not name. It is made with the
 lint at level 2, so its entries are marked 2 and a compile at any level
 takes them. It also keeps the index of every library under `lib`, which a
-compile reads there too ([build.md](build.md), *A library's index*).
+compile reads there too ([build.md](build.md), *A library's index*). Its
+stat memo (*The stat memo*, below) is the machine's it was made on: where
+`lib/cache` is copied to another, as CI's jobs unpack the build's, `make
+basis-cache-stats` takes the stats again, by the same compiles on the layer
+as it is, which find their units and records and write the memo, in
+seconds; else every compile there reads and hashes the libraries' sources
+again.
 
 An analysis names its units as a build does (*Names*, above):
 `CompilerApi.Project.read` takes the workspace, and the same source in a

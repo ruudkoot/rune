@@ -215,7 +215,7 @@ struct
 
     Test.it "atomic YamlDoc.updateFile round-trip on disk" (fn () =>
       let
-        val tmpPath = "/tmp/opencode/yaml_update_test.yml"
+        val tmpPath = OS.FileSys.tmpName ()
         val initStrm = YamlDoc.parseStream "# file header\nversion: 1  # current\n"
         val () = YamlDoc.writeFile tmpPath initStrm
         val stats = YamlDoc.updateFile YamlConfig.default tmpPath (fn strm =>

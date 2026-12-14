@@ -26,7 +26,8 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 prefix=${PREFIX:-}
 destdir=${DESTDIR:-}
 host=${HOST:-}
-# the SML/NJ that runs an installed heap image (that of `make hosts`)
+# the SML/NJ that runs an installed heap image (that of `make hosts
+# HOSTS=smlnj-legacy` or `HOSTS=smlnj-dev`)
 smlnj_legacy=${SMLNJ:-${RUNE_HOSTS:-$HOME/.local/rune-hosts}/smlnj-legacy/bin/sml}
 smlnj_dev=${SMLNJ_DEV:-${RUNE_HOSTS:-$HOME/.local/rune-hosts}/smlnj-dev/bin/sml}
 # sml_for_host HOST: the sml of a heap-image build, or failure for the others.

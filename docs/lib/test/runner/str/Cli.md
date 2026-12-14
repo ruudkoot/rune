@@ -16,7 +16,8 @@
 structure Cli :> CLI
 ```
 
-The command line: list, run, explain, stats.
+The command line: list, run, explain, stats, slow, components, levels,
+shards, doctor.
 
 ## Members
 
@@ -25,7 +26,7 @@ What each means is on [`CLI`](../sig/CLI.md); the types are this structure's own
 |  | Member | Is |
 | --- | --- | --- |
 | val | [`main`](../sig/CLI.md#val-main) | `{after : string list, args : string list, cap : int, cpus : int, dir : string option, env : string list option, exclusive : bool, judge : {leaked : bool, outcome : Supervisor.outcome, outputBytes : int, peakResident : int, system : Time.time, user : Time.time, wall : Time.time} * {stderr : string, stdout : string} -> (string * string) option, memory : int, pools : string list, program : string, stdin : string option, timeout : Time.time} Test.tree -> unit` |
-| val | [`mainWith`](../sig/CLI.md#val-mainwith) | `{capabilities : {hint : string, name : string, probe : string} list, quarantine : string, tests : {after : string list, args : string list, cap : int, cpus : int, dir : string option, env : string list option, exclusive : bool, judge : {leaked : bool, outcome : Supervisor.outcome, outputBytes : int, peakResident : int, system : Time.time, user : Time.time, wall : Time.time} * {stderr : string, stdout : string} -> (string * string) option, memory : int, pools : string list, program : string, stdin : string option, timeout : Time.time} Test.tree} -> unit` |
+| val | [`mainWith`](../sig/CLI.md#val-mainwith) | `{capabilities : {hint : string, name : string, probe : string} list, components : string, forced : string list, levels : {file : string, rules : {host : {requires : string list, tags : string list} -> bool, kind : string -> Levels.kind}}, listed : string list, quarantine : string, tests : unit -> {after : string list, args : string list, cap : int, cpus : int, dir : string option, env : string list option, exclusive : bool, judge : {leaked : bool, outcome : Supervisor.outcome, outputBytes : int, peakResident : int, system : Time.time, user : Time.time, wall : Time.time} * {stderr : string, stdout : string} -> (string * string) option, memory : int, pools : string list, program : string, stdin : string option, timeout : Time.time} Test.tree} -> unit` |
 
 ---
 
