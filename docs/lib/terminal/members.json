@@ -442,6 +442,20 @@
      "page": "sig/LINE_EDIT.md#val-readline"
     },
     {
+     "kind": "datatype",
+     "name": "key_result",
+     "spec": "datatype key_result =\n    KeyEvent of Key.event\n  | KeyInterrupted\n  | KeyEnd",
+     "doc": "Outcome of reading a single unbuffered keystroke: an event, an\ninterrupt, or the end of the input.\n\n",
+     "page": "sig/LINE_EDIT.md#type-key_result"
+    },
+    {
+     "kind": "val",
+     "name": "readKey",
+     "spec": "val readKey : {prompt : string, promptStyle : Style.style,\n               basic : bool, escapeTimeout : Time.time} -> key_result",
+     "doc": "`readKey {prompt, promptStyle, basic, escapeTimeout}` draws `prompt`\nand reads a single keystroke without waiting for Enter on a terminal.\n\nDraws `prompt` styled with `promptStyle` when not basic. Consumes\nqueued keys from the editor's typeahead buffer first so keys typed\nahead across `readLine` and `readKey` boundaries are not lost. In\nbasic mode (or on a pipe or dumb terminal), reads a line via\n`TextIO.inputLine` and returns its first code point (or\n`Key.Named (Key.Enter, Key.none)` for an empty line).\n\n",
+     "page": "sig/LINE_EDIT.md#val-readkey"
+    },
+    {
      "kind": "val",
      "name": "terminal",
      "spec": "val terminal : unit -> {policy : Grapheme.policy option, kitty : bool}",
@@ -532,6 +546,117 @@
      "page": "sig/STYLE.md#val-enabled"
     }
    ]
+  },
+  "TERMINAL_SESSION": {
+   "doc": "Terminal session state shared by interactive loops: OSC 133 marks,\npartial-line markers, terminal width, and holding the terminal quiet.\n\nWhile user code runs between prompts, the terminal is held quiet\n(`Device.quiet`) so keys typed ahead are neither echoed nor lost while\nCtrl-C still raises an interrupt. `shellLike` and `wrapStdIn` release\nquiet mode temporarily while user code reads standard input or runs an\nexternal command.\n\n",
+   "page": "sig/TERMINAL_SESSION.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Mutable state of an interactive terminal session.\n\n",
+     "page": "sig/TERMINAL_SESSION.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "create",
+     "spec": "val create : {editing : bool} -> t",
+     "doc": "`create {editing}` creates a session, probing whether the terminal\naccepts OSC 133 marks when `editing` is true.\n\nMarks are enabled automatically on Windows Terminal (`WT_SESSION`),\nVS Code, WezTerm, iTerm2, Ghostty, and Kitty when `Device.available ()`\nholds, `TERM` is not `dumb`, and `INSIDE_EMACS` is unset.\n\n",
+     "page": "sig/TERMINAL_SESSION.md#val-create"
+    },
+    {
+     "kind": "val",
+     "name": "editing",
+     "spec": "val editing : t -> bool",
+     "doc": "`editing s` is whether the session edits interactively on a terminal.\n\n",
+     "page": "sig/TERMINAL_SESSION.md#val-editing"
+    },
+    {
+     "kind": "val",
+     "name": "marking",
+     "spec": "val marking : t -> bool",
+     "doc": "`marking s` is whether OSC 133 prompt and output marks are emitted.\n\n",
+     "page": "sig/TERMINAL_SESSION.md#val-marking"
+    },
+    {
+     "kind": "val",
+     "name": "setMarking",
+     "spec": "val setMarking : t * bool -> unit",
+     "doc": "`setMarking (s, on)` enables or disables OSC 133 marks for `s`.\n\n",
+     "page": "sig/TERMINAL_SESSION.md#val-setmarking"
+    },
+    {
+     "kind": "val",
+     "name": "width",
+     "spec": "val width : t * int -> int",
+     "doc": "`width (s, fallback)` is the terminal column width when `editing s`,\nor `Int.max (1, fallback)` otherwise.\n\nFalls back to 80 when `Device.size ()` reports a width of 1 or less.\n\n",
+     "page": "sig/TERMINAL_SESSION.md#val-width"
+    },
+    {
+     "kind": "val",
+     "name": "mark",
+     "spec": "val mark : t * string -> unit",
+     "doc": "`mark (s, code)` writes an OSC 133 escape for `code` when `marking s`.\n\nWrites `ESC ] 133 ; code ESC \\` via `Device.write` (for codes such as\n`\"A\"`, `\"C\"`, `\"D;0\"`, and `\"D;1\"`). Does nothing when `marking s` is\nfalse.\n\n",
+     "page": "sig/TERMINAL_SESSION.md#val-mark"
+    },
+    {
+     "kind": "val",
+     "name": "freshLine",
+     "spec": "val freshLine : t * string -> unit",
+     "doc": "`freshLine (s, marker)` advances past an unfinished line when needed.\n\nWhen `editing s` and `noteRunning` was called since the last\n`freshLine`, writes `marker` padded to the terminal width followed by\ncarriage return and clear-to-end-of-line (zsh's `PROMPT_SP` idiom),\nthen marks the cursor fresh again.\n\n",
+     "page": "sig/TERMINAL_SESSION.md#val-freshline"
+    },
+    {
+     "kind": "val",
+     "name": "noteRunning",
+     "spec": "val noteRunning : t -> unit",
+     "doc": "`noteRunning s` records that user code may leave the cursor mid-line.\n\n",
+     "page": "sig/TERMINAL_SESSION.md#val-noterunning"
+    },
+    {
+     "kind": "val",
+     "name": "holding",
+     "spec": "val holding : t -> bool",
+     "doc": "`holding s` is whether the session currently holds the terminal quiet.\n\n",
+     "page": "sig/TERMINAL_SESSION.md#val-holding"
+    },
+    {
+     "kind": "val",
+     "name": "noteHolding",
+     "spec": "val noteHolding : t * bool -> unit",
+     "doc": "`noteHolding (s, held)` records whether the terminal is held quiet.\n\nUsed after `LineEdit.readLine` or `LineEdit.readKey` returns with\n`LineEdit.keepRaw` set (already quiet) or on interrupt and end of\ninput (already left).\n\n",
+     "page": "sig/TERMINAL_SESSION.md#val-noteholding"
+    },
+    {
+     "kind": "val",
+     "name": "hold",
+     "spec": "val hold : t -> unit",
+     "doc": "`hold s` puts the terminal into quiet mode when `editing s` and not\nalready holding.\n\nIgnores `OS.SysErr` if the terminal cannot be switched.\n\n",
+     "page": "sig/TERMINAL_SESSION.md#val-hold"
+    },
+    {
+     "kind": "val",
+     "name": "release",
+     "spec": "val release : t -> unit",
+     "doc": "`release s` leaves quiet mode when `holding s` is true.\n\nClears the holding flag even if `Device.leave` raises `OS.SysErr`.\n\n",
+     "page": "sig/TERMINAL_SESSION.md#val-release"
+    },
+    {
+     "kind": "val",
+     "name": "shellLike",
+     "spec": "val shellLike : t * (unit -> 'a) -> 'a",
+     "doc": "`shellLike (s, f)` runs `f ()` with the terminal temporarily released.\n\nIf `holding s` is false, calls `f ()` directly. Otherwise releases the\nterminal before calling `f ()` and re-holds it whether `f ()` returns\nor raises an exception.\n\n",
+     "page": "sig/TERMINAL_SESSION.md#val-shelllike"
+    },
+    {
+     "kind": "val",
+     "name": "wrapStdIn",
+     "spec": "val wrapStdIn : t -> unit",
+     "doc": "`wrapStdIn s` wraps `TextIO.stdIn`'s reader in `shellLike`.\n\nPreserves any buffered read-ahead on `TextIO.stdIn`, releasing quiet\nmode around blocking reads so user programs read standard input as at\na shell.\n\n",
+     "page": "sig/TERMINAL_SESSION.md#val-wrapstdin"
+    }
+   ]
   }
  },
  "structures": {
@@ -542,6 +667,8 @@
   "LineEdit": "LINE_EDIT",
   "LineEditFn": "LINE_EDIT",
   "PosixDevice": "DEVICE",
-  "Style": "STYLE"
+  "Style": "STYLE",
+  "TerminalSession": "TERMINAL_SESSION",
+  "TerminalSessionFn": "TERMINAL_SESSION"
  }
 }

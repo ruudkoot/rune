@@ -1,9 +1,12 @@
 # Index: Q
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [h](h.md) [i](i.md) [l](l.md) [m](m.md) [p](p.md) **q** [r](r.md) [s](s.md) [t](t.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [j](j.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) **q** [r](r.md) [s](s.md) [t](t.md) [u](u.md) [w](w.md) [y](y.md)
 
-- `Quote` (con): [MARKDOWN](../sig/MARKDOWN.md#con-quote)
-- `Quoted` (con): [MARKDOWN](../sig/MARKDOWN.md#con-quoted)
+- `Quote` (con): [MD_AST](../sig/MD_AST.md#con-quote)
+- `quote` (val): [MD_BUILD](../sig/MD_BUILD.md#val-quote)
+- `Quoted` (con): [MD](../sig/MD.md#con-quoted)
+- `QuoteEnd` (con): [MD_STREAM](../sig/MD_STREAM.md#con-quoteend)
+- `QuoteStart` (con): [MD_STREAM](../sig/MD_STREAM.md#con-quotestart)
 
 ---
 

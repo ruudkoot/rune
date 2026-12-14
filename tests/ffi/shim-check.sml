@@ -69,7 +69,7 @@ struct
     end
   fun host name=
     let val expected=read(generate())
-        val sources=List.concat(List.map Hosts.portable["unicode","json","language/c","ffi/model"]) @ ["tests/ffi/generate-shims.sml"]
+        val sources=List.concat(List.map Hosts.portable Hosts.ffiModel) @ ["tests/ffi/generate-shims.sml"]
         val result=Hosts.build{host=Hosts.get name,name="adapters",sources=sources,dir=directory ^ "/" ^ name,runDir=root,timeout=300,memory=2048}
         val output=Hosts.libraryOutput name (#output result)
         val ()=need(#built result andalso #status result=0,"host adapter generator failed: " ^ name ^ ": " ^ #messages result ^ output)

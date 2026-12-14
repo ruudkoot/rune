@@ -1,0 +1,37 @@
+(* Pure Standard ML compression library:
+   IEEE 802.3 CRC-32, RFC 1950 Adler-32 and ZLIB, RFC 1951 DEFLATE,
+   RFC 1952 GZIP, TIFF/PDF PackBits, MSB-first LZW, CCITT T.4/T.6 bilevel
+   facsimile, and TIFF/PNG row predictors; its files in load order, in the
+   form of lib/basis/library.build. *)
+requires binary collections end
+exports (structure Crc32, signature CRC32,
+         structure Adler32, signature ADLER32,
+         structure Deflate, signature DEFLATE,
+         structure Zlib, signature ZLIB,
+         structure Gzip, signature GZIP,
+         structure PackBits, signature PACK_BITS,
+         structure Lzw, signature LZW,
+         structure Ccitt, signature CCITT,
+         structure Predictor, signature PREDICTOR)
+annotate "demand" in
+  crc32_sig.sml
+  crc32.sml
+  adler32_sig.sml
+  adler32.sml
+  deflate_huff.sml
+  deflate_sig.sml
+  deflate.sml
+  zlib_sig.sml
+  zlib.sml
+  gzip_sig.sml
+  gzip.sml
+  packbits_sig.sml
+  packbits.sml
+  lzw_sig.sml
+  lzw.sml
+  ccitt_tables.sml
+  ccitt_sig.sml
+  ccitt.sml
+  predictor_sig.sml
+  predictor.sml
+end

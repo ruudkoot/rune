@@ -181,6 +181,14 @@ int sys_pause(void);
 /* End the process at once with the status, flushing nothing and running
    nothing registered to run at exit (Posix.Process.exit). */
 void sys_exit_now(int status);
+#ifdef RUNE_PCCOV
+/* The coverage guard's VM (runtime/census/census.h): the map of a program
+   of code_len bytes, and its positions, a line "pc\tfile\tline\tcol" for
+   each entry of its line table; at exit, the map ORed into RUNE_PCCOV/map
+   under a lock and the positions written into RUNE_PCCOV/positions, once */
+void pccov_start(size_t code_len, char *positions, size_t positions_len);
+void pccov_flush(void);
+#endif
 int64_t sys_getpid(void);
 int64_t sys_getppid(void);
 int64_t sys_getuid(void);
@@ -414,5 +422,17 @@ int64_t sys_term_read(int in, char *buf, int64_t n, int64_t ms);
    gives them back. */
 void *sys_mem_reserve(size_t size, size_t align, void *hint);
 void sys_mem_release(void *p, size_t size);
+
+/* Shared memory-mapped file regions (M1 of docs/plans/lib/sqlite.md).
+   Handles are small non-negative ints indexing a bounded VM-local table;
+   negative return values report failure with sys_errno() set. */
+int sys_shm_map(int fd, int64_t offset, int64_t length, int writable);
+int sys_shm_unmap(int token);
+int64_t sys_shm_read(int token, int64_t offset, char *buf, int64_t length);
+int sys_shm_write(int token, int64_t offset, const char *buf, int64_t length);
+int sys_shm_load32(int token, int64_t offset, uint32_t *out);
+int sys_shm_store32(int token, int64_t offset, uint32_t val);
+void sys_shm_fence(void);
+void sys_shm_cleanup_all(void);
 
 #endif

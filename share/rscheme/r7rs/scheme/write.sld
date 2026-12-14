@@ -1,0 +1,6 @@
+(define-library (scheme write)
+  (export display write write-shared write-simple)
+  (import (scheme base)
+          (scheme char)
+          (scheme case-lambda))
+  (include "write_impl.scm"))

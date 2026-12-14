@@ -1,0 +1,63 @@
+(* SQLite 3 relational database engine (docs/plans/lib/sqlite.md, M2-M14). *)
+requires collections binary unicode encoding json calendar random pretty regex end
+exports (signature SQLITE_VALUE, structure SqliteValue,
+         signature SQLITE_FORMAT, structure SqliteFormat,
+         signature SQLITE_VFS, structure SqliteVfs,
+         signature SQLITE_PAGER, structure SqlitePager,
+         signature SQLITE_BTREE, structure SqliteBtree,
+         signature SQLITE_SQL, structure SqliteSql,
+         signature SQLITE_SCHEMA, structure SqliteSchema,
+         signature SQLITE_VTAB, structure SqliteVtab,
+         signature SQLITE_PLAN, structure SqlitePlan,
+         signature SQLITE_FTS5, structure SqliteFts5,
+         signature SQLITE_RTREE, structure SqliteRtree,
+         signature SQLITE_BACKUP, structure SqliteBackup,
+         signature SQLITE, structure Sqlite)
+annotate "demand" in
+  sqlite_value_sig.sml
+  sqlite_value.sml
+  sqlite_format_sig.sml
+  sqlite_format.sml
+  sqlite_vfs_sig.sml
+  sqlite_vfs_disk.sml
+  sqlite_vfs_mem.sml
+  sqlite_vfs_sim.sml
+  sqlite_vfs.sml
+  sqlite_pager_sig.sml
+  sqlite_journal.sml
+  sqlite_wal.sml
+  sqlite_pager.sml
+  sqlite_btree_sig.sml
+  sqlite_btree_balance.sml
+  sqlite_btree_vacuum.sml
+  sqlite_btree_check.sml
+  sqlite_btree.sml
+  sqlite_sql_sig.sml
+  sqlite_lexer.sml
+  sqlite_parser.sml
+  sqlite_sql.sml
+  sqlite_schema_sig.sml
+  sqlite_schema.sml
+  sqlite_catalog_ops.sml
+  sqlite_expr.sml
+  sqlite_vtab_sig.sml
+  sqlite_vtab.sml
+  sqlite_plan_sig.sml
+  sqlite_window.sml
+  sqlite_planner.sml
+  sqlite_exec.sml
+  sqlite_plan.sml
+  sqlite_dml.sml
+  sqlite_pragma.sml
+  sqlite_datetime.sml
+  sqlite_json1.sml
+  sqlite_builtins.sml
+  sqlite_fts5_sig.sml
+  sqlite_fts5.sml
+  sqlite_rtree_sig.sml
+  sqlite_rtree.sml
+  sqlite_backup_sig.sml
+  sqlite_backup.sml
+  sqlite_sig.sml
+  sqlite.sml
+end

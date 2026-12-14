@@ -1,0 +1,15 @@
+(* WAM-lite intermediate language, shared Prolog term representation,
+   S-expression codec, validator, and reference interpreter
+   (docs/plans/language/prolog.md, M7). *)
+files
+  pl_term_sig.sml
+  pl_term.sml
+  wam_sig.sml
+  wam.sml
+  wam_text_sig.sml
+  wam_text.sml
+  wam_lint_sig.sml
+  wam_lint.sml
+  wam_interp_sig.sml
+  wam_interp.sml
+end

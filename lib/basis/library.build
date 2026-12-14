@@ -197,6 +197,8 @@ annotate "demand" "host=no" in
   subprocess.sml
   pty_sig.sml
   pty.sml
+  shm_sig.sml
+  shm.sml
   compiler.sml
   repl_sig.sml
   repl.sml
@@ -355,6 +357,7 @@ annotate "seal" "host=no" in
   seal_terminal.sml
   seal_subprocess.sml
   seal_pty.sml
+  seal_shm.sml
   seal_repl.sml
   seal_display.sml
 end

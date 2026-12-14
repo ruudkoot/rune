@@ -11,6 +11,13 @@ hypervisor or cloud service), add a new entry at the end;
 `make envcheck ENVCHECK=--markdown` prints one to start from. Running
 locally, leave this file alone.
 
+The times of `make check` in the entries are of what it ran on their
+dates, every test of its recipe, before the testing-time roadmap made it
+the level milestone (December 2026; `docs/testing.md`, *Levels*): they do
+not compare with a run of `make check` now. An entry measured since names
+the level it ran (`make check`, the milestone; `make check-campaign`, the
+campaign).
+
 ## 1. Claude Code on the web (Anthropic cloud), 2026-09-25
 
 * **Fingerprint:** `GenuineIntel 6/85/7 on Ice Lake, 4 CPUs, 15.7 GiB, KVMKVMKVM, kernel fc-v37`
@@ -100,7 +107,7 @@ locally, leave this file alone.
   disk 0 to 3% of the time: it is not what limits them.
 * **Tools present:** gcc 13.3, clang 18.1, GNU make 4.3, git 2.43,
   Python 3.11. Not present (see `cloud/SETUP.md`): libgmp-dev, gcc-multilib,
-  dwarfdump, perf, MLton, SML/NJ, Poly/ML (`make hosts`), mingw-w64, the
+  dwarfdump, perf, MLton, SML/NJ, Poly/ML (`make hosts HOSTS=all`), mingw-w64, the
   PowerPC cross tools, qemu. Windows programs cannot run (no Wine or WSL).
 * **perf (the Linux command):** Ubuntu's perf 6.8 runs, linked as
   `/usr/local/bin/perf` (`cloud/SETUP.md`), but the VM has no hardware

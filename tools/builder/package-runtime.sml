@@ -2,7 +2,7 @@ structure BuildPackageRuntime =
 struct
   open BuildCommon
   structure O=BuildOptions
-  val librarySources=["lib/unicode/utf8_sig.sml","lib/unicode/utf8.sml","lib/json/json_sig.sml","lib/json/json.sml","lib/digest/digest_sig.sml","lib/digest/sha256.sml","lib/digest/hex_sig.sml","lib/digest/hex.sml"]
+  val librarySources=["lib/unicode/utf8_sig.sml","lib/unicode/utf8.sml","lib/unicode/ascii_sig.sml","lib/unicode/ascii.sml","lib/json/json_sig.sml","lib/json/json.sml","lib/digest/digest_sig.sml","lib/digest/sha256.sml","lib/binary/hex_sig.sml","lib/binary/hex.sml"]
   fun main args =
     let val options=O.parse [("--vm",O.Value),("--build-info",O.Value),("--out",O.Value)] [] args
         val record=readJson (O.get options "--build-info" (fromRoot "build/gmp/native-build.json"))

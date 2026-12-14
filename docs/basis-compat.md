@@ -9,7 +9,7 @@ what happens. [plans/basis.md](plans/basis.md) has the plan this belongs to.
 
 Systems compared:
 
-The hosts are the releases `make hosts` installs under
+The hosts are the releases `make hosts HOSTS=all` installs under
 `${RUNE_HOSTS:-~/.local/rune-hosts}`, never ones the machine itself has:
 
 | System | Version | `int` | `word` |
@@ -28,7 +28,7 @@ many places where the library or a test depended on their width.
 ## How to reproduce
 
 ```
-make hosts                             # install the host systems, once
+make hosts HOSTS=all                   # install the host systems, once
 make matrix-quick                      # rune and Rune's library compiled by each host (xc1)
 make matrix                            # and the suite on each host's own library
 bin/rune-matrix --configs all real   # tests whose name contains "real"
@@ -37,7 +37,10 @@ make perf                              # wall-clock times of tests/perf, one at 
 ```
 
 The report is `tests/out/matrix/report.md`; the logs of one test in one
-configuration are in `tests/out/matrix/<configuration>/<test>.dir/`.
+configuration are in `tests/out/matrix/<configuration>/<test>.dir/`. The
+nightly and `make check-hosts` write a report for each host instead,
+`tests/out/matrix/report-HOST.md`, of its two configurations
+([testing.md](testing.md), *Hosts*).
 
 * `rune`: the suite on Rune.
 * `native:HOST`: the suite on the host's own library. This checks the tests.

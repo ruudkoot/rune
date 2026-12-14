@@ -1,0 +1,195 @@
+{
+ "signatures": {
+  "XSLT": {
+   "doc": "XSL Transformations (XSLT) 3.0 compiler, package linker, and transformation\nengine over `lib/xml`, `lib/xdm`, and `lib/xpath`.\n\nSupports `<xsl:stylesheet>`, `<xsl:transform>`, simplified literal-result\nstylesheets, `<xsl:package>` with visibility and `<xsl:accept>` /\n`<xsl:override>`, `<xsl:include>` / `<xsl:import>`, static parameters,\n`use-when`, shadow attributes, section 6.4 pattern priorities including JSON\npredicate patterns, modes, grouping, iteration, merging, accumulators,\ntry/catch, keys, numbering, regex analysis, serialization maps, and\nsandbox-gated `<xsl:evaluate>`.\n\n",
+   "page": "sig/XSLT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "compile_config",
+     "spec": "type compile_config",
+     "doc": "Immutable stylesheet and package compilation configuration.\n\n",
+     "page": "sig/XSLT.md#type-compile_config"
+    },
+    {
+     "kind": "type",
+     "name": "run_config",
+     "spec": "type run_config",
+     "doc": "Immutable transformation runtime configuration.\n\n",
+     "page": "sig/XSLT.md#type-run_config"
+    },
+    {
+     "kind": "type",
+     "name": "compiled_package",
+     "spec": "type compiled_package",
+     "doc": "A compiled, self-contained XSLT 3.0 package ready for `<xsl:use-package>`.\n\n",
+     "page": "sig/XSLT.md#type-compiled_package"
+    },
+    {
+     "kind": "type",
+     "name": "compiled_stylesheet",
+     "spec": "type compiled_stylesheet",
+     "doc": "A compiled, linked XSLT 3.0 stylesheet ready for transformation.\n\n",
+     "page": "sig/XSLT.md#type-compiled_stylesheet"
+    },
+    {
+     "kind": "type",
+     "name": "compiled_pattern",
+     "spec": "type compiled_pattern",
+     "doc": "A compiled standalone XSLT 3.0 match pattern (section 5.5).\n\n",
+     "page": "sig/XSLT.md#type-compiled_pattern"
+    },
+    {
+     "kind": "type",
+     "name": "output_result",
+     "spec": "type output_result = {\n  principal : Xdm.seq,\n  principalFormat : XdmSerialize.params,\n  secondary : (Uri.t * Xdm.seq * XdmSerialize.params) list\n}",
+     "doc": "Transformation result carrying the principal output sequence, its\nserialization parameters, and any `<xsl:result-document>` secondary outputs.\n\n",
+     "page": "sig/XSLT.md#type-output_result"
+    },
+    {
+     "kind": "exception",
+     "name": "XsltError",
+     "spec": "exception XsltError of {\n  code : XmlName.qname,\n  message : string,\n  span : XmlPos.span option\n}",
+     "doc": "Raised on XSLT 3.0 static (`XTSE*`), dynamic (`XTDE*`), type (`XTTE*`)\nand termination (`XTMM*`) errors.\n\n",
+     "page": "sig/XSLT.md#exn-xslterror"
+    },
+    {
+     "kind": "val",
+     "name": "defaultCompile",
+     "spec": "val defaultCompile : compile_config",
+     "doc": "Default offline-safe compilation configuration with `<xsl:evaluate>` disabled.\n\n**Example** `let val ss = compileStylesheet defaultCompile (Xml.parse \"<out xsl:version='3.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform'><xsl:value-of select='1 + 2'/></out>\") in XdmSerialize.serializeString (XdmSerialize.withOmitXmlDecl true (#principalFormat (transform defaultRun ss (SOME (Xdm.fromDocument (Xml.parse \"<r/>\")))))) (#principal (transform defaultRun ss (SOME (Xdm.fromDocument (Xml.parse \"<r/>\"))))) = \"<out>3</out>\" end`\n\n",
+     "page": "sig/XSLT.md#val-defaultcompile"
+    },
+    {
+     "kind": "val",
+     "name": "withPackage",
+     "spec": "val withPackage : compiled_package -> compile_config -> compile_config",
+     "doc": "`withPackage pkg cfg` registers compiled package `pkg` for `<xsl:use-package>` lookup in `cfg`.\n\n",
+     "page": "sig/XSLT.md#val-withpackage"
+    },
+    {
+     "kind": "val",
+     "name": "withSchema",
+     "spec": "val withSchema : Xsd.schema -> compile_config -> compile_config",
+     "doc": "`withSchema schema cfg` attaches compiled XSD 1.1 `schema` for schema-aware compilation and validation in `cfg`.\n\n",
+     "page": "sig/XSLT.md#val-withschema"
+    },
+    {
+     "kind": "val",
+     "name": "withImportResolver",
+     "spec": "val withImportResolver : (Uri.t -> Xml.document option) -> compile_config -> compile_config",
+     "doc": "`withImportResolver r cfg` installs resolver `r` for `<xsl:import>` and `<xsl:include>` in `cfg`.\n\n",
+     "page": "sig/XSLT.md#val-withimportresolver"
+    },
+    {
+     "kind": "val",
+     "name": "withAllowEvaluate",
+     "spec": "val withAllowEvaluate : bool -> compile_config -> compile_config",
+     "doc": "`withAllowEvaluate b cfg` enables or disables dynamic `<xsl:evaluate>` execution in `cfg` (default `false`).\n\n",
+     "page": "sig/XSLT.md#val-withallowevaluate"
+    },
+    {
+     "kind": "val",
+     "name": "withStaticParam",
+     "spec": "val withStaticParam : XmlName.qname * Xdm.seq -> compile_config -> compile_config",
+     "doc": "`withStaticParam (name, value) cfg` supplies compile-time static parameter `name` with `value` in `cfg`.\n\n",
+     "page": "sig/XSLT.md#val-withstaticparam"
+    },
+    {
+     "kind": "val",
+     "name": "compilePackage",
+     "spec": "val compilePackage : compile_config -> Xml.document -> compiled_package",
+     "doc": "`compilePackage cfg doc` compiles XML document `doc` into a reusable XSLT 3.0 package under `cfg`.\n\n**Raises** `XsltError` (`XTSE*`) on syntax, visibility or package linking errors.\n\n",
+     "page": "sig/XSLT.md#val-compilepackage"
+    },
+    {
+     "kind": "val",
+     "name": "compileStylesheet",
+     "spec": "val compileStylesheet : compile_config -> Xml.document -> compiled_stylesheet",
+     "doc": "`compileStylesheet cfg doc` compiles and links XML document `doc` into an executable stylesheet under `cfg`.\n\n**Raises** `XsltError` (`XTSE*`) on static, pattern, or unimplemented abstract component errors.\n\n**Example** `let val xsl = Xml.parse \"<xsl:stylesheet version='3.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform' expand-text='yes'><xsl:output method='text'/><xsl:template match='/'>Hello {/a}!</xsl:template></xsl:stylesheet>\" val ss = compileStylesheet defaultCompile xsl val r = transform defaultRun ss (SOME (Xdm.fromDocument (Xml.parse \"<a>XSLT3</a>\"))) in XdmSerialize.serializeString (#principalFormat r) (#principal r) = \"Hello XSLT3!\" end`\n\n",
+     "page": "sig/XSLT.md#val-compilestylesheet"
+    },
+    {
+     "kind": "val",
+     "name": "defaultRun",
+     "spec": "val defaultRun : run_config",
+     "doc": "Default offline-safe runtime configuration with no parameters and default mode.\n\n",
+     "page": "sig/XSLT.md#val-defaultrun"
+    },
+    {
+     "kind": "val",
+     "name": "withParam",
+     "spec": "val withParam : XmlName.qname * Xdm.seq -> run_config -> run_config",
+     "doc": "`withParam (name, value) cfg` binds stylesheet `<xsl:param>` `name` to `value` in `cfg`.\n\n**Example** `let val xsl = Xml.parse \"<xsl:stylesheet version='3.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform'><xsl:param name='k' select='0'/><xsl:output method='text'/><xsl:template name='xsl:initial-template'><xsl:value-of select='$k * 2'/></xsl:template></xsl:stylesheet>\" val ss = compileStylesheet defaultCompile xsl val q = {uri = NONE, localName = \"k\", prefix = NONE} val rc = withParam (q, Xdm.singleton (Xdm.Atomic (XdmAtomic.parseLexical (XdmAtomic.Integer, \"21\")))) defaultRun val r = transform rc ss NONE in XdmSerialize.serializeString (#principalFormat r) (#principal r) = \"42\" end`\n\n",
+     "page": "sig/XSLT.md#val-withparam"
+    },
+    {
+     "kind": "val",
+     "name": "withInitialMode",
+     "spec": "val withInitialMode : XmlName.qname -> run_config -> run_config",
+     "doc": "`withInitialMode mode cfg` selects `mode` as the initial template matching mode in `cfg`.\n\n",
+     "page": "sig/XSLT.md#val-withinitialmode"
+    },
+    {
+     "kind": "val",
+     "name": "withInitialTemplate",
+     "spec": "val withInitialTemplate : XmlName.qname -> run_config -> run_config",
+     "doc": "`withInitialTemplate name cfg` selects named template `name` as the transformation entry point in `cfg`.\n\n",
+     "page": "sig/XSLT.md#val-withinitialtemplate"
+    },
+    {
+     "kind": "val",
+     "name": "withResolver",
+     "spec": "val withResolver : XPath.resource_resolver -> run_config -> run_config",
+     "doc": "`withResolver r cfg` installs external document and text resolver `r` in `cfg`.\n\n",
+     "page": "sig/XSLT.md#val-withresolver"
+    },
+    {
+     "kind": "val",
+     "name": "withLimits",
+     "spec": "val withLimits : XPath.limits -> run_config -> run_config",
+     "doc": "`withLimits lim cfg` sets XPath step, recursion depth and regex budgets `lim` in `cfg`.\n\n",
+     "page": "sig/XSLT.md#val-withlimits"
+    },
+    {
+     "kind": "val",
+     "name": "transform",
+     "spec": "val transform : run_config -> compiled_stylesheet -> Xdm.node option -> output_result",
+     "doc": "`transform cfg ss docOpt` transforms optional source tree `docOpt` using stylesheet `ss` under `cfg`.\n\n**Raises** `XsltError` (`XTDE*`, `XTTE*`, `XTMM*`) on dynamic, type or evaluation errors.\n\n",
+     "page": "sig/XSLT.md#val-transform"
+    },
+    {
+     "kind": "val",
+     "name": "transformStream",
+     "spec": "val transformStream : run_config -> compiled_stylesheet -> XmlStream.reader * XmlStream.writer -> unit",
+     "doc": "`transformStream cfg ss (reader, writer)` transforms XML events from `reader` into `writer` using `ss` under `cfg`.\n\n**Raises** `XsltError` on transformation errors (XML well-formedness errors propagate from the underlying stream).\n\n",
+     "page": "sig/XSLT.md#val-transformstream"
+    },
+    {
+     "kind": "val",
+     "name": "compilePattern",
+     "spec": "val compilePattern : (string -> string option) * string -> compiled_pattern",
+     "doc": "`compilePattern (resolveNs, src)` parses and compiles an XSLT 3.0 match pattern `src`.\n\nSupports unions, `intersect`/`except`, predicates, parenthesized groups,\nroot patterns, and `id()`/`key()`, resolving prefixes via `resolveNs`.\n\n**Raises** `XsltError` (`XTSE0340`) on invalid pattern syntax or undeclared namespace prefixes.\n\n**Example** `let val p = compilePattern (fn _ => NONE, \"item[@ok='1']\") val doc = Xdm.fromDocument (Xml.parse \"<r><item ok='1'/><item ok='0'/></r>\") in length (selectMatchingNodes (XPath.defaultDynamic, p, doc)) = 1 end`\n\n",
+     "page": "sig/XSLT.md#val-compilepattern"
+    },
+    {
+     "kind": "val",
+     "name": "matchPattern",
+     "spec": "val matchPattern : XPath.dynamic_context * compiled_pattern * Xdm.item -> bool",
+     "doc": "`matchPattern (dc, pat, item)` reports whether XDM `item` matches compiled\npattern `pat` under dynamic context `dc`.\n\n**Raises** `XsltError` or `XPath.XPathError` if evaluating a pattern predicate fails.\n\n**Example** `let val p = compilePattern (fn _ => NONE, \"/\") val doc = Xdm.fromDocument (Xml.parse \"<a/>\") in matchPattern (XPath.defaultDynamic, p, Xdm.Node doc) end`\n\n",
+     "page": "sig/XSLT.md#val-matchpattern"
+    },
+    {
+     "kind": "val",
+     "name": "selectMatchingNodes",
+     "spec": "val selectMatchingNodes : XPath.dynamic_context * compiled_pattern * Xdm.node -> Xdm.node list",
+     "doc": "`selectMatchingNodes (dc, pat, root)` returns every node matching `pat` in `root`'s subtree.\n\nIncludes attributes and returns matches in forward document order without\nduplicates.\n\n**Raises** `XsltError` or `XPath.XPathError` if evaluating a pattern predicate fails.\n\n",
+     "page": "sig/XSLT.md#val-selectmatchingnodes"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Xslt": "XSLT"
+ }
+}

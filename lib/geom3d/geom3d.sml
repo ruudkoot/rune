@@ -1,0 +1,949 @@
+(* 3D projective geometry, unit quaternions, cameras, 6-plane frustum clipping,
+   and 3D plane splitting (docs/plans/lib/plot.md, M1). *)
+
+(* Implements: GEOM3D *)
+structure Geom3d :> GEOM3D =
+struct
+  type point3 = {x : real, y : real, z : real}
+  type vec3 = {dx : real, dy : real, dz : real}
+  type box3 = {minX : real, minY : real, minZ : real, maxX : real, maxY : real, maxZ : real}
+  datatype bbox3 = EmptyBox3 | Box3 of box3
+  type quat = {w : real, x : real, y : real, z : real}
+  type plane3 = {normal : vec3, d : real}
+  type ray3 = {origin : point3, dir : vec3}
+
+  (* Column-major 4x4 matrix with fields named mRC (row R, column C). *)
+  type mat4 = {
+    m00 : real, m10 : real, m20 : real, m30 : real,
+    m01 : real, m11 : real, m21 : real, m31 : real,
+    m02 : real, m12 : real, m22 : real, m32 : real,
+    m03 : real, m13 : real, m23 : real, m33 : real
+  }
+
+  datatype projection =
+      Perspective of {fovYRad : real, aspect : real, near : real, far : real}
+    | Orthographic of {left : real, right : real, bottom : real, top : real, near : real, far : real}
+    | Isometric of {scale : real, aspect : real, near : real, far : real}
+
+  type camera = {
+    eye : point3,
+    target : point3,
+    up : vec3,
+    projection : projection
+  }
+
+  datatype split_result =
+      AllFront
+    | AllBack
+    | AllCoplanar
+    | Split of {front : point3 list, back : point3 list}
+
+  (* ---- Internal numeric helpers ---- *)
+
+  val radPerDeg = Math.pi / 180.0
+  val detEps = 1.0e~12
+  val wEps = 1.0e~12
+  val planeDegenerateEps = 1.0e~12
+
+  fun degToRad deg = deg * radPerDeg
+
+  fun clamp (lo, hi) x = Real.max (lo, Real.min (hi, x))
+
+  fun finite4 (a, b, c, d) =
+    Real.isFinite a andalso Real.isFinite b andalso Real.isFinite c andalso Real.isFinite d
+
+  fun finiteMat4 (m : mat4) =
+    finite4 (#m00 m, #m10 m, #m20 m, #m30 m)
+    andalso finite4 (#m01 m, #m11 m, #m21 m, #m31 m)
+    andalso finite4 (#m02 m, #m12 m, #m22 m, #m32 m)
+    andalso finite4 (#m03 m, #m13 m, #m23 m, #m33 m)
+
+  (* ---- Constants, points, and vectors ---- *)
+
+  val origin3 : point3 = {x = 0.0, y = 0.0, z = 0.0}
+  val zeroVec3 : vec3 = {dx = 0.0, dy = 0.0, dz = 0.0}
+  val unitX : vec3 = {dx = 1.0, dy = 0.0, dz = 0.0}
+  val unitY : vec3 = {dx = 0.0, dy = 1.0, dz = 0.0}
+  val unitZ : vec3 = {dx = 0.0, dy = 0.0, dz = 1.0}
+
+  fun pt3 (x, y, z) : point3 = {x = x, y = y, z = z}
+
+  fun vec3 (dx, dy, dz) : vec3 = {dx = dx, dy = dy, dz = dz}
+
+  fun add3 ({x, y, z} : point3, {dx, dy, dz} : vec3) : point3 =
+    {x = x + dx, y = y + dy, z = z + dz}
+
+  fun sub3 ({x, y, z} : point3, {dx, dy, dz} : vec3) : point3 =
+    {x = x - dx, y = y - dy, z = z - dz}
+
+  fun diff3 ({x = x1, y = y1, z = z1} : point3, {x = x2, y = y2, z = z2} : point3) : vec3 =
+    {dx = x1 - x2, dy = y1 - y2, dz = z1 - z2}
+
+  fun addVec3 ({dx = x1, dy = y1, dz = z1} : vec3, {dx = x2, dy = y2, dz = z2} : vec3) : vec3 =
+    {dx = x1 + x2, dy = y1 + y2, dz = z1 + z2}
+
+  fun subVec3 ({dx = x1, dy = y1, dz = z1} : vec3, {dx = x2, dy = y2, dz = z2} : vec3) : vec3 =
+    {dx = x1 - x2, dy = y1 - y2, dz = z1 - z2}
+
+  fun negVec3 ({dx, dy, dz} : vec3) : vec3 =
+    {dx = ~dx, dy = ~dy, dz = ~dz}
+
+  fun scale3 (s, {dx, dy, dz} : vec3) : vec3 =
+    {dx = s * dx, dy = s * dy, dz = s * dz}
+
+  fun dot3 ({dx = x1, dy = y1, dz = z1} : vec3, {dx = x2, dy = y2, dz = z2} : vec3) : real =
+    x1 * x2 + y1 * y2 + z1 * z2
+
+  fun cross3 ({dx = x1, dy = y1, dz = z1} : vec3, {dx = x2, dy = y2, dz = z2} : vec3) : vec3 =
+    {
+      dx = y1 * z2 - z1 * y2,
+      dy = z1 * x2 - x1 * z2,
+      dz = x1 * y2 - y1 * x2
+    }
+
+  fun normSq3 (v : vec3) : real = dot3 (v, v)
+
+  fun norm3 ({dx, dy, dz} : vec3) : real =
+    let
+      val ax = Real.abs dx
+      val ay = Real.abs dy
+      val az = Real.abs dz
+      val hi = Real.max (ax, Real.max (ay, az))
+    in
+      if Real.== (hi, 0.0) then 0.0
+      else if not (Real.isFinite hi) then hi
+      else
+        let
+          val rx = ax / hi
+          val ry = ay / hi
+          val rz = az / hi
+        in
+          hi * Math.sqrt (rx * rx + ry * ry + rz * rz)
+        end
+    end
+
+  fun normalize3 ({dx, dy, dz} : vec3) : vec3 =
+    let
+      val ax = Real.abs dx
+      val ay = Real.abs dy
+      val az = Real.abs dz
+      val hi = Real.max (ax, Real.max (ay, az))
+    in
+      if Real.== (hi, 0.0) orelse not (Real.isFinite hi) then zeroVec3
+      else
+        let
+          val sx = dx / hi
+          val sy = dy / hi
+          val sz = dz / hi
+          val len = Math.sqrt (sx * sx + sy * sy + sz * sz)
+        in
+          {dx = sx / len, dy = sy / len, dz = sz / len}
+        end
+    end
+
+  fun dist3 (p1 : point3, p2 : point3) : real = norm3 (diff3 (p1, p2))
+
+  fun lerp3 (p0 as {x = x0, y = y0, z = z0} : point3,
+             p1 as {x = x1, y = y1, z = z1} : point3,
+             t : real) : point3 =
+    if Real.== (t, 0.0) then p0
+    else if Real.== (t, 1.0) then p1
+    else {x = x0 + t * (x1 - x0), y = y0 + t * (y1 - y0), z = z0 + t * (z1 - z0)}
+
+  (* ---- 3D axis-aligned bounding boxes ---- *)
+
+  val emptyBox3 : bbox3 = EmptyBox3
+
+  fun pointBox3 ({x, y, z} : point3) : bbox3 =
+    Box3 {minX = x, minY = y, minZ = z, maxX = x, maxY = y, maxZ = z}
+
+  fun unionBox3 (EmptyBox3, b) = b
+    | unionBox3 (a, EmptyBox3) = a
+    | unionBox3 (Box3 a, Box3 b) =
+        Box3 {
+          minX = Real.min (#minX a, #minX b),
+          minY = Real.min (#minY a, #minY b),
+          minZ = Real.min (#minZ a, #minZ b),
+          maxX = Real.max (#maxX a, #maxX b),
+          maxY = Real.max (#maxY a, #maxY b),
+          maxZ = Real.max (#maxZ a, #maxZ b)
+        }
+
+  fun expandBox3 (EmptyBox3, p) = pointBox3 p
+    | expandBox3 (Box3 b, {x, y, z}) =
+        Box3 {
+          minX = Real.min (#minX b, x),
+          minY = Real.min (#minY b, y),
+          minZ = Real.min (#minZ b, z),
+          maxX = Real.max (#maxX b, x),
+          maxY = Real.max (#maxY b, y),
+          maxZ = Real.max (#maxZ b, z)
+        }
+
+  fun boxCenter3 ({minX, minY, minZ, maxX, maxY, maxZ} : box3) : point3 =
+    {x = 0.5 * (minX + maxX), y = 0.5 * (minY + maxY), z = 0.5 * (minZ + maxZ)}
+
+  (* ---- Unit quaternions ---- *)
+
+  val quatIdentity : quat = {w = 1.0, x = 0.0, y = 0.0, z = 0.0}
+
+  fun quatNormalize ({w, x, y, z} : quat) : quat =
+    let
+      val hi = Real.max (Real.max (Real.abs w, Real.abs x), Real.max (Real.abs y, Real.abs z))
+    in
+      if Real.== (hi, 0.0) orelse not (Real.isFinite hi) then quatIdentity
+      else
+        let
+          val sw = w / hi
+          val sx = x / hi
+          val sy = y / hi
+          val sz = z / hi
+          val len = Math.sqrt (sw * sw + sx * sx + sy * sy + sz * sz)
+        in
+          {w = sw / len, x = sx / len, y = sy / len, z = sz / len}
+        end
+    end
+
+  fun quatFromAxisAngle (axis : vec3, angleRad : real) : quat =
+    let
+      val u = normalize3 axis
+    in
+      if Real.== (normSq3 u, 0.0) then quatIdentity
+      else
+        let
+          val half = 0.5 * angleRad
+          val c = Math.cos half
+          val s = Math.sin half
+        in
+          {w = c, x = s * #dx u, y = s * #dy u, z = s * #dz u}
+        end
+    end
+
+  fun quatMul ({w = w1, x = x1, y = y1, z = z1} : quat,
+               {w = w2, x = x2, y = y2, z = z2} : quat) : quat =
+    {
+      w = w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2,
+      x = w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2,
+      y = w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2,
+      z = w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2
+    }
+
+  fun quatConj ({w, x, y, z} : quat) : quat =
+    {w = w, x = ~x, y = ~y, z = ~z}
+
+  fun quatRotateVec (q : quat, v : vec3) : vec3 =
+    let
+      val qn = quatNormalize q
+      val qv = {dx = #x qn, dy = #y qn, dz = #z qn}
+      val t = scale3 (2.0, cross3 (qv, v))
+    in
+      addVec3 (v, addVec3 (scale3 (#w qn, t), cross3 (qv, t)))
+    end
+
+  fun quatSlerp (q0 : quat, q1 : quat, t : real) : quat =
+    let
+      val a = quatNormalize q0
+      val b0 = quatNormalize q1
+      val dot0 = #w a * #w b0 + #x a * #x b0 + #y a * #y b0 + #z a * #z b0
+      val (b, cosOmegaRaw) =
+        if dot0 < 0.0 then
+          ({w = ~(#w b0), x = ~(#x b0), y = ~(#y b0), z = ~(#z b0)}, ~dot0)
+        else
+          (b0, dot0)
+      val cosOmega = clamp (~1.0, 1.0) cosOmegaRaw
+    in
+      if cosOmega > 0.9995 then
+        let
+          val s0 = 1.0 - t
+        in
+          quatNormalize {
+            w = s0 * #w a + t * #w b,
+            x = s0 * #x a + t * #x b,
+            y = s0 * #y a + t * #y b,
+            z = s0 * #z a + t * #z b
+          }
+        end
+      else
+        let
+          val omega = Math.acos cosOmega
+          val sinOmega = Math.sin omega
+          val s0 = Math.sin ((1.0 - t) * omega) / sinOmega
+          val s1 = Math.sin (t * omega) / sinOmega
+        in
+          quatNormalize {
+            w = s0 * #w a + s1 * #w b,
+            x = s0 * #x a + s1 * #x b,
+            y = s0 * #y a + s1 * #y b,
+            z = s0 * #z a + s1 * #z b
+          }
+        end
+    end
+
+  fun quatToMat4 (q : quat) : mat4 =
+    let
+      val {w, x, y, z} = quatNormalize q
+      val xx = x * x
+      val yy = y * y
+      val zz = z * z
+      val xy = x * y
+      val xz = x * z
+      val yz = y * z
+      val wx = w * x
+      val wy = w * y
+      val wz = w * z
+    in
+      {
+        m00 = 1.0 - 2.0 * (yy + zz), m10 = 2.0 * (xy + wz),       m20 = 2.0 * (xz - wy),       m30 = 0.0,
+        m01 = 2.0 * (xy - wz),       m11 = 1.0 - 2.0 * (xx + zz), m21 = 2.0 * (yz + wx),       m31 = 0.0,
+        m02 = 2.0 * (xz + wy),       m12 = 2.0 * (yz - wx),       m22 = 1.0 - 2.0 * (xx + yy), m32 = 0.0,
+        m03 = 0.0,                   m13 = 0.0,                   m23 = 0.0,                   m33 = 1.0
+      }
+    end
+
+  (* ---- Column-major 4x4 homogeneous transforms ---- *)
+
+  val identity4 : mat4 = {
+    m00 = 1.0, m10 = 0.0, m20 = 0.0, m30 = 0.0,
+    m01 = 0.0, m11 = 1.0, m21 = 0.0, m31 = 0.0,
+    m02 = 0.0, m12 = 0.0, m22 = 1.0, m32 = 0.0,
+    m03 = 0.0, m13 = 0.0, m23 = 0.0, m33 = 1.0
+  }
+
+  fun translate4 (tx, ty, tz) : mat4 = {
+    m00 = 1.0, m10 = 0.0, m20 = 0.0, m30 = 0.0,
+    m01 = 0.0, m11 = 1.0, m21 = 0.0, m31 = 0.0,
+    m02 = 0.0, m12 = 0.0, m22 = 1.0, m32 = 0.0,
+    m03 = tx,  m13 = ty,  m23 = tz,  m33 = 1.0
+  }
+
+  fun scale4 (sx, sy, sz) : mat4 = {
+    m00 = sx,  m10 = 0.0, m20 = 0.0, m30 = 0.0,
+    m01 = 0.0, m11 = sy,  m21 = 0.0, m31 = 0.0,
+    m02 = 0.0, m12 = 0.0, m22 = sz,  m32 = 0.0,
+    m03 = 0.0, m13 = 0.0, m23 = 0.0, m33 = 1.0
+  }
+
+  fun rotateX4 rad : mat4 =
+    let
+      val c = Math.cos rad
+      val s = Math.sin rad
+    in
+      {
+        m00 = 1.0, m10 = 0.0, m20 = 0.0, m30 = 0.0,
+        m01 = 0.0, m11 = c,   m21 = s,   m31 = 0.0,
+        m02 = 0.0, m12 = ~s,  m22 = c,   m32 = 0.0,
+        m03 = 0.0, m13 = 0.0, m23 = 0.0, m33 = 1.0
+      }
+    end
+
+  fun rotateY4 rad : mat4 =
+    let
+      val c = Math.cos rad
+      val s = Math.sin rad
+    in
+      {
+        m00 = c,   m10 = 0.0, m20 = ~s,  m30 = 0.0,
+        m01 = 0.0, m11 = 1.0, m21 = 0.0, m31 = 0.0,
+        m02 = s,   m12 = 0.0, m22 = c,   m32 = 0.0,
+        m03 = 0.0, m13 = 0.0, m23 = 0.0, m33 = 1.0
+      }
+    end
+
+  fun rotateZ4 rad : mat4 =
+    let
+      val c = Math.cos rad
+      val s = Math.sin rad
+    in
+      {
+        m00 = c,   m10 = s,   m20 = 0.0, m30 = 0.0,
+        m01 = ~s,  m11 = c,   m21 = 0.0, m31 = 0.0,
+        m02 = 0.0, m12 = 0.0, m22 = 1.0, m32 = 0.0,
+        m03 = 0.0, m13 = 0.0, m23 = 0.0, m33 = 1.0
+      }
+    end
+
+  fun mul4 (a : mat4, b : mat4) : mat4 = {
+    m00 = #m00 a * #m00 b + #m01 a * #m10 b + #m02 a * #m20 b + #m03 a * #m30 b,
+    m10 = #m10 a * #m00 b + #m11 a * #m10 b + #m12 a * #m20 b + #m13 a * #m30 b,
+    m20 = #m20 a * #m00 b + #m21 a * #m10 b + #m22 a * #m20 b + #m23 a * #m30 b,
+    m30 = #m30 a * #m00 b + #m31 a * #m10 b + #m32 a * #m20 b + #m33 a * #m30 b,
+
+    m01 = #m00 a * #m01 b + #m01 a * #m11 b + #m02 a * #m21 b + #m03 a * #m31 b,
+    m11 = #m10 a * #m01 b + #m11 a * #m11 b + #m12 a * #m21 b + #m13 a * #m31 b,
+    m21 = #m20 a * #m01 b + #m21 a * #m11 b + #m22 a * #m21 b + #m23 a * #m31 b,
+    m31 = #m30 a * #m01 b + #m31 a * #m11 b + #m32 a * #m21 b + #m33 a * #m31 b,
+
+    m02 = #m00 a * #m02 b + #m01 a * #m12 b + #m02 a * #m22 b + #m03 a * #m32 b,
+    m12 = #m10 a * #m02 b + #m11 a * #m12 b + #m12 a * #m22 b + #m13 a * #m32 b,
+    m22 = #m20 a * #m02 b + #m21 a * #m12 b + #m22 a * #m22 b + #m23 a * #m32 b,
+    m32 = #m30 a * #m02 b + #m31 a * #m12 b + #m32 a * #m22 b + #m33 a * #m32 b,
+
+    m03 = #m00 a * #m03 b + #m01 a * #m13 b + #m02 a * #m23 b + #m03 a * #m33 b,
+    m13 = #m10 a * #m03 b + #m11 a * #m13 b + #m12 a * #m23 b + #m13 a * #m33 b,
+    m23 = #m20 a * #m03 b + #m21 a * #m13 b + #m22 a * #m23 b + #m23 a * #m33 b,
+    m33 = #m30 a * #m03 b + #m31 a * #m13 b + #m32 a * #m23 b + #m33 a * #m33 b
+  }
+
+  fun invert4 (m : mat4) : mat4 option =
+    if not (finiteMat4 m) then NONE
+    else
+      let
+        val a = Array.array (32, 0.0)
+        fun get (r, c) = Array.sub (a, r * 8 + c)
+        fun set (r, c, v) = Array.update (a, r * 8 + c, v)
+        val () = (
+          set (0, 0, #m00 m); set (0, 1, #m01 m); set (0, 2, #m02 m); set (0, 3, #m03 m); set (0, 4, 1.0);
+          set (1, 0, #m10 m); set (1, 1, #m11 m); set (1, 2, #m12 m); set (1, 3, #m13 m); set (1, 5, 1.0);
+          set (2, 0, #m20 m); set (2, 1, #m21 m); set (2, 2, #m22 m); set (2, 3, #m23 m); set (2, 6, 1.0);
+          set (3, 0, #m30 m); set (3, 1, #m31 m); set (3, 2, #m32 m); set (3, 3, #m33 m); set (3, 7, 1.0)
+        )
+        fun findPivot (col, r, bestR, bestAbs) =
+          if r >= 4 then bestR
+          else
+            let
+              val v = Real.abs (get (r, col))
+            in
+              if v > bestAbs then findPivot (col, r + 1, r, v)
+              else findPivot (col, r + 1, bestR, bestAbs)
+            end
+        fun swapRows (r1, r2, j) =
+          if j >= 8 then ()
+          else
+            let
+              val tmp = get (r1, j)
+            in
+              set (r1, j, get (r2, j));
+              set (r2, j, tmp);
+              swapRows (r1, r2, j + 1)
+            end
+        fun scaleRow (r, pivVal, j) =
+          if j >= 8 then ()
+          else (set (r, j, get (r, j) / pivVal); scaleRow (r, pivVal, j + 1))
+        fun elimRow (r, col, factor, j) =
+          if j >= 8 then ()
+          else (
+            set (r, j, get (r, j) - factor * get (col, j));
+            elimRow (r, col, factor, j + 1)
+          )
+        fun elimAll (col, r) =
+          if r >= 4 then ()
+          else (
+            if r <> col then
+              let val factor = get (r, col)
+              in
+                if not (Real.== (factor, 0.0)) then elimRow (r, col, factor, col)
+                else ()
+              end
+            else ();
+            elimAll (col, r + 1)
+          )
+        fun eliminate (col, det) =
+          if col >= 4 then SOME det
+          else
+            let
+              val piv = findPivot (col, col + 1, col, Real.abs (get (col, col)))
+              val pivVal = get (piv, col)
+            in
+              if Real.abs pivVal <= 1.0e~300 orelse not (Real.isFinite pivVal) then NONE
+              else
+                let
+                  val det1 =
+                    if piv <> col then (swapRows (col, piv, 0); ~det)
+                    else det
+                  val det2 = det1 * pivVal
+                in
+                  scaleRow (col, pivVal, col);
+                  set (col, col, 1.0);
+                  elimAll (col, 0);
+                  eliminate (col + 1, det2)
+                end
+            end
+      in
+        case eliminate (0, 1.0) of
+          NONE => NONE
+        | SOME det =>
+            if not (Real.isFinite det) orelse Real.abs det < detEps then NONE
+            else
+              let
+                val inv : mat4 = {
+                  m00 = get (0, 4), m10 = get (1, 4), m20 = get (2, 4), m30 = get (3, 4),
+                  m01 = get (0, 5), m11 = get (1, 5), m21 = get (2, 5), m31 = get (3, 5),
+                  m02 = get (0, 6), m12 = get (1, 6), m22 = get (2, 6), m32 = get (3, 6),
+                  m03 = get (0, 7), m13 = get (1, 7), m23 = get (2, 7), m33 = get (3, 7)
+                }
+              in
+                if finiteMat4 inv then SOME inv else NONE
+              end
+      end
+
+  fun transformHomogeneous4 (m : mat4, {x, y, z} : point3) : real * real * real * real =
+    (
+      #m00 m * x + #m01 m * y + #m02 m * z + #m03 m,
+      #m10 m * x + #m11 m * y + #m12 m * z + #m13 m,
+      #m20 m * x + #m21 m * y + #m22 m * z + #m23 m,
+      #m30 m * x + #m31 m * y + #m32 m * z + #m33 m
+    )
+
+  fun transformPoint4 (m : mat4, p : point3) : point3 =
+    let
+      val (xc, yc, zc, wc) = transformHomogeneous4 (m, p)
+    in
+      if Real.== (wc, 1.0) then {x = xc, y = yc, z = zc}
+      else if Real.abs wc > 1.0e~15 then {x = xc / wc, y = yc / wc, z = zc / wc}
+      else {x = xc, y = yc, z = zc}
+    end
+
+  fun transformVec4 (m : mat4, {dx, dy, dz} : vec3) : vec3 =
+    {
+      dx = #m00 m * dx + #m01 m * dy + #m02 m * dz,
+      dy = #m10 m * dx + #m11 m * dy + #m12 m * dz,
+      dz = #m20 m * dx + #m21 m * dy + #m22 m * dz
+    }
+
+  (* ---- Cameras and projections ---- *)
+
+  fun lookAt ({eye, target, up} : {eye : point3, target : point3, up : vec3}) : mat4 =
+    let
+      val f0 = normalize3 (diff3 (target, eye))
+      val f = if Real.== (normSq3 f0, 0.0) then {dx = 0.0, dy = 0.0, dz = ~1.0} else f0
+      val s0 = cross3 (f, up)
+      val s =
+        if norm3 s0 <= 1.0e~12 then
+          let
+            val fallbackUp = if Real.abs (#dz f) < 0.9 then unitZ else unitX
+          in
+            normalize3 (cross3 (f, fallbackUp))
+          end
+        else
+          normalize3 s0
+      val u = normalize3 (cross3 (s, f))
+      val eyeVec = {dx = #x eye, dy = #y eye, dz = #z eye}
+    in
+      {
+        m00 = #dx s,     m10 = #dx u,     m20 = ~(#dx f), m30 = 0.0,
+        m01 = #dy s,     m11 = #dy u,     m21 = ~(#dy f), m31 = 0.0,
+        m02 = #dz s,     m12 = #dz u,     m22 = ~(#dz f), m32 = 0.0,
+        m03 = ~(dot3 (s, eyeVec)),
+        m13 = ~(dot3 (u, eyeVec)),
+        m23 = dot3 (f, eyeVec),
+        m33 = 1.0
+      }
+    end
+
+  fun orbitCamera ({target, distance, azimuthDeg, elevationDeg, projection} : {
+        target : point3,
+        distance : real,
+        azimuthDeg : real,
+        elevationDeg : real,
+        projection : projection
+      }) : camera =
+    let
+      val d = if distance > 1.0e~9 then distance else 1.0e~9
+      val elDeg = clamp (~89.9, 89.9) elevationDeg
+      val azRad = degToRad azimuthDeg
+      val elRad = degToRad elDeg
+      val cosEl = Math.cos elRad
+      val sinEl = Math.sin elRad
+      val eye = {
+        x = #x target + d * cosEl * Math.cos azRad,
+        y = #y target + d * cosEl * Math.sin azRad,
+        z = #z target + d * sinEl
+      }
+    in
+      {eye = eye, target = target, up = unitZ, projection = projection}
+    end
+
+  fun viewMatrix ({eye, target, up, ...} : camera) : mat4 =
+    lookAt {eye = eye, target = target, up = up}
+
+  fun orthoMat4 {left, right, bottom, top, near, far} : mat4 =
+    let
+      val rl = right - left
+      val tb = top - bottom
+      val fnDiff = far - near
+      val invRl = if Real.abs rl <= 1.0e~15 then 0.0 else 1.0 / rl
+      val invTb = if Real.abs tb <= 1.0e~15 then 0.0 else 1.0 / tb
+      val invFn = if Real.abs fnDiff <= 1.0e~15 then 0.0 else 1.0 / fnDiff
+    in
+      {
+        m00 = 2.0 * invRl, m10 = 0.0,         m20 = 0.0,           m30 = 0.0,
+        m01 = 0.0,         m11 = 2.0 * invTb, m21 = 0.0,           m31 = 0.0,
+        m02 = 0.0,         m12 = 0.0,         m22 = ~2.0 * invFn,  m32 = 0.0,
+        m03 = ~(right + left) * invRl,
+        m13 = ~(top + bottom) * invTb,
+        m23 = ~(far + near) * invFn,
+        m33 = 1.0
+      }
+    end
+
+  fun projMatrix ({projection, ...} : camera) : mat4 =
+    case projection of
+      Perspective {fovYRad, aspect, near, far} =>
+        let
+          val half = 0.5 * fovYRad
+          val s = Math.sin half
+          val c = Math.cos half
+          val t = if Real.abs s <= 1.0e~15 then 0.0 else c / s
+          val fnDiff = far - near
+          val m00 = if Real.abs aspect <= 1.0e~15 then 0.0 else t / aspect
+          val m22 = if Real.abs fnDiff <= 1.0e~15 then 0.0 else ~(far + near) / fnDiff
+          val m23 = if Real.abs fnDiff <= 1.0e~15 then 0.0 else ~(2.0 * far * near) / fnDiff
+        in
+          {
+            m00 = m00, m10 = 0.0, m20 = 0.0, m30 = 0.0,
+            m01 = 0.0, m11 = t,   m21 = 0.0, m31 = 0.0,
+            m02 = 0.0, m12 = 0.0, m22 = m22, m32 = ~1.0,
+            m03 = 0.0, m13 = 0.0, m23 = m23, m33 = 0.0
+          }
+        end
+    | Orthographic cfg => orthoMat4 cfg
+    | Isometric {scale, aspect, near, far} =>
+        let
+          val halfW = scale * aspect
+        in
+          orthoMat4 {
+            left = ~halfW, right = halfW,
+            bottom = ~scale, top = scale,
+            near = near, far = far
+          }
+        end
+
+  fun viewProjMatrix (cam : camera) : mat4 =
+    mul4 (projMatrix cam, viewMatrix cam)
+
+  (* ---- Viewport projection, unprojection, and 6-plane frustum clipping ---- *)
+
+  fun projectPoint (vp : mat4, viewport : Geom2d.box) (p : point3) : (Geom2d.point * real) option =
+    let
+      val (xc, yc, zc, wc) = transformHomogeneous4 (vp, p)
+    in
+      if not (finite4 (xc, yc, zc, wc)) orelse wc <= wEps then NONE
+      else
+        let
+          val ndcX = xc / wc
+          val ndcY = yc / wc
+          val ndcZ = zc / wc
+          val sx = #minX viewport + (ndcX + 1.0) * 0.5 * (#maxX viewport - #minX viewport)
+          val sy = #minY viewport + (1.0 - ndcY) * 0.5 * (#maxY viewport - #minY viewport)
+        in
+          if Real.isFinite sx andalso Real.isFinite sy andalso Real.isFinite ndcZ then
+            SOME (Geom2d.pt (sx, sy), ndcZ)
+          else
+            NONE
+        end
+    end
+
+  fun unprojectRay (vp : mat4, viewport : Geom2d.box) (pt : Geom2d.point) : ray3 option =
+    let
+      val vw = #maxX viewport - #minX viewport
+      val vh = #maxY viewport - #minY viewport
+    in
+      if not (Real.isFinite vw andalso Real.isFinite vh)
+         orelse Real.abs vw <= 1.0e~12 orelse Real.abs vh <= 1.0e~12
+      then NONE
+      else
+        case invert4 vp of
+          NONE => NONE
+        | SOME invVp =>
+            let
+              val ndcX = 2.0 * (#x pt - #minX viewport) / vw - 1.0
+              val ndcY = 1.0 - 2.0 * (#y pt - #minY viewport) / vh
+              val (nx, ny, nz, nw) = transformHomogeneous4 (invVp, {x = ndcX, y = ndcY, z = ~1.0})
+              val (fx, fy, fz, fw) = transformHomogeneous4 (invVp, {x = ndcX, y = ndcY, z = 1.0})
+            in
+              if not (finite4 (nx, ny, nz, nw) andalso finite4 (fx, fy, fz, fw))
+                 orelse Real.abs nw <= wEps orelse Real.abs fw <= wEps
+              then NONE
+              else
+                let
+                  val pNear = {x = nx / nw, y = ny / nw, z = nz / nw}
+                  val pFar = {x = fx / fw, y = fy / fw, z = fz / fw}
+                  val rawDir = diff3 (pFar, pNear)
+                  val dirLen = norm3 rawDir
+                in
+                  if dirLen <= 1.0e~12 orelse not (Real.isFinite dirLen) then NONE
+                  else SOME {origin = pNear, dir = normalize3 rawDir}
+                end
+            end
+    end
+
+  type clip4 = real * real * real * real
+
+  fun clipNear ((_, _, z, w) : clip4) : real = w + z
+  fun clipFar ((_, _, z, w) : clip4) : real = w - z
+  fun clipLeft ((x, _, _, w) : clip4) : real = w + x
+  fun clipRight ((x, _, _, w) : clip4) : real = w - x
+  fun clipBottom ((_, y, _, w) : clip4) : real = w + y
+  fun clipTop ((_, y, _, w) : clip4) : real = w - y
+
+  val frustumPlanes : (clip4 -> real) list =
+    [clipNear, clipFar, clipLeft, clipRight, clipBottom, clipTop]
+
+  fun clipTol (w : real) : real =
+    1.0e~12 * Real.max (1.0e~6, Real.abs w)
+
+  fun clipSegmentFrustum (vp : mat4) (p0 : point3, p1 : point3) : (point3 * point3) option =
+    let
+      val c0 as (_, _, _, w0) = transformHomogeneous4 (vp, p0)
+      val c1 as (_, _, _, w1) = transformHomogeneous4 (vp, p1)
+      val tol0 = clipTol w0
+      val tol1 = clipTol w1
+      fun clipAll ([], t0, t1) = SOME (t0, t1)
+        | clipAll (evalD :: rest, t0, t1) =
+            let
+              val a = evalD c0
+              val b = evalD c1
+              val inA = a >= ~tol0
+              val inB = b >= ~tol1
+            in
+              if not inA andalso not inB then NONE
+              else if inA andalso inB then clipAll (rest, t0, t1)
+              else if not inA then
+                let
+                  val t = if b <= 0.0 then 1.0 else a / (a - b)
+                  val t0' = Real.max (t0, t)
+                in
+                  if t0' > t1 + 1.0e~12 then NONE
+                  else clipAll (rest, Real.min (t0', t1), t1)
+                end
+              else
+                let
+                  val t = if a <= 0.0 then 0.0 else a / (a - b)
+                  val t1' = Real.min (t1, t)
+                in
+                  if t0 > t1' + 1.0e~12 then NONE
+                  else clipAll (rest, t0, Real.max (t0, t1'))
+                end
+            end
+    in
+      if not (finite4 c0 andalso finite4 c1) then NONE
+      else
+        case clipAll (frustumPlanes, 0.0, 1.0) of
+          NONE => NONE
+        | SOME (t0, t1) =>
+            let
+              val wt0 = (1.0 - t0) * w0 + t0 * w1
+              val wt1 = (1.0 - t1) * w0 + t1 * w1
+            in
+              if wt0 <= wEps orelse wt1 <= wEps then NONE
+              else SOME (lerp3 (p0, p1, t0), lerp3 (p0, p1, t1))
+            end
+    end
+
+  fun samePointApprox (a : point3, b : point3) : bool =
+    let
+      val maxA = Real.max (Real.abs (#x a), Real.max (Real.abs (#y a), Real.abs (#z a)))
+      val maxB = Real.max (Real.abs (#x b), Real.max (Real.abs (#y b), Real.abs (#z b)))
+      val scale = Real.max (1.0, Real.max (maxA, maxB))
+    in
+      dist3 (a, b) <= 1.0e~12 * scale
+    end
+
+  fun dedupRing (getPt : 'a -> point3) (xs : 'a list) : 'a list =
+    let
+      fun dedupAdj ([], acc) = List.rev acc
+        | dedupAdj (v :: rest, []) = dedupAdj (rest, [v])
+        | dedupAdj (v :: rest, prev :: acc) =
+            if samePointApprox (getPt prev, getPt v) then dedupAdj (rest, prev :: acc)
+            else dedupAdj (rest, v :: prev :: acc)
+      val adj = dedupAdj (xs, [])
+    in
+      case adj of
+        [] => []
+      | [_] => adj
+      | first :: _ =>
+          let
+            val revAdj = List.rev adj
+          in
+            case revAdj of
+              last :: initRev =>
+                if samePointApprox (getPt first, getPt last) then List.rev initRev
+                else adj
+            | [] => adj
+          end
+    end
+
+  fun interpClip ((pA, (xa, ya, za, wa)), (pB, (xb, yb, zb, wb)), t) =
+    let
+      val s = 1.0 - t
+    in
+      (lerp3 (pA, pB, t),
+       (s * xa + t * xb, s * ya + t * yb, s * za + t * zb, s * wa + t * wb))
+    end
+
+  fun clipPolyPlane (evalD : clip4 -> real) (poly : (point3 * clip4) list) : (point3 * clip4) list =
+    case poly of
+      [] => []
+    | _ =>
+        let
+          val lastV = List.last poly
+          fun step (_, [], acc) = List.rev acc
+            | step (prev as (_, cA as (_, _, _, wA)), (cur as (_, cB as (_, _, _, wB))) :: rest, acc) =
+                let
+                  val dA = evalD cA
+                  val dB = evalD cB
+                  val inA = dA >= ~(clipTol wA)
+                  val inB = dB >= ~(clipTol wB)
+                  val acc' =
+                    if inA andalso inB then cur :: acc
+                    else if inA andalso not inB then
+                      if dA <= 0.0 then acc
+                      else interpClip (prev, cur, dA / (dA - dB)) :: acc
+                    else if not inA andalso inB then
+                      let
+                        val acc1 =
+                          if dB <= 0.0 then acc
+                          else interpClip (prev, cur, dA / (dA - dB)) :: acc
+                      in
+                        cur :: acc1
+                      end
+                    else acc
+                in
+                  step (cur, rest, acc')
+                end
+        in
+          dedupRing #1 (step (lastV, poly, []))
+        end
+
+  fun clipPolygonFrustum (vp : mat4) (pts : point3 list) : point3 list =
+    case pts of
+      [] => []
+    | [_] => []
+    | [_, _] => []
+    | _ =>
+        let
+          val tagged = List.map (fn p => (p, transformHomogeneous4 (vp, p))) pts
+        in
+          if not (List.all (fn (_, c) => finite4 c) tagged) then []
+          else
+            let
+              val clipped = List.foldl (fn (evalD, poly) => clipPolyPlane evalD poly) tagged frustumPlanes
+            in
+              case clipped of
+                _ :: _ :: _ :: _ =>
+                  if List.all (fn (_, (_, _, _, w)) => w > wEps) clipped then
+                    List.map #1 clipped
+                  else
+                    []
+              | _ => []
+            end
+        end
+
+  fun clipTriangleFrustum (vp : mat4) (a : point3, b : point3, c : point3) : (point3 * point3 * point3) list =
+    case clipPolygonFrustum vp [a, b, c] of
+      v0 :: v1 :: v2 :: rest =>
+        let
+          fun fan (prev, [], acc) = List.rev acc
+            | fan (prev, cur :: tl, acc) = fan (cur, tl, (v0, prev, cur) :: acc)
+        in
+          fan (v2, rest, [(v0, v1, v2)])
+        end
+    | _ => []
+
+  (* ---- 3D planes and BSP plane splitting ---- *)
+
+  fun planeFromTriangle (a : point3, b : point3, c : point3) : plane3 option =
+    let
+      val e1 = diff3 (b, a)
+      val e2 = diff3 (c, a)
+      val rawN = cross3 (e1, e2)
+      val len = norm3 rawN
+    in
+      if len <= planeDegenerateEps orelse not (Real.isFinite len) then NONE
+      else
+        let
+          val n = normalize3 rawN
+          val d = ~(dot3 (n, {dx = #x a, dy = #y a, dz = #z a}))
+        in
+          if Real.isFinite d then SOME {normal = n, d = d} else NONE
+        end
+    end
+
+  fun signedPlaneDist ({normal, d} : plane3, {x, y, z} : point3) : real =
+    dot3 (normal, {dx = x, dy = y, dz = z}) + d
+
+  datatype side = SideFront | SideBack | SideOn
+
+  fun classifyDist (tol : real) (s : real) : side =
+    if s > tol then SideFront
+    else if s < ~tol then SideBack
+    else SideOn
+
+  fun splitPolygonByPlane (plane : plane3, eps : real) (pts : point3 list) : split_result =
+    case pts of
+      [] => AllCoplanar
+    | _ =>
+        let
+          val tol = Real.abs eps
+          val tagged =
+            List.map (fn p =>
+              let val s = signedPlaneDist (plane, p)
+              in (p, s, classifyDist tol s) end) pts
+          fun count ([], nf, nb) = (nf, nb)
+            | count ((_, _, SideFront) :: rest, nf, nb) = count (rest, nf + 1, nb)
+            | count ((_, _, SideBack) :: rest, nf, nb) = count (rest, nf, nb + 1)
+            | count ((_, _, SideOn) :: rest, nf, nb) = count (rest, nf, nb)
+          val (nFront, nBack) = count (tagged, 0, 0)
+        in
+          if nFront = 0 andalso nBack = 0 then AllCoplanar
+          else if nFront > 0 andalso nBack = 0 then AllFront
+          else if nFront = 0 andalso nBack > 0 then AllBack
+          else
+            let
+              val lastV = List.last tagged
+              fun step (_, [], fAcc, bAcc) = (List.rev fAcc, List.rev bAcc)
+                | step ((pA, sA, cA), (cur as (pB, sB, cB)) :: rest, fAcc, bAcc) =
+                    let
+                      val (fAcc', bAcc') =
+                        case (cA, cB) of
+                          (SideFront, SideFront) => (pB :: fAcc, bAcc)
+                        | (SideFront, SideOn) => (pB :: fAcc, pB :: bAcc)
+                        | (SideFront, SideBack) =>
+                            let val mid = lerp3 (pA, pB, sA / (sA - sB))
+                            in (mid :: fAcc, pB :: mid :: bAcc) end
+                        | (SideOn, SideFront) => (pB :: fAcc, bAcc)
+                        | (SideOn, SideOn) => (pB :: fAcc, pB :: bAcc)
+                        | (SideOn, SideBack) => (fAcc, pB :: bAcc)
+                        | (SideBack, SideFront) =>
+                            let val mid = lerp3 (pA, pB, sA / (sA - sB))
+                            in (pB :: mid :: fAcc, mid :: bAcc) end
+                        | (SideBack, SideOn) => (pB :: fAcc, pB :: bAcc)
+                        | (SideBack, SideBack) => (fAcc, pB :: bAcc)
+                    in
+                      step (cur, rest, fAcc', bAcc')
+                    end
+              val (fRaw, bRaw) = step (lastV, tagged, [], [])
+              val front = dedupRing (fn p => p) fRaw
+              val back = dedupRing (fn p => p) bRaw
+              val fOk = case front of _ :: _ :: _ :: _ => true | _ => false
+              val bOk = case back of _ :: _ :: _ :: _ => true | _ => false
+            in
+              if fOk andalso bOk then Split {front = front, back = back}
+              else if fOk then AllFront
+              else if bOk then AllBack
+              else AllCoplanar
+            end
+        end
+
+  fun splitSegmentByPlane (plane : plane3, eps : real) (p0 : point3, p1 : point3)
+      : {front : (point3 * point3) option, back : (point3 * point3) option} =
+    let
+      val tol = Real.abs eps
+      val s0 = signedPlaneDist (plane, p0)
+      val s1 = signedPlaneDist (plane, p1)
+      val c0 = classifyDist tol s0
+      val c1 = classifyDist tol s1
+    in
+      case (c0, c1) of
+        (SideFront, SideBack) =>
+          let val mid = lerp3 (p0, p1, s0 / (s0 - s1))
+          in {front = SOME (p0, mid), back = SOME (mid, p1)} end
+      | (SideBack, SideFront) =>
+          let val mid = lerp3 (p0, p1, s0 / (s0 - s1))
+          in {front = SOME (mid, p1), back = SOME (p0, mid)} end
+      | (SideBack, SideBack) => {front = NONE, back = SOME (p0, p1)}
+      | (SideBack, SideOn) => {front = NONE, back = SOME (p0, p1)}
+      | (SideOn, SideBack) => {front = NONE, back = SOME (p0, p1)}
+      | _ => {front = SOME (p0, p1), back = NONE}
+    end
+end

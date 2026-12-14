@@ -4,6 +4,7 @@
 
 From the **Raises** paragraphs of the documented entries.
 
+- `MdPos.MdError`: [`parse`](sig/MD.md#val-parse) of MD, [`text`](sig/MD_BUILD.md#val-text) of MD_BUILD, [`heading`](sig/MD_BUILD.md#val-heading) of MD_BUILD, [`table`](sig/MD_BUILD.md#val-table) of MD_BUILD, [`parse`](sig/MD_DOC.md#val-parse) of MD_DOC, [`updateYamlFrontmatter`](sig/MD_DOC.md#val-updateyamlfrontmatter) of MD_DOC, [`updateTomlFrontmatter`](sig/MD_DOC.md#val-updatetomlfrontmatter) of MD_DOC, [`parse`](sig/MD_PATH.md#val-parse) of MD_PATH, [`next`](sig/MD_STREAM.md#val-next) of MD_STREAM
 
 ---
 

@@ -1091,6 +1091,7 @@ int vm_become(VM *vm, const char *path) {
         vm_destroy(next);
         return 0;
     }
+    sys_shm_cleanup_all();
     (void)foreign_restore_identity_floor(floor);
     *vm = *next;
     free(next);

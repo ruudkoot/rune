@@ -1,0 +1,405 @@
+{
+ "signatures": {
+  "OPENTYPE": {
+   "doc": "OpenType 1.9.1 and Apple TrueType sfnt / TTC container reader, inspector,\ntable-preserving modifier, and writer.\n\n",
+   "page": "sig/OPENTYPE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "font",
+     "spec": "type font",
+     "doc": "A parsed OpenType or TrueType font face with cached tables, metrics, names, and cmap.\n\n",
+     "page": "sig/OPENTYPE.md#type-font"
+    },
+    {
+     "kind": "datatype",
+     "name": "flavor",
+     "spec": "datatype flavor =\n    TrueType\n  | Cff\n  | Cff2",
+     "doc": "Outline table flavor identified from the sfnt version and outline tables.\n\n",
+     "page": "sig/OPENTYPE.md#type-flavor"
+    },
+    {
+     "kind": "type",
+     "name": "metrics",
+     "spec": "type metrics = {\n  unitsPerEm : int,\n  ascender : int,\n  descender : int,\n  lineGap : int,\n  xMin : int,\n  yMin : int,\n  xMax : int,\n  yMax : int,\n  numGlyphs : int,\n  macStyle : int,\n  italicAngle : real,\n  capHeight : int option,\n  xHeight : int option,\n  weightClass : int option\n}",
+     "doc": "Font-wide vertical, horizontal, and typographic metrics from `head`, `hhea`, `maxp`, `post`, and `OS/2`.\n\n",
+     "page": "sig/OPENTYPE.md#type-metrics"
+    },
+    {
+     "kind": "type",
+     "name": "hmetric",
+     "spec": "type hmetric = {advanceWidth : int, lsb : int}",
+     "doc": "Horizontal advance width and left side bearing of a glyph from `hmtx`.\n\n",
+     "page": "sig/OPENTYPE.md#type-hmetric"
+    },
+    {
+     "kind": "type",
+     "name": "vmetric",
+     "spec": "type vmetric = {advanceHeight : int, tsb : int}",
+     "doc": "Vertical advance height and top side bearing of a glyph from `vmtx`.\n\n",
+     "page": "sig/OPENTYPE.md#type-vmetric"
+    },
+    {
+     "kind": "type",
+     "name": "name_record",
+     "spec": "type name_record = {\n  platformId : int,\n  encodingId : int,\n  languageId : int,\n  nameId : int,\n  text : string\n}",
+     "doc": "A single decoded record from the `name` table.\n\n",
+     "page": "sig/OPENTYPE.md#type-name_record"
+    },
+    {
+     "kind": "type",
+     "name": "permissions",
+     "spec": "type permissions = {\n  fsType : int,\n  embeddable : bool,\n  subsettable : bool,\n  bitmapOnly : bool\n}",
+     "doc": "Decoded `OS/2.fsType` embedding and subsetting permissions.\n\n",
+     "page": "sig/OPENTYPE.md#type-permissions"
+    },
+    {
+     "kind": "datatype",
+     "name": "error_code",
+     "spec": "datatype error_code =\n    InvalidHeader\n  | InvalidTableDirectory\n  | InvalidChecksum\n  | MissingRequiredTable\n  | CorruptTable\n  | UnsupportedFormat\n  | RecursionLimitExceeded\n  | TruncatedData",
+     "doc": "Structured diagnostic categories carried by `OpenTypeError`.\n\n",
+     "page": "sig/OPENTYPE.md#type-error_code"
+    },
+    {
+     "kind": "exception",
+     "name": "OpenTypeError",
+     "spec": "exception OpenTypeError of {code : error_code, offset : int option, message : string}",
+     "doc": "Raised when parsing, decoding, validating, or serializing OpenType data fails.\n\n",
+     "page": "sig/OPENTYPE.md#exn-opentypeerror"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : Word8Vector.vector -> font",
+     "doc": "`parse bytes` parses a single sfnt OpenType or TrueType font from `bytes`.\n\n**Raises** `OpenTypeError` if the header, directory, or required tables are invalid or truncated.\n\n**Example** `(ignore (parse (Word8Vector.fromList [])); false) handle OpenTypeError {code = TruncatedData, ...} => true | OpenTypeError _ => false`\n\n",
+     "page": "sig/OPENTYPE.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "parseCollection",
+     "spec": "val parseCollection : Word8Vector.vector -> font vector",
+     "doc": "`parseCollection bytes` parses a `.ttc`/`.otc` collection or a single sfnt face.\n\nA single sfnt font is returned as a one-element vector.\n\n**Raises** `OpenTypeError` if the container or any contained face is malformed.\n\n",
+     "page": "sig/OPENTYPE.md#val-parsecollection"
+    },
+    {
+     "kind": "val",
+     "name": "toBytes",
+     "spec": "val toBytes : font -> Word8Vector.vector",
+     "doc": "`toBytes font` serializes `font` as a valid sfnt binary with sorted tags and checksums.\n\nComputes per-table checksums and sets the `head` checkSumAdjustment field so the whole-file sum is `0xB1B0AFBA`.\n\n",
+     "page": "sig/OPENTYPE.md#val-tobytes"
+    },
+    {
+     "kind": "val",
+     "name": "toCollectionBytes",
+     "spec": "val toCollectionBytes : font vector -> Word8Vector.vector",
+     "doc": "`toCollectionBytes fonts` serializes one or more faces as a version 1 `ttcf` collection.\n\nIdentical table payloads across faces are shared on 4-byte aligned boundaries.\n\n**Raises** `OpenTypeError` if `fonts` is empty.\n\n",
+     "page": "sig/OPENTYPE.md#val-tocollectionbytes"
+    },
+    {
+     "kind": "val",
+     "name": "flavor",
+     "spec": "val flavor : font -> flavor",
+     "doc": "`flavor font` returns whether `font` uses TrueType, CFF 1.0, or CFF2 outlines.\n\n",
+     "page": "sig/OPENTYPE.md#val-flavor"
+    },
+    {
+     "kind": "val",
+     "name": "metrics",
+     "spec": "val metrics : font -> metrics",
+     "doc": "`metrics font` returns the parsed font-wide metrics record of `font`.\n\n",
+     "page": "sig/OPENTYPE.md#val-metrics"
+    },
+    {
+     "kind": "val",
+     "name": "glyphCount",
+     "spec": "val glyphCount : font -> int",
+     "doc": "`glyphCount font` returns the total number of glyphs (`maxp` numGlyphs) in `font`.\n\n",
+     "page": "sig/OPENTYPE.md#val-glyphcount"
+    },
+    {
+     "kind": "val",
+     "name": "glyphId",
+     "spec": "val glyphId : font * int -> int option",
+     "doc": "`glyphId (font, cp)` maps Unicode code point `cp` to its glyph ID, or `NONE` if unmapped.\n\n",
+     "page": "sig/OPENTYPE.md#val-glyphid"
+    },
+    {
+     "kind": "val",
+     "name": "glyphIdVariation",
+     "spec": "val glyphIdVariation : font * int * int -> int option",
+     "doc": "`glyphIdVariation (font, cp, vs)` resolves a Format 14 Unicode Variation Sequence `(cp, vs)`.\n\n",
+     "page": "sig/OPENTYPE.md#val-glyphidvariation"
+    },
+    {
+     "kind": "val",
+     "name": "cmapEntries",
+     "spec": "val cmapEntries : font -> (int * int) list",
+     "doc": "`cmapEntries font` returns all mapped `(codePoint, glyphId)` pairs in ascending code-point order.\n\n",
+     "page": "sig/OPENTYPE.md#val-cmapentries"
+    },
+    {
+     "kind": "val",
+     "name": "horizontalMetric",
+     "spec": "val horizontalMetric : font * int -> hmetric",
+     "doc": "`horizontalMetric (font, gid)` returns the horizontal advance width and left side bearing for `gid`.\n\n**Raises** `OpenTypeError` if `gid` is outside `0 .. glyphCount font - 1`.\n\n",
+     "page": "sig/OPENTYPE.md#val-horizontalmetric"
+    },
+    {
+     "kind": "val",
+     "name": "verticalMetric",
+     "spec": "val verticalMetric : font * int -> vmetric option",
+     "doc": "`verticalMetric (font, gid)` returns the vertical metric for `gid` if `vhea` and `vmtx` exist.\n\n",
+     "page": "sig/OPENTYPE.md#val-verticalmetric"
+    },
+    {
+     "kind": "val",
+     "name": "glyphName",
+     "spec": "val glyphName : font * int -> string option",
+     "doc": "`glyphName (font, gid)` returns the PostScript glyph name for `gid` from `post` v1.0, v2.0, or v2.5.\n\n",
+     "page": "sig/OPENTYPE.md#val-glyphname"
+    },
+    {
+     "kind": "val",
+     "name": "names",
+     "spec": "val names : font -> name_record list",
+     "doc": "`names font` returns all decoded records from the `name` table.\n\n",
+     "page": "sig/OPENTYPE.md#val-names"
+    },
+    {
+     "kind": "val",
+     "name": "familyName",
+     "spec": "val familyName : font -> string option",
+     "doc": "`familyName font` returns the preferred font family name (`nameID = 1`), if present.\n\n",
+     "page": "sig/OPENTYPE.md#val-familyname"
+    },
+    {
+     "kind": "val",
+     "name": "styleName",
+     "spec": "val styleName : font -> string option",
+     "doc": "`styleName font` returns the preferred font subfamily name (`nameID = 2`), if present.\n\n",
+     "page": "sig/OPENTYPE.md#val-stylename"
+    },
+    {
+     "kind": "val",
+     "name": "postScriptName",
+     "spec": "val postScriptName : font -> string option",
+     "doc": "`postScriptName font` returns the preferred PostScript name (`nameID = 6`), if present.\n\n",
+     "page": "sig/OPENTYPE.md#val-postscriptname"
+    },
+    {
+     "kind": "val",
+     "name": "embeddingPermissions",
+     "spec": "val embeddingPermissions : font -> permissions",
+     "doc": "`embeddingPermissions font` returns the decoded `OS/2.fsType` embedding and subsetting flags.\n\n",
+     "page": "sig/OPENTYPE.md#val-embeddingpermissions"
+    },
+    {
+     "kind": "val",
+     "name": "tableTags",
+     "spec": "val tableTags : font -> string list",
+     "doc": "`tableTags font` returns the sorted list of 4-byte ASCII table tags in `font`.\n\n",
+     "page": "sig/OPENTYPE.md#val-tabletags"
+    },
+    {
+     "kind": "val",
+     "name": "rawTable",
+     "spec": "val rawTable : font * string -> Word8Vector.vector option",
+     "doc": "`rawTable (font, tag)` returns the raw payload bytes of table `tag`, or `NONE` if absent.\n\n",
+     "page": "sig/OPENTYPE.md#val-rawtable"
+    },
+    {
+     "kind": "val",
+     "name": "withRawTable",
+     "spec": "val withRawTable : font * string * Word8Vector.vector -> font",
+     "doc": "`withRawTable (font, tag, data)` replaces or inserts table `tag` and refreshes parsed caches.\n\n**Raises** `OpenTypeError` if `tag` is not exactly 4 bytes long.\n\n",
+     "page": "sig/OPENTYPE.md#val-withrawtable"
+    },
+    {
+     "kind": "val",
+     "name": "removeTable",
+     "spec": "val removeTable : font * string -> font",
+     "doc": "`removeTable (font, tag)` removes table `tag` if present and refreshes parsed caches.\n\n",
+     "page": "sig/OPENTYPE.md#val-removetable"
+    },
+    {
+     "kind": "val",
+     "name": "withNames",
+     "spec": "val withNames : font * name_record list -> font",
+     "doc": "`withNames (font, recs)` encodes `recs` into a Format 0 `name` table and updates `font`.\n\n",
+     "page": "sig/OPENTYPE.md#val-withnames"
+    },
+    {
+     "kind": "val",
+     "name": "withCmapEntries",
+     "spec": "val withCmapEntries : font * (int * int) list -> font",
+     "doc": "`withCmapEntries (font, entries)` encodes `entries` as Format 4 (plus Format 12 if needed) and updates `font`.\n\n",
+     "page": "sig/OPENTYPE.md#val-withcmapentries"
+    },
+    {
+     "kind": "val",
+     "name": "verifyChecksums",
+     "spec": "val verifyChecksums : Word8Vector.vector -> bool",
+     "doc": "`verifyChecksums bytes` reports whether every sfnt table checksum and the `0xB1B0AFBA` file sum hold.\n\n**Example** `not (verifyChecksums (Word8Vector.fromList [0w0, 0w1, 0w2, 0w3]))`\n\n",
+     "page": "sig/OPENTYPE.md#val-verifychecksums"
+    }
+   ]
+  },
+  "OPENTYPE_LAYOUT": {
+   "doc": "OpenType kern, GDEF, GSUB, GPOS kerning and substitution queries and fvar\nvariable-font axis inspection.\n\n",
+   "page": "sig/OPENTYPE_LAYOUT.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "glyph_class",
+     "spec": "datatype glyph_class =\n    ClassUnassigned\n  | ClassBase\n  | ClassLigature\n  | ClassMark\n  | ClassComponent",
+     "doc": "Glyph classification from the OpenType `GDEF` GlyphClassDef table.\n\n",
+     "page": "sig/OPENTYPE_LAYOUT.md#type-glyph_class"
+    },
+    {
+     "kind": "type",
+     "name": "variation_axis",
+     "spec": "type variation_axis = {\n  tag : string,\n  minValue : real,\n  defaultValue : real,\n  maxValue : real,\n  nameId : int\n}",
+     "doc": "A single design-variation axis from the `fvar` table.\n\n",
+     "page": "sig/OPENTYPE_LAYOUT.md#type-variation_axis"
+    },
+    {
+     "kind": "val",
+     "name": "kerningPair",
+     "spec": "val kerningPair : OpenType.font * int * int -> int",
+     "doc": "`kerningPair (font, leftGid, rightGid)` returns the horizontal kerning adjustment in font units.\n\nQueries `GPOS` `kern` PairPos Format 1 and Format 2 lookups (including Extension Type 9),\nfalling back to the legacy `kern` Format 0 table when no `GPOS` `kern` lookup exists.\n\n**Example** `let val f = OpenTypeOutline.createTrueType {familyName = \"K\", styleName = \"Regular\", postScriptName = \"K-Regular\", unitsPerEm = 1000, ascender = 800, descender = ~200, lineGap = 0, glyphs = []} in kerningPair (f, 0, 0) = 0 end`\n\n",
+     "page": "sig/OPENTYPE_LAYOUT.md#val-kerningpair"
+    },
+    {
+     "kind": "val",
+     "name": "glyphClass",
+     "spec": "val glyphClass : OpenType.font * int -> glyph_class",
+     "doc": "`glyphClass (font, gid)` returns the `GDEF` glyph class of `gid`, or `ClassUnassigned` if absent.\n\n**Example** `let val f = OpenTypeOutline.createTrueType {familyName = \"G\", styleName = \"Regular\", postScriptName = \"G-Regular\", unitsPerEm = 1000, ascender = 800, descender = ~200, lineGap = 0, glyphs = []} in glyphClass (f, 0) = ClassUnassigned end`\n\n",
+     "page": "sig/OPENTYPE_LAYOUT.md#val-glyphclass"
+    },
+    {
+     "kind": "val",
+     "name": "featureTags",
+     "spec": "val featureTags : OpenType.font -> {gsub : string list, gpos : string list}",
+     "doc": "`featureTags font` returns the sorted, deduplicated 4-byte feature tags in `GSUB` and `GPOS`.\n\n",
+     "page": "sig/OPENTYPE_LAYOUT.md#val-featuretags"
+    },
+    {
+     "kind": "val",
+     "name": "variationAxes",
+     "spec": "val variationAxes : OpenType.font -> variation_axis list",
+     "doc": "`variationAxes font` returns all design-variation axes declared in the `fvar` table, or `[]` if absent.\n\n",
+     "page": "sig/OPENTYPE_LAYOUT.md#val-variationaxes"
+    },
+    {
+     "kind": "val",
+     "name": "applySimpleSubstitutions",
+     "spec": "val applySimpleSubstitutions : OpenType.font * string list * int list -> int list",
+     "doc": "`applySimpleSubstitutions (font, features, gids)` applies `GSUB` Single, Multiple, and Ligature lookups for `features`.\n\nSupports `GSUB` Lookup Types 1, 2, and 4 as well as Lookup Type 7 Extension wrappers in LookupList order.\n\n",
+     "page": "sig/OPENTYPE_LAYOUT.md#val-applysimplesubstitutions"
+    }
+   ]
+  },
+  "OPENTYPE_OUTLINE": {
+   "doc": "Vector glyph outline extraction for TrueType and OpenType CFF/CFF2 fonts,\nplus from-scratch TrueType and CFF font authoring.\n\n",
+   "page": "sig/OPENTYPE_OUTLINE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "glyph_outline",
+     "spec": "type glyph_outline = {\n  glyphId : int,\n  advanceWidth : int,\n  lsb : int,\n  bbox : Geom2d.bbox,\n  contours : Geom2d.segment list list\n}",
+     "doc": "Extracted outline, tight bounding box, and horizontal metrics for a single glyph.\n\n",
+     "page": "sig/OPENTYPE_OUTLINE.md#type-glyph_outline"
+    },
+    {
+     "kind": "type",
+     "name": "glyph_spec",
+     "spec": "type glyph_spec = {\n  name : string,\n  codepoints : int list,\n  advanceWidth : int,\n  lsb : int,\n  contours : Geom2d.segment list list\n}",
+     "doc": "Authoring specification for a single glyph in `createTrueType` and `createCff`.\n\n",
+     "page": "sig/OPENTYPE_OUTLINE.md#type-glyph_spec"
+    },
+    {
+     "kind": "type",
+     "name": "font_spec",
+     "spec": "type font_spec = {\n  familyName : string,\n  styleName : string,\n  postScriptName : string,\n  unitsPerEm : int,\n  ascender : int,\n  descender : int,\n  lineGap : int,\n  glyphs : glyph_spec list\n}",
+     "doc": "Font-wide authoring specification for `createTrueType` and `createCff`.\n\n",
+     "page": "sig/OPENTYPE_OUTLINE.md#type-font_spec"
+    },
+    {
+     "kind": "val",
+     "name": "glyphOutline",
+     "spec": "val glyphOutline : OpenType.font * int -> glyph_outline",
+     "doc": "`glyphOutline (font, gid)` extracts the closed vector contours and tight bounding box of glyph `gid`.\n\nSupports TrueType `glyf`/`loca` (simple and recursive `F2Dot14` composites up to depth 32)\nand OpenType `CFF`/`CFF2` Type 2 charstrings (subroutine depth up to 64).\n\nA font with bitmaps alone, such as a colour font with `CBDT`/`CBLC` and neither `glyf` nor `CFF`/`CFF2`,\nhas no vector outline (OpenType's bitmaps come \"in addition to outlines\"; fontTools likewise refuses its glyph set).\n\n**Raises** `OpenType.OpenTypeError` if `gid` is out of range, the font has no outline table of its flavour\n(`MissingRequiredTable`), outline tables are corrupt, or a recursion limit is exceeded.\n\n",
+     "page": "sig/OPENTYPE_OUTLINE.md#val-glyphoutline"
+    },
+    {
+     "kind": "val",
+     "name": "createTrueType",
+     "spec": "val createTrueType : font_spec -> OpenType.font",
+     "doc": "`createTrueType spec` authors a valid TrueType sfnt font (`0x00010000`) from `spec`.\n\nAutomatically prepends a `.notdef` glyph at GID 0 if the first glyph is not named `\".notdef\"`.\nCubic Beziers and elliptical arcs are adaptively converted to quadratic curves.\n\n**Example** `let val f = createTrueType {familyName = \"Demo\", styleName = \"Regular\", postScriptName = \"Demo-Regular\", unitsPerEm = 1000, ascender = 800, descender = ~200, lineGap = 0, glyphs = [{name = \"A\", codepoints = [65], advanceWidth = 600, lsb = 0, contours = []}]} in OpenType.glyphCount f = 2 andalso OpenType.glyphId (f, 65) = SOME 1 andalso OpenType.verifyChecksums (OpenType.toBytes f) end`\n\n",
+     "page": "sig/OPENTYPE_OUTLINE.md#val-createtruetype"
+    },
+    {
+     "kind": "val",
+     "name": "createCff",
+     "spec": "val createCff : font_spec -> OpenType.font",
+     "doc": "`createCff spec` authors a valid OpenType CFF 1.0 sfnt font (`OTTO`) from `spec`.\n\nAutomatically prepends a `.notdef` glyph at GID 0 if absent and elevates quadratic Beziers\nand elliptical arcs to cubic Type 2 charstrings.\n\n**Example** `let val f = createCff {familyName = \"Demo\", styleName = \"Regular\", postScriptName = \"Demo-Regular\", unitsPerEm = 1000, ascender = 800, descender = ~200, lineGap = 0, glyphs = [{name = \"A\", codepoints = [65], advanceWidth = 500, lsb = 0, contours = []}]} val out = glyphOutline (f, 0) in OpenType.glyphCount f = 2 andalso List.length (#contours out) = 1 end`\n\n",
+     "page": "sig/OPENTYPE_OUTLINE.md#val-createcff"
+    },
+    {
+     "kind": "val",
+     "name": "replaceGlyph",
+     "spec": "val replaceGlyph : OpenType.font * int * {\n  advanceWidth : int,\n  lsb : int,\n  contours : Geom2d.segment list list\n} -> OpenType.font",
+     "doc": "`replaceGlyph (font, gid, {advanceWidth, lsb, contours})` replaces the outline and horizontal metrics of glyph `gid`.\n\nPreserves all other glyphs, tables, and the font's TrueType or CFF flavor.\n\n**Raises** `OpenType.OpenTypeError` if `gid` is outside `0 .. OpenType.glyphCount font - 1`.\n\n",
+     "page": "sig/OPENTYPE_OUTLINE.md#val-replaceglyph"
+    }
+   ]
+  },
+  "OPENTYPE_SUBSET": {
+   "doc": "Deterministic TrueType and CFF font subsetting with transitive composite\nclosure for compact PDF /FontFile2 and /FontFile3 embedding.\n\n",
+   "page": "sig/OPENTYPE_SUBSET.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {retainGids : bool, dropHinting : bool}",
+     "doc": "Configuration options controlling GID retention and hinting table removal during subsetting.\n\n",
+     "page": "sig/OPENTYPE_SUBSET.md#type-options"
+    },
+    {
+     "kind": "type",
+     "name": "subset_result",
+     "spec": "type subset_result = {\n  font : OpenType.font,\n  bytes : Word8Vector.vector,\n  oldToNewGid : (int * int) list,\n  retainedGids : int vector\n}",
+     "doc": "Subsetting output containing the subset font, serialized sfnt bytes, and GID mappings.\n\n",
+     "page": "sig/OPENTYPE_SUBSET.md#type-subset_result"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default subsetting options (`{retainGids = false, dropHinting = true}`).\n\n**Example** `not (#retainGids defaultOptions) andalso #dropHinting defaultOptions`\n\n",
+     "page": "sig/OPENTYPE_SUBSET.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "subsetByCodepoints",
+     "spec": "val subsetByCodepoints : options -> OpenType.font * int list -> subset_result",
+     "doc": "`subsetByCodepoints opts (font, codepoints)` subsets `font` to `.notdef` plus glyphs mapped from `codepoints`.\n\nComputes transitive composite glyph closure for TrueType fonts and emits checksum-valid sfnt bytes.\n\n**Example** `let val f = OpenTypeOutline.createTrueType {familyName = \"Sub\", styleName = \"Regular\", postScriptName = \"Sub-Regular\", unitsPerEm = 1000, ascender = 800, descender = ~200, lineGap = 0, glyphs = [{name = \"A\", codepoints = [65], advanceWidth = 500, lsb = 0, contours = []}, {name = \"B\", codepoints = [66], advanceWidth = 500, lsb = 0, contours = []}]} val r = subsetByCodepoints defaultOptions (f, [66]) in OpenType.glyphCount (#font r) = 2 andalso OpenType.verifyChecksums (#bytes r) end`\n\n",
+     "page": "sig/OPENTYPE_SUBSET.md#val-subsetbycodepoints"
+    },
+    {
+     "kind": "val",
+     "name": "subsetByGlyphIds",
+     "spec": "val subsetByGlyphIds : options -> OpenType.font * int list -> subset_result",
+     "doc": "`subsetByGlyphIds opts (font, gids)` subsets `font` to `.notdef` (GID 0) plus all requested `gids`.\n\nWhen `retainGids` is true, original GIDs `0..maxRetainedGid` are preserved with empty slots for unused glyphs;\nwhen false, GIDs are compacted to `0..k-1` with composite component IDs and `cmap` remapped.\n\n",
+     "page": "sig/OPENTYPE_SUBSET.md#val-subsetbyglyphids"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "OpenType": "OPENTYPE",
+  "OpenTypeLayout": "OPENTYPE_LAYOUT",
+  "OpenTypeOutline": "OPENTYPE_OUTLINE",
+  "OpenTypeSubset": "OPENTYPE_SUBSET"
+ }
+}

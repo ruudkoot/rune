@@ -1,0 +1,179 @@
+(* Experiment E3c: 1-arg k + MultiVal sentinel + call-with-values fusion
+   (known producer passes 2 args directly to consumer without MultiVal alloc).
+   Identical workloads & checksums as E3a/E3b to settle D21. *)
+
+(datatype scm ()
+  (0 "Nil")
+  (1 "Fix" : int)
+  (2 "Pair" : scm * scm)
+  (3 "MultiVal" : scm vector))
+
+(val gNil : scm (return (con0 0 : scm)))
+
+(funs
+  (fn gtoInt ((v1_v : scm)) : int "to_int"
+    (case v1_v (1 (return (decon 1 v1_v : scm))) (else (return 0))))
+
+  (* Single-value CPS loop: sum(i..n) *)
+  (fn gsum1 ((v3_i : int) (v3_n : int) (v3_acc : int) (v3_k : scm -> unit)) : unit "sum_1arg"
+    (let (v3_done : bool) (prim int_gt v3_i v3_n : (int * int) -> bool)
+    (if v3_done
+      (let (v3_r : scm) (con 1 v3_acc : scm)
+      (return (app v3_k v3_r)))
+      (let (v3_acc1 : int) (prim int_add v3_acc v3_i : (int * int) -> int)
+      (let (v3_i1 : int) (prim int_add v3_i 1 : (int * int) -> int)
+      (return (app gsum1 v3_i1 v3_n v3_acc1 v3_k)))))))
+
+  (fn grunSum ((v4_rep : int) (v4_acc : int ref)) : unit "run_sum"
+    (let (v4_done : bool) (prim int_le v4_rep 0 : (int * int) -> bool)
+    (if v4_done
+      (return ())
+      (fun (fn v4_k ((v4_res : scm)) : unit
+             (let (v4_vi : int) (app gtoInt v4_res)
+             (let (v4_p : int) (prim ref_get v4_acc : int ref -> int)
+             (let (v4_s : int) (prim int_add v4_p v4_vi : (int * int) -> int)
+             (return (prim ref_set v4_acc v4_s : (int ref * int) -> unit))))))
+      (let (v4_u : unit) (app gsum1 1 200000 0 v4_k)
+      (let (v4_rep1 : int) (prim int_sub v4_rep 1 : (int * int) -> int)
+      (return (app grunSum v4_rep1 v4_acc))))))))
+
+  (* Fused floor/ producer passing (q, r) directly to consumer continuation *)
+  (fn gfloorDivFused ((v5_a : int) (v5_b : int) (v5_k : (scm * scm) -> unit)) : unit "floordiv_fused"
+    (let (v5_q : int) (prim int_div v5_a v5_b : (int * int) -> int)
+    (let (v5_r : int) (prim int_mod v5_a v5_b : (int * int) -> int)
+    (let (v5_qs : scm) (con 1 v5_q : scm)
+    (let (v5_rs : scm) (con 1 v5_r : scm)
+    (let (v5_arg : scm * scm) (tuple v5_qs v5_rs)
+    (return (app v5_k v5_arg))))))))
+
+  (fn grunFloor ((v6_i : int) (v6_acc : int ref)) : unit "run_floor"
+    (let (v6_done : bool) (prim int_le v6_i 0 : (int * int) -> bool)
+    (if v6_done
+      (return ())
+      (fun (fn v6_k ((v6_arg : scm * scm)) : unit
+             (let (v6_qs : scm) (select 0 v6_arg)
+             (let (v6_rs : scm) (select 1 v6_arg)
+             (let (v6_q : int) (app gtoInt v6_qs)
+             (let (v6_r : int) (app gtoInt v6_rs)
+             (let (v6_qr : int) (prim int_add v6_q v6_r : (int * int) -> int)
+             (let (v6_p : int) (prim ref_get v6_acc : int ref -> int)
+             (let (v6_s : int) (prim int_add v6_p v6_qr : (int * int) -> int)
+             (return (prim ref_set v6_acc v6_s : (int ref * int) -> unit))))))))))
+      (let (v6_num : int) (prim int_add v6_i 17 : (int * int) -> int)
+      (let (v6_u : unit) (app gfloorDivFused v6_num 7 v6_k)
+      (let (v6_i1 : int) (prim int_sub v6_i 1 : (int * int) -> int)
+      (return (app grunFloor v6_i1 v6_acc)))))))))
+
+  (* Fused partition passing (yes, no) directly to 2-arg consumer continuation *)
+  (fn gpartFused ((v7_xs : scm) (v7_piv : int) (v7_k : (scm * scm) -> unit)) : unit "part_fused"
+    (case v7_xs
+      (0 (let (v7_arg0 : scm * scm) (tuple gNil gNil)
+         (return (app v7_k v7_arg0))))
+      (2 (let (v7_p : scm * scm) (decon 2 v7_xs : scm)
+         (let (v7_h : scm) (select 0 v7_p)
+         (let (v7_t : scm) (select 1 v7_p)
+         (fun (fn v7_k1 ((v7_arg : scm * scm)) : unit
+                (let (v7_yes : scm) (select 0 v7_arg)
+                (let (v7_no : scm) (select 1 v7_arg)
+                (let (v7_hi : int) (app gtoInt v7_h)
+                (let (v7_le : bool) (prim int_le v7_hi v7_piv : (int * int) -> bool)
+                (if v7_le
+                  (let (v7_pt : scm * scm) (tuple v7_h v7_yes)
+                  (let (v7_y1 : scm) (con 2 v7_pt : scm)
+                  (let (v7_a1 : scm * scm) (tuple v7_y1 v7_no)
+                  (return (app v7_k v7_a1)))))
+                  (let (v7_pt2 : scm * scm) (tuple v7_h v7_no)
+                  (let (v7_n1 : scm) (con 2 v7_pt2 : scm)
+                  (let (v7_a2 : scm * scm) (tuple v7_yes v7_n1)
+                  (return (app v7_k v7_a2)))))))))))
+         (return (app gpartFused v7_t v7_piv v7_k1)))))))
+      (else (let (v7_arg3 : scm * scm) (tuple gNil gNil)
+            (return (app v7_k v7_arg3))))))
+
+  (fn glistLen ((v8_l : scm) (v8_acc : int)) : int "list_len"
+    (case v8_l
+      (2 (let (v8_p : scm * scm) (decon 2 v8_l : scm)
+         (let (v8_t : scm) (select 1 v8_p)
+         (let (v8_acc1 : int) (prim int_add v8_acc 1 : (int * int) -> int)
+         (return (app glistLen v8_t v8_acc1))))))
+      (else (return v8_acc))))
+
+  (fn grunPart ((v9_i : int) (v9_l : scm) (v9_acc : int ref)) : unit "run_part"
+    (let (v9_done : bool) (prim int_le v9_i 0 : (int * int) -> bool)
+    (if v9_done
+      (return ())
+      (fun (fn v9_k ((v9_arg : scm * scm)) : unit
+             (let (v9_yes : scm) (select 0 v9_arg)
+             (let (v9_no : scm) (select 1 v9_arg)
+             (let (v9_ly : int) (app glistLen v9_yes 0)
+             (let (v9_ln : int) (app glistLen v9_no 0)
+             (let (v9_l2 : int) (prim int_mul v9_ly 100 : (int * int) -> int)
+             (let (v9_c : int) (prim int_add v9_l2 v9_ln : (int * int) -> int)
+             (let (v9_p : int) (prim ref_get v9_acc : int ref -> int)
+             (let (v9_s : int) (prim int_add v9_p v9_c : (int * int) -> int)
+             (return (prim ref_set v9_acc v9_s : (int ref * int) -> unit)))))))))))
+      (let (v9_u : unit) (app gpartFused v9_l 15 v9_k)
+      (let (v9_i1 : int) (prim int_sub v9_i 1 : (int * int) -> int)
+      (return (app grunPart v9_i1 v9_l v9_acc))))))))
+
+  (fn gmkList ((v10_k : int) (v10_n : int)) : scm "mk_list"
+    (let (v10_d : bool) (prim int_gt v10_k v10_n : (int * int) -> bool)
+    (if v10_d (return gNil)
+      (let (v10_k1 : int) (prim int_add v10_k 1 : (int * int) -> int)
+      (let (v10_t : scm) (app gmkList v10_k1 v10_n)
+      (let (v10_h : scm) (con 1 v10_k : scm)
+      (let (v10_p : scm * scm) (tuple v10_h v10_t)
+      (return (con 2 v10_p : scm)))))))))
+
+  (fn gprintKV ((v11_k : string) (v11_v : int)) : unit "print_kv"
+    (let (v11_s1 : string) (prim int_to_string v11_v : int -> string)
+    (let (v11_s2 : string) (prim string_concat v11_k v11_s1 : (string * string) -> string)
+    (let (v11_s3 : string) (prim string_concat v11_s2 "\n" : (string * string) -> string)
+    (return (prim print v11_s3 : string -> unit))))))
+)
+
+(val gMain : unit
+  (let (v12_L30 : scm) (app gmkList 1 30)
+  (let (v12_A1 : int ref) (prim ref_new 0 : int -> int ref)
+  (let (v12_A2 : int ref) (prim ref_new 0 : int -> int ref)
+  (let (v12_A3 : int ref) (prim ref_new 0 : int -> int ref)
+
+  (let (v12_SI0 : int) (prim rt_instructions () : unit -> int)
+  (let (v12_ST0 : int) (prim rt_clock_ns () : unit -> int)
+  (let (v12_U1 : unit) (app grunSum 5 v12_A1)
+  (let (v12_ST1 : int) (prim rt_clock_ns () : unit -> int)
+  (let (v12_SI1 : int) (prim rt_instructions () : unit -> int)
+
+  (let (v12_FI0 : int) (prim rt_instructions () : unit -> int)
+  (let (v12_FT0 : int) (prim rt_clock_ns () : unit -> int)
+  (let (v12_U2 : unit) (app grunFloor 200000 v12_A2)
+  (let (v12_FT1 : int) (prim rt_clock_ns () : unit -> int)
+  (let (v12_FI1 : int) (prim rt_instructions () : unit -> int)
+
+  (let (v12_PI0 : int) (prim rt_instructions () : unit -> int)
+  (let (v12_PT0 : int) (prim rt_clock_ns () : unit -> int)
+  (let (v12_U3 : unit) (app grunPart 5000 v12_L30 v12_A3)
+  (let (v12_PT1 : int) (prim rt_clock_ns () : unit -> int)
+  (let (v12_PI1 : int) (prim rt_instructions () : unit -> int)
+
+  (let (v12_C1 : int) (prim ref_get v12_A1 : int ref -> int)
+  (let (v12_C2 : int) (prim ref_get v12_A2 : int ref -> int)
+  (let (v12_C3 : int) (prim ref_get v12_A3 : int ref -> int)
+  (let (v12_S12 : int) (prim int_add v12_C1 v12_C2 : (int * int) -> int)
+  (let (v12_Chk : int) (prim int_add v12_S12 v12_C3 : (int * int) -> int)
+
+  (let (v12_SDT : int) (prim int_sub v12_ST1 v12_ST0 : (int * int) -> int)
+  (let (v12_SDI : int) (prim int_sub v12_SI1 v12_SI0 : (int * int) -> int)
+  (let (v12_FDT : int) (prim int_sub v12_FT1 v12_FT0 : (int * int) -> int)
+  (let (v12_FDI : int) (prim int_sub v12_FI1 v12_FI0 : (int * int) -> int)
+  (let (v12_PDT : int) (prim int_sub v12_PT1 v12_PT0 : (int * int) -> int)
+  (let (v12_PDI : int) (prim int_sub v12_PI1 v12_PI0 : (int * int) -> int)
+
+  (let (v12_P0 : unit) (prim print "=== E3c: 1-arg k + MultiVal + call-with-values fusion ===\n" : string -> unit)
+  (let (v12_P1 : unit) (app gprintKV "checksum=" v12_Chk)
+  (let (v12_P2 : unit) (app gprintKV "sum_ns=" v12_SDT)
+  (let (v12_P3 : unit) (app gprintKV "sum_ins=" v12_SDI)
+  (let (v12_P4 : unit) (app gprintKV "floor_ns=" v12_FDT)
+  (let (v12_P5 : unit) (app gprintKV "floor_ins=" v12_FDI)
+  (let (v12_P6 : unit) (app gprintKV "part_ns=" v12_PDT)
+  (return (app gprintKV "part_ins=" v12_PDI))))))))))))))))))))))))))))))))))))))))

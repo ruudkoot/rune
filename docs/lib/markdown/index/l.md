@@ -1,10 +1,26 @@
 # Index: L
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [h](h.md) [i](i.md) **l** [m](m.md) [p](p.md) [q](q.md) [r](r.md) [s](s.md) [t](t.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [j](j.md) **l** [m](m.md) [n](n.md) [o](o.md) [p](p.md) [q](q.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) [w](w.md) [y](y.md)
 
-- `Left` (con): [MARKDOWN](../sig/MARKDOWN.md#con-left)
-- `Link` (con): [MARKDOWN](../sig/MARKDOWN.md#con-link)
-- `List` (con): [MARKDOWN](../sig/MARKDOWN.md#con-list)
+- `lastChild` (val): [MD_CURSOR](../sig/MD_CURSOR.md#val-lastchild)
+- `Limit` (con): [MD_POS](../sig/MD_POS.md#con-limit)
+- `limits` (type): [MD_CONFIG](../sig/MD_CONFIG.md#type-limits)
+- `limitsOf` (val): [MD_CONFIG](../sig/MD_CONFIG.md#val-limitsof)
+- `Link` (con): [MD_AST](../sig/MD_AST.md#con-link)
+- `link` (val): [MD_BUILD](../sig/MD_BUILD.md#val-link)
+- `link_def` (type): [MD_AST](../sig/MD_AST.md#type-link_def)
+- `link_info` (type): [MD_AST](../sig/MD_AST.md#type-link_info)
+- `LinkDef` (con): [MD_STREAM](../sig/MD_STREAM.md#con-linkdef)
+- `LinkEnd` (con): [MD_STREAM](../sig/MD_STREAM.md#con-linkend)
+- `LinkStart` (con): [MD_STREAM](../sig/MD_STREAM.md#con-linkstart)
+- `lint` (val): [MD_AST](../sig/MD_AST.md#val-lint)
+- `List` (con): [MD_AST](../sig/MD_AST.md#con-list)
+- `list_item` (type): [MD_AST](../sig/MD_AST.md#type-list_item)
+- `list_item_data` (type): [MD_AST](../sig/MD_AST.md#type-list_item_data)
+- `ListEnd` (con): [MD_STREAM](../sig/MD_STREAM.md#con-listend)
+- `ListItemEnd` (con): [MD_STREAM](../sig/MD_STREAM.md#con-listitemend)
+- `ListItemStart` (con): [MD_STREAM](../sig/MD_STREAM.md#con-listitemstart)
+- `ListStart` (con): [MD_STREAM](../sig/MD_STREAM.md#con-liststart)
 
 ---
 

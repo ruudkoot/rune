@@ -112,9 +112,7 @@ struct
 
   (* ---- the tree ---- *)
 
-  val covers = ["covers:lib/language/haskell/*", "covers:src/rhc/*", "covers:share/rhc/*", "covers:tests/hs/accept/*",
-                "covers:tests/hs/lang/*", "covers:tests/hs/errors/*", "covers:tests/hs/iface/*",
-                "covers:tests/runner/hsiface.sml", "covers:rhc.build", "covers:rhc.plan"]
+  val components = ["component:rhc"]
 
   fun tree () =
     let
@@ -127,8 +125,8 @@ struct
                                       (job ("units/" ^ kind ^ "/" ^ k, cmd ^ "hs-iface-shard " ^ kind ^ " " ^ k, 3600)) end)
     in
       Test.describe "hs/iface"
-        [HsSnapshotJobs.tagged (["hs"] @ covers)
-           (Test.requires ["rhc"]
+        [HsSnapshotJobs.tagged (["hs"] @ components)
+           (Test.needs ["bin/rhc"]
               (Test.describe ""
                  (List.map (fn c => Test.tag "check" (job ("fingerprints/" ^ c, cmd ^ "hs-iface-fingerprints " ^ quote c, 600)))
                      (fingerprintCases ())

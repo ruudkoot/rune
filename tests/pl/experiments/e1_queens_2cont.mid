@@ -1,0 +1,284 @@
+(* Experiment E1c: 8-Queens All-Solutions Backtracking Search in 2-Cont CPS
+   Enumerates all 92 solutions of 8-queens via failure-driven backtracking
+   in 2-continuation CPS with choice points (select/3), cp_gen conditional
+   trailing, and trail_undo, repeated 50 times (4600 total solutions). *)
+
+(datatype binding ()
+  (0 "Unbound" : int * int)
+  (1 "Bound" : term))
+
+(datatype term ()
+  (0 "Atom" : int)
+  (1 "Int" : int)
+  (2 "List" : term * term)
+  (3 "Str" : int * term vector)
+  (4 "Var" : binding ref))
+
+(val gDummyBind : binding
+  (let (vdbP : int * int) (tuple 0 0)
+  (return (con 0 vdbP : binding))))
+
+(val gDummyRef : binding ref
+  (return (prim ref_new gDummyBind : binding -> binding ref)))
+
+(val gTrailRefs : binding ref array
+  (return (prim array_new 65536 gDummyRef : (int * binding ref) -> binding ref array)))
+
+(val gTrailOld : binding array
+  (return (prim array_new 65536 gDummyBind : (int * binding) -> binding array)))
+
+(val gTrailTop : int ref
+  (return (prim ref_new 0 : int -> int ref)))
+
+(val gCpGen : int ref
+  (return (prim ref_new 0 : int -> int ref)))
+
+(val gNextVid : int ref
+  (return (prim ref_new 1 : int -> int ref)))
+
+(val gNilAtom : term
+  (return (con 0 0 : term)))
+
+(funs
+  (fn gderef ((vdT : term)) : term "deref"
+    (case vdT
+      (4 (let (vdR : binding ref) (decon 4 vdT : term)
+         (let (vdB : binding) (prim ref_get vdR : binding ref -> binding)
+         (case vdB
+           (1 (let (vdNext : term) (decon 1 vdB : binding)
+              (return (app gderef vdNext))))
+           (else (return vdT))))))
+      (else (return vdT))))
+
+  (fn gfreshVar ((vfU : unit)) : term "fresh_var"
+    (let (vfId : int) (prim ref_get gNextVid : int ref -> int)
+    (let (vfId1 : int) (prim int_add vfId 1 : (int * int) -> int)
+    (let (vfU1 : unit) (prim ref_set gNextVid vfId1 : (int ref * int) -> unit)
+    (let (vfGen : int) (prim ref_get gCpGen : int ref -> int)
+    (let (vfP : int * int) (tuple vfId vfGen)
+    (let (vfB : binding) (con 0 vfP : binding)
+    (let (vfR : binding ref) (prim ref_new vfB : binding -> binding ref)
+    (return (con 4 vfR : term))))))))))
+
+  (fn gbind ((vbR : binding ref) (vbVal : term)) : unit "bind"
+    (let (vbOld : binding) (prim ref_get vbR : binding ref -> binding)
+    (case vbOld
+      (0 (let (vbP : int * int) (decon 0 vbOld : binding)
+         (let (vbVgen : int) (select 1 vbP)
+         (let (vbCur : int) (prim ref_get gCpGen : int ref -> int)
+         (let (vbNeed : bool) (prim int_lt vbVgen vbCur : (int * int) -> bool)
+         (join jbDo ()
+           (let (vbNew : binding) (con 1 vbVal : binding)
+           (return (prim ref_set vbR vbNew : (binding ref * binding) -> unit)))
+         (if vbNeed
+           (let (vbTop : int) (prim ref_get gTrailTop : int ref -> int)
+           (let (vbU1 : unit) (prim array_update gTrailRefs vbTop vbR : (binding ref array * int * binding ref) -> unit)
+           (let (vbU2 : unit) (prim array_update gTrailOld vbTop vbOld : (binding array * int * binding) -> unit)
+           (let (vbTop1 : int) (prim int_add vbTop 1 : (int * int) -> int)
+           (let (vbU3 : unit) (prim ref_set gTrailTop vbTop1 : (int ref * int) -> unit)
+           (jump jbDo))))))
+           (jump jbDo))))))))
+      (else (return ())))))
+
+  (fn gtrailUndo ((vuMark : int)) : unit "trail_undo"
+    (let (vuTop : int) (prim ref_get gTrailTop : int ref -> int)
+    (let (vuMore : bool) (prim int_gt vuTop vuMark : (int * int) -> bool)
+    (if vuMore
+      (let (vuIdx : int) (prim int_sub vuTop 1 : (int * int) -> int)
+      (let (vuU1 : unit) (prim ref_set gTrailTop vuIdx : (int ref * int) -> unit)
+      (let (vuR : binding ref) (prim array_sub gTrailRefs vuIdx : (binding ref array * int) -> binding ref)
+      (let (vuOld : binding) (prim array_sub gTrailOld vuIdx : (binding array * int) -> binding)
+      (let (vuU2 : unit) (prim ref_set vuR vuOld : (binding ref * binding) -> unit)
+      (return (app gtrailUndo vuMark)))))))
+      (return ())))))
+
+  (fn gunify ((vunA0 : term) (vunB0 : term)) : bool "unify"
+    (let (vunA : term) (app gderef vunA0)
+    (let (vunB : term) (app gderef vunB0)
+    (case vunA
+      (4 (let (vunRA : binding ref) (decon 4 vunA : term)
+         (case vunB
+           (4 (let (vunRB : binding ref) (decon 4 vunB : term)
+              (let (vunSame : bool) (prim ptr_eq vunRA vunRB : (binding ref * binding ref) -> bool)
+              (if vunSame
+                (return (con0 1 : bool))
+                (let (vunU1 : unit) (app gbind vunRA vunB)
+                (return (con0 1 : bool)))))))
+           (else (let (vunU2 : unit) (app gbind vunRA vunB)
+                 (return (con0 1 : bool)))))))
+      (else
+        (case vunB
+          (4 (let (vunRB2 : binding ref) (decon 4 vunB : term)
+             (let (vunU3 : unit) (app gbind vunRB2 vunA)
+             (return (con0 1 : bool)))))
+          (0 (case vunA
+               (0 (let (vunAA : int) (decon 0 vunA : term)
+                  (let (vunBA : int) (decon 0 vunB : term)
+                  (return (prim imm_eq vunAA vunBA : (int * int) -> bool)))))
+               (else (return (con0 0 : bool)))))
+          (1 (case vunA
+               (1 (let (vunIA : int) (decon 1 vunA : term)
+                  (let (vunIB : int) (decon 1 vunB : term)
+                  (return (prim imm_eq vunIA vunIB : (int * int) -> bool)))))
+               (else (return (con0 0 : bool)))))
+          (2 (case vunA
+               (2 (let (vunPA : term * term) (decon 2 vunA : term)
+                  (let (vunPB : term * term) (decon 2 vunB : term)
+                  (let (vunHA : term) (select 0 vunPA)
+                  (let (vunTA : term) (select 1 vunPA)
+                  (let (vunHB : term) (select 0 vunPB)
+                  (let (vunTB : term) (select 1 vunPB)
+                  (let (vunOk : bool) (app gunify vunHA vunHB)
+                  (if vunOk
+                    (return (app gunify vunTA vunTB))
+                    (return (con0 0 : bool)))))))))))
+               (else (return (con0 0 : bool)))))
+          (else (return (con0 0 : bool)))))))))
+
+  (* no_attack([], _, _).
+     no_attack([Y|Ys], Q, D) :- Q =\= Y, abs(Q - Y) =\= D, D1 is D + 1, no_attack(Ys, Q, D1). *)
+  (fn gnoAttack ((vnaL0 : term) (vnaQ : int) (vnaD : int)) : bool "no_attack/3"
+    (let (vnaL : term) (app gderef vnaL0)
+    (case vnaL
+      (0 (return (con0 1 : bool)))
+      (2 (let (vnaP : term * term) (decon 2 vnaL : term)
+         (let (vnaY0 : term) (select 0 vnaP)
+         (let (vnaYs : term) (select 1 vnaP)
+         (let (vnaYd : term) (app gderef vnaY0)
+         (case vnaYd
+           (1 (let (vnaY : int) (decon 1 vnaYd : term)
+              (let (vnaDiff : int) (prim int_sub vnaQ vnaY : (int * int) -> int)
+              (let (vnaAbs : int) (prim int_abs vnaDiff : int -> int)
+              (let (vnaEqD : bool) (prim imm_eq vnaAbs vnaD : (int * int) -> bool)
+              (if vnaEqD
+                (return (con0 0 : bool))
+                (let (vnaD1 : int) (prim int_add vnaD 1 : (int * int) -> int)
+                (return (app gnoAttack vnaYs vnaQ vnaD1)))))))))
+           (else (return (con0 0 : bool)))))))))
+      (else (return (con0 0 : bool))))))
+
+  (* select(X, [X|Xs], Xs).
+     select(X, [Y|Ys], [Y|Zs]) :- select(X, Ys, Zs). *)
+  (fn gselect ((vsX : term) (vsL0 : term) (vsR : term)
+               (vsSk : (unit -> unit) -> unit) (vsFk : unit -> unit)) : unit "select/3"
+    (let (vsL : term) (app gderef vsL0)
+    (case vsL
+      (2 (let (vsP : term * term) (decon 2 vsL : term)
+         (let (vsH : term) (select 0 vsP)
+         (let (vsT : term) (select 1 vsP)
+         (let (vsMark : int) (prim ref_get gTrailTop : int ref -> int)
+         (let (vsGen : int) (prim ref_get gCpGen : int ref -> int)
+         (let (vsGen1 : int) (prim int_add vsGen 1 : (int * int) -> int)
+         (let (vsU1 : unit) (prim ref_set gCpGen vsGen1 : (int ref * int) -> unit)
+         (fun (fn vsFk2 ((vsU2 : unit)) : unit
+                (let (vsU3 : unit) (app gtrailUndo vsMark)
+                (let (vsU4 : unit) (prim ref_set gCpGen vsGen : (int ref * int) -> unit)
+                (let (vsZs : term) (app gfreshVar ())
+                (let (vsRP : term * term) (tuple vsH vsZs)
+                (let (vsRC : term) (con 2 vsRP : term)
+                (let (vsOkR : bool) (app gunify vsR vsRC)
+                (if vsOkR
+                  (return (app gselect vsX vsT vsZs vsSk vsFk))
+                  (return (app vsFk ()))))))))))
+         (let (vsOk1 : bool) (app gunify vsX vsH)
+         (if vsOk1
+           (let (vsOk2 : bool) (app gunify vsR vsT)
+           (if vsOk2
+             (return (app vsSk vsFk2))
+             (return (app vsFk2 ()))))
+           (return (app vsFk2 ())))))))))))))
+      (else (return (app vsFk ()))))))
+
+  (* queens_loop([], Safe, Safe).
+     queens_loop(Unplaced, Safe, Qs) :-
+       select(Q, Unplaced, Rest),
+       no_attack(Safe, Q, 1),
+       queens_loop(Rest, [Q|Safe], Qs). *)
+  (fn gqueensLoop ((vqUn0 : term) (vqSafe : term) (vqQs : term)
+                   (vqSk : (unit -> unit) -> unit) (vqFk : unit -> unit)) : unit "queens_loop/3"
+    (let (vqUn : term) (app gderef vqUn0)
+    (case vqUn
+      (0 (let (vqOk : bool) (app gunify vqSafe vqQs)
+         (if vqOk
+           (return (app vqSk vqFk))
+           (return (app vqFk ())))))
+      (2 (let (vqQ : term) (app gfreshVar ())
+         (let (vqRest : term) (app gfreshVar ())
+         (fun (fn vqSk1 ((vqFk1 : unit -> unit)) : unit
+                (let (vqQd : term) (app gderef vqQ)
+                (case vqQd
+                  (1 (let (vqQi : int) (decon 1 vqQd : term)
+                     (let (vqOkA : bool) (app gnoAttack vqSafe vqQi 1)
+                     (if vqOkA
+                       (let (vqNP : term * term) (tuple vqQd vqSafe)
+                       (let (vqNSafe : term) (con 2 vqNP : term)
+                       (return (app gqueensLoop vqRest vqNSafe vqQs vqSk vqFk1))))
+                       (return (app vqFk1 ()))))))
+                  (else (return (app vqFk1 ()))))))
+         (return (app gselect vqQ vqUn vqRest vqSk1 vqFk))))))
+      (else (return (app vqFk ()))))))
+
+  (fn gmkList ((vmK : int) (vmN : int)) : term "mk_list"
+    (let (vmDone : bool) (prim int_gt vmK vmN : (int * int) -> bool)
+    (if vmDone
+      (return gNilAtom)
+      (let (vmK1 : int) (prim int_add vmK 1 : (int * int) -> int)
+      (let (vmTail : term) (app gmkList vmK1 vmN)
+      (let (vmHead : term) (con 1 vmK : term)
+      (let (vmP : term * term) (tuple vmHead vmTail)
+      (return (con 2 vmP : term)))))))))
+
+  (fn gnoopFk ((vnoU : unit)) : unit "noop_fk"
+    (return ()))
+
+  (fn gbenchLoop ((vblI : int) (vblBoard : term) (vblCount : int ref)) : unit "bench_loop"
+    (let (vblDone : bool) (prim int_le vblI 0 : (int * int) -> bool)
+    (if vblDone
+      (return ())
+      (let (vblRes : term) (app gfreshVar ())
+      (let (vblMark : int) (prim ref_get gTrailTop : int ref -> int)
+      (fun (fn vblSk ((vblFk : unit -> unit)) : unit
+             (let (vblC : int) (prim ref_get vblCount : int ref -> int)
+             (let (vblC1 : int) (prim int_add vblC 1 : (int * int) -> int)
+             (let (vblU0 : unit) (prim ref_set vblCount vblC1 : (int ref * int) -> unit)
+             (* Force backtracking for all solutions! *)
+             (return (app vblFk ()))))))
+      (let (vblU1 : unit) (app gqueensLoop vblBoard gNilAtom vblRes vblSk gnoopFk)
+      (let (vblU2 : unit) (app gtrailUndo vblMark)
+      (let (vblI1 : int) (prim int_sub vblI 1 : (int * int) -> int)
+      (return (app gbenchLoop vblI1 vblBoard vblCount)))))))))))
+
+  (fn gprintKV ((vpkK : string) (vpkV : int)) : unit "print_kv"
+    (let (vpkS1 : string) (prim int_to_string vpkV : int -> string)
+    (let (vpkS2 : string) (prim string_concat vpkK vpkS1 : (string * string) -> string)
+    (let (vpkS3 : string) (prim string_concat vpkS2 "\n" : (string * string) -> string)
+    (return (prim print vpkS3 : string -> unit))))))
+)
+
+(val gMain : unit
+  (let (vBoard : term) (app gmkList 1 8)
+  (let (vCount : int ref) (prim ref_new 0 : int -> int ref)
+  (let (vI0 : int) (prim rt_instructions () : unit -> int)
+  (let (vB0 : int) (prim rt_bytes () : unit -> int)
+  (let (vO0 : int) (prim rt_objects () : unit -> int)
+  (let (vC0 : int) (prim rt_collections () : unit -> int)
+  (let (vT0 : int) (prim rt_clock_ns () : unit -> int)
+  (let (vRun : unit) (app gbenchLoop 50 vBoard vCount)
+  (let (vT1 : int) (prim rt_clock_ns () : unit -> int)
+  (let (vC1 : int) (prim rt_collections () : unit -> int)
+  (let (vO1 : int) (prim rt_objects () : unit -> int)
+  (let (vB1 : int) (prim rt_bytes () : unit -> int)
+  (let (vI1 : int) (prim rt_instructions () : unit -> int)
+  (let (vSol : int) (prim ref_get vCount : int ref -> int)
+  (let (vDI : int) (prim int_sub vI1 vI0 : (int * int) -> int)
+  (let (vDB : int) (prim int_sub vB1 vB0 : (int * int) -> int)
+  (let (vDO : int) (prim int_sub vO1 vO0 : (int * int) -> int)
+  (let (vDC : int) (prim int_sub vC1 vC0 : (int * int) -> int)
+  (let (vDT : int) (prim int_sub vT1 vT0 : (int * int) -> int)
+  (let (vP0 : unit) (prim print "=== E1c: queens(8) all-solutions x 50 (2-cont CPS) ===\n" : string -> unit)
+  (let (vP1 : unit) (app gprintKV "solutions=" vSol)
+  (let (vP2 : unit) (app gprintKV "instructions=" vDI)
+  (let (vP3 : unit) (app gprintKV "bytes=" vDB)
+  (let (vP4 : unit) (app gprintKV "objects=" vDO)
+  (let (vP5 : unit) (app gprintKV "collections=" vDC)
+  (return (app gprintKV "ns=" vDT))))))))))))))))))))))))))))

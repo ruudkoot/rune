@@ -3,8 +3,10 @@
 [Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [h](h.md) [i](i.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [q](q.md) **r** [s](s.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md) [y](y.md)
 
 - `read` (val): [DEVICE](../sig/DEVICE.md#val-read)
+- `readKey` (val): [LINE_EDIT](../sig/LINE_EDIT.md#val-readkey)
 - `readLine` (val): [LINE_EDIT](../sig/LINE_EDIT.md#val-readline)
 - `refresh` (val): [HISTORY](../sig/HISTORY.md#val-refresh)
+- `release` (val): [TERMINAL_SESSION](../sig/TERMINAL_SESSION.md#val-release)
 - `Reply` (con): [KEY](../sig/KEY.md#con-reply)
 - `resize` (val): [EMULATOR](../sig/EMULATOR.md#val-resize)
 - `resizes` (val): [DEVICE](../sig/DEVICE.md#val-resizes)
