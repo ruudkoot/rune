@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 6 of 6 entries documented |
+| Documentation | 11 of 11 entries documented |
 | Tests | not listed |
 | Source | [lib/crypto/crypto\_aead\_sig.sml](../../../../lib/crypto/crypto_aead_sig.sml) |
 
@@ -38,6 +38,20 @@ sig
   val <a href="#val-keylen">keyLen</a> : alg -&gt; int
   val <a href="#val-noncelen">nonceLen</a> : alg -&gt; int
   val <a href="#val-taglen">tagLen</a> : alg -&gt; int
+  type <a href="#type-ctx">ctx</a>
+  val <a href="#val-prepare">prepare</a> : alg * Word8Vector.vector -&gt; ctx
+  val <a href="#val-algof">algOf</a> : ctx -&gt; alg
+  val <a href="#val-sealctx">sealCtx</a> : ctx * {
+    <a href="#fld-sealctx.nonce">nonce</a> : Word8Vector.vector,
+    <a href="#fld-sealctx.aad">aad</a> : Word8Vector.vector,
+    <a href="#fld-sealctx.plaintext">plaintext</a> : Word8Vector.vector
+  } -&gt; {ciphertext : Word8Vector.vector, tag : Word8Vector.vector}
+  val <a href="#val-openctx">openCtx</a> : ctx * {
+    <a href="#fld-openctx.nonce">nonce</a> : Word8Vector.vector,
+    <a href="#fld-openctx.aad">aad</a> : Word8Vector.vector,
+    <a href="#fld-openctx.ciphertext">ciphertext</a> : Word8Vector.vector,
+    <a href="#fld-openctx.tag">tag</a> : Word8Vector.vector
+  } -&gt; Word8Vector.vector option
   val <a href="#val-seal">seal</a> : {
     <a href="#fld-seal.alg">alg</a> : alg,
     <a href="#fld-seal.key">key</a> : Word8Vector.vector,
@@ -102,6 +116,68 @@ val tagLen : alg -> int
 ```
 
 `tagLen a` returns the authentication tag length in bytes (`16`, or `8` for [`Aes128Ccm8`](#con-aes128ccm8)).
+
+### <a name="type-ctx"></a>`ctx`
+
+```sml
+type ctx
+```
+
+Pre-expanded per-key AEAD context amortizing AES key expansion and GHASH tables across records.
+
+### <a name="val-prepare"></a>`prepare`
+
+```sml
+val prepare : alg * Word8Vector.vector -> ctx
+```
+
+`prepare (alg, key)` validates `key` length and pre-expands per-key state for `alg`.
+
+### <a name="val-algof"></a>`algOf`
+
+```sml
+val algOf : ctx -> alg
+```
+
+`algOf c` returns the AEAD algorithm bound to `c`.
+
+### <a name="val-sealctx"></a>`sealCtx`
+
+```sml
+val sealCtx : ctx * {
+  nonce : Word8Vector.vector,
+  aad : Word8Vector.vector,
+  plaintext : Word8Vector.vector
+} -> {ciphertext : Word8Vector.vector, tag : Word8Vector.vector}
+```
+
+`sealCtx (c, {nonce, aad, plaintext})` encrypts and authenticates `plaintext` using pre-expanded `c`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-sealctx.nonce"></a>`nonce` | `Word8Vector.vector` |  |
+| <a name="fld-sealctx.aad"></a>`aad` | `Word8Vector.vector` |  |
+| <a name="fld-sealctx.plaintext"></a>`plaintext` | `Word8Vector.vector` |  |
+
+### <a name="val-openctx"></a>`openCtx`
+
+```sml
+val openCtx : ctx * {
+  nonce : Word8Vector.vector,
+  aad : Word8Vector.vector,
+  ciphertext : Word8Vector.vector,
+  tag : Word8Vector.vector
+} -> Word8Vector.vector option
+```
+
+`openCtx (c, {nonce, aad, ciphertext, tag})` verifies `tag` in constant time and decrypts using pre-expanded `c`, returning `NONE` on failure.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-openctx.nonce"></a>`nonce` | `Word8Vector.vector` |  |
+| <a name="fld-openctx.aad"></a>`aad` | `Word8Vector.vector` |  |
+| <a name="fld-openctx.ciphertext"></a>`ciphertext` | `Word8Vector.vector` |  |
+| <a name="fld-openctx.tag"></a>`tag` | `Word8Vector.vector` |  |
 
 ### <a name="val-seal"></a>`seal`
 

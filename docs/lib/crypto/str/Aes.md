@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`AES`](../sig/AES.md) |
 | Status | required |
-| Members | 31 |
+| Members | 35 |
 | Tests | not listed |
 | Source | [lib/crypto/aes.sml](../../../../lib/crypto/aes.sml) |
 
@@ -31,6 +31,7 @@ What each means is on [`AES`](../sig/AES.md); the types are this structure's own
 |  | Member | Is |
 | --- | --- | --- |
 | type | [`cbc_state`](../sig/AES.md#type-cbc_state) | *a type of its own* |
+| type | [`gcm_key`](../sig/AES.md#type-gcm_key) | *a type of its own* |
 | type | [`key`](../sig/AES.md#type-key) | *a type of its own* |
 | exception | [`AesError`](../sig/AES.md#exn-aeserror) | `of {code : string, message : string}` |
 | val | [`cbcDecrypt`](../sig/AES.md#val-cbcdecrypt) | `{data : Word8Vector.vector, iv : Word8Vector.vector, key : key} -> Word8Vector.vector` |
@@ -53,9 +54,12 @@ What each means is on [`AES`](../sig/AES.md); the types are this structure's own
 | val | [`ecbEncryptZeroPad`](../sig/AES.md#val-ecbencryptzeropad) | `{data : Word8Vector.vector, key : key} -> Word8Vector.vector` |
 | val | [`encryptBlock`](../sig/AES.md#val-encryptblock) | `key * Word8Vector.vector -> Word8Vector.vector` |
 | val | [`encryptBlockInto`](../sig/AES.md#val-encryptblockinto) | `key * Word8Array.array * Word8Array.array -> unit` |
+| val | [`expandGcmKey`](../sig/AES.md#val-expandgcmkey) | `key -> gcm_key` |
 | val | [`expandKey`](../sig/AES.md#val-expandkey) | `Word8Vector.vector -> key` |
 | val | [`gcmDecrypt`](../sig/AES.md#val-gcmdecrypt) | `{aad : Word8Vector.vector, ciphertext : Word8Vector.vector, iv : Word8Vector.vector, key : key, tag : Word8Vector.vector} -> Word8Vector.vector` |
+| val | [`gcmDecryptWith`](../sig/AES.md#val-gcmdecryptwith) | `{aad : Word8Vector.vector, ciphertext : Word8Vector.vector, gcmKey : gcm_key, iv : Word8Vector.vector, tag : Word8Vector.vector} -> Word8Vector.vector` |
 | val | [`gcmEncrypt`](../sig/AES.md#val-gcmencrypt) | `{aad : Word8Vector.vector, iv : Word8Vector.vector, key : key, plaintext : Word8Vector.vector} -> {ciphertext : Word8Vector.vector, tag : Word8Vector.vector}` |
+| val | [`gcmEncryptWith`](../sig/AES.md#val-gcmencryptwith) | `{aad : Word8Vector.vector, gcmKey : gcm_key, iv : Word8Vector.vector, plaintext : Word8Vector.vector} -> {ciphertext : Word8Vector.vector, tag : Word8Vector.vector}` |
 | val | [`keyUnwrap`](../sig/AES.md#val-keyunwrap) | `{ciphertext : Word8Vector.vector, kek : key} -> Word8Vector.vector` |
 | val | [`keyUnwrapPad`](../sig/AES.md#val-keyunwrappad) | `{ciphertext : Word8Vector.vector, kek : key} -> Word8Vector.vector` |
 | val | [`keyWrap`](../sig/AES.md#val-keywrap) | `{kek : key, plaintext : Word8Vector.vector} -> Word8Vector.vector` |

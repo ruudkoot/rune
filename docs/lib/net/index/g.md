@@ -4,6 +4,8 @@
 
 - `get` (val): [NET_CONN](../sig/NET_CONN.md#val-get), [UDP](../sig/UDP.md#val-get)
 - `getListener` (val): [NET_CONN](../sig/NET_CONN.md#val-getlistener)
+- `getReadDeadline` (val): [NET_CONN](../sig/NET_CONN.md#val-getreaddeadline)
+- `getWriteDeadline` (val): [NET_CONN](../sig/NET_CONN.md#val-getwritedeadline)
 - `give` (val): [NET_BUFFER](../sig/NET_BUFFER.md#val-give)
 
 ---

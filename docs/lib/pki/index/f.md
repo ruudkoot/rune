@@ -9,6 +9,7 @@
 - `formatError` (val): [PKI_CONFIG](../sig/PKI_CONFIG.md#val-formaterror)
 - `fromCerts` (val): [PKI_TRUST_STORE](../sig/PKI_TRUST_STORE.md#val-fromcerts)
 - `fromCommonName` (val): [PKI_NAME](../sig/PKI_NAME.md#val-fromcommonname)
+- `fromIpAddr` (val): [PKI_HOST](../sig/PKI_HOST.md#val-fromipaddr)
 - `fromRfc4514` (val): [PKI_NAME](../sig/PKI_NAME.md#val-fromrfc4514)
 
 ---

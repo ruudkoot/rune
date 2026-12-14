@@ -13,6 +13,13 @@
     },
     {
      "kind": "type",
+     "name": "gcm_key",
+     "spec": "type gcm_key",
+     "doc": "Pre-expanded AES-GCM key holding the AES round-key schedule and 4-bit Shoup GHASH table for fast per-record AEAD.\n\n",
+     "page": "sig/AES.md#type-gcm_key"
+    },
+    {
+     "kind": "type",
      "name": "cbc_state",
      "spec": "type cbc_state",
      "doc": "Mutable streaming AES-CBC encryption or decryption state.\n\n",
@@ -164,6 +171,27 @@
      "spec": "val ctrCryptLE : {key : key, initialCounter : IntInf.int, data : Word8Vector.vector} -> Word8Vector.vector",
      "doc": "`ctrCryptLE {key, initialCounter, data}` applies little-endian 128-bit counter mode AES keystream (WinZip AE-1/AE-2 starts at `1`).\n\n",
      "page": "sig/AES.md#val-ctrcryptle"
+    },
+    {
+     "kind": "val",
+     "name": "expandGcmKey",
+     "spec": "val expandGcmKey : key -> gcm_key",
+     "doc": "`expandGcmKey k` precomputes the 4-bit Shoup GHASH multiplication table from `k` for amortized multi-record AES-GCM.\n\n",
+     "page": "sig/AES.md#val-expandgcmkey"
+    },
+    {
+     "kind": "val",
+     "name": "gcmEncryptWith",
+     "spec": "val gcmEncryptWith : {\n  gcmKey : gcm_key,\n  iv : Word8Vector.vector,\n  aad : Word8Vector.vector,\n  plaintext : Word8Vector.vector\n} -> {ciphertext : Word8Vector.vector, tag : Word8Vector.vector}",
+     "doc": "`gcmEncryptWith {gcmKey, iv, aad, plaintext}` encrypts and authenticates `plaintext` using pre-expanded `gcmKey`.\n\n",
+     "page": "sig/AES.md#val-gcmencryptwith"
+    },
+    {
+     "kind": "val",
+     "name": "gcmDecryptWith",
+     "spec": "val gcmDecryptWith : {\n  gcmKey : gcm_key,\n  iv : Word8Vector.vector,\n  aad : Word8Vector.vector,\n  ciphertext : Word8Vector.vector,\n  tag : Word8Vector.vector\n} -> Word8Vector.vector",
+     "doc": "`gcmDecryptWith {gcmKey, iv, aad, ciphertext, tag}` authenticates `tag` in constant time and decrypts using pre-expanded `gcmKey`.\n\n**Raises** `AesError` (`\"AES-GCM-TAG\"`) on authentication failure without releasing plaintext.\n\n",
+     "page": "sig/AES.md#val-gcmdecryptwith"
     },
     {
      "kind": "val",
@@ -406,6 +434,41 @@
      "spec": "val tagLen : alg -> int",
      "doc": "`tagLen a` returns the authentication tag length in bytes (`16`, or `8` for `Aes128Ccm8`).\n\n",
      "page": "sig/CRYPTO_AEAD.md#val-taglen"
+    },
+    {
+     "kind": "type",
+     "name": "ctx",
+     "spec": "type ctx",
+     "doc": "Pre-expanded per-key AEAD context amortizing AES key expansion and GHASH tables across records.\n\n",
+     "page": "sig/CRYPTO_AEAD.md#type-ctx"
+    },
+    {
+     "kind": "val",
+     "name": "prepare",
+     "spec": "val prepare : alg * Word8Vector.vector -> ctx",
+     "doc": "`prepare (alg, key)` validates `key` length and pre-expands per-key state for `alg`.\n\n",
+     "page": "sig/CRYPTO_AEAD.md#val-prepare"
+    },
+    {
+     "kind": "val",
+     "name": "algOf",
+     "spec": "val algOf : ctx -> alg",
+     "doc": "`algOf c` returns the AEAD algorithm bound to `c`.\n\n",
+     "page": "sig/CRYPTO_AEAD.md#val-algof"
+    },
+    {
+     "kind": "val",
+     "name": "sealCtx",
+     "spec": "val sealCtx : ctx * {\n  nonce : Word8Vector.vector,\n  aad : Word8Vector.vector,\n  plaintext : Word8Vector.vector\n} -> {ciphertext : Word8Vector.vector, tag : Word8Vector.vector}",
+     "doc": "`sealCtx (c, {nonce, aad, plaintext})` encrypts and authenticates `plaintext` using pre-expanded `c`.\n\n",
+     "page": "sig/CRYPTO_AEAD.md#val-sealctx"
+    },
+    {
+     "kind": "val",
+     "name": "openCtx",
+     "spec": "val openCtx : ctx * {\n  nonce : Word8Vector.vector,\n  aad : Word8Vector.vector,\n  ciphertext : Word8Vector.vector,\n  tag : Word8Vector.vector\n} -> Word8Vector.vector option",
+     "doc": "`openCtx (c, {nonce, aad, ciphertext, tag})` verifies `tag` in constant time and decrypts using pre-expanded `c`, returning `NONE` on failure.\n\n",
+     "page": "sig/CRYPTO_AEAD.md#val-openctx"
     },
     {
      "kind": "val",
@@ -858,6 +921,13 @@
      "spec": "val tls12Prf : {\n  hash : kdf_hash,\n  secret : Word8Vector.vector,\n  label : string,\n  seed : Word8Vector.vector,\n  length : int\n} -> Word8Vector.vector",
      "doc": "`tls12Prf {hash, secret, label, seed, length}` computes the RFC 5246 section 5 TLS 1.2 PRF (`P_SHA256`/`P_SHA384`/`P_SHA512`).\n\n",
      "page": "sig/KDF.md#val-tls12prf"
+    },
+    {
+     "kind": "val",
+     "name": "tls13Extract",
+     "spec": "val tls13Extract : {\n  hash : kdf_hash,\n  salt : Word8Vector.vector,\n  ikm : Word8Vector.vector\n} -> Word8Vector.vector",
+     "doc": "`tls13Extract {hash, salt, ikm}` computes RFC 8446 section 7.1 `HKDF-Extract(salt, ikm)` under `hash`.\n\n",
+     "page": "sig/KDF.md#val-tls13extract"
     },
     {
      "kind": "val",

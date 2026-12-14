@@ -112,7 +112,11 @@ struct
      {build="examples/pki/inspect_system_ca_bundle.build",libraries=["binary","calendar","pretty","asn1","crypto","pki"],sources=["examples/pki/inspect_system_ca_bundle.sml"],gate=RuneOnly},
      {build="examples/pki/mini_ca_and_tls_chain.build",libraries=["binary","calendar","pretty","asn1","crypto","pki"],sources=["examples/pki/mini_ca_and_tls_chain.sml"],gate=RuneOnly},
      {build="examples/pki/pkcs12_cms_and_timestamp.build",libraries=["binary","calendar","asn1","crypto","pki"],sources=["examples/pki/pkcs12_cms_and_timestamp.sml"],gate=RuneOnly},
-     {build="examples/pki/verify_chain_and_ocsp_staple.build",libraries=["binary","calendar","asn1","crypto","pki"],sources=["examples/pki/verify_chain_and_ocsp_staple.sml"],gate=RuneOnly}]
+     {build="examples/pki/verify_chain_and_ocsp_staple.build",libraries=["binary","calendar","asn1","crypto","pki"],sources=["examples/pki/verify_chain_and_ocsp_staple.sml"],gate=RuneOnly},
+     {build="examples/tls/https_client_server.build",libraries=["binary","calendar","pretty","crypto","pki","net/addr","net","tls"],sources=["examples/tls/https_client_server.sml"],gate=RuneOnly},
+     {build="examples/tls/concurrent_mtls_sni_server.build",libraries=["binary","calendar","pretty","crypto","pki","net/addr","net","tls"],sources=["examples/tls/concurrent_mtls_sni_server.sml"],gate=RuneOnly},
+     {build="examples/tls/simnet_fault_handshake.build",libraries=["binary","calendar","pretty","crypto","pki","net/addr","net","net/sim","tls"],sources=["examples/tls/simnet_fault_handshake.sml"],gate=RuneOnly},
+     {build="examples/tls/quic_tls_handshake.build",libraries=["binary","calendar","pretty","crypto","pki","net/addr","net","tls"],sources=["examples/tls/quic_tls_handshake.sml"],gate=RuneOnly}]
   fun need(ok,message)=if ok then () else raise Fail("example inventory: " ^ message)
   fun member value values=List.exists(fn other=>other=value)values
   fun paths suffix=

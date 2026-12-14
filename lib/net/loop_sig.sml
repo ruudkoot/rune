@@ -65,6 +65,9 @@ sig
      left as it is. *)
   val cancel : ticket -> unit
 
+  (* `ticket onCancel` creates a `ticket` whose `cancel` invokes `onCancel` once, for higher-level protocols built on `NetLoop`. *)
+  val ticket : (unit -> unit) -> ticket
+
   (* `accept (l, listener, k)` gives `k` the next connection made to the
      listener. *)
   val accept : loop * NetConn.listener * (NetConn.conn NetError.outcome -> unit) -> ticket

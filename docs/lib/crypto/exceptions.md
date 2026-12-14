@@ -4,7 +4,7 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `AesError`: [`expandKey`](sig/AES.md#val-expandkey) of AES, [`cbcDecryptPkcs7`](sig/AES.md#val-cbcdecryptpkcs7) of AES, [`cbcDecryptW3cPad`](sig/AES.md#val-cbcdecryptw3cpad) of AES, [`gcmDecrypt`](sig/AES.md#val-gcmdecrypt) of AES, [`ccmDecrypt`](sig/AES.md#val-ccmdecrypt) of AES, [`keyUnwrap`](sig/AES.md#val-keyunwrap) of AES, [`keyUnwrapPad`](sig/AES.md#val-keyunwrappad) of AES
+- `AesError`: [`expandKey`](sig/AES.md#val-expandkey) of AES, [`cbcDecryptPkcs7`](sig/AES.md#val-cbcdecryptpkcs7) of AES, [`cbcDecryptW3cPad`](sig/AES.md#val-cbcdecryptw3cpad) of AES, [`gcmDecryptWith`](sig/AES.md#val-gcmdecryptwith) of AES, [`gcmDecrypt`](sig/AES.md#val-gcmdecrypt) of AES, [`ccmDecrypt`](sig/AES.md#val-ccmdecrypt) of AES, [`keyUnwrap`](sig/AES.md#val-keyunwrap) of AES, [`keyUnwrapPad`](sig/AES.md#val-keyunwrappad) of AES
 - `ChaChaError`: [`aeadDecrypt`](sig/CHACHA20.md#val-aeaddecrypt) of CHACHA20
 - `Domain`: [`intInfBelow`](sig/CRYPTO_RANDOM.md#val-intinfbelow) of CRYPTO_RANDOM, [`intInfRange`](sig/CRYPTO_RANDOM.md#val-intinfrange) of CRYPTO_RANDOM
 - `KdfError`: [`argon2`](sig/KDF.md#val-argon2) of KDF, [`scrypt`](sig/KDF.md#val-scrypt) of KDF

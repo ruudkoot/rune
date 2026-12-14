@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 13 of 13 entries documented |
+| Documentation | 14 of 14 entries documented |
 | Tests | not listed |
 | Source | [lib/crypto/kdf\_sig.sml](../../../../lib/crypto/kdf_sig.sml) |
 
@@ -84,6 +84,11 @@ sig
     <a href="#fld-tls12prf.label">label</a> : string,
     <a href="#fld-tls12prf.seed">seed</a> : Word8Vector.vector,
     <a href="#fld-tls12prf.length">length</a> : int
+  } -&gt; Word8Vector.vector
+  val <a href="#val-tls13extract">tls13Extract</a> : {
+    <a href="#fld-tls13extract.hash">hash</a> : kdf_hash,
+    <a href="#fld-tls13extract.salt">salt</a> : Word8Vector.vector,
+    <a href="#fld-tls13extract.ikm">ikm</a> : Word8Vector.vector
   } -&gt; Word8Vector.vector
   val <a href="#val-tls13expandlabel">tls13ExpandLabel</a> : {
     <a href="#fld-tls13expandlabel.hash">hash</a> : kdf_hash,
@@ -320,6 +325,24 @@ val tls12Prf : {
 | <a name="fld-tls12prf.label"></a>`label` | `string` |  |
 | <a name="fld-tls12prf.seed"></a>`seed` | `Word8Vector.vector` |  |
 | <a name="fld-tls12prf.length"></a>`length` | `int` |  |
+
+### <a name="val-tls13extract"></a>`tls13Extract`
+
+```sml
+val tls13Extract : {
+  hash : kdf_hash,
+  salt : Word8Vector.vector,
+  ikm : Word8Vector.vector
+} -> Word8Vector.vector
+```
+
+`tls13Extract {hash, salt, ikm}` computes RFC 8446 section 7.1 `HKDF-Extract(salt, ikm)` under `hash`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-tls13extract.hash"></a>`hash` | `kdf_hash` |  |
+| <a name="fld-tls13extract.salt"></a>`salt` | `Word8Vector.vector` |  |
+| <a name="fld-tls13extract.ikm"></a>`ikm` | `Word8Vector.vector` |  |
 
 ### <a name="val-tls13expandlabel"></a>`tls13ExpandLabel`
 

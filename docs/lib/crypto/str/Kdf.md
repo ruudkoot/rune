@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`KDF`](../sig/KDF.md) |
 | Status | required |
-| Members | 13 |
+| Members | 14 |
 | Tests | not listed |
 | Source | [lib/crypto/kdf.sml](../../../../lib/crypto/kdf.sml) |
 
@@ -39,6 +39,7 @@ What each means is on [`KDF`](../sig/KDF.md); the types are this structure's own
 | val | [`tls12Prf`](../sig/KDF.md#val-tls12prf) | `{hash : kdf_hash, label : string, length : int, secret : Word8Vector.vector, seed : Word8Vector.vector} -> Word8Vector.vector` |
 | val | [`tls13DeriveSecret`](../sig/KDF.md#val-tls13derivesecret) | `{hash : kdf_hash, label : string, secret : Word8Vector.vector, transcriptHash : Word8Vector.vector} -> Word8Vector.vector` |
 | val | [`tls13ExpandLabel`](../sig/KDF.md#val-tls13expandlabel) | `{context : Word8Vector.vector, hash : kdf_hash, label : string, length : int, secret : Word8Vector.vector} -> Word8Vector.vector` |
+| val | [`tls13Extract`](../sig/KDF.md#val-tls13extract) | `{hash : kdf_hash, ikm : Word8Vector.vector, salt : Word8Vector.vector} -> Word8Vector.vector` |
 
 ---
 

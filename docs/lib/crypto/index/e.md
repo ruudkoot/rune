@@ -29,6 +29,7 @@
 - `encryptOaep` (val): [RSA](../sig/RSA.md#val-encryptoaep)
 - `encryptPkcs1v15` (val): [RSA](../sig/RSA.md#val-encryptpkcs1v15)
 - `EntropyUnavailable` (exn): [CRYPTO_RANDOM](../sig/CRYPTO_RANDOM.md#exn-entropyunavailable)
+- `expandGcmKey` (val): [AES](../sig/AES.md#val-expandgcmkey)
 - `expandKey` (val): [AES](../sig/AES.md#val-expandkey)
 
 ---

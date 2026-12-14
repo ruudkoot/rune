@@ -90,6 +90,13 @@ sig
     length : int
   } -> Word8Vector.vector
 
+  (* `tls13Extract {hash, salt, ikm}` computes RFC 8446 section 7.1 `HKDF-Extract(salt, ikm)` under `hash`. *)
+  val tls13Extract : {
+    hash : kdf_hash,
+    salt : Word8Vector.vector,
+    ikm : Word8Vector.vector
+  } -> Word8Vector.vector
+
   (* `tls13ExpandLabel {hash, secret, label, context, length}` computes RFC 8446 section 7.1 `HKDF-Expand-Label` (automatically prepending `"tls13 "`). *)
   val tls13ExpandLabel : {
     hash : kdf_hash,

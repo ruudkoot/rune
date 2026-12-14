@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 21 of 21 entries documented |
+| Documentation | 22 of 22 entries documented |
 | Tests | not listed |
 | Source | [lib/net/loop\_sig.sml](../../../../lib/net/loop_sig.sml) |
 
@@ -56,6 +56,7 @@ sig
   val <a href="#val-after">after</a> : loop * Time.time * (unit -&gt; unit) -&gt; ticket
   val <a href="#val-every">every</a> : loop * Time.time * (unit -&gt; unit) -&gt; ticket
   val <a href="#val-cancel">cancel</a> : ticket -&gt; unit
+  val <a href="#val-ticket">ticket</a> : (unit -&gt; unit) -&gt; ticket
   val <a href="#val-accept">accept</a> : loop * NetConn.listener * (NetConn.conn NetError.outcome -&gt; unit) -&gt; ticket
   val <a href="#val-accepteach">acceptEach</a> : loop * NetConn.listener * (NetConn.conn NetError.outcome -&gt; unit) -&gt; ticket
   val <a href="#val-connect">connect</a> : loop * {<a href="#fld-connect.remote">remote</a> : SockAddr.t, <a href="#fld-connect.deadline">deadline</a> : NetDeadline.t, <a href="#fld-connect.settings">settings</a> : SockOpt.setting list}
@@ -173,6 +174,14 @@ val cancel : ticket -> unit
 `cancel t` cancels the operation or timer `t`: an operation's function
 is called with `Cancelled`, a timer's never. One that has completed is
 left as it is.
+
+### <a name="val-ticket"></a>`ticket`
+
+```sml
+val ticket : (unit -> unit) -> ticket
+```
+
+`ticket onCancel` creates a [`ticket`](#val-ticket) whose [`cancel`](#val-cancel) invokes `onCancel` once, for higher-level protocols built on [`NetLoop`](../str/NetLoop.md).
 
 ### <a name="val-accept"></a>`accept`
 

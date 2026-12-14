@@ -6,16 +6,16 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`AES`](sig/AES.md) | 31 | 31 | 100% | 28 | 28 |
+| [`AES`](sig/AES.md) | 35 | 35 | 100% | 31 | 31 |
 | [`BIGINT_CRYPTO`](sig/BIGINT_CRYPTO.md) | 12 | 12 | 100% | 12 | 12 |
 | [`CHACHA20`](sig/CHACHA20.md) | 8 | 8 | 100% | 7 | 7 |
-| [`CRYPTO_AEAD`](sig/CRYPTO_AEAD.md) | 6 | 6 | 100% | 5 | 5 |
+| [`CRYPTO_AEAD`](sig/CRYPTO_AEAD.md) | 11 | 11 | 100% | 9 | 9 |
 | [`CRYPTO_RANDOM`](sig/CRYPTO_RANDOM.md) | 11 | 11 | 100% | 8 | 8 |
 | [`EC`](sig/EC.md) | 38 | 38 | 100% | 33 | 33 |
-| [`KDF`](sig/KDF.md) | 13 | 13 | 100% | 7 | 7 |
+| [`KDF`](sig/KDF.md) | 14 | 14 | 100% | 8 | 8 |
 | [`LEGACY_CIPHER`](sig/LEGACY_CIPHER.md) | 12 | 12 | 100% | 11 | 11 |
 | [`RSA`](sig/RSA.md) | 18 | 18 | 100% | 14 | 14 |
-| **all** | 149 | 149 | 100% | 125 | 125 |
+| **all** | 159 | 159 | 100% | 133 | 133 |
 
 ## Members a signature describes
 
@@ -24,7 +24,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-9 structures have a page, with 149 members, of which 149 (100%) are described by a signature.
+9 structures have a page, with 159 members, of which 159 (100%) are described by a signature.
 
 ## Examples that are run
 

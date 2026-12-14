@@ -280,6 +280,10 @@ struct
                         updateInterest (l, e)))
     end
 
+  fun ticket f =
+    let val called = ref false
+    in Ticket (fn () => if !called then () else (called := true; f ())) end
+
   fun cancel (Ticket f) = f ()
 
   (* ---- running *)

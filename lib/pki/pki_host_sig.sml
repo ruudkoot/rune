@@ -10,6 +10,11 @@ sig
     | IpV4 of Word8Vector.vector (* 4-byte IPv4 address. *)
     | IpV6 of Word8Vector.vector (* 16-byte IPv6 address. *)
 
+  (* `fromIpAddr addr` converts a `lib/net/addr` `IpAddr.t` into an `IpV4` or `IpV6` `host_id`.
+
+     Example: `PkiHost.fromIpAddr IpAddr.loopbackV4 = PkiHost.parseHostId "127.0.0.1"` *)
+  val fromIpAddr : IpAddr.t -> host_id
+
   (* `parseHostId s` parses an IPv4 literal, IPv6 literal (with or without `[...]`), or normalizes a DNS/IDN name via `lib/idna` UTS #46 `toAscii`.
 
      Example: `PkiHost.parseHostId "Example.COM." = PkiHost.DnsName "example.com"` *)

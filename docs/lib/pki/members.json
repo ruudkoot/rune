@@ -400,6 +400,13 @@
     },
     {
      "kind": "val",
+     "name": "fromIpAddr",
+     "spec": "val fromIpAddr : IpAddr.t -> host_id",
+     "doc": "`fromIpAddr addr` converts a `lib/net/addr` `IpAddr.t` into an `IpV4` or `IpV6` `host_id`.\n\n**Example** `PkiHost.fromIpAddr IpAddr.loopbackV4 = PkiHost.parseHostId \"127.0.0.1\"`\n\n",
+     "page": "sig/PKI_HOST.md#val-fromipaddr"
+    },
+    {
+     "kind": "val",
      "name": "parseHostId",
      "spec": "val parseHostId : string -> host_id",
      "doc": "`parseHostId s` parses an IPv4 literal, IPv6 literal (with or without `[...]`), or normalizes a DNS/IDN name via `lib/idna` UTS \\#46 `toAscii`.\n\n**Example** `PkiHost.parseHostId \"Example.COM.\" = PkiHost.DnsName \"example.com\"`\n\n",
@@ -2048,6 +2055,13 @@
      "spec": "val isValidAt : certificate * DateTime.instant -> bool",
      "doc": "`isValidAt (cert, t)` is `true` iff `notBefore <= t <= notAfter`.\n\n",
      "page": "sig/X509.md#val-isvalidat"
+    },
+    {
+     "kind": "val",
+     "name": "isRsaPssPublicKey",
+     "spec": "val isRsaPssPublicKey : certificate -> bool",
+     "doc": "`isRsaPssPublicKey cert` is `true` iff `cert`'s SPKI algorithm OID is `id-RSASSA-PSS` (`1.2.840.113549.1.1.10`) rather than `rsaEncryption`.\n\n",
+     "page": "sig/X509.md#val-isrsapsspublickey"
     },
     {
      "kind": "val",

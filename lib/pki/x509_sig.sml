@@ -96,6 +96,9 @@ sig
   (* `isValidAt (cert, t)` is `true` iff `notBefore <= t <= notAfter`. *)
   val isValidAt : certificate * DateTime.instant -> bool
 
+  (* `isRsaPssPublicKey cert` is `true` iff `cert`'s SPKI algorithm OID is `id-RSASSA-PSS` (`1.2.840.113549.1.1.10`) rather than `rsaEncryption`. *)
+  val isRsaPssPublicKey : certificate -> bool
+
   (* `toPretty cert` formats a human-readable OpenSSL-style inspection summary via `lib/pretty`. *)
   val toPretty : certificate -> unit Pretty.doc
 end

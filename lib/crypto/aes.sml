@@ -674,27 +674,36 @@ struct
       val eJ0 = encryptBlock (k, j0)
     in Word8Vector.tabulate (16, fn i => Word8.xorb (Word8Vector.sub (sVec, i), Word8Vector.sub (eJ0, i))) end
 
-  fun gcmEncrypt {key, iv, aad, plaintext} =
+  type gcm_key = {aesKey : key, ghashTbl : (Word64.word * Word64.word) vector}
+
+  fun expandGcmKey (k : key) : gcm_key =
     let
-      val h = encryptBlock (key, Word8Vector.tabulate (16, fn _ => 0w0))
-      val tbl = makeGhashTable h
-      val j0 = gcmDeriveJ0 (tbl, iv)
-      val ct = gctr (key, inc32Vec j0, plaintext)
-      val tag = gcmComputeTag (key, tbl, j0, aad, ct)
+      val h = encryptBlock (k, Word8Vector.tabulate (16, fn _ => 0w0))
+    in {aesKey = k, ghashTbl = makeGhashTable h} end
+
+  fun gcmEncryptWith {gcmKey = {aesKey, ghashTbl}, iv, aad, plaintext} =
+    let
+      val j0 = gcmDeriveJ0 (ghashTbl, iv)
+      val ct = gctr (aesKey, inc32Vec j0, plaintext)
+      val tag = gcmComputeTag (aesKey, ghashTbl, j0, aad, ct)
     in {ciphertext = ct, tag = tag} end
 
-  fun gcmDecrypt {key, iv, aad, ciphertext, tag} =
+  fun gcmDecryptWith {gcmKey = {aesKey, ghashTbl}, iv, aad, ciphertext, tag} =
     if Word8Vector.length tag <> 16 then fail ("AES-GCM-TAG", "AES-GCM tag must be 16 bytes")
     else
       let
-        val h = encryptBlock (key, Word8Vector.tabulate (16, fn _ => 0w0))
-        val tbl = makeGhashTable h
-        val j0 = gcmDeriveJ0 (tbl, iv)
-        val expected = gcmComputeTag (key, tbl, j0, aad, ciphertext)
+        val j0 = gcmDeriveJ0 (ghashTbl, iv)
+        val expected = gcmComputeTag (aesKey, ghashTbl, j0, aad, ciphertext)
       in
-        if ConstantTime.equalBytes (expected, tag) then gctr (key, inc32Vec j0, ciphertext)
+        if ConstantTime.equalBytes (expected, tag) then gctr (aesKey, inc32Vec j0, ciphertext)
         else fail ("AES-GCM-TAG", "AES-GCM authentication tag mismatch")
       end
+
+  fun gcmEncrypt {key, iv, aad, plaintext} =
+    gcmEncryptWith {gcmKey = expandGcmKey key, iv = iv, aad = aad, plaintext = plaintext}
+
+  fun gcmDecrypt {key, iv, aad, ciphertext, tag} =
+    gcmDecryptWith {gcmKey = expandGcmKey key, iv = iv, aad = aad, ciphertext = ciphertext, tag = tag}
 
   (* ---- RFC 3610 AES-CCM & AES-CCM_8 (TLS 1.3 RFC 8446) ---- *)
 

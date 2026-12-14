@@ -3,8 +3,11 @@
 [Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) **g** [h](h.md) [i](i.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [v](v.md) [w](w.md) [x](x.md)
 
 - `gcd` (val): [BIGINT_CRYPTO](../sig/BIGINT_CRYPTO.md#val-gcd)
+- `gcm_key` (type): [AES](../sig/AES.md#type-gcm_key)
 - `gcmDecrypt` (val): [AES](../sig/AES.md#val-gcmdecrypt)
+- `gcmDecryptWith` (val): [AES](../sig/AES.md#val-gcmdecryptwith)
 - `gcmEncrypt` (val): [AES](../sig/AES.md#val-gcmencrypt)
+- `gcmEncryptWith` (val): [AES](../sig/AES.md#val-gcmencryptwith)
 - `generateKey` (val): [EC](../sig/EC.md#val-generatekey), [RSA](../sig/RSA.md#val-generatekey)
 - `generatePrime` (val): [BIGINT_CRYPTO](../sig/BIGINT_CRYPTO.md#val-generateprime)
 

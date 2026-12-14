@@ -20,6 +20,7 @@
 - `crypt` (val): [CHACHA20](../sig/CHACHA20.md#val-crypt)
 - `ctrCryptBE` (val): [AES](../sig/AES.md#val-ctrcryptbe)
 - `ctrCryptLE` (val): [AES](../sig/AES.md#val-ctrcryptle)
+- `ctx` (type): [CRYPTO_AEAD](../sig/CRYPTO_AEAD.md#type-ctx)
 - `curve` (type): [EC](../sig/EC.md#type-curve)
 - `curveOrder` (val): [EC](../sig/EC.md#val-curveorder)
 

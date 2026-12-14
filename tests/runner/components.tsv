@@ -455,6 +455,10 @@ lib/tiff/*	tiff
 tests/lib/tiff/*	tiff
 examples/tiff/*	tiff
 tests/runner/tiff*	tiff
+lib/tls/*	tls
+tests/lib/tls/*	tls
+examples/tls/*	tls
+tests/runner/tls*	tls
 lib/toml/*	toml
 tests/lib/toml/*	toml
 examples/toml/*	toml

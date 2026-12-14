@@ -10,6 +10,7 @@
 - `Aes256Gcm` (con): [CRYPTO_AEAD](../sig/CRYPTO_AEAD.md#con-aes256gcm)
 - `AesError` (exn): [AES](../sig/AES.md#exn-aeserror)
 - `alg` (type): [CRYPTO_AEAD](../sig/CRYPTO_AEAD.md#type-alg)
+- `algOf` (val): [CRYPTO_AEAD](../sig/CRYPTO_AEAD.md#val-algof)
 - `argon2` (val): [KDF](../sig/KDF.md#val-argon2)
 - `argon2_variant` (type): [KDF](../sig/KDF.md#type-argon2_variant)
 - `Argon2d` (con): [KDF](../sig/KDF.md#con-argon2d)

@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`PKI_HOST`](../sig/PKI_HOST.md) |
 | Status | required |
-| Members | 5 |
+| Members | 6 |
 | Tests | not listed |
 | Source | [lib/pki/pki\_host.sml](../../../../lib/pki/pki_host.sml) |
 
@@ -28,6 +28,7 @@ What each means is on [`PKI_HOST`](../sig/PKI_HOST.md); the types are this struc
 | --- | --- | --- |
 | datatype | [`host_id`](../sig/PKI_HOST.md#type-host_id) | `DnsName` &#124; `IpV4` &#124; `IpV6` |
 | val | [`checkNameConstraints`](../sig/PKI_HOST.md#val-checknameconstraints) | `{cert : {extensions : {critical : bool, oid : Asn1Oid.oid, parsed : X509Ext.ext_value, rawValue : Word8Vector.vector} list, issuer : {rawDer : Word8Vector.vector option, rdns : {oid : Asn1Oid.oid, tag : PkiName.string_tag, value : string} list list}, notAfter : DateTime.instant, notBefore : DateTime.instant, publicKey : PkiKey.public_key, rawDer : Word8Vector.vector, rawSpkiDer : Word8Vector.vector, serialNumber : IntInf.int, signatureAlgorithm : PkiAlg.sig_alg, signatureBytes : Word8Vector.vector, subject : {rawDer : Word8Vector.vector option, rdns : {oid : Asn1Oid.oid, tag : PkiName.string_tag, value : string} list list}, tbsDer : Word8Vector.vector, version : int}, constraints : {excluded : {base : PkiName.general_name, maximum : int option, minimum : int} list, permitted : {base : PkiName.general_name, maximum : int option, minimum : int} list} list, maxChecks : int} -> bool * string option` |
+| val | [`fromIpAddr`](../sig/PKI_HOST.md#val-fromipaddr) | `IpAddr.t -> host_id` |
 | val | [`matchCertificate`](../sig/PKI_HOST.md#val-matchcertificate) | `{allowCommonNameFallback : bool, cert : {extensions : {critical : bool, oid : Asn1Oid.oid, parsed : X509Ext.ext_value, rawValue : Word8Vector.vector} list, issuer : {rawDer : Word8Vector.vector option, rdns : {oid : Asn1Oid.oid, tag : PkiName.string_tag, value : string} list list}, notAfter : DateTime.instant, notBefore : DateTime.instant, publicKey : PkiKey.public_key, rawDer : Word8Vector.vector, rawSpkiDer : Word8Vector.vector, serialNumber : IntInf.int, signatureAlgorithm : PkiAlg.sig_alg, signatureBytes : Word8Vector.vector, subject : {rawDer : Word8Vector.vector option, rdns : {oid : Asn1Oid.oid, tag : PkiName.string_tag, value : string} list list}, tbsDer : Word8Vector.vector, version : int}, host : host_id} -> bool` |
 | val | [`matchDnsPattern`](../sig/PKI_HOST.md#val-matchdnspattern) | `{host : string, pattern : string} -> bool` |
 | val | [`parseHostId`](../sig/PKI_HOST.md#val-parsehostid) | `string -> host_id` |

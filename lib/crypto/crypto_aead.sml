@@ -22,25 +22,47 @@ struct
   fun tagLen Aes128Ccm8 = 8
     | tagLen _ = 16
 
+  datatype ctx =
+      CtxGcm of alg * Aes.gcm_key
+    | CtxChaCha of Word8Vector.vector
+    | CtxCcm of alg * Aes.key * int
+
+  fun prepare (alg, key) =
+    if Word8Vector.length key <> keyLen alg then
+      raise Aes.AesError {code = "AEAD-KEY-LEN", message = "invalid AEAD key length"}
+    else
+      case alg of
+        Aes128Gcm => CtxGcm (alg, Aes.expandGcmKey (Aes.expandKey key))
+      | Aes256Gcm => CtxGcm (alg, Aes.expandGcmKey (Aes.expandKey key))
+      | ChaCha20Poly1305 => CtxChaCha key
+      | Aes128Ccm => CtxCcm (alg, Aes.expandKey key, 16)
+      | Aes128Ccm8 => CtxCcm (alg, Aes.expandKey key, 8)
+
+  fun algOf (CtxGcm (a, _)) = a
+    | algOf (CtxChaCha _) = ChaCha20Poly1305
+    | algOf (CtxCcm (a, _, _)) = a
+
+  fun sealCtx (c, {nonce, aad, plaintext}) =
+    case c of
+      CtxGcm (_, gk) => Aes.gcmEncryptWith {gcmKey = gk, iv = nonce, aad = aad, plaintext = plaintext}
+    | CtxChaCha k => ChaCha20.aeadEncrypt {key = k, nonce12 = nonce, aad = aad, plaintext = plaintext}
+    | CtxCcm (_, k, tl) => Aes.ccmEncrypt {key = k, nonce = nonce, aad = aad, plaintext = plaintext, tagLen = tl}
+
+  fun openCtx (c, {nonce, aad, ciphertext, tag}) =
+    (case c of
+       CtxGcm (_, gk) => SOME (Aes.gcmDecryptWith {gcmKey = gk, iv = nonce, aad = aad, ciphertext = ciphertext, tag = tag})
+     | CtxChaCha k => SOME (ChaCha20.aeadDecrypt {key = k, nonce12 = nonce, aad = aad, ciphertext = ciphertext, tag = tag})
+     | CtxCcm (_, k, tl) =>
+         if Word8Vector.length tag <> tl then NONE
+         else SOME (Aes.ccmDecrypt {key = k, nonce = nonce, aad = aad, ciphertext = ciphertext, tag = tag}))
+    handle Aes.AesError _ => NONE
+         | ChaCha20.ChaChaError _ => NONE
+
   fun seal {alg, key, nonce, aad, plaintext} =
-    case alg of
-      Aes128Gcm => Aes.gcmEncrypt {key = Aes.expandKey key, iv = nonce, aad = aad, plaintext = plaintext}
-    | Aes256Gcm => Aes.gcmEncrypt {key = Aes.expandKey key, iv = nonce, aad = aad, plaintext = plaintext}
-    | ChaCha20Poly1305 => ChaCha20.aeadEncrypt {key = key, nonce12 = nonce, aad = aad, plaintext = plaintext}
-    | Aes128Ccm => Aes.ccmEncrypt {key = Aes.expandKey key, nonce = nonce, aad = aad, plaintext = plaintext, tagLen = 16}
-    | Aes128Ccm8 => Aes.ccmEncrypt {key = Aes.expandKey key, nonce = nonce, aad = aad, plaintext = plaintext, tagLen = 8}
+    sealCtx (prepare (alg, key), {nonce = nonce, aad = aad, plaintext = plaintext})
 
   fun openBox {alg, key, nonce, aad, ciphertext, tag} =
-    (case alg of
-       Aes128Gcm => SOME (Aes.gcmDecrypt {key = Aes.expandKey key, iv = nonce, aad = aad, ciphertext = ciphertext, tag = tag})
-     | Aes256Gcm => SOME (Aes.gcmDecrypt {key = Aes.expandKey key, iv = nonce, aad = aad, ciphertext = ciphertext, tag = tag})
-     | ChaCha20Poly1305 => SOME (ChaCha20.aeadDecrypt {key = key, nonce12 = nonce, aad = aad, ciphertext = ciphertext, tag = tag})
-     | Aes128Ccm =>
-         if Word8Vector.length tag <> 16 then NONE
-         else SOME (Aes.ccmDecrypt {key = Aes.expandKey key, nonce = nonce, aad = aad, ciphertext = ciphertext, tag = tag})
-     | Aes128Ccm8 =>
-         if Word8Vector.length tag <> 8 then NONE
-         else SOME (Aes.ccmDecrypt {key = Aes.expandKey key, nonce = nonce, aad = aad, ciphertext = ciphertext, tag = tag}))
+    (openCtx (prepare (alg, key), {nonce = nonce, aad = aad, ciphertext = ciphertext, tag = tag}))
     handle Aes.AesError _ => NONE
          | ChaCha20.ChaChaError _ => NONE
 end

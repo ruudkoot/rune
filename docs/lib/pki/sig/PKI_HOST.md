@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 5 of 5 entries documented |
+| Documentation | 6 of 6 entries documented |
 | Tests | not listed |
 | Source | [lib/pki/pki\_host\_sig.sml](../../../../lib/pki/pki_host_sig.sml) |
 
@@ -33,6 +33,7 @@ sig
       <a href="#con-dnsname">DnsName</a> of string
     | <a href="#con-ipv4">IpV4</a> of Word8Vector.vector
     | <a href="#con-ipv6">IpV6</a> of Word8Vector.vector
+  val <a href="#val-fromipaddr">fromIpAddr</a> : IpAddr.t -&gt; host_id
   val <a href="#val-parsehostid">parseHostId</a> : string -&gt; host_id
   val <a href="#val-matchdnspattern">matchDnsPattern</a> : {<a href="#fld-matchdnspattern.pattern">pattern</a> : string, <a href="#fld-matchdnspattern.host">host</a> : string} -&gt; bool
   val <a href="#val-matchcertificate">matchCertificate</a> : {
@@ -64,6 +65,16 @@ Normalized target service identity for TLS/HTTPS certificate verification.
 | <a name="con-dnsname"></a>`DnsName` | `string` | Lowercase ASCII / UTS \#46 A-label domain name (no trailing dot). |
 | <a name="con-ipv4"></a>`IpV4` | `Word8Vector.vector` | 4-byte IPv4 address. |
 | <a name="con-ipv6"></a>`IpV6` | `Word8Vector.vector` | 16-byte IPv6 address. |
+
+### <a name="val-fromipaddr"></a>`fromIpAddr`
+
+```sml
+val fromIpAddr : IpAddr.t -> host_id
+```
+
+`fromIpAddr addr` converts a `lib/net/addr` [`IpAddr.t`](../../net-addr/sig/IP_ADDR.md#type-t) into an [`IpV4`](#con-ipv4) or [`IpV6`](#con-ipv6) [`host_id`](#type-host_id).
+
+**Example** `PkiHost.fromIpAddr IpAddr.loopbackV4 = PkiHost.parseHostId "127.0.0.1"`
 
 ### <a name="val-parsehostid"></a>`parseHostId`
 

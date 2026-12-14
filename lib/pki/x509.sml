@@ -254,6 +254,14 @@ struct
     DateTime.compareInstant (#notBefore c, t) <> GREATER
     andalso DateTime.compareInstant (t, #notAfter c) <> GREATER
 
+  fun isRsaPssPublicKey (c : certificate) : bool =
+    (case Asn1.parseTlvDer (#rawSpkiDer c) of
+       Asn1.TlvConstructed {children = Asn1.TlvConstructed {children = Asn1.TlvPrimitive {tag, bytes} :: _, ...} :: _, ...} =>
+         #tagClass tag = Asn1Tag.Universal andalso #number tag = IntInf.fromInt 6
+         andalso Asn1Oid.decodeContent bytes = PkiOid.rsassaPss
+     | _ => false)
+    handle _ => false
+
   fun toPretty (c : certificate) : unit Pretty.doc =
     let
       val fp = Hex.fromBytes (Byte.bytesToString (fingerprintSha256 c))

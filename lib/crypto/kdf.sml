@@ -526,6 +526,13 @@ struct
             in ByteBuf.pushBytes (buf, chunk); lp aNext end
       in lp fullSeed end
 
+  fun tls13Extract {hash, salt, ikm} : Word8Vector.vector =
+    case hash of
+      KdfSha256 => HkdfSha256.extract {salt = salt, ikm = ikm}
+    | KdfSha384 => HkdfSha384.extract {salt = salt, ikm = ikm}
+    | KdfSha512 => HkdfSha512.extract {salt = salt, ikm = ikm}
+    | KdfSha1   => fail ("KDF-PARAM", "SHA-1 is forbidden in TLS 1.3 HKDF-Extract")
+
   fun tls13ExpandLabel {hash, secret, label, context, length} : Word8Vector.vector =
     let
       val fullLabel = "tls13 " ^ label

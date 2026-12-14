@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 31 of 31 entries documented |
+| Documentation | 35 of 35 entries documented |
 | Tests | not listed |
 | Source | [lib/crypto/aes\_sig.sml](../../../../lib/crypto/aes_sig.sml) |
 
@@ -40,6 +40,7 @@ AES Key Wrap.
 signature AES =
 sig
   type <a href="#type-key">key</a>
+  type <a href="#type-gcm_key">gcm_key</a>
   type <a href="#type-cbc_state">cbc_state</a>
   exception <a href="#exn-aeserror">AesError</a> of {<a href="#fld-aeserror.code">code</a> : string, <a href="#fld-aeserror.message">message</a> : string}
   val <a href="#val-expandkey">expandKey</a> : Word8Vector.vector -&gt; key
@@ -67,6 +68,20 @@ sig
   val <a href="#val-cbcdecryptblocks">cbcDecryptBlocks</a> : cbc_state * Word8VectorSlice.slice -&gt; Word8Vector.vector
   val <a href="#val-ctrcryptbe">ctrCryptBE</a> : {<a href="#fld-ctrcryptbe.key">key</a> : key, <a href="#fld-ctrcryptbe.iv16">iv16</a> : Word8Vector.vector, <a href="#fld-ctrcryptbe.data">data</a> : Word8Vector.vector} -&gt; Word8Vector.vector
   val <a href="#val-ctrcryptle">ctrCryptLE</a> : {<a href="#fld-ctrcryptle.key">key</a> : key, <a href="#fld-ctrcryptle.initialcounter">initialCounter</a> : IntInf.int, <a href="#fld-ctrcryptle.data">data</a> : Word8Vector.vector} -&gt; Word8Vector.vector
+  val <a href="#val-expandgcmkey">expandGcmKey</a> : key -&gt; gcm_key
+  val <a href="#val-gcmencryptwith">gcmEncryptWith</a> : {
+    <a href="#fld-gcmencryptwith.gcmkey">gcmKey</a> : gcm_key,
+    <a href="#fld-gcmencryptwith.iv">iv</a> : Word8Vector.vector,
+    <a href="#fld-gcmencryptwith.aad">aad</a> : Word8Vector.vector,
+    <a href="#fld-gcmencryptwith.plaintext">plaintext</a> : Word8Vector.vector
+  } -&gt; {ciphertext : Word8Vector.vector, tag : Word8Vector.vector}
+  val <a href="#val-gcmdecryptwith">gcmDecryptWith</a> : {
+    <a href="#fld-gcmdecryptwith.gcmkey">gcmKey</a> : gcm_key,
+    <a href="#fld-gcmdecryptwith.iv">iv</a> : Word8Vector.vector,
+    <a href="#fld-gcmdecryptwith.aad">aad</a> : Word8Vector.vector,
+    <a href="#fld-gcmdecryptwith.ciphertext">ciphertext</a> : Word8Vector.vector,
+    <a href="#fld-gcmdecryptwith.tag">tag</a> : Word8Vector.vector
+  } -&gt; Word8Vector.vector
   val <a href="#val-gcmencrypt">gcmEncrypt</a> : {
     <a href="#fld-gcmencrypt.key">key</a> : key,
     <a href="#fld-gcmencrypt.iv">iv</a> : Word8Vector.vector,
@@ -108,6 +123,14 @@ type key
 ```
 
 Expanded FIPS 197 AES round-key schedule (10, 12, or 14 rounds).
+
+### <a name="type-gcm_key"></a>`gcm_key`
+
+```sml
+type gcm_key
+```
+
+Pre-expanded AES-GCM key holding the AES round-key schedule and 4-bit Shoup GHASH table for fast per-record AEAD.
 
 ### <a name="type-cbc_state"></a>`cbc_state`
 
@@ -383,6 +406,58 @@ val ctrCryptLE : {key : key, initialCounter : IntInf.int, data : Word8Vector.vec
 | <a name="fld-ctrcryptle.data"></a>`data` | `Word8Vector.vector` |  |
 
 ## Authenticated Encryption (GCM &amp; CCM)
+
+### <a name="val-expandgcmkey"></a>`expandGcmKey`
+
+```sml
+val expandGcmKey : key -> gcm_key
+```
+
+`expandGcmKey k` precomputes the 4-bit Shoup GHASH multiplication table from `k` for amortized multi-record AES-GCM.
+
+### <a name="val-gcmencryptwith"></a>`gcmEncryptWith`
+
+```sml
+val gcmEncryptWith : {
+  gcmKey : gcm_key,
+  iv : Word8Vector.vector,
+  aad : Word8Vector.vector,
+  plaintext : Word8Vector.vector
+} -> {ciphertext : Word8Vector.vector, tag : Word8Vector.vector}
+```
+
+`gcmEncryptWith {gcmKey, iv, aad, plaintext}` encrypts and authenticates `plaintext` using pre-expanded `gcmKey`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-gcmencryptwith.gcmkey"></a>`gcmKey` | `gcm_key` |  |
+| <a name="fld-gcmencryptwith.iv"></a>`iv` | `Word8Vector.vector` |  |
+| <a name="fld-gcmencryptwith.aad"></a>`aad` | `Word8Vector.vector` |  |
+| <a name="fld-gcmencryptwith.plaintext"></a>`plaintext` | `Word8Vector.vector` |  |
+
+### <a name="val-gcmdecryptwith"></a>`gcmDecryptWith`
+
+```sml
+val gcmDecryptWith : {
+  gcmKey : gcm_key,
+  iv : Word8Vector.vector,
+  aad : Word8Vector.vector,
+  ciphertext : Word8Vector.vector,
+  tag : Word8Vector.vector
+} -> Word8Vector.vector
+```
+
+`gcmDecryptWith {gcmKey, iv, aad, ciphertext, tag}` authenticates `tag` in constant time and decrypts using pre-expanded `gcmKey`.
+
+**Raises** [`AesError`](#exn-aeserror) (`"AES-GCM-TAG"`) on authentication failure without releasing plaintext.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-gcmdecryptwith.gcmkey"></a>`gcmKey` | `gcm_key` |  |
+| <a name="fld-gcmdecryptwith.iv"></a>`iv` | `Word8Vector.vector` |  |
+| <a name="fld-gcmdecryptwith.aad"></a>`aad` | `Word8Vector.vector` |  |
+| <a name="fld-gcmdecryptwith.ciphertext"></a>`ciphertext` | `Word8Vector.vector` |  |
+| <a name="fld-gcmdecryptwith.tag"></a>`tag` | `Word8Vector.vector` |  |
 
 ### <a name="val-gcmencrypt"></a>`gcmEncrypt`
 

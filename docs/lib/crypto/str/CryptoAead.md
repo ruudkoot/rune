@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`CRYPTO_AEAD`](../sig/CRYPTO_AEAD.md) |
 | Status | required |
-| Members | 6 |
+| Members | 11 |
 | Tests | not listed |
 | Source | [lib/crypto/crypto\_aead.sml](../../../../lib/crypto/crypto_aead.sml) |
 
@@ -26,10 +26,15 @@ What each means is on [`CRYPTO_AEAD`](../sig/CRYPTO_AEAD.md); the types are this
 |  | Member | Is |
 | --- | --- | --- |
 | datatype | [`alg`](../sig/CRYPTO_AEAD.md#type-alg) | `Aes128Gcm` &#124; `Aes256Gcm` &#124; `ChaCha20Poly1305` &#124; `Aes128Ccm` &#124; `Aes128Ccm8` |
+| type | [`ctx`](../sig/CRYPTO_AEAD.md#type-ctx) | *a type of its own* |
+| val | [`algOf`](../sig/CRYPTO_AEAD.md#val-algof) | `ctx -> alg` |
 | val | [`keyLen`](../sig/CRYPTO_AEAD.md#val-keylen) | `alg -> int` |
 | val | [`nonceLen`](../sig/CRYPTO_AEAD.md#val-noncelen) | `alg -> int` |
 | val | [`openBox`](../sig/CRYPTO_AEAD.md#val-openbox) | `{aad : Word8Vector.vector, alg : alg, ciphertext : Word8Vector.vector, key : Word8Vector.vector, nonce : Word8Vector.vector, tag : Word8Vector.vector} -> Word8Vector.vector option` |
+| val | [`openCtx`](../sig/CRYPTO_AEAD.md#val-openctx) | `ctx * {aad : Word8Vector.vector, ciphertext : Word8Vector.vector, nonce : Word8Vector.vector, tag : Word8Vector.vector} -> Word8Vector.vector option` |
+| val | [`prepare`](../sig/CRYPTO_AEAD.md#val-prepare) | `alg * Word8Vector.vector -> ctx` |
 | val | [`seal`](../sig/CRYPTO_AEAD.md#val-seal) | `{aad : Word8Vector.vector, alg : alg, key : Word8Vector.vector, nonce : Word8Vector.vector, plaintext : Word8Vector.vector} -> {ciphertext : Word8Vector.vector, tag : Word8Vector.vector}` |
+| val | [`sealCtx`](../sig/CRYPTO_AEAD.md#val-sealctx) | `ctx * {aad : Word8Vector.vector, nonce : Word8Vector.vector, plaintext : Word8Vector.vector} -> {ciphertext : Word8Vector.vector, tag : Word8Vector.vector}` |
 | val | [`tagLen`](../sig/CRYPTO_AEAD.md#val-taglen) | `alg -> int` |
 
 ---

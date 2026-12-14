@@ -12,6 +12,7 @@
 - `Pkcs12Mac` (con): [KDF](../sig/KDF.md#con-pkcs12mac)
 - `point` (type): [EC](../sig/EC.md#type-point)
 - `poly1305` (val): [CHACHA20](../sig/CHACHA20.md#val-poly1305)
+- `prepare` (val): [CRYPTO_AEAD](../sig/CRYPTO_AEAD.md#val-prepare)
 - `private_key` (type): [RSA](../sig/RSA.md#type-private_key)
 - `public_key` (type): [RSA](../sig/RSA.md#type-public_key)
 - `publicFromScalar` (val): [EC](../sig/EC.md#val-publicfromscalar)

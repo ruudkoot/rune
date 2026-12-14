@@ -4,6 +4,7 @@
 
 - `scrypt` (val): [KDF](../sig/KDF.md#val-scrypt)
 - `seal` (val): [CRYPTO_AEAD](../sig/CRYPTO_AEAD.md#val-seal)
+- `sealCtx` (val): [CRYPTO_AEAD](../sig/CRYPTO_AEAD.md#val-sealctx)
 - `Secp256k1` (con): [EC](../sig/EC.md#con-secp256k1)
 - `Sha1` (con): [EC](../sig/EC.md#con-sha1), [RSA](../sig/RSA.md#con-sha1)
 - `Sha224` (con): [EC](../sig/EC.md#con-sha224), [RSA](../sig/RSA.md#con-sha224)

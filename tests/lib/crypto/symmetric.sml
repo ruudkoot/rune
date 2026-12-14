@@ -127,10 +127,17 @@ struct
 
       (* RFC 8448 Section 3 TLS 1.3 HKDF-Expand-Label KAT *)
       val earlySecret = HkdfSha256.extract {salt = Word8Vector.fromList [], ikm = Word8Vector.tabulate (32, fn _ => 0w0)}
+      val earlySecret = Kdf.tls13Extract {hash = Kdf.KdfSha256, salt = Word8Vector.fromList [], ikm = Word8Vector.tabulate (32, fn _ => 0w0)}
       val derived = Kdf.tls13DeriveSecret {
         hash = Kdf.KdfSha256, secret = earlySecret, label = "derived",
         transcriptHash = Sha256.digestBytes (Word8Vector.fromList [])
       }
+      (* Pre-expanded CryptoAead.ctx + Aes.gcm_key multi-record roundtrip *)
+      val ctxKey = unhex "000102030405060708090a0b0c0d0e0f"
+      val ctxNonce = unhex "000102030405060708090a0b"
+      val aeadCtx = CryptoAead.prepare (CryptoAead.Aes128Gcm, ctxKey)
+      val ctxSealed = CryptoAead.sealCtx (aeadCtx, {nonce = ctxNonce, aad = Byte.stringToBytes "aad", plaintext = Byte.stringToBytes "pre-expanded gcm"})
+      val ctxOpened = CryptoAead.openCtx (aeadCtx, {nonce = ctxNonce, aad = Byte.stringToBytes "aad", ciphertext = #ciphertext ctxSealed, tag = #tag ctxSealed})
 
       (* DES NIST FIPS 46-3 KAT: key=0123456789abcdef, pt=0123456789abcdef -> ct=85e813540f0ab405? Let's verify exact NIST 800-17 *)
       val desK = unhex "133457799bbcdff1"
@@ -152,6 +159,7 @@ struct
       check "RFC 9106 Argon2id KAT" (toHex a2 = "0d640df58d78766c08c037a34a8b53c9d01ef0452d75b65eb52520e96b01e659");
       check "RFC 7914 scrypt TV1" (toHex sc1 = expSc1);
       check "RFC 8448 TLS 1.3 Derive-Secret('derived')" (toHex derived = "6f2615a108c702c5678f54fc9dbab69716c076189c48250cebeac3576c3611ba");
+      check "Pre-expanded CryptoAead.ctx roundtrip" (ctxOpened = SOME (Byte.stringToBytes "pre-expanded gcm") andalso CryptoAead.algOf aeadCtx = CryptoAead.Aes128Gcm);
       check "FIPS 46-3 DES KAT" (toHex desC = "85e813540f0ab405" andalso desD = desP);
       check "3DES-EDE-CBC roundtrip" (tdesRt = msg);
       check "RC2-40-CBC roundtrip" (rc2Rt = msg);

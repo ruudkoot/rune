@@ -23,6 +23,30 @@ sig
   (* `tagLen a` returns the authentication tag length in bytes (`16`, or `8` for `Aes128Ccm8`). *)
   val tagLen : alg -> int
 
+  (* Pre-expanded per-key AEAD context amortizing AES key expansion and GHASH tables across records. *)
+  type ctx
+
+  (* `prepare (alg, key)` validates `key` length and pre-expands per-key state for `alg`. *)
+  val prepare : alg * Word8Vector.vector -> ctx
+
+  (* `algOf c` returns the AEAD algorithm bound to `c`. *)
+  val algOf : ctx -> alg
+
+  (* `sealCtx (c, {nonce, aad, plaintext})` encrypts and authenticates `plaintext` using pre-expanded `c`. *)
+  val sealCtx : ctx * {
+    nonce : Word8Vector.vector,
+    aad : Word8Vector.vector,
+    plaintext : Word8Vector.vector
+  } -> {ciphertext : Word8Vector.vector, tag : Word8Vector.vector}
+
+  (* `openCtx (c, {nonce, aad, ciphertext, tag})` verifies `tag` in constant time and decrypts using pre-expanded `c`, returning `NONE` on failure. *)
+  val openCtx : ctx * {
+    nonce : Word8Vector.vector,
+    aad : Word8Vector.vector,
+    ciphertext : Word8Vector.vector,
+    tag : Word8Vector.vector
+  } -> Word8Vector.vector option
+
   (* `seal {alg, key, nonce, aad, plaintext}` encrypts and authenticates `plaintext` under `alg`. *)
   val seal : {
     alg : alg,

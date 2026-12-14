@@ -243,6 +243,17 @@ struct
                       | NONE => if #profile opts = WebPkiProfile then addE (PkiConfig.InvalidKeyUsage, d, "intermediate CA missing KeyUsage extension") else ()
                   in () end
                 else ()
+              (* Leaf digitalSignature KeyUsage check for TLS signing certs (RFC 5280 section 4.2.1.3 / RFC 8446 section 4.4.2.2) *)
+              val () =
+                if isLeaf then
+                  case (#requiredEku opts, X509.keyUsage cert) of
+                    (SOME reqEku, SOME ku) =>
+                      if (reqEku = PkiOid.ekuServerAuth orelse reqEku = PkiOid.ekuClientAuth)
+                         andalso not (#digitalSignature ku) then
+                        addE (PkiConfig.InvalidKeyUsage, d, "TLS leaf certificate KeyUsage lacks digitalSignature")
+                      else ()
+                  | _ => ()
+                else ()
               (* EKU enforcement *)
               val () =
                 case #requiredEku opts of

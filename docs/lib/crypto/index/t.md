@@ -6,6 +6,7 @@
 - `tls12Prf` (val): [KDF](../sig/KDF.md#val-tls12prf)
 - `tls13DeriveSecret` (val): [KDF](../sig/KDF.md#val-tls13derivesecret)
 - `tls13ExpandLabel` (val): [KDF](../sig/KDF.md#val-tls13expandlabel)
+- `tls13Extract` (val): [KDF](../sig/KDF.md#val-tls13extract)
 - `tripleDesCbcDecrypt` (val): [LEGACY_CIPHER](../sig/LEGACY_CIPHER.md#val-tripledescbcdecrypt)
 - `tripleDesCbcEncrypt` (val): [LEGACY_CIPHER](../sig/LEGACY_CIPHER.md#val-tripledescbcencrypt)
 

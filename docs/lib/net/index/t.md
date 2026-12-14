@@ -5,6 +5,7 @@
 - `t` (type): [NET_DEADLINE](../sig/NET_DEADLINE.md#type-t), [NET_DRIVER](../sig/NET_DRIVER.md#type-t), [NET_INTERFACE](../sig/NET_INTERFACE.md#type-t)
 - `take` (val): [NET_BUFFER](../sig/NET_BUFFER.md#val-take)
 - `ticket` (type): [NET_LOOP](../sig/NET_LOOP.md#type-ticket)
+- `ticket` (val): [NET_LOOP](../sig/NET_LOOP.md#val-ticket)
 - `TimedOut` (con): [NET_ERROR](../sig/NET_ERROR.md#con-timedout)
 - `toBinIO` (val): [NET_STREAM](../sig/NET_STREAM.md#val-tobinio)
 - `TooManyOpen` (con): [NET_ERROR](../sig/NET_ERROR.md#con-toomanyopen)

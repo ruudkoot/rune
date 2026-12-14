@@ -89,6 +89,12 @@ sig
   (* `peerAddr c` is the address of the other end. *)
   val peerAddr : conn -> SockAddr.t
 
+  (* `getReadDeadline c` is the current read deadline on `c`. *)
+  val getReadDeadline : conn -> NetDeadline.t
+
+  (* `getWriteDeadline c` is the current write deadline on `c`. *)
+  val getWriteDeadline : conn -> NetDeadline.t
+
   (* `setReadDeadline (c, d)` sets the deadline of every read until it is
      set again. *)
   val setReadDeadline : conn * NetDeadline.t -> unit

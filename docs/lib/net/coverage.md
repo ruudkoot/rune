@@ -9,19 +9,19 @@ documented when a comment describes it, alone or together with the entry before 
 | [`ICMP`](sig/ICMP.md) | 4 | 4 | 100% | 3 | 3 |
 | [`NET_BUFFER`](sig/NET_BUFFER.md) | 7 | 7 | 100% | 6 | 6 |
 | [`NET_COMPAT`](sig/NET_COMPAT.md) | 6 | 6 | 100% | 6 | 6 |
-| [`NET_CONN`](sig/NET_CONN.md) | 27 | 27 | 100% | 25 | 25 |
+| [`NET_CONN`](sig/NET_CONN.md) | 29 | 29 | 100% | 27 | 27 |
 | [`NET_DEADLINE`](sig/NET_DEADLINE.md) | 11 | 11 | 100% | 9 | 9 |
 | [`NET_DRIVER`](sig/NET_DRIVER.md) | 17 | 17 | 100% | 3 | 3 |
 | [`NET_ERROR`](sig/NET_ERROR.md) | 9 | 9 | 100% | 5 | 5 |
 | [`NET_INTERFACE`](sig/NET_INTERFACE.md) | 5 | 5 | 100% | 4 | 4 |
-| [`NET_LOOP`](sig/NET_LOOP.md) | 21 | 21 | 100% | 19 | 19 |
+| [`NET_LOOP`](sig/NET_LOOP.md) | 22 | 22 | 100% | 20 | 20 |
 | [`NET_RESOLVER`](sig/NET_RESOLVER.md) | 14 | 14 | 100% | 10 | 10 |
 | [`NET_STREAM`](sig/NET_STREAM.md) | 35 | 35 | 100% | 30 | 30 |
 | [`SOCK_OPT`](sig/SOCK_OPT.md) | 37 | 37 | 100% | 4 | 4 |
 | [`TCP`](sig/TCP.md) | 11 | 11 | 100% | 8 | 8 |
 | [`UDP`](sig/UDP.md) | 24 | 24 | 100% | 21 | 21 |
 | [`UNIX_SOCKET`](sig/UNIX_SOCKET.md) | 13 | 13 | 100% | 10 | 10 |
-| **all** | 241 | 241 | 100% | 163 | 163 |
+| **all** | 244 | 244 | 100% | 166 | 166 |
 
 ## Members a signature describes
 
@@ -30,7 +30,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-17 structures have a page, with 241 members, of which 241 (100%) are described by a signature.
+17 structures have a page, with 244 members, of which 244 (100%) are described by a signature.
 
 ## Examples that are run
 

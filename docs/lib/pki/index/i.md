@@ -33,6 +33,7 @@
 - `isCa` (val): [X509](../sig/X509.md#val-isca)
 - `isFreshAt` (val): [X509_CRL](../sig/X509_CRL.md#val-isfreshat)
 - `isPrefixOf` (val): [PKI_NAME](../sig/PKI_NAME.md#val-isprefixof)
+- `isRsaPssPublicKey` (val): [X509](../sig/X509.md#val-isrsapsspublickey)
 - `isSelfIssued` (val): [X509](../sig/X509.md#val-isselfissued)
 - `isSelfSigned` (val): [X509](../sig/X509.md#val-isselfsigned)
 - `issue` (val): [X509_BUILDER](../sig/X509_BUILDER.md#val-issue), [X509_CRL](../sig/X509_CRL.md#val-issue)
