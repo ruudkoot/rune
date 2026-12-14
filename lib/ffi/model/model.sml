@@ -32,22 +32,14 @@ struct
   fun compareSource (a:source,b:source) = case String.compare(#file a,#file b) of
       EQUAL => (case Int.compare(#line a,#line b) of EQUAL=>Int.compare(#column a,#column b) | order=>order)
     | order=>order
-  fun beforeDeclaration (a:declaration,b:declaration) = case String.compare(key(#identity a),key(#identity b)) of
-      EQUAL=>compareSource(#source a,#source b)<>GREATER | LESS=>true | GREATER=>false
-  fun canonical values =
-    let fun split([],left,right)=(left,right)
-          | split([x],left,right)=(x::left,right)
-          | split(x::y::rest,left,right)=split(rest,x::left,y::right)
-        fun merge([],ys)=ys | merge(xs,[])=xs
-          | merge(x::xs,y::ys)=if beforeDeclaration(x,y) then x::merge(xs,y::ys) else y::merge(x::xs,ys)
-        fun sort []=[] | sort [one]=[one]
-          | sort xs=let val(left,right)=split(xs,[],[]) in merge(sort left,sort right) end
-    in sort values end
-  fun bucket name = CharVector.foldl(fn(c,n)=>(n*33+Char.ord c) mod 4093)0 name
+  fun compareDeclaration (a:declaration,b:declaration) = case String.compare(key(#identity a),key(#identity b)) of
+      EQUAL=>compareSource(#source a,#source b) | ord=>ord
+  fun beforeDeclaration (a:declaration,b:declaration) = compareDeclaration(a,b)<>GREATER
+  fun canonical values = ListSort.sort compareDeclaration values
   val scalarName = CType.canonical
   fun fromC input =
     let
-      val buckets = Array.array(4093, [] : (string * declaration) list)
+      val byKey = ref (StringMap.empty : declaration list StringMap.map)
       val nowhere : source = {file = "", line = 0, column = 0}
       fun expr ({family, text, ...} : expression) = {family = family, text = text, source = nowhere} : expression
       fun semantic (Scalar scalar) = Scalar scalar
@@ -68,15 +60,14 @@ struct
       fun storage words = List.filter (fn word => word <> "extern") words
       fun add (d : declaration) =
         let val name=key(#identity d)
-            val index=bucket name
-            val entries=Array.sub(buckets,index)
+            val entries=Option.getOpt(StringMap.find(!byKey,name),[])
             val value=semantic(#ty d)
-            fun compatible (other,old:declaration)=other=name andalso value=semantic(#ty old)
+            fun compatible (old:declaration)=value=semantic(#ty old)
               andalso storage(#storage old)=storage(#storage d)
         in case List.find compatible entries of
-            NONE=>Array.update(buckets,index,(name,d)::entries)
-          | SOME(_,old)=>if beforeDeclaration(d,old) then
-              Array.update(buckets,index,(name,d)::List.filter(fn pair=>not(compatible pair))entries)
+            NONE=>byKey:=StringMap.insert(!byKey,name,d::entries)
+          | SOME old=>if beforeDeclaration(d,old) then
+              byKey:=StringMap.insert(!byKey,name,d::List.filter(fn old=>not(compatible old))entries)
             else ()
         end
       fun tag namespace = Option.map (id namespace)
@@ -114,32 +105,30 @@ struct
               else if callable value then "function" else "object") name,
               ty = value, storage = storage, source = location} end
       val () = List.app one input
-    in canonical(Array.foldl(fn(entries,all)=>List.map #2 entries @ all)[]buckets) end
+    in canonical(StringMap.foldl(fn(entries,all)=>entries @ all)[] (!byKey)) end
   fun fromCMacros macros = canonical(List.map(fn m:CPreprocess.macro=>
     {identity=id "macro" (#name m),ty=Macro{parameters= #parameters m,variadic= #variadic m,
       body={family="c",text=CLex.spelling(#body m),source= #location m}},storage=[],source= #location m})macros)
-  type environment = (string * declaration) list Array.array
+  type environment = declaration list StringTable.table
   fun index declarations =
-    let val entries=Array.array(4093,[]: (string * declaration)list)
+    let val entries : declaration list StringTable.table = StringTable.create (Int.max (32, List.length declarations))
         val ()=List.app(fn declaration:declaration=>
-          let val name=key(#identity declaration) val slot=bucket name
-          in Array.update(entries,slot,(name,declaration)::Array.sub(entries,slot)) end)declarations
+          let val name=key(#identity declaration)
+          in StringTable.update(entries,name,fn NONE=>[declaration] | SOME xs=>declaration::xs) end)declarations
     in entries end
   fun lookup (environment : environment, identity : identity) =
-    let val name=key identity
-    in case List.filter(fn(other,_)=>name=other)(Array.sub(environment,bucket name)) of
-      []=>NONE | [(_,one)]=>SOME one
-    | (_,one)::_=>raise Error(#source one,"incompatible redeclarations of selected identity: " ^ #name identity)
-    end
+    case StringTable.find(environment,key identity) of
+      NONE=>NONE | SOME []=>NONE | SOME [one]=>SOME one
+    | SOME(one::_)=>raise Error(#source one,"incompatible redeclarations of selected identity: " ^ #name identity)
   fun find (declarations,identity) = lookup(index declarations,identity)
   fun reachable (declarations, selected) =
     let val environment=index declarations
-        val seen=ref([]:string list)
+        val seen=ref StringSet.empty
         val result=ref([]:declaration list)
         fun visit source identity =
           let val name=key identity
-          in if List.exists(fn old=>old=name)(!seen) then () else
-            (seen:=name:: !seen;
+          in if StringSet.member(!seen,name) then () else
+            (seen:=StringSet.add(!seen,name);
              case lookup(environment,identity) of NONE=>raise Error(source,"unknown selected identity: " ^ #name identity)
              | SOME declaration=>(result:=declaration:: !result; walk (#source declaration) (#ty declaration))) end
         and walk source (Named identity)=visit source identity

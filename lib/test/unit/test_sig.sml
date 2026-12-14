@@ -18,10 +18,12 @@ sig
   (* What a test says about itself, inherited from the groups above it.
 
      Its tags; the time it may take; the capabilities it needs (programs
-     and systems outside Rune, which a doctor can look for); the CPUs and the
-     megabytes of memory it takes; and, for a test that is not run, why. A
-     group's tags add to its tests', and for the rest the nearest says. *)
-  type meta = {tags : string list, timeout : Time.time option, requires : string list,
+     and systems outside Rune, which a doctor can look for); the targets of
+     the tree's make it needs built (programs of the tree, which a runner
+     makes); the CPUs and the megabytes of memory it takes; and, for a test
+     that is not run, why. A group's tags, capabilities and targets add to
+     its tests', and for the rest the nearest says. *)
+  type meta = {tags : string list, timeout : Time.time option, requires : string list, needs : string list,
                cpus : int option, memory : int option, pending : string option}
 
   (* Tests that run in this process: each is a function that fails by
@@ -52,6 +54,15 @@ sig
   (* `requires cs tree` says that the tests of `tree` need the capabilities
      `cs`, as `"tmux"` or `"mlton"`. *)
   val requires : string list -> 'a tree -> 'a tree
+
+  (* `needs targets tree` says that the tests of `tree` need the targets
+     `targets` of the Makefile made, as `"bin/runevm-gcbits"`.
+
+     A runner makes them, when they are missing or out of date, before the
+     first test that needs them starts.
+
+     Example: `List.map (#needs o #meta) (leaves (needs ["bin/rune-repl"] (it "x" ()))) = [["bin/rune-repl"]]` *)
+  val needs : string list -> 'a tree -> 'a tree
 
   (* `resources {cpus, memory} tree` says that a test of `tree` takes
      `cpus` processors and `memory` megabytes, for a runner's scheduler. *)

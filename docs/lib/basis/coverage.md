@@ -61,6 +61,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`REAL`](sig/REAL.md) | 64 | 64 | 100% | 55 | 55 |
 | [`REPL`](sig/REPL.md) | 7 | 7 | 100% | 7 | 7 |
 | [`RUNTIME`](sig/RUNTIME.md) | 22 | 22 | 100% | 18 | 18 |
+| [`SHM`](sig/SHM.md) | 13 | 13 | 100% | 10 | 10 |
 | [`SML90`](sig/SML90.md) | 36 | 36 | 100% | 18 | 18 |
 | [`SOCKET`](sig/SOCKET.md) | 93 | 93 | 100% | 76 | 76 |
 | [`STREAM_IO`](sig/STREAM_IO.md) | 29 | 29 | 100% | 21 | 21 |
@@ -80,7 +81,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`VECTOR_SLICE`](sig/VECTOR_SLICE.md) | 24 | 24 | 100% | 23 | 23 |
 | [`WINDOWS`](sig/WINDOWS.md) | 88 | 88 | 100% | 30 | 30 |
 | [`WORD`](sig/WORD.md) | 38 | 38 | 100% | 36 | 36 |
-| **all** | 1701 | 1701 | 100% | 1152 | 1152 |
+| **all** | 1714 | 1714 | 100% | 1162 | 1162 |
 
 ## Members a signature describes
 
@@ -89,7 +90,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-207 structures have a page, with 4434 members, of which 4434 (100%) are described by a signature.
+208 structures have a page, with 4447 members, of which 4447 (100%) are described by a signature.
 
 ## Examples that are run
 
@@ -113,6 +114,7 @@ be pinned: many are about the text and not about behaviour.
 - `Posix.Process.fork/read-ahead-of-a-pipe` (Limitation), POSIX_PROCESS
 - `REPL/not-in-the-specification` (Deviation), REPL
 - `RUNTIME/not-in-the-specification` (Deviation), RUNTIME
+- `SHM/not-in-the-specification` (Deviation), SHM
 - `SML90/is-history` (Limitation), SML90
 - `StreamIO/takes-the-slice-structures` (Deviation), in `StreamIO`
 - `TERMINAL/not-in-the-specification` (Deviation), TERMINAL

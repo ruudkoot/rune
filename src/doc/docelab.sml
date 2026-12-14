@@ -507,6 +507,101 @@ struct
   fun checkExample lib = checkClaim' "example" lib
   fun checkCounterexample lib = checkClaim' "counterexample" lib
 
+  (* ---- artifacts (docs/plans/docs/images.md, D9, M3) ---- *)
+
+  (* Lazily elaborate `extraLibs` (e.g. `["draw"]`) and their transitive
+     requires on top of `lib`, only for libraries that declare >= 1 artifact
+     and do not already have them in `prelude.libraries` or `dir`. Does not
+     mutate `lib` or leak extra signatures/functors into `Elaborate.sigs`/`funs`. *)
+  fun extendForArtifacts (dir : string, prelude : prelude, lib as {env, fixity} : library, extraLibs : string list)
+      : library option =
+    if List.null extraLibs then SOME lib
+    else
+      case (case #root prelude of SOME r => SOME r | NONE => !libRoot) of
+        NONE => SOME lib
+      | SOME root =>
+          let
+            fun canon p = OS.FileSys.fullPath p handle OS.SysErr _ => OS.Path.mkCanonical p
+            val already =
+              List.map canon (dir :: (case #basis prelude of SOME b => [b] | NONE => []) @ #libraries prelude)
+            fun isLoaded d = let val cd = canon d in List.exists (fn a => a = cd) already end
+            val targets = LibraryIndex.libraries (root, extraLibs)
+            val missing = List.filter (not o isLoaded) targets
+          in
+            if List.null missing then SOME lib
+            else
+              let
+                val savedSigs = !Elaborate.sigs
+                val savedFuns = !Elaborate.funs
+                val savedPrim = !Elaborate.allowPrim
+                val fixityRef = ref fixity
+                val envRef = ref env
+                fun parse d (e : BasisManifest.entry) =
+                  let val (prog, fx) = Parser.parseTokensWith (Lexer.tokenize (Source.load (!DocSource.mode, d ^ "/" ^ #file e)), !fixityRef)
+                  in fixityRef := fx; prog end
+                val written = List.map (fn d => (d, entriesOf d)) (#libraries prelude @ [dir] @ missing)
+                val scopes =
+                  LibraryIndex.scopes {root = root, building = NONE, names = [], headed = false, libraries = written, view = NONE}
+                val walk = LibraryScope.walk (envRef, fixityRef, ref StringMap.empty, scopes)
+                fun elaborate d =
+                  case List.filter (fn e : BasisManifest.entry => not (isSome (#view e))) (entriesOf d) of
+                    [] => ()
+                  | entries =>
+                      LibraryScope.libraries (walk, [entries],
+                                              fn (entries, ()) => Elaborate.elabTop (envRef, List.concat (List.map (parse d) entries)), ())
+              in
+                ((Elaborate.allowPrim := false;
+                  List.app elaborate missing;
+                  Elaborate.finish ();
+                  Error.warnings := [];
+                  Elaborate.sigs := savedSigs;
+                  Elaborate.funs := savedFuns;
+                  Elaborate.allowPrim := savedPrim;
+                  SOME {env = !envRef, fixity = !fixityRef})
+                 handle Error.CompileError (sp, msg) =>
+                   (Elaborate.sigs := savedSigs;
+                    Elaborate.funs := savedFuns;
+                    Elaborate.allowPrim := savedPrim;
+                    DocDiag.error (sp, "failed to load artifact library: " ^ msg);
+                    NONE))
+              end
+          end
+          handle BasisManifest.Usage msg => (DocDiag.error (Source.noSpan, msg); NONE)
+
+  fun checkArtifact ({env, fixity} : library) (art : DocArtifacts.artifact) : unit =
+    let
+      val sp = DocArtifacts.specOf (#kind art)
+      val openClause =
+        case #opens art of
+          [] => ""
+        | os => "let open " ^ String.concatWith " " os ^ " in "
+      val closeClause =
+        case #opens art of
+          [] => ""
+        | _ => " end"
+      val wrapped = "val it = " ^ openClause ^ "((" ^ #code art ^ ") : " ^ #expectedType sp ^ ")" ^ closeClause
+      fun reportForbidden bads =
+        List.app (fn bad =>
+                    DocDiag.error (#span art, "the figure `" ^ #id art ^ "` uses non-deterministic or impure `" ^ bad
+                                              ^ "`, which is forbidden in documentation figures"))
+                 bads
+    in
+      let
+        val (prog, _) = Parser.parseTokensWith (Lexer.tokenize (Source.fromString ("<figure>", wrapped)), fixity)
+      in
+        (Elaborate.pendingFlex := []; Elaborate.pendingChecks := []; Elaborate.pendingOverloads := []; Elaborate.pendingLiterals := [];
+         Elaborate.elabTop (ref env, prog);
+         Elaborate.finish ();
+         Error.warnings := [];
+         reportForbidden (DocArtifacts.lintProgramWithEnv env prog))
+        handle Error.CompileError (_, msg) =>
+          (DocDiag.error (#span art, "the figure `" ^ #id art ^ "` does not elaborate as `" ^ #expectedType sp ^ "`: " ^ msg);
+           reportForbidden (DocArtifacts.lintProgram prog))
+      end
+      handle Error.CompileError (_, msg) =>
+        DocDiag.error (#span art, "the figure `" ^ #id art ^ "` is not valid Standard ML: " ^ msg)
+    end
+
   (* ---- laws (docs/plans/quickcheck.md, D7 and M7) ---- *)
 
   (* The text before and after the operator of an infix application at the

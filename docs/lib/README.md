@@ -11,6 +11,13 @@ Library is what every program starts with.
 | --- | --- |
 | [The Standard ML Basis Library](basis/README.md) `basis` | The library every Standard ML program starts with: lists and options, sequences, text, numbers, input and output, and the operating system. |
 
+## Data structures and binary
+
+| Library |  |
+| --- | --- |
+| [Collections](collections/README.md) `collections` | Portable pure-SML data structures, sorting, searching, and graph algorithms. |
+| [Binary](binary/README.md) `binary` | Portable zero-dependency binary integer and IEEE-754 floating-point codecs, growable bounded byte buffers, RFC 4648 Base64, and fast hexadecimal codecs. |
+
 ## Testing
 
 | Library |  |
@@ -19,27 +26,57 @@ Library is what every program starts with.
 | [Property testing](test/property/README.md) `test/property` | Property testing in the style of QuickCheck. Generators draw values, observers say what a generated function sees of its argument, printers show a counterexample, and an arbitrary holds those with the equality of a type. A property is what must hold for every value a generator draws, and it is run over many cases, each from its own seed. |
 | [Property testing: the Basis Library's arbitraries](test/property-basis/README.md) `test/property/basis` | Arbitraries for the types of the Basis Library. There is one for each structure, and functors make an arbitrary from a structure of `INTEGER`, `WORD`, `REAL`, `CHAR`, `STRING` and the monomorphic sequences. |
 | [Unit testing](test/unit/README.md) `test/unit` | Unit tests as values. A test is the unit of a verdict and the checks inside it are soft. Golden files hold what a test must produce. A suite names its tests, so a program can list them, filter them and run them as `main`. |
-| [Running tests](test/runner/README.md) `test/runner` | Running tests that are commands. A scheduler decides which jobs to start and a supervisor runs them as children, ending one that ran too long or wrote too much. The history records what earlier runs found, and the command line says which tests to run. |
+| [Running tests](test/runner/README.md) `test/runner` | Running tests that are commands. A scheduler decides which jobs to start and a supervisor runs them as children, ending one that ran too long or wrote too much. The history records what earlier runs found, and the command line says which tests to run. What a run cost, per suite and per tag, and which of its tests break the limits on a test's CPU, are read back from the events it wrote. The levels `milestone`, `campaign` and `nightly` select the tests by rule, the first within a budget of CPU. |
 
 ## Text and terminals
 
 | Library |  |
 | --- | --- |
-| [Unicode](unicode/README.md) `unicode` | UTF-8, read and written strictly, the display width of a code point, grapheme clusters as Unicode Standard Annex \#29 defines them, the normalisation forms NFC and NFD of Annex \#15, the identifiers of Annex \#31 with the profile that Rune takes for Standard ML, the security mechanisms of Unicode Technical Standard \#39, and the general category, the simple case mappings and the white space of a code point. |
+| [Unicode](unicode/README.md) `unicode` | UTF-8, read and written strictly, the display width of a code point, grapheme clusters as Unicode Standard Annex \#29 defines them, the normalisation forms NFC and NFD of Annex \#15, the identifiers of Annex \#31 with the profile that Rune takes for Standard ML, the security mechanisms of Unicode Technical Standard \#39, the general category, the simple case mappings and the white space of a code point, and full Unicode case folding and special casing. |
+| [Character encodings](encoding/README.md) `encoding` | Streaming and whole-buffer byte codecs for UTF-8, UTF-16 (BE and LE), UTF-32 (BE and LE), US-ASCII, ISO-8859-1, ISO-8859-15 and Windows-1252, with strict error reporting, byte-order mark detection and IANA charset name lookup. |
+| [Named character entities](entities/README.md) `entities` | W3C XML Entity Definitions for Characters (Third Edition, 2023): named character entity lookup across all 2,237 W3C / HTML5 / MathML / ISO entity names, modular `.ent` sets, and offline Public/System identifier catalog matching. Shared by `lib/markdown` and `lib/xml`. |
 | [Pretty printing](pretty/README.md) `pretty` | Documents laid out at a width: Wadler's prettier printer, as Lindig wrote it, with annotations a renderer turns into styles and budgets that cut a deep or long value short. |
-| [Markdown](markdown/README.md) `markdown` | Markdown: CommonMark's blocks and inlines, with GitHub's tables, parsed into a tree and written back as HTML or as a document of `Pretty`. |
+| [Markdown](markdown/README.md) `markdown` | CommonMark 0.31.2, full GitHub Flavored Markdown 0.29 (tables, strikethrough, task lists, extended autolinks, and disallowed raw-HTML tagfilter), and opt-in YAML/TOML/JSON frontmatter, footnotes, heading IDs, math, GitHub alerts, smart punctuation, and definition lists: bounded-memory streaming, context-safe Markdown emission, HTML/XML/JSON/`Pretty` rendering, validating builders, structural paths, lossless CST minimal-diff updating with native `YamlDoc` and `TomlDoc` frontmatter bridges, and a pure Huet zipper cursor. |
 | [Terminal](terminal/README.md) `terminal` | A terminal as a line editor uses it. Colours and attributes, the keys a terminal sends, the device in raw mode, and an emulator for tests. The history of a prompt is kept in a file several sessions share, and the editor draws one line or many. |
+
+## XML and Web
+
+| Library |  |
+| --- | --- |
+| [Internationalized domain names](idna/README.md) `idna` | RFC 3492 Punycode (`Punycode`), Unicode 18.0.0 UTS \#46 Revision 36 compatibility processing, IETF IDNA2008 (RFC 5890-5894) lookup and registration validation, WHATWG URL Standard section 3.3 host processing (`Idna`), Unicode 18.0.0 IDNA property tables (`IdnaTable`), and UTS \#39 anti-spoofing display policy and confusable detection (`IdnaSecurity`) over `lib/unicode`. |
+| [URIs and IRIs](uri/README.md) `uri` | RFC 3986 Uniform Resource Identifiers (URIs) and RFC 3987 Internationalized Resource Identifiers (IRIs): strict syntax parsing, component extraction, RFC 3986 §5.2 relative reference resolution with dot-segment removal, and IRI-to-URI percent-encoding conversion. |
+| [Regular expressions](regex/README.md) `regex` | Unicode regular expressions implementing W3C XML Schema (XSD) 1.1 Appendix G, XPath/XQuery Functions and Operators 3.1 section 7.6, and RFC 9485 I-Regexp. |
+| [SGML](sgml/README.md) `sgml` | Full ISO 8879:1986 + Amendment 1 (1988) + Technical Corrigendum 1 (1996, Annex J Extended Naming Rules) + Technical Corrigendum 2 (1999, Annex K WebSGML Adaptations) Standard Generalized Markup Language library for Rune. Provides programmable concrete syntax and SGML declarations (`SgmlDecl`), OASIS TR 9401:1997 SGML Open Catalogs and Clause 10.2.2 Formal Public Identifiers (`SgmlCatalog`), full DTD and Link Process Definition compilation with Glushkov plus factorized `&` (AND-connector) automata, inherited inclusions/exclusions, and all 11 optional ISO 8879 features (`OMITTAG`, `SHORTTAG`, `RANK`, `DATATAG`, `SIMPLE`/`IMPLICIT`/`EXPLICIT LINK`, `CONCUR`, `SUBDOC`, `FORMAL`) alongside core `SHORTREF`/`USEMAP` (`SgmlDtd`), constant-memory pull and 1-byte-chunk-invariant push streaming (`SgmlStream`), a grove-ready immutable ADT with OpenSP ESIS, ISO/IEC 13673 RAST, `lib/pretty`, and bidirectional `lib/xml` bridges (`Sgml`), validating combinators (`SgmlBuild`), structural paths (`SgmlPath`), a lossless minimal-diff CST updater (`SgmlDoc`), and a pure Huet zipper cursor (`SgmlCursor`). |
+| [XML](xml/README.md) `xml` | Strict XML 1.0 (Fifth Edition) and XML 1.1 (Second Edition) streaming and tree-based parsing, Namespaces in XML 1.0 (Third Edition) and 1.1 (Second Edition), XML Information Set (Second Edition) with `xml:base` and `xml:id`, DTD validation via Brüggemann-Klein 1-unambiguous Glushkov automata, lossless and `Pretty` serialization, Canonical XML, validated SML '97 combinators, and a pure Huet zipper cursor (`XmlCursor`). |
+| [XLink](xlink/README.md) `xlink` | W3C XML Linking Language (XLink) Version 1.1 link extraction and validation over `lib/xml` and `lib/uri`. Supports XLink 1.1 implicit simple links, extended links with locators, resources, arcs and titles, `xml:base` inheritance, and parity between tree and streaming extraction. |
+| [XInclude](xinclude/README.md) `xinclude` | W3C XML Inclusions (XInclude) Version 1.1 and W3C XPointer Framework over `lib/encoding`, `lib/uri` and `lib/xml`. Supports XML and text inclusion, media-type `parse` values, `fragid` and `xpointer`, `set-xml-id`, local-attribute copying, `<xi:fallback>`, circular inclusion detection, `xml:base` and `xml:lang` fixup, and pluggable XPointer scheme handlers. |
+| [XDM](xdm/README.md) `xdm` | XQuery and XPath Data Model (XDM) 3.1, XML Schema (XSD) 1.1 Part 2 built-in atomic types and exact decimal arithmetic, preorder-indexed `TinyTree` node storage, persistent maps and arrays, and XSLT and XQuery Serialization 3.1. |
+| [XPath](xpath/README.md) `xpath` | XML Path Language (XPath) 3.1 parser, typed sequence evaluator, collations, shared expression evaluation core, and Functions and Operators (F&amp;O) 3.1 built-in function library over `lib/xdm`. |
+| [XML Schema](xsd/README.md) `xsd` | XML Schema Definition Language (XSD) 1.1 Part 1 (Structures) and Part 2 (user-defined Datatypes, facets and assertions) compiler, Counting Automaton content-model engine, weakened UPA checker, identity-constraint evaluator, and PSVI annotator over `lib/xml`, `lib/xdm`, `lib/xpath`, and `lib/regex`. |
+| [XQuery](xquery/README.md) `xquery` | XQuery 3.1 compiler and evaluator with direct bidirectional XQueryX 3.1 XML AST conversion, XQuery Update Facility 3.0 functional immutable updates, and XPath and XQuery Full Text 3.0 positional search over `lib/xdm`, `lib/xpath`, and `lib/xsd`. |
+| [XSLT](xslt/README.md) `xslt` | XSL Transformations (XSLT) 3.0 compiler, package linker, and transformation engine over `lib/xml`, `lib/xdm`, and `lib/xpath`. |
+| [XProc](xproc/README.md) `xproc` | XProc 3.0 XML Pipeline Language compiler, multi-content-type port scheduler, and Standard Step Library over `lib/xml`, `lib/xinclude`, `lib/xdm`, `lib/xpath`, `lib/xsd`, `lib/xquery`, and `lib/xslt`. |
+| [CSS](css/README.md) `css` | Non-rendering W3C CSS parsing, value evaluation, selector matching, media query evaluation, structured stylesheets, and Level 4 cascading over `Xml.document`. |
 
 ## Protocols
 
 | Library |  |
 | --- | --- |
-| [JSON](json/README.md) `json` | JSON (RFC 8259): values read from text and written back. |
+| [JSON](json/README.md) `json` | Strict RFC 8259 JSON with opt-in JSONC (`//` and `/* */` comments, trailing commas) and JSON5 1.0.0 dialects, constant-memory streaming (single-value, NDJSON, and RFC 7464 JSON Text Sequences), RFC 8785 JCS canonicalization, `lib/pretty` syntax-annotated layout, validating builders, RFC 6901 JSON Pointer, atomic RFC 6902 JSON Patch and diff, RFC 7396 Merge Patch, RFC 9535 JSONPath (powered by `lib/regex` RFC 9485 I-Regexp), lossless span-preserving CST minimal-diff updating (`JsonDoc`), and a pure Huet zipper cursor (`JsonCursor`). |
 | [JSON-RPC](jsonrpc/README.md) `jsonrpc` | JSON-RPC 2.0. Requests, notifications and responses are values, read from JSON and written to it, and a framing cuts them out of a byte stream: a line each, or a `Content-Length` header, as the Language Server Protocol and the Debug Adapter Protocol frame theirs. |
 | [Language Server Protocol](lsp/README.md) `lsp` | LSP 3.18 common wire values over `lib/jsonrpc`: one-message envelopes, portable signed/unsigned integer bounds, positions/ranges, UTF-8 text and capability-based position-encoding negotiation. Unknown extension fields remain permitted. Malformed responses are distinguished from invalid requests so callers do not answer a response with another response. |
 | [Debug Adapter Protocol](dap/README.md) `dap` | The Debug Adapter Protocol's messages. Requests, responses and events are values, read from JSON and written to it, framed as the protocol frames them. |
 | [ZMTP](zmtp/README.md) `zmtp` | ZeroMQ's sockets over ZMTP 3.1 with the NULL mechanism, on the Basis's TCP sockets, and the bytes of that protocol: the greeting, the frames and the commands. |
 | [Jupyter](jupyter/README.md) `jupyter` | Jupyter's messaging protocol for a kernel: the connection file, the signed messages of the wire, and a kernel's loop on its five channels, the language's part given as handlers. |
+
+## Data formats
+
+| Library |  |
+| --- | --- |
+| [YAML](yaml/README.md) `yaml` | Strict YAML 1.2.2 and opt-in YAML 1.1 streaming parser and writer, cycle-safe representation graph, typed Standard ML '97 data model with JSON and Calendar bridges, validating creation combinators, path expressions, lossless span-preserving CST minimal-diff document editor, and pure Huet zipper cursor. |
+| [TOML](toml/README.md) `toml` | Strict TOML 1.1.0 and TOML 1.0.0 streaming parser and writer, native `lib/calendar` temporal types, typed Standard ML '97 data model with JSON and `toml-test` bridges, validating creation combinators, path expressions, lossless span-preserving CST minimal-diff document editor, and pure Huet zipper cursor. |
+| [INI](ini/README.md) `ini` | Multi-dialect INI configuration file library covering portable Standard and Strict INI plus Python `configparser` (`BasicInterpolation`, `ExtendedInterpolation`, `[DEFAULT]`, indented continuations), Git `git-config(1)` (`[section "subsection"]`, partial quoting, `\` continuations, multi-values), Freedesktop.org Desktop Entry / GLib `GKeyFile` (strict groups, `#`\-only comments, `;`\-lists, section 5 locale fallback), `systemd.syntax(7)` (comment-interleaved `\` continuations, empty-assignment list reset), PHP `parse_ini_string` (`key[]`/`key[sub]` arrays, multi-line quotes), Windows Win32 (UTF-16LE/Windows-1252 BOMs via `lib/encoding`, CRLF), and EditorConfig (glob `[...]` headers), with constant-memory streaming (`IniStream`), cycle-safe variable interpolation (`IniInterp`), `lib/pretty` and `lib/json` bridges, validating builders (`IniBuild`), path expressions (`IniPath`), lossless span-preserving CST minimal-diff updating (`IniDoc`), and a pure Huet zipper cursor (`IniCursor`). |
+| [ASN.1](asn1/README.md) `asn1` | Pure Standard ML '97 Abstract Syntax Notation One (ASN.1) library covering ITU-T X.680-X.683 schema compilation and validation, strict non-malleable ITU-T X.690 (`DER` default, `BER`, `CER`), RFC 7468 PEM bundles, ITU-T X.680 Value Notation (`lib/pretty`), ITU-T X.693 `XER`/`CXER` (`lib/xml`), ITU-T X.697 `JER` (`lib/json`), ITU-T X.696 `OER`/`COER`, ITU-T X.691 `PER` (`UPER`/`CUPER`/`APER`/`CAPER`), `lib/calendar` temporal codecs, constant-memory streaming (`Asn1Stream`), and lossless minimal-diff CST updaters with Huet zippers for both binary/PEM files (`Asn1Doc`, `Asn1Cursor`) and `.asn` schema source files (`Asn1SchemaDoc`, `Asn1SchemaCursor`). |
 
 ## Compiler tools
 
@@ -51,7 +88,68 @@ Library is what every program starts with.
 
 | Library |  |
 | --- | --- |
-| [Digests](digest/README.md) `digest` | Hash functions read in pieces, bytes written as hexadecimal, and HMAC over a hash. MurmurHash2 is here too: a fast hash that is no digest, which is what a notebook's cell is named by. |
+| [Digests](digest/README.md) `digest` | Streaming cryptographic digests (SHA-256 and MD5), HMAC (`HmacFn`, `HmacSha256`, `HmacMd5`), constant-time byte comparison (`ConstantTime`), portable 32/64-bit FNV-1a (`Fnv1a`), and MurmurHash2 (`Murmur2`). Hexadecimal encoding lives in `lib/binary`. |
+
+## Compression
+
+| Library |  |
+| --- | --- |
+| [Compression](compress/README.md) `compress` | Pure Standard ML compression, checksum, facsimile, and row-predictor codecs for DEFLATE, ZLIB, GZIP, TIFF, and PDF streams. |
+
+## Graphics
+
+| Library |  |
+| --- | --- |
+| [Color](color/README.md) `color` | CSS Color Level 3 and Level 4 color spaces, conversions, lexical parsing, profile-aware formatting, WCAG 2.1 contrast metrics, and scientific palettes. |
+| [2D geometry](geom2d/README.md) `geom2d` | Pure 2D points, vectors, monoidal bounding boxes, 3x3 affine matrices, SVG viewBox transforms, Bezier curves, and W3C SVG elliptical arcs. |
+| [3D geometry](geom3d/README.md) `geom3d` | Pure 3D points, vectors, monoidal bounding boxes, unit quaternions, column-major 4x4 homogeneous transforms, cameras, frustum clipping, and 3D plane splitting. |
+| [SVG](svg/README.md) `svg` | Pure Standard ML SVG 1.1 and SVG 2 library providing finite ASCII numeric formatting, W3C path data parsing and curve algebra, and 2D transform lists. |
+| [ICC Color Management](icc/README.md) `icc` | Pure Standard ML ICC.1:2022-05 (profile version 4.4.0.0) and backward-compatible ICC v2.4 color profile parsing, validation, Profile Connection Space (PCS) transforms, and canonical v4.4 profile emitters. |
+| [Exif Metadata](exif/README.md) `exif` | Pure-SML TIFF 6.0 and Exif 2.32 IFD metadata reader and writer shared by PNG-3 `eXIf` chunks and JPEG `APP1` segments. |
+| [Raster Images](image/README.md) `image` | Pure Standard ML unboxed strided raster image containers (`Image`), scoped mutable pixel buffers (`Image.Buffer`), discrete dihedral lattice symmetries, and color-space and pixel-format conversions (`ImageConvert`). |
+| [PNG Third Edition](png/README.md) `png` | Pure Standard ML W3C Portable Network Graphics (PNG) Third Edition (`png-3`) and Animated PNG (`APNG`) reader, O(1) header inspector, metadata codec, and writer built over `lib/compress`, `lib/icc`, `lib/exif`, and `lib/image`. |
+| [JPEG Codec](jpeg/README.md) `jpeg` | Pure-SML ITU-T T.81 JPEG, JFIF 1.02, Exif `APP1`, multi-chunk ICC `APP2`, and Adobe `APP14` raster image codec. |
+| [TIFF 6.0 and BigTIFF](tiff/README.md) `tiff` | Pure-SML multi-page TIFF 6.0 (`0x002A`) and 64-bit BigTIFF (`0x002B`) image reader, header inspector, writer, and tag-preserving codec over `lib/image`, `lib/icc`, and `lib/exif`. |
+| [OpenType and TrueType Fonts](opentype/README.md) `opentype` | Pure Standard ML OpenType 1.9.1 and Apple TrueType font reader, outline extractor, font author, layout inspector, and subsetter. |
+| [Font shaping, LaTeX math, and rasterization](font/README.md) `font` | Pure Standard ML font discovery, Unicode UAX \#9/14/24 segmentation, OpenType `GDEF`/`GSUB`/`GPOS` shaping, LaTeX math and OpenType `MATH` typesetting, Knuth-Plass paragraph layout, and analytical glyph rasterization. |
+| [2D and 3D vector graphics](draw/README.md) `draw` | Pure native Standard ML 2D and 3D scalable vector graphics, Kurbo parallel Bezier stroke expansion, analytical scanline software rasterization to `Image.t`, and 3D BSP vector projection and Z-buffer rendering. |
+| [PDF 1.7 and PDF 2.0](pdf/README.md) `pdf` | Pure Standard ML Portable Document Format (ISO 32000-2:2020) reader, author, structural editor, and PDF/A-4 validator. |
+| [Mathematical and statistical plotting](plot/README.md) `plot` | Pure native Standard ML 2D and 3D mathematical function plotting, statistical graphics, and typed Grammar-of-Graphics faceting over `lib/math`, `lib/font`, and `lib/draw`. |
+
+## Mathematics
+
+| Library |  |
+| --- | --- |
+| [Numerical mathematics and statistics](math/README.md) `math` | Pure Standard ML numerical analysis, special mathematical functions, dense linear algebra, piecewise cubic and monotone splines, adaptive stiff and non-stiff ODE solvers, continuous probability distributions, and R-compatible statistical computing. |
+| [Rational numbers](rational/README.md) `rational` | Arbitrary-precision exact rational numbers over `IntInf.int`, stored in canonical reduced form with positive denominators. |
+| [Arbitrary-precision real and complex numbers](realinf/README.md) `realinf` | Pure Standard ML arbitrary-precision dyadic floating-point (`BigFloat`), rigorous midpoint-radius ball arithmetic (`Mag`, `RealBall`, `ComplexBall`), high-precision constants, elementary and special functions (including Jacobi theta and Weierstrass elliptic functions), truncated power series (`BallSeries`), arbitrary-precision linear algebra with LLL and PSLQ (`BallLinAlg`), certified numerical calculus (`BallCalc`), demand-driven exact real and complex numbers (`RealInf`, `ComplexInf`), and REPL pretty-printing (`RealInfRepl`). |
+
+## Date and time
+
+| Library |  |
+| --- | --- |
+| [Dates, times, and calendars](calendar/README.md) `calendar` | Pure Standard ML civil dates, wall-clock times, UTC instants, IANA time zones, discrete and continuous date ranges, twelve calendar systems, business-day calendars, RFC 5545 recurrences, format codecs, and temporal aggregations. |
+
+## Finance
+
+| Library |  |
+| --- | --- |
+| [Financial instruments, derivatives pricing, risk, and XVA](finance/README.md) `finance` | Pure native Standard ML quantitative finance, derivatives pricing, risk, and XVA library built over `lib/calendar`, `lib/math`, `lib/random`, `lib/digest`, and `lib/unicode`, with zero graphics dependencies and zero C FFI. |
+
+## Databases
+
+| Library |  |
+| --- | --- |
+| [SQLite 3 database engine](sqlite/README.md) `sqlite` | Pure native Standard ML SQLite 3 relational database engine with byte-exact on-disk, Rollback Journal, and cross-process WAL/SHM compatibility, built over `lib/collections`, `lib/binary`, `lib/unicode`, `lib/encoding`, `lib/json`, `lib/calendar`, `lib/random`, `lib/pretty`, `lib/regex`, and `Shm`, with zero dependency on C `libsqlite3`. |
+
+## Logic and solvers
+
+| Library |  |
+| --- | --- |
+| [Logic, universal algebra, term rewriting, unification, and Groebner bases](logic/README.md) `logic` | Pure native Standard ML computational logic, universal algebra, general mixfix parsing, unification modulo theories, term rewriting, completion, SAT/ROBDD, first-order superposition, modal tableaux, and Buchberger Groebner basis library built over `lib/collections`, `lib/binary`, `lib/unicode`, `lib/pretty`, `lib/random`, `lib/digest`, `lib/rational`, and `lib/bdd`, with zero graphics dependencies and zero C FFI. |
+| [Binary decision diagrams](bdd/README.md) `bdd` | Reduced Ordered Binary Decision Diagrams (ROBDDs): canonical representation of boolean functions with hash-consed unique tables, ITE memoization, cardinality constraints, quantification, unit implication, exact model counting, weighted maximization, and Rudell dynamic variable sifting. |
+| [Finite-domain constraint solver](fd/README.md) `fd` | Finite-domain constraint satisfaction and optimization over arbitrary-precision integers (`IntInf.int`), with canonical interval-set domains, trail-reversible backtracking, global propagators, and branch-and-bound search. |
+| [Simplex linear solver](simplex/README.md) `simplex` | Incremental dual and primal Simplex linear constraint solver over ordered fields, with exact rational (`RationalSimplex`) and floating-point (`FloatSimplex`) instantiations. |
 
 ## Languages
 
@@ -60,6 +158,8 @@ Library is what every program starts with.
 | [C declaration frontend](language/c/README.md) `language/c` | This library preprocesses and parses C interface descriptions in Standard ML. It has no dependency on a C compiler or an FFI runtime. Include loading is an explicit resolver, and target predefinitions and expression widths are caller-supplied. It does not infer SML names, ownership or errors. |
 | [Traditional C preprocessing](language/cpp/README.md) `language/cpp` | The directives of a C preprocessor run over the text of another language, as `cpp -traditional` runs them: the language reads its own lines, and the preprocessor expands macros in what it calls code and leaves its strings and comments as they stand. Every line stays where it stood. |
 | [Haskell 98 front end](language/haskell/README.md) `language/haskell` | This library is the front end and the intermediate language of rhc, the Haskell 98 compiler of the haskell98 roadmap. Rune alone builds it (the roadmap's D42): the other SML systems may compile it, and nothing holds them to it. |
+| [Prolog front end and WAM-lite compiler](language/prolog/README.md) `language/prolog` | This library is the front end, WAM-lite intermediate representation, clause compiler, and runtime support layer of `rprolog`, the ISO Prolog compiler with SWI-Prolog extensions planned in `docs/plans/language/prolog.md`. Rune alone builds it (decision D17, matching `rhc` D42). |
+| [Scheme front end, core IR, hygienic expander, and runtime support](language/scheme/README.md) `language/scheme` | This library is the front end, core intermediate representation, Flatt sets-of-scopes hygienic macro expander, and runtime support layer of `rscheme`, the multi-standard Scheme compiler and interpreter planned in `docs/plans/language/scheme.md`. Rune alone builds it (decision D17, matching `rhc` and `rprolog`). |
 
 ## Foreign interfaces
 

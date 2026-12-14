@@ -1,0 +1,22 @@
+tests/doc/figures-errors.sml:1:1: error: when an item has multiple figures, every `Figure:` must have a slug `Figure (slug):`
+tests/doc/figures-errors.sml:8:3: error: `Figure (BadSlug):` names a figure with other than lowercase letters, digits and hyphens
+tests/doc/figures-errors.sml:8:3: error: `Figure (bad_slug):` names a figure with other than lowercase letters, digits and hyphens
+tests/doc/figures-errors.sml:8:3: error: `Figure (bad slug):` names a figure with other than lowercase letters, digits and hyphens
+tests/doc/figures-errors.sml:8:3: error: `Figure (a/b):` names a figure with other than lowercase letters, digits and hyphens
+tests/doc/figures-errors.sml:8:3: error: `Figure (a.b):` names a figure with other than lowercase letters, digits and hyphens
+tests/doc/figures-errors.sml:8:3: error: `Figure ():` names a figure with other than lowercase letters, digits and hyphens
+tests/doc/figures-errors.sml:23:3: error: `Figure:` needs a non-empty caption
+tests/doc/figures-errors.sml:28:3: error: `Figure:` needs a non-empty caption
+tests/doc/figures-errors.sml:31:3: error: `Figure:` needs an indented code block or an inline expression in backquotes
+tests/doc/figures-errors.sml:34:3: error: `Figure:` has multiple inline code spans; use an indented code block or a single inline expression
+tests/doc/figures-errors.sml:37:3: error: duplicate figure slug `dup` on the same item
+tests/doc/figures-errors.sml:37:3: error: when an item has multiple figures, every `Figure:` must have a slug `Figure (slug):`
+tests/doc/figures-errors.sml:46:3: error: when an item has multiple figures, every `Figure:` must have a slug `Figure (slug):`
+tests/doc/figures-errors.sml:54:7: error: `Figure:` does not belong in the comment of a constructor or a field
+tests/doc/figures-errors.sml:57:9: error: `Figure:` does not belong in the comment of a constructor or a field
+tests/doc/figures-errors.sml:61:3: error: `Figure:` does not belong in the comment of an include specification
+tests/doc/figures-errors.sml:64:3: error: `Figure:` does not belong in the comment of a sharing specification
+tests/doc/figures-errors.sml:72:3: error: `Figure:` does not belong in the comment of a declaration
+tests/doc/figures-errors.sml:74:5: error: duplicate figure slug `same` on the same item
+tests/doc/figures-errors.sml:76:1: error: `Figure:` does not belong in the comment of a declaration
+tests/doc/figures-errors.sml:79:1: error: `Figure:` does not belong in the comment of a functor

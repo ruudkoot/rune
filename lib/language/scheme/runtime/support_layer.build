@@ -1,0 +1,7 @@
+(* Frozen SML support layer build for `bin/rscheme.support.layer`
+   (docs/plans/language/scheme.md, D7 and M7). *)
+libraries collections binary unicode digest rational math random end
+use runtime.build
+files
+  support_entry.sml
+end

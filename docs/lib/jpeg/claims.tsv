@@ -1,0 +1,3 @@
+name	kind	signature	realisations	status	origin	source
+JPEG	signature			required	declared	lib/jpeg/jpeg_sig.sml
+Jpeg	structure	JPEG		required	claimed	lib/jpeg/jpeg.sml

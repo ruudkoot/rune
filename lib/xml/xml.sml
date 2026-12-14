@@ -1,0 +1,966 @@
+(* Pure Infoset/XDM XML tree, parsers, lossless serializers, Pretty layout and
+   Canonical XML (docs/plans/lib/xml.md, M7/M8). *)
+
+(* Implements: XML *)
+structure Xml :> XML =
+struct
+  type attribute = {
+    name : XmlName.qname,
+    value : string,
+    attrType : XmlDtd.attr_type,
+    specified : bool
+  }
+
+  type 'node element_data = {
+    name : XmlName.qname,
+    namespaces : XmlStream.ns_decl list,
+    attributes : attribute list,
+    children : 'node list
+  }
+
+  datatype node =
+      Element of node element_data
+    | Text of string
+    | Comment of string
+    | PI of {target : string, data : string}
+    | UnexpandedEntity of string
+
+  type element = node element_data
+
+  datatype prolog_item =
+      PrologComment of string
+    | PrologPI of {target : string, data : string}
+
+  type doctype_decl = {
+    name : string,
+    publicId : string option,
+    systemId : string option,
+    notations : XmlDtd.notation_info list,
+    unparsedEntities : XmlDtd.unparsed_entity_info list
+  }
+
+  type document = {
+    version : XmlName.version,
+    encoding : string option,
+    standalone : bool option,
+    baseUri : string option,
+    prolog : prolog_item list,
+    doctype : doctype_decl option,
+    root : element,
+    epilog : prolog_item list
+  }
+
+  (* ---- Tree construction over XmlStream (with XDM text coalescing) ---- *)
+
+  fun addTextNode (txt : string, accRev : node list) : node list =
+    if size txt = 0 then accRev
+    else
+      case accRev of
+        Text prev :: rest => Text (prev ^ txt) :: rest
+      | _ => Text txt :: accRev
+
+  (* Coalesce text runs in O(n) by batching consecutive text chunks in a separate
+     string list per open element frame, avoiding O(n^2) concatenation on huge
+     chunked text nodes! *)
+  type build_frame = {
+    name : XmlName.qname,
+    namespaces : XmlStream.ns_decl list,
+    attributes : attribute list,
+    childrenRev : node list,
+    textRev : string list
+  }
+
+  fun flushFrameText (f : build_frame) : build_frame =
+    case #textRev f of
+      [] => f
+    | parts =>
+        let val s = String.concat (List.rev parts)
+        in
+          {name = #name f, namespaces = #namespaces f, attributes = #attributes f,
+           childrenRev = if size s = 0 then #childrenRev f else Text s :: #childrenRev f,
+           textRev = []}
+        end
+
+  fun buildDocument (cfg : XmlConfig.config, r : XmlStream.reader) : document =
+    let
+      val versionRef = ref XmlName.V1_0
+      val encodingRef = ref (NONE : string option)
+      val standaloneRef = ref (NONE : bool option)
+      val prologRev = ref ([] : prolog_item list)
+      val epilogRev = ref ([] : prolog_item list)
+      val doctypeRef = ref (NONE : doctype_decl option)
+      val rootRef = ref (NONE : element option)
+      val stackRef = ref ([] : build_frame list)
+
+      fun pushChild (n : node) =
+        case !stackRef of
+          [] => ()
+        | f :: rest =>
+            let val f1 = flushFrameText f
+            in
+              stackRef := {
+                name = #name f1, namespaces = #namespaces f1, attributes = #attributes f1,
+                childrenRev = n :: #childrenRev f1, textRev = []
+              } :: rest
+            end
+
+      fun onEvent (ev, _) =
+        case ev of
+          XmlStream.XmlDecl {version, encoding, standalone} =>
+            (versionRef := version; encodingRef := encoding; standaloneRef := standalone)
+        | XmlStream.Doctype {name, publicId, systemId, dtd} =>
+            doctypeRef := SOME {
+              name = name, publicId = publicId, systemId = systemId,
+              notations = XmlDtd.notations dtd,
+              unparsedEntities = XmlDtd.unparsedEntities dtd
+            }
+        | XmlStream.StartElement {name, namespaces, attributes, ...} =>
+            let
+              val () =
+                case !stackRef of
+                  [] => ()
+                | f :: rest => stackRef := flushFrameText f :: rest
+              val frame : build_frame = {
+                name = name, namespaces = namespaces, attributes = attributes,
+                childrenRev = [], textRev = []
+              }
+            in
+              stackRef := frame :: !stackRef
+            end
+        | XmlStream.EndElement _ =>
+            (case !stackRef of
+               [] => ()
+             | f :: rest =>
+                 let
+                   val f1 = flushFrameText f
+                   val elem : element = {
+                     name = #name f1,
+                     namespaces = #namespaces f1,
+                     attributes = #attributes f1,
+                     children = List.rev (#childrenRev f1)
+                   }
+                 in
+                   stackRef := rest;
+                   case rest of
+                     [] => rootRef := SOME elem
+                   | _ => pushChild (Element elem)
+                 end)
+        | XmlStream.Characters {text, ...} =>
+            (case !stackRef of
+               [] => ()
+             | f :: rest =>
+                 if size text = 0 then ()
+                 else
+                   stackRef := {
+                     name = #name f, namespaces = #namespaces f, attributes = #attributes f,
+                     childrenRev = #childrenRev f, textRev = text :: #textRev f
+                   } :: rest)
+        | XmlStream.Comment body =>
+            (case !stackRef of
+               [] =>
+                 if isSome (!rootRef) then epilogRev := PrologComment body :: !epilogRev
+                 else prologRev := PrologComment body :: !prologRev
+             | _ => pushChild (Comment body))
+        | XmlStream.PI p =>
+            (case !stackRef of
+               [] =>
+                 if isSome (!rootRef) then epilogRev := PrologPI p :: !epilogRev
+                 else prologRev := PrologPI p :: !prologRev
+             | _ => pushChild (PI p))
+        | XmlStream.UnexpandedEntity nm =>
+            pushChild (UnexpandedEntity nm)
+
+      val () = XmlStream.app onEvent r
+    in
+      case !rootRef of
+        SOME root =>
+          {version = !versionRef,
+           encoding = !encodingRef,
+           standalone = !standaloneRef,
+           baseUri = XmlConfig.baseUriOf cfg,
+           prolog = List.rev (!prologRev),
+           doctype = !doctypeRef,
+           root = root,
+           epilog = List.rev (!epilogRev)}
+      | NONE =>
+          raise XmlPos.XmlError {
+            category = XmlPos.WellFormedness,
+            code = "WFC-NO-ROOT",
+            message = "XML document has no root element",
+            span = {source = XmlConfig.sourceNameOf cfg, startPos = XmlPos.start, endPos = XmlPos.start},
+            entityStack = []
+          }
+    end
+
+  fun parseWith cfg s = buildDocument (cfg, XmlStream.fromString cfg s)
+  fun parse s = parseWith XmlConfig.default s
+  fun parseBytes cfg bv = buildDocument (cfg, XmlStream.fromBytes cfg bv)
+  fun parseBinStream cfg ins = buildDocument (cfg, XmlStream.fromBinStream cfg ins)
+
+  fun parseFile cfg path =
+    let
+      val cfg' =
+        case XmlConfig.sourceNameOf cfg of
+          SOME _ => cfg
+        | NONE => XmlConfig.withSourceName (SOME path) cfg
+      val ins = BinIO.openIn path
+      val doc = parseBinStream cfg' ins
+        handle ex => (BinIO.closeIn ins; raise ex)
+      val () = BinIO.closeIn ins
+    in
+      doc
+    end
+
+  fun parseFragment cfg s =
+    let
+      val evs = XmlStreamCore.parseFragmentEvents cfg s
+      val topNodesRev = ref ([] : node list)
+      val topTextRev = ref ([] : string list)
+      val stackRef = ref ([] : build_frame list)
+
+      fun flushTopText () =
+        case !topTextRev of
+          [] => ()
+        | parts =>
+            let val txt = String.concat (List.rev parts)
+            in
+              topTextRev := [];
+              if size txt > 0 then topNodesRev := Text txt :: !topNodesRev else ()
+            end
+
+      fun pushNode n =
+        case !stackRef of
+          [] => (flushTopText (); topNodesRev := n :: !topNodesRev)
+        | f :: rest =>
+            let val f1 = flushFrameText f
+            in
+              stackRef := {
+                name = #name f1, namespaces = #namespaces f1, attributes = #attributes f1,
+                childrenRev = n :: #childrenRev f1, textRev = []
+              } :: rest
+            end
+
+      fun onEv (ev, _) =
+        case ev of
+          XmlStreamCore.StartElement {name, namespaces, attributes, ...} =>
+            let
+              val () =
+                case !stackRef of
+                  [] => flushTopText ()
+                | f :: rest => stackRef := flushFrameText f :: rest
+              val frame : build_frame = {
+                name = name, namespaces = namespaces, attributes = attributes,
+                childrenRev = [], textRev = []
+              }
+            in stackRef := frame :: !stackRef end
+        | XmlStreamCore.EndElement _ =>
+            (case !stackRef of
+               [] => ()
+             | f :: rest =>
+                 let
+                   val f1 = flushFrameText f
+                   val elem : element = {
+                     name = #name f1, namespaces = #namespaces f1,
+                     attributes = #attributes f1, children = List.rev (#childrenRev f1)
+                   }
+                 in
+                   stackRef := rest;
+                   pushNode (Element elem)
+                 end)
+        | XmlStreamCore.Characters {text, ...} =>
+            if size text = 0 then ()
+            else
+              (case !stackRef of
+                 [] => topTextRev := text :: !topTextRev
+               | f :: rest =>
+                   stackRef := {
+                     name = #name f, namespaces = #namespaces f, attributes = #attributes f,
+                     childrenRev = #childrenRev f, textRev = text :: #textRev f
+                   } :: rest)
+        | XmlStreamCore.Comment body => pushNode (Comment body)
+        | XmlStreamCore.PI p => pushNode (PI p)
+        | XmlStreamCore.UnexpandedEntity nm => pushNode (UnexpandedEntity nm)
+        | XmlStreamCore.XmlDecl _ => ()
+        | XmlStreamCore.Doctype _ => ()
+
+      val () = List.app onEv evs
+      val () = flushTopText ()
+    in
+      List.rev (!topNodesRev)
+    end
+
+  (* ---- Lossless serialization ---- *)
+
+  type write_config = {
+    writeXmlDecl : bool,
+    emptyElementSyntax : bool,
+    escapeNonAscii : bool
+  }
+
+  val defaultWriteConfig : write_config = {
+    writeXmlDecl = false,
+    emptyElementSyntax = true,
+    escapeNonAscii = false
+  }
+
+  fun quoteLiteral (s : string) : string =
+    if not (CharVector.exists (fn c => c = #"\"") s) then "\"" ^ s ^ "\""
+    else if not (CharVector.exists (fn c => c = #"'") s) then "'" ^ s ^ "'"
+    else raise XmlStreamCore.serError "SER-LITERAL" "literal contains both '\"' and '''"
+
+  fun writeNodeTo (wcfg : write_config, ver : XmlName.version, emit : string -> unit) (n : node) : unit =
+    case n of
+      Text s => emit (XmlStreamCore.escapeText (ver, #escapeNonAscii wcfg, s))
+    | Comment body =>
+        (XmlStreamCore.validateComment (ver, body);
+         emit ("<!--" ^ body ^ "-->"))
+    | PI {target, data} =>
+        (XmlStreamCore.validatePI (ver, target, data);
+         if size data = 0 then emit ("<?" ^ target ^ "?>")
+         else emit ("<?" ^ target ^ " " ^ data ^ "?>"))
+    | UnexpandedEntity name =>
+        if XmlName.isName name then emit ("&" ^ name ^ ";")
+        else raise XmlStreamCore.serError "SER-NAME" ("invalid entity name '" ^ name ^ "'")
+    | Element elem => writeElemTo (wcfg, ver, emit) elem
+
+  and writeElemTo (wcfg : write_config, ver : XmlName.version, emit : string -> unit) (elem : element) : unit =
+    let
+      val qstr = XmlStreamCore.validateQName (#name elem)
+      val () = emit ("<" ^ qstr)
+      val seen = ref (XmlMap.empty : unit XmlMap.map)
+      fun emitAttr (aname, aval) =
+        case XmlMap.find (!seen, aname) of
+          SOME _ => raise XmlStreamCore.serError "SER-DUP-ATTR" ("duplicate attribute '" ^ aname ^ "'")
+        | NONE =>
+            (seen := XmlMap.insert (!seen, aname, ());
+             emit (" " ^ aname ^ "=\"" ^ XmlStreamCore.escapeAttr (ver, #escapeNonAscii wcfg, aval) ^ "\""))
+      val () =
+        List.app
+          (fn {prefix, uri} =>
+            case prefix of
+              NONE => emitAttr ("xmlns", uri)
+            | SOME p =>
+                if XmlName.isNCName p then emitAttr ("xmlns:" ^ p, uri)
+                else raise XmlStreamCore.serError "SER-NAME" ("invalid namespace prefix '" ^ p ^ "'"))
+          (#namespaces elem)
+      val () =
+        List.app
+          (fn {name = aq, value, ...} =>
+            emitAttr (XmlStreamCore.validateQName aq, value))
+          (#attributes elem)
+    in
+      case #children elem of
+        [] =>
+          if #emptyElementSyntax wcfg then emit "/>"
+          else emit ("></" ^ qstr ^ ">")
+      | cs =>
+          (emit ">";
+           List.app (writeNodeTo (wcfg, ver, emit)) cs;
+           emit ("</" ^ qstr ^ ">"))
+    end
+
+  fun writePrologItem (ver : XmlName.version, emit : string -> unit) item =
+    case item of
+      PrologComment body =>
+        (XmlStreamCore.validateComment (ver, body);
+         emit ("<!--" ^ body ^ "-->"))
+    | PrologPI {target, data} =>
+        (XmlStreamCore.validatePI (ver, target, data);
+         if size data = 0 then emit ("<?" ^ target ^ "?>")
+         else emit ("<?" ^ target ^ " " ^ data ^ "?>"))
+
+  fun writeDocTo (wcfg : write_config, emit : string -> unit, doc : document) : unit =
+    let
+      val ver = #version doc
+      val needDecl =
+        #writeXmlDecl wcfg
+        orelse ver = XmlName.V1_1
+        orelse isSome (#standalone doc)
+        orelse isSome (#encoding doc)
+      val () =
+        if needDecl then
+          let
+            val vstr = case ver of XmlName.V1_0 => "1.0" | XmlName.V1_1 => "1.1"
+            val encStr =
+              case #encoding doc of
+                SOME e => " encoding=\"" ^ e ^ "\""
+              | NONE => ""
+            val sdStr =
+              case #standalone doc of
+                SOME true => " standalone=\"yes\""
+              | SOME false => " standalone=\"no\""
+              | NONE => ""
+          in
+            emit ("<?xml version=\"" ^ vstr ^ "\"" ^ encStr ^ sdStr ^ "?>")
+          end
+        else ()
+      val () = List.app (writePrologItem (ver, emit)) (#prolog doc)
+      val () =
+        case #doctype doc of
+          NONE => ()
+        | SOME {name, publicId, systemId, ...} =>
+            let
+              val () =
+                if not (XmlName.isName name) then
+                  raise XmlStreamCore.serError "SER-NAME" ("invalid DOCTYPE name '" ^ name ^ "'")
+                else ()
+              val ext =
+                case (publicId, systemId) of
+                  (SOME p, SOME s) => " PUBLIC " ^ quoteLiteral p ^ " " ^ quoteLiteral s
+                | (NONE, SOME s) => " SYSTEM " ^ quoteLiteral s
+                | _ => ""
+            in
+              emit ("<!DOCTYPE " ^ name ^ ext ^ ">")
+            end
+      val () = writeElemTo (wcfg, ver, emit) (#root doc)
+      val () = List.app (writePrologItem (ver, emit)) (#epilog doc)
+    in () end
+
+  fun write wcfg doc =
+    let
+      val partsRev = ref ([] : string list)
+      val () = writeDocTo (wcfg, fn s => partsRev := s :: !partsRev, doc)
+    in
+      String.concat (List.rev (!partsRev))
+    end
+
+  fun toString doc = write defaultWriteConfig doc
+
+  fun writeFragment wcfg ver nodes =
+    let
+      val partsRev = ref ([] : string list)
+      val () = List.app (writeNodeTo (wcfg, ver, fn s => partsRev := s :: !partsRev)) nodes
+    in
+      String.concat (List.rev (!partsRev))
+    end
+
+  fun writeTo (wcfg, outs, doc) =
+    writeDocTo (wcfg, fn s => TextIO.output (outs, s), doc)
+
+  (* ---- Pretty printing over lib/pretty ---- *)
+
+  datatype role =
+      TagRole
+    | AttrNameRole
+    | AttrValueRole
+    | CommentRole
+    | PIRole
+    | DeclRole
+    | EntityRole
+
+  type pretty_config = {
+    indent : int,
+    writeXmlDecl : bool,
+    emptyElementSyntax : bool,
+    trimIgnorableWhitespace : bool
+  }
+
+  val defaultPrettyConfig : pretty_config = {
+    indent = 2,
+    writeXmlDecl = false,
+    emptyElementSyntax = true,
+    trimIgnorableWhitespace = true
+  }
+
+  fun isAllSpace s =
+    let
+      val n = size s
+      fun loop i =
+        if i >= n then true
+        else
+          let val c = String.sub (s, i)
+          in (c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r") andalso loop (i + 1) end
+    in
+      loop 0
+    end
+
+  fun xmlSpaceAttr (attrs : attribute list) : bool option =
+    let
+      fun find [] = NONE
+        | find ({name = {prefix, localName, uri}, value, ...} :: rest) =
+            if uri = SOME XmlName.xmlNamespace andalso localName = "space" then
+              if value = "preserve" then SOME true
+              else if value = "default" then SOME false
+              else find rest
+            else if prefix = NONE andalso localName = "xml:space" then
+              if value = "preserve" then SOME true
+              else if value = "default" then SOME false
+              else find rest
+            else find rest
+    in
+      find attrs
+    end
+
+  fun toDoc (pcfg : pretty_config) (doc : document) : role Pretty.doc =
+    let
+      val ver = #version doc
+      val indentN = Int.max (0, #indent pcfg)
+
+      fun ann r s = Pretty.annotate (r, Pretty.text s)
+
+      fun renderAttrs (elem : element) : role Pretty.doc list =
+        let
+          val nsDocs =
+            List.map
+              (fn {prefix, uri} =>
+                let
+                  val aname =
+                    case prefix of
+                      NONE => "xmlns"
+                    | SOME p =>
+                        if XmlName.isNCName p then "xmlns:" ^ p
+                        else raise XmlStreamCore.serError "SER-NAME" ("invalid namespace prefix '" ^ p ^ "'")
+                  val aval = XmlStreamCore.escapeAttr (ver, false, uri)
+                in
+                  Pretty.concat [Pretty.line, ann AttrNameRole aname, Pretty.text "=", ann AttrValueRole ("\"" ^ aval ^ "\"")]
+                end)
+              (#namespaces elem)
+          val attDocs =
+            List.map
+              (fn {name = aq, value, ...} =>
+                let
+                  val aname = XmlStreamCore.validateQName aq
+                  val aval = XmlStreamCore.escapeAttr (ver, false, value)
+                in
+                  Pretty.concat [Pretty.line, ann AttrNameRole aname, Pretty.text "=", ann AttrValueRole ("\"" ^ aval ^ "\"")]
+                end)
+              (#attributes elem)
+        in
+          nsDocs @ attDocs
+        end
+
+      fun nodeInlineDoc (n : node) : role Pretty.doc =
+        case n of
+          Text s => Pretty.text (XmlStreamCore.escapeText (ver, false, s))
+        | Comment body =>
+            (XmlStreamCore.validateComment (ver, body);
+             ann CommentRole ("<!--" ^ body ^ "-->"))
+        | PI {target, data} =>
+            (XmlStreamCore.validatePI (ver, target, data);
+             ann PIRole (if size data = 0 then "<?" ^ target ^ "?>" else "<?" ^ target ^ " " ^ data ^ "?>"))
+        | UnexpandedEntity nm =>
+            if XmlName.isName nm then ann EntityRole ("&" ^ nm ^ ";")
+            else raise XmlStreamCore.serError "SER-NAME" ("invalid entity name '" ^ nm ^ "'")
+        | Element e => elemDoc (true, e)
+
+      and elemDoc (preserveIn : bool, elem : element) : role Pretty.doc =
+        let
+          val qstr = XmlStreamCore.validateQName (#name elem)
+          val preserve =
+            case xmlSpaceAttr (#attributes elem) of
+              SOME b => b
+            | NONE => preserveIn
+          val attrs = renderAttrs elem
+          val openTagHead =
+            if null attrs then ann TagRole ("<" ^ qstr)
+            else Pretty.group (Pretty.concat [ann TagRole ("<" ^ qstr), Pretty.nest indentN (Pretty.concat attrs)])
+
+          val children = #children elem
+          val hasNonWsText =
+            List.exists
+              (fn Text s => not (isAllSpace s)
+                | UnexpandedEntity _ => true
+                | _ => false)
+              children
+          val hasElementsOrNonText =
+            List.exists
+              (fn Element _ => true
+                | Comment _ => true
+                | PI _ => true
+                | _ => false)
+              children
+        in
+          if null children then
+            if #emptyElementSyntax pcfg then
+              Pretty.concat [openTagHead, ann TagRole "/>"]
+            else
+              Pretty.concat [openTagHead, ann TagRole ("></" ^ qstr ^ ">")]
+          else if preserve orelse hasNonWsText orelse not hasElementsOrNonText then
+            (* Mixed content, text-only leaf, or xml:space="preserve": emit children verbatim! *)
+            Pretty.concat [
+              openTagHead, ann TagRole ">",
+              Pretty.concat (List.map nodeInlineDoc children),
+              ann TagRole ("</" ^ qstr ^ ">")
+            ]
+          else
+            (* Element-only container outside xml:space="preserve": safe to indent! *)
+            let
+              val kept =
+                if #trimIgnorableWhitespace pcfg then
+                  List.filter (fn Text _ => false | _ => true) children
+                else children
+            in
+              if null kept then
+                if #emptyElementSyntax pcfg then
+                  Pretty.concat [openTagHead, ann TagRole "/>"]
+                else
+                  Pretty.concat [openTagHead, ann TagRole ("></" ^ qstr ^ ">")]
+              else
+                let
+                  fun childDoc n =
+                    case n of
+                      Element e => elemDoc (false, e)
+                    | _ => nodeInlineDoc n
+                  val bodyDocs =
+                    List.map (fn c => Pretty.concat [Pretty.hardline, childDoc c]) kept
+                in
+                  Pretty.concat [
+                    openTagHead, ann TagRole ">",
+                    Pretty.nest indentN (Pretty.concat bodyDocs),
+                    Pretty.hardline,
+                    ann TagRole ("</" ^ qstr ^ ">")
+                  ]
+                end
+            end
+        end
+
+      fun prologDoc item =
+        case item of
+          PrologComment body =>
+            (XmlStreamCore.validateComment (ver, body);
+             ann CommentRole ("<!--" ^ body ^ "-->"))
+        | PrologPI {target, data} =>
+            (XmlStreamCore.validatePI (ver, target, data);
+             ann PIRole (if size data = 0 then "<?" ^ target ^ "?>" else "<?" ^ target ^ " " ^ data ^ "?>"))
+
+      val parts = ref ([] : role Pretty.doc list)
+      fun push d = parts := d :: !parts
+
+      val needDecl =
+        #writeXmlDecl pcfg
+        orelse ver = XmlName.V1_1
+        orelse isSome (#standalone doc)
+        orelse isSome (#encoding doc)
+      val () =
+        if needDecl then
+          let
+            val vstr = case ver of XmlName.V1_0 => "1.0" | XmlName.V1_1 => "1.1"
+            val encStr = case #encoding doc of SOME e => " encoding=\"" ^ e ^ "\"" | NONE => ""
+            val sdStr = case #standalone doc of SOME true => " standalone=\"yes\"" | SOME false => " standalone=\"no\"" | NONE => ""
+          in
+            push (ann DeclRole ("<?xml version=\"" ^ vstr ^ "\"" ^ encStr ^ sdStr ^ "?>"))
+          end
+        else ()
+
+      val () = List.app (fn item => push (prologDoc item)) (#prolog doc)
+
+      val () =
+        case #doctype doc of
+          NONE => ()
+        | SOME {name, publicId, systemId, ...} =>
+            let
+              val ext =
+                case (publicId, systemId) of
+                  (SOME p, SOME s) => " PUBLIC " ^ quoteLiteral p ^ " " ^ quoteLiteral s
+                | (NONE, SOME s) => " SYSTEM " ^ quoteLiteral s
+                | _ => ""
+            in
+              push (ann DeclRole ("<!DOCTYPE " ^ name ^ ext ^ ">"))
+            end
+
+      val () = push (elemDoc (false, #root doc))
+      val () = List.app (fn item => push (prologDoc item)) (#epilog doc)
+
+      fun joinHardlines [] = Pretty.empty
+        | joinHardlines [d] = d
+        | joinHardlines (d :: ds) = Pretty.concat [d, Pretty.hardline, joinHardlines ds]
+    in
+      joinHardlines (List.rev (!parts))
+    end
+
+  fun prettyWith pcfg width doc =
+    Pretty.render width (toDoc pcfg doc)
+
+  fun pretty width doc =
+    prettyWith defaultPrettyConfig width doc
+
+  (* ---- Canonical XML (James Clark Second Canonical Form + W3C C14N 1.0/1.1) ---- *)
+
+  datatype canonical_form =
+      JamesClarkXmlTest
+    | W3cC14n1_0 of {withComments : bool}
+    | W3cC14n1_1 of {withComments : bool}
+
+  (* James Clark's Canonical XML (Second Canonical Form used by W3C xmlconf):
+     - No XMLDecl; no comments; optional <!DOCTYPE name [ <!NOTATION ...> ]> when notations exist
+     - Always <tag ...>...</tag>
+     - Attributes (including xmlns) sorted lexicographically by qualified UTF-8 name
+     - PIs formatted as <?target data?> with a space even when data is empty
+     - Escapes &, <, >, ", #x9 (&#9;), #xA (&#10;), #xD (&#13;) in both text and attributes *)
+  fun canonicalJamesClark (doc : document) : string =
+    let
+      val ver = #version doc
+      val partsRev = ref ([] : string list)
+      fun emit s = partsRev := s :: !partsRev
+      val () =
+        if ver = XmlName.V1_1 then emit "<?xml version=\"1.1\"?>" else ()
+
+      fun escJC s =
+        let
+          val n = size s
+          fun loop (i, seg, acc) =
+            if i >= n then
+              let val acc' = if i > seg then String.substring (s, seg, i - seg) :: acc else acc
+              in String.concat (List.rev acc') end
+            else
+              let
+                val b = Char.ord (String.sub (s, i))
+              in
+                if b < 0x80 then
+                  let
+                    val repl =
+                      case String.sub (s, i) of
+                        #"&" => SOME "&amp;"
+                      | #"<" => SOME "&lt;"
+                      | #">" => SOME "&gt;"
+                      | #"\"" => SOME "&quot;"
+                      | #"\t" => SOME "&#9;"
+                      | #"\n" => SOME "&#10;"
+                      | #"\r" => SOME "&#13;"
+                      | _ =>
+                          if ver = XmlName.V1_1 andalso XmlName.isRestrictedChar (XmlName.V1_1, b) then
+                            SOME ("&#" ^ Int.toString b ^ ";")
+                          else NONE
+                  in
+                    case repl of
+                      NONE => loop (i + 1, seg, acc)
+                    | SOME r =>
+                        let val acc1 = if i > seg then String.substring (s, seg, i - seg) :: acc else acc
+                        in loop (i + 1, i + 1, r :: acc1) end
+                  end
+                else
+                  case Utf8.decode (s, i) of
+                    NONE => loop (i + 1, seg, acc)
+                  | SOME (cp, len) =>
+                      if ver = XmlName.V1_1 andalso XmlName.isRestrictedChar (XmlName.V1_1, cp) then
+                        let val acc1 = if i > seg then String.substring (s, seg, i - seg) :: acc else acc
+                        in loop (i + len, i + len, ("&#" ^ Int.toString cp ^ ";") :: acc1) end
+                      else loop (i + len, seg, acc)
+              end
+        in
+          loop (0, 0, [])
+        end
+
+      fun quoteNotLit s =
+        if not (CharVector.exists (fn c => c = #"'") s) then "'" ^ s ^ "'"
+        else "\"" ^ s ^ "\""
+
+      fun emitPI (target, data) =
+        emit ("<?" ^ target ^ " " ^ data ^ "?>")
+
+      val () =
+        List.app
+          (fn PrologPI {target, data} => emitPI (target, data)
+            | PrologComment _ => ())
+          (#prolog doc)
+
+      val () =
+        case #doctype doc of
+          SOME {name, notations = ns as (_ :: _), ...} =>
+            let
+              val sorted = ListSort.sort (fn (a : XmlDtd.notation_info, b) => String.compare (#name a, #name b)) ns
+            in
+              emit ("<!DOCTYPE " ^ name ^ " [\n");
+              List.app
+                (fn {name = nname, publicId, systemId, ...} =>
+                  case (publicId, systemId) of
+                    (SOME p, SOME s) => emit ("<!NOTATION " ^ nname ^ " PUBLIC " ^ quoteNotLit p ^ " " ^ quoteNotLit s ^ ">\n")
+                  | (SOME p, NONE) => emit ("<!NOTATION " ^ nname ^ " PUBLIC " ^ quoteNotLit p ^ ">\n")
+                  | (NONE, SOME s) => emit ("<!NOTATION " ^ nname ^ " SYSTEM " ^ quoteNotLit s ^ ">\n")
+                  | (NONE, NONE) => ())
+                sorted;
+              emit "]>\n"
+            end
+        | _ => ()
+
+      fun emitNode n =
+        case n of
+          Text s => emit (escJC s)
+        | Comment _ => ()
+        | PI {target, data} => emitPI (target, data)
+        | UnexpandedEntity nm => emit ("&" ^ nm ^ ";")
+        | Element e => emitElem e
+
+      and emitElem (e : element) =
+        let
+          val qstr = XmlName.qualifiedName (#name e)
+          val nsPairs =
+            List.map
+              (fn {prefix = NONE, uri} => ("xmlns", uri)
+                | {prefix = SOME p, uri} => ("xmlns:" ^ p, uri))
+              (#namespaces e)
+          val attPairs =
+            List.map (fn {name, value, ...} => (XmlName.qualifiedName name, value)) (#attributes e)
+          val allSorted =
+            ListSort.sort (fn ((k1, _), (k2, _)) => String.compare (k1, k2)) (nsPairs @ attPairs)
+        in
+          emit ("<" ^ qstr);
+          List.app (fn (k, v) => emit (" " ^ k ^ "=\"" ^ escJC v ^ "\"")) allSorted;
+          emit ">";
+          List.app emitNode (#children e);
+          emit ("</" ^ qstr ^ ">")
+        end
+
+      val () = emitElem (#root doc)
+
+      val () =
+        List.app
+          (fn PrologPI {target, data} => emitPI (target, data)
+            | PrologComment _ => ())
+          (#epilog doc)
+    in
+      String.concat (List.rev (!partsRev))
+    end
+
+  (* W3C Canonical XML 1.0 / 1.1 *)
+  fun canonicalW3c (withComments : bool, doc : document) : string =
+    let
+      val partsRev = ref ([] : string list)
+      fun emit s = partsRev := s :: !partsRev
+
+      fun escC14nText s =
+        let
+          val n = size s
+          fun loop (i, seg, acc) =
+            if i >= n then
+              let val acc' = if i > seg then String.substring (s, seg, i - seg) :: acc else acc
+              in String.concat (List.rev acc') end
+            else
+              let
+                val repl =
+                  case String.sub (s, i) of
+                    #"&" => SOME "&amp;"
+                  | #"<" => SOME "&lt;"
+                  | #">" => SOME "&gt;"
+                  | #"\r" => SOME "&#xD;"
+                  | _ => NONE
+              in
+                case repl of
+                  NONE => loop (i + 1, seg, acc)
+                | SOME r =>
+                    let val acc1 = if i > seg then String.substring (s, seg, i - seg) :: acc else acc
+                    in loop (i + 1, i + 1, r :: acc1) end
+              end
+        in
+          loop (0, 0, [])
+        end
+
+      fun escC14nAttr s =
+        let
+          val n = size s
+          fun loop (i, seg, acc) =
+            if i >= n then
+              let val acc' = if i > seg then String.substring (s, seg, i - seg) :: acc else acc
+              in String.concat (List.rev acc') end
+            else
+              let
+                val repl =
+                  case String.sub (s, i) of
+                    #"&" => SOME "&amp;"
+                  | #"<" => SOME "&lt;"
+                  | #"\"" => SOME "&quot;"
+                  | #"\t" => SOME "&#x9;"
+                  | #"\n" => SOME "&#xA;"
+                  | #"\r" => SOME "&#xD;"
+                  | _ => NONE
+              in
+                case repl of
+                  NONE => loop (i + 1, seg, acc)
+                | SOME r =>
+                    let val acc1 = if i > seg then String.substring (s, seg, i - seg) :: acc else acc
+                    in loop (i + 1, i + 1, r :: acc1) end
+              end
+        in
+          loop (0, 0, [])
+        end
+
+      fun emitPI (target, data) =
+        if size data = 0 then emit ("<?" ^ target ^ "?>")
+        else emit ("<?" ^ target ^ " " ^ data ^ "?>")
+
+      val () =
+        List.app
+          (fn PrologPI {target, data} => (emitPI (target, data); emit "\n")
+            | PrologComment body =>
+                if withComments then emit ("<!--" ^ body ^ "-->\n") else ())
+          (#prolog doc)
+
+      fun cmpNsOpt (NONE, NONE) = EQUAL
+        | cmpNsOpt (NONE, SOME _) = LESS
+        | cmpNsOpt (SOME _, NONE) = GREATER
+        | cmpNsOpt (SOME a, SOME b) = String.compare (a, b)
+
+      fun cmpAttr (a : attribute, b : attribute) =
+        case cmpNsOpt (#uri (#name a), #uri (#name b)) of
+          EQUAL => String.compare (#localName (#name a), #localName (#name b))
+        | ord => ord
+
+      fun emitElem (inDefNs : string, inPrefMap : string XmlMap.map, e : element) =
+        let
+          val qstr = XmlName.qualifiedName (#name e)
+          (* Compute effective namespace bindings and filter out redundant ones *)
+          val newDefRef = ref inDefNs
+          val newPrefRef = ref inPrefMap
+          val emitDefRef = ref (NONE : string option)
+          val emitPrefsRev = ref ([] : (string * string) list)
+
+          val () =
+            List.app
+              (fn {prefix = NONE, uri} =>
+                    if uri <> !newDefRef then
+                      (newDefRef := uri; emitDefRef := SOME uri)
+                    else ()
+                | {prefix = SOME p, uri} =>
+                    if p = "xml" andalso uri = XmlName.xmlNamespace then ()
+                    else
+                      let
+                        val prev = case XmlMap.find (!newPrefRef, p) of SOME u => u | NONE => ""
+                      in
+                        if uri <> prev then
+                          (newPrefRef := XmlMap.insert (!newPrefRef, p, uri);
+                           emitPrefsRev := (p, uri) :: !emitPrefsRev)
+                        else ()
+                      end)
+              (#namespaces e)
+
+          val sortedPrefs =
+            ListSort.sort (fn ((p1, _), (p2, _)) => String.compare (p1, p2)) (!emitPrefsRev)
+          val sortedAttrs = ListSort.sort cmpAttr (#attributes e)
+        in
+          emit ("<" ^ qstr);
+          (case !emitDefRef of
+             SOME u => emit (" xmlns=\"" ^ escC14nAttr u ^ "\"")
+           | NONE => ());
+          List.app (fn (p, u) => emit (" xmlns:" ^ p ^ "=\"" ^ escC14nAttr u ^ "\"")) sortedPrefs;
+          List.app
+            (fn a => emit (" " ^ XmlName.qualifiedName (#name a) ^ "=\"" ^ escC14nAttr (#value a) ^ "\""))
+            sortedAttrs;
+          emit ">";
+          List.app
+            (fn Text s => emit (escC14nText s)
+              | Comment body => if withComments then emit ("<!--" ^ body ^ "-->") else ()
+              | PI {target, data} => emitPI (target, data)
+              | UnexpandedEntity nm => emit ("&" ^ nm ^ ";")
+              | Element child => emitElem (!newDefRef, !newPrefRef, child))
+            (#children e);
+          emit ("</" ^ qstr ^ ">")
+        end
+
+      val () = emitElem ("", XmlMap.empty, #root doc)
+
+      val () =
+        List.app
+          (fn PrologPI {target, data} => (emit "\n"; emitPI (target, data))
+            | PrologComment body =>
+                if withComments then emit ("\n<!--" ^ body ^ "-->") else ())
+          (#epilog doc)
+    in
+      String.concat (List.rev (!partsRev))
+    end
+
+  fun canonical form doc =
+    case form of
+      JamesClarkXmlTest => canonicalJamesClark doc
+    | W3cC14n1_0 {withComments} => canonicalW3c (withComments, doc)
+    | W3cC14n1_1 {withComments} => canonicalW3c (withComments, doc)
+end

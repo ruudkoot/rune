@@ -1,69 +1,1735 @@
 {
  "signatures": {
-  "MARKDOWN": {
-   "doc": "Markdown: CommonMark's (0.31.2) blocks and inlines, with GitHub's\ntables, parsed into a tree; written back as the HTML of CommonMark's\nreference implementation, or laid out as a document of `Pretty` whose\nannotations say what each piece is, for a terminal or plain text.\n\nIt reads what runedoc writes -- headings, paragraphs, fenced code,\ntables, lists, links, emphasis, code spans, entities and the HTML of\nits interface blocks -- and the rest of CommonMark well enough that\ntests/lib/markdown checks it on CommonMark's own examples for those\nconstructs.\n\n",
-   "page": "sig/MARKDOWN.md",
+  "MD": {
+   "doc": "High-level CommonMark 0.31.2, GFM 0.29, and extension parser, context-safe\nMarkdown serializer, HTML &amp; CommonMark XML renderers, and JSON/Pretty bridges.\n\n",
+   "page": "sig/MD.md",
    "members": [
     {
      "kind": "datatype",
-     "name": "inline",
-     "spec": "datatype inline =\n    Text of string\n  | Code of string\n  | Emphasis of inline list\n  | Strong of inline list\n  | Link of {target : string, title : string option, text : inline list}\n  | Image of {source : string, title : string option, alt : inline list}\n  | Html of string\n  | SoftBreak\n  | HardBreak",
-     "doc": "Inline content: text, code spans, emphasis, links and images, raw\nHTML, and the breaks between lines.\n\n",
-     "page": "sig/MARKDOWN.md#type-inline"
-    },
-    {
-     "kind": "datatype",
-     "name": "alignment",
-     "spec": "datatype alignment = Default | Left | Center | Right",
-     "doc": "How a table's column is aligned.\n\n",
-     "page": "sig/MARKDOWN.md#type-alignment"
-    },
-    {
-     "kind": "datatype",
-     "name": "block",
-     "spec": "datatype block =\n    Heading of int * inline list\n  | Paragraph of inline list\n  | CodeBlock of {info : string, text : string}\n  | HtmlBlock of string\n  | Quote of block list\n  | List of {ordered : bool, start : int, tight : bool, items : block list list}\n  | Table of {align : alignment list, header : inline list list, rows : inline list list list}\n  | Rule",
-     "doc": "A block. A list is tight when no blank line separates its items or\nthe blocks of one; its paragraphs are then written without `<p>`.\n\n",
-     "page": "sig/MARKDOWN.md#type-block"
+     "name": "role",
+     "spec": "datatype role =\n    Head of int\n  | Mono\n  | Italic\n  | Bold\n  | Strike\n  | Anchor of string\n  | Quoted\n  | AlertRole of MdAst.alert_kind\n  | Marker\n  | TaskChecked\n  | TaskUnchecked\n  | Ruler\n  | MathRole\n  | FrontmatterRole",
+     "doc": "Semantic syntax roles for `lib/pretty`\\-annotated terminal rendering.\n\n",
+     "page": "sig/MD.md#type-role"
     },
     {
      "kind": "val",
      "name": "parse",
-     "spec": "val parse : string -> block list",
-     "doc": "`parse s` is the blocks of the Markdown text `s`.\n\n**Example** `parse \"# A *b*\" = [Heading (1, [Text \"A \", Emphasis [Text \"b\"]])]`\n\n",
-     "page": "sig/MARKDOWN.md#val-parse"
+     "spec": "val parse : string -> MdAst.document",
+     "doc": "`parse s` parses `s` under `MdConfig.default` (GFM 0.29).\n\n**Raises** `MdPos.MdError` on frontmatter, UTF-8, or resource limit errors.\n\n**Example** `Md.toHtml (Md.parse \"~~gone~~\") = \"<p><del>gone</del></p>\\n\"`\n\n",
+     "page": "sig/MD.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "parseWith",
+     "spec": "val parseWith : MdConfig.config -> string -> MdAst.document",
+     "doc": "`parseWith cfg s` parses `s` under explicit configuration `cfg`.\n\n",
+     "page": "sig/MD.md#val-parsewith"
+    },
+    {
+     "kind": "val",
+     "name": "parseBytes",
+     "spec": "val parseBytes : MdConfig.config -> Word8Vector.vector -> MdAst.document",
+     "doc": "`parseBytes cfg bytes` parses UTF-8 `bytes` under `cfg`.\n\n",
+     "page": "sig/MD.md#val-parsebytes"
+    },
+    {
+     "kind": "val",
+     "name": "parseFile",
+     "spec": "val parseFile : MdConfig.config -> string -> MdAst.document",
+     "doc": "`parseFile cfg path` reads and parses Markdown file `path` under `cfg`.\n\n",
+     "page": "sig/MD.md#val-parsefile"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : MdAst.document -> string",
+     "doc": "`encode doc` serializes `doc` as valid GFM/CommonMark under `defaultEmit`.\n\n**Example** `Md.toHtml (Md.parse (Md.encode (Md.parse \"# Hi\\n\\n*a* **b**\\n\"))) = \"<h1>Hi</h1>\\n<p><em>a</em> <strong>b</strong></p>\\n\"`\n\n",
+     "page": "sig/MD.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "encodeWith",
+     "spec": "val encodeWith : MdConfig.emit_config -> MdAst.document -> string",
+     "doc": "`encodeWith opts doc` serializes `doc` using explicit `opts`.\n\n",
+     "page": "sig/MD.md#val-encodewith"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : MdConfig.emit_config -> string -> MdAst.document -> unit",
+     "doc": "`writeFile opts path doc` atomically writes `doc` to `path` via sibling\ntemp file, `Posix.IO.fsync`, and `OS.FileSys.rename`.\n\n",
+     "page": "sig/MD.md#val-writefile"
     },
     {
      "kind": "val",
      "name": "toHtml",
-     "spec": "val toHtml : block list -> string",
-     "doc": "`toHtml bs` is the blocks as HTML, as CommonMark's reference\nimplementation writes it.\n\n**Example** `toHtml (parse \"a *b*\") = \"<p>a <em>b</em></p>\\n\"`\n\n",
-     "page": "sig/MARKDOWN.md#val-tohtml"
+     "spec": "val toHtml : MdAst.document -> string",
+     "doc": "`toHtml doc` renders `doc` as HTML using `MdConfig.gfmHtml`.\n\n",
+     "page": "sig/MD.md#val-tohtml"
     },
     {
-     "kind": "datatype",
-     "name": "role",
-     "spec": "datatype role = Head of int | Mono | Italic | Bold | Anchor of string | Quoted | Marker | Ruler",
-     "doc": "What a piece of a laid-out document is, for its style.\n\nA heading of a level, code, emphasis, strong emphasis, a link to a\ntarget, a quote, a list's marker, or a table's rule.\n\n",
-     "page": "sig/MARKDOWN.md#type-role"
+     "kind": "val",
+     "name": "toHtmlWith",
+     "spec": "val toHtmlWith : MdConfig.html_config -> MdAst.document -> string",
+     "doc": "`toHtmlWith opts doc` renders `doc` as HTML under explicit `opts`.\n\n",
+     "page": "sig/MD.md#val-tohtmlwith"
+    },
+    {
+     "kind": "val",
+     "name": "toCommonMarkXml",
+     "spec": "val toCommonMarkXml : MdAst.document -> string",
+     "doc": "`toCommonMarkXml doc` renders `doc` in official CommonMark XML DTD format\n(`http://commonmark.org/xml/1.0`, matching `cmark --to xml`).\n\n",
+     "page": "sig/MD.md#val-tocommonmarkxml"
+    },
+    {
+     "kind": "val",
+     "name": "toJson",
+     "spec": "val toJson : MdAst.document -> Json.value",
+     "doc": "`toJson doc` exports `doc` as a structured `Json.value` AST.\n\n",
+     "page": "sig/MD.md#val-tojson"
     },
     {
      "kind": "val",
      "name": "toDoc",
-     "spec": "val toDoc : block list -> role Pretty.doc",
-     "doc": "`toDoc bs` is the blocks as a document, annotated with their roles.\n\nParagraphs are filled to the width they are laid out at, code is as it\nis, tables are in columns, lists have their markers, and a blank line\nis between blocks.\n\n",
-     "page": "sig/MARKDOWN.md#val-todoc"
+     "spec": "val toDoc : MdAst.document -> role Pretty.doc",
+     "doc": "`toDoc doc` builds a syntax-annotated `Pretty.doc` for terminal display.\n\n",
+     "page": "sig/MD.md#val-todoc"
     },
     {
      "kind": "val",
      "name": "toText",
-     "spec": "val toText : int -> block list -> string",
-     "doc": "`toText w bs` is the blocks as plain text at width `w`.\n\n**Example** `toText 80 (parse \"# Title\\n\\nSome *text*.\") = \"Title\\n\\nSome text.\"`\n\n",
-     "page": "sig/MARKDOWN.md#val-totext"
+     "spec": "val toText : int -> MdAst.document -> string",
+     "doc": "`toText width doc` renders `doc` as wrapped plain text at column `width`.\n\n",
+     "page": "sig/MD.md#val-totext"
+    }
+   ]
+  },
+  "MD_AST": {
+   "doc": "Full span-annotated CommonMark 0.31.2, GFM 0.29, and extension AST with\nfirst-class `lib/yaml`, `lib/toml`, and `lib/json` frontmatter, extractors,\nwalkers, and document linting.\n\n",
+   "page": "sig/MD_AST.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "alignment",
+     "spec": "datatype alignment =\n    AlignDefault\n  | AlignLeft\n  | AlignCenter\n  | AlignRight",
+     "doc": "Alignment of a GFM pipe-table column.\n\n",
+     "page": "sig/MD_AST.md#type-alignment"
+    },
+    {
+     "kind": "datatype",
+     "name": "alert_kind",
+     "spec": "datatype alert_kind =\n    AlertNote\n  | AlertTip\n  | AlertImportant\n  | AlertWarning\n  | AlertCaution",
+     "doc": "Kind of GitHub Alert / callout block (`> [!NOTE]`, etc.).\n\n",
+     "page": "sig/MD_AST.md#type-alert_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "fm_kind",
+     "spec": "datatype fm_kind =\n    FmYaml\n  | FmToml\n  | FmJson",
+     "doc": "Format of document frontmatter at byte offset 0.\n\n",
+     "page": "sig/MD_AST.md#type-fm_kind"
+    },
+    {
+     "kind": "type",
+     "name": "frontmatter",
+     "spec": "type frontmatter = {kind : fm_kind, raw : string, span : MdPos.span}",
+     "doc": "Document frontmatter carrying delimiter kind, raw body text, and span.\n\nParse YAML/TOML/JSON frontmatter into typed `Yaml.value`, `Toml.value`, or\n`Json.value` via `MdDoc.yamlFrontmatter`, `MdDoc.tomlFrontmatter`, and\n`MdDoc.jsonFrontmatter`, or directly with `Yaml.parse` / `Toml.parse`.\n\n",
+     "page": "sig/MD_AST.md#type-frontmatter"
+    },
+    {
+     "kind": "type",
+     "name": "link_def",
+     "spec": "type link_def = {\n  label : string,\n  normalized : string,\n  destination : string,\n  title : string option,\n  span : MdPos.span\n}",
+     "doc": "A CommonMark link reference definition (`[label]: destination \"title\"`).\n\n",
+     "page": "sig/MD_AST.md#type-link_def"
+    },
+    {
+     "kind": "datatype",
+     "name": "inline",
+     "spec": "datatype inline =\n    Text of {text : string, span : MdPos.span}\n  | Code of {text : string, span : MdPos.span}\n  | Emphasis of {children : inline list, span : MdPos.span}\n  | Strong of {children : inline list, span : MdPos.span}\n  | Strikethrough of {children : inline list, span : MdPos.span}\n  | Link of {\n      destination : string,\n      title : string option,\n      label : string option,\n      autolink : bool,\n      children : inline list,\n      span : MdPos.span\n    }\n  | Image of {\n      source : string,\n      title : string option,\n      label : string option,\n      alt : inline list,\n      span : MdPos.span\n    }\n  | InlineHtml of {html : string, span : MdPos.span}\n  | InlineMath of {tex : string, span : MdPos.span}\n  | FootnoteRef of {label : string, span : MdPos.span}\n  | SoftBreak of MdPos.span\n  | HardBreak of MdPos.span",
+     "doc": "A Markdown inline node carrying source span and GFM/extension metadata.\n\n",
+     "page": "sig/MD_AST.md#type-inline"
+    },
+    {
+     "kind": "type",
+     "name": "list_item_data",
+     "spec": "type 'block list_item_data = {\n  checked : bool option,\n  blocks : 'block list,\n  span : MdPos.span\n}",
+     "doc": "Parameterized list item carrying optional GFM task-list checkbox state.\n\n",
+     "page": "sig/MD_AST.md#type-list_item_data"
+    },
+    {
+     "kind": "type",
+     "name": "def_entry_data",
+     "spec": "type 'block def_entry_data = {\n  term : inline list,\n  definitions : 'block list list,\n  span : MdPos.span\n}",
+     "doc": "Parameterized definition-list entry (`term` paired with definition blocks).\n\n",
+     "page": "sig/MD_AST.md#type-def_entry_data"
+    },
+    {
+     "kind": "type",
+     "name": "footnote_def_data",
+     "spec": "type 'block footnote_def_data = {\n  label : string,\n  blocks : 'block list,\n  span : MdPos.span\n}",
+     "doc": "Parameterized footnote definition (`[^label]: ...`).\n\n",
+     "page": "sig/MD_AST.md#type-footnote_def_data"
+    },
+    {
+     "kind": "datatype",
+     "name": "block",
+     "spec": "datatype block =\n    Heading of {\n      level : int,\n      id : string option,\n      style : MdConfig.heading_style,\n      children : inline list,\n      span : MdPos.span\n    }\n  | Paragraph of {children : inline list, span : MdPos.span}\n  | CodeBlock of {\n      info : string,\n      fenced : bool,\n      text : string,\n      span : MdPos.span\n    }\n  | MathBlock of {tex : string, span : MdPos.span}\n  | HtmlBlock of {html : string, span : MdPos.span}\n  | Quote of {blocks : block list, span : MdPos.span}\n  | Alert of {kind : alert_kind, blocks : block list, span : MdPos.span}\n  | List of {\n      ordered : bool,\n      start : int,\n      tight : bool,\n      items : block list_item_data list,\n      span : MdPos.span\n    }\n  | Table of {\n      align : alignment list,\n      header : inline list list,\n      rows : inline list list list,\n      span : MdPos.span\n    }\n  | DefList of {entries : block def_entry_data list, span : MdPos.span}\n  | Rule of MdPos.span",
+     "doc": "A Markdown block node with full source span and GFM/extension metadata.\n\n",
+     "page": "sig/MD_AST.md#type-block"
+    },
+    {
+     "kind": "type",
+     "name": "list_item",
+     "spec": "type list_item = block list_item_data",
+     "doc": "Instantiated list item type (`block list_item_data`).\n\n",
+     "page": "sig/MD_AST.md#type-list_item"
+    },
+    {
+     "kind": "type",
+     "name": "def_entry",
+     "spec": "type def_entry = block def_entry_data",
+     "doc": "Instantiated definition-list entry type (`block def_entry_data`).\n\n",
+     "page": "sig/MD_AST.md#type-def_entry"
+    },
+    {
+     "kind": "type",
+     "name": "footnote_def",
+     "spec": "type footnote_def = block footnote_def_data",
+     "doc": "Instantiated footnote definition type (`block footnote_def_data`).\n\n",
+     "page": "sig/MD_AST.md#type-footnote_def"
+    },
+    {
+     "kind": "type",
+     "name": "document",
+     "spec": "type document = {\n  frontmatter : frontmatter option,\n  blocks : block list,\n  linkDefs : link_def list,\n  footnotes : footnote_def list,\n  span : MdPos.span\n}",
+     "doc": "A complete parsed Markdown document.\n\n",
+     "page": "sig/MD_AST.md#type-document"
+    },
+    {
+     "kind": "type",
+     "name": "toc_entry",
+     "spec": "type toc_entry = {\n  level : int,\n  text : string,\n  slug : string,\n  span : MdPos.span\n}",
+     "doc": "A Table-of-Contents entry extracted from document headings.\n\n",
+     "page": "sig/MD_AST.md#type-toc_entry"
+    },
+    {
+     "kind": "type",
+     "name": "link_info",
+     "spec": "type link_info = {\n  destination : string,\n  title : string option,\n  text : string,\n  span : MdPos.span\n}",
+     "doc": "An extracted link summary record.\n\n",
+     "page": "sig/MD_AST.md#type-link_info"
+    },
+    {
+     "kind": "type",
+     "name": "image_info",
+     "spec": "type image_info = {\n  source : string,\n  title : string option,\n  alt : string,\n  span : MdPos.span\n}",
+     "doc": "An extracted image summary record.\n\n",
+     "page": "sig/MD_AST.md#type-image_info"
+    },
+    {
+     "kind": "type",
+     "name": "task_info",
+     "spec": "type task_info = {\n  index : int,\n  checked : bool,\n  text : string,\n  span : MdPos.span\n}",
+     "doc": "An extracted GFM task-list item summary record.\n\n",
+     "page": "sig/MD_AST.md#type-task_info"
+    },
+    {
+     "kind": "val",
+     "name": "equalInline",
+     "spec": "val equalInline : inline * inline -> bool",
+     "doc": "`equalInline (a, b)` tests structural equality of two inlines ignoring spans.\n\n",
+     "page": "sig/MD_AST.md#val-equalinline"
+    },
+    {
+     "kind": "val",
+     "name": "equalBlock",
+     "spec": "val equalBlock : block * block -> bool",
+     "doc": "`equalBlock (a, b)` tests structural equality of two blocks ignoring spans.\n\n",
+     "page": "sig/MD_AST.md#val-equalblock"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : document * document -> bool",
+     "doc": "`equal (a, b)` tests structural equality of two documents ignoring spans.\n\n",
+     "page": "sig/MD_AST.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "blockSpan",
+     "spec": "val blockSpan : block -> MdPos.span",
+     "doc": "`blockSpan b` returns the source span of block `b`.\n\n",
+     "page": "sig/MD_AST.md#val-blockspan"
+    },
+    {
+     "kind": "val",
+     "name": "inlineSpan",
+     "spec": "val inlineSpan : inline -> MdPos.span",
+     "doc": "`inlineSpan i` returns the source span of inline `i`.\n\n",
+     "page": "sig/MD_AST.md#val-inlinespan"
+    },
+    {
+     "kind": "val",
+     "name": "plainText",
+     "spec": "val plainText : inline list -> string",
+     "doc": "`plainText inlines` flattens `inlines` to plain UTF-8 text.\n\n**Example** `MdAst.plainText [MdAst.Text {text = \"Hi \", span = MdPos.emptySpan}, MdAst.Code {text = \"x\", span = MdPos.emptySpan}] = \"Hi x\"`\n\n",
+     "page": "sig/MD_AST.md#val-plaintext"
+    },
+    {
+     "kind": "val",
+     "name": "slugify",
+     "spec": "val slugify : string -> string",
+     "doc": "`slugify s` computes a GitHub-style lowercase ASCII/Unicode anchor slug.\n\n**Example** `MdAst.slugify \"Hello, World! 2.0\" = \"hello-world-20\"`\n\n",
+     "page": "sig/MD_AST.md#val-slugify"
+    },
+    {
+     "kind": "val",
+     "name": "mapInlines",
+     "spec": "val mapInlines : (inline -> inline) -> document -> document",
+     "doc": "`mapInlines f doc` transforms every inline node in `doc` bottom-up via `f`.\n\n",
+     "page": "sig/MD_AST.md#val-mapinlines"
+    },
+    {
+     "kind": "val",
+     "name": "foldBlocks",
+     "spec": "val foldBlocks : (block * 'a -> 'a) -> 'a -> document -> 'a",
+     "doc": "`foldBlocks f init doc` folds `f` pre-order over every block in `doc`.\n\n",
+     "page": "sig/MD_AST.md#val-foldblocks"
+    },
+    {
+     "kind": "val",
+     "name": "extractToc",
+     "spec": "val extractToc : document -> toc_entry list",
+     "doc": "`extractToc doc` extracts deduplicated heading TOC entries in document order.\n\n",
+     "page": "sig/MD_AST.md#val-extracttoc"
+    },
+    {
+     "kind": "val",
+     "name": "extractLinks",
+     "spec": "val extractLinks : document -> link_info list",
+     "doc": "`extractLinks doc` returns all links in `doc` in document order.\n\n",
+     "page": "sig/MD_AST.md#val-extractlinks"
+    },
+    {
+     "kind": "val",
+     "name": "extractImages",
+     "spec": "val extractImages : document -> image_info list",
+     "doc": "`extractImages doc` returns all images in `doc` in document order.\n\n",
+     "page": "sig/MD_AST.md#val-extractimages"
+    },
+    {
+     "kind": "val",
+     "name": "extractCodeBlocks",
+     "spec": "val extractCodeBlocks : document -> (string * string * MdPos.span) list",
+     "doc": "`extractCodeBlocks doc` returns `(info, text, span)` for every code block.\n\n",
+     "page": "sig/MD_AST.md#val-extractcodeblocks"
+    },
+    {
+     "kind": "val",
+     "name": "extractTasks",
+     "spec": "val extractTasks : document -> task_info list",
+     "doc": "`extractTasks doc` returns all GFM task list items with 0-based indices.\n\n",
+     "page": "sig/MD_AST.md#val-extracttasks"
+    },
+    {
+     "kind": "val",
+     "name": "lint",
+     "spec": "val lint : document -> MdPos.warning list",
+     "doc": "`lint doc` analyzes `doc` and returns non-fatal structural warnings.\n\n",
+     "page": "sig/MD_AST.md#val-lint"
+    }
+   ]
+  },
+  "MD_BUILD": {
+   "doc": "Validating SML '97 combinators for constructing CommonMark, GFM, and\nfrontmatter Markdown documents guaranteed to emit valid Markdown and HTML.\n\n",
+   "page": "sig/MD_BUILD.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "text",
+     "spec": "val text : string -> MdAst.inline",
+     "doc": "`text s` creates a validated UTF-8 text inline.\n\n**Raises** `MdPos.MdError` (`Utf8`) if `s` is ill-formed UTF-8.\n\n",
+     "page": "sig/MD_BUILD.md#val-text"
+    },
+    {
+     "kind": "val",
+     "name": "code",
+     "spec": "val code : string -> MdAst.inline",
+     "doc": "`code s` creates an inline code span.\n\n",
+     "page": "sig/MD_BUILD.md#val-code"
+    },
+    {
+     "kind": "val",
+     "name": "em",
+     "spec": "val em : MdAst.inline list -> MdAst.inline",
+     "doc": "`em xs` creates an emphasis inline (`*...*`).\n\n",
+     "page": "sig/MD_BUILD.md#val-em"
+    },
+    {
+     "kind": "val",
+     "name": "strong",
+     "spec": "val strong : MdAst.inline list -> MdAst.inline",
+     "doc": "`strong xs` creates a strong emphasis inline (`**...**`).\n\n",
+     "page": "sig/MD_BUILD.md#val-strong"
+    },
+    {
+     "kind": "val",
+     "name": "strike",
+     "spec": "val strike : MdAst.inline list -> MdAst.inline",
+     "doc": "`strike xs` creates a GFM strikethrough inline (`~~...~~`).\n\n",
+     "page": "sig/MD_BUILD.md#val-strike"
+    },
+    {
+     "kind": "val",
+     "name": "link",
+     "spec": "val link : {destination : string, title : string option, text : MdAst.inline list} -> MdAst.inline",
+     "doc": "`link {destination, title, text}` creates a hyperlink inline.\n\n",
+     "page": "sig/MD_BUILD.md#val-link"
+    },
+    {
+     "kind": "val",
+     "name": "image",
+     "spec": "val image : {source : string, title : string option, alt : MdAst.inline list} -> MdAst.inline",
+     "doc": "`image {source, title, alt}` creates an image inline.\n\n",
+     "page": "sig/MD_BUILD.md#val-image"
+    },
+    {
+     "kind": "val",
+     "name": "inlineHtml",
+     "spec": "val inlineHtml : string -> MdAst.inline",
+     "doc": "`inlineHtml h` creates a raw inline HTML node.\n\n",
+     "page": "sig/MD_BUILD.md#val-inlinehtml"
+    },
+    {
+     "kind": "val",
+     "name": "inlineMath",
+     "spec": "val inlineMath : string -> MdAst.inline",
+     "doc": "`inlineMath tex` creates an inline `$tex$` math node.\n\n",
+     "page": "sig/MD_BUILD.md#val-inlinemath"
+    },
+    {
+     "kind": "val",
+     "name": "footnoteRef",
+     "spec": "val footnoteRef : string -> MdAst.inline",
+     "doc": "`footnoteRef label` creates a `[^label]` footnote reference.\n\n",
+     "page": "sig/MD_BUILD.md#val-footnoteref"
+    },
+    {
+     "kind": "val",
+     "name": "softBreak",
+     "spec": "val softBreak : MdAst.inline",
+     "doc": "A soft line break inline.\n\n",
+     "page": "sig/MD_BUILD.md#val-softbreak"
+    },
+    {
+     "kind": "val",
+     "name": "hardBreak",
+     "spec": "val hardBreak : MdAst.inline",
+     "doc": "A hard line break inline.\n\n",
+     "page": "sig/MD_BUILD.md#val-hardbreak"
+    },
+    {
+     "kind": "val",
+     "name": "heading",
+     "spec": "val heading : int -> MdAst.inline list -> MdAst.block",
+     "doc": "`heading level xs` constructs a heading of level `1..6`.\n\n**Raises** `MdPos.MdError` (`Serialization`) if `level < 1` or `level > 6`.\n\n",
+     "page": "sig/MD_BUILD.md#val-heading"
+    },
+    {
+     "kind": "val",
+     "name": "headingWithId",
+     "spec": "val headingWithId : int -> string -> MdAst.inline list -> MdAst.block",
+     "doc": "`headingWithId level id xs` constructs a heading with explicit `{#id}`.\n\n",
+     "page": "sig/MD_BUILD.md#val-headingwithid"
+    },
+    {
+     "kind": "val",
+     "name": "para",
+     "spec": "val para : MdAst.inline list -> MdAst.block",
+     "doc": "`para xs` constructs a paragraph block.\n\n",
+     "page": "sig/MD_BUILD.md#val-para"
+    },
+    {
+     "kind": "val",
+     "name": "codeBlock",
+     "spec": "val codeBlock : {info : string, text : string} -> MdAst.block",
+     "doc": "`codeBlock {info, text}` constructs a fenced code block.\n\n",
+     "page": "sig/MD_BUILD.md#val-codeblock"
+    },
+    {
+     "kind": "val",
+     "name": "mathBlock",
+     "spec": "val mathBlock : string -> MdAst.block",
+     "doc": "`mathBlock tex` constructs a `$$tex$$` display math block.\n\n",
+     "page": "sig/MD_BUILD.md#val-mathblock"
+    },
+    {
+     "kind": "val",
+     "name": "htmlBlock",
+     "spec": "val htmlBlock : string -> MdAst.block",
+     "doc": "`htmlBlock h` constructs a raw HTML block.\n\n",
+     "page": "sig/MD_BUILD.md#val-htmlblock"
+    },
+    {
+     "kind": "val",
+     "name": "quote",
+     "spec": "val quote : MdAst.block list -> MdAst.block",
+     "doc": "`quote bs` constructs a block quote.\n\n",
+     "page": "sig/MD_BUILD.md#val-quote"
+    },
+    {
+     "kind": "val",
+     "name": "alert",
+     "spec": "val alert : MdAst.alert_kind -> MdAst.block list -> MdAst.block",
+     "doc": "`alert kind bs` constructs a GitHub callout alert (`> [!NOTE]`, etc.).\n\n",
+     "page": "sig/MD_BUILD.md#val-alert"
+    },
+    {
+     "kind": "val",
+     "name": "bulletList",
+     "spec": "val bulletList : MdAst.block list list -> MdAst.block",
+     "doc": "`bulletList items` constructs a tight unordered bullet list.\n\n",
+     "page": "sig/MD_BUILD.md#val-bulletlist"
+    },
+    {
+     "kind": "val",
+     "name": "orderedList",
+     "spec": "val orderedList : int -> MdAst.block list list -> MdAst.block",
+     "doc": "`orderedList start items` constructs a tight ordered list starting at `start`.\n\n",
+     "page": "sig/MD_BUILD.md#val-orderedlist"
+    },
+    {
+     "kind": "val",
+     "name": "taskList",
+     "spec": "val taskList : (bool * MdAst.block list) list -> MdAst.block",
+     "doc": "`taskList items` constructs a GFM task list of `(checked, blocks)` items.\n\n",
+     "page": "sig/MD_BUILD.md#val-tasklist"
+    },
+    {
+     "kind": "val",
+     "name": "table",
+     "spec": "val table : {\n  align : MdAst.alignment list,\n  header : MdAst.inline list list,\n  rows : MdAst.inline list list list\n} -> MdAst.block",
+     "doc": "`table {align, header, rows}` constructs a validated GFM pipe table.\n\n**Raises** `MdPos.MdError` (`Serialization`) if `header` is empty or `align`\nlength mismatches `header`.\n\n",
+     "page": "sig/MD_BUILD.md#val-table"
+    },
+    {
+     "kind": "val",
+     "name": "defList",
+     "spec": "val defList : (MdAst.inline list * MdAst.block list list) list -> MdAst.block",
+     "doc": "`defList entries` constructs a definition list.\n\n",
+     "page": "sig/MD_BUILD.md#val-deflist"
+    },
+    {
+     "kind": "val",
+     "name": "rule",
+     "spec": "val rule : MdAst.block",
+     "doc": "A thematic break (`---`) block.\n\n",
+     "page": "sig/MD_BUILD.md#val-rule"
+    },
+    {
+     "kind": "val",
+     "name": "yamlFrontmatter",
+     "spec": "val yamlFrontmatter : Yaml.value -> MdAst.frontmatter",
+     "doc": "`yamlFrontmatter v` constructs a YAML frontmatter block from `Yaml.value`.\n\n",
+     "page": "sig/MD_BUILD.md#val-yamlfrontmatter"
+    },
+    {
+     "kind": "val",
+     "name": "tomlFrontmatter",
+     "spec": "val tomlFrontmatter : Toml.value -> MdAst.frontmatter",
+     "doc": "`tomlFrontmatter v` constructs a TOML frontmatter block from `Toml.value`.\n\n",
+     "page": "sig/MD_BUILD.md#val-tomlfrontmatter"
+    },
+    {
+     "kind": "val",
+     "name": "jsonFrontmatter",
+     "spec": "val jsonFrontmatter : Json.value -> MdAst.frontmatter",
+     "doc": "`jsonFrontmatter v` constructs a JSON frontmatter block from `Json.value`.\n\n",
+     "page": "sig/MD_BUILD.md#val-jsonfrontmatter"
+    },
+    {
+     "kind": "val",
+     "name": "doc",
+     "spec": "val doc : MdAst.block list -> MdAst.document",
+     "doc": "`doc blocks` constructs a Markdown document without frontmatter.\n\n**Example** `Md.toHtml (MdBuild.doc [MdBuild.heading 1 [MdBuild.text \"Hi\"]]) = \"<h1>Hi</h1>\\n\"`\n\n",
+     "page": "sig/MD_BUILD.md#val-doc"
+    },
+    {
+     "kind": "val",
+     "name": "docWith",
+     "spec": "val docWith : {\n  frontmatter : MdAst.frontmatter option,\n  blocks : MdAst.block list,\n  linkDefs : MdAst.link_def list,\n  footnotes : MdAst.footnote_def list\n} -> MdAst.document",
+     "doc": "`docWith spec` constructs a full Markdown document with optional\nfrontmatter, link definitions, and footnotes.\n\n",
+     "page": "sig/MD_BUILD.md#val-docwith"
+    }
+   ]
+  },
+  "MD_CONFIG": {
+   "doc": "Forward-compatible configuration, extension toggles, HTML/Markdown output\noptions, and resource bounds for `lib/markdown`.\n\n`config` is abstract so future Markdown extensions or rendering options can\nbe added without breaking SML '97 callers.\n\n",
+   "page": "sig/MD_CONFIG.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "heading_style",
+     "spec": "datatype heading_style =\n    Atx\n  | Setext",
+     "doc": "Preferred heading syntax when serializing Markdown.\n\n",
+     "page": "sig/MD_CONFIG.md#type-heading_style"
+    },
+    {
+     "kind": "datatype",
+     "name": "bullet_char",
+     "spec": "datatype bullet_char =\n    Dash\n  | Asterisk\n  | Plus",
+     "doc": "Preferred bullet marker when serializing unordered lists.\n\n",
+     "page": "sig/MD_CONFIG.md#type-bullet_char"
+    },
+    {
+     "kind": "datatype",
+     "name": "fence_char",
+     "spec": "datatype fence_char =\n    Backtick\n  | Tilde",
+     "doc": "Preferred fence character when serializing fenced code blocks.\n\n",
+     "page": "sig/MD_CONFIG.md#type-fence_char"
+    },
+    {
+     "kind": "datatype",
+     "name": "emphasis_char",
+     "spec": "datatype emphasis_char =\n    EmAsterisk\n  | EmUnderscore",
+     "doc": "Preferred emphasis delimiter when serializing Markdown.\n\n",
+     "page": "sig/MD_CONFIG.md#type-emphasis_char"
+    },
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  maxDepth : int option,\n  maxBlocks : int option,\n  maxInlines : int option,\n  maxLinkDefs : int option,\n  maxTableCols : int option,\n  maxInputBytes : int option\n}",
+     "doc": "Configurable DoS and memory-safety resource bounds.\n\n",
+     "page": "sig/MD_CONFIG.md#type-limits"
+    },
+    {
+     "kind": "type",
+     "name": "html_config",
+     "spec": "type html_config = {\n  unsafeHtml : bool,\n  tagFilter : bool,\n  xhtml : bool,\n  headingIds : bool,\n  softBreak : string,\n  hardBreak : string\n}",
+     "doc": "Options controlling CommonMark / GFM HTML rendering.\n\n",
+     "page": "sig/MD_CONFIG.md#type-html_config"
+    },
+    {
+     "kind": "type",
+     "name": "emit_config",
+     "spec": "type emit_config = {\n  width : int,\n  headingStyle : heading_style,\n  bullet : bullet_char,\n  fence : fence_char,\n  emphasis : emphasis_char,\n  alignTables : bool,\n  lineEnding : string\n}",
+     "doc": "Options controlling Markdown serialization (`Md.encodeWith`).\n\n",
+     "page": "sig/MD_CONFIG.md#type-emit_config"
+    },
+    {
+     "kind": "type",
+     "name": "config",
+     "spec": "type config",
+     "doc": "Abstract parser and extension configuration.\n\n",
+     "page": "sig/MD_CONFIG.md#type-config"
+    },
+    {
+     "kind": "val",
+     "name": "commonmark",
+     "spec": "val commonmark : config",
+     "doc": "Strict CommonMark 0.31.2 configuration (all GFM and extra extensions off).\n\n",
+     "page": "sig/MD_CONFIG.md#val-commonmark"
+    },
+    {
+     "kind": "val",
+     "name": "gfm",
+     "spec": "val gfm : config",
+     "doc": "Default GitHub Flavored Markdown 0.29.0-gfm.13 preset.\n\nEnables tables, strikethrough, task lists, extended autolinks, and GFM\ntagfilter while keeping extra extensions opt-in.\n\n",
+     "page": "sig/MD_CONFIG.md#val-gfm"
+    },
+    {
+     "kind": "val",
+     "name": "default",
+     "spec": "val default : config",
+     "doc": "Alias for `gfm` (default configuration).\n\n",
+     "page": "sig/MD_CONFIG.md#val-default"
+    },
+    {
+     "kind": "val",
+     "name": "full",
+     "spec": "val full : config",
+     "doc": "Full modern Markdown preset (GFM 0.29 plus YAML/TOML/JSON frontmatter,\nfootnotes, heading IDs, math, GitHub alerts, smart punctuation, and\ndefinition lists).\n\n",
+     "page": "sig/MD_CONFIG.md#val-full"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLimits",
+     "spec": "val defaultLimits : limits",
+     "doc": "Safe default resource bounds preventing pathological nesting and floods.\n\n",
+     "page": "sig/MD_CONFIG.md#val-defaultlimits"
+    },
+    {
+     "kind": "val",
+     "name": "unlimited",
+     "spec": "val unlimited : limits",
+     "doc": "Unbounded limits for trusted large streaming inputs (`MdStream`).\n\n",
+     "page": "sig/MD_CONFIG.md#val-unlimited"
+    },
+    {
+     "kind": "val",
+     "name": "commonmarkHtml",
+     "spec": "val commonmarkHtml : html_config",
+     "doc": "Strict CommonMark 0.31.2 HTML options (`unsafeHtml = true`,\n`tagFilter = false`, `headingIds = false`).\n\n",
+     "page": "sig/MD_CONFIG.md#val-commonmarkhtml"
+    },
+    {
+     "kind": "val",
+     "name": "gfmHtml",
+     "spec": "val gfmHtml : html_config",
+     "doc": "Default GFM 0.29 HTML options (`unsafeHtml = true`, `tagFilter = true`,\n`headingIds = false`).\n\n",
+     "page": "sig/MD_CONFIG.md#val-gfmhtml"
+    },
+    {
+     "kind": "val",
+     "name": "safeHtml",
+     "spec": "val safeHtml : html_config",
+     "doc": "Safe default HTML options (`unsafeHtml = false`, `tagFilter = true`,\n`headingIds = true`).\n\n",
+     "page": "sig/MD_CONFIG.md#val-safehtml"
+    },
+    {
+     "kind": "val",
+     "name": "defaultEmit",
+     "spec": "val defaultEmit : emit_config",
+     "doc": "Default Markdown serialization options (`width = 80`, `Atx`, `Dash`,\n`Backtick`, `EmAsterisk`, `alignTables = true`, LF).\n\n",
+     "page": "sig/MD_CONFIG.md#val-defaultemit"
+    },
+    {
+     "kind": "val",
+     "name": "withTables",
+     "spec": "val withTables : bool -> config -> config",
+     "doc": "`withTables b cfg` enables or disables GFM pipe tables.\n\n",
+     "page": "sig/MD_CONFIG.md#val-withtables"
+    },
+    {
+     "kind": "val",
+     "name": "withStrikethrough",
+     "spec": "val withStrikethrough : bool -> config -> config",
+     "doc": "`withStrikethrough b cfg` enables or disables GFM `~`/`~~` strikethrough.\n\n",
+     "page": "sig/MD_CONFIG.md#val-withstrikethrough"
+    },
+    {
+     "kind": "val",
+     "name": "withTaskLists",
+     "spec": "val withTaskLists : bool -> config -> config",
+     "doc": "`withTaskLists b cfg` enables or disables GFM `- [ ]`/`- [x]` task items.\n\n",
+     "page": "sig/MD_CONFIG.md#val-withtasklists"
+    },
+    {
+     "kind": "val",
+     "name": "withAutolinks",
+     "spec": "val withAutolinks : bool -> config -> config",
+     "doc": "`withAutolinks b cfg` enables or disables GFM extended autolinks.\n\n",
+     "page": "sig/MD_CONFIG.md#val-withautolinks"
+    },
+    {
+     "kind": "val",
+     "name": "withTagFilter",
+     "spec": "val withTagFilter : bool -> config -> config",
+     "doc": "`withTagFilter b cfg` enables or disables GFM disallowed raw-HTML filtering.\n\n",
+     "page": "sig/MD_CONFIG.md#val-withtagfilter"
+    },
+    {
+     "kind": "val",
+     "name": "withFrontmatter",
+     "spec": "val withFrontmatter : bool -> config -> config",
+     "doc": "`withFrontmatter b cfg` enables or disables YAML/TOML/JSON frontmatter.\n\n",
+     "page": "sig/MD_CONFIG.md#val-withfrontmatter"
+    },
+    {
+     "kind": "val",
+     "name": "withFootnotes",
+     "spec": "val withFootnotes : bool -> config -> config",
+     "doc": "`withFootnotes b cfg` enables or disables `[^id]` footnotes.\n\n",
+     "page": "sig/MD_CONFIG.md#val-withfootnotes"
+    },
+    {
+     "kind": "val",
+     "name": "withHeadingIds",
+     "spec": "val withHeadingIds : bool -> config -> config",
+     "doc": "`withHeadingIds b cfg` enables or disables `{#id}` and auto-slug heading IDs.\n\n",
+     "page": "sig/MD_CONFIG.md#val-withheadingids"
+    },
+    {
+     "kind": "val",
+     "name": "withMath",
+     "spec": "val withMath : bool -> config -> config",
+     "doc": "`withMath b cfg` enables or disables `$inline$` and `$$display$$` math.\n\n",
+     "page": "sig/MD_CONFIG.md#val-withmath"
+    },
+    {
+     "kind": "val",
+     "name": "withAlerts",
+     "spec": "val withAlerts : bool -> config -> config",
+     "doc": "`withAlerts b cfg` enables or disables GitHub `> [!NOTE]` callout blocks.\n\n",
+     "page": "sig/MD_CONFIG.md#val-withalerts"
+    },
+    {
+     "kind": "val",
+     "name": "withSmartPunct",
+     "spec": "val withSmartPunct : bool -> config -> config",
+     "doc": "`withSmartPunct b cfg` enables or disables smart dashes, ellipses, and quotes.\n\n",
+     "page": "sig/MD_CONFIG.md#val-withsmartpunct"
+    },
+    {
+     "kind": "val",
+     "name": "withDefLists",
+     "spec": "val withDefLists : bool -> config -> config",
+     "doc": "`withDefLists b cfg` enables or disables `Term\\n: Definition` lists.\n\n",
+     "page": "sig/MD_CONFIG.md#val-withdeflists"
+    },
+    {
+     "kind": "val",
+     "name": "withSourceName",
+     "spec": "val withSourceName : string option -> config -> config",
+     "doc": "`withSourceName name cfg` attaches a file or stream name to all spans.\n\n",
+     "page": "sig/MD_CONFIG.md#val-withsourcename"
+    },
+    {
+     "kind": "val",
+     "name": "withLimits",
+     "spec": "val withLimits : limits -> config -> config",
+     "doc": "`withLimits lim cfg` sets parser resource bounds.\n\n",
+     "page": "sig/MD_CONFIG.md#val-withlimits"
+    },
+    {
+     "kind": "val",
+     "name": "tablesOf",
+     "spec": "val tablesOf : config -> bool",
+     "doc": "`tablesOf cfg` is `true` iff GFM tables are enabled.\n\n**Example** `MdConfig.tablesOf MdConfig.gfm andalso not (MdConfig.tablesOf MdConfig.commonmark)`\n\n",
+     "page": "sig/MD_CONFIG.md#val-tablesof"
+    },
+    {
+     "kind": "val",
+     "name": "strikethroughOf",
+     "spec": "val strikethroughOf : config -> bool",
+     "doc": "`strikethroughOf cfg` is `true` iff GFM strikethrough is enabled.\n\n",
+     "page": "sig/MD_CONFIG.md#val-strikethroughof"
+    },
+    {
+     "kind": "val",
+     "name": "taskListsOf",
+     "spec": "val taskListsOf : config -> bool",
+     "doc": "`taskListsOf cfg` is `true` iff GFM task list items are enabled.\n\n",
+     "page": "sig/MD_CONFIG.md#val-tasklistsof"
+    },
+    {
+     "kind": "val",
+     "name": "autolinksOf",
+     "spec": "val autolinksOf : config -> bool",
+     "doc": "`autolinksOf cfg` is `true` iff GFM extended autolinks are enabled.\n\n",
+     "page": "sig/MD_CONFIG.md#val-autolinksof"
+    },
+    {
+     "kind": "val",
+     "name": "tagFilterOf",
+     "spec": "val tagFilterOf : config -> bool",
+     "doc": "`tagFilterOf cfg` is `true` iff GFM raw-HTML tagfilter is enabled.\n\n",
+     "page": "sig/MD_CONFIG.md#val-tagfilterof"
+    },
+    {
+     "kind": "val",
+     "name": "frontmatterOf",
+     "spec": "val frontmatterOf : config -> bool",
+     "doc": "`frontmatterOf cfg` is `true` iff YAML/TOML/JSON frontmatter is enabled.\n\n",
+     "page": "sig/MD_CONFIG.md#val-frontmatterof"
+    },
+    {
+     "kind": "val",
+     "name": "footnotesOf",
+     "spec": "val footnotesOf : config -> bool",
+     "doc": "`footnotesOf cfg` is `true` iff footnotes are enabled.\n\n",
+     "page": "sig/MD_CONFIG.md#val-footnotesof"
+    },
+    {
+     "kind": "val",
+     "name": "headingIdsOf",
+     "spec": "val headingIdsOf : config -> bool",
+     "doc": "`headingIdsOf cfg` is `true` iff heading IDs/slugs are enabled.\n\n",
+     "page": "sig/MD_CONFIG.md#val-headingidsof"
+    },
+    {
+     "kind": "val",
+     "name": "mathOf",
+     "spec": "val mathOf : config -> bool",
+     "doc": "`mathOf cfg` is `true` iff `$...$` / `$$...$$` math is enabled.\n\n",
+     "page": "sig/MD_CONFIG.md#val-mathof"
+    },
+    {
+     "kind": "val",
+     "name": "alertsOf",
+     "spec": "val alertsOf : config -> bool",
+     "doc": "`alertsOf cfg` is `true` iff GitHub callout alerts are enabled.\n\n",
+     "page": "sig/MD_CONFIG.md#val-alertsof"
+    },
+    {
+     "kind": "val",
+     "name": "smartPunctOf",
+     "spec": "val smartPunctOf : config -> bool",
+     "doc": "`smartPunctOf cfg` is `true` iff smart punctuation is enabled.\n\n",
+     "page": "sig/MD_CONFIG.md#val-smartpunctof"
+    },
+    {
+     "kind": "val",
+     "name": "defListsOf",
+     "spec": "val defListsOf : config -> bool",
+     "doc": "`defListsOf cfg` is `true` iff definition lists are enabled.\n\n",
+     "page": "sig/MD_CONFIG.md#val-deflistsof"
+    },
+    {
+     "kind": "val",
+     "name": "sourceNameOf",
+     "spec": "val sourceNameOf : config -> string option",
+     "doc": "`sourceNameOf cfg` returns the source name attached to spans, if any.\n\n",
+     "page": "sig/MD_CONFIG.md#val-sourcenameof"
+    },
+    {
+     "kind": "val",
+     "name": "limitsOf",
+     "spec": "val limitsOf : config -> limits",
+     "doc": "`limitsOf cfg` returns the active resource limits of `cfg`.\n\n",
+     "page": "sig/MD_CONFIG.md#val-limitsof"
+    }
+   ]
+  },
+  "MD_CURSOR": {
+   "doc": "Pure functional Huet zipper over `MdDoc.doc`.\n\nProvides O(1) parent, child, and sibling navigation across top-level blocks\nand nested heading sections together with local lossless CST edits, mirroring\n`XmlCursor`, `YamlCursor`, and `TomlCursor`.\n\n",
+   "page": "sig/MD_CURSOR.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "cursor",
+     "spec": "type cursor",
+     "doc": "A pure cursor focused on the document root, a heading section, or a block.\n\n",
+     "page": "sig/MD_CURSOR.md#type-cursor"
+    },
+    {
+     "kind": "val",
+     "name": "fromDoc",
+     "spec": "val fromDoc : MdDoc.doc -> cursor",
+     "doc": "`fromDoc d` focuses on the document root of `d`.\n\n",
+     "page": "sig/MD_CURSOR.md#val-fromdoc"
+    },
+    {
+     "kind": "val",
+     "name": "currentBlock",
+     "spec": "val currentBlock : cursor -> MdAst.block option",
+     "doc": "`currentBlock c` returns `SOME b` when focused on a block or section heading.\n\n",
+     "page": "sig/MD_CURSOR.md#val-currentblock"
+    },
+    {
+     "kind": "val",
+     "name": "currentIndex",
+     "spec": "val currentIndex : cursor -> int option",
+     "doc": "`currentIndex c` returns `SOME i` when focused on top-level block `i`.\n\n",
+     "page": "sig/MD_CURSOR.md#val-currentindex"
+    },
+    {
+     "kind": "val",
+     "name": "path",
+     "spec": "val path : cursor -> MdPath.path",
+     "doc": "`path c` returns the concrete `MdPath.path` from root to `c`.\n\n",
+     "page": "sig/MD_CURSOR.md#val-path"
+    },
+    {
+     "kind": "val",
+     "name": "parent",
+     "spec": "val parent : cursor -> cursor option",
+     "doc": "`parent c` moves up to the enclosing section or root, or `NONE` at root.\n\n",
+     "page": "sig/MD_CURSOR.md#val-parent"
+    },
+    {
+     "kind": "val",
+     "name": "root",
+     "spec": "val root : cursor -> cursor",
+     "doc": "`root c` moves back to the document root.\n\n",
+     "page": "sig/MD_CURSOR.md#val-root"
+    },
+    {
+     "kind": "val",
+     "name": "downSection",
+     "spec": "val downSection : cursor * string -> cursor option",
+     "doc": "`downSection (c, headingOrSlug)` moves to child section matching `headingOrSlug`.\n\n",
+     "page": "sig/MD_CURSOR.md#val-downsection"
+    },
+    {
+     "kind": "val",
+     "name": "downBlock",
+     "spec": "val downBlock : cursor * int -> cursor option",
+     "doc": "`downBlock (c, i)` moves to the `i`\\-th block in the current scope.\n\n",
+     "page": "sig/MD_CURSOR.md#val-downblock"
+    },
+    {
+     "kind": "val",
+     "name": "firstChild",
+     "spec": "val firstChild : cursor -> cursor option",
+     "doc": "`firstChild c` moves to the first child block in the current scope.\n\n",
+     "page": "sig/MD_CURSOR.md#val-firstchild"
+    },
+    {
+     "kind": "val",
+     "name": "lastChild",
+     "spec": "val lastChild : cursor -> cursor option",
+     "doc": "`lastChild c` moves to the last child block in the current scope.\n\n",
+     "page": "sig/MD_CURSOR.md#val-lastchild"
+    },
+    {
+     "kind": "val",
+     "name": "nextSibling",
+     "spec": "val nextSibling : cursor -> cursor option",
+     "doc": "`nextSibling c` moves to the next sibling block in the current scope.\n\n",
+     "page": "sig/MD_CURSOR.md#val-nextsibling"
+    },
+    {
+     "kind": "val",
+     "name": "prevSibling",
+     "spec": "val prevSibling : cursor -> cursor option",
+     "doc": "`prevSibling c` moves to the previous sibling block in the current scope.\n\n",
+     "page": "sig/MD_CURSOR.md#val-prevsibling"
+    },
+    {
+     "kind": "val",
+     "name": "children",
+     "spec": "val children : cursor -> cursor list",
+     "doc": "`children c` returns cursors for all direct blocks in the current scope.\n\n",
+     "page": "sig/MD_CURSOR.md#val-children"
+    },
+    {
+     "kind": "val",
+     "name": "replaceBlock",
+     "spec": "val replaceBlock : MdAst.block -> cursor -> cursor",
+     "doc": "`replaceBlock b c` replaces the focused block with `b` in place.\n\n",
+     "page": "sig/MD_CURSOR.md#val-replaceblock"
+    },
+    {
+     "kind": "val",
+     "name": "insertAfter",
+     "spec": "val insertAfter : MdAst.block -> cursor -> cursor",
+     "doc": "`insertAfter b c` inserts `b` immediately after the focused block.\n\n",
+     "page": "sig/MD_CURSOR.md#val-insertafter"
+    },
+    {
+     "kind": "val",
+     "name": "insertBefore",
+     "spec": "val insertBefore : MdAst.block -> cursor -> cursor",
+     "doc": "`insertBefore b c` inserts `b` immediately before the focused block.\n\n",
+     "page": "sig/MD_CURSOR.md#val-insertbefore"
+    },
+    {
+     "kind": "val",
+     "name": "delete",
+     "spec": "val delete : cursor -> cursor option",
+     "doc": "`delete c` removes the focused block and focuses on its parent (or `NONE` at root).\n\n",
+     "page": "sig/MD_CURSOR.md#val-delete"
+    },
+    {
+     "kind": "val",
+     "name": "toDoc",
+     "spec": "val toDoc : cursor -> MdDoc.doc",
+     "doc": "`toDoc c` zips `c` back to the root and returns the updated lossless `MdDoc.doc`.\n\n",
+     "page": "sig/MD_CURSOR.md#val-todoc"
+    }
+   ]
+  },
+  "MD_DOC": {
+   "doc": "Lossless span-preserving Concrete Syntax Tree (CST) for minimal-diff updates\nof CommonMark, GFM, and YAML/TOML-frontmatter Markdown files.\n\nUntouched blocks, sections, prose wrapping, heading/bullet/fence styles,\nHTML comments, blank lines, line endings, and frontmatter comments re-emit\nbyte-for-byte verbatim (`MdDoc.toString (MdDoc.parse s) = s`).\n\n",
+   "page": "sig/MD_DOC.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "doc",
+     "spec": "type doc",
+     "doc": "An immutable lossless CST for a Markdown document.\n\n",
+     "page": "sig/MD_DOC.md#type-doc"
+    },
+    {
+     "kind": "type",
+     "name": "diff_stats",
+     "spec": "type diff_stats = {\n  totalBytes : int,\n  preservedBytes : int,\n  rewrittenBlocks : int,\n  insertedBlocks : int,\n  deletedBlocks : int,\n  frontmatterTouched : bool\n}",
+     "doc": "Diff summary reporting how much of the original source stayed verbatim.\n\n",
+     "page": "sig/MD_DOC.md#type-diff_stats"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> doc",
+     "doc": "`parse s` parses a lossless CST from `s` under `MdConfig.full`.\n\nSatisfies the exact round-trip identity `toString (parse s) = s` on zero edits.\n\n**Raises** `MdPos.MdError` on UTF-8, frontmatter, or resource limit errors.\n\n**Example** `let val s = \"# Hi\\n\\nKeep *exact* formatting.\\n\" in MdDoc.toString (MdDoc.parse s) = s end`\n\n",
+     "page": "sig/MD_DOC.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "parseWith",
+     "spec": "val parseWith : MdConfig.config -> string -> doc",
+     "doc": "`parseWith cfg s` parses a lossless CST from `s` under `cfg`.\n\n",
+     "page": "sig/MD_DOC.md#val-parsewith"
+    },
+    {
+     "kind": "val",
+     "name": "parseBytes",
+     "spec": "val parseBytes : MdConfig.config -> Word8Vector.vector -> doc",
+     "doc": "`parseBytes cfg bytes` parses a lossless CST from UTF-8 `bytes`.\n\n",
+     "page": "sig/MD_DOC.md#val-parsebytes"
+    },
+    {
+     "kind": "val",
+     "name": "parseFile",
+     "spec": "val parseFile : MdConfig.config -> string -> doc",
+     "doc": "`parseFile cfg path` reads and parses a lossless CST from `path`.\n\n",
+     "page": "sig/MD_DOC.md#val-parsefile"
+    },
+    {
+     "kind": "val",
+     "name": "fromAst",
+     "spec": "val fromAst : MdConfig.emit_config -> MdAst.document -> doc",
+     "doc": "`fromAst opts d` constructs a fresh `doc` formatted according to `opts`.\n\n",
+     "page": "sig/MD_DOC.md#val-fromast"
+    },
+    {
+     "kind": "val",
+     "name": "toAst",
+     "spec": "val toAst : doc -> MdAst.document",
+     "doc": "`toAst d` parses/projects `d` into a full `MdAst.document`.\n\n",
+     "page": "sig/MD_DOC.md#val-toast"
+    },
+    {
+     "kind": "val",
+     "name": "frontmatter",
+     "spec": "val frontmatter : doc -> MdAst.frontmatter option",
+     "doc": "`frontmatter d` returns the raw frontmatter record of `d`, if present.\n\n",
+     "page": "sig/MD_DOC.md#val-frontmatter"
+    },
+    {
+     "kind": "val",
+     "name": "yamlFrontmatter",
+     "spec": "val yamlFrontmatter : doc -> Yaml.value option",
+     "doc": "`yamlFrontmatter d` parses `d`'s YAML frontmatter into a `Yaml.value`, or `NONE`.\n\n",
+     "page": "sig/MD_DOC.md#val-yamlfrontmatter"
+    },
+    {
+     "kind": "val",
+     "name": "tomlFrontmatter",
+     "spec": "val tomlFrontmatter : doc -> Toml.value option",
+     "doc": "`tomlFrontmatter d` parses `d`'s TOML frontmatter into a `Toml.value`, or `NONE`.\n\n",
+     "page": "sig/MD_DOC.md#val-tomlfrontmatter"
+    },
+    {
+     "kind": "val",
+     "name": "jsonFrontmatter",
+     "spec": "val jsonFrontmatter : doc -> Json.value option",
+     "doc": "`jsonFrontmatter d` parses `d`'s JSON frontmatter into a `Json.value`, or `NONE`.\n\n",
+     "page": "sig/MD_DOC.md#val-jsonfrontmatter"
+    },
+    {
+     "kind": "val",
+     "name": "blockCount",
+     "spec": "val blockCount : doc -> int",
+     "doc": "`blockCount d` returns the number of top-level blocks in `d`.\n\n",
+     "page": "sig/MD_DOC.md#val-blockcount"
+    },
+    {
+     "kind": "val",
+     "name": "blockAt",
+     "spec": "val blockAt : doc * int -> MdAst.block option",
+     "doc": "`blockAt (d, idx)` returns top-level block `idx` (0-based), or `NONE`.\n\n",
+     "page": "sig/MD_DOC.md#val-blockat"
+    },
+    {
+     "kind": "val",
+     "name": "toc",
+     "spec": "val toc : doc -> MdAst.toc_entry list",
+     "doc": "`toc d` extracts deduplicated TOC entries from `d`.\n\n",
+     "page": "sig/MD_DOC.md#val-toc"
+    },
+    {
+     "kind": "val",
+     "name": "updateYamlFrontmatter",
+     "spec": "val updateYamlFrontmatter : doc * (YamlDoc.doc -> YamlDoc.doc) -> doc",
+     "doc": "`updateYamlFrontmatter (d, f)` applies lossless `YamlDoc` edit `f` to `d`'s\n`---` YAML frontmatter, preserving frontmatter comments and 100% of body bytes.\n\n**Raises** `MdPos.MdError` (`Frontmatter`) if `d` lacks YAML frontmatter.\n\n",
+     "page": "sig/MD_DOC.md#val-updateyamlfrontmatter"
+    },
+    {
+     "kind": "val",
+     "name": "updateTomlFrontmatter",
+     "spec": "val updateTomlFrontmatter : doc * (TomlDoc.doc -> TomlDoc.doc) -> doc",
+     "doc": "`updateTomlFrontmatter (d, f)` applies lossless `TomlDoc` edit `f` to `d`'s\n`+++` TOML frontmatter, preserving frontmatter comments and 100% of body bytes.\n\n**Raises** `MdPos.MdError` (`Frontmatter`) if `d` lacks TOML frontmatter.\n\n",
+     "page": "sig/MD_DOC.md#val-updatetomlfrontmatter"
+    },
+    {
+     "kind": "val",
+     "name": "setFrontmatter",
+     "spec": "val setFrontmatter : doc * MdAst.frontmatter -> doc",
+     "doc": "`setFrontmatter (d, fm)` replaces or inserts typed frontmatter `fm` at top.\n\n",
+     "page": "sig/MD_DOC.md#val-setfrontmatter"
+    },
+    {
+     "kind": "val",
+     "name": "deleteFrontmatter",
+     "spec": "val deleteFrontmatter : doc -> doc",
+     "doc": "`deleteFrontmatter d` removes frontmatter from `d`, keeping body verbatim.\n\n",
+     "page": "sig/MD_DOC.md#val-deletefrontmatter"
+    },
+    {
+     "kind": "val",
+     "name": "setBlock",
+     "spec": "val setBlock : doc * int * MdAst.block -> doc",
+     "doc": "`setBlock (d, idx, b)` replaces top-level block `idx` with `b`.\n\n",
+     "page": "sig/MD_DOC.md#val-setblock"
+    },
+    {
+     "kind": "val",
+     "name": "insertBlockBefore",
+     "spec": "val insertBlockBefore : doc * int * MdAst.block -> doc",
+     "doc": "`insertBlockBefore (d, idx, b)` inserts `b` before top-level block `idx`.\n\n",
+     "page": "sig/MD_DOC.md#val-insertblockbefore"
+    },
+    {
+     "kind": "val",
+     "name": "insertBlockAfter",
+     "spec": "val insertBlockAfter : doc * int * MdAst.block -> doc",
+     "doc": "`insertBlockAfter (d, idx, b)` inserts `b` after top-level block `idx`.\n\n",
+     "page": "sig/MD_DOC.md#val-insertblockafter"
+    },
+    {
+     "kind": "val",
+     "name": "appendBlock",
+     "spec": "val appendBlock : doc * MdAst.block -> doc",
+     "doc": "`appendBlock (d, b)` appends `b` at the end of `d`.\n\n",
+     "page": "sig/MD_DOC.md#val-appendblock"
+    },
+    {
+     "kind": "val",
+     "name": "deleteBlock",
+     "spec": "val deleteBlock : doc * int -> doc",
+     "doc": "`deleteBlock (d, idx)` deletes top-level block `idx`.\n\n",
+     "page": "sig/MD_DOC.md#val-deleteblock"
+    },
+    {
+     "kind": "val",
+     "name": "setSection",
+     "spec": "val setSection : doc * MdPath.path * MdAst.block list -> doc",
+     "doc": "`setSection (d, p, bodyBlocks)` replaces the body blocks under section `p`\nwhile keeping its heading and all sibling sections verbatim.\n\n",
+     "page": "sig/MD_DOC.md#val-setsection"
+    },
+    {
+     "kind": "val",
+     "name": "appendToSection",
+     "spec": "val appendToSection : doc * MdPath.path * MdAst.block -> doc",
+     "doc": "`appendToSection (d, p, b)` appends `b` to the end of section `p`.\n\n",
+     "page": "sig/MD_DOC.md#val-appendtosection"
+    },
+    {
+     "kind": "val",
+     "name": "insertSectionAfter",
+     "spec": "val insertSectionAfter : doc * MdPath.path * MdAst.block * MdAst.block list -> doc",
+     "doc": "`insertSectionAfter (d, p, heading, body)` inserts a new section directly\nafter section `p`.\n\n",
+     "page": "sig/MD_DOC.md#val-insertsectionafter"
+    },
+    {
+     "kind": "val",
+     "name": "deleteSection",
+     "spec": "val deleteSection : doc * MdPath.path -> doc",
+     "doc": "`deleteSection (d, p)` deletes section `p` and all its nested subsections.\n\n",
+     "page": "sig/MD_DOC.md#val-deletesection"
+    },
+    {
+     "kind": "val",
+     "name": "renameHeading",
+     "spec": "val renameHeading : doc * MdPath.path * MdAst.inline list -> doc",
+     "doc": "`renameHeading (d, p, newTitle)` renames section `p`'s heading text in place,\npreserving its heading level and ATX/Setext presentation style.\n\n",
+     "page": "sig/MD_DOC.md#val-renameheading"
+    },
+    {
+     "kind": "val",
+     "name": "setTaskChecked",
+     "spec": "val setTaskChecked : doc * int * bool -> doc",
+     "doc": "`setTaskChecked (d, taskIdx, checked)` toggles the `taskIdx`\\-th GFM task\ncheckbox (`[ ]` \\<-\\> `[x]`) in place with a 1-byte minimal diff.\n\n",
+     "page": "sig/MD_DOC.md#val-settaskchecked"
+    },
+    {
+     "kind": "val",
+     "name": "setTableCell",
+     "spec": "val setTableCell : doc * int * int * int * MdAst.inline list -> doc",
+     "doc": "`setTableCell (d, tableBlockIdx, rowIdx, colIdx, cell)` updates one cell of\nthe GFM table at `tableBlockIdx` (`rowIdx = ~1` targets header).\n\n",
+     "page": "sig/MD_DOC.md#val-settablecell"
+    },
+    {
+     "kind": "val",
+     "name": "appendTableRow",
+     "spec": "val appendTableRow : doc * int * MdAst.inline list list -> doc",
+     "doc": "`appendTableRow (d, tableBlockIdx, row)` appends a formatted row to the\nGFM table at `tableBlockIdx`.\n\n",
+     "page": "sig/MD_DOC.md#val-appendtablerow"
+    },
+    {
+     "kind": "val",
+     "name": "deleteTableRow",
+     "spec": "val deleteTableRow : doc * int * int -> doc",
+     "doc": "`deleteTableRow (d, tableBlockIdx, rowIdx)` deletes body row `rowIdx` from\nthe GFM table at `tableBlockIdx`.\n\n",
+     "page": "sig/MD_DOC.md#val-deletetablerow"
+    },
+    {
+     "kind": "val",
+     "name": "setLinkDef",
+     "spec": "val setLinkDef : doc * string * string * string option -> doc",
+     "doc": "`setLinkDef (d, label, destination, title)` updates an existing `[label]:`\ndefinition in place or appends a new one at the link-definition footer.\n\n",
+     "page": "sig/MD_DOC.md#val-setlinkdef"
+    },
+    {
+     "kind": "val",
+     "name": "deleteLinkDef",
+     "spec": "val deleteLinkDef : doc * string -> doc",
+     "doc": "`deleteLinkDef (d, label)` deletes the `[label]:` link reference definition.\n\n",
+     "page": "sig/MD_DOC.md#val-deletelinkdef"
+    },
+    {
+     "kind": "val",
+     "name": "rewriteLinks",
+     "spec": "val rewriteLinks : doc * (string -> string) -> doc",
+     "doc": "`rewriteLinks (d, f)` rewrites link destinations across `d` via `f`,\nleaving blocks without changed links byte-for-byte untouched.\n\n",
+     "page": "sig/MD_DOC.md#val-rewritelinks"
+    },
+    {
+     "kind": "val",
+     "name": "rewriteImages",
+     "spec": "val rewriteImages : doc * (string -> string) -> doc",
+     "doc": "`rewriteImages (d, f)` rewrites image sources across `d` via `f`,\nleaving blocks without changed images byte-for-byte untouched.\n\n",
+     "page": "sig/MD_DOC.md#val-rewriteimages"
+    },
+    {
+     "kind": "val",
+     "name": "updateToc",
+     "spec": "val updateToc : doc * int -> doc",
+     "doc": "`updateToc (d, maxLevel)` replaces content between `<!-- TOC -->` and\n`<!-- /TOC -->` markers with an updated nested heading list up to `maxLevel`.\n\n",
+     "page": "sig/MD_DOC.md#val-updatetoc"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : doc -> string",
+     "doc": "`toString d` renders `d` as UTF-8 Markdown, copying untouched spans verbatim.\n\n",
+     "page": "sig/MD_DOC.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "toBytes",
+     "spec": "val toBytes : doc -> Word8Vector.vector",
+     "doc": "`toBytes d` renders `d` as UTF-8 bytes (preserving leading BOM if present).\n\n",
+     "page": "sig/MD_DOC.md#val-tobytes"
+    },
+    {
+     "kind": "val",
+     "name": "diffStats",
+     "spec": "val diffStats : doc -> diff_stats",
+     "doc": "`diffStats d` reports preserved-vs-rewritten byte and block counts for `d`.\n\n",
+     "page": "sig/MD_DOC.md#val-diffstats"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : string -> doc -> unit",
+     "doc": "`writeFile path d` atomically writes `d` to `path` via sibling temp file,\n`Posix.IO.fsync`, and `OS.FileSys.rename`.\n\n",
+     "page": "sig/MD_DOC.md#val-writefile"
+    },
+    {
+     "kind": "val",
+     "name": "updateFile",
+     "spec": "val updateFile : MdConfig.config -> string -> (doc -> doc) -> diff_stats",
+     "doc": "`updateFile cfg path f` parses `path` under `cfg`, applies pure edit `f`,\nand atomically writes back only if modified.\n\n",
+     "page": "sig/MD_DOC.md#val-updatefile"
+    }
+   ]
+  },
+  "MD_PATH": {
+   "doc": "Structural Markdown document path expressions supporting heading-section\npaths, block/table/list/task indices, and typed selectors.\n\n",
+   "page": "sig/MD_PATH.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "segment",
+     "spec": "datatype segment =\n    Section of string\n  | SectionIndex of int\n  | Block of int\n  | Item of int\n  | TableRow of int\n  | TableCell of int\n  | Task of int\n  | Wildcard",
+     "doc": "A single navigation step in a Markdown document path.\n\n",
+     "page": "sig/MD_PATH.md#type-segment"
+    },
+    {
+     "kind": "type",
+     "name": "path",
+     "spec": "type path",
+     "doc": "A compiled Markdown document path.\n\n",
+     "page": "sig/MD_PATH.md#type-path"
+    },
+    {
+     "kind": "val",
+     "name": "root",
+     "spec": "val root : path",
+     "doc": "The document root path (zero segments).\n\n",
+     "page": "sig/MD_PATH.md#val-root"
+    },
+    {
+     "kind": "val",
+     "name": "fromSegments",
+     "spec": "val fromSegments : segment list -> path",
+     "doc": "`fromSegments segs` builds a `path` from explicit segments.\n\n",
+     "page": "sig/MD_PATH.md#val-fromsegments"
+    },
+    {
+     "kind": "val",
+     "name": "segments",
+     "spec": "val segments : path -> segment list",
+     "doc": "`segments p` returns the segment list of `p`.\n\n",
+     "page": "sig/MD_PATH.md#val-segments"
+    },
+    {
+     "kind": "val",
+     "name": "section",
+     "spec": "val section : path * string -> path",
+     "doc": "`section (p, headingOrSlug)` appends `Section headingOrSlug` to `p`.\n\n",
+     "page": "sig/MD_PATH.md#val-section"
+    },
+    {
+     "kind": "val",
+     "name": "block",
+     "spec": "val block : path * int -> path",
+     "doc": "`block (p, i)` appends `Block i` to `p`.\n\n",
+     "page": "sig/MD_PATH.md#val-block"
+    },
+    {
+     "kind": "val",
+     "name": "isConcrete",
+     "spec": "val isConcrete : path -> bool",
+     "doc": "`isConcrete p` is `true` iff `p` contains no `Wildcard` segments.\n\n",
+     "page": "sig/MD_PATH.md#val-isconcrete"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : path * path -> bool",
+     "doc": "`equal (p1, p2)` tests structural path equality.\n\n",
+     "page": "sig/MD_PATH.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> path",
+     "doc": "`parse s` parses a Markdown path such as `\"#Architecture/Parsing\"`,\n`\"section[0].block[2]\"`, `\"block[3].row[1].cell[0]\"`, or `\"task[0]\"`.\n\n**Raises** `MdPos.MdError` (`Path`) on invalid syntax.\n\n**Example** `MdPath.toString (MdPath.parse \"#Setup/Install\") = \"#Setup/Install\"`\n\n",
+     "page": "sig/MD_PATH.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : path -> string",
+     "doc": "`toString p` renders `p` in canonical Markdown path syntax.\n\n",
+     "page": "sig/MD_PATH.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "getBlock",
+     "spec": "val getBlock : path * MdAst.document -> MdAst.block option",
+     "doc": "`getBlock (p, doc)` returns the block matched by concrete path `p`, or `NONE`.\n\n",
+     "page": "sig/MD_PATH.md#val-getblock"
+    },
+    {
+     "kind": "val",
+     "name": "getSection",
+     "spec": "val getSection : path * MdAst.document -> (MdAst.block * MdAst.block list) option",
+     "doc": "`getSection (p, doc)` returns `(headingBlock, bodyBlocks)` for section path `p`.\n\n",
+     "page": "sig/MD_PATH.md#val-getsection"
+    },
+    {
+     "kind": "val",
+     "name": "exists",
+     "spec": "val exists : path * MdAst.document -> bool",
+     "doc": "`exists (p, doc)` is `true` iff `p` matches a node in `doc`.\n\n",
+     "page": "sig/MD_PATH.md#val-exists"
+    }
+   ]
+  },
+  "MD_POS": {
+   "doc": "Source positions, spans, structured errors, and lint warnings for Markdown\nparsing, frontmatter decoding, linting, path queries, editing, and emission.\n\nByte offsets use Rune's 63-bit `int` so streaming multi-gigabyte Markdown\nfiles works without overflow. Lines and columns are 1-based, with columns\ncounted in Unicode scalar values.\n\n",
+   "page": "sig/MD_POS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "pos",
+     "spec": "type pos = {byteOffset : int, line : int, column : int}",
+     "doc": "A point in a Markdown input stream: 0-based byte offset and 1-based line\nand column.\n\n",
+     "page": "sig/MD_POS.md#type-pos"
+    },
+    {
+     "kind": "type",
+     "name": "span",
+     "spec": "type span = {source : string option, startPos : pos, endPos : pos}",
+     "doc": "A source range between `startPos` and `endPos`, optionally tagged with\na file or stream name.\n\n",
+     "page": "sig/MD_POS.md#type-span"
+    },
+    {
+     "kind": "datatype",
+     "name": "error_category",
+     "spec": "datatype error_category =\n    Syntax\n  | Frontmatter\n  | Utf8\n  | Limit\n  | Path\n  | Patch\n  | Serialization\n  | Io",
+     "doc": "Classification of a Markdown error.\n\n",
+     "page": "sig/MD_POS.md#type-error_category"
+    },
+    {
+     "kind": "type",
+     "name": "error",
+     "spec": "type error = {\n  category : error_category,\n  code : string,\n  message : string,\n  span : span,\n  context : string option\n}",
+     "doc": "A structured Markdown error carrying category, short code, human message,\nsource span, and optional context note.\n\n",
+     "page": "sig/MD_POS.md#type-error"
+    },
+    {
+     "kind": "datatype",
+     "name": "warning_kind",
+     "spec": "datatype warning_kind =\n    BrokenRefLink\n  | DuplicateLinkDef\n  | UnusedLinkDef\n  | BrokenFootnoteRef\n  | DuplicateFootnoteDef\n  | SkippedHeadingLevel\n  | UnclosedFence\n  | EmptyLinkTarget",
+     "doc": "Classification of a non-fatal Markdown document lint warning.\n\n",
+     "page": "sig/MD_POS.md#type-warning_kind"
+    },
+    {
+     "kind": "type",
+     "name": "warning",
+     "spec": "type warning = {\n  kind : warning_kind,\n  code : string,\n  message : string,\n  span : span\n}",
+     "doc": "A structured non-fatal lint warning with source span.\n\n",
+     "page": "sig/MD_POS.md#type-warning"
+    },
+    {
+     "kind": "exception",
+     "name": "MdError",
+     "spec": "exception MdError of error",
+     "doc": "Raised by Markdown parsers, frontmatter decoders, editors, builders, and\nemitters.\n\n",
+     "page": "sig/MD_POS.md#exn-mderror"
+    },
+    {
+     "kind": "val",
+     "name": "start",
+     "spec": "val start : pos",
+     "doc": "The initial position at byte offset 0, line 1, column 1.\n\n**Example** `#line MdPos.start = 1 andalso #column MdPos.start = 1`\n\n",
+     "page": "sig/MD_POS.md#val-start"
+    },
+    {
+     "kind": "val",
+     "name": "emptySpan",
+     "spec": "val emptySpan : span",
+     "doc": "A synthetic empty span at `start` with no source name.\n\n",
+     "page": "sig/MD_POS.md#val-emptyspan"
+    },
+    {
+     "kind": "val",
+     "name": "formatPos",
+     "spec": "val formatPos : pos -> string",
+     "doc": "`formatPos p` formats `p` as `\"line:column\"`.\n\n**Example** `MdPos.formatPos MdPos.start = \"1:1\"`\n\n",
+     "page": "sig/MD_POS.md#val-formatpos"
+    },
+    {
+     "kind": "val",
+     "name": "formatSourcePos",
+     "spec": "val formatSourcePos : span -> string",
+     "doc": "`formatSourcePos sp` formats `sp` as CommonMark XML `sourcepos`\n(`\"line1:col1-line2:col2\"`).\n\n",
+     "page": "sig/MD_POS.md#val-formatsourcepos"
+    },
+    {
+     "kind": "val",
+     "name": "formatError",
+     "spec": "val formatError : error -> string",
+     "doc": "`formatError e` formats `e` as a single human-readable diagnostic line.\n\n**Example** `MdPos.formatError {category = MdPos.Frontmatter, code = \"F001\", message = \"bad yaml\", span = {source = SOME \"a.md\", startPos = MdPos.start, endPos = MdPos.start}, context = NONE} = \"a.md:1:1: [Frontmatter/F001] bad yaml\"`\n\n",
+     "page": "sig/MD_POS.md#val-formaterror"
+    },
+    {
+     "kind": "val",
+     "name": "formatErrorWithSource",
+     "spec": "val formatErrorWithSource : string * error -> string",
+     "doc": "`formatErrorWithSource (src, e)` formats `e` followed by the offending\nsource line and a caret underline pointing at `span`.\n\n",
+     "page": "sig/MD_POS.md#val-formaterrorwithsource"
+    },
+    {
+     "kind": "val",
+     "name": "formatWarning",
+     "spec": "val formatWarning : warning -> string",
+     "doc": "`formatWarning w` formats lint warning `w` as a single diagnostic line.\n\n",
+     "page": "sig/MD_POS.md#val-formatwarning"
+    }
+   ]
+  },
+  "MD_STREAM": {
+   "doc": "Bounded-memory CommonMark 0.31.2 / GFM 0.29 streaming event parser, pure\nincremental push decoder, and symmetric streaming HTML &amp; Markdown writers.\n\nStreams block and inline events in O(depth) live heap over multi-hundred-MiB\nMarkdown inputs.\n\n",
+   "page": "sig/MD_STREAM.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "fm_kind",
+     "spec": "datatype fm_kind =\n    FmYaml\n  | FmToml\n  | FmJson",
+     "doc": "Kind of frontmatter delimiter encountered at byte offset 0.\n\n",
+     "page": "sig/MD_STREAM.md#type-fm_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "event",
+     "spec": "datatype event =\n    DocumentStart\n  | DocumentEnd\n  | Frontmatter of {kind : fm_kind, raw : string}\n  | HeadingStart of {level : int, id : string option}\n  | HeadingEnd of int\n  | ParagraphStart\n  | ParagraphEnd\n  | CodeBlock of {info : string, fenced : bool, text : string}\n  | MathBlock of string\n  | HtmlBlock of string\n  | QuoteStart\n  | QuoteEnd\n  | AlertStart of MdAst.alert_kind\n  | AlertEnd of MdAst.alert_kind\n  | ListStart of {ordered : bool, start : int, tight : bool}\n  | ListEnd\n  | ListItemStart of {checked : bool option}\n  | ListItemEnd\n  | TableStart of MdAst.alignment list\n  | TableEnd\n  | TableHeadStart\n  | TableHeadEnd\n  | TableRowStart\n  | TableRowEnd\n  | TableCellStart\n  | TableCellEnd\n  | Rule\n  | LinkDef of {label : string, destination : string, title : string option}\n  | FootnoteStart of string\n  | FootnoteEnd\n  | Text of string\n  | Code of string\n  | EmphasisStart\n  | EmphasisEnd\n  | StrongStart\n  | StrongEnd\n  | StrikeStart\n  | StrikeEnd\n  | LinkStart of {destination : string, title : string option, label : string option}\n  | LinkEnd\n  | ImageStart of {source : string, title : string option, label : string option}\n  | ImageEnd\n  | InlineHtml of string\n  | InlineMath of string\n  | FootnoteRef of string\n  | SoftBreak\n  | HardBreak",
+     "doc": "A streaming Markdown event (pure `eqtype`).\n\n",
+     "page": "sig/MD_STREAM.md#type-event"
+    },
+    {
+     "kind": "type",
+     "name": "reader",
+     "spec": "type reader",
+     "doc": "A stateful pull reader yielding Markdown events one at a time.\n\n",
+     "page": "sig/MD_STREAM.md#type-reader"
+    },
+    {
+     "kind": "val",
+     "name": "fromString",
+     "spec": "val fromString : MdConfig.config -> string -> reader",
+     "doc": "`fromString cfg s` constructs a pull reader over UTF-8 string `s`.\n\n",
+     "page": "sig/MD_STREAM.md#val-fromstring"
+    },
+    {
+     "kind": "val",
+     "name": "fromSubstring",
+     "spec": "val fromSubstring : MdConfig.config -> Substring.substring -> reader",
+     "doc": "`fromSubstring cfg ss` constructs a pull reader over substring `ss`.\n\n",
+     "page": "sig/MD_STREAM.md#val-fromsubstring"
+    },
+    {
+     "kind": "val",
+     "name": "fromBytes",
+     "spec": "val fromBytes : MdConfig.config -> Word8Vector.vector -> reader",
+     "doc": "`fromBytes cfg bytes` constructs a pull reader over UTF-8 `bytes`.\n\n",
+     "page": "sig/MD_STREAM.md#val-frombytes"
+    },
+    {
+     "kind": "val",
+     "name": "fromBinStream",
+     "spec": "val fromBinStream : MdConfig.config -> BinIO.instream -> reader",
+     "doc": "`fromBinStream cfg ins` constructs a pull reader streaming chunks from `ins`.\n\n",
+     "page": "sig/MD_STREAM.md#val-frombinstream"
+    },
+    {
+     "kind": "val",
+     "name": "fromTextStream",
+     "spec": "val fromTextStream : MdConfig.config -> TextIO.instream -> reader",
+     "doc": "`fromTextStream cfg ins` constructs a pull reader streaming chunks from `ins`.\n\n",
+     "page": "sig/MD_STREAM.md#val-fromtextstream"
+    },
+    {
+     "kind": "val",
+     "name": "fromChunks",
+     "spec": "val fromChunks : MdConfig.config -> (unit -> Word8VectorSlice.slice option) -> reader",
+     "doc": "`fromChunks cfg refill` constructs a pull reader pulling byte chunks from\n`refill ()` until `NONE`.\n\n",
+     "page": "sig/MD_STREAM.md#val-fromchunks"
+    },
+    {
+     "kind": "val",
+     "name": "next",
+     "spec": "val next : reader -> (event * MdPos.span) option",
+     "doc": "`next r` returns the next `(event, span)` from `r`, or `NONE` after `DocumentEnd`.\n\n**Raises** `MdPos.MdError` on UTF-8 or resource limit violations.\n\n",
+     "page": "sig/MD_STREAM.md#val-next"
+    },
+    {
+     "kind": "val",
+     "name": "fold",
+     "spec": "val fold : (event * MdPos.span * 'a -> 'a) -> 'a -> reader -> 'a",
+     "doc": "`fold f init r` folds `f` left-to-right over every `(event, span)` in `r`.\n\n",
+     "page": "sig/MD_STREAM.md#val-fold"
+    },
+    {
+     "kind": "val",
+     "name": "app",
+     "spec": "val app : (event * MdPos.span -> unit) -> reader -> unit",
+     "doc": "`app f r` applies `f` to every `(event, span)` in `r`.\n\n",
+     "page": "sig/MD_STREAM.md#val-app"
+    },
+    {
+     "kind": "val",
+     "name": "toList",
+     "spec": "val toList : reader -> (event * MdPos.span) list",
+     "doc": "`toList r` drains all remaining events from `r` into a list.\n\n",
+     "page": "sig/MD_STREAM.md#val-tolist"
+    },
+    {
+     "kind": "type",
+     "name": "push_decoder",
+     "spec": "type push_decoder",
+     "doc": "An immutable incremental Markdown event decoder.\n\n",
+     "page": "sig/MD_STREAM.md#type-push_decoder"
+    },
+    {
+     "kind": "val",
+     "name": "pushDecoder",
+     "spec": "val pushDecoder : MdConfig.config -> push_decoder",
+     "doc": "`pushDecoder cfg` creates a fresh incremental decoder under `cfg`.\n\n",
+     "page": "sig/MD_STREAM.md#val-pushdecoder"
+    },
+    {
+     "kind": "val",
+     "name": "feed",
+     "spec": "val feed : push_decoder * Word8VectorSlice.slice -> (event * MdPos.span) list * push_decoder",
+     "doc": "`feed (dec, slice)` processes `slice`, returning completed events and the\nupdated decoder state.\n\n",
+     "page": "sig/MD_STREAM.md#val-feed"
+    },
+    {
+     "kind": "val",
+     "name": "finishPush",
+     "spec": "val finishPush : push_decoder -> (event * MdPos.span) list",
+     "doc": "`finishPush dec` flushes end-of-document events from `dec`.\n\n",
+     "page": "sig/MD_STREAM.md#val-finishpush"
+    },
+    {
+     "kind": "type",
+     "name": "writer",
+     "spec": "type writer",
+     "doc": "A streaming event writer.\n\n",
+     "page": "sig/MD_STREAM.md#type-writer"
+    },
+    {
+     "kind": "val",
+     "name": "htmlWriterToSink",
+     "spec": "val htmlWriterToSink : MdConfig.html_config -> (string -> unit) -> writer",
+     "doc": "`htmlWriterToSink opts sink` streams CommonMark/GFM HTML chunks to `sink`.\n\n",
+     "page": "sig/MD_STREAM.md#val-htmlwritertosink"
+    },
+    {
+     "kind": "val",
+     "name": "htmlWriterToTextStream",
+     "spec": "val htmlWriterToTextStream : MdConfig.html_config -> TextIO.outstream -> writer",
+     "doc": "`htmlWriterToTextStream opts outs` streams HTML to `outs`.\n\n",
+     "page": "sig/MD_STREAM.md#val-htmlwritertotextstream"
+    },
+    {
+     "kind": "val",
+     "name": "mdWriterToSink",
+     "spec": "val mdWriterToSink : MdConfig.emit_config -> (string -> unit) -> writer",
+     "doc": "`mdWriterToSink opts sink` streams formatted Markdown chunks to `sink`.\n\n",
+     "page": "sig/MD_STREAM.md#val-mdwritertosink"
+    },
+    {
+     "kind": "val",
+     "name": "mdWriterToTextStream",
+     "spec": "val mdWriterToTextStream : MdConfig.emit_config -> TextIO.outstream -> writer",
+     "doc": "`mdWriterToTextStream opts outs` streams formatted Markdown to `outs`.\n\n",
+     "page": "sig/MD_STREAM.md#val-mdwritertotextstream"
+    },
+    {
+     "kind": "val",
+     "name": "writeEvent",
+     "spec": "val writeEvent : writer * event -> unit",
+     "doc": "`writeEvent (w, ev)` emits event `ev` to `w`.\n\n",
+     "page": "sig/MD_STREAM.md#val-writeevent"
+    },
+    {
+     "kind": "val",
+     "name": "finishWriter",
+     "spec": "val finishWriter : writer -> unit",
+     "doc": "`finishWriter w` validates stream completion and flushes `w`.\n\n",
+     "page": "sig/MD_STREAM.md#val-finishwriter"
     }
    ]
   }
  },
  "structures": {
-  "Markdown": "MARKDOWN"
+  "Md": "MD",
+  "MdAst": "MD_AST",
+  "MdBuild": "MD_BUILD",
+  "MdConfig": "MD_CONFIG",
+  "MdCursor": "MD_CURSOR",
+  "MdDoc": "MD_DOC",
+  "MdPath": "MD_PATH",
+  "MdPos": "MD_POS",
+  "MdStream": "MD_STREAM"
  }
 }

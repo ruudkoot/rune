@@ -50,7 +50,8 @@ struct
         cons = [("v M MkT", {tycon = "t M T", arity = 1, fields = ["v M unT"], strict = [false]}),
                 ("v M MkU", {tycon = "t M U", arity = 2, fields = ["", ""], strict = [true, false]})],
         fields = [("v M unT", {tycon = "t M T", ty = a, cons = [("v M MkT", 0)]})],
-        methods = [("v M m", {cls = "t M C", scheme = {vars = 1, ctx = [], ty = T.TAp (T.TAp (T.TCon "->", a), a)}})]}}
+        methods = [("v M m", {cls = "t M C", scheme = {vars = 1, ctx = [], ty = T.TAp (T.TAp (T.TCon "->", a), a)}})],
+        specified = []}}
 
   (* the bytes of `iface` as HsIface wrote them before M22, in hex *)
   val iface98 = "07487349666163650418014D016601541361206E616D653A207769746820737061636573044D2E6873034D6B540776204D202B2B2B0676204D203C3C0576204D20660574204D2043022D3E025B5D0576204D206703496E740776204D204D6B550574204D20550574204D20540776204D204D6B540574204D20530C74205072656C7564652045710576204D206D0B74204D20434074204D20540776204D20756E5400000376000174000276000302740002746E0004021276000563737400020204141C0206720A076C12030802010947004141430A470041430B47000C0000430D0E00004141430A430D4141430A430D430F0310462A2A026E011174122A0073414310430D00660F2A006E010E660109011301142A0114011509100201094700660002111002011601660E0F04021717027466011610470001110001140902004141430A47004700"
@@ -58,7 +59,8 @@ struct
 
   (* a class of two parameters, `class (C a, Monad m) => D a m`, a value
      constrained by it, and an instance at a head of two arguments, `D Int []`,
-     OVERLAPPING (M22b) *)
+     OVERLAPPING (M22b); the value's variables specified, which a type
+     argument names (M24) *)
   val ifaceN : HsModIface.t =
     {id = "N", exports = [], defs = [], fixities = [],
      checked =
@@ -69,7 +71,7 @@ struct
         instances = [{id = "t N D@{Int,[]}", cls = "t N D", tycon = "", vars = 0, head = [T.TCon "Int", T.TCon "[]"],
                       ctx = [{cls = "t M C", tys = [T.TCon "Int"]}], derived = false, home = "N",
                       overlap = HsClasses.Overlapping}],
-        cons = [], fields = [], methods = []}}
+        cons = [], fields = [], methods = [], specified = ["v N h"]}}
 
   (* a class with functional dependencies, `class Monad m => S s m | m -> s`
      and one of three parameters, `class Z a b c | c -> a b, a b -> c`
@@ -82,7 +84,7 @@ struct
                     kinds = [T.KStar, starToStar], defaults = [], fundeps = [([1], [0])]},
                    {key = "t F Z", supers = [], methods = [], kinds = [T.KStar, T.KStar, T.KStar], defaults = [],
                     fundeps = [([2], [0, 1]), ([0, 1], [2])]}],
-        instances = [], cons = [], fields = [], methods = []}}
+        instances = [], cons = [], fields = [], methods = [], specified = []}}
 
   fun roundTrip () =
     let
@@ -94,6 +96,7 @@ struct
       val () = need (List.map #supers (#classes (#checked backN)) = List.map #supers (#classes (#checked ifaceN))
                      andalso List.map #head (#instances (#checked backN)) = List.map #head (#instances (#checked ifaceN)),
                      "their superclasses and heads as they were")
+      val () = need (#specified (#checked backN) = ["v N h"], "a value whose variables are specified marked so (M24)")
       val textF = HsIface.encodeModule ifaceF
       val backF = HsIface.decodeModule textF
       val () = need (HsIface.encodeModule backF = textF andalso HsModIface.canonical backF = HsModIface.canonical ifaceF
@@ -106,7 +109,8 @@ struct
                                                                                         {key = key, supers = supers, methods = methods,
                                                                                          kinds = kinds, defaults = defaults, fundeps = []})
                                                                               (#classes (#checked ifaceF)),
-                                                                  instances = [], cons = [], fields = [], methods = []}},
+                                                                  instances = [], cons = [], fields = [], methods = [],
+                                                                  specified = []}},
                      "and stand in what a client reads of the class")
       val text = HsIface.encodeModule iface
       val back = HsIface.decodeModule text
@@ -148,7 +152,8 @@ struct
       val () = need (refuses (text ^ "\000"), "bytes past the end are refused")
       val unsolved = {id = "M", exports = [], defs = [], fixities = [],
                       checked = {values = [("v M h", {vars = 0, ctx = [], ty = T.TMeta (ref (T.Free {id = 7, level = 0, home = "M"}))})],
-                                 tycons = [], classes = [], instances = [], cons = [], fields = [], methods = []}}
+                                 tycons = [], classes = [], instances = [], cons = [], fields = [], methods = [],
+                                 specified = []}}
       val () = need ((ignore (HsIface.encodeModule unsolved); false) handle HsIface.Bad _ => true,
                      "an unsolved type variable is no interface's")
     in () end

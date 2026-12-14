@@ -1,11 +1,17 @@
 # Index: R
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [h](h.md) [i](i.md) [l](l.md) [m](m.md) [p](p.md) [q](q.md) **r** [s](s.md) [t](t.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [j](j.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [q](q.md) **r** [s](s.md) [t](t.md) [u](u.md) [w](w.md) [y](y.md)
 
-- `Right` (con): [MARKDOWN](../sig/MARKDOWN.md#con-right)
-- `role` (type): [MARKDOWN](../sig/MARKDOWN.md#type-role)
-- `Rule` (con): [MARKDOWN](../sig/MARKDOWN.md#con-rule)
-- `Ruler` (con): [MARKDOWN](../sig/MARKDOWN.md#con-ruler)
+- `reader` (type): [MD_STREAM](../sig/MD_STREAM.md#type-reader)
+- `renameHeading` (val): [MD_DOC](../sig/MD_DOC.md#val-renameheading)
+- `replaceBlock` (val): [MD_CURSOR](../sig/MD_CURSOR.md#val-replaceblock)
+- `rewriteImages` (val): [MD_DOC](../sig/MD_DOC.md#val-rewriteimages)
+- `rewriteLinks` (val): [MD_DOC](../sig/MD_DOC.md#val-rewritelinks)
+- `role` (type): [MD](../sig/MD.md#type-role)
+- `root` (val): [MD_CURSOR](../sig/MD_CURSOR.md#val-root), [MD_PATH](../sig/MD_PATH.md#val-root)
+- `Rule` (con): [MD_AST](../sig/MD_AST.md#con-rule), [MD_STREAM](../sig/MD_STREAM.md#con-rule)
+- `rule` (val): [MD_BUILD](../sig/MD_BUILD.md#val-rule)
+- `Ruler` (con): [MD](../sig/MD.md#con-ruler)
 
 ---
 

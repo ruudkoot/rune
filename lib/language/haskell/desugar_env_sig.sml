@@ -89,6 +89,10 @@ sig
   (* `valueScheme key` is the type the checker gave the value `key`. *)
   val valueScheme : string -> HsTypes.scheme option
 
+  (* `tyconKind key` is the kind the checker gave the type constructor
+     `key` (4.6). *)
+  val tyconKind : string -> HsTypes.kind option
+
   (* `prelude (space, name)` is the key of what the Prelude exports.
 
      Raises: `Fail` where it exports no such name, a fault of the

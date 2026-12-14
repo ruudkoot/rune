@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 62 of 62 entries documented |
+| Documentation | 63 of 63 entries documented |
 | Tests | not listed |
 | Source | [lib/language/haskell/desugar\_env\_sig.sml](../../../../../lib/language/haskell/desugar_env_sig.sml) |
 
@@ -75,6 +75,7 @@ sig
   val <a href="#val-addedsince">addedSince</a> : saved -&gt; known
   val <a href="#val-classes">classes</a> : unit -&gt; HsClasses.env
   val <a href="#val-valuescheme">valueScheme</a> : string -&gt; HsTypes.scheme option
+  val <a href="#val-tyconkind">tyconKind</a> : string -&gt; HsTypes.kind option
   val <a href="#val-prelude">prelude</a> : string * string -&gt; string
   val <a href="#val-islibrary">isLibrary</a> : string -&gt; bool
   val <a href="#val-libraryentity">libraryEntity</a> : string * string * string -&gt; string
@@ -273,6 +274,15 @@ val valueScheme : string -> HsTypes.scheme option
 ```
 
 `valueScheme key` is the type the checker gave the value `key`.
+
+### <a name="val-tyconkind"></a>`tyconKind`
+
+```sml
+val tyconKind : string -> HsTypes.kind option
+```
+
+`tyconKind key` is the kind the checker gave the type constructor
+`key` (4.6).
 
 ### <a name="val-prelude"></a>`prelude`
 

@@ -166,24 +166,57 @@ struct
       go (0, 1, 1)
     end
 
-  fun item (level, sp as {file, start, stop} : Source.span, msg) =
+  type range = {
+    startLineNumber : int,
+    startColumn : int,
+    endLineNumber : int,
+    endColumn : int
+  }
+
+  type item_record = {
+    severity : string,
+    message : string,
+    path : string,
+    startByte : int,
+    endByte : int,
+    range : range option,
+    rendered : string
+  }
+
+  fun itemRecord (level, sp as {file, start, stop} : Source.span, msg) : item_record =
     let
       val range =
         case Source.findFile file of
           SOME {text, ...} =>
-            if text = "" then Json.Null
+            if text = "" then NONE
             else
               let val (sl, sc) = point (text, start) val (el, ec) = point (text, stop)
-              in Json.Object [("startLineNumber", Json.int sl), ("startColumn", Json.int sc),
-                              ("endLineNumber", Json.int el), ("endColumn", Json.int ec)] end
-        | NONE => Json.Null
+              in SOME {startLineNumber = sl, startColumn = sc, endLineNumber = el, endColumn = ec} end
+        | NONE => NONE
       val plain =
         let val (t, m) = (!theme, !mode)
         in theme := NONE; mode := Full; (render (level, sp, msg) before (theme := t; mode := m)) end
     in
-      Json.Object [("severity", Json.String level), ("message", Json.String msg), ("path", Json.String file),
-                   ("startByte", Json.int start), ("endByte", Json.int stop), ("range", range),
-                   ("rendered", Json.String plain)]
+      {severity = level, message = msg, path = file,
+       startByte = start, endByte = stop, range = range, rendered = plain}
+    end
+
+  fun itemEmit (level, sp, msg) =
+    let
+      val {severity, message, path, startByte, endByte, range, rendered} = itemRecord (level, sp, msg)
+      val rangeJson =
+        case range of
+          NONE => JsonEmit.Null
+        | SOME {startLineNumber, startColumn, endLineNumber, endColumn} =>
+            JsonEmit.Obj [("startLineNumber", JsonEmit.Int startLineNumber),
+                          ("startColumn", JsonEmit.Int startColumn),
+                          ("endLineNumber", JsonEmit.Int endLineNumber),
+                          ("endColumn", JsonEmit.Int endColumn)]
+    in
+      JsonEmit.Obj [("severity", JsonEmit.Str severity), ("message", JsonEmit.Str message),
+                    ("path", JsonEmit.Str path), ("startByte", JsonEmit.Int startByte),
+                    ("endByte", JsonEmit.Int endByte), ("range", rangeJson),
+                    ("rendered", JsonEmit.Str rendered)]
     end
 
   (* write the diagnostics of the run, when --diagnostics-json asked *)
@@ -192,11 +225,11 @@ struct
       NONE => ()
     | SOME path =>
         let
-          val report = Json.Object [("version", Json.int 1), ("success", Json.Bool success),
-                                    ("compilerVersion", Json.String Config.version),
-                                    ("diagnostics", Json.Array (map item (rev (!collected))))]
+          val report = JsonEmit.Obj [("version", JsonEmit.Int 1), ("success", JsonEmit.Bool success),
+                                     ("compilerVersion", JsonEmit.Str Config.version),
+                                     ("diagnostics", JsonEmit.Arr (map itemEmit (rev (!collected))))]
           val out = TextIO.openOut path
         in
-          TextIO.output (out, Json.encode report ^ "\n"); TextIO.closeOut out
+          TextIO.output (out, JsonEmit.encode report ^ "\n"); TextIO.closeOut out
         end
 end

@@ -1,0 +1,9 @@
+(* The W3C named character entity library (docs/plans/lib/xml.md, M3):
+   XML Entity Definitions for Characters (3rd Edition), shared by lib/markdown
+   and lib/xml; its files in load order, in the form of lib/basis/library.build. *)
+exports (structure Entities, signature ENTITIES)
+annotate "demand" in
+  entities_data.sml
+  entities_sig.sml
+  entities.sml
+end

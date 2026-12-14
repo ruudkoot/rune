@@ -4,7 +4,7 @@
 structure ExampleProjects =
 struct
   open Sh
-  datatype gate = Ordinary | Sdl | NativeWin32
+  datatype gate = Ordinary | Sdl | NativeWin32 | RuneOnly
   type project={build:string,libraries:string list,sources:string list,gate:gate}
   val projects : project list =
     [{build="examples/win32/mock.build",libraries=["ffi/win32/mock"],
@@ -13,7 +13,71 @@ struct
       sources=["examples/win32/app.sml","examples/win32/sdl-main.sml"],gate=Sdl},
      {build="examples/win32/native.build",libraries=["ffi/win32/native"],
       sources=["examples/win32/app.sml","examples/win32/native-main.sml"],gate=NativeWin32},
-     {build="examples/sdl/hello.build",libraries=["sdl"],sources=["examples/sdl/hello.sml"],gate=Sdl}]
+     {build="examples/sdl/hello.build",libraries=["sdl"],sources=["examples/sdl/hello.sml"],gate=Sdl},
+     {build="examples/xml/outline.build",libraries=["xml"],sources=["examples/xml/outline.sml"],gate=Ordinary},
+     {build="examples/json/query_and_canonicalize.build",libraries=["json"],sources=["examples/json/query_and_canonicalize.sml"],gate=Ordinary},
+     {build="examples/json/tsconfig_updater.build",libraries=["json"],sources=["examples/json/tsconfig_updater.sml"],gate=Ordinary},
+     {build="examples/json/ndjson_filter.build",libraries=["json"],sources=["examples/json/ndjson_filter.sml"],gate=Ordinary},
+     {build="examples/xml/feed.build",libraries=["xml","uri"],sources=["examples/xml/feed.sml"],gate=Ordinary},
+     {build="examples/xml/svg.build",libraries=["xml"],sources=["examples/xml/svg.sml"],gate=Ordinary},
+     {build="examples/xml/lint.build",libraries=["xml"],sources=["examples/xml/lint.sml"],gate=Ordinary},
+     {build="examples/xpath/query.build",libraries=["xml","xdm","xpath"],sources=["examples/xpath/query.sml"],gate=Ordinary},
+     {build="examples/xsd/validate.build",libraries=["xml","xdm","xpath","xsd"],sources=["examples/xsd/validate.sml"],gate=Ordinary},
+     {build="examples/xquery/report.build",libraries=["xml","xdm","xpath","xsd","xquery"],sources=["examples/xquery/report.sml"],gate=Ordinary},
+     {build="examples/xslt/stream_transform.build",libraries=["xml","xdm","xpath","xsd","xslt"],sources=["examples/xslt/stream_transform.sml"],gate=Ordinary},
+     {build="examples/xproc/publish.build",libraries=["uri","xml","xinclude","xdm","xpath","xsd","xquery","xslt","xproc"],sources=["examples/xproc/publish.sml"],gate=Ordinary},
+     {build="examples/svg/chart.build",libraries=["color","geom2d","svg"],sources=["examples/svg/chart.sml"],gate=Ordinary},
+     {build="examples/svg/diagram.build",libraries=["color","geom2d","svg"],sources=["examples/svg/diagram.sml"],gate=Ordinary},
+     {build="examples/svg/optimize.build",libraries=["geom2d","css","svg"],sources=["examples/svg/optimize.sml"],gate=Ordinary},
+     {build="examples/svg/compose.build",libraries=["color","geom2d","svg"],sources=["examples/svg/compose.sml"],gate=Ordinary},
+     {build="examples/image/inspect_convert.build",libraries=["icc","exif","image","png","jpeg"],sources=["examples/image/inspect_convert.sml"],gate=Ordinary},
+     {build="examples/image/color_pipeline.build",libraries=["color","icc","image","png"],sources=["examples/image/color_pipeline.sml"],gate=Ordinary},
+     {build="examples/image/apng_sprite.build",libraries=["image","png"],sources=["examples/image/apng_sprite.sml"],gate=Ordinary},
+     {build="examples/image/jpeg_lab.build",libraries=["icc","exif","image","jpeg"],sources=["examples/image/jpeg_lab.sml"],gate=Ordinary},
+     {build="examples/tiff/multipage_archive.build",libraries=["icc","exif","image","tiff"],sources=["examples/tiff/multipage_archive.sml"],gate=Ordinary},
+     {build="examples/opentype/font_inspector_subset.build",libraries=["geom2d","opentype"],sources=["examples/opentype/font_inspector_subset.sml"],gate=Ordinary},
+     {build="examples/pdf/typeset_report.build",libraries=["color","geom2d","icc","image","png","jpeg","tiff","opentype","pdf"],sources=["examples/pdf/typeset_report.sml"],gate=Ordinary},
+     {build="examples/pdf/merge_stamp_incremental.build",libraries=["geom2d","opentype","pdf"],sources=["examples/pdf/merge_stamp_incremental.sml"],gate=Ordinary},
+     {build="examples/font/shaping_and_math.build",libraries=["unicode","color","geom2d","opentype","image","png","svg","font","draw"],sources=["examples/font/shaping_and_math.sml"],gate=RuneOnly},
+     {build="examples/font/glyph_atlas_hinting.build",libraries=["opentype","image","png","font"],sources=["examples/font/glyph_atlas_hinting.sml"],gate=RuneOnly},
+     {build="examples/draw/vector_2d_svg_pdf.build",libraries=["color","geom2d","image","png","svg","pdf","font","draw"],sources=["examples/draw/vector_2d_svg_pdf.sml"],gate=RuneOnly},
+     {build="examples/draw/scene_3d_projection.build",libraries=["color","geom2d","geom3d","image","png","svg","pdf","font","draw"],sources=["examples/draw/scene_3d_projection.sml"],gate=RuneOnly},
+     {build="examples/plot/math_gallery.build",libraries=["color","geom2d","math","opentype","image","png","tiff","svg","pdf","font","draw","plot"],sources=["examples/plot/math_gallery.sml"],gate=RuneOnly},
+     {build="examples/plot/stats_gallery.build",libraries=["color","geom2d","math","opentype","image","png","tiff","svg","pdf","font","draw","plot"],sources=["examples/plot/stats_gallery.sml"],gate=RuneOnly},
+     {build="examples/calendar/multi_calendar_pivot.build",libraries=["calendar"],sources=["examples/calendar/multi_calendar_pivot.sml"],gate=RuneOnly},
+     {build="examples/calendar/finance_schedule_and_plot.build",libraries=["rational","color","opentype","image","png","svg","pdf","font","draw","calendar","plot"],sources=["examples/calendar/finance_schedule_and_plot.sml"],gate=RuneOnly},
+     {build="examples/finance/curves_surfaces_and_calibration.build",libraries=["random","math","color","opentype","image","png","svg","pdf","font","draw","calendar","plot","finance"],sources=["examples/finance/curves_surfaces_and_calibration.sml"],gate=RuneOnly},
+     {build="examples/finance/contracts_mc_and_pde.build",libraries=["random","math","color","opentype","image","png","svg","pdf","font","draw","calendar","plot","finance"],sources=["examples/finance/contracts_mc_and_pde.sml"],gate=RuneOnly},
+     {build="examples/finance/portfolio_xva_and_risk.build",libraries=["random","color","opentype","image","png","svg","pdf","font","draw","calendar","plot","finance"],sources=["examples/finance/portfolio_xva_and_risk.sml"],gate=RuneOnly},
+     {build="examples/logic/signatures_mixfix_and_unification.build",libraries=["unicode","pretty","logic"],sources=["examples/logic/signatures_mixfix_and_unification.sml"],gate=RuneOnly},
+     {build="examples/logic/completion_rewriting_and_groebner.build",libraries=["color","opentype","image","png","svg","pdf","font","draw","plot","logic"],sources=["examples/logic/completion_rewriting_and_groebner.sml"],gate=RuneOnly},
+     {build="examples/logic/sat_modal_and_fol_prover.build",libraries=["bdd","color","geom2d","opentype","image","png","svg","pdf","font","draw","plot","logic"],sources=["examples/logic/sat_modal_and_fol_prover.sml"],gate=RuneOnly},
+     {build="examples/sqlite/ledger_and_wal.build",libraries=["sqlite"],sources=["examples/sqlite/ledger_and_wal.sml"],gate=RuneOnly},
+     {build="examples/sqlite/search_geo_json.build",libraries=["sqlite"],sources=["examples/sqlite/search_geo_json.sml"],gate=RuneOnly},
+     {build="examples/sqlite/query_plan_and_storage_viz.build",libraries=["sqlite","color","geom2d","math","opentype","image","png","svg","pdf","font","draw","plot"],sources=["examples/sqlite/query_plan_and_storage_viz.sml"],gate=RuneOnly},
+     {build="examples/realinf/constants_cancellation_and_precision.build",libraries=["rational","realinf"],sources=["examples/realinf/constants_cancellation_and_precision.sml"],gate=RuneOnly},
+     {build="examples/realinf/special_functions_and_complex_plane.build",libraries=["rational","realinf","color","geom2d","opentype","image","png","svg","pdf","font","draw","plot"],sources=["examples/realinf/special_functions_and_complex_plane.sml"],gate=RuneOnly},
+     {build="examples/realinf/cas_numerical_engine.build",libraries=["rational","realinf","color","geom2d","opentype","image","png","svg","pdf","font","draw","plot"],sources=["examples/realinf/cas_numerical_engine.sml"],gate=RuneOnly},
+     {build="examples/yaml/inspect_and_convert.build",libraries=["json","pretty","yaml"],sources=["examples/yaml/inspect_and_convert.sml"],gate=RuneOnly},
+     {build="examples/yaml/config_updater.build",libraries=["yaml"],sources=["examples/yaml/config_updater.sml"],gate=RuneOnly},
+     {build="examples/yaml/stream_filter.build",libraries=["collections","encoding","yaml"],sources=["examples/yaml/stream_filter.sml"],gate=RuneOnly},
+     {build="examples/toml/inspect_and_convert.build",libraries=["json","pretty","toml"],sources=["examples/toml/inspect_and_convert.sml"],gate=RuneOnly},
+     {build="examples/toml/cargo_updater.build",libraries=["toml"],sources=["examples/toml/cargo_updater.sml"],gate=RuneOnly},
+     {build="examples/toml/stream_filter.build",libraries=["toml"],sources=["examples/toml/stream_filter.sml"],gate=RuneOnly},
+     {build="examples/markdown/site_frontmatter.build",libraries=["yaml","toml","markdown"],sources=["examples/markdown/site_frontmatter.sml"],gate=RuneOnly},
+     {build="examples/markdown/doc_updater.build",libraries=["markdown"],sources=["examples/markdown/doc_updater.sml"],gate=RuneOnly},
+     {build="examples/markdown/stream_outline.build",libraries=["markdown"],sources=["examples/markdown/stream_outline.sml"],gate=RuneOnly},
+     {build="examples/asn1/cert_inspector_and_transcoder.build",libraries=["binary","json","xml","calendar","asn1"],sources=["examples/asn1/cert_inspector_and_transcoder.sml"],gate=RuneOnly},
+     {build="examples/asn1/pem_bundle_updater.build",libraries=["binary","asn1"],sources=["examples/asn1/pem_bundle_updater.sml"],gate=RuneOnly},
+     {build="examples/asn1/telecom_per_oer_schema_updater.build",libraries=["asn1"],sources=["examples/asn1/telecom_per_oer_schema_updater.sml"],gate=RuneOnly},
+     {build="examples/ini/inspect_and_convert.build",libraries=["json","pretty","ini"],sources=["examples/ini/inspect_and_convert.sml"],gate=RuneOnly},
+     {build="examples/ini/gitconfig_and_desktop_updater.build",libraries=["ini"],sources=["examples/ini/gitconfig_and_desktop_updater.sml"],gate=RuneOnly},
+     {build="examples/ini/stream_filter.build",libraries=["ini"],sources=["examples/ini/stream_filter.sml"],gate=RuneOnly},
+     {build="examples/sgml/sgml_validate_and_rast.build",libraries=["sgml"],sources=["examples/sgml/sgml_validate_and_rast.sml"],gate=RuneOnly},
+     {build="examples/sgml/sgml_to_xml_and_pretty.build",libraries=["xml","sgml"],sources=["examples/sgml/sgml_to_xml_and_pretty.sml"],gate=RuneOnly},
+     {build="examples/sgml/sgml_doc_updater.build",libraries=["sgml"],sources=["examples/sgml/sgml_doc_updater.sml"],gate=RuneOnly},
+     {build="examples/idna/domain_check_and_convert.build",libraries=["idna","unicode"],sources=["examples/idna/domain_check_and_convert.sml"],gate=RuneOnly},
+     {build="examples/idna/iri_host_pipeline.build",libraries=["uri","idna"],sources=["examples/idna/iri_host_pipeline.sml"],gate=RuneOnly}]
   fun need(ok,message)=if ok then () else raise Fail("example inventory: " ^ message)
   fun member value values=List.exists(fn other=>other=value)values
   fun paths suffix=
@@ -63,7 +127,7 @@ struct
           need(programs()=expected andalso List.all(not o OS.Path.isAbsolute)(programs()),
             "isolated working directory changed logical example paths");cleanup())handle error=>(cleanup();raise error))
         fun description(p:project)= #build p ^ " -> " ^ (case #gate p of Ordinary=>"check-cross/check-positions"
-          | Sdl=>"test-sdl-hosts" | NativeWin32=>"test-win32-hosts")
+          | Sdl=>"test-sdl-hosts" | NativeWin32=>"test-win32-hosts" | RuneOnly=>"test-lib/examples")
         val ()=List.app(fn project=>say("CLASSIFY " ^ description project ^ "\n"))projects
     in say("PASS example projects: " ^ Int.toString(length standalone) ^ " standalone, " ^
        Int.toString(length ordinary) ^ " ordinary project; fragments and generated-provider gates explicit\n") end

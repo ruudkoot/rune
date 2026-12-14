@@ -1,0 +1,18 @@
+(* The XPath 3.1 library (docs/plans/lib/xml-part2.md, M6): context-sensitive
+   XPath 3.1 parser, static/dynamic context, shared XPATH_EVAL core,
+   collations, typed sequence evaluator, and Functions and Operators 3.1. *)
+requires collections unicode regex digest random uri encoding json xml xdm end
+exports (structure XPath, signature XPATH,
+         structure XPathEval, signature XPATH_EVAL)
+annotate "demand" in
+  xpath_ast.sml
+  xpath_context.sml
+  xpath_parser.sml
+  xpath_core.sml
+  xpath_fo.sml
+  xpath_engine.sml
+  xpath_sig.sml
+  xpath.sml
+  xpath_eval_sig.sml
+  xpath_eval.sml
+end

@@ -912,32 +912,33 @@ struct
 
   fun tagged tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
 
-  val covers = ["covers:share/rhc/*", "covers:tests/hs/library/*", "covers:tests/runner/hslibrary.sml",
-                "covers:src/rhc/*", "covers:lib/language/haskell/*"]
+  val components = ["component:rhc"]
 
-  val covers2010 = ["covers:share/rhc/*", "covers:tests/hs2010/library/*", "covers:tests/runner/hslibrary.sml",
-                    "covers:src/rhc/*", "covers:lib/language/haskell/*"]
 
   fun tree () =
     Test.describe ""
       [Test.describe "hs/library"
-         [tagged (["check", "hs", "quick"] @ covers)
+         [tagged (["check", "hs"] @ components)
             (Test.describe ""
-               [job ("overlay", "hs-library-overlay"), job ("pristine", "hs-library-pristine"),
-                job ("report", "hs-library-report"), job ("compile", "hs-library-compile"),
-                job ("exitzero", "hs-library-exitzero"), job ("devicefull", "hs-library-devicefull"),
-                job ("bottomwrite", "hs-library-bottomwrite"), job ("unresolved", "hs-library-unresolved")])],
+               [(* quick: the three under its 5 s (docs/testing.md, The tier quick) *)
+                Test.tag "quick" (job ("overlay", "hs-library-overlay")), Test.tag "quick" (job ("pristine", "hs-library-pristine")),
+                (* rhc's, run on the register VM (Test.needs) *)
+                Test.needs ["bin/rhc", "bin/runevm"]
+                  (Test.describe ""
+                     [Test.tag "quick" (job ("report", "hs-library-report")), job ("compile", "hs-library-compile"),
+                      job ("exitzero", "hs-library-exitzero"), job ("devicefull", "hs-library-devicefull"),
+                      job ("bottomwrite", "hs-library-bottomwrite"), job ("unresolved", "hs-library-unresolved")])])],
        Test.describe "hs2010/library"
-         [tagged ["check", "hs", "quick", "covers:share/rhc/*", "covers:tests/runner/hslibrary.sml"]
+         [tagged (["check", "hs"] @ components)
             (Test.describe ""
-               [job ("overlay", "hs2010-library-overlay"), job ("pristine", "hs2010-library-pristine")]),
-          tagged (["check", "hs", "quick"] @ covers2010)
-            (Test.describe ""
-               [job ("exports", "hs2010-library-exports"), job ("compile", "hs2010-library-compile"),
-                job ("ix", "hs2010-library-ix"), job ("hidden", "hs2010-library-hidden"),
-                job ("hello", "hs2010-library-hello")]),
-          (* a minute of the VM's: in check, not quick *)
-          tagged (["check", "hs"] @ covers2010) (job ("chars", "hs2010-library-chars"))]]
+               [Test.tag "quick" (job ("overlay", "hs2010-library-overlay")), Test.tag "quick" (job ("pristine", "hs2010-library-pristine")),
+                Test.needs ["bin/rhc", "bin/runevm"]
+                  (Test.describe ""
+                     [job ("exports", "hs2010-library-exports"), job ("compile", "hs2010-library-compile"),
+                      job ("ix", "hs2010-library-ix"), job ("hidden", "hs2010-library-hidden"),
+                      job ("hello", "hs2010-library-hello"),
+                      (* a minute of the VM's: in check, not quick *)
+                      job ("chars", "hs2010-library-chars")])])]]
 
   fun command args =
     case args of

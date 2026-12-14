@@ -17,6 +17,7 @@
 - `unixAF` (val): [UNIX_SOCK](../sig/UNIX_SOCK.md#val-unixaf)
 - `unlimited` (val): [SUBPROCESS](../sig/SUBPROCESS.md#val-unlimited)
 - `unlink` (val): [POSIX_FILE_SYS](../sig/POSIX_FILE_SYS.md#val-unlink)
+- `unmap` (val): [SHM](../sig/SHM.md#val-unmap)
 - `UNORDERED` (con): [IEEE_REAL](../sig/IEEE_REAL.md#con-unordered)
 - `Unordered` (exn): [IEEE_REAL](../sig/IEEE_REAL.md#exn-unordered)
 - `unordered` (val): [REAL](../sig/REAL.md#val-unordered)
