@@ -1511,7 +1511,9 @@ construction stands, over records of other modules by what is in scope, and its 
 several types, through exports and re-exports, an update told by its fields, and the ambiguities; a field named by
 its constructor's type; a field without its selector, beside a value of its name, and NoFieldSelectors' probe, the
 Report's selector (`fieldselectors.on`) against GHC's refusal (`nofieldselectors.selector`); and from the extension
-corpus GHC's rn065 and T24381.
+corpus GHC's rn065 and T24381. NoImplicitPrelude's (`noimplicitprelude*`, M19b): a module that imports no Prelude,
+its own names of the Prelude's, and the syntax the Report gives by the Prelude's classes still the Prelude's; X1's
+probe refused, each name not in scope with the hint of ImplicitPrelude; and the same names ambiguous without it.
 
 ## rhc's Core
 
@@ -1801,8 +1803,9 @@ edition's library has, refused by name (`library-*`, the roadmap's M6);
 the names of GHC's of the haskell2010 roadmap's
 M19 (`ext-*`): each on by a pragma in a module of 2010 and unread in one
 of 98, each on by `-X` and off by the header after it, one on and off by
-`-X`, NoTraditionalRecordSyntax and NoDatatypeContexts by pragma, and
-TraditionalRecordSyntax off and on again by `-X`; M22's extensions of
+`-X`, NoTraditionalRecordSyntax, NoDatatypeContexts and NoImplicitPrelude
+by pragma, and TraditionalRecordSyntax and ImplicitPrelude off and on again
+by `-X`; M22's extensions of
 classes, each with a program it accepts, at GHC's output, and one refused
 without it: a class of two parameters used from another module through
 the store, instances at any types, an instance at a synonym, overlapping

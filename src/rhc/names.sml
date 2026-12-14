@@ -246,10 +246,23 @@ struct
           val () = exports := M.foldl (fn (id, es, m) => M.insert (m, id, es)) (!exports) (#exports solved)
           val () = scopes := M.foldl (fn (id, sc, m) => M.insert (m, id, sc)) (!scopes) (#scopes solved)
           val () = add (#errors solved)
+          (* what the Prelude exports, where the module's language leaves
+             out its implicit import, which it imports with no name
+             (RhcGraph; NoImplicitPrelude): the renamer hints at
+             ImplicitPrelude of a name not in scope of these (D11) *)
+          fun withheld (n : G.node) =
+            let
+              val A.Module (_, {imports = written, ...}) = #ast n
+              fun prelude (A.Import (_, {module = A.Name (_, {name, ...}), ...})) = name = "Prelude"
+            in
+              if HsLanguage.has (#language n, HsLanguage.ImplicitPrelude) orelse List.exists prelude written then []
+              else case List.find (prelude o #1) (#imports n) of SOME (_, id) => exportsOf id | NONE => []
+            end
           fun one (n : G.node) =
             let
               val scope = getOpt (M.find (#scopes solved, #id n), M.empty)
-              val r = HsRename.rename {id = #id n, scope = scope, defOf = defOf, language = #language n, fieldsOf = fieldsOf}
+              val r = HsRename.rename {id = #id n, scope = scope, defOf = defOf, language = #language n, fieldsOf = fieldsOf,
+                                       withheld = withheld n}
                         (#ast n)
               val () = add (#errors r)
               fun fixityOf ({qual, name} : A.qname) =

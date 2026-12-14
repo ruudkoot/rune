@@ -1,0 +1,1 @@
+-XNoImplicitPrelude -XImplicitPrelude Main.hs
