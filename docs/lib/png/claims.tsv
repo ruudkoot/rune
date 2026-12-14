@@ -1,0 +1,3 @@
+name	kind	signature	realisations	status	origin	source
+PNG	signature			required	declared	lib/png/png_sig.sml
+Png	structure	PNG		required	claimed	lib/png/png.sml

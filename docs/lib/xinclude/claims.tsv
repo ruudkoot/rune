@@ -1,0 +1,3 @@
+name	kind	signature	realisations	status	origin	source
+XINCLUDE	signature			required	declared	lib/xinclude/xinclude_sig.sml
+XInclude	structure	XINCLUDE		required	claimed	lib/xinclude/xinclude.sml

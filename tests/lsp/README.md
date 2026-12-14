@@ -96,12 +96,36 @@ RUNE_ORACLE_HOL4=/path/boss.build RUNE_ORACLE_MLTON=/path/mlton.build make test-
 `make test-lsp-oracle` is three targets, one for each run on `rune.build`:
 `test-lsp-oracle-walk` (every file open), `test-lsp-oracle-focus` (`--focus
 --share`) and `test-lsp-oracle-store` (the store's compile, then `--focus
---store`), the same commands and `--require` lists as when they were one. `make
-check` runs them as three jobs of one CPU each (`make/test-lsp-oracle-walk` and
-the others), because as one job they took about 2,300 s of CPU, 550 billion
-instructions under `--count`, and passed the job's 3,600 s of wall under make
-check's load in most runs of November 2026; each alone takes 700 to 900 s of CPU,
-the walk at a peak of 3.2 GB, the others under 2 GB.
+--store`), the same commands and `--require` lists as when they were one. As one
+job they took about 2,300 s of CPU, 550 billion instructions under `--count`, and
+passed the job's 3,600 s of wall under make check's load in most runs of November
+2026; each alone takes 700 to 900 s of CPU, the walk at a peak of 3.2 GB, the
+others under 2 GB.
+
+The level campaign runs the walk in eight parts at once, `lsp-oracle/walk/FROM`
+(`tests/runner/main.sml`): `--from NAME` compares the checks from the scenario
+`NAME` on, `--until NAME` stops before it, and the checks before `--from` are the
+kept context's alone, with no fresh context, so that each check compared has the
+history it has in the whole walk. Together the parts compare every check the walk
+compares; each requires the paths its own scenarios take (the checks before
+`--from` count none), and together they require the walk's. A part is two
+scenarios, about six checks, each a fresh analysis of the whole build, and takes
+120 to 210 s of CPU; the eight together a fifth more than the whole walk, for the
+first analysis and the kept checks each repeats. A part's records, the run's
+`lsp-oracle/walk-FROM.jsonl`, are the whole walk's (`build/lsp/oracle-rune.jsonl`)
+up to its last check, with `same` on the checks it compares. One part runs alone
+so:
+
+```
+bin/runevm --jit=opt --heap-limit 4294967296 bin/rune-lsp-oracle.rbc --lib "$PWD/lib" --build "$PWD/rune.build" \
+  --scenarios tests/lsp/oracle/rune.tsv --out walk.jsonl --from mid-syntax --until leaf-type \
+  --require placed,failed
+```
+
+The focus and store runs are the nightly tier's (`make/test-lsp-oracle-focus`
+and `-store`): what they answer is the walk's byte for byte (the testing-time
+roadmap's E6), and what they hold beyond it is how the kept context got there,
+from another context's units or from the store.
 
 The second is the nightly tier's, and takes hours. `RUNE_ORACLE_HOL4` is HOL4's
 `src/boss` closure as one build file, after HOL's filter; `RUNE_ORACLE_MLTON` is
@@ -142,14 +166,16 @@ check, a check after an edit elaborates a unit but the edited one and those whos
 usages broke, or the first check is slower.
 
 ```
-make test-lsp-scale          # make check: reads, memo, heap, clients, bytes a line
-make test-lsp-scale-times    # nightly, alone: 200 ms, 250 ms, 50 ms, a cold start
+make test-lsp-scale          # the tag check: reads, memo, heap, clients, bytes a line
+make test-lsp-scale-times    # tag measure, alone: 200 ms, 250 ms, 50 ms, a cold start
 make test-lsp-scale-oracle   # nightly: kept against fresh on every unit, 100k lines
 ```
 
 The trees are `build/lsp/scale/plan` (`--lines 10000000 --files 100000 --builds
 1000 --domains 32 --no-text`) and `build/lsp/scale/f100k` (`--lines 100000
---files 1000 --builds 10`), its store made at each run by a compile at `-O0`. The
+--files 1000 --builds 10`), its store made at each run by a compile at `-O0`;
+the one store is all three targets', so `bin/rune-test` keeps `test-lsp-scale`
+and `test-lsp-scale-oracle` apart in the pool `lsp-scale` (the times run alone). The
 edits are `oracle/scale.tsv`'s, on `f100k`'s seed; another seed or a change to
 the generator needs their texts checked.
 
@@ -266,7 +292,7 @@ bin/rune-lsp-bench --out tests/out/lsp-with-prototype --service bin/rune --repet
 ```
 
 `RUNE=bin/rune-mlton` selects the faster native compiler while developing
-the harness. The harness itself runs on Rune's VM. Every output directory
+the harness, where MLton is installed (`make hosts HOSTS=mlton`). The harness itself runs on Rune's VM. Every output directory
 must be new: existing evidence is never replaced. A failure returns a
 nonzero status, preserves diagnostic artifacts and publishes no successful
 measurement summary. `--service` uses the existing newline JSON-RPC

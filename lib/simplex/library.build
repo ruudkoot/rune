@@ -1,0 +1,13 @@
+(* Incremental Simplex linear constraint solver (docs/plans/language/prolog.md,
+   M3): functorized over SIMPLEX_FIELD with exact RationalSimplex and
+   floating-point FloatSimplex instantiations. *)
+requires collections rational end
+exports (signature SIMPLEX_FIELD, signature SIMPLEX, functor SimplexFn,
+         structure RationalSimplex, structure FloatSimplex)
+annotate "demand" in
+  simplex_field_sig.sml
+  simplex_sig.sml
+  simplex_fn.sml
+  rational_simplex.sml
+  float_simplex.sml
+end

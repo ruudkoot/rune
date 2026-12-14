@@ -4,7 +4,9 @@
 
 - `screen` (type): [EMULATOR](../sig/EMULATOR.md#type-screen)
 - `scrolled` (val): [EMULATOR](../sig/EMULATOR.md#val-scrolled)
+- `setMarking` (val): [TERMINAL_SESSION](../sig/TERMINAL_SESSION.md#val-setmarking)
 - `sgr` (val): [STYLE](../sig/STYLE.md#val-sgr)
+- `shellLike` (val): [TERMINAL_SESSION](../sig/TERMINAL_SESSION.md#val-shelllike)
 - `size` (val): [DEVICE](../sig/DEVICE.md#val-size)
 - `start` (val): [LINE_EDIT](../sig/LINE_EDIT.md#val-start)
 - `state` (type): [LINE_EDIT](../sig/LINE_EDIT.md#type-state)

@@ -6,13 +6,17 @@ struct
   fun eprintln s = TextIO.output (TextIO.stdErr, s ^ "\n")
 
   exception Usage of string
+  exception RenderFailed of string
 
   val usage =
     "usage: runedoc --library NAME --out DIR [--check] [--title TEXT]\n\
+    \               [--render] [--artifacts-dir DIR] [--existing-manifest FILE]\n\
+    \               [--rune PATH] [--runevm PATH]\n\
     \       runedoc --overview DIR [--check]\n\
     \               --library-page NAME [REL]...\n\
     \       runedoc --library NAME --examples DIR\n\
     \       runedoc --library NAME --laws DIR\n\
+    \       runedoc --library NAME --artifacts-program FILE [--existing-manifest FILE]\n\
     \       runedoc (--page | --dump-ir | --lint) FILE...\n\
     \  --library NAME  document the library LIBDIR/NAME, which has a library.build;\n\
     \                  a NAME that begins with / or . is the directory itself.\n\
@@ -59,6 +63,16 @@ struct
     \                  signature, holding each at every structure that\n\
     \                  implements it, and stop; compile one with\n\
     \                  rune --library test/property/basis --library test/property\n\
+    \  --artifacts-program FILE  emit a batched SML + .build figure renderer\n\
+    \                  program at FILE when the library declares figures, and stop\n\
+    \  --artifacts-dir DIR  read rendered artifacts (`artifacts.tsv` and `fig/`)\n\
+    \                  from DIR when building or checking documentation\n\
+    \  --existing-manifest FILE  reuse unchanged artifacts from FILE (`artifacts.tsv`)\n\
+    \                  whose `(id, kind, source_hash)` and `.svg` bytes match\n\
+    \  --render        compile and execute the batched figure renderer via `rune`\n\
+    \                  and `runevm` before writing documentation\n\
+    \  --rune PATH     path to the `rune` compiler executable (with `--render`)\n\
+    \  --runevm PATH   path to the `runevm` executable (with `--render`)\n\
     \  --labels        print the checks of the suite of --tests and stop\n\
     \  --check-coverage  with --library and --tests: every value and exception\n\
     \                  that a signature specifies has a check for every\n\
@@ -83,6 +97,7 @@ struct
     \  --version   print the version\n\
     \  --help      print this text\n"
 
+  val progName : string ref = ref ""
   val libDir : string option ref = ref NONE
   val inputs : string list ref = ref []
   val dumpIR = ref false
@@ -98,6 +113,12 @@ struct
   val lawSkips : string option ref = ref NONE
   val examples : string option ref = ref NONE
   val lawsDir : string option ref = ref NONE
+  val artifactsProgram : string option ref = ref NONE
+  val artifactsDir : string option ref = ref NONE
+  val existingManifest : string option ref = ref NONE
+  val render = ref false
+  val runePath : string option ref = ref NONE
+  val runevmPath : string option ref = ref NONE
   val labels = ref false
   val checkCoverage = ref false
   val lint = ref false
@@ -130,6 +151,17 @@ struct
     | "--law-skips" :: file :: rest => (lawSkips := SOME file; parse rest)
     | "--examples" :: dir :: rest => (examples := SOME dir; parse rest)
     | "--laws" :: dir :: rest => (lawsDir := SOME dir; parse rest)
+    | "--artifacts-program" :: file :: rest => (artifactsProgram := SOME file; parse rest)
+    | ["--artifacts-program"] => raise Usage "--artifacts-program needs a file"
+    | "--artifacts-dir" :: dir :: rest => (artifactsDir := SOME dir; parse rest)
+    | ["--artifacts-dir"] => raise Usage "--artifacts-dir needs a directory"
+    | "--existing-manifest" :: file :: rest => (existingManifest := SOME file; parse rest)
+    | ["--existing-manifest"] => raise Usage "--existing-manifest needs a file"
+    | "--render" :: rest => (render := true; parse rest)
+    | "--rune" :: p :: rest => (runePath := SOME p; parse rest)
+    | ["--rune"] => raise Usage "--rune needs a path"
+    | "--runevm" :: p :: rest => (runevmPath := SOME p; parse rest)
+    | ["--runevm"] => raise Usage "--runevm needs a path"
     | "--labels" :: rest => (labels := true; parse rest)
     | "--check-coverage" :: rest => (checkCoverage := true; parse rest)
     | "--lint" :: rest => (lint := true; parse rest)
@@ -177,7 +209,34 @@ struct
      every comment in it, also of those that document nothing. *)
   fun lintFile (path : string) : unit =
     let
-      val _ = load path
+      val modules = load path
+      fun lintDoc (doc : DocIR.doc) =
+        List.app (fn DocText.Artifact {code, span, ...} =>
+                      (let
+                         val (prog, _) = Parser.parseTokensWith (Lexer.tokenize (Source.fromString ("<figure>", "val it = (" ^ code ^ ")")), Fixity.initial)
+                         val bads = DocArtifacts.lintProgram prog
+                       in
+                         List.app (fn bad =>
+                                     DocDiag.error (span, "figure uses non-deterministic or impure `" ^ bad ^ "`, which is forbidden in documentation figures"))
+                                  bads
+                       end
+                       handle Error.CompileError _ => ())
+                   | _ => ())
+                 doc
+      fun lintItems items =
+        List.app (fn DocIR.Prose d => lintDoc d
+                   | DocIR.Item (DocIR.Entry e) =>
+                       (lintDoc (#doc e);
+                        case #body e of SOME inner => lintItems inner | NONE => ())
+                   | _ => ())
+                 items
+      fun lintMod m =
+        case m of
+          DocIR.Signature {doc, body, ...} => (lintDoc doc; lintItems body)
+        | DocIR.Struct {doc, subs, ...} => (lintDoc doc; List.app lintMod subs)
+        | DocIR.Functor {doc, ...} => lintDoc doc
+        | DocIR.Decl {doc, ...} => lintDoc doc
+      val () = List.app lintMod modules
       val src = DocSource.load path
       fun gap i =
         List.app (fn {start, stop} =>
@@ -236,28 +295,239 @@ struct
           else {root = SOME d, basis = NONE, libraries = libraries}
         end
 
+  fun resolveTool (override : string option, toolName : string) : string * bool =
+    case override of
+      SOME p => (p, not (String.isSubstring "/" p))
+    | NONE =>
+        let
+          val inv = case !progName of "" => CommandLine.name () | s => s
+          val rawDir = OS.Path.dir inv
+          val dir = if rawDir = "" then "." else rawDir
+          val sibling = OS.Path.concat (dir, toolName)
+          val installed = OS.Path.mkCanonical (OS.Path.concat (dir, "../../bin/" ^ toolName))
+          fun isExec p = OS.FileSys.access (p, [OS.FileSys.A_EXEC]) handle OS.SysErr _ => false
+        in
+          if isExec sibling then (sibling, false)
+          else if isExec installed then (installed, false)
+          else (toolName, true)
+        end
+
+  fun makeTempDir () : string =
+    let
+      val base =
+        case OS.Process.getEnv "TMPDIR" of
+          SOME d => if d <> "" then d else "/tmp"
+        | NONE => "/tmp"
+      val pid = Int.toString (SysWord.toInt (Posix.Process.pidToWord (Posix.ProcEnv.getpid ())))
+      fun try i =
+        let val p = OS.Path.concat (base, "runedoc-render-" ^ pid ^ "-" ^ Int.toString i)
+        in (OS.FileSys.mkDir p; p)
+           handle OS.SysErr _ => if i < 100 then try (i + 1) else raise RenderFailed ("cannot create temporary directory under " ^ base)
+        end
+    in
+      try 0
+    end
+
+  fun removeTree (path : string) : unit =
+    let
+      val isDir = OS.FileSys.isDir path handle OS.SysErr _ => false
+      val isLink = OS.FileSys.isLink path handle OS.SysErr _ => false
+    in
+      if isDir andalso not isLink then
+        let
+          val d = OS.FileSys.openDir path
+          fun entries acc =
+            case OS.FileSys.readDir d of
+              SOME n => entries (n :: acc)
+            | NONE => (OS.FileSys.closeDir d; acc)
+          val names = entries [] handle ex => (OS.FileSys.closeDir d; raise ex)
+        in
+          List.app (fn n => removeTree (OS.Path.concat (path, n))) names;
+          (OS.FileSys.rmDir path handle OS.SysErr _ => ())
+        end
+      else
+        (OS.FileSys.remove path handle OS.SysErr _ => ())
+    end
+    handle OS.SysErr _ => ()
+
+  fun runChild {program : string, search : bool, args : string list, label : string} : {stdout : string, stderr : string} =
+    let
+      fun closeQuiet fd = (Posix.IO.close fd handle OS.SysErr _ => ())
+      fun setNonBlock fd =
+        let val (flags, _) = Posix.IO.getfl fd
+        in Posix.IO.setfl (fd, Posix.IO.O.flags [flags, Posix.IO.O.nonblock]) end
+      fun fdNum fd = SysWord.toInt (Posix.FileSys.fdToWord fd)
+      val {infd = outR, outfd = outW} = Posix.IO.pipe ()
+      val {infd = errR, outfd = errW} = Posix.IO.pipe ()
+        handle ex => (closeQuiet outR; closeQuiet outW; raise ex)
+      val devNull =
+        Posix.FileSys.openf ("/dev/null", Posix.FileSys.O_RDONLY, Posix.FileSys.O.flags [])
+        handle ex => (List.app closeQuiet [outR, outW, errR, errW]; raise ex)
+      val () =
+        (List.app (fn fd => Posix.IO.setfd (fd, Posix.IO.FD.cloexec)) [outR, outW, errR, errW, devNull];
+         setNonBlock outR;
+         setNonBlock errR)
+        handle ex => (List.app closeQuiet [devNull, outR, outW, errR, errW]; raise ex)
+      val pid =
+        Subprocess.spawn
+          {program = program,
+           args = program :: args,
+           env = NONE,
+           search = search,
+           dir = NONE,
+           stdin = SOME (fdNum devNull),
+           stdout = SOME (fdNum outW),
+           stderr = SOME (fdNum errW),
+           group = false,
+           limits = Subprocess.unlimited}
+        handle ex => (List.app closeQuiet [devNull, outR, outW, errR, errW];
+                      raise RenderFailed (label ^ " failed to start (" ^ program ^ "): " ^ exnMessage ex))
+      val () = List.app closeQuiet [devNull, outW, errW]
+      val outChunks = ref ([] : string list)
+      val errChunks = ref ([] : string list)
+      val outOpen = ref true
+      val errOpen = ref true
+      fun readOne (fd, openRef, chunksRef) =
+        if not (!openRef) then false
+        else
+          let val v = Posix.IO.readVec (fd, 65536)
+          in
+            if Word8Vector.length v = 0 then (openRef := false; true)
+            else (chunksRef := Byte.bytesToString v :: !chunksRef; true)
+          end
+          handle OS.SysErr (_, SOME e) =>
+            if e = Posix.Error.again orelse e = Posix.Error.intr then false
+            else (openRef := false; false)
+      fun drain () =
+        if not (!outOpen) andalso not (!errOpen) then ()
+        else
+          let
+            val p1 = readOne (outR, outOpen, outChunks)
+            val p2 = readOne (errR, errOpen, errChunks)
+          in
+            if not p1 andalso not p2 andalso (!outOpen orelse !errOpen) then
+              OS.Process.sleep (Time.fromMilliseconds 2)
+            else ();
+            drain ()
+          end
+      val () =
+        drain ()
+        handle ex => (closeQuiet outR; closeQuiet errR;
+                      ignore (Subprocess.wait (SOME pid) handle OS.SysErr _ => raise ex);
+                      raise ex)
+      val () = (closeQuiet outR; closeQuiet errR)
+      val {status, ...} = Subprocess.wait (SOME pid)
+      val outStr = String.concat (List.rev (!outChunks))
+      val errStr = String.concat (List.rev (!errChunks))
+    in
+      case status of
+        Posix.Process.W_EXITED => {stdout = outStr, stderr = errStr}
+      | Posix.Process.W_EXITSTATUS w =>
+          raise RenderFailed (label ^ " failed (exit " ^ Int.toString (Word8.toInt w) ^ ")"
+                              ^ (if errStr <> "" then ":\n" ^ errStr else if outStr <> "" then ":\n" ^ outStr else ""))
+      | Posix.Process.W_SIGNALED s =>
+          raise RenderFailed (label ^ " terminated by signal " ^ SysWord.toString (Posix.Signal.toWord s)
+                              ^ (if errStr <> "" then ":\n" ^ errStr else ""))
+      | Posix.Process.W_STOPPED s =>
+          raise RenderFailed (label ^ " stopped by signal " ^ SysWord.toString (Posix.Signal.toWord s)
+                              ^ (if errStr <> "" then ":\n" ^ errStr else ""))
+    end
+
+  fun renderArtifacts (name : string, lib : string, prelude : DocElab.prelude, tmpDir : string) : string option =
+    let
+      val smlPath = OS.Path.concat (tmpDir, "render.sml")
+      val emitted =
+        DocSite.artifactsProgram
+          {dir = lib, prelude = prelude, outFile = smlPath, libDir = !libDir,
+           library = name, existingManifest = !existingManifest}
+        handle BasisManifest.Usage why => raise Usage why
+    in
+      if DocDiag.numErrors () > 0 then NONE
+      else
+        case emitted of
+          NONE =>
+            (case !existingManifest of
+               SOME mf => SOME (case OS.Path.dir mf of "" => "." | d => d)
+             | NONE => !artifactsDir)
+        | SOME {buildFile, ...} =>
+            let
+              val (runeExe, runeSearch) = resolveTool (!runePath, "rune")
+              val (vmExe, vmSearch) = resolveTool (!runevmPath, "runevm")
+              val cacheDir = OS.Path.concat (tmpDir, "cache")
+              val rbcPath = OS.Path.concat (tmpDir, "render.rbc")
+              val outRenderDir = OS.Path.concat (tmpDir, "out")
+              val libArgs = case !libDir of SOME d => ["--lib", d] | NONE => []
+              val _ =
+                runChild
+                  {program = runeExe,
+                   search = runeSearch,
+                   args = libArgs @ ["--units", "--cache-dir", cacheDir, "--build", buildFile, "-o", rbcPath],
+                   label = "rune"}
+              val manifestArgs =
+                case !existingManifest of
+                  SOME f => ["--existing-manifest", f]
+                | NONE => []
+              val _ =
+                runChild
+                  {program = vmExe,
+                   search = vmSearch,
+                   args = ["--heap-size", "134217728", rbcPath, "--out", outRenderDir] @ manifestArgs,
+                   label = "runevm"}
+            in
+              SOME outRenderDir
+            end
+    end
+
   fun generate (name : string) : OS.Process.status =
     let
       val lib = directoryOf name
       val dir = case !out of SOME d => d | NONE => raise Usage "no output directory (use --out DIR)"
       val href = case !conventionsHref of SOME h => h | NONE => "conventions.md"
-      val files = DocSite.build {dir = lib, prelude = preludeOf lib, out = dir, tests = !tests, annotations = !annotations, lawSkips = !lawSkips,
-                                 title = !title, basisDocs = !basisDocs,
-                                 libraryDocs = List.map (fn (n, d) => (directoryOf n, d)) (!libraryDocs),
-                                 basisLibrary = name = "basis",
-                                 shared = {href = href, emit = !emitConventions orelse not (isSome (!conventionsHref))}}
-                  handle BasisManifest.Usage why => raise Usage why
-      val status = report ()
+      val prelude = preludeOf lib
+      fun buildSite resolvedArtifactsDir =
+        let
+          val files = DocSite.build {dir = lib, prelude = prelude, out = dir, tests = !tests, annotations = !annotations, lawSkips = !lawSkips,
+                                     title = !title, basisDocs = !basisDocs,
+                                     libraryDocs = List.map (fn (n, d) => (directoryOf n, d)) (!libraryDocs),
+                                     basisLibrary = name = "basis",
+                                     artifactsDir = resolvedArtifactsDir,
+                                     shared = {href = href, emit = !emitConventions orelse not (isSome (!conventionsHref))}}
+                      handle BasisManifest.Usage why => raise Usage why
+          val status = report ()
+        in
+          if not (OS.Process.isSuccess status) then status
+          else if !check then
+            (case DocSite.check (dir, files) of
+               [] => (println ("runedoc: " ^ dir ^ " is up to date (" ^ Int.toString (List.length files) ^ " files)"); status)
+             | differences => (List.app eprintln differences;
+                               eprintln ("runedoc: " ^ dir ^ " is not what the sources give (run `make docs`)");
+                               OS.Process.failure))
+          else (DocSite.write (dir, files);
+                println ("runedoc: wrote " ^ Int.toString (List.length files) ^ " files to " ^ dir); status)
+        end
     in
-      if not (OS.Process.isSuccess status) then status
-      else if !check then
-        (case DocSite.check (dir, files) of
-           [] => (println ("runedoc: " ^ dir ^ " is up to date (" ^ Int.toString (List.length files) ^ " files)"); status)
-         | differences => (List.app eprintln differences;
-                           eprintln ("runedoc: " ^ dir ^ " is not what the sources give (run `make docs`)");
-                           OS.Process.failure))
-      else (DocSite.write (dir, files);
-            println ("runedoc: wrote " ^ Int.toString (List.length files) ^ " files to " ^ dir); status)
+      if not (!render) then
+        let
+          val resolved =
+            case !artifactsDir of
+              SOME d => SOME d
+            | NONE => if !check then SOME dir else NONE
+        in
+          buildSite resolved
+        end
+      else
+        let
+          val tmpDir = makeTempDir ()
+        in
+          (let
+             val resolvedArtifactsDir = renderArtifacts (name, lib, prelude, tmpDir)
+           in
+             if DocDiag.numErrors () > 0 then report ()
+             else (DocDiag.reset (); buildSite resolvedArtifactsDir)
+           end
+           before removeTree tmpDir)
+          handle ex => (removeTree tmpDir; raise ex)
+        end
     end
 
   (* The arbitraries of lib/test/property and of its Basis instances,
@@ -369,6 +639,28 @@ struct
              status
            end
        | _ => raise Usage "--laws needs --library NAME")
+    else if isSome (!artifactsProgram) then
+      (case !library of
+         SOME name =>
+           let
+             val file = valOf (!artifactsProgram)
+             val lib = directoryOf name
+             val emitted =
+               DocSite.artifactsProgram
+                 {dir = lib, prelude = preludeOf lib, outFile = file, libDir = !libDir,
+                  library = name, existingManifest = !existingManifest}
+               handle BasisManifest.Usage why => raise Usage why
+             val status = report ()
+           in
+             if OS.Process.isSuccess status then
+               (case emitted of
+                  NONE => ()
+                | SOME {smlFile, buildFile} =>
+                    println ("runedoc: wrote " ^ smlFile ^ " and " ^ buildFile))
+             else ();
+             status
+           end
+       | NONE => raise Usage "--artifacts-program needs --library NAME")
     else if isSome (!examples) then
       (case !library of
          SOME name =>
@@ -388,7 +680,8 @@ struct
     case !library of
       SOME name => generate name
     | NONE =>
-        (if List.null (!inputs) then raise Usage "no input files" else ();
+        (if !render then raise Usage "--render needs --library NAME" else ();
+         if List.null (!inputs) then raise Usage "no input files" else ();
          if !dumpIR then List.app (fn path => print (DocIR.dump (path, load path))) (!inputs)
          else if !page then pages (!inputs)
          else if !lint then List.app lintFile (!inputs)
@@ -399,13 +692,15 @@ struct
     let val status = main' (name, args)
     in Diagnostic.finish (OS.Process.isSuccess status); status end
 
-  and main' (_ : string, args : string list) : OS.Process.status =
-    (parse args;
+  and main' (name : string, args : string list) : OS.Process.status =
+    (progName := name;
+     parse args;
      Diagnostic.install {color = !color, full = !diagnostics, json = !diagnosticsJson};
      if !showHelp then (print usage; OS.Process.success)
      else if !showVersion then (println ("runedoc " ^ Config.version); OS.Process.success)
      else run ())
     handle Usage msg => (eprintln ("runedoc: " ^ msg); eprintln "try 'runedoc --help'"; OS.Process.failure)
+         | RenderFailed msg => (eprintln ("runedoc: " ^ msg); OS.Process.failure)
          | Error.CompileError (sp, msg) => (eprintln (!Error.show ("error", sp, msg)); OS.Process.failure)
          | Error.Bug msg => (eprintln ("runedoc: " ^ msg); OS.Process.failure)
          | IO.Io {name, ...} => (eprintln ("runedoc: I/O error on " ^ name); OS.Process.failure)

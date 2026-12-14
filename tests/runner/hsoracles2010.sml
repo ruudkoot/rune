@@ -1233,7 +1233,7 @@ struct
   fun inProcess (name, args, tags) = List.foldl (fn (t, tree) => Test.tag t tree) (job (name, args, [], 600, 500)) tags
 
   fun tree () =
-    Test.tag "covers:tests/hs2010/*" (Test.tag "covers:tests/hs/oracles*" (Test.tag "covers:tests/runner/hs*.sml"
+    Components.tag ["rhc"]
       (Test.describe ""
         [Test.tag "nightly" (Test.describe "hs-oracles2010"
            (Test.requires ["hs-ghc"] (job ("@ghc2010-shim", ["hs-oracle2010", "ghc-shim"], [], 3600, 3000))
@@ -1244,7 +1244,7 @@ struct
             inProcess ("faults", ["hs2010-faults"], ["check"]),
             Test.requires ["hs2010-corpus", "hs-corpus", "hs-hackage"] (inProcess ("filter", ["hs2010-filter"], ["nightly"])),
             Test.requires ["hs2010-corpus"] (inProcess ("vendored", ["hs2010-vendored"], ["nightly"])),
-            Test.requires ["hs-ghc", "hs-corpus", "hs2010-corpus"] (inProcess ("cpp-samples", ["hs2010-cpp-samples"], ["nightly"]))]])))
+            Test.requires ["hs-ghc", "hs-corpus", "hs2010-corpus"] (inProcess ("cpp-samples", ["hs2010-cpp-samples"], ["nightly"]))]])
 
   val capabilities =
     [{name = "hs2010-corpus",

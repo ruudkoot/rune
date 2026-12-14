@@ -1032,12 +1032,9 @@ struct
   fun tree () =
     List.foldl (fn (tag, t) => Test.tag tag t)
       (Test.describe ""
-         [Test.describe "hs/conformance" [job ("table", ["hs-conformance"]), job ("faults", ["hs-conformance-faults"])],
-          Test.tag "covers:tests/hs2010/*"
-            (Test.describe "hs2010/conformance" [job ("table", ["hs-conformance", "2010"]),
-                                                 job ("faults", ["hs-conformance-faults", "2010"])]),
-          Test.tag "covers:tools/generate/hs2010.sml"
-            (Test.describe "hs2010/generate" [job ("tree", ["hs2010-generate", "tree"]), job ("faults", ["hs2010-generate", "faults"])])])
-      ["check", "hs", "quick", "covers:tests/hs/conformance.tsv", "covers:tests/hs/errata.tsv", "covers:tests/hs/deviations.tsv", "covers:tests/hs/readings.md",
-       "covers:tests/hs/lang/*", "covers:tests/hs/accept/*", "covers:tests/hs/errors/*", "covers:tests/runner/hsconformance.sml"]
+         [Test.describe "hs/conformance" [Test.tag "quick" (job ("table", ["hs-conformance"])), job ("faults", ["hs-conformance-faults"])],
+          Test.describe "hs2010/conformance" [Test.tag "quick" (job ("table", ["hs-conformance", "2010"])),
+                                              job ("faults", ["hs-conformance-faults", "2010"])],
+          Test.describe "hs2010/generate" [job ("tree", ["hs2010-generate", "tree"]), job ("faults", ["hs2010-generate", "faults"])]])
+      ["check", "hs", "component:rhc"]
 end

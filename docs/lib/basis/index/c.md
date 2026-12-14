@@ -44,7 +44,7 @@
 - `close` (val): [POSIX_IO](../sig/POSIX_IO.md#val-close), [PTY](../sig/PTY.md#val-close), [SOCKET](../sig/SOCKET.md#val-close)
 - `close_in` (val): [SML90](../sig/SML90.md#val-close_in)
 - `close_out` (val): [SML90](../sig/SML90.md#val-close_out)
-- `Closed` (exn): [PTY](../sig/PTY.md#exn-closed)
+- `Closed` (exn): [PTY](../sig/PTY.md#exn-closed), [SHM](../sig/SHM.md#exn-closed)
 - `closeDir` (val): [OS_FILE_SYS](../sig/OS_FILE_SYS.md#val-closedir)
 - `closedir` (val): [POSIX_FILE_SYS](../sig/POSIX_FILE_SYS.md#val-closedir)
 - `ClosedStream` (exn): [IO](../sig/IO.md#exn-closedstream)

@@ -1,0 +1,8 @@
+(* The XLink 1.1 library (docs/plans/lib/xml-part2.md, M3): W3C XML Linking
+   Language 1.1 extraction and validation over lib/uri and lib/xml. *)
+requires uri xml end
+exports (structure XLink, signature XLINK)
+annotate "demand" in
+  xlink_sig.sml
+  xlink.sml
+end

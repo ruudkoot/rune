@@ -6,7 +6,9 @@
    that two jobs of one pool never overlap, that an exclusive job runs
    alone, that the makespan lies between the lower bounds and list
    scheduling's upper bound, and that a job that failed last time starts
-   first. Then the history, read back as it was written. *)
+   first; and that an exclusive job holds back no other (testing-time M2,
+   defect 6). Then the history, read back as it was written, and what a
+   run cost, from its events read back as the report wrote them. *)
 structure RunnerProps =
 struct
   type job = Scheduler.job
@@ -151,7 +153,7 @@ struct
       val back = History.read file
       val () = OS.FileSys.remove file
       fun same (a : History.entry, b : History.entry) =
-        #path a = #path b andalso #passed a = #passed b andalso #flips a = #flips b
+        #path a = #path b andalso #passed a = #passed b andalso #flips a = #flips b andalso #verdicts a = #verdicts b
         andalso ListPair.allEq (fn (x, y) => Real.abs (x - y) < 0.001) (#walls a, #walls b)
     in ListPair.allEq same (History.entries h, History.entries back) end
 
@@ -232,6 +234,31 @@ struct
          Expect.that ("not finished until it ends", not (Scheduler.finished s) andalso null (Scheduler.ended (s, 0, true))
                                                     andalso Scheduler.finished s)
        end),
+     (* an exclusive job that is not first by rank waits for the machine to
+        drain and holds back no other: the small jobs behind it start beside
+        the long one (before testing-time M2 they waited for it to end) *)
+     Test.it "Scheduler.admit/an-exclusive-job-holds-back-none" (fn () =>
+       let
+         fun job (cost, exclusive) = {cost = cost, cpus = 1, memory = 0, pools = [], exclusive = exclusive,
+                                      failedLast = false, deps = []}
+         val small = List.tabulate (20, fn k => k + 2)
+         (* a long job, the exclusive one, then twenty small ones *)
+         val p = Scheduler.plan (Vector.fromList (job (100.0, false) :: job (50.0, true)
+                                                  :: List.map (fn _ => job (1.0, false)) small))
+         val first = Scheduler.admit (Scheduler.start p, {cpus = 4, memory = 100})
+         val (starts, makespan) = Scheduler.simulate (p, {cpus = 4, memory = 100})
+         (* and an exclusive job that is first starts first, alone *)
+         val q = Scheduler.plan (Vector.fromList (job (50.0, true) :: List.map (fn _ => job (1.0, false)) small))
+         val (startsQ, _) = Scheduler.simulate (q, {cpus = 4, memory = 100})
+       in
+         Expect.that ("the long job and three small ones start at once", first = [0, 2, 3, 4]);
+         Expect.that ("every small job starts before the long one ends",
+                      List.all (fn i => Vector.sub (starts, i) < 100.0) small);
+         Expect.that ("the exclusive job starts when the machine has drained", Real.== (Vector.sub (starts, 1), 100.0));
+         Expect.that ("and the run ends with it", Real.== (makespan, 150.0));
+         Expect.that ("first, it starts first", Real.== (Vector.sub (startsQ, 0), 0.0)
+                                                 andalso List.all (fn i => Vector.sub (startsQ, i - 1) >= 50.0) small)
+       end),
      Test.it "Requirements.missing/probes" (fn () =>
        let val cs = [{name = "yes", probe = "true", hint = "h1"}, {name = "no", probe = "false", hint = "h2"}]
        in
@@ -288,7 +315,8 @@ struct
             (Test.leaves (Test.it "retention/probe" (Run.shell ("exit 0",1))))
           val ok = Run.run {tests=tests,root=OS.FileSys.getDir (),out=out,
             history=join "history",cpus=1,memory=100,keep=false,
-            reader=Report.Log,capabilities=[],strict=true,quarantine=[]}
+            reader=Report.Log,capabilities=[],strict=fn _ => true,quarantine=[],about=[],
+            make={command="make",forced=[],build=false}}
         in
           Expect.that ("run completed",ok);
           Expect.that ("active output survives",OS.FileSys.access (OS.Path.concat (active,"sentinel"),[]));
@@ -298,10 +326,456 @@ struct
         end
     in (work () before clean base) handle error => (clean base; raise error) end
 
+  (* An old run that a test left read-only goes, and one that cannot go (a
+     tree deeper than a path may be long, PATH_MAX) stays, said, and the run
+     goes on and prunes the others. *)
+  fun pruning () =
+    let
+      val base = OS.FileSys.tmpName ()
+      val () = (OS.FileSys.remove base; OS.FileSys.mkDir base)
+      val here = OS.FileSys.getDir ()
+      fun join p = OS.Path.concat (base,p)
+      fun touch p = TextIO.closeOut (TextIO.openOut p)
+      fun mode (p,fs) = Posix.FileSys.chmod (p,Posix.FileSys.S.flags fs)
+      fun entries dir =
+        let val stream = OS.FileSys.openDir dir
+            fun read kept = case OS.FileSys.readDir stream of NONE => kept | SOME n => read (n::kept)
+        in read [] before OS.FileSys.closeDir stream end
+      (* the tree goes as the shell removes it, which a long path does not stop *)
+      fun clean () = ignore (OS.Process.system ("chmod -R u+rwx '" ^ base ^ "' && rm -rf '" ^ base ^ "'"))
+      fun work () =
+        let
+          val out = join "runs"
+          val () = OS.FileSys.mkDir out
+          fun completed i =
+            let val dir = OS.Path.concat (out,"20000101-000000-" ^ Int.toString i)
+            in OS.FileSys.mkDir dir; List.app (fn n => touch (OS.Path.concat (dir,n))) ["summary.md","junit.xml"]; dir end
+          (* the oldest: a staged tree, a directory of mode 0 in one of 0500, in a run of 0500 *)
+          val readOnly = completed 1
+          val stage = OS.Path.concat (readOnly,"stage")
+          val () = (OS.FileSys.mkDir stage; OS.FileSys.mkDir (OS.Path.concat (stage,"lib"));
+                    touch (OS.Path.concat (stage,"lib/file"));
+                    mode (OS.Path.concat (stage,"lib"),[]);
+                    List.app (fn d => mode (d,[Posix.FileSys.S.irusr,Posix.FileSys.S.ixusr])) [stage,readOnly])
+          (* the next, pruned first: 25 directories of 200 characters, 5025 in all *)
+          val deep = completed 2
+          val name = CharVector.tabulate (200,fn _ => #"d")
+          val () = (OS.FileSys.chDir deep;
+                    List.app (fn _ => (OS.FileSys.mkDir name; OS.FileSys.chDir name)) (List.tabulate (25,fn i => i));
+                    touch "file"; OS.FileSys.chDir here)
+                   handle e => (OS.FileSys.chDir here; raise e)
+          val () = List.app (ignore o completed) [3,4,5,6]
+          val tests = List.map (fn {path,meta,leaf} => (path,meta,leaf))
+            (Test.leaves (Test.it "pruning/probe" (Run.shell ("exit 0",1))))
+          val ok = Run.run {tests=tests,root=here,out=out,
+            history=join "history",cpus=1,memory=100,keep=false,
+            reader=Report.Log,capabilities=[],strict=fn _ => true,quarantine=[],about=[],
+            make={command="make",forced=[],build=false}}
+        in
+          Expect.that ("run completed",ok);
+          Expect.that ("the read-only run is removed",not (OS.FileSys.access (readOnly,[])));
+          Expect.that ("the run that cannot be removed stays",OS.FileSys.access (deep,[]));
+          Expect.that ("four completed runs, the one that stays and this one",length (entries out)=6)
+        end
+    in (work () before clean ()) handle error => (clean (); raise error) end
+
+  (* ---- what a run cost *)
+  fun temporary f =
+    let val file = OS.FileSys.tmpName ()
+    in (f file before OS.FileSys.remove file) handle e => ((OS.FileSys.remove file handle OS.SysErr _ => ()); raise e) end
+
+  fun test (path, cpu, tags, after) : Costs.test =
+    {path = path, verdict = "PASS", wall = cpu, cpu = cpu, suite = Costs.suite {path = path, tags = getOpt (tags, [])},
+     tags = tags, after = after}
+
+  fun costTests () =
+    [(* what the report writes, the costs read back: the new keys, and an
+        event of a run before them, whose tags the inventory gives *)
+     Test.it "Costs.read/what-the-report-writes" (fn () =>
+       temporary (fn file =>
+         let
+           val r = Report.start {reader = Report.Log, events = file, total = 2, about = []}
+           val () = Report.test (r, {path = "hs/x \"y\"\n", suite = "hs", tags = ["check", "way:a,b", "slow:it must"],
+                                     verdict = "PASS", reason = "", wall = Time.fromReal 2.5, user = Time.fromReal 1.25,
+                                     system = Time.fromReal 0.5, peakResident = 7, outputBytes = 0, kept = [],
+                                     command = "", rerun = ""})
+           val s = TextIO.openAppend file
+           val () = TextIO.output (s, "{\"path\":\"lang/stack/old\",\"verdict\":\"PASS\",\"reason\":\"\",\"wall\":3.000,"
+                                      ^ "\"user\":2.000,\"system\":1.000,\"peakResidentKB\":0,\"outputBytes\":0,\"kept\":[]}\n"
+                                      ^ "not an event\n")
+           val () = TextIO.closeOut s
+           fun inventory "lang/stack/old" = SOME {tags = ["check", "suite:lang/stack"], after = ["hs/x \"y\"\n"]}
+             | inventory _ = NONE
+           val {tests, inventoried} = Costs.read {events = file, inventory = inventory}
+         in
+           case tests of
+             [a, b] =>
+               (Expect.that ("the path, the suite and the tags", #path a = "hs/x \"y\"\n" andalso #suite a = "hs"
+                                                                andalso #tags a = SOME ["check", "way:a,b", "slow:it must"]);
+                Expect.that ("the CPU is user and system", Real.abs (#cpu a - 1.75) < 0.001
+                                                            andalso Real.abs (#wall a - 2.5) < 0.001);
+                Expect.that ("an old event's tags, suite and edges from the inventory",
+                             #tags b = SOME ["check", "suite:lang/stack"] andalso #suite b = "lang/stack"
+                             andalso #after b = ["hs/x \"y\"\n"] andalso inventoried = 1))
+           | _ => Expect.fail ("two events, not " ^ Int.toString (length tests))
+         end)),
+     Test.it "Costs.bySuite/the-sums" (fn () =>
+       let
+         val ts = [test ("a/1", 1.0, SOME ["check"], []), test ("b/1", 4.0, SOME ["check", "quick"], []),
+                   test ("a/2", 2.0, SOME [], []), test ("c/1", 0.5, NONE, [])]
+         fun named rows = List.map (fn {name, tests, cpu, ...} : Costs.total => (name, tests, Real.round (cpu * 10.0))) rows
+       in
+         Expect.that ("per suite, the most first", named (Costs.bySuite ts) = [("b", 1, 40), ("a", 2, 30), ("c", 1, 5)]);
+         Expect.that ("per tag, none and unknown apart",
+                      named (Costs.byTag ts) = [("check", 2, 50), ("quick", 1, 40), ("(none)", 1, 20), ("(unknown)", 1, 5)])
+       end),
+     Test.it "Costs.byComponent/each-of-its-components" (fn () =>
+       let
+         val ts = [test ("a/1", 1.0, SOME ["check", "component:rhc"], []),
+                   test ("b/1", 4.0, SOME ["component:lang", "component:rhc", "component:lang"], []),
+                   test ("a/2", 2.0, SOME ["check"], []), test ("c/1", 0.5, NONE, [])]
+         fun named rows = List.map (fn {name, tests, cpu, ...} : Costs.total => (name, tests, Real.round (cpu * 10.0))) rows
+       in
+         Expect.that ("a test under each, once; none and unknown apart",
+                      named (Costs.byComponent ts) = [("rhc", 2, 50), ("lang", 1, 40), ("(none)", 1, 20), ("(unknown)", 1, 5)]);
+         Expect.that ("no component among the tags", named (Costs.byTag ts) = [("(none)", 1, 40), ("check", 2, 30), ("(unknown)", 1, 5)])
+       end),
+     Test.it "Costs.criticalPath/the-longest-chain" (fn () =>
+       let
+         (* a 1 -> b 5 -> d 1 (7) beats c 5.5 -> d 1, and e waits for one not run *)
+         val ts = [test ("a", 1.0, SOME [], []), test ("b", 5.0, SOME [], ["a"]), test ("c", 5.5, SOME [], []),
+                   test ("d", 1.0, SOME [], ["b", "c"]), test ("e", 2.0, SOME [], ["gone"])]
+         val {wall, tests} = Costs.criticalPath ts
+       in
+         Expect.that ("its tests, the first first", tests = ["a", "b", "d"]);
+         Expect.that ("its wall", Real.abs (wall - 7.0) < 0.001);
+         Expect.that ("none of no tests", null (#tests (Costs.criticalPath [])))
+       end),
+     Test.it "Costs.breach/the-limits" (fn () =>
+       let
+         fun b (cpu, tags) = Costs.breach (test ("t", cpu, tags, []))
+       in
+         Expect.that ("300 s outside the nightly", b (300.0, SOME ["milestone"]) = SOME Costs.Night
+                                                   andalso b (400.0, SOME ["quick"]) = SOME Costs.Night);
+         Expect.that ("at night and in a campaign it may", b (900.0, SOME ["nightly"]) = NONE
+                                                           andalso b (900.0, SOME ["check", "campaign"]) = NONE);
+         Expect.that ("60 s in milestone, with a reason or not", b (60.0, SOME ["milestone", "slow:why"]) = SOME Costs.Most);
+         Expect.that ("5 s in quick", b (5.0, SOME ["milestone", "quick"]) = SOME Costs.Quick
+                                     andalso b (4.9, SOME ["milestone", "quick"]) = NONE
+                                     andalso b (5.0, SOME ["milestone"]) = NONE);
+         Expect.that ("quick before an unexplained milestone", b (30.0, SOME ["milestone", "quick"]) = SOME Costs.Quick
+                                                               andalso b (60.0, SOME ["milestone", "quick"]) = SOME Costs.Most);
+         Expect.that ("10 s in milestone says why", b (10.0, SOME ["milestone"]) = SOME Costs.Unexplained
+                                                    andalso b (59.0, SOME ["milestone", "slow:why"]) = NONE);
+         Expect.that ("below the limits", b (9.9, SOME ["milestone"]) = NONE andalso b (9.9, NONE) = NONE);
+         Expect.that ("levels unknown", b (10.0, NONE) = SOME Costs.Unknown)
+       end),
+     Test.it "Costs.find/the-last-run-that-ended" (fn () =>
+       let
+         val out = OS.FileSys.tmpName ()
+         val () = (OS.FileSys.remove out; OS.FileSys.mkDir out)
+         fun touch p = TextIO.closeOut (TextIO.openOut p)
+         fun run (name, files) = (OS.FileSys.mkDir (out ^ "/" ^ name); List.app (fn f => touch (out ^ "/" ^ name ^ "/" ^ f)) files)
+         val () = run ("20261130-211053-1", ["events.jsonl", "summary.md"])
+         val () = run ("20261201-000000-2", ["events.jsonl", "summary.md"])
+         val () = run ("20261202-000000-3", ["events.jsonl", "running"])
+         fun clean () =
+           (List.app (fn (n, fs) => (List.app (fn f => OS.FileSys.remove (out ^ "/" ^ n ^ "/" ^ f)) fs;
+                                     OS.FileSys.rmDir (out ^ "/" ^ n)))
+                     [("20261130-211053-1", ["events.jsonl", "summary.md"]), ("20261201-000000-2", ["events.jsonl", "summary.md"]),
+                      ("20261202-000000-3", ["events.jsonl", "running"])];
+            OS.FileSys.rmDir out)
+         fun check () =
+           (Expect.that ("the last that ended", Costs.find {out = out, run = NONE} = out ^ "/20261201-000000-2/events.jsonl");
+            Expect.that ("one by its name", Costs.find {out = out, run = SOME "20261130-211053-1"}
+                                            = out ^ "/20261130-211053-1/events.jsonl");
+            Expect.raises ("none", fn Fail _ => true | _ => false, fn () => Costs.find {out = out, run = SOME "nothing"}))
+       in (check (); clean ()) handle e => (clean (); raise e) end)]
+
+  (* ---- the components and their map *)
+  fun componentTests () =
+    let
+      val m = Components.parse ("# the build\nMakefile\tbuild\nlib/*\tlib\nlib/json/*\tjson\nlib/js?n/x\tother\n"
+                                ^ "\nsrc/*\tsrc\nsrc/*.sml\tsml\nrune.build\tcompiler\nold/*\tgone\n")
+      fun bad text = Expect.raises (text, fn Fail _ => true | _ => false, fn () => Components.parse text)
+    in
+      [Test.it "Components.owners/the-longest-fixed-part" (fn () =>
+         (Expect.that ("the names, sorted", Components.names m = ["build", "compiler", "gone", "json", "lib", "other", "sml", "src"]);
+          Expect.that ("the deeper glob", Components.owners (m, "lib/json/a.sml") = ["json"]);
+          Expect.that ("the shallower", Components.owners (m, "lib/xml/a.sml") = ["lib"]);
+          Expect.that ("a path alone", Components.owners (m, "Makefile") = ["build"] andalso null (Components.owners (m, "Makefile2")));
+          Expect.that ("* takes slashes", Components.owners (m, "lib/json/a/b/c") = ["json"]);
+          Expect.that ("two of one length", Components.owners (m, "src/a.sml") = ["sml", "src"]
+                                            orelse Components.owners (m, "src/a.sml") = ["src", "sml"]);
+          Expect.that ("a longer fixed part than ?", Components.owners (m, "lib/json/x") = ["json"]))),
+       Test.it "Components.check/unmapped-ambiguous-unused" (fn () =>
+         let val {unmapped, ambiguous, unused} = Components.check (m, ["Makefile", "lib/json/a", "lib/xml/a", "src/a.sml", "src/b.c", "README", "rune.build"])
+         in
+           Expect.that ("the path no line matches", unmapped = ["README"]);
+           Expect.that ("the path two lines match", List.map #1 ambiguous = ["src/a.sml"]);
+           Expect.that ("the lines no path matches", unused = ["lib/js?n/x", "old/*"])
+         end),
+       Test.it "Components.parse/its-faults" (fn () =>
+         (bad "lib/*\n"; bad "lib/*\tjson\textra\n"; bad "lib/*\t\n"; bad "lib/*\tjs on\n";
+          Expect.that ("a carriage return dropped", Components.names (Components.parse "a\tb\r\n") = ["b"]))),
+       Test.it "Components.touched/users-and-the-unmapped" (fn () =>
+         let
+           val users = Components.users (m, [("rune.build", "src/a.c"), ("Makefile", "lib/json/a.sml"), ("old/x.build", "src/a.c")])
+           val t = Components.touched {map = m, changed = ["lib/json/a.sml", "src/a.c", "README"], users = users}
+         in
+           Expect.that ("the users of a path the plans list", users "src/a.c" = ["gone", "compiler"]
+                                                              orelse users "src/a.c" = ["compiler", "gone"]);
+           Expect.that ("the components and their users, once each",
+                        List.all (fn c => List.exists (fn c' => c' = c) (#components t)) ["json", "compiler", "build", "src", "gone"]
+                        andalso length (#components t) = 5);
+           Expect.that ("the unmapped", #unmapped t = ["README"])
+         end),
+       Test.it "Components.ofTags/in-order-once" (fn () =>
+         Expect.that ("components only, the first of each",
+                      Components.ofTags ["check", "component:rhc", "way:x", "component:lang", "component:rhc"] = ["rhc", "lang"]))]
+    end
+
+  (* the levels of a small tree: a program in E3's order, two that rotate,
+     a test slow and one of a fault, a test of the nightly, a measure and a
+     host's *)
+  fun levelTests () =
+    let
+      fun kind path =
+        case String.fields (fn c => c = #"/") path of
+          ["lang", "register", _] => Levels.Always
+        | ["lang", "test", p] => Levels.Way p
+        | ["levels", p] => if String.isPrefix "@" p then Levels.Small else Levels.Check p
+        | _ => Levels.Small
+      val rules = {kind = kind, host = fn {requires, ...} => List.exists (fn r => r = "mlton") requires} : Levels.rules
+      (* a test's leaf is the paths it waits for *)
+      fun t (name, tags) = List.foldl (fn (g, tree) => Test.tag g tree) (Test.it name ([] : string list)) tags
+      val tree =
+        Test.describe ""
+          [t ("levels/@setup", ["check"]), t ("lang/register/a", ["check"]), t ("lang/test/a", ["check"]),
+           Test.tag "check" (Test.it "levels/a" ["levels/@setup"]),
+           t ("lang/test/b", ["check"]), t ("levels/b", ["check"]), t ("lang/test/c", ["check"]), t ("levels/c", ["check"]),
+           t ("small/fast", ["check", "quick"]), t ("small/slow", ["check"]), t ("small/fault", ["check"]),
+           t ("night/x", ["nightly"]), t ("m/x", ["measure"]), Test.requires ["mlton"] (t ("host/x", ["check"]))]
+      val text = "budget\t30\nthreshold\t5\nsuite\tlang\t1\t1.0\t5\t5.0\nsuite\tsmall\t1\t1.0\t3\t23.0\n"
+                 ^ "slow\tsmall/slow\t20\nslow\tlevels/@setup\t1\nfault\tsmall/fault\t2\tG1\norder\ta\t10\n"
+                 ^ "rotate\tb\t10\nrotate\tc\t10\n"
+      val record = Levels.parse text
+      fun level (seed, name) =
+        List.mapPartial (fn {path, meta, ...} => if List.exists (fn x => x = name) (#tags meta) then SOME path else NONE)
+                        (Levels.tag {rules = rules, record = record, seed = seed, after = fn x => x} (Test.leaves tree))
+      fun report (record, seed) =
+        Levels.report {rules = rules, record = record, seed = seed, after = fn x => x,
+                       tests = Levels.tag {rules = rules, record = record, seed = seed, after = fn x => x} (Test.leaves tree)}
+      fun has (xs, x) = List.exists (fn y => y = x) xs
+    in
+      [Test.it "Levels.tag/campaign-and-milestone" (fn () =>
+         (Expect.that ("the campaign: check and nightly, no measure, no host",
+                       level (0, "campaign") = ["levels/@setup", "lang/register/a", "lang/test/a", "levels/a", "lang/test/b",
+                                                "levels/b", "lang/test/c", "levels/c", "small/fast", "small/slow", "small/fault",
+                                                "night/x"]);
+          Expect.that ("the milestone: the base, the fault, the order's program, a window of one and what they wait for",
+                       level (0, "milestone") = ["levels/@setup", "lang/register/a", "lang/test/a", "levels/a", "lang/test/b",
+                                                 "levels/b", "small/fast", "small/fault"]))),
+       Test.it "Levels.tag/the-window-moves-with-the-seed" (fn () =>
+         (Expect.that ("seed 1 takes c", has (level (1, "milestone"), "levels/c") andalso not (has (level (1, "milestone"), "levels/b")));
+          Expect.that ("seed 2 takes b again", has (level (2, "milestone"), "levels/b")))),
+       Test.it "Levels.report/the-budget-and-stale-lines" (fn () =>
+         (Expect.that ("within", #ok (report (record, 0)));
+          Expect.that ("over", not (#ok (report (Levels.parse (text ^ "budget\t3\n"), 0))));
+          Expect.that ("a line of a test gone",
+                       let val {ok, text} = report (Levels.parse (text ^ "fault\tgone/x\t1\tG2\n"), 0)
+                       in not ok andalso String.isSubstring "FAIL stale: fault gone/x" text end))),
+       Test.it "Levels.tag/the-hosts-flaky" (fn () =>
+         let
+           val tagged = Levels.tag {rules = rules, record = record, seed = 0, after = fn x => x} (Test.leaves tree)
+           fun flaky p = List.exists (fn {path, meta, ...} => path = p andalso has (#tags meta, "flaky")) tagged
+         in
+           Expect.that ("a host's test runs once more", flaky "host/x");
+           Expect.that ("Rune's own never", not (flaky "lang/register/a") andalso not (flaky "night/x"))
+         end),
+       Test.it "Levels.tag/quick-and-what-it-waits-for" (fn () =>
+         let
+           val small = Test.describe "" [t ("compile/a", ["check"]), Test.tag "quick" (Test.tag "check" (Test.it "lang/test/a" ["compile/a"])),
+                                         t ("compile/b", ["check"])]
+           val quick = List.mapPartial (fn {path, meta, ...} => if has (#tags meta, "quick") then SOME path else NONE)
+                                       (Levels.tag {rules = rules, record = record, seed = 0, after = fn x => x} (Test.leaves small))
+         in
+           Expect.that ("a test of quick and the compile it waits for, which a run of quick runs, not another",
+                        quick = ["compile/a", "lang/test/a"])
+         end),
+       Test.it "Levels.cost/the-file's" (fn () =>
+         let val cost = Levels.cost {rules = rules, record = record, after = fn x => x} (Test.leaves tree)
+         in
+           Expect.that ("a slow line's", Real.== (cost "small/slow", 20.0));
+           Expect.that ("a fault's", Real.== (cost "small/fault", 2.0));
+           Expect.that ("its suite's mean in the base", Real.== (cost "small/fast", 1.0));
+           Expect.that ("the mean of all suites for a suite with no line", Real.== (cost "night/x", 3.5));
+           Expect.that ("no test's", Real.== (cost "gone/x", 0.0))
+         end),
+       Test.it "Levels.parse/its-faults" (fn () =>
+         (Expect.raises ("a word it does not know", fn Fail _ => true | _ => false, fn () => Levels.parse "budgte\t3\n");
+          Expect.raises ("a number that is not", fn Fail _ => true | _ => false, fn () => Levels.parse "budget\tlots\n"))),
+       Test.it "Levels.write/anew" (fn () =>
+         let
+           fun cpu "small/slow" = SOME 7.0
+             | cpu "small/fast" = SOME 1.0
+             | cpu "levels/a" = SOME 9.0
+             | cpu "lang/test/a" = SOME 1.0
+             | cpu "levels/c" = SOME 3.0
+             | cpu "night/x" = SOME 12.0
+             | cpu _ = NONE
+           val {text = written, dropped} =
+             Levels.write {rules = rules, record = Levels.parse (text ^ "fault\tgone/x\t1\tG2\n"), after = fn x => x,
+                           tests = Test.leaves tree,
+                           cpu = cpu, source = "a test"}
+           val lines = String.tokens (fn c => c = #"\n") written
+         in
+           Expect.that ("the line of a test gone dropped", dropped = ["fault gone/x (G2)"]);
+           Expect.that ("the slow test kept by the threshold", has (lines, "slow\tsmall/slow\t7.0"));
+           Expect.that ("a program's CPU its tests'", has (lines, "order\ta\t10.0"));
+           Expect.that ("a program unmeasured keeps its CPU", has (lines, "rotate\tb\t10.0"));
+           Expect.that ("its budget and threshold", has (lines, "budget\t30.0") andalso has (lines, "threshold\t5.0"));
+           Expect.that ("it reads back", Real.== (Levels.budget (Levels.parse written), 30.0));
+           Expect.that ("a heavy test of the nightly has its own line", has (lines, "cpu\tnight/x\t12.0"));
+           Expect.that ("and is predicted by it",
+                        Real.== (Levels.cost {rules = rules, record = Levels.parse written, after = fn x => x} (Test.leaves tree)
+                                             "night/x", 12.0));
+           Expect.that ("a test that waits for a slow one is slow",
+                        let
+                          val tree = Test.describe "" [t ("small/slow", ["check"]), Test.tag "check" (Test.it "small/agg" ["small/slow"]),
+                                                       t ("small/fast", ["check"])]
+                          fun cpu "small/slow" = SOME 7.0 | cpu _ = SOME 1.0
+                          val lines = String.tokens (fn c => c = #"\n")
+                                        (#text (Levels.write {rules = rules, record = Levels.parse "threshold\t5\n", after = fn x => x,
+                                                              tests = Test.leaves tree, cpu = cpu, source = "a test"}))
+                        in
+                          has (lines, "slow\tsmall/slow\t7.0") andalso has (lines, "slow\tsmall/agg\t1.0")
+                          andalso not (List.exists (fn l => String.isPrefix "slow\tsmall/fast" l) lines)
+                        end)
+         end)]
+    end
+
+  (* ---- the shards of a run *)
+  fun shardTests () =
+    let
+      (* a test's leaf is the paths it waits for *)
+      fun t (name, after) = Test.it name (after : string list)
+      val tree =
+        Test.describe ""
+          [t ("a", []), t ("b", ["a"]), t ("c", ["b"]), t ("d", ["e"]), t ("e", []), Test.tag "always" (t ("f", [])),
+           t ("g", []), t ("h", []), t ("i", []), t ("j", [])]
+      fun cost p = case p of "d" => 2.0 | "e" => 2.0 | "g" => 5.0 | "f" => 100.0 | _ => 1.0
+      val tests = Test.leaves tree
+      fun paths shard = List.map #path shard
+      val shards = Shards.split {count = 3, cost = cost, after = fn x => x} tests
+      fun load shard = List.foldl (fn (p, c) => if p = "f" then c else c + cost p) 0.0 (paths shard)
+    in
+      [Test.it "Shards.split/units-balanced" (fn () =>
+         (Expect.that ("three shards, each in the order given",
+                       List.map paths shards = [["f", "g"], ["d", "e", "f", "i"], ["a", "b", "c", "f", "h", "j"]]);
+          Expect.that ("as costly each", List.all (fn s => Real.== (load s, 5.0)) shards);
+          Expect.that ("the same again", List.map paths (Shards.split {count = 3, cost = cost, after = fn x => x} tests)
+                                         = List.map paths shards);
+          Expect.that ("one shard is all", List.map paths (Shards.split {count = 1, cost = cost, after = fn x => x} tests)
+                                           = [List.map #path tests]))),
+       Test.it "Shards.split/a-partition" (fn () =>
+         let
+           (* 200 tests, each waiting for the one 7 before it when its
+              number is a multiple of 5, at costs that differ *)
+           val many = List.tabulate (200, fn i => t ("t" ^ Int.toString i,
+                                                      if i mod 5 = 0 andalso i >= 7 then ["t" ^ Int.toString (i - 7)] else []))
+           val tests = Test.leaves (Test.describe "" many)
+           fun cost p = real (1 + (valOf (Int.fromString (String.extract (p, 1, NONE))) * 37) mod 11)
+           val shards = Shards.split {count = 8, cost = cost, after = fn x => x} tests
+           val all = List.concat (List.map paths shards)
+           val loads = List.map (fn s => List.foldl (fn (p, c) => c + cost p) 0.0 (paths s)) shards
+           val mean = List.foldl op+ 0.0 loads / 8.0
+           fun shardOf p = List.filter (fn s => List.exists (fn q => q = p) (paths s)) shards
+         in
+           Expect.that ("each test once", length all = 200 andalso
+                                         List.all (fn {path, ...} => length (shardOf path) = 1) tests);
+           Expect.that ("with what it waits for",
+                        List.all (fn {path, leaf, ...} => List.all (fn d => shardOf d = shardOf path) leaf) tests);
+           Expect.that ("within 10 % of the mean", List.all (fn l => l <= 1.1 * mean) loads)
+         end),
+       Test.it "Shards.split/no-known-cost" (fn () =>
+         let
+           (* 30 tests of no known cost spread over 3 shards *)
+           val tests = Test.leaves (Test.describe "" (List.tabulate (30, fn i => t ("u" ^ Int.toString i, []))))
+         in
+           Expect.that ("ten each", List.map length (Shards.split {count = 3, cost = fn _ => 0.0, after = fn x => x} tests)
+                                    = [10, 10, 10])
+         end),
+       Test.it "Shards.parse/its-faults" (fn () =>
+         List.app (fn text => Expect.raises (text, fn Fail _ => true | _ => false, fn () => Shards.parse text))
+                  ["0/3", "4/3", "a/b", "1/2/3", "1-2", "", "+1/2"])]
+    end
+
+  (* a flaky test runs once more, and a quarantine holds until its date *)
+  fun retryTests () =
+    [Test.it "Run.run/flaky-and-quarantine" (fn () =>
+       let
+         val base = OS.FileSys.tmpName ()
+         val () = (OS.FileSys.remove base; OS.FileSys.mkDir base)
+         fun join p = OS.Path.concat (base, p)
+         val marker = join "tried"
+         val tree =
+           Test.describe "q"
+             [Test.tag "flaky" (Test.it "flaky" (Run.shell ("if [ -e " ^ marker ^ " ]; then exit 0; else : > " ^ marker
+                                                            ^ "; exit 1; fi", 30))),
+              Test.it "known" (Run.shell ("exit 1", 30))]
+         (* the inner run's report, whose lines FAIL would be this
+            test's, goes to /dev/null *)
+         fun quietly f =
+           let
+             val () = TextIO.flushOut TextIO.stdOut
+             val saved = Posix.IO.dup Posix.FileSys.stdout
+             val null = Posix.FileSys.openf ("/dev/null", Posix.FileSys.O_WRONLY, Posix.FileSys.O.flags [])
+             val () = (Posix.IO.dup2 {old = null, new = Posix.FileSys.stdout}; Posix.IO.close null)
+             fun restore () =
+               (TextIO.flushOut TextIO.stdOut; Posix.IO.dup2 {old = saved, new = Posix.FileSys.stdout}; Posix.IO.close saved)
+           in (f () before restore ()) handle e => (restore (); raise e) end
+         fun run (name, until) =
+           let
+             val out = join name
+             val () = OS.FileSys.mkDir out
+             val () = OS.FileSys.remove marker handle OS.SysErr _ => ()
+             val q = Expectations.parse ("quarantine", "rune-test | q/known | QUARANTINE | until " ^ until ^ ": known\n")
+             val ok = quietly (fn () =>
+                        Run.run {tests = List.map (fn {path, meta, leaf} => (path, meta, leaf)) (Test.leaves tree),
+                                 root = OS.FileSys.getDir (), out = out, history = join "history", cpus = 1, memory = 100,
+                                 keep = false, reader = Report.Log, capabilities = [], strict = fn _ => true, quarantine = q,
+                                 about = [], make = {command = "make", forced = [], build = false}})
+             val {tests, ...} = Costs.read {events = Costs.find {out = out, run = NONE}, inventory = fn _ => NONE}
+           in (ok, List.map (fn x : Costs.test => (#path x, #verdict x)) tests) end
+         fun clean path =
+           if OS.FileSys.isDir path then
+             let
+               val stream = OS.FileSys.openDir path
+               fun read kept = case OS.FileSys.readDir stream of NONE => kept | SOME n => read (n :: kept)
+               val names = read [] before OS.FileSys.closeDir stream
+             in List.app (fn n => clean (OS.Path.concat (path, n))) names; OS.FileSys.rmDir path end
+           else OS.FileSys.remove path
+         fun work () =
+           let
+             val (ok, verdicts) = run ("before", "2999-12-31")
+             val (late, lateVerdicts) = run ("after", "2000-01-01")
+             fun verdict (vs, p) = Option.map #2 (List.find (fn (q, _) => q = p) vs)
+           in
+             Expect.that ("a run with a flaky and a quarantined failure passes", ok);
+             Expect.that ("the flaky test is FLAKY", verdict (verdicts, "q/flaky") = SOME "FLAKY");
+             Expect.that ("the known failure is QUARANTINED", verdict (verdicts, "q/known") = SOME "QUARANTINED");
+             Expect.that ("past its date it fails again",
+                          not late andalso verdict (lateVerdicts, "q/known") = SOME "FAIL"
+                          andalso verdict (lateVerdicts, "q/flaky") = SOME "FLAKY")
+           end
+       in (work () before clean base) handle e => (clean base handle _ => (); raise e) end)]
+
   val tests =
     Test.describe "runner/props"
-      (expectationTests () @
+      (expectationTests () @ costTests () @ componentTests () @ levelTests () @ shardTests () @ retryTests () @
       [Test.it "Run.run/preserves-concurrent-output" retention,
+       Test.it "Run.run/prunes-read-only-and-goes-on" pruning,
        Test.property "Scheduler.simulate/after-its-dependencies" (prop afterItsDeps),
        Test.property "Scheduler.simulate/fits-the-machine" (prop fitsTheMachine),
        Test.property "Scheduler.simulate/pools-exclude" (prop poolsExclude),
@@ -334,6 +808,31 @@ struct
            Expect.that ("every one found", List.all (fn p => isSome (History.cost (h, p))) paths);
            Expect.that ("the failed one", History.failedLast (h, "t/02500") andalso not (History.failedLast (h, "t/02501")));
            Expect.that ("in order", List.map #path (History.entries h) = paths)
+         end),
+       Test.it "History.shaky/a-flip-older-than-five-runs-is-not-added" (fn () =>
+         let
+           fun runs verdicts = List.foldl (fn (ok, h) => History.record (h, {path = "t", wall = 1.0, passed = ok})) History.empty verdicts
+           fun shaky verdicts = List.exists History.shaky (History.entries (runs verdicts))
+           fun flips verdicts = List.foldl (fn (e, _) => #flips e) 0 (History.entries (runs verdicts))
+         in
+           Expect.that ("a failure, then five passes: not added, its flip still counted",
+                        not (shaky [false, true, true, true, true, true]) andalso flips [false, true, true, true, true, true] = 1);
+           Expect.that ("a failure, then four passes: added", shaky [false, true, true, true, true]);
+           Expect.that ("failed last: added", shaky [true, true, true, true, true, true, false]);
+           Expect.that ("never changed: not added", not (shaky [true, true, true]))
+         end),
+       Test.it "History.read/a-file-of-before-the-verdicts" (fn () =>
+         let
+           val file = OS.FileSys.tmpName ()
+           val s = TextIO.openOut file
+           val () = TextIO.output (s, "a/old\t1.000,2.000\t1\t3\nb/old\t1.000\t0\t1\n")
+           val () = TextIO.closeOut s
+           val es = History.entries (History.read file)
+           val () = OS.FileSys.remove file
+         in
+           Expect.that ("both read", List.map #path es = ["a/old", "b/old"]);
+           Expect.that ("the last verdict alone", List.map #verdicts es = [[true], [false]] andalso List.map #flips es = [3, 1]);
+           Expect.that ("a pass of old flips is not added, a failure is", List.map History.shaky es = [false, true])
          end),
        Test.property "History.write/read-back" (fn () =>
          Prop.forAllGen (Gen.list (Gen.triple (pathGen, Gen.intRange (0, 4000), Gen.bool)), showEntries)

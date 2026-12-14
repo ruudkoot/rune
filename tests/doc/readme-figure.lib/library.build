@@ -1,0 +1,3 @@
+library (signature API, structure Api) =
+  api.sml
+end

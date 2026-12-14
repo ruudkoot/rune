@@ -2,9 +2,9 @@
    properties and golden files. *)
 structure Test :> TEST =
 struct
-  type meta = {tags : string list, timeout : Time.time option, requires : string list,
+  type meta = {tags : string list, timeout : Time.time option, requires : string list, needs : string list,
                cpus : int option, memory : int option, pending : string option}
-  val none : meta = {tags = [], timeout = NONE, requires = [], cpus = NONE, memory = NONE, pending = NONE}
+  val none : meta = {tags = [], timeout = NONE, requires = [], needs = [], cpus = NONE, memory = NONE, pending = NONE}
 
   datatype 'a tree = Leaf of string * meta * 'a | Group of string * meta * 'a tree list
   type test = (unit -> unit) tree
@@ -15,29 +15,34 @@ struct
   fun withMeta f (Leaf (n, m, x)) = Leaf (n, f m, x)
     | withMeta f (Group (n, m, ts)) = Group (n, f m, ts)
 
-  fun tag t = withMeta (fn {tags, timeout, requires, cpus, memory, pending} =>
-                           {tags = tags @ [t], timeout = timeout, requires = requires, cpus = cpus, memory = memory,
-                            pending = pending})
-  fun timeout s = withMeta (fn {tags, timeout = _, requires, cpus, memory, pending} =>
-                               {tags = tags, timeout = SOME s, requires = requires, cpus = cpus, memory = memory,
-                                pending = pending})
-  fun requires cs = withMeta (fn {tags, timeout, requires, cpus, memory, pending} =>
-                                 {tags = tags, timeout = timeout, requires = requires @ cs, cpus = cpus,
+  fun tag t = withMeta (fn {tags, timeout, requires, needs, cpus, memory, pending} =>
+                           {tags = tags @ [t], timeout = timeout, requires = requires, needs = needs, cpus = cpus,
+                            memory = memory, pending = pending})
+  fun timeout s = withMeta (fn {tags, timeout = _, requires, needs, cpus, memory, pending} =>
+                               {tags = tags, timeout = SOME s, requires = requires, needs = needs, cpus = cpus,
+                                memory = memory, pending = pending})
+  fun requires cs = withMeta (fn {tags, timeout, requires, needs, cpus, memory, pending} =>
+                                 {tags = tags, timeout = timeout, requires = requires @ cs, needs = needs, cpus = cpus,
                                   memory = memory, pending = pending})
+  fun needs ts = withMeta (fn {tags, timeout, requires, needs, cpus, memory, pending} =>
+                              {tags = tags, timeout = timeout, requires = requires, needs = needs @ ts, cpus = cpus,
+                               memory = memory, pending = pending})
   fun resources {cpus = c, memory = m} =
-    withMeta (fn {tags, timeout, requires, cpus = _, memory = _, pending} =>
-                 {tags = tags, timeout = timeout, requires = requires, cpus = SOME c, memory = SOME m, pending = pending})
-  fun pending why = withMeta (fn {tags, timeout, requires, cpus, memory, pending = _} =>
-                                 {tags = tags, timeout = timeout, requires = requires, cpus = cpus, memory = memory,
-                                  pending = SOME why})
+    withMeta (fn {tags, timeout, requires, needs, cpus = _, memory = _, pending} =>
+                 {tags = tags, timeout = timeout, requires = requires, needs = needs, cpus = SOME c, memory = SOME m,
+                  pending = pending})
+  fun pending why = withMeta (fn {tags, timeout, requires, needs, cpus, memory, pending = _} =>
+                                 {tags = tags, timeout = timeout, requires = requires, needs = needs, cpus = cpus,
+                                  memory = memory, pending = SOME why})
 
   fun pick (inner, outer) = case inner of NONE => outer | s => s
 
-  (* the inner metadata over the outer: tags and requirements add up, the
-     rest is the nearest's *)
+  (* the inner metadata over the outer: tags, requirements and targets add
+     up, the rest is the nearest's *)
   fun inherit (outer : meta, inner : meta) : meta =
     {tags = #tags outer @ #tags inner, timeout = pick (#timeout inner, #timeout outer),
-     requires = #requires outer @ #requires inner, cpus = pick (#cpus inner, #cpus outer),
+     requires = #requires outer @ #requires inner, needs = #needs outer @ #needs inner,
+     cpus = pick (#cpus inner, #cpus outer),
      memory = pick (#memory inner, #memory outer), pending = pick (#pending inner, #pending outer)}
 
   fun join ("", n) = n

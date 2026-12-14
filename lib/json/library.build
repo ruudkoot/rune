@@ -1,11 +1,43 @@
-(* The JSON library (docs/plans/repl.md, The libraries): RFC 8259 text
-   read strictly and written back; its files in load order, in the form of
-   lib/basis/library.build. It is written on lib/unicode, for the UTF-8 of
-   strings: *)
-requires unicode end
-(* exports: what the library's clients use (tools/migrate; docs/build.md, Migrating a tree) *)
-exports (structure Json, signature JSON)
+(* The JSON library (docs/plans/lib/json.md): strict RFC 8259 default plus
+   opt-in JSONC and JSON5 dialects, NDJSON and RFC 7464 streaming, RFC 8785 JCS
+   canonicalization, lib/pretty layout, validating builders, RFC 6901 JSON
+   Pointer, RFC 6902 JSON Patch and diff, RFC 7396 Merge Patch, RFC 9535
+   JSONPath (powered by lib/regex RFC 9485 I-Regexp), lossless span-preserving
+   CST minimal-diff updating, and a pure Huet zipper cursor. Fully 6-host
+   portable. *)
+requires collections unicode pretty regex end
+exports (structure JsonPos, signature JSON_POS,
+         structure JsonConfig, signature JSON_CONFIG,
+         structure JsonStream, signature JSON_STREAM,
+         structure Json, signature JSON,
+         structure JsonBuild, signature JSON_BUILD,
+         structure JsonPointer, signature JSON_POINTER,
+         structure JsonPatch, signature JSON_PATCH,
+         structure JsonPath, signature JSON_PATH,
+         structure JsonDoc, signature JSON_DOC,
+         structure JsonCursor, signature JSON_CURSOR)
 annotate "demand" in
+  json_pos_sig.sml
+  json_pos.sml
+  json_config_sig.sml
+  json_config.sml
+  json_util.sml
+  json_lexer.sml
+  json_stream_sig.sml
+  json_stream.sml
   json_sig.sml
   json.sml
+  json_build_sig.sml
+  json_build.sml
+  json_pointer_sig.sml
+  json_pointer.sml
+  json_patch_sig.sml
+  json_patch.sml
+  json_path_sig.sml
+  json_path.sml
+  json_cst.sml
+  json_doc_sig.sml
+  json_doc.sml
+  json_cursor_sig.sml
+  json_cursor.sml
 end

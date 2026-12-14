@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 2 |
-| Documentation | 23 of 23 entries documented |
+| Documentation | 25 of 25 entries documented |
 | Tests | not listed |
 | Source | [lib/terminal/line\_edit\_sig.sml](../../../../lib/terminal/line_edit_sig.sml) |
 
@@ -102,6 +102,12 @@ sig
   type <a href="#type-prompthook">promptHook</a> = unit -&gt; unit
   val <a href="#val-beforeprompt">beforePrompt</a> : promptHook ref
   val <a href="#val-readline">readLine</a> : config * History.history option -&gt; result
+  datatype <a href="#type-key_result">key_result</a> =
+      <a href="#con-keyevent">KeyEvent</a> of Key.event
+    | <a href="#con-keyinterrupted">KeyInterrupted</a>
+    | <a href="#con-keyend">KeyEnd</a>
+  val <a href="#val-readkey">readKey</a> : {<a href="#fld-readkey.prompt">prompt</a> : string, <a href="#fld-readkey.promptstyle">promptStyle</a> : Style.style,
+                 <a href="#fld-readkey.basic">basic</a> : bool, <a href="#fld-readkey.escapetimeout">escapeTimeout</a> : Time.time} -&gt; key_result
   val <a href="#val-terminal">terminal</a> : unit -&gt; {<a href="#fld-terminal.policy">policy</a> : Grapheme.policy option, <a href="#fld-terminal.kitty">kitty</a> : bool}
 end
 </pre>
@@ -467,6 +473,48 @@ the basic mode when `#basic c`, when the standard input or output is
 not a terminal, when `TERM` is `dumb`, `unknown`, `cons25` or
 [`emacs`](#val-emacs), when `INSIDE_EMACS` names comint, or when `RUNE_BASIC_REPL`
 is set.
+
+### <a name="type-key_result"></a>`key_result`
+
+```sml
+datatype key_result =
+    KeyEvent of Key.event
+  | KeyInterrupted
+  | KeyEnd
+```
+
+Outcome of reading a single unbuffered keystroke: an event, an
+interrupt, or the end of the input.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-keyevent"></a>`KeyEvent` | `Key.event` |  |
+| <a name="con-keyinterrupted"></a>`KeyInterrupted` |  |  |
+| <a name="con-keyend"></a>`KeyEnd` |  |  |
+
+### <a name="val-readkey"></a>`readKey`
+
+```sml
+val readKey : {prompt : string, promptStyle : Style.style,
+               basic : bool, escapeTimeout : Time.time} -> key_result
+```
+
+`readKey {prompt, promptStyle, basic, escapeTimeout}` draws `prompt`
+and reads a single keystroke without waiting for Enter on a terminal.
+
+Draws `prompt` styled with `promptStyle` when not basic. Consumes
+queued keys from the editor's typeahead buffer first so keys typed
+ahead across [`readLine`](#val-readline) and [`readKey`](#val-readkey) boundaries are not lost. In
+basic mode (or on a pipe or dumb terminal), reads a line via
+[`TextIO.inputLine`](../../basis/sig/TEXT_IO.md#val-inputline) and returns its first code point (or
+`Key.Named (Key.Enter, Key.none)` for an empty line).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-readkey.prompt"></a>`prompt` | `string` |  |
+| <a name="fld-readkey.promptstyle"></a>`promptStyle` | `Style.style` |  |
+| <a name="fld-readkey.basic"></a>`basic` | `bool` |  |
+| <a name="fld-readkey.escapetimeout"></a>`escapeTimeout` | `Time.time` |  |
 
 ### <a name="val-terminal"></a>`terminal`
 

@@ -1,0 +1,188 @@
+{
+ "signatures": {
+  "EXIF": {
+   "doc": "TIFF 6.0 and Exif 2.32 IFD metadata reader and writer shared by PNG-3 eXIf\nchunks and JPEG APP1 Exif segments.\n\nParses and serializes little-endian ('II') and big-endian ('MM') TIFF\ndirectory hierarchies (IFD0, IFD1, ExifIFD 0x8769, GPSIFD 0x8825, and\nInteropIFD 0xA005) across all ten TIFF 6.0 field types with cyclic-offset\nand entry-count guards.\n\n",
+   "page": "sig/EXIF.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "An immutable collection of TIFF/Exif metadata entries and its byte order.\n\n",
+     "page": "sig/EXIF.md#type-t"
+    },
+    {
+     "kind": "datatype",
+     "name": "byte_order",
+     "spec": "datatype byte_order =\n    LittleEndian\n  | BigEndian",
+     "doc": "Byte order of a serialized TIFF/Exif payload.\n\n",
+     "page": "sig/EXIF.md#type-byte_order"
+    },
+    {
+     "kind": "datatype",
+     "name": "ifd_kind",
+     "spec": "datatype ifd_kind =\n    Ifd0\n  | Ifd1\n  | ExifIfd\n  | GpsIfd\n  | InteropIfd",
+     "doc": "Image File Directory (IFD) in which a metadata entry resides.\n\n",
+     "page": "sig/EXIF.md#type-ifd_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "value",
+     "spec": "datatype value =\n    Bytes of Word8Vector.vector\n  | Ascii of string\n  | Shorts of int vector\n  | Longs of Word32.word vector\n  | Rationals of (Word32.word * Word32.word) vector\n  | SBytes of int vector\n  | Undefined of Word8Vector.vector\n  | SShorts of int vector\n  | SLongs of Int32.int vector\n  | SRationals of (Int32.int * Int32.int) vector",
+     "doc": "Typed TIFF 6.0 field payload covering field types 1 through 10.\n\n",
+     "page": "sig/EXIF.md#type-value"
+    },
+    {
+     "kind": "type",
+     "name": "entry",
+     "spec": "type entry = {ifd : ifd_kind, tag : int, value : value}",
+     "doc": "A tagged metadata entry identifying its `ifd`, 16-bit `tag`, and `value`.\n\n",
+     "page": "sig/EXIF.md#type-entry"
+    },
+    {
+     "kind": "datatype",
+     "name": "error_code",
+     "spec": "datatype error_code =\n    InvalidHeader\n  | InvalidByteOrder\n  | InvalidOffset\n  | CyclicIfd\n  | LimitExceeded\n  | TruncatedData\n  | InvalidApp1Prefix",
+     "doc": "Category of a failure reported through `ExifError`.\n\n",
+     "page": "sig/EXIF.md#type-error_code"
+    },
+    {
+     "kind": "exception",
+     "name": "ExifError",
+     "spec": "exception ExifError of {code : error_code, offset : int option, message : string}",
+     "doc": "Raised on malformed TIFF/Exif input, security-limit violations, or invalid\ntag arguments.\n\n",
+     "page": "sig/EXIF.md#exn-exiferror"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : t",
+     "doc": "An empty metadata set with default `LittleEndian` byte order.\n\n**Example** `entries empty = [] andalso byteOrder empty = LittleEndian`\n\n",
+     "page": "sig/EXIF.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : Word8Vector.vector -> t",
+     "doc": "`parse bytes` parses a raw TIFF 6.0 / Exif payload starting with `'II'` or\n`'MM'`.\n\nValidates the 8-byte header, traverses `Ifd0`, optional `Ifd1`, `ExifIfd`\n(`0x8769`), `GpsIfd` (`0x8825`), and `InteropIfd` (`0xA005`), checks all\noffsets without overflow, detects IFD cycles, and caps total entries at\n4096\\. Sub-IFD pointer tags that are followed are omitted from `entries`.\n\n**Raises** `ExifError` if the header, byte order, offsets, or data are\nmalformed, cyclic, truncated, or exceed 4096 entries.\n\n**Example** `entries (parse (toBytes LittleEndian empty)) = []`\n\n",
+     "page": "sig/EXIF.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "parseApp1",
+     "spec": "val parseApp1 : Word8Vector.vector -> t",
+     "doc": "`parseApp1 bytes` strips the 6-byte JPEG APP1 `\"Exif\\000\\000\"` prefix and\nparses the embedded TIFF payload.\n\n**Raises** `ExifError` with `InvalidApp1Prefix` if `bytes` does not start with\n`\"Exif\\000\\000\"`, or any error raised by `parse`.\n\n**Example** `byteOrder (parseApp1 (toApp1Bytes BigEndian empty)) = BigEndian`\n\n",
+     "page": "sig/EXIF.md#val-parseapp1"
+    },
+    {
+     "kind": "val",
+     "name": "toBytes",
+     "spec": "val toBytes : byte_order -> t -> Word8Vector.vector",
+     "doc": "`toBytes order exif` serializes `exif` as a deterministic TIFF 6.0 payload\nin byte order `order`.\n\nEntries are sorted in ascending `tag` order within each IFD, out-of-line\ndata areas are 2-byte aligned, sub-IFD pointer tags (`0x8769`, `0x8825`,\n`0xA005`) are generated automatically for non-empty sub-IFDs, and `Ifd1` is\nlinked when non-empty.\n\n**Raises** `ExifError` if an IFD exceeds the TIFF 16-bit entry count limit or\ncontains an out-of-range integer element.\n\n**Example** `Word8Vector.length (toBytes LittleEndian empty) = 14`\n\n",
+     "page": "sig/EXIF.md#val-tobytes"
+    },
+    {
+     "kind": "val",
+     "name": "toApp1Bytes",
+     "spec": "val toApp1Bytes : byte_order -> t -> Word8Vector.vector",
+     "doc": "`toApp1Bytes order exif` serializes `exif` prefixed with the 6-byte JPEG\nAPP1 `\"Exif\\000\\000\"` identifier.\n\n**Raises** `ExifError` under the same conditions as `toBytes`.\n\n**Example** `Word8Vector.length (toApp1Bytes BigEndian empty) = 20`\n\n",
+     "page": "sig/EXIF.md#val-toapp1bytes"
+    },
+    {
+     "kind": "val",
+     "name": "byteOrder",
+     "spec": "val byteOrder : t -> byte_order",
+     "doc": "`byteOrder exif` returns the byte order recorded on `exif`.\n\n**Example** `byteOrder (parse (toBytes BigEndian empty)) = BigEndian`\n\n",
+     "page": "sig/EXIF.md#val-byteorder"
+    },
+    {
+     "kind": "val",
+     "name": "entries",
+     "spec": "val entries : t -> entry list",
+     "doc": "`entries exif` returns all metadata entries of `exif` in canonical order.\n\n**Example** `List.length (entries (setOrientation (empty, 6))) = 1`\n\n",
+     "page": "sig/EXIF.md#val-entries"
+    },
+    {
+     "kind": "val",
+     "name": "lookup",
+     "spec": "val lookup : t * ifd_kind * int -> value option",
+     "doc": "`lookup (exif, ifd, tag)` returns the value bound to `(ifd, tag)`, or\n`NONE` if absent.\n\n**Example** `lookup (setOrientation (empty, 3), Ifd0, 0x0112) = SOME (Shorts (Vector.fromList [3]))`\n\n",
+     "page": "sig/EXIF.md#val-lookup"
+    },
+    {
+     "kind": "val",
+     "name": "set",
+     "spec": "val set : t * entry -> t",
+     "doc": "`set (exif, entry)` returns `exif` with `entry` inserted or replacing any\nprior value for the same `(ifd, tag)`.\n\n**Raises** `ExifError` if `tag` is outside `0..65535` or a `Shorts`, `SBytes`,\nor `SShorts` element is out of its TIFF integer range.\n\n**Example** `make (set (empty, {ifd = Ifd0, tag = 0x010F, value = Ascii \"Rune\"})) = SOME \"Rune\"`\n\n",
+     "page": "sig/EXIF.md#val-set"
+    },
+    {
+     "kind": "val",
+     "name": "remove",
+     "spec": "val remove : t * ifd_kind * int -> t",
+     "doc": "`remove (exif, ifd, tag)` returns `exif` without any entry for `(ifd, tag)`.\n\n**Example** `orientation (remove (setOrientation (empty, 6), Ifd0, 0x0112)) = NONE`\n\n",
+     "page": "sig/EXIF.md#val-remove"
+    },
+    {
+     "kind": "val",
+     "name": "orientation",
+     "spec": "val orientation : t -> int option",
+     "doc": "`orientation exif` returns the validated `Ifd0` Orientation tag (`0x0112`)\nin `1..8`, or `NONE` if absent or invalid.\n\n**Example** `orientation (setOrientation (empty, 6)) = SOME 6`\n\n",
+     "page": "sig/EXIF.md#val-orientation"
+    },
+    {
+     "kind": "val",
+     "name": "setOrientation",
+     "spec": "val setOrientation : t * int -> t",
+     "doc": "`setOrientation (exif, n)` sets the `Ifd0` Orientation tag (`0x0112`) to\n`n` (`1..8`).\n\n**Raises** `ExifError` if `n < 1` or `n > 8`.\n\n**Example** `orientation (parse (toBytes BigEndian (setOrientation (empty, 8)))) = SOME 8`\n\n",
+     "page": "sig/EXIF.md#val-setorientation"
+    },
+    {
+     "kind": "val",
+     "name": "dpi",
+     "spec": "val dpi : t -> {x : real, y : real} option",
+     "doc": "`dpi exif` returns the `{x, y}` resolution in dots per inch from `Ifd0`\ntags `0x011A`, `0x011B`, and `0x0128`.\n\nInterprets `ResolutionUnit` `2` (default when absent) as pixels per inch\nand `3` as pixels per centimeter (scaled by `2.54`). Returns `NONE` if\neither resolution tag is missing, a denominator is zero, or the unit is\nneither `2` nor `3`.\n\n**Example** `case dpi (setDpi (empty, {x = 300.0, y = 150.0})) of SOME {x, y} => Real.== (x, 300.0) andalso Real.== (y, 150.0) | NONE => false`\n\n",
+     "page": "sig/EXIF.md#val-dpi"
+    },
+    {
+     "kind": "val",
+     "name": "setDpi",
+     "spec": "val setDpi : t * {x : real, y : real} -> t",
+     "doc": "`setDpi (exif, {x, y})` sets `Ifd0` `XResolution` (`0x011A`),\n`YResolution` (`0x011B`), and `ResolutionUnit` (`0x0128` \\= `2`).\n\nEncodes `x` and `y` as positive GCD-reduced unsigned rationals.\n\n**Raises** `ExifError` if `x` or `y` is non-finite or not positive.\n\n**Example** `lookup (setDpi (empty, {x = 72.0, y = 72.0}), Ifd0, 0x0128) = SOME (Shorts (Vector.fromList [2]))`\n\n",
+     "page": "sig/EXIF.md#val-setdpi"
+    },
+    {
+     "kind": "val",
+     "name": "dateTimeOriginal",
+     "spec": "val dateTimeOriginal : t -> string option",
+     "doc": "`dateTimeOriginal exif` returns the `ExifIfd` `DateTimeOriginal` ASCII tag\n(`0x9003`), if present.\n\n**Example** `dateTimeOriginal (set (empty, {ifd = ExifIfd, tag = 0x9003, value = Ascii \"2026:12:07 12:00:00\"})) = SOME \"2026:12:07 12:00:00\"`\n\n",
+     "page": "sig/EXIF.md#val-datetimeoriginal"
+    },
+    {
+     "kind": "val",
+     "name": "make",
+     "spec": "val make : t -> string option",
+     "doc": "`make exif` returns the `Ifd0` camera manufacturer `Make` ASCII tag\n(`0x010F`), if present.\n\n**Example** `make (set (empty, {ifd = Ifd0, tag = 0x010F, value = Ascii \"RuneCam\"})) = SOME \"RuneCam\"`\n\n",
+     "page": "sig/EXIF.md#val-make"
+    },
+    {
+     "kind": "val",
+     "name": "model",
+     "spec": "val model : t -> string option",
+     "doc": "`model exif` returns the `Ifd0` camera `Model` ASCII tag (`0x0110`), if\npresent.\n\n**Example** `model (set (empty, {ifd = Ifd0, tag = 0x0110, value = Ascii \"RC-1\"})) = SOME \"RC-1\"`\n\n",
+     "page": "sig/EXIF.md#val-model"
+    },
+    {
+     "kind": "val",
+     "name": "software",
+     "spec": "val software : t -> string option",
+     "doc": "`software exif` returns the `Ifd0` `Software` ASCII tag (`0x0131`), if\npresent.\n\n**Example** `software (set (empty, {ifd = Ifd0, tag = 0x0131, value = Ascii \"Rune 1.0\"})) = SOME \"Rune 1.0\"`\n\n",
+     "page": "sig/EXIF.md#val-software"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Exif": "EXIF"
+ }
+}

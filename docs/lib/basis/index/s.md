@@ -143,6 +143,7 @@
 - `stdOut` (val): [TEXT_IO](../sig/TEXT_IO.md#val-stdout)
 - `stdout` (val): [POSIX_FILE_SYS](../sig/POSIX_FILE_SYS.md#val-stdout)
 - `stop` (val): [POSIX_SIGNAL](../sig/POSIX_SIGNAL.md#val-stop)
+- `store32` (val): [SHM](../sig/SHM.md#val-store32)
 - `str` (val): [STRING](../sig/STRING.md#val-str)
 - `stream` (type): [SOCKET](../sig/SOCKET.md#type-stream)
 - `stream_sock` (type): [INET6_SOCK](../sig/INET6_SOCK.md#type-stream_sock), [INET_SOCK](../sig/INET_SOCK.md#type-stream_sock), [UNIX_SOCK](../sig/UNIX_SOCK.md#type-stream_sock)

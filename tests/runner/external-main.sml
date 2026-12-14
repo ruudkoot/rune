@@ -57,7 +57,8 @@ struct
         val tests = Test.leaves (Test.describe "external" (prepare @ jobs))
         val ok = Run.run {tests=List.map (fn {path,meta,leaf} => (path,meta,leaf)) tests, root=root,
                  out=ExternalChecks.output () ^ "/receipts", history=fromRoot "build/external-history.tsv", cpus=cpus,
-                 memory=Int.max (4000,cpus*1500), keep=false, reader=Report.reader (), capabilities=[], strict=true, quarantine=[]}
+                 memory=Int.max (4000,cpus*1500), keep=false, reader=Report.reader (), capabilities=[], strict=fn _ => true, quarantine=[], about=[],
+                 make={command="make", forced=[], build=false}}
         val () = if suite <> "probe" then () else
           let val rows = List.map (fn file => read (ExternalChecks.output () ^ "/probe-" ^ CachePlant.contentHash file ^ ".result")) names
               val () = write (ExternalChecks.output () ^ "/host-basis.tsv",String.concat rows)
@@ -99,10 +100,43 @@ struct
         val vm = fromRoot "bin/runevm"
     in Posix.Process.exece (vm,[vm,fromRoot "bin/rune-external.rbc","--run"],environment) end
   fun main ["--run"] = run ()
+    | main ("xmlconf" :: args) = XmlConfRunner.run args
+    | main ("xinclude" :: args) = XIncludeConfRunner.run args
+    | main ("xsdtests" :: args) = XsdConfRunner.run args
+    | main ("qt3" :: args) = Qt3ConfRunner.run args
+    | main ("xquts" :: args) = XqutsConfRunner.run args
+    | main ("xqftts" :: args) = XqfttsConfRunner.run args
+    | main ("xslt30" :: args) = Xslt30ConfRunner.run args
+    | main ("xproc30" :: args) = XProc30ConfRunner.run args
+    | main ("svgconf" :: args) = SvgConfRunner.run args
+    | main ("pngconf" :: args) = PngConfRunner.run args
+    | main ("jpegconf" :: args) = JpegConfRunner.run args
+    | main ("iccconf" :: args) = IccConfRunner.run args
+    | main ("tiffconf" :: args) = TiffConfRunner.run args
+    | main ("otfconf" :: args) = OtfConfRunner.run args
+    | main ("pdfconf" :: args) = PdfConfRunner.run args
+    | main ("fontconf" :: args) = FontConf.run args
+    | main ("drawconf" :: args) = DrawConf.run args
+    | main ("plotconf" :: args) = PlotConf.run args
+    | main ("calendarconf" :: args) = CalendarConf.run args
+    | main ("financeconf" :: args) = FinanceConf.run args
+    | main ("logicconf" :: args) = LogicConf.run args
+    | main ("realinfconf" :: args) = RealinfConf.run args
+    | main ("plconf" :: args) = PlConf.main args
+    | main ("sqliteconf" :: args) = SqliteConf.run args
+    | main ("scmconf" :: args) = ScmConf.main args
+    | main ("yamlconf" :: args) = YamlConf.run args
+    | main ("tomlconf" :: args) = TomlConf.run args
+    | main ("mdconf" :: args) = MdConf.run args
+    | main ("jsonconf" :: args) = JsonConf.run args
+    | main ("asn1conf" :: args) = Asn1Conf.run args
+    | main ("iniconf" :: args) = IniConf.run args
+    | main ("sgmlconf" :: args) = SgmlConf.run args
+    | main ("idnaconf" :: args) = IdnaConf.run args
     | main (suite :: args) = if List.exists (fn x => x = suite) ["regression","benchmark","probe"] then options suite args
-                            else raise Usage "regression DIR | benchmark [OPTIONS] | probe DIR"
-    | main [] = raise Usage "regression DIR | benchmark [OPTIONS] | probe DIR"
+                            else raise Usage "regression DIR | benchmark [OPTIONS] | probe DIR | xmlconf [DIR] | xinclude [DIR] | xsdtests [DIR] | qt3 [DIR] | xquts [DIR] | xqftts [DIR] | xslt30 [DIR] | xproc30 [DIR] | svgconf [DIR] | pngconf [DIR] | jpegconf [DIR] | iccconf [DIR] | tiffconf [DIR] | otfconf [DIR] | pdfconf [DIR] | fontconf [OPTIONS] | drawconf [OPTIONS] | plotconf [OPTIONS] | calendarconf [OPTIONS] | financeconf [OPTIONS] | logicconf [OPTIONS] | realinfconf [OPTIONS] | plconf [OPTIONS] [DIR] | sqliteconf [OPTIONS] | scmconf [OPTIONS] [DIR] | yamlconf [OPTIONS] | tomlconf [OPTIONS] | mdconf [OPTIONS] | jsonconf [OPTIONS] | asn1conf [OPTIONS] | iniconf [OPTIONS] | sgmlconf [OPTIONS] | idnaconf [OPTIONS]"
+    | main [] = raise Usage "regression DIR | benchmark [OPTIONS] | probe DIR | xmlconf [DIR] | xinclude [DIR] | xsdtests [DIR] | qt3 [DIR] | xquts [DIR] | xqftts [DIR] | xslt30 [DIR] | xproc30 [DIR] | svgconf [DIR] | pngconf [DIR] | jpegconf [DIR] | iccconf [DIR] | tiffconf [DIR] | otfconf [DIR] | pdfconf [DIR] | fontconf [OPTIONS] | drawconf [OPTIONS] | plotconf [OPTIONS] | calendarconf [OPTIONS] | financeconf [OPTIONS] | logicconf [OPTIONS] | realinfconf [OPTIONS] | plconf [OPTIONS] [DIR] | sqliteconf [OPTIONS] | scmconf [OPTIONS] [DIR] | yamlconf [OPTIONS] | tomlconf [OPTIONS] | mdconf [OPTIONS] | jsonconf [OPTIONS] | asn1conf [OPTIONS] | iniconf [OPTIONS] | sgmlconf [OPTIONS] | idnaconf [OPTIONS]"
 end
 val () = ((case ExternalMain.command (CommandLine.arguments ()) of SOME action => action ()
            | NONE => ExternalMain.main (CommandLine.arguments ())) handle e =>
-    (Sh.say ("FAIL external controller: " ^ (case e of ExternalMain.Usage text => text | ExternalChecks.Failed text => text | _ => General.exnMessage e) ^ "\n"); Posix.Process.exit 0w2))
+    (Sh.say ("FAIL external controller: " ^ (case e of ExternalMain.Usage text => text | PlConf.Usage text => text | ScmConf.Usage text => text | ExternalChecks.Failed text => text | _ => General.exnMessage e) ^ "\n"); Posix.Process.exit 0w2))

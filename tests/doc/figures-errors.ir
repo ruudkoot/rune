@@ -1,0 +1,112 @@
+file tests/doc/figures-errors.sml
+  signature FIGURES_ERRORS
+    para: Signature overview with two unnamed figures (missing slugs).
+    artifact draw-svg: First overview figure.
+      code: ov1 ()
+    artifact draw-svg: Second overview figure.
+      code: ov2 ()
+    type slugs
+      spec: type slugs
+      para: Invalid slugs.
+      artifact draw-svg (BadSlug): Uppercase slug.
+        code: s1 ()
+      artifact draw-svg (bad_slug): Underscore slug.
+        code: s2 ()
+      artifact draw-svg (bad slug): Space slug.
+        code: s3 ()
+      artifact draw-svg (a/b): Slash slug.
+        code: s4 ()
+      artifact draw-svg (a.b): Dot slug.
+        code: s5 ()
+      artifact draw-svg (): Empty slug.
+        code: s6 ()
+    type empty_cap
+      spec: type empty_cap
+      reserved Figure: 
+    type empty_inline
+      spec: type empty_inline
+      reserved Figure: `emptyInlineCaption ()`
+    type no_code
+      spec: type no_code
+      reserved Figure: Caption without any code.
+    type multi_inline
+      spec: type multi_inline
+      reserved Figure: Multiple `a` and `b` inline codes without a code block.
+    val multi
+      spec: val multi : int -> int
+      para: Duplicate slugs and missing slug on a value.
+      artifact draw-svg (dup): First dup.
+        code: d1 ()
+      artifact draw-svg (dup): Second dup.
+        code: d2 ()
+      artifact draw-svg: Missing slug alongside named figures.
+        code: d3 ()
+    prose
+      para: Prose block with two unnamed figures.
+      artifact draw-svg: Prose one.
+        code: p1 ()
+      artifact draw-svg: Prose two.
+        code: p2 ()
+    datatype bad_parts
+      spec:
+        |datatype bad_parts =
+        |    ConA
+        |  | ConB of {
+        |      x : int
+        |    }
+      para: Forbidden on constructors and record fields.
+      con ConA
+        artifact draw-svg: Forbidden on constructor.
+          code: c1 ()
+      con ConB of { x : int }
+        field x : int
+          artifact draw-svg: Forbidden on field.
+            code: f1 ()
+    include OTHER
+      spec: include OTHER
+      signature: OTHER
+      artifact draw-svg: Forbidden on include.
+        code: inc ()
+    sharing
+      spec: sharing type slugs = no_code
+      artifact draw-svg: Forbidden on sharing.
+        code: shr ()
+    source:
+      |signature FIGURES_ERRORS =
+      |sig
+      |  type slugs
+      |
+      |  type empty_cap
+      |
+      |  type empty_inline
+      |
+      |  type no_code
+      |
+      |  type multi_inline
+      |
+      |  val multi : int -> int
+      |
+      |  datatype bad_parts =
+      |      ConA
+      |    | ConB of {
+      |        x : int
+      |      }
+      |
+      |  include OTHER
+      |
+      |  sharing type slugs = no_code
+      |end
+  structure FigErr
+    para: Structure with duplicate slug across before and after comments.
+    artifact draw-svg (same): Before structure.
+      code: st1 ()
+    artifact draw-svg (same): After structure.
+      code: st2 ()
+    members: v
+  declaration val topDecl
+    artifact draw-svg: Forbidden on top-level declaration.
+      code: top1 ()
+  functor FigFn
+    parameter: X : sig end
+    artifact draw-svg: Forbidden on functor.
+      code: fn1 ()

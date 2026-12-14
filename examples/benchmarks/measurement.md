@@ -4,7 +4,7 @@
 Each configuration is freshly compiled once, checked before measurement,
 then executed in ten fresh processes. Every sample must pass its result
 checker. Configuration resolution reuses the Basis matrix and hosts supplied
-by `make hosts`; missing hosts are explicit failures.
+by `make hosts HOSTS=all`; missing hosts are explicit failures.
 
 ```sh
 make bench BENCH_FILTER=primes
@@ -19,7 +19,7 @@ inputs, configurations and workloads. `BENCH_SAMPLES` changes the process
 count; `BENCH_LEVEL` selects Rune `-O0` or `-O2`. Other compilers use their
 recorded defaults, so the level column does not claim an equivalent option
 on each host. Use explicit matrix configuration names, resolved as a
-timing run resolves them (`tests/basis/run-matrix.sh --timing`): `rune` is
+timing run resolves them (`bin/rune-matrix --timing`): `rune` is
 Rune as shipped, the register bytecode of `bin/rune` on `bin/runevm` at its
 default JIT level (tier 2), and `rune:stack` the stack bytecode on
 `bin/runevm-stack`; `rune:new` is `rune` by its older name, and the

@@ -26,12 +26,13 @@ struct
   (* ---- the command line (D25) ---- *)
 
   type options = {quiet : bool, exprs : string list, init : bool, color : Color.choice, basic : bool,
-                  files : string list, engine : string option, mode : Source.mode}
+                  files : string list, engine : string option, mode : Source.mode,
+                  libraries : string list, libDir : string option}
 
   exception Usage of string
 
   val usage =
-    "usage: rune-repl [-q] [-e DECLARATIONS]... [--no-init] [--color=always|never|auto] [--basic] [--unicode[=ENC]] [FILE]...\n\
+    "usage: rune-repl [-q] [-e DECLARATIONS]... [--no-init] [--color=always|never|auto] [--basic] [--unicode[=ENC]] [--library NAME]... [--lib DIR] [FILE]...\n\
     \       rune-repl --engine | --engine-connect PORT [--no-init] [FILE]...\n\
     \  -q             no banner\n\
     \  -e TEXT        run TEXT's declarations, then end, after the files (a `;` is added where TEXT has none)\n\
@@ -43,6 +44,8 @@ struct
     \  --no-unicode-lints  do not warn of what UTS #39 finds in names and comments\n\
     \  --no-inline-functors  none of the Basis Library's functors and functions marked to be inlined\n\
     \                 across units (docs/build.md)\n\
+    \  --library NAME load a library from lib/ before the init file and FILEs (repeatable)\n\
+    \  --lib DIR      the directory of libraries (default: the build's lib/)\n\
     \  --overloading=M  what must determine an overloaded operator's or constant's type: binding, declaration\n\
     \  --free-tyvars=M  what becomes of a type variable a declaration leaves free: refuse (the default),\n\
     \                 monotype, dummy, later or later-monotype, which the end of the input decides (docs/language.md)\n\
@@ -63,6 +66,8 @@ struct
       val files = ref []
       val engine = ref NONE
       val mode = ref Source.Ascii
+      val libraries = ref []
+      val libDir = ref NONE
       fun colorOf w = case Color.choiceNamed w of SOME c => c | NONE => raise Usage ("--color takes always, never or auto, not " ^ w)
       fun go [] = ()
         | go (a :: rest) =
@@ -75,6 +80,10 @@ struct
             | ("--basic", _) => (basic := true; go rest)
             | ("--color", w :: rest) => (color := colorOf w; go rest)
             | ("--color", []) => raise Usage "--color takes always, never or auto"
+            | ("--library", name :: rest) => (libraries := !libraries @ [name]; go rest)
+            | ("--library", []) => raise Usage "--library takes a library name"
+            | ("--lib", dir :: rest) => (libDir := SOME dir; go rest)
+            | ("--lib", []) => raise Usage "--lib takes a directory"
             | ("--engine", _) => (engine := SOME "fds"; go rest)
             | ("--engine-connect", p :: rest) =>
                 (case Int.fromString p of
@@ -84,12 +93,23 @@ struct
             | ("--", _) => files := !files @ rest
             | _ =>
                 if String.isPrefix "--color=" a then (color := colorOf (String.extract (a, 8, NONE)); go rest)
+                else if String.isPrefix "--library=" a then
+                  let val name = String.extract (a, 10, NONE)
+                  in if name = "" then raise Usage "--library= takes a library name"
+                     else (libraries := !libraries @ [name]; go rest)
+                  end
+                else if String.isPrefix "--lib=" a then
+                  let val dir = String.extract (a, 6, NONE)
+                  in if dir = "" then raise Usage "--lib= takes a directory"
+                     else (libDir := SOME dir; go rest)
+                  end
                 (* the encoding only after an =, as rune takes it: a word
                    after --unicode is a file *)
                 else if a = "--unicode" then (mode := Source.Unicode Source.Utf8; go rest)
                 else if a = "--no-unicode-lints" then (Lexer.lints := false; go rest)
                 else if a = "--no-inline-functors" then
-                  (Elaborate.inlineFunctors := StringMap.empty; Elaborate.inlineValues := StringMap.empty; go rest)
+                  (ReplSession.inlineEnabled := false;
+                   Elaborate.inlineFunctors := StringMap.empty; Elaborate.inlineValues := StringMap.empty; go rest)
                 (* the language's choices, as rune takes them (docs/language.md) *)
                 else if String.isPrefix "--overloading=" a then
                   (case Elaborate.overloadModeOf (String.extract (a, 14, NONE)) of
@@ -116,7 +136,7 @@ struct
     in
       go args;
       {quiet = !quiet, exprs = !exprs, init = !init, color = !color, basic = !basic orelse isSome (!engine),
-       files = !files, engine = !engine, mode = !mode}
+       files = !files, engine = !engine, mode = !mode, libraries = !libraries, libDir = !libDir}
     end
 
   fun env (name : string) : string = case OS.Process.getEnv name of SOME v => v | NONE => ""
@@ -141,6 +161,7 @@ struct
 
   (* ---- what the REPL shows, in the palette's roles ---- *)
 
+  val session : TerminalSession.t ref = ref (TerminalSession.create {editing = false})
   (* whether entries are read with the editor; else the basic mode *)
   val editing = ref false
   (* whether the terminal takes the marks of OSC 133 *)
@@ -153,19 +174,7 @@ struct
 
   (* a mark for the terminal: A before the prompt, C before the output, D
      and the status after it *)
-  fun mark (code : string) = if !marking then out ("\027]133;" ^ code ^ "\027\\") else ()
-
-  (* the terminals known to take OSC 133's marks; never under Emacs, a dumb
-     terminal or a pipe *)
-  fun marksTaken () : bool =
-    let
-      val tty = (Posix.ProcEnv.isatty Posix.FileSys.stdout) handle _ => false
-      val program = env "TERM_PROGRAM"
-    in
-      tty andalso env "TERM" <> "dumb" andalso env "INSIDE_EMACS" = ""
-      andalso (env "WT_SESSION" <> "" orelse program = "vscode" orelse program = "WezTerm"
-               orelse program = "iTerm.app" orelse program = "ghostty" orelse env "TERM" = "xterm-kitty")
-    end
+  fun mark (code : string) = TerminalSession.mark (!session, code)
 
   (* Where the program left a line unfinished, what the REPL says next goes
      on a line of its own: on a terminal, the mark of a partial line (zsh's
@@ -173,17 +182,9 @@ struct
      what the REPL writes after code has run -- a `%` and the line's width
      of blanks, which wrap only where the cursor was not at the start, and
      are taken back there. *)
-  val fresh = ref true
-  fun freshLine () =
-    if !editing andalso not (!fresh) then
-      (fresh := true;
-       out (paint "repl.partial-line" "%"
-            ^ CharVector.tabulate (Int.max (0, (case Terminal.size () of SOME {columns, ...} => columns | NONE => 80) - 1),
-                                   fn _ => #" ")
-            ^ "\r\027[K"))
-    else ()
+  fun freshLine () = TerminalSession.freshLine (!session, paint "repl.partial-line" "%")
   (* code is about to run, which may leave a line unfinished *)
-  fun running () = fresh := false
+  fun running () = TerminalSession.noteRunning (!session)
 
   (* ---- documents laid out (D16) ---- *)
 
@@ -220,9 +221,7 @@ struct
 
   (* how wide what the REPL prints is laid out: the terminal's width where
      entries are edited, else Compiler.lineLength *)
-  fun width () : int =
-    if !editing then (case Terminal.size () of SOME {columns, ...} => if columns > 1 then columns else 80 | NONE => 80)
-    else Int.max (1, !RuneCompiler.lineLength)
+  fun width () : int = TerminalSession.width (!session, !RuneCompiler.lineLength)
 
   (* a document laid out, in the palette's styles where there are colours,
      its annotations given their roles by roleOf *)
@@ -274,36 +273,21 @@ struct
   val holding = ref false
 
   (* the terminal quiet while a declaration or command runs *)
-  fun hold () =
-    if !editing andalso not (!holding) then ((Terminal.quiet (); holding := true) handle OS.SysErr _ => ()) else ()
+  fun hold () = (TerminalSession.hold (!session); holding := TerminalSession.holding (!session))
 
-  fun release () =
-    if !holding then ((Terminal.leave (); holding := false) handle OS.SysErr _ => holding := false) else ()
+  fun release () = (TerminalSession.release (!session); holding := TerminalSession.holding (!session))
 
   (* f () with the terminal as at a shell, where it is held quiet: a read of
      the standard input by the program *)
   fun shellLike (f : unit -> 'a) : 'a =
-    if not (!holding) then f ()
-    else (release (); (f () before hold ()) handle e => (hold (); raise e))
+    (TerminalSession.shellLike (!session, fn () =>
+       (holding := TerminalSession.holding (!session); f ()))
+     before (holding := TerminalSession.holding (!session)))
+    handle e => (holding := TerminalSession.holding (!session); raise e)
 
   (* TextIO.stdIn over a reader that reads as at a shell (shellLike); what the
      stream had read ahead is kept in front of it *)
-  fun wrapStdIn () : unit =
-    let
-      val (TextPrimIO.RD {name, chunkSize, readVec, readArr, readVecNB, readArrNB, block, canInput, avail,
-                          getPos, setPos, endPos, verifyPos, close, ioDesc}, ahead) =
-        TextIO.StreamIO.getReader (TextIO.getInstream TextIO.stdIn)
-      val reader =
-        TextPrimIO.RD {name = name, chunkSize = chunkSize,
-                       readVec = Option.map (fn f => fn n => shellLike (fn () => f n)) readVec,
-                       readArr = Option.map (fn f => fn a => shellLike (fn () => f a)) readArr,
-                       readVecNB = readVecNB, readArrNB = readArrNB,
-                       block = Option.map (fn f => fn () => shellLike f) block, canInput = canInput, avail = avail,
-                       getPos = getPos, setPos = setPos, endPos = endPos, verifyPos = verifyPos, close = close,
-                       ioDesc = ioDesc}
-    in
-      TextIO.setInstream (TextIO.stdIn, TextIO.StreamIO.mkInstream (reader, ahead))
-    end
+  fun wrapStdIn () : unit = TerminalSession.wrapStdIn (!session)
 
   (* ---- reading an entry with the editor ---- *)
 
@@ -346,11 +330,12 @@ struct
          (* keepRaw has already made every accepted line quiet, including
             commands and blanks. Record that ownership so shellLike can
             release it for an external program or a read of standard input. *)
-         (holding := true; mark "C"; Entry t)
-     | LineEdit.Interrupted => (holding := false; Interrupted)
-     | LineEdit.End => (holding := false; EndOfInput))
+         (TerminalSession.noteHolding (!session, true); holding := true; mark "C"; Entry t)
+     | LineEdit.Interrupted => (TerminalSession.noteHolding (!session, false); holding := false; Interrupted)
+     | LineEdit.End => (TerminalSession.noteHolding (!session, false); holding := false; EndOfInput))
     handle SML90.Interrupt =>
-      (holding := false; (Terminal.leave () handle OS.SysErr _ => ()); Interrupted)
+      (TerminalSession.noteHolding (!session, false); holding := false;
+       (Device.leave () handle OS.SysErr _ => ()); Interrupted)
 
   (* what an entry ended with, for the terminal's mark *)
   fun ended (ok : bool) = mark (if ok then "D;0" else "D;1")
@@ -365,13 +350,16 @@ struct
       val () = Diagnostic.install {color = color, full = NONE, json = NONE}
       val () = ReplHighlight.theme := Color.decide (color, Posix.FileSys.stdout)
       val canEdit = not basic andalso not (LineEdit.basic LineEdit.defaults)
+      val s = TerminalSession.create {editing = canEdit}
     in
       RuneCompiler.echoHook := echo;
-      editing := canEdit;
+      session := s;
+      editing := TerminalSession.editing s;
+      marking := TerminalSession.marking s;
+      holding := TerminalSession.holding s;
       if not canEdit then ()
       else
         (LineEdit.keepRaw := true;
-         marking := marksTaken ();
          LineEdit.beforePrompt := (fn () => mark "A");
          history := SOME (History.load {file = History.defaultFile (), limit = 1000});
          wrapStdIn ();

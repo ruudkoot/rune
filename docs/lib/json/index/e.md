@@ -1,9 +1,21 @@
 # Index: E
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [d](d.md) **e** [i](i.md) [m](m.md) [n](n.md) [o](o.md) [s](s.md) [t](t.md) [v](v.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) **e** [f](f.md) [g](g.md) [h](h.md) [i](i.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [q](q.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md)
 
+- `emit_config` (type): [JSON_CONFIG](../sig/JSON_CONFIG.md#type-emit_config)
+- `emptySpan` (val): [JSON_POS](../sig/JSON_POS.md#val-emptyspan)
 - `encode` (val): [JSON](../sig/JSON.md#val-encode)
+- `encodeCanonical` (val): [JSON](../sig/JSON.md#val-encodecanonical)
 - `encodeIndented` (val): [JSON](../sig/JSON.md#val-encodeindented)
+- `encodeLines` (val): [JSON](../sig/JSON.md#val-encodelines)
+- `encodeSeq` (val): [JSON](../sig/JSON.md#val-encodeseq)
+- `encodeWith` (val): [JSON](../sig/JSON.md#val-encodewith)
+- `equal` (val): [JSON](../sig/JSON.md#val-equal)
+- `equalNumber` (val): [JSON](../sig/JSON.md#val-equalnumber)
+- `error` (type): [JSON_POS](../sig/JSON_POS.md#type-error)
+- `error_category` (type): [JSON_POS](../sig/JSON_POS.md#type-error_category)
+- `event` (type): [JSON_STREAM](../sig/JSON_STREAM.md#type-event)
+- `exists` (val): [JSON_DOC](../sig/JSON_DOC.md#val-exists), [JSON_PATH](../sig/JSON_PATH.md#val-exists), [JSON_POINTER](../sig/JSON_POINTER.md#val-exists)
 
 ---
 
