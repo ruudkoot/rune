@@ -33,6 +33,7 @@ struct
     | InstanceSigs
     | KindSignatures
     | LambdaCase
+    | LiberalTypeSynonyms
     | MultiParamTypeClasses
     | NPlusKPatterns
     | NamedFieldPuns
@@ -46,10 +47,12 @@ struct
     | ScopedTypeVariables
     | ShebangLine
     | StandaloneDeriving
+    | StandaloneKindSignatures
     | StarIsType
     | TraditionalRecordSyntax
     | TupleSections
     | TypeApplications
+    | TypeOperators
     | TypeSynonymInstances
     | UndecidableInstances
 
@@ -95,6 +98,7 @@ struct
     | InstanceSigs => "InstanceSigs"
     | KindSignatures => "KindSignatures"
     | LambdaCase => "LambdaCase"
+    | LiberalTypeSynonyms => "LiberalTypeSynonyms"
     | MultiParamTypeClasses => "MultiParamTypeClasses"
     | NPlusKPatterns => "NPlusKPatterns"
     | NamedFieldPuns => "NamedFieldPuns"
@@ -108,10 +112,12 @@ struct
     | ScopedTypeVariables => "ScopedTypeVariables"
     | ShebangLine => "ShebangLine"
     | StandaloneDeriving => "StandaloneDeriving"
+    | StandaloneKindSignatures => "StandaloneKindSignatures"
     | StarIsType => "StarIsType"
     | TraditionalRecordSyntax => "TraditionalRecordSyntax"
     | TupleSections => "TupleSections"
     | TypeApplications => "TypeApplications"
+    | TypeOperators => "TypeOperators"
     | TypeSynonymInstances => "TypeSynonymInstances"
     | UndecidableInstances => "UndecidableInstances"
 
@@ -140,11 +146,12 @@ struct
                 DisambiguateRecordFields, DoAndIfThenElse, DuplicateRecordFields, EmptyDataDecls, EmptyDataDeriving,
                 ExplicitForAll, FieldSelectors, FlexibleContexts, FlexibleInstances, ForeignFunctionInterface,
                 FunctionalDependencies, GADTSyntax, GeneralizedNewtypeDeriving, HierarchicalModules,
-                ImportQualifiedPost, InstanceSigs, KindSignatures, LambdaCase, MultiParamTypeClasses, NPlusKPatterns,
-                NamedFieldPuns, OverlappingInstances, OverloadedStrings, ParallelListComp, PatternGuards,
-                PostfixOperators, RecordWildCards, RelaxedPolyRec, ScopedTypeVariables, ShebangLine,
-                StandaloneDeriving, StarIsType, TraditionalRecordSyntax, TupleSections, TypeApplications,
-                TypeSynonymInstances, UndecidableInstances]
+                ImportQualifiedPost, InstanceSigs, KindSignatures, LambdaCase, LiberalTypeSynonyms,
+                MultiParamTypeClasses, NPlusKPatterns, NamedFieldPuns, OverlappingInstances, OverloadedStrings,
+                ParallelListComp, PatternGuards, PostfixOperators, RecordWildCards, RelaxedPolyRec,
+                ScopedTypeVariables, ShebangLine, StandaloneDeriving, StandaloneKindSignatures, StarIsType,
+                TraditionalRecordSyntax, TupleSections, TypeApplications, TypeOperators, TypeSynonymInstances,
+                UndecidableInstances]
       fun insert (f, []) = [f]
         | insert (f, g :: gs) = if String.< (featureName f, featureName g) then f :: g :: gs else g :: insert (f, gs)
     in
@@ -234,7 +241,7 @@ struct
      row ("KindSignatures", S, S, [], NONE),
      row ("LambdaCase", S, S, [], NONE),
      row ("LexicalNegation", U, U, [], NONE),
-     row ("LiberalTypeSynonyms", U, U, [(true, "ExplicitForAll")], NONE),
+     row ("LiberalTypeSynonyms", S, S, [(true, "ExplicitForAll")], NONE),
      row ("LinearTypes", U, U, [(true, "MonoLocalBinds")], NONE),
      row ("ListTuplePuns", U, U, [], NONE),
      row ("MagicHash", U, U, [], NONE),
@@ -286,7 +293,7 @@ struct
      row ("RoleAnnotations", U, U, [], NONE),
      row ("ScopedTypeVariables", S, S, [(true, "ExplicitForAll")], NONE),
      row ("StandaloneDeriving", S, S, [], NONE),
-     row ("StandaloneKindSignatures", U, U, [(false, "CUSKs")], NONE),
+     row ("StandaloneKindSignatures", S, S, [(false, "CUSKs")], NONE),
      row ("StarIsType", S, S, [], NONE),
      row ("StaticPointers", U, U, [], NONE),
      row ("Strict", U, U, [(true, "StrictData")], NONE),
@@ -304,7 +311,7 @@ struct
      row ("TypeFamilyDependencies", U, U, [(true, "TypeFamilies")], NONE),
      row ("TypeInType", I, U, [(true, "DataKinds"), (true, "PolyKinds"), (true, "KindSignatures")],
           SOME (BothForms, "use DataKinds+PolyKinds")),
-     row ("TypeOperators", U, U, [(true, "ExplicitNamespaces")], NONE),
+     row ("TypeOperators", S, S, [(true, "ExplicitNamespaces")], NONE),
      row ("TypeSynonymInstances", S, S, [], NONE),
      row ("UnboxedSums", U, U, [], NONE),
      row ("UnboxedTuples", U, U, [(true, "UnboxedSums")], NONE),

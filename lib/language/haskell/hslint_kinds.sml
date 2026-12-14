@@ -41,6 +41,8 @@ struct
   fun ofAst (A.K (_, A.KStar)) = KStar
     | ofAst (A.K (_, A.KFun (a, b))) = KArr (ofAst a, ofAst b)
     | ofAst (A.K (_, A.KParen k)) = ofAst k
+    (* Data.Kind's `Type`, which the renamer let through, and only it *)
+    | ofAst (A.K (_, A.KCon _)) = KStar
 
   (* a binder's kind: the one it writes, or a fresh one *)
   fun ofBinder b = case A.binderKind b of SOME k => ofAst k | NONE => fresh ()
@@ -97,5 +99,7 @@ struct
       (* a method's signature's `forall` (M24): its type's kind; the
          variables it binds are named as the signature's others *)
       | A.TForall (_, _, t') => infer {con = con, var = var} t'
+      (* type operators HsFixity resolved before (TypeOperators) *)
+      | A.TSeq _ => fail "a sequence of type operators, which HsFixity resolves before kinds (kind.checked)"
     end
 end

@@ -25,6 +25,10 @@
      is taken from the snapshot. Two spellings of one set share a unit
      (p10), and a setting no key held would let a unit made under one
      setting serve another, where the cold compile refuses (p04, p05, p06).
+     Two spellings of one kind, `*` and Data.Kind's `Type`, give the same
+     bytecode, the same interface (`--dump-iface`) and the same Core
+     (`--canonical-core`) as the step before, and Main, which reads A's
+     interface, is taken (p12, the haskell2010 roadmap's M19g).
    - `hs/language/names`: every name of tests/hs/language/names.tsv, GHC
      9.14.1's 148 and the No form of each of its extensions, given as
      `-XNAME` to `bin/rhc --dump-ast` of a module of Haskell 2010: a name
@@ -113,8 +117,10 @@ struct
     | Replace of string * string * string
 
   (* What a step expects: every unit of the program made, those units of the
-     program made and every other taken, or both compiles refused. *)
-  datatype expect = All | Made of string list | Refused
+     program made and every other taken, those made with the bytecode, the
+     interfaces and the Core of the step before, or both compiles
+     refused. *)
+  datatype expect = All | Made of string list | Same of string list | Refused
 
   type step = {what : string, edits : edit list, flags : string list, expect : expect}
 
@@ -122,6 +128,8 @@ struct
 
   val mainA = "module Main (main) where\nimport A\nmain :: IO ()\nmain = print (a 3)\n"
   val aPlain = "module A (a) where\na :: Int -> Int\na n = n * 2\n"
+  (* Data.Kind is 2010's library's *)
+  val kindLanguage = ["--language=haskell2010"]
   val relaxedA = "{-# LANGUAGE Haskell2010 #-}\nmodule A (f, g) where\nf :: Eq a => a -> Bool\nf x = x == x || g True\n" ^
                  "g :: Ord a => a -> Bool\ng y = y < y || f y\n"
 
@@ -214,7 +222,17 @@ struct
        st ("defs.h: VIA_B defined, so that A imports B", [Replace ("defs.h", "N 2\n", "N 2\n#define VIA_B\n")], [],
            Made ["A", "B"]),
        st ("defs.h: VIA_B dropped (step 0's)", [Replace ("defs.h", "#define VIA_B\n", "")], [], Made []),
-       st ("command line -XCPP: Main's set has Cpp too, A's the same", [], ["-XCPP"], Made ["Main"])])]
+       st ("command line -XCPP: Main's set has Cpp too, A's the same", [], ["-XCPP"], Made ["Main"])]),
+     ("p12-kind-spelling",
+      [("Main.hs", "{-# LANGUAGE Haskell2010 #-}\nmodule Main (main) where\nimport A\nmain :: IO ()\n" ^
+                   "main = case w of Wrap m -> print m\n"),
+       ("A.hs", "{-# LANGUAGE Haskell2010, KindSignatures #-}\nmodule A (Wrap (..), w) where\nimport Data.Kind (Type)\n" ^
+                "newtype Wrap (f :: * -> *) a = Wrap (f a)\nw :: Wrap Maybe Int\nw = Wrap (Just 3)\n")],
+      [st ("the first compile: A's kind written with `*`, Data.Kind's Type imported", [], kindLanguage, All),
+       st ("A: its kind written with Data.Kind's `Type`, the same Core and interface", [Replace ("A.hs", "(f :: * -> *)",
+           "(f :: Type -> Type)")], kindLanguage, Same ["A"]),
+       st ("A: its kind written with `*` again (step 0's text)", [Replace ("A.hs", "(f :: Type -> Type)", "(f :: * -> *)")],
+           kindLanguage, Same [])])]
 
   fun programNames () = List.map #1 programs
 
@@ -275,6 +293,9 @@ struct
           fun f x = d ^ "/" ^ x
           val () = (rmTree d; mkdirs d)
           val () = List.app (fn (file, text) => (mkdirs (OS.Path.dir (f file)); write (f file, text))) files
+          (* a program a step of which expects the step before's bytes
+             dumps each step's interfaces and Core *)
+          val pins = List.exists (fn {expect = Same _, ...} : step => true | _ => false) steps
           fun step (k, {what, edits, flags, expect} : step) =
             let
               val label = name ^ "/" ^ Int.toString k
@@ -283,6 +304,12 @@ struct
               val n = Int.toString k
               val warm = rhcIn (d, flags @ ["--store", "st", "--show-units", "Main.hs", "-o", "warm" ^ n ^ ".rbc"], f ("warm" ^ n))
               val cold = rhcIn (d, flags @ ["--no-store", "Main.hs", "-o", "cold" ^ n ^ ".rbc"], f ("cold" ^ n))
+              val () =
+                if pins andalso warm = 0 then
+                  (ignore (rhcIn (d, flags @ ["--no-store", "--dump-iface", "Main.hs"], f ("iface" ^ n)));
+                   ignore (rhcIn (d, flags @ ["--no-store", "--desugar-only", "--dump-after=desugar", "--canonical-core",
+                                              "Main.hs"], f ("core" ^ n))))
+                else ()
               val said = unitsSaid (read (f ("warm" ^ n ^ ".err")))
               val (lib, prog) = List.partition (fn (u, _) => isLibraryUnit u) said
               val made = sort (List.map #1 (List.filter (fn (_, how) => how <> "taken") prog))
@@ -311,6 +338,22 @@ struct
                   else if made = sort us then ()
                   else no ("the units made are " ^ String.concatWith ", " made ^ " where " ^ String.concatWith ", " (sort us) ^
                            " are expected")
+              | Same us =>
+                  let
+                    val p = Int.toString (k - 1)
+                    fun body x = String.extract (x, Int.min (12, size x), NONE)
+                    fun differs (what, a, b) = if a = b then () else no (what ^ " is not the step before's")
+                  in
+                    if warm <> 0 then no ("refused: " ^ firstLine (f ("warm" ^ n ^ ".err")))
+                    else if made <> sort us then
+                      no ("the units made are " ^ String.concatWith ", " made ^ " where " ^ String.concatWith ", " (sort us) ^
+                          " are expected")
+                    else
+                      (differs ("the bytecode", body (bytesOf (f ("warm" ^ n ^ ".rbc"))),
+                                body (bytesOf (f ("warm" ^ p ^ ".rbc"))));
+                       differs ("--dump-iface", read (f ("iface" ^ n ^ ".out")), read (f ("iface" ^ p ^ ".out")));
+                       differs ("the Core", read (f ("core" ^ n ^ ".out")), read (f ("core" ^ p ^ ".out"))))
+                  end
               | Refused => if warm = 0 then no "compiles, where it is refused" else ()
             end
         in

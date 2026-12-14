@@ -772,22 +772,29 @@
     {
      "kind": "datatype",
      "name": "ty_",
-     "spec": "datatype ty_ =\n    TVar of name\n  | TCon of name\n  | TApp of ty * ty\n  | TFun of ty * ty\n  | TList of ty\n  | TTuple of ty list\n  | TParen of ty\n  | TForall of name list * ty option * ty",
+     "spec": "datatype ty_ =\n    TVar of name\n  | TCon of name\n  | TApp of ty * ty\n  | TFun of ty * ty\n  | TList of ty\n  | TTuple of ty list\n  | TParen of ty\n  | TForall of name list * ty option * ty\n  | TSeq of tyitem list",
      "doc": "The forms of a type.\n\n",
      "page": "sig/HS_AST.md#type-ty_"
     },
     {
      "kind": "datatype",
+     "name": "tyitem",
+     "spec": "datatype tyitem = TA of ty | TO of qop",
+     "doc": "An item of a sequence of types: an operand, or an operator, a\nconstructor's (`ConOp`: a symbol, `+` or `:+:`, or `` `T` ``) or a type\nvariable's (`VarOp`: `` `a` ``).\n\n",
+     "page": "sig/HS_AST.md#type-tyitem"
+    },
+    {
+     "kind": "datatype",
      "name": "kind",
      "spec": "datatype kind = K of ann * kind_",
-     "doc": "A kind, written in a binder's signature under KindSignatures.\n\n",
+     "doc": "A kind, written in a binder's signature under KindSignatures, or a\ntype's under StandaloneKindSignatures.\n\n",
      "page": "sig/HS_AST.md#type-kind"
     },
     {
      "kind": "datatype",
      "name": "kind_",
-     "spec": "datatype kind_ =\n    KStar\n  | KFun of kind * kind\n  | KParen of kind",
-     "doc": "The forms of a kind: `*` under StarIsType, `k1 -> k2`, `(k)`.\n\n",
+     "spec": "datatype kind_ =\n    KStar\n  | KFun of kind * kind\n  | KParen of kind\n  | KCon of name",
+     "doc": "The forms of a kind: `*` under StarIsType, `k1 -> k2`, `(k)`, and a\nname.\n\nThe renamer makes a name `KStar` where it is Data.Kind's `Type` and\nrefuses it otherwise: no stage after it sees one.\n\n",
      "page": "sig/HS_AST.md#type-kind_"
     },
     {
@@ -905,7 +912,7 @@
     {
      "kind": "datatype",
      "name": "decl_",
-     "spec": "datatype decl_ =\n    DSig of name list * ty option * ty\n  | DDefaultSig of name list * ty option * ty\n  | DFixity of fixity * lit option * qop list\n  | DFun of funlhs * rhs\n  | DPat of pat * rhs\n  | DType of name * binder list * ty\n  | DData of ty option * name * binder list * constr list * deriv list\n  | DNewtype of ty option * name * binder list * constr * deriv list\n  | DClass of ty option * name * (binder list * fundep list) * decl list option\n  | DInstance of overlap option * ty option * name * ty list * decl list option\n  | DDefault of ty list\n  | DForeign of {export : bool, callconv : name, safety : name option, entity : lit option, var : name, ty : ty}\n  | DDeriving of strategy option * ty option * name * ty list * ty",
+     "spec": "datatype decl_ =\n    DSig of name list * ty option * ty\n  | DDefaultSig of name list * ty option * ty\n  | DFixity of fixity * lit option * qop list\n  | DFun of funlhs * rhs\n  | DPat of pat * rhs\n  | DType of name * binder list * ty\n  | DKindSig of name list * kind\n  | DData of ty option * name * binder list * constr list * deriv list\n  | DNewtype of ty option * name * binder list * constr * deriv list\n  | DClass of ty option * name * (binder list * fundep list) * decl list option\n  | DInstance of overlap option * ty option * name * ty list * decl list option\n  | DDefault of ty list\n  | DForeign of {export : bool, callconv : name, safety : name option, entity : lit option, var : name, ty : ty}\n  | DDeriving of strategy option * ty option * name * ty list * ty",
      "doc": "The forms of a declaration.\n\n",
      "page": "sig/HS_AST.md#type-decl_"
     },
@@ -2400,7 +2407,7 @@
    ]
   },
   "HS_FIXITY": {
-   "doc": "Haskell 98's fixity resolution (the Report's 10.6, 3.4, 3.5 and 4.4.2;\nthe haskell98 roadmap's M12): the flat sequences of operators the parser\nleaves, `HsAst.ESeq` and `HsAst.PSeq`, made into trees by the fixities of\nthe operators' entities, read after names (D29), so that a renamed tree\nis resolved with no iteration.\n\nA resolved sequence is a tree of sequences of two kinds only: an\noperator with its operands, `[EA l, EO op, EA r]`, and a negation,\n`[ENeg, EA e]`; in a pattern `[PA l, PO op, PA r]`, a negative literal\nstaying a `PNegLit`. What is refused, each where the source has it:\n\n- two operators of one precedence, either of them non-associative or\n  the two of different associativity (10.6), `do a == b == c` among\n  them, which the Report's 9.3 gives a parse and every oracle refuses\n  (R1, and R9 for `let`, as D38 pins);\n- a negation where the grammar has none: after an operator of\n  precedence 6 or more, `a * - b` (R10, 3.4);\n- a section whose operator does not bind more loosely than its\n  operand's, or as loosely on the side it associates to: `(a + b ^)`,\n  `(-5 ^)`, `(+ a + b)` (3.5, R10);\n- a left-hand side `p1 op p2` whose operands bind more loosely than\n  its operator, `x : xs +++ ys = ...` with `+++` tighter (4.4.3);\n- a negative literal as the left operand of an operator tighter than\n  negation, in a pattern: `-1 :* x` (the grammar's `lpat`).\n\n",
+   "doc": "Haskell 98's fixity resolution (the Report's 10.6, 3.4, 3.5 and 4.4.2;\nthe haskell98 roadmap's M12): the flat sequences of operators the parser\nleaves, `HsAst.ESeq` and `HsAst.PSeq`, made into trees by the fixities of\nthe operators' entities, read after names (D29), so that a renamed tree\nis resolved with no iteration.\n\nA resolved sequence is a tree of sequences of two kinds only: an\noperator with its operands, `[EA l, EO op, EA r]`, and a negation,\n`[ENeg, EA e]`; in a pattern `[PA l, PO op, PA r]`, a negative literal\nstaying a `PNegLit`. What is refused, each where the source has it:\n\n- two operators of one precedence, either of them non-associative or\n  the two of different associativity (10.6), `do a == b == c` among\n  them, which the Report's 9.3 gives a parse and every oracle refuses\n  (R1, and R9 for `let`, as D38 pins);\n- a negation where the grammar has none: after an operator of\n  precedence 6 or more, `a * - b` (R10, 3.4);\n- a section whose operator does not bind more loosely than its\n  operand's, or as loosely on the side it associates to: `(a + b ^)`,\n  `(-5 ^)`, `(+ a + b)` (3.5, R10);\n- a left-hand side `p1 op p2` whose operands bind more loosely than\n  its operator, `x : xs +++ ys = ...` with `+++` tighter (4.4.3);\n- a negative literal as the left operand of an operator tighter than\n  negation, in a pattern: `-1 :* x` (the grammar's `lpat`).\n\nA type's sequence of operators (TypeOperators, `HsAst.TSeq`) is made\neach operator applied to its operands, a constructor's `TCon` or a\ntype variable's `TVar` in backquotes, by the same rules: no stage after\nthis sees one. A type operator shares its fixity with the constructor\nof its name; a type variable's is `infixl 9`.\n\n",
    "page": "sig/HS_FIXITY.md",
    "members": [
     {
@@ -2428,7 +2435,7 @@
      "kind": "val",
      "name": "resolve",
      "spec": "val resolve : {fixityOf : HsAst.qname -> fixity option} -> HsAst.module\n              -> HsAst.module * (HsSource.span * string) list",
-     "doc": "`resolve {fixityOf} m` is the renamed module `m` with every sequence\nof operators resolved, and the errors of resolution in source order.\n\n`fixityOf q` is the fixity of the operator named `q` in the renamed\ntree, `NONE` for the default.\n\n",
+     "doc": "`resolve {fixityOf} m` is the renamed module `m` with every sequence\nof operators resolved, and the errors of resolution in source order.\n\n`fixityOf q` is the fixity of the operator named `q` in the renamed\ntree, a value's or a type's, `NONE` for the default.\n\n",
      "page": "sig/HS_FIXITY.md#val-resolve"
     }
    ]
@@ -2766,8 +2773,15 @@
      "kind": "val",
      "name": "infer",
      "spec": "val infer : {env : env, classKind : string -> HsTypes.kind list option, decls : (string * HsAst.decl) list}\n            -> {env : env, classKinds : (string * HsTypes.kind list) list, errors : (HsSource.span * string) list}",
-     "doc": "`infer {env, classKind, decls}` infers the kinds of `decls`, the\ntype-level declarations of a unit, each with its module's identity.\n\nIt gives the environment with their type constructors, the kinds of\nthe unit's classes' parameters, by the class's key, and the errors.\n`classKind` gives the kinds of a class of an earlier unit.\n\n",
+     "doc": "`infer {env, classKind, decls}` infers the kinds of `decls`, the\ntype-level declarations of a unit, each with its module's identity.\n\nA type's standalone kind signature (StandaloneKindSignatures) gives\nits parameters' kinds, and a synonym's the kind of its right-hand\nside; a class's is refused.\n\nIt gives the environment with their type constructors, the kinds of\nthe unit's classes' parameters, by the class's key, and the errors.\n`classKind` gives the kinds of a class of an earlier unit.\n\n",
      "page": "sig/HS_KINDS.md#val-infer"
+    },
+    {
+     "kind": "val",
+     "name": "setLanguages",
+     "spec": "val setLanguages : (string -> HsLanguage.t option) -> unit",
+     "doc": "`setLanguages f` makes `f file` the language of the module of\n`file`, which the checker sets before `infer`.\n\nUnder LiberalTypeSynonyms a synonym of such a module's types is\nchecked to be applied to all its parameters after the synonyms are\nexpanded, so a synonym given fewer may be the argument of another\nthat applies it to all; without it, the refusal hints at it. Until it\nis set, no module has it.\n\n",
+     "page": "sig/HS_KINDS.md#val-setlanguages"
     },
     {
      "kind": "val",
@@ -2787,7 +2801,7 @@
      "kind": "val",
      "name": "convert",
      "spec": "val convert : env * (string -> HsTypes.ty) -> HsAst.ty -> HsTypes.ty",
-     "doc": "`convert (env, var) t` is the type `t` as the checker's, its\nvariables by `var`.\n\nIts synonyms are expanded.\n\n**Raises** `HsSource.Error` for a synonym not applied to all its\nparameters.\n\n",
+     "doc": "`convert (env, var) t` is the type `t` as the checker's, its\nvariables by `var`.\n\nIts synonyms are expanded.\n\n**Raises** `HsSource.Error` for a synonym not applied to all its\nparameters, under LiberalTypeSynonyms after the expansion.\n\n",
      "page": "sig/HS_KINDS.md#val-convert"
     },
     {
@@ -2820,8 +2834,8 @@
     {
      "kind": "datatype",
      "name": "feature",
-     "spec": "datatype feature =\n    AllowAmbiguousTypes\n  | BlockArguments\n  | ConstrainedClassMethods\n  | Cpp\n  | CycleDefaultScc\n  | DatatypeContexts\n  | DeriveAnyClass\n  | DefaultSignatures\n  | DeriveFunctor\n  | DerivingStrategies\n  | DerivingVia\n  | DisambiguateRecordFields\n  | DoAndIfThenElse\n  | DuplicateRecordFields\n  | EmptyDataDecls\n  | EmptyDataDeriving\n  | ExplicitForAll\n  | FieldSelectors\n  | FlexibleContexts\n  | FlexibleInstances\n  | ForeignFunctionInterface\n  | FunctionalDependencies\n  | GADTSyntax\n  | GeneralizedNewtypeDeriving\n  | HierarchicalModules\n  | ImportQualifiedPost\n  | InstanceSigs\n  | KindSignatures\n  | LambdaCase\n  | MultiParamTypeClasses\n  | NamedFieldPuns\n  | NPlusKPatterns\n  | OverlappingInstances\n  | OverloadedStrings\n  | ParallelListComp\n  | PatternGuards\n  | PostfixOperators\n  | RecordWildCards\n  | RelaxedPolyRec\n  | ScopedTypeVariables\n  | ShebangLine\n  | StandaloneDeriving\n  | StarIsType\n  | TraditionalRecordSyntax\n  | TupleSections\n  | TypeApplications\n  | TypeSynonymInstances\n  | UndecidableInstances",
-     "doc": "A rule a stage of rhc tests, which a module's language has or not.\n\nHaskell 2010's are on in its edition, Haskell 98's n+k patterns in\nHaskell 98's, and the Reports' rules that GHC names (DatatypeContexts,\nFieldSelectors, TraditionalRecordSyntax, and StarIsType, the kind of\ntypes as `*`) in both, so that only their `No` forms change a module;\nthe setting of a\ncycle, its one `default`, is rhc's own option, set from the command\nline alone (the roadmap's D8), and a cycle's modules agree on it. The\nextensions (the roadmap's M19, M21, M22, M23 and M24) are off unless a\nmodule asks for them; turning on MultiParamTypeClasses turns on\nConstrainedClassMethods, FunctionalDependencies MultiParamTypeClasses\nand so ConstrainedClassMethods, FlexibleInstances TypeSynonymInstances,\nScopedTypeVariables ExplicitForAll, and RecordWildCards and\nDuplicateRecordFields DisambiguateRecordFields, as GHC's implications\ndo.\n\n",
+     "spec": "datatype feature =\n    AllowAmbiguousTypes\n  | BlockArguments\n  | ConstrainedClassMethods\n  | Cpp\n  | CycleDefaultScc\n  | DatatypeContexts\n  | DeriveAnyClass\n  | DefaultSignatures\n  | DeriveFunctor\n  | DerivingStrategies\n  | DerivingVia\n  | DisambiguateRecordFields\n  | DoAndIfThenElse\n  | DuplicateRecordFields\n  | EmptyDataDecls\n  | EmptyDataDeriving\n  | ExplicitForAll\n  | FieldSelectors\n  | FlexibleContexts\n  | FlexibleInstances\n  | ForeignFunctionInterface\n  | FunctionalDependencies\n  | GADTSyntax\n  | GeneralizedNewtypeDeriving\n  | HierarchicalModules\n  | ImportQualifiedPost\n  | InstanceSigs\n  | KindSignatures\n  | LambdaCase\n  | LiberalTypeSynonyms\n  | MultiParamTypeClasses\n  | NamedFieldPuns\n  | NPlusKPatterns\n  | OverlappingInstances\n  | OverloadedStrings\n  | ParallelListComp\n  | PatternGuards\n  | PostfixOperators\n  | RecordWildCards\n  | RelaxedPolyRec\n  | ScopedTypeVariables\n  | ShebangLine\n  | StandaloneDeriving\n  | StandaloneKindSignatures\n  | StarIsType\n  | TraditionalRecordSyntax\n  | TupleSections\n  | TypeApplications\n  | TypeOperators\n  | TypeSynonymInstances\n  | UndecidableInstances",
+     "doc": "A rule a stage of rhc tests, which a module's language has or not.\n\nHaskell 2010's are on in its edition, Haskell 98's n+k patterns in\nHaskell 98's, and the Reports' rules that GHC names (DatatypeContexts,\nFieldSelectors, TraditionalRecordSyntax, and StarIsType, the kind of\ntypes as `*`) in both, so that only their `No` forms change a module;\nthe setting of a\ncycle, its one `default`, is rhc's own option, set from the command\nline alone (the roadmap's D8), and a cycle's modules agree on it. The\nextensions (the roadmap's M19, M21, M22, M23 and M24) are off unless a\nmodule asks for them; turning on MultiParamTypeClasses turns on\nConstrainedClassMethods, FunctionalDependencies MultiParamTypeClasses\nand so ConstrainedClassMethods, FlexibleInstances TypeSynonymInstances,\nScopedTypeVariables and LiberalTypeSynonyms ExplicitForAll, and\nRecordWildCards and DuplicateRecordFields DisambiguateRecordFields, as\nGHC's implications do. TypeOperators implies ExplicitNamespaces, a\nname rhc does not support, which stands in the set as no feature: its\n`type` in an import or export list is refused where it is written (the\nroadmap's C4). StandaloneKindSignatures' NoCUSKs changes nothing, as\nrhc has no kind polymorphism for a complete kind signature to decide.\n\n",
      "page": "sig/HS_LANGUAGE.md#type-feature"
     },
     {

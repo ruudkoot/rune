@@ -1,0 +1,1 @@
+--dump-ast --no-spans Main.hs

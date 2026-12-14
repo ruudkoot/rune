@@ -35,7 +35,13 @@ struct
 
   fun opText q = let val (_, {qual, name}) = qopName q in if qual = "" then stripLocal name else name end
   fun opSpan q = #span (#1 (qopName q))
-  fun fixOf q = getOpt (!fixityOf (#2 (qopName q)), default)
+  (* in a type, a type variable in backquotes, which no declaration gives a
+     fixity, `infixl 9` (TypeOperators) *)
+  val inType = ref false
+  fun fixOf q =
+    case (q, !inType) of
+      (A.VarOp _, true) => default
+    | _ => getOpt (!fixityOf (#2 (qopName q)), default)
 
   fun joinSpans (a : S.span, b : S.span) =
     if #file a = "" then b else if #file b = "" then a else S.join (a, b)
@@ -141,6 +147,24 @@ struct
                         show (fixOf q) ^ "), which binds more tightly than negation (precedence 6): put it in parentheses")
     | Negate (sp, _) => raise Fail (sp, "a negation of other than a literal in a pattern")
 
+  (* A type's tree: each operator applied to its operands, a constructor's
+     `TCon` and a type variable's `TVar` (TypeOperators) *)
+  fun tyTree t =
+    case t of
+      Leaf (SOME u) => u
+    | Leaf NONE => raise Fail (S.noSpan, "a hole in a type")
+    | Bin (l, (q, _), r) =>
+        let
+          val (l', r') = (tyTree l, tyTree r)
+          val (head, n) = case q of A.ConOp n => (A.TCon n, n) | A.VarOp n => (A.TVar n, n)
+          val A.Name (na, _) = n
+          val f = A.T ({span = #span na, toks = []}, head)
+          val fl = A.T ({span = joinSpans (#span na, A.spanOfTy l'), toks = []}, A.TApp (f, l'))
+        in
+          A.T ({span = joinSpans (A.spanOfTy l', A.spanOfTy r'), toks = []}, A.TApp (fl, r'))
+        end
+    | Negate (sp, _) => raise Fail (sp, "a negation in a type")
+
   (* ---- the traversal ---- *)
 
   fun err (sp, msg) = errors := (sp, msg) :: !errors
@@ -229,8 +253,8 @@ struct
     | A.EComp (e, qs) => A.EComp (exp e, List.map stmt qs)
     | A.ERecCon (c, fs) => A.ERecCon (c, List.map (fn (f, e) => (f, exp e)) fs)
     | A.ERecUpd (e, fs) => A.ERecUpd (exp e, List.map (fn (f, e) => (f, exp e)) fs)
-    | A.ESig (e, c, t) => A.ESig (exp e, c, t)
-    | A.ETyApp (e, t) => A.ETyApp (exp e, t)
+    | A.ESig (e, c, t) => A.ESig (exp e, tyOpt c, ty t)
+    | A.ETyApp (e, t) => A.ETyApp (exp e, tyOpt t)
     | _ => x
 
   and stmt (A.S (a, s)) =
@@ -293,7 +317,7 @@ struct
     | A.PAs (v, p) => A.P (a, A.PAs (v, pat p))
     | A.PLazy p => A.P (a, A.PLazy (pat p))
     | A.PJux ps => A.P (a, A.PJux (List.map pat ps))
-    | A.PSig (p, t) => A.P (a, A.PSig (pat p, t))
+    | A.PSig (p, t) => A.P (a, A.PSig (pat p, ty t))
     | _ => A.P (a, x)
 
   (* `p1 op p2` on the left of an equation: op at the root, by precedence *)
@@ -322,9 +346,63 @@ struct
       case x of
         A.DFun (f, r) => A.DFun (funlhs f, rhs r)
       | A.DPat (p, r) => A.DPat (pat p, rhs r)
-      | A.DClass (cx, c, vs, body) => A.DClass (cx, c, vs, Option.map decls body)
-      | A.DInstance (ov, cx, c, ts, body) => A.DInstance (ov, cx, c, ts, Option.map decls body)
+      | A.DClass (cx, c, vs, body) => A.DClass (tyOpt cx, c, vs, Option.map decls body)
+      | A.DInstance (ov, cx, c, ts, body) => A.DInstance (ov, tyOpt cx, c, List.map ty ts, Option.map decls body)
+      | A.DSig (vs, c, t) => A.DSig (vs, tyOpt c, ty t)
+      | A.DDefaultSig (vs, c, t) => A.DDefaultSig (vs, tyOpt c, ty t)
+      | A.DType (c, vs, t) => A.DType (c, vs, ty t)
+      | A.DData (cx, c, vs, cs, d) => A.DData (tyOpt cx, c, vs, List.map constr cs, List.map deriv d)
+      | A.DNewtype (cx, c, vs, k, d) => A.DNewtype (tyOpt cx, c, vs, constr k, List.map deriv d)
+      | A.DDefault ts => A.DDefault (List.map ty ts)
+      | A.DForeign {export, callconv, safety, entity, var, ty = t} =>
+          A.DForeign {export = export, callconv = callconv, safety = safety, entity = entity, var = var, ty = ty t}
+      | A.DDeriving (st, cx, c, us, t) => A.DDeriving (strategy st, tyOpt cx, c, List.map ty us, ty t)
       | _ => x)
+
+  (* ---- types (TypeOperators) ---- *)
+
+  (* a type with each sequence of operators resolved, by the fixities of
+     their entities, a constructor sharing its fixity with a type of its
+     name; one whose resolution fails its first operand, its error said *)
+  and ty (A.T (a, x)) : A.ty =
+    case x of
+      A.TSeq items =>
+        let
+          fun go ([], k, acc) = List.rev acc
+            | go (A.TA t :: rest, k, acc) = go (rest, k, X (SOME (ty t)) :: acc)
+            | go (A.TO q :: rest, k, acc) = go (rest, k + 1, O (q, k) :: acc)
+          val toks = go (items, 1, [])
+          val old = !inType
+        in
+          (inType := true;
+           (tyTree (resolveToks toks) before inType := old)
+           handle Fail (sp, msg) =>
+             (inType := old; err (sp, msg);
+              case toks of
+                X (SOME t) :: _ => t
+              | _ => A.T (a, A.TCon (A.Name (a, {qual = "", name = "()"})))))
+        end
+    | A.TApp (f, b) => A.T (a, A.TApp (ty f, ty b))
+    | A.TFun (f, b) => A.T (a, A.TFun (ty f, ty b))
+    | A.TList t => A.T (a, A.TList (ty t))
+    | A.TTuple ts => A.T (a, A.TTuple (List.map ty ts))
+    | A.TParen t => A.T (a, A.TParen (ty t))
+    | A.TForall (bs, c, t) => A.T (a, A.TForall (bs, tyOpt c, ty t))
+    | _ => A.T (a, x)
+
+  and tyOpt t = Option.map ty t
+
+  and constr (A.C (a, x)) =
+    A.C (a,
+      case x of
+        A.CPlain (k, args) => A.CPlain (k, List.map (fn (b, t) => (b, ty t)) args)
+      | A.CInfix ((bl, l), k, (br, r)) => A.CInfix ((bl, ty l), k, (br, ty r))
+      | A.CRec (k, fs) => A.CRec (k, List.map (fn A.Field (fa, ns, b, t) => A.Field (fa, ns, b, ty t)) fs))
+
+  and strategy (SOME (A.Via t)) = SOME (A.Via (ty t))
+    | strategy st = st
+
+  and deriv (A.Deriv (a, st, p, cs)) = A.Deriv (a, strategy st, p, List.map (fn (c, us) => (c, List.map ty us)) cs)
 
   and decls ds = List.map decl ds
 

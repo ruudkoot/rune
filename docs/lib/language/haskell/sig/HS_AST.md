@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 52 of 52 entries documented |
+| Documentation | 53 of 53 entries documented |
 | Tests | not listed |
 | Source | [lib/language/haskell/ast\_sig.sml](../../../../../lib/language/haskell/ast_sig.sml) |
 
@@ -70,11 +70,14 @@ sig
     | <a href="#con-ttuple">TTuple</a> of ty list
     | <a href="#con-tparen">TParen</a> of ty
     | <a href="#con-tforall">TForall</a> of name list * ty option * ty
+    | <a href="#con-tseq">TSeq</a> of tyitem list
+  and <a href="#type-tyitem">tyitem</a> = <a href="#con-ta">TA</a> of ty | <a href="#con-to">TO</a> of qop
   datatype <a href="#type-kind">kind</a> = <a href="#con-k">K</a> of ann * kind_
   and <a href="#type-kind_">kind_</a> =
       <a href="#con-kstar">KStar</a>
     | <a href="#con-kfun">KFun</a> of kind * kind
     | <a href="#con-kparen">KParen</a> of kind
+    | <a href="#con-kcon">KCon</a> of name
   datatype <a href="#type-binder">binder</a> =
       <a href="#con-bare">Bare</a> of name
     | <a href="#con-kinded">Kinded</a> of ann * name * kind
@@ -153,6 +156,7 @@ sig
     | <a href="#con-dfun">DFun</a> of funlhs * rhs
     | <a href="#con-dpat">DPat</a> of pat * rhs
     | <a href="#con-dtype">DType</a> of name * binder list * ty
+    | <a href="#con-dkindsig">DKindSig</a> of name list * kind
     | <a href="#con-ddata">DData</a> of ty option * name * binder list * constr list * deriv list
     | <a href="#con-dnewtype">DNewtype</a> of ty option * name * binder list * constr * deriv list
     | <a href="#con-dclass">DClass</a> of ty option * name * (binder list * fundep list) * decl list option
@@ -330,6 +334,7 @@ datatype ty_ =
   | TTuple of ty list
   | TParen of ty
   | TForall of name list * ty option * ty
+  | TSeq of tyitem list
 ```
 
 The forms of a type.
@@ -344,9 +349,22 @@ The forms of a type.
 | <a name="con-ttuple"></a>`TTuple` | `ty list` | `(t1, ..., tn)` |
 | <a name="con-tparen"></a>`TParen` | `ty` | `(t)` |
 | <a name="con-tforall"></a>`TForall` | `name list * ty option * ty` |  |
+| <a name="con-tseq"></a>`TSeq` | `tyitem list` | `forall a b. context => t`, heading a signature's type (ExplicitForAll); a signature that has one is `DSig (vs, NONE, T (_, TForall _))`<br><br>operands and operators before fixity (TypeOperators), which HsFixity makes applications of the operators: no stage after it sees one |
 
-`forall a b. context => t`, heading a signature's type (ExplicitForAll); a
-signature that has one is `DSig (vs, NONE, T (_, TForall _))`
+### <a name="type-tyitem"></a>`tyitem`
+
+```sml
+datatype tyitem = TA of ty | TO of qop
+```
+
+An item of a sequence of types: an operand, or an operator, a
+constructor's ([`ConOp`](#con-conop): a symbol, `+` or `:+:`, or `` [`T`](#con-t) ``) or a type
+variable's ([`VarOp`](#con-varop): `` `a` ``).
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-ta"></a>`TA` | `ty` |  |
+| <a name="con-to"></a>`TO` | `qop` |  |
 
 ### <a name="type-kind"></a>`kind`
 
@@ -354,7 +372,8 @@ signature that has one is `DSig (vs, NONE, T (_, TForall _))`
 datatype kind = K of ann * kind_
 ```
 
-A kind, written in a binder's signature under KindSignatures.
+A kind, written in a binder's signature under KindSignatures, or a
+type's under StandaloneKindSignatures.
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
@@ -367,15 +386,21 @@ datatype kind_ =
     KStar
   | KFun of kind * kind
   | KParen of kind
+  | KCon of name
 ```
 
-The forms of a kind: `*` under StarIsType, `k1 -> k2`, `(k)`.
+The forms of a kind: `*` under StarIsType, `k1 -> k2`, `(k)`, and a
+name.
+
+The renamer makes a name [`KStar`](#con-kstar) where it is Data.Kind's `Type` and
+refuses it otherwise: no stage after it sees one.
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
 | <a name="con-kstar"></a>`KStar` |  |  |
 | <a name="con-kfun"></a>`KFun` | `kind * kind` |  |
 | <a name="con-kparen"></a>`KParen` | `kind` |  |
+| <a name="con-kcon"></a>`KCon` | `name` |  |
 
 ### <a name="type-binder"></a>`binder`
 
@@ -691,6 +716,7 @@ datatype decl_ =
   | DFun of funlhs * rhs
   | DPat of pat * rhs
   | DType of name * binder list * ty
+  | DKindSig of name list * kind
   | DData of ty option * name * binder list * constr list * deriv list
   | DNewtype of ty option * name * binder list * constr * deriv list
   | DClass of ty option * name * (binder list * fundep list) * decl list option
@@ -710,6 +736,7 @@ The forms of a declaration.
 | <a name="con-dfun"></a>`DFun` | `funlhs * rhs` | an equation of a function |
 | <a name="con-dpat"></a>`DPat` | `pat * rhs` | a pattern binding, a variable's among them |
 | <a name="con-dtype"></a>`DType` | `name * binder list * ty` | `type T a = t` |
+| <a name="con-dkindsig"></a>`DKindSig` | `name list * kind` | `type T1, ..., Tn :: k`, the kinds of types of the module (StandaloneKindSignatures) |
 | <a name="con-ddata"></a>`DData` | `ty option * name * binder list * constr list * deriv list` | `data`, with its deriving clauses |
 | <a name="con-dnewtype"></a>`DNewtype` | `ty option * name * binder list * constr * deriv list` | `newtype`, with its deriving clauses |
 | <a name="con-dclass"></a>`DClass` | `ty option * name * (binder list * fundep list) * decl list option` |  |

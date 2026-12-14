@@ -55,6 +55,7 @@
 - `DInst` (con): [HS_EVIDENCE](../sig/HS_EVIDENCE.md#con-dinst)
 - `DInstance` (con): [HS_AST](../sig/HS_AST.md#con-dinstance)
 - `DisambiguateRecordFields` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-disambiguaterecordfields)
+- `DKindSig` (con): [HS_AST](../sig/HS_AST.md#con-dkindsig)
 - `DNewtype` (con): [HS_AST](../sig/HS_AST.md#con-dnewtype)
 - `DO` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-do)
 - `DoAndIfThenElse` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-doandifthenelse)

@@ -658,16 +658,68 @@ variable its kind, `(a :: k)`: a kind is `*` or `k1 -> k2`, to the right,
 in parentheses as liked. The kind inference of the declaration's group
 (4.6) starts the variable at the kind written, in the checker, in HsLint by
 its own reading and in Core's declaration of a data type, so a parameter
-that nothing uses has that kind, not `*`. A kind variable (PolyKinds) and
-`Type` (Data.Kind's, which neither library has) are refused where written,
-and so, as yet, is a kind signature on a type, `(t :: k)`.
+that nothing uses has that kind, not `*`. A kind variable (PolyKinds) is
+refused where written, and so, as yet, is a kind signature on a type, `(t
+:: k)`.
+
+A kind may name `Type`, the kind of types, where Data.Kind's is in scope:
+2010's library has that module, rhc's own, which exports `Type` alone, and
+98's has none. The renamer knows it by the entity the name resolves to and
+never by its spelling, so `K.Type` under `import qualified Data.Kind as K`
+and a module's re-export of it are it too, and makes it `*`: a kind written
+either way gives the same Core and the same interface. Any other name in a
+kind, a type of the program's named `Type` among them, is refused where it
+is written (a type as a kind is DataKinds'), and so is an import of
+Data.Kind's `Constraint`, which the module does not export, as rhc has no
+kind of constraints.
+
+StandaloneKindSignatures, off in both editions until `-X` or a header names
+it, declares a type's kind apart from its declaration, `type T :: k`, of a
+type, or an operator in parentheses, that the module declares, once;
+several types in one signature, `type T1, T2 :: k`, are refused, as GHC
+refuses them. The kind gives the parameters the declaration binds their
+kinds, before the inference of its group, so that one nothing uses has that
+kind: a data type's or newtype's declaration binds all the parameters its
+kind has, its kind then ending in `*`, and a synonym's right-hand side has
+the kind left after those it binds. A kind a parameter writes is the
+signature's. A class's kind signature, whose kind would end in Data.Kind's
+`Constraint`, is refused. Its NoCUSKs changes nothing, as rhc has no kind
+polymorphism for a complete kind signature to decide.
+
+TypeOperators, off in both editions until `-X` or a header names it, lets a
+type be written with operators, as GHC reads them: a symbol, `+` or `:+:`,
+is a type constructor's, and a name between backquotes a constructor's, as
+`Either` is, or a type variable's; an application of each binds as the
+fixity declarations of the module and its imports say, a type operator
+sharing its fixity with the value of its name and `infixl 9` where none is
+declared, more tightly than `->` and less than an application, and HsFixity
+makes each the operator applied to its operands, so no later stage sees
+one. `(+)` alone in a type is the type constructor; a declaration's head
+may be an operator's, `data a :+: b = ...`, `type (f :.: g) a = ...`,
+`class a :=: b`, in parentheses with more parameters; an operator is a
+fixity declaration's where the module declares it a type, and an import or
+export list names one of a constructor's symbol in parentheses, `(:+:)` or
+`(:+:)(..)`. There `(+)` is a value, with items or not, as GHC has it.
+TypeOperators implies ExplicitNamespaces, which rhc does not support, so
+the keyword `type` that would name a type there is refused where it is
+written, naming both (the haskell2010 roadmap's C4): a type operator of a
+variable's symbol, `+`, is imported and exported with its module's every
+name alone.
+
+LiberalTypeSynonyms, off in both editions until `-X` or a header names it,
+checks that a synonym is applied to all its parameters after the synonyms
+of a type are expanded, not before: a synonym given fewer may be the
+argument of another that applies it to all of them, `type Apply f a = f a`
+then `Apply Id Int`. It implies ExplicitForAll. A `forall` heading a
+synonym's right-hand side, a polymorphic type through a synonym, needs
+RankNTypes (the roadmap's M26) and is refused where it is written.
 
 Four of the Report's rules that GHC names are features in both editions'
 own sets, so that only their `No` forms change a module:
 NoTraditionalRecordSyntax refuses a record's declaration, construction,
 update and pattern, NoDatatypeContexts a context on `data` or `newtype`,
-NoStarIsType a `*` in a kind (where it would be an operator, and no other
-name of the kind of types is in scope), and NoFieldSelectors takes a
+NoStarIsType a `*` in a kind (where it is an operator, the kind of types
+then Data.Kind's `Type`), and NoFieldSelectors takes a
 field's selector away (2010's 3.15.1): a field is then no value, its name
 alone in an expression any other value of its name, and another value of
 the module may have its name.
@@ -699,7 +751,9 @@ M12, M13 and M14), which a program of `--language=haskell2010` reads: the
 Prelude, and the sixteen modules it may import, `Control.Monad`,
 `Data.Array`, `Data.Bits`, `Data.Char`, `Data.Complex`, `Data.Int`,
 `Data.Ix`, `Data.List`, `Data.Maybe`, `Data.Ratio`, `Data.Word`, `Numeric`,
-`System.Environment`, `System.Exit`, `System.IO` and `System.IO.Error`. The
+`System.Environment`, `System.Exit`, `System.IO` and `System.IO.Error`; and
+two modules the Report does not have, `Data.String`, OverloadedStrings'
+class (M22), and `Data.Kind`, whose `Type` is the kind of types (M19). The
 names of `System.IO` and `System.IO.Error` that reach the operating system
 are still that roadmap's M14, and the `Foreign` modules its M16. The
 snapshot holds its units beside 98's (*The snapshot*, above), so a 2010
