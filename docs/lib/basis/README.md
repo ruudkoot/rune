@@ -70,6 +70,7 @@ the system answer on Windows only.
 | [`NET_HOST_DB`](sig/NET_HOST_DB.md) | The host database: turning a host name into an address, and back. | optional |
 | [`NET_PROT_DB`](sig/NET_PROT_DB.md) | The protocol database: turning the name of a network protocol into its number, and back. | optional |
 | [`NET_SERV_DB`](sig/NET_SERV_DB.md) | The service database: turning the name of a network service into its port, and back. | optional |
+| [`NET_SYS`](sig/NET_SYS.md) | The system's networking calls as Rune's runtime makes them, for the networking library (lib/net; docs/plans/lib/net.md, Part A): sockets that are closed on exec from the start, data moved in place, addresses in one encoding whatever the system, options by Rune's numbers, and waits that the user's interrupt ends. | extension |
 | [`OS`](sig/OS.md) | The operating system: its errors, its file system, its paths, its processes and its I/O descriptors, gathered into one structure. | required |
 | [`OS_FILE_SYS`](sig/OS_FILE_SYS.md) | The file system: reading directories, moving about in them, and asking what a file is and when it changed. | required |
 | [`OS_IO`](sig/OS_IO.md) | Descriptors of open files, devices, pipes and sockets, and waiting until some of them are ready for input or output. | required |

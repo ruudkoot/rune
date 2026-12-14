@@ -18,6 +18,7 @@ structure CharArraySlice :> MONO_ARRAY_SLICE where type vector = CharVector.vect
 
 CharArraySlice: stretches of [`CharArray`](../str/CharArray.md) arrays, without a copy: an update
 through a slice changes the array. Its vector slices are substrings.
+[`vector`](../sig/MONO_ARRAY_SLICE.md#val-vector), [`copy`](../sig/MONO_ARRAY_SLICE.md#val-copy) and [`copyVec`](../sig/MONO_ARRAY_SLICE.md#val-copyvec) move the bytes in one step.
 
 ## Members
 

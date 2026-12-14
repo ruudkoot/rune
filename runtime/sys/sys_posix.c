@@ -1,4 +1,10 @@
 /* The system layer on POSIX. */
+/* Linux: accept4, recvmmsg and sendmmsg, struct in6_pktinfo, struct ucred
+   and the options of sockets beyond POSIX, which the networking of NetSys
+   uses (docs/plans/lib/net.md), are glibc's under _GNU_SOURCE only. */
+#if defined(__linux__)
+#define _GNU_SOURCE
+#endif
 #define _POSIX_C_SOURCE 200809L
 /* `realpath` is POSIX.1-2008, and a glibc new enough declares it for the line
    above; an older one wants this as well, which a cross compiler's headers
@@ -27,6 +33,17 @@ extern char **environ;
 #include <netdb.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
+#if defined(__linux__)
+#include <netinet/udp.h>
+/* segmentation and its reverse for UDP (Linux 4.18 and 5.0), which an
+   older C library's header does not name */
+#ifndef UDP_SEGMENT
+#define UDP_SEGMENT 103
+#endif
+#ifndef UDP_GRO
+#define UDP_GRO 104
+#endif
+#endif
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <fcntl.h>
@@ -42,6 +59,14 @@ extern char **environ;
 #include <utime.h>
 #include <termios.h>
 #include <sys/ioctl.h>
+#include <net/if.h>
+#include <ifaddrs.h>
+#if defined(__linux__)
+#include <sched.h>
+#include <sys/epoll.h>
+#include <sys/sendfile.h>
+#include <netpacket/packet.h>
+#endif
 
 int sys_errno(void) { return errno; }
 int sys_init_args(int *argc, char ***argv) { (void)argc; (void)argv; return 0; }
@@ -442,6 +467,10 @@ int sys_desc_kind(int fd) {
     return 6;
 }
 
+/* The flag the user's interrupt sets, where the program catches it
+   (sys_interrupt_catch) */
+static volatile int *interrupt_flag;
+
 int sys_poll(const int *fds, int *events, int n, int64_t microseconds) {
     if (n < 0) { errno = EINVAL; return -1; }
     struct pollfd *items = malloc((size_t)(n > 0 ? n : 1) * sizeof *items);
@@ -453,9 +482,29 @@ int sys_poll(const int *fds, int *events, int n, int64_t microseconds) {
                                   ((events[i] & 4) ? POLLPRI : 0));
         items[i].revents = 0;
     }
-    int timeout = microseconds < 0 ? -1 : (int)((microseconds + 999) / 1000);
+    /* in waits of at most about eleven days, so that the milliseconds fit
+       an int; a signal ends one whatever SA_RESTART says, and it is begun
+       again with the time that is left unless the signal was the user's
+       interrupt, caught, which the primitive raises (docs/runtime.md,
+       Interrupts) */
+    int64_t deadline = microseconds < 0 || microseconds > ((int64_t)1 << 62) ? -1 : sys_clock_ns() / 1000 + microseconds;
     int ready;
-    do { ready = poll(items, (nfds_t)n, timeout); } while (ready < 0 && errno == EINTR);
+    for (;;) {
+        int timeout = -1;
+        if (deadline >= 0) {
+            int64_t left = deadline - sys_clock_ns() / 1000;
+            left = left <= 0 ? 0 : (left + 999) / 1000;
+            timeout = left > 1000000000 ? 1000000000 : (int)left;
+        }
+        ready = poll(items, (nfds_t)n, timeout);
+        if (ready > 0) break;
+        if (ready == 0) {
+            if (deadline < 0 || sys_clock_ns() / 1000 >= deadline) break;
+            continue;
+        }
+        if (errno != EINTR) break;
+        if (interrupt_flag && (*interrupt_flag & 1)) break;
+    }
     if (ready >= 0)
         for (int i = 0; i < n; i++)
             events[i] = ((items[i].revents & (POLLIN | POLLHUP)) ? 1 : 0) |
@@ -816,14 +865,11 @@ int sys_kill_group(int64_t pid, int signal) {
     return kill(-(pid_t)pid, signal);
 }
 
-#if defined(__linux__)
-extern int sched_getaffinity(pid_t pid, size_t size, void *mask);
-#endif
 int sys_processors(void) {
 #if defined(__linux__)
     unsigned long mask[64];
     memset(mask, 0, sizeof mask);
-    if (sched_getaffinity(0, sizeof mask, mask) == 0) {
+    if (sched_getaffinity(0, sizeof mask, (cpu_set_t *)(void *)mask) == 0) {
         int n = 0;
         for (size_t i = 0; i < sizeof mask / sizeof mask[0]; i++)
             for (unsigned long w = mask[i]; w; w &= w - 1) n++;
@@ -1026,10 +1072,6 @@ int sys_dup(int fd) { return dup(fd); }
 int sys_dup2(int fd, int to) { return dup2(fd, to); }
 int sys_pipe(int out[2]) { return pipe(out); }
 
-/* The flag the user's interrupt sets, where the program catches it
-   (sys_interrupt_catch) */
-static volatile int *interrupt_flag;
-
 /* errno is cleared first, as for sys_recv: nothing read is the end of the
    file when it is still 0 afterwards. Where the interrupt is caught, a
    terminal's read waits in poll first, which a signal ends whatever
@@ -1047,9 +1089,17 @@ int64_t sys_read_fd(int fd, char *buf, int64_t n) {
     return (int64_t)k;
 }
 
+/* A write to a socket whose peer has gone fails with EPIPE, as a send does
+   (MSG_NOSIGNAL), instead of ending the program; a pipe's SIGPIPE is as it
+   was (pipe_hold, below; docs/plans/lib/net.md, F4). */
+static void pipe_hold(sigset_t *old);
+static void pipe_release(int fd, int epipe, const sigset_t *old);
 int64_t sys_write_fd(int fd, const char *buf, int64_t n) {
     ssize_t k;
+    sigset_t old;
+    pipe_hold(&old);
     do { k = write(fd, buf, (size_t)n); } while (k < 0 && errno == EINTR);
+    pipe_release(fd, k < 0 && errno == EPIPE, &old);
     return (int64_t)k;
 }
 
@@ -1378,87 +1428,1607 @@ const char *sys_unix_path(const char *addr, int n) {
     return path_buffer;
 }
 
-/* name, then the addresses or numbers, then the other names. */
-static const char *pack(const char *first, char **rest, const char *second) {
-    size_t at = 0;
-    const char *parts[2] = { first, second };
-    if (!packed_start(&strings)) return NULL;
-    for (int i = 0; i < 2; i++)
-        if (parts[i] && !packed_add(&strings, &at, parts[i])) return NULL;
-    for (char **p = rest; p && *p; p++)
-        if (!packed_add(&strings, &at, *p)) return NULL;
-    return strings.bytes;
-}
-
-/* The addresses of a host go in one part, separated by spaces: each with
-   its space takes at most INET_ADDRSTRLEN bytes. */
-static const char *pack_host(struct hostent *h) {
-    if (!h) return NULL;
-    size_t count = 0;
-    if (h->h_addrtype == AF_INET && h->h_addr_list)
-        while (h->h_addr_list[count]) count++;
-    if (count > (SIZE_MAX - 1) / INET_ADDRSTRLEN) { errno = ENOMEM; return NULL; }
-    char *dotted = malloc(count * INET_ADDRSTRLEN + 1);
-    if (!dotted) { errno = ENOMEM; return NULL; }
-    size_t at = 0;
-    dotted[0] = 0;
-    for (size_t i = 0; i < count; i++) {
-        char one[INET_ADDRSTRLEN];
-        if (!inet_ntop(AF_INET, h->h_addr_list[i], one, sizeof one)) continue;
-        size_t n = strlen(one);
-        if (at > 0) dotted[at++] = ' ';
-        memcpy(dotted + at, one, n + 1);
-        at += n;
+/* An entry of a database, packed: its parts one after another, each ended
+   by a NUL, and a NUL after the last; malloc'd for the caller, so that no
+   buffer of the layer's holds it (F6 and F7 of docs/plans/lib/net.md).
+   NULL where there is no memory. */
+typedef struct { char *p; size_t n, cap; int bad; } Entry;
+static void entry_add(Entry *b, const char *part, size_t k) {
+    if (b->bad) return;
+    if (b->n + k + 2 > b->cap) {
+        size_t cap = b->cap ? b->cap : 256;
+        while (cap < b->n + k + 2) cap *= 2;
+        char *q = realloc(b->p, cap);
+        if (!q) { b->bad = 1; return; }
+        b->p = q;
+        b->cap = cap;
     }
-    const char *packed = pack(h->h_name, h->h_aliases, dotted);
-    free(dotted);
-    return packed;
+    memcpy(b->p + b->n, part, k);
+    b->n += k;
+    b->p[b->n++] = 0;
+}
+static void entry_text(Entry *b, const char *part) { entry_add(b, part, strlen(part)); }
+static char *entry_done(Entry *b) {
+    if (!b->bad && !b->p) entry_add(b, "", 0), b->n = 0;
+    if (b->bad) { free(b->p); errno = ENOMEM; return NULL; }
+    b->p[b->n] = 0;
+    return b->p;
 }
 
-const char *sys_host_byname(const char *name) { return pack_host(gethostbyname(name)); }
+/* name, then the addresses or numbers, then the other names */
+static char *pack(const char *first, char **rest, const char *second) {
+    Entry b = { NULL, 0, 0, 0 };
+    if (first) entry_text(&b, first);
+    if (second) entry_text(&b, second);
+    for (char **p = rest; p && *p; p++) entry_text(&b, *p);
+    return entry_done(&b);
+}
 
-const char *sys_host_byaddr(const char *dotted) {
+/* The addresses of a host go in one part, separated by spaces, all of them. */
+static char *pack_host(struct hostent *h) {
+    if (!h) return NULL;
+    size_t cap = 64, at = 0;
+    char *dotted = malloc(cap);
+    if (!dotted) { errno = ENOMEM; return NULL; }
+    dotted[0] = 0;
+    if (h->h_addrtype == AF_INET && h->h_addr_list)
+        for (char **a = h->h_addr_list; *a; a++) {
+            char one[INET_ADDRSTRLEN];
+            if (!inet_ntop(AF_INET, *a, one, sizeof one)) continue;
+            size_t n = strlen(one);
+            if (at + n + 2 > cap) {
+                char *bigger = realloc(dotted, cap = 2 * (at + n + 2));
+                if (!bigger) { free(dotted); errno = ENOMEM; return NULL; }
+                dotted = bigger;
+            }
+            if (at > 0) dotted[at++] = ' ';
+            memcpy(dotted + at, one, n + 1);
+            at += n;
+        }
+    char *r = pack(h->h_name, h->h_aliases, dotted);
+    free(dotted);
+    return r;
+}
+
+char *sys_host_byname(const char *name) { return pack_host(gethostbyname(name)); }
+
+char *sys_host_byaddr(const char *dotted) {
     struct in_addr in;
     if (inet_pton(AF_INET, dotted, &in) != 1) { errno = EINVAL; return NULL; }
     return pack_host(gethostbyaddr(&in, sizeof in, AF_INET));
 }
 
-const char *sys_hostname(void) {
-    if (gethostname(path_buffer, sizeof path_buffer) != 0) return NULL;
-    return path_buffer;
+char *sys_hostname(void) {
+    char name[1025];
+    if (gethostname(name, sizeof name - 1) != 0) return NULL;
+    name[sizeof name - 1] = 0;
+    Entry b = { NULL, 0, 0, 0 };
+    entry_text(&b, name);
+    return entry_done(&b);
 }
 
-static const char *pack_proto(struct protoent *p) {
+static char *pack_proto(struct protoent *p) {
     if (!p) return NULL;
     char number[32];
     snprintf(number, sizeof number, "%d", p->p_proto);
     return pack(p->p_name, p->p_aliases, number);
 }
 
-const char *sys_proto_byname(const char *name) { return pack_proto(getprotobyname(name)); }
-const char *sys_proto_bynumber(int number) { return pack_proto(getprotobynumber(number)); }
-
-static const char *pack_serv(struct servent *s) {
+/* the name, the port, the protocol, then the other names */
+static char *pack_serv(struct servent *s) {
     if (!s) return NULL;
     char number[32];
     snprintf(number, sizeof number, "%d", ntohs((unsigned short)s->s_port));
-    /* the name, the port, the protocol, then the other names */
-    size_t at = 0;
-    const char *parts[3] = { s->s_name, number, s->s_proto };
-    if (!packed_start(&strings)) return NULL;
-    for (int i = 0; i < 3; i++)
-        if (!packed_add(&strings, &at, parts[i])) return NULL;
-    for (char **p = s->s_aliases; p && *p; p++)
-        if (!packed_add(&strings, &at, *p)) return NULL;
-    return strings.bytes;
+    Entry b = { NULL, 0, 0, 0 };
+    entry_text(&b, s->s_name);
+    entry_text(&b, number);
+    entry_text(&b, s->s_proto);
+    for (char **p = s->s_aliases; p && *p; p++) entry_text(&b, *p);
+    return entry_done(&b);
 }
 
-const char *sys_serv_byname(const char *name, const char *protocol) {
+/* glibc's reentrant forms where it has them, so that two threads of a
+   program do not share the C library's entry either */
+#if defined(__GLIBC__)
+char *sys_proto_byname(const char *name) {
+    struct protoent e, *r = NULL;
+    char buf[4096];
+    return getprotobyname_r(name, &e, buf, sizeof buf, &r) == 0 ? pack_proto(r) : NULL;
+}
+char *sys_proto_bynumber(int number) {
+    struct protoent e, *r = NULL;
+    char buf[4096];
+    return getprotobynumber_r(number, &e, buf, sizeof buf, &r) == 0 ? pack_proto(r) : NULL;
+}
+char *sys_serv_byname(const char *name, const char *protocol) {
+    struct servent e, *r = NULL;
+    char buf[4096];
+    return getservbyname_r(name, protocol && *protocol ? protocol : NULL, &e, buf, sizeof buf, &r) == 0 ? pack_serv(r) : NULL;
+}
+char *sys_serv_byport(int port, const char *protocol) {
+    struct servent e, *r = NULL;
+    char buf[4096];
+    return getservbyport_r(htons((unsigned short)port), protocol && *protocol ? protocol : NULL, &e, buf, sizeof buf, &r) == 0
+           ? pack_serv(r) : NULL;
+}
+#else
+char *sys_proto_byname(const char *name) { return pack_proto(getprotobyname(name)); }
+char *sys_proto_bynumber(int number) { return pack_proto(getprotobynumber(number)); }
+char *sys_serv_byname(const char *name, const char *protocol) {
     return pack_serv(getservbyname(name, protocol && *protocol ? protocol : NULL));
 }
-
-const char *sys_serv_byport(int port, const char *protocol) {
+char *sys_serv_byport(int port, const char *protocol) {
     return pack_serv(getservbyport(htons((unsigned short)port), protocol && *protocol ? protocol : NULL));
+}
+#endif
+
+/* ------------------------------------------------- networking (NetSys) */
+/* sys.h, Networking; docs/plans/lib/net.md, Part A. Every call gives
+   r >= 0 or -e and keeps nothing between calls: no address or string is
+   left in a buffer of the layer's. */
+static int net_fail(int e) {
+    if (e == EWOULDBLOCK) e = EAGAIN;
+    return -(e ? e : EIO);
+}
+#define NET_ERR() net_fail(errno)
+
+static void net_put16(unsigned char *p, unsigned v) { p[0] = (unsigned char)(v >> 8); p[1] = (unsigned char)v; }
+static void net_put32(unsigned char *p, uint32_t v) {
+    p[0] = (unsigned char)(v >> 24); p[1] = (unsigned char)(v >> 16); p[2] = (unsigned char)(v >> 8); p[3] = (unsigned char)v;
+}
+static unsigned net_get16(const unsigned char *p) { return (unsigned)p[0] << 8 | p[1]; }
+static uint32_t net_get32(const unsigned char *p) {
+    return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3];
+}
+
+/* the layer's encoding of the sockaddr sa of len bytes, at out: its length,
+   or -e. No address at all (len 0) is the family 0. */
+static int net_addr_out(const struct sockaddr *sa, socklen_t len, char *out, int cap) {
+    unsigned char *o = (unsigned char *)out;
+    if (cap < 1) return -EINVAL;
+    if (!sa || len < (socklen_t)sizeof(sa_family_t)) { o[0] = 0; return 1; }
+    switch (sa->sa_family) {
+    case AF_INET: {
+        struct sockaddr_in in;
+        if (cap < 7 || len < (socklen_t)sizeof in) return -EINVAL;
+        memcpy(&in, sa, sizeof in);
+        o[0] = 4;
+        net_put16(o + 1, ntohs(in.sin_port));
+        memcpy(o + 3, &in.sin_addr, 4);
+        return 7;
+    }
+    case AF_INET6: {
+        struct sockaddr_in6 in6;
+        if (cap < 27 || len < (socklen_t)sizeof in6) return -EINVAL;
+        memcpy(&in6, sa, sizeof in6);
+        o[0] = 6;
+        net_put16(o + 1, ntohs(in6.sin6_port));
+        net_put32(o + 3, ntohl(in6.sin6_flowinfo));
+        net_put32(o + 7, (uint32_t)in6.sin6_scope_id);
+        memcpy(o + 11, &in6.sin6_addr, 16);
+        return 27;
+    }
+    case AF_UNIX: {
+        struct sockaddr_un un;
+        size_t off = offsetof(struct sockaddr_un, sun_path);
+        size_t n = (size_t)len > off ? (size_t)len - off : 0;
+        int kind = 1;
+        memset(&un, 0, sizeof un);
+        memcpy(&un, sa, (size_t)len < sizeof un ? (size_t)len : sizeof un);
+        if (n > sizeof un.sun_path) n = sizeof un.sun_path;
+        const char *name = un.sun_path;
+        if (n > 0 && name[0] == 0) { kind = 2; name++; n--; }   /* Linux's abstract names */
+        else n = strnlen(name, n);
+        if ((size_t)cap < 3 + n) return -EINVAL;
+        o[0] = (unsigned char)kind;
+        net_put16(o + 1, (unsigned)n);
+        memcpy(o + 3, name, n);
+        return (int)(3 + n);
+    }
+    default:
+        return -EAFNOSUPPORT;
+    }
+}
+
+/* the sockaddr of the layer's encoding a, of n bytes: 0, or -e */
+static int net_addr_in(const char *a, int n, struct sockaddr_storage *ss, socklen_t *len) {
+    const unsigned char *p = (const unsigned char *)a;
+    memset(ss, 0, sizeof *ss);
+    if (n < 1) return -EINVAL;
+    switch (p[0]) {
+    case 4: {
+        struct sockaddr_in in;
+        if (n != 7) return -EINVAL;
+        memset(&in, 0, sizeof in);
+        in.sin_family = AF_INET;
+        in.sin_port = htons((unsigned short)net_get16(p + 1));
+        memcpy(&in.sin_addr, p + 3, 4);
+        memcpy(ss, &in, sizeof in);
+        *len = (socklen_t)sizeof in;
+        return 0;
+    }
+    case 6: {
+        struct sockaddr_in6 in6;
+        if (n != 27) return -EINVAL;
+        memset(&in6, 0, sizeof in6);
+        in6.sin6_family = AF_INET6;
+        in6.sin6_port = htons((unsigned short)net_get16(p + 1));
+        in6.sin6_flowinfo = htonl(net_get32(p + 3));
+        in6.sin6_scope_id = net_get32(p + 7);
+        memcpy(&in6.sin6_addr, p + 11, 16);
+        memcpy(ss, &in6, sizeof in6);
+        *len = (socklen_t)sizeof in6;
+        return 0;
+    }
+    case 1: case 2: {
+        struct sockaddr_un un;
+        size_t k, off = offsetof(struct sockaddr_un, sun_path);
+        if (n < 3) return -EINVAL;
+        k = net_get16(p + 1);
+        if ((size_t)n != 3 + k) return -EINVAL;
+        memset(&un, 0, sizeof un);
+        un.sun_family = AF_UNIX;
+        if (p[0] == 1) {
+            if (k >= sizeof un.sun_path) return -ENAMETOOLONG;
+            if (memchr(p + 3, 0, k)) return -EINVAL;
+            memcpy(un.sun_path, p + 3, k);
+            *len = (socklen_t)(k == 0 ? off : off + k + 1);
+        } else {
+#if defined(__linux__)
+            if (k + 1 > sizeof un.sun_path) return -ENAMETOOLONG;
+            memcpy(un.sun_path + 1, p + 3, k);
+            *len = (socklen_t)(off + 1 + k);
+#else
+            return -EAFNOSUPPORT;
+#endif
+        }
+        memcpy(ss, &un, sizeof un);
+        return 0;
+    }
+    default:
+        return -EAFNOSUPPORT;
+    }
+}
+
+static int net_domain(int d) { return d == NET_INET ? AF_INET : d == NET_INET6 ? AF_INET6 : d == NET_UNIX ? AF_UNIX : -1; }
+static int net_kind(int k) {
+    return k == NET_STREAM ? SOCK_STREAM : k == NET_DGRAM ? SOCK_DGRAM : k == NET_RAW ? SOCK_RAW
+         : k == NET_SEQPACKET ? SOCK_SEQPACKET : -1;
+}
+static int net_kind_of(int t) {
+    return t == SOCK_STREAM ? NET_STREAM : t == SOCK_DGRAM ? NET_DGRAM : t == SOCK_RAW ? NET_RAW
+         : t == SOCK_SEQPACKET ? NET_SEQPACKET : -1;
+}
+/* the socket's family, AF_*, or -1 */
+static int net_family(int h) {
+#ifdef SO_DOMAIN
+    int d = 0;
+    socklen_t dl = sizeof d;
+    if (getsockopt(h, SOL_SOCKET, SO_DOMAIN, &d, &dl) == 0) return d;
+#endif
+    struct sockaddr_storage ss;
+    socklen_t len = sizeof ss;
+    if (getsockname(h, (struct sockaddr *)&ss, &len) == 0) return ss.ss_family;
+    return -1;
+}
+#if !defined(__linux__) || !defined(SOCK_NONBLOCK) || !defined(SOCK_CLOEXEC)
+/* close-on-exec, and non-blocking as asked: 0, or -1 with errno */
+static int net_mode(int fd, int nonblocking) {
+    int fl = fcntl(fd, F_GETFL), fd_fl = fcntl(fd, F_GETFD);
+    if (fl < 0 || fd_fl < 0) return -1;
+    fl = nonblocking ? (fl | O_NONBLOCK) : (fl & ~O_NONBLOCK);
+    if (fcntl(fd, F_SETFL, fl) != 0 || fcntl(fd, F_SETFD, fd_fl | FD_CLOEXEC) != 0) return -1;
+    return 0;
+}
+#endif
+
+static int net_recv_flags(int f) {
+    int r = 0;
+    if (f & NET_MSG_PEEK) r |= MSG_PEEK;
+    if (f & NET_MSG_OOB) r |= MSG_OOB;
+    if (f & NET_MSG_WAITALL) r |= MSG_WAITALL;
+#ifdef MSG_DONTWAIT
+    if (f & NET_MSG_DONTWAIT) r |= MSG_DONTWAIT;
+#endif
+    return r;
+}
+static int net_send_flags(int f) {
+    int r = MSG_NOSIGNAL;
+    if (f & NET_MSG_OOB) r |= MSG_OOB;
+    if (f & NET_MSG_DONTROUTE) r |= MSG_DONTROUTE;
+#ifdef MSG_DONTWAIT
+    if (f & NET_MSG_DONTWAIT) r |= MSG_DONTWAIT;
+#endif
+    return r;
+}
+/* NET_MSG_DONTWAIT where the system has no MSG_DONTWAIT: the socket put in
+   non-blocking mode for the one call, and back */
+#ifdef MSG_DONTWAIT
+#define NET_DONTWAIT_BEGIN(h, flags) do { (void)(h); (void)(flags); } while (0)
+#define NET_DONTWAIT_END(h) do { (void)(h); } while (0)
+#else
+#define NET_DONTWAIT_BEGIN(h, flags)                                                  \
+    int net_old_fl = -1;                                                              \
+    if ((flags) & NET_MSG_DONTWAIT) {                                                 \
+        int fl = fcntl((h), F_GETFL);                                                 \
+        if (fl >= 0 && !(fl & O_NONBLOCK) && fcntl((h), F_SETFL, fl | O_NONBLOCK) == 0) net_old_fl = fl; \
+    }
+#define NET_DONTWAIT_END(h)                                                           \
+    if (net_old_fl >= 0) { int e = errno; fcntl((h), F_SETFL, net_old_fl); errno = e; }
+#endif
+
+/* SIGPIPE held back around a call that writes to what may be a socket and
+   cannot say MSG_NOSIGNAL (sendfile, write): where the call failed with
+   EPIPE on a socket, the signal it raised is taken, and the error is what
+   the program sees; a pipe's signal is let through, as before
+   (docs/plans/lib/net.md, F4). */
+static void pipe_hold(sigset_t *old) {
+    sigset_t s;
+    sigemptyset(&s);
+    sigaddset(&s, SIGPIPE);
+    sigprocmask(SIG_BLOCK, &s, old);
+}
+static void pipe_release(int fd, int epipe, const sigset_t *old) {
+    int e = errno;
+    if (epipe && !sigismember(old, SIGPIPE)) {
+        struct stat st;
+        sigset_t pending, s;
+        sigemptyset(&s);
+        sigaddset(&s, SIGPIPE);
+        if (fstat(fd, &st) == 0 && S_ISSOCK(st.st_mode) && sigpending(&pending) == 0 && sigismember(&pending, SIGPIPE)) {
+            int sig;
+            sigwait(&s, &sig);
+        }
+    }
+    sigprocmask(SIG_SETMASK, old, NULL);
+    errno = e;
+}
+
+int sys_net_socket(int domain, int kind, int protocol, int flags) {
+    int d = net_domain(domain), t = net_kind(kind), fd;
+    if (d < 0 || t < 0) return -EINVAL;
+#if defined(SOCK_NONBLOCK) && defined(SOCK_CLOEXEC)
+    fd = socket(d, t | SOCK_CLOEXEC | ((flags & 1) ? SOCK_NONBLOCK : 0), protocol);
+    if (fd < 0) return NET_ERR();
+#else
+    fd = socket(d, t, protocol);
+    if (fd < 0) return NET_ERR();
+    if (net_mode(fd, flags & 1) != 0) { int e = errno; close(fd); return net_fail(e); }
+#endif
+#ifdef SO_NOSIGPIPE
+    { int one = 1; setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one); }
+#endif
+    return fd;
+}
+
+int sys_net_socketpair(int domain, int kind, int flags, int out[2]) {
+    int d = net_domain(domain), t = net_kind(kind);
+    if (d < 0 || t < 0) return -EINVAL;
+#if defined(SOCK_NONBLOCK) && defined(SOCK_CLOEXEC)
+    if (socketpair(d, t | SOCK_CLOEXEC | ((flags & 1) ? SOCK_NONBLOCK : 0), 0, out) != 0) return NET_ERR();
+#else
+    if (socketpair(d, t, 0, out) != 0) return NET_ERR();
+    if (net_mode(out[0], flags & 1) != 0 || net_mode(out[1], flags & 1) != 0) {
+        int e = errno; close(out[0]); close(out[1]); return net_fail(e);
+    }
+#endif
+    return 0;
+}
+
+int sys_net_nonblocking(int h, int on) {
+    int fl = fcntl(h, F_GETFL);
+    if (fl < 0) return NET_ERR();
+    int was = (fl & O_NONBLOCK) != 0;
+    if (on >= 0 && (on != 0) != was && fcntl(h, F_SETFL, on ? (fl | O_NONBLOCK) : (fl & ~O_NONBLOCK)) != 0)
+        return NET_ERR();
+    return was;
+}
+
+int sys_net_bind(int h, const char *addr, int n) {
+    struct sockaddr_storage ss;
+    socklen_t len;
+    int r = net_addr_in(addr, n, &ss, &len);
+    if (r < 0) return r;
+    return bind(h, (struct sockaddr *)&ss, len) == 0 ? 0 : NET_ERR();
+}
+
+int sys_net_listen(int h, int backlog) { return listen(h, backlog) == 0 ? 0 : NET_ERR(); }
+
+/* A connect that a signal cuts short goes on by itself: it is in progress. */
+int sys_net_connect(int h, const char *addr, int n) {
+    struct sockaddr_storage ss;
+    socklen_t len;
+    int r = net_addr_in(addr, n, &ss, &len);
+    if (r < 0) return r;
+    if (connect(h, (struct sockaddr *)&ss, len) == 0) return 0;
+    return errno == EINTR ? -EINPROGRESS : NET_ERR();
+}
+
+int sys_net_connect_result(int h) {
+    int e = 0;
+    socklen_t len = sizeof e;
+    if (getsockopt(h, SOL_SOCKET, SO_ERROR, &e, &len) != 0) return NET_ERR();
+    return e ? net_fail(e) : 0;
+}
+
+int sys_net_accept(int h, int flags, char *addr, int cap) {
+    struct sockaddr_storage ss;
+    socklen_t len;
+    int fd;
+    do {
+        len = sizeof ss;
+#if defined(__linux__)
+        fd = accept4(h, (struct sockaddr *)&ss, &len, SOCK_CLOEXEC | ((flags & 1) ? SOCK_NONBLOCK : 0));
+#else
+        fd = accept(h, (struct sockaddr *)&ss, &len);
+#endif
+    } while (fd < 0 && errno == EINTR);
+    if (fd < 0) return NET_ERR();
+#if !defined(__linux__)
+    /* accepted sockets inherit the listener's mode on the BSDs */
+    if (net_mode(fd, flags & 1) != 0) { int e = errno; close(fd); return net_fail(e); }
+#endif
+    int k = net_addr_out((struct sockaddr *)&ss, len, addr, cap);
+    if (k < 0) { close(fd); return k; }
+    return fd;
+}
+
+int64_t sys_net_recv(int h, char *buf, int64_t n, int flags) {
+    ssize_t k;
+    if (n < 0) return -EINVAL;
+    NET_DONTWAIT_BEGIN(h, flags);
+    do k = recv(h, buf, (size_t)n, net_recv_flags(flags)); while (k < 0 && errno == EINTR);
+    NET_DONTWAIT_END(h);
+    return k < 0 ? NET_ERR() : (int64_t)k;
+}
+
+int64_t sys_net_send(int h, const char *buf, int64_t n, int flags) {
+    ssize_t k;
+    if (n < 0) return -EINVAL;
+    NET_DONTWAIT_BEGIN(h, flags);
+    do k = send(h, buf, (size_t)n, net_send_flags(flags)); while (k < 0 && errno == EINTR);
+    NET_DONTWAIT_END(h);
+    return k < 0 ? NET_ERR() : (int64_t)k;
+}
+
+#ifndef IOV_MAX
+#define IOV_MAX 1024
+#endif
+#define NET_IOV 64
+/* the pieces as iovecs: v, or a malloc'd array where there are more than
+   NET_IOV of them; count is cut to IOV_MAX */
+static struct iovec *net_iovecs(const char *const *bufs, const int64_t *lens, int *count, struct iovec *v) {
+    if (*count > IOV_MAX) *count = IOV_MAX;
+    struct iovec *iov = *count > NET_IOV ? malloc((size_t)*count * sizeof *iov) : v;
+    if (!iov) return NULL;
+    for (int i = 0; i < *count; i++) {
+        iov[i].iov_base = (void *)(uintptr_t)bufs[i];
+        iov[i].iov_len = (size_t)lens[i];
+    }
+    return iov;
+}
+
+int64_t sys_net_sendv(int h, const char *const *bufs, const int64_t *lens, int count, int flags) {
+    struct iovec small[NET_IOV], *iov;
+    struct msghdr m;
+    ssize_t k;
+    if (count < 0) return -EINVAL;
+    iov = net_iovecs(bufs, lens, &count, small);
+    if (!iov) return -ENOMEM;
+    memset(&m, 0, sizeof m);
+    m.msg_iov = iov;
+    m.msg_iovlen = (size_t)count;
+    NET_DONTWAIT_BEGIN(h, flags);
+    do k = sendmsg(h, &m, net_send_flags(flags)); while (k < 0 && errno == EINTR);
+    NET_DONTWAIT_END(h);
+    int e = errno;
+    if (iov != small) free(iov);
+    return k < 0 ? net_fail(e) : (int64_t)k;
+}
+
+int64_t sys_net_recvfrom(int h, char *buf, int64_t n, int flags, char *addr, int cap, int *alen) {
+    struct sockaddr_storage ss;
+    socklen_t len;
+    ssize_t k;
+    if (n < 0) return -EINVAL;
+    NET_DONTWAIT_BEGIN(h, flags);
+    do {
+        len = sizeof ss;
+        k = recvfrom(h, buf, (size_t)n, net_recv_flags(flags), (struct sockaddr *)&ss, &len);
+    } while (k < 0 && errno == EINTR);
+    NET_DONTWAIT_END(h);
+    if (k < 0) return NET_ERR();
+    int a = net_addr_out((struct sockaddr *)&ss, len, addr, cap);
+    if (a < 0) return a;
+    *alen = a;
+    return (int64_t)k;
+}
+
+int64_t sys_net_sendto(int h, const char *buf, int64_t n, int flags, const char *addr, int an) {
+    struct sockaddr_storage ss;
+    socklen_t len;
+    ssize_t k;
+    int r = net_addr_in(addr, an, &ss, &len);
+    if (r < 0) return r;
+    if (n < 0) return -EINVAL;
+    NET_DONTWAIT_BEGIN(h, flags);
+    do k = sendto(h, buf, (size_t)n, net_send_flags(flags), (struct sockaddr *)&ss, len); while (k < 0 && errno == EINTR);
+    NET_DONTWAIT_END(h);
+    return k < 0 ? NET_ERR() : (int64_t)k;
+}
+
+/* the control records of a message (docs/bytecode.md, net_recvmsg): a type,
+   a length of at most 255 and the value */
+enum { NET_CM_PKTINFO = 1, NET_CM_TCLASS = 2, NET_CM_HOPLIMIT = 3, NET_CM_SEGMENT = 4,
+       NET_CM_TRUNC = 5, NET_CM_CTRUNC = 6 };
+typedef struct { unsigned char *p; int at, cap; } NetOut;
+static int net_tlv(NetOut *o, int type, const void *v, int n) {
+    if (n < 0 || n > 255 || o->at + 2 + n > o->cap) return -1;
+    o->p[o->at++] = (unsigned char)type;
+    o->p[o->at++] = (unsigned char)n;
+    if (n) memcpy(o->p + o->at, v, (size_t)n);
+    o->at += n;
+    return 0;
+}
+/* a PKTINFO record: the interface (4), then the address, port 0 */
+static void net_tlv_pktinfo(NetOut *o, const struct sockaddr *sa, socklen_t len, unsigned ifindex) {
+    unsigned char v[4 + NET_ADDR_MAX];
+    net_put32(v, ifindex);
+    int k = net_addr_out(sa, len, (char *)v + 4, NET_ADDR_MAX);
+    if (k > 0) net_tlv(o, NET_CM_PKTINFO, v, 4 + k);
+}
+static void net_tlv_int(NetOut *o, int type, int value) {
+    unsigned char b = (unsigned char)value;
+    net_tlv(o, type, &b, 1);
+}
+
+int64_t sys_net_recvmsg(int h, char *buf, int64_t n, int flags, char *meta, int cap, int *mlen) {
+    struct sockaddr_storage ss;
+    struct iovec iov;
+    struct msghdr m;
+    union { struct cmsghdr align; char bytes[512]; } control;
+    ssize_t k;
+    if (n < 0 || cap < 3) return -EINVAL;
+    iov.iov_base = buf;
+    iov.iov_len = (size_t)n;
+    NET_DONTWAIT_BEGIN(h, flags);
+    do {
+        memset(&m, 0, sizeof m);
+        m.msg_name = &ss;
+        m.msg_namelen = sizeof ss;
+        m.msg_iov = &iov;
+        m.msg_iovlen = 1;
+        m.msg_control = control.bytes;
+        m.msg_controllen = sizeof control.bytes;
+        k = recvmsg(h, &m, net_recv_flags(flags));
+    } while (k < 0 && errno == EINTR);
+    NET_DONTWAIT_END(h);
+    if (k < 0) return NET_ERR();
+    NetOut o = { (unsigned char *)meta, 2, cap };
+    int a = net_addr_out((struct sockaddr *)&ss, m.msg_namelen, meta + 2, cap - 2);
+    if (a < 0) return a;
+    o.at += a;
+    for (struct cmsghdr *c = CMSG_FIRSTHDR(&m); c; c = CMSG_NXTHDR(&m, c)) {
+        const unsigned char *d = CMSG_DATA(c);
+        int value;
+        if (c->cmsg_level == IPPROTO_IP && c->cmsg_type == IP_PKTINFO) {
+#if defined(__linux__)
+            struct in_pktinfo pi;
+            struct sockaddr_in in;
+            memcpy(&pi, d, sizeof pi);
+            memset(&in, 0, sizeof in);
+            in.sin_family = AF_INET;
+            in.sin_addr = pi.ipi_addr;
+            net_tlv_pktinfo(&o, (struct sockaddr *)&in, sizeof in, (unsigned)pi.ipi_ifindex);
+#endif
+        } else if (c->cmsg_level == IPPROTO_IPV6 && c->cmsg_type == IPV6_PKTINFO) {
+            struct in6_pktinfo pi;
+            struct sockaddr_in6 in6;
+            memcpy(&pi, d, sizeof pi);
+            memset(&in6, 0, sizeof in6);
+            in6.sin6_family = AF_INET6;
+            in6.sin6_addr = pi.ipi6_addr;
+            net_tlv_pktinfo(&o, (struct sockaddr *)&in6, sizeof in6, pi.ipi6_ifindex);
+        } else if (c->cmsg_level == IPPROTO_IP && (c->cmsg_type == IP_TOS
+#ifdef IP_RECVTOS
+                                                   || c->cmsg_type == IP_RECVTOS
+#endif
+                   )) {
+            net_tlv_int(&o, NET_CM_TCLASS, d[0]);
+        } else if (c->cmsg_level == IPPROTO_IPV6 && c->cmsg_type == IPV6_TCLASS) {
+            memcpy(&value, d, sizeof value);
+            net_tlv_int(&o, NET_CM_TCLASS, value);
+        } else if (c->cmsg_level == IPPROTO_IP && (c->cmsg_type == IP_TTL
+#ifdef IP_RECVTTL
+                                                   || c->cmsg_type == IP_RECVTTL
+#endif
+                   )) {
+            if (c->cmsg_len >= CMSG_LEN(sizeof value)) memcpy(&value, d, sizeof value); else value = d[0];
+            net_tlv_int(&o, NET_CM_HOPLIMIT, value);
+        } else if (c->cmsg_level == IPPROTO_IPV6 && c->cmsg_type == IPV6_HOPLIMIT) {
+            memcpy(&value, d, sizeof value);
+            net_tlv_int(&o, NET_CM_HOPLIMIT, value);
+        }
+#ifdef UDP_GRO
+        else if (c->cmsg_level == IPPROTO_UDP && c->cmsg_type == UDP_GRO) {
+            unsigned char v[2];
+            memcpy(&value, d, sizeof value);
+            net_put16(v, (unsigned)value);
+            net_tlv(&o, NET_CM_SEGMENT, v, 2);
+        }
+#endif
+    }
+    if (m.msg_flags & MSG_TRUNC) net_tlv(&o, NET_CM_TRUNC, NULL, 0);
+    if (m.msg_flags & MSG_CTRUNC) net_tlv(&o, NET_CM_CTRUNC, NULL, 0);
+    net_put16((unsigned char *)meta, (unsigned)o.at);
+    *mlen = o.at;
+    return (int64_t)k;
+}
+
+int64_t sys_net_sendmsg(int h, const char *const *bufs, const int64_t *lens, int count, int flags,
+                        const char *meta, int mn) {
+    struct sockaddr_storage ss;
+    socklen_t len = 0;
+    struct iovec small[NET_IOV], *iov;
+    struct msghdr m;
+    union { struct cmsghdr align; char bytes[256]; } control;
+    const unsigned char *p = (const unsigned char *)meta;
+    int at, alen, family = -1;
+    ssize_t k;
+    if (mn < 1 || count < 0) return -EINVAL;
+    /* the destination: an address of the layer's encoding, or the family 0 */
+    alen = p[0] == 4 ? 7 : p[0] == 6 ? 27 : (p[0] == 1 || p[0] == 2) && mn >= 3 ? 3 + (int)net_get16(p + 1) : 1;
+    if (alen > mn) return -EINVAL;
+    if (p[0] != 0) {
+        int r = net_addr_in(meta, alen, &ss, &len);
+        if (r < 0) return r;
+        family = ss.ss_family;
+    }
+    memset(&m, 0, sizeof m);
+    memset(&control, 0, sizeof control);
+    m.msg_name = p[0] != 0 ? &ss : NULL;
+    m.msg_namelen = len;
+    m.msg_control = control.bytes;
+    size_t used = 0;
+    for (at = alen; at + 2 <= mn; ) {
+        int type = p[at], vn = p[at + 1];
+        const unsigned char *v = p + at + 2;
+        if (at + 2 + vn > mn) return -EINVAL;
+        if (family < 0) family = net_family(h);
+        struct cmsghdr *c = (struct cmsghdr *)(void *)(control.bytes + used);
+        if (type == NET_CM_PKTINFO && vn >= 5) {
+            struct sockaddr_storage src;
+            socklen_t sl;
+            int r = net_addr_in((const char *)v + 4, vn - 4, &src, &sl);
+            if (r < 0) return r;
+            if (src.ss_family == AF_INET6) {
+                struct in6_pktinfo pi;
+                memset(&pi, 0, sizeof pi);
+                pi.ipi6_addr = ((struct sockaddr_in6 *)(void *)&src)->sin6_addr;
+                pi.ipi6_ifindex = net_get32(v);
+                if (used + CMSG_SPACE(sizeof pi) > sizeof control.bytes) return -EINVAL;
+                c->cmsg_level = IPPROTO_IPV6; c->cmsg_type = IPV6_PKTINFO; c->cmsg_len = CMSG_LEN(sizeof pi);
+                memcpy(CMSG_DATA(c), &pi, sizeof pi);
+                used += CMSG_SPACE(sizeof pi);
+            } else {
+#if defined(__linux__)
+                struct in_pktinfo pi;
+                memset(&pi, 0, sizeof pi);
+                pi.ipi_spec_dst = ((struct sockaddr_in *)(void *)&src)->sin_addr;
+                pi.ipi_ifindex = (int)net_get32(v);
+                if (used + CMSG_SPACE(sizeof pi) > sizeof control.bytes) return -EINVAL;
+                c->cmsg_level = IPPROTO_IP; c->cmsg_type = IP_PKTINFO; c->cmsg_len = CMSG_LEN(sizeof pi);
+                memcpy(CMSG_DATA(c), &pi, sizeof pi);
+                used += CMSG_SPACE(sizeof pi);
+#else
+                return -ENOPROTOOPT;
+#endif
+            }
+        } else if (type == NET_CM_TCLASS && vn == 1) {
+            int value = v[0];
+            if (used + CMSG_SPACE(sizeof value) > sizeof control.bytes) return -EINVAL;
+            if (family == AF_INET6) { c->cmsg_level = IPPROTO_IPV6; c->cmsg_type = IPV6_TCLASS; }
+            else { c->cmsg_level = IPPROTO_IP; c->cmsg_type = IP_TOS; }
+            c->cmsg_len = CMSG_LEN(sizeof value);
+            memcpy(CMSG_DATA(c), &value, sizeof value);
+            used += CMSG_SPACE(sizeof value);
+        } else if (type == NET_CM_SEGMENT && vn == 2) {
+#ifdef UDP_SEGMENT
+            uint16_t size = (uint16_t)net_get16(v);
+            if (used + CMSG_SPACE(sizeof size) > sizeof control.bytes) return -EINVAL;
+            c->cmsg_level = IPPROTO_UDP; c->cmsg_type = UDP_SEGMENT; c->cmsg_len = CMSG_LEN(sizeof size);
+            memcpy(CMSG_DATA(c), &size, sizeof size);
+            used += CMSG_SPACE(sizeof size);
+#else
+            return -ENOPROTOOPT;
+#endif
+        } else return -EINVAL;
+        at += 2 + vn;
+    }
+    m.msg_controllen = used;
+    if (used == 0) m.msg_control = NULL;
+    iov = net_iovecs(bufs, lens, &count, small);
+    if (!iov) return -ENOMEM;
+    m.msg_iov = iov;
+    m.msg_iovlen = (size_t)count;
+    NET_DONTWAIT_BEGIN(h, flags);
+    do k = sendmsg(h, &m, net_send_flags(flags)); while (k < 0 && errno == EINTR);
+    NET_DONTWAIT_END(h);
+    int e = errno;
+    if (iov != small) free(iov);
+    return k < 0 ? net_fail(e) : (int64_t)k;
+}
+
+#define NET_BATCH 64
+/* a batch's record of one datagram: its length (4), whether it was cut (1),
+   its source; false where meta is full */
+static int net_batch_record(NetOut *o, int64_t got, int cut, const struct sockaddr *sa, socklen_t len) {
+    if (o->at + 5 + NET_ADDR_MAX > o->cap) return 0;
+    net_put32(o->p + o->at, (uint32_t)got);
+    o->p[o->at + 4] = (unsigned char)(cut != 0);
+    int a = net_addr_out(sa, len, (char *)o->p + o->at + 5, NET_ADDR_MAX);
+    if (a < 0) return 0;
+    o->at += 5 + a;
+    return 1;
+}
+
+int sys_net_recvmmsg(int h, char *buf, const int64_t *offs, const int64_t *lens, int count, int flags,
+                     char *meta, int cap) {
+    NetOut o = { (unsigned char *)meta, 0, cap };
+    if (count <= 0) return -EINVAL;
+    if (count > NET_BATCH) count = NET_BATCH;
+#if defined(__linux__)
+    struct mmsghdr mm[NET_BATCH];
+    struct iovec iov[NET_BATCH];
+    struct sockaddr_storage ss[NET_BATCH];
+    int k;
+    memset(mm, 0, sizeof mm);
+    for (int i = 0; i < count; i++) {
+        iov[i].iov_base = buf + offs[i];
+        iov[i].iov_len = (size_t)lens[i];
+        mm[i].msg_hdr.msg_iov = &iov[i];
+        mm[i].msg_hdr.msg_iovlen = 1;
+        mm[i].msg_hdr.msg_name = &ss[i];
+        mm[i].msg_hdr.msg_namelen = sizeof ss[i];
+    }
+    do k = recvmmsg(h, mm, (unsigned)count, net_recv_flags(flags), NULL); while (k < 0 && errno == EINTR);
+    if (k < 0) return NET_ERR();
+    for (int i = 0; i < k; i++)
+        if (!net_batch_record(&o, mm[i].msg_len, mm[i].msg_hdr.msg_flags & MSG_TRUNC,
+                              (struct sockaddr *)&ss[i], mm[i].msg_hdr.msg_namelen)) return i > 0 ? i : -EINVAL;
+    return k;
+#else
+    /* one at a time, the second and later without waiting */
+    int i;
+    for (i = 0; i < count; i++) {
+        char addr[NET_ADDR_MAX];
+        int alen = 0;
+        struct sockaddr_storage ss;
+        socklen_t sl;
+        int64_t got = sys_net_recvfrom(h, buf + offs[i], lens[i], flags | (i > 0 ? NET_MSG_DONTWAIT : 0), addr, sizeof addr, &alen);
+        if (got < 0) return i > 0 ? i : (int)got;
+        if (net_addr_in(addr, alen, &ss, &sl) != 0) sl = 0;
+        if (!net_batch_record(&o, got, 0, (struct sockaddr *)&ss, sl)) return i + 1;
+    }
+    return i;
+#endif
+}
+
+int sys_net_sendmmsg(int h, const char *const *bufs, const int64_t *lens, int count, int flags,
+                     const char *const *addrs, const int *alens) {
+    if (count <= 0) return -EINVAL;
+    if (count > NET_BATCH) count = NET_BATCH;
+#if defined(__linux__)
+    struct mmsghdr mm[NET_BATCH];
+    struct iovec iov[NET_BATCH];
+    struct sockaddr_storage ss[NET_BATCH];
+    int k;
+    memset(mm, 0, sizeof mm);
+    for (int i = 0; i < count; i++) {
+        socklen_t sl = 0;
+        if (alens[i] > 1) {
+            int r = net_addr_in(addrs[i], alens[i], &ss[i], &sl);
+            if (r < 0) return r;
+            mm[i].msg_hdr.msg_name = &ss[i];
+            mm[i].msg_hdr.msg_namelen = sl;
+        }
+        iov[i].iov_base = (void *)(uintptr_t)bufs[i];
+        iov[i].iov_len = (size_t)lens[i];
+        mm[i].msg_hdr.msg_iov = &iov[i];
+        mm[i].msg_hdr.msg_iovlen = 1;
+    }
+    do k = sendmmsg(h, mm, (unsigned)count, net_send_flags(flags)); while (k < 0 && errno == EINTR);
+    return k < 0 ? NET_ERR() : k;
+#else
+    int i;
+    for (i = 0; i < count; i++) {
+        int64_t r = alens[i] > 1 ? sys_net_sendto(h, bufs[i], lens[i], flags | (i > 0 ? NET_MSG_DONTWAIT : 0), addrs[i], alens[i])
+                                 : sys_net_send(h, bufs[i], lens[i], flags | (i > 0 ? NET_MSG_DONTWAIT : 0));
+        if (r < 0) return i > 0 ? i : (int)r;
+    }
+    return i;
+#endif
+}
+
+int sys_net_shutdown(int h, int how) {
+    int w = how == 0 ? SHUT_RD : how == 1 ? SHUT_WR : how == 2 ? SHUT_RDWR : -1;
+    if (w < 0) return -EINVAL;
+    return shutdown(h, w) == 0 ? 0 : NET_ERR();
+}
+
+/* A close that a signal cuts short has closed the descriptor all the same
+   (Linux): it is not begun again, which could close another's. */
+int sys_net_close(int h) {
+    if (close(h) == 0 || errno == EINTR) return 0;
+    return NET_ERR();
+}
+
+int sys_net_local(int h, char *addr, int cap) {
+    struct sockaddr_storage ss;
+    socklen_t len = sizeof ss;
+    if (getsockname(h, (struct sockaddr *)&ss, &len) != 0) return NET_ERR();
+    return net_addr_out((struct sockaddr *)&ss, len, addr, cap);
+}
+
+int sys_net_peer(int h, char *addr, int cap) {
+    struct sockaddr_storage ss;
+    socklen_t len = sizeof ss;
+    if (getpeername(h, (struct sockaddr *)&ss, &len) != 0) return NET_ERR();
+    return net_addr_out((struct sockaddr *)&ss, len, addr, cap);
+}
+
+/* an option's level and name on a socket of the family af: 0, or -e */
+static int net_opt_name(int opt, int af, int *level, int *name) {
+    int v6 = af == AF_INET6;
+    switch (opt) {
+    case NET_OPT_REUSEADDR: *level = SOL_SOCKET; *name = SO_REUSEADDR; return 0;
+#ifdef SO_REUSEPORT
+    case NET_OPT_REUSEPORT: *level = SOL_SOCKET; *name = SO_REUSEPORT; return 0;
+#endif
+    case NET_OPT_KEEPALIVE: *level = SOL_SOCKET; *name = SO_KEEPALIVE; return 0;
+#ifdef TCP_KEEPIDLE
+    case NET_OPT_KEEPIDLE: *level = IPPROTO_TCP; *name = TCP_KEEPIDLE; return 0;
+#endif
+#ifdef TCP_KEEPINTVL
+    case NET_OPT_KEEPINTVL: *level = IPPROTO_TCP; *name = TCP_KEEPINTVL; return 0;
+#endif
+#ifdef TCP_KEEPCNT
+    case NET_OPT_KEEPCNT: *level = IPPROTO_TCP; *name = TCP_KEEPCNT; return 0;
+#endif
+    case NET_OPT_SNDBUF: *level = SOL_SOCKET; *name = SO_SNDBUF; return 0;
+    case NET_OPT_RCVBUF: *level = SOL_SOCKET; *name = SO_RCVBUF; return 0;
+    case NET_OPT_BROADCAST: *level = SOL_SOCKET; *name = SO_BROADCAST; return 0;
+    case NET_OPT_ERROR: *level = SOL_SOCKET; *name = SO_ERROR; return 0;
+    case NET_OPT_TYPE: *level = SOL_SOCKET; *name = SO_TYPE; return 0;
+    case NET_OPT_RCVLOWAT: *level = SOL_SOCKET; *name = SO_RCVLOWAT; return 0;
+    case NET_OPT_OOBINLINE: *level = SOL_SOCKET; *name = SO_OOBINLINE; return 0;
+    case NET_OPT_DONTROUTE: *level = SOL_SOCKET; *name = SO_DONTROUTE; return 0;
+    case NET_OPT_DEBUG: *level = SOL_SOCKET; *name = SO_DEBUG; return 0;
+#ifdef SO_ACCEPTCONN
+    case NET_OPT_ACCEPTCONN: *level = SOL_SOCKET; *name = SO_ACCEPTCONN; return 0;
+#endif
+    case NET_OPT_NODELAY: *level = IPPROTO_TCP; *name = TCP_NODELAY; return 0;
+#ifdef TCP_USER_TIMEOUT
+    case NET_OPT_USER_TIMEOUT: *level = IPPROTO_TCP; *name = TCP_USER_TIMEOUT; return 0;
+#endif
+#ifdef TCP_NOTSENT_LOWAT
+    case NET_OPT_NOTSENT_LOWAT: *level = IPPROTO_TCP; *name = TCP_NOTSENT_LOWAT; return 0;
+#endif
+#if defined(TCP_CORK)
+    case NET_OPT_CORK: *level = IPPROTO_TCP; *name = TCP_CORK; return 0;
+#elif defined(TCP_NOPUSH)
+    case NET_OPT_CORK: *level = IPPROTO_TCP; *name = TCP_NOPUSH; return 0;
+#endif
+#ifdef TCP_FASTOPEN
+    case NET_OPT_FASTOPEN: *level = IPPROTO_TCP; *name = TCP_FASTOPEN; return 0;
+#endif
+    case NET_OPT_V6ONLY: *level = IPPROTO_IPV6; *name = IPV6_V6ONLY; return 0;
+    case NET_OPT_TTL:
+        if (v6) { *level = IPPROTO_IPV6; *name = IPV6_UNICAST_HOPS; } else { *level = IPPROTO_IP; *name = IP_TTL; }
+        return 0;
+    case NET_OPT_TCLASS:
+        if (v6) { *level = IPPROTO_IPV6; *name = IPV6_TCLASS; } else { *level = IPPROTO_IP; *name = IP_TOS; }
+        return 0;
+#if defined(IP_MTU) && defined(IPV6_MTU)
+    case NET_OPT_MTU:
+        if (v6) { *level = IPPROTO_IPV6; *name = IPV6_MTU; } else { *level = IPPROTO_IP; *name = IP_MTU; }
+        return 0;
+#endif
+    case NET_OPT_MCAST_TTL:
+        if (v6) { *level = IPPROTO_IPV6; *name = IPV6_MULTICAST_HOPS; } else { *level = IPPROTO_IP; *name = IP_MULTICAST_TTL; }
+        return 0;
+    case NET_OPT_MCAST_LOOP:
+        if (v6) { *level = IPPROTO_IPV6; *name = IPV6_MULTICAST_LOOP; } else { *level = IPPROTO_IP; *name = IP_MULTICAST_LOOP; }
+        return 0;
+    case NET_OPT_RECV_PKTINFO:
+#if defined(IP_PKTINFO)
+        if (!v6) { *level = IPPROTO_IP; *name = IP_PKTINFO; return 0; }
+#endif
+        if (v6) { *level = IPPROTO_IPV6; *name = IPV6_RECVPKTINFO; return 0; }
+        return -ENOPROTOOPT;
+    case NET_OPT_RECV_TCLASS:
+#if defined(IP_RECVTOS)
+        if (!v6) { *level = IPPROTO_IP; *name = IP_RECVTOS; return 0; }
+#endif
+        if (v6) { *level = IPPROTO_IPV6; *name = IPV6_RECVTCLASS; return 0; }
+        return -ENOPROTOOPT;
+    case NET_OPT_RECV_HOPLIMIT:
+#if defined(IP_RECVTTL)
+        if (!v6) { *level = IPPROTO_IP; *name = IP_RECVTTL; return 0; }
+#endif
+        if (v6) { *level = IPPROTO_IPV6; *name = IPV6_RECVHOPLIMIT; return 0; }
+        return -ENOPROTOOPT;
+#ifdef UDP_SEGMENT
+    case NET_OPT_UDP_SEGMENT: *level = IPPROTO_UDP; *name = UDP_SEGMENT; return 0;
+#endif
+#ifdef UDP_GRO
+    case NET_OPT_UDP_GRO: *level = IPPROTO_UDP; *name = UDP_GRO; return 0;
+#endif
+    default: return -ENOPROTOOPT;
+    }
+}
+
+int64_t sys_net_getopt(int h, int opt) {
+    int af, level, name, value = 0;
+    socklen_t len = sizeof value;
+    switch (opt) {
+    case NET_OPT_LINGER: {
+        struct linger l;
+        len = sizeof l;
+        if (getsockopt(h, SOL_SOCKET, SO_LINGER, &l, &len) != 0) return NET_ERR();
+        return l.l_onoff ? (int64_t)l.l_linger + 1 : 0;
+    }
+    case NET_OPT_NREAD: {
+        int n = 0;
+        return ioctl(h, FIONREAD, &n) == 0 ? n : NET_ERR();
+    }
+    case NET_OPT_ATMARK: {
+        int r = sockatmark(h);
+        return r < 0 ? NET_ERR() : r;
+    }
+    case NET_OPT_DOMAIN:
+        af = net_family(h);
+        return af == AF_INET ? NET_INET : af == AF_INET6 ? NET_INET6 : af == AF_UNIX ? NET_UNIX : -EBADF;
+    case NET_OPT_DONTFRAG:
+        af = net_family(h);
+        if (af == AF_INET6) {
+            if (getsockopt(h, IPPROTO_IPV6, IPV6_DONTFRAG, &value, &len) != 0) return NET_ERR();
+            return value != 0;
+        }
+#if defined(IP_MTU_DISCOVER)
+        if (getsockopt(h, IPPROTO_IP, IP_MTU_DISCOVER, &value, &len) != 0) return NET_ERR();
+        return value == IP_PMTUDISC_DO || value == IP_PMTUDISC_PROBE;
+#elif defined(IP_DONTFRAG)
+        if (getsockopt(h, IPPROTO_IP, IP_DONTFRAG, &value, &len) != 0) return NET_ERR();
+        return value != 0;
+#else
+        return -ENOPROTOOPT;
+#endif
+    case NET_OPT_MCAST_IF:
+        af = net_family(h);
+        if (af == AF_INET6) {
+            if (getsockopt(h, IPPROTO_IPV6, IPV6_MULTICAST_IF, &value, &len) != 0) return NET_ERR();
+            return value;
+        }
+#if defined(__linux__)
+        {
+            struct ip_mreqn mr;
+            len = sizeof mr;
+            memset(&mr, 0, sizeof mr);
+            if (getsockopt(h, IPPROTO_IP, IP_MULTICAST_IF, &mr, &len) != 0) return NET_ERR();
+            return len >= (socklen_t)sizeof mr ? mr.imr_ifindex : 0;
+        }
+#else
+        return -ENOPROTOOPT;
+#endif
+    case NET_OPT_MCAST_TTL: case NET_OPT_MCAST_LOOP:
+        af = net_family(h);
+        if (af != AF_INET6) {
+            unsigned char b = 0;
+            len = sizeof b;
+            if (getsockopt(h, IPPROTO_IP, opt == NET_OPT_MCAST_TTL ? IP_MULTICAST_TTL : IP_MULTICAST_LOOP, &b, &len) != 0)
+                return NET_ERR();
+            return b;
+        }
+        break;
+    case NET_OPT_EXCLUSIVEADDRUSE: case NET_OPT_BINDTODEVICE: case NET_OPT_JOIN: case NET_OPT_LEAVE:
+    case NET_OPT_TCP_INFO: case NET_OPT_PEERCRED:
+        return -ENOPROTOOPT;
+    default:
+        break;
+    }
+    af = net_family(h);
+    int r = net_opt_name(opt, af, &level, &name);
+    if (r < 0) return r;
+    if (getsockopt(h, level, name, &value, &len) != 0) return NET_ERR();
+    if (opt == NET_OPT_TYPE) return net_kind_of(value);
+    return value;
+}
+
+int sys_net_setopt(int h, int opt, int64_t v) {
+    int af, level, name, value = (int)v;
+    switch (opt) {
+    case NET_OPT_LINGER: {
+        struct linger l;
+        l.l_onoff = v >= 0;
+        l.l_linger = v >= 0 ? (int)v : 0;
+        return setsockopt(h, SOL_SOCKET, SO_LINGER, &l, sizeof l) == 0 ? 0 : NET_ERR();
+    }
+    case NET_OPT_DONTFRAG:
+        af = net_family(h);
+        if (af == AF_INET6) return setsockopt(h, IPPROTO_IPV6, IPV6_DONTFRAG, &value, sizeof value) == 0 ? 0 : NET_ERR();
+#if defined(IP_MTU_DISCOVER)
+        value = v ? IP_PMTUDISC_PROBE : IP_PMTUDISC_DONT;
+        return setsockopt(h, IPPROTO_IP, IP_MTU_DISCOVER, &value, sizeof value) == 0 ? 0 : NET_ERR();
+#elif defined(IP_DONTFRAG)
+        return setsockopt(h, IPPROTO_IP, IP_DONTFRAG, &value, sizeof value) == 0 ? 0 : NET_ERR();
+#else
+        return -ENOPROTOOPT;
+#endif
+    case NET_OPT_MCAST_IF:
+        af = net_family(h);
+        if (af == AF_INET6) return setsockopt(h, IPPROTO_IPV6, IPV6_MULTICAST_IF, &value, sizeof value) == 0 ? 0 : NET_ERR();
+#if defined(__linux__)
+        {
+            struct ip_mreqn mr;
+            memset(&mr, 0, sizeof mr);
+            mr.imr_ifindex = value;
+            return setsockopt(h, IPPROTO_IP, IP_MULTICAST_IF, &mr, sizeof mr) == 0 ? 0 : NET_ERR();
+        }
+#else
+        return -ENOPROTOOPT;
+#endif
+    case NET_OPT_MCAST_TTL: case NET_OPT_MCAST_LOOP:
+        af = net_family(h);
+        if (af != AF_INET6) {
+            unsigned char b = (unsigned char)v;
+            return setsockopt(h, IPPROTO_IP, opt == NET_OPT_MCAST_TTL ? IP_MULTICAST_TTL : IP_MULTICAST_LOOP, &b, sizeof b) == 0
+                ? 0 : NET_ERR();
+        }
+        break;
+    case NET_OPT_ERROR: case NET_OPT_TYPE: case NET_OPT_NREAD: case NET_OPT_ATMARK: case NET_OPT_DOMAIN:
+    case NET_OPT_MTU: case NET_OPT_ACCEPTCONN:
+        return -EINVAL;   /* read only */
+    case NET_OPT_EXCLUSIVEADDRUSE: case NET_OPT_BINDTODEVICE: case NET_OPT_JOIN: case NET_OPT_LEAVE:
+    case NET_OPT_TCP_INFO: case NET_OPT_PEERCRED:
+        return -ENOPROTOOPT;
+    default:
+        break;
+    }
+    af = net_family(h);
+    int r = net_opt_name(opt, af, &level, &name);
+    if (r < 0) return r;
+    return setsockopt(h, level, name, &value, sizeof value) == 0 ? 0 : NET_ERR();
+}
+
+/* a membership's value: the interface (4), the group, then the source or
+   the family 0 */
+int sys_net_setopt_bytes(int h, int opt, const char *value, int n) {
+    const unsigned char *p = (const unsigned char *)value;
+    switch (opt) {
+    case NET_OPT_BINDTODEVICE:
+#ifdef SO_BINDTODEVICE
+        return setsockopt(h, SOL_SOCKET, SO_BINDTODEVICE, value, (socklen_t)n) == 0 ? 0 : NET_ERR();
+#else
+        return -ENOPROTOOPT;
+#endif
+    case NET_OPT_JOIN: case NET_OPT_LEAVE: {
+        struct sockaddr_storage group, source;
+        socklen_t gl, sl;
+        int join = opt == NET_OPT_JOIN, glen, r;
+        if (n < 6) return -EINVAL;
+        unsigned ifindex = net_get32(p);
+        glen = p[4] == 4 ? 7 : p[4] == 6 ? 27 : 0;
+        if (glen == 0 || 4 + glen > n) return -EINVAL;
+        if ((r = net_addr_in(value + 4, glen, &group, &gl)) < 0) return r;
+        int has_source = 4 + glen < n && p[4 + glen] != 0;
+        if (has_source) {
+            if ((r = net_addr_in(value + 4 + glen, n - 4 - glen, &source, &sl)) < 0) return r;
+            if (source.ss_family != group.ss_family) return -EINVAL;
+#if defined(MCAST_JOIN_SOURCE_GROUP)
+            struct group_source_req gsr;
+            memset(&gsr, 0, sizeof gsr);
+            gsr.gsr_interface = ifindex;
+            memcpy(&gsr.gsr_group, &group, gl);
+            memcpy(&gsr.gsr_source, &source, sl);
+            return setsockopt(h, group.ss_family == AF_INET6 ? IPPROTO_IPV6 : IPPROTO_IP,
+                              join ? MCAST_JOIN_SOURCE_GROUP : MCAST_LEAVE_SOURCE_GROUP, &gsr, sizeof gsr) == 0 ? 0 : NET_ERR();
+#else
+            return -ENOPROTOOPT;
+#endif
+        }
+        if (group.ss_family == AF_INET6) {
+            struct ipv6_mreq mr;
+            mr.ipv6mr_multiaddr = ((struct sockaddr_in6 *)(void *)&group)->sin6_addr;
+            mr.ipv6mr_interface = ifindex;
+            return setsockopt(h, IPPROTO_IPV6, join ? IPV6_JOIN_GROUP : IPV6_LEAVE_GROUP, &mr, sizeof mr) == 0 ? 0 : NET_ERR();
+        }
+#if defined(__linux__)
+        struct ip_mreqn mr;
+        memset(&mr, 0, sizeof mr);
+        mr.imr_multiaddr = ((struct sockaddr_in *)(void *)&group)->sin_addr;
+        mr.imr_ifindex = (int)ifindex;
+#else
+        struct ip_mreq mr;
+        memset(&mr, 0, sizeof mr);
+        mr.imr_multiaddr = ((struct sockaddr_in *)(void *)&group)->sin_addr;
+        mr.imr_interface.s_addr = htonl(INADDR_ANY);
+#endif
+        return setsockopt(h, IPPROTO_IP, join ? IP_ADD_MEMBERSHIP : IP_DROP_MEMBERSHIP, &mr, sizeof mr) == 0 ? 0 : NET_ERR();
+    }
+    default:
+        return -ENOPROTOOPT;
+    }
+}
+
+/* TCP_INFO: the round trip and its variance in microseconds (4 each), the
+   congestion window in bytes (8), the segment's size (4), the segments sent
+   again (4); SO_PEERCRED: the process, the user and the group (4 each) */
+int sys_net_getopt_bytes(int h, int opt, char *out, int cap) {
+    unsigned char *o = (unsigned char *)out;
+    switch (opt) {
+#if defined(__linux__)
+    case NET_OPT_TCP_INFO: {
+        struct tcp_info ti;
+        socklen_t len = sizeof ti;
+        if (cap < 24) return -EINVAL;
+        memset(&ti, 0, sizeof ti);
+        if (getsockopt(h, IPPROTO_TCP, TCP_INFO, &ti, &len) != 0) return NET_ERR();
+        uint64_t cwnd = (uint64_t)ti.tcpi_snd_cwnd * ti.tcpi_snd_mss;
+        net_put32(o, ti.tcpi_rtt);
+        net_put32(o + 4, ti.tcpi_rttvar);
+        net_put32(o + 8, (uint32_t)(cwnd >> 32));
+        net_put32(o + 12, (uint32_t)cwnd);
+        net_put32(o + 16, ti.tcpi_snd_mss);
+        net_put32(o + 20, ti.tcpi_total_retrans);
+        return 24;
+    }
+    case NET_OPT_PEERCRED: {
+        struct ucred u;
+        socklen_t len = sizeof u;
+        if (cap < 12) return -EINVAL;
+        if (getsockopt(h, SOL_SOCKET, SO_PEERCRED, &u, &len) != 0) return NET_ERR();
+        net_put32(o, (uint32_t)u.pid);
+        net_put32(o + 4, (uint32_t)u.uid);
+        net_put32(o + 8, (uint32_t)u.gid);
+        return 12;
+    }
+#endif
+    default:
+        (void)h; (void)o; (void)cap;
+        return -ENOPROTOOPT;
+    }
+}
+
+/* ---- waiting */
+static int64_t net_now_us(void) { return sys_clock_ns() / 1000; }
+/* the milliseconds of a wait until deadline (microseconds of net_now_us;
+   -1: none), at most about eleven days a call, never short of it */
+static int net_ms_left(int64_t deadline) {
+    if (deadline < 0) return -1;
+    int64_t left = deadline - net_now_us();
+    if (left <= 0) return 0;
+    left = (left + 999) / 1000;
+    return left > 1000000000 ? 1000000000 : (int)left;
+}
+static int64_t net_deadline(int64_t microseconds) { return microseconds < 0 ? -1 : net_now_us() + microseconds; }
+static int net_time_up(int64_t deadline) { return deadline >= 0 && net_now_us() >= deadline; }
+static short net_poll_events(int events) {
+    return (short)(((events & NET_EV_READ) ? POLLIN : 0) | ((events & NET_EV_WRITE) ? POLLOUT : 0) |
+                   ((events & NET_EV_PRI) ? POLLPRI : 0));
+}
+/* what poll saw, as NetSys says it: the end of the stream can be read, and
+   an error lets what waits go on to meet it */
+static int net_poll_seen(short r) {
+    int e = 0;
+    if (r & POLLIN) e |= NET_EV_READ;
+    if (r & POLLOUT) e |= NET_EV_WRITE;
+    if (r & POLLPRI) e |= NET_EV_PRI;
+    if (r & POLLHUP) e |= NET_EV_HUP | NET_EV_READ;
+    if (r & POLLERR) e |= NET_EV_ERR | NET_EV_READ | NET_EV_WRITE;
+    if (r & POLLNVAL) e |= NET_EV_ERR;
+    return e;
+}
+
+/* poll a signal ends, whatever SA_RESTART says: begun again with the time
+   that is left, unless the signal was the user's interrupt, caught */
+int sys_net_wait(int h, int events, int64_t microseconds) {
+    struct pollfd q;
+    int64_t deadline = net_deadline(microseconds);
+    if (h < 0) return -EBADF;
+    q.fd = h;
+    q.events = net_poll_events(events);
+    for (;;) {
+        q.revents = 0;
+        int k = poll(&q, 1, net_ms_left(deadline));
+        if (k > 0) return net_poll_seen(q.revents);
+        if (k == 0) { if (deadline < 0 || net_time_up(deadline)) return 0; continue; }
+        if (errno != EINTR) return NET_ERR();
+        if (interrupt_flag && (*interrupt_flag & 1)) return -EINTR;
+    }
+}
+
+/* Pollers: a table of them, the slot's number the poller's. A poller is
+   its process's: one inherited over fork answers EBADF (an epoll set the
+   parent and the child both changed would be each one's surprise). */
+typedef struct {
+    int used, portable, epfd;
+    int64_t pid;
+    struct pollfd *fds;
+    int *tokens;
+    int n, cap;
+} NetPoller;
+static NetPoller *net_pollers;
+static int net_npollers, net_pollers_cap;
+
+static NetPoller *net_poller(int p) {
+    if (p < 0 || p >= net_npollers || !net_pollers[p].used || net_pollers[p].pid != (int64_t)getpid()) return NULL;
+    return &net_pollers[p];
+}
+
+int sys_net_poller_new(int portable) {
+    int i;
+    for (i = 0; i < net_npollers; i++) if (!net_pollers[i].used) break;
+    if (i == net_npollers) {
+        if (net_npollers == net_pollers_cap) {
+            int cap = net_pollers_cap ? net_pollers_cap * 2 : 8;
+            NetPoller *bigger = realloc(net_pollers, (size_t)cap * sizeof *bigger);
+            if (!bigger) return -ENOMEM;
+            net_pollers = bigger;
+            net_pollers_cap = cap;
+        }
+        net_pollers[net_npollers++].used = 0;
+    }
+    NetPoller *q = &net_pollers[i];
+    memset(q, 0, sizeof *q);
+    q->epfd = -1;
+    q->portable = 1;
+#if defined(__linux__)
+    if (!portable) {
+        q->epfd = epoll_create1(EPOLL_CLOEXEC);
+        if (q->epfd < 0) return NET_ERR();
+        q->portable = 0;
+    }
+#else
+    (void)portable;
+#endif
+    q->pid = (int64_t)getpid();
+    q->used = 1;
+    return i;
+}
+
+int sys_net_poller_ctl(int p, int h, int events, int token) {
+    NetPoller *q = net_poller(p);
+    if (!q) return -EBADF;
+    if (h < 0 || token < 0) return -EINVAL;
+#if defined(__linux__)
+    if (!q->portable) {
+        struct epoll_event ev;
+        memset(&ev, 0, sizeof ev);
+        ev.events = (uint32_t)(((events & NET_EV_READ) ? EPOLLIN | EPOLLRDHUP : 0) | ((events & NET_EV_WRITE) ? EPOLLOUT : 0) |
+                               ((events & NET_EV_PRI) ? EPOLLPRI : 0));
+        ev.data.u64 = (uint64_t)(uint32_t)token;
+        if (events == 0) return epoll_ctl(q->epfd, EPOLL_CTL_DEL, h, &ev) == 0 || errno == ENOENT || errno == EBADF ? 0 : NET_ERR();
+        if (epoll_ctl(q->epfd, EPOLL_CTL_MOD, h, &ev) == 0) return 0;
+        if (errno != ENOENT) return NET_ERR();
+        return epoll_ctl(q->epfd, EPOLL_CTL_ADD, h, &ev) == 0 ? 0 : NET_ERR();
+    }
+#endif
+    int i;
+    for (i = 0; i < q->n; i++) if (q->fds[i].fd == h) break;
+    if (events == 0) {
+        if (i < q->n) { q->n--; q->fds[i] = q->fds[q->n]; q->tokens[i] = q->tokens[q->n]; }
+        return 0;
+    }
+    if (i == q->n) {
+        if (q->n == q->cap) {
+            int cap = q->cap ? q->cap * 2 : 16;
+            struct pollfd *fds = realloc(q->fds, (size_t)cap * sizeof *fds);
+            if (!fds) return -ENOMEM;
+            q->fds = fds;
+            int *tokens = realloc(q->tokens, (size_t)cap * sizeof *tokens);
+            if (!tokens) return -ENOMEM;
+            q->tokens = tokens;
+            q->cap = cap;
+        }
+        q->n++;
+        q->fds[i].fd = h;
+    }
+    q->fds[i].events = net_poll_events(events);
+    q->tokens[i] = token;
+    return 0;
+}
+
+#if defined(__linux__)
+static int net_epoll_seen(uint32_t r) {
+    int e = 0;
+    if (r & EPOLLIN) e |= NET_EV_READ;
+    if (r & EPOLLOUT) e |= NET_EV_WRITE;
+    if (r & EPOLLPRI) e |= NET_EV_PRI;
+    if (r & (EPOLLHUP | EPOLLRDHUP)) e |= NET_EV_HUP | NET_EV_READ;
+    if (r & EPOLLERR) e |= NET_EV_ERR | NET_EV_READ | NET_EV_WRITE;
+    return e;
+}
+#endif
+
+int sys_net_poller_wait(int p, char *out, int cap, int64_t microseconds) {
+    NetPoller *q = net_poller(p);
+    unsigned char *o = (unsigned char *)out;
+    int max = cap / 8;
+    int64_t deadline = net_deadline(microseconds);
+    if (!q) return -EBADF;
+    if (max <= 0) return -EINVAL;
+    for (;;) {
+        int k;
+#if defined(__linux__)
+        if (!q->portable) {
+            struct epoll_event evs[64];
+            k = epoll_wait(q->epfd, evs, max < 64 ? max : 64, net_ms_left(deadline));
+            if (k > 0) {
+                for (int i = 0; i < k; i++) {
+                    net_put32(o + 8 * i, (uint32_t)evs[i].data.u64);
+                    net_put32(o + 8 * i + 4, (uint32_t)net_epoll_seen(evs[i].events));
+                }
+                return k;
+            }
+        } else
+#endif
+        {
+            for (int i = 0; i < q->n; i++) q->fds[i].revents = 0;
+            k = poll(q->fds, (nfds_t)q->n, net_ms_left(deadline));
+            if (k > 0) {
+                int got = 0;
+                for (int i = 0; i < q->n && got < max; i++)
+                    if (q->fds[i].revents) {
+                        net_put32(o + 8 * got, (uint32_t)q->tokens[i]);
+                        net_put32(o + 8 * got + 4, (uint32_t)net_poll_seen(q->fds[i].revents));
+                        got++;
+                    }
+                return got;
+            }
+        }
+        if (k == 0) { if (deadline < 0 || net_time_up(deadline)) return 0; continue; }
+        if (errno != EINTR) return NET_ERR();
+        if (interrupt_flag && (*interrupt_flag & 1)) return -EINTR;
+    }
+}
+
+int sys_net_poller_close(int p) {
+    if (p < 0 || p >= net_npollers || !net_pollers[p].used) return -EBADF;
+    NetPoller *q = &net_pollers[p];
+    /* a child closes its inherited copy of the epoll descriptor and no more */
+    if (q->epfd >= 0) close(q->epfd);
+    free(q->fds);
+    free(q->tokens);
+    memset(q, 0, sizeof *q);
+    return 0;
+}
+
+int sys_net_poller_backend(int p) {
+    NetPoller *q = net_poller(p);
+    if (!q) return -EBADF;
+    return q->portable ? 1 : 0;
+}
+
+/* ---- names: answers built in a growing buffer */
+typedef struct { unsigned char *p; size_t at, cap; int failed; } NetBuf;
+static void nb_need(NetBuf *b, size_t n) {
+    if (b->failed || b->at + n <= b->cap) return;
+    size_t cap = b->cap ? b->cap : 256;
+    while (cap < b->at + n) cap *= 2;
+    unsigned char *q = realloc(b->p, cap);
+    if (!q) { b->failed = 1; return; }
+    b->p = q;
+    b->cap = cap;
+}
+static void nb_bytes(NetBuf *b, const void *v, size_t n) {
+    nb_need(b, n);
+    if (b->failed) return;
+    if (n) memcpy(b->p + b->at, v, n);
+    b->at += n;
+}
+static void nb_u8(NetBuf *b, unsigned v) { unsigned char c = (unsigned char)v; nb_bytes(b, &c, 1); }
+static void nb_u16(NetBuf *b, unsigned v) { unsigned char c[2]; net_put16(c, v); nb_bytes(b, c, 2); }
+static void nb_u32(NetBuf *b, uint32_t v) { unsigned char c[4]; net_put32(c, v); nb_bytes(b, c, 4); }
+static void nb_string(NetBuf *b, const char *s) {
+    size_t n = s ? strlen(s) : 0;
+    if (n > 65535) n = 65535;
+    nb_u16(b, (unsigned)n);
+    nb_bytes(b, s, n);
+}
+static void nb_addr(NetBuf *b, const struct sockaddr *sa, socklen_t len) {
+    char a[NET_ADDR_MAX];
+    int k = net_addr_out(sa, len, a, sizeof a);
+    if (k < 0) { a[0] = 0; k = 1; }
+    nb_bytes(b, a, (size_t)k);
+}
+static char *nb_done(NetBuf *b, int *n) {
+    if (b->failed) { free(b->p); return NULL; }
+    *n = (int)b->at;
+    return (char *)b->p;
+}
+static int net_eai(int e) {
+    switch (e) {
+    case EAI_NONAME: return 1;
+#ifdef EAI_NODATA
+    case EAI_NODATA: return 1;
+#endif
+#ifdef EAI_ADDRFAMILY
+    case EAI_ADDRFAMILY: return 1;
+#endif
+    case EAI_AGAIN: return 2;
+    case EAI_FAIL: return 3;
+    case EAI_FAMILY: return 4;
+    case EAI_SERVICE: return 5;
+    case EAI_MEMORY: return 6;
+    case EAI_BADFLAGS: return 7;
+    case EAI_SOCKTYPE: return 8;
+    case EAI_SYSTEM: return net_fail(errno);
+    default: return 9;
+    }
+}
+
+/* the status (0), how many (2), and for each its kind (1), its protocol
+   (1) and its address; then the canonical name (2 and its bytes) */
+char *sys_net_resolve(const char *host, const char *service, int family, int kind, int flags, int *n) {
+    struct addrinfo hints, *res = NULL, *ai;
+    NetBuf b = { NULL, 0, 0, 0 };
+    unsigned count = 0;
+    memset(&hints, 0, sizeof hints);
+    hints.ai_family = family == 1 ? AF_INET : family == 2 ? AF_INET6 : AF_UNSPEC;
+    hints.ai_socktype = kind == 1 ? SOCK_STREAM : kind == 2 ? SOCK_DGRAM : 0;
+    hints.ai_flags = ((flags & 1) ? AI_PASSIVE : 0) | ((flags & 2) ? AI_NUMERICHOST : 0) |
+                     ((flags & 4) ? AI_NUMERICSERV : 0) | ((flags & 8) ? AI_ADDRCONFIG : 0) |
+                     ((flags & 16) ? AI_CANONNAME : 0);
+    int e = getaddrinfo(host && *host ? host : NULL, service && *service ? service : NULL, &hints, &res);
+    if (e != 0) { nb_u32(&b, (uint32_t)net_eai(e)); return nb_done(&b, n); }
+    for (ai = res; ai; ai = ai->ai_next)
+        if ((ai->ai_family == AF_INET || ai->ai_family == AF_INET6) && count < 65535) count++;
+    nb_u32(&b, 0);
+    nb_u16(&b, count);
+    count = 0;
+    for (ai = res; ai && count < 65535; ai = ai->ai_next) {
+        if (ai->ai_family != AF_INET && ai->ai_family != AF_INET6) continue;
+        int k = net_kind_of(ai->ai_socktype);
+        nb_u8(&b, k < 0 ? 255 : (unsigned)k);
+        nb_u8(&b, (unsigned)ai->ai_protocol & 255);
+        nb_addr(&b, ai->ai_addr, ai->ai_addrlen);
+        count++;
+    }
+    nb_string(&b, res && (flags & 16) ? res->ai_canonname : NULL);
+    freeaddrinfo(res);
+    return nb_done(&b, n);
+}
+
+/* the status, then the host and the service (2 and the bytes each) */
+char *sys_net_nameinfo(const char *addr, int an, int flags, int *n) {
+    struct sockaddr_storage ss;
+    socklen_t len;
+    char host[NI_MAXHOST], serv[NI_MAXSERV];
+    NetBuf b = { NULL, 0, 0, 0 };
+    int r = net_addr_in(addr, an, &ss, &len);
+    if (r < 0) { nb_u32(&b, (uint32_t)r); return nb_done(&b, n); }
+    int f = ((flags & 1) ? NI_NUMERICHOST : 0) | ((flags & 2) ? NI_NUMERICSERV : 0) |
+            ((flags & 4) ? NI_NAMEREQD : 0) | ((flags & 8) ? NI_DGRAM : 0) | ((flags & 16) ? NI_NOFQDN : 0);
+    int e = getnameinfo((struct sockaddr *)&ss, len, host, sizeof host, serv, sizeof serv, f);
+    if (e != 0) { nb_u32(&b, (uint32_t)net_eai(e)); return nb_done(&b, n); }
+    nb_u32(&b, 0);
+    nb_string(&b, host);
+    nb_string(&b, serv);
+    return nb_done(&b, n);
+}
+
+static int net_prefix_bits(const struct sockaddr *mask) {
+    const unsigned char *p;
+    int n, bits = 0;
+    if (!mask) return 0;
+    if (mask->sa_family == AF_INET) { p = (const unsigned char *)&((const struct sockaddr_in *)(const void *)mask)->sin_addr; n = 4; }
+    else if (mask->sa_family == AF_INET6) { p = (const unsigned char *)&((const struct sockaddr_in6 *)(const void *)mask)->sin6_addr; n = 16; }
+    else return 0;
+    for (int i = 0; i < n; i++)
+        for (int k = 7; k >= 0; k--) { if (p[i] & (1u << k)) bits++; else return bits; }
+    return bits;
+}
+static unsigned net_if_flags(unsigned f) {
+    return ((f & IFF_UP) ? 1u : 0) | ((f & IFF_RUNNING) ? 2u : 0) | ((f & IFF_LOOPBACK) ? 4u : 0) |
+           ((f & IFF_MULTICAST) ? 8u : 0) | ((f & IFF_POINTOPOINT) ? 16u : 0) | ((f & IFF_BROADCAST) ? 32u : 0);
+}
+
+/* the status, how many (2), and for each: its name (2 and the bytes), its
+   index (4), its flags (4: 1 up, 2 running, 4 loopback, 8 multicast,
+   16 point-to-point, 32 broadcast), its MTU (4, 0 unknown), its hardware
+   address (1 and the bytes), and its addresses (2, then for each the
+   prefix's length (1) and the address) */
+char *sys_net_interfaces(int *n) {
+    struct ifaddrs *all = NULL, *a, *b2;
+    NetBuf b = { NULL, 0, 0, 0 };
+    if (getifaddrs(&all) != 0) { nb_u32(&b, (uint32_t)NET_ERR()); return nb_done(&b, n); }
+    unsigned count = 0;
+    for (a = all; a; a = a->ifa_next) {
+        int first = 1;
+        for (b2 = all; b2 != a; b2 = b2->ifa_next) if (strcmp(b2->ifa_name, a->ifa_name) == 0) { first = 0; break; }
+        if (first && count < 65535) count++;
+    }
+    int probe = socket(AF_INET, SOCK_DGRAM, 0);
+    nb_u32(&b, 0);
+    nb_u16(&b, count);
+    for (a = all; a; a = a->ifa_next) {
+        int first = 1;
+        for (b2 = all; b2 != a; b2 = b2->ifa_next) if (strcmp(b2->ifa_name, a->ifa_name) == 0) { first = 0; break; }
+        if (!first) continue;
+        unsigned mtu = 0, naddr = 0, hwlen = 0;
+        unsigned char hw[32];
+#if defined(__linux__) && defined(SIOCGIFMTU)
+        if (probe >= 0) {
+            struct ifreq ifr;
+            memset(&ifr, 0, sizeof ifr);
+            snprintf(ifr.ifr_name, sizeof ifr.ifr_name, "%s", a->ifa_name);
+            if (ioctl(probe, SIOCGIFMTU, &ifr) == 0 && ifr.ifr_mtu > 0) mtu = (unsigned)ifr.ifr_mtu;
+        }
+#endif
+        for (b2 = a; b2; b2 = b2->ifa_next) {
+            if (strcmp(b2->ifa_name, a->ifa_name) != 0 || !b2->ifa_addr) continue;
+            if (b2->ifa_addr->sa_family == AF_INET || b2->ifa_addr->sa_family == AF_INET6) naddr++;
+#if defined(__linux__)
+            else if (b2->ifa_addr->sa_family == AF_PACKET && hwlen == 0) {
+                const struct sockaddr_ll *ll = (const struct sockaddr_ll *)(const void *)b2->ifa_addr;
+                hwlen = ll->sll_halen <= sizeof hw ? ll->sll_halen : 0;
+                memcpy(hw, ll->sll_addr, hwlen);
+            }
+#endif
+        }
+        nb_string(&b, a->ifa_name);
+        nb_u32(&b, if_nametoindex(a->ifa_name));
+        nb_u32(&b, net_if_flags(a->ifa_flags));
+        nb_u32(&b, mtu);
+        nb_u8(&b, hwlen);
+        nb_bytes(&b, hw, hwlen);
+        nb_u16(&b, naddr);
+        for (b2 = a; b2; b2 = b2->ifa_next) {
+            if (strcmp(b2->ifa_name, a->ifa_name) != 0 || !b2->ifa_addr) continue;
+            int f = b2->ifa_addr->sa_family;
+            if (f != AF_INET && f != AF_INET6) continue;
+            nb_u8(&b, (unsigned)net_prefix_bits(b2->ifa_netmask));
+            nb_addr(&b, b2->ifa_addr, f == AF_INET ? sizeof(struct sockaddr_in) : sizeof(struct sockaddr_in6));
+        }
+    }
+    if (probe >= 0) close(probe);
+    freeifaddrs(all);
+    return nb_done(&b, n);
+}
+
+int sys_net_if_index(const char *name) { return (int)if_nametoindex(name); }
+
+char *sys_net_if_name(int index) {
+    char name[IF_NAMESIZE + 1];
+    if (index <= 0 || !if_indextoname((unsigned)index, name)) return NULL;
+    char *out = malloc(strlen(name) + 1);
+    if (out) strcpy(out, name);
+    return out;
+}
+
+/* sendfile cannot say MSG_NOSIGNAL: SIGPIPE is held back around it */
+int64_t sys_net_sendfile(int h, int fd, int64_t offset, int64_t n) {
+#if defined(__linux__)
+    off_t off = (off_t)offset;
+    ssize_t k;
+    sigset_t old;
+    if (offset < 0 || n < 0) return -EINVAL;
+    pipe_hold(&old);
+    do k = sendfile(h, fd, &off, (size_t)n); while (k < 0 && errno == EINTR);
+    pipe_release(h, k < 0 && errno == EPIPE, &old);
+    return k < 0 ? NET_ERR() : (int64_t)k;
+#else
+    (void)h; (void)fd; (void)offset; (void)n;
+    return -ENOSYS;
+#endif
+}
+
+/* POSIX makes the echo with a socket (lib/net's Icmp) */
+int sys_net_icmp_echo(const char *addr, int an, const char *payload, int pn, int64_t microseconds,
+                      char *out, int cap) {
+    (void)addr; (void)an; (void)payload; (void)pn; (void)microseconds; (void)out; (void)cap;
+    return -ENOSYS;
 }
 
 static int nosys(void) { errno = ENOSYS; return -1; }

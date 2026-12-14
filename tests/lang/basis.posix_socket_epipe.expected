@@ -1,0 +1,4 @@
+writeVec, at the latest the tenth: OS.SysErr, the peer gone
+writeVec again: OS.SysErr, the peer gone
+BinIO.output: IO.Io, the peer gone
+still running

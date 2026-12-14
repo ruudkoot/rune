@@ -32,6 +32,9 @@
 #include <ws2tcpip.h>
 #include <afunix.h>
 #include <mstcpip.h>
+#include <mswsock.h>
+#include <iphlpapi.h>
+#include <icmpapi.h>
 #include <tlhelp32.h>
 #ifndef SIO_UDP_CONNRESET
 #define SIO_UDP_CONNRESET _WSAIOW(IOC_VENDOR, 12)
@@ -1280,6 +1283,10 @@ static int ready_now(HANDLE h, int asked) {
     default: return 0;
     }
 }
+/* The flag the user's interrupt sets, where the program catches it
+   (sys_interrupt_catch) */
+static volatile int *interrupt_flag;
+
 int sys_poll(const int *fds, int *events, int n, int64_t microseconds) {
     WSAPOLLFD *items = calloc((size_t)(n > 0 ? n : 1), sizeof *items);
     int *which = calloc((size_t)(n > 0 ? n : 1), sizeof *which);
@@ -1303,6 +1310,10 @@ int sys_poll(const int *fds, int *events, int n, int64_t microseconds) {
         others++;
     }
     ULONGLONG start = GetTickCount64();
+    /* WSAPoll, which nothing interrupts, waits in slices of 50 ms where the
+       user's interrupt is caught, which ends the wait (EINTR), as a signal
+       ends poll on POSIX */
+    int was = interrupt_flag ? (*interrupt_flag & 1) : 0;
     for (;;) {
         int ready = 0;
         for (int i = 0; i < n; i++) {
@@ -1310,10 +1321,15 @@ int sys_poll(const int *fds, int *events, int n, int64_t microseconds) {
             events[i] = ready_now(handles[i], asked[i]);
             if (events[i]) ready++;
         }
+        /* the milliseconds left, at most about eleven days a wait, so that
+           a longer one is several (F2 of docs/plans/lib/net.md) */
+        int64_t left = microseconds < 0 ? -1 : microseconds - (int64_t)(GetTickCount64() - start) * 1000;
         int timeout;
         if (ready > 0) timeout = 0;
         else if (others > 0) timeout = microseconds == 0 ? 0 : 10;
-        else timeout = microseconds < 0 ? -1 : microseconds / 1000 >= INT_MAX ? INT_MAX : (int)((microseconds + 999) / 1000);
+        else if (left < 0) timeout = microseconds < 0 ? -1 : 0;
+        else timeout = (left + 999) / 1000 > 1000000000 ? 1000000000 : (int)((left + 999) / 1000);
+        if (interrupt_flag && timeout != 0 && (timeout < 0 || timeout > 50)) timeout = 50;
         if (nsock > 0) {
             for (int k = 0; k < nsock; k++) items[k].revents = 0;
             if (WSAPoll(items, (ULONG)nsock, timeout) == SOCKET_ERROR) { wsa_failed(); goto done; }
@@ -1330,7 +1346,8 @@ int sys_poll(const int *fds, int *events, int n, int64_t microseconds) {
             Sleep((DWORD)timeout);
         }
         int64_t spent = (int64_t)(GetTickCount64() - start) * 1000;
-        if (ready > 0 || microseconds == 0 || (microseconds > 0 && spent >= microseconds) || (nsock > 0 && others == 0)) {
+        if (ready == 0 && interrupt_flag && (*interrupt_flag & 1) && !was) { last = EINTR; goto done; }
+        if (ready > 0 || microseconds == 0 || (microseconds > 0 && spent >= microseconds)) {
             result = ready;
             goto done;
         }
@@ -1772,9 +1789,6 @@ int sys_pipe(int out[2]) {
     set_flags(out[1], 0, 0, 0);
     return 0;
 }
-/* The flag the user's interrupt sets, where the program catches it
-   (sys_interrupt_catch) */
-static volatile int *interrupt_flag;
 static void interrupt_now(void);   /* the flag set, and the limit (below) */
 
 /* the end of a file is 0 bytes with the error cleared, as on POSIX */
@@ -2634,111 +2648,1329 @@ const char *sys_unix_path(const char *addr, int n) {
 /* The databases of hosts, protocols and services are Winsock's, which reads
    the files POSIX has under %SystemRoot%\System32\drivers\etc. An entry is
    packed as sys_posix.c packs it: the name, the numbers, then the other
-   names, one after another, then an empty one, in a buffer that grows to
-   hold them all (the names of a host have no bound) and that the next call
-   reuses. */
-static char *strings;
-static size_t strings_size;
-/* part and its NUL at *at, then the empty string that ends the list; 0,
-   with ENOMEM, when there is no memory for it. part NULL: the empty list. */
-static int pack_one(size_t *at, const char *part) {
-    size_t n = part ? strlen(part) + 1 : 0;
-    if (n > SIZE_MAX - 1) { last = ENOMEM; return 0; }
-    if (*at > strings_size || n + 1 > strings_size - *at) {
-        size_t size = strings_size ? strings_size : 256;
-        while (*at > size || n + 1 > size - *at) {
-            if (size > SIZE_MAX / 2) { last = ENOMEM; return 0; }
-            size *= 2;
-        }
-        char *bytes = realloc(strings, size);
-        if (!bytes) { last = ENOMEM; return 0; }
-        strings = bytes;
-        strings_size = size;
+   names, one after another. */
+typedef struct { char *p; size_t n, cap; int bad; } Packed;
+static void packed_text(Packed *b, const char *part) {
+    size_t k = strlen(part);
+    if (b->bad) return;
+    if (b->n + k + 2 > b->cap) {
+        size_t cap = b->cap ? b->cap : 256;
+        while (cap < b->n + k + 2) cap *= 2;
+        char *q = realloc(b->p, cap);
+        if (!q) { b->bad = 1; return; }
+        b->p = q;
+        b->cap = cap;
     }
-    if (part) memcpy(strings + *at, part, n);
-    *at += n;
-    strings[*at] = 0;
-    return 1;
+    memcpy(b->p + b->n, part, k);
+    b->n += k;
+    b->p[b->n++] = 0;
 }
-static const char *pack(const char *first, char **rest, const char *second) {
-    size_t at = 0;
-    if (!pack_one(&at, NULL)) return NULL;
-    if (first && !pack_one(&at, first)) return NULL;
-    if (second && !pack_one(&at, second)) return NULL;
-    for (char **p = rest; p && *p; p++) if (!pack_one(&at, *p)) return NULL;
-    return strings;
+/* malloc'd for the caller (F6 and F7 of docs/plans/lib/net.md); NULL where
+   there is no memory */
+static char *packed_done(Packed *b) {
+    if (!b->bad && !b->p) { packed_text(b, ""); b->n = 0; }
+    if (b->bad) { free(b->p); last = ENOMEM; return NULL; }
+    b->p[b->n] = 0;
+    return b->p;
 }
-/* the addresses of a host in one part, separated by spaces: each with its
-   space takes at most INET_ADDRSTRLEN bytes */
-static const char *pack_host(struct hostent *h) {
+static char *pack(const char *first, char **rest, const char *second) {
+    Packed b = { NULL, 0, 0, 0 };
+    if (first) packed_text(&b, first);
+    if (second) packed_text(&b, second);
+    for (char **p = rest; p && *p; p++) packed_text(&b, *p);
+    return packed_done(&b);
+}
+/* the addresses of a host in one part, separated by spaces, all of them */
+static char *pack_host(struct hostent *h) {
     if (!h) return NULL;
-    size_t count = 0;
-    if (h->h_addrtype == AF_INET && h->h_addr_list)
-        while (h->h_addr_list[count]) count++;
-    if (count > (SIZE_MAX - 1) / INET_ADDRSTRLEN) { last = ENOMEM; return NULL; }
-    char *dotted = text_alloc(count * INET_ADDRSTRLEN + 1);
-    if (!dotted) return NULL;
-    size_t at = 0;
+    size_t cap = 64, at = 0;
+    char *dotted = malloc(cap);
+    if (!dotted) { last = ENOMEM; return NULL; }
     dotted[0] = 0;
-    for (size_t i = 0; i < count; i++) {
-        char one[INET_ADDRSTRLEN];
-        if (!inet_ntop(AF_INET, h->h_addr_list[i], one, sizeof one)) continue;
-        size_t n = strlen(one);
-        if (at > 0) dotted[at++] = ' ';
-        memcpy(dotted + at, one, n + 1);
-        at += n;
-    }
-    const char *packed = pack(h->h_name, h->h_aliases, dotted);
+    if (h->h_addrtype == AF_INET && h->h_addr_list)
+        for (char **a = h->h_addr_list; *a; a++) {
+            char one[INET_ADDRSTRLEN];
+            if (!inet_ntop(AF_INET, *a, one, sizeof one)) continue;
+            size_t n = strlen(one);
+            if (at + n + 2 > cap) {
+                char *bigger = realloc(dotted, cap = 2 * (at + n + 2));
+                if (!bigger) { free(dotted); last = ENOMEM; return NULL; }
+                dotted = bigger;
+            }
+            if (at > 0) dotted[at++] = ' ';
+            memcpy(dotted + at, one, n + 1);
+            at += n;
+        }
+    char *r = pack(h->h_name, h->h_aliases, dotted);
     free(dotted);
-    return packed;
+    return r;
 }
-const char *sys_host_byname(const char *name) {
+char *sys_host_byname(const char *name) {
     return winsock() != 0 ? NULL : pack_host(gethostbyname(name));
 }
-const char *sys_host_byaddr(const char *dotted) {
+char *sys_host_byaddr(const char *dotted) {
     struct in_addr in;
     if (winsock() != 0) return NULL;
     if (inet_pton(AF_INET, dotted, &in) != 1) { last = EINVAL; return NULL; }
     return pack_host(gethostbyaddr((const char *)&in, sizeof in, AF_INET));
 }
-const char *sys_hostname(void) {
-    static char *name;
+char *sys_hostname(void) {
     WCHAR *w = config16(4);
     if (!w) return NULL;
     char *out = text8(w, wcslen(w), NULL); free(w);
-    if (!out) return NULL;
-    free(name); name = out; return out;
+    return out;
 }
-static const char *pack_proto(struct protoent *p) {
+static char *pack_proto(struct protoent *p) {
     if (!p) return NULL;
     char number[32];
     snprintf(number, sizeof number, "%d", p->p_proto);
     return pack(p->p_name, p->p_aliases, number);
 }
-const char *sys_proto_byname(const char *name) {
+char *sys_proto_byname(const char *name) {
     return winsock() != 0 ? NULL : pack_proto(getprotobyname(name));
 }
-const char *sys_proto_bynumber(int number) {
+char *sys_proto_bynumber(int number) {
     return winsock() != 0 ? NULL : pack_proto(getprotobynumber(number));
 }
 /* the name, the port, the protocol, then the other names */
-static const char *pack_serv(struct servent *s) {
+static char *pack_serv(struct servent *s) {
     if (!s) return NULL;
     char number[32];
     snprintf(number, sizeof number, "%d", ntohs((unsigned short)s->s_port));
-    size_t at = 0;
-    if (!pack_one(&at, NULL) || !pack_one(&at, s->s_name) || !pack_one(&at, number) || !pack_one(&at, s->s_proto))
-        return NULL;
-    for (char **p = s->s_aliases; p && *p; p++) if (!pack_one(&at, *p)) return NULL;
-    return strings;
+    Packed b = { NULL, 0, 0, 0 };
+    packed_text(&b, s->s_name);
+    packed_text(&b, number);
+    packed_text(&b, s->s_proto);
+    for (char **p = s->s_aliases; p && *p; p++) packed_text(&b, *p);
+    return packed_done(&b);
 }
-const char *sys_serv_byname(const char *name, const char *protocol) {
+char *sys_serv_byname(const char *name, const char *protocol) {
     if (winsock() != 0) return NULL;
     return pack_serv(getservbyname(name, protocol && *protocol ? protocol : NULL));
 }
-const char *sys_serv_byport(int port, const char *protocol) {
+char *sys_serv_byport(int port, const char *protocol) {
     if (winsock() != 0) return NULL;
     return pack_serv(getservbyport(htons((unsigned short)port), protocol && *protocol ? protocol : NULL));
+}
+
+/* ------------------------------------------------- networking (NetSys) */
+/* sys.h, Networking; docs/plans/lib/net.md, Part A. The calls of POSIX's
+   layer, with Winsock's sockets in the table above and what Winsock makes
+   of them: the quirks this layer already irons out for the Basis (a pair,
+   a bound port, a connect on the loopback interface) are ironed out the
+   same way, by going through sys_socket, sys_bind and sys_connect. Every
+   call gives r >= 0 or -e and leaves `last` alone where it can. */
+/* The options of Winsock that mingw-w64's headers do not name, as ws2ipdef.h
+   of the Windows SDK numbers them (IPPROTO_TCP; Windows 10 1709 and later
+   for the counts and the interval) */
+#ifndef TCP_KEEPALIVE
+#define TCP_KEEPALIVE 3
+#endif
+#ifndef TCP_MAXRT
+#define TCP_MAXRT 5
+#endif
+#ifndef TCP_FASTOPEN
+#define TCP_FASTOPEN 15
+#endif
+#ifndef TCP_KEEPCNT
+#define TCP_KEEPCNT 16
+#endif
+#ifndef TCP_KEEPINTVL
+#define TCP_KEEPINTVL 17
+#endif
+static int net_fail(int e) {
+    if (e == EWOULDBLOCK) e = EAGAIN;
+    return -(e ? e : EIO);
+}
+static int net_wsa(int e) { return net_fail(errno_of_wsa(e)); }
+#define NET_WSA() net_wsa(WSAGetLastError())
+/* what a call of this layer's left in last */
+static int net_last(void) { return net_fail(last); }
+#define NET_SOCK(s, h) Sock *s = sock_of(h); if (!s) return -ENOTSOCK
+
+static void net_put16(unsigned char *p, unsigned v) { p[0] = (unsigned char)(v >> 8); p[1] = (unsigned char)v; }
+static void net_put32(unsigned char *p, uint32_t v) {
+    p[0] = (unsigned char)(v >> 24); p[1] = (unsigned char)(v >> 16); p[2] = (unsigned char)(v >> 8); p[3] = (unsigned char)v;
+}
+static unsigned net_get16(const unsigned char *p) { return (unsigned)p[0] << 8 | p[1]; }
+static uint32_t net_get32(const unsigned char *p) {
+    return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3];
+}
+
+/* the layer's encoding of a sockaddr (sys_posix.c's, with Winsock's
+   layouts): its length, or -e */
+static int net_addr_out(const struct sockaddr *sa, int len, char *out, int cap) {
+    unsigned char *o = (unsigned char *)out;
+    if (cap < 1) return -EINVAL;
+    if (!sa || len < (int)sizeof(ADDRESS_FAMILY)) { o[0] = 0; return 1; }
+    switch (sa->sa_family) {
+    case AF_INET: {
+        struct sockaddr_in in;
+        if (cap < 7 || len < (int)sizeof in) return -EINVAL;
+        memcpy(&in, sa, sizeof in);
+        o[0] = 4;
+        net_put16(o + 1, ntohs(in.sin_port));
+        memcpy(o + 3, &in.sin_addr, 4);
+        return 7;
+    }
+    case AF_INET6: {
+        struct sockaddr_in6 in6;
+        if (cap < 27 || len < (int)sizeof in6) return -EINVAL;
+        memcpy(&in6, sa, sizeof in6);
+        o[0] = 6;
+        net_put16(o + 1, ntohs(in6.sin6_port));
+        net_put32(o + 3, ntohl(in6.sin6_flowinfo));
+        net_put32(o + 7, (uint32_t)in6.sin6_scope_id);
+        memcpy(o + 11, &in6.sin6_addr, 16);
+        return 27;
+    }
+    case AF_UNIX: {
+        struct sockaddr_un un;
+        size_t off = offsetof(struct sockaddr_un, sun_path);
+        size_t n = (size_t)len > off ? (size_t)len - off : 0;
+        memset(&un, 0, sizeof un);
+        memcpy(&un, sa, (size_t)len < sizeof un ? (size_t)len : sizeof un);
+        if (n > sizeof un.sun_path) n = sizeof un.sun_path;
+        n = strnlen(un.sun_path, n);
+        if ((size_t)cap < 3 + n) return -EINVAL;
+        o[0] = 1;
+        net_put16(o + 1, (unsigned)n);
+        memcpy(o + 3, un.sun_path, n);
+        return (int)(3 + n);
+    }
+    default:
+        return -EAFNOSUPPORT;
+    }
+}
+/* the sockaddr of an encoding: 0, or -e; Windows has no abstract names */
+static int net_addr_in(const char *a, int n, struct sockaddr_storage *ss, int *len) {
+    const unsigned char *p = (const unsigned char *)a;
+    memset(ss, 0, sizeof *ss);
+    if (n < 1) return -EINVAL;
+    switch (p[0]) {
+    case 4: {
+        struct sockaddr_in in;
+        if (n != 7) return -EINVAL;
+        memset(&in, 0, sizeof in);
+        in.sin_family = AF_INET;
+        in.sin_port = htons((unsigned short)net_get16(p + 1));
+        memcpy(&in.sin_addr, p + 3, 4);
+        memcpy(ss, &in, sizeof in);
+        *len = (int)sizeof in;
+        return 0;
+    }
+    case 6: {
+        struct sockaddr_in6 in6;
+        if (n != 27) return -EINVAL;
+        memset(&in6, 0, sizeof in6);
+        in6.sin6_family = AF_INET6;
+        in6.sin6_port = htons((unsigned short)net_get16(p + 1));
+        in6.sin6_flowinfo = htonl(net_get32(p + 3));
+        in6.sin6_scope_id = net_get32(p + 7);
+        memcpy(&in6.sin6_addr, p + 11, 16);
+        memcpy(ss, &in6, sizeof in6);
+        *len = (int)sizeof in6;
+        return 0;
+    }
+    case 1: {
+        struct sockaddr_un un;
+        size_t k;
+        if (n < 3) return -EINVAL;
+        k = net_get16(p + 1);
+        if ((size_t)n != 3 + k) return -EINVAL;
+        memset(&un, 0, sizeof un);
+        un.sun_family = AF_UNIX;
+        if (k >= sizeof un.sun_path) return -ENAMETOOLONG;
+        if (memchr(p + 3, 0, k)) return -EINVAL;
+        memcpy(un.sun_path, p + 3, k);
+        memcpy(ss, &un, sizeof un);
+        *len = (int)(offsetof(struct sockaddr_un, sun_path) + k + 1);
+        return 0;
+    }
+    default:
+        return -EAFNOSUPPORT;
+    }
+}
+/* the address of no name of a family: an unbound socket's, a pair's */
+static int net_unnamed(int domain, char *out, int cap) {
+    unsigned char *o = (unsigned char *)out;
+    int n = domain == AF_INET ? 7 : domain == AF_INET6 ? 27 : domain == AF_UNIX ? 3 : 1;
+    if (cap < n) return -EINVAL;
+    memset(o, 0, (size_t)n);
+    o[0] = (unsigned char)(domain == AF_INET ? 4 : domain == AF_INET6 ? 6 : domain == AF_UNIX ? 1 : 0);
+    return n;
+}
+
+static int net_domain(int d) { return d == NET_INET ? AF_INET : d == NET_INET6 ? AF_INET6 : d == NET_UNIX ? AF_UNIX : -1; }
+static int net_kind(int k) {
+    return k == NET_STREAM ? SOCK_STREAM : k == NET_DGRAM ? SOCK_DGRAM : k == NET_RAW ? SOCK_RAW
+         : k == NET_SEQPACKET ? SOCK_SEQPACKET : -1;
+}
+static int net_kind_of(int t) {
+    return t == SOCK_STREAM ? NET_STREAM : t == SOCK_DGRAM ? NET_DGRAM : t == SOCK_RAW ? NET_RAW
+         : t == SOCK_SEQPACKET ? NET_SEQPACKET : -1;
+}
+static int net_recv_flags(int f) {
+    return ((f & NET_MSG_PEEK) ? MSG_PEEK : 0) | ((f & NET_MSG_OOB) ? MSG_OOB : 0) | ((f & NET_MSG_WAITALL) ? MSG_WAITALL : 0);
+}
+static int net_send_flags(int f) { return ((f & NET_MSG_OOB) ? MSG_OOB : 0) | ((f & NET_MSG_DONTROUTE) ? MSG_DONTROUTE : 0); }
+/* NET_MSG_DONTWAIT: Winsock has no MSG_DONTWAIT, so a blocking socket is
+   made non-blocking for the call */
+static int net_dontwait(Sock *s, int flags) {
+    u_long on = 1;
+    if (!(flags & NET_MSG_DONTWAIT) || s->nonblocking) return 0;
+    return ioctlsocket(s->s, FIONBIO, &on) == 0;
+}
+static void net_dontwait_end(Sock *s, int toggled) {
+    if (toggled) {
+        int e = WSAGetLastError();
+        u_long off = 0;
+        ioctlsocket(s->s, FIONBIO, &off);
+        WSASetLastError(e);
+    }
+}
+
+int sys_net_socket(int domain, int kind, int protocol, int flags) {
+    int d = net_domain(domain), t = net_kind(kind);
+    if (d < 0 || t < 0) return -EINVAL;
+    int fd = sys_socket(d, t, protocol);
+    if (fd < 0) return net_last();
+    Sock *s = sock_of(fd);
+    s->cloexec = 1;
+    if (flags & 1) {
+        u_long on = 1;
+        if (ioctlsocket(s->s, FIONBIO, &on) != 0) { int e = WSAGetLastError(); sys_close_fd(fd); return net_wsa(e); }
+        s->nonblocking = 1;
+    }
+    return fd;
+}
+
+int sys_net_socketpair(int domain, int kind, int flags, int out[2]) {
+    int d = net_domain(domain), t = net_kind(kind);
+    if (d < 0 || t < 0) return -EINVAL;
+    if (sys_socketpair(d, t, 0, out) != 0) return net_last();
+    for (int k = 0; k < 2; k++) {
+        Sock *s = sock_of(out[k]);
+        s->cloexec = 1;
+        if (flags & 1) { u_long on = 1; ioctlsocket(s->s, FIONBIO, &on); s->nonblocking = 1; }
+    }
+    return 0;
+}
+
+int sys_net_nonblocking(int h, int on) {
+    NET_SOCK(s, h);
+    int was = s->nonblocking;
+    if (on >= 0 && (on != 0) != was) {
+        u_long v = on != 0;
+        if (ioctlsocket(s->s, FIONBIO, &v) != 0) return NET_WSA();
+        s->nonblocking = on != 0;
+    }
+    return was;
+}
+
+int sys_net_bind(int h, const char *addr, int n) {
+    struct sockaddr_storage ss;
+    int len, r = net_addr_in(addr, n, &ss, &len);
+    if (r < 0) return r;
+    return sys_bind(h, (const char *)&ss, len) == 0 ? 0 : net_last();
+}
+
+int sys_net_listen(int h, int backlog) { return sys_listen(h, backlog) == 0 ? 0 : net_last(); }
+
+int sys_net_connect(int h, const char *addr, int n) {
+    struct sockaddr_storage ss;
+    int len, r = net_addr_in(addr, n, &ss, &len);
+    if (r < 0) return r;
+    return sys_connect(h, (const char *)&ss, len) == 0 ? 0 : net_last();
+}
+
+int sys_net_connect_result(int h) {
+    int e = 0, len = sizeof e;
+    NET_SOCK(s, h);
+    if (getsockopt(s->s, SOL_SOCKET, SO_ERROR, (char *)&e, &len) != 0) return NET_WSA();
+    return e ? net_wsa(e) : 0;
+}
+
+int sys_net_accept(int h, int flags, char *addr, int cap) {
+    struct sockaddr_storage ss;
+    int len = sizeof ss;
+    NET_SOCK(s, h);
+    int domain = s->domain, type = s->type, protocol = s->protocol;
+    SOCKET a = accept(s->s, (struct sockaddr *)&ss, &len);
+    if (a == INVALID_SOCKET) return NET_WSA();
+    u_long on = (flags & 1) ? 1 : 0;
+    ioctlsocket(a, FIONBIO, &on);
+    SetHandleInformation((HANDLE)a, HANDLE_FLAG_INHERIT, 0);
+    int fd = new_sock(a);
+    if (fd < 0) return net_last();
+    Sock *made = sock_of(fd);
+    made->domain = domain;
+    made->type = type;
+    made->protocol = protocol;
+    made->nonblocking = (int)on;
+    made->cloexec = 1;
+    int k = net_addr_out((struct sockaddr *)&ss, len, addr, cap);
+    if (k < 0) { sys_close_fd(fd); return k; }
+    return fd;
+}
+
+/* nothing received, a socket shut down for receiving, is the end; a
+   datagram cut to the buffer is what fitted (sys_recv) */
+static int64_t net_received(Sock *s, int r, int e, int64_t n) {
+    if (r != SOCKET_ERROR) return r;
+    if (e == WSAESHUTDOWN) return 0;
+    if (e == WSAEMSGSIZE) return clamp(n);
+    int x = errno_of_wsa(e);
+    if (s->type == SOCK_DGRAM && x == ECONNRESET) x = ECONNREFUSED;
+    return net_fail(x);
+}
+
+int64_t sys_net_recv(int h, char *buf, int64_t n, int flags) {
+    NET_SOCK(s, h);
+    int t = net_dontwait(s, flags);
+    int r = recv(s->s, buf, clamp(n), net_recv_flags(flags));
+    int e = r == SOCKET_ERROR ? WSAGetLastError() : 0;
+    net_dontwait_end(s, t);
+    return net_received(s, r, e, n);
+}
+
+int64_t sys_net_send(int h, const char *buf, int64_t n, int flags) {
+    NET_SOCK(s, h);
+    int t = net_dontwait(s, flags);
+    int r = send(s->s, buf, clamp(n), net_send_flags(flags));
+    int e = r == SOCKET_ERROR ? WSAGetLastError() : 0;
+    net_dontwait_end(s, t);
+    return r == SOCKET_ERROR ? net_wsa(e) : r;
+}
+
+#define NET_BUFS 64
+static WSABUF *net_wsabufs(const char *const *bufs, const int64_t *lens, int count, WSABUF *small) {
+    WSABUF *b = count > NET_BUFS ? malloc((size_t)count * sizeof *b) : small;
+    if (!b) return NULL;
+    for (int i = 0; i < count; i++) {
+        b[i].buf = (char *)(uintptr_t)bufs[i];
+        b[i].len = (ULONG)clamp(lens[i]);
+    }
+    return b;
+}
+
+int64_t sys_net_sendv(int h, const char *const *bufs, const int64_t *lens, int count, int flags) {
+    WSABUF small[NET_BUFS], *b;
+    DWORD sent = 0;
+    NET_SOCK(s, h);
+    if (count < 0) return -EINVAL;
+    if (!(b = net_wsabufs(bufs, lens, count, small))) return -ENOMEM;
+    int t = net_dontwait(s, flags);
+    int r = WSASend(s->s, b, (DWORD)count, &sent, (DWORD)net_send_flags(flags), NULL, NULL);
+    int e = r == SOCKET_ERROR ? WSAGetLastError() : 0;
+    net_dontwait_end(s, t);
+    if (b != small) free(b);
+    return r == SOCKET_ERROR ? net_wsa(e) : (int64_t)sent;
+}
+
+int64_t sys_net_recvfrom(int h, char *buf, int64_t n, int flags, char *addr, int cap, int *alen) {
+    struct sockaddr_storage ss;
+    int len = sizeof ss;
+    NET_SOCK(s, h);
+    memset(&ss, 0, sizeof ss);
+    int t = net_dontwait(s, flags);
+    int r = recvfrom(s->s, buf, clamp(n), net_recv_flags(flags), (struct sockaddr *)&ss, &len);
+    int e = r == SOCKET_ERROR ? WSAGetLastError() : 0;
+    net_dontwait_end(s, t);
+    int64_t got = net_received(s, r, e, n);
+    if (got < 0) return got;
+    int a = r == SOCKET_ERROR && e != WSAEMSGSIZE ? net_unnamed(-1, addr, cap)
+          : net_addr_out((struct sockaddr *)&ss, len, addr, cap);
+    if (a < 0) return a;
+    *alen = a;
+    return got;
+}
+
+int64_t sys_net_sendto(int h, const char *buf, int64_t n, int flags, const char *addr, int an) {
+    struct sockaddr_storage ss;
+    int len, r = net_addr_in(addr, an, &ss, &len);
+    NET_SOCK(s, h);
+    if (r < 0) return r;
+    int t = net_dontwait(s, flags);
+    int k = sendto(s->s, buf, clamp(n), net_send_flags(flags), (struct sockaddr *)&ss, len);
+    int e = k == SOCKET_ERROR ? WSAGetLastError() : 0;
+    net_dontwait_end(s, t);
+    return k == SOCKET_ERROR ? net_wsa(e) : k;
+}
+
+enum { NET_CM_PKTINFO = 1, NET_CM_TCLASS = 2, NET_CM_HOPLIMIT = 3, NET_CM_SEGMENT = 4,
+       NET_CM_TRUNC = 5, NET_CM_CTRUNC = 6 };
+typedef struct { unsigned char *p; int at, cap; } NetOut;
+static int net_tlv(NetOut *o, int type, const void *v, int n) {
+    if (n < 0 || n > 255 || o->at + 2 + n > o->cap) return -1;
+    o->p[o->at++] = (unsigned char)type;
+    o->p[o->at++] = (unsigned char)n;
+    if (n) memcpy(o->p + o->at, v, (size_t)n);
+    o->at += n;
+    return 0;
+}
+static void net_tlv_pktinfo(NetOut *o, const struct sockaddr *sa, int len, unsigned ifindex) {
+    unsigned char v[4 + NET_ADDR_MAX];
+    net_put32(v, ifindex);
+    int k = net_addr_out(sa, len, (char *)v + 4, NET_ADDR_MAX);
+    if (k > 0) net_tlv(o, NET_CM_PKTINFO, v, 4 + k);
+}
+static void net_tlv_int(NetOut *o, int type, int value) {
+    unsigned char b = (unsigned char)value;
+    net_tlv(o, type, &b, 1);
+}
+/* WSARecvMsg, an extension of Winsock's, through its pointer */
+static LPFN_WSARECVMSG net_wsarecvmsg(SOCKET s) {
+    static LPFN_WSARECVMSG f = NULL;
+    if (!f) {
+        GUID g = WSAID_WSARECVMSG;
+        DWORD bytes = 0;
+        if (WSAIoctl(s, SIO_GET_EXTENSION_FUNCTION_POINTER, &g, sizeof g, &f, sizeof f, &bytes, NULL, NULL) != 0) f = NULL;
+    }
+    return f;
+}
+
+int64_t sys_net_recvmsg(int h, char *buf, int64_t n, int flags, char *meta, int cap, int *mlen) {
+    struct sockaddr_storage ss;
+    WSAMSG m;
+    WSABUF b;
+    union { WSACMSGHDR align; char bytes[512]; } control;
+    DWORD got = 0;
+    NET_SOCK(s, h);
+    if (cap < 3) return -EINVAL;
+    LPFN_WSARECVMSG recvmsg_ = net_wsarecvmsg(s->s);
+    if (!recvmsg_) return -ENOSYS;
+    memset(&m, 0, sizeof m);
+    memset(&ss, 0, sizeof ss);
+    b.buf = buf;
+    b.len = (ULONG)clamp(n);
+    m.name = (LPSOCKADDR)&ss;
+    m.namelen = sizeof ss;
+    m.lpBuffers = &b;
+    m.dwBufferCount = 1;
+    m.Control.buf = control.bytes;
+    m.Control.len = sizeof control.bytes;
+    m.dwFlags = (DWORD)net_recv_flags(flags);
+    int t = net_dontwait(s, flags);
+    int r = recvmsg_(s->s, &m, &got, NULL, NULL);
+    int e = r == SOCKET_ERROR ? WSAGetLastError() : 0;
+    net_dontwait_end(s, t);
+    int truncated = (m.dwFlags & MSG_TRUNC) != 0;
+    if (r == SOCKET_ERROR) {
+        if (e == WSAEMSGSIZE) { got = b.len; truncated = 1; }
+        else return net_received(s, r, e, n);
+    }
+    NetOut o = { (unsigned char *)meta, 2, cap };
+    int a = net_addr_out((struct sockaddr *)&ss, m.namelen, meta + 2, cap - 2);
+    if (a < 0) return a;
+    o.at += a;
+    for (WSACMSGHDR *c = WSA_CMSG_FIRSTHDR(&m); c; c = WSA_CMSG_NXTHDR(&m, c)) {
+        const unsigned char *d = WSA_CMSG_DATA(c);
+        int value;
+        if (c->cmsg_level == IPPROTO_IP && c->cmsg_type == IP_PKTINFO) {
+            IN_PKTINFO pi;
+            struct sockaddr_in in;
+            memcpy(&pi, d, sizeof pi);
+            memset(&in, 0, sizeof in);
+            in.sin_family = AF_INET;
+            in.sin_addr = pi.ipi_addr;
+            net_tlv_pktinfo(&o, (struct sockaddr *)&in, sizeof in, (unsigned)pi.ipi_ifindex);
+        } else if (c->cmsg_level == IPPROTO_IPV6 && c->cmsg_type == IPV6_PKTINFO) {
+            IN6_PKTINFO pi;
+            struct sockaddr_in6 in6;
+            memcpy(&pi, d, sizeof pi);
+            memset(&in6, 0, sizeof in6);
+            in6.sin6_family = AF_INET6;
+            in6.sin6_addr = pi.ipi6_addr;
+            net_tlv_pktinfo(&o, (struct sockaddr *)&in6, sizeof in6, (unsigned)pi.ipi6_ifindex);
+        } else if (c->cmsg_level == IPPROTO_IP && (c->cmsg_type == IP_TOS || c->cmsg_type == IP_RECVTOS)) {
+            net_tlv_int(&o, NET_CM_TCLASS, d[0]);
+        } else if (c->cmsg_level == IPPROTO_IPV6 && (c->cmsg_type == IPV6_TCLASS || c->cmsg_type == IPV6_RECVTCLASS)) {
+            memcpy(&value, d, sizeof value);
+            net_tlv_int(&o, NET_CM_TCLASS, value);
+        } else if (c->cmsg_level == IPPROTO_IP && (c->cmsg_type == IP_TTL || c->cmsg_type == IP_RECVTTL)) {
+            memcpy(&value, d, sizeof value);
+            net_tlv_int(&o, NET_CM_HOPLIMIT, value);
+        } else if (c->cmsg_level == IPPROTO_IPV6 && c->cmsg_type == IPV6_HOPLIMIT) {
+            memcpy(&value, d, sizeof value);
+            net_tlv_int(&o, NET_CM_HOPLIMIT, value);
+        }
+    }
+    if (truncated) net_tlv(&o, NET_CM_TRUNC, NULL, 0);
+    if (m.dwFlags & MSG_CTRUNC) net_tlv(&o, NET_CM_CTRUNC, NULL, 0);
+    net_put16((unsigned char *)meta, (unsigned)o.at);
+    *mlen = o.at;
+    return (int64_t)got;
+}
+
+/* the source (PKTINFO) alone is said: Winsock sets no traffic class or
+   segment size this way that POSIX's records name */
+int64_t sys_net_sendmsg(int h, const char *const *bufs, const int64_t *lens, int count, int flags,
+                        const char *meta, int mn) {
+    struct sockaddr_storage ss;
+    int len = 0, at, alen;
+    WSABUF small[NET_BUFS], *b;
+    WSAMSG m;
+    union { WSACMSGHDR align; char bytes[256]; } control;
+    const unsigned char *p = (const unsigned char *)meta;
+    DWORD sent = 0;
+    size_t used = 0;
+    NET_SOCK(s, h);
+    if (mn < 1 || count < 0) return -EINVAL;
+    alen = p[0] == 4 ? 7 : p[0] == 6 ? 27 : p[0] == 1 && mn >= 3 ? 3 + (int)net_get16(p + 1) : 1;
+    if (alen > mn) return -EINVAL;
+    if (p[0] != 0) {
+        int r = net_addr_in(meta, alen, &ss, &len);
+        if (r < 0) return r;
+    }
+    memset(&m, 0, sizeof m);
+    memset(&control, 0, sizeof control);
+    m.name = p[0] != 0 ? (LPSOCKADDR)&ss : NULL;
+    m.namelen = len;
+    for (at = alen; at + 2 <= mn; ) {
+        int type = p[at], vn = p[at + 1];
+        const unsigned char *v = p + at + 2;
+        if (at + 2 + vn > mn) return -EINVAL;
+        WSACMSGHDR *c = (WSACMSGHDR *)(void *)(control.bytes + used);
+        if (type == NET_CM_PKTINFO && vn >= 5) {
+            struct sockaddr_storage src;
+            int sl, r = net_addr_in((const char *)v + 4, vn - 4, &src, &sl);
+            if (r < 0) return r;
+            if (src.ss_family == AF_INET6) {
+                IN6_PKTINFO pi;
+                memset(&pi, 0, sizeof pi);
+                pi.ipi6_addr = ((struct sockaddr_in6 *)(void *)&src)->sin6_addr;
+                pi.ipi6_ifindex = net_get32(v);
+                if (used + WSA_CMSG_SPACE(sizeof pi) > sizeof control.bytes) return -EINVAL;
+                c->cmsg_level = IPPROTO_IPV6; c->cmsg_type = IPV6_PKTINFO; c->cmsg_len = WSA_CMSG_LEN(sizeof pi);
+                memcpy(WSA_CMSG_DATA(c), &pi, sizeof pi);
+                used += WSA_CMSG_SPACE(sizeof pi);
+            } else {
+                IN_PKTINFO pi;
+                memset(&pi, 0, sizeof pi);
+                pi.ipi_addr = ((struct sockaddr_in *)(void *)&src)->sin_addr;
+                pi.ipi_ifindex = net_get32(v);
+                if (used + WSA_CMSG_SPACE(sizeof pi) > sizeof control.bytes) return -EINVAL;
+                c->cmsg_level = IPPROTO_IP; c->cmsg_type = IP_PKTINFO; c->cmsg_len = WSA_CMSG_LEN(sizeof pi);
+                memcpy(WSA_CMSG_DATA(c), &pi, sizeof pi);
+                used += WSA_CMSG_SPACE(sizeof pi);
+            }
+        } else if (type == NET_CM_TCLASS || type == NET_CM_SEGMENT) {
+            return -ENOPROTOOPT;
+        } else return -EINVAL;
+        at += 2 + vn;
+    }
+    m.Control.buf = used ? control.bytes : NULL;
+    m.Control.len = (ULONG)used;
+    if (count < 0 || !(b = net_wsabufs(bufs, lens, count, small))) return -ENOMEM;
+    m.lpBuffers = b;
+    m.dwBufferCount = (DWORD)count;
+    int t = net_dontwait(s, flags);
+    int r = WSASendMsg(s->s, &m, (DWORD)net_send_flags(flags), &sent, NULL, NULL);
+    int e = r == SOCKET_ERROR ? WSAGetLastError() : 0;
+    net_dontwait_end(s, t);
+    if (b != small) free(b);
+    return r == SOCKET_ERROR ? net_wsa(e) : (int64_t)sent;
+}
+
+/* Winsock has no batches: one datagram at a time, the second and later
+   without waiting */
+#define NET_BATCH 64
+int sys_net_recvmmsg(int h, char *buf, const int64_t *offs, const int64_t *lens, int count, int flags,
+                     char *meta, int cap) {
+    NetOut o = { (unsigned char *)meta, 0, cap };
+    int i;
+    if (count <= 0) return -EINVAL;
+    if (count > NET_BATCH) count = NET_BATCH;
+    for (i = 0; i < count; i++) {
+        char addr[NET_ADDR_MAX];
+        int alen = 0;
+        if (o.at + 5 + NET_ADDR_MAX > o.cap) break;
+        int64_t got = sys_net_recvfrom(h, buf + offs[i], lens[i], flags | (i > 0 ? NET_MSG_DONTWAIT : 0), addr, sizeof addr, &alen);
+        if (got < 0) return i > 0 ? i : (int)got;
+        net_put32(o.p + o.at, (uint32_t)got);
+        o.p[o.at + 4] = 0;
+        memcpy(o.p + o.at + 5, addr, (size_t)alen);
+        o.at += 5 + alen;
+    }
+    return i;
+}
+
+int sys_net_sendmmsg(int h, const char *const *bufs, const int64_t *lens, int count, int flags,
+                     const char *const *addrs, const int *alens) {
+    int i;
+    if (count <= 0) return -EINVAL;
+    if (count > NET_BATCH) count = NET_BATCH;
+    for (i = 0; i < count; i++) {
+        int64_t r = alens[i] > 1 ? sys_net_sendto(h, bufs[i], lens[i], flags | (i > 0 ? NET_MSG_DONTWAIT : 0), addrs[i], alens[i])
+                                 : sys_net_send(h, bufs[i], lens[i], flags | (i > 0 ? NET_MSG_DONTWAIT : 0));
+        if (r < 0) return i > 0 ? i : (int)r;
+    }
+    return i;
+}
+
+int sys_net_shutdown(int h, int how) {
+    if (how < 0 || how > 2) return -EINVAL;
+    return sys_shutdown(h, how) == 0 ? 0 : net_last();
+}
+
+int sys_net_close(int h) {
+    if (!sock_of(h)) return -ENOTSOCK;
+    return sys_close_fd(h) == 0 ? 0 : net_last();
+}
+
+int sys_net_local(int h, char *addr, int cap) {
+    struct sockaddr_storage ss;
+    int len = sizeof ss;
+    NET_SOCK(s, h);
+    if (s->pair) return net_unnamed(AF_UNIX, addr, cap);
+    if (getsockname(s->s, (struct sockaddr *)&ss, &len) != 0) {
+        if (WSAGetLastError() == WSAEINVAL && s->domain >= 0) return net_unnamed(s->domain, addr, cap);
+        return NET_WSA();
+    }
+    return net_addr_out((struct sockaddr *)&ss, len, addr, cap);
+}
+
+int sys_net_peer(int h, char *addr, int cap) {
+    struct sockaddr_storage ss;
+    int len = sizeof ss;
+    NET_SOCK(s, h);
+    if (s->pair) return net_unnamed(AF_UNIX, addr, cap);
+    if (getpeername(s->s, (struct sockaddr *)&ss, &len) != 0) return NET_WSA();
+    return net_addr_out((struct sockaddr *)&ss, len, addr, cap);
+}
+
+static int net_opt_name(int opt, int af, int *level, int *name) {
+    int v6 = af == AF_INET6;
+    switch (opt) {
+    case NET_OPT_EXCLUSIVEADDRUSE: *level = SOL_SOCKET; *name = SO_EXCLUSIVEADDRUSE; return 0;
+    case NET_OPT_KEEPALIVE: *level = SOL_SOCKET; *name = SO_KEEPALIVE; return 0;
+    case NET_OPT_KEEPIDLE: *level = IPPROTO_TCP; *name = TCP_KEEPALIVE; return 0;
+    case NET_OPT_KEEPINTVL: *level = IPPROTO_TCP; *name = TCP_KEEPINTVL; return 0;
+    case NET_OPT_KEEPCNT: *level = IPPROTO_TCP; *name = TCP_KEEPCNT; return 0;
+    case NET_OPT_SNDBUF: *level = SOL_SOCKET; *name = SO_SNDBUF; return 0;
+    case NET_OPT_RCVBUF: *level = SOL_SOCKET; *name = SO_RCVBUF; return 0;
+    case NET_OPT_BROADCAST: *level = SOL_SOCKET; *name = SO_BROADCAST; return 0;
+    case NET_OPT_OOBINLINE: *level = SOL_SOCKET; *name = SO_OOBINLINE; return 0;
+    case NET_OPT_DONTROUTE: *level = SOL_SOCKET; *name = SO_DONTROUTE; return 0;
+    case NET_OPT_DEBUG: *level = SOL_SOCKET; *name = SO_DEBUG; return 0;
+    case NET_OPT_ACCEPTCONN: *level = SOL_SOCKET; *name = SO_ACCEPTCONN; return 0;
+    case NET_OPT_NODELAY: *level = IPPROTO_TCP; *name = TCP_NODELAY; return 0;
+    case NET_OPT_FASTOPEN: *level = IPPROTO_TCP; *name = TCP_FASTOPEN; return 0;
+    case NET_OPT_V6ONLY: *level = IPPROTO_IPV6; *name = IPV6_V6ONLY; return 0;
+    case NET_OPT_TTL:
+        if (v6) { *level = IPPROTO_IPV6; *name = IPV6_UNICAST_HOPS; } else { *level = IPPROTO_IP; *name = IP_TTL; }
+        return 0;
+    case NET_OPT_TCLASS:
+        if (v6) { *level = IPPROTO_IPV6; *name = IPV6_TCLASS; } else { *level = IPPROTO_IP; *name = IP_TOS; }
+        return 0;
+    case NET_OPT_DONTFRAG:
+        if (v6) { *level = IPPROTO_IPV6; *name = IPV6_DONTFRAG; } else { *level = IPPROTO_IP; *name = IP_DONTFRAGMENT; }
+        return 0;
+    case NET_OPT_MTU:
+        if (v6) { *level = IPPROTO_IPV6; *name = IPV6_MTU; } else { *level = IPPROTO_IP; *name = IP_MTU; }
+        return 0;
+    case NET_OPT_MCAST_TTL:
+        if (v6) { *level = IPPROTO_IPV6; *name = IPV6_MULTICAST_HOPS; } else { *level = IPPROTO_IP; *name = IP_MULTICAST_TTL; }
+        return 0;
+    case NET_OPT_MCAST_LOOP:
+        if (v6) { *level = IPPROTO_IPV6; *name = IPV6_MULTICAST_LOOP; } else { *level = IPPROTO_IP; *name = IP_MULTICAST_LOOP; }
+        return 0;
+    case NET_OPT_RECV_PKTINFO:
+        if (v6) { *level = IPPROTO_IPV6; *name = IPV6_PKTINFO; } else { *level = IPPROTO_IP; *name = IP_PKTINFO; }
+        return 0;
+    case NET_OPT_RECV_TCLASS:
+        if (v6) { *level = IPPROTO_IPV6; *name = IPV6_RECVTCLASS; } else { *level = IPPROTO_IP; *name = IP_RECVTOS; }
+        return 0;
+    case NET_OPT_RECV_HOPLIMIT:
+        if (v6) { *level = IPPROTO_IPV6; *name = IPV6_HOPLIMIT; } else { *level = IPPROTO_IP; *name = IP_RECVTTL; }
+        return 0;
+    default:
+        return -ENOPROTOOPT;
+    }
+}
+static int net_sock_family(Sock *s) {
+    if (s->domain >= 0) return s->domain;
+    struct sockaddr_storage ss;
+    int len = sizeof ss;
+    return getsockname(s->s, (struct sockaddr *)&ss, &len) == 0 ? ss.ss_family : -1;
+}
+
+/* SO_REUSEADDR is what POSIX's means, which is Winsock's own way: it is
+   only remembered (sys_setsockopt) */
+int64_t sys_net_getopt(int h, int opt) {
+    int level, name, value = 0, len = sizeof value;
+    NET_SOCK(s, h);
+    int af = net_sock_family(s);
+    switch (opt) {
+    case NET_OPT_REUSEADDR: return s->reuseaddr;
+    case NET_OPT_LINGER: {
+        struct linger l;
+        len = sizeof l;
+        if (getsockopt(s->s, SOL_SOCKET, SO_LINGER, (char *)&l, &len) != 0) return NET_WSA();
+        return l.l_onoff ? (int64_t)l.l_linger + 1 : 0;
+    }
+    case NET_OPT_ERROR: {
+        if (getsockopt(s->s, SOL_SOCKET, SO_ERROR, (char *)&value, &len) != 0) return NET_WSA();
+        if (value) return errno_of_wsa(value);
+        /* a connected datagram socket hears that its peer's port is
+           unreachable on its next receive, never in SO_ERROR, where POSIX
+           keeps it until it is read: a receive that peeks finds it, and
+           takes it, as reading SO_ERROR does (sys_getsockopt) */
+        if (s->type == SOCK_DGRAM && s->connected) {
+            u_long on = 1, off = (u_long)s->nonblocking;
+            char byte;
+            ioctlsocket(s->s, FIONBIO, &on);
+            if (recv(s->s, &byte, 1, MSG_PEEK) == SOCKET_ERROR && WSAGetLastError() == WSAECONNRESET) value = ECONNREFUSED;
+            ioctlsocket(s->s, FIONBIO, &off);
+            return value;
+        }
+        return 0;
+    }
+    case NET_OPT_TYPE: return net_kind_of(s->type);
+    case NET_OPT_NREAD: case NET_OPT_ATMARK: {
+        int r = sys_socket_query(h, opt == NET_OPT_NREAD ? 0 : 1);
+        return r < 0 ? net_last() : r;
+    }
+    case NET_OPT_DOMAIN:
+        return af == AF_INET ? NET_INET : af == AF_INET6 ? NET_INET6 : af == AF_UNIX ? NET_UNIX : -EBADF;
+    case NET_OPT_USER_TIMEOUT: {
+        DWORD seconds = 0;
+        len = sizeof seconds;
+        if (getsockopt(s->s, IPPROTO_TCP, TCP_MAXRT, (char *)&seconds, &len) != 0) return NET_WSA();
+        return (int64_t)seconds * 1000;
+    }
+    case NET_OPT_MCAST_IF: {
+        DWORD v = 0;
+        len = sizeof v;
+        if (getsockopt(s->s, af == AF_INET6 ? IPPROTO_IPV6 : IPPROTO_IP, af == AF_INET6 ? IPV6_MULTICAST_IF : IP_MULTICAST_IF,
+                       (char *)&v, &len) != 0) return NET_WSA();
+        return af == AF_INET6 ? (int64_t)v : (int64_t)ntohl(v);
+    }
+    default: break;
+    }
+    int r = net_opt_name(opt, af, &level, &name);
+    if (r < 0) return r;
+    if (getsockopt(s->s, level, name, (char *)&value, &len) != 0) return NET_WSA();
+    return value;
+}
+
+int sys_net_setopt(int h, int opt, int64_t v) {
+    int level, name, value = (int)v;
+    NET_SOCK(s, h);
+    int af = net_sock_family(s);
+    switch (opt) {
+    case NET_OPT_REUSEADDR: return sys_setsockopt(h, SOL_SOCKET, SO_REUSEADDR, value) == 0 ? 0 : net_last();
+    case NET_OPT_LINGER: {
+        struct linger l;
+        l.l_onoff = v >= 0;
+        l.l_linger = (u_short)(v >= 0 ? v : 0);
+        return setsockopt(s->s, SOL_SOCKET, SO_LINGER, (const char *)&l, sizeof l) == 0 ? 0 : NET_WSA();
+    }
+    case NET_OPT_USER_TIMEOUT: {
+        DWORD seconds = v <= 0 ? 0 : (DWORD)((v + 999) / 1000);
+        return setsockopt(s->s, IPPROTO_TCP, TCP_MAXRT, (const char *)&seconds, sizeof seconds) == 0 ? 0 : NET_WSA();
+    }
+    case NET_OPT_MCAST_IF: {
+        DWORD d = af == AF_INET6 ? (DWORD)value : htonl((DWORD)value);
+        return setsockopt(s->s, af == AF_INET6 ? IPPROTO_IPV6 : IPPROTO_IP, af == AF_INET6 ? IPV6_MULTICAST_IF : IP_MULTICAST_IF,
+                          (const char *)&d, sizeof d) == 0 ? 0 : NET_WSA();
+    }
+    case NET_OPT_ERROR: case NET_OPT_TYPE: case NET_OPT_NREAD: case NET_OPT_ATMARK: case NET_OPT_DOMAIN:
+    case NET_OPT_MTU: case NET_OPT_ACCEPTCONN:
+        return -EINVAL;
+    default: break;
+    }
+    int r = net_opt_name(opt, af, &level, &name);
+    if (r < 0) return r;
+    if (setsockopt(s->s, level, name, (const char *)&value, sizeof value) != 0) return NET_WSA();
+    /* kept for remake (sys_setsockopt): a socket made again keeps it */
+    if (s->noptions < SOCK_OPTIONS) {
+        int i;
+        for (i = 0; i < s->noptions; i++) if (s->options[i].level == level && s->options[i].name == name) break;
+        s->options[i].level = level;
+        s->options[i].name = name;
+        s->options[i].value = value;
+        if (i == s->noptions) s->noptions++;
+    }
+    return 0;
+}
+
+/* a membership: the interface (4), the group, a source or the family 0 */
+int sys_net_setopt_bytes(int h, int opt, const char *value, int n) {
+    const unsigned char *p = (const unsigned char *)value;
+    NET_SOCK(s, h);
+    if (opt != NET_OPT_JOIN && opt != NET_OPT_LEAVE) return -ENOPROTOOPT;
+    struct sockaddr_storage group, source;
+    int gl, sl, glen, r, join = opt == NET_OPT_JOIN;
+    if (n < 6) return -EINVAL;
+    unsigned ifindex = net_get32(p);
+    glen = p[4] == 4 ? 7 : p[4] == 6 ? 27 : 0;
+    if (glen == 0 || 4 + glen > n) return -EINVAL;
+    if ((r = net_addr_in(value + 4, glen, &group, &gl)) < 0) return r;
+    if (4 + glen < n && p[4 + glen] != 0) {
+        if ((r = net_addr_in(value + 4 + glen, n - 4 - glen, &source, &sl)) < 0) return r;
+        if (source.ss_family != group.ss_family) return -EINVAL;
+        struct group_source_req gsr;
+        memset(&gsr, 0, sizeof gsr);
+        gsr.gsr_interface = ifindex;
+        memcpy(&gsr.gsr_group, &group, (size_t)gl);
+        memcpy(&gsr.gsr_source, &source, (size_t)sl);
+        return setsockopt(s->s, group.ss_family == AF_INET6 ? IPPROTO_IPV6 : IPPROTO_IP,
+                          join ? MCAST_JOIN_SOURCE_GROUP : MCAST_LEAVE_SOURCE_GROUP, (const char *)&gsr, sizeof gsr) == 0
+            ? 0 : NET_WSA();
+    }
+    if (group.ss_family == AF_INET6) {
+        struct ipv6_mreq mr;
+        mr.ipv6mr_multiaddr = ((struct sockaddr_in6 *)(void *)&group)->sin6_addr;
+        mr.ipv6mr_interface = ifindex;
+        return setsockopt(s->s, IPPROTO_IPV6, join ? IPV6_ADD_MEMBERSHIP : IPV6_DROP_MEMBERSHIP, (const char *)&mr, sizeof mr) == 0
+            ? 0 : NET_WSA();
+    }
+    struct ip_mreq mr;
+    mr.imr_multiaddr = ((struct sockaddr_in *)(void *)&group)->sin_addr;
+    mr.imr_interface.s_addr = htonl(ifindex);   /* 0.0.0.0/8: an interface's index */
+    return setsockopt(s->s, IPPROTO_IP, join ? IP_ADD_MEMBERSHIP : IP_DROP_MEMBERSHIP, (const char *)&mr, sizeof mr) == 0
+        ? 0 : NET_WSA();
+}
+
+int sys_net_getopt_bytes(int h, int opt, char *out, int cap) {
+    (void)out; (void)cap;
+    if (!sock_of(h)) return -ENOTSOCK;
+    (void)opt;
+    return -ENOPROTOOPT;
+}
+
+/* ---- waiting: WSAPoll, which nothing interrupts, in slices of 50 ms
+   where the user's interrupt is caught */
+static int64_t net_now_us(void) { return sys_clock_ns() / 1000; }
+static int net_slice(int64_t deadline) {
+    int64_t left = deadline < 0 ? -1 : deadline - net_now_us();
+    int ms = left < 0 && deadline < 0 ? -1 : left <= 0 ? 0 : left / 1000 >= INT_MAX ? INT_MAX : (int)((left + 999) / 1000);
+    if (interrupt_flag && (ms < 0 || ms > 50)) ms = 50;
+    return ms;
+}
+static short net_wsapoll_events(int events) {
+    return (short)(((events & NET_EV_READ) ? POLLRDNORM : 0) | ((events & NET_EV_WRITE) ? POLLWRNORM : 0) |
+                   ((events & NET_EV_PRI) ? POLLRDBAND : 0));
+}
+static int net_wsapoll_seen(short r) {
+    int e = 0;
+    if (r & POLLRDNORM) e |= NET_EV_READ;
+    if (r & POLLWRNORM) e |= NET_EV_WRITE;
+    if (r & POLLRDBAND) e |= NET_EV_PRI;
+    if (r & POLLHUP) e |= NET_EV_HUP | NET_EV_READ;
+    if (r & POLLERR) e |= NET_EV_ERR | NET_EV_READ | NET_EV_WRITE;
+    if (r & POLLNVAL) e |= NET_EV_ERR;
+    return e;
+}
+
+int sys_net_wait(int h, int events, int64_t microseconds) {
+    WSAPOLLFD p;
+    int64_t deadline = microseconds < 0 ? -1 : net_now_us() + microseconds;
+    int was = interrupt_flag ? (*interrupt_flag & 1) : 0;
+    NET_SOCK(s, h);
+    for (;;) {
+        p.fd = s->s;
+        p.events = net_wsapoll_events(events);
+        p.revents = 0;
+        int k = WSAPoll(&p, 1, net_slice(deadline));
+        if (k == SOCKET_ERROR) return NET_WSA();
+        if (k > 0) return net_wsapoll_seen(p.revents);
+        if (interrupt_flag && (*interrupt_flag & 1) && !was) return -EINTR;
+        if (deadline >= 0 && net_now_us() >= deadline) return 0;
+        s = sock_of(h);
+        if (!s) return -EBADF;
+    }
+}
+
+/* Pollers: the handles, their events and tokens, asked with WSAPoll at
+   each wait (a socket may be made again under its handle: sys_connect) */
+typedef struct { int used, n, cap; int *hs, *events, *tokens; } NetPoller;
+static NetPoller *net_pollers;
+static int net_npollers, net_pollers_cap;
+static NetPoller *net_poller(int p) {
+    return p >= 0 && p < net_npollers && net_pollers[p].used ? &net_pollers[p] : NULL;
+}
+
+int sys_net_poller_new(int portable) {
+    int i;
+    (void)portable;
+    for (i = 0; i < net_npollers; i++) if (!net_pollers[i].used) break;
+    if (i == net_npollers) {
+        if (net_npollers == net_pollers_cap) {
+            int cap = net_pollers_cap ? net_pollers_cap * 2 : 8;
+            NetPoller *bigger = realloc(net_pollers, (size_t)cap * sizeof *bigger);
+            if (!bigger) return -ENOMEM;
+            net_pollers = bigger;
+            net_pollers_cap = cap;
+        }
+        net_pollers[net_npollers++].used = 0;
+    }
+    memset(&net_pollers[i], 0, sizeof net_pollers[i]);
+    net_pollers[i].used = 1;
+    return i;
+}
+
+int sys_net_poller_ctl(int p, int h, int events, int token) {
+    NetPoller *q = net_poller(p);
+    int i;
+    if (!q) return -EBADF;
+    if (token < 0) return -EINVAL;
+    for (i = 0; i < q->n; i++) if (q->hs[i] == h) break;
+    if (events == 0) {
+        if (i < q->n) { q->n--; q->hs[i] = q->hs[q->n]; q->events[i] = q->events[q->n]; q->tokens[i] = q->tokens[q->n]; }
+        return 0;
+    }
+    if (!sock_of(h)) return -ENOTSOCK;
+    if (i == q->n) {
+        if (q->n == q->cap) {
+            int cap = q->cap ? q->cap * 2 : 16;
+            int *hs = realloc(q->hs, (size_t)cap * sizeof *hs);
+            if (!hs) return -ENOMEM;
+            q->hs = hs;
+            int *ev = realloc(q->events, (size_t)cap * sizeof *ev);
+            if (!ev) return -ENOMEM;
+            q->events = ev;
+            int *tk = realloc(q->tokens, (size_t)cap * sizeof *tk);
+            if (!tk) return -ENOMEM;
+            q->tokens = tk;
+            q->cap = cap;
+        }
+        q->n++;
+        q->hs[i] = h;
+    }
+    q->events[i] = events;
+    q->tokens[i] = token;
+    return 0;
+}
+
+int sys_net_poller_wait(int p, char *out, int cap, int64_t microseconds) {
+    NetPoller *q = net_poller(p);
+    unsigned char *o = (unsigned char *)out;
+    int max = cap / 8;
+    int64_t deadline = microseconds < 0 ? -1 : net_now_us() + microseconds;
+    int was = interrupt_flag ? (*interrupt_flag & 1) : 0;
+    if (!q) return -EBADF;
+    if (max <= 0) return -EINVAL;
+    WSAPOLLFD *items = malloc((size_t)(q->n > 0 ? q->n : 1) * sizeof *items);
+    int *which = malloc((size_t)(q->n > 0 ? q->n : 1) * sizeof *which);
+    if (!items || !which) { free(items); free(which); return -ENOMEM; }
+    for (;;) {
+        int got = 0, m = 0;
+        /* a handle that is no longer a socket is seen at once, as an error */
+        for (int i = 0; i < q->n; i++) {
+            Sock *s = sock_of(q->hs[i]);
+            if (!s) {
+                if (got < max) { net_put32(o + 8 * got, (uint32_t)q->tokens[i]); net_put32(o + 8 * got + 4, NET_EV_ERR); got++; }
+                continue;
+            }
+            items[m].fd = s->s;
+            items[m].events = net_wsapoll_events(q->events[i]);
+            items[m].revents = 0;
+            which[m++] = i;
+        }
+        if (got > 0) { free(items); free(which); return got; }
+        int slice = net_slice(deadline), k;
+        if (m > 0) k = WSAPoll(items, (ULONG)m, slice);
+        else { if (slice < 0) slice = 50; Sleep((DWORD)slice); k = 0; }
+        if (k == SOCKET_ERROR) { int e = WSAGetLastError(); free(items); free(which); return net_wsa(e); }
+        if (k > 0) {
+            for (int j = 0; j < m && got < max; j++)
+                if (items[j].revents) {
+                    net_put32(o + 8 * got, (uint32_t)q->tokens[which[j]]);
+                    net_put32(o + 8 * got + 4, (uint32_t)net_wsapoll_seen(items[j].revents));
+                    got++;
+                }
+            free(items);
+            free(which);
+            return got;
+        }
+        if ((interrupt_flag && (*interrupt_flag & 1) && !was) || (deadline >= 0 && net_now_us() >= deadline)) {
+            int interrupted = interrupt_flag && (*interrupt_flag & 1) && !was;
+            free(items);
+            free(which);
+            return interrupted ? -EINTR : 0;
+        }
+    }
+}
+
+int sys_net_poller_close(int p) {
+    NetPoller *q = net_poller(p);
+    if (!q) return -EBADF;
+    free(q->hs);
+    free(q->events);
+    free(q->tokens);
+    memset(q, 0, sizeof *q);
+    return 0;
+}
+
+int sys_net_poller_backend(int p) { return net_poller(p) ? 2 : -EBADF; }
+
+/* ---- names */
+typedef struct { unsigned char *p; size_t at, cap; int failed; } NetBuf;
+static void nb_need(NetBuf *b, size_t n) {
+    if (b->failed || b->at + n <= b->cap) return;
+    size_t cap = b->cap ? b->cap : 256;
+    while (cap < b->at + n) cap *= 2;
+    unsigned char *q = realloc(b->p, cap);
+    if (!q) { b->failed = 1; return; }
+    b->p = q;
+    b->cap = cap;
+}
+static void nb_bytes(NetBuf *b, const void *v, size_t n) {
+    nb_need(b, n);
+    if (b->failed) return;
+    if (n) memcpy(b->p + b->at, v, n);
+    b->at += n;
+}
+static void nb_u8(NetBuf *b, unsigned v) { unsigned char c = (unsigned char)v; nb_bytes(b, &c, 1); }
+static void nb_u16(NetBuf *b, unsigned v) { unsigned char c[2]; net_put16(c, v); nb_bytes(b, c, 2); }
+static void nb_u32(NetBuf *b, uint32_t v) { unsigned char c[4]; net_put32(c, v); nb_bytes(b, c, 4); }
+static void nb_string(NetBuf *b, const char *s) {
+    size_t n = s ? strlen(s) : 0;
+    if (n > 65535) n = 65535;
+    nb_u16(b, (unsigned)n);
+    nb_bytes(b, s, n);
+}
+/* a string of Windows' UTF-16, as WTF-8 */
+static void nb_wide(NetBuf *b, const WCHAR *w) {
+    char *s = w ? text8(w, wcslen(w), NULL) : NULL;
+    nb_string(b, s);
+    free(s);
+}
+static void nb_addr(NetBuf *b, const struct sockaddr *sa, int len) {
+    char a[NET_ADDR_MAX];
+    int k = net_addr_out(sa, len, a, sizeof a);
+    if (k < 0) { a[0] = 0; k = 1; }
+    nb_bytes(b, a, (size_t)k);
+}
+static char *nb_done(NetBuf *b, int *n) {
+    if (b->failed) { free(b->p); return NULL; }
+    *n = (int)b->at;
+    return (char *)b->p;
+}
+static int net_eai(int e) {
+    switch (e) {
+    case WSAHOST_NOT_FOUND: case WSANO_DATA: return 1;
+    case WSATRY_AGAIN: return 2;
+    case WSANO_RECOVERY: return 3;
+    case WSAEAFNOSUPPORT: return 4;
+    case WSATYPE_NOT_FOUND: return 5;
+    case WSA_NOT_ENOUGH_MEMORY: return 6;
+    case WSAEINVAL: return 7;
+    case WSAESOCKTNOSUPPORT: return 8;
+    default: return 9;
+    }
+}
+/* WTF-8 to UTF-16 for a name, NULL for none ("") */
+static int net_wide(const char *s, WCHAR **out) {
+    *out = NULL;
+    if (!s || !*s) return 0;
+    *out = text16(s, strlen(s), NULL);
+    return *out ? 0 : -1;
+}
+
+char *sys_net_resolve(const char *host, const char *service, int family, int kind, int flags, int *n) {
+    NetBuf b = { NULL, 0, 0, 0 };
+    ADDRINFOW hints, *res = NULL, *ai;
+    WCHAR *h16, *s16;
+    unsigned count = 0;
+    if (winsock() != 0) { nb_u32(&b, (uint32_t)-ENOSYS); return nb_done(&b, n); }
+    if (net_wide(host, &h16) != 0) { nb_u32(&b, 1); return nb_done(&b, n); }
+    if (net_wide(service, &s16) != 0) { free(h16); nb_u32(&b, 5); return nb_done(&b, n); }
+    memset(&hints, 0, sizeof hints);
+    hints.ai_family = family == 1 ? AF_INET : family == 2 ? AF_INET6 : AF_UNSPEC;
+    hints.ai_socktype = kind == 1 ? SOCK_STREAM : kind == 2 ? SOCK_DGRAM : 0;
+    hints.ai_flags = ((flags & 1) ? AI_PASSIVE : 0) | ((flags & 2) ? AI_NUMERICHOST : 0) |
+                     ((flags & 4) ? AI_NUMERICSERV : 0) | ((flags & 8) ? AI_ADDRCONFIG : 0) |
+                     ((flags & 16) ? AI_CANONNAME : 0);
+    int e = GetAddrInfoW(h16, s16, &hints, &res);
+    free(h16);
+    free(s16);
+    if (e != 0) { nb_u32(&b, (uint32_t)net_eai(e)); return nb_done(&b, n); }
+    for (ai = res; ai; ai = ai->ai_next)
+        if ((ai->ai_family == AF_INET || ai->ai_family == AF_INET6) && count < 65535) count++;
+    nb_u32(&b, 0);
+    nb_u16(&b, count);
+    count = 0;
+    for (ai = res; ai && count < 65535; ai = ai->ai_next) {
+        if (ai->ai_family != AF_INET && ai->ai_family != AF_INET6) continue;
+        int k = net_kind_of(ai->ai_socktype);
+        nb_u8(&b, k < 0 ? 255 : (unsigned)k);
+        nb_u8(&b, (unsigned)ai->ai_protocol & 255);
+        nb_addr(&b, ai->ai_addr, (int)ai->ai_addrlen);
+        count++;
+    }
+    nb_wide(&b, res && (flags & 16) ? res->ai_canonname : NULL);
+    FreeAddrInfoW(res);
+    return nb_done(&b, n);
+}
+
+char *sys_net_nameinfo(const char *addr, int an, int flags, int *n) {
+    NetBuf b = { NULL, 0, 0, 0 };
+    struct sockaddr_storage ss;
+    WCHAR host[NI_MAXHOST], serv[NI_MAXSERV];
+    int len, r;
+    if (winsock() != 0) { nb_u32(&b, (uint32_t)-ENOSYS); return nb_done(&b, n); }
+    if ((r = net_addr_in(addr, an, &ss, &len)) < 0) { nb_u32(&b, (uint32_t)r); return nb_done(&b, n); }
+    int f = ((flags & 1) ? NI_NUMERICHOST : 0) | ((flags & 2) ? NI_NUMERICSERV : 0) |
+            ((flags & 4) ? NI_NAMEREQD : 0) | ((flags & 8) ? NI_DGRAM : 0) | ((flags & 16) ? NI_NOFQDN : 0);
+    int e = GetNameInfoW((struct sockaddr *)&ss, len, host, NI_MAXHOST, serv, NI_MAXSERV, f);
+    if (e != 0) { nb_u32(&b, (uint32_t)net_eai(e)); return nb_done(&b, n); }
+    nb_u32(&b, 0);
+    nb_wide(&b, host);
+    nb_wide(&b, serv);
+    return nb_done(&b, n);
+}
+
+/* the adapters, NULL with *e the error */
+static IP_ADAPTER_ADDRESSES *net_adapters(int *e) {
+    ULONG size = 16384, r = ERROR_BUFFER_OVERFLOW;
+    IP_ADAPTER_ADDRESSES *aa = NULL;
+    for (int tries = 0; tries < 4 && r == ERROR_BUFFER_OVERFLOW; tries++) {
+        free(aa);
+        aa = malloc(size);
+        if (!aa) { *e = ENOMEM; return NULL; }
+        r = GetAdaptersAddresses(AF_UNSPEC, GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER,
+                                 NULL, aa, &size);
+    }
+    if (r != NO_ERROR) { free(aa); *e = r == ERROR_NO_DATA ? 0 : errno_of_win(r); return NULL; }
+    return aa;
+}
+static unsigned net_adapter_index(const IP_ADAPTER_ADDRESSES *a) { return a->IfIndex ? a->IfIndex : a->Ipv6IfIndex; }
+
+char *sys_net_interfaces(int *n) {
+    NetBuf b = { NULL, 0, 0, 0 };
+    int e = 0;
+    unsigned count = 0;
+    IP_ADAPTER_ADDRESSES *all = net_adapters(&e), *a;
+    if (!all && e) { nb_u32(&b, (uint32_t)net_fail(e)); return nb_done(&b, n); }
+    for (a = all; a; a = a->Next) count++;
+    nb_u32(&b, 0);
+    nb_u16(&b, count);
+    for (a = all; a; a = a->Next) {
+        unsigned flags = 0, naddr = 0;
+        if (a->OperStatus == IfOperStatusUp) flags |= 1 | 2;
+        if (a->IfType == IF_TYPE_SOFTWARE_LOOPBACK) flags |= 4;
+        if (!(a->Flags & IP_ADAPTER_NO_MULTICAST)) flags |= 8;
+        if (a->IfType == IF_TYPE_PPP) flags |= 16;
+        if (a->IfType == IF_TYPE_ETHERNET_CSMACD || a->IfType == IF_TYPE_IEEE80211) flags |= 32;
+        nb_wide(&b, a->FriendlyName);
+        nb_u32(&b, net_adapter_index(a));
+        nb_u32(&b, flags);
+        nb_u32(&b, a->Mtu == (ULONG)-1 ? 0 : a->Mtu);
+        unsigned hw = a->PhysicalAddressLength <= 32 ? a->PhysicalAddressLength : 0;
+        nb_u8(&b, hw);
+        nb_bytes(&b, a->PhysicalAddress, hw);
+        for (IP_ADAPTER_UNICAST_ADDRESS *u = a->FirstUnicastAddress; u; u = u->Next) naddr++;
+        nb_u16(&b, naddr);
+        for (IP_ADAPTER_UNICAST_ADDRESS *u = a->FirstUnicastAddress; u; u = u->Next) {
+            nb_u8(&b, u->OnLinkPrefixLength);
+            nb_addr(&b, u->Address.lpSockaddr, u->Address.iSockaddrLength);
+        }
+    }
+    free(all);
+    return nb_done(&b, n);
+}
+
+/* an interface by the name it shows (its friendly name) */
+int sys_net_if_index(const char *name) {
+    int e = 0, found = 0;
+    IP_ADAPTER_ADDRESSES *all = net_adapters(&e), *a;
+    for (a = all; a && !found; a = a->Next) {
+        char *s = text8(a->FriendlyName, wcslen(a->FriendlyName), NULL);
+        if (s && strcmp(s, name) == 0) found = (int)net_adapter_index(a);
+        free(s);
+    }
+    free(all);
+    return found;
+}
+
+char *sys_net_if_name(int index) {
+    int e = 0;
+    char *found = NULL;
+    IP_ADAPTER_ADDRESSES *all = net_adapters(&e), *a;
+    for (a = all; a && !found; a = a->Next)
+        if ((int)net_adapter_index(a) == index && index > 0) found = text8(a->FriendlyName, wcslen(a->FriendlyName), NULL);
+    free(all);
+    return found;
+}
+
+/* TransmitFile wants an overlapped wait of its own; the library copies */
+int64_t sys_net_sendfile(int h, int fd, int64_t offset, int64_t n) {
+    (void)h; (void)fd; (void)offset; (void)n;
+    return -ENOSYS;
+}
+
+/* IcmpSendEcho2 and Icmp6SendEcho2 (iphlpapi), which need no privilege */
+static int net_icmp_status(ULONG status) {
+    switch (status) {
+    case IP_SUCCESS: return 0;
+    case IP_REQ_TIMED_OUT: return ETIMEDOUT;
+    case IP_DEST_NET_UNREACHABLE: return ENETUNREACH;
+    case IP_DEST_HOST_UNREACHABLE: case IP_DEST_PROT_UNREACHABLE: case IP_DEST_PORT_UNREACHABLE:
+    case IP_TTL_EXPIRED_TRANSIT: case IP_TTL_EXPIRED_REASSEM: return EHOSTUNREACH;
+    case IP_NO_RESOURCES: case IP_BUF_TOO_SMALL: return ENOBUFS;
+    default: return EIO;
+    }
+}
+int sys_net_icmp_echo(const char *addr, int an, const char *payload, int pn, int64_t microseconds,
+                      char *out, int cap) {
+    struct sockaddr_storage ss;
+    int len, r = net_addr_in(addr, an, &ss, &len);
+    unsigned char *o = (unsigned char *)out;
+    if (r < 0) return r;
+    if (cap < 5 + NET_ADDR_MAX || pn < 0 || pn > 65500) return -EINVAL;
+    DWORD ms = microseconds < 0 ? 4000 : microseconds / 1000 >= 0x7fffffff ? 0x7fffffff : (DWORD)((microseconds + 999) / 1000);
+    if (ms == 0) ms = 1;
+    DWORD size = (DWORD)(sizeof(ICMPV6_ECHO_REPLY) + sizeof(ICMP_ECHO_REPLY) + (size_t)pn + 64);
+    void *reply = malloc(size);
+    if (!reply) return -ENOMEM;
+    int result;
+    if (ss.ss_family == AF_INET) {
+        HANDLE h = IcmpCreateFile();
+        if (h == INVALID_HANDLE_VALUE) { free(reply); return net_fail(errno_of_win(GetLastError())); }
+        DWORD k = IcmpSendEcho2(h, NULL, NULL, NULL, ((struct sockaddr_in *)(void *)&ss)->sin_addr.s_addr,
+                                (LPVOID)(uintptr_t)payload, (WORD)pn, NULL, reply, size, ms);
+        DWORD e = GetLastError();
+        IcmpCloseHandle(h);
+        if (k == 0) { free(reply); return net_fail(e == IP_REQ_TIMED_OUT ? ETIMEDOUT : net_icmp_status(e) ? net_icmp_status(e) : EIO); }
+        ICMP_ECHO_REPLY *rep = reply;
+        if (rep->Status != IP_SUCCESS) { int x = net_icmp_status(rep->Status); free(reply); return net_fail(x); }
+        struct sockaddr_in from;
+        memset(&from, 0, sizeof from);
+        from.sin_family = AF_INET;
+        from.sin_addr.s_addr = rep->Address;
+        net_put32(o, rep->RoundTripTime * 1000u);
+        o[4] = rep->Options.Ttl;
+        int a = net_addr_out((struct sockaddr *)&from, sizeof from, out + 5, cap - 5);
+        result = a < 0 ? a : 5 + a;
+    } else if (ss.ss_family == AF_INET6) {
+        HANDLE h = Icmp6CreateFile();
+        struct sockaddr_in6 source;
+        memset(&source, 0, sizeof source);
+        source.sin6_family = AF_INET6;
+        if (h == INVALID_HANDLE_VALUE) { free(reply); return net_fail(errno_of_win(GetLastError())); }
+        DWORD k = Icmp6SendEcho2(h, NULL, NULL, NULL, &source, (struct sockaddr_in6 *)(void *)&ss,
+                                 (LPVOID)(uintptr_t)payload, (WORD)pn, NULL, reply, size, ms);
+        DWORD e = GetLastError();
+        IcmpCloseHandle(h);
+        if (k == 0) { free(reply); return net_fail(e == IP_REQ_TIMED_OUT ? ETIMEDOUT : net_icmp_status(e) ? net_icmp_status(e) : EIO); }
+        ICMPV6_ECHO_REPLY *rep = reply;
+        if (rep->Status != IP_SUCCESS) { int x = net_icmp_status(rep->Status); free(reply); return net_fail(x); }
+        struct sockaddr_in6 from;
+        memset(&from, 0, sizeof from);
+        from.sin6_family = AF_INET6;
+        memcpy(&from.sin6_addr, rep->Address.sin6_addr, 16);
+        from.sin6_scope_id = rep->Address.sin6_scope_id;
+        net_put32(o, rep->RoundTripTime * 1000u);
+        o[4] = 0;
+        int a = net_addr_out((struct sockaddr *)&from, sizeof from, out + 5, cap - 5);
+        result = a < 0 ? a : 5 + a;
+    } else result = -EAFNOSUPPORT;
+    free(reply);
+    return result;
 }
 
 /* ---------------------------------------------------------------- processes */

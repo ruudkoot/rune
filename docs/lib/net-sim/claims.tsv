@@ -1,0 +1,3 @@
+name	kind	signature	realisations	status	origin	source
+SIM_NET	signature			required	declared	lib/net/sim/sim_net_sig.sml
+SimNet	structure	SIM_NET		required	claimed	lib/net/sim/sim_net.sml
