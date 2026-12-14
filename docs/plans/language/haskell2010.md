@@ -183,9 +183,15 @@ testing harness so make sure you adapt to it", a merge by the owner's answer the
 That is D41 read by the levels: all of them, about 2,400 s of CPU, would pass the milestone's budget and push E3's
 programs out of it (`bin/rune-test levels`: 11,186.5 s of 11,500, no problem). Master's nine Shm primitives come before
 D21's, D22's and D29's, and the fingerprint moved once more, which M3's check takes under D21's and D29's lines (the key
-M0m). From the merge on, a tip is pushed after the level milestone, the level campaign of what changed since the last
-push, and M3's check; an agent's gate is the level campaign of what its branch changed (`--level campaign --changed
-haskell2010`) and M3's check. *Found while implementing*, below the table, has what the work found that the roadmap had
+M0m). The merge pushed (`319881da8`) after the level milestone (13,184 of 13,184) and M3's check (53 of 53); the level
+campaign, stopped at 46,358 of 56,073 with the machine at load 40 and over, found one defect of the merge, the
+manifest's two lines of the program master's `c8a4b4d72` changed (`319881da8`, its two shards passing). Its other 28
+failures were runs past their time at that load, the four Windows text tests, which pass alone but pass the helper's
+120 s together, and the three sanitizer builds under the lead's address-space limit. From then on, a tip is pushed
+after the level milestone and M3's check, and an agent's gate is the level milestone of what its branch changed
+(`--level milestone --changed haskell2010`) and M3's check: campaigns, each agent's of rhc's 20,844 tests and the
+lead's of every tip, held the machine at load 40 and over, ran each other past their time and kept the work from
+merging. The level campaign runs at a milestone's close, or when the owner asks. *Found while implementing*, below the table, has what the work found that the roadmap had
 wrong or did not know.
 
 | Milestone | Track | Size | Rests on | Status |
