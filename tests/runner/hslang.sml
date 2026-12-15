@@ -158,6 +158,14 @@ struct
      the Core simplifier and Sestoft's trees (D34) on both bytecodes *)
   val rhcFlags = case OS.Process.getEnv "RUNE_HS_RHC_FLAGS" of SOME f => if f = "" then "" else " " ^ f | NONE => ""
 
+  (* a permission refusal (NAME.err.perm) cannot be seen by root: its runs
+     (lang/WAY) need the capability unprivileged, and are skipped without
+     it, with that reason (the lead's ruling 32); its compiles and checks
+     need nothing *)
+  fun unprivileged kind (p : Lang.program) =
+    if String.isPrefix "lang/" kind andalso kind <> "lang/typecheck" andalso String.isSubstring ".err.perm" (#name p)
+    then ["unprivileged"] else []
+
   val rhc : Lang.suite =
     {group = "hs", lang = "tests/hs/lang", errors = "tests/hs/errors", accept = SOME "tests/hs/accept",
      suffixes = suffixes, mains = mains,
@@ -174,10 +182,8 @@ struct
      typecheck = SOME "bin/rhc --typecheck-only", stackDone = false, components = fn _ => ["rhc"],
      compileTags = fn _ => ["hs"], errorTags = fn _ => ["hs"], typecheckTags = ["hs"],
      wayTags = fn (w : Lang.way) => ["hs"],
-     (* a permission refusal (NAME.err.perm) cannot be seen by root: skipped
-        there, with that reason (the lead's ruling 32) *)
-     needs = fn (n : string) => Test.needs ["bin/rhc"] o Test.requires (if String.isSubstring ".err.perm" n then ["unprivileged"] else []),
-     wayNeeds = fn _ => fn t => t,
+     needs = fn (_ : string) => Test.needs ["bin/rhc"],
+     wayNeeds = fn _ => fn t => t, requires = unprivileged,
      selected = fn _ => fn _ => true, pending = HsConformance.pending, programTags = tiers}
 
   (* ---- the 2010 suites (the haskell2010 roadmap's M1, D38 and D41): the
@@ -223,8 +229,8 @@ struct
      typecheck = SOME (rhc2010 ^ " --typecheck-only"), stackDone = false, components = fn _ => ["rhc"],
      compileTags = fn _ => ["hs"], errorTags = fn _ => ["hs"], typecheckTags = ["hs"],
      wayTags = fn (w : Lang.way) => ["hs"],
-     needs = fn (n : string) => Test.needs ["bin/rhc"] o Test.requires (if String.isSubstring ".err.perm" n then ["unprivileged"] else []),
-     wayNeeds = fn _ => fn t => t,
+     needs = fn (_ : string) => Test.needs ["bin/rhc"],
+     wayNeeds = fn _ => fn t => t, requires = unprivileged,
      selected = selected, pending = HsConformance.pending2010, programTags = programTags}
   val rhcOwn2010 = suite2010 ("hs2010", "tests/hs2010", fn _ => fn _ => true, tiers)
   val rhcShared2010 =
@@ -253,7 +259,7 @@ struct
      compileTags = fn _ => ["hs"], errorTags = fn _ => ["hs"], typecheckTags = ["hs"],
      wayTags = fn (w : Lang.way) => ["hs"],
      needs = fn (_ : string) => Test.needs ["bin/rhc"],
-     wayNeeds = fn _ => fn t => t,
+     wayNeeds = fn _ => fn t => t, requires = unprivileged,
      selected = fn _ => fn _ => true, pending = fn _ => NONE, programTags = tiers}
 
   val capabilities =
@@ -278,7 +284,8 @@ struct
      typecheck = SOME (stubCompile ^ " --typecheck-only"), stackDone = false, components = fn _ => ["rhc"],
      compileTags = fn _ => runnerTags, errorTags = fn _ => runnerTags, typecheckTags = runnerTags,
      wayTags = fn _ => runnerTags, needs = fn _ => fn t => t, wayNeeds = fn _ => fn t => t,
-     selected = fn _ => fn _ => true, pending = fn _ => NONE, programTags = fn _ => fn _ => []}
+     selected = fn _ => fn _ => true, pending = fn _ => NONE, requires = fn _ => fn _ => [],
+     programTags = fn _ => fn _ => []}
 
   (* a run of the silent VM: it passes only where the run's judge fails it
      for its output, and says so *)
