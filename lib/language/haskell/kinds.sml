@@ -122,6 +122,20 @@ struct
 
   fun err (span, msg) = raise HsSource.Error (span, msg)
 
+  (* Types and classes are names of two kinds in one namespace (1.4): a
+     class's name where a type is wanted, and a type's where a class is,
+     which only their meaning tells apart *)
+  fun classAsType (A.Name (_, {name, ...})) = "`" ^ name ^ "` is a class, where a type is wanted (4.1.2)"
+  fun typeAsClass (A.Name (_, {name, ...}), {synonym, ...} : tycon, section) =
+    "`" ^ name ^ "` is a " ^ (if isSome synonym then "type synonym" else "type") ^ ", where a class is wanted (" ^
+    section ^ ")"
+
+  (* an assertion's class that is a type: refused *)
+  fun notTypeAsClass (env, c as A.Name ({span, ...}, _)) =
+    case find (env, keyOf c) of
+      SOME tc => err (span, typeAsClass (c, tc, "4.1.3"))
+    | NONE => ()
+
   fun headName (A.T (_, x)) =
     case x of
       A.TApp (f, _) => headName f
@@ -241,7 +255,7 @@ struct
         | A.TCon n =>
             (case find (env, keyOf n) of
                SOME {kind, ...} => kind
-             | NONE => T.newKind ())
+             | NONE => if isSome (classKind (keyOf n)) then err (span, classAsType n) else T.newKind ())
         | A.TApp (f, a) =>
             let
               val kf = kind f
@@ -281,7 +295,7 @@ struct
                                                         Int.toString (length ks) ^
                                                         (if length ks = 1 then " parameter" else " parameters") ^
                                                         ", and the assertion gives it " ^ Int.toString (length args))
-                              | NONE => List.app (fn arg => ignore (go arg)) args)
+                              | NONE => (notTypeAsClass (env, cls); List.app (fn arg => ignore (go arg)) args))
                          | NONE => ())
                (assertionsOf c);
              check (t, T.KStar);
@@ -308,7 +322,7 @@ struct
                          T.showKind want ^ " is wanted")
     end
 
-  fun checkContext (kenv as {classKind, ...} : kenv) ctx =
+  fun checkContext (kenv as {env, classKind, ...} : kenv) ctx =
     List.app
       (fn a =>
          case splitAssertion a of
@@ -319,7 +333,7 @@ struct
                   else err (spanOfTy a, "the class `" ^ T.nameOfKey (keyOf c) ^ "` has " ^ Int.toString (length ks) ^
                                         (if length ks = 1 then " parameter" else " parameters") ^ ", and the assertion gives it " ^
                                         Int.toString (length args))
-              | NONE => List.app (fn arg => ignore (kindOf kenv arg)) args)
+              | NONE => (notTypeAsClass (env, c); List.app (fn arg => ignore (kindOf kenv arg)) args))
          | NONE => ())
       (assertionsOf ctx)
 

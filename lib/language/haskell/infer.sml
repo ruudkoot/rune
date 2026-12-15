@@ -3534,6 +3534,10 @@ struct
   fun writtenInstance (h, A.D ({span, ...}, A.DInstance (ov, cx, c, ts, _))) =
         (let
            val cls = K.keyOf c
+           (* 4.3.2: an instance is of a class, not of a type *)
+           val () = case (classKindOf cls, K.find (#tycons (!genv), cls)) of
+                      (NONE, SOME tc) => raise Fail (nameSpan c, K.typeAsClass (c, tc, "4.3.2"))
+                    | _ => ()
            val shape = instanceShapeCx (h, span, cls, ov, cx, ts)
            val names = case shape of Simple (_, names) => names | Flexible (names, _) => names
            val () = case shape of
@@ -3671,6 +3675,10 @@ struct
          alone and GHC by GND *)
       val stockFirst = stock andalso not (gndOn andalso isNewtype andalso SOME cls = prelude ("t", "Enum"))
     in
+      (* 4.3.3: what is derived is a class, not a type *)
+      case (classKindOf cls, K.find (#tycons (!genv), cls)) of
+        (NONE, SOME tc) => Refused (K.typeAsClass (cn, tc, "4.3.3"), NONE)
+      | _ =>
       case strategy of
         SOME A.Stock =>
           if stock then ByStock

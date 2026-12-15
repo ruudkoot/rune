@@ -860,7 +860,7 @@ struct
       fun con q =
         case E.tyconKind q of
           SOME k => HsLintKinds.fromKind k
-        | NONE => refuse (A.spanOfTy t, "the type constructor `" ^ A.nameText q ^ "` is not defined")
+        | NONE => E.notTycon (A.spanOfTy t, q, A.nameText q)
       val kt = HsLintKinds.infer {con = con, var = fn n => HsLintKinds.fromKind (T.kindOf (var n))} t
       val () = HsLintKinds.unify (kt, HsLintKinds.fromKind k)
                handle HsLintKinds.Mismatch =>
