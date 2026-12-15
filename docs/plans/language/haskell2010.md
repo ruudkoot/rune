@@ -12230,10 +12230,10 @@ what is left open. The campaign's logs, scripts, measurements and every agent's 
     an unconditional `-optc-O3`, and `blas-hs`'s reject row, which rhc accepts by N27. Each is now a line of
     `tests/hs/oracles.txt` (O, `fb69dd355` and `d4dd21038`), rerun by id.
 - **G2** passed with them, on 2026-12-15, on this machine; its FFI line held on x86-64 Linux and Core's interpreter
-  alone (*Left open*). The 2010 table's 5,255 rows are 4,978 Supported, 260 Removed (the `removed-in-2010` delta) and
+  alone (*Left open*). The 2010 table's 5,255 rows were 4,978 Supported, 260 Removed (the `removed-in-2010` delta) and
   17 Planned, D28's, declared. There are 11 deviations (`tests/hs2010/deviations.tsv`), each on one of D38's grounds,
   and the readings N1 to N27 with R160 to R162 (`tests/hs2010/readings.md`). 98's table has 3,902 rows, all Supported,
-  R161's added.
+  R161's added. After the close, 4,977 Supported and 261 Removed (*After the close*).
 - **G3** passed: exits 2 and 3 on the flip's experiment, the merged commit `fdb6dd574` with both defaults set to 2010.
   It listed the same 69,687 tests, every rhc family's verdict was the same flipped and not, and M3's check between the
   two builds passed 53 of 53 (T, 2026-12-09 and 2026-12-14). Exit 4 was checked by hand on the flip itself: a bare
@@ -12311,6 +12311,7 @@ rhc's included, as in haskell98's list.
 | System | What | Report |
 |---|---|---|
 | The Haskell 2010 Report | Its code chapters' defects (N11): 14.6's header `module Array (`, 22.1's Show instance short of a parenthesis, 17's export `Complex(:+)`, 19.1's stray parenthesis and Data.Maybe's second `maybe`; and PreludeList's `words` using `Char.isSpace` under `import qualified Data.Char(isSpace)`, which GHC 9.4.7 also refuses (M12a) | overlay entries of the 2010 library; not sent upstream |
+| The Haskell 98 Report | floatToDigits' printed estimate of k0 errs high below about 1e-294, so 23 Doubles get a leading zero digit, against its own 14.1's `d1 /= 0` | R163 (*After the close*); not sent upstream |
 | GHC 9.4.7 under the 2010 shim, and its base | a prefix `!` read as a bang pattern in every language; derived Show parenthesising a record argument; Read Int reading hexadecimal; `array` keeping the last of duplicate indices; `splitAt` strict in its count; RebindableSyntax reading `if`, `do` and `-e` through the names in scope; base's classes (Num without Eq and Show, Monad without `fail`, Bits without Num, `Functor (Either e)` and `pure` in scope) | the limits L01 to L23, `HOST-BUG` lines in `tests/hs/oracles.txt`; GHC's `bugs.rst` lists several |
 | Hugs, nhc98, MicroHs | Hugs: no pattern guards, n+k under `+98`; nhc98: no DoAndIfThenElse, 98's stricter dependency analysis, n+k, no refusal of a signature Rule 1 restricts or of a non-simple pattern binding's signature; MicroHs: `forall` reserved, base's classes | `HOST-BUG` lines in `tests/hs/oracles.txt` |
 
@@ -12318,14 +12319,16 @@ rhc's included, as in haskell98's list.
 
 - **The owner's decisions** (`impl/owner-list-1215.md`):
   1. a lane of the memory lock for the lead's tip checks, so that a check does not wait behind every agent's build;
-  2. floatToDigits: (A) R157's margin prints 447 powers of two differently from GHC, each read back right
-     (recommended: keep R157); (B) the k0 estimate gives a leading zero digit below about 1e-294 (`0.8e-322` where GHC
-     prints `8.0e-323`) for 23 Doubles, against 14.1's `d1 /= 0` (recommended: fix it in both modes, with a reading);
+  2. floatToDigits (A): R157's margin prints 447 powers of two differently from GHC, each read back right
+     (recommended: keep R157). B is done (*After the close*);
   3. D40's guard: admitting `-optP-D` and `-optP-U` would bring about 19 of the 39 Hackage rows it filters into the
      corpus; today each is a line of `oracles.txt`;
-  4. M29's removal of the worktrees h10-f, h10-a, h10-v and h10-n;
-  5. the rank-N limits (M26b): a rank-3 lazy argument and a function whose result is a polymorphic value other than a
-     function are refused by Core to Mid at -O0 and -O1; lifting them is a change of Mid.
+  4. the rank-N limits (M26b): a rank-3 lazy argument and a function whose result is a polymorphic value other than a
+     function are refused by Core to Mid at -O0 and -O1; lifting them is a change of Mid;
+  5. floatToDigits at 0 in 2010 mode (found by R163's follow-up): 2010's 38.1 says n >= 1 for every x >= 0, and base
+     gives `([0],0)`, but rhc's 2010 Numeric keeps 98's `([],0)`. The row `lib.r.numeric.floattodigits.n.h2010` says
+     so in its how, and `lib.r.numeric.floattodigits.zero.h2010` claims prose 2010 does not have; a reading, a
+     deviation or base's `([0],0)` (which may move how 2010 shows 0) is the owner's.
 - **The FFI beyond this machine.** G2's FFI line names Linux x86, AArch64 and PowerPC64 under `make
   test-ffi-portability` and the Windows builds, `stdcall` on 32-bit Windows. This machine has none of those
   capabilities, so rhc's FFI programs ran on x86-64 Linux's VMs and Core's interpreter only. And `stdcall` is chosen
@@ -12340,6 +12343,30 @@ rhc's included, as in haskell98's list.
   `make/test-lsp-scale`'s timing under load; E8's extension corpus classes `Unicode.hs` as TypeOperators; Rune's SML
   front end probably has the 64-character real-literal limit rhc had [inferred, not run].
 - **The haskell2010 branch is not merged into master**, which is the owner's to decide.
+
+### After the close
+
+The owner's follow-ups of 2026-12-15:
+
+- **"remove the four worktrees"**: h10-f, h10-a, h10-v and h10-n, the experiments' prototypes, each detached at
+  `75ed95861` with edits never committed. Their edits were saved first to the drafts
+  (`patches/worktrees-removed-2026-12-15/`: each tree's diff, its untracked files and its base), then the trees
+  removed. M29 is done.
+- **"fix floatToDigits B"** (H2, `1c1bc30bb` and `2e1d4c434`): both libraries' floatToDigits take base's estimate
+  of k0 (base 4.3.1.0's `GHC/Float.lhs`), so the 23 Doubles below about 1e-294 that printed a leading zero digit
+  (`0.8e-322`) print GHC's digits (`8.0e-323`). In 98 mode it departs from the Report's printed code, as the overlay
+  entry `ov.numeric.floattodigits.k0` and reading R163 (contradictory: the code against 14.1's `d1 /= 0`) say, and
+  98's library now carries base's licence beside the Report's notice; in 2010 the code is base's by
+  `provenance.tsv`. No pinned output moved but the new tests': 98's `tests/hs/lang` 2,461 of 2,461 and 2010's 591 of
+  591. 98's manifest moved 761 Core items (590 `core/lang`, 171 `core/accept`), no errors or views item: the new
+  `let` adds type variables in the Prelude's unit, so every variable numbered after floatToDigits' shifts by 10 in
+  every program that holds a binding of that unit after it (13 recomputed with the old code gave the old lines). M3's
+  next run takes R163 with D21's bytes and the snapshot's entries (the programs that show a Float or Double, and
+  Numeric's units). Hugs prints the leading zero as the printed code does; MicroHs's `read` misses two of the 23 by
+  one unit in the last place. The follow-up found that 2010's 38.1 states no `d1 /= 0`, so its row
+  `lib.r.numeric.floattodigits.d1.h2010`, carried from 98, is `removed-in-2010` and Removed (the table 4,977
+  Supported, 261 Removed, 17 Planned), and the row `lib.r.numeric.floattodigits.n.h2010` had 98's n >= 0 under
+  38.2 where 2010's 38.1 says n >= 1 (*Left open*, item 5).
 
 ## References
 
