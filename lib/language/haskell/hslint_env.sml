@@ -171,6 +171,23 @@ struct
       | SOME (Synonym {kind, ...}) => SOME kind
       | NONE => NONE
 
+  (* Types and classes are names of two kinds in one namespace (1.4): a
+     name where a type is wanted that no type constructor has, refused as
+     a class's where a class has it (kind.checked), else as not defined,
+     in the words `shown` *)
+  fun notTycon (span, q : T.id, shown) =
+    if M.member (!classKinds, T.idKey q) then
+      refuse (span, "`" ^ #name q ^ "` is a class, where a type is wanted (kind.checked)")
+    else refuse (span, "the type constructor `" ^ shown ^ "` is not defined")
+
+  (* and a name where a class is wanted that no class has, refused as a
+     type's where a type has it *)
+  fun notClass (span, q : T.id, shown) =
+    case (M.find (!tydefs, T.idKey q), tyconKind q) of
+      (SOME (Synonym _), _) => refuse (span, "`" ^ #name q ^ "` is a type synonym, where a class is wanted (kind.checked)")
+    | (_, SOME _) => refuse (span, "`" ^ #name q ^ "` is a type, where a class is wanted (kind.checked)")
+    | (_, NONE) => refuse (span, "`" ^ shown ^ "` is not a class")
+
   (* a type constructor of the Prelude, by its name: `Char`, `Bool` *)
   fun preludeTy name =
     let val q = preludeId name
@@ -287,7 +304,7 @@ struct
                    let
                      val k = case tyconKind q of
                                SOME k => k
-                             | NONE => refuse (span, "the type constructor `" ^ text n ^ "` is not defined")
+                             | NONE => notTycon (span, q, text n)
                    in
                      List.foldl (fn (a, f) => T.TAp (f, go a)) (T.TCon {id = q, kind = k}) args
                    end)
@@ -314,7 +331,7 @@ struct
   fun classKind (n as A.Name ({span, ...}, q)) =
     case M.find (!classKinds, T.idKey q) of
       SOME k => k
-    | NONE => refuse (span, "`" ^ text n ^ "` is not a class")
+    | NONE => notClass (span, q, text n)
 
   fun argKinds (T.KFun (a, b)) = a :: argKinds b
     | argKinds T.Star = []
@@ -398,7 +415,7 @@ struct
       fun con q =
         case tyconKind q of
           SOME k => K.fromKind k
-        | NONE => refuse (span, "the type constructor `" ^ A.nameText q ^ "` is not defined")
+        | NONE => notTycon (span, q, A.nameText q)
       val infer = K.infer {con = con, var = var}
       val () = K.unify (infer ty, K.KStar)
                handle K.Mismatch => refuse (A.spanOfTy ty, "a signature's type has kind *, and this one has kind " ^
@@ -586,18 +603,26 @@ struct
             case M.find (index, T.idKey q) of
               SOME i => (case List.find (fn (j, _) => j = i) vars of SOME (_, k) => SOME k | NONE => NONE)
             | NONE => NONE
+          fun ownDecl q = Option.map (fn i => Vector.sub (ds, i)) (M.find (index, T.idKey q))
+          (* a class of the group where a type is wanted takes a kind of
+             its own, and `convert` refuses it (notTycon); a type of the
+             group where a class is wanted is refused here (kind.checked) *)
           fun con q =
             case own q of
-              SOME k => k
+              SOME k => (case ownDecl q of SOME (TClass _) => K.fresh () | _ => k)
             | NONE => (case tyconKind q of
                          SOME k => K.fromKind k
                        | NONE => K.fresh ())
           fun clsKind (c as A.Name ({span, ...}, q)) =
             case own q of
-              SOME k => k
+              SOME k =>
+                (case ownDecl q of
+                   SOME (TClass _) => k
+                 | SOME (TSyn _) => refuse (span, "`" ^ text c ^ "` is a type synonym, where a class is wanted (kind.checked)")
+                 | _ => refuse (span, "`" ^ text c ^ "` is a type, where a class is wanted (kind.checked)"))
             | NONE => (case M.find (!classKinds, T.idKey q) of
                          SOME k => K.fromKind k
-                       | NONE => refuse (span, "`" ^ text c ^ "` is not a class"))
+                       | NONE => notClass (span, q, text c))
           (* a parameter's kind is the one its signature writes, or
              one to infer (KindSignatures) *)
           fun env (params, sigs) =
@@ -1348,7 +1373,7 @@ struct
       fun kcon q =
         case tyconKind q of
           SOME k => K.fromKind k
-        | NONE => refuse (span, "the type constructor `" ^ A.nameText q ^ "` is not defined")
+        | NONE => notTycon (span, q, A.nameText q)
       val infer = K.infer {con = kcon, var = kvar}
       val () = ListPair.app (fn (t, k) => K.unify (infer t, K.fromKind k)
                                           handle K.Mismatch => refuse (A.spanOfTy t, "the class `" ^ text c ^ "` is of types of " ^
@@ -1475,7 +1500,10 @@ struct
             | (h, _) => refuse (A.spanOfTy h, "an instance's type is a type constructor applied to type variables, " ^
                                               "not a type variable (cls.inst.reject.var)")
       val () = distinct ("cls.inst.reject.repeated", vs)
-      val tk = case tyconKind tc of SOME k => k | NONE => refuse (span, "`" ^ plain tc ^ "` is not a type constructor")
+      val tk = case tyconKind tc of
+                 SOME k => k
+               | NONE => if M.member (!classKinds, T.idKey tc) then notTycon (span, tc, plain tc)
+                         else refuse (span, "`" ^ plain tc ^ "` is not a type constructor")
       val ks = argKinds tk
       fun drop (k, 0) = SOME k
         | drop (T.KFun (_, r), n) = drop (r, n - 1)
@@ -1637,6 +1665,9 @@ struct
   fun how (module, strategy, c, isNewtype) =
     let
       val cls = nameOf c
+      (* what is derived is a class, not a type (kind.checked) *)
+      val () = if isSome (tyconKind cls) andalso not (M.member (!classKinds, T.idKey cls)) then notClass (spanOfName c, cls, text c)
+               else ()
       val lang = languageOf module
       val isFunctor = C.isStd cls andalso plain cls = "Functor"
       val functorOn = isFunctor andalso HsLanguage.has (lang, HsLanguage.DeriveFunctor)

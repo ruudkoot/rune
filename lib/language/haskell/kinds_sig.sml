@@ -29,6 +29,12 @@ sig
      of the renamed tree stands for. *)
   val keyOf : HsAst.name -> string
 
+  (* `typeAsClass (n, tc, section)` is the message that refuses `n`, the
+     name of the type constructor `tc`, where a class is wanted, by the
+     section of the Report that wants one. A class's name where a type is
+     wanted, `checkType` and `checkContext` refuse. *)
+  val typeAsClass : HsAst.name * tycon * string -> string
+
   (* `infer {env, classKind, decls}` infers the kinds of `decls`, the
      type-level declarations of a unit, each with its module's identity.
 

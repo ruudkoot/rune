@@ -41,17 +41,6 @@ rhc | h98acc/jhc/0_parse/2_pass/ghc/T3741.hs::compile | HOST-BUG | reject: the n
 rhc | ghc/safeHaskell/safeInfered/UnsafeInfered11_A.hs::compile | HOST-BUG | reject: the signature `lookupx :: Ord key => Show val => ...`, a context nested in a type, which the grammar of 4.4.1 (vars :: [context =>] type) does not have; GHC floats it out
 rhc | h98acc/ghc/deriving/should_compile/drv015::compile | HOST-BUG | reject: R23: deriving Eq for `newtype Pair1 f g a = Pair1 {unPair1 :: (f a, g a)}` needs the context (Eq (f a), Eq (g a)), which is not simple (4.3.3, 11); GHC allows it, as drv015's comment says
 
-# rhc's own: a class where a type goes, or a type where a class goes, passes rhc's checks and stops rhc at the lint
-# of its Core (`rhc: lint after hslint`), where it should be refused with a diagnostic
-rhc | ghc/typecheck/should_fail/tcfail209.hs::refuse | RUNE-DEV | crash: `type Showish = Show`, a class as a synonym's type, stops rhc at hslint's lint (the type constructor Show is not defined), not a diagnostic
-rhc | h98acc/ghc/typecheck/should_fail/tcfail134::refuse | RUNE-DEV | crash: `toXML :: a -> XML`, the class XML as a type, stops rhc at hslint's lint, not a diagnostic
-rhc | h98acc/jhc/1_typecheck/4_fail/ghc/tcfail134.hs::refuse | RUNE-DEV | crash: `toXML :: a -> XML`, the class XML as a type, stops rhc at hslint's lint, not a diagnostic
-rhc | h98acc/ghc/typecheck/should_fail/tcfail146::refuse | RUNE-DEV | crash: the class SClass a as a constructor's field type stops rhc at hslint's lint (kind.checked), not a diagnostic
-rhc | h98acc/jhc/1_typecheck/4_fail/ghc/tcfail146.hs::refuse | RUNE-DEV | crash: the class SClass a as a constructor's field type stops rhc at hslint's lint (kind.checked), not a diagnostic
-rhc | h98acc/ghc/typecheck/should_fail/tcfail147::refuse | RUNE-DEV | crash: the class XClass as a type stops rhc at hslint's lint, not a diagnostic
-rhc | h98acc/jhc/1_typecheck/4_fail/ghc/tcfail147.hs::refuse | RUNE-DEV | crash: the class XClass as a type stops rhc at hslint's lint, not a diagnostic
-rhc | mhs/tests/Error45.hs::refuse | RUNE-DEV | crash: `instance Int Bool`, the type Int as a class, stops rhc at hslint's lint, not a diagnostic
-
 # reject rows that rhc compiles, rightly by the Report: g10's refusal is of what the Report does not have
 # an hs-boot file, which the Report does not have: a module may import its importer (5), and rhc reads no boot file
 rhc | ghc/rename/should_fail/RnFail059.hs::refuse | HOST-BUG | accept: g10 refuses a conflict between RnFail059.hs and its hs-boot file; rhc reads no boot file, the modules being mutually recursive (5)
