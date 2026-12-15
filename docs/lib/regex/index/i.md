@@ -2,6 +2,8 @@
 
 [Overview](../README.md) &middot; [a](a.md) [c](c.md) [d](d.md) [f](f.md) **i** [m](m.md) [n](n.md) [r](r.md) [s](s.md) [t](t.md) [x](x.md)
 
+- `IRegexp` (con): [REGEX](../sig/REGEX.md#con-iregexp)
+- `IRegexpSearch` (con): [REGEX](../sig/REGEX.md#con-iregexpsearch)
 - `isMatch` (val): [REGEX](../sig/REGEX.md#val-ismatch)
 
 ---

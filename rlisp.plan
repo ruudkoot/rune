@@ -344,13 +344,76 @@ library language/lisp lib/language/lisp
   unit language/lisp:library/cl_library_sig.sml lib/language/lisp/library/cl_library_sig.sml ascii demand
   unit language/lisp:library/cl_library.sml lib/language/lisp/library/cl_library.sml ascii demand
 end
-library json lib/json
+library pretty lib/pretty
   form header
   requires unicode
+  export signature PRETTY
+  export structure Pretty
+  unit pretty:pretty_sig.sml lib/pretty/pretty_sig.sml ascii demand
+  unit pretty:pretty.sml lib/pretty/pretty.sml ascii demand
+end
+library regex lib/regex
+  form header
+  requires collections
+  requires unicode
+  export signature REGEX
+  export structure Regex
+  unit regex:regex_unicode_data.sml lib/regex/regex_unicode_data.sml ascii demand
+  unit regex:regex_class.sml lib/regex/regex_class.sml ascii demand
+  unit regex:regex_ast.sml lib/regex/regex_ast.sml ascii demand
+  unit regex:regex_vm.sml lib/regex/regex_vm.sml ascii demand
+  unit regex:regex_sig.sml lib/regex/regex_sig.sml ascii demand
+  unit regex:regex.sml lib/regex/regex.sml ascii demand
+end
+library json lib/json
+  form header
+  requires collections
+  requires unicode
+  requires pretty
+  requires regex
   export signature JSON
+  export signature JSON_BUILD
+  export signature JSON_CONFIG
+  export signature JSON_CURSOR
+  export signature JSON_DOC
+  export signature JSON_PATCH
+  export signature JSON_PATH
+  export signature JSON_POINTER
+  export signature JSON_POS
+  export signature JSON_STREAM
   export structure Json
+  export structure JsonBuild
+  export structure JsonConfig
+  export structure JsonCursor
+  export structure JsonDoc
+  export structure JsonPatch
+  export structure JsonPath
+  export structure JsonPointer
+  export structure JsonPos
+  export structure JsonStream
+  unit json:json_pos_sig.sml lib/json/json_pos_sig.sml ascii demand
+  unit json:json_pos.sml lib/json/json_pos.sml ascii demand
+  unit json:json_config_sig.sml lib/json/json_config_sig.sml ascii demand
+  unit json:json_config.sml lib/json/json_config.sml ascii demand
+  unit json:json_util.sml lib/json/json_util.sml ascii demand
+  unit json:json_lexer.sml lib/json/json_lexer.sml ascii demand
+  unit json:json_stream_sig.sml lib/json/json_stream_sig.sml ascii demand
+  unit json:json_stream.sml lib/json/json_stream.sml ascii demand
   unit json:json_sig.sml lib/json/json_sig.sml ascii demand
   unit json:json.sml lib/json/json.sml ascii demand
+  unit json:json_build_sig.sml lib/json/json_build_sig.sml ascii demand
+  unit json:json_build.sml lib/json/json_build.sml ascii demand
+  unit json:json_pointer_sig.sml lib/json/json_pointer_sig.sml ascii demand
+  unit json:json_pointer.sml lib/json/json_pointer.sml ascii demand
+  unit json:json_patch_sig.sml lib/json/json_patch_sig.sml ascii demand
+  unit json:json_patch.sml lib/json/json_patch.sml ascii demand
+  unit json:json_path_sig.sml lib/json/json_path_sig.sml ascii demand
+  unit json:json_path.sml lib/json/json_path.sml ascii demand
+  unit json:json_cst.sml lib/json/json_cst.sml ascii demand
+  unit json:json_doc_sig.sml lib/json/json_doc_sig.sml ascii demand
+  unit json:json_doc.sml lib/json/json_doc.sml ascii demand
+  unit json:json_cursor_sig.sml lib/json/json_cursor_sig.sml ascii demand
+  unit json:json_cursor.sml lib/json/json_cursor.sml ascii demand
 end
 library terminal lib/terminal
   form header
@@ -391,14 +454,6 @@ library terminal lib/terminal
   unit terminal:line_edit.sml lib/terminal/line_edit.sml ascii demand host=no
   unit terminal:session.sml lib/terminal/session.sml ascii demand host=no
 end
-library pretty lib/pretty
-  form header
-  requires unicode
-  export signature PRETTY
-  export structure Pretty
-  unit pretty:pretty_sig.sml lib/pretty/pretty_sig.sml ascii demand
-  unit pretty:pretty.sml lib/pretty/pretty.sml ascii demand
-end
 program
   requires language/lisp
   requires unicode
@@ -425,6 +480,7 @@ program
       unit compiler:util/ident.sml lib/compiler/util/ident.sml ascii
       unit compiler:util/source.sml lib/compiler/util/source.sml ascii
       unit compiler:util/error.sml lib/compiler/util/error.sml ascii
+      unit compiler:util/jsonemit.sml lib/compiler/util/jsonemit.sml ascii
       unit compiler:util/color.sml lib/compiler/util/color.sml ascii
       unit compiler:util/diagnostic.sml lib/compiler/util/diagnostic.sml ascii
       unit compiler:util/pass.sml lib/compiler/util/pass.sml ascii
@@ -497,7 +553,7 @@ end
 provenance
   input rlisp.build 5c2626f5dbcdaab6593b428ea26815865afee017b0a110adeee88312836d419e
   input lib/compiler/mid.build 3457b8d2776d3c493c09d63ea2ee5df01b4dfe1a92dc0195f2922a10ea3587cf
-  input lib/compiler/util.build e98081b0ee19aba660c6f0fd98f0465c97b7d67a63a33f40830425f02e3b83d3
+  input lib/compiler/util.build 8e16c7714fe60569ae26f9cff7c702107c8a1bd883b1db8fba5e66f2ee201b1c
   input lib/language/lisp/lower/lower.build 4bdb6526651c02c94726cf23ad70dfe252c2af42beccbc1ed397a443f1bcfde8
   input lib/collections/library.build a494abcab84a2405a3942c85cbbc99729b0159f846fce088b55b84982106d07c
   input lib/binary/library.build e87761eadd62af71d8bf84aff82dc59e5c6b97f1809b4eb04e4e9a11d0985989
@@ -513,7 +569,8 @@ provenance
   input lib/language/lisp/core/core.build c63c5856fa9f77e26941e5c8eafb3eec65d03fd7b304c0c41d741ab9ee1557c5
   input lib/language/lisp/expand/expand.build a0ab2b083161bafbca8592d84ac8dde169c4bcb9b5222658fdbdd22662d80cd6
   input lib/language/lisp/runtime/runtime.build d7b3bb7931867db396f700c4bdcf585754d9f67635a141b898e2ced20320bea6
-  input lib/json/library.build 535eacfae52659f77ab2fc08720620f8810bced49f70b23e2e124b4d692d10ac
-  input lib/terminal/library.build ffb70b3a672ae2f294e1d9a0c03e4c1e55328d1048eed20c0e59022623e32ac8
   input lib/pretty/library.build 6d72921bdcce36b0b9809383df9f8931d48509635503621899581d94519f2b8f
+  input lib/regex/library.build 42980d3555a02be625d3bbf1e18791f676680c7abb6b5efd3f978993ecdb035b
+  input lib/json/library.build 89a23db43fafdd4083211d91d7555aea0d2dc357963cb08de9c2959d3f2e3cd1
+  input lib/terminal/library.build ffb70b3a672ae2f294e1d9a0c03e4c1e55328d1048eed20c0e59022623e32ac8
 end

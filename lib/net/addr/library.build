@@ -1,0 +1,31 @@
+(* Network addresses (docs/plans/lib/net.md, D8 and M2): IPv4 and IPv6
+   addresses with the IANA special-purpose registries, prefixes, tries and
+   sets of them, the addresses of sockets, host and port text and IEEE 802
+   hardware addresses; its files in load order, in the form of
+   lib/basis/library.build. It is written on the Basis Library alone, and
+   every compiler of tests/runner/libhosts.sml builds every file. *)
+exports (signature IP_ADDR, structure IpAddr,
+         signature IP_PREFIX, structure IpPrefix,
+         signature IP_TRIE, structure IpTrie,
+         signature IP_SET, structure IpSet,
+         signature SOCK_ADDR, structure SockAddr,
+         signature HOST_PORT, structure HostPort,
+         signature MAC_ADDR, structure MacAddr)
+annotate "demand" in
+  bits.sml
+  text.sml
+  ip_addr_sig.sml
+  ip_addr.sml
+  ip_prefix_sig.sml
+  ip_prefix.sml
+  ip_trie_sig.sml
+  ip_trie.sml
+  ip_set_sig.sml
+  ip_set.sml
+  sock_addr_sig.sml
+  sock_addr.sml
+  host_port_sig.sml
+  host_port.sml
+  mac_addr_sig.sml
+  mac_addr.sml
+end

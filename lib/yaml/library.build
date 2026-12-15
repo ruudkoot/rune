@@ -1,0 +1,44 @@
+(* The YAML library (docs/plans/lib/yaml.md): strict YAML 1.2.2 and opt-in
+   YAML 1.1 streaming parser and writer, cycle-safe representation graph,
+   typed SML '97 data ADT with JSON and Calendar bridges, validating creation
+   combinators, path queries, lossless span-preserving CST minimal-diff
+   document editor, and pure Huet zipper cursor. *)
+requires collections binary unicode encoding json pretty calendar end
+exports (structure YamlPos, signature YAML_POS,
+         structure YamlSchema, signature YAML_SCHEMA,
+         structure YamlConfig, signature YAML_CONFIG,
+         structure YamlStream, signature YAML_STREAM,
+         structure YamlNode, signature YAML_NODE,
+         structure Yaml, signature YAML,
+         structure YamlBuild, signature YAML_BUILD,
+         structure YamlPath, signature YAML_PATH,
+         structure YamlDoc, signature YAML_DOC,
+         structure YamlCursor, signature YAML_CURSOR)
+annotate "demand" in
+  yaml_pos_sig.sml
+  yaml_pos.sml
+  yaml_schema_sig.sml
+  yaml_schema.sml
+  yaml_config_sig.sml
+  yaml_config.sml
+  yaml_input.sml
+  yaml_scanner.sml
+  yaml_parser.sml
+  yaml_emitter.sml
+  yaml_stream_sig.sml
+  yaml_stream.sml
+  yaml_node_sig.sml
+  yaml_node.sml
+  yaml_merge.sml
+  yaml_sig.sml
+  yaml.sml
+  yaml_build_sig.sml
+  yaml_build.sml
+  yaml_path_sig.sml
+  yaml_path.sml
+  yaml_cst.sml
+  yaml_doc_sig.sml
+  yaml_doc.sml
+  yaml_cursor_sig.sml
+  yaml_cursor.sml
+end

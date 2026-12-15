@@ -1,0 +1,7 @@
+off at first: true
+set: true
+setNODELAY when closed: OS.SysErr
+getNODELAY when closed: OS.SysErr
+ports: 0 80 65535 0 81 65535
+an abstract name: \^@name
+an empty path: ""

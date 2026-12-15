@@ -1,9 +1,32 @@
 # Index: A
 
-[Overview](../README.md) &middot; **a** [b](b.md) [c](c.md) [d](d.md) [e](e.md) [h](h.md) [i](i.md) [l](l.md) [m](m.md) [p](p.md) [q](q.md) [r](r.md) [s](s.md) [t](t.md)
+[Overview](../README.md) &middot; **a** [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [j](j.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [q](q.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) [w](w.md) [y](y.md)
 
-- `alignment` (type): [MARKDOWN](../sig/MARKDOWN.md#type-alignment)
-- `Anchor` (con): [MARKDOWN](../sig/MARKDOWN.md#con-anchor)
+- `Alert` (con): [MD_AST](../sig/MD_AST.md#con-alert)
+- `alert` (val): [MD_BUILD](../sig/MD_BUILD.md#val-alert)
+- `alert_kind` (type): [MD_AST](../sig/MD_AST.md#type-alert_kind)
+- `AlertCaution` (con): [MD_AST](../sig/MD_AST.md#con-alertcaution)
+- `AlertEnd` (con): [MD_STREAM](../sig/MD_STREAM.md#con-alertend)
+- `AlertImportant` (con): [MD_AST](../sig/MD_AST.md#con-alertimportant)
+- `AlertNote` (con): [MD_AST](../sig/MD_AST.md#con-alertnote)
+- `AlertRole` (con): [MD](../sig/MD.md#con-alertrole)
+- `alertsOf` (val): [MD_CONFIG](../sig/MD_CONFIG.md#val-alertsof)
+- `AlertStart` (con): [MD_STREAM](../sig/MD_STREAM.md#con-alertstart)
+- `AlertTip` (con): [MD_AST](../sig/MD_AST.md#con-alerttip)
+- `AlertWarning` (con): [MD_AST](../sig/MD_AST.md#con-alertwarning)
+- `AlignCenter` (con): [MD_AST](../sig/MD_AST.md#con-aligncenter)
+- `AlignDefault` (con): [MD_AST](../sig/MD_AST.md#con-aligndefault)
+- `AlignLeft` (con): [MD_AST](../sig/MD_AST.md#con-alignleft)
+- `alignment` (type): [MD_AST](../sig/MD_AST.md#type-alignment)
+- `AlignRight` (con): [MD_AST](../sig/MD_AST.md#con-alignright)
+- `Anchor` (con): [MD](../sig/MD.md#con-anchor)
+- `app` (val): [MD_STREAM](../sig/MD_STREAM.md#val-app)
+- `appendBlock` (val): [MD_DOC](../sig/MD_DOC.md#val-appendblock)
+- `appendTableRow` (val): [MD_DOC](../sig/MD_DOC.md#val-appendtablerow)
+- `appendToSection` (val): [MD_DOC](../sig/MD_DOC.md#val-appendtosection)
+- `Asterisk` (con): [MD_CONFIG](../sig/MD_CONFIG.md#con-asterisk)
+- `Atx` (con): [MD_CONFIG](../sig/MD_CONFIG.md#con-atx)
+- `autolinksOf` (val): [MD_CONFIG](../sig/MD_CONFIG.md#val-autolinksof)
 
 ---
 

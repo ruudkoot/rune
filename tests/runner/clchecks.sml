@@ -348,16 +348,19 @@ struct
        env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds (LargeInt.fromInt timeout), cap = 0, cpus = 1,
        memory = memory, pools = [], exclusive = false, after = [], judge = S.failLines}
 
+  fun hostSuite (hosts : string list) (t : Run.command Test.tree) : Run.command Test.tree =
+    Test.requires hosts (tagged ("nightly" :: List.map (fn h => "host:" ^ h) hosts) t)
+
   fun tree () : Run.command Test.tree =
-    tagged ["check", "test-rlisp",
-            "covers:lib/language/lisp/*", "covers:src/rlisp/*",
-            "covers:share/rlisp/*", "covers:tests/cl/*", "covers:rlisp.build"]
+    tagged ["test-rlisp", "component:rlisp"]
       (Test.describe "cl"
-         [Test.tag "quick" (job ("conformance-audit", ["cl-conformance-audit", "--allow-planned"], 128, 60)),
+         [Test.tag "check" (Test.tag "quick" (job ("conformance-audit", ["cl-conformance-audit", "--allow-planned"], 128, 60))),
           Test.describe "oracles"
             [Test.describe "smoke"
-               [Test.requires ["sbcl", "clisp"]
-                  (job ("required", ["cl-oracle-smoke", "required"], 512, 120)),
-                Test.requires ["ecl"]
-                  (job ("ecl", ["cl-oracle-smoke", "ecl"], 512, 120))]]])
+               [Test.needs ["bin/rune", "bin/runevm"]
+                  (hostSuite ["sbcl", "clisp"]
+                     (job ("required", ["cl-oracle-smoke", "required"], 512, 120))),
+                Test.needs ["bin/rune", "bin/runevm"]
+                  (hostSuite ["ecl"]
+                     (job ("ecl", ["cl-oracle-smoke", "ecl"], 512, 120)))]]])
 end

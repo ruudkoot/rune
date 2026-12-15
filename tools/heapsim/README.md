@@ -170,7 +170,7 @@ within its rounding.
 
 Its tests and the tools that made the roadmap's tables:
 
-* `test2.sh` (`make check-gcsim`, 2 seconds): 94 checks, the closed-form
+* `make check-gcsim` (`tests/runner/heapchecks.sml`, 2 seconds): 94 checks, the closed-form
   patterns of `heapsim-gen --pattern` (alternate deaths leave exactly half
   the slots or lines free, one survivor a line frees no line, compaction
   moves exactly the live bytes, snapshot marking floats exactly the objects
@@ -201,7 +201,8 @@ Its tests and the tools that made the roadmap's tables:
   and the stock copier's measured pauses from `bin/rune-measure validate2`'s logs beside
   the model's.
 * `bin/rune-measure validate2 [--vm VM] [--out DIR] [--settings "H:F ..."] TRACE...`:
-  `validate.sh` for gcsim's copier, with the clock of every collection:
+  `bin/rune-heap-check heap-validate` (above) for gcsim's copier, with the
+  clock of every collection:
   the stock VM (`bin/runevm --nursery 0`, its `--gc-log`) runs the trace's own command
   at five heap settings; ok when the lower band's collections and
   semispace are the stock's and the copied bytes lie in the band (half its
@@ -216,7 +217,10 @@ Its tests and the tools that made the roadmap's tables:
   pretenuring by allocation site, learned on one run (or its first half)
   and applied to another (or the second half) at 50, 80 and 95% survival.
 * `bin/rune-measure sim-report3 LOGDIR OUTDIR`: `sim-validation.md` and `sim-pretenure.md`
-  from the outputs of `test2.sh`, `gcsim --check`, `bin/rune-measure validate2`,
+  from the outputs of the closed-form tests (`test2.log` in LOGDIR, read
+  for its `ok` and `FAIL` lines: the log of the retired `test2.sh`, whose
+  tests `make check-gcsim` runs now), `gcsim --check`,
+  `bin/rune-measure validate2`,
   `bin/rune-measure validate-proto` (kept as `*.log` or `*.txt` in LOGDIR) and
   `bin/rune-measure pretenure --out LOGDIR`.
 

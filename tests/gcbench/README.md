@@ -10,7 +10,7 @@ time. The mutator and the collector are counted apart, by counters read
 inside the process.
 
     make gcbench              # tests/out/gcbench/gcbench, with the tree's CC
-    make check-gcbench        # every experiment at tiny sizes, its self-checks on; part of make check
+    make check-gcbench        # every experiment at tiny sizes, its self-checks on; the tag check
     tests/out/gcbench/gcbench SUBCOMMAND [NAME=VALUE ...] [check=1]     # one untimed run
     bin/rune-measure gcbench-measure NAME [-n RUNS] [-e "mem l2"] [-c CPU] [-m KiB] -- SUBCOMMAND [NAME=VALUE ...]
     bin/rune-measure gcbench-roadmap  # the runs that made the roadmap's tables; bin/rune-measure gcbench-report writes them
@@ -42,7 +42,7 @@ error. Each source file's opening comment says what it does in detail.
 | `h8` | The stack as roots: `runtime/heap.c`'s `stack_roots` over the VM's frames, with every slot a root (`all`), the liveness of `runtime/register/live.c`'s binary search (`live`), a global hash on the return pc (`hash`), and the binary search with a branch-free slot loop (`bits`). Per frame. | `frames=100,10K,1M`, `locals=4,16,64`, `rets=4,64,1024`, `funcs=1,64,4096`, `ptr=0.5`, `young=0.1`, `how=all,live,hash,bits`, `reps=5` |
 | `h9` | Pages: first touch with 4 KiB and huge pages, mmap and munmap, malloc and free, `MADV_DONTNEED` and the fault after it, `MADV_FREE`. TSC time, per page or per call; page faults on stderr. | `block=32K,256K,1M,32M`, `touch=256M`, `reps=5` |
 | `h10` | The baselines: the latency of a dependent load through a random cyclic chain over a buffer's lines, with 4 KiB and huge pages, and page by page (`latpg`, a TLB miss every 64 loads); the bandwidth of memcpy, memset and a sequential read. | `sizes=8K,...,1G`, `huge=both` (0, 1), `what=lat,bw` (and `latpg`), `reps=5` |
-| `mktrace` | Writes a synthetic trace in the census's format (`alloc.bin`, `death.bin`, `samples.bin`, `graph.bin`, `meta.txt`) for `check.sh` and for trying H1 and H5 without the census; not a workload. | `dir=` (required), `objects=200K`, `every=32K`, `seed=1` |
+| `mktrace` | Writes a synthetic trace in the census's format (`alloc.bin`, `death.bin`, `samples.bin`, `graph.bin`, `meta.txt`) for `make check-gcbench` (`tests/runner/heapchecks.sml`) and for trying H1 and H5 without the census; not a workload. | `dir=` (required), `objects=200K`, `every=32K`, `seed=1` |
 | `alloc-test` | `alloc.h`'s allocators against their closed forms and a shadow heap (*The self-checks*). | `objects=40K`, `rounds=6`, `reserve=256M`, `seed=1` |
 
 H1 and H5 read the census's traces of the word layout (format 2,
@@ -111,7 +111,7 @@ H1 and H5 read the census's traces of the word layout (format 2,
 `check=1` turns on what an experiment checks of itself, makes the work
 that only steadies a timing (rounds within a repetition) happen once, and
 makes the exit status 1 when a check failed; the rows of such a run are
-not measurements. `check.sh` (`make check-gcbench`) runs every subcommand
+not measurements. `make check-gcbench` (`tests/runner/heapchecks.sml`) runs every subcommand
 so at tiny sizes, under `timeout` and `ulimit -v`, in a second or two;
 nothing is timed, so it may run on a loaded machine, and one run is made
 with `GCB_EV=none`. What is checked:

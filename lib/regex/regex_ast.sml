@@ -2,7 +2,13 @@
    section 7.6.1 regular expressions. *)
 structure RegexAst =
 struct
-  datatype dialect = Xsd1_1 | XPath3_1
+  datatype dialect = Xsd1_1 | XPath3_1 | IRegexp | IRegexpSearch
+
+  fun isIRegexp IRegexp = true
+    | isIRegexp IRegexpSearch = true
+    | isIRegexp _ = false
+
+  fun isXsdLike d = d = Xsd1_1 orelse isIRegexp d
 
   type flags = {
     dotAll : bool,
@@ -44,6 +50,8 @@ struct
 
   fun errCodeOf Xsd1_1 = "XSD-REGEX"
     | errCodeOf XPath3_1 = "FORX0002"
+    | errCodeOf IRegexp = "IREGEXP"
+    | errCodeOf IRegexpSearch = "IREGEXP"
 
   fun decodePattern (errCode : string, pat : string) : (int * int) vector =
     let
@@ -114,14 +122,14 @@ struct
       fun fail (off, msg) = raise SyntaxError {code = errCode, offset = off, message = msg}
 
       val () =
-        if dialect = Xsd1_1 andalso
+        if isXsdLike dialect andalso
            (#dotAll flags orelse #multiLine flags orelse #caseInsensitive flags
             orelse #ignoreWhitespace flags orelse #literal flags)
         then
           raise SyntaxError {
             code = "FORX0001",
             offset = 0,
-            message = "flags are not supported in XSD 1.1 dialect"
+            message = "flags are not supported in this regex dialect"
           }
         else ()
 
@@ -207,18 +215,23 @@ struct
                val () = if size name = 0 then fail (escOff, "empty Unicode property name") else ()
                val basePred =
                  if size name >= 2 andalso String.sub (name, 0) = #"I" andalso String.sub (name, 1) = #"s" then
-                   let
-                     val blockRaw = String.extract (name, 2, NONE)
-                     val () =
-                       if size blockRaw = 0 orelse
-                          not (CharVector.all (fn c => isBlockNameChar (Char.ord c)) blockRaw)
-                       then fail (escOff, "invalid Unicode block name: " ^ name)
-                       else ()
-                   in
-                     case RegexClass.lookupBlock blockRaw of
-                       SOME (lo, hi) => RegexClass.rangesPred [(lo, hi)]
-                     | NONE => fail (escOff, "unknown Unicode block: " ^ name)
-                   end
+                   if isIRegexp dialect then
+                     fail (escOff, "Unicode blocks are not supported in I-Regexp: " ^ name)
+                   else
+                     let
+                       val blockRaw = String.extract (name, 2, NONE)
+                       val () =
+                         if size blockRaw = 0 orelse
+                            not (CharVector.all (fn c => isBlockNameChar (Char.ord c)) blockRaw)
+                         then fail (escOff, "invalid Unicode block name: " ^ name)
+                         else ()
+                     in
+                       case RegexClass.lookupBlock blockRaw of
+                         SOME (lo, hi) => RegexClass.rangesPred [(lo, hi)]
+                       | NONE => fail (escOff, "unknown Unicode block: " ^ name)
+                     end
+                 else if isIRegexp dialect andalso name = "Cs" then
+                   fail (escOff, "surrogate category Cs is not allowed in I-Regexp")
                  else
                    case RegexClass.lookupCategory name of
                      SOME p => p
@@ -228,20 +241,26 @@ struct
              end)
 
           fun parseMultiCharEsc (escOff, cp) : RegexClass.pred option =
-            case cp of
-              0x73 => SOME RegexClass.spacePred                  (* \s *)
-            | 0x53 => SOME (RegexClass.Neg RegexClass.spacePred) (* \S *)
-            | 0x69 => SOME RegexClass.NameStart                  (* \i *)
-            | 0x49 => SOME (RegexClass.Neg RegexClass.NameStart) (* \I *)
-            | 0x63 => SOME RegexClass.NameChar                   (* \c *)
-            | 0x43 => SOME (RegexClass.Neg RegexClass.NameChar)  (* \C *)
-            | 0x64 => SOME RegexClass.digitPred                  (* \d *)
-            | 0x44 => SOME (RegexClass.Neg RegexClass.digitPred) (* \D *)
-            | 0x77 => SOME RegexClass.WordChar                   (* \w *)
-            | 0x57 => SOME (RegexClass.Neg RegexClass.WordChar)  (* \W *)
-            | 0x70 => SOME (parsePropEscape (escOff, false))     (* \p{...} *)
-            | 0x50 => SOME (parsePropEscape (escOff, true))      (* \P{...} *)
-            | _ => NONE
+            if isIRegexp dialect then
+              case cp of
+                0x70 => SOME (parsePropEscape (escOff, false))     (* \p{...} *)
+              | 0x50 => SOME (parsePropEscape (escOff, true))      (* \P{...} *)
+              | _ => NONE
+            else
+              case cp of
+                0x73 => SOME RegexClass.spacePred                  (* \s *)
+              | 0x53 => SOME (RegexClass.Neg RegexClass.spacePred) (* \S *)
+              | 0x69 => SOME RegexClass.NameStart                  (* \i *)
+              | 0x49 => SOME (RegexClass.Neg RegexClass.NameStart) (* \I *)
+              | 0x63 => SOME RegexClass.NameChar                   (* \c *)
+              | 0x43 => SOME (RegexClass.Neg RegexClass.NameChar)  (* \C *)
+              | 0x64 => SOME RegexClass.digitPred                  (* \d *)
+              | 0x44 => SOME (RegexClass.Neg RegexClass.digitPred) (* \D *)
+              | 0x77 => SOME RegexClass.WordChar                   (* \w *)
+              | 0x57 => SOME (RegexClass.Neg RegexClass.WordChar)  (* \W *)
+              | 0x70 => SOME (parsePropEscape (escOff, false))     (* \p{...} *)
+              | 0x50 => SOME (parsePropEscape (escOff, true))      (* \P{...} *)
+              | _ => NONE
 
           (* Parse a character class expression: '[' charGroup ']' *)
           fun parseCharClass () : RegexClass.pred =
@@ -318,7 +337,9 @@ struct
                     else (rangesAcc, predsAcc)
                 | SOME 0x2D =>
                     if peekAt 1 = SOME 0x5B then
-                      if isFirst then fail (curOff (), "nothing before character class subtraction")
+                      if isIRegexp dialect then
+                        fail (curOff (), "character class subtraction is not supported in I-Regexp")
+                      else if isFirst then fail (curOff (), "nothing before character class subtraction")
                       else (rangesAcc, predsAcc)
                     else
                       let
@@ -368,15 +389,17 @@ struct
               val posPred = RegexClass.unionPred allPreds
               val basePred = if negated then RegexClass.Neg posPred else posPred
               val finalPred =
-                case (peek (), peekAt 1) of
-                  (SOME 0x2D, SOME 0x5B) =>
-                    let
-                      val _ = bump () (* '-' *)
-                      val subPred = parseCharClass ()
-                    in
-                      RegexClass.Diff (basePred, subPred)
-                    end
-                | _ => basePred
+                if isIRegexp dialect then basePred
+                else
+                  case (peek (), peekAt 1) of
+                    (SOME 0x2D, SOME 0x5B) =>
+                      let
+                        val _ = bump () (* '-' *)
+                        val subPred = parseCharClass ()
+                      in
+                        RegexClass.Diff (basePred, subPred)
+                      end
+                  | _ => basePred
             in
               case peek () of
                 SOME 0x5D => (ignore (bump ()); finalPred)
@@ -384,8 +407,8 @@ struct
             end
 
           fun parseBackref (escOff : int, firstDigit : int) : expr =
-            if dialect = Xsd1_1 then
-              fail (escOff, "backreferences are not supported in XSD 1.1")
+            if isXsdLike dialect then
+              fail (escOff, "backreferences are not supported in this regex dialect")
             else if firstDigit = 0 then
               fail (escOff, "invalid backreference \\0")
             else
@@ -439,8 +462,8 @@ struct
               fun readReluctant () =
                 case peek () of
                   SOME 0x3F =>
-                    if dialect = Xsd1_1 then
-                      fail (curOff (), "reluctant quantifiers are not supported in XSD 1.1")
+                    if isXsdLike dialect then
+                      fail (curOff (), "reluctant quantifiers are not supported in this regex dialect")
                     else (ignore (bump ()); false)
                 | _ => true
               fun checkNoExtraQuant () =
@@ -548,8 +571,8 @@ struct
                   val nonCap =
                     case peek () of
                       SOME 0x3F =>
-                        if dialect = Xsd1_1 then
-                          fail (curOff (), "non-capturing groups are not supported in XSD 1.1")
+                        if isXsdLike dialect then
+                          fail (curOff (), "non-capturing groups are not supported in this regex dialect")
                         else if peekAt 1 = SOME 0x3A then
                           (ignore (bump ()); ignore (bump ()); true)
                         else
@@ -574,7 +597,7 @@ struct
                         SOME 0x29 =>
                           (ignore (bump ());
                            closedGroups := g :: !closedGroups;
-                           if dialect = Xsd1_1 then inner else Capture (g, inner))
+                           if isXsdLike dialect then inner else Capture (g, inner))
                       | _ => fail (openOff, "unterminated capturing group")
                     end
                 end
@@ -610,7 +633,7 @@ struct
             else ()
         in
           {expr = root,
-           numGroups = if dialect = Xsd1_1 then 0 else !nextGroup,
+           numGroups = if isXsdLike dialect then 0 else !nextGroup,
            hasBackref = !hasBackref}
         end
     end

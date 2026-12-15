@@ -126,9 +126,13 @@ struct
   val gcStress = env ("GC_STRESS", "101")
   val small = " --gc-verify --heap-size 65536 --nursery 8192 --nursery-max 0"
   fun way (name, compiler, vm, tag) = {name = name, compiler = compiler, vm = vm, tag = tag, skip = NONE} : way
+  (* as the Makefile's NATIVE_HOST: this machine runs native code (the
+     native ways need bin/runevm-native, which a run makes) *)
   val native = case OS.Process.getEnv "NATIVE_HOST" of
                  SOME v => v = "yes"
-               | NONE => exists "bin/runevm-native"
+               | NONE => let val u = Posix.ProcEnv.uname ()
+                             fun f k = case List.find (fn (k', _) => k' = k) u of SOME (_, v) => v | NONE => ""
+                         in f "sysname" = "Linux" andalso f "machine" = "x86_64" end
   val ways =
     [way ("test", stackCompiler, env ("RUNEVM", "bin/runevm-stack"), "test"),
      way ("register-gcbits", "register", "bin/runevm-gcbits", "test-heap"),
@@ -232,8 +236,10 @@ struct
      - `typecheck`: the command that checks a program without compiling it;
      - `stackDone`: whether `compile/stack-done` waits for the stack
        compiler's bytecode, which test-opt and test-native read;
-     - `covers`, the tags of each part, what a compiler and a way need, and
-       which programs bin/rune-suite selects;
+     - `components`, the components each part tests (`compile/C`,
+       `errors/C`, `lang/WAY`, `typecheck`, `accept`), the tags of each
+       part (of a compiler's compiles, by its name), what a compiler and a
+       way need, and which programs bin/rune-suite selects;
      - `pending`: why a program's jobs are listed and not run, if they are
        (rhc's, while the rows they test are Planned: tests/runner/hsconformance.sml) *)
   type suite =
@@ -241,8 +247,8 @@ struct
      suffixes : string list, mains : string list, compilers : compiler list, errorCompilers : compiler list,
      ways : way list,
      out : string -> string, binary : string -> string, scratch : string, writer : string, writerWay : string,
-     typecheck : string option, stackDone : bool, covers : string list,
-     compileTags : string list, errorTags : compiler -> string list, typecheckTags : string list,
+     typecheck : string option, stackDone : bool, components : string -> string list,
+     compileTags : string -> string list, errorTags : compiler -> string list, typecheckTags : string list,
      wayTags : way -> string list,
      needs : string -> Run.command Test.tree -> Run.command Test.tree,
      wayNeeds : way -> Run.command Test.tree -> Run.command Test.tree,
@@ -297,9 +303,10 @@ struct
      `errors/typecheck/NAME`; LangChecks.typecheckJudge), judged as one the
      compile `accepts` or not *)
   fun typecheck (command, accepts) (p : program) =
-    Test.it (#name p)
-      (shell (tz ^ "exec " ^ command ^ words (#base p ^ ".cargs") ^ " " ^ #src p,
-              SOME ".", 600, 300, [], LangChecks.typecheckJudge (accepts, #base p)))
+    Test.needs (case String.tokens Char.isSpace command of c :: _ => if String.isPrefix "bin/" c then [c] else [] | [] => [])
+      (Test.it (#name p)
+        (shell (tz ^ "exec " ^ command ^ words (#base p ^ ".cargs") ^ " " ^ #src p,
+                SOME ".", 600, 300, [], LangChecks.typecheckJudge (accepts, #base p))))
 
   (* the expected exit status of a program *)
   val expectedCode = LangChecks.expectedCode
@@ -364,30 +371,109 @@ struct
                       ["HOST-ABSENT","XC1-NA","XC2-NA","UNTESTED","UNSUPPORTED"] andalso Expectations.glob (#path row,name)) (Expectations.read file)
 
   fun tagged tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
-  (* what the programs cover, for --affected; the tier quick has the
-     default way, and the profile layout test-heap's ways *)
-  val covers = ["covers:tests/lang/*", "covers:tests/errors/*", "covers:tests/opt-skip.txt"]
-  (* a host's compiler needs the host's build *)
-  fun needs compiler t = if List.exists (fn h => h = compiler) hosts then Test.requires [compiler] t else t
-  fun extraTags tag = (if tag = "test" then ["quick"] else []) @ (if tag = "test-heap" then ["layout"] else [])
+  (* the components a part of Rune's suite tests besides its programs':
+     the compiler's compiles and checks, another host's, and a way's VM,
+     collector, JIT or native back end (docs/testing.md, Components) *)
+  fun wayComponent way =
+    let
+      fun starts ps = List.exists (fn p => String.isPrefix p way) ps
+      fun one ws = List.exists (fn w => w = way) ws
+    in
+      if starts ["host-"] then "hosts"
+      else if one ["typecheck"] then "compiler"
+      else if starts ["native"] then "opt-native"
+      else if starts ["port-stack"] then "runtime/stack"
+      else if starts ["port-"] then "runtime/register"
+      else if starts ["gc-", "register-gc", "register-cards"]
+              orelse one ["register-escape-compact", "register-escape-low-pause", "register-escape-mark",
+                          "register-escape-nursery0", "register-escape-segfit"] then "runtime/gc"
+      else if starts ["register-jit", "register-opt", "register-escape-jit", "stress-jit", "stress-opt",
+                      "register-asan-jit", "register-asan-opt", "register-asan-deopt"] then "runtime/jit"
+      else if starts ["register", "stress-register"] then "runtime/register"
+      else "runtime/stack"
+    end
+  fun runeComponents kind =
+    "lang" ::
+    (case String.fields (fn c => c = #"/") kind of
+       ["lang", way] => [wayComponent way]
+     | [_, c] => [if List.exists (fn h => h = c) hosts then "hosts" else "compiler"]
+     | _ => ["compiler"])
+  (* a host's suite (D6 of docs/plans/testing/testing-time.md; docs/testing.md,
+     Hosts): its compiles, refusals and way of tests/lang and tests/errors,
+     tagged host:HOST and nightly, not check, so that make check and the
+     levels milestone and campaign need no compiler but Rune's; make
+     check-hosts runs them *)
+  fun isHost c = List.exists (fn h => h = c) hosts
+  fun hostTags h = ["nightly", "host:" ^ h]
+  fun tier c = if isHost c then hostTags c else ["check"]
+  (* a compiler's programs need it built, and a host's compiler the host *)
+  fun compilerTarget compiler =
+    if compiler = stackCompiler then SOME "bin/rune-stack"
+    else if compiler = "register" then SOME "bin/rune"
+    else if List.exists (fn h => h = compiler) hosts then SOME ("bin/rune-" ^ compiler)
+    else NONE
+  fun needs compiler t =
+    let val t = case compilerTarget compiler of SOME c => Test.needs [c] t | NONE => t
+    in if isHost compiler then Test.requires [compiler] t else t end
+  fun extraTags tag = (if tag = "test-heap" then ["layout"] else [])
                       @ (if tag = "test-portability" then ["portability", "vm", "nightly"]
                          else if tag = "test-stress" orelse tag = "test-register-asan" then ["vm", "nightly"]
                          else if tag = "test-native-stress" orelse tag = "test-native-asan" then ["nightly"] else [])
   (* a way of another machine is not make check's, and one under qemu needs qemu *)
   fun portable (w : way) = #tag w = "test-portability"
+  (* the ways that verify the heap at every collection or collect every
+     101 allocations, and the programs that allocate hundreds of MB on
+     purpose: such a program runs in those ways nightly, and in make check in
+     the others (tests/lang/gc-nightly.txt; the testing-time roadmap's E6) *)
+  val gcWays = ["register-verify", "register-escape-low-pause", "register-escape-compact", "register-gc-throughput",
+                "register-gc-low-pause", "gc-throughput", "gc-low-pause", "register-gc-low-pause-stress",
+                "register-gc-low-pause-cycles", "gc-low-pause-cycles", "register-gc-throughput-compact",
+                "register-gc-low-pause-compact"]
+  val gcNightly =
+    List.mapPartial (fn l => case String.tokens Char.isSpace l of n :: _ => if String.isPrefix "#" n then NONE else SOME n | [] => NONE)
+      (String.fields (fn c => c = #"\n") (let val i = TextIO.openIn "tests/lang/gc-nightly.txt" in TextIO.inputAll i before TextIO.closeIn i end
+                                         handle IO.Io _ => ""))
+  fun isGcWay (w : way) = List.exists (fn n => n = #name w) gcWays
   fun wayTags (w : way) =
     (if List.exists (fn tag => tag = #tag w)
         ["test-portability", "test-stress", "test-register-asan", "test-native-stress", "test-native-asan"]
-     then [] else ["check"]) @ [#tag w] @ extraTags (#tag w)
+        orelse isGcWay w
+     then [] else tier (#compiler w)) @ [#tag w] @ extraTags (#tag w)
+  (* a program's own tier in a way of gcWays: nightly where it is listed
+     (and the campaign's, the level above make check's, for the testing-time
+     roadmap's M4) *)
+  fun gcTier kind (p : program) =
+    if List.exists (fn n => kind = "lang/" ^ n) gcWays
+    then (if List.exists (fn n => n = #name p) gcNightly then ["nightly", "campaign-only"] else ["check"])
+    else []
   fun wayNeeds (w : way) t =
-    if portable w andalso (String.isSubstring "ppc64" (#vm w) orelse String.isSubstring "aarch64" (#vm w))
-    then Test.requires ["qemu"] t else t
+    let
+      (* its VM, the first word of its command, made where it is the tree's;
+         native code's ways run what runeopt makes, over the runtime of
+         build/asan for the sanitizer's *)
+      val vm = case String.tokens Char.isSpace (#vm w) of v :: _ => v | [] => ""
+      val made = (if String.isPrefix "bin/" vm then [vm] else [])
+                 @ (if String.isPrefix "native" (#name w) then ["bin/runeopt", "bin/runeopt-templates"] else [])
+                 @ (if #name w = "native-asan" then ["build/asan/librune.a"] else [])
+      val t = Test.needs made t
+    in
+      if portable w andalso (String.isSubstring "ppc64" (#vm w) orelse String.isSubstring "aarch64" (#vm w))
+      then Test.requires ["qemu"] t else t
+    end
   (* the tags of a compiler's programs of tests/errors *)
   fun errorTags (c, _, tag) =
-    ["check", tag]
+    tier c @ [tag]
     @ (if c = stackCompiler then ["test-stress", "test-native-stress", "test-native-asan", "nightly", "vm"]
        else if c = "register" then ["test-stress", "test-register-asan", "nightly", "vm"] else [])
-    @ extraTags tag
+    @ extraTags tag @ (if tag = "test" then ["quick"] else [])
+
+  (* the tier quick (docs/testing.md, The tier quick): the stack way's run
+     of each program but these, over quick's 5 s of CPU a test
+     (rt.size_escape, 9.1 s in make quick of 2026-12-12) *)
+  val notQuick = ["rt.size_escape"]
+  fun programTiers kind (p : program) =
+    gcTier kind p
+    @ (if kind = "lang/test" andalso not (List.exists (fn n => n = #name p) notQuick) then ["quick"] else [])
 
   (* the jobs of a suite: `compile/COMPILER/NAME`, `errors/COMPILER/NAME`,
      `lang/WAY/NAME`, with `errors/typecheck/NAME` and `lang/typecheck/NAME`
@@ -399,7 +485,7 @@ struct
         List.filter (fn p => #selected s kind (#name p)) (programsOf (dir, #suffixes s, #mains s))
       val langPrograms = programsIn (#lang s, "lang")
       val errorPrograms = programsIn (#errors s, "errors")
-      val covers = #covers s
+      fun componentTags kind = List.map (fn c => "component:" ^ c) (#components s kind)
       fun held p t = case #pending s p of SOME why => Test.pending why t | NONE => t
       (* a program's job of a kind (compile/C, errors/C, errors/typecheck,
          lang/WAY, lang/typecheck, accept), with the program's own tags: a
@@ -411,7 +497,7 @@ struct
         case #typecheck s of
           SOME command =>
             if selectedCompiler <> "" then []
-            else [tagged (#typecheckTags s @ covers)
+            else [tagged (#typecheckTags s @ componentTags "typecheck")
                     (Test.describe "typecheck"
                        (List.map (fn p => job (if accepts then "lang/typecheck" else "errors/typecheck") p (typecheck (command, accepts) p))
                                  programs))]
@@ -419,24 +505,24 @@ struct
       val accepted =
         case (#accept s, #typecheck s) of
           (SOME dir, SOME command) =>
-            [tagged (#typecheckTags s @ covers)
+            [tagged (#typecheckTags s @ componentTags "accept")
                (Test.describe "accept" (List.map (fn p => job "accept" p (typecheck (command, true) p)) (programsIn (dir, "accept"))))]
         | _ => []
     in
       Test.describe (#group s)
         ([Test.describe "compile"
             (List.map (fn (c, command, _) =>
-                         #needs s c (tagged (#compileTags s @ covers) (Test.describe c (List.map (fn p => job ("compile/" ^ c) p (compile s (c, command) p)) langPrograms))))
+                         #needs s c (tagged (#compileTags s c @ componentTags ("compile/" ^ c)) (Test.describe c (List.map (fn p => job ("compile/" ^ c) p (compile s (c, command) p)) langPrograms))))
                       (#compilers s)
              @ (if #stackDone s then
-                  [tagged (#compileTags s @ covers)
+                  [tagged (#compileTags s stackCompiler @ componentTags "compile")
                      (Test.it "stack-done"
                         (shell ("true", SOME ".", 60, 10, List.map (fn p => path s ("compile/" ^ stackCompiler ^ "/" ^ #name p)) langPrograms,
                                 Run.exitZero)))]
                 else [])),
           Test.describe "errors"
             (List.map (fn (c as (name, command, _)) =>
-                         #needs s name (tagged (#errorTags s c @ covers)
+                         #needs s name (tagged (#errorTags s c @ componentTags ("errors/" ^ name))
                            (Test.describe name (List.map (fn p => job ("errors/" ^ name) p (if name<>"suite" then error s (name,command) p else
                                                              case selectedSkip (#name p) of
                                                                SOME row => Test.pending (Expectations.describe row) (error s (name,command) p)
@@ -444,7 +530,7 @@ struct
                       (#errorCompilers s)
              @ typecheckTests false errorPrograms),
           Test.describe "lang"
-            (List.map (fn w => #wayNeeds s w (#needs s (#compiler w) (tagged (#wayTags s w @ covers)
+            (List.map (fn w => #wayNeeds s w (#needs s (#compiler w) (tagged (#wayTags s w @ componentTags ("lang/" ^ #name w))
                                  (Test.describe (#name w)
                                     (List.map (fn p => job ("lang/" ^ #name w) p (
                                                  case (if #name w="suite" then selectedSkip (#name p) else Option.mapPartial (fn f => Expectations.skipped (expectationsOf f, {way = #name w, path = #name p})) (#skip w)) of
@@ -461,10 +547,10 @@ struct
     {group = "", lang = "tests/lang", errors = "tests/errors", accept = NONE,
      suffixes = [".sml"], mains = [], compilers = compilers, errorCompilers = compilers, ways = ways,
      out = rbcDir, binary = fn name => name ^ ".rbc", scratch = "", writer = stackCompiler, writerWay = "test",
-     typecheck = SOME "bin/rune --typecheck-only", stackDone = true, covers = covers,
-     compileTags = ["check"], errorTags = errorTags, typecheckTags = ["check", "test"],
+     typecheck = SOME "bin/rune --typecheck-only", stackDone = true, components = runeComponents,
+     compileTags = tier, errorTags = errorTags, typecheckTags = ["check", "test"],
      wayTags = wayTags, needs = needs, wayNeeds = wayNeeds, selected = selectedName, pending = fn _ => NONE,
-     programTags = fn _ => fn _ => []}
+     programTags = programTiers}
 
   fun tests () = tree rune
 end

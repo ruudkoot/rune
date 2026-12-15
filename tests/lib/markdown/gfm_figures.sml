@@ -77,19 +77,6 @@ struct
       status = Posix.Process.W_EXITED
     end
 
-  fun inlinePlain (is : Markdown.inline list) : string =
-    String.concat
-      (List.map (fn Markdown.Text t => t
-                  | Markdown.Code c => c
-                  | Markdown.Emphasis xs => inlinePlain xs
-                  | Markdown.Strong xs => inlinePlain xs
-                  | Markdown.Link {text, ...} => inlinePlain text
-                  | Markdown.Image {alt, ...} => inlinePlain alt
-                  | Markdown.Html h => h
-                  | Markdown.SoftBreak => " "
-                  | Markdown.HardBreak => " ")
-                is)
-
   fun trim s =
     Substring.string (Substring.dropr Char.isSpace (Substring.dropl Char.isSpace (Substring.full s)))
 
@@ -98,12 +85,12 @@ struct
        HtmlBlock "<details><summary>Code</summary>"
        CodeBlock {info = "sml", text}
        HtmlBlock "</details>" *)
-  fun findFigureBlock (blocks : Markdown.block list, targetSrc : string) =
+  fun findFigureBlock (blocks : MdAst.block list, targetSrc : string) =
     case blocks of
-      Markdown.Paragraph [Markdown.Image {source, title = NONE, alt}]
-      :: Markdown.HtmlBlock openHtml
-      :: Markdown.CodeBlock {info, text}
-      :: Markdown.HtmlBlock closeHtml
+      MdAst.Paragraph {children = [MdAst.Image {source, title = NONE, alt, ...}], ...}
+      :: MdAst.HtmlBlock {html = openHtml, ...}
+      :: MdAst.CodeBlock {info, text, ...}
+      :: MdAst.HtmlBlock {html = closeHtml, ...}
       :: rest =>
         if source = targetSrc then
           SOME {alt = alt, openHtml = trim openHtml, info = info, code = text, closeHtml = trim closeHtml}
@@ -112,8 +99,8 @@ struct
     | _ :: rest => findFigureBlock (rest, targetSrc)
     | [] => NONE
 
-  fun isPlainTextOnly (is : Markdown.inline list) : bool =
-    List.all (fn Markdown.Text _ => true | _ => false) is
+  fun isPlainTextOnly (is : MdAst.inline list) : bool =
+    List.all (fn MdAst.Text _ => true | _ => false) is
 
   fun runSuite () =
     let
@@ -130,8 +117,8 @@ struct
              let
                val sigMd = readFile (site1 ^ "/sig/FIGURES_DOC.md")
                val strMd = readFile (site1 ^ "/str/FiguresDoc.md")
-               val sigBlocks = Markdown.parse sigMd
-               val strBlocks = Markdown.parse strMd
+               val sigBlocks = #blocks (Md.parse sigMd)
+               val strBlocks = #blocks (Md.parse strMd)
              in
                (case findFigureBlock (sigBlocks, "../fig/FIGURES_DOC-overview-overview.svg") of
                   NONE => check ("FIGURES_DOC.md has overview Image + details + CodeBlock", false)
@@ -140,7 +127,7 @@ struct
                      check ("overview details closer", #closeHtml r = "</details>");
                      check ("overview code info = sml", #info r = "sml");
                      check ("overview code contains FontBook.default", String.isSubstring "FontBook.default ()" (#code r));
-                     check ("overview alt text", String.isSubstring "Minimal empty canvas" (inlinePlain (#alt r)))));
+                     check ("overview alt text", String.isSubstring "Minimal empty canvas" (MdAst.plainText (#alt r)))));
                (case findFigureBlock (sigBlocks, "../fig/FIGURES_DOC-val-makebox.svg") of
                   NONE => check ("FIGURES_DOC.md has val-makebox Image + details + CodeBlock", false)
                 | SOME r =>
@@ -194,7 +181,7 @@ struct
              let
                val tripleMd = readFile (site2 ^ "/sig/TRIPLE.md")
                val () = check ("4-backtick fence used for triple-backtick code", String.isSubstring "````sml\n" tripleMd)
-               val tripleBlocks = Markdown.parse tripleMd
+               val tripleBlocks = #blocks (Md.parse tripleMd)
              in
                case findFigureBlock (tripleBlocks, "../fig/TRIPLE-overview.svg") of
                  NONE => check ("TRIPLE.md has overview Image + details + CodeBlock", false)
@@ -203,9 +190,9 @@ struct
                     check ("triple details closer", #closeHtml r = "</details>");
                     check ("triple code info = sml", #info r = "sml");
                     check ("triple code preserves literal ```", String.isSubstring "val fence = \"```\"" (#code r));
-                    check ("escaped alt stays plain text in Markdown.Image", isPlainTextOnly (#alt r));
+                    check ("escaped alt stays plain text in MdAst.Image", isPlainTextOnly (#alt r));
                     check ("escaped alt preserves special characters",
-                           String.isSubstring "[brackets] *stars* _under_ & <angle> $math$ ~tilde~ #hash |pipe|" (inlinePlain (#alt r))))
+                           String.isSubstring "[brackets] *stars* _under_ & <angle> $math$ ~tilde~ #hash |pipe|" (MdAst.plainText (#alt r))))
              end
        in
          ()

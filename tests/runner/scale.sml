@@ -537,11 +537,13 @@ struct
 
   fun job (name, args, memory, timeout, tags) =
     List.foldl (fn (t, tree) => Test.tag t tree)
-      (Test.it name
+      (Test.needs (["bin/rune", "bin/runevm", "bin/rune.rbc", "bin/rune-generate"]
+                   @ (if args = ["scale-expected"] then [] else ["bin/rhc", "bin/rune-lsp-oracle.rbc", "bin/rune-repl.img"]))
+       (Test.it name
          {program = "/bin/sh",
           args = ["sh", "-c", "exec \"$RUNE_TEST_ROOT\"/bin/rune-test " ^ String.concatWith " " (List.map quote args)],
           env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds timeout, cap = 0, cpus = 1, memory = memory,
-          pools = [], exclusive = false, after = [], judge = failLines} : Run.command Test.tree)
+          pools = [], exclusive = false, after = [], judge = failLines} : Run.command Test.tree))
       tags
 
   val checkTags = ["check", "check-scale"]
@@ -557,7 +559,7 @@ struct
         if null (listed (rows, shape, path)) then job (path, ["scale-one", shape, path], 2000, 3600, checkTags)
         else job (path, ["scale-one", shape, path], 3000, 14400, nightlyTags)
     in
-      Test.tag "covers:tests/scale/*"
+      Test.tag "component:perf"
         (Test.describe "scale"
            ([job ("expected", ["scale-expected"], 100, 60, checkTags),
              job ("tags", ["scale-tags"], 2000, 1800, checkTags)]

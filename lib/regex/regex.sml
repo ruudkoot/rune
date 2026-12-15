@@ -99,7 +99,7 @@ struct
         val (cps, offs) = RegexVm.decodeInput input
         val n = Vector.length cps
         val prog = #prog r
-        val anchored = (#dialect r = Xsd1_1)
+        val anchored = (#dialect r = Xsd1_1 orelse #dialect r = IRegexp)
         fun loop (startIdx, acc) =
           if startIdx > n then List.rev acc
           else
@@ -264,7 +264,7 @@ struct
       else
         let
           val matches = findAllRaw (re, input)
-          fun split ([], prev, acc) =
+          fun split ([] : RegexVm.raw_match list, prev, acc) =
                 List.rev (String.substring (input, prev, total - prev) :: acc)
             | split (m :: ms, prev, acc) =
                 let
@@ -299,7 +299,7 @@ struct
                   | SOME sp =>
                       go (i + 1, (i + 1, String.substring (input, #start sp, #length sp)) :: acc)
             in go (0, []) end
-          fun walk ([], prev, acc) =
+          fun walk ([] : RegexVm.raw_match list, prev, acc) =
                 let
                   val acc' =
                     if prev < total then

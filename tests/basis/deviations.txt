@@ -13,6 +13,16 @@
 #   HOST-FLAKY      the host fails the check only sometimes, or only on some
 #                   machines (as an ordinary user and not as root); such a
 #                   line is not required to match
+#   HOST-HANG       the host's run of the check never ends, for a bug of the
+#                   host's: the sections of the test that hold such a check
+#                   are not run in the configurations the line names, and
+#                   their checks are reported as skipped, where each would
+#                   wait for its child's time or the test's. The line names
+#                   the host's version, so a new one runs them again;
+#                   RUNE_HOST_HANGS=run runs them all the same, where the
+#                   line explains their failures, a check that still hangs
+#                   runs the test out of its time (@load/TEST), and the
+#                   line is stale if they pass
 #   SPEC-AMBIGUOUS  the specification allows both behaviours; the reason names
 #                   the reading the test takes
 #   WIDTH           follows from the precision of a type
@@ -201,6 +211,7 @@ xc1:smlnj-legacy@* | Real32.Math.tan/negzero | HOST-BUG | Math.tan (~0.0) is 0.0
 xc1:smlnj-dev@* | Real32.Math.tan/negzero | HOST-BUG | Math.tan (~0.0) is 0.0, not ~0.0, and Real32.Math computes with it
 *:smlnj*@110.99.9 | Real.*/law-* | HOST-FLAKY | on a loaded machine (32 runs at once) about one run in ten gets a result wrong in the last bits: fromManExp (toManExp x) differs from x for x = ~9.69494874253E272; never seen alone; probably a garbage collection corrupting a real (docs/bugreport/smlnj/GC)
 *:smlnj-legacy@110.99.9 | Math.*/law-* | HOST-FLAKY | as the Real laws: Math.ln/law-product-is-sum failed once in a full matrix run and not since
+xc1:smlnj-legacy@110.99.9 | Real.toLargeInt/two-to-the-1000th | HOST-FLAKY | failed once, in the nightly of 2026-12-13 (run 49080163957), and passed in the nightly before on the same lib/basis and tests and in 280 runs here: the 64-bit build loses a real in a garbage collection. Repeated 3000 times in its compilation unit on the same image, the conversion was wrong 141 to 148 times with @SMLalloc=256k and never with the default, and never on 2026.2 (docs/bugreport/smlnj/GC/real-corrupted-on-64-bit)
 native:smlnj*@* | Real.rem/*Inf-x | HOST-BUG | rem (±inf, y) is a zero, not NaN
 native:smlnj*@* | Real.rem/*zero-y | HOST-BUG | rem (x, ±0.0) is a zero, not NaN
 *:smlnj-legacy@110.99.9 | Real.*/Overflow-*above-maxInt | HOST-BUG | floor, ceil, trunc and round do not raise Overflow for a real above maxInt; the result wraps around
@@ -443,7 +454,9 @@ native:polyml@* | Posix.Process.fromStatus/failure | HOST-BUG | fromStatus OS.Pr
 native:polyml@* | Posix.Process.W.toWord/of-fromWord | HOST-BUG | W.fromWord keeps the bits that are not in W.all
 xc1:* | Posix.Process.exit/no-flush | XC1-NA | the file handles of tests/basis/host/rune-prim.sml write through (file_write), where the VM's keep the block that TextIO leaves them to buffer: what the child wrote before Posix.Process.exit is in the file already (and on SML/NJ 110.79 the check raises Overflow first, at the Time.now of C.waitBounded: microseconds since 1970 in a 31-bit int; on Poly/ML the child's exit fails too, as in Posix.Process.exit/status)
 *:polyml@* | Posix.Process.pause/until-* | HOST-BUG | a forked child that pauses is not ended by the signal (alrm, usr1) that ends the same pause in the main process
-*:polyml@5.9.2 | Posix.Process.exit/[szn]* | HOST-BUG | a forked child that calls Posix.Process.exit (or OS.Process.exit) never ends
+# HOST-HANG below: each check would wait 5 s for the child (PosixChild.waitBounded), so the section exit of
+# posix_process is not run on this host.
+*:polyml@5.9.2 | Posix.Process.exit/[szn]* | HOST-HANG | a forked child that calls Posix.Process.exit (or OS.Process.exit) never ends
 xc1:polyml@5.9.2 | Windows.exit/code | HOST-BUG | a forked child that calls Posix.Process.exit never ends, and Windows.exit is the exit primitive, which tests/basis/host/rune-prim.sml writes with it
 native:smlnj-legacy@110.99.9 | Posix.ProcEnv.time/* | HOST-BUG | time () is negative: the seconds since the Epoch overflow 32 bits
 native:smlnj-dev@2026.2 | Posix.ProcEnv.time/* | HOST-BUG | time () is negative: the seconds since the Epoch overflow 32 bits
@@ -493,8 +506,10 @@ xc1:smlnj32@* | Unix.streamsOf/* | WIDTH | the streams on the child's pipes are 
 xc1:smlnj32@* | Unix.kill/* | WIDTH | the check reads the child's answer with a stream that Posix.IO.mkTextReader makes, which asks fstat whether the descriptor is a regular file; fstat makes the times of the pipe microseconds in an int of 31 bits: Overflow
 xc1:smlnj32@* | Unix.W_STOPPED/reap-waits-for-the-end | WIDTH | the check waits for the child's pid with a deadline (PosixChild.until), and Time.now gives microseconds since 1970 in an int, and the int of the host has 31 bits: Overflow
 xc1:smlnj32@* | Unix.exit/status | WIDTH | the check waits for the child with a deadline (PosixChild.waitBounded), and Time.now gives microseconds since 1970 in an int, and the int of the host has 31 bits: Overflow
-xc1:polyml@5.9.2 | @load/unix | HOST-BUG | the test does not end: the child of Unix.execute that cannot execute ./no-such-program leaves with posix_exit 126, which tests/basis/host/rune-prim.sml writes with the host's Posix.Process.exit, and a forked child that calls it never ends, so reap waits for ever
+xc1:polyml@5.9.2 | Unix.execute*/no-such-program | HOST-HANG | the child of Unix.execute that cannot execute ./no-such-program leaves with posix_exit 126, which tests/basis/host/rune-prim.sml writes with the host's Posix.Process.exit, and a forked child that calls it never ends, so reap waits for ever and the test would run out of its time: the section no-such-program of unix is not run
 native:polyml@5.9.2 | Unix.exit/status | HOST-BUG | a forked child that calls Unix.exit never ends
+xc1:polyml@5.9.2 | Unix.exit/status | HOST-BUG | a forked child that calls Unix.exit never ends: its exit is the exit primitive, which tests/basis/host/rune-prim.sml writes with the host's Posix.Process.exit (the check waits 5 s for it, PosixChild.waitBounded)
+xc1:polyml@5.9.2 | OS.Process.exit/keeps-the-exit-code-of-a-command | HOST-BUG | as Unix.exit/status: the child's OS.Process.exit ends in the host's Posix.Process.exit, and a forked child that calls it never ends
 
 *:smlnj*@* | Posix.Process.fromStatus/system-killed | HOST-BUG | OS.Process.system returns failure (W_EXITSTATUS 1) for a command that a signal ended
 native:smlnj*@* | Unix.exit/runs-atExit | HOST-BUG | Unix.exit does not run the actions of OS.Process.atExit
@@ -725,14 +740,12 @@ native:polyml@* | Socket.select/negative-timeout | HOST-BUG | select takes a neg
 native:polyml@* | Socket.Ctl.setLINGER/negative | HOST-BUG | setLINGER raises SysErr ("Invalid time"), not Time, for a negative time
 native:polyml@* | Socket.recvVecNB/zero | HOST-BUG | recvVecNB (sock, 0) is NONE while nothing is there to read, instead of SOME of the empty vector (the system waits for a byte even when none is asked for)
 native:polyml@* | Socket.recvArrNB/empty-slice | HOST-BUG | recvArrNB with an empty slice is NONE while nothing is there to read, instead of SOME 0 (the system waits for a byte even when none is asked for)
-xc1:* | INetSock:INET_SOCK/sock_addr-is-Socket.sock_addr | XC1-NA | INetSock.any rests on socket_inet_addr, which tests/basis/host/rune-prim.sml fails with ENOSYS
-xc1:* | UnixSock:UNIX_SOCK/sock_addr-is-Socket.sock_addr | XC1-NA | UnixSock.toAddr rests on socket_unix_addr, which tests/basis/host/rune-prim.sml fails with ENOSYS
 xc1:* | Socket.Ctl.* | XC1-NA | tests/basis/host/rune-prim.sml fails every socket primitive with ENOSYS: no socket to get or set an option of
 xc1:* | Socket.NO_* | XC1-NA | tests/basis/host/rune-prim.sml fails every socket primitive with ENOSYS: no connection to shut down
 xc1:* | Socket.SOCK.*/type-of-a-*-socket | XC1-NA | tests/basis/host/rune-prim.sml fails every socket primitive with ENOSYS: no socket to ask the type of
 xc1:* | Socket.[a-z]* | XC1-NA | tests/basis/host/rune-prim.sml fails every socket primitive with ENOSYS: no socket is made, bound, connected or used
-xc1:* | INetSock.[TUaft]* | XC1-NA | tests/basis/host/rune-prim.sml fails every socket primitive with ENOSYS: no TCP or UDP socket, and no address (socket_inet_addr)
-xc1:* | UnixSock.[DSft]* | XC1-NA | tests/basis/host/rune-prim.sml fails every socket primitive with ENOSYS: no Unix-domain socket or pair, and no address (socket_unix_addr)
+xc1:* | INetSock.[TUaft]* | XC1-NA | tests/basis/host/rune-prim.sml fails every socket primitive with ENOSYS: no TCP or UDP socket to make, bind or use an address with
+xc1:* | UnixSock.[DSft]* | XC1-NA | tests/basis/host/rune-prim.sml fails every socket primitive with ENOSYS: no Unix-domain socket or pair to make, bind or use an address with
 xc1:* | GenericSock.* | XC1-NA | tests/basis/host/rune-prim.sml fails every socket primitive with ENOSYS: no socket or pair of any family
 native:mlkit@* | @load/inetsock* | HOST-ABSENT | Socket has no datagram sockets (the type dgram, sendVecTo, recvVecFrom, ...) nor most of the functions with flags or that do not block (sendVec', recvVecNB, acceptNB, connectNB, ...); INetSock lacks dgram_sock, UDP, socket' and TCP.getNODELAY/setNODELAY, and UnixSock is absent
 native:mlkit@* | @load/socket_sig | HOST-ABSENT | Socket has no datagram sockets (the type dgram, sendVecTo, recvVecFrom, ...) nor most of the functions with flags or that do not block (sendVec', recvVecNB, acceptNB, connectNB, getATMARK, getNREAD, getLINGER, setLINGER, ...)
@@ -874,11 +887,6 @@ xc1:smlnj32@* | @section/signatures/unix | WIDTH | as @section/signatures/posix*
 native:mlton@* | @load/widestring_sig | SPEC-AMBIGUOUS | WideString.scan reads a stream of char, where the signature of the page writes the structure's own character ("val scan : (char, 'a) StringCvt.reader -> (string, 'a) StringCvt.reader"); the test takes the page
 native:mlton@* | @load/widetext_sig | SPEC-AMBIGUOUS | as @load/widestring_sig: the TEXT of the page holds that STRING
 native:mlton@* | @section/widestring/text | SPEC-AMBIGUOUS | as @load/widestring_sig: the section reads a stream of wide characters with scan
-xc1:* | INet6Sock.toAddr/* | XC1-NA | INet6Sock.toAddr rests on socket_inet6_addr, which tests/basis/host/rune-prim.sml fails with ENOSYS
-xc1:* | INet6Sock.any/* | XC1-NA | INet6Sock.any rests on socket_inet6_addr, which tests/basis/host/rune-prim.sml fails with ENOSYS
-xc1:* | INet6Sock.fromAddr/* | XC1-NA | INet6Sock.fromAddr rests on socket_inet6_parts, which tests/basis/host/rune-prim.sml fails with ENOSYS
-xc1:* | INet6Sock.sock_addr/* | XC1-NA | INet6Sock.any rests on socket_inet6_addr, which tests/basis/host/rune-prim.sml fails with ENOSYS
-xc1:* | INet6Sock:INET6_SOCK/sock_addr-is-Socket.sock_addr | XC1-NA | INet6Sock.any rests on socket_inet6_addr, which tests/basis/host/rune-prim.sml fails with ENOSYS
 
 # ---- Windows: Rune on bin/runevm-stack.exe and bin/runevm-stack32.exe (make test-windows).
 # What Windows cannot do as POSIX does, and the checks that ask sh or start
@@ -886,6 +894,10 @@ xc1:* | INet6Sock:INET6_SOCK/sock_addr-is-Socket.sock_addr | XC1-NA | INet6Sock.
 # after `stays:`, and the two VMs fail the same checks.
 rune:ppc64* | Posix.ProcEnv.uname/machine | EMULATED | qemu answers `uname` with the machine it emulates, ppc64, and the `uname -m` this check compares it with runs as a program of the real machine, which is not emulated: the two disagree because the VM is, and there is nothing of Rune in it
 rune:aarch64* | Posix.ProcEnv.uname/machine | EMULATED | qemu answers `uname` with the machine it emulates, aarch64, and the `uname -m` this check compares it with runs as a program of the real machine, which is not emulated: the two disagree because the VM is, and there is nothing of Rune in it
+rune:ppc64* | NetSys.Opt.multicastInterface/the-default | EMULATED | qemu's user mode does not pass on a setsockopt of IP_MULTICAST_IF with a struct ip_mreqn, which Linux takes and the layer sends, and answers ENOPROTOOPT
+rune:aarch64* | NetSys.Opt.multicastInterface/the-default | EMULATED | qemu's user mode does not pass on a setsockopt of IP_MULTICAST_IF with a struct ip_mreqn, which Linux takes and the layer sends, and answers ENOPROTOOPT
+rune:ppc64* | NetSys.Opt.mtu/of-a-connected-socket | EMULATED | qemu's user mode does not pass on a getsockopt of IP_MTU and answers ENOPROTOOPT
+rune:aarch64* | NetSys.Opt.mtu/of-a-connected-socket | EMULATED | qemu's user mode does not pass on a getsockopt of IP_MTU and answers ENOPROTOOPT
 rune:windows* | Socket.Ctl.getTYPE/unix-dgram | WINDOWS | stays: Windows has no datagram sockets in the Unix domain
 rune:windows* | Socket.recvVecFrom/unix | WINDOWS | stays: Windows has no datagram sockets in the Unix domain
 rune:windows* | Socket.send*ToNB*/full | WINDOWS | stays: the check fills the queue of a datagram socket in the Unix domain, which Windows does not have
@@ -894,7 +906,6 @@ rune:windows* | UnixSock.fromAddr/sender-of-a-message | WINDOWS | stays: Windows
 rune:windows* | GenericSock.*/unix-dgram* | WINDOWS | stays: Windows has no datagram sockets in the Unix domain
 rune:windows* | Socket.Ctl.getATMARK/before-and-at-the-mark | WINDOWS | stays: Winsock's SIOCATMARK says whether urgent data waits, not whether the next byte is the mark
 rune:windows* | NetHostDB.name/localhost | WINDOWS | stays: the resolver of Windows answers localhost itself, with the name of the machine
-rune:windows* | NetHostDB.aliases/localhost | WINDOWS | stays: the resolver of Windows answers localhost itself, with the name of the machine
 rune:windows* | NetHostDB.getByAddr/loopback | WINDOWS | stays: the resolver of Windows answers localhost itself, with the name of the machine
 rune:windows* | OS.FileSys.A_EXEC/with-execute-bit | WINDOWS | stays: Windows has no execute permission; a file is executable by its extension (PATHEXT)
 rune:windows* | OS.FileSys.A_READ/write-only | WINDOWS | stays: Windows cannot make a file unreadable to its owner

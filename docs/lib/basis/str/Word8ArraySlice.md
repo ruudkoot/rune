@@ -17,7 +17,8 @@ structure Word8ArraySlice :> MONO_ARRAY_SLICE where type vector = Word8Vector.ve
 ```
 
 Word8ArraySlice: stretches of [`Word8Array`](../str/Word8Array.md) arrays, without a copy: an
-update through a slice changes the array.
+update through a slice changes the array. [`vector`](../sig/MONO_ARRAY_SLICE.md#val-vector), [`copy`](../sig/MONO_ARRAY_SLICE.md#val-copy) and [`copyVec`](../sig/MONO_ARRAY_SLICE.md#val-copyvec)
+move the bytes in one step.
 
 ## Members
 

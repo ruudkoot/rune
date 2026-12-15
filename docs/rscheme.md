@@ -295,7 +295,7 @@ Two existing Rune libraries were extended for `rscheme`:
   Stern–Brocot / continued-fraction bounds.
 
 The Scheme compiler library lives in `lib/language/scheme/` (`syntax/syntax.build`,
-`core/core.build`, `expand/expand.build`, `library/library.build`,
+`core/core.build`, `expand/expand.build`, `library/scm_library.build`,
 `runtime/runtime.build`, `runtime/support_layer.build`,
 `runtime/eval_runtime.build`, and friend-only `lower/lower.build`).
 

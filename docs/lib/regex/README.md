@@ -1,7 +1,7 @@
 # Regular expressions
 
-Unicode regular expressions implementing W3C XML Schema (XSD) 1.1 Appendix G
-and XPath/XQuery Functions and Operators 3.1 section 7.6.
+Unicode regular expressions implementing W3C XML Schema (XSD) 1.1 Appendix G,
+XPath/XQuery Functions and Operators 3.1 section 7.6, and RFC 9485 I-Regexp.
 
 Backreference-free patterns execute on a linear-time Thompson/Pike NFA immune
 to catastrophic backtracking (ReDoS), while XPath 3.1 patterns using numbered
@@ -16,7 +16,7 @@ tables.
 
 | Signature |  |
 | --- | --- |
-| [`REGEX`](sig/REGEX.md) | Unicode regular expressions for XML Schema 1.1 Appendix G and XPath/XQuery Functions and Operators 3.1 section 7.6. |
+| [`REGEX`](sig/REGEX.md) | Unicode regular expressions for XML Schema 1.1 Appendix G, XPath/XQuery Functions and Operators 3.1 section 7.6, and RFC 9485 I-Regexp. |
 
 ---
 

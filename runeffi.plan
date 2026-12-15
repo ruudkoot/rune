@@ -94,13 +94,76 @@ library unicode lib/unicode
   unit unicode:ascii_sig.sml lib/unicode/ascii_sig.sml ascii demand
   unit unicode:ascii.sml lib/unicode/ascii.sml ascii demand
 end
-library json lib/json
+library pretty lib/pretty
   form header
   requires unicode
+  export signature PRETTY
+  export structure Pretty
+  unit pretty:pretty_sig.sml lib/pretty/pretty_sig.sml ascii demand
+  unit pretty:pretty.sml lib/pretty/pretty.sml ascii demand
+end
+library regex lib/regex
+  form header
+  requires collections
+  requires unicode
+  export signature REGEX
+  export structure Regex
+  unit regex:regex_unicode_data.sml lib/regex/regex_unicode_data.sml ascii demand
+  unit regex:regex_class.sml lib/regex/regex_class.sml ascii demand
+  unit regex:regex_ast.sml lib/regex/regex_ast.sml ascii demand
+  unit regex:regex_vm.sml lib/regex/regex_vm.sml ascii demand
+  unit regex:regex_sig.sml lib/regex/regex_sig.sml ascii demand
+  unit regex:regex.sml lib/regex/regex.sml ascii demand
+end
+library json lib/json
+  form header
+  requires collections
+  requires unicode
+  requires pretty
+  requires regex
   export signature JSON
+  export signature JSON_BUILD
+  export signature JSON_CONFIG
+  export signature JSON_CURSOR
+  export signature JSON_DOC
+  export signature JSON_PATCH
+  export signature JSON_PATH
+  export signature JSON_POINTER
+  export signature JSON_POS
+  export signature JSON_STREAM
   export structure Json
+  export structure JsonBuild
+  export structure JsonConfig
+  export structure JsonCursor
+  export structure JsonDoc
+  export structure JsonPatch
+  export structure JsonPath
+  export structure JsonPointer
+  export structure JsonPos
+  export structure JsonStream
+  unit json:json_pos_sig.sml lib/json/json_pos_sig.sml ascii demand
+  unit json:json_pos.sml lib/json/json_pos.sml ascii demand
+  unit json:json_config_sig.sml lib/json/json_config_sig.sml ascii demand
+  unit json:json_config.sml lib/json/json_config.sml ascii demand
+  unit json:json_util.sml lib/json/json_util.sml ascii demand
+  unit json:json_lexer.sml lib/json/json_lexer.sml ascii demand
+  unit json:json_stream_sig.sml lib/json/json_stream_sig.sml ascii demand
+  unit json:json_stream.sml lib/json/json_stream.sml ascii demand
   unit json:json_sig.sml lib/json/json_sig.sml ascii demand
   unit json:json.sml lib/json/json.sml ascii demand
+  unit json:json_build_sig.sml lib/json/json_build_sig.sml ascii demand
+  unit json:json_build.sml lib/json/json_build.sml ascii demand
+  unit json:json_pointer_sig.sml lib/json/json_pointer_sig.sml ascii demand
+  unit json:json_pointer.sml lib/json/json_pointer.sml ascii demand
+  unit json:json_patch_sig.sml lib/json/json_patch_sig.sml ascii demand
+  unit json:json_patch.sml lib/json/json_patch.sml ascii demand
+  unit json:json_path_sig.sml lib/json/json_path_sig.sml ascii demand
+  unit json:json_path.sml lib/json/json_path.sml ascii demand
+  unit json:json_cst.sml lib/json/json_cst.sml ascii demand
+  unit json:json_doc_sig.sml lib/json/json_doc_sig.sml ascii demand
+  unit json:json_doc.sml lib/json/json_doc.sml ascii demand
+  unit json:json_cursor_sig.sml lib/json/json_cursor_sig.sml ascii demand
+  unit json:json_cursor.sml lib/json/json_cursor.sml ascii demand
 end
 library digest lib/digest
   form header
@@ -247,7 +310,9 @@ provenance
   input runeffi.build 3b2f96f732a39540b7e65eb7c80adf4b2cf72a550a3ba188bf59b5122adb11bd
   input lib/collections/library.build a494abcab84a2405a3942c85cbbc99729b0159f846fce088b55b84982106d07c
   input lib/unicode/library.build 448ee85ad415928c28983a3f6b0de9d5af757e544e325035ae98c4318ad819a6
-  input lib/json/library.build 535eacfae52659f77ab2fc08720620f8810bced49f70b23e2e124b4d692d10ac
+  input lib/pretty/library.build 6d72921bdcce36b0b9809383df9f8931d48509635503621899581d94519f2b8f
+  input lib/regex/library.build 42980d3555a02be625d3bbf1e18791f676680c7abb6b5efd3f978993ecdb035b
+  input lib/json/library.build 89a23db43fafdd4083211d91d7555aea0d2dc357963cb08de9c2959d3f2e3cd1
   input lib/digest/library.build 71ffb914bc78d6c5f20cd2980de01a0cc950684f78c23d4f2da19b2be3a2d44f
   input lib/binary/library.build e87761eadd62af71d8bf84aff82dc59e5c6b97f1809b4eb04e4e9a11d0985989
   input lib/language/c/library.build 9a1739604ef8bdc035d480c6b6c14cf289a1ed77bf8f30c3dcaee84be2c75416

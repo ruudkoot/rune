@@ -1,6 +1,6 @@
-(* JSON (docs/plans/repl.md, The libraries): a reader by recursive descent
-   over byte offsets, which checks the UTF-8 of strings with lib/unicode, and
-   a writer that escapes only what the RFC requires. *)
+(* Unified JSON (RFC 8259 / JSONC / JSON5 / NDJSON / RFC 7464 / RFC 8785 JCS /
+   Pretty / exact decimal equality / typed accessors) built cleanly over
+   JsonStream and JsonUtil. *)
 
 (* Implements: JSON *)
 structure Json :> JSON =
@@ -13,223 +13,391 @@ struct
     | Array of value list
     | Object of (string * value) list
 
+  datatype role =
+      KeyRole
+    | StringRole
+    | NumberRole
+    | BoolRole
+    | NullRole
+    | CommentRole
+    | PunctRole
+
   exception Syntax of int * string
 
   val maxDepth = 512
 
-  val isDigit = Ascii.isDigit
+  (* ---- Stream-to-value builder (respects duplicate_key_policy) ---- *)
 
-  (* the end of the number that begins at i, or ~1 where the text is not
-     one: a minus or not; 0, or a digit from 1 and digits; a point and
-     digits or not; an e or E, a sign or not, and digits, or not *)
-  fun numberEnd (s, i) =
+  datatype build_frame =
+      BArr of value list
+    | BObj of (string * value) list * string option * JsonPos.span
+
+  fun insertMember (policy : JsonConfig.duplicate_key_policy, sp : JsonPos.span,
+                    revAcc : (string * value) list, k : string, v : value) : (string * value) list =
+    case policy of
+      JsonConfig.PreserveAll => (k, v) :: revAcc
+    | JsonConfig.RejectDuplicate =>
+        if List.exists (fn (k0, _) => k0 = k) revAcc then
+          raise JsonPos.JsonError {
+            category = JsonPos.DuplicateKey,
+            code = "E_DUPLICATE_KEY",
+            message = "duplicate object key '" ^ k ^ "'",
+            span = sp,
+            context = NONE
+          }
+        else (k, v) :: revAcc
+    | JsonConfig.KeepFirst =>
+        if List.exists (fn (k0, _) => k0 = k) revAcc then revAcc
+        else (k, v) :: revAcc
+    | JsonConfig.KeepLast =>
+        (k, v) :: List.filter (fn (k0, _) => k0 <> k) revAcc
+
+  fun collectStream (cfg : JsonConfig.config, reader : JsonStream.reader) : value list =
     let
-      val n = size s
-      fun at j = if j < n then String.sub (s, j) else #"\000"
-      fun digits j = if isDigit (at j) then digits (j + 1) else j
-      val i1 = if at i = #"-" then i + 1 else i
-      val i2 = if at i1 = #"0" then i1 + 1
-               else if isDigit (at i1) then digits i1
-               else ~1
-      val i3 = if i2 < 0 then ~1
-               else if at i2 = #"." then (if isDigit (at (i2 + 1)) then digits (i2 + 1) else ~1)
-               else i2
-      val i4 = if i3 < 0 then ~1
-               else if at i3 = #"e" orelse at i3 = #"E" then
-                 let val j = if at (i3 + 1) = #"+" orelse at (i3 + 1) = #"-" then i3 + 2 else i3 + 1
-                 in if isDigit (at j) then digits j else ~1 end
-               else i3
+      val dupPolicy = JsonConfig.duplicateKeysOf cfg
+      fun pushVal (v, [], roots) = ([], v :: roots)
+        | pushVal (v, BArr xs :: rest, roots) = (BArr (v :: xs) :: rest, roots)
+        | pushVal (v, BObj (ms, SOME k, ksp) :: rest, roots) =
+            (BObj (insertMember (dupPolicy, ksp, ms, k, v), NONE, ksp) :: rest, roots)
+        | pushVal (_, BObj (_, NONE, sp) :: _, _) =
+            raise JsonPos.JsonError {
+              category = JsonPos.Syntax,
+              code = "E_INTERNAL",
+              message = "value without preceding object key",
+              span = sp,
+              context = NONE
+            }
+      fun loop (stack, roots) =
+        case JsonStream.next reader of
+          NONE => List.rev roots
+        | SOME (ev, sp) =>
+            (case ev of
+               JsonStream.Comment _ => loop (stack, roots)
+             | JsonStream.NullVal => loop (pushVal (Null, stack, roots))
+             | JsonStream.BoolVal b => loop (pushVal (Bool b, stack, roots))
+             | JsonStream.NumberVal s => loop (pushVal (Number s, stack, roots))
+             | JsonStream.StringVal s => loop (pushVal (String s, stack, roots))
+             | JsonStream.ArrayStart => loop (BArr [] :: stack, roots)
+             | JsonStream.ArrayEnd =>
+                 (case stack of
+                    BArr xs :: rest => loop (pushVal (Array (List.rev xs), rest, roots))
+                  | _ => raise JsonPos.JsonError {
+                           category = JsonPos.Syntax, code = "E_ARRAY_END",
+                           message = "unmatched ArrayEnd", span = sp, context = NONE})
+             | JsonStream.ObjectStart => loop (BObj ([], NONE, sp) :: stack, roots)
+             | JsonStream.ObjectKey k =>
+                 (case stack of
+                    BObj (ms, NONE, _) :: rest => loop (BObj (ms, SOME k, sp) :: rest, roots)
+                  | _ => raise JsonPos.JsonError {
+                           category = JsonPos.Syntax, code = "E_OBJECT_KEY",
+                           message = "unexpected ObjectKey", span = sp, context = NONE})
+             | JsonStream.ObjectEnd =>
+                 (case stack of
+                    BObj (ms, NONE, _) :: rest => loop (pushVal (Object (List.rev ms), rest, roots))
+                  | _ => raise JsonPos.JsonError {
+                           category = JsonPos.Syntax, code = "E_OBJECT_END",
+                           message = "unmatched ObjectEnd", span = sp, context = NONE}))
     in
-      i4
+      loop ([], [])
     end
 
-  fun decode s =
+  fun parseWith (cfg : JsonConfig.config) (s : string) : value =
+    case collectStream (cfg, JsonStream.fromString cfg s) of
+      [v] => v
+    | _ => raise JsonPos.JsonError {
+             category = JsonPos.Syntax, code = "E_ROOT",
+             message = "expected a single root JSON value",
+             span = {source = JsonConfig.sourceNameOf cfg,
+                     startPos = JsonPos.start, endPos = JsonPos.start},
+             context = NONE}
+
+  fun parse s = parseWith JsonConfig.rfc8259 s
+
+  fun parseBytes (cfg : JsonConfig.config) (bytes : Word8Vector.vector) : value =
+    case collectStream (cfg, JsonStream.fromBytes cfg bytes) of
+      [v] => v
+    | _ => raise JsonPos.JsonError {
+             category = JsonPos.Syntax, code = "E_ROOT",
+             message = "expected a single root JSON value",
+             span = {source = JsonConfig.sourceNameOf cfg,
+                     startPos = JsonPos.start, endPos = JsonPos.start},
+             context = NONE}
+
+  fun parseFile (cfg : JsonConfig.config) (path : string) : value =
     let
-      val n = size s
-      fun at i = if i < n then String.sub (s, i) else #"\000"
-      fun fail (i, msg) = raise Syntax (i, msg)
-      fun blanks i =
-        case at i of
-          #" " => blanks (i + 1) | #"\t" => blanks (i + 1)
-        | #"\n" => blanks (i + 1) | #"\r" => blanks (i + 1)
-        | _ => i
-      fun literal (i, word, v) =
-        if String.isPrefix word (String.extract (s, i, SOME (Int.min (size word, n - i))))
-        then (v, i + size word)
-        else fail (i, "expected " ^ word)
-      fun hex4 i =
-        let
-          fun h j =
-            case Ascii.hexVal (at j) of
-              SOME d => d
-            | NONE => fail (j, "expected a hexadecimal digit")
-        in
-          ((h i * 16 + h (i + 1)) * 16 + h (i + 2)) * 16 + h (i + 3)
-        end
-      (* a string that begins after the quote at i - 1 *)
-      fun string i =
-        let
-          fun go (j, acc) =
-            if j >= n then fail (j, "unterminated string")
-            else
-              case at j of
-                #"\"" => (String.concat (rev acc), j + 1)
-              | #"\\" =>
-                  (case at (j + 1) of
-                     #"\"" => go (j + 2, "\"" :: acc)
-                   | #"\\" => go (j + 2, "\\" :: acc)
-                   | #"/" => go (j + 2, "/" :: acc)
-                   | #"b" => go (j + 2, "\b" :: acc)
-                   | #"f" => go (j + 2, "\f" :: acc)
-                   | #"n" => go (j + 2, "\n" :: acc)
-                   | #"r" => go (j + 2, "\r" :: acc)
-                   | #"t" => go (j + 2, "\t" :: acc)
-                   | #"u" =>
-                       let
-                         val c = hex4 (j + 2)
-                       in
-                         if c >= 0xD800 andalso c <= 0xDBFF then
-                           if at (j + 6) = #"\\" andalso at (j + 7) = #"u" then
-                             let val d = hex4 (j + 8)
-                             in
-                               if d >= 0xDC00 andalso d <= 0xDFFF then
-                                 go (j + 12, Utf8.encode (0x10000 + (c - 0xD800) * 0x400 + (d - 0xDC00)) :: acc)
-                               else fail (j + 6, "a high surrogate without its low one")
-                             end
-                           else fail (j, "a high surrogate without its low one")
-                         else if c >= 0xDC00 andalso c <= 0xDFFF then fail (j, "a low surrogate alone")
-                         else go (j + 6, Utf8.encode c :: acc)
-                       end
-                   | _ => fail (j, "an escape that JSON does not have"))
-              | c =>
-                  if ord c < 0x20 then fail (j, "a control character in a string")
-                  else if ord c < 0x80 then go (j + 1, String.str c :: acc)
-                  else
-                    (case Utf8.decode (s, j) of
-                       SOME (_, k) => go (j + k, String.substring (s, j, k) :: acc)
-                     | NONE => fail (j, "a string that is not UTF-8"))
-        in
-          go (i, [])
-        end
-      fun value (i, depth) =
-        let val i = blanks i
-        in
-          case at i of
-            #"{" => if depth >= maxDepth then fail (i, "nested too deeply") else members (i + 1, depth + 1)
-          | #"[" => if depth >= maxDepth then fail (i, "nested too deeply") else elements (i + 1, depth + 1)
-          | #"\"" => let val (str, j) = string (i + 1) in (String str, j) end
-          | #"t" => literal (i, "true", Bool true)
-          | #"f" => literal (i, "false", Bool false)
-          | #"n" => literal (i, "null", Null)
-          | _ =>
-              let val j = numberEnd (s, i)
-              in if j < 0 then fail (i, "expected a value") else (Number (String.substring (s, i, j - i)), j) end
-        end
-      and elements (i, depth) =
-        let
-          val i = blanks i
-          fun more (j, acc) =
-            let val j = blanks j
-            in
-              case at j of
-                #"," => let val (v, k) = value (j + 1, depth) in more (k, v :: acc) end
-              | #"]" => (Array (rev acc), j + 1)
-              | _ => fail (j, "expected , or ]")
-            end
-        in
-          if at i = #"]" then (Array [], i + 1)
-          else let val (v, j) = value (i, depth) in more (j, [v]) end
-        end
-      and members (i, depth) =
-        let
-          fun member j =
-            let val j = blanks j
-            in
-              if at j <> #"\"" then fail (j, "expected a name in quotes")
-              else
-                let
-                  val (name, k) = string (j + 1)
-                  val k = blanks k
-                in
-                  if at k <> #":" then fail (k, "expected :")
-                  else let val (v, l) = value (k + 1, depth) in ((name, v), l) end
-                end
-            end
-          fun more (j, acc) =
-            let val j = blanks j
-            in
-              case at j of
-                #"," => let val (m, k) = member (j + 1) in more (k, m :: acc) end
-              | #"}" => (Object (rev acc), j + 1)
-              | _ => fail (j, "expected , or }")
-            end
-          val i = blanks i
-        in
-          if at i = #"}" then (Object [], i + 1)
-          else let val (m, j) = member i in more (j, [m]) end
-        end
-      val (v, i) = value (0, 0)
-      val i = blanks i
+      val cfg' =
+        case JsonConfig.sourceNameOf cfg of
+          SOME _ => cfg
+        | NONE => JsonConfig.withSourceName (SOME path) cfg
+      val bytes = JsonUtil.readFileBytes path
     in
-      if i < n then fail (i, "text after the value") else v
+      parseBytes cfg' bytes
     end
 
-  (* a string in quotes, with what the RFC requires escaped; a byte that
-     is not part of the string's UTF-8 is written as the character of its
-     value, \u00XX, since JSON text holds characters and not bytes *)
-  fun escape str =
+  fun parseLines (cfg : JsonConfig.config) (s : string) : value list =
+    collectStream (cfg, JsonStream.fromStringMode JsonStream.Ndjson cfg s)
+
+  fun parseSeq (cfg : JsonConfig.config) (s : string) : value list =
+    collectStream (cfg, JsonStream.fromStringMode JsonStream.Rfc7464Seq cfg s)
+
+  fun decode (s : string) : value =
+    parseWith JsonConfig.rfc8259 s
+    handle JsonPos.JsonError e =>
+      raise Syntax (#byteOffset (#startPos (#span e)), #message e)
+
+  (* ---- Encoding, RFC 8785 JCS, NDJSON, RFC 7464 & Pretty ---- *)
+
+  fun encodeInternal (opts : JsonConfig.emit_config, latin1Fallback : bool, raiseDomain : bool) (v : value) : string =
     let
-      fun hex b = "\\u00" ^ StringCvt.padLeft #"0" 2 (Int.fmt StringCvt.HEX b)
-      fun esc c =
-        case c of
-          #"\"" => "\\\"" | #"\\" => "\\\\" | #"\n" => "\\n" | #"\r" => "\\r"
-        | #"\t" => "\\t" | #"\b" => "\\b" | #"\f" => "\\f"
-        | c => if ord c < 0x20 then hex (ord c) else String.str c
-      val n = size str
-      (* the pieces from byte i, where the UTF-8 is not valid throughout *)
-      fun pieces (i, acc) =
-        if i >= n then String.concat (rev acc)
+      val buf = CharBuf.new 64
+      val escOpts = {canonical = #canonical opts, asciiOnly = #asciiOnly opts, latin1Fallback = latin1Fallback}
+      val eol = #lineEnding opts
+      val colon = if Option.isSome (#indent opts) then ": " else ":"
+      val useTrailing = #trailingComma opts andalso not (#canonical opts)
+
+      fun addIndent depth =
+        case #indent opts of
+          NONE => ()
+        | SOME step =>
+            let
+              val total = step * depth
+              fun spaces 0 = ()
+                | spaces k = (CharBuf.pushChar (buf, #" "); spaces (k - 1))
+            in
+              CharBuf.pushString (buf, eol);
+              spaces total
+            end
+
+      fun emitNum raw =
+        if #canonical opts then
+          (case JsonUtil.canonicalizeNumber raw of
+             SOME s => CharBuf.pushString (buf, s)
+           | NONE =>
+               raise JsonPos.JsonError {
+                 category = JsonPos.Canonical,
+                 code = "E_CANONICAL_NUMBER",
+                 message = "cannot canonicalize non-finite or malformed number '" ^ raw ^ "'",
+                 span = JsonPos.emptySpan,
+                 context = NONE
+               })
+        else if JsonUtil.isValidRfcNumber raw then
+          CharBuf.pushString (buf, raw)
+        else if raiseDomain then
+          raise Domain
         else
-          let val c = String.sub (str, i)
-          in
-            if ord c < 0x80 then pieces (i + 1, esc c :: acc)
-            else
-              case Utf8.decode (str, i) of
-                SOME (_, k) => pieces (i + k, String.substring (str, i, k) :: acc)
-              | NONE => pieces (i + 1, hex (ord c) :: acc)
-          end
+          raise JsonPos.JsonError {
+            category = JsonPos.Serialization,
+            code = "E_INVALID_NUMBER",
+            message = "invalid RFC 8259 number '" ^ raw ^ "'",
+            span = JsonPos.emptySpan,
+            context = NONE
+          }
+
+      fun emit (depth, node) =
+        case node of
+          Null => CharBuf.pushString (buf, "null")
+        | Bool true => CharBuf.pushString (buf, "true")
+        | Bool false => CharBuf.pushString (buf, "false")
+        | Number s => emitNum s
+        | String s => CharBuf.pushString (buf, JsonUtil.escapeString escOpts s)
+        | Array [] => CharBuf.pushString (buf, "[]")
+        | Array xs =>
+            let
+              val () = CharBuf.pushChar (buf, #"[")
+              fun go [] = ()
+                | go [x] =
+                    (addIndent (depth + 1);
+                     emit (depth + 1, x);
+                     if useTrailing then CharBuf.pushChar (buf, #",") else ())
+                | go (x :: rest) =
+                    (addIndent (depth + 1);
+                     emit (depth + 1, x);
+                     CharBuf.pushChar (buf, #",");
+                     go rest)
+              val () = go xs
+              val () = addIndent depth
+              val () = CharBuf.pushChar (buf, #"]")
+            in () end
+        | Object [] => CharBuf.pushString (buf, "{}")
+        | Object ms =>
+            let
+              val ordered =
+                if #canonical opts then
+                  ListSort.sort (fn ((k1, _), (k2, _)) => JsonUtil.compareUtf16 (k1, k2)) ms
+                else if #sortKeys opts then
+                  ListSort.sort (fn ((k1, _), (k2, _)) => String.compare (k1, k2)) ms
+                else ms
+              val () = CharBuf.pushChar (buf, #"{")
+              fun go [] = ()
+                | go [(k, x)] =
+                    (addIndent (depth + 1);
+                     CharBuf.pushString (buf, JsonUtil.escapeString escOpts k);
+                     CharBuf.pushString (buf, colon);
+                     emit (depth + 1, x);
+                     if useTrailing then CharBuf.pushChar (buf, #",") else ())
+                | go ((k, x) :: rest) =
+                    (addIndent (depth + 1);
+                     CharBuf.pushString (buf, JsonUtil.escapeString escOpts k);
+                     CharBuf.pushString (buf, colon);
+                     emit (depth + 1, x);
+                     CharBuf.pushChar (buf, #",");
+                     go rest)
+              val () = go ordered
+              val () = addIndent depth
+              val () = CharBuf.pushChar (buf, #"}")
+            in () end
+      val () = emit (0, v)
     in
-      "\"" ^ (if Utf8.isValid str then String.translate esc str else pieces (0, [])) ^ "\""
+      CharBuf.contents buf
     end
 
-  fun number str = if size str > 0 andalso numberEnd (str, 0) = size str then str else raise Domain
+  fun encode v = encodeInternal (JsonConfig.compactEmit, true, true) v
 
-  (* write v; indent is NONE for compact text, SOME (step, level) otherwise *)
-  fun write indent v =
+  fun encodeIndented step v =
     let
-      fun line (SOME (step, level)) = "\n" ^ CharVector.tabulate (step * level, fn _ => #" ")
-        | line NONE = ""
-      fun deeper (SOME (step, level)) = SOME (step, level + 1)
-        | deeper NONE = NONE
-      val colon = if isSome indent then ": " else ":"
-      fun many (opening, closing, items, f) =
-        case items of
-          [] => opening ^ closing
-        | _ => opening ^ String.concatWith "," (map (fn x => line (deeper indent) ^ f x) items)
-               ^ line indent ^ closing
+      val opts : JsonConfig.emit_config = {
+        indent = SOME step,
+        width = 80,
+        sortKeys = false,
+        asciiOnly = false,
+        canonical = false,
+        trailingComma = false,
+        lineEnding = "\n"
+      }
     in
-      case v of
-        Null => "null"
-      | Bool true => "true"
-      | Bool false => "false"
-      | Number str => number str
-      | String str => escape str
-      | Array vs => many ("[", "]", vs, write (deeper indent))
-      | Object ms => many ("{", "}", ms, fn (k, x) => escape k ^ colon ^ write (deeper indent) x)
+      encodeInternal (opts, true, true) v
     end
 
-  val encode = write NONE
-  fun encodeIndented step = write (SOME (step, 0))
+  fun encodeWith opts v = encodeInternal (opts, false, false) v
+
+  fun encodeCanonical v = encodeInternal (JsonConfig.canonicalEmit, false, false) v
+
+  fun encodeLines vs =
+    let
+      val buf = CharBuf.new 64
+      val () = List.app (fn v =>
+        (CharBuf.pushString (buf, encodeWith JsonConfig.compactEmit v);
+         CharBuf.pushChar (buf, #"\n"))) vs
+    in
+      CharBuf.contents buf
+    end
+
+  fun encodeSeq vs =
+    let
+      val buf = CharBuf.new 64
+      val () = List.app (fn v =>
+        (CharBuf.pushChar (buf, #"\030");
+         CharBuf.pushString (buf, encodeWith JsonConfig.compactEmit v);
+         CharBuf.pushChar (buf, #"\n"))) vs
+    in
+      CharBuf.contents buf
+    end
+
+  fun writeFile opts path v =
+    let
+      val content = encodeWith opts v
+      val text =
+        if Option.isSome (#indent opts) then content ^ (#lineEnding opts)
+        else content
+    in
+      JsonUtil.writeFileAtomic (path, text)
+    end
+
+  (* ---- lib/pretty syntax-annotated rendering ---- *)
+
+  fun toDoc (opts : JsonConfig.emit_config) (v : value) : role Pretty.doc =
+    let
+      val escOpts = {canonical = #canonical opts, asciiOnly = #asciiOnly opts, latin1Fallback = false}
+      val step = case #indent opts of SOME n => n | NONE => 0
+      val compact = not (Option.isSome (#indent opts))
+      fun tok r s = Pretty.annotate (r, Pretty.text s)
+      fun punct s = tok PunctRole s
+      fun sepJoin sep [] = []
+        | sepJoin _ [d] = [d]
+        | sepJoin sep (d :: ds) = d :: sep :: sepJoin sep ds
+
+      fun renderNum raw =
+        if #canonical opts then
+          (case JsonUtil.canonicalizeNumber raw of
+             SOME s => tok NumberRole s
+           | NONE =>
+               raise JsonPos.JsonError {
+                 category = JsonPos.Canonical,
+                 code = "E_CANONICAL_NUMBER",
+                 message = "cannot canonicalize non-finite or malformed number '" ^ raw ^ "'",
+                 span = JsonPos.emptySpan,
+                 context = NONE
+               })
+        else if JsonUtil.isValidRfcNumber raw then
+          tok NumberRole raw
+        else
+          raise JsonPos.JsonError {
+            category = JsonPos.Serialization,
+            code = "E_INVALID_NUMBER",
+            message = "invalid RFC 8259 number '" ^ raw ^ "'",
+            span = JsonPos.emptySpan,
+            context = NONE
+          }
+
+      fun go node =
+        case node of
+          Null => tok NullRole "null"
+        | Bool true => tok BoolRole "true"
+        | Bool false => tok BoolRole "false"
+        | Number s => renderNum s
+        | String s => tok StringRole (JsonUtil.escapeString escOpts s)
+        | Array [] => punct "[]"
+        | Array xs =>
+            let val items = List.map go xs
+            in
+              if compact then
+                Pretty.concat (punct "[" :: sepJoin (punct ",") items @ [punct "]"])
+              else
+                Pretty.group (Pretty.concat [
+                  punct "[",
+                  Pretty.nest step (Pretty.concat (Pretty.cut :: sepJoin (Pretty.concat [punct ",", Pretty.line]) items)),
+                  Pretty.cut,
+                  punct "]"
+                ])
+            end
+        | Object [] => punct "{}"
+        | Object ms =>
+            let
+              val ordered =
+                if #canonical opts then
+                  ListSort.sort (fn ((k1, _), (k2, _)) => JsonUtil.compareUtf16 (k1, k2)) ms
+                else if #sortKeys opts then
+                  ListSort.sort (fn ((k1, _), (k2, _)) => String.compare (k1, k2)) ms
+                else ms
+              fun memberDoc (k, x) =
+                Pretty.concat [
+                  tok KeyRole (JsonUtil.escapeString escOpts k),
+                  punct (if compact then ":" else ": "),
+                  go x
+                ]
+              val items = List.map memberDoc ordered
+            in
+              if compact then
+                Pretty.concat (punct "{" :: sepJoin (punct ",") items @ [punct "}"])
+              else
+                Pretty.group (Pretty.concat [
+                  punct "{",
+                  Pretty.nest step (Pretty.concat (Pretty.cut :: sepJoin (Pretty.concat [punct ",", Pretty.line]) items)),
+                  Pretty.cut,
+                  punct "}"
+                ])
+            end
+    in
+      go v
+    end
+
+  fun prettyWith (opts : JsonConfig.emit_config) (width : int) (v : value) : string =
+    Pretty.render width (toDoc opts v)
+
+  fun pretty (width : int) (v : value) : string =
+    prettyWith JsonConfig.prettyEmit width v
+
+  (* ---- Integer helpers (100% preserved) ---- *)
 
   fun int i = Number (if i < 0 then "-" ^ Int.toString (~ i) else Int.toString i)
     handle Overflow => Number ("-" ^ String.extract (Int.toString i, 1, NONE))
@@ -239,14 +407,130 @@ struct
 
   fun toIntInf (Number s) =
         let val digits = if String.isPrefix "-" s then String.extract (s, 1, NONE) else s
-        in if digits <> "" andalso CharVector.all isDigit digits
+        in if digits <> "" andalso CharVector.all Ascii.isDigit digits
               andalso (size digits = 1 orelse String.sub (digits, 0) <> #"0")
            then IntInf.fromString s else NONE end
     | toIntInf _ = NONE
 
-  fun toInt value =
-        (Option.map IntInf.toInt (toIntInf value) handle Overflow => NONE)
+  fun toInt v =
+        (Option.map IntInf.toInt (toIntInf v) handle Overflow => NONE)
+
+  (* ---- Exact decimal semantic equality, ordering & typed accessors ---- *)
+
+  val equalNumber = JsonUtil.equalNumber
+  val compareNumber = JsonUtil.compareNumber
+
+  fun tagRank Null = 0
+    | tagRank (Bool _) = 1
+    | tagRank (Number _) = 2
+    | tagRank (String _) = 3
+    | tagRank (Array _) = 4
+    | tagRank (Object _) = 5
+
+  fun compare (a : value, b : value) : order =
+    case (a, b) of
+      (Null, Null) => EQUAL
+    | (Bool x, Bool y) =>
+        if x = y then EQUAL else if y then LESS else GREATER
+    | (Number x, Number y) => compareNumber (x, y)
+    | (String x, String y) => String.compare (x, y)
+    | (Array xs, Array ys) => compareList (xs, ys)
+    | (Object ms1, Object ms2) =>
+        let
+          fun cmpPair ((k1, v1), (k2, v2)) =
+            case String.compare (k1, k2) of
+              EQUAL => compare (v1, v2)
+            | ord => ord
+          val s1 = ListSort.sort cmpPair ms1
+          val s2 = ListSort.sort cmpPair ms2
+          fun go ([], []) = EQUAL
+            | go ([], _) = LESS
+            | go (_, []) = GREATER
+            | go (p1 :: r1, p2 :: r2) =
+                (case cmpPair (p1, p2) of
+                   EQUAL => go (r1, r2)
+                 | ord => ord)
+        in
+          go (s1, s2)
+        end
+    | _ => Int.compare (tagRank a, tagRank b)
+
+  and compareList ([], []) = EQUAL
+    | compareList ([], _) = LESS
+    | compareList (_, []) = GREATER
+    | compareList (x :: xs, y :: ys) =
+        case compare (x, y) of
+          EQUAL => compareList (xs, ys)
+        | ord => ord
+
+  fun equal (a : value, b : value) : bool =
+    case (a, b) of
+      (Null, Null) => true
+    | (Bool x, Bool y) => x = y
+    | (Number x, Number y) => equalNumber (x, y)
+    | (String x, String y) => x = y
+    | (Array xs, Array ys) => equalList (xs, ys)
+    | (Object ms1, Object ms2) =>
+        List.length ms1 = List.length ms2 andalso
+        let
+          fun cmpPair ((k1, v1), (k2, v2)) =
+            case String.compare (k1, k2) of
+              EQUAL => compare (v1, v2)
+            | ord => ord
+          val s1 = ListSort.sort cmpPair ms1
+          val s2 = ListSort.sort cmpPair ms2
+          fun go ([], []) = true
+            | go ((k1, v1) :: r1, (k2, v2) :: r2) =
+                k1 = k2 andalso equal (v1, v2) andalso go (r1, r2)
+            | go _ = false
+        in
+          go (s1, s2)
+        end
+    | _ => false
+
+  and equalList ([], []) = true
+    | equalList (x :: xs, y :: ys) = equal (x, y) andalso equalList (xs, ys)
+    | equalList _ = false
 
   fun member (name, Object ms) = Option.map #2 (List.find (fn (k, _) => k = name) ms)
     | member _ = NONE
+
+  fun isNull Null = true
+    | isNull _ = false
+
+  fun toBool (Bool b) = SOME b
+    | toBool _ = NONE
+
+  fun toReal (Number s) = JsonUtil.parseJsonReal s
+    | toReal _ = NONE
+
+  fun toStringVal (String s) = SOME s
+    | toStringVal _ = NONE
+
+  fun toArray (Array xs) = SOME xs
+    | toArray _ = NONE
+
+  fun toObject (Object ms) = SOME ms
+    | toObject _ = NONE
+
+  val getField = member
+
+  fun getIndex (i, Array xs) =
+        if i < 0 then NONE
+        else
+          let
+            fun go (_, []) = NONE
+              | go (0, x :: _) = SOME x
+              | go (n, _ :: rest) = go (n - 1, rest)
+          in go (i, xs) end
+    | getIndex _ = NONE
+
+  fun getIn ([], v) = SOME v
+    | getIn (k :: ks, v) =
+        (case getField (k, v) of
+           SOME v' => getIn (ks, v')
+         | NONE => NONE)
+
+  fun keys (Object ms) = List.map #1 ms
+    | keys _ = []
 end

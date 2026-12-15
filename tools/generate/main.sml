@@ -37,6 +37,7 @@ struct
     | main ("rewrite-smlnj"::args)=rewrite "smlnj" args
     | main ("basis-signatures"::args)=GenerateSignatures.main args
     | main ("unicode"::args)=GenerateUnicode.main args
+    | main ("idna"::args)=GenerateUnicodeIdna.main args
     | main ("mlb-flatten"::args)=GenerateMLB.main args
     | main ("top-structures"::args)=GenerateFlatten.top args
     | main ("trim-lib"::args)=GenerateFlatten.trimLib args

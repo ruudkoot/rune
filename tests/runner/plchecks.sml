@@ -13,9 +13,9 @@
        oracle, and real PTY raw-key + Ctrl-C signal tests).
      - pl/abi/support-abi: WamToMid & frozen SML support-layer ABI checks.
      - pl/iso/conformance: full ISO/IEC 13211-1..4 multi-engine and live
-       differential suite (gated on swipl & gprolog).
+       differential suite (gated on swipl & gprolog; a host suite, nightly).
      - pl/ext/*: M17-M26 extension differential suites against SWI-Prolog
-       (gated on swipl).
+       (gated on swipl; host suites, nightly).
 
    Every VM invocation enforces --heap-limit 536870912 and an explicit timeout. *)
 structure PlChecks =
@@ -32,7 +32,7 @@ struct
 
   val unitSuites = ["syntax", "wam", "wam_session", "modules_expand", "compile", "runtime", "driver"]
   val extSuites = ["ext_quintus_swi7", "ext_delimited_attvar", "ext_chr", "ext_clp", "ext_tabling"]
-  val replSuites = ["emulator", "transcript", "pty"]
+  val replSuites = ["emulator", "transcript", "transcript_differential", "pty"]
 
   (* Ordered source dependencies matching rprolog.plan up through ReplComplete,
      used to compile tests/pl/repl/repl_emulator.sml directly. *)
@@ -48,6 +48,7 @@ struct
     "lib/compiler/util/ident.sml",
     "lib/compiler/util/source.sml",
     "lib/compiler/util/error.sml",
+    "lib/compiler/util/jsonemit.sml",
     "lib/compiler/util/color.sml",
     "lib/compiler/util/diagnostic.sml",
     "lib/compiler/util/pass.sml",
@@ -130,8 +131,10 @@ struct
     S.setEnv ("TERM", "xterm-256color")
       (S.unsetEnv ["RUNE_BASIC_REPL", "INSIDE_EMACS", "NO_COLOR"] (cleanEnv e))
 
-  fun runRbcSuiteWithEnv (envFn : string list -> string list, label : string,
-                          compileCmd : string list, runTimeout : int) : unit =
+  (* a suite compiled and run, with `args` after the program (`--filter F`
+     to run a part of it) *)
+  fun runRbcSuiteArgs (envFn : string list -> string list, label : string,
+                       compileCmd : string list, runTimeout : int, args : string list) : unit =
     let
       val outDir = S.run ^ "/pl/" ^ String.translate (fn #"/" => "_" | c => String.str c) label
       val () = S.rmTree outDir
@@ -147,7 +150,7 @@ struct
       else
         let
           val rCode = S.execEnv envFn
-            {cmd = ["bin/runevm", "--heap-limit", heapLimit, rbc],
+            {cmd = ["bin/runevm", "--heap-limit", heapLimit, rbc] @ args,
              dir = NONE, stdin = "", stdout = out, stderr = out, timeout = runTimeout}
           val ls = S.lines (S.read out)
           val failLs = List.filter (fn l => String.isPrefix "FAIL" l) ls
@@ -166,6 +169,8 @@ struct
             end
         end
     end
+
+  fun runRbcSuiteWithEnv (envFn, label, compileCmd, runTimeout) = runRbcSuiteArgs (envFn, label, compileCmd, runTimeout, [])
 
   fun runRbcSuite (label : string, compileCmd : string list, runTimeout : int) : unit =
     runRbcSuiteWithEnv (cleanEnv, label, compileCmd, runTimeout)
@@ -211,7 +216,7 @@ struct
           let
             val cmd =
               ["bin/rune",
-               "--library", "unicode", "--library", "json", "--library", "terminal",
+               "--library", "unicode", "--library", "terminal",
                "--library", "pretty", "--library", "rational", "--library", "bdd",
                "--library", "simplex", "--library", "fd", "--library", "language/prolog",
                "--library", "test/unit"]
@@ -220,10 +225,16 @@ struct
           in
             runRbcSuiteWithEnv (cleanEmulatorEnv, "pl/repl/emulator", cmd, 240)
           end
+      (* the transcript but its comparison with swipl, and that alone, the
+         host suite's (transcript_differential) *)
       | "transcript" =>
-          runRbcSuite ("pl/repl/transcript",
-                       ["bin/rune", "--library", "test/unit", "tests/pl/repl/repl_transcript.sml"],
-                       360)
+          runRbcSuiteArgs (cleanEnv, "pl/repl/transcript",
+                           ["bin/rune", "--library", "test/unit", "tests/pl/repl/repl_transcript.sml"],
+                           360, ["--filter", "!differential"])
+      | "transcript_differential" =>
+          runRbcSuiteArgs (cleanEnv, "pl/repl/transcript_differential",
+                           ["bin/rune", "--library", "test/unit", "tests/pl/repl/repl_transcript.sml"],
+                           360, ["--filter", "differential"])
       | "pty" =>
           runRbcSuite ("pl/repl/pty",
                        ["bin/rune", "--library", "test/unit", "--library", "unicode",
@@ -427,31 +438,40 @@ struct
     List.foldl (fn (tag, acc) => Test.tag tag acc) t tags
 
   fun job (path : string, args : string list, memory : int, timeout : int) : Run.command Test.tree =
-    Test.it path
+    Test.needs ["bin/rune", "bin/runevm"] (Test.it path
       {program = "/bin/sh",
        args = ["sh", "-c", "exec \"$RUNE_TEST_ROOT\"/bin/rune-test " ^ String.concatWith " " (List.map S.quote args)],
        env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds (LargeInt.fromInt timeout), cap = 0, cpus = 1,
-       memory = memory, pools = [], exclusive = false, after = [], judge = S.failLines}
+       memory = memory, pools = [], exclusive = false, after = [], judge = S.failLines})
+
+  (* The suites that compare with another Prolog are host suites: they need
+     a system outside Rune, so they run nightly and at a campaign's close,
+     tagged host:NAME for each, and never in make check (D6 of
+     docs/plans/testing/testing-time.md). *)
+  fun hostSuite (hosts : string list) (t : Run.command Test.tree) : Run.command Test.tree =
+    Test.requires hosts (tagged ("nightly" :: List.map (fn h => "host:" ^ h) hosts) t)
 
   fun tree () : Run.command Test.tree =
-    tagged ["check", "test-rprolog",
-            "covers:lib/language/prolog/*", "covers:src/rprolog/*",
-            "covers:share/rprolog/*", "covers:tests/pl/*", "covers:rprolog.build"]
+    tagged ["test-rprolog", "component:rprolog"]
       (Test.describe "pl"
-         [Test.tag "quick" (job ("conformance-audit", ["pl-conformance-audit"], 128, 60)),
-          Test.describe "unit"
-            (List.map (fn n => job (n, ["pl-unit", n], 600, 360)) unitSuites),
-          Test.tag "covers:lib/terminal/*"
-            (Test.describe "repl"
-               [job ("emulator", ["pl-repl", "emulator"], 600, 300),
-                job ("transcript", ["pl-repl", "transcript"], 600, 420),
-                Test.requires ["pty"] (job ("pty", ["pl-repl", "pty"], 600, 180))]),
-          Test.describe "abi"
-            [job ("support-abi", ["pl-abi"], 768, 660)],
-          Test.requires ["swipl", "gprolog"]
-            (Test.describe "iso"
-               [job ("conformance", ["pl-iso"], 768, 660)]),
-          Test.requires ["swipl"]
-            (Test.describe "ext"
-               (List.map (fn n => job (n, ["pl-ext", n], 768, 660)) extSuites))])
+         (List.map (Test.tag "check")
+           [Test.tag "quick" (job ("conformance-audit", ["pl-conformance-audit"], 128, 60)),
+            Test.describe "unit"
+              (List.map (fn n => job (n, ["pl-unit", n], 600, 360)) unitSuites),
+            Components.tag ["terminal"]
+              (Test.describe "repl"
+                 [job ("emulator", ["pl-repl", "emulator"], 600, 300),
+                  job ("transcript", ["pl-repl", "transcript"], 600, 420),
+                  Test.requires ["pty"] (job ("pty", ["pl-repl", "pty"], 600, 180))]),
+            Test.describe "abi"
+              [job ("support-abi", ["pl-abi"], 768, 660)]]
+          @ [hostSuite ["swipl", "gprolog"]
+               (Test.describe "iso"
+                  [job ("conformance", ["pl-iso"], 768, 660)]),
+             hostSuite ["swipl"]
+               (Test.describe "ext"
+                  (List.map (fn n => job (n, ["pl-ext", n], 768, 660)) extSuites)),
+             Components.tag ["terminal"]
+               (hostSuite ["swipl"]
+                  (Test.describe "repl" [job ("transcript_differential", ["pl-repl", "transcript_differential"], 600, 420)]))]))
 end

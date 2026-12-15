@@ -7,7 +7,7 @@ struct
         val displayDirectory=directory
         val directory=resolved directory
         val mlton=env ("MLTON",env ("RUNE_HOSTS",env ("HOME","") ^ "/.local/rune-hosts") ^ "/mlton/bin/mlton")
-        val ()=need (OS.FileSys.access (mlton,[OS.FileSys.A_EXEC]),"no MLton at " ^ mlton ^ " (make hosts, or MLTON=)")
+        val ()=need (OS.FileSys.access (mlton,[OS.FileSys.A_EXEC]),"no MLton at " ^ mlton ^ " (make hosts HOSTS=mlton, or MLTON=)")
         val work=privateDirectory (fromRoot "tests/out/build-observations") "setup-mlton"
         fun run label args=successful (execute (OS.FileSys.getDir ()) (work ^ "/" ^ label) 900.0 args (Posix.ProcEnv.environ ()))
         val ()=if exists directory then () else

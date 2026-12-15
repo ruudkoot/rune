@@ -136,8 +136,16 @@ struct
               val nG = OpenType.glyphCount f
               val axes = OpenTypeLayout.variationAxes f
 
+              (* A font with bitmaps alone (NotoColorEmoji.ttf: CBDT/CBLC, neither
+                 glyf nor CFF) has no outline, so glyphOutline raises
+                 MissingRequiredTable for it, as fontTools refuses its glyph set
+                 ("Font contains no outlines") *)
+              val outlined =
+                List.exists (fn t => Option.isSome (OpenType.rawTable (f, t))) ["glyf", "CFF ", "CFF2"]
+
               (* Remember representative real fonts for subsetting oracle *)
               val () =
+                if not outlined then () else
                 case flv of
                   OpenType.TrueType =>
                     (if not (Option.isSome (!firstTT)) andalso Option.isSome (OpenType.glyphId (f, 0x00E9)) then
@@ -181,16 +189,21 @@ struct
                   let val hm = OpenType.horizontalMetric (f, g)
                   in Int.toString g ^ ":" ^ fmtInt (#advanceWidth hm) ^ ":" ^ fmtInt (#lsb hm) end) gids)
 
+              fun bboxOf g =
+                let val out = OpenTypeOutline.glyphOutline (f, g)
+                in
+                  case #bbox out of
+                    Geom2d.EmptyBox => Int.toString g ^ ":EMPTY"
+                  | Geom2d.Box b =>
+                      Int.toString g ^ ":" ^ fmtReal (#minX b) ^ ":" ^ fmtReal (#minY b)
+                      ^ ":" ^ fmtReal (#maxX b) ^ ":" ^ fmtReal (#maxY b)
+                end
               val bboxStr =
                 joinWith (",", List.map (fn g =>
-                  let val out = OpenTypeOutline.glyphOutline (f, g)
-                  in
-                    case #bbox out of
-                      Geom2d.EmptyBox => Int.toString g ^ ":EMPTY"
-                    | Geom2d.Box b =>
-                        Int.toString g ^ ":" ^ fmtReal (#minX b) ^ ":" ^ fmtReal (#minY b)
-                        ^ ":" ^ fmtReal (#maxX b) ^ ":" ^ fmtReal (#maxY b)
-                  end) gids)
+                  if outlined then bboxOf g
+                  else (ignore (bboxOf g); Int.toString g ^ ":RETURNED")
+                       handle OpenType.OpenTypeError {code = OpenType.MissingRequiredTable, ...} =>
+                         Int.toString g ^ ":NONE") gids)
 
               (* 3. Sample kerning pairs (keep codepoints too for HarfBuzz oracle) *)
               val kernStr =
@@ -316,7 +329,7 @@ struct
           (* ---- Python differential verification script ---- *)
           val pyScript = String.concat [
             "import ctypes, os, sys\n",
-            "from fontTools.ttLib import TTFont, TTCollection\n",
+            "from fontTools.ttLib import TTFont, TTCollection, TTLibError\n",
             "from fontTools.pens.boundsPen import BoundsPen\n",
             "\n",
             "d = sys.argv[1]\n",
@@ -332,21 +345,27 @@ struct
             "ft_lib = ctypes.c_void_p()\n",
             "assert ft.FT_Init_FreeType(ctypes.byref(ft_lib)) == 0\n",
             "\n",
-            "def ft_check_font(path, check_cps, expect_upm=None, expect_ng=None):\n",
+            "def ft_check_font(path, check_cps, expect_upm=None, expect_ng=None, outlined=True):\n",
             "    face = ctypes.c_void_p()\n",
             "    err = ft.FT_New_Face(ft_lib, path.encode('utf-8'), 0, ctypes.byref(face))\n",
             "    assert err == 0, f'FreeType FT_New_Face failed ({err}) on {path}'\n",
             "    try:\n",
-            "        # Verify char index & load + render at 32px\n",
-            "        assert ft.FT_Set_Pixel_Sizes(face, 0, 32) == 0, f'FT_Set_Pixel_Sizes failed on {path}'\n",
+            "        # Verify char index & load + render at 32px; a font of bitmaps alone has\n",
+            "        # fixed sizes, no unscaled outline, and colour: its first size, rendered in colour\n",
+            "        if outlined:\n",
+            "            assert ft.FT_Set_Pixel_Sizes(face, 0, 32) == 0, f'FT_Set_Pixel_Sizes failed on {path}'\n",
+            "        else:\n",
+            "            assert ft.FT_Select_Size(face, 0) == 0, f'FT_Select_Size failed on {path}'\n",
             "        for cp, exp_gid in check_cps:\n",
             "            got_gid = ft.FT_Get_Char_Index(face, ctypes.c_ulong(cp))\n",
             "            if exp_gid is not None:\n",
             "                assert got_gid == exp_gid, f'FT cmap mismatch {path} U+{cp:04X}: ft={got_gid} rune={exp_gid}'\n",
-            "            if got_gid > 0:\n",
+            "            if got_gid > 0 and outlined:\n",
             "                # Load unscaled & render\n",
             "                assert ft.FT_Load_Glyph(face, got_gid, 1) == 0, f'FT_Load_Glyph NO_SCALE failed {path} gid={got_gid}'\n",
             "                assert ft.FT_Load_Glyph(face, got_gid, 4) == 0, f'FT_Load_Glyph RENDER failed {path} gid={got_gid}'\n",
+            "            elif got_gid > 0:\n",
+            "                assert ft.FT_Load_Glyph(face, got_gid, 4 | (1 << 20)) == 0, f'FT_Load_Glyph RENDER|COLOR failed {path} gid={got_gid}'\n",
             "    finally:\n",
             "        ft.FT_Done_Face(face)\n",
             "\n",
@@ -442,6 +461,7 @@ struct
             "checked_cmaps = 0\n",
             "checked_hmtx = 0\n",
             "checked_bboxes = 0\n",
+            "bitmap_only = 0\n",
             "checked_kerns = 0\n",
             "checked_hb_kerns = 0\n",
             "checked_axes = 0\n",
@@ -457,6 +477,7 @@ struct
             "    assert tt['hhea'].descent == desc, (path, tt['hhea'].descent, desc)\n",
             "    gorder = tt.getGlyphOrder()\n",
             "    best_cmap = tt.getBestCmap() or {}\n",
+            "    outlined = any(t in tt for t in ('glyf', 'CFF ', 'CFF2'))\n",
             "\n",
             "    # Check cmap against fontTools AND FreeType\n",
             "    ft_cps = []\n",
@@ -469,7 +490,7 @@ struct
             "        assert fg == rg, f'cmap mismatch {path} U+{cp:04X}: fontTools={fg} rune={rg}'\n",
             "        ft_cps.append((cp, rg))\n",
             "        checked_cmaps += 1\n",
-            "    ft_check_font(path, ft_cps)\n",
+            "    ft_check_font(path, ft_cps, outlined=outlined)\n",
             "\n",
             "    # Check hmtx\n",
             "    hmtx = tt['hmtx'].metrics\n",
@@ -482,11 +503,24 @@ struct
             "        checked_hmtx += 1\n",
             "\n",
             "    # Check exact analytical outline bounding boxes via fontTools BoundsPen!\n",
-            "    gset = tt.getGlyphSet()\n",
+            "    # A font of bitmaps alone has none: fontTools refuses its glyph set, Rune's glyphOutline raises\n",
+            "    if outlined:\n",
+            "        gset = tt.getGlyphSet()\n",
+            "    else:\n",
+            "        try:\n",
+            "            tt.getGlyphSet()\n",
+            "            raise AssertionError(f'fontTools has a glyph set for {path}, with no glyf, CFF or CFF2')\n",
+            "        except TTLibError:\n",
+            "            gset = None\n",
+            "        bitmap_only += 1\n",
             "    for item in bbox_s.split(','):\n",
             "        if not item: continue\n",
             "        parts = item.split(':')\n",
             "        g = int(parts[0])\n",
+            "        if not outlined:\n",
+            "            assert parts[1] == 'NONE', f'glyphOutline of {path} (no glyf, CFF or CFF2) gid={g}: rune={parts[1]}, not MissingRequiredTable'\n",
+            "            checked_bboxes += 1\n",
+            "            continue\n",
             "        pen = BoundsPen(gset)\n",
             "        gset[gorder[g]].draw(pen)\n",
             "        fb = pen.bounds\n",
@@ -613,7 +647,7 @@ struct
             "    ft_check_font(sub_p, ft_cps)\n",
             "\n",
             "ft.FT_Done_FreeType(ft_lib)\n",
-            "print(f'ORACLE_OK fonts={checked_fonts} cmaps={checked_cmaps} hmtx={checked_hmtx} bboxes={checked_bboxes} kerns={checked_kerns} hb_kerns={checked_hb_kerns} axes={checked_axes} subsets={len(sub_rows)}')\n"
+            "print(f'ORACLE_OK fonts={checked_fonts} cmaps={checked_cmaps} hmtx={checked_hmtx} bboxes={checked_bboxes} bitmap_only={bitmap_only} kerns={checked_kerns} hb_kerns={checked_hb_kerns} axes={checked_axes} subsets={len(sub_rows)}')\n"
           ]
           val pyPath = dir ^ "/oracle.py"
           val outPath = dir ^ "/oracle.out"

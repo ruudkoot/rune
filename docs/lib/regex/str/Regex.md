@@ -23,7 +23,7 @@ What each means is on [`REGEX`](../sig/REGEX.md); the types are this structure's
 |  | Member | Is |
 | --- | --- | --- |
 | datatype | [`analyze_part`](../sig/REGEX.md#type-analyze_part) | `NonMatch` &#124; `Match` |
-| datatype | [`dialect`](../sig/REGEX.md#type-dialect) | `Xsd1_1` &#124; `XPath3_1` |
+| datatype | [`dialect`](../sig/REGEX.md#type-dialect) | `Xsd1_1` &#124; `XPath3_1` &#124; `IRegexp` &#124; `IRegexpSearch` |
 | type | [`flags`](../sig/REGEX.md#type-flags) | `{caseInsensitive : bool, dotAll : bool, ignoreWhitespace : bool, literal : bool, multiLine : bool}` |
 | type | [`match_result`](../sig/REGEX.md#type-match_result) | `{groups : span option vector, whole : span}` |
 | type | [`regex`](../sig/REGEX.md#type-regex) | *a type of its own* |

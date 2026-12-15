@@ -1,0 +1,845 @@
+(* Implements: ASN1_STREAM *)
+structure Asn1Stream :> ASN1_STREAM =
+struct
+  datatype length_form =
+      Definite of int
+    | Indefinite
+
+  datatype event =
+      StartConstructed of {tag : Asn1Tag.tag, length : length_form, span : Asn1Pos.span}
+    | EndConstructed of {tag : Asn1Tag.tag, span : Asn1Pos.span}
+    | Primitive of {tag : Asn1Tag.tag, bytes : Word8Vector.vector, span : Asn1Pos.span}
+    | PrimitiveChunk of {tag : Asn1Tag.tag, bytes : Word8Vector.vector, final : bool, span : Asn1Pos.span}
+    | PemStart of {label : string, headers : (string * string) list, span : Asn1Pos.span}
+    | PemEnd of {label : string, span : Asn1Pos.span}
+
+  val primStreamThreshold = 16384
+  val zero = IntInf.fromInt 0
+  val thirtyOne = IntInf.fromInt 31
+  val base128 = IntInf.fromInt 128
+
+  type frame = {
+    tag : Asn1Tag.tag,
+    endOffset : int option, (* SOME endByte for definite, NONE for indefinite *)
+    children : int
+  }
+
+  datatype state =
+      ExpectTag
+    | ReadHighTag of {
+        startOff : int,
+        cls : Asn1Tag.tag_class,
+        constructed : bool,
+        acc : IntInf.int,
+        octets : int
+      }
+    | ReadLenFirst of {startOff : int, tag : Asn1Tag.tag}
+    | ReadLenLong of {
+        startOff : int,
+        tag : Asn1Tag.tag,
+        totalOctets : int,
+        readOctets : int,
+        acc : IntInf.int
+      }
+    | ReadEocSecond of {startOff : int}
+    | ReadPrimSmall of {
+        startOff : int,
+        tag : Asn1Tag.tag,
+        totalLen : int,
+        remaining : int,
+        chunksRev : Word8Vector.vector list
+      }
+    | ReadPrimLarge of {
+        startOff : int,
+        tag : Asn1Tag.tag,
+        remaining : int,
+        accChunksRev : Word8Vector.vector list,
+        accBytes : int
+      }
+
+  type push_decoder = {
+    cfg : Asn1Config.config,
+    multiTop : bool,
+    offset : int,
+    topCount : int,
+    frames : frame list,
+    state : state
+  }
+
+  fun fail (cfg, cat, code, msg, off) =
+    raise Asn1Pos.Asn1Error {
+      category = cat,
+      code = code,
+      message = msg,
+      span = Asn1Pos.byteSpan (Asn1Config.source cfg, off, 1),
+      context = NONE
+    }
+
+  fun isDer cfg = Asn1Config.rule cfg = Asn1Config.Der
+  fun isCer cfg = Asn1Config.rule cfg = Asn1Config.Cer
+
+  fun decodeClass b =
+    case Word8.toInt (Word8.>> (b, 0w6)) of
+        0 => Asn1Tag.Universal
+      | 1 => Asn1Tag.Application
+      | 2 => Asn1Tag.Context
+      | _ => Asn1Tag.Private
+
+  fun checkInputLimit (cfg, off) =
+    case #maxInputBytes (Asn1Config.limits cfg) of
+        SOME lim =>
+          if off > lim then
+            fail (cfg, Asn1Pos.Limit, "E_MAX_INPUT", "input size exceeds maxInputBytes", off)
+          else ()
+      | NONE => ()
+
+  fun checkDepthLimit (cfg, depth, off) =
+    case #maxDepth (Asn1Config.limits cfg) of
+        SOME lim =>
+          if depth > lim then
+            fail (cfg, Asn1Pos.Limit, "E_MAX_DEPTH", "nesting depth exceeds maxDepth", off)
+          else ()
+      | NONE => ()
+
+  fun checkChildrenLimit (cfg, cnt, off) =
+    case #maxChildren (Asn1Config.limits cfg) of
+        SOME lim =>
+          if cnt > lim then
+            fail (cfg, Asn1Pos.Limit, "E_MAX_CHILDREN", "container children exceed maxChildren", off)
+          else ()
+      | NONE => ()
+
+  fun checkLengthLimit (cfg, len, off) =
+    case #maxLengthBytes (Asn1Config.limits cfg) of
+        SOME lim =>
+          if len > lim then
+            fail (cfg, Asn1Pos.Limit, "E_MAX_LENGTH", "TLV content length exceeds maxLengthBytes", off)
+          else ()
+      | NONE => ()
+
+  fun closeDefiniteFrames (cfg, off, frames, evsRev) =
+    case frames of
+        ({tag, endOffset = SOME eo, ...} :: rest) =>
+          if off = eo then
+            let
+              val ev = EndConstructed {tag = tag, span = Asn1Pos.byteSpan (Asn1Config.source cfg, off, 0)}
+            in
+              closeDefiniteFrames (cfg, off, rest, ev :: evsRev)
+            end
+          else if off > eo then
+            fail (cfg, Asn1Pos.Length, "E_CHILD_OVERRUN", "child TLV overruns enclosing definite length", off)
+          else (frames, evsRev)
+      | _ => (frames, evsRev)
+
+  fun bumpParentChild (cfg, frames, off) =
+    case frames of
+        [] => []
+      | ({tag, endOffset, children} :: rest) =>
+          let
+            val c' = children + 1
+            val () = checkChildrenLimit (cfg, c', off)
+          in
+            {tag = tag, endOffset = endOffset, children = c'} :: rest
+          end
+
+  fun checkFitsEnclosing (cfg, frames, contentEnd, off) =
+    case frames of
+        ({endOffset = SOME eo, ...} :: _) =>
+          if contentEnd > eo then
+            fail (cfg, Asn1Pos.Length, "E_CHILD_OVERRUN", "TLV length exceeds enclosing container boundary", off)
+          else ()
+      | _ => ()
+
+  fun makePush (cfg, multiTop) : push_decoder = {
+    cfg = cfg,
+    multiTop = multiTop,
+    offset = 0,
+    topCount = 0,
+    frames = [],
+    state = ExpectTag
+  }
+
+  fun pushDecoder cfg = makePush (cfg, Asn1Config.trailing cfg = Asn1Config.AllowTrailing)
+
+  fun startDefiniteValue (cfg, multiTop, startOff, tag, len, curOff, topCount, frames, evsRev) =
+    let
+      val () = checkLengthLimit (cfg, len, startOff)
+      val contentEnd = curOff + len
+      val () = checkFitsEnclosing (cfg, frames, contentEnd, startOff)
+      val frames' = bumpParentChild (cfg, frames, startOff)
+      val topCount' = if null frames then topCount + 1 else topCount
+      val sp = Asn1Pos.byteSpan (Asn1Config.source cfg, startOff, curOff - startOff + len)
+    in
+      if #constructed tag then
+        let
+          val () =
+            if isCer cfg then
+              fail (cfg, Asn1Pos.Canonical, "E_CER_DEF_CONSTRUCTED",
+                    "CER requires indefinite length on constructed encodings", startOff)
+            else ()
+          val () = checkDepthLimit (cfg, length frames' + 1, startOff)
+          val ev = StartConstructed {tag = tag, length = Definite len, span = sp}
+          val f : frame = {tag = tag, endOffset = SOME contentEnd, children = 0}
+          val (frames'', evsRev') = closeDefiniteFrames (cfg, curOff, f :: frames', ev :: evsRev)
+        in
+          ({cfg = cfg, multiTop = multiTop, offset = curOff, topCount = topCount',
+            frames = frames'', state = ExpectTag}, evsRev')
+        end
+      else if len = 0 then
+        let
+          val ev = Primitive {tag = tag, bytes = Word8Vector.fromList [], span = sp}
+          val (frames'', evsRev') = closeDefiniteFrames (cfg, curOff, frames', ev :: evsRev)
+        in
+          ({cfg = cfg, multiTop = multiTop, offset = curOff, topCount = topCount',
+            frames = frames'', state = ExpectTag}, evsRev')
+        end
+      else if len <= primStreamThreshold then
+        ({cfg = cfg, multiTop = multiTop, offset = curOff, topCount = topCount',
+          frames = frames',
+          state = ReadPrimSmall {startOff = startOff, tag = tag, totalLen = len,
+                                 remaining = len, chunksRev = []}}, evsRev)
+      else
+        ({cfg = cfg, multiTop = multiTop, offset = curOff, topCount = topCount',
+          frames = frames',
+          state = ReadPrimLarge {startOff = startOff, tag = tag, remaining = len,
+                                 accChunksRev = [], accBytes = 0}}, evsRev)
+    end
+
+  fun feed (d0 : push_decoder, slice : Word8VectorSlice.slice) =
+    let
+      val (vec, base, slen) = Word8VectorSlice.base slice
+      val endIdx = base + slen
+      fun step (d as {cfg, multiTop, offset, topCount, frames, state} : push_decoder, i, evsRev) =
+        if i >= endIdx then (List.rev evsRev, d)
+        else
+          case state of
+              ReadPrimSmall {startOff, tag, totalLen, remaining, chunksRev} =>
+                let
+                  val take = Int.min (remaining, endIdx - i)
+                  val piece = Asn1Util.sliceBytes (vec, i, take)
+                  val off' = offset + take
+                  val () = checkInputLimit (cfg, off')
+                  val rem' = remaining - take
+                  val chunks' = piece :: chunksRev
+                in
+                  if rem' = 0 then
+                    let
+                      val full =
+                        case chunks' of
+                            [one] => one
+                          | _ => Word8Vector.concat (List.rev chunks')
+                      val sp = Asn1Pos.byteSpan (Asn1Config.source cfg, startOff, off' - startOff)
+                      val ev = Primitive {tag = tag, bytes = full, span = sp}
+                      val (frames', evsRev') = closeDefiniteFrames (cfg, off', frames, ev :: evsRev)
+                    in
+                      step ({cfg = cfg, multiTop = multiTop, offset = off', topCount = topCount,
+                             frames = frames', state = ExpectTag}, i + take, evsRev')
+                    end
+                  else
+                    step ({cfg = cfg, multiTop = multiTop, offset = off', topCount = topCount,
+                           frames = frames,
+                           state = ReadPrimSmall {startOff = startOff, tag = tag, totalLen = totalLen,
+                                                  remaining = rem', chunksRev = chunks'}},
+                          i + take, evsRev)
+                end
+            | ReadPrimLarge {startOff, tag, remaining, accChunksRev, accBytes} =>
+                let
+                  val avail = endIdx - i
+                  val room = primStreamThreshold - accBytes
+                  val take = Int.min (remaining, Int.min (avail, Int.max (1, room)))
+                  val piece = Asn1Util.sliceBytes (vec, i, take)
+                  val off' = offset + take
+                  val () = checkInputLimit (cfg, off')
+                  val rem' = remaining - take
+                  val accB' = accBytes + take
+                  val chunks' = piece :: accChunksRev
+                in
+                  if rem' = 0 orelse accB' >= primStreamThreshold then
+                    let
+                      val chunkVec =
+                        case chunks' of
+                            [one] => one
+                          | _ => Word8Vector.concat (List.rev chunks')
+                      val isFin = rem' = 0
+                      val sp = Asn1Pos.byteSpan (Asn1Config.source cfg, startOff, off' - startOff)
+                      val ev = PrimitiveChunk {tag = tag, bytes = chunkVec, final = isFin, span = sp}
+                    in
+                      if isFin then
+                        let
+                          val (frames', evsRev') = closeDefiniteFrames (cfg, off', frames, ev :: evsRev)
+                        in
+                          step ({cfg = cfg, multiTop = multiTop, offset = off', topCount = topCount,
+                                 frames = frames', state = ExpectTag}, i + take, evsRev')
+                        end
+                      else
+                        step ({cfg = cfg, multiTop = multiTop, offset = off', topCount = topCount,
+                               frames = frames,
+                               state = ReadPrimLarge {startOff = startOff, tag = tag, remaining = rem',
+                                                      accChunksRev = [], accBytes = 0}},
+                              i + take, ev :: evsRev)
+                    end
+                  else
+                    step ({cfg = cfg, multiTop = multiTop, offset = off', topCount = topCount,
+                           frames = frames,
+                           state = ReadPrimLarge {startOff = startOff, tag = tag, remaining = rem',
+                                                  accChunksRev = chunks', accBytes = accB'}},
+                          i + take, evsRev)
+                end
+            | _ =>
+                let
+                  val b = Word8Vector.sub (vec, i)
+                  val off' = offset + 1
+                  val () = checkInputLimit (cfg, off')
+                in
+                  case state of
+                      ExpectTag =>
+                        if null frames andalso topCount > 0 andalso not multiTop then
+                          fail (cfg, Asn1Pos.Content, "E_TRAILING_BYTES",
+                                "trailing bytes after top-level ASN.1 value", offset)
+                        else if b = 0wx00 then
+                          (case frames of
+                               ({endOffset = NONE, ...} :: _) =>
+                                 step ({cfg = cfg, multiTop = multiTop, offset = off', topCount = topCount,
+                                        frames = frames, state = ReadEocSecond {startOff = offset}},
+                                       i + 1, evsRev)
+                             | _ =>
+                                 (* Tag UNIVERSAL 0 is reserved for EOC in BER/DER/CER. *)
+                                 fail (cfg, Asn1Pos.Indefinite, "E_UNEXPECTED_EOC",
+                                       "unexpected EOC (0x00) outside indefinite-length container", offset))
+                        else
+                          let
+                            val cls = decodeClass b
+                            val constructed = Word8.andb (b, 0wx20) <> 0wx00
+                            val low = Word8.toInt (Word8.andb (b, 0wx1F))
+                          in
+                            if low < 31 then
+                              let val tag : Asn1Tag.tag = {tagClass = cls, constructed = constructed,
+                                                           number = IntInf.fromInt low}
+                              in
+                                step ({cfg = cfg, multiTop = multiTop, offset = off', topCount = topCount,
+                                       frames = frames, state = ReadLenFirst {startOff = offset, tag = tag}},
+                                      i + 1, evsRev)
+                              end
+                            else
+                              step ({cfg = cfg, multiTop = multiTop, offset = off', topCount = topCount,
+                                     frames = frames,
+                                     state = ReadHighTag {startOff = offset, cls = cls,
+                                                          constructed = constructed, acc = zero, octets = 0}},
+                                    i + 1, evsRev)
+                          end
+                    | ReadEocSecond {startOff} =>
+                        if b <> 0wx00 then
+                          fail (cfg, Asn1Pos.Indefinite, "E_BAD_EOC",
+                                "malformed EOC marker (expected 0x00 0x00)", offset)
+                        else
+                          (case frames of
+                               ({tag, endOffset = NONE, ...} :: rest) =>
+                                 let
+                                   val sp = Asn1Pos.byteSpan (Asn1Config.source cfg, startOff, 2)
+                                   val ev = EndConstructed {tag = tag, span = sp}
+                                   val (frames', evsRev') = closeDefiniteFrames (cfg, off', rest, ev :: evsRev)
+                                 in
+                                   step ({cfg = cfg, multiTop = multiTop, offset = off', topCount = topCount,
+                                          frames = frames', state = ExpectTag}, i + 1, evsRev')
+                                 end
+                             | _ => fail (cfg, Asn1Pos.Indefinite, "E_UNEXPECTED_EOC",
+                                          "unexpected EOC outside indefinite container", startOff))
+                    | ReadHighTag {startOff, cls, constructed, acc, octets} =>
+                        let
+                          val () =
+                            if octets = 0 andalso b = 0wx80 then
+                              fail (cfg, Asn1Pos.Tag, "E_TAG_NONMIN",
+                                    "non-minimal high-tag-number with leading 0x80", offset)
+                            else if octets >= 16 then
+                              fail (cfg, Asn1Pos.Limit, "E_TAG_HUGE",
+                                    "high-tag-number exceeds 16 octets", offset)
+                            else ()
+                          val v = Word8.toInt (Word8.andb (b, 0wx7F))
+                          val acc' = IntInf.+ (IntInf.* (acc, base128), IntInf.fromInt v)
+                        in
+                          if Word8.andb (b, 0wx80) <> 0wx00 then
+                            step ({cfg = cfg, multiTop = multiTop, offset = off', topCount = topCount,
+                                   frames = frames,
+                                   state = ReadHighTag {startOff = startOff, cls = cls,
+                                                        constructed = constructed, acc = acc',
+                                                        octets = octets + 1}}, i + 1, evsRev)
+                          else if IntInf.< (acc', thirtyOne) then
+                            fail (cfg, Asn1Pos.Tag, "E_TAG_NONMIN",
+                                  "tag number < 31 encoded in long form", startOff)
+                          else
+                            let val tag : Asn1Tag.tag = {tagClass = cls, constructed = constructed, number = acc'}
+                            in
+                              step ({cfg = cfg, multiTop = multiTop, offset = off', topCount = topCount,
+                                     frames = frames, state = ReadLenFirst {startOff = startOff, tag = tag}},
+                                    i + 1, evsRev)
+                            end
+                        end
+                    | ReadLenFirst {startOff, tag} =>
+                        if b = 0wxFF then
+                          fail (cfg, Asn1Pos.Length, "E_LEN_RESERVED",
+                                "reserved length octet 0xFF is forbidden", offset)
+                        else if b = 0wx80 then
+                          let
+                            val () =
+                              if isDer cfg then
+                                fail (cfg, Asn1Pos.Canonical, "E_DER_INDEF",
+                                      "indefinite length (0x80) is forbidden in DER", offset)
+                              else if not (#constructed tag) then
+                                fail (cfg, Asn1Pos.Indefinite, "E_PRIM_INDEF",
+                                      "indefinite length is forbidden on primitive encodings", offset)
+                              else ()
+                            val frames' = bumpParentChild (cfg, frames, startOff)
+                            val topCount' = if null frames then topCount + 1 else topCount
+                            val () = checkDepthLimit (cfg, length frames' + 1, startOff)
+                            val sp = Asn1Pos.byteSpan (Asn1Config.source cfg, startOff, off' - startOff)
+                            val ev = StartConstructed {tag = tag, length = Indefinite, span = sp}
+                            val f : frame = {tag = tag, endOffset = NONE, children = 0}
+                          in
+                            step ({cfg = cfg, multiTop = multiTop, offset = off', topCount = topCount',
+                                   frames = f :: frames', state = ExpectTag}, i + 1, ev :: evsRev)
+                          end
+                        else if Word8.andb (b, 0wx80) = 0wx00 then
+                          let
+                            val len = Word8.toInt b
+                            val (d', evsRev') =
+                              startDefiniteValue (cfg, multiTop, startOff, tag, len, off', topCount, frames, evsRev)
+                          in
+                            step (d', i + 1, evsRev')
+                          end
+                        else
+                          let
+                            val nOcts = Word8.toInt (Word8.andb (b, 0wx7F))
+                            val () =
+                              if nOcts > 8 then
+                                fail (cfg, Asn1Pos.Limit, "E_LEN_OVERFLOW",
+                                      "length field exceeds 8 octets", offset)
+                              else ()
+                          in
+                            step ({cfg = cfg, multiTop = multiTop, offset = off', topCount = topCount,
+                                   frames = frames,
+                                   state = ReadLenLong {startOff = startOff, tag = tag,
+                                                        totalOctets = nOcts, readOctets = 0, acc = zero}},
+                                  i + 1, evsRev)
+                          end
+                    | ReadLenLong {startOff, tag, totalOctets, readOctets, acc} =>
+                        let
+                          val () =
+                            if readOctets = 0 andalso b = 0wx00 andalso (isDer cfg orelse isCer cfg) then
+                              fail (cfg, Asn1Pos.Canonical, "E_LEN_NONMIN",
+                                    "non-minimal long length with leading 0x00", offset)
+                            else ()
+                          val acc' = IntInf.+ (IntInf.* (acc, IntInf.fromInt 256), IntInf.fromInt (Word8.toInt b))
+                          val ro' = readOctets + 1
+                        in
+                          if ro' < totalOctets then
+                            step ({cfg = cfg, multiTop = multiTop, offset = off', topCount = topCount,
+                                   frames = frames,
+                                   state = ReadLenLong {startOff = startOff, tag = tag,
+                                                        totalOctets = totalOctets, readOctets = ro', acc = acc'}},
+                                  i + 1, evsRev)
+                          else
+                            let
+                              val () =
+                                if IntInf.< (acc', IntInf.fromInt 128) andalso (isDer cfg orelse isCer cfg) then
+                                  fail (cfg, Asn1Pos.Canonical, "E_LEN_NONMIN",
+                                        "length < 128 encoded in long form", startOff)
+                                else ()
+                              val maxAllowedInt = IntInf.fromInt 1073741823
+                              val () =
+                                if IntInf.> (acc', maxAllowedInt) then
+                                  fail (cfg, Asn1Pos.Limit, "E_MAX_LENGTH",
+                                        "claimed TLV length exceeds supported integer bound", startOff)
+                                else ()
+                              val len = IntInf.toInt acc'
+                              val (d', evsRev') =
+                                startDefiniteValue (cfg, multiTop, startOff, tag, len, off', topCount, frames, evsRev)
+                            in
+                              step (d', i + 1, evsRev')
+                            end
+                        end
+                    | ReadPrimSmall _ => (List.rev evsRev, d)
+                    | ReadPrimLarge _ => (List.rev evsRev, d)
+                end
+    in
+      step (d0, base, [])
+    end
+
+  fun finishPush ({cfg, offset, topCount, frames, state, ...} : push_decoder) =
+    case state of
+        ExpectTag =>
+          if not (null frames) then
+            fail (cfg, Asn1Pos.Length, "E_UNCLOSED_CONTAINER",
+                  "unexpected EOF inside open constructed ASN.1 container", offset)
+          else if topCount = 0 then
+            fail (cfg, Asn1Pos.Content, "E_EMPTY_INPUT", "empty ASN.1 input", offset)
+          else []
+      | _ =>
+          fail (cfg, Asn1Pos.Content, "E_TRUNCATED", "unexpected EOF mid-TLV", offset)
+
+  (* ---- Pull Reader ---- *)
+
+  datatype reader_src =
+      ByteSource of {
+        nextChunk : unit -> Word8Vector.vector option,
+        dec : push_decoder ref,
+        finished : bool ref
+      }
+    | PemSource of {
+        cfg : Asn1Config.config,
+        ins : TextIO.instream,
+        lineNo : int ref,
+        blocksSeen : int ref,
+        inBlock : {label : string, dec : push_decoder, carry : string} option ref,
+        eof : bool ref
+      }
+
+  type reader = {
+    src : reader_src,
+    queue : event list ref
+  }
+
+  fun fromChunks cfg nextChunk : reader = {
+    src = ByteSource {nextChunk = nextChunk, dec = ref (makePush (cfg, true)), finished = ref false},
+    queue = ref []
+  }
+
+  fun fromBytes cfg bv : reader =
+    let
+      val sent = ref false
+      val multi = Asn1Config.trailing cfg = Asn1Config.AllowTrailing
+      fun nextC () =
+        if !sent then NONE
+        else (sent := true; if Word8Vector.length bv = 0 then NONE else SOME bv)
+    in
+      {src = ByteSource {nextChunk = nextC, dec = ref (makePush (cfg, multi)), finished = ref false},
+       queue = ref []}
+    end
+
+  fun fromBinStream cfg ins : reader =
+    let
+      fun nextC () =
+        let val v = BinIO.inputN (ins, 16384)
+        in if Word8Vector.length v = 0 then NONE else SOME v end
+    in
+      fromChunks cfg nextC
+    end
+
+  fun stripCrLf s =
+    let
+      val n = size s
+      val n1 = if n > 0 andalso String.sub (s, n - 1) = #"\n" then n - 1 else n
+      val n2 = if n1 > 0 andalso String.sub (s, n1 - 1) = #"\r" then n1 - 1 else n1
+    in
+      String.substring (s, 0, n2)
+    end
+
+  fun parseBeginLine line =
+    if Ascii.startsWith {prefix = "-----BEGIN ", text = line}
+       andalso Ascii.endsWith {suffix = "-----", text = line}
+       andalso size line > 16
+    then SOME (String.substring (line, 11, size line - 16))
+    else NONE
+
+  fun parseEndLine line =
+    if Ascii.startsWith {prefix = "-----END ", text = line}
+       andalso Ascii.endsWith {suffix = "-----", text = line}
+       andalso size line > 14
+    then SOME (String.substring (line, 9, size line - 14))
+    else NONE
+
+  fun fromPemStream cfg ins : reader = {
+    src = PemSource {cfg = cfg, ins = ins, lineNo = ref 0, blocksSeen = ref 0,
+                     inBlock = ref NONE, eof = ref false},
+    queue = ref []
+  }
+
+  fun pumpPem (cfg, ins, lineNo, blocksSeen, inBlock, eof, queue) =
+    if !eof then ()
+    else
+      case TextIO.inputLine ins of
+          NONE =>
+            (eof := true;
+             case !inBlock of
+                 NONE => ()
+               | SOME {label, ...} =>
+                   fail (cfg, Asn1Pos.Pem, "E_PEM_UNCLOSED",
+                         "unterminated PEM block '" ^ label ^ "'", 0))
+        | SOME rawLine =>
+            let
+              val () = lineNo := !lineNo + 1
+              val line = stripCrLf rawLine
+              val trimmed = Ascii.trim line
+              val pos = {byteOffset = 0, bitOffset = 0, line = !lineNo, column = 1}
+              val sp = {source = Asn1Config.source cfg, startPos = pos, endPos = pos}
+            in
+              case !inBlock of
+                  NONE =>
+                    (case parseBeginLine trimmed of
+                         NONE => pumpPem (cfg, ins, lineNo, blocksSeen, inBlock, eof, queue)
+                       | SOME label =>
+                           let
+                             val () = blocksSeen := !blocksSeen + 1
+                             val () =
+                               case #maxPemBlocks (Asn1Config.limits cfg) of
+                                   SOME lim =>
+                                     if !blocksSeen > lim then
+                                       fail (cfg, Asn1Pos.Limit, "E_MAX_PEM_BLOCKS",
+                                             "PEM block count exceeds maxPemBlocks", 0)
+                                     else ()
+                                 | NONE => ()
+                             val dec = makePush (cfg, false)
+                             val () = inBlock := SOME {label = label, dec = dec, carry = ""}
+                             val () = queue := [PemStart {label = label, headers = [], span = sp}]
+                           in () end)
+                | SOME {label, dec, carry} =>
+                    (case parseEndLine trimmed of
+                         SOME endLbl =>
+                           if endLbl <> label then
+                             fail (cfg, Asn1Pos.Pem, "E_PEM_LABEL_MISMATCH",
+                                   "mismatched PEM END label '" ^ endLbl ^ "' (expected '" ^ label ^ "')", 0)
+                           else
+                             let
+                               val (evs1, dec1) =
+                                 if carry = "" then ([], dec)
+                                 else
+                                   case Base64.decode carry of
+                                       NONE => fail (cfg, Asn1Pos.Pem, "E_PEM_B64",
+                                                     "invalid Base64 in PEM block '" ^ label ^ "'", 0)
+                                     | SOME bv => feed (dec, Word8VectorSlice.full bv)
+                               val evs2 = finishPush dec1
+                               val () = inBlock := NONE
+                               val () = queue := evs1 @ evs2 @ [PemEnd {label = label, span = sp}]
+                             in () end
+                       | NONE =>
+                           if trimmed = "" then
+                             pumpPem (cfg, ins, lineNo, blocksSeen, inBlock, eof, queue)
+                           else if Asn1Config.pemMode cfg = Asn1Config.PemLenient
+                                   andalso String.isSubstring ":" trimmed
+                                   andalso carry = ""
+                           then pumpPem (cfg, ins, lineNo, blocksSeen, inBlock, eof, queue)
+                           else
+                             let
+                               val combined = carry ^ trimmed
+                               val n = size combined
+                               val fullGroups = (n div 4) * 4
+                               val toDec = String.substring (combined, 0, fullGroups)
+                               val rem = String.substring (combined, fullGroups, n - fullGroups)
+                             in
+                               if fullGroups = 0 then
+                                 (inBlock := SOME {label = label, dec = dec, carry = rem};
+                                  pumpPem (cfg, ins, lineNo, blocksSeen, inBlock, eof, queue))
+                               else
+                                 case Base64.decode toDec of
+                                     NONE =>
+                                       fail (cfg, Asn1Pos.Pem, "E_PEM_B64",
+                                             "invalid Base64 line in PEM block '" ^ label ^ "'", 0)
+                                   | SOME bv =>
+                                       let
+                                         val (evs, dec') = feed (dec, Word8VectorSlice.full bv)
+                                         val () = inBlock := SOME {label = label, dec = dec', carry = rem}
+                                       in
+                                         if null evs then
+                                           pumpPem (cfg, ins, lineNo, blocksSeen, inBlock, eof, queue)
+                                         else queue := evs
+                                       end
+                             end)
+            end
+
+  fun next (r as {src, queue} : reader) =
+    case !queue of
+        ev :: rest => (queue := rest; SOME ev)
+      | [] =>
+          (case src of
+               ByteSource {nextChunk, dec, finished} =>
+                 if !finished then NONE
+                 else
+                   (case nextChunk () of
+                        NONE =>
+                          let
+                            val () = finished := true
+                            val evs =
+                              if #topCount (!dec) = 0 andalso #multiTop (!dec) andalso #offset (!dec) = 0 then []
+                              else finishPush (!dec)
+                          in
+                            case evs of
+                                [] => NONE
+                              | ev :: rest => (queue := rest; SOME ev)
+                          end
+                      | SOME chunk =>
+                          let
+                            val (evs, dec') = feed (!dec, Word8VectorSlice.full chunk)
+                            val () = dec := dec'
+                          in
+                            case evs of
+                                [] => next r
+                              | ev :: rest => (queue := rest; SOME ev)
+                          end)
+             | PemSource {cfg, ins, lineNo, blocksSeen, inBlock, eof} =>
+                 (pumpPem (cfg, ins, lineNo, blocksSeen, inBlock, eof, queue);
+                  case !queue of
+                      ev :: rest => (queue := rest; SOME ev)
+                    | [] => NONE))
+
+  fun fold f init r =
+    let
+      fun loop acc =
+        case next r of
+            NONE => acc
+          | SOME ev => loop (f (ev, acc))
+    in
+      loop init
+    end
+
+  fun app f r =
+    let
+      fun loop () =
+        case next r of
+            NONE => ()
+          | SOME ev => (f ev; loop ())
+    in
+      loop ()
+    end
+
+  (* ---- Symmetric Streaming Writer ---- *)
+
+  datatype writer_frame =
+      WIndef of Asn1Tag.tag
+    | WDef of {tag : Asn1Tag.tag, buf : ByteBuf.t}
+
+  type writer = {
+    cfg : Asn1Config.config,
+    sink : Word8Vector.vector -> unit,
+    stack : writer_frame list ref
+  }
+
+  fun writerToSink cfg sink : writer = {
+    cfg = cfg,
+    sink = sink,
+    stack = ref []
+  }
+
+  fun writerToBinStream cfg outs =
+    writerToSink cfg (fn v => BinIO.output (outs, v))
+
+  fun emitBytes ({sink, stack, ...} : writer, v) =
+    case !stack of
+        WDef {buf, ...} :: _ => ByteBuf.pushBytes (buf, v)
+      | _ => sink v
+
+  fun isCerChunkableTag (t : Asn1Tag.tag) =
+    #tagClass t = Asn1Tag.Universal
+    andalso (t = Asn1Tag.octetStringTag
+             orelse t = Asn1Tag.bitStringTag
+             orelse t = Asn1Tag.utf8StringTag
+             orelse t = Asn1Tag.numericStringTag
+             orelse t = Asn1Tag.printableStringTag
+             orelse t = Asn1Tag.ia5StringTag
+             orelse t = Asn1Tag.visibleStringTag
+             orelse t = Asn1Tag.bmpStringTag
+             orelse t = Asn1Tag.universalStringTag
+             orelse t = Asn1Tag.teletexStringTag
+             orelse t = Asn1Tag.videotexStringTag
+             orelse t = Asn1Tag.graphicStringTag
+             orelse t = Asn1Tag.generalStringTag)
+
+  fun emitCerChunkedPrimitive (w, tag : Asn1Tag.tag, bytes) =
+    let
+      val n = Word8Vector.length bytes
+    in
+      if n <= 1000 orelse not (isCerChunkableTag tag) then
+        let
+          val b = ByteBuf.new (n + 16)
+          val () = ByteBuf.pushBytes (b, Asn1Tag.encodeTag tag)
+          val () = Asn1Util.pushDefiniteLength (b, n)
+          val () = ByteBuf.pushBytes (b, bytes)
+        in
+          emitBytes (w, ByteBuf.toVector b)
+        end
+      else
+        let
+          val cTag : Asn1Tag.tag = {tagClass = #tagClass tag, constructed = true, number = #number tag}
+          val pTag : Asn1Tag.tag = {tagClass = #tagClass tag, constructed = false, number = #number tag}
+          val () = emitBytes (w, Asn1Tag.encodeTag cTag)
+          val () = emitBytes (w, Word8Vector.fromList [0wx80])
+          val isBitStr = Asn1Tag.sameIdentity (tag, Asn1Tag.bitStringTag)
+          val unused = if isBitStr andalso n > 0 then Word8Vector.sub (bytes, 0) else 0wx00
+          val startOff = if isBitStr then 1 else 0
+          val payloadLen = n - startOff
+          val chunkCap = if isBitStr then 999 else 1000
+          fun loop off =
+            if off >= payloadLen then ()
+            else
+              let
+                val take = Int.min (chunkCap, payloadLen - off)
+                val isLast = off + take >= payloadLen
+                val seg = ByteBuf.new (take + 16)
+                val () = ByteBuf.pushBytes (seg, Asn1Tag.encodeTag pTag)
+                val segLen = if isBitStr then take + 1 else take
+                val () = Asn1Util.pushDefiniteLength (seg, segLen)
+                val () = if isBitStr then ByteBuf.pushByte (seg, if isLast then unused else 0wx00) else ()
+                val () = ByteBuf.pushSlice (seg, Word8VectorSlice.slice (bytes, startOff + off, SOME take))
+                val () = emitBytes (w, ByteBuf.toVector seg)
+              in
+                loop (off + take)
+              end
+          val () = loop 0
+          val () = emitBytes (w, Word8Vector.fromList [0wx00, 0wx00])
+        in () end
+    end
+
+  fun writeEvent (w as {cfg, stack, ...} : writer, ev) =
+    case ev of
+        StartConstructed {tag, length, ...} =>
+          let
+            val cTag : Asn1Tag.tag = {tagClass = #tagClass tag, constructed = true, number = #number tag}
+            val useIndef =
+              case Asn1Config.rule cfg of
+                  Asn1Config.Cer => true
+                | Asn1Config.Der => false
+                | _ => (case length of Indefinite => true | Definite _ => false)
+          in
+            if useIndef then
+              (emitBytes (w, Asn1Tag.encodeTag cTag);
+               emitBytes (w, Word8Vector.fromList [0wx80]);
+               stack := WIndef cTag :: !stack)
+            else
+              stack := WDef {tag = cTag, buf = ByteBuf.new 64} :: !stack
+          end
+      | EndConstructed _ =>
+          (case !stack of
+               [] => fail (cfg, Asn1Pos.Serialization, "E_UNBALANCED_END", "EndConstructed without matching StartConstructed", 0)
+             | WIndef _ :: rest =>
+                 (stack := rest;
+                  emitBytes (w, Word8Vector.fromList [0wx00, 0wx00]))
+             | WDef {tag, buf} :: rest =>
+                 let
+                   val () = stack := rest
+                   val body = ByteBuf.toVector buf
+                   val hdr = ByteBuf.new 16
+                   val () = ByteBuf.pushBytes (hdr, Asn1Tag.encodeTag tag)
+                   val () = Asn1Util.pushDefiniteLength (hdr, Word8Vector.length body)
+                 in
+                   emitBytes (w, ByteBuf.toVector hdr);
+                   emitBytes (w, body)
+                 end)
+      | Primitive {tag, bytes, ...} =>
+          if Asn1Config.rule cfg = Asn1Config.Cer then
+            emitCerChunkedPrimitive (w, tag, bytes)
+          else
+            let
+              val b = ByteBuf.new (Word8Vector.length bytes + 16)
+              val () = ByteBuf.pushBytes (b, Asn1Tag.encodeTag tag)
+              val () = Asn1Util.pushDefiniteLength (b, Word8Vector.length bytes)
+              val () = ByteBuf.pushBytes (b, bytes)
+            in
+              emitBytes (w, ByteBuf.toVector b)
+            end
+      | PrimitiveChunk {tag, bytes, ...} =>
+          writeEvent (w, Primitive {tag = tag, bytes = bytes, span = Asn1Pos.emptySpan})
+      | PemStart _ => ()
+      | PemEnd _ => ()
+
+  fun finishWriter ({cfg, stack, ...} : writer) =
+    if null (!stack) then ()
+    else fail (cfg, Asn1Pos.Serialization, "E_UNCLOSED_WRITER", "unclosed constructed container in writer", 0)
+end

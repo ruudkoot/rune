@@ -55,24 +55,27 @@ struct
              val ()=wait child 240
          in say (read (#2 child)) end end
   fun interop library compiler vm directory () =
-    let val ()=need (library="zmtp" orelse library="jupyter","unknown protocol interoperability peer")
+    let val ()=need (library="zmtp" orelse library="jupyter" orelse library="net","unknown protocol interoperability peer")
+        (* the peers that end by a file of ports, and whose server says when it is done *)
+        val ported=library="zmtp" orelse library="net"
         val ()=mkdirs directory
-        val source=fromRoot ("tests/lib/" ^ library ^ "/interop/" ^ (if library="zmtp" then "server.sml" else "kernel.sml"))
+        val source=fromRoot ("tests/lib/" ^ library ^ "/interop/" ^ (if ported then "server.sml" else "kernel.sml"))
         val payload=directory ^ "/" ^ library ^ ".rbc"
         val status=Children.exec Subprocess.unlimited (fn e => e)
              (* the kernel's messages are lib/json's, which lib/jupyter requires
                 and, having a header, does not show it *)
-             {cmd=[compiler,"--library",library] @ (if library="jupyter" then ["--library","json"] else []) @ [source,"-o",payload],dir=SOME root,stdin="",stdout=directory ^ "/compile.out",stderr=directory ^ "/compile.err",timeout=120}
+             {cmd=[compiler] @ (if library="net" then ["--library","net/addr"] else []) @ ["--library",library]
+                  @ (if library="jupyter" then ["--library","json"] else []) @ [source,"-o",payload],dir=SOME root,stdin="",stdout=directory ^ "/compile.out",stderr=directory ^ "/compile.err",timeout=120}
         val ()=need (status=0,"interop peer compilation failed: " ^ read (directory ^ "/compile.err"))
-        val endpoint=if library="zmtp" then directory ^ "/ports" else #1 (KernelChecks.connection directory "a-secret-key")
-        val ()=if library="zmtp" then rmTree endpoint else ()
+        val endpoint=if ported then directory ^ "/ports" else #1 (KernelChecks.connection directory "a-secret-key")
+        val ()=if ported then rmTree endpoint else ()
         val child as (pid,file)=launch directory "server" [vm,payload,endpoint] (environment ())
         fun peer ()=
           let val ()=if library="jupyter" then OS.Process.sleep (Time.fromSeconds 1) else ()
-              val peer=launch directory "peer" ["python3",fromRoot ("tests/lib/" ^ library ^ "/interop/" ^ (if library="zmtp" then "peer.py" else "client.py")),endpoint] (environment ())
+              val peer=launch directory "peer" ["python3",fromRoot ("tests/lib/" ^ library ^ "/interop/" ^ (if ported then "peer.py" else "client.py")),endpoint] (environment ())
               val ()=(wait peer 60 handle e => (reap (#1 peer);raise e))
               val ()=wait child 60
-              val ()=if library="zmtp" then need (String.isSubstring "server: done" (read file),"ZMTP server did not finish") else ()
+              val ()=if ported then need (String.isSubstring "server: done" (read file),library ^ " server did not finish") else ()
           in say (read file);say (read (#2 peer)) end
     in peer () handle e => (reap pid;raise e) end
   fun windows suite () =

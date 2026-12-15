@@ -7,7 +7,7 @@
    (docs/building.md, The compiler's identity), so that an edit of rhc's
    sources changes its identity and not rune's. Rune alone builds it (D42):
    rhc.plan is read by no host. *)
-libraries language/haskell unicode json end
+libraries language/haskell unicode end
 src/rhc/config.sml
 use lib/compiler/mid.build
 files

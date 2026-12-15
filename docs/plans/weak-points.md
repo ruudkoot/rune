@@ -247,8 +247,14 @@ date it gives.
   * heap-layout's M8 laid groundwork: a handle table and arrays laid out
     as C's.
   * There is no roadmap for a foreign function interface.
-* **No asynchronous I/O** beyond `OS.IO.poll` and the non-blocking socket
-  calls. [async-io.md](async-io.md) is a brief of one line.
+* **No asynchronous I/O** in the runtime: one thread of control waits.
+  * `NetSys` (lib/basis) gives readiness at scale -- epoll on Linux,
+    `poll` elsewhere, `WSAPoll` on Windows -- and `lib/net`'s `NetLoop`
+    serves many sockets on that one thread ([lib/net.md](lib/net.md)).
+  * io_uring and completion ports belong to the concurrent runtime, which
+    reaches `lib/net` through one seam, `NetDriver.t`; what the library
+    asks of it is a section of
+    [concurrent-runtime.md](concurrent-runtime/concurrent-runtime.md).
 * **One signal only:** no signal but the interrupt has a handler, and
   `Posix.Signal` only names the others.
 * **No interrupt in native code:** the code of `runeopt` never polls, so
