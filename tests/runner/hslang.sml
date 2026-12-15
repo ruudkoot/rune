@@ -47,6 +47,19 @@ struct
      way ("register", "register", "bin/runevm"),
      way ("register-opt", "register", "bin/runevm --jit=all --jit-tier=2")]
 
+  (* gc-stress (the haskell2010 roadmap's G2: every tier and gc-stress), as
+     hs/core's E1 ways run Core's programs: a collection before every third
+     allocation, on both bytecodes, the register one at tier 2; nightly, in
+     98's suite and 2010's (`tiers`). Without hs/core's --gc-verify, whose
+     walk of the heap at each collection takes a program of the milestone's
+     slowest (0.3 s, std.text.prelude.types_roundtrip) past 150 s and
+     std.enum.succ past 600 s, where --gc-stress 3 alone takes them to 0.6
+     s and 29 s *)
+  val gcWays =
+    [way ("gc-stress", "register", "bin/runevm --jit=all --jit-tier=2 --gc-stress 3"),
+     way ("stack-gc-stress", "stack", "bin/runevm-stack --gc-stress 3")]
+  fun gcKind kind = List.exists (fn (w : Lang.way) => kind = "lang/" ^ #name w) gcWays
+
   (* The tiers (the roadmap's D56, B; the lead's ruling 45): a program of
      tests/hs/lang runs in make check in D56's three ways, with its two
      compiles and its check, unless tests/hs/lang-nightly.txt names it (a
@@ -102,6 +115,7 @@ struct
   fun stackSampled name = sampledIn stackOneIn name orelse (not (late name) andalso List.exists (fn n => n = name) namedStack)
   fun stackKind kind = kind = "compile/stack" orelse kind = "lang/test"
   fun tiers kind (p : Lang.program) =
+    if gcKind kind then ["nightly"] else
     case kind of
       "errors/typecheck" => ["nightly"]
     | "accept" => ["check"]
@@ -151,7 +165,7 @@ struct
      (* a program is refused before any code is made, so one compiler
         judges it *)
      errorCompilers = [("register", "bin/rhc", "hs")],
-     ways = rhcWays,
+     ways = rhcWays @ gcWays,
      out = fn compiler => "\"$RUNE_TEST_RUN\"/hs/c/" ^ compiler,
      (* each program in a directory of its own as prog.rbc, so that
         getProgName, the file's base name (the lead's ruling 33), is prog *)
@@ -202,7 +216,7 @@ struct
      suffixes = suffixes, mains = mains,
      compilers = [("stack", rhc2010 ^ rhcFlags ^ " --target=stack", "hs"), ("register", rhc2010 ^ rhcFlags, "hs")],
      errorCompilers = [("register", rhc2010, "hs")],
-     ways = rhcWays,
+     ways = rhcWays @ gcWays,
      out = fn compiler => "\"$RUNE_TEST_RUN\"/" ^ group ^ "/c/" ^ compiler,
      binary = fn name => name ^ "/prog.rbc", scratch = group ^ "/",
      writer = "register", writerWay = "register",
