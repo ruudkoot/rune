@@ -116,6 +116,7 @@ sig
     | PParen of pat                  (* `(p)` *)
     | PAs of name * pat              (* `x@p` *)
     | PLazy of pat                   (* `~p` *)
+    | PBang of pat                   (* `!p`, which forces its value before matching `p` (BangPatterns) *)
     | PNPlusK of name * lit          (* `n+k` *)
     | PSeq of patitem list           (* operands and constructor operators, before fixity *)
     | PJux of pat list               (* juxtaposed patterns: the parser's, and a `\cases` alternative's *)
@@ -123,11 +124,15 @@ sig
     | PRecWild                       (* the last field of `C {f1 = p1, ..}`, named `..`: each field not named the
                                         variable of its name (RecordWildCards) *)
     | PSig of pat * ty               (* `p :: t`, in parentheses or before `<-` (ScopedTypeVariables) *)
+    | PView of exp * pat             (* `e -> p`, in parentheses, a tuple's, a list's or a field's: e applied to
+                                        the value, its result matched against p (ViewPatterns) *)
+    | POr of pat list                (* `(p1; ...; pn)`, its parentheses its own: the first that matches, none
+                                        binding a variable (OrPatterns) *)
   (* An item of a sequence of patterns. *)
   and patitem = PA of pat | PO of qop
 
   (* An expression. *)
-  datatype exp = E of ann * exp_
+  and exp = E of ann * exp_
   (* The forms of an expression. *)
   and exp_ =
       EVar of name                   (* a variable, `(+)` among them *)
@@ -230,11 +235,17 @@ sig
   and constr = C of ann * constr_
   (* The forms of a constructor. *)
   and constr_ =
-      CPlain of name * (bool * ty) list (* `K t1 ... tn`, each argument strict with `!` or not *)
-    | CInfix of (bool * ty) * name * (bool * ty) (* `t1 :+ t2` *)
+      CPlain of name * (strictness * ty) list (* `K t1 ... tn`, each argument with its mark *)
+    | CInfix of (strictness * ty) * name * (strictness * ty) (* `t1 :+ t2` *)
     | CRec of name * field list      (* `K {f1, f2 :: t, ...}` *)
   (* The fields of a record constructor that one type has. *)
-  and field = Field of ann * name list * bool * ty
+  and field = Field of ann * name list * strictness * ty
+  (* How a constructor's field is marked: `!t`, strict; `~t`, lazy; or
+     neither.
+
+     Only StrictData allows `~t`. A field marked neither is lazy, and strict
+     under StrictData, as the renamer makes it (HsRename). *)
+  and strictness = Strict | Lazy | Unmarked
   (* How a `deriving` clause or declaration derives (DerivingStrategies).
 
      By the Report's scheme and DeriveFunctor's (`stock`), as an instance

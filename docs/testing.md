@@ -2356,12 +2356,23 @@ construction stands, over records of other modules by what is in scope, and its 
 several types, through exports and re-exports, an update told by its fields, and the ambiguities; a field named by
 its constructor's type; a field without its selector, beside a value of its name, and NoFieldSelectors' probe, the
 Report's selector (`fieldselectors.on`) against GHC's refusal (`nofieldselectors.selector`); and from the extension
-corpus GHC's rn065 and T24381. Those of M19g's type-level names: TypeOperators' (`typeoperators*`) operators of a
-constructor's symbol, a variable's and in backquotes, at the fixities declared, across modules, in heads, contexts
-and instances of a class operator, and their refusals, `type` in an import or export list among them (C4);
-StandaloneKindSignatures' (`standalonekindsignatures*`) kinds of an unused parameter and of a synonym, and their
-refusals, several types in one signature and a class's; and LiberalTypeSynonyms' (`liberaltypesynonyms*`) synonyms
-given fewer arguments as another's argument, and their refusals, a `forall` heading a synonym (M26's).
+corpus GHC's rn065 and T24381. Those of M19f's names of strictness (`bangpatterns.*`, `strict.*`, `strictdata.*`):
+bangs in each place a pattern stands, strict bindings of `let` and `where`, and the operator `!` beside them, also
+in Sestoft's trees (`bangpatterns.tree`, `--match=sestoft`); Strict's bangs and StrictData's strict fields, each
+undone by `~`; their refusals, a strict binding of the top level or an instance, a bang in an expression, and a
+field's `~` without StrictData, with a space after it, and on a newtype's field; and from the extension corpus GHC's
+read042. Those of M19f's names of patterns (`viewpatterns.*`, `orpatterns.*`): views in each place a pattern stands,
+naming the arguments and the variables to their left, nested, of sections and of a class's method, and or-patterns
+of constructors and literals, nested and on lines of their own, matching anything first and with no backtracking
+past a guard, both also in Sestoft's trees (`*.tree`, `--match=sestoft`), the or-patterns' judged from GHC 9.12's
+guide; their refusals, each name off, a view naming a variable to its right or of its own group, and an or-pattern
+that binds; and from the extension corpus GHC's T3342. Those of M19g's type-level names: TypeOperators'
+(`typeoperators*`) operators of a constructor's symbol, a variable's and in backquotes, at the fixities declared,
+across modules, in heads, contexts and instances of a class operator, and their refusals, `type` in an import or
+export list among them (C4); StandaloneKindSignatures' (`standalonekindsignatures*`) kinds of an unused parameter
+and of a synonym, and their refusals, several types in one signature and a class's; and LiberalTypeSynonyms'
+(`liberaltypesynonyms*`) synonyms given fewer arguments as another's argument, and their refusals, a `forall`
+heading a synonym (M26's).
 The lexer's and layout's names (M19d: `binaryliterals.*`, `hexfloatliterals.*`, `numericunderscores.*`,
 `negativeliterals.*`, `lexicalnegation.*`, `multilinestrings.*`, `unicodesyntax.*`, `numdecimals.*` and
 `nondecreasingindentation.*`) each have D36's probe both ways, the Report's reading of a valid program off and the
@@ -2776,11 +2787,16 @@ pointers as addresses, their order, difference and alignment, and one
 read from memory (`environ`); a peek a gigabyte past `getenv`'s
 string, a segmentation fault, status 139 (`FarPeek`); chapter 8's
 examples, `strlen` with its `CSize` and `sin` over `CDouble`, imported as
-the chapter writes them (`Report8`); and `Foreign.Marshal`'s modules over
-C, an array of `withArrayLen` sorted by `qsort`, `frexp`'s exponent
-through `with` under `unsafeLocalState`, `memcpy` and `memmove` under
-`copyArray` and `moveArray`, and the identities `alloca` takes all
-released (`ForeignMarshal`).
+the chapter writes them (`Report8`); `Foreign.C.Error`'s guards over
+errno set through glibc's `__errno_location`, `EINTR` and `EAGAIN` among
+them, so that their retries are taken (`Errno`); and `Foreign.Marshal`'s
+modules over C, an array of `withArrayLen` sorted by `qsort`, `frexp`'s
+exponent through `with` under `unsafeLocalState`, `memcpy` and `memmove`
+under `copyArray` and `moveArray`, and the identities `alloca` takes all
+released (`ForeignMarshal`). A program's `requires`, if it has one, names
+the capabilities it runs only where the host has, as `Test.requires` does:
+`Errno`'s is `linux`, since `__errno_location` is the name of Linux's C
+libraries alone (`doctor` probes it, `uname -s`).
 `hs/ffi/refused/NAME` compiles each program of
 `tests/hs/ffi/refused` a unit at a time and `--whole`: both print its
 `expected`, a refusal (8.4.2's types and visibility across units, 8.5.1's
@@ -2828,11 +2844,17 @@ module at their constructors. `Foreign.C.String`'s 58 rows have one,
 `strlen`, `strchr` and `wcslen`, whose lines hold under every profile, three
 of them not GHC 9.4.7's, whose base has left 2010's Latin-1 for the
 locale's encoding (docs/rhc.md, *C strings and errno*); and
-`Foreign.C.Error`'s 149 one, `lib.foreigncerror.geterrno_guards`, errno
-after C's own `chdir` fails and errno set through glibc's
-`__errno_location` before a call that sets none, so that its lines are any
-Linux's, and GHC's. M16c1's, those of `Foreign.Marshal` and its `Array`,
-`Error` and `Utils`, have four (`lib.foreignmarshalarray.peekarray_lists`,
+`Foreign.C.Error`'s 149 one, `lib.foreigncerror.geterrno_guards`, which
+runs wherever the suite does, the Windows builds' too, and has no pointer
+to errno of its own: errno as C's own `fopen` of no file (`ENOENT`) and
+`strtol` of a number too large (`ERANGE`) leave it, and as `resetErrno`
+leaves it before calls that set none, the guards over `fopen`'s failure,
+their paths and successes, and their retries, which `ENOENT` does not
+take, so that its lines are any system's, and GHC's. The retries taken,
+over `EINTR` and `EAGAIN`, which no portable call of C gives, are
+`hs/ffi/programs/Errno`'s, on Linux. M16c1's, those of `Foreign.Marshal`
+and its `Array`, `Error` and `Utils`, have four
+(`lib.foreignmarshalarray.peekarray_lists`,
 `lib.foreignmarshalerror.throwifneg_results`,
 `lib.foreignmarshalutils.with_values`,
 `lib.foreignmarshal.unsafelocalstate_pure`) and one of `accept`

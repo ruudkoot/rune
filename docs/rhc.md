@@ -778,6 +778,63 @@ then `Apply Id Int`. It implies ExplicitForAll. A `forall` heading a
 synonym's right-hand side, a polymorphic type through a synonym, needs
 RankNTypes (the roadmap's M26) and is refused where it is written.
 
+GHC's names of strictness (the haskell2010 roadmap's M19), off in both
+editions until `-X` or a header names them, change what programs of
+Haskell 2010 mean, so each is a probe's (`tests/hs/language`, `bang-*`,
+`strict-*`, `strictdata-*`):
+
+- BangPatterns: `!p` evaluates the value it matches, then matches `p`
+  (GHC's strict.rst), as a function's argument, a lambda's, an
+  alternative's, a statement's, a guard's, or nested in a constructor's;
+  HsMatch evaluates it in the Report's order and in Sestoft's trees,
+  where no test before it has. `let !x = e` and `where !x = e` evaluate
+  `x` before the body, and `let !p = e` matches `p` against its value
+  before it, what `p` binds staying lazy (SPLIT-STRICT); a strict binding
+  of the top level, a class or an instance has no body, and is refused, as
+  GHC refuses it. A `!` is a bang where a space or an opening token is
+  before it and none after it (GHC's proposal 229), so that `a !b = a + b`,
+  in Haskell 2010 the operator's definition, defines `a`, and `1 !2` is
+  refused in an expression; `a ! b` and `a!b` are the operator still. A
+  field's `!` is the Report's, whatever the spaces round it.
+- StrictData: the fields of the module's `data` declarations are strict
+  unless marked lazy, `~t`, a prefix occurrence; a newtype's field takes
+  no mark, and `~` on a field is refused without StrictData, with the hint.
+- Strict, which turns on StrictData: each match's outermost pattern is a
+  bang (GHC's decideBangHood), a function's arguments, a lambda's, an
+  alternative's, a statement's and a guard's `p <- e`, and each binding of
+  `let` and `where` is strict; `~p` is lazy again, a nested pattern is
+  left as it is, and the top level's bindings are lazy. The renamer
+  writes the bangs and the fields' marks, so the checker, HsLint and the
+  desugarer see bangs and strict fields alone. A derived instance's
+  methods are made after the renamer and stay lazy, where GHC's are
+  compiled under Strict too: with Strict, `fmap undefined (C 1)` of a
+  derived Functor of `data T a = C ~a` is `C` of a bottom in rhc and a
+  bottom in GHC.
+
+Two of GHC's names of patterns, off in both editions until `-X` or a header
+names them, change no program of Haskell 2010, which the byte-identical
+sweep holds (the haskell2010 roadmap's D36):
+
+- ViewPatterns: `(e -> p)` applies `e` to the value and matches its result
+  against `p`, written in parentheses or as an element of a tuple's, a
+  list's or a field's pattern (GHC's view_patterns.rst). The parser reads
+  a pattern there first, and an expression where `->` follows it or no
+  pattern reads. In `e` are the variables the patterns before it bind:
+  those to its left in its pattern, and a function's or a lambda's
+  arguments before it; a pattern binding's views see none of their own
+  group's. A view applies `e` only where its result is matched, in the
+  Report's order; Sestoft's trees match a clause with a view in that order
+  where they reach it, and pass it over where what they know refutes it
+  before the view. The checker records the type a view matches, which the
+  desugarer reads. A view of a pattern binding of the top level may name
+  the module's own values, which GHC's renamer has not in scope there.
+- OrPatterns (GHC 9.12's, judged from its guide, or_patterns.rst, since
+  9.4.7 has it not): `(p1; ...; pn)` matches where the first of its
+  alternatives that matches does; an alternative binds no variable, and
+  one that does is refused. What follows the or-pattern is made once, and
+  a guard that fails after it tries no other alternative (no
+  backtracking). A `;` of layout between alternatives counts as one.
+
 The lexer's and layout's names of M19, each off in both editions until
 `-X` or a header names it, change how the lexer reads a literal, a `-` or a
 symbol, and where a layout block opens. Off, rhc reads each as the Report
@@ -1103,9 +1160,10 @@ invalid value equal to none, itself among them. `errnoToIOError` makes rhc's own
 IOError of a system's error, as a failing `openFile` raises: its kind by
 the error's name (`ENOENT` and `ENOTDIR` does not exist, `EACCES`, `EPERM`
 and `EROFS` permission, ...) and its text the location and the system's
-message, `chdir: No such file or directory`
-(`lib.foreigncerror.geterrno_guards`). `Foreign.C` re-exports the three
-modules of C, as 25 says.
+message, `fopen: No such file or directory`
+(`lib.foreigncerror.geterrno_guards`; the guards' retries over `EINTR`
+and `EAGAIN`, on Linux, `tests/hs/ffi/programs/Errno`). `Foreign.C`
+re-exports the three modules of C, as 25 says.
 
 ## Where rhc departs from the Report
 

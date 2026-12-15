@@ -78,14 +78,17 @@ struct
     | A.PParen p => line (a, "PParen", fn () => pat p)
     | A.PAs (v, p) => line (a, "PAs " ^ nameText v, fn () => pat p)
     | A.PLazy p => line (a, "PLazy", fn () => pat p)
+    | A.PBang p => line (a, "PBang", fn () => pat p)
     | A.PNPlusK (v, k) => line (a, "PNPlusK " ^ nameText v, fn () => lit k)
     | A.PSeq items => line (a, "PSeq", fn () => List.app (fn A.PA p => pat p | A.PO q => qop q) items)
     | A.PJux ps => line (a, "PJux", fn () => List.app pat ps)
     | A.PPun => leafLine (a, "PPun")
     | A.PRecWild => leafLine (a, "PRecWild")
     | A.PSig (p, t) => line (a, "PSig", fn () => (pat p; ty t))
+    | A.PView (e, p) => line (a, "PView", fn () => (exp e; pat p))
+    | A.POr ps => line (a, "POr", fn () => List.app pat ps)
 
-  fun exp (A.E (a, x)) =
+  and exp (A.E (a, x)) =
     case x of
       A.EVar v => leafLine (a, "EVar " ^ nameText v)
     | A.ECon c => leafLine (a, "ECon " ^ nameText c)
@@ -147,7 +150,11 @@ struct
     | A.FInfix (l, q, r) => line (a, "FInfix", fn () => (pat l; qop q; pat r))
     | A.FParen (l, ps) => line (a, "FParen", fn () => (funlhs l; List.app pat ps))
 
-  and strict (b, t) = if b then line (A.noAnn, "strict", fn () => ty t) else ty t
+  and strict (m, t) =
+    case m of
+      A.Strict => line (A.noAnn, "strict", fn () => ty t)
+    | A.Lazy => line (A.noAnn, "lazy", fn () => ty t)
+    | A.Unmarked => ty t
 
   and constr (A.C (a, x)) =
     case x of

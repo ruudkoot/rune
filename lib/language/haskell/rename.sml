@@ -315,10 +315,12 @@ struct
     | A.PParen p => binders p
     | A.PAs (v, p) => v :: binders p
     | A.PLazy p => binders p
+    | A.PBang p => binders p
     | A.PNPlusK (v, _) => [v]
     | A.PSeq items => List.concat (List.map (fn A.PA p => binders p | A.PO _ => []) items)
     | A.PJux ps => List.concat (List.map binders ps)
     | A.PSig (p, _) => binders p
+    | A.PView (_, p) => binders p
     | _ => []
 
   (* names bound twice in one group *)
@@ -348,53 +350,96 @@ struct
                             Int.toString given)
     | NONE => ()
 
-  (* `bind` renames a binder *)
-  fun pat bind (A.P (a, x)) =
-    A.P (a,
-      case x of
-        A.PVar v => A.PVar (bind v)
-      | A.PCon (c, ps) =>
-          let val (c', ent) = resolve (Mo.Value, M.empty, c)
-          in checkArity (c, ent, length ps); A.PCon (c', List.map (pat bind) ps) end
-      | A.PRec (c, fs) =>
-          let
-            val (c', con) = resolve (Mo.Value, M.empty, c)
-            fun one (f, A.P (pa, A.PPun)) = [(conField (con, f), A.P (pa, A.PVar (bind (punned f))))]
-              | one (d as A.Name (da, _), A.P (_, A.PRecWild)) =
-                  (case wildFields (con, namedBefore fs) of
-                     SOME xs => List.map (fn (e, l) => (madeEntity (da, e), A.P ({span = #span da, toks = []},
-                                                                                  A.PVar (bind (madeName (da, l)))))) xs
-                   | NONE => (noFields (d, c); []))
-              | one (f, p) = [(conField (con, f), pat bind p)]
-          in
-            A.PRec (c', List.concat (List.map one fs))
-          end
-      | A.PTuple ps => A.PTuple (List.map (pat bind) ps)
-      | A.PList ps => A.PList (List.map (pat bind) ps)
-      | A.PParen p => A.PParen (pat bind p)
-      | A.PAs (v, p) => A.PAs (bind v, pat bind p)
-      | A.PLazy p => A.PLazy (pat bind p)
-      | A.PNPlusK (v, k) => A.PNPlusK (bind v, k)
-      | A.PSeq items =>
-          A.PSeq (List.map
-            (fn A.PA p => A.PA (pat bind p)
-              | A.PO (A.ConOp c) =>
-                  let val (c', ent) = resolve (Mo.Value, M.empty, c)
-                  in checkArity (c, ent, 2); A.PO (A.ConOp c') end
-              | A.PO (A.VarOp v) => A.PO (A.VarOp (value (M.empty, v))))
-            items)
-      | A.PJux ps => A.PJux (List.map (pat bind) ps)
-      | A.PSig (p, t) => A.PSig (pat bind p, ty t)
-      | _ => x)
-
-  (* patterns that bind locally, a lambda's or an alternative's *)
-  fun localPats (env, what, ps) =
+  (* A renamer of patterns, left to right: `bind` renames a binder, and
+     `view` a view pattern's expression (ViewPatterns), given the binders
+     before it, in order, of this pattern and of those the renamer took
+     before it, which are in its scope (`view_patterns.rst`): a function's
+     arguments, one renamer, see the binders of the arguments before them.
+     An or-pattern's alternatives (OrPatterns) bind nothing. *)
+  fun renamer (bind, view : A.name list -> A.exp -> A.exp) : A.pat -> A.pat =
     let
+      val left : A.name list ref = ref []
+      fun b v = (left := v :: !left; bind v)
+      fun pat (A.P (a, x)) =
+        A.P (a,
+          case x of
+            A.PVar v => A.PVar (b v)
+          | A.PCon (c, ps) =>
+              let val (c', ent) = resolve (Mo.Value, M.empty, c)
+              in checkArity (c, ent, length ps); A.PCon (c', List.map pat ps) end
+          | A.PRec (c, fs) =>
+              let
+                val (c', con) = resolve (Mo.Value, M.empty, c)
+                fun one (f, A.P (pa, A.PPun)) = [(conField (con, f), A.P (pa, A.PVar (b (punned f))))]
+                  | one (d as A.Name (da, _), A.P (_, A.PRecWild)) =
+                      (case wildFields (con, namedBefore fs) of
+                         SOME xs => List.map (fn (e, l) => (madeEntity (da, e), A.P ({span = #span da, toks = []},
+                                                                                      A.PVar (b (madeName (da, l)))))) xs
+                       | NONE => (noFields (d, c); []))
+                  | one (f, p) = [(conField (con, f), pat p)]
+              in
+                A.PRec (c', List.concat (List.map one fs))
+              end
+          | A.PTuple ps => A.PTuple (List.map pat ps)
+          | A.PList ps => A.PList (List.map pat ps)
+          | A.PParen p => A.PParen (pat p)
+          | A.PAs (v, p) => let val v' = b v in A.PAs (v', pat p) end
+          | A.PLazy p => A.PLazy (pat p)
+          | A.PBang p => A.PBang (pat p)
+          | A.PNPlusK (v, k) => A.PNPlusK (b v, k)
+          | A.PSeq items =>
+              A.PSeq (List.map
+                (fn A.PA p => A.PA (pat p)
+                  | A.PO (A.ConOp c) =>
+                      let val (c', ent) = resolve (Mo.Value, M.empty, c)
+                      in checkArity (c, ent, 2); A.PO (A.ConOp c') end
+                  | A.PO (A.VarOp v) => A.PO (A.VarOp (value (M.empty, v))))
+                items)
+          | A.PJux ps => A.PJux (List.map pat ps)
+          | A.PSig (p, t) => A.PSig (pat p, ty t)
+          | A.PView (e, p) => let val e' = view (List.rev (!left)) e in A.PView (e', pat p) end
+          | A.POr ps =>
+              (List.app (fn q => case binders q of
+                                   [] => ()
+                                 | v :: _ => err (spanOf v, "an or-pattern whose alternative binds `" ^ nameOf v ^ "`: " ^
+                                                            "an or-pattern binds no variable (OrPatterns)"))
+                 ps;
+               A.POr (List.map pat ps))
+          | _ => x)
+    in
+      pat
+    end
+
+  (* `env` with the binders `left` of a pattern, by their names in
+     `env'`, which binds them all: a view's scope *)
+  fun leftOf (env, env') left =
+    List.foldl (fn (n, e) => case M.find (env', nameOf n) of SOME u => M.insert (e, nameOf n, u) | NONE => e) env left
+
+  (* Strict (GHC's decideBangHood, `GHC.HsToCore.Utils`): a match's
+     outermost pattern made a bang, through parentheses, but one that is a
+     bang already, and `~p` made `p`; a nested pattern is left as it is
+     (`strict.rst`). A match is a function's argument, a lambda's, an
+     alternative's, a statement's or a guard's `p <- e` and a pattern of a
+     local binding, whose bang makes the binding strict. *)
+  fun strictPat (p as A.P (a, x)) =
+    if not (on HsLanguage.Strict) then p
+    else
+      case x of
+        A.PParen q => A.P (a, A.PParen (strictPat q))
+      | A.PLazy q => q
+      | A.PBang _ => p
+      | _ => A.P ({span = #span a, toks = []}, A.PBang p)
+
+  (* patterns that bind locally, a lambda's, an alternative's or a
+     statement's, each a match *)
+  fun localPats (env, what, ps, exp) =
+    let
+      val ps = List.map strictPat ps
       val bs = List.concat (List.map binders ps)
       val () = linear (what, bs)
       val env' = extend (env, bs)
     in
-      (List.map (pat (localName env')) ps, env')
+      (List.map (renamer (localName env', exp o leftOf (env, env'))) ps, env')
     end
 
   (* ---- the forms of the extensions, made the Report's (M19) ---- *)
@@ -430,7 +475,7 @@ struct
       | A.EApp (f, b) => A.EApp (exp env f, exp env b)
       | A.ESeq items => A.ESeq (List.map (fn A.EA e => A.EA (exp env e) | A.EO q => A.EO (qop env q) | A.ENeg => A.ENeg) items)
       | A.ELam (ps, b) =>
-          let val (ps', env') = localPats (env, "the patterns of a lambda", ps)
+          let val (ps', env') = localPats (env, "the patterns of a lambda", ps, exp)
           in A.ELam (ps', exp env' b) end
       | A.ELet (ds, b) =>
           let val (ds', env') = localDecls (env, ds)
@@ -478,7 +523,10 @@ struct
           let
             val n = case alts of A.Alt (_, A.P (_, A.PJux ps), _) :: _ => length ps | _ => 0
             val vs = List.tabulate (n, fn _ => fresh "x")
-            fun one (A.Alt (aa, A.P (pa, A.PJux ps), r)) = A.Alt (aa, tupleP (pa, ps), r)
+            (* under Strict each pattern a match of its own, where there
+               are several; one is the alternative's, which `alt` makes *)
+            fun one (A.Alt (aa, A.P (pa, A.PJux ps), r)) =
+                  A.Alt (aa, tupleP (pa, if n >= 2 then List.map strictPat ps else ps), r)
               | one al = al
             val body = madeE (a, A.ECase (tupleE (a, List.map (fn v => madeVar (a, v)) vs), List.map (alt env o one) alts))
           in
@@ -614,7 +662,7 @@ struct
               A.SBind (p, e) =>
                 let
                   val e' = exp env e
-                  val (ps', env') = localPats (env, "a pattern", [p])
+                  val (ps', env') = localPats (env, "a pattern", [p], exp)
                 in
                   go (env', rest, A.S (a, A.SBind (hd ps', e')) :: acc)
                 end
@@ -627,7 +675,7 @@ struct
     end
 
   and alt env (A.Alt (a, p, r)) =
-    let val (ps', env') = localPats (env, "a pattern", [p])
+    let val (ps', env') = localPats (env, "a pattern", [p], exp)
     in A.Alt (a, hd ps', rhs env' r) end
 
   and rhs env (A.Rhs (a, x)) =
@@ -659,11 +707,11 @@ struct
           A.FPrefix (_, ps) => ps
         | A.FInfix (p1, _, p2) => [p1, p2]
         | A.FParen (A.F (_, l'), ps) => argsOf l' @ ps
-      val args = argsOf lhs
+      val args = List.map strictPat (argsOf lhs)
       val bs = List.concat (List.map binders args)
       val () = linear ("the arguments of an equation", bs)
       val env' = extend (env, bs)
-      val p = pat (localName env')
+      val p = renamer (localName env', exp o leftOf (env, env')) o strictPat
       fun lhs' l =
         case l of
           A.FPrefix (f, ps) => A.FPrefix (bindF f, List.map p ps)
@@ -689,7 +737,7 @@ struct
         A.D (a,
           case x of
             A.DFun (f, r) => let val (f', r') = equation (env', bindF) (f, r) in A.DFun (f', r') end
-          | A.DPat (p, r) => A.DPat (pat bindF p, rhs env' r)
+          | A.DPat (p, r) => A.DPat (renamer (bindF, exp o leftOf (env, env')) (strictPat p), rhs env' r)
           | A.DSig (vs, c, t) => A.DSig (List.map (fn v => owned (v, "a type signature")) vs, context c, ty t)
           | A.DFixity (f, prec, ops) =>
               let
@@ -828,7 +876,9 @@ struct
     if isDefined (Mo.Type, n) then topName n
     else (err (spanOf n, "a kind signature for `" ^ nameOf n ^ "`, which the module does not declare"); n)
 
-  fun strict (b, t) = (b, ty t)
+  (* a field's mark: none is strict under StrictData (`strict.rst`), so
+     that the stages after see `!` or not *)
+  fun strict (m, t) = (case m of A.Unmarked => if on HsLanguage.StrictData then A.Strict else A.Unmarked | _ => m, ty t)
 
   (* a field of the type `tycon`: its entity, by the field's name or
      fieldName's (HsModules.defs) *)
@@ -839,13 +889,20 @@ struct
       else topName f
     end
 
-  fun constr tycon (A.C (a, x)) =
+  (* a constructor of `data`, its fields' marks by `strict`, and of
+     `newtype`, whose field StrictData leaves as it is (the parser refused
+     a mark on it) *)
+  fun constrWith mark tycon (A.C (a, x)) =
     A.C (a,
       case x of
-        A.CPlain (k, args) => A.CPlain (topName k, List.map strict args)
-      | A.CInfix (l, k, r) => A.CInfix (strict l, topName k, strict r)
+        A.CPlain (k, args) => A.CPlain (topName k, List.map mark args)
+      | A.CInfix (l, k, r) => A.CInfix (mark l, topName k, mark r)
       | A.CRec (k, fs) =>
-          A.CRec (topName k, List.map (fn A.Field (fa, vs, b, t) => A.Field (fa, List.map (topField tycon) vs, b, ty t)) fs))
+          A.CRec (topName k, List.map (fn A.Field (fa, vs, m, t) =>
+                                         let val (m', t') = mark (m, t) in A.Field (fa, List.map (topField tycon) vs, m', t') end) fs))
+
+  val constr = constrWith strict
+  val newConstr = constrWith (fn (m, t) => (m, ty t))
 
   (* a strategy's type, DerivingVia's, named as any type *)
   fun strategy (SOME (A.Via t)) = SOME (A.Via (ty t))
@@ -881,7 +938,7 @@ struct
               A.DFixity (f, p, List.map (fn A.VarOp n => (ignore (methodOf (cls, n)); A.VarOp (topName n))
                                           | A.ConOp n => (ignore (methodOf (cls, n)); A.ConOp (topName n))) ops)
           | A.DFun (f, r) => let val (f', r') = equation (M.empty, fn n => methodOf (cls, n)) (f, r) in A.DFun (f', r') end
-          | A.DPat (p, r) => A.DPat (pat (fn n => methodOf (cls, n)) p, rhs M.empty r)
+          | A.DPat (p, r) => A.DPat (renamer (fn n => methodOf (cls, n), fn _ => exp M.empty) p, rhs M.empty r)
           | _ => x)
     in
       checkSignatures ds;
@@ -908,7 +965,7 @@ struct
         A.D (a,
           case x of
             A.DFun (f, r) => let val (f', r') = equation (M.empty, fn n => inScopeMethod (cls, n)) (f, r) in A.DFun (f', r') end
-          | A.DPat (p, r) => A.DPat (pat (fn n => inScopeMethod (cls, n)) p, rhs M.empty r)
+          | A.DPat (p, r) => A.DPat (renamer (fn n => inScopeMethod (cls, n), fn _ => exp M.empty) p, rhs M.empty r)
           (* InstanceSigs: a method's signature, by the method's name (M24) *)
           | A.DSig (vs, c, t) => A.DSig (List.map (fn n => inScopeMethod (cls, n)) vs, context c, ty t)
           | _ => x)
@@ -924,11 +981,11 @@ struct
       | A.DFixity (f, p, ops) =>
           A.DFixity (f, p, List.map (fn A.VarOp n => A.VarOp (topFixed n) | A.ConOp n => A.ConOp (topFixed n)) ops)
       | A.DFun (f, r) => let val (f', r') = equation (M.empty, topName) (f, r) in A.DFun (f', r') end
-      | A.DPat (p, r) => A.DPat (pat topName p, rhs M.empty r)
+      | A.DPat (p, r) => A.DPat (renamer (topName, fn _ => exp M.empty) p, rhs M.empty r)
       | A.DType (c, vs, t) => A.DType (topName c, headBinders vs, ty t)
       | A.DKindSig (cs, k) => A.DKindSig (List.map kindSigned cs, kind k)
       | A.DData (cx, c, vs, cs, d) => A.DData (context cx, topName c, headBinders vs, List.map (constr c) cs, deriving d)
-      | A.DNewtype (cx, c, vs, k, d) => A.DNewtype (context cx, topName c, headBinders vs, constr c k, deriving d)
+      | A.DNewtype (cx, c, vs, k, d) => A.DNewtype (context cx, topName c, headBinders vs, newConstr c k, deriving d)
       | A.DClass (cx, c, (vs, fds), body) =>
           let val cls = SOME {space = Mo.Type, home = !home, name = nameOf c}
           in A.DClass (context cx, topName c, (headBinders vs, fds), Option.map (fn ds => classBody (cls, ds)) body) end
@@ -1076,6 +1133,8 @@ struct
         | A.PParen p => wild p
         | A.PAs (_, p) => wild p
         | A.PLazy p => wild p
+        | A.PBang p => wild p
+        | A.PView (_, p) => wild p
         | A.PSeq items => wilds (List.mapPartial (fn A.PA p => SOME p | A.PO _ => NONE) items)
         | A.PJux ps => wilds ps
         | A.PSig (p, _) => wild p
@@ -1091,6 +1150,8 @@ struct
           | A.PParen p => A.PParen (strip p)
           | A.PAs (v, p) => A.PAs (v, strip p)
           | A.PLazy p => A.PLazy (strip p)
+          | A.PBang p => A.PBang (strip p)
+          | A.PView (e, p) => A.PView (e, strip p)
           | A.PSeq items => A.PSeq (List.map (fn A.PA p => A.PA (strip p) | item => item) items)
           | A.PJux ps => A.PJux (List.map strip ps)
           | A.PSig (p, t) => A.PSig (strip p, t)
