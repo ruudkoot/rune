@@ -90,6 +90,7 @@ sig
     | <a href="#con-generalizednewtypederiving">GeneralizedNewtypeDeriving</a>
     | <a href="#con-hexfloatliterals">HexFloatLiterals</a>
     | <a href="#con-hierarchicalmodules">HierarchicalModules</a>
+    | <a href="#con-implicitprelude">ImplicitPrelude</a>
     | <a href="#con-importqualifiedpost">ImportQualifiedPost</a>
     | <a href="#con-instancesigs">InstanceSigs</a>
     | <a href="#con-kindsignatures">KindSignatures</a>
@@ -212,6 +213,7 @@ datatype feature =
   | GeneralizedNewtypeDeriving
   | HexFloatLiterals
   | HierarchicalModules
+  | ImplicitPrelude
   | ImportQualifiedPost
   | InstanceSigs
   | KindSignatures
@@ -250,9 +252,10 @@ A rule a stage of rhc tests, which a module's language has or not.
 
 Haskell 2010's are on in its edition, Haskell 98's n+k patterns in
 Haskell 98's, and the Reports' rules that GHC names (DatatypeContexts,
-FieldSelectors, TraditionalRecordSyntax, MonomorphismRestriction, and
-StarIsType, the kind of types as `*`) in both, so that only their `No`
-forms change a module; the setting of a cycle, its one `default`, is
+FieldSelectors, ImplicitPrelude, TraditionalRecordSyntax,
+MonomorphismRestriction, and StarIsType, the kind of types as `*`)
+in both, so that only their `No` forms change a module; the setting
+of a cycle, its one `default`, is
 rhc's own option, set from the command line alone (the roadmap's D8),
 and a cycle's modules agree on it. The extensions (the roadmap's M19,
 M21, M22, M23, M24 and M27) are off unless a module asks for them;
@@ -292,6 +295,7 @@ do.
 | <a name="con-generalizednewtypederiving"></a>`GeneralizedNewtypeDeriving` |  | a newtype's instance that is its field's type's, the dictionary cast whole |
 | <a name="con-hexfloatliterals"></a>`HexFloatLiterals` |  | `0x1.8p4`, a hexadecimal floating literal, its exponent of 2 |
 | <a name="con-hierarchicalmodules"></a>`HierarchicalModules` |  | a module name with dots (2010's 5.1), and --dotted-names in 98 (98's D35) |
+| <a name="con-implicitprelude"></a>`ImplicitPrelude` |  | the Prelude's implicit import (2010's 5.6.1); its No form leaves it out |
 | <a name="con-importqualifiedpost"></a>`ImportQualifiedPost` |  | `import M qualified`, the import `import qualified M` is |
 | <a name="con-instancesigs"></a>`InstanceSigs` |  | a method's signature in an instance, the head's variables over it (M24) |
 | <a name="con-kindsignatures"></a>`KindSignatures` |  | `(a :: k)` binding a declaration's type variable at the kind `k` |

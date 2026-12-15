@@ -31,6 +31,7 @@ struct
     | GeneralizedNewtypeDeriving
     | HexFloatLiterals
     | HierarchicalModules
+    | ImplicitPrelude
     | ImportQualifiedPost
     | InstanceSigs
     | KindSignatures
@@ -104,6 +105,7 @@ struct
     | GeneralizedNewtypeDeriving => "GeneralizedNewtypeDeriving"
     | HexFloatLiterals => "HexFloatLiterals"
     | HierarchicalModules => "HierarchicalModules"
+    | ImplicitPrelude => "ImplicitPrelude"
     | ImportQualifiedPost => "ImportQualifiedPost"
     | InstanceSigs => "InstanceSigs"
     | KindSignatures => "KindSignatures"
@@ -162,9 +164,9 @@ struct
                 DisambiguateRecordFields, DoAndIfThenElse, DuplicateRecordFields, EmptyDataDecls, EmptyDataDeriving,
                 ExplicitForAll, FieldSelectors, FlexibleContexts, FlexibleInstances, ForeignFunctionInterface,
                 FunctionalDependencies, GADTSyntax, GeneralizedNewtypeDeriving, HexFloatLiterals, HierarchicalModules,
-                ImportQualifiedPost, InstanceSigs, KindSignatures, LambdaCase, LexicalNegation, MonoLocalBinds,
-                MonomorphismRestriction, MultiParamTypeClasses,
-                MultilineStrings, NPlusKPatterns, NamedFieldPuns, NegativeLiterals, NondecreasingIndentation,
+                ImplicitPrelude, ImportQualifiedPost, InstanceSigs, KindSignatures, LambdaCase, LexicalNegation,
+                MonoLocalBinds, MonomorphismRestriction, MultiParamTypeClasses, MultilineStrings, NPlusKPatterns,
+                NamedFieldPuns, NegativeLiterals, NondecreasingIndentation,
                 NumDecimals, NumericUnderscores, OverlappingInstances, OverloadedStrings, ParallelListComp,
                 PatternGuards, PostfixOperators, RecordWildCards, RelaxedPolyRec, ScopedTypeVariables, ShebangLine,
                 StandaloneDeriving, StarIsType, TraditionalRecordSyntax, TupleSections, TypeApplications,
@@ -247,7 +249,7 @@ struct
      row ("GeneralizedNewtypeDeriving", S, S, [], NONE),
      row ("HexFloatLiterals", S, S, [], NONE),
      row ("ImplicitParams", U, U, [], NONE),
-     row ("ImplicitPrelude", S, U, [], NONE),
+     row ("ImplicitPrelude", S, S, [], NONE),
      row ("ImplicitStagePersistence", I, U, [], NONE),
      row ("ImportQualifiedPost", S, S, [], NONE),
      row ("ImpredicativeTypes", U, U, [(true, "RankNTypes")], NONE),
@@ -351,9 +353,9 @@ struct
   (* ---- Languages ---- *)
 
   (* the rules of the Reports that both editions have: DatatypeContexts,
-     FieldSelectors, StarIsType and TraditionalRecordSyntax are features,
-     whose No forms rhc implements (M19), and MonomorphismRestriction (M27);
-     the others rhc cannot yet turn off, names with no feature (D4) *)
+     FieldSelectors, ImplicitPrelude, StarIsType and TraditionalRecordSyntax
+     are features, whose No forms rhc implements (M19), and so is
+     MonomorphismRestriction (M27): every one of them is a feature (D4) *)
   val reportRules = ["DatatypeContexts", "FieldSelectors", "ImplicitPrelude", "MonomorphismRestriction", "StarIsType",
                      "TraditionalRecordSyntax"]
 

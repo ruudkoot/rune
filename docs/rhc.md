@@ -759,15 +759,25 @@ does, so `0b1` is `0` applied to `b1` and `1_000` is `1` applied to `_000`
 - NondecreasingIndentation: a `do` block opens at the column of the block
   around it as well as at a greater one (10.3's `n > m`).
 
-Four of the Report's rules that GHC names are features in both editions'
+Five of the Report's rules that GHC names are features in both editions'
 own sets, so that only their `No` forms change a module:
 NoTraditionalRecordSyntax refuses a record's declaration, construction,
 update and pattern, NoDatatypeContexts a context on `data` or `newtype`,
 NoStarIsType a `*` in a kind (where it would be an operator, and no other
-name of the kind of types is in scope), and NoFieldSelectors takes a
-field's selector away (2010's 3.15.1): a field is then no value, its name
-alone in an expression any other value of its name, and another value of
-the module may have its name.
+name of the kind of types is in scope), NoFieldSelectors takes a field's
+selector away (2010's 3.15.1): a field is then no value, its name alone
+in an expression any other value of its name, and another value of the
+module may have its name, and NoImplicitPrelude leaves out the Prelude's
+implicit import (5.6.1), so that a module that does not import the
+Prelude itself has none of its names in scope, unqualified or as
+`Prelude.x`, and may declare its own. The Prelude is still in the
+program, imported as by `import Prelude ()`: its instances are in scope
+(5.4), and a literal, a literal's pattern, an arithmetic sequence, `do`, a
+comprehension and the other syntax the Report gives by the Prelude's
+classes and functions stand for the Prelude's, as in GHC, whatever is in
+scope (RebindableSyntax, which would take what is in scope, is not
+supported). The sixth, MonomorphismRestriction, rhc cannot yet turn off:
+its `No` form is refused.
 
 ## The library
 
@@ -988,8 +998,10 @@ where no default does: `--eta=ghc` breaks `seq` on a partial application
   variable of a declaration's head with its kind, `(a :: k)`, a type with
   its kind, `(t :: k)`, two definitions of a name that are fields of two
   types or a field and another value, a field named alone where its
-  selector is gone (NoFieldSelectors), and an ambiguous field of a record
-  that the record's type, or the update's other fields, would tell. Where
+  selector is gone (NoFieldSelectors), an ambiguous field of a record
+  that the record's type, or the update's other fields, would tell, and a
+  name not in scope that the Prelude's implicit import would have given,
+  where NoImplicitPrelude left it out. Where
   Haskell 2010's first line already names what would allow it (M22's `,
   which FlexibleContexts allows`), the hint says it again, with how to turn
   it on.

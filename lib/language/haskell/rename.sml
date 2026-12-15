@@ -20,6 +20,9 @@ struct
      fields, by its key (RecordWildCards) *)
   val language = ref (HsLanguage.ofEdition HsLanguage.Haskell98)
   val theFieldsOf : (string -> string list option) ref = ref (fn _ => NONE)
+  (* what the Prelude's implicit import would have put in scope where
+     NoImplicitPrelude left it out (D11's hint) *)
+  val theWithheld : Mo.entity list ref = ref []
 
   fun on f = HsLanguage.has (!language, f)
 
@@ -87,11 +90,20 @@ struct
                   (case wants of SOME w => "\n" ^ HsLanguage.hint (!language, HsLanguage.One w) | NONE => ""))
   fun ambiguous (a, q, es) = ambiguousFor (a, q, es, NONE)
 
+  (* a name the Prelude's implicit import would have put in scope, as
+     itself or as `Prelude.x`, where NoImplicitPrelude left it out *)
+  fun withheld (space, {qual, name} : A.qname) =
+    (qual = "" orelse qual = "Prelude") andalso
+    List.exists (fn (e : Mo.entity) => #space e = space andalso #name e = name) (!theWithheld)
+
   (* the one entity of those a name stands for *)
   fun chosen (space, n as A.Name (a, q as {name, ...}), es) : A.name * Mo.entity option =
     case es of
       [e] => (A.Name (a, {qual = #home e, name = #name e}), SOME e)
-    | [] => (err (#span a, what (space, name) ^ " `" ^ A.nameText q ^ "` is not in scope"); (n, NONE))
+    | [] => (err (#span a, what (space, name) ^ " `" ^ A.nameText q ^ "` is not in scope" ^
+                           (if withheld (space, q) then "\n" ^ HsLanguage.hint (!language, HsLanguage.One "ImplicitPrelude")
+                            else ""));
+             (n, NONE))
     | _ => (ambiguous (a, q, es); (n, NONE))
 
   (* A name in an expression, a pattern's head or a type: a local first,
@@ -1036,10 +1048,12 @@ struct
       List.map one ds
     end
 
-  fun rename {id, scope, defOf, language = lang, fieldsOf} (A.Module (a, {name, exports, imports, decls})) : renamed =
+  fun rename {id, scope, defOf, language = lang, fieldsOf, withheld} (A.Module (a, {name, exports, imports, decls}))
+             : renamed =
     let
       val () = (errors := []; counter := 0; localFix := M.empty; home := id; theScope := scope; theDefOf := defOf;
-                language := lang; theFieldsOf := fieldsOf; theQualifiers := NONE; madeStop := #stop (#span a))
+                language := lang; theFieldsOf := fieldsOf; theWithheld := withheld; theQualifiers := NONE;
+                madeStop := #stop (#span a))
       val decls = topWild decls
       val () = checkTop decls
       val decls' = List.map topDecl decls
@@ -1048,7 +1062,7 @@ struct
                     errors = List.rev (!errors)}
     in
       errors := []; localFix := M.empty; theScope := M.empty; theDefOf := (fn _ => NONE); theFieldsOf := (fn _ => NONE);
-      theQualifiers := NONE;
+      theWithheld := []; theQualifiers := NONE;
       result
     end
 

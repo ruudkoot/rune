@@ -2348,6 +2348,9 @@ source, as 9.4.7 has no MultilineStrings); the extension corpus's Unicode.hs of 
 (`unicodesyntax.hsesyntax`, `unicodesyntax.hse`); `∀` as `forall` (`unicodesyntax.forall`); a negative literal of
 zero (`negativeliterals.zero`), NumDecimals' typing and its bounds, and the lexer's refusals: `∀` without
 ExplicitForAll and `⊸`, an unterminated multiline string and a tab inside one.
+NoImplicitPrelude's (`noimplicitprelude*`, M19b): a module that imports no Prelude,
+its own names of the Prelude's, and the syntax the Report gives by the Prelude's classes still the Prelude's; X1's
+probe refused, each name not in scope with the hint of ImplicitPrelude; and the same names ambiguous without it.
 
 ## rhc's Core
 
@@ -2637,8 +2640,9 @@ edition's library has, refused by name (`library-*`, the roadmap's M6);
 the names of GHC's of the haskell2010 roadmap's
 M19 (`ext-*`): each on by a pragma in a module of 2010 and unread in one
 of 98, each on by `-X` and off by the header after it, one on and off by
-`-X`, NoTraditionalRecordSyntax and NoDatatypeContexts by pragma, and
-TraditionalRecordSyntax off and on again by `-X`; M22's extensions of
+`-X`, NoTraditionalRecordSyntax, NoDatatypeContexts and NoImplicitPrelude
+by pragma, and TraditionalRecordSyntax and ImplicitPrelude off and on again
+by `-X`; M22's extensions of
 classes, each with a program it accepts, at GHC's output, and one refused
 without it: a class of two parameters used from another module through
 the store, instances at any types, an instance at a synonym, overlapping

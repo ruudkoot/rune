@@ -37,9 +37,10 @@ sig
 
      Haskell 2010's are on in its edition, Haskell 98's n+k patterns in
      Haskell 98's, and the Reports' rules that GHC names (DatatypeContexts,
-     FieldSelectors, TraditionalRecordSyntax, MonomorphismRestriction, and
-     StarIsType, the kind of types as `*`) in both, so that only their `No`
-     forms change a module; the setting of a cycle, its one `default`, is
+     FieldSelectors, ImplicitPrelude, TraditionalRecordSyntax,
+     MonomorphismRestriction, and StarIsType, the kind of types as `*`)
+     in both, so that only their `No` forms change a module; the setting
+     of a cycle, its one `default`, is
      rhc's own option, set from the command line alone (the roadmap's D8),
      and a cycle's modules agree on it. The extensions (the roadmap's M19,
      M21, M22, M23, M24 and M27) are off unless a module asks for them;
@@ -77,6 +78,7 @@ sig
     | GeneralizedNewtypeDeriving (* a newtype's instance that is its field's type's, the dictionary cast whole *)
     | HexFloatLiterals           (* `0x1.8p4`, a hexadecimal floating literal, its exponent of 2 *)
     | HierarchicalModules        (* a module name with dots (2010's 5.1), and --dotted-names in 98 (98's D35) *)
+    | ImplicitPrelude            (* the Prelude's implicit import (2010's 5.6.1); its No form leaves it out *)
     | ImportQualifiedPost        (* `import M qualified`, the import `import qualified M` is *)
     | InstanceSigs               (* a method's signature in an instance, the head's variables over it (M24) *)
     | KindSignatures             (* `(a :: k)` binding a declaration's type variable at the kind `k` *)

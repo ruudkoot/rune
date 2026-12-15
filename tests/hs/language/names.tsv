@@ -59,7 +59,7 @@ Haskell2010	edition	Haskell2010	E	-
 Haskell98	edition	Haskell98	E	-
 HexFloatLiterals	extension	HexFloatLiterals	S	S
 ImplicitParams	extension	ImplicitParams	U	U
-ImplicitPrelude	extension	ImplicitPrelude	S	U
+ImplicitPrelude	extension	ImplicitPrelude	S	S
 ImplicitStagePersistence	extension	ImplicitStagePersistence	I	U
 ImportQualifiedPost	extension	ImportQualifiedPost	S	S
 ImpredicativeTypes	extension	ImpredicativeTypes	U	U

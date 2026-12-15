@@ -6,6 +6,7 @@
 - `IF` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-if)
 - `ifBool` (val): [HS_DS_CORE](../sig/HS_DS_CORE.md#val-ifbool)
 - `implicit` (val): [HS_PRINT](../sig/HS_PRINT.md#val-implicit)
+- `ImplicitPrelude` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-implicitprelude)
 - `IMPORT` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-import)
 - `Import` (con): [CORE](../sig/CORE.md#con-import), [HS_AST](../sig/HS_AST.md#con-import), [HS_FOREIGN](../sig/HS_FOREIGN.md#con-import)
 - `import` (type): [HS_AST](../sig/HS_AST.md#type-import)
