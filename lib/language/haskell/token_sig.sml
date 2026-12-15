@@ -39,6 +39,9 @@ sig
                                              it and an opening token right after it, in a module whose language has
                                              BangPatterns (GHC's proposal 229): a bang pattern or a strict field; any
                                              other `!` is the operator, `VARSYM "!"` *)
+    | PREFIXMINUS                         (* LexicalNegation's `-` of a negation: after no closing token and
+                                             before an opening one, as in `f -x` and `(-x)`; its other `-` is a
+                                             `VARSYM`, an operator *)
     | VLBRACE                             (* layout's `{` *)
     | VSEMI                               (* layout's `;` *)
     | VRBRACE                             (* layout's `}` *)
@@ -84,4 +87,15 @@ sig
   (* `plain t` is the written token that layout's `t` stands for, and `t`
      when it is not layout's. *)
   val plain : token -> token
+
+  (* `floating s` is the value of the text `s` of a `FLOAT`: its sign,
+     and `m` and `e` where it is `m * 10 ^ e`, or `m * 2 ^ e`.
+
+     The second is a hexadecimal literal's (HexFloatLiterals, `binary`);
+     underscores (NumericUnderscores) are passed over.
+
+     `e` is the exponent written less the digits after the point, each
+     of 4 bits in a hexadecimal literal, as GHC reads it
+     (`GHC/Utils/Misc.hs`, readSignificandExponentPair). *)
+  val floating : string -> {negative : bool, mantissa : IntInf.int, exponent : IntInf.int, binary : bool}
 end

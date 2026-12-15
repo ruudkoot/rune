@@ -2,51 +2,58 @@
 structure CorePrimFfi :> CORE_PRIM_FFI =
 struct
   structure F = CorePrimFamily
-  structure R = RuneForeign
 
-  (* ---- The interpreter's: over RuneForeign's public API (D33's (ii)) ---- *)
+  (* ---- The interpreter's: the VM's primitives through rhc's door ---- *)
+
+  type reply = bool * Word64.word * string * string * int * Word32.word
+  type door =
+    {foreign : int * Word64.word * Word64.word * string * string -> reply,
+     callback : string * string * (string -> string) -> bool * Word64.word * string * int * Word32.word,
+     peekInt : int * Word64.word -> int,
+     peekWord64 : int * Word64.word -> Word64.word,
+     peekReal : int * Word64.word -> real,
+     pokeInt : int * Word64.word * int -> unit,
+     pokeWord64 : int * Word64.word * Word64.word -> unit,
+     pokeReal : int * Word64.word * real -> unit,
+     peekBytes : Word64.word * int -> string,
+     pokeBytes : Word64.word * string -> unit,
+     addressOf : Word64.word -> Word64.word,
+     adopt : Word64.word -> Word64.word,
+     call : Word64.word * string -> reply}
 
   fun failure message = F.IOError (8, "foreign: " ^ message, "", ~1)
 
-  (* f's result, a failure of the bridge an IOError; what a callback raised
-     passes through, as the compiled code's call raises it *)
-  fun guarded f = f () handle R.Error {message, ...} => raise failure message
+  fun closed _ = raise failure "rhc's interpreter has no door to C (src/rhc/address.sml)"
+  val shut : door =
+    {foreign = closed, callback = closed, peekInt = closed, peekWord64 = closed, peekReal = closed, pokeInt = closed,
+     pokeWord64 = closed, pokeReal = closed, peekBytes = closed, pokeBytes = closed, addressOf = closed,
+     adopt = closed, call = closed}
+  val door = ref shut
+  fun openDoor d = door := d
 
-  (* the resources Haskell holds, by identity: 0 is none *)
-  val slots : R.resource option array ref = ref (Array.array (64, NONE))
-  val next = ref 1
+  (* the errno the last call left; the program's namespace, 0 until it is
+     opened; the exception a callback of the call under way raised; the
+     identity adopted for the last callback's pointer result; the wrappers'
+     addresses and their callbacks' identities *)
   val errno = ref 0
-  val program : int option ref = ref NONE
+  val program : Word64.word ref = ref 0w0
+  val pending : exn option ref = ref NONE
+  val held : Word64.word ref = ref 0w0
+  val wrappers : (Word64.word * Word64.word) list ref = ref []
 
-  fun reset () = (slots := Array.array (64, NONE); next := 1; errno := 0; program := NONE)
+  fun reset () = (errno := 0; program := 0w0; pending := NONE; held := 0w0; wrappers := [])
 
-  fun register r =
-    let
-      val i = !next
-      val () =
-        if i < Array.length (!slots) then ()
-        else
-          let val bigger = Array.array (2 * Array.length (!slots), NONE)
-          in Array.copy {src = !slots, dst = bigger, di = 0}; slots := bigger end
-    in
-      Array.update (!slots, i, SOME r); next := i + 1; i
-    end
+  (* an identity of Core's, an Int, as the VM's word, and back *)
+  fun wid i = Word64.fromInt i
+  fun idOf w = Word64.toInt w
 
-  fun find i = if i > 0 andalso i < !next then Array.sub (!slots, i) else NONE
+  (* one request of foreign's: its word and its bytes, or the IOError of
+     its failure *)
+  fun request (operation, id, auxiliary, metadata, bytes) =
+    let val (ok, w, b, message, _, _) = #foreign (!door) (operation, id, auxiliary, metadata, bytes)
+    in if ok then (w, b) else raise failure message end
 
-  fun resource i = case find i of SOME r => r | NONE => raise failure "invalid foreign resource"
-
-  fun forget i = if i > 0 andalso i < !next then Array.update (!slots, i, NONE) else ()
-
-  (* the identity of an address of a call or a callback, NONE for 0 *)
-  fun address 0 = NONE
-    | address i = SOME (resource i)
-
-  fun scalar code =
-    case code of
-      0 => R.Void | 1 => R.SInt8 | 2 => R.UInt8 | 3 => R.SInt16 | 4 => R.UInt16 | 5 => R.SInt32 | 6 => R.UInt32
-    | 7 => R.SInt64 | 8 => R.UInt64 | 9 => R.Float32 | 10 => R.Float64 | 11 => R.Pointer
-    | _ => raise failure "invalid foreign call specification"
+  fun release w = ignore (request (7, w, 0w0, "", ""))
 
   (* the eight little-endian bytes of a word, and the word of those at an
      offset *)
@@ -72,92 +79,100 @@ struct
 
   fun encode (code, w) = String.str (Char.chr code) ^ wordBytes w
 
-  (* an argument of the wire, its code and its word, as RuneForeign has it *)
-  fun argument (code, w) =
-    case code of
-      1 => R.Signed (Int64.fromLarge (Word64.toLargeIntX w)) | 3 => R.Signed (Int64.fromLarge (Word64.toLargeIntX w))
-    | 5 => R.Signed (Int64.fromLarge (Word64.toLargeIntX w)) | 7 => R.Signed (Int64.fromLarge (Word64.toLargeIntX w))
-    | 2 => R.Unsigned w | 4 => R.Unsigned w | 6 => R.Unsigned w | 8 => R.Unsigned w
-    | 9 => R.Real (bitsReal w) | 10 => R.Real (bitsReal w)
-    | 11 => R.Address (address (Word64.toInt w))
-    | 0 => R.Signed (Int64.fromInt 0)
-    | _ => raise failure "invalid foreign call specification"
-
-  fun arguments data =
-    if size data mod 9 <> 0 then raise failure "invalid foreign call specification"
-    else List.tabulate (size data div 9, fn i => argument (Char.ord (String.sub (data, 9 * i)), wordAt (data, 9 * i + 1)))
-
-  (* a metadata string's ABI, result and arguments *)
-  fun metadata m =
-    if size m < 2 then raise failure "invalid foreign call specification"
-    else (Char.ord (String.sub (m, 0)), Char.ord (String.sub (m, 1)),
-          List.map Char.ord (String.explode (String.extract (m, 2, NONE))))
-
+  (* a library: "" the program's own namespace, opened once (G02) *)
   fun library lib =
     if lib = "" then
-      case !program of
-        SOME i => resource i
-      | NONE => let val r = R.openProgram () in program := SOME (register r); r end
-    else R.openLibrary lib
+      (if !program = 0w0 then program := #1 (request (20, 0w0, 0w0, "", "")) else (); !program)
+    else #1 (request (1, 0w0, 0w0, lib, ""))
 
   (* a library other than the program's released where it has not the
      symbol: one that has it stays open, as Rune keeps a library while a
      symbol of it lives *)
   fun lookup (lib, sym) =
-    let val l = library lib
+    let
+      val l = library lib
+      val (ok, w, _, _, _, _) = #foreign (!door) (2, l, 0w0, sym, "")
     in
-      register (R.symbol (l, sym)) handle R.Error _ => ((if lib = "" then () else R.release l); 0)
+      if ok then idOf w else ((if lib = "" then () else ignore (#foreign (!door) (7, l, 0w0, "", ""))); 0)
     end
 
-  fun prepare (f, m) =
-    let val (abi, result, args) = metadata m
-    in register (R.prepare {symbol = resource f, abi = abi, result = scalar result, arguments = List.map scalar args}) end
+  fun prepare (f, m) = idOf (#1 (request (8, wid f, 0w0, m, "")))
 
+  (* a call by addresses: the pending exception of the call around it
+     kept, its own raised once C has returned (D31); the errno C left kept
+     (G28) *)
   fun invoke (c, data) =
-    let val r as {error = {number, ...}, ...} = R.invoke (resource c, arguments data)
-    in errno := number; r end
+    let
+      val outer = !pending
+      val () = pending := NONE
+      val (ok, w, bytes, message, number, _) = #call (!door) (wid c, data) handle e => (pending := outer; raise e)
+      val inner = !pending
+    in
+      pending := outer;
+      errno := number;
+      case inner of
+        SOME e => raise e
+      | NONE => if ok then (w, bytes) else raise failure message
+    end
 
   fun call (c, data) =
     case invoke (c, data) of
-      {pointer = SOME p, ...} => register p
-    | {bytes, ...} => if size bytes = 8 then wrap (wordAt (bytes, 0)) else 0
+      (w, bytes) => if size bytes = 8 then wrap (wordAt (bytes, 0)) else idOf w
+
+  fun callWord (c, data) =
+    case invoke (c, data) of
+      (w, bytes) => if size bytes = 8 then wordAt (bytes, 0) else w
 
   fun callReal (c, data) =
     case invoke (c, data) of
-      {bytes, ...} => if size bytes = 8 then bitsReal (wordAt (bytes, 0)) else 0.0
+      (_, bytes) => if size bytes = 8 then bitsReal (wordAt (bytes, 0)) else 0.0
 
-  (* a callback: its arguments encoded for the function, the identities
-     of their pointers held only while it runs, and what it gives decoded *)
+  (* a callback, the trusted wrapper Rune's is: every exception its
+     function raises kept for the call around it, the failure bytes given C
+     in its place, and once one is kept no more of the program run in that
+     call (D31); its thunk's address, kept with its identity *)
   fun wrapper (m, d, h) =
     let
-      val (abi, result, codes) = metadata m
-      fun give bytes = argument (result, if size bytes >= 9 then wordAt (bytes, 1) else 0w0)
-      fun function args =
-        let
-          val held = ref []
-          fun wire (code, a) =
-            encode (code, case a of
-                            R.Signed n => Word64.fromLargeInt (Int64.toLarge n)
-                          | R.Unsigned w => w
-                          | R.Real r => realBits r
-                          | R.Address NONE => 0w0
-                          | R.Address (SOME p) => let val i = register p in held := i :: !held; Word64.fromInt i end)
-          val data = String.concat (ListPair.map wire (codes, args))
-          val given = (h [F.Str data] handle e => (List.app forget (!held); raise e))
-        in
-          List.app forget (!held);
-          case given of
-            F.Str bytes => give bytes
-          | _ => raise failure "a callback's function gives no bytes"
-        end
+      fun enter bytes =
+        case !pending of
+          SOME _ => d ^ "\001"
+        | NONE =>
+            (case h [F.Str bytes] of
+               F.Str r => r ^ "\000"
+             | _ => raise failure "a callback's function gives no bytes")
+            handle e => (pending := SOME e; d ^ "\001")
+      val (ok, id, message, _, _) = #callback (!door) (m, d, enter)
     in
-      register (R.callback {abi = abi, result = scalar result, arguments = List.map scalar codes, function = function,
-                            failure = R.Default (give d)})
+      if ok then
+        let val a = #addressOf (!door) id
+        in wrappers := (a, id) :: !wrappers; a end
+      else raise failure message
+    end
+
+  fun freeFunPtr a =
+    if a = 0w0 then ()
+    else
+      case List.partition (fn (x, _) => x = a) (!wrappers) of
+        ((_, id) :: _, rest) => (wrappers := rest; release id)
+      | ([], _) => raise failure "freeHaskellFunPtr of a function pointer no wrapper made"
+
+  fun address i = if i = 0 then 0w0 else #addressOf (!door) (wid i)
+  fun adopt w = if w = 0w0 then 0 else idOf (#adopt (!door) w)
+
+  (* a callback's pointer result, an identity C is given: the one held for
+     the result before released, since that callback has returned *)
+  fun adoptResult w =
+    let
+      val () = if !held = 0w0 then () else (ignore (#foreign (!door) (7, !held, 0w0, "", "")); held := 0w0)
+      val i = if w = 0w0 then 0w0 else #adopt (!door) w
+    in
+      held := i; idOf i
     end
 
   fun int v = case v of F.Int i => i | _ => raise failure "an Int is wanted"
   fun str v = case v of F.Str s => s | _ => raise failure "a Str is wanted"
   fun real v = case v of F.Real r => r | _ => raise failure "a Double is wanted"
+  fun word v = case v of F.Word w => w | _ => raise failure "a Word64 is wanted"
 
   fun bad name = raise Fail ("CorePrimFfi: " ^ name ^ " given other arguments")
 
@@ -168,6 +183,7 @@ struct
   val FT = "(int * Word64.word * Word64.word * string * string) -> " ^ RT
   val P = "((exn option) ref)"
   val CB = "(bool * Word64.word * string * int * word)"
+  val zero = "(0w0 : " ^ W ^ ")"
 
   (* `(let (v : t) rhs ...)` around body, the parentheses closed *)
   fun lets (bs : (string * string * string) list, body : string) : string =
@@ -180,6 +196,8 @@ struct
     ^ result ^ " \"" ^ label ^ "\"\n    " ^ body ^ ")"
   fun i n = Int.toString n
   val int2 = "(int * int) -> int"
+  val W2 = "(" ^ W ^ " * " ^ W ^ ")"
+  fun isZero (v, w) = (v, "bool", prim ("poly_eq", [w, zero], W2 ^ " -> bool"))
 
   (* raise the IOError of a text of Rune's *)
   fun raising (v, text) = lets ([(v, "exn", app ("gffError", [text]))], "(raise " ^ v ^ ")")
@@ -199,8 +217,8 @@ struct
               lets (List.concat (List.tabulate (8, byte)), "(return vfaA7)"))
     end
 
-  (* the Double whose bits are the eight bytes of s at o *)
-  val realAt =
+  (* the word of the eight bytes of s at o *)
+  val wordAtText =
     let
       fun byte k =
         (if k = 0 then [] else [("vfxP" ^ i k, "int", prim ("int_add", ["vfxO", i k], int2))])
@@ -209,12 +227,16 @@ struct
            ("vfxW" ^ i k, W, prim ("word64_from_int", ["vfxN" ^ i k], "int -> " ^ W))]
         @ (if k = 0 then []
            else [("vfxL" ^ i k, W, prim ("word64_lsl", ["vfxW" ^ i k, "0w" ^ i (8 * k)], "(" ^ W ^ " * word) -> " ^ W)),
-                 ("vfxA" ^ i k, W, prim ("word64_orb", [if k = 1 then "vfxW0" else "vfxA" ^ i (k - 1), "vfxL" ^ i k],
-                                        "(" ^ W ^ " * " ^ W ^ ") -> " ^ W))])
+                 ("vfxA" ^ i k, W, prim ("word64_orb", [if k = 1 then "vfxW0" else "vfxA" ^ i (k - 1), "vfxL" ^ i k], W2 ^ " -> " ^ W))])
     in
-      fnText ("gffRealAt", [("vfxS", "string"), ("vfxO", "int")], "real", "ffi_real_at",
-              lets (List.concat (List.tabulate (8, byte)), "(return " ^ prim ("real_from_bits", ["vfxA7"], W ^ " -> real") ^ ")"))
+      fnText ("gffWordAt", [("vfxS", "string"), ("vfxO", "int")], W, "ffi_word_at",
+              lets (List.concat (List.tabulate (8, byte)), "(return vfxA7)"))
     end
+
+  (* the Double whose bits are the eight bytes of s at o *)
+  val realAt =
+    fnText ("gffRealAt", [("vgrS", "string"), ("vgrO", "int")], "real", "ffi_real_at",
+            lets ([("vgrW", W, app ("gffWordAt", ["vgrS", "vgrO"]))], "(return " ^ prim ("real_from_bits", ["vgrW"], W ^ " -> real") ^ ")"))
 
   (* nine bytes: a type code and the eight of an Int, little-endian, the
      sign extended; where its upper half is all zeros or all ones, as
@@ -247,40 +269,47 @@ struct
                     "(if vfeZ " ^ bytes ("z", "0", 4) ^ " (if vfeO " ^ bytes ("o", "255", 4) ^ " " ^ bytes ("", "0", 8) ^ "))"))
     end
 
-  (* nine bytes: a type code and the eight of a Double's bits *)
-  val encReal =
+  (* nine bytes: a type code and the eight of a word *)
+  val encWord =
     let
       fun byte k =
-        (if k = 0 then [("vfdM0", W, prim ("word64_andb", ["vfdW", "(0w255 : " ^ W ^ ")"], "(" ^ W ^ " * " ^ W ^ ") -> " ^ W))]
+        (if k = 0 then [("vfdM0", W, prim ("word64_andb", ["vfdW", "(0w255 : " ^ W ^ ")"], W2 ^ " -> " ^ W))]
          else [("vfdS" ^ i k, W, prim ("word64_lsr", ["vfdW", "0w" ^ i (8 * k)], "(" ^ W ^ " * word) -> " ^ W)),
-               ("vfdM" ^ i k, W, prim ("word64_andb", ["vfdS" ^ i k, "(0w255 : " ^ W ^ ")"], "(" ^ W ^ " * " ^ W ^ ") -> " ^ W))])
+               ("vfdM" ^ i k, W, prim ("word64_andb", ["vfdS" ^ i k, "(0w255 : " ^ W ^ ")"], W2 ^ " -> " ^ W))])
         @ [("vfdN" ^ i k, "int", prim ("word64_to_int", ["vfdM" ^ i k], W ^ " -> int")),
            ("vfdH" ^ i k, "char", prim ("int_to_char", ["vfdN" ^ i k], "int -> char")),
            ("vfdU" ^ i k, "unit", prim ("bytes_update", ["vfdB", i (k + 1), "vfdH" ^ i k], "(bytearray * int * char) -> unit"))]
     in
-      fnText ("gffEncReal", [("vfdC", "int"), ("vfdR", "real")], "string", "ffi_enc_real",
-              lets ([("vfdW", W, prim ("real_to_bits", ["vfdR"], "real -> " ^ W)),
-                     ("vfdB", "bytearray", prim ("bytes_new", ["9", "0"], "(int * int) -> bytearray")),
+      fnText ("gffEncWord", [("vfdC", "int"), ("vfdW", W)], "string", "ffi_enc_word",
+              lets ([("vfdB", "bytearray", prim ("bytes_new", ["9", "0"], "(int * int) -> bytearray")),
                      ("vfdK", "char", prim ("int_to_char", ["vfdC"], "int -> char")),
                      ("vfdU", "unit", prim ("bytes_update", ["vfdB", "0", "vfdK"], "(bytearray * int * char) -> unit"))]
                     @ List.concat (List.tabulate (8, byte)),
                     "(return " ^ prim ("bytes_extract", ["vfdB", "0", "9"], "(bytearray * int * int) -> string") ^ ")"))
     end
 
+  (* nine bytes: a type code and the eight of a Double's bits *)
+  val encReal =
+    fnText ("gffEncReal", [("vgeC", "int"), ("vgeR", "real")], "string", "ffi_enc_real",
+            lets ([("vgeW", W, prim ("real_to_bits", ["vgeR"], "real -> " ^ W))], "(return " ^ app ("gffEncWord", ["vgeC", "vgeW"]) ^ ")"))
+
   val toW = "int -> " ^ W
   fun foreign (v, args) = (v, RT, prim ("foreign", args, FT))
+  fun release7 (v, id) = foreign (v, ["7", id, zero, "\"\"", "\"\""])
 
   val midText = String.concatWith "\n"
     ["(val gffPending : " ^ P ^ " (return " ^ prim ("ref_new", ["(con0 0 : (exn option))"], "(exn option) -> " ^ P) ^ "))",
      "(val gffErrno : (int ref) (return " ^ prim ("ref_new", ["0"], "int -> (int ref)") ^ "))",
      "(val gffProgram : (int ref) (return " ^ prim ("ref_new", ["0"], "int -> (int ref)") ^ "))",
+     "(val gffHeld : (" ^ W ^ " ref) (return " ^ prim ("ref_new", [zero], W ^ " -> (" ^ W ^ " ref)") ^ "))",
+     "(val gffWrappers : (string ref) (return " ^ prim ("ref_new", ["\"\""], "string -> (string ref)") ^ "))",
      "(funs",
      (* an IOError of Rune's text, of the kind other *)
      fnText ("gffError", [("vfmM", "string")], "exn", "ffi_error",
              lets ([("vfmT", "string", prim ("string_concat", ["\"foreign: \"", "vfmM"], "(string * string) -> string")),
                     ("vfmU", "(string * int * string * int)", "(tuple vfmT 8 \"\" ~1)")],
                    "(return (mkexn grtIOError vfmU))")),
-     intAt, realAt, encInt, encReal,
+     intAt, wordAtText, realAt, encInt, encWord, encReal,
      (* one request of the bridge, or the IOError of its failure *)
      fnText ("gffRequest", [("vfqO", "int"), ("vfqI", "int"), ("vfqA", "int"), ("vfqM", "string"), ("vfqD", "string")], RT,
              "ffi_request",
@@ -309,23 +338,22 @@ struct
      fnText ("gffLeave", [("vfvL", "string"), ("vfvB", "int")], "unit", "ffi_leave",
              lets ([("vfvE", "bool", prim ("string_eq", ["vfvL", "\"\""], "(string * string) -> bool"))],
                    "(if vfvE (return ()) "
-                   ^ lets ([("vfvJ", W, prim ("word64_from_int", ["vfvB"], toW)),
-                            foreign ("vfvR", ["7", "vfvJ", "(0w0 : " ^ W ^ ")", "\"\"", "\"\""])], "(return ())") ^ ")")),
+                   ^ lets ([("vfvJ", W, prim ("word64_from_int", ["vfvB"], toW)), release7 ("vfvR", "vfvJ")], "(return ())") ^ ")")),
      fnText ("gffLookup", [("vfkL", "string"), ("vfkS", "string")], "int", "ffi_lookup",
              lets ([("vfkB", "int", app ("gffLibrary", ["vfkL"])), ("vfkJ", W, prim ("word64_from_int", ["vfkB"], toW)),
-                    foreign ("vfkR", ["2", "vfkJ", "(0w0 : " ^ W ^ ")", "vfkS", "\"\""]), ("vfkK", "bool", "(select 0 vfkR)")],
+                    foreign ("vfkR", ["2", "vfkJ", zero, "vfkS", "\"\""]), ("vfkK", "bool", "(select 0 vfkR)")],
                    "(if vfkK " ^ lets ([("vfkW", W, "(select 1 vfkR)")], "(return " ^ prim ("word64_to_int", ["vfkW"], W ^ " -> int") ^ ")")
                    ^ " " ^ lets ([("vfkU", "unit", app ("gffLeave", ["vfkL", "vfkB"]))], "(return 0)") ^ ")")),
      fnText ("gffPrepare", [("vfpF", "int"), ("vfpM", "string")], "int", "ffi_prepare",
              "(return " ^ app ("gffId", ["8", "vfpF", "0", "vfpM", "\"\""]) ^ ")"),
-     (* a call: the pending exception of the call around it kept, its own
-        raised once native control is back (D31); the errno C left kept
-        (G28) *)
+     (* a call by addresses (D29's address_call): the pending exception of
+        the call around it kept, its own raised once native control is
+        back (D31); the errno C left kept (G28) *)
      fnText ("gffInvoke", [("vfnC", "int"), ("vfnA", "string")], RT, "ffi_invoke",
              lets ([("vfnO", "(exn option)", prim ("ref_get", ["gffPending"], P ^ " -> (exn option)")),
                     ("vfnU", "unit", prim ("ref_set", ["gffPending", "(con0 0 : (exn option))"], "(" ^ P ^ " * (exn option)) -> unit")),
                     ("vfnJ", W, prim ("word64_from_int", ["vfnC"], toW)),
-                    foreign ("vfnR", ["9", "vfnJ", "(0w0 : " ^ W ^ ")", "\"\"", "vfnA"]),
+                    ("vfnR", RT, prim ("address_call", ["vfnJ", "vfnA"], "(" ^ W ^ " * string) -> " ^ RT)),
                     ("vfnP", "(exn option)", prim ("ref_get", ["gffPending"], P ^ " -> (exn option)")),
                     ("vfnV", "unit", prim ("ref_set", ["gffPending", "vfnO"], "(" ^ P ^ " * (exn option)) -> unit")),
                     ("vfnN", "int", "(select 4 vfnR)"),
@@ -359,17 +387,25 @@ struct
                            ^ ")")
                    ^ " "
                    ^ lets ([("vfcW", W, "(select 1 vfcR)")], "(return " ^ prim ("word64_to_int", ["vfcW"], W ^ " -> int") ^ ")") ^ ")")),
+     (* a result of 64 bits: its eight bytes, or a pointer's address, the
+        reply's word *)
+     fnText ("gffCallWord", [("vgcC", "int"), ("vgcA", "string")], W, "ffi_call_word",
+             lets ([("vgcR", RT, app ("gffInvoke", ["vgcC", "vgcA"])), ("vgcB", "string", "(select 2 vgcR)"),
+                    ("vgcN", "int", prim ("string_size", ["vgcB"], "string -> int")),
+                    ("vgcQ", "bool", prim ("poly_eq", ["vgcN", "8"], "(int * int) -> bool"))],
+                   "(if vgcQ (return " ^ app ("gffWordAt", ["vgcB", "0"]) ^ ") (return (select 1 vgcR)))")),
      fnText ("gffCallReal", [("vfoC", "int"), ("vfoA", "string")], "real", "ffi_call_real",
              lets ([("vfoR", RT, app ("gffInvoke", ["vfoC", "vfoA"])), ("vfoB", "string", "(select 2 vfoR)")],
                    "(return " ^ app ("gffRealAt", ["vfoB", "0"]) ^ ")")),
      fnText ("gffRelease", [("vfzI", "int")], "unit", "ffi_release",
              lets ([("vfzR", RT, app ("gffRequest", ["7", "vfzI", "0", "\"\"", "\"\""]))], "(return ())")),
      fnText ("gffErrnoOf", [("vfyU", "unit")], "int", "ffi_errno", "(return " ^ prim ("ref_get", ["gffErrno"], "(int ref) -> int") ^ ")"),
-     (* a callback, the trusted wrapper RuneForeign's callback is: every
-        exception the function raises caught and kept for the call around
-        it, the failure value given C in its place, and once one is kept no
-        more of the program run in that call (D31) *)
-     fnText ("gffWrap", [("vfwM", "string"), ("vfwD", "string"), ("vfwF", "(string -> (unit -> string))")], "int", "ffi_wrap",
+     (* a callback, the trusted wrapper Rune's is: every exception the
+        function raises caught and kept for the call around it, the failure
+        value given C in its place, and once one is kept no more of the
+        program run in that call (D31); its thunk's address, recorded with
+        its identity for gffFreeFunPtr *)
+     fnText ("gffWrap", [("vfwM", "string"), ("vfwD", "string"), ("vfwF", "(string -> (unit -> string))")], W, "ffi_wrap",
              lets ([("vfwX", "string", prim ("string_concat", ["vfwD", "\"\\001\""], "(string * string) -> string"))],
                    "(fun (fn vfwT ((vfwI : string)) : string \"ffi_callback\" "
                    ^ lets ([("vfwP", "(exn option)", prim ("ref_get", ["gffPending"], P ^ " -> (exn option)"))],
@@ -385,31 +421,109 @@ struct
                    ^ lets ([("vfwC", CB, prim ("foreign_callback", ["vfwM", "vfwD", "vfwT"],
                                                "(string * string * (string -> string)) -> " ^ CB)),
                             ("vfwO", "bool", "(select 0 vfwC)")],
-                           "(if vfwO " ^ lets ([("vfwW", W, "(select 1 vfwC)")], "(return " ^ prim ("word64_to_int", ["vfwW"], W ^ " -> int") ^ ")")
+                           "(if vfwO "
+                           ^ lets ([("vfwW", W, "(select 1 vfwC)"),
+                                    ("vfwA", W, prim ("address_of", ["vfwW"], W ^ " -> " ^ W)),
+                                    ("vfwR", "unit", app ("gffRecord", ["vfwA", "vfwW"]))],
+                                   "(return vfwA)")
                            ^ " " ^ lets ([("vfwY", "string", "(select 2 vfwC)")], raising ("vfwZ", "vfwY")) ^ ")")
                    ^ ")")),
-     (* the eight bytes of an Int, a length of RuneForeign's read and view *)
-     fnText ("gffLength", [("vfgN", "int")], "string", "ffi_length",
-             lets ([("vfgE", "string", app ("gffEncInt", ["0", "vfgN"]))],
-                   "(return " ^ prim ("string_extract", ["vfgE", "1", "8"], "(string * int * int) -> string") ^ ")")),
+     (* a wrapper's address and its callback's identity, sixteen bytes,
+        added to the table *)
+     fnText ("gffRecord", [("vgkA", W), ("vgkI", W)], "unit", "ffi_record",
+             lets ([("vgkE", "string", app ("gffEncWord", ["0", "vgkA"])),
+                    ("vgkF", "string", app ("gffEncWord", ["0", "vgkI"])),
+                    ("vgkG", "string", prim ("string_extract", ["vgkE", "1", "8"], "(string * int * int) -> string")),
+                    ("vgkH", "string", prim ("string_extract", ["vgkF", "1", "8"], "(string * int * int) -> string")),
+                    ("vgkT", "string", prim ("ref_get", ["gffWrappers"], "(string ref) -> string")),
+                    ("vgkJ", "string", prim ("string_concat", ["vgkG", "vgkH"], "(string * string) -> string")),
+                    ("vgkK", "string", prim ("string_concat", ["vgkT", "vgkJ"], "(string * string) -> string")),
+                    ("vgkU", "unit", prim ("ref_set", ["gffWrappers", "vgkK"], "((string ref) * string) -> unit"))],
+                   "(return ())")),
+     (* the offset of an address's record in the table from o, ~1 where
+        none is *)
+     fnText ("gffFind", [("vgnT", "string"), ("vgnW", W), ("vgnO", "int")], "int", "ffi_find",
+             lets ([("vgnS", "int", prim ("string_size", ["vgnT"], "string -> int")),
+                    ("vgnE", "bool", prim ("int_lt", ["vgnO", "vgnS"], "(int * int) -> bool"))],
+                   "(if vgnE "
+                   ^ lets ([("vgnA", W, app ("gffWordAt", ["vgnT", "vgnO"])),
+                            ("vgnQ", "bool", prim ("poly_eq", ["vgnA", "vgnW"], W2 ^ " -> bool"))],
+                           "(if vgnQ (return vgnO) "
+                           ^ lets ([("vgnP", "int", prim ("int_add", ["vgnO", "16"], int2))],
+                                   "(return " ^ app ("gffFind", ["vgnT", "vgnW", "vgnP"]) ^ ")")
+                           ^ ")")
+                   ^ " (return ~1))")),
+     (* freeHaskellFunPtr: the wrapper's callback released and its record
+        taken out; nothing for 0, an IOError for an address no wrapper
+        gave *)
+     fnText ("gffFreeFunPtr", [("vgfW", W)], "unit", "ffi_free_fun_ptr",
+             lets ([isZero ("vgfZ", "vgfW")],
+                   "(if vgfZ (return ()) "
+                   ^ lets ([("vgfT", "string", prim ("ref_get", ["gffWrappers"], "(string ref) -> string")),
+                            ("vgfO", "int", app ("gffFind", ["vgfT", "vgfW", "0"])),
+                            ("vgfN", "bool", prim ("int_lt", ["vgfO", "0"], "(int * int) -> bool"))],
+                           "(if vgfN " ^ raising ("vgfE", "\"freeHaskellFunPtr of a function pointer no wrapper made\"") ^ " "
+                           ^ lets ([("vgfP", "int", prim ("int_add", ["vgfO", "8"], int2)),
+                                    ("vgfI", W, app ("gffWordAt", ["vgfT", "vgfP"])),
+                                    ("vgfQ", "int", prim ("int_add", ["vgfO", "16"], int2)),
+                                    ("vgfS", "int", prim ("string_size", ["vgfT"], "string -> int")),
+                                    ("vgfL", "int", prim ("int_sub", ["vgfS", "vgfQ"], int2)),
+                                    ("vgfA", "string", prim ("string_extract", ["vgfT", "0", "vgfO"], "(string * int * int) -> string")),
+                                    ("vgfB", "string", prim ("string_extract", ["vgfT", "vgfQ", "vgfL"], "(string * int * int) -> string")),
+                                    ("vgfC", "string", prim ("string_concat", ["vgfA", "vgfB"], "(string * string) -> string")),
+                                    ("vgfU", "unit", prim ("ref_set", ["gffWrappers", "vgfC"], "((string ref) * string) -> unit")),
+                                    release7 ("vgfR", "vgfI"),
+                                    ("vgfK", "bool", "(select 0 vgfR)")],
+                                   "(if vgfK (return ()) " ^ lets ([("vgfY", "string", "(select 3 vgfR)")], raising ("vgfX", "vgfY")) ^ ")")
+                           ^ ")")
+                   ^ ")")),
+     (* an identity's address, 0 of 0 *)
+     fnText ("gffAddress", [("vgaI", "int")], W, "ffi_address",
+             lets ([("vgaZ", "bool", prim ("poly_eq", ["vgaI", "0"], "(int * int) -> bool"))],
+                   "(if vgaZ (return " ^ zero ^ ") "
+                   ^ lets ([("vgaJ", W, prim ("word64_from_int", ["vgaI"], toW))], "(return " ^ prim ("address_of", ["vgaJ"], W ^ " -> " ^ W) ^ ")")
+                   ^ ")")),
+     (* an address's identity, adopted, 0 of 0 *)
+     fnText ("gffAdopt", [("vgdW", W)], "int", "ffi_adopt",
+             lets ([isZero ("vgdZ", "vgdW")],
+                   "(if vgdZ (return 0) "
+                   ^ lets ([("vgdI", W, prim ("address_adopt", ["vgdW"], W ^ " -> " ^ W))],
+                           "(return " ^ prim ("word64_to_int", ["vgdI"], W ^ " -> int") ^ ")")
+                   ^ ")")),
+     (* a callback's pointer result, an identity C is given: the one held
+        for the result before released, since that callback has returned *)
+     fnText ("gffAdoptResult", [("vguW", W)], "int", "ffi_adopt_result",
+             lets ([("vguH", W, prim ("ref_get", ["gffHeld"], "(" ^ W ^ " ref) -> " ^ W)), isZero ("vguE", "vguH")],
+                   "(if vguE (return " ^ app ("gffHold", ["vguW"]) ^ ") "
+                   ^ lets ([release7 ("vguR", "vguH")], "(return " ^ app ("gffHold", ["vguW"]) ^ ")") ^ ")")),
+     fnText ("gffHold", [("vghW", W)], "int", "ffi_hold",
+             lets ([isZero ("vghZ", "vghW")],
+                   "(if vghZ "
+                   ^ lets ([("vghU", "unit", prim ("ref_set", ["gffHeld", zero], "((" ^ W ^ " ref) * " ^ W ^ ") -> unit"))], "(return 0)")
+                   ^ " "
+                   ^ lets ([("vghI", W, prim ("address_adopt", ["vghW"], W ^ " -> " ^ W)),
+                            ("vghV", "unit", prim ("ref_set", ["gffHeld", "vghI"], "((" ^ W ^ " ref) * " ^ W ^ ") -> unit"))],
+                           "(return " ^ prim ("word64_to_int", ["vghI"], W ^ " -> int") ^ ")")
+                   ^ ")")),
      fnText ("gffAlloc", [("vfhN", "int")], "int", "ffi_alloc", "(return " ^ app ("gffId", ["3", "0", "vfhN", "\"\"", "\"\""]) ^ ")"),
-     fnText ("gffRead", [("vfrI", "int"), ("vfrO", "int"), ("vfrN", "int")], "string", "ffi_read",
-             lets ([("vfrL", "string", app ("gffLength", ["vfrN"])), ("vfrR", RT, app ("gffRequest", ["4", "vfrI", "vfrO", "vfrL", "\"\""]))],
-                   "(return (select 2 vfrR))")),
-     fnText ("gffWrite", [("vftI", "int"), ("vftO", "int"), ("vftB", "string")], "unit", "ffi_write",
-             lets ([("vftR", RT, app ("gffRequest", ["5", "vftI", "vftO", "\"\"", "vftB"]))], "(return ())")),
-     fnText ("gffView", [("vfsI", "int"), ("vfsO", "int"), ("vfsN", "int")], "int", "ffi_view",
-             lets ([("vfsL", "string", app ("gffLength", ["vfsN"]))], "(return " ^ app ("gffId", ["6", "vfsI", "vfsO", "vfsL", "\"\""]) ^ ")")),
-     (* whether two identities are of one address: null only of null *)
-     fnText ("gffSame", [("vfbA", "int"), ("vfbB", "int")], "bool", "ffi_same",
-             lets ([("vfbZ", "bool", prim ("poly_eq", ["vfbA", "0"], "(int * int) -> bool")),
-                    ("vfbY", "bool", prim ("poly_eq", ["vfbB", "0"], "(int * int) -> bool"))],
-                   "(if vfbZ (return vfbY) (if vfbY (return (con0 0 : bool)) "
-                   ^ lets ([("vfbN", "int", app ("gffId", ["13", "vfbA", "vfbB", "\"\"", "\"\""])),
-                            ("vfbQ", "bool", prim ("poly_eq", ["vfbN", "0"], "(int * int) -> bool"))],
-                           "(if vfbQ (return (con0 0 : bool)) (return (con0 1 : bool)))")
-                   ^ "))")),
-     fnText ("gffLive", [("vfjU", "unit")], "int", "ffi_live", "(return " ^ app ("gffId", ["10", "0", "0", "\"\"", "\"\""]) ^ ")")
+     fnText ("gffLive", [("vfjU", "unit")], "int", "ffi_live", "(return " ^ app ("gffId", ["10", "0", "0", "\"\"", "\"\""]) ^ ")"),
+     (* D29's peeks and pokes *)
+     fnText ("gffPeekInt", [("vgiC", "int"), ("vgiA", W)], "int", "ffi_peek_int",
+             "(return " ^ prim ("address_peek_int", ["vgiC", "vgiA"], "(int * " ^ W ^ ") -> int") ^ ")"),
+     fnText ("gffPeekWord", [("vgoC", "int"), ("vgoA", W)], W, "ffi_peek_word",
+             "(return " ^ prim ("address_peek_word64", ["vgoC", "vgoA"], "(int * " ^ W ^ ") -> " ^ W) ^ ")"),
+     fnText ("gffPeekReal", [("vglC", "int"), ("vglA", W)], "real", "ffi_peek_real",
+             "(return " ^ prim ("address_peek_real", ["vglC", "vglA"], "(int * " ^ W ^ ") -> real") ^ ")"),
+     fnText ("gffPokeInt", [("vgjC", "int"), ("vgjA", W), ("vgjN", "int")], "unit", "ffi_poke_int",
+             "(return " ^ prim ("address_poke_int", ["vgjC", "vgjA", "vgjN"], "(int * " ^ W ^ " * int) -> unit") ^ ")"),
+     fnText ("gffPokeWord", [("vgpC", "int"), ("vgpA", W), ("vgpN", W)], "unit", "ffi_poke_word",
+             "(return " ^ prim ("address_poke_word64", ["vgpC", "vgpA", "vgpN"], "(int * " ^ W ^ " * " ^ W ^ ") -> unit") ^ ")"),
+     fnText ("gffPokeReal", [("vgmC", "int"), ("vgmA", W), ("vgmR", "real")], "unit", "ffi_poke_real",
+             "(return " ^ prim ("address_poke_real", ["vgmC", "vgmA", "vgmR"], "(int * " ^ W ^ " * real) -> unit") ^ ")"),
+     fnText ("gffPeekBytes", [("vgbA", W), ("vgbN", "int")], "string", "ffi_peek_bytes",
+             "(return " ^ prim ("address_peek_bytes", ["vgbA", "vgbN"], "(" ^ W ^ " * int) -> string") ^ ")"),
+     fnText ("gffPokeBytes", [("vggA", W), ("vggS", "string")], "unit", "ffi_poke_bytes",
+             "(return " ^ prim ("address_poke_bytes", ["vggA", "vggS"], "(" ^ W ^ " * string) -> unit") ^ ")")
      ^ ")\n"]
 
   (* ---- The primitives ---- *)
@@ -419,50 +533,74 @@ struct
   val prims : F.prim list =
     [p ("ffi_lookup", "(-> !Str !Str World (utuple World !Int))",
         "the identity of a symbol of a library (\"\": the program's own namespace), 0 where it has none",
-        fn [l, s] => guarded (fn () => F.Int (lookup (str l, str s))) | _ => bad "ffi_lookup", "gffLookup"),
+        fn [l, s] => F.Int (lookup (str l, str s)) | _ => bad "ffi_lookup", "gffLookup"),
      p ("ffi_prepare", "(-> !Int !Str World (utuple World !Int))",
-        "a prepared call of a function's identity (a symbol, a pointer, a callback) of a metadata string: ABI, result's code, arguments' codes",
-        fn [f, m] => guarded (fn () => F.Int (prepare (int f, str m))) | _ => bad "ffi_prepare", "gffPrepare"),
+        "a prepared call of a function's identity (a symbol, a pointer adopted) of a metadata string: ABI, result's code, arguments' codes",
+        fn [f, m] => F.Int (prepare (int f, str m)) | _ => bad "ffi_prepare", "gffPrepare"),
      p ("ffi_call", "(-> !Int !Str World (utuple World !Int))",
-        "a prepared call made with its encoded arguments: an integer's value modulo 2^63, a pointer's identity, 0 for void; a callback's exception raised after it",
-        fn [c, a] => guarded (fn () => F.Int (call (int c, str a))) | _ => bad "ffi_call", "gffCall"),
+        "a prepared call made by addresses with its encoded arguments: an integer's value modulo 2^63, 0 for void; a callback's exception raised after it",
+        fn [c, a] => F.Int (call (int c, str a)) | _ => bad "ffi_call", "gffCall"),
+     p ("ffi_call_word", "(-> !Int !Str World (utuple World !Word64))",
+        "a prepared call made by addresses with its encoded arguments, of a result of 64 bits: an integer's, or a pointer's address",
+        fn [c, a] => F.Word (callWord (int c, str a)) | _ => bad "ffi_call_word", "gffCallWord"),
      p ("ffi_call_real", "(-> !Int !Str World (utuple World !Double))",
-        "a prepared call made with its encoded arguments, of a floating result",
-        fn [c, a] => guarded (fn () => F.Real (callReal (int c, str a))) | _ => bad "ffi_call_real", "gffCallReal"),
-     p ("ffi_wrap", "(-> !Str !Str !(-> !Str World (utuple World !Str)) World (utuple World !Int))",
-        "a callback of a metadata string, the nine bytes it gives where its function raises, and its function of the encoded arguments to the encoded result",
-        fn [m, d, F.Fun h] => guarded (fn () => F.Int (wrapper (str m, str d, h))) | _ => bad "ffi_wrap", "gffWrap"),
-     p ("ffi_release", "(-> !Int World World)", "releases an identity: a prepared call, a callback, an allocation, a pointer",
-        fn [r] => guarded (fn () => (R.release (resource (int r)); forget (int r); F.Unit)) | _ => bad "ffi_release", "gffRelease"),
+        "a prepared call made by addresses with its encoded arguments, of a floating result",
+        fn [c, a] => F.Real (callReal (int c, str a)) | _ => bad "ffi_call_real", "gffCallReal"),
+     p ("ffi_wrap", "(-> !Str !Str !(-> !Str World (utuple World !Str)) World (utuple World !Word64))",
+        "a callback of a metadata string, the nine bytes it gives where its function raises, and its function of the encoded arguments to the encoded result: its thunk's address",
+        fn [m, d, F.Fun h] => F.Word (wrapper (str m, str d, h)) | _ => bad "ffi_wrap", "gffWrap"),
+     p ("ffi_free_fun_ptr", "(-> !Word64 World World)",
+        "releases the callback of a wrapper's address; nothing for 0, an IOError for an address no wrapper gave",
+        fn [a] => (freeFunPtr (word a); F.Unit) | _ => bad "ffi_free_fun_ptr", "gffFreeFunPtr"),
+     p ("ffi_release", "(-> !Int World World)", "releases an identity: a prepared call, an allocation, a pointer adopted",
+        fn [r] => (release (wid (int r)); F.Unit) | _ => bad "ffi_release", "gffRelease"),
      p ("ffi_errno", "(-> World (utuple World !Int))", "the errno the last call left (C's, taken as it returned)",
         fn _ => F.Int (!errno), "gffErrnoOf"),
      p ("ffi_enc_int", "(-> !Int !Int Str)", "an argument of a type code and an Int: nine bytes, the sign extended",
         fn [c, n] => F.Str (encode (int c, Word64.fromLargeInt (Int.toLarge (int n)))) | _ => bad "ffi_enc_int", "gffEncInt"),
+     p ("ffi_enc_word", "(-> !Int !Word64 Str)", "an argument of a type code and a Word64: nine bytes",
+        fn [c, w] => F.Str (encode (int c, word w)) | _ => bad "ffi_enc_word", "gffEncWord"),
      p ("ffi_enc_real", "(-> !Int !Double Str)", "an argument of a type code and a Double: nine bytes",
         fn [c, d] => F.Str (encode (int c, realBits (real d))) | _ => bad "ffi_enc_real", "gffEncReal"),
      p ("ffi_dec_int", "(-> !Str !Int Int)", "the eight bytes at an offset: an Int, modulo 2^63",
         fn [s, k] => F.Int (wrap (wordAt (str s, int k))) | _ => bad "ffi_dec_int", "gffIntAt"),
+     p ("ffi_dec_word", "(-> !Str !Int Word64)", "the eight bytes at an offset: a Word64",
+        fn [s, k] => F.Word (wordAt (str s, int k)) | _ => bad "ffi_dec_word", "gffWordAt"),
      p ("ffi_dec_real", "(-> !Str !Int Double)", "the eight bytes at an offset: a Double's bits",
         fn [s, k] => F.Real (bitsReal (wordAt (str s, int k))) | _ => bad "ffi_dec_real", "gffRealAt"),
+     p ("ffi_address", "(-> !Int World (utuple World !Word64))", "the address of a live identity of a pointer's kind; 0 of 0",
+        fn [r] => F.Word (address (int r)) | _ => bad "ffi_address", "gffAddress"),
+     p ("ffi_adopt", "(-> !Word64 World (utuple World !Int))", "an identity of an address, of no extent known, that a call can be prepared on; 0 of 0",
+        fn [a] => F.Int (adopt (word a)) | _ => bad "ffi_adopt", "gffAdopt"),
+     p ("ffi_adopt_result", "(-> !Word64 World (utuple World !Int))",
+        "a callback's pointer result's identity, adopted and held until the next is; 0 of 0",
+        fn [a] => F.Int (adoptResult (word a)) | _ => bad "ffi_adopt_result", "gffAdoptResult"),
      p ("ffi_alloc", "(-> !Int World (utuple World !Int))", "zeroed storage of so many bytes, Rune's: its identity",
-        fn [n] => guarded (fn () => F.Int (register (R.allocate (Word64.fromInt (int n))))) | _ => bad "ffi_alloc", "gffAlloc"),
-     p ("ffi_read", "(-> !Int !Int !Int World (utuple World !Str))", "so many bytes of storage from an offset",
-        fn [r, k, n] => guarded (fn () => F.Str (R.read (resource (int r), Word64.fromInt (int k), int n))) | _ => bad "ffi_read",
-        "gffRead"),
-     p ("ffi_write", "(-> !Int !Int !Str World World)", "writes bytes to storage at an offset",
-        fn [r, k, b] => guarded (fn () => (R.write (resource (int r), Word64.fromInt (int k), str b); F.Unit)) | _ => bad "ffi_write",
-        "gffWrite"),
-     p ("ffi_view", "(-> !Int !Int !Int World (utuple World !Int))", "a view of storage from an offset, of a length: its identity",
-        fn [r, k, n] => guarded (fn () => F.Int (register (R.view (resource (int r), Word64.fromInt (int k), Word64.fromInt (int n)))))
-         | _ => bad "ffi_view", "gffView"),
-     p ("ffi_same", "(-> !Int !Int World (utuple World !Bool))", "whether two identities are of one address; 0 only of 0",
-        fn [a, b] => guarded (fn () => F.Bool (case (int a, int b) of
-                                                 (0, b') => b' = 0
-                                               | (_, 0) => false
-                                               | (a', b') => R.sameAddress (resource a', resource b')))
-         | _ => bad "ffi_same", "gffSame"),
+        fn [n] => F.Int (idOf (#1 (request (3, 0w0, wid (int n), "", "")))) | _ => bad "ffi_alloc", "gffAlloc"),
      p ("ffi_live", "(-> World (utuple World !Int))", "the number of the process's live identities",
-        fn _ => guarded (fn () => F.Int (Word64.toInt (R.live ()))), "gffLive")]
+        fn _ => F.Int (idOf (#1 (request (10, 0w0, 0w0, "", "")))), "gffLive"),
+     p ("ffi_peek_int", "(-> !Int !Word64 World (utuple World !Int))",
+        "the integer of a type code of 1 to 6 at an address, sign- or zero-extended (address_peek_int)",
+        fn [c, a] => F.Int (#peekInt (!door) (int c, word a)) | _ => bad "ffi_peek_int", "gffPeekInt"),
+     p ("ffi_peek_word", "(-> !Int !Word64 World (utuple World !Word64))",
+        "the 64 bits of a type code of 7 or 8 at an address, or a pointer (11) (address_peek_word64)",
+        fn [c, a] => F.Word (#peekWord64 (!door) (int c, word a)) | _ => bad "ffi_peek_word", "gffPeekWord"),
+     p ("ffi_peek_real", "(-> !Int !Word64 World (utuple World !Double))",
+        "a float (9), widened, or a double (10) at an address (address_peek_real)",
+        fn [c, a] => F.Real (#peekReal (!door) (int c, word a)) | _ => bad "ffi_peek_real", "gffPeekReal"),
+     p ("ffi_poke_int", "(-> !Int !Word64 !Int World World)",
+        "writes the low bits of an Int at an address as a type code of 1 to 6 says (address_poke_int)",
+        fn [c, a, n] => (#pokeInt (!door) (int c, word a, int n); F.Unit) | _ => bad "ffi_poke_int", "gffPokeInt"),
+     p ("ffi_poke_word", "(-> !Int !Word64 !Word64 World World)",
+        "writes a Word64 at an address as a type code of 7, 8 or 11 says (address_poke_word64)",
+        fn [c, a, w] => (#pokeWord64 (!door) (int c, word a, word w); F.Unit) | _ => bad "ffi_poke_word", "gffPokeWord"),
+     p ("ffi_poke_real", "(-> !Int !Word64 !Double World World)",
+        "writes a Double at an address as a float (9), narrowed, or a double (10) (address_poke_real)",
+        fn [c, a, d] => (#pokeReal (!door) (int c, word a, real d); F.Unit) | _ => bad "ffi_poke_real", "gffPokeReal"),
+     p ("ffi_peek_bytes", "(-> !Word64 !Int World (utuple World !Str))", "so many bytes at an address (address_peek_bytes)",
+        fn [a, n] => F.Str (#peekBytes (!door) (word a, int n)) | _ => bad "ffi_peek_bytes", "gffPeekBytes"),
+     p ("ffi_poke_bytes", "(-> !Word64 !Str World World)", "writes bytes at an address (address_poke_bytes)",
+        fn [a, s] => (#pokeBytes (!door) (word a, str s); F.Unit) | _ => bad "ffi_poke_bytes", "gffPokeBytes")]
 
   val family : F.family = {name = "ffi", prims = prims, midText = midText}
 end

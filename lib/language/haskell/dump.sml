@@ -117,6 +117,7 @@ struct
     | A.EParComp (e, bs) =>
         line (a, "EParComp", fn () => (exp e; List.app (fn qs => line (A.noAnn, "branch", fn () => List.app stmt qs)) bs))
     | A.EPostfixSec (e, q) => line (a, "EPostfixSec", fn () => (exp e; qop q))
+    | A.EPrefixNeg e => line (a, "EPrefixNeg", fn () => exp e)
     | A.EPun => leafLine (a, "EPun")
     | A.ERecWild => leafLine (a, "ERecWild")
     | A.ETyApp (e, t) => line (a, "ETyApp", fn () => (exp e; case t of SOME t => ty t | NONE => leafLine (A.noAnn, "wildcard")))

@@ -34,6 +34,7 @@
 - `Mono` (con): [HS_EVIDENCE](../sig/HS_EVIDENCE.md#con-mono)
 - `MonoLocalBinds` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-monolocalbinds)
 - `MonomorphismRestriction` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-monomorphismrestriction)
+- `MultilineStrings` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-multilinestrings)
 - `MultiParamTypeClasses` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-multiparamtypeclasses)
 
 ---

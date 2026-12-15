@@ -283,6 +283,15 @@ sig
      the Prelude's instance at that type. *)
   val rationalLit : env -> string * HsTypes.ty * HsEvidence.dict -> HsDsCore.texp
 
+  (* `negativeZero l` is the literal `l` without its sign where `l` is a
+     negative literal of the value zero (NegativeLiterals,
+     LexicalNegation).
+
+     Such a literal is the negation of the one without its sign, as GHC
+     has it (`GHC/Rename/Pat.hs`, Note [Negative zero]): so `-0.0` is a
+     negative zero at Double, and `-0` at Double too. *)
+  val negativeZero : HsAst.lit_ -> HsAst.lit_ option
+
   (* `stringLit chars` is a string literal of the code points `chars`.
 
      Its bytes in UTF-8 are unpacked lazily by the runtime's

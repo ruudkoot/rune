@@ -1,0 +1,3 @@
+Main.hs:7:12: error: expected the end of the module, found `<-`
+hint: `ScopedTypeVariables` would allow it: {-# LANGUAGE ScopedTypeVariables #-} or -XScopedTypeVariables
+status 1

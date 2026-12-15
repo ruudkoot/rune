@@ -10,7 +10,7 @@ ApplicativeDo	extension	ApplicativeDo	U	U
 Arrows	extension	Arrows	U	U
 AutoDeriveTypeable	extension	AutoDeriveTypeable	I	U
 BangPatterns	extension	BangPatterns	S	S
-BinaryLiterals	extension	BinaryLiterals	U	U
+BinaryLiterals	extension	BinaryLiterals	S	S
 BlockArguments	extension	BlockArguments	S	S
 CApiFFI	extension	CApiFFI	U	U
 CPP	extension	Cpp	S	S
@@ -57,7 +57,7 @@ GeneralisedNewtypeDeriving	alternate	GeneralizedNewtypeDeriving	S	S
 GeneralizedNewtypeDeriving	extension	GeneralizedNewtypeDeriving	S	S
 Haskell2010	edition	Haskell2010	E	-
 Haskell98	edition	Haskell98	E	-
-HexFloatLiterals	extension	HexFloatLiterals	U	U
+HexFloatLiterals	extension	HexFloatLiterals	S	S
 ImplicitParams	extension	ImplicitParams	U	U
 ImplicitPrelude	extension	ImplicitPrelude	S	U
 ImplicitStagePersistence	extension	ImplicitStagePersistence	I	U
@@ -69,7 +69,7 @@ InterruptibleFFI	extension	InterruptibleFFI	U	U
 JavaScriptFFI	extension	JavaScriptFFI	U	I
 KindSignatures	extension	KindSignatures	S	S
 LambdaCase	extension	LambdaCase	S	S
-LexicalNegation	extension	LexicalNegation	U	U
+LexicalNegation	extension	LexicalNegation	S	S
 LiberalTypeSynonyms	extension	LiberalTypeSynonyms	U	U
 LinearTypes	extension	LinearTypes	U	U
 ListTuplePuns	extension	ListTuplePuns	U	U
@@ -79,16 +79,16 @@ MonoLocalBinds	extension	MonoLocalBinds	S	S
 MonomorphismRestriction	extension	MonomorphismRestriction	S	S
 MultiParamTypeClasses	extension	MultiParamTypeClasses	S	S
 MultiWayIf	extension	MultiWayIf	U	U
-MultilineStrings	extension	MultilineStrings	U	U
+MultilineStrings	extension	MultilineStrings	S	S
 NPlusKPatterns	extension	NPlusKPatterns	S	S
 NamedDefaults	extension	NamedDefaults	U	U
 NamedFieldPuns	extension	NamedFieldPuns	S	S
 NamedWildCards	extension	NamedWildCards	U	U
-NegativeLiterals	extension	NegativeLiterals	U	U
-NondecreasingIndentation	extension	NondecreasingIndentation	U	U
+NegativeLiterals	extension	NegativeLiterals	S	S
+NondecreasingIndentation	extension	NondecreasingIndentation	S	S
 NullaryTypeClasses	extension	NullaryTypeClasses	U	U
-NumDecimals	extension	NumDecimals	U	U
-NumericUnderscores	extension	NumericUnderscores	U	U
+NumDecimals	extension	NumDecimals	S	S
+NumericUnderscores	extension	NumericUnderscores	S	S
 OrPatterns	extension	OrPatterns	S	S
 OverlappingInstances	extension	OverlappingInstances	S	S
 OverloadedLabels	extension	OverloadedLabels	U	U
@@ -145,7 +145,7 @@ UnboxedSums	extension	UnboxedSums	U	U
 UnboxedTuples	extension	UnboxedTuples	U	U
 UndecidableInstances	extension	UndecidableInstances	S	S
 UndecidableSuperClasses	extension	UndecidableSuperClasses	U	U
-UnicodeSyntax	extension	UnicodeSyntax	U	U
+UnicodeSyntax	extension	UnicodeSyntax	S	S
 UnliftedDatatypes	extension	UnliftedDatatypes	U	U
 UnliftedFFITypes	extension	UnliftedFFITypes	U	U
 UnliftedNewtypes	extension	UnliftedNewtypes	U	U

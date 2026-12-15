@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 63 of 63 entries documented |
+| Documentation | 64 of 64 entries documented |
 | Tests | not listed |
 | Source | [lib/language/haskell/desugar\_env\_sig.sml](../../../../../lib/language/haskell/desugar_env_sig.sml) |
 
@@ -119,6 +119,7 @@ sig
   val <a href="#val-superdict">superDict</a> : env -&gt; HsEvidence.dict * string * string -&gt; HsEvidence.dict
   val <a href="#val-integerlit">integerLit</a> : env -&gt; IntInf.int * HsTypes.ty * HsEvidence.dict -&gt; HsDsCore.texp
   val <a href="#val-rationallit">rationalLit</a> : env -&gt; string * HsTypes.ty * HsEvidence.dict -&gt; HsDsCore.texp
+  val <a href="#val-negativezero">negativeZero</a> : HsAst.lit_ -&gt; HsAst.lit_ option
   val <a href="#val-stringlit">stringLit</a> : int list -&gt; HsDsCore.texp
   val <a href="#val-fromstringlit">fromStringLit</a> : env -&gt; int list * HsTypes.ty * HsEvidence.dict -&gt; HsDsCore.texp
   val <a href="#val-tohaskell">toHaskell</a> : HsDsCore.texp * Core.ty -&gt; HsDsCore.texp
@@ -688,6 +689,20 @@ written `text` at the type `t`.
 It is `fromRational` of Ratio's `n :% d`, `n/d` its value in lowest
 terms (3.2), but a `Double` or a `Float` itself where `fractional` is
 the Prelude's instance at that type.
+
+### <a name="val-negativezero"></a>`negativeZero`
+
+```sml
+val negativeZero : HsAst.lit_ -> HsAst.lit_ option
+```
+
+`negativeZero l` is the literal `l` without its sign where `l` is a
+negative literal of the value zero (NegativeLiterals,
+LexicalNegation).
+
+Such a literal is the negation of the one without its sign, as GHC
+has it (`GHC/Rename/Pat.hs`, Note \[Negative zero\]): so `-0.0` is a
+negative zero at Double, and `-0` at Double too.
 
 ### <a name="val-stringlit"></a>`stringLit`
 

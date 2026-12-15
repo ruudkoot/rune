@@ -167,7 +167,7 @@
    ]
   },
   "CORE_INTERP": {
-   "doc": "The Core interpreter (the haskell98 roadmap, M8): Launchbury's natural\nsemantics of laziness as the specification, and Sestoft's machine as\nthe program, slow by design. A `let` puts a suspension in the heap; a\nvariable forced is evaluated once, under a marker that blackholes it,\nand updated with its value; a `case` waits on the stack for its\nscrutinee. Types are erased.\n\nIt is rhc's nearest reference: what the VM prints of a Core program, the\ninterpreter must print too. An exception that passes a suspension under\nevaluation puts the suspension back, so that it raises again when it is\nforced again; a suspension forced under its own evaluation raises\n`NonTermination`. The stack lives in the heap, so a deep recursion is a\nbound of the interpreter's and not the host's.\n\nA foreign call (Haskell 2010's chapter 8, CorePrimFfi) is made through\nRuneForeign, and a callback C makes during it runs its Haskell function\nin a machine of its own above the call's, sharing the heap, the steps\nand the bound of the depth: what it raises the call raises once C has\nreturned, as the compiled program's trampoline does (D31).\n\n",
+   "doc": "The Core interpreter (the haskell98 roadmap, M8): Launchbury's natural\nsemantics of laziness as the specification, and Sestoft's machine as\nthe program, slow by design. A `let` puts a suspension in the heap; a\nvariable forced is evaluated once, under a marker that blackholes it,\nand updated with its value; a `case` waits on the stack for its\nscrutinee. Types are erased.\n\nIt is rhc's nearest reference: what the VM prints of a Core program, the\ninterpreter must print too. An exception that passes a suspension under\nevaluation puts the suspension back, so that it raises again when it is\nforced again; a suspension forced under its own evaluation raises\n`NonTermination`. The stack lives in the heap, so a deep recursion is a\nbound of the interpreter's and not the host's.\n\nA foreign call (Haskell 2010's chapter 8, CorePrimFfi) is made through\nrhc's door to the VM's own primitives (src/rhc/address.sml, D29), and\na callback C makes during it runs its Haskell function in a machine of\nits own above the call's, sharing the heap, the steps and the bound of\nthe depth: what it raises the call raises once C has returned, as the\ncompiled program's trampoline does (D31).\n\n",
    "page": "sig/CORE_INTERP.md",
    "members": [
     {
@@ -283,13 +283,13 @@
    ]
   },
   "CORE_PRIM_FAMILY": {
-   "doc": "A family of Core's primitives, defined in a file of its own (the\nhaskell98 roadmap, M17, M18): each primitive with its type, what the\nCore interpreter does for it, and the Mid function Core to Mid lowers it\nto, defined in the family's Mid text. CorePrim lists each family's\nprimitives after its own, CoreInterp runs them and CoreToMid lowers\nthem, so that a family is added with no edit of any of the three but a\nline of CorePrim's.\n\nA primitive of a family takes arguments of `!Int`, `!Str`, `!Bool` and\n`!Double`, a function of them (the FFI's callbacks, CorePrimFfi), and\nthe state token where it is an action, and gives an `Int`, a `Str`, a\n`Bool` or a `Double`; an action gives `(utuple World T)` of one, or\n`World`.\n\n",
+   "doc": "A family of Core's primitives, defined in a file of its own (the\nhaskell98 roadmap, M17, M18): each primitive with its type, what the\nCore interpreter does for it, and the Mid function Core to Mid lowers it\nto, defined in the family's Mid text. CorePrim lists each family's\nprimitives after its own, CoreInterp runs them and CoreToMid lowers\nthem, so that a family is added with no edit of any of the three but a\nline of CorePrim's.\n\nA primitive of a family takes arguments of `!Int`, `!Str`, `!Bool`,\n`!Double` and `!Word64`, a function of them (the FFI's callbacks,\nCorePrimFfi), and the state token where it is an action, and gives an\n`Int`, a `Str`, a `Bool`, a `Double` or a `Word64`; an action gives\n`(utuple World T)` of one, or `World`.\n\n",
    "page": "sig/CORE_PRIM_FAMILY.md",
    "members": [
     {
      "kind": "datatype",
      "name": "value",
-     "spec": "datatype value = Int of int | Str of string | Bool of bool | Unit | Real of real | Fun of value list -> value",
+     "spec": "datatype value = Int of int | Str of string | Bool of bool | Unit | Real of real | Word of Word64.word\n               | Fun of value list -> value",
      "doc": "An argument or a result of a primitive of a family.\n\nA function argument is given its arguments, the state token left\nout, and gives its result, the token left out; the interpreter runs\nit, and what it raises passes through `run` to the interpreter\n(CoreInterp).\n\n",
      "page": "sig/CORE_PRIM_FAMILY.md#type-value"
     },
@@ -828,7 +828,7 @@
     {
      "kind": "datatype",
      "name": "exp_",
-     "spec": "datatype exp_ =\n    EVar of name\n  | ECon of name\n  | ELit of lit\n  | EApp of exp * exp\n  | ESeq of expitem list\n  | ELam of pat list * exp\n  | ELet of decl list * exp\n  | EIf of exp * exp * exp\n  | ECase of exp * alt list\n  | EDo of stmt list\n  | ETuple of exp list\n  | EParen of exp\n  | EList of exp list\n  | EEnum of exp * exp option * exp option\n  | EComp of exp * stmt list\n  | ELeftSec of exp * qop\n  | ERightSec of qop * exp\n  | ERecCon of name * (name * exp) list\n  | ERecUpd of exp * (name * exp) list\n  | ESig of exp * ty option * ty\n  | ELamCase of alt list\n  | ELamCases of alt list\n  | ETupleSec of exp option list\n  | EParComp of exp * stmt list list\n  | EPostfixSec of exp * qop\n  | EPun\n  | ERecWild\n  | ETyApp of exp * ty option",
+     "spec": "datatype exp_ =\n    EVar of name\n  | ECon of name\n  | ELit of lit\n  | EApp of exp * exp\n  | ESeq of expitem list\n  | ELam of pat list * exp\n  | ELet of decl list * exp\n  | EIf of exp * exp * exp\n  | ECase of exp * alt list\n  | EDo of stmt list\n  | ETuple of exp list\n  | EParen of exp\n  | EList of exp list\n  | EEnum of exp * exp option * exp option\n  | EComp of exp * stmt list\n  | ELeftSec of exp * qop\n  | ERightSec of qop * exp\n  | ERecCon of name * (name * exp) list\n  | ERecUpd of exp * (name * exp) list\n  | ESig of exp * ty option * ty\n  | ELamCase of alt list\n  | ELamCases of alt list\n  | ETupleSec of exp option list\n  | EParComp of exp * stmt list list\n  | EPostfixSec of exp * qop\n  | EPrefixNeg of exp\n  | EPun\n  | ERecWild\n  | ETyApp of exp * ty option",
      "doc": "The forms of an expression.\n\n",
      "page": "sig/HS_AST.md#type-exp_"
     },
@@ -2241,6 +2241,13 @@
     },
     {
      "kind": "val",
+     "name": "negativeZero",
+     "spec": "val negativeZero : HsAst.lit_ -> HsAst.lit_ option",
+     "doc": "`negativeZero l` is the literal `l` without its sign where `l` is a\nnegative literal of the value zero (NegativeLiterals,\nLexicalNegation).\n\nSuch a literal is the negation of the one without its sign, as GHC\nhas it (`GHC/Rename/Pat.hs`, Note \\[Negative zero\\]): so `-0.0` is a\nnegative zero at Double, and `-0` at Double too.\n\n",
+     "page": "sig/HS_DS_ENV.md#val-negativezero"
+    },
+    {
+     "kind": "val",
      "name": "stringLit",
      "spec": "val stringLit : int list -> HsDsCore.texp",
      "doc": "`stringLit chars` is a string literal of the code points `chars`.\n\nIts bytes in UTF-8 are unpacked lazily by the runtime's\n`primUnpackString` (D24's A).\n\n",
@@ -2277,7 +2284,7 @@
    ]
   },
   "HS_DS_FOREIGN": {
-   "doc": "A foreign import's Core (the Report's 8.4 and 8.5; the haskell2010\nroadmap's M15, D31 and D32's A): a value over CorePrimFfi's primitives,\nwhich the VMs run over Rune's `foreign` and `foreign_callback`, and\nCore's interpreter over RuneForeign (D33's (ii)).\n\nAn argument is forced, left to right, when the call is made (\"External\nfunctions are strict in all arguments\", 8.4.2), taken through the\nnewtypes at its head to its basic foreign type and Core's\nrepresentation of it, and encoded in nine bytes, its type code and its\nvalue's eight. An IO import is an action that threads the state token;\na pure one makes its call with `real_world`'s, as `unsafe_perform_io`\ndoes, when its value is demanded. A static import's prepared call, and\nan `&` import's address, is a value of the top level of its own, made\nonce: the symbol looked up in the program's own namespace (G02), then\nin each library rhc's options name (`libraries`), in order, an IOError\nwhere none has it. A `dynamic` import prepares the call of its\nfunction pointer at each call, and releases it after. A `wrapper` makes\na callback whose trampoline (D31's, CorePrimFfi's) decodes the\narguments, runs the function, and encodes its result.\n\n",
+   "doc": "A foreign import's Core (the Report's 8.4 and 8.5; the haskell2010\nroadmap's M15, M16, D29, D31 and D32's A): a value over CorePrimFfi's\nprimitives, which the VMs run over Rune's `foreign`,\n`foreign_callback` and raw addresses, and Core's interpreter over the\nsame primitives through rhc's door (D33's (ii)).\n\nAn argument is forced, left to right, when the call is made (\"External\nfunctions are strict in all arguments\", 8.4.2), taken through the\nnewtypes at its head to its basic foreign type and Core's\nrepresentation of it (an Int, or a Word64 for Int64, Word64 and a\npointer's address), and encoded in nine bytes, its type code and its\nvalue's eight. A call is made by addresses (`address_call`): a `Ptr`\nor a `FunPtr` is given C as its address, and C's pointer comes back as\none. An IO import is an action that threads the state token; a pure\none makes its call with `real_world`'s, as `unsafe_perform_io` does,\nwhen its value is demanded. A static import's prepared call, and an `&`\nimport's address, is a value of the top level of its own, made once:\nthe symbol looked up in the program's own namespace (G02), then in each\nlibrary rhc's options name (`libraries`), in order, an IOError where\nnone has it. A `dynamic` import adopts its function pointer's address\nand prepares a call on it at each call (G07), and releases both after.\nA `wrapper` makes a callback whose trampoline (D31's, CorePrimFfi's)\ndecodes the arguments, a pointer's address taken while it runs, runs\nthe function, and encodes its result, a pointer as an identity adopted;\nthe wrapper's `FunPtr` is the callback's thunk's address.\n\n",
    "page": "sig/HS_DS_FOREIGN.md",
    "members": [
     {
@@ -2291,7 +2298,7 @@
      "kind": "val",
      "name": "libraries",
      "spec": "val libraries : string list ref",
-     "doc": "`libraries` is the libraries rhc's options name, in order, by the\nnames RuneForeign opens them by.\n\nA static import's symbol is looked for in them after the program's\nown namespace.\n\n",
+     "doc": "`libraries` is the libraries rhc's options name, in order, by the\nnames Rune's foreign layer opens them by.\n\nA static import's symbol is looked for in them after the program's\nown namespace.\n\n",
      "page": "sig/HS_DS_FOREIGN.md#val-libraries"
     },
     {
@@ -2827,7 +2834,7 @@
     {
      "kind": "datatype",
      "name": "feature",
-     "spec": "datatype feature =\n    AllowAmbiguousTypes\n  | BangPatterns\n  | BlockArguments\n  | ConstrainedClassMethods\n  | Cpp\n  | CycleDefaultScc\n  | DatatypeContexts\n  | DeriveAnyClass\n  | DefaultSignatures\n  | DeriveFunctor\n  | DerivingStrategies\n  | DerivingVia\n  | DisambiguateRecordFields\n  | DoAndIfThenElse\n  | DuplicateRecordFields\n  | EmptyDataDecls\n  | EmptyDataDeriving\n  | ExplicitForAll\n  | FieldSelectors\n  | FlexibleContexts\n  | FlexibleInstances\n  | ForeignFunctionInterface\n  | FunctionalDependencies\n  | GADTSyntax\n  | GeneralizedNewtypeDeriving\n  | HierarchicalModules\n  | ImportQualifiedPost\n  | InstanceSigs\n  | KindSignatures\n  | LambdaCase\n  | MonoLocalBinds\n  | MonomorphismRestriction\n  | MultiParamTypeClasses\n  | NamedFieldPuns\n  | NPlusKPatterns\n  | OrPatterns\n  | OverlappingInstances\n  | OverloadedStrings\n  | ParallelListComp\n  | PatternGuards\n  | PostfixOperators\n  | RecordWildCards\n  | RelaxedPolyRec\n  | ScopedTypeVariables\n  | ShebangLine\n  | StandaloneDeriving\n  | StarIsType\n  | Strict\n  | StrictData\n  | TraditionalRecordSyntax\n  | TupleSections\n  | TypeApplications\n  | TypeSynonymInstances\n  | UndecidableInstances\n  | ViewPatterns",
+     "spec": "datatype feature =\n    AllowAmbiguousTypes\n  | BangPatterns\n  | BinaryLiterals\n  | BlockArguments\n  | ConstrainedClassMethods\n  | Cpp\n  | CycleDefaultScc\n  | DatatypeContexts\n  | DeriveAnyClass\n  | DefaultSignatures\n  | DeriveFunctor\n  | DerivingStrategies\n  | DerivingVia\n  | DisambiguateRecordFields\n  | DoAndIfThenElse\n  | DuplicateRecordFields\n  | EmptyDataDecls\n  | EmptyDataDeriving\n  | ExplicitForAll\n  | FieldSelectors\n  | FlexibleContexts\n  | FlexibleInstances\n  | ForeignFunctionInterface\n  | FunctionalDependencies\n  | GADTSyntax\n  | GeneralizedNewtypeDeriving\n  | HexFloatLiterals\n  | HierarchicalModules\n  | ImportQualifiedPost\n  | InstanceSigs\n  | KindSignatures\n  | LambdaCase\n  | LexicalNegation\n  | MonoLocalBinds\n  | MonomorphismRestriction\n  | MultiParamTypeClasses\n  | MultilineStrings\n  | NamedFieldPuns\n  | NPlusKPatterns\n  | NegativeLiterals\n  | NondecreasingIndentation\n  | NumDecimals\n  | NumericUnderscores\n  | OrPatterns\n  | OverlappingInstances\n  | OverloadedStrings\n  | ParallelListComp\n  | PatternGuards\n  | PostfixOperators\n  | RecordWildCards\n  | RelaxedPolyRec\n  | ScopedTypeVariables\n  | ShebangLine\n  | StandaloneDeriving\n  | StarIsType\n  | Strict\n  | StrictData\n  | TraditionalRecordSyntax\n  | TupleSections\n  | TypeApplications\n  | TypeSynonymInstances\n  | UndecidableInstances\n  | UnicodeSyntax\n  | ViewPatterns",
      "doc": "A rule a stage of rhc tests, which a module's language has or not.\n\nHaskell 2010's are on in its edition, Haskell 98's n+k patterns in\nHaskell 98's, and the Reports' rules that GHC names (DatatypeContexts,\nFieldSelectors, TraditionalRecordSyntax, MonomorphismRestriction, and\nStarIsType, the kind of types as `*`) in both, so that only their `No`\nforms change a module; the setting of a cycle, its one `default`, is\nrhc's own option, set from the command line alone (the roadmap's D8),\nand a cycle's modules agree on it. The extensions (the roadmap's M19,\nM21, M22, M23, M24 and M27) are off unless a module asks for them;\nturning on MultiParamTypeClasses turns on ConstrainedClassMethods,\nFunctionalDependencies MultiParamTypeClasses and so\nConstrainedClassMethods, FlexibleInstances TypeSynonymInstances,\nScopedTypeVariables ExplicitForAll, RecordWildCards and\nDuplicateRecordFields DisambiguateRecordFields, and Strict StrictData,\nas GHC's implications do.\n\n",
      "page": "sig/HS_LANGUAGE.md#type-feature"
     },
@@ -3023,7 +3030,7 @@
    ]
   },
   "HS_LAYOUT": {
-   "doc": "The layout algorithm of Haskell 98, the function `L` of the Report's\nsection 9.3, run on demand: the parser pulls one token at a time, so\nthat when it takes an implicit close, the side condition\n`parse-error(t)` of the equation for `t`, the stack of layout contexts\nis that of the point it has reached and nothing past that token has\nbeen laid out (the haskell98 roadmap's D27).\n\nThe equations and where they are kept:\n\n- `<n>` with `m = n`, `n < m`, and otherwise: a token first on its line;\n- `{n}` with `n > m`, `n > 0`, and otherwise: a token after `let`,\n  `where`, `do` or `of` that is not `{`, and the first of a module that\n  is neither `{` nor `module`; an empty block makes the next token's\n  `{n}` an `<n>`. Under LambdaCase, the `case` of `\\case` and the\n  `cases` of `\\cases` open a block too, as GHC's layout opens one;\n- `}` with an explicit context on top, `{`, and the end of the input:\n  `advance`;\n- `t` with an implicit context on top and `parse-error(t)`:\n  `closeImplicit`, which the parser calls.\n\nIt makes two readings of the roadmap's evidence (`results/E9/readings.md`):\nR2, an explicit `}` may close an implicit block, as section 2.7 reads,\nwhere 9.3's Note 3 alone would refuse it; and R3, a block opens only\nat a column strictly greater than the enclosing one, so that a `do`\nat the column of its context is empty.\n\nThere is one stream at a time: `start` begins it, and the parser reads\nand moves it.\n\n",
+   "doc": "The layout algorithm of Haskell 98, the function `L` of the Report's\nsection 9.3, run on demand: the parser pulls one token at a time, so\nthat when it takes an implicit close, the side condition\n`parse-error(t)` of the equation for `t`, the stack of layout contexts\nis that of the point it has reached and nothing past that token has\nbeen laid out (the haskell98 roadmap's D27).\n\nThe equations and where they are kept:\n\n- `<n>` with `m = n`, `n < m`, and otherwise: a token first on its line;\n- `{n}` with `n > m`, `n > 0`, and otherwise: a token after `let`,\n  `where`, `do` or `of` that is not `{`, and the first of a module that\n  is neither `{` nor `module`; an empty block makes the next token's\n  `{n}` an `<n>`. Under LambdaCase, the `case` of `\\case` and the\n  `cases` of `\\cases` open a block too, as GHC's layout opens one;\n- `}` with an explicit context on top, `{`, and the end of the input:\n  `advance`;\n- `t` with an implicit context on top and `parse-error(t)`:\n  `closeImplicit`, which the parser calls.\n\nIt makes two readings of the roadmap's evidence (`results/E9/readings.md`):\nR2, an explicit `}` may close an implicit block, as section 2.7 reads,\nwhere 9.3's Note 3 alone would refuse it; and R3, a block opens only\nat a column strictly greater than the enclosing one, so that a `do`\nat the column of its context is empty; but under\nNondecreasingIndentation a `do` block opens at the column of the\nblock around it too (`n >= m`), as GHC's layout does for `do`\n(new\\_layout\\_context, in GHC's GHC/Parser/Lexer.x), and no other\nblock.\n\nThere is one stream at a time: `start` begins it, and the parser reads\nand moves it.\n\n",
    "page": "sig/HS_LAYOUT.md",
    "members": [
     {
@@ -3134,7 +3141,7 @@
      "kind": "type",
      "name": "options",
      "spec": "type options = {language : HsLanguage.t}",
-     "doc": "How to read: the language of the module read (HsLanguage).\n\nThe lexer tests its HierarchicalModules: a dotted module name, such as\nData.List, read as one qualifier, which Haskell 98's `modid` is not\n(the haskell98 roadmap's D35, Haskell 2010's 5.1).\n\n",
+     "doc": "How to read: the language of the module read (HsLanguage).\n\nThe lexer tests its HierarchicalModules: a dotted module name, such as\nData.List, read as one qualifier, which Haskell 98's `modid` is not\n(the haskell98 roadmap's D35, Haskell 2010's 5.1); and GHC's lexical\nextensions (the haskell2010 roadmap's M19), as GHC 9.14.1's\nGHC/Parser/Lexer.x has them: BinaryLiterals' `0b`, HexFloatLiterals' `0x1.8p4`,\nNumericUnderscores' `1_000`; NegativeLiterals' and LexicalNegation's\nnegative literal, a `-` and a digit after no closing token, its value\nand its text with the sign; LexicalNegation's `PREFIXMINUS`, the\nother `-` a `VARSYM`; MultilineStrings' `\"\"\"`; and UnicodeSyntax's\nsymbols for `::`, `=>`, `->` and `<-`, and for `forall` where\nExplicitForAll is on (refused where it is off), refusing that for the\nlinear arrow, which rhc does not support. Each changes how some valid\nprogram of the Report is read, so a module without it is read as the\nReport reads it.\n\n",
      "page": "sig/HS_LEXER.md#type-options"
     },
     {
@@ -4030,7 +4037,7 @@
     {
      "kind": "datatype",
      "name": "token",
-     "spec": "datatype token =\n    VARID of string\n  | CONID of string\n  | QVARID of string * string\n  | QCONID of string * string\n  | VARSYM of string\n  | CONSYM of string\n  | QVARSYM of string * string\n  | QCONSYM of string * string\n  | INTEGER of IntInf.int * string\n  | FLOAT of string\n  | CHAR of int * string\n  | STRING of int list * string\n  | LPAREN | RPAREN | COMMA | SEMI | LBRACKET | RBRACKET | BACKQUOTE | LBRACE\n  | RBRACE\n  | DOTDOT | COLON | DCOLON | EQUALS | BACKSLASH | BAR | LARROW | RARROW | AT | TILDE\n  | DARROW\n  | CASE | CLASS | DATA | DEFAULT | DERIVING | DO | ELSE | IF | IMPORT | IN | INFIX\n  | INFIXL | INFIXR | INSTANCE | LET | MODULE | NEWTYPE | OF | THEN | TYPE | WHERE\n  | UNDERSCORE\n  | FOREIGN\n  | BANG\n  | VLBRACE\n  | VSEMI\n  | VRBRACE\n  | EOF",
+     "spec": "datatype token =\n    VARID of string\n  | CONID of string\n  | QVARID of string * string\n  | QCONID of string * string\n  | VARSYM of string\n  | CONSYM of string\n  | QVARSYM of string * string\n  | QCONSYM of string * string\n  | INTEGER of IntInf.int * string\n  | FLOAT of string\n  | CHAR of int * string\n  | STRING of int list * string\n  | LPAREN | RPAREN | COMMA | SEMI | LBRACKET | RBRACKET | BACKQUOTE | LBRACE\n  | RBRACE\n  | DOTDOT | COLON | DCOLON | EQUALS | BACKSLASH | BAR | LARROW | RARROW | AT | TILDE\n  | DARROW\n  | CASE | CLASS | DATA | DEFAULT | DERIVING | DO | ELSE | IF | IMPORT | IN | INFIX\n  | INFIXL | INFIXR | INSTANCE | LET | MODULE | NEWTYPE | OF | THEN | TYPE | WHERE\n  | UNDERSCORE\n  | FOREIGN\n  | BANG\n  | PREFIXMINUS\n  | VLBRACE\n  | VSEMI\n  | VRBRACE\n  | EOF",
      "doc": "A lexeme. A qualified name is its qualifier and its name; a literal\nkeeps its value and its text as written.\n\n",
      "page": "sig/HS_TOKEN.md#type-token"
     },
@@ -4089,6 +4096,13 @@
      "spec": "val plain : token -> token",
      "doc": "`plain t` is the written token that layout's `t` stands for, and `t`\nwhen it is not layout's.\n\n",
      "page": "sig/HS_TOKEN.md#val-plain"
+    },
+    {
+     "kind": "val",
+     "name": "floating",
+     "spec": "val floating : string -> {negative : bool, mantissa : IntInf.int, exponent : IntInf.int, binary : bool}",
+     "doc": "`floating s` is the value of the text `s` of a `FLOAT`: its sign,\nand `m` and `e` where it is `m * 10 ^ e`, or `m * 2 ^ e`.\n\nThe second is a hexadecimal literal's (HexFloatLiterals, `binary`);\nunderscores (NumericUnderscores) are passed over.\n\n`e` is the exponent written less the digits after the point, each\nof 4 bits in a hexadecimal literal, as GHC reads it\n(`GHC/Utils/Misc.hs`, readSignificandExponentPair).\n\n",
+     "page": "sig/HS_TOKEN.md#val-floating"
     }
    ]
   },

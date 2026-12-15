@@ -5,9 +5,10 @@
 
    Each program is compiled with `--language=haskell2010` over a farm of
    share/rhc with tests/hs/ffi/share laid over it: the test's sliver of
-   Foreign.* (FfiSliver, Data.Int and Data.Word, E10's prototype's), C's
-   types as newtypes of Int and storage over CorePrimFfi's identities, which
-   M14 and M16 replace.
+   Foreign.* (FfiSliver, E10's prototype's), C's types as newtypes of
+   Data.Int's and Data.Word's and C's strings, which M16b and M16c replace,
+   over the library's Foreign.Ptr, Foreign.Storable and
+   Foreign.Marshal.Alloc (M16a).
 
    - `hs/ffi/programs/NAME`: each program of tests/hs/ffi/programs, a
      directory of its Main.hs and modules, compiled and run in each of its
@@ -19,7 +20,8 @@
      `expected`, its standard output, its standard error's lines marked
      `stderr: `, then `status N`. E10's matrix programs (results/E10), the
      exceptions of callbacks, TwoUnits' pending exception across units,
-     Opt's seven configurations, and imports of each basic type.
+     Opt's seven configurations, imports of each basic type, Int64's and
+     Word64's among them (Wide), and pointers as addresses (Gaps, FarPeek).
    - `hs/ffi/refused/NAME`: each program of tests/hs/ffi/refused, refused
      by rhc: what it prints and its status, `expected`, the same by units
      and `--whole` (8.4.2's visibility crosses the interfaces). Its `flags`,
@@ -238,7 +240,7 @@ struct
       fun held t = case HsConformance.language2010 () of SOME why => Test.pending why t | NONE => t
     in
       tagged (["hs"] @ components)
-        ((Test.requires ["ffi-runtime"] o Test.needs ["bin/rhc", "bin/runevm"])
+        ((Test.requires ["ffi-runtime"] o Test.needs ["bin/rhc", "bin/runevm", "bin/runevm-stack"])
            (Test.describe "hs/ffi" (List.map (held o tagged ["check"]) (programs @ refused @ [cost]))))
     end
 

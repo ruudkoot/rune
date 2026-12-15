@@ -13,6 +13,7 @@ struct
     | CASE | CLASS | DATA | DEFAULT | DERIVING | DO | ELSE | IF | IMPORT | IN | INFIX
     | INFIXL | INFIXR | INSTANCE | LET | MODULE | NEWTYPE | OF | THEN | TYPE | WHERE | UNDERSCORE
     | FOREIGN | BANG
+    | PREFIXMINUS
     | VLBRACE | VSEMI | VRBRACE
     | EOF
 
@@ -77,12 +78,18 @@ struct
     | INFIX => "infix" | INFIXL => "infixl" | INFIXR => "infixr"
     | INSTANCE => "instance" | LET => "let" | MODULE => "module"
     | NEWTYPE => "newtype" | OF => "of" | THEN => "then" | TYPE => "type"
-    | WHERE => "where" | UNDERSCORE => "_" | FOREIGN => "foreign" | BANG => "!"
+    | WHERE => "where" | UNDERSCORE => "_" | FOREIGN => "foreign" | BANG => "!" | PREFIXMINUS => "-"
     | VLBRACE => "{v" | VSEMI => "v;" | VRBRACE => "v}"
     | EOF => "<eof>"
 
   (* a long literal is cut, so that a message stays a line *)
   fun cut s = if size s > 40 then String.substring (s, 0, 37) ^ "..." else s
+
+  (* a multiline string (MultilineStrings) by its first line *)
+  fun firstLine s =
+    case CharVector.findi (fn (_, c) => c = #"\n" orelse c = #"\r" orelse c = #"\012") s of
+      SOME (k, _) => String.substring (s, 0, k) ^ "..."
+    | NONE => s
 
   fun describe t =
     case t of
@@ -90,7 +97,7 @@ struct
     | VSEMI => "a new line at the indentation of its layout block"
     | VRBRACE => "the end of a layout block"
     | EOF => "the end of the input"
-    | STRING (_, s) => "the string " ^ cut s
+    | STRING (_, s) => "the string " ^ cut (if String.isPrefix "\"\"\"" s then firstLine s else s)
     | INTEGER (_, s) => "the number " ^ cut s
     | FLOAT s => "the number " ^ cut s
     | CHAR (_, s) => "the character " ^ s
@@ -102,4 +109,34 @@ struct
     | VSEMI => SEMI
     | VRBRACE => RBRACE
     | _ => t
+
+  fun floating s =
+    let
+      val negative = size s > 0 andalso String.sub (s, 0) = #"-"
+      val body = String.translate (fn #"_" => "" | c => String.str c) (if negative then String.extract (s, 1, NONE) else s)
+      val binary = size body > 1 andalso (String.sub (body, 1) = #"x" orelse String.sub (body, 1) = #"X")
+      val digits = if binary then String.extract (body, 2, NONE) else body
+      fun isExp c = if binary then c = #"p" orelse c = #"P" else c = #"e" orelse c = #"E"
+      fun cut (str, p) =
+        case CharVector.findi (fn (_, c) => p c) str of
+          SOME (k, _) => (String.substring (str, 0, k), String.extract (str, k + 1, NONE))
+        | NONE => (str, "")
+      val (mant, ex) = cut (digits, isExp)
+      val (whole, frac) = cut (mant, fn c => c = #".")
+      fun digit c = if Char.isDigit c then Char.ord c - 48 else Char.ord (Char.toLower c) - 87
+      fun num (base, str) =
+        CharVector.foldl (fn (c, acc) => IntInf.+ (IntInf.* (acc, IntInf.fromInt base), IntInf.fromInt (digit c)))
+                         (IntInf.fromInt 0) str
+      val e =
+        if ex = "" then IntInf.fromInt 0
+        else
+          case String.sub (ex, 0) of
+            #"-" => IntInf.~ (num (10, String.extract (ex, 1, NONE)))
+          | #"+" => num (10, String.extract (ex, 1, NONE))
+          | _ => num (10, ex)
+      val shift = IntInf.fromInt (size frac * (if binary then 4 else 1))
+    in
+      {negative = negative, mantissa = num (if binary then 16 else 10, whole ^ frac), exponent = IntInf.- (e, shift),
+       binary = binary}
+    end
 end

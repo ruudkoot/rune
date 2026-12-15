@@ -161,8 +161,8 @@ h_get_echo        :: Int -> IO Int
 h_set_echo        :: Int -> Bool -> IO Int
 
 -- The pointers of Haskell 2010's FFI, basic foreign types (8.4.2), which
--- Foreign.Ptr exports abstractly (31): here a resource's identity of Rune's
--- foreign layer, 0 for none, as the family CorePrimFfi passes them (the
--- haskell2010 roadmap's M15; M16 makes them addresses, D29).
-newtype Ptr a     =  Ptr Int
-newtype FunPtr a  =  FunPtr Int
+-- Foreign.Ptr exports abstractly (35): a native address, a Word64's 64
+-- bits, 0 for C's NULL, as the family CorePrimFfi passes them and D29's
+-- primitives read and write at them (the haskell2010 roadmap's M16).
+newtype Ptr a     =  Ptr Word64
+newtype FunPtr a  =  FunPtr Word64

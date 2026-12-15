@@ -134,6 +134,11 @@ struct
      for each file: what a feature allows is the module's own *)
   val language = ref (HsLanguage.ofEdition HsLanguage.Haskell98)
   fun on f = HsLanguage.has (!language, f)
+  (* the module's LexicalNegation, under which a `VARSYM "-"` is an
+     operator and never a negation, and its NumDecimals, which `literal`
+     reads: set with `language` *)
+  val lexicalNeg = ref false
+  val numDecimals = ref false
 
   (* a construct an extension would read, which a module lacking it leaves
      unread where it starts, so that the module's body ends there: the
@@ -198,6 +203,11 @@ struct
     case t of
       T.VARSYM "!" => if lacking HsLanguage.BangPatterns then SOME (HsLanguage.One "BangPatterns") else NONE
     | _ => NONE
+
+  (* a `::` after a pattern in parentheses: a pattern's signature, which
+     ScopedTypeVariables allows *)
+  fun patSigned t =
+    if t = T.DCOLON andalso lacking HsLanguage.ScopedTypeVariables then SOME (HsLanguage.One "ScopedTypeVariables") else NONE
 
   (* what would allow the construct left unread at the token found, where
      the module's body ends at it *)
@@ -378,6 +388,11 @@ struct
           if on HsLanguage.StarIsType then (advance (); A.K (ann s, A.KStar))
           else fail ("`*` in a kind, with StarIsType off: `*` is then an operator, and the kind of types has no "
                      ^ "other name here (no module has Data.Kind's `Type`)")
+      (* UnicodeSyntax's star, U+2605, which is `*` where StarIsType is on *)
+      | T.VARSYM "\226\152\133" =>
+          if not (on HsLanguage.UnicodeSyntax) then expected ("a kind, `*` or `k1 -> k2`", "")
+          else if on HsLanguage.StarIsType then (advance (); A.K (ann s, A.KStar))
+          else fail ("`\226\152\133` in a kind, with StarIsType off: it is then an operator, as `*` is")
       | T.LPAREN =>
           (advance ();
            let val k = kind ()
@@ -553,11 +568,15 @@ struct
     end
 
   (* [forall tyvar ... .] [context =>] type: a signature's type, its
-     `forall` under ExplicitForAll (M24), the context then inside it *)
+     `forall` under ExplicitForAll (M24), the context then inside it;
+     without the name `forall` is a type variable, and a `.` after the type
+     it begins is left unread, with the hint (D11) *)
   fun sigtype () : A.ty option * A.ty =
     case !cur of
       T.VARID "forall" =>
-        if not (on HsLanguage.ExplicitForAll) then ctype ()
+        if not (on HsLanguage.ExplicitForAll) then
+          let val r = ctype ()
+          in if !cur = T.VARSYM "." then leave (HsLanguage.One "ExplicitForAll") else (); r end
         else
           let
             val s = mark ()
@@ -589,7 +608,26 @@ struct
     | T.BANG => true
     | _ => false
 
-  fun isMinus t = case t of T.VARSYM "-" => true | _ => false
+  (* a `-` of 3.4's negation; under LexicalNegation only the lexer's
+     `PREFIXMINUS` is *)
+  fun isMinus t = case t of T.VARSYM "-" => not (!lexicalNeg) | _ => false
+
+  (* NumDecimals' integer of a floating literal's text: where its exponent,
+     less its fraction's digits, is -100 to 100 and its value integral, as
+     GHC's renamer has it (`GHC/Rename/Pat.hs`, generalizeOverLitVal) *)
+  fun numDecimal text =
+    let
+      val {negative, mantissa, exponent, binary} = T.floating text
+      val base = IntInf.fromInt (if binary then 2 else 10)
+      fun signed v = if negative then IntInf.~ v else v
+    in
+      if IntInf.< (exponent, IntInf.fromInt ~100) orelse IntInf.> (exponent, IntInf.fromInt 100) then NONE
+      else if IntInf.>= (exponent, IntInf.fromInt 0) then
+        SOME (signed (IntInf.* (mantissa, IntInf.pow (base, IntInf.toInt exponent))))
+      else
+        let val d = IntInf.pow (base, IntInf.toInt (IntInf.~ exponent))
+        in if IntInf.mod (mantissa, d) = IntInf.fromInt 0 then SOME (signed (IntInf.div (mantissa, d))) else NONE end
+    end
 
   fun literal ctx : A.lit =
     let
@@ -597,7 +635,10 @@ struct
       val l =
         case !cur of
           T.INTEGER (n, s) => A.LInt (n, s)
-        | T.FLOAT s => A.LFloat s
+        | T.FLOAT s =>
+            (case if !numDecimals then numDecimal s else NONE of
+               SOME n => A.LInt (n, s)
+             | NONE => A.LFloat s)
         | T.CHAR (c, s) => A.LChar (c, s)
         | T.STRING (cs, s) => A.LString (cs, s)
         | _ => expected ("a literal", ctx)
@@ -772,7 +813,7 @@ struct
               case !cur of
                 T.COMMA => (advance (); more (viewPat sigPat :: acc))
               | T.RPAREN => (advance (); List.rev acc)
-              | _ => expectedOr ("`,` or `)`", "in a tuple pattern", viewWanted)
+              | _ => expectedOr ("`,` or `)`", "in a tuple pattern", fn t => case patSigned t of NONE => viewWanted t | h => h)
           in
             mkP s (A.PTuple (more [p]))
           end
@@ -793,7 +834,7 @@ struct
           else
             expectedOr ("`,` or `)`", "in a pattern in parentheses",
                         fn T.SEMI => SOME (HsLanguage.One "OrPatterns") | T.VSEMI => SOME (HsLanguage.One "OrPatterns")
-                         | t => viewWanted t)
+                         | t => (case patSigned t of NONE => viewWanted t | h => h))
     end
 
   (* an operand: - and a numeric literal, or a run of apats *)
@@ -842,7 +883,7 @@ struct
         failAt (na, "in a pattern, the variable `" ^ name ^ "` applied to arguments: only a constructor can be")
     | A.PJux _ => failAt (sp, "in a pattern, arguments applied to something other than a constructor")
     | A.PSeq [A.PA (A.P (va, A.PVar v)), A.PO (A.VarOp (A.Name (pa, {qual = "", name = "+"}))),
-              A.PA (A.P (ka, A.PLit (k as A.Lit (_, A.LInt (kv, _)))))] =>
+              A.PA (A.P (ka, A.PLit (k as A.Lit (_, A.LInt (kv, ktext)))))] =>
         if not nk then failAt (sp, "an n+k pattern where only an atomic pattern or a constructor's may stand")
         (* Haskell 2010 removed them (its preface), and -XNoNPlusKPatterns turns them off *)
         else if not (on HsLanguage.NPlusKPatterns) then
@@ -852,7 +893,9 @@ struct
                               | HsLanguage.Haskell98 => "an n+k pattern, with NPlusKPatterns turned off",
                               HsLanguage.One "NPlusKPatterns"))
         (* 3.17.2's positive integer literal, over the grammar's integer (R15, as Hugs) *)
-        else if kv = IntInf.fromInt 0 then failAt (ka, "an n+k pattern's k is a positive integer literal (3.17.2), and 0 is not")
+        else if IntInf.<= (kv, IntInf.fromInt 0) then
+          failAt (ka, "an n+k pattern's k is a positive integer literal (3.17.2), and " ^
+                      (if kv = IntInf.fromInt 0 then "0" else ktext) ^ " is not")
         else A.P (absorb (sp, mergeToks (toksOf va, mergeToks (toksOf pa, toksOf ka))), A.PNPlusK (v, k))
     | A.PSeq items =>
         A.P (sp, A.PSeq (List.map
@@ -912,14 +955,14 @@ struct
     | T.INTEGER _ => true | T.FLOAT _ => true | T.CHAR _ => true | T.STRING _ => true
     | T.LPAREN => true | T.LBRACKET => true
     | T.LET => true | T.IF => true | T.CASE => true | T.DO => true | T.BACKSLASH => true
-    | T.VARSYM "-" => true
+    | T.VARSYM "-" => true | T.PREFIXMINUS => true
     | _ => false
 
   fun startsAexp t =
     case t of
       T.VARID _ => true | T.QVARID _ => true | T.CONID _ => true | T.QCONID _ => true
     | T.INTEGER _ => true | T.FLOAT _ => true | T.CHAR _ => true | T.STRING _ => true
-    | T.LPAREN => true | T.LBRACKET => true
+    | T.LPAREN => true | T.LBRACKET => true | T.PREFIXMINUS => true
     | _ => false
 
   fun startsDecl t =
@@ -1150,7 +1193,14 @@ struct
               else
                 fail (hinted (what ^ " as the argument of an application: Haskell 98 wants it in parentheses",
                               HsLanguage.One "BlockArguments"))
-          | NONE => acc
+          | NONE =>
+              (* a type argument, `@` with a space before it and none
+                 after, which TypeApplications allows: left unread, with
+                 the hint (D11) *)
+              (if !cur = T.AT andalso L.currentStart () > L.lastStop () andalso L.nextTight () then
+                 leave (HsLanguage.One "TypeApplications")
+               else ();
+               acc)
     in
       loop (aexp ())
     end
@@ -1226,6 +1276,9 @@ struct
       | T.CHAR _ => let val l = literal "" in mkE s (A.ELit l) end
       | T.STRING _ => let val l = literal "" in mkE s (A.ELit l) end
       | T.BANG => fail bangInExp
+      (* LexicalNegation's `-x`, tighter than any operator (GHC's
+         `PREFIX_MINUS aexp`) *)
+      | T.PREFIXMINUS => (advance (); let val e = aexp () in mkE s (A.EPrefixNeg e) end)
       | _ => expected ("an expression", "")
     end
 
@@ -1315,11 +1368,11 @@ struct
                                   | _ => ());
                                  more (exp () :: acc))
                             | T.RPAREN => (advance (); List.rev acc)
-                            | _ => expected ("`,` or `)`", "in a tuple")
+                            | _ => expectedOr ("`,` or `)`", "in a tuple", leftUnread)
                         in
                           mkE s (A.ETuple (more [e]))
                         end
-                  | _ => expected ("`)`", "to close an expression in parentheses")
+                  | _ => expectedOr ("`)`", "to close an expression in parentheses", leftUnread)
                 end
           end
 
@@ -1348,7 +1401,7 @@ struct
                case !cur of
                  T.COMMA => comps (SOME e :: acc)
                | T.RPAREN => (advance (); List.rev (SOME e :: acc))
-               | _ => expected ("`,` or `)`", "in a tuple")
+               | _ => expectedOr ("`,` or `)`", "in a tuple", leftUnread)
              end)
       val cs = comps given
     in
@@ -1414,7 +1467,7 @@ struct
                        T.COMMA => (advance (); more (stmt () :: acc))
                      | T.RBRACKET => (advance (); List.rev acc)
                      | _ => expectedOr ("`,` or `]`", "in the qualifiers of a list comprehension",
-                                        fn T.BAR => SOME (HsLanguage.One "ParallelListComp") | _ => NONE)
+                                        fn T.BAR => SOME (HsLanguage.One "ParallelListComp") | t => leftUnread t)
                  in
                    mkE s (A.EComp (e1, more [stmt ()]))
                  end)
@@ -1432,13 +1485,13 @@ struct
                         case !cur of
                           T.COMMA => (advance (); more (exp () :: acc))
                         | T.RBRACKET => (advance (); List.rev acc)
-                        | _ => expected ("`,` or `]`", "in a list")
+                        | _ => expectedOr ("`,` or `]`", "in a list", leftUnread)
                     in
                       mkE s (A.EList (more [e2, e1]))
                     end
-                | _ => expected ("`,`, `..` or `]`", "in a list")
+                | _ => expectedOr ("`,`, `..` or `]`", "in a list", leftUnread)
               end
-          | _ => expected ("`]`", "to close a list")
+          | _ => expectedOr ("`]`", "to close a list", leftUnread)
         end
 
   (* A statement or a qualifier: `let`, `p <- e` or `e`. The pattern is
@@ -1471,15 +1524,22 @@ struct
               if canBePat then
                 ((let
                     val p = lseq ()
-                    (* `p :: t <- e` under ScopedTypeVariables (M24) *)
+                    (* `p :: t <- e` under ScopedTypeVariables (M24);
+                       without it the statement is an expression's with a
+                       signature, and the `<-` after it is left unread,
+                       with the hint (D11) *)
                     val p =
                       case !cur of
                         T.DCOLON =>
                           if on HsLanguage.ScopedTypeVariables then
-                            (advance (); let val t = ty () in mkP s (A.PSig (p, t)) end)
-                          else p
-                      | _ => p
-                  in case !cur of T.LARROW => SOME p | _ => NONE end)
+                            (advance (); let val t = ty () in SOME (mkP s (A.PSig (p, t))) end)
+                          else
+                            (advance ();
+                             ignore (ty ());
+                             if !cur = T.LARROW then leave (HsLanguage.One "ScopedTypeVariables") else ();
+                             NONE)
+                      | _ => SOME p
+                  in case (p, !cur) of (SOME p, T.LARROW) => SOME p | _ => NONE end)
                  handle HsSource.Error _ => NONE)
               else NONE
           in
@@ -1597,9 +1657,10 @@ struct
       val () = advance ()
       val prec =
         case !cur of
-          T.INTEGER (n, _) =>
-            if IntInf.> (n, IntInf.fromInt 9) then
-              fail ("the precedence `" ^ IntInf.toString n ^ "` in a fixity declaration, where a precedence is 0 to 9")
+          T.INTEGER (n, text) =>
+            if IntInf.> (n, IntInf.fromInt 9) orelse IntInf.< (n, IntInf.fromInt 0) then
+              fail ("the precedence `" ^ (if IntInf.< (n, IntInf.fromInt 0) then text else IntInf.toString n) ^
+                    "` in a fixity declaration, where a precedence is 0 to 9")
             else SOME (literal "")
         | _ => NONE
       fun oneOp () =
@@ -2115,7 +2176,8 @@ struct
     | A.DPat _ => failAt (a, "a pattern binding in an instance declaration")
     | A.DSig _ =>
         if on HsLanguage.InstanceSigs then d
-        else failAt (a, "a type signature in an instance declaration" ^ allows "InstanceSigs")
+        else failAt (a, hinted ("a type signature in an instance declaration" ^ allows "InstanceSigs",
+                                HsLanguage.One "InstanceSigs"))
     | A.DFixity _ => failAt (a, "a fixity declaration in an instance declaration")
     | _ => d
 
@@ -2190,9 +2252,10 @@ struct
     | _ => NONE
 
   (* a declaration of a class's body: decl's, and with DefaultSignatures
-     `default v :: [context =>] t`, the default method's own signature;
-     without it `default` ends the body, as 98's does, and the module's end
-     is wanted there, with the hint *)
+     `default v :: [forall tyvar ... .] [context =>] t`, the default
+     method's own signature, its `forall` as a signature's; without it
+     `default` ends the body, as 98's does, and the module's end is wanted
+     there, with the hint *)
   fun cdecl () =
     case !cur of
       T.DEFAULT =>
@@ -2201,7 +2264,7 @@ struct
           val () = advance ()
           val v = var "after `default` in a class"
           val () = expect (T.DCOLON, "after the variable of a default signature")
-          val (c, t) = ctype ()
+          val (c, t) = sigtype ()
         in
           mkD s (A.DDefaultSig ([v], c, t))
         end
@@ -2608,6 +2671,8 @@ struct
   fun run ({lexer = {language = lang}, annotations} : options, f, items, traced) =
     (mode := annotations; file := (if f = "" then "<input>" else f);
      language := lang; dotted := HsLanguage.has (lang, HsLanguage.HierarchicalModules); leftOver := NONE;
+     lexicalNeg := HsLanguage.has (lang, HsLanguage.LexicalNegation);
+     numDecimals := HsLanguage.has (lang, HsLanguage.NumDecimals);
      seq := 0; pending := []; tracing := traced; trace := []; stopArrow := false; gadtOps := [];
      starts := (case annotations of Bare => Array.array (0, 0) | _ => Array.array (2 * Vector.length items + 64, 0));
      L.start (!file, items, lang);

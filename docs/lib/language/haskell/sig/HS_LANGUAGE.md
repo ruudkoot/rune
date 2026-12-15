@@ -65,6 +65,7 @@ sig
   datatype <a href="#type-feature">feature</a> =
       <a href="#con-allowambiguoustypes">AllowAmbiguousTypes</a>
     | <a href="#con-bangpatterns">BangPatterns</a>
+    | <a href="#con-binaryliterals">BinaryLiterals</a>
     | <a href="#con-blockarguments">BlockArguments</a>
     | <a href="#con-constrainedclassmethods">ConstrainedClassMethods</a>
     | <a href="#con-cpp">Cpp</a>
@@ -88,16 +89,23 @@ sig
     | <a href="#con-functionaldependencies">FunctionalDependencies</a>
     | <a href="#con-gadtsyntax">GADTSyntax</a>
     | <a href="#con-generalizednewtypederiving">GeneralizedNewtypeDeriving</a>
+    | <a href="#con-hexfloatliterals">HexFloatLiterals</a>
     | <a href="#con-hierarchicalmodules">HierarchicalModules</a>
     | <a href="#con-importqualifiedpost">ImportQualifiedPost</a>
     | <a href="#con-instancesigs">InstanceSigs</a>
     | <a href="#con-kindsignatures">KindSignatures</a>
     | <a href="#con-lambdacase">LambdaCase</a>
+    | <a href="#con-lexicalnegation">LexicalNegation</a>
     | <a href="#con-monolocalbinds">MonoLocalBinds</a>
     | <a href="#con-monomorphismrestriction">MonomorphismRestriction</a>
     | <a href="#con-multiparamtypeclasses">MultiParamTypeClasses</a>
+    | <a href="#con-multilinestrings">MultilineStrings</a>
     | <a href="#con-namedfieldpuns">NamedFieldPuns</a>
     | <a href="#con-npluskpatterns">NPlusKPatterns</a>
+    | <a href="#con-negativeliterals">NegativeLiterals</a>
+    | <a href="#con-nondecreasingindentation">NondecreasingIndentation</a>
+    | <a href="#con-numdecimals">NumDecimals</a>
+    | <a href="#con-numericunderscores">NumericUnderscores</a>
     | <a href="#con-orpatterns">OrPatterns</a>
     | <a href="#con-overlappinginstances">OverlappingInstances</a>
     | <a href="#con-overloadedstrings">OverloadedStrings</a>
@@ -117,6 +125,7 @@ sig
     | <a href="#con-typeapplications">TypeApplications</a>
     | <a href="#con-typesynonyminstances">TypeSynonymInstances</a>
     | <a href="#con-undecidableinstances">UndecidableInstances</a>
+    | <a href="#con-unicodesyntax">UnicodeSyntax</a>
     | <a href="#con-viewpatterns">ViewPatterns</a>
   datatype <a href="#type-step">step</a> =
       <a href="#con-on">On</a> of feature
@@ -183,6 +192,7 @@ The Reports rhc reads a module by.
 datatype feature =
     AllowAmbiguousTypes
   | BangPatterns
+  | BinaryLiterals
   | BlockArguments
   | ConstrainedClassMethods
   | Cpp
@@ -206,16 +216,23 @@ datatype feature =
   | FunctionalDependencies
   | GADTSyntax
   | GeneralizedNewtypeDeriving
+  | HexFloatLiterals
   | HierarchicalModules
   | ImportQualifiedPost
   | InstanceSigs
   | KindSignatures
   | LambdaCase
+  | LexicalNegation
   | MonoLocalBinds
   | MonomorphismRestriction
   | MultiParamTypeClasses
+  | MultilineStrings
   | NamedFieldPuns
   | NPlusKPatterns
+  | NegativeLiterals
+  | NondecreasingIndentation
+  | NumDecimals
+  | NumericUnderscores
   | OrPatterns
   | OverlappingInstances
   | OverloadedStrings
@@ -235,6 +252,7 @@ datatype feature =
   | TypeApplications
   | TypeSynonymInstances
   | UndecidableInstances
+  | UnicodeSyntax
   | ViewPatterns
 ```
 
@@ -259,6 +277,7 @@ as GHC's implications do.
 | --- | --- | --- |
 | <a name="con-allowambiguoustypes"></a>`AllowAmbiguousTypes` |  | a context on a variable the type lacks, a method's type without its class's (M24) |
 | <a name="con-bangpatterns"></a>`BangPatterns` |  | `!p`, a pattern that forces its value, and `!p = e`, a strict local binding: a prefix `!` a bang (HsToken.BANG), never the operator |
+| <a name="con-binaryliterals"></a>`BinaryLiterals` |  | `0b101`, a binary integer literal, which the Report reads as `0` then `b101` |
 | <a name="con-blockarguments"></a>`BlockArguments` |  | `do`, a lambda, `let`, `if` and `case` as an argument without parentheses |
 | <a name="con-constrainedclassmethods"></a>`ConstrainedClassMethods` |  | a method's context constrains its class's variables (M22) |
 | <a name="con-cpp"></a>`Cpp` |  | the C preprocessor's directives, read before the module is lexed (M20; HsCpp) |
@@ -282,16 +301,23 @@ as GHC's implications do.
 | <a name="con-functionaldependencies"></a>`FunctionalDependencies` |  | a class's functional dependencies, `\| a -> b` (M23) |
 | <a name="con-gadtsyntax"></a>`GADTSyntax` |  | `data T a where { C :: t -> T a }`, a constructor by its signature, the Report's |
 | <a name="con-generalizednewtypederiving"></a>`GeneralizedNewtypeDeriving` |  | a newtype's instance that is its field's type's, the dictionary cast whole |
+| <a name="con-hexfloatliterals"></a>`HexFloatLiterals` |  | `0x1.8p4`, a hexadecimal floating literal, its exponent of 2 |
 | <a name="con-hierarchicalmodules"></a>`HierarchicalModules` |  | a module name with dots (2010's 5.1), and --dotted-names in 98 (98's D35) |
 | <a name="con-importqualifiedpost"></a>`ImportQualifiedPost` |  | `import M qualified`, the import `import qualified M` is |
 | <a name="con-instancesigs"></a>`InstanceSigs` |  | a method's signature in an instance, the head's variables over it (M24) |
 | <a name="con-kindsignatures"></a>`KindSignatures` |  | `(a :: k)` binding a declaration's type variable at the kind `k` |
 | <a name="con-lambdacase"></a>`LambdaCase` |  | `\case` alternatives and `\cases`, a lambda that matches |
+| <a name="con-lexicalnegation"></a>`LexicalNegation` |  | `-x` after no closing token a negation tighter than any operator; `- x` subtracts |
 | <a name="con-monolocalbinds"></a>`MonoLocalBinds` |  | a local group generalised only where its free variables are closed (M27) |
 | <a name="con-monomorphismrestriction"></a>`MonomorphismRestriction` |  | Rule 1 and Rule 2 (4.5.5); its No form generalises a restricted group (M27) |
 | <a name="con-multiparamtypeclasses"></a>`MultiParamTypeClasses` |  | a class of several parameters (M22) |
+| <a name="con-multilinestrings"></a>`MultilineStrings` |  | `"""` to `"""`, a string over lines, its common indentation removed |
 | <a name="con-namedfieldpuns"></a>`NamedFieldPuns` |  | `C {f}` for `C {f = f}`, in a pattern, a construction and an update |
 | <a name="con-npluskpatterns"></a>`NPlusKPatterns` |  | n+k patterns (98's 3.17.2), which 2010 removes |
+| <a name="con-negativeliterals"></a>`NegativeLiterals` |  | `-1` one literal where no closing token is before it, `fromInteger (-1)` |
+| <a name="con-nondecreasingindentation"></a>`NondecreasingIndentation` |  | a `do` block may open at its enclosing block's column (9.3's n \> m, there n \>= m) |
+| <a name="con-numdecimals"></a>`NumDecimals` |  | a floating literal of an integral value, `1e3`, an integer literal of `Num` |
+| <a name="con-numericunderscores"></a>`NumericUnderscores` |  | `1_000`, underscores between a numeric literal's digits |
 | <a name="con-orpatterns"></a>`OrPatterns` |  | `(p1; ...; pn)`, the first alternative that matches, none binding a variable (GHC 9.12's, judged from its guide: 9.4.7 has it not) |
 | <a name="con-overlappinginstances"></a>`OverlappingInstances` |  | every instance of the module overlappable and overlapping (M22) |
 | <a name="con-overloadedstrings"></a>`OverloadedStrings` |  | a string literal `fromString "..."`, of IsString's types (M22c) |
@@ -311,6 +337,7 @@ as GHC's implications do.
 | <a name="con-typeapplications"></a>`TypeApplications` |  | `f @t`, a type for the next specified variable of `f`'s type (M24) |
 | <a name="con-typesynonyminstances"></a>`TypeSynonymInstances` |  | an instance at a type synonym, expanded (M22) |
 | <a name="con-undecidableinstances"></a>`UndecidableInstances` |  | an instance's context past the Paterson conditions, a depth of 200 (M22) |
+| <a name="con-unicodesyntax"></a>`UnicodeSyntax` |  | `∷`, `⇒`, `→`, `←` as `::`, `=>`, `->`, `<-`, `★` as `*` in a kind, `∀` as `forall` |
 | <a name="con-viewpatterns"></a>`ViewPatterns` |  | `(e -> p)`: e applied to the value, and its result matched against p |
 
 ### <a name="type-step"></a>`step`
