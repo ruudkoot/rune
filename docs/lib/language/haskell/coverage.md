@@ -18,7 +18,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`CORE_TEXT`](sig/CORE_TEXT.md) | 9 | 9 | 100% | 8 | 8 |
 | [`CORE_TO_MID`](sig/CORE_TO_MID.md) | 10 | 10 | 100% | 2 | 2 |
 | [`CORE_UNITS`](sig/CORE_UNITS.md) | 10 | 10 | 100% | 8 | 8 |
-| [`HS_AST`](sig/HS_AST.md) | 52 | 52 | 100% | 10 | 10 |
+| [`HS_AST`](sig/HS_AST.md) | 53 | 53 | 100% | 10 | 10 |
 | [`HS_CHAR`](sig/HS_CHAR.md) | 4 | 4 | 100% | 3 | 3 |
 | [`HS_CLASSES`](sig/HS_CLASSES.md) | 26 | 26 | 100% | 21 | 21 |
 | [`HS_CPP`](sig/HS_CPP.md) | 3 | 3 | 100% | 3 | 3 |
@@ -34,9 +34,9 @@ documented when a comment describes it, alone or together with the entry before 
 | [`HS_HEADER`](sig/HS_HEADER.md) | 6 | 6 | 100% | 4 | 4 |
 | [`HS_IFACE`](sig/HS_IFACE.md) | 6 | 6 | 100% | 4 | 4 |
 | [`HS_INFER`](sig/HS_INFER.md) | 16 | 16 | 100% | 11 | 11 |
-| [`HS_KINDS`](sig/HS_KINDS.md) | 10 | 10 | 100% | 8 | 8 |
+| [`HS_KINDS`](sig/HS_KINDS.md) | 11 | 11 | 100% | 9 | 9 |
 | [`HS_LANGUAGE`](sig/HS_LANGUAGE.md) | 29 | 29 | 100% | 20 | 20 |
-| [`HS_LAYOUT`](sig/HS_LAYOUT.md) | 15 | 15 | 100% | 13 | 13 |
+| [`HS_LAYOUT`](sig/HS_LAYOUT.md) | 14 | 14 | 100% | 12 | 12 |
 | [`HS_LEXER`](sig/HS_LEXER.md) | 3 | 3 | 100% | 1 | 1 |
 | [`HS_LIBRARY_NAMES`](sig/HS_LIBRARY_NAMES.md) | 5 | 5 | 100% | 3 | 3 |
 | [`HS_LINT`](sig/HS_LINT.md) | 26 | 26 | 100% | 11 | 11 |
@@ -53,7 +53,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`HS_TOKEN`](sig/HS_TOKEN.md) | 10 | 10 | 100% | 6 | 6 |
 | [`HS_TYPES`](sig/HS_TYPES.md) | 46 | 46 | 100% | 32 | 32 |
 | [`HS_USAGE`](sig/HS_USAGE.md) | 5 | 5 | 100% | 4 | 4 |
-| **all** | 597 | 597 | 100% | 391 | 391 |
+| **all** | 598 | 598 | 100% | 391 | 391 |
 
 ## Members a signature describes
 
@@ -62,7 +62,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-47 structures have a page, with 597 members, of which 597 (100%) are described by a signature.
+47 structures have a page, with 598 members, of which 598 (100%) are described by a signature.
 
 ## Examples that are run
 

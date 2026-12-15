@@ -1,0 +1,1 @@
+several types in one kind signature, `T1, T2 :: k`: a kind signature names one type, as GHC's does

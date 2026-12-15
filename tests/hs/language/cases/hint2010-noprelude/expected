@@ -1,0 +1,4 @@
+Main.hs:5:8: error: the variable `Prelude.print` is not in scope
+hint: `ImplicitPrelude` would allow it: {-# LANGUAGE ImplicitPrelude #-} or -XImplicitPrelude
+Main.hs:5:23: error: the variable `nub` is not in scope
+status 1

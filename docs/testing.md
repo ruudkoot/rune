@@ -1342,8 +1342,14 @@ The jobs' rhc is Haskell 98's: `bin/rune-test` sets `RHC_LANGUAGE` to
 `haskell98` for itself and its jobs too ([rhc.md](rhc.md); the
 haskell2010 roadmap's D3), so that a command of `bin/rhc` this file names
 without a language, and a job's that names none, is of Haskell 98 whatever
-rhc's default is. A job of Haskell 2010 names it: `--language=haskell2010`
-(the 2010 suites and `hs/ffi/*`, *Haskell 2010's table and suites*),
+rhc's default is. So do the wrappers of the runner's other entries, which
+run its jobs with their caller's environment (the Makefile's `RHC_PIN`):
+`bin/rune-scenarios`, whose `scenarios/dist/rhc` compiles Haskell 98 with
+the installed rhc, `bin/rune-windows` and `bin/rune-terminal`, which run
+that scenario, `bin/rune-matrix`, `bin/rune-suite`, `bin/rune-bench-check`,
+`bin/rune-laws-hosts` and `bin/rune-doc-check`. A job of Haskell 2010
+names it: `--language=haskell2010` (the 2010 suites and `hs/ffi/*`,
+*Haskell 2010's table and suites*),
 `-XHaskell2010`, the 2010 language over 98's library
 (`hs/guards/*`), or a case's `cmd` (`hs/language/*`).
 `hs/language/environment` holds rhc to the variable (*A module's
@@ -1791,11 +1797,12 @@ naming its entry; and `pristine`,
 the transcription byte for byte as `pristine/MANIFEST.tsv` records it. And
 what a program of `--language=haskell2010` reads of it, from
 `tests/hs2010/library`: `exports`, the exports of the Prelude and the
-seventeen modules a program may import, by `bin/rhc --dump-names` of
+eighteen modules a program may import, by `bin/rhc --dump-names` of
 `All2010.hs`, which imports each, are the Report's (`exports.tsv`, 650
-pairs from the pristine's export lists and T10's synopses) and Data.String's,
-which is base 4.3's (2 pairs, M22's OverloadedStrings), but for those a
-row marks with a later milestone (none since M14); `compile`,
+pairs from the pristine's export lists and T10's synopses), Data.String's,
+which is base 4.3's (2 pairs, M22's OverloadedStrings), and Data.Kind's,
+rhc's own (1 pair, M19's name of the kind of types), but for those a row
+marks with a later milestone (none since M14); `compile`,
 `All2010` on Core's interpreter and on the VM, its output and its status;
 `chars`, Data.Char's predicates over every code point against their
 definitions over `generalCategory`, and `isSpace` against Unicode's
@@ -1823,14 +1830,24 @@ which a list of the plan's files does not carry (`src/rhc/address.sml`'s
 compiles itself. Each names the jobs that must fail on it, jobs
 that run (rows out of `Planned`). Its job builds it, says how many of rhc's
 outputs (tokens, tree, check) on an even sample of `tests/hs`'s programs
-differ from the good rhc's, and runs the jobs it names in a tree of links to
+differ from the good rhc's, the checks run with `--share` against the
+library and with a store each side's own, which a one-line `Main`'s check
+fills first, so that each side compiles the library once (a mutant has the
+good rhc's Config, which keys a store, so the two never share one). Where
+that `Main` fails, the library does not compile under that rhc and no
+file's check is run: under the good rhc, `hs-mutants/good` is `ERROR`, with
+no baseline, as is any mutant judged against none (`hs-mutants/baseline`
+checks that); under a mutant, its verdict says "library does not compile
+under the mutant (the good rhc's does): 160 checks not run", comparing the
+tokens and trees alone, and that is the corpus catching it, never a count
+of lines that were not run. The job then runs the jobs it names in a tree of links to
 the root in which `bin/rhc.rbc` is the mutant's and `bin/rhc.layer` an empty
 file, so that the mutant makes the library's units itself rather
 than take the good rhc's snapshot. That run makes nothing (`--no-build`): a make in a
 tree of links would write through them into the root and make `bin/rhc.rbc`
 again from the sources unedited. `CAUGHT` by the first that
-fails, else `UNCAUGHT`, or `UNEXERCISED` where no output differs, or
-`STILLBORN`, or `ERROR` where the run made a target or lacked one, each but
+fails, or else by the corpus where the library does not compile under it, else `UNCAUGHT`, or `UNEXERCISED` where no output differs, or
+`STILLBORN`, or `ERROR` where the run made a target or lacked one, or there is no baseline, each but
 the first a failure, as is a named job that does not
 run; `hs-mutants/tree` checks the tree itself. A mutant that names no job is `EQUIVALENT` once it builds, its note
 arguing, after `equivalent:`, that no program tells it from rhc. `make check` holds the list to the sources (`hs-mutants/prepare`, and
@@ -2250,7 +2267,11 @@ declarations with condition 6, `foreign` reserved, White_Space, and fixity resol
 `dec.note.patbind.npk.h2010`, `exp.parse.letnonassoc.h2010` and `lay.parseerror.fixity.h2010`, test `reject`, as
 2010 has no deviation for the last two (98's R1 and R9 are its text). M14a's commit after its merge takes the 178
 rows of `Data.Bits`, `Data.Int` and `Data.Word` (chapters 15, 18 and 23, and 19's of `Ix` at their types) out of
-`Planned` with its 11 programs, 61 jobs, about 64 s of CPU in `make check`'s tiers and 102 s nightly.
+`Planned` with its 11 programs, 61 jobs, about 64 s of CPU in `make check`'s tiers and 102 s nightly. M14b's
+commit after its merge takes 36 rows of 41.1, 41.4 and 42 out of `Planned` with its three programs, 18 jobs:
+System.IO's `fixIO`, `hSetFileSize`, `hIsTerminalDevice`, `hGetEcho`, `hSetEcho` and `hShow`, and System.IO.Error's
+`IOErrorType` with its eight values and its `Eq` and `Show`, `mkIOError`, `annotateIOError` (N26) and
+`isAlreadyExistsError`.
 
 G2's audit (the roadmap's Status) took the 2,123 rows whose programs passed on the tip out of `Planned`, and its
 follow-up, by the lead's rulings on it, the rows no milestone holds. The 254 `removed-in-2010` rows are `Removed`, and
@@ -2333,7 +2354,12 @@ construction stands, over records of other modules by what is in scope, and its 
 several types, through exports and re-exports, an update told by its fields, and the ambiguities; a field named by
 its constructor's type; a field without its selector, beside a value of its name, and NoFieldSelectors' probe, the
 Report's selector (`fieldselectors.on`) against GHC's refusal (`nofieldselectors.selector`); and from the extension
-corpus GHC's rn065 and T24381.
+corpus GHC's rn065 and T24381. Those of M19g's type-level names: TypeOperators' (`typeoperators*`) operators of a
+constructor's symbol, a variable's and in backquotes, at the fixities declared, across modules, in heads, contexts
+and instances of a class operator, and their refusals, `type` in an import or export list among them (C4);
+StandaloneKindSignatures' (`standalonekindsignatures*`) kinds of an unused parameter and of a synonym, and their
+refusals, several types in one signature and a class's; and LiberalTypeSynonyms' (`liberaltypesynonyms*`) synonyms
+given fewer arguments as another's argument, and their refusals, a `forall` heading a synonym (M26's).
 The lexer's and layout's names (M19d: `binaryliterals.*`, `hexfloatliterals.*`, `numericunderscores.*`,
 `negativeliterals.*`, `lexicalnegation.*`, `multilinestrings.*`, `unicodesyntax.*`, `numdecimals.*` and
 `nondecreasingindentation.*`) each have D36's probe both ways, the Report's reading of a valid program off and the
@@ -2344,6 +2370,9 @@ source, as 9.4.7 has no MultilineStrings); the extension corpus's Unicode.hs of 
 (`unicodesyntax.hsesyntax`, `unicodesyntax.hse`); `∀` as `forall` (`unicodesyntax.forall`); a negative literal of
 zero (`negativeliterals.zero`), NumDecimals' typing and its bounds, and the lexer's refusals: `∀` without
 ExplicitForAll and `⊸`, an unterminated multiline string and a tab inside one.
+NoImplicitPrelude's (`noimplicitprelude*`, M19b): a module that imports no Prelude,
+its own names of the Prelude's, and the syntax the Report gives by the Prelude's classes still the Prelude's; X1's
+probe refused, each name not in scope with the hint of ImplicitPrelude; and the same names ambiguous without it.
 Those of M19e's expression names: EmptyCase's (`emptycase.*`) absurd of a type of no
 constructors, its scrutinee forced and its match failing, and its refusals, `\cases` among them; MultiWayIf's
 (`multiwayif.*`) layout and guards, GHC's ParserMultiWayIf, T10807 and DsMultiWayIf, braces without semicolons, and a
@@ -2639,8 +2668,9 @@ edition's library has, refused by name (`library-*`, the roadmap's M6);
 the names of GHC's of the haskell2010 roadmap's
 M19 (`ext-*`): each on by a pragma in a module of 2010 and unread in one
 of 98, each on by `-X` and off by the header after it, one on and off by
-`-X`, NoTraditionalRecordSyntax and NoDatatypeContexts by pragma, and
-TraditionalRecordSyntax off and on again by `-X`; M22's extensions of
+`-X`, NoTraditionalRecordSyntax, NoDatatypeContexts and NoImplicitPrelude
+by pragma, and TraditionalRecordSyntax and ImplicitPrelude off and on again
+by `-X`; M22's extensions of
 classes, each with a program it accepts, at GHC's output, and one refused
 without it: a class of two parameters used from another module through
 the store, instances at any types, an instance at a synonym, overlapping
@@ -2680,7 +2710,7 @@ refusal, in a module of 98 (`hint98-forall`, `hint98-patsig`) and of 2010
 (`hint2010-forall`, `hint2010-patbind`, `hint2010-tyapp`,
 `ambiguous-sig-off`, and the `-off` cases above).
 `hs/language/edits/PROGRAM` is E13's edit test:
-eleven programs edited step by step, a pragma added, dropped or changed, an
+twelve programs edited step by step, a pragma added, dropped or changed, an
 edition by pragma, an ordinary edit, a file CPP includes edited (an import
 it makes among it), the command line changed, each step
 compiled against a store kept from step to step and with `--no-store`, at
@@ -2689,7 +2719,9 @@ warm compile makes are those the step names, the edited module's and no
 importer whose reads give what they gave; and the library's units are
 taken from the snapshot at every step. Two spellings of one set share a
 unit, and a feature turned on against a store made with it off is refused
-as without the store. `hs/language/names` gives each of GHC 9.14.1's 148
+as without the store. A kind written with Data.Kind's `Type` in place of
+`*` gives the step before's bytecode, interface and Core (`p12`, M19g).
+`hs/language/names` gives each of GHC 9.14.1's 148
 names of `tests/hs/language/names.tsv`, and the `No` form of each
 extension, as `-X` to `bin/rhc --dump-ast` of a module of 2010: what is
 supported or inert is taken, with its canonical name on (a supported `No`
@@ -2711,7 +2743,8 @@ printers keep the header's pragmas (D6). `hs/language/environment` runs
 `haskell2011` (D3, the roadmap's M28a): each value gives its edition
 (`--dump-language`) and its library (`--library-modules`), `--language`
 wins over it either way, an empty one is an unset one, another value is
-refused with status 1, and `bin/rune-test` itself sets it to `haskell98`.
+refused with status 1, and `bin/rune-test` itself sets it to `haskell98`,
+as each wrapper of the runner's entries does by the Makefile's `RHC_PIN`.
 
 ## The foreign function interface
 

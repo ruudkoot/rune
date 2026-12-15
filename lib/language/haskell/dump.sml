@@ -47,6 +47,7 @@ struct
       A.KStar => "*"
     | A.KFun (k1, k2) => kindText k1 ^ " -> " ^ kindText k2
     | A.KParen k => "(" ^ kindText k ^ ")"
+    | A.KCon n => nameText n
 
   fun ty (A.T (a, x)) =
     case x of
@@ -60,6 +61,7 @@ struct
     | A.TSig (t, k) => line (a, "TSig " ^ kindText k, fn () => ty t)
     | A.TForall (bs, c, t) =>
         line (a, "TForall " ^ String.concatWith " " (List.map nameText bs), fn () => (context c; ty t))
+    | A.TSeq items => line (a, "TSeq", fn () => List.app (fn A.TA t => ty t | A.TO q => qop q) items)
 
   and context c = opt ("context", ty, c)
 
@@ -202,6 +204,7 @@ struct
     | A.DFun (l, r) => line (a, "DFun", fn () => (funlhs l; rhs r))
     | A.DPat (p, r) => line (a, "DPat", fn () => (pat p; rhs r))
     | A.DType (c, vs, t) => line (a, "DType " ^ simple (c, vs), fn () => ty t)
+    | A.DKindSig (cs, k) => leafLine (a, "DKindSig " ^ String.concatWith ", " (List.map nameText cs) ^ " :: " ^ kindText k)
     | A.DData (cx, c, vs, cs, d) =>
         line (a, "DData " ^ simple (c, vs), fn () => (context cx; List.app constr cs; deriving d))
     | A.DNewtype (cx, c, vs, k, d) =>

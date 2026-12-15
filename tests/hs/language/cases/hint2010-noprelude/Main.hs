@@ -1,4 +1,5 @@
 {-# LANGUAGE Haskell2010, NoImplicitPrelude #-}
 module Main (main) where
+import System.IO (IO)
 main :: IO ()
-main = print 1
+main = Prelude.print (nub [1])

@@ -32,6 +32,7 @@
 - `letrec` (val): [HS_DS_CORE](../sig/HS_DS_CORE.md#val-letrec)
 - `LexicalNegation` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-lexicalnegation)
 - `LFloat` (con): [CORE](../sig/CORE.md#con-lfloat), [HS_AST](../sig/HS_AST.md#con-lfloat)
+- `LiberalTypeSynonyms` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-liberaltypesynonyms)
 - `libraries` (val): [HS_DS_FOREIGN](../sig/HS_DS_FOREIGN.md#val-libraries)
 - `library` (type): [HS_DESUGAR](../sig/HS_DESUGAR.md#type-library), [HS_LINT](../sig/HS_LINT.md#type-library)
 - `library` (val): [HS_DESUGAR](../sig/HS_DESUGAR.md#val-library)

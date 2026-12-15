@@ -59,13 +59,18 @@ sig
   datatype qop = VarOp of name | ConOp of name
 
   (* A kind, written in a binder's signature or a type's under
-     KindSignatures. *)
+     KindSignatures, or a type's own under StandaloneKindSignatures. *)
   datatype kind = K of ann * kind_
-  (* The forms of a kind: `*` under StarIsType, `k1 -> k2`, `(k)`. *)
+  (* The forms of a kind: `*` under StarIsType, `k1 -> k2`, `(k)`, and a
+     name.
+
+     The renamer makes a name `KStar` where it is Data.Kind's `Type` and
+     refuses it otherwise: no stage after it sees one. *)
   and kind_ =
       KStar
     | KFun of kind * kind
     | KParen of kind
+    | KCon of name
 
   (* A type, a context among them, as written. *)
   datatype ty = T of ann * ty_
@@ -82,6 +87,12 @@ sig
     | TForall of name list * ty option * ty
                                      (* `forall a b. context => t`, heading a signature's type (ExplicitForAll); a
                                         signature that has one is `DSig (vs, NONE, T (_, TForall _))` *)
+    | TSeq of tyitem list            (* operands and operators before fixity (TypeOperators), which HsFixity makes
+                                        applications of the operators: no stage after it sees one *)
+  (* An item of a sequence of types: an operand, or an operator, a
+     constructor's (`ConOp`: a symbol, `+` or `:+:`, or `` `T` ``) or a type
+     variable's (`VarOp`: `` `a` ``). *)
+  and tyitem = TA of ty | TO of qop
 
   (* A type variable a declaration's head binds: `a`, or under
      KindSignatures `(a :: k)`, its parentheses and `::` the annotation's
@@ -190,6 +201,8 @@ sig
     | DFun of funlhs * rhs           (* an equation of a function *)
     | DPat of pat * rhs              (* a pattern binding, a variable's among them *)
     | DType of name * binder list * ty (* `type T a = t` *)
+    | DKindSig of name list * kind   (* `type T1, ..., Tn :: k`, the kinds of types of the module
+                                        (StandaloneKindSignatures) *)
     | DData of ty option * name * binder list * constr list * deriv list (* `data`, with its deriving clauses *)
     | DNewtype of ty option * name * binder list * constr * deriv list (* `newtype`, with its deriving clauses *)
     | DClass of ty option * name * (binder list * fundep list) * decl list option
