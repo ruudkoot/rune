@@ -1659,6 +1659,20 @@
     },
     {
      "kind": "val",
+     "name": "getReadDeadline",
+     "spec": "val getReadDeadline : socket -> NetDeadline.t",
+     "doc": "`getReadDeadline s` is the current receive deadline on `s`.\n\n",
+     "page": "sig/UDP.md#val-getreaddeadline"
+    },
+    {
+     "kind": "val",
+     "name": "getWriteDeadline",
+     "spec": "val getWriteDeadline : socket -> NetDeadline.t",
+     "doc": "`getWriteDeadline s` is the current send deadline on `s`.\n\n",
+     "page": "sig/UDP.md#val-getwritedeadline"
+    },
+    {
+     "kind": "val",
      "name": "setReadDeadline",
      "spec": "val setReadDeadline : socket * NetDeadline.t -> unit",
      "doc": "`setReadDeadline (s, d)` sets the deadline of every receive.\n\n",

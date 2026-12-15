@@ -116,7 +116,13 @@ struct
      {build="examples/tls/https_client_server.build",libraries=["binary","calendar","pretty","crypto","pki","net/addr","net","tls"],sources=["examples/tls/https_client_server.sml"],gate=RuneOnly},
      {build="examples/tls/concurrent_mtls_sni_server.build",libraries=["binary","calendar","pretty","crypto","pki","net/addr","net","tls"],sources=["examples/tls/concurrent_mtls_sni_server.sml"],gate=RuneOnly},
      {build="examples/tls/simnet_fault_handshake.build",libraries=["binary","calendar","pretty","crypto","pki","net/addr","net","net/sim","tls"],sources=["examples/tls/simnet_fault_handshake.sml"],gate=RuneOnly},
-     {build="examples/tls/quic_tls_handshake.build",libraries=["binary","calendar","pretty","crypto","pki","net/addr","net","tls"],sources=["examples/tls/quic_tls_handshake.sml"],gate=RuneOnly}]
+     {build="examples/tls/quic_tls_handshake.build",libraries=["binary","calendar","pretty","crypto","pki","net/addr","net","tls"],sources=["examples/tls/quic_tls_handshake.sml"],gate=RuneOnly},
+     {build="examples/quic/echo.build",libraries=["binary","collections","unicode","digest","calendar","pretty","crypto","pki","net/addr","net","tls","quic"],sources=["examples/quic/echo.sml"],gate=RuneOnly},
+     {build="examples/quic/datagram.build",libraries=["binary","collections","unicode","digest","calendar","pretty","crypto","pki","net/addr","net","tls","quic"],sources=["examples/quic/datagram.sml"],gate=RuneOnly},
+     {build="examples/http/client.build",libraries=["binary","collections","unicode","encoding","idna","uri","digest","calendar","pretty","json","compress","crypto","pki","net/addr","net","net/sim","tls","quic","http"],sources=["examples/http/client.sml"],gate=RuneOnly},
+     {build="examples/http/rest_api.build",libraries=["binary","collections","unicode","encoding","idna","uri","digest","calendar","pretty","json","compress","crypto","pki","net/addr","net","tls","quic","http"],sources=["examples/http/rest_api.sml"],gate=RuneOnly},
+     {build="examples/http/static_server.build",libraries=["binary","collections","unicode","encoding","idna","uri","digest","calendar","pretty","json","compress","crypto","pki","net/addr","net","tls","quic","http"],sources=["examples/http/static_server.sml"],gate=RuneOnly},
+     {build="examples/http/dual_stack_h3.build",libraries=["binary","collections","unicode","encoding","idna","uri","digest","calendar","pretty","json","compress","crypto","pki","net/addr","net","net/sim","tls","quic","http"],sources=["examples/http/dual_stack_h3.sml"],gate=RuneOnly}]
   fun need(ok,message)=if ok then () else raise Fail("example inventory: " ^ message)
   fun member value values=List.exists(fn other=>other=value)values
   fun paths suffix=

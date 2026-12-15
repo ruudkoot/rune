@@ -1,0 +1,4 @@
+libraries binary collections unicode encoding idna uri digest calendar pretty json compress crypto pki net/addr net tls quic http end
+files
+  static_server.sml
+end

@@ -2,6 +2,7 @@
 
 [Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [q](q.md) [r](r.md) **s** [t](t.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md)
 
+- `sealPacket` (val): [TLS_QUIC](../sig/TLS_QUIC.md#val-sealpacket)
 - `sealRecord` (val): [TLS_RECORD](../sig/TLS_RECORD.md#val-sealrecord)
 - `sealTicket` (val): [TLS_SESSION](../sig/TLS_SESSION.md#val-sealticket)
 - `Secp256r1` (con): [TLS_TYPES](../sig/TLS_TYPES.md#con-secp256r1)

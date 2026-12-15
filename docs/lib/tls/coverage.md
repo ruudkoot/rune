@@ -12,12 +12,12 @@ documented when a comment describes it, alone or together with the entry before 
 | [`TLS_ERROR`](sig/TLS_ERROR.md) | 13 | 13 | 100% | 8 | 8 |
 | [`TLS_KEY_SCHEDULE`](sig/TLS_KEY_SCHEDULE.md) | 28 | 28 | 100% | 26 | 26 |
 | [`TLS_LOOP`](sig/TLS_LOOP.md) | 23 | 23 | 100% | 21 | 21 |
-| [`TLS_QUIC`](sig/TLS_QUIC.md) | 15 | 15 | 100% | 10 | 10 |
+| [`TLS_QUIC`](sig/TLS_QUIC.md) | 22 | 22 | 100% | 16 | 16 |
 | [`TLS_RECORD`](sig/TLS_RECORD.md) | 18 | 18 | 100% | 13 | 13 |
 | [`TLS_SESSION`](sig/TLS_SESSION.md) | 18 | 18 | 100% | 12 | 12 |
 | [`TLS_TYPES`](sig/TLS_TYPES.md) | 28 | 28 | 100% | 17 | 17 |
 | [`TLS_WIRE`](sig/TLS_WIRE.md) | 125 | 125 | 100% | 73 | 73 |
-| **all** | 403 | 403 | 100% | 301 | 301 |
+| **all** | 410 | 410 | 100% | 307 | 307 |
 
 ## Members a signature describes
 
@@ -26,7 +26,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-11 structures have a page, with 403 members, of which 403 (100%) are described by a signature.
+11 structures have a page, with 410 members, of which 410 (100%) are described by a signature.
 
 ## Examples that are run
 

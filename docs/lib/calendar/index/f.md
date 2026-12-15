@@ -28,6 +28,7 @@
 - `fromHms` (val): [TIME_OF_DAY](../sig/TIME_OF_DAY.md#val-fromhms)
 - `fromHmsNano` (val): [TIME_OF_DAY](../sig/TIME_OF_DAY.md#val-fromhmsnano)
 - `fromHmsNanoOpt` (val): [TIME_OF_DAY](../sig/TIME_OF_DAY.md#val-fromhmsnanoopt)
+- `fromHttpDate` (val): [CALENDAR_FORMAT](../sig/CALENDAR_FORMAT.md#val-fromhttpdate)
 - `fromInstant` (val): [TIME_ZONE](../sig/TIME_ZONE.md#val-frominstant)
 - `fromIsoDate` (val): [CALENDAR_FORMAT](../sig/CALENDAR_FORMAT.md#val-fromisodate)
 - `fromIsoPlain` (val): [CALENDAR_FORMAT](../sig/CALENDAR_FORMAT.md#val-fromisoplain)

@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`ZLIB`](../sig/ZLIB.md) |
 | Status | required |
-| Members | 5 |
+| Members | 13 |
 | Tests | not listed |
 | Source | [lib/compress/zlib.sml](../../../../lib/compress/zlib.sml) |
 
@@ -24,11 +24,19 @@ What each means is on [`ZLIB`](../sig/ZLIB.md); the types are this structure's o
 
 |  | Member | Is |
 | --- | --- | --- |
+| type | [`deflater`](../sig/ZLIB.md#type-deflater) | `{adler : Word32.word ref, defl : DeflateStream.deflater, done : bool ref, hdrSent : bool ref, level : Deflate.level}` |
 | type | [`header`](../sig/ZLIB.md#type-header) | `{flevel : int, hasDict : bool, windowBits : int}` |
+| type | [`inflater`](../sig/ZLIB.md#type-inflater) | `{adler : Word32.word ref, defl : DeflateStream.inflater, hdrBuf : Word8Array.array, hdrLen : int ref, stage : inf_stage ref, totalIn : int ref, trlBuf : Word8Array.array, trlLen : int ref}` |
 | val | [`compress`](../sig/ZLIB.md#val-compress) | `Deflate.level -> Word8Vector.vector -> Word8Vector.vector` |
 | val | [`decompress`](../sig/ZLIB.md#val-decompress) | `Word8Vector.vector -> Word8Vector.vector` |
 | val | [`decompressWithLimit`](../sig/ZLIB.md#val-decompresswithlimit) | `int option -> Word8Vector.vector -> Word8Vector.vector` |
+| val | [`deflateChunk`](../sig/ZLIB.md#val-deflatechunk) | `deflater * Word8VectorSlice.slice -> Word8Vector.vector` |
+| val | [`finishDeflate`](../sig/ZLIB.md#val-finishdeflate) | `deflater -> Word8Vector.vector` |
+| val | [`finishInflate`](../sig/ZLIB.md#val-finishinflate) | `inflater -> unit` |
+| val | [`inflateChunk`](../sig/ZLIB.md#val-inflatechunk) | `inflater * Word8VectorSlice.slice -> {consumed : int, finished : bool, out : Word8Vector.vector}` |
 | val | [`inspectHeader`](../sig/ZLIB.md#val-inspectheader) | `Word8Vector.vector -> header option` |
+| val | [`newDeflater`](../sig/ZLIB.md#val-newdeflater) | `Deflate.level -> deflater` |
+| val | [`newInflater`](../sig/ZLIB.md#val-newinflater) | `{maxOutput : IntInf.int option} -> inflater` |
 
 ---
 

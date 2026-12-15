@@ -163,4 +163,16 @@ sig
 
      Raises: `CivilDate.CalendarError` on invalid syntax or overflow. *)
   val periodFromIso8601 : string -> CivilDate.period
+
+  (* ---- RFC 9110 HTTP-Date Codecs ---- *)
+
+  (* `toHttpDate inst` formats UTC instant `inst` as an RFC 9110 section 5.6.7 `IMF-fixdate` (e.g. `"Sun, 06 Nov 1994 08:49:37 GMT"`).
+
+     Example: `toHttpDate (DateTime.instantFromEpochSeconds (IntInf.fromInt 784111777, 0)) = "Sun, 06 Nov 1994 08:49:37 GMT"` *)
+  val toHttpDate : DateTime.instant -> string
+
+  (* `fromHttpDate text` parses an RFC 9110 section 5.6.7 HTTP-date (`IMF-fixdate`, obsolete RFC 850, or ANSI C `asctime()`), returning `NONE` if invalid.
+
+     Example: `fromHttpDate "Sun, 06 Nov 1994 08:49:37 GMT" = SOME (DateTime.instantFromEpochSeconds (IntInf.fromInt 784111777, 0))` *)
+  val fromHttpDate : string -> DateTime.instant option
 end

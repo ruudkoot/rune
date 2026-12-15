@@ -12,6 +12,7 @@
 - `newDeframer` (val): [TLS_RECORD](../sig/TLS_RECORD.md#val-newdeframer)
 - `newServer` (val): [TLS_ENGINE](../sig/TLS_ENGINE.md#val-newserver), [TLS_QUIC](../sig/TLS_QUIC.md#val-newserver)
 - `newTicketKeyRing` (val): [TLS_SESSION](../sig/TLS_SESSION.md#val-newticketkeyring)
+- `nextPacketSecret` (val): [TLS_QUIC](../sig/TLS_QUIC.md#val-nextpacketsecret)
 - `nextRecord` (val): [TLS_RECORD](../sig/TLS_RECORD.md#val-nextrecord)
 - `nextTrafficSecret` (val): [TLS_KEY_SCHEDULE](../sig/TLS_KEY_SCHEDULE.md#val-nexttrafficsecret)
 - `NoApplicationProtocol` (con): [TLS_ERROR](../sig/TLS_ERROR.md#con-noapplicationprotocol)

@@ -14,7 +14,7 @@
 - `CheckNone` (con): [XZ](../sig/XZ.md#con-checknone)
 - `CheckSha256` (con): [XZ](../sig/XZ.md#con-checksha256)
 - `combine` (val): [CRC32](../sig/CRC32.md#val-combine)
-- `compress` (val): [ARJ_LZ](../sig/ARJ_LZ.md#val-compress), [BZIP2](../sig/BZIP2.md#val-compress), [DEFLATE](../sig/DEFLATE.md#val-compress), [GZIP](../sig/GZIP.md#val-compress), [LZ4](../sig/LZ4.md#val-compress), [LZH](../sig/LZH.md#val-compress), [LZMA2](../sig/LZMA2.md#val-compress), [LZW](../sig/LZW.md#val-compress), [PACK_BITS](../sig/PACK_BITS.md#val-compress), [XZ](../sig/XZ.md#val-compress), [ZLIB](../sig/ZLIB.md#val-compress), [ZSTD](../sig/ZSTD.md#val-compress)
+- `compress` (val): [ARJ_LZ](../sig/ARJ_LZ.md#val-compress), [BROTLI](../sig/BROTLI.md#val-compress), [BZIP2](../sig/BZIP2.md#val-compress), [DEFLATE](../sig/DEFLATE.md#val-compress), [GZIP](../sig/GZIP.md#val-compress), [LZ4](../sig/LZ4.md#val-compress), [LZH](../sig/LZH.md#val-compress), [LZMA2](../sig/LZMA2.md#val-compress), [LZW](../sig/LZW.md#val-compress), [PACK_BITS](../sig/PACK_BITS.md#val-compress), [XZ](../sig/XZ.md#val-compress), [ZLIB](../sig/ZLIB.md#val-compress), [ZSTD](../sig/ZSTD.md#val-compress)
 - `compress7z` (val): [PPMD](../sig/PPMD.md#val-compress7z)
 - `compressAlone` (val): [LZMA](../sig/LZMA.md#val-compressalone)
 - `compressBlock` (val): [LZ4](../sig/LZ4.md#val-compressblock)

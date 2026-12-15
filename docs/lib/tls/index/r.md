@@ -20,6 +20,7 @@
 - `RequireAnyClientCert` (con): [TLS_CONFIG](../sig/TLS_CONFIG.md#con-requireanyclientcert)
 - `resumptionMasterSecret` (val): [TLS_KEY_SCHEDULE](../sig/TLS_KEY_SCHEDULE.md#val-resumptionmastersecret)
 - `resumptionPsk` (val): [TLS_KEY_SCHEDULE](../sig/TLS_KEY_SCHEDULE.md#val-resumptionpsk)
+- `retryIntegrityTag` (val): [TLS_QUIC](../sig/TLS_QUIC.md#val-retryintegritytag)
 - `rotateTicketKey` (val): [TLS_SESSION](../sig/TLS_SESSION.md#val-rotateticketkey)
 
 ---

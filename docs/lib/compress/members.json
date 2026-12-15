@@ -284,6 +284,117 @@
     }
    ]
   },
+  "BROTLI": {
+   "doc": "RFC 7932 Brotli (`.br` and HTTP `Content-Encoding: br`) compression and\nbounded decompression.\n\nImplements the complete RFC 7932 bitstream specification: variable-width\nwindow headers (`WBITS` 10\\..24), empty/metadata/uncompressed/compressed\nmeta-blocks, block types and counts, all four literal context modes\n(`LSB6`, `MSB6`, `UTF8`, `Signed`), RLE + Inverse Move-To-Front context\nmaps, simple and complex canonical prefix codes, 704-symbol insert-and-copy\ncommands, `NPOSTFIX`/`NDIRECT` distance coding with 4-entry recent distance\nring buffer, the complete 122,784-byte Appendix A static dictionary with all\n121 Appendix B transforms, and pre-allocation window and output caps against\nBrotli decompression bombs.\n\n",
+   "page": "sig/BROTLI.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "inflater",
+     "spec": "type inflater",
+     "doc": "Mutable streaming Brotli decoder state.\n\n",
+     "page": "sig/BROTLI.md#type-inflater"
+    },
+    {
+     "kind": "type",
+     "name": "deflater",
+     "spec": "type deflater",
+     "doc": "Mutable streaming Brotli encoder state.\n\n",
+     "page": "sig/BROTLI.md#type-deflater"
+    },
+    {
+     "kind": "val",
+     "name": "defaultMaxWindowBytes",
+     "spec": "val defaultMaxWindowBytes : int",
+     "doc": "Default maximum output window size (`16777216` \\= 16 MiB, RFC 7932 `WBITS = 24`).\n\n**Example** `Brotli.defaultMaxWindowBytes = 16777216`\n\n",
+     "page": "sig/BROTLI.md#val-defaultmaxwindowbytes"
+    },
+    {
+     "kind": "type",
+     "name": "decode_options",
+     "spec": "type decode_options = {\n  maxOutput : IntInf.int option,\n  maxWindowBytes : int option\n}",
+     "doc": "Decompression options bounding window and total decoded output size.\n\n",
+     "page": "sig/BROTLI.md#type-decode_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultDecodeOptions",
+     "spec": "val defaultDecodeOptions : decode_options",
+     "doc": "Default decode options (`maxOutput = SOME Deflate.defaultMaxOutput`, `maxWindowBytes = SOME defaultMaxWindowBytes`).\n\n",
+     "page": "sig/BROTLI.md#val-defaultdecodeoptions"
+    },
+    {
+     "kind": "val",
+     "name": "compress",
+     "spec": "val compress : Deflate.level -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`compress level data` compresses `data` into an RFC 7932 Brotli stream at effort `level`.\n\n**Example** `Brotli.decompress (Brotli.compress Deflate.Default (Byte.stringToBytes \"hello brotli brotli\")) = Byte.stringToBytes \"hello brotli brotli\"`\n\n",
+     "page": "sig/BROTLI.md#val-compress"
+    },
+    {
+     "kind": "val",
+     "name": "decompress",
+     "spec": "val decompress : Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`decompress data` decodes an RFC 7932 Brotli stream under `defaultDecodeOptions`.\n\n**Raises** `Deflate.CompressError` on malformed bitstreams, `\"BROTLI-WINDOW-LIMIT\"`, or `\"OUTPUT-LIMIT\"`.\n\n",
+     "page": "sig/BROTLI.md#val-decompress"
+    },
+    {
+     "kind": "val",
+     "name": "decompressWith",
+     "spec": "val decompressWith : decode_options -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`decompressWith opts data` decodes an RFC 7932 Brotli stream enforcing `opts`.\n\n",
+     "page": "sig/BROTLI.md#val-decompresswith"
+    },
+    {
+     "kind": "val",
+     "name": "decompressWithLimit",
+     "spec": "val decompressWithLimit : int option -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`decompressWithLimit maxOut data` decodes an RFC 7932 Brotli stream capped at `maxOut` output bytes.\n\n",
+     "page": "sig/BROTLI.md#val-decompresswithlimit"
+    },
+    {
+     "kind": "val",
+     "name": "newInflater",
+     "spec": "val newInflater : decode_options -> inflater",
+     "doc": "`newInflater opts` allocates a streaming Brotli decoder enforcing `opts`.\n\n",
+     "page": "sig/BROTLI.md#val-newinflater"
+    },
+    {
+     "kind": "val",
+     "name": "inflateChunk",
+     "spec": "val inflateChunk : inflater * Word8VectorSlice.slice -> {out : Word8Vector.vector, consumed : int, finished : bool}",
+     "doc": "`inflateChunk (inf, sl)` feeds compressed bytes `sl` into `inf`, returning newly decoded output, bytes consumed, and completion flag.\n\n",
+     "page": "sig/BROTLI.md#val-inflatechunk"
+    },
+    {
+     "kind": "val",
+     "name": "finishInflate",
+     "spec": "val finishInflate : inflater -> Word8Vector.vector",
+     "doc": "`finishInflate inf` finishes decoding any remaining buffered input and asserts clean RFC 7932 stream termination.\n\n",
+     "page": "sig/BROTLI.md#val-finishinflate"
+    },
+    {
+     "kind": "val",
+     "name": "newDeflater",
+     "spec": "val newDeflater : Deflate.level -> deflater",
+     "doc": "`newDeflater level` allocates a streaming Brotli encoder at effort `level`.\n\n",
+     "page": "sig/BROTLI.md#val-newdeflater"
+    },
+    {
+     "kind": "val",
+     "name": "deflateChunk",
+     "spec": "val deflateChunk : deflater * Word8VectorSlice.slice -> Word8Vector.vector",
+     "doc": "`deflateChunk (def, sl)` feeds uncompressed slice `sl` into `def` and returns emitted Brotli meta-block bytes.\n\n",
+     "page": "sig/BROTLI.md#val-deflatechunk"
+    },
+    {
+     "kind": "val",
+     "name": "finishDeflate",
+     "spec": "val finishDeflate : deflater -> Word8Vector.vector",
+     "doc": "`finishDeflate def` flushes any remaining buffered bytes, emits the final empty meta-block, and seals `def`.\n\n",
+     "page": "sig/BROTLI.md#val-finishdeflate"
+    }
+   ]
+  },
   "BZIP2": {
    "doc": "BZip2 (`.bz2` and ZIP Method 12) compression and bounded decompression.\n\nImplements the full BZip2 bitstream format: `\"BZh1\"`..`\"BZh9\"` streams\n(100..900 KiB blocks), concatenated multi-stream decoding, worst-case O(N)\nSA-IS Burrows-Wheeler Transform on encode, Move-To-Front and bijective\nRUNA/RUNB coding, 2..6 canonical Huffman tables, legacy randomized-block\ndecoding, MSB-first block and combined stream CRC-32 verification, and\nstrict output caps enforced during RLE1 expansion against bzip2 bombs.\n\n",
    "page": "sig/BZIP2.md",
@@ -2160,6 +2271,62 @@
      "spec": "val inspectHeader : Word8Vector.vector -> header option",
      "doc": "`inspectHeader data` parses the leading ZLIB header, or `NONE` if invalid.\n\n**Example** `inspectHeader (compress Deflate.Default (Byte.stringToBytes \"hi\")) = SOME {windowBits = 15, flevel = 2, hasDict = false}`\n\n",
      "page": "sig/ZLIB.md#val-inspectheader"
+    },
+    {
+     "kind": "type",
+     "name": "inflater",
+     "spec": "type inflater",
+     "doc": "Mutable constant-memory streaming ZLIB decoder (validates CMF/FLG and trailing Adler-32).\n\n",
+     "page": "sig/ZLIB.md#type-inflater"
+    },
+    {
+     "kind": "type",
+     "name": "deflater",
+     "spec": "type deflater",
+     "doc": "Mutable constant-memory streaming ZLIB encoder.\n\n",
+     "page": "sig/ZLIB.md#type-deflater"
+    },
+    {
+     "kind": "val",
+     "name": "newInflater",
+     "spec": "val newInflater : {maxOutput : IntInf.int option} -> inflater",
+     "doc": "`newInflater {maxOutput}` allocates a constant-memory streaming ZLIB decoder capped at `maxOutput` bytes.\n\n",
+     "page": "sig/ZLIB.md#val-newinflater"
+    },
+    {
+     "kind": "val",
+     "name": "inflateChunk",
+     "spec": "val inflateChunk : inflater * Word8VectorSlice.slice -> {out : Word8Vector.vector, consumed : int, finished : bool}",
+     "doc": "`inflateChunk (inf, sl)` decodes compressed slice `sl`, returning emitted output, bytes consumed, and completion flag.\n\n",
+     "page": "sig/ZLIB.md#val-inflatechunk"
+    },
+    {
+     "kind": "val",
+     "name": "finishInflate",
+     "spec": "val finishInflate : inflater -> unit",
+     "doc": "`finishInflate inf` asserts that `inf` ended cleanly on a verified Adler-32 trailer.\n\n",
+     "page": "sig/ZLIB.md#val-finishinflate"
+    },
+    {
+     "kind": "val",
+     "name": "newDeflater",
+     "spec": "val newDeflater : Deflate.level -> deflater",
+     "doc": "`newDeflater level` allocates a streaming ZLIB encoder at compression effort `level`.\n\n",
+     "page": "sig/ZLIB.md#val-newdeflater"
+    },
+    {
+     "kind": "val",
+     "name": "deflateChunk",
+     "spec": "val deflateChunk : deflater * Word8VectorSlice.slice -> Word8Vector.vector",
+     "doc": "`deflateChunk (def, sl)` feeds uncompressed bytes `sl` into `def` and returns emitted ZLIB bytes.\n\n",
+     "page": "sig/ZLIB.md#val-deflatechunk"
+    },
+    {
+     "kind": "val",
+     "name": "finishDeflate",
+     "spec": "val finishDeflate : deflater -> Word8Vector.vector",
+     "doc": "`finishDeflate def` flushes DEFLATE, writes the 4-byte Adler-32 trailer, and seals `def`.\n\n**Example** `let val d = newDeflater Deflate.Default val a = deflateChunk (d, Word8VectorSlice.full (Byte.stringToBytes \"stream zlib\")) val b = finishDeflate d in decompress (Word8Vector.concat [a, b]) = Byte.stringToBytes \"stream zlib\" end`\n\n",
+     "page": "sig/ZLIB.md#val-finishdeflate"
     }
    ]
   },
@@ -2321,6 +2488,7 @@
   "Adler32": "ADLER32",
   "ArjLz": "ARJ_LZ",
   "Bcj": "BCJ",
+  "Brotli": "BROTLI",
   "Bzip2": "BZIP2",
   "Ccitt": "CCITT",
   "Crc16": "CRC16",

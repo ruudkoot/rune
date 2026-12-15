@@ -17,6 +17,7 @@ the signature names and no others.
 | [`Adler32`](str/Adler32.md) | : | [`ADLER32`](sig/ADLER32.md) |  |  | [lib/compress/adler32.sml](../../../lib/compress/adler32.sml) |
 | [`ArjLz`](str/ArjLz.md) | :> | [`ARJ_LZ`](sig/ARJ_LZ.md) |  |  | [lib/compress/arj\_lz.sml](../../../lib/compress/arj_lz.sml) |
 | [`Bcj`](str/Bcj.md) | :> | [`BCJ`](sig/BCJ.md) |  |  | [lib/compress/bcj.sml](../../../lib/compress/bcj.sml) |
+| [`Brotli`](str/Brotli.md) | :> | [`BROTLI`](sig/BROTLI.md) |  |  | [lib/compress/brotli.sml](../../../lib/compress/brotli.sml) |
 | [`Bzip2`](str/Bzip2.md) | :> | [`BZIP2`](sig/BZIP2.md) |  |  | [lib/compress/bzip2.sml](../../../lib/compress/bzip2.sml) |
 | [`Ccitt`](str/Ccitt.md) | :> | [`CCITT`](sig/CCITT.md) |  |  | [lib/compress/ccitt.sml](../../../lib/compress/ccitt.sml) |
 | [`Crc16`](str/Crc16.md) | :> | [`CRC16`](sig/CRC16.md) |  |  | [lib/compress/crc16.sml](../../../lib/compress/crc16.sml) |

@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`UDP`](../sig/UDP.md) |
 | Status | required |
-| Members | 24 |
+| Members | 26 |
 | Tests | not listed |
 | Source | [lib/net/udp.sml](../../../../lib/net/udp.sml) |
 
@@ -30,6 +30,8 @@ What each means is on [`UDP`](../sig/UDP.md); the types are this structure's own
 | val | [`close`](../sig/UDP.md#val-close) | `socket -> unit` |
 | val | [`connect`](../sig/UDP.md#val-connect) | `socket * SockAddr.t -> unit` |
 | val | [`get`](../sig/UDP.md#val-get) | `socket * 'a SockOpt.key -> 'a` |
+| val | [`getReadDeadline`](../sig/UDP.md#val-getreaddeadline) | `socket -> NetDeadline.t` |
+| val | [`getWriteDeadline`](../sig/UDP.md#val-getwritedeadline) | `socket -> NetDeadline.t` |
 | val | [`isClosed`](../sig/UDP.md#val-isclosed) | `socket -> bool` |
 | val | [`join`](../sig/UDP.md#val-join) | `socket * {group : IpAddr.t, interface : int option, source : IpAddr.t option} -> unit` |
 | val | [`leave`](../sig/UDP.md#val-leave) | `socket * {group : IpAddr.t, interface : int option, source : IpAddr.t option} -> unit` |

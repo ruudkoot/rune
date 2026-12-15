@@ -1381,6 +1381,52 @@ struct
       else fail ("lib.tls: bounded-memory bomb check failed: " ^ firstLine out)
     end
 
+  fun libQuicBombBound () =
+    let
+      val rbc = libOut ^ "/quic-bomb-bound.rbc"
+      val cerr = libOut ^ "/quic-bomb-bound.cerr"
+      val out = libOut ^ "/quic-bomb-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "binary", "--library", "collections", "--library", "unicode",
+                      "--library", "digest", "--library", "calendar", "--library", "pretty",
+                      "--library", "crypto", "--library", "pki", "--library", "net/addr",
+                      "--library", "net", "--library", "tls", "--library", "quic",
+                      fromRoot "tests/runner/quic-bomb-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.quic: bomb-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.quic: bounded-memory bomb check failed: " ^ firstLine out)
+    end
+
+  fun libHttpBombBound () =
+    let
+      val rbc = libOut ^ "/http-bomb-bound.rbc"
+      val cerr = libOut ^ "/http-bomb-bound.cerr"
+      val out = libOut ^ "/http-bomb-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "binary", "--library", "collections", "--library", "unicode",
+                      "--library", "encoding", "--library", "idna", "--library", "uri",
+                      "--library", "digest", "--library", "calendar", "--library", "pretty",
+                      "--library", "json", "--library", "compress", "--library", "crypto",
+                      "--library", "pki", "--library", "net/addr", "--library", "net",
+                      "--library", "tls", "--library", "quic", "--library", "http",
+                      fromRoot "tests/runner/http-bomb-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.http: bomb-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.http: bounded-memory bomb check failed: " ^ firstLine out)
+    end
+
   fun libRuneOnlyExample build =
     case ExampleProjects.find build of
       NONE => fail ("lib.examples: unknown example project " ^ build)
@@ -2820,6 +2866,8 @@ struct
     | ["lib-odf-bomb-bound"] => SOME libOdfBombBound
     | ["lib-pki-bomb-bound"] => SOME libPkiBombBound
     | ["lib-tls-bomb-bound"] => SOME libTlsBombBound
+    | ["lib-quic-bomb-bound"] => SOME libQuicBombBound
+    | ["lib-http-bomb-bound"] => SOME libHttpBombBound
     | ["lib-rune-only-example", build] => SOME (fn () => libRuneOnlyExample build)
     | ["flexrec-one", mode, p, how] => SOME (fn () => flexrecOne (mode, p, how))
     | ["flexrec-repl", p] => SOME (fn () => flexrecRepl p)
@@ -2924,6 +2972,8 @@ struct
     | "crypto" => ["binary", "collections", "unicode", "digest", "random"]
     | "pki" => ["binary", "collections", "unicode", "encoding", "uri", "idna", "digest", "calendar", "pretty", "asn1", "crypto", "net/addr"]
     | "tls" => ["binary", "collections", "unicode", "idna", "digest", "calendar", "pretty", "crypto", "pki", "net/addr", "net"]
+    | "quic" => ["binary", "collections", "unicode", "digest", "calendar", "pretty", "crypto", "pki", "net/addr", "net", "tls"]
+    | "http" => ["binary", "collections", "unicode", "encoding", "idna", "uri", "digest", "calendar", "pretty", "json", "compress", "crypto", "pki", "net/addr", "net", "tls", "quic"]
     | "archive" => ["binary", "collections", "unicode", "calendar"]
     | "zip" => ["binary", "collections", "unicode", "encoding", "digest", "random", "calendar", "compress", "pretty", "archive", "crypto"]
     | "arj" => ["binary", "collections", "unicode", "encoding", "calendar", "compress", "pretty", "archive"]
@@ -2965,7 +3015,7 @@ struct
         Test.describe (lib ^ "/@examples")
           (List.tabulate (n, fn i => let val k = Int.toString (i + 1) and m = Int.toString n
                                      in job (k ^ "of" ^ m, ["lib-examples-part", lib, "guarded", k, m] @ exampleLibraries lib, [], 300, 600) end))
-  val replLibs = ["collections", "binary", "unicode", "encoding", "idna", "uri", "entities", "json", "yaml", "toml", "ini", "asn1", "sgml", "terminal", "digest", "crypto", "pki", "tls", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "relaxng", "xquery", "xslt", "xproc", "compress", "archive", "zip", "arj", "lha", "7z", "tar", "xmldsig", "opc", "ooxml", "odf", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "pdf", "calendar", "plot", "finance", "logic", "sqlite", "zmtp", "jupyter", "lsp", "rational", "realinf", "bdd", "simplex", "fd", "language/c", "language/haskell", "language/prolog", "language/scheme", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common", "net/addr", "net", "net/sim"]
+  val replLibs = ["collections", "binary", "unicode", "encoding", "idna", "uri", "entities", "json", "yaml", "toml", "ini", "asn1", "sgml", "terminal", "digest", "crypto", "pki", "tls", "quic", "http", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "relaxng", "xquery", "xslt", "xproc", "compress", "archive", "zip", "arj", "lha", "7z", "tar", "xmldsig", "opc", "ooxml", "odf", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "pdf", "calendar", "plot", "finance", "logic", "sqlite", "zmtp", "jupyter", "lsp", "rational", "realinf", "bdd", "simplex", "fd", "language/c", "language/haskell", "language/prolog", "language/scheme", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common", "net/addr", "net", "net/sim"]
   val native = Lang.native
 
   (* the libraries' suites that compare with programs of other systems, which
@@ -3116,6 +3166,10 @@ struct
                                            then [job ("pki/@bomb-bound", ["lib-pki-bomb-bound"], [], 300, 600)]
                                            else if lib="tls"
                                            then [job ("tls/@bomb-bound", ["lib-tls-bomb-bound"], [], 300, 600)]
+                                           else if lib="quic"
+                                           then [job ("quic/@bomb-bound", ["lib-quic-bomb-bound"], [], 300, 600)]
+                                           else if lib="http"
+                                           then [job ("http/@bomb-bound", ["lib-http-bomb-bound"], [], 300, 600)]
                                            else if lib="net/sim"
                                            then [job ("net/sim/@determinism", ["lib-net-sim-determinism"], [], 500, 600)]
                                            else [])

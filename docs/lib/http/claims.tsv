@@ -1,0 +1,31 @@
+name	kind	signature	realisations	status	origin	source
+HTTP	signature			required	declared	lib/http/http_sig.sml
+HTTP1	signature			required	declared	lib/http/http1_sig.sml
+HTTP2	signature			required	declared	lib/http/http2_sig.sml
+HTTP3	signature			required	declared	lib/http/http3_sig.sml
+HTTP_BODY	signature			required	declared	lib/http/http_body_sig.sml
+HTTP_CLIENT	signature			required	declared	lib/http/http_client_sig.sml
+HTTP_COOKIE	signature			required	declared	lib/http/http_cookie_sig.sml
+HTTP_ERROR	signature			required	declared	lib/http/http_error_sig.sml
+HTTP_HPACK	signature			required	declared	lib/http/http_hpack_sig.sml
+HTTP_LIMITS	signature			required	declared	lib/http/http_limits_sig.sml
+HTTP_QPACK	signature			required	declared	lib/http/http_qpack_sig.sml
+HTTP_ROUTER	signature			required	declared	lib/http/http_router_sig.sml
+HTTP_SERVER	signature			required	declared	lib/http/http_server_sig.sml
+HTTP_TYPES	signature			required	declared	lib/http/http_types_sig.sml
+HTTP_WS	signature			required	declared	lib/http/http_ws_sig.sml
+Http	structure	HTTP		required	claimed	lib/http/http.sml
+Http1	structure	HTTP1		required	claimed	lib/http/http1.sml
+Http2	structure	HTTP2		required	claimed	lib/http/http2.sml
+Http3	structure	HTTP3		required	claimed	lib/http/http3.sml
+HttpBody	structure	HTTP_BODY		required	claimed	lib/http/http_body.sml
+HttpClient	structure	HTTP_CLIENT		required	claimed	lib/http/http_client.sml
+HttpCookie	structure	HTTP_COOKIE		required	claimed	lib/http/http_cookie.sml
+HttpError	structure	HTTP_ERROR		required	claimed	lib/http/http_error.sml
+HttpHpack	structure	HTTP_HPACK		required	claimed	lib/http/http_hpack.sml
+HttpLimits	structure	HTTP_LIMITS		required	claimed	lib/http/http_limits.sml
+HttpQpack	structure	HTTP_QPACK		required	claimed	lib/http/http_qpack.sml
+HttpRouter	structure	HTTP_ROUTER		required	claimed	lib/http/http_router.sml
+HttpServer	structure	HTTP_SERVER		required	claimed	lib/http/http_server.sml
+HttpTypes	structure	HTTP_TYPES		required	claimed	lib/http/http_types.sml
+HttpWs	structure	HTTP_WS		required	claimed	lib/http/http_ws.sml

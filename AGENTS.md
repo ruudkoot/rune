@@ -483,8 +483,8 @@ keep these invariants:
   `make test-lib-hosts`, the host builds and `make check-cross` leave them
   out. The same Rune-only policy applies to `lib/geom3d`, `lib/math`,
   `lib/font`, `lib/draw`, `lib/calendar`, `lib/plot`, `lib/finance`,
-  `lib/logic`, `lib/realinf`, `lib/yaml`, `lib/toml`, `lib/markdown`, `lib/asn1`, `lib/ini`, `lib/sgml`, `lib/idna`, `lib/archive`, `lib/zip`, `lib/arj`, `lib/lha`, `lib/7z`, `lib/tar`, `lib/crypto`, `lib/pki`, `lib/tls`, `lib/xmldsig`, `lib/opc`, `lib/ooxml`, `lib/relaxng`, `lib/odf`, and their `RuneOnly` examples under
-  `examples/{font,draw,calendar,plot,finance,logic,realinf,yaml,toml,markdown,asn1,ini,sgml,idna,zip,arj,lha,7z,tar,ooxml,relaxng,odf,crypto,pki,tls}/`
+  `lib/logic`, `lib/realinf`, `lib/yaml`, `lib/toml`, `lib/markdown`, `lib/asn1`, `lib/ini`, `lib/sgml`, `lib/idna`, `lib/archive`, `lib/zip`, `lib/arj`, `lib/lha`, `lib/7z`, `lib/tar`, `lib/crypto`, `lib/pki`, `lib/tls`, `lib/quic`, `lib/http`, `lib/xmldsig`, `lib/opc`, `lib/ooxml`, `lib/relaxng`, `lib/odf`, and their `RuneOnly` examples under
+  `examples/{font,draw,calendar,plot,finance,logic,realinf,yaml,toml,markdown,asn1,ini,sgml,idna,zip,arj,lha,7z,tar,ooxml,relaxng,odf,crypto,pki,tls,quic,http}/`
   (`docs/plans/lib/plot.md`, D9; `docs/plans/lib/calendar.md`, D9;
   `docs/plans/lib/finance.md`, D11; `docs/plans/lib/logic.md`, D11;
   `docs/plans/lib/realinf.md`, D13; `docs/plans/lib/yaml.md`, D9;
@@ -495,7 +495,8 @@ keep these invariants:
   `docs/plans/lib/lha.md`, D2; `docs/plans/lib/7zip.md`, D2;
   `docs/plans/lib/tar.md`, D2; `docs/plans/lib/ooxml.md`, D1;
   `docs/plans/lib/relaxng.md`, D5; `docs/plans/lib/odf.md`, D3;
-  `docs/plans/lib/pki.md`, D3; `docs/plans/lib/tls.md`, D1): Rune alone
+  `docs/plans/lib/pki.md`, D3; `docs/plans/lib/tls.md`, D1;
+  `docs/plans/lib/http.md`, D1): Rune alone
   builds and tests them (`make test-lib`), while `make test-lib-hosts`, the
   host builds, and `make check-cross` leave them out.
   The same Rune-only rule applies to `lib/language/prolog`, rprolog

@@ -19,9 +19,9 @@ documented when a comment describes it, alone or together with the entry before 
 | [`NET_STREAM`](sig/NET_STREAM.md) | 35 | 35 | 100% | 30 | 30 |
 | [`SOCK_OPT`](sig/SOCK_OPT.md) | 37 | 37 | 100% | 4 | 4 |
 | [`TCP`](sig/TCP.md) | 11 | 11 | 100% | 8 | 8 |
-| [`UDP`](sig/UDP.md) | 24 | 24 | 100% | 21 | 21 |
+| [`UDP`](sig/UDP.md) | 26 | 26 | 100% | 23 | 23 |
 | [`UNIX_SOCKET`](sig/UNIX_SOCKET.md) | 13 | 13 | 100% | 10 | 10 |
-| **all** | 244 | 244 | 100% | 166 | 166 |
+| **all** | 246 | 246 | 100% | 168 | 168 |
 
 ## Members a signature describes
 
@@ -30,7 +30,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-17 structures have a page, with 244 members, of which 244 (100%) are described by a signature.
+17 structures have a page, with 246 members, of which 246 (100%) are described by a signature.
 
 ## Examples that are run
 

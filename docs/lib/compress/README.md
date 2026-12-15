@@ -46,6 +46,7 @@ TIFF Floating-Point (3), and PNG (10..15) filters.
 | [`ADLER32`](sig/ADLER32.md) | Adler-32 checksum (RFC 1950) used in ZLIB streams. |
 | [`ARJ_LZ`](sig/ARJ_LZ.md) | Pure Standard ML ARJ compression and bounded decompression codecs for ARJ Methods 1-3 (LH6/LH7-family LZSS with block-adaptive 3-tree MSB-first canonical Huffman coding) and ARJ Method 4 (`encode_f` / `decode_f` fast LZSS with truncated unary+binary length and distance codes). |
 | [`BCJ`](sig/BCJ.md) | Pure Standard ML reversible pre-compression executable and signal filters (7z and XZ BCJ x86/ARM/ARMThumb/ARM64/PPC/SPARC/IA64/RISC-V, Delta, Swap2/Swap4, and 4-stream BCJ2). |
+| [`BROTLI`](sig/BROTLI.md) | RFC 7932 Brotli (`.br` and HTTP `Content-Encoding: br`) compression and bounded decompression. |
 | [`BZIP2`](sig/BZIP2.md) | BZip2 (`.bz2` and ZIP Method 12) compression and bounded decompression. |
 | [`CCITT`](sig/CCITT.md) | ITU-T T.4 (Group 3) and ITU-T T.6 (Group 4) bilevel facsimile codec. |
 | [`CRC16`](sig/CRC16.md) | 16-bit cyclic redundancy checks: CRC-16-IBM / ARC (reflected polynomial 0xA001, init 0x0000, used by LHA / LHarc / LArc / PMarc) and CRC-16-CCITT (MSB-first polynomial 0x1021, XMODEM). |

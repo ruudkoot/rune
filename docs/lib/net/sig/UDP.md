@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 24 of 24 entries documented |
+| Documentation | 26 of 26 entries documented |
 | Tests | not listed |
 | Source | [lib/net/udp\_sig.sml](../../../../lib/net/udp_sig.sml) |
 
@@ -50,6 +50,8 @@ sig
   val <a href="#val-join">join</a> : socket * {<a href="#fld-join.group">group</a> : IpAddr.t, <a href="#fld-join.interface">interface</a> : int option, <a href="#fld-join.source">source</a> : IpAddr.t option} -&gt; unit
   val <a href="#val-leave">leave</a> : socket * {<a href="#fld-leave.group">group</a> : IpAddr.t, <a href="#fld-leave.interface">interface</a> : int option, <a href="#fld-leave.source">source</a> : IpAddr.t option} -&gt; unit
   val <a href="#val-localaddr">localAddr</a> : socket -&gt; SockAddr.t
+  val <a href="#val-getreaddeadline">getReadDeadline</a> : socket -&gt; NetDeadline.t
+  val <a href="#val-getwritedeadline">getWriteDeadline</a> : socket -&gt; NetDeadline.t
   val <a href="#val-setreaddeadline">setReadDeadline</a> : socket * NetDeadline.t -&gt; unit
   val <a href="#val-setwritedeadline">setWriteDeadline</a> : socket * NetDeadline.t -&gt; unit
   val <a href="#val-get">get</a> : socket * 'a SockOpt.key -&gt; 'a
@@ -233,6 +235,22 @@ val localAddr : socket -> SockAddr.t
 ```
 
 `localAddr s` is the socket's address.
+
+### <a name="val-getreaddeadline"></a>`getReadDeadline`
+
+```sml
+val getReadDeadline : socket -> NetDeadline.t
+```
+
+`getReadDeadline s` is the current receive deadline on `s`.
+
+### <a name="val-getwritedeadline"></a>`getWriteDeadline`
+
+```sml
+val getWriteDeadline : socket -> NetDeadline.t
+```
+
+`getWriteDeadline s` is the current send deadline on `s`.
 
 ### <a name="val-setreaddeadline"></a>`setReadDeadline`
 

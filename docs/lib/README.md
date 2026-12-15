@@ -74,6 +74,8 @@ Library is what every program starts with.
 | [Networking](net/README.md) `net` | Sockets of TCP, UDP and the file system, written in direct style: a call returns when it is done, or raises `NetError.Error` with the kind of the failure, the operation, the address and how many bytes moved. Every call that waits takes a deadline (`NetDeadline`), on a clock the driver owns, so that a program and its tests can bound every wait; a deadline that passes moves nothing. |
 | [Simulated networks](net-sim/README.md) `net/sim` | A simulated network for tests (`SimNet`): hosts with addresses, links with latency, loss, reordering and bandwidth, partitions, a virtual clock and a seed, under the networking library's driver, so that the code of `Tcp`, `Udp`, `NetConn` and `NetLoop` runs in it unchanged and the same seed gives the same run, event for event. |
 | [Transport Layer Security](tls/README.md) `tls` | Pure Standard ML '97 Transport Layer Security (TLS 1.3 RFC 8446, TLS 1.2 PFS+AEAD RFC 5246/7627/5746, and QUIC-TLS RFC 9001/9369) library built over `lib/crypto`, `lib/pki`, `lib/digest`, `lib/idna`, `lib/calendar`, `lib/net/addr`, and `lib/net` with zero C TLS FFI dependencies. |
+| [QUIC](quic/README.md) `quic` | Pure Standard ML '97 implementation of the QUIC transport protocol (RFC 9000, RFC 9001, RFC 9002, RFC 9369 QUIC v2, and RFC 9221 Datagrams). |
+| [HTTP](http/README.md) `http` | Pure Standard ML '97 unified HTTP/1.1 (RFC 9110 / RFC 9112), HTTP/2 (RFC 9113 / HPACK RFC 7541), HTTP/3 (RFC 9114 / QPACK RFC 9204), HTTPS (via `lib/tls`), WebSocket (RFC 6455 / RFC 8441), and Server-Sent Events client and server library. |
 
 ## Data formats
 

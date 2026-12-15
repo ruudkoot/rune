@@ -459,6 +459,14 @@ lib/tls/*	tls
 tests/lib/tls/*	tls
 examples/tls/*	tls
 tests/runner/tls*	tls
+lib/quic/*	quic
+tests/lib/quic/*	quic
+examples/quic/*	quic
+tests/runner/quic*	quic
+lib/http/*	http
+tests/lib/http/*	http
+examples/http/*	http
+tests/runner/http*	http
 lib/toml/*	toml
 tests/lib/toml/*	toml
 examples/toml/*	toml

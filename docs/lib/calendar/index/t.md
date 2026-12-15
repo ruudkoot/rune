@@ -22,6 +22,7 @@
 - `toCivilDate` (val): [CALENDAR_SYSTEM](../sig/CALENDAR_SYSTEM.md#val-tocivildate)
 - `toCivilDateOpt` (val): [CALENDAR_SYSTEM](../sig/CALENDAR_SYSTEM.md#val-tocivildateopt)
 - `toHmsNano` (val): [TIME_OF_DAY](../sig/TIME_OF_DAY.md#val-tohmsnano)
+- `toHttpDate` (val): [CALENDAR_FORMAT](../sig/CALENDAR_FORMAT.md#val-tohttpdate)
 - `toIsoDate` (val): [CALENDAR_FORMAT](../sig/CALENDAR_FORMAT.md#val-toisodate)
 - `toIsoPlain` (val): [CALENDAR_FORMAT](../sig/CALENDAR_FORMAT.md#val-toisoplain)
 - `toIsoTime` (val): [CALENDAR_FORMAT](../sig/CALENDAR_FORMAT.md#val-toisotime)

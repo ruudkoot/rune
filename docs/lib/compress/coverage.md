@@ -9,6 +9,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`ADLER32`](sig/ADLER32.md) | 5 | 5 | 100% | 4 | 4 |
 | [`ARJ_LZ`](sig/ARJ_LZ.md) | 22 | 22 | 100% | 14 | 14 |
 | [`BCJ`](sig/BCJ.md) | 11 | 11 | 100% | 8 | 8 |
+| [`BROTLI`](sig/BROTLI.md) | 15 | 15 | 100% | 10 | 10 |
 | [`BZIP2`](sig/BZIP2.md) | 14 | 14 | 100% | 11 | 11 |
 | [`CCITT`](sig/CCITT.md) | 6 | 6 | 100% | 4 | 4 |
 | [`CRC16`](sig/CRC16.md) | 13 | 13 | 100% | 11 | 11 |
@@ -26,9 +27,9 @@ documented when a comment describes it, alone or together with the entry before 
 | [`PPMD`](sig/PPMD.md) | 18 | 18 | 100% | 12 | 12 |
 | [`PREDICTOR`](sig/PREDICTOR.md) | 6 | 6 | 100% | 4 | 4 |
 | [`XZ`](sig/XZ.md) | 21 | 21 | 100% | 13 | 13 |
-| [`ZLIB`](sig/ZLIB.md) | 5 | 5 | 100% | 4 | 4 |
+| [`ZLIB`](sig/ZLIB.md) | 13 | 13 | 100% | 10 | 10 |
 | [`ZSTD`](sig/ZSTD.md) | 21 | 21 | 100% | 13 | 13 |
-| **all** | 312 | 312 | 100% | 223 | 223 |
+| **all** | 335 | 335 | 100% | 239 | 239 |
 
 ## Members a signature describes
 
@@ -37,12 +38,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-22 structures have a page, with 312 members, of which 312 (100%) are described by a signature.
+23 structures have a page, with 335 members, of which 335 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 72 of them, in [`ADLER32`](sig/ADLER32.md) (3), [`ARJ_LZ`](sig/ARJ_LZ.md) (4), [`BCJ`](sig/BCJ.md) (3), [`BZIP2`](sig/BZIP2.md) (3), [`CCITT`](sig/CCITT.md) (3), [`CRC16`](sig/CRC16.md) (3), [`CRC32`](sig/CRC32.md) (5), [`CRC64`](sig/CRC64.md) (3), [`DEFLATE`](sig/DEFLATE.md) (3), [`DEFLATE_STREAM`](sig/DEFLATE_STREAM.md) (3), [`GZIP`](sig/GZIP.md) (4), [`LZ4`](sig/LZ4.md) (3), [`LZH`](sig/LZH.md) (4), [`LZMA`](sig/LZMA.md) (6), [`LZMA2`](sig/LZMA2.md) (3), [`LZW`](sig/LZW.md) (4), [`PACK_BITS`](sig/PACK_BITS.md) (3), [`PPMD`](sig/PPMD.md) (2), [`PREDICTOR`](sig/PREDICTOR.md) (3), [`XZ`](sig/XZ.md) (2), [`ZLIB`](sig/ZLIB.md) (2), [`ZSTD`](sig/ZSTD.md) (3).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 75 of them, in [`ADLER32`](sig/ADLER32.md) (3), [`ARJ_LZ`](sig/ARJ_LZ.md) (4), [`BCJ`](sig/BCJ.md) (3), [`BROTLI`](sig/BROTLI.md) (2), [`BZIP2`](sig/BZIP2.md) (3), [`CCITT`](sig/CCITT.md) (3), [`CRC16`](sig/CRC16.md) (3), [`CRC32`](sig/CRC32.md) (5), [`CRC64`](sig/CRC64.md) (3), [`DEFLATE`](sig/DEFLATE.md) (3), [`DEFLATE_STREAM`](sig/DEFLATE_STREAM.md) (3), [`GZIP`](sig/GZIP.md) (4), [`LZ4`](sig/LZ4.md) (3), [`LZH`](sig/LZH.md) (4), [`LZMA`](sig/LZMA.md) (6), [`LZMA2`](sig/LZMA2.md) (3), [`LZW`](sig/LZW.md) (4), [`PACK_BITS`](sig/PACK_BITS.md) (3), [`PPMD`](sig/PPMD.md) (2), [`PREDICTOR`](sig/PREDICTOR.md) (3), [`XZ`](sig/XZ.md) (2), [`ZLIB`](sig/ZLIB.md) (3), [`ZSTD`](sig/ZSTD.md) (3).
 
 ---
 

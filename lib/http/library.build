@@ -1,0 +1,50 @@
+(* Pure Standard ML '97 HTTP/1.1, HTTP/2, HTTP/3, HTTPS, WebSocket, and SSE
+   client and server library (docs/plans/lib/http.md, M4-M9). Rune-only (AGENTS.md). *)
+requires binary collections unicode encoding idna uri digest calendar pretty json compress crypto pki net/addr net tls quic end
+exports (signature HTTP_ERROR, structure HttpError,
+         signature HTTP_LIMITS, structure HttpLimits,
+         signature HTTP_TYPES, structure HttpTypes,
+         signature HTTP_COOKIE, structure HttpCookie,
+         signature HTTP_BODY, structure HttpBody,
+         signature HTTP1, structure Http1,
+         signature HTTP_HPACK, structure HttpHpack,
+         signature HTTP2, structure Http2,
+         signature HTTP_QPACK, structure HttpQpack,
+         signature HTTP3, structure Http3,
+         signature HTTP_WS, structure HttpWs,
+         signature HTTP_CLIENT, structure HttpClient,
+         signature HTTP_SERVER, structure HttpServer,
+         signature HTTP_ROUTER, structure HttpRouter,
+         signature HTTP, structure Http)
+annotate "demand" in
+  http_error_sig.sml
+  http_error.sml
+  http_limits_sig.sml
+  http_limits.sml
+  http_types_sig.sml
+  http_types.sml
+  http_cookie_sig.sml
+  http_cookie.sml
+  http_body_sig.sml
+  http_body.sml
+  http1_sig.sml
+  http1.sml
+  http_hpack_sig.sml
+  http_hpack.sml
+  http2_sig.sml
+  http2.sml
+  http_qpack_sig.sml
+  http_qpack.sml
+  http3_sig.sml
+  http3.sml
+  http_ws_sig.sml
+  http_ws.sml
+  http_client_sig.sml
+  http_client.sml
+  http_server_sig.sml
+  http_server.sml
+  http_router_sig.sml
+  http_router.sml
+  http_sig.sml
+  http.sml
+end

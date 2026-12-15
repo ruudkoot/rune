@@ -160,6 +160,32 @@ struct
       (* RFC 9369 Section 3.3 QUIC v2 Initial Secrets KAT *)
       val {clientInitialSecret = q2Cli, ...} = TlsQuic.deriveInitialSecrets {version = TlsQuic.quicVersion2, dcid = dcid}
       val q2CliKeys = TlsQuic.derivePacketKeys {version = TlsQuic.quicVersion2, suite = TlsTypes.Tls13Aes128GcmSha256, secret = q2Cli}
+
+      (* RFC 9001 Appendix A.4 Retry Integrity Tag KAT *)
+      val retryBody = unhex "ff000000010008f067a5502a4262b5746f6b656e"
+      val retryTag = TlsQuic.retryIntegrityTag {
+        version = TlsQuic.quicVersion1,
+        origDcid = dcid,
+        retryPacketWithoutTag = retryBody
+      }
+      (* Pre-expanded packet_cipher seal/open + HP mask + key update *)
+      val q1Cipher = TlsQuic.preparePacketCipher {version = TlsQuic.quicVersion1, suite = TlsTypes.Tls13Aes128GcmSha256, secret = q1Cli}
+      val q1Mask2 = TlsQuic.packetHpMask (q1Cipher, unhex "d1b1c98dd7689fb8ec11d242b123dc9b")
+      val sealedPkt = TlsQuic.sealPacket (q1Cipher, {
+        packetNumber = 0w42,
+        header = Byte.stringToBytes "quic-hdr",
+        plaintext = Byte.stringToBytes "quic-frame-payload"
+      })
+      val openedPkt = TlsQuic.openPacket (q1Cipher, {
+        packetNumber = 0w42,
+        header = Byte.stringToBytes "quic-hdr",
+        ciphertextAndTag = sealedPkt
+      })
+      val q1NextSec = TlsQuic.nextPacketSecret {
+        version = TlsQuic.quicVersion1,
+        suite = TlsTypes.Tls13Aes128GcmSha256,
+        secret = q1Cli
+      }
     in
       check ("RFC 8448 section 3 early_secret", toHex earlySec = "33ad0a1c607ec03b09e6cd9893680ce210adf300aa1f2660e1b22e10f170f92a");
       check ("RFC 8448 section 3 handshake_secret", toHex hsSec = "1dc826e93606aa6fdc0aadc12f741b01046aa6b99f691ed221a9f0ca043fbeac");
@@ -182,7 +208,12 @@ struct
              toHex (#key q1SrvKeys) = "cf3a5331653c364c88f0f379b6067e37"
              andalso toHex (#iv q1SrvKeys) = "0ac1493ca1905853b0bba03e"
              andalso toHex (#hp q1SrvKeys) = "c206b8d9b9f0f37644430b490eeaa314");
-      check ("RFC 9001 A.2 HP mask", toHex q1Mask = "437b9aec36");
+      check ("RFC 9001 A.2 HP mask", toHex q1Mask = "437b9aec36" andalso q1Mask2 = q1Mask);
+      check ("RFC 9001 A.4 Retry Integrity Tag KAT", toHex retryTag = "04a265ba2eff4d829058fb3f0f2496ba");
+      check ("TlsQuic pre-expanded packet_cipher seal/open + key update",
+             openedPkt = SOME (Byte.stringToBytes "quic-frame-payload")
+             andalso Word8Vector.length q1NextSec = 32
+             andalso q1NextSec <> q1Cli);
       check ("RFC 9369 section 3.3 QUIC v2 client key/iv/hp",
              toHex (#key q2CliKeys) = "8b1a0bc121284290a29e0971b5cd045d"
              andalso toHex (#iv q2CliKeys) = "91f73e2351d8fa91660e909f"

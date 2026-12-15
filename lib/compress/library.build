@@ -20,6 +20,7 @@ exports (structure Crc32, signature CRC32,
          structure Xz, signature XZ,
          structure Lz4, signature LZ4,
          structure Zstd, signature ZSTD,
+         structure Brotli, signature BROTLI,
          structure ArjLz, signature ARJ_LZ,
          structure Lzh, signature LZH,
          structure PackBits, signature PACK_BITS,
@@ -64,6 +65,9 @@ annotate "demand" in
   zstd_fse.sml
   zstd_sig.sml
   zstd.sml
+  brotli_dict.sml
+  brotli_sig.sml
+  brotli.sml
   lzh_huff.sml
   arj_lz_sig.sml
   arj_lz.sml
