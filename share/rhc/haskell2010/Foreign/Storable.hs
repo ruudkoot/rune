@@ -5,12 +5,16 @@
 -- does not define Haskell 2010: LICENSE says what was changed.
 --
 -- Each instance reads and writes at an address with the primitive of its
--- C type's code (CorePrimFfi's, D29's): sizes and alignments are those of
--- a target of 64-bit pointers, base's on x86-64. Bool is an Int32's 4
--- bytes and Char a code point's 4, as base has them. An Int and a Word are
--- 8 bytes: a peek of 64 stored bits wraps modulo 2^63, as Int's arithmetic
--- does (D21), and a poke writes the 63-bit value sign-extended to 64 bits
--- (zero-extended for Word), so that poke then peek is the identity.
+-- C type's code (CorePrimFfi's, D29's): sizes and alignments are base's
+-- on the target, where they differ between Rune's targets ForeignProfile's,
+-- the module of the profile --ffi-profile names (M16b): a pointer's size,
+-- Ptr's, FunPtr's, IntPtr's and WordPtr's, and the alignment of a 64-bit
+-- integer and of a double, 4 on 32-bit x86 Linux, 8 elsewhere. Bool is an
+-- Int32's 4 bytes and Char a code point's 4, as base has them. An Int and
+-- a Word are 8 bytes: a peek of 64 stored bits wraps modulo 2^63, as Int's
+-- arithmetic does (D21), and a poke writes the 63-bit value sign-extended
+-- to 64 bits (zero-extended for Word), so that poke then peek is the
+-- identity.
 
 module Foreign.Storable (
     Storable(sizeOf, alignment, peekElemOff, pokeElemOff,
@@ -25,7 +29,8 @@ import PreludeRuntime2010 (Ptr(Ptr), FunPtr(FunPtr), Word,
                            word64_from_int, word64_to_int_x)
 import Data.Int (Int8, Int16, Int32, Int64)
 import Data.Word (Word8, Word16, Word32, Word64)
-import Foreign.Ptr (IntPtr, WordPtr, ptrToWordPtr, wordPtrToPtr, plusPtr)
+import Foreign.Ptr (IntPtr, WordPtr, castPtr, plusPtr)
+import ForeignProfile (pointerBytes, int64Alignment, doubleAlignment, CIntPtrRep, CUIntPtrRep)
 
 -- ---- Core's primitives (CorePrimFfi, D29): a type code and an address ----
 
@@ -86,13 +91,13 @@ instance Storable Char where
 
 instance Storable Int where
     sizeOf _          =  8
-    alignment _       =  8
+    alignment _       =  int64Alignment
     peekElemOff p i   =  ffi_peek_word 7 (at p 8 i) >>= \w -> return (low63 w)
     pokeElemOff p i x =  ffi_poke_word 7 (at p 8 i) (word64_from_int x)
 
 instance Storable Word where
     sizeOf _          =  8
-    alignment _       =  8
+    alignment _       =  int64Alignment
     peekElemOff p i   =  ffi_peek_word 8 (at p 8 i) >>= \w -> return (word_from_int (low63 w))
     pokeElemOff p i x =  ffi_poke_word 8 (at p 8 i) (wordOfWord x)
 
@@ -104,7 +109,7 @@ instance Storable Float where
 
 instance Storable Double where
     sizeOf _          =  8
-    alignment _       =  8
+    alignment _       =  doubleAlignment
     peekElemOff p i   =  ffi_peek_real 10 (at p 8 i)
     pokeElemOff p i x =  ffi_poke_real 10 (at p 8 i) x
 
@@ -129,7 +134,7 @@ instance Storable Int32 where
 -- Int64's 64 bits a Word64's (Data.Int)
 instance Storable Int64 where
     sizeOf _          =  8
-    alignment _       =  8
+    alignment _       =  int64Alignment
     peekElemOff p i   =  ffi_peek_word 7 (at p 8 i) >>= \w -> return (fromIntegral w)
     pokeElemOff p i x =  ffi_poke_word 7 (at p 8 i) (fromIntegral x)
 
@@ -153,31 +158,34 @@ instance Storable Word32 where
 
 instance Storable Word64 where
     sizeOf _          =  8
-    alignment _       =  8
+    alignment _       =  int64Alignment
     peekElemOff p i   =  ffi_peek_word 8 (at p 8 i)
     pokeElemOff p i x =  ffi_poke_word 8 (at p 8 i) x
 
+-- a pointer's bytes, the profile's, read and written at the VM's C's
+-- width for a pointer (11)
 instance Storable (Ptr a) where
-    sizeOf _          =  8
-    alignment _       =  8
-    peekElemOff p i   =  ffi_peek_word 11 (at p 8 i) >>= \w -> return (Ptr w)
-    pokeElemOff p i (Ptr w) = ffi_poke_word 11 (at p 8 i) w
+    sizeOf _          =  pointerBytes
+    alignment _       =  pointerBytes
+    peekElemOff p i   =  ffi_peek_word 11 (at p pointerBytes i) >>= \w -> return (Ptr w)
+    pokeElemOff p i (Ptr w) = ffi_poke_word 11 (at p pointerBytes i) w
 
 instance Storable (FunPtr a) where
-    sizeOf _          =  8
-    alignment _       =  8
-    peekElemOff p i   =  ffi_peek_word 11 (at p 8 i) >>= \w -> return (FunPtr w)
-    pokeElemOff p i (FunPtr w) = ffi_poke_word 11 (at p 8 i) w
+    sizeOf _          =  pointerBytes
+    alignment _       =  pointerBytes
+    peekElemOff p i   =  ffi_peek_word 11 (at p pointerBytes i) >>= \w -> return (FunPtr w)
+    pokeElemOff p i (FunPtr w) = ffi_poke_word 11 (at p pointerBytes i) w
 
--- IntPtr's 64 bits a pointer's, read signed; WordPtr's a pointer's
+-- IntPtr's and WordPtr's bytes, intptr_t's and uintptr_t's on the
+-- profile's target, their representations' (ForeignProfile)
 instance Storable IntPtr where
-    sizeOf _          =  8
-    alignment _       =  8
-    peekElemOff p i   =  ffi_peek_word 7 (at p 8 i) >>= \w -> return (fromIntegral w)
-    pokeElemOff p i x =  ffi_poke_word 7 (at p 8 i) (fromIntegral x)
+    sizeOf _          =  pointerBytes
+    alignment _       =  pointerBytes
+    peekElemOff p i   =  peekElemOff (castPtr p :: Ptr CIntPtrRep) i >>= \n -> return (fromIntegral n)
+    pokeElemOff p i x =  pokeElemOff (castPtr p :: Ptr CIntPtrRep) i (fromIntegral x)
 
 instance Storable WordPtr where
-    sizeOf _          =  8
-    alignment _       =  8
-    peekElemOff p i   =  ffi_peek_word 8 (at p 8 i) >>= \w -> return (ptrToWordPtr (Ptr w))
-    pokeElemOff p i x =  case wordPtrToPtr x of Ptr w -> ffi_poke_word 8 (at p 8 i) w
+    sizeOf _          =  pointerBytes
+    alignment _       =  pointerBytes
+    peekElemOff p i   =  peekElemOff (castPtr p :: Ptr CUIntPtrRep) i >>= \w -> return (fromIntegral w)
+    pokeElemOff p i x =  pokeElemOff (castPtr p :: Ptr CUIntPtrRep) i (fromIntegral x)

@@ -4,16 +4,16 @@
 -- provenance.tsv says. A modified version of the Report and of base, which
 -- does not define Haskell 2010: LICENSE says what was changed.
 --
--- A size is passed C as a size_t of 64 bits, a Word64, a target's of
--- 64-bit pointers, as Foreign.Marshal.Alloc's are, where base's is
--- Foreign.C.Types' CSize.
+-- A size is passed C as a CSize, size_t on the target of the profile
+-- --ffi-profile names (Foreign.C.Types, M16b), as base and
+-- Foreign.Marshal.Alloc pass it.
 
 module Foreign.Marshal.Utils (
     with, new, fromBool, toBool, maybeNew, maybeWith, maybePeek,
     withMany, copyBytes, moveBytes
   ) where
 
-import Data.Word (Word64)
+import Foreign.C.Types (CSize(..))
 import Foreign.Ptr (Ptr, nullPtr)
 import Foreign.Storable (Storable(poke))
 import Foreign.Marshal.Alloc (malloc, alloca)
@@ -80,5 +80,5 @@ moveBytes               :: Ptr a -> Ptr a -> Int -> IO ()
 moveBytes dest src size  = do _ <- memmove dest src (fromIntegral size)
                               return ()
 
-foreign import ccall unsafe "string.h memcpy"  memcpy  :: Ptr a -> Ptr a -> Word64 -> IO (Ptr a)
-foreign import ccall unsafe "string.h memmove" memmove :: Ptr a -> Ptr a -> Word64 -> IO (Ptr a)
+foreign import ccall unsafe "string.h memcpy"  memcpy  :: Ptr a -> Ptr a -> CSize -> IO (Ptr a)
+foreign import ccall unsafe "string.h memmove" memmove :: Ptr a -> Ptr a -> CSize -> IO (Ptr a)

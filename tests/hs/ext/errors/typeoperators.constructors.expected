@@ -1,0 +1,1 @@
+an operator after a constructor declared infix, `:+:`: an operand that is a type operator's application is put in parentheses, `Int :+: (Bool :+: Char)`

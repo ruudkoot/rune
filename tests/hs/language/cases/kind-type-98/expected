@@ -1,0 +1,2 @@
+Main.hs:5:1: error: no module `Data.Kind`: no file Data.Kind.hs or Data.Kind.lhs in ., and the library has none
+status 1

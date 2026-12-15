@@ -9,16 +9,17 @@ module Main (main) where
 
 import FfiSliver
 import Foreign.Marshal
+import Foreign.C.Types (CTime(..))
 
-type Cmp = Ptr Int32 -> Ptr Int32 -> IO Int32
-foreign import ccall "stdlib.h qsort" c_qsort :: Ptr Int32 -> Word64 -> Word64 -> FunPtr Cmp -> IO ()
+type Cmp = Ptr Int32 -> Ptr Int32 -> IO CInt
+foreign import ccall "stdlib.h qsort" c_qsort :: Ptr Int32 -> CSize -> CSize -> FunPtr Cmp -> IO ()
 foreign import ccall "wrapper" mkCmp :: Cmp -> IO (FunPtr Cmp)
-foreign import ccall unsafe "math.h frexp" c_frexp :: Double -> Ptr Int32 -> IO Double
-foreign import ccall unsafe "string.h strlen" c_strlen :: Ptr Word8 -> IO Word64
-foreign import ccall unsafe "string.h strchr" c_strchr :: Ptr Word8 -> Int32 -> IO (Ptr Word8)
-foreign import ccall unsafe "stdlib.h abs" c_abs :: Int32 -> IO Int32
-foreign import ccall unsafe "string.h strcmp" c_strcmp :: Ptr Word8 -> Ptr Word8 -> IO Int32
-foreign import ccall unsafe "time.h time" c_time :: Ptr Int64 -> IO Int64
+foreign import ccall unsafe "math.h frexp" c_frexp :: Double -> Ptr CInt -> IO Double
+foreign import ccall unsafe "string.h strlen" c_strlen :: Ptr Word8 -> IO CSize
+foreign import ccall unsafe "string.h strchr" c_strchr :: Ptr Word8 -> CInt -> IO (Ptr Word8)
+foreign import ccall unsafe "stdlib.h abs" c_abs :: CInt -> IO CInt
+foreign import ccall unsafe "string.h strcmp" c_strcmp :: Ptr Word8 -> Ptr Word8 -> IO CInt
+foreign import ccall unsafe "time.h time" c_time :: Ptr CTime -> IO CTime
 
 compareInt32 :: Cmp
 compareInt32 a b = do
@@ -26,7 +27,7 @@ compareInt32 a b = do
   y <- peek b
   return (fromIntegral (fromEnum (compare x y)) - 1)
 
-frexp :: Double -> (Double, Int32)
+frexp :: Double -> (Double, CInt)
 frexp x = unsafeLocalState (with 0 (\e -> c_frexp x e >>= \m -> peek e >>= \n -> return (m, n)))
 
 main :: IO ()
@@ -60,7 +61,7 @@ main = do
   void (throwIfNull "no such character" (withArray0 0 [104, 105] (\p -> c_strchr p 122)))
     `catchIO` (\e -> putStrLn ("raised: " ++ show e))
   -- maybeWith: nullPtr to time(), a pointer to it
-  t0 <- maybeWith with (Nothing :: Maybe Int64) c_time
+  t0 <- maybeWith with (Nothing :: Maybe CTime) c_time
   t1 <- maybeWith with (Just 0) (\p -> c_time p >>= \t -> peek p >>= \u -> return (t == u))
   print (t0 > 1000000000, t1)
   -- the identities alloca takes: all released, an exception's way out among them

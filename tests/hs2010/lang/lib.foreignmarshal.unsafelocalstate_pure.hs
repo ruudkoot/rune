@@ -5,12 +5,12 @@
 -- the program uses. GHC 9.4.7 prints the same.
 module Main (main) where
 
-import Data.Int (Int32)
+import Foreign.C.Types (CInt(..))
 import Foreign.Ptr (Ptr)
 import Foreign.Storable (peek, peekElemOff)
 import Foreign.Marshal
 
-foreign import ccall unsafe "math.h frexp" c_frexp :: Double -> Ptr Int32 -> IO Double
+foreign import ccall unsafe "math.h frexp" c_frexp :: Double -> Ptr CInt -> IO Double
 
 -- the mantissa in [0.5, 1) and the exponent of 2
 frexp :: Double -> (Double, Int)
