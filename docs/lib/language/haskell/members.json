@@ -2359,7 +2359,7 @@
    ]
   },
   "HS_EVIDENCE": {
-   "doc": "The evidence records of Haskell 98's checker (the haskell98 roadmap's\nD31, M13): what inference chose at each node of the renamed tree, by\nnode, in the manner of Rune's `Witness` (lib/compiler/elab/witness.sml),\nfor desugaring to Core (M15) to translate and HsLint (M16, D54) to\ncheck: each overloaded use's dictionaries, each binder's type and the\ndictionary parameters it is abstracted over, each instance's\ndictionaries, and each defaulting, with what it chose from.\n\nA type here is closed: a constructor applied to types and the type\nvariables of schemes, signatures and instance heads, each a rigid\nvariable with a name unique to the program (`HsTypes.TRigid`); a\nscheme's variables are those names. A dictionary is Faxén's `dict`\njudgement made explicit: a parameter in scope, an instance's dictionary\nfunction at the types of its head's variables applied to the\ndictionaries of its context (\"dict inst\"), or a superclass's taken from\na dictionary of its subclass (\"dict super\").\n\nA node is the kind of record and the span of the node of the renamed\ntree it belongs to, `KIND@FILE:START-STOP`: the name of a variable or a\nconstructor where it is used or bound, a literal, a negation, an\nenumeration, a `do`, a record update, a `case` of no alternatives, a\npattern, an instance declaration.\n\n",
+   "doc": "The evidence records of Haskell 98's checker (the haskell98 roadmap's\nD31, M13): what inference chose at each node of the renamed tree, by\nnode, in the manner of Rune's `Witness` (lib/compiler/elab/witness.sml),\nfor desugaring to Core (M15) to translate and HsLint (M16, D54) to\ncheck: each overloaded use's dictionaries, each binder's type and the\ndictionary parameters it is abstracted over, each instance's\ndictionaries, and each defaulting, with what it chose from.\n\nA type here is closed: a constructor applied to types and the type\nvariables of schemes, signatures and instance heads, each a rigid\nvariable with a name unique to the program (`HsTypes.TRigid`); a\nscheme's variables are those names. A dictionary is Faxén's `dict`\njudgement made explicit: a parameter in scope, an instance's dictionary\nfunction at the types of its head's variables applied to the\ndictionaries of its context (\"dict inst\"), or a superclass's taken from\na dictionary of its subclass (\"dict super\").\n\nA node is the kind of record and the span of the node of the renamed\ntree it belongs to, `KIND@FILE:START-STOP`: the name of a variable or a\nconstructor where it is used or bound, a literal, a negation, an\nenumeration, a `do`, a record update, a `case` of no alternatives, a\npattern, an instance declaration.\n\nUnder RankNTypes (the haskell2010 roadmap's M26) four kinds more, each\nof an expression or a pattern of a polytype, several at one node in the\norder they nest: \"gen\", a Binding at an expression checked against a\npolytype, its variables made rigid and its context's dictionary\nparameters; \"genat\", the same at a function's name for a `forall` in\nits result that a pattern comes before, made once for all its clauses;\n\"inst\", at an expression whose type is a polytype, a Use (the types and\ndictionaries it is instantiated at) and then a Mono (the polytype);\nand \"patinst\", the same at a pattern on a polytype, which matches an\ninstance of it.\n\n",
    "page": "sig/HS_EVIDENCE.md",
    "members": [
     {
@@ -2876,7 +2876,7 @@
     {
      "kind": "datatype",
      "name": "feature",
-     "spec": "datatype feature =\n    AllowAmbiguousTypes\n  | BangPatterns\n  | BinaryLiterals\n  | BlockArguments\n  | ConstrainedClassMethods\n  | Cpp\n  | CycleDefaultScc\n  | DatatypeContexts\n  | DeriveAnyClass\n  | DefaultSignatures\n  | DeriveFunctor\n  | DerivingStrategies\n  | DerivingVia\n  | DisambiguateRecordFields\n  | DoAndIfThenElse\n  | DuplicateRecordFields\n  | EmptyCase\n  | EmptyDataDecls\n  | EmptyDataDeriving\n  | ExistentialQuantification\n  | ExplicitForAll\n  | FieldSelectors\n  | FlexibleContexts\n  | FlexibleInstances\n  | ForeignFunctionInterface\n  | FunctionalDependencies\n  | GADTSyntax\n  | GeneralizedNewtypeDeriving\n  | HexFloatLiterals\n  | HierarchicalModules\n  | ImplicitPrelude\n  | ImportQualifiedPost\n  | InstanceSigs\n  | KindSignatures\n  | LambdaCase\n  | LexicalNegation\n  | LiberalTypeSynonyms\n  | MonoLocalBinds\n  | MonomorphismRestriction\n  | MultiParamTypeClasses\n  | MultiWayIf\n  | MultilineStrings\n  | NamedFieldPuns\n  | NPlusKPatterns\n  | NegativeLiterals\n  | NondecreasingIndentation\n  | NumDecimals\n  | NumericUnderscores\n  | OrPatterns\n  | OverlappingInstances\n  | OverloadedStrings\n  | ParallelListComp\n  | PatternGuards\n  | PostfixOperators\n  | QualifiedDo\n  | RecordWildCards\n  | RelaxedPolyRec\n  | ScopedTypeVariables\n  | ShebangLine\n  | StandaloneDeriving\n  | StandaloneKindSignatures\n  | StarIsType\n  | Strict\n  | StrictData\n  | TraditionalRecordSyntax\n  | TupleSections\n  | TypeApplications\n  | TypeOperators\n  | TypeSynonymInstances\n  | UndecidableInstances\n  | UnicodeSyntax\n  | ViewPatterns",
+     "spec": "datatype feature =\n    AllowAmbiguousTypes\n  | BangPatterns\n  | BinaryLiterals\n  | BlockArguments\n  | ConstrainedClassMethods\n  | Cpp\n  | CycleDefaultScc\n  | DatatypeContexts\n  | DeriveAnyClass\n  | DefaultSignatures\n  | DeriveFunctor\n  | DerivingStrategies\n  | DerivingVia\n  | DisambiguateRecordFields\n  | DoAndIfThenElse\n  | DuplicateRecordFields\n  | EmptyCase\n  | EmptyDataDecls\n  | EmptyDataDeriving\n  | ExistentialQuantification\n  | ExplicitForAll\n  | FieldSelectors\n  | FlexibleContexts\n  | FlexibleInstances\n  | ForeignFunctionInterface\n  | FunctionalDependencies\n  | GADTSyntax\n  | GeneralizedNewtypeDeriving\n  | HexFloatLiterals\n  | HierarchicalModules\n  | ImplicitPrelude\n  | ImportQualifiedPost\n  | InstanceSigs\n  | KindSignatures\n  | LambdaCase\n  | LexicalNegation\n  | LiberalTypeSynonyms\n  | MonoLocalBinds\n  | MonomorphismRestriction\n  | MultiParamTypeClasses\n  | MultiWayIf\n  | MultilineStrings\n  | NamedFieldPuns\n  | NPlusKPatterns\n  | NegativeLiterals\n  | NondecreasingIndentation\n  | NumDecimals\n  | NumericUnderscores\n  | OrPatterns\n  | OverlappingInstances\n  | OverloadedStrings\n  | ParallelListComp\n  | PatternGuards\n  | PostfixOperators\n  | QualifiedDo\n  | RankNTypes\n  | RecordWildCards\n  | RelaxedPolyRec\n  | ScopedTypeVariables\n  | ShebangLine\n  | StandaloneDeriving\n  | StandaloneKindSignatures\n  | StarIsType\n  | Strict\n  | StrictData\n  | TraditionalRecordSyntax\n  | TupleSections\n  | TypeApplications\n  | TypeOperators\n  | TypeSynonymInstances\n  | UndecidableInstances\n  | UnicodeSyntax\n  | ViewPatterns",
      "doc": "A rule a stage of rhc tests, which a module's language has or not.\n\nHaskell 2010's are on in its edition, Haskell 98's n+k patterns in\nHaskell 98's, and the Reports' rules that GHC names (DatatypeContexts,\nFieldSelectors, ImplicitPrelude, TraditionalRecordSyntax,\nMonomorphismRestriction, and StarIsType, the kind of types as `*`)\nin both, so that only their `No` forms change a module; the setting\nof a cycle, its one `default`, is\nrhc's own option, set from the command line alone (the roadmap's D8),\nand a cycle's modules agree on it. The extensions (the roadmap's M19,\nM21, M22, M23, M24 and M27) are off unless a module asks for them;\nturning on MultiParamTypeClasses turns on ConstrainedClassMethods,\nFunctionalDependencies MultiParamTypeClasses and so\nConstrainedClassMethods, FlexibleInstances TypeSynonymInstances,\nScopedTypeVariables and LiberalTypeSynonyms ExplicitForAll,\nRecordWildCards and DuplicateRecordFields DisambiguateRecordFields, and\nStrict StrictData, as GHC's implications do. TypeOperators implies\nExplicitNamespaces, a name rhc does not support, which stands in the\nset as no feature: its `type` in an import or export list is refused\nwhere it is written (the roadmap's C4). StandaloneKindSignatures'\nNoCUSKs changes nothing, as rhc has no kind polymorphism for a\ncomplete kind signature to decide.\n\n",
      "page": "sig/HS_LANGUAGE.md#type-feature"
     },
@@ -4232,8 +4232,8 @@
     {
      "kind": "datatype",
      "name": "ty",
-     "spec": "datatype ty =\n    TCon of string\n  | TAp of ty * ty\n  | TMeta of meta ref\n  | TGen of int\n  | TRigid of rigid",
-     "doc": "A type. `TGen i` is the `i`th variable a scheme binds.\n\n",
+     "spec": "datatype ty =\n    TCon of string\n  | TAp of ty * ty\n  | TMeta of meta ref\n  | TGen of int\n  | TRigid of rigid\n  | TForall of (rigid * kind) list * {cls : string, tys : ty list} list * ty",
+     "doc": "A type. `TGen i` is the `i`th variable a scheme binds.\n\n`TForall (vs, ps, t)` is a polytype under RankNTypes (the haskell2010\nroadmap's M26), `forall vs. ps => t`: its variables, each with its\nkind, are rigid variables of its own (`newBound`), which its context\nand type name; it stands where a type of higher rank has one, never\nfor a unification variable (no impredicative type).\n\n",
      "page": "sig/HS_TYPES.md#type-ty"
     },
     {
@@ -4357,6 +4357,55 @@
     },
     {
      "kind": "val",
+     "name": "newBound",
+     "spec": "val newBound : string -> rigid",
+     "doc": "`newBound name` is a fresh variable for a polytype to bind: its number\nbelow zero, apart from every rigid variable the checker makes.\n\n",
+     "page": "sig/HS_TYPES.md#val-newbound"
+    },
+    {
+     "kind": "val",
+     "name": "substRigid",
+     "spec": "val substRigid : (int * ty) list * ty -> ty",
+     "doc": "`substRigid (s, t)` replaces each rigid variable of `t` that `s`\nnumbers by its type there.\n\n",
+     "page": "sig/HS_TYPES.md#val-substrigid"
+    },
+    {
+     "kind": "val",
+     "name": "freshen",
+     "spec": "val freshen : ty -> ty",
+     "doc": "`freshen t` is `t` with each `forall`'s variables made afresh (M26).\n\n",
+     "page": "sig/HS_TYPES.md#val-freshen"
+    },
+    {
+     "kind": "val",
+     "name": "impredicativeAt",
+     "spec": "val impredicativeAt : ty -> string option",
+     "doc": "`impredicativeAt t` is where `t` gives a polytype as a type's\nargument (M26).\n\nIt is the key of the type constructor other than the arrow that `t`\ngives a type with `forall` in it as an argument, which\nImpredicativeTypes would allow, if there is one, \"\" for a type\nvariable applied to it.\n\n",
+     "page": "sig/HS_TYPES.md#val-impredicativeat"
+    },
+    {
+     "kind": "val",
+     "name": "isForall",
+     "spec": "val isForall : ty -> bool",
+     "doc": "`isForall t` holds where `t` is a polytype at its head.\n\n",
+     "page": "sig/HS_TYPES.md#val-isforall"
+    },
+    {
+     "kind": "val",
+     "name": "hasForall",
+     "spec": "val hasForall : ty -> bool",
+     "doc": "`hasForall t` holds where `t` has a polytype anywhere.\n\n",
+     "page": "sig/HS_TYPES.md#val-hasforall"
+    },
+    {
+     "kind": "val",
+     "name": "rigidIn",
+     "spec": "val rigidIn : int list * ty -> bool",
+     "doc": "`rigidIn (ids, t)` holds where `t` names a rigid variable numbered in\n`ids`.\n\n",
+     "page": "sig/HS_TYPES.md#val-rigidin"
+    },
+    {
+     "kind": "val",
      "name": "repr",
      "spec": "val repr : ty -> ty",
      "doc": "`repr t` follows `t`'s links to its head.\n\n",
@@ -4429,7 +4478,7 @@
      "kind": "val",
      "name": "unify",
      "spec": "val unify : (meta ref * ty -> unit) -> ty * ty -> unit",
-     "doc": "`unify watch (a, b)` makes `a` and `b` one type, solving variables.\n\nOn each variable it solves, `watch` is told it and the type.\n\n**Raises** `Mismatch` where the types differ, and `Occurs` where a\nvariable would contain itself.\n\n",
+     "doc": "`unify watch (a, b)` makes `a` and `b` one type, solving variables.\n\nTwo polytypes are one where, their variables renamed alike, their\nkinds, contexts and types are; a variable outside them is never\nsolved to a type that names their variables.\n\nOn each variable it solves, `watch` is told it and the type.\n\n**Raises** `Mismatch` where the types differ, and `Occurs` where a\nvariable would contain itself.\n\n",
      "page": "sig/HS_TYPES.md#val-unify"
     },
     {

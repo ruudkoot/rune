@@ -42,13 +42,20 @@ sig
   (* A rigid variable: a number for itself and its name as written. *)
   type rigid = {id : int, name : string}
 
-  (* A type. `TGen i` is the `i`th variable a scheme binds. *)
+  (* A type. `TGen i` is the `i`th variable a scheme binds.
+
+     `TForall (vs, ps, t)` is a polytype under RankNTypes (the haskell2010
+     roadmap's M26), `forall vs. ps => t`: its variables, each with its
+     kind, are rigid variables of its own (`newBound`), which its context
+     and type name; it stands where a type of higher rank has one, never
+     for a unification variable (no impredicative type). *)
   datatype ty =
       TCon of string
     | TAp of ty * ty
     | TMeta of meta ref
     | TGen of int
     | TRigid of rigid
+    | TForall of (rigid * kind) list * {cls : string, tys : ty list} list * ty
   (* A unification variable: unsolved, with its number, its level and its
      home module, or linked to the type it was solved as. *)
   and meta =
@@ -105,6 +112,36 @@ sig
      The caller sees that no variable it numbered at or past `n` stands. *)
   val numberFrom : int -> unit
 
+  (* `newBound name` is a fresh variable for a polytype to bind: its number
+     below zero, apart from every rigid variable the checker makes. *)
+  val newBound : string -> rigid
+
+  (* `substRigid (s, t)` replaces each rigid variable of `t` that `s`
+     numbers by its type there. *)
+  val substRigid : (int * ty) list * ty -> ty
+
+  (* `freshen t` is `t` with each `forall`'s variables made afresh (M26). *)
+  val freshen : ty -> ty
+
+  (* `impredicativeAt t` is where `t` gives a polytype as a type's
+     argument (M26).
+
+     It is the key of the type constructor other than the arrow that `t`
+     gives a type with `forall` in it as an argument, which
+     ImpredicativeTypes would allow, if there is one, "" for a type
+     variable applied to it. *)
+  val impredicativeAt : ty -> string option
+
+  (* `isForall t` holds where `t` is a polytype at its head. *)
+  val isForall : ty -> bool
+
+  (* `hasForall t` holds where `t` has a polytype anywhere. *)
+  val hasForall : ty -> bool
+
+  (* `rigidIn (ids, t)` holds where `t` names a rigid variable numbered in
+     `ids`. *)
+  val rigidIn : int list * ty -> bool
+
   (* `repr t` follows `t`'s links to its head. *)
   val repr : ty -> ty
 
@@ -133,6 +170,10 @@ sig
   exception Occurs of ty * ty
 
   (* `unify watch (a, b)` makes `a` and `b` one type, solving variables.
+
+     Two polytypes are one where, their variables renamed alike, their
+     kinds, contexts and types are; a variable outside them is never
+     solved to a type that names their variables.
 
      On each variable it solves, `watch` is told it and the type.
 

@@ -213,7 +213,22 @@ struct
 
   fun newMeta () = T.newMeta (!level, !home)
 
+  (* the holes (M26): a variable that stands for a type inferred, a
+     `case`'s result or a function's own, which may be solved to a type
+     with `forall` inside it but not at its top (GHC's inference holes,
+     tcInferRho; GHC's T18412); every other variable is solved to a type
+     without `forall` alone *)
+  val holes : int list ref = ref []
+
+  fun newHole () =
+    let val t = newMeta ()
+    in (case T.repr t of T.TMeta r => holes := T.metaId r :: !holes | _ => ()); t end
+
   (* types for a message: unsolved variables named a, b, ... in order *)
+  (* a polytype's parts mapped, or searched (M26) *)
+  fun mapIn f (vs, ps, b) = T.TForall (vs, List.map (T.mapPred f) ps, f b)
+  fun existsIn f (_, ps : T.pred list, b) = List.exists (fn {tys, ...} => List.exists f tys) ps orelse f b
+
   fun readable (ts : T.ty list) : T.ty list =
     let
       val ms = List.foldl (fn (t, acc) => acc @ List.filter (fn r => not (List.exists (fn r' => r' = r) acc)) (T.metas t)) [] ts
@@ -225,6 +240,7 @@ struct
                SOME (_, i) => T.TCon (letter i)
              | NONE => t)
         | T.TAp (a, b) => T.TAp (go a, go b)
+        | T.TForall x => mapIn go x
         | t' => t'
     in
       List.map go ts
@@ -250,9 +266,14 @@ struct
     case T.repr t of
       T.TRigid {id, ...} => (case M.find (!rigidLevels, Int.toString id) of SOME l => l > lvl | NONE => false)
     | T.TAp (a, b) => containsRigidDeeper (a, lvl) orelse containsRigidDeeper (b, lvl)
+    | T.TForall x => existsIn (fn t => containsRigidDeeper (t, lvl)) x
     | _ => false
 
   exception Escape of T.meta ref * T.ty
+
+  (* a variable solved to a type with `forall` in it: an impredicative
+     type, which RankNTypes does not give (M26) *)
+  exception Impredicative of T.meta ref * T.ty
 
   (* M25: the rigid variables that stand for the types existential
      constructors hide, for the messages *)
@@ -261,14 +282,26 @@ struct
     case T.repr t of
       T.TRigid {id, ...} => List.exists (fn i => i = id) (!exSkolems)
     | T.TAp (a, b) => hasExSkolem a orelse hasExSkolem b
+    | T.TForall (_, ps, b) => List.exists (fn {tys, ...} => List.exists hasExSkolem tys) ps orelse hasExSkolem b
     | _ => false
 
   (* the binders a restriction left monomorphic, by their variables, with
      the module of the binding that restricts their group (M27's hint) *)
   val monoOwners : (int * string * string) list ref = ref []
 
+  (* set while a pattern binding's variable is given its polytype (M26) *)
+  val letPoly = ref false
+
+  fun isHole r = List.exists (fn i => i = T.metaId r) (!holes)
+
+  (* set while a pattern binding's pattern is checked: a variable on a
+     polymorphic field there is bound by the binding's own `bind` (M26) *)
+  val inPatBinding = ref false
+
   fun watch (r, t) =
-    (if containsRigidDeeper (t, T.metaLevel r) then raise Escape (r, t) else ();
+    (if T.hasForall t andalso not (!letPoly) andalso not (isHole r andalso not (T.isForall t)) then raise Impredicative (r, t)
+     else ();
+     if containsRigidDeeper (t, T.metaLevel r) then raise Escape (r, t) else ();
      if T.metaLevel r = 0 andalso T.metaHome r <> !home andalso length (!unitModules) > 1 then
        (case T.repr t of
           T.TMeta _ => ()
@@ -305,6 +338,24 @@ struct
               | NONE =>
                   raise Fail (span, what ^ ": the type `" ^ T.show (T.zonk t) ^ "` holds a variable of a signature, which would escape " ^
                                     "its scope: the binding is less polymorphic than its signature says"))
+         | Impredicative (_, t) =>
+             raise Fail (span, what ^ ": the type `" ^ (case readable [T.zonk t] of [x] => T.show x | _ => T.show (T.zonk t)) ^
+                               "` would stand for a type variable, a type with " ^
+                               "`forall` in it where only a type without one may (an impredicative type, ImpredicativeTypes, " ^
+                               "which rhc does not support): RankNTypes gives a polytype to an argument, a field or a " ^
+                               "variable whose type is written")
+
+  (* a variable of a pattern binding, still its own type variable, given
+     the polytype of the field it matches (M26): that variable stands for
+     the polytype, as GHC's let-bound variable has it, and is generalised
+     as any other; no other variable is solved to one *)
+  fun unifyBinder (span, what) (a, b) =
+    case (T.repr a, T.isForall (T.zonk b)) of
+      (T.TMeta _, true) =>
+        (letPoly := true;
+         (unifyAt (span, what) (a, b) handle e => (letPoly := false; raise e));
+         letPoly := false)
+    | _ => unifyAt (span, what) (a, b)
 
   (* ---- types equal, and the dictionary of a predicate ---- *)
 
@@ -321,6 +372,15 @@ struct
     | (T.TMeta r, T.TMeta r') => r = r'
     | (T.TRigid {id, ...}, T.TRigid {id = id', ...}) => id = id'
     | (T.TGen i, T.TGen j) => i = j
+    | (T.TForall (vs, ps, t), T.TForall (vs', ps', t')) =>
+        length vs = length vs' andalso length ps = length ps' andalso
+        let val s = ListPair.map (fn ((v', _), (v, _)) => (#id v', T.TRigid v)) (vs', vs)
+        in
+          eqTy (t, T.substRigid (s, t')) andalso
+          ListPair.all (fn ({cls, tys}, {cls = c', tys = tys'}) =>
+                          cls = c' andalso ListPair.allEq eqTy (tys, List.map (fn y => T.substRigid (s, y)) tys'))
+            (ps, ps')
+        end
     | _ => false
 
   fun eqTys (a, b) = ListPair.allEq eqTy (a, b)
@@ -1168,11 +1228,28 @@ struct
         case (ctx0, t0) of
           (NONE, A.T (_, A.TForall (bs, c, t'))) => (SOME (List.map (fn A.Name (_, {name, ...}) => name) bs), c, t')
         | _ => (NONE, ctx0, t0)
+      (* RankNTypes (M26): `forall a. C a => forall b. D b => t` is one
+         scheme, its variables and contexts in order, as GHC instantiates
+         and skolemises such a type whole *)
+      fun merge (binders, ctxs, t as A.T (_, x)) =
+        case x of
+          A.TForall (bs, c, t') =>
+            merge (case (binders, bs) of
+                     (_, []) => binders
+                   | (SOME b0, _) => SOME (b0 @ List.map (fn A.Name (_, {name, ...}) => name) bs)
+                   | (NONE, _) => NONE,
+                   ctxs @ (case c of SOME c => [c] | NONE => []), t')
+        | A.TParen (t' as A.T (_, A.TForall _)) => merge (binders, ctxs, t')
+        | _ => (binders, ctxs, t)
+      val (binders, ctxs, t) =
+        if feature (!home, HsLanguage.RankNTypes) then merge (binders, case ctx of SOME c => [c] | NONE => [], t)
+        else (binders, case ctx of SOME c => [c] | NONE => [], t)
+      val ctx = case ctxs of [] => NONE | c :: _ => SOME c
       fun mem (n, ns) = List.exists (fn m => m = n) ns
       fun bound n = case binders of SOME bs => mem (n, bs) | NONE => false
       fun outer n = if bound n then NONE else scopeFind n
       val names = K.tyVars t
-      val ctxNames = case ctx of SOME c => K.tyVars c | NONE => []
+      val ctxNames = List.foldl (fn (c, acc) => acc @ List.filter (fn n => not (mem (n, acc))) (K.tyVars c)) [] ctxs
       val written =
         if ordered (!home) then ctxNames @ List.filter (fn n => not (mem (n, ctxNames))) names
         else names @ List.filter (fn n => not (mem (n, names))) ctxNames
@@ -1196,10 +1273,10 @@ struct
         | NONE => (case outer n of SOME (ty, _) => ty | NONE => T.TGen 0)
       val vars = ref (scopeKinds bound)
       val kenv = {env = #tycons (!genv), classKind = classKindOf, vars = vars}
-      val () = K.checkContext kenv ctx
+      val () = List.app (fn c => K.checkContext kenv (SOME c)) ctxs
       val () = K.checkType kenv (t, T.KStar)
       val () = M.foldl (fn (_, k, ()) => ignore (T.defaultKind k)) () (!vars)
-      val preds = K.contextPreds (#tycons (!genv), var) ctx
+      val preds = List.concat (List.map (fn c => K.contextPreds (#tycons (!genv), var) (SOME c)) ctxs)
       (* 4.3.4: a context's variable that the type does not have is
          ambiguous, unless the context's dependencies, or its superclasses',
          determine it from the type's (M23; Jones 2000, 6.3), or
@@ -1278,6 +1355,40 @@ struct
         if overloadedStrings span then let val t = newMeta () in litPred (span, "lit", t, [preludeClass "IsString"]); t end
         else T.list (preludeTy "Char")
 
+  (* RankNTypes (the haskell2010 roadmap's M26): a variable given a
+     polytype, as a parameter or a field, polymorphic where it is used, as a
+     `let`'s is; its binder's type the polytype *)
+  fun schemeOfForall t : T.scheme =
+    case T.repr t of
+      T.TForall (vs, ps, b) =>
+        let
+          val s = ListPair.map (fn (({id, ...}, _), i) => (id, T.TGen i)) (vs, List.tabulate (length vs, fn i => i))
+        in
+          {vars = length vs, ctx = List.map (T.mapPred (fn t => T.substRigid (s, t))) ps, ty = T.substRigid (s, b)}
+        end
+    | t' => {vars = 0, ctx = [], ty = t'}
+
+  (* an expression's type that is a polytype at its top, as an application
+     makes one (`f x` where `f :: T -> forall a. ...`): instantiated, the
+     instance recorded at the expression with the polytype, for the
+     desugarer and HsLint, a record each for each `forall` in turn *)
+  fun instantiatedAs (kind, span, t) =
+    case T.repr (T.zonk t) of
+      pt as T.TForall _ =>
+        let
+          val (tys, preds, rho) = T.instantiate (schemeOfForall pt, !level, !home)
+          val cells = List.map (fn p => let val c = ref Pending
+                                        in wanted := {pred = p, cell = c, span = span, home = !home, origin = "an application",
+                                                      binding = !curBinding} :: !wanted; c end) preds
+        in
+          record (kind, span, fn () => E.Use {tys = List.map T.zonk tys, dicts = List.map finalCell cells});
+          record (kind, span, fn () => E.Mono (T.zonk pt));
+          instantiatedAs (kind, span, rho)
+        end
+    | _ => t
+
+  fun instantiated (span, t) = instantiatedAs ("inst", span, t)
+
   (* the type of a view pattern's expression (ViewPatterns): `exp`'s, set
      below, the variables the patterns before it bind in scope *)
   val viewType : (A.exp -> T.ty) ref = ref (fn _ => raise General.Fail "HsInfer: no checker of a view's expression")
@@ -1342,15 +1453,23 @@ struct
            List.app
              (fn (f, fp) =>
                 let
-                  val pt = pat bind fp
                   val k = nameKey f
+                  val at = case Option.map (fn i => #fields i) info of
+                             SOME fields => (case List.find (fn (fk, _) => fk = k) (ListPair.zip (fields, List.tabulate (length fields, fn i => i))) of
+                                               SOME (_, i) => SOME (List.nth (args, i))
+                                             | NONE => NONE)
+                           | NONE => NONE
                 in
-                  case (info, Option.map (fn i => #fields i) info) of
-                    (SOME _, SOME fields) =>
-                      (case List.find (fn (fk, _) => fk = k) (ListPair.zip (fields, List.tabulate (length fields, fn i => i))) of
-                         SOME (_, i) => unifyAt (span, "a field of the pattern") (List.nth (args, i), pt)
-                       | NONE => err (nameSpan f, "the constructor has no field `" ^ nameText f ^ "`"))
-                  | _ => ()
+                  case at of
+                    SOME a => if T.isForall a then polyPat (bind, fp, a)     (* a polymorphic field (M26) *)
+                              else unifyAt (span, "a field of the pattern") (a, pat bind fp)
+                  | NONE =>
+                      let val _ = pat bind fp
+                      in
+                        case info of
+                          SOME _ => err (nameSpan f, "the constructor has no field `" ^ nameText f ^ "`")
+                        | NONE => ()
+                      end
                 end)
              fs;
            res
@@ -1439,9 +1558,27 @@ struct
       val (args, res) = arrows ct
     in
       if length args <> length ps then newMeta ()     (* the renamer said so *)
-      else (ListPair.app (fn (a, q) => unifyAt (span, "an argument of the constructor `" ^ nameText c ^ "`") (a, pat bind q)) (args, ps);
+      else (ListPair.app (fn (a, q) =>
+                            if T.isForall a then polyPat (bind, q, a)     (* a polymorphic field (M26) *)
+                            else unifyAt (span, "an argument of the constructor `" ^ nameText c ^ "`") (a, pat bind q))
+              (args, ps);
             res)
     end
+
+  and polyBind (v, t) =
+    (locals := M.insert (!locals, nameKey v, Poly (schemeOfForall t));
+     record ("bind", nameSpan v, fn () => E.Mono (T.zonk t)))
+
+  (* a pattern on a polytype: a variable has it, `_` ignores it; any other
+     matches an instance of it, made where the pattern stands and recorded
+     "patinst" there, as GHC instantiates it *)
+  and polyPat (bind, p as A.P ({span, ...}, x), t) =
+    case x of
+      A.PVar v => if !inPatBinding then bind (v, t) else polyBind (v, t)
+    | A.PParen q => polyPat (bind, q, t)
+    | A.PWild => ()
+    | _ => unifyAt (span, "a pattern on a value of the polytype `" ^ T.show (T.zonk t) ^ "`")
+             (instantiatedAs ("patinst", span, t), pat bind p)
 
   (* M25: an existential constructor's pattern: its universal
      variables fresh, its existential ones rigid (skolems, at the level the
@@ -1479,7 +1616,9 @@ struct
         NONE => res
       | SOME ps =>
           if length args <> length ps then newMeta ()
-          else (ListPair.app (fn (a, q) => unifyAt (span, "an argument of the constructor `" ^ nameText c ^ "`") (a, pat bind q))
+          else (ListPair.app (fn (a, q) =>
+                                if T.isForall a then polyPat (bind, q, a)   (* M26: a polymorphic field *)
+                                else unifyAt (span, "an argument of the constructor `" ^ nameText c ^ "`") (a, pat bind q))
                   (args, ps);
                 res)
     end
@@ -1512,10 +1651,12 @@ struct
     | A.PSeq items => List.exists (fn A.PA p => patHasEx p | A.PO (A.ConOp c) => isSome (existentialOf c) | _ => false) items
     | _ => false
 
-  (* the leaves of a type *)
+  (* the leaves of a type, a polytype's context's and body's too (M26), in
+     Core's order (Core.freeTyVars) *)
   and gensOf t =
     case T.repr t of
       T.TAp (a, b) => gensOf a @ gensOf b
+    | T.TForall (_, ps, b) => List.concat (List.map gensOf (List.concat (List.map #tys ps))) @ gensOf b
     | t' => [t']
 
   (* a constructor's type taken apart: its fields and its result *)
@@ -1624,6 +1765,10 @@ struct
   (* the instance's own head, given in the methods of an instance of a
      class whose instances are found by matching, with its dictionary
      (M22; GHC's Note [Subtle interaction of recursion and overlap]) *)
+  (* the type a function's signature gives its clauses, where it has
+     `forall` inside (M26): bindingBody's, set by checkAgainst *)
+  val expectedFun : T.ty option ref = ref NONE
+
   val selfGivens : (T.pred * idict) list ref = ref []
 
   (* M25: the scope of an existential pattern's skolems and givens: a
@@ -1655,7 +1800,14 @@ struct
         r
       end
 
-  fun exp (A.E ({span, ...}, x)) : T.ty =
+  (* an expression's type: a polytype at its top, which an application of
+     a function of higher rank or a variable of one gives, instantiated
+     there (Serrano et al. 2020's rule iall; M26) *)
+  fun exp e : T.ty =
+    let val t = exp0 e
+    in if T.isForall t then instantiated (A.spanOfExp e, t) else t end
+
+  and exp0 (A.E ({span, ...}, x)) : T.ty =
     (curSpan := span;
      case x of
        A.EVar n => lookupValue n
@@ -1672,6 +1824,15 @@ struct
              | _ => NONE
            fun simple (A.E (_, x)) = case x of A.ELit _ => true | A.EVar _ => true | A.ECon _ => true | A.EParen e => simple e | _ => false
            val tf = exp f
+         in
+           (* RankNTypes (M26): a function whose parameter or result has a
+              `forall`, its argument checked against the parameter *)
+           case polyArrow tf of
+             SOME (p, res) =>
+               (check (a, p, case head f of SOME n => "an argument of `" ^ nameText n ^ "`" | NONE => "an argument");
+                res)
+           | NONE =>
+         let
            val saved = !argOf
            val () = argOf := (case (head f, simple a) of (SOME n, true) => "the argument of `" ^ nameText n ^ "`" | _ => "")
            val ta = exp a handle e => (argOf := saved; raise e)
@@ -1690,16 +1851,40 @@ struct
               end);
            r
          end
+         end
      | A.ESeq [A.EA l, A.EO q, A.EA r] =>
          let
            val top = qop q
-           val tl = exp l
-           val tr = exp r
-           val res = newMeta ()
+           val opName = case q of A.VarOp n => nameText n | A.ConOp n => nameText n
+           (* RankNTypes (M26): an operator whose parameters are written
+              with a `forall`, each operand checked against its own *)
+           val polyOperands =
+             if not (T.hasForall (T.zonk top)) then NONE
+             else
+               case T.spine (T.zonk top) of
+                 (T.TCon c, [p1, rest]) =>
+                   if c <> T.arrowCon then NONE
+                   else
+                     (case T.spine (T.zonk rest) of
+                        (T.TCon c', [p2, res]) => if c' = T.arrowCon then SOME (p1, p2, res) else NONE
+                      | _ => NONE)
+               | _ => NONE
          in
-           unifyAt (span, "the operands of `" ^ (case q of A.VarOp n => nameText n | A.ConOp n => nameText n) ^ "`" ^ inBinding ())
-             (top, T.fn_ (tl, T.fn_ (tr, res)));
-           res
+           case polyOperands of
+             SOME (p1, p2, res) =>
+               (check (l, p1, "the left operand of `" ^ opName ^ "`");
+                check (r, p2, "the right operand of `" ^ opName ^ "`");
+                res)
+           | NONE =>
+               let
+                 val tl = exp l
+                 val tr = exp r
+                 val res = newMeta ()
+               in
+                 unifyAt (span, "the operands of `" ^ opName ^ "`" ^ inBinding ())
+                   (top, T.fn_ (tl, T.fn_ (tr, res)));
+                 res
+               end
          end
      | A.ESeq [A.ENeg, A.EA e] =>
          let val t = exp e
@@ -1732,7 +1917,7 @@ struct
      | A.ECase (e, alts) =>
          let
            val te = exp e
-           val r = newMeta ()
+           val r = newHole ()
          in
            List.app (fn A.Alt ({span = asp, ...}, p, rh) =>
                        let val saved = !locals val savedT = !tyScope
@@ -1848,14 +2033,24 @@ struct
          in
            List.app
              (fn (f, e) =>
-                let val te = exp e
+                let
+                  val at = case info of
+                             SOME {fields, ...} =>
+                               (case List.find (fn (fk, _) => fk = nameKey f) (ListPair.zip (fields, List.tabulate (length fields, fn i => i))) of
+                                  SOME (_, i) => SOME (List.nth (args, i))
+                                | NONE => NONE)
+                           | NONE => NONE
                 in
-                  case info of
-                    SOME {fields, ...} =>
-                      (case List.find (fn (fk, _) => fk = nameKey f) (ListPair.zip (fields, List.tabulate (length fields, fn i => i))) of
-                         SOME (_, i) => unifyAt (span, "a field of the record") (List.nth (args, i), te)
-                       | NONE => err (nameSpan f, "the constructor `" ^ nameText c ^ "` has no field `" ^ nameText f ^ "`"))
-                  | NONE => ()
+                  case at of
+                    SOME a => if T.hasForall a then check (e, a, "a field of the record")     (* a polymorphic field (M26) *)
+                              else let val te = exp e in unifyAt (span, "a field of the record") (a, te) end
+                  | NONE =>
+                      let val _ = exp e
+                      in
+                        case info of
+                          SOME _ => err (nameSpan f, "the constructor `" ^ nameText c ^ "` has no field `" ^ nameText f ^ "`")
+                        | NONE => ()
+                      end
                 end)
              fs;
            (* 3.15.2: a construction names each field once *)
@@ -1937,14 +2132,17 @@ struct
                      unifyAt (span, "the record updated") (te, T.apply (T.TCon tycon, tin));
                      List.app
                        (fn (f, v) =>
-                          let val tv = exp v
-                          in
-                            case M.find (#fields (!genv), nameKey f) of
-                              SOME {tycon = tc, ty, ...} =>
-                                if tc = tycon then unifyAt (span, "a field updated") (T.substGen (tout, ty), tv)
-                                else err (nameSpan f, "the field `" ^ nameText f ^ "` is not of the type of `" ^ nameText f0 ^ "`")
-                            | NONE => ()
-                          end)
+                          case M.find (#fields (!genv), nameKey f) of
+                            SOME {tycon = tc, ty, ...} =>
+                              if tc = tycon andalso T.hasForall ty then
+                                check (v, T.substGen (tout, ty), "a field updated")     (* a polymorphic field (M26) *)
+                              else
+                                let val tv = exp v
+                                in
+                                  if tc = tycon then unifyAt (span, "a field updated") (T.substGen (tout, ty), tv)
+                                  else err (nameSpan f, "the field `" ^ nameText f ^ "` is not of the type of `" ^ nameText f0 ^ "`")
+                                end
+                          | NONE => ignore (exp v))
                        fs;
                      (* the update's type, for the desugarer: a parameter no
                         updated field has is what this check made it (3.15.3,
@@ -1965,6 +2163,175 @@ struct
      | A.ETyApp (f, t) => typeApplied (span, f, [t])
      | _ => raise General.Fail "HsInfer: an extension's form, which the renamer rewrites (HsRename)")
     handle Fail e => (err e; newMeta ())
+
+  (* ---- RankNTypes: checking against a type with `forall` (M26) ---- *)
+
+  (* a function type whose parameter or result has a `forall` *)
+  and polyArrow t =
+    case T.spine (T.zonk t) of
+      (T.TCon c, [p, r]) => if c = T.arrowCon andalso (T.hasForall p orelse T.hasForall r) then SOME (p, r) else NONE
+    | _ => NONE
+
+  (* an expression checked against a type: a polytype's variables rigid and
+     its context given (simplified subsumption), the expected type pushed
+     through parentheses, `\`, `if`, `case` and `let`; a type with no
+     `forall` unified with the expression's as before *)
+  and check (e as A.E ({span, ...}, x), t, what) : unit =
+    let val tz = T.zonk t
+    in
+      if T.isForall tz then polyGen (span, e, tz, what)
+      else if not (T.hasForall tz) then unifyAt (span, what ^ inBinding ()) (tz, exp e)
+      else
+        case x of
+          A.EParen e' => check (e', tz, what)
+        | A.ELam (ps, b) => lamAgainst (span, ps, b, tz, what)
+        | A.EIf (c, t1, e1) =>
+            (unifyAt (span, "the condition of `if`") (exp c, bool ()); check (t1, tz, what); check (e1, tz, what))
+        | A.ECase (e0, alts) =>
+            let val te = exp e0
+            in
+              List.app (fn A.Alt ({span = asp, ...}, p, rh) =>
+                          let val saved = !locals val savedT = !tyScope
+                          in
+                            exScope ([p], fn () =>
+                                       (unifyAt (asp, "an alternative's pattern") (te, pat binderOf p);
+                                        rhsAgainst (rh, tz, what)));
+                            locals := saved; tyScope := savedT
+                          end)
+                alts
+            end
+        | A.ELet (ds, b) =>
+            let val saved = !locals
+            in bindings (ds, false); check (b, tz, what); locals := saved end
+        | _ => unifyAt (span, what ^ inBinding ()) (tz, exp e)
+    end
+
+  (* an expression checked against a polytype: abstracted over its
+     variables and its context's dictionaries, recorded "gen" at it *)
+  and polyGen (span, e, pt, what) =
+    if T.isForall pt then genScope ("gen", span, pt, fn body => check (e, body, what) handle Fail e => err e)
+    else check (e, pt, what)
+
+  (* `genScope (kind, span, pt, f)`: `f` at the polytype's body, its
+     variables rigid a level deeper and its context given, what `f` wants
+     of them solved there, recorded `kind` at `span` (before what `f`
+     records there, so that nested ones stand outermost first) *)
+  and genScope (kind, span, pt, f : T.ty -> unit) =
+    case T.repr pt of
+      T.TForall (vs, ps, b) =>
+        let
+          val () = level := !level + 1
+          val savedW = !wanted
+          val savedG = !givens
+          val () = wanted := []
+          val rigids = skolemise (List.map (fn ({name, ...}, _) => name) vs)
+          val s = ListPair.map (fn (({id, ...}, _), r) => (id, r)) (vs, rigids)
+          fun sub t = T.substRigid (s, t)
+          val params = List.map (fn p => (fresh "d", T.mapPred sub p)) ps
+          val () = givens := List.map (fn (n, p) => (p, IParam n)) params @ !givens
+          val body = sub b
+          val () = record (kind, span, fn () => E.Binding {scheme = {vars = List.map rigidName rigids, ctx = List.map #2 params,
+                                                                     ty = T.zonk body},
+                                                           params = List.map #1 params})
+          val () = f body
+          val ws = solve (!wanted)
+          val () = level := !level - 1
+          val (deep, outer) = List.partition (fn {pred, ...} => List.exists (fn r => T.metaLevel r > !level) (T.predMetas pred)) ws
+        in
+          givens := savedG;
+          wanted := outer @ savedW;
+          defaultAll (deep, "")
+        end
+    | _ => f pt
+
+  (* a pattern against a parameter's type, a polytype's variable bound at it *)
+  and patAgainst (p, a) =
+    if T.isForall (T.zonk a) then polyPat (binderOf, p, T.zonk a)
+    else if T.hasForall (T.zonk a) then rhoPat (p, T.zonk a)
+    else unifyAt (A.spanOfPat p, "a pattern") (a, pat binderOf p)
+
+  (* a pattern on a type with `forall` inside it but not at its top (rank
+     3's parameter, `(forall a. a -> a) -> Int`): a variable has the type
+     as it is, and any other pattern is matched as before *)
+  and rhoPat (p as A.P (_, x), a) =
+    case x of
+      A.PVar v => binderOf (v, a)
+    | A.PParen q => rhoPat (q, a)
+    | A.PWild => ()
+    | A.PAs (v, q) => (binderOf (v, a); rhoPat (q, a))
+    | A.PLazy q => rhoPat (q, a)
+    | _ => unifyAt (A.spanOfPat p, "a pattern") (a, pat binderOf p)
+
+  (* a lambda against a function type, its patterns against the
+     parameters', its body against the result *)
+  and lamAgainst (span, ps, b, t, what) =
+    let
+      val saved = !locals
+      val savedT = !tyScope
+      fun go ([], t) = check (b, t, what)
+        | go (ps as p :: rest, t) =
+            case T.spine (T.zonk t) of
+              (T.TCon c, [a, r]) =>
+                if c <> T.arrowCon then inferred (ps, t)
+                else if T.isForall (T.zonk r) andalso not (null rest) then
+                  raise Fail (A.spanOfPat (hd rest), "a pattern after the type's `forall`, in its result (`" ^ T.show (T.zonk r) ^
+                                                     "`): a lambda whose result is a polytype takes no more patterns than come before it")
+                else (patAgainst (p, a); go (rest, r))
+            | _ => inferred (ps, t)
+      and inferred (ps, t) =
+        let val ts = List.map (pat binderOf) ps
+        in unifyAt (span, what ^ inBinding ()) (t, List.foldr T.fn_ (exp b) ts) end
+    in
+      (* its hidden types (M25) in scope over it *)
+      (exScope (ps, fn () => go (ps, t)) before (locals := saved; tyScope := savedT))
+      handle e => (locals := saved; tyScope := savedT; raise e)
+    end
+
+  (* a function's clause against its signature's type, where the type has
+     a `forall` inside *)
+  and clauseAgainst (span, name, ps, r, t) =
+    let
+      val what = "a clause of `" ^ nameText name ^ "`"
+      fun go ([], t) = rhsAgainst (r, t, what)
+        | go (ps as p :: rest, t) =
+            case T.spine (T.zonk t) of
+              (T.TCon c, [a, res]) =>
+                if c <> T.arrowCon then inferred (ps, t)
+                else if T.isForall (T.zonk res) andalso not (null rest) then
+                  raise Fail (A.spanOfPat (hd rest), "a pattern after the type's `forall`, in its result (`" ^ T.show (T.zonk res) ^
+                                                     "`), which rhc does not yet match: a clause takes no more patterns than " ^
+                                                     "come before it")
+                else (patAgainst (p, a); go (rest, res))
+            | _ => inferred (ps, t)
+      and inferred (ps, t) =
+        let
+          val args = List.map (pat binderOf) ps
+          val tr = rhs r
+        in
+          unifyAt (span, what) (t, List.foldr T.fn_ tr args)
+        end
+    in
+      go (ps, t)
+    end
+
+  (* a right-hand side against a type: each of its expressions *)
+  and rhsAgainst (r as A.Rhs ({span, ...}, x), t, what) =
+    if not (T.hasForall (T.zonk t)) then unifyAt (span, what) (t, rhs r)
+    else
+      let
+        val saved = !locals
+        fun wh w = case w of SOME ds => bindings (ds, false) | NONE => ()
+      in
+        (case x of
+           A.Plain (e, w) => (wh w; check (e, t, what))
+         | A.Guarded (gs, w) =>
+             (wh w;
+              List.app (fn A.Guard ({span = gsp, ...}, qs, e) =>
+                          let val inner = !locals val innerT = !tyScope
+                          in guardQuals (gsp, qs, fn () => check (e, t, what)); locals := inner; tyScope := innerT end)
+                gs));
+        locals := saved
+      end
 
   and qop q =
     case q of
@@ -2091,23 +2458,8 @@ struct
                             (* a pattern's signature's names, in scope over
                                the guard alone (M24) *)
                             val innerT = !tyScope
-                            (* a pattern guard's hidden types (M25) in scope over
-                               what follows it *)
-                            fun go [] = (unifyAt (gsp, "a guarded expression") (r, exp e) handle Fail e => err e)
-                              | go (A.S ({span = ssp, ...}, q) :: rest) =
-                                  case q of
-                                    A.SExp g => ((unifyAt (gsp, "a guard") (exp g, bool ()) handle Fail e => err e); go rest)
-                                  | A.SBind (p, g) =>
-                                      (let val tg = exp g
-                                       in
-                                         exScope ([p], fn () =>
-                                                         ((unifyAt (ssp, "a pattern guard") (tg, pat binderOf p) handle Fail e => err e);
-                                                          go rest))
-                                       end
-                                       handle Fail e => err e)
-                                  | A.SLet ds => (bindings (ds, false); go rest)
                           in
-                            go qs;
+                            guardQuals (gsp, qs, fn () => (unifyAt (gsp, "a guarded expression") (r, exp e) handle Fail e => err e));
                             locals := inner;
                             tyScope := innerT
                           end)
@@ -2117,6 +2469,23 @@ struct
     in
       locals := saved; t
     end
+
+  (* a guard's qualifiers, each in the scope of those before it, then
+     `k`, what follows them; a pattern guard's hidden types (M25) in scope
+     over what follows it *)
+  and guardQuals (_, [], k) = k ()
+    | guardQuals (gsp, A.S ({span = ssp, ...}, q) :: rest, k) =
+        case q of
+          A.SExp g => ((unifyAt (gsp, "a guard") (exp g, bool ()) handle Fail e => err e); guardQuals (gsp, rest, k))
+        | A.SBind (p, g) =>
+            (let val tg = exp g
+             in
+               exScope ([p], fn () =>
+                               ((unifyAt (ssp, "a pattern guard") (tg, pat binderOf p) handle Fail e => err e);
+                                guardQuals (gsp, rest, k)))
+             end
+             handle Fail e => err e)
+        | A.SLet ds => (bindings (ds, false); guardQuals (gsp, rest, k))
 
   (* an expression with a signature, checked against it *)
   and explicitExp (span, e, s : T.scheme, names, what, scope : T.kind list option) =
@@ -2134,7 +2503,12 @@ struct
         case scope of
           SOME ks => scoped (fn () => (tyScope := ListPair.zip (names, ListPair.zip (rigids, ks)) @ !tyScope; exp e))
         | NONE => exp e
-      val () = (unifyAt (span, what ^ inBinding ()) (t, body ())) handle Fail e => err e
+      (* a type with `forall` inside (M26): the expression checked against it *)
+      fun checked () =
+        case scope of
+          SOME ks => scoped (fn () => (tyScope := ListPair.zip (names, ListPair.zip (rigids, ks)) @ !tyScope; check (e, t, what)))
+        | NONE => check (e, t, what)
+      val () = (if T.hasForall t then checked () else unifyAt (span, what ^ inBinding ()) (t, body ())) handle Fail e => err e
       val ws = solve (!wanted)
       val () = level := !level - 1
       val (deep, outer) = List.partition (fn {pred, ...} => List.exists (fn r => T.metaLevel r > !level) (T.predMetas pred)) ws
@@ -2357,8 +2731,9 @@ struct
       fun closedTy t =
         case T.repr t of
           T.TMeta _ => false
-        | T.TRigid _ => false
+        | T.TRigid {id, ...} => id < 0     (* a polytype's own variable (M26) *)
         | T.TAp (a, b) => closedTy a andalso closedTy b
+        | T.TForall x => not (existsIn (not o closedTy) x)
         | _ => true
       fun typeClosed (b, closed) =
         List.app (fn k =>
@@ -2471,25 +2846,55 @@ struct
     case b of
       FunB {name, clauses, ...} =>
         let
-          val t = newMeta ()
+          (* a signature's type with `forall` inside, which each clause is
+             checked against (M26) *)
+          val expected = !expectedFun
+          val () = expectedFun := NONE
+          val t = case expected of SOME et => et | NONE => newHole ()
+          fun each et =
+            List.app
+              (fn (f as A.F ({span, ...}, _), r) =>
+                 let
+                   val saved = !locals
+                   val savedT = !tyScope
+                 in
+                   (* the clause's hidden types (M25) in scope over it alone *)
+                   (exScope (funArgs f, fn () =>
+                               case et of
+                                 SOME et => (clauseAgainst (span, name, funArgs f, r, et) handle Fail e => err e)
+                               | NONE =>
+                                   let
+                                     val args = List.map (pat binderOf) (funArgs f)
+                                     val tr = rhs r
+                                   in
+                                     (unifyAt (span, "a clause of `" ^ nameText name ^ "`") (t, List.foldr T.fn_ tr args)
+                                      handle Fail e => err e)
+                                   end)
+                    handle Fail e => err e);
+                   locals := saved; tyScope := savedT
+                 end)
+              clauses
+          (* a `forall` in a result that one of the clauses' patterns
+             comes before (`f :: A -> forall b. b -> C`, `f x y = ...`): its
+             variables rigid over every clause, made once for all of them
+             before any pattern is checked, recorded "genat" at the
+             function's name in the order they stand (GHC's
+             matchExpectedFunTys, which skolemises before the zero-argument
+             case too; M26) *)
+          val n = case clauses of (f, _) :: _ => length (funArgs f) | [] => 0
+          fun deepen (t, i, k : T.ty -> unit) =
+            if T.isForall (T.zonk t) then genScope ("genat", nameSpan name, T.zonk t, fn rho => deepen (rho, i, k))
+            else if i >= n then k t
+            else
+              case T.spine (T.zonk t) of
+                (T.TCon c, [a, res]) =>
+                  if c <> T.arrowCon then k t
+                  else deepen (res, i + 1, fn r' => k (T.fn_ (a, r')))
+              | _ => k t
         in
-          List.app
-            (fn (f as A.F ({span, ...}, _), r) =>
-               let
-                 val saved = !locals
-                 val savedT = !tyScope
-               in
-                 (exScope (funArgs f, fn () =>
-                             let
-                               val args = List.map (pat binderOf) (funArgs f)
-                               val tr = rhs r
-                             in
-                               (unifyAt (span, "a clause of `" ^ nameText name ^ "`") (t, List.foldr T.fn_ tr args) handle Fail e => err e)
-                             end)
-                  handle Fail e => err e);
-                 locals := saved; tyScope := savedT
-               end)
-            clauses;
+          (case expected of
+             SOME et => deepen (et, 0, fn et' => each (SOME et'))
+           | NONE => each NONE);
           t
         end
     | PatB {pat = p, rhs = r, ...} =>
@@ -2500,7 +2905,8 @@ struct
                                          "as GHC has it (ExistentialQuantification)")
                    else ()
           val savedT = !tyScope
-          val tp = pat bindPatVar p
+          val tp = (inPatBinding := true; pat bindPatVar p before inPatBinding := false)
+                   handle e => (inPatBinding := false; raise e)
           val tr = rhs r
           val () = tyScope := savedT
         in
@@ -2563,7 +2969,8 @@ struct
       val binders =
         List.concat
           (List.map (fn b => case b of
-                               FunB {name, ...} => [(name, newMeta (), ref [])]
+                               FunB {name, ...} => [(name, newHole (), ref [])]
+                             | PatB {pat = A.P (_, A.PVar _), vars, ...} => List.map (fn v => (v, newHole (), ref [])) vars
                              | PatB {vars, ...} => List.map (fn v => (v, newMeta (), ref [])) vars) bs)
       val () = List.app (fn (n, t, uses) => if assumed (nameKey n) then () else bindVar (nameKey n, Rec (t, uses))) binders
       fun typeOf n = case List.find (fn (m, _, _) => nameKey m = nameKey n) binders of SOME (_, t, _) => t | NONE => newMeta ()
@@ -2578,7 +2985,7 @@ struct
                   (unifyAt (nameSpan name, "the clauses of `" ^ nameText name ^ "`") (typeOf name, bindingBody (b, fn _ => ()))
                    handle Fail e => err e)
               | PatB {vars, ...} =>
-                  (ignore (bindingBody (b, fn (v, t) => (unifyAt (nameSpan v, "a variable of a pattern binding") (typeOf v, t)
+                  (ignore (bindingBody (b, fn (v, t) => (unifyBinder (nameSpan v, "a variable of a pattern binding") (typeOf v, t)
                                                          handle Fail e => err e)));
                    (* a signature without a context: the variable's type *)
                    List.app (fn v => case sigOf (nameKey v) of
@@ -2694,6 +3101,7 @@ struct
                SOME (_, i) => T.TGen i
              | NONE => t)
         | T.TAp (a, b) => T.TAp (abstract vars a, abstract vars b)
+        | T.TForall x => mapIn (abstract vars) x
         | t' => t'
     in
       List.app
@@ -2771,6 +3179,7 @@ struct
                SOME (_, name) => T.TRigid {id = 0, name = name ^ "_0"}
              | NONE => t)
         | T.TAp (a, b) => T.TAp (shown a, shown b)
+        | T.TForall x => mapIn shown x
         | t' => t'
       val given = T.showScheme {vars = #vars inferred, ctx = [], ty = shown ty}
       val nogen = List.map (fn (_, name) => "`" ^ name ^ "`") monos
@@ -2788,6 +3197,7 @@ struct
     case T.repr t of
       T.TRigid {id = id', ...} => id = id'
     | T.TAp (a, b) => occursRigid (id, a) orelse occursRigid (id, b)
+    | T.TForall x => existsIn (fn t => occursRigid (id, t)) x
     | _ => false
 
   (* A binding checked against a type, with givens: an explicitly typed
@@ -2820,8 +3230,17 @@ struct
                                       | PatB {vars, ...} => String.concatWith ", " (List.map nameText vars))
       val () =
         (case b of
-           FunB _ => (unifyAt (span, "the signature of `" ^ nameText (case b of FunB {name, ...} => name | _ => raise Match) ^ "`")
+           FunB _ => ((if T.hasForall t then expectedFun := SOME t else ());
+                      unifyAt (span, "the signature of `" ^ nameText (case b of FunB {name, ...} => name | _ => raise Match) ^ "`")
                         (t, bindingBody (b, fn _ => ())) handle Fail e => err e)
+         | PatB {pat = A.P (_, A.PVar v), rhs = r, ...} =>
+             if T.hasForall t then
+               (* M26: its right-hand side checked against the signature's
+                  type, which has `forall` inside it *)
+               (rhsAgainst (r, t, "the binding of `" ^ nameText v ^ "`") handle Fail e => err e)
+             else
+               ignore (bindingBody (b, fn (v, tv) => (unifyAt (nameSpan v, "the signature of `" ^ nameText v ^ "`") (t, tv)
+                                                      handle Fail e => err e)))
          | PatB {pat, ...} =>
              ignore (bindingBody (b, fn (v, tv) => (unifyAt (nameSpan v, "the signature of `" ^ nameText v ^ "`") (t, tv)
                                                     handle Fail e => err e))))
@@ -4794,11 +5213,12 @@ struct
     case T.repr t of
       T.TMeta r => (r := T.Link T.unit; T.unit)
     | T.TAp (a, b) => T.TAp (ground a, ground b)
+    | T.TForall x => mapIn ground x
     | t' => t'
 
   fun check {env, unit, cycleDefault, prelude = pre, fixity, evidence, standard = std} =
     let
-      val () = (errors := []; said := []; monoOwners := []; argOf := ""; curBinding := ""; level := 0; wanted := []; givens := []; rigidLevels := M.empty; pendingRecords := [];
+      val () = (errors := []; said := []; monoOwners := []; holes := []; argOf := ""; curBinding := ""; level := 0; wanted := []; givens := []; rigidLevels := M.empty; pendingRecords := [];
                 genv := env; preludeKey := pre; cycle := cycleDefault; unitModules := List.map #id unit; defaultsOf := M.empty;
                 crossFixings := []; locals := M.empty; unitValues := M.empty; openLets := M.empty; fixityOfKey := fixity;
                 standard := std; specifiedHere := M.empty; tyScope := []; methodScopes := M.empty;

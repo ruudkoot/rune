@@ -17,16 +17,29 @@ struct
 
   (* ---- canonical text ---- *)
 
-  fun ty t =
+  (* a polytype (M26) with its variables by their places, innermost first,
+     so that its text is the same however its variables were numbered *)
+  fun tyIn bound t =
     case t of
       T.TCon k => k
-    | T.TAp (a, b) => "(" ^ ty a ^ " " ^ ty b ^ ")"
+    | T.TAp (a, b) => "(" ^ tyIn bound a ^ " " ^ tyIn bound b ^ ")"
     | T.TGen i => "#" ^ Int.toString i
-    | T.TMeta (ref (T.Link t')) => ty t'
+    | T.TMeta (ref (T.Link t')) => tyIn bound t'
     | T.TMeta (ref (T.Free {id, ...})) => "?" ^ Int.toString id
-    | T.TRigid {name, ...} => "!" ^ name
+    | T.TRigid {id, name} =>
+        (case List.find (fn (i, _) => i = id) (ListPair.zip (bound, List.tabulate (length bound, fn i => i))) of
+           SOME (_, k) => "%" ^ Int.toString k
+         | NONE => "!" ^ name)
+    | T.TForall (vs, ps, b) =>
+        let val bound' = List.rev (List.map (fn ({id, ...}, _) => id) vs) @ bound
+        in
+          "(forall " ^ String.concatWith " " (List.map (fn (_, k) => T.showKind (T.defaultKind k)) vs) ^ ". (" ^
+          String.concatWith ", " (List.map (predIn bound') ps) ^ ") => " ^ tyIn bound' b ^ ")"
+        end
+  and predIn bound ({cls, tys} : T.pred) = String.concat (cls :: List.map (fn t => " " ^ tyIn bound t) tys)
+  fun ty t = tyIn [] t
 
-  fun pred ({cls, tys} : T.pred) = String.concat (cls :: List.map (fn t => " " ^ ty t) tys)
+  fun pred p = predIn [] p
   fun context ps = "(" ^ String.concatWith ", " (List.map pred ps) ^ ")"
   fun scheme ({vars, ctx, ty = t} : T.scheme) = "forall " ^ Int.toString vars ^ ". " ^ context ctx ^ " => " ^ ty t
   fun kind k = T.showKind (T.defaultKind k)

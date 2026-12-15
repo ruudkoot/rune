@@ -659,6 +659,50 @@ Report's order. In Mid a hidden type is unit, the fields
 of that type cast at construction (`unsafe_cast`). HsLint checks the same
 by its own rules, Laeufer 1996's CONS and PAT with the escape check.
 
+RankNTypes (the haskell2010 roadmap's M26), off in both editions, with
+Rank2Types and PolymorphicComponents read as it, lets a polytype, `forall
+a. t` or `context => t`, stand as a function's argument or result, a
+constructor's field and a type synonym's right side, and a context or a
+`forall` after a signature's context. An expression is checked against a
+polytype where one is known, with simplified subsumption alone (GHC 9's):
+an argument of a function or an operator whose parameter is one, a field's
+value in a construction or an update, a clause or a lambda against its
+signature's type, through parentheses, `if`, `case`, `let` and `e :: t`;
+the polytype's variables are held rigid and its context given. A value of
+a polytype is instantiated where it is used, and a pattern other than a
+variable on one matches an instance of it; a pattern binding's variable of
+a polymorphic field is polymorphic, and so is the variable an existential
+constructor's (M25) polymorphic field binds, a pattern that hides types
+checking each clause, lambda, alternative and pattern guard against a
+polytype in its own scope. A `forall` in a function's result that
+a pattern comes before is made rigid once for all its clauses, before
+their patterns are matched (GHC's matchExpectedFunTys; T700 and tc148 are
+of this form); a lambda's is refused. A type inferred, a `case`'s result's
+or an unsigned function's, may have a polytype inside it (GHC's T18412),
+never a type variable's instance: a type constructor's argument with a
+`forall` (`[forall a. a]`), a type variable instantiated at a polytype
+(`id` applied to a function of a polymorphic argument, and so `f $ x` for
+such an `f`, which GHC's Quick Look takes), and a lambda's variable used
+at two types with no annotation are refused (ImpredicativeTypes, which rhc
+does not support). Core and Mid carry polytypes as type and dictionary
+lambdas and their applications (M26a), with no box. Two forms are checked
+and run on Core's interpreter, and Core to Mid refuses them ("rhc cannot
+compile this yet"): a function whose result is a polymorphic value that
+is no function (`forall a. Maybe a`), and a suspension of a function of a
+polymorphic argument, a lazy argument of rank 3 (`((forall a. a -> a) ->
+Int) -> Int`'s), since Mid, predicative, suspends no type with a `forall`
+in it; the simplifier at `-O2` may remove the suspension. The second is a
+recorded limit of the roadmap (no Mid change in it): lifting it would
+exempt `susp` from Mid's predicativity or give such an argument another
+slot. A module with ExplicitForAll reads GHC's
+`SPECIALISE instance` pragma as far as GHC's refusal of a nested `forall`
+or context in its type (T18455), and no further: rhc specialises no
+instance. HsLint checks polytypes by its own rules, after Serrano et al.
+2020, section 4, without Quick Look, with GHC's inference holes for a
+`case`'s and a function's type. An interface marks a type with a `forall`
+inside it, and only such a type, so that no interface without one moves
+(D9).
+
 A unit's key holds each member's set in a canonical form, without the
 edition, and Haskell 98's own set as nothing (D9): a store or a snapshot of
 Haskell 98's keeps its keys, two spellings of one set share a unit, and no
@@ -928,8 +972,8 @@ does, so `0b1` is `0` applied to `b1` and `1_000` is `1` applied to `_000`
 - NondecreasingIndentation: a `do` block opens at the column of the block
   around it as well as at a greater one (10.3's `n > m`).
 
-Five of the Report's rules that GHC names are features in both editions'
-own sets, so that only their `No` forms change a module:
+The Report's rules that GHC names are features in both editions' own
+sets, so that only their `No` forms change a module:
 NoTraditionalRecordSyntax refuses a record's declaration, construction,
 update and pattern, NoDatatypeContexts a context on `data` or `newtype`,
 NoStarIsType a `*` in a kind (where it is an operator, the kind of types

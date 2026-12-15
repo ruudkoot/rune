@@ -113,6 +113,7 @@ sig
     | PatternGuards              (* a guard of qualifiers (2010's 3.13) *)
     | PostfixOperators           (* a left section `(e op)` is `op e`, not 3.5's `\y -> e op y` *)
     | QualifiedDo                (* `M.do`, a `do` block whose `>>=`, `>>` and `fail` are the module `M`'s *)
+    | RankNTypes                 (* `forall` inside a type, arguments checked against polytypes (M26) *)
     | RecordWildCards            (* `C {f1 = e1, ..}`, the fields not named each the variable of its name *)
     | RelaxedPolyRec             (* a signature cuts a dependency between bindings (2010's 4.5.1) *)
     | ScopedTypeVariables        (* a `forall`'s, a class's, an instance's variables over a body; `(p :: t)` (M24) *)

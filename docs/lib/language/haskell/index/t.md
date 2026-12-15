@@ -18,7 +18,7 @@
 - `text` (type): [HS_SOURCE](../sig/HS_SOURCE.md#type-text)
 - `text` (val): [HS_SOURCE](../sig/HS_SOURCE.md#val-text)
 - `texts` (val): [HS_HEADER](../sig/HS_HEADER.md#val-texts)
-- `TForall` (con): [CORE](../sig/CORE.md#con-tforall), [HS_AST](../sig/HS_AST.md#con-tforall)
+- `TForall` (con): [CORE](../sig/CORE.md#con-tforall), [HS_AST](../sig/HS_AST.md#con-tforall), [HS_TYPES](../sig/HS_TYPES.md#con-tforall)
 - `TFun` (con): [CORE](../sig/CORE.md#con-tfun), [HS_AST](../sig/HS_AST.md#con-tfun)
 - `TGen` (con): [HS_TYPES](../sig/HS_TYPES.md#con-tgen)
 - `THEN` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-then)

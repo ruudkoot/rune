@@ -2428,6 +2428,19 @@ refused, an escape from each of a clause, a lambda, `do` and a comprehension, a 
 does not give, a pattern binding, a lazy pattern and one over a view (`lazyview`), an or-pattern's alternative
 (`orpattern`), deriving, a newtype, a context on a parameter (T4b), a hidden type of a kind other than `*`, a
 record and the name off.
+RankNTypes' (`rankntypes*`, M26): a function's argument of a polytype used at several types, with and without a
+context, a lambda and a variable of the top level as such arguments, and a constructor's field of a polytype
+(`rankntypes`, E12's rank2.hs's programs); a `forall` in a function's result, instantiated where the function is
+applied and skolemised before its clauses' later patterns (`rankntypes.result`); polytypes through type synonyms
+(`rankntypes.synonym`) and records' polymorphic fields, their construction, selection, update, patterns and pattern
+bindings, and a newtype's (`rankntypes.field`), existential constructors (M25) with polymorphic fields, one hiding a
+type that only its field's `forall` names first (`rankntypes.existential`), each at GHC 9.4.7's output; rank 3,
+checked and refused by Core to Mid, a recorded limit (`rankntypes.rank3`, its `.typecheck-ok`); the refusals: the name off and ExplicitForAll
+alone (D11's hint), a list of polytypes, `id` at a polytype, a polytype's variable escaping, an argument not
+polymorphic enough, a context the polytype does not give, and a lambda's variable at two types with no annotation; and
+the tests of GHC's testsuite E12 chose for T5 (`rankntypes.T*`, `rankntypes.tc*`): 28 of its 31 should_compile
+accepted (DeepSubsumption08 and T14488 want names 2010's library lacks, T2595 an existential record, which GHC 9.4.7
+refuses too), and its 17 should_fail refused, T18455's `SPECIALISE instance` pragma by its nested `forall`.
 
 ## rhc's Core
 

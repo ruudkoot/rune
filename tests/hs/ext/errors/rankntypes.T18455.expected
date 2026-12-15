@@ -1,0 +1,1 @@
+a SPECIALISE instance pragma's type with a nested `forall` or context, which GHC refuses

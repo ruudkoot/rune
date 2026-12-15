@@ -272,61 +272,6 @@ struct
       go t
     end
 
-  (* `convert vars t`: the type `t` with its variables as `vars` gives
-     them and its synonyms expanded; a synonym is applied to all its
-     arguments (4.2.2, dec.type.partial), under LiberalTypeSynonyms after
-     the expansion *)
-  fun convert (vars : A.name -> T.ty) (t : A.ty) : T.ty =
-    let
-      val liberal =
-        feature (getOpt (M.find (!fileModule, #file (A.spanOfTy t)), ""), HsLanguage.LiberalTypeSynonyms)
-      fun go t =
-        let val (h, args) = tySpine t
-        in
-          case h of
-            A.T ({span, ...}, A.TCon (n as A.Name (_, q))) =>
-              (case M.find (!tydefs, T.idKey q) of
-                 SOME (Synonym {arity, rhs, ...}) =>
-                   if length args < arity then
-                     if liberal then
-                       List.foldl (fn (a, f) => T.TAp (f, go a))
-                         (T.TCon {id = q, kind = valOf (tyconKind q)}) args
-                     else
-                     refuse (span, "the type synonym `" ^ text n ^ "` takes " ^ Int.toString arity ^
-                                   " arguments and is given " ^ Int.toString (length args) ^ " (dec.type.partial)")
-                   else
-                     let
-                       val ts = Vector.fromList (List.map go (List.take (args, arity)))
-                     in
-                       List.foldl (fn (a, f) => T.TAp (f, go a)) (T.inst ts rhs) (List.drop (args, arity))
-                     end
-               | _ =>
-                   let
-                     val k = case tyconKind q of
-                               SOME k => k
-                             | NONE => notTycon (span, q, text n)
-                   in
-                     List.foldl (fn (a, f) => T.TAp (f, go a)) (T.TCon {id = q, kind = k}) args
-                   end)
-          | _ =>
-              let
-                val A.T (_, x) = h
-                val hd =
-                  case x of
-                    A.TVar n => vars n
-                  | A.TFun (a, b) => T.fn_ (go a, go b)
-                  | A.TList a => T.list (go a)
-                  | A.TTuple ts => T.tuple (List.map go ts)
-                  | A.TForall _ => refuse (A.spanOfTy h, "`forall` inside a type: a type of higher rank (RankNTypes)")
-                  | _ => refuse (A.spanOfTy h, "a type of a form HsLint does not know")
-              in
-                List.foldl (fn (a, f) => T.TAp (f, go a)) hd args
-              end
-        end
-    in
-      if liberal then expandLiberal (A.spanOfTy t, go t) else go t
-    end
-
   (* the kind a class's variable has *)
   fun classKind (n as A.Name ({span, ...}, q)) =
     case M.find (!classKinds, T.idKey q) of
@@ -356,6 +301,96 @@ struct
     else refuse (span, "the class `" ^ text c ^ "` has " ^ Int.toString (arityOf q) ^ " parameters, and is given " ^
                        Int.toString (length ts) ^ " types (MultiParamTypeClasses)")
 
+  (* `convert vars t`: the type `t` with its variables as `vars` gives
+     them and its synonyms expanded; a synonym is applied to all its
+     arguments (4.2.2, dec.type.partial), under LiberalTypeSynonyms after
+     the expansion *)
+  fun convert (vars : A.name -> T.ty) (t : A.ty) : T.ty =
+    let
+      val liberal =
+        feature (getOpt (M.find (!fileModule, #file (A.spanOfTy t)), ""), HsLanguage.LiberalTypeSynonyms)
+      fun go t =
+        let val (h, args) = tySpine t
+        in
+          case h of
+            A.T ({span, ...}, A.TCon (n as A.Name (_, q))) =>
+              (case M.find (!tydefs, T.idKey q) of
+                 SOME (Synonym {arity, rhs, ...}) =>
+                   if length args < arity then
+                     if liberal then
+                       List.foldl (fn (a, f) => T.TAp (f, go a))
+                         (T.TCon {id = q, kind = valOf (tyconKind q)}) args
+                     else
+                     refuse (span, "the type synonym `" ^ text n ^ "` takes " ^ Int.toString arity ^
+                                   " arguments and is given " ^ Int.toString (length args) ^ " (dec.type.partial)")
+                   else
+                     let
+                       val ts = Vector.fromList (List.map go (List.take (args, arity)))
+                       (* a synonym for a polytype (M26): its `forall`s
+                          afresh wherever it is expanded *)
+                       val expanded = T.inst ts rhs
+                       val expanded = if T.hasForall expanded then T.freshen expanded else expanded
+                     in
+                       List.foldl (fn (a, f) => T.TAp (f, go a)) expanded (List.drop (args, arity))
+                     end
+               | _ =>
+                   let
+                     val k = case tyconKind q of
+                               SOME k => k
+                             | NONE => notTycon (span, q, text n)
+                   in
+                     List.foldl (fn (a, f) => T.TAp (f, go a)) (T.TCon {id = q, kind = k}) args
+                   end)
+          | _ =>
+              let
+                val A.T (_, x) = h
+                val hd =
+                  case x of
+                    A.TVar n => vars n
+                  | A.TFun (a, b) => T.fn_ (go a, go b)
+                  | A.TList a => T.list (go a)
+                  | A.TTuple ts => T.tuple (List.map go ts)
+                  (* M26: a polytype inside a type (RankNTypes), its
+                     variables constants of their own, of the kinds the
+                     type's kinds gave them (HsLintKinds.boundKind), its
+                     context's classes at their types *)
+                  | A.TForall (bs, cx, b) =>
+                      let
+                        val bound = List.map (fn n => (n, T.newBound (getOpt (K.boundKind n, T.Star)))) bs
+                        fun vars' n = case List.find (fn (m, _) => text m = text n) bound of
+                                        SOME (_, c) => T.TCon c
+                                      | NONE => vars n
+                        fun assertion (c, ts) =
+                          let
+                            val () = arityCheck (c, ts)
+                            val us = List.map (convert vars') ts
+                          in
+                            ListPair.app (fn ((t, u), k) =>
+                                            if T.kindOf u = k then ()
+                                            else refuse (A.spanOfTy t, "the class `" ^ text c ^ "` is of types of kind " ^
+                                                                       T.showKind k ^ " (kind.checked)"))
+                              (ListPair.zip (ts, us), paramKinds c);
+                            (nameOf c, us)
+                          end
+                      in
+                        T.TForall (List.map #2 bound, List.map assertion (predsOf cx), convert vars' b)
+                      end
+                  | _ => refuse (A.spanOfTy h, "a type of a form HsLint does not know")
+              in
+                List.foldl (fn (a, f) => T.TAp (f, go a)) hd args
+              end
+        end
+      val r = if liberal then expandLiberal (A.spanOfTy t, go t) else go t
+    in
+      (* M26: a polytype as a function's argument or result alone, or a
+         field's type, once synonyms are expanded: not as another type's
+         argument (Serrano et al. 2020's monotypes; ImpredicativeTypes) *)
+      if T.hasForall r andalso T.impredicative r then
+        refuse (A.spanOfTy t, "a type with `forall` in it as an argument of a type constructor other than `->`, an " ^
+                              "impredicative type (ImpredicativeTypes)")
+      else r
+    end
+
   (* `typeSig {fixed, context, ty, span}`: a type signature's variables,
      each with a fresh variable of the kind its use gives it, those of
      `fixed` (a class's variable) as given, then its predicates and type.
@@ -373,7 +408,10 @@ struct
         | A.TTuple ts => List.foldl go acc ts
         | A.TParen t => go (t, acc)
         | A.TSig (t, _) => go (t, acc)
-        | A.TForall (_, c, t) => go (t, case c of SOME c => go (c, acc) | NONE => acc)
+        (* M26: not those a `forall` inside the type binds *)
+        | A.TForall (bs, c, t) =>
+            let val inner = go (t, case c of SOME c => go (c, acc) | NONE => acc)
+            in List.filter (fn n => List.exists (fn m => m = n) acc orelse not (List.exists (fn b => text b = n) bs)) inner end
         (* type operators, which HsFixity resolved before (TypeOperators) *)
         | A.TSeq items => List.foldl (fn (A.TA t, acc) => go (t, acc) | (_, acc) => acc) acc items
     in
@@ -482,6 +520,36 @@ struct
         case (context, ty) of
           (NONE, A.T (_, A.TForall (bs, c, t))) => (SOME (List.map text bs), c, t)
         | _ => (NONE, context, ty)
+      (* M26: under RankNTypes, `forall a. C a => forall b. D b => t` is
+         one scheme, its variables and contexts in order: GHC instantiates
+         and skolemises such a type whole *)
+      fun merge (binders, ctxs, t as A.T (_, x)) =
+        case x of
+          A.TForall (bs, c, t') =>
+            merge (case (binders, bs) of
+                     (_, []) => binders
+                   | (SOME b0, _) => SOME (b0 @ List.map text bs)
+                   | (NONE, _) => NONE,
+                   ctxs @ (case c of SOME c => [c] | NONE => []), t')
+        | A.TParen (t' as A.T (_, A.TForall _)) => merge (binders, ctxs, t')
+        | _ => (binders, ctxs, t)
+      val (binders, context, ty) =
+        if feature (module, HsLanguage.RankNTypes) then
+          let
+            val (binders, ctxs, ty) = merge (binders, case context of SOME c => [c] | NONE => [], ty)
+            fun items t = case strip t of
+                            A.T (_, A.TTuple ts) => ts
+                          | A.T (_, A.TCon (A.Name (_, {qual = "", name = "()"}))) => []
+                          | t' => [t']
+          in
+            (binders,
+             case ctxs of
+               [] => NONE
+             | [c] => SOME c
+             | A.T (ann, _) :: _ => SOME (A.T (ann, A.TTuple (List.concat (List.map items ctxs)))),
+             ty)
+          end
+        else (binders, context, ty)
       val scope =
         List.foldl (fn ((n, t), acc) => if List.exists (fn (m, _) => m = n) acc then acc else acc @ [(n, t)]) []
           (List.filter (fn (n, _) => case binders of SOME bs => not (List.exists (fn b => b = n) bs) | NONE => true)
@@ -781,14 +849,22 @@ struct
         case Vector.sub (syns, i) of
           TSyn {id, params, rhs, ...} =>
             let
-              val gens = List.tabulate (length params, fn j => (plain (nameOf (List.nth (params, j))), T.TGen j))
+              val found = M.find (!tydefs, T.idKey id)
+              fun kinds (0, _) = []
+                | kinds (i, T.KFun (k, r)) = k :: kinds (i - 1, r)
+                | kinds (i, T.Star) = T.Star :: kinds (i - 1, T.Star)
+              (* each parameter a constant of its kind while the right-hand
+                 side is converted, so that a class in a context inside it
+                 (M26) is checked at it, then the synonym's generic variable *)
+              val cs = List.map T.newBound (kinds (length params, case found of SOME (Synonym {kind, ...}) => kind | _ => T.Star))
+              val gens = ListPair.map (fn (p, c) => (plain (nameOf p), c)) (params, cs)
               fun var (A.Name ({span, ...}, {name, ...})) =
                 case List.find (fn (m, _) => m = name) gens of
-                  SOME (_, t) => t
+                  SOME (_, c) => T.TCon c
                 | NONE => refuse (span, "the type variable `" ^ name ^ "` is not a parameter of the synonym (dec.type.vars.scope)")
-              val t = convert var rhs
+              val t = T.substCon (List.tabulate (length cs, fn j => (#id (List.nth (cs, j)), T.TGen j))) (convert var rhs)
             in
-              case M.find (!tydefs, T.idKey id) of
+              case found of
                 SOME (Synonym {kind, arity, ...}) =>
                   tydefs := M.insert (!tydefs, T.idKey id, Synonym {kind = kind, arity = arity, rhs = t})
               | _ => ()
@@ -821,6 +897,7 @@ struct
         case T.prune t of
           T.TVar v => (case index (v, 0, vs) of SOME i => T.TGen i | NONE => T.TVar v)
         | T.TAp (a, b) => T.TAp (go a, go b)
+        | T.TForall (ws, ps, b) => T.TForall (ws, List.map (fn (c, ts) => (c, List.map go ts)) ps, go b)
         | t' => t'
     in
       go t
@@ -1233,7 +1310,14 @@ struct
         | A.TTuple ts => List.foldl go acc ts
         | A.TParen t => go (t, acc)
         | A.TSig (t, _) => go (t, acc)
-        | A.TForall (_, c, t) => go (t, case c of SOME c => go (c, acc) | NONE => acc)
+        (* M26: not those a `forall` inside the type binds *)
+        | A.TForall (bs, c, t) =>
+            let val inner = go (t, case c of SOME c => go (c, acc) | NONE => acc)
+            in
+              List.filter (fn v => List.exists (fn w => plain (nameOf w) = plain (nameOf v)) acc
+                                   orelse not (List.exists (fn b => text b = plain (nameOf v)) bs))
+                inner
+            end
         | A.TSeq items => List.foldl (fn (A.TA t, acc) => go (t, acc) | (_, acc) => acc) acc items
     in
       List.foldl go [] ts
