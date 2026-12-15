@@ -43,7 +43,10 @@
      the edition and the library as --language= does, the flag wins over
      it, an empty one is an unset one, and another word is refused; and
      this run's own is haskell98, bin/rune-test's wrapper's pin, which
-     keeps a job that names no language 98's when the default is 2010's.
+     keeps a job that names no language 98's when the default is 2010's,
+     and the wrappers of the runner's other entries, which exec its
+     bytecode with their caller's environment, set it too (RHC_PIN in the
+     Makefile, M28b).
    - `hs/language/prints/NAME`: each module of tests/hs/language/prints,
      whose language its header's pragmas give, printed by `--print` and by
      `--print-layout`, each print compiled to the bytes the module compiles
@@ -403,6 +406,36 @@ struct
 
   (* ---- RHC_LANGUAGE (D3, M28a) ---- *)
 
+  (* the runner's entries whose wrappers exec bin/rune-test.rbc, bin/rune-test's
+     and the others', which pass it their caller's environment (M28b) *)
+  val pinnedWrappers = ["rune-test", "rune-scenarios", "rune-bench-check", "rune-matrix", "rune-suite", "rune-windows",
+                        "rune-terminal", "rune-laws-hosts", "rune-doc-check"]
+
+  (* each of pinnedWrappers' rules in the Makefile prints RHC_PIN before its
+     exec, and RHC_PIN sets RHC_LANGUAGE to haskell98: a wrapper that does
+     not runs its jobs under rhc's default, 2010's after G3 *)
+  fun wrapperPins no =
+    let
+      val ls = String.fields (fn c => c = #"\n") (read (fromRoot "Makefile"))
+      val pin = "RHC_PIN := RHC_LANGUAGE=haskell98\\nexport RHC_LANGUAGE\\n"
+      fun targets l =
+        if String.isPrefix "#" l orelse String.isPrefix "\t" l then []
+        else case String.fields (fn c => c = #":") l of t :: _ :: _ => String.tokens Char.isSpace t | _ => []
+      fun recipe (l :: rest) = if String.isPrefix "\t" l then l :: recipe rest else []
+        | recipe [] = []
+      fun rule _ [] = NONE
+        | rule name (l :: rest) = if List.exists (fn t => t = "bin/" ^ name) (targets l) then SOME (recipe rest)
+                                  else rule name rest
+      fun check name =
+        case rule name ls of
+          NONE => no ("the Makefile has no rule for bin/" ^ name)
+        | SOME r => if List.exists (String.isSubstring "$(RHC_PIN)exec \"$$d/runevm\"") r then ()
+                    else no ("bin/" ^ name ^ "'s wrapper does not set RHC_PIN before its exec")
+    in
+      if List.exists (fn l => l = pin) ls then () else no ("the Makefile's RHC_PIN is not `" ^ pin ^ "`");
+      List.app check pinnedWrappers
+    end
+
   fun environmentJob () =
     let
       val d = out ^ "/environment"
@@ -453,7 +486,8 @@ struct
          (1, _, err) => if String.isSubstring "RHC_LANGUAGE takes haskell98 or haskell2010: haskell2011" err then ()
                         else no ("RHC_LANGUAGE=haskell2011 is refused otherwise: " ^ err)
        | (st, _, _) => no ("RHC_LANGUAGE=haskell2011: status " ^ Int.toString st ^ ", not 1"));
-      want ("this run's RHC_LANGUAGE, bin/rune-test's wrapper's pin", env ("RHC_LANGUAGE", "unset"), "haskell98")
+      want ("this run's RHC_LANGUAGE, bin/rune-test's wrapper's pin", env ("RHC_LANGUAGE", "unset"), "haskell98");
+      wrapperPins no
     end
 
   (* ---- the printers (D6) ---- *)

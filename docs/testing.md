@@ -1342,8 +1342,14 @@ The jobs' rhc is Haskell 98's: `bin/rune-test` sets `RHC_LANGUAGE` to
 `haskell98` for itself and its jobs too ([rhc.md](rhc.md); the
 haskell2010 roadmap's D3), so that a command of `bin/rhc` this file names
 without a language, and a job's that names none, is of Haskell 98 whatever
-rhc's default is. A job of Haskell 2010 names it: `--language=haskell2010`
-(the 2010 suites and `hs/ffi/*`, *Haskell 2010's table and suites*),
+rhc's default is. So do the wrappers of the runner's other entries, which
+run its jobs with their caller's environment (the Makefile's `RHC_PIN`):
+`bin/rune-scenarios`, whose `scenarios/dist/rhc` compiles Haskell 98 with
+the installed rhc, `bin/rune-windows` and `bin/rune-terminal`, which run
+that scenario, `bin/rune-matrix`, `bin/rune-suite`, `bin/rune-bench-check`,
+`bin/rune-laws-hosts` and `bin/rune-doc-check`. A job of Haskell 2010
+names it: `--language=haskell2010` (the 2010 suites and `hs/ffi/*`,
+*Haskell 2010's table and suites*),
 `-XHaskell2010`, the 2010 language over 98's library
 (`hs/guards/*`), or a case's `cmd` (`hs/language/*`).
 `hs/language/environment` holds rhc to the variable (*A module's
@@ -2713,7 +2719,8 @@ printers keep the header's pragmas (D6). `hs/language/environment` runs
 `haskell2011` (D3, the roadmap's M28a): each value gives its edition
 (`--dump-language`) and its library (`--library-modules`), `--language`
 wins over it either way, an empty one is an unset one, another value is
-refused with status 1, and `bin/rune-test` itself sets it to `haskell98`.
+refused with status 1, and `bin/rune-test` itself sets it to `haskell98`,
+as each wrapper of the runner's entries does by the Makefile's `RHC_PIN`.
 
 ## The foreign function interface
 

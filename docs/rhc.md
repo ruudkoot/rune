@@ -276,9 +276,9 @@ kept in, in place of `.rhc`; empty, none (above). `RHC_LANGUAGE`,
 `haskell98` or `haskell2010`, is the language of a command line that names
 none, as `--language` names it, which wins over it; unset or empty, rhc's
 default, `haskell98` (the haskell2010 roadmap's D3); any other value is
-refused. `bin/rune-test` sets it to `haskell98` for its jobs
-([testing.md](testing.md)), so that a test that names no language is of
-Haskell 98 whatever the default.
+refused. `bin/rune-test` sets it to `haskell98` for its jobs, as do the
+wrappers of the runner's other entries ([testing.md](testing.md)), so that
+a test that names no language is of Haskell 98 whatever the default.
 
 **The Core simplifier.** At `-O0` and `-O1` the Core is the desugaring's,
 the Report's translation taken literally but in one thing: a run of
