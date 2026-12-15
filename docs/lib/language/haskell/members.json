@@ -2785,6 +2785,13 @@
     },
     {
      "kind": "val",
+     "name": "typeAsClass",
+     "spec": "val typeAsClass : HsAst.name * tycon * string -> string",
+     "doc": "`typeAsClass (n, tc, section)` is the message that refuses `n`, the\ntype constructor `tc`'s name, where a class is wanted.\n\nIt cites `section`, the section of the Report that wants a class. A\nclass's name where a type is wanted, `checkType` and `checkContext`\nrefuse.\n\n",
+     "page": "sig/HS_KINDS.md#val-typeasclass"
+    },
+    {
+     "kind": "val",
      "name": "infer",
      "spec": "val infer : {env : env, classKind : string -> HsTypes.kind list option, decls : (string * HsAst.decl) list}\n            -> {env : env, classKinds : (string * HsTypes.kind list) list, errors : (HsSource.span * string) list}",
      "doc": "`infer {env, classKind, decls}` infers the kinds of `decls`, the\ntype-level declarations of a unit, each with its module's identity.\n\nA type's standalone kind signature (StandaloneKindSignatures) gives\nits parameters' kinds, and a synonym's the kind of its right-hand\nside; a class's is refused.\n\nIt gives the environment with their type constructors, the kinds of\nthe unit's classes' parameters, by the class's key, and the errors.\n`classKind` gives the kinds of a class of an earlier unit.\n\n",
