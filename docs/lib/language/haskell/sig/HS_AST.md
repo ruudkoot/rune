@@ -136,6 +136,8 @@ sig
     | <a href="#con-epun">EPun</a>
     | <a href="#con-erecwild">ERecWild</a>
     | <a href="#con-etyapp">ETyApp</a> of exp * ty option
+    | <a href="#con-emultiif">EMultiIf</a> of guard list
+    | <a href="#con-equaldo">EQualDo</a> of string * stmt list
   and <a href="#type-expitem">expitem</a> = <a href="#con-ea">EA</a> of exp | <a href="#con-eo">EO</a> of qop | <a href="#con-eneg">ENeg</a>
   and <a href="#type-stmt">stmt</a> = <a href="#con-s">S</a> of ann * stmt_
   and <a href="#type-stmt_">stmt_</a> =
@@ -548,6 +550,8 @@ datatype exp_ =
   | EPun
   | ERecWild
   | ETyApp of exp * ty option
+  | EMultiIf of guard list
+  | EQualDo of string * stmt list
 ```
 
 The forms of an expression.
@@ -583,6 +587,8 @@ The forms of an expression.
 | <a name="con-epun"></a>`EPun` |  | a punned field's value, `f` of `C {f}`: the variable `f` (NamedFieldPuns) |
 | <a name="con-erecwild"></a>`ERecWild` |  | the last field of `C {f1 = e1, ..}`, named `..`: each field not named the variable of its name bound there (RecordWildCards) |
 | <a name="con-etyapp"></a>`ETyApp` | `exp * ty option` | `e @t`, a type argument, `NONE` for `@_` (TypeApplications) |
+| <a name="con-emultiif"></a>`EMultiIf` | `guard list` | `if \| g1 -> e1 \| g2 -> e2`, each guard's arrow `->` (MultiWayIf) |
+| <a name="con-equaldo"></a>`EQualDo` | `string * stmt list` | `M.do stmts`, the qualifier as written (QualifiedDo) |
 
 ### <a name="type-expitem"></a>`expitem`
 

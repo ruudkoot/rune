@@ -2386,6 +2386,12 @@ ExplicitForAll and `⊸`, an unterminated multiline string and a tab inside one.
 NoImplicitPrelude's (`noimplicitprelude*`, M19b): a module that imports no Prelude,
 its own names of the Prelude's, and the syntax the Report gives by the Prelude's classes still the Prelude's; X1's
 probe refused, each name not in scope with the hint of ImplicitPrelude; and the same names ambiguous without it.
+Those of M19e's expression names: EmptyCase's (`emptycase.*`) absurd of a type of no
+constructors, its scrutinee forced and its match failing, and its refusals, `\cases` among them; MultiWayIf's
+(`multiwayif.*`) layout and guards, GHC's ParserMultiWayIf, T10807 and DsMultiWayIf, braces without semicolons, and a
+pattern guard refused in 98 mode without PatternGuards; QualifiedDo's (`qualifieddo.*`) blocks of a logger of no Monad
+instance and of a module of no `fail`, GHC's qdorun004, `fail` named for a constructor's pattern, `M.do` as a block
+argument, and its probe (`qualifieddo.probe.off` against `qualifieddo.probe.on`).
 
 ## rhc's Core
 

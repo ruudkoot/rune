@@ -32,6 +32,7 @@
 - `clause` (type): [HS_MATCH](../sig/HS_MATCH.md#type-clause)
 - `clauses` (val): [HS_MATCH](../sig/HS_MATCH.md#val-clauses)
 - `Clear` (con): [CORE_TO_MID](../sig/CORE_TO_MID.md#con-clear)
+- `closeIf` (val): [HS_LAYOUT](../sig/HS_LAYOUT.md#val-closeif)
 - `closeImplicit` (val): [HS_LAYOUT](../sig/HS_LAYOUT.md#val-closeimplicit)
 - `code` (val): [HS_FOREIGN](../sig/HS_FOREIGN.md#val-code)
 - `COLON` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-colon)

@@ -690,6 +690,30 @@ desugarer see Haskell 2010 alone:
   context, a `forall`, an existential type variable or a result of other
   types is refused: GADTs and ExistentialQuantification are the roadmap's
   M25. `--print-exact` gives such a declaration back as it was written.
+- MultiWayIf: `if | g1 -> e1 ... | gn -> en` is `case () of _ | g1 -> e1
+  ... | gn -> en`, its guards a function's (3.13; a pattern guard where
+  PatternGuards is on), bottom where none holds. As GHC has it, the guards
+  open a layout context at the first `|` that has no semicolons: a line
+  at its column goes on with the guard before it, and a line further left,
+  or a token it cannot take, ends it. In braces, `if { | g1 -> e1 | g2 ->
+  e2 }`, the guards have no semicolons either.
+- QualifiedDo: `M.do`, one lexeme as `M.x` is, is a `do` block whose
+  `>>=`, `>>` and `fail` are those `M` names, by 3.14's translation, each
+  named only where it is used: `M.do {e}` is `e`, a `let` is a `let`, and
+  `fail` is named only for a pattern that can fail, which, as GHC 9.4.7's
+  renamer has it, is any but a variable, `_`, `~p`, and a tuple, `x@p`,
+  `(p)` or `p :: t` of them: a constructor's pattern can fail, `()`'s
+  among them. Under BlockArguments it is an argument as `do` is. Without
+  it `M.do` is `M`, `.` and `do` (2.4), the Report's reading, which GHC
+  refuses in every mode.
+
+EmptyCase, off in both editions until `-X` or a header names it, allows a
+`case` of no alternatives, `case e of {}`, and with LambdaCase a `\case`
+(not a `\cases`, as in GHC). It forces `e`, through every newtype at its
+head, and then fails to match; it has any type, which the checker gives
+the desugarer where nothing else does, so that a type with no
+constructors (EmptyDataDecls, 4.2.1) has its absurd:
+`absurd v = case v of {}`.
 
 GHC's names of records, off in both editions until `-X` or a header names
 them, are the renamer's, which writes a record's fields as the Report's:
@@ -709,9 +733,10 @@ them, are the renamer's, which writes a record's fields as the Report's:
   named before it and in scope by any name, which in a pattern binds the
   variable of its name, and in a construction is the variable of its name
   where a local binds one, a parameter or a `let`'s, the field otherwise
-  left out. It is refused in an update, for a constructor declared
-  without fields, and, unlike GHC, in a pattern binding of the top level,
-  a class or an instance, whose variables would be the module's own.
+  left out. It is refused in an update, for a constructor of no fields,
+  `C {}` too, as GHC 9.4.7 has it, and, unlike GHC, in a pattern binding
+  of the top level, a class or an instance, whose variables would be the
+  module's own; the uses of those it would have bound say nothing more.
 
 KindSignatures, off in both editions until `-X` or a header names it, lets
 the head of a `data`, `newtype`, `type` or `class` declaration give a type
@@ -1203,8 +1228,9 @@ where no default does: `--eta=ghc` breaks `seq` on a partial application
   what it was; a hint is given only where rhc refuses already. rhc hints at
   n+k patterns, pattern guards, `then` and `else` after a semicolon, a data
   declaration with no constructors, `foreign import`, dotted module names
-  and 4.5.1's signatures (R21), and at tuple sections, `\case`, a pun in
-  a record's braces, a second branch of a comprehension, an existential's
+  and 4.5.1's signatures (R21), and at tuple sections, `\case`, a `case`
+  or `\case` of no alternatives, a multi-way `if`, a pun in a record's
+  braces, a second branch of a comprehension, an existential's
   `forall`, GADT syntax, a record's `..` in a pattern or a construction,
   deriving strategies, standalone deriving, `via`, the classes only an
   extension derives, a deriving strategy or a type of no constructor that

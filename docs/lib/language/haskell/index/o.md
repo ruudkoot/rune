@@ -14,6 +14,7 @@
 - `On` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-on)
 - `One` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-one)
 - `oneField` (val): [HS_MATCH](../sig/HS_MATCH.md#val-onefield)
+- `openIf` (val): [HS_LAYOUT](../sig/HS_LAYOUT.md#val-openif)
 - `options` (type): [CORE_SIMPLIFY](../sig/CORE_SIMPLIFY.md#type-options), [HS_LEXER](../sig/HS_LEXER.md#type-options), [HS_PARSER](../sig/HS_PARSER.md#type-options)
 - `order` (type): [HS_MATCH](../sig/HS_MATCH.md#type-order)
 - `order` (val): [HS_MATCH](../sig/HS_MATCH.md#val-order)

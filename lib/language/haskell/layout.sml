@@ -8,7 +8,9 @@ struct
   val toks = ref empty
   (* the next written token to read *)
   val idx = ref 0
-  (* the layout contexts, innermost first: 0 for explicit braces *)
+  (* the layout contexts, innermost first: 0 for explicit braces, and a
+     multi-way `if`'s guards, which have no semicolons, by its column
+     negated (MultiWayIf) *)
   val ctx : int list ref = ref []
   val current = ref T.EOF
   (* the written token the current one is, or, for one of layout's, the
@@ -26,6 +28,8 @@ struct
   (* whether a `do` block may open at the column of the block around it
      (NondecreasingIndentation) *)
   val nondecreasing = ref false
+  (* the column of a context, its own or a multi-way `if`'s *)
+  fun colOf m = Int.abs m
 
   fun item k = Vector.sub (!toks, k)
 
@@ -82,7 +86,7 @@ struct
                T.LET => opener ()
              | T.WHERE => opener ()
              | T.OF => opener ()
-             | T.DO => opener ()
+             | T.DO _ => opener ()
              | T.CASE => lambdaOpener ()
              | T.VARID "cases" => lambdaOpener ()
              | _ => pendBol := first
@@ -97,16 +101,20 @@ struct
         val n = case token of T.EOF => 0 | _ => column
         fun openBlock () = (ctx := n :: !ctx; setVirtual T.VLBRACE)
         fun emptyBlock () = (pendClose := true; setVirtual T.VLBRACE)
-        (* NondecreasingIndentation: a `do` block opens at its context's
-           column too, as GHC's new_layout_context opens one *)
+        (* NondecreasingIndentation: a `do` block, an `M.do`'s too, opens at
+           its context's column too, as GHC's new_layout_context opens one *)
         val nondecreasingDo =
           !nondecreasing andalso
-          (case !ctx of m :: _ => n = m andalso #token (item (!idx - 1)) = T.DO | [] => false)
+          (case !ctx of
+             m :: _ =>
+               n = colOf m
+               andalso (case #token (item (!idx - 1)) of T.DO _ => true | _ => false)
+           | [] => false)
       in
         if nondecreasingDo then openBlock ()
         else
           case !ctx of
-            m :: _ => if n > m then openBlock () else emptyBlock ()
+            m :: _ => if n > colOf m then openBlock () else emptyBlock ()
           | [] => if n > 0 then openBlock () else emptyBlock ()
       end
     else if !pendClose then
@@ -118,9 +126,13 @@ struct
          m :: ms =>
            let val n = #column (item (!idx))
            in
+             (* a context's own column first, as the Report's L; a
+                multi-way `if`'s, negated, after: a line at its column goes
+                on with the guard before it, with no `;` *)
              if n = m then (pendBol := false; setVirtual T.VSEMI)
              else if n < m then (ctx := ms; setVirtual T.VRBRACE)
-             else (pendBol := false; rawNext ())
+             else if m >= 0 orelse n >= ~m then (pendBol := false; rawNext ())
+             else (ctx := ms; setVirtual T.VRBRACE)
            end
        | [] => (pendBol := false; rawNext ()))
     else rawNext ()
@@ -144,6 +156,21 @@ struct
       [] => false
     | 0 :: _ => false
     | _ :: ms => (ctx := ms; true)
+
+  (* GHC's layout_if: a context at the `|` of `if |`, which its guards'
+     lines at its column continue, opened when the parser is at the `if`
+     and before the `|` is read, so that no token pays a test for it; where
+     the `|` begins a line at or left of the context it is in, a program
+     GHC refuses, none opens and the `|` is read as any such token, which
+     ends the `if` *)
+  fun openIf () =
+    let val n = #column (item (!idx))
+    in if n > (case !ctx of m :: _ => colOf m | [] => 0) then ctx := ~n :: !ctx else () end
+
+  fun closeIf () =
+    case !ctx of
+      m :: ms => if m < 0 then (ctx := ms; true) else false
+    | [] => false
 
   type mark =
     {idx : int, ctx : int list, current : T.token, curIdx : int, pendOpen : bool,

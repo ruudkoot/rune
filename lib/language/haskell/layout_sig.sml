@@ -77,6 +77,19 @@ sig
      result is `false`. *)
   val closeImplicit : unit -> bool
 
+  (* `openIf ()` opens the context of a multi-way `if`'s guards at the `|`
+     after the current `if` (MultiWayIf, GHC's layout_if).
+
+     A line at its column goes on with the guard before it, with no `;`.
+     Where the `|` is at or left of the context it is in, none opens. *)
+  val openIf : unit -> unit
+
+  (* `closeIf ()` closes the context of a multi-way `if`'s guards where it
+     is on top, and is whether it did (MultiWayIf).
+
+     It is `closeImplicit` for that context alone. *)
+  val closeIf : unit -> bool
+
   (* `peek k` is the `k`th written token after the current one, from 0,
      as the lexer read it: layout does not see that far. *)
   val peek : int -> HsToken.token

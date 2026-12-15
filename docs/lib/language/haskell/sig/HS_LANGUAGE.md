@@ -79,6 +79,7 @@ sig
     | <a href="#con-disambiguaterecordfields">DisambiguateRecordFields</a>
     | <a href="#con-doandifthenelse">DoAndIfThenElse</a>
     | <a href="#con-duplicaterecordfields">DuplicateRecordFields</a>
+    | <a href="#con-emptycase">EmptyCase</a>
     | <a href="#con-emptydatadecls">EmptyDataDecls</a>
     | <a href="#con-emptydataderiving">EmptyDataDeriving</a>
     | <a href="#con-explicitforall">ExplicitForAll</a>
@@ -101,6 +102,7 @@ sig
     | <a href="#con-monolocalbinds">MonoLocalBinds</a>
     | <a href="#con-monomorphismrestriction">MonomorphismRestriction</a>
     | <a href="#con-multiparamtypeclasses">MultiParamTypeClasses</a>
+    | <a href="#con-multiwayif">MultiWayIf</a>
     | <a href="#con-multilinestrings">MultilineStrings</a>
     | <a href="#con-namedfieldpuns">NamedFieldPuns</a>
     | <a href="#con-npluskpatterns">NPlusKPatterns</a>
@@ -114,6 +116,7 @@ sig
     | <a href="#con-parallellistcomp">ParallelListComp</a>
     | <a href="#con-patternguards">PatternGuards</a>
     | <a href="#con-postfixoperators">PostfixOperators</a>
+    | <a href="#con-qualifieddo">QualifiedDo</a>
     | <a href="#con-recordwildcards">RecordWildCards</a>
     | <a href="#con-relaxedpolyrec">RelaxedPolyRec</a>
     | <a href="#con-scopedtypevariables">ScopedTypeVariables</a>
@@ -210,6 +213,7 @@ datatype feature =
   | DisambiguateRecordFields
   | DoAndIfThenElse
   | DuplicateRecordFields
+  | EmptyCase
   | EmptyDataDecls
   | EmptyDataDeriving
   | ExplicitForAll
@@ -232,6 +236,7 @@ datatype feature =
   | MonoLocalBinds
   | MonomorphismRestriction
   | MultiParamTypeClasses
+  | MultiWayIf
   | MultilineStrings
   | NamedFieldPuns
   | NPlusKPatterns
@@ -245,6 +250,7 @@ datatype feature =
   | ParallelListComp
   | PatternGuards
   | PostfixOperators
+  | QualifiedDo
   | RecordWildCards
   | RelaxedPolyRec
   | ScopedTypeVariables
@@ -305,6 +311,7 @@ complete kind signature to decide.
 | <a name="con-disambiguaterecordfields"></a>`DisambiguateRecordFields` |  | a field of `C {f = e}` one of C's, and an update's fields among the fields alone |
 | <a name="con-doandifthenelse"></a>`DoAndIfThenElse` |  | `then` and `else` after a semicolon (2010's 3.14) |
 | <a name="con-duplicaterecordfields"></a>`DuplicateRecordFields` |  | one name for fields of several types of a module, an update told by its fields |
+| <a name="con-emptycase"></a>`EmptyCase` |  | a `case` or `\case` of no alternatives, its scrutinee forced (M7's empty types) |
 | <a name="con-emptydatadecls"></a>`EmptyDataDecls` |  | a data declaration without constructors (2010's 4.2.1) |
 | <a name="con-emptydataderiving"></a>`EmptyDataDeriving` |  | Eq, Ord, Read and Show derived for a type without constructors |
 | <a name="con-explicitforall"></a>`ExplicitForAll` |  | `forall a b.` heading a signature's type, `forall` a keyword in types (M24) |
@@ -327,6 +334,7 @@ complete kind signature to decide.
 | <a name="con-monolocalbinds"></a>`MonoLocalBinds` |  | a local group generalised only where its free variables are closed (M27) |
 | <a name="con-monomorphismrestriction"></a>`MonomorphismRestriction` |  | Rule 1 and Rule 2 (4.5.5); its No form generalises a restricted group (M27) |
 | <a name="con-multiparamtypeclasses"></a>`MultiParamTypeClasses` |  | a class of several parameters (M22) |
+| <a name="con-multiwayif"></a>`MultiWayIf` |  | `if \| g1 -> e1 \| g2 -> e2`, guards as a function's, a layout context at the `\|` |
 | <a name="con-multilinestrings"></a>`MultilineStrings` |  | `"""` to `"""`, a string over lines, its common indentation removed |
 | <a name="con-namedfieldpuns"></a>`NamedFieldPuns` |  | `C {f}` for `C {f = f}`, in a pattern, a construction and an update |
 | <a name="con-npluskpatterns"></a>`NPlusKPatterns` |  | n+k patterns (98's 3.17.2), which 2010 removes |
@@ -340,6 +348,7 @@ complete kind signature to decide.
 | <a name="con-parallellistcomp"></a>`ParallelListComp` |  | `[e \| qs1 \| qs2]`, the branches' bindings zipped |
 | <a name="con-patternguards"></a>`PatternGuards` |  | a guard of qualifiers (2010's 3.13) |
 | <a name="con-postfixoperators"></a>`PostfixOperators` |  | a left section `(e op)` is `op e`, not 3.5's `\y -> e op y` |
+| <a name="con-qualifieddo"></a>`QualifiedDo` |  | `M.do`, a `do` block whose `>>=`, `>>` and `fail` are the module `M`'s |
 | <a name="con-recordwildcards"></a>`RecordWildCards` |  | `C {f1 = e1, ..}`, the fields not named each the variable of its name |
 | <a name="con-relaxedpolyrec"></a>`RelaxedPolyRec` |  | a signature cuts a dependency between bindings (2010's 4.5.1) |
 | <a name="con-scopedtypevariables"></a>`ScopedTypeVariables` |  | a `forall`'s, a class's, an instance's variables over a body; `(p :: t)` (M24) |

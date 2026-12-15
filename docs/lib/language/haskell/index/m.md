@@ -36,6 +36,7 @@
 - `MonomorphismRestriction` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-monomorphismrestriction)
 - `MultilineStrings` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-multilinestrings)
 - `MultiParamTypeClasses` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-multiparamtypeclasses)
+- `MultiWayIf` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-multiwayif)
 
 ---
 

@@ -1599,6 +1599,9 @@ struct
                          locals := saved; tyScope := savedT
                        end)
              alts;
+           (* the type of a `case` of no alternatives, for the desugarer,
+              which no alternative gives (EmptyCase) *)
+           if null alts then record ("case", span, fn () => E.Mono (T.zonk r)) else ();
            r
          end
      | A.EDo ss =>
