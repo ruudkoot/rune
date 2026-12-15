@@ -26,6 +26,7 @@ import PreludeRuntime2010 (Ptr(Ptr), FunPtr(FunPtr), Word,
 import Data.Int (Int8, Int16, Int32, Int64)
 import Data.Word (Word8, Word16, Word32, Word64)
 import Foreign.Ptr (IntPtr, WordPtr, ptrToWordPtr, wordPtrToPtr, plusPtr)
+import Foreign.StablePtr (StablePtr, castStablePtrToPtr, castPtrToStablePtr)
 
 -- ---- Core's primitives (CorePrimFfi, D29): a type code and an address ----
 
@@ -168,6 +169,13 @@ instance Storable (FunPtr a) where
     alignment _       =  8
     peekElemOff p i   =  ffi_peek_word 11 (at p 8 i) >>= \w -> return (FunPtr w)
     pokeElemOff p i (FunPtr w) = ffi_poke_word 11 (at p 8 i) w
+
+-- a StablePtr's number, an address's 64 bits (Foreign.StablePtr)
+instance Storable (StablePtr a) where
+    sizeOf _          =  8
+    alignment _       =  8
+    peekElemOff p i   =  ffi_peek_word 11 (at p 8 i) >>= \w -> return (castPtrToStablePtr (Ptr w))
+    pokeElemOff p i x =  case castStablePtrToPtr x of Ptr w -> ffi_poke_word 11 (at p 8 i) w
 
 -- IntPtr's 64 bits a pointer's, read signed; WordPtr's a pointer's
 instance Storable IntPtr where

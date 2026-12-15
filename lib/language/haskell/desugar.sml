@@ -1332,9 +1332,9 @@ struct
                           Core.Con (x, List.map Core.TVar ps, List.map Core.Var xs)))
     end
 
-  (* what is reached from main: the values, by name, each made when it is
-     first reached, in the order of `vals` *)
-  fun reachable (vals : (string * Core.ty option * (unit -> C.texp)) list) =
+  (* what is reached from main and the names `roots`: the values, by name,
+     each made when it is first reached, in the order of `vals` *)
+  fun reachable (vals : (string * Core.ty option * (unit -> C.texp)) list, roots : string list) =
     let
       val table = List.foldl (fn ((x, t, mk), m) => M.insert (m, x, (t, mk))) M.empty vals
       val made : Core.decl M.map ref = ref M.empty
@@ -1356,7 +1356,7 @@ struct
                  SOME n => (made := M.insert (!made, x, tupleFunction (x, n)); tuples := x :: !tuples)
                | NONE => ())
     in
-      visit "main";
+      List.app visit ("main" :: roots);
       List.mapPartial (fn (x, _, _) => M.find (!made, x)) vals @ List.mapPartial (fn x => M.find (!made, x)) (List.rev (!tuples))
     end
 
@@ -2155,10 +2155,10 @@ struct
       go (first, groups, [])
     end
 
-  (* the program the units make: what main reaches of their values, and
-     the types those name *)
-  fun linked (units : made list) =
-    let val vals = reachable (List.concat (List.map #values units))
+  (* the program the units make: what main and `roots` reach of their
+     values, and the types those name *)
+  fun linked (units : made list, roots : string list) =
+    let val vals = reachable (List.concat (List.map #values units), roots)
     in reachableTypes (List.concat (List.map #types units), vals) @ vals end
 
   (* the units' groups that are the library's, and the program's *)
@@ -2166,13 +2166,14 @@ struct
     let val ids = idsOf (List.filter (fn m => isLibrary m = library) modules)
     in List.filter (fn g => List.exists (fn id => M.member (ids, id)) g) groups end
 
-  fun program {modules : module_ list, groups, infer, evidence, derived, prelude, entity, runtime, leaves, main} =
+  fun program {modules : module_ list, groups, infer, evidence, derived, prelude, entity, runtime, leaves, main, roots} =
     let
       val () = begin {modules = modules, infer = infer, evidence = evidence, prelude = prelude, entity = entity,
                       runtime = runtime}
     in
       linked (unitsOf {first = true, groups = groups, modules = modules, derived = derived, leaves = leaves,
-                       entity = entity, main = SOME main})
+                       entity = entity, main = SOME main},
+              roots)
     end
 
   (* ---- The library's units, once, and a program's ---- *)
@@ -2201,7 +2202,7 @@ struct
       val units = unitsOf {first = false, groups = groupsOf (modules, groups, false), modules = modules, derived = derived,
                            leaves = [], entity = entity, main = SOME main}
     in
-      linked (#units lib @ units)
+      linked (#units lib @ units, [])
     end
 
   (* ---- A unit made whole, for a unit file (B's driver) ---- *)

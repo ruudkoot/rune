@@ -1342,11 +1342,23 @@ struct
       fun argument t = case view (t, false, false) of SOME (SOME _) => () | _ => no ("argument", t, "type")
       fun result t = case view (t, true, true) of SOME _ => () | NONE => no ("result", t, "result type")
       fun function t = let val (args, r) = arrows t in List.app argument args; result r end
+      (* the name of the basic type `t` is passed as, its newtypes unfolded *)
+      fun basicName t =
+        case T.spine (T.prune t) of
+          (T.TCon {id, ...}, args) =>
+            (case basicOf id of
+               SOME _ => SOME (#name id)
+             | NONE => case newtypeField (id, args) of SOME f => basicName f | NONE => NONE)
+        | _ => NONE
       fun pointer (what, t) =
-        case view (t, false, false) of
-          SOME (SOME HsForeign.Pointer) => ()
-        | _ => refuseWith (span, fn () => "a foreign declaration's " ^ what ^ " of the type " ^ T.showTy t ^
-                                          ", where 8.5.1 has `Ptr a` or `FunPtr a` (ffi.marshal)")
+        let
+          fun no () = refuseWith (span, fn () => "a foreign declaration's " ^ what ^ " of the type " ^ T.showTy t ^
+                                                 ", where 8.5.1 has `Ptr a` or `FunPtr a` (ffi.marshal)")
+        in
+          case (view (t, false, false), basicName t) of
+            (SOME (SOME HsForeign.Pointer), SOME n) => if n = "StablePtr" then no () else ()
+          | _ => no ()
+        end
       fun shape what = refuseWith (span, fn () => "a " ^ what ^ " of the type " ^ T.showTy ty ^ " (ffi.marshal)")
       fun funPtrArg t =
         case T.spine (T.prune t) of

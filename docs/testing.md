@@ -2739,8 +2739,22 @@ after a call that Rune refuses; the basic types E10 had not, `Bool`,
 63-bit `Int` and `Word` through memory by the lead's ruling, with a
 callback's 64-bit and pointer arguments and results (`Wide`); `Gaps`'
 pointers as addresses, their order, difference and alignment, and one
-read from memory (`environ`); and a peek a gigabyte past `getenv`'s
-string, a segmentation fault, status 139 (`FarPeek`).
+read from memory (`environ`); a peek a gigabyte past `getenv`'s
+string, a segmentation fault, status 139 (`FarPeek`); and M16d's
+`Foreign.ForeignPtr` and `Foreign.StablePtr`: finalizers, C's `puts` and
+`fputs` at their addresses and a wrapper's, at `finalizeForeignPtr` and
+at the end of the program after `main` returns (`Finalizers`), at
+`exitWith` (`FinalizersExit`) and after an exception no handler takes
+(`FinalizersRaise`), each after what the program wrote; and a `StablePtr`
+through C as an argument and a result, as `bsearch`'s key to a wrapper's
+comparator, and through memory (`Stable`). `hs/ffi/ending/NAME` holds
+each program of `tests/hs/ffi/ending` to the criterion of the end's run
+(rhc.md, *Pointers and memory*), its file `ending` saying whether its
+modules include `Foreign.ForeignPtr`: its Core by units and `--whole`
+names `rtMain` exactly then, its bytecode by units with `--no-store`,
+into a store and from that store, the link taken, is the same bytes, and
+it runs to its `expected`, from the store and `--whole` (`Used`,
+`Imported`, which names nothing of the module, and `Without`).
 `hs/ffi/refused/NAME` compiles each program of
 `tests/hs/ffi/refused` a unit at a time and `--whole`: both print its
 `expected`, a refusal (8.4.2's types and visibility across units, 8.5.1's
@@ -2762,7 +2776,14 @@ D28, which their `how` says. M16a's library rows, `Foreign.Ptr`'s,
 of `tests/hs2010/lang` (`lib.foreignptr.plusptr_addresses`,
 `lib.foreignstorable.peek_instances`,
 `lib.foreignmarshalalloc.malloc_blocks`) and one of `accept` for their
-exports (`lib.foreignptr.export.ptr_imported`).
+exports (`lib.foreignptr.export.ptr_imported`). M16d's,
+`Foreign.ForeignPtr`'s and `Foreign.StablePtr`'s, with `Storable
+(StablePtr a)` and 8.4.2's `StablePtr a` (`ffi.type.basic`), have two
+(`lib.foreignforeignptr.finalizeforeignptr_order`, a finalizer left to the
+end of the program among them, and
+`lib.foreignstableptr.newstableptr_roundtrip`), whose output is GHC
+9.4.7's, and one of `accept`
+(`lib.foreignforeignptr.export.foreignptr_imported`).
 
 ## rprolog's tests
 

@@ -30,9 +30,11 @@ module PreludeRuntime2010 (
     bits64, minus64, low32, count64, rotate64,
     interleave,
     h_set_size, h_is_terminal, h_get_echo, h_set_echo,
-    Ptr(Ptr), FunPtr(FunPtr)
+    Ptr(Ptr), FunPtr(FunPtr),
+    rtCatchAll, rtOnExit, rtExit, rtMain
   ) where
 
+import Prelude hiding (catch)              -- this module's catch is Core's (below)
 import PreludeRuntime                      -- Handle, IOError's details (rhc's)
 
 -- Handle's and HandlePosn's Eq and Show, 98's IO's (98's ov.io.handles,
@@ -166,3 +168,41 @@ h_set_echo        :: Int -> Bool -> IO Int
 -- primitives read and write at them (the haskell2010 roadmap's M16).
 newtype Ptr a     =  Ptr Word64
 newtype FunPtr a  =  FunPtr Word64
+
+-- ---- the end of the program (the haskell2010 roadmap's D30, M16) ----
+
+-- Core's catch, which sees every exception, where the Prelude's sees an
+-- IOError alone (R36): what the end of the program runs is run whatever
+-- the program raised
+catch             :: IO a -> (IOError -> IO a) -> IO a
+rtCatchAll        :: IO a -> (IOError -> IO a) -> IO a
+rtCatchAll        =  catch
+
+-- a handle's buffer written, the runtime's primitive, declared again here
+h_flush           :: Int -> IO ()
+
+-- What runs when the program ends, the newest first: Foreign.ForeignPtr
+-- registers its finalizers' run (rtOnExit). rtExit runs each, taken from
+-- the list before it runs, so that each runs once, after the standard
+-- output is flushed, so that what the program wrote comes before what a
+-- finalizer's C writes; what one raises is dropped. Core's main runs the
+-- program's main under rtMain where the program has Foreign.ForeignPtr's
+-- module (RhcDesugar.atExit), and exitWith runs rtExit before it ends the
+-- program; an end that is the VM's own (a fatal error, a signal) runs
+-- none.
+rtAtExit          :: Ref [IO ()]
+rtAtExit          =  unsafe_perform_io (ref_new [])
+
+rtOnExit          :: IO () -> IO ()
+rtOnExit a        =  ref_get rtAtExit >>= \as -> ref_set rtAtExit (a : as)
+
+rtExit            :: IO ()
+rtExit            =  h_flush 1 >> run
+  where
+    run = ref_get rtAtExit >>= \as ->
+          case as of
+            []       -> return ()
+            (a : as') -> ref_set rtAtExit as' >> catch a (\_ -> return ()) >> run
+
+rtMain            :: IO a -> IO a
+rtMain m          =  catch m (\e -> rtExit >> ioError e) >>= \r -> rtExit >> return r
