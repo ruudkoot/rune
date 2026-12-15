@@ -1177,8 +1177,10 @@ struct
                     else expected ("an expression", "after an operator")
                 | _ => operandAt (A.EO oper :: acc))
            | NONE => (List.rev acc, NONE))
-        else if !cur = T.BANG then fail bangInExp
-        else (List.rev acc, NONE)
+        else
+          case !cur of
+            T.BANG => fail bangInExp
+          | _ => (List.rev acc, NONE)
     in
       operandAt []
     end
@@ -1996,7 +1998,7 @@ struct
         else (advance (); A.Lazy)
     | t => if isBang t then (advance (); A.Strict) else A.Unmarked
 
-  fun startsMark t = isBang t orelse t = T.TILDE
+  fun startsMark t = case t of T.TILDE => true | _ => isBang t
 
   fun strictAtype () = let val m = fieldMark () in (m, atype ()) end
 
