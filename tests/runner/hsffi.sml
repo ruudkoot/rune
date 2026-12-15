@@ -21,11 +21,22 @@
      exceptions of callbacks, TwoUnits' pending exception across units,
      Opt's seven configurations, imports of each basic type, Int64's and
      Word64's among them (Wide), pointers as addresses (Gaps, FarPeek), and
-     chapter 8's strlen and sin over Foreign.C.Types (Report8).
+     chapter 8's strlen and sin over Foreign.C.Types (Report8), and
+     Foreign.C.Error's guards and their retries over errno set through
+     glibc's pointer to it (Errno). A program's `requires`, if it has one,
+     names the capabilities it runs only where the host has: Errno's
+     `linux`, since __errno_location is Linux's C libraries' name alone.
    - `hs/ffi/refused/NAME`: each program of tests/hs/ffi/refused, refused
      by rhc: what it prints and its status, `expected`, the same by units
      and `--whole` (8.4.2's visibility crosses the interfaces). Its `flags`,
      if any, are rhc's in place of `--language=haskell2010`.
+   - `hs/ffi/ending/NAME`: each program of tests/hs/ffi/ending, whose
+     file `ending` says whether its modules include Foreign.ForeignPtr,
+     which runs its main under rtMain (RhcDesugar.atExit): its Core by
+     units and `--whole` names rtMain exactly then, its bytecode by units
+     with no store and into a store, cold and warm, the same bytes, and
+     it runs to its `expected`, from the store and `--whole` (the
+     haskell2010 roadmap's D30, M16).
    - `hs/ffi/cost`: Cost.hs at `-O2`, a call of a pure import against
      Haskell's own `abs` under `bin/runevm --count`, held to E10's marginal
      figures (results/E10/out/units.log: 146.6 instructions, 344 bytes and
@@ -192,6 +203,86 @@ struct
               difference (d ^ "/whole.said", d ^ "/units.said"))
       else if String.isSuffix "status 0\n" units then fail ("hs/ffi/refused/" ^ name ^ ": rhc accepted it")
       else ()
+    end
+
+  (* ---- the end of a program with finalizers ---- *)
+
+  (* RhcDesugar.atExit's criterion (the haskell2010 roadmap's D30, M16):
+     Core's main runs the program's under rtMain exactly where the
+     program's modules include Foreign.ForeignPtr, which each program of
+     tests/hs/ffi/ending says in its file `ending`, yes or no: its Core,
+     by units and `--whole`, with no store, names rtMain or not; its
+     bytecode by units with no store, into a store of its own, and again
+     from that store (the link taken) are the same bytes; and the program
+     run, from the store and `--whole`, prints its `expected` *)
+  fun endingOne name =
+    let
+      val src = fromRoot (dir ^ "/ending/" ^ name)
+      val d = out ^ "/ending/" ^ name
+      val share = d ^ "/share"
+      val () = (rmTree d handle OS.SysErr _ => (); copyFiles (src, d); farm share)
+      val lang = "--language=haskell2010"
+      val job = "hs/ffi/ending/" ^ name ^ ": "
+      fun compile (args, tag) =
+        let val n = rhcIn (d, share, [lang] @ args @ ["Main.hs", "-o", d ^ "/" ^ tag ^ ".rbc"], d ^ "/" ^ tag)
+        in
+          if n <> 0 then NONE
+          else
+            let val i = BinIO.openIn (d ^ "/" ^ tag ^ ".rbc")
+            in SOME (Byte.bytesToString (BinIO.inputAll i)) before BinIO.closeIn i end
+        end
+      val wants = String.isPrefix "yes" (read (src ^ "/ending"))
+      (* its Core after the desugaring, by units and whole: whether it
+         names rtMain *)
+      fun dump (args, tag) =
+        let
+          val n = rhcIn (d, share, [lang, "--no-store"] @ args @ ["--desugar-only", "--dump-after=desugar", "Main.hs", "-o",
+                                                                   d ^ "/" ^ tag ^ ".rbc"],
+                         d ^ "/" ^ tag)
+        in
+          if n <> 0 then NONE else SOME (String.isSubstring "PreludeRuntime2010.rtMain" (read (d ^ "/" ^ tag ^ ".out")))
+        end
+      val dumps = [("by units", "core", dump ([], "core")), ("whole", "corewhole", dump (["--whole"], "corewhole"))]
+      val noStore = compile (["--no-store"], "nostore")
+      val cold = compile (["--store", d ^ "/store"], "cold")
+      val warm = compile (["--store", d ^ "/store", "--show-units"], "warm")
+      val whole = compile (["--whole", "--no-store"], "whole")
+      (* the program run from `tag`.rbc, what it says against `expected` *)
+      fun run tag =
+        let
+          val log = d ^ "/run" ^ tag
+          val n = exec {cmd = [fromRoot "bin/runevm", d ^ "/" ^ tag ^ ".rbc"], dir = SOME d, stdin = "", stdout = log ^ ".out",
+                        stderr = log ^ ".err", timeout = 600}
+          val s = said (log, n)
+          val expected = src ^ "/expected"
+        in
+          if accepting then write (expected, s)
+          else if s = read expected then ()
+          else (write (log ^ ".said", s); fail (job ^ tag ^ ".rbc: not what `expected` says: " ^ difference (log ^ ".said", expected)))
+        end
+      (* whether each dump names rtMain as `ending` says, a failure said
+         where one does not *)
+      fun checkDumps [] = true
+        | checkDumps ((how, tag, NONE) :: _) =
+            (fail (job ^ "its Core " ^ how ^ " is not made: " ^ read (d ^ "/" ^ tag ^ ".err")); false)
+        | checkDumps ((how, _, SOME hooked) :: rest) =
+            if hooked <> wants then
+              (fail (job ^ "its Core " ^ how ^ (if hooked then " names" else " does not name") ^
+                     " rtMain, where its `ending` says " ^ (if wants then "yes" else "no"));
+               false)
+            else checkDumps rest
+    in
+      if not (checkDumps dumps) then ()
+      else
+        case (noStore, cold, warm, whole) of
+          (SOME a, SOME b, SOME c, SOME _) =>
+            if a <> b then fail (job ^ "its bytecode into a store is not the one with no store")
+            else if c <> a then fail (job ^ "its bytecode from the store is not the one with no store")
+            else if not (String.isSubstring "rhc: link: taken" (read (d ^ "/warm.err"))) then
+              fail (job ^ "the second compile into the store did not take the link: " ^ read (d ^ "/warm.err"))
+            else (run "warm"; run "whole")
+        | _ => fail (job ^ "a compile is refused: " ^ read (d ^ "/nostore.err") ^ read (d ^ "/cold.err") ^
+                     read (d ^ "/warm.err") ^ read (d ^ "/whole.err"))
     end
 
   (* ---- the cost of a call ---- *)
@@ -478,15 +569,28 @@ struct
 
   (* ---- the tree ---- *)
 
+  (* what a program's `requires` may name: Errno reads errno through
+     glibc's pointer to it, __errno_location, as Linux's C libraries name it *)
+  val capabilities =
+    [{name = "linux", probe = "test \"$(uname -s)\" = Linux",
+      hint = "the program reads errno through __errno_location, Linux's C library's: it runs on Linux alone"}]
+
   (* rhc's foreign imports test rhc and the VM's foreign calls *)
   val components = ["component:rhc", "component:ffi"]
 
   fun tree () =
     let
       fun tagged tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
-      val programs = List.map (fn p => Tools.job ("programs/" ^ p, ["hs-ffi-program", p], [], 700, 2400)) (namesIn "programs")
+      (* a program's `requires`, if any, the capabilities it runs only
+         where the host has *)
+      fun required p =
+        let val f = fromRoot (dir ^ "/programs/" ^ p ^ "/requires")
+        in if exists f then Test.requires (String.tokens Char.isSpace (read f)) else fn t => t end
+      val programs =
+        List.map (fn p => required p (Tools.job ("programs/" ^ p, ["hs-ffi-program", p], [], 700, 2400))) (namesIn "programs")
       val refused = List.map (fn p => Tools.job ("refused/" ^ p, ["hs-ffi-refused", p], [], 600, 900)) (namesIn "refused")
       val cost = Tools.job ("cost", ["hs-ffi-cost"], [], 600, 1200)
+      val ending = List.map (fn p => Tools.job ("ending/" ^ p, ["hs-ffi-ending", p], [], 600, 1800)) (namesIn "ending")
       val sizes = List.map (fn (p, _) => Tools.job ("profiles/sizes/" ^ p, ["hs-ffi-sizes", p], [], 600, 900)) profiles
       val snapshot = Tools.job ("profiles/snapshot", ["hs-ffi-snapshot"], [], 600, 900)
       val store = Tools.job ("profiles/store", ["hs-ffi-store"], [], 600, 1800)
@@ -496,13 +600,15 @@ struct
     in
       tagged (["hs"] @ components)
         ((Test.requires ["ffi-runtime"] o Test.needs ["bin/rhc", "bin/runevm", "bin/runevm-stack"])
-           (Test.describe "hs/ffi" (List.map (held o tagged ["check"]) (programs @ refused @ [cost] @ sizes @ [snapshot, store]))))
+           (Test.describe "hs/ffi" (List.map (held o tagged ["check"])
+                                      (programs @ refused @ ending @ [cost] @ sizes @ [snapshot, store]))))
     end
 
   fun command args =
     case args of
       ["hs-ffi-program", name] => SOME (fn () => programOne name)
     | ["hs-ffi-refused", name] => SOME (fn () => refusedOne name)
+    | ["hs-ffi-ending", name] => SOME (fn () => endingOne name)
     | ["hs-ffi-cost"] => SOME costOne
     | ["hs-ffi-sizes", p] => SOME (fn () => sizesOne p)
     | ["hs-ffi-snapshot"] => SOME snapshotOne

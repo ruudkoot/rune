@@ -1,0 +1,5 @@
+b: at finalizeForeignPtr, and not again at exitWith
+exitWith (ExitFailure 3)
+c: at exitWith, first
+a: at exitWith, last
+status 3

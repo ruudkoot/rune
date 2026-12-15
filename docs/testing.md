@@ -1245,9 +1245,26 @@ The family is `tests/runner/hsfilter.sml` and `hsoracles2010.sml`:
   holds it to E8's 167 and `cpp-admitted.tsv` to the candidates the switch admits, `hs2010-corpus/vendored` holds
   the vendored programs to the trees' bytes, and `hs2010-corpus/cpp-samples` holds rhc's CPP to `ghc -cpp -E` line
   by line on E3's sixteen samples, but at the lines `tests/hs2010/corpus/cpp-samples.tsv` names (M20).
+- `hs-rhc-corpus2010/KIND-SET/K` and `@stale` (`tests/runner/hsrhccorpus2010.sml`; the roadmap's G2, *The
+  corpus*), in the tier `nightly`, each needing `bin/rhc` made and its set's trees: each row of `accept.tsv`,
+  Hackage's 355 components g10 accepts among them, compiled by `bin/rhc --language=haskell2010` and never run, and
+  each row of `reject.tsv` put through the same compile and held to be refused. A candidate is copied as g10's is,
+  after the filter, its pragmas blanked; each main whose module is `Main` is compiled to a program of its own and the
+  others (a library's exposed modules) are imported by one `Main` of `main = return ()` the harness writes, against
+  one store in the copy; a main the filter's scan takes for `Main` and rhc reads as another module (a no-break space
+  after `module`, white space to 2010's lexer) is copied to that module's path and imported by a `Main` of its own.
+  An accept row rhc does not compile (`ID::compile`), or a reject row it does not refuse (`ID::refuse`), fails its
+  job unless a line of `tests/hs/rhc-corpus2010.txt`, in the form of `oracles.txt`, gives its cause, the outcome
+  first (`rhc | ID::compile | RUNE-DEV | reject: ...`); `@stale` fails a line that explains no finding of a job that
+  ran. A set's rows are in shards, a row to the shard of its place in the set modulo their count
+  (`HsRhcCorpus2010.shards`), and `hs-rhc-corpus2010/data` (in `check`) holds the file to its form, every set of the
+  tables to its shards, and the harness to a fake rhc on planted rows (a refusal in a library's module, the filter
+  before rhc, a crash, a main that is another module, a reject row compiled, a line of another outcome, a stale
+  line). Their output is under `RUNE_HS2010_RHC_OUT` (the run's `hs-rhc-corpus2010/` if unset).
 
 A job is also a command: `bin/rune-test hs-oracle2010 judge g10 ghc-h2010`, `hs-oracle2010 probes hugs`,
-`hs-oracle2010 run gbase`, `hs-oracle2010 stale g10`, `hs-oracle2010 ghc-shim`, `hs-oracle2010 mhs-cache`; and
+`hs-oracle2010 run gbase`, `hs-oracle2010 stale g10`, `hs-oracle2010 ghc-shim`, `hs-oracle2010 mhs-cache`,
+`hs-rhc-corpus2010 accept hackage 3`, `hs-rhc-corpus2010 stale`; and
 `hs-oracle2010 judge-cpp g10` is a command alone;
 `RUNE_HS_ONLY` narrows a job to the candidates its glob names.
 
@@ -1380,8 +1397,15 @@ language*).
   --target=stack` (`stack`) and `bin/rhc` (`register`);
   `hs/errors/register/NAME`; `hs/lang/WAY/NAME` in the three ways of the
   roadmap's D56, `test` (`bin/runevm-stack`), `register` (`bin/runevm`) and
-  `register-opt` (tier 2); `hs/lang/typecheck/NAME`,
-  `hs/errors/typecheck/NAME` and `hs/accept/NAME`. They need `bin/rhc`
+  `register-opt` (tier 2), and nightly under gc-stress on both bytecodes
+  (the haskell2010 roadmap's G2), `gc-stress` (`bin/runevm --jit=all
+  --jit-tier=2 --gc-stress 3`) and `stack-gc-stress` (`bin/runevm-stack
+  --gc-stress 3`), as `hs/core/vm45/NAME` runs Core's programs but without
+  its `--gc-verify`, whose walk of the heap at each collection takes a
+  program of 0.3 s past two minutes; `hs/lang/typecheck/NAME`,
+  `hs/errors/typecheck/NAME` and `hs/accept/NAME`. The suites of 2010
+  (`hs2010/...`, `hs2010/shared/...`) have the same ways; the extensions'
+  (`hs/ext/...`) D56's three. They need `bin/rhc`
   made (`Test.needs`); where there is no program there is no job. With
   `--accept`, the way `register` writes `.expected`. A compile writes
   `NAME/prog.rbc` in the run's directory (`Lang.suite`'s `binary`), so that
@@ -2290,9 +2314,12 @@ of the table serve the flat `pat`, rules (t) to (v) of pattern guards and the LA
 of two signed variables of unequal contexts, which 4.5.5 refuses before 4.5.2) and `mod.preludemods.98` (an import of
 PreludeIO refused, pinning N23); and of the five programs of `tests/hs` that failed in 2010 mode, `mod.exp.trailing`
 is no longer shared, its import after `{ ;` now seen, with a 2010 copy, and four are named in `unshared.tsv`, their
-rows' other programs passing. Its new programs of `tests/hs2010/lang` are named apart from 98's (`NAME_h2010`, or a
-2010 row's id), and `tests/hs/lang-nightly.txt` lists them, nightly by the lead's word on the budget: the 2010 clause
-families stood near D41's 2,259 s in `make check`.
+rows' other programs passing. Two more are named there since M19g, `lex.names.infix` and `ty.form.infix.none_use`,
+whose operator in a type 2010 refuses at the same place with D11's message (TypeOperators would allow it) where 98
+reads the end of the module: their 2010 copies (`NAME_h2010` in `tests/hs2010/errors`) hold 2010's message. Its new
+programs of `tests/hs2010/lang` are named apart from 98's (`NAME_h2010`, or a 2010 row's id), and
+`tests/hs/lang-nightly.txt` lists them, nightly by the lead's word on the budget: the 2010 clause families stood
+near D41's 2,259 s in `make check`.
 
 **Pattern guards in the trees** (`tests/runner/hsguards.sml`, `hs2010/guards/*`; the roadmap's D14). At `-O2` a
 clause's pattern guard `p <- v` of a variable of its patterns is a test of Sestoft's tree (`HsMatch.guarded`), and
@@ -2356,12 +2383,23 @@ construction stands, over records of other modules by what is in scope, and its 
 several types, through exports and re-exports, an update told by its fields, and the ambiguities; a field named by
 its constructor's type; a field without its selector, beside a value of its name, and NoFieldSelectors' probe, the
 Report's selector (`fieldselectors.on`) against GHC's refusal (`nofieldselectors.selector`); and from the extension
-corpus GHC's rn065 and T24381. Those of M19g's type-level names: TypeOperators' (`typeoperators*`) operators of a
-constructor's symbol, a variable's and in backquotes, at the fixities declared, across modules, in heads, contexts
-and instances of a class operator, and their refusals, `type` in an import or export list among them (C4);
-StandaloneKindSignatures' (`standalonekindsignatures*`) kinds of an unused parameter and of a synonym, and their
-refusals, several types in one signature and a class's; and LiberalTypeSynonyms' (`liberaltypesynonyms*`) synonyms
-given fewer arguments as another's argument, and their refusals, a `forall` heading a synonym (M26's).
+corpus GHC's rn065 and T24381. Those of M19f's names of strictness (`bangpatterns.*`, `strict.*`, `strictdata.*`):
+bangs in each place a pattern stands, strict bindings of `let` and `where`, and the operator `!` beside them, also
+in Sestoft's trees (`bangpatterns.tree`, `--match=sestoft`); Strict's bangs and StrictData's strict fields, each
+undone by `~`; their refusals, a strict binding of the top level or an instance, a bang in an expression, and a
+field's `~` without StrictData, with a space after it, and on a newtype's field; and from the extension corpus GHC's
+read042. Those of M19f's names of patterns (`viewpatterns.*`, `orpatterns.*`): views in each place a pattern stands,
+naming the arguments and the variables to their left, nested, of sections and of a class's method, and or-patterns
+of constructors and literals, nested and on lines of their own, matching anything first and with no backtracking
+past a guard, both also in Sestoft's trees (`*.tree`, `--match=sestoft`), the or-patterns' judged from GHC 9.12's
+guide; their refusals, each name off, a view naming a variable to its right or of its own group, and an or-pattern
+that binds; and from the extension corpus GHC's T3342. Those of M19g's type-level names: TypeOperators'
+(`typeoperators*`) operators of a constructor's symbol, a variable's and in backquotes, at the fixities declared,
+across modules, in heads, contexts and instances of a class operator, and their refusals, `type` in an import or
+export list among them (C4); StandaloneKindSignatures' (`standalonekindsignatures*`) kinds of an unused parameter
+and of a synonym, and their refusals, several types in one signature and a class's; and LiberalTypeSynonyms'
+(`liberaltypesynonyms*`) synonyms given fewer arguments as another's argument, and their refusals, a `forall`
+heading a synonym (M26's).
 The lexer's and layout's names (M19d: `binaryliterals.*`, `hexfloatliterals.*`, `numericunderscores.*`,
 `negativeliterals.*`, `lexicalnegation.*`, `multilinestrings.*`, `unicodesyntax.*`, `numdecimals.*` and
 `nondecreasingindentation.*`) each have D36's probe both ways, the Report's reading of a valid program off and the
@@ -2375,6 +2413,12 @@ ExplicitForAll and `⊸`, an unterminated multiline string and a tab inside one.
 NoImplicitPrelude's (`noimplicitprelude*`, M19b): a module that imports no Prelude,
 its own names of the Prelude's, and the syntax the Report gives by the Prelude's classes still the Prelude's; X1's
 probe refused, each name not in scope with the hint of ImplicitPrelude; and the same names ambiguous without it.
+Those of M19e's expression names: EmptyCase's (`emptycase.*`) absurd of a type of no
+constructors, its scrutinee forced and its match failing, and its refusals, `\cases` among them; MultiWayIf's
+(`multiwayif.*`) layout and guards, GHC's ParserMultiWayIf, T10807 and DsMultiWayIf, braces without semicolons, and a
+pattern guard refused in 98 mode without PatternGuards; QualifiedDo's (`qualifieddo.*`) blocks of a logger of no Monad
+instance and of a module of no `fail`, GHC's qdorun004, `fail` named for a constructor's pattern, `M.do` as a block
+argument, and its probe (`qualifieddo.probe.off` against `qualifieddo.probe.on`).
 Those of M25's ExistentialQuantification (`existentialquantification.*`): constructors
 that hide types, taken apart by `case`, clauses, a lambda, `do`, a comprehension, a pattern guard and `K {}`, a
 hidden variable that shadows a parameter, one no field has, and contexts of several classes; refused, an escape
@@ -2789,7 +2833,27 @@ pointers as addresses, their order, difference and alignment, and one
 read from memory (`environ`); and a peek a gigabyte past `getenv`'s
 string, a segmentation fault, status 139 (`FarPeek`); and chapter 8's
 examples, `strlen` with its `CSize` and `sin` over `CDouble`, imported as
-the chapter writes them (`Report8`).
+the chapter writes them (`Report8`); and `Foreign.C.Error`'s guards over
+errno set through glibc's `__errno_location`, `EINTR` and `EAGAIN` among
+them, so that their retries are taken (`Errno`); and M16d's
+`Foreign.ForeignPtr` and `Foreign.StablePtr`: finalizers, C's `puts` and
+`fputs` at their addresses and a wrapper's, at `finalizeForeignPtr` and
+at the end of the program after `main` returns (`Finalizers`), at
+`exitWith` (`FinalizersExit`) and after an exception no handler takes
+(`FinalizersRaise`), each after what the program wrote; and a `StablePtr`
+through C as an argument and a result, as `bsearch`'s key to a wrapper's
+comparator, and through memory (`Stable`). A program's `requires`, if
+it has one, names the capabilities it runs only where the host has, as
+`Test.requires` does: `Errno`'s is `linux`, since `__errno_location` is
+the name of Linux's C libraries alone (`doctor` probes it, `uname -s`).
+`hs/ffi/ending/NAME` holds each program of `tests/hs/ffi/ending` to the
+criterion of the end's run (rhc.md, *Pointers and memory*), its file
+`ending` saying whether its modules include `Foreign.ForeignPtr`: its
+Core by units and `--whole` names `rtMain` exactly then, its bytecode by
+units with `--no-store`, into a store and from that store, the link
+taken, is the same bytes, and it runs to its `expected`, from the store
+and `--whole` (`Used`, `Imported`, which names nothing of the module,
+and `Without`).
 `hs/ffi/refused/NAME` compiles each program of
 `tests/hs/ffi/refused` a unit at a time and `--whole`: both print its
 `expected`, a refusal (8.4.2's types and visibility across units, 8.5.1's
@@ -2837,10 +2901,22 @@ module at their constructors. `Foreign.C.String`'s 58 rows have one,
 `strlen`, `strchr` and `wcslen`, whose lines hold under every profile, three
 of them not GHC 9.4.7's, whose base has left 2010's Latin-1 for the
 locale's encoding (docs/rhc.md, *C strings and errno*); and
-`Foreign.C.Error`'s 149 one, `lib.foreigncerror.geterrno_guards`, errno
-after C's own `chdir` fails and errno set through glibc's
-`__errno_location` before a call that sets none, so that its lines are any
-Linux's, and GHC's.
+`Foreign.C.Error`'s 149 one, `lib.foreigncerror.geterrno_guards`, which
+runs wherever the suite does, the Windows builds' too, and has no pointer
+to errno of its own: errno as C's own `fopen` of no file (`ENOENT`) and
+`strtol` of a number too large (`ERANGE`) leave it, and as `resetErrno`
+leaves it before calls that set none, the guards over `fopen`'s failure,
+their paths and successes, and their retries, which `ENOENT` does not
+take, so that its lines are any system's, and GHC's. The retries taken,
+over `EINTR` and `EAGAIN`, which no portable call of C gives, are
+`hs/ffi/programs/Errno`'s, on Linux. M16d's,
+`Foreign.ForeignPtr`'s and `Foreign.StablePtr`'s, with `Storable
+(StablePtr a)` and 8.4.2's `StablePtr a` (`ffi.type.basic`), have two
+(`lib.foreignforeignptr.finalizeforeignptr_order`, a finalizer left to the
+end of the program among them, and
+`lib.foreignstableptr.newstableptr_roundtrip`), whose output is GHC
+9.4.7's, and one of `accept`
+(`lib.foreignforeignptr.export.foreignptr_imported`).
 
 ## rprolog's tests
 

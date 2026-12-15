@@ -1,0 +1,154 @@
+# rhc on the 2010 corpus (tests/runner/hsrhccorpus2010.sml; docs/testing.md, rhc's Haskell 2010 oracles and corpus;
+# the haskell2010 roadmap's G2, The corpus): a row of tests/hs2010/corpus/accept.tsv that `bin/rhc
+# --language=haskell2010` does not compile (label compile), or a row of reject.tsv it does not refuse (label refuse),
+# each line with its cause, the outcome first in its reason. A line that explains no finding of a job that ran is
+# stale.
+#
+# WAY | ID::compile | CATEGORY | OUTCOME: why
+# WAY | ID::refuse | CATEGORY | OUTCOME: why
+
+# M16: a module of the FFI addendum's libraries (chapter 8, Foreign and its parts) that rhc's library does not have
+# yet; M16's milestones are landing
+rhc | h98acc/ghc/typecheck/should_run/tcrun040::compile | RUNE-DEV | reject: M16: no module Foreign in rhc's library
+rhc | h98acc/jhc/2_language/haskell2010.hs::compile | RUNE-DEV | reject: M16: no module Foreign in rhc's library
+rhc | hackage/alsa-pcm-0.6.1.2/library::compile | RUNE-DEV | reject: M16: no module Foreign.Marshal.Utils in rhc's library
+rhc | hackage/alsa-seq-0.6.0.10/library::compile | RUNE-DEV | reject: M16: Sound/ALSA/Sequencer/Area.hs exports MU.with of `import qualified Foreign.Marshal.Utils as MU`, a module rhc's library does not have
+rhc | hackage/bindings-DSL-1.0.25/library::compile | RUNE-DEV | reject: M16: no module Foreign.Marshal in rhc's library
+rhc | hackage/comfort-array-0.5.5/library::compile | RUNE-DEV | reject: M16: no module Foreign.Marshal.Array in rhc's library
+rhc | hackage/freenect-1.2.1/library::compile | RUNE-DEV | reject: M16: no module Foreign in rhc's library
+rhc | hackage/minisat-solver-0.1/library::compile | RUNE-DEV | reject: M16: no module Foreign in rhc's library
+rhc | hackage/missing-foreign-0.1.1/library::compile | RUNE-DEV | reject: M16: no module Foreign.Marshal.Error in rhc's library
+rhc | hackage/rdtsc-1.3.0.1/library::compile | RUNE-DEV | reject: M16: no module Foreign in rhc's library
+rhc | hackage/secp256k1-haskell-1.4.6/library::compile | RUNE-DEV | reject: M16: no module Foreign in rhc's library
+rhc | mhs/tests/ApplySP.hs::compile | RUNE-DEV | reject: M16: no module Foreign in rhc's library
+
+# D28: a foreign export (8.4.4) needs a symbol C can call, which a program of Rune's bytecode does not have
+rhc | ghc/driver/T706a.hs::compile | RUNE-DEV | reject: D28: a foreign export, which rhc refuses
+rhc | mhs/tests/Callback.hs::compile | RUNE-DEV | reject: D28: a foreign export, which rhc refuses
+
+# mod.imp.hiding.notexported: a hiding list names what the module does not export, an error by 5.3.1; GHC takes it
+# with a warning (or its Prelude exports the name), and so does g10
+rhc | h98acc/nofib/spectral/eliza::compile | HOST-BUG | reject: mod.imp.hiding.notexported: `import Prelude hiding (Word)`, and the Prelude exports no Word (5.3.1)
+rhc | h98acc/nofib/spectral/para::compile | HOST-BUG | reject: mod.imp.hiding.notexported: `import Prelude hiding (Word)`, and the Prelude exports no Word (5.3.1)
+rhc | nofib/spectral/eliza::compile | HOST-BUG | reject: mod.imp.hiding.notexported: `import Prelude hiding (Word)`, and the Prelude exports no Word (5.3.1)
+rhc | nofib/spectral/para::compile | HOST-BUG | reject: mod.imp.hiding.notexported: `import Prelude hiding (Word)`, and the Prelude exports no Word (5.3.1)
+rhc | hackage/multiarg-0.30.0.10/library::compile | HOST-BUG | reject: mod.imp.hiding.notexported: Multiarg/Types.hs's `import Prelude hiding (Word)`, and the Prelude exports no Word (5.3.1)
+rhc | h98acc/ghc/parser/should_compile/read026::compile | HOST-BUG | reject: mod.imp.hiding.notexported: `import Prelude hiding ((<>))`, and the Report's Prelude exports no <> (5.3.1, 9); base's does
+rhc | nofib/real/scs::compile | HOST-BUG | reject: mod.imp.hiding.notexported: Parse.hs's `import Data.List hiding (List)`, and Data.List exports no List (5.3.1)
+
+# the Report's syntax, which GHC widens
+rhc | h98acc/jhc/0_parse/2_pass/ghc/T3741.hs::compile | HOST-BUG | reject: the name 笑, U+7B11 of the category Lo, a letter of none of the Report's classes (2.2: uniSmall and uniLarge are lower, upper and title case letters); GHC takes Lo as small
+rhc | ghc/safeHaskell/safeInfered/UnsafeInfered11_A.hs::compile | HOST-BUG | reject: the signature `lookupx :: Ord key => Show val => ...`, a context nested in a type, which the grammar of 4.4.1 (vars :: [context =>] type) does not have; GHC floats it out
+rhc | h98acc/ghc/deriving/should_compile/drv015::compile | HOST-BUG | reject: R23: deriving Eq for `newtype Pair1 f g a = Pair1 {unPair1 :: (f a, g a)}` needs the context (Eq (f a), Eq (g a)), which is not simple (4.3.3, 11); GHC allows it, as drv015's comment says
+
+# rhc's own: a class where a type goes, or a type where a class goes, passes rhc's checks and stops rhc at the lint
+# of its Core (`rhc: lint after hslint`), where it should be refused with a diagnostic
+rhc | ghc/typecheck/should_fail/tcfail209.hs::refuse | RUNE-DEV | crash: `type Showish = Show`, a class as a synonym's type, stops rhc at hslint's lint (the type constructor Show is not defined), not a diagnostic
+rhc | h98acc/ghc/typecheck/should_fail/tcfail134::refuse | RUNE-DEV | crash: `toXML :: a -> XML`, the class XML as a type, stops rhc at hslint's lint, not a diagnostic
+rhc | h98acc/jhc/1_typecheck/4_fail/ghc/tcfail134.hs::refuse | RUNE-DEV | crash: `toXML :: a -> XML`, the class XML as a type, stops rhc at hslint's lint, not a diagnostic
+rhc | h98acc/ghc/typecheck/should_fail/tcfail146::refuse | RUNE-DEV | crash: the class SClass a as a constructor's field type stops rhc at hslint's lint (kind.checked), not a diagnostic
+rhc | h98acc/jhc/1_typecheck/4_fail/ghc/tcfail146.hs::refuse | RUNE-DEV | crash: the class SClass a as a constructor's field type stops rhc at hslint's lint (kind.checked), not a diagnostic
+rhc | h98acc/ghc/typecheck/should_fail/tcfail147::refuse | RUNE-DEV | crash: the class XClass as a type stops rhc at hslint's lint, not a diagnostic
+rhc | h98acc/jhc/1_typecheck/4_fail/ghc/tcfail147.hs::refuse | RUNE-DEV | crash: the class XClass as a type stops rhc at hslint's lint, not a diagnostic
+rhc | mhs/tests/Error45.hs::refuse | RUNE-DEV | crash: `instance Int Bool`, the type Int as a class, stops rhc at hslint's lint, not a diagnostic
+
+# reject rows that rhc compiles, rightly by the Report: g10's refusal is of what the Report does not have
+# an hs-boot file, which the Report does not have: a module may import its importer (5), and rhc reads no boot file
+rhc | ghc/rename/should_fail/RnFail059.hs::refuse | HOST-BUG | accept: g10 refuses a conflict between RnFail059.hs and its hs-boot file; rhc reads no boot file, the modules being mutually recursive (5)
+rhc | ghc/roles/should_fail/Roles12.hs::refuse | HOST-BUG | accept: g10 refuses T's role, phantom in Roles12.hs and nominal in its hs-boot file; rhc reads no boot file, the modules being mutually recursive (5)
+rhc | ghc/roles/should_fail/Roles12a.hs::refuse | HOST-BUG | accept: g10 refuses T's role, phantom in Roles12.hs and nominal in its hs-boot file; rhc reads no boot file, the modules being mutually recursive (5)
+rhc | ghc/roles/should_fail/T9204.hs::refuse | HOST-BUG | accept: g10 refuses D's role, phantom in T9204.hs and nominal in its hs-boot file; rhc reads no boot file, the modules being mutually recursive (5)
+rhc | ghc/roles/should_fail/T9204a.hs::refuse | HOST-BUG | accept: g10 refuses D's role, phantom in T9204.hs and nominal in its hs-boot file; rhc reads no boot file, the modules being mutually recursive (5)
+rhc | h98/ghc/rename/should_compile/rn009::refuse | HOST-BUG | accept: g10 refuses the role annotations of Imp10Aux.hs-boot, whose LANGUAGE RoleAnnotations the preparation blanks; rhc reads no boot file (5)
+rhc | h98/ghc/rename/should_compile/rn011::refuse | HOST-BUG | accept: g10 refuses the role annotations of Imp100Aux.hs-boot, whose LANGUAGE RoleAnnotations the preparation blanks; rhc reads no boot file (5)
+rhc | h98/ghc/rename/should_compile/rn012::refuse | HOST-BUG | accept: g10 refuses the role annotations of Imp500Aux.hs-boot, whose LANGUAGE RoleAnnotations the preparation blanks; rhc reads no boot file (5)
+rhc | mhs/tests/RecMdl.hs::refuse | HOST-BUG | accept: mutually recursive modules, which 5 allows; g10 needs RecMdlA.hs-boot loaded, and every oracle refuses them
+rhc | mhs/tests/RecMdlA.hs::refuse | HOST-BUG | accept: mutually recursive modules, which 5 allows; g10 needs RecMdlA.hs-boot loaded, and every oracle refuses them
+# pragmas, which an implementation may ignore (12)
+rhc | h98acc/ghc/rename/should_fail/rnfail048::refuse | HOST-BUG | accept: duplicate INLINE pragmas, which GHC refuses and 12 lets rhc ignore
+rhc | h98acc/ghc/rename/should_fail/rnfail058::refuse | HOST-BUG | accept: two WARNING pragmas for one name, which GHC refuses and 12 lets rhc ignore
+rhc | h98acc/jhc/1_typecheck/4_fail/ghc/T5084.hs::refuse | HOST-BUG | accept: an INLINE pragma for a default method without its binding, which GHC refuses and 12 lets rhc ignore
+# g10's limits (oracles.txt): RebindableSyntax and its shim, where gbase accepts
+rhc | h98acc/helium/runtimeerrors/ShadowNegate.hs::refuse | HOST-BUG | accept: `let negate = True in (-1)`: -1 is the Prelude's negate 1 (3.4), as gbase takes it; g10's RebindableSyntax reads it through the negate in scope (L23)
+rhc | h98acc/ghc/typecheck/should_compile/tc086::refuse | HOST-BUG | accept: the literal 0 is the Prelude's fromInteger 0 (3.2), as gbase takes it; g10's RebindableSyntax reads it through the class Group's own fromInteger
+rhc | h98acc/jhc/1_typecheck/2_pass/ghc/tc086.hs::refuse | HOST-BUG | accept: the literal 0 is the Prelude's fromInteger 0 (3.2), as gbase takes it; g10's RebindableSyntax reads it through the class Group's own fromInteger
+rhc | hackage/matrix-as-xyz-0.1.2.2/library::refuse | HOST-BUG | accept: g10's shim's Ratio needs base's Integral (library:shim-ratio-base-integral, L01); gbase and Hugs accept
+rhc | hackage/numeric-quest-0.2.1/library::refuse | HOST-BUG | accept: g10's shim's Ratio needs base's Integral (library:shim-ratio-base-integral, L01); gbase and Hugs accept
+
+# D40's switch (M20) on: flagsOf adds a Hackage component's cabal flags, and HsFilter.cabalFlags reads every
+# ghc-options and cpp-options field of the package's .cabal files, of every component and under every conditional
+# (`if os(windows)`, a flag's `if`), a cpp-options word as -optP; the filter then keeps the component out for an
+# option the harness does not take, where E8, which read no cabal flags, judged it: a harness gap, not rhc's
+rhc | hackage/GLURaw-2.0.0.5/library::compile | RUNE-DEV | filtered: option:-optP"-DCALLCONV=stdcall", which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/GLUT-2.7.0.16/library::compile | RUNE-DEV | filtered: option:-optP"-DCALLCONV=stdcall", which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/OpenGL-3.0.3.0/library::compile | RUNE-DEV | filtered: option:-optP"-DCALLCONV=stdcall", which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/OpenGLRaw-3.3.4.1/library::compile | RUNE-DEV | filtered: option:-optP"-DCALLCONV=stdcall", which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/Rasterific-0.7.5.4/library::refuse | RUNE-DEV | filtered: option:-optP-DEXTERNAL_LINEAR, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/cabal-install-solver-3.12.1.0/library::compile | RUNE-DEV | filtered: option:-optP-DDEBUG_EXPENSIVE_ASSERTIONS, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/call-alloy-0.6.0.3/library::compile | RUNE-DEV | filtered: option:-optP-DWINDOWS, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/clash-prelude-1.8.5/benchmark:benchmark-clash-prelude::compile | RUNE-DEV | filtered: option:-optP-DCABAL, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/cryptonite-openssl-0.7/library::compile | RUNE-DEV | filtered: option:-optc-O3, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/dhall-1.42.3/library::refuse | RUNE-DEV | filtered: option:-optP-DWITH_HTTP, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/distributed-process-0.7.10/library::compile | RUNE-DEV | filtered: option:-optP-DTemplateHaskellSupport, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/doctest-parallel-0.4.1/library::refuse | RUNE-DEV | filtered: option:-optP-DTEST, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/doctest-parallel-0.4.1/library:spectests-modules::compile | RUNE-DEV | filtered: option:-optP-DTEST, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/filepath-1.5.4.0/test-suite:filepath-equivalent-tests::compile | RUNE-DEV | filtered: option:-pgmPcpphs, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/flat-0.6/library::compile | RUNE-DEV | filtered: option:-optP-DLIST_BIT, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/free-foil-0.2.0/test-suite:spec::compile | RUNE-DEV | filtered: option:-optP-Wno-nonportable-include-path, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/glib-0.13.12.0/library::compile | RUNE-DEV | filtered: option:-optP-U__BLOCKS__, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/gloss-1.13.2.2/library::compile | RUNE-DEV | filtered: option:-optP-DWITHGLUT, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/hakyll-4.16.8.0/library::compile | RUNE-DEV | filtered: option:-optP-DPREVIEW_SERVER, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/hinfo-0.0.3.0/test-suite:hinfo-test::compile | RUNE-DEV | filtered: option:-optP-Wno-nonportable-include-path, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/hlibsass-0.1.10.3/library::compile | RUNE-DEV | filtered: option:-optP-DEXTERNAL_LIBSASS, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/hourglass-0.2.12/library::compile | RUNE-DEV | filtered: option:-optP-DWINDOWS, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/hpack-0.38.3/library::compile | RUNE-DEV | filtered: option:-optP-DTEST, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/hscolour-1.25/library::compile | RUNE-DEV | filtered: option:-optP-DMAJOR=1, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/hw-prim-0.6.3.2/library::refuse | RUNE-DEV | filtered: option:-optP-DBOUNDS_CHECKING_ENABLED, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/intervals-0.9.3/test-suite:doctests::compile | RUNE-DEV | filtered: option:-optP-DHERBIE, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/io-streams-1.5.2.2/library::compile | RUNE-DEV | filtered: option:-optP-DENABLE_ZLIB, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/jsaddle-0.9.10.0/library::compile | RUNE-DEV | filtered: option:-optP-DCHECK_UNCHECKED, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/language-dot-0.1.2/library::compile | RUNE-DEV | filtered: option:-optP-DTEST, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/lens-5.3.6/library::compile | RUNE-DEV | filtered: option:-optP-DTRUSTWORTHY=1, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/lens-5.3.6/test-suite:doctests::compile | RUNE-DEV | filtered: option:-optP-DTRUSTWORTHY=1, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/linear-1.23.3/test-suite:doctests::compile | RUNE-DEV | filtered: option:-fplugin=Herbie, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/math-functions-0.3.4.4/library::compile | RUNE-DEV | filtered: option:-optP-DUSE_SYSTEM_EXPM1, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/math-functions-0.3.4.4/test-suite:math-function-tests::compile | RUNE-DEV | filtered: option:-optP-DUSE_SYSTEM_EXPM1, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/memory-0.18.0/library::compile | RUNE-DEV | filtered: option:-optP-DARCH_IS_LITTLE_ENDIAN, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/miso-1.8.7.0/library::compile | RUNE-DEV | filtered: option:-optP-DGHCJS_BROWSER, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/o-clock-1.4.0.1/test-suite:readme-test::refuse | RUNE-DEV | filtered: option:-optP-DHAS_aeson, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/pandoc-3.7.0.2/library::refuse | RUNE-DEV | filtered: option:-optP-D_WINDOWS, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/parameterized-utils-2.1.11.0/library::compile | RUNE-DEV | filtered: option:-optP-DUNSAFE_OPS, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/random-fu-0.3.0.1/library::compile | RUNE-DEV | filtered: option:-optP-Dold_Fixed, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/rio-0.1.25.0/library::refuse | RUNE-DEV | filtered: option:-optP-DWINDOWS, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/sbv-11.7/library::compile | RUNE-DEV | filtered: option:-optP-DDOCTEST, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/sendfile-0.7.11.6/library::compile | RUNE-DEV | filtered: option:-optP-DWIN32_SENDFILE, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/shakespeare-2.1.7.1/test-suite:test::compile | RUNE-DEV | filtered: option:-optP-DTEST_EXPORT, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/snappy-0.2.0.4/library::compile | RUNE-DEV | filtered: option:-optP-DASSERTS, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/sphinx-0.6.1/library::compile | RUNE-DEV | filtered: option:-optP-DONE_ONE_BETA, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/static-text-0.2.0.7/test-suite:readme::refuse | RUNE-DEV | filtered: option:-optP-DWITH_BS, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/string-interpolate-0.3.4.0/library::compile | RUNE-DEV | filtered: option:-optP-DTEXT_BUILDER, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/threepenny-gui-0.9.4.2/executable:threepenny-examples-chat::compile | RUNE-DEV | filtered: option:-optP-DCABAL, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/thyme-0.4.1/benchmark:bench::compile | RUNE-DEV | filtered: option:-optP-DBUG_FOR_BUG=1, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/tldr-0.9.3/library::compile | RUNE-DEV | filtered: option:-optc-Os, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/vary-0.1.1.3/test-suite:readme::refuse | RUNE-DEV | filtered: option:-optP-DFLAG_HASHABLE, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/xmonad-contrib-0.18.2/library::compile | RUNE-DEV | filtered: option:-optP-DXMONAD_CONTRIB_VERSION_MAJOR=0, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+rhc | hackage/yi-core-0.19.4/library::refuse | RUNE-DEV | filtered: option:-optP-DHINT, which D40's switch reads from the package's .cabal files (every field, every conditional) and the filter does not take; E8 read no cabal flags
+
+# the same reading, the option a literate preprocessor (-pgmL markdown-unlit) of a readme's component, or of another
+# component of the package
+rhc | hackage/benri-hspec-0.1.0.3/test-suite:readme::refuse | RUNE-DEV | filtered: option:-pgmL, a literate preprocessor (markdown-unlit) that D40's switch reads from the package's .cabal files and the filter does not take; E8 read no cabal flags
+rhc | hackage/closed-0.2.1.0/test-suite:readme::refuse | RUNE-DEV | filtered: option:-pgmL, a literate preprocessor (markdown-unlit) that D40's switch reads from the package's .cabal files and the filter does not take; E8 read no cabal flags
+rhc | hackage/construct-0.3.2/library::compile | RUNE-DEV | filtered: option:-pgmL, a literate preprocessor (markdown-unlit) that D40's switch reads from the package's .cabal files and the filter does not take; E8 read no cabal flags
+rhc | hackage/construct-0.3.2/test-suite:doctests::refuse | RUNE-DEV | filtered: option:-pgmL, a literate preprocessor (markdown-unlit) that D40's switch reads from the package's .cabal files and the filter does not take; E8 read no cabal flags
+rhc | hackage/focuslist-0.1.1.0/executable:focuslist-readme::refuse | RUNE-DEV | filtered: option:-pgmL, a literate preprocessor (markdown-unlit) that D40's switch reads from the package's .cabal files and the filter does not take; E8 read no cabal flags
+rhc | hackage/fused-effects-1.1.2.7/test-suite:docs::refuse | RUNE-DEV | filtered: option:-pgmL, a literate preprocessor (markdown-unlit) that D40's switch reads from the package's .cabal files and the filter does not take; E8 read no cabal flags
+rhc | hackage/generics-eot-0.4.1.0/test-suite:spec::refuse | RUNE-DEV | filtered: option:-pgmL, a literate preprocessor (markdown-unlit) that D40's switch reads from the package's .cabal files and the filter does not take; E8 read no cabal flags
+rhc | hackage/optics-operators-0.1.0.1/executable:readme::refuse | RUNE-DEV | filtered: option:-pgmL, a literate preprocessor (markdown-unlit) that D40's switch reads from the package's .cabal files and the filter does not take; E8 read no cabal flags
+rhc | hackage/pptable-0.3.0.0/test-suite:readme::refuse | RUNE-DEV | filtered: option:-pgmL, a literate preprocessor (markdown-unlit) that D40's switch reads from the package's .cabal files and the filter does not take; E8 read no cabal flags
+rhc | hackage/pretty-sop-0.2.0.3/test-suite:readme::refuse | RUNE-DEV | filtered: option:-pgmL, a literate preprocessor (markdown-unlit) that D40's switch reads from the package's .cabal files and the filter does not take; E8 read no cabal flags
+rhc | hackage/rank2classes-1.5.5.1/library:doctests::refuse | RUNE-DEV | filtered: option:-pgmL, a literate preprocessor (markdown-unlit) that D40's switch reads from the package's .cabal files and the filter does not take; E8 read no cabal flags
+rhc | hackage/servant-http-streams-0.20.2/test-suite:readme::refuse | RUNE-DEV | filtered: option:-pgmL, a literate preprocessor (markdown-unlit) that D40's switch reads from the package's .cabal files and the filter does not take; E8 read no cabal flags
+rhc | hackage/stamina-0.1.0.3/executable:readme::refuse | RUNE-DEV | filtered: option:-pgmL, a literate preprocessor (markdown-unlit) that D40's switch reads from the package's .cabal files and the filter does not take; E8 read no cabal flags
+rhc | hackage/th-env-0.1.1/test-suite:readme::refuse | RUNE-DEV | filtered: option:-pgmL, a literate preprocessor (markdown-unlit) that D40's switch reads from the package's .cabal files and the filter does not take; E8 read no cabal flags
+rhc | hackage/th-nowq-0.1.0.5/test-suite:readme::refuse | RUNE-DEV | filtered: option:-pgmL, a literate preprocessor (markdown-unlit) that D40's switch reads from the package's .cabal files and the filter does not take; E8 read no cabal flags
+rhc | hackage/tmp-proc-0.7.2.7/executable:readme::refuse | RUNE-DEV | filtered: option:-pgmL, a literate preprocessor (markdown-unlit) that D40's switch reads from the package's .cabal files and the filter does not take; E8 read no cabal flags

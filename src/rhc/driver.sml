@@ -911,14 +911,18 @@ struct
            else raise Failed ("--verify-store: the store's entry of a unit is not what compiling it gives: "
                               ^ String.concatWith "; " (!unverified));
            Option.app UnitStore.memoWrite statMemo)
-      (* what main reaches of every unit, the program's Core: once *)
+      (* what main reaches of every unit, the program's Core: once; with
+         Foreign.ForeignPtr among the units, main run under rtMain, which
+         the link reaches too (RhcDesugar.atExit, D30) *)
       val link =
         once (fn () =>
           let
             val () = keep ()
+            val ending = RhcDesugar.atExit (List.concat (List.map (fn (u : unit_) => #ids u) units))
             val p = CoreUnits.reachIndexed (CoreUnits.InHand (CoreRuntime.program strings) :: List.map (fn (u : unit_) => #indexed u ()) units,
-                                            ["main"])
+                                            if ending then ["main", RhcDesugar.rtMain ()] else ["main"])
                     handle CoreUnits.Error msg => raise Failed msg
+            val p = if ending then (RhcDesugar.withExit p handle Fail msg => raise Failed msg) else p
           in
             said "reached"; p
           end)

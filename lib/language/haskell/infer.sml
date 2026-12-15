@@ -1278,6 +1278,28 @@ struct
         if overloadedStrings span then let val t = newMeta () in litPred (span, "lit", t, [preludeClass "IsString"]); t end
         else T.list (preludeTy "Char")
 
+  (* the type of a view pattern's expression (ViewPatterns): `exp`'s, set
+     below, the variables the patterns before it bind in scope *)
+  val viewType : (A.exp -> T.ty) ref = ref (fn _ => raise General.Fail "HsInfer: no checker of a view's expression")
+
+  (* whether a pattern has a view pattern in it (ViewPatterns) *)
+  fun hasView (A.P (_, x)) =
+    case x of
+      A.PView _ => true
+    | A.PCon (_, ps) => List.exists hasView ps
+    | A.PRec (_, fs) => List.exists (fn (_, q) => hasView q) fs
+    | A.PTuple ps => List.exists hasView ps
+    | A.PList ps => List.exists hasView ps
+    | A.PParen q => hasView q
+    | A.PAs (_, q) => hasView q
+    | A.PLazy q => hasView q
+    | A.PBang q => hasView q
+    | A.PSig (q, _) => hasView q
+    | A.PSeq items => List.exists (fn A.PA q => hasView q | _ => false) items
+    | A.PJux ps => List.exists hasView ps
+    | A.POr ps => List.exists hasView ps
+    | _ => false
+
   (* `pat bind p` is the type of p; `bind (name, ty)` binds a variable *)
   fun pat (bind : A.name * T.ty -> unit) (p as A.P ({span, ...}, x)) : T.ty =
     (curSpan := span;
@@ -1338,7 +1360,14 @@ struct
          let val t = newMeta ()
          in List.app (fn q => unifyAt (span, "an element of the list pattern") (t, pat bind q)) ps; T.list t end
      | A.PParen q => pat bind q
-     | A.PAs (v, q) => let val t = pat bind q in bind (v, t); t end
+     (* `v@q`: where q has a view, v is bound first, for the view's
+        expression may name it; elsewhere after q, the order of the
+        checker's names that 98 mode's Core holds (M3) *)
+     | A.PAs (v, q) =>
+         if hasView q then
+           let val t = newMeta ()
+           in bind (v, t); unifyAt (span, "an as-pattern") (t, pat bind q); t end
+         else let val t = pat bind q in bind (v, t); t end
      | A.PLazy q =>
          (* M25: a lazy pattern binds no hidden type, as GHC has it *)
          (if patHasEx q then
@@ -1346,6 +1375,25 @@ struct
                        "bind, as GHC has it (ExistentialQuantification)")
           else ();
           pat bind q)
+     | A.PBang q => pat bind q
+     (* ViewPatterns' `(e -> p)`: e of a function type whose result p
+        matches, the pattern of its argument's type, recorded for the
+        desugarer *)
+     | A.PView (e, q) =>
+         let
+           val te = !viewType e
+           val () = curSpan := span
+           val t1 = newMeta ()
+           val tq = pat bind q
+         in
+           unifyAt (span, "a view pattern's expression and its pattern (ViewPatterns)") (te, T.fn_ (t1, tq));
+           record ("view", span, fn () => E.Overloaded {ty = T.zonk t1, dicts = []});
+           t1
+         end
+     (* OrPatterns' `(p1; ...; pn)`: its alternatives of one type *)
+     | A.POr ps =>
+         let val t = newMeta ()
+         in List.app (fn q => unifyAt (span, "an alternative of an or-pattern (OrPatterns)") (t, pat bind q)) ps; t end
      | A.PNPlusK (v, _) =>
          let val t = newMeta ()
          in litPred (span, "npk", t, [preludeClass "Integral"]); bind (v, t); t end
@@ -1495,6 +1543,8 @@ struct
     | A.PParen p => patVars p
     | A.PAs (v, p) => v :: patVars p
     | A.PLazy p => patVars p
+    | A.PBang p => patVars p
+    | A.PView (_, p) => patVars p
     | A.PNPlusK (v, _) => [v]
     | A.PSeq items => List.concat (List.map (fn A.PA p => patVars p | _ => []) items)
     | A.PSig (p, _) => patVars p
@@ -1679,6 +1729,9 @@ struct
                          locals := saved; tyScope := savedT
                        end)
              alts;
+           (* the type of a `case` of no alternatives, for the desugarer,
+              which no alternative gives (EmptyCase) *)
+           if null alts then record ("case", span, fn () => E.Mono (T.zonk r)) else ();
            r
          end
      | A.EDo ss =>
@@ -2101,7 +2154,12 @@ struct
                  handle HsSource.Error e => (err e; m) | Fail e => (err e; m))
             | (_, m) => m)
           M.empty ds
-      fun simple b = case b of PatB {pat = A.P (_, A.PVar _), ...} => true | _ => false
+      (* `x = e`, and BangPatterns' strict `!x = e`, which GHC reads as a
+         binding of the variable (`checkPatBind`), not a pattern's *)
+      fun simple b = case b of
+                       PatB {pat = A.P (_, A.PVar _), ...} => true
+                     | PatB {pat = A.P (_, A.PBang (A.P (_, A.PVar _))), ...} => true
+                     | _ => false
       fun explicit b =
         case b of
           FunB {name, ...} => M.member (sigs, nameKey name)
@@ -2142,10 +2200,10 @@ struct
               A.EVar v => n v
             | A.EApp (f, a) => (e f; e a)
             | A.ESeq items => List.app (fn A.EA x => e x | A.EO (A.VarOp v) => n v | _ => ()) items
-            | A.ELam (_, b) => e b
+            | A.ELam (ps, b) => (List.app pt ps; e b)
             | A.ELet (ds, b) => (List.app d ds; e b)
             | A.EIf (a, b, c) => (e a; e b; e c)
-            | A.ECase (x, alts) => (e x; List.app (fn A.Alt (_, _, r) => rh r) alts)
+            | A.ECase (x, alts) => (e x; List.app (fn A.Alt (_, q, r) => (pt q; rh r)) alts)
             | A.EDo ss => List.app st ss
             | A.ETuple es => List.app e es
             | A.EParen x => e x
@@ -2158,14 +2216,34 @@ struct
             | A.ERecUpd (x, fs) => (e x; List.app (fn (_, y) => e y) fs)
             | A.ESig (x, _, _) => e x
             | _ => ()
-          and st (A.S (_, s)) = case s of A.SBind (_, x) => e x | A.SLet ds => List.app d ds | A.SExp x => e x
+          and st (A.S (_, s)) = case s of A.SBind (q, x) => (pt q; e x) | A.SLet ds => List.app d ds | A.SExp x => e x
           and rh (A.Rhs (_, x)) =
             case x of
               A.Plain (x, w) => (e x; Option.app (List.app d) w)
             | A.Guarded (gs, w) => (List.app (fn A.Guard (_, qs, x) => (List.app st qs; e x)) gs; Option.app (List.app d) w)
-          and d (A.D (_, x)) = case x of A.DFun (_, r) => rh r | A.DPat (_, r) => rh r | _ => ()
+          and d (A.D (_, x)) =
+            case x of A.DFun (f, r) => (List.app pt (funArgs f); rh r) | A.DPat (q, r) => (pt q; rh r) | _ => ()
+          (* a pattern's views' expressions (ViewPatterns) *)
+          and pt (A.P (_, x)) =
+            case x of
+              A.PView (v, q) => (e v; pt q)
+            | A.PCon (_, ps) => List.app pt ps
+            | A.PRec (_, fs) => List.app (fn (_, q) => pt q) fs
+            | A.PTuple ps => List.app pt ps
+            | A.PList ps => List.app pt ps
+            | A.PParen q => pt q
+            | A.PAs (_, q) => pt q
+            | A.PLazy q => pt q
+            | A.PBang q => pt q
+            | A.PSig (q, _) => pt q
+            | A.PSeq items => List.app (fn A.PA q => pt q | _ => ()) items
+            | A.PJux ps => List.app pt ps
+            | A.POr ps => List.app pt ps
+            | _ => ()
         in
-          (case b of FunB {clauses, ...} => List.app (fn (_, r) => rh r) clauses | PatB {rhs = r, ...} => rh r);
+          (case b of
+             FunB {clauses, ...} => List.app (fn (f, r) => (List.app pt (funArgs f); rh r)) clauses
+           | PatB {pat = q, rhs = r, ...} => (pt q; rh r));
           !out
         end
       val keys = List.map bkey bs
@@ -2320,6 +2398,8 @@ struct
           val by =
             case r of
               PatB {pat = A.P (_, A.PVar v), ...} => "`" ^ nameText v ^ "`, a simple pattern binding with no signature"
+            | PatB {pat = A.P (_, A.PBang (A.P (_, A.PVar v))), ...} =>
+                "`" ^ nameText v ^ "`, a simple pattern binding with no signature"
             | PatB {vars = [], ...} => "a pattern binding that is not simple"
             | PatB {vars, ...} =>
                 "the pattern binding of " ^ String.concatWith " and " (List.map (fn v => "`" ^ nameText v ^ "`") vars) ^
@@ -2755,6 +2835,8 @@ struct
     end
     handle Fail e => err e
 
+  val () = viewType := exp
+
   (* ---- declarations of a unit ---- *)
 
   fun declsOf (m : module_) = let val A.Module (_, {decls, ...}) = #ast m in List.map (fn d => (#id m, d)) decls end
@@ -2799,12 +2881,13 @@ struct
         in (n, List.map #2 each, List.map (SOME o #1) each) end
     | A.CEx (_, _, k) => constrParts k
 
-  (* which of a constructor's fields are strict, `!` *)
+  (* which of a constructor's fields are strict, `!` (or unmarked under
+     StrictData, which the renamer made `!`) *)
   fun constrStrict (A.C (_, x)) =
     case x of
-      A.CPlain (_, args) => List.map #1 args
-    | A.CInfix ((l, _), _, (r, _)) => [l, r]
-    | A.CRec (_, fs) => List.concat (List.map (fn A.Field (_, vs, b, _) => List.map (fn _ => b) vs) fs)
+      A.CPlain (_, args) => List.map (fn (m, _) => m = A.Strict) args
+    | A.CInfix ((l, _), _, (r, _)) => [l = A.Strict, r = A.Strict]
+    | A.CRec (_, fs) => List.concat (List.map (fn A.Field (_, vs, m, _) => List.map (fn _ => m = A.Strict) vs) fs)
     | A.CEx (_, _, k) => constrStrict k
 
   (* the constructors and fields of `data` and `newtype` *)
@@ -2963,7 +3046,9 @@ struct
     let
       val () = home := h
       val (s, names) = schemeOf (NONE, t)
-      datatype verdict = Basic of HsForeign.basic | Unit | Hidden of string * string | No
+      (* a basic type with its name, which tells `StablePtr` from the
+         other pointers *)
+      datatype verdict = Basic of HsForeign.basic * string | Unit | Hidden of string * string | No
       fun basicKey k =
         let val owner = homeOfKey k
         in
@@ -2998,7 +3083,7 @@ struct
               case T.spine (T.repr t) of
                 (T.TCon k, args) =>
                   (case basicKey k of
-                     SOME b => Basic b
+                     SOME b => Basic (b, T.nameOfKey k)
                    | NONE =>
                        case newtypeOf (k, args) of
                          SOME (c, field) => if !entityInScope (h, c) then view (field, false, io) else Hidden (k, c)
@@ -3021,11 +3106,15 @@ struct
       fun result t = case view (t, true, true) of Basic _ => () | Unit => () | v => refused ("result", t, v, "result type")
       fun function t = let val (args, r) = arrows t in List.app argument args; result r end
       fun pointer (what, t) =
-        case view (t, false, false) of
-          Basic HsForeign.Pointer => ()
-        | v as Hidden _ => refused (what, t, v, "type")
-        | _ => err (span, "a foreign declaration's " ^ what ^ " of the type " ^ T.show t ^ ", where 8.5.1 has `Ptr a` or " ^
-                          "`FunPtr a`")
+        let
+          fun no () = err (span, "a foreign declaration's " ^ what ^ " of the type " ^ T.show t ^ ", where 8.5.1 has `Ptr a` or " ^
+                                 "`FunPtr a`")
+        in
+          case view (t, false, false) of
+            Basic (HsForeign.Pointer, n) => if n = "StablePtr" then no () else ()
+          | v as Hidden _ => refused (what, t, v, "type")
+          | _ => no ()
+        end
       (* `FunPtr a`'s `a` *)
       fun funPtrArg t =
         case T.spine (T.repr t) of

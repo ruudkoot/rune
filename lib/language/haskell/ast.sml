@@ -55,15 +55,18 @@ struct
     | PParen of pat
     | PAs of name * pat
     | PLazy of pat
+    | PBang of pat
     | PNPlusK of name * lit
     | PSeq of patitem list
     | PJux of pat list
     | PPun
     | PRecWild
     | PSig of pat * ty
+    | PView of exp * pat
+    | POr of pat list
   and patitem = PA of pat | PO of qop
 
-  datatype exp = E of ann * exp_
+  and exp = E of ann * exp_
   and exp_ =
       EVar of name
     | ECon of name
@@ -94,6 +97,8 @@ struct
     | EPun
     | ERecWild
     | ETyApp of exp * ty option
+    | EMultiIf of guard list
+    | EQualDo of string * stmt list
   and expitem = EA of exp | EO of qop | ENeg
   and stmt = S of ann * stmt_
   and stmt_ =
@@ -132,11 +137,12 @@ struct
   and fundep = FunDep of name list * name list
   and constr = C of ann * constr_
   and constr_ =
-      CPlain of name * (bool * ty) list
-    | CInfix of (bool * ty) * name * (bool * ty)
+      CPlain of name * (strictness * ty) list
+    | CInfix of (strictness * ty) * name * (strictness * ty)
     | CRec of name * field list
     | CEx of name list * ty option * constr
-  and field = Field of ann * name list * bool * ty
+  and field = Field of ann * name list * strictness * ty
+  and strictness = Strict | Lazy | Unmarked
   and strategy = Stock | Newtype | Anyclass | Via of ty
   and deriv = Deriv of ann * strategy option * bool * (name * ty list) list
 

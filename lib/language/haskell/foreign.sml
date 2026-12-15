@@ -126,6 +126,7 @@ struct
     case (m, n) of
       ("PreludeRuntime2010", "Ptr") => SOME Pointer
     | ("PreludeRuntime2010", "FunPtr") => SOME Pointer
+    | ("Foreign.StablePtr", "StablePtr") => SOME Pointer
     | ("Data.Int", "Int8") => SOME (Integral {code = 1, signed = true})
     | ("Data.Int", "Int16") => SOME (Integral {code = 3, signed = true})
     | ("Data.Int", "Int32") => SOME (Integral {code = 5, signed = true})

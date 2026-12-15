@@ -47,15 +47,18 @@ sig
      turning on MultiParamTypeClasses turns on ConstrainedClassMethods,
      FunctionalDependencies MultiParamTypeClasses and so
      ConstrainedClassMethods, FlexibleInstances TypeSynonymInstances,
-     ScopedTypeVariables and LiberalTypeSynonyms ExplicitForAll, and
-     RecordWildCards and DuplicateRecordFields DisambiguateRecordFields, as
-     GHC's implications do. TypeOperators implies ExplicitNamespaces, a
-     name rhc does not support, which stands in the set as no feature: its
-     `type` in an import or export list is refused where it is written (the
-     roadmap's C4). StandaloneKindSignatures' NoCUSKs changes nothing, as
-     rhc has no kind polymorphism for a complete kind signature to decide. *)
+     ScopedTypeVariables and LiberalTypeSynonyms ExplicitForAll,
+     RecordWildCards and DuplicateRecordFields DisambiguateRecordFields, and
+     Strict StrictData, as GHC's implications do. TypeOperators implies
+     ExplicitNamespaces, a name rhc does not support, which stands in the
+     set as no feature: its `type` in an import or export list is refused
+     where it is written (the roadmap's C4). StandaloneKindSignatures'
+     NoCUSKs changes nothing, as rhc has no kind polymorphism for a
+     complete kind signature to decide. *)
   datatype feature =
       AllowAmbiguousTypes        (* a context on a variable the type lacks, a method's type without its class's (M24) *)
+    | BangPatterns               (* `!p`, a pattern that forces its value, and `!p = e`, a strict local binding: a
+                                    prefix `!` a bang (HsToken.BANG), never the operator *)
     | BinaryLiterals             (* `0b101`, a binary integer literal, which the Report reads as `0` then `b101` *)
     | BlockArguments             (* `do`, a lambda, `let`, `if` and `case` as an argument without parentheses *)
     | ConstrainedClassMethods    (* a method's context constrains its class's variables (M22) *)
@@ -70,6 +73,7 @@ sig
     | DisambiguateRecordFields   (* a field of `C {f = e}` one of C's, and an update's fields among the fields alone *)
     | DoAndIfThenElse            (* `then` and `else` after a semicolon (2010's 3.14) *)
     | DuplicateRecordFields      (* one name for fields of several types of a module, an update told by its fields *)
+    | EmptyCase                  (* a `case` or `\case` of no alternatives, its scrutinee forced (M7's empty types) *)
     | EmptyDataDecls             (* a data declaration without constructors (2010's 4.2.1) *)
     | EmptyDataDeriving          (* Eq, Ord, Read and Show derived for a type without constructors *)
     | ExistentialQuantification  (* `forall a. C a => K a`: a constructor that hides types, its context on them (M25) *)
@@ -93,6 +97,7 @@ sig
     | MonoLocalBinds             (* a local group generalised only where its free variables are closed (M27) *)
     | MonomorphismRestriction    (* Rule 1 and Rule 2 (4.5.5); its No form generalises a restricted group (M27) *)
     | MultiParamTypeClasses      (* a class of several parameters (M22) *)
+    | MultiWayIf                 (* `if | g1 -> e1 | g2 -> e2`, guards as a function's, a layout context at the `|` *)
     | MultilineStrings           (* `"""` to `"""`, a string over lines, its common indentation removed *)
     | NamedFieldPuns             (* `C {f}` for `C {f = f}`, in a pattern, a construction and an update *)
     | NPlusKPatterns             (* n+k patterns (98's 3.17.2), which 2010 removes *)
@@ -100,11 +105,14 @@ sig
     | NondecreasingIndentation   (* a `do` block may open at its enclosing block's column (9.3's n > m, there n >= m) *)
     | NumDecimals                (* a floating literal of an integral value, `1e3`, an integer literal of `Num` *)
     | NumericUnderscores         (* `1_000`, underscores between a numeric literal's digits *)
+    | OrPatterns                 (* `(p1; ...; pn)`, the first alternative that matches, none binding a variable
+                                    (GHC 9.12's, judged from its guide: 9.4.7 has it not) *)
     | OverlappingInstances       (* every instance of the module overlappable and overlapping (M22) *)
     | OverloadedStrings          (* a string literal `fromString "..."`, of IsString's types (M22c) *)
     | ParallelListComp           (* `[e | qs1 | qs2]`, the branches' bindings zipped *)
     | PatternGuards              (* a guard of qualifiers (2010's 3.13) *)
     | PostfixOperators           (* a left section `(e op)` is `op e`, not 3.5's `\y -> e op y` *)
+    | QualifiedDo                (* `M.do`, a `do` block whose `>>=`, `>>` and `fail` are the module `M`'s *)
     | RecordWildCards            (* `C {f1 = e1, ..}`, the fields not named each the variable of its name *)
     | RelaxedPolyRec             (* a signature cuts a dependency between bindings (2010's 4.5.1) *)
     | ScopedTypeVariables        (* a `forall`'s, a class's, an instance's variables over a body; `(p :: t)` (M24) *)
@@ -112,6 +120,9 @@ sig
     | StandaloneDeriving         (* `deriving instance cx => C t`, a derived instance apart from its type *)
     | StandaloneKindSignatures   (* `type T :: k`, a type's kind apart from its declaration (M19g) *)
     | StarIsType                 (* `*` in a kind is the kind of types; its No form refuses it, Data.Kind's `Type` left *)
+    | Strict                     (* each match's outermost pattern a bang but a `~p`'s, which is `p`, and a local
+                                    binding of no argument strict *)
+    | StrictData                 (* a constructor's field strict unless `~t` marks it lazy, which only it allows *)
     | TraditionalRecordSyntax    (* records' syntax (2010's 3.15, 4.2.1); its No form refuses it *)
     | TupleSections              (* `(, e)` and `(e1, , e3)`, a tuple with components missing as a function *)
     | TypeApplications           (* `f @t`, a type for the next specified variable of `f`'s type (M24) *)
@@ -119,6 +130,7 @@ sig
     | TypeSynonymInstances       (* an instance at a type synonym, expanded (M22) *)
     | UndecidableInstances       (* an instance's context past the Paterson conditions, a depth of 200 (M22) *)
     | UnicodeSyntax              (* `∷`, `⇒`, `→`, `←` as `::`, `=>`, `->`, `<-`, `★` as `*` in a kind, `∀` as `forall` *)
+    | ViewPatterns               (* `(e -> p)`: e applied to the value, and its result matched against p *)
 
   (* A step of a setting.
 

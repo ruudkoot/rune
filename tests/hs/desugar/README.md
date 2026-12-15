@@ -13,3 +13,6 @@ Each expected output is GHC 9.4.7's (`runghc`, with `-XNPlusKPatterns` for `patt
 Functor and Applicative instances GHC's Monad wants). The programs but `strictnew.hs` (a strict field of a newtype's
 type, its Show derived, M14) keep clear of derived instances and of `show` of a character, a string or a floating
 number, which rhc did not have when they were written.
+
+`strictlet.hs` is a module of Haskell 2010 under BangPatterns, which its header names (the haskell2010 roadmap's M19):
+its strict bindings of `let` and `where`, matched before their bodies in both orders, the last failing.

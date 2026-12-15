@@ -191,6 +191,19 @@ struct
      NamedFieldPuns allows *)
   fun punned t = if t = T.COMMA orelse t = T.RBRACE then SOME (HsLanguage.One "NamedFieldPuns") else NONE
 
+  (* a bang where an expression is read: GHC's proposal 229 makes `a !b`
+     a bang pattern under BangPatterns, as GHC refuses it in an expression *)
+  val bangInExp =
+    "`!` with a space or an opening token before it and none after it, a bang pattern under BangPatterns, " ^
+    "in an expression: a space after it makes it the operator"
+
+  (* a `!` where a pattern is wanted, in a module lacking BangPatterns: a
+     bang pattern, which BangPatterns allows *)
+  fun bangWanted t =
+    case t of
+      T.VARSYM "!" => if lacking HsLanguage.BangPatterns then SOME (HsLanguage.One "BangPatterns") else NONE
+    | _ => NONE
+
   (* a `::` after a pattern in parentheses: a pattern's signature, which
      ScopedTypeVariables allows *)
   fun patSigned t =
@@ -733,6 +746,7 @@ struct
       T.VARID _ => true | T.CONID _ => true | T.QCONID _ => true
     | T.INTEGER _ => true | T.FLOAT _ => true | T.CHAR _ => true | T.STRING _ => true
     | T.UNDERSCORE => true | T.LPAREN => true | T.LBRACKET => true | T.TILDE => true
+    | T.BANG => true
     | _ => false
 
   (* a `-` of 3.4's negation; under LexicalNegation only the lexer's
@@ -795,6 +809,14 @@ struct
       (A.Name ({span = spanOf a, toks = []}, q0 ".."), node a)
     end
 
+  (* the parser's state, kept to read the tokens again another way *)
+  fun save () = (L.save (), !seq, !pending, !trace)
+  fun restore (m, k, p, t) = (L.restore m; seq := k; pending := p; trace := t)
+
+  (* the expression parser, for a view pattern's expression: the patterns'
+     knot is tied before the expressions' *)
+  val expHook : (unit -> A.exp) ref = ref (fn () => raise Fail "HsParser: no expression parser")
+
   fun fieldPats s q =
     (* at its { *)
     let
@@ -809,7 +831,7 @@ struct
             let val f = qvar "as a field of a record pattern"
             in
               if on HsLanguage.NamedFieldPuns andalso (!cur = T.COMMA orelse !cur = T.RBRACE) then (f, mkP (mark ()) A.PPun)
-              else (expectOr (T.EQUALS, "after a field of a record pattern", punned); (f, toPat true (lseq ())))
+              else (expectOr (T.EQUALS, "after a field of a record pattern", punned); (f, toPat true (viewPat lseq)))
             end
       val fs =
         case !cur of
@@ -835,11 +857,14 @@ struct
       | T.QCONID (q, c) => (advance (); conPat s (mkName s {qual = q, name = c}))
       | T.UNDERSCORE => (advance (); mkP s A.PWild)
       | T.TILDE => (advance (); let val p = apat () in mkP s (A.PLazy p) end)
+      (* a bang pattern, `!` a prefix occurrence under BangPatterns (the
+         lexer's BANG) *)
+      | T.BANG => (advance (); let val p = apat () in mkP s (A.PBang p) end)
       | T.LBRACKET =>
           (advance ();
            case !cur of
              T.RBRACKET => (advance (); mkP s (A.PCon (mkName s (q0 "[]"), [])))
-           | _ => mkP s (A.PList (commaList (lseq, T.RBRACKET, "in a list pattern"))))
+           | _ => mkP s (A.PList (commaList (fn () => viewPat lseq, T.RBRACKET, "in a list pattern"))))
       | T.LPAREN =>
           (advance ();
            case !cur of
@@ -866,7 +891,7 @@ struct
       | T.FLOAT _ => let val l = literal "" in mkP s (A.PLit l) end
       | T.CHAR _ => let val l = literal "" in mkP s (A.PLit l) end
       | T.STRING _ => let val l = literal "" in mkP s (A.PLit l) end
-      | _ => expected ("a pattern", "")
+      | _ => expectedOr ("a pattern", "", bangWanted)
     end
 
   and conPat s n =
@@ -888,8 +913,38 @@ struct
       | _ => p
     end
 
+  (* the name a `->` after a pattern in parentheses or a tuple's wants *)
+  and viewWanted t = case t of T.RARROW => SOME (HsLanguage.One "ViewPatterns") | _ => NONE
+
+  (* `(e -> p)`, a view pattern (ViewPatterns), where `read` reads a
+     pattern: a pattern is tried first, and failing it, or with `->`
+     after it, the stream goes back and an expression is read *)
+  and viewPat read : A.pat =
+    if not (on HsLanguage.ViewPatterns) then read ()
+    else
+      let
+        val s = mark ()
+        val st = save ()
+        val tried = (SOME (read ()) handle HsSource.Error _ => NONE)
+        fun view () =
+          let
+            val e = !expHook ()
+            val () = expect (T.RARROW, "after the expression of a view pattern")
+            val p = viewPat read
+          in
+            mkP s (A.PView (e, p))
+          end
+      in
+        case tried of
+          SOME p => if !cur = T.RARROW then (restore st; view ()) else p
+        | NONE =>
+            (restore st;
+             (* neither: what the pattern's reading said *)
+             (view () handle HsSource.Error _ => (restore st; read ())))
+      end
+
   and parenPat s =
-    let val p = sigPat ()
+    let val p = viewPat sigPat
     in
       case !cur of
         T.RPAREN => (advance (); mkP s (A.PParen p))
@@ -897,13 +952,30 @@ struct
           let
             fun more acc =
               case !cur of
-                T.COMMA => (advance (); more (sigPat () :: acc))
+                T.COMMA => (advance (); more (viewPat sigPat :: acc))
               | T.RPAREN => (advance (); List.rev acc)
-              | _ => expectedOr ("`,` or `)`", "in a tuple pattern", patSigned)
+              | _ => expectedOr ("`,` or `)`", "in a tuple pattern", fn t => case patSigned t of NONE => viewWanted t | h => h)
           in
             mkP s (A.PTuple (more [p]))
           end
-      | _ => expectedOr ("`,` or `)`", "in a pattern in parentheses", patSigned)
+      | t =>
+          if (t = T.SEMI orelse t = T.VSEMI) andalso on HsLanguage.OrPatterns then
+            (* `(p1; ...; pn)`, an or-pattern (OrPatterns): its `;` maybe
+               layout's, as GHC's grammar has it *)
+            let
+              fun more acc =
+                case !cur of
+                  T.SEMI => (advance (); more (viewPat sigPat :: acc))
+                | T.VSEMI => (advance (); more (viewPat sigPat :: acc))
+                | T.RPAREN => (advance (); List.rev acc)
+                | _ => expected ("`;` or `)`", "in an or-pattern")
+            in
+              mkP s (A.POr (more [p]))
+            end
+          else
+            expectedOr ("`,` or `)`", "in a pattern in parentheses",
+                        fn T.SEMI => SOME (HsLanguage.One "OrPatterns") | T.VSEMI => SOME (HsLanguage.One "OrPatterns")
+                         | t => (case patSigned t of NONE => viewWanted t | h => h))
     end
 
   (* an operand: - and a numeric literal, or a run of apats *)
@@ -978,8 +1050,11 @@ struct
     | A.PList ps => A.P (sp, A.PList (List.map (toPat true) ps))
     | A.PAs (v, p) => A.P (sp, A.PAs (v, toPat false p))
     | A.PLazy p => A.P (sp, A.PLazy (toPat false p))
+    | A.PBang p => A.P (sp, A.PBang (toPat false p))
     | A.PRec (c, fs) => A.P (sp, A.PRec (c, fs))
     | A.PSig (p, t) => A.P (sp, A.PSig (toPat true p, t))
+    | A.PView (e, p) => A.P (sp, A.PView (e, toPat true p))
+    | A.POr ps => A.P (sp, A.POr (List.map (toPat true) ps))
     | _ => A.P (sp, x)
 
   fun pat () = toPat true (lseq ())
@@ -1020,7 +1095,7 @@ struct
       T.VARID _ => true | T.QVARID _ => true | T.CONID _ => true | T.QCONID _ => true
     | T.INTEGER _ => true | T.FLOAT _ => true | T.CHAR _ => true | T.STRING _ => true
     | T.LPAREN => true | T.LBRACKET => true
-    | T.LET => true | T.IF => true | T.CASE => true | T.DO => true | T.BACKSLASH => true
+    | T.LET => true | T.IF => true | T.CASE => true | T.DO _ => true | T.BACKSLASH => true
     | T.VARSYM "-" => true | T.PREFIXMINUS => true
     | _ => false
 
@@ -1040,7 +1115,7 @@ struct
   (* an alternative of `\cases`, which may have no pattern (LambdaCase) *)
   fun startsCasesAlt t = startsApat t orelse t = T.RARROW orelse t = T.BAR
 
-  fun startsStmt t = startsExp t orelse (case t of T.UNDERSCORE => true | T.TILDE => true | _ => false)
+  fun startsStmt t = startsExp t orelse (case t of T.UNDERSCORE => true | T.TILDE => true | T.BANG => true | _ => false)
 
   (* A block, its items each read by `item` once the next token can begin
      one. `what` names an item and `whose` the block, for a message. *)
@@ -1109,7 +1184,10 @@ struct
                     else expected ("an expression", "after an operator")
                 | _ => operandAt (A.EO oper :: acc))
            | NONE => (List.rev acc, NONE))
-        else (List.rev acc, NONE)
+        else
+          case !cur of
+            T.BANG => fail bangInExp
+          | _ => (List.rev acc, NONE)
     in
       operandAt []
     end
@@ -1139,7 +1217,7 @@ struct
                  (advance ();
                   let val alts = block ("an alternative", "the alternatives of `\\case`", startsAlt, alt)
                   in
-                    if null alts then failFrom (s, "a `\\case` with no alternatives") else ();
+                    if null alts then noAlternatives (s, "a `\\case` with no alternatives") else ();
                     mkE s (A.ELamCase alts)
                   end)
                else lambda s
@@ -1170,7 +1248,20 @@ struct
              let val b = exp () in mkE s (A.ELet (ds, b)) end
            end)
       | T.IF =>
-          (advance ();
+          let
+            (* `if |`, or `if {` of explicit braces, a multi-way `if` where
+               MultiWayIf allows it, the language asked only there; layout
+               opens the context of its guards at the `|`, before the `|` is
+               read *)
+            val multi =
+              case L.peek 0 of
+                T.BAR => if on HsLanguage.MultiWayIf then (L.openIf (); true) else false
+              | T.LBRACE => on HsLanguage.MultiWayIf
+              | _ => false
+          in
+           advance ();
+           if multi then multiIf s
+           else
            let
              (* DoAndIfThenElse (Haskell 2010's 3.6, `if exp [;] then exp [;]
                 else exp`): a semicolon before `then` or `else`, written or
@@ -1179,6 +1270,9 @@ struct
              fun semi t = if on HsLanguage.DoAndIfThenElse andalso semiBefore t (!cur) then advance () else ()
              fun lacks t tok = if lacking HsLanguage.DoAndIfThenElse andalso semiBefore t tok
                                then SOME (HsLanguage.One "DoAndIfThenElse") else NONE
+             (* `if |`, a multi-way `if`, which MultiWayIf allows *)
+             val () = if !cur = T.BAR then expectedOr ("an expression", "", fn _ => SOME (HsLanguage.One "MultiWayIf"))
+                      else ()
              val c = exp ()
              val () = semi T.THEN
              val () = expectOr (T.THEN, "after the condition of `if`", lacks T.THEN)
@@ -1188,7 +1282,8 @@ struct
              val b = exp ()
            in
              mkE s (A.EIf (c, a, b))
-           end)
+           end
+          end
       | T.CASE =>
           (advance ();
            let
@@ -1196,21 +1291,55 @@ struct
              val () = expect (T.OF, "after the scrutinee of `case`")
              val alts = block ("an alternative", "the alternatives of `case`", startsAlt, alt)
            in
-             if null alts then failFrom (s, "a `case` with no alternatives") else ();
+             if null alts then noAlternatives (s, "a `case` with no alternatives") else ();
              mkE s (A.ECase (e, alts))
            end)
-      | T.DO =>
+      (* `do`, and `M.do`, whose operations are `M`'s (QualifiedDo) *)
+      | T.DO q =>
           (advance ();
-           let val ss = block ("a statement", "a `do` block", startsStmt, stmt)
-           in
-             (case List.rev ss of
-                A.S (_, A.SExp _) :: _ => ()
-              | A.S (a, A.SLet _) :: _ => failAt (a, "the last statement of a `do` block is a `let`, not an expression")
-              | A.S (a, A.SBind _) :: _ => failAt (a, "the last statement of a `do` block is a binding `<-`, not an expression")
-              | [] => failFrom (s, "a `do` block with no statements"));
-             mkE s (A.EDo ss)
-           end)
+           let val ss = doStmts s
+           in mkE s (case q of NONE => A.EDo ss | SOME m => A.EQualDo (m, ss)) end)
       | _ => fexp ()
+    end
+
+  (* a `do` block's statements, after its `do`, the last an expression *)
+  and doStmts s =
+    let val ss = block ("a statement", "a `do` block", startsStmt, stmt)
+    in
+      (case List.rev ss of
+         A.S (_, A.SExp _) :: _ => ()
+       | A.S (a, A.SLet _) :: _ => failAt (a, "the last statement of a `do` block is a `let`, not an expression")
+       | A.S (a, A.SBind _) :: _ => failAt (a, "the last statement of a `do` block is a binding `<-`, not an expression")
+       | [] => failFrom (s, "a `do` block with no statements"));
+      ss
+    end
+
+  (* a `case` or `\case` of no alternatives, which EmptyCase allows; its
+     refusal hinted where the module lacks it *)
+  and noAlternatives (s, what) =
+    if on HsLanguage.EmptyCase then () else failFrom (s, hinted (what, HsLanguage.One "EmptyCase"))
+
+  (* `if | g1 -> e1 | g2 -> e2`, after its `if` (MultiWayIf): the guards
+     in braces, or in the context layout opened at the first `|`, which
+     ends by layout or by parse-error(t), as `block`'s does *)
+  and multiIf s =
+    let
+      val explicit = !cur = T.LBRACE
+      val () = if explicit then advance () else ()
+      fun gds acc =
+        case !cur of
+          T.BAR => gds (guardWith (T.RARROW, "a multi-way `if`") :: acc)
+        | _ => List.rev acc
+      val gs = gds []
+      val () = if null gs then expected ("`|`", "after `if`") else ()
+      val () =
+        if explicit then expect (T.RBRACE, "after the guards of a multi-way `if`")
+        else
+          case !cur of
+            T.VRBRACE => advance ()
+          | _ => if L.closeIf () then noteClose () else ()
+    in
+      mkE s (A.EMultiIf gs)
     end
 
   (* a lambda, after its `\` *)
@@ -1220,7 +1349,7 @@ struct
       val ps = pats []
     in
       if null ps then expectedOr ("a pattern", "after the `\\` of a lambda",
-                                  fn T.CASE => SOME (HsLanguage.One "LambdaCase") | _ => NONE)
+                                  fn T.CASE => SOME (HsLanguage.One "LambdaCase") | t => bangWanted t)
       else ();
       expect (T.RARROW, "after the patterns of a lambda");
       let val b = exp () in mkE s (A.ELam (ps, b)) end
@@ -1246,7 +1375,7 @@ struct
       fun open' t =
         case t of
           T.BACKSLASH => SOME "a lambda" | T.LET => SOME "a `let` expression" | T.IF => SOME "an `if` expression"
-        | T.CASE => SOME "a `case` expression" | T.DO => SOME "a `do` block"
+        | T.CASE => SOME "a `case` expression" | T.DO _ => SOME "a `do` block"
         | _ => NONE
       fun loop acc =
         if startsAexp (!cur) then let val a = aexp () in loop (mkE s (A.EApp (acc, a))) end
@@ -1340,6 +1469,7 @@ struct
       | T.FLOAT _ => let val l = literal "" in mkE s (A.ELit l) end
       | T.CHAR _ => let val l = literal "" in mkE s (A.ELit l) end
       | T.STRING _ => let val l = literal "" in mkE s (A.ELit l) end
+      | T.BANG => fail bangInExp
       (* LexicalNegation's `-x`, tighter than any operator (GHC's
          `PREFIX_MINUS aexp`) *)
       | T.PREFIXMINUS => (advance (); let val e = aexp () in mkE s (A.EPrefixNeg e) end)
@@ -1634,33 +1764,7 @@ struct
           let
             fun gds acc =
               case !cur of
-                T.BAR =>
-                  let
-                    val g = mark ()
-                    val () = advance ()
-                    (* In an alternative, a type in the guard that took the
-                       alternative's arrow is read again stopping before it:
-                       `| let b = not a in b :: Bool -> a` (3.13's note). *)
-                    val st = save ()
-                    val c =
-                      if sep <> T.RARROW then guardQuals ()
-                      else
-                        case ((let val c = guardQuals () in if !cur = sep then SOME c else NONE end)
-                              handle HsSource.Error _ => NONE) of
-                          SOME c => c
-                        | NONE =>
-                            (restore st;
-                             stopArrow := true;
-                             (guardQuals () before stopArrow := false) handle e => (stopArrow := false; raise e))
-                    (* a pattern guard's `<-`, or a guard's qualifiers'
-                       `,`, which PatternGuards allows (2010's 3.13) *)
-                    val () = expectOr (sep, "after a guard of " ^ whose,
-                                       fn t => if lacking HsLanguage.PatternGuards andalso (t = T.LARROW orelse t = T.COMMA)
-                                               then SOME (HsLanguage.One "PatternGuards") else NONE)
-                    val e = exp ()
-                  in
-                    gds (A.Guard (ann g, c, e) :: acc)
-                  end
+                T.BAR => gds (guardWith (sep, whose) :: acc)
               | _ => List.rev acc
             val gs = gds []
             val w = maybeWhere ()
@@ -1682,6 +1786,37 @@ struct
                            fn T.IMPORT => if lacking HsLanguage.ForeignFunctionInterface
                                           then SOME (HsLanguage.One "ForeignFunctionInterface") else NONE
                             | _ => NONE)
+    end
+
+  (* A guard and its expression, `| quals sep e`, at its `|`: of an
+     equation, `sep` is `=`, and of an alternative or a multi-way `if`,
+     `->` *)
+  and guardWith (sep : T.token, whose : string) : A.guard =
+    let
+      val g = mark ()
+      val () = advance ()
+      (* Where the arrow is `->`, a type in the guard that took it is read
+         again stopping before it: `| let b = not a in b :: Bool -> a`
+         (3.13's note). *)
+      val st = save ()
+      val c =
+        if sep <> T.RARROW then guardQuals ()
+        else
+          case ((let val c = guardQuals () in if !cur = sep then SOME c else NONE end)
+                handle HsSource.Error _ => NONE) of
+            SOME c => c
+          | NONE =>
+              (restore st;
+               stopArrow := true;
+               (guardQuals () before stopArrow := false) handle e => (stopArrow := false; raise e))
+      (* a pattern guard's `<-`, or a guard's qualifiers' `,`, which
+         PatternGuards allows (2010's 3.13) *)
+      val () = expectOr (sep, "after a guard of " ^ whose,
+                         fn t => if lacking HsLanguage.PatternGuards andalso (t = T.LARROW orelse t = T.COMMA)
+                                 then SOME (HsLanguage.One "PatternGuards") else NONE)
+      val e = exp ()
+    in
+      A.Guard (ann g, c, e)
     end
 
   (* A guard's qualifiers. Haskell 98's guard is one boolean, an
@@ -1787,8 +1922,8 @@ struct
       A.D (absorb (ann s, toksOf pa), A.DSig (vs, c, t))
     end
 
-  and save () = (L.save (), !seq, !pending, !trace)
-  and restore (m, k, p, t) = (L.restore m; seq := k; pending := p; trace := t)
+  (* a view pattern's expression (ViewPatterns) *)
+  val () = expHook := exp
 
   (* ---- declarations of the top level ---- *)
 
@@ -1902,9 +2037,33 @@ struct
       SOME (c, vs, open_) => (c, if open_ then vs @ headVars ctx else vs)
     | NONE => let val c = headName ctx in (c, headVars ctx) end
 
-  fun isBang t = case t of T.VARSYM "!" => true | _ => false
+  (* a field's `!`, as the Report writes it, whatever the space round it,
+     which BangPatterns' lexer makes a BANG where it is a prefix *)
+  fun isBang t = case t of T.VARSYM "!" => true | T.BANG => true | _ => false
 
-  fun strictAtype () = if isBang (!cur) then (advance (); (true, atype ())) else (false, atype ())
+  (* a field's mark: `!` strict, `~` lazy, or none. `~t` is StrictData's,
+     its `~` a prefix occurrence, a space before it and the type right
+     after it (GHC's proposal 229), which a module without StrictData
+     refuses with its hint, as GHC does *)
+  fun fieldMark () : A.strictness =
+    case !cur of
+      T.TILDE =>
+        if not (on HsLanguage.StrictData) then
+          (* Strict on and StrictData, which it implies, off after it: the
+             message names both (the roadmap's C5) *)
+          fail (hinted ("a field marked lazy, `~t`, which only StrictData allows, a field then being strict unless " ^
+                        "so marked" ^
+                        (if on HsLanguage.Strict then " (Strict is on, and StrictData, which it implies, is off after it)"
+                         else ""),
+                        HsLanguage.One "StrictData"))
+        else if L.currentStart () <= L.lastStop () orelse not (L.nextTight ()) then
+          fail "`~` and a space: a field marked lazy is `~t`, a space before `~` and none after it"
+        else (advance (); A.Lazy)
+    | t => if isBang t then (advance (); A.Strict) else A.Unmarked
+
+  fun startsMark t = case t of T.TILDE => true | _ => isBang t
+
+  fun strictAtype () = let val m = fieldMark () in (m, atype ()) end
 
   fun isConop t =
     case t of
@@ -1935,12 +2094,16 @@ struct
       val vs = more [var "as a field"]
       val () = expect (T.DCOLON, "after the fields of a record declaration")
     in
-      if isBang (!cur) then (advance (); let val t = atype () in A.Field (ann s, vs, true, t) end)
-      else let val t = ty () in A.Field (ann s, vs, false, t) end
+      case fieldMark () of
+        A.Unmarked => let val t = ty () in A.Field (ann s, vs, A.Unmarked, t) end
+      | m => let val t = atype () in A.Field (ann s, vs, m, t) end
     end
 
-  (* a side of an infix constructor: ! atype, or a btype *)
-  fun conSide () = if isBang (!cur) then (advance (); (true, atype ())) else (false, btype ())
+  (* a side of an infix constructor: ! atype (or ~ atype), or a btype *)
+  fun conSide () =
+    case fieldMark () of
+      A.Unmarked => (A.Unmarked, btype ())
+    | m => (m, atype ())
 
   (* after a constructor declared infix, under TypeOperators: a further
      operator, `Int :+: Bool :+: Char`, which an operand's type would need
@@ -1958,7 +2121,7 @@ struct
     | _ => false
 
   fun args acc =
-    if startsAtype (!cur) orelse isBang (!cur) then args (strictAtype () :: acc) else List.rev acc
+    if startsAtype (!cur) orelse startsMark (!cur) then args (strictAtype () :: acc) else List.rev acc
 
   fun recordCon c =
     (* at its { *)
@@ -2012,7 +2175,7 @@ struct
   and constrPlain () : A.constr =
     let val s = mark ()
     in
-      if isBang (!cur) then
+      if startsMark (!cur) then
         let
           val l = conSide ()
           val c = conop ()
@@ -2040,7 +2203,7 @@ struct
               val r = conSide ()
             in
               infixEnd ();
-              mkC s (A.CInfix ((false, b), c, r))
+              mkC s (A.CInfix ((A.Unmarked, b), c, r))
             end
           else
             (restore st;
@@ -2064,7 +2227,7 @@ struct
 
   (* What a constructor's signature in GADT syntax gives its constructors:
      their fields, each strict or not, or their record's fields. *)
-  datatype gadtFields = GadtArgs of (bool * A.ty) list | GadtRecord of A.field list
+  datatype gadtFields = GadtArgs of (A.strictness * A.ty) list | GadtRecord of A.field list
 
   (* the names of the constructors of GADT syntax with two fields that are
      operators: infix where the module declares their fixity, as GHC has
@@ -2112,12 +2275,12 @@ struct
       | _ =>
           let
             fun args acc =
-              let val a = if isBang (!cur) then (advance (); (true, atype ())) else (false, optype ())
+              let val a = case fieldMark () of A.Unmarked => (A.Unmarked, optype ()) | m => (m, atype ())
               in
                 case (!cur, a) of
                   (T.RARROW, _) => (advance (); args (a :: acc))
-                | (_, (true, A.T (ta, _))) => failAt (ta, "a strict result of a constructor's signature in GADT syntax")
-                | (_, (false, r)) => (cs, GadtArgs (List.rev acc), r)
+                | (_, (A.Unmarked, r)) => (cs, GadtArgs (List.rev acc), r)
+                | (_, (_, A.T (ta, _))) => failAt (ta, "a strict result of a constructor's signature in GADT syntax")
               end
           in
             args []
@@ -2416,9 +2579,24 @@ struct
                     | _ => acc)
         NONE (L.trivia ())
 
+  (* A strict binding, `!p = e` (BangPatterns), forced before the body of
+     its `let` or `where`: the top level, a class and an instance have no
+     body to force it before, and refuse one, as GHC does ("Top-level
+     strict bindings aren't allowed"). Its `!` may be in parentheses. *)
+  fun banged (A.P (_, x)) = case x of A.PBang _ => true | A.PParen p => banged p | _ => false
+
+  fun unforced (d as A.D (a, A.DPat (p, _))) =
+        if banged p then
+          failAt (a, "a strict binding at the top level, in a class or in an instance, which has no body to force it " ^
+                     "before: a `!` binds strictly in `let` and `where` alone")
+        else d
+    | unforced d = d
+
+  val lazyNewtype = "a `newtype` whose field is marked lazy, `~t`: a newtype's field takes no mark"
+
   fun classBody what =
     case !cur of
-      T.WHERE => (advance (); SOME (block ("a declaration", what, startsDecl, decl)))
+      T.WHERE => (advance (); SOME (block ("a declaration", what, startsDecl, unforced o decl)))
     | _ => NONE
 
   (* a declaration of a class's body: decl's, and with DefaultSignatures
@@ -2438,7 +2616,7 @@ struct
         in
           mkD s (A.DDefaultSig ([v], c, t))
         end
-    | _ => decl ()
+    | _ => unforced (decl ())
 
   fun classDeclBody what =
     case !cur of
@@ -2572,8 +2750,10 @@ struct
                      constr ())
              val () =
                case k of
-                 A.C (_, A.CPlain (_, [(false, _)])) => ()
-               | A.C (_, A.CRec (_, [A.Field (_, [_], false, _)])) => ()
+                 A.C (_, A.CPlain (_, [(A.Unmarked, _)])) => ()
+               | A.C (_, A.CRec (_, [A.Field (_, [_], A.Unmarked, _)])) => ()
+               | A.C (a, A.CPlain (_, [(A.Lazy, _)])) => failAt (a, lazyNewtype)
+               | A.C (a, A.CRec (_, [A.Field (_, [_], A.Lazy, _)])) => failAt (a, lazyNewtype)
                | A.C (a, A.CEx _) => failAt (a, "a `newtype` whose constructor hides types (`forall` or a context), " ^
                                                 "which a newtype's constructor cannot (ExistentialQuantification)")
                | A.C (a, _) => failAt (a, "a `newtype` whose constructor has other than one field, or a strict one")
@@ -2765,7 +2945,7 @@ struct
            in
              mkD s (A.DForeign {export = export, callconv = cc, safety = safety, entity = entity, var = v, ty = t})
            end)
-      | _ => decl ()
+      | _ => unforced (decl ())
     end
 
   (* ---- modules ---- *)

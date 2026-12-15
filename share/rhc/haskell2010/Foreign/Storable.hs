@@ -30,6 +30,7 @@ import PreludeRuntime2010 (Ptr(Ptr), FunPtr(FunPtr), Word,
 import Data.Int (Int8, Int16, Int32, Int64)
 import Data.Word (Word8, Word16, Word32, Word64)
 import Foreign.Ptr (IntPtr, WordPtr, castPtr, plusPtr)
+import Foreign.StablePtr (StablePtr, castStablePtrToPtr, castPtrToStablePtr)
 import ForeignProfile (pointerBytes, int64Alignment, doubleAlignment, CIntPtrRep, CUIntPtrRep)
 
 -- ---- Core's primitives (CorePrimFfi, D29): a type code and an address ----
@@ -175,6 +176,14 @@ instance Storable (FunPtr a) where
     alignment _       =  pointerBytes
     peekElemOff p i   =  ffi_peek_word 11 (at p pointerBytes i) >>= \w -> return (FunPtr w)
     pokeElemOff p i (FunPtr w) = ffi_poke_word 11 (at p pointerBytes i) w
+
+-- a StablePtr's number, a pointer's bytes as an address is
+-- (Foreign.StablePtr), the profile's
+instance Storable (StablePtr a) where
+    sizeOf _          =  pointerBytes
+    alignment _       =  pointerBytes
+    peekElemOff p i   =  ffi_peek_word 11 (at p pointerBytes i) >>= \w -> return (castPtrToStablePtr (Ptr w))
+    pokeElemOff p i x =  case castStablePtrToPtr x of Ptr w -> ffi_poke_word 11 (at p pointerBytes i) w
 
 -- IntPtr's and WordPtr's bytes, intptr_t's and uintptr_t's on the
 -- profile's target, their representations' (ForeignProfile)

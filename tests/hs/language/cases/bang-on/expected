@@ -1,0 +1,3 @@
+Main.hs:7:1: error: a type signature for `!`, which the module does not define
+Main.hs:10:17: error: the variable `!` is not in scope
+status 1

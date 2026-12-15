@@ -721,6 +721,30 @@ desugarer see Haskell 2010 alone:
   context, a `forall`, an existential type variable or a result of other
   types is refused: GADTs and ExistentialQuantification are the roadmap's
   M25. `--print-exact` gives such a declaration back as it was written.
+- MultiWayIf: `if | g1 -> e1 ... | gn -> en` is `case () of _ | g1 -> e1
+  ... | gn -> en`, its guards a function's (3.13; a pattern guard where
+  PatternGuards is on), bottom where none holds. As GHC has it, the guards
+  open a layout context at the first `|` that has no semicolons: a line
+  at its column goes on with the guard before it, and a line further left,
+  or a token it cannot take, ends it. In braces, `if { | g1 -> e1 | g2 ->
+  e2 }`, the guards have no semicolons either.
+- QualifiedDo: `M.do`, one lexeme as `M.x` is, is a `do` block whose
+  `>>=`, `>>` and `fail` are those `M` names, by 3.14's translation, each
+  named only where it is used: `M.do {e}` is `e`, a `let` is a `let`, and
+  `fail` is named only for a pattern that can fail, which, as GHC 9.4.7's
+  renamer has it, is any but a variable, `_`, `~p`, and a tuple, `x@p`,
+  `(p)` or `p :: t` of them: a constructor's pattern can fail, `()`'s
+  among them. Under BlockArguments it is an argument as `do` is. Without
+  it `M.do` is `M`, `.` and `do` (2.4), the Report's reading, which GHC
+  refuses in every mode.
+
+EmptyCase, off in both editions until `-X` or a header names it, allows a
+`case` of no alternatives, `case e of {}`, and with LambdaCase a `\case`
+(not a `\cases`, as in GHC). It forces `e`, through every newtype at its
+head, and then fails to match; it has any type, which the checker gives
+the desugarer where nothing else does, so that a type with no
+constructors (EmptyDataDecls, 4.2.1) has its absurd:
+`absurd v = case v of {}`.
 
 GHC's names of records, off in both editions until `-X` or a header names
 them, are the renamer's, which writes a record's fields as the Report's:
@@ -740,9 +764,10 @@ them, are the renamer's, which writes a record's fields as the Report's:
   named before it and in scope by any name, which in a pattern binds the
   variable of its name, and in a construction is the variable of its name
   where a local binds one, a parameter or a `let`'s, the field otherwise
-  left out. It is refused in an update, for a constructor declared
-  without fields, and, unlike GHC, in a pattern binding of the top level,
-  a class or an instance, whose variables would be the module's own.
+  left out. It is refused in an update, for a constructor of no fields,
+  `C {}` too, as GHC 9.4.7 has it, and, unlike GHC, in a pattern binding
+  of the top level, a class or an instance, whose variables would be the
+  module's own; the uses of those it would have bound say nothing more.
 
 KindSignatures, off in both editions until `-X` or a header names it, lets
 the head of a `data`, `newtype`, `type` or `class` declaration give a type
@@ -808,6 +833,63 @@ argument of another that applies it to all of them, `type Apply f a = f a`
 then `Apply Id Int`. It implies ExplicitForAll. A `forall` heading a
 synonym's right-hand side, a polymorphic type through a synonym, needs
 RankNTypes (the roadmap's M26) and is refused where it is written.
+
+GHC's names of strictness (the haskell2010 roadmap's M19), off in both
+editions until `-X` or a header names them, change what programs of
+Haskell 2010 mean, so each is a probe's (`tests/hs/language`, `bang-*`,
+`strict-*`, `strictdata-*`):
+
+- BangPatterns: `!p` evaluates the value it matches, then matches `p`
+  (GHC's strict.rst), as a function's argument, a lambda's, an
+  alternative's, a statement's, a guard's, or nested in a constructor's;
+  HsMatch evaluates it in the Report's order and in Sestoft's trees,
+  where no test before it has. `let !x = e` and `where !x = e` evaluate
+  `x` before the body, and `let !p = e` matches `p` against its value
+  before it, what `p` binds staying lazy (SPLIT-STRICT); a strict binding
+  of the top level, a class or an instance has no body, and is refused, as
+  GHC refuses it. A `!` is a bang where a space or an opening token is
+  before it and none after it (GHC's proposal 229), so that `a !b = a + b`,
+  in Haskell 2010 the operator's definition, defines `a`, and `1 !2` is
+  refused in an expression; `a ! b` and `a!b` are the operator still. A
+  field's `!` is the Report's, whatever the spaces round it.
+- StrictData: the fields of the module's `data` declarations are strict
+  unless marked lazy, `~t`, a prefix occurrence; a newtype's field takes
+  no mark, and `~` on a field is refused without StrictData, with the hint.
+- Strict, which turns on StrictData: each match's outermost pattern is a
+  bang (GHC's decideBangHood), a function's arguments, a lambda's, an
+  alternative's, a statement's and a guard's `p <- e`, and each binding of
+  `let` and `where` is strict; `~p` is lazy again, a nested pattern is
+  left as it is, and the top level's bindings are lazy. The renamer
+  writes the bangs and the fields' marks, so the checker, HsLint and the
+  desugarer see bangs and strict fields alone. A derived instance's
+  methods are made after the renamer and stay lazy, where GHC's are
+  compiled under Strict too: with Strict, `fmap undefined (C 1)` of a
+  derived Functor of `data T a = C ~a` is `C` of a bottom in rhc and a
+  bottom in GHC.
+
+Two of GHC's names of patterns, off in both editions until `-X` or a header
+names them, change no program of Haskell 2010, which the byte-identical
+sweep holds (the haskell2010 roadmap's D36):
+
+- ViewPatterns: `(e -> p)` applies `e` to the value and matches its result
+  against `p`, written in parentheses or as an element of a tuple's, a
+  list's or a field's pattern (GHC's view_patterns.rst). The parser reads
+  a pattern there first, and an expression where `->` follows it or no
+  pattern reads. In `e` are the variables the patterns before it bind:
+  those to its left in its pattern, and a function's or a lambda's
+  arguments before it; a pattern binding's views see none of their own
+  group's. A view applies `e` only where its result is matched, in the
+  Report's order; Sestoft's trees match a clause with a view in that order
+  where they reach it, and pass it over where what they know refutes it
+  before the view. The checker records the type a view matches, which the
+  desugarer reads. A view of a pattern binding of the top level may name
+  the module's own values, which GHC's renamer has not in scope there.
+- OrPatterns (GHC 9.12's, judged from its guide, or_patterns.rst, since
+  9.4.7 has it not): `(p1; ...; pn)` matches where the first of its
+  alternatives that matches does; an alternative binds no variable, and
+  one that does is refused. What follows the or-pattern is made once, and
+  a guard that fails after it tries no other alternative (no
+  backtracking). A `;` of layout between alternatives counts as one.
 
 The lexer's and layout's names of M19, each off in both editions until
 `-X` or a header names it, change how the lexer reads a literal, a `-` or a
@@ -1089,6 +1171,51 @@ callback's pointer result. Core's interpreter reaches D29's primitives
 through `src/rhc/address.sml`, rhc's one unit annotated `allowAddress`
 ([ffi/addresses.md](ffi/addresses.md), *The interpreter's door*).
 
+A `ForeignPtr` (29; the roadmap's M16d) is an address and a cell of its
+finalizers, which `castForeignPtr` shares; a finalizer is C's function at
+its address, called through a `dynamic` import. rhc's collector runs no
+finalizer (D30's B): a ForeignPtr's finalizers run when
+`finalizeForeignPtr` is called on it, or else when the program ends, after
+`main` returns, after it raises an exception no handler takes, or at
+`exitWith`, each once: a ForeignPtr's the newest first, as base runs them,
+and of the ForeignPtrs the newest first. One a finalizer raises does not
+stop the rest: `finalizeForeignPtr` raises again the first, once the rest
+have run, and the end of the program drops it. The run at the end is a
+list of actions of `PreludeRuntime2010`'s, which `Foreign.ForeignPtr`
+registers its table with: a program whose modules include
+`Foreign.ForeignPtr`, the units its link takes, has Core's `main`, the
+desugarer's wrapper of its `main`, run that `main` under `rtMain`, which
+runs the list after it returns or raises (`RhcDesugar.atExit`), and
+`exitWith` runs it before it ends the program. That is the one criterion,
+the program's modules, the same by units, whole, from a store and with
+`--no-store`, and not what Core reaches, before or after the simplifier: a
+program that imports `Foreign.ForeignPtr` and names nothing of it runs
+under `rtMain` too, and any other program's `main` is the wrapper as it was
+(`hs/ffi/ending`). Standard output is flushed before the finalizers run, so
+that what the program wrote comes before what a finalizer's C writes, and
+C's own buffers are flushed by the process's normal end, C's `exit`, both
+VMs' and Core's interpreter's (`tests/hs/ffi/programs/Finalizers`,
+`FinalizersExit`, `FinalizersRaise`). An end that is the VM's own, a fatal
+error (a peek in the null page) or a signal, runs none. `mallocForeignPtr`
+and its kin are base's portable ones, C's `malloc` with `finalizerFree`,
+so their memory is freed at `finalizeForeignPtr` or at the end;
+`touchForeignPtr` does nothing.
+
+A `StablePtr a` (36; D30's (i)) is the number of a slot of a table of
+values in Haskell (`share/rhc/haskell2010/Foreign/StablePtr.hs`), a newtype
+of `Word64` as an address is: 8.4.2's basic foreign type, passed to C and
+back as a pointer, as an argument, a result or a pointer's bytes of
+memory, the profile's (`Storable`'s), and `castStablePtrToPtr` gives an address of the same bits,
+which `castPtrToStablePtr` takes back. Slot 0 holds nothing, so that no
+StablePtr is `nullPtr`'s. A value is held unevaluated, in a box at `()`'s
+type, which Core's primitive `stable_cast` (Mid's `unsafe_cast`) gives back
+at the value's own type; a freed slot is used again, and the table doubles
+where none is free. A value the program never frees is held until it ends.
+`deRefStablePtr` and `freeStablePtr` of a number the table does not hold, a
+freed one among them, raise an IOError, where 36.1 leaves them undefined
+(`tests/hs/ffi/programs/Stable`). An `&` import's type is a `Ptr` or a
+`FunPtr`, not a `StablePtr` (8.5.1).
+
 ## C strings and errno
 
 `Foreign.C.String`'s C strings are Latin-1, as base 4.3's are: the
@@ -1117,9 +1244,10 @@ invalid value equal to none, itself among them. `errnoToIOError` makes rhc's own
 IOError of a system's error, as a failing `openFile` raises: its kind by
 the error's name (`ENOENT` and `ENOTDIR` does not exist, `EACCES`, `EPERM`
 and `EROFS` permission, ...) and its text the location and the system's
-message, `chdir: No such file or directory`
-(`lib.foreigncerror.geterrno_guards`). `Foreign.C` re-exports the three
-modules of C, as 25 says.
+message, `fopen: No such file or directory`
+(`lib.foreigncerror.geterrno_guards`; the guards' retries over `EINTR`
+and `EAGAIN`, on Linux, `tests/hs/ffi/programs/Errno`). `Foreign.C`
+re-exports the three modules of C, as 25 says.
 
 ## Where rhc departs from the Report
 
@@ -1176,8 +1304,9 @@ where no default does: `--eta=ghc` breaks `seq` on a partial application
   what it was; a hint is given only where rhc refuses already. rhc hints at
   n+k patterns, pattern guards, `then` and `else` after a semicolon, a data
   declaration with no constructors, `foreign import`, dotted module names
-  and 4.5.1's signatures (R21), and at tuple sections, `\case`, a pun in
-  a record's braces, a second branch of a comprehension, an existential's
+  and 4.5.1's signatures (R21), and at tuple sections, `\case`, a `case`
+  or `\case` of no alternatives, a multi-way `if`, a pun in a record's
+  braces, a second branch of a comprehension, an existential's
   `forall`, GADT syntax, a record's `..` in a pattern or a construction,
   deriving strategies, standalone deriving, `via`, the classes only an
   extension derives, a deriving strategy or a type of no constructor that

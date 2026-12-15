@@ -80,6 +80,14 @@ struct
       (* `foreign` is reserved where the language has the FFI (Haskell
          2010's 2.4 and 8.3), a variable in Haskell 98 (R62) *)
       val foreign = HsLanguage.has (language, HsLanguage.ForeignFunctionInterface)
+      (* a prefix `!` is a bang where the language has BangPatterns, which
+         a file's first `!` asks, so that a file without one asks nothing
+         (hs/syntax/budget) *)
+      val bangs = ref (NONE : bool option)
+      fun bangPatterns () =
+        case !bangs of
+          SOME b => b
+        | NONE => let val b = HsLanguage.has (language, HsLanguage.BangPatterns) in bangs := SOME b; b end
       (* GHC's lexical extensions (the haskell2010 roadmap's M19) *)
       val binary = HsLanguage.has (language, HsLanguage.BinaryLiterals)
       val hexFloat = HsLanguage.has (language, HsLanguage.HexFloatLiterals)
@@ -533,6 +541,8 @@ struct
                     if lexicalNeg andalso s = "-" then
                       emit (if not (closingBefore a) andalso openingAt (!i) then T.PREFIXMINUS else T.VARSYM s,
                             a, sl, sc, b)
+                    else if s = "!" andalso bangPatterns () andalso not (closingBefore a) andalso openingAt (!i) then
+                      emit (T.BANG, a, sl, sc, b)
                     else if unicodeSyntax andalso Char.ord (String.sub (s, 0)) >= 128 then unicodeSym (s, a, sl, sc, b)
                     else emit (if String.sub (s, 0) = #":" then T.CONSYM s else T.VARSYM s, a, sl, sc, b)
             end
@@ -566,7 +576,16 @@ struct
                        let val v = scanIdent ()
                        in
                          case T.reservedId v of
-                           SOME _ => restore ()
+                           (* `M.do` is one lexeme, a `do` of the module `M`'s
+                              operations, where the language has QualifiedDo,
+                              asked here, where it is written, and not of every
+                              file; Haskell 2010 reads it as `M`, `.` and `do`
+                              (2.4, a reserved identifier is never qualified) *)
+                           SOME (T.DO NONE) =>
+                             if HsLanguage.has (language, HsLanguage.QualifiedDo) then
+                               emit (T.DO (SOME modname), a, sl, sc, b)
+                             else restore ()
+                         | SOME _ => restore ()
                          | NONE =>
                              (* a reserved identifier is never qualified: `foreign` where it is one *)
                              if foreign andalso v = "foreign" then restore ()
