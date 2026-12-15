@@ -1,0 +1,38 @@
+(* Common Lisp SML runtime support layer (docs/plans/language/lisp.md, D7,
+   D19-D22, M7): core values (`ClVal`), full ANSI numeric tower (`ClNum`),
+   cycle-safe equality & `sxhash` (`ClEqual`), shallow `SPECIAL` unwind trail
+   (`ClSpecial`), multiple-value & condition/restart control (`ClControl`),
+   specialized multi-dimensional arrays & bit-vectors (`ClArray`), GC-safe hash
+   tables (`ClHashtab`), core type engine hooks (`ClSubtype`), metaobject-first
+   CLOS wrapper & PIC4 cache (`ClClosRt`), pathnames (`ClPathname`), 7 ANSI
+   stream classes (`ClStream`), shared primitives (`ClPrims`), and flat
+   monomorphic Mid ABI (`ClSupport`). *)
+use ../pkg/pkg.build
+files
+  cl_val_sig.sml
+  cl_val.sml
+  cl_num_sig.sml
+  cl_num.sml
+  cl_equal_sig.sml
+  cl_equal.sml
+  cl_special_sig.sml
+  cl_special.sml
+  cl_control_sig.sml
+  cl_control.sml
+  cl_array_sig.sml
+  cl_array.sml
+  cl_hashtab_sig.sml
+  cl_hashtab.sml
+  cl_subtype_sig.sml
+  cl_subtype.sml
+  cl_clos_rt_sig.sml
+  cl_clos_rt.sml
+  cl_pathname_sig.sml
+  cl_pathname.sml
+  cl_stream_sig.sml
+  cl_stream.sml
+  cl_prims_sig.sml
+  cl_prims.sml
+  cl_support_sig.sml
+  cl_support.sml
+end

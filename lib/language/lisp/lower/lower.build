@@ -1,0 +1,14 @@
+(* ClCore optimizer, 100% direct-style ClToMid lowering, and frozen SML
+   support layer linker (docs/plans/language/lisp.md, D3, D4, D19-D22, M7, M8).
+
+   Included by friend build files (`rlisp.build`,
+   `tests/cl/abi/support_abi.build`) after `lib/compiler/mid.build` and
+   `lib/language/lisp/core/core.build` (or `libraries language/lisp`). *)
+files
+  cl_support_abi_sig.sml
+  cl_support_abi.sml
+  cl_opt_sig.sml
+  cl_opt.sml
+  cl_to_mid_sig.sml
+  cl_to_mid.sml
+end

@@ -119,9 +119,9 @@ RUNEOPT ?= bin/runeopt
 # program loads first, and the program's entry point, which is each system's own.
 PLANS    := rune.plan runeopt.plan runeisa.plan runeffi.plan
 # the plans of the programs Rune alone builds, which no host reads: runedoc,
-# rhc, rprolog and rscheme (over which scripts/gen-version.sh --config works
+# rhc, rprolog, rscheme and rlisp (over which scripts/gen-version.sh --config works
 # out their identities)
-RUNE_ONLY_PLANS := runedoc.plan rhc.plan rprolog.plan rscheme.plan
+RUNE_ONLY_PLANS := runedoc.plan rhc.plan rprolog.plan rscheme.plan rlisp.plan
 plan-sources = $(filter-out build/config.sml src/main/%,$(shell sh scripts/plan-files.sh $(1)))
 SOURCES  := $(call plan-sources,rune.plan)
 GEN_SML  := lib/compiler/backend/opcodes.sml lib/compiler/backend/prims.sml lib/compiler/backend/regcodes.sml
@@ -133,6 +133,7 @@ SOURCES_FFI := $(call plan-sources,runeffi.plan)
 SOURCES_RHC := $(call plan-sources,rhc.plan)
 SOURCES_RPROLOG := $(call plan-sources,rprolog.plan)
 SOURCES_RSCHEME := $(call plan-sources,rscheme.plan)
+SOURCES_RLISP := $(call plan-sources,rlisp.plan)
 BUILDFILES := build/rune.mlb build/rune.cm build/polyml-build.sml build/rune-mlkit.mlb build/runeopt.mlb build/runeopt.cm build/runeopt-polyml-build.sml build/runeopt-mlkit.mlb build/runeisa.mlb build/runeisa.cm build/runeisa-polyml-build.sml build/runeisa-mlkit.mlb build/runeffi.mlb build/runeffi.cm build/runeffi-polyml-build.sml build/runeffi-mlkit.mlb
 VERSIONGEN := build/config.sml runtime/version.h lib/compiler/config.sml
 BUILDGEN := $(BUILDFILES) $(VERSIONGEN)
@@ -924,6 +925,66 @@ bin/rscheme: bin/rscheme.rbc bin/rscheme.support.layer/.done bin/rscheme.eval.la
 	printf '#!/bin/sh\nd=$$(cd "$$(dirname "$$0")" && pwd -P)\nset -- --share "$$d/../share/rscheme" --support "$$d/rscheme.support.layer" --eval-support "$$d/rscheme.eval.layer" "$$@"\nif [ -d "$$d/rscheme.layer" ]; then set -- --snapshot "$$d/rscheme.layer" "$$@"; fi\nexec "$$d/runevm" "$$d/rscheme.rbc" "$$@"\n' > $@
 	chmod +x $@
 check-tools: bin/rscheme
+
+# ---------------------------------------------------------------- rlisp
+# rlisp, the ANSI Common Lisp compiler and interpreter
+# (docs/plans/language/lisp.md), which Rune alone builds (D17).
+.PHONY: rlisp
+rlisp: bin/rlisp
+src/rlisp/config.sml: FORCE | $(VERSIONGEN)
+	@sh scripts/gen-version.sh --config rlisp.plan $@
+bin/rlisp.rbc: $(RUNE) rlisp.build $(SOURCES_RLISP) src/main/rlisp-main.sml
+	@mkdir -p bin
+	$(RUNE) --build rlisp.build -o $@
+RLISP_SUPPORT_SRCS := $(filter-out lib/language/lisp/runtime/cl_eval_bridge_sig.sml lib/language/lisp/runtime/cl_eval_bridge.sml lib/language/lisp/runtime/eval_entry.sml,$(wildcard lib/collections/*.sml lib/binary/*.sml lib/unicode/*.sml lib/digest/*.sml lib/rational/*.sml lib/math/*.sml lib/bdd/*.sml lib/random/*.sml lib/language/lisp/pkg/*.sml lib/language/lisp/runtime/*.sml))
+bin/rlisp.support.layer/.done: $(RUNE) $(RLISP_SUPPORT_SRCS) lib/language/lisp/runtime/runtime.build lib/language/lisp/runtime/support_layer.build
+	@mkdir -p bin/rlisp.support.layer/registers bin/rlisp.support.layer/stack build/rlisp-support
+	$(RUNE) --units --cache-dir lib/cache --emit-units bin/rlisp.support.layer/registers --build lib/language/lisp/runtime/support_layer.build -o build/rlisp-support/support.reg.rbc
+	$(RUNE) --units --target=stack --cache-dir lib/cache --emit-units bin/rlisp.support.layer/stack --build lib/language/lisp/runtime/support_layer.build -o build/rlisp-support/support.stack.rbc
+	touch $@
+RLISP_EVAL_SRCS := $(RLISP_SUPPORT_SRCS) $(wildcard lib/language/lisp/syntax/*.sml lib/language/lisp/core/*.sml lib/language/lisp/expand/*.sml) lib/language/lisp/runtime/cl_eval_bridge_sig.sml lib/language/lisp/runtime/cl_eval_bridge.sml lib/language/lisp/runtime/eval_entry.sml
+bin/rlisp.eval.layer/.done: $(RUNE) bin/rlisp.support.layer/.done $(RLISP_EVAL_SRCS) lib/language/lisp/runtime/runtime.build lib/language/lisp/pkg/pkg.build lib/language/lisp/syntax/syntax.build lib/language/lisp/core/core.build lib/language/lisp/expand/expand.build lib/language/lisp/runtime/eval_runtime.build
+	@rm -rf build/rlisp-eval/stage bin/rlisp.eval.layer
+	@mkdir -p build/rlisp-eval/stage/registers build/rlisp-eval/stage/stack bin/rlisp.eval.layer/registers bin/rlisp.eval.layer/stack
+	$(RUNE) --units --cache-dir lib/cache --emit-units build/rlisp-eval/stage/registers --build lib/language/lisp/runtime/eval_runtime.build -o build/rlisp-eval/eval.reg.rbc
+	$(RUNE) --units --target=stack --cache-dir lib/cache --emit-units build/rlisp-eval/stage/stack --build lib/language/lisp/runtime/eval_runtime.build -o build/rlisp-eval/eval.stack.rbc
+	@for tgt in registers stack; do \
+	  python3 -c 'import os, shutil, struct, sys; \
+	    sup_dir, stg_dir, out_dir = sys.argv[1:4]; \
+	    read_id = lambda p: (lambda d: d[20:20+struct.unpack("<I", d[16:20])[0]].decode("utf-8"))(open(p, "rb").read()); \
+	    resolve = lambda d, l: l if os.path.exists(l) else (os.path.join(d, l) if os.path.exists(os.path.join(d, l)) else os.path.join(d, os.path.basename(l))); \
+	    sup_ids = {read_id(resolve(sup_dir, l.strip())) for l in open(os.path.join(sup_dir, "units")) if l.strip()}; \
+	    kept = []; \
+	    [ (kept.append(os.path.basename(p)), shutil.copy2(p, os.path.join(out_dir, os.path.basename(p)))) for p in (resolve(stg_dir, l.strip()) for l in open(os.path.join(stg_dir, "units")) if l.strip()) if read_id(p) not in sup_ids ]; \
+	    open(os.path.join(out_dir, "units"), "w").write("".join(k + "\n" for k in kept)); \
+	    assert len(kept) > 0, "empty eval delta layer"' \
+	    "bin/rlisp.support.layer/$$tgt" "build/rlisp-eval/stage/$$tgt" "bin/rlisp.eval.layer/$$tgt"; \
+	done
+	touch $@
+RLISP_SHARE := $(shell find share/rlisp \( -name '.*' -o -name __pycache__ \) -prune -o -type f -print 2>/dev/null)
+bin/rlisp.stdlib.layer/.done: bin/rlisp.rbc bin/rlisp.support.layer/.done bin/rlisp.eval.layer/.done bin/runevm $(RLISP_SHARE)
+	@rm -rf bin/rlisp.stdlib.layer
+	bin/runevm bin/rlisp.rbc --share "$(CURDIR)/share/rlisp" --support "$(CURDIR)/bin/rlisp.support.layer" --eval-support "$(CURDIR)/bin/rlisp.eval.layer" --emit-stdlib bin/rlisp.stdlib.layer
+	touch $@
+bin/rlisp.layer/.done: bin/rlisp.rbc bin/rlisp.support.layer/.done bin/rlisp.eval.layer/.done bin/rlisp.stdlib.layer/.done bin/runevm $(RLISP_SHARE)
+	@rm -rf bin/rlisp.layer build/rlisp-layer
+	@mkdir -p bin/rlisp.layer build/rlisp-layer
+	printf '0\n' > build/rlisp-layer/warm.lisp
+	bin/runevm --heap-limit 536870912 bin/rlisp.rbc --share "$(CURDIR)/share/rlisp" --support "$(CURDIR)/bin/rlisp.support.layer" --eval-support "$(CURDIR)/bin/rlisp.eval.layer" --stdlib "$(CURDIR)/bin/rlisp.stdlib.layer" --store bin/rlisp.layer --language=ansi -o build/rlisp-layer/warm_ansi.rbc build/rlisp-layer/warm.lisp
+	bin/runevm --heap-limit 536870912 bin/rlisp.rbc --share "$(CURDIR)/share/rlisp" --support "$(CURDIR)/bin/rlisp.support.layer" --eval-support "$(CURDIR)/bin/rlisp.eval.layer" --stdlib "$(CURDIR)/bin/rlisp.stdlib.layer" --store bin/rlisp.layer --target=stack --language=ansi -o build/rlisp-layer/warm_ansi_stack.rbc build/rlisp-layer/warm.lisp
+	bin/runevm --heap-limit 536870912 bin/rlisp.rbc --share "$(CURDIR)/share/rlisp" --support "$(CURDIR)/bin/rlisp.support.layer" --eval-support "$(CURDIR)/bin/rlisp.eval.layer" --stdlib "$(CURDIR)/bin/rlisp.stdlib.layer" --store bin/rlisp.layer --ext=mop -o build/rlisp-layer/warm_mop.rbc build/rlisp-layer/warm.lisp
+	bin/runevm --heap-limit 536870912 bin/rlisp.rbc --share "$(CURDIR)/share/rlisp" --support "$(CURDIR)/bin/rlisp.support.layer" --eval-support "$(CURDIR)/bin/rlisp.eval.layer" --stdlib "$(CURDIR)/bin/rlisp.stdlib.layer" --store bin/rlisp.layer --ext=gray-streams -o build/rlisp-layer/warm_gray.rbc build/rlisp-layer/warm.lisp
+	bin/runevm --heap-limit 536870912 bin/rlisp.rbc --share "$(CURDIR)/share/rlisp" --support "$(CURDIR)/bin/rlisp.support.layer" --eval-support "$(CURDIR)/bin/rlisp.eval.layer" --stdlib "$(CURDIR)/bin/rlisp.stdlib.layer" --store bin/rlisp.layer --ext=pln -o build/rlisp-layer/warm_pln.rbc build/rlisp-layer/warm.lisp
+	bin/runevm --heap-limit 536870912 bin/rlisp.rbc --share "$(CURDIR)/share/rlisp" --support "$(CURDIR)/bin/rlisp.support.layer" --eval-support "$(CURDIR)/bin/rlisp.eval.layer" --stdlib "$(CURDIR)/bin/rlisp.stdlib.layer" --store bin/rlisp.layer --ext=extensible-sequences -o build/rlisp-layer/warm_seq.rbc build/rlisp-layer/warm.lisp
+	bin/runevm --heap-limit 536870912 bin/rlisp.rbc --share "$(CURDIR)/share/rlisp" --support "$(CURDIR)/bin/rlisp.support.layer" --eval-support "$(CURDIR)/bin/rlisp.eval.layer" --stdlib "$(CURDIR)/bin/rlisp.stdlib.layer" --store bin/rlisp.layer --ext=os -o build/rlisp-layer/warm_os.rbc build/rlisp-layer/warm.lisp
+	bin/runevm --heap-limit 536870912 bin/rlisp.rbc --share "$(CURDIR)/share/rlisp" --support "$(CURDIR)/bin/rlisp.support.layer" --eval-support "$(CURDIR)/bin/rlisp.eval.layer" --stdlib "$(CURDIR)/bin/rlisp.stdlib.layer" --store bin/rlisp.layer --extensions=modern -o build/rlisp-layer/warm_modern.rbc build/rlisp-layer/warm.lisp
+	bin/runevm --heap-limit 536870912 bin/rlisp.rbc --share "$(CURDIR)/share/rlisp" --support "$(CURDIR)/bin/rlisp.support.layer" --eval-support "$(CURDIR)/bin/rlisp.eval.layer" --stdlib "$(CURDIR)/bin/rlisp.stdlib.layer" --store bin/rlisp.layer --target=stack --extensions=modern -o build/rlisp-layer/warm_modern_stack.rbc build/rlisp-layer/warm.lisp
+	bin/runevm --heap-limit 536870912 bin/rlisp.rbc --prune-store bin/rlisp.layer
+	touch $@
+bin/rlisp: bin/rlisp.rbc bin/rlisp.support.layer/.done bin/rlisp.eval.layer/.done bin/rlisp.stdlib.layer/.done bin/rlisp.layer/.done bin/runevm Makefile
+	printf '#!/bin/sh\nd=$$(cd "$$(dirname "$$0")" && pwd -P)\nset -- --share "$$d/../share/rlisp" --support "$$d/rlisp.support.layer" "$$@"\nif [ -d "$$d/rlisp.eval.layer" ]; then set -- --eval-support "$$d/rlisp.eval.layer" "$$@"; fi\nif [ -d "$$d/rlisp.stdlib.layer" ]; then set -- --stdlib "$$d/rlisp.stdlib.layer" "$$@"; fi\nif [ -d "$$d/rlisp.layer" ]; then set -- --snapshot "$$d/rlisp.layer" "$$@"; fi\nexec "$$d/runevm" "$$d/rlisp.rbc" "$$@"\n' > $@
+	chmod +x $@
+check-tools: bin/rlisp
 
 # ---------------------------------------------------------------- runeffi
 # Runeffi is an SML program. Header processing is an explicit command and
@@ -2426,7 +2487,7 @@ RUNNER_SRCS := tests/runner/canary.sml tests/runner/langchecks.sml tests/runner/
                tests/runner/hssyntax.sml tests/runner/hsnames.sml tests/runner/hslibrary.sml tests/runner/hsmutantlist.sml tests/runner/hsmutants.sml \
                tests/runner/hsmeta.sml tests/runner/hsgen.sml tests/runner/hsreduce.sml tests/runner/hsinterp.sml tests/runner/hsdesugar.sml tests/runner/hssimplify.sml tests/runner/hsperf.sml tests/runner/hslint.sml tests/runner/hssource.sml tests/runner/hscorpus.sml \
                tests/runner/hsoracles.sml tests/runner/hsrhccorpus.sml tests/runner/hslazyports.sml tests/runner/hscorpusrun.sml tests/runner/hssimplifyfigures.sml tests/runner/hssnapshot.sml tests/runner/hsiface.sml tests/runner/hschecks.sml tests/runner/hsunits.sml \
-               tests/runner/plchecks.sml tests/runner/scmchecks.sml \
+               tests/runner/plchecks.sml tests/runner/scmchecks.sml tests/runner/clchecks.sml \
                tests/runner/scale.sml tests/runner/gate.sml tests/runner/main.sml
 bin/rune-test.rbc: $(RUNE) $(RUNNER_SRCS) FORCE \
                    $(wildcard lib/collections/*.sml lib/test/runner/*.sml lib/test/unit/*.sml lib/test/property/*.sml lib/random/*.sml lib/terminal/*.sml lib/json/*.sml lib/binary/*.sml lib/digest/*.sml)
@@ -2564,7 +2625,7 @@ check: check-tools
 clean:
 	rm -rf bin build build/doc-artifacts tests/out dist
 	find . \( -path ./corpus -o -path ./.worktrees \) -prune -o \
-	  -type d \( -name .cm -o -name MLB -o -name .rune -o -name .rhc -o -name .rprolog -o -name .rscheme \) -prune -exec rm -rf {} +
+	  -type d \( -name .cm -o -name MLB -o -name .rune -o -name .rhc -o -name .rprolog -o -name .rscheme -o -name .rlisp \) -prune -exec rm -rf {} +
 
 .PHONY: test-intinf
 test-intinf: $(RUNE) bin/runevm bin/runevm-stack bin/runevm-sml bin/rune-intinf bin/rune-test

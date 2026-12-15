@@ -16,8 +16,12 @@ __pycache__/
 .rprolog/
 # rscheme's store of a program's units (docs/rscheme.md, Support layers, snapshot, --whole, and units)
 .rscheme/
+# rlisp's store of a program's units (docs/rlisp.md, Support layers, snapshot, --whole, and units)
+.rlisp/
 /lib/cache/
 /lib/compiler/config.sml
 /src/rhc/config.sml
 /src/rprolog/config.sml
 /src/rscheme/config.sml
+/src/rlisp/config.sml
+/corpus/ansi-test

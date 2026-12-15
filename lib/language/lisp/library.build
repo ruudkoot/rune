@@ -1,0 +1,53 @@
+(* The ANSI Common Lisp front end, direct-style ClCore IR, macroexpander,
+   runtime support layer, and stdlib manifest manager of rlisp
+   (docs/plans/language/lisp.md, M3-M9).
+   Rune alone builds it (D17). *)
+requires collections binary unicode digest rational math bdd random end
+exports (
+  (* pkg *)
+  structure ClSym, signature CL_SYM,
+  structure ClPackage, signature CL_PACKAGE,
+  (* syntax *)
+  structure ClSource, signature CL_SOURCE,
+  structure ClReadtable, signature CL_READTABLE,
+  structure ClReader, signature CL_READER,
+  structure ClPrint, signature CL_PRINT,
+  (* core *)
+  structure ClCore, signature CL_CORE,
+  structure ClCoreText, signature CL_CORE_TEXT,
+  structure ClCoreLint, signature CL_CORE_LINT,
+  structure ClFasl, signature CL_FASL,
+  structure ClInterp, signature CL_INTERP,
+  (* expand *)
+  structure ClLambdaList, signature CL_LAMBDA_LIST,
+  structure ClExpand, signature CL_EXPAND,
+  structure ClExpandLint, signature CL_EXPAND_LINT,
+  (* runtime *)
+  structure ClVal, signature CL_VAL,
+  structure ClNum, signature CL_NUM,
+  structure ClEqual, signature CL_EQUAL,
+  structure ClSpecial, signature CL_SPECIAL,
+  structure ClControl, signature CL_CONTROL,
+  structure ClArray, signature CL_ARRAY,
+  structure ClHashtab, signature CL_HASHTAB,
+  structure ClSubtype, signature CL_SUBTYPE,
+  structure ClClosRt, signature CL_CLOS_RT,
+  structure ClPathname, signature CL_PATHNAME,
+  structure ClStream, signature CL_STREAM,
+  structure ClPrims, signature CL_PRIMS,
+  structure ClSupport, signature CL_SUPPORT,
+  (* library *)
+  structure ClLibrary, signature CL_LIBRARY
+)
+friends ../../../rlisp.build ../../../tests/cl/abi/support_abi.build end
+annotate "demand" in
+  use pkg/pkg.build
+  use syntax/syntax.build
+  use core/core.build
+  use expand/expand.build
+  use runtime/runtime.build
+  files
+    library/cl_library_sig.sml
+    library/cl_library.sml
+  end
+end
