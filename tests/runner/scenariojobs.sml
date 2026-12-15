@@ -111,7 +111,10 @@ struct
           [job "prepare" ["scenario-dist-prepare"] [] [],
            job "archives" ["scenario-dist-archives"] ["scenarios/dist/prepare"] [],
            job "ffi" ["scenario-dist-ffi"] ["scenarios/dist/prepare"] [],
-           job "rhc" ["scenario-dist-rhc"] ["scenarios/dist/prepare"] [],
+           (* rhc's too: it packs bin/rhc.rbc and bin/rhc.layer, and the
+              installed rhc compiles and runs a program of Haskell 98, so a
+              change of rhc's selects it (--component rhc, --changed) *)
+           tagged ["component:rhc"] (job "rhc" ["scenario-dist-rhc"] ["scenarios/dist/prepare"] []),
            job "rscheme" ["scenario-dist-rscheme"] ["scenarios/dist/prepare"] [],
            job "metadata" ["scenario-dist-metadata"] ["scenarios/dist/prepare"] [],
            job "installer" ["scenario-dist-installer"] ["scenarios/dist/archives"] [],
