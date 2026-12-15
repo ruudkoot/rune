@@ -73,7 +73,7 @@ struct
           ["hs/types/derive/module"]),
      one ("HD02", "deriving", "a derived instance's context too wide: each parameter's, not the fields' types' (10.1)",
           "infer.sml", "else List.map (fn f => {cls = cls, tys = [f]}) fields",
-          "else List.map (fn f => {cls = cls, tys = [f]}) (fields @ List.tabulate (vars, T.TGen))",
+          "else List.map (fn f => {cls = cls, tys = [f]}) (fields @ List.filter (fn T.TGen _ => true | _ => false) (List.concat (List.map gensOf head)))",
           ["hs/types/derive/module"]),
      (* the roadmap's seeds for types and classes (M16), in F's checker, each
         seen by HsLint's second inference or its replay, as M16's done-when
@@ -88,14 +88,19 @@ struct
           "infer.sml", "if not simple orelse not (List.exists numeric classes) orelse not (List.all isStandard classes) then false",
           "if not simple orelse not (List.all isStandard classes) then false",
           ["hs/hslint/dump/ambiguous"]),
+     (* since M22 the checker finds a superclass's dictionary itself
+        (throughSupers), not by HsClasses.superPath, which the desugarer
+        alone takes now *)
      one ("HK04", "checker", "a superclass path wrong: the path to a superclass drops its steps (4.3.1)",
-          "classes.sml", "| (d, NONE) => Option.map (fn p => c :: p) (superPath (env, d, s)))",
-          "| (d, NONE) => Option.map (fn p => p) (superPath (env, d, s)))",
+          "infer.sml", "case throughSupers (p, (q, ISuper (d, #cls g, s))) of", "case throughSupers (p, (q, d)) of",
           ["hs/hslint/dump/dicts"]),
      one ("HK05", "checker", "a method slot swapped: a class's methods reversed, and its dictionary's slots with them (D31)",
           "infer.sml", "methods = List.map #1 methods, kinds = kinds,", "methods = List.rev (List.map #1 methods), kinds = kinds,",
           ["hs/hslint/dump/dicts"]),
-     one ("HD03", "deriving", "a derived Ord's and Ix's constructor positions are bare literals, which the module's default types",
+     (* an enumeration's positions are its tags since D42 (con_tag), so the
+        literals are a derived Ord's of a type of fields, which
+        tests/hs/types/derive's NoDefault holds *)
+     one ("HD03", "deriving", "a derived Ord's constructor positions are bare literals, which the module's default types",
           "derive.sml",
           "fun tag x =\n        e (A.ESig (e (A.EParen (ecase (x, ListPair.map (fn (c, i) => alt (pany c, int i))\n" ^
           "                                             (constrs, List.tabulate (length constrs, fn i => i))))),\n" ^

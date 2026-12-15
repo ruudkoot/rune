@@ -264,6 +264,14 @@ struct
       {verdict = verdict, make = make, out = out}
     end
 
+  (* the targets the jobs a mutant names need beside bin/rhc's, which the
+     runs in its tree do not make (runJob), so that its own job needs them
+     (Test.needs) and the run that holds it makes them in the root, which
+     the tree's links reach: the round trips' bin/rune-hs-syntax
+     (HsRoundtrip), which a parser mutant's jobs run *)
+  fun targetsOf (m : mutant) =
+    if List.exists (String.isPrefix "hs/roundtrip/") (#caughtBy m) then ["bin/rune-hs-syntax", "bin/runevm"] else []
+
   (* of the runs of a mutant's jobs, the first that made or lacked a target:
      why its verdict is ERROR, neither a catch nor a pass *)
   fun unmade (ran : (string * ran) list) =
@@ -536,7 +544,7 @@ struct
                 (goodTest ("good", ["hs-mutants-good"], ["hs-mutants/prepare"], 1500)
                  :: job ("tree", ["hs-mutants-tree-check"], [], 1500)
                  :: job ("baseline", ["hs-mutants-baseline-check"], [], 1500)
-                 :: List.map (fn i => job (i, ["hs-mutant", i], ["hs-mutants/good"], 2500)) ms
+                 :: List.map (fn i => Test.needs (targetsOf (named i)) (job (i, ["hs-mutant", i], ["hs-mutants/good"], 2500))) ms
                  @ [job ("final", ["hs-mutants-final"], List.map (fn i => "hs-mutants/" ^ i) ms, 300)]))))
         components
     end

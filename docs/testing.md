@@ -2163,8 +2163,9 @@ A difference fails its job unless a line of the file `EXPECT`
 
 DECISION one of the roadmap's decided exceptions (`D6`, `D8`, `D11`,
 `D13a`, `D21`, `D22`, `D26`, `D29`, `D42`, `D43`, `D44`, `D45`, `D46`,
-`D47`, `M18` for the two checker defects of the owner's answer 2, and
-`M31a` for the merge of master that moved rhc's bytecode), ITEM-GLOB a
+`D47`, `M18` for the two checker defects of the owner's answer 2,
+`M31a` for the merge of master that moved rhc's bytecode, and `R162` for
+the owner's word on real literals Mid did not read), ITEM-GLOB a
 glob of *Expectations* over the items, and PARTS those the line lets move,
 by commas, or `*`. Each decision may move only its own parts at all: D11
 `stderr` alone, its hint line, never a verdict or a byte; D6 `stdout`
@@ -2178,10 +2179,12 @@ boxed newtype, whose programs 98's lint refused before; D45 `bytes` and
 `bytes`, a record update of a type whose parameter no updated field has,
 whose programs Core's check refused before; D47 `status`, `stderr` and
 `bytes`, a data type's parameter whose kind a later declaration of its
-group or its context fixes, whose programs Core's check refused before; a
-line that asks more is refused, and a decision not in the list is refused
-too, since a move no decision names is the owner's. So the D11 change
-of M5 runs with a file of one line,
+group or its context fixes, whose programs Core's check refused before;
+R162 `status`, `stderr` and `bytes`, a real literal out of `Float`'s range
+or of over 64 characters, on which rhc stopped before (the owner,
+2026-12-15); a line that asks more is refused, and a decision not in the
+list is refused too, since a move no decision names is the owner's. So
+the D11 change of M5 runs with a file of one line,
 
     D11 | errors/* | stderr | the hint line in 98's refusals
 
