@@ -1,0 +1,7 @@
+R (R 'c')
+R (Right 'm')
+Right (Left True)
+P (P 1 True) 'p'
+(Left 3,L 1,Left 'x',Left False)
+(Left 4,Right False)
+Just [1]

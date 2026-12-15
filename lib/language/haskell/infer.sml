@@ -4557,7 +4557,17 @@ struct
       val decls = List.concat (List.map declsOf unit)
       (* kinds, then the type constructors, classes, constructors *)
       val typeDecls = List.filter (fn (_, A.D (_, x)) => case x of A.DData _ => true | A.DNewtype _ => true | A.DType _ => true
-                                                                 | A.DClass _ => true | _ => false) decls
+                                                                 | A.DClass _ => true | A.DKindSig _ => true | _ => false) decls
+      (* each module's language by its file, for LiberalTypeSynonyms *)
+      val () =
+        let
+          val byFile =
+            List.foldl (fn ({ast = A.Module ({span = {file, ...}, ...}, _), language, ...} : module_, s) =>
+                          M.insert (s, file, language))
+              M.empty unit
+        in
+          K.setLanguages (fn f => M.find (byFile, f))
+        end
       val {env = tenv, classKinds, errors = kerrs} = K.infer {env = #tycons (!genv), classKind = classKindOf, decls = typeDecls}
       val () = List.app err kerrs
       val () = let val {values, classes, cons, fields, methods, specified, ...} = !genv

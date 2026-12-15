@@ -1,0 +1,1 @@
+the kind signature of `Box`, * -> *, leaves the kind * -> * after its declaration's 0 parameters, where a data type's kind ends in *

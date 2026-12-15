@@ -106,8 +106,9 @@ struct
      its roles' modules are the ones its Prelude's code imports (T10:7543,
      8422; D23). Its modules join `modules` as the roadmap's M12 to M16 write
      them: the four printed modules (M12), the nine continuing ones (M13),
-     Data.Bits, Data.Int and Data.Word (M14), and Data.String,
-     OverloadedStrings' class, which is no module of the Report (M22c); of
+     Data.Bits, Data.Int and Data.Word (M14), Data.String, OverloadedStrings'
+     class, which is no module of the Report (M22c), and Data.Kind, the name
+     of the kind of types, which is none either (M19g); of
      the runtime layer it takes 2010's part too, hidden as the rest *)
   val haskell2010 : descriptor =
     {names = {prefix = "haskell2010", prelude = "Prelude", text = "PreludeText", ix = "Data.Ix", ratio = "Data.Ratio",
@@ -116,7 +117,7 @@ struct
      sources = [{dir = "haskell2010", modules = NONE}, {dir = runtime, modules = SOME (runtimeCommon @ ["PreludeRuntime2010"])}],
      hidden = #hidden haskell98 @ ["PreludeRuntime2010"], leaves = leaves2010,
      modules = ["Control.Monad", "Data.Array", "Data.Bits", "Data.Char", "Data.Complex", "Data.Int", "Data.Ix",
-                "Data.List", "Data.Maybe", "Data.Ratio", "Data.String", "Data.Word", "Numeric", "System.Environment",
+                "Data.Kind", "Data.List", "Data.Maybe", "Data.Ratio", "Data.String", "Data.Word", "Numeric", "System.Environment",
                 "System.Exit", "System.IO", "System.IO.Error"]}
 
   (* the program's library *)

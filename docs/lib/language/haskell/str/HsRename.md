@@ -24,7 +24,7 @@ What each means is on [`HS_RENAME`](../sig/HS_RENAME.md); the types are this str
 | --- | --- | --- |
 | type | [`fixity`](../sig/HS_RENAME.md#type-fixity) | `HsAst.fixity * int` |
 | type | [`renamed`](../sig/HS_RENAME.md#type-renamed) | `{errors : ({file : string, start : int, stop : int} * string) list, localFixities : fixity HsStringMap.map, module : HsAst.module}` |
-| val | [`rename`](../sig/HS_RENAME.md#val-rename) | `{defOf : string -> {arity : int, entity : {home : string, name : string, space : HsModules.space}, parent : {home : string, name : string, space : HsModules.space} option, sort : HsModules.sort, span : {file : string, start : int, stop : int}} option, fieldsOf : string -> string list option, id : string, language : HsLanguage.t, scope : {home : string, name : string, space : HsModules.space} list HsStringMap.map} -> HsAst.module -> renamed` |
+| val | [`rename`](../sig/HS_RENAME.md#val-rename) | `{defOf : string -> {arity : int, entity : {home : string, name : string, space : HsModules.space}, parent : {home : string, name : string, space : HsModules.space} option, sort : HsModules.sort, span : {file : string, start : int, stop : int}} option, fieldsOf : string -> string list option, id : string, language : HsLanguage.t, scope : {home : string, name : string, space : HsModules.space} list HsStringMap.map, withheld : {home : string, name : string, space : HsModules.space} list} -> HsAst.module -> renamed` |
 | val | [`topFixities`](../sig/HS_RENAME.md#val-topfixities) | `string * HsAst.module -> (string * fixity) list` |
 
 ---

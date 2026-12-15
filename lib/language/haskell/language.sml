@@ -32,11 +32,13 @@ struct
     | GeneralizedNewtypeDeriving
     | HexFloatLiterals
     | HierarchicalModules
+    | ImplicitPrelude
     | ImportQualifiedPost
     | InstanceSigs
     | KindSignatures
     | LambdaCase
     | LexicalNegation
+    | LiberalTypeSynonyms
     | MonoLocalBinds
     | MonomorphismRestriction
     | MultiParamTypeClasses
@@ -58,12 +60,14 @@ struct
     | ScopedTypeVariables
     | ShebangLine
     | StandaloneDeriving
+    | StandaloneKindSignatures
     | StarIsType
     | Strict
     | StrictData
     | TraditionalRecordSyntax
     | TupleSections
     | TypeApplications
+    | TypeOperators
     | TypeSynonymInstances
     | UndecidableInstances
     | UnicodeSyntax
@@ -110,11 +114,13 @@ struct
     | GeneralizedNewtypeDeriving => "GeneralizedNewtypeDeriving"
     | HexFloatLiterals => "HexFloatLiterals"
     | HierarchicalModules => "HierarchicalModules"
+    | ImplicitPrelude => "ImplicitPrelude"
     | ImportQualifiedPost => "ImportQualifiedPost"
     | InstanceSigs => "InstanceSigs"
     | KindSignatures => "KindSignatures"
     | LambdaCase => "LambdaCase"
     | LexicalNegation => "LexicalNegation"
+    | LiberalTypeSynonyms => "LiberalTypeSynonyms"
     | MonoLocalBinds => "MonoLocalBinds"
     | MonomorphismRestriction => "MonomorphismRestriction"
     | MultiParamTypeClasses => "MultiParamTypeClasses"
@@ -136,12 +142,14 @@ struct
     | ScopedTypeVariables => "ScopedTypeVariables"
     | ShebangLine => "ShebangLine"
     | StandaloneDeriving => "StandaloneDeriving"
+    | StandaloneKindSignatures => "StandaloneKindSignatures"
     | StarIsType => "StarIsType"
     | Strict => "Strict"
     | StrictData => "StrictData"
     | TraditionalRecordSyntax => "TraditionalRecordSyntax"
     | TupleSections => "TupleSections"
     | TypeApplications => "TypeApplications"
+    | TypeOperators => "TypeOperators"
     | TypeSynonymInstances => "TypeSynonymInstances"
     | UndecidableInstances => "UndecidableInstances"
     | UnicodeSyntax => "UnicodeSyntax"
@@ -172,13 +180,15 @@ struct
                 DerivingVia, DisambiguateRecordFields, DoAndIfThenElse, DuplicateRecordFields, EmptyDataDecls,
                 EmptyDataDeriving, ExplicitForAll, FieldSelectors, FlexibleContexts, FlexibleInstances,
                 ForeignFunctionInterface, FunctionalDependencies, GADTSyntax, GeneralizedNewtypeDeriving,
-                HexFloatLiterals, HierarchicalModules, ImportQualifiedPost, InstanceSigs, KindSignatures, LambdaCase,
-                LexicalNegation, MonoLocalBinds, MonomorphismRestriction, MultiParamTypeClasses, MultilineStrings,
-                NPlusKPatterns, NamedFieldPuns, NegativeLiterals, NondecreasingIndentation, NumDecimals,
-                NumericUnderscores, OrPatterns, OverlappingInstances, OverloadedStrings, ParallelListComp,
-                PatternGuards, PostfixOperators, RecordWildCards, RelaxedPolyRec, ScopedTypeVariables, ShebangLine,
-                StandaloneDeriving, StarIsType, Strict, StrictData, TraditionalRecordSyntax, TupleSections,
-                TypeApplications, TypeSynonymInstances, UndecidableInstances, UnicodeSyntax, ViewPatterns]
+                HexFloatLiterals, HierarchicalModules, ImplicitPrelude, ImportQualifiedPost, InstanceSigs,
+                KindSignatures, LambdaCase, LexicalNegation, LiberalTypeSynonyms, MonoLocalBinds,
+                MonomorphismRestriction, MultiParamTypeClasses, MultilineStrings, NPlusKPatterns, NamedFieldPuns,
+                NegativeLiterals, NondecreasingIndentation, NumDecimals, NumericUnderscores, OrPatterns,
+                OverlappingInstances, OverloadedStrings, ParallelListComp, PatternGuards, PostfixOperators,
+                RecordWildCards, RelaxedPolyRec, ScopedTypeVariables, ShebangLine, StandaloneDeriving,
+                StandaloneKindSignatures, StarIsType, Strict, StrictData, TraditionalRecordSyntax, TupleSections,
+                TypeApplications, TypeOperators, TypeSynonymInstances, UndecidableInstances, UnicodeSyntax,
+                ViewPatterns]
       fun insert (f, []) = [f]
         | insert (f, g :: gs) = if String.< (featureName f, featureName g) then f :: g :: gs else g :: insert (f, gs)
     in
@@ -257,7 +267,7 @@ struct
      row ("GeneralizedNewtypeDeriving", S, S, [], NONE),
      row ("HexFloatLiterals", S, S, [], NONE),
      row ("ImplicitParams", U, U, [], NONE),
-     row ("ImplicitPrelude", S, U, [], NONE),
+     row ("ImplicitPrelude", S, S, [], NONE),
      row ("ImplicitStagePersistence", I, U, [], NONE),
      row ("ImportQualifiedPost", S, S, [], NONE),
      row ("ImpredicativeTypes", U, U, [(true, "RankNTypes")], NONE),
@@ -268,7 +278,7 @@ struct
      row ("KindSignatures", S, S, [], NONE),
      row ("LambdaCase", S, S, [], NONE),
      row ("LexicalNegation", S, S, [], NONE),
-     row ("LiberalTypeSynonyms", U, U, [(true, "ExplicitForAll")], NONE),
+     row ("LiberalTypeSynonyms", S, S, [(true, "ExplicitForAll")], NONE),
      row ("LinearTypes", U, U, [(true, "MonoLocalBinds")], NONE),
      row ("ListTuplePuns", U, U, [], NONE),
      row ("MagicHash", U, U, [], NONE),
@@ -320,7 +330,7 @@ struct
      row ("RoleAnnotations", U, U, [], NONE),
      row ("ScopedTypeVariables", S, S, [(true, "ExplicitForAll")], NONE),
      row ("StandaloneDeriving", S, S, [], NONE),
-     row ("StandaloneKindSignatures", U, U, [(false, "CUSKs")], NONE),
+     row ("StandaloneKindSignatures", S, S, [(false, "CUSKs")], NONE),
      row ("StarIsType", S, S, [], NONE),
      row ("StaticPointers", U, U, [], NONE),
      row ("Strict", S, S, [(true, "StrictData")], NONE),
@@ -338,7 +348,7 @@ struct
      row ("TypeFamilyDependencies", U, U, [(true, "TypeFamilies")], NONE),
      row ("TypeInType", I, U, [(true, "DataKinds"), (true, "PolyKinds"), (true, "KindSignatures")],
           SOME (BothForms, "use DataKinds+PolyKinds")),
-     row ("TypeOperators", U, U, [(true, "ExplicitNamespaces")], NONE),
+     row ("TypeOperators", S, S, [(true, "ExplicitNamespaces")], NONE),
      row ("TypeSynonymInstances", S, S, [], NONE),
      row ("UnboxedSums", U, U, [], NONE),
      row ("UnboxedTuples", U, U, [(true, "UnboxedSums")], NONE),
@@ -361,9 +371,9 @@ struct
   (* ---- Languages ---- *)
 
   (* the rules of the Reports that both editions have: DatatypeContexts,
-     FieldSelectors, StarIsType and TraditionalRecordSyntax are features,
-     whose No forms rhc implements (M19), and MonomorphismRestriction (M27);
-     the others rhc cannot yet turn off, names with no feature (D4) *)
+     FieldSelectors, ImplicitPrelude, StarIsType and TraditionalRecordSyntax
+     are features, whose No forms rhc implements (M19), and so is
+     MonomorphismRestriction (M27): every one of them is a feature (D4) *)
   val reportRules = ["DatatypeContexts", "FieldSelectors", "ImplicitPrelude", "MonomorphismRestriction", "StarIsType",
                      "TraditionalRecordSyntax"]
 

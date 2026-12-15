@@ -20,6 +20,9 @@ struct
      fields, by its key (RecordWildCards) *)
   val language = ref (HsLanguage.ofEdition HsLanguage.Haskell98)
   val theFieldsOf : (string -> string list option) ref = ref (fn _ => NONE)
+  (* what the Prelude's implicit import would have put in scope where
+     NoImplicitPrelude left it out (D11's hint) *)
+  val theWithheld : Mo.entity list ref = ref []
 
   fun on f = HsLanguage.has (!language, f)
 
@@ -87,11 +90,20 @@ struct
                   (case wants of SOME w => "\n" ^ HsLanguage.hint (!language, HsLanguage.One w) | NONE => ""))
   fun ambiguous (a, q, es) = ambiguousFor (a, q, es, NONE)
 
+  (* a name the Prelude's implicit import would have put in scope, as
+     itself or as `Prelude.x`, where NoImplicitPrelude left it out *)
+  fun withheld (space, {qual, name} : A.qname) =
+    (qual = "" orelse qual = "Prelude") andalso
+    List.exists (fn (e : Mo.entity) => #space e = space andalso #name e = name) (!theWithheld)
+
   (* the one entity of those a name stands for *)
   fun chosen (space, n as A.Name (a, q as {name, ...}), es) : A.name * Mo.entity option =
     case es of
       [e] => (A.Name (a, {qual = #home e, name = #name e}), SOME e)
-    | [] => (err (#span a, what (space, name) ^ " `" ^ A.nameText q ^ "` is not in scope"); (n, NONE))
+    | [] => (err (#span a, what (space, name) ^ " `" ^ A.nameText q ^ "` is not in scope" ^
+                           (if withheld (space, q) then "\n" ^ HsLanguage.hint (!language, HsLanguage.One "ImplicitPrelude")
+                            else ""));
+             (n, NONE))
     | _ => (ambiguous (a, q, es); (n, NONE))
 
   (* A name in an expression, a pattern's head or a type: a local first,
@@ -124,6 +136,35 @@ struct
   (* a binder of the top level: its entity *)
   fun topName (A.Name (a, {name, ...})) = A.Name (a, {qual = !home, name = name})
 
+  (* ---- kinds ---- *)
+
+  (* Is the entity Data.Kind's `Type`, a module of the library's? A module
+     of the program, whose identity is its name, is not. *)
+  fun isKindType ({home, name, ...} : Mo.entity) = name = "Type" andalso String.isSuffix ":Data.Kind" home
+
+  (* A kind of the Report's forms, `*` for a name that is Data.Kind's
+     `Type`, by the entity it resolves to and never by its spelling, so
+     that `K.Type` and a re-export of it are too; any other type refused,
+     as no kind but `*` and arrows exists without DataKinds (M19g) *)
+  fun kind (A.K (a, x)) =
+    A.K (a,
+      case x of
+        A.KStar => x
+      | A.KFun (k1, k2) => A.KFun (kind k1, kind k2)
+      | A.KParen k => A.KParen (kind k)
+      | A.KCon n =>
+          (case resolve (Mo.Type, M.empty, n) of
+             (_, SOME e) =>
+               if isKindType e then A.KStar
+               else (err (spanOf n, "`" ^ textOf n ^ "` in a kind, " ^ Mo.moduleName (#home e) ^ "'s `" ^ #name e ^
+                                    "`, a type and not Data.Kind's `Type`, the kind of types\n" ^
+                                    HsLanguage.hint (!language, HsLanguage.One "DataKinds"));
+                     A.KStar)
+           | (_, NONE) => A.KStar))
+
+  (* a head's binders, their kinds as above *)
+  fun headBinders vs = List.map (fn A.Kinded (a, n, k) => A.Kinded (a, n, kind k) | b => b) vs
+
   (* ---- types ---- *)
 
   fun ty (A.T (a, x)) =
@@ -136,8 +177,13 @@ struct
       | A.TList t => A.TList (ty t)
       | A.TTuple ts => A.TTuple (List.map ty ts)
       | A.TParen t => A.TParen (ty t)
-      | A.TSig (t, k) => A.TSig (ty t, k)
-      | A.TForall (bs, c, t) => A.TForall (bs, Option.map ty c, ty t))
+      | A.TSig (t, k) => A.TSig (ty t, kind k)
+      | A.TForall (bs, c, t) => A.TForall (bs, Option.map ty c, ty t)
+      (* TypeOperators: an operator a type constructor, one in backquotes
+         that is a variable's a type variable, for HsFixity *)
+      | A.TSeq items => A.TSeq (List.map (fn A.TA t => A.TA (ty t)
+                                           | A.TO (A.ConOp n) => A.TO (A.ConOp (tyName n))
+                                           | item => item) items))
 
   fun context c = Option.map ty c
 
@@ -811,6 +857,25 @@ struct
     if isDefined (Mo.Value, n) then topName n
     else (err (spanOf n, whatFor ^ " for `" ^ nameOf n ^ "`, which the module does not define"); n)
 
+  (* a fixity declaration's operator: a value of the module's, or under
+     TypeOperators a type's, whose fixity a constructor of its name shares
+     (HsFixity); without it a type's is refused as before, with D11's
+     hint *)
+  fun topFixed n =
+    if isDefined (Mo.Value, n) then topName n
+    else if isDefined (Mo.Type, n) andalso on HsLanguage.TypeOperators then topName n
+    else
+      (err (spanOf n, "a fixity declaration for `" ^ nameOf n ^ "`, which the module does not define" ^
+                      (if isDefined (Mo.Type, n) then "\n" ^ HsLanguage.hint (!language, HsLanguage.One "TypeOperators")
+                       else ""));
+       n)
+
+  (* the types a standalone kind signature gives kinds, each a type of the
+     module's (StandaloneKindSignatures) *)
+  fun kindSigned n =
+    if isDefined (Mo.Type, n) then topName n
+    else (err (spanOf n, "a kind signature for `" ^ nameOf n ^ "`, which the module does not declare"); n)
+
   (* a field's mark: none is strict under StrictData (`strict.rst`), so
      that the stages after see `!` or not *)
   fun strict (m, t) = (case m of A.Unmarked => if on HsLanguage.StrictData then A.Strict else A.Unmarked | _ => m, ty t)
@@ -914,16 +979,16 @@ struct
       case x of
         A.DSig (vs, c, t) => A.DSig (List.map (fn v => topOwned (v, "a type signature")) vs, context c, ty t)
       | A.DFixity (f, p, ops) =>
-          A.DFixity (f, p, List.map (fn A.VarOp n => A.VarOp (topOwned (n, "a fixity declaration"))
-                                      | A.ConOp n => A.ConOp (topOwned (n, "a fixity declaration"))) ops)
+          A.DFixity (f, p, List.map (fn A.VarOp n => A.VarOp (topFixed n) | A.ConOp n => A.ConOp (topFixed n)) ops)
       | A.DFun (f, r) => let val (f', r') = equation (M.empty, topName) (f, r) in A.DFun (f', r') end
       | A.DPat (p, r) => A.DPat (renamer (topName, fn _ => exp M.empty) p, rhs M.empty r)
-      | A.DType (c, vs, t) => A.DType (topName c, vs, ty t)
-      | A.DData (cx, c, vs, cs, d) => A.DData (context cx, topName c, vs, List.map (constr c) cs, deriving d)
-      | A.DNewtype (cx, c, vs, k, d) => A.DNewtype (context cx, topName c, vs, newConstr c k, deriving d)
-      | A.DClass (cx, c, vs, body) =>
+      | A.DType (c, vs, t) => A.DType (topName c, headBinders vs, ty t)
+      | A.DKindSig (cs, k) => A.DKindSig (List.map kindSigned cs, kind k)
+      | A.DData (cx, c, vs, cs, d) => A.DData (context cx, topName c, headBinders vs, List.map (constr c) cs, deriving d)
+      | A.DNewtype (cx, c, vs, k, d) => A.DNewtype (context cx, topName c, headBinders vs, newConstr c k, deriving d)
+      | A.DClass (cx, c, (vs, fds), body) =>
           let val cls = SOME {space = Mo.Type, home = !home, name = nameOf c}
-          in A.DClass (context cx, topName c, vs, Option.map (fn ds => classBody (cls, ds)) body) end
+          in A.DClass (context cx, topName c, (headBinders vs, fds), Option.map (fn ds => classBody (cls, ds)) body) end
       | A.DInstance (ov, cx, c, ts, body) =>
           let val (c', cls) = resolve (Mo.Type, M.empty, c)
           in A.DInstance (ov, context cx, c', List.map ty ts, Option.map (fn ds => instanceBody (cls, ds)) body) end
@@ -1036,6 +1101,16 @@ struct
                   s (fixNames body)
             | (_, s) => s)
           topFix decls
+      (* one kind signature for a type (StandaloneKindSignatures) *)
+      val _ =
+        List.foldl
+          (fn (A.D (_, A.DKindSig (cs, _)), s) =>
+                List.foldl (fn (n, s) =>
+                              if M.member (s, nameOf n) then (err (spanOf n, "a second kind signature for `" ^ nameOf n ^ "`"); s)
+                              else M.insert (s, nameOf n, ()))
+                  s cs
+            | (_, s) => s)
+          M.empty decls
     in
       ignore (List.foldl one (seenV, M.empty) decls);
       checkSignatures decls
@@ -1097,10 +1172,12 @@ struct
       List.map one ds
     end
 
-  fun rename {id, scope, defOf, language = lang, fieldsOf} (A.Module (a, {name, exports, imports, decls})) : renamed =
+  fun rename {id, scope, defOf, language = lang, fieldsOf, withheld} (A.Module (a, {name, exports, imports, decls}))
+             : renamed =
     let
       val () = (errors := []; counter := 0; localFix := M.empty; home := id; theScope := scope; theDefOf := defOf;
-                language := lang; theFieldsOf := fieldsOf; theQualifiers := NONE; madeStop := #stop (#span a))
+                language := lang; theFieldsOf := fieldsOf; theWithheld := withheld; theQualifiers := NONE;
+                madeStop := #stop (#span a))
       val decls = topWild decls
       val () = checkTop decls
       val decls' = List.map topDecl decls
@@ -1109,7 +1186,7 @@ struct
                     errors = List.rev (!errors)}
     in
       errors := []; localFix := M.empty; theScope := M.empty; theDefOf := (fn _ => NONE); theFieldsOf := (fn _ => NONE);
-      theQualifiers := NONE;
+      theWithheld := []; theQualifiers := NONE;
       result
     end
 
