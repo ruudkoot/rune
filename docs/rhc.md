@@ -625,6 +625,40 @@ after a pattern in parentheses and a statement `p :: t <- e`
 (ScopedTypeVariables); a signature in an instance (InstanceSigs); and
 4.3.1's and 4.3.4's ambiguous types (AllowAmbiguousTypes).
 
+ExistentialQuantification (the haskell2010 roadmap's M25), off in both
+editions, turns on ExplicitForAll, and lets a constructor of `data` begin
+`forall a b.`, binding variables that are not its type's parameters (one
+named as a parameter hides it), with a context on them: `data Showable =
+forall a. Show a => MkShowable a`. A pattern of such a constructor, in a
+`case`'s alternative, a function's clause, a lambda, a statement `p <- e`
+of `do`, a comprehension's generator or a pattern guard, makes each type
+it hides a rigid type of its own and its context given, in a scope one
+level deeper around what the pattern scopes; at the scope's end what was
+wanted of a hidden type must follow from that context, and a hidden type
+that would leave the scope, in the type the scope gives or the
+environment's, is refused by the checker's watch (Laeufer and Odersky's
+escape check). The pattern may stand under a bang pattern, as a view's
+result or within a signature's pattern (M19f, M24). Refused as GHC refuses
+them: a pattern binding of such a constructor and a lazy pattern of one,
+a view's too, a `newtype`'s constructor that hides a type, and an instance
+derived for a type with one; refused by rhc's rule that an or-pattern's
+alternative binds nothing, one that takes such a constructor apart. Refused where
+GHC accepts them: a constructor's context on a parameter of its type (a
+GADT's local given, the roadmap's T4b, D37's (i)), a hidden type of a kind
+other than `*`, a record constructor that hides types (the roadmap refuses
+an existential's selectors; rhc its record syntax whole) and `K {}` that
+builds one, and such a constructor in a type with a datatype context. A type
+argument (TypeApplications, in a module of 2010) names such a constructor's
+type's parameters and then the types it hides in its `forall`'s order, one
+no field has among them, as GHC's. In Core a constructor's existentials are
+its fields' free type variables beyond its type's parameters, its
+context's dictionaries its first fields, and a `case` binds them by an
+AltConEx alternative, which the simplifier does not reduce against a known
+constructor; the matcher takes the clauses of such a pattern in the
+Report's order. In Mid a hidden type is unit, the fields
+of that type cast at construction (`unsafe_cast`). HsLint checks the same
+by its own rules, Laeufer 1996's CONS and PAT with the escape check.
+
 A unit's key holds each member's set in a canonical form, without the
 edition, and Haskell 98's own set as nothing (D9): a store or a snapshot of
 Haskell 98's keeps its keys, two spellings of one set share a unit, and no

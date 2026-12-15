@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`CORE`](../sig/CORE.md) |
 | Status | required |
-| Members | 21 |
+| Members | 22 |
 | Tests | not listed |
 | Source | [lib/language/haskell/core.sml](../../../../../lib/language/haskell/core.sml) |
 
@@ -24,7 +24,7 @@ What each means is on [`CORE`](../sig/CORE.md); the types are this structure's o
 
 |  | Member | Is |
 | --- | --- | --- |
-| datatype | [`alt`](../sig/CORE.md#type-alt) | `AltCon` &#124; `AltLit` &#124; `AltUTuple` &#124; `AltDefault` |
+| datatype | [`alt`](../sig/CORE.md#type-alt) | `AltCon` &#124; `AltConEx` &#124; `AltLit` &#124; `AltUTuple` &#124; `AltDefault` |
 | datatype | [`arg`](../sig/CORE.md#type-arg) | `TyArg` &#124; `ValArg` |
 | datatype | [`atom`](../sig/CORE.md#type-atom) | `Var` &#124; `Lit` |
 | datatype | [`binder`](../sig/CORE.md#type-binder) | `TyBinder` &#124; `ValBinder` |
@@ -38,6 +38,7 @@ What each means is on [`CORE`](../sig/CORE.md); the types are this structure's o
 | val | [`builtinData`](../sig/CORE.md#val-builtindata) | `program` |
 | val | [`builtinTypes`](../sig/CORE.md#val-builtintypes) | `(string * kind) list` |
 | val | [`equalTy`](../sig/CORE.md#val-equalty) | `ty * ty -> bool` |
+| val | [`existentials`](../sig/CORE.md#val-existentials) | `(string * kind) list * ty list -> (string * kind) list` |
 | val | [`freeTyVars`](../sig/CORE.md#val-freetyvars) | `ty -> string list` |
 | val | [`isEval`](../sig/CORE.md#val-iseval) | `ty -> bool` |
 | val | [`lamTy`](../sig/CORE.md#val-lamty) | `binder list * ty -> ty` |

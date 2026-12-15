@@ -355,7 +355,8 @@ struct
             | Let (_, t, r, b) => ty (t, exp (r, exp (b, acc)))
             | LetRec (bs, b) => List.foldl (fn ((_, t, r), acc) => ty (t, exp (r, acc))) (exp (b, acc)) bs
             | Case (sc, _, alts) =>
-                List.foldl (fn (AltCon (_, _, r), acc) => exp (r, acc) | (AltLit (_, r), acc) => exp (r, acc)
+                List.foldl (fn (AltCon (_, _, r), acc) => exp (r, acc) | (AltConEx (_, _, _, r), acc) => exp (r, acc)
+                             | (AltLit (_, r), acc) => exp (r, acc)
                              | (AltUTuple (_, r), acc) => exp (r, acc) | (AltDefault r, acc) => exp (r, acc))
                            (exp (sc, acc)) alts
             | Con (_, ts, _) => List.foldl ty acc ts
@@ -691,6 +692,14 @@ struct
                       val args = #2 (spine st)
                       val fs = instFields (params, args, fields)
                     in typeOf (ListPair.foldl (fn (x, f, env) => bindVal (env, x, {rep = Erased, ty = f, arity = 0})) env' (xs, fs)) rhs end
+                | altTy (AltConEx (c, ts, xs, rhs)) =
+                    (* M25: the hidden types bound, Mid's unit *)
+                    let
+                      val {params, fields, ...} = conInfo c
+                      val args = #2 (spine st)
+                      val fs = instFields (params @ existentials (params, fields), args @ List.map TVar ts, fields)
+                      val envT = List.foldl (fn (a, env) => bindTyvar (env, a, "unit")) env' ts
+                    in typeOf (ListPair.foldl (fn (x, f, env) => bindVal (env, x, {rep = Erased, ty = f, arity = 0})) envT (xs, fs)) rhs end
                 | altTy (AltUTuple (xs, rhs)) =
                     (case st of
                        TUTuple ts => typeOf (ListPair.foldl (fn (x, t, env) => bindVal (env, x, {rep = Erased, ty = t, arity = 0})) env' (xs, ts)) rhs
@@ -703,7 +712,7 @@ struct
                 t :: rest => if List.all (fn u => sub (u, t)) rest then stripEval t else relax t
               | [] => raise Fail "CoreToMid: a case with no alternative"
             end
-        | Con (c, tys, _) => apply (TCon (#tycon (conInfo c)), tys)
+        | Con (c, tys, _) => apply (TCon (#tycon (conInfo c)), List.take (tys, length (#params (conInfo c))))
         | Prim (p, tys, atoms) =>
             (case CorePrim.find p of
                SOME {ty, ...} => applyTy (ty, List.map TyArg tys @ List.map ValArg atoms)
@@ -860,7 +869,7 @@ struct
          | LetRec (bs, b) => (List.app (fn (_, _, r) => walk f r) bs; walk f b)
          | Case (s, _, alts) =>
              (walk f s;
-              List.app (fn AltCon (_, _, r) => walk f r | AltLit (_, r) => walk f r
+              List.app (fn AltCon (_, _, r) => walk f r | AltConEx (_, _, _, r) => walk f r | AltLit (_, r) => walk f r
                          | AltUTuple (_, r) => walk f r | AltDefault r => walk f r) alts)
          | Cast (b, _) => walk f b
          | _ => ())
@@ -1472,10 +1481,13 @@ struct
                      SOME {shape = DataT cs, params, name} =>
                        let
                          val T = valTy env st
-                         fun conBranch (env, k, xs, rhs, c) =
+                         fun conBranch (env, k, ts, xs, rhs, c) =
                            let
                              val {tag, fields, ...} = conInfo k
-                             val fs = instFields (params, args, fields)
+                             (* M25: an existential constructor's hidden types are Mid's unit here *)
+                             val exs = existentials (params, fields)
+                             val env = List.foldl (fn (a, env) => bindTyvar (env, a, "unit")) env ts
+                             val fs = instFields (params @ exs, args @ List.map TVar ts, fields)
                              val n = length fs
                              fun withArg body =
                                case n of
@@ -1490,12 +1502,13 @@ struct
                              if List.all (fn x => x = "_") xs then exp (env, rhs, c)
                              else withArg (fn field => bindFields (env, xs, fs, field, fn env' => exp (env', rhs, c)))
                            end
-                         val conAlts = List.mapPartial (fn AltCon (k, xs, rhs) => SOME (k, xs, rhs) | _ => NONE) alts
+                         val conAlts = List.mapPartial (fn AltCon (k, xs, rhs) => SOME (k, [], xs, rhs)
+                                                         | AltConEx (k, ts, xs, rhs) => SOME (k, ts, xs, rhs) | _ => NONE) alts
                          (* every constructor an arm: the count of the
                             type's constructors, kept once a type *)
                          val exhaustive = case conAlts of
                                             [] => null cs
-                                          | (k, _, _) :: _ => length conAlts = #count (conInfo k)
+                                          | (k, _, _, _) :: _ => length conAlts = #count (conInfo k)
                          (* the tag of a constructor of no field, written as
                             Mid's constant: its arm alone, since Lower, at
                             -O0, would take the constant apart in the others
@@ -1503,11 +1516,11 @@ struct
                          val known = if String.isPrefix "(con0 " v then Int.fromString (String.extract (v, 6, NONE)) else NONE
                        in
                          case (cs, conAlts, known) of
-                           ([_], [(k, xs, rhs)], _) => conBranch (env, k, xs, rhs, c)
+                           ([_], [(k, ts, xs, rhs)], _) => conBranch (env, k, ts, xs, rhs, c)
                          | (_, [], _) => (case default () of SOME rhs => exp (env, rhs, c) | NONE => raise Fail "CoreToMid: no alternative")
                          | (_, _, SOME t) =>
-                             (case List.find (fn (k, _, _) => #tag (conInfo k) = t) conAlts of
-                                SOME (k, xs, rhs) => conBranch (env, k, xs, rhs, c)
+                             (case List.find (fn (k, _, _, _) => #tag (conInfo k) = t) conAlts of
+                                SOME (k, ts, xs, rhs) => conBranch (env, k, ts, xs, rhs, c)
                               | NONE => (case default () of SOME rhs => exp (env, rhs, c) | NONE => raiseBuiltin 0))
                          | _ =>
                              (* Mid's case on the tag (M29), whose switch Lower
@@ -1515,8 +1528,8 @@ struct
                                 where the arms are not every constructor *)
                              branching (env, c, fn c =>
                                let
-                                 val arms = List.map (fn (k, xs, rhs) => Join [Str ("(" ^ Int.toString (#tag (conInfo k)) ^ " "),
-                                                                               conBranch (env, k, xs, rhs, c), Str ")"])
+                                 val arms = List.map (fn (k, ts, xs, rhs) => Join [Str ("(" ^ Int.toString (#tag (conInfo k)) ^ " "),
+                                                                                   conBranch (env, k, ts, xs, rhs, c), Str ")"])
                                                      conAlts
                                  val otherwise =
                                    if exhaustive then []
@@ -1543,6 +1556,7 @@ struct
       (* ---- Constructors ---- *)
 
       and con (env, k, tys, atoms, kk : string * ty -> text) : text =
+        if not (null (existentials (#params (conInfo k), #fields (conInfo k)))) then conEx (env, k, tys, atoms, kk) else
         let
           val {tycon, tag, params, fields, ...} = conInfo k
           val t = apply (TCon tycon, tys)
@@ -1554,6 +1568,35 @@ struct
                       | [a] => letv (T, "(con " ^ Int.toString tag ^ " " ^ a ^ " : " ^ T ^ ")", fn v => kk (v, t))
                       | xs => letv ("(" ^ String.concatWith " * " (List.map (slotTy env) fs) ^ ")", "(tuple " ^ String.concatWith " " xs ^ ")",
                                     fn p => letv (T, "(con " ^ Int.toString tag ^ " " ^ p ^ " : " ^ T ^ ")", fn v => kk (v, t))))
+        end
+
+      (* M25: an existential constructor's value: its fields of hidden
+         types cast to Mid's unit, as the datatype declares them *)
+      and conEx (env, k, tys, atoms, kk : string * ty -> text) : text =
+        let
+          val {tycon, tag, params, fields, ...} = conInfo k
+          val exs = existentials (params, fields)
+          val univ = List.take (tys, length params)
+          val t = apply (TCon tycon, univ)
+          val T = valTy env t
+          val fsActual = instFields (params @ exs, tys, fields)
+          val envE = List.foldl (fn ((a, _), env) => bindTyvar (env, a, "unit")) env exs
+          val fsErased = instFields (params, univ, fields)
+          fun hides f = List.exists (fn (a, _) => List.exists (fn b => b = a) (freeTyVars f)) exs
+          fun casts ([], [], [], acc) = (fn k => k (List.rev acc))
+            | casts (x :: xs, fa :: fas, fe :: fes, acc) =
+                if hides fe then
+                  (fn k => letv (slotTy envE fe, "(prim unsafe_cast " ^ x ^ " : " ^ slotTy env fa ^ " -> " ^ slotTy envE fe ^ ")",
+                                 fn y => casts (xs, fas, fes, y :: acc) k))
+                else casts (xs, fas, fes, x :: acc)
+            | casts _ = raise Fail "CoreToMid: an existential constructor's fields"
+        in
+          atomSlots (env, atoms, fsActual,
+                     fn xs0 => casts (xs0, fsActual, fsErased, [])
+                       (fn [] => kk ("(con0 " ^ Int.toString tag ^ " : " ^ T ^ ")", t)
+                         | [a] => letv (T, "(con " ^ Int.toString tag ^ " " ^ a ^ " : " ^ T ^ ")", fn v => kk (v, t))
+                         | xs => letv ("(" ^ String.concatWith " * " (List.map (slotTy envE) fsErased) ^ ")", "(tuple " ^ String.concatWith " " xs ^ ")",
+                                       fn p => letv (T, "(con " ^ Int.toString tag ^ " " ^ p ^ " : " ^ T ^ ")", fn v => kk (v, t)))))
         end
 
       (* ---- Primitives ---- *)
@@ -1938,6 +1981,13 @@ struct
                         in walk (ListPair.foldl (fn (x, f, env) => erased (env, x, f)) env' (xs, instFields (params, #2 (spine st), fields)),
                                  r, acc)
                         end
+                    | alt (AltConEx (k, ts, xs, r), acc) =
+                        (* M25: the hidden types bound as a lambda's are *)
+                        let
+                          val {params, fields, ...} = conInfo k
+                          val envT = List.foldl (fn (a, env) => bindTyvar (env, a, "'?")) env' ts
+                          val fs = instFields (params @ existentials (params, fields), #2 (spine st) @ List.map TVar ts, fields)
+                        in walk (ListPair.foldl (fn (x, f, env) => erased (env, x, f)) envT (xs, fs), r, acc) end
                     | alt (AltUTuple (xs, r), acc) =
                         (case st of
                            TUTuple ts => walk (ListPair.foldl (fn (x, t, env) => erased (env, x, t)) env' (xs, ts), r, acc)
@@ -1993,10 +2043,13 @@ struct
           val env = ListPair.foldl (fn ((a, _), m, env) => bindTyvar (env, a, m)) empty (ps, tvs)
           val name = #name (valOf (tyconInfo t))
           fun conText (i, (c, fields)) =
+            let val env = List.foldl (fn ((a, _), env) => bindTyvar (env, a, "unit")) env (existentials (ps, fields))   (* M25 *)
+            in
             "(" ^ Int.toString i ^ " " ^ quote c
             ^ (case fields of
                  [] => ""
                | _ => " : " ^ String.concatWith " * " (List.map (slotTy env) fields)) ^ ")"
+            end
         in
           "(datatype " ^ name ^ " (" ^ String.concatWith " " tvs ^ ") "
           ^ String.concatWith " " (ListPair.map conText (List.tabulate (length cs, fn i => i), cs)) ^ ")\n"

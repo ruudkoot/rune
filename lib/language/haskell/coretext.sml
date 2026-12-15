@@ -344,6 +344,12 @@ struct
     case f of
       FList ([FWord ("_", _), rhs], _) => AltDefault (expOf scope rhs)
     | FList ([FList (FWord ("utuple", _) :: xs, _), rhs], _) => AltUTuple (List.map binderName xs, expOf scope rhs)
+    | FList ([FList (c :: (xs as FAt _ :: _), _), rhs], _) =>
+        (* M25: an existential constructor's hidden types, `@a`, then its fields *)
+        let
+          val ts = List.mapPartial (fn FAt (t, _) => SOME (nameOf t) | _ => NONE) xs
+          val fs = List.filter (fn FAt _ => false | _ => true) xs
+        in AltConEx (nameOf c, ts, List.map binderName fs, expOf (ts @ scope) rhs) end
     | FList ([FList (c :: xs, _), rhs], _) => AltCon (nameOf c, List.map binderName xs, expOf scope rhs)
     | FList ([FWord (w, l), rhs], _) =>
         if numeric w then AltLit (literalOf (w, l), expOf scope rhs)
@@ -357,7 +363,11 @@ struct
         let
           val ps = List.map typaram ps
           val scope = List.map #1 ps
-          fun con (FList (c :: fields, _)) = (nameOf c, List.map (tyOf scope) fields)
+          (* M25: an existential constructor's hidden types, `@a`, in scope
+             over its fields *)
+          fun con (FList (c :: fields, _)) =
+                let val hidden = List.mapPartial (fn FAt (a, _) => SOME (nameOf a) | _ => NONE) fields
+                in (nameOf c, List.map (tyOf (hidden @ scope)) (List.filter (fn FAt _ => false | _ => true) fields)) end
             | con c = fail (lineOf c, "a constructor is (C TYPE ...)")
         in Data (nameOf t, ps, List.map con cons) end
     | FList (FWord ("data", l) :: _, _) => fail (l, "a data type is (data T (TYPARAM ...) (C TYPE ...) ...)")
@@ -442,6 +452,7 @@ struct
   and altForm a =
     case a of
       AltCon (c, xs, rhs) => list [list (name c :: List.map binderOut xs), expForm rhs]
+    | AltConEx (c, ts, xs, rhs) => list [list (name c :: List.map (fn t => at (name t)) ts @ List.map binderOut xs), expForm rhs]
     | AltLit (l, rhs) => list [litForm l, expForm rhs]
     | AltUTuple (xs, rhs) => list [list (w "utuple" :: List.map binderOut xs), expForm rhs]
     | AltDefault rhs => list [w "_", expForm rhs]
@@ -450,7 +461,10 @@ struct
     case d of
       Data (t, ps, cons) =>
         list (w "data" :: name t :: list (List.map typaramForm ps)
-              :: List.map (fn (c, fields) => list (name c :: List.map tyForm fields)) cons)
+              :: List.map (fn (c, fields) =>
+                             list (name c :: List.map (fn (a, _) => at (name a)) (existentials (ps, fields))   (* M25 *)
+                                   @ List.map tyForm fields))
+                   cons)
     | Newtype (t, ps, c, field) => list [w "newtype", name t, list (List.map typaramForm ps), name c, tyForm field]
     | Val (x, t, e) => list [w "val", name x, tyForm t, expForm e]
     | Import (x, t) => list [w "import", name x, tyForm t]

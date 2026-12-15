@@ -26,7 +26,7 @@ What each means is on [`HS_AST`](../sig/HS_AST.md); the types are this structure
 | type | [`ann`](../sig/HS_AST.md#type-ann) | `{span : {file : string, start : int, stop : int}, toks : tok list}` |
 | datatype | [`binder`](../sig/HS_AST.md#type-binder) | `Bare` &#124; `Kinded` |
 | datatype | [`constr`](../sig/HS_AST.md#type-constr) | `C` |
-| datatype | [`constr_`](../sig/HS_AST.md#type-constr_) | `CPlain` &#124; `CInfix` &#124; `CRec` |
+| datatype | [`constr_`](../sig/HS_AST.md#type-constr_) | `CPlain` &#124; `CInfix` &#124; `CRec` &#124; `CEx` |
 | datatype | [`decl`](../sig/HS_AST.md#type-decl) | `D` |
 | datatype | [`decl_`](../sig/HS_AST.md#type-decl_) | `DSig` &#124; `DDefaultSig` &#124; `DFixity` &#124; `DFun` &#124; `DPat` &#124; `DType` &#124; `DKindSig` &#124; `DData` &#124; `DNewtype` &#124; `DClass` &#124; `DInstance` &#124; `DDefault` &#124; `DForeign` &#124; `DDeriving` |
 | datatype | [`deriv`](../sig/HS_AST.md#type-deriv) | `Deriv` |

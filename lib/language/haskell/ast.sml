@@ -140,6 +140,7 @@ struct
       CPlain of name * (strictness * ty) list
     | CInfix of (strictness * ty) * name * (strictness * ty)
     | CRec of name * field list
+    | CEx of name list * ty option * constr
   and field = Field of ann * name list * strictness * ty
   and strictness = Strict | Lazy | Unmarked
   and strategy = Stock | Newtype | Anyclass | Via of ty

@@ -714,23 +714,30 @@ struct
         else
           let
             val s = mark ()
-            val () = advance ()
-            fun binders acc =
-              case !cur of
-                T.VARID "forall" => fail "`forall` as a variable of `forall`, where it is a keyword (ExplicitForAll)"
-              | T.VARID v =>
-                  if List.exists (fn A.Name (_, {name, ...}) => name = v) acc then
-                    fail ("the type variable `" ^ v ^ "` twice in one `forall`")
-                  else let val m = mark () in advance (); binders (mkName m (q0 v) :: acc) end
-              | T.VARSYM "." => (advance (); List.rev acc)
-              | T.LPAREN => fail "a variable of `forall` with a kind, which rhc does not read (KindSignatures)"
-              | _ => expected ("a type variable or `.`", "after `forall`")
-            val bs = binders []
+            val bs = forallBinders ()
             val (c, t) = ctype ()
           in
             (NONE, mkT s (A.TForall (bs, c, t)))
           end
     | _ => ctype ()
+
+  (* `forall tyvar ... .`, at its `forall`: its variables, each once *)
+  and forallBinders () : A.name list =
+    let
+      val () = advance ()
+      fun binders acc =
+        case !cur of
+          T.VARID "forall" => fail "`forall` as a variable of `forall`, where it is a keyword (ExplicitForAll)"
+        | T.VARID v =>
+            if List.exists (fn A.Name (_, {name, ...}) => name = v) acc then
+              fail ("the type variable `" ^ v ^ "` twice in one `forall`")
+            else let val m = mark () in advance (); binders (mkName m (q0 v) :: acc) end
+        | T.VARSYM "." => (advance (); List.rev acc)
+        | T.LPAREN => fail "a variable of `forall` with a kind, which rhc does not read (KindSignatures)"
+        | _ => expected ("a type variable or `.`", "after `forall`")
+    in
+      binders []
+    end
 
   (* ---- patterns ---- *)
 
@@ -2129,7 +2136,43 @@ struct
       A.CRec (c, fs)
     end
 
+  (* A constructor of a `data` declaration. Under ExistentialQuantification
+     (M25) it may begin `forall tyvar ... .`, the variables it hides, and
+     then a context, on them alone, which the checker holds it to: a
+     context on the type's own variables is a GADT's local given (the
+     roadmap's T4b, D37's (i)). Without the name, a `forall` is refused
+     with D11's hint (constrPlain). *)
   fun constr () : A.constr =
+    let
+      val s = mark ()
+      (* contextThen's reading, which is defined after this *)
+      fun ctxThen head =
+        let
+          val st = save ()
+          val tried = ((let val t = btype () in case !cur of T.DARROW => SOME t | _ => NONE end) handle HsSource.Error _ => NONE)
+        in
+          case tried of
+            SOME c => (checkContext false c; advance (); (SOME c, head ()))
+          | NONE => (restore st; (NONE, head ()))
+        end
+    in
+      if lacking HsLanguage.ExistentialQuantification then constrPlain ()
+      else
+        case !cur of
+          T.VARID "forall" =>
+            let
+              val vs = forallBinders ()
+              val (cx, k) = ctxThen constrPlain
+            in
+              mkC s (A.CEx (vs, cx, k))
+            end
+        | _ =>
+            (case ctxThen constrPlain of
+               (SOME cx, k) => mkC s (A.CEx ([], SOME cx, k))
+             | (NONE, k) => k)
+    end
+
+  and constrPlain () : A.constr =
     let val s = mark ()
     in
       if startsMark (!cur) then
@@ -2711,6 +2754,8 @@ struct
                | A.C (_, A.CRec (_, [A.Field (_, [_], A.Unmarked, _)])) => ()
                | A.C (a, A.CPlain (_, [(A.Lazy, _)])) => failAt (a, lazyNewtype)
                | A.C (a, A.CRec (_, [A.Field (_, [_], A.Lazy, _)])) => failAt (a, lazyNewtype)
+               | A.C (a, A.CEx _) => failAt (a, "a `newtype` whose constructor hides types (`forall` or a context), " ^
+                                                "which a newtype's constructor cannot (ExistentialQuantification)")
                | A.C (a, _) => failAt (a, "a `newtype` whose constructor has other than one field, or a strict one")
              val d = deriving ()
            in

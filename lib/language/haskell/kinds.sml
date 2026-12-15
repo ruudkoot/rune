@@ -431,6 +431,7 @@ struct
           A.CPlain (_, args) => List.foldl (fn ((_, t), acc) => ty (t, acc)) acc args
         | A.CInfix ((_, l), _, (_, r)) => ty (r, ty (l, acc))
         | A.CRec (_, fs) => List.foldl (fn (A.Field (_, _, _, t), acc) => ty (t, acc)) acc fs
+        | A.CEx (_, c, k) => constr (k, ctx (c, acc))
     in
       case x of
         A.DData (cx, _, _, cs, _) => List.foldl constr (ctx (cx, [])) cs
@@ -448,6 +449,10 @@ struct
 
   (* a binder's provisional kind: its signature's, or one to infer *)
   fun binderKind b = case A.binderKind b of SOME k => writtenKind k | NONE => T.newKind ()
+
+  (* a constructor's name, an existential one's too (M25) *)
+  fun conName (A.C (_, c)) =
+    case c of A.CPlain (n, _) => n | A.CInfix (_, n, _) => n | A.CRec (n, _) => n | A.CEx (_, _, k) => conName k
 
   fun infer {env, classKind, decls} =
     let
@@ -533,11 +538,15 @@ struct
           fun vars (names, ks) =
             ref (ListPair.foldl (fn (n, k, m) => M.insert (m, nameText (A.binderName n), k)) M.empty (names, ks))
           fun kenv vs : kenv = {env = !env, classKind = ck, vars = vs}
+          (* the variables existential constructors bind (M25), whose
+             kinds are checked once the group's are known *)
+          val hidden : (A.name * T.kind) list ref = ref []
           fun constrTypes (A.C (_, k)) =
             case k of
               A.CPlain (_, args) => List.map #2 args
             | A.CInfix ((_, l), _, (_, r)) => [l, r]
             | A.CRec (_, fs) => List.map (fn A.Field (_, _, _, t) => t) fs
+            | A.CEx (_, _, k) => constrTypes k
           val () =
             List.app
               (fn (k, ps, r, _) =>
@@ -545,10 +554,23 @@ struct
                  in
                    case x of
                      A.DData (cx, _, vs, cs, _) =>
-                       let val vm = vars (vs, ps)
+                       let
+                         val vm = vars (vs, ps)
+                         (* an existential constructor's own variables (M25),
+                            each shadowing a parameter of its name, and its
+                            context on them *)
+                         fun within (A.C (_, A.CEx (evs, ecx, _))) =
+                               let
+                                 val ks = List.map (fn v => (v, T.newKind ())) evs
+                                 val () = hidden := ks @ !hidden
+                                 val vm' = ref (List.foldl (fn ((v, k), m) => M.insert (m, nameText v, k)) (!vm) ks)
+                               in guard (fn () => checkContext (kenv vm') ecx); vm' end
+                           | within _ = vm
                        in
                          guard (fn () => checkContext (kenv vm) cx);
-                         List.app (fn c => List.app (fn t => guard (fn () => checkType (kenv vm) (t, T.KStar))) (constrTypes c)) cs
+                         List.app (fn c => let val vm' = within c
+                                           in List.app (fn t => guard (fn () => checkType (kenv vm') (t, T.KStar))) (constrTypes c)
+                                           end) cs
                        end
                    | A.DNewtype (cx, _, vs, c, _) =>
                        let val vm = vars (vs, ps)
@@ -583,6 +605,17 @@ struct
                                                 cons = [], newtype = false})
                    end)
               provisional
+          (* a hidden type is of kind *: Core's convention gives an
+             existential no other (Core.existentials), and Mid makes it unit *)
+          val () =
+            List.app
+              (fn (v as A.Name ({span, ...}, _), k) =>
+                 case T.defaultKind k of
+                   T.KStar => ()
+                 | k' => errors := (span, "the type variable `" ^ nameText v ^ "`, which a constructor hides, is of kind " ^
+                                          T.showKind k' ^ ": a hidden type of a kind other than *, which rhc does not " ^
+                                          "support (ExistentialQuantification)") :: !errors)
+              (!hidden)
         in
           ()
         end
@@ -606,17 +639,14 @@ struct
             let val {kind, params, ...} = valOf (M.find (!env, k))
             in
               env := M.insert (!env, k, {key = k, kind = kind, params = params, synonym = NONE,
-                                         cons = List.map (fn A.C (_, c) =>
-                                                           conKey (case c of A.CPlain (n, _) => n | A.CInfix (_, n, _) => n
-                                                                           | A.CRec (n, _) => n)) cs,
+                                         cons = List.map (fn c => conKey (conName c)) cs,
                                          newtype = false})
             end
         | A.DNewtype (_, _, _, A.C (_, c), _) =>
             let val {kind, params, ...} = valOf (M.find (!env, k))
             in
               env := M.insert (!env, k, {key = k, kind = kind, params = params, synonym = NONE,
-                                         cons = [conKey (case c of A.CPlain (n, _) => n | A.CInfix (_, n, _) => n
-                                                                 | A.CRec (n, _) => n)],
+                                         cons = [conKey (conName (A.C (A.noAnn, c)))],
                                          newtype = true})
             end
         | _ => ()

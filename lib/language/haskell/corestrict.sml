@@ -137,6 +137,7 @@ struct
                   val d = demand (fields, sigs) rhs
                   (* a strict field is evaluated already: nothing to say of it *)
                 in bound (d, b :: xs) end
+            | AltConEx (c, _, xs, rhs) => bound (demand (fields, sigs) rhs, b :: xs)
             | AltLit (_, rhs) => bound (demand (fields, sigs) rhs, [b])
             | AltUTuple (xs, rhs) => bound (demand (fields, sigs) rhs, b :: xs)
             | AltDefault rhs => bound (demand (fields, sigs) rhs, [b])
@@ -311,6 +312,7 @@ struct
         | LetRec (bs, b) => LetRec (List.map (fn (x, t, r) => (x, t, go r)) bs, go b)
         | Case (s, b, alts) =>
             Case (go s, b, List.map (fn AltCon (c, xs, r) => AltCon (c, xs, go r)
+                                      | AltConEx (c, ts, xs, r) => AltConEx (c, ts, xs, go r)
                                       | AltLit (l, r) => AltLit (l, go r)
                                       | AltUTuple (xs, r) => AltUTuple (xs, go r)
                                       | AltDefault r => AltDefault (go r)) alts)
@@ -364,6 +366,7 @@ struct
         | Lam (bs, b) => Lam (bs, go b)
         | Case (s, b, alts) =>
             Case (go s, b, List.map (fn AltCon (c, xs, r) => AltCon (c, xs, go r)
+                                      | AltConEx (c, ts, xs, r) => AltConEx (c, ts, xs, go r)
                                       | AltLit (l, r) => AltLit (l, go r)
                                       | AltUTuple (xs, r) => AltUTuple (xs, go r)
                                       | AltDefault r => AltDefault (go r)) alts)

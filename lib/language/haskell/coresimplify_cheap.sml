@@ -110,6 +110,12 @@ struct
             fun go (x :: xs, s :: ss, env) = go (xs, ss, if s then evaluate (env, x) else env)
               | go (_, _, env) = env
           in go (xs, strict, env') end
+      | AltConEx (c, _, xs, _) =>
+          let
+            val strict = strictFields (env, c)
+            fun go (x :: xs, s :: ss, env) = go (xs, ss, if s then evaluate (env, x) else env)
+              | go (_, _, env) = env
+          in go (xs, strict, env') end
       | _ => env'
     end
 
@@ -182,6 +188,7 @@ struct
         Case (exp env s, b, List.map (fn alt => let val env' = altEnv (env, b, alt)
                                                 in case alt of
                                                      AltCon (c, xs, r) => AltCon (c, xs, exp env' r)
+                                                   | AltConEx (c, ts, xs, r) => AltConEx (c, ts, xs, exp env' r)
                                                    | AltLit (l, r) => AltLit (l, exp env' r)
                                                    | AltUTuple (xs, r) => AltUTuple (xs, exp env' r)
                                                    | AltDefault r => AltDefault (exp env' r)

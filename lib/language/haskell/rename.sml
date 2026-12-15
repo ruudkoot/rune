@@ -963,7 +963,8 @@ struct
       | A.CInfix (l, k, r) => A.CInfix (mark l, topName k, mark r)
       | A.CRec (k, fs) =>
           A.CRec (topName k, List.map (fn A.Field (fa, vs, m, t) =>
-                                         let val (m', t') = mark (m, t) in A.Field (fa, List.map (topField tycon) vs, m', t') end) fs))
+                                         let val (m', t') = mark (m, t) in A.Field (fa, List.map (topField tycon) vs, m', t') end) fs)
+      | A.CEx (vs, cx, k) => A.CEx (vs, context cx, constrWith mark tycon k))   (* M25 *)
 
   val constr = constrWith strict
   val newConstr = constrWith (fn (m, t) => (m, ty t))
@@ -1127,6 +1128,7 @@ struct
           A.CPlain (k, _) => ([k], [])
         | A.CInfix (_, k, _) => ([k], [])
         | A.CRec (k, fs) => ([k], List.concat (List.map (fn A.Field (_, vs, _, _) => vs) fs))
+        | A.CEx (_, _, k) => conNames k
       fun one (A.D (_, x), (sv, st)) =
         case x of
           A.DType (c, _, _) => (sv, addT (st, c))

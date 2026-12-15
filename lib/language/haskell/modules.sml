@@ -75,6 +75,7 @@ struct
     | A.CRec (n, fs) =>
         let val names = List.concat (List.map (fn A.Field (_, vs, _, _) => vs) fs)
         in (n, length names, names) end
+    | A.CEx (_, _, k) => constrParts k
 
   (* A module's fields' names as entities: a field's own, unless a field
      of another of its types has it too, under DuplicateRecordFields, or

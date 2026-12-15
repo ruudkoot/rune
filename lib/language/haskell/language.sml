@@ -23,6 +23,7 @@ struct
     | EmptyCase
     | EmptyDataDecls
     | EmptyDataDeriving
+    | ExistentialQuantification
     | ExplicitForAll
     | FieldSelectors
     | FlexibleContexts
@@ -108,6 +109,7 @@ struct
     | EmptyCase => "EmptyCase"
     | EmptyDataDecls => "EmptyDataDecls"
     | EmptyDataDeriving => "EmptyDataDeriving"
+    | ExistentialQuantification => "ExistentialQuantification"
     | ExplicitForAll => "ExplicitForAll"
     | FieldSelectors => "FieldSelectors"
     | FlexibleContexts => "FlexibleContexts"
@@ -184,7 +186,9 @@ struct
       val fs = [AllowAmbiguousTypes, BangPatterns, BinaryLiterals, BlockArguments, ConstrainedClassMethods, Cpp,
                 CycleDefaultScc, DatatypeContexts, DefaultSignatures, DeriveAnyClass, DeriveFunctor, DerivingStrategies,
                 DerivingVia, DisambiguateRecordFields, DoAndIfThenElse, DuplicateRecordFields, EmptyCase,
-                EmptyDataDecls, EmptyDataDeriving, ExplicitForAll, FieldSelectors, FlexibleContexts, FlexibleInstances,
+                EmptyDataDecls, EmptyDataDeriving,
+                ExistentialQuantification,
+                ExplicitForAll, FieldSelectors, FlexibleContexts, FlexibleInstances,
                 ForeignFunctionInterface, FunctionalDependencies, GADTSyntax, GeneralizedNewtypeDeriving,
                 HexFloatLiterals, HierarchicalModules, ImplicitPrelude, ImportQualifiedPost, InstanceSigs,
                 KindSignatures, LambdaCase, LexicalNegation, LiberalTypeSynonyms, MonoLocalBinds,
@@ -255,7 +259,7 @@ struct
      row ("EmptyCase", S, S, [], NONE),
      row ("EmptyDataDecls", S, S, [], NONE),
      row ("EmptyDataDeriving", S, S, [], NONE),
-     row ("ExistentialQuantification", U, U, [(true, "ExplicitForAll")], NONE),
+     row ("ExistentialQuantification", S, S, [(true, "ExplicitForAll")], NONE),
      row ("ExplicitForAll", S, S, [], NONE),
      row ("ExplicitLevelImports", U, U, [(false, "ImplicitStagePersistence")], NONE),
      row ("ExplicitNamespaces", U, U, [], NONE),

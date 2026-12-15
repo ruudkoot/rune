@@ -240,6 +240,7 @@ sig
       CPlain of name * (strictness * ty) list (* `K t1 ... tn`, each argument with its mark *)
     | CInfix of (strictness * ty) * name * (strictness * ty) (* `t1 :+ t2` *)
     | CRec of name * field list      (* `K {f1, f2 :: t, ...}` *)
+    | CEx of name list * ty option * constr (* M25: `forall a ... . context => K t ...`, existential *)
   (* The fields of a record constructor that one type has. *)
   and field = Field of ann * name list * strictness * ty
   (* How a constructor's field is marked: `!t`, strict; `~t`, lazy; or

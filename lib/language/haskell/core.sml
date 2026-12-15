@@ -39,6 +39,7 @@ struct
     | Cast of exp * ty
   and alt =
       AltCon of string * string list * exp
+    | AltConEx of string * string list * string list * exp
     | AltLit of lit * exp
     | AltUTuple of string list * exp
     | AltDefault of exp
@@ -91,6 +92,11 @@ struct
         | TEval a => go (bound, a, acc)
         | TUTuple ts => List.foldl (fn (t, acc) => go (bound, t, acc)) acc ts
     in List.rev (go ([], t, [])) end
+
+  fun existentials (params : (string * kind) list, fields : ty list) =
+    List.foldl (fn (a, acc) => if List.exists (fn (p, _) => p = a) params orelse List.exists (fn (b, _) => b = a) acc then acc
+                               else acc @ [(a, Star)])
+      [] (List.concat (List.map freeTyVars fields))
 
   (* a name like `a`, not among `used`: `a1`, `a2`, ... *)
   fun fresh (a, used) =

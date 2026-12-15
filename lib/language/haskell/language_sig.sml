@@ -76,6 +76,7 @@ sig
     | EmptyCase                  (* a `case` or `\case` of no alternatives, its scrutinee forced (M7's empty types) *)
     | EmptyDataDecls             (* a data declaration without constructors (2010's 4.2.1) *)
     | EmptyDataDeriving          (* Eq, Ord, Read and Show derived for a type without constructors *)
+    | ExistentialQuantification  (* `forall a. C a => K a`: a constructor that hides types, its context on them (M25) *)
     | ExplicitForAll             (* `forall a b.` heading a signature's type, `forall` a keyword in types (M24) *)
     | FieldSelectors             (* a field is a function, its selector (2010's 3.15.1); its No form keeps it a field *)
     | FlexibleContexts           (* a context's assertion on any types, not a variable's alone (M22) *)

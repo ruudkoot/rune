@@ -37,7 +37,7 @@ DuplicateRecordFields	extension	DuplicateRecordFields	S	S
 EmptyCase	extension	EmptyCase	S	S
 EmptyDataDecls	extension	EmptyDataDecls	S	S
 EmptyDataDeriving	extension	EmptyDataDeriving	S	S
-ExistentialQuantification	extension	ExistentialQuantification	U	U
+ExistentialQuantification	extension	ExistentialQuantification	S	S
 ExplicitForAll	extension	ExplicitForAll	S	S
 ExplicitLevelImports	extension	ExplicitLevelImports	U	U
 ExplicitNamespaces	extension	ExplicitNamespaces	U	U

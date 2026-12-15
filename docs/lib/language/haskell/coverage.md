@@ -6,7 +6,7 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`CORE`](sig/CORE.md) | 21 | 21 | 100% | 9 | 9 |
+| [`CORE`](sig/CORE.md) | 22 | 22 | 100% | 10 | 10 |
 | [`CORE_GEN`](sig/CORE_GEN.md) | 1 | 1 | 100% | 1 | 1 |
 | [`CORE_INTERP`](sig/CORE_INTERP.md) | 3 | 3 | 100% | 1 | 1 |
 | [`CORE_LINT`](sig/CORE_LINT.md) | 3 | 3 | 100% | 1 | 1 |
@@ -24,7 +24,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`HS_CPP`](sig/HS_CPP.md) | 3 | 3 | 100% | 3 | 3 |
 | [`HS_DERIVE`](sig/HS_DERIVE.md) | 3 | 3 | 100% | 1 | 1 |
 | [`HS_DESUGAR`](sig/HS_DESUGAR.md) | 15 | 15 | 100% | 9 | 9 |
-| [`HS_DS_CORE`](sig/HS_DS_CORE.md) | 51 | 51 | 100% | 46 | 46 |
+| [`HS_DS_CORE`](sig/HS_DS_CORE.md) | 53 | 53 | 100% | 48 | 48 |
 | [`HS_DS_ENV`](sig/HS_DS_ENV.md) | 64 | 64 | 100% | 59 | 59 |
 | [`HS_DS_FOREIGN`](sig/HS_DS_FOREIGN.md) | 3 | 3 | 100% | 1 | 1 |
 | [`HS_DUMP`](sig/HS_DUMP.md) | 2 | 2 | 100% | 2 | 2 |
@@ -53,7 +53,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`HS_TOKEN`](sig/HS_TOKEN.md) | 10 | 10 | 100% | 6 | 6 |
 | [`HS_TYPES`](sig/HS_TYPES.md) | 46 | 46 | 100% | 32 | 32 |
 | [`HS_USAGE`](sig/HS_USAGE.md) | 5 | 5 | 100% | 4 | 4 |
-| **all** | 604 | 604 | 100% | 394 | 394 |
+| **all** | 607 | 607 | 100% | 397 | 397 |
 
 ## Members a signature describes
 
@@ -62,7 +62,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-47 structures have a page, with 604 members, of which 604 (100%) are described by a signature.
+47 structures have a page, with 607 members, of which 607 (100%) are described by a signature.
 
 ## Examples that are run
 

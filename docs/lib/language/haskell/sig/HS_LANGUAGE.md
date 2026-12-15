@@ -82,6 +82,7 @@ sig
     | <a href="#con-emptycase">EmptyCase</a>
     | <a href="#con-emptydatadecls">EmptyDataDecls</a>
     | <a href="#con-emptydataderiving">EmptyDataDeriving</a>
+    | <a href="#con-existentialquantification">ExistentialQuantification</a>
     | <a href="#con-explicitforall">ExplicitForAll</a>
     | <a href="#con-fieldselectors">FieldSelectors</a>
     | <a href="#con-flexiblecontexts">FlexibleContexts</a>
@@ -216,6 +217,7 @@ datatype feature =
   | EmptyCase
   | EmptyDataDecls
   | EmptyDataDeriving
+  | ExistentialQuantification
   | ExplicitForAll
   | FieldSelectors
   | FlexibleContexts
@@ -314,6 +316,7 @@ complete kind signature to decide.
 | <a name="con-emptycase"></a>`EmptyCase` |  | a `case` or `\case` of no alternatives, its scrutinee forced (M7's empty types) |
 | <a name="con-emptydatadecls"></a>`EmptyDataDecls` |  | a data declaration without constructors (2010's 4.2.1) |
 | <a name="con-emptydataderiving"></a>`EmptyDataDeriving` |  | Eq, Ord, Read and Show derived for a type without constructors |
+| <a name="con-existentialquantification"></a>`ExistentialQuantification` |  | `forall a. C a => K a`: a constructor that hides types, its context on them (M25) |
 | <a name="con-explicitforall"></a>`ExplicitForAll` |  | `forall a b.` heading a signature's type, `forall` a keyword in types (M24) |
 | <a name="con-fieldselectors"></a>`FieldSelectors` |  | a field is a function, its selector (2010's 3.15.1); its No form keeps it a field |
 | <a name="con-flexiblecontexts"></a>`FlexibleContexts` |  | a context's assertion on any types, not a variable's alone (M22) |

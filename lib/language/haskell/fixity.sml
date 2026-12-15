@@ -401,7 +401,8 @@ struct
       case x of
         A.CPlain (k, args) => A.CPlain (k, List.map (fn (b, t) => (b, ty t)) args)
       | A.CInfix ((bl, l), k, (br, r)) => A.CInfix ((bl, ty l), k, (br, ty r))
-      | A.CRec (k, fs) => A.CRec (k, List.map (fn A.Field (fa, ns, b, t) => A.Field (fa, ns, b, ty t)) fs))
+      | A.CRec (k, fs) => A.CRec (k, List.map (fn A.Field (fa, ns, b, t) => A.Field (fa, ns, b, ty t)) fs)
+      | A.CEx (vs, cx, k) => A.CEx (vs, tyOpt cx, constr k))   (* M25 *)
 
   and strategy (SOME (A.Via t)) = SOME (A.Via (ty t))
     | strategy st = st
