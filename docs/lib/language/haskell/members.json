@@ -764,23 +764,9 @@
     },
     {
      "kind": "datatype",
-     "name": "ty",
-     "spec": "datatype ty = T of ann * ty_",
-     "doc": "A type, a context among them, as written.\n\n",
-     "page": "sig/HS_AST.md#type-ty"
-    },
-    {
-     "kind": "datatype",
-     "name": "ty_",
-     "spec": "datatype ty_ =\n    TVar of name\n  | TCon of name\n  | TApp of ty * ty\n  | TFun of ty * ty\n  | TList of ty\n  | TTuple of ty list\n  | TParen of ty\n  | TForall of name list * ty option * ty",
-     "doc": "The forms of a type.\n\n",
-     "page": "sig/HS_AST.md#type-ty_"
-    },
-    {
-     "kind": "datatype",
      "name": "kind",
      "spec": "datatype kind = K of ann * kind_",
-     "doc": "A kind, written in a binder's signature under KindSignatures.\n\n",
+     "doc": "A kind, written in a binder's signature or a type's under\nKindSignatures.\n\n",
      "page": "sig/HS_AST.md#type-kind"
     },
     {
@@ -789,6 +775,20 @@
      "spec": "datatype kind_ =\n    KStar\n  | KFun of kind * kind\n  | KParen of kind",
      "doc": "The forms of a kind: `*` under StarIsType, `k1 -> k2`, `(k)`.\n\n",
      "page": "sig/HS_AST.md#type-kind_"
+    },
+    {
+     "kind": "datatype",
+     "name": "ty",
+     "spec": "datatype ty = T of ann * ty_",
+     "doc": "A type, a context among them, as written.\n\n",
+     "page": "sig/HS_AST.md#type-ty"
+    },
+    {
+     "kind": "datatype",
+     "name": "ty_",
+     "spec": "datatype ty_ =\n    TVar of name\n  | TCon of name\n  | TApp of ty * ty\n  | TFun of ty * ty\n  | TList of ty\n  | TTuple of ty list\n  | TParen of ty\n  | TSig of ty * kind\n  | TForall of name list * ty option * ty",
+     "doc": "The forms of a type.\n\n",
+     "page": "sig/HS_AST.md#type-ty_"
     },
     {
      "kind": "datatype",
