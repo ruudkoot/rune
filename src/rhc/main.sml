@@ -515,9 +515,9 @@ struct
      (RhcStoreConfig.storeFor; the haskell2010 roadmap's D3): `haskell98`
      or `haskell2010` selects the library and the edition every module
      starts from as --language= does, which wins over it; unset or empty,
-     rhc's own default, haskell98 until G3 (M28b). bin/rune-test's wrapper
-     sets it to haskell98, so that a job that names no language stays 98's
-     when the default is 2010's *)
+     rhc's own default, haskell2010 since G3 (M28). bin/rune-test's wrapper,
+     and those of the runner's other entries, set it to haskell98, so that
+     a job that names no language stays 98's under 2010's default *)
   fun languageOfEnvironment () =
     case OS.Process.getEnv "RHC_LANGUAGE" of
       NONE => ()

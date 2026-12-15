@@ -1360,8 +1360,10 @@ The jobs' rhc is Haskell 98's: `bin/rune-test` sets `RHC_LANGUAGE` to
 `haskell98` for itself and its jobs too ([rhc.md](rhc.md); the
 haskell2010 roadmap's D3), so that a command of `bin/rhc` this file names
 without a language, and a job's that names none, is of Haskell 98 whatever
-rhc's default is. So do the wrappers of the runner's other entries, which
-run its jobs with their caller's environment (the Makefile's `RHC_PIN`):
+rhc's default is (Haskell 2010's since the roadmap's G3, so that such a
+command typed outside the runner, its variable unset, is of 2010 unless it
+says `--language=haskell98`). So do the wrappers of the runner's other
+entries, which run its jobs with their caller's environment (the Makefile's `RHC_PIN`):
 `bin/rune-scenarios`, whose `scenarios/dist/rhc` compiles Haskell 98 with
 the installed rhc, `bin/rune-windows` and `bin/rune-terminal`, which run
 that scenario, `bin/rune-matrix`, `bin/rune-suite`, `bin/rune-bench-check`,

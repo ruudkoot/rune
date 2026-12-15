@@ -53,7 +53,8 @@ struct
     \       rhc --dump-hslint [NAME OPTION...] FILE.hs\n\
     \       rhc [--store DIR | --no-store] [--layer DIR] [--show-units] [--verify-store] FILE.hs [-o OUT]\n\
     \       rhc --prune-store DIR | --identity | --hslint-rules | --lint-rules\n\
-    \rhc is the Haskell 98 compiler of the haskell98 roadmap (docs/rhc.md). It\n\
+    \rhc is the Haskell compiler of the haskell98 and haskell2010 roadmaps\n\
+    \(docs/rhc.md), of Haskell 2010 unless --language or RHC_LANGUAGE names 98. It\n\
     \reads a program of Haskell, a file and the modules it imports, checks it,\n\
     \desugars it to Core, its typed lazy intermediate language, and runs that\n\
     \on Core's interpreter or with -o compiles it to Rune's bytecode, the\n\
@@ -89,7 +90,7 @@ struct
     \                        of its language, as its header and the command line resolve them\n\
     \  --by-interface        with --typecheck-only, check each group of the program from the\n\
     \                        interfaces of the groups before it (M21)\n\
-    \  --language=EDITION    haskell98 (the default) or haskell2010: the edition every module\n\
+    \  --language=EDITION    haskell98 or haskell2010 (the default): the edition every module\n\
     \                        of the program starts from, and its library, DIR/EDITION;\n\
     \                        where none is given, RHC_LANGUAGE's, an edition or empty\n\
     \  -XNAME, -XNoNAME      a feature of every module's language on or off, as a LANGUAGE\n\
@@ -99,7 +100,8 @@ struct
     \                        extension, which the checker of M13 reads)\n\
     \  --dotted-names        read a module name with dots, Data.List, as one, which Haskell\n\
     \                        98's modid is not (D35); module A.B is the file A/B.hs\n\
-    \  --share DIR           where rhc's libraries are, DIR/haskell98 (bin/rhc gives it)\n\
+    \  --share DIR           where rhc's libraries are, DIR/haskell98 and DIR/haskell2010\n\
+    \                        (bin/rhc gives it)\n\
     \  --foreign-library NAME  a library a foreign import's symbol is looked for in, after\n\
     \                        the program's own namespace, by the name the system opens it\n\
     \                        by (libz.so.1); given again, in order (D27)\n\
@@ -107,8 +109,9 @@ struct
     \                        pointers: native, the host's (the default), linux32,\n\
     \                        windows32, windows64, aarch64 or ppc64, Rune's targets\n\
     \  --library-modules     print the modules a program may import of the library\n\
-    \                        --language selects, which the snapshot holds: all but\n\
-    \                        Foreign's, whose units are the profile's\n\
+    \                        --language selects (Haskell 2010's by default), which the\n\
+    \                        snapshot holds: all but Foreign's, whose units are the\n\
+    \                        profile's\n\
     \  --read-core FILE      read FILE as Core text; given again, the files make one program\n\
     \  --typecheck-only      read and check, and run nothing: on a program of Haskell, its\n\
     \                        names, fixity, kinds, types and classes\n\

@@ -157,6 +157,9 @@ struct
       val main = scratch ^ "/Main.hs"
       val () = write (main, "main :: IO ()\nmain = return ()\n")
       val check = ["--share", share, "--store", scratch ^ "/store", "--typecheck-only"]
+      (* no --language: the runner's RHC_LANGUAGE (its wrapper's pin, the
+         haskell2010 roadmap's D3) makes each side's every run Haskell 98's,
+         the corpus's and the one-line Main's, whatever rhc's default *)
       fun execute (args, file) = CompilerMutants.execute (60, [vm, rbc] @ args @ [file], root, "", out, err)
       val library =
         case execute (check, main) of
