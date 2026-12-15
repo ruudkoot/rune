@@ -2,7 +2,8 @@
 
 The tests of kinds, types, classes and recursive modules of the haskell98 roadmap's M13 (D30, D31, D32), and of
 deriving, its M14 (D33), beside the clause programs of `tests/hs/accept` and `tests/hs/errors`, which rhc now checks
-through its type checker. Their jobs are `hs/types/...` (`tests/runner/hsnames.sml`).
+through its type checker. Their jobs are `hs/types/...` (`tests/runner/hsnames.sml`). Each is of Haskell 98, the language `bin/rune-test` gives rhc (`RHC_LANGUAGE=haskell98`, the haskell2010 roadmap's D3;
+[docs/testing.md](../../../docs/testing.md), *rhc's tests*), where it names no other.
 
 Each directory is a program whose `All.hs` imports the rest. Its expected files are what
 `bin/rhc --dump-types --cycle-default=MODE` says of it, standard error's lines first: `module.types` for
