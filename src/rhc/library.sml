@@ -64,9 +64,16 @@ struct
      this file with the renamer and not RhcOptions *)
   exception Usage of string
 
+  (* a library: its names, its language, where its sources are, what of
+     it a program cannot import, its leaves; `modules`, what a program may
+     import of it that the snapshot holds (`--library-modules`), and
+     `profiled`, what a program may import of it whose units are the
+     profile's (--ffi-profile), which the snapshot does not hold, Foreign.*
+     each reaching ForeignProfile (the haskell2010 roadmap's M16) *)
   type descriptor = {names : HsLibraryNames.t, language : HsLanguage.t,
                      sources : {dir : string, modules : string list option} list,
-                     hidden : string list, leaves : (string * string list) list, modules : string list}
+                     hidden : string list, leaves : (string * string list) list, modules : string list,
+                     profiled : string list}
 
   (* the modules no file holds, and what they export *)
   val leaves98 =
@@ -106,7 +113,8 @@ struct
      hidden = ["PreludeList", "PreludeText", "PreludeIO", "PreludeBuiltin", "UnicodePrims", "PreludeRuntime", "PreludeEnum"],
      leaves = leaves98,
      modules = ["Array", "Char", "Complex", "CPUTime", "Directory", "IO", "Ix", "List", "Locale", "Maybe", "Monad",
-                "Numeric", "Random", "Ratio", "System", "Time"]}
+                "Numeric", "Random", "Ratio", "System", "Time"],
+     profiled = []}
 
   (* the directory of the C ABI's profiles (the haskell2010 roadmap's
      M16b), share/rhc/ffi/LAYOUT, whose module ForeignProfile gives the
@@ -123,7 +131,8 @@ struct
      class, which is no module of the Report (M22c), and Data.Kind, the name
      of the kind of types, which is none either (M19g); of the runtime layer
      it takes 2010's part too, hidden as the rest, and of the profile's
-     directory ForeignProfile, hidden too (M16b) *)
+     directory ForeignProfile, hidden too (M16b); the 14 modules of Foreign
+     (M16) are `profiled`, not `modules`, their units the profile's *)
   val haskell2010 : descriptor =
     {names = {prefix = "haskell2010", prelude = "Prelude", text = "PreludeText", ix = "Data.Ix", ratio = "Data.Ratio",
               builtin = "PreludeBuiltin"},
@@ -133,7 +142,10 @@ struct
      hidden = #hidden haskell98 @ ["PreludeRuntime2010", "ForeignProfile"], leaves = leaves2010,
      modules = ["Control.Monad", "Data.Array", "Data.Bits", "Data.Char", "Data.Complex", "Data.Int", "Data.Ix",
                 "Data.Kind", "Data.List", "Data.Maybe", "Data.Ratio", "Data.String", "Data.Word", "Numeric", "System.Environment",
-                "System.Exit", "System.IO", "System.IO.Error"]}
+                "System.Exit", "System.IO", "System.IO.Error"],
+     profiled = ["Foreign", "Foreign.C", "Foreign.C.Error", "Foreign.C.String", "Foreign.C.Types", "Foreign.ForeignPtr",
+                 "Foreign.Marshal", "Foreign.Marshal.Alloc", "Foreign.Marshal.Array", "Foreign.Marshal.Error",
+                 "Foreign.Marshal.Utils", "Foreign.Ptr", "Foreign.StablePtr", "Foreign.Storable"]}
 
   (* the program's library *)
   val current = ref haskell98

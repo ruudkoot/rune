@@ -44,7 +44,8 @@
    - `hs/ffi/profiles/sizes/P`, for each profile --ffi-profile names (M16b):
      tests/hs/ffi/profiles/Sizes on Core's interpreter by bin/rhc under P,
      each C type's size, alignment, signedness and bounds and Storable's
-     that differ between targets, held to ffi/targets's facts of P's layout
+     that differ between targets, StablePtr's among them, held to
+     ffi/targets's facts of P's layout
      and to the layout's `LAYOUT.expected`; native's layout the one whose
      facts are the host's (RuneForeign.abiFacts), and where none is, rhc
      refuses Foreign.C.Types naming --ffi-profile.
@@ -402,8 +403,8 @@ struct
      ("CInt", "int"), ("CUInt", "int"), ("CLong", "long"), ("CULong", "long"), ("CPtrdiff", "pointer"),
      ("CSize", "size"), ("CWchar", "wchar"), ("CSigAtomic", "int"), ("CLLong", "longLong"), ("CULLong", "longLong"),
      ("CIntPtr", "pointer"), ("CUIntPtr", "pointer"), ("CIntMax", "longLong"), ("CUIntMax", "longLong"),
-     ("CFloat", "float"), ("CDouble", "double"), ("Ptr", "pointer"), ("FunPtr", "pointer"), ("IntPtr", "pointer"),
-     ("WordPtr", "pointer"), ("Int64", "longLong"), ("Word64", "longLong"), ("Double", "double")]
+     ("CFloat", "float"), ("CDouble", "double"), ("Ptr", "pointer"), ("FunPtr", "pointer"), ("StablePtr", "pointer"),
+     ("IntPtr", "pointer"), ("WordPtr", "pointer"), ("Int64", "longLong"), ("Word64", "longLong"), ("Double", "double")]
   val signedTypes = ["CSChar", "CShort", "CInt", "CLong", "CPtrdiff", "CSigAtomic", "CLLong", "CIntPtr", "CIntMax",
                      "IntPtr", "CClock", "CTime"]
   val unsignedTypes = ["CUChar", "CUShort", "CUInt", "CULong", "CSize", "CULLong", "CUIntPtr", "CUIntMax", "WordPtr"]

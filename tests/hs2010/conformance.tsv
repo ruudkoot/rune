@@ -1245,7 +1245,7 @@ mod.flatten.default	5	Exception to flattening (footnote): a default declaration 
 mod.flatten.example	5	The example Main importing A and B with main = A.f >> B.f is valid	module	accept	compile and run it	hand	Supported			mod.flatten.example	same
 mod.flatten.mr	5	Exception to flattening (footnote): Rule 2 of the monomorphism restriction is affected by module boundaries	module	reject	the M1 and M2 example is refused while its flattened form is accepted	hand	Supported			mod.flatten.mr	same
 mod.import.reference	5	Modules reference other modules by explicit import declarations	module	accept	a two-module program	hand	Supported			mod.import.reference	same
-mod.libraries.required	5	The standard library modules of Part II may be imported as required	module	accept	one import of each of the 16 library modules	hand	Planned			mod.libraries.required	same
+mod.libraries.required	5	The standard library modules of Part II may be imported as required	module	accept	one import of each of the 30 library modules of Part II, chapters 13 to 42, Foreign's 14 among them	hand	Supported			mod.libraries.required	same
 mod.name.flat.h2010	5	A module name is a dot-separated sequence of conids; the hierarchy is a convention only: a modid is treated as a single identifier	module	reject	T10:5026-5039 against T98:18018-18020	hand	Supported			mod.name.flat	changed
 mod.name.hier.flat	5	The hierarchy is only a convention: a modid is a single identifier in a flat namespace; A.B is unrelated to A	module	none	T10:5036-5039. Met through named rows' programs (ruling 49): rhc takes a modid whole, dots and all, as one name to find a module by, so Data.Char is found with no module Data, and A.B owes A nothing (lex.modid.hier's program, and every 2010 program that imports Data.Char or Data.List)	hand	Supported			mod.name.flat	new
 mod.name.modid.h2010	5	A module name is a modid -> {conid .} conid	syntax	reject	T10:5035; R34	hand	Supported			mod.name.modid	changed
@@ -1892,7 +1892,7 @@ ffi.ccall.variadic	8.5.1	Variadic C functions are deprecated in portable code	dy
 ffi.ccall.wrapper	8.5.1	A wrapper stub has type ft -> IO (FunPtr ft), ft a foreign type	static	reject		hand	Supported			-	new
 ffi.ccall.wrapper.run	8.5.1	A wrapper turns a Haskell function into a C function pointer through which C calls back	dynamic	run		hand	Supported	N1	lang/ffi.ccall.wrapper.run_later	-	new
 ffi.stdcall	8.5.2	stdcall's external entities are as ccall's; only the generated code differs	dynamic	none	T10:7176-7182	hand	Supported			-	new
-ffi.marshal.modules	8.6	The modules Foreign and Foreign.C are available	module	accept	T10:7183-7267	hand	Planned			-	new
+ffi.marshal.modules	8.6	The modules Foreign and Foreign.C are available	module	accept	T10:7183-7267	hand	Supported			-	new
 ffi.hsffi.consts	8.7	All of Table 8.3 but HS_FLOAT_ROUND are constants usable in #if	dynamic	accept	Planned by D28's A, a declared gap at G2: rhc reads `foreign export` and refuses it with D7's "not supported by rhc", and ships no HsFFI.h	hand	Planned			-	new
 ffi.hsffi.free	8.7	hs_free_stable_ptr and hs_free_fun_ptr are freeStablePtr and freeHaskellFunPtr for C	dynamic	run	Planned by D28's A, a declared gap at G2: rhc reads `foreign export` and refuses it with D7's "not supported by rhc", and ships no HsFFI.h	hand	Planned			-	new
 ffi.hsffi.gc	8.7	hs_perform_gc advises a collection; it is not called from unsafe imports or finalizers	dynamic	none	HsFFI.h's C side, which rhc leaves out with foreign export (D28): nothing calls hs_perform_gc; Planned by D28's A, a declared gap at G2: rhc reads `foreign export` and refuses it with D7's "not supported by rhc", and ships no HsFFI.h	hand	Planned			-	new
@@ -3838,7 +3838,7 @@ lib.dataword.inst.storableword8	23.1	instance Storable Word8 exists and behaves 
 lib.dataword.modulo	23.1	Word, Word8-Word64: all arithmetic is performed modulo 2^n	library	run	T10:13781	hand	Supported			-	new
 lib.dataword.shift.wide	23.1	Shifts by the width or more give 0	library	run		hand	Supported			-	new
 lib.dataword.size	23.1	Word is an unsigned integral type with the same size as Int	library	run	readings2010.md (Word and rhc's Int)	hand	Supported	N6		-	new
-lib.foreign.reexport	24	Foreign re-exports Data.Bits, Data.Int, Data.Word, Foreign.Ptr, Foreign.ForeignPtr, Foreign.StablePtr, Foreign.Storable and Foreign.Marshal	module	accept		hand	Planned			-	new
+lib.foreign.reexport	24	Foreign re-exports Data.Bits, Data.Int, Data.Word, Foreign.Ptr, Foreign.ForeignPtr, Foreign.StablePtr, Foreign.Storable and Foreign.Marshal	module	accept	a name of each of the eight modules used through Foreign alone, and names of Foreign.C and of base's Foreign not exported by it (lib.foreign.reexport_every)	hand	Supported			-	new
 lib.foreigncerror.export.errnotoioerror	26	module Foreign.C.Error exports errnoToIOError	module	accept	export with no 98 row	generated	Supported			-	new
 lib.foreigncerror.export.throwerrno	26	module Foreign.C.Error exports throwErrno	module	accept	export with no 98 row	generated	Supported			-	new
 lib.foreigncerror.export.throwerrnoif	26	module Foreign.C.Error exports throwErrnoIf	module	accept	export with no 98 row	generated	Supported			-	new

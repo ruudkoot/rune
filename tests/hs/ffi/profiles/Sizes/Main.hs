@@ -1,6 +1,7 @@
 -- Foreign.C.Types under a profile (--ffi-profile; the haskell2010 roadmap's M16b): each C type's size, alignment,
--- signedness and bounds, and the sizes and alignments of Foreign.Storable's that differ between Rune's targets, a
--- line each, which hs/ffi/profiles holds to ffi/targets's facts of the profile's layout and to its `expected`.
+-- signedness and bounds, and the sizes and alignments of Foreign.Storable's that differ between Rune's targets,
+-- StablePtr's among them (M16d), a line each, which hs/ffi/profiles holds to ffi/targets's facts of the profile's
+-- layout and to its `expected`.
 module Main (main) where
 
 import Data.Bits (Bits, isSigned)
@@ -8,6 +9,7 @@ import Data.Int (Int64)
 import Data.Word (Word64)
 import Foreign.C.Types
 import Foreign.Ptr
+import Foreign.StablePtr (StablePtr, castPtrToStablePtr)
 import Foreign.Storable
 
 -- name, size, alignment, signedness, bounds
@@ -38,6 +40,7 @@ main = mapM_ putStrLn
   , numeric "CClock" (0 :: CClock), numeric "CTime" (0 :: CTime)
   , numeric "CFloat" (0 :: CFloat), numeric "CDouble" (0 :: CDouble)
   , stored "Ptr" (nullPtr :: Ptr ()), stored "FunPtr" (nullFunPtr :: FunPtr (IO ()))
+  , stored "StablePtr" (castPtrToStablePtr nullPtr :: StablePtr ())
   , integral "IntPtr" (0 :: IntPtr), integral "WordPtr" (0 :: WordPtr)
   , stored "Int" (0 :: Int), stored "Int64" (0 :: Int64), stored "Word64" (0 :: Word64), stored "Double" (0 :: Double)
   , "nullPtr " ++ show (nullPtr :: Ptr ())
