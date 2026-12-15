@@ -1,0 +1,2806 @@
+{
+ "signatures": {
+  "CELL_SET": {
+   "doc": "Multi-axis N-dimensional OLAP query result tensor (`CellSet.t`), execution\ntelemetry (`exec_stats`), and zero-glue export bridges to `Rel.t` and\n`Json.value`.\n\n",
+   "page": "sig/CELL_SET.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "axis_pos",
+     "spec": "type axis_pos = {\n  ordinal : int,\n  members : CubeDim.member_info list\n}",
+     "doc": "Single position (member tuple) along one query axis.\n\n",
+     "page": "sig/CELL_SET.md#type-axis_pos"
+    },
+    {
+     "kind": "type",
+     "name": "axis",
+     "spec": "type axis = {\n  axisId : MdxAst.axis_id,\n  hierarchies : string list,\n  positions : axis_pos vector\n}",
+     "doc": "Evaluated query axis (`COLUMNS`, `ROWS`, `PAGES`, ..., `AXIS(n)`).\n\n",
+     "page": "sig/CELL_SET.md#type-axis"
+    },
+    {
+     "kind": "type",
+     "name": "cell",
+     "spec": "type cell = {\n  ordinal : int,\n  coords : int list,\n  value : CubeVal.cell_val,\n  formatted : string,\n  formatString : string option,\n  solveOrder : int\n}",
+     "doc": "Evaluated cell value together with coordinate metadata and formatting.\n\n",
+     "page": "sig/CELL_SET.md#type-cell"
+    },
+    {
+     "kind": "type",
+     "name": "exec_stats",
+     "spec": "type exec_stats = {\n  molapHits : int,\n  rolapRelBatches : int,\n  rolapSqliteBatches : int,\n  sqliteRowsFetched : int,\n  calcPasses : int,\n  cellsEvaluated : int,\n  cellsNonEmpty : int,\n  pushedSqls : string list\n}",
+     "doc": "Execution telemetry recorded when evaluating a `CellSet`.\n\n",
+     "page": "sig/CELL_SET.md#type-exec_stats"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Immutable multi-axis OLAP query result tensor.\n\n",
+     "page": "sig/CELL_SET.md#type-t"
+    },
+    {
+     "kind": "exception",
+     "name": "CellBounds",
+     "spec": "exception CellBounds of string",
+     "doc": "Raised on out-of-range axis or cell coordinate lookups.\n\n",
+     "page": "sig/CELL_SET.md#exn-cellbounds"
+    },
+    {
+     "kind": "val",
+     "name": "make",
+     "spec": "val make : {\n  cubeName : string,\n  slicer : CubeDim.member_info list,\n  axes : axis vector,\n  cells : cell vector,\n  stats : exec_stats\n} -> t",
+     "doc": "`make spec` constructs an immutable `CellSet.t` from evaluated axes, slicer, cells, and stats.\n\n",
+     "page": "sig/CELL_SET.md#val-make"
+    },
+    {
+     "kind": "val",
+     "name": "cubeName",
+     "spec": "val cubeName : t -> string",
+     "doc": "`cubeName cs` returns the queried cube name.\n\n",
+     "page": "sig/CELL_SET.md#val-cubename"
+    },
+    {
+     "kind": "val",
+     "name": "slicer",
+     "spec": "val slicer : t -> CubeDim.member_info list",
+     "doc": "`slicer cs` returns the effective slicer member tuple.\n\n",
+     "page": "sig/CELL_SET.md#val-slicer"
+    },
+    {
+     "kind": "val",
+     "name": "axisCount",
+     "spec": "val axisCount : t -> int",
+     "doc": "`axisCount cs` returns the number of axes in `cs`.\n\n",
+     "page": "sig/CELL_SET.md#val-axiscount"
+    },
+    {
+     "kind": "val",
+     "name": "axes",
+     "spec": "val axes : t -> axis vector",
+     "doc": "`axes cs` returns all evaluated axes in ordinal order.\n\n",
+     "page": "sig/CELL_SET.md#val-axes"
+    },
+    {
+     "kind": "val",
+     "name": "axisAt",
+     "spec": "val axisAt : t * int -> axis",
+     "doc": "`axisAt (cs, i)` returns axis `i`.\n\n**Raises** `CellBounds` if `i` is out of bounds.\n\n",
+     "page": "sig/CELL_SET.md#val-axisat"
+    },
+    {
+     "kind": "val",
+     "name": "cellCount",
+     "spec": "val cellCount : t -> int",
+     "doc": "`cellCount cs` returns the total number of cells in `cs`.\n\n",
+     "page": "sig/CELL_SET.md#val-cellcount"
+    },
+    {
+     "kind": "val",
+     "name": "nonEmptyCount",
+     "spec": "val nonEmptyCount : t -> int",
+     "doc": "`nonEmptyCount cs` returns the number of non-empty cells in `cs`.\n\n",
+     "page": "sig/CELL_SET.md#val-nonemptycount"
+    },
+    {
+     "kind": "val",
+     "name": "cellAt",
+     "spec": "val cellAt : t * int list -> cell",
+     "doc": "`cellAt (cs, coords)` returns the cell at multi-axis indices `coords`.\n\n**Raises** `CellBounds` if `coords` has wrong arity or out-of-range indices.\n\n",
+     "page": "sig/CELL_SET.md#val-cellat"
+    },
+    {
+     "kind": "val",
+     "name": "cellByOrdinal",
+     "spec": "val cellByOrdinal : t * int -> cell",
+     "doc": "`cellByOrdinal (cs, ord)` returns the cell at linear ordinal `ord`.\n\n**Raises** `CellBounds` if `ord` is out of range.\n\n",
+     "page": "sig/CELL_SET.md#val-cellbyordinal"
+    },
+    {
+     "kind": "val",
+     "name": "valueAt",
+     "spec": "val valueAt : t * int list -> CubeVal.cell_val",
+     "doc": "`valueAt (cs, coords)` returns `#value (cellAt (cs, coords))`.\n\n",
+     "page": "sig/CELL_SET.md#val-valueat"
+    },
+    {
+     "kind": "val",
+     "name": "stats",
+     "spec": "val stats : t -> exec_stats",
+     "doc": "`stats cs` returns execution telemetry `exec_stats` for `cs`.\n\n",
+     "page": "sig/CELL_SET.md#val-stats"
+    },
+    {
+     "kind": "val",
+     "name": "toRel",
+     "spec": "val toRel : t -> Rel.t",
+     "doc": "`toRel cs` flattens multi-axis `cs` into a columnar `Rel.t` (one column per axis hierarchy + `value` / `formatted`) for piping into `lib/relation`, `lib/csv`, or `lib/plot`.\n\n",
+     "page": "sig/CELL_SET.md#val-torel"
+    },
+    {
+     "kind": "val",
+     "name": "toJson",
+     "spec": "val toJson : t -> Json.value",
+     "doc": "`toJson cs` encodes `cs` as a structured `Json.value` object (`axes`, `slicer`, `cells`, `stats`).\n\n",
+     "page": "sig/CELL_SET.md#val-tojson"
+    }
+   ]
+  },
+  "CUBE": {
+   "doc": "Top-level pure-SML '97 multidimensional OLAP &amp; MDX cube engine unifying\nROLAP (`Rel`/`RelSqlite` pushdown), MOLAP (compressed surrogate cuboids +\nHRU greedy advisor), HOLAP (covering-cuboid routing + `RelIvm` incremental\nrefresh), pass-based `SCOPE`/`SOLVE_ORDER` MDX evaluation, `DRILLTHROUGH`,\nimmutable `UPDATE CUBE` writeback scenarios, and role-based security.\n\n",
+   "page": "sig/CUBE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "fact_source",
+     "spec": "datatype fact_source =\n    FactRel of Rel.t\n  | FactSqlite of {\n      db : Sqlite.db,\n      table : string,\n      cols : RelCol.any_col list\n    }",
+     "doc": "Fact-table data source backing one measure group (in-memory `Rel.t` or live SQLite pushdown).\n\n",
+     "page": "sig/CUBE.md#type-fact_source"
+    },
+    {
+     "kind": "type",
+     "name": "build_options",
+     "spec": "type build_options = {\n  mode : CubeStore.storage_mode,\n  dialect : CubeSchema.dialect_mode,\n  limits : CubeVal.limits,\n  autoAdviseCuboids : bool,\n  maxAutoCuboids : int,\n  denseThreshold : real\n}",
+     "doc": "Build-time options controlling initial storage mode, dialect, cuboid budget, and security/DoS limits.\n\n",
+     "page": "sig/CUBE.md#type-build_options"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Immutable live OLAP cube instance.\n\n",
+     "page": "sig/CUBE.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "catalog",
+     "spec": "type catalog",
+     "doc": "Immutable named catalog of live cubes for multi-cube `FROM [Cube]` and XMLA `Discover`/`Execute`.\n\n",
+     "page": "sig/CUBE.md#type-catalog"
+    },
+    {
+     "kind": "exception",
+     "name": "CubeError",
+     "spec": "exception CubeError of string",
+     "doc": "Raised on invalid cube construction, unknown cube/member/measure, or execution failures.\n\n",
+     "page": "sig/CUBE.md#exn-cubeerror"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : build_options",
+     "doc": "Default build options (`ModeHolap`, `DialectSsas`, `CubeVal.defaultLimits`, `autoAdviseCuboids = false`, `denseThreshold = 0.25`).\n\n",
+     "page": "sig/CUBE.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "build",
+     "spec": "val build : {\n  schema : CubeSchema.cube_def,\n  dimensions : CubeDim.dimension list,\n  facts : (string * fact_source) list\n} -> t",
+     "doc": "`build spec` constructs a live `Cube.t` under `defaultOptions`.\n\n**Raises** `CubeError` or `CubeSchema.SchemaError` on schema/dimension mismatch.\n\n",
+     "page": "sig/CUBE.md#val-build"
+    },
+    {
+     "kind": "val",
+     "name": "buildWithOptions",
+     "spec": "val buildWithOptions : build_options -> {\n  schema : CubeSchema.cube_def,\n  dimensions : CubeDim.dimension list,\n  facts : (string * fact_source) list\n} -> t",
+     "doc": "`buildWithOptions opts spec` constructs a live `Cube.t` under explicit `opts`.\n\n",
+     "page": "sig/CUBE.md#val-buildwithoptions"
+    },
+    {
+     "kind": "val",
+     "name": "withMode",
+     "spec": "val withMode : CubeStore.storage_mode -> t -> t",
+     "doc": "`withMode mode c` returns a view of `c` executing under storage mode `mode` (`ModeRolap`, `ModeMolap`, `ModeHolap`).\n\n",
+     "page": "sig/CUBE.md#val-withmode"
+    },
+    {
+     "kind": "val",
+     "name": "withDialect",
+     "spec": "val withDialect : CubeSchema.dialect_mode -> t -> t",
+     "doc": "`withDialect d c` switches MDX semantic compatibility (`DialectSsas` vs. `DialectMondrian3`).\n\n",
+     "page": "sig/CUBE.md#val-withdialect"
+    },
+    {
+     "kind": "val",
+     "name": "withLimits",
+     "spec": "val withLimits : CubeVal.limits -> t -> t",
+     "doc": "`withLimits lim c` attaches explicit DoS/memory limits `lim` to `c`.\n\n",
+     "page": "sig/CUBE.md#val-withlimits"
+    },
+    {
+     "kind": "val",
+     "name": "withRole",
+     "spec": "val withRole : CubeSecurity.role option -> t -> t",
+     "doc": "`withRole roleOpt c` attaches or clears a `CubeSecurity.role` for all subsequent queries, drill-throughs, and writebacks.\n\n",
+     "page": "sig/CUBE.md#val-withrole"
+    },
+    {
+     "kind": "val",
+     "name": "withPerspective",
+     "spec": "val withPerspective : string option -> t -> t",
+     "doc": "`withPerspective nameOpt c` activates or clears a named perspective defined in `schema c`.\n\n",
+     "page": "sig/CUBE.md#val-withperspective"
+    },
+    {
+     "kind": "val",
+     "name": "withScenario",
+     "spec": "val withScenario : CubeWriteback.scenario option -> t -> t",
+     "doc": "`withScenario scOpt c` attaches or clears an immutable `CubeWriteback.scenario` overlay on `c`.\n\n",
+     "page": "sig/CUBE.md#val-withscenario"
+    },
+    {
+     "kind": "val",
+     "name": "withScript",
+     "spec": "val withScript : string -> t -> t",
+     "doc": "`withScript mdxScript c` attaches a pass-based `CALCULATE; SCOPE(...); ...` MDX cube script to `c`.\n\n",
+     "page": "sig/CUBE.md#val-withscript"
+    },
+    {
+     "kind": "val",
+     "name": "name",
+     "spec": "val name : t -> string",
+     "doc": "`name c` returns the cube name.\n\n",
+     "page": "sig/CUBE.md#val-name"
+    },
+    {
+     "kind": "val",
+     "name": "schema",
+     "spec": "val schema : t -> CubeSchema.cube_def",
+     "doc": "`schema c` returns the effective `CubeSchema.cube_def` (after any active perspective).\n\n",
+     "page": "sig/CUBE.md#val-schema"
+    },
+    {
+     "kind": "val",
+     "name": "dimensions",
+     "spec": "val dimensions : t -> CubeDim.dimension list",
+     "doc": "`dimensions c` returns all compiled `CubeDim.dimension`s of `c`.\n\n",
+     "page": "sig/CUBE.md#val-dimensions"
+    },
+    {
+     "kind": "val",
+     "name": "findDimension",
+     "spec": "val findDimension : t * string -> CubeDim.dimension option",
+     "doc": "`findDimension (c, roleName)` looks up dimension role `roleName` in `c`.\n\n",
+     "page": "sig/CUBE.md#val-finddimension"
+    },
+    {
+     "kind": "val",
+     "name": "storageMode",
+     "spec": "val storageMode : t -> CubeStore.storage_mode",
+     "doc": "`storageMode c` returns the active `CubeStore.storage_mode` of `c`.\n\n",
+     "page": "sig/CUBE.md#val-storagemode"
+    },
+    {
+     "kind": "val",
+     "name": "dialect",
+     "spec": "val dialect : t -> CubeSchema.dialect_mode",
+     "doc": "`dialect c` returns the active `CubeSchema.dialect_mode` of `c`.\n\n",
+     "page": "sig/CUBE.md#val-dialect"
+    },
+    {
+     "kind": "val",
+     "name": "limits",
+     "spec": "val limits : t -> CubeVal.limits",
+     "doc": "`limits c` returns the active `CubeVal.limits` of `c`.\n\n",
+     "page": "sig/CUBE.md#val-limits"
+    },
+    {
+     "kind": "val",
+     "name": "activeScenario",
+     "spec": "val activeScenario : t -> CubeWriteback.scenario option",
+     "doc": "`activeScenario c` returns the currently attached writeback scenario, if any.\n\n",
+     "page": "sig/CUBE.md#val-activescenario"
+    },
+    {
+     "kind": "val",
+     "name": "activeRole",
+     "spec": "val activeRole : t -> CubeSecurity.role option",
+     "doc": "`activeRole c` returns the currently attached security role, if any.\n\n",
+     "page": "sig/CUBE.md#val-activerole"
+    },
+    {
+     "kind": "val",
+     "name": "adviseCuboids",
+     "spec": "val adviseCuboids : {\n  measureGroup : string,\n  budgetBytes : int,\n  maxCuboids : int,\n  workload : CubeStore.cuboid_id list option\n} -> t -> CubeStore.hru_plan",
+     "doc": "`adviseCuboids {measureGroup, budgetBytes, maxCuboids, workload} c` runs the HRU greedy cuboid advisor on `c`.\n\n",
+     "page": "sig/CUBE.md#val-advisecuboids"
+    },
+    {
+     "kind": "val",
+     "name": "materializeCuboids",
+     "spec": "val materializeCuboids : string * CubeStore.cuboid_id list -> t -> t",
+     "doc": "`materializeCuboids (mgName, ids) c` materializes cuboids `ids` for `mgName` into `c`'s `CubeStore`.\n\n",
+     "page": "sig/CUBE.md#val-materializecuboids"
+    },
+    {
+     "kind": "val",
+     "name": "materializeHru",
+     "spec": "val materializeHru : {\n  measureGroup : string,\n  budgetBytes : int,\n  maxCuboids : int,\n  workload : CubeStore.cuboid_id list option\n} -> t -> t * CubeStore.hru_plan",
+     "doc": "`materializeHru {measureGroup, budgetBytes, maxCuboids, workload} c` runs `adviseCuboids` and materializes every selected cuboid in one step.\n\n",
+     "page": "sig/CUBE.md#val-materializehru"
+    },
+    {
+     "kind": "val",
+     "name": "cuboidStats",
+     "spec": "val cuboidStats : t -> CubeStore.cuboid_stats list",
+     "doc": "`cuboidStats c` returns `CubeStore.cuboid_stats` for every materialized cuboid in `c`.\n\n",
+     "page": "sig/CUBE.md#val-cuboidstats"
+    },
+    {
+     "kind": "val",
+     "name": "cuboidAsBackend",
+     "spec": "val cuboidAsBackend : string * CubeStore.cuboid_id -> t -> RelPlan.backend_source option",
+     "doc": "`cuboidAsBackend (mgName, id) c` exports materialized cuboid `(mgName, id)` as a pushdown `RelPlan.backend_source` for `lib/relation`.\n\n",
+     "page": "sig/CUBE.md#val-cuboidasbackend"
+    },
+    {
+     "kind": "val",
+     "name": "applyDelta",
+     "spec": "val applyDelta : {\n  measureGroup : string,\n  insertions : Rel.t,\n  deletions : Rel.t\n} -> t -> t",
+     "doc": "`applyDelta spec c` incrementally refreshes facts and additive cuboids of a measure group in O(\\|delta\\|) using `RelIvm`.\n\n",
+     "page": "sig/CUBE.md#val-applydelta"
+    },
+    {
+     "kind": "val",
+     "name": "refresh",
+     "spec": "val refresh : t -> t",
+     "doc": "`refresh c` rebuilds all materialized cuboids from the underlying fact sources.\n\n",
+     "page": "sig/CUBE.md#val-refresh"
+    },
+    {
+     "kind": "val",
+     "name": "planMdx",
+     "spec": "val planMdx : t -> string -> CubePlan.t",
+     "doc": "`planMdx c mdx` parses and compiles MDX statement `mdx` into a `CubePlan.t` without executing storage scans.\n\n",
+     "page": "sig/CUBE.md#val-planmdx"
+    },
+    {
+     "kind": "val",
+     "name": "planSelect",
+     "spec": "val planSelect : t -> MdxAst.select_query -> CubePlan.t",
+     "doc": "`planSelect c q` compiles `MdxAst.select_query` `q` into a `CubePlan.t`.\n\n",
+     "page": "sig/CUBE.md#val-planselect"
+    },
+    {
+     "kind": "val",
+     "name": "explainMdx",
+     "spec": "val explainMdx : t -> string -> string",
+     "doc": "`explainMdx c mdx` returns a readable text physical execution plan for `mdx`.\n\n",
+     "page": "sig/CUBE.md#val-explainmdx"
+    },
+    {
+     "kind": "val",
+     "name": "executeMdx",
+     "spec": "val executeMdx : t -> string -> CellSet.t",
+     "doc": "`executeMdx c mdx` parses, plans, and executes MDX `SELECT` string `mdx` against `c`.\n\n",
+     "page": "sig/CUBE.md#val-executemdx"
+    },
+    {
+     "kind": "val",
+     "name": "executeSelect",
+     "spec": "val executeSelect : t -> MdxAst.select_query -> CellSet.t",
+     "doc": "`executeSelect c q` plans and executes `MdxAst.select_query` `q` against `c`.\n\n",
+     "page": "sig/CUBE.md#val-executeselect"
+    },
+    {
+     "kind": "val",
+     "name": "query",
+     "spec": "val query : t -> CubeQuery.query -> CellSet.t",
+     "doc": "`query c q` executes typed SML `CubeQuery.query` `q` against `c`.\n\n",
+     "page": "sig/CUBE.md#val-query"
+    },
+    {
+     "kind": "val",
+     "name": "drillthroughMdx",
+     "spec": "val drillthroughMdx : t -> string -> Rel.t",
+     "doc": "`drillthroughMdx c mdx` executes an MDX `DRILLTHROUGH` statement and returns the underlying detail rows as `Rel.t`.\n\n",
+     "page": "sig/CUBE.md#val-drillthroughmdx"
+    },
+    {
+     "kind": "val",
+     "name": "drillthroughCell",
+     "spec": "val drillthroughCell : {\n  cellSet : CellSet.t,\n  coords : int list,\n  maxRows : int option\n} -> t -> Rel.t",
+     "doc": "`drillthroughCell {cellSet, coords, maxRows} c` drills through cell `coords` of `cellSet` to underlying fact/dimension rows as `Rel.t`.\n\n",
+     "page": "sig/CUBE.md#val-drillthroughcell"
+    },
+    {
+     "kind": "val",
+     "name": "updateCubeMdx",
+     "spec": "val updateCubeMdx : t -> string -> t * CubeWriteback.alloc_result",
+     "doc": "`updateCubeMdx c mdx` executes an MDX `UPDATE CUBE` writeback statement into `c`'s immutable scenario overlay, returning `(updatedCube, allocResult)`.\n\n",
+     "page": "sig/CUBE.md#val-updatecubemdx"
+    },
+    {
+     "kind": "val",
+     "name": "slice",
+     "spec": "val slice : {cols : string list, rows : string list, whereMuns : string list} -> t -> CellSet.t",
+     "doc": "`slice {cols, rows, whereMuns} c` executes a concise 2-axis slice query from bracketed MUN lists.\n\n",
+     "page": "sig/CUBE.md#val-slice"
+    },
+    {
+     "kind": "val",
+     "name": "drillDown",
+     "spec": "val drillDown : {cellSet : CellSet.t, axis : MdxAst.axis_id, memberMun : string} -> t -> CellSet.t",
+     "doc": "`drillDown {cellSet, axis, memberMun} c` expands `memberMun` to its children on `axis` and re-evaluates.\n\n",
+     "page": "sig/CUBE.md#val-drilldown"
+    },
+    {
+     "kind": "val",
+     "name": "rollUp",
+     "spec": "val rollUp : {cellSet : CellSet.t, axis : MdxAst.axis_id, memberMun : string} -> t -> CellSet.t",
+     "doc": "`rollUp {cellSet, axis, memberMun} c` collapses `memberMun` and its siblings to its parent on `axis` and re-evaluates.\n\n",
+     "page": "sig/CUBE.md#val-rollup"
+    },
+    {
+     "kind": "val",
+     "name": "makeCatalog",
+     "spec": "val makeCatalog : {name : string, cubes : t list} -> catalog",
+     "doc": "`makeCatalog {name, cubes}` creates a named catalog of live cubes.\n\n",
+     "page": "sig/CUBE.md#val-makecatalog"
+    },
+    {
+     "kind": "val",
+     "name": "catalogName",
+     "spec": "val catalogName : catalog -> string",
+     "doc": "`catalogName cat` returns the catalog name.\n\n",
+     "page": "sig/CUBE.md#val-catalogname"
+    },
+    {
+     "kind": "val",
+     "name": "catalogCubes",
+     "spec": "val catalogCubes : catalog -> t list",
+     "doc": "`catalogCubes cat` lists all live cubes in `cat`.\n\n",
+     "page": "sig/CUBE.md#val-catalogcubes"
+    },
+    {
+     "kind": "val",
+     "name": "findCube",
+     "spec": "val findCube : catalog * string -> t option",
+     "doc": "`findCube (cat, cubeName)` looks up cube `cubeName` in `cat` (case-insensitively).\n\n",
+     "page": "sig/CUBE.md#val-findcube"
+    },
+    {
+     "kind": "val",
+     "name": "executeInCatalog",
+     "spec": "val executeInCatalog : catalog -> string -> CellSet.t",
+     "doc": "`executeInCatalog cat mdx` parses `mdx`, resolves `FROM [CubeName]` in `cat`, and executes it.\n\n",
+     "page": "sig/CUBE.md#val-executeincatalog"
+    }
+   ]
+  },
+  "CUBE_DIM": {
+   "doc": "Multidimensional dimensions, balanced/ragged/parent-child hierarchies with\nunary rollup operators, surrogate member indexing, intra-dimension\nauto-exists pruning, role-playing clones, and `lib/calendar` temporal\ndimension builders (Gregorian, ISO-week, corporate fiscal, and retail 4-4-5).\n\n",
+   "page": "sig/CUBE_DIM.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "member_id",
+     "spec": "type member_id = int",
+     "doc": "Dense surrogate integer identifier for a member within one hierarchy.\n\n",
+     "page": "sig/CUBE_DIM.md#type-member_id"
+    },
+    {
+     "kind": "datatype",
+     "name": "member_key",
+     "spec": "datatype member_key =\n    KInt of int\n  | KInt64 of Int64.int\n  | KReal of real\n  | KString of string\n  | KDate of CivilDate.t\n  | KBool of bool",
+     "doc": "Typed natural business key attached to a dimension member (`&[key]` lookup).\n\n",
+     "page": "sig/CUBE_DIM.md#type-member_key"
+    },
+    {
+     "kind": "datatype",
+     "name": "unary_op",
+     "spec": "datatype unary_op =\n    OpPlus\n  | OpMinus\n  | OpMul\n  | OpDiv\n  | OpIgnore\n  | OpWeight of Rational.t",
+     "doc": "Unary rollup operator for parent-child financial/accounting hierarchies (Chart of Accounts P&amp;L).\n\n",
+     "page": "sig/CUBE_DIM.md#type-unary_op"
+    },
+    {
+     "kind": "datatype",
+     "name": "hierarchy_kind",
+     "spec": "datatype hierarchy_kind =\n    Balanced\n  | Ragged\n  | ParentChild",
+     "doc": "Structural shape of a hierarchy.\n\n",
+     "page": "sig/CUBE_DIM.md#type-hierarchy_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "time_level_role",
+     "spec": "datatype time_level_role =\n    TimeNone\n  | TimeYears\n  | TimeHalfYears\n  | TimeQuarters\n  | TimeMonths\n  | TimeWeeks\n  | TimeDays",
+     "doc": "Semantic temporal role attached to levels generated by `buildTimeDimension`.\n\n",
+     "page": "sig/CUBE_DIM.md#type-time_level_role"
+    },
+    {
+     "kind": "type",
+     "name": "member_info",
+     "spec": "type member_info = {\n  id : member_id,\n  dimName : string,\n  hierName : string,\n  levelName : string,\n  levelDepth : int,\n  name : string,\n  uniqueName : string,\n  key : member_key,\n  parent : member_id option,\n  unaryOp : unary_op,\n  isAll : bool,\n  isLeaf : bool,\n  properties : (string * CubeVal.cell_val) list\n}",
+     "doc": "Metadata for a single member inside a compiled hierarchy.\n\n",
+     "page": "sig/CUBE_DIM.md#type-member_info"
+    },
+    {
+     "kind": "type",
+     "name": "level_info",
+     "spec": "type level_info = {\n  name : string,\n  uniqueName : string,\n  depth : int,\n  timeRole : time_level_role,\n  keyCol : string,\n  nameCol : string,\n  memberCount : int\n}",
+     "doc": "Metadata for one hierarchy level.\n\n",
+     "page": "sig/CUBE_DIM.md#type-level_info"
+    },
+    {
+     "kind": "type",
+     "name": "hierarchy",
+     "spec": "type hierarchy",
+     "doc": "Compiled immutable hierarchy with O(1) surrogate parent/child/descendant navigation.\n\n",
+     "page": "sig/CUBE_DIM.md#type-hierarchy"
+    },
+    {
+     "kind": "type",
+     "name": "dimension",
+     "spec": "type dimension",
+     "doc": "Compiled immutable dimension holding one or more hierarchies plus intra-dimension auto-exists index.\n\n",
+     "page": "sig/CUBE_DIM.md#type-dimension"
+    },
+    {
+     "kind": "type",
+     "name": "level_spec",
+     "spec": "type level_spec = {\n  name : string,\n  keyCol : RelCol.any_col,\n  nameCol : RelCol.any_col option,\n  orderByCol : RelCol.any_col option,\n  propCols : RelCol.any_col list,\n  timeRole : time_level_role,\n  hideEmpty : bool\n}",
+     "doc": "Specification for a single level in a balanced or ragged hierarchy built from a `Rel.t`.\n\n",
+     "page": "sig/CUBE_DIM.md#type-level_spec"
+    },
+    {
+     "kind": "exception",
+     "name": "DimError",
+     "spec": "exception DimError of string",
+     "doc": "Raised on cyclic parent-child definitions, missing keys, or malformed hierarchy metadata.\n\n",
+     "page": "sig/CUBE_DIM.md#exn-dimerror"
+    },
+    {
+     "kind": "val",
+     "name": "buildBalanced",
+     "spec": "val buildBalanced : {\n  dimName : string,\n  hierName : string,\n  hasAll : bool,\n  allCaption : string,\n  levels : level_spec list,\n  table : Rel.t\n} -> hierarchy",
+     "doc": "`buildBalanced {dimName, hierName, hasAll, allCaption, levels, table}` compiles a balanced hierarchy from `table`.\n\n**Raises** `DimError` if `levels` is empty or columns are missing.\n\n",
+     "page": "sig/CUBE_DIM.md#val-buildbalanced"
+    },
+    {
+     "kind": "val",
+     "name": "buildRagged",
+     "spec": "val buildRagged : {\n  dimName : string,\n  hierName : string,\n  hasAll : bool,\n  allCaption : string,\n  levels : level_spec list,\n  table : Rel.t\n} -> hierarchy",
+     "doc": "`buildRagged {dimName, hierName, hasAll, allCaption, levels, table}` compiles a ragged/skip-level hierarchy from `table`.\n\n",
+     "page": "sig/CUBE_DIM.md#val-buildragged"
+    },
+    {
+     "kind": "val",
+     "name": "buildParentChild",
+     "spec": "val buildParentChild : {\n  dimName : string,\n  hierName : string,\n  hasAll : bool,\n  allCaption : string,\n  keyCol : RelCol.any_col,\n  parentCol : RelCol.any_col,\n  nameCol : RelCol.any_col option,\n  unaryOpCol : string RelCol.col option,\n  weightCol : Rational.t RelCol.col option,\n  propCols : RelCol.any_col list,\n  maxDepth : int,\n  table : Rel.t\n} -> hierarchy",
+     "doc": "`buildParentChild spec` compiles a parent-child hierarchy with cycle detection and optional unary operators/weights.\n\n**Raises** `DimError` if the parent graph contains a cycle or exceeds `maxDepth`.\n\n",
+     "page": "sig/CUBE_DIM.md#val-buildparentchild"
+    },
+    {
+     "kind": "val",
+     "name": "buildTimeDimension",
+     "spec": "val buildTimeDimension : {\n  dimName : string,\n  hierName : string,\n  system : CalendarSystem.system,\n  grains : CalendarSystem.grain list,\n  range : DateRange.t,\n  locale : CalendarFormat.locale option,\n  hasAll : bool\n} -> dimension * Rel.t",
+     "doc": "`buildTimeDimension spec` generates a complete `lib/calendar`\\-backed Time dimension (Gregorian, ISO-week, corporate fiscal, or retail 4-4-5) covering `range`.\n\n",
+     "page": "sig/CUBE_DIM.md#val-buildtimedimension"
+    },
+    {
+     "kind": "val",
+     "name": "makeDimension",
+     "spec": "val makeDimension : {\n  name : string,\n  keyCol : RelCol.any_col,\n  hierarchies : hierarchy list,\n  sourceTable : Rel.t option\n} -> dimension",
+     "doc": "`makeDimension spec` bundles hierarchies over a shared dimension table and builds the intra-dimension auto-exists index.\n\n",
+     "page": "sig/CUBE_DIM.md#val-makedimension"
+    },
+    {
+     "kind": "val",
+     "name": "asRole",
+     "spec": "val asRole : string * dimension -> dimension",
+     "doc": "`asRole (newName, dim)` creates a zero-copy role-playing clone of `dim` under role name `newName` (e.g., `OrderDate`, `ShipDate`).\n\n",
+     "page": "sig/CUBE_DIM.md#val-asrole"
+    },
+    {
+     "kind": "val",
+     "name": "dimName",
+     "spec": "val dimName : dimension -> string",
+     "doc": "`dimName d` returns the name of dimension `d`.\n\n",
+     "page": "sig/CUBE_DIM.md#val-dimname"
+    },
+    {
+     "kind": "val",
+     "name": "hierarchies",
+     "spec": "val hierarchies : dimension -> hierarchy list",
+     "doc": "`hierarchies d` returns all hierarchies belonging to dimension `d`.\n\n",
+     "page": "sig/CUBE_DIM.md#val-hierarchies"
+    },
+    {
+     "kind": "val",
+     "name": "defaultHierarchy",
+     "spec": "val defaultHierarchy : dimension -> hierarchy",
+     "doc": "`defaultHierarchy d` returns the primary hierarchy of dimension `d`.\n\n",
+     "page": "sig/CUBE_DIM.md#val-defaulthierarchy"
+    },
+    {
+     "kind": "val",
+     "name": "findHierarchy",
+     "spec": "val findHierarchy : dimension * string -> hierarchy option",
+     "doc": "`findHierarchy (d, name)` looks up hierarchy `name` in `d` (case-insensitively).\n\n",
+     "page": "sig/CUBE_DIM.md#val-findhierarchy"
+    },
+    {
+     "kind": "val",
+     "name": "hierName",
+     "spec": "val hierName : hierarchy -> string",
+     "doc": "`hierName h` returns the name of hierarchy `h`.\n\n",
+     "page": "sig/CUBE_DIM.md#val-hiername"
+    },
+    {
+     "kind": "val",
+     "name": "hierKind",
+     "spec": "val hierKind : hierarchy -> hierarchy_kind",
+     "doc": "`hierKind h` returns `Balanced`, `Ragged`, or `ParentChild`.\n\n",
+     "page": "sig/CUBE_DIM.md#val-hierkind"
+    },
+    {
+     "kind": "val",
+     "name": "levels",
+     "spec": "val levels : hierarchy -> level_info list",
+     "doc": "`levels h` returns all `level_info` records of `h` in top-down order.\n\n",
+     "page": "sig/CUBE_DIM.md#val-levels"
+    },
+    {
+     "kind": "val",
+     "name": "memberCount",
+     "spec": "val memberCount : hierarchy -> int",
+     "doc": "`memberCount h` returns the total number of members in `h`.\n\n",
+     "page": "sig/CUBE_DIM.md#val-membercount"
+    },
+    {
+     "kind": "val",
+     "name": "defaultMember",
+     "spec": "val defaultMember : hierarchy -> member_info",
+     "doc": "`defaultMember h` returns the default member of `h` (`[All]` if present, else first top-level member).\n\n",
+     "page": "sig/CUBE_DIM.md#val-defaultmember"
+    },
+    {
+     "kind": "val",
+     "name": "allMember",
+     "spec": "val allMember : hierarchy -> member_info option",
+     "doc": "`allMember h` returns `SOME all` iff `h` has a synthetic `[All]` root.\n\n",
+     "page": "sig/CUBE_DIM.md#val-allmember"
+    },
+    {
+     "kind": "val",
+     "name": "memberById",
+     "spec": "val memberById : hierarchy * member_id -> member_info",
+     "doc": "`memberById (h, id)` returns metadata for surrogate `id` in O(1).\n\n",
+     "page": "sig/CUBE_DIM.md#val-memberbyid"
+    },
+    {
+     "kind": "val",
+     "name": "memberByUniqueName",
+     "spec": "val memberByUniqueName : hierarchy * string -> member_info option",
+     "doc": "`memberByUniqueName (h, mun)` resolves bracketed unique name `mun` (case-insensitively).\n\n",
+     "page": "sig/CUBE_DIM.md#val-memberbyuniquename"
+    },
+    {
+     "kind": "val",
+     "name": "memberByKey",
+     "spec": "val memberByKey : hierarchy * int option * member_key -> member_info option",
+     "doc": "`memberByKey (h, levelDepthOpt, k)` resolves `&[key]` lookup on natural key `k`.\n\n",
+     "page": "sig/CUBE_DIM.md#val-memberbykey"
+    },
+    {
+     "kind": "val",
+     "name": "levelMembers",
+     "spec": "val levelMembers : hierarchy * int -> member_info vector",
+     "doc": "`levelMembers (h, depth)` returns all members at `depth` in hierarchy order.\n\n",
+     "page": "sig/CUBE_DIM.md#val-levelmembers"
+    },
+    {
+     "kind": "val",
+     "name": "allMembers",
+     "spec": "val allMembers : hierarchy -> member_info vector",
+     "doc": "`allMembers h` returns all members of `h` in hierarchical pre-order.\n\n",
+     "page": "sig/CUBE_DIM.md#val-allmembers"
+    },
+    {
+     "kind": "val",
+     "name": "children",
+     "spec": "val children : hierarchy * member_id -> member_id vector",
+     "doc": "`children (h, id)` returns direct child member ids of `id`.\n\n",
+     "page": "sig/CUBE_DIM.md#val-children"
+    },
+    {
+     "kind": "val",
+     "name": "parent",
+     "spec": "val parent : hierarchy * member_id -> member_id option",
+     "doc": "`parent (h, id)` returns the direct parent id of `id`, if any.\n\n",
+     "page": "sig/CUBE_DIM.md#val-parent"
+    },
+    {
+     "kind": "val",
+     "name": "ancestors",
+     "spec": "val ancestors : hierarchy * member_id -> member_id list",
+     "doc": "`ancestors (h, id)` returns `[id, parent, ..., root]` bottom-up.\n\n",
+     "page": "sig/CUBE_DIM.md#val-ancestors"
+    },
+    {
+     "kind": "val",
+     "name": "descendants",
+     "spec": "val descendants : hierarchy * member_id * int option -> member_id vector",
+     "doc": "`descendants (h, id, targetDepthOpt)` returns all descendants of `id` (or those at `targetDepthOpt`).\n\n",
+     "page": "sig/CUBE_DIM.md#val-descendants"
+    },
+    {
+     "kind": "val",
+     "name": "leaves",
+     "spec": "val leaves : hierarchy * member_id -> (member_id * Rational.t) vector",
+     "doc": "`leaves (h, id)` returns all leaf descendant member ids under `id` together with their effective signed rollup multiplier (respecting parent-child unary operators).\n\n",
+     "page": "sig/CUBE_DIM.md#val-leaves"
+    },
+    {
+     "kind": "val",
+     "name": "siblings",
+     "spec": "val siblings : hierarchy * member_id -> member_id vector",
+     "doc": "`siblings (h, id)` returns sibling member ids sharing `id`'s parent.\n\n",
+     "page": "sig/CUBE_DIM.md#val-siblings"
+    },
+    {
+     "kind": "val",
+     "name": "lag",
+     "spec": "val lag : hierarchy * member_id * int -> member_id option",
+     "doc": "`lag (h, id, offset)` moves `offset` steps backward (`< 0` forward) among same-level members.\n\n",
+     "page": "sig/CUBE_DIM.md#val-lag"
+    },
+    {
+     "kind": "val",
+     "name": "parallelPeriod",
+     "spec": "val parallelPeriod : hierarchy * int * int * member_id -> member_id option",
+     "doc": "`parallelPeriod (h, ancestorDepth, lagOffset, id)` implements MDX `ParallelPeriod` across sibling subtrees.\n\n",
+     "page": "sig/CUBE_DIM.md#val-parallelperiod"
+    },
+    {
+     "kind": "val",
+     "name": "periodsToDate",
+     "spec": "val periodsToDate : hierarchy * int * member_id -> member_id vector",
+     "doc": "`periodsToDate (h, ancestorDepth, id)` implements MDX `PeriodsToDate` / `YTD` / `QTD` / `MTD` / `WTD`.\n\n",
+     "page": "sig/CUBE_DIM.md#val-periodstodate"
+    },
+    {
+     "kind": "val",
+     "name": "autoExistsValid",
+     "spec": "val autoExistsValid : dimension * (string * member_id) list -> bool",
+     "doc": "`autoExistsValid (d, hierMemberPairs)` tests whether member ids across hierarchies of `d` co-occur in at least one dimension row.\n\n",
+     "page": "sig/CUBE_DIM.md#val-autoexistsvalid"
+    },
+    {
+     "kind": "val",
+     "name": "memberKeyToString",
+     "spec": "val memberKeyToString : member_key -> string",
+     "doc": "`memberKeyToString k` formats `k` for `&[key]` display.\n\n",
+     "page": "sig/CUBE_DIM.md#val-memberkeytostring"
+    }
+   ]
+  },
+  "CUBE_FMT": {
+   "doc": "Demand-loaded stacked multi-level Unicode/ASCII pivot cross-tab formatting\n(`role Pretty.doc`), cube summary banners, and CSV export (`lib/csv`) for\n`CellSet.t` and `Cube.t`.\n\n",
+   "page": "sig/CUBE_FMT.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "role",
+     "spec": "datatype role =\n    RoleBorder\n  | RoleAxisHeader\n  | RoleMember\n  | RoleSubtotal\n  | RoleMeasure\n  | RoleNumber\n  | RoleEmpty\n  | RoleError\n  | RoleBanner",
+     "doc": "Semantic style role attached to `Pretty.doc` annotations for pivot rendering.\n\n",
+     "page": "sig/CUBE_FMT.md#type-role"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  maxRows : int,\n  maxCols : int,\n  maxCellWidth : int,\n  ascii : bool,\n  showSlicer : bool,\n  showStats : bool,\n  indentHierarchy : bool,\n  emptyText : string\n}",
+     "doc": "Pivot-grid rendering budget and style options.\n\n",
+     "page": "sig/CUBE_FMT.md#type-options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default formatting options (`maxRows = 24`, `maxCols = 12`, `maxCellWidth = 28`, Unicode borders).\n\n",
+     "page": "sig/CUBE_FMT.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "cellSetToDoc",
+     "spec": "val cellSetToDoc : options -> CellSet.t -> role Pretty.doc",
+     "doc": "`cellSetToDoc opts cs` renders `cs` as a stacked multi-level pivot cross-tab `role Pretty.doc` (supporting 0D, 1D, 2D, and N-D page slices).\n\n",
+     "page": "sig/CUBE_FMT.md#val-cellsettodoc"
+    },
+    {
+     "kind": "val",
+     "name": "cellSetToString",
+     "spec": "val cellSetToString : CellSet.t -> string",
+     "doc": "`cellSetToString cs` renders `cs` to a plain string using `defaultOptions`.\n\n",
+     "page": "sig/CUBE_FMT.md#val-cellsettostring"
+    },
+    {
+     "kind": "val",
+     "name": "cellSetToStringWith",
+     "spec": "val cellSetToStringWith : options -> CellSet.t -> string",
+     "doc": "`cellSetToStringWith opts cs` renders `cs` to a plain string under `opts`.\n\n",
+     "page": "sig/CUBE_FMT.md#val-cellsettostringwith"
+    },
+    {
+     "kind": "val",
+     "name": "cubeSummaryToDoc",
+     "spec": "val cubeSummaryToDoc : options -> Cube.t -> role Pretty.doc",
+     "doc": "`cubeSummaryToDoc opts c` renders a concise schema, dimension, measure, cuboid, and mode overview of `c`.\n\n",
+     "page": "sig/CUBE_FMT.md#val-cubesummarytodoc"
+    },
+    {
+     "kind": "val",
+     "name": "cubeSummaryToString",
+     "spec": "val cubeSummaryToString : Cube.t -> string",
+     "doc": "`cubeSummaryToString c` renders the summary of `c` as a plain string.\n\n",
+     "page": "sig/CUBE_FMT.md#val-cubesummarytostring"
+    },
+    {
+     "kind": "val",
+     "name": "toCsvString",
+     "spec": "val toCsvString : CellSet.t -> string",
+     "doc": "`toCsvString cs` exports a flattened 2D/N-D `CellSet.t` as strict RFC 4180 CSV via `lib/csv`.\n\n",
+     "page": "sig/CUBE_FMT.md#val-tocsvstring"
+    }
+   ]
+  },
+  "CUBE_PLAN": {
+   "doc": "Logical and physical OLAP/MDX query plans, subcube batch extraction,\nROLAP/MOLAP/HOLAP storage routing decisions, pushed SQL previews, and\nplan explainers.\n\n",
+   "page": "sig/CUBE_PLAN.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "subcube_req",
+     "spec": "type subcube_req = {\n  measureGroup : string,\n  measures : string list,\n  cuboidId : CubeStore.cuboid_id,\n  dimFilters : (string * CubeDim.member_id list) list\n}",
+     "doc": "Batched subcube coordinate request extracted from query axes and slicer before touching storage.\n\n",
+     "page": "sig/CUBE_PLAN.md#type-subcube_req"
+    },
+    {
+     "kind": "datatype",
+     "name": "plan_node",
+     "spec": "datatype plan_node =\n    MolapCuboidScan of {\n      measureGroup : string,\n      cuboidId : CubeStore.cuboid_id,\n      layout : CubeStore.cuboid_layout,\n      exact : bool\n    }\n  | RolapRelScan of {\n      measureGroup : string,\n      cuboidId : CubeStore.cuboid_id,\n      relPlanDesc : string\n    }\n  | RolapSqlitePushdown of {\n      measureGroup : string,\n      cuboidId : CubeStore.cuboid_id,\n      sqlPreview : string\n    }\n  | SemiAdditiveScan of {\n      measure : string,\n      aggKind : CubeSchema.agg_kind,\n      timeDim : string,\n      child : plan_node\n    }\n  | ParentChildRollup of {\n      dimRole : string,\n      hierName : string,\n      child : plan_node\n    }\n  | WritebackOverlay of {\n      scenarioName : string,\n      deltaCount : int,\n      child : plan_node\n    }\n  | SecurityFilter of {\n      roleName : string,\n      visualTotals : bool,\n      child : plan_node\n    }\n  | CalcPassEval of {\n      calcMembers : string list,\n      scopeCount : int,\n      maxSolveOrder : int,\n      children : plan_node list\n    }\n  | AxisAssemble of {\n      axisCount : int,\n      nonEmptyAxes : int list,\n      dialect : CubeSchema.dialect_mode,\n      child : plan_node\n    }\n  | DrillthroughScan of {\n      measureGroup : string,\n      maxRows : int option,\n      pushedSql : string option\n    }",
+     "doc": "Physical execution operator tree node for an MDX or OLAP query.\n\n",
+     "page": "sig/CUBE_PLAN.md#type-plan_node"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Compiled OLAP/MDX physical execution plan.\n\n",
+     "page": "sig/CUBE_PLAN.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "make",
+     "spec": "val make : {\n  cubeName : string,\n  mode : CubeStore.storage_mode,\n  root : plan_node,\n  subcubes : subcube_req list,\n  estimatedCost : real\n} -> t",
+     "doc": "`make spec` constructs a `CubePlan.t` from root node, subcube requests, storage mode, and cost estimate.\n\n",
+     "page": "sig/CUBE_PLAN.md#val-make"
+    },
+    {
+     "kind": "val",
+     "name": "cubeName",
+     "spec": "val cubeName : t -> string",
+     "doc": "`cubeName p` returns the target cube name of `p`.\n\n",
+     "page": "sig/CUBE_PLAN.md#val-cubename"
+    },
+    {
+     "kind": "val",
+     "name": "storageMode",
+     "spec": "val storageMode : t -> CubeStore.storage_mode",
+     "doc": "`storageMode p` returns the storage mode (`ModeRolap`/`ModeMolap`/`ModeHolap`) used when planning `p`.\n\n",
+     "page": "sig/CUBE_PLAN.md#val-storagemode"
+    },
+    {
+     "kind": "val",
+     "name": "root",
+     "spec": "val root : t -> plan_node",
+     "doc": "`root p` returns the root `plan_node` of `p`.\n\n",
+     "page": "sig/CUBE_PLAN.md#val-root"
+    },
+    {
+     "kind": "val",
+     "name": "subcubeRequests",
+     "spec": "val subcubeRequests : t -> subcube_req list",
+     "doc": "`subcubeRequests p` lists the batched `subcube_req`s extracted for `p`.\n\n",
+     "page": "sig/CUBE_PLAN.md#val-subcuberequests"
+    },
+    {
+     "kind": "val",
+     "name": "estimatedCost",
+     "spec": "val estimatedCost : t -> real",
+     "doc": "`estimatedCost p` returns the planner's estimated scan/compute cost for `p`.\n\n",
+     "page": "sig/CUBE_PLAN.md#val-estimatedcost"
+    },
+    {
+     "kind": "val",
+     "name": "usesMolapCuboid",
+     "spec": "val usesMolapCuboid : t -> bool",
+     "doc": "`usesMolapCuboid p` is `true` iff any node in `p` routes to a materialized `MolapCuboidScan`.\n\n",
+     "page": "sig/CUBE_PLAN.md#val-usesmolapcuboid"
+    },
+    {
+     "kind": "val",
+     "name": "usesSqlitePushdown",
+     "spec": "val usesSqlitePushdown : t -> bool",
+     "doc": "`usesSqlitePushdown p` is `true` iff any node in `p` pushes a subcube batch to `RolapSqlitePushdown`.\n\n",
+     "page": "sig/CUBE_PLAN.md#val-usessqlitepushdown"
+    },
+    {
+     "kind": "val",
+     "name": "explain",
+     "spec": "val explain : t -> string",
+     "doc": "`explain p` renders `p` as a compact multi-line indented text plan tree.\n\n",
+     "page": "sig/CUBE_PLAN.md#val-explain"
+    },
+    {
+     "kind": "val",
+     "name": "toDoc",
+     "spec": "val toDoc : t -> unit Pretty.doc",
+     "doc": "`toDoc p` renders `p` as a `unit Pretty.doc` for logs and REPL inspection.\n\n",
+     "page": "sig/CUBE_PLAN.md#val-todoc"
+    }
+   ]
+  },
+  "CUBE_QUERY": {
+   "doc": "Idiomatic pure-SML typed OLAP/MDX query builder DSL compiling directly to\n`MdxAst.statement` / `MdxAst.select_query` without string interpolation.\n\n",
+   "page": "sig/CUBE_QUERY.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "set_expr",
+     "spec": "type set_expr",
+     "doc": "Typed MDX set expression wrapper.\n\n",
+     "page": "sig/CUBE_QUERY.md#type-set_expr"
+    },
+    {
+     "kind": "type",
+     "name": "member_expr",
+     "spec": "type member_expr",
+     "doc": "Typed MDX member or tuple coordinate expression wrapper.\n\n",
+     "page": "sig/CUBE_QUERY.md#type-member_expr"
+    },
+    {
+     "kind": "type",
+     "name": "val_expr",
+     "spec": "type val_expr",
+     "doc": "Typed MDX scalar numeric/value expression wrapper.\n\n",
+     "page": "sig/CUBE_QUERY.md#type-val_expr"
+    },
+    {
+     "kind": "type",
+     "name": "bool_expr",
+     "spec": "type bool_expr",
+     "doc": "Typed MDX boolean predicate expression wrapper.\n\n",
+     "page": "sig/CUBE_QUERY.md#type-bool_expr"
+    },
+    {
+     "kind": "type",
+     "name": "query",
+     "spec": "type query",
+     "doc": "Incremental query builder state.\n\n",
+     "page": "sig/CUBE_QUERY.md#type-query"
+    },
+    {
+     "kind": "datatype",
+     "name": "sort_dir",
+     "spec": "datatype sort_dir =\n    Asc\n  | Desc\n  | BAsc\n  | BDesc",
+     "doc": "Sort direction for `order` / `orderBreak`.\n\n",
+     "page": "sig/CUBE_QUERY.md#type-sort_dir"
+    },
+    {
+     "kind": "datatype",
+     "name": "desc_flag",
+     "spec": "datatype desc_flag =\n    Self\n  | After\n  | Before\n  | BeforeAndAfter\n  | SelfAndAfter\n  | SelfAndBefore\n  | SelfBeforeAfter\n  | Leaves",
+     "doc": "Descendants flag for `descendants`.\n\n",
+     "page": "sig/CUBE_QUERY.md#type-desc_flag"
+    },
+    {
+     "kind": "val",
+     "name": "member",
+     "spec": "val member : string list -> member_expr",
+     "doc": "`member path` references a member by segment list (e.g., `[\"Measures\", \"Sales\"]`).\n\n",
+     "page": "sig/CUBE_QUERY.md#val-member"
+    },
+    {
+     "kind": "val",
+     "name": "memberKey",
+     "spec": "val memberKey : string list * string -> member_expr",
+     "doc": "`memberKey (prefix, key)` references a member by natural key (`[prefix].&[key]`).\n\n",
+     "page": "sig/CUBE_QUERY.md#val-memberkey"
+    },
+    {
+     "kind": "val",
+     "name": "measure",
+     "spec": "val measure : string -> member_expr",
+     "doc": "`measure name` is shorthand for `member [\"Measures\", name]`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-measure"
+    },
+    {
+     "kind": "val",
+     "name": "currentMember",
+     "spec": "val currentMember : string list -> member_expr",
+     "doc": "`currentMember hierPath` produces `[hierPath].CurrentMember`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-currentmember"
+    },
+    {
+     "kind": "val",
+     "name": "tuple",
+     "spec": "val tuple : member_expr list -> member_expr",
+     "doc": "`tuple ms` builds a tuple coordinate `(m1, m2, ...)`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-tuple"
+    },
+    {
+     "kind": "val",
+     "name": "litReal",
+     "spec": "val litReal : real -> val_expr",
+     "doc": "`litReal x` lifts a `real` constant into `val_expr`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-litreal"
+    },
+    {
+     "kind": "val",
+     "name": "litRational",
+     "spec": "val litRational : Rational.t -> val_expr",
+     "doc": "`litRational q` lifts an exact `Rational.t` constant into `val_expr`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-litrational"
+    },
+    {
+     "kind": "val",
+     "name": "litInt",
+     "spec": "val litInt : int -> val_expr",
+     "doc": "`litInt n` lifts an integer constant into `val_expr`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-litint"
+    },
+    {
+     "kind": "val",
+     "name": "litString",
+     "spec": "val litString : string -> val_expr",
+     "doc": "`litString s` lifts a string constant into `val_expr`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-litstring"
+    },
+    {
+     "kind": "val",
+     "name": "cellOf",
+     "spec": "val cellOf : member_expr -> val_expr",
+     "doc": "`cellOf m` evaluates the cell value at member/tuple `m`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-cellof"
+    },
+    {
+     "kind": "val",
+     "name": "members",
+     "spec": "val members : string list -> set_expr",
+     "doc": "`members path` produces `[path].Members`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-members"
+    },
+    {
+     "kind": "val",
+     "name": "allMembers",
+     "spec": "val allMembers : string list -> set_expr",
+     "doc": "`allMembers path` produces `[path].AllMembers` (including calculated members).\n\n",
+     "page": "sig/CUBE_QUERY.md#val-allmembers"
+    },
+    {
+     "kind": "val",
+     "name": "children",
+     "spec": "val children : member_expr -> set_expr",
+     "doc": "`children m` produces the MDX `.Children` set of `m`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-children"
+    },
+    {
+     "kind": "val",
+     "name": "parent",
+     "spec": "val parent : member_expr -> member_expr",
+     "doc": "`parent m` produces the MDX `.Parent` member of `m`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-parent"
+    },
+    {
+     "kind": "val",
+     "name": "siblings",
+     "spec": "val siblings : member_expr -> set_expr",
+     "doc": "`siblings m` produces the MDX `.Siblings` set of `m`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-siblings"
+    },
+    {
+     "kind": "val",
+     "name": "lag",
+     "spec": "val lag : member_expr * int -> member_expr",
+     "doc": "`lag (m, n)` produces `m.Lag(n)`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-lag"
+    },
+    {
+     "kind": "val",
+     "name": "lead",
+     "spec": "val lead : member_expr * int -> member_expr",
+     "doc": "`lead (m, n)` produces `m.Lead(n)`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-lead"
+    },
+    {
+     "kind": "val",
+     "name": "descendants",
+     "spec": "val descendants : member_expr * string list option * desc_flag -> set_expr",
+     "doc": "`descendants (m, levelOpt, flag)` produces `Descendants(m, level, flag)`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-descendants"
+    },
+    {
+     "kind": "val",
+     "name": "ytd",
+     "spec": "val ytd : member_expr option -> set_expr",
+     "doc": "`ytd mOpt` produces `YTD([m])`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-ytd"
+    },
+    {
+     "kind": "val",
+     "name": "qtd",
+     "spec": "val qtd : member_expr option -> set_expr",
+     "doc": "`qtd mOpt` produces `QTD([m])`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-qtd"
+    },
+    {
+     "kind": "val",
+     "name": "mtd",
+     "spec": "val mtd : member_expr option -> set_expr",
+     "doc": "`mtd mOpt` produces `MTD([m])`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-mtd"
+    },
+    {
+     "kind": "val",
+     "name": "wtd",
+     "spec": "val wtd : member_expr option -> set_expr",
+     "doc": "`wtd mOpt` produces `WTD([m])`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-wtd"
+    },
+    {
+     "kind": "val",
+     "name": "periodsToDate",
+     "spec": "val periodsToDate : string list * member_expr option -> set_expr",
+     "doc": "`periodsToDate (levelPath, mOpt)` produces `PeriodsToDate([levelPath], [m])`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-periodstodate"
+    },
+    {
+     "kind": "val",
+     "name": "parallelPeriod",
+     "spec": "val parallelPeriod : string list * int * member_expr option -> member_expr",
+     "doc": "`parallelPeriod (levelPath, n, mOpt)` produces `ParallelPeriod([levelPath], n, [m])`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-parallelperiod"
+    },
+    {
+     "kind": "val",
+     "name": "lastPeriods",
+     "spec": "val lastPeriods : int * member_expr option -> set_expr",
+     "doc": "`lastPeriods (n, mOpt)` produces `LastPeriods(n, [m])`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-lastperiods"
+    },
+    {
+     "kind": "val",
+     "name": "setOf",
+     "spec": "val setOf : member_expr list -> set_expr",
+     "doc": "`setOf ms` builds `{m1, m2, ...}`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-setof"
+    },
+    {
+     "kind": "val",
+     "name": "range",
+     "spec": "val range : member_expr * member_expr -> set_expr",
+     "doc": "`range (m1, m2)` builds `m1 : m2`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-range"
+    },
+    {
+     "kind": "val",
+     "name": "crossJoin",
+     "spec": "val crossJoin : set_expr * set_expr -> set_expr",
+     "doc": "`crossJoin (s1, s2)` builds `CrossJoin(s1, s2)`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-crossjoin"
+    },
+    {
+     "kind": "val",
+     "name": "nonEmpty",
+     "spec": "val nonEmpty : set_expr * set_expr option -> set_expr",
+     "doc": "`nonEmpty (s, measureSetOpt)` builds `NonEmpty(s [, measureSet])`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-nonempty"
+    },
+    {
+     "kind": "val",
+     "name": "filter",
+     "spec": "val filter : set_expr * bool_expr -> set_expr",
+     "doc": "`filter (s, pred)` builds `Filter(s, pred)`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-filter"
+    },
+    {
+     "kind": "val",
+     "name": "order",
+     "spec": "val order : set_expr * val_expr * sort_dir -> set_expr",
+     "doc": "`order (s, byExpr, dir)` builds `Order(s, byExpr, dir)`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-order"
+    },
+    {
+     "kind": "val",
+     "name": "hierarchize",
+     "spec": "val hierarchize : set_expr -> set_expr",
+     "doc": "`hierarchize s` builds `Hierarchize(s)`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-hierarchize"
+    },
+    {
+     "kind": "val",
+     "name": "union",
+     "spec": "val union : set_expr * set_expr -> set_expr",
+     "doc": "`union (s1, s2)` builds `Union(s1, s2)`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-union"
+    },
+    {
+     "kind": "val",
+     "name": "intersect",
+     "spec": "val intersect : set_expr * set_expr -> set_expr",
+     "doc": "`intersect (s1, s2)` builds `Intersect(s1, s2)`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-intersect"
+    },
+    {
+     "kind": "val",
+     "name": "except",
+     "spec": "val except : set_expr * set_expr -> set_expr",
+     "doc": "`except (s1, s2)` builds `Except(s1, s2)`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-except"
+    },
+    {
+     "kind": "val",
+     "name": "topCount",
+     "spec": "val topCount : set_expr * int * val_expr -> set_expr",
+     "doc": "`topCount (s, n, byExpr)` builds `TopCount(s, n, byExpr)`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-topcount"
+    },
+    {
+     "kind": "val",
+     "name": "bottomCount",
+     "spec": "val bottomCount : set_expr * int * val_expr -> set_expr",
+     "doc": "`bottomCount (s, n, byExpr)` builds `BottomCount(s, n, byExpr)`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-bottomcount"
+    },
+    {
+     "kind": "val",
+     "name": "topPercent",
+     "spec": "val topPercent : set_expr * real * val_expr -> set_expr",
+     "doc": "`topPercent (s, pct, byExpr)` builds `TopPercent(s, pct, byExpr)`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-toppercent"
+    },
+    {
+     "kind": "val",
+     "name": "head",
+     "spec": "val head : set_expr * int -> set_expr",
+     "doc": "`head (s, n)` builds `Head(s, n)`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-head"
+    },
+    {
+     "kind": "val",
+     "name": "tail",
+     "spec": "val tail : set_expr * int -> set_expr",
+     "doc": "`tail (s, n)` builds `Tail(s, n)`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-tail"
+    },
+    {
+     "kind": "val",
+     "name": "visualTotals",
+     "spec": "val visualTotals : set_expr -> set_expr",
+     "doc": "`visualTotals s` builds `VisualTotals(s)`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-visualtotals"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : val_expr * val_expr -> val_expr",
+     "doc": "`add (a, b)` builds `a + b`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : val_expr * val_expr -> val_expr",
+     "doc": "`sub (a, b)` builds `a - b`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : val_expr * val_expr -> val_expr",
+     "doc": "`mul (a, b)` builds `a * b`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "divide",
+     "spec": "val divide : val_expr * val_expr -> val_expr",
+     "doc": "`divide (a, b)` builds `a / b`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-divide"
+    },
+    {
+     "kind": "val",
+     "name": "sum",
+     "spec": "val sum : set_expr * val_expr option -> val_expr",
+     "doc": "`sum (s, vOpt)` builds `Sum(s [, v])`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-sum"
+    },
+    {
+     "kind": "val",
+     "name": "avg",
+     "spec": "val avg : set_expr * val_expr option -> val_expr",
+     "doc": "`avg (s, vOpt)` builds `Avg(s [, v])`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-avg"
+    },
+    {
+     "kind": "val",
+     "name": "min",
+     "spec": "val min : set_expr * val_expr option -> val_expr",
+     "doc": "`min (s, vOpt)` builds `Min(s [, v])`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-min"
+    },
+    {
+     "kind": "val",
+     "name": "max",
+     "spec": "val max : set_expr * val_expr option -> val_expr",
+     "doc": "`max (s, vOpt)` builds `Max(s [, v])`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-max"
+    },
+    {
+     "kind": "val",
+     "name": "count",
+     "spec": "val count : set_expr * bool -> val_expr",
+     "doc": "`count (s, excludeEmpty)` builds `Count(s, EXCLUDEEMPTY | INCLUDEEMPTY)`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-count"
+    },
+    {
+     "kind": "val",
+     "name": "median",
+     "spec": "val median : set_expr * val_expr option -> val_expr",
+     "doc": "`median (s, vOpt)` builds `Median(s [, v])`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-median"
+    },
+    {
+     "kind": "val",
+     "name": "stddev",
+     "spec": "val stddev : set_expr * val_expr option -> val_expr",
+     "doc": "`stddev (s, vOpt)` builds `Stddev(s [, v])`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-stddev"
+    },
+    {
+     "kind": "val",
+     "name": "percentile",
+     "spec": "val percentile : set_expr * val_expr * real -> val_expr",
+     "doc": "`percentile (s, v, pct)` builds `Percentile(s, v, pct)`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-percentile"
+    },
+    {
+     "kind": "val",
+     "name": "rank",
+     "spec": "val rank : member_expr * set_expr * val_expr option -> val_expr",
+     "doc": "`rank (m, s, byOpt)` builds `Rank(m, s [, by])`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-rank"
+    },
+    {
+     "kind": "val",
+     "name": "iif",
+     "spec": "val iif : bool_expr * val_expr * val_expr -> val_expr",
+     "doc": "`iif (cond, tExpr, fExpr)` builds `IIf(cond, tExpr, fExpr)`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-iif"
+    },
+    {
+     "kind": "val",
+     "name": "isEmpty",
+     "spec": "val isEmpty : val_expr -> bool_expr",
+     "doc": "`isEmpty v` builds `IsEmpty(v)`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-isempty"
+    },
+    {
+     "kind": "val",
+     "name": "eq",
+     "spec": "val eq : val_expr * val_expr -> bool_expr",
+     "doc": "`eq (a, b)` builds `a = b`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-eq"
+    },
+    {
+     "kind": "val",
+     "name": "gt",
+     "spec": "val gt : val_expr * val_expr -> bool_expr",
+     "doc": "`gt (a, b)` builds `a > b`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-gt"
+    },
+    {
+     "kind": "val",
+     "name": "ge",
+     "spec": "val ge : val_expr * val_expr -> bool_expr",
+     "doc": "`ge (a, b)` builds `a >= b`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-ge"
+    },
+    {
+     "kind": "val",
+     "name": "lt",
+     "spec": "val lt : val_expr * val_expr -> bool_expr",
+     "doc": "`lt (a, b)` builds `a < b`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-lt"
+    },
+    {
+     "kind": "val",
+     "name": "le",
+     "spec": "val le : val_expr * val_expr -> bool_expr",
+     "doc": "`le (a, b)` builds `a <= b`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-le"
+    },
+    {
+     "kind": "val",
+     "name": "andb",
+     "spec": "val andb : bool_expr * bool_expr -> bool_expr",
+     "doc": "`andb (a, b)` builds `a AND b`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-andb"
+    },
+    {
+     "kind": "val",
+     "name": "orb",
+     "spec": "val orb : bool_expr * bool_expr -> bool_expr",
+     "doc": "`orb (a, b)` builds `a OR b`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-orb"
+    },
+    {
+     "kind": "val",
+     "name": "notb",
+     "spec": "val notb : bool_expr -> bool_expr",
+     "doc": "`notb a` builds `NOT a`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-notb"
+    },
+    {
+     "kind": "val",
+     "name": "fromCube",
+     "spec": "val fromCube : string -> query",
+     "doc": "`fromCube name` starts a query targeting cube `name`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-fromcube"
+    },
+    {
+     "kind": "val",
+     "name": "fromSubselect",
+     "spec": "val fromSubselect : query -> query",
+     "doc": "`fromSubselect sub` starts a query over nested subselect `sub`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-fromsubselect"
+    },
+    {
+     "kind": "val",
+     "name": "withMember",
+     "spec": "val withMember : {\n  mun : string list,\n  expr : val_expr,\n  solveOrder : int option,\n  formatString : string option\n} -> query -> query",
+     "doc": "`withMember {mun, expr, solveOrder, formatString} q` adds a calculated member to `q`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-withmember"
+    },
+    {
+     "kind": "val",
+     "name": "withSet",
+     "spec": "val withSet : {name : string, expr : set_expr} -> query -> query",
+     "doc": "`withSet {name, expr} q` adds a named set to `q`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-withset"
+    },
+    {
+     "kind": "val",
+     "name": "onAxis",
+     "spec": "val onAxis : {\n  axis : MdxAst.axis_id,\n  nonEmpty : bool,\n  expr : set_expr,\n  having : bool_expr option\n} -> query -> query",
+     "doc": "`onAxis {axis, nonEmpty, expr, having} q` attaches axis `axis` to `q`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-onaxis"
+    },
+    {
+     "kind": "val",
+     "name": "onColumns",
+     "spec": "val onColumns : bool * set_expr -> query -> query",
+     "doc": "`onColumns (nonEmpty, s) q` attaches `s` on `AxisColumns`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-oncolumns"
+    },
+    {
+     "kind": "val",
+     "name": "onRows",
+     "spec": "val onRows : bool * set_expr -> query -> query",
+     "doc": "`onRows (nonEmpty, s) q` attaches `s` on `AxisRows`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-onrows"
+    },
+    {
+     "kind": "val",
+     "name": "onPages",
+     "spec": "val onPages : bool * set_expr -> query -> query",
+     "doc": "`onPages (nonEmpty, s) q` attaches `s` on `AxisPages`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-onpages"
+    },
+    {
+     "kind": "val",
+     "name": "whereSlicer",
+     "spec": "val whereSlicer : member_expr -> query -> query",
+     "doc": "`whereSlicer m q` sets the `WHERE` slicer tuple/member `m` on `q`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-whereslicer"
+    },
+    {
+     "kind": "val",
+     "name": "toSelectQuery",
+     "spec": "val toSelectQuery : query -> MdxAst.select_query",
+     "doc": "`toSelectQuery q` lowers `q` to an exact `MdxAst.select_query`.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-toselectquery"
+    },
+    {
+     "kind": "val",
+     "name": "toMdxString",
+     "spec": "val toMdxString : query -> string",
+     "doc": "`toMdxString q` renders `q` as canonical MDX text.\n\n",
+     "page": "sig/CUBE_QUERY.md#val-tomdxstring"
+    }
+   ]
+  },
+  "CUBE_REPL": {
+   "doc": "Display-only REPL configuration and automatic `Compiler.addPrettyPrinter`\nhooks for `Cube.t`, `CellSet.t`, `MdxAst.statement`, and `CubePlan.t`\nactivated upon `rune-repl --library cube` or `:load cube`.\n\n",
+   "page": "sig/CUBE_REPL.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "maxRows",
+     "spec": "val maxRows : int ref",
+     "doc": "Maximum pivot rows printed in the REPL (default `24`). Display only.\n\n",
+     "page": "sig/CUBE_REPL.md#val-maxrows"
+    },
+    {
+     "kind": "val",
+     "name": "maxCols",
+     "spec": "val maxCols : int ref",
+     "doc": "Maximum pivot columns printed in the REPL (default `12`). Display only.\n\n",
+     "page": "sig/CUBE_REPL.md#val-maxcols"
+    },
+    {
+     "kind": "val",
+     "name": "maxCellWidth",
+     "spec": "val maxCellWidth : int ref",
+     "doc": "Maximum cell width in terminal columns (default `28`). Display only.\n\n",
+     "page": "sig/CUBE_REPL.md#val-maxcellwidth"
+    },
+    {
+     "kind": "val",
+     "name": "ascii",
+     "spec": "val ascii : bool ref",
+     "doc": "When `true`, render 7-bit ASCII borders instead of UTF-8 box drawing (default `false`).\n\n",
+     "page": "sig/CUBE_REPL.md#val-ascii"
+    },
+    {
+     "kind": "val",
+     "name": "showSlicer",
+     "spec": "val showSlicer : bool ref",
+     "doc": "When `true`, display slicer tuple banner above pivot grids (default `true`).\n\n",
+     "page": "sig/CUBE_REPL.md#val-showslicer"
+    },
+    {
+     "kind": "val",
+     "name": "showStats",
+     "spec": "val showStats : bool ref",
+     "doc": "When `true`, display MOLAP/ROLAP/SQLite telemetry footer below pivot grids (default `true`).\n\n",
+     "page": "sig/CUBE_REPL.md#val-showstats"
+    },
+    {
+     "kind": "val",
+     "name": "indentHierarchy",
+     "spec": "val indentHierarchy : bool ref",
+     "doc": "When `true`, indent parent/child hierarchy levels on the `ROWS` axis (default `true`).\n\n",
+     "page": "sig/CUBE_REPL.md#val-indenthierarchy"
+    },
+    {
+     "kind": "val",
+     "name": "prettyCube",
+     "spec": "val prettyCube : int -> Cube.t -> Compiler.pretty",
+     "doc": "`prettyCube depth c` formats `c` as a styled `Compiler.pretty` document.\n\n",
+     "page": "sig/CUBE_REPL.md#val-prettycube"
+    },
+    {
+     "kind": "val",
+     "name": "prettyCellSet",
+     "spec": "val prettyCellSet : int -> CellSet.t -> Compiler.pretty",
+     "doc": "`prettyCellSet depth cs` formats `cs` as a stacked pivot-grid `Compiler.pretty` document.\n\n",
+     "page": "sig/CUBE_REPL.md#val-prettycellset"
+    },
+    {
+     "kind": "val",
+     "name": "prettyStmt",
+     "spec": "val prettyStmt : int -> MdxAst.statement -> Compiler.pretty",
+     "doc": "`prettyStmt depth stmt` formats parsed MDX statement `stmt` as a `Compiler.pretty` document.\n\n",
+     "page": "sig/CUBE_REPL.md#val-prettystmt"
+    },
+    {
+     "kind": "val",
+     "name": "prettyPlan",
+     "spec": "val prettyPlan : int -> CubePlan.t -> Compiler.pretty",
+     "doc": "`prettyPlan depth plan` formats physical plan `plan` as a `Compiler.pretty` document.\n\n",
+     "page": "sig/CUBE_REPL.md#val-prettyplan"
+    }
+   ]
+  },
+  "CUBE_SCHEMA": {
+   "doc": "Declarative multidimensional catalog, cube, virtual multi-cube, measure\ngroup, additive/non-additive/semi-additive measure, snowflake dimension\nusage, perspective, and dialect schema definitions.\n\n",
+   "page": "sig/CUBE_SCHEMA.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "account_type",
+     "spec": "datatype account_type =\n    AcctAsset\n  | AcctLiability\n  | AcctEquity\n  | AcctIncome\n  | AcctExpense\n  | AcctFlow\n  | AcctBalance\n  | AcctStatistical",
+     "doc": "Semantic account classification for `AggByAccount` semi-additive financial measures.\n\n",
+     "page": "sig/CUBE_SCHEMA.md#type-account_type"
+    },
+    {
+     "kind": "datatype",
+     "name": "agg_kind",
+     "spec": "datatype agg_kind =\n    AggSum\n  | AggCount\n  | AggMin\n  | AggMax\n  | AggDistinctCount\n  | AggAvg\n  | AggFirstChild\n  | AggLastChild\n  | AggFirstNonEmpty\n  | AggLastNonEmpty\n  | AggAvgOfChildren\n  | AggByAccount of account_type -> agg_kind",
+     "doc": "Aggregation semantics of a base cube measure.\n\n",
+     "page": "sig/CUBE_SCHEMA.md#type-agg_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "precision_mode",
+     "spec": "datatype precision_mode =\n    PrecReal\n  | PrecRational\n  | PrecInt64",
+     "doc": "Storage and rollup numeric precision for a base measure.\n\n",
+     "page": "sig/CUBE_SCHEMA.md#type-precision_mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "dialect_mode",
+     "spec": "datatype dialect_mode =\n    DialectSsas\n  | DialectMondrian3",
+     "doc": "MDX semantic compatibility dialect.\n\n",
+     "page": "sig/CUBE_SCHEMA.md#type-dialect_mode"
+    },
+    {
+     "kind": "type",
+     "name": "measure_def",
+     "spec": "type measure_def = {\n  name : string,\n  sourceCol : string,\n  aggKind : agg_kind,\n  precision : precision_mode,\n  formatString : string option,\n  visible : bool,\n  timeDim : string option,\n  accountDim : string option,\n  nonEmptyBehavior : string list,\n  description : string\n}",
+     "doc": "Base measure specification inside a measure group.\n\n",
+     "page": "sig/CUBE_SCHEMA.md#type-measure_def"
+    },
+    {
+     "kind": "type",
+     "name": "snowflake_join",
+     "spec": "type snowflake_join = {\n  tableName : string,\n  leftKey : string,\n  rightKey : string\n}",
+     "doc": "Snowflake join hop connecting an outer dimension table to a parent lookup table.\n\n",
+     "page": "sig/CUBE_SCHEMA.md#type-snowflake_join"
+    },
+    {
+     "kind": "type",
+     "name": "dim_usage",
+     "spec": "type dim_usage = {\n  roleName : string,\n  dimName : string,\n  factKeyCol : string,\n  dimKeyCol : string,\n  snowflake : snowflake_join list,\n  degenerate : bool\n}",
+     "doc": "Binding of a conformed or role-playing dimension onto one measure group's fact table.\n\n",
+     "page": "sig/CUBE_SCHEMA.md#type-dim_usage"
+    },
+    {
+     "kind": "type",
+     "name": "measure_group",
+     "spec": "type measure_group = {\n  name : string,\n  factTable : string,\n  dimUsages : dim_usage list,\n  measures : measure_def list,\n  ignoreUnrelatedDims : bool\n}",
+     "doc": "Fact measure group (one per star/snowflake fact table; multi-cubes combine several).\n\n",
+     "page": "sig/CUBE_SCHEMA.md#type-measure_group"
+    },
+    {
+     "kind": "type",
+     "name": "calc_member_def",
+     "spec": "type calc_member_def = {\n  uniqueName : string,\n  formulaMdx : string,\n  solveOrder : int,\n  formatString : string option,\n  visible : bool\n}",
+     "doc": "Schema-level calculated member definition (parsed into `MdxAst` on cube load).\n\n",
+     "page": "sig/CUBE_SCHEMA.md#type-calc_member_def"
+    },
+    {
+     "kind": "type",
+     "name": "named_set_def",
+     "spec": "type named_set_def = {\n  name : string,\n  formulaMdx : string\n}",
+     "doc": "Schema-level named set definition.\n\n",
+     "page": "sig/CUBE_SCHEMA.md#type-named_set_def"
+    },
+    {
+     "kind": "type",
+     "name": "perspective_def",
+     "spec": "type perspective_def = {\n  name : string,\n  measures : string list,\n  dimensions : string list,\n  namedSets : string list\n}",
+     "doc": "Named Perspective exposing a focused subset of a cube's schema.\n\n",
+     "page": "sig/CUBE_SCHEMA.md#type-perspective_def"
+    },
+    {
+     "kind": "type",
+     "name": "cube_def",
+     "spec": "type cube_def = {\n  name : string,\n  description : string,\n  measureGroups : measure_group list,\n  calcMembers : calc_member_def list,\n  namedSets : named_set_def list,\n  mdxScript : string option,\n  perspectives : perspective_def list,\n  defaultMeasure : string option,\n  defaultDialect : dialect_mode\n}",
+     "doc": "Complete schema of a single cube or virtual multi-cube.\n\n",
+     "page": "sig/CUBE_SCHEMA.md#type-cube_def"
+    },
+    {
+     "kind": "type",
+     "name": "catalog_def",
+     "spec": "type catalog_def = {\n  name : string,\n  cubes : cube_def list\n}",
+     "doc": "Catalog grouping one or more cubes and shared conformed dimension metadata.\n\n",
+     "page": "sig/CUBE_SCHEMA.md#type-catalog_def"
+    },
+    {
+     "kind": "exception",
+     "name": "SchemaError",
+     "spec": "exception SchemaError of string",
+     "doc": "Raised on invalid cube/catalog schema definitions.\n\n",
+     "page": "sig/CUBE_SCHEMA.md#exn-schemaerror"
+    },
+    {
+     "kind": "val",
+     "name": "measure",
+     "spec": "val measure : {name : string, sourceCol : string, aggKind : agg_kind} -> measure_def",
+     "doc": "`measure {name, sourceCol, aggKind}` constructs a visible `PrecReal` base `measure_def` with sensible defaults.\n\n",
+     "page": "sig/CUBE_SCHEMA.md#val-measure"
+    },
+    {
+     "kind": "val",
+     "name": "rationalMeasure",
+     "spec": "val rationalMeasure : {name : string, sourceCol : string, aggKind : agg_kind} -> measure_def",
+     "doc": "`rationalMeasure {name, sourceCol, aggKind}` constructs an exact `PrecRational` base `measure_def`.\n\n",
+     "page": "sig/CUBE_SCHEMA.md#val-rationalmeasure"
+    },
+    {
+     "kind": "val",
+     "name": "withFormat",
+     "spec": "val withFormat : string * measure_def -> measure_def",
+     "doc": "`withFormat (fmt, m)` attaches `FORMAT_STRING` `fmt` to `m`.\n\n",
+     "page": "sig/CUBE_SCHEMA.md#val-withformat"
+    },
+    {
+     "kind": "val",
+     "name": "withTimeDim",
+     "spec": "val withTimeDim : string * measure_def -> measure_def",
+     "doc": "`withTimeDim (dimRole, m)` binds semi-additive measure `m` to time dimension role `dimRole`.\n\n",
+     "page": "sig/CUBE_SCHEMA.md#val-withtimedim"
+    },
+    {
+     "kind": "val",
+     "name": "dimUsage",
+     "spec": "val dimUsage : {roleName : string, dimName : string, factKeyCol : string, dimKeyCol : string} -> dim_usage",
+     "doc": "`dimUsage {roleName, dimName, factKeyCol, dimKeyCol}` constructs a standard star-schema `dim_usage`.\n\n",
+     "page": "sig/CUBE_SCHEMA.md#val-dimusage"
+    },
+    {
+     "kind": "val",
+     "name": "starCube",
+     "spec": "val starCube : {name : string, factTable : string, dims : dim_usage list, measures : measure_def list} -> cube_def",
+     "doc": "`starCube {name, factTable, dims, measures}` constructs a single-measure-group star-schema `cube_def`.\n\n",
+     "page": "sig/CUBE_SCHEMA.md#val-starcube"
+    },
+    {
+     "kind": "val",
+     "name": "virtualCube",
+     "spec": "val virtualCube : {\n  name : string,\n  measureGroups : measure_group list,\n  calcMembers : calc_member_def list,\n  namedSets : named_set_def list\n} -> cube_def",
+     "doc": "`virtualCube {name, measureGroups, calcMembers, namedSets}` constructs a multi-cube schema over conformed dimensions.\n\n",
+     "page": "sig/CUBE_SCHEMA.md#val-virtualcube"
+    },
+    {
+     "kind": "val",
+     "name": "validate",
+     "spec": "val validate : cube_def -> string list",
+     "doc": "`validate cube` returns a list of schema diagnostics (empty list means valid).\n\n",
+     "page": "sig/CUBE_SCHEMA.md#val-validate"
+    },
+    {
+     "kind": "val",
+     "name": "validateOrRaise",
+     "spec": "val validateOrRaise : cube_def -> unit",
+     "doc": "`validateOrRaise cube` raises `SchemaError` if `validate cube` is non-empty.\n\n",
+     "page": "sig/CUBE_SCHEMA.md#val-validateorraise"
+    },
+    {
+     "kind": "val",
+     "name": "allMeasures",
+     "spec": "val allMeasures : cube_def -> measure_def list",
+     "doc": "`allMeasures cube` lists every base `measure_def` across all measure groups of `cube`.\n\n",
+     "page": "sig/CUBE_SCHEMA.md#val-allmeasures"
+    },
+    {
+     "kind": "val",
+     "name": "allDimRoles",
+     "spec": "val allDimRoles : cube_def -> string list",
+     "doc": "`allDimRoles cube` returns the deduplicated list of dimension role names across all measure groups of `cube`.\n\n",
+     "page": "sig/CUBE_SCHEMA.md#val-alldimroles"
+    },
+    {
+     "kind": "val",
+     "name": "isAdditive",
+     "spec": "val isAdditive : agg_kind -> bool",
+     "doc": "`isAdditive k` is `true` for `AggSum`, `AggCount`, `AggMin`, and `AggMax`.\n\n",
+     "page": "sig/CUBE_SCHEMA.md#val-isadditive"
+    },
+    {
+     "kind": "val",
+     "name": "isSemiAdditive",
+     "spec": "val isSemiAdditive : agg_kind -> bool",
+     "doc": "`isSemiAdditive k` is `true` for `AggFirstChild`, `AggLastChild`, `AggFirstNonEmpty`, `AggLastNonEmpty`, `AggAvgOfChildren`, and `AggByAccount`.\n\n",
+     "page": "sig/CUBE_SCHEMA.md#val-issemiadditive"
+    }
+   ]
+  },
+  "CUBE_SCHEMA_CODEC": {
+   "doc": "Demand-loaded Mondrian 3/4 XML (`lib/xml`) and JSON (`lib/json`) schema\nparsers and emitters for `CubeSchema.catalog_def` and `CubeSchema.cube_def`.\n\n",
+   "page": "sig/CUBE_SCHEMA_CODEC.md",
+   "members": [
+    {
+     "kind": "exception",
+     "name": "CodecError",
+     "spec": "exception CodecError of string",
+     "doc": "Raised on invalid Mondrian XML or JSON schema structure or exceeded limits.\n\n",
+     "page": "sig/CUBE_SCHEMA_CODEC.md#exn-codecerror"
+    },
+    {
+     "kind": "val",
+     "name": "fromMondrianXml",
+     "spec": "val fromMondrianXml : string -> CubeSchema.catalog_def",
+     "doc": "`fromMondrianXml xml` parses a Mondrian 3/4 XML `<Schema>` string into a `CubeSchema.catalog_def` under `CubeVal.defaultLimits`.\n\n**Raises** `CodecError` on malformed XML or invalid schema attributes.\n\n",
+     "page": "sig/CUBE_SCHEMA_CODEC.md#val-frommondrianxml"
+    },
+    {
+     "kind": "val",
+     "name": "fromMondrianXmlWith",
+     "spec": "val fromMondrianXmlWith : CubeVal.limits -> string -> CubeSchema.catalog_def",
+     "doc": "`fromMondrianXmlWith limits xml` parses a Mondrian XML `<Schema>` string enforcing `limits`.\n\n",
+     "page": "sig/CUBE_SCHEMA_CODEC.md#val-frommondrianxmlwith"
+    },
+    {
+     "kind": "val",
+     "name": "fromMondrianDoc",
+     "spec": "val fromMondrianDoc : Xml.document -> CubeSchema.catalog_def",
+     "doc": "`fromMondrianDoc doc` converts a parsed `Xml.document` into a `CubeSchema.catalog_def`.\n\n",
+     "page": "sig/CUBE_SCHEMA_CODEC.md#val-frommondriandoc"
+    },
+    {
+     "kind": "val",
+     "name": "toMondrianDoc",
+     "spec": "val toMondrianDoc : CubeSchema.catalog_def -> Xml.document",
+     "doc": "`toMondrianDoc cat` emits `cat` as a standards-compatible Mondrian XML `Xml.document`.\n\n",
+     "page": "sig/CUBE_SCHEMA_CODEC.md#val-tomondriandoc"
+    },
+    {
+     "kind": "val",
+     "name": "toMondrianXml",
+     "spec": "val toMondrianXml : CubeSchema.catalog_def -> string",
+     "doc": "`toMondrianXml cat` serializes `cat` as a UTF-8 Mondrian XML `<Schema>` string.\n\n",
+     "page": "sig/CUBE_SCHEMA_CODEC.md#val-tomondrianxml"
+    },
+    {
+     "kind": "val",
+     "name": "fromJson",
+     "spec": "val fromJson : Json.value -> CubeSchema.catalog_def",
+     "doc": "`fromJson v` decodes `CubeSchema.catalog_def` from `Json.value` `v`.\n\n**Raises** `CodecError` on missing or mistyped JSON fields.\n\n",
+     "page": "sig/CUBE_SCHEMA_CODEC.md#val-fromjson"
+    },
+    {
+     "kind": "val",
+     "name": "fromJsonString",
+     "spec": "val fromJsonString : string -> CubeSchema.catalog_def",
+     "doc": "`fromJsonString s` parses JSON text `s` into `CubeSchema.catalog_def` under `CubeVal.defaultLimits`.\n\n",
+     "page": "sig/CUBE_SCHEMA_CODEC.md#val-fromjsonstring"
+    },
+    {
+     "kind": "val",
+     "name": "fromJsonStringWith",
+     "spec": "val fromJsonStringWith : CubeVal.limits -> string -> CubeSchema.catalog_def",
+     "doc": "`fromJsonStringWith limits s` parses JSON text `s` enforcing `limits`.\n\n",
+     "page": "sig/CUBE_SCHEMA_CODEC.md#val-fromjsonstringwith"
+    },
+    {
+     "kind": "val",
+     "name": "toJson",
+     "spec": "val toJson : CubeSchema.catalog_def -> Json.value",
+     "doc": "`toJson cat` encodes `cat` as a structured `Json.value`.\n\n",
+     "page": "sig/CUBE_SCHEMA_CODEC.md#val-tojson"
+    },
+    {
+     "kind": "val",
+     "name": "toJsonString",
+     "spec": "val toJsonString : CubeSchema.catalog_def -> string",
+     "doc": "`toJsonString cat` serializes `cat` as indented RFC 8259 JSON text.\n\n",
+     "page": "sig/CUBE_SCHEMA_CODEC.md#val-tojsonstring"
+    }
+   ]
+  },
+  "CUBE_SECURITY": {
+   "doc": "Pure-value role-based dimension security (allowed/denied member sets with\nVisualTotals vs. non-visual totals), cell read/write masks, and Perspective\nfiltering.\n\n",
+   "page": "sig/CUBE_SECURITY.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "hierarchy_grant",
+     "spec": "type hierarchy_grant = {\n  dimName : string,\n  hierName : string,\n  allowedMembers : string list option,\n  deniedMembers : string list,\n  visualTotals : bool,\n  defaultMember : string option\n}",
+     "doc": "Access control rule for one dimension hierarchy.\n\n",
+     "page": "sig/CUBE_SECURITY.md#type-hierarchy_grant"
+    },
+    {
+     "kind": "type",
+     "name": "cell_grant",
+     "spec": "type cell_grant = {\n  readExpr : MdxAst.expr option,\n  writeExpr : MdxAst.expr option\n}",
+     "doc": "Cell-level MDX predicate guard for reading or writing specific coordinates.\n\n",
+     "page": "sig/CUBE_SECURITY.md#type-cell_grant"
+    },
+    {
+     "kind": "type",
+     "name": "role",
+     "spec": "type role = {\n  name : string,\n  allowedCubes : string list option,\n  allowedMeasures : string list option,\n  deniedMeasures : string list,\n  hierarchyGrants : hierarchy_grant list,\n  cellGrant : cell_grant,\n  drillthroughAllowed : bool,\n  writebackAllowed : bool\n}",
+     "doc": "Immutable role specification passed to `Cube.withRole` or `CubeXmla.handle`.\n\n",
+     "page": "sig/CUBE_SECURITY.md#type-role"
+    },
+    {
+     "kind": "val",
+     "name": "allowAll",
+     "spec": "val allowAll : role",
+     "doc": "Unrestricted administrative role allowing all cubes, measures, members, drill-through, and writeback.\n\n",
+     "page": "sig/CUBE_SECURITY.md#val-allowall"
+    },
+    {
+     "kind": "val",
+     "name": "readOnlyAll",
+     "spec": "val readOnlyAll : role",
+     "doc": "Read-only unrestricted role permitting queries and drill-through but denying `UPDATE CUBE` writeback.\n\n",
+     "page": "sig/CUBE_SECURITY.md#val-readonlyall"
+    },
+    {
+     "kind": "val",
+     "name": "canAccessCube",
+     "spec": "val canAccessCube : role * string -> bool",
+     "doc": "`canAccessCube (r, cubeName)` is `true` iff `r` permits reading `cubeName`.\n\n",
+     "page": "sig/CUBE_SECURITY.md#val-canaccesscube"
+    },
+    {
+     "kind": "val",
+     "name": "canAccessMeasure",
+     "spec": "val canAccessMeasure : role * string -> bool",
+     "doc": "`canAccessMeasure (r, measureName)` is `true` iff `r` permits accessing `measureName`.\n\n",
+     "page": "sig/CUBE_SECURITY.md#val-canaccessmeasure"
+    },
+    {
+     "kind": "val",
+     "name": "grantForHierarchy",
+     "spec": "val grantForHierarchy : role * string * string -> hierarchy_grant option",
+     "doc": "`grantForHierarchy (r, dimName, hierName)` returns the matching `hierarchy_grant`, if any.\n\n",
+     "page": "sig/CUBE_SECURITY.md#val-grantforhierarchy"
+    },
+    {
+     "kind": "val",
+     "name": "isMemberAllowed",
+     "spec": "val isMemberAllowed : role * CubeDim.hierarchy * CubeDim.member_id -> bool",
+     "doc": "`isMemberAllowed (r, h, id)` checks whether surrogate member `id` in `h` is visible under role `r`.\n\n",
+     "page": "sig/CUBE_SECURITY.md#val-ismemberallowed"
+    },
+    {
+     "kind": "val",
+     "name": "visibleMembers",
+     "spec": "val visibleMembers : role * CubeDim.hierarchy * CubeDim.member_id vector -> CubeDim.member_id vector",
+     "doc": "`visibleMembers (r, h, ids)` filters surrogate member ids `ids` to those authorized by role `r`.\n\n",
+     "page": "sig/CUBE_SECURITY.md#val-visiblemembers"
+    },
+    {
+     "kind": "val",
+     "name": "applyPerspective",
+     "spec": "val applyPerspective : CubeSchema.perspective_def * CubeSchema.cube_def -> CubeSchema.cube_def",
+     "doc": "`applyPerspective (persp, schema)` projects `schema` onto named perspective `persp`.\n\n",
+     "page": "sig/CUBE_SECURITY.md#val-applyperspective"
+    }
+   ]
+  },
+  "CUBE_STORE": {
+   "doc": "Unified MOLAP/HOLAP surrogate-encoded cuboid storage (dense `RealVector` /\n`Rational.t` tiles and compressed sparse CSR blocks), Harinarayan-Rajaraman-\nUllman (1996) greedy cuboid lattice advisor, bidirectional `RelPlan.backend_source`\ncuboid export, and O(\\|delta\\|) `RelIvm` incremental refresh.\n\n",
+   "page": "sig/CUBE_STORE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "storage_mode",
+     "spec": "datatype storage_mode =\n    ModeRolap\n  | ModeMolap\n  | ModeHolap",
+     "doc": "Cube query execution and storage routing mode.\n\n",
+     "page": "sig/CUBE_STORE.md#type-storage_mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "cuboid_layout",
+     "spec": "datatype cuboid_layout =\n    DenseTile\n  | SparseCsr",
+     "doc": "Physical storage layout selected automatically per cuboid based on fill density.\n\n",
+     "page": "sig/CUBE_STORE.md#type-cuboid_layout"
+    },
+    {
+     "kind": "type",
+     "name": "cuboid_id",
+     "spec": "type cuboid_id = (string * int) list",
+     "doc": "Canonical identifier of one aggregation cuboid in the multidimensional product lattice: sorted `(dimRoleName, levelDepth)` pairs (`[]` is the apex `[All]` cuboid).\n\n",
+     "page": "sig/CUBE_STORE.md#type-cuboid_id"
+    },
+    {
+     "kind": "type",
+     "name": "cuboid_stats",
+     "spec": "type cuboid_stats = {\n  id : cuboid_id,\n  measureGroup : string,\n  rowCount : int,\n  memoryBytes : int,\n  layout : cuboid_layout,\n  hits : int,\n  refreshes : int\n}",
+     "doc": "Runtime statistics for a single materialized cuboid.\n\n",
+     "page": "sig/CUBE_STORE.md#type-cuboid_stats"
+    },
+    {
+     "kind": "type",
+     "name": "hru_plan",
+     "spec": "type hru_plan = {\n  selected : cuboid_id list,\n  estimatedBytes : int,\n  estimatedSpeedup : real,\n  latticeNodes : int\n}",
+     "doc": "Output of the Harinarayan-Rajaraman-Ullman (1996) greedy cuboid lattice advisor.\n\n",
+     "page": "sig/CUBE_STORE.md#type-hru_plan"
+    },
+    {
+     "kind": "type",
+     "name": "cuboid",
+     "spec": "type cuboid",
+     "doc": "Single materialized MOLAP/HOLAP cuboid.\n\n",
+     "page": "sig/CUBE_STORE.md#type-cuboid"
+    },
+    {
+     "kind": "type",
+     "name": "store",
+     "spec": "type store",
+     "doc": "Immutable collection of materialized cuboids for a cube, with budget enforcement.\n\n",
+     "page": "sig/CUBE_STORE.md#type-store"
+    },
+    {
+     "kind": "exception",
+     "name": "StoreError",
+     "spec": "exception StoreError of string",
+     "doc": "Raised on cuboid memory-budget exceedance or schema/coordinate mismatch.\n\n",
+     "page": "sig/CUBE_STORE.md#exn-storeerror"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : int -> store",
+     "doc": "`empty budgetBytes` creates an empty cuboid store bounded by `budgetBytes`.\n\n",
+     "page": "sig/CUBE_STORE.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "budgetBytes",
+     "spec": "val budgetBytes : store -> int",
+     "doc": "`budgetBytes st` returns the maximum resident byte budget configured on `st`.\n\n",
+     "page": "sig/CUBE_STORE.md#val-budgetbytes"
+    },
+    {
+     "kind": "val",
+     "name": "totalBytes",
+     "spec": "val totalBytes : store -> int",
+     "doc": "`totalBytes st` returns the sum of estimated resident bytes across all materialized cuboids in `st`.\n\n",
+     "page": "sig/CUBE_STORE.md#val-totalbytes"
+    },
+    {
+     "kind": "val",
+     "name": "cuboidCount",
+     "spec": "val cuboidCount : store -> int",
+     "doc": "`cuboidCount st` returns the number of materialized cuboids in `st`.\n\n",
+     "page": "sig/CUBE_STORE.md#val-cuboidcount"
+    },
+    {
+     "kind": "val",
+     "name": "listStats",
+     "spec": "val listStats : store -> cuboid_stats list",
+     "doc": "`listStats st` returns `cuboid_stats` for every materialized cuboid in `st`.\n\n",
+     "page": "sig/CUBE_STORE.md#val-liststats"
+    },
+    {
+     "kind": "val",
+     "name": "adviseHru",
+     "spec": "val adviseHru : {\n  dims : (string * int list) list,\n  baseFactRows : int,\n  bytesPerCell : int,\n  budgetBytes : int,\n  maxCuboids : int,\n  workload : cuboid_id list option\n} -> hru_plan",
+     "doc": "`adviseHru spec` runs Harinarayan-Rajaraman-Ullman greedy benefit-per-byte selection over the dimension-level lattice under `budgetBytes` and `maxCuboids`.\n\n",
+     "page": "sig/CUBE_STORE.md#val-advisehru"
+    },
+    {
+     "kind": "val",
+     "name": "covers",
+     "spec": "val covers : cuboid_id * cuboid_id -> bool",
+     "doc": "`covers (cuboidId, requestedId)` is `true` iff `cuboidId` is at least as fine-grained as `requestedId` on every dimension and can roll up to answer `requestedId`.\n\n",
+     "page": "sig/CUBE_STORE.md#val-covers"
+    },
+    {
+     "kind": "val",
+     "name": "findBestCovering",
+     "spec": "val findBestCovering : store * string * cuboid_id -> cuboid option",
+     "doc": "`findBestCovering (st, mgName, requestedId)` finds the smallest materialized cuboid in `st` covering `(mgName, requestedId)`.\n\n",
+     "page": "sig/CUBE_STORE.md#val-findbestcovering"
+    },
+    {
+     "kind": "val",
+     "name": "findExact",
+     "spec": "val findExact : store * string * cuboid_id -> cuboid option",
+     "doc": "`findExact (st, mgName, id)` looks up the exact cuboid `(mgName, id)` in `st`.\n\n",
+     "page": "sig/CUBE_STORE.md#val-findexact"
+    },
+    {
+     "kind": "val",
+     "name": "materializeCuboid",
+     "spec": "val materializeCuboid : {\n  measureGroup : string,\n  id : cuboid_id,\n  dimKeyCols : (string * int RelCol.col) list,\n  measures : CubeSchema.measure_def list,\n  source : Rel.t,\n  denseThreshold : real\n} -> store -> store",
+     "doc": "`materializeCuboid spec st` builds and inserts cuboid `id` from fact/joined `Rel.t` `source`, automatically choosing `DenseTile` vs. `SparseCsr` and enforcing `budgetBytes`.\n\n**Raises** `StoreError` if adding the cuboid would exceed `budgetBytes`.\n\n",
+     "page": "sig/CUBE_STORE.md#val-materializecuboid"
+    },
+    {
+     "kind": "val",
+     "name": "dropCuboid",
+     "spec": "val dropCuboid : string * cuboid_id -> store -> store",
+     "doc": "`dropCuboid (mgName, id) st` removes cuboid `(mgName, id)` from `st`.\n\n",
+     "page": "sig/CUBE_STORE.md#val-dropcuboid"
+    },
+    {
+     "kind": "val",
+     "name": "probe",
+     "spec": "val probe : cuboid * int list * string -> CubeVal.cell_val",
+     "doc": "`probe (c, coords, measureName)` looks up the cell at surrogate `coords` for `measureName` in cuboid `c`.\n\n",
+     "page": "sig/CUBE_STORE.md#val-probe"
+    },
+    {
+     "kind": "val",
+     "name": "rollupFrom",
+     "spec": "val rollupFrom : cuboid * (int * int list) list * string -> CubeVal.cell_val",
+     "doc": "`rollupFrom (c, targetCoords, measureName)` aggregates matching entries of covering cuboid `c` into `targetCoords`.\n\n",
+     "page": "sig/CUBE_STORE.md#val-rollupfrom"
+    },
+    {
+     "kind": "val",
+     "name": "applyDelta",
+     "spec": "val applyDelta : {\n  measureGroup : string,\n  dimKeyCols : (string * int RelCol.col) list,\n  measures : CubeSchema.measure_def list,\n  insertions : Rel.t,\n  deletions : Rel.t\n} -> store -> store",
+     "doc": "`applyDelta spec st` updates additive cuboids of a measure group with signed fact deltas in O(\\|delta\\|) via `RelIvm`.\n\n",
+     "page": "sig/CUBE_STORE.md#val-applydelta"
+    },
+    {
+     "kind": "val",
+     "name": "toBackendSource",
+     "spec": "val toBackendSource : cuboid * (string * RelCol.any_col) list * (string * RelCol.any_col) list -> RelPlan.backend_source",
+     "doc": "`toBackendSource (c, dimCols, measureCols)` exports cuboid `c` as a pushdown `RelPlan.backend_source` for `Rel.fromBackend`.\n\n",
+     "page": "sig/CUBE_STORE.md#val-tobackendsource"
+    },
+    {
+     "kind": "val",
+     "name": "cuboidIdToString",
+     "spec": "val cuboidIdToString : cuboid_id -> string",
+     "doc": "`cuboidIdToString id` formats `id` canonically for `explain` plans and stats.\n\n",
+     "page": "sig/CUBE_STORE.md#val-cuboididtostring"
+    }
+   ]
+  },
+  "CUBE_VAL": {
+   "doc": "Dual-precision OLAP cell values (`real` fast-path + exact `Rational.t` \\+\n`Int64.int`/`string`/`bool`/`CivilDate.t`), explicit `Empty` and structured\n`CellError` semantics, MDX Empty arithmetic, Excel/SSAS `FORMAT_STRING`\nrendering, and explicit DoS resource limits.\n\n",
+   "page": "sig/CUBE_VAL.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "cell_error",
+     "spec": "datatype cell_error =\n    DivByZero\n  | Cycle of string\n  | TypeError of string\n  | Overflow\n  | SecurityDenied\n  | LimitExceeded of string\n  | EvalError of string",
+     "doc": "Structured OLAP/MDX formula evaluation error attached to individual cells.\n\n",
+     "page": "sig/CUBE_VAL.md#type-cell_error"
+    },
+    {
+     "kind": "datatype",
+     "name": "cell_val",
+     "spec": "datatype cell_val =\n    Empty\n  | VReal of real\n  | VRational of Rational.t\n  | VInt64 of Int64.int\n  | VBool of bool\n  | VString of string\n  | VDate of CivilDate.t\n  | VError of cell_error",
+     "doc": "Dual-precision tagged cell value supporting unboxed `real` analytics and exact `Rational.t` accounting.\n\n",
+     "page": "sig/CUBE_VAL.md#type-cell_val"
+    },
+    {
+     "kind": "type",
+     "name": "format_spec",
+     "spec": "type format_spec",
+     "doc": "Compiled Excel/SSAS `FORMAT_STRING` descriptor (positive;negative;zero;empty sections).\n\n",
+     "page": "sig/CUBE_VAL.md#type-format_spec"
+    },
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  maxCells : int,\n  maxAxisTuples : int,\n  maxRecursionDepth : int,\n  maxSetSize : int,\n  maxCuboidBytes : int,\n  maxWritebackLeaves : int,\n  maxSchemaBytes : int,\n  maxXmlDepth : int\n}",
+     "doc": "Explicit DoS and bounded-memory limits enforced across MDX, MOLAP, XMLA, and writeback.\n\n",
+     "page": "sig/CUBE_VAL.md#type-limits"
+    },
+    {
+     "kind": "exception",
+     "name": "FormatError",
+     "spec": "exception FormatError of string",
+     "doc": "Raised on invalid `FORMAT_STRING` syntax.\n\n",
+     "page": "sig/CUBE_VAL.md#exn-formaterror"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLimits",
+     "spec": "val defaultLimits : limits",
+     "doc": "Default resource limits tuned to remain safe within a 16 MiB bounded heap.\n\n",
+     "page": "sig/CUBE_VAL.md#val-defaultlimits"
+    },
+    {
+     "kind": "val",
+     "name": "isEmpty",
+     "spec": "val isEmpty : cell_val -> bool",
+     "doc": "`isEmpty v` is `true` iff `v` is `Empty`.\n\n",
+     "page": "sig/CUBE_VAL.md#val-isempty"
+    },
+    {
+     "kind": "val",
+     "name": "isError",
+     "spec": "val isError : cell_val -> bool",
+     "doc": "`isError v` is `true` iff `v` is `VError _`.\n\n",
+     "page": "sig/CUBE_VAL.md#val-iserror"
+    },
+    {
+     "kind": "val",
+     "name": "isNumeric",
+     "spec": "val isNumeric : cell_val -> bool",
+     "doc": "`isNumeric v` is `true` for `VReal`, `VRational`, and `VInt64`.\n\n",
+     "page": "sig/CUBE_VAL.md#val-isnumeric"
+    },
+    {
+     "kind": "val",
+     "name": "toRealOpt",
+     "spec": "val toRealOpt : cell_val -> real option",
+     "doc": "`toRealOpt v` converts numeric `v` (`VReal`, `VRational`, `VInt64`) to `SOME r`, or `NONE` for `Empty`/non-numeric/error.\n\n",
+     "page": "sig/CUBE_VAL.md#val-torealopt"
+    },
+    {
+     "kind": "val",
+     "name": "toRationalOpt",
+     "spec": "val toRationalOpt : cell_val -> Rational.t option",
+     "doc": "`toRationalOpt v` converts `VRational` or `VInt64` (and finite `VReal`) to `SOME q`, or `NONE`.\n\n",
+     "page": "sig/CUBE_VAL.md#val-torationalopt"
+    },
+    {
+     "kind": "val",
+     "name": "toIntOpt",
+     "spec": "val toIntOpt : cell_val -> int option",
+     "doc": "`toIntOpt v` extracts an exact `int` from `VInt64` or integral `VRational`, or `NONE`.\n\n",
+     "page": "sig/CUBE_VAL.md#val-tointopt"
+    },
+    {
+     "kind": "val",
+     "name": "toBoolOpt",
+     "spec": "val toBoolOpt : cell_val -> bool option",
+     "doc": "`toBoolOpt v` coerces `VBool` or non-zero numeric `v` to `SOME b`, or `NONE`.\n\n",
+     "page": "sig/CUBE_VAL.md#val-toboolopt"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : cell_val -> string",
+     "doc": "`toString v` formats `v` cleanly for plain diagnostics and unformatted display.\n\n",
+     "page": "sig/CUBE_VAL.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "errorTag",
+     "spec": "val errorTag : cell_error -> string",
+     "doc": "`errorTag err` returns the Excel/SSAS error code string (e.g., `\"#DIV/0!\"`, `\"#CYCLE!\"`).\n\n",
+     "page": "sig/CUBE_VAL.md#val-errortag"
+    },
+    {
+     "kind": "val",
+     "name": "compare",
+     "spec": "val compare : cell_val * cell_val -> order",
+     "doc": "`compare (a, b)` defines a deterministic total order over `cell_val` (`Empty` first, `VError` last).\n\n",
+     "page": "sig/CUBE_VAL.md#val-compare"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : cell_val * cell_val -> bool",
+     "doc": "`equal (a, b)` tests semantic MDX equality (treating numerically equal `VReal`/`VRational`/`VInt64` consistently).\n\n",
+     "page": "sig/CUBE_VAL.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : cell_val * cell_val -> cell_val",
+     "doc": "`add (a, b)` computes MDX `a + b` (`Empty + x = x`, `Empty + Empty = Empty`; preserves exact `VRational`).\n\n",
+     "page": "sig/CUBE_VAL.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : cell_val * cell_val -> cell_val",
+     "doc": "`sub (a, b)` computes MDX `a - b` (`Empty - x = -x`, `x - Empty = x`, `Empty - Empty = Empty`).\n\n",
+     "page": "sig/CUBE_VAL.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : cell_val * cell_val -> cell_val",
+     "doc": "`mul (a, b)` computes MDX `a * b` (`Empty * x = Empty`, `x * Empty = Empty`).\n\n",
+     "page": "sig/CUBE_VAL.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "divide",
+     "spec": "val divide : cell_val * cell_val -> cell_val",
+     "doc": "`divide (a, b)` computes MDX `a / b` (`Empty / x = Empty`, `x / Empty = Empty`, non-empty `x / 0 = VError DivByZero`).\n\n",
+     "page": "sig/CUBE_VAL.md#val-divide"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : cell_val -> cell_val",
+     "doc": "`neg a` computes MDX unary negation `-a` (`-Empty = Empty`).\n\n",
+     "page": "sig/CUBE_VAL.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "coalesceEmpty",
+     "spec": "val coalesceEmpty : cell_val * cell_val -> cell_val",
+     "doc": "`coalesceEmpty (a, b)` returns `b` if `a = Empty`, otherwise `a`.\n\n",
+     "page": "sig/CUBE_VAL.md#val-coalesceempty"
+    },
+    {
+     "kind": "val",
+     "name": "parseFormat",
+     "spec": "val parseFormat : string -> format_spec",
+     "doc": "`parseFormat pattern` compiles an Excel/SSAS `FORMAT_STRING` (`\"#,##0.00;(#,##0.00);\\\"-\\\"\"`, `\"Percent\"`, `\"Currency\"`, etc.).\n\n**Raises** `FormatError` if `pattern` is malformed.\n\n",
+     "page": "sig/CUBE_VAL.md#val-parseformat"
+    },
+    {
+     "kind": "val",
+     "name": "formatVal",
+     "spec": "val formatVal : format_spec -> cell_val -> string",
+     "doc": "`formatVal spec v` formats `v` using compiled `format_spec` `spec`.\n\n",
+     "page": "sig/CUBE_VAL.md#val-formatval"
+    },
+    {
+     "kind": "val",
+     "name": "formatWithString",
+     "spec": "val formatWithString : string -> cell_val -> string",
+     "doc": "`formatWithString pattern v` parses `pattern` and formats `v` in one call.\n\n",
+     "page": "sig/CUBE_VAL.md#val-formatwithstring"
+    }
+   ]
+  },
+  "CUBE_WRITEBACK": {
+   "doc": "Immutable persistent what-if scenario overlays and SSAS/XMLA `UPDATE CUBE`\nsplashing/allocation engine supporting all four allocation modes plus custom\nweight expressions, exact `Rational.t` sum conservation, scenario\nfork/diff/merge/rollback, and commit back to `Rel.t` or `Sqlite.db`.\n\n",
+   "page": "sig/CUBE_WRITEBACK.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "leaf_coord",
+     "spec": "type leaf_coord = string * (string * CubeDim.member_id) list",
+     "doc": "Leaf coordinate key identifying a single base-grain cube cell: `(measureName, [(dimRole, leafMemberId), ...])`.\n\n",
+     "page": "sig/CUBE_WRITEBACK.md#type-leaf_coord"
+    },
+    {
+     "kind": "type",
+     "name": "scenario",
+     "spec": "type scenario",
+     "doc": "Immutable persistent what-if scenario holding signed delta overlays over a base cube.\n\n",
+     "page": "sig/CUBE_WRITEBACK.md#type-scenario"
+    },
+    {
+     "kind": "type",
+     "name": "alloc_result",
+     "spec": "type alloc_result = {\n  scenario : scenario,\n  leavesUpdated : int,\n  targetDelta : CubeVal.cell_val,\n  allocatedSum : CubeVal.cell_val\n}",
+     "doc": "Diagnostic summary of one writeback/splashing allocation step.\n\n",
+     "page": "sig/CUBE_WRITEBACK.md#type-alloc_result"
+    },
+    {
+     "kind": "exception",
+     "name": "WritebackError",
+     "spec": "exception WritebackError of string",
+     "doc": "Raised on allocation violations (zero total weight, exceeded `maxWritebackLeaves`, non-writable measure, or security denial).\n\n",
+     "page": "sig/CUBE_WRITEBACK.md#exn-writebackerror"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : string -> scenario",
+     "doc": "`empty name` creates an empty named scenario with zero deltas.\n\n",
+     "page": "sig/CUBE_WRITEBACK.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "name",
+     "spec": "val name : scenario -> string",
+     "doc": "`name sc` returns the scenario name.\n\n",
+     "page": "sig/CUBE_WRITEBACK.md#val-name"
+    },
+    {
+     "kind": "val",
+     "name": "fork",
+     "spec": "val fork : string * scenario -> scenario",
+     "doc": "`fork (newName, sc)` creates an O(1) persistent branch of scenario `sc` named `newName`.\n\n",
+     "page": "sig/CUBE_WRITEBACK.md#val-fork"
+    },
+    {
+     "kind": "val",
+     "name": "deltaCount",
+     "spec": "val deltaCount : scenario -> int",
+     "doc": "`deltaCount sc` returns the number of non-zero leaf deltas stored in `sc`.\n\n",
+     "page": "sig/CUBE_WRITEBACK.md#val-deltacount"
+    },
+    {
+     "kind": "val",
+     "name": "lookupDelta",
+     "spec": "val lookupDelta : scenario * leaf_coord -> CubeVal.cell_val",
+     "doc": "`lookupDelta (sc, coord)` returns the signed delta stored at leaf `coord` (or `CubeVal.Empty` if untouched).\n\n",
+     "page": "sig/CUBE_WRITEBACK.md#val-lookupdelta"
+    },
+    {
+     "kind": "val",
+     "name": "allDeltas",
+     "spec": "val allDeltas : scenario -> (leaf_coord * CubeVal.cell_val) list",
+     "doc": "`allDeltas sc` lists all non-zero `(leaf_coord, delta)` entries in deterministic order.\n\n",
+     "page": "sig/CUBE_WRITEBACK.md#val-alldeltas"
+    },
+    {
+     "kind": "val",
+     "name": "allocate",
+     "spec": "val allocate : {\n  allocMode : MdxAst.alloc_mode,\n  precision : CubeSchema.precision_mode,\n  currentTotal : CubeVal.cell_val,\n  targetValue : CubeVal.cell_val,\n  leaves : (leaf_coord * CubeVal.cell_val * CubeVal.cell_val option) list,\n  maxLeaves : int\n} -> scenario -> alloc_result",
+     "doc": "`allocate spec sc` applies a single `UPDATE CUBE`\\-style allocation over `leaves` (`(leaf_coord, baseValue, weightOpt)`), respecting `allocMode`, `precision`, and `maxLeaves`.\n\n**Raises** `WritebackError` if `leaves` is empty, exceeds `maxLeaves`, or has zero total weight under weighted allocation.\n\n",
+     "page": "sig/CUBE_WRITEBACK.md#val-allocate"
+    },
+    {
+     "kind": "val",
+     "name": "merge",
+     "spec": "val merge : {name : string, base : scenario, overlay : scenario} -> scenario",
+     "doc": "`merge {name, base, overlay}` combines two scenarios by summing leaf deltas (`overlay` applied atop `base`).\n\n",
+     "page": "sig/CUBE_WRITEBACK.md#val-merge"
+    },
+    {
+     "kind": "val",
+     "name": "diff",
+     "spec": "val diff : scenario * scenario -> Rel.t",
+     "doc": "`diff (scA, scB)` computes a columnar `Rel.t` showing every leaf coordinate whose delta differs between `scA` and `scB`.\n\n",
+     "page": "sig/CUBE_WRITEBACK.md#val-diff"
+    },
+    {
+     "kind": "val",
+     "name": "toRel",
+     "spec": "val toRel : scenario -> Rel.t",
+     "doc": "`toRel sc` materializes all non-zero deltas of `sc` as an audit `Rel.t`.\n\n",
+     "page": "sig/CUBE_WRITEBACK.md#val-torel"
+    },
+    {
+     "kind": "val",
+     "name": "commitToSqlite",
+     "spec": "val commitToSqlite : {db : Sqlite.db, tableName : string, scenario : scenario} -> unit",
+     "doc": "`commitToSqlite {db, tableName, scenario}` writes all scenario delta rows into SQLite writeback table `tableName`.\n\n",
+     "page": "sig/CUBE_WRITEBACK.md#val-committosqlite"
+    }
+   ]
+  },
+  "CUBE_XMLA": {
+   "doc": "Demand-loaded pure-value XMLA 1.1 (`Discover` `MDSCHEMA_*` / `Execute`\nSOAP / `MDDataSet` multi-axis `CellSet` XML / `RowSet` tabular XML) codec\nand request-response dispatcher over `lib/xml` with zero socket or network\ndependencies.\n\n",
+   "page": "sig/CUBE_XMLA.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "discover_type",
+     "spec": "datatype discover_type =\n    MdSchemaCubes\n  | MdSchemaDimensions\n  | MdSchemaHierarchies\n  | MdSchemaLevels\n  | MdSchemaMembers\n  | MdSchemaMeasures\n  | MdSchemaProperties\n  | DbSchemaCatalogs\n  | DiscoverDatasources\n  | DiscoverLiterals\n  | DiscoverKeywords",
+     "doc": "XMLA 1.1 `Discover` schema rowset request types.\n\n",
+     "page": "sig/CUBE_XMLA.md#type-discover_type"
+    },
+    {
+     "kind": "datatype",
+     "name": "xmla_request",
+     "spec": "datatype xmla_request =\n    DiscoverReq of {\n      reqType : discover_type,\n      restrictions : (string * string) list,\n      properties : (string * string) list\n    }\n  | ExecuteReq of {\n      statement : string,\n      properties : (string * string) list\n    }",
+     "doc": "Decoded XMLA 1.1 request envelope (`Discover` or `Execute`).\n\n",
+     "page": "sig/CUBE_XMLA.md#type-xmla_request"
+    },
+    {
+     "kind": "datatype",
+     "name": "xmla_response",
+     "spec": "datatype xmla_response =\n    RowSetResp of Rel.t\n  | MdDataSetResp of CellSet.t\n  | EmptyResp\n  | FaultResp of {faultCode : string, faultString : string}",
+     "doc": "Pure XMLA 1.1 response payload (`RowSet`, `MDDataSet`, empty, or SOAP Fault).\n\n",
+     "page": "sig/CUBE_XMLA.md#type-xmla_response"
+    },
+    {
+     "kind": "exception",
+     "name": "XmlaError",
+     "spec": "exception XmlaError of string",
+     "doc": "Raised on malformed SOAP/XMLA envelopes or exceeded XML DoS limits.\n\n",
+     "page": "sig/CUBE_XMLA.md#exn-xmlaerror"
+    },
+    {
+     "kind": "val",
+     "name": "parseSoapRequest",
+     "spec": "val parseSoapRequest : string -> xmla_request",
+     "doc": "`parseSoapRequest xml` parses a SOAP 1.1 XMLA `Discover` or `Execute` envelope under `CubeVal.defaultLimits`.\n\n**Raises** `XmlaError` on invalid SOAP/XMLA syntax or exceeded depth/size limits.\n\n",
+     "page": "sig/CUBE_XMLA.md#val-parsesoaprequest"
+    },
+    {
+     "kind": "val",
+     "name": "parseSoapRequestWith",
+     "spec": "val parseSoapRequestWith : CubeVal.limits -> string -> xmla_request",
+     "doc": "`parseSoapRequestWith limits xml` parses a SOAP XMLA envelope enforcing `limits`.\n\n",
+     "page": "sig/CUBE_XMLA.md#val-parsesoaprequestwith"
+    },
+    {
+     "kind": "val",
+     "name": "dispatch",
+     "spec": "val dispatch : Cube.catalog * CubeSecurity.role option -> xmla_request -> xmla_response",
+     "doc": "`dispatch (cat, roleOpt) req` evaluates an XMLA `Discover` or `Execute` request purely against catalog `cat` under optional security role `roleOpt`.\n\n",
+     "page": "sig/CUBE_XMLA.md#val-dispatch"
+    },
+    {
+     "kind": "val",
+     "name": "encodeSoapResponse",
+     "spec": "val encodeSoapResponse : xmla_response -> Xml.document",
+     "doc": "`encodeSoapResponse resp` renders `resp` as a SOAP 1.1 XMLA `<Envelope>` `Xml.document`.\n\n",
+     "page": "sig/CUBE_XMLA.md#val-encodesoapresponse"
+    },
+    {
+     "kind": "val",
+     "name": "encodeSoapResponseString",
+     "spec": "val encodeSoapResponseString : xmla_response -> string",
+     "doc": "`encodeSoapResponseString resp` serializes `resp` as a UTF-8 SOAP 1.1 XMLA string.\n\n",
+     "page": "sig/CUBE_XMLA.md#val-encodesoapresponsestring"
+    },
+    {
+     "kind": "val",
+     "name": "dispatchSoap",
+     "spec": "val dispatchSoap : Cube.catalog * CubeSecurity.role option -> string -> string",
+     "doc": "`dispatchSoap (cat, roleOpt) xmlReq` performs end-to-end pure SOAP XMLA string-in / string-out dispatch (catching execution errors as structured SOAP Faults).\n\n",
+     "page": "sig/CUBE_XMLA.md#val-dispatchsoap"
+    },
+    {
+     "kind": "val",
+     "name": "cellSetToMdDataSet",
+     "spec": "val cellSetToMdDataSet : CellSet.t -> Xml.document",
+     "doc": "`cellSetToMdDataSet cs` encodes `CellSet.t` `cs` as an XMLA `MDDataSet` `<root>` `Xml.document`.\n\n",
+     "page": "sig/CUBE_XMLA.md#val-cellsettomddataset"
+    },
+    {
+     "kind": "val",
+     "name": "mdDataSetToCellSet",
+     "spec": "val mdDataSetToCellSet : Xml.document -> CellSet.t",
+     "doc": "`mdDataSetToCellSet doc` parses an XMLA `MDDataSet` `Xml.document` back into a `CellSet.t`.\n\n",
+     "page": "sig/CUBE_XMLA.md#val-mddatasettocellset"
+    },
+    {
+     "kind": "val",
+     "name": "relToRowSet",
+     "spec": "val relToRowSet : Rel.t -> Xml.document",
+     "doc": "`relToRowSet r` encodes `Rel.t` `r` as an XMLA `RowSet` `<root>` `Xml.document`.\n\n",
+     "page": "sig/CUBE_XMLA.md#val-reltorowset"
+    },
+    {
+     "kind": "val",
+     "name": "rowSetToRel",
+     "spec": "val rowSetToRel : Xml.document -> Rel.t",
+     "doc": "`rowSetToRel doc` decodes an XMLA `RowSet` `Xml.document` into a `Rel.t`.\n\n",
+     "page": "sig/CUBE_XMLA.md#val-rowsettorel"
+    }
+   ]
+  },
+  "MDX_AST": {
+   "doc": "Reified SSAS 2005+ / Mondrian 3/4 MDX abstract syntax tree covering\nmulti-axis `SELECT` (with subselects, `NON EMPTY`, `HAVING`, `WHERE`),\n`WITH MEMBER` / `WITH SET` / `WITH CELL CALCULATION`, pass-based\n`SCOPE`/`FREEZE`/`THIS` scripts, `DRILLTHROUGH`, and `UPDATE CUBE`\nwriteback statements, plus lossless canonical formatting.\n\n",
+   "page": "sig/MDX_AST.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "mun_segment",
+     "spec": "datatype mun_segment =\n    SegName of string\n  | SegKey of string list",
+     "doc": "One segment of a bracketed or unbracketed MDX unique name (including `&[key]` key references).\n\n",
+     "page": "sig/MDX_AST.md#type-mun_segment"
+    },
+    {
+     "kind": "datatype",
+     "name": "axis_id",
+     "spec": "datatype axis_id =\n    AxisColumns\n  | AxisRows\n  | AxisPages\n  | AxisChapters\n  | AxisSections\n  | AxisNum of int",
+     "doc": "Query axis identifier (`COLUMNS` \\= 0, `ROWS` \\= 1, `PAGES` \\= 2, `CHAPTERS` \\= 3, `SECTIONS` \\= 4, or `AXIS(n)`).\n\n",
+     "page": "sig/MDX_AST.md#type-axis_id"
+    },
+    {
+     "kind": "datatype",
+     "name": "un_op",
+     "spec": "datatype un_op =\n    UnNeg\n  | UnPos\n  | UnNot",
+     "doc": "Unary MDX expression operator.\n\n",
+     "page": "sig/MDX_AST.md#type-un_op"
+    },
+    {
+     "kind": "datatype",
+     "name": "bin_op",
+     "spec": "datatype bin_op =\n    BinAdd | BinSub | BinMul | BinDiv | BinPow\n  | BinConcat\n  | BinEq | BinNe | BinLt | BinLe | BinGt | BinGe | BinIs\n  | BinAnd | BinOr | BinXor\n  | BinCrossJoin\n  | BinRange",
+     "doc": "Binary MDX expression operator.\n\n",
+     "page": "sig/MDX_AST.md#type-bin_op"
+    },
+    {
+     "kind": "datatype",
+     "name": "alloc_mode",
+     "spec": "datatype alloc_mode =\n    UseEqualAllocation\n  | UseEqualIncrement\n  | UseWeightedAllocation\n  | UseWeightedIncrement",
+     "doc": "Writeback allocation policy for `UPDATE CUBE`.\n\n",
+     "page": "sig/MDX_AST.md#type-alloc_mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "expr",
+     "spec": "datatype expr =\n    LitVal of CubeVal.cell_val\n  | MunRef of mun_segment list\n  | TupleExpr of expr list\n  | SetExpr of expr list\n  | UnOp of un_op * expr\n  | BinOp of bin_op * expr * expr\n  | DotProp of expr * string\n  | MethodCall of expr * string * expr list\n  | FuncCall of string * expr list\n  | IIfExpr of expr * expr * expr\n  | CaseSimple of expr * (expr * expr) list * expr option\n  | CaseSearched of (expr * expr) list * expr option\n  | ThisRef",
+     "doc": "MDX value, member, tuple, or set expression.\n\n",
+     "page": "sig/MDX_AST.md#type-expr"
+    },
+    {
+     "kind": "datatype",
+     "name": "with_item",
+     "spec": "datatype with_item =\n    WithMember of {\n      mun : mun_segment list,\n      expr : expr,\n      solveOrder : int option,\n      formatString : string option,\n      nonEmptyBehavior : string list,\n      props : (string * expr) list\n    }\n  | WithSet of {\n      name : mun_segment list,\n      expr : expr\n    }\n  | WithCellCalc of {\n      name : string,\n      subcube : expr list,\n      expr : expr,\n      solveOrder : int option,\n      calcPassNumber : int option,\n      calcPassDepth : int option,\n      condition : expr option,\n      formatString : string option\n    }",
+     "doc": "`WITH` clause item (calculated member, named set, or cell calculation).\n\n",
+     "page": "sig/MDX_AST.md#type-with_item"
+    },
+    {
+     "kind": "type",
+     "name": "axis_spec",
+     "spec": "type axis_spec = {\n  axis : axis_id,\n  nonEmpty : bool,\n  expr : expr,\n  having : expr option,\n  dimProps : mun_segment list list\n}",
+     "doc": "Single query axis clause (`[NON EMPTY] <setExpr> [HAVING <pred>] [DIMENSION PROPERTIES ...] ON <axis>`).\n\n",
+     "page": "sig/MDX_AST.md#type-axis_spec"
+    },
+    {
+     "kind": "datatype",
+     "name": "cube_source",
+     "spec": "datatype cube_source =\n    FromCube of string\n  | FromSubselect of select_query",
+     "doc": "`FROM` target: named cube or nested MDX subselect `FROM (SELECT ...)`.\n\n",
+     "page": "sig/MDX_AST.md#type-cube_source"
+    },
+    {
+     "kind": "datatype",
+     "name": "select_query",
+     "spec": "datatype select_query = SelectQuery of {\n  withItems : with_item list,\n  axes : axis_spec list,\n  from : cube_source,\n  whereSlicer : expr option,\n  cellProps : string list\n}",
+     "doc": "Complete MDX `SELECT` query.\n\n",
+     "page": "sig/MDX_AST.md#type-select_query"
+    },
+    {
+     "kind": "type",
+     "name": "writeback_assign",
+     "spec": "type writeback_assign = {\n  tuple : expr,\n  value : expr,\n  alloc : alloc_mode,\n  weightExpr : expr option\n}",
+     "doc": "Single cell assignment inside `UPDATE CUBE`.\n\n",
+     "page": "sig/MDX_AST.md#type-writeback_assign"
+    },
+    {
+     "kind": "datatype",
+     "name": "statement",
+     "spec": "datatype statement =\n    SelectStmt of select_query\n  | DrillthroughStmt of {\n      maxRows : int option,\n      firstRowset : int option,\n      query : select_query,\n      returnCols : mun_segment list list\n    }\n  | UpdateCubeStmt of {\n      cubeName : string,\n      assignments : writeback_assign list\n    }",
+     "doc": "Top-level executable MDX statement (`SELECT`, `DRILLTHROUGH`, or `UPDATE CUBE`).\n\n",
+     "page": "sig/MDX_AST.md#type-statement"
+    },
+    {
+     "kind": "datatype",
+     "name": "script_stmt",
+     "spec": "datatype script_stmt =\n    CalculateStmt\n  | ScopeStmt of {subcube : expr list, body : script_stmt list}\n  | AssignStmt of {target : expr option, expr : expr}\n  | FreezeStmt of expr list\n  | CreateMemberStmt of {\n      mun : mun_segment list,\n      expr : expr,\n      solveOrder : int option,\n      formatString : string option\n    }\n  | CreateSetStmt of {\n      name : mun_segment list,\n      expr : expr\n    }",
+     "doc": "Statement inside a pass-based MDX cube script (`CALCULATE`, `SCOPE`, `FREEZE`, `CREATE MEMBER`/`SET`).\n\n",
+     "page": "sig/MDX_AST.md#type-script_stmt"
+    },
+    {
+     "kind": "val",
+     "name": "axisOrdinal",
+     "spec": "val axisOrdinal : axis_id -> int",
+     "doc": "`axisOrdinal a` returns the 0-based integer ordinal of axis `a`.\n\n",
+     "page": "sig/MDX_AST.md#val-axisordinal"
+    },
+    {
+     "kind": "val",
+     "name": "axisFromOrdinal",
+     "spec": "val axisFromOrdinal : int -> axis_id",
+     "doc": "`axisFromOrdinal n` maps `0..4` to named axes and `n >= 5` to `AxisNum n`.\n\n",
+     "page": "sig/MDX_AST.md#val-axisfromordinal"
+    },
+    {
+     "kind": "val",
+     "name": "munToString",
+     "spec": "val munToString : mun_segment list -> string",
+     "doc": "`munToString segs` formats `segs` as canonical bracketed MDX `[a].[b].&[k]`.\n\n",
+     "page": "sig/MDX_AST.md#val-muntostring"
+    },
+    {
+     "kind": "val",
+     "name": "exprToString",
+     "spec": "val exprToString : expr -> string",
+     "doc": "`exprToString e` formats MDX expression `e` canonically.\n\n",
+     "page": "sig/MDX_AST.md#val-exprtostring"
+    },
+    {
+     "kind": "val",
+     "name": "queryToString",
+     "spec": "val queryToString : select_query -> string",
+     "doc": "`queryToString q` formats `select_query` `q` as valid round-trippable MDX text.\n\n",
+     "page": "sig/MDX_AST.md#val-querytostring"
+    },
+    {
+     "kind": "val",
+     "name": "stmtToString",
+     "spec": "val stmtToString : statement -> string",
+     "doc": "`stmtToString s` formats any `statement` (`SELECT`, `DRILLTHROUGH`, `UPDATE CUBE`) as MDX text.\n\n",
+     "page": "sig/MDX_AST.md#val-stmttostring"
+    },
+    {
+     "kind": "val",
+     "name": "scriptToString",
+     "spec": "val scriptToString : script_stmt list -> string",
+     "doc": "`scriptToString stmts` formats a pass-based MDX cube script as MDX text.\n\n",
+     "page": "sig/MDX_AST.md#val-scripttostring"
+    },
+    {
+     "kind": "val",
+     "name": "stmtToDoc",
+     "spec": "val stmtToDoc : statement -> unit Pretty.doc",
+     "doc": "`stmtToDoc s` lays out statement `s` as an indented `unit Pretty.doc`.\n\n",
+     "page": "sig/MDX_AST.md#val-stmttodoc"
+    }
+   ]
+  },
+  "MDX_PARSE": {
+   "doc": "Recursive-descent and Pratt-precedence parser for SSAS 2005+ / Mondrian MDX\nstatements (`SELECT`, `DRILLTHROUGH`, `UPDATE CUBE`), standalone MDX\nexpressions, MUN identifiers, and pass-based `SCOPE`/`FREEZE` MDX scripts.\n\n",
+   "page": "sig/MDX_PARSE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "span",
+     "spec": "type span = {line : int, col : int, offset : int}",
+     "doc": "Source span pointing into parsed MDX input.\n\n",
+     "page": "sig/MDX_PARSE.md#type-span"
+    },
+    {
+     "kind": "exception",
+     "name": "SyntaxError",
+     "spec": "exception SyntaxError of {span : span, message : string}",
+     "doc": "Raised on lexical, syntax, or nesting-depth errors in MDX input.\n\n",
+     "page": "sig/MDX_PARSE.md#exn-syntaxerror"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> MdxAst.statement",
+     "doc": "`parse s` parses a single MDX statement (`SELECT`, `DRILLTHROUGH`, or `UPDATE CUBE`) under `CubeVal.defaultLimits`.\n\n**Raises** `SyntaxError` on invalid syntax or exceeded depth/size limits.\n\n",
+     "page": "sig/MDX_PARSE.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "parseWith",
+     "spec": "val parseWith : CubeVal.limits -> string -> MdxAst.statement",
+     "doc": "`parseWith limits s` parses a single MDX statement enforcing `limits`.\n\n",
+     "page": "sig/MDX_PARSE.md#val-parsewith"
+    },
+    {
+     "kind": "val",
+     "name": "parseSelect",
+     "spec": "val parseSelect : string -> MdxAst.select_query",
+     "doc": "`parseSelect s` parses an MDX `SELECT` query directly.\n\n**Raises** `SyntaxError` if `s` is not a `SELECT` statement.\n\n",
+     "page": "sig/MDX_PARSE.md#val-parseselect"
+    },
+    {
+     "kind": "val",
+     "name": "parseExpr",
+     "spec": "val parseExpr : string -> MdxAst.expr",
+     "doc": "`parseExpr s` parses a standalone MDX expression (such as a `WITH MEMBER` formula).\n\n",
+     "page": "sig/MDX_PARSE.md#val-parseexpr"
+    },
+    {
+     "kind": "val",
+     "name": "parseMun",
+     "spec": "val parseMun : string -> MdxAst.mun_segment list",
+     "doc": "`parseMun s` parses a bracketed or dotted MDX unique name (`[Date].[Fiscal].&[2026]`).\n\n",
+     "page": "sig/MDX_PARSE.md#val-parsemun"
+    },
+    {
+     "kind": "val",
+     "name": "parseScript",
+     "spec": "val parseScript : string -> MdxAst.script_stmt list",
+     "doc": "`parseScript s` parses a semicolon-delimited pass-based MDX cube script (`CALCULATE; SCOPE(...); ...`).\n\n",
+     "page": "sig/MDX_PARSE.md#val-parsescript"
+    },
+    {
+     "kind": "val",
+     "name": "parseScriptWith",
+     "spec": "val parseScriptWith : CubeVal.limits -> string -> MdxAst.script_stmt list",
+     "doc": "`parseScriptWith limits s` parses an MDX cube script enforcing `limits`.\n\n",
+     "page": "sig/MDX_PARSE.md#val-parsescriptwith"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "CellSet": "CELL_SET",
+  "Cube": "CUBE",
+  "CubeDim": "CUBE_DIM",
+  "CubeFmt": "CUBE_FMT",
+  "CubePlan": "CUBE_PLAN",
+  "CubeQuery": "CUBE_QUERY",
+  "CubeRepl": "CUBE_REPL",
+  "CubeSchema": "CUBE_SCHEMA",
+  "CubeSchemaCodec": "CUBE_SCHEMA_CODEC",
+  "CubeSecurity": "CUBE_SECURITY",
+  "CubeStore": "CUBE_STORE",
+  "CubeVal": "CUBE_VAL",
+  "CubeWriteback": "CUBE_WRITEBACK",
+  "CubeXmla": "CUBE_XMLA",
+  "MdxAst": "MDX_AST",
+  "MdxParse": "MDX_PARSE"
+ }
+}

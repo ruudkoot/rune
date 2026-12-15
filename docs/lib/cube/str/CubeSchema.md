@@ -1,0 +1,59 @@
+# structure CubeSchema
+
+[Cube](../README.md) &rsaquo; Databases &rsaquo; [Structures](../structures.md) &rsaquo; **CubeSchema**
+
+|  |  |
+| --- | --- |
+| Signature | [`CUBE_SCHEMA`](../sig/CUBE_SCHEMA.md) |
+| Status | required |
+| Members | 27 |
+| Tests | not listed |
+| Source | [lib/cube/cube\_schema.sml](../../../../lib/cube/cube_schema.sml) |
+
+## Synopsis
+
+```sml
+structure CubeSchema :> CUBE_SCHEMA
+```
+
+Declarative multidimensional catalog, cube, virtual multi-cube, measure
+group, additive/non-additive/semi-additive measure, snowflake dimension
+usage, perspective, and dialect schema builders and validators.
+
+## Members
+
+What each means is on [`CUBE_SCHEMA`](../sig/CUBE_SCHEMA.md); the types are this structure's own.
+
+|  | Member | Is |
+| --- | --- | --- |
+| datatype | [`account_type`](../sig/CUBE_SCHEMA.md#type-account_type) | `AcctAsset` &#124; `AcctLiability` &#124; `AcctEquity` &#124; `AcctIncome` &#124; `AcctExpense` &#124; `AcctFlow` &#124; `AcctBalance` &#124; `AcctStatistical` |
+| datatype | [`agg_kind`](../sig/CUBE_SCHEMA.md#type-agg_kind) | `AggSum` &#124; `AggCount` &#124; `AggMin` &#124; `AggMax` &#124; `AggDistinctCount` &#124; `AggAvg` &#124; `AggFirstChild` &#124; `AggLastChild` &#124; `AggFirstNonEmpty` &#124; `AggLastNonEmpty` &#124; `AggAvgOfChildren` &#124; `AggByAccount` |
+| type | [`calc_member_def`](../sig/CUBE_SCHEMA.md#type-calc_member_def) | `{formatString : string option, formulaMdx : string, solveOrder : int, uniqueName : string, visible : bool}` |
+| type | [`catalog_def`](../sig/CUBE_SCHEMA.md#type-catalog_def) | `{cubes : cube_def list, name : string}` |
+| type | [`cube_def`](../sig/CUBE_SCHEMA.md#type-cube_def) | `{calcMembers : calc_member_def list, defaultDialect : dialect_mode, defaultMeasure : string option, description : string, mdxScript : string option, measureGroups : measure_group list, name : string, namedSets : named_set_def list, perspectives : perspective_def list}` |
+| datatype | [`dialect_mode`](../sig/CUBE_SCHEMA.md#type-dialect_mode) | `DialectSsas` &#124; `DialectMondrian3` |
+| type | [`dim_usage`](../sig/CUBE_SCHEMA.md#type-dim_usage) | `{degenerate : bool, dimKeyCol : string, dimName : string, factKeyCol : string, roleName : string, snowflake : snowflake_join list}` |
+| type | [`measure_def`](../sig/CUBE_SCHEMA.md#type-measure_def) | `{accountDim : string option, aggKind : agg_kind, description : string, formatString : string option, name : string, nonEmptyBehavior : string list, precision : precision_mode, sourceCol : string, timeDim : string option, visible : bool}` |
+| type | [`measure_group`](../sig/CUBE_SCHEMA.md#type-measure_group) | `{dimUsages : dim_usage list, factTable : string, ignoreUnrelatedDims : bool, measures : measure_def list, name : string}` |
+| type | [`named_set_def`](../sig/CUBE_SCHEMA.md#type-named_set_def) | `{formulaMdx : string, name : string}` |
+| type | [`perspective_def`](../sig/CUBE_SCHEMA.md#type-perspective_def) | `{dimensions : string list, measures : string list, name : string, namedSets : string list}` |
+| datatype | [`precision_mode`](../sig/CUBE_SCHEMA.md#type-precision_mode) | `PrecReal` &#124; `PrecRational` &#124; `PrecInt64` |
+| type | [`snowflake_join`](../sig/CUBE_SCHEMA.md#type-snowflake_join) | `{leftKey : string, rightKey : string, tableName : string}` |
+| exception | [`SchemaError`](../sig/CUBE_SCHEMA.md#exn-schemaerror) | `of string` |
+| val | [`allDimRoles`](../sig/CUBE_SCHEMA.md#val-alldimroles) | `cube_def -> string list` |
+| val | [`allMeasures`](../sig/CUBE_SCHEMA.md#val-allmeasures) | `cube_def -> measure_def list` |
+| val | [`dimUsage`](../sig/CUBE_SCHEMA.md#val-dimusage) | `{dimKeyCol : string, dimName : string, factKeyCol : string, roleName : string} -> dim_usage` |
+| val | [`isAdditive`](../sig/CUBE_SCHEMA.md#val-isadditive) | `agg_kind -> bool` |
+| val | [`isSemiAdditive`](../sig/CUBE_SCHEMA.md#val-issemiadditive) | `agg_kind -> bool` |
+| val | [`measure`](../sig/CUBE_SCHEMA.md#val-measure) | `{aggKind : agg_kind, name : string, sourceCol : string} -> measure_def` |
+| val | [`rationalMeasure`](../sig/CUBE_SCHEMA.md#val-rationalmeasure) | `{aggKind : agg_kind, name : string, sourceCol : string} -> measure_def` |
+| val | [`starCube`](../sig/CUBE_SCHEMA.md#val-starcube) | `{dims : dim_usage list, factTable : string, measures : measure_def list, name : string} -> cube_def` |
+| val | [`validate`](../sig/CUBE_SCHEMA.md#val-validate) | `cube_def -> string list` |
+| val | [`validateOrRaise`](../sig/CUBE_SCHEMA.md#val-validateorraise) | `cube_def -> unit` |
+| val | [`virtualCube`](../sig/CUBE_SCHEMA.md#val-virtualcube) | `{calcMembers : calc_member_def list, measureGroups : measure_group list, name : string, namedSets : named_set_def list} -> cube_def` |
+| val | [`withFormat`](../sig/CUBE_SCHEMA.md#val-withformat) | `string * measure_def -> measure_def` |
+| val | [`withTimeDim`](../sig/CUBE_SCHEMA.md#val-withtimedim) | `string * measure_def -> measure_def` |
+
+---
+
+<sub>Generated by runedoc from lib/cube/cube\_schema.sml; do not edit.</sub>

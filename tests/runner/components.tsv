@@ -299,6 +299,14 @@ lib/csv/*	csv
 tests/lib/csv/*	csv
 tests/repl/library_csv*	csv
 docs/lib/csv/*	csv
+lib/cube/*	cube
+tests/lib/cube/*	cube
+examples/cube/*	cube
+tests/runner/cubeconf.sml	cube
+tests/runner/mondrian_bridge/*	cube
+tests/runner/cube-bomb-bound.sml	cube
+tests/repl/library_cube*	cube
+docs/lib/cube/*	cube
 lib/dap/*	dap
 tests/lib/dap/*	dap
 lib/digest/*	digest

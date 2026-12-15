@@ -143,6 +143,7 @@ Library is what every program starts with.
 | --- | --- |
 | [SQLite 3 database engine](sqlite/README.md) `sqlite` | Pure native Standard ML SQLite 3 relational database engine with byte-exact on-disk, Rollback Journal, and cross-process WAL/SHM compatibility, built over `lib/collections`, `lib/binary`, `lib/unicode`, `lib/encoding`, `lib/json`, `lib/calendar`, `lib/random`, `lib/pretty`, `lib/regex`, and `Shm`, with zero dependency on C `libsqlite3`. |
 | [Relation](relation/README.md) `relation` | Pure-SML '97 relational algebra, unboxed columnar DataFrames, ROLAP, SQLite pushdown, OLTP, WCOJ/Datalog, and DBSP IVM library (Rune-only). |
+| [Cube](cube/README.md) `cube` | Pure-SML '97 multidimensional OLAP and MDX cube engine with tri-mode ROLAP/MOLAP/HOLAP execution, HRU cuboid optimization, `RelIvm` refresh, writeback, and XMLA 1.1 codecs (Rune-only). |
 
 ## Logic and solvers
 
