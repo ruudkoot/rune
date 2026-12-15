@@ -637,9 +637,12 @@ level deeper around what the pattern scopes; at the scope's end what was
 wanted of a hidden type must follow from that context, and a hidden type
 that would leave the scope, in the type the scope gives or the
 environment's, is refused by the checker's watch (Laeufer and Odersky's
-escape check). Refused as GHC refuses them: a pattern binding of such a
-constructor and a lazy pattern of one, a `newtype`'s constructor that
-hides a type, and an instance derived for a type with one. Refused where
+escape check). The pattern may stand under a bang pattern, as a view's
+result or within a signature's pattern (M19f, M24). Refused as GHC refuses
+them: a pattern binding of such a constructor and a lazy pattern of one,
+a view's too, a `newtype`'s constructor that hides a type, and an instance
+derived for a type with one; refused by rhc's rule that an or-pattern's
+alternative binds nothing, one that takes such a constructor apart. Refused where
 GHC accepts them: a constructor's context on a parameter of its type (a
 GADT's local given, the roadmap's T4b, D37's (i)), a hidden type of a kind
 other than `*`, a record constructor that hides types (the roadmap refuses

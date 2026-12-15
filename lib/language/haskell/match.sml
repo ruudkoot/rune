@@ -882,9 +882,16 @@ struct
     | A.PParen p => existential p
     | A.PAs (_, p) => existential p
     | A.PLazy p => existential p
+    | A.PBang p => existential p
+    | A.PView (_, p) => existential p
+    | A.POr ps => List.exists existential ps
+    | A.PSig (p, _) => existential p
     | A.PTuple ps => List.exists existential ps
     | A.PList ps => List.exists existential ps
-    | A.PSeq items => List.exists (fn A.PA p => existential p | _ => false) items
+    | A.PSeq items =>
+        List.exists (fn A.PA p => existential p
+                      | A.PO (A.ConOp c) => not (null (C.existentialsOf (V.conName (V.valueKey c))))
+                      | _ => false) items
     | _ => false
 
   fun guarded (env, occs, rows, failure) =

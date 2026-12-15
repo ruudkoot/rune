@@ -1392,7 +1392,17 @@ struct
          end
      (* OrPatterns' `(p1; ...; pn)`: its alternatives of one type *)
      | A.POr ps =>
-         let val t = newMeta ()
+         let
+           (* M25: an alternative binds no hidden type nor context, as it
+              binds no variable, for what follows the or-pattern is made
+              once (HsMatch) *)
+           val () =
+             if List.exists patHasEx ps then
+               err (span, "an or-pattern whose alternative takes apart an existential constructor, whose hidden types " ^
+                          "and context an alternative cannot bind, as it binds no variable (ExistentialQuantification, " ^
+                          "OrPatterns)")
+             else ()
+           val t = newMeta ()
          in List.app (fn q => unifyAt (span, "an alternative of an or-pattern (OrPatterns)") (t, pat bind q)) ps; t end
      | A.PNPlusK (v, _) =>
          let val t = newMeta ()
@@ -1495,6 +1505,10 @@ struct
     | A.PParen p => patHasEx p
     | A.PAs (_, p) => patHasEx p
     | A.PLazy p => patHasEx p
+    | A.PBang p => patHasEx p
+    | A.PView (_, p) => patHasEx p
+    | A.POr ps => List.exists patHasEx ps
+    | A.PSig (p, _) => patHasEx p
     | A.PSeq items => List.exists (fn A.PA p => patHasEx p | A.PO (A.ConOp c) => isSome (existentialOf c) | _ => false) items
     | _ => false
 

@@ -2421,10 +2421,12 @@ instance and of a module of no `fail`, GHC's qdorun004, `fail` named for a const
 argument, and its probe (`qualifieddo.probe.off` against `qualifieddo.probe.on`).
 Those of M25's ExistentialQuantification (`existentialquantification.*`): constructors
 that hide types, taken apart by `case`, clauses, a lambda, `do`, a comprehension, a pattern guard and `K {}`, a
-hidden variable that shadows a parameter, one no field has, and contexts of several classes; refused, an escape
-from each of a clause, a lambda, `do` and a comprehension, a want of a hidden type its context does not give, a
-pattern binding, a lazy pattern, deriving, a newtype, a context on a parameter (T4b), a hidden type of a kind other
-than `*`, a record and the name off.
+hidden variable that shadows a parameter, one no field has, and contexts of several classes, and under a bang
+pattern and as a view's result, a view naming a variable of a hidden type (`existentialquantification.patterns`);
+refused, an escape from each of a clause, a lambda, `do` and a comprehension, a want of a hidden type its context
+does not give, a pattern binding, a lazy pattern and one over a view (`lazyview`), an or-pattern's alternative
+(`orpattern`), deriving, a newtype, a context on a parameter (T4b), a hidden type of a kind other than `*`, a
+record and the name off.
 
 ## rhc's Core
 
