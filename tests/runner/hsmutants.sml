@@ -10,11 +10,14 @@
    (its tokens, its tree, its check), against what the good rhc says. An
    output that differs exercises the mutant. What must see it are the jobs
    it names, run as they are in a tree of the root's files in which bin/rhc is
-   the mutant's (links but for bin/rhc.rbc, bin/rhc.layer and tests/out,
-   so that the mutant goes the whole way, the library's units made by it,
-   not taken from the good rhc's snapshot): one of them failing
+   the mutant's (links but for bin/rhc, bin/rhc.rbc, bin/rhc.layer, an empty
+   file, and tests/out, so that the mutant goes the whole way, the library's
+   units made by it, not taken from the good rhc's snapshot), by a run that
+   makes nothing (mutantTree, runJob): one of them failing
    is CAUGHT; none, UNCAUGHT, or UNEXERCISED where no output differs; a
-   mutant that does not build is STILLBORN; one that names no job, its note
+   mutant that does not build is STILLBORN; one whose run made a target, or
+   lacked one its tests need, is ERROR, judged by no job; one that names no
+   job, its note
    arguing that no program tells it from rhc (`equivalent: ...`), is
    EQUIVALENT once it builds. Each but CAUGHT fails its job,
    and a job named that does not run (no such job, or one held while its
@@ -23,7 +26,8 @@
 
    Jobs: prepare (each mutant's old text once in a file of rhc.plan) and
    built-ID (it builds), the first in make check, a canary that holds the
-   mutants to the sources, and the rest with good, ID and final in the tier
+   mutants to the sources, and the rest with good, tree (the tree's own
+   check, treeCheck), ID and final in the tier
    test-rhc-mutants (make test-rhc-mutants, nightly). HS_MUTANTS=HL01,HP02 runs those alone.
    `bin/rune-test hs-mutant-tree ID` builds a mutant and its tree and says
    where, for any job to be run against it by hand. *)
@@ -86,6 +90,16 @@ struct
     in List.concat (List.map (fn f => List.map (one f) commands) (corpus ())) before rmTree scratch end
 
   (* ---- a tree in which bin/rhc is the mutant's *)
+  (* Its runs make nothing (runJob): a make in a tree of links writes
+     through them, the root's Config among them, and remakes bin/rhc.rbc
+     from the sources unedited, so that the jobs would judge the good rhc.
+     So the tree is as up to date as the root: bin/rhc.rbc the mutant's,
+     then bin/rhc.layer an empty file, which bin/rhc's test of a directory
+     passes over (the mutant makes the library's units itself, not taken
+     from the good rhc's snapshot), then bin/rhc a copy of the root's, each
+     newer than what make makes it from. (The runner's jobs run rhc with
+     no store, bin/rune-test's RHC_STORE, so none keeps units beside a
+     program of the root's.) *)
   fun mutantTree (d, rbc) =
     let
       val t = d ^ "/tree"
@@ -94,33 +108,60 @@ struct
         List.app (fn e => if List.exists (fn x => x = e) except then ()
                           else Posix.FileSys.symlink {old = root ^ "/" ^ dir ^ e, new = t ^ "/" ^ dir ^ e})
                  (entries (root ^ "/" ^ dir))
-      val () = (link ("", ["bin", "tests"]); link ("bin/", ["rhc.rbc", "rhc.layer"]); link ("tests/", ["out"]))
-      val code = exec {cmd = ["cp", rbc, t ^ "/bin/rhc.rbc"], dir = NONE, stdin = "", stdout = "", stderr = "", timeout = 60}
-    in need (code = 0, "cannot copy " ^ rbc); t end
+      val () = (link ("", ["bin", "tests"]); link ("bin/", ["rhc.rbc", "rhc.layer", "rhc"]); link ("tests/", ["out"]))
+      fun copy (from, to) =
+        need (exec {cmd = ["cp", from, to], dir = NONE, stdin = "", stdout = "", stderr = "", timeout = 60} = 0,
+              "cannot copy " ^ from)
+    in
+      copy (rbc, t ^ "/bin/rhc.rbc");
+      write (t ^ "/bin/rhc.layer", "");
+      copy (fromRoot "bin/rhc", t ^ "/bin/rhc");
+      t
+    end
 
-  (* a job run in the tree as make check runs it: its verdict there, or
-     "none" where the run has no such job *)
-  fun runJob (t, job) =
+  (* a job run in the tree as make check runs it, but making nothing
+     (--no-build, and RUNE_TEST_NO_BUILD for the runs of its tests), its
+     history the tree's: its verdict there, or "none" where the run has no
+     such job; and the first line where the run says it made targets, or
+     that targets its tests need are missing or out of date, which is no
+     verdict on the mutant *)
+  type ran = {verdict : string, make : string option, out : string}
+  fun runJob (t, job) : ran =
     let
       val out = t ^ "/../job-" ^ slug job
       val _ = Children.exec (CompilerMutants.limits 1800)
-                (fn e => setEnv ("RUNE_TEST_ROOT", t) (unsetEnv ["RUNE_TEST_RUN", "RUNE_TEST_ACCEPT", "HS_MUTANTS"] e))
-                {cmd = [t ^ "/bin/rune-test", "run", job], dir = SOME t, stdin = "", stdout = out, stderr = out, timeout = 1800}
+                (fn e => setEnv ("RUNE_TEST_ROOT", t) (setEnv ("RUNE_TEST_NO_BUILD", t)
+                           (unsetEnv ["RUNE_TEST_RUN", "RUNE_TEST_ACCEPT", "HS_MUTANTS"] e)))
+                {cmd = [t ^ "/bin/rune-test", "run", "--no-build", "--history", t ^ "/tests/out/history.tsv", job],
+                 dir = SOME t, stdin = "", stdout = out, stderr = out, timeout = 1800}
       val said = read out
+      val make = List.find (fn l => String.isPrefix "rune-test: making" l
+                                    orelse (String.isPrefix "rune-test: " l andalso String.isSubstring "missing or out of date" l))
+                           (lines said)
       val events =
         case CompilerMutants.places (said, "events in ") of
           i :: _ => SOME (hd (String.tokens (fn c => c = #";" orelse c = #"," orelse Char.isSpace c) (String.extract (said, i + 10, NONE))))
         | [] => NONE
       val key = "\"path\":\"" ^ job ^ "\""
+      val verdict =
+        case events of
+          NONE => "none"
+        | SOME e =>
+            case List.find (String.isSubstring key) (lines (read (if OS.Path.isAbsolute e then e else t ^ "/" ^ e))) of
+              NONE => "none"
+            | SOME l => List.foldl (fn (v, acc) => if String.isSubstring ("\"verdict\":\"" ^ v ^ "\"") l then v else acc)
+                                   "?" ["PASS", "FAIL", "SKIP", "ERROR"]
     in
-      case events of
-        NONE => "none"
-      | SOME e =>
-          case List.find (String.isSubstring key) (lines (read (if OS.Path.isAbsolute e then e else t ^ "/" ^ e))) of
-            NONE => "none"
-          | SOME l => List.foldl (fn (v, acc) => if String.isSubstring ("\"verdict\":\"" ^ v ^ "\"") l then v else acc)
-                                 "?" ["PASS", "FAIL", "SKIP", "ERROR"]
+      {verdict = verdict, make = make, out = out}
     end
+
+  (* of the runs of a mutant's jobs, the first that made or lacked a target:
+     why its verdict is ERROR, neither a catch nor a pass *)
+  fun unmade (ran : (string * ran) list) =
+    case List.find (fn (_, r : ran) => isSome (#make r)) ran of
+      SOME (j, r) => SOME ("the run of " ^ j ^ " in its tree, which makes nothing, says \"" ^ valOf (#make r)
+                           ^ "\" (" ^ #out r ^ ")")
+    | NONE => NONE
 
   (* ---- the jobs *)
   fun prepare () =
@@ -174,10 +215,14 @@ struct
             val differ = length (List.filter (fn (a, b) => a <> b) (ListPair.zip (goodLines, mine)))
             val t = mutantTree (d, rbc)
             val ran = List.map (fn j => (j, runJob (t, j))) (#caughtBy m)
-            val unrun = List.filter (fn (_, v) => v <> "PASS" andalso v <> "FAIL") ran
-            val caught = List.filter (fn (_, v) => v = "FAIL") ran
+            val verdicts = List.map (fn (j, r : ran) => (j, #verdict r)) ran
+            val unrun = List.filter (fn (_, v) => v <> "PASS" andalso v <> "FAIL") verdicts
+            val caught = List.filter (fn (_, v) => v = "FAIL") verdicts
             val exercised = Int.toString differ ^ " of " ^ Int.toString (length mine) ^ " outputs differ"
           in
+            case unmade ran of
+              SOME why => (verdict ("ERROR " ^ what ^ ": " ^ why); raise Failed (id ^ ": " ^ why))
+            | NONE => ();
             List.app (fn (j, v) => say ("FAIL hs-mutants: " ^ id ^ " names " ^ j ^ ", which "
                                         ^ (if v = "none" then "is no job" else "does not run (" ^ v ^ ")") ^ "\n")) unrun;
             case caught of
@@ -201,13 +246,50 @@ struct
            ^ Int.toString (length vs) ^ " caught (tests/out/hs-mutants.txt)\n")
     end
 
+  (* the tree's own check, of the good rhc's tree: up to date, its run
+     makes nothing and passes a job of the checker's on the rhc that runs
+     without the snapshot; with bin/rhc.layer older than bin/rhc.rbc, the
+     run says so, which is a mutant's ERROR; and neither run writes the
+     root's Config, its bytes or its times *)
+  val configs = ["build/config.sml", "lib/compiler/config.sml", "runtime/version.h", "src/rhc/config.sml"]
+  fun stamp f = (read (fromRoot f), SOME (OS.FileSys.modTime (fromRoot f)) handle OS.SysErr _ => NONE)
+  fun sameStamp ((a, s), (b, u)) =
+    a = b andalso (case (s, u) of (SOME x, SOME y) => Time.compare (x, y) = EQUAL | (NONE, NONE) => true | _ => false)
+  fun treeCheck () =
+    let
+      val job = "hs/hslint/dump/simple"
+      val d = dirOf "tree"
+      val () = (rmTree d; mkdirs d)
+      val prior = List.map stamp configs
+      val t = mutantTree (d, good)
+      val () = need (not (isDir (t ^ "/bin/rhc.layer")), "the tree's bin/rhc.layer is a directory, the snapshot bin/rhc takes")
+      val fresh = runJob (t, job)
+      val () = case unmade [(job, fresh)] of SOME why => raise Failed ("the good rhc's tree, just made: " ^ why) | NONE => ()
+      val () = need (#verdict fresh = "PASS", "in the good rhc's tree " ^ job ^ " is " ^ #verdict fresh ^ " (" ^ #out fresh ^ ")")
+      val () = need (exec {cmd = ["touch", "-t", "197001020000", t ^ "/bin/rhc.layer"], dir = NONE, stdin = "", stdout = "",
+                           stderr = "", timeout = 60} = 0, "cannot touch the tree's bin/rhc.layer")
+      val stale = runJob (t, job)
+      val why = case unmade [(job, stale)] of
+                  SOME w => w
+                | NONE => raise Failed ("bin/rhc.layer older than bin/rhc.rbc, and the run of " ^ job ^ " says nothing of it ("
+                                        ^ #out stale ^ ")")
+      val changed = List.mapPartial (fn (f, b, a) => if sameStamp (b, a) then NONE else SOME f)
+                                    (ListPair.map (fn (f, (b, a)) => (f, b, a)) (configs, ListPair.zip (prior, List.map stamp configs)))
+    in
+      need (null changed, "the tree's runs wrote the root's " ^ String.concatWith ", " changed);
+      rmTree d;
+      say ("PASS hs-mutants: the good rhc's tree makes nothing and passes " ^ job ^ " without the snapshot; stale, it is an ERROR: "
+           ^ why ^ "; the root's Config unwritten\n")
+    end
+
   fun treeCommand id () =
     let val m = named id
         val (rbc, status) = build (m, id)
     in
       need (isSome rbc, id ^ " does not build: " ^ status);
       say ("hs-mutants: " ^ id ^ "'s tree is " ^ mutantTree (dirOf id, valOf rbc)
-           ^ "\n  run a job against it: RUNE_TEST_ROOT=THAT THAT/bin/rune-test run JOB, with RUNE_TEST_RUN unset\n")
+           ^ "\n  run a job against it: RUNE_TEST_ROOT=THAT THAT/bin/rune-test run --no-build --history THAT/tests/out/history.tsv JOB,"
+           ^ " with RUNE_TEST_RUN unset (a make there would write through its links)\n")
     end
 
   (* a job that stops says why in a FAIL line: Failed's reason, or any other
@@ -223,6 +305,7 @@ struct
     | ["hs-mutants-good"] => SOME (protect goodJob)
     | ["hs-mutant", id] => SOME (protect (mutantJob id))
     | ["hs-mutants-final"] => SOME (protect final)
+    | ["hs-mutants-tree-check"] => SOME (protect treeCheck)
     | ["hs-mutant-tree", id] => SOME (protect (treeCommand id))
     | _ => NONE
 
@@ -244,6 +327,7 @@ struct
                                    (job ("built-" ^ i, ["hs-mutant-built", i], ["hs-mutants/prepare"], 1500))) ms
             @ List.map nightly
                 (job ("good", ["hs-mutants-good"], ["hs-mutants/prepare"], 1500)
+                 :: job ("tree", ["hs-mutants-tree-check"], [], 1500)
                  :: List.map (fn i => job (i, ["hs-mutant", i], ["hs-mutants/good"], 2500)) ms
                  @ [job ("final", ["hs-mutants-final"], List.map (fn i => "hs-mutants/" ^ i) ms, 300)]))))
         components
