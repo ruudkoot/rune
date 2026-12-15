@@ -12304,6 +12304,7 @@ rhc's included, as in haskell98's list.
 | Rune's version string depends on the repository's size (`git rev-parse --short`), so a check that runs while the repository passes 2^18 objects rebuilds the compiler under its own jobs | the lead's check of `4a01a9509` | not fixed: for the owner |
 | Committing or switching branch rewrites `build/config.sml`, and an edit after a build moves `runtime/version.h`, so the runner's make rebuilds the compiler outside the memory lock | V, Z, T, O | not fixed: for the owner |
 | `make -j basis-cache perf-check` is not safe: `perf-check` does not depend on `basis-cache` | M26a, Z | not fixed: run one after the other |
+| `bin/rune-codecs.rbc` depends on the compiler only in order (`\| $(RUNE)`), so after a change of the instruction set `make check-codecs` runs the old bytecode ("bytecode of another instruction set"), on master too | the check of `5029347373` | not fixed: made again by hand; for the owner |
 | Rune's foreign identities are no boundary: any SML program reads and writes any address through `RuneForeign` by declaring an integer where C takes or returns a pointer | M16, V | a fact of Rune on master, for the owner (`docs/ffi/addresses.md`) |
 
 ### Bugs found in the Report and in other compilers
@@ -12325,11 +12326,7 @@ rhc's included, as in haskell98's list.
      corpus; today each is a line of `oracles.txt`;
   4. the rank-N limits (M26b): a rank-3 lazy argument and a function whose result is a polymorphic value other than a
      function are refused by Core to Mid at -O0 and -O1; lifting them is a change of Mid;
-  5. a negative zero inside a constructor (H2, found at the zero switch): rhc shows `Just (-0.0)` as `Just -0.0`,
-     and `showsPrec` 7 or 11 of -0.0 as `-0.0`, in both modes, as Hugs does, since the Report's `showSigned` tests
-     only `x < 0`; GHC and base 4.3 print `Just (-0.0)` (`showSignedFloat` tests `isNegativeZero`). `Just -0.0` is not
-     Haskell (11.4's concern, as in R88), and no reading records it;
-  6. `showGFloat` and `showFloat` print 0 as `0.0`, where 38.1's prose gives scientific notation outside 0.1 to
+  5. `showGFloat` and `showFloat` print 0 as `0.0`, where 38.1's prose gives scientific notation outside 0.1 to
      9,999,999; 98's code, base and GHC print `0.0`, and no reading records it.
 - **The FFI beyond this machine.** G2's FFI line names Linux x86, AArch64 and PowerPC64 under `make
   test-ffi-portability` and the Windows builds, `stdcall` on 32-bit Windows. This machine has none of those
@@ -12384,7 +12381,20 @@ The owner's follow-ups of 2026-12-15:
   `0011a00f`). Bootstrap stage 1 = stage 2 on both bytecodes; 98 programs' bytecode moves only by the fingerprint and
   the `int` primitives' numbers (16 compiles identical once each primitive is named from its own table); the level
   milestone is predicted at 11,443.7 s of its 11,500 s. M3's key M0n names no line, D21's and D29's lines claiming
-  every item's bytes and fingerprint, as M0m did.
+  every item's bytes and fingerprint, as M0m did. On the tip with it and the zero switch (`5029347373`, pushed), M3's
+  check passed 53 of 53 and the level milestone 14,482 of 14,483, the one failure `make/check-codecs` on a
+  `bin/rune-codecs.rbc` older than the fingerprint (make keeps it: below), passing once it was made again.
+- **"fix the Just (-0.0) one in both modes"** (H2, `418092faa`): reading R88 already ruled 10.4's (2010: 11.4's)
+  "syntactically correct" over the printed code for a negative Float or Double (ground contradictory), but its test
+  was `x < 0` alone, so -0.0 inside a constructor showed as `Just -0.0`, as in Hugs. Show Float's and Show Double's
+  `showsPrec` now test `x < 0 || isNegativeZero x`, base 4.3's `showSignedFloat`, in both modes: `Just (-0.0)`, as
+  GHC 9.4.7 prints it in either edition, and read back keeps the negative zero. R88's overlay entry, text and rows
+  say so (`der.show.neg.float_zero`); 98's PreludeText is now under base's licence beside the Report's notice. One
+  pinned output moved, the overlay probe `pre.text.inst.showdouble_ovprobe`'s `showsPrec 7 (-0.0)`, now `(-0.0)`.
+  98's manifest moved 205 Core items (81 holding Show Float's or Double's `showsPrec`, 124 a local of the Prelude's
+  unit numbered after it; each recomputed with the old library) and the probe's two views; its bytecode moves in
+  programs that use a Float or Double at all (98's Num carries Show), and by the renamed local in any that shows a
+  String: within D21's lines, as M3's key R88 notes.
 
 ## References
 
