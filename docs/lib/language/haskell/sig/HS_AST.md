@@ -126,6 +126,7 @@ sig
     | <a href="#con-etuplesec">ETupleSec</a> of exp option list
     | <a href="#con-eparcomp">EParComp</a> of exp * stmt list list
     | <a href="#con-epostfixsec">EPostfixSec</a> of exp * qop
+    | <a href="#con-eprefixneg">EPrefixNeg</a> of exp
     | <a href="#con-epun">EPun</a>
     | <a href="#con-erecwild">ERecWild</a>
     | <a href="#con-etyapp">ETyApp</a> of exp * ty option
@@ -511,6 +512,7 @@ datatype exp_ =
   | ETupleSec of exp option list
   | EParComp of exp * stmt list list
   | EPostfixSec of exp * qop
+  | EPrefixNeg of exp
   | EPun
   | ERecWild
   | ETyApp of exp * ty option
@@ -547,6 +549,7 @@ The forms of an expression.
 | <a name="con-etuplesec"></a>`ETupleSec` | `exp option list` | `(e1, , e3)`, a missing component `NONE` (TupleSections) |
 | <a name="con-eparcomp"></a>`EParComp` | `exp * stmt list list` | `[e \| quals1 \| quals2 ...]` (ParallelListComp) |
 | <a name="con-epostfixsec"></a>`EPostfixSec` | `exp * qop` | `(e op)` that means `op e` (PostfixOperators) |
+| <a name="con-eprefixneg"></a>`EPrefixNeg` | `exp` | `-e` of an `aexp`, tighter than any operator (LexicalNegation) |
 | <a name="con-epun"></a>`EPun` |  | a punned field's value, `f` of `C {f}`: the variable `f` (NamedFieldPuns) |
 | <a name="con-erecwild"></a>`ERecWild` |  | the last field of `C {f1 = e1, ..}`, named `..`: each field not named the variable of its name bound there (RecordWildCards) |
 | <a name="con-etyapp"></a>`ETyApp` | `exp * ty option` | `e @t`, a type argument, `NONE` for `@_` (TypeApplications) |

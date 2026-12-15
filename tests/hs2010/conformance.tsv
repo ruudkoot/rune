@@ -1862,7 +1862,7 @@ ffi.callconv.optional	8.4.1	cplusplus, dotnet, jvm and stdcall are optional; if 
 ffi.callconv.unknown	8.4.1	A calling convention the implementation does not support is refused	static	reject	implied; only ccall and stdcall have semantics (T10:6853)	hand	Supported			-	new
 ffi.ccall.required	8.4.1	An implementation must implement the C calling convention ccall	static	accept	T10:6828	hand	Supported			-	new
 ffi.type.arity	8.4.2	A foreign type at1 -> ... -> atn -> rt gives the external entity arity n	static	accept		hand	Supported			-	new
-ffi.type.basic	8.4.2	The basic foreign types are Char, Int, Double, Float, Bool, Int8-Int64, Word8-Word64, Ptr a, FunPtr a and StablePtr a	static	accept	T10:6860-6863	hand	Partial			-	new
+ffi.type.basic	8.4.2	The basic foreign types are Char, Int, Double, Float, Bool, Int8-Int64, Word8-Word64, Ptr a, FunPtr a and StablePtr a	static	accept	T10:6860-6863; Partial until M16d: `StablePtr a`, which Foreign.StablePtr brings	hand	Partial			-	new
 ffi.type.grammar	8.4.2	ftype -> frtype | fatype -> ftype; frtype -> fatype | (); fatype -> qtycon atype1 ... atypek	syntax	accept	T10:6866-6872	hand	Supported	N25		-	new
 ffi.type.marshal.abstract	8.4.2	A newtype exported abstractly cannot be marshalled outside its defining module	static	reject	T10:6905-6911	hand	Supported			-	new
 ffi.type.marshal.arg	8.4.2	An argument type must be marshallable: basic, a synonym expanding to one, or a newtype whose constructor is visible and whose representation is marshallable	static	reject	T10:6893-6905	hand	Supported			-	new
@@ -3108,13 +3108,13 @@ lib.databits.inst.bitsint32	15	instance Bits Int32 exists and behaves as the Rep
 lib.databits.inst.bitsint64	15	instance Bits Int64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.databits.inst.bitsint8	15	instance Bits Int8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.databits.inst.bitsinteger	15	instance Bits Integer exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
-lib.databits.inst.bitsintptr	15	instance Bits IntPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
+lib.databits.inst.bitsintptr	15	instance Bits IntPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.databits.inst.bitsword	15	instance Bits Word exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.databits.inst.bitsword16	15	instance Bits Word16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.databits.inst.bitsword32	15	instance Bits Word32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.databits.inst.bitsword64	15	instance Bits Word64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.databits.inst.bitsword8	15	instance Bits Word8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
-lib.databits.inst.bitswordptr	15	instance Bits WordPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
+lib.databits.inst.bitswordptr	15	instance Bits WordPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.databits.issigned	15	isSigned :: a -> Bool, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.databits.rotate	15	rotate :: a -> Int -> a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.databits.rotatel	15	rotateL :: a -> Int -> a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
@@ -3142,7 +3142,7 @@ lib.datachar.inst.ixchar	16.1	instance Ix Char exists and behaves as the Report 
 lib.datachar.inst.ordchar	16.1	instance Ord Char exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.datachar.inst.readchar	16.1	instance Read Char exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.datachar.inst.showchar	16.1	instance Show Char exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
-lib.datachar.inst.storablechar	16.1	instance Storable Char exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
+lib.datachar.inst.storablechar	16.1	instance Storable Char exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.datachar.type.string	16.1	type String = [Char] is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
 lib.datachar.export.isalpha	16.2	module Data.Char exports isAlpha	module	accept	rename Char -> Data.Char	generated	Supported			lib.char.export.isalpha	changed
 lib.datachar.export.isalphanum	16.2	module Data.Char exports isAlphaNum	module	accept	rename Char -> Data.Char	generated	Supported			lib.char.export.isalphanum	changed
@@ -3362,11 +3362,11 @@ lib.dataint.inst.showint16	18.1	instance Show Int16 exists and behaves as the Re
 lib.dataint.inst.showint32	18.1	instance Show Int32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.dataint.inst.showint64	18.1	instance Show Int64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.dataint.inst.showint8	18.1	instance Show Int8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
-lib.dataint.inst.storableint	18.1	instance Storable Int exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.storableint16	18.1	instance Storable Int16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.storableint32	18.1	instance Storable Int32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.storableint64	18.1	instance Storable Int64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.storableint8	18.1	instance Storable Int8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
+lib.dataint.inst.storableint	18.1	instance Storable Int exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.storableint16	18.1	instance Storable Int16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.storableint32	18.1	instance Storable Int32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.storableint64	18.1	instance Storable Int64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.storableint8	18.1	instance Storable Int8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.dataint.modulo	18.1	Int, Int8, Int16, Int32 and Int64: all arithmetic is performed modulo 2^n, n the type's width	library	run	T10:12381-12382; against 6.4 (readings2010.md N on Int)	hand	Supported	N6		-	new
 lib.dataint.shift.wide	18.1	Shifts by the width or more give 0 or -1 by the sign of the value shifted	library	run	T10:12387; readings2010.md (left shifts)	hand	Supported	N6		-	new
 lib.dataix.export.ixrangecindexcinrangecrangesize	19	module Data.Ix exports Ix(range, index, inRange, rangeSize)	module	accept	rename Ix -> Data.Ix	generated	Supported			lib.ix.export.ixrangecindexcinrangecrangesize	changed
@@ -3830,11 +3830,11 @@ lib.dataword.inst.showword16	23.1	instance Show Word16 exists and behaves as the
 lib.dataword.inst.showword32	23.1	instance Show Word32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.dataword.inst.showword64	23.1	instance Show Word64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.dataword.inst.showword8	23.1	instance Show Word8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
-lib.dataword.inst.storableword	23.1	instance Storable Word exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.storableword16	23.1	instance Storable Word16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.storableword32	23.1	instance Storable Word32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.storableword64	23.1	instance Storable Word64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.storableword8	23.1	instance Storable Word8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
+lib.dataword.inst.storableword	23.1	instance Storable Word exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.storableword16	23.1	instance Storable Word16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.storableword32	23.1	instance Storable Word32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.storableword64	23.1	instance Storable Word64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.storableword8	23.1	instance Storable Word8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.dataword.modulo	23.1	Word, Word8-Word64: all arithmetic is performed modulo 2^n	library	run	T10:13781	hand	Supported			-	new
 lib.dataword.shift.wide	23.1	Shifts by the width or more give 0	library	run		hand	Supported			-	new
 lib.dataword.size	23.1	Word is an unsigned integral type with the same size as Int	library	run	readings2010.md (Word and rhc's Int)	hand	Supported	N6		-	new
@@ -4386,22 +4386,22 @@ lib.foreignforeignptr.mallocforeignptrarray0	29.1.3	mallocForeignPtrArray0 :: St
 lib.foreignforeignptr.mallocforeignptrbytes	29.1.3	mallocForeignPtrBytes :: Int -> IO (ForeignPtr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
 lib.foreignmarshal.export.unsafelocalstate	30	module Foreign.Marshal exports unsafeLocalState	module	accept	export with no 98 row	generated	Planned			-	new
 lib.foreignmarshal.unsafelocalstate	30	unsafeLocalState :: IO a -> a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignmarshalalloc.alloca	31.1.1	alloca :: Storable a => (Ptr a -> IO b) -> IO b, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignmarshalalloc.allocabytes	31.1.1	allocaBytes :: Int -> (Ptr a -> IO b) -> IO b, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignmarshalalloc.export.alloca	31.1.1	module Foreign.Marshal.Alloc exports alloca	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshalalloc.export.allocabytes	31.1.1	module Foreign.Marshal.Alloc exports allocaBytes	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshalalloc.export.finalizerfree	31.1.2	module Foreign.Marshal.Alloc exports finalizerFree	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshalalloc.export.free	31.1.2	module Foreign.Marshal.Alloc exports free	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshalalloc.export.malloc	31.1.2	module Foreign.Marshal.Alloc exports malloc	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshalalloc.export.mallocbytes	31.1.2	module Foreign.Marshal.Alloc exports mallocBytes	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshalalloc.export.realloc	31.1.2	module Foreign.Marshal.Alloc exports realloc	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshalalloc.export.reallocbytes	31.1.2	module Foreign.Marshal.Alloc exports reallocBytes	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshalalloc.finalizerfree	31.1.2	finalizerFree :: FinalizerPtr a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignmarshalalloc.free	31.1.2	free :: Ptr a -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignmarshalalloc.malloc	31.1.2	malloc :: Storable a => IO (Ptr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignmarshalalloc.mallocbytes	31.1.2	mallocBytes :: Int -> IO (Ptr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignmarshalalloc.realloc	31.1.2	realloc :: Storable b => Ptr a -> IO (Ptr b), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignmarshalalloc.reallocbytes	31.1.2	reallocBytes :: Ptr a -> Int -> IO (Ptr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
+lib.foreignmarshalalloc.alloca	31.1.1	alloca :: Storable a => (Ptr a -> IO b) -> IO b, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignmarshalalloc.allocabytes	31.1.1	allocaBytes :: Int -> (Ptr a -> IO b) -> IO b, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignmarshalalloc.export.alloca	31.1.1	module Foreign.Marshal.Alloc exports alloca	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshalalloc.export.allocabytes	31.1.1	module Foreign.Marshal.Alloc exports allocaBytes	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshalalloc.export.finalizerfree	31.1.2	module Foreign.Marshal.Alloc exports finalizerFree	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshalalloc.export.free	31.1.2	module Foreign.Marshal.Alloc exports free	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshalalloc.export.malloc	31.1.2	module Foreign.Marshal.Alloc exports malloc	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshalalloc.export.mallocbytes	31.1.2	module Foreign.Marshal.Alloc exports mallocBytes	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshalalloc.export.realloc	31.1.2	module Foreign.Marshal.Alloc exports realloc	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshalalloc.export.reallocbytes	31.1.2	module Foreign.Marshal.Alloc exports reallocBytes	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshalalloc.finalizerfree	31.1.2	finalizerFree :: FinalizerPtr a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignmarshalalloc.free	31.1.2	free :: Ptr a -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignmarshalalloc.malloc	31.1.2	malloc :: Storable a => IO (Ptr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignmarshalalloc.mallocbytes	31.1.2	mallocBytes :: Int -> IO (Ptr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignmarshalalloc.realloc	31.1.2	realloc :: Storable b => Ptr a -> IO (Ptr b), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignmarshalalloc.reallocbytes	31.1.2	reallocBytes :: Ptr a -> Int -> IO (Ptr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.foreignmarshalarray.allocaarray	32.1.1	allocaArray :: Storable a => Int -> (Ptr a -> IO b) -> IO b, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
 lib.foreignmarshalarray.allocaarray0	32.1.1	allocaArray0 :: Storable a => Int -> (Ptr a -> IO b) -> IO b, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
 lib.foreignmarshalarray.export.allocaarray	32.1.1	module Foreign.Marshal.Array exports allocaArray	module	accept	export with no 98 row	generated	Planned			-	new
@@ -4473,72 +4473,72 @@ lib.foreignmarshalutils.copybytes	34.1.5	copyBytes :: Ptr a -> Ptr a -> Int -> I
 lib.foreignmarshalutils.export.copybytes	34.1.5	module Foreign.Marshal.Utils exports copyBytes	module	accept	export with no 98 row	generated	Planned			-	new
 lib.foreignmarshalutils.export.movebytes	34.1.5	module Foreign.Marshal.Utils exports moveBytes	module	accept	export with no 98 row	generated	Planned			-	new
 lib.foreignmarshalutils.movebytes	34.1.5	moveBytes :: Ptr a -> Ptr a -> Int -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.export.funptr	35	module Foreign.Ptr exports FunPtr	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignptr.export.intptr	35	module Foreign.Ptr exports IntPtr	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignptr.export.ptr	35	module Foreign.Ptr exports Ptr	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignptr.export.wordptr	35	module Foreign.Ptr exports WordPtr	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignptr.alignptr	35.1	alignPtr :: Ptr a -> Int -> Ptr a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.castptr	35.1	castPtr :: Ptr a -> Ptr b, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.data.ptr	35.1	data Ptr a is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.export.alignptr	35.1	module Foreign.Ptr exports alignPtr	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignptr.export.castptr	35.1	module Foreign.Ptr exports castPtr	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignptr.export.minusptr	35.1	module Foreign.Ptr exports minusPtr	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignptr.export.nullptr	35.1	module Foreign.Ptr exports nullPtr	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignptr.export.plusptr	35.1	module Foreign.Ptr exports plusPtr	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignptr.inst.eqptra	35.1	instance Eq (Ptr a) exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.inst.ordptra	35.1	instance Ord (Ptr a) exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.inst.showptra	35.1	instance Show (Ptr a) exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.inst.storableptra	35.1	instance Storable (Ptr a) exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.minusptr	35.1	minusPtr :: Ptr a -> Ptr b -> Int, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.nullptr	35.1	nullPtr :: Ptr a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.plusptr	35.1	plusPtr :: Ptr a -> Int -> Ptr b, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.castfunptr	35.2	castFunPtr :: FunPtr a -> FunPtr b, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.castfunptrtoptr	35.2	castFunPtrToPtr :: FunPtr a -> Ptr b, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.castptrtofunptr	35.2	castPtrToFunPtr :: Ptr a -> FunPtr b, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.data.funptr	35.2	data FunPtr a is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.export.castfunptr	35.2	module Foreign.Ptr exports castFunPtr	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignptr.export.castfunptrtoptr	35.2	module Foreign.Ptr exports castFunPtrToPtr	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignptr.export.castptrtofunptr	35.2	module Foreign.Ptr exports castPtrToFunPtr	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignptr.export.freehaskellfunptr	35.2	module Foreign.Ptr exports freeHaskellFunPtr	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignptr.export.nullfunptr	35.2	module Foreign.Ptr exports nullFunPtr	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignptr.freehaskellfunptr	35.2	freeHaskellFunPtr :: FunPtr a -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.inst.eqfunptra	35.2	instance Eq (FunPtr a) exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.inst.ordfunptra	35.2	instance Ord (FunPtr a) exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.inst.showfunptra	35.2	instance Show (FunPtr a) exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.inst.storablefunptra	35.2	instance Storable (FunPtr a) exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.nullfunptr	35.2	nullFunPtr :: FunPtr a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.data.intptr	35.3	data IntPtr is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.data.wordptr	35.3	data WordPtr is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.export.intptrtoptr	35.3	module Foreign.Ptr exports intPtrToPtr	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignptr.export.ptrtointptr	35.3	module Foreign.Ptr exports ptrToIntPtr	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignptr.export.ptrtowordptr	35.3	module Foreign.Ptr exports ptrToWordPtr	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignptr.export.wordptrtoptr	35.3	module Foreign.Ptr exports wordPtrToPtr	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignptr.inst.bitsintptr	35.3	instance Bits IntPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.inst.bitswordptr	35.3	instance Bits WordPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.inst.boundedintptr	35.3	instance Bounded IntPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.inst.boundedwordptr	35.3	instance Bounded WordPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.inst.enumintptr	35.3	instance Enum IntPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.inst.enumwordptr	35.3	instance Enum WordPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.inst.eqintptr	35.3	instance Eq IntPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.inst.eqwordptr	35.3	instance Eq WordPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.inst.integralintptr	35.3	instance Integral IntPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.inst.integralwordptr	35.3	instance Integral WordPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.inst.numintptr	35.3	instance Num IntPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.inst.numwordptr	35.3	instance Num WordPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.inst.ordintptr	35.3	instance Ord IntPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.inst.ordwordptr	35.3	instance Ord WordPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.inst.readintptr	35.3	instance Read IntPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.inst.readwordptr	35.3	instance Read WordPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.inst.realintptr	35.3	instance Real IntPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.inst.realwordptr	35.3	instance Real WordPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.inst.showintptr	35.3	instance Show IntPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.inst.showwordptr	35.3	instance Show WordPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.inst.storableintptr	35.3	instance Storable IntPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.inst.storablewordptr	35.3	instance Storable WordPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.intptrtoptr	35.3	intPtrToPtr :: IntPtr -> Ptr a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.ptrtointptr	35.3	ptrToIntPtr :: Ptr a -> IntPtr, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.ptrtowordptr	35.3	ptrToWordPtr :: Ptr a -> WordPtr, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignptr.wordptrtoptr	35.3	wordPtrToPtr :: WordPtr -> Ptr a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
+lib.foreignptr.export.funptr	35	module Foreign.Ptr exports FunPtr	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignptr.export.intptr	35	module Foreign.Ptr exports IntPtr	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignptr.export.ptr	35	module Foreign.Ptr exports Ptr	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignptr.export.wordptr	35	module Foreign.Ptr exports WordPtr	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignptr.alignptr	35.1	alignPtr :: Ptr a -> Int -> Ptr a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.castptr	35.1	castPtr :: Ptr a -> Ptr b, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.data.ptr	35.1	data Ptr a is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.export.alignptr	35.1	module Foreign.Ptr exports alignPtr	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignptr.export.castptr	35.1	module Foreign.Ptr exports castPtr	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignptr.export.minusptr	35.1	module Foreign.Ptr exports minusPtr	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignptr.export.nullptr	35.1	module Foreign.Ptr exports nullPtr	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignptr.export.plusptr	35.1	module Foreign.Ptr exports plusPtr	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignptr.inst.eqptra	35.1	instance Eq (Ptr a) exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.inst.ordptra	35.1	instance Ord (Ptr a) exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.inst.showptra	35.1	instance Show (Ptr a) exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.inst.storableptra	35.1	instance Storable (Ptr a) exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.minusptr	35.1	minusPtr :: Ptr a -> Ptr b -> Int, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.nullptr	35.1	nullPtr :: Ptr a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.plusptr	35.1	plusPtr :: Ptr a -> Int -> Ptr b, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.castfunptr	35.2	castFunPtr :: FunPtr a -> FunPtr b, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.castfunptrtoptr	35.2	castFunPtrToPtr :: FunPtr a -> Ptr b, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.castptrtofunptr	35.2	castPtrToFunPtr :: Ptr a -> FunPtr b, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.data.funptr	35.2	data FunPtr a is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.export.castfunptr	35.2	module Foreign.Ptr exports castFunPtr	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignptr.export.castfunptrtoptr	35.2	module Foreign.Ptr exports castFunPtrToPtr	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignptr.export.castptrtofunptr	35.2	module Foreign.Ptr exports castPtrToFunPtr	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignptr.export.freehaskellfunptr	35.2	module Foreign.Ptr exports freeHaskellFunPtr	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignptr.export.nullfunptr	35.2	module Foreign.Ptr exports nullFunPtr	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignptr.freehaskellfunptr	35.2	freeHaskellFunPtr :: FunPtr a -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.inst.eqfunptra	35.2	instance Eq (FunPtr a) exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.inst.ordfunptra	35.2	instance Ord (FunPtr a) exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.inst.showfunptra	35.2	instance Show (FunPtr a) exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.inst.storablefunptra	35.2	instance Storable (FunPtr a) exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.nullfunptr	35.2	nullFunPtr :: FunPtr a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.data.intptr	35.3	data IntPtr is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.data.wordptr	35.3	data WordPtr is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.export.intptrtoptr	35.3	module Foreign.Ptr exports intPtrToPtr	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignptr.export.ptrtointptr	35.3	module Foreign.Ptr exports ptrToIntPtr	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignptr.export.ptrtowordptr	35.3	module Foreign.Ptr exports ptrToWordPtr	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignptr.export.wordptrtoptr	35.3	module Foreign.Ptr exports wordPtrToPtr	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignptr.inst.bitsintptr	35.3	instance Bits IntPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.inst.bitswordptr	35.3	instance Bits WordPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.inst.boundedintptr	35.3	instance Bounded IntPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.inst.boundedwordptr	35.3	instance Bounded WordPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.inst.enumintptr	35.3	instance Enum IntPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.inst.enumwordptr	35.3	instance Enum WordPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.inst.eqintptr	35.3	instance Eq IntPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.inst.eqwordptr	35.3	instance Eq WordPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.inst.integralintptr	35.3	instance Integral IntPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.inst.integralwordptr	35.3	instance Integral WordPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.inst.numintptr	35.3	instance Num IntPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.inst.numwordptr	35.3	instance Num WordPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.inst.ordintptr	35.3	instance Ord IntPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.inst.ordwordptr	35.3	instance Ord WordPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.inst.readintptr	35.3	instance Read IntPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.inst.readwordptr	35.3	instance Read WordPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.inst.realintptr	35.3	instance Real IntPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.inst.realwordptr	35.3	instance Real WordPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.inst.showintptr	35.3	instance Show IntPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.inst.showwordptr	35.3	instance Show WordPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.inst.storableintptr	35.3	instance Storable IntPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.inst.storablewordptr	35.3	instance Storable WordPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.intptrtoptr	35.3	intPtrToPtr :: IntPtr -> Ptr a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.ptrtointptr	35.3	ptrToIntPtr :: Ptr a -> IntPtr, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.ptrtowordptr	35.3	ptrToWordPtr :: Ptr a -> WordPtr, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignptr.wordptrtoptr	35.3	wordPtrToPtr :: WordPtr -> Ptr a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.foreignstableptr.export.stableptr	36	module Foreign.StablePtr exports StablePtr	module	accept	export with no 98 row	generated	Planned			-	new
 lib.foreignstableptr.castptrtostableptr	36.1	castPtrToStablePtr :: Ptr () -> StablePtr a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
 lib.foreignstableptr.caststableptrtoptr	36.1	castStablePtrToPtr :: StablePtr a -> Ptr (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
@@ -4553,15 +4553,15 @@ lib.foreignstableptr.freestableptr	36.1	freeStablePtr :: StablePtr a -> IO (), w
 lib.foreignstableptr.inst.eqstableptra	36.1	instance Eq (StablePtr a) exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
 lib.foreignstableptr.inst.storablestableptra	36.1	instance Storable (StablePtr a) exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
 lib.foreignstableptr.newstableptr	36.1	newStablePtr :: a -> IO (StablePtr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignstorable.alignment	37	alignment :: a -> Int, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignstorable.class.storable	37	class Storable a is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignstorable.export.storable	37	module Foreign.Storable exports Storable	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignstorable.inst.storablebool	37	instance Storable Bool exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
+lib.foreignstorable.alignment	37	alignment :: a -> Int, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignstorable.class.storable	37	class Storable a is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignstorable.export.storable	37	module Foreign.Storable exports Storable	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignstorable.inst.storablebool	37	instance Storable Bool exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.foreignstorable.inst.storablecchar	37	instance Storable CChar exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
 lib.foreignstorable.inst.storablecclock	37	instance Storable CClock exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
 lib.foreignstorable.inst.storablecdouble	37	instance Storable CDouble exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
 lib.foreignstorable.inst.storablecfloat	37	instance Storable CFloat exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignstorable.inst.storablechar	37	instance Storable Char exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
+lib.foreignstorable.inst.storablechar	37	instance Storable Char exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.foreignstorable.inst.storablecint	37	instance Storable CInt exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
 lib.foreignstorable.inst.storablecintmax	37	instance Storable CIntMax exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
 lib.foreignstorable.inst.storablecintptr	37	instance Storable CIntPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
@@ -4581,30 +4581,30 @@ lib.foreignstorable.inst.storablecullong	37	instance Storable CULLong exists and
 lib.foreignstorable.inst.storableculong	37	instance Storable CULong exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
 lib.foreignstorable.inst.storablecushort	37	instance Storable CUShort exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
 lib.foreignstorable.inst.storablecwchar	37	instance Storable CWchar exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignstorable.inst.storabledouble	37	instance Storable Double exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignstorable.inst.storablefloat	37	instance Storable Float exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignstorable.inst.storablefunptra	37	instance Storable (FunPtr a) exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignstorable.inst.storableint	37	instance Storable Int exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignstorable.inst.storableint16	37	instance Storable Int16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignstorable.inst.storableint32	37	instance Storable Int32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignstorable.inst.storableint64	37	instance Storable Int64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignstorable.inst.storableint8	37	instance Storable Int8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignstorable.inst.storableintptr	37	instance Storable IntPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignstorable.inst.storableptra	37	instance Storable (Ptr a) exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
+lib.foreignstorable.inst.storabledouble	37	instance Storable Double exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignstorable.inst.storablefloat	37	instance Storable Float exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignstorable.inst.storablefunptra	37	instance Storable (FunPtr a) exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignstorable.inst.storableint	37	instance Storable Int exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignstorable.inst.storableint16	37	instance Storable Int16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignstorable.inst.storableint32	37	instance Storable Int32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignstorable.inst.storableint64	37	instance Storable Int64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignstorable.inst.storableint8	37	instance Storable Int8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignstorable.inst.storableintptr	37	instance Storable IntPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignstorable.inst.storableptra	37	instance Storable (Ptr a) exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.foreignstorable.inst.storablestableptra	37	instance Storable (StablePtr a) exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignstorable.inst.storableword	37	instance Storable Word exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignstorable.inst.storableword16	37	instance Storable Word16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignstorable.inst.storableword32	37	instance Storable Word32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignstorable.inst.storableword64	37	instance Storable Word64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignstorable.inst.storableword8	37	instance Storable Word8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignstorable.inst.storablewordptr	37	instance Storable WordPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignstorable.peek	37	peek :: Ptr a -> IO a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignstorable.peekbyteoff	37	peekByteOff :: Ptr b -> Int -> IO a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignstorable.peekelemoff	37	peekElemOff :: Ptr a -> Int -> IO a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignstorable.poke	37	poke :: Ptr a -> a -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignstorable.pokebyteoff	37	pokeByteOff :: Ptr b -> Int -> a -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignstorable.pokeelemoff	37	pokeElemOff :: Ptr a -> Int -> a -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignstorable.sizeof	37	sizeOf :: a -> Int, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
+lib.foreignstorable.inst.storableword	37	instance Storable Word exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignstorable.inst.storableword16	37	instance Storable Word16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignstorable.inst.storableword32	37	instance Storable Word32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignstorable.inst.storableword64	37	instance Storable Word64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignstorable.inst.storableword8	37	instance Storable Word8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignstorable.inst.storablewordptr	37	instance Storable WordPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignstorable.peek	37	peek :: Ptr a -> IO a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignstorable.peekbyteoff	37	peekByteOff :: Ptr b -> Int -> IO a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignstorable.peekelemoff	37	peekElemOff :: Ptr a -> Int -> IO a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignstorable.poke	37	poke :: Ptr a -> a -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignstorable.pokebyteoff	37	pokeByteOff :: Ptr b -> Int -> a -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignstorable.pokeelemoff	37	pokeElemOff :: Ptr a -> Int -> a -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignstorable.sizeof	37	sizeOf :: a -> Int, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.numeric.export.readint	38	module Numeric exports readInt	module	accept	import Numeric (readInt) compiles and the name is usable	generated	Supported			lib.numeric.export.readint	same
 lib.numeric.export.showsigned	38	module Numeric exports showSigned	module	accept	import Numeric (showSigned) compiles and the name is usable	generated	Supported			lib.numeric.export.showsigned	same
 lib.numeric.readint.h2010	38	readInt :: Num a => a -> (Char -> Bool) -> (Char -> Int) -> ReadS a, with the meaning its prose gives: Num, where 98's is Integral	library	run	code -> prose, and the type changed: Num a, where 98's code has Integral a (libs/Numeric.tex:170-180 at 15bff26; T10:16024-16048); E1's extraction took the type as the same (agent L); 98's lang/lib.numeric.showsigned_literal is not carried by the generator (it names lib.numeric.showsigned, which Haskell 2010 changes beyond a rename (lib.numeric.showsigned.h2010))	generated	Supported			lib.numeric.readint	changed

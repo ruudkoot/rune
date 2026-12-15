@@ -449,10 +449,33 @@ struct
       A.VarOp n => variable (env, n)
     | A.ConOp n => constructor (env, n)
 
+  (* `negate e` at `t`, of which `num` is the Num dictionary: a negative
+     literal of the value zero's (HsDsEnv.negativeZero) *)
+  and negated (env, t, num, e) =
+    C.appAtoms (V.method env (V.prelude ("v", "negate"), [V.ty env t], [V.dict env num]), [e])
+
   and literal (env, A.Lit ({span, ...}, l)) =
     case l of
-      A.LInt (i, _) => let val (t, ds) = V.overloadedOf ("lit", span) in V.integerLit env (i, t, #2 (hd ds)) end
-    | A.LFloat text => let val (t, ds) = V.overloadedOf ("lit", span) in V.rationalLit env (text, t, #2 (hd ds)) end
+      A.LInt (i, _) =>
+        let
+          val (t, ds) = V.overloadedOf ("lit", span)
+          val num = #2 (hd ds)
+        in
+          case V.negativeZero l of
+            SOME _ => negated (env, t, num, V.integerLit env (i, t, num))
+          | NONE => V.integerLit env (i, t, num)
+        end
+    | A.LFloat text =>
+        let
+          val (t, ds) = V.overloadedOf ("lit", span)
+          val frac = #2 (hd ds)
+        in
+          case V.negativeZero l of
+            SOME (A.LFloat unsigned) =>
+              negated (env, t, V.superDict env (frac, V.prelude ("t", "Fractional"), V.prelude ("t", "Num")),
+                       V.rationalLit env (unsigned, t, frac))
+          | _ => V.rationalLit env (text, t, frac)
+        end
     | A.LChar (c, _) => (Core.Atom (Core.Lit (Core.LChar c)), Core.TEval (Core.TCon "Char"))
     | A.LString (cs, _) =>
         (case V.overloadedString ("lit", span) of

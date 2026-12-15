@@ -1815,9 +1815,12 @@ guard's `<-`.
 **rhc's mutants** (D55; `tests/runner/hsmutants.sml`, the list in
 `tests/runner/hsmutantlist.sml`). The machinery of the compiler's mutants
 with rhc in Rune's place: a mutant is exact edits of a file of `rhc.plan`,
-built by the good Rune from that plan's files
-(`CompilerMutants.buildFrom`) into an rhc of its own, with no stage two, as
-rhc never compiles itself. Each names the jobs that must fail on it, jobs
+built by the good Rune as make builds `bin/rhc.rbc`, from `rhc.build`
+(`HsMutants.buildRhc`: in a tree of links to the root's files, the edited
+files copies, with no store), so that the build file's annotations hold,
+which a list of the plan's files does not carry (`src/rhc/address.sml`'s
+`allowAddress`), into an rhc of its own, with no stage two, as rhc never
+compiles itself. Each names the jobs that must fail on it, jobs
 that run (rows out of `Planned`). Its job builds it, says how many of rhc's
 outputs (tokens, tree, check) on an even sample of `tests/hs`'s programs
 differ from the good rhc's, and runs the jobs it names in a tree of links to
@@ -2330,7 +2333,18 @@ construction stands, over records of other modules by what is in scope, and its 
 several types, through exports and re-exports, an update told by its fields, and the ambiguities; a field named by
 its constructor's type; a field without its selector, beside a value of its name, and NoFieldSelectors' probe, the
 Report's selector (`fieldselectors.on`) against GHC's refusal (`nofieldselectors.selector`); and from the extension
-corpus GHC's rn065 and T24381. Those of M19e's expression names: EmptyCase's (`emptycase.*`) absurd of a type of no
+corpus GHC's rn065 and T24381.
+The lexer's and layout's names (M19d: `binaryliterals.*`, `hexfloatliterals.*`, `numericunderscores.*`,
+`negativeliterals.*`, `lexicalnegation.*`, `multilinestrings.*`, `unicodesyntax.*`, `numdecimals.*` and
+`nondecreasingindentation.*`) each have D36's probe both ways, the Report's reading of a valid program off and the
+name's on (`*.off`, `*.on`), and GHC's own tests of the name where it has them (`*.ghc`: BinaryLiterals1,
+HexFloatLiterals, NumericUnderscores0, LexNegLit; `multilinestrings` GHC 9.14.1's MultilineStrings, judged from its
+source, as 9.4.7 has no MultilineStrings); the extension corpus's Unicode.hs of haskell-src-exts, accepted
+(`unicodesyntax.hse`), and its UnicodeSyntax.hs, accepted with ExplicitForAll and refused at its `∀` without
+(`unicodesyntax.hsesyntax`, `unicodesyntax.hse`); `∀` as `forall` (`unicodesyntax.forall`); a negative literal of
+zero (`negativeliterals.zero`), NumDecimals' typing and its bounds, and the lexer's refusals: `∀` without
+ExplicitForAll and `⊸`, an unterminated multiline string and a tab inside one.
+Those of M19e's expression names: EmptyCase's (`emptycase.*`) absurd of a type of no
 constructors, its scrutinee forced and its match failing, and its refusals, `\cases` among them; MultiWayIf's
 (`multiwayif.*`) layout and guards, GHC's ParserMultiWayIf, T10807 and DsMultiWayIf, braces without semicolons, and a
 pattern guard refused in 98 mode without PatternGuards; QualifiedDo's (`qualifieddo.*`) blocks of a logger of no Monad
@@ -2654,12 +2668,17 @@ changes only under ScopedTypeVariables; `forall` in a binding's, a local's
 and an expression's signature, and a variable it leaves unbound refused;
 a signature's, a pattern's and a class's variables in scope, over a
 default at a default signature too, whose variables take its method's
-order (`stv-defaultsig`); type arguments in a signature's order, and from another module through the
+order (`stv-defaultsig`), and a default signature's own `forall`'s over
+its default, named otherwise than its method's (`stv-defaultsig-forall`,
+M24b); type arguments in a signature's order, and from another module through the
 store, refused for a value of a module of 98, one without a signature,
 one whose type has no variable and without the name; a method that does
 not mention its class's variable, refused without AllowAmbiguousTypes;
 and an instance's signatures, one more general than the method's type
-refused, and without the name.
+refused, and without the name. M24b adds D11's hint at each name's
+refusal, in a module of 98 (`hint98-forall`, `hint98-patsig`) and of 2010
+(`hint2010-forall`, `hint2010-patbind`, `hint2010-tyapp`,
+`ambiguous-sig-off`, and the `-off` cases above).
 `hs/language/edits/PROGRAM` is E13's edit test:
 eleven programs edited step by step, a pragma added, dropped or changed, an
 edition by pragma, an ordinary edit, a file CPP includes edited (an import
@@ -2702,9 +2721,11 @@ tier `check`, where `rhc` and `ffi-runtime` are; pending, as the 2010
 suites' programs are, until `bin/rhc` checks a 2010 Main). Each program is compiled
 with `--language=haskell2010` over a farm of `share/rhc` with
 `tests/hs/ffi/share` laid over it: a test's sliver of Foreign.*
-(`FfiSliver`, `Data.Int` and `Data.Word`, E10's prototype's), C's types
-newtypes of `Int` and storage over CorePrimFfi's identities, which M14 and
-M16 replace. `hs/ffi/programs/NAME` compiles each program of
+(`FfiSliver`, E10's prototype's), C's types as newtypes of `Data.Int`'s
+and `Data.Word`'s with their `Storable` instances, and C's strings, which
+M16b and M16c replace, over the library's `Foreign.Ptr`,
+`Foreign.Storable` and `Foreign.Marshal.Alloc` (M16a), which it
+re-exports. `hs/ffi/programs/NAME` compiles each program of
 `tests/hs/ffi/programs`, a directory with its `Main.hs` and modules, in
 each of its ways, the lines of its `ways` or `-O0`, `-O1`, `-O2`, `-O1
 --target=stack`, `units -O1` (a unit at a time into a store of its own)
@@ -2719,23 +2740,35 @@ exception raised after the call and caught around it, 70 of them and in
 another unit (`TwoUnits`), Opt's evaluation order in its seven
 configurations, the gaps Rune's G02, G06 and G07 closed, and the callbacks
 after a call that Rune refuses; the basic types E10 had not, `Bool`,
-`Float` and `Char`; and a symbol of a library `--foreign-library` names
-(zlib's `crc32`, `Libraries`). `hs/ffi/refused/NAME` compiles each program of
+`Float` and `Char`; a symbol of a library `--foreign-library` names
+(zlib's `crc32`, `Libraries`); `Int64` and `Word64` passed whole, and the
+63-bit `Int` and `Word` through memory by the lead's ruling, with a
+callback's 64-bit and pointer arguments and results (`Wide`); `Gaps`'
+pointers as addresses, their order, difference and alignment, and one
+read from memory (`environ`); and a peek a gigabyte past `getenv`'s
+string, a segmentation fault, status 139 (`FarPeek`).
+`hs/ffi/refused/NAME` compiles each program of
 `tests/hs/ffi/refused` a unit at a time and `--whole`: both print its
 `expected`, a refusal (8.4.2's types and visibility across units, 8.5.1's
 entities and shapes, 8.4.3's uniqueness, `stdcall`, `foreign export`, an
-unknown convention, and 98's parse error); a case with a file `plain` over
-`share/rhc` alone, M14's `Int64` and `Word64`, which rhc does not pass yet
-(64 bits, more than an `Int`'s 63; `Int64`). `hs/ffi/cost` holds a pure
+unknown convention, and 98's parse error); a case with a file `plain` is
+compiled over `share/rhc` alone, without the sliver (none is, since M16a
+passes `Int64` and `Word64`). `hs/ffi/cost` holds a pure
 import's call at `-O2`, over Haskell's own `abs`, to E10's marginal
 figures under `bin/runevm --count`: 146.6 instructions, 344 bytes and 19
 objects a call. Chapter 8's rows have programs of their own in
 `tests/hs2010` (`ffi.*`), over the Prelude's types, `Foreign.Ptr`'s and
-M14's `Data.Int` and `Data.Word` (`ffi.type.basic_intn`), and 10.5's
+`Data.Int`'s and `Data.Word`'s, `Int64` and `Word64` among them
+(`ffi.type.basic_intn`), and 10.5's
 `foreign` productions a tour (`accept/syn10.fdecl.1_tour`) and two pins of
 the optional conventions rhc refuses (`errors/syn10.callconv.2_refused`,
 `.3_refused`); the rows of `foreign export` and HsFFI.h stay `Planned` by
-D28, which their `how` says.
+D28, which their `how` says. M16a's library rows, `Foreign.Ptr`'s,
+`Foreign.Storable`'s and `Foreign.Marshal.Alloc`'s, have three programs
+of `tests/hs2010/lang` (`lib.foreignptr.plusptr_addresses`,
+`lib.foreignstorable.peek_instances`,
+`lib.foreignmarshalalloc.malloc_blocks`) and one of `accept` for their
+exports (`lib.foreignptr.export.ptr_imported`).
 
 ## rprolog's tests
 

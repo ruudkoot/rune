@@ -562,6 +562,8 @@ struct
           in
             A.EParen (madeE (a, A.EApp (f, exp env e)))
           end
+      (* `-e` (LexicalNegation): 3.4's negation of `e`, in parentheses *)
+      | A.EPrefixNeg e => A.EParen (madeE (a, A.ESeq [A.ENeg, A.EA (exp env e)]))
       | A.EPun => raise Fail "HsRename: a field's pun outside a record"
       | A.ERecWild => raise Fail "HsRename: a record's `..` outside a record")
 

@@ -780,8 +780,8 @@ struct
       fun against (id, edits, items) =
         let
           val () = outOverride := SOME (base ^ "/" ^ id)
-          val (rbc, status) = CompilerMutants.buildFrom {id = id, edits = edits, srcs = HsMutants.sources ("standing-" ^ id),
-                                                         dir = base ^ "/build-" ^ id, out = "rhc.rbc"}
+          val (rbc, status) = HsMutants.buildRhc {id = id, edits = edits, srcs = HsMutants.sources ("standing-" ^ id),
+                                                  dir = base ^ "/build-" ^ id}
           val () = need (isSome rbc, id ^ " does not build: " ^ status)
           val () = materialize ("old", good)
           val () = materialize ("new", {rbc = valOf rbc, vm = fromRoot "bin/runevm", share = fromRoot "share/rhc",
@@ -950,8 +950,8 @@ struct
                                   (List.map (manifestLine (cmd, base ^ "/scratch")) items)
       val good = moved [fromRoot "bin/rhc"]
       val () = outOverride := SOME base
-      val (rbc, status) = CompilerMutants.buildFrom {id = "HM01", edits = #edits m, srcs = HsMutants.sources "manifest-HM01",
-                                                     dir = base ^ "/build", out = "rhc.rbc"}
+      val (rbc, status) = HsMutants.buildRhc {id = "HM01", edits = #edits m, srcs = HsMutants.sources "manifest-HM01",
+                                              dir = base ^ "/build"}
       val () = need (isSome rbc, "HM01 does not build: " ^ status)
       val () = materialize ("new", {rbc = valOf rbc, vm = fromRoot "bin/runevm", share = fromRoot "share/rhc",
                                     makefile = fromRoot "Makefile", what = "HM01 built from this tree's sources"})

@@ -46,6 +46,7 @@
 - `EParComp` (con): [HS_AST](../sig/HS_AST.md#con-eparcomp)
 - `EParen` (con): [HS_AST](../sig/HS_AST.md#con-eparen)
 - `EPostfixSec` (con): [HS_AST](../sig/HS_AST.md#con-epostfixsec)
+- `EPrefixNeg` (con): [HS_AST](../sig/HS_AST.md#con-eprefixneg)
 - `EPun` (con): [HS_AST](../sig/HS_AST.md#con-epun)
 - `EQualDo` (con): [HS_AST](../sig/HS_AST.md#con-equaldo)
 - `EQUALS` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-equals)

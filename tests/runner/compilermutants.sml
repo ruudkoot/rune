@@ -331,8 +331,9 @@ struct
   (* ---- a mutant *)
   (* a compiler with a mutant's edits, compiled by the good Rune from srcs,
      in order, into dir/out, with a copy in dir/src of each file the mutant
-     edits: Rune itself from its bootstrap's sources (build), and rhc from
-     rhc.plan's (HsMutants) *)
+     edits: Rune itself from its bootstrap's sources (build). Not rhc, whose
+     build file annotates a unit (allowAddress), which a list of files does
+     not carry: HsMutants.buildRhc builds it from rhc.build *)
   fun buildFrom {id, edits : CompilerMutantList.edit list, srcs, dir = d, out} : string option * string =
     let
       val () = (rmTree d; mkdirs (d ^ "/src"))

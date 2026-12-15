@@ -22,7 +22,11 @@
    R2, an explicit `}` may close an implicit block, as section 2.7 reads,
    where 9.3's Note 3 alone would refuse it; and R3, a block opens only
    at a column strictly greater than the enclosing one, so that a `do`
-   at the column of its context is empty.
+   at the column of its context is empty; but under
+   NondecreasingIndentation a `do` block opens at the column of the
+   block around it too (`n >= m`), as GHC's layout does for `do`
+   (new_layout_context, in GHC's GHC/Parser/Lexer.x), and no other
+   block.
 
    There is one stream at a time: `start` begins it, and the parser reads
    and moves it.
