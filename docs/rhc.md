@@ -262,7 +262,7 @@ of them is a bug of rhc's.
 | `--share DIR` | where the libraries are, `DIR/haskell98` and `DIR/haskell2010`, and the runtime layer both take, `DIR/runtime` (`bin/rhc` gives it) |
 | `--foreign-library NAME` | a library a foreign import's symbol is looked for in, after the program's own namespace, by the name the system opens it by (`libz.so.1`); given again, in order (the haskell2010 roadmap's D27). A unit's configuration in the store holds them |
 | `--ffi-profile=P` | the C ABI of Haskell 2010's `Foreign.C.Types` and of `Foreign.Storable`'s pointers: `native`, the host's (the default), or one of Rune's targets, `linux32`, `windows32`, `windows64`, `aarch64` or `ppc64` (*C types and profiles*, below) |
-| `--library-modules` | print the modules a program may import of the library `--language` selects, which make's snapshot imports |
+| `--library-modules` | print the modules a program may import of the library `--language` selects, which make's snapshot imports: all but `Foreign`'s 14, whose units are the profile's |
 | `--snapshot DIR` | the store the library's units are taken from, read only (`bin/rhc` gives it) |
 | `--whole` | read, check and desugar the library too, not take it from the snapshot |
 | `--read-core FILE` | read `FILE` as Core text; given again, the files make one program |
@@ -1028,9 +1028,15 @@ below), its M16b `Foreign.C.Types` (*C types and profiles*, below), its
 M16c1 `Foreign.Marshal` with its `Array`, `Error` and `Utils`, its M16c2
 `Foreign.C.String`, `Foreign.C.Error` and `Foreign.C` (*C strings and
 errno*, below), and its M16d `Foreign.ForeignPtr` and `Foreign.StablePtr`
-(*Pointers and memory*); `Foreign`, which re-exports them, is the rest of
-M16c. A program imports them, and the snapshot holds none of them, since
-their units are a profile's. The
+(*Pointers and memory*), and its M16e `Foreign`, which re-exports
+`Data.Bits`, `Data.Int`, `Data.Word`, `Foreign.Ptr`, `Foreign.ForeignPtr`,
+`Foreign.StablePtr`, `Foreign.Storable` and `Foreign.Marshal`, as chapter
+24 lists them (base's `unsafePerformIO` not among them), so that all 30
+modules of Part II are there. A program imports them, and the snapshot
+holds none of them, since their units are a profile's: the library's
+descriptor names them apart from the rest (`profiled`, not printed by
+`--library-modules`), so that a module of Haskell 2010 in a program of 98
+that imports one is refused naming its edition, as for `Data.List`. The
 snapshot holds its units beside 98's (*The snapshot*, above), so a 2010
 program takes them as a 98 program takes 98's. Its `Data.Char` is Unicode's: `generalCategory` and the
 predicates over it, and `isSpace` Unicode's White_Space property (D26). The
@@ -1105,7 +1111,8 @@ M16b `Foreign.C.Types` (*C types and profiles*, below), its M16c1
 `Foreign.Marshal.Utils`, and its M16c2 `Foreign.C.String`,
 `Foreign.C.Error` and `Foreign.C` (*C strings and errno*, below), and its
 M16d `Foreign.ForeignPtr` and `Foreign.StablePtr` (*Pointers and memory*,
-below); `Foreign` is the rest of its M16c.
+below), and its M16e `Foreign`, which re-exports eight of them as chapter
+24 says.
 
 ## C types and profiles
 
@@ -1411,8 +1418,8 @@ where no default does: `--eta=ghc` breaks `seq` on a partial application
   language*) and the part of its library above: the rest of its library and
   most of its features are the haskell2010 roadmap's later milestones; no
   hierarchical module names but by `--dotted-names` or in a module of
-  Haskell 2010, and no module of a library but the Report's: of `Foreign`'s
-  modules every one but `Foreign` itself, no `IORef`, no concurrency.
+  Haskell 2010, and no module of a library but the Report's: all 14 of
+  `Foreign`'s modules, no `IORef`, no concurrency.
 - Optimise a unit with what its imports export: the Core simplifier and
   the strictness analysis work on a program's Core whole, and the
   unfoldings and strictness signatures a unit can write (`--unfoldings`)

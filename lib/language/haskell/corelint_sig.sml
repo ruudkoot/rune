@@ -40,6 +40,10 @@ sig
        dictionary to its class at a type of the same representation, the
        two equal where each newtype that differs is unfolded, one given
        fewer arguments than its parameters to its field less them (D37);
+       a value cast into a newtype may be more evaluated than its field,
+       an evaluated `!T` standing for `T` at the head, in a component of
+       an unboxed tuple and in a function's result: a strict worker's
+       result under IO's cast;
      - `val`, a value of the top level of its type;
      - `main`, `main` of type `World -> (utuple World T)`. *)
   val rules : (string * string) list

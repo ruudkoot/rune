@@ -1085,10 +1085,9 @@ struct
                to its class at a type of its representation (D37), through
                erased and transparent newtypes alone: an unsafe_cast. *)
             let
-              val from = stripEval (typeOf env e)
-              (* SOME how the newtype at a's head is laid out, where it has
-                 the field b *)
-              fun unfoldsTo (a, b) =
+              (* SOME how the newtype at a's head is laid out, and its
+                 field, where a's arguments are its parameters *)
+              fun fieldOf a =
                 case spine a of
                   (TCon n, args) =>
                     (case tyconInfo n of
@@ -1098,12 +1097,29 @@ struct
                                                              | ClearT (_, f) => (Clear, SOME f) | _ => (Bare, NONE)
                          in
                            case field of
-                             SOME f => if length params = length args andalso equalTy (hd (instFields (params, args, [f])), b)
-                                       then SOME layout else NONE
+                             SOME f => if length params = length args then SOME (layout, hd (instFields (params, args, [f])))
+                                       else NONE
                            | NONE => NONE
                          end
                      | NONE => NONE)
                 | _ => NONE
+              (* SOME how the newtype at a's head is laid out, where it has
+                 the field b *)
+              fun unfoldsTo (a, b) =
+                case fieldOf a of
+                  SOME (layout, f) => if equalTy (f, b) then SOME layout else NONE
+                | NONE => NONE
+              (* the value's type; into a newtype whose field it is more
+                 evaluated than, as CoreLint lets it be (a strict worker's
+                 result under IO's cast), the field's, which the value is
+                 delivered as first *)
+              val from =
+                let val v = stripEval (typeOf env e)
+                in
+                  case (unfoldsTo (t, v), unfoldsTo (v, t), fieldOf t) of
+                    (NONE, NONE, SOME (_, f)) => if sub (v, f) then f else v
+                  | _ => v
+                end
               fun same () = exp (env, e, {dup = #dup c, tail = #tail c, want = from, k = #k c})
               fun unsafeCast () =
                 if valTy env from = valTy env t then same ()

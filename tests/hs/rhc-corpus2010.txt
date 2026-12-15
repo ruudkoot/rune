@@ -7,17 +7,6 @@
 # WAY | ID::compile | CATEGORY | OUTCOME: why
 # WAY | ID::refuse | CATEGORY | OUTCOME: why
 
-# M16: a module of the FFI addendum's libraries (chapter 8, Foreign and its parts) that rhc's library does not have
-# yet; M16's milestones are landing
-rhc | h98acc/ghc/typecheck/should_run/tcrun040::compile | RUNE-DEV | reject: M16: no module Foreign in rhc's library
-rhc | h98acc/jhc/2_language/haskell2010.hs::compile | RUNE-DEV | reject: M16: no module Foreign in rhc's library
-rhc | hackage/freenect-1.2.1/library::compile | RUNE-DEV | reject: M16: no module Foreign in rhc's library
-rhc | hackage/hlibsass-0.1.10.3/library::compile | RUNE-DEV | reject: M16: no module Foreign in rhc's library
-rhc | hackage/minisat-solver-0.1/library::compile | RUNE-DEV | reject: M16: no module Foreign in rhc's library
-rhc | hackage/rdtsc-1.3.0.1/library::compile | RUNE-DEV | reject: M16: no module Foreign in rhc's library
-rhc | hackage/secp256k1-haskell-1.4.6/library::compile | RUNE-DEV | reject: M16: no module Foreign in rhc's library
-rhc | mhs/tests/ApplySP.hs::compile | RUNE-DEV | reject: M16: no module Foreign in rhc's library
-
 # D28: a foreign export (8.4.4) needs a symbol C can call, which a program of Rune's bytecode does not have
 rhc | ghc/driver/T706a.hs::compile | RUNE-DEV | reject: D28: a foreign export, which rhc refuses
 rhc | mhs/tests/Callback.hs::compile | RUNE-DEV | reject: D28: a foreign export, which rhc refuses
