@@ -1,0 +1,4 @@
+libraries xml odf ooxml mathml end
+files
+  office_omml_odf_bridge.sml
+end

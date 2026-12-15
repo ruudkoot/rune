@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 14 of 14 entries documented |
+| Documentation | 16 of 16 entries documented |
 | Tests | not listed |
 | Source | [lib/css/css\_cascade\_sig.sml](../../../../lib/css/css_cascade_sig.sml) |
 
@@ -50,6 +50,7 @@ sig
   type <a href="#type-registry">registry</a>
   val <a href="#val-emptyregistry">emptyRegistry</a> : registry
   val <a href="#val-svgregistry">svgRegistry</a> : registry
+  val <a href="#val-mathmlregistry">mathmlRegistry</a> : registry
   val <a href="#val-register">register</a> : property_spec -&gt; registry -&gt; registry
   val <a href="#val-lookupproperty">lookupProperty</a> : registry * string -&gt; property_spec option
   type <a href="#type-config">config</a> = {
@@ -62,6 +63,7 @@ sig
     <a href="#fld-config.presattrnames">presAttrNames</a> : string list -&gt; string list
   }
   val <a href="#val-defaultsvgconfig">defaultSvgConfig</a> : config
+  val <a href="#val-defaultmathmlconfig">defaultMathmlConfig</a> : config
   type <a href="#type-computed_style">computed_style</a>
   val <a href="#val-get">get</a> : computed_style * string -&gt; string option
   val <a href="#val-getcustom">getCustom</a> : computed_style * string -&gt; string option
@@ -123,6 +125,20 @@ Built-in property registry covering SVG 1.1, SVG 2, and core CSS
 presentation properties with standard inheritance flags and initial values.
 
 **Example** `case lookupProperty (svgRegistry, "fill") of SOME s => #inherited s andalso #initial s = "black" | NONE => false`
+
+### <a name="val-mathmlregistry"></a>`mathmlRegistry`
+
+```sml
+val mathmlRegistry : registry
+```
+
+Built-in property registry covering W3C MathML Core and core CSS
+presentation properties.
+
+Covers `math-style`, `math-depth`, `math-shift`, `direction`, `color`,
+`background-color`, `font-*`, `display`, and related presentation hints.
+
+**Example** `case lookupProperty (mathmlRegistry, "math-style") of SOME s => #inherited s andalso #initial s = "compact" | NONE => false`
 
 ### <a name="val-register"></a>`register`
 
@@ -191,6 +207,19 @@ Uses [`CssMedia.defaultEnv`](../sig/CSS_MEDIA.md#val-defaultenv), [`CssSelect.de
 sheets, `importResolver = NONE`, and SVG presentation attribute filtering.
 
 **Example** `not (Option.isSome (#importResolver defaultSvgConfig))`
+
+### <a name="val-defaultmathmlconfig"></a>`defaultMathmlConfig`
+
+```sml
+val defaultMathmlConfig : config
+```
+
+Default MathML Core cascade configuration with [`mathmlRegistry`](#val-mathmlregistry) and `Deny` imports.
+
+Uses [`CssMedia.defaultEnv`](../sig/CSS_MEDIA.md#val-defaultenv), [`CssSelect.defaultMatchEnv`](../sig/CSS_SELECT.md#val-defaultmatchenv), no external
+sheets, `importResolver = NONE`, and MathML Core presentation attribute filtering.
+
+**Example** `not (Option.isSome (#importResolver defaultMathmlConfig))`
 
 ## Computed styles and variable substitution
 

@@ -34,6 +34,13 @@
     },
     {
      "kind": "val",
+     "name": "mathmlRegistry",
+     "spec": "val mathmlRegistry : registry",
+     "doc": "Built-in property registry covering W3C MathML Core and core CSS\npresentation properties.\n\nCovers `math-style`, `math-depth`, `math-shift`, `direction`, `color`,\n`background-color`, `font-*`, `display`, and related presentation hints.\n\n**Example** `case lookupProperty (mathmlRegistry, \"math-style\") of SOME s => #inherited s andalso #initial s = \"compact\" | NONE => false`\n\n",
+     "page": "sig/CSS_CASCADE.md#val-mathmlregistry"
+    },
+    {
+     "kind": "val",
      "name": "register",
      "spec": "val register : property_spec -> registry -> registry",
      "doc": "`register spec reg` returns `reg` updated with `spec` (keyed by lowercase\n`#name spec`).\n\n**Example** `Option.isSome (lookupProperty (register {name = \"x-custom\", inherited = false, initial = \"0\"} emptyRegistry, \"X-Custom\"))`\n\n",
@@ -59,6 +66,13 @@
      "spec": "val defaultSvgConfig : config",
      "doc": "Default SVG cascade configuration with `svgRegistry` and `Deny` imports.\n\nUses `CssMedia.defaultEnv`, `CssSelect.defaultMatchEnv`, no external\nsheets, `importResolver = NONE`, and SVG presentation attribute filtering.\n\n**Example** `not (Option.isSome (#importResolver defaultSvgConfig))`\n\n",
      "page": "sig/CSS_CASCADE.md#val-defaultsvgconfig"
+    },
+    {
+     "kind": "val",
+     "name": "defaultMathmlConfig",
+     "spec": "val defaultMathmlConfig : config",
+     "doc": "Default MathML Core cascade configuration with `mathmlRegistry` and `Deny` imports.\n\nUses `CssMedia.defaultEnv`, `CssSelect.defaultMatchEnv`, no external\nsheets, `importResolver = NONE`, and MathML Core presentation attribute filtering.\n\n**Example** `not (Option.isSome (#importResolver defaultMathmlConfig))`\n\n",
+     "page": "sig/CSS_CASCADE.md#val-defaultmathmlconfig"
     },
     {
      "kind": "type",

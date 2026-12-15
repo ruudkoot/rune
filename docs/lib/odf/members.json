@@ -527,8 +527,22 @@
      "kind": "val",
      "name": "fromLatex",
      "spec": "val fromLatex : string -> mathml",
-     "doc": "`fromLatex src` parses LaTeX math `src` via `FontMath.parseLatex` into Presentation MathML.\n\n**Example** `case fromLatex \"\\\\frac{1}{2}\" of Mfrac _ => true | _ => false`\n\n",
+     "doc": "`fromLatex src` parses LaTeX math `src` via `lib/mathml` into Presentation MathML.\n\n**Example** `case fromLatex \"\\\\frac{1}{2}\" of Mfrac _ => true | _ => false`\n\n",
      "page": "sig/ODF_MATH.md#val-fromlatex"
+    },
+    {
+     "kind": "val",
+     "name": "toMathml",
+     "spec": "val toMathml : mathml -> MathmlTypes.document",
+     "doc": "`toMathml m` lifts ODF `mathml` into a full `lib/mathml` `MathmlTypes.document`.\n\n",
+     "page": "sig/ODF_MATH.md#val-tomathml"
+    },
+    {
+     "kind": "val",
+     "name": "fromMathml",
+     "spec": "val fromMathml : MathmlTypes.document -> mathml",
+     "doc": "`fromMathml doc` projects a `lib/mathml` `MathmlTypes.document` into ODF `mathml`.\n\n",
+     "page": "sig/ODF_MATH.md#val-frommathml"
     }
    ]
   },

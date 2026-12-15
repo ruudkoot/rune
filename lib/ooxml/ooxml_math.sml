@@ -347,4 +347,157 @@ struct
 
   fun fromLatex {isParagraph} latex : math_expr =
     fromFontMath {isParagraph = isParagraph} (FontMath.parseLatex latex)
+
+  (* ---- ISO/IEC 29500-1 section 22.1 Bidirectional OMML <-> W3C MathML ---- *)
+
+  fun ommlNodesToMathml (ns : omml list) : MathmlTypes.node =
+    case List.map ommlToMathml ns of
+      [single] => single
+    | many => MathmlBuild.mrow many
+
+  and ommlToMathml (n : omml) : MathmlTypes.node =
+    case n of
+      MRun {text, script, style, normal} =>
+        let
+          val baseNode =
+            if normal then MathmlBuild.mtext text
+            else if String.size text > 0 andalso CharVector.all (fn c => Char.isDigit c orelse c = #".") text then
+              MathmlBuild.mn text
+            else if Option.isSome (MathmlOpDict.lookup (text, MathmlOpDict.Infix))
+                    orelse Option.isSome (MathmlOpDict.lookup (text, MathmlOpDict.Prefix)) then
+              MathmlBuild.mo text
+            else MathmlBuild.mi text
+          val mvOpt =
+            case (script, style) of
+              (SOME "double-struck", _) => SOME MathmlOpDict.DoubleStruck
+            | (SOME "script", _) => SOME MathmlOpDict.Script
+            | (SOME "fraktur", _) => SOME MathmlOpDict.Fraktur
+            | (SOME "sans-serif", _) => SOME MathmlOpDict.SansSerif
+            | (SOME "monospace", _) => SOME MathmlOpDict.Monospace
+            | (_, SOME "b") => SOME MathmlOpDict.Bold
+            | (_, SOME "bi") => SOME MathmlOpDict.BoldItalic
+            | (_, SOME "p") => SOME MathmlOpDict.Normal
+            | (_, SOME "i") => SOME MathmlOpDict.Italic
+            | _ => NONE
+        in
+          case mvOpt of
+            SOME v => MathmlBuild.withVariant v baseNode
+          | NONE => baseNode
+        end
+    | MFrac {kind, num, den} =>
+        MathmlTypes.Mfrac {
+          attrs = MathmlTypes.emptyAttrs,
+          num = ommlNodesToMathml num, den = ommlNodesToMathml den,
+          linethickness = case kind of NoBarFrac => SOME (MathmlTypes.Pt 0.0) | _ => NONE,
+          numalign = NONE, denomalign = NONE,
+          bevelled = (kind = SkewedFrac orelse kind = LinearFrac)
+        }
+    | MRad {deg = NONE, base} => MathmlBuild.msqrt [ommlNodesToMathml base]
+    | MRad {deg = SOME d, base} => MathmlBuild.mroot (ommlNodesToMathml base, ommlNodesToMathml d)
+    | MNary {chr, limLoc, sub, sup, base} =>
+        let
+          val opN = MathmlBuild.mo chr
+          val isUndOvr = (limLoc = SOME "undOvr")
+          val head =
+            case (sub, sup, isUndOvr) of
+              (SOME sb, SOME sp, true) => MathmlBuild.munderover (opN, ommlNodesToMathml sb, ommlNodesToMathml sp)
+            | (SOME sb, SOME sp, false) => MathmlBuild.msubsup (opN, ommlNodesToMathml sb, ommlNodesToMathml sp)
+            | (SOME sb, NONE, true) => MathmlBuild.munder (opN, ommlNodesToMathml sb)
+            | (SOME sb, NONE, false) => MathmlBuild.msub (opN, ommlNodesToMathml sb)
+            | (NONE, SOME sp, true) => MathmlBuild.mover (opN, ommlNodesToMathml sp)
+            | (NONE, SOME sp, false) => MathmlBuild.msup (opN, ommlNodesToMathml sp)
+            | (NONE, NONE, _) => opN
+        in MathmlBuild.mrow [head, ommlNodesToMathml base] end
+    | MSub {base, sub} => MathmlBuild.msub (ommlNodesToMathml base, ommlNodesToMathml sub)
+    | MSup {base, sup} => MathmlBuild.msup (ommlNodesToMathml base, ommlNodesToMathml sup)
+    | MSubSup {base, sub, sup} => MathmlBuild.msubsup (ommlNodesToMathml base, ommlNodesToMathml sub, ommlNodesToMathml sup)
+    | MPre {sub, sup, base} =>
+        MathmlTypes.Mmultiscripts {
+          attrs = MathmlTypes.emptyAttrs, base = ommlNodesToMathml base,
+          postScripts = [], preScripts = [(SOME (ommlNodesToMathml sub), SOME (ommlNodesToMathml sup))]
+        }
+    | MDelim {begChr, sepChr, endChr, items} =>
+        MathmlBuild.mfenced {openDelim = begChr, closeDelim = endChr, separators = sepChr} (List.map ommlNodesToMathml items)
+    | MMatrix rows => MathmlBuild.mtable (List.map (List.map ommlNodesToMathml) rows)
+    | MEqArr rows => MathmlBuild.mtable (List.map (fn r => [ommlNodesToMathml r]) rows)
+    | MFunc {name, base} => MathmlBuild.mrow [ommlNodesToMathml name, MathmlBuild.mo "\226\129\161", ommlNodesToMathml base]
+    | MAcc {chr, base} => MathmlTypes.Mover {attrs = MathmlTypes.emptyAttrs, base = ommlNodesToMathml base, over = MathmlBuild.mo chr, accent = SOME true}
+    | MBar {pos, base} =>
+        if pos = "bot" then MathmlTypes.Munder {attrs = MathmlTypes.emptyAttrs, base = ommlNodesToMathml base, under = MathmlBuild.mo "_", accentunder = SOME true}
+        else MathmlTypes.Mover {attrs = MathmlTypes.emptyAttrs, base = ommlNodesToMathml base, over = MathmlBuild.mo "\226\128\190", accent = SOME true}
+    | MBox b => ommlNodesToMathml b
+    | MBorderBox b => MathmlBuild.menclose [MathmlTypes.EnclBox] [ommlNodesToMathml b]
+    | MGroupChr {chr, pos, base} =>
+        if pos = SOME "top" then MathmlBuild.mover (ommlNodesToMathml base, MathmlBuild.mo chr)
+        else MathmlBuild.munder (ommlNodesToMathml base, MathmlBuild.mo chr)
+    | MLimLow {base, lim} => MathmlBuild.munder (ommlNodesToMathml base, ommlNodesToMathml lim)
+    | MLimUpp {base, lim} => MathmlBuild.mover (ommlNodesToMathml base, ommlNodesToMathml lim)
+    | MPhant b => MathmlTypes.Mphantom {attrs = MathmlTypes.emptyAttrs, children = [ommlNodesToMathml b]}
+    | MRaw e => MathmlTypes.RawElem e
+
+  fun toMathml ({isParagraph, nodes, ...} : math_expr) : MathmlTypes.document =
+    MathmlBuild.math (if isParagraph then MathmlTypes.Block else MathmlTypes.Inline) (List.map ommlToMathml nodes)
+
+  fun mathmlNodeToOmml (n : MathmlTypes.node) : omml list =
+    case n of
+      MathmlTypes.Mi {attrs, parts} =>
+        let
+          val (scr, sty) =
+            case #mathvariant attrs of
+              SOME MathmlOpDict.Bold => (NONE, SOME "b")
+            | SOME MathmlOpDict.BoldItalic => (NONE, SOME "bi")
+            | SOME MathmlOpDict.Normal => (NONE, SOME "p")
+            | SOME MathmlOpDict.DoubleStruck => (SOME "double-struck", NONE)
+            | SOME MathmlOpDict.Script => (SOME "script", NONE)
+            | SOME MathmlOpDict.Fraktur => (SOME "fraktur", NONE)
+            | SOME MathmlOpDict.SansSerif => (SOME "sans-serif", NONE)
+            | SOME MathmlOpDict.Monospace => (SOME "monospace", NONE)
+            | _ => (NONE, NONE)
+        in [MRun {text = MathmlTypes.tokenText parts, script = scr, style = sty, normal = false}] end
+    | MathmlTypes.Mn {parts, ...} => [MRun {text = MathmlTypes.tokenText parts, script = NONE, style = SOME "p", normal = false}]
+    | MathmlTypes.Mo {parts, ...} => [MRun {text = MathmlTypes.tokenText parts, script = NONE, style = SOME "p", normal = false}]
+    | MathmlTypes.Mtext {parts, ...} => [MRun {text = MathmlTypes.tokenText parts, script = NONE, style = SOME "p", normal = true}]
+    | MathmlTypes.Mrow {children, ...} => List.concat (List.map mathmlNodeToOmml children)
+    | MathmlTypes.Mfrac {num, den, linethickness, bevelled, ...} =>
+        let
+          val k =
+            if bevelled then SkewedFrac
+            else case linethickness of
+              SOME (MathmlTypes.Pt x) => if Real.<= (x, 0.0) then NoBarFrac else BarFrac
+            | SOME (MathmlTypes.Unitless x) => if Real.<= (x, 0.0) then NoBarFrac else BarFrac
+            | _ => BarFrac
+        in [MFrac {kind = k, num = mathmlNodeToOmml num, den = mathmlNodeToOmml den}] end
+    | MathmlTypes.Msqrt {children, ...} => [MRad {deg = NONE, base = List.concat (List.map mathmlNodeToOmml children)}]
+    | MathmlTypes.Mroot {base, index, ...} => [MRad {deg = SOME (mathmlNodeToOmml index), base = mathmlNodeToOmml base}]
+    | MathmlTypes.Msub {base, sub, ...} => [MSub {base = mathmlNodeToOmml base, sub = mathmlNodeToOmml sub}]
+    | MathmlTypes.Msup {base, sup, ...} => [MSup {base = mathmlNodeToOmml base, sup = mathmlNodeToOmml sup}]
+    | MathmlTypes.Msubsup {base, sub, sup, ...} => [MSubSup {base = mathmlNodeToOmml base, sub = mathmlNodeToOmml sub, sup = mathmlNodeToOmml sup}]
+    | MathmlTypes.Munder {base, under, ...} => [MLimLow {base = mathmlNodeToOmml base, lim = mathmlNodeToOmml under}]
+    | MathmlTypes.Mover {base, over, accent, ...} =>
+        if accent = SOME true then
+          [MAcc {chr = (case over of MathmlTypes.Mo {parts, ...} => MathmlTypes.tokenText parts | _ => "^"), base = mathmlNodeToOmml base}]
+        else [MLimUpp {base = mathmlNodeToOmml base, lim = mathmlNodeToOmml over}]
+    | MathmlTypes.Munderover {base, under, over, ...} =>
+        [MSubSup {base = mathmlNodeToOmml base, sub = mathmlNodeToOmml under, sup = mathmlNodeToOmml over}]
+    | MathmlTypes.Mmultiscripts {base, preScripts = (sb, sp) :: _, ...} =>
+        [MPre {sub = Option.getOpt (Option.map mathmlNodeToOmml sb, []), sup = Option.getOpt (Option.map mathmlNodeToOmml sp, []), base = mathmlNodeToOmml base}]
+    | MathmlTypes.Mfenced {openDelim, closeDelim, separators, children, ...} =>
+        [MDelim {begChr = openDelim, sepChr = separators, endChr = closeDelim, items = List.map mathmlNodeToOmml children}]
+    | MathmlTypes.Menclose {children, ...} => [MBorderBox (List.concat (List.map mathmlNodeToOmml children))]
+    | MathmlTypes.Mphantom {children, ...} => [MPhant (List.concat (List.map mathmlNodeToOmml children))]
+    | MathmlTypes.Mtable {rows, ...} =>
+        let
+          fun cellToOmml (MathmlTypes.Mtd {children, ...}) = List.concat (List.map mathmlNodeToOmml children)
+          fun rowToOmml (MathmlTypes.Mtr {cells, ...}) = List.map cellToOmml cells
+            | rowToOmml (MathmlTypes.Mlabeledtr {cells, ...}) = List.map cellToOmml cells
+        in [MMatrix (List.map rowToOmml rows)] end
+    | MathmlTypes.Mstyle {children, ...} => List.concat (List.map mathmlNodeToOmml children)
+    | MathmlTypes.Semantics {body, ...} => mathmlNodeToOmml body
+    | other => mathmlNodeToOmml (MathmlContent.toPresentation MathmlLimits.defaults other)
+
+  fun fromMathml (doc : MathmlTypes.document) : math_expr = {
+    isParagraph = (#display doc = MathmlTypes.Block),
+    nodes = List.concat (List.map mathmlNodeToOmml (#body doc)),
+    raw = NONE
+  }
 end

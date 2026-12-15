@@ -76,6 +76,13 @@
     },
     {
      "kind": "val",
+     "name": "toHtmlWithMath",
+     "spec": "val toHtmlWithMath : MdConfig.html_config * ({display : bool, tex : string} -> string) -> MdAst.document -> string",
+     "doc": "`toHtmlWithMath (opts, renderMath) doc` renders `doc` as HTML using a custom\ncallback for inline and display math spans.\n\nCalls `renderMath {display = false, tex}` for inline math and\n`renderMath {display = true, tex}` for display math blocks (for example,\nrendering LaTeX into inline W3C MathML `<math>`).\n\n",
+     "page": "sig/MD.md#val-tohtmlwithmath"
+    },
+    {
+     "kind": "val",
      "name": "toCommonMarkXml",
      "spec": "val toCommonMarkXml : MdAst.document -> string",
      "doc": "`toCommonMarkXml doc` renders `doc` in official CommonMark XML DTD format\n(`http://commonmark.org/xml/1.0`, matching `cmark --to xml`).\n\n",

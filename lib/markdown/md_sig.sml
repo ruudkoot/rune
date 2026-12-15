@@ -61,6 +61,14 @@ sig
   (* `toHtmlWith opts doc` renders `doc` as HTML under explicit `opts`. *)
   val toHtmlWith : MdConfig.html_config -> MdAst.document -> string
 
+  (* `toHtmlWithMath (opts, renderMath) doc` renders `doc` as HTML using a custom
+     callback for inline and display math spans.
+
+     Calls `renderMath {display = false, tex}` for inline math and
+     `renderMath {display = true, tex}` for display math blocks (for example,
+     rendering LaTeX into inline W3C MathML `<math>`). *)
+  val toHtmlWithMath : MdConfig.html_config * ({display : bool, tex : string} -> string) -> MdAst.document -> string
+
   (* `toCommonMarkXml doc` renders `doc` in official CommonMark XML DTD format
      (`http://commonmark.org/xml/1.0`, matching `cmark --to xml`). *)
   val toCommonMarkXml : MdAst.document -> string

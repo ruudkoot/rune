@@ -89,6 +89,12 @@ Library is what every program starts with.
 | [Office Open XML](ooxml/README.md) `ooxml` | Pure Standard ML '97 Office Open XML (ISO/IEC 29500-1 Strict, ISO/IEC 29500-4 Transitional, and Office 2010-365 extensions) library built over `lib/opc`, `lib/xml`, `lib/xsd`, `lib/zip`, `lib/color`, `lib/geom2d`, `lib/font`, `lib/calendar`, and `lib/math`. Provides reading, from-scratch creation, \$O(1)\$-memory worksheet streaming, ECMA-376 formula evaluation, three-tier validation (OPC + semantic + XSD via `lib/xsd`), and preservation-first lossless surgical updating for WordprocessingML (`.docx`/`.docm`), SpreadsheetML (`.xlsx`/`.xlsm`), PresentationML (`.pptx`/`.pptm`), DrawingML, OMML math, Charts, and VML. |
 | [OpenDocument Format](odf/README.md) `odf` | Pure Standard ML '97 implementation of OASIS OpenDocument Format 1.2, 1.3 (ISO/IEC 26300:2025), and 1.4 across all four normative parts: Packages (ZIP with byte-offset-30 `mimetype`, `META-INF/manifest.xml`, embedded subdocuments, bidirectional Flat XML `.fodt`/`.fods`/`.fodp`/`.fodg`, per-entry Blowfish-CFB / AES-256-CBC W3C-pad / ODF 1.4 AES-256-GCM + RFC 9106 Argon2id encryption, XMLDSig + ETSI XAdES-BES over `lib/xmldsig`, and `manifest.rdf` metadata), Schema (styles cascade, `number:*` data styles, MathML \<-\> `lib/font` `FontMath`, Charts, Drawings over `lib/svg`/`lib/geom2d`/ `lib/geom3d`, Text `.odt`, Spreadsheets `.ods` \+ \$O(1)\$-memory `OdfOdsStream`, and Presentations/Drawings `.odp`/`.odg`), Part 4 OpenFormula (`of:=...`) evaluation, preservation-first lossless surgical editing, and three-tier validation including direct pure-SML OASIS RELAX NG validation via `lib/relaxng`. |
 
+## XML
+
+| Library |  |
+| --- | --- |
+| [Mathematical Markup Language](mathml/README.md) `mathml` | Pure Standard ML '97 implementation of W3C MathML 3.0 (2nd Edition), W3C MathML Core, and W3C MathML 4.0 (`intent` and `arg` accessibility) built over `lib/xml`, `lib/entities`, `lib/relaxng`, `lib/css`, `lib/opentype` (`OpenTypeMath`), `lib/font`, `lib/draw`, `lib/svg`, `lib/rational`, `lib/math`, `lib/realinf`, and `lib/logic`. |
+
 ## Compiler tools
 
 | Library |  |

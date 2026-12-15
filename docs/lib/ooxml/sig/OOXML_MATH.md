@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 9 of 9 entries documented |
+| Documentation | 11 of 11 entries documented |
 | Tests | not listed |
 | Source | [lib/ooxml/ooxml\_math\_sig.sml](../../../../lib/ooxml/ooxml_math_sig.sml) |
 
@@ -64,6 +64,8 @@ sig
   val <a href="#val-tofontmath">toFontMath</a> : math_expr -&gt; FontMath.math_ast
   val <a href="#val-fromfontmath">fromFontMath</a> : {<a href="#fld-fromfontmath.isparagraph">isParagraph</a> : bool} -&gt; FontMath.math_ast -&gt; math_expr
   val <a href="#val-fromlatex">fromLatex</a> : {<a href="#fld-fromlatex.isparagraph">isParagraph</a> : bool} -&gt; string -&gt; math_expr
+  val <a href="#val-tomathml">toMathml</a> : math_expr -&gt; MathmlTypes.document
+  val <a href="#val-frommathml">fromMathml</a> : MathmlTypes.document -&gt; math_expr
 end
 </pre>
 
@@ -251,6 +253,22 @@ val fromLatex : {isParagraph : bool} -> string -> math_expr
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-fromlatex.isparagraph"></a>`isParagraph` | `bool` |  |
+
+### <a name="val-tomathml"></a>`toMathml`
+
+```sml
+val toMathml : math_expr -> MathmlTypes.document
+```
+
+`toMathml expr` converts ISO/IEC 29500-1 OMML `expr` into a W3C [`MathmlTypes.document`](../../mathml/sig/MATHML_TYPES.md#type-document).
+
+### <a name="val-frommathml"></a>`fromMathml`
+
+```sml
+val fromMathml : MathmlTypes.document -> math_expr
+```
+
+`fromMathml doc` converts a W3C [`MathmlTypes.document`](../../mathml/sig/MATHML_TYPES.md#type-document) into ISO/IEC 29500-1 OMML [`math_expr`](#type-math_expr).
 
 ---
 

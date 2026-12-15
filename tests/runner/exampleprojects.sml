@@ -122,7 +122,11 @@ struct
      {build="examples/http/client.build",libraries=["binary","collections","unicode","encoding","idna","uri","digest","calendar","pretty","json","compress","crypto","pki","net/addr","net","net/sim","tls","quic","http"],sources=["examples/http/client.sml"],gate=RuneOnly},
      {build="examples/http/rest_api.build",libraries=["binary","collections","unicode","encoding","idna","uri","digest","calendar","pretty","json","compress","crypto","pki","net/addr","net","tls","quic","http"],sources=["examples/http/rest_api.sml"],gate=RuneOnly},
      {build="examples/http/static_server.build",libraries=["binary","collections","unicode","encoding","idna","uri","digest","calendar","pretty","json","compress","crypto","pki","net/addr","net","tls","quic","http"],sources=["examples/http/static_server.sml"],gate=RuneOnly},
-     {build="examples/http/dual_stack_h3.build",libraries=["binary","collections","unicode","encoding","idna","uri","digest","calendar","pretty","json","compress","crypto","pki","net/addr","net","net/sim","tls","quic","http"],sources=["examples/http/dual_stack_h3.sml"],gate=RuneOnly}]
+     {build="examples/http/dual_stack_h3.build",libraries=["binary","collections","unicode","encoding","idna","uri","digest","calendar","pretty","json","compress","crypto","pki","net/addr","net","net/sim","tls","quic","http"],sources=["examples/http/dual_stack_h3.sml"],gate=RuneOnly},
+     {build="examples/mathml/parse_validate_and_render.build",libraries=["binary","unicode","xml","relaxng","color","geom2d","css","opentype","image","png","font","draw","svg","pdf","mathml"],sources=["examples/mathml/parse_validate_and_render.sml"],gate=RuneOnly},
+     {build="examples/mathml/content_cas_and_ctop.build",libraries=["rational","realinf","mathml"],sources=["examples/mathml/content_cas_and_ctop.sml"],gate=RuneOnly},
+     {build="examples/mathml/mathml4_intent_speech.build",libraries=["mathml"],sources=["examples/mathml/mathml4_intent_speech.sml"],gate=RuneOnly},
+     {build="examples/mathml/office_omml_odf_bridge.build",libraries=["xml","odf","ooxml","mathml"],sources=["examples/mathml/office_omml_odf_bridge.sml"],gate=RuneOnly}]
   fun need(ok,message)=if ok then () else raise Fail("example inventory: " ^ message)
   fun member value values=List.exists(fn other=>other=value)values
   fun paths suffix=

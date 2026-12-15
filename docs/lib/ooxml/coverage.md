@@ -12,7 +12,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`OOXML_DOCX`](sig/OOXML_DOCX.md) | 70 | 70 | 100% | 49 | 49 |
 | [`OOXML_DRAWING`](sig/OOXML_DRAWING.md) | 25 | 25 | 100% | 12 | 12 |
 | [`OOXML_FORMULA`](sig/OOXML_FORMULA.md) | 20 | 20 | 100% | 13 | 13 |
-| [`OOXML_MATH`](sig/OOXML_MATH.md) | 9 | 9 | 100% | 6 | 6 |
+| [`OOXML_MATH`](sig/OOXML_MATH.md) | 11 | 11 | 100% | 8 | 8 |
 | [`OOXML_NS`](sig/OOXML_NS.md) | 14 | 14 | 100% | 11 | 11 |
 | [`OOXML_NUM_FMT`](sig/OOXML_NUM_FMT.md) | 10 | 10 | 100% | 8 | 8 |
 | [`OOXML_PPTX`](sig/OOXML_PPTX.md) | 42 | 42 | 100% | 31 | 31 |
@@ -20,7 +20,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`OOXML_VALIDATE`](sig/OOXML_VALIDATE.md) | 10 | 10 | 100% | 4 | 4 |
 | [`OOXML_XLSX`](sig/OOXML_XLSX.md) | 58 | 58 | 100% | 45 | 45 |
 | [`OOXML_XLSX_STREAM`](sig/OOXML_XLSX_STREAM.md) | 11 | 11 | 100% | 8 | 8 |
-| **all** | 324 | 324 | 100% | 220 | 220 |
+| **all** | 326 | 326 | 100% | 222 | 222 |
 
 ## Members a signature describes
 
@@ -29,7 +29,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-14 structures have a page, with 324 members, of which 324 (100%) are described by a signature.
+14 structures have a page, with 326 members, of which 326 (100%) are described by a signature.
 
 ## Examples that are run
 

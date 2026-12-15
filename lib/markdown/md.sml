@@ -107,6 +107,7 @@ struct
     atomicWriteBytes (path, Byte.stringToBytes (encodeWith opts d))
 
   val toHtmlWith = MdHtml.renderHtml
+  val toHtmlWithMath = MdHtml.renderHtmlWithMath
   fun toHtml d = toHtmlWith MdConfig.gfmHtml d
   val toCommonMarkXml = MdHtml.toCommonMarkXml
   val toJson = MdHtml.toJson

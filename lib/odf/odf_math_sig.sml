@@ -43,8 +43,14 @@ sig
   (* `fromFontMath ast` converts `FontMath.math_ast` into Presentation MathML. *)
   val fromFontMath : FontMath.math_ast -> mathml
 
-  (* `fromLatex src` parses LaTeX math `src` via `FontMath.parseLatex` into Presentation MathML.
+  (* `fromLatex src` parses LaTeX math `src` via `lib/mathml` into Presentation MathML.
 
      Example: `case fromLatex "\\frac{1}{2}" of Mfrac _ => true | _ => false` *)
   val fromLatex : string -> mathml
+
+  (* `toMathml m` lifts ODF `mathml` into a full `lib/mathml` `MathmlTypes.document`. *)
+  val toMathml : mathml -> MathmlTypes.document
+
+  (* `fromMathml doc` projects a `lib/mathml` `MathmlTypes.document` into ODF `mathml`. *)
+  val fromMathml : MathmlTypes.document -> mathml
 end

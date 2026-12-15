@@ -38,6 +38,7 @@
 - `fromFlatXml` (val): [ODF](../sig/ODF.md#val-fromflatxml), [ODF_PACKAGE](../sig/ODF_PACKAGE.md#val-fromflatxml)
 - `fromFontMath` (val): [ODF_MATH](../sig/ODF_MATH.md#val-fromfontmath)
 - `fromLatex` (val): [ODF_MATH](../sig/ODF_MATH.md#val-fromlatex)
+- `fromMathml` (val): [ODF_MATH](../sig/ODF_MATH.md#val-frommathml)
 - `fromPackage` (val): [ODF_ODP](../sig/ODF_ODP.md#val-frompackage), [ODF_ODS](../sig/ODF_ODS.md#val-frompackage), [ODF_ODT](../sig/ODF_ODT.md#val-frompackage)
 
 ---

@@ -467,6 +467,10 @@ lib/http/*	http
 tests/lib/http/*	http
 examples/http/*	http
 tests/runner/http*	http
+lib/mathml/*	mathml
+tests/lib/mathml/*	mathml
+examples/mathml/*	mathml
+tests/runner/mathml*	mathml
 lib/toml/*	toml
 tests/lib/toml/*	toml
 examples/toml/*	toml

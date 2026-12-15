@@ -1,10 +1,12 @@
 # Index: I
 
-[Overview](../README.md) &middot; [a](a.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) **i** [k](k.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) **i** [k](k.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md)
 
 - `InvalidChecksum` (con): [OPENTYPE](../sig/OPENTYPE.md#con-invalidchecksum)
 - `InvalidHeader` (con): [OPENTYPE](../sig/OPENTYPE.md#con-invalidheader)
 - `InvalidTableDirectory` (con): [OPENTYPE](../sig/OPENTYPE.md#con-invalidtabledirectory)
+- `isExtendedShape` (val): [OPENTYPE_MATH](../sig/OPENTYPE_MATH.md#val-isextendedshape)
+- `italicCorrection` (val): [OPENTYPE_MATH](../sig/OPENTYPE_MATH.md#val-italiccorrection)
 
 ---
 

@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 14 of 14 entries documented |
+| Documentation | 15 of 15 entries documented |
 | Tests | not listed |
 | Source | [lib/markdown/md\_sig.sml](../../../../lib/markdown/md_sig.sml) |
 
@@ -59,6 +59,7 @@ sig
   val <a href="#val-writefile">writeFile</a> : MdConfig.emit_config -&gt; string -&gt; MdAst.document -&gt; unit
   val <a href="#val-tohtml">toHtml</a> : MdAst.document -&gt; string
   val <a href="#val-tohtmlwith">toHtmlWith</a> : MdConfig.html_config -&gt; MdAst.document -&gt; string
+  val <a href="#val-tohtmlwithmath">toHtmlWithMath</a> : MdConfig.html_config * ({<a href="#fld-tohtmlwithmath.display">display</a> : bool, <a href="#fld-tohtmlwithmath.tex">tex</a> : string} -&gt; string) -&gt; MdAst.document -&gt; string
   val <a href="#val-tocommonmarkxml">toCommonMarkXml</a> : MdAst.document -&gt; string
   val <a href="#val-tojson">toJson</a> : MdAst.document -&gt; Json.value
   val <a href="#val-todoc">toDoc</a> : MdAst.document -&gt; role Pretty.doc
@@ -189,6 +190,24 @@ val toHtmlWith : MdConfig.html_config -> MdAst.document -> string
 ```
 
 `toHtmlWith opts doc` renders `doc` as HTML under explicit `opts`.
+
+### <a name="val-tohtmlwithmath"></a>`toHtmlWithMath`
+
+```sml
+val toHtmlWithMath : MdConfig.html_config * ({display : bool, tex : string} -> string) -> MdAst.document -> string
+```
+
+`toHtmlWithMath (opts, renderMath) doc` renders `doc` as HTML using a custom
+callback for inline and display math spans.
+
+Calls `renderMath {display = false, tex}` for inline math and
+`renderMath {display = true, tex}` for display math blocks (for example,
+rendering LaTeX into inline W3C MathML `<math>`).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-tohtmlwithmath.display"></a>`display` | `bool` |  |
+| <a name="fld-tohtmlwithmath.tex"></a>`tex` | `string` |  |
 
 ### <a name="val-tocommonmarkxml"></a>`toCommonMarkXml`
 

@@ -102,7 +102,7 @@ struct
     | MdAst.AlertWarning => ("warning", "Warning")
     | MdAst.AlertCaution => ("caution", "Caution")
 
-  fun renderHtml (opts : MdConfig.html_config) (doc : MdAst.document) : string =
+  fun renderHtmlWithMath (opts : MdConfig.html_config, renderMath : {display : bool, tex : string} -> string) (doc : MdAst.document) : string =
     let
       val buf = CharBuf.new 256
       val out = fn s => CharBuf.pushString (buf, s)
@@ -142,7 +142,7 @@ struct
                out " />")
           | MdAst.InlineHtml {html, ...} => out (renderRawHtml (opts, html))
           | MdAst.InlineMath {tex, ...} =>
-              (out "<span class=\"math inline\">"; out (escapeHtml tex); out "</span>")
+              out (renderMath {display = false, tex = tex})
           | MdAst.FootnoteRef {label, ...} =>
               (out "<sup class=\"footnote-ref\"><a href=\"#fn-"; out (escapeHref label);
                out "\" id=\"fnref-"; out (escapeHref label); out "\">";
@@ -181,7 +181,7 @@ struct
               out ("<pre><code" ^ lang ^ ">"); out (escapeHtml text); out "</code></pre>\n"
             end
         | MdAst.MathBlock {tex, ...} =>
-            (out "<div class=\"math display\">"; out (escapeHtml tex); out "</div>\n")
+            (out (renderMath {display = true, tex = tex}); out "\n")
         | MdAst.HtmlBlock {html, ...} =>
             (out (renderRawHtml (opts, html)); out "\n")
         | MdAst.Quote {blocks, ...} =>
@@ -289,6 +289,11 @@ struct
     in
       CharBuf.contents buf
     end
+
+  fun renderHtml (opts : MdConfig.html_config) (doc : MdAst.document) : string =
+    renderHtmlWithMath (opts, fn {display, tex} =>
+      if display then "<div class=\"math display\">" ^ escapeHtml tex ^ "</div>"
+      else "<span class=\"math inline\">" ^ escapeHtml tex ^ "</span>") doc
 
   (* ---- CommonMark XML DTD renderer (http://commonmark.org/xml/1.0) ---- *)
   fun toCommonMarkXml (doc : MdAst.document) : string =

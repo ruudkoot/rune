@@ -152,6 +152,38 @@ struct
   val svgRegistry : registry =
     List.foldl (fn (spec, acc) => register spec acc) emptyRegistry svgPropertySpecs
 
+  val mathmlPropertySpecs : property_spec list = [
+    {name = "math-style", inherited = true, initial = "compact"},
+    {name = "math-shift", inherited = true, initial = "normal"},
+    {name = "math-depth", inherited = true, initial = "0"},
+    {name = "mathcolor", inherited = true, initial = "currentcolor"},
+    {name = "mathbackground", inherited = false, initial = "transparent"},
+    {name = "mathsize", inherited = true, initial = "normal"},
+    {name = "mathvariant", inherited = true, initial = "normal"},
+    {name = "displaystyle", inherited = true, initial = "false"},
+    {name = "scriptlevel", inherited = true, initial = "0"},
+    {name = "dir", inherited = true, initial = "ltr"}
+  ]
+
+  val mathmlRegistry : registry =
+    List.foldl (fn (spec, acc) => register spec acc) svgRegistry mathmlPropertySpecs
+
+  val mathmlPresAttrSet : unit smap =
+    let
+      val names = [
+        "mathcolor", "mathbackground", "mathsize", "mathvariant",
+        "displaystyle", "scriptlevel", "dir",
+        "color", "background-color", "font-family", "font-size",
+        "font-weight", "font-style", "direction", "display", "visibility",
+        "math-style", "math-shift", "math-depth"
+      ]
+    in
+      List.foldl (fn (n, m) => mapInsert (m, n, ())) StringMap.empty names
+    end
+
+  fun defaultMathmlPresAttrNames (names : string list) : string list =
+    List.filter (fn n => Option.isSome (mapFind (mathmlPresAttrSet, asciiLower n))) names
+
   val svgPresAttrSet : unit smap =
     let
       val names = [
@@ -199,6 +231,16 @@ struct
     authorSheets = [],
     importResolver = NONE,
     presAttrNames = defaultPresAttrNames
+  }
+
+  val defaultMathmlConfig : config = {
+    registry = mathmlRegistry,
+    media = CssMedia.defaultEnv,
+    matchEnv = CssSelect.defaultMatchEnv,
+    userAgentSheets = [],
+    authorSheets = [],
+    importResolver = NONE,
+    presAttrNames = defaultMathmlPresAttrNames
   }
 
   type computed_style = {

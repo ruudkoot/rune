@@ -12,6 +12,7 @@
 - `toFlatXml` (val): [ODF](../sig/ODF.md#val-toflatxml), [ODF_PACKAGE](../sig/ODF_PACKAGE.md#val-toflatxml)
 - `toFontMath` (val): [ODF_MATH](../sig/ODF_MATH.md#val-tofontmath)
 - `toIn` (val): [ODF_UNIT](../sig/ODF_UNIT.md#val-toin)
+- `toMathml` (val): [ODF_MATH](../sig/ODF_MATH.md#val-tomathml)
 - `toMm` (val): [ODF_UNIT](../sig/ODF_UNIT.md#val-tomm)
 - `toPlainText` (val): [ODF_MATH](../sig/ODF_MATH.md#val-toplaintext)
 - `toPretty` (val): [ODF](../sig/ODF.md#val-topretty), [ODF_PACKAGE](../sig/ODF_PACKAGE.md#val-topretty)

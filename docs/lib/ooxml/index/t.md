@@ -22,6 +22,7 @@
 - `TierXsd` (con): [OOXML_VALIDATE](../sig/OOXML_VALIDATE.md#con-tierxsd)
 - `Tint` (con): [OOXML_COLOR](../sig/OOXML_COLOR.md#con-tint)
 - `toFontMath` (val): [OOXML_MATH](../sig/OOXML_MATH.md#val-tofontmath)
+- `toMathml` (val): [OOXML_MATH](../sig/OOXML_MATH.md#val-tomathml)
 - `toPlainText` (val): [OOXML_MATH](../sig/OOXML_MATH.md#val-toplaintext)
 - `toPretty` (val): [OOXML](../sig/OOXML.md#val-topretty), [OOXML_DOCX](../sig/OOXML_DOCX.md#val-topretty), [OOXML_PPTX](../sig/OOXML_PPTX.md#val-topretty), [OOXML_XLSX](../sig/OOXML_XLSX.md#val-topretty)
 - `toString` (val): [OOXML_FORMULA](../sig/OOXML_FORMULA.md#val-tostring)

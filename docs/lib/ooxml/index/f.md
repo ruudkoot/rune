@@ -28,6 +28,7 @@
 - `fracToPct1000` (val): [OOXML_UNIT](../sig/OOXML_UNIT.md#val-fractopct1000)
 - `fromFontMath` (val): [OOXML_MATH](../sig/OOXML_MATH.md#val-fromfontmath)
 - `fromLatex` (val): [OOXML_MATH](../sig/OOXML_MATH.md#val-fromlatex)
+- `fromMathml` (val): [OOXML_MATH](../sig/OOXML_MATH.md#val-frommathml)
 - `fromPackage` (val): [OOXML_DOCX](../sig/OOXML_DOCX.md#val-frompackage), [OOXML_PPTX](../sig/OOXML_PPTX.md#val-frompackage), [OOXML_XLSX](../sig/OOXML_XLSX.md#val-frompackage)
 - `FSharedMaster` (con): [OOXML_XLSX](../sig/OOXML_XLSX.md#con-fsharedmaster)
 - `FSharedRef` (con): [OOXML_XLSX](../sig/OOXML_XLSX.md#con-fsharedref)

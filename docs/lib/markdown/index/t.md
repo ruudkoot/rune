@@ -33,6 +33,7 @@
 - `toDoc` (val): [MD](../sig/MD.md#val-todoc), [MD_CURSOR](../sig/MD_CURSOR.md#val-todoc)
 - `toHtml` (val): [MD](../sig/MD.md#val-tohtml)
 - `toHtmlWith` (val): [MD](../sig/MD.md#val-tohtmlwith)
+- `toHtmlWithMath` (val): [MD](../sig/MD.md#val-tohtmlwithmath)
 - `toJson` (val): [MD](../sig/MD.md#val-tojson)
 - `toList` (val): [MD_STREAM](../sig/MD_STREAM.md#val-tolist)
 - `tomlFrontmatter` (val): [MD_BUILD](../sig/MD_BUILD.md#val-tomlfrontmatter), [MD_DOC](../sig/MD_DOC.md#val-tomlfrontmatter)

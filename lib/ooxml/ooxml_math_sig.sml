@@ -58,4 +58,10 @@ sig
 
      Example: `toPlainText (fromLatex {isParagraph = false} "\\frac{a}{b}") = "(a)/(b)"` *)
   val fromLatex : {isParagraph : bool} -> string -> math_expr
+
+  (* `toMathml expr` converts ISO/IEC 29500-1 OMML `expr` into a W3C `MathmlTypes.document`. *)
+  val toMathml : math_expr -> MathmlTypes.document
+
+  (* `fromMathml doc` converts a W3C `MathmlTypes.document` into ISO/IEC 29500-1 OMML `math_expr`. *)
+  val fromMathml : MathmlTypes.document -> math_expr
 end

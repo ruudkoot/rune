@@ -1427,6 +1427,32 @@ struct
       else fail ("lib.http: bounded-memory bomb check failed: " ^ firstLine out)
     end
 
+  fun libMathmlBombBound () =
+    let
+      val rbc = libOut ^ "/mathml-bomb-bound.rbc"
+      val cerr = libOut ^ "/mathml-bomb-bound.cerr"
+      val out = libOut ^ "/mathml-bomb-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "binary", "--library", "collections", "--library", "unicode",
+                      "--library", "encoding", "--library", "uri", "--library", "entities",
+                      "--library", "pretty", "--library", "xml", "--library", "relaxng",
+                      "--library", "color", "--library", "geom2d", "--library", "css",
+                      "--library", "opentype", "--library", "image", "--library", "font",
+                      "--library", "draw", "--library", "svg", "--library", "rational",
+                      "--library", "math", "--library", "realinf", "--library", "logic",
+                      "--library", "mathml",
+                      fromRoot "tests/runner/mathml-bomb-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.mathml: bomb-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.mathml: bounded-memory bomb check failed: " ^ firstLine out)
+    end
+
   fun libRuneOnlyExample build =
     case ExampleProjects.find build of
       NONE => fail ("lib.examples: unknown example project " ^ build)
@@ -2868,6 +2894,7 @@ struct
     | ["lib-tls-bomb-bound"] => SOME libTlsBombBound
     | ["lib-quic-bomb-bound"] => SOME libQuicBombBound
     | ["lib-http-bomb-bound"] => SOME libHttpBombBound
+    | ["lib-mathml-bomb-bound"] => SOME libMathmlBombBound
     | ["lib-rune-only-example", build] => SOME (fn () => libRuneOnlyExample build)
     | ["flexrec-one", mode, p, how] => SOME (fn () => flexrecOne (mode, p, how))
     | ["flexrec-repl", p] => SOME (fn () => flexrecRepl p)
@@ -2982,8 +3009,9 @@ struct
     | "tar" => ["binary", "collections", "unicode", "calendar", "compress", "pretty", "archive"]
     | "xmldsig" => ["binary", "collections", "unicode", "encoding", "uri", "digest", "calendar", "xml", "asn1", "crypto", "pki"]
     | "opc" => ["binary", "collections", "unicode", "encoding", "uri", "digest", "random", "calendar", "compress", "pretty", "archive", "crypto", "zip", "xml", "asn1", "xmldsig"]
-    | "ooxml" => ["binary", "collections", "unicode", "encoding", "uri", "digest", "calendar", "pretty", "xml", "xdm", "xpath", "xsd", "color", "geom2d", "geom3d", "image", "png", "jpeg", "tiff", "math", "finance", "font", "archive", "zip", "xmldsig", "opc"]
-    | "odf" => ["binary", "collections", "unicode", "encoding", "uri", "digest", "random", "calendar", "compress", "pretty", "xml", "xlink", "svg", "css", "color", "geom2d", "geom3d", "image", "png", "jpeg", "tiff", "math", "finance", "font", "archive", "crypto", "zip", "asn1", "xmldsig", "relaxng"]
+    | "ooxml" => ["binary", "collections", "unicode", "encoding", "uri", "digest", "calendar", "pretty", "xml", "xdm", "xpath", "xsd", "color", "geom2d", "geom3d", "image", "png", "jpeg", "tiff", "math", "finance", "font", "archive", "zip", "xmldsig", "opc", "mathml"]
+    | "odf" => ["binary", "collections", "unicode", "encoding", "uri", "digest", "random", "calendar", "compress", "pretty", "xml", "xlink", "svg", "css", "color", "geom2d", "geom3d", "image", "png", "jpeg", "tiff", "math", "finance", "font", "archive", "crypto", "zip", "asn1", "xmldsig", "relaxng", "mathml"]
+    | "mathml" => ["binary", "collections", "unicode", "encoding", "uri", "entities", "pretty", "xml", "relaxng", "color", "geom2d", "css", "opentype", "image", "font", "draw", "svg", "rational", "math", "realinf", "logic"]
     | "net" => ["net/addr"]
     | "net/sim" => ["net/addr", "net", "random"]
     | _ => []
@@ -3015,7 +3043,7 @@ struct
         Test.describe (lib ^ "/@examples")
           (List.tabulate (n, fn i => let val k = Int.toString (i + 1) and m = Int.toString n
                                      in job (k ^ "of" ^ m, ["lib-examples-part", lib, "guarded", k, m] @ exampleLibraries lib, [], 300, 600) end))
-  val replLibs = ["collections", "binary", "unicode", "encoding", "idna", "uri", "entities", "json", "yaml", "toml", "ini", "asn1", "sgml", "terminal", "digest", "crypto", "pki", "tls", "quic", "http", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "relaxng", "xquery", "xslt", "xproc", "compress", "archive", "zip", "arj", "lha", "7z", "tar", "xmldsig", "opc", "ooxml", "odf", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "pdf", "calendar", "plot", "finance", "logic", "sqlite", "zmtp", "jupyter", "lsp", "rational", "realinf", "bdd", "simplex", "fd", "language/c", "language/haskell", "language/prolog", "language/scheme", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common", "net/addr", "net", "net/sim"]
+  val replLibs = ["collections", "binary", "unicode", "encoding", "idna", "uri", "entities", "json", "yaml", "toml", "ini", "asn1", "sgml", "terminal", "digest", "crypto", "pki", "tls", "quic", "http", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "relaxng", "xquery", "xslt", "xproc", "compress", "archive", "zip", "arj", "lha", "7z", "tar", "xmldsig", "opc", "ooxml", "odf", "mathml", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "pdf", "calendar", "plot", "finance", "logic", "sqlite", "zmtp", "jupyter", "lsp", "rational", "realinf", "bdd", "simplex", "fd", "language/c", "language/haskell", "language/prolog", "language/scheme", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common", "net/addr", "net", "net/sim"]
   val native = Lang.native
 
   (* the libraries' suites that compare with programs of other systems, which
@@ -3170,6 +3198,8 @@ struct
                                            then [job ("quic/@bomb-bound", ["lib-quic-bomb-bound"], [], 300, 600)]
                                            else if lib="http"
                                            then [job ("http/@bomb-bound", ["lib-http-bomb-bound"], [], 300, 600)]
+                                           else if lib="mathml"
+                                           then [job ("mathml/@bomb-bound", ["lib-mathml-bomb-bound"], [], 300, 600)]
                                            else if lib="net/sim"
                                            then [job ("net/sim/@determinism", ["lib-net-sim-determinism"], [], 500, 600)]
                                            else [])

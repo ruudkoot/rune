@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 7 of 7 entries documented |
+| Documentation | 9 of 9 entries documented |
 | Tests | not listed |
 | Source | [lib/odf/odf\_math\_sig.sml](../../../../lib/odf/odf_math_sig.sml) |
 
@@ -19,7 +19,7 @@ structure OdfMath :> ODF_MATH
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`OdfMath`](../str/OdfMath.md) | W3C MathML 2.0/3.0 Presentation Markup codec and bidirectional lib/font FontMath / LaTeX bridge (docs/plans/lib/odf.md, M4). | [lib/odf/odf\_math.sml](../../../../lib/odf/odf_math.sml) |
+| [`OdfMath`](../str/OdfMath.md) | W3C MathML 2.0/3.0 Presentation Markup codec for ODF delegated onto lib/mathml (docs/plans/lib/odf.md, M4; docs/plans/lib/mathml.md, M10). | [lib/odf/odf\_math.sml](../../../../lib/odf/odf_math.sml) |
 
 W3C MathML 2.0/3.0 Presentation Markup embedded in ODF (`Object N/content.xml`
 or `.odf`) bridged bidirectionally to `lib/font` [`FontMath.math_ast`](../../font/sig/FONT_MATH.md#type-math_ast) and LaTeX.
@@ -55,6 +55,8 @@ sig
   val <a href="#val-tofontmath">toFontMath</a> : mathml -&gt; FontMath.math_ast
   val <a href="#val-fromfontmath">fromFontMath</a> : FontMath.math_ast -&gt; mathml
   val <a href="#val-fromlatex">fromLatex</a> : string -&gt; mathml
+  val <a href="#val-tomathml">toMathml</a> : mathml -&gt; MathmlTypes.document
+  val <a href="#val-frommathml">fromMathml</a> : MathmlTypes.document -&gt; mathml
 end
 </pre>
 
@@ -180,9 +182,25 @@ val fromFontMath : FontMath.math_ast -> mathml
 val fromLatex : string -> mathml
 ```
 
-`fromLatex src` parses LaTeX math `src` via [`FontMath.parseLatex`](../../font/sig/FONT_MATH.md#val-parselatex) into Presentation MathML.
+`fromLatex src` parses LaTeX math `src` via `lib/mathml` into Presentation MathML.
 
 **Example** `case fromLatex "\\frac{1}{2}" of Mfrac _ => true | _ => false`
+
+### <a name="val-tomathml"></a>`toMathml`
+
+```sml
+val toMathml : mathml -> MathmlTypes.document
+```
+
+`toMathml m` lifts ODF [`mathml`](#type-mathml) into a full `lib/mathml` [`MathmlTypes.document`](../../mathml/sig/MATHML_TYPES.md#type-document).
+
+### <a name="val-frommathml"></a>`fromMathml`
+
+```sml
+val fromMathml : MathmlTypes.document -> mathml
+```
+
+`fromMathml doc` projects a `lib/mathml` [`MathmlTypes.document`](../../mathml/sig/MATHML_TYPES.md#type-document) into ODF [`mathml`](#type-mathml).
 
 ---
 

@@ -1124,6 +1124,20 @@
      "spec": "val fromLatex : {isParagraph : bool} -> string -> math_expr",
      "doc": "`fromLatex {isParagraph} latex` parses LaTeX math via `FontMath.parseLatex` into OMML `math_expr`.\n\n**Example** `toPlainText (fromLatex {isParagraph = false} \"\\\\frac{a}{b}\") = \"(a)/(b)\"`\n\n",
      "page": "sig/OOXML_MATH.md#val-fromlatex"
+    },
+    {
+     "kind": "val",
+     "name": "toMathml",
+     "spec": "val toMathml : math_expr -> MathmlTypes.document",
+     "doc": "`toMathml expr` converts ISO/IEC 29500-1 OMML `expr` into a W3C `MathmlTypes.document`.\n\n",
+     "page": "sig/OOXML_MATH.md#val-tomathml"
+    },
+    {
+     "kind": "val",
+     "name": "fromMathml",
+     "spec": "val fromMathml : MathmlTypes.document -> math_expr",
+     "doc": "`fromMathml doc` converts a W3C `MathmlTypes.document` into ISO/IEC 29500-1 OMML `math_expr`.\n\n",
+     "page": "sig/OOXML_MATH.md#val-frommathml"
     }
    ]
   },
