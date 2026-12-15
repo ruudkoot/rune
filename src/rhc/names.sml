@@ -60,9 +60,15 @@ struct
   fun extend (s : state, nodes : G.node list) : state =
     let
       val defs = List.concat (List.map (fn (n : G.node) => Mo.defs (#id n, #language n, #ast n)) nodes)
+      val defTable = List.foldl (fn (d : Mo.def, t) => M.insert (t, Mo.key (#entity d), d)) (#defs s) defs
+      (* a fixity of a name the module defines as a type alone, a type
+         operator's (TypeOperators), is the type's: an entity's key *)
+      fun owner k =
+        if M.member (defTable, k) orelse not (String.isPrefix "v" k) then k
+        else let val t = "t" ^ String.extract (k, 1, NONE) in if M.member (defTable, t) then t else k end
     in
-      {defs = List.foldl (fn (d : Mo.def, t) => M.insert (t, Mo.key (#entity d), d)) (#defs s) defs,
-       fixities = List.foldl (fn ((k, f), t) => M.insert (t, k, f)) (#fixities s)
+      {defs = defTable,
+       fixities = List.foldl (fn ((k, f), t) => M.insert (t, owner k, f)) (#fixities s)
                     (List.concat (List.map (fn (n : G.node) => HsRename.topFixities (#id n, #ast n)) nodes)),
        library = List.foldl (fn (n : G.node, t) => M.insert (t, #file n, #library n)) (#library s) nodes,
        exports = #exports s, scopes = #scopes s, diags = #diags s, modules = #modules s, derived = #derived s,
@@ -265,10 +271,15 @@ struct
                                        withheld = withheld n}
                         (#ast n)
               val () = add (#errors r)
+              (* a type operator's too, its own or a constructor's of its
+                 name, which shares it (TypeOperators) *)
               fun fixityOf ({qual, name} : A.qname) =
                 if qual = "" then
                   if name = ":" then SOME (A.Infixr, 5) else M.find (#localFixities r, name)
-                else M.find (fixTable, Mo.key {space = Mo.Value, home = qual, name = name})
+                else
+                  case M.find (fixTable, Mo.key {space = Mo.Value, home = qual, name = name}) of
+                    SOME f => SOME f
+                  | NONE => M.find (fixTable, Mo.key {space = Mo.Type, home = qual, name = name})
               val (m, errs) = HsFixity.resolve {fixityOf = fixityOf} (#module r)
             in
               add errs;

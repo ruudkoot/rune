@@ -1,3 +1,3 @@
 Main.hs:2:10: error: expected a constructor in a constructor declaration, found `forall`
-hint: `ExistentialQuantification` or `GADTs` would allow it, which rhc does not support
+hint: `ExistentialQuantification` or `GADTs` would allow it (`GADTs`, which rhc does not support): {-# LANGUAGE ExistentialQuantification #-} or -XExistentialQuantification
 status 1

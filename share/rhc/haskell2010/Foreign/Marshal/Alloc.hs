@@ -6,8 +6,8 @@
 -- define Haskell 2010: LICENSE says what was changed.
 --
 -- An allocation that fails gives nullPtr, as 31 says, where base raises an
--- IOError. A size is passed C as a size_t of 64 bits, a target's of 64-bit
--- pointers.
+-- IOError. A size is passed C as a CSize, size_t on the target of the
+-- profile --ffi-profile names (Foreign.C.Types, M16b), as base passes it.
 
 module Foreign.Marshal.Alloc (
     alloca, allocaBytes, malloc, mallocBytes, realloc, reallocBytes,
@@ -19,6 +19,7 @@ import PreludeRuntime2010 (Ptr(Ptr))
 import Data.Word (Word64)
 import Foreign.Ptr (FunPtr, nullPtr)
 import Foreign.Storable (Storable(sizeOf))
+import Foreign.C.Types (CSize(..))
 import System.IO.Error (catch)
 
 -- ---- Core's primitives (CorePrimFfi): Rune's storage, by identity ----
@@ -29,8 +30,8 @@ ffi_release :: Int -> IO ()
 
 -- ---- C's (G19) ----
 
-foreign import ccall unsafe "stdlib.h malloc"  c_malloc  :: Word64 -> IO (Ptr a)
-foreign import ccall unsafe "stdlib.h realloc" c_realloc :: Ptr a -> Word64 -> IO (Ptr b)
+foreign import ccall unsafe "stdlib.h malloc"  c_malloc  :: CSize -> IO (Ptr a)
+foreign import ccall unsafe "stdlib.h realloc" c_realloc :: Ptr a -> CSize -> IO (Ptr b)
 foreign import ccall unsafe "stdlib.h free"    free      :: Ptr a -> IO ()
 
 -- C's free, by its address (FinalizerPtr a, Foreign.ForeignPtr's synonym)

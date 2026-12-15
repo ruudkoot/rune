@@ -1,0 +1,17 @@
+running
+3
+running
+userError True: even: 4
+userError True: empty
+()
+0
+userError True: negative: -1
+userError True: negative: -0.5
+running
+()
+running
+userError True: negative: -5
+0x0000000000000010
+userError True: null pointer
+running
+()

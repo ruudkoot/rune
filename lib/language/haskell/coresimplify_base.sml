@@ -143,6 +143,7 @@ struct
     in go (e, 0) end
 
   and altRhs (AltCon (_, _, e)) = e
+    | altRhs (AltConEx (_, _, _, e)) = e
     | altRhs (AltLit (_, e)) = e
     | altRhs (AltUTuple (_, e)) = e
     | altRhs (AltDefault e) = e
@@ -236,6 +237,7 @@ struct
         | Case (s, b, alts) =>
             (exp d s; bind (b, d);
              List.app (fn AltCon (_, xs, r) => (List.app (fn x => bind (x, d)) xs; exp d r)
+                        | AltConEx (_, _, xs, r) => (List.app (fn x => bind (x, d)) xs; exp d r)
                         | AltUTuple (xs, r) => (List.app (fn x => bind (x, d)) xs; exp d r)
                         | AltLit (_, r) => exp d r
                         | AltDefault r => exp d r) alts)
@@ -307,6 +309,7 @@ struct
                 let val (ys, ren) = List.foldl (fn (x, (acc, ren)) => let val (y, ren) = name (ren, x) in (y :: acc, ren) end) ([], ren) xs
                 in (List.rev ys, ren) end
               fun alt (AltCon (c, xs, r)) = let val (ys, ren'') = names (xs, ren') in AltCon (c, ys, exp (ren'', tren) r) end
+                | alt (AltConEx (c, ts, xs, r)) = let val (ys, ren'') = names (xs, ren') in AltConEx (c, ts, ys, exp (ren'', tren) r) end
                 | alt (AltUTuple (xs, r)) = let val (ys, ren'') = names (xs, ren') in AltUTuple (ys, exp (ren'', tren) r) end
                 | alt (AltLit (l, r)) = AltLit (l, exp (ren', tren) r)
                 | alt (AltDefault r) = AltDefault (exp (ren', tren) r)

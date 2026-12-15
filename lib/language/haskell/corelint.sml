@@ -365,11 +365,14 @@ struct
           val () = case CoreMap.find (#tycons (#g env), tycon) of
                      SOME {shape = NewT _, ...} => breach (env, "con", c ^ " is a newtype's constructor: cast to " ^ tycon)
                    | _ => ()
-          val () = if length tys = length params then ()
-                   else breach (env, "con", c ^ " takes " ^ Int.toString (length params) ^ " types, and is given "
+          (* M25: an existential constructor takes its hidden types after its type's *)
+          val params' = params @ existentials (params, fields)
+          val () = if length tys = length params' then ()
+                   else breach (env, "con", c ^ " takes " ^ Int.toString (length params') ^ " types, and is given "
                                             ^ Int.toString (length tys))
-          val () = ListPair.app (fn ((a, k), t) => tyArg (env, "the parameter " ^ a ^ " of " ^ c, k) t) (params, tys)
-          val fs = instFields (params, tys, fields)
+          val () = ListPair.app (fn ((a, k), t) => tyArg (env, "the parameter " ^ a ^ " of " ^ c, k) t) (params', tys)
+          val fs = instFields (params', tys, fields)
+          val tys = List.take (tys, length params)
           val () = if length atoms = length fs then ()
                    else breach (env, "con", c ^ " has " ^ Int.toString (length fs) ^ " fields, and is given "
                                             ^ Int.toString (length atoms))
@@ -450,6 +453,9 @@ struct
                        NONE => breach (env, "case", k ^ " is not a constructor of " ^ c)
                      | SOME fields =>
                          let
+                           val () = if null (existentials (params, fields)) then ()
+                                    else breach (env, "case", "the alternative of " ^ k ^ ", an existential constructor, binds " ^
+                                                              "no type (AltConEx)")
                            val fs = instFields (params, args, fields)
                            val () = if CoreMap.member (seen, k) then breach (env, "case", "two alternatives of " ^ k) else ()
                            val () = if length xs = length fs then ()
@@ -457,6 +463,29 @@ struct
                                                              ^ " fields of " ^ Int.toString (length fs))
                            val env'' = ListPair.foldl (fn (x, f, env) => bindVal (env, x, f)) env' (xs, fs)
                          in (typeOf env'' rhs, CoreMap.insert (seen, k, ())) end)
+                | one (AltConEx (k, ts, xs, rhs), seen) =
+                    (* M25: the hidden types bound for the alternative, which its type may not have *)
+                    (case List.find (fn (k', _) => k' = k) cons of
+                       NONE => breach (env, "case", k ^ " is not a constructor of " ^ c)
+                     | SOME (_, fields) =>
+                         let
+                           val exs = existentials (params, fields)
+                           val () = if length ts = length exs then ()
+                                    else breach (env, "case", "the alternative of " ^ k ^ " binds " ^ Int.toString (length ts) ^
+                                                             " types of " ^ Int.toString (length exs))
+                           val fs = instFields (params @ exs, args @ List.map TVar ts, fields)
+                           val () = if CoreMap.member (seen, k) then breach (env, "case", "two alternatives of " ^ k) else ()
+                           val () = if length xs = length fs then ()
+                                    else breach (env, "case", "the alternative of " ^ k ^ " binds " ^ Int.toString (length xs)
+                                                             ^ " fields of " ^ Int.toString (length fs))
+                           val envT = ListPair.foldl (fn (a, (_, kk), env) => bindTy (env, a, kk)) env' (ts, exs)
+                           val env'' = ListPair.foldl (fn (x, f, env) => bindVal (env, x, f)) envT (xs, fs)
+                           val t = typeOf env'' rhs
+                           val () = if List.exists (fn a => member (a, ts)) (freeTyVars t) then
+                                      breach (env, "case", "the alternative of " ^ k ^ " is of type " ^ ty t ^
+                                                           ", which has a type the constructor hides (an escape)")
+                                    else ()
+                         in (t, CoreMap.insert (seen, k, ())) end)
                 | one (_, _) = breach (env, "case", "an alternative of a case on " ^ ty st ^ " is not a constructor's")
               val (ts, seen) = List.foldl (fn (a, (ts, seen)) => let val (t, seen) = one (a, seen) in (t :: ts, seen) end)
                                           ([], CoreMap.empty) heads
@@ -583,11 +612,15 @@ struct
       fun one d =
         case d of
           Data (t, ps, cs) =>
-            let val env = params (env0 (g, "in data " ^ t), ps)
-            in List.app (fn (c, fields) => List.app (fn f => case slot (env, "a field of " ^ c) f of
+            let val env0' = params (env0 (g, "in data " ^ t), ps)
+            in List.app (fn (c, fields) =>
+                           let val env = List.foldl (fn ((a, k), env) => bindTy (env, a, k)) env0' (existentials (ps, fields))
+                           in
+                           List.app (fn f => case slot (env, "a field of " ^ c) f of
                                                                 Star => ()
                                                               | k => breach (env, "kind", "a field of " ^ c ^ " is of kind " ^ showK k))
-                                                    fields) cs
+                                                    fields
+                           end) cs
             end
         | Newtype (t, ps, c, field) =>
             let val env = params (env0 (g, "in newtype " ^ t), ps)

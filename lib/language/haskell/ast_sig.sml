@@ -59,13 +59,18 @@ sig
   datatype qop = VarOp of name | ConOp of name
 
   (* A kind, written in a binder's signature or a type's under
-     KindSignatures. *)
+     KindSignatures, or a type's own under StandaloneKindSignatures. *)
   datatype kind = K of ann * kind_
-  (* The forms of a kind: `*` under StarIsType, `k1 -> k2`, `(k)`. *)
+  (* The forms of a kind: `*` under StarIsType, `k1 -> k2`, `(k)`, and a
+     name.
+
+     The renamer makes a name `KStar` where it is Data.Kind's `Type` and
+     refuses it otherwise: no stage after it sees one. *)
   and kind_ =
       KStar
     | KFun of kind * kind
     | KParen of kind
+    | KCon of name
 
   (* A type, a context among them, as written. *)
   datatype ty = T of ann * ty_
@@ -82,6 +87,12 @@ sig
     | TForall of name list * ty option * ty
                                      (* `forall a b. context => t`, heading a signature's type (ExplicitForAll); a
                                         signature that has one is `DSig (vs, NONE, T (_, TForall _))` *)
+    | TSeq of tyitem list            (* operands and operators before fixity (TypeOperators), which HsFixity makes
+                                        applications of the operators: no stage after it sees one *)
+  (* An item of a sequence of types: an operand, or an operator, a
+     constructor's (`ConOp`: a symbol, `+` or `:+:`, or `` `T` ``) or a type
+     variable's (`VarOp`: `` `a` ``). *)
+  and tyitem = TA of ty | TO of qop
 
   (* A type variable a declaration's head binds: `a`, or under
      KindSignatures `(a :: k)`, its parentheses and `::` the annotation's
@@ -105,6 +116,7 @@ sig
     | PParen of pat                  (* `(p)` *)
     | PAs of name * pat              (* `x@p` *)
     | PLazy of pat                   (* `~p` *)
+    | PBang of pat                   (* `!p`, which forces its value before matching `p` (BangPatterns) *)
     | PNPlusK of name * lit          (* `n+k` *)
     | PSeq of patitem list           (* operands and constructor operators, before fixity *)
     | PJux of pat list               (* juxtaposed patterns: the parser's, and a `\cases` alternative's *)
@@ -112,11 +124,15 @@ sig
     | PRecWild                       (* the last field of `C {f1 = p1, ..}`, named `..`: each field not named the
                                         variable of its name (RecordWildCards) *)
     | PSig of pat * ty               (* `p :: t`, in parentheses or before `<-` (ScopedTypeVariables) *)
+    | PView of exp * pat             (* `e -> p`, in parentheses, a tuple's, a list's or a field's: e applied to
+                                        the value, its result matched against p (ViewPatterns) *)
+    | POr of pat list                (* `(p1; ...; pn)`, its parentheses its own: the first that matches, none
+                                        binding a variable (OrPatterns) *)
   (* An item of a sequence of patterns. *)
   and patitem = PA of pat | PO of qop
 
   (* An expression. *)
-  datatype exp = E of ann * exp_
+  and exp = E of ann * exp_
   (* The forms of an expression. *)
   and exp_ =
       EVar of name                   (* a variable, `(+)` among them *)
@@ -149,6 +165,8 @@ sig
     | ERecWild                       (* the last field of `C {f1 = e1, ..}`, named `..`: each field not named the
                                         variable of its name bound there (RecordWildCards) *)
     | ETyApp of exp * ty option      (* `e @t`, a type argument, `NONE` for `@_` (TypeApplications) *)
+    | EMultiIf of guard list         (* `if | g1 -> e1 | g2 -> e2`, each guard's arrow `->` (MultiWayIf) *)
+    | EQualDo of string * stmt list  (* `M.do stmts`, the qualifier as written (QualifiedDo) *)
   (* An item of a sequence: an operand, an operator, or `-` as negation. *)
   and expitem = EA of exp | EO of qop | ENeg
   (* A statement of `do`, or a qualifier of a comprehension. *)
@@ -188,6 +206,8 @@ sig
     | DFun of funlhs * rhs           (* an equation of a function *)
     | DPat of pat * rhs              (* a pattern binding, a variable's among them *)
     | DType of name * binder list * ty (* `type T a = t` *)
+    | DKindSig of name list * kind   (* `type T1, ..., Tn :: k`, the kinds of types of the module
+                                        (StandaloneKindSignatures) *)
     | DData of ty option * name * binder list * constr list * deriv list (* `data`, with its deriving clauses *)
     | DNewtype of ty option * name * binder list * constr * deriv list (* `newtype`, with its deriving clauses *)
     | DClass of ty option * name * (binder list * fundep list) * decl list option
@@ -217,11 +237,18 @@ sig
   and constr = C of ann * constr_
   (* The forms of a constructor. *)
   and constr_ =
-      CPlain of name * (bool * ty) list (* `K t1 ... tn`, each argument strict with `!` or not *)
-    | CInfix of (bool * ty) * name * (bool * ty) (* `t1 :+ t2` *)
+      CPlain of name * (strictness * ty) list (* `K t1 ... tn`, each argument with its mark *)
+    | CInfix of (strictness * ty) * name * (strictness * ty) (* `t1 :+ t2` *)
     | CRec of name * field list      (* `K {f1, f2 :: t, ...}` *)
+    | CEx of name list * ty option * constr (* M25: `forall a ... . context => K t ...`, existential *)
   (* The fields of a record constructor that one type has. *)
-  and field = Field of ann * name list * bool * ty
+  and field = Field of ann * name list * strictness * ty
+  (* How a constructor's field is marked: `!t`, strict; `~t`, lazy; or
+     neither.
+
+     Only StrictData allows `~t`. A field marked neither is lazy, and strict
+     under StrictData, as the renamer makes it (HsRename). *)
+  and strictness = Strict | Lazy | Unmarked
   (* How a `deriving` clause or declaration derives (DerivingStrategies).
 
      By the Report's scheme and DeriveFunctor's (`stock`), as an instance

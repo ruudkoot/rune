@@ -75,6 +75,9 @@ sig
   (* An alternative of a `case`. *)
   and alt =
       AltCon of string * string list * exp     (* a constructor and the binders of its fields *)
+      (* M25: an existential constructor, the type variables its fields
+         hide (Core.existentials), bound for the alternative, and its fields *)
+    | AltConEx of string * string list * string list * exp
     | AltLit of lit * exp                      (* an `Int`, `Integer` or `Char` *)
     | AltUTuple of string list * exp           (* the components of an unboxed tuple *)
     | AltDefault of exp                        (* anything else; last *)
@@ -127,6 +130,12 @@ sig
   val apply : ty * ty list -> ty
   (* `freeTyVars t` is the type variables free in `t`, each once. *)
   val freeTyVars : ty -> string list
+  (* `existentials (params, fields)` is an existential constructor's hidden
+     type variables (M25), each of kind `*`.
+
+     They are those its fields have free that its type's parameters are
+     not, in the order they first occur. *)
+  val existentials : (string * kind) list * ty list -> (string * kind) list
   (* `substTy (s, t)` replaces each variable of `s` free in `t` by its type,
      renaming a binder of `t` that would capture a variable of those types. *)
   val substTy : (string * ty) list * ty -> ty

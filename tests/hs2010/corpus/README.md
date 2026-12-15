@@ -55,14 +55,17 @@ and OPTIONS are blanked, LANGUAGE too but in gext's copy. It kept 167 of the 3,2
 QuasiQuotes 4, `capi` 3, options 4).
 
 **By D40's B its CPP rule is a switch** (`HsFilter.cppAdmitted`, on since M20 gave rhc CPP): CPP with `#include` stays
-out for good; CPP without it is admitted to the oracles, a Hackage component's cabal flags read first (every
-`ghc-options` word, and every `cpp-options` word as the `-optP` flag Cabal passes), so that the option rule refuses
-them. With the switch off the filter is E8's as built. Counted on the trees by the filter as landed: of the 129 CPP
-candidates, 37 include a file (ghc-h2010 2, h98-accept 18, nofib-2025 17) and 92 do not (nofib-2025 47, h98-accept
-37, h98-corpus 5, ghc-h2010, hackage and mhs-tests 1 each); with the switch on 91 are admitted, the Hackage one,
-graphula's README, staying out for its cabal file's `-pgmL`. E8's `untrusted` column says `CPP#include` of 19 only,
-since it names a module with a LANGUAGE CPP pragma `CPP` whatever it includes, so the roadmap's "110 without
-`#include`, 63 of nofib's 64" is 92 and 47.
+out for good; CPP without it is admitted to the oracles, a Hackage component's cabal flags read first, so that the
+option rule refuses them: the component's own `ghc-options` words, and its `cpp-options` words as the `-optP` flags
+Cabal passes, the component resolved as Cabal resolves it on the host (Linux, x86_64, GHC 9.4.7, the package's flags
+at their defaults), with the common stanzas it imports and, for the main library, the top-level fields; a conditional
+the filter cannot decide counts both ways, and a component no cabal file has gives every field's flags
+(`HsFilter.cabalFlags`). With the switch off the filter is E8's as built. Counted on the trees by the filter as
+landed: of the 129 CPP candidates, 37 include a file (ghc-h2010 2, h98-accept 18, nofib-2025 17) and 92 do not
+(nofib-2025 47, h98-accept 37, h98-corpus 5, ghc-h2010, hackage and mhs-tests 1 each); with the switch on 91 are
+admitted, the Hackage one, graphula's README, staying out for its cabal file's `-pgmL`. E8's `untrusted` column says
+`CPP#include` of 19 only, since it names a module with a LANGUAGE CPP pragma `CPP` whatever it includes, so the
+roadmap's "110 without `#include`, 63 of nofib's 64" is 92 and 47.
 
 ## CPP (M20)
 

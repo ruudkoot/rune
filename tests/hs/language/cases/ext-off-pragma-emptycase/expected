@@ -1,0 +1,3 @@
+Main.hs:8:12: error: a `case` with no alternatives
+hint: `EmptyCase` would allow it: {-# LANGUAGE EmptyCase #-} or -XEmptyCase
+status 1

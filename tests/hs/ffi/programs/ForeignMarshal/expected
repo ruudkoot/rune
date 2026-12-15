@@ -1,0 +1,15 @@
+[-3,-2,1,5,7,8,9]
+[(0.5,1),(0.5,4),(0.75,-1),(-0.625,6)]
+7
+3
+"shal"
+[10,10,20,30,40,60]
+[30,40,50,60,50,60]
+12
+raised: user error (strcmp: less)
+raised: user error (no such character)
+(True,True)
+raised: user error (out of withArray)
+[1,2,3,4]
+0
+status 0

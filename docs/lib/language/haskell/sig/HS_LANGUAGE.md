@@ -64,6 +64,7 @@ sig
     | <a href="#con-haskell2010">Haskell2010</a>
   datatype <a href="#type-feature">feature</a> =
       <a href="#con-allowambiguoustypes">AllowAmbiguousTypes</a>
+    | <a href="#con-bangpatterns">BangPatterns</a>
     | <a href="#con-binaryliterals">BinaryLiterals</a>
     | <a href="#con-blockarguments">BlockArguments</a>
     | <a href="#con-constrainedclassmethods">ConstrainedClassMethods</a>
@@ -78,8 +79,10 @@ sig
     | <a href="#con-disambiguaterecordfields">DisambiguateRecordFields</a>
     | <a href="#con-doandifthenelse">DoAndIfThenElse</a>
     | <a href="#con-duplicaterecordfields">DuplicateRecordFields</a>
+    | <a href="#con-emptycase">EmptyCase</a>
     | <a href="#con-emptydatadecls">EmptyDataDecls</a>
     | <a href="#con-emptydataderiving">EmptyDataDeriving</a>
+    | <a href="#con-existentialquantification">ExistentialQuantification</a>
     | <a href="#con-explicitforall">ExplicitForAll</a>
     | <a href="#con-fieldselectors">FieldSelectors</a>
     | <a href="#con-flexiblecontexts">FlexibleContexts</a>
@@ -96,9 +99,11 @@ sig
     | <a href="#con-kindsignatures">KindSignatures</a>
     | <a href="#con-lambdacase">LambdaCase</a>
     | <a href="#con-lexicalnegation">LexicalNegation</a>
+    | <a href="#con-liberaltypesynonyms">LiberalTypeSynonyms</a>
     | <a href="#con-monolocalbinds">MonoLocalBinds</a>
     | <a href="#con-monomorphismrestriction">MonomorphismRestriction</a>
     | <a href="#con-multiparamtypeclasses">MultiParamTypeClasses</a>
+    | <a href="#con-multiwayif">MultiWayIf</a>
     | <a href="#con-multilinestrings">MultilineStrings</a>
     | <a href="#con-namedfieldpuns">NamedFieldPuns</a>
     | <a href="#con-npluskpatterns">NPlusKPatterns</a>
@@ -106,24 +111,31 @@ sig
     | <a href="#con-nondecreasingindentation">NondecreasingIndentation</a>
     | <a href="#con-numdecimals">NumDecimals</a>
     | <a href="#con-numericunderscores">NumericUnderscores</a>
+    | <a href="#con-orpatterns">OrPatterns</a>
     | <a href="#con-overlappinginstances">OverlappingInstances</a>
     | <a href="#con-overloadedstrings">OverloadedStrings</a>
     | <a href="#con-parallellistcomp">ParallelListComp</a>
     | <a href="#con-patternguards">PatternGuards</a>
     | <a href="#con-postfixoperators">PostfixOperators</a>
+    | <a href="#con-qualifieddo">QualifiedDo</a>
     | <a href="#con-rankntypes">RankNTypes</a>
     | <a href="#con-recordwildcards">RecordWildCards</a>
     | <a href="#con-relaxedpolyrec">RelaxedPolyRec</a>
     | <a href="#con-scopedtypevariables">ScopedTypeVariables</a>
     | <a href="#con-shebangline">ShebangLine</a>
     | <a href="#con-standalonederiving">StandaloneDeriving</a>
+    | <a href="#con-standalonekindsignatures">StandaloneKindSignatures</a>
     | <a href="#con-staristype">StarIsType</a>
+    | <a href="#con-strict">Strict</a>
+    | <a href="#con-strictdata">StrictData</a>
     | <a href="#con-traditionalrecordsyntax">TraditionalRecordSyntax</a>
     | <a href="#con-tuplesections">TupleSections</a>
     | <a href="#con-typeapplications">TypeApplications</a>
+    | <a href="#con-typeoperators">TypeOperators</a>
     | <a href="#con-typesynonyminstances">TypeSynonymInstances</a>
     | <a href="#con-undecidableinstances">UndecidableInstances</a>
     | <a href="#con-unicodesyntax">UnicodeSyntax</a>
+    | <a href="#con-viewpatterns">ViewPatterns</a>
   datatype <a href="#type-step">step</a> =
       <a href="#con-on">On</a> of feature
     | <a href="#con-off">Off</a> of feature
@@ -188,6 +200,7 @@ The Reports rhc reads a module by.
 ```sml
 datatype feature =
     AllowAmbiguousTypes
+  | BangPatterns
   | BinaryLiterals
   | BlockArguments
   | ConstrainedClassMethods
@@ -202,8 +215,10 @@ datatype feature =
   | DisambiguateRecordFields
   | DoAndIfThenElse
   | DuplicateRecordFields
+  | EmptyCase
   | EmptyDataDecls
   | EmptyDataDeriving
+  | ExistentialQuantification
   | ExplicitForAll
   | FieldSelectors
   | FlexibleContexts
@@ -220,9 +235,11 @@ datatype feature =
   | KindSignatures
   | LambdaCase
   | LexicalNegation
+  | LiberalTypeSynonyms
   | MonoLocalBinds
   | MonomorphismRestriction
   | MultiParamTypeClasses
+  | MultiWayIf
   | MultilineStrings
   | NamedFieldPuns
   | NPlusKPatterns
@@ -230,24 +247,31 @@ datatype feature =
   | NondecreasingIndentation
   | NumDecimals
   | NumericUnderscores
+  | OrPatterns
   | OverlappingInstances
   | OverloadedStrings
   | ParallelListComp
   | PatternGuards
   | PostfixOperators
+  | QualifiedDo
   | RankNTypes
   | RecordWildCards
   | RelaxedPolyRec
   | ScopedTypeVariables
   | ShebangLine
   | StandaloneDeriving
+  | StandaloneKindSignatures
   | StarIsType
+  | Strict
+  | StrictData
   | TraditionalRecordSyntax
   | TupleSections
   | TypeApplications
+  | TypeOperators
   | TypeSynonymInstances
   | UndecidableInstances
   | UnicodeSyntax
+  | ViewPatterns
 ```
 
 A rule a stage of rhc tests, which a module's language has or not.
@@ -264,13 +288,19 @@ M21, M22, M23, M24 and M27) are off unless a module asks for them;
 turning on MultiParamTypeClasses turns on ConstrainedClassMethods,
 FunctionalDependencies MultiParamTypeClasses and so
 ConstrainedClassMethods, FlexibleInstances TypeSynonymInstances,
-ScopedTypeVariables ExplicitForAll, and RecordWildCards and
-DuplicateRecordFields DisambiguateRecordFields, as GHC's implications
-do.
+ScopedTypeVariables and LiberalTypeSynonyms ExplicitForAll,
+RecordWildCards and DuplicateRecordFields DisambiguateRecordFields, and
+Strict StrictData, as GHC's implications do. TypeOperators implies
+ExplicitNamespaces, a name rhc does not support, which stands in the
+set as no feature: its `type` in an import or export list is refused
+where it is written (the roadmap's C4). StandaloneKindSignatures'
+NoCUSKs changes nothing, as rhc has no kind polymorphism for a
+complete kind signature to decide.
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
 | <a name="con-allowambiguoustypes"></a>`AllowAmbiguousTypes` |  | a context on a variable the type lacks, a method's type without its class's (M24) |
+| <a name="con-bangpatterns"></a>`BangPatterns` |  | `!p`, a pattern that forces its value, and `!p = e`, a strict local binding: a prefix `!` a bang (HsToken.BANG), never the operator |
 | <a name="con-binaryliterals"></a>`BinaryLiterals` |  | `0b101`, a binary integer literal, which the Report reads as `0` then `b101` |
 | <a name="con-blockarguments"></a>`BlockArguments` |  | `do`, a lambda, `let`, `if` and `case` as an argument without parentheses |
 | <a name="con-constrainedclassmethods"></a>`ConstrainedClassMethods` |  | a method's context constrains its class's variables (M22) |
@@ -285,8 +315,10 @@ do.
 | <a name="con-disambiguaterecordfields"></a>`DisambiguateRecordFields` |  | a field of `C {f = e}` one of C's, and an update's fields among the fields alone |
 | <a name="con-doandifthenelse"></a>`DoAndIfThenElse` |  | `then` and `else` after a semicolon (2010's 3.14) |
 | <a name="con-duplicaterecordfields"></a>`DuplicateRecordFields` |  | one name for fields of several types of a module, an update told by its fields |
+| <a name="con-emptycase"></a>`EmptyCase` |  | a `case` or `\case` of no alternatives, its scrutinee forced (M7's empty types) |
 | <a name="con-emptydatadecls"></a>`EmptyDataDecls` |  | a data declaration without constructors (2010's 4.2.1) |
 | <a name="con-emptydataderiving"></a>`EmptyDataDeriving` |  | Eq, Ord, Read and Show derived for a type without constructors |
+| <a name="con-existentialquantification"></a>`ExistentialQuantification` |  | `forall a. C a => K a`: a constructor that hides types, its context on them (M25) |
 | <a name="con-explicitforall"></a>`ExplicitForAll` |  | `forall a b.` heading a signature's type, `forall` a keyword in types (M24) |
 | <a name="con-fieldselectors"></a>`FieldSelectors` |  | a field is a function, its selector (2010's 3.15.1); its No form keeps it a field |
 | <a name="con-flexiblecontexts"></a>`FlexibleContexts` |  | a context's assertion on any types, not a variable's alone (M22) |
@@ -303,9 +335,11 @@ do.
 | <a name="con-kindsignatures"></a>`KindSignatures` |  | `(a :: k)` binding a declaration's type variable at the kind `k` |
 | <a name="con-lambdacase"></a>`LambdaCase` |  | `\case` alternatives and `\cases`, a lambda that matches |
 | <a name="con-lexicalnegation"></a>`LexicalNegation` |  | `-x` after no closing token a negation tighter than any operator; `- x` subtracts |
+| <a name="con-liberaltypesynonyms"></a>`LiberalTypeSynonyms` |  | a synonym's application checked after expansion, a synonym an argument (M19g) |
 | <a name="con-monolocalbinds"></a>`MonoLocalBinds` |  | a local group generalised only where its free variables are closed (M27) |
 | <a name="con-monomorphismrestriction"></a>`MonomorphismRestriction` |  | Rule 1 and Rule 2 (4.5.5); its No form generalises a restricted group (M27) |
 | <a name="con-multiparamtypeclasses"></a>`MultiParamTypeClasses` |  | a class of several parameters (M22) |
+| <a name="con-multiwayif"></a>`MultiWayIf` |  | `if \| g1 -> e1 \| g2 -> e2`, guards as a function's, a layout context at the `\|` |
 | <a name="con-multilinestrings"></a>`MultilineStrings` |  | `"""` to `"""`, a string over lines, its common indentation removed |
 | <a name="con-namedfieldpuns"></a>`NamedFieldPuns` |  | `C {f}` for `C {f = f}`, in a pattern, a construction and an update |
 | <a name="con-npluskpatterns"></a>`NPlusKPatterns` |  | n+k patterns (98's 3.17.2), which 2010 removes |
@@ -313,24 +347,31 @@ do.
 | <a name="con-nondecreasingindentation"></a>`NondecreasingIndentation` |  | a `do` block may open at its enclosing block's column (9.3's n \> m, there n \>= m) |
 | <a name="con-numdecimals"></a>`NumDecimals` |  | a floating literal of an integral value, `1e3`, an integer literal of `Num` |
 | <a name="con-numericunderscores"></a>`NumericUnderscores` |  | `1_000`, underscores between a numeric literal's digits |
+| <a name="con-orpatterns"></a>`OrPatterns` |  | `(p1; ...; pn)`, the first alternative that matches, none binding a variable (GHC 9.12's, judged from its guide: 9.4.7 has it not) |
 | <a name="con-overlappinginstances"></a>`OverlappingInstances` |  | every instance of the module overlappable and overlapping (M22) |
 | <a name="con-overloadedstrings"></a>`OverloadedStrings` |  | a string literal `fromString "..."`, of IsString's types (M22c) |
 | <a name="con-parallellistcomp"></a>`ParallelListComp` |  | `[e \| qs1 \| qs2]`, the branches' bindings zipped |
 | <a name="con-patternguards"></a>`PatternGuards` |  | a guard of qualifiers (2010's 3.13) |
 | <a name="con-postfixoperators"></a>`PostfixOperators` |  | a left section `(e op)` is `op e`, not 3.5's `\y -> e op y` |
+| <a name="con-qualifieddo"></a>`QualifiedDo` |  | `M.do`, a `do` block whose `>>=`, `>>` and `fail` are the module `M`'s |
 | <a name="con-rankntypes"></a>`RankNTypes` |  | `forall` inside a type, arguments checked against polytypes (M26) |
 | <a name="con-recordwildcards"></a>`RecordWildCards` |  | `C {f1 = e1, ..}`, the fields not named each the variable of its name |
 | <a name="con-relaxedpolyrec"></a>`RelaxedPolyRec` |  | a signature cuts a dependency between bindings (2010's 4.5.1) |
 | <a name="con-scopedtypevariables"></a>`ScopedTypeVariables` |  | a `forall`'s, a class's, an instance's variables over a body; `(p :: t)` (M24) |
 | <a name="con-shebangline"></a>`ShebangLine` |  | a first line `#!`, as GHC allows one (the haskell2010 roadmap's D6), which 98 has not |
 | <a name="con-standalonederiving"></a>`StandaloneDeriving` |  | `deriving instance cx => C t`, a derived instance apart from its type |
-| <a name="con-staristype"></a>`StarIsType` |  | `*` in a kind is the kind of types; its No form refuses it, there being no `Type` |
+| <a name="con-standalonekindsignatures"></a>`StandaloneKindSignatures` |  | `type T :: k`, a type's kind apart from its declaration (M19g) |
+| <a name="con-staristype"></a>`StarIsType` |  | `*` in a kind is the kind of types; its No form refuses it, Data.Kind's `Type` left |
+| <a name="con-strict"></a>`Strict` |  | each match's outermost pattern a bang but a `~p`'s, which is `p`, and a local binding of no argument strict |
+| <a name="con-strictdata"></a>`StrictData` |  | a constructor's field strict unless `~t` marks it lazy, which only it allows |
 | <a name="con-traditionalrecordsyntax"></a>`TraditionalRecordSyntax` |  | records' syntax (2010's 3.15, 4.2.1); its No form refuses it |
 | <a name="con-tuplesections"></a>`TupleSections` |  | `(, e)` and `(e1, , e3)`, a tuple with components missing as a function |
 | <a name="con-typeapplications"></a>`TypeApplications` |  | `f @t`, a type for the next specified variable of `f`'s type (M24) |
+| <a name="con-typeoperators"></a>`TypeOperators` |  | operators in types, constructors all, `a + b` and `` a `T` b ``, and declared so |
 | <a name="con-typesynonyminstances"></a>`TypeSynonymInstances` |  | an instance at a type synonym, expanded (M22) |
 | <a name="con-undecidableinstances"></a>`UndecidableInstances` |  | an instance's context past the Paterson conditions, a depth of 200 (M22) |
 | <a name="con-unicodesyntax"></a>`UnicodeSyntax` |  | `∷`, `⇒`, `→`, `←` as `::`, `=>`, `->`, `<-`, `★` as `*` in a kind, `∀` as `forall` |
+| <a name="con-viewpatterns"></a>`ViewPatterns` |  | `(e -> p)`: e applied to the value, and its result matched against p |
 
 ### <a name="type-step"></a>`step`
 

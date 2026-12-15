@@ -12,6 +12,10 @@ structure RhcMain =
 struct
   fun eprint s = TextIO.output (TextIO.stdErr, s)
 
+  (* a refusal of the command line's, the options' or the library's
+     (RhcLibrary.Usage): said, with where to read what rhc takes, status 1 *)
+  fun usage msg = (eprint ("rhc: " ^ msg ^ "\n" ^ "rhc --help says what rhc takes\n"); 1)
+
   (* a fault of the input, said already *)
   exception Failed
 
@@ -446,7 +450,8 @@ struct
       Pass.finish (); status
     end
     end
-    handle RhcOptions.Usage msg => (eprint ("rhc: " ^ msg ^ "\n" ^ "rhc --help says what rhc takes\n"); 1)
+    handle RhcOptions.Usage msg => usage msg
+         | RhcLibrary.Usage msg => usage msg
          | Failed => 1
 
   (* the snapshot (D45's A, rulings 66 and 67): the store of the library
@@ -488,6 +493,23 @@ struct
     | a :: rest => a :: foreignLibraries rest
     | [] => []
 
+  (* --ffi-profile=P, the C ABI of 2010's Foreign.C.Types and of
+     Foreign.Storable's pointers (the haskell2010 roadmap's M16b): native,
+     the host's, or one of Rune's targets; the last one given. No unit's
+     configuration names it: the text of the profile's ForeignProfile
+     keys the units that read it, and those alone (RhcLibrary.sources) *)
+  fun ffiProfile args =
+    case args of
+      a :: rest =>
+        if String.isPrefix "--ffi-profile=" a then
+          let val p = String.extract (a, size "--ffi-profile=", NONE)
+          in
+            if List.exists (fn n => n = p) RhcLibrary.profileNames then (RhcLibrary.profile := p; ffiProfile rest)
+            else raise RhcOptions.Usage ("--ffi-profile takes " ^ String.concatWith ", " RhcLibrary.profileNames ^ ": " ^ p)
+          end
+        else a :: ffiProfile rest
+    | [] => []
+
   (* RHC_LANGUAGE, the edition of a command line that names none, as
      RHC_STORE gives the store of one that names none
      (RhcStoreConfig.storeFor; the haskell2010 roadmap's D3): `haskell98`
@@ -509,7 +531,7 @@ struct
       val () = languageOfEnvironment ()
       val (args, ownArgs) = splitArgs args
       val () = programArgs := ownArgs
-      val args = foreignLibraries (whole (share args))
+      val args = ffiProfile (foreignLibraries (whole (share args)))
       val () = RhcSyntax.layers := (case !snapshot of SOME d => [d] | NONE => [])
     in
     (* the modules a program may import of the library --language selects,
@@ -596,7 +618,8 @@ struct
 
   fun main (_ : string, args : string list) : int =
     counted args
-    handle RhcOptions.Usage msg => (eprint ("rhc: " ^ msg ^ "\n" ^ "rhc --help says what rhc takes\n"); 1)
+    handle RhcOptions.Usage msg => usage msg
+         | RhcLibrary.Usage msg => usage msg
          | Failed => 1
          | Error.Bug msg => (eprint ("rhc: " ^ msg ^ "\n"); 1)
          | RhcStore.Damaged dir => (eprint ("rhc: error: the store " ^ dir ^ " holds a damaged entry, which rhc does not write: "

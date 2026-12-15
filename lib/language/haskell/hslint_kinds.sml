@@ -41,6 +41,8 @@ struct
   fun ofAst (A.K (_, A.KStar)) = KStar
     | ofAst (A.K (_, A.KFun (a, b))) = KArr (ofAst a, ofAst b)
     | ofAst (A.K (_, A.KParen k)) = ofAst k
+    (* Data.Kind's `Type`, which the renamer let through, and only it *)
+    | ofAst (A.K (_, A.KCon _)) = KStar
 
   (* a binder's kind: the one it writes, or a fresh one *)
   fun ofBinder b = case A.binderKind b of SOME k => ofAst k | NONE => fresh ()
@@ -124,5 +126,7 @@ struct
             Option.app (fn cx => List.app (fn a => List.app (fn u => ignore (infer inner u)) (args a)) (assertions cx)) c;
             infer inner t'
           end
+      (* type operators HsFixity resolved before (TypeOperators) *)
+      | A.TSeq _ => fail "a sequence of type operators, which HsFixity resolves before kinds (kind.checked)"
     end
 end

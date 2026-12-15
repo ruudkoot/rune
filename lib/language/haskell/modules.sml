@@ -53,6 +53,8 @@ struct
     | A.PParen p => patVars p
     | A.PAs (v, p) => v :: patVars p
     | A.PLazy p => patVars p
+    | A.PBang p => patVars p
+    | A.PView (_, p) => patVars p
     | A.PNPlusK (v, _) => [v]
     | A.PSeq items => List.concat (List.map (fn A.PA p => patVars p | A.PO _ => []) items)
     | A.PJux ps => List.concat (List.map patVars ps)
@@ -73,6 +75,7 @@ struct
     | A.CRec (n, fs) =>
         let val names = List.concat (List.map (fn A.Field (_, vs, _, _) => vs) fs)
         in (n, length names, names) end
+    | A.CEx (_, _, k) => constrParts k
 
   (* A module's fields' names as entities: a field's own, unless a field
      of another of its types has it too, under DuplicateRecordFields, or

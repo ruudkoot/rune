@@ -15,6 +15,7 @@
 - `Alt` (con): [HS_AST](../sig/HS_AST.md#con-alt)
 - `alt` (type): [CORE](../sig/CORE.md#type-alt), [HS_AST](../sig/HS_AST.md#type-alt)
 - `AltCon` (con): [CORE](../sig/CORE.md#con-altcon)
+- `AltConEx` (con): [CORE](../sig/CORE.md#con-altconex)
 - `AltDefault` (con): [CORE](../sig/CORE.md#con-altdefault)
 - `AltLit` (con): [CORE](../sig/CORE.md#con-altlit)
 - `AltUTuple` (con): [CORE](../sig/CORE.md#con-altutuple)

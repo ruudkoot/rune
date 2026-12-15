@@ -1,0 +1,3 @@
+Main.hs:5:10: error: expected `=` in a type synonym declaration, found `::`
+hint: `StandaloneKindSignatures` would allow it: {-# LANGUAGE StandaloneKindSignatures #-} or -XStandaloneKindSignatures
+status 1

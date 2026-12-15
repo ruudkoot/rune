@@ -1,0 +1,1 @@
+a pattern binding that takes apart an existential constructor, whose hidden types would have no scope: a `case` or a function's argument takes it apart, as GHC has it (ExistentialQuantification)

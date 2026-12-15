@@ -42,7 +42,12 @@ names and does not define, are no files here: they are rhc's runtime,
 lib/language/haskell/coreruntime.sml. PreludeRuntime, PreludeEnum and
 PreludeRuntime2010, rhc's modules of what the library builds on, are in
 share/rhc/runtime, the layer this library shares with share/rhc/haskell98
-(the haskell2010 roadmap's D25), under its own LICENSE.
+(the haskell2010 roadmap's D25), under its own LICENSE. ForeignProfile, the
+module of the C ABI's profile that Foreign.C.Types, Foreign.C.Error,
+Foreign.Ptr and Foreign.Storable import, is in share/rhc/ffi, a file for each
+of Rune's targets, rhc's own code, which carries no code of the Report's or
+base's, under the Rune repository's CC0 dedication (the haskell2010 roadmap's
+M16b).
 
 Each file of this directory but Data/String.hs is distributed under the
 Haskell 2010 Report's notice, whose code or chapter it carries, and also under

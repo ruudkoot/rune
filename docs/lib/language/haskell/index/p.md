@@ -20,6 +20,7 @@
 - `patitem` (type): [HS_AST](../sig/HS_AST.md#type-patitem)
 - `pattern` (val): [HS_MATCH](../sig/HS_MATCH.md#val-pattern)
 - `PatternGuards` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-patternguards)
+- `PBang` (con): [HS_AST](../sig/HS_AST.md#con-pbang)
 - `PCon` (con): [HS_AST](../sig/HS_AST.md#con-pcon)
 - `Pedantic` (con): [CORE_SIMPLIFY](../sig/CORE_SIMPLIFY.md#con-pedantic)
 - `peek` (val): [HS_LAYOUT](../sig/HS_LAYOUT.md#val-peek)
@@ -36,6 +37,7 @@
 - `PNPlusK` (con): [HS_AST](../sig/HS_AST.md#con-pnplusk)
 - `PO` (con): [HS_AST](../sig/HS_AST.md#con-po)
 - `Pointer` (con): [HS_FOREIGN](../sig/HS_FOREIGN.md#con-pointer)
+- `POr` (con): [HS_AST](../sig/HS_AST.md#con-por)
 - `position` (val): [HS_SOURCE](../sig/HS_SOURCE.md#val-position)
 - `PostfixOperators` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-postfixoperators)
 - `PParen` (con): [HS_AST](../sig/HS_AST.md#con-pparen)
@@ -63,6 +65,7 @@
 - `PSig` (con): [HS_AST](../sig/HS_AST.md#con-psig)
 - `PTuple` (con): [HS_AST](../sig/HS_AST.md#con-ptuple)
 - `PVar` (con): [HS_AST](../sig/HS_AST.md#con-pvar)
+- `PView` (con): [HS_AST](../sig/HS_AST.md#con-pview)
 - `PWild` (con): [HS_AST](../sig/HS_AST.md#con-pwild)
 
 ---

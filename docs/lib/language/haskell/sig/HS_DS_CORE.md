@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 51 of 51 entries documented |
+| Documentation | 53 of 53 entries documented |
 | Tests | not listed |
 | Source | [lib/language/haskell/desugar\_core\_sig.sml](../../../../../lib/language/haskell/desugar_core_sig.sml) |
 
@@ -63,6 +63,7 @@ sig
   val <a href="#val-tycon">tycon</a> : string -&gt; ((string * Core.kind) list * shape) option
   val <a href="#val-coninfo">conInfo</a> : string -&gt; {<a href="#fld-coninfo.tycon">tycon</a> : string, <a href="#fld-coninfo.params">params</a> : (string * Core.kind) list, <a href="#fld-coninfo.fields">fields</a> : Core.ty list} option
   val <a href="#val-fieldsat">fieldsAt</a> : string * Core.ty list -&gt; Core.ty list
+  val <a href="#val-existentialsof">existentialsOf</a> : string -&gt; (string * Core.kind) list
   val <a href="#val-valuetype">valueType</a> : string -&gt; Core.ty option
   val <a href="#val-unfold">unfold</a> : Core.ty -&gt; Core.ty option
   val <a href="#val-dataargs">dataArgs</a> : Core.ty -&gt; (string * Core.ty list) option
@@ -90,6 +91,7 @@ sig
   val <a href="#val-markforced">markForced</a> : unit -&gt; unit
   val <a href="#val-forcedsince">forcedSince</a> : saved -&gt; (string * bool list) list
   val <a href="#val-casecon">caseCon</a> : Core.atom * Core.ty * (string * ((string * Core.ty) list -&gt; texp)) list * texp option -&gt; texp
+  val <a href="#val-caseconex">caseConEx</a> : Core.atom * Core.ty * (string * string list * ((string * Core.ty) list -&gt; texp)) list * texp option -&gt; texp
   val <a href="#val-ifbool">ifBool</a> : texp * texp * texp -&gt; texp
   val <a href="#val-con">con</a> : string * Core.ty list * texp list -&gt; texp
   val <a href="#val-cast">cast</a> : texp * Core.ty -&gt; texp
@@ -274,6 +276,18 @@ val fieldsAt : string * Core.ty list -> Core.ty list
 of a type applied to `args`.
 
 **Raises** [`Fail`](../../../basis/sig/GENERAL.md#exn-fail) where `k` is not declared.
+
+### <a name="val-existentialsof"></a>`existentialsOf`
+
+```sml
+val existentialsOf : string -> (string * Core.kind) list
+```
+
+`existentialsOf k` is the types the constructor `k` hides (M25), none
+where `k` is not declared.
+
+They are its fields' free type variables beyond its type's
+parameters, in order (Core.existentials).
 
 ### <a name="val-valuetype"></a>`valueType`
 
@@ -521,6 +535,19 @@ data type `ty`.
 It has an alternative for each constructor of `alts`, made of its
 fields' names and types, and `default` for the others, left out where
 `alts` covers them all.
+
+**Raises** [`Fail`](../../../basis/sig/GENERAL.md#exn-fail) where `ty` is not a data type.
+
+### <a name="val-caseconex"></a>`caseConEx`
+
+```sml
+val caseConEx : Core.atom * Core.ty * (string * string list * ((string * Core.ty) list -> texp)) list * texp option -> texp
+```
+
+`caseConEx (x, ty, alts, default)` is caseCon's `case`, each
+alternative with the names of its constructor's hidden types (M25).
+
+An alternative whose constructor hides types is an AltConEx.
 
 **Raises** [`Fail`](../../../basis/sig/GENERAL.md#exn-fail) where `ty` is not a data type.
 

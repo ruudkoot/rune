@@ -512,6 +512,7 @@ struct
               (sMaybe andalso b <> "_" andalso List.exists (fn a => occurs (b, B.altRhs a)) alts)
               orelse go (m, s)
               orelse List.exists (fn AltCon (_, xs, r) => go (List.foldl (fn (x, m) => bind (m, x, true)) m' xs, r)
+                                   | AltConEx (_, _, xs, r) => go (List.foldl (fn (x, m) => bind (m, x, true)) m' xs, r)
                                    | AltUTuple (xs, r) => go (List.foldl (fn (x, m) => bind (m, x, true)) m' xs, r)
                                    | a => go (m', B.altRhs a)) alts
             end
@@ -525,6 +526,7 @@ struct
   fun mapRhs f alt =
     case alt of
       AltCon (c, xs, r) => AltCon (c, xs, f r)
+    | AltConEx (c, ts, xs, r) => AltConEx (c, ts, xs, f r)
     | AltLit (l, r) => AltLit (l, f r)
     | AltUTuple (xs, r) => AltUTuple (xs, f r)
     | AltDefault r => AltDefault (f r)
@@ -889,6 +891,7 @@ struct
                 in (env', r, lets) end
             | AltDefault r => (env, r, [])
             | AltLit (_, r) => (env, r, [])
+            | AltConEx _ => raise Fail "CoreSimplify: a known constructor against an existential alternative (M25: never)"
             | AltUTuple (ys, r) => (ListPair.foldl (fn (y, x, env) => if y = "_" then env else setSub (env, y, x)) env (ys, xs), r, [])
           val (env', r, lets) = rhsOf alt
           fun wrap e = List.foldl (fn ((y, t, x), e) => Let (y, t, Atom x, e)) e lets
@@ -906,6 +909,9 @@ struct
         end
       fun gen () = general (env, s, b, alts, req)
     in
+      (* M25: no known constructor is taken apart where an alternative binds
+         hidden types, which would need their types substituted *)
+      if List.exists (fn AltConEx _ => true | _ => false) alts then gen () else
       case s of
         Con (c, tys, xs) =>
           (case pickCon (c, alts) of
@@ -963,6 +969,7 @@ struct
                 case a of
                   AltCon (c, xs, r) =>
                     AltCon (c, xs, inner (if whole xs then know (env, KIs (c, List.map Var xs, b2)) else know (env, KEval b2), r))
+                | AltConEx (c, ts, xs, r) => AltConEx (c, ts, xs, inner (know (env, KEval b2), r))
                 | AltLit (l, r) => AltLit (l, inner (know (env, KLit l), r))
                 | AltUTuple (xs, r) =>
                     AltUTuple (xs, inner (if whole xs then setKnown (env, b2, KUTuple (List.map Var xs)) else env, r))
@@ -1028,6 +1035,10 @@ struct
             let val (xs', env2) = bindVars (env1, xs)
                 val xs' = named xs'
             in AltCon (c, xs', exp (know (env2, KIs (c, List.map Var xs', b'))) r) end
+        | AltConEx (c, ts, xs, r) =>
+            let val (xs', env2) = bindVars (env1, xs)
+                val xs' = named xs'
+            in AltConEx (c, ts, xs', exp (know (env2, KEval b')) r) end
         | AltLit (l, r) => AltLit (l, exp (know (env1, KLit l)) r)
         | AltUTuple (xs, r) =>
             let val (xs', env2) = bindVars (env1, xs)
@@ -1051,6 +1062,7 @@ struct
       fun headOf a =
         case a of
           AltCon (c, _, _) => SOME ("k" ^ c)
+        | AltConEx (c, _, _, _) => SOME ("k" ^ c)
         | AltLit (LInt i, _) => SOME ("i" ^ IntInf.toString i)
         | AltLit (LInteger i, _) => SOME ("I" ^ IntInf.toString i)
         | AltLit (LChar c, _) => SOME ("c" ^ Int.toString c)

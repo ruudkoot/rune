@@ -3,11 +3,11 @@
 The readings of the 2010 table, `tests/hs2010/conformance.tsv` (the haskell2010 roadmap's D38 and M1): places where
 the text of 2010 is wrong, contradictory, ambiguous or underspecified, or where rhc reads it with a correction the
 Report's editors made and never published. A row names its readings in its column `reading`, and a program that pins
-one names it on its first line (`-- rows: N22`), as 98's do with `tests/hs/readings.md`, whose readings R1 to R161 the
+one names it on its first line (`-- rows: N22`), as 98's do with `tests/hs/readings.md`, whose readings R1 to R162 the
 2010 table also uses on the rows whose text 2010 keeps. N1 to N21 are E1's (the roadmap's *The readings of 2010*,
 which argues each and gives its probe); N22 to N25 are the four corrections of the Report's sources that the owner
-had 2010's text read with (answer 4 of 2026-11-24; D38's record). R160 and R161, the owner's of 2026-12-07 and
-2026-12-06 on text both editions share, are written in both files.
+had 2010's text read with (answer 4 of 2026-11-24; D38's record). R160 to R162, the owner's of 2026-12-07,
+2026-12-06 and 2026-12-15 on text both editions share, are written in both files.
 
 ### N1. The FFI chapter is underspecified
 
@@ -161,3 +161,30 @@ does not say which solution of those equations it means. rhc takes the least, it
 importing itself, by the owner's D8 (2026-12-06, re-decided; M30), so that a cycle exports only what its modules
 define or import from outside it; `--names=greatest`, which let an export justify itself, is gone in both editions.
 The argument is in `tests/hs/readings.md`, R161. Rows: `mod.recursive`, `mod.exp.module.cycle`.
+
+### R162. A floating literal at Float or Double is the type's nearest value, an infinity past its range
+
+3.2 makes a floating literal `fromRational` of its exact value, of any number of digits, and 6.4 leaves Float's and
+Double's range to the implementation and the results of overflow and underflow undefined, for it to choose ⊥, a
+truncated value or a special value; 2010 keeps both as 98 has them, and neither says what `1e50 :: Float` is: the text
+is underspecified. rhc gives IEEE's nearest value, as GHC 9.4.7 does in both modes, by the owner's ruling of
+2026-12-15 ("1e50 :: Float should not crash rhc"): `1e50 :: Float` is `Infinity`, `1e-50 :: Float` `0.0`, a literal
+of 70 digits the Double nearest it, and a hexadecimal or negative literal past the range an infinity of its sign; a
+compile of the first stopped rhc before, and the VMs refused the third. The argument and the oracle are in
+`tests/hs/readings.md`, R162. Rows: `tr.lit.float`, `std.float.ieee`.
+
+### N27. Foreign.C.Types' newtypes are not exported abstractly
+
+8.4.2 says "in order for a type defined by newtype to be used in a foreign declaration outside of the module that
+defines it, the type must not be exported abstractly. The module Foreign.C.Types that defines the Haskell equivalents
+for C types follows this convention; see Chapter 28" (T10:6910-6912). Chapter 28's export list names `CChar` to
+`CDouble` alone, as an abstract type's, and its synopsis declares each `data CChar`, `data CInt`, ...
+(T10:14480-14485, 14523, 14600), so that no foreign declaration outside the module could marshal one: the text is
+contradictory. rhc follows 8.4.2, which names the module as one that follows its rule, and whose own examples,
+`strlen`'s `CSize` and `sin` over `CDouble` (T10:6936-6946), need the constructors: each of the 23 C types of 28.1.1
+to 28.1.3 is a newtype of its representation exported with its constructor (`CInt(..)`), where base 4.3 exports them
+abstractly; `CFile`, `CFpos` and `CJmpBuf` (28.1.4), the targets of pointers alone, stay abstract `data`, as 28 gives
+them. The lead's ruling on M16b's question (2026-12-15): a reading, not a deviation. The pin is
+`lang/lib.foreignctypes.data.cint_constructor`, a foreign import outside Foreign.C.Types at CInt's constructor;
+`tests/hs/ffi/programs/Report8` runs chapter 8's two examples. Rows: the 23 `lib.foreignctypes.data.*` of 28.1.1 to
+28.1.3.

@@ -124,8 +124,15 @@ struct
 
   fun bindingNames b = case b of FunB {name, ...} => [name] | PatB {vars, ...} => vars
 
+  (* the variable of a simple pattern binding: `x = e`, and a strict one,
+     `!x = e` (BangPatterns), forced by its group (localBindings) *)
   fun simpleVar (A.P (_, A.PVar v)) = SOME v
+    | simpleVar (A.P (_, A.PBang (A.P (_, A.PVar v)))) = SOME v
     | simpleVar _ = NONE
+
+  (* a strict binding, `!p = e`, its `!` maybe in parentheses (GHC's
+     isBangedLPat) *)
+  fun banged (A.P (_, x)) = case x of A.PBang _ => true | A.PParen p => banged p | _ => false
 
   (* the variable a right-hand side is, `= y` with no guard and no `where` *)
   fun plainVariable (A.Rhs (_, A.Plain (e, NONE))) =
@@ -146,10 +153,10 @@ struct
           A.EVar v => n v
         | A.EApp (f, a) => (e f; e a)
         | A.ESeq items => List.app (fn A.EA x => e x | A.EO (A.VarOp v) => n v | _ => ()) items
-        | A.ELam (_, b) => e b
+        | A.ELam (ps, b) => (List.app pt ps; e b)
         | A.ELet (ds, b) => (List.app d ds; e b)
         | A.EIf (a, b, c) => (e a; e b; e c)
-        | A.ECase (x, alts) => (e x; List.app (fn A.Alt (_, _, r) => rh r) alts)
+        | A.ECase (x, alts) => (e x; List.app (fn A.Alt (_, q, r) => (pt q; rh r)) alts)
         | A.EDo ss => List.app st ss
         | A.ETuple es => List.app e es
         | A.EParen x => e x
@@ -163,14 +170,34 @@ struct
         | A.ESig (x, _, _) => e x
         | A.ETyApp (x, _) => e x
         | _ => ()
-      and st (A.S (_, s)) = case s of A.SBind (_, x) => e x | A.SLet ds => List.app d ds | A.SExp x => e x
+      and st (A.S (_, s)) = case s of A.SBind (q, x) => (pt q; e x) | A.SLet ds => List.app d ds | A.SExp x => e x
       and rh (A.Rhs (_, x)) =
         case x of
           A.Plain (x, w) => (e x; Option.app (List.app d) w)
         | A.Guarded (gs, w) => (List.app (fn A.Guard (_, qs, x) => (List.app st qs; e x)) gs; Option.app (List.app d) w)
-      and d (A.D (_, x)) = case x of A.DFun (_, r) => rh r | A.DPat (_, r) => rh r | _ => ()
+      and d (A.D (_, x)) =
+        case x of A.DFun (f, r) => (List.app pt (funArgs f); rh r) | A.DPat (q, r) => (pt q; rh r) | _ => ()
+      (* a pattern's views' expressions (ViewPatterns) *)
+      and pt (A.P (_, x)) =
+        case x of
+          A.PView (v, q) => (e v; pt q)
+        | A.PCon (_, ps) => List.app pt ps
+        | A.PRec (_, fs) => List.app (fn (_, q) => pt q) fs
+        | A.PTuple ps => List.app pt ps
+        | A.PList ps => List.app pt ps
+        | A.PParen q => pt q
+        | A.PAs (_, q) => pt q
+        | A.PLazy q => pt q
+        | A.PBang q => pt q
+        | A.PSig (q, _) => pt q
+        | A.PSeq items => List.app (fn A.PA q => pt q | _ => ()) items
+        | A.PJux ps => List.app pt ps
+        | A.POr ps => List.app pt ps
+        | _ => ()
     in
-      (case b of FunB {clauses, ...} => List.app (fn (_, r) => rh r) clauses | PatB {rhs = r, ...} => rh r);
+      (case b of
+         FunB {clauses, ...} => List.app (fn (f, r) => (List.app pt (funArgs f); rh r)) clauses
+       | PatB {pat = q, rhs = r, ...} => (pt q; rh r));
       !out
     end
 
@@ -296,7 +323,10 @@ struct
     | A.PLit (A.Lit ({span = ls, ...}, _)) => V.ty env (#1 (V.overloadedOf ("patlit", ls)))
     | A.PNegLit _ => V.ty env (#1 (V.overloadedOf ("patlit", span)))
     | A.PLazy p => patType env p
+    | A.PBang p => patType env p
     | A.PParen p => patType env p
+    | A.PView _ => V.ty env (#1 (V.overloadedOf ("view", span)))
+    | A.POr (p :: _) => patType env p
     | A.PSig (p, _) => patType env p
     | A.PSeq [A.PA _, A.PO (A.ConOp c), A.PA _] => conType (env, c)
     | _ => raise Untyped ("a pattern at " ^ #file span ^ ":" ^ Int.toString (#start span))
@@ -326,6 +356,41 @@ struct
         Option.map (fn {ty, ...} => V.toHaskell (primFunction (n, ty), #2 (V.global key))) (CorePrim.find n)
       else NONE
     end
+
+  (* M25: the variables an existential constructor's scheme `s` binds
+     beyond its type's `nparams` parameters, in Core's order
+     (Core.existentials): as they first occur in its context and then its
+     fields, one that neither has left out *)
+  fun hiddenInCore (s : T.scheme, nparams) =
+    let
+      (* a polytype's context and body too (M26), as Core.freeTyVars has them *)
+      fun leaves t =
+        case T.repr t of
+          T.TAp (a, b) => leaves a @ leaves b
+        | T.TForall (_, ps, b) => List.concat (List.map leaves (List.concat (List.map #tys ps))) @ leaves b
+        | t' => [t']
+      fun fields t =
+        case T.spine t of
+          (T.TCon c, [a, b]) => if c = T.arrowCon then a :: fields b else []
+        | _ => []
+    in
+      List.foldl (fn (t, acc) =>
+                    case t of
+                      T.TGen i => if i < nparams orelse List.exists (fn j => j = i) acc then acc else acc @ [i]
+                    | _ => acc)
+        [] (List.concat (List.map leaves (List.concat (List.map #tys (#ctx s)) @ fields (#ty s))))
+    end
+
+  (* M25: the types `tys` the checker gives the constructor of the key
+     `key` (Core's `cname`) at a use, in Core's order: an existential
+     constructor's hidden types the checker has in its `forall`'s order *)
+  fun coreTys (key, cname, tys) =
+    case (V.valueScheme key, C.conInfo cname) of
+      (SOME s, SOME {params, ...}) =>
+        if #vars s > length params then
+          List.take (tys, length params) @ List.map (fn i => List.nth (tys, i)) (hiddenInCore (s, length params))
+        else tys
+    | _ => tys
 
   (* ---- Expressions ---- *)
 
@@ -367,7 +432,7 @@ struct
          | NONE => lambda (env, List.map (patType env) ps, NONE, ps, b))
     | A.ELet (ds, b) => localBindings (env, ds, fn env' => exp (env', want) b)
     | A.EIf (c, t, f) => C.ifBool (exp (env, SOME boolTy) c, exp (env, want) t, exp (env, want) f)
-    | A.ECase (s, alts) => caseOf (env, want, s, alts)
+    | A.ECase (s, alts) => caseOf (env, want, span, s, alts)
     | A.EDo ss => doBlock (env, want, span, ss)
     | A.ETuple es =>
         let
@@ -483,12 +548,16 @@ struct
     let
       val key = V.valueKey n
       val {tys, ...} = V.useOf (nameSpan n)
-      val ctys = List.map (V.ty env) tys
       val cname = V.conName key
+      val ctys = List.map (V.ty env) (coreTys (key, cname, tys))
     in
       case C.conInfo cname of
         SOME {fields = [], ...} => C.con (cname, ctys, [])
-      | SOME _ => C.app (V.global key, List.map Core.TyArg ctys)
+      | SOME _ =>
+          if null (C.existentialsOf cname) then C.app (V.global key, List.map Core.TyArg ctys)
+          else
+            (* M25: an existential constructor's context's dictionaries *)
+            C.appAtoms (C.app (V.global key, List.map Core.TyArg ctys), List.map (V.dict env) (#dicts (V.useOf (nameSpan n))))
       | NONE => bug ("the constructor " ^ cname ^ " is not declared")
     end
 
@@ -578,7 +647,7 @@ struct
       val key = V.valueKey c
       val cname = V.conName key
       val {tys, ...} = V.useOf (nameSpan c)
-      val ctys = List.map (V.ty env) tys
+      val ctys = List.map (V.ty env) (coreTys (key, cname, tys))
     in
       case C.conInfo cname of
         SOME {fields, tycon, ...} =>
@@ -606,20 +675,33 @@ struct
       C.lam (ListPair.map Core.ValBinder (names, ptys), m)
     end
 
-  and caseOf (env, want, s, alts) =
-    let
-      val scrut =
-        exp (env, NONE) s
-        handle Untyped _ =>
-          (case List.mapPartial (fn A.Alt (_, p, _) => (SOME (patType env p) handle Untyped _ => NONE)) alts of
-             t :: _ => exp (env, SOME t) s
-           | [] => raise Untyped ("a case's scrutinee at " ^ #file (A.spanOfExp s) ^ ":" ^ Int.toString (#start (A.spanOfExp s))))
-    in
-      C.atom (scrut, fn (a, t) =>
-        Mt.guarded (env, [(a, C.lazyTy t)],
-                    List.map (fn A.Alt (_, p, r) => (([p], fn (env', fl) => rhs (env', want, r, fl)), arms (want, [p], r))) alts,
-                    fn t => C.fail ("exn_pattern", "no match in a case", t)))
-    end
+  (* A `case` of no alternatives (EmptyCase): its scrutinee forced, through
+     every newtype at its head, then a match that fails, at the type the
+     checker gave the `case` where nothing wants one *)
+  and caseOf (env, want, span, s, []) =
+      let
+        val t =
+          case (want, V.records ("case", span)) of
+            (SOME t, _) => t
+          | (NONE, E.Mono ty :: _) => V.ty env ty
+          | (NONE, _) => bug "a case of no alternatives and no type"
+      in
+        C.forceRep (exp (env, NONE) s, fn () => C.fail ("exn_pattern", "no match in a case", t))
+      end
+    | caseOf (env, want, _, s, alts) =
+      let
+        val scrut =
+          exp (env, NONE) s
+          handle Untyped _ =>
+            (case List.mapPartial (fn A.Alt (_, p, _) => (SOME (patType env p) handle Untyped _ => NONE)) alts of
+               t :: _ => exp (env, SOME t) s
+             | [] => raise Untyped ("a case's scrutinee at " ^ #file (A.spanOfExp s) ^ ":" ^ Int.toString (#start (A.spanOfExp s))))
+      in
+        C.atom (scrut, fn (a, t) =>
+          Mt.guarded (env, [(a, C.lazyTy t)],
+                      List.map (fn A.Alt (_, p, r) => (([p], fn (env', fl) => rhs (env', want, r, fl)), arms (want, [p], r))) alts,
+                      fn t => C.fail ("exn_pattern", "no match in a case", t)))
+      end
 
   and rhs (env, want, A.Rhs (_, x), fl) =
     case x of
@@ -802,7 +884,7 @@ struct
       val key = V.valueKey c
       val cname = V.conName key
       val {tys, ...} = V.useOf (nameSpan c)
-      val ctys = List.map (V.ty env) tys
+      val ctys = List.map (V.ty env) (coreTys (key, cname, tys))
       val fts = C.fieldsAt (cname, ctys)
       val fieldKeys = V.fieldsOf key
       val values =
@@ -1030,7 +1112,7 @@ struct
                                                               C.fail ("exn_pattern", "unmatched pattern", mono)))))],
                [(v, x, t)])
             end
-        | NONE => patternBinding (env, pat, r, coreOf)
+        | NONE => patternBinding (env, pat, r, coreOf, banged pat)
 
   (* a pattern binding that is not simple: the value once, and each
      variable a lazy match of the pattern against it (3.12, rule (d)); the
@@ -1044,8 +1126,11 @@ struct
      more and no type variable takes the tuple form instead (the roadmap's
      D17, C): its value the tuple of the variables' components, made once,
      and each variable its selector, marked for the collector, which gives
-     a selector's field once the tuple is evaluated (Wadler 1987) *)
-  and patternBinding (env, pat, r, coreOf) =
+     a selector's field once the tuple is evaluated (Wadler 1987). A strict
+     one, `!p = e` (BangPatterns), takes rule (d)'s form alone, its value
+     first: its group matches that value against p before its body
+     (localBindings) *)
+  and patternBinding (env, pat, r, coreOf, strict) =
     let
       val vars = Mt.variables pat
       val records = List.map (fn v => V.bindOf (nameSpan v)) vars
@@ -1245,7 +1330,8 @@ struct
             end
         end
     in
-      if Mt.tupleForm (length vars) andalso null gvars andalso not polytyped then tupleBinding ()
+      if strict then ((tname, NONE, valueDef) :: List.map #1 vs, List.map #2 vs)
+      else if Mt.tupleForm (length vars) andalso null gvars andalso not polytyped then tupleBinding ()
       else
         case (if Mt.tupleForm (length vars) andalso !localGroup andalso !generalisedSelectors andalso not polytyped then generalisedTuple ()
               else NONE) of
@@ -1256,12 +1342,47 @@ struct
             | NONE => ((tname, NONE, valueDef) :: List.map #1 vs, List.map #2 vs)
     end
 
+  (* a strict binding's value, the Core name x of type t (BangPatterns'
+     `!p = e`, SPLIT-STRICT of GHC's guide), matched against p before body:
+     one the checker generalised at `()` for each of its types (a type
+     argument of another kind, and it is left unforced) *)
+  and strictly (env, pat, (x, t), (body, bt)) =
+    let
+      fun peel (Core.TForall (_, Core.Star, b), n) = peel (b, n + 1)
+        | peel (Core.TForall _, _) = NONE
+        | peel (_, n) = SOME n
+    in
+      case peel (C.lazyTy t, 0) of
+        NONE => (body, bt)
+      | SOME n =>
+          let val value = C.var (x, C.lazyTy t)
+              val value = if n = 0 then value else C.app (value, List.tabulate (n, fn _ => Core.TyArg C.unitTy))
+          in
+            C.atom (value, fn occ =>
+              C.atom (C.fail ("exn_pattern", "irrefutable pattern failed", C.lazyTy bt), fn (fa, ft) =>
+                Mt.pattern (env, occ, pat, fn _ => (body, bt), (Core.Atom fa, ft))))
+          end
+    end
+
   (* a group of local declarations (3.12, 4.5.1): by dependency, a `let`
      for each binding that names none of its group, a `letrec` for each
-     group that does *)
+     group that does; a strict binding (BangPatterns' `!p = e`) matched
+     before what its group scopes over, and one that binds no variable,
+     which no other names, after all of them *)
   and localBindings (env, ds, k) =
     let
-      val bs = List.filter (fn b => not (null (bindingNames b))) (collect ds)
+      val all = collect ds
+      val bs = List.filter (fn b => not (null (bindingNames b))) all
+      val nameless = List.filter (fn b as PatB {pat, ...} => null (bindingNames b) andalso banged pat | _ => false) all
+      fun strictOf (PatB {pat, ...}, (defs, _)) = if banged pat then SOME (pat, #1 (hd defs)) else NONE
+        | strictOf _ = NONE
+      (* each strict binding's value matched before body, the first outermost *)
+      fun forced (env, strict, values, body) =
+        List.foldr (fn ((pat, x), b) =>
+                      case List.find (fn (y, _, _) => y = x) values of
+                        SOME (_, t, _) => strictly (env, pat, (x, t), b)
+                      | NONE => bug "a strict binding's value")
+                   body strict
       val byKey = List.foldl (fn (b, m) => List.foldl (fn (n, m) => M.insert (m, V.valueKey n, b)) m (bindingNames b)) M.empty bs
       fun first b = V.valueKey (hd (bindingNames b))
       val keys = List.map first bs
@@ -1295,15 +1416,30 @@ struct
                         orelse (recursive andalso List.exists (fn (_, _, (e, _)) => C.mentions (x, e)) values)
           val body = List.foldl (fn ((a, tt, fs), b) => Mt.markFields (a, tt, List.filter (fn (_, x, _) => named x) fs, b))
                                 scope marking
+          val body = forced (envB, List.mapPartial strictOf (ListPair.zip (members, parts)), values, body)
         in
           if recursive then C.letrec (values, body)
           else List.foldr (fn ((x, t, e), b) => C.let_ (x, t, e, b)) body values
         end
-      fun go ([], env) = k env
+      (* the strict bindings of no variable, each its value and its match *)
+      fun unnamed (env, body) =
+        List.foldr (fn (b, body) =>
+                      let
+                        val (defs, _) = definitions (env, b, nameText)
+                        val values = List.map (fn (x, t, mk) => let val e = mk env in (x, getOpt (t, C.lazyTy (#2 e)), e) end) defs
+                        val body = forced (env, List.mapPartial strictOf [(b, (defs, []))], values, body)
+                      in
+                        List.foldr (fn ((x, t, e), b) => C.let_ (x, t, e, b)) body values
+                      end)
+                   body nameless
+      fun go ([], env) = if null nameless then k env else unnamed (env, k env)
         | go (g :: gs, env) = bindGroup (env, g, fn env' => go (gs, env'))
     in
       go (groups, env)
     end
+
+  (* a view pattern's expression, HsMatch's (ViewPatterns) *)
+  val () = Mt.viewExp := (fn (env, e) => exp (env, NONE) e)
 
   (* ---- The program ---- *)
 
@@ -1318,11 +1454,12 @@ struct
   (* a constructor's parts: its name, its fields' strictness and names *)
   fun constrParts (A.C (_, x)) =
     case x of
-      A.CPlain (n, args) => (n, List.map #1 args, List.map (fn _ => "") args)
-    | A.CInfix ((s1, _), n, (s2, _)) => (n, [s1, s2], ["", ""])
+      A.CPlain (n, args) => (n, List.map (fn (m, _) => m = A.Strict) args, List.map (fn _ => "") args)
+    | A.CInfix ((s1, _), n, (s2, _)) => (n, [s1 = A.Strict, s2 = A.Strict], ["", ""])
     | A.CRec (n, fs) =>
-        let val each = List.concat (List.map (fn A.Field (_, vs, s, _) => List.map (fn v => (s, V.valueKey v)) vs) fs)
+        let val each = List.concat (List.map (fn A.Field (_, vs, s, _) => List.map (fn v => (s = A.Strict, V.valueKey v)) vs) fs)
         in (n, List.map #1 each, List.map #2 each) end
+    | A.CEx (_, _, k) => constrParts k   (* M25 *)
 
   (* the arguments of a function's type, and its result *)
   fun arrows t =
@@ -1374,6 +1511,7 @@ struct
     | Core.LetRec (bs, b) => List.foldl (fn ((_, t, r), acc) => t :: typesOf (r, acc)) (typesOf (b, acc)) bs
     | Core.Case (s, _, alts) =>
         List.foldl (fn (Core.AltCon (_, _, b), acc) => typesOf (b, acc)
+                     | (Core.AltConEx (_, _, _, b), acc) => typesOf (b, acc)
                      | (Core.AltLit (_, b), acc) => typesOf (b, acc)
                      | (Core.AltUTuple (_, b), acc) => typesOf (b, acc)
                      | (Core.AltDefault b, acc) => typesOf (b, acc)) (typesOf (s, acc)) alts
@@ -1452,9 +1590,9 @@ struct
                           Core.Con (x, List.map Core.TVar ps, List.map Core.Var xs)))
     end
 
-  (* what is reached from main: the values, by name, each made when it is
-     first reached, in the order of `vals` *)
-  fun reachable (vals : (string * Core.ty option * (unit -> C.texp)) list) =
+  (* what is reached from main and the names `roots`: the values, by name,
+     each made when it is first reached, in the order of `vals` *)
+  fun reachable (vals : (string * Core.ty option * (unit -> C.texp)) list, roots : string list) =
     let
       val table = List.foldl (fn ((x, t, mk), m) => M.insert (m, x, (t, mk))) M.empty vals
       val made : Core.decl M.map ref = ref M.empty
@@ -1476,7 +1614,7 @@ struct
                  SOME n => (made := M.insert (!made, x, tupleFunction (x, n)); tuples := x :: !tuples)
                | NONE => ())
     in
-      visit "main";
+      List.app visit ("main" :: roots);
       List.mapPartial (fn (x, _, _) => M.find (!made, x)) vals @ List.mapPartial (fn x => M.find (!made, x)) (List.rev (!tuples))
     end
 
@@ -1494,6 +1632,8 @@ struct
     | A.TFun _ => SOME T.arrowCon
     | A.TVar _ => NONE
     | A.TForall _ => NONE
+    (* HsFixity resolved type operators before (TypeOperators) *)
+    | A.TSeq _ => NONE
 
   fun foralls (ks, t) = List.foldr (fn ((a, k), r) => Core.TForall (a, k, r)) t ks
 
@@ -1506,6 +1646,8 @@ struct
   fun astKind (A.K (_, A.KStar)) = Core.Star
     | astKind (A.K (_, A.KFun (a, b))) = Core.Arrow (astKind a, astKind b)
     | astKind (A.K (_, A.KParen k)) = astKind k
+    (* Data.Kind's `Type`, which the renamer made `*` before *)
+    | astKind (A.K (_, A.KCon _)) = Core.Star
 
   (* the declarations of a part of the program, the library's (`first`, with
      Core's own types and the leaves') or a program's, after the library's:
@@ -1610,13 +1752,22 @@ struct
                          let
                            val (n, stricts, fields) = constrParts c
                            val key = V.valueKey n
-                           val fts =
+                           (* M25: an existential constructor's hidden types follow the
+                              type's parameters, and its context's dictionaries are its first fields *)
+                           val (dts, fts) =
                              case V.valueScheme key of
-                               SOME {ty, ...} => List.map (V.tyGen (V.empty, gens)) (#1 (arrows ty))
+                               SOME {vars, ty, ctx} =>
+                                 if vars > length params then
+                                   let val gens' = gens @ List.tabulate (vars - length params, fn i => Core.TVar ("x%" ^ Int.toString (i + 1)))
+                                   in
+                                     (List.map (fn {cls, tys} => V.dictTy (cls, List.map (V.tyGen (V.empty, gens')) tys)) ctx,
+                                      List.map (V.tyGen (V.empty, gens')) (#1 (arrows ty)))
+                                   end
+                                 else ([], List.map (V.tyGen (V.empty, gens)) (#1 (arrows ty)))
                              | NONE => bug ("the constructor " ^ V.coreName key ^ " has no type")
                          in
-                           V.setFields (key, fields);
-                           (key, V.conName key, ListPair.map (fn (s, t) => if s then Core.TEval t else t) (stricts, fts))
+                           V.setFields (key, List.map (fn _ => "") dts @ fields);
+                           (key, V.conName key, dts @ ListPair.map (fn (s, t) => if s then Core.TEval t else t) (stricts, fts))
                          end
                        val cons = List.map one cs
                      in
@@ -1872,10 +2023,12 @@ struct
         List.app
           (fn k =>
              case C.conInfo k of
-               SOME {tycon, params, fields = fields as _ :: _} =>
+               SOME {tycon, params = univ, fields = fields as _ :: _} =>
                  let
                    val ft = List.map C.lazyTy fields
-                   val result = Core.apply (Core.TCon tycon, List.map (Core.TVar o #1) params)
+                   val result = Core.apply (Core.TCon tycon, List.map (Core.TVar o #1) univ)
+                   (* M25: and the types an existential constructor hides *)
+                   val params = univ @ C.existentialsOf k
                    val ty = foralls (params, List.foldr Core.TFun result ft)
                    val xs = List.map (fn _ => C.fresh "x") ft
                    fun body () =
@@ -2283,10 +2436,10 @@ struct
       go (first, groups, [])
     end
 
-  (* the program the units make: what main reaches of their values, and
-     the types those name *)
-  fun linked (units : made list) =
-    let val vals = reachable (List.concat (List.map #values units))
+  (* the program the units make: what main and `roots` reach of their
+     values, and the types those name *)
+  fun linked (units : made list, roots : string list) =
+    let val vals = reachable (List.concat (List.map #values units), roots)
     in reachableTypes (List.concat (List.map #types units), vals) @ vals end
 
   (* the units' groups that are the library's, and the program's *)
@@ -2294,13 +2447,14 @@ struct
     let val ids = idsOf (List.filter (fn m => isLibrary m = library) modules)
     in List.filter (fn g => List.exists (fn id => M.member (ids, id)) g) groups end
 
-  fun program {modules : module_ list, groups, infer, evidence, derived, prelude, entity, runtime, leaves, main} =
+  fun program {modules : module_ list, groups, infer, evidence, derived, prelude, entity, runtime, leaves, main, roots} =
     let
       val () = begin {modules = modules, infer = infer, evidence = evidence, prelude = prelude, entity = entity,
                       runtime = runtime}
     in
       linked (unitsOf {first = true, groups = groups, modules = modules, derived = derived, leaves = leaves,
-                       entity = entity, main = SOME main})
+                       entity = entity, main = SOME main},
+              roots)
     end
 
   (* ---- The library's units, once, and a program's ---- *)
@@ -2329,7 +2483,7 @@ struct
       val units = unitsOf {first = false, groups = groupsOf (modules, groups, false), modules = modules, derived = derived,
                            leaves = [], entity = entity, main = SOME main}
     in
-      linked (#units lib @ units)
+      linked (#units lib @ units, [])
     end
 
   (* ---- A unit made whole, for a unit file (B's driver) ---- *)
