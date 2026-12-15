@@ -12233,7 +12233,7 @@ what is left open. The campaign's logs, scripts, measurements and every agent's 
   alone (*Left open*). The 2010 table's 5,255 rows were 4,978 Supported, 260 Removed (the `removed-in-2010` delta) and
   17 Planned, D28's, declared. There are 11 deviations (`tests/hs2010/deviations.tsv`), each on one of D38's grounds,
   and the readings N1 to N27 with R160 to R162 (`tests/hs2010/readings.md`). 98's table has 3,902 rows, all Supported,
-  R161's added. After the close, 4,977 Supported and 261 Removed (*After the close*).
+  R161's added. After the close, 4,976 Supported and 262 Removed (*After the close*).
 - **G3** passed: exits 2 and 3 on the flip's experiment, the merged commit `fdb6dd574` with both defaults set to 2010.
   It listed the same 69,687 tests, every rhc family's verdict was the same flipped and not, and M3's check between the
   two builds passed 53 of 53 (T, 2026-12-09 and 2026-12-14). Exit 4 was checked by hand on the flip itself: a bare
@@ -12325,10 +12325,12 @@ rhc's included, as in haskell98's list.
      corpus; today each is a line of `oracles.txt`;
   4. the rank-N limits (M26b): a rank-3 lazy argument and a function whose result is a polymorphic value other than a
      function are refused by Core to Mid at -O0 and -O1; lifting them is a change of Mid;
-  5. floatToDigits at 0 in 2010 mode (found by R163's follow-up): 2010's 38.1 says n >= 1 for every x >= 0, and base
-     gives `([0],0)`, but rhc's 2010 Numeric keeps 98's `([],0)`. The row `lib.r.numeric.floattodigits.n.h2010` says
-     so in its how, and `lib.r.numeric.floattodigits.zero.h2010` claims prose 2010 does not have; a reading, a
-     deviation or base's `([0],0)` (which may move how 2010 shows 0) is the owner's.
+  5. a negative zero inside a constructor (H2, found at the zero switch): rhc shows `Just (-0.0)` as `Just -0.0`,
+     and `showsPrec` 7 or 11 of -0.0 as `-0.0`, in both modes, as Hugs does, since the Report's `showSigned` tests
+     only `x < 0`; GHC and base 4.3 print `Just (-0.0)` (`showSignedFloat` tests `isNegativeZero`). `Just -0.0` is not
+     Haskell (11.4's concern, as in R88), and no reading records it;
+  6. `showGFloat` and `showFloat` print 0 as `0.0`, where 38.1's prose gives scientific notation outside 0.1 to
+     9,999,999; 98's code, base and GHC print `0.0`, and no reading records it.
 - **The FFI beyond this machine.** G2's FFI line names Linux x86, AArch64 and PowerPC64 under `make
   test-ffi-portability` and the Windows builds, `stdcall` on 32-bit Windows. This machine has none of those
   capabilities, so rhc's FFI programs ran on x86-64 Linux's VMs and Core's interpreter only. And `stdcall` is chosen
@@ -12366,7 +12368,23 @@ The owner's follow-ups of 2026-12-15:
   one unit in the last place. The follow-up found that 2010's 38.1 states no `d1 /= 0`, so its row
   `lib.r.numeric.floattodigits.d1.h2010`, carried from 98, is `removed-in-2010` and Removed (the table 4,977
   Supported, 261 Removed, 17 Planned), and the row `lib.r.numeric.floattodigits.n.h2010` had 98's n >= 0 under
-  38.2 where 2010's 38.1 says n >= 1 (*Left open*, item 5).
+  38.2 where 2010's 38.1 says n >= 1.
+- **"switch to base's ([0],0) as that seems to match the 2010 text"** (H2, `d7b70ed2b`, merged `0f414be49`): in
+  2010 mode floatToDigits of 0 is `([0],0)`, as 38.1's n >= 1 for every x >= 0 asks and base 4.3.1.0 gives, with
+  base's two cases of the exponent format (`0.0e0`, and `0.` and the decimals' zeros with `e0`), without which
+  `showEFloat` of 0 printed `0.0e-1`; every format of 0 and -0.0 prints what it printed before, as GHC 9.4.7 under the
+  2010 shim prints it. 98 mode keeps its printed code's `([],0)` (98's 14.1 says n >= 0), and moved nothing (2,471 of
+  2,471, the manifest's shards among them). The row `lib.r.numeric.floattodigits.zero.h2010`, 98's printed first
+  equation, is `removed-in-2010` and Removed, and `n.h2010` holds at 0: the table 4,976 Supported, 262 Removed, 17
+  Planned.
+- **"merge/rebase on master to prepare for the merge"** (B, `240b581dd`, taken as a merge since `haskell2010` is
+  pushed): origin/master `1a3c7781e0` (#103, the networking roadmap). Master's 41 networking primitives keep their
+  numbers (448 to 488), D21's and D22's `int` group and D29's address family follow them (489 to 514), and the
+  generated tables were made again by `runeisa`; the fingerprint moved once more (stack `00c71456`, register
+  `0011a00f`). Bootstrap stage 1 = stage 2 on both bytecodes; 98 programs' bytecode moves only by the fingerprint and
+  the `int` primitives' numbers (16 compiles identical once each primitive is named from its own table); the level
+  milestone is predicted at 11,443.7 s of its 11,500 s. M3's key M0n names no line, D21's and D29's lines claiming
+  every item's bytes and fingerprint, as M0m did.
 
 ## References
 
