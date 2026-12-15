@@ -1013,8 +1013,7 @@ struct
       T.VARID _ => true | T.QVARID _ => true | T.CONID _ => true | T.QCONID _ => true
     | T.INTEGER _ => true | T.FLOAT _ => true | T.CHAR _ => true | T.STRING _ => true
     | T.LPAREN => true | T.LBRACKET => true
-    | T.LET => true | T.IF => true | T.CASE => true | T.DO => true | T.BACKSLASH => true
-    | T.QDO _ => true
+    | T.LET => true | T.IF => true | T.CASE => true | T.DO _ => true | T.BACKSLASH => true
     | T.VARSYM "-" => true | T.PREFIXMINUS => true
     | _ => false
 
@@ -1164,8 +1163,19 @@ struct
              let val b = exp () in mkE s (A.ELet (ds, b)) end
            end)
       | T.IF =>
-          (advance ();
-           if on HsLanguage.MultiWayIf andalso (!cur = T.BAR orelse !cur = T.LBRACE) then multiIf s
+          let
+            (* `if |`, or `if {` of explicit braces, a multi-way `if` where
+               MultiWayIf allows it, the language asked only there; layout
+               opens the context of its guards at the `|`, before the `|` is
+               read *)
+            val multi =
+              case L.peek 0 of
+                T.BAR => if on HsLanguage.MultiWayIf then (L.openIf (); true) else false
+              | T.LBRACE => on HsLanguage.MultiWayIf
+              | _ => false
+          in
+           advance ();
+           if multi then multiIf s
            else
            let
              (* DoAndIfThenElse (Haskell 2010's 3.6, `if exp [;] then exp [;]
@@ -1187,7 +1197,8 @@ struct
              val b = exp ()
            in
              mkE s (A.EIf (c, a, b))
-           end)
+           end
+          end
       | T.CASE =>
           (advance ();
            let
@@ -1198,9 +1209,11 @@ struct
              if null alts then noAlternatives (s, "a `case` with no alternatives") else ();
              mkE s (A.ECase (e, alts))
            end)
-      | T.DO => (advance (); mkE s (A.EDo (doStmts s)))
-      (* `M.do`, whose operations are `M`'s (QualifiedDo) *)
-      | T.QDO q => (advance (); mkE s (A.EQualDo (q, doStmts s)))
+      (* `do`, and `M.do`, whose operations are `M`'s (QualifiedDo) *)
+      | T.DO q =>
+          (advance ();
+           let val ss = doStmts s
+           in mkE s (case q of NONE => A.EDo ss | SOME m => A.EQualDo (m, ss)) end)
       | _ => fexp ()
     end
 
@@ -1277,7 +1290,7 @@ struct
       fun open' t =
         case t of
           T.BACKSLASH => SOME "a lambda" | T.LET => SOME "a `let` expression" | T.IF => SOME "an `if` expression"
-        | T.CASE => SOME "a `case` expression" | T.DO => SOME "a `do` block" | T.QDO _ => SOME "a `do` block"
+        | T.CASE => SOME "a `case` expression" | T.DO _ => SOME "a `do` block"
         | _ => NONE
       fun loop acc =
         if startsAexp (!cur) then let val a = aexp () in loop (mkE s (A.EApp (acc, a))) end

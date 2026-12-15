@@ -30,13 +30,14 @@ sig
     | RBRACE                              (* `special` *)
     | DOTDOT | COLON | DCOLON | EQUALS | BACKSLASH | BAR | LARROW | RARROW | AT | TILDE
     | DARROW                              (* `reservedop` *)
-    | CASE | CLASS | DATA | DEFAULT | DERIVING | DO | ELSE | IF | IMPORT | IN | INFIX
+    | CASE | CLASS | DATA | DEFAULT | DERIVING | ELSE | IF | IMPORT | IN | INFIX
     | INFIXL | INFIXR | INSTANCE | LET | MODULE | NEWTYPE | OF | THEN | TYPE | WHERE
     | UNDERSCORE                          (* `reservedid` *)
+    | DO of string option                 (* `do`, the last `reservedid`; `M.do`, `SOME "M"`, a `do` qualified by
+                                             the module name `M`, read where the module's language has
+                                             QualifiedDo, as GHC's `ITdo` carries its qualifier *)
     | FOREIGN                             (* Haskell 2010's `foreign` (8.3), reserved where the module's language
                                              has ForeignFunctionInterface *)
-    | QDO of string                       (* `M.do`, a `do` qualified by the module name `M`, read where the
-                                             module's language has QualifiedDo *)
     | PREFIXMINUS                         (* LexicalNegation's `-` of a negation: after no closing token and
                                              before an opening one, as in `f -x` and `(-x)`; its other `-` is a
                                              `VARSYM`, an operator *)

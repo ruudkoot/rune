@@ -28,9 +28,6 @@ struct
   (* whether a `do` block may open at the column of the block around it
      (NondecreasingIndentation) *)
   val nondecreasing = ref false
-  (* whether `if |` opens a context (MultiWayIf) *)
-  val multiWayIf = ref false
-
   (* the column of a context, its own or a multi-way `if`'s *)
   fun colOf m = Int.abs m
 
@@ -89,21 +86,7 @@ struct
                T.LET => opener ()
              | T.WHERE => opener ()
              | T.OF => opener ()
-             | T.DO => opener ()
-             | T.QDO _ => opener ()
-             (* GHC's layout_if: a context at the `|` of `if |`, which
-                its guards' lines at its column continue, opened here, so
-                that fetch tests nothing more for it; where the `|` begins a
-                line at or left of the context it is in, a program GHC
-                refuses, it is read as any such token, which ends the `if` *)
-             | T.IF =>
-                 if !multiWayIf andalso next = T.BAR then
-                   let val n = #column (item (!idx))
-                   in
-                     if n > (case !ctx of m :: _ => colOf m | [] => 0) then ctx := ~n :: !ctx
-                     else pendBol := first
-                   end
-                 else pendBol := first
+             | T.DO _ => opener ()
              | T.CASE => lambdaOpener ()
              | T.VARID "cases" => lambdaOpener ()
              | _ => pendBol := first
@@ -125,7 +108,7 @@ struct
           (case !ctx of
              m :: _ =>
                n = colOf m
-               andalso (case #token (item (!idx - 1)) of T.DO => true | T.QDO _ => true | _ => false)
+               andalso (case #token (item (!idx - 1)) of T.DO _ => true | _ => false)
            | [] => false)
       in
         if nondecreasingDo then openBlock ()
@@ -174,6 +157,16 @@ struct
     | 0 :: _ => false
     | _ :: ms => (ctx := ms; true)
 
+  (* GHC's layout_if: a context at the `|` of `if |`, which its guards'
+     lines at its column continue, opened when the parser is at the `if`
+     and before the `|` is read, so that no token pays a test for it; where
+     the `|` begins a line at or left of the context it is in, a program
+     GHC refuses, none opens and the `|` is read as any such token, which
+     ends the `if` *)
+  fun openIf () =
+    let val n = #column (item (!idx))
+    in if n > (case !ctx of m :: _ => colOf m | [] => 0) then ctx := ~n :: !ctx else () end
+
   fun closeIf () =
     case !ctx of
       m :: ms => if m < 0 then (ctx := ms; true) else false
@@ -193,7 +186,6 @@ struct
 
   fun start (f, v, language) =
     (file := f; toks := v; lambdaCase := HsLanguage.has (language, HsLanguage.LambdaCase);
-     multiWayIf := HsLanguage.has (language, HsLanguage.MultiWayIf);
      nondecreasing := HsLanguage.has (language, HsLanguage.NondecreasingIndentation);
      idx := 0; ctx := []; current := T.EOF; curIdx := 0;
      pendOpen := false; pendBol := false; pendClose := false; stop := 0;

@@ -80,10 +80,6 @@ struct
       (* `foreign` is reserved where the language has the FFI (Haskell
          2010's 2.4 and 8.3), a variable in Haskell 98 (R62) *)
       val foreign = HsLanguage.has (language, HsLanguage.ForeignFunctionInterface)
-      (* `M.do` is one lexeme, a `do` of the module `M`'s operations, where
-         the language has QualifiedDo; Haskell 2010 reads it as `M`, `.`
-         and `do` (2.4, a reserved identifier is never qualified) *)
-      val qualifiedDo = HsLanguage.has (language, HsLanguage.QualifiedDo)
       (* GHC's lexical extensions (the haskell2010 roadmap's M19) *)
       val binary = HsLanguage.has (language, HsLanguage.BinaryLiterals)
       val hexFloat = HsLanguage.has (language, HsLanguage.HexFloatLiterals)
@@ -570,7 +566,15 @@ struct
                        let val v = scanIdent ()
                        in
                          case T.reservedId v of
-                           SOME T.DO => if qualifiedDo then emit (T.QDO modname, a, sl, sc, b) else restore ()
+                           (* `M.do` is one lexeme, a `do` of the module `M`'s
+                              operations, where the language has QualifiedDo,
+                              asked here, where it is written, and not of every
+                              file; Haskell 2010 reads it as `M`, `.` and `do`
+                              (2.4, a reserved identifier is never qualified) *)
+                           SOME (T.DO NONE) =>
+                             if HsLanguage.has (language, HsLanguage.QualifiedDo) then
+                               emit (T.DO (SOME modname), a, sl, sc, b)
+                             else restore ()
                          | SOME _ => restore ()
                          | NONE =>
                              (* a reserved identifier is never qualified: `foreign` where it is one *)

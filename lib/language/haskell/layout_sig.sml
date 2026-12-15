@@ -77,6 +77,14 @@ sig
      result is `false`. *)
   val closeImplicit : unit -> bool
 
+  (* `openIf ()`, where the current token is an `if` and the next written
+     one a `|`, opens the context of a multi-way `if`'s guards at the `|`,
+     in which a line at its column goes on with the guard before it, with
+     no `;` (MultiWayIf, GHC's layout_if).
+
+     Where the `|` is at or left of the context it is in, none opens. *)
+  val openIf : unit -> unit
+
   (* `closeIf ()` closes the context of a multi-way `if`'s guards where it
      is on top, and is whether it did (MultiWayIf).
 
