@@ -1,6 +1,6 @@
 # What depends on what
 
-[Haskell 98 front end](README.md)
+[Haskell front end](README.md)
 
 A node is one file of the library, named by the modules it declares; a family of structures that
 one file declares, such as the five of `Int8`, is one node. An arrow from one node to another

@@ -1,6 +1,6 @@
 # signature HS_MODULES
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; **HS_MODULES**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **HS_MODULES**
 
 |  |  |
 | --- | --- |

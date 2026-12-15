@@ -1,6 +1,6 @@
 # signature HS_RENAME
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; **HS_RENAME**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **HS_RENAME**
 
 |  |  |
 | --- | --- |

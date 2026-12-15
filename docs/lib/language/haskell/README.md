@@ -1,9 +1,9 @@
-# Haskell 98 front end
+# Haskell front end
 
 This library is the front end and the intermediate language of rhc, the
-Haskell 98 compiler of the haskell98 roadmap. Rune alone builds it (the
-roadmap's D42): the other SML systems may compile it, and nothing holds
-them to it.
+compiler of Haskell 2010 and Haskell 98 of the haskell98 and haskell2010
+roadmaps. Rune alone builds it (the haskell98 roadmap's D42): the other SML
+systems may compile it, and nothing holds them to it.
 
 [`Core`](str/Core.md) is rhc's typed lazy intermediate language (D2): System F with type
 constructors applied to types, a lazy `let` and `letrec`, and a `case` that
@@ -53,8 +53,9 @@ expression is a value already (D48's pedantic rule), with GHC's default as an
 option for measurement. Its `unfoldings` are what a unit's interface gives
 its clients to inline (D44).
 
-The syntax (`syntax.build`, the roadmap's M11) reads a file of Haskell 98 to
-a tree that keeps all of it. [`HsLiterate`](str/HsLiterate.md) gives a literate file's program
+The syntax (`syntax.build`, the roadmap's M11) reads a file of Haskell 98 or
+Haskell 2010, with the forms of the GHC names its language has, to a tree
+that keeps all of it. [`HsLiterate`](str/HsLiterate.md) gives a literate file's program
 text, the length of the file; [`HsLexer`](str/HsLexer.md) makes it tokens, each with the
 comments, pragmas and white space before it; [`HsLayout`](str/HsLayout.md) is the Report's
 layout algorithm, run a token at a time as [`HsParser`](str/HsParser.md) pulls it, so that a
@@ -66,7 +67,7 @@ as text. [`HsSource`](str/HsSource.md) holds spans and the front end's errors, [
 Report's classes of characters.
 
 A module is read and checked under its language (the haskell2010
-roadmap's M4, D4 to D10): [`HsLanguage`](str/HsLanguage.md) is its edition, Haskell 98 or
+roadmap's D4 to D10): [`HsLanguage`](str/HsLanguage.md) is its edition, Haskell 98 or
 Haskell 2010, and the set of rhc's features it has, resolved once from the
 command line's setting and the module's header as GHC resolves them, which
 every stage asks of the module it is working on, never of the run, and a

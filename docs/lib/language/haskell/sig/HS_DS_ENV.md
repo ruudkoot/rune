@@ -1,6 +1,6 @@
 # signature HS_DS_ENV
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; **HS_DS_ENV**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **HS_DS_ENV**
 
 |  |  |
 | --- | --- |

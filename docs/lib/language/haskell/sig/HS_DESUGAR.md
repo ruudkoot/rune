@@ -1,6 +1,6 @@
 # signature HS_DESUGAR
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; **HS_DESUGAR**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **HS_DESUGAR**
 
 |  |  |
 | --- | --- |

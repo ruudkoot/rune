@@ -1,6 +1,6 @@
 # Structures and what they implement
 
-[Haskell 98 front end](README.md)
+[Haskell front end](README.md)
 
 Every public structure of the library, with the signature it says it implements. Each has a page of
 its own, which shows its members with the types it gives them; the signature's page says what they

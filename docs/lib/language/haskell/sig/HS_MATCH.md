@@ -1,6 +1,6 @@
 # signature HS_MATCH
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; **HS_MATCH**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **HS_MATCH**
 
 |  |  |
 | --- | --- |

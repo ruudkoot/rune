@@ -1,6 +1,6 @@
 # structure HsHeader
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **HsHeader**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **HsHeader**
 
 |  |  |
 | --- | --- |

@@ -1,6 +1,6 @@
 # signature HS_KINDS
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; **HS_KINDS**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **HS_KINDS**
 
 |  |  |
 | --- | --- |

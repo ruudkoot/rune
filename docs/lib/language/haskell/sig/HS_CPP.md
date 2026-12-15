@@ -1,6 +1,6 @@
 # signature HS_CPP
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; **HS_CPP**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **HS_CPP**
 
 |  |  |
 | --- | --- |

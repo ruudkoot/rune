@@ -1,6 +1,6 @@
 # signature HS_LAYOUT
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; **HS_LAYOUT**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **HS_LAYOUT**
 
 |  |  |
 | --- | --- |

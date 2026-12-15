@@ -1,6 +1,6 @@
 # signature HS_INFER
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; **HS_INFER**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **HS_INFER**
 
 |  |  |
 | --- | --- |

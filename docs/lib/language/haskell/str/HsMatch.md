@@ -1,6 +1,6 @@
 # structure HsMatch
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **HsMatch**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **HsMatch**
 
 |  |  |
 | --- | --- |

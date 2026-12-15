@@ -1,6 +1,6 @@
 # structure HsDerive
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **HsDerive**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **HsDerive**
 
 |  |  |
 | --- | --- |

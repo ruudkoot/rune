@@ -1,6 +1,6 @@
 # signature HS_DS_CORE
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; **HS_DS_CORE**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **HS_DS_CORE**
 
 |  |  |
 | --- | --- |

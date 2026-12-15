@@ -1,6 +1,6 @@
 # signature CORE_SIMPLIFY
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; **CORE_SIMPLIFY**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **CORE_SIMPLIFY**
 
 |  |  |
 | --- | --- |
