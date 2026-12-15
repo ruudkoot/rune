@@ -1783,7 +1783,7 @@ seventeen modules a program may import, by `bin/rhc --dump-names` of
 `All2010.hs`, which imports each, are the Report's (`exports.tsv`, 650
 pairs from the pristine's export lists and T10's synopses) and Data.String's,
 which is base 4.3's (2 pairs, M22's OverloadedStrings), but for those a
-row marks with the later milestone that brings them (M14); `compile`,
+row marks with a later milestone (none since M14); `compile`,
 `All2010` on Core's interpreter and on the VM, its output and its status;
 `chars`, Data.Char's predicates over every code point against their
 definitions over `generalCategory`, and `isSpace` against Unicode's
@@ -2099,25 +2099,27 @@ A difference fails its job unless a line of the file `EXPECT`
 
     DECISION | ITEM-GLOB | PARTS | reason
 
-DECISION one of the roadmap's decided exceptions (`D6`, `D8`, `D11`, `D13a`,
-`D21`, `D22`, `D26`, `D29`, `D42`, `D43`, `D44`, `D46`, `D47`, `M18` for the
-two checker defects of the owner's answer 2, and `M31a` for the merge of
-master that moved rhc's bytecode), ITEM-GLOB a glob of *Expectations* over
-the items, and PARTS those the line lets move, by commas, or `*`. Each
-decision may move only its own parts at all: D11 `stderr` alone, its hint
-line, never a verdict or a byte; D6 `stdout` alone, the printed pragmas; D22
-and D29 the `fingerprint` alone, their primitives; D42 `bytes` and
-`entries`, rhc's code and its library's snapshot, by its parts (a) to (c)
-and (e), a `Bool` case of a default alone made its alternative once; D43
-`status`, `stderr` and `bytes`, main's type before Rule 2; D44 `status`,
-`stderr` and `bytes`, a cast through a boxed newtype, whose programs 98's
-lint refused before; D46 `status`, `stderr` and `bytes`, a record update of
-a type whose parameter no updated field has, whose programs Core's check
-refused before; D47 `status`, `stderr` and `bytes`, a data type's parameter
-whose kind a later declaration of its group or its context fixes, whose
-programs Core's check refused before; a line that asks more is refused, and
-a decision not in the list is refused too, since a move no decision names is
-the owner's. So the D11 change of M5 runs with a file of one line,
+DECISION one of the roadmap's decided exceptions (`D6`, `D8`, `D11`,
+`D13a`, `D21`, `D22`, `D26`, `D29`, `D42`, `D43`, `D44`, `D45`, `D46`,
+`D47`, `M18` for the two checker defects of the owner's answer 2, and
+`M31a` for the merge of master that moved rhc's bytecode), ITEM-GLOB a
+glob of *Expectations* over the items, and PARTS those the line lets move,
+by commas, or `*`. Each decision may move only its own parts at all: D11
+`stderr` alone, its hint line, never a verdict or a byte; D6 `stdout`
+alone, the printed pragmas; D22 and D29 the `fingerprint` alone, their
+primitives; D42 `bytes` and `entries`, rhc's code and its library's
+snapshot, by its parts (a) to (c) and (e), a `Bool` case of a default
+alone made its alternative once; D43 `status`, `stderr` and `bytes`, main's
+type before Rule 2; D44 `status`, `stderr` and `bytes`, a cast through a
+boxed newtype, whose programs 98's lint refused before; D45 `bytes` and
+`entries`, the shared runtime layer's move; D46 `status`, `stderr` and
+`bytes`, a record update of a type whose parameter no updated field has,
+whose programs Core's check refused before; D47 `status`, `stderr` and
+`bytes`, a data type's parameter whose kind a later declaration of its
+group or its context fixes, whose programs Core's check refused before; a
+line that asks more is refused, and a decision not in the list is refused
+too, since a move no decision names is the owner's. So the D11 change
+of M5 runs with a file of one line,
 
     D11 | errors/* | stderr | the hint line in 98's refusals
 
@@ -2228,7 +2230,9 @@ take their features' rows out: M8's 33 of pattern guards (E1's Delta 3), M9's 8 
 declarations with condition 6, `foreign` reserved, White_Space, and fixity resolution with 10.5's productions (Deltas
 7 and 10), each with a program of `tests/hs2010` where 98's is not shared. Three rows that say a program is refused,
 `dec.note.patbind.npk.h2010`, `exp.parse.letnonassoc.h2010` and `lay.parseerror.fixity.h2010`, test `reject`, as
-2010 has no deviation for the last two (98's R1 and R9 are its text).
+2010 has no deviation for the last two (98's R1 and R9 are its text). M14a's commit after its merge takes the 178
+rows of `Data.Bits`, `Data.Int` and `Data.Word` (chapters 15, 18 and 23, and 19's of `Ix` at their types) out of
+`Planned` with its 11 programs, 61 jobs, about 64 s of CPU in `make check`'s tiers and 102 s nightly.
 
 G2's audit (the roadmap's Status) took the 2,123 rows whose programs passed on the tip out of `Planned`, and its
 follow-up, by the lead's rulings on it, the rows no milestone holds. The 254 `removed-in-2010` rows are `Removed`, and
