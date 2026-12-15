@@ -58,6 +58,12 @@
    module between them is a change of the descriptor alone. *)
 structure RhcLibrary =
 struct
+  (* a refusal of the command line's, which rhc says as it says
+     RhcOptions.Usage (RhcMain.main): the library's own, as BasisManifest's
+     is rune's, since the mutants of names (tests/runner/hsnames.sml) build
+     this file with the renamer and not RhcOptions *)
+  exception Usage of string
+
   type descriptor = {names : HsLibraryNames.t, language : HsLanguage.t,
                      sources : {dir : string, modules : string list option} list,
                      hidden : string list, leaves : (string * string list) list, modules : string list}
@@ -222,7 +228,7 @@ struct
             " bytes, are none of Rune's targets'"
         | NONE => "the VM gives none of its facts"
     in
-      raise RhcOptions.Usage ("the C ABI of the host, --ffi-profile=native, is none rhc knows (" ^ facts ^ "), and " ^
+      raise Usage ("the C ABI of the host, --ffi-profile=native, is none rhc knows (" ^ facts ^ "), and " ^
                               "Haskell 2010's Foreign.* need one: name one with --ffi-profile=P, one of " ^
                               String.concatWith ", " (List.map #1 profiles))
     end
