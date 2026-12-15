@@ -318,7 +318,7 @@ struct
        {name = "xmllint", probe = "test -x /usr/bin/xmllint", hint = "install xmllint (apt: libxml2-utils)"}]
     @ Hosts.capabilities @ Native.capabilities @ Heap.capabilities @ ScenarioJobs.capabilities @ GMPJobs.capabilities @ TerminalJobs.capabilities
     @ [{name = "grep-pcre", probe = "printf LIST | grep -P '^LIST$'", hint = "GNU grep with PCRE for LAWS_PROGRAMS"}]
-    @ HsLang.capabilities @ HsSyntax.capabilities @ HsOracles.capabilities @ HsLazyPorts.capabilities @ PlChecks.capabilities @ ScmChecks.capabilities @ HsOracles2010.capabilities
+    @ HsLang.capabilities @ HsSyntax.capabilities @ HsOracles.capabilities @ HsLazyPorts.capabilities @ PlChecks.capabilities @ ScmChecks.capabilities @ HsOracles2010.capabilities @ HsFfiJobs.capabilities
 
   (* each file of expectations read by the one engine (docs/testing.md,
      Expectations): it parses, and its skips name programs that are there.

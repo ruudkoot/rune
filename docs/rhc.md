@@ -1086,9 +1086,10 @@ invalid value equal to none, itself among them. `errnoToIOError` makes rhc's own
 IOError of a system's error, as a failing `openFile` raises: its kind by
 the error's name (`ENOENT` and `ENOTDIR` does not exist, `EACCES`, `EPERM`
 and `EROFS` permission, ...) and its text the location and the system's
-message, `chdir: No such file or directory`
-(`lib.foreigncerror.geterrno_guards`). `Foreign.C` re-exports the three
-modules of C, as 25 says.
+message, `fopen: No such file or directory`
+(`lib.foreigncerror.geterrno_guards`; the guards' retries over `EINTR`
+and `EAGAIN`, on Linux, `tests/hs/ffi/programs/Errno`). `Foreign.C`
+re-exports the three modules of C, as 25 says.
 
 ## Where rhc departs from the Report
 

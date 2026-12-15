@@ -2776,7 +2776,12 @@ pointers as addresses, their order, difference and alignment, and one
 read from memory (`environ`); and a peek a gigabyte past `getenv`'s
 string, a segmentation fault, status 139 (`FarPeek`); and chapter 8's
 examples, `strlen` with its `CSize` and `sin` over `CDouble`, imported as
-the chapter writes them (`Report8`).
+the chapter writes them (`Report8`); and `Foreign.C.Error`'s guards over
+errno set through glibc's `__errno_location`, `EINTR` and `EAGAIN` among
+them, so that their retries are taken (`Errno`). A program's `requires`,
+if it has one, names the capabilities it runs only where the host has, as
+`Test.requires` does: `Errno`'s is `linux`, since `__errno_location` is
+the name of Linux's C libraries alone (`doctor` probes it, `uname -s`).
 `hs/ffi/refused/NAME` compiles each program of
 `tests/hs/ffi/refused` a unit at a time and `--whole`: both print its
 `expected`, a refusal (8.4.2's types and visibility across units, 8.5.1's
@@ -2824,10 +2829,15 @@ module at their constructors. `Foreign.C.String`'s 58 rows have one,
 `strlen`, `strchr` and `wcslen`, whose lines hold under every profile, three
 of them not GHC 9.4.7's, whose base has left 2010's Latin-1 for the
 locale's encoding (docs/rhc.md, *C strings and errno*); and
-`Foreign.C.Error`'s 149 one, `lib.foreigncerror.geterrno_guards`, errno
-after C's own `chdir` fails and errno set through glibc's
-`__errno_location` before a call that sets none, so that its lines are any
-Linux's, and GHC's.
+`Foreign.C.Error`'s 149 one, `lib.foreigncerror.geterrno_guards`, which
+runs wherever the suite does, the Windows builds' too, and has no pointer
+to errno of its own: errno as C's own `fopen` of no file (`ENOENT`) and
+`strtol` of a number too large (`ERANGE`) leave it, and as `resetErrno`
+leaves it before calls that set none, the guards over `fopen`'s failure,
+their paths and successes, and their retries, which `ENOENT` does not
+take, so that its lines are any system's, and GHC's. The retries taken,
+over `EINTR` and `EAGAIN`, which no portable call of C gives, are
+`hs/ffi/programs/Errno`'s, on Linux.
 
 ## rprolog's tests
 
