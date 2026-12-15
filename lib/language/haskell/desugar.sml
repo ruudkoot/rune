@@ -349,7 +349,7 @@ struct
          | NONE => lambda (env, List.map (patType env) ps, NONE, ps, b))
     | A.ELet (ds, b) => localBindings (env, ds, fn env' => exp (env', want) b)
     | A.EIf (c, t, f) => C.ifBool (exp (env, SOME boolTy) c, exp (env, want) t, exp (env, want) f)
-    | A.ECase (s, alts) => caseOf (env, want, s, alts)
+    | A.ECase (s, alts) => caseOf (env, want, span, s, alts)
     | A.EDo ss => doBlock (env, want, span, ss)
     | A.ETuple es =>
         let
@@ -575,20 +575,33 @@ struct
       C.lam (ListPair.map Core.ValBinder (names, ptys), m)
     end
 
-  and caseOf (env, want, s, alts) =
-    let
-      val scrut =
-        exp (env, NONE) s
-        handle Untyped _ =>
-          (case List.mapPartial (fn A.Alt (_, p, _) => (SOME (patType env p) handle Untyped _ => NONE)) alts of
-             t :: _ => exp (env, SOME t) s
-           | [] => raise Untyped ("a case's scrutinee at " ^ #file (A.spanOfExp s) ^ ":" ^ Int.toString (#start (A.spanOfExp s))))
-    in
-      C.atom (scrut, fn (a, t) =>
-        Mt.guarded (env, [(a, C.lazyTy t)],
-                    List.map (fn A.Alt (_, p, r) => (([p], fn (env', fl) => rhs (env', want, r, fl)), arms (want, [p], r))) alts,
-                    fn t => C.fail ("exn_pattern", "no match in a case", t)))
-    end
+  (* A `case` of no alternatives (EmptyCase): its scrutinee forced, through
+     every newtype at its head, then a match that fails, at the type the
+     checker gave the `case` where nothing wants one *)
+  and caseOf (env, want, span, s, []) =
+      let
+        val t =
+          case (want, V.records ("case", span)) of
+            (SOME t, _) => t
+          | (NONE, E.Mono ty :: _) => V.ty env ty
+          | (NONE, _) => bug "a case of no alternatives and no type"
+      in
+        C.forceRep (exp (env, NONE) s, fn () => C.fail ("exn_pattern", "no match in a case", t))
+      end
+    | caseOf (env, want, _, s, alts) =
+      let
+        val scrut =
+          exp (env, NONE) s
+          handle Untyped _ =>
+            (case List.mapPartial (fn A.Alt (_, p, _) => (SOME (patType env p) handle Untyped _ => NONE)) alts of
+               t :: _ => exp (env, SOME t) s
+             | [] => raise Untyped ("a case's scrutinee at " ^ #file (A.spanOfExp s) ^ ":" ^ Int.toString (#start (A.spanOfExp s))))
+      in
+        C.atom (scrut, fn (a, t) =>
+          Mt.guarded (env, [(a, C.lazyTy t)],
+                      List.map (fn A.Alt (_, p, r) => (([p], fn (env', fl) => rhs (env', want, r, fl)), arms (want, [p], r))) alts,
+                      fn t => C.fail ("exn_pattern", "no match in a case", t)))
+      end
 
   and rhs (env, want, A.Rhs (_, x), fl) =
     case x of
@@ -1416,9 +1429,9 @@ struct
                           Core.Con (x, List.map Core.TVar ps, List.map Core.Var xs)))
     end
 
-  (* what is reached from main: the values, by name, each made when it is
-     first reached, in the order of `vals` *)
-  fun reachable (vals : (string * Core.ty option * (unit -> C.texp)) list) =
+  (* what is reached from main and the names `roots`: the values, by name,
+     each made when it is first reached, in the order of `vals` *)
+  fun reachable (vals : (string * Core.ty option * (unit -> C.texp)) list, roots : string list) =
     let
       val table = List.foldl (fn ((x, t, mk), m) => M.insert (m, x, (t, mk))) M.empty vals
       val made : Core.decl M.map ref = ref M.empty
@@ -1440,7 +1453,7 @@ struct
                  SOME n => (made := M.insert (!made, x, tupleFunction (x, n)); tuples := x :: !tuples)
                | NONE => ())
     in
-      visit "main";
+      List.app visit ("main" :: roots);
       List.mapPartial (fn (x, _, _) => M.find (!made, x)) vals @ List.mapPartial (fn x => M.find (!made, x)) (List.rev (!tuples))
     end
 
@@ -2243,10 +2256,10 @@ struct
       go (first, groups, [])
     end
 
-  (* the program the units make: what main reaches of their values, and
-     the types those name *)
-  fun linked (units : made list) =
-    let val vals = reachable (List.concat (List.map #values units))
+  (* the program the units make: what main and `roots` reach of their
+     values, and the types those name *)
+  fun linked (units : made list, roots : string list) =
+    let val vals = reachable (List.concat (List.map #values units), roots)
     in reachableTypes (List.concat (List.map #types units), vals) @ vals end
 
   (* the units' groups that are the library's, and the program's *)
@@ -2254,13 +2267,14 @@ struct
     let val ids = idsOf (List.filter (fn m => isLibrary m = library) modules)
     in List.filter (fn g => List.exists (fn id => M.member (ids, id)) g) groups end
 
-  fun program {modules : module_ list, groups, infer, evidence, derived, prelude, entity, runtime, leaves, main} =
+  fun program {modules : module_ list, groups, infer, evidence, derived, prelude, entity, runtime, leaves, main, roots} =
     let
       val () = begin {modules = modules, infer = infer, evidence = evidence, prelude = prelude, entity = entity,
                       runtime = runtime}
     in
       linked (unitsOf {first = true, groups = groups, modules = modules, derived = derived, leaves = leaves,
-                       entity = entity, main = SOME main})
+                       entity = entity, main = SOME main},
+              roots)
     end
 
   (* ---- The library's units, once, and a program's ---- *)
@@ -2289,7 +2303,7 @@ struct
       val units = unitsOf {first = false, groups = groupsOf (modules, groups, false), modules = modules, derived = derived,
                            leaves = [], entity = entity, main = SOME main}
     in
-      linked (#units lib @ units)
+      linked (#units lib @ units, [])
     end
 
   (* ---- A unit made whole, for a unit file (B's driver) ---- *)

@@ -1862,7 +1862,7 @@ ffi.callconv.optional	8.4.1	cplusplus, dotnet, jvm and stdcall are optional; if 
 ffi.callconv.unknown	8.4.1	A calling convention the implementation does not support is refused	static	reject	implied; only ccall and stdcall have semantics (T10:6853)	hand	Supported			-	new
 ffi.ccall.required	8.4.1	An implementation must implement the C calling convention ccall	static	accept	T10:6828	hand	Supported			-	new
 ffi.type.arity	8.4.2	A foreign type at1 -> ... -> atn -> rt gives the external entity arity n	static	accept		hand	Supported			-	new
-ffi.type.basic	8.4.2	The basic foreign types are Char, Int, Double, Float, Bool, Int8-Int64, Word8-Word64, Ptr a, FunPtr a and StablePtr a	static	accept	T10:6860-6863; Partial until M16d: `StablePtr a`, which Foreign.StablePtr brings	hand	Partial			-	new
+ffi.type.basic	8.4.2	The basic foreign types are Char, Int, Double, Float, Bool, Int8-Int64, Word8-Word64, Ptr a, FunPtr a and StablePtr a	static	accept	T10:6860-6863	hand	Supported			-	new
 ffi.type.grammar	8.4.2	ftype -> frtype | fatype -> ftype; frtype -> fatype | (); fatype -> qtycon atype1 ... atypek	syntax	accept	T10:6866-6872	hand	Supported	N25		-	new
 ffi.type.marshal.abstract	8.4.2	A newtype exported abstractly cannot be marshalled outside its defining module	static	reject	T10:6905-6911	hand	Supported			-	new
 ffi.type.marshal.arg	8.4.2	An argument type must be marshallable: basic, a synonym expanding to one, or a newtype whose constructor is visible and whose representation is marshallable	static	reject	T10:6893-6905	hand	Supported			-	new
@@ -4347,43 +4347,43 @@ lib.foreignctypes.inst.storablecfloat	28.1.3	instance Storable CFloat exists and
 lib.foreignctypes.data.cfile	28.1.4	data CFile is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
 lib.foreignctypes.data.cfpos	28.1.4	data CFpos is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
 lib.foreignctypes.data.cjmpbuf	28.1.4	data CJmpBuf is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
-lib.foreignforeignptr.export.finalizerenvptr	29	module Foreign.ForeignPtr exports FinalizerEnvPtr	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignforeignptr.export.finalizerptr	29	module Foreign.ForeignPtr exports FinalizerPtr	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignforeignptr.export.foreignptr	29	module Foreign.ForeignPtr exports ForeignPtr	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignforeignptr.data.foreignptr	29.1	data ForeignPtr a is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignforeignptr.inst.eqforeignptra	29.1	instance Eq (ForeignPtr a) exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignforeignptr.inst.ordforeignptra	29.1	instance Ord (ForeignPtr a) exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignforeignptr.inst.showforeignptra	29.1	instance Show (ForeignPtr a) exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignforeignptr.type.finalizerenvptr	29.1	type FinalizerEnvPtr env a = FunPtr (Ptr env -> Ptr a -> IO ()) is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignforeignptr.type.finalizerptr	29.1	type FinalizerPtr a = FunPtr (Ptr a -> IO ()) is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignforeignptr.addforeignptrfinalizer	29.1.1	addForeignPtrFinalizer :: FinalizerPtr a -> ForeignPtr a -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignforeignptr.addforeignptrfinalizerenv	29.1.1	addForeignPtrFinalizerEnv :: FinalizerEnvPtr env a -> Ptr env -> ForeignPtr a -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignforeignptr.export.addforeignptrfinalizer	29.1.1	module Foreign.ForeignPtr exports addForeignPtrFinalizer	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignforeignptr.export.addforeignptrfinalizerenv	29.1.1	module Foreign.ForeignPtr exports addForeignPtrFinalizerEnv	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignforeignptr.export.finalizeforeignptr	29.1.1	module Foreign.ForeignPtr exports finalizeForeignPtr	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignforeignptr.export.newforeignptr	29.1.1	module Foreign.ForeignPtr exports newForeignPtr	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignforeignptr.export.newforeignptrenv	29.1.1	module Foreign.ForeignPtr exports newForeignPtrEnv	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignforeignptr.export.newforeignptru	29.1.1	module Foreign.ForeignPtr exports newForeignPtr_	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignforeignptr.export.withforeignptr	29.1.1	module Foreign.ForeignPtr exports withForeignPtr	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignforeignptr.finalizeforeignptr	29.1.1	finalizeForeignPtr :: ForeignPtr a -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignforeignptr.newforeignptr	29.1.1	newForeignPtr :: FinalizerPtr a -> Ptr a -> IO (ForeignPtr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignforeignptr.newforeignptrenv	29.1.1	newForeignPtrEnv :: FinalizerEnvPtr env a -> Ptr env -> Ptr a -> IO (ForeignPtr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignforeignptr.newforeignptru	29.1.1	newForeignPtr_ :: Ptr a -> IO (ForeignPtr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignforeignptr.withforeignptr	29.1.1	withForeignPtr :: ForeignPtr a -> (Ptr a -> IO b) -> IO b, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignforeignptr.castforeignptr	29.1.2	castForeignPtr :: ForeignPtr a -> ForeignPtr b, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignforeignptr.export.castforeignptr	29.1.2	module Foreign.ForeignPtr exports castForeignPtr	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignforeignptr.export.touchforeignptr	29.1.2	module Foreign.ForeignPtr exports touchForeignPtr	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignforeignptr.export.unsafeforeignptrtoptr	29.1.2	module Foreign.ForeignPtr exports unsafeForeignPtrToPtr	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignforeignptr.touchforeignptr	29.1.2	touchForeignPtr :: ForeignPtr a -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignforeignptr.unsafeforeignptrtoptr	29.1.2	unsafeForeignPtrToPtr :: ForeignPtr a -> Ptr a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignforeignptr.export.mallocforeignptr	29.1.3	module Foreign.ForeignPtr exports mallocForeignPtr	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignforeignptr.export.mallocforeignptrarray	29.1.3	module Foreign.ForeignPtr exports mallocForeignPtrArray	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignforeignptr.export.mallocforeignptrarray0	29.1.3	module Foreign.ForeignPtr exports mallocForeignPtrArray0	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignforeignptr.export.mallocforeignptrbytes	29.1.3	module Foreign.ForeignPtr exports mallocForeignPtrBytes	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignforeignptr.mallocforeignptr	29.1.3	mallocForeignPtr :: Storable a => IO (ForeignPtr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignforeignptr.mallocforeignptrarray	29.1.3	mallocForeignPtrArray :: Storable a => Int -> IO (ForeignPtr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignforeignptr.mallocforeignptrarray0	29.1.3	mallocForeignPtrArray0 :: Storable a => Int -> IO (ForeignPtr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignforeignptr.mallocforeignptrbytes	29.1.3	mallocForeignPtrBytes :: Int -> IO (ForeignPtr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
+lib.foreignforeignptr.export.finalizerenvptr	29	module Foreign.ForeignPtr exports FinalizerEnvPtr	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignforeignptr.export.finalizerptr	29	module Foreign.ForeignPtr exports FinalizerPtr	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignforeignptr.export.foreignptr	29	module Foreign.ForeignPtr exports ForeignPtr	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignforeignptr.data.foreignptr	29.1	data ForeignPtr a is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignforeignptr.inst.eqforeignptra	29.1	instance Eq (ForeignPtr a) exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignforeignptr.inst.ordforeignptra	29.1	instance Ord (ForeignPtr a) exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignforeignptr.inst.showforeignptra	29.1	instance Show (ForeignPtr a) exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignforeignptr.type.finalizerenvptr	29.1	type FinalizerEnvPtr env a = FunPtr (Ptr env -> Ptr a -> IO ()) is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignforeignptr.type.finalizerptr	29.1	type FinalizerPtr a = FunPtr (Ptr a -> IO ()) is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignforeignptr.addforeignptrfinalizer	29.1.1	addForeignPtrFinalizer :: FinalizerPtr a -> ForeignPtr a -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignforeignptr.addforeignptrfinalizerenv	29.1.1	addForeignPtrFinalizerEnv :: FinalizerEnvPtr env a -> Ptr env -> ForeignPtr a -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignforeignptr.export.addforeignptrfinalizer	29.1.1	module Foreign.ForeignPtr exports addForeignPtrFinalizer	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignforeignptr.export.addforeignptrfinalizerenv	29.1.1	module Foreign.ForeignPtr exports addForeignPtrFinalizerEnv	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignforeignptr.export.finalizeforeignptr	29.1.1	module Foreign.ForeignPtr exports finalizeForeignPtr	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignforeignptr.export.newforeignptr	29.1.1	module Foreign.ForeignPtr exports newForeignPtr	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignforeignptr.export.newforeignptrenv	29.1.1	module Foreign.ForeignPtr exports newForeignPtrEnv	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignforeignptr.export.newforeignptru	29.1.1	module Foreign.ForeignPtr exports newForeignPtr_	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignforeignptr.export.withforeignptr	29.1.1	module Foreign.ForeignPtr exports withForeignPtr	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignforeignptr.finalizeforeignptr	29.1.1	finalizeForeignPtr :: ForeignPtr a -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignforeignptr.newforeignptr	29.1.1	newForeignPtr :: FinalizerPtr a -> Ptr a -> IO (ForeignPtr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignforeignptr.newforeignptrenv	29.1.1	newForeignPtrEnv :: FinalizerEnvPtr env a -> Ptr env -> Ptr a -> IO (ForeignPtr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignforeignptr.newforeignptru	29.1.1	newForeignPtr_ :: Ptr a -> IO (ForeignPtr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignforeignptr.withforeignptr	29.1.1	withForeignPtr :: ForeignPtr a -> (Ptr a -> IO b) -> IO b, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignforeignptr.castforeignptr	29.1.2	castForeignPtr :: ForeignPtr a -> ForeignPtr b, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignforeignptr.export.castforeignptr	29.1.2	module Foreign.ForeignPtr exports castForeignPtr	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignforeignptr.export.touchforeignptr	29.1.2	module Foreign.ForeignPtr exports touchForeignPtr	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignforeignptr.export.unsafeforeignptrtoptr	29.1.2	module Foreign.ForeignPtr exports unsafeForeignPtrToPtr	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignforeignptr.touchforeignptr	29.1.2	touchForeignPtr :: ForeignPtr a -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignforeignptr.unsafeforeignptrtoptr	29.1.2	unsafeForeignPtrToPtr :: ForeignPtr a -> Ptr a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignforeignptr.export.mallocforeignptr	29.1.3	module Foreign.ForeignPtr exports mallocForeignPtr	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignforeignptr.export.mallocforeignptrarray	29.1.3	module Foreign.ForeignPtr exports mallocForeignPtrArray	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignforeignptr.export.mallocforeignptrarray0	29.1.3	module Foreign.ForeignPtr exports mallocForeignPtrArray0	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignforeignptr.export.mallocforeignptrbytes	29.1.3	module Foreign.ForeignPtr exports mallocForeignPtrBytes	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignforeignptr.mallocforeignptr	29.1.3	mallocForeignPtr :: Storable a => IO (ForeignPtr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignforeignptr.mallocforeignptrarray	29.1.3	mallocForeignPtrArray :: Storable a => Int -> IO (ForeignPtr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignforeignptr.mallocforeignptrarray0	29.1.3	mallocForeignPtrArray0 :: Storable a => Int -> IO (ForeignPtr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignforeignptr.mallocforeignptrbytes	29.1.3	mallocForeignPtrBytes :: Int -> IO (ForeignPtr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.foreignmarshal.export.unsafelocalstate	30	module Foreign.Marshal exports unsafeLocalState	module	accept	export with no 98 row	generated	Supported			-	new
 lib.foreignmarshal.unsafelocalstate	30	unsafeLocalState :: IO a -> a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.foreignmarshalalloc.alloca	31.1.1	alloca :: Storable a => (Ptr a -> IO b) -> IO b, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
@@ -4539,20 +4539,20 @@ lib.foreignptr.intptrtoptr	35.3	intPtrToPtr :: IntPtr -> Ptr a, with the meaning
 lib.foreignptr.ptrtointptr	35.3	ptrToIntPtr :: Ptr a -> IntPtr, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.foreignptr.ptrtowordptr	35.3	ptrToWordPtr :: Ptr a -> WordPtr, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.foreignptr.wordptrtoptr	35.3	wordPtrToPtr :: WordPtr -> Ptr a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
-lib.foreignstableptr.export.stableptr	36	module Foreign.StablePtr exports StablePtr	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignstableptr.castptrtostableptr	36.1	castPtrToStablePtr :: Ptr () -> StablePtr a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignstableptr.caststableptrtoptr	36.1	castStablePtrToPtr :: StablePtr a -> Ptr (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignstableptr.data.stableptr	36.1	data StablePtr a is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignstableptr.derefstableptr	36.1	deRefStablePtr :: StablePtr a -> IO a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignstableptr.export.castptrtostableptr	36.1	module Foreign.StablePtr exports castPtrToStablePtr	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignstableptr.export.caststableptrtoptr	36.1	module Foreign.StablePtr exports castStablePtrToPtr	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignstableptr.export.derefstableptr	36.1	module Foreign.StablePtr exports deRefStablePtr	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignstableptr.export.freestableptr	36.1	module Foreign.StablePtr exports freeStablePtr	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignstableptr.export.newstableptr	36.1	module Foreign.StablePtr exports newStablePtr	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignstableptr.freestableptr	36.1	freeStablePtr :: StablePtr a -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignstableptr.inst.eqstableptra	36.1	instance Eq (StablePtr a) exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignstableptr.inst.storablestableptra	36.1	instance Storable (StablePtr a) exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignstableptr.newstableptr	36.1	newStablePtr :: a -> IO (StablePtr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
+lib.foreignstableptr.export.stableptr	36	module Foreign.StablePtr exports StablePtr	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignstableptr.castptrtostableptr	36.1	castPtrToStablePtr :: Ptr () -> StablePtr a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignstableptr.caststableptrtoptr	36.1	castStablePtrToPtr :: StablePtr a -> Ptr (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignstableptr.data.stableptr	36.1	data StablePtr a is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignstableptr.derefstableptr	36.1	deRefStablePtr :: StablePtr a -> IO a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignstableptr.export.castptrtostableptr	36.1	module Foreign.StablePtr exports castPtrToStablePtr	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignstableptr.export.caststableptrtoptr	36.1	module Foreign.StablePtr exports castStablePtrToPtr	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignstableptr.export.derefstableptr	36.1	module Foreign.StablePtr exports deRefStablePtr	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignstableptr.export.freestableptr	36.1	module Foreign.StablePtr exports freeStablePtr	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignstableptr.export.newstableptr	36.1	module Foreign.StablePtr exports newStablePtr	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignstableptr.freestableptr	36.1	freeStablePtr :: StablePtr a -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignstableptr.inst.eqstableptra	36.1	instance Eq (StablePtr a) exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignstableptr.inst.storablestableptra	36.1	instance Storable (StablePtr a) exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignstableptr.newstableptr	36.1	newStablePtr :: a -> IO (StablePtr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.foreignstorable.alignment	37	alignment :: a -> Int, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.foreignstorable.class.storable	37	class Storable a is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
 lib.foreignstorable.export.storable	37	module Foreign.Storable exports Storable	module	accept	export with no 98 row	generated	Supported			-	new
@@ -4591,7 +4591,7 @@ lib.foreignstorable.inst.storableint64	37	instance Storable Int64 exists and beh
 lib.foreignstorable.inst.storableint8	37	instance Storable Int8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.foreignstorable.inst.storableintptr	37	instance Storable IntPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.foreignstorable.inst.storableptra	37	instance Storable (Ptr a) exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
-lib.foreignstorable.inst.storablestableptra	37	instance Storable (StablePtr a) exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
+lib.foreignstorable.inst.storablestableptra	37	instance Storable (StablePtr a) exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.foreignstorable.inst.storableword	37	instance Storable Word exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.foreignstorable.inst.storableword16	37	instance Storable Word16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.foreignstorable.inst.storableword32	37	instance Storable Word32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new

@@ -20,6 +20,9 @@ struct
      fields, by its key (RecordWildCards) *)
   val language = ref (HsLanguage.ofEdition HsLanguage.Haskell98)
   val theFieldsOf : (string -> string list option) ref = ref (fn _ => NONE)
+  (* the names a refused `..` of the top level would have bound (topWild),
+     whose uses say nothing more *)
+  val refusedWild : unit M.map ref = ref M.empty
   (* what the Prelude's implicit import would have put in scope where
      NoImplicitPrelude left it out (D11's hint) *)
   val theWithheld : Mo.entity list ref = ref []
@@ -108,22 +111,25 @@ struct
 
   (* A name in an expression, a pattern's head or a type: a local first,
      where it is an unqualified variable, then what the module's scope has,
-     but a field without its selector, which names no value *)
+     but a field without its selector, which names no value; a name a
+     refused `..` would have bound, quietly nothing *)
   fun resolve (space, env : env, n as A.Name (a, q as {qual, name})) : A.name * Mo.entity option =
     if qual = "" andalso builtin name then (n, NONE)
     else
       case (if qual = "" andalso space = Mo.Value then M.find (env, name) else NONE) of
         SOME u => (A.Name (a, {qual = "", name = u}), NONE)
       | NONE =>
-          case List.partition isLabel (candidates (space, q)) of
-            (l :: _, []) =>
-              (err (#span a, "`" ^ A.nameText q ^ "` is a field of `" ^ (case parentOf l of SOME p => #name p | NONE => "?") ^
-                             "` without its selector (NoFieldSelectors), which names it in a record's construction, " ^
-                             "pattern or update alone" ^
-                             (if #home l = !home then "\n" ^ HsLanguage.hint (!language, HsLanguage.One "FieldSelectors")
-                              else ""));
-               (n, NONE))
-          | (_, es) => chosen (space, n, es)
+          if qual = "" andalso space = Mo.Value andalso M.member (!refusedWild, name) then (n, NONE)
+          else
+            case List.partition isLabel (candidates (space, q)) of
+              (l :: _, []) =>
+                (err (#span a, "`" ^ A.nameText q ^ "` is a field of `" ^ (case parentOf l of SOME p => #name p | NONE => "?") ^
+                               "` without its selector (NoFieldSelectors), which names it in a record's construction, " ^
+                               "pattern or update alone" ^
+                               (if #home l = !home then "\n" ^ HsLanguage.hint (!language, HsLanguage.One "FieldSelectors")
+                                else ""));
+                 (n, NONE))
+            | (_, es) => chosen (space, n, es)
 
   fun value (env, n) = #1 (resolve (Mo.Value, env, n))
   fun tyName n = #1 (resolve (Mo.Type, M.empty, n))
@@ -273,13 +279,15 @@ struct
 
   (* The fields `C {..}` stands for (RecordWildCards): C's, in order, but
      those `named` before the `..`, each in scope by its name, qualified or
-     not, with its name; NONE where C has no fields. *)
+     not, with its name; NONE where C has no fields, `C {}` declared or not,
+     as GHC 9.4.7 has it. *)
   fun wildFields (con : Mo.entity option, named : string list) =
     case con of
       NONE => SOME []
     | SOME c =>
         case !theFieldsOf (Mo.key c) of
           NONE => NONE
+        | SOME [] => NONE
         | SOME names =>
             SOME (List.mapPartial
                     (fn n =>
@@ -464,6 +472,57 @@ struct
   fun boundOver (env : env, env' : env) =
     List.mapPartial (fn (k, v) => if M.find (env, k) = SOME v then NONE else SOME (k, v)) (M.listItems env')
 
+  (* Whether a pattern cannot fail, as QualifiedDo asks before it names
+     `M.fail`, as GHC 9.4.7's renamer asks it (isIrrefutableHsPat, before
+     it knows constructors): a variable, `_`, `~p`, and of patterns that
+     cannot fail, `x@p`, `(p)`, `p :: t` and a tuple; a constructor's
+     pattern, `()` and one its type's only constructor among them, can. *)
+  fun cannotFail (A.P (_, x)) =
+    case x of
+      A.PVar _ => true
+    | A.PWild => true
+    | A.PLazy _ => true
+    | A.PAs (_, p) => cannotFail p
+    | A.PParen p => cannotFail p
+    | A.PSig (p, _) => cannotFail p
+    | A.PTuple ps => List.all cannotFail ps
+    | _ => false
+
+  (* `M.do {ss}` (QualifiedDo): 3.14's translation with `M`'s `>>=`, `>>`
+     and `fail`, each named only where the translation uses it, as GHC has
+     it: `M.do {e} = e`, `M.do {e; ss} = (M.>>) e (M.do {ss})`, `M.do {p <-
+     e; ss} = (M.>>=) e (\p -> M.do {ss})` where `p` cannot fail, else
+     `(M.>>=) e (\case {p -> M.do {ss}; _ -> M.fail "..."})`, and `M.do {let
+     ds; ss} = let ds in M.do {ss}` *)
+  fun qualDo (q, ss) =
+    let
+      fun qualified (sa, n) =
+        let val A.Name (na, _) = madeName (sa, n)
+        in madeE (sa, A.EVar (A.Name (na, {qual = q, name = n}))) end
+      val message = "pattern match failure in do expression"
+      fun failing sa =
+        apply (qualified (sa, "fail"),
+               [madeE (sa, A.ELit (A.Lit (made sa, A.LString (List.map Char.ord (explode message), "\"" ^ message ^ "\""))))])
+      fun go ss =
+        case ss of
+          [A.S (_, A.SExp e)] => e
+        | A.S (sa, A.SExp e) :: rest => apply (qualified (sa, ">>"), [e, go rest])
+        | A.S (sa, A.SBind (p, e)) :: rest =>
+            let
+              val k =
+                if cannotFail p then madeE (sa, A.ELam ([p], go rest))
+                else
+                  madeE (sa, A.ELamCase [A.Alt (made sa, p, A.Rhs (made sa, A.Plain (go rest, NONE))),
+                                         A.Alt (made sa, madeP (sa, A.PWild), A.Rhs (made sa, A.Plain (failing sa, NONE)))])
+            in
+              apply (qualified (sa, ">>="), [e, k])
+            end
+        | A.S (sa, A.SLet ds) :: rest => madeE (sa, A.ELet (ds, go rest))
+        | [] => raise Fail "HsRename: a qualified `do` whose last statement is no expression"
+    in
+      go ss
+    end
+
   (* ---- expressions ---- *)
 
   fun exp env (A.E (a, x)) =
@@ -584,6 +643,11 @@ struct
             A.ELet ([step, stop], madeE (a, A.EComp (exp outer e, [gen])))
           end
       (* `(e op)`: `op e` (PostfixOperators) *)
+      (* `if | g1 -> e1 ... | gn -> en` (MultiWayIf): `case () of _ | g1 ->
+         e1 ... | gn -> en`, its guards a function's (M8's) *)
+      | A.EMultiIf gs =>
+          A.ECase (madeCon (a, "()"), [alt env (A.Alt (made a, madeP (a, A.PWild), A.Rhs (made a, A.Guarded (gs, NONE))))])
+      | A.EQualDo (q, ss) => let val A.E (_, x') = exp env (qualDo (q, ss)) in x' end
       | A.EPostfixSec (e, q) =>
           let
             val f = case qop env q of
@@ -1118,14 +1182,16 @@ struct
 
   (* A record's `..` in a pattern binding of the top level, or of a class
      or an instance, refused, and the pattern without it: the names it
-     binds are the module's, which are known before its records' fields *)
+     binds are the module's, which are known before its records' fields.
+     Those it would have bound are noted, so that their uses say nothing
+     more (refusedWild). *)
   fun topWild ds =
     let
       fun wild (A.P (_, x)) =
         case x of
-          A.PRec (_, fs) =>
+          A.PRec (c, fs) =>
             (case List.find (fn (_, A.P (_, A.PRecWild)) => true | _ => false) fs of
-               SOME (d, _) => SOME d
+               SOME (d, _) => SOME (d, c, fs)
              | NONE => List.foldl (fn ((_, p), found) => case found of SOME _ => found | NONE => wild p) NONE fs)
         | A.PCon (_, ps) => wilds ps
         | A.PTuple ps => wilds ps
@@ -1160,9 +1226,11 @@ struct
         case x of
           A.DPat (p, r) =>
             (case wild p of
-               SOME dots =>
+               SOME (dots, c, fs) =>
                  (err (spanOf dots, "a record's `..` in a pattern binding of the top level, a class or an instance, which " ^
                                     "rhc does not support: what it binds is the module's own (RecordWildCards)");
+                  List.app (fn (_, l) => refusedWild := M.insert (!refusedWild, l, ()))
+                    (getOpt (wildFields (quietCon c, namedBefore fs), []));
                   A.D (a, A.DPat (strip p, r)))
              | NONE => d)
         | A.DClass (cx, c, vs, SOME body) => A.D (a, A.DClass (cx, c, vs, SOME (List.map one body)))
@@ -1176,8 +1244,8 @@ struct
              : renamed =
     let
       val () = (errors := []; counter := 0; localFix := M.empty; home := id; theScope := scope; theDefOf := defOf;
-                language := lang; theFieldsOf := fieldsOf; theWithheld := withheld; theQualifiers := NONE;
-                madeStop := #stop (#span a))
+                language := lang; theFieldsOf := fieldsOf; theWithheld := withheld; refusedWild := M.empty;
+                theQualifiers := NONE; madeStop := #stop (#span a))
       val decls = topWild decls
       val () = checkTop decls
       val decls' = List.map topDecl decls
@@ -1186,7 +1254,7 @@ struct
                     errors = List.rev (!errors)}
     in
       errors := []; localFix := M.empty; theScope := M.empty; theDefOf := (fn _ => NONE); theFieldsOf := (fn _ => NONE);
-      theWithheld := []; theQualifiers := NONE;
+      refusedWild := M.empty; theWithheld := []; theQualifiers := NONE;
       result
     end
 

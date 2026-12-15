@@ -123,6 +123,12 @@ struct
     | A.EPun => leafLine (a, "EPun")
     | A.ERecWild => leafLine (a, "ERecWild")
     | A.ETyApp (e, t) => line (a, "ETyApp", fn () => (exp e; case t of SOME t => ty t | NONE => leafLine (A.noAnn, "wildcard")))
+    | A.EMultiIf gs => line (a, "EMultiIf", fn () => List.app guard gs)
+    | A.EQualDo (q, ss) => line (a, "EQualDo " ^ q, fn () => List.app stmt ss)
+
+  and guard (A.Guard (ga, [A.S (_, A.SExp g)], e)) = line (ga, "Guard", fn () => (exp g; exp e))
+    (* a guard of qualifiers (2010's 3.13): each a statement *)
+    | guard (A.Guard (ga, qs, e)) = line (ga, "Guard", fn () => (List.app stmt qs; exp e))
 
   and fields fs = List.app (fn (f, e) => line (A.noAnn, "field " ^ nameText f, fn () => exp e)) fs
 
@@ -139,9 +145,7 @@ struct
       A.Plain (e, w) => line (a, "Plain", fn () => (exp e; opt ("where", fn ds => List.app decl ds, w)))
     | A.Guarded (gs, w) =>
         line (a, "Guarded", fn () =>
-          (List.app (fn A.Guard (ga, [A.S (_, A.SExp g)], e) => line (ga, "Guard", fn () => (exp g; exp e))
-                      (* a guard of qualifiers (2010's 3.13): each a statement *)
-                      | A.Guard (ga, qs, e) => line (ga, "Guard", fn () => (List.app stmt qs; exp e))) gs;
+          (List.app guard gs;
            opt ("where", fn ds => List.app decl ds, w)))
 
   and funlhs (A.F (a, x)) =

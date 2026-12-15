@@ -321,6 +321,7 @@ struct
         | ("arr_read", [a, i, _]) => Return (VUTuple (Vector.fromList [cell world, Array.sub (arrOf a, int i)]))
         | ("arr_size", [a]) => Return (VInt (Array.length (arrOf a)))
         | ("con_tag", [x]) => (case value x of VCon (t, _) => Return (VInt t) | _ => stuck "con_tag of what is no constructor's")
+        | ("stable_cast", [x]) => Return (value x)
 
         | ("exn_pattern", _) => Return (exn ("PatternMatchFail", str (one args)))
         | ("exn_kind", _) => (case exnOf (one args) of VExn (k, _, _) => Return (VInt k) | _ => stuck "exn_kind")

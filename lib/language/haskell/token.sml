@@ -10,8 +10,9 @@ struct
     | CHAR of int * string | STRING of int list * string
     | LPAREN | RPAREN | COMMA | SEMI | LBRACKET | RBRACKET | BACKQUOTE | LBRACE | RBRACE
     | DOTDOT | COLON | DCOLON | EQUALS | BACKSLASH | BAR | LARROW | RARROW | AT | TILDE | DARROW
-    | CASE | CLASS | DATA | DEFAULT | DERIVING | DO | ELSE | IF | IMPORT | IN | INFIX
+    | CASE | CLASS | DATA | DEFAULT | DERIVING | ELSE | IF | IMPORT | IN | INFIX
     | INFIXL | INFIXR | INSTANCE | LET | MODULE | NEWTYPE | OF | THEN | TYPE | WHERE | UNDERSCORE
+    | DO of string option
     | FOREIGN | BANG
     | PREFIXMINUS
     | VLBRACE | VSEMI | VRBRACE
@@ -32,7 +33,7 @@ struct
         #"c" => (case s of "case" => SOME CASE | "class" => SOME CLASS | _ => NONE)
       | #"d" =>
           (case s of
-             "data" => SOME DATA | "default" => SOME DEFAULT | "deriving" => SOME DERIVING | "do" => SOME DO
+             "data" => SOME DATA | "default" => SOME DEFAULT | "deriving" => SOME DERIVING | "do" => SOME (DO NONE)
            | _ => NONE)
       | #"e" => if s = "else" then SOME ELSE else NONE
       | #"i" =>
@@ -73,7 +74,7 @@ struct
     | BACKSLASH => "\\" | BAR => "|" | LARROW => "<-" | RARROW => "->"
     | AT => "@" | TILDE => "~" | DARROW => "=>"
     | CASE => "case" | CLASS => "class" | DATA => "data"
-    | DEFAULT => "default" | DERIVING => "deriving" | DO => "do"
+    | DEFAULT => "default" | DERIVING => "deriving" | DO NONE => "do" | DO (SOME m) => qual (m, "do")
     | ELSE => "else" | IF => "if" | IMPORT => "import" | IN => "in"
     | INFIX => "infix" | INFIXL => "infixl" | INFIXR => "infixr"
     | INSTANCE => "instance" | LET => "let" | MODULE => "module"

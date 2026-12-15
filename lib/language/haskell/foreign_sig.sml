@@ -61,7 +61,7 @@ sig
     | Floating of int                          (* `Float` (9) and `Double` (10) *)
     | Character                                (* `Char`: an unsigned 32 bits, its code point *)
     | Boolean                                  (* `Bool`: a C int, 0 or 1 (8.6's HsBool) *)
-    | Pointer                                  (* `Ptr a` and `FunPtr a` *)
+    | Pointer                                  (* `Ptr a`, `FunPtr a` and `StablePtr a` *)
 
   (* `code b` is RuneForeign's type code of `b`: 1 to 8 the integers of 8
      to 64 bits, signed and unsigned in turn, 9 float, 10 double, 11 a
@@ -78,9 +78,12 @@ sig
      library's module `m` defines.
 
      They are `Ptr` and `FunPtr`, which PreludeRuntime2010 defines and
-     Foreign.Ptr exports (M15), and the `IntN` and `WordN` of Data.Int
-     and Data.Word (M14), `Word64` PreludeRuntime2010's, which Data.Word
+     Foreign.Ptr exports (M15), `StablePtr`, Foreign.StablePtr's, passed
+     as an address too (M16), and the `IntN` and `WordN` of Data.Int and
+     Data.Word (M14), `Word64` PreludeRuntime2010's, which Data.Word
      exports. The checker and HsLint pass an integral one only where an
-     Int holds it, which `Int64` and `Word64` it does not (64 bits). *)
+     Int holds it, which `Int64` and `Word64` it does not (64 bits); an
+     `&` import's type is a `Ptr` or a `FunPtr`, not a `StablePtr`
+     (8.5.1). *)
   val libraryBasic : string * string -> basic option
 end

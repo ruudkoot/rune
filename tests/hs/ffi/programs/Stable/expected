@@ -1,0 +1,12 @@
+a Haskell string, through memmove
+(True,True,True)
+[Just 3,Nothing,Just 7,Just 0]
+[1,2,3]
+(8,8,True)
+an unevaluated value held and freed
+820
+'q'
+deRefStablePtr of one freed: deRefStablePtr: a stable pointer the table does not hold
+freeStablePtr of one freed: freeStablePtr: a stable pointer the table does not hold
+deRefStablePtr of nullPtr's: deRefStablePtr: a stable pointer the table does not hold
+status 0

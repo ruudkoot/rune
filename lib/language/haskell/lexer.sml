@@ -576,7 +576,16 @@ struct
                        let val v = scanIdent ()
                        in
                          case T.reservedId v of
-                           SOME _ => restore ()
+                           (* `M.do` is one lexeme, a `do` of the module `M`'s
+                              operations, where the language has QualifiedDo,
+                              asked here, where it is written, and not of every
+                              file; Haskell 2010 reads it as `M`, `.` and `do`
+                              (2.4, a reserved identifier is never qualified) *)
+                           SOME (T.DO NONE) =>
+                             if HsLanguage.has (language, HsLanguage.QualifiedDo) then
+                               emit (T.DO (SOME modname), a, sl, sc, b)
+                             else restore ()
+                         | SOME _ => restore ()
                          | NONE =>
                              (* a reserved identifier is never qualified: `foreign` where it is one *)
                              if foreign andalso v = "foreign" then restore ()

@@ -690,6 +690,30 @@ desugarer see Haskell 2010 alone:
   context, a `forall`, an existential type variable or a result of other
   types is refused: GADTs and ExistentialQuantification are the roadmap's
   M25. `--print-exact` gives such a declaration back as it was written.
+- MultiWayIf: `if | g1 -> e1 ... | gn -> en` is `case () of _ | g1 -> e1
+  ... | gn -> en`, its guards a function's (3.13; a pattern guard where
+  PatternGuards is on), bottom where none holds. As GHC has it, the guards
+  open a layout context at the first `|` that has no semicolons: a line
+  at its column goes on with the guard before it, and a line further left,
+  or a token it cannot take, ends it. In braces, `if { | g1 -> e1 | g2 ->
+  e2 }`, the guards have no semicolons either.
+- QualifiedDo: `M.do`, one lexeme as `M.x` is, is a `do` block whose
+  `>>=`, `>>` and `fail` are those `M` names, by 3.14's translation, each
+  named only where it is used: `M.do {e}` is `e`, a `let` is a `let`, and
+  `fail` is named only for a pattern that can fail, which, as GHC 9.4.7's
+  renamer has it, is any but a variable, `_`, `~p`, and a tuple, `x@p`,
+  `(p)` or `p :: t` of them: a constructor's pattern can fail, `()`'s
+  among them. Under BlockArguments it is an argument as `do` is. Without
+  it `M.do` is `M`, `.` and `do` (2.4), the Report's reading, which GHC
+  refuses in every mode.
+
+EmptyCase, off in both editions until `-X` or a header names it, allows a
+`case` of no alternatives, `case e of {}`, and with LambdaCase a `\case`
+(not a `\cases`, as in GHC). It forces `e`, through every newtype at its
+head, and then fails to match; it has any type, which the checker gives
+the desugarer where nothing else does, so that a type with no
+constructors (EmptyDataDecls, 4.2.1) has its absurd:
+`absurd v = case v of {}`.
 
 GHC's names of records, off in both editions until `-X` or a header names
 them, are the renamer's, which writes a record's fields as the Report's:
@@ -709,9 +733,10 @@ them, are the renamer's, which writes a record's fields as the Report's:
   named before it and in scope by any name, which in a pattern binds the
   variable of its name, and in a construction is the variable of its name
   where a local binds one, a parameter or a `let`'s, the field otherwise
-  left out. It is refused in an update, for a constructor declared
-  without fields, and, unlike GHC, in a pattern binding of the top level,
-  a class or an instance, whose variables would be the module's own.
+  left out. It is refused in an update, for a constructor of no fields,
+  `C {}` too, as GHC 9.4.7 has it, and, unlike GHC, in a pattern binding
+  of the top level, a class or an instance, whose variables would be the
+  module's own; the uses of those it would have bound say nothing more.
 
 KindSignatures, off in both editions until `-X` or a header names it, lets
 the head of a `data`, `newtype`, `type` or `class` declaration give a type
@@ -924,8 +949,10 @@ class (M22), and `Data.Kind`, whose `Type` is the kind of types (M19). The
 below), its M16b `Foreign.C.Types` (*C types and profiles*, below), its
 M16c1 `Foreign.Marshal` with its `Array`, `Error` and `Utils`, its M16c2
 `Foreign.C.String`, `Foreign.C.Error` and `Foreign.C` (*C strings and
-errno*, below), and the rest of M16c and M16d the others; a program imports them,
-and the snapshot holds none of them, since their units are a profile's. The
+errno*, below), and its M16d `Foreign.ForeignPtr` and `Foreign.StablePtr`
+(*Pointers and memory*); `Foreign`, which re-exports them, is the rest of
+M16c. A program imports them, and the snapshot holds none of them, since
+their units are a profile's. The
 snapshot holds its units beside 98's (*The snapshot*, above), so a 2010
 program takes them as a 98 program takes 98's. Its `Data.Char` is Unicode's: `generalCategory` and the
 predicates over it, and `isSpace` Unicode's White_Space property (D26). The
@@ -998,8 +1025,9 @@ brings `Foreign.Ptr`, `Foreign.Storable` and `Foreign.Marshal.Alloc`, its
 M16b `Foreign.C.Types` (*C types and profiles*, below), its M16c1
 `Foreign.Marshal`, `Foreign.Marshal.Array`, `Foreign.Marshal.Error` and
 `Foreign.Marshal.Utils`, and its M16c2 `Foreign.C.String`,
-`Foreign.C.Error` and `Foreign.C` (*C strings and errno*, below); the rest
-are its M16c and M16d.
+`Foreign.C.Error` and `Foreign.C` (*C strings and errno*, below), and its
+M16d `Foreign.ForeignPtr` and `Foreign.StablePtr` (*Pointers and memory*,
+below); `Foreign` is the rest of its M16c.
 
 ## C types and profiles
 
@@ -1132,6 +1160,51 @@ callback's pointer result. Core's interpreter reaches D29's primitives
 through `src/rhc/address.sml`, rhc's one unit annotated `allowAddress`
 ([ffi/addresses.md](ffi/addresses.md), *The interpreter's door*).
 
+A `ForeignPtr` (29; the roadmap's M16d) is an address and a cell of its
+finalizers, which `castForeignPtr` shares; a finalizer is C's function at
+its address, called through a `dynamic` import. rhc's collector runs no
+finalizer (D30's B): a ForeignPtr's finalizers run when
+`finalizeForeignPtr` is called on it, or else when the program ends, after
+`main` returns, after it raises an exception no handler takes, or at
+`exitWith`, each once: a ForeignPtr's the newest first, as base runs them,
+and of the ForeignPtrs the newest first. One a finalizer raises does not
+stop the rest: `finalizeForeignPtr` raises again the first, once the rest
+have run, and the end of the program drops it. The run at the end is a
+list of actions of `PreludeRuntime2010`'s, which `Foreign.ForeignPtr`
+registers its table with: a program whose modules include
+`Foreign.ForeignPtr`, the units its link takes, has Core's `main`, the
+desugarer's wrapper of its `main`, run that `main` under `rtMain`, which
+runs the list after it returns or raises (`RhcDesugar.atExit`), and
+`exitWith` runs it before it ends the program. That is the one criterion,
+the program's modules, the same by units, whole, from a store and with
+`--no-store`, and not what Core reaches, before or after the simplifier: a
+program that imports `Foreign.ForeignPtr` and names nothing of it runs
+under `rtMain` too, and any other program's `main` is the wrapper as it was
+(`hs/ffi/ending`). Standard output is flushed before the finalizers run, so
+that what the program wrote comes before what a finalizer's C writes, and
+C's own buffers are flushed by the process's normal end, C's `exit`, both
+VMs' and Core's interpreter's (`tests/hs/ffi/programs/Finalizers`,
+`FinalizersExit`, `FinalizersRaise`). An end that is the VM's own, a fatal
+error (a peek in the null page) or a signal, runs none. `mallocForeignPtr`
+and its kin are base's portable ones, C's `malloc` with `finalizerFree`,
+so their memory is freed at `finalizeForeignPtr` or at the end;
+`touchForeignPtr` does nothing.
+
+A `StablePtr a` (36; D30's (i)) is the number of a slot of a table of
+values in Haskell (`share/rhc/haskell2010/Foreign/StablePtr.hs`), a newtype
+of `Word64` as an address is: 8.4.2's basic foreign type, passed to C and
+back as a pointer, as an argument, a result or a pointer's bytes of
+memory, the profile's (`Storable`'s), and `castStablePtrToPtr` gives an address of the same bits,
+which `castPtrToStablePtr` takes back. Slot 0 holds nothing, so that no
+StablePtr is `nullPtr`'s. A value is held unevaluated, in a box at `()`'s
+type, which Core's primitive `stable_cast` (Mid's `unsafe_cast`) gives back
+at the value's own type; a freed slot is used again, and the table doubles
+where none is free. A value the program never frees is held until it ends.
+`deRefStablePtr` and `freeStablePtr` of a number the table does not hold, a
+freed one among them, raise an IOError, where 36.1 leaves them undefined
+(`tests/hs/ffi/programs/Stable`). An `&` import's type is a `Ptr` or a
+`FunPtr`, not a `StablePtr` (8.5.1).
+
 ## C strings and errno
 
 `Foreign.C.String`'s C strings are Latin-1, as base 4.3's are: the
@@ -1220,8 +1293,9 @@ where no default does: `--eta=ghc` breaks `seq` on a partial application
   what it was; a hint is given only where rhc refuses already. rhc hints at
   n+k patterns, pattern guards, `then` and `else` after a semicolon, a data
   declaration with no constructors, `foreign import`, dotted module names
-  and 4.5.1's signatures (R21), and at tuple sections, `\case`, a pun in
-  a record's braces, a second branch of a comprehension, an existential's
+  and 4.5.1's signatures (R21), and at tuple sections, `\case`, a `case`
+  or `\case` of no alternatives, a multi-way `if`, a pun in a record's
+  braces, a second branch of a comprehension, an existential's
   `forall`, GADT syntax, a record's `..` in a pattern or a construction,
   deriving strategies, standalone deriving, `via`, the classes only an
   extension derives, a deriving strategy or a type of no constructor that
@@ -1260,8 +1334,7 @@ where no default does: `--eta=ghc` breaks `seq` on a partial application
   most of its features are the haskell2010 roadmap's later milestones; no
   hierarchical module names but by `--dotted-names` or in a module of
   Haskell 2010, and no module of a library but the Report's: of `Foreign`'s
-  only `Foreign.Ptr`, `Foreign.Storable`, `Foreign.C` with its three and
-  `Foreign.Marshal` with its four, no `IORef`, no concurrency.
+  modules every one but `Foreign` itself, no `IORef`, no concurrency.
 - Optimise a unit with what its imports export: the Core simplifier and
   the strictness analysis work on a program's Core whole, and the
   unfoldings and strictness signatures a unit can write (`--unfoldings`)

@@ -346,7 +346,15 @@ struct
       | A.EPrefixNeg e => (tk ("-", Prefix); exp e)
       | A.EPun => ()
       | A.ERecWild => kw ".."
-      | A.ETyApp (e, t) => (exp e; tk ("@", Prefix); case t of SOME t => ty t | NONE => kw "_"))
+      | A.ETyApp (e, t) => (exp e; tk ("@", Prefix); case t of SOME t => ty t | NONE => kw "_")
+      (* in braces in every print but the exact one, which has the
+         source's tokens, so that an inner one's guards end where its
+         braces do (MultiWayIf) *)
+      | A.EMultiIf gs =>
+          (kw "if"; kw "{";
+           List.app (fn A.Guard (ga, qs, e) => node ga (fn () => (kw "|"; commas stmt qs; kw "->"; exp e))) gs;
+           kw "}")
+      | A.EQualDo (q, ss) => (kw (q ^ ".do"); block (ss, stmt)))
 
   and fields fs =
     (kw "{"; commas (fn (f, A.E (_, A.EPun)) => var f | (_, e as A.E (_, A.ERecWild)) => exp e | (f, e) => (var f; kw "="; exp e)) fs;

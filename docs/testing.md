@@ -2290,9 +2290,12 @@ of the table serve the flat `pat`, rules (t) to (v) of pattern guards and the LA
 of two signed variables of unequal contexts, which 4.5.5 refuses before 4.5.2) and `mod.preludemods.98` (an import of
 PreludeIO refused, pinning N23); and of the five programs of `tests/hs` that failed in 2010 mode, `mod.exp.trailing`
 is no longer shared, its import after `{ ;` now seen, with a 2010 copy, and four are named in `unshared.tsv`, their
-rows' other programs passing. Its new programs of `tests/hs2010/lang` are named apart from 98's (`NAME_h2010`, or a
-2010 row's id), and `tests/hs/lang-nightly.txt` lists them, nightly by the lead's word on the budget: the 2010 clause
-families stood near D41's 2,259 s in `make check`.
+rows' other programs passing. Two more are named there since M19g, `lex.names.infix` and `ty.form.infix.none_use`,
+whose operator in a type 2010 refuses at the same place with D11's message (TypeOperators would allow it) where 98
+reads the end of the module: their 2010 copies (`NAME_h2010` in `tests/hs2010/errors`) hold 2010's message. Its new
+programs of `tests/hs2010/lang` are named apart from 98's (`NAME_h2010`, or a 2010 row's id), and
+`tests/hs/lang-nightly.txt` lists them, nightly by the lead's word on the budget: the 2010 clause families stood
+near D41's 2,259 s in `make check`.
 
 **Pattern guards in the trees** (`tests/runner/hsguards.sml`, `hs2010/guards/*`; the roadmap's D14). At `-O2` a
 clause's pattern guard `p <- v` of a variable of its patterns is a test of Sestoft's tree (`HsMatch.guarded`), and
@@ -2386,6 +2389,12 @@ ExplicitForAll and `⊸`, an unterminated multiline string and a tab inside one.
 NoImplicitPrelude's (`noimplicitprelude*`, M19b): a module that imports no Prelude,
 its own names of the Prelude's, and the syntax the Report gives by the Prelude's classes still the Prelude's; X1's
 probe refused, each name not in scope with the hint of ImplicitPrelude; and the same names ambiguous without it.
+Those of M19e's expression names: EmptyCase's (`emptycase.*`) absurd of a type of no
+constructors, its scrutinee forced and its match failing, and its refusals, `\cases` among them; MultiWayIf's
+(`multiwayif.*`) layout and guards, GHC's ParserMultiWayIf, T10807 and DsMultiWayIf, braces without semicolons, and a
+pattern guard refused in 98 mode without PatternGuards; QualifiedDo's (`qualifieddo.*`) blocks of a logger of no Monad
+instance and of a module of no `fail`, GHC's qdorun004, `fail` named for a constructor's pattern, `M.do` as a block
+argument, and its probe (`qualifieddo.probe.off` against `qualifieddo.probe.on`).
 
 ## rhc's Core
 
@@ -2789,14 +2798,29 @@ string, a segmentation fault, status 139 (`FarPeek`); chapter 8's
 examples, `strlen` with its `CSize` and `sin` over `CDouble`, imported as
 the chapter writes them (`Report8`); `Foreign.C.Error`'s guards over
 errno set through glibc's `__errno_location`, `EINTR` and `EAGAIN` among
-them, so that their retries are taken (`Errno`); and `Foreign.Marshal`'s
+them, so that their retries are taken (`Errno`); `Foreign.Marshal`'s
 modules over C, an array of `withArrayLen` sorted by `qsort`, `frexp`'s
 exponent through `with` under `unsafeLocalState`, `memcpy` and `memmove`
 under `copyArray` and `moveArray`, and the identities `alloca` takes all
-released (`ForeignMarshal`). A program's `requires`, if it has one, names
-the capabilities it runs only where the host has, as `Test.requires` does:
-`Errno`'s is `linux`, since `__errno_location` is the name of Linux's C
-libraries alone (`doctor` probes it, `uname -s`).
+released (`ForeignMarshal`); and M16d's
+`Foreign.ForeignPtr` and `Foreign.StablePtr`: finalizers, C's `puts` and
+`fputs` at their addresses and a wrapper's, at `finalizeForeignPtr` and
+at the end of the program after `main` returns (`Finalizers`), at
+`exitWith` (`FinalizersExit`) and after an exception no handler takes
+(`FinalizersRaise`), each after what the program wrote; and a `StablePtr`
+through C as an argument and a result, as `bsearch`'s key to a wrapper's
+comparator, and through memory (`Stable`). A program's `requires`, if
+it has one, names the capabilities it runs only where the host has, as
+`Test.requires` does: `Errno`'s is `linux`, since `__errno_location` is
+the name of Linux's C libraries alone (`doctor` probes it, `uname -s`).
+`hs/ffi/ending/NAME` holds each program of `tests/hs/ffi/ending` to the
+criterion of the end's run (rhc.md, *Pointers and memory*), its file
+`ending` saying whether its modules include `Foreign.ForeignPtr`: its
+Core by units and `--whole` names `rtMain` exactly then, its bytecode by
+units with `--no-store`, into a store and from that store, the link
+taken, is the same bytes, and it runs to its `expected`, from the store
+and `--whole` (`Used`, `Imported`, which names nothing of the module,
+and `Without`).
 `hs/ffi/refused/NAME` compiles each program of
 `tests/hs/ffi/refused` a unit at a time and `--whole`: both print its
 `expected`, a refusal (8.4.2's types and visibility across units, 8.5.1's
@@ -2858,7 +2882,14 @@ and its `Array`, `Error` and `Utils`, have four
 `lib.foreignmarshalerror.throwifneg_results`,
 `lib.foreignmarshalutils.with_values`,
 `lib.foreignmarshal.unsafelocalstate_pure`) and one of `accept`
-(`lib.foreignmarshalarray.export.mallocarray_imported`).
+(`lib.foreignmarshalarray.export.mallocarray_imported`). M16d's,
+`Foreign.ForeignPtr`'s and `Foreign.StablePtr`'s, with `Storable
+(StablePtr a)` and 8.4.2's `StablePtr a` (`ffi.type.basic`), have two
+(`lib.foreignforeignptr.finalizeforeignptr_order`, a finalizer left to the
+end of the program among them, and
+`lib.foreignstableptr.newstableptr_roundtrip`), whose output is GHC
+9.4.7's, and one of `accept`
+(`lib.foreignforeignptr.export.foreignptr_imported`).
 
 ## rprolog's tests
 

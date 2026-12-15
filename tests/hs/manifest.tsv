@@ -1056,7 +1056,7 @@ errors/der.static.impossible	1	e3b0c44298fc1c14	f6f7d51db1f7d401
 errors/der.superclass	1	e3b0c44298fc1c14	9a50ad6b29c8922f
 errors/der.tree.nobounded	1	e3b0c44298fc1c14	62dcbbafc9afddf8
 errors/der.tree.noenum	1	e3b0c44298fc1c14	a56c4db8c0046ea6
-errors/exp.case.atleastone	1	e3b0c44298fc1c14	cc74a5c233d4e1eb
+errors/exp.case.atleastone	1	e3b0c44298fc1c14	e92e6e0914dfa41e
 errors/exp.case.atleastonebody	1	e3b0c44298fc1c14	ed9d95640ba6bc15
 errors/exp.case.gd.exp0	1	e3b0c44298fc1c14	2ec1e5ce46eccca2
 errors/exp.case.type.bodies	1	e3b0c44298fc1c14	60e47801009e8814
@@ -1446,7 +1446,7 @@ errors/std.ord.super	1	e3b0c44298fc1c14	0fdf7174f20ac67a
 errors/std.text.function.show	1	e3b0c44298fc1c14	5b69c50ff437840b
 errors/std.tuple.noinst	1	e3b0c44298fc1c14	6830c822a595e068
 errors/std.tuple.pair.only	1	e3b0c44298fc1c14	768fa2cb2d9ea251
-errors/syn.r.alts.empty	1	e3b0c44298fc1c14	52d151c5deb4f84a
+errors/syn.r.alts.empty	1	e3b0c44298fc1c14	0779462628c4d257
 errors/syn.r.cdecl.nopattern	1	e3b0c44298fc1c14	21f7941ac0c0e3bb
 errors/syn.r.comp.oneq	1	e3b0c44298fc1c14	72de6d36d4206b37
 errors/syn.r.context.position_class	1	e3b0c44298fc1c14	a43a272d015739ad

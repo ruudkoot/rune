@@ -1667,6 +1667,16 @@ struct
                                                  | _ => raise Fail "tag_con")
                    end
                | _ => raise Fail "CoreToMid: tag_con's types")
+          | "stable_cast" =>
+              (* the value as one of the other type, unchanged: Mid's
+                 unsafe_cast between the two values' types *)
+              (case tys of
+                 [a, b] =>
+                   atomSlots (env, atoms, ps, fn [x] =>
+                                                 out (valTy env b, "(prim unsafe_cast " ^ x ^ " : (" ^ valTy env a ^ ") -> ("
+                                                                   ^ valTy env b ^ "))")
+                                               | _ => raise Fail "stable_cast")
+               | _ => raise Fail "CoreToMid: stable_cast's types")
           | "double_neg" => mid ("real_neg", "real -> real")
           | "double_eq" => mid ("real_eq", r2 ^ " -> bool")
           | "double_ne" => notOf ("real_eq", r2 ^ " -> bool")

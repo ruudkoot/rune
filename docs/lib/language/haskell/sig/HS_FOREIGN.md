@@ -186,7 +186,7 @@ A basic foreign type (8.4.2), as a value of it is passed.
 | <a name="con-floating"></a>`Floating` | `int` | `Float` (9) and `Double` (10) |
 | <a name="con-character"></a>`Character` |  | `Char`: an unsigned 32 bits, its code point |
 | <a name="con-boolean"></a>`Boolean` |  | `Bool`: a C int, 0 or 1 (8.6's HsBool) |
-| <a name="con-pointer"></a>`Pointer` |  | `Ptr a` and `FunPtr a` |
+| <a name="con-pointer"></a>`Pointer` |  | `Ptr a`, `FunPtr a` and `StablePtr a` |
 
 ### <a name="val-code"></a>`code`
 
@@ -219,10 +219,13 @@ val libraryBasic : string * string -> basic option
 library's module `m` defines.
 
 They are `Ptr` and `FunPtr`, which PreludeRuntime2010 defines and
-Foreign.Ptr exports (M15), and the `IntN` and `WordN` of Data.Int
-and Data.Word (M14), [`Word64`](../../../basis/str/Word64.md) PreludeRuntime2010's, which Data.Word
+Foreign.Ptr exports (M15), `StablePtr`, Foreign.StablePtr's, passed
+as an address too (M16), and the `IntN` and `WordN` of Data.Int and
+Data.Word (M14), [`Word64`](../../../basis/str/Word64.md) PreludeRuntime2010's, which Data.Word
 exports. The checker and HsLint pass an integral one only where an
-Int holds it, which [`Int64`](../../../basis/str/Int64.md) and [`Word64`](../../../basis/str/Word64.md) it does not (64 bits).
+Int holds it, which [`Int64`](../../../basis/str/Int64.md) and [`Word64`](../../../basis/str/Word64.md) it does not (64 bits); an
+`&` import's type is a `Ptr` or a `FunPtr`, not a `StablePtr`
+(8.5.1).
 
 ---
 
