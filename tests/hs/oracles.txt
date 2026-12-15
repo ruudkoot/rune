@@ -614,10 +614,11 @@ mhs | limits/L13_functor_either::h10probe | HOST-BUG | reject: MicroHs has Funct
 g10 | hackage/blas-hs-0.1.1.0/library::h10 | HOST-BUG | accept: g10's ninth limit: the shim exports CFloat and CDouble with their constructors, which the Report exports abstractly (T10 28), so import Foreign.C (CFloat(CFloat)) is taken; E8 recorded the refusal of the shim before that change of 2026-11-21, and re-asked only the candidates with a foreign declaration
 
 # D40's switch (M20) on: the filter reads a Hackage component's cabal flags as Cabal resolves the component on the
-# host (HsFilter.cabalFlags) and keeps it out of every oracle for an option the harness does not take, where E8,
-# which read no cabal flags, judged it: a harness gap, not the oracle's; the 39 components of the same lines of
-# tests/hs/rhc-corpus2010.txt (the lead's ruling of 2026-12-15; whether the filter takes -optP-D and -optP-U, which
-# would change D40's rule, is the owner's to decide)
+# host (HsFilter.cabalFlags) and keeps it out of every oracle for an option the harness does not take, where E8, which
+# read no cabal flags, judged it: a harness gap, not the oracle's; the 39 components of the same lines of
+# tests/hs/rhc-corpus2010.txt, and crypton's and cryptonite's libraries, which are no rows of rhc's, for their own
+# unconditional ghc-options -optc-O3 (the lead's rulings of 2026-12-15; whether the filter takes -optP-D and -optP-U,
+# which would change D40's rule, is the owner's to decide)
 g10 | hackage/GLURaw-2.0.0.5/library::h10 | RUNE-DEV | filtered: option:-optP-DCALLCONV=ccall, which D40's switch reads from the component's cabal flags, as Cabal resolves them on the host, and the filter does not take; E8 read no cabal flags and recorded accept
 gbase | hackage/GLURaw-2.0.0.5/library::h10 | RUNE-DEV | filtered: option:-optP-DCALLCONV=ccall, which D40's switch reads from the component's cabal flags, as Cabal resolves them on the host, and the filter does not take; E8 read no cabal flags and recorded accept
 gext | hackage/GLURaw-2.0.0.5/library::h10ext | RUNE-DEV | filtered: option:-optP-DCALLCONV=ccall, which D40's switch reads from the component's cabal flags, as Cabal resolves them on the host, and the filter does not take; E8 read no cabal flags and recorded accept
@@ -634,6 +635,14 @@ g10 | hackage/OpenGLRaw-3.3.4.1/library::h10 | RUNE-DEV | filtered: option:-optP
 gbase | hackage/OpenGLRaw-3.3.4.1/library::h10 | RUNE-DEV | filtered: option:-optP-DCALLCONV=ccall, which D40's switch reads from the component's cabal flags, as Cabal resolves them on the host, and the filter does not take; E8 read no cabal flags and recorded accept
 gext | hackage/OpenGLRaw-3.3.4.1/library::h10ext | RUNE-DEV | filtered: option:-optP-DCALLCONV=ccall, which D40's switch reads from the component's cabal flags, as Cabal resolves them on the host, and the filter does not take; E8 read no cabal flags and recorded accept
 hugs | hackage/OpenGLRaw-3.3.4.1/library::h10 | RUNE-DEV | filtered: option:-optP-DCALLCONV=ccall, which D40's switch reads from the component's cabal flags, as Cabal resolves them on the host, and the filter does not take; E8 read no cabal flags and recorded accept
+g10 | hackage/crypton-1.0.6/library::h10 | RUNE-DEV | filtered: option:-optc-O3, which D40's switch reads from the component's cabal flags, as Cabal resolves them on the host, and the filter does not take; E8 read no cabal flags and recorded accept
+gbase | hackage/crypton-1.0.6/library::h10 | RUNE-DEV | filtered: option:-optc-O3, which D40's switch reads from the component's cabal flags, as Cabal resolves them on the host, and the filter does not take; E8 read no cabal flags and recorded accept
+gext | hackage/crypton-1.0.6/library::h10ext | RUNE-DEV | filtered: option:-optc-O3, which D40's switch reads from the component's cabal flags, as Cabal resolves them on the host, and the filter does not take; E8 read no cabal flags and recorded accept
+hugs | hackage/crypton-1.0.6/library::h10 | RUNE-DEV | filtered: option:-optc-O3, which D40's switch reads from the component's cabal flags, as Cabal resolves them on the host, and the filter does not take; E8 read no cabal flags and recorded reject
+g10 | hackage/cryptonite-0.30/library::h10 | RUNE-DEV | filtered: option:-optc-O3, which D40's switch reads from the component's cabal flags, as Cabal resolves them on the host, and the filter does not take; E8 read no cabal flags and recorded accept
+gbase | hackage/cryptonite-0.30/library::h10 | RUNE-DEV | filtered: option:-optc-O3, which D40's switch reads from the component's cabal flags, as Cabal resolves them on the host, and the filter does not take; E8 read no cabal flags and recorded accept
+gext | hackage/cryptonite-0.30/library::h10ext | RUNE-DEV | filtered: option:-optc-O3, which D40's switch reads from the component's cabal flags, as Cabal resolves them on the host, and the filter does not take; E8 read no cabal flags and recorded accept
+hugs | hackage/cryptonite-0.30/library::h10 | RUNE-DEV | filtered: option:-optc-O3, which D40's switch reads from the component's cabal flags, as Cabal resolves them on the host, and the filter does not take; E8 read no cabal flags and recorded reject
 g10 | hackage/cryptonite-openssl-0.7/library::h10 | RUNE-DEV | filtered: option:-optc-O3, which D40's switch reads from the component's cabal flags, as Cabal resolves them on the host, and the filter does not take; E8 read no cabal flags and recorded accept
 gbase | hackage/cryptonite-openssl-0.7/library::h10 | RUNE-DEV | filtered: option:-optc-O3, which D40's switch reads from the component's cabal flags, as Cabal resolves them on the host, and the filter does not take; E8 read no cabal flags and recorded accept
 gext | hackage/cryptonite-openssl-0.7/library::h10ext | RUNE-DEV | filtered: option:-optc-O3, which D40's switch reads from the component's cabal flags, as Cabal resolves them on the host, and the filter does not take; E8 read no cabal flags and recorded accept

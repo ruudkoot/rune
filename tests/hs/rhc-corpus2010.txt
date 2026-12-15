@@ -42,6 +42,9 @@ rhc | mhs/tests/RecMdlA.hs::refuse | HOST-BUG | accept: mutually recursive modul
 rhc | h98acc/ghc/rename/should_fail/rnfail048::refuse | HOST-BUG | accept: duplicate INLINE pragmas, which GHC refuses and 12 lets rhc ignore
 rhc | h98acc/ghc/rename/should_fail/rnfail058::refuse | HOST-BUG | accept: two WARNING pragmas for one name, which GHC refuses and 12 lets rhc ignore
 rhc | h98acc/jhc/1_typecheck/4_fail/ghc/T5084.hs::refuse | HOST-BUG | accept: an INLINE pragma for a default method without its binding, which GHC refuses and 12 lets rhc ignore
+# a reading of the Report's contradictory text (tests/hs2010/readings.md, N27): Foreign.C.Types' newtypes exported
+# with their constructors, as 8.4.2 says the module does, where chapter 28's export list names the types alone
+rhc | hackage/blas-hs-0.1.1.0/library::refuse | HOST-BUG | accept: N27: src/FFI.hs imports Foreign.C (CFloat(CFloat), CDouble(CDouble)), the constructors that 8.4.2 says Foreign.C.Types exports and rhc's does; E8 recorded g10's refusal, which chapter 28's export list gives, and g10 accepts it now (oracles.txt, its ninth limit); gbase, gext and Hugs accept
 # g10's limits (oracles.txt): RebindableSyntax and its shim, where gbase accepts
 rhc | h98acc/helium/runtimeerrors/ShadowNegate.hs::refuse | HOST-BUG | accept: `let negate = True in (-1)`: -1 is the Prelude's negate 1 (3.4), as gbase takes it; g10's RebindableSyntax reads it through the negate in scope (L23)
 rhc | h98acc/ghc/typecheck/should_compile/tc086::refuse | HOST-BUG | accept: the literal 0 is the Prelude's fromInteger 0 (3.2), as gbase takes it; g10's RebindableSyntax reads it through the class Group's own fromInteger
