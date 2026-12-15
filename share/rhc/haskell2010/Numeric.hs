@@ -183,14 +183,17 @@ formatRealFloat fmt decs x
             case decs of
               Nothing ->
                 case ds of
-                   []    -> "0.0e0"
+                   -- base's case of 0, whose digits are [0] (GHC.Float,
+                   -- base 4.3.1.0, under base's licence: LICENSE), where
+                   -- 98's is [] (provenance.tsv)
+                   "0"   -> "0.0e0"
                    [d]   -> d : ".0e" ++ show (e-1)
                    d:ds  -> d : '.' : ds ++ 'e':show (e-1)
           
               Just dec ->
                 let dec' = max dec 1 in
                 case is of
-                  [] -> '0':'.':take dec' (repeat '0') ++ "e0"
+                  [0] -> '0':'.':take dec' (repeat '0') ++ "e0"  -- base's [0]
                   _ ->
                     let (ei, is') = roundTo base (dec'+1) is
                         d:ds = map intToDigit
@@ -253,7 +256,10 @@ roundTo base d is = case f d is of
 
 floatToDigits :: (RealFloat a) => Integer -> a -> ([Int], Int)
 
-floatToDigits _ 0 = ([], 0)
+-- 0's digits are base's [0] (GHC.Float, base 4.3.1.0, under base's
+-- licence: LICENSE), so that n >= 1 as 2010's 38.1 states, where 98's
+-- code gives [] (provenance.tsv).
+floatToDigits _ 0 = ([0], 0)
 floatToDigits base x =
     let (f0, e0) = decodeFloat x
         (minExp0, _) = floatRange x
