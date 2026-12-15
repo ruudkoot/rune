@@ -589,12 +589,14 @@ to right over its context and then its type; Haskell 98's own set keeps
 the order of the type first, Core's order of type binders, so that its
 bytes hold. Under ScopedTypeVariables a `forall`'s variables stand over
 its binding (or the expression), a class's over its default methods with a
-method's own `forall`'s (a default at a default signature, DefaultSignatures,
-has its class's alone), an instance's head's over its methods, and a
-pattern's signature `(p :: t)` binds a variable not in scope to the type
-it meets, where the pattern's variables are in scope. A default
-signature's variables take its method's order, so that the method's type
-with a context of its own compares equal to the method's. Under
+method's own `forall`'s, or for a default at a default signature
+(DefaultSignatures) with that signature's own `forall`'s (M24b), an
+instance's head's over its methods, and a pattern's signature `(p :: t)`
+binds a variable not in scope to the type it meets, where the pattern's
+variables are in scope. A default signature's variables take its method's
+order, each the method's that stands where it does in the two types,
+whatever its name, so that the method's type with a context of its own
+compares equal to the method's. Under
 TypeApplications `f @t1 @t2` gives a variable or constructor its specified
 variables in that order (`@_` leaves one to inference), each a type of its
 variable's kind over the variables in scope: a value with a signature in a
@@ -612,6 +614,13 @@ method's signature, its head's variables in scope, which must be the
 method's type at the instance up to its variables' names; GHC takes one
 more general, and rhc refuses it. HsLint holds a signature's variables
 rigid while it infers its binding, and reads the same scope and order.
+A refusal one of the five names would accept gives D11's hint, in a module
+of either edition (M24b): `forall a.` heading a signature's type
+(ExplicitForAll) and `f @t` (TypeApplications), each at the `.` or the `@`
+where a module, a block, a parenthesis or a list then wants its end; `::`
+after a pattern in parentheses and a statement `p :: t <- e`
+(ScopedTypeVariables); a signature in an instance (InstanceSigs); and
+4.3.1's and 4.3.4's ambiguous types (AllowAmbiguousTypes).
 
 A unit's key holds each member's set in a canonical form, without the
 edition, and Haskell 98's own set as nothing (D9): a store or a snapshot of

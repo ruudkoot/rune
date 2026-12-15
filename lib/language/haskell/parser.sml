@@ -186,6 +186,11 @@ struct
      NamedFieldPuns allows *)
   fun punned t = if t = T.COMMA orelse t = T.RBRACE then SOME (HsLanguage.One "NamedFieldPuns") else NONE
 
+  (* a `::` after a pattern in parentheses: a pattern's signature, which
+     ScopedTypeVariables allows *)
+  fun patSigned t =
+    if t = T.DCOLON andalso lacking HsLanguage.ScopedTypeVariables then SOME (HsLanguage.One "ScopedTypeVariables") else NONE
+
   (* what would allow the construct left unread at the token found, where
      the module's body ends at it *)
   fun leftUnread (_ : T.token) =
@@ -540,11 +545,15 @@ struct
     end
 
   (* [forall tyvar ... .] [context =>] type: a signature's type, its
-     `forall` under ExplicitForAll (M24), the context then inside it *)
+     `forall` under ExplicitForAll (M24), the context then inside it;
+     without the name `forall` is a type variable, and a `.` after the type
+     it begins is left unread, with the hint (D11) *)
   fun sigtype () : A.ty option * A.ty =
     case !cur of
       T.VARID "forall" =>
-        if not (on HsLanguage.ExplicitForAll) then ctype ()
+        if not (on HsLanguage.ExplicitForAll) then
+          let val r = ctype ()
+          in if !cur = T.VARSYM "." then leave (HsLanguage.One "ExplicitForAll") else (); r end
         else
           let
             val s = mark ()
@@ -717,11 +726,11 @@ struct
               case !cur of
                 T.COMMA => (advance (); more (sigPat () :: acc))
               | T.RPAREN => (advance (); List.rev acc)
-              | _ => expected ("`,` or `)`", "in a tuple pattern")
+              | _ => expectedOr ("`,` or `)`", "in a tuple pattern", patSigned)
           in
             mkP s (A.PTuple (more [p]))
           end
-      | _ => expected ("`,` or `)`", "in a pattern in parentheses")
+      | _ => expectedOr ("`,` or `)`", "in a pattern in parentheses", patSigned)
     end
 
   (* an operand: - and a numeric literal, or a run of apats *)
@@ -1074,7 +1083,14 @@ struct
               else
                 fail (hinted (what ^ " as the argument of an application: Haskell 98 wants it in parentheses",
                               HsLanguage.One "BlockArguments"))
-          | NONE => acc
+          | NONE =>
+              (* a type argument, `@` with a space before it and none
+                 after, which TypeApplications allows: left unread, with
+                 the hint (D11) *)
+              (if !cur = T.AT andalso L.currentStart () > L.lastStop () andalso L.nextTight () then
+                 leave (HsLanguage.One "TypeApplications")
+               else ();
+               acc)
     in
       loop (aexp ())
     end
@@ -1238,11 +1254,11 @@ struct
                                   | _ => ());
                                  more (exp () :: acc))
                             | T.RPAREN => (advance (); List.rev acc)
-                            | _ => expected ("`,` or `)`", "in a tuple")
+                            | _ => expectedOr ("`,` or `)`", "in a tuple", leftUnread)
                         in
                           mkE s (A.ETuple (more [e]))
                         end
-                  | _ => expected ("`)`", "to close an expression in parentheses")
+                  | _ => expectedOr ("`)`", "to close an expression in parentheses", leftUnread)
                 end
           end
 
@@ -1271,7 +1287,7 @@ struct
                case !cur of
                  T.COMMA => comps (SOME e :: acc)
                | T.RPAREN => (advance (); List.rev (SOME e :: acc))
-               | _ => expected ("`,` or `)`", "in a tuple")
+               | _ => expectedOr ("`,` or `)`", "in a tuple", leftUnread)
              end)
       val cs = comps given
     in
@@ -1337,7 +1353,7 @@ struct
                        T.COMMA => (advance (); more (stmt () :: acc))
                      | T.RBRACKET => (advance (); List.rev acc)
                      | _ => expectedOr ("`,` or `]`", "in the qualifiers of a list comprehension",
-                                        fn T.BAR => SOME (HsLanguage.One "ParallelListComp") | _ => NONE)
+                                        fn T.BAR => SOME (HsLanguage.One "ParallelListComp") | t => leftUnread t)
                  in
                    mkE s (A.EComp (e1, more [stmt ()]))
                  end)
@@ -1355,13 +1371,13 @@ struct
                         case !cur of
                           T.COMMA => (advance (); more (exp () :: acc))
                         | T.RBRACKET => (advance (); List.rev acc)
-                        | _ => expected ("`,` or `]`", "in a list")
+                        | _ => expectedOr ("`,` or `]`", "in a list", leftUnread)
                     in
                       mkE s (A.EList (more [e2, e1]))
                     end
-                | _ => expected ("`,`, `..` or `]`", "in a list")
+                | _ => expectedOr ("`,`, `..` or `]`", "in a list", leftUnread)
               end
-          | _ => expected ("`]`", "to close a list")
+          | _ => expectedOr ("`]`", "to close a list", leftUnread)
         end
 
   (* A statement or a qualifier: `let`, `p <- e` or `e`. The pattern is
@@ -1394,15 +1410,22 @@ struct
               if canBePat then
                 ((let
                     val p = lseq ()
-                    (* `p :: t <- e` under ScopedTypeVariables (M24) *)
+                    (* `p :: t <- e` under ScopedTypeVariables (M24);
+                       without it the statement is an expression's with a
+                       signature, and the `<-` after it is left unread,
+                       with the hint (D11) *)
                     val p =
                       case !cur of
                         T.DCOLON =>
                           if on HsLanguage.ScopedTypeVariables then
-                            (advance (); let val t = ty () in mkP s (A.PSig (p, t)) end)
-                          else p
-                      | _ => p
-                  in case !cur of T.LARROW => SOME p | _ => NONE end)
+                            (advance (); let val t = ty () in SOME (mkP s (A.PSig (p, t))) end)
+                          else
+                            (advance ();
+                             ignore (ty ());
+                             if !cur = T.LARROW then leave (HsLanguage.One "ScopedTypeVariables") else ();
+                             NONE)
+                      | _ => SOME p
+                  in case (p, !cur) of (SOME p, T.LARROW) => SOME p | _ => NONE end)
                  handle HsSource.Error _ => NONE)
               else NONE
           in
@@ -2010,7 +2033,8 @@ struct
     | A.DPat _ => failAt (a, "a pattern binding in an instance declaration")
     | A.DSig _ =>
         if on HsLanguage.InstanceSigs then d
-        else failAt (a, "a type signature in an instance declaration" ^ allows "InstanceSigs")
+        else failAt (a, hinted ("a type signature in an instance declaration" ^ allows "InstanceSigs",
+                                HsLanguage.One "InstanceSigs"))
     | A.DFixity _ => failAt (a, "a fixity declaration in an instance declaration")
     | _ => d
 
@@ -2070,9 +2094,10 @@ struct
     | _ => NONE
 
   (* a declaration of a class's body: decl's, and with DefaultSignatures
-     `default v :: [context =>] t`, the default method's own signature;
-     without it `default` ends the body, as 98's does, and the module's end
-     is wanted there, with the hint *)
+     `default v :: [forall tyvar ... .] [context =>] t`, the default
+     method's own signature, its `forall` as a signature's; without it
+     `default` ends the body, as 98's does, and the module's end is wanted
+     there, with the hint *)
   fun cdecl () =
     case !cur of
       T.DEFAULT =>
@@ -2081,7 +2106,7 @@ struct
           val () = advance ()
           val v = var "after `default` in a class"
           val () = expect (T.DCOLON, "after the variable of a default signature")
-          val (c, t) = ctype ()
+          val (c, t) = sigtype ()
         in
           mkD s (A.DDefaultSig ([v], c, t))
         end
