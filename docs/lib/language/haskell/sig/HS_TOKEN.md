@@ -57,6 +57,7 @@ sig
     | <a href="#con-infixl">INFIXL</a> | <a href="#con-infixr">INFIXR</a> | <a href="#con-instance">INSTANCE</a> | <a href="#con-let">LET</a> | <a href="#con-module">MODULE</a> | <a href="#con-newtype">NEWTYPE</a> | <a href="#con-of">OF</a> | <a href="#con-then">THEN</a> | <a href="#con-type">TYPE</a> | <a href="#con-where">WHERE</a>
     | <a href="#con-underscore">UNDERSCORE</a>
     | <a href="#con-foreign">FOREIGN</a>
+    | <a href="#con-qdo">QDO</a> of string
     | <a href="#con-prefixminus">PREFIXMINUS</a>
     | <a href="#con-vlbrace">VLBRACE</a>
     | <a href="#con-vsemi">VSEMI</a>
@@ -108,6 +109,7 @@ datatype token =
   | INFIXL | INFIXR | INSTANCE | LET | MODULE | NEWTYPE | OF | THEN | TYPE | WHERE
   | UNDERSCORE
   | FOREIGN
+  | QDO of string
   | PREFIXMINUS
   | VLBRACE
   | VSEMI
@@ -175,6 +177,7 @@ keeps its value and its text as written.
 | <a name="con-where"></a>`WHERE` |  |  |
 | <a name="con-underscore"></a>`UNDERSCORE` |  | `reservedid` |
 | <a name="con-foreign"></a>`FOREIGN` |  | Haskell 2010's `foreign` (8.3), reserved where the module's language has ForeignFunctionInterface |
+| <a name="con-qdo"></a>`QDO` | `string` | `M.do`, a `do` qualified by the module name `M`, read where the module's language has QualifiedDo |
 | <a name="con-prefixminus"></a>`PREFIXMINUS` |  | LexicalNegation's `-` of a negation: after no closing token and before an opening one, as in `f -x` and `(-x)`; its other `-` is a [`VARSYM`](#con-varsym), an operator |
 | <a name="con-vlbrace"></a>`VLBRACE` |  | layout's `{` |
 | <a name="con-vsemi"></a>`VSEMI` |  | layout's `;` |
