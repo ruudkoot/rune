@@ -671,7 +671,10 @@ signature's type, through parentheses, `if`, `case`, `let` and `e :: t`;
 the polytype's variables are held rigid and its context given. A value of
 a polytype is instantiated where it is used, and a pattern other than a
 variable on one matches an instance of it; a pattern binding's variable of
-a polymorphic field is polymorphic. A `forall` in a function's result that
+a polymorphic field is polymorphic, and so is the variable an existential
+constructor's (M25) polymorphic field binds, a pattern that hides types
+checking each clause, lambda, alternative and pattern guard against a
+polytype in its own scope. A `forall` in a function's result that
 a pattern comes before is made rigid once for all its clauses, before
 their patterns are matched (GHC's matchExpectedFunTys; T700 and tc148 are
 of this form); a lambda's is refused. A type inferred, a `case`'s result's
