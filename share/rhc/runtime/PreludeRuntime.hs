@@ -63,6 +63,10 @@ module PreludeRuntime (
     primHLookAhead, primHGetContents, primHPutChar, primHPutStr,
     primHIsOpen, primHIsClosed, primHIsReadable, primHIsWritable,
     primHIsSeekable, primExit, primReadFile, primWriteFile, primAppendFile,
+    -- a handle's parts, for 2010's System.IO: hSetFileSize, hIsTerminalDevice,
+    -- hGetEcho, hSetEcho and hShow (the haskell2010 roadmap's D45)
+    handleFd, handleName, handleReads, handleWrites, handleSeeks, handleState,
+    handleMode, handleSize, checkOpen, flushed,
 
     -- the system (22 to 27)
     ClockTime(..), primSystemCall,
@@ -220,6 +224,10 @@ primPackString    :: String -> Str
 -- whether input waits on a file, or comes within the milliseconds, the
 -- runtime's buffer of the standard input first
 primReady         :: Int -> Int -> IO Bool
+-- the characters of the standard input read ahead and not yet given, which
+-- stdin's handle holds as its own and getChar and getContents take first
+-- (D45)
+rtStdinAhead      :: Ref [Char]
 
 -- ---- IOError's details (21.1) ----
 
@@ -348,7 +356,7 @@ live (h:hs)       = do
 newHandle         :: Int -> Int -> String -> Bool -> Bool -> Bool -> Int -> IO Handle
 newHandle n fd name r w s mode = do
     st <- ref_new 0
-    ahead <- ref_new []
+    ahead <- if n == 0 then return rtStdinAhead else ref_new []   -- stdin's, the runtime's (D45)
     m <- ref_new mode
     z <- ref_new 0
     b <- ref_new (str_extract (str_from_char ' ') 0 0)

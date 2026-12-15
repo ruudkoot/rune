@@ -743,8 +743,8 @@ struct
      --dump-names` of tests/hs2010/library/All2010.hs, which imports every
      module, against tests/hs2010/library/exports.tsv, T10's, by module and
      namespace: each pair exported, and nothing more; a row marked with a
-     later milestone (M14) is a name not exported yet, and a FAIL where it
-     is *)
+     later milestone (none since M14) is a name not exported yet, and a
+     FAIL where it is *)
   fun exports2010 () =
     let
       val job = "hs2010/library/exports: "

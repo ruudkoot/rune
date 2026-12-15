@@ -37,15 +37,15 @@ sig
 
      Haskell 2010's are on in its edition, Haskell 98's n+k patterns in
      Haskell 98's, and the Reports' rules that GHC names (DatatypeContexts,
-     FieldSelectors, TraditionalRecordSyntax, and StarIsType, the kind of
-     types as `*`) in both, so that only their `No` forms change a module;
-     the setting of a
-     cycle, its one `default`, is rhc's own option, set from the command
-     line alone (the roadmap's D8), and a cycle's modules agree on it. The
-     extensions (the roadmap's M19, M21, M22, M23 and M24) are off unless a
-     module asks for them; turning on MultiParamTypeClasses turns on
-     ConstrainedClassMethods, FunctionalDependencies MultiParamTypeClasses
-     and so ConstrainedClassMethods, FlexibleInstances TypeSynonymInstances,
+     FieldSelectors, TraditionalRecordSyntax, MonomorphismRestriction, and
+     StarIsType, the kind of types as `*`) in both, so that only their `No`
+     forms change a module; the setting of a cycle, its one `default`, is
+     rhc's own option, set from the command line alone (the roadmap's D8),
+     and a cycle's modules agree on it. The extensions (the roadmap's M19,
+     M21, M22, M23, M24 and M27) are off unless a module asks for them;
+     turning on MultiParamTypeClasses turns on ConstrainedClassMethods,
+     FunctionalDependencies MultiParamTypeClasses and so
+     ConstrainedClassMethods, FlexibleInstances TypeSynonymInstances,
      ScopedTypeVariables ExplicitForAll, RecordWildCards and
      DuplicateRecordFields DisambiguateRecordFields, and Strict StrictData,
      as GHC's implications do. *)
@@ -81,6 +81,8 @@ sig
     | InstanceSigs               (* a method's signature in an instance, the head's variables over it (M24) *)
     | KindSignatures             (* `(a :: k)` binding a declaration's type variable at the kind `k` *)
     | LambdaCase                 (* `\case` alternatives and `\cases`, a lambda that matches *)
+    | MonoLocalBinds             (* a local group generalised only where its free variables are closed (M27) *)
+    | MonomorphismRestriction    (* Rule 1 and Rule 2 (4.5.5); its No form generalises a restricted group (M27) *)
     | MultiParamTypeClasses      (* a class of several parameters (M22) *)
     | NamedFieldPuns             (* `C {f}` for `C {f = f}`, in a pattern, a construction and an update *)
     | NPlusKPatterns             (* n+k patterns (98's 3.17.2), which 2010 removes *)

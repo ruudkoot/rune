@@ -100,6 +100,26 @@ struct
          frames := tl (!frames))
     | _ => f ()
 
+  (* Is the declaration of the annotation `a`, in the exact print, one of
+     GADT syntax (GADTSyntax)? Its own tokens hold `where`, which the
+     Report's has not. *)
+  fun gadtWritten (a : A.ann) =
+    !mode = Exact andalso hasSpan a andalso
+    List.exists (fn {start, stop, ...} : A.tok => stop - start = 5 andalso String.substring (!src, start, 5) = "where")
+      (#toks a)
+
+  (* In the exact print, a declaration as the source has it: one of GADT
+     syntax, whose tree holds the Report's constructors, their tokens in
+     another order than the text's and its result's dropped. *)
+  fun verbatim (a : A.ann) =
+    (case #toks a of
+       t :: _ => printTrivia (#trivia t)
+     | [] => ();
+     slice (#start (#span a), #stop (#span a));
+     case !frames of
+       Frame {queue, ...} :: _ => queue := []
+     | [] => ())
+
   (* a token that the node being printed stands for *)
   fun tk (s, k) =
     case !mode of
@@ -213,6 +233,14 @@ struct
 
   (* ---- types ---- *)
 
+  (* a kind (KindSignatures) *)
+  fun kind (A.K (a, x)) =
+    node a (fn () =>
+      case x of
+        A.KStar => kw "*"
+      | A.KFun (k1, k2) => (kind k1; kw "->"; kind k2)
+      | A.KParen k => (tk ("(", Open); kind k; tk (")", Close)))
+
   fun ty (A.T (a, x)) =
     node a (fn () =>
       case x of
@@ -223,6 +251,7 @@ struct
       | A.TList t => (tk ("[", Open); ty t; tk ("]", Close))
       | A.TTuple ts => (tk ("(", Open); commas ty ts; tk (")", Close))
       | A.TParen t => (tk ("(", Open); ty t; tk (")", Close))
+      | A.TSig (t, k) => (tk ("(", Open); ty t; kw "::"; kind k; tk (")", Close))
       | A.TForall (bs, c, t) => (kw "forall"; List.app plain bs; tk (".", Close); context c; ty t))
 
   and context NONE = ()
@@ -365,13 +394,6 @@ struct
   and binder (A.Bare v) = plain v
     | binder (A.Kinded (a, v, k)) = node a (fn () => (tk ("(", Open); plain v; kw "::"; kind k; tk (")", Close)))
 
-  and kind (A.K (a, x)) =
-    node a (fn () =>
-      case x of
-        A.KStar => kw "*"
-      | A.KFun (k1, k2) => (kind k1; kw "->"; kind k2)
-      | A.KParen k => (tk ("(", Open); kind k; tk (")", Close)))
-
   and body what NONE = ()
     | body what (SOME ds) = (kw "where"; block (ds, decl))
 
@@ -388,11 +410,14 @@ struct
       | A.DPat (p, r) => (pat p; rhs "=" r)
       | A.DType (c, vs, t) => (kw "type"; simple (c, vs); kw "="; ty t)
       | A.DData (cx, c, vs, cs, d) =>
+          if gadtWritten a then verbatim a
+          else
           (kw "data"; context cx; simple (c, vs);
            (* an empty data declaration (2010's 4.2.1) has no `=` *)
            if null cs then () else kw "="; sepBy (constr, fn () => kw "|") cs; deriving d)
       | A.DNewtype (cx, c, vs, k, d) =>
-          (kw "newtype"; context cx; simple (c, vs); kw "="; constr k; deriving d)
+          if gadtWritten a then verbatim a
+          else (kw "newtype"; context cx; simple (c, vs); kw "="; constr k; deriving d)
       | A.DClass (cx, c, (vs, fds), b) =>
           (kw "class"; context cx; plain c; List.app binder vs;
            (case fds of

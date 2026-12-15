@@ -75,6 +75,32 @@ struct
   fun sampled name = not (late name) andalso Word32.mod (fnv1a name, Word32.fromInt sampleOneIn) = 0w0
   fun sampleTags name = if sampled name then ["check", "nightly"] else ["nightly"]
   fun tagAll tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
+
+  (* The stack VM is the register VM's differential oracle (the owner,
+     2026-10-09), so a program's compile for it and its way `test` are in
+     the level milestone (`check`) one program in stackOneIn, by the same
+     hash as `sampled` (so its sample is in this one), and the rest are
+     nightly and the level campaign's (`campaign-only`); the register
+     compile, the ways `register` and `register-opt`, the check and the
+     refusals are the milestone's for every program. In every suite of
+     rhc's programs: 98's, 2010's and the extensions' *)
+  val stackOneIn = 8
+  (* the programs whose stack job a line of the levels names, a catalogued
+     fault's catcher, a mutant's cheapest or a pair of E3's (fault, catch,
+     pair: tests/runner/levels.tsv), stay in the milestone *)
+  val namedStack =
+    List.mapPartial
+      (fn l => case String.fields (fn c => c = #"\t") l of
+                 kind :: path :: _ =>
+                   if (kind = "fault" orelse kind = "catch" orelse kind = "pair")
+                      andalso (String.isSubstring "/compile/stack/" path orelse String.isSubstring "/lang/test/" path)
+                   then SOME (List.last (String.fields (fn c => c = #"/") path)) else NONE
+               | _ => NONE)
+      (lines (read (fromRoot "tests/runner/levels.tsv")))
+    handle _ => []
+  fun sampledIn n name = not (late name) andalso Word32.mod (fnv1a name, Word32.fromInt n) = 0w0
+  fun stackSampled name = sampledIn stackOneIn name orelse (not (late name) andalso List.exists (fn n => n = name) namedStack)
+  fun stackKind kind = kind = "compile/stack" orelse kind = "lang/test"
   fun tiers kind (p : Lang.program) =
     case kind of
       "errors/typecheck" => ["nightly"]
@@ -82,6 +108,7 @@ struct
     | _ =>
         if String.isPrefix "errors/" kind then ["check"] @ (if sampled (#name p) then ["quick"] else [])
         else if late (#name p) then ["nightly"]
+        else if stackKind kind andalso not (stackSampled (#name p)) then ["nightly", "campaign-only"]
         else ["check"] @ (if kind = "lang/register" andalso sampled (#name p) then ["quick"] else [])
 
   (* A program's .vmargs, its words (Lang's header): the options of each
@@ -157,21 +184,19 @@ struct
      s and a check 0.5 s, as 98's are, and the three are in make check
      again (the haskell2010 roadmap's M6) *)
   val rhc2010 = "bin/rhc --language=haskell2010"
-  (* The level milestone (make check) has a budget of its own, which these
-     suites, 2010's and the extensions', all in check before the levels,
-     would pass by about 2,400 s of CPU and leave no room for E3's
-     programs (docs/testing.md, Levels): a program of them is in check by
-     the sample of the lead's ruling 47 (`sampled`, above), and the others
-     are nightly and the level campaign's (`campaign-only`), which
-     `--level campaign --component rhc` runs whole (the haskell2010
-     roadmap's D41, as the testing-time roadmap's levels read it) *)
-  fun milestoneSample tags (p : Lang.program) =
-    if List.exists (fn t => t = "check") tags andalso not (sampled (#name p))
-    then List.filter (fn t => t <> "check" andalso t <> "quick") tags @ ["nightly", "campaign-only"]
-    else tags
-  fun tiers2010 kind p = milestoneSample (tiers kind p) p
+  (* 2010's programs and the extensions' have 98's tiers (`tiers`, with
+     its sample of the stack); of the programs of tests/hs that 2010's
+     table shares, the checks and the accepted are in the level milestone
+     one program in sharedOneIn, since the milestone checks every one of
+     them in 98 mode with the same checker, and the rest of them, with the
+     compiles and runs, are nightly (the haskell2010 roadmap's D41). So a
+     change to rhc is likely to fail the milestone quickly, and the level
+     campaign runs everything (the owner, 2026-12-14) *)
+  val sharedOneIn = 4
   fun sharedTiers kind (p : Lang.program) =
-    milestoneSample (if kind = "accept" orelse String.isSuffix "/typecheck" kind then ["check"] else ["nightly"]) p
+    if (kind = "accept" orelse String.isSuffix "/typecheck" kind) andalso sampledIn sharedOneIn (#name p) then ["check"]
+    else if kind = "accept" orelse String.isSuffix "/typecheck" kind then ["nightly", "campaign-only"]
+    else ["nightly"]
   fun suite2010 (group, base, selected, programTags) : Lang.suite =
     {group = group, lang = base ^ "/lang", errors = base ^ "/errors", accept = SOME (base ^ "/accept"),
      suffixes = suffixes, mains = mains,
@@ -187,7 +212,7 @@ struct
      needs = fn (n : string) => Test.needs ["bin/rhc"] o Test.requires (if String.isSubstring ".err.perm" n then ["unprivileged"] else []),
      wayNeeds = fn _ => fn t => t,
      selected = selected, pending = HsConformance.pending2010, programTags = programTags}
-  val rhcOwn2010 = suite2010 ("hs2010", "tests/hs2010", fn _ => fn _ => true, tiers2010)
+  val rhcOwn2010 = suite2010 ("hs2010", "tests/hs2010", fn _ => fn _ => true, tiers)
   val rhcShared2010 =
     suite2010 ("hs2010/shared", "tests/hs",
                fn kind => fn name =>
@@ -199,8 +224,8 @@ struct
   (* ---- the extensions' programs (the haskell2010 roadmap's track X):
      tests/hs/ext, a suite of rhc's of the same kind, each program with the
      names it asks for in its `.cargs` (-XNAME), in 98 mode until a 2010
-     program compiles (M12); no row of a table names them, and all are
-     make check's *)
+     program compiles (M12); no row of a table names them, and their tiers
+     are 98's *)
   val rhcExt : Lang.suite =
     {group = "hs/ext", lang = "tests/hs/ext/lang", errors = "tests/hs/ext/errors", accept = SOME "tests/hs/ext/accept",
      suffixes = suffixes, mains = mains,
@@ -215,7 +240,7 @@ struct
      wayTags = fn (w : Lang.way) => ["hs"],
      needs = fn (_ : string) => Test.needs ["bin/rhc"],
      wayNeeds = fn _ => fn t => t,
-     selected = fn _ => fn _ => true, pending = fn _ => NONE, programTags = fn _ => fn p => milestoneSample ["check"] p}
+     selected = fn _ => fn _ => true, pending = fn _ => NONE, programTags = tiers}
 
   val capabilities =
     [{name = "unprivileged", probe = "test \"$(id -u)\" -ne 0",

@@ -32,6 +32,8 @@
 - `module_` (type): [HS_DESUGAR](../sig/HS_DESUGAR.md#type-module_), [HS_INFER](../sig/HS_INFER.md#type-module_)
 - `moduleName` (val): [HS_MODULES](../sig/HS_MODULES.md#val-modulename)
 - `Mono` (con): [HS_EVIDENCE](../sig/HS_EVIDENCE.md#con-mono)
+- `MonoLocalBinds` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-monolocalbinds)
+- `MonomorphismRestriction` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-monomorphismrestriction)
 - `MultiParamTypeClasses` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-multiparamtypeclasses)
 
 ---

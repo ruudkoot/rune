@@ -486,8 +486,25 @@ struct
     | a :: rest => a :: foreignLibraries rest
     | [] => []
 
+  (* RHC_LANGUAGE, the edition of a command line that names none, as
+     RHC_STORE gives the store of one that names none
+     (RhcStoreConfig.storeFor; the haskell2010 roadmap's D3): `haskell98`
+     or `haskell2010` selects the library and the edition every module
+     starts from as --language= does, which wins over it; unset or empty,
+     rhc's own default, haskell98 until G3 (M28b). bin/rune-test's wrapper
+     sets it to haskell98, so that a job that names no language stays 98's
+     when the default is 2010's *)
+  fun languageOfEnvironment () =
+    case OS.Process.getEnv "RHC_LANGUAGE" of
+      NONE => ()
+    | SOME "" => ()
+    | SOME "haskell98" => (RhcLibrary.select HsLanguage.Haskell98; RhcSyntax.edition := HsLanguage.Haskell98)
+    | SOME "haskell2010" => (RhcLibrary.select HsLanguage.Haskell2010; RhcSyntax.edition := HsLanguage.Haskell2010)
+    | SOME v => raise RhcOptions.Usage ("RHC_LANGUAGE takes haskell98 or haskell2010: " ^ v)
+
   fun run (args : string list) : int =
     let
+      val () = languageOfEnvironment ()
       val (args, ownArgs) = splitArgs args
       val () = programArgs := ownArgs
       val args = foreignLibraries (whole (share args))

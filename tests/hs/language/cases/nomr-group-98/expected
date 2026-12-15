@@ -1,0 +1,3 @@
+Main.hs:4:1: error: the signature of `f`, `Num a => a -> a`, has a context, where its declaration group (4.5.1) is restricted by `k`, a simple pattern binding with no signature: Rule 1 generalises no constrained type variable of a restricted group (4.5.5)
+hint: `NoMonomorphismRestriction` would allow it: -XNoMonomorphismRestriction on the command line (a module of Haskell 98 reads no extension from its header)
+status 1

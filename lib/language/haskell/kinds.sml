@@ -24,6 +24,13 @@ struct
 
   fun spanOfTy (A.T ({span, ...}, _)) = span
 
+  (* a kind as KindSignatures writes it *)
+  fun writtenKind (A.K (_, x)) =
+    case x of
+      A.KStar => T.KStar
+    | A.KFun (a, b) => T.KFun (writtenKind a, writtenKind b)
+    | A.KParen k => writtenKind k
+
   (* a type as a message shows it: names without their modules *)
   fun showTy (A.T (_, x)) =
     case x of
@@ -34,6 +41,7 @@ struct
     | A.TList t => "[" ^ showTy t ^ "]"
     | A.TTuple ts => "(" ^ String.concatWith ", " (List.map showTy ts) ^ ")"
     | A.TParen t => "(" ^ showTy t ^ ")"
+    | A.TSig (t, k) => "(" ^ showTy t ^ " :: " ^ T.showKind (writtenKind k) ^ ")"
     | A.TForall (bs, c, t) =>
         "forall " ^ String.concatWith " " (List.map (fn A.Name (_, {name, ...}) => name) bs) ^ ". " ^
         (case c of SOME c => showTy c ^ " => " | NONE => "") ^ showTy t
@@ -54,6 +62,7 @@ struct
         | A.TList t => go (t, acc)
         | A.TTuple ts => List.foldl go acc ts
         | A.TParen t => go (t, acc)
+        | A.TSig (t, _) => go (t, acc)
         (* a `forall`'s variables in its order, then those it does not bind
            (M24) *)
         | A.TForall (bs, c, t) =>
@@ -73,6 +82,7 @@ struct
     case x of
       A.TTuple ts => ts
     | A.TParen t => assertions t
+    | A.TSig (t, _) => assertions t
     | _ => [A.T (A.noAnn, x)]
 
   fun assertionsOf ctx = case ctx of NONE => [] | SOME t => (case t of A.T (_, A.TTuple ts) => ts | _ => [t])
@@ -85,6 +95,7 @@ struct
     | A.TApp (f as A.T (_, A.TApp _), arg) =>
         (case splitAssertion f of SOME (c, args) => SOME (c, args @ [arg]) | NONE => NONE)
     | A.TParen t' => splitAssertion t'
+    | A.TSig (t', _) => splitAssertion t'
     | _ => NONE
 
   (* ---- kinds of types ---- *)
@@ -97,6 +108,7 @@ struct
     case x of
       A.TApp (f, _) => headName f
     | A.TParen t => headName t
+    | A.TSig (t, _) => headName t
     | A.TCon (A.Name (_, {name, ...})) => SOME name
     | _ => NONE
 
@@ -107,6 +119,7 @@ struct
         case x of
           A.TApp (f, _) => synonymApplied (f, args + 1)
         | A.TParen t => synonymApplied (t, args)
+        | A.TSig (t, _) => synonymApplied (t, args)
         | A.TCon n =>
             (case find (env, keyOf n) of
                SOME {synonym = SOME _, params, ...} =>
@@ -151,6 +164,8 @@ struct
         | A.TList t => (check (t, T.KStar); T.KStar)
         | A.TTuple ts => (List.app (fn t => check (t, T.KStar)) ts; T.KStar)
         | A.TParen t => kind t
+        (* KindSignatures: `t` at the kind written *)
+        | A.TSig (t, k) => let val w = writtenKind k in check (t, w); w end
         (* a signature's `forall` (M24): its variables, its context's
            assertions at their classes' kinds, its type of kind * *)
         | A.TForall (bs, c, t) =>
@@ -220,11 +235,13 @@ struct
         | A.TList t => T.list (go t)
         | A.TTuple ts => T.tuple (List.map go ts)
         | A.TParen t => go t
+        | A.TSig (t, _) => go t
         | A.TForall _ => err (span, "`forall` inside a type: a type of higher rank (RankNTypes)")
       and app (A.T ({span, ...}, x), args) =
         case x of
           A.TApp (f, a) => app (f, a :: args)
         | A.TParen t => app (t, args)
+        | A.TSig (t, _) => app (t, args)
         | A.TCon n =>
             let val key = keyOf n
             in
@@ -270,6 +287,7 @@ struct
         | A.TList t => ty (t, acc)
         | A.TTuple ts => List.foldl ty acc ts
         | A.TParen t => ty (t, acc)
+        | A.TSig (t, _) => ty (t, acc)
         | A.TVar _ => acc
         | A.TForall (_, c, t) => ty (t, case c of SOME c => ty (c, acc) | NONE => acc)
       fun ctx (c, acc) = case c of SOME t => ty (t, acc) | NONE => acc
@@ -293,15 +311,8 @@ struct
 
   fun nameText (A.Name (_, {name, ...})) = name
 
-  (* a kind as KindSignatures writes it *)
-  fun kindOf (A.K (_, x)) =
-    case x of
-      A.KStar => T.KStar
-    | A.KFun (a, b) => T.KFun (kindOf a, kindOf b)
-    | A.KParen k => kindOf k
-
   (* a binder's provisional kind: its signature's, or one to infer *)
-  fun binderKind b = case A.binderKind b of SOME k => kindOf k | NONE => T.newKind ()
+  fun binderKind b = case A.binderKind b of SOME k => writtenKind k | NONE => T.newKind ()
 
   fun infer {env, classKind, decls} =
     let

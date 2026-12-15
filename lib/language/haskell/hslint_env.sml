@@ -178,7 +178,10 @@ struct
 
   (* ---- types of the source ---- *)
 
+  (* a type without its parentheses, and without its kind signature
+     (KindSignatures), which the kinds checked already *)
   fun strip (A.T (_, A.TParen t)) = strip t
+    | strip (A.T (_, A.TSig (t, _))) = strip t
     | strip t = t
 
   (* the head of an application of the source and its arguments *)
@@ -201,6 +204,7 @@ struct
     | A.TList a => tyNames (a, acc)
     | A.TTuple ts => List.foldl tyNames acc ts
     | A.TParen t => tyNames (t, acc)
+    | A.TSig (t, _) => tyNames (t, acc)
     | A.TVar _ => acc
     | A.TForall (_, c, t) => tyNames (t, case c of SOME c => tyNames (c, acc) | NONE => acc)
 
@@ -315,6 +319,7 @@ struct
         | A.TList t => go (t, acc)
         | A.TTuple ts => List.foldl go acc ts
         | A.TParen t => go (t, acc)
+        | A.TSig (t, _) => go (t, acc)
         | A.TForall (_, c, t) => go (t, case c of SOME c => go (c, acc) | NONE => acc)
     in
       List.foldl go [] ts
@@ -1062,6 +1067,7 @@ struct
         | A.TList t => go (t, acc)
         | A.TTuple ts => List.foldl go acc ts
         | A.TParen t => go (t, acc)
+        | A.TSig (t, _) => go (t, acc)
         | A.TForall (_, c, t) => go (t, case c of SOME c => go (c, acc) | NONE => acc)
     in
       List.foldl go [] ts

@@ -2,7 +2,8 @@
 
 The tests of HsLint, the independent check of rhc's types (the haskell98 roadmap's M16, D54; `lib/language/haskell`'s
 `hslint.build`), beside the expectations of `tests/hs/accept`, `tests/hs/lang` and `tests/hs/errors`, which it is held
-to as well. Their jobs are `hs/hslint/...` (`tests/runner/hslint.sml`; docs/testing.md, *HsLint*).
+to as well. Their jobs are `hs/hslint/...` (`tests/runner/hslint.sml`; docs/testing.md, *HsLint*). Each is of Haskell 98, the language `bin/rune-test` gives rhc (`RHC_LANGUAGE=haskell98`, the haskell2010 roadmap's D3;
+[docs/testing.md](../../../docs/testing.md), *rhc's tests*), where it names no other.
 
 ## Fixtures
 

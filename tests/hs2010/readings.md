@@ -145,6 +145,14 @@ and `main = mapM_ return []` with no signature run, their monad made IO before R
 want of `Num (IO t)`; Hugs takes Rule 2 first and refuses them. A program accepted before keeps its meaning. The
 argument and the oracles are in `tests/hs/readings.md`, R160. Rows: `prog.main.type`.
 
+### N26. `annotateIOError`'s location
+
+"Adds a location description and maybe a file path and file handle to an IOError" (T10:16748) does not say what
+becomes of the location the error already has. base 4.3 replaces it under GHC and Hugs (`ioe_location = loc`) and
+appends it under nhc98 (`msg++'\n':msg'`) (`System/IO/Error.hs:411-436`). rhc puts it in front of the error's text,
+"LOCATION: TEXT", since its IOError holds one text and no location apart from it; a handle or a file not given keeps
+the error's own, as in base. A reading on the ground "ambiguous" (M14).
+
 ### R161. A cycle's exports are the least solution of chapter 5's equations
 
 Chapter 5 lets modules be mutually recursive, and 5.2's `module M` names what is in scope as both `e` and `M.e`; in a
