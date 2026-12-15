@@ -208,7 +208,7 @@
      "kind": "val",
      "name": "rules",
      "spec": "val rules : (string * string) list",
-     "doc": "`rules` is each rule's name and what it holds, in the order they are\ndocumented:\n\n- `decl`, a name declared once, a newtype's field without `!`;\n- `scope`, every variable bound;\n- `tyscope`, every type variable bound, none with the name of a type\n  constructor, and none that a lambda binds bound already;\n- `tycon`, every type constructor declared or built in;\n- `kind`, every type of the kind its place wants;\n- `eval`, `!` only at a binder, a parameter, a field or a component of\n  an unboxed tuple, of a lifted type;\n- `instantiate`, a type argument a lifted type without `!`, of its\n  variable's kind;\n- `app`, a function applied to types and values its type takes;\n- `force`, an atom given where an evaluated value is wanted evaluated;\n- `lit`, a literal in its type's range;\n- `lambda`, a lambda that binds something, each name once;\n- `let`, a `let` of a lifted type, bound to an expression of it;\n- `case`, alternatives of the scrutinee's type, that cover it and agree;\n- `con`, a constructor of a data type, given its types and fields;\n- `prim`, a primitive of CorePrim, saturated;\n- `cast`, a cast into or out of a newtype at its head, or of a\n  dictionary to its class at a type of the same representation, the\n  two equal where each newtype that differs is unfolded, one given\n  fewer arguments than its parameters to its field less them (D37);\n- `val`, a value of the top level of its type;\n- `main`, `main` of type `World -> (utuple World T)`.\n\n",
+     "doc": "`rules` is each rule's name and what it holds, in the order they are\ndocumented:\n\n- `decl`, a name declared once, a newtype's field without `!`;\n- `scope`, every variable bound;\n- `tyscope`, every type variable bound, none with the name of a type\n  constructor, and none that a lambda binds bound already;\n- `tycon`, every type constructor declared or built in;\n- `kind`, every type of the kind its place wants;\n- `eval`, `!` only at a binder, a parameter, a field or a component of\n  an unboxed tuple, of a lifted type;\n- `instantiate`, a type argument a lifted type without `!`, of its\n  variable's kind;\n- `app`, a function applied to types and values its type takes;\n- `force`, an atom given where an evaluated value is wanted evaluated;\n- `lit`, a literal in its type's range;\n- `lambda`, a lambda that binds something, each name once;\n- `let`, a `let` of a lifted type, bound to an expression of it;\n- `case`, alternatives of the scrutinee's type, that cover it and agree;\n- `con`, a constructor of a data type, given its types and fields;\n- `prim`, a primitive of CorePrim, saturated;\n- `cast`, a cast into or out of a newtype at its head, or of a\n  dictionary to its class at a type of the same representation, the\n  two equal where each newtype that differs is unfolded, one given\n  fewer arguments than its parameters to its field less them (D37);\n  a value cast into a newtype may be more evaluated than its field,\n  an evaluated `!T` standing for `T` at the head, in a component of\n  an unboxed tuple and in a function's result: a strict worker's\n  result under IO's cast;\n- `val`, a value of the top level of its type;\n- `main`, `main` of type `World -> (utuple World T)`.\n\n",
      "page": "sig/CORE_LINT.md#val-rules"
     },
     {
@@ -2782,6 +2782,13 @@
      "spec": "val keyOf : HsAst.name -> string",
      "doc": "`keyOf n` is the key of the type constructor or class the name `n`\nof the renamed tree stands for.\n\n",
      "page": "sig/HS_KINDS.md#val-keyof"
+    },
+    {
+     "kind": "val",
+     "name": "typeAsClass",
+     "spec": "val typeAsClass : HsAst.name * tycon * string -> string",
+     "doc": "`typeAsClass (n, tc, section)` is the message that refuses `n`, the\ntype constructor `tc`'s name, where a class is wanted.\n\nIt cites `section`, the section of the Report that wants a class. A\nclass's name where a type is wanted, `checkType` and `checkContext`\nrefuse.\n\n",
+     "page": "sig/HS_KINDS.md#val-typeasclass"
     },
     {
      "kind": "val",

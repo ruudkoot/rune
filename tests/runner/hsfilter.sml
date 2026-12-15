@@ -13,9 +13,10 @@
    the pragmas ANN (which GHC evaluates), INCLUDE and OPTIONS are blanked.
    By D40's B the rule for CPP is a switch: CPP with #include stays out for
    good, and CPP without it is admitted, rhc having CPP (M20 turned the
-   switch), a Hackage candidate's cabal flags read first, each cpp-options
-   word as the -optP flag Cabal makes of it, so that the option rule
-   refuses them. *)
+   switch), a Hackage candidate's cabal flags read first, its component's
+   as Cabal resolves them on the host (Linux, x86_64, GHC 9.4.7, the
+   package's flags at their defaults), each cpp-options word as the -optP
+   flag Cabal makes of it, so that the option rule refuses them. *)
 structure HsFilter =
 struct
   val isWhite = HsSource.isWhite
@@ -190,10 +191,37 @@ struct
     String.concatWith "," (HsSource.dedup (List.concat (List.map (fn s => reasonsWith sw (s, flags)) ss)))
   fun untrusted x = untrustedWith {cpp = cppAdmitted} x
 
-  (* the flags a Hackage component's cabal file gives its compiles, which
-     D40's B reads before CPP is admitted: every ghc-options word, and every
-     cpp-options word as the -optP flag Cabal passes *)
-  fun cabalFlags text =
+  (* ---- A Hackage component's cabal flags (D40's B) ---- *)
+
+  (* Cabal's words of a field's value: white space between them, a word
+     that begins with a double quote a Haskell string, its quotes dropped *)
+  fun cabalWords text =
+    let
+      val n = size text
+      fun at i = String.sub (text, i)
+      fun quoted (j, cs) =
+        if j >= n then (j, cs)
+        else if at j = #"\"" then (j + 1, cs)
+        else if at j = #"\\" andalso j + 1 < n then quoted (j + 2, at (j + 1) :: cs)
+        else quoted (j + 1, at j :: cs)
+      fun go (i, acc) =
+        let val i = skip isWhite text i
+        in
+          if i >= n then rev acc
+          else if at i = #"\"" then let val (j, cs) = quoted (i + 1, []) in go (j, String.implode (rev cs) :: acc) end
+          else let val j = skip (not o isWhite) text i in go (j, String.substring (text, i, j - i) :: acc) end
+        end
+    in go (0, []) end
+
+  (* a flag word of a field: a ghc-options word as it is, a cpp-options
+     word as the -optP flag Cabal passes *)
+  fun flagWords (name, value) = List.map (fn w => if name = "cpp-options" then "-optP" ^ w else w) (cabalWords value)
+
+  (* the flags of every ghc-options and cpp-options field of a cabal file,
+     of every component and under every conditional: what D40's B read
+     before it read a component's, and what it reads still of a file that
+     has no section of the component *)
+  fun everyCabalFlag text =
     let
       fun indent l = skip (fn c => c = #" " orelse c = #"\t") l 0
       (* a field ghc-options or cpp-options (in any case) that the line
@@ -205,7 +233,6 @@ struct
             val c = skip isWhite l e
         in if c < size l andalso String.sub (l, c) = #":" andalso (name = "ghc-options" orelse name = "cpp-options")
            then SOME (name, String.extract (l, c + 1, NONE)) else NONE end
-      fun words (name, text) = List.map (fn w => if name = "cpp-options" then "-optP" ^ w else w) (String.tokens isWhite text)
       (* a field goes on over the lines indented more than its own, blank
          lines between them *)
       fun cont (k, m :: ms, more) =
@@ -219,8 +246,330 @@ struct
               NONE => go (ls, acc)
             | SOME (name, first) =>
                 let val (rest, more) = cont (indent l, ls, [])
-                in go (rest, words (name, String.concatWith " " (first :: rev more)) :: acc) end
+                in go (rest, flagWords (name, String.concatWith " " (first :: rev more)) :: acc) end
     in go (String.fields (fn c => c = #"\n") text, []) end
+
+  (* A cabal file read as Cabal lays it out: a field, its name in lower
+     case and its value with its continuation lines (those indented more
+     than it) joined; a section or a conditional (`library`, `test-suite
+     t`, `flag f`, `common c`, `if c`, `elif c`, `else`), its header and its
+     body, the lines indented more than its header or those in braces after
+     it. A comment line is none. *)
+  datatype cabalItem = CField of string * string | CSection of string * cabalItem list
+
+  fun parseCabal text =
+    let
+      val arr = Array.fromList (List.filter (fn l => not (String.isPrefix "--" (trim l))) (String.fields (fn c => c = #"\n") text))
+      val n = Array.length arr
+      fun line i = Array.sub (arr, i)
+      fun indent l = skip (fn c => c = #" " orelse c = #"\t") l 0
+      fun blankAt i = trim (line i) = ""
+      fun nextLine i = if i < n andalso blankAt i then nextLine (i + 1) else i
+      fun closes i = String.isPrefix "}" (trim (line i))
+      (* the field a line starts, NAME: VALUE *)
+      fun fieldOf l =
+        let val i = indent l
+            val e = skip (fn c => isWord c orelse c = #"-") l i
+            val c = skip isWhite l e
+        in if e > i andalso c < size l andalso String.sub (l, c) = #":"
+           then SOME (lower (String.substring (l, i, e - i)), String.extract (l, c + 1, NONE)) else NONE end
+      (* where the first c of s is *)
+      fun find c s = CharVector.findi (fn (_, x) => x = c) s
+      (* the items from line i: in braces, to the } that closes them (what
+         follows it on its line, `} else {`, left for the items around), or
+         those indented at least `least`; at the top a stray } is passed *)
+      fun block (i, least, braced) =
+        let
+          fun go (i, acc) =
+            let val i = nextLine i
+            in
+              if i >= n then (rev acc, i)
+              else if closes i then
+                if braced then
+                  let val l = line i
+                      val rest = trim (String.extract (trim l, 1, NONE))
+                  in if rest = "" then (rev acc, i + 1)
+                     else (Array.update (arr, i, String.substring (l, 0, indent l) ^ rest); (rev acc, i)) end
+                else if least = 0 then go (i + 1, acc)
+                else (rev acc, i)
+              else if not braced andalso indent (line i) < least then (rev acc, i)
+              else let val (it, j) = item i in go (j, it :: acc) end
+            end
+        in go (i, []) end
+      and item i =
+        let val l = line i
+            val k = indent l
+        in
+          case fieldOf l of
+            SOME (name, first) =>
+              if String.isPrefix "{" (trim first) andalso not (isSome (find #"}" first)) then
+                (* a value in braces, to the line that closes them *)
+                let fun close j = if j >= n then j else if isSome (find #"}" (line j)) then j + 1 else close (j + 1)
+                    val j = close (i + 1)
+                in (CField (name, String.concatWith " " (first :: List.tabulate (j - i - 1, fn m => line (i + 1 + m)))), j) end
+              else
+                let fun cont (j, acc) =
+                      if j < n andalso (blankAt j orelse (indent (line j) > k andalso not (closes j)))
+                      then cont (j + 1, if blankAt j then acc else trim (line j) :: acc)
+                      else (j, rev acc)
+                    val (j, more) = cont (i + 1, [])
+                in (CField (name, String.concatWith " " (first :: more)), j) end
+          | NONE =>
+              let val t = trim l
+              in
+                case find #"{" t of
+                  SOME (p, _) =>
+                    let val head = trim (String.substring (t, 0, p))
+                        val after = String.extract (t, p + 1, NONE)
+                    in
+                      case find #"}" after of
+                        (* a body on the header's line, `common c { field }` *)
+                        SOME (q, _) =>
+                          let val inner = String.substring (after, 0, q)
+                          in (CSection (head, case fieldOf inner of SOME f => [CField f] | NONE => []), i + 1) end
+                      | NONE =>
+                          if trim after = "" then let val (body, j) = block (i + 1, 0, true) in (CSection (head, body), j) end
+                          else (Array.update (arr, i, after); let val (body, j) = block (i, 0, true) in (CSection (head, body), j) end)
+                    end
+                | NONE =>
+                    let val j = nextLine (i + 1)
+                    in
+                      if j < n andalso trim (line j) = "{" then
+                        let val (body, e) = block (j + 1, 0, true) in (CSection (t, body), e) end
+                      else if j < n andalso indent (line j) > k andalso not (closes j) then
+                        let val (body, e) = block (j, indent (line j), false) in (CSection (t, body), e) end
+                      else (CSection (t, []), i + 1)
+                    end
+              end
+        end
+    in #1 (block (0, 0, false)) end
+
+  (* the host Cabal resolves a component's conditionals on, as E8's
+     oracles ran: Linux on x86_64, GHC 9.4.7 (g10's and gbase's compiler) *)
+  val hostOS = "linux"
+  val hostArch = "x86_64"
+  val hostGhc = [9, 4, 7]
+
+  (* a condition's three values: it holds on the host, it does not, or it
+     names what is not known here, so that both its ways are taken *)
+  datatype truth = Holds | Fails | Unknown
+  fun tNot Holds = Fails | tNot Fails = Holds | tNot Unknown = Unknown
+  fun tAnd (Fails, _) = Fails | tAnd (_, Fails) = Fails | tAnd (Holds, Holds) = Holds | tAnd _ = Unknown
+  fun tOr (Holds, _) = Holds | tOr (_, Holds) = Holds | tOr (Fails, Fails) = Fails | tOr _ = Unknown
+
+  (* a version's numbers, and Cabal's order of versions *)
+  fun versionOf s =
+    let val parts = String.fields (fn c => c = #".") s
+    in
+      if List.all (fn p => p <> "" andalso CharVector.all Char.isDigit p) parts
+      then (SOME (List.map (fn p => valOf (Int.fromString p)) parts) handle Overflow => NONE)
+      else NONE
+    end
+  fun vcompare ([], []) = EQUAL
+    | vcompare ([], _) = LESS
+    | vcompare (_, []) = GREATER
+    | vcompare (a :: x, b :: y) = if a < b then LESS else if a > b then GREATER else vcompare (x, y)
+
+  (* whether the version v is in a version range of Cabal's: `>= 1.2 && <
+     2`, `== 1.*`, `^>= 1.2.3`, `-any`, `-none`, `||` and parentheses *)
+  fun inRange (v, text) =
+    let
+      val n = size text
+      fun at i = String.sub (text, i)
+      fun tok (i, acc) =
+        let val i = skip isWhite text i
+        in
+          if i >= n then SOME (rev acc)
+          else
+            case List.find (fn s => i + size s <= n andalso String.substring (text, i, size s) = s)
+                           ["||", "&&", "^>=", ">=", "<=", "==", ">", "<", "(", ")", "-any", "-none"] of
+              SOME s => tok (i + size s, s :: acc)
+            | NONE => let val j = skip (fn c => Char.isDigit c orelse c = #"." orelse c = #"*") text i
+                      in if j > i then tok (j, String.substring (text, i, j - i) :: acc) else NONE end
+        end
+      fun major [a] = [a, 1]
+        | major (a :: b :: _) = [a, b + 1]
+        | major [] = [0]
+      fun cmp (oper, ver) =
+        if oper = "==" andalso String.isSuffix ".*" ver then
+          Option.map (fn p => (List.take (v, length p) = p) handle Subscript => false)
+                     (versionOf (String.substring (ver, 0, size ver - 2)))
+        else
+          Option.mapPartial (fn w =>
+            let val c = vcompare (v, w)
+            in case oper of
+                 ">=" => SOME (c <> LESS) | ">" => SOME (c = GREATER) | "<=" => SOME (c <> GREATER)
+               | "<" => SOME (c = LESS) | "==" => SOME (c = EQUAL)
+               | "^>=" => SOME (c <> LESS andalso vcompare (v, major w) = LESS)
+               | _ => NONE
+            end) (versionOf ver)
+      fun atom ("(" :: ts) = (case disj ts of SOME (t, ")" :: r) => SOME (t, r) | _ => NONE)
+        | atom ("-any" :: ts) = SOME (Holds, ts)
+        | atom ("-none" :: ts) = SOME (Fails, ts)
+        | atom (oper :: ver :: ts) = Option.map (fn b => (if b then Holds else Fails, ts)) (cmp (oper, ver))
+        | atom _ = NONE
+      and conj ts = case atom ts of
+                      SOME (a, "&&" :: r) => Option.map (fn (b, r') => (tAnd (a, b), r')) (conj r)
+                    | x => x
+      and disj ts = case conj ts of
+                      SOME (a, "||" :: r) => Option.map (fn (b, r') => (tOr (a, b), r')) (disj r)
+                    | x => x
+    in
+      case tok (0, []) of
+        SOME [] => Holds
+      | SOME ts => (case disj ts of SOME (t, []) => t | _ => Unknown)
+      | NONE => Unknown
+    end
+
+  (* the words of a condition: an operator, a name, or a name and its
+     argument in parentheses, `os(linux)` *)
+  datatype condWord = COp of string | CName of string | CCall of string * string
+
+  (* whether a condition holds on the host, the package's flags at their
+     defaults (`flags`): os, arch, impl and flag, true and false, with !,
+     && and || *)
+  fun condition flags text =
+    let
+      val n = size text
+      fun at i = String.sub (text, i)
+      fun close (m, d) =
+        if m >= n then NONE
+        else if at m = #"(" then close (m + 1, d + 1)
+        else if at m = #")" then (if d = 0 then SOME m else close (m + 1, d - 1))
+        else close (m + 1, d)
+      fun tok (i, acc) =
+        let val i = skip isWhite text i
+        in
+          if i >= n then SOME (rev acc)
+          else if i + 2 <= n andalso (String.substring (text, i, 2) = "||" orelse String.substring (text, i, 2) = "&&")
+          then tok (i + 2, COp (String.substring (text, i, 2)) :: acc)
+          else if at i = #"!" orelse at i = #"(" orelse at i = #")" then tok (i + 1, COp (str (at i)) :: acc)
+          else
+            let val j = skip (fn c => isWord c orelse c = #"-" orelse c = #".") text i
+            in
+              if j = i then NONE
+              else
+                let val name = lower (String.substring (text, i, j - i))
+                    val k = skip isWhite text j
+                in
+                  if k < n andalso at k = #"(" then
+                    case close (k + 1, 0) of
+                      SOME e => tok (e + 1, CCall (name, trim (String.substring (text, k + 1, e - k - 1))) :: acc)
+                    | NONE => NONE
+                  else tok (j, CName name :: acc)
+                end
+            end
+        end
+      fun call ("os", a) = if lower a = hostOS then Holds else Fails
+        | call ("arch", a) = if lower a = hostArch then Holds else Fails
+        | call ("flag", a) = (case List.find (fn (f, _) => f = lower a) flags of
+                                SOME (_, b) => if b then Holds else Fails
+                              | NONE => Unknown)
+        | call ("impl", a) =
+            let val e = skip (fn c => isWord c orelse c = #"-") a 0
+            in if lower (String.substring (a, 0, e)) = "ghc" then inRange (hostGhc, String.extract (a, e, NONE)) else Fails end
+        | call _ = Unknown
+      fun atom (CCall c :: ts) = SOME (call c, ts)
+        | atom (CName "true" :: ts) = SOME (Holds, ts)
+        | atom (CName "false" :: ts) = SOME (Fails, ts)
+        | atom (COp "!" :: ts) = Option.map (fn (t, r) => (tNot t, r)) (atom ts)
+        | atom (COp "(" :: ts) = (case disj ts of SOME (t, COp ")" :: r) => SOME (t, r) | _ => NONE)
+        | atom _ = NONE
+      and conj ts = case atom ts of
+                      SOME (a, COp "&&" :: r) => Option.map (fn (b, r') => (tAnd (a, b), r')) (conj r)
+                    | x => x
+      and disj ts = case conj ts of
+                      SOME (a, COp "||" :: r) => Option.map (fn (b, r') => (tOr (a, b), r')) (disj r)
+                    | x => x
+    in
+      case tok (0, []) of
+        SOME ts => (case disj ts of SOME (t, []) => t | _ => Unknown)
+      | NONE => Unknown
+    end
+
+  (* a header's keyword, in lower case, and what follows it *)
+  fun keywordOf h = case String.tokens isWhite h of w :: _ => lower w | [] => ""
+  fun afterKeyword h = trim (String.extract (h, skip (not o isWhite) h (skip isWhite h 0), NONE))
+
+  (* the flags of a component's body: its ghc-options and cpp-options, a
+     common stanza's that it imports, and a conditional's branches that may
+     hold, each `elif` and the `else` where no branch before it holds *)
+  fun bodyFlags (flags, commons) =
+    let
+      fun stanza name =
+        case List.find (fn (c, _) => c = name) commons of
+          SOME (_, body) => SOME body
+        | NONE => Option.map #2 (List.find (fn (c, _) => lower c = lower name) commons)
+      fun items (depth, its) =
+        case its of
+          [] => []
+        | CField (name, v) :: rest =>
+            (if name = "ghc-options" orelse name = "cpp-options" then flagWords (name, v)
+             else if name = "import" andalso depth < 16 then
+               List.concat (List.map (fn c => case stanza c of SOME body => items (depth + 1, body) | NONE => [])
+                                     (String.tokens (fn c => c = #"," orelse isWhite c) v))
+             else [])
+            @ items (depth, rest)
+        | CSection (h, body) :: rest =>
+            if keywordOf h <> "if" then items (depth, rest)
+            else
+              let
+                fun branch (c, body, taken) =
+                  ((if tAnd (c, tNot taken) = Fails then [] else items (depth, body)), tOr (taken, c))
+                fun more (taken, CSection (h', b') :: rest', acc) =
+                      (case keywordOf h' of
+                         "elif" => let val (w, t) = branch (condition flags (afterKeyword h'), b', taken)
+                                   in more (t, rest', acc @ w) end
+                       | "else" => let val (w, _) = branch (Holds, b', taken) in (acc @ w, rest') end
+                       | _ => (acc, CSection (h', b') :: rest'))
+                  | more (_, rest', acc) = (acc, rest')
+                val (first, taken) = branch (condition flags (afterKeyword h), body, Fails)
+                val (ws, rest') = more (taken, rest, first)
+              in ws @ items (depth, rest') end
+    in fn body => items (0, body) end
+
+  (* The flags a component's build passes to GHC by a cabal file, as Cabal
+     resolves them on the host (D40's B): the fields of its section,
+     `library` (with a package of the old form's fields at the top),
+     `library NAME`, `executable NAME`, `test-suite NAME` or `benchmark
+     NAME`, as its id names it, `library` or `test-suite:NAME`; the package's
+     flags at their defaults. NONE where the file has no section of it. *)
+  fun componentFlags (component, text) =
+    let
+      val items = parseCabal text
+      val flags = List.mapPartial (fn CSection (h, body) =>
+                                        if keywordOf h = "flag" then
+                                          SOME (lower (afterKeyword h),
+                                                case List.find (fn CField (f, _) => f = "default" | _ => false) body of
+                                                  SOME (CField (_, v)) => lower (trim v) <> "false"
+                                                | _ => true)
+                                        else NONE
+                                    | _ => NONE) items
+      val commons = List.mapPartial (fn CSection (h, body) => if keywordOf h = "common" then SOME (afterKeyword h, body) else NONE
+                                      | _ => NONE) items
+      val (kind, name) = case String.fields (fn c => c = #":") component of
+                           [k] => (lower k, "")
+                         | k :: rest => (lower k, String.concatWith ":" rest)
+                         | [] => ("", "")
+      val sections = List.filter (fn CSection (h, _) => keywordOf h = kind andalso lower (afterKeyword h) = lower name
+                                   | _ => false) items
+      val main = kind = "library" andalso name = ""
+      val top = if main then List.filter (fn CField _ => true | _ => false) items else []
+      val oldForm = List.exists (fn CField (f, _) => f = "exposed-modules" | _ => false) top
+      val flagsOf = bodyFlags (flags, commons)
+    in
+      if null sections andalso not oldForm then NONE
+      else SOME (flagsOf top @ List.concat (List.map (fn CSection (_, body) => flagsOf body | _ => []) sections))
+    end
+
+  (* the flags a Hackage component's cabal files give its compiles, which
+     D40's B reads before CPP is admitted: its own, as Cabal resolves
+     them on the host; where no file has its section, or one cannot be
+     read so, every field's, as before, so that the filter refuses no less *)
+  fun cabalFlags (component, texts) =
+    case List.mapPartial (fn t => componentFlags (component, t) handle _ => NONE) texts of
+      [] => List.concat (List.map everyCabalFlag texts)
+    | found => List.concat found
 
   (* ---- The copies compiled ---- *)
 
