@@ -1,0 +1,9 @@
+(Infinity,0.0,-Infinity)
+(3.4028235e38,Infinity,1.0e-45)
+(Infinity,0.0)
+0.12345678901234568
+1.2345678901234567e69
+0.12345679
+(True,True,[Infinity,0.0])
+"an infinity"
+"the same"
