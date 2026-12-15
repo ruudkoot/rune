@@ -1,0 +1,24 @@
+chdir -1 True False
+resetErrno True True
+isValidErrno [True,True,False,False]
+Eq True False False False True
+throwErrnoIfMinus1 raised doesNotExist Nothing
+throwErrnoIfMinus1_ raised doesNotExist Nothing
+throwErrnoIf raised doesNotExist Nothing
+throwErrnoIf_ raised doesNotExist Nothing
+throwErrnoIf ok returned
+throwErrnoPath raised permission Just "secret"
+throwErrnoPathIf raised doesNotExist Just "/nonexistent/rhc-foreign-c-error"
+throwErrnoPathIf_ raised doesNotExist Just "/nonexistent/rhc-foreign-c-error"
+throwErrnoPathIfMinus1 raised doesNotExist Just "/nonexistent/rhc-foreign-c-error"
+throwErrnoPathIfMinus1_ raised doesNotExist Just "/nonexistent/rhc-foreign-c-error"
+throwErrnoIfNull raised alreadyExists Nothing
+throwErrnoPathIfNull raised alreadyInUse Just "it"
+throwErrnoIfMinus1Retry 7 4
+throwErrnoIfMinus1Retry_ 3
+throwErrnoIfRetry raised permission Nothing
+throwErrnoIfRetry 9 4
+throwErrnoIfNullRetry True
+mayBlock 11 12 True 5
+mayBlock other raised alreadyExists Nothing
+errnoToIOError doesNotExist permission alreadyExists alreadyInUse full Just "file"

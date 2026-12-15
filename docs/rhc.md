@@ -864,11 +864,12 @@ two modules the Report does not have, `Data.String`, OverloadedStrings'
 class (M22), and `Data.Kind`, whose `Type` is the kind of types (M19). The
 `Foreign` modules are that roadmap's M16: its M16a brings `Foreign.Ptr`,
 `Foreign.Storable` and `Foreign.Marshal.Alloc` (*Pointers and memory*,
-below), its M16b `Foreign.C.Types` (*C types and profiles*, below), and
-M16c and M16d the rest; a program imports them, and the snapshot holds
-none of them, since their units are a profile's. The snapshot holds its units
-beside 98's (*The snapshot*, above), so a 2010 program takes them as a 98
-program takes 98's. Its `Data.Char` is Unicode's: `generalCategory` and the
+below), its M16b `Foreign.C.Types` (*C types and profiles*, below),
+`Foreign.C.String`, `Foreign.C.Error` and `Foreign.C` (*C strings and
+errno*, below), and M16c and M16d the rest; a program imports them, and
+the snapshot holds none of them, since their units are a profile's. The
+snapshot holds its units beside 98's (*The snapshot*, above), so a 2010
+program takes them as a 98 program takes 98's. Its `Data.Char` is Unicode's: `generalCategory` and the
 predicates over it, and `isSpace` Unicode's White_Space property (D26). The
 arithmetic of its `Data.Int` and `Data.Word` types is modulo 2^n, n the type's
 bits, as chapters 18 and 23 say: `Word` is 63 bits, the size of `Int`, and
@@ -952,8 +953,10 @@ names the types alone and base 4.3 exports them abstractly: 8.4.2 says the
 module follows the convention of not exporting its newtypes abstractly
 (T10:6911-6912), its list says otherwise, and the chapter's own examples,
 `strlen`'s `CSize` and `sin` over `CDouble`, are marshallable only with
-them (the roadmap's ruling on Foreign.C.Types, on the ground
-"contradictory"; `tests/hs/ffi/programs/Report8`).
+them: a reading of the contradictory text, not a deviation (N27 of
+`tests/hs2010/readings.md`, the lead's ruling of 2026-12-15), which
+`lib.foreignctypes.data.cint_constructor` pins and
+`tests/hs/ffi/programs/Report8` runs.
 
 The widths that differ between targets are a profile's, which
 `--ffi-profile=P` names (the roadmap's M16b): Rune's targets'
@@ -1054,6 +1057,38 @@ address it is, through an identity of Rune's that rhc holds until the next
 callback's pointer result. Core's interpreter reaches D29's primitives
 through `src/rhc/address.sml`, rhc's one unit annotated `allowAddress`
 ([ffi/addresses.md](ffi/addresses.md), *The interpreter's door*).
+
+## C strings and errno
+
+`Foreign.C.String`'s C strings are Latin-1, as base 4.3's are: the
+functions of 27.1.1, which the Report says will one day use the locale's
+encoding, are 27.1.2's, as it says they currently are, so a character is
+one byte, the first 256 are representable (`charIsRepresentable`), and
+`castCharToCChar` cuts a later one to its low byte. GHC's base has since
+taken the locale's encoding, UTF-8 here, so GHC 9.4.7 differs in three lines
+of `lib.foreigncstring.newcstring_latin1`. A wide string is UTF-16 where
+the profile's `wchar_t` is 16 bits (`windows32` and `windows64`) and UTF-32
+where it is 32, as base's is on Windows and elsewhere. The
+functions that allocate raise an IOError where storage cannot be had, as
+base's do, where `Foreign.Marshal.Alloc`'s give `nullPtr`.
+
+`Foreign.C.Error`'s `getErrno` is the `errno` C left as the program's last
+foreign call returned: the VM takes it then, before anything of its own
+can change it (the roadmap's G28), and a callback's calls are calls too.
+`resetErrno` sets C's `errno` to 0 through C's own pointer to it
+(`__errno_location`, `_errno` on Windows), so that a call that sets none
+leaves 0, as `strtol`'s success does, and makes that the last call's. The
+errno symbols' values are the profile's system's: glibc's, the same on
+Rune's four Linux targets, and the Windows CRT's, each -1 where the system
+has none, as base's configure gives (`eBADRPC`, `eFTYPE` and seven more on
+both, `eADV` and fifteen more on Windows alone), and `Eq` is base's, an
+invalid value equal to none, itself among them. `errnoToIOError` makes rhc's own
+IOError of a system's error, as a failing `openFile` raises: its kind by
+the error's name (`ENOENT` and `ENOTDIR` does not exist, `EACCES`, `EPERM`
+and `EROFS` permission, ...) and its text the location and the system's
+message, `chdir: No such file or directory`
+(`lib.foreigncerror.geterrno_guards`). `Foreign.C` re-exports the three
+modules of C, as 25 says.
 
 ## Where rhc departs from the Report
 

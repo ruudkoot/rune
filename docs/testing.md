@@ -2793,7 +2793,8 @@ each C type's size, alignment, signedness and bounds and `Storable`'s
 that differ between targets, held to `ffi/targets`'s facts of P's layout
 and to the layout's `LAYOUT.expected`, `native`'s layout found by the
 runner from the host's facts and `ffi/targets` (where none is, rhc must
-refuse by name); `profiles/snapshot` compiles `Plain`, of no Foreign.*,
+refuse by name: a path no host of the runner's takes, since every one is a
+layout's, so that it is untested); `profiles/snapshot` compiles `Plain`, of no Foreign.*,
 with no store under no profile named, `native`, `linux32` and `ppc64`,
 every unit of the library taken from the snapshot and the bytes the same
 each time, and `--ffi-profile=sparc` refused; `profiles/store` compiles
@@ -2815,7 +2816,18 @@ exports (`lib.foreignptr.export.ptr_imported`). M16b's, `Foreign.C.Types`'s
 301 and its types' 23 `Storable` and 19 `Bits` rows, have two
 (`lib.foreignctypes.inst.integralcint_every` and
 `lib.foreignctypes.inst.realfloatcdouble_numeric`), whose lines hold under
-every profile.
+every profile, and the 23 rows of its newtypes' declarations, met by
+reading N27 (exported with their constructors, as 8.4.2 says), a pin,
+`lib.foreignctypes.data.cint_constructor`, foreign imports of another
+module at their constructors. `Foreign.C.String`'s 58 rows have one,
+`lib.foreigncstring.newcstring_latin1`, its strings read back by C's
+`strlen`, `strchr` and `wcslen`, whose lines hold under every profile, three
+of them not GHC 9.4.7's, whose base has left 2010's Latin-1 for the
+locale's encoding (docs/rhc.md, *C strings and errno*); and
+`Foreign.C.Error`'s 149 one, `lib.foreigncerror.geterrno_guards`, errno
+after C's own `chdir` fails and errno set through glibc's
+`__errno_location` before a call that sets none, so that its lines are any
+Linux's, and GHC's.
 
 ## rprolog's tests
 

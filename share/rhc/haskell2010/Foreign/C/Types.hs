@@ -9,10 +9,10 @@
 -- and of base, which does not define Haskell 2010: LICENSE says what was
 -- changed.
 --
--- The constructors are exported (D32's (i); the roadmap's ruling on the
--- module, on the ground "contradictory"), where base 4.3 exports the types
--- abstractly, so that a foreign import marshals a C type as its
--- representation (8.4.2), as the chapter's own examples do. Where
+-- The constructors are exported (D32's (i); reading N27 of
+-- tests/hs2010/readings.md, of the contradictory text), where base 4.3
+-- exports the types abstractly, so that a foreign import marshals a C type
+-- as its representation (8.4.2), as the chapter's own examples do. Where
 -- a C type's representation differs between Rune's targets, as long's,
 -- size_t's and char's do, it is ForeignProfile's, the module of the
 -- profile --ffi-profile names (share/rhc/ffi/LAYOUT; native, the host's,
