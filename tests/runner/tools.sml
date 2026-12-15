@@ -768,6 +768,26 @@ struct
       else fail ("lib.sqlite: bounded-memory bomb check failed: " ^ firstLine out)
     end
 
+  fun libRelationBombBound () =
+    let
+      val rbc = libOut ^ "/relation-bomb-bound.rbc"
+      val cerr = libOut ^ "/relation-bomb-bound.cerr"
+      val out = libOut ^ "/relation-bomb-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "collections", "--library", "sqlite",
+                      "--library", "csv", "--library", "relation",
+                      fromRoot "tests/runner/relation-bomb-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.relation: bomb-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.relation: bounded-memory bomb check failed: " ^ firstLine out)
+    end
+
   fun libRealinfBombBound () =
     let
       val rbc = libOut ^ "/realinf-bomb-bound.rbc"
@@ -2481,6 +2501,7 @@ struct
     | ["lib-finance-bomb-bound"] => SOME libFinanceBombBound
     | ["lib-logic-bomb-bound"] => SOME libLogicBombBound
     | ["lib-sqlite-bomb-bound"] => SOME libSqliteBombBound
+    | ["lib-relation-bomb-bound"] => SOME libRelationBombBound
     | ["lib-realinf-bomb-bound"] => SOME libRealinfBombBound
     | ["lib-yaml-bomb-bound"] => SOME libYamlBombBound
     | ["lib-yaml-stream-bound"] => SOME libYamlStreamBound
@@ -2589,6 +2610,8 @@ struct
     | "markdown" => ["collections", "pretty", "unicode", "entities", "uri", "json", "yaml", "toml"]
     | "regex" => ["collections", "unicode"]
     | "sqlite" => ["pretty"]
+    | "csv" => ["collections"]
+    | "relation" => ["collections", "pretty", "random", "digest", "json", "calendar", "math", "rational", "sqlite", "csv"]
     | "realinf" => ["rational"]
     | "yaml" => ["collections", "binary", "unicode", "encoding", "json", "pretty", "calendar"]
     | "toml" => ["collections", "unicode", "json", "pretty", "calendar"]
@@ -2607,7 +2630,7 @@ struct
      and its bombs in 16 MB, 67 and 62 s *)
   val libNightly = ["examples/realinf/cas_numerical_engine", "examples/realinf/special_functions_and_complex_plane",
                     "examples/sqlite/query_plan_and_storage_viz", "xslt/@stream-bound", "markdown/gfm_figures",
-                    "sqlite/rtree", "sqlite/@bomb-bound"]
+                    "sqlite/rtree", "sqlite/@bomb-bound", "relation/@bomb-bound"]
   (* each library's one smoke test in the tier quick, tests/lib/quick.txt
      (docs/testing.md, The tier quick): a path under lib, the first word
      of a line *)
@@ -2626,7 +2649,7 @@ struct
         Test.describe (lib ^ "/@examples")
           (List.tabulate (n, fn i => let val k = Int.toString (i + 1) and m = Int.toString n
                                      in job (k ^ "of" ^ m, ["lib-examples-part", lib, "guarded", k, m] @ exampleLibraries lib, [], 300, 600) end))
-  val replLibs = ["collections", "binary", "unicode", "encoding", "idna", "uri", "entities", "json", "yaml", "toml", "ini", "asn1", "sgml", "terminal", "digest", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "xquery", "xslt", "xproc", "compress", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "pdf", "calendar", "plot", "finance", "logic", "sqlite", "zmtp", "jupyter", "lsp", "rational", "realinf", "bdd", "simplex", "fd", "language/c", "language/haskell", "language/prolog", "language/scheme", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common"]
+  val replLibs = ["collections", "binary", "unicode", "encoding", "idna", "uri", "entities", "json", "yaml", "toml", "ini", "asn1", "sgml", "terminal", "digest", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "xquery", "xslt", "xproc", "compress", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "pdf", "calendar", "plot", "finance", "logic", "sqlite", "csv", "relation", "zmtp", "jupyter", "lsp", "rational", "realinf", "bdd", "simplex", "fd", "language/c", "language/haskell", "language/prolog", "language/scheme", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common"]
   val native = Lang.native
 
   (* the libraries' suites that compare with programs of other systems, which
@@ -2732,6 +2755,8 @@ struct
                                            then [job ("logic/@bomb-bound", ["lib-logic-bomb-bound"], [], 300, 600)]
                                            else if lib="sqlite"
                                            then [job ("sqlite/@bomb-bound", ["lib-sqlite-bomb-bound"], [], 300, 600)]
+                                           else if lib="relation"
+                                           then [job ("relation/@bomb-bound", ["lib-relation-bomb-bound"], [], 300, 600)]
                                            else if lib="realinf"
                                            then [job ("realinf/@bomb-bound", ["lib-realinf-bomb-bound"], [], 300, 600)]
                                            else if lib="yaml"

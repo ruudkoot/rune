@@ -77,7 +77,10 @@ struct
      {build="examples/sgml/sgml_to_xml_and_pretty.build",libraries=["xml","sgml"],sources=["examples/sgml/sgml_to_xml_and_pretty.sml"],gate=RuneOnly},
      {build="examples/sgml/sgml_doc_updater.build",libraries=["sgml"],sources=["examples/sgml/sgml_doc_updater.sml"],gate=RuneOnly},
      {build="examples/idna/domain_check_and_convert.build",libraries=["idna","unicode"],sources=["examples/idna/domain_check_and_convert.sml"],gate=RuneOnly},
-     {build="examples/idna/iri_host_pipeline.build",libraries=["uri","idna"],sources=["examples/idna/iri_host_pipeline.sml"],gate=RuneOnly}]
+     {build="examples/idna/iri_host_pipeline.build",libraries=["uri","idna"],sources=["examples/idna/iri_host_pipeline.sml"],gate=RuneOnly},
+     {build="examples/relation/tpch_olap_and_sqlite_pushdown.build",libraries=["csv","sqlite","relation"],sources=["examples/relation/tpch_olap_and_sqlite_pushdown.sml"],gate=RuneOnly},
+     {build="examples/relation/financial_asof_and_plot.build",libraries=["calendar","math","color","opentype","image","png","svg","font","draw","plot","relation"],sources=["examples/relation/financial_asof_and_plot.sml"],gate=RuneOnly},
+     {build="examples/relation/streaming_ivm_and_graph_wcoj.build",libraries=["relation"],sources=["examples/relation/streaming_ivm_and_graph_wcoj.sml"],gate=RuneOnly}]
   fun need(ok,message)=if ok then () else raise Fail("example inventory: " ^ message)
   fun member value values=List.exists(fn other=>other=value)values
   fun paths suffix=

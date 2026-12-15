@@ -38,6 +38,7 @@ Library is what every program starts with.
 | [Pretty printing](pretty/README.md) `pretty` | Documents laid out at a width: Wadler's prettier printer, as Lindig wrote it, with annotations a renderer turns into styles and budgets that cut a deep or long value short. |
 | [Markdown](markdown/README.md) `markdown` | CommonMark 0.31.2, full GitHub Flavored Markdown 0.29 (tables, strikethrough, task lists, extended autolinks, and disallowed raw-HTML tagfilter), and opt-in YAML/TOML/JSON frontmatter, footnotes, heading IDs, math, GitHub alerts, smart punctuation, and definition lists: bounded-memory streaming, context-safe Markdown emission, HTML/XML/JSON/`Pretty` rendering, validating builders, structural paths, lossless CST minimal-diff updating with native `YamlDoc` and `TomlDoc` frontmatter bridges, and a pure Huet zipper cursor. |
 | [Terminal](terminal/README.md) `terminal` | A terminal as a line editor uses it. Colours and attributes, the keys a terminal sends, the device in raw mode, and an emulator for tests. The history of a prompt is kept in a file several sessions share, and the editor draws one line or many. |
+| [Csv](csv/README.md) `csv` | Strict RFC 4180 CSV and TSV parser, writer, streaming fold, zero-copy `Substring` scanner, and schema inference over bounded DoS limits. |
 
 ## XML and Web
 
@@ -141,6 +142,7 @@ Library is what every program starts with.
 | Library |  |
 | --- | --- |
 | [SQLite 3 database engine](sqlite/README.md) `sqlite` | Pure native Standard ML SQLite 3 relational database engine with byte-exact on-disk, Rollback Journal, and cross-process WAL/SHM compatibility, built over `lib/collections`, `lib/binary`, `lib/unicode`, `lib/encoding`, `lib/json`, `lib/calendar`, `lib/random`, `lib/pretty`, `lib/regex`, and `Shm`, with zero dependency on C `libsqlite3`. |
+| [Relation](relation/README.md) `relation` | Pure-SML '97 relational algebra, unboxed columnar DataFrames, ROLAP, SQLite pushdown, OLTP, WCOJ/Datalog, and DBSP IVM library (Rune-only). |
 
 ## Logic and solvers
 

@@ -1,0 +1,55 @@
+(* Pure-SML '97 relational algebra, unboxed columnar DataFrames, relational-OLAP,
+   pluggable SQL pushdown, OLTP HAMT/AVL, WCOJ/Datalog, and DBSP IVM
+   (docs/plans/lib/relation.md, M2-M11). *)
+requires collections pretty random digest json calendar math rational sqlite csv end
+exports (signature ORD_HASH, structure OrdHash,
+         signature FD_SET, structure FdSet,
+         signature REL_COL, structure RelCol,
+         signature REL_EXPR, structure RelExpr,
+         signature REL_PLAN, structure RelPlan,
+         signature REL, structure Rel,
+         signature REL_RECORD, structure RelRecord,
+         signature REL_SCHEMA, signature REL_TABLE, functor RelTableFn,
+         signature REL_OLTP, structure RelOltp,
+         signature REL_WCOJ, structure RelWcoj,
+         signature SEMIRING, signature K_REL, signature REL_IVM,
+         functor KRelFn, structure RelIvm,
+         signature REL_SQLITE, structure RelSqlite,
+         signature REL_IO, structure RelIo,
+         signature REL_FMT, structure RelFmt,
+         signature REL_REPL, structure RelRepl)
+annotate "demand" in
+  ord_hash_sig.sml
+  ord_hash.sml
+  fd_set_sig.sml
+  fd_set.sml
+  rel_col_sig.sml
+  rel_col.sml
+  rel_expr_sig.sml
+  rel_expr.sml
+  rel_wcoj_core.sml
+  rel_plan_sig.sml
+  rel_plan.sml
+  rel_opt.sml
+  rel_exec.sml
+  rel_sig.sml
+  rel.sml
+  rel_record_sig.sml
+  rel_record.sml
+  rel_table_sig.sml
+  rel_table_fn.sml
+  rel_oltp_sig.sml
+  rel_oltp.sml
+  rel_wcoj_sig.sml
+  rel_wcoj.sml
+  rel_ivm_sig.sml
+  rel_ivm.sml
+  rel_sqlite_sig.sml
+  rel_sqlite.sml
+  rel_io_sig.sml
+  rel_io.sml
+  rel_fmt_sig.sml
+  rel_fmt.sml
+  rel_repl_sig.sml
+  rel_repl.sml
+end

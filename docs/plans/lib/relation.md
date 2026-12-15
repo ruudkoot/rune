@@ -2823,3 +2823,34 @@ end
   - Update [tests/runner/tools.sml](../../../tests/runner/tools.sml): add `csv` and `relation` to `replLibs`, `libRelationBombBound` (`relation/@bomb-bound`), and library test dependencies,
   - Update [AGENTS.md](../../../AGENTS.md): list `lib/csv`, `lib/relation`, and `examples/relation/` under the Rune-only policy paragraph (leaving `tests/runner/libhosts.sml`, `rune.plan`, and `lib/compiler/` completely untouched!),
   - Run `make docs`, `make check-docs`, `bin/rune-test --tier test-lib`, `test-repl`, `cross/@examples`, `scenarios/install/rbc`, and `bin/rune-external relconf`, and append `## Outcome` to this roadmap.
+
+---
+
+## Outcome
+
+Milestones `M1`–`M16` were completed on `2026-12-14` without modifying `lib/compiler/`, `lib/basis/`, `lib/plot/`, `rune.plan`, `runedoc.plan`, `runeopt.plan`, `runeisa.plan`, or `tests/runner/libhosts.sml`.
+
+### Delivered Artifacts
+
+- **`lib/csv` (`M1`):** `lib/csv/{library.build,README.md,csv_sig.sml,csv.sml}` (strict RFC 4180 CSV/TSV parser/writer, streaming `foldString`/`foldFile`, zero-copy `Substring` `scanSlices`, DoS limits, `inferSchema`) and unit/property suites `tests/lib/csv/{csv,props}.sml`.
+- **`lib/relation` (`M2`–`M12`):** `lib/relation/{library.build,README.md}`, all 15 `*_sig.sml` signature headers (18 signatures total), and 14 sealed structures + 2 functors across 33 demand-loaded `.sml` files (`OrdHash`, `FdSet`, `RelCol`, `RelExpr`, `RelWcojCore`, `RelPlan`, `RelOpt`, `RelExec`, `Rel`, `RelRecord`, `RelTableFn`, `RelOltp`, `RelWcoj`, `KRelFn`, `RelIvm`, `RelSqlite`, `RelIo`, `RelFmt`, `RelRepl`), plus suites `tests/lib/relation/{core,olap,oltp,wcoj,ivm,sqlite,props,safety,bench}.sml`.
+- **Differential Oracle, Bounded-Heap Proof & Examples (`M13`–`M15`):** `tests/runner/relconf.sml` wired into `tests/runner/external-main.sml` and `Makefile`; `tests/runner/relation-bomb-bound.sml` wired into `tests/runner/tools.sml` (`lib/relation/@bomb-bound` in `libNightly`); and three `RuneOnly` examples under `examples/relation/{tpch_olap_and_sqlite_pushdown,financial_asof_and_plot,streaming_ivm_and_graph_wcoj}.{build,sml}` registered in `tests/runner/exampleprojects.sml`.
+- **Repository Wiring, REPL Transcripts & Docs (`M16`):** `REPL_LIBS`, `docs_lib`, and `DOCS_OVERVIEW` in `Makefile`; `replLibs`, `exampleLibraries`, and `libNightly` in `tests/runner/tools.sml`; `tests/runner/components.tsv`; `AGENTS.md`; `tests/repl/library_csv.{in,expected}` and `tests/repl/library_relation.{in,expected}`; and generated documentation under `docs/lib/csv/` (18 files), `docs/lib/relation/` (76 files), and `docs/lib/README.md`.
+
+### Verification Summary
+
+- **Basis & Documentation Checks:** `bin/rune --library csv --basis-check` (`OK (311 files)`), `bin/rune --library relation --basis-check` (`OK (511 files)`), and `make DOCTOR=no BOOTHOST=mlton MLTON=/usr/bin/mlton check-docs` (`PASS 12 of 12 tests`).
+- **Library, Example, REPL & Install Suites:** `lib/csv/*` (`csv`, `props`, `@check`, `@examples`), `lib/relation/*` (`core`, `olap`, `oltp`, `wcoj`, `ivm`, `sqlite`, `props`, `safety`, `bench`, `@check`, `@examples`, `@bomb-bound`), all 3 `lib/examples/relation/*` projects, `repl/{default,off,all,tier2}` (all 4 JIT modes), and `scenarios/install/rbc` (`6 of 6 tests`) all passed.
+- **Component Registry Check:** `Components.check` on `tests/runner/components.tsv` across all 35,138 worktree paths reported `unmapped=0`, `ambiguous=0` (the `bin/rune-test run runner/components` wrapper itself failed only because `git ls-files` cannot read the worktree parent `.git` directory outside the sandbox).
+- **Differential Oracle (`bin/rune-external relconf`):** `PASS relconf: 7 pass, 0 fail, 0 skipped (7 total)` across `csv/rfc4180-and-infer`, `rel/algebra-and-joins`, `rel/rolap-cube-rollup-grouping-sets`, `rel/windows-and-stats`, `rel/asof-join`, `rel/sqlite-pushdown`, and `rel/ivm-and-wcoj` against Python 3 (`csv`, `sqlite3`, `numpy`, `scipy`) and `lib/sqlite`.
+- **16 MiB Bomb-Bound (`bin/runevm --heap-size 16777216 --heap-limit 16777216`):** `PASS relation-bomb-bound: 6/6 bombs bounded and 100k RelSqlite pushdown/hybrid maxLive=0.48 MiB (< 5.00 MiB) under 16 MiB heap limit` (`89.8 s` wall / `82.6 s` CPU under `bin/rune-test`).
+- **Measured `-O2` Benchmarks (`tests/lib/relation/bench.sml --bench`, `bin/runevm --count`, compiled in `5.93 s` real / `5.23 s` user):**
+  - `B1_csv RelIo.fromCsvString (fast, 500000x5)`: `1389.12 ms` (`< 2850.0 ms`, `4.10x` vs `5.7 s` baseline; `913,005,666` instrs, `354.33 MiB` alloc)
+  - `B1_csv Csv.scanSlices (500000x5)`: `657.35 ms` (`8.67x` vs `5.7 s` baseline; `407,878,627` instrs, `228.88 MiB` alloc)
+  - `B3 buildHashIndex (100000)` + `lookupInt probe-only (10000)`: `17.75 ms` + `6.16 ms` (`< 80.0 ms`; `23.91 ms` combined)
+  - `B4 buildOrderedIndex (100000)` + `rangeInt query-only (1000x20)`: `3.03 ms` + `2.74 ms` (`< 35.0 ms`; `5.77 ms` combined)
+  - `B9 asofJoin (100000x200000)`: `35.67 ms` (`< 450.0 ms`; `28,789,322` instrs, `2.30 MiB` alloc)
+  - `B10 IntJoinSum (50000x10000+100d)`: `41.03 ms` (`< 500.0 ms`; `9,473,438` instrs, `9.31 MiB` alloc)
+  - `B11 RelOltp (50000, 5000 ops)`: `33.01 ms` (`< 60.0 ms`; `7,450,308` instrs, `14.80 MiB` alloc)
+  - `B7_auto_wcoj Rel.equijoin (tris=13800)`: `31.38 ms` (`17,896,163` instrs) vs `B7_manual RelWcoj.wcojRel (tris=13800)`: `35.69 ms` (`17,892,772` instrs)
+  - Total `--bench` run: `7248.55 ms`, `3,016,289,332` VM instructions, `2,241,032,696` bytes (`81,074,672` objects).

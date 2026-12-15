@@ -295,6 +295,10 @@ lib/compress/*	compress
 tests/lib/compress/*	compress
 lib/css/*	css
 tests/lib/css/*	css
+lib/csv/*	csv
+tests/lib/csv/*	csv
+tests/repl/library_csv*	csv
+docs/lib/csv/*	csv
 lib/dap/*	dap
 tests/lib/dap/*	dap
 lib/digest/*	digest
@@ -384,6 +388,13 @@ examples/realinf/*	realinf
 tests/runner/realinf*	realinf
 lib/regex/*	regex
 tests/lib/regex/*	regex
+lib/relation/*	relation
+tests/lib/relation/*	relation
+examples/relation/*	relation
+tests/runner/relconf.sml	relation
+tests/runner/relation-bomb-bound.sml	relation
+tests/repl/library_relation*	relation
+docs/lib/relation/*	relation
 lib/sdl/*	sdl
 examples/sdl/*	sdl
 lib/sgml/*	sgml
