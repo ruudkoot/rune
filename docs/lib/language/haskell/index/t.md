@@ -67,6 +67,7 @@
 - `TYPE` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-type)
 - `Type` (con): [HS_MODULES](../sig/HS_MODULES.md#con-type)
 - `TypeApplications` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-typeapplications)
+- `typeAsClass` (val): [HS_KINDS](../sig/HS_KINDS.md#val-typeasclass)
 - `TypeOperators` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-typeoperators)
 - `TypeSynonymInstances` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-typesynonyminstances)
 - `typeVars` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-typevars)

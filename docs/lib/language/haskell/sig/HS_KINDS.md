@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 11 of 11 entries documented |
+| Documentation | 12 of 12 entries documented |
 | Tests | not listed |
 | Source | [lib/language/haskell/kinds\_sig.sml](../../../../../lib/language/haskell/kinds_sig.sml) |
 
@@ -39,6 +39,7 @@ sig
   type <a href="#type-env">env</a> = tycon HsStringMap.map
   val <a href="#val-find">find</a> : env * string -&gt; tycon option
   val <a href="#val-keyof">keyOf</a> : HsAst.name -&gt; string
+  val <a href="#val-typeasclass">typeAsClass</a> : HsAst.name * tycon * string -&gt; string
   val <a href="#val-infer">infer</a> : {<a href="#fld-infer.env">env</a> : env, <a href="#fld-infer.classkind">classKind</a> : string -&gt; HsTypes.kind list option, <a href="#fld-infer.decls">decls</a> : (string * HsAst.decl) list}
               -&gt; {env : env, classKinds : (string * HsTypes.kind list) list, errors : (HsSource.span * string) list}
   val <a href="#val-setlanguages">setLanguages</a> : (string -&gt; HsLanguage.t option) -&gt; unit
@@ -100,6 +101,19 @@ val keyOf : HsAst.name -> string
 
 `keyOf n` is the key of the type constructor or class the name `n`
 of the renamed tree stands for.
+
+### <a name="val-typeasclass"></a>`typeAsClass`
+
+```sml
+val typeAsClass : HsAst.name * tycon * string -> string
+```
+
+`typeAsClass (n, tc, section)` is the message that refuses `n`, the
+type constructor `tc`'s name, where a class is wanted.
+
+It cites `section`, the section of the Report that wants a class. A
+class's name where a type is wanted, [`checkType`](#val-checktype) and [`checkContext`](#val-checkcontext)
+refuse.
 
 ### <a name="val-infer"></a>`infer`
 
