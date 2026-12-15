@@ -2290,9 +2290,12 @@ of the table serve the flat `pat`, rules (t) to (v) of pattern guards and the LA
 of two signed variables of unequal contexts, which 4.5.5 refuses before 4.5.2) and `mod.preludemods.98` (an import of
 PreludeIO refused, pinning N23); and of the five programs of `tests/hs` that failed in 2010 mode, `mod.exp.trailing`
 is no longer shared, its import after `{ ;` now seen, with a 2010 copy, and four are named in `unshared.tsv`, their
-rows' other programs passing. Its new programs of `tests/hs2010/lang` are named apart from 98's (`NAME_h2010`, or a
-2010 row's id), and `tests/hs/lang-nightly.txt` lists them, nightly by the lead's word on the budget: the 2010 clause
-families stood near D41's 2,259 s in `make check`.
+rows' other programs passing. Two more are named there since M19g, `lex.names.infix` and `ty.form.infix.none_use`,
+whose operator in a type 2010 refuses at the same place with D11's message (TypeOperators would allow it) where 98
+reads the end of the module: their 2010 copies (`NAME_h2010` in `tests/hs2010/errors`) hold 2010's message. Its new
+programs of `tests/hs2010/lang` are named apart from 98's (`NAME_h2010`, or a 2010 row's id), and
+`tests/hs/lang-nightly.txt` lists them, nightly by the lead's word on the budget: the 2010 clause families stood
+near D41's 2,259 s in `make check`.
 
 **Pattern guards in the trees** (`tests/runner/hsguards.sml`, `hs2010/guards/*`; the roadmap's D14). At `-O2` a
 clause's pattern guard `p <- v` of a variable of its patterns is a test of Sestoft's tree (`HsMatch.guarded`), and
