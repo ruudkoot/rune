@@ -53,11 +53,11 @@ sig
     | <a href="#con-rbrace">RBRACE</a>
     | <a href="#con-dotdot">DOTDOT</a> | <a href="#con-colon">COLON</a> | <a href="#con-dcolon">DCOLON</a> | <a href="#con-equals">EQUALS</a> | <a href="#con-backslash">BACKSLASH</a> | <a href="#con-bar">BAR</a> | <a href="#con-larrow">LARROW</a> | <a href="#con-rarrow">RARROW</a> | <a href="#con-at">AT</a> | <a href="#con-tilde">TILDE</a>
     | <a href="#con-darrow">DARROW</a>
-    | <a href="#con-case">CASE</a> | <a href="#con-class">CLASS</a> | <a href="#con-data">DATA</a> | <a href="#con-default">DEFAULT</a> | <a href="#con-deriving">DERIVING</a> | <a href="#con-do">DO</a> | <a href="#con-else">ELSE</a> | <a href="#con-if">IF</a> | <a href="#con-import">IMPORT</a> | <a href="#con-in">IN</a> | <a href="#con-infix">INFIX</a>
+    | <a href="#con-case">CASE</a> | <a href="#con-class">CLASS</a> | <a href="#con-data">DATA</a> | <a href="#con-default">DEFAULT</a> | <a href="#con-deriving">DERIVING</a> | <a href="#con-else">ELSE</a> | <a href="#con-if">IF</a> | <a href="#con-import">IMPORT</a> | <a href="#con-in">IN</a> | <a href="#con-infix">INFIX</a>
     | <a href="#con-infixl">INFIXL</a> | <a href="#con-infixr">INFIXR</a> | <a href="#con-instance">INSTANCE</a> | <a href="#con-let">LET</a> | <a href="#con-module">MODULE</a> | <a href="#con-newtype">NEWTYPE</a> | <a href="#con-of">OF</a> | <a href="#con-then">THEN</a> | <a href="#con-type">TYPE</a> | <a href="#con-where">WHERE</a>
     | <a href="#con-underscore">UNDERSCORE</a>
+    | <a href="#con-do">DO</a> of string option
     | <a href="#con-foreign">FOREIGN</a>
-    | <a href="#con-qdo">QDO</a> of string
     | <a href="#con-prefixminus">PREFIXMINUS</a>
     | <a href="#con-vlbrace">VLBRACE</a>
     | <a href="#con-vsemi">VSEMI</a>
@@ -105,11 +105,11 @@ datatype token =
   | RBRACE
   | DOTDOT | COLON | DCOLON | EQUALS | BACKSLASH | BAR | LARROW | RARROW | AT | TILDE
   | DARROW
-  | CASE | CLASS | DATA | DEFAULT | DERIVING | DO | ELSE | IF | IMPORT | IN | INFIX
+  | CASE | CLASS | DATA | DEFAULT | DERIVING | ELSE | IF | IMPORT | IN | INFIX
   | INFIXL | INFIXR | INSTANCE | LET | MODULE | NEWTYPE | OF | THEN | TYPE | WHERE
   | UNDERSCORE
+  | DO of string option
   | FOREIGN
-  | QDO of string
   | PREFIXMINUS
   | VLBRACE
   | VSEMI
@@ -159,7 +159,6 @@ keeps its value and its text as written.
 | <a name="con-data"></a>`DATA` |  |  |
 | <a name="con-default"></a>`DEFAULT` |  |  |
 | <a name="con-deriving"></a>`DERIVING` |  |  |
-| <a name="con-do"></a>`DO` |  |  |
 | <a name="con-else"></a>`ELSE` |  |  |
 | <a name="con-if"></a>`IF` |  |  |
 | <a name="con-import"></a>`IMPORT` |  |  |
@@ -176,8 +175,8 @@ keeps its value and its text as written.
 | <a name="con-type"></a>`TYPE` |  |  |
 | <a name="con-where"></a>`WHERE` |  |  |
 | <a name="con-underscore"></a>`UNDERSCORE` |  | `reservedid` |
+| <a name="con-do"></a>`DO` | `string option` | `do`, the last `reservedid`; `M.do`, `SOME "M"`, a `do` qualified by the module name `M`, read where the module's language has QualifiedDo, as GHC's `ITdo` carries its qualifier |
 | <a name="con-foreign"></a>`FOREIGN` |  | Haskell 2010's `foreign` (8.3), reserved where the module's language has ForeignFunctionInterface |
-| <a name="con-qdo"></a>`QDO` | `string` | `M.do`, a `do` qualified by the module name `M`, read where the module's language has QualifiedDo |
 | <a name="con-prefixminus"></a>`PREFIXMINUS` |  | LexicalNegation's `-` of a negation: after no closing token and before an opening one, as in `f -x` and `(-x)`; its other `-` is a [`VARSYM`](#con-varsym), an operator |
 | <a name="con-vlbrace"></a>`VLBRACE` |  | layout's `{` |
 | <a name="con-vsemi"></a>`VSEMI` |  | layout's `;` |

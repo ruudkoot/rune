@@ -4,7 +4,6 @@
 
 - `QCONID` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-qconid)
 - `QCONSYM` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-qconsym)
-- `QDO` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-qdo)
 - `qname` (type): [HS_AST](../sig/HS_AST.md#type-qname)
 - `qname` (val): [HS_AST](../sig/HS_AST.md#val-qname)
 - `qop` (type): [HS_AST](../sig/HS_AST.md#type-qop)

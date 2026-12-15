@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`HS_LAYOUT`](../sig/HS_LAYOUT.md) |
 | Status | required |
-| Members | 15 |
+| Members | 16 |
 | Tests | not listed |
 | Source | [lib/language/haskell/layout.sml](../../../../../lib/language/haskell/layout.sml) |
 
@@ -32,6 +32,7 @@ What each means is on [`HS_LAYOUT`](../sig/HS_LAYOUT.md); the types are this str
 | val | [`here`](../sig/HS_LAYOUT.md#val-here) | `unit -> {file : string, start : int, stop : int}` |
 | val | [`lastStop`](../sig/HS_LAYOUT.md#val-laststop) | `unit -> int` |
 | val | [`nextTight`](../sig/HS_LAYOUT.md#val-nexttight) | `unit -> bool` |
+| val | [`openIf`](../sig/HS_LAYOUT.md#val-openif) | `unit -> unit` |
 | val | [`peek`](../sig/HS_LAYOUT.md#val-peek) | `int -> HsToken.token` |
 | val | [`restore`](../sig/HS_LAYOUT.md#val-restore) | `mark -> unit` |
 | val | [`save`](../sig/HS_LAYOUT.md#val-save) | `unit -> mark` |

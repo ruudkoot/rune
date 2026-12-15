@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 15 of 15 entries documented |
+| Documentation | 16 of 16 entries documented |
 | Tests | not listed |
 | Source | [lib/language/haskell/layout\_sig.sml](../../../../../lib/language/haskell/layout_sig.sml) |
 
@@ -68,6 +68,7 @@ sig
   val <a href="#val-nexttight">nextTight</a> : unit -&gt; bool
   val <a href="#val-advance">advance</a> : unit -&gt; unit
   val <a href="#val-closeimplicit">closeImplicit</a> : unit -&gt; bool
+  val <a href="#val-openif">openIf</a> : unit -&gt; unit
   val <a href="#val-closeif">closeIf</a> : unit -&gt; bool
   val <a href="#val-peek">peek</a> : int -&gt; HsToken.token
   type <a href="#type-mark">mark</a>
@@ -164,6 +165,18 @@ parser can go no further with the current token in its block.
 Where that block is implicit it is closed and the result is `true`;
 where it is explicit, or there is none, nothing changes and the
 result is `false`.
+
+### <a name="val-openif"></a>`openIf`
+
+```sml
+val openIf : unit -> unit
+```
+
+`openIf ()` opens the context of a multi-way `if`'s guards at the `|`
+after the current `if` (MultiWayIf, GHC's layout\_if).
+
+A line at its column goes on with the guard before it, with no `;`.
+Where the `|` is at or left of the context it is in, none opens.
 
 ### <a name="val-closeif"></a>`closeIf`
 
