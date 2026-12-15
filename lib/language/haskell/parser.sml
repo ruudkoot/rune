@@ -139,9 +139,6 @@ struct
      reads: set with `language` *)
   val lexicalNeg = ref false
   val numDecimals = ref false
-  (* the module's RankNTypes, which every type in it asks of (M26): set
-     with `language` *)
-  val rankN = ref false
 
   (* a construct an extension would read, which a module lacking it leaves
      unread where it starts, so that the module's body ends there: the
@@ -506,9 +503,13 @@ struct
   (* checkContext, below, for a context inside a type *)
   val checkNested : (A.ty -> unit) ref = ref (fn _ => ())
 
+  (* a type; under RankNTypes one that begins with `forall` a polytype *)
   fun ty () : A.ty =
-    if !rankN andalso !cur = T.VARID "forall" then polyty ()
-    else
+    case !cur of
+      T.VARID "forall" => if on HsLanguage.RankNTypes then polyty () else monoty ()
+    | _ => monoty ()
+
+  and monoty () : A.ty =
     let
       val s = mark ()
       val b = optype ()
@@ -523,22 +524,29 @@ struct
   (* a type where RankNTypes lets a polytype stand (the haskell2010
      roadmap's M26): after `->`, in parentheses, as a record's field and as
      a synonym's right side, `forall a. t` and `context => t`, the second
-     `TForall ([], SOME context, t)`; without the name a type as before *)
+     `TForall ([], SOME context, t)`; without the name a type as before.
+     The name is asked only at a `forall` or a `=>`, so that a type
+     without either costs Haskell 98's parse nothing more *)
   and polyty () : A.ty =
-    if not (!rankN) then ty ()
-    else
-      let val s = mark ()
-      in
-        case !cur of
-          T.VARID "forall" =>
+    let val s = mark ()
+    in
+      case !cur of
+        T.VARID "forall" =>
+          if on HsLanguage.RankNTypes then
             let val bs = forallBinders ()
                 val (c, t) = nestedCtype ()
             in mkT s (A.TForall (bs, c, t)) end
-        | _ =>
-            (case nestedCtype () of
-               (NONE, t) => t
-             | (c, t) => mkT s (A.TForall ([], c, t)))
-      end
+          else monoty ()
+      | _ =>
+          let val t = monoty ()
+          in
+            case !cur of
+              T.DARROW =>
+                if on HsLanguage.RankNTypes then (!checkNested t; advance (); mkT s (A.TForall ([], SOME t, polyty ())))
+                else t
+            | _ => t
+          end
+    end
 
   and nestedCtype () =
     let val t = ty ()
@@ -3221,7 +3229,6 @@ struct
      language := lang; dotted := HsLanguage.has (lang, HsLanguage.HierarchicalModules); leftOver := NONE;
      lexicalNeg := HsLanguage.has (lang, HsLanguage.LexicalNegation);
      numDecimals := HsLanguage.has (lang, HsLanguage.NumDecimals);
-     rankN := HsLanguage.has (lang, HsLanguage.RankNTypes);
      seq := 0; pending := []; tracing := traced; trace := []; stopArrow := false; gadtOps := [];
      starts := (case annotations of Bare => Array.array (0, 0) | _ => Array.array (2 * Vector.length items + 64, 0));
      L.start (!file, items, lang);
