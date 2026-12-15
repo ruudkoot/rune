@@ -1,0 +1,15 @@
+name	kind	signature	realisations	status	origin	source
+HOST_PORT	signature			required	declared	lib/net/addr/host_port_sig.sml
+IP_ADDR	signature			required	declared	lib/net/addr/ip_addr_sig.sml
+IP_PREFIX	signature			required	declared	lib/net/addr/ip_prefix_sig.sml
+IP_SET	signature			required	declared	lib/net/addr/ip_set_sig.sml
+IP_TRIE	signature			required	declared	lib/net/addr/ip_trie_sig.sml
+MAC_ADDR	signature			required	declared	lib/net/addr/mac_addr_sig.sml
+SOCK_ADDR	signature			required	declared	lib/net/addr/sock_addr_sig.sml
+HostPort	structure	HOST_PORT		required	claimed	lib/net/addr/host_port.sml
+IpAddr	structure	IP_ADDR		required	claimed	lib/net/addr/ip_addr.sml
+IpPrefix	structure	IP_PREFIX		required	claimed	lib/net/addr/ip_prefix.sml
+IpSet	structure	IP_SET		required	claimed	lib/net/addr/ip_set.sml
+IpTrie	structure	IP_TRIE		required	claimed	lib/net/addr/ip_trie.sml
+MacAddr	structure	MAC_ADDR		required	claimed	lib/net/addr/mac_addr.sml
+SockAddr	structure	SOCK_ADDR		required	claimed	lib/net/addr/sock_addr.sml

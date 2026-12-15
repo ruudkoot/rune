@@ -214,13 +214,13 @@ int sys_addr_family(const char *a, int n) { (void)a; (void)n; return fail(); }
 const char *sys_inet_parts(const char *a, int n, int *p) { (void)a; (void)n; (void)p; fail(); return NULL; }
 const char *sys_inet6_parts(const char *a, int n, int *p) { (void)a; (void)n; (void)p; fail(); return NULL; }
 const char *sys_unix_path(const char *a, int n) { (void)a; (void)n; fail(); return NULL; }
-const char *sys_host_byname(const char *n) { (void)n; fail(); return NULL; }
-const char *sys_host_byaddr(const char *d) { (void)d; fail(); return NULL; }
-const char *sys_hostname(void) { fail(); return NULL; }
-const char *sys_proto_byname(const char *n) { (void)n; fail(); return NULL; }
-const char *sys_proto_bynumber(int n) { (void)n; fail(); return NULL; }
-const char *sys_serv_byname(const char *n, const char *p) { (void)n; (void)p; fail(); return NULL; }
-const char *sys_serv_byport(int p, const char *pr) { (void)p; (void)pr; fail(); return NULL; }
+char *sys_host_byname(const char *n) { (void)n; fail(); return NULL; }
+char *sys_host_byaddr(const char *d) { (void)d; fail(); return NULL; }
+char *sys_hostname(void) { fail(); return NULL; }
+char *sys_proto_byname(const char *n) { (void)n; fail(); return NULL; }
+char *sys_proto_bynumber(int n) { (void)n; fail(); return NULL; }
+char *sys_serv_byname(const char *n, const char *p) { (void)n; (void)p; fail(); return NULL; }
+char *sys_serv_byport(int p, const char *pr) { (void)p; (void)pr; fail(); return NULL; }
 
 #define NOSYS_INT fail()
 /* The structure Windows: Windows' own. */
@@ -320,3 +320,78 @@ int sys_shm_store32(int token, int64_t offset, uint32_t val) {
 }
 void sys_shm_fence(void) {}
 void sys_shm_cleanup_all(void) {}
+
+/* Networking (NetSys): there is none. */
+static char *status_only(int *n) {
+    char *out = malloc(4);
+    if (!out) return NULL;
+    out[0] = (char)0xff; out[1] = (char)0xff; out[2] = (char)0xff; out[3] = (char)(-ENOSYS & 0xff);
+    *n = 4;
+    return out;
+}
+int sys_net_socket(int domain, int kind, int protocol, int flags) {
+    (void)domain; (void)kind; (void)protocol; (void)flags; return -ENOSYS;
+}
+int sys_net_socketpair(int domain, int kind, int flags, int out[2]) {
+    (void)domain; (void)kind; (void)flags; (void)out; return -ENOSYS;
+}
+int sys_net_nonblocking(int h, int on) { (void)h; (void)on; return -ENOSYS; }
+int sys_net_bind(int h, const char *addr, int n) { (void)h; (void)addr; (void)n; return -ENOSYS; }
+int sys_net_listen(int h, int backlog) { (void)h; (void)backlog; return -ENOSYS; }
+int sys_net_connect(int h, const char *addr, int n) { (void)h; (void)addr; (void)n; return -ENOSYS; }
+int sys_net_connect_result(int h) { (void)h; return -ENOSYS; }
+int sys_net_accept(int h, int flags, char *addr, int cap) { (void)h; (void)flags; (void)addr; (void)cap; return -ENOSYS; }
+int64_t sys_net_recv(int h, char *buf, int64_t n, int flags) { (void)h; (void)buf; (void)n; (void)flags; return -ENOSYS; }
+int64_t sys_net_send(int h, const char *buf, int64_t n, int flags) { (void)h; (void)buf; (void)n; (void)flags; return -ENOSYS; }
+int64_t sys_net_sendv(int h, const char *const *bufs, const int64_t *lens, int count, int flags) {
+    (void)h; (void)bufs; (void)lens; (void)count; (void)flags; return -ENOSYS;
+}
+int64_t sys_net_recvfrom(int h, char *buf, int64_t n, int flags, char *addr, int cap, int *alen) {
+    (void)h; (void)buf; (void)n; (void)flags; (void)addr; (void)cap; (void)alen; return -ENOSYS;
+}
+int64_t sys_net_sendto(int h, const char *buf, int64_t n, int flags, const char *addr, int an) {
+    (void)h; (void)buf; (void)n; (void)flags; (void)addr; (void)an; return -ENOSYS;
+}
+int64_t sys_net_recvmsg(int h, char *buf, int64_t n, int flags, char *meta, int cap, int *mlen) {
+    (void)h; (void)buf; (void)n; (void)flags; (void)meta; (void)cap; (void)mlen; return -ENOSYS;
+}
+int64_t sys_net_sendmsg(int h, const char *const *bufs, const int64_t *lens, int count, int flags,
+                        const char *meta, int mn) {
+    (void)h; (void)bufs; (void)lens; (void)count; (void)flags; (void)meta; (void)mn; return -ENOSYS;
+}
+int sys_net_recvmmsg(int h, char *buf, const int64_t *offs, const int64_t *lens, int count, int flags,
+                     char *meta, int cap) {
+    (void)h; (void)buf; (void)offs; (void)lens; (void)count; (void)flags; (void)meta; (void)cap; return -ENOSYS;
+}
+int sys_net_sendmmsg(int h, const char *const *bufs, const int64_t *lens, int count, int flags,
+                     const char *const *addrs, const int *alens) {
+    (void)h; (void)bufs; (void)lens; (void)count; (void)flags; (void)addrs; (void)alens; return -ENOSYS;
+}
+int sys_net_shutdown(int h, int how) { (void)h; (void)how; return -ENOSYS; }
+int sys_net_close(int h) { (void)h; return -ENOSYS; }
+int sys_net_local(int h, char *addr, int cap) { (void)h; (void)addr; (void)cap; return -ENOSYS; }
+int sys_net_peer(int h, char *addr, int cap) { (void)h; (void)addr; (void)cap; return -ENOSYS; }
+int64_t sys_net_getopt(int h, int opt) { (void)h; (void)opt; return -ENOSYS; }
+int sys_net_setopt(int h, int opt, int64_t value) { (void)h; (void)opt; (void)value; return -ENOSYS; }
+int sys_net_setopt_bytes(int h, int opt, const char *value, int n) { (void)h; (void)opt; (void)value; (void)n; return -ENOSYS; }
+int sys_net_getopt_bytes(int h, int opt, char *out, int cap) { (void)h; (void)opt; (void)out; (void)cap; return -ENOSYS; }
+int sys_net_wait(int h, int events, int64_t microseconds) { (void)h; (void)events; (void)microseconds; return -ENOSYS; }
+int sys_net_poller_new(int portable) { (void)portable; return -ENOSYS; }
+int sys_net_poller_ctl(int p, int h, int events, int token) { (void)p; (void)h; (void)events; (void)token; return -ENOSYS; }
+int sys_net_poller_wait(int p, char *out, int cap, int64_t microseconds) {
+    (void)p; (void)out; (void)cap; (void)microseconds; return -ENOSYS;
+}
+int sys_net_poller_close(int p) { (void)p; return -ENOSYS; }
+int sys_net_poller_backend(int p) { (void)p; return -ENOSYS; }
+char *sys_net_resolve(const char *host, const char *service, int family, int kind, int flags, int *n) {
+    (void)host; (void)service; (void)family; (void)kind; (void)flags; return status_only(n);
+}
+char *sys_net_nameinfo(const char *addr, int an, int flags, int *n) { (void)addr; (void)an; (void)flags; return status_only(n); }
+char *sys_net_interfaces(int *n) { return status_only(n); }
+int sys_net_if_index(const char *name) { (void)name; return -ENOSYS; }
+char *sys_net_if_name(int index) { (void)index; return NULL; }
+int64_t sys_net_sendfile(int h, int fd, int64_t offset, int64_t n) { (void)h; (void)fd; (void)offset; (void)n; return -ENOSYS; }
+int sys_net_icmp_echo(const char *addr, int an, const char *payload, int pn, int64_t microseconds,
+                      char *out, int cap) {
+    (void)addr; (void)an; (void)payload; (void)pn; (void)microseconds; (void)out; (void)cap; return -ENOSYS;
+}

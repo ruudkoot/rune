@@ -517,6 +517,49 @@ shm_load32       2  int * int -> Word32.word   Atomic acquire 32-bit native-endi
 shm_store32      3  int * int * Word32.word -> int   Atomic release 32-bit native-endian store at 4-byte-aligned off in mapped region token; 0 or ~1 with sys_errno.
 shm_fence        1  unit -> unit             Issue a sequential-consistency memory fence across shared-memory mappings.
 
+# --- networking (NetSys; docs/plans/lib/net.md, Part A; runtime/sys/sys.h): each gives r >= 0 or ~e, with addresses in the layer's encoding and runs read or written in place (docs/bytecode.md) ---
+net_socket       4  int * int * int * int -> int   A socket of the domain, the kind and the protocol (IANA's number, 0 the kind's own), closed on exec; flags 1: non-blocking. The handle.
+net_socketpair   3  int * int * int -> int list   Two connected sockets of the domain (unix) and the kind, with net_socket's flags: [a, b], or [~e].
+net_nonblocking  2  int * int -> int         Put a socket in non-blocking mode (1) or out of it (0), or only ask (~1): 1 or 0, what it was.
+net_bind         2  int * string -> int      Give a socket an address.
+net_listen       2  int * int -> int         Let a socket accept that many waiting connections.
+net_connect      2  int * string -> int      Connect a socket to an address: 0, or ~EINPROGRESS where it goes on (net_connect_result says how it ended).
+net_connect_result 1  int -> int               How the connection a socket began ended: 0, or its error (SO_ERROR).
+net_accept       3  int * int * bytearray -> int   Take a connection (flags as net_socket's): the new socket; the peer's address written at the start of the array (Subscript below 112 bytes).
+net_recv         5  int * bytearray * int * int * int -> int   Receive into a run of a byte array with the flags: how many bytes, 0 at the end of the stream.
+net_send         5  int * string * int * int * int -> int   Send a run of a string with the flags (and MSG_NOSIGNAL): how many bytes went.
+net_send_bytes   5  int * bytearray * int * int * int -> int   The same from a run of a byte array.
+net_sendv        4  int * string list * int list * int -> int   Send runs of strings in order as one call: the strings, then their runs as offset and length after one another (at most 1024).
+net_recvfrom     6  int * bytearray * int * int * int * bytearray -> int   Receive one datagram into a run, its source's address written at the start of the last array.
+net_sendto       6  int * string * int * int * int * string -> int   Send a run of a string to an address.
+net_sendto_bytes 6  int * bytearray * int * int * int * string -> int   The same from a run of a byte array.
+net_recvmsg      6  int * bytearray * int * int * int * bytearray -> int   net_recvfrom with what the socket was asked to tell: the last array gets the length of what it gets (2), the source's address, then records of a type, a length (1) and the value: 1 the destination (the interface 4, the address), 2 the traffic class, 3 the hop limit, 4 the segment size of GRO (2), 5 the datagram was cut, 6 the control data was.
+net_sendmsg      5  int * string list * int list * int * string -> int   Send runs of strings as one message, with the destination's address (the family 0: none) and records as net_recvmsg's (1 the source, 2 the traffic class, 4 the segment size of GSO).
+net_recvmmsg     5  int * bytearray * int list * int * bytearray -> int   Receive up to 64 datagrams into runs of a byte array (offset and length after one another): how many; the last array gets, for each, its length (4), 1 where it was cut (1), and its source's address.
+net_sendmmsg     5  int * string list * int list * int * string list -> int   Send up to 64 datagrams, the runs of strings, each to its address (the family 0: the peer): how many went.
+net_shutdown     2  int * int -> int         Stop receiving (0), sending (1) or both (2).
+net_close        1  int -> int               Close a socket.
+net_local        2  int * bytearray -> int   The address of a socket, written at the start of the array: its length.
+net_peer         2  int * bytearray -> int   The address at the other end, likewise.
+net_getopt       2  int * int -> int         An option of a socket by NetSys's number (NetSys.Opt); ~ENOPROTOOPT where the system has none.
+net_setopt       3  int * int * int -> int   Set one.
+net_setopt_bytes 3  int * int * string -> int   Set one whose value is a record: a membership of a group (the interface 4, the group's address, a source's or the family 0), a device's name.
+net_getopt_bytes 3  int * int * bytearray -> int   Read one whose value is a record into the array: TCP_INFO (the round trip and its variance in microseconds, 4 each, the congestion window in bytes 8, the segment's size 4, the segments sent again 4), the peer's process, user and group (4 each). Its length.
+net_wait         3  int * int * int -> int   Wait until a socket is ready for the events (1 read, 2 write, 4 urgent) or the microseconds pass (~1: no limit): the events seen (also 8 hang-up, 16 error), 0 at the limit. The user's interrupt, caught, raises.
+net_poller_new   1  int -> int               A poller, a set of sockets waited on together: epoll on Linux, poll elsewhere, WSAPoll on Windows; 1: the portable one.
+net_poller_ctl   4  int * int * int * int -> int   Watch a socket for the events under a token (not negative); events 0 forgets it.
+net_poller_wait  3  int * bytearray * int -> int   Wait at most the microseconds (~1: no limit) and write a record of 8 bytes for each socket ready (its token, then its events, big-endian) up to what the array holds: how many. The user's interrupt, caught, raises.
+net_poller_close 1  int -> int               Free a poller.
+net_poller_backend 1  int -> int               What a poller waits with: 0 epoll, 1 poll, 2 WSAPoll.
+net_resolve      5  string * string * int * int * int -> string   getaddrinfo: the host, the service ("": none), the family (0 any, 1 IPv4, 2 IPv6), the kind (0 any, 1 stream, 2 datagram), flags (1 passive, 2 numeric host, 4 numeric service, 8 the families configured, 16 the canonical name). A status (4: 0, a code of the resolver's 1 to 9, or ~e), then how many (2), each one's kind (1), protocol (1) and address, then the canonical name (2 and its bytes).
+net_nameinfo     2  string * int -> string   getnameinfo of an address with flags (1 numeric host, 2 numeric service, 4 a name required, 8 datagram, 16 no domain): the status, then the host and the service (2 and the bytes each).
+net_interfaces   1  unit -> string           The interfaces: the status, how many (2), and each one's name (2 and the bytes), index (4), flags (4: 1 up, 2 running, 4 loopback, 8 multicast, 16 point-to-point, 32 broadcast), MTU (4), hardware address (1 and the bytes) and addresses (2, then each one's prefix length 1 and address).
+net_if_index     1  string -> int            The index of an interface by name; 0 where there is none.
+net_if_name      1  int -> string            The name of an interface by index; "" where there is none.
+net_sendfile     4  int * int * int * int -> int   Send up to n bytes of a file (its descriptor) from an offset by the system's own copy: how many went; ~ENOSYS where there is none.
+net_icmp_echo    4  string * string * int * bytearray -> int   An echo of ICMP to the address with the payload, waiting at most the microseconds, where the system makes it itself (Windows): the array gets the round trip in microseconds (4), the hop limit (1) and the address that answered; its length. ~ENOSYS where a program makes it with a socket.
+net_stable_bytes 1  unit -> int              The least length of a byte array that the collector never moves (its large objects'), ~1 where any may move.
+
 # --- int, wrapping, and its bits (Haskell's Int: the haskell2010 roadmap's D21 and D22; modulo 2^63, the int's bits, or 2^64 under RUNE_INT64) ---
 int_add_wrap     2  int * int -> int         Addition modulo the int's bits: the low bits of the sum, in two's complement; never raises.
 int_sub_wrap     2  int * int -> int         Subtraction modulo the int's bits.

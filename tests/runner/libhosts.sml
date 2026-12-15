@@ -66,7 +66,17 @@ struct
        ("ffi.model.generate", Hosts.ffiModel, "ffi/model/generate"),
        ("ffi.model.policy", Hosts.ffiModel, "ffi/model/policy"),
        ("ffi.win32.common", ["ffi/win32/common"], "ffi/win32/common/core"),
-       ("ffi.win32.values", ["ffi/win32/common"], "ffi/win32/common/values")]
+       ("ffi.win32.values", ["ffi/win32/common"], "ffi/win32/common/values"),
+       ("net.addr.ip-addr", ["net/addr"], "net/addr/ip_addr"),
+       ("net.addr.sock-addr", ["net/addr"], "net/addr/sock_addr"),
+       ("net.addr.host-port", ["net/addr"], "net/addr/host_port"),
+       ("net.addr.mac-addr", ["net/addr"], "net/addr/mac_addr"),
+       ("net.addr.ip-prefix", ["net/addr"], "net/addr/ip_prefix"),
+       ("net.addr.ip-trie", ["net/addr"], "net/addr/ip_trie"),
+       ("net.addr.ip-set", ["net/addr"], "net/addr/ip_set"),
+       ("net.addr.registry", ["net/addr"], "net/addr/registry"),
+       ("net.addr.vectors", ["net/addr"], "net/addr/vectors"),
+       ("net.addr.props", ["net/addr"], "net/addr/props")]
   fun files libraries =
     let fun one "unit" = unit ()
           | one "property" = random @ Hosts.portable "test/property" @ Hosts.portable "test/property/basis"

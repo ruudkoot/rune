@@ -507,6 +507,11 @@ keep these invariants:
   (`make test-lib`, `make test-rprolog`), and other SML host compilers are not
   tested (`tests/runner/libhosts.sml`, `make test-lib-hosts`, the host builds,
   and `make check-cross` leave them out).
+  The same Rune-only rule applies to `lib/net` and `lib/net/sim`
+  (docs/plans/lib/net.md, D1 and Q1): Rune alone builds and tests them
+  (`make test-lib`), while `make test-lib-hosts`, the host builds, and `make
+  check-cross` leave them out; `lib/net/addr`, nested in `lib/net`, stays
+  portable to all six SML hosts and is in `tests/runner/libhosts.sml`.
   The same Rune-only rule applies to `lib/language/scheme` and rscheme
   (`rscheme.build`, `src/rscheme`) (docs/plans/language/scheme.md, D17): Rune
   alone builds and tests them (`make test-rscheme`), while `make test-lib-hosts`,

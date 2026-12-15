@@ -1,0 +1,118 @@
+{
+ "signatures": {
+  "SIM_NET": {
+   "doc": "A simulated network for tests, on a virtual clock and a seed: the same\nseed and the same program give the same run, event for event.\n\nA world has hosts with addresses, links between them with a latency, a\nloss, a reordering and a bandwidth, and partitions (docs/plans/lib/net.md,\nD12 and Part D). A host's sockets are those of its driver (`driver`): code\nrun with that driver current (`NetDriver.using`) is the host, and what it\ndoes through lib/net -- `Tcp`, `Udp`, `UnixSocket`, `NetConn`,\n`NetResolver.system`, `NetInterface`, `Icmp` \\-- happens in the world. Its\ndeadlines are on the world's clock, which moves only when something\nwaits: an operation that has to wait runs the world -- a step of the\nshared loop (`loop`), the next event of the network, or the clock on to\nits deadline -- until it can go on, or raises `NetError.TimedOut` at its\ndeadline having moved nothing. When an operation returns or raises, the\nworld holds nothing of its buffer.\n\nSo code under simulation runs inside `run` or `NetDriver.using`, and one\npiece of code waits in direct style: the code under test. Every other\nhost is a set of functions of the shared loop, which the world runs while\nthat code waits. The functions of the loop must not wait themselves: a\ncall of `NetConn` rather than of `NetLoop` in one of them runs the network\nbut not the loop, and raises `Stuck` where nothing else can happen. While\nthe loop runs, the world's own driver is current, which makes no sockets:\na function that makes one -- `NetLoop.connect`, `Tcp.connect` \\-- names\nits host with `NetDriver.using (driver (w, h), ...)`.\n\nWhat the network does:\n\n- Streams, of TCP and of the file system: a connection is made after a\n  round trip, or refused (`NetError.Refused`) where nothing listens; the\n  bytes of each write arrive together and in order after the path's\n  latency; a writer may have its send buffer and its peer's receive\n  buffer unread (`SockOpt.sendBuffer`, `SockOpt.receiveBuffer`, 64 KiB\n  each) and waits beyond them; the end of the stream reads as 0; an\n  abort, or a close that leaves bytes unread, resets the peer\n  (`NetError.Reset`), as does data that reaches a closed socket. A segment\n  that is lost is sent again 200 milliseconds later, the wait doubling,\n  so that a stream loses nothing. A connection to a listener whose\n  backlog is full is tried again after a second, then two, four and so\n  on, and fails with `NetError.TimedOut` after the sixth time, as Linux's\n  does.\n- Datagrams: lost with the path's probability, and with the world's\n  `reorder` probability delayed by the path's greatest latency again, so\n  that later ones overtake them; one longer than the world's `mtu` is\n  refused (`NetError.MessageTooLong`), one longer than the slice it is\n  received into is cut (`truncated` of `Udp.recvMsg`), and one that comes\n  to a full receive buffer, or to a port where nothing is bound, is\n  dropped.\n- Partitions: a datagram or an echo between the two sides is lost; a\n  stream's segments wait until `heal` and then arrive in order.\n- Addresses: the loopback addresses (`127.0.0.0/8`, `::1`) and a host's\n  own reach the host itself at once, with no loss; an address no host has\n  loses what is sent to it; a host with no address of a family cannot\n  send to it (`NetError.NetworkUnreachable`). A listener on `::` takes\n  IPv4 too, and sees its peers as mapped addresses.\n- Names: `NetResolver.system` answers with the addresses of the hosts of\n  a name, and `NetResolver.lookup` with `localhost` as it always does;\n  `NetInterface.list` is a loopback interface, `lo`, and one with the\n  host's addresses, `eth0`; `Icmp.echo` is answered after the path's round\n  trip by any host, or times out.\n- Options are kept per socket, by the numbers of `NetSys.Opt`, and those\n  that change what the network does are `linger`, `sendBuffer`,\n  `receiveBuffer`, `v6Only`, `reuseAddress`, `reusePort`, `ttl`,\n  `trafficClass` and the three that `Udp.recvMsg` reads.\n\nNot simulated: multicast, whose groups cannot be joined, the other\noptions of `NetSys.Opt` set as bytes, and `NetLoop.watch`, all of which\nraise `NetError.Error` with `Unsupported`; broadcast, which is lost as\nan address no host has; the system's own copy of `NetConn.sendFile`,\nwhich reads and writes instead; `TIME_WAIT`, congestion and\nfragmentation. A datagram's headers do not count against the MTU.\n\n**See also** `NET_DRIVER`, `NET_LOOP`, `NET_DEADLINE`\n\n",
+   "page": "sig/SIM_NET.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "world",
+     "spec": "type world",
+     "doc": "A world: its hosts, links and partitions, its clock, the events still\nto come and the trace of those gone.\n\n",
+     "page": "sig/SIM_NET.md#type-world"
+    },
+    {
+     "kind": "type",
+     "name": "host",
+     "spec": "type host",
+     "doc": "A host of a world.\n\n",
+     "page": "sig/SIM_NET.md#type-host"
+    },
+    {
+     "kind": "exception",
+     "name": "Stuck",
+     "spec": "exception Stuck of string",
+     "doc": "Raised by an operation that would wait for ever: the string says\nwhich.\n\nThe operation has no deadline, and nothing left in the world -- no\nevent of the network, no timer or operation of the loop -- can end its\nwait.\n\n",
+     "page": "sig/SIM_NET.md#exn-stuck"
+    },
+    {
+     "kind": "val",
+     "name": "world",
+     "spec": "val world : {seed : Word64.word, latency : Time.time * Time.time, loss : real, reorder : real,\n             mtu : int} -> world",
+     "doc": "`world {seed, latency, loss, reorder, mtu}` is a world with no host and\nits clock at zero.\n\nBetween two hosts, a datagram or a segment takes a latency drawn\nbetween the two of `latency`, is lost with the probability `loss`, and\na datagram is delayed with the probability `reorder`; a datagram's\npayload is at most `mtu` bytes. `seed` seeds every draw.\n\n**Raises** `Domain` where a latency is negative or the second is less than\nthe first, a probability is outside 0.0 to 1.0, or `mtu` is less than 1.\n\n**Example** `now (world {seed = 0w1, latency = (Time.zeroTime, Time.zeroTime), loss = 0.0, reorder = 0.0, mtu = 1500}) = Time.zeroTime`\n\n",
+     "page": "sig/SIM_NET.md#val-world"
+    },
+    {
+     "kind": "val",
+     "name": "host",
+     "spec": "val host : world * {name : string, addresses : IpAddr.t list} -> host",
+     "doc": "`host (w, {name, addresses})` adds a host to `w` with the addresses\nbeside its loopback ones, which `name` resolves to.\n\nSeveral hosts may have a name, which resolves to the addresses of all\nof them in the order they were added: a service on two machines.\n\n**Raises** `NetError.Error` with `AddressInUse` where another host of `w`\nhas one of the addresses.\n\n",
+     "page": "sig/SIM_NET.md#val-host"
+    },
+    {
+     "kind": "val",
+     "name": "driver",
+     "spec": "val driver : world * host -> NetDriver.t",
+     "doc": "`driver (w, h)` is the driver of `h`'s sockets in `w`: what is done\nwith it current (`NetDriver.using`) is done by `h`.\n\n**Raises** `Domain` where `h` is not a host of `w`.\n\n",
+     "page": "sig/SIM_NET.md#val-driver"
+    },
+    {
+     "kind": "val",
+     "name": "loop",
+     "spec": "val loop : world -> NetLoop.loop",
+     "doc": "`loop w` is the event loop of `w`, which the functions of every host\nshare.\n\nThe world runs it while code waits: in `run`, in `advance`, and in\nevery operation of a host's driver that waits. An exception that a\nfunction of the loop raises leaves whichever of them was running it,\nthe operation having moved nothing. Its timers are on the world's\nclock where they are set inside `run` or `NetDriver.using`, and on the\nsystem's elsewhere.\n\n",
+     "page": "sig/SIM_NET.md#val-loop"
+    },
+    {
+     "kind": "val",
+     "name": "resolver",
+     "spec": "val resolver : world -> NetResolver.resolver",
+     "doc": "`resolver w` answers from the names of `w`'s hosts, whichever driver\nis current, as in a function of the loop, where the world's own is.\n\n",
+     "page": "sig/SIM_NET.md#val-resolver"
+    },
+    {
+     "kind": "val",
+     "name": "link",
+     "spec": "val link : world * host * host * {latency : Time.time, loss : real, bandwidth : int option} -> unit",
+     "doc": "`link (w, a, b, {latency, loss, bandwidth})` sets the path between `a`\nand `b`, both ways, in place of the world's.\n\nIts latency is not drawn, and with a `bandwidth` it carries that many\nbytes a second: a datagram or segment waits its turn on it.\n\n**Raises** `Domain` where the latency is negative, the loss outside 0.0 to\n1\\.0, the bandwidth less than 1, or a host not of `w`.\n\n",
+     "page": "sig/SIM_NET.md#val-link"
+    },
+    {
+     "kind": "val",
+     "name": "partition",
+     "spec": "val partition : world * host list * host list -> unit",
+     "doc": "`partition (w, side, other)` cuts every host of `side` off from every\nhost of `other`, until `heal w`.\n\n**Raises** `Domain` where a host is not of `w`.\n\n",
+     "page": "sig/SIM_NET.md#val-partition"
+    },
+    {
+     "kind": "val",
+     "name": "heal",
+     "spec": "val heal : world -> unit",
+     "doc": "`heal w` ends every partition of `w`: the segments of streams that\nwaited leave again, after a latency.\n\n",
+     "page": "sig/SIM_NET.md#val-heal"
+    },
+    {
+     "kind": "val",
+     "name": "run",
+     "spec": "val run : world * (unit -> 'a) -> 'a",
+     "doc": "`run (w, f)` is `f ()`, run with the world's clock current, after which\nthe world's loop runs until nothing is left to happen.\n\nNothing is left when no operation of the loop can complete, no timer is\nset and no event is on its way. A loop with a timer that repeats for\never (`NetLoop.every`) does not end: `advance` it instead. An exception\nof `f` or of a function of the loop leaves `run`.\n\n",
+     "page": "sig/SIM_NET.md#val-run"
+    },
+    {
+     "kind": "val",
+     "name": "advance",
+     "spec": "val advance : world * Time.time -> unit",
+     "doc": "`advance (w, t)` runs the world's loop and network for `t` of the\nclock, then what is ready at that instant.\n\n**Example** `let val w = world {seed = 0w1, latency = (Time.zeroTime, Time.zeroTime), loss = 0.0, reorder = 0.0, mtu = 1500} in advance (w, Time.fromMilliseconds 250); now w = Time.fromMilliseconds 250 end`\n\n",
+     "page": "sig/SIM_NET.md#val-advance"
+    },
+    {
+     "kind": "val",
+     "name": "now",
+     "spec": "val now : world -> Time.time",
+     "doc": "`now w` is the present instant of `w`'s clock, which starts at zero.\n\n",
+     "page": "sig/SIM_NET.md#val-now"
+    },
+    {
+     "kind": "val",
+     "name": "trace",
+     "spec": "val trace : world -> string list",
+     "doc": "`trace w` is what has happened in `w`, one line to an event, in order,\nfor golden files.\n\nA line is the event's instant in seconds, the host it happened at and\nwhat it was. It holds nothing that changes from one run to the next.\n\n**Example** `let val w = world {seed = 0w1, latency = (Time.zeroTime, Time.zeroTime), loss = 0.0, reorder = 0.0, mtu = 1500} val a = host (w, {name = \"a\", addresses = []}) val b = host (w, {name = \"b\", addresses = []}) in partition (w, [a], [b]); advance (w, Time.fromSeconds 1); heal w; trace w = [\"0.000000 partition a | b\", \"1.000000 heal\"] end`\n\n",
+     "page": "sig/SIM_NET.md#val-trace"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "SimNet": "SIM_NET"
+ }
+}

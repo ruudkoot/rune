@@ -830,7 +830,10 @@ runtime's disabled branch remains in `check` and verifies unavailability.
 Strict missing-capability policy stays unchanged.
 
 A test names the capabilities it needs of the machine (`Test.requires`):
-`pty`, `python3`, `cc`, `qemu`, `windows`, each host
+`pty`, `python3`, `cc`, `qemu`, `windows`, `netns` (unprivileged user and
+network namespaces with iproute2, for the tests of `lib/net` that set the
+network up: ICMP, many addresses of a name, multicast, `tc netem`), `strace`,
+each host
 (`mlton`, `smlnj-legacy`, `smlnj32`, `smlnj-dev`, `polyml`, `mlkit`; the
 hint `make hosts HOSTS=NAME`) and each outside oracle (`swipl`, `guile`,
 `pillow`, `fonttools`, `batik`, ...), each
@@ -841,7 +844,10 @@ since the probes run before the run's make: a host is its compiler (the
 host's build of Rune, `bin/rune-mlton`, is a target the test needs made),
 `pty` a PTY the runner's VM opens (`bin/rune-test pty-probe`), and
 `windows` the Windows directory the runner finds (`bin/rune-test
-windows-directory`). `bin/rune-test doctor [FILTER]` probes what the
+windows-directory`). The tests of `lib/net` that need `netns` or `strace`
+(`lib-net/*`) are tagged `library` and `nightly` (never `check`), so they
+run where those capabilities exist and skip cleanly where a runner forbids
+unprivileged namespaces. `bin/rune-test doctor [FILTER]` probes what the
 selected tests need and says how to get what is missing. A run skips a test
 whose capability is missing, with its hint; a run of the level milestone,
 campaign or check fails a test of the tag `check` instead (and

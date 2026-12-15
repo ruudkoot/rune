@@ -740,14 +740,12 @@ native:polyml@* | Socket.select/negative-timeout | HOST-BUG | select takes a neg
 native:polyml@* | Socket.Ctl.setLINGER/negative | HOST-BUG | setLINGER raises SysErr ("Invalid time"), not Time, for a negative time
 native:polyml@* | Socket.recvVecNB/zero | HOST-BUG | recvVecNB (sock, 0) is NONE while nothing is there to read, instead of SOME of the empty vector (the system waits for a byte even when none is asked for)
 native:polyml@* | Socket.recvArrNB/empty-slice | HOST-BUG | recvArrNB with an empty slice is NONE while nothing is there to read, instead of SOME 0 (the system waits for a byte even when none is asked for)
-xc1:* | INetSock:INET_SOCK/sock_addr-is-Socket.sock_addr | XC1-NA | INetSock.any rests on socket_inet_addr, which tests/basis/host/rune-prim.sml fails with ENOSYS
-xc1:* | UnixSock:UNIX_SOCK/sock_addr-is-Socket.sock_addr | XC1-NA | UnixSock.toAddr rests on socket_unix_addr, which tests/basis/host/rune-prim.sml fails with ENOSYS
 xc1:* | Socket.Ctl.* | XC1-NA | tests/basis/host/rune-prim.sml fails every socket primitive with ENOSYS: no socket to get or set an option of
 xc1:* | Socket.NO_* | XC1-NA | tests/basis/host/rune-prim.sml fails every socket primitive with ENOSYS: no connection to shut down
 xc1:* | Socket.SOCK.*/type-of-a-*-socket | XC1-NA | tests/basis/host/rune-prim.sml fails every socket primitive with ENOSYS: no socket to ask the type of
 xc1:* | Socket.[a-z]* | XC1-NA | tests/basis/host/rune-prim.sml fails every socket primitive with ENOSYS: no socket is made, bound, connected or used
-xc1:* | INetSock.[TUaft]* | XC1-NA | tests/basis/host/rune-prim.sml fails every socket primitive with ENOSYS: no TCP or UDP socket, and no address (socket_inet_addr)
-xc1:* | UnixSock.[DSft]* | XC1-NA | tests/basis/host/rune-prim.sml fails every socket primitive with ENOSYS: no Unix-domain socket or pair, and no address (socket_unix_addr)
+xc1:* | INetSock.[TUaft]* | XC1-NA | tests/basis/host/rune-prim.sml fails every socket primitive with ENOSYS: no TCP or UDP socket to make, bind or use an address with
+xc1:* | UnixSock.[DSft]* | XC1-NA | tests/basis/host/rune-prim.sml fails every socket primitive with ENOSYS: no Unix-domain socket or pair to make, bind or use an address with
 xc1:* | GenericSock.* | XC1-NA | tests/basis/host/rune-prim.sml fails every socket primitive with ENOSYS: no socket or pair of any family
 native:mlkit@* | @load/inetsock* | HOST-ABSENT | Socket has no datagram sockets (the type dgram, sendVecTo, recvVecFrom, ...) nor most of the functions with flags or that do not block (sendVec', recvVecNB, acceptNB, connectNB, ...); INetSock lacks dgram_sock, UDP, socket' and TCP.getNODELAY/setNODELAY, and UnixSock is absent
 native:mlkit@* | @load/socket_sig | HOST-ABSENT | Socket has no datagram sockets (the type dgram, sendVecTo, recvVecFrom, ...) nor most of the functions with flags or that do not block (sendVec', recvVecNB, acceptNB, connectNB, getATMARK, getNREAD, getLINGER, setLINGER, ...)
@@ -889,11 +887,6 @@ xc1:smlnj32@* | @section/signatures/unix | WIDTH | as @section/signatures/posix*
 native:mlton@* | @load/widestring_sig | SPEC-AMBIGUOUS | WideString.scan reads a stream of char, where the signature of the page writes the structure's own character ("val scan : (char, 'a) StringCvt.reader -> (string, 'a) StringCvt.reader"); the test takes the page
 native:mlton@* | @load/widetext_sig | SPEC-AMBIGUOUS | as @load/widestring_sig: the TEXT of the page holds that STRING
 native:mlton@* | @section/widestring/text | SPEC-AMBIGUOUS | as @load/widestring_sig: the section reads a stream of wide characters with scan
-xc1:* | INet6Sock.toAddr/* | XC1-NA | INet6Sock.toAddr rests on socket_inet6_addr, which tests/basis/host/rune-prim.sml fails with ENOSYS
-xc1:* | INet6Sock.any/* | XC1-NA | INet6Sock.any rests on socket_inet6_addr, which tests/basis/host/rune-prim.sml fails with ENOSYS
-xc1:* | INet6Sock.fromAddr/* | XC1-NA | INet6Sock.fromAddr rests on socket_inet6_parts, which tests/basis/host/rune-prim.sml fails with ENOSYS
-xc1:* | INet6Sock.sock_addr/* | XC1-NA | INet6Sock.any rests on socket_inet6_addr, which tests/basis/host/rune-prim.sml fails with ENOSYS
-xc1:* | INet6Sock:INET6_SOCK/sock_addr-is-Socket.sock_addr | XC1-NA | INet6Sock.any rests on socket_inet6_addr, which tests/basis/host/rune-prim.sml fails with ENOSYS
 
 # ---- Windows: Rune on bin/runevm-stack.exe and bin/runevm-stack32.exe (make test-windows).
 # What Windows cannot do as POSIX does, and the checks that ask sh or start
@@ -901,6 +894,10 @@ xc1:* | INet6Sock:INET6_SOCK/sock_addr-is-Socket.sock_addr | XC1-NA | INet6Sock.
 # after `stays:`, and the two VMs fail the same checks.
 rune:ppc64* | Posix.ProcEnv.uname/machine | EMULATED | qemu answers `uname` with the machine it emulates, ppc64, and the `uname -m` this check compares it with runs as a program of the real machine, which is not emulated: the two disagree because the VM is, and there is nothing of Rune in it
 rune:aarch64* | Posix.ProcEnv.uname/machine | EMULATED | qemu answers `uname` with the machine it emulates, aarch64, and the `uname -m` this check compares it with runs as a program of the real machine, which is not emulated: the two disagree because the VM is, and there is nothing of Rune in it
+rune:ppc64* | NetSys.Opt.multicastInterface/the-default | EMULATED | qemu's user mode does not pass on a setsockopt of IP_MULTICAST_IF with a struct ip_mreqn, which Linux takes and the layer sends, and answers ENOPROTOOPT
+rune:aarch64* | NetSys.Opt.multicastInterface/the-default | EMULATED | qemu's user mode does not pass on a setsockopt of IP_MULTICAST_IF with a struct ip_mreqn, which Linux takes and the layer sends, and answers ENOPROTOOPT
+rune:ppc64* | NetSys.Opt.mtu/of-a-connected-socket | EMULATED | qemu's user mode does not pass on a getsockopt of IP_MTU and answers ENOPROTOOPT
+rune:aarch64* | NetSys.Opt.mtu/of-a-connected-socket | EMULATED | qemu's user mode does not pass on a getsockopt of IP_MTU and answers ENOPROTOOPT
 rune:windows* | Socket.Ctl.getTYPE/unix-dgram | WINDOWS | stays: Windows has no datagram sockets in the Unix domain
 rune:windows* | Socket.recvVecFrom/unix | WINDOWS | stays: Windows has no datagram sockets in the Unix domain
 rune:windows* | Socket.send*ToNB*/full | WINDOWS | stays: the check fills the queue of a datagram socket in the Unix domain, which Windows does not have
@@ -909,7 +906,6 @@ rune:windows* | UnixSock.fromAddr/sender-of-a-message | WINDOWS | stays: Windows
 rune:windows* | GenericSock.*/unix-dgram* | WINDOWS | stays: Windows has no datagram sockets in the Unix domain
 rune:windows* | Socket.Ctl.getATMARK/before-and-at-the-mark | WINDOWS | stays: Winsock's SIOCATMARK says whether urgent data waits, not whether the next byte is the mark
 rune:windows* | NetHostDB.name/localhost | WINDOWS | stays: the resolver of Windows answers localhost itself, with the name of the machine
-rune:windows* | NetHostDB.aliases/localhost | WINDOWS | stays: the resolver of Windows answers localhost itself, with the name of the machine
 rune:windows* | NetHostDB.getByAddr/loopback | WINDOWS | stays: the resolver of Windows answers localhost itself, with the name of the machine
 rune:windows* | OS.FileSys.A_EXEC/with-execute-bit | WINDOWS | stays: Windows has no execute permission; a file is executable by its extension (PATHEXT)
 rune:windows* | OS.FileSys.A_READ/write-only | WINDOWS | stays: Windows cannot make a file unreadable to its owner

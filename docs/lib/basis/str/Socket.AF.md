@@ -10,7 +10,7 @@
 | Tests | 12 checks |
 | Source | [lib/basis/socket.sml](../../../../lib/basis/socket.sml) |
 
-Socket.AF: the address families the system knows, and their names.
+Socket.AF: the address families, and their names.
 
 ## Members
 

@@ -1725,4 +1725,54 @@ struct
   fun shm_store32 (_ : int, _ : int, _ : Word32.word) = unsupported ~1
   fun shm_fence () = unsupported ()
 
+  (* NetSys is Rune's alone (host=no): each call answers ~ENOSYS, which it
+     carries in its result rather than in sys_errno. *)
+  fun noNet () = ~(posix_const "ENOSYS")
+  fun noNetAnswer () =
+    let val e = posix_const "ENOSYS"
+        val w = Word32.fromInt (~e)
+        fun byte k = Char.chr (Word32.toInt (Word32.andb (Word32.>> (w, Word.fromInt k), 0wxff)))
+    in String.implode [byte 24, byte 16, byte 8, byte 0] end
+  fun net_socket (_ : int, _ : int, _ : int, _ : int) = noNet ()
+  fun net_socketpair (_ : int, _ : int, _ : int) : int list = [noNet ()]
+  fun net_nonblocking (_ : int, _ : int) = noNet ()
+  fun net_bind (_ : int, _ : string) = noNet ()
+  fun net_listen (_ : int, _ : int) = noNet ()
+  fun net_connect (_ : int, _ : string) = noNet ()
+  fun net_connect_result (_ : int) = noNet ()
+  fun net_accept (_ : int, _ : int, _ : bytearray) = noNet ()
+  fun net_recv (_ : int, _ : bytearray, _ : int, _ : int, _ : int) = noNet ()
+  fun net_send (_ : int, _ : string, _ : int, _ : int, _ : int) = noNet ()
+  fun net_send_bytes (_ : int, _ : bytearray, _ : int, _ : int, _ : int) = noNet ()
+  fun net_sendv (_ : int, _ : string list, _ : int list, _ : int) = noNet ()
+  fun net_recvfrom (_ : int, _ : bytearray, _ : int, _ : int, _ : int, _ : bytearray) = noNet ()
+  fun net_sendto (_ : int, _ : string, _ : int, _ : int, _ : int, _ : string) = noNet ()
+  fun net_sendto_bytes (_ : int, _ : bytearray, _ : int, _ : int, _ : int, _ : string) = noNet ()
+  fun net_recvmsg (_ : int, _ : bytearray, _ : int, _ : int, _ : int, _ : bytearray) = noNet ()
+  fun net_sendmsg (_ : int, _ : string list, _ : int list, _ : int, _ : string) = noNet ()
+  fun net_recvmmsg (_ : int, _ : bytearray, _ : int list, _ : int, _ : bytearray) = noNet ()
+  fun net_sendmmsg (_ : int, _ : string list, _ : int list, _ : int, _ : string list) = noNet ()
+  fun net_shutdown (_ : int, _ : int) = noNet ()
+  fun net_close (_ : int) = noNet ()
+  fun net_local (_ : int, _ : bytearray) = noNet ()
+  fun net_peer (_ : int, _ : bytearray) = noNet ()
+  fun net_getopt (_ : int, _ : int) = noNet ()
+  fun net_setopt (_ : int, _ : int, _ : int) = noNet ()
+  fun net_setopt_bytes (_ : int, _ : int, _ : string) = noNet ()
+  fun net_getopt_bytes (_ : int, _ : int, _ : bytearray) = noNet ()
+  fun net_wait (_ : int, _ : int, _ : int) = noNet ()
+  fun net_poller_new (_ : int) = noNet ()
+  fun net_poller_ctl (_ : int, _ : int, _ : int, _ : int) = noNet ()
+  fun net_poller_wait (_ : int, _ : bytearray, _ : int) = noNet ()
+  fun net_poller_close (_ : int) = noNet ()
+  fun net_poller_backend (_ : int) = noNet ()
+  fun net_resolve (_ : string, _ : string, _ : int, _ : int, _ : int) = noNetAnswer ()
+  fun net_nameinfo (_ : string, _ : int) = noNetAnswer ()
+  fun net_interfaces () = noNetAnswer ()
+  fun net_if_index (_ : string) = 0
+  fun net_if_name (_ : int) = ""
+  fun net_sendfile (_ : int, _ : int, _ : int, _ : int) = noNet ()
+  fun net_icmp_echo (_ : string, _ : string, _ : int, _ : bytearray) = noNet ()
+  fun net_stable_bytes () = ~1
+
 end

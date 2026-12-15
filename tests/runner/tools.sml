@@ -563,6 +563,116 @@ struct
 
   fun libSuite (lib, src) = libSuitePart (lib, src, NONE)
 
+  (* the tests of lib/net that set the network up, in a user and network
+     namespace of their own, so that they need no privilege
+     (docs/plans/lib/net.md, M11, M12 and F6): tests/lib/net/netns/netns.sml
+     -- ICMP by a raw socket (no ping_group_range), then by a datagram socket
+     of ICMP (the range set); a hundred addresses of one name (a bind mount
+     over /etc/hosts); multicast on the loopback interface -- and netem.sml,
+     tc netem on the loopback interface: delay (IPv4 100 ms each way, IPv6
+     all lost), then loss (IPv4 5 ms and 30 %) *)
+  fun libNetNamespace () =
+    let
+      val dir = libOut ^ "/net-netns"
+      val log = libOut ^ "/net-netns.txt"
+      val () = mkdirs dir
+      fun compile t =
+        exec {cmd = [fromRoot "bin/rune", "--library", "test/unit", "--library", "net/addr", "--library", "net",
+                     fromRoot ("tests/lib/net/netns/" ^ t ^ ".sml"), "-o", dir ^ "/" ^ t ^ ".rbc"],
+              dir = NONE, stdin = "", stdout = log, stderr = log, timeout = 0} = 0
+      val hosts = dir ^ "/hosts"
+      val () = write (hosts, "127.0.0.1 localhost\n::1 localhost\n"
+                             ^ String.concat (List.tabulate (100, fn k =>
+                                 let val i = k + 1
+                                 in "10.9." ^ Int.toString (i div 250) ^ "." ^ Int.toString (i mod 250 + 1) ^ " many.test\n" end)))
+      val vm = fromRoot "bin/runevm"
+      (* the namespace's own script: every step must succeed *)
+      val () = write (dir ^ "/inside.sh", String.concat (List.map (fn l => l ^ "\n")
+        ["set -eu",
+         "ip link set lo up",
+         "ip link set lo multicast on",
+         "ip route add 224.0.0.0/4 dev lo",
+         "mount --bind " ^ quote hosts ^ " /etc/hosts",
+         "RUNE_NETNS_PING=raw " ^ quote vm ^ " " ^ quote (dir ^ "/netns.rbc"),
+         "echo '0 0' > /proc/sys/net/ipv4/ping_group_range",
+         "RUNE_NETNS_PING=dgram " ^ quote vm ^ " " ^ quote (dir ^ "/netns.rbc") ^ " --filter 'net/netns/icmp'",
+         "tc qdisc add dev lo root handle 1: prio",
+         "tc qdisc add dev lo parent 1:1 handle 10: netem delay 100ms",
+         "tc qdisc add dev lo parent 1:2 handle 20: netem loss 100%",
+         "tc filter add dev lo parent 1: protocol ip prio 1 u32 match u32 0 0 flowid 1:1",
+         "tc filter add dev lo parent 1: protocol ipv6 prio 2 u32 match u32 0 0 flowid 1:2",
+         quote vm ^ " " ^ quote (dir ^ "/netem.rbc") ^ " --filter 'net/netem/delay/*'",
+         "tc qdisc change dev lo parent 1:1 handle 10: netem delay 5ms loss 30%",
+         quote vm ^ " " ^ quote (dir ^ "/netem.rbc") ^ " --filter 'net/netem/loss/*'"]))
+    in
+      if not (compile "netns" andalso compile "netem")
+      then fail ("lib.net: the namespace's tests did not compile (see " ^ log ^ ")")
+      else if exec {cmd = ["unshare", "-rnm", "sh", dir ^ "/inside.sh"], dir = NONE, stdin = "", stdout = log, stderr = log, timeout = 0} = 0
+              andalso not (List.exists (String.isPrefix "FAIL") (lines (read log)))
+              andalso List.length (List.filter (String.isPrefix "SUMMARY") (lines (read log))) = 4
+      then () else fail ("lib.net: the namespace's tests (see " ^ log ^ ")")
+    end
+
+  (* E1 of docs/plans/lib/net.md: a send or a receive of ready data, by
+     NetSys and by the Basis's Socket on it, is one system call
+     (tests/perf/net_echo.sml, whose budget holds its instructions and
+     allocation): strace counts them, and no fcntl or poll among them *)
+  fun libNetSyscalls () =
+    let
+      val dir = libOut ^ "/net-syscalls"
+      val rbc = dir ^ "/net_echo.rbc"
+      val counts = dir ^ "/strace.txt"
+      val log = dir ^ "/log.txt"
+      val trips = 1000
+      val () = mkdirs dir
+      fun calls name =
+        case List.find (fn l => List.exists (fn w => w = name) (String.tokens Char.isSpace l)) (lines (read counts)) of
+          (* % time, seconds, usecs/call, calls, [errors,] syscall *)
+          SOME l => (case String.tokens Char.isSpace l of
+                       _ :: _ :: _ :: n :: _ => getOpt (Int.fromString n, ~1)
+                     | _ => ~1)
+        | NONE => 0
+    in
+      if exec {cmd = [fromRoot "bin/rune", fromRoot "tests/perf/net_echo.sml", "-o", rbc], dir = NONE, stdin = "",
+               stdout = log, stderr = log, timeout = 0} <> 0
+      then fail ("lib.net: net_echo did not compile (see " ^ log ^ ")")
+      else if exec {cmd = ["strace", "-f", "-c", "-o", counts, "-e", "trace=sendto,recvfrom,sendmsg,recvmsg,fcntl,poll,ppoll,epoll_wait",
+                           fromRoot "bin/runevm", rbc, Int.toString trips], dir = NONE, stdin = "", stdout = log, stderr = log, timeout = 0} <> 0
+      then fail ("lib.net: net_echo under strace (see " ^ log ^ ")")
+      else if calls "sendto" = 4 * trips andalso calls "recvfrom" = 4 * trips
+              andalso List.all (fn c => calls c = 0) ["sendmsg", "recvmsg", "fcntl", "poll", "ppoll", "epoll_wait"]
+      then ()
+      else fail ("lib.net: a send or a receive is not one system call (see " ^ counts ^ ")")
+    end
+
+  (* M8's gate: a simulation is the same run, event for event, at -O0 and
+     -O2, on the stack VM, the register VM and its JIT's second tier *)
+  fun libNetSimDeterminism () =
+    let
+      val dir = libOut ^ "/net-sim-determinism"
+      val () = mkdirs dir
+      val log = dir ^ "/log.txt"
+      val libs = ["--library", "net/addr", "--library", "net", "--library", "net/sim", "--library", "random"]
+      val build = ["--build", fromRoot "examples/net/simulated_network.build"]
+      fun compile (name, extra) =
+        exec {cmd = [fromRoot "bin/rune"] @ libs @ extra @ build @ ["-o", dir ^ "/" ^ name ^ ".rbc"],
+              dir = NONE, stdin = "", stdout = log, stderr = log, timeout = 0} = 0
+      fun run (name, vm, args) =
+        let val out = dir ^ "/" ^ name ^ ".out"
+        in if exec {cmd = [fromRoot vm] @ args @ [dir ^ "/" ^ name ^ ".rbc"], dir = NONE, stdin = "", stdout = out,
+                    stderr = out, timeout = 0} = 0 then SOME (read out) else NONE end
+    in
+      if not (List.all compile [("O0", ["-O0"]), ("O2", ["-O2"]), ("stack", ["--target=stack"])])
+      then fail ("lib.net/sim: the simulation did not compile (see " ^ log ^ ")")
+      else
+        case List.map run [("O0", "bin/runevm", []), ("O2", "bin/runevm", []), ("O2", "bin/runevm", ["--jit=all", "--jit-tier=2"]),
+                           ("stack", "bin/runevm-stack", [])] of
+          (first as SOME text) :: rest =>
+            if String.isSubstring "the trace:" text andalso List.all (fn r => r = first) rest then ()
+            else fail ("lib.net/sim: the runs differ (see " ^ dir ^ ")")
+        | _ => fail ("lib.net/sim: a run failed (see " ^ dir ^ ")")
+    end
+
   fun libInterop lib =
     let val log = libOut ^ "/" ^ lib ^ "-interop.txt"
     in
@@ -2427,6 +2537,7 @@ struct
         | ["tags", "stack"] => ["bin/rune-stack", "bin/runevm-stack"]
         | ["tags", "native"] => ["bin/rune-stack", "bin/runevm-native"]
         | ["compiler", _] => ["bin/runevm"]
+        | ["lib-net-sim-determinism"] => ["bin/rune", "bin/runevm", "bin/runevm-stack"]
         | ["build-generators"] => []
         | ["build-generators", _] => []
         | _ => ["bin/rune", "bin/runevm"]
@@ -2471,6 +2582,9 @@ struct
     | ["lib-suite", lib, src] => SOME (fn () => libSuite (lib, src))
     | ["lib-suite-part", lib, src, part] => SOME (fn () => libSuitePart (lib, src, SOME part))
     | ["lib-interop", lib] => SOME (fn () => libInterop lib)
+    | ["lib-net-netns"] => SOME libNetNamespace
+    | ["lib-net-syscalls"] => SOME libNetSyscalls
+    | ["lib-net-sim-determinism"] => SOME libNetSimDeterminism
     | ["lib-xml-stream-bound"] => SOME libXmlStreamBound
     | ["lib-xslt-stream-bound"] => SOME libXsltStreamBound
     | ["lib-image-bomb-bound"] => SOME libImageBombBound
@@ -2598,6 +2712,8 @@ struct
     | "sgml" => ["collections", "unicode", "encoding", "uri", "entities", "pretty", "xml"]
     | "idna" => ["unicode"]
     | "uri" => ["unicode", "idna"]
+    | "net" => ["net/addr"]
+    | "net/sim" => ["net/addr", "net", "random"]
     | _ => []
   (* the libraries' tests that took over a minute of CPU under make check's
      load (2026-12-12) and are not in parts: nightly, and the campaign's
@@ -2627,7 +2743,7 @@ struct
         Test.describe (lib ^ "/@examples")
           (List.tabulate (n, fn i => let val k = Int.toString (i + 1) and m = Int.toString n
                                      in job (k ^ "of" ^ m, ["lib-examples-part", lib, "guarded", k, m] @ exampleLibraries lib, [], 300, 600) end))
-  val replLibs = ["collections", "binary", "unicode", "encoding", "idna", "uri", "entities", "json", "yaml", "toml", "ini", "asn1", "sgml", "terminal", "digest", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "xquery", "xslt", "xproc", "compress", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "pdf", "calendar", "plot", "finance", "logic", "sqlite", "zmtp", "jupyter", "lsp", "rational", "realinf", "bdd", "simplex", "fd", "language/c", "language/cpp", "language/haskell", "language/prolog", "language/scheme", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common"]
+  val replLibs = ["collections", "binary", "unicode", "encoding", "idna", "uri", "entities", "json", "yaml", "toml", "ini", "asn1", "sgml", "terminal", "digest", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "xquery", "xslt", "xproc", "compress", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "pdf", "calendar", "plot", "finance", "logic", "sqlite", "zmtp", "jupyter", "lsp", "rational", "realinf", "bdd", "simplex", "fd", "language/c", "language/cpp", "language/haskell", "language/prolog", "language/scheme", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common", "net/addr", "net", "net/sim"]
   val native = Lang.native
 
   (* the libraries' suites that compare with programs of other systems, which
@@ -2710,7 +2826,7 @@ struct
                                                                                 [], 500, 600))
                                                                 else NONE
                                                             | _ => NONE) hostLibSuites
-                                        @ (if lib="zmtp" orelse lib="jupyter"
+                                        @ (if lib="zmtp" orelse lib="jupyter" orelse lib="net"
                                            then [Test.requires ["python3"] (job (lib ^ "/@interop", ["lib-interop", lib], [], 500, 600))]
                                            else [])
                                         @ (if lib="xml"
@@ -2758,6 +2874,8 @@ struct
                                                  job ("sgml/@stream-bound", ["lib-sgml-stream-bound"], [], 300, 600)]
                                            else if lib="idna"
                                            then [job ("idna/@bomb-bound", ["lib-idna-bomb-bound"], [], 300, 600)]
+                                           else if lib="net/sim"
+                                           then [job ("net/sim/@determinism", ["lib-net-sim-determinism"], [], 500, 600)]
                                            else [])
                                         @ [job (lib ^ "/@check", ["lib-basis-check", lib], [], 300, 600),
                                            examplesJobs lib]))
@@ -2775,6 +2893,11 @@ struct
                               (tagged (List.map (fn h => "host:" ^ h) hosts)
                                  (job (suite, ["lib-suite", libOfSuite suite, "tests/lib/" ^ suite ^ ".sml"], [], 500, 600)))))
                       hostLibSuites)),
+       (* not in the levels but nightly: a machine may forbid user namespaces *)
+       tagged ["library", "nightly", "component:net"]
+         (Test.describe "lib-net"
+            [Test.requires ["netns"] (job ("netns", ["lib-net-netns"], [], 500, 900)),
+             Test.requires ["strace"] (job ("syscalls", ["lib-net-syscalls"], [], 300, 600))]),
        tagged ["check", "test-incremental", "component:compiler"]
          (Test.describe "flexrec"
             (List.concat (List.map (fn (mode, _) =>

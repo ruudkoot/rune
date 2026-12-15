@@ -1,0 +1,10 @@
+the pair carries: across
+and back: back
+an end has no name: \^A\^@\^@
+of the Unix domain: true
+blocking: true
+after the other end closes: 0
+the listener's address is its path: true
+the connection carries: by path
+the client's peer is the path: true
+a path with a NUL is refused: true

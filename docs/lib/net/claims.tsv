@@ -1,0 +1,31 @@
+name	kind	signature	realisations	status	origin	source
+ICMP	signature			required	declared	lib/net/icmp_sig.sml
+NET_BUFFER	signature			required	declared	lib/net/buffer_sig.sml
+NET_COMPAT	signature			required	declared	lib/net/compat_sig.sml
+NET_CONN	signature			required	declared	lib/net/conn_sig.sml
+NET_DEADLINE	signature			required	declared	lib/net/deadline_sig.sml
+NET_DRIVER	signature			required	declared	lib/net/driver_sig.sml
+NET_ERROR	signature			required	declared	lib/net/error_sig.sml
+NET_INTERFACE	signature			required	declared	lib/net/interface_sig.sml
+NET_LOOP	signature			required	declared	lib/net/loop_sig.sml
+NET_RESOLVER	signature			required	declared	lib/net/resolver_sig.sml
+NET_STREAM	signature			required	declared	lib/net/stream_sig.sml
+SOCK_OPT	signature			required	declared	lib/net/sockopt_sig.sml
+TCP	signature			required	declared	lib/net/tcp_sig.sml
+UDP	signature			required	declared	lib/net/udp_sig.sml
+UNIX_SOCKET	signature			required	declared	lib/net/unix_socket_sig.sml
+Icmp	structure	ICMP		required	claimed	lib/net/icmp.sml
+NetBuffer	structure	NET_BUFFER		required	claimed	lib/net/buffer.sml
+NetCompat	structure	NET_COMPAT		required	claimed	lib/net/compat.sml
+NetConn	structure	NET_CONN		required	claimed	lib/net/conn.sml
+NetDeadline	structure	NET_DEADLINE		required	claimed	lib/net/deadline.sml
+NetDriver	structure	NET_DRIVER		required	claimed	lib/net/driver.sml
+NetError	structure	NET_ERROR		required	claimed	lib/net/error.sml
+NetInterface	structure	NET_INTERFACE		required	claimed	lib/net/interface.sml
+NetLoop	structure	NET_LOOP		required	claimed	lib/net/loop.sml
+NetResolver	structure	NET_RESOLVER		required	claimed	lib/net/resolver.sml
+NetStream	structure	NET_STREAM		required	claimed	lib/net/stream.sml
+SockOpt	structure	SOCK_OPT		required	claimed	lib/net/sockopt.sml
+Tcp	structure	TCP		required	claimed	lib/net/tcp.sml
+Udp	structure	UDP		required	claimed	lib/net/udp.sml
+UnixSocket	structure	UNIX_SOCKET		required	claimed	lib/net/unix_socket.sml

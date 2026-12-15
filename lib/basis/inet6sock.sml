@@ -1,16 +1,12 @@
 (* INet6Sock: the sockets of the Internet protocol version 6 (Rune's own, not
-   of the specification). An address is the bytes of a `sockaddr_in6`, which
-   only this structure takes apart. *)
+   of the specification). An address is the layer's encoding of it
+   (RuneNetSys), which only this structure takes apart. *)
 structure RuneINet6Sock =
 struct
   local
-    val inet6Addr = _prim "socket_inet6_addr" : string * int -> string
-    val inet6Parts = _prim "socket_inet6_parts" : string -> string list
-    val const = _prim "posix_const" : string -> int
-    val getopt' = _prim "socket_getopt" : int * int * int -> int
-    val setopt' = _prim "socket_setopt" : int * int * int * int -> int
-    fun named name = case const name of ~1 => 0 | v => v
-    fun number s = case Int.fromString s of SOME n => n | NONE => 0
+    structure N = RuneNetSys
+    val getOpt' = _prim "net_getopt" : int * int -> int
+    val setOpt' = _prim "net_setopt" : int * int * int -> int
     datatype inet6' = Inet6Family
   in
     type inet6 = inet6'
@@ -137,10 +133,10 @@ struct
       (* The forms of inet_pton: eight groups of up to four hexadecimal
          digits, at most one "::" for a run of zeros, and a dotted quad in
          place of the last two groups. A scope after "%" is not taken. *)
-      fun fromString s =
+      fun groupsOf s =
         let
           val cs = String.explode s
-          fun whole g = if List.length g = 8 then SOME (render g) else NONE
+          fun whole g = if List.length g = 8 then SOME g else NONE
           (* the groups before the "::", if the text begins with one *)
           fun split (#":" :: #":" :: rest) = SOME ([], SOME rest)
             | split (#":" :: _) = NONE
@@ -157,22 +153,25 @@ struct
         in
           if s = "" then NONE else Option.mapPartial joined (split cs)
         end
+      fun textOf g = render g
     end
+    fun fromString s = Option.map textOf (groupsOf s)
 
-    val inet6AF = RuneNet.familyFromInt (named "AF_INET6")
+    val inet6AF = RuneNet.familyFromInt N.inet6
 
+    (* the family byte 6, the port, the flow information and the scope (0
+       here), and the address's sixteen bytes (RuneNetSys) *)
     fun toAddr (host : in6_addr, port) : sock_addr =
-      case inet6Addr (host, port) of
-        "" => raise RuneError.lastError ()
-      | a => RuneSocket.ADDR a
+      case groupsOf host of
+        SOME g => RuneSocket.ADDR (String.concat (String.str (Char.chr 6) :: N.be16 port :: String.implode (List.tabulate (8, fn _ => Char.chr 0))
+                                                  :: List.map N.be16 g))
+      | NONE => raise N.invalid ()
 
-    fun any port : sock_addr =
-      case inet6Addr ("", port) of "" => raise RuneError.lastError () | a => RuneSocket.ADDR a
+    fun any port : sock_addr = toAddr ("::", port)
 
     fun fromAddr (RuneSocket.ADDR a : sock_addr) =
-      case inet6Parts a of
-        [host, port] => (host, number port)
-      | _ => raise RuneError.lastError ()
+      if size a <> 27 orelse N.byteOf (a, 0) <> 6 then raise N.invalid ()
+      else (textOf (List.tabulate (8, fn i => N.u16 (a, 11 + 2 * i))), N.u16 (a, 1))
 
     (* The datagram sockets of IPv6, which carry messages that may be lost or
        arrive out of order. *)
@@ -189,10 +188,9 @@ struct
       fun 'mode socket () : 'mode stream_sock = RuneSocket.socket (inet6AF, RuneSocket.SOCK.stream)
       fun 'mode socket' protocol : 'mode stream_sock =
         RuneSocket.socket' (inet6AF, RuneSocket.SOCK.stream, protocol)
-      fun 'mode getNODELAY (RuneSocket.SOCK fd : 'mode stream_sock) =
-        getopt' (fd, named "IPPROTO_TCP", named "TCP_NODELAY") <> 0
+      fun 'mode getNODELAY (RuneSocket.SOCK fd : 'mode stream_sock) = N.check (getOpt' (fd, N.optNoDelay)) <> 0
       fun 'mode setNODELAY (RuneSocket.SOCK fd : 'mode stream_sock, v) =
-        ignore (setopt' (fd, named "IPPROTO_TCP", named "TCP_NODELAY", if v then 1 else 0))
+        ignore (N.check (setOpt' (fd, N.optNoDelay, if v then 1 else 0)))
     end
   end
 end
