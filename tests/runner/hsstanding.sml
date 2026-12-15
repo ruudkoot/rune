@@ -233,7 +233,10 @@ struct
      ("D42", ["bytes", "entries"],
       "rhc on big datatypes (M31c, M31d): (a) a run of constructor clauses one case at -O1, (b) an enumeration's "
       ^ "derived Eq, Ord, Enum and Ix by its tags, (c) the inline cap by a declaration's size, (e) a Bool case of "
-      ^ "only a default its alternative once; rhc's code, Core and snapshot move, its output not")]
+      ^ "only a default its alternative once; rhc's code, Core and snapshot move, its output not"),
+     ("R162", ["status", "stderr", "bytes"],
+      "a real literal out of Float's range or of over 64 characters written so that Mid's reader and the loader read "
+      ^ "it: rhc no longer stops on one, in both modes (the owner, 2026-12-15)")]
 
   type line = {decision : string, glob : string, parts : string list, reason : string, place : string}
   fun trim s = Substring.string (Substring.dropl Char.isSpace (Substring.dropr Char.isSpace (Substring.full s)))
