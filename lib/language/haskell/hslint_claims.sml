@@ -26,6 +26,7 @@ struct
   exception Bad of string
 
   fun isIdent c = Char.isAlphaNum c orelse c = #"_" orelse c = #"'" orelse c = #"." orelse c = #"#"
+  fun isSymbol c = Char.contains "!$%&*+./<=>?@\\^|-~:" c
 
   fun tokens s =
     let
@@ -39,6 +40,15 @@ struct
             else if c = #"-" andalso i + 1 < n andalso String.sub (s, i + 1) = #">" then go (i + 2, "->" :: acc)
             else if c = #"=" andalso i + 1 < n andalso String.sub (s, i + 1) = #">" then go (i + 2, "=>" :: acc)
             else if Char.contains "()[]," c then go (i + 1, str c :: acc)
+            (* a type operator's symbol, `:+:` (TypeOperators), which the
+               text of a type shows prefix *)
+            else if isSymbol c andalso (c <> #"." orelse (i + 1 < n andalso isSymbol (String.sub (s, i + 1)))) then
+              let
+                fun stop j = if j < n andalso isSymbol (String.sub (s, j)) then stop (j + 1) else j
+                val j = stop i
+              in
+                go (j, String.substring (s, i, j - i) :: acc)
+              end
             else if isIdent c then
               let
                 fun stop j = if j < n andalso isIdent (String.sub (s, j)) then stop (j + 1) else j

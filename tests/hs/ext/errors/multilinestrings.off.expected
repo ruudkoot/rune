@@ -1,0 +1,1 @@
+an argument of `putStrLn` has the type `[Char]`, where the function, of type `IO ()`, takes another in `main`

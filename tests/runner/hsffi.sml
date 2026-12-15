@@ -5,9 +5,9 @@
 
    Each program is compiled with `--language=haskell2010` over a farm of
    share/rhc with tests/hs/ffi/share laid over it: the test's sliver of
-   Foreign.* (FfiSliver, Data.Int and Data.Word, E10's prototype's), C's
-   types as newtypes of Int and storage over CorePrimFfi's identities, which
-   M14 and M16 replace.
+   Foreign.* (FfiSliver, E10's prototype's), C's strings, which M16c
+   replaces, over the library's Foreign.Ptr, Foreign.Storable and
+   Foreign.Marshal.Alloc (M16a) and Foreign.C.Types (M16b).
 
    - `hs/ffi/programs/NAME`: each program of tests/hs/ffi/programs, a
      directory of its Main.hs and modules, compiled and run in each of its
@@ -19,7 +19,9 @@
      `expected`, its standard output, its standard error's lines marked
      `stderr: `, then `status N`. E10's matrix programs (results/E10), the
      exceptions of callbacks, TwoUnits' pending exception across units,
-     Opt's seven configurations, and imports of each basic type.
+     Opt's seven configurations, imports of each basic type, Int64's and
+     Word64's among them (Wide), pointers as addresses (Gaps, FarPeek), and
+     chapter 8's strlen and sin over Foreign.C.Types (Report8).
    - `hs/ffi/refused/NAME`: each program of tests/hs/ffi/refused, refused
      by rhc: what it prints and its status, `expected`, the same by units
      and `--whole` (8.4.2's visibility crosses the interfaces). Its `flags`,
@@ -28,6 +30,23 @@
      Haskell's own `abs` under `bin/runevm --count`, held to E10's marginal
      figures (results/E10/out/units.log: 146.6 instructions, 344 bytes and
      19 objects a call).
+   - `hs/ffi/profiles/sizes/P`, for each profile --ffi-profile names (M16b):
+     tests/hs/ffi/profiles/Sizes on Core's interpreter by bin/rhc under P,
+     each C type's size, alignment, signedness and bounds and Storable's
+     that differ between targets, held to ffi/targets's facts of P's layout
+     and to the layout's `LAYOUT.expected`; native's layout the one whose
+     facts are the host's (RuneForeign.abiFacts), and where none is, rhc
+     refuses Foreign.C.Types naming --ffi-profile.
+   - `hs/ffi/profiles/snapshot`: Plain, a 2010 program of no Foreign.*,
+     compiled with no store under no profile named, native, linux32 and
+     ppc64, takes every unit of the library from bin/rhc's snapshot and
+     compiles to the same bytes each time; `--ffi-profile=sparc` is refused.
+   - `hs/ffi/profiles/store`: Sizes compiled into one store under native
+     (where the host has a layout), linux32 and windows64 in turn, twice,
+     each compile's bytes its profile's with no store, every unit taken the
+     second time round, and two layouts' bytes different: no unit's
+     configuration names the profile, and ForeignProfile's text keeps the
+     units that read it apart.
 
    Written again with --accept. Every job is pending, as the 2010 suites'
    programs are, until bin/rhc checks a 2010 Main
@@ -222,6 +241,241 @@ struct
         | _ => fail "hs/ffi/cost: runevm --count printed no count"
     end
 
+  (* ---- the C ABI's profiles (M16b) ---- *)
+
+  (* --ffi-profile's names, each a layout of ffi/targets, but native, the
+     host's *)
+  val profiles =
+    [("native", NONE), ("linux32", SOME "linux-x86"), ("windows32", SOME "windows-x86"),
+     ("windows64", SOME "windows-x86_64"), ("aarch64", SOME "linux-aarch64"), ("ppc64", SOME "linux-ppc64")]
+  val layouts = ["linux-x86_64", "linux-x86", "windows-x86", "windows-x86_64", "linux-aarch64", "linux-ppc64"]
+
+  fun bytesOf p = (let val i = BinIO.openIn p in Byte.bytesToString (BinIO.inputAll i) before BinIO.closeIn i end)
+                  handle IO.Io _ => ""
+
+  (* bin/rhc, the snapshot's, on a 2010 program in d *)
+  fun binRhc (d, args, log) =
+    execEnv level2
+      {cmd = [fromRoot "bin/rhc", "--language=haskell2010"] @ args, dir = SOME d, stdin = "", stdout = log ^ ".out",
+       stderr = log ^ ".err", timeout = 900}
+
+  (* what --show-units said of each unit: its name and how it was had *)
+  fun unitsSaid text =
+    List.mapPartial (fn l => if String.isPrefix "rhc: unit " l
+                             then case String.tokens (fn c => c = #" " orelse c = #",") (String.extract (l, 10, NONE)) of
+                                    n :: how :: _ => SOME (String.substring (n, 0, size n - 1), how)
+                                  | _ => NONE
+                             else NONE)
+      (lines text)
+
+  fun isLibraryUnit n = List.exists (fn c => c = #":") (String.explode (hd (String.fields (fn c => c = #"+") n)))
+
+  (* a layout's facts, ffi/targets/LAYOUT.json's: its architecture as
+     RuneForeign.abiFacts names it, char's signedness, and each C type's
+     width and alignment *)
+  fun factsOf layout =
+    let
+      val file = "ffi/targets/" ^ layout ^ ".json"
+      val root = Json.decode (read (fromRoot file))
+      fun get k = case Json.member (k, root) of SOME v => v | NONE => raise Fail (file ^ ": no " ^ k)
+      fun ints v =
+        case v of Json.Object fs => List.mapPartial (fn (n, x) => Option.map (fn i => (n, i)) (Json.toInt x)) fs | _ => []
+      val arch = case get "triple" of Json.String t => hd (String.fields (fn c => c = #"-") t) | _ => ""
+    in
+      {architecture = if arch = "i686" then "x86" else arch, charSigned = get "charSigned" = Json.Bool true,
+       widths = ints (get "widths"), alignments = ints (get "alignments")}
+    end
+
+  (* native's layout: the one whose facts are the host's, by ffi/targets's
+     own, apart from rhc's table; NONE where none is *)
+  fun hostLayout () =
+    let
+      val {architecture, charSigned, scalars, ...} = RuneForeign.abiFacts ()
+      fun fits l =
+        let val f = factsOf l
+        in
+          #architecture f = architecture andalso #charSigned f = charSigned andalso
+          List.all (fn {name, size, ...} => List.exists (fn (n, w) => n = name andalso w = size) (#widths f)) scalars
+        end
+    in
+      List.find fits layouts
+    end
+    handle _ => NONE
+
+  fun layoutOf p = case List.find (fn (n, _) => n = p) profiles of SOME (_, SOME l) => SOME l | _ => hostLayout ()
+
+  (* each line of Sizes: its type's facts in ffi/targets, its signedness
+     where C fixes it, CChar's the layout's char's *)
+  val keys =
+    [("CChar", "char"), ("CSChar", "char"), ("CUChar", "char"), ("CShort", "short"), ("CUShort", "short"),
+     ("CInt", "int"), ("CUInt", "int"), ("CLong", "long"), ("CULong", "long"), ("CPtrdiff", "pointer"),
+     ("CSize", "size"), ("CWchar", "wchar"), ("CSigAtomic", "int"), ("CLLong", "longLong"), ("CULLong", "longLong"),
+     ("CIntPtr", "pointer"), ("CUIntPtr", "pointer"), ("CIntMax", "longLong"), ("CUIntMax", "longLong"),
+     ("CFloat", "float"), ("CDouble", "double"), ("Ptr", "pointer"), ("FunPtr", "pointer"), ("IntPtr", "pointer"),
+     ("WordPtr", "pointer"), ("Int64", "longLong"), ("Word64", "longLong"), ("Double", "double")]
+  val signedTypes = ["CSChar", "CShort", "CInt", "CLong", "CPtrdiff", "CSigAtomic", "CLLong", "CIntPtr", "CIntMax",
+                     "IntPtr", "CClock", "CTime"]
+  val unsignedTypes = ["CUChar", "CUShort", "CUInt", "CULong", "CSize", "CULLong", "CUIntPtr", "CUIntMax", "WordPtr"]
+
+  (* the lines of Sizes that are not as the layout's facts say *)
+  fun againstFacts (layout, text) =
+    let
+      val f = factsOf layout
+      fun fact (table, k) = Option.map #2 (List.find (fn (n, _) => n = k) table)
+      val pointer = valOf (fact (#widths f, "pointer"))
+      fun line l =
+        case String.tokens Char.isSpace l of
+          ["nullPtr", p] => if p = "0x" ^ CharVector.tabulate (2 * pointer, fn _ => #"0") then [] else [l]
+        | name :: size :: align :: rest =>
+            let
+              val n = Int.fromString size
+              val key = Option.map #2 (List.find (fn (t, _) => t = name) keys)
+              val width = Option.mapPartial (fn k => fact (#widths f, k)) key
+              val alignment = Option.mapPartial (fn k => fact (#alignments f, if k = "size" then "pointer" else k)) key
+              val signed =
+                if name = "CChar" then SOME (#charSigned f)
+                else if List.exists (fn t => t = name) signedTypes then SOME true
+                else if List.exists (fn t => t = name) unsignedTypes then SOME false
+                else NONE
+              val two = IntInf.pow (2, 8 * getOpt (n, 0) - (case rest of "signed" :: _ => 1 | _ => 0))
+              fun ok (SOME x, SOME y) = x = y | ok _ = true
+              val bounds =
+                case rest of
+                  ["signed", lo, hi] => IntInf.fromString lo = SOME (~ two) andalso IntInf.fromString hi = SOME (two - 1)
+                | ["unsigned", lo, hi] => lo = "0" andalso IntInf.fromString hi = SOME (two - 1)
+                | _ => true
+              val sign = case (signed, rest) of
+                           (SOME true, s :: _) => s = "signed"
+                         | (SOME false, s :: _) => s = "unsigned"
+                         | _ => true
+            in
+              if ok (n, width) andalso ok (Int.fromString align, alignment) andalso sign andalso bounds then [] else [l]
+            end
+        | _ => [l]
+    in
+      List.concat (List.map line (lines text))
+    end
+
+  (* `hs/ffi/profiles/sizes/P`: Sizes on Core's interpreter under the
+     profile P, its lines held to ffi/targets's facts of P's layout and to
+     the layout's `expected`; native's layout the host's, and where none
+     is, refused by name *)
+  fun sizesOne p =
+    let
+      val src = fromRoot (dir ^ "/profiles/Sizes")
+      val d = out ^ "/profiles/sizes/" ^ p
+      val () = (rmTree d handle OS.SysErr _ => (); mkdirs d; write (d ^ "/Main.hs", read (src ^ "/Main.hs")))
+      val n = binRhc (d, ["--ffi-profile=" ^ p, "--no-store", "Main.hs"], d ^ "/run")
+      val text = read (d ^ "/run.out")
+      val job = "hs/ffi/profiles/sizes/" ^ p
+    in
+      case layoutOf p of
+        NONE =>
+          if n = 1 andalso String.isSubstring "--ffi-profile=P" (read (d ^ "/run.err")) then ()
+          else fail (job ^ ": the host's facts are no layout's, and rhc does not refuse Foreign.C.Types by name: status " ^
+                     Int.toString n ^ ", " ^ firstLine (d ^ "/run.err"))
+      | SOME layout =>
+          let val expected = src ^ "/" ^ layout ^ ".expected"
+          in
+            if n <> 0 then fail (job ^ ": status " ^ Int.toString n ^ ": " ^ firstLine (d ^ "/run.err"))
+            else
+              (case againstFacts (layout, text) of
+                 [] => ()
+               | ls => fail (job ^ ": not as ffi/targets/" ^ layout ^ ".json says: " ^ String.concatWith "; " ls);
+               if accepting then write (expected, text)
+               else if text = read expected then ()
+               else fail (job ^ ": not what " ^ layout ^ ".expected says: " ^ difference (d ^ "/run.out", expected)))
+          end
+    end
+
+  (* `hs/ffi/profiles/snapshot`: Plain, a 2010 program of no Foreign.*,
+     compiled with no store under no profile named, native, linux32 and
+     ppc64, takes every unit of the library from bin/rhc's snapshot and
+     compiles to the same bytes each time; and a profile rhc does not know
+     is refused by name *)
+  fun snapshotOne () =
+    let
+      val d = out ^ "/profiles/snapshot"
+      val () = (rmTree d handle OS.SysErr _ => (); copyFiles (fromRoot (dir ^ "/profiles/Plain"), d))
+      val job = "hs/ffi/profiles/snapshot"
+      fun compile (tag, flags) =
+        let
+          val n = binRhc (d, flags @ ["--no-store", "--show-units", "Main.hs", "-o", tag ^ ".rbc"], d ^ "/" ^ tag)
+          val lib = List.filter (fn (u, _) => isLibraryUnit u) (unitsSaid (read (d ^ "/" ^ tag ^ ".err")))
+        in
+          if n <> 0 then (fail (job ^ " (" ^ tag ^ "): status " ^ Int.toString n ^ ": " ^ firstLine (d ^ "/" ^ tag ^ ".err")); NONE)
+          else if null lib then (fail (job ^ " (" ^ tag ^ "): no unit of the library said"); NONE)
+          else
+            (List.app (fn (u, how) => if how = "taken" then () else fail (job ^ " (" ^ tag ^ "): the library's unit " ^ u ^ " is " ^ how))
+               lib;
+             SOME (bytesOf (d ^ "/" ^ tag ^ ".rbc")))
+        end
+      val ways = [("default", []), ("native", ["--ffi-profile=native"]), ("linux32", ["--ffi-profile=linux32"]),
+                  ("ppc64", ["--ffi-profile=ppc64"])]
+      val made = List.map (fn (tag, flags) => (tag, compile (tag, flags))) ways
+      val bogus = binRhc (d, ["--ffi-profile=sparc", "--no-store", "Main.hs", "-o", "bogus.rbc"], d ^ "/bogus")
+    in
+      case made of
+        (_, SOME first) :: rest =>
+          List.app (fn (tag, SOME b) => if b = first then () else fail (job ^ " (" ^ tag ^ "): its bytes are not the default's")
+                     | _ => ())
+            rest
+      | _ => ();
+      if bogus = 1 andalso firstLine (d ^ "/bogus.err") = "rhc: --ffi-profile takes native, linux32, windows32, windows64, " ^
+                                                         "aarch64, ppc64: sparc"
+      then ()
+      else fail (job ^ ": --ffi-profile=sparc: status " ^ Int.toString bogus ^ ", " ^ firstLine (d ^ "/bogus.err"))
+    end
+
+  (* `hs/ffi/profiles/store`: Sizes, of Foreign.C.Types, compiled into one
+     store under native (where the host's facts are a layout's), linux32
+     and windows64 in turn, twice: each compile's bytes are the profile's
+     compile with no store, the second time round every unit taken; and
+     two profiles of different layouts compile to different bytes, so
+     that the text of ForeignProfile alone keeps their units apart *)
+  fun storeOne () =
+    let
+      val d = out ^ "/profiles/store"
+      val () = (rmTree d handle OS.SysErr _ => (); mkdirs d;
+                write (d ^ "/Main.hs", read (fromRoot (dir ^ "/profiles/Sizes/Main.hs"))))
+      val job = "hs/ffi/profiles/store"
+      val ps = List.mapPartial (fn p => Option.map (fn l => (p, l)) (layoutOf p)) ["native", "linux32", "windows64"]
+      fun compile (tag, p, store) =
+        let val n = binRhc (d, ["--ffi-profile=" ^ p] @ store @ ["--show-units", "Main.hs", "-o", tag ^ ".rbc"], d ^ "/" ^ tag)
+        in
+          if n = 0 then SOME (bytesOf (d ^ "/" ^ tag ^ ".rbc"), unitsSaid (read (d ^ "/" ^ tag ^ ".err")))
+          else (fail (job ^ " (" ^ tag ^ "): status " ^ Int.toString n ^ ": " ^ firstLine (d ^ "/" ^ tag ^ ".err")); NONE)
+        end
+      val cold = List.map (fn (p, l) => (p, l, compile ("cold-" ^ p, p, ["--no-store"]))) ps
+      val first = List.map (fn (p, _) => (p, compile ("warm1-" ^ p, p, ["--store", "st"]))) ps
+      val second = List.map (fn (p, _) => (p, compile ("warm2-" ^ p, p, ["--store", "st"]))) ps
+      fun bytes (p, xs) = case List.find (fn (q, _) => q = p) xs of SOME (_, SOME (b, _)) => SOME b | _ => NONE
+    in
+      List.app
+        (fn (p, _, c) =>
+           case c of
+             SOME (b, _) =>
+               (if bytes (p, first) = SOME b then () else fail (job ^ " (" ^ p ^ "): the first warm compile's bytes are not the cold one's");
+                if bytes (p, second) = SOME b then () else fail (job ^ " (" ^ p ^ "): the second warm compile's bytes are not the cold one's"))
+           | NONE => ())
+        cold;
+      List.app (fn (p, SOME (_, units)) =>
+                     List.app (fn (u, how) => if how = "taken" then ()
+                                              else fail (job ^ " (" ^ p ^ "): the second time round, the unit " ^ u ^ " is " ^ how))
+                       units
+                 | _ => ())
+        second;
+      List.app (fn (p, l, SOME (b, _)) =>
+                     List.app (fn (q, m, SOME (c, _)) =>
+                                    if String.< (p, q) andalso l <> m andalso b = c then
+                                      fail (job ^ ": " ^ p ^ " and " ^ q ^ ", of different layouts, compile to the same bytes")
+                                    else ()
+                                | _ => ())
+                       cold
+                 | _ => ())
+        cold
+    end
+
   (* ---- the tree ---- *)
 
   (* rhc's foreign imports test rhc and the VM's foreign calls *)
@@ -233,13 +487,16 @@ struct
       val programs = List.map (fn p => Tools.job ("programs/" ^ p, ["hs-ffi-program", p], [], 700, 2400)) (namesIn "programs")
       val refused = List.map (fn p => Tools.job ("refused/" ^ p, ["hs-ffi-refused", p], [], 600, 900)) (namesIn "refused")
       val cost = Tools.job ("cost", ["hs-ffi-cost"], [], 600, 1200)
+      val sizes = List.map (fn (p, _) => Tools.job ("profiles/sizes/" ^ p, ["hs-ffi-sizes", p], [], 600, 900)) profiles
+      val snapshot = Tools.job ("profiles/snapshot", ["hs-ffi-snapshot"], [], 600, 900)
+      val store = Tools.job ("profiles/store", ["hs-ffi-store"], [], 600, 1800)
       (* pending, as the 2010 suites' programs are, until bin/rhc checks a
          2010 Main *)
       fun held t = case HsConformance.language2010 () of SOME why => Test.pending why t | NONE => t
     in
       tagged (["hs"] @ components)
-        ((Test.requires ["ffi-runtime"] o Test.needs ["bin/rhc", "bin/runevm"])
-           (Test.describe "hs/ffi" (List.map (held o tagged ["check"]) (programs @ refused @ [cost]))))
+        ((Test.requires ["ffi-runtime"] o Test.needs ["bin/rhc", "bin/runevm", "bin/runevm-stack"])
+           (Test.describe "hs/ffi" (List.map (held o tagged ["check"]) (programs @ refused @ [cost] @ sizes @ [snapshot, store]))))
     end
 
   fun command args =
@@ -247,5 +504,8 @@ struct
       ["hs-ffi-program", name] => SOME (fn () => programOne name)
     | ["hs-ffi-refused", name] => SOME (fn () => refusedOne name)
     | ["hs-ffi-cost"] => SOME costOne
+    | ["hs-ffi-sizes", p] => SOME (fn () => sizesOne p)
+    | ["hs-ffi-snapshot"] => SOME snapshotOne
+    | ["hs-ffi-store"] => SOME storeOne
     | _ => NONE
 end

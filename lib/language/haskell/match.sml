@@ -308,7 +308,10 @@ struct
     | A.PLit (A.Lit ({span = ls, ...}, l as A.LString (cs, _))) =>
         if isSome (V.overloadedString ("patlit", ls)) then equals (env, occ, ls, l, false, success, failure)
         else pattern (env, occ, listPat (List.map charPat cs), success, failure)
-    | A.PLit (A.Lit ({span = ls, ...}, l)) => equals (env, occ, ls, l, false, success, failure)
+    | A.PLit (A.Lit ({span = ls, ...}, l)) =>
+        (case V.negativeZero l of
+           SOME unsigned => equals (env, occ, ls, unsigned, true, success, failure)
+         | NONE => equals (env, occ, ls, l, false, success, failure))
     | A.PNegLit (A.Lit (_, l)) => equals (env, occ, span, l, true, success, failure)
     | A.PNPlusK (v, A.Lit (_, A.LInt (k, _))) =>
         (* rule (s): v >= k, and n bound to v - k *)

@@ -1,0 +1,49 @@
+language Haskell2010 DatatypeContexts,DoAndIfThenElse,EmptyDataDecls,ExplicitNamespaces,FieldSelectors,ForeignFunctionInterface,HierarchicalModules,ImplicitPrelude,KindSignatures,MonomorphismRestriction,PatternGuards,RelaxedPolyRec,ShebangLine,StandaloneKindSignatures,StarIsType,TraditionalRecordSyntax,TypeOperators
+Module Main
+  exports
+    EntVar main
+  DFixity infixr
+    precedence
+      LInt 5
+    ConOp :+:
+  DKindSig :+: :: * -> * -> *
+  DData :+: a b
+    CPlain L
+      TVar a
+    CPlain R
+      TVar b
+  DKindSig T :: (* -> *) -> *
+  DData T f
+    CPlain T
+      TParen
+        TApp
+          TVar f
+          TCon Int
+  DSig x
+    TFun
+      TSeq
+        TCon Int
+        ConOp :+:
+        TCon Bool
+        ConOp Either
+        TCon Char
+      TApp
+        TApp
+          TCon :+:
+          TCon ()
+        TCon ()
+  DPat
+    PVar x
+    Plain
+      EVar undefined
+  DSig main
+    TApp
+      TCon IO
+      TCon ()
+  DPat
+    PVar main
+    Plain
+      EApp
+        EVar return
+        ECon ()
+status 0

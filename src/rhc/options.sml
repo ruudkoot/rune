@@ -90,7 +90,8 @@ struct
     \  --by-interface        with --typecheck-only, check each group of the program from the\n\
     \                        interfaces of the groups before it (M21)\n\
     \  --language=EDITION    haskell98 (the default) or haskell2010: the edition every module\n\
-    \                        of the program starts from, and its library, DIR/EDITION\n\
+    \                        of the program starts from, and its library, DIR/EDITION;\n\
+    \                        where none is given, RHC_LANGUAGE's, an edition or empty\n\
     \  -XNAME, -XNoNAME      a feature of every module's language on or off, as a LANGUAGE\n\
     \                        pragma names it; -XHaskell98, -XHaskell2010 an edition\n\
     \  --cycle-default=module|scc  in a cycle of modules, each module's default declaration\n\
@@ -102,6 +103,9 @@ struct
     \  --foreign-library NAME  a library a foreign import's symbol is looked for in, after\n\
     \                        the program's own namespace, by the name the system opens it\n\
     \                        by (libz.so.1); given again, in order (D27)\n\
+    \  --ffi-profile=P       the C ABI of Haskell 2010's Foreign.C.Types and Storable's\n\
+    \                        pointers: native, the host's (the default), linux32,\n\
+    \                        windows32, windows64, aarch64 or ppc64, Rune's targets\n\
     \  --library-modules     print the modules a program may import of the library\n\
     \                        --language selects\n\
     \  --read-core FILE      read FILE as Core text; given again, the files make one program\n\

@@ -1,0 +1,2 @@
+Main.hs:6:1: error: the signature of `f`: the type `Integer -> a` does not match `Integer -> Double`, for `a` is not `Double`
+status 1

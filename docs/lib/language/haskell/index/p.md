@@ -46,6 +46,7 @@
 - `pred` (type): [HS_TYPES](../sig/HS_TYPES.md#type-pred)
 - `predMetas` (val): [HS_TYPES](../sig/HS_TYPES.md#val-predmetas)
 - `predTy` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-predty)
+- `PREFIXMINUS` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-prefixminus)
 - `prelude` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-prelude), [HS_FOREIGN](../sig/HS_FOREIGN.md#val-prelude)
 - `preludeBasic` (val): [HS_FOREIGN](../sig/HS_FOREIGN.md#val-preludebasic)
 - `prepare` (val): [HS_DESUGAR](../sig/HS_DESUGAR.md#val-prepare)

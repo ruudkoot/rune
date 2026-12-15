@@ -284,36 +284,96 @@ struct
   (* the value of a floating literal's text, n / d in lowest terms *)
   fun rational text =
     let
-      val s = String.map Char.toLower text
-      val (mant, ex) =
-        case CharVector.findi (fn (_, c) => c = #"e") s of
-          SOME (i, _) => (String.substring (s, 0, i), String.extract (s, i + 1, NONE))
-        | NONE => (s, "0")
-      val (whole, frac) =
-        case CharVector.findi (fn (_, c) => c = #".") mant of
-          SOME (i, _) => (String.substring (mant, 0, i), String.extract (mant, i + 1, NONE))
-        | NONE => (mant, "")
+      val {negative, mantissa, exponent, binary} = HsToken.floating text
       val zero = IntInf.fromInt 0
-      val ten = IntInf.fromInt 10
-      fun digits str = List.foldl (fn (c, acc) => IntInf.+ (IntInf.* (acc, ten), IntInf.fromInt (Char.ord c - 48))) zero (explode str)
-      val e = case ex of
-                "" => 0
-              | _ => (case String.sub (ex, 0) of
-                        #"-" => ~ (IntInf.toInt (digits (String.extract (ex, 1, NONE))))
-                      | #"+" => IntInf.toInt (digits (String.extract (ex, 1, NONE)))
-                      | _ => IntInf.toInt (digits ex))
-      val n0 = digits (whole ^ frac)
-      val e' = e - size frac
-      val (n, d) = if e' >= 0 then (IntInf.* (n0, IntInf.pow (ten, e')), IntInf.fromInt 1) else (n0, IntInf.pow (ten, ~e'))
+      val one = IntInf.fromInt 1
+      val base = IntInf.fromInt (if binary then 2 else 10)
+      val (n, d) =
+        if IntInf.>= (exponent, zero) then (IntInf.* (mantissa, IntInf.pow (base, IntInf.toInt exponent)), one)
+        else (mantissa, IntInf.pow (base, IntInf.toInt (IntInf.~ exponent)))
       fun gcd (a, b) = if b = zero then a else gcd (b, IntInf.rem (a, b))
       val g = gcd (n, d)
     in
-      if g = zero then (zero, IntInf.fromInt 1) else (IntInf.quot (n, g), IntInf.quot (d, g))
+      if g = zero then (zero, one)
+      else (if negative then IntInf.~ (IntInf.quot (n, g)) else IntInf.quot (n, g), IntInf.quot (d, g))
     end
 
+  (* The value nearest m * 2 ^ e (m >= 0) of a binary floating type of
+     `bits` significant bits, the least exponent `least` (its subnormals')
+     and the bound 2 ^ `top`, ties to even, as `a * 10 ^ x` of `digits`
+     significant digits at most, which read back to it: `NONE` at or past
+     the bound. *)
+  fun nearest {bits, least, top, digits} (m, e) =
+    let
+      val zero = IntInf.fromInt 0
+      val two = IntInf.fromInt 2
+      fun pow2 n = IntInf.pow (two, n)
+      val width = if m = zero then 0 else IntInf.log2 m + 1
+      val magnitude = IntInf.+ (IntInf.fromInt width, e)
+    in
+      if m = zero orelse IntInf.< (magnitude, IntInf.fromInt (least - 1)) then SOME (zero, 0)
+      else if IntInf.> (magnitude, IntInf.fromInt (top + 1)) then NONE
+      else
+        let
+          val e = IntInf.toInt e
+          val q = Int.max (width + e - bits, least)
+          val mm =
+            if e >= q then IntInf.* (m, pow2 (e - q))
+            else
+              let
+                val (quo, r) = IntInf.divMod (m, pow2 (q - e))
+                val half = pow2 (q - e - 1)
+              in
+                if IntInf.> (r, half) orelse (r = half andalso IntInf.rem (quo, two) <> zero)
+                then IntInf.+ (quo, IntInf.fromInt 1) else quo
+              end
+        in
+          if mm <> zero andalso IntInf.log2 mm + 1 + q > top then NONE
+          else
+            let
+              val (a, x) = if q >= 0 then (IntInf.* (mm, pow2 q), 0) else (IntInf.* (mm, IntInf.pow (IntInf.fromInt 5, ~q)), q)
+              val n = size (IntInf.toString a)
+            in
+              if n <= digits then SOME (a, x)
+              else
+                let
+                  val p = IntInf.pow (IntInf.fromInt 10, n - digits)
+                  val (quo, r) = IntInf.divMod (a, p)
+                in
+                  SOME (if IntInf.>= (IntInf.* (r, two), p) then IntInf.+ (quo, IntInf.fromInt 1) else quo, x + n - digits)
+                end
+            end
+        end
+    end
+
+  (* A floating literal's text as Core's literal of a Double (`double`) or
+     a Float holds it: the Report's own as written; one with a sign
+     (NegativeLiterals) or underscores (NumericUnderscores) as `m e x`,
+     `m * 10 ^ x` exactly; and a hexadecimal one (HexFloatLiterals) as the
+     type's value nearest it, in the digits that read back to it, `1e400`
+     or `1e50` past the type's bound, an infinity. *)
+  fun coreText (double, text) =
+    if not (String.isPrefix "-" text) andalso not (CharVector.exists (fn c => c = #"_" orelse c = #"x" orelse c = #"X") text)
+    then text
+    else
+      let
+        val {negative, mantissa, exponent, binary} = HsToken.floating text
+        fun signed (neg, v) = (if neg then "-" else "") ^ IntInf.toString v
+        fun written (m, x) = signed (negative, m) ^ "e" ^ signed (IntInf.< (x, IntInf.fromInt 0), IntInf.abs x)
+        val format =
+          if double then {bits = 53, least = ~1074, top = 1024, digits = 17}
+          else {bits = 24, least = ~149, top = 128, digits = 9}
+      in
+        if not binary then written (mantissa, exponent)
+        else
+          case nearest format (mantissa, exponent) of
+            SOME (a, x) => written (a, IntInf.fromInt x)
+          | NONE => (if negative then "-" else "") ^ (if double then "1e400" else "1e50")
+      end
+
   fun rationalLit env (text, t, frac) =
-    if isPrelude (frac, "Double") then litAtom (Core.LDouble text)
-    else if isPrelude (frac, "Float") then litAtom (Core.LFloat text)
+    if isPrelude (frac, "Double") then litAtom (Core.LDouble (coreText (true, text)))
+    else if isPrelude (frac, "Float") then litAtom (Core.LFloat (coreText (false, text)))
     else
       let
         val (n, d) = rational text
@@ -322,6 +382,17 @@ struct
       in
         C.appAtoms (method env (prelude ("v", "fromRational"), [ty env t], [dict env frac]), [r])
       end
+
+  fun negativeZero l =
+    case l of
+      HsAst.LInt (i, s) =>
+        if i = IntInf.fromInt 0 andalso String.isPrefix "-" s then SOME (HsAst.LInt (i, String.extract (s, 1, NONE)))
+        else NONE
+    | HsAst.LFloat s =>
+        if String.isPrefix "-" s andalso #mantissa (HsToken.floating s) = IntInf.fromInt 0 then
+          SOME (HsAst.LFloat (String.extract (s, 1, NONE)))
+        else NONE
+    | _ => NONE
 
   (* a code point in UTF-8 *)
   fun utf8 c =

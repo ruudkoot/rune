@@ -359,7 +359,7 @@ exp.op.paren	3.2	Parentheses convert an operator symbol to an ordinary identifie
 exp.op.paren.foldr	3.2	foldr (*) 1 xs is equivalent to foldr (\x y -> x*y) 1 xs	dynamic	run	value	hand	Supported		
 exp.op.nofixity.paren	3.2	An operator in parentheses is an ordinary identifier, so its fixity has no effect	syntax	run	f (+) (*) parses as an application of three	hand	Supported		
 tr.lit.int	3.2	The integer literal i is equivalent to fromInteger i	dynamic	run	user Num instance sees the call; see readings.md: read literally the identity does not terminate, as i on the right is an Integer constant the kernel must hold	hand	Supported	R14	
-tr.lit.float	3.2	The floating literal f is equivalent to fromRational (n Ratio.% d)	dynamic	run	user Fractional instance sees the call; see readings.md: Ratio.% is not in the Prelude though 3 says free names are	hand	Supported	R14	
+tr.lit.float	3.2	The floating literal f is equivalent to fromRational (n Ratio.% d)	dynamic	run	user Fractional instance sees the call; see readings.md: Ratio.% is not in the Prelude though 3 says free names are	hand	Supported	R14 R162	
 tr.lit.float.exact	3.2	n and d are chosen so that n/d = f, exactly	dynamic	run	(0.1 :: Rational) == 1 % 10; a literal of many digits keeps them all at Rational	hand	Supported		
 exp.lit.int.value	3.2	An integer literal denotes an Integer value before conversion, of any size	dynamic	run	a literal past 2^64 at Integer, its exact digits	hand	Supported		
 exp.lit.int.anybase	3.2	Octal and hexadecimal literals are integer literals and convert the same way	dynamic	run	0o17 and 0xF at a user Num instance	hand	Supported		
@@ -1688,7 +1688,7 @@ std.num.lia	6.4	The default floating point operations do not conform to LIA stan
 std.int.range	6.4	Int covers at least [-2^29, 2^29-1]	prelude	run	minBound <= -2^29 and maxBound >= 2^29-1	hand	Supported		
 std.int.bounded	6.4	maxBound and minBound give the exact range of Int	prelude	run	arithmetic reaches them	hand	Supported		
 std.integer.arbitrary	6.4	Integer is arbitrary precision	prelude	run	2^1000 prints exactly	hand	Supported		
-std.float.ieee	6.4	Float is implementation-defined; it is desirable that it be at least IEEE single	prelude	run	floatDigits and floatRange at Float; 'desirable' binds nobody, a choice to record	hand	Supported		
+std.float.ieee	6.4	Float is implementation-defined; it is desirable that it be at least IEEE single	prelude	run	floatDigits and floatRange at Float; 'desirable' binds nobody, a choice to record	hand	Supported	R162	
 std.double.ieee	6.4	Double should cover IEEE double	prelude	run	floatDigits and floatRange at Double	hand	Supported		
 std.num.exceptional	6.4	The results of exceptional conditions on fixed-precision types are undefined: error, truncation or a special value	prelude	none	left open: rhc documents its choice, one row per condition in its deviations. Met through named rows' programs (ruling 49): rhc's choices are the value modulo 2^63 for Int's overflow (the haskell2010 roadmap's D21, R81 and R93: std.enum.bounded.fromenum's and def.pick.first's programs) and IEEE's special values for Float and Double (R78: std.sign.abs_ieee's).	hand	Supported		
 std.num.table.integer	6.4	Table 6.1: Integer is in Integral	prelude	run	a use of quot	hand	Supported		

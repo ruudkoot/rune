@@ -53,7 +53,7 @@ struct
      machine of its own, Stop at the bottom of its stack, which ends it:
      with its value or its exception and the steps taken so far. Its
      exception passes through C to the call, which raises it (`Thrown`,
-     RuneForeign's invoke); the program's end in it passes too (`Ended`). *)
+     CorePrimFfi's invoke); the program's end in it passes too (`Ended`). *)
   exception Stopped of value * int
   exception StoppedRaise of value * int
   exception Thrown of value
@@ -172,6 +172,7 @@ struct
       fun back v =
         case v of
           F.Int i => VInt i | F.Str s => VStr s | F.Bool b => bool b | F.Unit => world | F.Real r => VDouble r
+        | F.Word w => VInteger (Word64.toLargeInt w)
         | F.Fun _ => stuck (p ^ " gives a function")
       fun given v =
         case v of
@@ -180,7 +181,8 @@ struct
         | VCon (t, _) => F.Bool (t = 1)
         | VDouble r => F.Real r
         | VWorld => F.Unit
-        | _ => stuck (p ^ " is given what is no Int, Str, Bool or Double")
+        | VInteger i => F.Word (Word64.fromLargeInt i)   (* a Word64's, in [0, 2^64) *)
+        | _ => stuck (p ^ " is given what is no Int, Str, Bool, Double or Word64")
       fun function (f, q) =
         let
           val (qs, r) = params (stripEval q)

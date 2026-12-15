@@ -91,9 +91,15 @@ struct
                         exports = SOME [A.Ent (at, A.EntVar (A.Name (at, {qual = "", name = "main"})))]})
         end
 
-  fun implicitPrelude () =
+  (* the Prelude's implicit import (5.6.1), of its every name; where
+     NoImplicitPrelude leaves it out (the haskell2010 roadmap's M19), of
+     none, as Data.String's is, so that the Prelude is still in the
+     program, its instances in scope (5.4) and its entities what a
+     literal, `do` and the rest of the syntax the Report gives by them
+     stand for (GHC's) *)
+  fun implicitPrelude names =
     A.Import (A.noAnn, {qualified = false, module = A.Name (A.noAnn, {qual = "", name = "Prelude"}), as_ = NONE,
-                        hiding = false, spec = NONE})
+                        hiding = false, spec = if names then NONE else SOME []})
 
   (* OverloadedStrings' import (M22c): Data.String, for its IsString, which
      a string literal is of, with no name in scope (GHC's) *)
@@ -473,10 +479,16 @@ struct
                    NONE (RhcLibrary.sources ()) of
               SOME f => SOME (RhcLibrary.identity mn, SOME f)
             | NONE => if RhcLibrary.isLeaf mn then SOME (RhcLibrary.identity mn, NONE) else NONE
+          (* the Prelude's parts, which the Report's Standard Prelude
+             chapter gives, 98's 8 and 2010's 9, as the program's
+             library's edition has it *)
           fun hidden () =
             (diag (fromLibrary, span,
                    "the module `" ^ mn ^ "` cannot be imported: it is a part of rhc's library that a program does not " ^
-                   "see (the Report's chapter 8)");
+                   "see (the Report's chapter " ^
+                   (case HsLanguage.edition (RhcLibrary.language ()) of
+                      HsLanguage.Haskell98 => "8"
+                    | HsLanguage.Haskell2010 => "9") ^ ")");
              NONE)
           (* a module of the other edition's library, which a module of that
              edition imports in a program of this one, is refused by name, and
@@ -519,7 +531,7 @@ struct
         end
 
       (* where the Prelude's implicit import is *)
-      val implicitAt = let val A.Import ({span, ...}, _) = implicitPrelude () in span end
+      val implicitAt = let val A.Import ({span, ...}, _) = implicitPrelude true in span end
 
       fun visit (id, file, library, expected) =
         if M.member (!founds, id) orelse M.member (known, id) then ()
@@ -543,7 +555,8 @@ struct
           fun node () =
             let
               val ast as A.Module (_, {imports = written, ...}) = tree ()
-              val withPrelude = (if implicit then written @ [implicitPrelude ()] else written) @
+              val names = HsLanguage.has (language, HsLanguage.ImplicitPrelude)
+              val withPrelude = (if implicit then written @ [implicitPrelude names] else written) @
                                 (if strings then [implicitStrings ()] else [])
               val imports =
                 ListPair.foldrEq (fn (i, SOME (t, _), acc) => (i, t) :: acc | (_, NONE, acc) => acc) [] (withPrelude, targets)

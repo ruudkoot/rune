@@ -1,0 +1,18 @@
+newCString 12 "hello, world" 5 ", world"
+newCStringLen 3 "a\NULb" "a"
+withCString (4,"caf\233")
+withCStringLen (4,"x\NULyz",1)
+empty (0,"")
+charIsRepresentable [True,True,False,False]
+cut "\SOH\255"
+newCAString "ABC" 3
+newCAStringLen 4 "AB\NULC"
+withCAString "xyz" "x\NULy"
+castCChar True
+castCUChar True 200 '\233'
+castCSChar True -56 '\233'
+newCWString True True 5
+newCWStringLen True True
+withCWString (True,True)
+withCWStringLen (True,True)
+unit True

@@ -1,0 +1,1 @@
+the type `Phantom`, of kind * -> *, is applied to `Maybe`, of kind * -> *

@@ -24,23 +24,44 @@ struct
 
   fun spanOfTy (A.T ({span, ...}, _)) = span
 
-  (* a type as a message shows it: names without their modules *)
+  (* a kind as KindSignatures and StandaloneKindSignatures write it, a
+     name `*`, which the renamer makes it where it is Data.Kind's `Type`
+     and refuses otherwise *)
+  fun writtenKind (A.K (_, x)) =
+    case x of
+      A.KStar => T.KStar
+    | A.KFun (a, b) => T.KFun (writtenKind a, writtenKind b)
+    | A.KParen k => writtenKind k
+    | A.KCon _ => T.KStar
+
+  (* a type as a message shows it: names without their modules, a type
+     operator's application infix (TypeOperators) *)
   fun showTy (A.T (_, x)) =
     case x of
       A.TVar (A.Name (_, {name, ...})) => name
-    | A.TCon (A.Name (_, {name, ...})) => name
+    | A.TCon (A.Name (_, q as {name, ...})) => if A.isSymbolic q then "(" ^ name ^ ")" else name
+    | A.TApp (A.T (_, A.TApp (A.T (_, A.TCon (A.Name (_, q as {name, ...}))), l)), r) =>
+        if A.isSymbolic q then showAtom l ^ " " ^ name ^ " " ^ showAtom r
+        else name ^ " " ^ showAtom l ^ " " ^ showAtom r
     | A.TApp (f, a) => showTy f ^ " " ^ showAtom a
     | A.TFun (a, b) => showAtom a ^ " -> " ^ showTy b
     | A.TList t => "[" ^ showTy t ^ "]"
     | A.TTuple ts => "(" ^ String.concatWith ", " (List.map showTy ts) ^ ")"
     | A.TParen t => "(" ^ showTy t ^ ")"
+    | A.TSig (t, k) => "(" ^ showTy t ^ " :: " ^ T.showKind (writtenKind k) ^ ")"
     | A.TForall (bs, c, t) =>
         "forall " ^ String.concatWith " " (List.map (fn A.Name (_, {name, ...}) => name) bs) ^ ". " ^
         (case c of SOME c => showTy c ^ " => " | NONE => "") ^ showTy t
+    | A.TSeq items =>
+        String.concatWith " " (List.map (fn A.TA t => showAtom t
+                                          | A.TO (A.ConOp (A.Name (_, q))) =>
+                                              if A.isSymbolic q then #name q else "`" ^ #name q ^ "`"
+                                          | A.TO (A.VarOp (A.Name (_, q))) => "`" ^ #name q ^ "`") items)
   and showAtom (t as A.T (_, x)) =
     case x of
       A.TApp _ => "(" ^ showTy t ^ ")"
     | A.TFun _ => "(" ^ showTy t ^ ")"
+    | A.TSeq _ => "(" ^ showTy t ^ ")"
     | _ => showTy t
 
   fun tyVars t =
@@ -54,6 +75,12 @@ struct
         | A.TList t => go (t, acc)
         | A.TTuple ts => List.foldl go acc ts
         | A.TParen t => go (t, acc)
+        | A.TSeq items =>
+            List.foldl (fn (A.TA t, acc) => go (t, acc)
+                         | (A.TO (A.VarOp (A.Name (_, {name, ...}))), acc) =>
+                             if List.exists (fn v => v = name) acc then acc else acc @ [name]
+                         | (_, acc) => acc) acc items
+        | A.TSig (t, _) => go (t, acc)
         (* a `forall`'s variables in its order, then those it does not bind
            (M24) *)
         | A.TForall (bs, c, t) =>
@@ -73,6 +100,7 @@ struct
     case x of
       A.TTuple ts => ts
     | A.TParen t => assertions t
+    | A.TSig (t, _) => assertions t
     | _ => [A.T (A.noAnn, x)]
 
   fun assertionsOf ctx = case ctx of NONE => [] | SOME t => (case t of A.T (_, A.TTuple ts) => ts | _ => [t])
@@ -85,6 +113,7 @@ struct
     | A.TApp (f as A.T (_, A.TApp _), arg) =>
         (case splitAssertion f of SOME (c, args) => SOME (c, args @ [arg]) | NONE => NONE)
     | A.TParen t' => splitAssertion t'
+    | A.TSig (t', _) => splitAssertion t'
     | _ => NONE
 
   (* ---- kinds of types ---- *)
@@ -97,27 +126,111 @@ struct
     case x of
       A.TApp (f, _) => headName f
     | A.TParen t => headName t
+    | A.TSig (t, _) => headName t
     | A.TCon (A.Name (_, {name, ...})) => SOME name
     | _ => NONE
 
+  (* The language of the module of a file, which the checker says
+     (HsInfer). Under LiberalTypeSynonyms a synonym's application is checked
+     after its expansion, so that a synonym given fewer arguments than its
+     parameters may be the argument of another synonym that applies it to
+     them all; without it, the refusal hints at it (D11) *)
+  val languageAt : (string -> HsLanguage.t option) ref = ref (fn _ => NONE)
+  fun setLanguages f = languageAt := f
+  fun liberal t =
+    case !languageAt (#file (spanOfTy t)) of
+      SOME l => HsLanguage.has (l, HsLanguage.LiberalTypeSynonyms)
+    | NONE => false
+
+  (* the head of an application of the checker's types and its arguments *)
+  fun tySpine (T.TAp (f, a), args) = tySpine (f, a :: args)
+    | tySpine (h, args) = (h, args)
+
+  (* LiberalTypeSynonyms: a type with each synonym that heads an
+     application of all its parameters expanded, after the expansion of
+     the synonym it was an argument of *)
+  fun expandSynonyms env t =
+    let
+      fun go t =
+        case tySpine (t, []) of
+          (h as T.TCon key, args) =>
+            let val args' = List.map go args
+            in
+              case find (env, key) of
+                SOME {synonym = SOME rhs, params, ...} =>
+                  if length args' >= params then
+                    go (T.apply (T.substGen (List.take (args', params), rhs), List.drop (args', params)))
+                  else T.apply (h, args')
+              | _ => T.apply (h, args')
+            end
+        | (h, []) => h
+        | (h, args) => T.apply (h, List.map go args)
+    in
+      go t
+    end
+
+  (* the first synonym of a type still applied to fewer arguments than its
+     parameters, after expansion *)
+  fun partialSynonym env t =
+    let
+      fun first [] = NONE
+        | first (x :: xs) = case partialSynonym env x of SOME p => SOME p | NONE => first xs
+    in
+      case tySpine (t, []) of
+        (T.TCon key, args) =>
+          (case find (env, key) of
+             SOME {synonym = SOME _, params, ...} =>
+               if length args < params then SOME (key, length args, params) else first args
+           | _ => first args)
+      | (_, args) => first args
+    end
+
+  (* the type `t` as the checker's with no synonym expanded, a type
+     variable a constructor of its own *)
+  fun unexpanded (A.T (_, x)) =
+    case x of
+      A.TVar (A.Name (_, {name, ...})) => T.TCon ("'" ^ name)
+    | A.TCon n => T.TCon (keyOf n)
+    | A.TApp (f, a) => T.TAp (unexpanded f, unexpanded a)
+    | A.TFun (a, b) => T.fn_ (unexpanded a, unexpanded b)
+    | A.TList t => T.list (unexpanded t)
+    | A.TTuple ts => T.tuple (List.map unexpanded ts)
+    | A.TParen t => unexpanded t
+    | A.TSig (t, _) => unexpanded t
+    | A.TForall (_, _, t) => unexpanded t
+    | A.TSeq _ => T.TCon "?"
+
+  (* D11's hint at a synonym given fewer arguments than its parameters in
+     the type `whole`, where LiberalTypeSynonyms would accept it: where
+     each synonym is applied to all its parameters once they are
+     expanded *)
+  fun liberalHint (env, whole, {file, ...} : HsSource.span) =
+    case !languageAt file of
+      SOME l =>
+        if isSome (partialSynonym env (expandSynonyms env (unexpanded whole))) then ""
+        else "\n" ^ HsLanguage.hint (l, HsLanguage.One "LiberalTypeSynonyms")
+    | NONE => ""
+
   fun kindOf ({env, classKind, vars} : kenv) t =
     let
-      (* a synonym is applied to all its parameters (4.2.2) *)
+      (* a synonym is applied to all its parameters (4.2.2); under
+         LiberalTypeSynonyms after its expansion, which `convert` checks *)
       fun synonymApplied (A.T ({span, ...}, x), args) =
         case x of
           A.TApp (f, _) => synonymApplied (f, args + 1)
         | A.TParen t => synonymApplied (t, args)
+        | A.TSig (t, _) => synonymApplied (t, args)
         | A.TCon n =>
             (case find (env, keyOf n) of
                SOME {synonym = SOME _, params, ...} =>
                  if args < params then
                    err (span, "the type synonym `" ^ (case n of A.Name (_, {name, ...}) => name) ^ "` is applied to " ^
                               Int.toString args ^ " of its " ^ Int.toString params ^ " parameters: a synonym is always " ^
-                              "applied to all of them")
+                              "applied to all of them" ^ liberalHint (env, t, span))
                  else ()
              | _ => ())
         | _ => ()
-      fun go t = (synonymApplied (t, 0); kind t)
+      fun go t = (if liberal t then () else synonymApplied (t, 0); kind t)
       (* the kind of a type at the head of an application, or alone *)
       and kind (t as A.T ({span, ...}, x)) =
         case x of
@@ -151,6 +264,8 @@ struct
         | A.TList t => (check (t, T.KStar); T.KStar)
         | A.TTuple ts => (List.app (fn t => check (t, T.KStar)) ts; T.KStar)
         | A.TParen t => kind t
+        (* KindSignatures: `t` at the kind written *)
+        | A.TSig (t, k) => let val w = writtenKind k in check (t, w); w end
         (* a signature's `forall` (M24): its variables, its context's
            assertions at their classes' kinds, its type of kind * *)
         | A.TForall (bs, c, t) =>
@@ -171,6 +286,7 @@ struct
                (assertionsOf c);
              check (t, T.KStar);
              T.KStar)
+        | A.TSeq _ => err (span, "a sequence of type operators, which HsFixity resolves before kinds")
       and check (t, want) =
         let val k = go t
         in
@@ -211,6 +327,7 @@ struct
 
   fun convert (env, var) t =
     let
+      val lib = liberal t
       fun go (t as A.T ({span, ...}, x)) =
         case x of
           A.TApp _ => app (t, [])
@@ -220,26 +337,44 @@ struct
         | A.TList t => T.list (go t)
         | A.TTuple ts => T.tuple (List.map go ts)
         | A.TParen t => go t
+        | A.TSig (t, _) => go t
         | A.TForall _ => err (span, "`forall` inside a type: a type of higher rank (RankNTypes)")
+        | A.TSeq _ => err (span, "a sequence of type operators, which HsFixity resolves before types")
       and app (A.T ({span, ...}, x), args) =
         case x of
           A.TApp (f, a) => app (f, a :: args)
         | A.TParen t => app (t, args)
+        | A.TSig (t, _) => app (t, args)
         | A.TCon n =>
             let val key = keyOf n
             in
               case find (env, key) of
                 SOME {synonym = SOME rhs, params, ...} =>
                   if length args < params then
-                    err (span, "the type synonym `" ^ T.nameOfKey key ^ "` is applied to " ^ Int.toString (length args) ^
-                               " of its " ^ Int.toString params ^ " parameters: a synonym is always applied to all of them")
+                    (* LiberalTypeSynonyms: left for the expansion of the
+                       synonym it is an argument of *)
+                    if lib then T.apply (T.TCon key, List.map go args)
+                    else
+                      err (span, "the type synonym `" ^ T.nameOfKey key ^ "` is applied to " ^ Int.toString (length args) ^
+                                 " of its " ^ Int.toString params ^ " parameters: a synonym is always applied to all of them" ^
+                                 liberalHint (env, t, span))
                   else
                     T.apply (T.substGen (List.map go (List.take (args, params)), rhs), List.map go (List.drop (args, params)))
               | _ => T.apply (T.TCon key, List.map go args)
             end
         | _ => T.apply (go (A.T (A.noAnn, x)), List.map go args)
     in
-      go t
+      if not lib then go t
+      else
+        let val r = expandSynonyms env (go t)
+        in
+          case partialSynonym env r of
+            SOME (key, given, params) =>
+              err (spanOfTy t, "the type synonym `" ^ T.nameOfKey key ^ "` is applied to " ^ Int.toString given ^
+                               " of its " ^ Int.toString params ^ " parameters after the synonyms of the type are " ^
+                               "expanded (LiberalTypeSynonyms): a synonym is always applied to all of them")
+          | NONE => r
+        end
     end
 
   fun contextPreds (env, var) ctx =
@@ -270,8 +405,12 @@ struct
         | A.TList t => ty (t, acc)
         | A.TTuple ts => List.foldl ty acc ts
         | A.TParen t => ty (t, acc)
+        | A.TSig (t, _) => ty (t, acc)
         | A.TVar _ => acc
         | A.TForall (_, c, t) => ty (t, case c of SOME c => ty (c, acc) | NONE => acc)
+        | A.TSeq items =>
+            List.foldl (fn (A.TA t, acc) => ty (t, acc) | (A.TO (A.ConOp n), acc) => keyOf n :: acc | (_, acc) => acc)
+              acc items
       fun ctx (c, acc) = case c of SOME t => ty (t, acc) | NONE => acc
       fun constr (A.C (_, k), acc) =
         case k of
@@ -294,15 +433,8 @@ struct
 
   fun nameText (A.Name (_, {name, ...})) = name
 
-  (* a kind as KindSignatures writes it *)
-  fun kindOf (A.K (_, x)) =
-    case x of
-      A.KStar => T.KStar
-    | A.KFun (a, b) => T.KFun (kindOf a, kindOf b)
-    | A.KParen k => kindOf k
-
   (* a binder's provisional kind: its signature's, or one to infer *)
-  fun binderKind b = case A.binderKind b of SOME k => kindOf k | NONE => T.newKind ()
+  fun binderKind b = case A.binderKind b of SOME k => writtenKind k | NONE => T.newKind ()
 
   (* a constructor's name, an existential one's too (M25) *)
   fun conName (A.C (_, c)) =
@@ -319,19 +451,66 @@ struct
       fun ck key = case M.find (!classKinds, key) of SOME k => SOME k | NONE => classKind key
       fun guard f = f () handle HsSource.Error e => errors := e :: !errors
       fun arrows (ks, r) = List.foldr T.KFun r ks
+      (* StandaloneKindSignatures: each type's kind signature, by its key *)
+      val kindSigs =
+        List.foldl (fn ((_, A.D (_, A.DKindSig (cs, k))), m) => List.foldl (fn (c, m) => M.insert (m, keyOf c, (c, k))) m cs
+                     | (_, m) => m)
+          M.empty decls
+      fun sigErr (A.Name ({span, ...}, {name, ...}), msg) =
+        (errors := (span, "the kind signature of `" ^ name ^ "`" ^ msg) :: !errors; NONE)
+      (* the kinds a type's signature gives its parameters, as many as its
+         declaration binds, and its kind after them: a parameter's written
+         kind the signature's, a data type's * *)
+      fun signed (key, vs, data) : (T.kind list * T.kind) option =
+        case M.find (kindSigs, key) of
+          NONE => NONE
+        | SOME (c, k) =>
+            let
+              val whole = writtenKind k
+              fun isStar k = (T.unifyKind (k, T.KStar); true) handle T.KindMismatch _ => false
+              fun count vs = Int.toString (length vs) ^ (if length vs = 1 then " parameter" else " parameters")
+              fun split (k, 0, acc) = SOME (List.rev acc, k)
+                | split (T.KFun (a, b), i, acc) = split (b, i - 1, a :: acc)
+                | split (_, _, _) = NONE
+              fun agrees (b, a) =
+                case A.binderKind b of
+                  SOME bk => ((T.unifyKind (writtenKind bk, a); true) handle T.KindMismatch _ => false)
+                | NONE => true
+            in
+              case split (whole, length vs, []) of
+                NONE => sigErr (c, ", " ^ T.showKind whole ^ ", takes fewer types than its declaration's " ^ count vs)
+              | SOME (args, r) =>
+                  if data andalso not (isStar r) then
+                    sigErr (c, ", " ^ T.showKind whole ^ ", leaves the kind " ^ T.showKind r ^ " after its declaration's " ^
+                               count vs ^ ", where a data type's kind ends in *")
+                  else if not (ListPair.all agrees (vs, args)) then
+                    sigErr (c, ", " ^ T.showKind whole ^ ", gives a parameter another kind than the one its " ^
+                               "declaration writes")
+                  else SOME (args, r)
+            end
       fun group keys =
         let
-          (* provisional kinds *)
+          (* provisional kinds: a kind signature's, or one to infer *)
+          fun params (k, vs, data) =
+            case signed (k, vs, data) of
+              SOME (args, r) => (args, SOME r)
+            | NONE => (List.map binderKind vs, NONE)
           val provisional =
             List.map
               (fn k =>
                  let val (_, A.D (_, x)) = valOf (M.find (byKey, k))
                  in
                    case x of
-                     A.DData (_, _, vs, _, _) => (k, List.map binderKind vs, T.KStar, false)
-                   | A.DNewtype (_, _, vs, _, _) => (k, List.map binderKind vs, T.KStar, false)
-                   | A.DType (_, vs, _) => (k, List.map binderKind vs, T.newKind (), false)
-                   | A.DClass (_, _, (vs, _), _) => (k, List.map binderKind vs, T.KStar, true)
+                     A.DData (_, _, vs, _, _) => (k, #1 (params (k, vs, true)), T.KStar, false)
+                   | A.DNewtype (_, _, vs, _, _) => (k, #1 (params (k, vs, true)), T.KStar, false)
+                   | A.DType (_, vs, _) =>
+                       let val (ps, r) = params (k, vs, false) in (k, ps, getOpt (r, T.newKind ()), false) end
+                   | A.DClass (_, c, (vs, _), _) =>
+                       (if M.member (kindSigs, k) then
+                          ignore (sigErr (c, ": a class's kind ends in that of constraints, which rhc has no name for " ^
+                                             "(Data.Kind's `Constraint`), so rhc reads no kind signature of a class"))
+                        else ();
+                        (k, List.map binderKind vs, T.KStar, true))
                    | _ => (k, [], T.KStar, false)
                  end)
               keys

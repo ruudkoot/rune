@@ -134,6 +134,11 @@ struct
      for each file: what a feature allows is the module's own *)
   val language = ref (HsLanguage.ofEdition HsLanguage.Haskell98)
   fun on f = HsLanguage.has (!language, f)
+  (* the module's LexicalNegation, under which a `VARSYM "-"` is an
+     operator and never a negation, and its NumDecimals, which `literal`
+     reads: set with `language` *)
+  val lexicalNeg = ref false
+  val numDecimals = ref false
 
   (* a construct an extension would read, which a module lacking it leaves
      unread where it starts, so that the module's body ends there: the
@@ -349,16 +354,150 @@ struct
       (f () before stopArrow := old) handle e => (stopArrow := old; raise e)
     end
 
+  (* a type operator's token (TypeOperators): a symbol, a constructor's or
+     a variable's, qualified or not, or a name in backquotes, a type
+     variable's or a constructor's *)
+  fun isTyOp t =
+    case t of
+      T.VARSYM _ => true | T.CONSYM _ => true | T.QVARSYM _ => true | T.QCONSYM _ => true
+    | T.BACKQUOTE => (case L.peek 0 of T.VARID _ => true | T.CONID _ => true | T.QCONID _ => true | _ => false)
+    | _ => false
+
+  (* a symbol of a type operator in parentheses, `(+)`, at its `(` *)
+  fun isTyOpParen () =
+    !cur = T.LPAREN andalso
+    (case (L.peek 0, L.peek 1) of
+       (T.VARSYM _, T.RPAREN) => true | (T.CONSYM _, T.RPAREN) => true
+     | (T.QVARSYM _, T.RPAREN) => true | (T.QCONSYM _, T.RPAREN) => true
+     | _ => false)
+
+  (* Is the symbol the kind of types, `*` under StarIsType, and
+     UnicodeSyntax's star, U+2605, which is `*` there? *)
+  fun isStar s = on HsLanguage.StarIsType andalso (s = "*" orelse (s = "\226\152\133" andalso on HsLanguage.UnicodeSyntax))
+
+  (* the kind of types as a type operator, `*` or UnicodeSyntax's star *)
+  fun starType s =
+    fail ("`" ^ s ^ "` in a type, with StarIsType on, which makes it the kind of types: as an operator of types it " ^
+          "needs NoStarIsType")
+
+  (* a type operator (TypeOperators): a symbol is a constructor, never a
+     variable, as a name in backquotes may be *)
+  fun tyop () : A.qop =
+    let val m = mark ()
+    in
+      case !cur of
+        T.VARSYM s => if isStar s then starType s
+                       else (advance (); A.ConOp (mkName m (q0 s)))
+      | T.CONSYM s => (advance (); A.ConOp (mkName m (q0 s)))
+      | T.QVARSYM (q, s) => (advance (); A.ConOp (mkName m {qual = q, name = s}))
+      | T.QCONSYM (q, s) => (advance (); A.ConOp (mkName m {qual = q, name = s}))
+      | T.BACKQUOTE =>
+          let
+            val () = advance ()
+            val r =
+              case !cur of
+                T.VARID v => (fn n => A.VarOp n, q0 v)
+              | T.CONID c => (fn n => A.ConOp n, q0 c)
+              | T.QCONID (q, c) => (fn n => A.ConOp n, {qual = q, name = c})
+              | _ => expected ("a type constructor or a type variable", "in backquotes")
+          in
+            advance ();
+            expect (T.BACKQUOTE, "to close a name in backquotes");
+            #1 r (mkName m (#2 r))
+          end
+      | _ => expected ("an operator", "in a type")
+    end
+
+  (* An operator after a type in a module lacking TypeOperators, which 2010
+     refuses at once with D11's hint; 98 leaves it, its module's body
+     ending there, the hint said where the refusal is. Not `.`, which ends
+     `forall a`, ExplicitForAll's (M24's), or follows a module's name,
+     `Prelude.()`, a qualified name the Report has not (5.5.1): no operator
+     TypeOperators would read there. *)
+  fun opLacking (_ : A.ty) =
+    let
+      val tyOps = HsLanguage.One "TypeOperators"
+    in
+      if !cur = T.VARSYM "." then ()
+      else if HsLanguage.edition (!language) = HsLanguage.Haskell2010 then
+        fail (hinted ("an operator in a type, " ^ (case !cur of T.BACKQUOTE => "a name in backquotes" | t => T.describe t) ^
+                      ", which TypeOperators allows", tyOps))
+      else leave tyOps
+    end
+
+  (* a kind (KindSignatures, StandaloneKindSignatures): `*` under
+     StarIsType, a name, which the renamer allows where it is Data.Kind's
+     `Type` alone, `k1 -> k2`, to the right, and a kind in parentheses; no
+     kind variable (PolyKinds) *)
+  fun kind () : A.kind =
+    let
+      val s = mark ()
+      val k = katom ()
+    in
+      case !cur of
+        T.RARROW => (advance (); let val r = kind () in A.K (ann s, A.KFun (k, r)) end)
+      | _ => k
+    end
+
+  and katom () : A.kind =
+    let
+      val s = mark ()
+      (* `Type` named where the library has it, 2010's *)
+      fun noKind () =
+        if HsLanguage.edition (!language) = HsLanguage.Haskell2010 then expected ("a kind, `*`, `Type` or `k1 -> k2`", "")
+        else expected ("a kind, `*` or `k1 -> k2`", "")
+    in
+      case !cur of
+        T.VARSYM "*" =>
+          if on HsLanguage.StarIsType then (advance (); A.K (ann s, A.KStar))
+          else if HsLanguage.edition (!language) = HsLanguage.Haskell2010 then
+            fail ("`*` in a kind, with StarIsType off: `*` is then an operator, and the kind of types is " ^
+                  "Data.Kind's `Type`, which Haskell 2010's library has")
+          else fail ("`*` in a kind, with StarIsType off: `*` is then an operator, and the kind of types has no "
+                     ^ "other name here (no module has Data.Kind's `Type`)")
+      | T.CONID c => (advance (); let val n = mkName s (q0 c) in A.K (ann s, A.KCon n) end)
+      | T.QCONID (q, c) => (advance (); let val n = mkName s {qual = q, name = c} in A.K (ann s, A.KCon n) end)
+      (* UnicodeSyntax's star, U+2605, which is `*` where StarIsType is on *)
+      | T.VARSYM "\226\152\133" =>
+          if not (on HsLanguage.UnicodeSyntax) then noKind ()
+          else if on HsLanguage.StarIsType then (advance (); A.K (ann s, A.KStar))
+          else fail ("`\226\152\133` in a kind, with StarIsType off: it is then an operator, as `*` is")
+      | T.LPAREN =>
+          (advance ();
+           let val k = kind ()
+           in expect (T.RPAREN, "after a kind in parentheses"); A.K (ann s, A.KParen k) end)
+      | _ => noKind ()
+    end
+
   fun ty () : A.ty =
     let
       val s = mark ()
-      val b = btype ()
+      val b = optype ()
     in
       case !cur of
         T.RARROW =>
           if !stopArrow then b
           else (advance (); let val r = ty () in mkT s (A.TFun (b, r)) end)
       | _ => b
+    end
+
+  (* btype and operators between btypes, under TypeOperators, a sequence
+     HsFixity resolves; they bind more tightly than `->` *)
+  and optype () =
+    let
+      val s = mark ()
+      val b = btype ()
+    in
+      if not (isTyOp (!cur)) then b
+      else if on HsLanguage.TypeOperators then
+        let
+          fun more acc =
+            if isTyOp (!cur) then let val q = tyop () val t = btype () in more (A.TA t :: A.TO q :: acc) end
+            else List.rev acc
+        in
+          mkT s (A.TSeq (more [A.TA b]))
+        end
+      else (opLacking b; b)
     end
 
   and btype () =
@@ -387,7 +526,24 @@ struct
            case !cur of
              T.RBRACKET => (advance (); mkT s (A.TCon (mkName s (q0 "[]"))))
            | _ => let val t = inside ty in expect (T.RBRACKET, "to close a list type"); mkT s (A.TList t) end)
+      (* a type operator in parentheses, a constructor (TypeOperators);
+         without it refused, with D11's hint *)
       | T.LPAREN =>
+          if isTyOpParen () andalso lacking HsLanguage.TypeOperators then
+            (advance (); expectedOr ("a type", "", fn _ => SOME (HsLanguage.One "TypeOperators")))
+          else if isTyOpParen () then
+            let
+              val () = advance ()
+              val q = case !cur of
+                        T.VARSYM s => if isStar s then starType s else q0 s
+                      | T.CONSYM s => q0 s
+                      | T.QVARSYM (q, s) => {qual = q, name = s}
+                      | T.QCONSYM (q, s) => {qual = q, name = s}
+                      | _ => expected ("an operator", "in parentheses")
+            in
+              advance (); advance (); mkT s (A.TCon (mkName s q))
+            end
+          else
           (advance ();
            inside (fn () =>
            case !cur of
@@ -400,6 +556,15 @@ struct
                in
                  case !cur of
                    T.RPAREN => (advance (); mkT s (A.TParen t))
+                 (* KindSignatures: `(t :: k)`, `t` of the kind `k`; without
+                    it refused with D11's hint *)
+                 | T.DCOLON =>
+                     if on HsLanguage.KindSignatures then
+                       (advance ();
+                        let val k = kind ()
+                        in expect (T.RPAREN, "after a kind signature"); mkT s (A.TSig (t, k)) end)
+                     else expectedOr ("`,` or `)`", "in a type in parentheses",
+                                      fn _ => SOME (HsLanguage.One "KindSignatures"))
                  | T.COMMA =>
                      let
                        fun more acc =
@@ -437,6 +602,7 @@ struct
      instance's context a variable applied, in parentheses *)
   fun plainArg simple (A.T (_, A.TVar _)) = true
     | plainArg simple (A.T (_, A.TParen (t as A.T (_, A.TApp _)))) = not simple andalso headVar t
+    | plainArg simple (A.T (_, A.TSig (t, _))) = plainArg simple t
     | plainArg _ _ = false
 
   fun checkClass simple (t0 as A.T (a, x)) =
@@ -472,6 +638,8 @@ struct
     in
       case x of
         A.TApp (A.T (_, A.TCon _), A.T (_, A.TVar _)) => ()
+      (* KindSignatures: a variable with its kind, `(a :: k)` *)
+      | A.TApp (A.T (_, A.TCon _), A.T (_, A.TSig (A.T (_, A.TVar _), _))) => ()
       | A.TApp (A.T (_, A.TCon _), A.T (pa, A.TParen t)) =>
           if simple then
             flexible (pa, "a class assertion on other than a type variable, in the context of a class or an instance declaration")
@@ -487,11 +655,27 @@ struct
       | _ => failAt (a, hinted ("a context that is not class assertions, a class applied to a type variable", other))
     end
 
+  (* A sequence of one constructor's operator seen as its application,
+     `op l r`, so that the parser's checks of a context, an instance head
+     and a result of GADT syntax read it as they read one written prefix
+     (TypeOperators); one of several operators refused there, as before
+     fixity no check can read it; any other type as it is. *)
+  fun opView (t as A.T (a, x)) =
+    case x of
+      A.TSeq [A.TA l, A.TO (A.ConOp n), A.TA r] => A.T (a, A.TApp (A.T (a, A.TApp (A.T (a, A.TCon n), l)), r))
+    | A.TSeq [_, A.TO (A.VarOp (A.Name (na, _))), _] =>
+        failAt (na, "a type variable as an operator where a class or a type constructor is wanted")
+    | A.TSeq _ => failAt (a, "operators of several kinds in a context, an instance head or a result of GADT syntax, " ^
+                             "which rhc reads before fixity: put each operator's arguments in parentheses")
+    | _ => t
+
   fun checkContext simple (t as A.T (a, x)) =
     case x of
       A.TCon (A.Name (_, {qual = "", name = "()"})) => ()
     | A.TParen (t' as A.T (_, A.TApp _)) => checkClass simple t'
-    | A.TTuple ts => List.app (checkClass simple) ts
+    | A.TParen (t' as A.T (_, A.TSeq _)) => checkClass simple (opView t')
+    | A.TSeq _ => checkClass simple (opView t)
+    | A.TTuple ts => List.app (checkClass simple o opView) ts
     | A.TApp _ => checkClass simple t
     | _ => failAt (a, "a context that is not class assertions, a class applied to a type variable")
 
@@ -551,7 +735,26 @@ struct
     | T.UNDERSCORE => true | T.LPAREN => true | T.LBRACKET => true | T.TILDE => true
     | _ => false
 
-  fun isMinus t = case t of T.VARSYM "-" => true | _ => false
+  (* a `-` of 3.4's negation; under LexicalNegation only the lexer's
+     `PREFIXMINUS` is *)
+  fun isMinus t = case t of T.VARSYM "-" => not (!lexicalNeg) | _ => false
+
+  (* NumDecimals' integer of a floating literal's text: where its exponent,
+     less its fraction's digits, is -100 to 100 and its value integral, as
+     GHC's renamer has it (`GHC/Rename/Pat.hs`, generalizeOverLitVal) *)
+  fun numDecimal text =
+    let
+      val {negative, mantissa, exponent, binary} = T.floating text
+      val base = IntInf.fromInt (if binary then 2 else 10)
+      fun signed v = if negative then IntInf.~ v else v
+    in
+      if IntInf.< (exponent, IntInf.fromInt ~100) orelse IntInf.> (exponent, IntInf.fromInt 100) then NONE
+      else if IntInf.>= (exponent, IntInf.fromInt 0) then
+        SOME (signed (IntInf.* (mantissa, IntInf.pow (base, IntInf.toInt exponent))))
+      else
+        let val d = IntInf.pow (base, IntInf.toInt (IntInf.~ exponent))
+        in if IntInf.mod (mantissa, d) = IntInf.fromInt 0 then SOME (signed (IntInf.div (mantissa, d))) else NONE end
+    end
 
   fun literal ctx : A.lit =
     let
@@ -559,7 +762,10 @@ struct
       val l =
         case !cur of
           T.INTEGER (n, s) => A.LInt (n, s)
-        | T.FLOAT s => A.LFloat s
+        | T.FLOAT s =>
+            (case if !numDecimals then numDecimal s else NONE of
+               SOME n => A.LInt (n, s)
+             | NONE => A.LFloat s)
         | T.CHAR (c, s) => A.LChar (c, s)
         | T.STRING (cs, s) => A.LString (cs, s)
         | _ => expected ("a literal", ctx)
@@ -746,7 +952,7 @@ struct
         failAt (na, "in a pattern, the variable `" ^ name ^ "` applied to arguments: only a constructor can be")
     | A.PJux _ => failAt (sp, "in a pattern, arguments applied to something other than a constructor")
     | A.PSeq [A.PA (A.P (va, A.PVar v)), A.PO (A.VarOp (A.Name (pa, {qual = "", name = "+"}))),
-              A.PA (A.P (ka, A.PLit (k as A.Lit (_, A.LInt (kv, _)))))] =>
+              A.PA (A.P (ka, A.PLit (k as A.Lit (_, A.LInt (kv, ktext)))))] =>
         if not nk then failAt (sp, "an n+k pattern where only an atomic pattern or a constructor's may stand")
         (* Haskell 2010 removed them (its preface), and -XNoNPlusKPatterns turns them off *)
         else if not (on HsLanguage.NPlusKPatterns) then
@@ -756,7 +962,9 @@ struct
                               | HsLanguage.Haskell98 => "an n+k pattern, with NPlusKPatterns turned off",
                               HsLanguage.One "NPlusKPatterns"))
         (* 3.17.2's positive integer literal, over the grammar's integer (R15, as Hugs) *)
-        else if kv = IntInf.fromInt 0 then failAt (ka, "an n+k pattern's k is a positive integer literal (3.17.2), and 0 is not")
+        else if IntInf.<= (kv, IntInf.fromInt 0) then
+          failAt (ka, "an n+k pattern's k is a positive integer literal (3.17.2), and " ^
+                      (if kv = IntInf.fromInt 0 then "0" else ktext) ^ " is not")
         else A.P (absorb (sp, mergeToks (toksOf va, mergeToks (toksOf pa, toksOf ka))), A.PNPlusK (v, k))
     | A.PSeq items =>
         A.P (sp, A.PSeq (List.map
@@ -813,14 +1021,14 @@ struct
     | T.INTEGER _ => true | T.FLOAT _ => true | T.CHAR _ => true | T.STRING _ => true
     | T.LPAREN => true | T.LBRACKET => true
     | T.LET => true | T.IF => true | T.CASE => true | T.DO => true | T.BACKSLASH => true
-    | T.VARSYM "-" => true
+    | T.VARSYM "-" => true | T.PREFIXMINUS => true
     | _ => false
 
   fun startsAexp t =
     case t of
       T.VARID _ => true | T.QVARID _ => true | T.CONID _ => true | T.QCONID _ => true
     | T.INTEGER _ => true | T.FLOAT _ => true | T.CHAR _ => true | T.STRING _ => true
-    | T.LPAREN => true | T.LBRACKET => true
+    | T.LPAREN => true | T.LBRACKET => true | T.PREFIXMINUS => true
     | _ => false
 
   fun startsDecl t =
@@ -1132,6 +1340,9 @@ struct
       | T.FLOAT _ => let val l = literal "" in mkE s (A.ELit l) end
       | T.CHAR _ => let val l = literal "" in mkE s (A.ELit l) end
       | T.STRING _ => let val l = literal "" in mkE s (A.ELit l) end
+      (* LexicalNegation's `-x`, tighter than any operator (GHC's
+         `PREFIX_MINUS aexp`) *)
+      | T.PREFIXMINUS => (advance (); let val e = aexp () in mkE s (A.EPrefixNeg e) end)
       | _ => expected ("an expression", "")
     end
 
@@ -1510,9 +1721,10 @@ struct
       val () = advance ()
       val prec =
         case !cur of
-          T.INTEGER (n, _) =>
-            if IntInf.> (n, IntInf.fromInt 9) then
-              fail ("the precedence `" ^ IntInf.toString n ^ "` in a fixity declaration, where a precedence is 0 to 9")
+          T.INTEGER (n, text) =>
+            if IntInf.> (n, IntInf.fromInt 9) orelse IntInf.< (n, IntInf.fromInt 0) then
+              fail ("the precedence `" ^ (if IntInf.< (n, IntInf.fromInt 0) then text else IntInf.toString n) ^
+                    "` in a fixity declaration, where a precedence is 0 to 9")
             else SOME (literal "")
         | _ => NONE
       fun oneOp () =
@@ -1580,34 +1792,6 @@ struct
 
   (* ---- declarations of the top level ---- *)
 
-  (* a kind (KindSignatures): `*` under StarIsType, `k1 -> k2`, to the
-     right, and a kind in parentheses; no kind variable (PolyKinds) and no
-     `Type`, which neither library has *)
-  fun kind () : A.kind =
-    let
-      val s = mark ()
-      val k = katom ()
-    in
-      case !cur of
-        T.RARROW => (advance (); let val r = kind () in A.K (ann s, A.KFun (k, r)) end)
-      | _ => k
-    end
-
-  and katom () : A.kind =
-    let val s = mark ()
-    in
-      case !cur of
-        T.VARSYM "*" =>
-          if on HsLanguage.StarIsType then (advance (); A.K (ann s, A.KStar))
-          else fail ("`*` in a kind, with StarIsType off: `*` is then an operator, and the kind of types has no "
-                     ^ "other name here (no module has Data.Kind's `Type`)")
-      | T.LPAREN =>
-          (advance ();
-           let val k = kind ()
-           in expect (T.RPAREN, "after a kind in parentheses"); A.K (ann s, A.KParen k) end)
-      | _ => expected ("a kind, `*` or `k1 -> k2`", "")
-    end
-
   (* `(a :: k)`, a type variable a declaration's head binds at the kind `k`
      (KindSignatures) *)
   fun kinded ctx : A.binder =
@@ -1622,17 +1806,101 @@ struct
       A.Kinded (ann s, v, k)
     end
 
-  fun simpletype ctx =
+  (* the type variables a declaration's head binds after its name, each
+     with its kind under KindSignatures *)
+  fun headVars ctx =
     let
-      val c = conid ctx
       fun tvs acc =
         case !cur of
           T.VARID v => let val m = mark () in advance (); tvs (A.Bare (mkName m (q0 v)) :: acc) end
         | T.LPAREN => if on HsLanguage.KindSignatures then tvs (kinded ctx :: acc) else List.rev acc
         | _ => List.rev acc
     in
-      (c, tvs [])
+      tvs []
     end
+
+  (* a type variable of a head, `a`, or `(a :: k)` under KindSignatures *)
+  fun headVar ctx =
+    case !cur of
+      T.VARID _ => A.Bare (varid ctx)
+    | T.LPAREN => if on HsLanguage.KindSignatures then kinded ctx else expectedOr ("a type variable", ctx, kindSigned)
+    | _ => expected ("a type variable", ctx)
+
+  (* the operator a head of TypeOperators declares: a symbol, or a
+     constructor in backquotes *)
+  fun headOp ctx =
+    let val m = mark ()
+    in
+      case !cur of
+        T.VARSYM s => if isStar s then starType s else (advance (); mkName m (q0 s))
+      | T.CONSYM s => (advance (); mkName m (q0 s))
+      | T.BACKQUOTE =>
+          (advance ();
+           case !cur of
+             T.CONID c => (advance (); expect (T.BACKQUOTE, "to close a constructor in backquotes"); mkName m (q0 c))
+           | _ => expected ("a type constructor", "in backquotes"))
+      | _ => expected ("a type operator", ctx)
+    end
+
+  fun isHeadOp t =
+    case t of
+      T.VARSYM _ => true | T.CONSYM _ => true
+    | T.BACKQUOTE => (case L.peek 0 of T.CONID _ => true | _ => false)
+    | _ => false
+
+  (* the head of a declaration of a type operator (TypeOperators), where
+     one starts: `a + b`, `` a `T` b ``, `(a + b) c ...`, `(+) a ...`; its
+     name, the variables, and whether more may follow *)
+  fun opHead ctx : (A.name * A.binder list * bool) option =
+    let
+      fun infixHead () = let val l = headVar ctx val c = headOp ctx val r = headVar ctx in (c, [l, r]) end
+    in
+      if lacking HsLanguage.TypeOperators then NONE
+      else
+        case !cur of
+          T.VARID _ => let val (c, bs) = infixHead () in SOME (c, bs, false) end
+        | T.LPAREN =>
+            (case (L.peek 0, L.peek 1) of
+               (T.VARSYM s, T.RPAREN) =>
+                 if isStar s then (advance (); starType s)
+                 else let val m = mark () in advance (); advance (); advance (); SOME (mkName m (q0 s), [], true) end
+             | (T.CONSYM s, T.RPAREN) => let val m = mark () in advance (); advance (); advance ();
+                                                                SOME (mkName m (q0 s), [], true) end
+             | (T.VARID _, T.DCOLON) => let val (c, bs) = infixHead () in SOME (c, bs, false) end
+             | _ =>
+                 let
+                   val () = advance ()
+                   val (c, bs) = infixHead ()
+                 in
+                   expect (T.RPAREN, "after the head of a type operator in parentheses"); SOME (c, bs, true)
+                 end)
+        | _ => NONE
+    end
+
+  (* the head of a type operator's declaration, found where a module
+     lacking TypeOperators wants a constructor (D11) *)
+  fun opHeaded tok =
+    if lacking HsLanguage.TypeOperators andalso
+       (case (tok, L.peek 0, L.peek 1) of
+          (T.VARID _, t, _) => isHeadOp t
+        | (T.LPAREN, T.VARSYM _, T.RPAREN) => true
+        | (T.LPAREN, T.CONSYM _, T.RPAREN) => true
+        | (T.LPAREN, T.VARID _, t) => isHeadOp t
+        | _ => false)
+    then SOME (HsLanguage.One "TypeOperators")
+    else NONE
+
+  (* a declaration's name, a constructor, or with TypeOperators an
+     operator's head *)
+  fun headName ctx =
+    case !cur of
+      T.CONID _ => conid ctx
+    | t => (case opHeaded t of SOME w => expectedOr ("a constructor", ctx, fn _ => SOME w) | NONE => conid ctx)
+
+  fun simpletype ctx =
+    case opHead ctx of
+      SOME (c, vs, open_) => (c, if open_ then vs @ headVars ctx else vs)
+    | NONE => let val c = headName ctx in (c, headVars ctx) end
 
   fun isBang t = case t of T.VARSYM "!" => true | _ => false
 
@@ -1673,6 +1941,16 @@ struct
 
   (* a side of an infix constructor: ! atype, or a btype *)
   fun conSide () = if isBang (!cur) then (advance (); (true, atype ())) else (false, btype ())
+
+  (* after a constructor declared infix, under TypeOperators: a further
+     operator, `Int :+: Bool :+: Char`, which an operand's type would need
+     parentheses for, refused there (GHC refuses it too) *)
+  fun infixEnd () =
+    if on HsLanguage.TypeOperators andalso isTyOp (!cur) then
+      fail ("an operator after a constructor declared infix, " ^
+            (case !cur of T.BACKQUOTE => "a name in backquotes" | t => T.describe t) ^ ": an operand that is a type " ^
+            "operator's application is put in parentheses, `Int :+: (Bool :+: Char)`")
+    else ()
 
   fun isConsymParen () =
     case (!cur, L.peek 0, L.peek 1) of
@@ -1740,6 +2018,7 @@ struct
           val c = conop ()
           val r = conSide ()
         in
+          infixEnd ();
           mkC s (A.CInfix (l, c, r))
         end
       else if isConsymParen () then
@@ -1760,6 +2039,7 @@ struct
               val c = conop ()
               val r = conSide ()
             in
+              infixEnd ();
               mkC s (A.CInfix ((false, b), c, r))
             end
           else
@@ -1832,7 +2112,7 @@ struct
       | _ =>
           let
             fun args acc =
-              let val a = if isBang (!cur) then (advance (); (true, atype ())) else (false, btype ())
+              let val a = if isBang (!cur) then (advance (); (true, atype ())) else (false, optype ())
               in
                 case (!cur, a) of
                   (T.RARROW, _) => (advance (); args (a :: acc))
@@ -1850,9 +2130,11 @@ struct
      fields name no other (no existential constructor). *)
   fun gadtConstrs (A.Name (_, {name = tycon, ...}), vs) (cs, fields, r as A.T (ra, _)) : A.constr list =
     let
-      fun spine (A.T (_, x), acc) =
+      fun spine (t as A.T (_, x), acc) =
         case x of
           A.TParen t => spine (t, acc)
+        | A.TSeq _ => spine (opView t, acc)
+        | A.TSig (t, _) => spine (t, acc)
         | A.TApp (f, a) => spine (f, a :: acc)
         | A.TCon (A.Name (_, {qual = "", name})) => if name = tycon then SOME acc else NONE
         | _ => NONE
@@ -1860,6 +2142,7 @@ struct
         case x of
           A.TVar (A.Name (_, {name, ...})) => SOME name
         | A.TParen t => var t
+        | A.TSig (t, _) => var t
         | _ => NONE
       fun notOurs () =
         failAt (ra, "a constructor's signature in GADT syntax whose result is `" ^ tycon ^ "` of other than a " ^
@@ -1890,13 +2173,33 @@ struct
           | A.TList t => A.TList (go c t)
           | A.TTuple ts => A.TTuple (List.map (go c) ts)
           | A.TParen t => A.TParen (go c t)
+          | A.TSig (t, k) => A.TSig (go c t, k)
           | A.TForall _ => failAt (a, "a `forall` in the signature of `" ^ conName c ^ "`, which rhc does not read in " ^
-                                      "GADT syntax"))
+                                      "GADT syntax")
+          (* TypeOperators: the operands, and a type variable that is an
+             operator, as a variable *)
+          | A.TSeq items =>
+              A.TSeq (List.map (fn A.TA t => A.TA (go c t)
+                                 | A.TO (A.VarOp (A.Name (na, {name, ...}))) =>
+                                     (case List.find (fn (n, _) => n = name) sigma of
+                                        SOME (_, A.Name (_, q)) => A.TO (A.VarOp (A.Name (na, q)))
+                                      | NONE =>
+                                          failAt (na, "the type variable `" ^ name ^ "` in the fields of `" ^ conName c ^
+                                                      "` and not in its result: an existential constructor, which " ^
+                                                      "rhc does not read in GADT syntax"))
+                                 | item => item)
+                                items))
+      (* a field of the Report's constructor is an atype: an application,
+         a btype in the signature, or an operator's (TypeOperators) goes in
+         parentheses (written nowhere) *)
+      fun atype (t as A.T ({span, ...}, A.TApp _)) = A.T ({span = span, toks = []}, A.TParen t)
+        | atype (t as A.T ({span, ...}, A.TSeq _)) = A.T ({span = span, toks = []}, A.TParen t)
+        | atype t = t
       fun one (c as A.Name (ca, {name, ...})) =
         case fields of
           GadtArgs fs =>
             (if length fs = 2 andalso String.isPrefix ":" name then gadtOps := name :: !gadtOps else ();
-             A.C (ca, A.CPlain (c, List.map (fn (s, t) => (s, go c t)) fs)))
+             A.C (ca, A.CPlain (c, List.map (fn (s, t) => (s, atype (go c t))) fs)))
         | GadtRecord fs => A.C (ca, A.CRec (c, List.map (fn A.Field (fa, ns, s, t) => A.Field (fa, ns, s, go c t)) fs))
     in
       List.map one cs
@@ -2069,6 +2372,7 @@ struct
          FlexibleInstances allows, with D11's hint *)
       fun flexible (at, msg) = failAt (at, hinted (msg ^ allows "FlexibleInstances", HsLanguage.One "FlexibleInstances"))
       fun tv (A.T (_, A.TVar (A.Name (_, {name, ...})))) = name
+        | tv (A.T (_, A.TSig (t, _))) = tv t
         | tv (A.T (a, _)) = flexible (a, "an instance head whose arguments are not type variables")
       fun distinct vs =
         case vs of
@@ -2078,14 +2382,22 @@ struct
             else distinct rest
       fun spine (A.T (_, A.TApp (h, a)), acc) = spine (h, tv a :: acc)
         | spine (A.T (_, A.TCon _), acc) = acc
+        | spine (A.T (_, A.TSig (h, _)), acc) = spine (h, acc)
         | spine (A.T (a, _), _) = flexible (a, "an instance head that is not a type constructor applied to type variables")
     in
       case x of
         A.TCon _ => ()
+      (* KindSignatures' `(t :: k)`: `t` as in parentheses *)
+      | A.TSig (t as A.T (_, y), _) =>
+          (case y of
+             A.TApp _ => distinct (spine (t, []))
+           | A.TFun (a, b) => distinct [tv a, tv b]
+           | _ => checkInst t)
       | A.TList t => ignore (tv t)
       | A.TParen (A.T (_, A.TFun (a, b))) => distinct [tv a, tv b]
       | A.TParen (h as A.T (_, A.TApp _)) => distinct (spine (h, []))
       | A.TParen (A.T (_, A.TCon _)) => ()
+      | A.TParen (q as A.T (_, A.TSeq _)) => checkInst (A.T (ia, A.TParen (opView q)))
       | A.TTuple ts => distinct (List.map tv ts)
       | _ => flexible (ia, "an instance head that is not a type constructor applied to type variables")
     end
@@ -2146,15 +2458,69 @@ struct
                                 HsLanguage.One "DatatypeContexts"))
     | NONE => ()
 
+  (* `type T :: k`, or `type T1, T2 :: k`, at what follows `type`: a type's
+     name, a constructor or an operator in parentheses, then `::` or `,` *)
+  fun kindSigAhead () =
+    case (!cur, L.peek 0, L.peek 1, L.peek 2) of
+      (T.CONID _, T.DCOLON, _, _) => true
+    | (T.CONID _, T.COMMA, _, _) => true
+    | (T.LPAREN, T.VARSYM _, T.RPAREN, t) => t = T.DCOLON orelse t = T.COMMA
+    | (T.LPAREN, T.CONSYM _, T.RPAREN, t) => t = T.DCOLON orelse t = T.COMMA
+    | _ => false
+
+  (* a standalone kind signature (StandaloneKindSignatures), after `type`:
+     its type, a constructor or an operator in parentheses, and the kind;
+     several types, `T1, T2 :: k`, refused, as GHC refuses them *)
+  fun kindSig s =
+    let
+      fun one () =
+        case !cur of
+          T.CONID _ => conid "in a kind signature"
+        | T.LPAREN =>
+            let val m = mark ()
+            in
+              advance ();
+              case !cur of
+                T.VARSYM o_ => (advance (); expect (T.RPAREN, "after an operator in parentheses"); mkName m (q0 o_))
+              | T.CONSYM o_ => (advance (); expect (T.RPAREN, "after an operator in parentheses"); mkName m (q0 o_))
+              | _ => expected ("an operator in parentheses", "in a kind signature")
+            end
+        | _ => expected ("a type's name", "in a kind signature")
+      val cs = [one ()]
+      val () =
+        case !cur of
+          T.COMMA => fail "several types in one kind signature, `T1, T2 :: k`: a kind signature names one type, as GHC's does"
+        | _ => ()
+      val () = expect (T.DCOLON, "in a kind signature")
+      val k = kind ()
+    in
+      mkD s (A.DKindSig (cs, k))
+    end
+
   fun topdecl () : A.decl =
     let val s = mark ()
     in
       case !cur of
         T.TYPE =>
           (advance ();
+           if on HsLanguage.StandaloneKindSignatures andalso kindSigAhead () then kindSig s
+           else
            let
              val (c, vs) = simpletype "in a type synonym declaration"
-             val () = expectOr (T.EQUALS, "in a type synonym declaration", kindSigned)
+             (* a type's kind, `type T :: k`, which StandaloneKindSignatures allows *)
+             fun wants T.DCOLON = if null vs then SOME (HsLanguage.One "StandaloneKindSignatures") else NONE
+               | wants t = kindSigned t
+             val () = expectOr (T.EQUALS, "in a type synonym declaration", wants)
+             (* a polymorphic type through a synonym, which LiberalTypeSynonyms
+                allows with RankNTypes (the roadmap's M26) *)
+             val () =
+               case !cur of
+                 T.VARID "forall" =>
+                   if on HsLanguage.ExplicitForAll then
+                     fail (hinted ("`forall` heading the type of a synonym, a polymorphic type through a synonym",
+                                   HsLanguage.One "RankNTypes"))
+                   else ()
+               | _ => ()
              val t = ty ()
            in
              mkD s (A.DType (c, vs, t))
@@ -2221,12 +2587,16 @@ struct
              val (cx, (c, params)) =
                contextThen true (fn () =>
                  let
-                   val c = conid "in a class declaration"
+                   (* TypeOperators: a class that is an operator, `a :=: b`,
+                      its parameters two or more *)
+                   val opClass = opHead "in a class declaration"
+                   val c = case opClass of SOME (c, _, _) => c | NONE => headName "in a class declaration"
                    (* KindSignatures: a variable of the head `(a :: k)` *)
                    fun binder ctx = if !cur = T.LPAREN then kinded ctx else A.Bare (varid ctx)
-                   val v = if !cur = T.LPAREN andalso on HsLanguage.KindSignatures then kinded "after the name of a class"
-                           else if !cur = T.LPAREN then expectedOr ("a variable", "after the name of a class", kindSigned)
-                           else A.Bare (varid "after the name of a class")
+                   fun first () =
+                     if !cur = T.LPAREN andalso on HsLanguage.KindSignatures then kinded "after the name of a class"
+                     else if !cur = T.LPAREN then expectedOr ("a variable", "after the name of a class", kindSigned)
+                     else A.Bare (varid "after the name of a class")
                    (* MultiParamTypeClasses: the class's further variables;
                       without it, a module of Haskell 2010 told so (one of 98
                       reads to the end of its module as before, its refusal
@@ -2242,7 +2612,18 @@ struct
                      else if HsLanguage.edition (!language) = HsLanguage.Haskell2010 then
                        fail (hinted ("a class of several parameters, which MultiParamTypeClasses allows", multi))
                      else (leave multi; List.rev acc)
-                   val vs = more [v]
+                   val vs =
+                     case opClass of
+                       NONE => more [first ()]
+                     | SOME (A.Name (ca, _), vs0, open_) =>
+                         let
+                           val vs = if not open_ then vs0 else if null vs0 then more [first ()] else more (List.rev vs0)
+                         in
+                           if length vs = 1 orelse on HsLanguage.MultiParamTypeClasses then ()
+                           else failAt (ca, hinted ("a class of several parameters, which MultiParamTypeClasses allows",
+                                                    multi));
+                           vs
+                         end
                    (* FunctionalDependencies: `| a b -> c, c -> a`, each
                       side's variables any number, as GHC reads them;
                       without it, a module of Haskell 2010 told so *)
@@ -2304,8 +2685,34 @@ struct
           (advance ();
            let
              val overlap = overlapPragma ()
+             (* TypeOperators: a head of a class operator, `t1 :=: t2` or
+                `(:=:) t1 t2`, read as a type, then as a class and its
+                types *)
+             fun opHeadInst () =
+               let
+                 val m = mark ()
+                 val t = optype ()
+                 fun spine (A.T (_, A.TApp (f, a)), acc) = spine (f, a :: acc)
+                   | spine (A.T (_, A.TCon c), acc) = (c, acc)
+                   | spine (A.T (a, _), _) = failAt (a, "an instance head that is not a class applied to types")
+                 val (c, ts) = spine (opView t, [])
+                 val () =
+                   case ts of
+                     [] => failFrom (m, "an instance head with no type")
+                   | [_] => ()
+                   | _ => if on HsLanguage.MultiParamTypeClasses then ()
+                          else failFrom (m, hinted ("an instance at several types, which MultiParamTypeClasses allows",
+                                                    HsLanguage.One "MultiParamTypeClasses"))
+               in
+                 (* an operator's operand, an application unparenthesised,
+                    checked as the parenthesised argument of a head *)
+                 if on HsLanguage.FlexibleInstances then ()
+                 else List.app (fn t as A.T (a, A.TApp _) => checkInst (A.T (a, A.TParen t)) | t => checkInst t) ts;
+                 (c, ts)
+               end
              val (cx, (c, ts)) =
                contextThen true (fn () =>
+                 if on HsLanguage.TypeOperators then opHeadInst () else
                  let
                    val c = qtycls "in an instance declaration"
                    val t = atype ()
@@ -2380,11 +2787,78 @@ struct
     | T.LPAREN => (case L.peek 0 of T.CONSYM _ => con "" | _ => var "")
     | _ => expected ("a name", "in the list of an entity")
 
+  (* a type operator in parentheses as a list names it, at its `(`
+     (TypeOperators): a constructor's symbol, alone or with its list, a
+     qualified one in an export list; a variable's symbol there is a
+     value's, with a list or not (GHC's reading) *)
+  fun opEntityAhead inExport =
+    case (!cur, L.peek 0, L.peek 1, L.peek 2) of
+      (T.LPAREN, T.CONSYM _, T.RPAREN, _) => true
+    | (T.LPAREN, T.QCONSYM _, T.RPAREN, _) => inExport
+    | _ => false
+
   fun entity (inExport : bool) : A.entity =
-    let val s = mark ()
+    let
+      val s = mark ()
+      val list = if inExport then "an export list" else "an import list"
+      (* a variable, or a built-in name refused *)
+      fun plain () =
+        let
+          val builtin =
+            case (!cur, L.peek 0) of
+              (T.LBRACKET, T.RBRACKET) => SOME "[]"
+            | (T.LPAREN, T.RPAREN) => SOME "()"
+            | (T.LPAREN, T.COMMA) => SOME "(,)"
+            | (T.LPAREN, T.RARROW) => SOME "->"
+            | _ => NONE
+        in
+          case builtin of
+            SOME b =>
+              fail ("`" ^ b ^ "` in " ^ (if inExport then "an export" else "an import") ^
+                    " list: built-in syntax, which is always in scope and no list names (5.6.2)")
+          | NONE =>
+              if inExport then mkEnt s (A.EntVar (qvar "in an export list"))
+              else mkEnt s (A.EntVar (var "in an import list"))
+        end
     in
       case !cur of
-        T.MODULE =>
+        (* ExplicitNamespaces' `type`, which TypeOperators implies and rhc
+           does not support: refused where written, naming both (C4) *)
+        T.TYPE =>
+          if on HsLanguage.TypeOperators then
+            fail (hinted ("the keyword `type` in " ^ list ^ ", a namespace that ExplicitNamespaces gives, which " ^
+                          "TypeOperators implies", HsLanguage.One "ExplicitNamespaces"))
+          else expectedOr ("a variable", "in " ^ list, fn _ => SOME (HsLanguage.One "ExplicitNamespaces"))
+      | T.LPAREN =>
+          if not (opEntityAhead inExport) then
+            (* `(+)(..)`: an operator of a variable's symbol names a value
+               in a list, and only ExplicitNamespaces' `type` a type's, as
+               GHC has it *)
+            case (on HsLanguage.TypeOperators, L.peek 0, L.peek 1, L.peek 2) of
+              (true, T.VARSYM o_, T.RPAREN, T.LPAREN) =>
+                fail (hinted ("`(" ^ o_ ^ ")` with a list of items in " ^ list ^ ": an operator of a variable's symbol " ^
+                              "there is a value, and a type operator of one is named after the keyword `type`, which " ^
+                              "ExplicitNamespaces gives", HsLanguage.One "ExplicitNamespaces"))
+            | _ => plain ()
+          else if on HsLanguage.TypeOperators then
+            let
+              val () = advance ()
+              val q = case !cur of
+                        T.CONSYM o_ => q0 o_
+                      | T.QCONSYM (m, o_) => {qual = m, name = o_}
+                      | _ => expected ("an operator", "in parentheses")
+              val () = (advance (); advance ())
+              val n = mkName s q
+            in
+              case !cur of
+                T.LPAREN => mkEnt s (A.EntType (n, SOME (subList cname)))
+              | _ => mkEnt s (A.EntType (n, NONE))
+            end
+          (* a constructor's symbol alone without TypeOperators: 98's
+             refusal, with D11's hint *)
+          else (plain () handle HsSource.Error (sp, msg) =>
+                                  raise HsSource.Error (sp, hinted (msg, HsLanguage.One "TypeOperators")))
+      | T.MODULE =>
           if inExport then (advance (); mkEnt s (A.EntModule (modid "after `module` in an export list")))
           else fail "`module` in an import list: only an export list names a module"
       | T.CONID c =>
@@ -2405,24 +2879,7 @@ struct
                | _ => mkEnt s (A.EntType (n, NONE))
              end)
           else fail "a qualified name in an import list"
-      | _ =>
-          let
-            val builtin =
-              case (!cur, L.peek 0) of
-                (T.LBRACKET, T.RBRACKET) => SOME "[]"
-              | (T.LPAREN, T.RPAREN) => SOME "()"
-              | (T.LPAREN, T.COMMA) => SOME "(,)"
-              | (T.LPAREN, T.RARROW) => SOME "->"
-              | _ => NONE
-          in
-            case builtin of
-              SOME b =>
-                fail ("`" ^ b ^ "` in " ^ (if inExport then "an export" else "an import") ^
-                      " list: built-in syntax, which is always in scope and no list names (5.6.2)")
-            | NONE =>
-                if inExport then mkEnt s (A.EntVar (qvar "in an export list"))
-                else mkEnt s (A.EntVar (var "in an import list"))
-          end
+      | _ => plain ()
     end
 
   fun entityList (inExport : bool) : A.entity list =
@@ -2438,7 +2895,7 @@ struct
              case !cur of
                T.RPAREN => (advance (); List.rev acc)
              | _ => more (entity inExport :: acc))
-        | _ => expected ("`,` or `)`", ctx)
+        | _ => expectedOr ("`,` or `)`", ctx, leftUnread)
     in
       case !cur of
         T.RPAREN => (advance (); [])
@@ -2529,6 +2986,8 @@ struct
   fun run ({lexer = {language = lang}, annotations} : options, f, items, traced) =
     (mode := annotations; file := (if f = "" then "<input>" else f);
      language := lang; dotted := HsLanguage.has (lang, HsLanguage.HierarchicalModules); leftOver := NONE;
+     lexicalNeg := HsLanguage.has (lang, HsLanguage.LexicalNegation);
+     numDecimals := HsLanguage.has (lang, HsLanguage.NumDecimals);
      seq := 0; pending := []; tracing := traced; trace := []; stopArrow := false; gadtOps := [];
      starts := (case annotations of Bare => Array.array (0, 0) | _ => Array.array (2 * Vector.length items + 64, 0));
      L.start (!file, items, lang);

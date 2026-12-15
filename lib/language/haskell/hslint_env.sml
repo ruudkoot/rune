@@ -103,6 +103,9 @@ struct
      module of each file: 5.4's scope of instances (R26) *)
   val imports : string list M.map ref = ref M.empty
   val fileModule : string M.map ref = ref M.empty
+  (* each type's standalone kind signature (StandaloneKindSignatures),
+     by its key, with the signature's span *)
+  val kindSigs : (HsSource.span * A.kind) M.map ref = ref M.empty
   (* what `reaches` found, by `M\tN` *)
   val closures : bool M.map ref = ref M.empty
 
@@ -110,7 +113,7 @@ struct
     (tydefs := M.empty; cons := M.empty; fields := M.empty; methods := M.empty; classKinds := M.empty;
      classArity := M.empty; defaults := M.empty; instances := []; reps := M.empty; classDecls := []; prelude := "";
      programModules := M.empty; languages := M.empty; imports := M.empty; fileModule := M.empty; closures := M.empty;
-     tyScope := []; methodScopes := M.empty; C.reset ())
+     kindSigs := M.empty; tyScope := []; methodScopes := M.empty; C.reset ())
 
   fun refuse (span, msg) = raise T.Refuse (span, msg)
 
@@ -178,7 +181,10 @@ struct
 
   (* ---- types of the source ---- *)
 
+  (* a type without its parentheses, and without its kind signature
+     (KindSignatures), which the kinds checked already *)
   fun strip (A.T (_, A.TParen t)) = strip t
+    | strip (A.T (_, A.TSig (t, _))) = strip t
     | strip t = t
 
   (* the head of an application of the source and its arguments *)
@@ -201,8 +207,12 @@ struct
     | A.TList a => tyNames (a, acc)
     | A.TTuple ts => List.foldl tyNames acc ts
     | A.TParen t => tyNames (t, acc)
+    | A.TSig (t, _) => tyNames (t, acc)
     | A.TVar _ => acc
     | A.TForall (_, c, t) => tyNames (t, case c of SOME c => tyNames (c, acc) | NONE => acc)
+    | A.TSeq items =>
+        List.foldl (fn (A.TA t, acc) => tyNames (t, acc) | (A.TO (A.ConOp (A.Name (_, q))), acc) => q :: acc
+                     | (_, acc) => acc) acc items
 
   (* a context's predicates: each class with its types, one in Haskell
      98 *)
@@ -222,11 +232,37 @@ struct
           | t' => [one t']
     end
 
+  (* LiberalTypeSynonyms: a type with each synonym applied to all its
+     parameters expanded, the arguments of a synonym after its expansion;
+     a synonym still given fewer is refused (dec.type.partial) *)
+  fun expandLiberal (span, t : T.ty) : T.ty =
+    let
+      fun go t =
+        case T.spine t of
+          (h as T.TCon {id, ...}, args) =>
+            (case M.find (!tydefs, T.idKey id) of
+               SOME (Synonym {arity, rhs, ...}) =>
+                 if length args >= arity then
+                   go (List.foldl (fn (a, f) => T.TAp (f, a)) (T.inst (Vector.fromList (List.take (args, arity))) rhs)
+                         (List.drop (args, arity)))
+                 else
+                   refuse (span, "the type synonym `" ^ plain id ^ "` takes " ^ Int.toString arity ^ " arguments and is " ^
+                                 "given " ^ Int.toString (length args) ^ " after the synonyms are expanded " ^
+                                 "(dec.type.partial, LiberalTypeSynonyms)")
+             | _ => List.foldl (fn (a, f) => T.TAp (f, go a)) h args)
+        | (h, args) => List.foldl (fn (a, f) => T.TAp (f, go a)) h args
+    in
+      go t
+    end
+
   (* `convert vars t`: the type `t` with its variables as `vars` gives
      them and its synonyms expanded; a synonym is applied to all its
-     arguments (4.2.2, dec.type.partial) *)
+     arguments (4.2.2, dec.type.partial), under LiberalTypeSynonyms after
+     the expansion *)
   fun convert (vars : A.name -> T.ty) (t : A.ty) : T.ty =
     let
+      val liberal =
+        feature (getOpt (M.find (!fileModule, #file (A.spanOfTy t)), ""), HsLanguage.LiberalTypeSynonyms)
       fun go t =
         let val (h, args) = tySpine t
         in
@@ -235,6 +271,10 @@ struct
               (case M.find (!tydefs, T.idKey q) of
                  SOME (Synonym {arity, rhs, ...}) =>
                    if length args < arity then
+                     if liberal then
+                       List.foldl (fn (a, f) => T.TAp (f, go a))
+                         (T.TCon {id = q, kind = valOf (tyconKind q)}) args
+                     else
                      refuse (span, "the type synonym `" ^ text n ^ "` takes " ^ Int.toString arity ^
                                    " arguments and is given " ^ Int.toString (length args) ^ " (dec.type.partial)")
                    else
@@ -267,7 +307,7 @@ struct
               end
         end
     in
-      go t
+      if liberal then expandLiberal (A.spanOfTy t, go t) else go t
     end
 
   (* the kind a class's variable has *)
@@ -315,7 +355,10 @@ struct
         | A.TList t => go (t, acc)
         | A.TTuple ts => List.foldl go acc ts
         | A.TParen t => go (t, acc)
+        | A.TSig (t, _) => go (t, acc)
         | A.TForall (_, c, t) => go (t, case c of SOME c => go (c, acc) | NONE => acc)
+        (* type operators, which HsFixity resolved before (TypeOperators) *)
+        | A.TSeq items => List.foldl (fn (A.TA t, acc) => go (t, acc) | (_, acc) => acc) acc items
     in
       List.foldl go [] ts
     end
@@ -505,6 +548,8 @@ struct
                      SOME (TClass {id = nameOf n, cx = cx, vars = List.map A.binderName vs,
                                    varSigs = List.map A.binderKind vs, fundeps = fds, decls = getOpt (body, []),
                                    module = mid, span = span})
+                 | A.DKindSig (ns, k) =>
+                     (List.app (fn n => kindSigs := M.insert (!kindSigs, T.idKey (nameOf n), (span, k))) ns; NONE)
                  | _ => NONE)
               decls)
          modules)
@@ -580,6 +625,21 @@ struct
                             handle K.Mismatch => refuse (span, "the class `" ^ text c ^ "` is of types of another kind " ^
                                                                "(kind.checked)")))
               (predsOf cx)
+          (* a type's standalone kind signature is its kind; a class's
+             would end in Data.Kind's `Constraint`, which rhc lacks *)
+          fun signed (i, k) =
+            let val d = Vector.sub (ds, i)
+            in
+              case M.find (!kindSigs, T.idKey (tdeclId d)) of
+                NONE => ()
+              | SOME (span, s) =>
+                  case d of
+                    TClass _ => refuse (span, "a class's kind signature, whose kind would end in Data.Kind's " ^
+                                              "`Constraint` (StandaloneKindSignatures)")
+                  | _ => K.unify (k, K.ofAst s)
+                         handle K.Mismatch => refuse (span, "a type's kind signature gives it a kind its declaration " ^
+                                                            "does not have (StandaloneKindSignatures)")
+            end
           fun one (i, k) =
             case Vector.sub (ds, i) of
               TData {params, sigs, cx, cons = cs, ...} =>
@@ -665,6 +725,7 @@ struct
                     (sigsOf decls)
                 end
         in
+          List.app signed vars;
           List.app one vars;
           List.app (fn (i, k) =>
                       let val d = Vector.sub (ds, i)
@@ -1146,7 +1207,9 @@ struct
         | A.TList t => go (t, acc)
         | A.TTuple ts => List.foldl go acc ts
         | A.TParen t => go (t, acc)
+        | A.TSig (t, _) => go (t, acc)
         | A.TForall (_, c, t) => go (t, case c of SOME c => go (c, acc) | NONE => acc)
+        | A.TSeq items => List.foldl (fn (A.TA t, acc) => go (t, acc) | (_, acc) => acc) acc items
     in
       List.foldl go [] ts
     end

@@ -1,8 +1,8 @@
 # whole
 # The Report's 20 modules, the overlay written: E16's 663 export pairs, 35 fixities and 164 instances, changed as
 # tests/hs/library/overlay.names says (737 pairs), with rhc's modules: the runtime's PreludeBuiltin and UnicodePrims (20
-# pairs), PreludeRuntime (187) and PreludeEnum (4).
-pairs 951
+# pairs), PreludeRuntime (200) and PreludeEnum (4).
+pairs 961
 EXPORT	haskell98:Array	thaskell98:Array Array
 EXPORT	haskell98:Array	thaskell98:Ix Ix
 EXPORT	haskell98:Array	vhaskell98:Array !
@@ -679,6 +679,7 @@ EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime arr_read
 EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime arr_set
 EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime char_chr
 EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime char_ord
+EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime checkOpen
 EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime command_arg
 EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime command_arg_count
 EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime command_name
@@ -745,6 +746,15 @@ EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime float_sub
 EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime float_tan
 EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime float_tanh
 EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime float_to_double
+EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime flushed
+EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime handleFd
+EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime handleMode
+EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime handleName
+EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime handleReads
+EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime handleSeeks
+EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime handleSize
+EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime handleState
+EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime handleWrites
 EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime int_abs_wrap
 EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime int_add_wrap
 EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime int_div_wrap

@@ -922,7 +922,9 @@ bin/rhc.rbc: $(RUNE) rhc.build $(SOURCES_RHC) src/main/rhc-main.sml
 # --library-modules`; that roadmap's M4), and the library is in a unit's
 # configuration, so that each language's units are configurations of
 # their own, both kept, and bin/rhc names the one snapshot whatever
-# --language says.
+# --language says. Each line of rhc here names its language, or is of
+# none (--prune-store), so that neither RHC_LANGUAGE nor rhc's default
+# reaches the snapshot (the haskell2010 roadmap's D3 and M28).
 RHC_SHARE := $(shell find share/rhc \( -name '.*' -o -name MLB -o -name __pycache__ -o -name node_modules \) -prune -o -type f -print 2>/dev/null)
 RHC_LANGUAGES := haskell98 haskell2010
 bin/rhc.layer: bin/rhc.rbc bin/runevm $(RHC_SHARE)
@@ -2626,8 +2628,18 @@ bin/rune-test.rbc: $(RUNE) $(RUNNER_SRCS) FORCE \
 # no store (RHC_STORE empty, the haskell98 roadmap's D58), so that none
 # writes a .rhc beside a test's program; a job that tests the store names
 # one of its own (--store) or unsets RHC_STORE in a directory of its own.
+# They run bin/rhc under Haskell 98 unless they name a language
+# (RHC_PIN, the haskell2010 roadmap's D3): a 2010 job passes
+# --language=haskell2010, so that the default's flip (G3) moves no job.
+# The wrappers of the runner's other entries set it too, since each execs
+# bin/rune-test.rbc with its caller's environment: bin/rune-scenarios
+# (scenarios/dist/rhc compiles Haskell 98 with the installed rhc),
+# bin/rune-windows and bin/rune-terminal (which run that scenario),
+# bin/rune-matrix, bin/rune-suite, bin/rune-bench-check, bin/rune-laws-hosts
+# and bin/rune-doc-check (its mutants); hs/language/environment holds them to it.
+RHC_PIN := RHC_LANGUAGE=haskell98\nexport RHC_LANGUAGE\n
 bin/rune-test: bin/rune-test.rbc bin/runevm Makefile bin/rune-generate bin/rune-inventory
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\n: "$${RUNE_LINT=2}"\nexport RUNE_LINT\nRHC_STORE=\nexport RHC_STORE\nRPROLOG_STORE=\nexport RPROLOG_STORE\nRSCHEME_STORE=\nexport RSCHEME_STORE\nexec "$$d/runevm" "$$d/rune-test.rbc" "$$@"\n' > $@
+	printf '#!/bin/sh\nd=$$(dirname "$$0")\n: "$${RUNE_LINT=2}"\nexport RUNE_LINT\nRHC_STORE=\nexport RHC_STORE\nRPROLOG_STORE=\nexport RPROLOG_STORE\nRSCHEME_STORE=\nexport RSCHEME_STORE\n$(RHC_PIN)exec "$$d/runevm" "$$d/rune-test.rbc" "$$@"\n' > $@
 	chmod +x $@
 
 # The syntax of Haskell 98 in lib/language/haskell (the haskell98 roadmap's
@@ -2672,7 +2684,7 @@ HOST_LAWS_SRCS := tests/runner/sh.sml tests/runner/hosts.sml tests/runner/hostsu
 bin/rune-laws-hosts.rbc: $(RUNE) $(HOST_LAWS_SRCS) tests/runner/hostlaws-main.sml FORCE
 	$(RUNE) --library test/runner --library test/unit $(HOST_LAWS_SRCS) tests/runner/hostlaws-main.sml -o $@
 bin/rune-laws-hosts: bin/rune-laws-hosts.rbc bin/runevm Makefile
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-laws-hosts.rbc" "$$@"\n' > $@
+	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\n$(RHC_PIN)exec "$$d/runevm" "$$d/rune-laws-hosts.rbc" "$$@"\n' > $@
 	chmod +x $@
 
 DOC_CHECK_SRCS := $(HOST_LAWS_SRCS) tests/runner/bytecode.sml tests/runner/docchecks.sml \
@@ -2680,7 +2692,7 @@ DOC_CHECK_SRCS := $(HOST_LAWS_SRCS) tests/runner/bytecode.sml tests/runner/docch
 bin/rune-doc-check.rbc: $(RUNE) $(DOC_CHECK_SRCS) FORCE
 	$(RUNE) --library test/runner --library test/unit $(DOC_CHECK_SRCS) -o $@
 bin/rune-doc-check: bin/rune-doc-check.rbc bin/runevm Makefile bin/rune-generate bin/rune-inventory
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-doc-check.rbc" "$$@"\n' > $@
+	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\n$(RHC_PIN)exec "$$d/runevm" "$$d/rune-doc-check.rbc" "$$@"\n' > $@
 	chmod +x $@
 test-mutants: $(RUNEDOC) vm FORCE bin/rune-test bin/rune-doc-check
 	bin/rune-doc-check mutants $(if $(filter command line environment,$(origin JOBS)),-j $(JOBS))
@@ -2788,7 +2800,7 @@ bin/rune-matrix.rbc: $(RUNE) $(MATRIX_DEPS) FORCE
 # bin/rune-measure's wrapper depends on this one: the .rbc after |, as
 # bin/rune-generate's wrapper takes its own (below).
 bin/rune-matrix: $(RUNE) $(MATRIX_DEPS) bin/runevm Makefile bin/rune-generate bin/rune-inventory | bin/rune-matrix.rbc
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-matrix.rbc" "$$@"\n' > $@
+	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\n$(RHC_PIN)exec "$$d/runevm" "$$d/rune-matrix.rbc" "$$@"\n' > $@
 	chmod +x $@
 
 # Everything the tests of the tag check need: an alias, for one release, of what
@@ -3046,7 +3058,7 @@ SCENARIO_SRCS := tests/runner/sh.sml tests/runner/hosts.sml tests/runner/childre
 bin/rune-scenarios.rbc: $(RUNE) $(SCENARIO_SRCS) FORCE
 	$(RUNE) --library test/runner --library json --library test/unit $(SCENARIO_SRCS) -o $@
 bin/rune-budget bin/rune-bench-check bin/rune-scenarios: bin/%: bin/%.rbc bin/runevm Makefile
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/$(notdir $@).rbc" "$$@"\n' > $@
+	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\n$(RHC_PIN)exec "$$d/runevm" "$$d/$(notdir $@).rbc" "$$@"\n' > $@
 	chmod +x $@
 
 # Incremental edits, cache corruption and externally provisioned corpora.
@@ -3197,10 +3209,10 @@ bin/rune-windows.rbc: $(RUNE) $(WINDOWS_SRCS) FORCE
 bin/rune-suite.rbc: $(RUNE) tests/runner/sh.sml tests/runner/suite-main.sml FORCE
 	$(RUNE) --library test/runner tests/runner/sh.sml tests/runner/suite-main.sml -o $@
 bin/rune-windows: bin/rune-windows.rbc bin/runevm Makefile
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-windows.rbc" "$$@"\n' > $@
+	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\n$(RHC_PIN)exec "$$d/runevm" "$$d/rune-windows.rbc" "$$@"\n' > $@
 	chmod +x $@
 bin/rune-suite: bin/rune-suite.rbc bin/runevm Makefile
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-suite.rbc" "$$@"\n' > $@
+	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\n$(RHC_PIN)exec "$$d/runevm" "$$d/rune-suite.rbc" "$$@"\n' > $@
 	chmod +x $@
 
 PROTOCOL_SRCS := tests/runner/sh.sml tests/runner/hosts.sml tests/runner/children.sml tests/runner/windowsdir.sml \
@@ -3221,7 +3233,7 @@ bin/rune-terminal.rbc: $(RUNE) $(TERMINAL_SRCS) FORCE
 	$(RUNE) --library terminal --library unicode --library 'test/runner (structure History as RunnerHistory, signature HISTORY as RUNNER_HISTORY)' \
 	  $(TERMINAL_SRCS) -o $@
 bin/rune-terminal: bin/rune-terminal.rbc bin/runevm Makefile
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-terminal.rbc" "$$@"\n' > $@
+	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\n$(RHC_PIN)exec "$$d/runevm" "$$d/rune-terminal.rbc" "$$@"\n' > $@
 	chmod +x $@
 
 # Development measurements and captured-report readers (P2.14).

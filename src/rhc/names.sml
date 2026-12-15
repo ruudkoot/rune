@@ -60,9 +60,15 @@ struct
   fun extend (s : state, nodes : G.node list) : state =
     let
       val defs = List.concat (List.map (fn (n : G.node) => Mo.defs (#id n, #language n, #ast n)) nodes)
+      val defTable = List.foldl (fn (d : Mo.def, t) => M.insert (t, Mo.key (#entity d), d)) (#defs s) defs
+      (* a fixity of a name the module defines as a type alone, a type
+         operator's (TypeOperators), is the type's: an entity's key *)
+      fun owner k =
+        if M.member (defTable, k) orelse not (String.isPrefix "v" k) then k
+        else let val t = "t" ^ String.extract (k, 1, NONE) in if M.member (defTable, t) then t else k end
     in
-      {defs = List.foldl (fn (d : Mo.def, t) => M.insert (t, Mo.key (#entity d), d)) (#defs s) defs,
-       fixities = List.foldl (fn ((k, f), t) => M.insert (t, k, f)) (#fixities s)
+      {defs = defTable,
+       fixities = List.foldl (fn ((k, f), t) => M.insert (t, owner k, f)) (#fixities s)
                     (List.concat (List.map (fn (n : G.node) => HsRename.topFixities (#id n, #ast n)) nodes)),
        library = List.foldl (fn (n : G.node, t) => M.insert (t, #file n, #library n)) (#library s) nodes,
        exports = #exports s, scopes = #scopes s, diags = #diags s, modules = #modules s, derived = #derived s,
@@ -246,16 +252,34 @@ struct
           val () = exports := M.foldl (fn (id, es, m) => M.insert (m, id, es)) (!exports) (#exports solved)
           val () = scopes := M.foldl (fn (id, sc, m) => M.insert (m, id, sc)) (!scopes) (#scopes solved)
           val () = add (#errors solved)
+          (* what the Prelude exports, where the module's language leaves
+             out its implicit import, which it imports with no name
+             (RhcGraph; NoImplicitPrelude): the renamer hints at
+             ImplicitPrelude of a name not in scope of these (D11) *)
+          fun withheld (n : G.node) =
+            let
+              val A.Module (_, {imports = written, ...}) = #ast n
+              fun prelude (A.Import (_, {module = A.Name (_, {name, ...}), ...})) = name = "Prelude"
+            in
+              if HsLanguage.has (#language n, HsLanguage.ImplicitPrelude) orelse List.exists prelude written then []
+              else case List.find (prelude o #1) (#imports n) of SOME (_, id) => exportsOf id | NONE => []
+            end
           fun one (n : G.node) =
             let
               val scope = getOpt (M.find (#scopes solved, #id n), M.empty)
-              val r = HsRename.rename {id = #id n, scope = scope, defOf = defOf, language = #language n, fieldsOf = fieldsOf}
+              val r = HsRename.rename {id = #id n, scope = scope, defOf = defOf, language = #language n, fieldsOf = fieldsOf,
+                                       withheld = withheld n}
                         (#ast n)
               val () = add (#errors r)
+              (* a type operator's too, its own or a constructor's of its
+                 name, which shares it (TypeOperators) *)
               fun fixityOf ({qual, name} : A.qname) =
                 if qual = "" then
                   if name = ":" then SOME (A.Infixr, 5) else M.find (#localFixities r, name)
-                else M.find (fixTable, Mo.key {space = Mo.Value, home = qual, name = name})
+                else
+                  case M.find (fixTable, Mo.key {space = Mo.Value, home = qual, name = name}) of
+                    SOME f => SOME f
+                  | NONE => M.find (fixTable, Mo.key {space = Mo.Type, home = qual, name = name})
               val (m, errs) = HsFixity.resolve {fixityOf = fixityOf} (#module r)
             in
               add errs;
@@ -324,10 +348,12 @@ struct
       A.TCon (A.Name (_, q)) => SOME q
     | A.TApp (f, _) => headOf f
     | A.TParen t => headOf t
+    | A.TSig (t, _) => headOf t
     | A.TList _ => SOME {qual = "", name = "[]"}
     | A.TTuple ts => SOME {qual = "", name = "(" ^ CharVector.tabulate (length ts - 1, fn _ => #",") ^ ")"}
     | A.TFun _ => SOME {qual = "", name = "(->)"}
     | A.TVar _ => NONE
+    | A.TForall _ => NONE
 
   fun typeText ({qual, name} : A.qname) = "t" ^ qual ^ " " ^ name
 

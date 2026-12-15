@@ -55,7 +55,7 @@ sig
   type <a href="#type-renamed">renamed</a> = {<a href="#fld-renamed.module">module</a> : HsAst.module, <a href="#fld-renamed.localfixities">localFixities</a> : fixity HsStringMap.map,
                   <a href="#fld-renamed.errors">errors</a> : (HsSource.span * string) list}
   val <a href="#val-rename">rename</a> : {<a href="#fld-rename.id">id</a> : string, <a href="#fld-rename.scope">scope</a> : HsModules.scope, <a href="#fld-rename.defof">defOf</a> : string -&gt; HsModules.def option, <a href="#fld-rename.language">language</a> : HsLanguage.t,
-                <a href="#fld-rename.fieldsof">fieldsOf</a> : string -&gt; string list option}
+                <a href="#fld-rename.fieldsof">fieldsOf</a> : string -&gt; string list option, <a href="#fld-rename.withheld">withheld</a> : HsModules.entity list}
                -&gt; HsAst.module -&gt; renamed
   val <a href="#val-topfixities">topFixities</a> : string * HsAst.module -&gt; (string * fixity) list
 end
@@ -90,17 +90,21 @@ order of the source.
 
 ```sml
 val rename : {id : string, scope : HsModules.scope, defOf : string -> HsModules.def option, language : HsLanguage.t,
-              fieldsOf : string -> string list option}
+              fieldsOf : string -> string list option, withheld : HsModules.entity list}
              -> HsAst.module -> renamed
 ```
 
-`rename {id, scope, defOf, language, fieldsOf} m` renames the module
-`m` of identity `id`, whose scope is `scope`, read under `language`.
+`rename {id, scope, defOf, language, fieldsOf, withheld} m` renames
+the module `m` of identity `id`, whose scope is `scope`, read under
+`language`.
 
 `defOf` gives the definition of every entity of the program by
 [`HsModules.key`](../sig/HS_MODULES.md#val-key), and `fieldsOf` the fields' names of a constructor
 declared with fields, in order, by its key (HsModules.recordFields),
-NONE for any other.
+NONE for any other. `withheld` is what the Prelude exports where the
+module's language leaves out its implicit import (NoImplicitPrelude),
+else nothing: the error of a name not in scope that is one of these
+gives the hint of ImplicitPrelude (the haskell2010 roadmap's D11).
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -109,6 +113,7 @@ NONE for any other.
 | <a name="fld-rename.defof"></a>`defOf` | `string -> HsModules.def option` |  |
 | <a name="fld-rename.language"></a>`language` | `HsLanguage.t` |  |
 | <a name="fld-rename.fieldsof"></a>`fieldsOf` | `string -> string list option` |  |
+| <a name="fld-rename.withheld"></a>`withheld` | `HsModules.entity list` |  |
 
 ### <a name="val-topfixities"></a>`topFixities`
 

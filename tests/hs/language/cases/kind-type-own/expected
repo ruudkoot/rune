@@ -1,0 +1,7 @@
+Main.hs:8:20: error: `Type` in a kind, Main's `Type`, a type and not Data.Kind's `Type`, the kind of types
+hint: `DataKinds` would allow it, which rhc does not support
+Main.hs:8:28: error: `Type` in a kind, Main's `Type`, a type and not Data.Kind's `Type`, the kind of types
+hint: `DataKinds` would allow it, which rhc does not support
+Main.hs:10:18: error: `Type` in a kind, Main's `Type`, a type and not Data.Kind's `Type`, the kind of types
+hint: `DataKinds` would allow it, which rhc does not support
+status 1

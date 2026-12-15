@@ -102,21 +102,31 @@ struct
      modules = ["Array", "Char", "Complex", "CPUTime", "Directory", "IO", "Ix", "List", "Locale", "Maybe", "Monad",
                 "Numeric", "Random", "Ratio", "System", "Time"]}
 
+  (* the directory of the C ABI's profiles (the haskell2010 roadmap's
+     M16b), share/rhc/ffi/LAYOUT, whose module ForeignProfile gives the
+     representation of each C type of Foreign.C.Types and the sizes of
+     Foreign.Storable's pointers: its source's directory is the profile's
+     (`sources`) *)
+  val ffi = "ffi"
+
   (* Haskell 2010's, share/rhc/haskell2010, read under 2010's language:
      its roles' modules are the ones its Prelude's code imports (T10:7543,
      8422; D23). Its modules join `modules` as the roadmap's M12 to M16 write
      them: the four printed modules (M12), the nine continuing ones (M13),
-     Data.Bits, Data.Int and Data.Word (M14), and Data.String,
-     OverloadedStrings' class, which is no module of the Report (M22c); of
-     the runtime layer it takes 2010's part too, hidden as the rest *)
+     Data.Bits, Data.Int and Data.Word (M14), Data.String, OverloadedStrings'
+     class, which is no module of the Report (M22c), and Data.Kind, the name
+     of the kind of types, which is none either (M19g); of the runtime layer
+     it takes 2010's part too, hidden as the rest, and of the profile's
+     directory ForeignProfile, hidden too (M16b) *)
   val haskell2010 : descriptor =
     {names = {prefix = "haskell2010", prelude = "Prelude", text = "PreludeText", ix = "Data.Ix", ratio = "Data.Ratio",
               builtin = "PreludeBuiltin"},
      language = HsLanguage.ofEdition HsLanguage.Haskell2010,
-     sources = [{dir = "haskell2010", modules = NONE}, {dir = runtime, modules = SOME (runtimeCommon @ ["PreludeRuntime2010"])}],
-     hidden = #hidden haskell98 @ ["PreludeRuntime2010"], leaves = leaves2010,
+     sources = [{dir = "haskell2010", modules = NONE}, {dir = runtime, modules = SOME (runtimeCommon @ ["PreludeRuntime2010"])},
+                {dir = ffi, modules = SOME ["ForeignProfile"]}],
+     hidden = #hidden haskell98 @ ["PreludeRuntime2010", "ForeignProfile"], leaves = leaves2010,
      modules = ["Control.Monad", "Data.Array", "Data.Bits", "Data.Char", "Data.Complex", "Data.Int", "Data.Ix",
-                "Data.List", "Data.Maybe", "Data.Ratio", "Data.String", "Data.Word", "Numeric", "System.Environment",
+                "Data.Kind", "Data.List", "Data.Maybe", "Data.Ratio", "Data.String", "Data.Word", "Numeric", "System.Environment",
                 "System.Exit", "System.IO", "System.IO.Error"]}
 
   (* the program's library *)
@@ -143,15 +153,97 @@ struct
 
   fun isLibrary id = HsLibraryNames.isLibrary (names (), id)
 
+  (* ---- the C ABI's profile (the haskell2010 roadmap's M16b) ---- *)
+
+  (* --ffi-profile=P, Rune's targets' names (docs/ffi/layout.md), each the
+     layout of ffi/targets that is its directory under share/rhc/ffi; and
+     `native`, the host's, the default *)
+  val profiles = [("linux32", "linux-x86"), ("windows32", "windows-x86"), ("windows64", "windows-x86_64"),
+                  ("aarch64", "linux-aarch64"), ("ppc64", "linux-ppc64")]
+  val profileNames = "native" :: List.map #1 profiles
+  val profile = ref "native"
+
+  (* the layouts by the host's facts (RuneForeign.abiFacts): its
+     architecture, whether char is signed, and the sizes of char, short,
+     int, long, long long, a pointer, wchar_t, float, double and _Bool *)
+  val layouts =
+    [("linux-x86_64", "x86_64", true, [1, 2, 4, 8, 8, 8, 4, 4, 8, 1]),
+     ("windows-x86_64", "x86_64", true, [1, 2, 4, 4, 8, 8, 2, 4, 8, 1]),
+     ("linux-x86", "x86", true, [1, 2, 4, 4, 8, 4, 4, 4, 8, 1]),
+     ("windows-x86", "x86", true, [1, 2, 4, 4, 8, 4, 2, 4, 8, 1]),
+     ("linux-aarch64", "aarch64", false, [1, 2, 4, 8, 8, 8, 4, 4, 8, 1]),
+     ("linux-ppc64", "powerpc64", false, [1, 2, 4, 8, 8, 8, 4, 4, 8, 1])]
+
+  (* the host's facts, asked once, and NONE where the VM has none *)
+  val hostFacts : {architecture : string, charSigned : bool, sizes : int list} option option ref = ref NONE
+  fun host () =
+    case !hostFacts of
+      SOME f => f
+    | NONE =>
+        let
+          val f =
+            SOME (let
+                    val {architecture, charSigned, scalars, ...} = RuneForeign.abiFacts ()
+                    fun size n = case List.find (fn {name, ...} => name = n) scalars of SOME {size, ...} => size | NONE => 0
+                  in
+                    {architecture = architecture, charSigned = charSigned,
+                     sizes = List.map size ["char", "short", "int", "long", "longLong", "pointer", "wchar", "float",
+                                            "double", "bool"]}
+                  end)
+            handle _ => NONE
+        in
+          hostFacts := SOME f; f
+        end
+
+  (* the profile's layout: a named one's, or the host's where its facts are
+     a layout's; NONE where they are none, which only a module that needs
+     ForeignProfile refuses (`sources`), so that a 2010 program with no
+     Foreign.* compiles on any host *)
+  fun layout () =
+    case List.find (fn (n, _) => n = !profile) profiles of
+      SOME (_, l) => SOME l
+    | NONE =>
+        Option.mapPartial
+          (fn {architecture, charSigned, sizes} =>
+              Option.map #1 (List.find (fn (_, a, s, z) => a = architecture andalso s = charSigned andalso z = sizes) layouts))
+          (host ())
+
+  (* the refusal of a module that needs ForeignProfile where the host's
+     facts are no layout's *)
+  fun unprofiled () =
+    let
+      val facts =
+        case host () of
+          SOME {architecture, charSigned, sizes} =>
+            "its facts, " ^ architecture ^ " with a " ^ (if charSigned then "signed" else "unsigned") ^ " char and " ^
+            String.concatWith ", " (ListPair.map (fn (n, z) => n ^ " " ^ Int.toString z)
+                                      (["char", "short", "int", "long", "long long", "pointer", "wchar_t", "float",
+                                        "double", "_Bool"], sizes)) ^
+            " bytes, are none of Rune's targets'"
+        | NONE => "the VM gives none of its facts"
+    in
+      raise RhcOptions.Usage ("the C ABI of the host, --ffi-profile=native, is none rhc knows (" ^ facts ^ "), and " ^
+                              "Haskell 2010's Foreign.* need one: name one with --ffi-profile=P, one of " ^
+                              String.concatWith ", " (List.map #1 profiles))
+    end
+
   (* the library's sources under --share, in the order a module's file is
      looked for: each directory, and whether it holds the library's module
-     of a name *)
+     of a name; the profile's directory, ffi/LAYOUT, ffi where the host's
+     facts are no layout's, whose ForeignProfile is then refused *)
   fun sources () : (string * (string -> bool)) list =
     case !share of
       SOME d =>
         List.map (fn {dir, modules} =>
-                    (OS.Path.concat (d, dir),
-                     case modules of NONE => (fn _ => true) | SOME ms => (fn m => List.exists (fn x => x = m) ms)))
+                    let
+                      fun takes m = case modules of NONE => true | SOME ms => List.exists (fn x => x = m) ms
+                    in
+                      if dir <> ffi then (OS.Path.concat (d, dir), takes)
+                      else
+                        case layout () of
+                          SOME l => (OS.Path.concat (OS.Path.concat (d, dir), l), takes)
+                        | NONE => (OS.Path.concat (d, dir), fn m => takes m andalso unprofiled ())
+                    end)
           (#sources (!current))
     | NONE => []
 

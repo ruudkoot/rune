@@ -6,7 +6,8 @@ the family was built on them, on the haskell2010 campaign's branch
 `h10i-v`: the eleven primitives, their C, the image refusal, the null page,
 the heap guard, the elaborator's refusal and the annotation `allowAddress`
 (*What was built*, near the end). The interpreter's door itself, the file
-of rhc's that takes the annotation, is rhc's M16.** The owner
+of rhc's that takes the annotation, `src/rhc/address.sml`, was built by
+rhc's M16a.** The owner
 took D29's A on 2026-11-24 ([the haskell2010 roadmap](../plans/language/haskell2010.md),
 D29 and M16): a Haskell 2010 `Ptr` is a raw address, reached through a
 trusted address-level primitive family for rhc's Core alone. That changes the
@@ -123,7 +124,7 @@ the Report says C must not dereference (D30).
 |---|---|---|
 | rhc's compiled code | the Mid text of rhc's FFI family names the primitives, as E10's family names `foreign` | allowed: the one client the decision names |
 | Haskell source compiled by rhc | only through the 2010 library's Foreign.* and `foreign import`: a signature with no binding declares a primitive in rhc's library alone (`src/rhc/library.sml`, I5), so a program's module cannot name one | allowed: this is the Report's model, `peek` on any `Ptr`, the same as GHC's |
-| rhc's Core interpreter (D33's (ii)) | SML: `bin/rhc Main.hs` runs `CoreInterp`, which M16 gives the family over its own calls | one door, below |
+| rhc's Core interpreter (D33's (ii)) | SML: `bin/rhc --language=haskell2010 Main.hs` runs `CoreInterp`, which M16 gives the family over its own calls | one door, below |
 | SML programs and libraries | `_prim "address_..."` | refused by the elaborator, `--allow-prim` or not; a program's unit annotated `allowAddress` let through, for the interpreter's door (both built) |
 | Mid text (`tests/ir`, `MidText`) | by name | allowed: Mid is the compiler's representation, not a language programs are written in |
 | bytecode written otherwise (rasm, an edited `.rbc`) | by index | not refused, and the review says so: Rune trusts the bytecode it loads, checking types (`vm_fatal`) and never intent, and the probe shows that `foreign` already reaches any address; a load-time refusal would be a check one edited byte removes |
@@ -150,8 +151,8 @@ at the owner's word (2026-12-07). Like `allowPrim`, the
 annotation is a wall against accident and drift, not against a build that
 asks for it.
 
-**The interpreter's door** (the annotation built; the file and
-`CoreInterp`'s use of it are rhc's, M16's). `CoreInterp` is in
+**The interpreter's door** (built: the annotation, and in rhc's M16a the
+file and `CoreInterp`'s use of it). `CoreInterp` is in
 `lib/language/haskell`, a
 library, which may not name a primitive. Proposed: one file of rhc's program
 build, `src/rhc/address.sml`, the one unit of the tree annotated
@@ -164,6 +165,14 @@ output under both. The alternatives are worse: a Basis structure
 prefix is how a reader tells them apart and not a wall"
 (`lib/basis/library.build`); a library under `lib/` with a friends-only
 header could hold the `_prim`, but only by an exception to AGENTS.md's rule.
+As built, the record is `RhcAddress.door`, of the type `CorePrimFfi.door`:
+the eleven primitives with `foreign` and `foreign_callback`, Rune's
+`RuneForeign` types, which `rhc.build` annotates `allowAddress` and
+`RhcMain`'s `interpret` gives `CorePrimFfi.openDoor` before `CoreInterp`
+runs. `CoreInterp` runs the family's Core primitives through
+`CorePrimFfi`'s interpreter half, which calls the record; without it, as in
+a library's use of `CoreInterp`, a primitive of the family raises an
+IOError that names the door.
 
 ## What can go wrong
 
@@ -322,7 +331,9 @@ owner took to the five questions below (2026-12-06).
 
 rhc's side, the Core primitives over the family, Foreign.* and the
 interpreter's door (its file, annotated `allowAddress`, and `CoreInterp`'s
-use of it), is M16's.
+use of it), is the haskell2010 roadmap's M16: its first part, M16a, built
+the primitives, the door, `Foreign.Ptr`, `Foreign.Storable` and
+`Foreign.Marshal.Alloc` ([rhc.md](../rhc.md), *Pointers and memory*).
 
 ## For the owner
 
@@ -330,8 +341,8 @@ The owner's answers, taken on 2026-12-06 as part of the family: "d29
 questions as proposed, go", each proposal below as it stands, and each
 built with the family.
 
-1. **The interpreter's door** (built: the annotation; the file is rhc's
-   M16): one file of rhc's own build, annotated `allowAddress`, handed to
+1. **The interpreter's door** (built: the annotation, and the file in
+   rhc's M16a): one file of rhc's own build, annotated `allowAddress`, handed to
    `CoreInterp` (proposed); or a Basis structure; or a library under `lib/`
    with an exception to AGENTS.md. Taken: the proposal. AGENTS.md's rule
    that no library takes the annotation was written at the owner's word
