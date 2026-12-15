@@ -716,6 +716,7 @@ printed one in both editions (`share/rhc/haskell98/overlay.tsv`'s `ov.numeric.fl
 exponent, so the result is the printed code's wherever that has no leading zero: of the sweep, the 23 alone move.
 R157's `mDn = b` stands, so a power of two from `2^p` up keeps the code's digits. 2010's 38.1 gives `n >= 1`,
 `x = 0.d1d2...dn * (base**e)` and `0 <= di <= base-1`, and no `d1 /= 0` (T10:16006-16017); its Numeric is 98's code,
-as `provenance.tsv` says, with base 4.3's estimate, the code of the library whose documentation 38 is.
+as `provenance.tsv` says, with base 4.3's estimate, the code of the library whose documentation 38 is, and base's
+`([0],0)` at 0, where 98's code, which 98 mode keeps, gives `([],0)` (the owner's word of 2026-12-15; 2010's R163).
 Rows: `lib.r.numeric.floattodigits.d1`, `lib.r.numeric.floattodigits.shortest`, `lib.numeric.floattodigits`
 (`lang/lib.r.numeric.floattodigits.d1_estimate`, the 23 against GHC's digits).

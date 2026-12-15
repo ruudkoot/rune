@@ -199,5 +199,14 @@ library is base's, whose documentation 38 is: rhc's Numeric of 2010 is 98's code
 ``(lx * 8651) `quot` 28738`` (`provenance.tsv`, `GHC/Float.lhs:635-637`), and base gives no leading zero. So rhc gives
 the same digits in both editions, by the owner's word of 2026-12-15 ("fix floatToDigits B"): `2^-1070` is `([8],-322)`
 and `8.0e-323`, as GHC 9.4.7 gives. 98's `d1 /= 0` row is no clause of 2010 (`lib.r.numeric.floattodigits.d1.h2010`,
-Removed). The argument and the oracles are in `tests/hs/readings.md`, R163. Rows:
+Removed). The argument and the oracles of the estimate are in `tests/hs/readings.md`, R163.
+
+2010's `floatToDigits` is base's at 0 too, by the owner's word of 2026-12-15 ("switch to base's ([0],0) as that seems
+to match the 2010 text"): 38.1's `n >= 1` is of every `x >= 0`, and base 4.3 gives `([0],0)` at 0
+(`GHC/Float.lhs:586`), where 98's code gives `([],0)`, `n = 0`, which 98 mode keeps (its 14.1 has `n >= 0`). rhc's
+Numeric of 2010 takes base's equation, and with it formatRealFloat's two cases of 0 in the exponent format
+(`GHC/Float.lhs:505,512`, `provenance.tsv`), so that 0 and -0 show in every format as they did, and as GHC 9.4.7
+shows them under the 2010 shim (`lang/lib.r.numeric.signed.float.h2010_zero`); `floatToDigits` of 0 and -0 is
+`([0],0)` in each base, as GHC 9.4.7 gives over its base (`lang/lib.r.numeric.floattodigits.n.h2010_zero`). 98's
+`([],0)` row is no clause of 2010 (`lib.r.numeric.floattodigits.zero.h2010`, Removed). Rows:
 `lib.r.numeric.floattodigits.shortest.h2010`, `lib.numeric.floattodigits.h2010`.
