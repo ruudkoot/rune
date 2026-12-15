@@ -241,7 +241,10 @@ struct
        part (of a compiler's compiles, by its name), what a compiler and a
        way need, and which programs bin/rune-suite selects;
      - `pending`: why a program's jobs are listed and not run, if they are
-       (rhc's, while the rows they test are Planned: tests/runner/hsconformance.sml) *)
+       (rhc's, while the rows they test are Planned: tests/runner/hsconformance.sml);
+     - `requires`: the capabilities a program's job of a kind (`compile/C`,
+       `lang/WAY`, ...) runs only with, which a run without them skips
+       (rhc's runs of a permission refusal, NAME.err.perm: unprivileged) *)
   type suite =
     {group : string, lang : string, errors : string, accept : string option,
      suffixes : string list, mains : string list, compilers : compiler list, errorCompilers : compiler list,
@@ -253,6 +256,7 @@ struct
      needs : string -> Run.command Test.tree -> Run.command Test.tree,
      wayNeeds : way -> Run.command Test.tree -> Run.command Test.tree,
      selected : string -> string -> bool, pending : program -> string option,
+     requires : string -> program -> string list,
      programTags : string -> program -> string list}
 
   (* a job's path in a suite's group *)
@@ -490,7 +494,8 @@ struct
       (* a program's job of a kind (compile/C, errors/C, errors/typecheck,
          lang/WAY, lang/typecheck, accept), with the program's own tags: a
          suite whose groups carry no tier gives each program its own *)
-      fun job kind p t = tagged (#programTags s kind p) (held p t)
+      fun job kind p t =
+        tagged (#programTags s kind p) (held p (case #requires s kind p of [] => t | cs => Test.requires cs t))
       (* the programs checked with the suite's command; not for a compiler
          of bin/rune-suite's *)
       fun typecheckTests accepts programs =
@@ -550,7 +555,7 @@ struct
      typecheck = SOME "bin/rune --typecheck-only", stackDone = true, components = runeComponents,
      compileTags = tier, errorTags = errorTags, typecheckTags = ["check", "test"],
      wayTags = wayTags, needs = needs, wayNeeds = wayNeeds, selected = selectedName, pending = fn _ => NONE,
-     programTags = programTiers}
+     requires = fn _ => fn _ => [], programTags = programTiers}
 
   fun tests () = tree rune
 end
