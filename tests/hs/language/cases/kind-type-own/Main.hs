@@ -7,5 +7,8 @@ data Type = Type
 
 newtype Wrap (f :: Type -> Type) a = Wrap (f a)
 
+three :: (Int :: Type)
+three = 3
+
 main :: IO ()
 main = return ()

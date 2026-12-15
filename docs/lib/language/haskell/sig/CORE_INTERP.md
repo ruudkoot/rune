@@ -36,10 +36,11 @@ forced again; a suspension forced under its own evaluation raises
 bound of the interpreter's and not the host's.
 
 A foreign call (Haskell 2010's chapter 8, CorePrimFfi) is made through
-RuneForeign, and a callback C makes during it runs its Haskell function
-in a machine of its own above the call's, sharing the heap, the steps
-and the bound of the depth: what it raises the call raises once C has
-returned, as the compiled program's trampoline does (D31).
+rhc's door to the VM's own primitives (src/rhc/address.sml, D29), and
+a callback C makes during it runs its Haskell function in a machine of
+its own above the call's, sharing the heap, the steps and the bound of
+the depth: what it raises the call raises once C has returned, as the
+compiled program's trampoline does (D31).
 
 ## Interface
 

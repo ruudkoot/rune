@@ -181,7 +181,10 @@ struct
 
   (* ---- types of the source ---- *)
 
+  (* a type without its parentheses, and without its kind signature
+     (KindSignatures), which the kinds checked already *)
   fun strip (A.T (_, A.TParen t)) = strip t
+    | strip (A.T (_, A.TSig (t, _))) = strip t
     | strip t = t
 
   (* the head of an application of the source and its arguments *)
@@ -204,6 +207,7 @@ struct
     | A.TList a => tyNames (a, acc)
     | A.TTuple ts => List.foldl tyNames acc ts
     | A.TParen t => tyNames (t, acc)
+    | A.TSig (t, _) => tyNames (t, acc)
     | A.TVar _ => acc
     | A.TForall (_, c, t) => tyNames (t, case c of SOME c => tyNames (c, acc) | NONE => acc)
     | A.TSeq items =>
@@ -351,6 +355,7 @@ struct
         | A.TList t => go (t, acc)
         | A.TTuple ts => List.foldl go acc ts
         | A.TParen t => go (t, acc)
+        | A.TSig (t, _) => go (t, acc)
         | A.TForall (_, c, t) => go (t, case c of SOME c => go (c, acc) | NONE => acc)
         (* type operators, which HsFixity resolved before (TypeOperators) *)
         | A.TSeq items => List.foldl (fn (A.TA t, acc) => go (t, acc) | (_, acc) => acc) acc items
@@ -1002,11 +1007,49 @@ struct
           (* DefaultSignatures: a default method's own signature, the
              method's type with a context of its own, which may constrain
              the class's variables; kept beside the method's, by its key and
-             " default" *)
-          fun defaultSig (A.D ({span = sp, ...}, A.DDefaultSig (vs, c, t))) =
+             " default". M24b: its `forall` binds its own variables, as a
+             method's does; its own variables are numbered as its method's,
+             each as the method's that stands where it does in the two
+             types, as HsInfer numbers them, so that an instance's record
+             of the default's variables names them alike *)
+          fun defaultSig (A.D ({span = sp, ...}, A.DDefaultSig (vs, c0, t0))) =
                 let
-                  val {vars, preds, ty} = typeSig {fixed = ListPair.zip (names, as_), context = c, ty = t, span = sp}
-                  val scheme = T.quantify (avs @ vars, (T.IsIn (id, as_) :: preds, ty))
+                  val (binders, c, t) =
+                    case (c0, t0) of
+                      (NONE, A.T (_, A.TForall (bs, c', t'))) => (SOME (List.map text bs), c', t')
+                    | _ => (NONE, c0, t0)
+                  val () =
+                    case binders of
+                      SOME bs => (case List.find (fn b => List.exists (fn n => n = b) names) bs of
+                                    SOME b => refuse (sp, "the `forall` of a default signature binds its class's variable `" ^
+                                                          b ^ "`")
+                                  | NONE => ())
+                    | NONE => ()
+                  val {preds, ty, named, ...} =
+                    typeSigWith {fixed = ListPair.zip (names, as_), context = c, ty = t, span = sp, binders = binders,
+                                 scoped = [], lifted = false}
+                  val nc = length names
+                  fun walk (a, b, acc) =
+                    case (a, T.prune b) of
+                      (T.TGen i, T.TVar tv) =>
+                        if i >= nc andalso List.exists (fn (_, w) => T.tvEq (w, tv)) named
+                           andalso not (List.exists (fn (i', (_, w)) => i' = i orelse T.tvEq (w, tv)) acc)
+                        then acc @ [(i, valOf (List.find (fn (_, w) => T.tvEq (w, tv)) named))]
+                        else acc
+                    | (T.TAp (f, x), T.TAp (g, y)) => walk (x, y, walk (f, g, acc))
+                    | _ => acc
+                  fun schemeOf (T.Forall (_, (_, mty))) =
+                    let
+                      (* the method's own variables in its order *)
+                      val first =
+                        List.map #2 (List.foldl (fn (x as (i, _), acc) =>
+                                                   let val (lo, hi) = List.partition (fn (j, _) => j < i) acc in lo @ [x] @ hi end)
+                                       [] (walk (mty, ty, [])))
+                      val rest = List.filter (fn (_, w) => not (List.exists (fn (_, w') => T.tvEq (w, w')) first)) named
+                      val own = first @ rest
+                    in
+                      (T.quantifyInOrder (avs @ List.map #2 own, (T.IsIn (id, as_) :: preds, ty)), List.map #1 own)
+                    end
                 in
                   List.app (fn v =>
                               case M.find (!methods, T.idKey (nameOf v)) of
@@ -1016,6 +1059,7 @@ struct
                                                 "` (cls.default.sig)")
                                   else
                                     let
+                                      val (scheme, ownNames) = schemeOf own
                                       val (_, a) = T.freshInst own
                                       val (_, b) = T.freshInst scheme
                                     in
@@ -1025,9 +1069,11 @@ struct
                                       methods := M.insert (!methods, T.idKey (nameOf v) ^ " default",
                                                            {id = nameOf v, class = id, scheme = scheme});
                                       (* M24: under ScopedTypeVariables, its
-                                         class's variables over its default *)
+                                         class's variables over its default;
+                                         M24b: and its `forall`'s *)
                                       if HsLanguage.has (languageOf module, HsLanguage.ScopedTypeVariables) then
-                                        methodScopes := M.insert (!methodScopes, T.idKey (nameOf v) ^ " default", names)
+                                        methodScopes := M.insert (!methodScopes, T.idKey (nameOf v) ^ " default",
+                                                                  names @ (if isSome binders then ownNames else []))
                                       else ()
                                     end
                               | NONE => refuse (sp, "the default signature of `" ^ text v ^ "` is of no method of `" ^
@@ -1118,6 +1164,7 @@ struct
         | A.TList t => go (t, acc)
         | A.TTuple ts => List.foldl go acc ts
         | A.TParen t => go (t, acc)
+        | A.TSig (t, _) => go (t, acc)
         | A.TForall (_, c, t) => go (t, case c of SOME c => go (c, acc) | NONE => acc)
         | A.TSeq items => List.foldl (fn (A.TA t, acc) => go (t, acc) | (_, acc) => acc) acc items
     in

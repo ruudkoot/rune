@@ -1,0 +1,3 @@
+Main.hs:6:9: error: the signature's context names `a`, which its type does not: an ambiguous type (4.3.4)
+hint: `AllowAmbiguousTypes` would allow it: {-# LANGUAGE AllowAmbiguousTypes #-} or -XAllowAmbiguousTypes
+status 1

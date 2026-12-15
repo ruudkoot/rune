@@ -41,6 +41,14 @@ struct
   fun qop (A.VarOp n) = name "VarOp" n
     | qop (A.ConOp n) = name "ConOp" n
 
+  (* a kind as KindSignatures writes it *)
+  fun kindText (A.K (_, x)) =
+    case x of
+      A.KStar => "*"
+    | A.KFun (k1, k2) => kindText k1 ^ " -> " ^ kindText k2
+    | A.KParen k => "(" ^ kindText k ^ ")"
+    | A.KCon n => nameText n
+
   fun ty (A.T (a, x)) =
     case x of
       A.TVar v => leafLine (a, "TVar " ^ nameText v)
@@ -50,6 +58,7 @@ struct
     | A.TList t => line (a, "TList", fn () => ty t)
     | A.TTuple ts => line (a, "TTuple", fn () => List.app ty ts)
     | A.TParen t => line (a, "TParen", fn () => ty t)
+    | A.TSig (t, k) => line (a, "TSig " ^ kindText k, fn () => ty t)
     | A.TForall (bs, c, t) =>
         line (a, "TForall " ^ String.concatWith " " (List.map nameText bs), fn () => (context c; ty t))
     | A.TSeq items => line (a, "TSeq", fn () => List.app (fn A.TA t => ty t | A.TO q => qop q) items)
@@ -107,6 +116,7 @@ struct
     | A.EParComp (e, bs) =>
         line (a, "EParComp", fn () => (exp e; List.app (fn qs => line (A.noAnn, "branch", fn () => List.app stmt qs)) bs))
     | A.EPostfixSec (e, q) => line (a, "EPostfixSec", fn () => (exp e; qop q))
+    | A.EPrefixNeg e => line (a, "EPrefixNeg", fn () => exp e)
     | A.EPun => leafLine (a, "EPun")
     | A.ERecWild => leafLine (a, "ERecWild")
     | A.ETyApp (e, t) => line (a, "ETyApp", fn () => (exp e; case t of SOME t => ty t | NONE => leafLine (A.noAnn, "wildcard")))
@@ -179,13 +189,6 @@ struct
 
   and binderText (A.Bare v) = nameText v
     | binderText (A.Kinded (_, v, k)) = "(" ^ nameText v ^ " :: " ^ kindText k ^ ")"
-
-  and kindText (A.K (_, x)) =
-    case x of
-      A.KStar => "*"
-    | A.KFun (k1, k2) => kindText k1 ^ " -> " ^ kindText k2
-    | A.KParen k => "(" ^ kindText k ^ ")"
-    | A.KCon n => nameText n
 
   and decl (A.D (a, x)) =
     case x of

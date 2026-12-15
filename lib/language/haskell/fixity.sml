@@ -387,6 +387,7 @@ struct
     | A.TList t => A.T (a, A.TList (ty t))
     | A.TTuple ts => A.T (a, A.TTuple (List.map ty ts))
     | A.TParen t => A.T (a, A.TParen (ty t))
+    | A.TSig (t, k) => A.T (a, A.TSig (ty t, k))
     | A.TForall (bs, c, t) => A.T (a, A.TForall (bs, tyOpt c, ty t))
     | _ => A.T (a, x)
 

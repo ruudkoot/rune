@@ -254,8 +254,9 @@ struct
 
   exception Escape of T.meta ref * T.ty
 
-  (* the top-level binders a restriction left monomorphic, by their variables *)
-  val monoOwners : (int * string) list ref = ref []
+  (* the binders a restriction left monomorphic, by their variables, with
+     the module of the binding that restricts their group (M27's hint) *)
+  val monoOwners : (int * string * string) list ref = ref []
 
   fun watch (r, t) =
     (if containsRigidDeeper (t, T.metaLevel r) then raise Escape (r, t) else ();
@@ -282,13 +283,15 @@ struct
              let val (x, y) = showTypes (T.zonk a, T.zonk b)
              in raise Fail (span, what ^ ": the type `" ^ x ^ "` would contain itself, as `" ^ y ^ "` (an infinite type)") end
          | Escape (r, t) =>
-             raise Fail (span, what ^ ": " ^
-                               (case List.find (fn (id, _) => id = T.metaId r) (!monoOwners) of
-                                  SOME (_, owner) => "the type of `" ^ owner ^ "`, which the monomorphism restriction keeps " ^
-                                                     "monomorphic (4.5.5), would be `" ^ T.show (T.zonk t) ^ "`, a variable of a signature"
-                                | NONE => "the type `" ^ T.show (T.zonk t) ^ "` holds a variable of a signature, which would escape " ^
-                                          "its scope") ^
-                               ": the binding is less polymorphic than its signature says")
+             (case List.find (fn (id, _, _) => id = T.metaId r) (!monoOwners) of
+                SOME (_, owner, h) =>
+                  raise Fail (span, hinted (h, what ^ ": the type of `" ^ owner ^ "`, which the monomorphism restriction keeps " ^
+                                               "monomorphic (4.5.5), would be `" ^ T.show (T.zonk t) ^ "`, a variable of a signature" ^
+                                               ": the binding is less polymorphic than its signature says",
+                                            HsLanguage.One "NoMonomorphismRestriction"))
+              | NONE =>
+                  raise Fail (span, what ^ ": the type `" ^ T.show (T.zonk t) ^ "` holds a variable of a signature, which would escape " ^
+                                    "its scope: the binding is less polymorphic than its signature says"))
 
   (* ---- types equal, and the dictionary of a predicate ---- *)
 
@@ -957,11 +960,16 @@ struct
       [] ws
 
   (* defaulting what must be: the ambiguous, and at the end of a module *)
-  fun defaultAll (ws : wanted list, why) : unit = defaultWith (ws, why, NONE)
+  fun defaultAll (ws : wanted list, why) : unit = defaultWith (ws, why, NONE, fn _ => "")
 
-  (* `defaultWith (ws, why, message)`: as defaultAll, with `message` for
-     what no default resolves, where it is given *)
-  and defaultWith (ws : wanted list, why, message : (wanted list -> string) option) : unit =
+  (* the same, a refusal's message followed by what `after` says of its
+     predicates (Rule 2's hint, M27) *)
+  and defaultHinted (ws : wanted list, why, after : wanted list -> string) : unit = defaultWith (ws, why, NONE, after)
+
+  (* `defaultWith (ws, why, message, after)`: as defaultAll, with `message`
+     for what no default resolves, where it is given, and `after` of the
+     predicates after a refusal's message *)
+  and defaultWith (ws : wanted list, why, message : (wanted list -> string) option, after : wanted list -> string) : unit =
     let
       (* a predicate of another form than one type a variable heads (of a
          class of several parameters, or deferred at a constructor, the
@@ -972,12 +980,12 @@ struct
       val blocked = List.concat (List.map (fn {pred, ...} => T.predMetas pred) others)
       val () =
         if null (!errors) then
-          List.app (fn {pred, span, origin, binding, ...} =>
+          List.app (fn (w as {pred, span, origin, binding, ...}) =>
                       once (span, "the predicate `" ^ showPreds [pred] ^ "`" ^
                                   (if origin = "" then "" else ", which " ^ origin ^ " needs" ^
                                                                (if binding = "" then "" else " in `" ^ binding ^ "`")) ^
                                   ", is ambiguous" ^ why ^ ": no instance holds it yet, and its type variables are not " ^
-                                  "the binding's, so nothing will"))
+                                  "the binding's, so nothing will" ^ after [w]))
             others
         else ()
     in
@@ -987,7 +995,7 @@ struct
          else if not (null (!errors)) then ()     (* an ambiguity is most often another error's *)
          else
            err (#span (hd group),
-                case message of SOME f => f group | NONE =>
+                (case message of SOME f => f group | NONE =>
                 (case List.foldl (fn ({origin, ...} : wanted, acc) => if origin = "" orelse List.exists (fn o' => o' = origin) acc then acc
                                                                        else acc @ [origin]) [] (List.rev group) of
                    [] => ""
@@ -999,7 +1007,7 @@ struct
                 ", is ambiguous" ^ why ^
                 (case #binding (hd group) of "" => "" | b => " (in `" ^ b ^ "`)") ^
                 ", and no default resolves it (4.3.4: a numeric class among its classes, all of them standard, and a type of " ^
-                "the default list an instance of each)"))
+                "the default list an instance of each)") ^ after group))
       (byHead ws)
     end
 
@@ -1023,6 +1031,11 @@ struct
 
   val locals : vbind M.map ref = ref M.empty
   val unitValues : vbind M.map ref = ref M.empty
+
+  (* M27: the let-bound binders of the modules under MonoLocalBinds, by
+     key, each with its module where its type is not closed (GHC's
+     NonClosedLet, not type-closed) and "" where it is (`groupsOf`) *)
+  val openLets : string M.map ref = ref M.empty
 
   fun localName k =
     let
@@ -1187,9 +1200,11 @@ struct
             [] => ()
           | v :: _ =>
               raise Fail (case ctx of SOME (A.T ({span, ...}, _)) => span | NONE => HsSource.noSpan,
-                          "the signature's context names `" ^ v ^ "`, which its type does not" ^
-                          (if !dependent then ", nor do the context's functional dependencies determine it from the type's"
-                           else "") ^ ": an ambiguous type (4.3.4)")
+                          hinted (!home,
+                                  "the signature's context names `" ^ v ^ "`, which its type does not" ^
+                                  (if !dependent then ", nor do the context's functional dependencies determine it from the type's"
+                                   else "") ^ ": an ambiguous type (4.3.4)",
+                                  HsLanguage.One "AllowAmbiguousTypes"))
     in
       {scheme = {vars = length all, ctx = preds, ty = K.convert (#tycons (!genv), var) t}, names = all,
        kinds = List.map (fn n => case M.find (!vars, n) of SOME k => T.defaultKind k | NONE => T.KStar) all,
@@ -1426,6 +1441,14 @@ struct
   fun bhome b = case b of FunB {home, ...} => home | PatB {home, ...} => home
   fun bname b = case b of FunB {name, ...} => name | PatB {vars = v :: _, ...} => v
                         | PatB {pat = A.P (a, _), ...} => A.Name (a, {qual = "", name = "_"})
+
+  (* M27: a pattern binding restricts its group (Rule 1, 4.5.5), where it
+     is not explicitly typed, only in a module with the restriction: under
+     NoMonomorphismRestriction none does (D10, by the binding's module) *)
+  fun restricts b =
+    case b of
+      PatB {home, ...} => HsLanguage.has (languageOf home, HsLanguage.MonomorphismRestriction)
+    | FunB _ => false
 
   fun sortStrings xs =
     let
@@ -1943,10 +1966,17 @@ struct
                        else List.app (fn v => case M.find (sigs, nameKey v) of
                                                 SOME (s, _, _) =>
                                                   if null (#ctx s) then ()
-                                                  else err (nameSpan v, "a signature with a context for `" ^ nameText v ^
-                                                                        "`, which a pattern binding that is not simple binds: its " ^
-                                                                        "constrained variables stay monomorphic, whatever the " ^
-                                                                        "signature (4.5.5, R19)")
+                                                  else if restricts b then
+                                                    err (nameSpan v, "a signature with a context for `" ^ nameText v ^
+                                                                     "`, which a pattern binding that is not simple binds: its " ^
+                                                                     "constrained variables stay monomorphic, whatever the " ^
+                                                                     "signature (4.5.5, R19)")
+                                                  (* M27: under NoMonomorphismRestriction too *)
+                                                  else
+                                                    err (nameSpan v, "a signature with a context for `" ^ nameText v ^
+                                                                     "`, which a pattern binding that is not simple binds: rhc " ^
+                                                                     "takes no context there, the binding's group having one " ^
+                                                                     "context, its own (R19, R21)")
                                               | NONE => ()) vars
                    | _ => ())
           bs
@@ -2058,6 +2088,49 @@ struct
          makes a dependency, its own binding's included; in a group with a
          binding of Haskell 98 it is monomorphic (R21(c)) *)
       fun assumedIn group = if List.all relaxed group then fn k => M.member (sigs, k) else fn _ => false
+      (* M27: MonoLocalBinds, by the binding's module (GHC's
+         decideGeneralisationPlan and isClosedBndrGroup): a local group is
+         generalised only where each variable it names, its own binders
+         aside, is closed: imported, of another module, or bound by a `let`
+         or `where` whose binder's type is closed (`openLets`); a variable
+         of an argument, a lambda, a case alternative, a generator or a
+         statement (Mono), or of a group still inferred (Rec), is not *)
+      fun monoLocal b = HsLanguage.has (languageOf (bhome b), HsLanguage.MonoLocalBinds)
+      fun closedGroup group =
+        let
+          val own = List.concat (List.map bkeys group)
+          fun closedIn m k =
+            List.exists (fn k' => k' = k) own orelse
+            (case (case M.find (!locals, k) of NONE => M.find (!unitValues, k) | found => found) of
+               SOME (Poly _) => (case M.find (!openLets, k) of SOME h => h <> m | NONE => true)
+             | SOME _ => false
+             | NONE => true)
+        in
+          List.all (fn b => List.all (closedIn (bhome b)) (freeVars b)) group
+        end
+      (* a binder of such a module is type-closed (GHC's tcExtendLetEnv)
+         where its scheme has no free variable, of a meta or of an enclosing
+         signature, and its group was closed or it has a signature *)
+      fun closedTy t =
+        case T.repr t of
+          T.TMeta _ => false
+        | T.TRigid _ => false
+        | T.TAp (a, b) => closedTy a andalso closedTy b
+        | _ => true
+      fun typeClosed (b, closed) =
+        List.app (fn k =>
+                    let
+                      val v = if top then M.find (!unitValues, k) else M.find (!locals, k)
+                      val tc = (closed orelse M.member (sigs, k)) andalso
+                               (case v of
+                                  SOME (Poly {ctx, ty, ...}) => closedTy ty andalso List.all (fn {tys, ...} => List.all closedTy tys) ctx
+                                | _ => false)
+                    in
+                      openLets := M.insert (!openLets, k, if tc then "" else bhome b)
+                    end)
+          (bkeys b)
+      (* a signature's, before the groups that may use it *)
+      val () = List.app (fn b => if monoLocal b andalso (explicit b orelse anyRelaxed) then typeClosed (b, true) else ()) bs
       (* R21(c): a declaration group is made by binding alone (98's
          4.5.1), a signature cutting nothing but under RelaxedPolyRec
          (`deps`), and its implicitly typed bindings are
@@ -2069,8 +2142,13 @@ struct
         List.filter (not o null)
           (List.map (List.filter (fn k => List.exists (fn w => w = k) implicitKeys)) sccs)
     in
-      List.app (fn g => let val group = List.map (fn k => valOf (M.find (byKey, k))) g
-                        in implicitGroup (group, bindVar, sigOf, assumedIn group) end)
+      List.app (fn g => let
+                          val group = List.map (fn k => valOf (M.find (byKey, k))) g
+                          val closed = not (List.exists monoLocal group) orelse closedGroup group
+                        in
+                          implicitGroup (group, bindVar, sigOf, assumedIn group, top orelse closed);
+                          List.app (fn b => if monoLocal b then typeClosed (b, closed) else ()) group
+                        end)
         groups;
       List.app (fn b => if explicit b then explicitBinding (b, valOf (M.find (sigs, bkey b)), M.find (!scopes, bkey b))
                         else ()) bs
@@ -2078,12 +2156,13 @@ struct
 
   (* Rule 1 on a declaration group `bs` (4.5.5): where a binding of it
      restricts it, a pattern binding not simple or a simple one with no
-     signature, the signature of each of its explicitly typed bindings
-     (`explicit`, of `sigs`) is refused if it has a context, since none of
-     the group's constrained type variables may be generalised *)
+     signature, of a module with the restriction (`restricts`), the
+     signature of each of its explicitly typed bindings (`explicit`, of
+     `sigs`) is refused if it has a context, since none of the group's
+     constrained type variables may be generalised *)
   and restrictedGroup (bs : binding list, explicit : binding -> bool,
                        sigs : (T.scheme * string list * HsSource.span) M.map) =
-    case List.find (fn b as PatB _ => not (explicit b) | FunB _ => false) bs of
+    case List.find (fn b as PatB _ => not (explicit b) andalso restricts b | FunB _ => false) bs of
       NONE => ()
     | SOME r =>
         let
@@ -2102,9 +2181,11 @@ struct
                  case M.find (sigs, bkey b) of
                    SOME (s, names, span) =>
                      if null (#ctx s) then ()
-                     else err (span, "the signature of `" ^ nameText (bname b) ^ "`, `" ^ sigText (s, names) ^
-                                     "`, has a context, where its declaration group (4.5.1) is restricted by " ^ by ^
-                                     ": Rule 1 generalises no constrained type variable of a restricted group (4.5.5)")
+                     else err (span, hinted (bhome r,
+                                             "the signature of `" ^ nameText (bname b) ^ "`, `" ^ sigText (s, names) ^
+                                             "`, has a context, where its declaration group (4.5.1) is restricted by " ^ by ^
+                                             ": Rule 1 generalises no constrained type variable of a restricted group (4.5.5)",
+                                             HsLanguage.One "NoMonomorphismRestriction"))
                  | NONE => ()
                else ())
             bs
@@ -2210,9 +2291,12 @@ struct
   (* An implicitly typed group: inferred, then generalised, its
      constrained variables left open where Rule 1 restricts it. A signed
      variable `assumed` says of keeps the signature it has in scope, its
-     uses in the group not monomorphic (`groupsOf`). *)
+     uses in the group not monomorphic (`groupsOf`). Where not
+     `generalise` (MonoLocalBinds' group that is not closed, M27), nothing
+     is generalised: every variable is the enclosing group's, and every
+     predicate deferred to it (GHC's NoGen). *)
   and implicitGroup (bs : binding list, bindVar, sigOf : string -> (T.scheme * string list * HsSource.span) option,
-                     assumed : string -> bool) =
+                     assumed : string -> bool, generalise : bool) =
     let
       val errorsBefore = length (!errors)
       val outerBinding = !curBinding
@@ -2253,8 +2337,16 @@ struct
       val ws = solve (!wanted)
       val () = level := outer
       val () = curBinding := outerBinding
-      val restricted = List.exists (fn PatB _ => true | _ => false) bs
       fun deep r = T.metaLevel r > outer
+      (* M27: a group not generalised: its variables the enclosing group's *)
+      val () =
+        if generalise then ()
+        else
+          (List.app (fn (_, t, _) => List.app (fn r => if deep r then T.setLevel (r, outer) else ()) (T.metas t)) binders;
+           List.app (fn {pred, ...} => List.app (fn r => if deep r then T.setLevel (r, outer) else ()) (T.predMetas pred)) ws)
+      (* M27: by the module of each pattern binding (`restricts`) *)
+      val restrictedBy = if generalise then List.find restricts bs else NONE
+      val restricted = isSome restrictedBy
       val (cand, deferred) = List.partition (fn {pred, ...} => List.exists deep (T.predMetas pred)) ws
       (* M23: a variable that the dependencies determine from the
          environment's, or from none, is not generalised (Jones 2000, 6.4),
@@ -2274,7 +2366,8 @@ struct
       val (retained, deferred) =
         if restricted then
           (List.app (fn {pred, ...} => List.app (fn r => if deep r then T.setLevel (r, outer) else ()) (T.predMetas pred)) cand;
-           List.app (fn (n, t, _) => List.app (fn r => if T.metaLevel r <= outer then monoOwners := (T.metaId r, nameText n) :: !monoOwners
+           List.app (fn (n, t, _) => List.app (fn r => if T.metaLevel r <= outer then
+                                                         monoOwners := (T.metaId r, nameText n, bhome (valOf restrictedBy)) :: !monoOwners
                                                        else ()) (T.metas t))
              binders;
            ([], cand @ deferred))
@@ -2309,7 +2402,8 @@ struct
                      String.concatWith " and " (List.map (fn (m, _) => "`" ^ nameText m ^ "`") types) ^
                      ", has one context for all its variables (4.5.2, R21), whose `" ^ showPreds (List.map #pred group) ^
                      "` names a variable that type does not have, and no default resolves it (4.3.4)"
-                   end))
+                   end),
+           fn _ => "")
       val retained = solve retained
       (* the dictionary parameters: one for each predicate, those a superclass's gives aside *)
       val unique =
@@ -2366,7 +2460,7 @@ struct
              val scheme = {vars = length vars, ctx = List.map (T.mapPred (abstract vars)) ctx,
                            ty = abstract vars tz}
            in
-             bindVar (nameKey n, Poly scheme);
+             bindVar (nameKey n, if generalise then Poly scheme else Mono tz);
              (* a signed variable here is one of a pattern binding that is
                 not simple (an explicitly typed binding is not in an
                 implicit group), held to its signature unless the group
@@ -2658,12 +2752,12 @@ struct
      ft -> ft` and a `wrapper` of `ft -> IO (FunPtr ft)`, `ft` a foreign
      function's type (8.5.1), an `&` import's type a pointer. The basic types are HsForeign's: the Prelude's `Char`,
      `Int`, `Double`, `Float` and `Bool`, and the library's `Ptr`, `FunPtr`,
-     `IntN` and `WordN`, an integral one passed where an Int holds it. *)
+     `IntN` and `WordN`. *)
   fun foreignImport (h, span, entity : HsForeign.entity, var : A.name, t : A.ty) =
     let
       val () = home := h
       val (s, names) = schemeOf (NONE, t)
-      datatype verdict = Basic of HsForeign.basic | Unit | Hidden of string * string | Unpassed of string | No
+      datatype verdict = Basic of HsForeign.basic | Unit | Hidden of string * string | No
       fun basicKey k =
         let val owner = homeOfKey k
         in
@@ -2683,15 +2777,6 @@ struct
                   | _ => NONE)
              | NONE => NONE)
         | _ => NONE
-      (* whether the type `k args` is an Int underneath, through newtypes
-         whatever their constructors' scope: an integral basic type rhc
-         passes as an Int, and Data.Int's Int64 and Data.Word's Word64, a
-         Word64's 64 bits (M14), it does not pass yet *)
-      fun overInt (k, args) =
-        prelude ("t", "Int") = SOME k orelse
-        (case newtypeOf (k, args) of
-           SOME (_, field) => (case T.spine (T.repr field) of (T.TCon k', args') => overInt (k', args') | _ => false)
-         | NONE => false)
       fun isUnit t = case T.spine (T.repr t) of (T.TCon k, []) => k = T.unitCon | _ => false
       fun ioArg t =
         case T.spine (T.repr t) of
@@ -2707,8 +2792,7 @@ struct
               case T.spine (T.repr t) of
                 (T.TCon k, args) =>
                   (case basicKey k of
-                     SOME (b as HsForeign.Integral _) => if overInt (k, args) then Basic b else Unpassed k
-                   | SOME b => Basic b
+                     SOME b => Basic b
                    | NONE =>
                        case newtypeOf (k, args) of
                          SOME (c, field) => if !entityInScope (h, c) then view (field, false, io) else Hidden (k, c)
@@ -2724,10 +2808,6 @@ struct
             err (span, "a foreign declaration's " ^ what ^ " of the type " ^ T.show t ^ ", whose newtype `" ^ T.nameOfKey k ^
                        "` has its constructor `" ^ T.nameOfKey c ^ "` out of scope here, which makes it no marshallable " ^
                        "foreign " ^ kind ^ " (8.4.2)")
-        | Unpassed k =>
-            err (span, "a foreign declaration's " ^ what ^ " of the type " ^ T.show t ^ ", a basic foreign type (8.4.2) " ^
-                       "that rhc does not pass yet: it passes the integral types an Int holds, and `" ^ T.nameOfKey k ^
-                       "` has 64 bits, more than an Int's 63")
         | _ =>
             err (span, "a foreign declaration's " ^ what ^ " of the type " ^ T.show t ^ ", which is no marshallable foreign " ^
                        kind ^ " (8.4.2)")
@@ -2848,9 +2928,12 @@ struct
                            | _ => (NONE, mc0, mt0)
                          fun isClassVar m = List.exists (fn v => v = m) vnames
                          val ctxVars = case mc of SOME t => K.tyVars t | NONE => []
+                         (* a variable a `forall` leaves unbound, refused
+                            below, after its binders, so that the rest is
+                            read (M24b) *)
                          val written =
                            case binders of
-                             SOME bs => bs
+                             SOME bs => bs @ List.filter (fn m => not (List.exists (fn b => b = m) bs)) (ctxVars @ K.tyVars mt)
                            | NONE => if ordered h then ctxVars @ K.tyVars mt else K.tyVars mt @ ctxVars
                          val () =
                            case binders of
@@ -2900,14 +2983,16 @@ struct
                              (true, _) => ()
                            | (_, []) => ()
                            | (_, missing) =>
-                               List.app (fn m => err (nameSpan m, "the type of the method `" ^ nameText m ^
-                                                                  "` does not mention the class's variable `" ^
-                                                                  (if n = 1 then vname ^ "` (4.3.1)"
-                                                                   else hd missing ^ "`, so a use of it does not say its " ^
-                                                                        "instance: an ambiguous type (MultiParamTypeClasses" ^
-                                                                        (if null fundeps then ", without functional dependencies)"
-                                                                         else ", nor do the class's functional dependencies " ^
-                                                                              "determine it)"))))
+                               List.app (fn m => err (nameSpan m,
+                                                      hinted (h, "the type of the method `" ^ nameText m ^
+                                                                 "` does not mention the class's variable `" ^
+                                                                 (if n = 1 then vname ^ "` (4.3.1)"
+                                                                  else hd missing ^ "`, so a use of it does not say its " ^
+                                                                       "instance: an ambiguous type (MultiParamTypeClasses" ^
+                                                                       (if null fundeps then ", without functional dependencies)"
+                                                                        else ", nor do the class's functional dependencies " ^
+                                                                             "determine it)")),
+                                                              HsLanguage.One "AllowAmbiguousTypes")))
                                  ms
                          (* ConstrainedClassMethods lifts 4.3.1's rule *)
                          val () =
@@ -2938,23 +3023,94 @@ struct
           val defaultSigs =
             List.concat
               (List.map
-                 (fn A.D ({span = dspan, ...}, A.DDefaultSig (ms, mc, mt)) =>
+                 (fn A.D ({span = dspan, ...}, A.DDefaultSig (ms, mc0, mt0)) =>
                        let
-                         val others = List.filter (fn m => not (List.exists (fn v => v = m) vnames))
-                                        (K.tyVars mt @ (case mc of SOME t => K.tyVars t | NONE => []))
+                         (* M24b: its `forall` binds its own variables, as a
+                            method's does, every one it names but its
+                            class's *)
+                         val (binders, mc, mt) =
+                           case (mc0, mt0) of
+                             (NONE, A.T (_, A.TForall (bs, c, t))) => (SOME (List.map (fn A.Name (_, {name, ...}) => name) bs), c, t)
+                           | _ => (NONE, mc0, mt0)
+                         fun isClassVar m = List.exists (fn v => v = m) vnames
+                         val ctxVars = case mc of SOME t => K.tyVars t | NONE => []
+                         val () =
+                           case binders of
+                             SOME bs =>
+                               (case List.find isClassVar bs of
+                                  SOME v => err (A.spanOfTy mt0, "the `forall` of the default signature of `" ^
+                                                                 nameText (hd ms) ^ "` binds the class's variable `" ^ v ^
+                                                                 "`, which its class binds")
+                                | NONE =>
+                                    case List.find (fn m => not (isClassVar m) andalso not (List.exists (fn b => b = m) bs))
+                                           (K.tyVars mt @ ctxVars) of
+                                      SOME v => err (A.spanOfTy mt0, "the type variable `" ^ v ^ "` is not in scope: a " ^
+                                                                     "signature with `forall` binds every variable it " ^
+                                                                     "names but those in scope (ExplicitForAll)")
+                                    | NONE => ())
+                           | NONE => ()
+                         val others =
+                           List.filter (fn m => not (isClassVar m))
+                             (case binders of
+                                SOME bs => bs @ List.filter (fn m => not (List.exists (fn b => b = m) bs)) (K.tyVars mt @ ctxVars)
+                              | NONE => K.tyVars mt @ ctxVars)
                          val others = List.foldl (fn (n, acc) => if List.exists (fn m => m = n) acc then acc else acc @ [n]) [] others
                          (* M24: in its method's order, which a module that
                             orders them may take from a `forall` or a
-                            context, so that the same type compares equal *)
+                            context, so that the same type compares equal:
+                            each of the method's own variables is the
+                            default's that stands where it does in the two
+                            types (M24b: a default signature may name them
+                            otherwise), else the default's of its name *)
                          val order = case ms of m :: _ => getOpt (M.find (!ownOrder, nameKey m), []) | [] => []
-                         val others = List.filter (fn n => List.exists (fn x => x = n) others) order @
-                                      List.filter (fn n => not (List.exists (fn x => x = n) order)) others
+                         val ownTy = case ms of
+                                       m :: _ => Option.map (fn (_, own : T.scheme) => #ty own)
+                                                   (List.find (fn (k, _) => k = nameKey m) methods)
+                                     | [] => NONE
+                         fun walk (a, b, acc) =
+                           case (T.repr a, T.repr b) of
+                             (T.TGen i, T.TGen j) =>
+                               if i < n orelse j < n then acc
+                               else
+                                 let val d = List.nth (others, j - n)
+                                 in if List.exists (fn (i', d') => i' = i orelse d' = d) acc then acc else acc @ [(i, d)] end
+                           | (T.TAp (f, x), T.TAp (g, y)) => walk (x, y, walk (f, g, acc))
+                           | _ => acc
+                         val walked =
+                           case ownTy of
+                             SOME t => (walk (t, K.convert (#tycons (!genv), varIndex (vnames @ others)) mt, [])
+                                        handle HsSource.Error _ => [] | Fail _ => [])
+                           | NONE => []
+                         val matched = List.map #2 walked
+                         val inOrder =
+                           List.mapPartial
+                             (fn (m, i) =>
+                                case List.find (fn (i', _) => i' = i) walked of
+                                  SOME (_, d) => SOME d
+                                | NONE =>
+                                    if List.exists (fn d => d = m) others andalso not (List.exists (fn d => d = m) matched)
+                                    then SOME m
+                                    else NONE)
+                             (ListPair.zip (order, List.tabulate (length order, fn k => n + k)))
+                         val others = inOrder @ List.filter (fn d => not (List.exists (fn x => x = d) inOrder)) others
                          val names = vnames @ others
                          val vars = ref (ListPair.foldl (fn (v, k, m) => M.insert (m, v, k)) M.empty (vnames, kinds))
                          val kenv = {env = #tycons (!genv), classKind = classKindOf, vars = vars}
                          val () = (K.checkContext kenv mc; K.checkType kenv (mt, T.KStar)) handle HsSource.Error e => err e
                          val dflt = {vars = length names, ctx = K.contextPreds (#tycons (!genv), varIndex names) mc,
                                      ty = K.convert (#tycons (!genv), varIndex names) mt}
+                         (* M24b: under ScopedTypeVariables a `forall`'s
+                            variables stand over the default, in its
+                            scheme's order, as a method's over its *)
+                         val () =
+                           if isSome binders andalso feature (h, HsLanguage.ScopedTypeVariables) then
+                             List.app (fn m => methodScopes := M.insert (!methodScopes, nameKey m ^ " default",
+                                                                          (others, List.map (fn x => case M.find (!vars, x) of
+                                                                                                       SOME k => T.defaultKind k
+                                                                                                     | NONE => T.KStar)
+                                                                                     others)))
+                               ms
+                           else ()
                        in
                          List.mapPartial
                            (fn m =>
@@ -3012,7 +3168,7 @@ struct
      FlexibleInstances, a deriving declaration's neither. *)
   fun headOfShape ({synonyms, flexible}, span, t : A.ty) : (string * string list) option =
     let
-      fun astHead (A.T (_, x)) = case x of A.TApp (f, _) => astHead f | A.TParen u => astHead u | A.TCon n => SOME n | _ => NONE
+      fun astHead (A.T (_, x)) = case x of A.TApp (f, _) => astHead f | A.TParen u => astHead u | A.TSig (u, _) => astHead u | A.TCon n => SOME n | _ => NONE
       val () =
         case astHead t of
           SOME n =>
@@ -4249,10 +4405,11 @@ struct
                         (* DefaultSignatures: the default at its own signature;
                            M24: under ScopedTypeVariables the method's `forall`
                            over a default of no signature of its own, its
-                           class's variables over either *)
+                           class's variables over either, and M24b: a default
+                           signature's `forall` over its default *)
                         val (own, ownScope) =
                           case M.find (#methods (!genv), nameKey n ^ " default") of
-                            SOME {scheme, ...} => (scheme, NONE)
+                            SOME {scheme, ...} => (scheme, if stv then M.find (!methodScopes, nameKey n ^ " default") else NONE)
                           | NONE => (own, if stv then M.find (!methodScopes, nameKey n) else NONE)
                         val outerLevel = !level
                         val () = level := outerLevel + 1
@@ -4312,7 +4469,7 @@ struct
     let
       val () = (errors := []; said := []; monoOwners := []; argOf := ""; curBinding := ""; level := 0; wanted := []; givens := []; rigidLevels := M.empty; pendingRecords := [];
                 genv := env; preludeKey := pre; cycle := cycleDefault; unitModules := List.map #id unit; defaultsOf := M.empty;
-                crossFixings := []; locals := M.empty; unitValues := M.empty; fixityOfKey := fixity;
+                crossFixings := []; locals := M.empty; unitValues := M.empty; openLets := M.empty; fixityOfKey := fixity;
                 standard := std; specifiedHere := M.empty; tyScope := []; methodScopes := M.empty;
                 languages := List.foldl (fn (m : module_, t) => M.insert (t, #id m, #language m)) M.empty unit;
                 dependent := List.exists (fn {fundeps, ...} => not (null fundeps)) (C.classList (#classes env));
@@ -4472,18 +4629,31 @@ struct
                    end
                | NONE => [])
           unit)
-      (* Rule 2: what the top level left open, defaulted at the end of the module *)
-      val () = defaultAll (solve (!wanted), ", left open by the monomorphism restriction to the end of its module (4.5.5, R20)")
+      (* Rule 2: what the top level left open, defaulted at the end of the
+         module; where the module has the restriction, a refusal says that
+         NoMonomorphismRestriction would allow it (M27, D11) *)
+      fun restrictionHint (ws : wanted list) =
+        case ws of
+          {home = h, ...} :: _ =>
+            if HsLanguage.has (languageOf h, HsLanguage.MonomorphismRestriction) then
+              "\n" ^ HsLanguage.hint (languageOf h, HsLanguage.One "NoMonomorphismRestriction")
+            else ""
+        | [] => ""
+      val () = defaultHinted (solve (!wanted), ", left open by the monomorphism restriction to the end of its module (4.5.5, R20)",
+                              restrictionHint)
       val () = wanted := []
       val () =
         case !cycle of
           PerModule =>
             List.app (fn (h, by, span, id) =>
-                        err (span, (case List.find (fn (i, _) => i = id) (!monoOwners) of
-                                      SOME (_, owner) => "`" ^ owner ^ "` of " ^ Mo.moduleName h ^ ", which its restriction leaves monomorphic (4.5.5),"
+                        err (span, (case List.find (fn (i, _, _) => i = id) (!monoOwners) of
+                                      SOME (_, owner, _) => "`" ^ owner ^ "` of " ^ Mo.moduleName h ^ ", which its restriction leaves monomorphic (4.5.5),"
                                     | NONE => "a variable of " ^ Mo.moduleName h ^ " that its restriction leaves monomorphic (4.5.5)") ^
                                    " takes its type from a use in " ^ Mo.moduleName by ^ ", while Rule 2 closes it at the end " ^
-                                   "of its own module (D30; --cycle-default=scc closes it at the end of the cycle)"))
+                                   "of its own module (D30; --cycle-default=scc closes it at the end of the cycle)" ^
+                                   (if HsLanguage.has (languageOf h, HsLanguage.MonomorphismRestriction) then
+                                      "\n" ^ HsLanguage.hint (languageOf h, HsLanguage.One "NoMonomorphismRestriction")
+                                    else "")))
               (List.rev (!crossFixings))
         | PerGroup => ()
       val () = if null mainWanted then () else defaultAll (solve mainWanted, ", in main's context at its type IO t (5)")

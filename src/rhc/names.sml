@@ -335,10 +335,12 @@ struct
       A.TCon (A.Name (_, q)) => SOME q
     | A.TApp (f, _) => headOf f
     | A.TParen t => headOf t
+    | A.TSig (t, _) => headOf t
     | A.TList _ => SOME {qual = "", name = "[]"}
     | A.TTuple ts => SOME {qual = "", name = "(" ^ CharVector.tabulate (length ts - 1, fn _ => #",") ^ ")"}
     | A.TFun _ => SOME {qual = "", name = "(->)"}
     | A.TVar _ => NONE
+    | A.TForall _ => NONE
 
   fun typeText ({qual, name} : A.qname) = "t" ^ qual ^ " " ^ name
 

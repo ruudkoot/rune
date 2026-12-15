@@ -29,7 +29,13 @@
      (D30): over a cycle a monomorphic variable of one module's binding is
      not fixed by another's code, and two modules whose defaults differ do
      not both constrain one variable; under `--cycle-default=scc` the
-     cycle closes as one, with one `default`.
+     cycle closes as one, with one `default`;
+   - by each binding's module (the haskell2010 roadmap's M27, D10), a
+     pattern binding restricts its group only under the restriction (a
+     signed variable of one in a group not restricted typed by its
+     signature, as the checker types it, where it has no context), and
+     under MonoLocalBinds a local group none of whose variables but its own
+     is closed generalises nothing (GHC's NoGen), its predicates deferred.
 
    Its substitution is held in the type variables (HsLintTypes), so the
    paper's `apply s` is `zonk`. It shares only the renamer with the
@@ -107,6 +113,14 @@ struct
   val current = ref ""
   val inLibrary = ref false
 
+  (* M27: MonoLocalBinds' closedness, HsLint's own (GHC's
+     isClosedBndrGroup): by key, the variables that are not closed, an
+     argument's, a lambda's, a case alternative's, a generator's, a
+     statement's, a group's while it is inferred and a let-bound one whose
+     type is not closed, each with its module; "" a closed one's *)
+  val openKeys : string M.map ref = ref M.empty
+  fun monoLocalIn mid = mid <> "" andalso HsLanguage.has (E.languageOf mid, HsLanguage.MonoLocalBinds)
+
   (* A default the inference chose: where, the predicates and the type,
      and whether Rule 2 chose it, where the module was inferred. *)
   type default = {module : string, span : HsSource.span, preds : T.pred list, choice : T.ty, ruleTwo : bool}
@@ -125,7 +139,8 @@ struct
   val signedKeys : unit M.map ref = ref M.empty
 
   fun reset () = (preds := []; tops := M.empty; topMono := []; current := ""; inLibrary := false; chosen := [];
-                  bindings := []; T.ruleTwo := ""; scopedMono := []; signedKeys := M.empty; T.rigids := [])
+                  bindings := []; T.ruleTwo := ""; openKeys := M.empty; scopedMono := []; signedKeys := M.empty;
+                  T.rigids := [])
 
   (* What the inference of some modules leaves for the modules after them:
      the types of the top level, its monomorphic variables, the defaults
@@ -173,7 +188,8 @@ struct
      mono = List.foldl (fn ((_, sc), acc) => List.map T.TVar (T.schemeTvs sc) @ acc) mono binds}
 
   fun extendMono (env : env, binds : (string * T.ty) list) =
-    extend (env, List.map (fn (k, t) => (k, T.toScheme t)) binds)
+    (if monoLocalIn (!current) then List.app (fn (k, _) => openKeys := M.insert (!openKeys, k, !current)) binds else ();
+     extend (env, List.map (fn (k, t) => (k, T.toScheme t)) binds))
 
   fun fixedVars ({mono, ...} : env) = T.tvsList (List.map T.zonk (mono @ !topMono @ !scopedMono))
 
@@ -455,6 +471,11 @@ struct
   fun bindSpan (Fun {span, ...}) = span
     | bindSpan (Pat {span, ...}) = span
 
+  (* M27: a binder's module: of the top level its qualifier, a local's the
+     module inferred *)
+  fun moduleOfId (id : T.id) = if #qual id = "" then !current else #qual id
+  fun moduleOfBind b = case bound b of id :: _ => moduleOfId id | [] => !current
+
   (* the signatures of a declaration list of the module `module`, by the
      key of the name: each scheme, its place, and the names of its
      variables where they are in scope over its binding (M24) *)
@@ -534,6 +555,31 @@ struct
     in
       List.map (List.map (fn i => Vector.sub (v, i))) (HsLintScc.groups (Vector.length v, fn i => Vector.sub (succs, i)))
     end
+
+  (* M27: whether a group is closed (GHC's isClosedBndrGroup): each
+     variable it names, its own binders aside, not open in the binding's
+     module by `openKeys` *)
+  fun closedGroup (group : bind list) =
+    let val own = List.map T.idKey (List.concat (List.map bound group))
+    in
+      List.all (fn b => let val m = moduleOfBind b
+                        in List.all (fn k => List.exists (fn k' => k' = k) own orelse M.find (!openKeys, k) <> SOME m) (fvBind b) end)
+        group
+    end
+
+  (* a group's binders, once it is inferred, each of a module under
+     MonoLocalBinds type-closed where its scheme has no free variable and
+     its group was closed or it has a signature (GHC's tcExtendLetEnv);
+     every other closed *)
+  fun typeClosed (schemes : (T.id * T.scheme * bool) list, closed) =
+    List.app (fn (id, sc, signed) =>
+                let
+                  val m = moduleOfId id
+                  val tc = not (monoLocalIn m) orelse ((closed orelse signed) andalso null (T.schemeTvs sc))
+                in
+                  openKeys := M.insert (!openKeys, T.idKey id, if tc then "" else m)
+                end)
+      schemes
 
   (* ---- expressions (11.3) ---- *)
 
@@ -1023,18 +1069,21 @@ struct
   (* a defaulted predicate with its variable as the generic `a` *)
   and generic v (T.IsIn (c, ts)) = T.IsIn (c, List.map (E.abstract [v]) ts)
 
-  (* `tiGroup (env, group, sigs)`: a declaration group, its explicit
-     bindings checked after its implicit ones are inferred as one list;
-     its deferred predicates and the schemes of what it binds *)
-  and tiGroup (env : env, group : bind list, sigs) : T.pred list * (T.id * T.scheme * bool) list * bool =
+  (* `tiGroup (env, group, sigs, generalise)`: a declaration group, its
+     explicit bindings checked after its implicit ones are inferred as one
+     list, those generalised where `generalise` (M27); its deferred
+     predicates and the schemes of what it binds *)
+  and tiGroup (env : env, group : bind list, sigs, generalise) : T.pred list * (T.id * T.scheme * bool) list * bool =
     let
       fun sigOf id = Option.map #1 (M.find (sigs, T.idKey id))
       fun scopeOf id = case M.find (sigs, T.idKey id) of SOME (_, _, sc) => sc | NONE => NONE
       fun signed id = isSome (sigOf id)
       val span = bindSpan (hd group)
+      (* M27: by the binding's module's MonomorphismRestriction *)
+      fun restricting b = HsLanguage.has (E.languageOf (moduleOfBind b), HsLanguage.MonomorphismRestriction)
       val restricted =
-        List.exists (fn Pat {simple = false, ...} => true
-                      | Pat {simple = true, vars, ...} => List.exists (not o signed) vars
+        List.exists (fn b as Pat {simple = false, ...} => restricting b
+                      | b as Pat {simple = true, vars, ...} => List.exists (not o signed) vars andalso restricting b
                       | Fun _ => false)
           group
       fun explicit (Fun {id, ...}) = signed id
@@ -1060,7 +1109,7 @@ struct
       val () = if E.ordered (!current) then
                  List.app (fn (id, _) => signedKeys := M.insert (!signedKeys, T.idKey id, ())) declared
                else ()
-      val (ds1, inferred) = if null impls then ([], []) else tiImpls (env', impls, restricted, span, signed)
+      val (ds1, inferred) = if null impls then ([], []) else tiImpls (env', impls, restricted, span, sigOf, generalise)
       val env'' = extend (env', List.mapPartial (fn (id, sc) => if signed id then NONE else SOME (T.idKey id, sc)) inferred)
       val ds2 =
         List.concat
@@ -1098,9 +1147,15 @@ struct
 
   (* tiImpls, in the conformant form: a restricted group's constrained
      variables that its types mention are neither generalized nor
-     defaulted here, but deferred (R20) *)
-  and tiImpls (env : env, bs : bind list, restricted, span, signed) =
+     defaulted here, but deferred (R20); where not `generalise`, nothing
+     is generalized, defaulted or split, every predicate deferred (M27,
+     GHC's NoGen); in a group not restricted, a signature without a context
+     is its variable's type, as the checker's implicitGroup has it (M27,
+     under NoMonomorphismRestriction), a restricted group's being held to
+     theirs after (tiGroup) *)
+  and tiImpls (env : env, bs : bind list, restricted, span, sigOf, generalise) =
     let
+      fun signed id = isSome (sigOf id)
       fun assume b =
         case b of
           Fun {id, ...} => let val t = T.newTVar T.Star in ([(id, t)], NONE) end
@@ -1116,7 +1171,15 @@ struct
             val () =
               ListPair.app
                 (fn (Fun {id, clauses, span}, ([(_, t)], _)) => tiClauses (env', clauses, t, span)
-                  | (Pat {rhs, span, ...}, (_, SOME t)) => unify (span, "a pattern binding", tiRhs (env', rhs), t)
+                  | (Pat {rhs, span, ...}, (vars, SOME t)) =>
+                      (unify (span, "a pattern binding", tiRhs (env', rhs), t);
+                       if restricted then ()
+                       else List.app (fn (id, v) =>
+                                        case sigOf id of
+                                          SOME (sc as T.Forall (_, ([], _))) =>
+                                            unify (span, "`" ^ plain id ^ "`'s signature", v, instantiate sc)
+                                        | _ => ())
+                              vars)
                   | _ => ())
                 (bs, assumed)
           in
@@ -1124,6 +1187,10 @@ struct
           end))
       val ps' = List.map T.zonkPred ps
       val ts' = List.map (fn (_, t) => T.zonk t) assumed
+    in
+      if not generalise then (ps', List.map (fn ((id, _), t) => (id, T.quantify ([], ([], t)))) (ListPair.zip (assumed, ts')))
+      else
+    let
       val fs = fixedVars env
       val vss = List.map T.tvs ts'
       val gs = minus (union vss, fs)
@@ -1138,6 +1205,7 @@ struct
         let val gs' = minus (gs, T.predTvs rs)
         in (ds @ rs, List.map (fn ((id, _), t) => (id, T.quantify (gs', ([], t)))) (ListPair.zip (assumed, ts'))) end
       else (ds, List.map (fn ((id, _), t) => (id, T.quantify (gs, (rs, t)))) (ListPair.zip (assumed, ts')))
+    end
     end
 
   (* two contexts that are one up to a renaming of their variables *)
@@ -1179,9 +1247,14 @@ struct
   and tiDecls (env : env, decls : A.decl list) : env =
     let
       val sigs = sigsOf (!current, decls)
+      (* M27: under MonoLocalBinds, a group generalised only where closed *)
+      val monoLocal = monoLocalIn (!current)
       fun go (env, []) = env
         | go (env, group :: rest) =
-            let val (ds, schemes, _) = tiGroup (env, group, sigs)
+            let
+              val closed = not monoLocal orelse closedGroup group
+              val (ds, schemes, _) = tiGroup (env, group, sigs, closed)
+              val () = if monoLocal then typeClosed (schemes, closed) else ()
             in push ds; go (extend (env, List.map (fn (id, sc, _) => (T.idKey id, sc)) schemes), rest) end
       (* under RelaxedPolyRec, by the module inferred, every signature in
          scope from the start, as Typing Haskell in Haskell's tiBindGroup
@@ -1241,14 +1314,6 @@ struct
                SOME {args = [field], ...} => SOME (T.inst (Vector.fromList args) field)
              | _ => NONE)
         | _ => NONE
-      (* whether `id args` is an Int underneath, through newtypes: an
-         integral basic type is passed as an Int, and one of 64 bits (Data.Int's
-         Int64, Data.Word's Word64) is not passed yet *)
-      fun overInt (id, args) =
-        T.idEq (id, E.preludeId "Int") orelse
-        (case newtypeField (id, args) of
-           SOME f => (case T.spine (T.prune f) of (T.TCon {id = id', ...}, args') => overInt (id', args') | _ => false)
-         | NONE => false)
       fun isUnit t = case T.spine (T.prune t) of (T.TCon {id, ...}, []) => T.idEq (id, T.builtin "()") | _ => false
       fun ioArg t =
         case T.spine (T.prune t) of
@@ -1264,8 +1329,7 @@ struct
               case T.spine (T.prune t) of
                 (T.TCon {id, ...}, args) =>
                   (case basicOf id of
-                     SOME (b as HsForeign.Integral _) => if overInt (id, args) then SOME (SOME b) else NONE
-                   | SOME b => SOME (SOME b)
+                     SOME b => SOME (SOME b)
                    | NONE => case newtypeField (id, args) of SOME f => view (f, false, io) | NONE => NONE)
               | _ => NONE
       fun arrows t =
@@ -1328,6 +1392,7 @@ struct
       (* 5.4: an instance in scope where the inference is, by the imports
          of the module it infers (R26) *)
       val () = C.inScope := (fn i => !current = "" orelse E.reaches (!current, E.moduleOfInst i))
+      val anyMonoLocal = List.exists (fn {language, ...} : E.module => HsLanguage.has (language, HsLanguage.MonoLocalBinds)) group
       (* M22: where a wanted predicate no instance holds yet is kept, by
          the module inferred, as the checker's `deferring` *)
       fun deferringIn mid =
@@ -1362,7 +1427,11 @@ struct
         let
           val (mid, lib) = whose (hd bs)
           val () = (current := mid; inLibrary := lib; T.ruleTwo := (if cycleDefault then "" else mid))
-          val (ds, schemes, restricted) = tiGroup (empty, bs, sigs)
+          (* M27: a group of the top level is generalised; its binders'
+             closedness kept where a module of the cycle has MonoLocalBinds *)
+          val closed = not anyMonoLocal orelse closedGroup bs
+          val (ds, schemes, restricted) = tiGroup (empty, bs, sigs, true)
+          val () = if anyMonoLocal then typeClosed (schemes, closed) else ()
           val () = deferred := !deferred @ List.map (fn p => (p, mid, bindSpan (hd bs))) ds
           val () = List.app (fn (id, sc, signed) =>
                                (tops := M.insert (!tops, T.idKey id, sc);

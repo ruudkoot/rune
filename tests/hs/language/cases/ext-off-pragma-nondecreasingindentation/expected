@@ -1,0 +1,2 @@
+Main.hs:8:9: error: a `do` block with no statements
+status 1

@@ -220,6 +220,9 @@ struct
       ^ "type fixes runs, and `main = 1` is refused for Num (IO t)"),
      ("D44", ["status", "stderr", "bytes"],
       "Core to Mid's cast through a boxed newtype chosen by the newtype at its head, in both modes (M33)"),
+     ("D45", ["bytes", "entries"],
+      "the runtime layer both modes share (M14b): PreludeRuntime exports a Handle's parts for 2010's System.IO, and "
+      ^ "getChar and getContents take stdin's read-ahead, so a program that reaches them, and the snapshot, move"),
      ("D46", ["status", "stderr", "bytes"],
       "a record update of the type the checker gave it, a parameter no updated field has kept or changed, in both modes (M34)"),
      ("D47", ["status", "stderr", "bytes"],
@@ -777,8 +780,8 @@ struct
       fun against (id, edits, items) =
         let
           val () = outOverride := SOME (base ^ "/" ^ id)
-          val (rbc, status) = CompilerMutants.buildFrom {id = id, edits = edits, srcs = HsMutants.sources ("standing-" ^ id),
-                                                         dir = base ^ "/build-" ^ id, out = "rhc.rbc"}
+          val (rbc, status) = HsMutants.buildRhc {id = id, edits = edits, srcs = HsMutants.sources ("standing-" ^ id),
+                                                  dir = base ^ "/build-" ^ id}
           val () = need (isSome rbc, id ^ " does not build: " ^ status)
           val () = materialize ("old", good)
           val () = materialize ("new", {rbc = valOf rbc, vm = fromRoot "bin/runevm", share = fromRoot "share/rhc",
@@ -947,8 +950,8 @@ struct
                                   (List.map (manifestLine (cmd, base ^ "/scratch")) items)
       val good = moved [fromRoot "bin/rhc"]
       val () = outOverride := SOME base
-      val (rbc, status) = CompilerMutants.buildFrom {id = "HM01", edits = #edits m, srcs = HsMutants.sources "manifest-HM01",
-                                                     dir = base ^ "/build", out = "rhc.rbc"}
+      val (rbc, status) = HsMutants.buildRhc {id = "HM01", edits = #edits m, srcs = HsMutants.sources "manifest-HM01",
+                                              dir = base ^ "/build"}
       val () = need (isSome rbc, "HM01 does not build: " ^ status)
       val () = materialize ("new", {rbc = valOf rbc, vm = fromRoot "bin/runevm", share = fromRoot "share/rhc",
                                     makefile = fromRoot "Makefile", what = "HM01 built from this tree's sources"})

@@ -124,27 +124,6 @@ struct
   (* a binder of the top level: its entity *)
   fun topName (A.Name (a, {name, ...})) = A.Name (a, {qual = !home, name = name})
 
-  (* ---- types ---- *)
-
-  fun ty (A.T (a, x)) =
-    A.T (a,
-      case x of
-        A.TVar _ => x
-      | A.TCon n => A.TCon (tyName n)
-      | A.TApp (f, b) => A.TApp (ty f, ty b)
-      | A.TFun (f, b) => A.TFun (ty f, ty b)
-      | A.TList t => A.TList (ty t)
-      | A.TTuple ts => A.TTuple (List.map ty ts)
-      | A.TParen t => A.TParen (ty t)
-      | A.TForall (bs, c, t) => A.TForall (bs, Option.map ty c, ty t)
-      (* TypeOperators: an operator a type constructor, one in backquotes
-         that is a variable's a type variable, for HsFixity *)
-      | A.TSeq items => A.TSeq (List.map (fn A.TA t => A.TA (ty t)
-                                           | A.TO (A.ConOp n) => A.TO (A.ConOp (tyName n))
-                                           | item => item) items))
-
-  fun context c = Option.map ty c
-
   (* ---- kinds ---- *)
 
   (* Is the entity Data.Kind's `Type`, a module of the library's? A module
@@ -173,6 +152,28 @@ struct
 
   (* a head's binders, their kinds as above *)
   fun headBinders vs = List.map (fn A.Kinded (a, n, k) => A.Kinded (a, n, kind k) | b => b) vs
+
+  (* ---- types ---- *)
+
+  fun ty (A.T (a, x)) =
+    A.T (a,
+      case x of
+        A.TVar _ => x
+      | A.TCon n => A.TCon (tyName n)
+      | A.TApp (f, b) => A.TApp (ty f, ty b)
+      | A.TFun (f, b) => A.TFun (ty f, ty b)
+      | A.TList t => A.TList (ty t)
+      | A.TTuple ts => A.TTuple (List.map ty ts)
+      | A.TParen t => A.TParen (ty t)
+      | A.TSig (t, k) => A.TSig (ty t, kind k)
+      | A.TForall (bs, c, t) => A.TForall (bs, Option.map ty c, ty t)
+      (* TypeOperators: an operator a type constructor, one in backquotes
+         that is a variable's a type variable, for HsFixity *)
+      | A.TSeq items => A.TSeq (List.map (fn A.TA t => A.TA (ty t)
+                                           | A.TO (A.ConOp n) => A.TO (A.ConOp (tyName n))
+                                           | item => item) items))
+
+  fun context c = Option.map ty c
 
   (* ---- patterns ---- *)
 
@@ -531,6 +532,8 @@ struct
           in
             A.EParen (madeE (a, A.EApp (f, exp env e)))
           end
+      (* `-e` (LexicalNegation): 3.4's negation of `e`, in parentheses *)
+      | A.EPrefixNeg e => A.EParen (madeE (a, A.ESeq [A.ENeg, A.EA (exp env e)]))
       | A.EPun => raise Fail "HsRename: a field's pun outside a record"
       | A.ERecWild => raise Fail "HsRename: a record's `..` outside a record")
 

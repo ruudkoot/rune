@@ -96,6 +96,8 @@ struct
       | A.TList a => (want (a, KStar); KStar)
       | A.TTuple ts => (List.app (fn t' => want (t', KStar)) ts; KStar)
       | A.TParen t' => infer {con = con, var = var} t'
+      (* KindSignatures: `t` at the kind written *)
+      | A.TSig (t', k) => let val w = ofAst k in want (t', w); w end
       (* a method's signature's `forall` (M24): its type's kind; the
          variables it binds are named as the signature's others *)
       | A.TForall (_, _, t') => infer {con = con, var = var} t'

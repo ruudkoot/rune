@@ -23,6 +23,9 @@ struct
   val stop = ref 0
   (* whether `\case` and `\cases` open a block (LambdaCase) *)
   val lambdaCase = ref false
+  (* whether a `do` block may open at the column of the block around it
+     (NondecreasingIndentation) *)
+  val nondecreasing = ref false
 
   fun item k = Vector.sub (!toks, k)
 
@@ -94,10 +97,17 @@ struct
         val n = case token of T.EOF => 0 | _ => column
         fun openBlock () = (ctx := n :: !ctx; setVirtual T.VLBRACE)
         fun emptyBlock () = (pendClose := true; setVirtual T.VLBRACE)
+        (* NondecreasingIndentation: a `do` block opens at its context's
+           column too, as GHC's new_layout_context opens one *)
+        val nondecreasingDo =
+          !nondecreasing andalso
+          (case !ctx of m :: _ => n = m andalso #token (item (!idx - 1)) = T.DO | [] => false)
       in
-        case !ctx of
-          m :: _ => if n > m then openBlock () else emptyBlock ()
-        | [] => if n > 0 then openBlock () else emptyBlock ()
+        if nondecreasingDo then openBlock ()
+        else
+          case !ctx of
+            m :: _ => if n > m then openBlock () else emptyBlock ()
+          | [] => if n > 0 then openBlock () else emptyBlock ()
       end
     else if !pendClose then
       (pendClose := false;
@@ -149,6 +159,7 @@ struct
 
   fun start (f, v, language) =
     (file := f; toks := v; lambdaCase := HsLanguage.has (language, HsLanguage.LambdaCase);
+     nondecreasing := HsLanguage.has (language, HsLanguage.NondecreasingIndentation);
      idx := 0; ctx := []; current := T.EOF; curIdx := 0;
      pendOpen := false; pendBol := false; pendClose := false; stop := 0;
      case #token (item 0) of

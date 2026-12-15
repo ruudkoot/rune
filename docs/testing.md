@@ -1164,7 +1164,8 @@ A job is also a command: `bin/rune-test hs-oracle conformance hugs`, `hs-oracle 
 `hs-oracle run nhc98 jhc`, `hs-oracle stale ghc`, `hs-oracle ghc-shim`; `RUNE_HS_OUT` moves their output from the
 run's directory.
 
-rhc goes through the same corpus (`tests/runner/hsrhccorpus.sml`, `hslazyports.sml`), in the tier `nightly`:
+rhc goes through the same corpus (`tests/runner/hsrhccorpus.sml`, `hslazyports.sml`) as Haskell 98, the
+`RHC_LANGUAGE` of `bin/rune-test` (*rhc's tests*), in the tier `nightly`:
 
 - `hs-rhc-corpus/m13-SET` and `rest-SET`, needing `bin/rhc` made and requiring `hs-corpus`: each program of
   `tests/hs/corpus/accept.tsv`, prepared in the variants the oracles judge it in and last under D35's
@@ -1337,6 +1338,17 @@ that tests the store names one of its own, `--store DIR` in its own
 directory (`hs/units/*`, `hs/hslint/faults`'s units), or unsets
 `RHC_STORE` there (`hs/units/default`, `hs/units/concurrent`).
 
+The jobs' rhc is Haskell 98's: `bin/rune-test` sets `RHC_LANGUAGE` to
+`haskell98` for itself and its jobs too ([rhc.md](rhc.md); the
+haskell2010 roadmap's D3), so that a command of `bin/rhc` this file names
+without a language, and a job's that names none, is of Haskell 98 whatever
+rhc's default is. A job of Haskell 2010 names it: `--language=haskell2010`
+(the 2010 suites and `hs/ffi/*`, *Haskell 2010's table and suites*),
+`-XHaskell2010`, the 2010 language over 98's library
+(`hs/guards/*`), or a case's `cmd` (`hs/language/*`).
+`hs/language/environment` holds rhc to the variable (*A module's
+language*).
+
 * **Programs.** A program is a file `NAME.hs` or `NAME.lhs`, or a directory
   `NAME` with a `Main.hs` or `Main.lhs` in it, whose other modules rhc finds
   beside it. Its siblings are named from `NAME` in both cases, beside the
@@ -1382,7 +1394,14 @@ directory (`hs/units/*`, `hs/hslint/faults`'s units), or unsets
   where the list names it (a new 2010 program no row needs in `check`,
   while the 2010 clause tier is near D41's budget);
   `hs/errors/register/NAME` is `check` and `hs/errors/typecheck/NAME`
-  `nightly`; `hs/accept/NAME` is `check`. The register way and the refused
+  `nightly`; `hs/accept/NAME` is `check`. A program's stack compile
+  (`hs/compile/stack/NAME`) and its way `test` are `check` for one program
+  in `HsLang.stackOneIn` (8), by the hash of the sample below, and for
+  a program whose stack job a line of `tests/runner/levels.tsv` names (a
+  catalogued fault's catcher, a mutant's cheapest, a pair of E3's), and
+  `nightly` and `campaign-only` for the others: the stack VM is the
+  register VM's differential oracle, and the level campaign runs them all.
+  2010's suites and the extensions' have these tiers too. The register way and the refused
   programs of the sample below (ruling 47's) are also `quick`. The families that repeat a program
   (`hs/desugar/orders`, `hs/meta`'s relations, `hs/roundtrip/rhc`,
   `hs/interp-vm`, and the shards of `hs/snapshot` and `hs/hslint`) run in
@@ -1776,8 +1795,8 @@ eighteen modules a program may import, by `bin/rhc --dump-names` of
 `All2010.hs`, which imports each, are the Report's (`exports.tsv`, 650
 pairs from the pristine's export lists and T10's synopses), Data.String's,
 which is base 4.3's (2 pairs, M22's OverloadedStrings), and Data.Kind's,
-rhc's own (1 pair, M19's name of the kind of types), but for those a
-row marks with the later milestone that brings them (M14); `compile`,
+rhc's own (1 pair, M19's name of the kind of types), but for those a row
+marks with a later milestone (none since M14); `compile`,
 `All2010` on Core's interpreter and on the VM, its output and its status;
 `chars`, Data.Char's predicates over every code point against their
 definitions over `generalCategory`, and `isSpace` against Unicode's
@@ -1797,18 +1816,24 @@ guard's `<-`.
 **rhc's mutants** (D55; `tests/runner/hsmutants.sml`, the list in
 `tests/runner/hsmutantlist.sml`). The machinery of the compiler's mutants
 with rhc in Rune's place: a mutant is exact edits of a file of `rhc.plan`,
-built by the good Rune from that plan's files
-(`CompilerMutants.buildFrom`) into an rhc of its own, with no stage two, as
-rhc never compiles itself. Each names the jobs that must fail on it, jobs
+built by the good Rune as make builds `bin/rhc.rbc`, from `rhc.build`
+(`HsMutants.buildRhc`: in a tree of links to the root's files, the edited
+files copies, with no store), so that the build file's annotations hold,
+which a list of the plan's files does not carry (`src/rhc/address.sml`'s
+`allowAddress`), into an rhc of its own, with no stage two, as rhc never
+compiles itself. Each names the jobs that must fail on it, jobs
 that run (rows out of `Planned`). Its job builds it, says how many of rhc's
 outputs (tokens, tree, check) on an even sample of `tests/hs`'s programs
 differ from the good rhc's, and runs the jobs it names in a tree of links to
-the root in which `bin/rhc.rbc` is the mutant's and there is no
-`bin/rhc.layer`, so that the mutant makes the library's units itself rather
-than take the good rhc's snapshot: `CAUGHT` by the first that
+the root in which `bin/rhc.rbc` is the mutant's and `bin/rhc.layer` an empty
+file, so that the mutant makes the library's units itself rather
+than take the good rhc's snapshot. That run makes nothing (`--no-build`): a make in a
+tree of links would write through them into the root and make `bin/rhc.rbc`
+again from the sources unedited. `CAUGHT` by the first that
 fails, else `UNCAUGHT`, or `UNEXERCISED` where no output differs, or
-`STILLBORN`, each but the first a failure, as is a named job that does not
-run. A mutant that names no job is `EQUIVALENT` once it builds, its note
+`STILLBORN`, or `ERROR` where the run made a target or lacked one, each but
+the first a failure, as is a named job that does not
+run; `hs-mutants/tree` checks the tree itself. A mutant that names no job is `EQUIVALENT` once it builds, its note
 arguing, after `equivalent:`, that no program tells it from rhc. `make check` holds the list to the sources (`hs-mutants/prepare`, and
 the first mutant's `built-ID`, a canary); `make test-rhc-mutants`, nightly,
 builds the others and judges them
@@ -2068,8 +2093,11 @@ into `OUT/old` and `OUT/new` (`OUT` is `RUNE_HS_STANDING_OUT`, or
 make makes Haskell 98's half of `bin/rhc.layer` (the check is 98's: the 2010
 library's half is not compared), from the modules its rhc lists (`--library-modules`), or, for an rhc before the
 roadmap's M4, its own Makefile names. Each
-side's rhc then runs as `bin/rhc` runs it, cold (`RHC_STORE` empty), at
-`RUNE_LINT=2`, from this tree's root, on this tree's programs. An item is
+side's rhc then runs as `bin/rhc` runs it, cold (`RHC_STORE` empty), as
+Haskell 98 by `bin/rune-test`'s `RHC_LANGUAGE` (an rhc from before the
+haskell2010 roadmap's M28a reads no such variable, and is 98's by
+default), at `RUNE_LINT=2`, from this tree's root, on this tree's
+programs. An item is
 one run of rhc on both sides, and it differs by the parts that do:
 `status`, `stdout`, `stderr` (each side's own directory read as one),
 `bytes`, or `fingerprint` where two bytecode files differ in the
@@ -2090,25 +2118,27 @@ A difference fails its job unless a line of the file `EXPECT`
 
     DECISION | ITEM-GLOB | PARTS | reason
 
-DECISION one of the roadmap's decided exceptions (`D6`, `D8`, `D11`, `D13a`,
-`D21`, `D22`, `D26`, `D29`, `D42`, `D43`, `D44`, `D46`, `D47`, `M18` for the
-two checker defects of the owner's answer 2, and `M31a` for the merge of
-master that moved rhc's bytecode), ITEM-GLOB a glob of *Expectations* over
-the items, and PARTS those the line lets move, by commas, or `*`. Each
-decision may move only its own parts at all: D11 `stderr` alone, its hint
-line, never a verdict or a byte; D6 `stdout` alone, the printed pragmas; D22
-and D29 the `fingerprint` alone, their primitives; D42 `bytes` and
-`entries`, rhc's code and its library's snapshot, by its parts (a) to (c)
-and (e), a `Bool` case of a default alone made its alternative once; D43
-`status`, `stderr` and `bytes`, main's type before Rule 2; D44 `status`,
-`stderr` and `bytes`, a cast through a boxed newtype, whose programs 98's
-lint refused before; D46 `status`, `stderr` and `bytes`, a record update of
-a type whose parameter no updated field has, whose programs Core's check
-refused before; D47 `status`, `stderr` and `bytes`, a data type's parameter
-whose kind a later declaration of its group or its context fixes, whose
-programs Core's check refused before; a line that asks more is refused, and
-a decision not in the list is refused too, since a move no decision names is
-the owner's. So the D11 change of M5 runs with a file of one line,
+DECISION one of the roadmap's decided exceptions (`D6`, `D8`, `D11`,
+`D13a`, `D21`, `D22`, `D26`, `D29`, `D42`, `D43`, `D44`, `D45`, `D46`,
+`D47`, `M18` for the two checker defects of the owner's answer 2, and
+`M31a` for the merge of master that moved rhc's bytecode), ITEM-GLOB a
+glob of *Expectations* over the items, and PARTS those the line lets move,
+by commas, or `*`. Each decision may move only its own parts at all: D11
+`stderr` alone, its hint line, never a verdict or a byte; D6 `stdout`
+alone, the printed pragmas; D22 and D29 the `fingerprint` alone, their
+primitives; D42 `bytes` and `entries`, rhc's code and its library's
+snapshot, by its parts (a) to (c) and (e), a `Bool` case of a default
+alone made its alternative once; D43 `status`, `stderr` and `bytes`, main's
+type before Rule 2; D44 `status`, `stderr` and `bytes`, a cast through a
+boxed newtype, whose programs 98's lint refused before; D45 `bytes` and
+`entries`, the shared runtime layer's move; D46 `status`, `stderr` and
+`bytes`, a record update of a type whose parameter no updated field has,
+whose programs Core's check refused before; D47 `status`, `stderr` and
+`bytes`, a data type's parameter whose kind a later declaration of its
+group or its context fixes, whose programs Core's check refused before; a
+line that asks more is refused, and a decision not in the list is refused
+too, since a move no decision names is the owner's. So the D11 change
+of M5 runs with a file of one line,
 
     D11 | errors/* | stderr | the hint line in 98's refusals
 
@@ -2199,10 +2229,11 @@ roadmap's M6: a compile 2.5 s of CPU a program and a check 0.5 s, where reading 
 compile and kept the stack compile, the way `test` and the check nightly from M13b to M6). `hs2010/shared/...`
 runs the programs of `tests/hs` the table shares, under the same flag, to the same siblings, their checks
 (`--typecheck-only`) in `make check` and their compiles and runs nightly, since `make check` runs them in 98 mode
-(D41). Since the levels (*Levels*), what of both was `make check`'s is the level milestone's for one program in
-16, the sample of ruling 47 (`HsLang.sampled`), and the others' jobs are `nightly` and `campaign-only`, which
-`bin/rune-test run --level campaign --component rhc` runs: all of them in the milestone, about 2,400 s of CPU,
-would pass its budget and push E3's programs out of it (`HsLang.milestoneSample`, as for `hs/ext/...` below). Every job of both is listed and pending until `bin/rhc --language=haskell2010 --typecheck-only` accepts a
+(D41). Since the levels (*Levels*), `hs2010/...` has 98's tiers, with the stack's sample (*Tiers*), and
+`hs2010/shared/...`'s checks and accepted programs are the level milestone's for one program in
+`HsLang.sharedOneIn` (4), by the hash of ruling 47's sample, since the milestone checks every one of them in 98
+mode with the same checker: so a change to rhc is likely to fail the milestone quickly, and the level campaign
+runs every job of both (the owner, 2026-12-14). Every job of both is listed and pending until `bin/rhc --language=haskell2010 --typecheck-only` accepts a
 Main of `main` alone, which it does once the roadmap's M10 and M12 give it a 2010 Prelude (M4 gave it the flag;
 the probe's answer is kept in `tests/out/hs2010-probe` while `bin/rhc.rbc` and `share/rhc/haskell2010` are as they
 were), and then while every row it names is `Planned` in the 2010 table, as every row is until its program has
@@ -2218,7 +2249,9 @@ take their features' rows out: M8's 33 of pattern guards (E1's Delta 3), M9's 8 
 declarations with condition 6, `foreign` reserved, White_Space, and fixity resolution with 10.5's productions (Deltas
 7 and 10), each with a program of `tests/hs2010` where 98's is not shared. Three rows that say a program is refused,
 `dec.note.patbind.npk.h2010`, `exp.parse.letnonassoc.h2010` and `lay.parseerror.fixity.h2010`, test `reject`, as
-2010 has no deviation for the last two (98's R1 and R9 are its text).
+2010 has no deviation for the last two (98's R1 and R9 are its text). M14a's commit after its merge takes the 178
+rows of `Data.Bits`, `Data.Int` and `Data.Word` (chapters 15, 18 and 23, and 19's of `Ix` at their types) out of
+`Planned` with its 11 programs, 61 jobs, about 64 s of CPU in `make check`'s tiers and 102 s nightly.
 
 G2's audit (the roadmap's Status) took the 2,123 rows whose programs passed on the tip out of `Planned`, and its
 follow-up, by the lead's rulings on it, the rows no milestone holds. The 254 `removed-in-2010` rows are `Removed`, and
@@ -2226,8 +2259,9 @@ five more with them, 98's `system` and `bracket`, which E1 mapped onto 2010's Sy
 renames though no 2010 module has them. Five rows of buffering that no 2010 program can see (2010 has no `system`, and
 41.3.4 gives a file open for writing one handle) have no test, and are met by reading, as are 48 rows of ruling 49 and
 three whose `how` now says why. 2010's copies of 13 programs of `tests/hs` that name 98's ids, use n+k patterns or
-import 98's modules serve 212 rows (`dec.note.funbind.star` stays `Planned`: its `(n + 1) * y = ...` is an n+k
-pattern, which 2010 refuses, and its note is not in 2010's text), and copies of seven that cannot pin N18, with two
+import 98's modules serve 212 rows (`dec.note.funbind.star` is `Removed` by the lead's ruling on the follow-up: its
+`(n + 1) * y = ...` is an n+k pattern, which 2010 refuses, and its note is not in 2010's text, a map of E1's as wrong
+as `system`'s), and copies of seven that cannot pin N18, with two
 programs of its own that now pin it, serve that reading's ten rows, the seven then named in `unshared.tsv`; programs
 of the table serve the flat `pat`, rules (t) to (v) of pattern guards and the LANGUAGE pragma's cases
 (`tests/hs/language`'s, copied), N11's three rows as rhc reads the defects, `dec.gen.sig.identical` (a pattern binding
@@ -2280,7 +2314,7 @@ name no 2010 module exports, and a program that needs nothing of 2010.
 ### The extensions' programs
 
 `tests/hs/ext/{lang,errors,accept}` (the haskell2010 roadmap's track X; `HsLang.rhcExt`, the family `hs/ext/...`,
-all of it the level campaign's and the milestone's for the sample of `hs2010/...` above) are programs of rhc's names of GHC's, in the forms of `tests/hs` (*rhc's tests*): each
+in 98's tiers, with the stack's sample: *Tiers*) are programs of rhc's names of GHC's, in the forms of `tests/hs` (*rhc's tests*): each
 compiled to both targets and run at both levels, or refused with its `.expected` text, by `bin/rhc` with the flags
 of its `.cargs` (`-XNAME`), in 98 mode until a 2010 Main compiles (the roadmap's M12). No row of a table names them;
 each says in its header what it pins and that GHC 9.4.7 prints the same, or refuses it too. Those of M21's deriving
@@ -2306,6 +2340,16 @@ and instances of a class operator, and their refusals, `type` in an import or ex
 StandaloneKindSignatures' (`standalonekindsignatures*`) kinds of an unused parameter and of a synonym, and their
 refusals, several types in one signature and a class's; and LiberalTypeSynonyms' (`liberaltypesynonyms*`) synonyms
 given fewer arguments as another's argument, and their refusals, a `forall` heading a synonym (M26's).
+The lexer's and layout's names (M19d: `binaryliterals.*`, `hexfloatliterals.*`, `numericunderscores.*`,
+`negativeliterals.*`, `lexicalnegation.*`, `multilinestrings.*`, `unicodesyntax.*`, `numdecimals.*` and
+`nondecreasingindentation.*`) each have D36's probe both ways, the Report's reading of a valid program off and the
+name's on (`*.off`, `*.on`), and GHC's own tests of the name where it has them (`*.ghc`: BinaryLiterals1,
+HexFloatLiterals, NumericUnderscores0, LexNegLit; `multilinestrings` GHC 9.14.1's MultilineStrings, judged from its
+source, as 9.4.7 has no MultilineStrings); the extension corpus's Unicode.hs of haskell-src-exts, accepted
+(`unicodesyntax.hse`), and its UnicodeSyntax.hs, accepted with ExplicitForAll and refused at its `∀` without
+(`unicodesyntax.hsesyntax`, `unicodesyntax.hse`); `∀` as `forall` (`unicodesyntax.forall`); a negative literal of
+zero (`negativeliterals.zero`), NumDecimals' typing and its bounds, and the lexer's refusals: `∀` without
+ExplicitForAll and `⊸`, an unterminated multiline string and a tab inside one.
 
 ## rhc's Core
 
@@ -2624,12 +2668,17 @@ changes only under ScopedTypeVariables; `forall` in a binding's, a local's
 and an expression's signature, and a variable it leaves unbound refused;
 a signature's, a pattern's and a class's variables in scope, over a
 default at a default signature too, whose variables take its method's
-order (`stv-defaultsig`); type arguments in a signature's order, and from another module through the
+order (`stv-defaultsig`), and a default signature's own `forall`'s over
+its default, named otherwise than its method's (`stv-defaultsig-forall`,
+M24b); type arguments in a signature's order, and from another module through the
 store, refused for a value of a module of 98, one without a signature,
 one whose type has no variable and without the name; a method that does
 not mention its class's variable, refused without AllowAmbiguousTypes;
 and an instance's signatures, one more general than the method's type
-refused, and without the name.
+refused, and without the name. M24b adds D11's hint at each name's
+refusal, in a module of 98 (`hint98-forall`, `hint98-patsig`) and of 2010
+(`hint2010-forall`, `hint2010-patbind`, `hint2010-tyapp`,
+`ambiguous-sig-off`, and the `-off` cases above).
 `hs/language/edits/PROGRAM` is E13's edit test:
 twelve programs edited step by step, a pragma added, dropped or changed, an
 edition by pragma, an ordinary edit, a file CPP includes edited (an import
@@ -2659,7 +2708,12 @@ names of E13's 25 that GHC turned on. The cases
 naming `-X` or the edition in a module of 98. `hs/language/prints/NAME` compiles each module of
 `tests/hs/language/prints`, whose language its pragmas give, and its
 `--print` and `--print-layout`, to the same bytes, at level 2: the
-printers keep the header's pragmas (D6).
+printers keep the header's pragmas (D6). `hs/language/environment` runs
+`bin/rhc` with `RHC_LANGUAGE` unset, empty, `haskell98`, `haskell2010` and
+`haskell2011` (D3, the roadmap's M28a): each value gives its edition
+(`--dump-language`) and its library (`--library-modules`), `--language`
+wins over it either way, an empty one is an unset one, another value is
+refused with status 1, and `bin/rune-test` itself sets it to `haskell98`.
 
 ## The foreign function interface
 
@@ -2669,9 +2723,11 @@ tier `check`, where `rhc` and `ffi-runtime` are; pending, as the 2010
 suites' programs are, until `bin/rhc` checks a 2010 Main). Each program is compiled
 with `--language=haskell2010` over a farm of `share/rhc` with
 `tests/hs/ffi/share` laid over it: a test's sliver of Foreign.*
-(`FfiSliver`, `Data.Int` and `Data.Word`, E10's prototype's), C's types
-newtypes of `Int` and storage over CorePrimFfi's identities, which M14 and
-M16 replace. `hs/ffi/programs/NAME` compiles each program of
+(`FfiSliver`, E10's prototype's), C's types as newtypes of `Data.Int`'s
+and `Data.Word`'s with their `Storable` instances, and C's strings, which
+M16b and M16c replace, over the library's `Foreign.Ptr`,
+`Foreign.Storable` and `Foreign.Marshal.Alloc` (M16a), which it
+re-exports. `hs/ffi/programs/NAME` compiles each program of
 `tests/hs/ffi/programs`, a directory with its `Main.hs` and modules, in
 each of its ways, the lines of its `ways` or `-O0`, `-O1`, `-O2`, `-O1
 --target=stack`, `units -O1` (a unit at a time into a store of its own)
@@ -2686,23 +2742,35 @@ exception raised after the call and caught around it, 70 of them and in
 another unit (`TwoUnits`), Opt's evaluation order in its seven
 configurations, the gaps Rune's G02, G06 and G07 closed, and the callbacks
 after a call that Rune refuses; the basic types E10 had not, `Bool`,
-`Float` and `Char`; and a symbol of a library `--foreign-library` names
-(zlib's `crc32`, `Libraries`). `hs/ffi/refused/NAME` compiles each program of
+`Float` and `Char`; a symbol of a library `--foreign-library` names
+(zlib's `crc32`, `Libraries`); `Int64` and `Word64` passed whole, and the
+63-bit `Int` and `Word` through memory by the lead's ruling, with a
+callback's 64-bit and pointer arguments and results (`Wide`); `Gaps`'
+pointers as addresses, their order, difference and alignment, and one
+read from memory (`environ`); and a peek a gigabyte past `getenv`'s
+string, a segmentation fault, status 139 (`FarPeek`).
+`hs/ffi/refused/NAME` compiles each program of
 `tests/hs/ffi/refused` a unit at a time and `--whole`: both print its
 `expected`, a refusal (8.4.2's types and visibility across units, 8.5.1's
 entities and shapes, 8.4.3's uniqueness, `stdcall`, `foreign export`, an
-unknown convention, and 98's parse error); a case with a file `plain` over
-`share/rhc` alone, M14's `Int64` and `Word64`, which rhc does not pass yet
-(64 bits, more than an `Int`'s 63; `Int64`). `hs/ffi/cost` holds a pure
+unknown convention, and 98's parse error); a case with a file `plain` is
+compiled over `share/rhc` alone, without the sliver (none is, since M16a
+passes `Int64` and `Word64`). `hs/ffi/cost` holds a pure
 import's call at `-O2`, over Haskell's own `abs`, to E10's marginal
 figures under `bin/runevm --count`: 146.6 instructions, 344 bytes and 19
 objects a call. Chapter 8's rows have programs of their own in
 `tests/hs2010` (`ffi.*`), over the Prelude's types, `Foreign.Ptr`'s and
-M14's `Data.Int` and `Data.Word` (`ffi.type.basic_intn`), and 10.5's
+`Data.Int`'s and `Data.Word`'s, `Int64` and `Word64` among them
+(`ffi.type.basic_intn`), and 10.5's
 `foreign` productions a tour (`accept/syn10.fdecl.1_tour`) and two pins of
 the optional conventions rhc refuses (`errors/syn10.callconv.2_refused`,
 `.3_refused`); the rows of `foreign export` and HsFFI.h stay `Planned` by
-D28, which their `how` says.
+D28, which their `how` says. M16a's library rows, `Foreign.Ptr`'s,
+`Foreign.Storable`'s and `Foreign.Marshal.Alloc`'s, have three programs
+of `tests/hs2010/lang` (`lib.foreignptr.plusptr_addresses`,
+`lib.foreignstorable.peek_instances`,
+`lib.foreignmarshalalloc.malloc_blocks`) and one of `accept` for their
+exports (`lib.foreignptr.export.ptr_imported`).
 
 ## rprolog's tests
 

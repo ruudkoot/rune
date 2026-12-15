@@ -58,29 +58,8 @@ sig
      or a constructor's, `:+` or `` `Cons` ``. *)
   datatype qop = VarOp of name | ConOp of name
 
-  (* A type, a context among them, as written. *)
-  datatype ty = T of ann * ty_
-  (* The forms of a type. *)
-  and ty_ =
-      TVar of name                   (* a type variable *)
-    | TCon of name                   (* a type constructor, `()`, `[]`, `(->)` and the tuples' among them *)
-    | TApp of ty * ty                (* an application *)
-    | TFun of ty * ty                (* `t1 -> t2` *)
-    | TList of ty                    (* `[t]` *)
-    | TTuple of ty list              (* `(t1, ..., tn)` *)
-    | TParen of ty                   (* `(t)` *)
-    | TForall of name list * ty option * ty
-                                     (* `forall a b. context => t`, heading a signature's type (ExplicitForAll); a
-                                        signature that has one is `DSig (vs, NONE, T (_, TForall _))` *)
-    | TSeq of tyitem list            (* operands and operators before fixity (TypeOperators), which HsFixity makes
-                                        applications of the operators: no stage after it sees one *)
-  (* An item of a sequence of types: an operand, or an operator, a
-     constructor's (`ConOp`: a symbol, `+` or `:+:`, or `` `T` ``) or a type
-     variable's (`VarOp`: `` `a` ``). *)
-  and tyitem = TA of ty | TO of qop
-
-  (* A kind, written in a binder's signature under KindSignatures, or a
-     type's under StandaloneKindSignatures. *)
+  (* A kind, written in a binder's signature or a type's under
+     KindSignatures, or a type's own under StandaloneKindSignatures. *)
   datatype kind = K of ann * kind_
   (* The forms of a kind: `*` under StarIsType, `k1 -> k2`, `(k)`, and a
      name.
@@ -92,6 +71,28 @@ sig
     | KFun of kind * kind
     | KParen of kind
     | KCon of name
+
+  (* A type, a context among them, as written. *)
+  datatype ty = T of ann * ty_
+  (* The forms of a type. *)
+  and ty_ =
+      TVar of name                   (* a type variable *)
+    | TCon of name                   (* a type constructor, `()`, `[]`, `(->)` and the tuples' among them *)
+    | TApp of ty * ty                (* an application *)
+    | TFun of ty * ty                (* `t1 -> t2` *)
+    | TList of ty                    (* `[t]` *)
+    | TTuple of ty list              (* `(t1, ..., tn)` *)
+    | TParen of ty                   (* `(t)` *)
+    | TSig of ty * kind              (* `(t :: k)` under KindSignatures: `t`, of the kind `k` *)
+    | TForall of name list * ty option * ty
+                                     (* `forall a b. context => t`, heading a signature's type (ExplicitForAll); a
+                                        signature that has one is `DSig (vs, NONE, T (_, TForall _))` *)
+    | TSeq of tyitem list            (* operands and operators before fixity (TypeOperators), which HsFixity makes
+                                        applications of the operators: no stage after it sees one *)
+  (* An item of a sequence of types: an operand, or an operator, a
+     constructor's (`ConOp`: a symbol, `+` or `:+:`, or `` `T` ``) or a type
+     variable's (`VarOp`: `` `a` ``). *)
+  and tyitem = TA of ty | TO of qop
 
   (* A type variable a declaration's head binds: `a`, or under
      KindSignatures `(a :: k)`, its parentheses and `::` the annotation's
@@ -154,6 +155,7 @@ sig
     | ETupleSec of exp option list   (* `(e1, , e3)`, a missing component `NONE` (TupleSections) *)
     | EParComp of exp * stmt list list (* `[e | quals1 | quals2 ...]` (ParallelListComp) *)
     | EPostfixSec of exp * qop       (* `(e op)` that means `op e` (PostfixOperators) *)
+    | EPrefixNeg of exp              (* `-e` of an `aexp`, tighter than any operator (LexicalNegation) *)
     | EPun                           (* a punned field's value, `f` of `C {f}`: the variable `f` (NamedFieldPuns) *)
     | ERecWild                       (* the last field of `C {f1 = e1, ..}`, named `..`: each field not named the
                                         variable of its name bound there (RecordWildCards) *)

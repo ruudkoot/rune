@@ -90,7 +90,8 @@ struct
     \  --by-interface        with --typecheck-only, check each group of the program from the\n\
     \                        interfaces of the groups before it (M21)\n\
     \  --language=EDITION    haskell98 (the default) or haskell2010: the edition every module\n\
-    \                        of the program starts from, and its library, DIR/EDITION\n\
+    \                        of the program starts from, and its library, DIR/EDITION;\n\
+    \                        where none is given, RHC_LANGUAGE's, an edition or empty\n\
     \  -XNAME, -XNoNAME      a feature of every module's language on or off, as a LANGUAGE\n\
     \                        pragma names it; -XHaskell98, -XHaskell2010 an edition\n\
     \  --cycle-default=module|scc  in a cycle of modules, each module's default declaration\n\

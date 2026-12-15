@@ -9,6 +9,7 @@
 - `Whitespace` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-whitespace)
 - `Whole` (con): [CORE_RUNTIME](../sig/CORE_RUNTIME.md#con-whole)
 - `withContext` (val): [HS_CLASSES](../sig/HS_CLASSES.md#val-withcontext)
+- `Word` (con): [CORE_PRIM_FAMILY](../sig/CORE_PRIM_FAMILY.md#con-word)
 - `wrap` (val): [CORE_PRIM](../sig/CORE_PRIM.md#val-wrap)
 - `Wrapper` (con): [HS_FOREIGN](../sig/HS_FOREIGN.md#con-wrapper)
 - `Written` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-written)

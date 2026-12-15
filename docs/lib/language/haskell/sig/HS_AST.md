@@ -60,6 +60,12 @@ sig
     | <a href="#con-lstring">LString</a> of int list * string
   datatype <a href="#type-lit">lit</a> = <a href="#con-lit">Lit</a> of ann * lit_
   datatype <a href="#type-qop">qop</a> = <a href="#con-varop">VarOp</a> of name | <a href="#con-conop">ConOp</a> of name
+  datatype <a href="#type-kind">kind</a> = <a href="#con-k">K</a> of ann * kind_
+  and <a href="#type-kind_">kind_</a> =
+      <a href="#con-kstar">KStar</a>
+    | <a href="#con-kfun">KFun</a> of kind * kind
+    | <a href="#con-kparen">KParen</a> of kind
+    | <a href="#con-kcon">KCon</a> of name
   datatype <a href="#type-ty">ty</a> = <a href="#con-t">T</a> of ann * ty_
   and <a href="#type-ty_">ty_</a> =
       <a href="#con-tvar">TVar</a> of name
@@ -69,15 +75,10 @@ sig
     | <a href="#con-tlist">TList</a> of ty
     | <a href="#con-ttuple">TTuple</a> of ty list
     | <a href="#con-tparen">TParen</a> of ty
+    | <a href="#con-tsig">TSig</a> of ty * kind
     | <a href="#con-tforall">TForall</a> of name list * ty option * ty
     | <a href="#con-tseq">TSeq</a> of tyitem list
   and <a href="#type-tyitem">tyitem</a> = <a href="#con-ta">TA</a> of ty | <a href="#con-to">TO</a> of qop
-  datatype <a href="#type-kind">kind</a> = <a href="#con-k">K</a> of ann * kind_
-  and <a href="#type-kind_">kind_</a> =
-      <a href="#con-kstar">KStar</a>
-    | <a href="#con-kfun">KFun</a> of kind * kind
-    | <a href="#con-kparen">KParen</a> of kind
-    | <a href="#con-kcon">KCon</a> of name
   datatype <a href="#type-binder">binder</a> =
       <a href="#con-bare">Bare</a> of name
     | <a href="#con-kinded">Kinded</a> of ann * name * kind
@@ -128,6 +129,7 @@ sig
     | <a href="#con-etuplesec">ETupleSec</a> of exp option list
     | <a href="#con-eparcomp">EParComp</a> of exp * stmt list list
     | <a href="#con-epostfixsec">EPostfixSec</a> of exp * qop
+    | <a href="#con-eprefixneg">EPrefixNeg</a> of exp
     | <a href="#con-epun">EPun</a>
     | <a href="#con-erecwild">ERecWild</a>
     | <a href="#con-etyapp">ETyApp</a> of exp * ty option
@@ -310,70 +312,14 @@ or a constructor's, `:+` or `` `Cons` ``.
 | <a name="con-varop"></a>`VarOp` | `name` |  |
 | <a name="con-conop"></a>`ConOp` | `name` |  |
 
-### <a name="type-ty"></a>`ty`
-
-```sml
-datatype ty = T of ann * ty_
-```
-
-A type, a context among them, as written.
-
-| Constructor | Argument | Description |
-| --- | --- | --- |
-| <a name="con-t"></a>`T` | `ann * ty_` |  |
-
-### <a name="type-ty_"></a>`ty_`
-
-```sml
-datatype ty_ =
-    TVar of name
-  | TCon of name
-  | TApp of ty * ty
-  | TFun of ty * ty
-  | TList of ty
-  | TTuple of ty list
-  | TParen of ty
-  | TForall of name list * ty option * ty
-  | TSeq of tyitem list
-```
-
-The forms of a type.
-
-| Constructor | Argument | Description |
-| --- | --- | --- |
-| <a name="con-tvar"></a>`TVar` | `name` | a type variable |
-| <a name="con-tcon"></a>`TCon` | `name` | a type constructor, `()`, `[]`, `(->)` and the tuples' among them |
-| <a name="con-tapp"></a>`TApp` | `ty * ty` | an application |
-| <a name="con-tfun"></a>`TFun` | `ty * ty` | `t1 -> t2` |
-| <a name="con-tlist"></a>`TList` | `ty` | `[t]` |
-| <a name="con-ttuple"></a>`TTuple` | `ty list` | `(t1, ..., tn)` |
-| <a name="con-tparen"></a>`TParen` | `ty` | `(t)` |
-| <a name="con-tforall"></a>`TForall` | `name list * ty option * ty` |  |
-| <a name="con-tseq"></a>`TSeq` | `tyitem list` | `forall a b. context => t`, heading a signature's type (ExplicitForAll); a signature that has one is `DSig (vs, NONE, T (_, TForall _))`<br><br>operands and operators before fixity (TypeOperators), which HsFixity makes applications of the operators: no stage after it sees one |
-
-### <a name="type-tyitem"></a>`tyitem`
-
-```sml
-datatype tyitem = TA of ty | TO of qop
-```
-
-An item of a sequence of types: an operand, or an operator, a
-constructor's ([`ConOp`](#con-conop): a symbol, `+` or `:+:`, or `` [`T`](#con-t) ``) or a type
-variable's ([`VarOp`](#con-varop): `` `a` ``).
-
-| Constructor | Argument | Description |
-| --- | --- | --- |
-| <a name="con-ta"></a>`TA` | `ty` |  |
-| <a name="con-to"></a>`TO` | `qop` |  |
-
 ### <a name="type-kind"></a>`kind`
 
 ```sml
 datatype kind = K of ann * kind_
 ```
 
-A kind, written in a binder's signature under KindSignatures, or a
-type's under StandaloneKindSignatures.
+A kind, written in a binder's signature or a type's under
+KindSignatures, or a type's own under StandaloneKindSignatures.
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
@@ -401,6 +347,64 @@ refuses it otherwise: no stage after it sees one.
 | <a name="con-kfun"></a>`KFun` | `kind * kind` |  |
 | <a name="con-kparen"></a>`KParen` | `kind` |  |
 | <a name="con-kcon"></a>`KCon` | `name` |  |
+
+### <a name="type-ty"></a>`ty`
+
+```sml
+datatype ty = T of ann * ty_
+```
+
+A type, a context among them, as written.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-t"></a>`T` | `ann * ty_` |  |
+
+### <a name="type-ty_"></a>`ty_`
+
+```sml
+datatype ty_ =
+    TVar of name
+  | TCon of name
+  | TApp of ty * ty
+  | TFun of ty * ty
+  | TList of ty
+  | TTuple of ty list
+  | TParen of ty
+  | TSig of ty * kind
+  | TForall of name list * ty option * ty
+  | TSeq of tyitem list
+```
+
+The forms of a type.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-tvar"></a>`TVar` | `name` | a type variable |
+| <a name="con-tcon"></a>`TCon` | `name` | a type constructor, `()`, `[]`, `(->)` and the tuples' among them |
+| <a name="con-tapp"></a>`TApp` | `ty * ty` | an application |
+| <a name="con-tfun"></a>`TFun` | `ty * ty` | `t1 -> t2` |
+| <a name="con-tlist"></a>`TList` | `ty` | `[t]` |
+| <a name="con-ttuple"></a>`TTuple` | `ty list` | `(t1, ..., tn)` |
+| <a name="con-tparen"></a>`TParen` | `ty` | `(t)` |
+| <a name="con-tsig"></a>`TSig` | `ty * kind` | `(t :: k)` under KindSignatures: `t`, of the kind `k` |
+| <a name="con-tforall"></a>`TForall` | `name list * ty option * ty` |  |
+| <a name="con-tseq"></a>`TSeq` | `tyitem list` | `forall a b. context => t`, heading a signature's type (ExplicitForAll); a signature that has one is `DSig (vs, NONE, T (_, TForall _))`<br><br>operands and operators before fixity (TypeOperators), which HsFixity makes applications of the operators: no stage after it sees one |
+
+### <a name="type-tyitem"></a>`tyitem`
+
+```sml
+datatype tyitem = TA of ty | TO of qop
+```
+
+An item of a sequence of types: an operand, or an operator, a
+constructor's ([`ConOp`](#con-conop): a symbol, `+` or `:+:`, or `` [`T`](#con-t) ``) or a type
+variable's ([`VarOp`](#con-varop): `` `a` ``).
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-ta"></a>`TA` | `ty` |  |
+| <a name="con-to"></a>`TO` | `qop` |  |
 
 ### <a name="type-binder"></a>`binder`
 
@@ -530,6 +534,7 @@ datatype exp_ =
   | ETupleSec of exp option list
   | EParComp of exp * stmt list list
   | EPostfixSec of exp * qop
+  | EPrefixNeg of exp
   | EPun
   | ERecWild
   | ETyApp of exp * ty option
@@ -564,6 +569,7 @@ The forms of an expression.
 | <a name="con-etuplesec"></a>`ETupleSec` | `exp option list` | `(e1, , e3)`, a missing component `NONE` (TupleSections) |
 | <a name="con-eparcomp"></a>`EParComp` | `exp * stmt list list` | `[e \| quals1 \| quals2 ...]` (ParallelListComp) |
 | <a name="con-epostfixsec"></a>`EPostfixSec` | `exp * qop` | `(e op)` that means `op e` (PostfixOperators) |
+| <a name="con-eprefixneg"></a>`EPrefixNeg` | `exp` | `-e` of an `aexp`, tighter than any operator (LexicalNegation) |
 | <a name="con-epun"></a>`EPun` |  | a punned field's value, `f` of `C {f}`: the variable `f` (NamedFieldPuns) |
 | <a name="con-erecwild"></a>`ERecWild` |  | the last field of `C {f1 = e1, ..}`, named `..`: each field not named the variable of its name bound there (RecordWildCards) |
 | <a name="con-etyapp"></a>`ETyApp` | `exp * ty option` | `e @t`, a type argument, `NONE` for `@_` (TypeApplications) |

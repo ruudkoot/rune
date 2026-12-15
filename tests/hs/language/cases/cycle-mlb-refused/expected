@@ -1,0 +1,3 @@
+./A.hs:6:1: error: the signature of `fa`: the type `Int -> ((Int, Int), (Int, Char))` does not match `Int -> ((Int, Char), (Int, Char))`, for `Int` is not `Char`
+./A.hs:7:31: error: no instance of `Num` for `Char`, which a literal, the argument of `g`, needs in `fa`
+status 1

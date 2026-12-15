@@ -37,15 +37,15 @@ sig
 
      Haskell 2010's are on in its edition, Haskell 98's n+k patterns in
      Haskell 98's, and the Reports' rules that GHC names (DatatypeContexts,
-     FieldSelectors, TraditionalRecordSyntax, and StarIsType, the kind of
-     types as `*`) in both, so that only their `No` forms change a module;
-     the setting of a
-     cycle, its one `default`, is rhc's own option, set from the command
-     line alone (the roadmap's D8), and a cycle's modules agree on it. The
-     extensions (the roadmap's M19, M21, M22, M23 and M24) are off unless a
-     module asks for them; turning on MultiParamTypeClasses turns on
-     ConstrainedClassMethods, FunctionalDependencies MultiParamTypeClasses
-     and so ConstrainedClassMethods, FlexibleInstances TypeSynonymInstances,
+     FieldSelectors, TraditionalRecordSyntax, MonomorphismRestriction, and
+     StarIsType, the kind of types as `*`) in both, so that only their `No`
+     forms change a module; the setting of a cycle, its one `default`, is
+     rhc's own option, set from the command line alone (the roadmap's D8),
+     and a cycle's modules agree on it. The extensions (the roadmap's M19,
+     M21, M22, M23, M24 and M27) are off unless a module asks for them;
+     turning on MultiParamTypeClasses turns on ConstrainedClassMethods,
+     FunctionalDependencies MultiParamTypeClasses and so
+     ConstrainedClassMethods, FlexibleInstances TypeSynonymInstances,
      ScopedTypeVariables and LiberalTypeSynonyms ExplicitForAll, and
      RecordWildCards and DuplicateRecordFields DisambiguateRecordFields, as
      GHC's implications do. TypeOperators implies ExplicitNamespaces, a
@@ -55,6 +55,7 @@ sig
      rhc has no kind polymorphism for a complete kind signature to decide. *)
   datatype feature =
       AllowAmbiguousTypes        (* a context on a variable the type lacks, a method's type without its class's (M24) *)
+    | BinaryLiterals             (* `0b101`, a binary integer literal, which the Report reads as `0` then `b101` *)
     | BlockArguments             (* `do`, a lambda, `let`, `if` and `case` as an argument without parentheses *)
     | ConstrainedClassMethods    (* a method's context constrains its class's variables (M22) *)
     | Cpp                        (* the C preprocessor's directives, read before the module is lexed (M20; HsCpp) *)
@@ -78,15 +79,24 @@ sig
     | FunctionalDependencies     (* a class's functional dependencies, `| a -> b` (M23) *)
     | GADTSyntax                 (* `data T a where { C :: t -> T a }`, a constructor by its signature, the Report's *)
     | GeneralizedNewtypeDeriving (* a newtype's instance that is its field's type's, the dictionary cast whole *)
+    | HexFloatLiterals           (* `0x1.8p4`, a hexadecimal floating literal, its exponent of 2 *)
     | HierarchicalModules        (* a module name with dots (2010's 5.1), and --dotted-names in 98 (98's D35) *)
     | ImportQualifiedPost        (* `import M qualified`, the import `import qualified M` is *)
     | InstanceSigs               (* a method's signature in an instance, the head's variables over it (M24) *)
     | KindSignatures             (* `(a :: k)` binding a declaration's type variable at the kind `k` *)
     | LambdaCase                 (* `\case` alternatives and `\cases`, a lambda that matches *)
+    | LexicalNegation            (* `-x` after no closing token a negation tighter than any operator; `- x` subtracts *)
     | LiberalTypeSynonyms        (* a synonym's application checked after expansion, a synonym an argument (M19g) *)
+    | MonoLocalBinds             (* a local group generalised only where its free variables are closed (M27) *)
+    | MonomorphismRestriction    (* Rule 1 and Rule 2 (4.5.5); its No form generalises a restricted group (M27) *)
     | MultiParamTypeClasses      (* a class of several parameters (M22) *)
+    | MultilineStrings           (* `"""` to `"""`, a string over lines, its common indentation removed *)
     | NamedFieldPuns             (* `C {f}` for `C {f = f}`, in a pattern, a construction and an update *)
     | NPlusKPatterns             (* n+k patterns (98's 3.17.2), which 2010 removes *)
+    | NegativeLiterals           (* `-1` one literal where no closing token is before it, `fromInteger (-1)` *)
+    | NondecreasingIndentation   (* a `do` block may open at its enclosing block's column (9.3's n > m, there n >= m) *)
+    | NumDecimals                (* a floating literal of an integral value, `1e3`, an integer literal of `Num` *)
+    | NumericUnderscores         (* `1_000`, underscores between a numeric literal's digits *)
     | OverlappingInstances       (* every instance of the module overlappable and overlapping (M22) *)
     | OverloadedStrings          (* a string literal `fromString "..."`, of IsString's types (M22c) *)
     | ParallelListComp           (* `[e | qs1 | qs2]`, the branches' bindings zipped *)
@@ -105,6 +115,7 @@ sig
     | TypeOperators              (* operators in types, constructors all, `a + b` and `` a `T` b ``, and declared so *)
     | TypeSynonymInstances       (* an instance at a type synonym, expanded (M22) *)
     | UndecidableInstances       (* an instance's context past the Paterson conditions, a depth of 200 (M22) *)
+    | UnicodeSyntax              (* `∷`, `⇒`, `→`, `←` as `::`, `=>`, `->`, `<-`, `★` as `*` in a kind, `∀` as `forall` *)
 
   (* A step of a setting.
 

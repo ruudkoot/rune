@@ -1,0 +1,4 @@
+Main.hs:5:2: error: a signature with a context for `a`, which a pattern binding that is not simple binds: rhc takes no context there, the binding's group having one context, its own (R19, R21)
+Main.hs:7:15: error: the signature on `a` in `main`: the type `Int` does not match `Integer`
+Main.hs:7:25: error: the signature on `a` in `main`: the type `Double` does not match `Integer`
+status 1

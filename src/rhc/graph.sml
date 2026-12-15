@@ -473,10 +473,16 @@ struct
                    NONE (RhcLibrary.sources ()) of
               SOME f => SOME (RhcLibrary.identity mn, SOME f)
             | NONE => if RhcLibrary.isLeaf mn then SOME (RhcLibrary.identity mn, NONE) else NONE
+          (* the Prelude's parts, which the Report's Standard Prelude
+             chapter gives, 98's 8 and 2010's 9, as the program's
+             library's edition has it *)
           fun hidden () =
             (diag (fromLibrary, span,
                    "the module `" ^ mn ^ "` cannot be imported: it is a part of rhc's library that a program does not " ^
-                   "see (the Report's chapter 8)");
+                   "see (the Report's chapter " ^
+                   (case HsLanguage.edition (RhcLibrary.language ()) of
+                      HsLanguage.Haskell98 => "8"
+                    | HsLanguage.Haskell2010 => "9") ^ ")");
              NONE)
           (* a module of the other edition's library, which a module of that
              edition imports in a program of this one, is refused by name, and
