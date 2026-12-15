@@ -129,6 +129,7 @@ struct
       CPlain of name * (bool * ty) list
     | CInfix of (bool * ty) * name * (bool * ty)
     | CRec of name * field list
+    | CEx of name list * ty option * constr
   and field = Field of ann * name list * bool * ty
   and strategy = Stock | Newtype | Anyclass | Via of ty
   and deriv = Deriv of ann * strategy option * bool * (name * ty list) list

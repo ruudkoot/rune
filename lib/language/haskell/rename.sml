@@ -777,7 +777,8 @@ struct
         A.CPlain (k, args) => A.CPlain (topName k, List.map strict args)
       | A.CInfix (l, k, r) => A.CInfix (strict l, topName k, strict r)
       | A.CRec (k, fs) =>
-          A.CRec (topName k, List.map (fn A.Field (fa, vs, b, t) => A.Field (fa, List.map (topField tycon) vs, b, ty t)) fs))
+          A.CRec (topName k, List.map (fn A.Field (fa, vs, b, t) => A.Field (fa, List.map (topField tycon) vs, b, ty t)) fs)
+      | A.CEx (vs, cx, k) => A.CEx (vs, context cx, constr tycon k))
 
   (* a strategy's type, DerivingVia's, named as any type *)
   fun strategy (SOME (A.Via t)) = SOME (A.Via (ty t))
@@ -938,6 +939,7 @@ struct
           A.CPlain (k, _) => ([k], [])
         | A.CInfix (_, k, _) => ([k], [])
         | A.CRec (k, fs) => ([k], List.concat (List.map (fn A.Field (_, vs, _, _) => vs) fs))
+        | A.CEx (_, _, k) => conNames k
       fun one (A.D (_, x), (sv, st)) =
         case x of
           A.DType (c, _, _) => (sv, addT (st, c))

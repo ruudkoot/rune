@@ -335,7 +335,9 @@ struct
       | A.CRec (c, fs) =>
           (var c; kw "{";
            commas (fn A.Field (fa, vs, b, t) => node fa (fn () => (commas var vs; kw "::"; strict (b, t)))) fs;
-           kw "}"))
+           kw "}")
+      | A.CEx (vs, cx, k) =>
+          ((if null vs then () else (kw "forall"; List.app plain vs; tk (".", Close))); context cx; constr k))
 
   and strategy NONE = ()
     | strategy (SOME A.Stock) = tk ("stock", Word)

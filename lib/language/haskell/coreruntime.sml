@@ -836,6 +836,7 @@ struct
   and altNames (alt, acc) =
     case alt of
       AltCon (c, _, rhs) => c :: expNames (rhs, acc)
+    | AltConEx (c, _, _, rhs) => c :: expNames (rhs, acc)
     | AltLit (_, rhs) => expNames (rhs, acc)
     | AltUTuple (_, rhs) => expNames (rhs, acc)
     | AltDefault rhs => expNames (rhs, acc)

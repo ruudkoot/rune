@@ -440,7 +440,11 @@ struct
     in
       case C.conInfo cname of
         SOME {fields = [], ...} => C.con (cname, ctys, [])
-      | SOME _ => C.app (V.global key, List.map Core.TyArg ctys)
+      | SOME _ =>
+          if null (C.existentialsOf cname) then C.app (V.global key, List.map Core.TyArg ctys)
+          else
+            (* M25: an existential constructor's context's dictionaries *)
+            C.appAtoms (C.app (V.global key, List.map Core.TyArg ctys), List.map (V.dict env) (#dicts (V.useOf (nameSpan n))))
       | NONE => bug ("the constructor " ^ cname ^ " is not declared")
     end
 
@@ -1167,6 +1171,7 @@ struct
     | A.CRec (n, fs) =>
         let val each = List.concat (List.map (fn A.Field (_, vs, s, _) => List.map (fn v => (s, V.valueKey v)) vs) fs)
         in (n, List.map #1 each, List.map #2 each) end
+    | A.CEx (_, _, k) => constrParts k   (* M25 *)
 
   (* the arguments of a function's type, and its result *)
   fun arrows t =
@@ -1218,6 +1223,7 @@ struct
     | Core.LetRec (bs, b) => List.foldl (fn ((_, t, r), acc) => t :: typesOf (r, acc)) (typesOf (b, acc)) bs
     | Core.Case (s, _, alts) =>
         List.foldl (fn (Core.AltCon (_, _, b), acc) => typesOf (b, acc)
+                     | (Core.AltConEx (_, _, _, b), acc) => typesOf (b, acc)
                      | (Core.AltLit (_, b), acc) => typesOf (b, acc)
                      | (Core.AltUTuple (_, b), acc) => typesOf (b, acc)
                      | (Core.AltDefault b, acc) => typesOf (b, acc)) (typesOf (s, acc)) alts
@@ -1453,13 +1459,22 @@ struct
                          let
                            val (n, stricts, fields) = constrParts c
                            val key = V.valueKey n
-                           val fts =
+                           (* M25: an existential constructor's hidden types follow the
+                              type's parameters, and its context's dictionaries are its first fields *)
+                           val (dts, fts) =
                              case V.valueScheme key of
-                               SOME {ty, ...} => List.map (V.tyGen (V.empty, gens)) (#1 (arrows ty))
+                               SOME {vars, ty, ctx} =>
+                                 if vars > length params then
+                                   let val gens' = gens @ List.tabulate (vars - length params, fn i => Core.TVar ("x%" ^ Int.toString (i + 1)))
+                                   in
+                                     (List.map (fn {cls, tys} => V.dictTy (cls, List.map (V.tyGen (V.empty, gens')) tys)) ctx,
+                                      List.map (V.tyGen (V.empty, gens')) (#1 (arrows ty)))
+                                   end
+                                 else ([], List.map (V.tyGen (V.empty, gens)) (#1 (arrows ty)))
                              | NONE => bug ("the constructor " ^ V.coreName key ^ " has no type")
                          in
-                           V.setFields (key, fields);
-                           (key, V.conName key, ListPair.map (fn (s, t) => if s then Core.TEval t else t) (stricts, fts))
+                           V.setFields (key, List.map (fn _ => "") dts @ fields);
+                           (key, V.conName key, dts @ ListPair.map (fn (s, t) => if s then Core.TEval t else t) (stricts, fts))
                          end
                        val cons = List.map one cs
                      in
@@ -1715,10 +1730,12 @@ struct
         List.app
           (fn k =>
              case C.conInfo k of
-               SOME {tycon, params, fields = fields as _ :: _} =>
+               SOME {tycon, params = univ, fields = fields as _ :: _} =>
                  let
                    val ft = List.map C.lazyTy fields
-                   val result = Core.apply (Core.TCon tycon, List.map (Core.TVar o #1) params)
+                   val result = Core.apply (Core.TCon tycon, List.map (Core.TVar o #1) univ)
+                   (* M25: and the types an existential constructor hides *)
+                   val params = univ @ C.existentialsOf k
                    val ty = foralls (params, List.foldr Core.TFun result ft)
                    val xs = List.map (fn _ => C.fresh "x") ft
                    fun body () =

@@ -156,6 +156,7 @@ struct
             in LetRec (bs', walk locals'' b) end
         | Case (s, b, alts) =>
             Case (walk locals s, b, List.map (fn AltCon (c, xs, r) => AltCon (c, xs, walk locals r)
+                                              | AltConEx (c, ts, xs, r) => AltConEx (c, ts, xs, walk locals r)
                                               | AltLit (l, r) => AltLit (l, walk locals r)
                                               | AltUTuple (xs, r) => AltUTuple (xs, walk locals r)
                                               | AltDefault r => AltDefault (walk locals r)) alts)

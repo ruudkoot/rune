@@ -463,7 +463,8 @@ struct
 
   fun conArgs (A.C (_, x)) =
     case x of
-      A.CPlain (k, args) => (k, List.map (fn (s, t) => (NONE, s, t)) args)
+      A.CEx (_, _, k) => conArgs k   (* M25 *)
+    | A.CPlain (k, args) => (k, List.map (fn (s, t) => (NONE, s, t)) args)
     | A.CInfix (l, k, r) => (k, [(NONE, #1 l, #2 l), (NONE, #1 r, #2 r)])
     | A.CRec (k, fs) =>
         (k, List.concat (List.map (fn A.Field (_, vs, s, t) => List.map (fn v => (SOME (nameOf v), s, t)) vs) fs))
@@ -588,8 +589,25 @@ struct
                   val infer = K.infer {con = con, var = var}
                 in
                   context (infer, cx);
-                  List.app (fn c => List.app (fn (_, _, t) => want (infer, t, K.KStar, "a field's type has kind * (kind.checked)"))
-                                      (#2 (conArgs c)))
+                  List.app (fn c =>
+                              let
+                                (* M25: an existential constructor's own variables *)
+                                val infer =
+                                  case c of
+                                    A.C (_, A.CEx (evs, ecx, _)) =>
+                                      let
+                                        val eks = List.map (fn v => (plain (nameOf v), K.fresh ())) evs
+                                        fun var' (n as A.Name (_, {name, ...})) =
+                                          case List.find (fn (m, _) => m = name) eks of SOME (_, k) => k | NONE => var n
+                                        val inf = K.infer {con = con, var = var'}
+                                      in
+                                        context (inf, ecx); inf
+                                      end
+                                  | _ => infer
+                              in
+                                List.app (fn (_, _, t) => want (infer, t, K.KStar, "a field's type has kind * (kind.checked)"))
+                                  (#2 (conArgs c))
+                              end)
                     cs;
                   K.unify (k, List.foldr (fn ((_, a), r) => K.KArr (a, r)) K.KStar ks)
                   handle K.Mismatch => refuse (#span (case Vector.sub (ds, i) of TData r => r | _ => raise Fail "data"),
@@ -737,8 +755,17 @@ struct
               val result = List.foldl (fn ((_, t), f) => T.TAp (f, t)) (T.TCon {id = id, kind = kind}) vs
               val context = List.map (fn (c, ts) => T.IsIn (nameOf c, List.map (convert var) ts)) (predsOf cx)
               val fieldTypes : (T.id * T.ty * T.id * int * T.pred list) list ref = ref []
-              fun con c =
+              fun con c0 =
                 let
+                  (* M25: an existential constructor's own variables, after the type's *)
+                  val (evs, ecx, c) = case c0 of A.C (_, A.CEx (evs, ecx, c')) => (evs, ecx, c') | _ => ([], NONE, c0)
+                  val exVs = List.map (fn p => (plain (nameOf p), T.newTVar T.Star)) evs
+                  val exTvs = List.mapPartial (fn (_, t) => case t of T.TVar v => SOME v | _ => NONE) exVs
+                  fun var (n as A.Name ({span, ...}, {name, ...})) =
+                    case List.find (fn (m, _) => m = name) (exVs @ vs) of
+                      SOME (_, t) => t
+                    | NONE => refuse (span, "the type variable `" ^ name ^ "` is not a parameter of the declaration " ^
+                                            "(dec.data.vars.rhs, dec.data.vars.ctx)")
                   val (k, args) = conArgs c
                   (* a field once in a constructor (3.15.1, exp.field.once) *)
                   val () =
@@ -753,7 +780,21 @@ struct
                   val free = T.tvsList ts
                   val cx = List.filter (fn p => List.all (fn v => List.exists (fn w => T.tvEq (v, w)) free) (T.predTvs [p]))
                              context
-                  val scheme = T.quantify (tvs, (cx, T.fnMany (ts, result)))
+                  val excx = List.map (fn (d, us) => T.IsIn (nameOf d, List.map (convert var) us)) (predsOf ecx)
+                  val () =
+                    List.app (fn p => if List.exists (fn v => List.exists (fn w => T.tvEq (v, w)) tvs) (T.predTvs [p]) then
+                                        refuse (span, "hslint: an existential constructor's context constrains a parameter " ^
+                                                      "of its type, a GADT's local given (ExistentialQuantification)")
+                                      else ()) excx
+                  val existential = not (null evs) orelse isSome ecx
+                  val cx = if existential then excx else cx
+                  (* an existential constructor's scheme binds the type's
+                     parameters and then its own variables, in order, its
+                     context on them, which is how HsLintInfer.conInst
+                     knows it, from a unit's saved part too *)
+                  val scheme =
+                    if existential then T.quantifyInOrder (tvs @ exTvs, (cx, T.fnMany (ts, result)))
+                    else T.quantify (tvs, (cx, T.fnMany (ts, result)))
                   val () =
                     List.app (fn (((SOME f, _, _), t), i) => fieldTypes := !fieldTypes @ [(f, t, nameOf k, i, cx)]
                                | _ => ())
@@ -762,8 +803,10 @@ struct
                   cons := M.insert (!cons, T.idKey (nameOf k),
                                     {id = nameOf k, scheme = scheme, arity = length ts,
                                      fields = List.map #1 args, strict = List.map #2 args, tycon = id,
-                                     args = List.map (abstract tvs) ts,
-                                     context = List.map (fn T.IsIn (c, ts) => T.IsIn (c, List.map (abstract tvs) ts)) cx});
+                                     args = List.map (abstract (tvs @ exTvs)) ts,
+                                     context = if null evs andalso not (isSome ecx)
+                                               then List.map (fn T.IsIn (c, ts) => T.IsIn (c, List.map (abstract tvs) ts)) cx
+                                               else []});
                   nameOf k
                 end
               val names = List.map con cs

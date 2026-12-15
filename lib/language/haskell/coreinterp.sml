@@ -474,6 +474,10 @@ struct
                     if tagOf c = tag then
                       Eval (rhs, ListPair.foldl (fn (x, f, env) => bind (env, x, f)) env (xs, Vector.foldr op :: [] fields))
                     else go rest
+                | (AltConEx (c, _, xs, rhs), VCon (tag, fields)) =>
+                    if tagOf c = tag then
+                      Eval (rhs, ListPair.foldl (fn (x, f, env) => bind (env, x, f)) env (xs, Vector.foldr op :: [] fields))
+                    else go rest
                 | (AltLit (LInt i, rhs), VInt j) => if Int.toLarge j = i then Eval (rhs, env) else go rest
                 | (AltLit (LChar i, rhs), VChar j) => if i = j then Eval (rhs, env) else go rest
                 | (AltLit (LInteger i, rhs), VInteger j) => if i = j then Eval (rhs, env) else go rest

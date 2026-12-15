@@ -254,6 +254,15 @@ struct
 
   exception Escape of T.meta ref * T.ty
 
+  (* M25: the rigid variables that stand for the types existential
+     constructors hide, for the messages *)
+  val exSkolems : int list ref = ref []
+  fun hasExSkolem t =
+    case T.repr t of
+      T.TRigid {id, ...} => List.exists (fn i => i = id) (!exSkolems)
+    | T.TAp (a, b) => hasExSkolem a orelse hasExSkolem b
+    | _ => false
+
   (* the top-level binders a restriction left monomorphic, by their variables *)
   val monoOwners : (int * string) list ref = ref []
 
@@ -282,6 +291,10 @@ struct
              let val (x, y) = showTypes (T.zonk a, T.zonk b)
              in raise Fail (span, what ^ ": the type `" ^ x ^ "` would contain itself, as `" ^ y ^ "` (an infinite type)") end
          | Escape (r, t) =>
+             if hasExSkolem (T.zonk t) then
+               raise Fail (span, what ^ ": the type `" ^ T.show (T.zonk t) ^ "` holds a type an existential constructor hides, " ^
+                                 "which would escape its pattern (ExistentialQuantification)")
+             else
              raise Fail (span, what ^ ": " ^
                                (case List.find (fn (id, _) => id = T.metaId r) (!monoOwners) of
                                   SOME (_, owner) => "the type of `" ^ owner ^ "`, which the monomorphism restriction keeps " ^
@@ -766,8 +779,11 @@ struct
                     | NONE => acc)
                    handle Fail e => (once e; acc))
               | [T.TRigid _] =>
-                  (once (span, noInstance (p, origin, binding) ^ ", and the context in scope does not give it: a signature's " ^
-                               "context must say it");
+                  (once (span, noInstance (p, origin, binding) ^
+                               (if List.exists hasExSkolem (#tys p) then
+                                  ": a type an existential constructor hides, of which nothing is known but the constructor's " ^
+                                  "context, which does not give it (ExistentialQuantification)"
+                                else ", and the context in scope does not give it: a signature's context must say it"));
                    acc)
               | _ => defer (w, p, acc))
       (* A+: a predicate a given could be once its variables are known, or
@@ -1274,6 +1290,11 @@ struct
          end
      | A.PCon (c, ps) => conPat (bind, span, c, ps)
      | A.PRec (c, fs) =>
+         (* M25: `K {}` of an existential constructor, its hidden types
+            rigid as in `K _ ... _` *)
+         (case (existentialOf c, fs) of
+            (SOME (s, nparams), []) => exConPat (bind, span, c, NONE, s, nparams)
+          | _ =>
          let
            val ct = lookupValue c
            val (args, res) = arrows ct
@@ -1298,14 +1319,20 @@ struct
                 end)
              fs;
            res
-         end
+         end)
      | A.PTuple ps => T.tuple (List.map (pat bind) ps)
      | A.PList ps =>
          let val t = newMeta ()
          in List.app (fn q => unifyAt (span, "an element of the list pattern") (t, pat bind q)) ps; T.list t end
      | A.PParen q => pat bind q
      | A.PAs (v, q) => let val t = pat bind q in bind (v, t); t end
-     | A.PLazy q => pat bind q
+     | A.PLazy q =>
+         (* M25: a lazy pattern binds no hidden type, as GHC has it *)
+         (if patHasEx q then
+            err (span, "a lazy pattern `~p` that takes apart an existential constructor, whose hidden types it cannot " ^
+                       "bind, as GHC has it (ExistentialQuantification)")
+          else ();
+          pat bind q)
      | A.PNPlusK (v, _) =>
          let val t = newMeta ()
          in litPred (span, "npk", t, [preludeClass "Integral"]); bind (v, t); t end
@@ -1333,6 +1360,9 @@ struct
          end)
 
   and conPat (bind, span, c, ps) =
+    case existentialOf c of
+      SOME (s, nparams) => exConPat (bind, span, c, SOME ps, s, nparams)
+    | NONE =>
     let
       val ct = lookupValue c
       val (args, res) = arrows ct
@@ -1341,6 +1371,59 @@ struct
       else (ListPair.app (fn (a, q) => unifyAt (span, "an argument of the constructor `" ^ nameText c ^ "`") (a, pat bind q)) (args, ps);
             res)
     end
+
+  (* M25: an existential constructor's pattern: its universal
+     variables fresh, its existential ones rigid (skolems, at the level the
+     enclosing scope opened, exScope), its context given in the scope, its
+     dictionaries bound by the pattern ("conpat" records them); with
+     NONE for its fields, `K {}` *)
+  and exConPat (bind, span, c, ps, s : T.scheme, nparams) =
+    let
+      val univ = List.tabulate (nparams, fn _ => newMeta ())
+      val sk = skolemise (List.tabulate (#vars s - nparams, fn i => "x" ^ Int.toString (i + 1)))
+      val () = exSkolems := List.mapPartial (fn T.TRigid {id, ...} => SOME id | _ => NONE) sk @ !exSkolems
+      val tys = univ @ sk
+      val (args, res) = arrows (T.substGen (tys, #ty s))
+      val ctx = List.map (T.mapPred (fn t => T.substGen (tys, t))) (#ctx s)
+      val dnames = List.map (fn _ => fresh "d") ctx
+      val () = givens := ListPair.map (fn (n, p) => (p, IParam n)) (dnames, ctx) @ !givens
+      val () = record ("conpat", nameSpan c,
+                       fn () => E.Binding {scheme = {vars = List.map rigidName sk, ctx = List.map (T.mapPred T.zonk) ctx,
+                                                     ty = T.zonk res},
+                                           params = dnames})
+    in
+      case ps of
+        NONE => res
+      | SOME ps =>
+          if length args <> length ps then newMeta ()
+          else (ListPair.app (fn (a, q) => unifyAt (span, "an argument of the constructor `" ^ nameText c ^ "`") (a, pat bind q))
+                  (args, ps);
+                res)
+    end
+
+  (* M25: a constructor's scheme and its type's parameters, where it
+     binds existential variables (more variables than its type has
+     parameters) *)
+  and existentialOf c =
+      case (conInfo c, M.find (#values (!genv), nameKey c)) of
+        (SOME {tycon, ...}, SOME (s : T.scheme)) =>
+          (case K.find (#tycons (!genv), tycon) of
+             SOME {params, ...} => if #vars s > params then SOME (s, params) else NONE
+           | NONE => NONE)
+      | _ => NONE
+
+  (* M25: whether a pattern takes an existential constructor apart *)
+  and patHasEx (A.P (_, x)) =
+    case x of
+      A.PCon (c, ps) => isSome (existentialOf c) orelse List.exists patHasEx ps
+    | A.PRec (c, fs) => isSome (existentialOf c) orelse List.exists (patHasEx o #2) fs
+    | A.PTuple ps => List.exists patHasEx ps
+    | A.PList ps => List.exists patHasEx ps
+    | A.PParen p => patHasEx p
+    | A.PAs (_, p) => patHasEx p
+    | A.PLazy p => patHasEx p
+    | A.PSeq items => List.exists (fn A.PA p => patHasEx p | A.PO (A.ConOp c) => isSome (existentialOf c) | _ => false) items
+    | _ => false
 
   (* the leaves of a type *)
   and gensOf t =
@@ -1446,6 +1529,35 @@ struct
      (M22; GHC's Note [Subtle interaction of recursion and overlap]) *)
   val selfGivens : (T.pred * idict) list ref = ref []
 
+  (* M25: the scope of an existential pattern's skolems and givens: a
+     case alternative, a function's clause, a lambda. Inside, a level
+     deeper, so that the skolems cannot escape to what is outside (the
+     watch); at its end, what was wanted inside is solved with the
+     pattern's givens in scope, and a predicate on a skolem left over is
+     an error (Laufer 1996: nothing is known of the hidden type but its
+     context) *)
+  fun exScope (ps : A.pat list, f : unit -> 'a) : 'a =
+    if not (List.exists patHasEx ps) then f ()
+    else
+      let
+        val outer = !level
+        val () = level := outer + 1
+        val savedW = !wanted
+        val savedG = !givens
+        val () = wanted := []
+        val r = f () handle e => (level := outer; givens := savedG; wanted := savedW; raise e)
+        val ws = solve (!wanted)
+        val () = level := outer
+        val (bad, out) = List.partition (fn {pred, ...} => List.exists (fn t => containsRigidDeeper (T.zonk t, outer)) (#tys pred)) ws
+      in
+        List.app (fn {pred, span, origin, binding, ...} =>
+                    err (span, noInstance (pred, origin, binding) ^ ": a type an existential constructor hides, of which " ^
+                               "nothing is known but the constructor's context, which does not give it (ExistentialQuantification)")) bad;
+        givens := savedG;
+        wanted := out @ savedW;
+        r
+      end
+
   fun exp (A.E ({span, ...}, x)) : T.ty =
     (curSpan := span;
      case x of
@@ -1500,10 +1612,15 @@ struct
          let
            val saved = !locals
            val savedT = !tyScope
-           val ts = List.map (pat binderOf) ps
-           val tb = exp b
+           val t = exScope (ps, fn () =>
+                              let
+                                val ts = List.map (pat binderOf) ps
+                                val tb = exp b
+                              in
+                                List.foldr T.fn_ tb ts
+                              end)
          in
-           locals := saved; tyScope := savedT; List.foldr T.fn_ tb ts
+           locals := saved; tyScope := savedT; t
          end
      | A.ELet (ds, b) =>
          let val saved = !locals
@@ -1523,8 +1640,9 @@ struct
            List.app (fn A.Alt ({span = asp, ...}, p, rh) =>
                        let val saved = !locals val savedT = !tyScope
                        in
-                         unifyAt (asp, "an alternative's pattern") (te, pat binderOf p);
-                         unifyAt (asp, "an alternative's result") (r, rhs rh);
+                         exScope ([p], fn () =>
+                                    (unifyAt (asp, "an alternative's pattern") (te, pat binderOf p);
+                                     unifyAt (asp, "an alternative's result") (r, rhs rh)));
                          locals := saved; tyScope := savedT
                        end)
              alts;
@@ -1552,9 +1670,14 @@ struct
                     A.SBind (p, e) =>
                       let
                         val te = exp e
-                        val tp = pat binderOf p
                       in
-                        unifyAt (ssp, "a statement of a `do`, of the `Monad` the `do` is in") (te, T.TAp (m, tp)); go rest
+                        (* M25: a pattern's hidden types are in scope over the statements after it *)
+                        exScope ([p], fn () =>
+                                        let val tp = pat binderOf p
+                                        in
+                                          unifyAt (ssp, "a statement of a `do`, of the `Monad` the `do` is in") (te, T.TAp (m, tp));
+                                          go rest
+                                        end)
                       end
                   | A.SLet ds => (bindings (ds, false); go rest)
                   | A.SExp e => (unifyAt (ssp, "a statement of a `do`, of the `Monad` the `do` is in") (exp e, T.TAp (m, newMeta ())); go rest))
@@ -1578,15 +1701,18 @@ struct
          let
            val saved = !locals
            val savedT = !tyScope
-           val () =
-             List.app (fn A.S ({span = ssp, ...}, s) =>
-                         case s of
-                           A.SBind (p, g) =>
-                             let val tg = exp g in unifyAt (ssp, "a generator") (tg, T.list (pat binderOf p)) end
-                         | A.SLet ds => bindings (ds, false)
-                         | A.SExp g => unifyAt (ssp, "a guard of a comprehension") (exp g, bool ()))
-               qs
-           val t = exp e
+           (* each qualifier in the scope of those before it, the
+              expression in the scope of all; a generator's pattern's
+              hidden types (M25) over what follows it *)
+           fun go [] = exp e
+             | go (A.S ({span = ssp, ...}, s) :: rest) =
+                 case s of
+                   A.SBind (p, g) =>
+                     let val tg = exp g
+                     in exScope ([p], fn () => (unifyAt (ssp, "a generator") (tg, T.list (pat binderOf p)); go rest)) end
+                 | A.SLet ds => (bindings (ds, false); go rest)
+                 | A.SExp g => (unifyAt (ssp, "a guard of a comprehension") (exp g, bool ()); go rest)
+           val t = go qs
          in
            locals := saved; tyScope := savedT; T.list t
          end
@@ -1610,6 +1736,12 @@ struct
          end
      | A.ERecCon (c, fs) =>
          let
+           (* M25: `K {}` builds no constructor that hides types, whose
+              context's dictionaries it would want *)
+           val () = if isSome (existentialOf c) then
+                      raise Fail (span, "`" ^ nameText c ^ " {...}` builds a constructor that hides types, which rhc " ^
+                                        "builds by its arguments alone (ExistentialQuantification)")
+                    else ()
            val ct = lookupValue c
            val (args, res) = arrows ct
            val info = conInfo c
@@ -1859,16 +1991,23 @@ struct
                             (* a pattern's signature's names, in scope over
                                the guard alone (M24) *)
                             val innerT = !tyScope
+                            (* a pattern guard's hidden types (M25) in scope over
+                               what follows it *)
+                            fun go [] = (unifyAt (gsp, "a guarded expression") (r, exp e) handle Fail e => err e)
+                              | go (A.S ({span = ssp, ...}, q) :: rest) =
+                                  case q of
+                                    A.SExp g => ((unifyAt (gsp, "a guard") (exp g, bool ()) handle Fail e => err e); go rest)
+                                  | A.SBind (p, g) =>
+                                      (let val tg = exp g
+                                       in
+                                         exScope ([p], fn () =>
+                                                         ((unifyAt (ssp, "a pattern guard") (tg, pat binderOf p) handle Fail e => err e);
+                                                          go rest))
+                                       end
+                                       handle Fail e => err e)
+                                  | A.SLet ds => (bindings (ds, false); go rest)
                           in
-                            List.app (fn A.S ({span = ssp, ...}, q) =>
-                                        case q of
-                                          A.SExp g => (unifyAt (gsp, "a guard") (exp g, bool ()) handle Fail e => err e)
-                                        | A.SBind (p, g) =>
-                                            (let val tg = exp g in unifyAt (ssp, "a pattern guard") (tg, pat binderOf p) end
-                                             handle Fail e => err e)
-                                        | A.SLet ds => bindings (ds, false))
-                              qs;
-                            unifyAt (gsp, "a guarded expression") (r, exp e) handle Fail e => err e;
+                            go qs;
                             locals := inner;
                             tyScope := innerT
                           end)
@@ -2154,10 +2293,15 @@ struct
                let
                  val saved = !locals
                  val savedT = !tyScope
-                 val args = List.map (pat binderOf) (funArgs f)
-                 val tr = rhs r
                in
-                 (unifyAt (span, "a clause of `" ^ nameText name ^ "`") (t, List.foldr T.fn_ tr args) handle Fail e => err e);
+                 (exScope (funArgs f, fn () =>
+                             let
+                               val args = List.map (pat binderOf) (funArgs f)
+                               val tr = rhs r
+                             in
+                               (unifyAt (span, "a clause of `" ^ nameText name ^ "`") (t, List.foldr T.fn_ tr args) handle Fail e => err e)
+                             end)
+                  handle Fail e => err e);
                  locals := saved; tyScope := savedT
                end)
             clauses;
@@ -2165,6 +2309,11 @@ struct
         end
     | PatB {pat = p, rhs = r, ...} =>
         let
+          val () = if patHasEx p then
+                     err (A.spanOfPat p, "a pattern binding that takes apart an existential constructor, whose hidden " ^
+                                         "types would have no scope: a `case` or a function's argument takes it apart, " ^
+                                         "as GHC has it (ExistentialQuantification)")
+                   else ()
           val savedT = !tyScope
           val tp = pat bindPatVar p
           val tr = rhs r
@@ -2544,6 +2693,7 @@ struct
     | A.CRec (n, fs) =>
         let val each = List.concat (List.map (fn A.Field (_, vs, _, t) => List.map (fn v => (v, t)) vs) fs)
         in (n, List.map #2 each, List.map (SOME o #1) each) end
+    | A.CEx (_, _, k) => constrParts k
 
   (* which of a constructor's fields are strict, `!` *)
   fun constrStrict (A.C (_, x)) =
@@ -2551,6 +2701,7 @@ struct
       A.CPlain (_, args) => List.map #1 args
     | A.CInfix ((l, _), _, (r, _)) => [l, r]
     | A.CRec (_, fs) => List.concat (List.map (fn A.Field (_, vs, b, _) => List.map (fn _ => b) vs) fs)
+    | A.CEx (_, _, k) => constrStrict k
 
   (* the constructors and fields of `data` and `newtype` *)
   fun dataDecl (h, A.D ({span, ...}, x)) =
@@ -2569,14 +2720,66 @@ struct
          declaration are put first, last first, and counted here, then
          turned around once at the end *)
       val added : int M.map ref = ref M.empty
-      fun one k =
+      val nparams = length names
+      fun genIndices t = List.mapPartial (fn T.TGen i => SOME i | _ => NONE) (gens t)
+      fun one k0 =
         let
+          (* an existential constructor (M25): the variables its `forall`
+             binds follow the type's parameters, each shadowing a
+             parameter of its name, and its context is on them alone *)
+          val (exs, excx, k) =
+            case k0 of
+              A.C (_, A.CEx (evs, ecx, k')) => (typeVarNames evs, ecx, k')
+            | _ => ([], NONE, k0)
           val (n, tys, fieldNames) = constrParts k
-          val fts = List.map (K.convert (tenv, varIndex names)) tys
-          val used = List.concat (List.map (fn t => List.mapPartial (fn T.TGen i => SOME i | _ => NONE) (gens t)) fts)
+          val existential = not (null exs) orelse isSome excx
+          val () =
+            if existential then
+              (case k of
+                 A.C (_, A.CRec _) =>
+                   raise Fail (nameSpan n, "the record constructor `" ^ nameText n ^ "` hides types (`forall` or a context): " ^
+                                           "a field of an existential constructor, which rhc does not support")
+               | _ => ();
+               if null ctx then ()
+               else raise Fail (nameSpan n, "the constructor `" ^ nameText n ^ "` hides types (`forall` or a context) in a " ^
+                                            "type with a datatype context, which rhc does not support together"))
+            else ()
+          val allNames = List.map (fn v => if List.exists (fn e => e = v) exs then "" else v) names @ exs
+          val fts0 = List.map (K.convert (tenv, varIndex allNames)) tys
+          val exCtx0 = K.contextPreds (tenv, varIndex allNames) excx
+          (* a context on a parameter of the type is a GADT's local given,
+             the roadmap's T4b, which D37's (i) leaves to OutsideIn *)
+          val () =
+            List.app (fn {cls, tys} =>
+                        case List.find (fn i => i < nparams) (List.concat (List.map genIndices tys)) of
+                          SOME i =>
+                            raise Fail (nameSpan n, "the context of the constructor `" ^ nameText n ^ "` constrains `" ^
+                                                    List.nth (names, i) ^ "`, a parameter of `" ^ nameText c ^ "`, with " ^
+                                                    T.nameOfKey cls ^ ": a constructor's context on its type's own " ^
+                                                    "variable is a GADT's local given, which rhc does not support " ^
+                                                    "(ExistentialQuantification's context is on the variables its " ^
+                                                    "`forall` binds)")
+                        | NONE => ())
+              exCtx0
+          (* the hidden variables numbered as they first occur in the
+             context and then the fields, as Core's convention has them
+             (Core.existentials), and one that occurs in neither dropped *)
+          val order =
+            List.foldl (fn (i, acc) => if i < nparams orelse List.exists (fn j => j = i) acc then acc else acc @ [i]) []
+              (List.concat (List.map genIndices (List.concat (List.map #tys exCtx0) @ fts0)))
+          val renumber =
+            List.tabulate (nparams + length exs,
+                           fn i => if i < nparams then T.TGen i
+                                   else case List.find (fn (j, _) => j = i)
+                                               (ListPair.zip (order, List.tabulate (length order, fn p => p))) of
+                                          SOME (_, p) => T.TGen (nparams + p)
+                                        | NONE => T.TGen i)
+          val fts = List.map (fn t => T.substGen (renumber, t)) fts0
+          val exCtx = List.map (T.mapPred (fn t => T.substGen (renumber, t))) exCtx0
+          val used = List.concat (List.map genIndices fts)
           val cctx = List.filter (fn {tys, ...} => case tys of [T.TGen i] => List.exists (fn j => j = i) used | _ => false) ctx
           val ckey = nameKey n
-          val scheme = {vars = length names, ctx = cctx, ty = List.foldr T.fn_ result fts}
+          val scheme = {vars = nparams + length order, ctx = if existential then exCtx else cctx, ty = List.foldr T.fn_ result fts}
           val fields = List.map (fn SOME f => nameKey f | NONE => "") fieldNames
           val {values, tycons, classes, cons, fields = fs, methods, specified} = !genv
           val fs' =
@@ -3423,6 +3626,7 @@ struct
           A.CPlain (n, args) => (n, length args, [], false)
         | A.CInfix (_, n, _) => (n, 2, [], true)
         | A.CRec (n, fs) => let val vs = List.concat (List.map (fn A.Field (_, vs, _, _) => vs) fs) in (n, length vs, vs, false) end
+        | A.CEx (_, _, k) => let val {name, arity, fields, isInfix, ...} = derivedConstr k in (name, arity, fields, isInfix) end
     in
       {name = n, arity = arity, fields = fields, isInfix = isInf, fixity = getOpt (!fixityOfKey (nameKey n), (A.Infixl, 9)),
        shapes = []}
@@ -3625,7 +3829,20 @@ struct
 
   (* a derived instance by the scheme, of the data type of the parts given:
      its record, or NONE when it cannot be derived, said *)
-  fun stockInstance {h, parts = (cx, c, vs, cs), written} cn =
+  (* M25: a constructor that hides types has no derived instance, as GHC
+     has it: its fields' types are not the type's *)
+  fun stockInstance (args as {parts = (_, c, _, cs), ...}) cn =
+    case List.find (fn A.C (_, A.CEx _) => true | _ => false) cs of
+      SOME (A.C (_, A.CEx (_, _, k))) =>
+        let val (n, _, _) = constrParts k
+        in
+          err (nameSpan cn, "`" ^ nameText cn ^ "` is derived for `" ^ nameText c ^ "`, whose constructor `" ^ nameText n ^
+                            "` hides types (`forall` or a context), which can not be derived, as GHC has it " ^
+                            "(ExistentialQuantification)");
+          NONE
+        end
+    | _ => stockInstanceOf args cn
+  and stockInstanceOf {h, parts = (cx, c, vs, cs), written} cn =
     let
       val cls = K.keyOf cn
       val names = typeVarNames vs

@@ -247,6 +247,20 @@ struct
                                   fn occ' => pattern (env, occ', hd ps, success, failure))
             | NONE => raise Fail ("HsMatch: a newtype's pattern on " ^ CoreText.showTy t)
           else
+          case V.records ("conpat", nameSpan c) of
+            HsEvidence.Binding {scheme = {vars = ts, ctx, ...}, params = ds} :: _ =>
+              (* M25: an existential constructor: its hidden types bound by the
+                 checker's names for them, its context's dictionaries by the
+                 pattern's parameters, then its fields *)
+              C.caseConEx (a, t, [(V.conName k, ts, fn fields =>
+                                    let
+                                      val env' = V.bindTypes (env, List.map (fn x => (x, Core.Star)) ts)
+                                      val (dfs, vfs) = (List.take (fields, length ds), List.drop (fields, length ds))
+                                      val env'' = ListPair.foldl (fn (d, (f, ft), e) => V.bind (e, d, Core.Var f, ft)) env' (ds, dfs)
+                                    in
+                                      patterns (env'', occurrences vfs, ps, success, failure)
+                                    end)], SOME failure)
+          | _ =>
             (* rule (g): the constructor tested, its fields left to right *)
             C.caseCon (a, t, [(V.conName k, fn fields => patterns (env, occurrences fields, ps, success, failure))], SOME failure)
         end
@@ -271,7 +285,20 @@ struct
               (SOME rep, [(_, q)]) => C.atom (C.cast ((Core.Atom a, t), rep), fn occ' => pattern (env, occ', q, success, failure))
             | (SOME _, _) => success env
             | (NONE, _) => raise Fail ("HsMatch: a newtype's pattern on " ^ CoreText.showTy t)
-          else C.caseCon (a, t, [(V.conName k, fn fields => matchFields (env, fields))], SOME failure)
+          else
+          case V.records ("conpat", nameSpan c) of
+            HsEvidence.Binding {scheme = {vars = ts, ...}, params = ds} :: _ =>
+              (* M25: `K {}` of an existential constructor, as `K _ ... _`;
+                 its fields' names count its dictionaries' (HsDesugar) *)
+              C.caseConEx (a, t, [(V.conName k, ts, fn fields =>
+                                    let
+                                      val env' = V.bindTypes (env, List.map (fn x => (x, Core.Star)) ts)
+                                      val env'' = ListPair.foldl (fn (d, (f, ft), e) => V.bind (e, d, Core.Var f, ft)) env'
+                                                    (ds, List.take (fields, length ds))
+                                    in
+                                      matchFields (env'', fields)
+                                    end)], SOME failure)
+          | _ => C.caseCon (a, t, [(V.conName k, fn fields => matchFields (env, fields))], SOME failure)
         end
     | A.PLit (A.Lit (_, A.LChar (c, _))) =>
         let val (s, st) = success env
@@ -354,7 +381,12 @@ struct
   fun plainCon (A.P (_, x)) =
     let
       fun plain (A.P (_, y)) = case y of A.PVar _ => true | A.PWild => true | A.PParen p => plain p | _ => false
-      fun con (c, ps) = if not (newtypeOf (V.valueKey c)) andalso List.all plain ps then SOME (c, ps) else NONE
+      (* M25: an existential constructor's pattern binds its hidden types
+         and dictionaries (pattern), so it stands in no run *)
+      fun con (c, ps) =
+        if not (newtypeOf (V.valueKey c)) andalso null (C.existentialsOf (V.conName (V.valueKey c))) andalso List.all plain ps
+        then SOME (c, ps)
+        else NONE
     in
       case x of
         A.PParen p => plainCon p
@@ -446,7 +478,8 @@ struct
     | A.PAs (_, p) => treeable p
     | A.PTuple ps => List.all treeable ps
     | A.PList ps => List.all treeable ps
-    | A.PCon (c, ps) => not (newtypeOf (V.valueKey c)) andalso List.all treeable ps
+    | A.PCon (c, ps) => not (newtypeOf (V.valueKey c)) andalso null (C.existentialsOf (V.conName (V.valueKey c)))
+                        andalso List.all treeable ps   (* M25: an existential's in the Report's order *)
     | A.PSeq [A.PA l, A.PO (A.ConOp c), A.PA r] => treeable (conPat (c, [l, r]))
     | _ => false
 
@@ -752,6 +785,7 @@ struct
         | Core.Case (sc, x, alts) =>
             Core.Case (leaves sc, x,
                        List.map (fn Core.AltCon (k, fs, b) => Core.AltCon (k, fs, leaves b)
+                                  | Core.AltConEx (k, ts, fs, b) => Core.AltConEx (k, ts, fs, leaves b)
                                   | Core.AltLit (l, b) => Core.AltLit (l, leaves b)
                                   | Core.AltUTuple (xs, b) => Core.AltUTuple (xs, leaves b)
                                   | Core.AltDefault b => Core.AltDefault (leaves b)) alts)
@@ -768,10 +802,27 @@ struct
       List.foldr (fn (SOME {name, value, ...}, b) => C.let_ (name, #2 value, value, b) | (NONE, b) => b) whole lifted
     end
 
+  (* whether a pattern takes apart an existential constructor (M25), whose
+     dictionaries and types the Report's order binds for the right-hand
+     side: such clauses go by the Report's order *)
+  fun existential (A.P (_, x)) =
+    case x of
+      A.PCon (c, ps) => not (null (C.existentialsOf (V.conName (V.valueKey c)))) orelse List.exists existential ps
+    | A.PRec (c, fs) => not (null (C.existentialsOf (V.conName (V.valueKey c)))) orelse List.exists (existential o #2) fs
+    | A.PParen p => existential p
+    | A.PAs (_, p) => existential p
+    | A.PLazy p => existential p
+    | A.PTuple ps => List.exists existential ps
+    | A.PList ps => List.exists existential ps
+    | A.PSeq items => List.exists (fn A.PA p => existential p | _ => false) items
+    | _ => false
+
   fun guarded (env, occs, rows, failure) =
     case !order of
       Report => report (env, occs, List.map #1 rows, failure)
-    | Sestoft => sestoft (env, occs, rows, failure)
+    | Sestoft =>
+        if List.exists (fn ((ps, _), _) => List.exists existential ps) rows then report (env, occs, List.map #1 rows, failure)
+        else sestoft (env, occs, rows, failure)
 
   fun clauses (env, occs, rows, failure) = guarded (env, occs, List.map (fn r => (r, NONE)) rows, failure)
 end

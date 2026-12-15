@@ -1,0 +1,10 @@
+[1,"two",Just True]
+[3,4]
+(5,True)
+(10,3)
+1: same
+"list": different
+circle=1.5
+plain 3
+label="x"
+[2,7]

@@ -189,6 +189,7 @@ struct
       and alt bound a =
         case a of
           AltCon (c, xs, rhs) => (cons := c :: !cons; exp (List.foldl (fn (x, m) => bind (m, x)) bound xs) rhs)
+        | AltConEx (c, _, xs, rhs) => (cons := c :: !cons; exp (List.foldl (fn (x, m) => bind (m, x)) bound xs) rhs)
         | AltLit (_, rhs) => exp bound rhs
         | AltUTuple (xs, rhs) => exp (List.foldl (fn (x, m) => bind (m, x)) bound xs) rhs
         | AltDefault rhs => exp bound rhs

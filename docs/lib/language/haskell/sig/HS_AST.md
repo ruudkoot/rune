@@ -168,6 +168,7 @@ sig
       <a href="#con-cplain">CPlain</a> of name * (bool * ty) list
     | <a href="#con-cinfix">CInfix</a> of (bool * ty) * name * (bool * ty)
     | <a href="#con-crec">CRec</a> of name * field list
+    | <a href="#con-cex">CEx</a> of name list * ty option * constr
   and <a href="#type-field">field</a> = <a href="#con-field">Field</a> of ann * name list * bool * ty
   and <a href="#type-strategy">strategy</a> = <a href="#con-stock">Stock</a> | <a href="#con-newtype">Newtype</a> | <a href="#con-anyclass">Anyclass</a> | <a href="#con-via">Via</a> of ty
   and <a href="#type-deriv">deriv</a> = <a href="#con-deriv">Deriv</a> of ann * strategy option * bool * (name * ty list) list
@@ -789,6 +790,7 @@ datatype constr_ =
     CPlain of name * (bool * ty) list
   | CInfix of (bool * ty) * name * (bool * ty)
   | CRec of name * field list
+  | CEx of name list * ty option * constr
 ```
 
 The forms of a constructor.
@@ -798,6 +800,7 @@ The forms of a constructor.
 | <a name="con-cplain"></a>`CPlain` | `name * (bool * ty) list` | `K t1 ... tn`, each argument strict with `!` or not |
 | <a name="con-cinfix"></a>`CInfix` | `(bool * ty) * name * (bool * ty)` | `t1 :+ t2` |
 | <a name="con-crec"></a>`CRec` | `name * field list` | `K {f1, f2 :: t, ...}` |
+| <a name="con-cex"></a>`CEx` | `name list * ty option * constr` | M25: `forall a ... . context => K t ...`, existential |
 
 ### <a name="type-field"></a>`field`
 

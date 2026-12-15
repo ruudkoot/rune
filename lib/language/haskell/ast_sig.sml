@@ -217,6 +217,7 @@ sig
       CPlain of name * (bool * ty) list (* `K t1 ... tn`, each argument strict with `!` or not *)
     | CInfix of (bool * ty) * name * (bool * ty) (* `t1 :+ t2` *)
     | CRec of name * field list      (* `K {f1, f2 :: t, ...}` *)
+    | CEx of name list * ty option * constr (* M25: `forall a ... . context => K t ...`, existential *)
   (* The fields of a record constructor that one type has. *)
   and field = Field of ann * name list * bool * ty
   (* How a `deriving` clause or declaration derives (DerivingStrategies).

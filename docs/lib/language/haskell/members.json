@@ -56,7 +56,7 @@
     {
      "kind": "datatype",
      "name": "alt",
-     "spec": "datatype alt =\n    AltCon of string * string list * exp\n  | AltLit of lit * exp\n  | AltUTuple of string list * exp\n  | AltDefault of exp",
+     "spec": "datatype alt =\n    AltCon of string * string list * exp\n  | AltConEx of string * string list * string list * exp\n  | AltLit of lit * exp\n  | AltUTuple of string list * exp\n  | AltDefault of exp",
      "doc": "An alternative of a `case`.\n\n",
      "page": "sig/CORE.md#type-alt"
     },
@@ -122,6 +122,13 @@
      "spec": "val freeTyVars : ty -> string list",
      "doc": "`freeTyVars t` is the type variables free in `t`, each once.\n\n",
      "page": "sig/CORE.md#val-freetyvars"
+    },
+    {
+     "kind": "val",
+     "name": "existentials",
+     "spec": "val existentials : (string * kind) list * ty list -> (string * kind) list",
+     "doc": "`existentials (params, fields)` is an existential constructor's hidden\ntype variables (M25), each of kind `*`.\n\nThey are those its fields have free that its type's parameters are\nnot, in the order they first occur.\n\n",
+     "page": "sig/CORE.md#val-existentials"
     },
     {
      "kind": "val",
@@ -482,7 +489,7 @@
    ]
   },
   "CORE_TEXT": {
-   "doc": "Core as text, and back (the haskell98 roadmap, D2): the contract between\nthe front end, which writes Core, and Core to Mid, which reads it. `show`\nprints a program for a dump (rhc --dump-after) or a test (tests/hs/core),\nand `parse` reads what it prints, so that print, read, print is the\nidentity; rhc checks that at lint level 3.\n\nThe text is of parenthesised forms. A comment runs from `;` to the end\nof its line.\n\n```sml\nprogram := decl ...\ndecl    := (data T (TYPARAM ...) (C TYPE ...) ...)\n         | (newtype T (TYPARAM ...) C TYPE)\n         | (val x TYPE EXP)\ntyparam := a | (a KIND)                  a alone is of kind *\nkind    := * | # | (-> KIND KIND ...)    # is unlifted\ntype    := T | a | (TYPE TYPE ...) | (-> TYPE TYPE ...)\n         | (forall (TYPARAM ...) TYPE) | (utuple TYPE ...) | !TYPE\nexp     := ATOM | (EXP ARG ...) | (\\ (BINDER ...) EXP)\n         | (let (x TYPE EXP) EXP) | (letrec ((x TYPE EXP) ...) EXP)\n         | (case EXP x ALT ...) | (con C @TYPE ... ATOM ...)\n         | (prim P @TYPE ... ATOM ...) | (utuple ATOM ...) | (cast EXP TYPE)\nbinder  := (x TYPE) | @a | @(a KIND)\narg     := ATOM | @TYPE\nalt     := ((C x ...) EXP) | (LITERAL EXP) | ((utuple x ...) EXP) | (_ EXP)\natom    := x | LITERAL\nliteral := 42 | -42 | 42I | 2.5 | 2.5e-3 | 2.5F | 'c' | '\\955' | \"bytes\"\n```\n\nA word in a type is a variable where a `forall`, a type binder or the\nparameters of a declaration bind it, and a type constructor elsewhere.\nA literal ending in `I` is an `Integer`, one with a point or an exponent\na `Double`, or a `Float` ending in `F`. A string's escapes are `\\\\`,\n`\\\"`, `\\n`, `\\t` and `\\DDD`, a byte in three decimal digits; a\ncharacter's are those, `\\'` and `\\D...`, a code point in decimal. A name\nthat is a word of the syntax (`let`, `case`, `*`, `_`, ...), that starts\nas a literal, `@` or `!` would, or that holds a space, a parenthesis, a\nquotation mark, `;` or a backquote, is written between backquotes, with\n`\\\\` and a backslashed backquote inside.\n\n",
+   "doc": "Core as text, and back (the haskell98 roadmap, D2): the contract between\nthe front end, which writes Core, and Core to Mid, which reads it. `show`\nprints a program for a dump (rhc --dump-after) or a test (tests/hs/core),\nand `parse` reads what it prints, so that print, read, print is the\nidentity; rhc checks that at lint level 3.\n\nThe text is of parenthesised forms. A comment runs from `;` to the end\nof its line.\n\n```sml\nprogram := decl ...\ndecl    := (data T (TYPARAM ...) (C @a ... TYPE ...) ...)\n         | (newtype T (TYPARAM ...) C TYPE)\n         | (val x TYPE EXP)\ntyparam := a | (a KIND)                  a alone is of kind *\nkind    := * | # | (-> KIND KIND ...)    # is unlifted\ntype    := T | a | (TYPE TYPE ...) | (-> TYPE TYPE ...)\n         | (forall (TYPARAM ...) TYPE) | (utuple TYPE ...) | !TYPE\nexp     := ATOM | (EXP ARG ...) | (\\ (BINDER ...) EXP)\n         | (let (x TYPE EXP) EXP) | (letrec ((x TYPE EXP) ...) EXP)\n         | (case EXP x ALT ...) | (con C @TYPE ... ATOM ...)\n         | (prim P @TYPE ... ATOM ...) | (utuple ATOM ...) | (cast EXP TYPE)\nbinder  := (x TYPE) | @a | @(a KIND)\narg     := ATOM | @TYPE\nalt     := ((C @a ... x ...) EXP) | (LITERAL EXP) | ((utuple x ...) EXP) | (_ EXP)\natom    := x | LITERAL\nliteral := 42 | -42 | 42I | 2.5 | 2.5e-3 | 2.5F | 'c' | '\\955' | \"bytes\"\n```\n\nA word in a type is a variable where a `forall`, a type binder or the\nparameters of a declaration bind it, and a type constructor elsewhere.\nAn existential constructor (M25) writes `@a` for each type it hides\n(Core.existentials), in its declaration before its fields' types and in\nan alternative (AltConEx) before its binders, where they bind the names\nits fields' types and the right-hand side use.\nA literal ending in `I` is an `Integer`, one with a point or an exponent\na `Double`, or a `Float` ending in `F`. A string's escapes are `\\\\`,\n`\\\"`, `\\n`, `\\t` and `\\DDD`, a byte in three decimal digits; a\ncharacter's are those, `\\'` and `\\D...`, a code point in decimal. A name\nthat is a word of the syntax (`let`, `case`, `*`, `_`, ...), that starts\nas a literal, `@` or `!` would, or that holds a space, a parenthesis, a\nquotation mark, `;` or a backquote, is written between backquotes, with\n`\\\\` and a backslashed backquote inside.\n\n",
    "page": "sig/CORE_TEXT.md",
    "members": [
     {
@@ -940,7 +947,7 @@
     {
      "kind": "datatype",
      "name": "constr_",
-     "spec": "datatype constr_ =\n    CPlain of name * (bool * ty) list\n  | CInfix of (bool * ty) * name * (bool * ty)\n  | CRec of name * field list",
+     "spec": "datatype constr_ =\n    CPlain of name * (bool * ty) list\n  | CInfix of (bool * ty) * name * (bool * ty)\n  | CRec of name * field list\n  | CEx of name list * ty option * constr",
      "doc": "The forms of a constructor.\n\n",
      "page": "sig/HS_AST.md#type-constr_"
     },
@@ -1577,6 +1584,13 @@
     },
     {
      "kind": "val",
+     "name": "existentialsOf",
+     "spec": "val existentialsOf : string -> (string * Core.kind) list",
+     "doc": "`existentialsOf k` is the types the constructor `k` hides (M25), none\nwhere `k` is not declared.\n\nThey are its fields' free type variables beyond its type's\nparameters, in order (Core.existentials).\n\n",
+     "page": "sig/HS_DS_CORE.md#val-existentialsof"
+    },
+    {
+     "kind": "val",
      "name": "valueType",
      "spec": "val valueType : string -> Core.ty option",
      "doc": "`valueType x` is the type of the value `x` of the top level, or of\nrhc's runtime.\n\n",
@@ -1756,6 +1770,13 @@
      "spec": "val caseCon : Core.atom * Core.ty * (string * ((string * Core.ty) list -> texp)) list * texp option -> texp",
      "doc": "`caseCon (x, ty, alts, default)` is a `case` on the atom `x` of the\ndata type `ty`.\n\nIt has an alternative for each constructor of `alts`, made of its\nfields' names and types, and `default` for the others, left out where\n`alts` covers them all.\n\n**Raises** `Fail` where `ty` is not a data type.\n\n",
      "page": "sig/HS_DS_CORE.md#val-casecon"
+    },
+    {
+     "kind": "val",
+     "name": "caseConEx",
+     "spec": "val caseConEx : Core.atom * Core.ty * (string * string list * ((string * Core.ty) list -> texp)) list * texp option -> texp",
+     "doc": "`caseConEx (x, ty, alts, default)` is caseCon's `case`, each\nalternative with the names of its constructor's hidden types (M25).\n\nAn alternative whose constructor hides types is an AltConEx.\n\n**Raises** `Fail` where `ty` is not a data type.\n\n",
+     "page": "sig/HS_DS_CORE.md#val-caseconex"
     },
     {
      "kind": "val",
@@ -2820,7 +2841,7 @@
     {
      "kind": "datatype",
      "name": "feature",
-     "spec": "datatype feature =\n    AllowAmbiguousTypes\n  | BlockArguments\n  | ConstrainedClassMethods\n  | Cpp\n  | CycleDefaultScc\n  | DatatypeContexts\n  | DeriveAnyClass\n  | DefaultSignatures\n  | DeriveFunctor\n  | DerivingStrategies\n  | DerivingVia\n  | DisambiguateRecordFields\n  | DoAndIfThenElse\n  | DuplicateRecordFields\n  | EmptyDataDecls\n  | EmptyDataDeriving\n  | ExplicitForAll\n  | FieldSelectors\n  | FlexibleContexts\n  | FlexibleInstances\n  | ForeignFunctionInterface\n  | FunctionalDependencies\n  | GADTSyntax\n  | GeneralizedNewtypeDeriving\n  | HierarchicalModules\n  | ImportQualifiedPost\n  | InstanceSigs\n  | KindSignatures\n  | LambdaCase\n  | MultiParamTypeClasses\n  | NamedFieldPuns\n  | NPlusKPatterns\n  | OverlappingInstances\n  | OverloadedStrings\n  | ParallelListComp\n  | PatternGuards\n  | PostfixOperators\n  | RecordWildCards\n  | RelaxedPolyRec\n  | ScopedTypeVariables\n  | ShebangLine\n  | StandaloneDeriving\n  | StarIsType\n  | TraditionalRecordSyntax\n  | TupleSections\n  | TypeApplications\n  | TypeSynonymInstances\n  | UndecidableInstances",
+     "spec": "datatype feature =\n    AllowAmbiguousTypes\n  | BlockArguments\n  | ConstrainedClassMethods\n  | Cpp\n  | CycleDefaultScc\n  | DatatypeContexts\n  | DeriveAnyClass\n  | DefaultSignatures\n  | DeriveFunctor\n  | DerivingStrategies\n  | DerivingVia\n  | DisambiguateRecordFields\n  | DoAndIfThenElse\n  | DuplicateRecordFields\n  | EmptyDataDecls\n  | EmptyDataDeriving\n  | ExistentialQuantification\n  | ExplicitForAll\n  | FieldSelectors\n  | FlexibleContexts\n  | FlexibleInstances\n  | ForeignFunctionInterface\n  | FunctionalDependencies\n  | GADTSyntax\n  | GeneralizedNewtypeDeriving\n  | HierarchicalModules\n  | ImportQualifiedPost\n  | InstanceSigs\n  | KindSignatures\n  | LambdaCase\n  | MultiParamTypeClasses\n  | NamedFieldPuns\n  | NPlusKPatterns\n  | OverlappingInstances\n  | OverloadedStrings\n  | ParallelListComp\n  | PatternGuards\n  | PostfixOperators\n  | RecordWildCards\n  | RelaxedPolyRec\n  | ScopedTypeVariables\n  | ShebangLine\n  | StandaloneDeriving\n  | StarIsType\n  | TraditionalRecordSyntax\n  | TupleSections\n  | TypeApplications\n  | TypeSynonymInstances\n  | UndecidableInstances",
      "doc": "A rule a stage of rhc tests, which a module's language has or not.\n\nHaskell 2010's are on in its edition, Haskell 98's n+k patterns in\nHaskell 98's, and the Reports' rules that GHC names (DatatypeContexts,\nFieldSelectors, TraditionalRecordSyntax, and StarIsType, the kind of\ntypes as `*`) in both, so that only their `No` forms change a module;\nthe setting of a\ncycle, its one `default`, is rhc's own option, set from the command\nline alone (the roadmap's D8), and a cycle's modules agree on it. The\nextensions (the roadmap's M19, M21, M22, M23 and M24) are off unless a\nmodule asks for them; turning on MultiParamTypeClasses turns on\nConstrainedClassMethods, FunctionalDependencies MultiParamTypeClasses\nand so ConstrainedClassMethods, FlexibleInstances TypeSynonymInstances,\nScopedTypeVariables ExplicitForAll, and RecordWildCards and\nDuplicateRecordFields DisambiguateRecordFields, as GHC's implications\ndo.\n\n",
      "page": "sig/HS_LANGUAGE.md#type-feature"
     },

@@ -94,6 +94,13 @@ sig
      Raises: `Fail` where `k` is not declared. *)
   val fieldsAt : string * Core.ty list -> Core.ty list
 
+  (* `existentialsOf k` is the types the constructor `k` hides (M25), none
+     where `k` is not declared.
+
+     They are its fields' free type variables beyond its type's
+     parameters, in order (Core.existentials). *)
+  val existentialsOf : string -> (string * Core.kind) list
+
   (* `valueType x` is the type of the value `x` of the top level, or of
      rhc's runtime. *)
   val valueType : string -> Core.ty option
@@ -212,6 +219,14 @@ sig
 
      Raises: `Fail` where `ty` is not a data type. *)
   val caseCon : Core.atom * Core.ty * (string * ((string * Core.ty) list -> texp)) list * texp option -> texp
+
+  (* `caseConEx (x, ty, alts, default)` is caseCon's `case`, each
+     alternative with the names of its constructor's hidden types (M25).
+
+     An alternative whose constructor hides types is an AltConEx.
+
+     Raises: `Fail` where `ty` is not a data type. *)
+  val caseConEx : Core.atom * Core.ty * (string * string list * ((string * Core.ty) list -> texp)) list * texp option -> texp
 
   (* `ifBool (c, t, e)` is `case c of True -> t; False -> e`. *)
   val ifBool : texp * texp * texp -> texp

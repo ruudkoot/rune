@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`HS_DS_CORE`](../sig/HS_DS_CORE.md) |
 | Status | required |
-| Members | 51 |
+| Members | 53 |
 | Tests | not listed |
 | Source | [lib/language/haskell/desugar\_core.sml](../../../../../lib/language/haskell/desugar_core.sml) |
 
@@ -34,11 +34,13 @@ What each means is on [`HS_DS_CORE`](../sig/HS_DS_CORE.md); the types are this s
 | val | [`canonicalDecl`](../sig/HS_DS_CORE.md#val-canonicaldecl) | `Core.decl -> Core.decl` |
 | val | [`canonicalTy`](../sig/HS_DS_CORE.md#val-canonicalty) | `Core.ty -> Core.ty` |
 | val | [`caseCon`](../sig/HS_DS_CORE.md#val-casecon) | `Core.atom * Core.ty * (string * ((string * Core.ty) list -> texp)) list * texp option -> texp` |
+| val | [`caseConEx`](../sig/HS_DS_CORE.md#val-caseconex) | `Core.atom * Core.ty * (string * string list * ((string * Core.ty) list -> texp)) list * texp option -> texp` |
 | val | [`cast`](../sig/HS_DS_CORE.md#val-cast) | `texp * Core.ty -> texp` |
 | val | [`con`](../sig/HS_DS_CORE.md#val-con) | `string * Core.ty list * texp list -> texp` |
 | val | [`conInfo`](../sig/HS_DS_CORE.md#val-coninfo) | `string -> {fields : Core.ty list, params : (string * Core.kind) list, tycon : string} option` |
 | val | [`dataArgs`](../sig/HS_DS_CORE.md#val-dataargs) | `Core.ty -> (string * Core.ty list) option` |
 | val | [`declare`](../sig/HS_DS_CORE.md#val-declare) | `Core.decl -> unit` |
+| val | [`existentialsOf`](../sig/HS_DS_CORE.md#val-existentialsof) | `string -> (string * Core.kind) list` |
 | val | [`fail`](../sig/HS_DS_CORE.md#val-fail) | `string * string * Core.ty -> texp` |
 | val | [`fieldsAt`](../sig/HS_DS_CORE.md#val-fieldsat) | `string * Core.ty list -> Core.ty list` |
 | val | [`force`](../sig/HS_DS_CORE.md#val-force) | `texp * (string * Core.ty -> texp) -> texp` |

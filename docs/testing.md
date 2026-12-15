@@ -2299,7 +2299,12 @@ construction stands, over records of other modules by what is in scope, and its 
 several types, through exports and re-exports, an update told by its fields, and the ambiguities; a field named by
 its constructor's type; a field without its selector, beside a value of its name, and NoFieldSelectors' probe, the
 Report's selector (`fieldselectors.on`) against GHC's refusal (`nofieldselectors.selector`); and from the extension
-corpus GHC's rn065 and T24381.
+corpus GHC's rn065 and T24381. Those of M25's ExistentialQuantification (`existentialquantification.*`): constructors
+that hide types, taken apart by `case`, clauses, a lambda, `do`, a comprehension, a pattern guard and `K {}`, a
+hidden variable that shadows a parameter, one no field has, and contexts of several classes; refused, an escape
+from each of a clause, a lambda, `do` and a comprehension, a want of a hidden type its context does not give, a
+pattern binding, a lazy pattern, deriving, a newtype, a context on a parameter (T4b), a hidden type of a kind other
+than `*`, a record and the name off.
 
 ## rhc's Core
 
@@ -2629,6 +2634,12 @@ refused, and without the name. M24b adds D11's hint at each name's
 refusal, in a module of 98 (`hint98-forall`, `hint98-patsig`) and of 2010
 (`hint2010-forall`, `hint2010-patbind`, `hint2010-tyapp`,
 `ambiguous-sig-off`, and the `-off` cases above).
+M25's are X1's `forall.hs` under ExistentialQuantification, refused as
+under ExplicitForAll, which it implies (`exist-forall`); the name by a
+pragma in a module of 2010 (`exist-on`) and unread in one of 98
+(`exist-98`); and existential constructors used from another module
+through the store (`exist-units`); `hint2010-exist`'s hint now says how to
+turn the name on.
 `hs/language/edits/PROGRAM` is E13's edit test:
 eleven programs edited step by step, a pragma added, dropped or changed, an
 edition by pragma, an ordinary edit, a file CPP includes edited (an import

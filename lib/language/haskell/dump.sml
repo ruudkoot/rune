@@ -146,6 +146,7 @@ struct
         line (a, "CRec " ^ nameText c, fn () =>
           List.app (fn A.Field (fa, vs, b, t) =>
                       line (fa, "Field " ^ String.concatWith " " (List.map nameText vs), fn () => strict (b, t))) fs)
+    | A.CEx (vs, cx, k) => line (a, "CEx " ^ String.concatWith " " (List.map nameText vs), fn () => (context cx; constr k))
 
   and strategyText NONE = ""
     | strategyText (SOME A.Stock) = " stock"

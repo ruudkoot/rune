@@ -1,0 +1,1 @@
+the type variable `f`, which a constructor hides, is of kind * -> *: a hidden type of a kind other than *, which rhc does not support (ExistentialQuantification)
