@@ -2834,7 +2834,10 @@ at the end of the program after `main` returns (`Finalizers`), at
 `exitWith` (`FinalizersExit`) and after an exception no handler takes
 (`FinalizersRaise`), each after what the program wrote; and a `StablePtr`
 through C as an argument and a result, as `bsearch`'s key to a wrapper's
-comparator, and through memory (`Stable`). A program's `requires`, if
+comparator, and through memory (`Stable`); and `Foreign.C.String`'s
+`lengthArray0` under `peekCString` and a loop of the program's own,
+strict in its counter, whose `-O2` returns an evaluated value under IO's
+cast (`StrictIO`). A program's `requires`, if
 it has one, names the capabilities it runs only where the host has, as
 `Test.requires` does: `Errno`'s is `linux`, since `__errno_location` is
 the name of Linux's C libraries alone (`doctor` probes it, `uname -s`).
