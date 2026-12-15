@@ -2,7 +2,8 @@
 
 The tests of names, modules and fixity of the haskell98 roadmap's M12 (D29, D30, D35, D36), beside the clause
 programs of `tests/hs/accept` and `tests/hs/errors`, which rhc now checks as far as names and fixity. Their jobs are
-`hs/names/...` (`tests/runner/hsnames.sml`).
+`hs/names/...` (`tests/runner/hsnames.sml`). Each is of Haskell 98, the language `bin/rune-test` gives rhc (`RHC_LANGUAGE=haskell98`, the haskell2010 roadmap's D3;
+[docs/testing.md](../../../docs/testing.md), *rhc's tests*), where it names no other.
 
 ## Fixtures
 

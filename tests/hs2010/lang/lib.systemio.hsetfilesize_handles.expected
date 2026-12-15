@@ -1,0 +1,11 @@
+("0123",4)
+(6,[48,49,50,51,0,0],False)
+([False,False,False],[False,False])
+{loc=<stdin>,type=readable,buffering=line}
+{loc=<stdout>,type=writable,buffering=line}
+{loc=<stderr>,type=writable,buffering=none}
+{loc=hsetfilesize.tmp,type=writable,buffering=block (64)}
+{loc=hsetfilesize2.tmp,type=writable (append),buffering=block (system)}
+{loc=hsetfilesize3.tmp,type=read-writable,buffering=none}
+{loc=hsetfilesize.tmp,type=semi-closed,buffering=block (system)}
+{closed}

@@ -142,6 +142,7 @@ struct
       | A.TList t => A.TList (ty t)
       | A.TTuple ts => A.TTuple (List.map ty ts)
       | A.TParen t => A.TParen (ty t)
+      | A.TSig (t, k) => A.TSig (ty t, k)
       | A.TForall (bs, c, t) => A.TForall (bs, Option.map ty c, ty t))
 
   fun context c = Option.map ty c

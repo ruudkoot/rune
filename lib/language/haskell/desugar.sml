@@ -919,9 +919,12 @@ struct
   (* a pattern binding that is not simple: the value once, and each
      variable a lazy match of the pattern against it (3.12, rule (d)); the
      variables the checker generalised, by a type lambda over the
-     variables of all of them. The value's type is its right-hand side's,
-     since a wildcard of the pattern says nothing of it, and is known once
-     the value is made, before its variables are. One of two variables or
+     variables of all of them, and under NoMonomorphismRestriction a lambda
+     over the group's dictionaries, one context for all its variables
+     (R21; the haskell2010 roadmap's M27). The value's type is its
+     right-hand side's, since a wildcard of the pattern says nothing of it,
+     and is known once the value is made, before its variables are. One of
+     two variables or
      more and no type variable takes the tuple form instead (the roadmap's
      D17, C): its value the tuple of the variables' components, made once,
      and each variable its selector, marked for the collector, which gives
@@ -933,6 +936,11 @@ struct
       val gvars =
         List.foldl (fn (E.Binding {scheme = {vars, ...}, ...}, acc) => acc @ List.filter (fn a => not (List.exists (fn b => b = a) acc)) vars
                      | (_, acc) => acc) [] (List.mapPartial (fn x => x) records)
+      (* M27: the group's context and dictionaries, every variable's *)
+      val (dctx, dparams) =
+        case List.find (fn SOME (E.Binding {params = _ :: _, ...}) => true | _ => false) records of
+          SOME (SOME (E.Binding {scheme = {ctx, ...}, params})) => (ctx, params)
+        | _ => ([], [])
       (* the value's name, after its first variable's: so that one of the
          top level is named the same whatever was made before it *)
       val tname = case vars of v :: _ => "%pat:" ^ coreOf v | [] => C.fresh "pat"
@@ -945,17 +953,20 @@ struct
       and makeValue env' =
         let
           val envG = V.bindTypes (env', List.map (fn a => (a, Core.Star)) gvars)
-          val want = SOME (patType envG pat) handle Untyped _ => NONE
+          val dts = List.map (V.predTy envG) dctx
+          val envD = ListPair.foldl (fn (p, dt, e) => V.bind (e, p, Core.Var p, dt)) envG (dparams, dts)
+          val want = SOME (patType envD pat) handle Untyped _ => NONE
           val f = C.fresh "fail"
-          val (body, bt) = rhs (envG, want, r, (Core.Atom (Core.Var f), C.unitTy))
+          val (body, bt) = rhs (envD, want, r, (Core.Atom (Core.Var f), C.unitTy))
           val pt = C.lazyTy bt
           val value =
             if C.mentions (f, body) then C.let_ (f, pt, C.fail ("exn_pattern", "unmatched pattern", pt), (body, bt))
             else (body, bt)
           val ks = C.inferKinds (gvars, fn _ => NONE, [pt])
+          val binders = List.map Core.TyBinder ks @ ListPair.map Core.ValBinder (dparams, dts)
         in
-          made := SOME (List.foldr (fn ((a, k), t) => Core.TForall (a, k, t)) pt ks);
-          C.lam (List.map Core.TyBinder ks, value)
+          made := SOME (Core.lamTy (binders, pt));
+          C.lam (binders, value)
         end
       fun varDef (v, rec_) =
         let
@@ -969,7 +980,9 @@ struct
                            SOME tt => tt
                          | NONE => (ignore (valueDef env'); valOf (!made))
                 val inst = List.map (fn a => V.ty env'' (T.TRigid {id = 0, name = a})) gvars
-                val value = C.app (C.var (tname, tt), List.map Core.TyArg inst)
+                (* M27: its own dictionaries, the group's *)
+                val dicts = case rec_ of SOME (E.Binding {params, ...}) => params | _ => []
+                val value = C.app (C.var (tname, tt), List.map Core.TyArg inst @ List.map (Core.ValArg o Core.Var) dicts)
               in
                 C.atom (value, fn occ =>
                   C.atom (C.fail ("exn_pattern", "irrefutable pattern failed", mono), fn (fa, ft) =>
@@ -1345,6 +1358,7 @@ struct
       A.TCon n => SOME (K.keyOf n)
     | A.TApp (f, _) => headKey f
     | A.TParen t => headKey t
+    | A.TSig (t, _) => headKey t
     | A.TList _ => SOME T.listCon
     | A.TTuple ts => SOME (T.tupleCon (length ts))
     | A.TFun _ => SOME T.arrowCon

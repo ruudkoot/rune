@@ -220,6 +220,9 @@ struct
       ^ "type fixes runs, and `main = 1` is refused for Num (IO t)"),
      ("D44", ["status", "stderr", "bytes"],
       "Core to Mid's cast through a boxed newtype chosen by the newtype at its head, in both modes (M33)"),
+     ("D45", ["bytes", "entries"],
+      "the runtime layer both modes share (M14b): PreludeRuntime exports a Handle's parts for 2010's System.IO, and "
+      ^ "getChar and getContents take stdin's read-ahead, so a program that reaches them, and the snapshot, move"),
      ("D46", ["status", "stderr", "bytes"],
       "a record update of the type the checker gave it, a parameter no updated field has kept or changed, in both modes (M34)"),
      ("D47", ["status", "stderr", "bytes"],

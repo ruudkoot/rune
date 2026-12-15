@@ -38,11 +38,18 @@
      command line against the edition it names, and E5's probes of
      resolution, each a file of tests/hs/language/probes read after its
      flags (D5).
+   - `hs/language/environment`: RHC_LANGUAGE (D3, M28a), the language of
+     a command line that names none: `haskell2010` and `haskell98` select
+     the edition and the library as --language= does, the flag wins over
+     it, an empty one is an unset one, and another word is refused; and
+     this run's own is haskell98, bin/rune-test's wrapper's pin, which
+     keeps a job that names no language 98's when the default is 2010's.
    - `hs/language/prints/NAME`: each module of tests/hs/language/prints,
      whose language its header's pragmas give, printed by `--print` and by
      `--print-layout`, each print compiled to the bytes the module compiles
      to, at level 2: the printers keep the header's pragmas, and with them
-     the module's language (D6), which without them would be another. *)
+     the module's language (D6), which without them would be another; and
+     a module not literate by `--print-exact`, which must be its text. *)
 structure HsLanguageJobs =
 struct
   open Sh
@@ -394,6 +401,61 @@ struct
                                                                                   (lines (read ran))))
     end
 
+  (* ---- RHC_LANGUAGE (D3, M28a) ---- *)
+
+  fun environmentJob () =
+    let
+      val d = out ^ "/environment"
+      val () = (rmTree d; mkdirs d)
+      val () = write (d ^ "/Main.hs", "module Main where\nmain :: IO ()\nmain = return ()\n")
+      fun no why = fail ("hs/language/environment: " ^ why)
+      (* bin/rhc in d, RHC_STORE unset and RHC_LANGUAGE as `v` gives it
+         (NONE: unset): its status, standard output and standard error *)
+      fun under (v, args, log) =
+        let
+          fun withLanguage e =
+            let val e = unsetEnv ["RHC_STORE", "RHC_LANGUAGE"] e
+            in case v of SOME x => setEnv ("RHC_LANGUAGE", x) e | NONE => e end
+          val status = execEnv withLanguage
+                         {cmd = [fromRoot "bin/rhc"] @ args, dir = SOME d, stdin = "", stdout = d ^ "/" ^ log ^ ".out",
+                          stderr = d ^ "/" ^ log ^ ".err", timeout = 600}
+        in (status, read (d ^ "/" ^ log ^ ".out"), read (d ^ "/" ^ log ^ ".err")) end
+      (* the edition --dump-language gives Main, and the library's by a
+         module of its own, Char or Data.Char *)
+      fun edition (v, flags, log) =
+        case under (v, flags @ ["--dump-language", "Main.hs"], log) of
+          (0, text, _) => (case lines text of
+                             l :: _ => (case String.fields (fn c => c = #"\t") l of _ :: e :: _ => e | _ => "`" ^ l ^ "`")
+                           | [] => "nothing")
+        | (st, _, err) => "status " ^ Int.toString st ^ ": " ^ err
+      fun library (v, flags, log) =
+        case under (v, flags @ ["--library-modules"], log) of
+          (0, text, _) => if List.exists (fn m => m = "Data.Char") (lines text) then "Haskell2010"
+                          else if List.exists (fn m => m = "Char") (lines text) then "Haskell98"
+                          else "neither's"
+        | (st, _, err) => "status " ^ Int.toString st ^ ": " ^ err
+      fun want (what, got, expected) = if got = expected then () else no (what ^ ": " ^ got ^ ", not " ^ expected)
+    in
+      want ("RHC_LANGUAGE=haskell2010's edition", edition (SOME "haskell2010", [], "e2010"), "Haskell2010");
+      want ("RHC_LANGUAGE=haskell2010's library", library (SOME "haskell2010", [], "l2010"), "Haskell2010");
+      want ("RHC_LANGUAGE=haskell98's edition", edition (SOME "haskell98", [], "e98"), "Haskell98");
+      want ("RHC_LANGUAGE=haskell98's library", library (SOME "haskell98", [], "l98"), "Haskell98");
+      want ("--language=haskell98 over RHC_LANGUAGE=haskell2010, the edition",
+            edition (SOME "haskell2010", ["--language=haskell98"], "f98"), "Haskell98");
+      want ("--language=haskell98 over RHC_LANGUAGE=haskell2010, the library",
+            library (SOME "haskell2010", ["--language=haskell98"], "fl98"), "Haskell98");
+      want ("--language=haskell2010 over RHC_LANGUAGE=haskell98, the edition",
+            edition (SOME "haskell98", ["--language=haskell2010"], "f2010"), "Haskell2010");
+      want ("--language=haskell2010 over RHC_LANGUAGE=haskell98, the library",
+            library (SOME "haskell98", ["--language=haskell2010"], "fl2010"), "Haskell2010");
+      want ("an empty RHC_LANGUAGE against an unset one", edition (SOME "", [], "empty"), edition (NONE, [], "unset"));
+      (case under (SOME "haskell2011", ["--dump-language", "Main.hs"], "bad") of
+         (1, _, err) => if String.isSubstring "RHC_LANGUAGE takes haskell98 or haskell2010: haskell2011" err then ()
+                        else no ("RHC_LANGUAGE=haskell2011 is refused otherwise: " ^ err)
+       | (st, _, _) => no ("RHC_LANGUAGE=haskell2011: status " ^ Int.toString st ^ ", not 1"));
+      want ("this run's RHC_LANGUAGE, bin/rune-test's wrapper's pin", env ("RHC_LANGUAGE", "unset"), "haskell98")
+    end
+
   (* ---- the printers (D6) ---- *)
 
   fun printNames () =
@@ -419,14 +481,21 @@ struct
     in
       if not (compile ("module", file)) then no ("does not compile: " ^ firstLine (d ^ "/module.compile.err"))
       else
-        List.app (fn view =>
+        (List.app (fn view =>
                     if not (printed view) then ()
                     else if not (compile (view, "Main.hs")) then
                       no ("its --" ^ view ^ " does not compile: " ^ firstLine (d ^ "/" ^ view ^ ".compile.err"))
                     else if bytesOf (d ^ "/" ^ view ^ ".rbc") <> bytesOf (d ^ "/module.rbc") then
                       no ("its --" ^ view ^ " compiles to other bytes than the module")
                     else ())
-          ["print", "print-layout"]
+          ["print", "print-layout"];
+        (* the exact print, of a module that is not literate: its text *)
+        if file <> "Main.hs" then ()
+        else if rhcIn (d ^ "/module", ["--print-exact", file], d ^ "/print-exact.view") <> 0 then
+          no ("--print-exact fails: " ^ firstLine (d ^ "/print-exact.view.err"))
+        else if read (d ^ "/print-exact.view.out") <> read (src ^ "/" ^ file) then
+          no "its --print-exact is not its text"
+        else ())
     end
 
   (* ---- the tree ---- *)
@@ -440,7 +509,8 @@ struct
       val edits = List.map (fn p => Tools.job ("edits/" ^ p, ["hs-language-edits", p], [], 600, 1800)) (programNames ())
       val prints = List.map (fn p => Tools.job ("prints/" ^ p, ["hs-language-print", p], [], 500, 900)) (printNames ())
       val names = [Tools.job ("names", ["hs-language-names"], [], 500, 1800),
-                   Tools.job ("resolution", ["hs-language-resolution"], [], 500, 900)]
+                   Tools.job ("resolution", ["hs-language-resolution"], [], 500, 900),
+                   Tools.job ("environment", ["hs-language-environment"], [], 500, 900)]
     in
       tagged (["hs"] @ components)
         (Test.needs ["bin/rhc"]
@@ -454,5 +524,6 @@ struct
     | ["hs-language-print", name] => SOME (fn () => printOne name)
     | ["hs-language-names"] => SOME namesJob
     | ["hs-language-resolution"] => SOME resolution
+    | ["hs-language-environment"] => SOME environmentJob
     | _ => NONE
 end

@@ -93,6 +93,8 @@ sig
     | <a href="#con-instancesigs">InstanceSigs</a>
     | <a href="#con-kindsignatures">KindSignatures</a>
     | <a href="#con-lambdacase">LambdaCase</a>
+    | <a href="#con-monolocalbinds">MonoLocalBinds</a>
+    | <a href="#con-monomorphismrestriction">MonomorphismRestriction</a>
     | <a href="#con-multiparamtypeclasses">MultiParamTypeClasses</a>
     | <a href="#con-multiwayif">MultiWayIf</a>
     | <a href="#con-namedfieldpuns">NamedFieldPuns</a>
@@ -207,6 +209,8 @@ datatype feature =
   | InstanceSigs
   | KindSignatures
   | LambdaCase
+  | MonoLocalBinds
+  | MonomorphismRestriction
   | MultiParamTypeClasses
   | MultiWayIf
   | NamedFieldPuns
@@ -234,15 +238,15 @@ A rule a stage of rhc tests, which a module's language has or not.
 
 Haskell 2010's are on in its edition, Haskell 98's n+k patterns in
 Haskell 98's, and the Reports' rules that GHC names (DatatypeContexts,
-FieldSelectors, TraditionalRecordSyntax, and StarIsType, the kind of
-types as `*`) in both, so that only their `No` forms change a module;
-the setting of a
-cycle, its one `default`, is rhc's own option, set from the command
-line alone (the roadmap's D8), and a cycle's modules agree on it. The
-extensions (the roadmap's M19, M21, M22, M23 and M24) are off unless a
-module asks for them; turning on MultiParamTypeClasses turns on
-ConstrainedClassMethods, FunctionalDependencies MultiParamTypeClasses
-and so ConstrainedClassMethods, FlexibleInstances TypeSynonymInstances,
+FieldSelectors, TraditionalRecordSyntax, MonomorphismRestriction, and
+StarIsType, the kind of types as `*`) in both, so that only their `No`
+forms change a module; the setting of a cycle, its one `default`, is
+rhc's own option, set from the command line alone (the roadmap's D8),
+and a cycle's modules agree on it. The extensions (the roadmap's M19,
+M21, M22, M23, M24 and M27) are off unless a module asks for them;
+turning on MultiParamTypeClasses turns on ConstrainedClassMethods,
+FunctionalDependencies MultiParamTypeClasses and so
+ConstrainedClassMethods, FlexibleInstances TypeSynonymInstances,
 ScopedTypeVariables ExplicitForAll, and RecordWildCards and
 DuplicateRecordFields DisambiguateRecordFields, as GHC's implications
 do.
@@ -279,6 +283,8 @@ do.
 | <a name="con-instancesigs"></a>`InstanceSigs` |  | a method's signature in an instance, the head's variables over it (M24) |
 | <a name="con-kindsignatures"></a>`KindSignatures` |  | `(a :: k)` binding a declaration's type variable at the kind `k` |
 | <a name="con-lambdacase"></a>`LambdaCase` |  | `\case` alternatives and `\cases`, a lambda that matches |
+| <a name="con-monolocalbinds"></a>`MonoLocalBinds` |  | a local group generalised only where its free variables are closed (M27) |
+| <a name="con-monomorphismrestriction"></a>`MonomorphismRestriction` |  | Rule 1 and Rule 2 (4.5.5); its No form generalises a restricted group (M27) |
 | <a name="con-multiparamtypeclasses"></a>`MultiParamTypeClasses` |  | a class of several parameters (M22) |
 | <a name="con-multiwayif"></a>`MultiWayIf` |  | `if \| g1 -> e1 \| g2 -> e2`, guards as a function's, a layout context at the `\|` |
 | <a name="con-namedfieldpuns"></a>`NamedFieldPuns` |  | `C {f}` for `C {f = f}`, in a pattern, a construction and an update |

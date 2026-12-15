@@ -79,7 +79,7 @@ struct
         seen by HsLint's second inference or its replay, as M16's done-when
         asks (H's hs/hslint/dump jobs, which run the checker at level 2) *)
      one ("HK01", "checker", "Rule 1 off: a restricted group's constrained variables are generalised (4.5.5)",
-          "infer.sml", "val restricted = List.exists (fn PatB _ => true | _ => false) bs", "val restricted = false",
+          "infer.sml", "val restricted = isSome restrictedBy", "val restricted = false",
           ["hs/hslint/dump/restricted", "hs/hslint/dump/simple", "hs/types/defaults/module"]),
      one ("HK02", "checker", "Rule 2 by group: what a group leaves open is defaulted at its end, not the module's (4.5.5, R20)",
           "infer.sml", "      wanted := deferred @ savedW\n    end", "      (defaultAll (deferred, \" by group\"); wanted := savedW)\n    end",

@@ -8,7 +8,13 @@ front end into Core, a typed lazy language of rhc's, which Core to Mid lowers
 to Mid, and from there Rune's passes, `Lower` and a target make the same
 bytecode an SML program becomes, run by the same `bin/runevm`. How the parts
 fit is in [architecture.md](architecture.md), *rhc*; the plan it was built to
-is [plans/language/haskell98.md](plans/language/haskell98.md).
+is [plans/language/haskell98.md](plans/language/haskell98.md). It compiles
+Haskell 2010 too, by the plan of
+[plans/language/haskell2010.md](plans/language/haskell2010.md):
+`--language=haskell2010`, or `RHC_LANGUAGE=haskell2010` in the
+environment, selects it, and a command line that names neither is of
+Haskell 98, rhc's default until that plan's G3 (*A module's language*,
+below).
 
 `make dist` ships rhc (`lib/rhc/rhc.rbc`), its libraries
 (`lib/rhc/haskell98`, `lib/rhc/haskell2010` and the runtime layer both
@@ -28,6 +34,9 @@ bin/runevm prog.rbc one two        # and run that
 bin/rhc --target=stack Main.hs -o prog.rbc && bin/runevm-stack prog.rbc
 bin/rhc --typecheck-only Main.hs   # check it, and run nothing
 ```
+
+Each is of Haskell 98, rhc's default, unless `RHC_LANGUAGE` names
+another; `--language=haskell2010` makes any of them Haskell 2010's.
 
 A program is a file and the modules it imports. A module `M` is the file
 `M.hs`, or `M.lhs`, a literate file, beside the first file given; failing
@@ -186,7 +195,7 @@ and the library never sees (*A module's language*, below).
 
 | Option | What it does |
 |---|---|
-| `--language=haskell98\|haskell2010` | the edition every module of the program starts from, and the program's library, `DIR/EDITION` of `--share` (the haskell2010 roadmap's D1); `haskell98` by default. The 2010 library is written by that roadmap's M12 to M16 |
+| `--language=haskell98\|haskell2010` | the edition every module of the program starts from, and the program's library, `DIR/EDITION` of `--share` (the haskell2010 roadmap's D1); `RHC_LANGUAGE`'s where none is given, and `haskell98` where neither is (below). The 2010 library is written by that roadmap's M12 to M16 |
 | `-XNAME`, `-XNoNAME` | a feature of the language on or off in every module of the program, as a `LANGUAGE` pragma names it; `-XHaskell98` and `-XHaskell2010` an edition, which leaves the library to `--language` |
 | `--cycle-default=module\|scc` | in a cycle of modules, each module's `default` declaration and Rule 2 at its end (the default), or the cycle's, an extension (D30) |
 | `--dotted-names` | read a module name with dots, `Data.List`, as one, which Haskell 98's `modid` is not; module `A.B` is the file `A/B.hs` (D35): HierarchicalModules in the record |
@@ -261,7 +270,13 @@ of them is a bug of rhc's.
 
 `RHC_INSTRUCTIONS`, set, has rhc print the bytecode instructions a command
 took on standard error. `RHC_STORE` names the store a program's units are
-kept in, in place of `.rhc`; empty, none (above).
+kept in, in place of `.rhc`; empty, none (above). `RHC_LANGUAGE`,
+`haskell98` or `haskell2010`, is the language of a command line that names
+none, as `--language` names it, which wins over it; unset or empty, rhc's
+default, `haskell98` (the haskell2010 roadmap's D3); any other value is
+refused. `bin/rune-test` sets it to `haskell98` for its jobs
+([testing.md](testing.md)), so that a test that names no language is of
+Haskell 98 whatever the default.
 
 **The Core simplifier.** At `-O0` and `-O1` the Core is the desugaring's,
 the Report's translation taken literally but in one thing: a run of
@@ -327,7 +342,8 @@ is working on: the lexer and the parser of the file they read, the graph of
 the module that imports, the checker and HsLint of the module a binding
 belongs to. It is resolved once, as GHC resolves a module's, from
 
-1. the edition `--language` names, `haskell98` by default;
+1. the edition `--language` names, else `RHC_LANGUAGE`'s, else
+   `haskell98`, rhc's default (*Options*, the environment);
 2. the command line's steps in order: `-XNAME` and `-XNoNAME`, and rhc's
    own options of the language, `--dotted-names` and `--cycle-default=`;
    `-XHaskell2010` names an edition;
@@ -526,6 +542,39 @@ does not support. Under FunctionalDependencies the context of an instance
 of a class without dependencies may name a variable its head does not,
 where the context's dependencies determine it from the head's.
 
+Two names change how a declaration group is generalised (M27), each by the
+module of a binding (D10), and each off unless asked for, since each
+changes valid programs (D36). NoMonomorphismRestriction turns off 4.5.5's
+Rule 1 in its module: a pattern binding there restricts no group, so `big
+= 2^64` is generalised and an Integer where it is defaulted, where under
+the restriction a use at Int makes it an Int. A group across a cycle's
+modules is restricted where any of its restricting bindings' modules has
+the restriction. A group the restriction kept monomorphic, a pattern
+binding that is not simple among them, is then generalised as any
+unrestricted group is, with one context for all its variables (R21): a
+predicate on a variable that some variable's type lacks is defaulted for
+the group, or refused, where GHC gives each variable its own context, so
+that `(a, b) = (1, 2)` makes a and b Integers, which GHC lets each be any
+number, and a `where` recursive through a variable of its signature's
+type `a` and another whose type lacks `a` has `a` defaulted and the
+signature refused, which GHC takes; and a signature with a context for a
+variable of a pattern binding that is not simple is still refused (R19),
+where GHC takes it. A variable of such a group, exported and used where
+its type is ambiguous in a module whose `default` differs, has the type
+its own module's default gave it, where GHC's would default at the use
+[inferred, not tested]. A refusal that names the restriction (a
+signature with a context in a restricted group, a restricted variable
+that a signature's variable would escape into, Rule 2's ambiguity, D30's
+use in another module) ends with D11's hint, `NoMonomorphismRestriction`.
+MonoLocalBinds generalises a local group, of a `let` or a `where`, only
+where it is closed, as GHC does: each variable it names, its own aside, is
+imported, of another module, or bound by a `let`, a `where` or the top
+level with a closed type (no type variable left free when its group was
+done, and its group closed or itself signed); a variable of an argument, a
+lambda, a case alternative, a generator or a statement, and one of an
+enclosing group still being inferred, is not. A group that is not closed
+generalises nothing, its predicates left to the group around it. Groups
+of the top level and explicitly typed bindings are generalised as before.
 
 ExplicitForAll, ScopedTypeVariables, TypeApplications, AllowAmbiguousTypes
 and InstanceSigs (the haskell2010 roadmap's M24) are off in both editions.
@@ -628,7 +677,7 @@ desugarer see Haskell 2010 alone:
   module declares its fixity, as GHC has it. A constructor with a
   context, a `forall`, an existential type variable or a result of other
   types is refused: GADTs and ExistentialQuantification are the roadmap's
-  M25.
+  M25. `--print-exact` gives such a declaration back as it was written.
 - MultiWayIf: `if | g1 -> e1 ... | gn -> en` is `case () of _ | g1 -> e1
   ... | gn -> en`, its guards a function's (3.13; a pattern guard where
   PatternGuards is on), bottom where none holds. As GHC has it, the guards
@@ -683,9 +732,12 @@ variable its kind, `(a :: k)`: a kind is `*` or `k1 -> k2`, to the right,
 in parentheses as liked. The kind inference of the declaration's group
 (4.6) starts the variable at the kind written, in the checker, in HsLint by
 its own reading and in Core's declaration of a data type, so a parameter
-that nothing uses has that kind, not `*`. A kind variable (PolyKinds) and
-`Type` (Data.Kind's, which neither library has) are refused where written,
-and so, as yet, is a kind signature on a type, `(t :: k)`.
+that nothing uses has that kind, not `*`. A type in parentheses may be
+given its kind too, `(t :: k)`, wherever a type is written: the checker
+and HsLint check the type at that kind, and it is otherwise the type
+itself, so that a type variable with its kind is a type variable in a
+context or an instance's head. A kind variable (PolyKinds) and `Type`
+(Data.Kind's, which neither library has) are refused where written.
 
 Four of the Report's rules that GHC names are features in both editions'
 own sets, so that only their `No` forms change a module:
@@ -725,23 +777,22 @@ Prelude, and the sixteen modules it may import, `Control.Monad`,
 `Data.Array`, `Data.Bits`, `Data.Char`, `Data.Complex`, `Data.Int`,
 `Data.Ix`, `Data.List`, `Data.Maybe`, `Data.Ratio`, `Data.Word`, `Numeric`,
 `System.Environment`, `System.Exit`, `System.IO` and `System.IO.Error`. The
-names of `System.IO` and `System.IO.Error` that reach the operating system
-are still that roadmap's M14, and the `Foreign` modules its M16. The
-snapshot holds its units beside 98's (*The snapshot*, above), so a 2010
-program takes them as a 98 program takes 98's. Its `Data.Char` is Unicode's:
-`generalCategory` and the predicates over it, and `isSpace` Unicode's
-White_Space property (D26). The arithmetic of its `Data.Int` and `Data.Word`
-types is modulo 2^n, n the type's bits, as chapters 18 and 23 say: `Word` is
-63 bits, the size of `Int`, and `Int64` and `Word64` are 64 (D22). It is laid
-out as 98's: the code the Report prints, the Prelude's four modules and
-`Data.Array`, `Data.Complex`, `Data.Maybe` and `Data.Ratio`, is in `pristine/`
-as the Report's sources give it, and every place where rhc's differs is an
-entry of `overlay.tsv`; `corrections.tsv` lists the corrections of the text it
-is read with, the sources' own and 98's errata; and `provenance.tsv` says
-where the code of each module the Report prints none for comes from. Its
-modules' names are hierarchical, as its language's are (D18): `Data/Ratio.hs`
-is the module `Data.Ratio`, a directory whose name is a `conid` holding the
-modules named by it and a dot, and one of another name, as `pristine/`, none.
+`Foreign` modules are that roadmap's M16. The snapshot holds its units
+beside 98's (*The snapshot*, above), so a 2010 program takes them as a 98
+program takes 98's. Its `Data.Char` is Unicode's: `generalCategory` and the
+predicates over it, and `isSpace` Unicode's White_Space property (D26). The
+arithmetic of its `Data.Int` and `Data.Word` types is modulo 2^n, n the type's
+bits, as chapters 18 and 23 say: `Word` is 63 bits, the size of `Int`, and
+`Int64` and `Word64` are 64 (D22). It is laid out as 98's: the code the Report
+prints, the Prelude's four modules and `Data.Array`, `Data.Complex`,
+`Data.Maybe` and `Data.Ratio`, is in `pristine/` as the Report's sources give
+it, and every place where rhc's differs is an entry of `overlay.tsv`;
+`corrections.tsv` lists the corrections of the text it is read with, the
+sources' own and 98's errata; and `provenance.tsv` says where the code of each
+module the Report prints none for comes from. Its modules' names are
+hierarchical, as its language's are (D18): `Data/Ratio.hs` is the module
+`Data.Ratio`, a directory whose name is a `conid` holding the modules named by
+it and a dot, and one of another name, as `pristine/`, none.
 
 ## Foreign imports
 
@@ -778,7 +829,7 @@ program's; a pure import's call is made when its value is demanded, and
 once for a value shared. An exception a wrapper's function raises while C
 runs is kept, C given a failure value, and raised when the foreign call
 that ran it returns (D31). The VMs run the imports over Rune's `foreign`
-primitive, and Core's interpreter (`bin/rhc Main.hs`) over the same layer,
+primitive, and Core's interpreter (`bin/rhc --language=haskell2010 Main.hs`) over the same layer,
 so a program that imports C runs both ways.
 
 rhc refuses `foreign export` (8.4.4) and has no `HsFFI.h` (8.7): a program
@@ -863,13 +914,14 @@ where no default does: `--eta=ghc` breaks `seq` on a partial application
   an instance of several parameters, functional dependencies, an instance
   at a synonym, a method's context on its class's variables, an instance's
   context past the Paterson conditions or the Coverage Condition, a type
-  variable of a declaration's head with its kind, `(a :: k)`, two
-  definitions of a name that are fields of two types or a field and another
-  value, a field named alone where its selector is gone (NoFieldSelectors),
-  and an ambiguous field of a record that the record's type, or the update's
-  other fields, would tell. Where Haskell 2010's first line already names
-  what would allow it (M22's `, which FlexibleContexts allows`), the hint
-  says it again, with how to turn it on.
+  variable of a declaration's head with its kind, `(a :: k)`, a type with
+  its kind, `(t :: k)`, two definitions of a name that are fields of two
+  types or a field and another value, a field named alone where its
+  selector is gone (NoFieldSelectors), and an ambiguous field of a record
+  that the record's type, or the update's other fields, would tell. Where
+  Haskell 2010's first line already names what would allow it (M22's `,
+  which FlexibleContexts allows`), the hint says it again, with how to turn
+  it on.
 - A warning is a line `FILE:LINE:COL: warning: MESSAGE`, or `rhc: warning:
   MESSAGE` of the command line, on standard error, before the errors; rhc
   gives them of a module's header alone, in a module whose edition is not

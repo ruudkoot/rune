@@ -75,8 +75,8 @@ LinearTypes	extension	LinearTypes	U	U
 ListTuplePuns	extension	ListTuplePuns	U	U
 MagicHash	extension	MagicHash	U	U
 MonadComprehensions	extension	MonadComprehensions	U	U
-MonoLocalBinds	extension	MonoLocalBinds	U	U
-MonomorphismRestriction	extension	MonomorphismRestriction	S	U
+MonoLocalBinds	extension	MonoLocalBinds	S	S
+MonomorphismRestriction	extension	MonomorphismRestriction	S	S
 MultiParamTypeClasses	extension	MultiParamTypeClasses	S	S
 MultiWayIf	extension	MultiWayIf	S	S
 MultilineStrings	extension	MultilineStrings	U	U
