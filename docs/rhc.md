@@ -526,6 +526,39 @@ does not support. Under FunctionalDependencies the context of an instance
 of a class without dependencies may name a variable its head does not,
 where the context's dependencies determine it from the head's.
 
+Two names change how a declaration group is generalised (M27), each by the
+module of a binding (D10), and each off unless asked for, since each
+changes valid programs (D36). NoMonomorphismRestriction turns off 4.5.5's
+Rule 1 in its module: a pattern binding there restricts no group, so `big
+= 2^64` is generalised and an Integer where it is defaulted, where under
+the restriction a use at Int makes it an Int. A group across a cycle's
+modules is restricted where any of its restricting bindings' modules has
+the restriction. A group the restriction kept monomorphic, a pattern
+binding that is not simple among them, is then generalised as any
+unrestricted group is, with one context for all its variables (R21): a
+predicate on a variable that some variable's type lacks is defaulted for
+the group, or refused, where GHC gives each variable its own context, so
+that `(a, b) = (1, 2)` makes a and b Integers, which GHC lets each be any
+number, and a `where` recursive through a variable of its signature's
+type `a` and another whose type lacks `a` has `a` defaulted and the
+signature refused, which GHC takes; and a signature with a context for a
+variable of a pattern binding that is not simple is still refused (R19),
+where GHC takes it. A variable of such a group, exported and used where
+its type is ambiguous in a module whose `default` differs, has the type
+its own module's default gave it, where GHC's would default at the use
+[inferred, not tested]. A refusal that names the restriction (a
+signature with a context in a restricted group, a restricted variable
+that a signature's variable would escape into, Rule 2's ambiguity, D30's
+use in another module) ends with D11's hint, `NoMonomorphismRestriction`.
+MonoLocalBinds generalises a local group, of a `let` or a `where`, only
+where it is closed, as GHC does: each variable it names, its own aside, is
+imported, of another module, or bound by a `let`, a `where` or the top
+level with a closed type (no type variable left free when its group was
+done, and its group closed or itself signed); a variable of an argument, a
+lambda, a case alternative, a generator or a statement, and one of an
+enclosing group still being inferred, is not. A group that is not closed
+generalises nothing, its predicates left to the group around it. Groups
+of the top level and explicitly typed bindings are generalised as before.
 
 ExplicitForAll, ScopedTypeVariables, TypeApplications, AllowAmbiguousTypes
 and InstanceSigs (the haskell2010 roadmap's M24) are off in both editions.

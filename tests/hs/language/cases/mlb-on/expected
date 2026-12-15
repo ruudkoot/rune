@@ -1,0 +1,3 @@
+Main.hs:4:1: error: the signature of `f`: the type `Int -> ((Int, Int), (Int, Char))` does not match `Int -> ((Int, Char), (Int, Char))`, for `Int` is not `Char`
+Main.hs:5:30: error: no instance of `Num` for `Char`, which a literal, the argument of `g`, needs in `f`
+status 1
