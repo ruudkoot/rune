@@ -557,7 +557,7 @@ $PREFIX/bin/rune-repl                wrapper: runevm --restore rune-repl.img; `r
 $PREFIX/bin/runevm                   the VM: the register bytecode, with its JIT
 $PREFIX/bin/runevm-stack             the VM of the stack bytecode
 $PREFIX/lib/rune/rune.rbc            the compiler
-$PREFIX/lib/rhc/rhc.rbc              the Haskell 98 compiler (when built)
+$PREFIX/lib/rhc/rhc.rbc              the Haskell 2010 and Haskell 98 compiler (when built)
 $PREFIX/lib/rhc/haskell98/           rhc's Haskell 98 Prelude and libraries (when built)
 $PREFIX/lib/rhc/haskell2010/         rhc's Haskell 2010 Prelude and libraries (when built)
 $PREFIX/lib/rhc/runtime/             the runtime layer both libraries take (when built)
@@ -847,7 +847,7 @@ A program that reaches the compiler through `libraries compiler` has
 `lib/compiler/config.sml`'s, which is right for a client such as `runelsp`,
 whose own code does not change what a compile makes.
 
-rhc, the Haskell 98 compiler of the haskell98 roadmap, is such another
+rhc, the Haskell compiler of the haskell98 and haskell2010 roadmaps, is such another
 compiler: `rhc.build` loads `src/rhc/config.sml` first, which make writes
 with `scripts/gen-version.sh --config rhc.plan src/rhc/config.sml` on every
 make, as it writes `build/config.sml`, and `bin/rhc --version` prints it. It

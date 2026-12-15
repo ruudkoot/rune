@@ -1,20 +1,21 @@
 # rhc
 
-rhc is a compiler of Haskell 98: the Revised Report of December 2002 with its
-eighteen published errata applied. It is written in Standard ML and built by
-Rune alone (`make bin/rhc`; `rhc.build`), and it shares Rune's compiler from
-Mid on: a Haskell program is read, named, checked and desugared by rhc's own
-front end into Core, a typed lazy language of rhc's, which Core to Mid lowers
-to Mid, and from there Rune's passes, `Lower` and a target make the same
-bytecode an SML program becomes, run by the same `bin/runevm`. How the parts
-fit is in [architecture.md](architecture.md), *rhc*; the plan it was built to
-is [plans/language/haskell98.md](plans/language/haskell98.md). It compiles
-Haskell 2010 too, by the plan of
-[plans/language/haskell2010.md](plans/language/haskell2010.md), and by
-default since that plan's G3: a command line that names no language is
-of Haskell 2010, and `--language=haskell98`, or `RHC_LANGUAGE=haskell98`
-in the environment, makes it Haskell 98's (*A module's language*,
-below).
+rhc is a compiler of Haskell 2010 and of Haskell 98: the Haskell 2010
+Report, and the Revised Report of December 2002 with its eighteen published
+errata applied, each with the extensions of GHC's that rhc reads (*A
+module's language*, below). A command line that names no language is of
+Haskell 2010, and `--language=haskell98`, or `RHC_LANGUAGE=haskell98` in
+the environment, makes it Haskell 98's. It is written in Standard ML and
+built by Rune alone (`make bin/rhc`; `rhc.build`), and it shares Rune's
+compiler from Mid on: a Haskell program is read, named, checked and
+desugared by rhc's own front end into Core, a typed lazy language of rhc's,
+which Core to Mid lowers to Mid, and from there Rune's passes, `Lower` and a
+target make the same bytecode an SML program becomes, run by the same
+`bin/runevm`. How the parts fit is in [architecture.md](architecture.md),
+*rhc*; the plans it was built to are
+[plans/language/haskell98.md](plans/language/haskell98.md), and
+[plans/language/haskell2010.md](plans/language/haskell2010.md) for Haskell
+2010, a module's language and the extensions.
 
 `make dist` ships rhc (`lib/rhc/rhc.rbc`), its libraries
 (`lib/rhc/haskell98`, `lib/rhc/haskell2010` and the runtime layer both
@@ -93,7 +94,7 @@ language's library once, from a `Main` of that language that imports every
 module of it (`--library-modules`), into one store: the snapshot,
 `bin/rhc.layer`. The library is in a unit's configuration, so the snapshot
 holds Haskell 98's and Haskell 2010's units side by side, and `bin/rhc`
-names it whatever `--language` says (the haskell2010 roadmap's D1 and M6;
+names it whatever `--language` says (the haskell2010 roadmap's D1;
 `hs/snapshot/languages` in [testing.md](testing.md)). Every check, run and
 compile of `bin/rhc` takes the library's units from it, read only, and
 reads, names, checks and desugars the program's own modules alone, a group
@@ -197,7 +198,7 @@ and the library never sees (*A module's language*, below).
 
 | Option | What it does |
 |---|---|
-| `--language=haskell98\|haskell2010` | the edition every module of the program starts from, and the program's library, `DIR/EDITION` of `--share` (the haskell2010 roadmap's D1); `RHC_LANGUAGE`'s where none is given, and `haskell2010` where neither is (below). The 2010 library is written by that roadmap's M12 to M16 |
+| `--language=haskell98\|haskell2010` | the edition every module of the program starts from, and the program's library, `DIR/EDITION` of `--share` (the haskell2010 roadmap's D1); `RHC_LANGUAGE`'s where none is given, and `haskell2010` where neither is (below) |
 | `-XNAME`, `-XNoNAME` | a feature of the language on or off in every module of the program, as a `LANGUAGE` pragma names it; `-XHaskell98` and `-XHaskell2010` an edition, which leaves the library to `--language` |
 | `--cycle-default=module\|scc` | in a cycle of modules, each module's `default` declaration and Rule 2 at its end (the default), or the cycle's, an extension (D30) |
 | `--dotted-names` | read a module name with dots, `Data.List`, as one, which Haskell 98's `modid` is not; module `A.B` is the file `A/B.hs` (D35): HierarchicalModules in the record |
@@ -226,8 +227,8 @@ of them is a bug of rhc's.
 | `--eta=E` | the Core simplifier's eta-expansion (D48): `pedantic`, the default, the Report's, or `ghc`, GHC's default, which departs from the Report (below) |
 | `--simplify-stats` | the Core simplifier's rewrites, by kind, on standard error |
 | `--no-cheap-eagerness` | at `-O2`, leave a let of a cheap and total expression a suspension, which the Core simplifier's `core-cheap` makes a case (D51) |
-| `--strictness=S` | at `-O2`, `on` (the default): workers and wrappers of the strict parameters (M24); `off`, for E3's L2 step |
-| `--unfoldings` | at `-O2`, write each unit's unfoldings and its functions' strictness signatures into its interface (M23, M24), which no client reads yet; off by default, an entry with them kept apart from one without in the store |
+| `--strictness=S` | at `-O2`, `on` (the default): workers and wrappers of the strict parameters (the haskell98 roadmap's M24); `off`, for E3's L2 step |
+| `--unfoldings` | at `-O2`, write each unit's unfoldings and its functions' strictness signatures into its interface (the haskell98 roadmap's M23, M24), which no client reads yet; off by default, an entry with them kept apart from one without in the store |
 | `--fuel=N` | make no more than N rewrites of the passes, Core's and Mid's, to find the one that breaks a program |
 | `--target=T` | the bytecode: `registers` (the default) or `stack` |
 | `--thunks=c` | suspensions in Mid by form C's primitives, the one form there is |
@@ -276,8 +277,8 @@ took on standard error. `RHC_STORE` names the store a program's units are
 kept in, in place of `.rhc`; empty, none (above). `RHC_LANGUAGE`,
 `haskell98` or `haskell2010`, is the language of a command line that names
 none, as `--language` names it, which wins over it; unset or empty, rhc's
-default, `haskell2010` since the haskell2010 roadmap's G3 (its D3); any
-other value is refused. `bin/rune-test` sets it to `haskell98` for its jobs,
+default, `haskell2010` (the haskell2010 roadmap's D3); any other value is
+refused. `bin/rune-test` sets it to `haskell98` for its jobs,
 as do the wrappers of the runner's other entries ([testing.md](testing.md)),
 so that a test that names no language is of Haskell 98 whatever the default.
 
@@ -290,7 +291,8 @@ haskell2010 roadmap's D42). At every level an enumeration's derived
 `con_tag` and `tag_con`), each method of one size whatever the number
 of constructors, as GHC derives them (D42 too). At `-O2`
 five passes rewrite it
-before Core to Mid (M23; [ir.md](ir.md), *Above Mid*): `core-simplify`
+before Core to Mid (the haskell98 roadmap's M23; [ir.md](ir.md), *Above
+Mid*): `core-simplify`
 (inlining, at most 400 bodies into a declaration in a round, or one for
 every four nodes it had when the simplifier first met it where that is
 more, D42; case of a known constructor, case of case, let floating, and
@@ -303,7 +305,7 @@ arithmetic, never `Int` arithmetic, which may raise, nor a call; D51;
 `--no-cheap-eagerness` leaves it a let) and `core-simplify-2`. Each is a
 stage: `--dump-after` names it, `--pass-stats` times it, and the lint checks
 what it makes. Each takes time about linear in a datatype's constructors
-and a match's clauses (the haskell2010 roadmap's M31; the scaling guard,
+and a match's clauses (the scaling guard,
 [testing.md](testing.md)). Eta-expansion follows the pedantic rule by default: a binding
 gains a lambda only where its expression is a value already, so that no
 `seq` can tell. `--eta=ghc` takes GHC's default instead, through a `case`
@@ -360,19 +362,17 @@ names, the command line's first, a name turned on at once with what GHC
 says it implies, one turned off leaving what it implied on (D5). In a module
 whose edition is Haskell 98 the header's names other than the editions are
 not read at all, as rhc read no pragma before (D6): only `-X` gives such a
-module a feature. Haskell 98's own set has n+k patterns; Haskell 2010's has
-DoAndIfThenElse, EmptyDataDecls, ForeignFunctionInterface,
-HierarchicalModules, PatternGuards and RelaxedPolyRec, and a first line
-`#!` as GHC allows one (ShebangLine, rhc's own name), of which rhc so far
-reads DoAndIfThenElse (a semicolon before `then` and before `else`, 3.6),
-EmptyDataDecls (a type with no constructors, which derives no class but
-under EmptyDataDeriving, 4.2.1 and 11), the declarations of
-ForeignFunctionInterface (`foreign` a reserved word, and 8.4's declarations
-read and printed, then refused, as rhc compiles none yet),
+module a feature. Haskell 98's own set has n+k patterns (NPlusKPatterns);
+Haskell 2010's has DoAndIfThenElse (a semicolon before `then` and before
+`else`, 3.6), EmptyDataDecls (a type with no constructors, which derives no
+class but under EmptyDataDeriving, 4.2.1 and 11), ForeignFunctionInterface
+(`foreign` a reserved word, and chapter 8's declarations: `foreign import`
+compiled, `foreign export` refused, *Foreign imports* below),
 HierarchicalModules, PatternGuards (a guard of qualifiers, `pat <- exp`,
-`let` and booleans, 3.13) and RelaxedPolyRec (a signature cuts a
-dependency, a variable's of a pattern binding too, which is held to it,
-4.5.1), and n+k patterns are off; both have the Report's rules that GHC
+`let` and booleans, 3.13), RelaxedPolyRec (a signature cuts a dependency, a
+variable's of a pattern binding too, which is held to it, 4.5.1) and a first
+line `#!` as GHC allows one (ShebangLine, rhc's own name), and n+k patterns
+are off; both have the Report's rules that GHC
 names (ImplicitPrelude, MonomorphismRestriction, DatatypeContexts,
 TraditionalRecordSyntax, FieldSelectors, StarIsType). The setting of a
 cycle, `--cycle-default=scc`, is a feature too, and a cycle's modules must
@@ -395,7 +395,7 @@ Haskell 98 rhc warns of a name GHC deprecates, of a flag of `OPTIONS_GHC` or
 `OPTIONS` it does not read, and of a `LANGUAGE` pragma after the header,
 which it does not read; on the command line, of a deprecated `-X`.
 
-CPP (the haskell2010 roadmap's M20, D12's A) is off unless a module asks
+CPP (the haskell2010 roadmap's D12, its A) is off unless a module asks
 for it: by `LANGUAGE CPP`, `OPTIONS_GHC -cpp` or `-XCPP` in its header, or by
 `-XCPP` on the command line, the only way a module of Haskell 98 has it. A
 module whose language, read from its header as above, has CPP is
@@ -421,8 +421,8 @@ the module's text after CPP, so that an edit of what it includes makes it
 again.
 
 Of GHC's own names rhc reads the five of deriving that need nothing more
-of its classes (the haskell2010 roadmap's M21), each off in both editions
-until `-X` or a header names it; the checker and HsLint each take them:
+of its classes, each off in both editions until `-X` or a header names it;
+the checker and HsLint each take them:
 
 - DeriveAnyClass: a deriving clause names a class chapter 11 does not
   derive, and its instance has no method of its own, at the type less the
@@ -447,10 +447,10 @@ until `-X` or a header names it; the checker and HsLint each take them:
   constructors), as anyclass's for any type.
 - EmptyDataDeriving: a deriving clause derives Eq, Ord, Show and Read for
   a type of no constructor, by GHC's methods (any two equal, Show forcing
-  its value, Read reading none); a declaration needs no name for it. rhc
-  reads no such type before the roadmap's M7.
+  its value, Read reading none); a declaration needs no name for it. Such
+  a type is EmptyDataDecls', which Haskell 98's own set has not.
 
-Three more need more of its classes (M21b), off in both editions too:
+Three more need more of its classes, off in both editions too:
 
 - GeneralizedNewtypeDeriving (or GeneralisedNewtypeDeriving): a newtype's
   instance is its field's type's, the field less the newtype's last
@@ -487,8 +487,8 @@ the unit's interface (`newtype clear`). A program of Haskell reaches Core
 to Mid whole, at its link; a box of another unit of Core's `--units`
 cannot be cast through.
 
-Past the Reports, rhc reads GHC's names of the extensions of classes (the
-haskell2010 roadmap's M22), off in both editions:
+Past the Reports, rhc reads GHC's names of the extensions of classes, off
+in both editions:
 MultiParamTypeClasses, a class of several parameters, which turns on
 ConstrainedClassMethods, a method's context on its class's variables, as
 GHC's does; FlexibleInstances, an instance at any types, which turns on
@@ -503,10 +503,11 @@ the Report's shape, has its instances found by matching, the most specific
 chosen as GHC chooses it; in a module under MultiParamTypeClasses,
 FlexibleInstances or FlexibleContexts a predicate no instance matches yet
 is kept while it has a type variable, and a binding's inferred context
-holds it. A class of one parameter keeps its bytes in an interface and a
-store, and a class without functional dependencies those M22 gave it.
+holds it. A class of one parameter, and one without functional
+dependencies, has in an interface and a store the bytes it would have
+without these names.
 
-OverloadedStrings (M22) makes a string literal `fromString "..."`, of a
+OverloadedStrings makes a string literal `fromString "..."`, of a
 type of `IsString`'s, as GHC's does: the class is Data.String's, base 4.3's
 module, which the 2010 library holds, with its one instance at `[Char]`
 (Haskell 98's library has none, so that under `--language=haskell98
@@ -522,7 +523,7 @@ the module declares no default, and a `default` may name an instance of
 `IsString`. A literal at String is the string itself, so that `print
 "hello"` compiles to the bytes it does without the name.
 
-FunctionalDependencies (M23), which turns on MultiParamTypeClasses, reads
+FunctionalDependencies, which turns on MultiParamTypeClasses, reads
 a class's dependencies, `class Collection c e | c -> e`. A predicate's
 determined types are found by unification from an instance whose
 determining types match its own, from the signature's context and from
@@ -545,7 +546,7 @@ does not support. Under FunctionalDependencies the context of an instance
 of a class without dependencies may name a variable its head does not,
 where the context's dependencies determine it from the head's.
 
-Two names change how a declaration group is generalised (M27), each by the
+Two names change how a declaration group is generalised, each by the
 module of a binding (D10), and each off unless asked for, since each
 changes valid programs (D36). NoMonomorphismRestriction turns off 4.5.5's
 Rule 1 in its module: a pattern binding there restricts no group, so `big
@@ -580,7 +581,7 @@ generalises nothing, its predicates left to the group around it. Groups
 of the top level and explicitly typed bindings are generalised as before.
 
 ExplicitForAll, ScopedTypeVariables, TypeApplications, AllowAmbiguousTypes
-and InstanceSigs (the haskell2010 roadmap's M24) are off in both editions.
+and InstanceSigs are off in both editions.
 Under ExplicitForAll (which ScopedTypeVariables turns on) a signature's
 type may begin with `forall a b.`, in a binding's, a method's, a local's
 and an expression's signature, and then binds every variable it names but
@@ -593,7 +594,7 @@ the order of the type first, Core's order of type binders, so that its
 bytes hold. Under ScopedTypeVariables a `forall`'s variables stand over
 its binding (or the expression), a class's over its default methods with a
 method's own `forall`'s, or for a default at a default signature
-(DefaultSignatures) with that signature's own `forall`'s (M24b), an
+(DefaultSignatures) with that signature's own `forall`'s, an
 instance's head's over its methods, and a pattern's signature `(p :: t)`
 binds a variable not in scope to the type it meets, where the pattern's
 variables are in scope. A default signature's variables take its method's
@@ -618,15 +619,15 @@ method's type at the instance up to its variables' names; GHC takes one
 more general, and rhc refuses it. HsLint holds a signature's variables
 rigid while it infers its binding, and reads the same scope and order.
 A refusal one of the five names would accept gives D11's hint, in a module
-of either edition (M24b): `forall a.` heading a signature's type
+of either edition: `forall a.` heading a signature's type
 (ExplicitForAll) and `f @t` (TypeApplications), each at the `.` or the `@`
 where a module, a block, a parenthesis or a list then wants its end; `::`
 after a pattern in parentheses and a statement `p :: t <- e`
 (ScopedTypeVariables); a signature in an instance (InstanceSigs); and
 4.3.1's and 4.3.4's ambiguous types (AllowAmbiguousTypes).
 
-ExistentialQuantification (the haskell2010 roadmap's M25), off in both
-editions, turns on ExplicitForAll, and lets a constructor of `data` begin
+ExistentialQuantification, off in both editions, turns on ExplicitForAll,
+and lets a constructor of `data` begin
 `forall a b.`, binding variables that are not its type's parameters (one
 named as a parameter hides it), with a context on them: `data Showable =
 forall a. Show a => MkShowable a`. A pattern of such a constructor, in a
@@ -638,7 +639,7 @@ wanted of a hidden type must follow from that context, and a hidden type
 that would leave the scope, in the type the scope gives or the
 environment's, is refused by the checker's watch (Laeufer and Odersky's
 escape check). The pattern may stand under a bang pattern, as a view's
-result or within a signature's pattern (M19f, M24). Refused as GHC refuses
+result or within a signature's pattern. Refused as GHC refuses
 them: a pattern binding of such a constructor and a lazy pattern of one,
 a view's too, a `newtype`'s constructor that hides a type, and an instance
 derived for a type with one; refused by rhc's rule that an or-pattern's
@@ -659,7 +660,7 @@ Report's order. In Mid a hidden type is unit, the fields
 of that type cast at construction (`unsafe_cast`). HsLint checks the same
 by its own rules, Laeufer 1996's CONS and PAT with the escape check.
 
-RankNTypes (the haskell2010 roadmap's M26), off in both editions, with
+RankNTypes, off in both editions, with
 Rank2Types and PolymorphicComponents read as it, lets a polytype, `forall
 a. t` or `context => t`, stand as a function's argument or result, a
 constructor's field and a type synonym's right side, and a context or a
@@ -672,7 +673,7 @@ the polytype's variables are held rigid and its context given. A value of
 a polytype is instantiated where it is used, and a pattern other than a
 variable on one matches an instance of it; a pattern binding's variable of
 a polymorphic field is polymorphic, and so is the variable an existential
-constructor's (M25) polymorphic field binds, a pattern that hides types
+constructor's polymorphic field binds, a pattern that hides types
 checking each clause, lambda, alternative and pattern guard against a
 polytype in its own scope. A `forall` in a function's result that
 a pattern comes before is made rigid once for all its clauses, before
@@ -685,14 +686,15 @@ never a type variable's instance: a type constructor's argument with a
 such an `f`, which GHC's Quick Look takes), and a lambda's variable used
 at two types with no annotation are refused (ImpredicativeTypes, which rhc
 does not support). Core and Mid carry polytypes as type and dictionary
-lambdas and their applications (M26a), with no box. Two forms are checked
+lambdas and their applications, with no box. Two forms are checked
 and run on Core's interpreter, and Core to Mid refuses them ("rhc cannot
 compile this yet"): a function whose result is a polymorphic value that
 is no function (`forall a. Maybe a`), and a suspension of a function of a
 polymorphic argument, a lazy argument of rank 3 (`((forall a. a -> a) ->
 Int) -> Int`'s), since Mid, predicative, suspends no type with a `forall`
 in it; the simplifier at `-O2` may remove the suspension. The second is a
-recorded limit of the roadmap (no Mid change in it): lifting it would
+recorded limit of the haskell2010 roadmap (no Mid change in it): lifting
+it would
 exempt `susp` from Mid's predicativity or give such an argument another
 slot. A module with ExplicitForAll reads GHC's
 `SPECIALISE instance` pragma as far as GHC's refusal of a nested `forall`
@@ -715,7 +717,7 @@ Prelude, `Ratio`, `Ix` and the rest), its sources under `--share`, its
 hidden modules and the modules it offers.
 
 A module's edition sets its rules and never its library (the haskell2010
-roadmap's D2, M6): a module headed `{-# LANGUAGE Haskell98 #-}` in a
+roadmap's D2): a module headed `{-# LANGUAGE Haskell98 #-}` in a
 program of `--language=haskell2010` is read under 98's rules over 2010's
 library, and one headed `Haskell2010` in a program of 98 under 2010's over
 98's. Its import of a module that only the other edition's library has,
@@ -734,9 +736,9 @@ its language (D6), and `--dump-ast` begins with the module's language
 where it is not Haskell 98's own; `--dump-language` prints each module of
 the program, its edition and its names.
 
-Of GHC's names that need nothing of the checker (the haskell2010 roadmap's
-M19), rhc reads these, each off in both editions until `-X` or a header
-names it. The parser reads each into a form of its own, and the renamer
+Of GHC's names that need nothing of the checker, rhc reads these, each
+off in both editions until `-X` or a header names it. The parser reads
+each into a form of its own, and the renamer
 writes that in the Report's forms, so the checker, HsLint and the
 desugarer see Haskell 2010 alone:
 
@@ -766,8 +768,10 @@ desugarer see Haskell 2010 alone:
   :: t} -> T a`; a constructor operator of two fields infix where the
   module declares its fixity, as GHC has it. A constructor with a
   context, a `forall`, an existential type variable or a result of other
-  types is refused: GADTs and ExistentialQuantification are the roadmap's
-  M25. `--print-exact` gives such a declaration back as it was written.
+  types is refused, ExistentialQuantification on or not: an existential
+  constructor is written in the Report's syntax (below), and GADTs is not
+  supported. `--print-exact` gives such a declaration back as it was
+  written.
 - MultiWayIf: `if | g1 -> e1 ... | gn -> en` is `case () of _ | g1 -> e1
   ... | gn -> en`, its guards a function's (3.13; a pattern guard where
   PatternGuards is on), bottom where none holds. As GHC has it, the guards
@@ -879,10 +883,10 @@ of a type are expanded, not before: a synonym given fewer may be the
 argument of another that applies it to all of them, `type Apply f a = f a`
 then `Apply Id Int`. It implies ExplicitForAll. A `forall` heading a
 synonym's right-hand side, a polymorphic type through a synonym, needs
-RankNTypes (the roadmap's M26) and is refused where it is written.
+RankNTypes (above), without which it is refused where it is written.
 
-GHC's names of strictness (the haskell2010 roadmap's M19), off in both
-editions until `-X` or a header names them, change what programs of
+GHC's names of strictness, off in both editions until `-X` or a header
+names them, change what programs of
 Haskell 2010 mean, so each is a probe's (`tests/hs/language`, `bang-*`,
 `strict-*`, `strictdata-*`):
 
@@ -938,7 +942,7 @@ sweep holds (the haskell2010 roadmap's D36):
   a guard that fails after it tries no other alternative (no
   backtracking). A `;` of layout between alternatives counts as one.
 
-The lexer's and layout's names of M19, each off in both editions until
+The lexer's and layout's names, each off in both editions until
 `-X` or a header names it, change how the lexer reads a literal, a `-` or a
 symbol, and where a layout block opens. Off, rhc reads each as the Report
 does, so `0b1` is `0` applied to `b1` and `1_000` is `1` applied to `_000`
@@ -989,7 +993,7 @@ program, imported as by `import Prelude ()`: its instances are in scope
 comprehension and the other syntax the Report gives by the Prelude's
 classes and functions stand for the Prelude's, as in GHC, whatever is in
 scope (RebindableSyntax, which would take what is in scope, is not
-supported). The sixth, MonomorphismRestriction, is M27's: its `No` form
+supported). The sixth is MonomorphismRestriction, whose `No` form
 changes how a group is generalised (above).
 
 ## The library
@@ -1013,26 +1017,24 @@ reading, a section of the Report or a decision of the roadmap (D37).
 the modules chapter 8 keeps to the Prelude, `PreludeList`, `PreludeText`
 and `PreludeIO`, nor rhc's own.
 
-`share/rhc/haskell2010` is the Haskell 2010 Report's library as the
-haskell2010 roadmap builds it ([plans/language/haskell2010.md](plans/language/haskell2010.md),
-M12, M13 and M14), which a program of `--language=haskell2010` reads: the
-Prelude, and the sixteen modules it may import, `Control.Monad`,
-`Data.Array`, `Data.Bits`, `Data.Char`, `Data.Complex`, `Data.Int`,
-`Data.Ix`, `Data.List`, `Data.Maybe`, `Data.Ratio`, `Data.Word`, `Numeric`,
-`System.Environment`, `System.Exit`, `System.IO` and `System.IO.Error`; and
-two modules the Report does not have, `Data.String`, OverloadedStrings'
-class (M22), and `Data.Kind`, whose `Type` is the kind of types (M19). The
-`Foreign` modules are that roadmap's M16: its M16a brings `Foreign.Ptr`,
-`Foreign.Storable` and `Foreign.Marshal.Alloc` (*Pointers and memory*,
-below), its M16b `Foreign.C.Types` (*C types and profiles*, below), its
-M16c1 `Foreign.Marshal` with its `Array`, `Error` and `Utils`, its M16c2
+`share/rhc/haskell2010` is the Haskell 2010 Report's library, which a
+program of Haskell 2010, rhc's default, reads: the Prelude, and the
+sixteen modules it may import, `Control.Monad`, `Data.Array`, `Data.Bits`,
+`Data.Char`, `Data.Complex`, `Data.Int`, `Data.Ix`, `Data.List`,
+`Data.Maybe`, `Data.Ratio`, `Data.Word`, `Numeric`, `System.Environment`,
+`System.Exit`, `System.IO` and `System.IO.Error`; the fourteen of
+`Foreign`, the rest of Part II's 30: `Foreign.Ptr`, `Foreign.Storable`,
+`Foreign.Marshal.Alloc`, `Foreign.ForeignPtr` and `Foreign.StablePtr`
+(*Pointers and memory*, below), `Foreign.C.Types` (*C types and profiles*,
+below), `Foreign.Marshal` with its `Array`, `Error` and `Utils`,
 `Foreign.C.String`, `Foreign.C.Error` and `Foreign.C` (*C strings and
-errno*, below), and its M16d `Foreign.ForeignPtr` and `Foreign.StablePtr`
-(*Pointers and memory*), and its M16e `Foreign`, which re-exports
-`Data.Bits`, `Data.Int`, `Data.Word`, `Foreign.Ptr`, `Foreign.ForeignPtr`,
-`Foreign.StablePtr`, `Foreign.Storable` and `Foreign.Marshal`, as chapter
-24 lists them (base's `unsafePerformIO` not among them), so that all 30
-modules of Part II are there. A program imports them, and the snapshot
+errno*, below), and `Foreign`, which re-exports `Data.Bits`, `Data.Int`,
+`Data.Word`, `Foreign.Ptr`, `Foreign.ForeignPtr`, `Foreign.StablePtr`,
+`Foreign.Storable` and `Foreign.Marshal`, as chapter 24 lists them (base's
+`unsafePerformIO` not among them); and two modules the Report does not
+have, `Data.String`, OverloadedStrings' class, and `Data.Kind`, whose
+`Type` is the kind of types. A program imports the `Foreign` modules, and
+the snapshot
 holds none of them, since their units are a profile's: the library's
 descriptor names them apart from the rest (`profiled`, not printed by
 `--library-modules`), so that a module of Haskell 2010 in a program of 98
@@ -1056,7 +1058,7 @@ it and a dot, and one of another name, as `pristine/`, none.
 ## Foreign imports
 
 A module of Haskell 2010 may import C's functions and variables (the
-Report's chapter 8; the haskell2010 roadmap's M15): `foreign import ccall
+Report's chapter 8): `foreign import ccall
 [safe|unsafe] "ENTITY" var :: type`, where `safe` and `unsafe` are read and
 change nothing. The entity is 8.5.1's: `static`, a header ending in `.h`,
 taken as written and not read, `&` and a C identifier, each optional and in
@@ -1089,8 +1091,8 @@ once for a value shared. An exception a wrapper's function raises while C
 runs is kept, C given a failure value, and raised when the foreign call
 that ran it returns (D31). The VMs run the imports over Rune's `foreign`
 primitive, and a call whose arguments or result hold a pointer over
-`address_call` (D29), and Core's interpreter (`bin/rhc --language=haskell2010
-Main.hs`) over the same primitives, so a program that imports C runs both ways.
+`address_call` (D29), and Core's interpreter (`bin/rhc Main.hs`) over the
+same primitives, so a program that imports C runs both ways.
 
 rhc refuses `foreign export` (8.4.4) and has no `HsFFI.h` (8.7): a program
 of Rune's bytecode has no symbol C can call (D28). Their rows of the 2010
@@ -1104,15 +1106,8 @@ callback C makes when no foreign call of the program runs, after the call
 that was given it returned (an `on_exit` handler) or from a signal handler,
 does not run Haskell: Rune refuses the entry and C sees the failure value
 (D31's B; `ffi.ccall.wrapper.run`, a deviation on the ground "ambiguous").
-Of Foreign.*'s modules, the Report's chapters 24 to 37, the roadmap's M16a
-brings `Foreign.Ptr`, `Foreign.Storable` and `Foreign.Marshal.Alloc`, its
-M16b `Foreign.C.Types` (*C types and profiles*, below), its M16c1
-`Foreign.Marshal`, `Foreign.Marshal.Array`, `Foreign.Marshal.Error` and
-`Foreign.Marshal.Utils`, and its M16c2 `Foreign.C.String`,
-`Foreign.C.Error` and `Foreign.C` (*C strings and errno*, below), and its
-M16d `Foreign.ForeignPtr` and `Foreign.StablePtr` (*Pointers and memory*,
-below), and its M16e `Foreign`, which re-exports eight of them as chapter
-24 says.
+Foreign.*'s fourteen modules, the Report's chapters 24 to 37, are the 2010
+library's (*The library*, above, and the sections below).
 
 ## C types and profiles
 
@@ -1133,7 +1128,7 @@ them: a reading of the contradictory text, not a deviation (N27 of
 `tests/hs/ffi/programs/Report8` runs.
 
 The widths that differ between targets are a profile's, which
-`--ffi-profile=P` names (the roadmap's M16b): Rune's targets'
+`--ffi-profile=P` names: Rune's targets'
 (`docs/ffi/layout.md`), each one of `ffi/targets`'s layouts.
 
 | Profile | Layout | `long` | pointer, `size_t` | `char` | `wchar_t` | `time_t` | 64-bit alignment |
@@ -1186,7 +1181,7 @@ side by side (`hs/ffi/profiles/store`).
 
 A `Ptr a` or a `FunPtr a` is a native address, a newtype of `Word64`
 (`share/rhc/runtime/PreludeRuntime2010.hs`), 0 C's NULL (the haskell2010
-roadmap's M16 and D29). A pointer C returns, a pointer a callback is given,
+roadmap's D29). A pointer C returns, a pointer a callback is given,
 the address of a `&` import and a pointer read from memory, as `environ`'s
 strings, are addresses alike, and `Foreign.Ptr`'s arithmetic is the
 address's: `plusPtr`, `minusPtr`, `alignPtr`, the order of `Ord`, and
@@ -1245,7 +1240,7 @@ callback's pointer result. Core's interpreter reaches D29's primitives
 through `src/rhc/address.sml`, rhc's one unit annotated `allowAddress`
 ([ffi/addresses.md](ffi/addresses.md), *The interpreter's door*).
 
-A `ForeignPtr` (29; the roadmap's M16d) is an address and a cell of its
+A `ForeignPtr` (29) is an address and a cell of its
 finalizers, which `castForeignPtr` shares; a finalizer is C's function at
 its address, called through a `dynamic` import. rhc's collector runs no
 finalizer (D30's B): a ForeignPtr's finalizers run when
@@ -1331,22 +1326,25 @@ itself says implementations will not meet, advising programmers to avoid
 the construct (D38, with the owner's decision of 2026-11-13, which struck
 "cannot be implemented" as a ground). That every implementation does
 otherwise is no ground. Each departure is a line of
-`tests/hs/deviations.tsv`, its ground named and a test pinning what rhc
-does:
+`tests/hs/deviations.tsv`, of Haskell 98, or of `tests/hs2010/deviations.tsv`,
+of Haskell 2010, its ground named and a test pinning what rhc does; the six
+of both editions are lines of both:
 
 | Ground | The departures |
 |---|---|
-| wrong | a line comment that ends the file with no newline (`lex.comment.line.eof`); a vertical tab in a line comment (`lex.any.linecomment`) |
+| wrong | a line comment that ends the file with no newline (`lex.comment.line.eof`); a vertical tab in a line comment (`lex.any.linecomment`); in Haskell 2010, `0 ** y` of a `Float` or `Double` at a negative `y`, IEEE's infinity, where 6.4.3 as its sources correct it says 0 (`std.pow.undefined.h2010`) |
 | contradictory | 2.7's implicit close brace against 9.3's Note 3 (`lay.note3.implicit`); a decimal literal of non-ASCII digits, refused (`lex.int.unidigit`) |
-| ambiguous | the column a vertical tab moves to (`lay.col.vt`); a file with no lexeme (`lay.first.empty`) |
-| conceded by the Report | fixity met while parsing: `do a == b == c` (9.3's parse-error rule, `lay.parseerror.fixity`) and `let x = True in x == x == True` (chapter 3's meta-rule, `exp.parse.letnonassoc`), each refused at fixity resolution |
+| ambiguous | the column a vertical tab moves to (`lay.col.vt`); a file with no lexeme (`lay.first.empty`); in Haskell 2010, a callback C makes when no foreign call of the program runs, refused (`ffi.ccall.wrapper.run`, *Foreign imports*) |
+| conceded by the Report | in Haskell 98, fixity met while parsing: `do a == b == c` (9.3's parse-error rule, `lay.parseerror.fixity`) and `let x = True in x == x == True` (chapter 3's meta-rule, `exp.parse.letnonassoc`), each refused at fixity resolution, as 2010's text refuses them; in Haskell 2010, 10.5's calling conventions `jvm`, `dotnet` and the system-specific ones, refused (`syn10.callconv.2`, `.3`) |
 
 Where the oracles (GHC, Hugs, nhc98 and others) disagree on a test, or agree
 against the text, `tests/hs/readings.md` says what the text says, what each
-does and what rhc follows. Every statement of the Report is a row of
-`tests/hs/conformance.tsv` with its status and the tests that hold rhc to
-it (D53; [testing.md](testing.md), *rhc's tests*); what the Report leaves to
-the implementation is decided there, row by row.
+does and what rhc follows, and `tests/hs2010/readings.md` too for the 2010
+Report. Every statement of each Report is a row of its table,
+`tests/hs/conformance.tsv` and `tests/hs2010/conformance.tsv`, with its
+status and the tests that hold rhc to it (D53; [testing.md](testing.md),
+*rhc's tests* and *Haskell 2010's table and suites*); what the Report
+leaves to the implementation is decided there, row by row.
 
 These are rhc's defaults. An option can take a compile outside the Report
 where no default does: `--eta=ghc` breaks `seq` on a partial application
@@ -1398,8 +1396,8 @@ where no default does: `--eta=ghc` breaks `seq` on a partial application
   that the record's type, or the update's other fields, would tell, and a
   name not in scope that the Prelude's implicit import would have given,
   where NoImplicitPrelude left it out. Where
-  Haskell 2010's first line already names what would allow it (M22's `,
-  which FlexibleContexts allows`), the hint says it again, with how to turn
+  Haskell 2010's first line already names what would allow it (`, which
+  FlexibleContexts allows`), the hint says it again, with how to turn
   it on.
 - A warning is a line `FILE:LINE:COL: warning: MESSAGE`, or `rhc: warning:
   MESSAGE` of the command line, on standard error, before the errors; rhc
@@ -1413,26 +1411,24 @@ where no default does: `--eta=ghc` breaks `seq` on a partial application
 
 ## What rhc does not do
 
-- Any language but Haskell 98: of GHC's extensions only five of deriving's,
-  none of Hugs', and of Haskell 2010 only its record (*A module's
-  language*) and the part of its library above: the rest of its library and
-  most of its features are the haskell2010 roadmap's later milestones; no
-  hierarchical module names but by `--dotted-names` or in a module of
-  Haskell 2010, and no module of a library but the Report's: all 14 of
-  `Foreign`'s modules, no `IORef`, no concurrency.
+- Any language but Haskell 2010 and Haskell 98 with the names of GHC's
+  that `tests/hs/language/names.tsv` marks supported (*A module's
+  language*): a name it marks not supported is refused, and so are GHC2021
+  and GHC2024; none of Hugs'. No hierarchical module names in a module of
+  Haskell 98 but by `--dotted-names`, and no module of a library but the
+  two Reports', with 2010's `Data.String` and `Data.Kind`: no `IORef`, no
+  concurrency, no package.
+- `foreign export` and `HsFFI.h` (8.4.4, 8.7; D28), or a calling
+  convention other than `ccall`, and `stdcall` on x86 Windows (*Foreign
+  imports*).
 - Optimise a unit with what its imports export: the Core simplifier and
   the strictness analysis work on a program's Core whole, and the
   unfoldings and strictness signatures a unit can write (`--unfoldings`)
   no client reads yet.
-- Meet the rows of `tests/hs/conformance.tsv` whose status is `Planned`,
-  each waiting on a named piece of work. rhc does not yet refuse a
-  record's construction that omits a strict field, an update whose labels
-  no one constructor has or that names a label twice (3.15), a class
-  method's type that does not mention the class's variable, a fixity
-  declaration in a class for what is not its method or given twice, an
-  instance binding a method not in scope, or a type synonym exported as
-  `S(..)`; nor give chapter 21's I/O errors of a full device, a failed
-  `hClose` and block buffering.
+- Meet the 17 rows of `tests/hs2010/conformance.tsv` whose status is
+  `Planned`: those of `foreign export` and `HsFFI.h` above, each a gap its
+  `how` declares. Every row of `tests/hs/conformance.tsv`, 98's, is
+  `Supported`.
 - Read a dump against the snapshot or the store: the dumps read whole.
 - Take a constructor with fields past position 65,535 of its type: its
   tag, its position among the type's constructors, is 16 bits in its

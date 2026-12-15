@@ -1,6 +1,6 @@
 # structure CoreToMid
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **CoreToMid**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **CoreToMid**
 
 |  |  |
 | --- | --- |

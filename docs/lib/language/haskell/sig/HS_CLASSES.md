@@ -1,6 +1,6 @@
 # signature HS_CLASSES
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; **HS_CLASSES**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **HS_CLASSES**
 
 |  |  |
 | --- | --- |

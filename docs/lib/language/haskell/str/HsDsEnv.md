@@ -1,6 +1,6 @@
 # structure HsDsEnv
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **HsDsEnv**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **HsDsEnv**
 
 |  |  |
 | --- | --- |

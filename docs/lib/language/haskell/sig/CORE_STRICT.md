@@ -1,6 +1,6 @@
 # signature CORE_STRICT
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; **CORE_STRICT**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **CORE_STRICT**
 
 |  |  |
 | --- | --- |

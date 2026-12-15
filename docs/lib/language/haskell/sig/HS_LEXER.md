@@ -1,6 +1,6 @@
 # signature HS_LEXER
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; **HS_LEXER**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **HS_LEXER**
 
 |  |  |
 | --- | --- |

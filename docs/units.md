@@ -1104,14 +1104,15 @@ as the edit says, and `--verify-cache` holds to the files' texts.
 
 ## rhc's units
 
-rhc, the Haskell 98 compiler of the haskell98 roadmap
+rhc, the compiler of Haskell 2010 and Haskell 98
 ([plans/language/haskell98.md](plans/language/haskell98.md), M21;
 [rhc.md](rhc.md)), keeps its units in the same store as a client of its own
 (`src/rhc/store.sml`, `RhcStore`): its own format, head, `holds`, key and
 settings, in configurations of rhc's (`RhcStoreConfig`): a unit's of its
 `Config.identity` and what changes a unit's Core (the form of string
-literals, the order of matching), a link's of those and the instruction
-set, the level and passes besides. A unit is an SCC of a
+literals, the order of matching, the program's library where it is not
+Haskell 98's), a link's of those and the instruction set, the level and
+passes besides. A unit is an SCC of a
 program's modules; Core in units (`lib/language/haskell/coreunits.sml`)
 names another unit's value by `(import x TYPE)` and its type by a copy of
 the declaration. `rhc --units` takes `--read-core` files as units, after
@@ -1119,7 +1120,17 @@ rhc's runtime's.
 
 **What a hit must satisfy.** A key is a unit's name and the hash of every
 member's text, with whether the text is literate, which reads the same
-bytes as another program (H8; a module's `default` is in its text, H4).
+bytes as another program (H8; a module's `default` is in its text, H4),
+and the set of the member's language, by which it is read and checked: its
+features' names in their canonical order, braced (`HsLanguage.key`), and
+nothing where the set is Haskell 98's own, so that a key of Haskell 98's
+is the key it had before rhc read languages (the haskell2010 roadmap's
+D9). The edition is not in it, nor the setting's spelling: two spellings of
+one set share a unit, and a unit made under one set is taken by no compile
+under another. The library is in the configuration (`library haskell2010`,
+none for Haskell 98's), so that a store of Haskell 98's keeps its
+configurations, and a program of one library takes no unit made for the
+other's.
 An entry's
 head holds its usages, one for each name its compile took of another unit,
 a value or a type, and what that gave: the unit it came from, the
@@ -1162,8 +1173,8 @@ end reads, holding the program's bytecode. No change to Rune's Link
 is needed for it, where a Shake over linked bytecode would be one.
 
 **A program of Haskell.** `rhc --units FILE.hs` (`src/rhc/driver.sml`),
-of either language, the edition and the library being in a unit's key,
-takes each group of the module graph as a unit: named and checked from the
+of either language, its modules' sets in a unit's key and its library in
+the configuration (above), takes each group of the module graph as a unit: named and checked from the
 interfaces of the units before it (`RhcIface`), desugared alone
 (`RhcDesugar.unit`), its interface (`HsIface`: each module's `HsModIface`,
 in bytes, each string once in a table), the desugaring's interface, its

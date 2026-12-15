@@ -1,6 +1,6 @@
 # structure CorePrim
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **CorePrim**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **CorePrim**
 
 |  |  |
 | --- | --- |

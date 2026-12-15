@@ -1,6 +1,6 @@
 # signature HS_EVIDENCE
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; **HS_EVIDENCE**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **HS_EVIDENCE**
 
 |  |  |
 | --- | --- |

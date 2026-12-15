@@ -1,6 +1,6 @@
 # structure HsRename
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **HsRename**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **HsRename**
 
 |  |  |
 | --- | --- |

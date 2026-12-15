@@ -1,6 +1,6 @@
 # structure HsLiterate
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **HsLiterate**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **HsLiterate**
 
 |  |  |
 | --- | --- |

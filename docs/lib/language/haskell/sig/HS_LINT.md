@@ -1,6 +1,6 @@
 # signature HS_LINT
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; **HS_LINT**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **HS_LINT**
 
 |  |  |
 | --- | --- |

@@ -1,6 +1,6 @@
 # Exceptions and who raises them
 
-[Haskell 98 front end](README.md)
+[Haskell front end](README.md)
 
 From the **Raises** paragraphs of the documented entries.
 
