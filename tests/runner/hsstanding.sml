@@ -750,8 +750,12 @@ struct
   type plant = {id : string, note : string, edits : CompilerMutantList.edit list}
   val plants : plant list =
     [{id = "foreign", note = "`foreign` reserved in 98 mode, as Haskell 2010 reserves it (8.3)",
-      edits = [{file = h ^ "lexer.sml", old = "          | NONE => emit (T.VARID s, a, sl, sc, b)",
-                new = "          | NONE => if s = \"foreign\" then failAt (a, !i, \"`foreign` is reserved\") else emit (T.VARID s, a, sl, sc, b)"}]},
+      (* `foreign` lexed as the reserved word (T.FOREIGN) in every language,
+         not only where the language has the FFI: planted in the lexer as
+         haskell2010's M7 wrote it (94ac42045b), whose text the plant before
+         this one no longer met *)
+      edits = [{file = h ^ "lexer.sml", old = "          | NONE => if foreign andalso s = \"foreign\" then emit (T.FOREIGN, a, sl, sc, b)",
+                new = "          | NONE => if s = \"foreign\" then emit (T.FOREIGN, a, sl, sc, b)"}]},
      {id = "npk", note = "an n+k pattern refused in 98 mode, as Haskell 2010 removed it",
       edits = [{file = h ^ "parser.sml", old = "if not nk then failAt (sp, \"an n+k pattern where only",
                 new = "if true then failAt (sp, \"an n+k pattern, which Haskell 2010 removed, where only"}]},
