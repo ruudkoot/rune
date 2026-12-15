@@ -687,4 +687,4 @@ to Mid wrote": Core to Mid wrote the infinity as `inf`, which Mid's text reads a
 more than 64 characters compiled to bytecode that both VMs refused ("bad real constant"). Core to Mid now writes an
 infinity as `1E400`, past every double, and a literal longer than its value's 17 digits as those digits, which read
 back to it. The 2010 Report keeps 3.2's and 6.4's text, and rhc reads them so in both editions. Rows: `tr.lit.float`,
-`std.float.ieee` (`lang/tr.lit.float.range`, in both suites; and `ext/lang/hexfloatliterals.range`).
+`std.float.ieee` (`lang/tr.lit.float_range`, in both suites; and `ext/lang/hexfloatliterals.range`).

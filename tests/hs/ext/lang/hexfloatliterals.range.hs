@@ -1,6 +1,6 @@
 -- HexFloatLiterals and NegativeLiterals past a type's range (readings.md R162): a hexadecimal literal is the type's
 -- nearest value, past Float's or Double's bound an infinity and below it zero, and a negative literal the same with
--- its sign, as a decimal literal is (lang/tr.lit.float.range). rhc stopped on the Floats' infinities.
+-- its sign, as a decimal literal is (lang/tr.lit.float_range). rhc stopped on the Floats' infinities.
 -- GHC 9.4.7 prints the same.
 module Main (main) where
 
