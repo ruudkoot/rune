@@ -2859,7 +2859,7 @@ objects a call. `hs/ffi/profiles/*` holds `--ffi-profile` (M16b;
 [rhc.md](rhc.md), *C types and profiles*): `profiles/sizes/P` runs
 `tests/hs/ffi/profiles/Sizes` on Core's interpreter under each profile P,
 each C type's size, alignment, signedness and bounds and `Storable`'s
-that differ between targets, held to `ffi/targets`'s facts of P's layout
+that differ between targets, `StablePtr`'s among them, held to `ffi/targets`'s facts of P's layout
 and to the layout's `LAYOUT.expected`, `native`'s layout found by the
 runner from the host's facts and `ffi/targets` (where none is, rhc must
 refuse by name: a path no host of the runner's takes, since every one is a
@@ -2914,7 +2914,15 @@ and its `Array`, `Error` and `Utils`, have four
 end of the program among them, and
 `lib.foreignstableptr.newstableptr_roundtrip`), whose output is GHC
 9.4.7's, and one of `accept`
-(`lib.foreignforeignptr.export.foreignptr_imported`).
+(`lib.foreignforeignptr.export.foreignptr_imported`). M16e's, `Foreign`'s
+(24) and 8.6's `ffi.marshal.modules`, have `lib.foreign.reexport_every`, a
+name of each of its eight modules used through `Foreign` alone, Foreign.C's
+`CInt` and base's `unsafePerformIO` defined in the program and used
+unqualified, so that neither is `Foreign`'s, and `strlen` over
+`Foreign.C` beside it, whose output is GHC 9.4.7's (with
+`unsafeLocalState` imported from base's `Foreign.Marshal.Unsafe`); and
+5's `mod.libraries.required` has `accept/mod.libraries.required`, an
+import of each of Part II's 30 modules.
 
 ## rprolog's tests
 

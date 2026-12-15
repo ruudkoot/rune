@@ -501,8 +501,11 @@ struct
               val program = HsLanguage.edition (RhcLibrary.language ())
               fun prose e = case e of HsLanguage.Haskell98 => "Haskell 98" | HsLanguage.Haskell2010 => "Haskell 2010"
               val file = #file span
+              (* what a program of that edition may import of its library,
+                 the profile's modules too *)
+              val theirs = RhcLibrary.ofEdition own
             in
-              if own = program orelse not (List.exists (fn m => m = mn) (#modules (RhcLibrary.ofEdition own))) then ()
+              if own = program orelse not (List.exists (fn m => m = mn) (#modules theirs @ #profiled theirs)) then ()
               else
                 (if isSome (textOf file) then ()
                  else texts := M.insert (!texts, file, HsSource.text {file = file, bytes = readBytes file});

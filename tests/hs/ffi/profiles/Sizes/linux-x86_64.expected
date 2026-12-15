@@ -23,6 +23,7 @@ CFloat 4 4 signed
 CDouble 8 8 signed
 Ptr 8 8
 FunPtr 8 8
+StablePtr 8 8
 IntPtr 8 8 signed -9223372036854775808 9223372036854775807
 WordPtr 8 8 unsigned 0 18446744073709551615
 Int 8 8

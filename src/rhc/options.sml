@@ -107,7 +107,8 @@ struct
     \                        pointers: native, the host's (the default), linux32,\n\
     \                        windows32, windows64, aarch64 or ppc64, Rune's targets\n\
     \  --library-modules     print the modules a program may import of the library\n\
-    \                        --language selects\n\
+    \                        --language selects, which the snapshot holds: all but\n\
+    \                        Foreign's, whose units are the profile's\n\
     \  --read-core FILE      read FILE as Core text; given again, the files make one program\n\
     \  --typecheck-only      read and check, and run nothing: on a program of Haskell, its\n\
     \                        names, fixity, kinds, types and classes\n\
