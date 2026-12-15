@@ -1,0 +1,11 @@
+name	kind	signature	realisations	status	origin	source
+PLOT	signature			required	declared	lib/plot/plot_sig.sml
+PLOT_CALENDAR	signature			required	declared	lib/plot/plot_calendar_sig.sml
+PLOT_SCALE	signature			required	declared	lib/plot/plot_scale_sig.sml
+PLOT_STAT	signature			required	declared	lib/plot/plot_stat_sig.sml
+PLOT_THEME	signature			required	declared	lib/plot/plot_theme_sig.sml
+Plot	structure	PLOT		required	claimed	lib/plot/plot.sml
+PlotCalendar	structure	PLOT_CALENDAR		required	claimed	lib/plot/plot_calendar.sml
+PlotScale	structure	PLOT_SCALE		required	claimed	lib/plot/plot_scale.sml
+PlotStat	structure	PLOT_STAT		required	claimed	lib/plot/plot_stat.sml
+PlotTheme	structure	PLOT_THEME		required	claimed	lib/plot/plot_theme.sml

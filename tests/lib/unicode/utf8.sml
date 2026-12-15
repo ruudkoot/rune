@@ -298,9 +298,30 @@ struct
       check ("an ill-formed byte is a cluster", Grapheme.clusters "a\255b" = ["a", "\255", "b"])
     end
 
+  fun leadWidths () =
+    let
+      fun expected b =
+        if b >= 0 andalso b <= 0x7F then SOME 1
+        else if b >= 0xC2 andalso b <= 0xDF then SOME 2
+        else if b >= 0xE0 andalso b <= 0xEF then SOME 3
+        else if b >= 0xF0 andalso b <= 0xF4 then SOME 4
+        else NONE
+      fun go b =
+        if b > 255 then true
+        else Utf8.leadWidth b = expected b andalso go (b + 1)
+    in
+      check ("all 256 byte values match RFC 3629 lead widths", go 0);
+      check ("out-of-range ints give NONE",
+             Utf8.leadWidth ~1 = NONE
+             andalso Utf8.leadWidth ~256 = NONE
+             andalso Utf8.leadWidth 256 = NONE
+             andalso Utf8.leadWidth 0x10FFFF = NONE)
+    end
+
   val tests =
     Test.describe "unicode/utf8"
-      [Test.it "round-trip" roundTrip, Test.it "replacements" replacements,
+      [Test.it "round-trip" roundTrip, Test.it "lead-widths" leadWidths,
+       Test.it "replacements" replacements,
        Test.it "maximal-subparts" maximalSubparts, Test.it "random-bytes" randomBytes,
        Test.it "widths" widths, Test.it "cluster-widths" clusterWidths]
 end

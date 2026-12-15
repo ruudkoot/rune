@@ -1,0 +1,10 @@
+(* Multi-page TIFF 6.0 and 64-bit BigTIFF codec over lib/compress, lib/icc,
+   lib/exif, lib/image, and lib/jpeg (docs/plans/lib/pdf.md, M2). *)
+requires binary collections compress icc exif image jpeg end
+exports (structure Tiff, signature TIFF)
+annotate "demand" in
+  tiff_ifd.sml
+  tiff_sample.sml
+  tiff_sig.sml
+  tiff.sml
+end

@@ -10,7 +10,7 @@ struct
   val meanings =
     List.map (fn c => (c, Strict)) ["RUNE-DEV", "HOST-BUG", "WIDTH", "SPEC-AMBIGUOUS", "WINDOWS", "EMULATED", "FAILS"]
     @ List.map (fn c => (c, Lenient)) ["HOST-FLAKY", "FLAKY"]
-    @ List.map (fn c => (c, Skip)) ["HOST-ABSENT", "XC1-NA", "XC2-NA", "UNTESTED", "UNSUPPORTED"]
+    @ List.map (fn c => (c, Skip)) ["HOST-ABSENT", "HOST-HANG", "XC1-NA", "XC2-NA", "UNTESTED", "UNSUPPORTED"]
     @ [("QUARANTINE", Quarantine)]
 
   fun meaning c = Option.map #2 (List.find (fn (k, _) => k = c) meanings)

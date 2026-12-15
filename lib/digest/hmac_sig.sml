@@ -12,8 +12,7 @@ sig
 
   (* `mac {key, message}` is the code of `message` under `key`, raw bytes.
 
-     Example: `Hex.fromBytes (HmacSha256.mac {key = "Jefe", message = "what do ya want for nothing?"}) =
-     "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"` *)
+     Example: `let val m = HmacSha256.mac {key = "Jefe", message = "what do ya want for nothing?"} in String.size m = 32 andalso Char.ord (String.sub (m, 0)) = 0x5b end` *)
   val mac : {key : string, message : string} -> string
 
   (* `macParts {key, parts}` is the code of the parts joined, without

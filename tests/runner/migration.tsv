@@ -267,6 +267,7 @@ tests/layouts/tables.py	python	P2.14	retired	83f48bc289683fb39410d16bc5bf444efad
 tests/lib/digest/gen-vectors.py	python	P2.15	retired	a80fe5f2b55adc0af85e58b5ccc96701a5827696	tools/generate/fixtures.sml	P2.15-full-shadow-pins-hosts-and-faults; CLI=bin/rune-generate digest-vectors
 tests/lib/jupyter/interop.sh	shell	P2.12	retired	7d9b70aa15ed2a98baf0b900a40f8d015823779b	tests/runner/protocolchecks.sml	p2.12/root-final.log+kernel-windows-new.log+dap-windows-new.log+faults.log
 tests/lib/jupyter/interop/client.py	python	Retain: independent oracles/peers	retained	ac40165b11ea2b033bdd40a8bd8bd1d0f97eeaff	-	independent oracles/peers
+tests/lib/sqlite/z3_planner.py	python	Retain: independent oracles/peers	retained	e712621bbcb0f6b6ca56cfc875d50e4c5464f218	-	independent Z3 proof of SqlitePlan rewrites (3-valued logic, value order, affinities); sqliteconf --z3-check
 tests/lib/zmtp/interop.sh	shell	P2.12	retired	1a5b3e8fe95ce694de03c59e03da088877325f38	tests/runner/protocolchecks.sml	p2.12/root-final.log+kernel-windows-new.log+dap-windows-new.log+faults.log
 tests/lib/zmtp/interop/peer.py	python	Retain: independent oracles/peers	retained	6b7878b38144398b68557d7dc66bd40aec9b6a56	-	independent oracles/peers
 tests/opt/rbcasm.awk	awk	P2.1	retired	144862d76485522be00270aeb46eaed01feecad4	tests/runner/bytecode.sml	p2.1/way-shadow.json+launcher-shadow.json+assembler-shadow+native-suites
@@ -277,11 +278,15 @@ tests/opt/run-debug.sh	shell	P2.1	retired	c776b2e9d2267cdf73cab59ca58b9ecab160b9
 tests/opt/run-opt-tests.sh	shell	P2.1	retired	976c36abe50cda8f70f4fedd297967463d3b6819	tests/runner/nativechecks.sml	p2.1/way-shadow.json+launcher-shadow.json+assembler-shadow+native-suites
 tests/perf/gen.py	python	P2.15	retired	7922ecf640ba37065daa9b8ef01b3c0c88796624	tools/generate/perf.sml	P2.15-full-shadow-pins-hosts-and-faults; CLI=bin/rune-generate perf
 tests/perf/run-perf.sh	shell	P2.3	retired	09065e7aced24596615dc8005eaa742ecb978742	tests/runner/budgets.sml	p2.3/semantic-shadow.json+inventory-runner.log+smoke-new.log+extras-runner.log
+tests/pl/experiments/run_e5_e7.sh	shell	Retain: independent oracles/peers	retained	2f5228b53da3b10d92602f4a2574bf2ffd8c2f06	-	independent swipl and gprolog benchmark oracle runner; E5-E7
+tests/pl/experiments/run_experiments.sh	shell	Retain: independent oracles/peers	retained	d62930b9f75fc30b0d67ea3a44a6c490a64254af	-	independent swipl and gprolog benchmark oracle runner; E1-E4
 tests/register/jit-dump.py	python	P2.2	retired	49148a32f0199e5a275547acb1681daa1400d7d5	tests/runner/jitdumpcheck.sml	p2.2/shadow.json+replay-shadow.json+runner-check.log
 tests/repl-protocol/run.py	python	P2.12	retired	ac8065c9eeaa1bebd8ca6ee098a6d657a8b423a0	tests/runner/replprotocolchecks.sml	p2.12/root-final.log+kernel-windows-new.log+dap-windows-new.log+faults.log
 tests/run-tests.sh	shell	P2.7	retired	4c720038dfb7acdbc2cee3bcbb211eca06a5d9a1	tests/runner/langchecks.sml	p2.7/windows-shadow.json+portability-new-acceptance+count-rerun.log+stress-asan.log+faults.log; CLI=tests/runner/langchecks.sml+suite-main.sml
 tests/run-windows.sh	shell	P2.7	retired	50ce45d86563adbb98a07e030724f574d0a28e9f	tests/runner/windowschecks.sml	p2.7/windows-shadow.json+portability-new-acceptance+count-rerun.log+stress-asan.log+faults.log
 tests/runtime/run-vm-tests.sh	shell	P2.7	retired	99586d739a2a8694a28c9928b690cd57887e3fef	tests/runner/vmchecks.sml	p2.7/windows-shadow.json+portability-new-acceptance+count-rerun.log+stress-asan.log+faults.log
+tests/scm/experiments/run_e1_e4.sh	shell	Retain: independent oracles/peers	retained	19b8cd634620b4eb5c6e9e88a61277708da6729e	-	independent chezscheme, plt-r6rs and guile benchmark oracle runner; E1-E4
+tests/scm/experiments/run_e5_e7.sh	shell	Retain: independent oracles/peers	retained	141034e55b8c2d2639efeb4bc6626e5cca7b8328	-	independent chezscheme, plt-r6rs, guile and chibi-scheme benchmark oracle runner; E5-E7
 tests/skipped.sh	shell	P2.7	retired	df09933df148596359ac54f754dbd5f3b59dc0fb	tests/runner/suite-main.sml	p2.7/windows-shadow.json+portability-new-acceptance+count-rerun.log+stress-asan.log+faults.log
 tests/terminal/ptyraw.py	python	P2.13	retired	e3bce902cd5935b02ba2570f98a41fd167469747	tests/runner/terminalraw.sml	p2.13/nonblock-posix.log+nonblock-windows.log+pattern-shadow.json+api-acceptance
 tests/terminal/run.sh	shell	P2.13	retired	9742027349d05df05248161d3cd95703a14098a6	tests/runner/terminaljobs.sml	p2.13/nonblock-posix.log+nonblock-windows.log+pattern-shadow.json+api-acceptance

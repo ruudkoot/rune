@@ -80,7 +80,54 @@ struct
       bars (0, [])
     end
 
-  fun fenced (language : string, c : string) : string = "```" ^ language ^ "\n" ^ c ^ "\n```\n\n"
+  (* A GFM image `![alt](src)` (GFM §6.4): collapses CR/LF in `alt` to spaces,
+     escapes markup characters in `alt`, and validates that `src` is a clean
+     POSIX relative path. *)
+  fun image {alt : string, src : string} : string =
+    let
+      fun isCleanSrc s =
+        s <> "" andalso not (String.isPrefix "/" s)
+        andalso CharVector.all (fn c => Char.isAlphaNum c orelse Char.contains "._/-" c) s
+      val () =
+        if isCleanSrc src then ()
+        else raise Fail ("DocMarkdown.image: invalid image src path `" ^ src ^ "`")
+      val n = String.size alt
+      fun special c = Char.contains "[]\\*_<>`$~#|" c
+      fun go (i, acc) =
+        if i >= n then String.concat (List.rev acc)
+        else
+          let val c = String.sub (alt, i)
+          in
+            if c = #"\r" then
+              if i + 1 < n andalso String.sub (alt, i + 1) = #"\n" then go (i + 2, " " :: acc)
+              else go (i + 1, " " :: acc)
+            else if c = #"\n" then go (i + 1, " " :: acc)
+            else if c = #"&" then go (i + 1, "&amp;" :: acc)
+            else if special c then go (i + 1, String.str c :: "\\" :: acc)
+            else go (i + 1, String.str c :: acc)
+          end
+    in
+      "![" ^ go (0, []) ^ "](" ^ src ^ ")"
+    end
+
+  fun maxBacktickRun (s : string) : int =
+    let
+      val n = String.size s
+      fun go (i, cur, best) =
+        if i >= n then Int.max (cur, best)
+        else if String.sub (s, i) = #"`" then go (i + 1, cur + 1, best)
+        else go (i + 1, 0, Int.max (cur, best))
+    in
+      go (0, 0, 0)
+    end
+
+  fun fenced (language : string, c : string) : string =
+    let
+      val len = Int.max (3, maxBacktickRun c + 1)
+      val fence = CharVector.tabulate (len, fn _ => #"`")
+    in
+      fence ^ language ^ "\n" ^ c ^ "\n" ^ fence ^ "\n\n"
+    end
 
   (* The blocks that need no decision: paragraphs, code and lists. A reserved
      paragraph is the caller's. *)
@@ -93,6 +140,7 @@ struct
                                    "- " ^ String.concatWith "\n  " (String.fields (fn c => c = #"\n") (inlines link is)) ^ "\n")
                                 items) ^ "\n"
     | T.Reserved _ => ""
+    | T.Artifact _ => ""
 
   fun table (header : string list, rows : string list list) : string =
     let fun row cells = "| " ^ String.concatWith " | " cells ^ " |\n"

@@ -5,6 +5,7 @@ HISTORY	signature			required	declared	lib/terminal/history_sig.sml
 KEY	signature			required	declared	lib/terminal/key_sig.sml
 LINE_EDIT	signature			required	declared	lib/terminal/line_edit_sig.sml
 STYLE	signature			required	declared	lib/terminal/style_sig.sml
+TERMINAL_SESSION	signature			required	declared	lib/terminal/session_sig.sml
 Device	structure	DEVICE		required	claimed	lib/terminal/device.sml
 Emulator	structure	EMULATOR		required	claimed	lib/terminal/emulator.sml
 History	structure	HISTORY		required	claimed	lib/terminal/history.sml
@@ -13,3 +14,5 @@ LineEdit	structure	LINE_EDIT		required	claimed	lib/terminal/line_edit.sml
 LineEditFn	functor	LINE_EDIT		required	claimed	lib/terminal/line_edit_fn.sml
 PosixDevice	structure	DEVICE		required	claimed	lib/terminal/posix_device.sml
 Style	structure	STYLE		required	claimed	lib/terminal/style.sml
+TerminalSession	structure	TERMINAL_SESSION		required	claimed	lib/terminal/session.sml
+TerminalSessionFn	functor	TERMINAL_SESSION		required	claimed	lib/terminal/session_fn.sml

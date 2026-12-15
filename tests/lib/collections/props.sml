@@ -1,0 +1,380 @@
+(* libraries: test/unit test/property *)
+(* QuickCheck property tests for lib/collections:
+   OrdMap vs sorted association list, OrdSet set-algebra laws, HashTable vs
+   IntMap model, InternTable bijection, DynArray/CharBuf/Queue models,
+   ListSort/ArraySort/VectorSort stability & permutation, BinarySearch
+   partition invariants, and Graph SCC reachability & topological invariants. *)
+structure CollectionsProps =
+struct
+  val smallKey = Gen.intRange (~25, 25)
+  val smallVal = Gen.intRange (~50, 50)
+  val kvList = Gen.list (Gen.pair (smallKey, smallVal))
+  val intList = Gen.list smallKey
+
+  fun showIntList xs = "[" ^ String.concatWith ", " (List.map Int.toString xs) ^ "]"
+  fun showKvList kvs =
+    "[" ^ String.concatWith ", " (List.map (fn (k, v) => "(" ^ Int.toString k ^ "," ^ Int.toString v ^ ")") kvs) ^ "]"
+
+  (* Reference sorted association list model for OrdMap. *)
+  fun modelInsert ([], k, v) = [(k, v)]
+    | modelInsert ((k', v') :: rest, k, v) =
+        (case Int.compare (k, k') of
+           LESS => (k, v) :: (k', v') :: rest
+         | EQUAL => (k, v) :: rest
+         | GREATER => (k', v') :: modelInsert (rest, k, v))
+
+  fun modelFromList kvs = List.foldl (fn ((k, v), m) => modelInsert (m, k, v)) [] kvs
+
+  fun modelRemove ([], _) = []
+    | modelRemove ((k', v') :: rest, k) =
+        if k = k' then rest else (k', v') :: modelRemove (rest, k)
+
+  fun modelFind ([], _) = NONE
+    | modelFind ((k', v') :: rest, k) = if k = k' then SOME v' else modelFind (rest, k)
+
+  fun propOrdMapModel () =
+    Prop.forAllGen (Gen.triple (kvList, kvList, Gen.pair (smallKey, smallKey)),
+                    fn (a, b, (lo, hi)) => showKvList a ^ " | " ^ showKvList b ^ " | [" ^ Int.toString lo ^ "," ^ Int.toString hi ^ ")")
+      (fn (kvs1, kvs2, (lo, hi)) =>
+        let
+          val m1 = IntMap.fromList kvs1
+          val m2 = IntMap.fromList kvs2
+          val ref1 = modelFromList kvs1
+          val ref2 = modelFromList kvs2
+          val refDel = List.foldl (fn ((k, _), acc) => modelRemove (acc, k)) ref1 kvs2
+          val mDel = List.foldl (fn ((k, _), acc) => IntMap.remove (acc, k)) m1 kvs2
+          val refRange = List.filter (fn (k, _) => k >= lo andalso k < hi) ref1
+          val mRange = List.rev (IntMap.foldRange (fn (k, v, acc) => (k, v) :: acc) [] (lo, hi) m1)
+          val uMap = IntMap.unionWith (fn (a, b) => a + b) (m1, m2)
+          val iMap = IntMap.interWith (fn (a, b) => a - b) (m1, m2)
+          val dMap = IntMap.diff (m1, m2)
+          val allKeys = ListSort.sortUnique Int.compare (List.map #1 kvs1 @ List.map #1 kvs2)
+          val opsOk =
+            List.all (fn k =>
+              let
+                val o1 = modelFind (ref1, k)
+                val o2 = modelFind (ref2, k)
+                val wantU =
+                  case (o1, o2) of
+                    (SOME a, SOME b) => SOME (a + b)
+                  | (SOME a, NONE) => SOME a
+                  | (NONE, SOME b) => SOME b
+                  | (NONE, NONE) => NONE
+                val wantI =
+                  case (o1, o2) of
+                    (SOME a, SOME b) => SOME (a - b)
+                  | _ => NONE
+                val wantD =
+                  case (o1, o2) of
+                    (SOME a, NONE) => SOME a
+                  | _ => NONE
+              in
+                IntMap.find (m1, k) = o1
+                andalso IntMap.find (uMap, k) = wantU
+                andalso IntMap.find (iMap, k) = wantI
+                andalso IntMap.find (dMap, k) = wantD
+              end) allKeys
+          val fnRef = List.find (fn (k, _) => not (k < lo)) ref1
+          val lwRef = List.find (fn (k, _) => k < lo) (List.rev ref1)
+        in
+          Prop.holds
+            (IntMap.listItemsi m1 = ref1
+             andalso IntMap.numItems m1 = List.length ref1
+             andalso IntMap.listItemsi mDel = refDel
+             andalso IntMap.numItems mDel = List.length refDel
+             andalso IntMap.numItems uMap = List.length (IntMap.listItemsi uMap)
+             andalso IntMap.numItems iMap = List.length (IntMap.listItemsi iMap)
+             andalso IntMap.numItems dMap = List.length (IntMap.listItemsi dMap)
+             andalso mRange = refRange
+             andalso IntMap.firstNot (fn k => k < lo) m1 = Option.map #1 fnRef
+             andalso IntMap.lastWhere (fn k => k < lo) m1 = Option.map #1 lwRef
+             andalso opsOk)
+        end)
+
+  fun propOrdSetAlgebra () =
+    Prop.forAllGen (Gen.triple (intList, intList, intList),
+                    fn (a, b, c) => showIntList a ^ " | " ^ showIntList b ^ " | " ^ showIntList c)
+      (fn (xs, ys, zs) =>
+        let
+          val a = IntSet.fromList xs
+          val b = IntSet.fromList ys
+          val c = IntSet.fromList zs
+          val uAB = IntSet.union (a, b)
+          val uBA = IntSet.union (b, a)
+          val iAB = IntSet.intersection (a, b)
+          val iBA = IntSet.intersection (b, a)
+          val dAB = IntSet.difference (a, b)
+          val distL = IntSet.intersection (a, IntSet.union (b, c))
+          val distR = IntSet.union (IntSet.intersection (a, b), IntSet.intersection (a, c))
+          val listA = IntSet.toList a
+        in
+          Prop.holds
+            (IntSet.toList uAB = IntSet.toList uBA
+             andalso IntSet.toList iAB = IntSet.toList iBA
+             andalso IntSet.toList distL = IntSet.toList distR
+             andalso IntSet.toList (IntSet.union (iAB, dAB)) = listA
+             andalso IntSet.isEmpty (IntSet.intersection (iAB, dAB))
+             andalso IntSet.isSubset (a, b) = IntSet.isEmpty dAB
+             andalso IntSet.isSubset (a, uAB)
+             andalso IntSet.isSubset (iAB, a)
+             andalso IntSet.numItems a = List.length listA
+             andalso IntSet.numItems uAB = List.length (IntSet.toList uAB)
+             andalso IntSet.numItems iAB = List.length (IntSet.toList iAB)
+             andalso IntSet.numItems dAB = List.length (IntSet.toList dAB)
+             andalso ListSort.isSorted Int.compare listA)
+        end)
+
+  datatype tbl_op = TIns of int * int | TRem of int | TUpd of int * int | TClr
+
+  val tblOpGen =
+    Gen.oneOf
+      [Gen.map2 TIns (smallKey, smallVal),
+       Gen.map TRem smallKey,
+       Gen.map2 TUpd (smallKey, smallVal),
+       Gen.return TClr]
+
+  fun propHashTableModel () =
+    Prop.forAllGen (Gen.list tblOpGen, fn ops => "ops=" ^ Int.toString (List.length ops))
+      (fn ops =>
+        let
+          val t = IntTable.create 4
+          fun step (op1, model) =
+            case op1 of
+              TIns (k, v) => (IntTable.insert (t, k, v); IntMap.insert (model, k, v))
+            | TRem k =>
+                let
+                  val got = IntTable.remove (t, k)
+                  val want = IntMap.find (model, k)
+                in
+                  if got = want then IntMap.remove (model, k)
+                  else raise Fail "remove mismatch"
+                end
+            | TUpd (k, d) =>
+                (IntTable.update (t, k, fn NONE => d | SOME x => x + d);
+                 IntMap.insertWith (fn (x, y) => x + y) (model, k, d))
+            | TClr => (IntTable.clear t; IntMap.empty)
+          fun run ([], model) =
+                IntTable.size t = IntMap.numItems model
+                andalso IntTable.isEmpty t = IntMap.isEmpty model
+                andalso List.all (fn (k, v) => IntTable.find (t, k) = SOME v) (IntMap.listItemsi model)
+            | run (op1 :: rest, model) =
+                let
+                  val m' = step (op1, model)
+                in
+                  IntTable.size t = IntMap.numItems m' andalso run (rest, m')
+                end
+        in
+          Prop.holds (run (ops, IntMap.empty))
+        end)
+
+  val shortStrGen =
+    Gen.map String.implode (Gen.listOf (Gen.intRange (0, 6)) (Gen.map Char.chr (Gen.intRange (97, 102))))
+
+  fun propInternBijection () =
+    Prop.forAllGen (Gen.list shortStrGen, fn xs => "n=" ^ Int.toString (List.length xs))
+      (fn xs =>
+        let
+          val t = StringIntern.create 4
+          val ids = List.map (fn s => StringIntern.intern (t, s)) xs
+          val distinct = ListSort.sortUnique String.compare xs
+          val vec = StringIntern.toVector t
+          val t2 = StringIntern.fromVector vec
+          val roundTrip =
+            List.all (fn (s, id) =>
+              StringIntern.get (t, id) = s
+              andalso StringIntern.lookup (t, s) = SOME id
+              andalso StringIntern.lookup (t2, s) = SOME id)
+              (ListPair.zip (xs, ids))
+        in
+          Prop.holds
+            (StringIntern.count t = List.length distinct
+             andalso Vector.length vec = StringIntern.count t
+             andalso roundTrip)
+        end)
+
+  fun propQueueModel () =
+    Prop.forAllGen (Gen.list (Gen.option smallKey), fn ops => "ops=" ^ Int.toString (List.length ops))
+      (fn ops =>
+        let
+          fun go ([], q, model) =
+                Queue.toList q = model
+                andalso Queue.length q = List.length model
+                andalso Queue.isEmpty q = null model
+            | go (SOME x :: rest, q, model) =
+                let
+                  val q' = Queue.enqueue (q, x)
+                  val m' = model @ [x]
+                in
+                  Queue.peek q' = (case m' of [] => NONE | h :: _ => SOME h)
+                  andalso Queue.length q' = List.length m'
+                  andalso go (rest, q', m')
+                end
+            | go (NONE :: rest, q, model) =
+                (case (Queue.dequeue q, model) of
+                   (NONE, []) => go (rest, q, [])
+                 | (SOME (x, q'), y :: ys) => x = y andalso go (rest, q', ys)
+                 | _ => false)
+        in
+          Prop.holds (go (ops, Queue.empty, []))
+        end)
+
+  fun propSortsAndBinarySearch () =
+    Prop.forAllGen (Gen.pair (intList, smallKey),
+                    fn (xs, key) => showIntList xs ^ " | key=" ^ Int.toString key)
+      (fn (xs, key) =>
+        let
+          fun cmpFst ((a, _), (b, _)) = Int.compare (a, b)
+          val tagged = List.map (fn (i, x) => (x, i))
+                         (ListPair.zip (List.tabulate (List.length xs, fn i => i), xs))
+          val lSorted = ListSort.sort cmpFst tagged
+          val lUniq = ListSort.sortUnique cmpFst tagged
+          val arrStable = Array.fromList tagged
+          val () = ArraySort.sort cmpFst arrStable
+          val arrInPlace = Array.fromList xs
+          val () = ArraySort.sortInPlace Int.compare arrInPlace
+          val vTagged = Vector.fromList tagged
+          val vSorted = VectorSort.sort cmpFst vTagged
+          val vUniq = VectorSort.sortUnique cmpFst vTagged
+
+          (* Stability: for adjacent equal keys, original index strictly increases *)
+          fun isStable [] = true
+            | isStable [_] = true
+            | isStable ((k1, i1) :: (rest as (k2, i2) :: _)) =
+                (k1 < k2 orelse (k1 = k2 andalso i1 < i2)) andalso isStable rest
+
+          (* Multiset check via IntMap counts *)
+          fun counts list =
+            List.foldl (fn (x, m) => IntMap.insertWith (op +) (m, x, 1)) IntMap.empty list
+
+          val sortedInts = List.map #1 lSorted
+          val sv = Vector.fromList sortedInts
+          val sa = Array.fromList sortedInts
+          val n = Vector.length sv
+          val lb = BinarySearch.lowerBound Int.compare (sv, key)
+          val ub = BinarySearch.upperBound Int.compare (sv, key)
+          val fnd = BinarySearch.find Int.compare (sv, key)
+          val bsOk =
+            lb >= 0 andalso lb <= ub andalso ub <= n
+            andalso lb = BinarySearch.lowerBoundArray Int.compare (sa, key)
+            andalso ub = BinarySearch.upperBoundArray Int.compare (sa, key)
+            andalso List.all (fn i => Vector.sub (sv, i) < key) (List.tabulate (lb, fn i => i))
+            andalso List.all (fn j => Vector.sub (sv, lb + j) = key) (List.tabulate (ub - lb, fn j => j))
+            andalso List.all (fn j => Vector.sub (sv, ub + j) > key) (List.tabulate (n - ub, fn j => j))
+            andalso (case fnd of
+                       NONE => lb = ub
+                     | SOME i => i >= lb andalso i < ub andalso Vector.sub (sv, i) = key)
+            andalso (case BinarySearch.findArray Int.compare (sa, key) of
+                       NONE => lb = ub
+                     | SOME i => i >= lb andalso i < ub andalso Array.sub (sa, i) = key)
+        in
+          Prop.holds
+            (isStable lSorted
+             andalso IntMap.listItemsi (counts sortedInts) = IntMap.listItemsi (counts xs)
+             andalso Array.foldr (op ::) [] arrStable = lSorted
+             andalso Array.foldr (op ::) [] arrInPlace = sortedInts
+             andalso Vector.foldr (op ::) [] vSorted = lSorted
+             andalso Vector.foldr (op ::) [] vUniq = lUniq
+             andalso ListSort.isSorted Int.compare (List.map #1 lUniq)
+             andalso bsOk)
+        end)
+
+  val graphGen =
+    Gen.bind (Gen.intRange (0, 14)) (fn n =>
+      if n = 0 then Gen.return (0, [])
+      else
+        let
+          val edgeGen = Gen.pair (Gen.intRange (0, n - 1), Gen.intRange (0, n - 1))
+        in
+          Gen.map (fn es => (n, es)) (Gen.listOf (Gen.intRange (0, n * 2)) edgeGen)
+        end)
+
+  fun propGraphInvariants () =
+    Prop.forAllGen (graphGen, fn (n, es) => "n=" ^ Int.toString n ^ ", m=" ^ Int.toString (List.length es))
+      (fn (n, edges) =>
+        let
+          val adjArr = Array.array (n, [])
+          val () = List.app (fn (u, v) => Array.update (adjArr, u, v :: Array.sub (adjArr, u))) edges
+          fun neighbors u = Array.sub (adjArr, u)
+
+          (* Reachability matrix by simple BFS from each node *)
+          fun canReach (src, dst) =
+            let
+              val vis = Array.array (n, false)
+              fun bfs [] = false
+                | bfs (u :: rest) =
+                    if u = dst then true
+                    else if Array.sub (vis, u) then bfs rest
+                    else (Array.update (vis, u, true); bfs (neighbors u @ rest))
+            in
+              bfs [src]
+            end
+
+          val (numComp, compOf) = Graph.sccInt (n, neighbors)
+          val sccOk =
+            List.all (fn u =>
+              let
+                val cu = Array.sub (compOf, u)
+              in
+                cu >= 0 andalso cu < numComp
+                andalso List.all (fn v =>
+                  (cu = Array.sub (compOf, v)) = (canReach (u, v) andalso canReach (v, u)))
+                  (List.tabulate (n, fn i => i))
+                andalso List.all (fn w =>
+                  let val cw = Array.sub (compOf, w)
+                  in cu = cw orelse cu > cw end)
+                  (neighbors u)
+              end) (List.tabulate (n, fn i => i))
+
+          (* Permutation invariance of sccs *)
+          val nodesAsc = List.tabulate (n, fn i => i)
+          val nodesDesc = List.rev nodesAsc
+          val sccsPermOk =
+            Graph.sccs Int.compare (nodesAsc, neighbors)
+            = Graph.sccs Int.compare (nodesDesc, fn u => List.rev (neighbors u))
+
+          (* topoSortInt: valid TopoOrder or valid simple directed TopoCycle *)
+          val topoOk =
+            case Graph.topoSortInt (n, neighbors) of
+              Graph.TopoOrder ord =>
+                let
+                  val pos = Array.array (n, ~1)
+                  fun fill ([], _) = ()
+                    | fill (u :: rest, i) = (Array.update (pos, u, i); fill (rest, i + 1))
+                  val () = fill (ord, 0)
+                in
+                  List.length ord = n
+                  andalso List.all (fn u => Array.sub (pos, u) >= 0) nodesAsc
+                  andalso List.all (fn (u, v) => Array.sub (pos, u) < Array.sub (pos, v)) edges
+                end
+            | Graph.TopoCycle cyc =>
+                let
+                  val k = List.length cyc
+                  val vCyc = Vector.fromList cyc
+                  val distinct = List.length (ListSort.sortUnique Int.compare cyc) = k
+                  fun hasEdge (u, v) = List.exists (fn w => w = v) (neighbors u)
+                  val edgesExist =
+                    k >= 1
+                    andalso List.all (fn i =>
+                      hasEdge (Vector.sub (vCyc, i), Vector.sub (vCyc, (i + 1) mod k)))
+                      (List.tabulate (k, fn i => i))
+                in
+                  distinct andalso edgesExist
+                end
+        in
+          Prop.holds (sccOk andalso sccsPermOk andalso topoOk)
+        end)
+
+  val tests =
+    Test.describe "collections/props"
+      [Test.property "ord-map-model" propOrdMapModel,
+       Test.property "ord-set-algebra" propOrdSetAlgebra,
+       Test.property "hash-table-model" propHashTableModel,
+       Test.property "intern-bijection" propInternBijection,
+       Test.property "queue-model" propQueueModel,
+       Test.property "sorts-and-binary-search" propSortsAndBinarySearch,
+       Test.property "graph-invariants" propGraphInvariants]
+end
+
+structure CollectionsPropsMain =
+  Main (struct val name = "collections/props" val tests = CollectionsProps.tests end)
+val () = CollectionsPropsMain.main ()

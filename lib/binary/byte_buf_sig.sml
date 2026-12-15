@@ -1,0 +1,115 @@
+(* Growable mutable `Word8Array` byte buffer with bomb-resistance cap and backpatching.
+
+   Area: Data structures and binary *)
+signature BYTE_BUF =
+sig
+  (* A mutable growable byte buffer. *)
+  type t
+
+  (* Raised when a write would exceed `maxBytes` or `Word8Array.maxLen`. *)
+  exception CapacityExceeded
+
+  (* `new initialCap` allocates an unbounded byte buffer with initial capacity `initialCap`.
+
+     Example: `let val b = ByteBuf.new 8 in ByteBuf.pushU16BE (b, 0x1234); Word8Vector.length (ByteBuf.toVector b) = 2 end` *)
+  val new : int -> t
+
+  (* `newBounded {initial, maxBytes}` allocates a byte buffer capped at `maxBytes` bytes.
+
+     Raises: `Domain` if `maxBytes < 0`. *)
+  val newBounded : {initial : int, maxBytes : int} -> t
+
+  (* `length b` returns the number of bytes currently written to `b`. *)
+  val length : t -> int
+
+  (* `reserve (b, extra)` ensures space for at least `extra` additional bytes.
+
+     Raises: `CapacityExceeded` if `length b + extra` exceeds the cap. *)
+  val reserve : t * int -> unit
+
+  (* `sub (b, i)` reads the byte at offset `i`.
+
+     Raises: `Subscript` if `i < 0` or `i >= length b`. *)
+  val sub : t * int -> Word8.word
+
+  (* `update (b, i, w)` overwrites the byte at offset `i` with `w`.
+
+     Raises: `Subscript` if `i < 0` or `i >= length b`. *)
+  val update : t * int * Word8.word -> unit
+
+  (* `pushByte (b, w)` appends byte `w` to `b`. *)
+  val pushByte : t * Word8.word -> unit
+
+  (* `pushIntByte (b, n)` appends the low 8 bits of `n` to `b`. *)
+  val pushIntByte : t * int -> unit
+
+  (* `pushU16BE (b, n)` appends low 16 bits of `n` in big-endian order. *)
+  val pushU16BE : t * int -> unit
+
+  (* `pushU16LE (b, n)` appends low 16 bits of `n` in little-endian order. *)
+  val pushU16LE : t * int -> unit
+
+  (* `pushU24BE (b, n)` appends low 24 bits of `n` in big-endian order. *)
+  val pushU24BE : t * int -> unit
+
+  (* `pushU32BE (b, w)` appends 32-bit word `w` in big-endian order. *)
+  val pushU32BE : t * Word32.word -> unit
+
+  (* `pushU32LE (b, w)` appends 32-bit word `w` in little-endian order. *)
+  val pushU32LE : t * Word32.word -> unit
+
+  (* `pushU64BE (b, n)` appends low 64 bits of `n` in big-endian order. *)
+  val pushU64BE : t * IntInf.int -> unit
+
+  (* `pushU64LE (b, n)` appends low 64 bits of `n` in little-endian order. *)
+  val pushU64LE : t * IntInf.int -> unit
+
+  (* `pushU16 ord (b, n)` appends 16-bit integer in byte order `ord`. *)
+  val pushU16 : Binary.order -> t * int -> unit
+
+  (* `pushU32 ord (b, w)` appends 32-bit word in byte order `ord`. *)
+  val pushU32 : Binary.order -> t * Word32.word -> unit
+
+  (* `pushU64 ord (b, n)` appends 64-bit integer in byte order `ord`. *)
+  val pushU64 : Binary.order -> t * IntInf.int -> unit
+
+  (* `pushBytes (b, v)` appends all bytes of `v` to `b`. *)
+  val pushBytes : t * Word8Vector.vector -> unit
+
+  (* `pushSlice (b, sl)` appends all bytes of slice `sl` to `b`. *)
+  val pushSlice : t * Word8VectorSlice.slice -> unit
+
+  (* `pushString (b, s)` appends the raw bytes of string `s` to `b`. *)
+  val pushString : t * string -> unit
+
+  (* `pushZeros (b, n)` appends `n` zero bytes (`0wx00`) to `b`. *)
+  val pushZeros : t * int -> unit
+
+  (* `padAlign (b, align)` appends zero bytes until `length b mod align = 0`.
+
+     Raises: `Domain` if `align <= 0`. *)
+  val padAlign : t * int -> unit
+
+  (* `setU16BE (b, i, n)` patches 2 bytes at offset `i` in big-endian order. *)
+  val setU16BE : t * int * int -> unit
+
+  (* `setU16LE (b, i, n)` patches 2 bytes at offset `i` in little-endian order. *)
+  val setU16LE : t * int * int -> unit
+
+  (* `setU32BE (b, i, w)` patches 4 bytes at offset `i` in big-endian order. *)
+  val setU32BE : t * int * Word32.word -> unit
+
+  (* `setU32LE (b, i, w)` patches 4 bytes at offset `i` in little-endian order. *)
+  val setU32LE : t * int * Word32.word -> unit
+
+  (* `copySelf (b, dist, len)` appends `len` bytes copied from `length b - dist` (supporting overlap for LZ77).
+
+     Raises: `Domain` if `dist <= 0`, `dist > length b`, or `len < 0`; `CapacityExceeded` on cap overflow. *)
+  val copySelf : t * int * int -> unit
+
+  (* `clear b` resets `length b` to `0` while keeping backing capacity. *)
+  val clear : t -> unit
+
+  (* `toVector b` snapshots bytes `0 .. length b - 1` into an immutable `Word8Vector.vector`. *)
+  val toVector : t -> Word8Vector.vector
+end

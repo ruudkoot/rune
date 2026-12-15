@@ -1,0 +1,10 @@
+(* Reduced Ordered Binary Decision Diagrams (docs/plans/language/prolog.md,
+   M2): canonical boolean functions with hash-consed unique tables, ITE
+   memoization, cardinality constraints, model counting, weighted
+   maximization, and Rudell dynamic variable sifting. *)
+requires collections end
+exports (structure Bdd, signature BDD)
+annotate "demand" in
+  bdd_sig.sml
+  bdd.sml
+end

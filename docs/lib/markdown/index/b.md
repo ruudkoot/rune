@@ -1,9 +1,19 @@
 # Index: B
 
-[Overview](../README.md) &middot; [a](a.md) **b** [c](c.md) [d](d.md) [e](e.md) [h](h.md) [i](i.md) [l](l.md) [m](m.md) [p](p.md) [q](q.md) [r](r.md) [s](s.md) [t](t.md)
+[Overview](../README.md) &middot; [a](a.md) **b** [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [j](j.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [q](q.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) [w](w.md) [y](y.md)
 
-- `block` (type): [MARKDOWN](../sig/MARKDOWN.md#type-block)
-- `Bold` (con): [MARKDOWN](../sig/MARKDOWN.md#con-bold)
+- `Backtick` (con): [MD_CONFIG](../sig/MD_CONFIG.md#con-backtick)
+- `Block` (con): [MD_PATH](../sig/MD_PATH.md#con-block)
+- `block` (type): [MD_AST](../sig/MD_AST.md#type-block)
+- `block` (val): [MD_PATH](../sig/MD_PATH.md#val-block)
+- `blockAt` (val): [MD_DOC](../sig/MD_DOC.md#val-blockat)
+- `blockCount` (val): [MD_DOC](../sig/MD_DOC.md#val-blockcount)
+- `blockSpan` (val): [MD_AST](../sig/MD_AST.md#val-blockspan)
+- `Bold` (con): [MD](../sig/MD.md#con-bold)
+- `BrokenFootnoteRef` (con): [MD_POS](../sig/MD_POS.md#con-brokenfootnoteref)
+- `BrokenRefLink` (con): [MD_POS](../sig/MD_POS.md#con-brokenreflink)
+- `bullet_char` (type): [MD_CONFIG](../sig/MD_CONFIG.md#type-bullet_char)
+- `bulletList` (val): [MD_BUILD](../sig/MD_BUILD.md#val-bulletlist)
 
 ---
 

@@ -1,0 +1,15 @@
+(* On-demand Scheme eval/load/environment runtime layer for
+   `bin/rscheme.eval.layer` (docs/plans/language/scheme.md, D7 and M10).
+
+   Shares `runtime.build` and library units identically with
+   `support_layer.build` via `--cache-dir lib/cache`, adding `syntax`, `core`,
+   `expand`, `ScmEvalBridge`, and `ScmEvalEntry`. *)
+libraries collections binary unicode digest rational math random end
+use runtime.build
+use ../syntax/syntax.build
+use ../core/core.build
+use ../expand/expand.build
+files
+  scm_eval_bridge.sml
+  eval_entry.sml
+end

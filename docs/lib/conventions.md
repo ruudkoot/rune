@@ -19,6 +19,9 @@ once for the nineteen structures that implement it, and `Word8Vector` shows that
   **Example**, **Complexity** and **See also** are what they say. An example is more than an
   illustration: it is a claim that is true, compiled when the pages are made, with the members of
   the signature in scope, and the test suite tries it.
+- A **figure** shows a rendered SVG image produced from a `Figure:` comment's `Draw.scene`
+  expression, followed by a folded **Code** block (`<details><summary>Code</summary>`) holding
+  the self-contained SML snippet that generated it.
 - A datatype has a table of its constructors, a record one of its fields.
 - A quoted block is a note on how the library reads its specification: a **Reading** of text that is
   silent, ambiguous or contradictory, an **Erratum** of the specification, a **Deviation** of the

@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 10 of 10 entries documented |
+| Documentation | 11 of 11 entries documented |
 | Tests | not listed |
 | Source | [lib/unicode/utf8\_sig.sml](../../../../lib/unicode/utf8_sig.sml) |
 
@@ -41,6 +41,7 @@ signature UTF8 =
 sig
   val <a href="#val-replacement">replacement</a> : int
   val <a href="#val-isscalar">isScalar</a> : int -&gt; bool
+  val <a href="#val-leadwidth">leadWidth</a> : int -&gt; int option
   val <a href="#val-encode">encode</a> : int -&gt; string
   val <a href="#val-decode">decode</a> : string * int -&gt; (int * int) option
   val <a href="#val-next">next</a> : string * int -&gt; int * int
@@ -74,6 +75,16 @@ that UTF-8 can write: from 0 to 0x10FFFF, and not a surrogate (0xD800
 to 0xDFFF).
 
 **Example** `isScalar 0x10FFFF andalso not (isScalar 0xD800)`
+
+### <a name="val-leadwidth"></a>`leadWidth`
+
+```sml
+val leadWidth : int -> int option
+```
+
+`leadWidth b` returns the expected UTF-8 sequence length (`1..4`) for lead byte `b`, or `NONE` if invalid.
+
+**Example** `Utf8.leadWidth 0xE2 = SOME 3 andalso Utf8.leadWidth 0x80 = NONE`
 
 ### <a name="val-encode"></a>`encode`
 

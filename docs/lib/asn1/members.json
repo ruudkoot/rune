@@ -1,0 +1,3044 @@
+{
+ "signatures": {
+  "ASN1": {
+   "doc": "Primary ASN.1 facade: raw TLV and typed universal value models, strict ITU-T\nX.690 DER (default) / BER / CER codecs, RFC 7468 PEM multi-block codecs,\nITU-T X.680 Value Notation parsing and `lib/pretty` rendering, deterministic\nequality/ordering, atomic file I/O, and typed decoding combinators.\n\n",
+   "page": "sig/ASN1.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "real_val",
+     "spec": "datatype real_val =\n    RealZero\n  | RealNegZero\n  | RealPosInf\n  | RealNegInf\n  | RealNaN\n  | RealBinary of {mantissa : IntInf.int, base : int, exp : IntInf.int}\n  | RealDecimal of string",
+     "doc": "Exact ITU-T X.690 `REAL` representation preserving full symbolic precision.\n\n",
+     "page": "sig/ASN1.md#type-real_val"
+    },
+    {
+     "kind": "type",
+     "name": "bit_string",
+     "spec": "type bit_string = {\n  bytes : Word8Vector.vector,\n  unusedBits : int\n}",
+     "doc": "An ASN.1 `BIT STRING` with `0 <= unusedBits <= 7`.\n\n",
+     "page": "sig/ASN1.md#type-bit_string"
+    },
+    {
+     "kind": "datatype",
+     "name": "tlv",
+     "spec": "datatype tlv =\n    TlvPrimitive of {tag : Asn1Tag.tag, bytes : Word8Vector.vector}\n  | TlvConstructed of {tag : Asn1Tag.tag, children : tlv list}",
+     "doc": "Raw X.690 Tag-Length-Value tree (schema-independent).\n\n",
+     "page": "sig/ASN1.md#type-tlv"
+    },
+    {
+     "kind": "datatype",
+     "name": "value",
+     "spec": "datatype value =\n    Bool of bool\n  | Integer of IntInf.int\n  | Enumerated of IntInf.int\n  | BitString of bit_string\n  | OctetString of Word8Vector.vector\n  | Null\n  | Oid of Asn1Oid.oid\n  | RelOid of Asn1Oid.rel_oid\n  | Real of real_val\n  | Utf8String of string\n  | NumericString of string\n  | PrintableString of string\n  | TeletexString of Word8Vector.vector\n  | VideotexString of Word8Vector.vector\n  | IA5String of string\n  | GraphicString of Word8Vector.vector\n  | VisibleString of string\n  | GeneralString of Word8Vector.vector\n  | UniversalString of string\n  | BmpString of string\n  | ObjectDescriptor of string\n  | UtcTime of Asn1Time.utc_time\n  | GeneralizedTime of Asn1Time.generalized_time\n  | Time of string\n  | Date of CivilDate.t\n  | TimeOfDay of TimeOfDay.t\n  | DateTime of DateTime.plain\n  | Duration of DateTime.duration\n  | Sequence of value list\n  | Set of value list\n  | Tagged of {tag : Asn1Tag.tag, explicit : bool, inner : value}\n  | RawTlv of tlv",
+     "doc": "Typed universal and tagged ASN.1 value model.\n\n",
+     "page": "sig/ASN1.md#type-value"
+    },
+    {
+     "kind": "type",
+     "name": "pem_block",
+     "spec": "type pem_block = {\n  label : string,\n  headers : (string * string) list,\n  bytes : Word8Vector.vector\n}",
+     "doc": "A single RFC 7468 PEM block (`-----BEGIN <label>----- ... -----END <label>-----`).\n\n",
+     "page": "sig/ASN1.md#type-pem_block"
+    },
+    {
+     "kind": "datatype",
+     "name": "role",
+     "spec": "datatype role =\n    Keyword\n  | TagRole\n  | FieldName\n  | NumberRole\n  | StringRole\n  | HexRole\n  | OidRole\n  | TimeRole\n  | Punctuation\n  | CommentRole",
+     "doc": "Syntax-highlighting roles for `lib/pretty` rendering.\n\n",
+     "page": "sig/ASN1.md#type-role"
+    },
+    {
+     "kind": "val",
+     "name": "parseTlvDer",
+     "spec": "val parseTlvDer : Word8Vector.vector -> tlv",
+     "doc": "`parseTlvDer bytes` strictly parses a DER TLV tree.\n\n**Raises** `Asn1Pos.Asn1Error` on any non-DER encoding or trailing bytes.\n\n",
+     "page": "sig/ASN1.md#val-parsetlvder"
+    },
+    {
+     "kind": "val",
+     "name": "parseTlvBer",
+     "spec": "val parseTlvBer : Word8Vector.vector -> tlv",
+     "doc": "`parseTlvBer bytes` parses a general BER TLV tree (definite or indefinite).\n\n",
+     "page": "sig/ASN1.md#val-parsetlvber"
+    },
+    {
+     "kind": "val",
+     "name": "parseTlvCer",
+     "spec": "val parseTlvCer : Word8Vector.vector -> tlv",
+     "doc": "`parseTlvCer bytes` strictly parses a CER TLV tree.\n\n",
+     "page": "sig/ASN1.md#val-parsetlvcer"
+    },
+    {
+     "kind": "val",
+     "name": "parseTlvWith",
+     "spec": "val parseTlvWith : Asn1Config.config -> Word8Vector.vector -> tlv",
+     "doc": "`parseTlvWith cfg bytes` parses a TLV tree under `cfg`.\n\n",
+     "page": "sig/ASN1.md#val-parsetlvwith"
+    },
+    {
+     "kind": "val",
+     "name": "encodeTlvDer",
+     "spec": "val encodeTlvDer : tlv -> Word8Vector.vector",
+     "doc": "`encodeTlvDer t` encodes `t` in canonical DER.\n\n",
+     "page": "sig/ASN1.md#val-encodetlvder"
+    },
+    {
+     "kind": "val",
+     "name": "encodeTlvWith",
+     "spec": "val encodeTlvWith : Asn1Config.config -> tlv -> Word8Vector.vector",
+     "doc": "`encodeTlvWith cfg t` encodes `t` under `cfg` (`Der`, `Ber`, or `Cer`).\n\n",
+     "page": "sig/ASN1.md#val-encodetlvwith"
+    },
+    {
+     "kind": "val",
+     "name": "parseDer",
+     "spec": "val parseDer : Word8Vector.vector -> value",
+     "doc": "`parseDer bytes` parses strict DER into a typed `value`.\n\n**Example** `Asn1.equal (Asn1.parseDer (Asn1.encodeDer (Asn1.Integer (IntInf.fromInt 42))), Asn1.Integer (IntInf.fromInt 42))`\n\n",
+     "page": "sig/ASN1.md#val-parseder"
+    },
+    {
+     "kind": "val",
+     "name": "parseBer",
+     "spec": "val parseBer : Word8Vector.vector -> value",
+     "doc": "`parseBer bytes` parses BER into a typed `value`.\n\n",
+     "page": "sig/ASN1.md#val-parseber"
+    },
+    {
+     "kind": "val",
+     "name": "parseCer",
+     "spec": "val parseCer : Word8Vector.vector -> value",
+     "doc": "`parseCer bytes` parses strict CER into a typed `value`.\n\n",
+     "page": "sig/ASN1.md#val-parsecer"
+    },
+    {
+     "kind": "val",
+     "name": "parseWith",
+     "spec": "val parseWith : Asn1Config.config -> Word8Vector.vector -> value",
+     "doc": "`parseWith cfg bytes` parses bytes under `cfg` into a typed `value`.\n\n",
+     "page": "sig/ASN1.md#val-parsewith"
+    },
+    {
+     "kind": "val",
+     "name": "parseFile",
+     "spec": "val parseFile : Asn1Config.config -> string -> value",
+     "doc": "`parseFile cfg path` reads and parses a binary DER/BER/CER file.\n\n",
+     "page": "sig/ASN1.md#val-parsefile"
+    },
+    {
+     "kind": "val",
+     "name": "fromTlv",
+     "spec": "val fromTlv : Asn1Config.config -> tlv -> value",
+     "doc": "`fromTlv cfg t` decodes a raw `tlv` into a typed universal `value`.\n\n",
+     "page": "sig/ASN1.md#val-fromtlv"
+    },
+    {
+     "kind": "val",
+     "name": "toTlv",
+     "spec": "val toTlv : Asn1Config.config -> value -> tlv",
+     "doc": "`toTlv cfg v` converts a typed `value` into a raw `tlv`.\n\n",
+     "page": "sig/ASN1.md#val-totlv"
+    },
+    {
+     "kind": "val",
+     "name": "encodeDer",
+     "spec": "val encodeDer : value -> Word8Vector.vector",
+     "doc": "`encodeDer v` encodes `v` in strict canonical DER (sorting `Set` by tag).\n\n",
+     "page": "sig/ASN1.md#val-encodeder"
+    },
+    {
+     "kind": "val",
+     "name": "encodeBer",
+     "spec": "val encodeBer : value -> Word8Vector.vector",
+     "doc": "`encodeBer v` encodes `v` in BER.\n\n",
+     "page": "sig/ASN1.md#val-encodeber"
+    },
+    {
+     "kind": "val",
+     "name": "encodeCer",
+     "spec": "val encodeCer : value -> Word8Vector.vector",
+     "doc": "`encodeCer v` encodes `v` in strict canonical CER (indefinite and 1000-byte chunks).\n\n",
+     "page": "sig/ASN1.md#val-encodecer"
+    },
+    {
+     "kind": "val",
+     "name": "encodeWith",
+     "spec": "val encodeWith : Asn1Config.config -> value -> Word8Vector.vector",
+     "doc": "`encodeWith cfg v` encodes `v` under `cfg` (`Der`, `Ber`, or `Cer`).\n\n",
+     "page": "sig/ASN1.md#val-encodewith"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : string * Word8Vector.vector -> unit",
+     "doc": "`writeFile (path, bytes)` writes `bytes` atomically via sibling temp, `fsync`, and `rename`.\n\n",
+     "page": "sig/ASN1.md#val-writefile"
+    },
+    {
+     "kind": "val",
+     "name": "parsePem",
+     "spec": "val parsePem : string -> pem_block",
+     "doc": "`parsePem text` parses a single strict RFC 7468 PEM block.\n\n",
+     "page": "sig/ASN1.md#val-parsepem"
+    },
+    {
+     "kind": "val",
+     "name": "parsePemWith",
+     "spec": "val parsePemWith : Asn1Config.config -> string -> pem_block",
+     "doc": "`parsePemWith cfg text` parses a single PEM block under `cfg`.\n\n",
+     "page": "sig/ASN1.md#val-parsepemwith"
+    },
+    {
+     "kind": "val",
+     "name": "parsePemAll",
+     "spec": "val parsePemAll : Asn1Config.config -> string -> pem_block list",
+     "doc": "`parsePemAll cfg text` parses all PEM blocks in a multi-block PEM bundle.\n\n",
+     "page": "sig/ASN1.md#val-parsepemall"
+    },
+    {
+     "kind": "val",
+     "name": "parsePemFile",
+     "spec": "val parsePemFile : Asn1Config.config -> string -> pem_block list",
+     "doc": "`parsePemFile cfg path` reads and parses all PEM blocks from `path`.\n\n",
+     "page": "sig/ASN1.md#val-parsepemfile"
+    },
+    {
+     "kind": "val",
+     "name": "encodePem",
+     "spec": "val encodePem : pem_block -> string",
+     "doc": "`encodePem block` emits canonical RFC 7468 PEM (64-char lines, LF).\n\n",
+     "page": "sig/ASN1.md#val-encodepem"
+    },
+    {
+     "kind": "val",
+     "name": "encodePemWith",
+     "spec": "val encodePemWith : Asn1Config.emit_config -> pem_block -> string",
+     "doc": "`encodePemWith emit block` emits PEM using `emit` (`pemLineWidth`, `lineEnding`).\n\n",
+     "page": "sig/ASN1.md#val-encodepemwith"
+    },
+    {
+     "kind": "val",
+     "name": "encodePemAll",
+     "spec": "val encodePemAll : Asn1Config.emit_config -> pem_block list -> string",
+     "doc": "`encodePemAll emit blocks` emits a multi-block PEM bundle.\n\n",
+     "page": "sig/ASN1.md#val-encodepemall"
+    },
+    {
+     "kind": "val",
+     "name": "writePemFile",
+     "spec": "val writePemFile : string * Asn1Config.emit_config * pem_block list -> unit",
+     "doc": "`writePemFile (path, emit, blocks)` writes a PEM bundle atomically to `path`.\n\n",
+     "page": "sig/ASN1.md#val-writepemfile"
+    },
+    {
+     "kind": "val",
+     "name": "parseValueNotation",
+     "spec": "val parseValueNotation : string -> value",
+     "doc": "`parseValueNotation text` parses ITU-T X.680 ASN.1 Value Notation into `value`.\n\n",
+     "page": "sig/ASN1.md#val-parsevaluenotation"
+    },
+    {
+     "kind": "val",
+     "name": "toDoc",
+     "spec": "val toDoc : Asn1Config.emit_config -> value -> role Pretty.doc",
+     "doc": "`toDoc emit v` builds a syntax-annotated `role Pretty.doc` in ASN.1 Value Notation.\n\n",
+     "page": "sig/ASN1.md#val-todoc"
+    },
+    {
+     "kind": "val",
+     "name": "tlvToDoc",
+     "spec": "val tlvToDoc : Asn1Config.emit_config -> tlv -> role Pretty.doc",
+     "doc": "`tlvToDoc emit t` builds a syntax-annotated diagnostic `role Pretty.doc` of raw `tlv`.\n\n",
+     "page": "sig/ASN1.md#val-tlvtodoc"
+    },
+    {
+     "kind": "val",
+     "name": "pretty",
+     "spec": "val pretty : value -> string",
+     "doc": "`pretty v` renders `v` in ASN.1 Value Notation at width 80.\n\n",
+     "page": "sig/ASN1.md#val-pretty"
+    },
+    {
+     "kind": "val",
+     "name": "prettyWith",
+     "spec": "val prettyWith : Asn1Config.emit_config -> value -> string",
+     "doc": "`prettyWith emit v` renders `v` in ASN.1 Value Notation using `emit`.\n\n",
+     "page": "sig/ASN1.md#val-prettywith"
+    },
+    {
+     "kind": "val",
+     "name": "realFromIeee",
+     "spec": "val realFromIeee : real -> real_val",
+     "doc": "`realFromIeee x` converts an IEEE-754 `real` into canonical base-2 `real_val`.\n\n",
+     "page": "sig/ASN1.md#val-realfromieee"
+    },
+    {
+     "kind": "val",
+     "name": "realToIeee",
+     "spec": "val realToIeee : real_val -> real",
+     "doc": "`realToIeee r` converts `r` to nearest IEEE-754 `real`.\n\n",
+     "page": "sig/ASN1.md#val-realtoieee"
+    },
+    {
+     "kind": "val",
+     "name": "bitLength",
+     "spec": "val bitLength : bit_string -> int",
+     "doc": "`bitLength bs` returns the exact number of significant bits in `bs`.\n\n",
+     "page": "sig/ASN1.md#val-bitlength"
+    },
+    {
+     "kind": "val",
+     "name": "getBit",
+     "spec": "val getBit : bit_string * int -> bool",
+     "doc": "`getBit (bs, i)` returns the `i`\\-th MSB-first bit of `bs` (0-based).\n\n",
+     "page": "sig/ASN1.md#val-getbit"
+    },
+    {
+     "kind": "val",
+     "name": "equalTlv",
+     "spec": "val equalTlv : tlv * tlv -> bool",
+     "doc": "`equalTlv (a, b)` tests exact structural equality of raw TLVs.\n\n",
+     "page": "sig/ASN1.md#val-equaltlv"
+    },
+    {
+     "kind": "val",
+     "name": "compareTlv",
+     "spec": "val compareTlv : tlv * tlv -> order",
+     "doc": "`compareTlv (a, b)` defines a strict total order on raw TLVs.\n\n",
+     "page": "sig/ASN1.md#val-comparetlv"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : value * value -> bool",
+     "doc": "`equal (a, b)` tests deterministic structural equality of typed values.\n\n",
+     "page": "sig/ASN1.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "compare",
+     "spec": "val compare : value * value -> order",
+     "doc": "`compare (a, b)` defines a strict total order on typed values.\n\n",
+     "page": "sig/ASN1.md#val-compare"
+    },
+    {
+     "kind": "val",
+     "name": "toBool",
+     "spec": "val toBool : value -> bool option",
+     "doc": "`toBool v` projects `Bool b` to `SOME b`, else `NONE`.\n\n",
+     "page": "sig/ASN1.md#val-tobool"
+    },
+    {
+     "kind": "val",
+     "name": "toInt",
+     "spec": "val toInt : value -> int option",
+     "doc": "`toInt v` projects `Integer i` fitting in `int` to `SOME n`, else `NONE`.\n\n",
+     "page": "sig/ASN1.md#val-toint"
+    },
+    {
+     "kind": "val",
+     "name": "toIntInf",
+     "spec": "val toIntInf : value -> IntInf.int option",
+     "doc": "`toIntInf v` projects `Integer i` to `SOME i`, else `NONE`.\n\n",
+     "page": "sig/ASN1.md#val-tointinf"
+    },
+    {
+     "kind": "val",
+     "name": "toBitString",
+     "spec": "val toBitString : value -> bit_string option",
+     "doc": "`toBitString v` projects `BitString bs` to `SOME bs`, else `NONE`.\n\n",
+     "page": "sig/ASN1.md#val-tobitstring"
+    },
+    {
+     "kind": "val",
+     "name": "toOctetString",
+     "spec": "val toOctetString : value -> Word8Vector.vector option",
+     "doc": "`toOctetString v` projects `OctetString bv` to `SOME bv`, else `NONE`.\n\n",
+     "page": "sig/ASN1.md#val-tooctetstring"
+    },
+    {
+     "kind": "val",
+     "name": "toOid",
+     "spec": "val toOid : value -> Asn1Oid.oid option",
+     "doc": "`toOid v` projects `Oid o` to `SOME o`, else `NONE`.\n\n",
+     "page": "sig/ASN1.md#val-tooid"
+    },
+    {
+     "kind": "val",
+     "name": "toStringVal",
+     "spec": "val toStringVal : value -> string option",
+     "doc": "`toStringVal v` projects any textual string value to `SOME s`, else `NONE`.\n\n",
+     "page": "sig/ASN1.md#val-tostringval"
+    },
+    {
+     "kind": "val",
+     "name": "toSequence",
+     "spec": "val toSequence : value -> value list option",
+     "doc": "`toSequence v` projects `Sequence vs` to `SOME vs`, else `NONE`.\n\n",
+     "page": "sig/ASN1.md#val-tosequence"
+    },
+    {
+     "kind": "val",
+     "name": "toSet",
+     "spec": "val toSet : value -> value list option",
+     "doc": "`toSet v` projects `Set vs` to `SOME vs`, else `NONE`.\n\n",
+     "page": "sig/ASN1.md#val-toset"
+    }
+   ]
+  },
+  "ASN1_BUILD": {
+   "doc": "Eagerly validating SML '97 combinators for constructing valid ASN.1 values,\ncanonical DER collections, named bit strings, validated restricted character\nstrings, tagged wrappers, and RFC 7468 PEM blocks.\n\n",
+   "page": "sig/ASN1_BUILD.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "bool",
+     "spec": "val bool : bool -> Asn1.value",
+     "doc": "`bool b` constructs `Asn1.Bool b`.\n\n",
+     "page": "sig/ASN1_BUILD.md#val-bool"
+    },
+    {
+     "kind": "val",
+     "name": "int",
+     "spec": "val int : int -> Asn1.value",
+     "doc": "`int n` constructs `Asn1.Integer (IntInf.fromInt n)`.\n\n**Example** `Asn1.toInt (Asn1Build.int 42) = SOME 42`\n\n",
+     "page": "sig/ASN1_BUILD.md#val-int"
+    },
+    {
+     "kind": "val",
+     "name": "intInf",
+     "spec": "val intInf : IntInf.int -> Asn1.value",
+     "doc": "`intInf n` constructs `Asn1.Integer n`.\n\n",
+     "page": "sig/ASN1_BUILD.md#val-intinf"
+    },
+    {
+     "kind": "val",
+     "name": "enumerated",
+     "spec": "val enumerated : int -> Asn1.value",
+     "doc": "`enumerated n` constructs `Asn1.Enumerated (IntInf.fromInt n)`.\n\n",
+     "page": "sig/ASN1_BUILD.md#val-enumerated"
+    },
+    {
+     "kind": "val",
+     "name": "null",
+     "spec": "val null : Asn1.value",
+     "doc": "The ASN.1 `NULL` value.\n\n",
+     "page": "sig/ASN1_BUILD.md#val-null"
+    },
+    {
+     "kind": "val",
+     "name": "octetString",
+     "spec": "val octetString : Word8Vector.vector -> Asn1.value",
+     "doc": "`octetString bv` constructs `Asn1.OctetString bv`.\n\n",
+     "page": "sig/ASN1_BUILD.md#val-octetstring"
+    },
+    {
+     "kind": "val",
+     "name": "octetStringFromAscii",
+     "spec": "val octetStringFromAscii : string -> Asn1.value",
+     "doc": "`octetStringFromAscii s` wraps the raw bytes of `s` as an `OctetString`.\n\n",
+     "page": "sig/ASN1_BUILD.md#val-octetstringfromascii"
+    },
+    {
+     "kind": "val",
+     "name": "real",
+     "spec": "val real : real -> Asn1.value",
+     "doc": "`real x` converts IEEE-754 `x` to canonical base-2 `Asn1.Real`.\n\n",
+     "page": "sig/ASN1_BUILD.md#val-real"
+    },
+    {
+     "kind": "val",
+     "name": "oid",
+     "spec": "val oid : int list -> Asn1.value",
+     "doc": "`oid arcs` validates `arcs` and builds `Asn1.Oid`.\n\n",
+     "page": "sig/ASN1_BUILD.md#val-oid"
+    },
+    {
+     "kind": "val",
+     "name": "oidFromString",
+     "spec": "val oidFromString : string -> Asn1.value",
+     "doc": "`oidFromString s` parses dotted or brace OID text into `Asn1.Oid`.\n\n",
+     "page": "sig/ASN1_BUILD.md#val-oidfromstring"
+    },
+    {
+     "kind": "val",
+     "name": "relOid",
+     "spec": "val relOid : int list -> Asn1.value",
+     "doc": "`relOid arcs` validates `arcs` and builds `Asn1.RelOid`.\n\n",
+     "page": "sig/ASN1_BUILD.md#val-reloid"
+    },
+    {
+     "kind": "val",
+     "name": "bitString",
+     "spec": "val bitString : Word8Vector.vector * int -> Asn1.value",
+     "doc": "`bitString (bytes, unusedBits)` validates `0 <= unusedBits <= 7`, non-empty\nwhen `unusedBits > 0`, and zeroed trailing unused bits.\n\n**Raises** `Asn1Pos.Asn1Error` (`Content`) on invalid `unusedBits` or non-zero pad bits.\n\n",
+     "page": "sig/ASN1_BUILD.md#val-bitstring"
+    },
+    {
+     "kind": "val",
+     "name": "bitStringFromBools",
+     "spec": "val bitStringFromBools : bool list -> Asn1.value",
+     "doc": "`bitStringFromBools bits` packs MSB-first boolean flags into a canonical `BitString`.\n\n",
+     "page": "sig/ASN1_BUILD.md#val-bitstringfrombools"
+    },
+    {
+     "kind": "val",
+     "name": "namedBits",
+     "spec": "val namedBits : bool list -> Asn1.value",
+     "doc": "`namedBits bits` encodes a DER `NamedBitList`, stripping trailing `false` bits.\n\n",
+     "page": "sig/ASN1_BUILD.md#val-namedbits"
+    },
+    {
+     "kind": "val",
+     "name": "utf8String",
+     "spec": "val utf8String : string -> Asn1.value",
+     "doc": "`utf8String s` validates UTF-8 and builds `Asn1.Utf8String s`.\n\n",
+     "page": "sig/ASN1_BUILD.md#val-utf8string"
+    },
+    {
+     "kind": "val",
+     "name": "printableString",
+     "spec": "val printableString : string -> Asn1.value",
+     "doc": "`printableString s` validates PrintableString charset and builds `Asn1.PrintableString s`.\n\n",
+     "page": "sig/ASN1_BUILD.md#val-printablestring"
+    },
+    {
+     "kind": "val",
+     "name": "numericString",
+     "spec": "val numericString : string -> Asn1.value",
+     "doc": "`numericString s` validates NumericString charset and builds `Asn1.NumericString s`.\n\n",
+     "page": "sig/ASN1_BUILD.md#val-numericstring"
+    },
+    {
+     "kind": "val",
+     "name": "ia5String",
+     "spec": "val ia5String : string -> Asn1.value",
+     "doc": "`ia5String s` validates 7-bit IA5String charset and builds `Asn1.IA5String s`.\n\n",
+     "page": "sig/ASN1_BUILD.md#val-ia5string"
+    },
+    {
+     "kind": "val",
+     "name": "visibleString",
+     "spec": "val visibleString : string -> Asn1.value",
+     "doc": "`visibleString s` validates VisibleString charset and builds `Asn1.VisibleString s`.\n\n",
+     "page": "sig/ASN1_BUILD.md#val-visiblestring"
+    },
+    {
+     "kind": "val",
+     "name": "bmpString",
+     "spec": "val bmpString : string -> Asn1.value",
+     "doc": "`bmpString s` validates BMP (UCS-2) scalars and builds `Asn1.BmpString s`.\n\n",
+     "page": "sig/ASN1_BUILD.md#val-bmpstring"
+    },
+    {
+     "kind": "val",
+     "name": "universalString",
+     "spec": "val universalString : string -> Asn1.value",
+     "doc": "`universalString s` validates UTF-8 scalars and builds `Asn1.UniversalString s`.\n\n",
+     "page": "sig/ASN1_BUILD.md#val-universalstring"
+    },
+    {
+     "kind": "val",
+     "name": "utcTime",
+     "spec": "val utcTime : DateTime.instant -> Asn1.value",
+     "doc": "`utcTime inst` builds a canonical UTC `Asn1.UtcTime`.\n\n",
+     "page": "sig/ASN1_BUILD.md#val-utctime"
+    },
+    {
+     "kind": "val",
+     "name": "generalizedTime",
+     "spec": "val generalizedTime : DateTime.instant -> Asn1.value",
+     "doc": "`generalizedTime inst` builds a canonical UTC `Asn1.GeneralizedTime`.\n\n",
+     "page": "sig/ASN1_BUILD.md#val-generalizedtime"
+    },
+    {
+     "kind": "val",
+     "name": "date",
+     "spec": "val date : CivilDate.t -> Asn1.value",
+     "doc": "`date d` builds `Asn1.Date d`.\n\n",
+     "page": "sig/ASN1_BUILD.md#val-date"
+    },
+    {
+     "kind": "val",
+     "name": "timeOfDay",
+     "spec": "val timeOfDay : TimeOfDay.t -> Asn1.value",
+     "doc": "`timeOfDay t` builds `Asn1.TimeOfDay t`.\n\n",
+     "page": "sig/ASN1_BUILD.md#val-timeofday"
+    },
+    {
+     "kind": "val",
+     "name": "dateTime",
+     "spec": "val dateTime : DateTime.plain -> Asn1.value",
+     "doc": "`dateTime p` builds `Asn1.DateTime p`.\n\n",
+     "page": "sig/ASN1_BUILD.md#val-datetime"
+    },
+    {
+     "kind": "val",
+     "name": "duration",
+     "spec": "val duration : DateTime.duration -> Asn1.value",
+     "doc": "`duration d` builds `Asn1.Duration d`.\n\n",
+     "page": "sig/ASN1_BUILD.md#val-duration"
+    },
+    {
+     "kind": "val",
+     "name": "sequence",
+     "spec": "val sequence : Asn1.value list -> Asn1.value",
+     "doc": "`sequence vs` constructs `Asn1.Sequence vs`.\n\n",
+     "page": "sig/ASN1_BUILD.md#val-sequence"
+    },
+    {
+     "kind": "val",
+     "name": "set",
+     "spec": "val set : Asn1.value list -> Asn1.value",
+     "doc": "`set vs` constructs `Asn1.Set vs`.\n\n",
+     "page": "sig/ASN1_BUILD.md#val-set"
+    },
+    {
+     "kind": "val",
+     "name": "setOfDer",
+     "spec": "val setOfDer : Asn1.value list -> Asn1.value",
+     "doc": "`setOfDer vs` constructs `Asn1.Set` with elements sorted by DER encoding.\n\n",
+     "page": "sig/ASN1_BUILD.md#val-setofder"
+    },
+    {
+     "kind": "val",
+     "name": "explicit",
+     "spec": "val explicit : Asn1Tag.tag_class * int * Asn1.value -> Asn1.value",
+     "doc": "`explicit (cls, num, v)` wraps `v` in an explicit constructed tag.\n\n",
+     "page": "sig/ASN1_BUILD.md#val-explicit"
+    },
+    {
+     "kind": "val",
+     "name": "implicit",
+     "spec": "val implicit : Asn1Tag.tag_class * int * Asn1.value -> Asn1.value",
+     "doc": "`implicit (cls, num, v)` wraps `v` in an implicit tag.\n\n",
+     "page": "sig/ASN1_BUILD.md#val-implicit"
+    },
+    {
+     "kind": "val",
+     "name": "contextExplicit",
+     "spec": "val contextExplicit : int * Asn1.value -> Asn1.value",
+     "doc": "`contextExplicit (num, v)` wraps `v` in explicit context tag `[num]`.\n\n",
+     "page": "sig/ASN1_BUILD.md#val-contextexplicit"
+    },
+    {
+     "kind": "val",
+     "name": "contextImplicit",
+     "spec": "val contextImplicit : int * Asn1.value -> Asn1.value",
+     "doc": "`contextImplicit (num, v)` wraps `v` in implicit context tag `[num]`.\n\n",
+     "page": "sig/ASN1_BUILD.md#val-contextimplicit"
+    },
+    {
+     "kind": "val",
+     "name": "opt",
+     "spec": "val opt : Asn1.value option -> Asn1.value list",
+     "doc": "`opt vo` converts `SOME v` to `[v]` and `NONE` to `[]` for `sequence` building.\n\n",
+     "page": "sig/ASN1_BUILD.md#val-opt"
+    },
+    {
+     "kind": "val",
+     "name": "pem",
+     "spec": "val pem : {label : string, der : Word8Vector.vector} -> Asn1.pem_block",
+     "doc": "`pem {label, der}` validates RFC 7468 label characters and wraps `der`.\n\n",
+     "page": "sig/ASN1_BUILD.md#val-pem"
+    }
+   ]
+  },
+  "ASN1_CODEC": {
+   "doc": "Schema-driven multi-transfer-syntax encoder, decoder, and transcoder\nimplementing ITU-T X.690 (DER/BER/CER), X.696 (OER/COER), X.691\n(UPER/CUPER/APER/CAPER), X.693 (XER/CXER over `lib/xml`), and X.697\n(JER over `lib/json`) over a compiled `Asn1Schema.schema`.\n\n",
+   "page": "sig/ASN1_CODEC.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "typed_value",
+     "spec": "datatype typed_value =\n    VBool of bool\n  | VInt of IntInf.int\n  | VEnum of {name : string option, value : IntInf.int}\n  | VBitString of Asn1.bit_string\n  | VOctetString of Word8Vector.vector\n  | VNull\n  | VOid of Asn1Oid.oid\n  | VRelOid of Asn1Oid.rel_oid\n  | VReal of Asn1.real_val\n  | VString of string\n  | VRawString of Word8Vector.vector\n  | VUtcTime of Asn1Time.utc_time\n  | VGeneralizedTime of Asn1Time.generalized_time\n  | VDate of CivilDate.t\n  | VTimeOfDay of TimeOfDay.t\n  | VDateTime of DateTime.plain\n  | VDuration of DateTime.duration\n  | VSequence of {fields : (string * typed_value) list, unknownExtensions : Word8Vector.vector list}\n  | VSet of {fields : (string * typed_value) list, unknownExtensions : Word8Vector.vector list}\n  | VSequenceOf of typed_value list\n  | VSetOf of typed_value list\n  | VChoice of {alternative : string, value : typed_value}\n  | VOpen of {resolved : typed_value option, raw : Word8Vector.vector}",
+     "doc": "Schema-resolved typed ASN.1 value carrying field names, chosen `CHOICE`\nalternative names, enum/bit names, and preserved unknown extensions.\n\n",
+     "page": "sig/ASN1_CODEC.md#type-typed_value"
+    },
+    {
+     "kind": "type",
+     "name": "target",
+     "spec": "type target = {\n  schema : Asn1Schema.schema,\n  typeName : string\n}",
+     "doc": "Target selector pairing a compiled schema with a root type name\n(`\"TypeName\"` or `\"ModuleName.TypeName\"`).\n\n",
+     "page": "sig/ASN1_CODEC.md#type-target"
+    },
+    {
+     "kind": "val",
+     "name": "decode",
+     "spec": "val decode : Asn1Config.config -> target -> Word8Vector.vector -> typed_value",
+     "doc": "`decode cfg target bytes` decodes `bytes` using `Asn1Config.rule cfg` into `typed_value`.\n\n**Raises** `Asn1Pos.Asn1Error` on malformed wire bytes or schema mismatch.\n\n",
+     "page": "sig/ASN1_CODEC.md#val-decode"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : Asn1Config.config -> target -> typed_value -> Word8Vector.vector",
+     "doc": "`encode cfg target v` encodes `v` under `Asn1Config.rule cfg`.\n\n**Raises** `Asn1Pos.Asn1Error` on schema or constraint violation.\n\n",
+     "page": "sig/ASN1_CODEC.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "decodeDer",
+     "spec": "val decodeDer : target -> Word8Vector.vector -> typed_value",
+     "doc": "`decodeDer target bytes` decodes strict DER against `target`.\n\n",
+     "page": "sig/ASN1_CODEC.md#val-decodeder"
+    },
+    {
+     "kind": "val",
+     "name": "encodeDer",
+     "spec": "val encodeDer : target -> typed_value -> Word8Vector.vector",
+     "doc": "`encodeDer target v` encodes `v` as strict canonical DER against `target`.\n\n",
+     "page": "sig/ASN1_CODEC.md#val-encodeder"
+    },
+    {
+     "kind": "val",
+     "name": "decodeBer",
+     "spec": "val decodeBer : target -> Word8Vector.vector -> typed_value",
+     "doc": "`decodeBer target bytes` decodes BER against `target`.\n\n",
+     "page": "sig/ASN1_CODEC.md#val-decodeber"
+    },
+    {
+     "kind": "val",
+     "name": "encodeBer",
+     "spec": "val encodeBer : target -> typed_value -> Word8Vector.vector",
+     "doc": "`encodeBer target v` encodes `v` as BER against `target`.\n\n",
+     "page": "sig/ASN1_CODEC.md#val-encodeber"
+    },
+    {
+     "kind": "val",
+     "name": "decodeCer",
+     "spec": "val decodeCer : target -> Word8Vector.vector -> typed_value",
+     "doc": "`decodeCer target bytes` decodes strict CER against `target`.\n\n",
+     "page": "sig/ASN1_CODEC.md#val-decodecer"
+    },
+    {
+     "kind": "val",
+     "name": "encodeCer",
+     "spec": "val encodeCer : target -> typed_value -> Word8Vector.vector",
+     "doc": "`encodeCer target v` encodes `v` as strict CER against `target`.\n\n",
+     "page": "sig/ASN1_CODEC.md#val-encodecer"
+    },
+    {
+     "kind": "val",
+     "name": "decodeOer",
+     "spec": "val decodeOer : target -> Word8Vector.vector -> typed_value",
+     "doc": "`decodeOer target bytes` decodes ITU-T X.696 Basic OER against `target`.\n\n",
+     "page": "sig/ASN1_CODEC.md#val-decodeoer"
+    },
+    {
+     "kind": "val",
+     "name": "encodeOer",
+     "spec": "val encodeOer : target -> typed_value -> Word8Vector.vector",
+     "doc": "`encodeOer target v` encodes `v` as ITU-T X.696 Basic OER.\n\n",
+     "page": "sig/ASN1_CODEC.md#val-encodeoer"
+    },
+    {
+     "kind": "val",
+     "name": "decodeCoer",
+     "spec": "val decodeCoer : target -> Word8Vector.vector -> typed_value",
+     "doc": "`decodeCoer target bytes` decodes ITU-T X.696 Canonical OER against `target`.\n\n",
+     "page": "sig/ASN1_CODEC.md#val-decodecoer"
+    },
+    {
+     "kind": "val",
+     "name": "encodeCoer",
+     "spec": "val encodeCoer : target -> typed_value -> Word8Vector.vector",
+     "doc": "`encodeCoer target v` encodes `v` as ITU-T X.696 Canonical OER.\n\n",
+     "page": "sig/ASN1_CODEC.md#val-encodecoer"
+    },
+    {
+     "kind": "val",
+     "name": "decodeUper",
+     "spec": "val decodeUper : target -> Word8Vector.vector -> typed_value",
+     "doc": "`decodeUper target bytes` decodes ITU-T X.691 Basic Unaligned PER against `target`.\n\n",
+     "page": "sig/ASN1_CODEC.md#val-decodeuper"
+    },
+    {
+     "kind": "val",
+     "name": "encodeUper",
+     "spec": "val encodeUper : target -> typed_value -> Word8Vector.vector",
+     "doc": "`encodeUper target v` encodes `v` as ITU-T X.691 Basic Unaligned PER.\n\n",
+     "page": "sig/ASN1_CODEC.md#val-encodeuper"
+    },
+    {
+     "kind": "val",
+     "name": "decodeCuper",
+     "spec": "val decodeCuper : target -> Word8Vector.vector -> typed_value",
+     "doc": "`decodeCuper target bytes` decodes ITU-T X.691 Canonical Unaligned PER.\n\n",
+     "page": "sig/ASN1_CODEC.md#val-decodecuper"
+    },
+    {
+     "kind": "val",
+     "name": "encodeCuper",
+     "spec": "val encodeCuper : target -> typed_value -> Word8Vector.vector",
+     "doc": "`encodeCuper target v` encodes `v` as ITU-T X.691 Canonical Unaligned PER.\n\n",
+     "page": "sig/ASN1_CODEC.md#val-encodecuper"
+    },
+    {
+     "kind": "val",
+     "name": "decodeAper",
+     "spec": "val decodeAper : target -> Word8Vector.vector -> typed_value",
+     "doc": "`decodeAper target bytes` decodes ITU-T X.691 Basic Aligned PER.\n\n",
+     "page": "sig/ASN1_CODEC.md#val-decodeaper"
+    },
+    {
+     "kind": "val",
+     "name": "encodeAper",
+     "spec": "val encodeAper : target -> typed_value -> Word8Vector.vector",
+     "doc": "`encodeAper target v` encodes `v` as ITU-T X.691 Basic Aligned PER.\n\n",
+     "page": "sig/ASN1_CODEC.md#val-encodeaper"
+    },
+    {
+     "kind": "val",
+     "name": "decodeCaper",
+     "spec": "val decodeCaper : target -> Word8Vector.vector -> typed_value",
+     "doc": "`decodeCaper target bytes` decodes ITU-T X.691 Canonical Aligned PER.\n\n",
+     "page": "sig/ASN1_CODEC.md#val-decodecaper"
+    },
+    {
+     "kind": "val",
+     "name": "encodeCaper",
+     "spec": "val encodeCaper : target -> typed_value -> Word8Vector.vector",
+     "doc": "`encodeCaper target v` encodes `v` as ITU-T X.691 Canonical Aligned PER.\n\n",
+     "page": "sig/ASN1_CODEC.md#val-encodecaper"
+    },
+    {
+     "kind": "val",
+     "name": "toXml",
+     "spec": "val toXml : target -> typed_value -> Xml.document",
+     "doc": "`toXml target v` encodes `v` into an ITU-T X.693 XER `Xml.document`.\n\n",
+     "page": "sig/ASN1_CODEC.md#val-toxml"
+    },
+    {
+     "kind": "val",
+     "name": "toCanonicalXml",
+     "spec": "val toCanonicalXml : target -> typed_value -> Xml.document",
+     "doc": "`toCanonicalXml target v` encodes `v` into an ITU-T X.693 CXER `Xml.document`.\n\n",
+     "page": "sig/ASN1_CODEC.md#val-tocanonicalxml"
+    },
+    {
+     "kind": "val",
+     "name": "fromXml",
+     "spec": "val fromXml : target -> Xml.document -> typed_value",
+     "doc": "`fromXml target doc` decodes an XER/CXER `Xml.document` into `typed_value`.\n\n",
+     "page": "sig/ASN1_CODEC.md#val-fromxml"
+    },
+    {
+     "kind": "val",
+     "name": "toJson",
+     "spec": "val toJson : target -> typed_value -> Json.value",
+     "doc": "`toJson target v` encodes `v` into an ITU-T X.697 JER `Json.value`.\n\n",
+     "page": "sig/ASN1_CODEC.md#val-tojson"
+    },
+    {
+     "kind": "val",
+     "name": "fromJson",
+     "spec": "val fromJson : target -> Json.value -> typed_value",
+     "doc": "`fromJson target j` decodes a JER `Json.value` into `typed_value`.\n\n",
+     "page": "sig/ASN1_CODEC.md#val-fromjson"
+    },
+    {
+     "kind": "val",
+     "name": "transcode",
+     "spec": "val transcode : {\n  target : target,\n  from : Asn1Config.config,\n  to : Asn1Config.config,\n  bytes : Word8Vector.vector\n} -> Word8Vector.vector",
+     "doc": "`transcode {target, from, to, bytes}` decodes `bytes` under `from` and\nre-encodes under `to` across any pair of transfer syntaxes.\n\n",
+     "page": "sig/ASN1_CODEC.md#val-transcode"
+    },
+    {
+     "kind": "val",
+     "name": "toValueNotation",
+     "spec": "val toValueNotation : Asn1Config.emit_config -> target -> typed_value -> string",
+     "doc": "`toValueNotation emit target v` renders `v` as labeled ITU-T X.680 Value Notation.\n\n",
+     "page": "sig/ASN1_CODEC.md#val-tovaluenotation"
+    },
+    {
+     "kind": "val",
+     "name": "parseValueNotation",
+     "spec": "val parseValueNotation : target -> string -> typed_value",
+     "doc": "`parseValueNotation target text` parses labeled X.680 Value Notation using `target`.\n\n",
+     "page": "sig/ASN1_CODEC.md#val-parsevaluenotation"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : typed_value * typed_value -> bool",
+     "doc": "`equal (a, b)` tests deterministic structural equality of `typed_value`.\n\n",
+     "page": "sig/ASN1_CODEC.md#val-equal"
+    }
+   ]
+  },
+  "ASN1_CONFIG": {
+   "doc": "Forward-compatible configuration, ITU-T transfer-syntax presets, strictness\npolicies, DoS resource bounds, and emission options for `lib/asn1`.\n\n",
+   "page": "sig/ASN1_CONFIG.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "encoding_rule",
+     "spec": "datatype encoding_rule =\n    Der\n  | Ber\n  | Cer\n  | Oer\n  | Coer\n  | Uper\n  | Cuper\n  | Aper\n  | Caper\n  | Xer\n  | Cxer\n  | Jer",
+     "doc": "ITU-T ASN.1 transfer syntax (encoding rule).\n\n",
+     "page": "sig/ASN1_CONFIG.md#type-encoding_rule"
+    },
+    {
+     "kind": "datatype",
+     "name": "trailing_policy",
+     "spec": "datatype trailing_policy =\n    RejectTrailing\n  | AllowTrailing",
+     "doc": "Policy when trailing bytes follow a complete top-level ASN.1 value.\n\n",
+     "page": "sig/ASN1_CONFIG.md#type-trailing_policy"
+    },
+    {
+     "kind": "datatype",
+     "name": "pem_mode",
+     "spec": "datatype pem_mode =\n    PemStrict\n  | PemLenient",
+     "doc": "Policy for RFC 7468 PEM whitespace, headers, and line length.\n\n",
+     "page": "sig/ASN1_CONFIG.md#type-pem_mode"
+    },
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  maxDepth : int option,\n  maxLengthBytes : int option,\n  maxChildren : int option,\n  maxOidArcs : int option,\n  maxFragments : int option,\n  maxPemBlocks : int option,\n  maxInputBytes : int option,\n  maxSchemaExpansion : int option\n}",
+     "doc": "Configurable DoS and memory-safety resource bounds.\n\n",
+     "page": "sig/ASN1_CONFIG.md#type-limits"
+    },
+    {
+     "kind": "type",
+     "name": "emit_config",
+     "spec": "type emit_config = {\n  indent : int,\n  width : int,\n  pemLineWidth : int,\n  hexUppercase : bool,\n  resolveOidNames : bool,\n  lineEnding : string\n}",
+     "doc": "Formatting options for Value Notation, `.asn` schema, PEM, XER, and JER emission.\n\n",
+     "page": "sig/ASN1_CONFIG.md#type-emit_config"
+    },
+    {
+     "kind": "type",
+     "name": "config",
+     "spec": "type config",
+     "doc": "Abstract ASN.1 parser, codec, and validator configuration.\n\n",
+     "page": "sig/ASN1_CONFIG.md#type-config"
+    },
+    {
+     "kind": "val",
+     "name": "der",
+     "spec": "val der : config",
+     "doc": "Strict ITU-T X.690 DER preset with safe resource bounds (default).\n\n",
+     "page": "sig/ASN1_CONFIG.md#val-der"
+    },
+    {
+     "kind": "val",
+     "name": "default",
+     "spec": "val default : config",
+     "doc": "Default configuration (alias for `der`).\n\n",
+     "page": "sig/ASN1_CONFIG.md#val-default"
+    },
+    {
+     "kind": "val",
+     "name": "ber",
+     "spec": "val ber : config",
+     "doc": "General ITU-T X.690 BER preset (allows indefinite lengths and constructed strings).\n\n",
+     "page": "sig/ASN1_CONFIG.md#val-ber"
+    },
+    {
+     "kind": "val",
+     "name": "cer",
+     "spec": "val cer : config",
+     "doc": "ITU-T X.690 CER preset (enforces indefinite constructed and 1000-byte chunking).\n\n",
+     "page": "sig/ASN1_CONFIG.md#val-cer"
+    },
+    {
+     "kind": "val",
+     "name": "forRule",
+     "spec": "val forRule : encoding_rule -> config",
+     "doc": "`forRule r` constructs a preset configuration targeting transfer syntax `r`.\n\n**Example** `Asn1Config.rule (Asn1Config.forRule Asn1Config.Uper) = Asn1Config.Uper`\n\n",
+     "page": "sig/ASN1_CONFIG.md#val-forrule"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLimits",
+     "spec": "val defaultLimits : limits",
+     "doc": "Safe default resource bounds preventing deep-nesting, length-claim, and flood DoS.\n\n",
+     "page": "sig/ASN1_CONFIG.md#val-defaultlimits"
+    },
+    {
+     "kind": "val",
+     "name": "unlimited",
+     "spec": "val unlimited : limits",
+     "doc": "Unbounded limits for trusted large streaming inputs (`Asn1Stream`).\n\n",
+     "page": "sig/ASN1_CONFIG.md#val-unlimited"
+    },
+    {
+     "kind": "val",
+     "name": "defaultEmit",
+     "spec": "val defaultEmit : emit_config",
+     "doc": "Default formatting options (2-space indent, width 80, 64-char PEM lines, LF).\n\n",
+     "page": "sig/ASN1_CONFIG.md#val-defaultemit"
+    },
+    {
+     "kind": "val",
+     "name": "withRule",
+     "spec": "val withRule : encoding_rule -> config -> config",
+     "doc": "`withRule r cfg` selects transfer syntax `r`.\n\n",
+     "page": "sig/ASN1_CONFIG.md#val-withrule"
+    },
+    {
+     "kind": "val",
+     "name": "withTrailing",
+     "spec": "val withTrailing : trailing_policy -> config -> config",
+     "doc": "`withTrailing p cfg` sets the trailing-bytes policy.\n\n",
+     "page": "sig/ASN1_CONFIG.md#val-withtrailing"
+    },
+    {
+     "kind": "val",
+     "name": "withPemMode",
+     "spec": "val withPemMode : pem_mode -> config -> config",
+     "doc": "`withPemMode m cfg` selects strict RFC 7468 or lenient PEM parsing.\n\n",
+     "page": "sig/ASN1_CONFIG.md#val-withpemmode"
+    },
+    {
+     "kind": "val",
+     "name": "withStrictStrings",
+     "spec": "val withStrictStrings : bool -> config -> config",
+     "doc": "`withStrictStrings b cfg` controls strict restricted character-set validation.\n\n",
+     "page": "sig/ASN1_CONFIG.md#val-withstrictstrings"
+    },
+    {
+     "kind": "val",
+     "name": "withUtcTimePivot",
+     "spec": "val withUtcTimePivot : int -> config -> config",
+     "doc": "`withUtcTimePivot year cfg` sets the 2-digit `UTCTime` pivot year (default `1950`,\nmapping `50..99` \\-\\> `1950..1999` and `00..49` \\-\\> `2000..2049` per RFC 5280).\n\n",
+     "page": "sig/ASN1_CONFIG.md#val-withutctimepivot"
+    },
+    {
+     "kind": "val",
+     "name": "withLimits",
+     "spec": "val withLimits : limits -> config -> config",
+     "doc": "`withLimits lim cfg` installs resource bounds `lim`.\n\n",
+     "page": "sig/ASN1_CONFIG.md#val-withlimits"
+    },
+    {
+     "kind": "val",
+     "name": "withSource",
+     "spec": "val withSource : string option -> config -> config",
+     "doc": "`withSource name cfg` attaches an optional source filename or label for diagnostics.\n\n",
+     "page": "sig/ASN1_CONFIG.md#val-withsource"
+    },
+    {
+     "kind": "val",
+     "name": "rule",
+     "spec": "val rule : config -> encoding_rule",
+     "doc": "`rule cfg` returns the active transfer syntax of `cfg`.\n\n",
+     "page": "sig/ASN1_CONFIG.md#val-rule"
+    },
+    {
+     "kind": "val",
+     "name": "trailing",
+     "spec": "val trailing : config -> trailing_policy",
+     "doc": "`trailing cfg` returns the trailing-bytes policy of `cfg`.\n\n",
+     "page": "sig/ASN1_CONFIG.md#val-trailing"
+    },
+    {
+     "kind": "val",
+     "name": "pemMode",
+     "spec": "val pemMode : config -> pem_mode",
+     "doc": "`pemMode cfg` returns the PEM strictness mode of `cfg`.\n\n",
+     "page": "sig/ASN1_CONFIG.md#val-pemmode"
+    },
+    {
+     "kind": "val",
+     "name": "strictStrings",
+     "spec": "val strictStrings : config -> bool",
+     "doc": "`strictStrings cfg` returns whether restricted character-string sets are strictly validated.\n\n",
+     "page": "sig/ASN1_CONFIG.md#val-strictstrings"
+    },
+    {
+     "kind": "val",
+     "name": "utcTimePivot",
+     "spec": "val utcTimePivot : config -> int",
+     "doc": "`utcTimePivot cfg` returns the 2-digit `UTCTime` pivot year.\n\n",
+     "page": "sig/ASN1_CONFIG.md#val-utctimepivot"
+    },
+    {
+     "kind": "val",
+     "name": "limits",
+     "spec": "val limits : config -> limits",
+     "doc": "`limits cfg` returns the DoS resource bounds of `cfg`.\n\n",
+     "page": "sig/ASN1_CONFIG.md#val-limits"
+    },
+    {
+     "kind": "val",
+     "name": "source",
+     "spec": "val source : config -> string option",
+     "doc": "`source cfg` returns the optional source name attached to `cfg`.\n\n",
+     "page": "sig/ASN1_CONFIG.md#val-source"
+    }
+   ]
+  },
+  "ASN1_CURSOR": {
+   "doc": "Pure functional Huet zipper over `Asn1Doc.doc` providing O(1) parent, child,\nand sibling navigation together with local lossless binary/PEM CST edits.\n\n",
+   "page": "sig/ASN1_CURSOR.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "cursor",
+     "spec": "type cursor",
+     "doc": "Immutable zipper focused on a single TLV node inside `Asn1Doc.doc`.\n\n",
+     "page": "sig/ASN1_CURSOR.md#type-cursor"
+    },
+    {
+     "kind": "val",
+     "name": "fromDoc",
+     "spec": "val fromDoc : Asn1Doc.doc -> cursor",
+     "doc": "`fromDoc d` focuses on the root TLV (or first PEM block's root TLV) of `d`.\n\n",
+     "page": "sig/ASN1_CURSOR.md#val-fromdoc"
+    },
+    {
+     "kind": "val",
+     "name": "fromPemBlock",
+     "spec": "val fromPemBlock : Asn1Doc.doc * int -> cursor option",
+     "doc": "`fromPemBlock (d, idx)` focuses on the root TLV of PEM block `idx`.\n\n",
+     "page": "sig/ASN1_CURSOR.md#val-frompemblock"
+    },
+    {
+     "kind": "val",
+     "name": "toDoc",
+     "spec": "val toDoc : cursor -> Asn1Doc.doc",
+     "doc": "`toDoc c` zips `c` back to the root and returns the updated `Asn1Doc.doc`.\n\n",
+     "page": "sig/ASN1_CURSOR.md#val-todoc"
+    },
+    {
+     "kind": "val",
+     "name": "node",
+     "spec": "val node : cursor -> Asn1.tlv",
+     "doc": "`node c` returns the `Asn1.tlv` currently under focus.\n\n",
+     "page": "sig/ASN1_CURSOR.md#val-node"
+    },
+    {
+     "kind": "val",
+     "name": "tag",
+     "spec": "val tag : cursor -> Asn1Tag.tag",
+     "doc": "`tag c` returns the `Asn1Tag.tag` of the focused TLV.\n\n",
+     "page": "sig/ASN1_CURSOR.md#val-tag"
+    },
+    {
+     "kind": "val",
+     "name": "rawBytes",
+     "spec": "val rawBytes : cursor -> Word8Vector.vector",
+     "doc": "`rawBytes c` returns the exact raw encoded bytes of the focused TLV.\n\n",
+     "page": "sig/ASN1_CURSOR.md#val-rawbytes"
+    },
+    {
+     "kind": "val",
+     "name": "path",
+     "spec": "val path : cursor -> Asn1Path.path",
+     "doc": "`path c` returns the `Asn1Path.path` from root to the current focus.\n\n",
+     "page": "sig/ASN1_CURSOR.md#val-path"
+    },
+    {
+     "kind": "val",
+     "name": "depth",
+     "spec": "val depth : cursor -> int",
+     "doc": "`depth c` returns the nesting depth of `c` (root = 0).\n\n",
+     "page": "sig/ASN1_CURSOR.md#val-depth"
+    },
+    {
+     "kind": "val",
+     "name": "up",
+     "spec": "val up : cursor -> cursor option",
+     "doc": "`up c` moves focus to the parent container, or `NONE` at root.\n\n",
+     "page": "sig/ASN1_CURSOR.md#val-up"
+    },
+    {
+     "kind": "val",
+     "name": "top",
+     "spec": "val top : cursor -> cursor",
+     "doc": "`top c` moves focus to the root TLV.\n\n",
+     "page": "sig/ASN1_CURSOR.md#val-top"
+    },
+    {
+     "kind": "val",
+     "name": "firstChild",
+     "spec": "val firstChild : cursor -> cursor option",
+     "doc": "`firstChild c` moves focus to the first child of a constructed TLV, or `NONE`.\n\n",
+     "page": "sig/ASN1_CURSOR.md#val-firstchild"
+    },
+    {
+     "kind": "val",
+     "name": "lastChild",
+     "spec": "val lastChild : cursor -> cursor option",
+     "doc": "`lastChild c` moves focus to the last child of a constructed TLV, or `NONE`.\n\n",
+     "page": "sig/ASN1_CURSOR.md#val-lastchild"
+    },
+    {
+     "kind": "val",
+     "name": "nthChild",
+     "spec": "val nthChild : cursor * int -> cursor option",
+     "doc": "`nthChild (c, i)` moves focus to child `i` (0-based or negative from end), or `NONE`.\n\n",
+     "page": "sig/ASN1_CURSOR.md#val-nthchild"
+    },
+    {
+     "kind": "val",
+     "name": "findTag",
+     "spec": "val findTag : cursor * Asn1Tag.tag -> cursor option",
+     "doc": "`findTag (c, tg)` moves focus to the first child matching tag identity `tg`, or `NONE`.\n\n",
+     "page": "sig/ASN1_CURSOR.md#val-findtag"
+    },
+    {
+     "kind": "val",
+     "name": "nextSibling",
+     "spec": "val nextSibling : cursor -> cursor option",
+     "doc": "`nextSibling c` moves focus to the next sibling, or `NONE`.\n\n",
+     "page": "sig/ASN1_CURSOR.md#val-nextsibling"
+    },
+    {
+     "kind": "val",
+     "name": "prevSibling",
+     "spec": "val prevSibling : cursor -> cursor option",
+     "doc": "`prevSibling c` moves focus to the previous sibling, or `NONE`.\n\n",
+     "page": "sig/ASN1_CURSOR.md#val-prevsibling"
+    },
+    {
+     "kind": "val",
+     "name": "goto",
+     "spec": "val goto : Asn1Doc.doc * Asn1Path.path -> cursor option",
+     "doc": "`goto (d, p)` navigates directly from `d` to concrete path `p`, or `NONE`.\n\n",
+     "page": "sig/ASN1_CURSOR.md#val-goto"
+    },
+    {
+     "kind": "val",
+     "name": "replaceTlv",
+     "spec": "val replaceTlv : cursor * Asn1.tlv -> cursor",
+     "doc": "`replaceTlv (c, t)` replaces the focused TLV with `t` losslessly.\n\n",
+     "page": "sig/ASN1_CURSOR.md#val-replacetlv"
+    },
+    {
+     "kind": "val",
+     "name": "replaceValue",
+     "spec": "val replaceValue : cursor * Asn1.value -> cursor",
+     "doc": "`replaceValue (c, v)` replaces the focused TLV with DER-encoded `v`.\n\n",
+     "page": "sig/ASN1_CURSOR.md#val-replacevalue"
+    },
+    {
+     "kind": "val",
+     "name": "modifyTlv",
+     "spec": "val modifyTlv : cursor * (Asn1.tlv -> Asn1.tlv) -> cursor",
+     "doc": "`modifyTlv (c, f)` transforms the focused TLV with `f`.\n\n",
+     "page": "sig/ASN1_CURSOR.md#val-modifytlv"
+    },
+    {
+     "kind": "val",
+     "name": "insertBefore",
+     "spec": "val insertBefore : cursor * Asn1.tlv -> cursor",
+     "doc": "`insertBefore (c, t)` inserts `t` immediately before the focused node.\n\n",
+     "page": "sig/ASN1_CURSOR.md#val-insertbefore"
+    },
+    {
+     "kind": "val",
+     "name": "insertAfter",
+     "spec": "val insertAfter : cursor * Asn1.tlv -> cursor",
+     "doc": "`insertAfter (c, t)` inserts `t` immediately after the focused node.\n\n",
+     "page": "sig/ASN1_CURSOR.md#val-insertafter"
+    },
+    {
+     "kind": "val",
+     "name": "appendChild",
+     "spec": "val appendChild : cursor * Asn1.tlv -> cursor",
+     "doc": "`appendChild (c, t)` appends `t` to the focused constructed container.\n\n",
+     "page": "sig/ASN1_CURSOR.md#val-appendchild"
+    },
+    {
+     "kind": "val",
+     "name": "delete",
+     "spec": "val delete : cursor -> cursor option",
+     "doc": "`delete c` removes the focused node, returning focus on its parent or `NONE` at root.\n\n",
+     "page": "sig/ASN1_CURSOR.md#val-delete"
+    },
+    {
+     "kind": "val",
+     "name": "reencodeDer",
+     "spec": "val reencodeDer : cursor -> cursor",
+     "doc": "`reencodeDer c` canonicalizes the focused subtree to strict DER.\n\n",
+     "page": "sig/ASN1_CURSOR.md#val-reencodeder"
+    }
+   ]
+  },
+  "ASN1_DOC": {
+   "doc": "Lossless byte-span-preserving Concrete Syntax Tree for surgical minimal-diff\nupdating of binary DER/BER/CER files and multi-block RFC 7468 PEM bundles.\n\nUntouched TLV nodes and PEM framing segments retain their exact original\nbytes (`toBytes (parseDer b) = b` and `toPem (parsePem s) = s`). Updating a\ndescendant recomputes only ancestor length octets along the modified spine\nand leaves untouched sibling raw bytes identical.\n\n",
+   "page": "sig/ASN1_DOC.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "doc",
+     "spec": "type doc",
+     "doc": "Immutable lossless binary TLV or PEM bundle Concrete Syntax Tree.\n\n",
+     "page": "sig/ASN1_DOC.md#type-doc"
+    },
+    {
+     "kind": "type",
+     "name": "diff_stats",
+     "spec": "type diff_stats = {\n  originalBytes : int,\n  emittedBytes : int,\n  untouchedBytes : int,\n  modifiedNodes : int,\n  ancestorLengthsRecomputed : int\n}",
+     "doc": "Summary of byte preservation across surgical edits.\n\n",
+     "page": "sig/ASN1_DOC.md#type-diff_stats"
+    },
+    {
+     "kind": "val",
+     "name": "parseDer",
+     "spec": "val parseDer : Word8Vector.vector -> doc",
+     "doc": "`parseDer bytes` parses strict DER into a lossless CST.\n\n",
+     "page": "sig/ASN1_DOC.md#val-parseder"
+    },
+    {
+     "kind": "val",
+     "name": "parseBer",
+     "spec": "val parseBer : Word8Vector.vector -> doc",
+     "doc": "`parseBer bytes` parses general BER (preserving definite and indefinite lengths).\n\n",
+     "page": "sig/ASN1_DOC.md#val-parseber"
+    },
+    {
+     "kind": "val",
+     "name": "parseBytesWith",
+     "spec": "val parseBytesWith : Asn1Config.config -> Word8Vector.vector -> doc",
+     "doc": "`parseBytesWith cfg bytes` parses binary DER/BER/CER under `cfg`.\n\n",
+     "page": "sig/ASN1_DOC.md#val-parsebyteswith"
+    },
+    {
+     "kind": "val",
+     "name": "parsePem",
+     "spec": "val parsePem : string -> doc",
+     "doc": "`parsePem text` parses a single or multi-block PEM bundle losslessly.\n\n",
+     "page": "sig/ASN1_DOC.md#val-parsepem"
+    },
+    {
+     "kind": "val",
+     "name": "parsePemWith",
+     "spec": "val parsePemWith : Asn1Config.config -> string -> doc",
+     "doc": "`parsePemWith cfg text` parses a PEM bundle under `cfg`.\n\n",
+     "page": "sig/ASN1_DOC.md#val-parsepemwith"
+    },
+    {
+     "kind": "val",
+     "name": "parseFile",
+     "spec": "val parseFile : Asn1Config.config -> string -> doc",
+     "doc": "`parseFile cfg path` parses a binary DER/BER/CER file into a lossless `doc`.\n\n",
+     "page": "sig/ASN1_DOC.md#val-parsefile"
+    },
+    {
+     "kind": "val",
+     "name": "parsePemFile",
+     "spec": "val parsePemFile : Asn1Config.config -> string -> doc",
+     "doc": "`parsePemFile cfg path` parses a PEM file into a lossless `doc`.\n\n",
+     "page": "sig/ASN1_DOC.md#val-parsepemfile"
+    },
+    {
+     "kind": "val",
+     "name": "fromTlv",
+     "spec": "val fromTlv : Asn1.tlv -> doc",
+     "doc": "`fromTlv t` wraps a constructed `Asn1.tlv` as a fresh binary `doc`.\n\n",
+     "page": "sig/ASN1_DOC.md#val-fromtlv"
+    },
+    {
+     "kind": "val",
+     "name": "fromPemBlocks",
+     "spec": "val fromPemBlocks : Asn1.pem_block list -> doc",
+     "doc": "`fromPemBlocks blocks` wraps PEM blocks as a fresh PEM bundle `doc`.\n\n",
+     "page": "sig/ASN1_DOC.md#val-frompemblocks"
+    },
+    {
+     "kind": "val",
+     "name": "isPem",
+     "spec": "val isPem : doc -> bool",
+     "doc": "`isPem d` is `true` iff `d` is a PEM bundle document.\n\n",
+     "page": "sig/ASN1_DOC.md#val-ispem"
+    },
+    {
+     "kind": "val",
+     "name": "toBytes",
+     "spec": "val toBytes : doc -> Word8Vector.vector",
+     "doc": "`toBytes d` emits the binary DER/BER/CER bytes (verbatim when unedited).\n\n**Raises** `Asn1Pos.Asn1Error` (`Serialization`) if `d` is a multi-block PEM bundle.\n\n",
+     "page": "sig/ASN1_DOC.md#val-tobytes"
+    },
+    {
+     "kind": "val",
+     "name": "toPem",
+     "spec": "val toPem : doc -> string",
+     "doc": "`toPem d` emits the lossless PEM bundle text (verbatim when unedited).\n\n**Raises** `Asn1Pos.Asn1Error` (`Serialization`) if `d` is not a PEM document.\n\n",
+     "page": "sig/ASN1_DOC.md#val-topem"
+    },
+    {
+     "kind": "val",
+     "name": "toTlv",
+     "spec": "val toTlv : doc -> Asn1.tlv",
+     "doc": "`toTlv d` projects the root `Asn1.tlv` of a binary or single-block PEM `doc`.\n\n",
+     "page": "sig/ASN1_DOC.md#val-totlv"
+    },
+    {
+     "kind": "val",
+     "name": "rawSlice",
+     "spec": "val rawSlice : doc * Asn1Path.path -> Word8Vector.vector option",
+     "doc": "`rawSlice (d, p)` returns the exact current raw encoded bytes of the TLV at `p`.\n\n",
+     "page": "sig/ASN1_DOC.md#val-rawslice"
+    },
+    {
+     "kind": "val",
+     "name": "get",
+     "spec": "val get : doc * Asn1Path.path -> Asn1.tlv option",
+     "doc": "`get (d, p)` retrieves the `Asn1.tlv` at concrete path `p`, or `NONE`.\n\n",
+     "page": "sig/ASN1_DOC.md#val-get"
+    },
+    {
+     "kind": "val",
+     "name": "diffStats",
+     "spec": "val diffStats : doc -> diff_stats",
+     "doc": "`diffStats d` computes byte-preservation metrics relative to the parsed source.\n\n",
+     "page": "sig/ASN1_DOC.md#val-diffstats"
+    },
+    {
+     "kind": "val",
+     "name": "setTlv",
+     "spec": "val setTlv : doc * Asn1Path.path * Asn1.tlv -> doc",
+     "doc": "`setTlv (d, p, t)` replaces the TLV at concrete path `p` with `t`, recomputing\nonly ancestor length octets along `p` and leaving all other bytes untouched.\n\n",
+     "page": "sig/ASN1_DOC.md#val-settlv"
+    },
+    {
+     "kind": "val",
+     "name": "setValue",
+     "spec": "val setValue : doc * Asn1Path.path * Asn1.value -> doc",
+     "doc": "`setValue (d, p, v)` replaces the TLV at `p` with DER-encoded `v`.\n\n",
+     "page": "sig/ASN1_DOC.md#val-setvalue"
+    },
+    {
+     "kind": "val",
+     "name": "modifyTlv",
+     "spec": "val modifyTlv : doc * Asn1Path.path * (Asn1.tlv -> Asn1.tlv) -> doc",
+     "doc": "`modifyTlv (d, p, f)` transforms the TLV at `p` with `f`.\n\n",
+     "page": "sig/ASN1_DOC.md#val-modifytlv"
+    },
+    {
+     "kind": "val",
+     "name": "delete",
+     "spec": "val delete : doc * Asn1Path.path -> doc",
+     "doc": "`delete (d, p)` deletes the child TLV at `p` from its parent container.\n\n",
+     "page": "sig/ASN1_DOC.md#val-delete"
+    },
+    {
+     "kind": "val",
+     "name": "insertAt",
+     "spec": "val insertAt : doc * Asn1Path.path * int * Asn1.tlv -> doc",
+     "doc": "`insertAt (d, parentPath, index, t)` inserts `t` into the constructed container\nat `parentPath` at 0-based `index`.\n\n",
+     "page": "sig/ASN1_DOC.md#val-insertat"
+    },
+    {
+     "kind": "val",
+     "name": "appendChild",
+     "spec": "val appendChild : doc * Asn1Path.path * Asn1.tlv -> doc",
+     "doc": "`appendChild (d, parentPath, t)` appends `t` to the container at `parentPath`.\n\n",
+     "page": "sig/ASN1_DOC.md#val-appendchild"
+    },
+    {
+     "kind": "val",
+     "name": "reencodeDerAt",
+     "spec": "val reencodeDerAt : doc * Asn1Path.path -> doc",
+     "doc": "`reencodeDerAt (d, p)` canonicalizes the subtree at `p` to strict DER while\nleaving all sibling bytes outside `p` untouched.\n\n",
+     "page": "sig/ASN1_DOC.md#val-reencodederat"
+    },
+    {
+     "kind": "val",
+     "name": "pemBlockCount",
+     "spec": "val pemBlockCount : doc -> int",
+     "doc": "`pemBlockCount d` returns the number of PEM blocks in `d`.\n\n",
+     "page": "sig/ASN1_DOC.md#val-pemblockcount"
+    },
+    {
+     "kind": "val",
+     "name": "getPemBlock",
+     "spec": "val getPemBlock : doc * int -> Asn1.pem_block option",
+     "doc": "`getPemBlock (d, idx)` returns PEM block `idx` (0-based), or `NONE`.\n\n",
+     "page": "sig/ASN1_DOC.md#val-getpemblock"
+    },
+    {
+     "kind": "val",
+     "name": "setPemBlock",
+     "spec": "val setPemBlock : doc * int * Asn1.pem_block -> doc",
+     "doc": "`setPemBlock (d, idx, blk)` replaces PEM block `idx` preserving surrounding text.\n\n",
+     "page": "sig/ASN1_DOC.md#val-setpemblock"
+    },
+    {
+     "kind": "val",
+     "name": "appendPemBlock",
+     "spec": "val appendPemBlock : doc * Asn1.pem_block -> doc",
+     "doc": "`appendPemBlock (d, blk)` appends `blk` to the end of PEM bundle `d`.\n\n",
+     "page": "sig/ASN1_DOC.md#val-appendpemblock"
+    },
+    {
+     "kind": "val",
+     "name": "deletePemBlock",
+     "spec": "val deletePemBlock : doc * int -> doc",
+     "doc": "`deletePemBlock (d, idx)` removes PEM block `idx` preserving surrounding blocks.\n\n",
+     "page": "sig/ASN1_DOC.md#val-deletepemblock"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : string * doc -> unit",
+     "doc": "`writeFile (path, d)` writes `d` (binary or PEM) atomically via temp, `fsync`, and `rename`.\n\n",
+     "page": "sig/ASN1_DOC.md#val-writefile"
+    },
+    {
+     "kind": "val",
+     "name": "updateFile",
+     "spec": "val updateFile : Asn1Config.config * string * (doc -> doc) -> diff_stats",
+     "doc": "`updateFile (cfg, path, f)` parses binary `path`, applies `f`, and atomically commits.\n\n",
+     "page": "sig/ASN1_DOC.md#val-updatefile"
+    },
+    {
+     "kind": "val",
+     "name": "updatePemFile",
+     "spec": "val updatePemFile : Asn1Config.config * string * (doc -> doc) -> diff_stats",
+     "doc": "`updatePemFile (cfg, path, f)` parses PEM `path`, applies `f`, and atomically commits.\n\n",
+     "page": "sig/ASN1_DOC.md#val-updatepemfile"
+    }
+   ]
+  },
+  "ASN1_OID": {
+   "doc": "Validated ITU-T X.680 OBJECT IDENTIFIER and RELATIVE-OID values with\narbitrary-precision `IntInf.int` arcs, strict minimal X.690 base-128 VLQ\ncodecs, ASN.1 brace notation, and an extensible well-known OID name registry.\n\n",
+   "page": "sig/ASN1_OID.md",
+   "members": [
+    {
+     "kind": "eqtype",
+     "name": "oid",
+     "spec": "eqtype oid",
+     "doc": "Validated `OBJECT IDENTIFIER` (`>= 2` arcs; `arc0 in 0..2`; `arc1 <= 39` when `arc0 < 2`).\n\n",
+     "page": "sig/ASN1_OID.md#type-oid"
+    },
+    {
+     "kind": "eqtype",
+     "name": "rel_oid",
+     "spec": "eqtype rel_oid",
+     "doc": "Validated `RELATIVE-OID` (`>= 1` non-negative `IntInf.int` arcs).\n\n",
+     "page": "sig/ASN1_OID.md#type-rel_oid"
+    },
+    {
+     "kind": "val",
+     "name": "fromInts",
+     "spec": "val fromInts : int list -> oid",
+     "doc": "`fromInts arcs` constructs an `oid` from `int` arcs.\n\n**Raises** `Asn1Pos.Asn1Error` (`Content`) if `arcs` violates ITU-T X.680 rules.\n\n**Example** `Asn1Oid.toString (Asn1Oid.fromInts [1, 2, 840, 113549]) = \"1.2.840.113549\"`\n\n",
+     "page": "sig/ASN1_OID.md#val-fromints"
+    },
+    {
+     "kind": "val",
+     "name": "fromIntInfs",
+     "spec": "val fromIntInfs : IntInf.int list -> oid",
+     "doc": "`fromIntInfs arcs` constructs an `oid` from arbitrary-precision `IntInf.int` arcs\n(supporting UUID OIDs `2.25.<128-bit>`).\n\n**Raises** `Asn1Pos.Asn1Error` (`Content`) if invalid.\n\n",
+     "page": "sig/ASN1_OID.md#val-fromintinfs"
+    },
+    {
+     "kind": "val",
+     "name": "toArcs",
+     "spec": "val toArcs : oid -> IntInf.int list",
+     "doc": "`toArcs oidVal` returns the arc sequence of `oidVal` as `IntInf.int list`.\n\n",
+     "page": "sig/ASN1_OID.md#val-toarcs"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> oid",
+     "doc": "`parse s` parses dotted-decimal `\"1.2.840.113549.1.1.11\"` or ASN.1 brace\nnotation `\"{ iso(1) member-body(2) us(840) 113549 }\"`.\n\n**Raises** `Asn1Pos.Asn1Error` (`Content`) on invalid syntax or arc rules.\n\n**Example** `Asn1Oid.toString (Asn1Oid.parse \"{ iso(1) member-body(2) 840 }\") = \"1.2.840\"`\n\n",
+     "page": "sig/ASN1_OID.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : oid -> string",
+     "doc": "`toString oidVal` renders `oidVal` in canonical dotted-decimal notation.\n\n",
+     "page": "sig/ASN1_OID.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "toBraceNotation",
+     "spec": "val toBraceNotation : oid -> string",
+     "doc": "`toBraceNotation oidVal` renders `oidVal` as `\"{ 1 2 840 ... }\"`.\n\n",
+     "page": "sig/ASN1_OID.md#val-tobracenotation"
+    },
+    {
+     "kind": "val",
+     "name": "encodeContent",
+     "spec": "val encodeContent : oid -> Word8Vector.vector",
+     "doc": "`encodeContent oidVal` encodes `oidVal` as X.690 section 8.19 content octets.\n\n",
+     "page": "sig/ASN1_OID.md#val-encodecontent"
+    },
+    {
+     "kind": "val",
+     "name": "decodeContent",
+     "spec": "val decodeContent : Word8Vector.vector -> oid",
+     "doc": "`decodeContent bytes` decodes X.690 section 8.19 content octets into an `oid`,\nrejecting empty input, trailing truncated VLQs, and non-minimal leading `0x80`.\n\n**Raises** `Asn1Pos.Asn1Error` (`Content` or `Limit`) on malformed octets.\n\n",
+     "page": "sig/ASN1_OID.md#val-decodecontent"
+    },
+    {
+     "kind": "val",
+     "name": "decodeContentWith",
+     "spec": "val decodeContentWith : Asn1Config.config -> Word8Vector.vector -> oid",
+     "doc": "`decodeContentWith cfg bytes` decodes OID content octets enforcing `cfg` limits.\n\n",
+     "page": "sig/ASN1_OID.md#val-decodecontentwith"
+    },
+    {
+     "kind": "val",
+     "name": "isPrefixOf",
+     "spec": "val isPrefixOf : oid * oid -> bool",
+     "doc": "`isPrefixOf (prefix, full)` is `true` iff `prefix` is a leading arc prefix of `full`.\n\n",
+     "page": "sig/ASN1_OID.md#val-isprefixof"
+    },
+    {
+     "kind": "val",
+     "name": "appendRel",
+     "spec": "val appendRel : oid * rel_oid -> oid",
+     "doc": "`appendRel (base, rel)` appends relative arcs `rel` onto `base`.\n\n",
+     "page": "sig/ASN1_OID.md#val-appendrel"
+    },
+    {
+     "kind": "val",
+     "name": "compare",
+     "spec": "val compare : oid * oid -> order",
+     "doc": "`compare (a, b)` defines a lexicographic total order over `oid` arc sequences.\n\n",
+     "page": "sig/ASN1_OID.md#val-compare"
+    },
+    {
+     "kind": "val",
+     "name": "relFromIntInfs",
+     "spec": "val relFromIntInfs : IntInf.int list -> rel_oid",
+     "doc": "`relFromIntInfs arcs` constructs a validated `RELATIVE-OID` (`>= 1` non-negative arcs).\n\n**Raises** `Asn1Pos.Asn1Error` (`Content`) if `arcs` is empty or contains negatives.\n\n",
+     "page": "sig/ASN1_OID.md#val-relfromintinfs"
+    },
+    {
+     "kind": "val",
+     "name": "relToArcs",
+     "spec": "val relToArcs : rel_oid -> IntInf.int list",
+     "doc": "`relToArcs r` returns the arc sequence of `r`.\n\n",
+     "page": "sig/ASN1_OID.md#val-reltoarcs"
+    },
+    {
+     "kind": "val",
+     "name": "parseRel",
+     "spec": "val parseRel : string -> rel_oid",
+     "doc": "`parseRel s` parses dotted `\"840.113549\"` or brace `\"{ 840 113549 }\"` `RELATIVE-OID`.\n\n**Raises** `Asn1Pos.Asn1Error` (`Content`) on invalid syntax.\n\n",
+     "page": "sig/ASN1_OID.md#val-parserel"
+    },
+    {
+     "kind": "val",
+     "name": "relToString",
+     "spec": "val relToString : rel_oid -> string",
+     "doc": "`relToString r` formats `r` as dotted-decimal text.\n\n",
+     "page": "sig/ASN1_OID.md#val-reltostring"
+    },
+    {
+     "kind": "val",
+     "name": "encodeRelContent",
+     "spec": "val encodeRelContent : rel_oid -> Word8Vector.vector",
+     "doc": "`encodeRelContent r` encodes `r` as X.690 section 8.20 content octets.\n\n",
+     "page": "sig/ASN1_OID.md#val-encoderelcontent"
+    },
+    {
+     "kind": "val",
+     "name": "decodeRelContentWith",
+     "spec": "val decodeRelContentWith : Asn1Config.config -> Word8Vector.vector -> rel_oid",
+     "doc": "`decodeRelContentWith cfg bytes` decodes X.690 section 8.20 `RELATIVE-OID` content.\n\n**Raises** `Asn1Pos.Asn1Error` (`Content` or `Limit`) on malformed octets.\n\n",
+     "page": "sig/ASN1_OID.md#val-decoderelcontentwith"
+    },
+    {
+     "kind": "val",
+     "name": "compareRel",
+     "spec": "val compareRel : rel_oid * rel_oid -> order",
+     "doc": "`compareRel (a, b)` orders two `RELATIVE-OID`s lexicographically.\n\n",
+     "page": "sig/ASN1_OID.md#val-comparerel"
+    },
+    {
+     "kind": "type",
+     "name": "registry",
+     "spec": "type registry",
+     "doc": "Immutable map of well-known OIDs to short human names for diagnostics and pretty-printing.\n\n",
+     "page": "sig/ASN1_OID.md#type-registry"
+    },
+    {
+     "kind": "val",
+     "name": "standardRegistry",
+     "spec": "val standardRegistry : registry",
+     "doc": "Built-in compact registry of common ITU-T/ISO/IETF OIDs (X.500, PKIX, digest/key IDs).\n\n",
+     "page": "sig/ASN1_OID.md#val-standardregistry"
+    },
+    {
+     "kind": "val",
+     "name": "register",
+     "spec": "val register : registry * oid * string -> registry",
+     "doc": "`register (reg, oidVal, name)` returns an updated registry binding `oidVal` to `name`.\n\n",
+     "page": "sig/ASN1_OID.md#val-register"
+    },
+    {
+     "kind": "val",
+     "name": "lookupName",
+     "spec": "val lookupName : registry * oid -> string option",
+     "doc": "`lookupName (reg, oidVal)` returns `SOME shortName` if `oidVal` is registered, or `NONE`.\n\n",
+     "page": "sig/ASN1_OID.md#val-lookupname"
+    },
+    {
+     "kind": "val",
+     "name": "lookupOid",
+     "spec": "val lookupOid : registry * string -> oid option",
+     "doc": "`lookupOid (reg, name)` looks up a registered OID by short name.\n\n",
+     "page": "sig/ASN1_OID.md#val-lookupoid"
+    }
+   ]
+  },
+  "ASN1_PATH": {
+   "doc": "Structural path expressions for addressing and updating both untyped TLV\ntrees (`[0]/[3]/@ctx(1)`) and schema-resolved ASN.1 trees\n(`/tbsCertificate/validity/notAfter`).\n\n",
+   "page": "sig/ASN1_PATH.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "segment",
+     "spec": "datatype segment =\n    Index of int\n  | Field of string\n  | ByTag of Asn1Tag.tag\n  | PemIndex of int\n  | Wildcard\n  | Recursive",
+     "doc": "A single navigation step in an ASN.1 path.\n\n",
+     "page": "sig/ASN1_PATH.md#type-segment"
+    },
+    {
+     "kind": "type",
+     "name": "path",
+     "spec": "type path",
+     "doc": "A compiled ASN.1 structural path.\n\n",
+     "page": "sig/ASN1_PATH.md#type-path"
+    },
+    {
+     "kind": "val",
+     "name": "root",
+     "spec": "val root : path",
+     "doc": "Empty root path.\n\n",
+     "page": "sig/ASN1_PATH.md#val-root"
+    },
+    {
+     "kind": "val",
+     "name": "fromSegments",
+     "spec": "val fromSegments : segment list -> path",
+     "doc": "`fromSegments segs` builds a `path` from explicit segments.\n\n",
+     "page": "sig/ASN1_PATH.md#val-fromsegments"
+    },
+    {
+     "kind": "val",
+     "name": "segments",
+     "spec": "val segments : path -> segment list",
+     "doc": "`segments p` returns the segment list of `p`.\n\n",
+     "page": "sig/ASN1_PATH.md#val-segments"
+    },
+    {
+     "kind": "val",
+     "name": "index",
+     "spec": "val index : path * int -> path",
+     "doc": "`index (p, i)` appends `Index i` to `p`.\n\n",
+     "page": "sig/ASN1_PATH.md#val-index"
+    },
+    {
+     "kind": "val",
+     "name": "field",
+     "spec": "val field : path * string -> path",
+     "doc": "`field (p, name)` appends `Field name` to `p`.\n\n",
+     "page": "sig/ASN1_PATH.md#val-field"
+    },
+    {
+     "kind": "val",
+     "name": "byTag",
+     "spec": "val byTag : path * Asn1Tag.tag -> path",
+     "doc": "`byTag (p, tag)` appends `ByTag tag` to `p`.\n\n",
+     "page": "sig/ASN1_PATH.md#val-bytag"
+    },
+    {
+     "kind": "val",
+     "name": "isConcrete",
+     "spec": "val isConcrete : path -> bool",
+     "doc": "`isConcrete p` is `true` iff `p` contains no `Wildcard` or `Recursive` steps.\n\n",
+     "page": "sig/ASN1_PATH.md#val-isconcrete"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> path",
+     "doc": "`parse s` parses path syntax (`\"\"`, `\"[0]/[1]\"`, `\"/tbsCertificate/serialNumber\"`,\n`\"@ctx(3)/[0]\"`, `\"#pem[1]/[0]/[2]\"`).\n\n**Raises** `Asn1Pos.Asn1Error` (`Path`) on invalid syntax.\n\n**Example** `Asn1Path.toString (Asn1Path.parse \"[0]/[2]\") = \"[0]/[2]\"`\n\n",
+     "page": "sig/ASN1_PATH.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : path -> string",
+     "doc": "`toString p` renders `p` in canonical path syntax.\n\n",
+     "page": "sig/ASN1_PATH.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "getTlv",
+     "spec": "val getTlv : path * Asn1.tlv -> Asn1.tlv option",
+     "doc": "`getTlv (p, t)` resolves concrete path `p` against raw TLV tree `t`.\n\n",
+     "page": "sig/ASN1_PATH.md#val-gettlv"
+    },
+    {
+     "kind": "val",
+     "name": "getAllTlv",
+     "spec": "val getAllTlv : path * Asn1.tlv -> Asn1.tlv list",
+     "doc": "`getAllTlv (p, t)` evaluates general path `p` against `t` in document order.\n\n",
+     "page": "sig/ASN1_PATH.md#val-getalltlv"
+    },
+    {
+     "kind": "val",
+     "name": "existsTlv",
+     "spec": "val existsTlv : path * Asn1.tlv -> bool",
+     "doc": "`existsTlv (p, t)` is `true` iff `getTlv (p, t)` finds a node.\n\n",
+     "page": "sig/ASN1_PATH.md#val-existstlv"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : path * path -> bool",
+     "doc": "`equal (a, b)` tests structural path equality.\n\n",
+     "page": "sig/ASN1_PATH.md#val-equal"
+    }
+   ]
+  },
+  "ASN1_POS": {
+   "doc": "Source positions, byte/bit spans, and structured diagnostics for binary\nBER/DER/CER/OER/PER streams, PEM bundles, Value Notation, and .asn schemas.\n\nText line and column numbers are 1-based; binary offsets are 0-based byte\noffsets with optional 0..7 intra-byte bit offsets for PER diagnostics.\n\n",
+   "page": "sig/ASN1_POS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "pos",
+     "spec": "type pos = {\n  byteOffset : int,\n  bitOffset : int,\n  line : int,\n  column : int\n}",
+     "doc": "A position in a binary or textual ASN.1 input stream.\n\n",
+     "page": "sig/ASN1_POS.md#type-pos"
+    },
+    {
+     "kind": "type",
+     "name": "span",
+     "spec": "type span = {\n  source : string option,\n  startPos : pos,\n  endPos : pos\n}",
+     "doc": "A source range between `startPos` and `endPos`, optionally tagged with\na file, PEM label, or module name.\n\n",
+     "page": "sig/ASN1_POS.md#type-span"
+    },
+    {
+     "kind": "datatype",
+     "name": "error_category",
+     "spec": "datatype error_category =\n    Lexical\n  | Tag\n  | Length\n  | Content\n  | Canonical\n  | Indefinite\n  | Pem\n  | Schema\n  | Constraint\n  | Per\n  | Oer\n  | Xer\n  | Jer\n  | Path\n  | Limit\n  | Serialization\n  | Io",
+     "doc": "Classification of an ASN.1 error.\n\n",
+     "page": "sig/ASN1_POS.md#type-error_category"
+    },
+    {
+     "kind": "type",
+     "name": "error",
+     "spec": "type error = {\n  category : error_category,\n  code : string,\n  message : string,\n  span : span,\n  context : string option\n}",
+     "doc": "A structured ASN.1 error carrying category, short machine code, human\nmessage, source span, and optional context note.\n\n",
+     "page": "sig/ASN1_POS.md#type-error"
+    },
+    {
+     "kind": "exception",
+     "name": "Asn1Error",
+     "spec": "exception Asn1Error of error",
+     "doc": "Raised by ASN.1 decoders, encoders, schema compilers, validators, and editors.\n\n",
+     "page": "sig/ASN1_POS.md#exn-asn1error"
+    },
+    {
+     "kind": "val",
+     "name": "start",
+     "spec": "val start : pos",
+     "doc": "The initial position at byte offset 0, bit offset 0, line 1, column 1.\n\n**Example** `#byteOffset Asn1Pos.start = 0 andalso #line Asn1Pos.start = 1`\n\n",
+     "page": "sig/ASN1_POS.md#val-start"
+    },
+    {
+     "kind": "val",
+     "name": "emptySpan",
+     "spec": "val emptySpan : span",
+     "doc": "A synthetic empty span at `start` with no source name.\n\n",
+     "page": "sig/ASN1_POS.md#val-emptyspan"
+    },
+    {
+     "kind": "val",
+     "name": "byteSpan",
+     "spec": "val byteSpan : string option * int * int -> span",
+     "doc": "`byteSpan (src, offset, len)` builds a binary span covering `[offset, offset + len)`.\n\n",
+     "page": "sig/ASN1_POS.md#val-bytespan"
+    },
+    {
+     "kind": "val",
+     "name": "bitSpan",
+     "spec": "val bitSpan : string option * int * int -> span",
+     "doc": "`bitSpan (src, byteOff, bitOff)` builds a single-bit span for PER diagnostics.\n\n",
+     "page": "sig/ASN1_POS.md#val-bitspan"
+    },
+    {
+     "kind": "val",
+     "name": "formatPos",
+     "spec": "val formatPos : pos -> string",
+     "doc": "`formatPos p` formats text positions as `\"line:column\"` or binary offsets\nas `\"@0xHEX\"` (with `\":bit\"` when `bitOffset > 0`).\n\n**Example** `Asn1Pos.formatPos Asn1Pos.start = \"1:1\"`\n\n",
+     "page": "sig/ASN1_POS.md#val-formatpos"
+    },
+    {
+     "kind": "val",
+     "name": "formatError",
+     "spec": "val formatError : error -> string",
+     "doc": "`formatError e` formats `e` as a single human-readable diagnostic line.\n\n**Example** `Asn1Pos.formatError {category = Asn1Pos.Tag, code = \"E_TAG\", message = \"bad tag\", span = Asn1Pos.emptySpan, context = NONE} = \"1:1: [Tag/E_TAG] bad tag\"`\n\n",
+     "page": "sig/ASN1_POS.md#val-formaterror"
+    },
+    {
+     "kind": "val",
+     "name": "formatErrorWithSource",
+     "spec": "val formatErrorWithSource : string * error -> string",
+     "doc": "`formatErrorWithSource (src, e)` formats `e` followed by the offending\nsource line and a caret underline for textual `.asn`/PEM/Value Notation errors.\n\n",
+     "page": "sig/ASN1_POS.md#val-formaterrorwithsource"
+    },
+    {
+     "kind": "val",
+     "name": "formatHexDump",
+     "spec": "val formatHexDump : Word8Vector.vector * error -> string",
+     "doc": "`formatHexDump (bytes, e)` formats `e` followed by a 16-byte-wide hex/ASCII\nwindow around `#byteOffset (#startPos (#span e))` with an offset caret.\n\n",
+     "page": "sig/ASN1_POS.md#val-formathexdump"
+    }
+   ]
+  },
+  "ASN1_SCHEMA": {
+   "doc": "Full ITU-T X.680 / X.681 / X.682 / X.683 ASN.1 module parser, multi-module\nlinker, tag-environment resolver, subtype constraint evaluator, validator,\nand `lib/pretty` `.asn` module printer.\n\n",
+   "page": "sig/ASN1_SCHEMA.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "default_tags",
+     "spec": "datatype default_tags =\n    ExplicitTags\n  | ImplicitTags\n  | AutomaticTags",
+     "doc": "Module-level default tagging mode (`EXPLICIT TAGS` is the X.680 default).\n\n",
+     "page": "sig/ASN1_SCHEMA.md#type-default_tags"
+    },
+    {
+     "kind": "datatype",
+     "name": "endpoint",
+     "spec": "datatype endpoint =\n    EpMin\n  | EpMax\n  | EpValue of Asn1.value",
+     "doc": "Integer or value endpoint in a subtype range constraint.\n\n",
+     "page": "sig/ASN1_SCHEMA.md#type-endpoint"
+    },
+    {
+     "kind": "datatype",
+     "name": "constraint",
+     "spec": "datatype constraint =\n    CSingleValue of Asn1.value\n  | CValueRange of {low : endpoint, lowOpen : bool, high : endpoint, highOpen : bool}\n  | CSize of constraint\n  | CFrom of constraint\n  | CContainedSubtype of string\n  | CPattern of string\n  | CInnerType of (string * component_presence * constraint option) list\n  | CTable of {objectSet : string, relation : string list}\n  | CUnion of constraint list\n  | CIntersection of constraint list\n  | CExcept of constraint * constraint\n  | CExtensible of {root : constraint, extension : constraint option}",
+     "doc": "Subtype constraint AST (ITU-T X.680 sections 49-51 and X.682).\n\n",
+     "page": "sig/ASN1_SCHEMA.md#type-constraint"
+    },
+    {
+     "kind": "datatype",
+     "name": "component_presence",
+     "spec": "datatype component_presence = Present | Absent | OptionalPresence",
+     "doc": "Component presence specification inside `WITH COMPONENTS`.\n\n",
+     "page": "sig/ASN1_SCHEMA.md#type-component_presence"
+    },
+    {
+     "kind": "type",
+     "name": "named_num",
+     "spec": "type named_num = {name : string, value : IntInf.int}",
+     "doc": "Named integer, enumerated, or bit-string item.\n\n",
+     "page": "sig/ASN1_SCHEMA.md#type-named_num"
+    },
+    {
+     "kind": "type",
+     "name": "component_data",
+     "spec": "type 't component_data = {\n  name : string,\n  typ : 't,\n  optional : bool,\n  defaultVal : Asn1.value option,\n  extensionGroup : int option\n}",
+     "doc": "Component specification parameterized by its type AST.\n\n",
+     "page": "sig/ASN1_SCHEMA.md#type-component_data"
+    },
+    {
+     "kind": "type",
+     "name": "choice_alt_data",
+     "spec": "type 't choice_alt_data = {\n  name : string,\n  typ : 't,\n  extensionGroup : int option\n}",
+     "doc": "Choice alternative parameterized by its type AST.\n\n",
+     "page": "sig/ASN1_SCHEMA.md#type-choice_alt_data"
+    },
+    {
+     "kind": "datatype",
+     "name": "asn_type",
+     "spec": "datatype asn_type =\n    TBoolean\n  | TInteger of {named : named_num list}\n  | TEnumerated of {root : named_num list, extensible : bool, extensions : named_num list}\n  | TBitString of {named : named_num list}\n  | TOctetString\n  | TNull\n  | TOid\n  | TRelOid\n  | TReal\n  | TString of Asn1Tag.tag\n  | TUtcTime\n  | TGeneralizedTime\n  | TTime\n  | TDate\n  | TTimeOfDay\n  | TDateTime\n  | TDuration\n  | TAny of {definedBy : string option}\n  | TOpenType of {className : string, fieldName : string}\n  | TSequence of {components : asn_type component_data list, extensible : bool}\n  | TSet of {components : asn_type component_data list, extensible : bool}\n  | TSequenceOf of {elemName : string option, elemType : asn_type}\n  | TSetOf of {elemName : string option, elemType : asn_type}\n  | TChoice of {alternatives : asn_type choice_alt_data list, extensible : bool}\n  | TTagged of {tagClass : Asn1Tag.tag_class, number : IntInf.int, mode : Asn1Tag.tag_mode option, inner : asn_type}\n  | TConstrained of {base : asn_type, constraints : constraint list}\n  | TRef of {moduleName : string option, typeName : string, actualParams : asn_type list}\n  | TSelection of {fieldName : string, choiceType : asn_type}",
+     "doc": "Full ITU-T X.680-X.683 type expression AST.\n\n",
+     "page": "sig/ASN1_SCHEMA.md#type-asn_type"
+    },
+    {
+     "kind": "type",
+     "name": "component",
+     "spec": "type component = asn_type component_data",
+     "doc": "A `SEQUENCE` or `SET` component specification.\n\n",
+     "page": "sig/ASN1_SCHEMA.md#type-component"
+    },
+    {
+     "kind": "type",
+     "name": "choice_alt",
+     "spec": "type choice_alt = asn_type choice_alt_data",
+     "doc": "A `CHOICE` alternative specification.\n\n",
+     "page": "sig/ASN1_SCHEMA.md#type-choice_alt"
+    },
+    {
+     "kind": "datatype",
+     "name": "class_field",
+     "spec": "datatype class_field =\n    TypeField of {name : string, optional : bool, defaultType : asn_type option}\n  | FixedTypeValueField of {name : string, typ : asn_type, unique : bool, optional : bool}\n  | VariableTypeValueField of {name : string, typeField : string, optional : bool}\n  | ObjectSetField of {name : string, className : string, optional : bool}",
+     "doc": "Information Object Class field specification (ITU-T X.681).\n\n",
+     "page": "sig/ASN1_SCHEMA.md#type-class_field"
+    },
+    {
+     "kind": "datatype",
+     "name": "assignment",
+     "spec": "datatype assignment =\n    TypeAssign of {name : string, params : string list, typ : asn_type, span : Asn1Pos.span}\n  | ValueAssign of {name : string, typ : asn_type, value : Asn1.value, span : Asn1Pos.span}\n  | ClassAssign of {name : string, fields : class_field list, span : Asn1Pos.span}\n  | ObjectAssign of {name : string, className : string, bindings : (string * object_entry) list, span : Asn1Pos.span}\n  | ObjectSetAssign of {name : string, className : string, objects : string list, extensible : bool, span : Asn1Pos.span}",
+     "doc": "Top-level module assignment.\n\n",
+     "page": "sig/ASN1_SCHEMA.md#type-assignment"
+    },
+    {
+     "kind": "datatype",
+     "name": "object_entry",
+     "spec": "datatype object_entry =\n    ObjType of asn_type\n  | ObjValue of Asn1.value",
+     "doc": "Information object field binding (type or value entry).\n\n",
+     "page": "sig/ASN1_SCHEMA.md#type-object_entry"
+    },
+    {
+     "kind": "type",
+     "name": "import_group",
+     "spec": "type import_group = {\n  symbols : string list,\n  fromModule : string,\n  fromOid : Asn1Oid.oid option\n}",
+     "doc": "Import clause `SYMBOLS FROM ModuleName [oid]`.\n\n",
+     "page": "sig/ASN1_SCHEMA.md#type-import_group"
+    },
+    {
+     "kind": "type",
+     "name": "module_ast",
+     "spec": "type module_ast = {\n  name : string,\n  oid : Asn1Oid.oid option,\n  defaultTags : default_tags,\n  extensibilityImplied : bool,\n  exports : string list option,\n  imports : import_group list,\n  assignments : assignment list,\n  span : Asn1Pos.span\n}",
+     "doc": "Parsed ASN.1 module AST.\n\n",
+     "page": "sig/ASN1_SCHEMA.md#type-module_ast"
+    },
+    {
+     "kind": "type",
+     "name": "schema",
+     "spec": "type schema",
+     "doc": "Compiled, linked, tag-resolved, constraint-normalized schema environment.\n\n",
+     "page": "sig/ASN1_SCHEMA.md#type-schema"
+    },
+    {
+     "kind": "type",
+     "name": "effective_bounds",
+     "spec": "type effective_bounds = {\n  lower : IntInf.int option,\n  upper : IntInf.int option,\n  extensible : bool\n}",
+     "doc": "Effective PER/OER numeric or size constraint bounds computed by the compiler.\n\n",
+     "page": "sig/ASN1_SCHEMA.md#type-effective_bounds"
+    },
+    {
+     "kind": "val",
+     "name": "parseModules",
+     "spec": "val parseModules : Asn1Config.config -> string -> module_ast list",
+     "doc": "`parseModules cfg text` parses one or more `.asn` modules from `text`.\n\n**Raises** `Asn1Pos.Asn1Error` (`Lexical`, `Schema`, or `Limit`).\n\n",
+     "page": "sig/ASN1_SCHEMA.md#val-parsemodules"
+    },
+    {
+     "kind": "val",
+     "name": "parseFile",
+     "spec": "val parseFile : Asn1Config.config -> string -> module_ast list",
+     "doc": "`parseFile cfg path` reads and parses a `.asn`/`.asn1` source file.\n\n",
+     "page": "sig/ASN1_SCHEMA.md#val-parsefile"
+    },
+    {
+     "kind": "val",
+     "name": "compile",
+     "spec": "val compile : Asn1Config.config -> module_ast list -> schema",
+     "doc": "`compile cfg modules` links and compiles `modules` into a tag-resolved schema.\n\nExpands `IMPORTS`/`EXPORTS`, `COMPONENTS OF`, and X.683 parameterized\ninstantiations, applies `EXPLICIT`/`IMPLICIT`/`AUTOMATIC TAGS` (enforcing\nX.680 section 31.2.7 on `CHOICE`/open types), resolves X.681 object sets,\nand detects cyclic type aliases.\n\n**Raises** `Asn1Pos.Asn1Error` (`Schema` or `Limit`) on unresolved symbols or cycles.\n\n",
+     "page": "sig/ASN1_SCHEMA.md#val-compile"
+    },
+    {
+     "kind": "val",
+     "name": "compileString",
+     "spec": "val compileString : Asn1Config.config -> string -> schema",
+     "doc": "`compileString cfg text` parses and compiles one or more modules in one step.\n\n**Example** `Asn1Schema.moduleNames (Asn1Schema.compileString Asn1Config.der \"M DEFINITIONS ::= BEGIN A ::= INTEGER END\") = [\"M\"]`\n\n",
+     "page": "sig/ASN1_SCHEMA.md#val-compilestring"
+    },
+    {
+     "kind": "val",
+     "name": "compileFiles",
+     "spec": "val compileFiles : Asn1Config.config -> string list -> schema",
+     "doc": "`compileFiles cfg paths` parses and links multiple `.asn` files together.\n\n",
+     "page": "sig/ASN1_SCHEMA.md#val-compilefiles"
+    },
+    {
+     "kind": "val",
+     "name": "moduleNames",
+     "spec": "val moduleNames : schema -> string list",
+     "doc": "`moduleNames s` returns all compiled module names in `s`.\n\n",
+     "page": "sig/ASN1_SCHEMA.md#val-modulenames"
+    },
+    {
+     "kind": "val",
+     "name": "typeNames",
+     "spec": "val typeNames : schema * string -> string list",
+     "doc": "`typeNames (s, modName)` returns all type assignment names in `modName`.\n\n",
+     "page": "sig/ASN1_SCHEMA.md#val-typenames"
+    },
+    {
+     "kind": "val",
+     "name": "lookupType",
+     "spec": "val lookupType : schema * string -> asn_type option",
+     "doc": "`lookupType (s, name)` resolves `\"TypeName\"` or `\"ModuleName.TypeName\"`.\n\n",
+     "page": "sig/ASN1_SCHEMA.md#val-lookuptype"
+    },
+    {
+     "kind": "val",
+     "name": "lookupValue",
+     "spec": "val lookupValue : schema * string -> Asn1.value option",
+     "doc": "`lookupValue (s, name)` resolves a compiled value assignment.\n\n",
+     "page": "sig/ASN1_SCHEMA.md#val-lookupvalue"
+    },
+    {
+     "kind": "val",
+     "name": "resolveOpenType",
+     "spec": "val resolveOpenType : schema * string * Asn1.value -> asn_type option",
+     "doc": "`resolveOpenType (s, objectSetName, keyVal)` resolves an X.681 open type in\n`objectSetName` matching `UNIQUE` key `keyVal`, or `NONE`.\n\n",
+     "page": "sig/ASN1_SCHEMA.md#val-resolveopentype"
+    },
+    {
+     "kind": "val",
+     "name": "effectiveBounds",
+     "spec": "val effectiveBounds : schema * asn_type -> effective_bounds",
+     "doc": "`effectiveBounds (s, typ)` computes effective PER/OER integer or `SIZE` bounds.\n\n",
+     "page": "sig/ASN1_SCHEMA.md#val-effectivebounds"
+    },
+    {
+     "kind": "val",
+     "name": "validate",
+     "spec": "val validate : {schema : schema, typeName : string, value : Asn1.value} -> Asn1Pos.error list",
+     "doc": "`validate {schema, typeName, value}` checks that `value` conforms to\n`typeName` and all its subtype constraints, returning diagnostic errors\n(empty list means valid).\n\n",
+     "page": "sig/ASN1_SCHEMA.md#val-validate"
+    },
+    {
+     "kind": "val",
+     "name": "moduleToDoc",
+     "spec": "val moduleToDoc : Asn1Config.emit_config -> module_ast -> Asn1.role Pretty.doc",
+     "doc": "`moduleToDoc emit m` renders `m` as a syntax-annotated `Asn1.role Pretty.doc`.\n\n",
+     "page": "sig/ASN1_SCHEMA.md#val-moduletodoc"
+    },
+    {
+     "kind": "val",
+     "name": "formatModule",
+     "spec": "val formatModule : Asn1Config.emit_config -> module_ast -> string",
+     "doc": "`formatModule emit m` renders `m` back to formatted `.asn` source text.\n\n",
+     "page": "sig/ASN1_SCHEMA.md#val-formatmodule"
+    }
+   ]
+  },
+  "ASN1_SCHEMA_CURSOR": {
+   "doc": "Pure functional Huet zipper over `Asn1SchemaDoc.doc` providing O(1) module,\nassignment, and component navigation with local lossless `.asn` source edits.\n\n",
+   "page": "sig/ASN1_SCHEMA_CURSOR.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "cursor",
+     "spec": "type cursor",
+     "doc": "Immutable zipper focused on a module, assignment, or component inside `Asn1SchemaDoc.doc`.\n\n",
+     "page": "sig/ASN1_SCHEMA_CURSOR.md#type-cursor"
+    },
+    {
+     "kind": "datatype",
+     "name": "focus",
+     "spec": "datatype focus =\n    FocusModule of Asn1Schema.module_ast\n  | FocusAssignment of Asn1Schema.assignment\n  | FocusComponent of Asn1Schema.component\n  | FocusChoiceAlt of Asn1Schema.choice_alt",
+     "doc": "Focused node kind.\n\n",
+     "page": "sig/ASN1_SCHEMA_CURSOR.md#type-focus"
+    },
+    {
+     "kind": "val",
+     "name": "fromDoc",
+     "spec": "val fromDoc : Asn1SchemaDoc.doc -> cursor option",
+     "doc": "`fromDoc d` focuses on the first module of `d`, or `NONE` if empty.\n\n",
+     "page": "sig/ASN1_SCHEMA_CURSOR.md#val-fromdoc"
+    },
+    {
+     "kind": "val",
+     "name": "gotoModule",
+     "spec": "val gotoModule : Asn1SchemaDoc.doc * string -> cursor option",
+     "doc": "`gotoModule (d, modName)` focuses on module `modName`, or `NONE`.\n\n",
+     "page": "sig/ASN1_SCHEMA_CURSOR.md#val-gotomodule"
+    },
+    {
+     "kind": "val",
+     "name": "gotoAssignment",
+     "spec": "val gotoAssignment : Asn1SchemaDoc.doc * string * string -> cursor option",
+     "doc": "`gotoAssignment (d, modName, name)` focuses on assignment `name` in `modName`, or `NONE`.\n\n",
+     "page": "sig/ASN1_SCHEMA_CURSOR.md#val-gotoassignment"
+    },
+    {
+     "kind": "val",
+     "name": "toDoc",
+     "spec": "val toDoc : cursor -> Asn1SchemaDoc.doc",
+     "doc": "`toDoc c` zips `c` back to the root and returns the updated `Asn1SchemaDoc.doc`.\n\n",
+     "page": "sig/ASN1_SCHEMA_CURSOR.md#val-todoc"
+    },
+    {
+     "kind": "val",
+     "name": "focus",
+     "spec": "val focus : cursor -> focus",
+     "doc": "`focus c` returns the AST view of the node currently under focus.\n\n",
+     "page": "sig/ASN1_SCHEMA_CURSOR.md#val-focus"
+    },
+    {
+     "kind": "val",
+     "name": "rawText",
+     "spec": "val rawText : cursor -> string",
+     "doc": "`rawText c` returns the exact current source slice of the focused node.\n\n",
+     "page": "sig/ASN1_SCHEMA_CURSOR.md#val-rawtext"
+    },
+    {
+     "kind": "val",
+     "name": "up",
+     "spec": "val up : cursor -> cursor option",
+     "doc": "`up c` moves focus to the enclosing assignment or module, or `NONE` at module level.\n\n",
+     "page": "sig/ASN1_SCHEMA_CURSOR.md#val-up"
+    },
+    {
+     "kind": "val",
+     "name": "firstChild",
+     "spec": "val firstChild : cursor -> cursor option",
+     "doc": "`firstChild c` descends into the first assignment or component, or `NONE`.\n\n",
+     "page": "sig/ASN1_SCHEMA_CURSOR.md#val-firstchild"
+    },
+    {
+     "kind": "val",
+     "name": "nextSibling",
+     "spec": "val nextSibling : cursor -> cursor option",
+     "doc": "`nextSibling c` moves to the next sibling module, assignment, or component, or `NONE`.\n\n",
+     "page": "sig/ASN1_SCHEMA_CURSOR.md#val-nextsibling"
+    },
+    {
+     "kind": "val",
+     "name": "prevSibling",
+     "spec": "val prevSibling : cursor -> cursor option",
+     "doc": "`prevSibling c` moves to the previous sibling module, assignment, or component, or `NONE`.\n\n",
+     "page": "sig/ASN1_SCHEMA_CURSOR.md#val-prevsibling"
+    },
+    {
+     "kind": "val",
+     "name": "replaceType",
+     "spec": "val replaceType : cursor * Asn1Schema.asn_type -> cursor",
+     "doc": "`replaceType (c, newTy)` replaces the type of a focused `TypeAssign` losslessly.\n\n",
+     "page": "sig/ASN1_SCHEMA_CURSOR.md#val-replacetype"
+    },
+    {
+     "kind": "val",
+     "name": "insertComponentAfter",
+     "spec": "val insertComponentAfter : cursor * Asn1Schema.component -> cursor",
+     "doc": "`insertComponentAfter (c, comp)` appends `comp` to the enclosing or focused `SEQUENCE`/`SET`.\n\n",
+     "page": "sig/ASN1_SCHEMA_CURSOR.md#val-insertcomponentafter"
+    },
+    {
+     "kind": "val",
+     "name": "insertComponentBefore",
+     "spec": "val insertComponentBefore : cursor * Asn1Schema.component -> cursor",
+     "doc": "`insertComponentBefore (c, comp)` inserts `comp` into the enclosing `SEQUENCE`/`SET`.\n\n",
+     "page": "sig/ASN1_SCHEMA_CURSOR.md#val-insertcomponentbefore"
+    },
+    {
+     "kind": "val",
+     "name": "delete",
+     "spec": "val delete : cursor -> cursor option",
+     "doc": "`delete c` deletes the focused assignment or component, returning focus on its parent.\n\n",
+     "page": "sig/ASN1_SCHEMA_CURSOR.md#val-delete"
+    }
+   ]
+  },
+  "ASN1_SCHEMA_DOC": {
+   "doc": "Lossless byte-span-preserving Concrete Syntax Tree for surgical minimal-diff\nupdating of `.asn` / `.asn1` ASN.1 module definition files.\n\nPreserves every byte of `-- ... --` single-line comments, nested `/* ... */`\nblock comments, blank lines, alignment, and untouched assignments so\n`toString (parse s) = s` verbatim with zero edits.\n\n",
+   "page": "sig/ASN1_SCHEMA_DOC.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "doc",
+     "spec": "type doc",
+     "doc": "Immutable lossless `.asn` source file Concrete Syntax Tree.\n\n",
+     "page": "sig/ASN1_SCHEMA_DOC.md#type-doc"
+    },
+    {
+     "kind": "type",
+     "name": "diff_stats",
+     "spec": "type diff_stats = {\n  originalBytes : int,\n  emittedBytes : int,\n  untouchedBytes : int,\n  modifiedAssignments : int\n}",
+     "doc": "Summary of source preservation across surgical schema edits.\n\n",
+     "page": "sig/ASN1_SCHEMA_DOC.md#type-diff_stats"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> doc",
+     "doc": "`parse s` parses `.asn` source `s` into a lossless CST (`toString (parse s) = s`).\n\n",
+     "page": "sig/ASN1_SCHEMA_DOC.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "parseWith",
+     "spec": "val parseWith : Asn1Config.config -> string -> doc",
+     "doc": "`parseWith cfg s` parses `.asn` source `s` under `cfg`.\n\n",
+     "page": "sig/ASN1_SCHEMA_DOC.md#val-parsewith"
+    },
+    {
+     "kind": "val",
+     "name": "parseFile",
+     "spec": "val parseFile : Asn1Config.config -> string -> doc",
+     "doc": "`parseFile cfg path` parses `.asn` file `path` into a lossless CST.\n\n",
+     "page": "sig/ASN1_SCHEMA_DOC.md#val-parsefile"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : doc -> string",
+     "doc": "`toString d` emits the `.asn` source text (byte-identical when unedited).\n\n",
+     "page": "sig/ASN1_SCHEMA_DOC.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "modules",
+     "spec": "val modules : doc -> Asn1Schema.module_ast list",
+     "doc": "`modules d` projects the parsed `Asn1Schema.module_ast list` of `d`.\n\n",
+     "page": "sig/ASN1_SCHEMA_DOC.md#val-modules"
+    },
+    {
+     "kind": "val",
+     "name": "compile",
+     "spec": "val compile : Asn1Config.config -> doc -> Asn1Schema.schema",
+     "doc": "`compile cfg d` compiles `d` into a validated `Asn1Schema.schema`.\n\n",
+     "page": "sig/ASN1_SCHEMA_DOC.md#val-compile"
+    },
+    {
+     "kind": "val",
+     "name": "diffStats",
+     "spec": "val diffStats : doc -> diff_stats",
+     "doc": "`diffStats d` computes byte-preservation metrics relative to the parsed source.\n\n",
+     "page": "sig/ASN1_SCHEMA_DOC.md#val-diffstats"
+    },
+    {
+     "kind": "val",
+     "name": "setType",
+     "spec": "val setType : doc * string * string * Asn1Schema.asn_type -> doc",
+     "doc": "`setType (d, modName, typeName, newType)` replaces the RHS of `typeName`\npreserving its leading comments and surrounding assignments verbatim.\n\n",
+     "page": "sig/ASN1_SCHEMA_DOC.md#val-settype"
+    },
+    {
+     "kind": "val",
+     "name": "addType",
+     "spec": "val addType : doc * string * string * Asn1Schema.asn_type * string option -> doc",
+     "doc": "`addType (d, modName, typeName, typ, commentOpt)` appends a new type\nassignment inside `modName` matching surrounding indentation and line endings.\n\n",
+     "page": "sig/ASN1_SCHEMA_DOC.md#val-addtype"
+    },
+    {
+     "kind": "val",
+     "name": "removeAssignment",
+     "spec": "val removeAssignment : doc * string * string -> doc",
+     "doc": "`removeAssignment (d, modName, name)` removes type or value assignment `name`.\n\n",
+     "page": "sig/ASN1_SCHEMA_DOC.md#val-removeassignment"
+    },
+    {
+     "kind": "val",
+     "name": "setValue",
+     "spec": "val setValue : doc * string * string * Asn1Schema.asn_type * Asn1.value -> doc",
+     "doc": "`setValue (d, modName, valName, typ, v)` updates or adds a value assignment.\n\n",
+     "page": "sig/ASN1_SCHEMA_DOC.md#val-setvalue"
+    },
+    {
+     "kind": "val",
+     "name": "addField",
+     "spec": "val addField : doc * string * string * Asn1Schema.component -> doc",
+     "doc": "`addField (d, modName, typeName, comp)` appends a component to a `SEQUENCE`\nor `SET` type while keeping existing fields and their inline comments untouched.\n\n",
+     "page": "sig/ASN1_SCHEMA_DOC.md#val-addfield"
+    },
+    {
+     "kind": "val",
+     "name": "addExtensionField",
+     "spec": "val addExtensionField : doc * string * string * Asn1Schema.component -> doc",
+     "doc": "`addExtensionField (d, modName, typeName, comp)` appends an extension field\nafter `...` (inserting `...` if absent) in an extensible `SEQUENCE`/`SET`.\n\n",
+     "page": "sig/ASN1_SCHEMA_DOC.md#val-addextensionfield"
+    },
+    {
+     "kind": "val",
+     "name": "removeField",
+     "spec": "val removeField : doc * string * string * string -> doc",
+     "doc": "`removeField (d, modName, typeName, fieldName)` removes a `SEQUENCE`/`SET` field.\n\n",
+     "page": "sig/ASN1_SCHEMA_DOC.md#val-removefield"
+    },
+    {
+     "kind": "val",
+     "name": "addImport",
+     "spec": "val addImport : doc * string * string * string -> doc",
+     "doc": "`addImport (d, modName, fromModule, symbol)` adds `symbol` to `IMPORTS` in `modName`.\n\n",
+     "page": "sig/ASN1_SCHEMA_DOC.md#val-addimport"
+    },
+    {
+     "kind": "val",
+     "name": "setModuleTagging",
+     "spec": "val setModuleTagging : doc * string * Asn1Schema.default_tags -> doc",
+     "doc": "`setModuleTagging (d, modName, mode)` updates the module header's default tagging mode.\n\n",
+     "page": "sig/ASN1_SCHEMA_DOC.md#val-setmoduletagging"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : string * doc -> unit",
+     "doc": "`writeFile (path, d)` writes `d` atomically via sibling temp, `fsync`, and `rename`.\n\n",
+     "page": "sig/ASN1_SCHEMA_DOC.md#val-writefile"
+    },
+    {
+     "kind": "val",
+     "name": "updateFile",
+     "spec": "val updateFile : Asn1Config.config * string * (doc -> doc) -> diff_stats",
+     "doc": "`updateFile (cfg, path, f)` parses `.asn` `path`, applies `f`, and atomically commits.\n\n",
+     "page": "sig/ASN1_SCHEMA_DOC.md#val-updatefile"
+    }
+   ]
+  },
+  "ASN1_STREAM": {
+   "doc": "Constant-memory O(depth) streaming pull reader, pure 1-byte-chunk-invariant\npush decoder, streaming RFC 7468 PEM frame reader, and symmetric streaming\nTLV/CER writer for ITU-T X.690 BER, DER, and CER.\n\n",
+   "page": "sig/ASN1_STREAM.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "length_form",
+     "spec": "datatype length_form =\n    Definite of int\n  | Indefinite",
+     "doc": "Length encoding form recorded on each TLV header event.\n\n",
+     "page": "sig/ASN1_STREAM.md#type-length_form"
+    },
+    {
+     "kind": "datatype",
+     "name": "event",
+     "spec": "datatype event =\n    StartConstructed of {tag : Asn1Tag.tag, length : length_form, span : Asn1Pos.span}\n  | EndConstructed of {tag : Asn1Tag.tag, span : Asn1Pos.span}\n  | Primitive of {tag : Asn1Tag.tag, bytes : Word8Vector.vector, span : Asn1Pos.span}\n  | PrimitiveChunk of {tag : Asn1Tag.tag, bytes : Word8Vector.vector, final : bool, span : Asn1Pos.span}\n  | PemStart of {label : string, headers : (string * string) list, span : Asn1Pos.span}\n  | PemEnd of {label : string, span : Asn1Pos.span}",
+     "doc": "A streaming X.690 TLV or PEM framing event.\n\n",
+     "page": "sig/ASN1_STREAM.md#type-event"
+    },
+    {
+     "kind": "type",
+     "name": "reader",
+     "spec": "type reader",
+     "doc": "Pull reader holding O(depth) open container frames and a rolling byte window.\n\n",
+     "page": "sig/ASN1_STREAM.md#type-reader"
+    },
+    {
+     "kind": "type",
+     "name": "push_decoder",
+     "spec": "type push_decoder",
+     "doc": "Pure immutable incremental push decoder state.\n\n",
+     "page": "sig/ASN1_STREAM.md#type-push_decoder"
+    },
+    {
+     "kind": "type",
+     "name": "writer",
+     "spec": "type writer",
+     "doc": "Symmetric streaming TLV / CER / PEM writer.\n\n",
+     "page": "sig/ASN1_STREAM.md#type-writer"
+    },
+    {
+     "kind": "val",
+     "name": "fromBytes",
+     "spec": "val fromBytes : Asn1Config.config -> Word8Vector.vector -> reader",
+     "doc": "`fromBytes cfg bv` creates a streaming X.690 reader over `bv`.\n\n",
+     "page": "sig/ASN1_STREAM.md#val-frombytes"
+    },
+    {
+     "kind": "val",
+     "name": "fromBinStream",
+     "spec": "val fromBinStream : Asn1Config.config -> BinIO.instream -> reader",
+     "doc": "`fromBinStream cfg ins` creates a streaming reader over `BinIO.instream` (multi-value capable).\n\n",
+     "page": "sig/ASN1_STREAM.md#val-frombinstream"
+    },
+    {
+     "kind": "val",
+     "name": "fromChunks",
+     "spec": "val fromChunks : Asn1Config.config -> (unit -> Word8Vector.vector option) -> reader",
+     "doc": "`fromChunks cfg nextChunk` creates a streaming reader pulling byte chunks until `NONE`.\n\n",
+     "page": "sig/ASN1_STREAM.md#val-fromchunks"
+    },
+    {
+     "kind": "val",
+     "name": "fromPemStream",
+     "spec": "val fromPemStream : Asn1Config.config -> TextIO.instream -> reader",
+     "doc": "`fromPemStream cfg ins` streams a multi-block RFC 7468 PEM file in O(depth) memory.\n\nEmits `PemStart`, inner TLV events, and `PemEnd` without buffering entire blocks.\n\n",
+     "page": "sig/ASN1_STREAM.md#val-frompemstream"
+    },
+    {
+     "kind": "val",
+     "name": "next",
+     "spec": "val next : reader -> event option",
+     "doc": "`next r` pulls the next event from `r`, or `NONE` at clean EOF.\n\n**Raises** `Asn1Pos.Asn1Error` on malformed tag/length/EOC/PEM or limit breach.\n\n",
+     "page": "sig/ASN1_STREAM.md#val-next"
+    },
+    {
+     "kind": "val",
+     "name": "fold",
+     "spec": "val fold : (event * 'a -> 'a) -> 'a -> reader -> 'a",
+     "doc": "`fold f init r` folds all events of `r` strictly in O(depth) heap space.\n\n",
+     "page": "sig/ASN1_STREAM.md#val-fold"
+    },
+    {
+     "kind": "val",
+     "name": "app",
+     "spec": "val app : (event -> unit) -> reader -> unit",
+     "doc": "`app f r` visits every event of `r` in order.\n\n",
+     "page": "sig/ASN1_STREAM.md#val-app"
+    },
+    {
+     "kind": "val",
+     "name": "pushDecoder",
+     "spec": "val pushDecoder : Asn1Config.config -> push_decoder",
+     "doc": "`pushDecoder cfg` creates a fresh pure push decoder under `cfg`.\n\n",
+     "page": "sig/ASN1_STREAM.md#val-pushdecoder"
+    },
+    {
+     "kind": "val",
+     "name": "feed",
+     "spec": "val feed : push_decoder * Word8VectorSlice.slice -> event list * push_decoder",
+     "doc": "`feed (d, chunk)` consumes `chunk`, returning completed events and the next state.\n\n**Raises** `Asn1Pos.Asn1Error` on malformed tag/length/EOC or limit breach.\n\n",
+     "page": "sig/ASN1_STREAM.md#val-feed"
+    },
+    {
+     "kind": "val",
+     "name": "finishPush",
+     "spec": "val finishPush : push_decoder -> event list",
+     "doc": "`finishPush d` signals EOF and validates all open containers are cleanly closed.\n\n**Raises** `Asn1Pos.Asn1Error` on truncated TLV or unclosed container.\n\n",
+     "page": "sig/ASN1_STREAM.md#val-finishpush"
+    },
+    {
+     "kind": "val",
+     "name": "writerToSink",
+     "spec": "val writerToSink : Asn1Config.config -> (Word8Vector.vector -> unit) -> writer",
+     "doc": "`writerToSink cfg sink` creates a streaming writer emitting byte chunks to `sink`.\n\nIn `Cer` mode, automatically emits indefinite-length containers and 1000-octet string chunks.\n\n",
+     "page": "sig/ASN1_STREAM.md#val-writertosink"
+    },
+    {
+     "kind": "val",
+     "name": "writerToBinStream",
+     "spec": "val writerToBinStream : Asn1Config.config -> BinIO.outstream -> writer",
+     "doc": "`writerToBinStream cfg outs` creates a streaming writer targeting `BinIO.outstream`.\n\n",
+     "page": "sig/ASN1_STREAM.md#val-writertobinstream"
+    },
+    {
+     "kind": "val",
+     "name": "writeEvent",
+     "spec": "val writeEvent : writer * event -> unit",
+     "doc": "`writeEvent (w, ev)` writes event `ev` to `w`.\n\n**Raises** `Asn1Pos.Asn1Error` on unbalanced events or invalid DER/CER length.\n\n",
+     "page": "sig/ASN1_STREAM.md#val-writeevent"
+    },
+    {
+     "kind": "val",
+     "name": "finishWriter",
+     "spec": "val finishWriter : writer -> unit",
+     "doc": "`finishWriter w` validates balanced containers and flushes final output.\n\n**Raises** `Asn1Pos.Asn1Error` if any constructed container remains unclosed.\n\n",
+     "page": "sig/ASN1_STREAM.md#val-finishwriter"
+    }
+   ]
+  },
+  "ASN1_TAG": {
+   "doc": "ASN.1 tag classes, universal tag constants (ITU-T X.680 Table 1), canonical\nDER/PER tag ordering, and ITU-T X.690 short/long tag wire encoding.\n\n",
+   "page": "sig/ASN1_TAG.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "tag_class",
+     "spec": "datatype tag_class =\n    Universal\n  | Application\n  | Context\n  | Private",
+     "doc": "The four ITU-T X.680 tag classes in canonical DER/PER order.\n\n",
+     "page": "sig/ASN1_TAG.md#type-tag_class"
+    },
+    {
+     "kind": "datatype",
+     "name": "tag_mode",
+     "spec": "datatype tag_mode = Explicit | Implicit",
+     "doc": "Tagging mode in ASN.1 type definitions.\n\n",
+     "page": "sig/ASN1_TAG.md#type-tag_mode"
+    },
+    {
+     "kind": "type",
+     "name": "tag",
+     "spec": "type tag = {\n  tagClass : tag_class,\n  constructed : bool,\n  number : IntInf.int\n}",
+     "doc": "An ASN.1 tag identifying class, constructed bit, and arbitrary non-negative number.\n\n",
+     "page": "sig/ASN1_TAG.md#type-tag"
+    },
+    {
+     "kind": "val",
+     "name": "make",
+     "spec": "val make : tag_class * bool * int -> tag",
+     "doc": "`make (cls, constructed, n)` constructs a tag after verifying `n >= 0`.\n\n**Raises** `Asn1Pos.Asn1Error` (`Tag`) if `n < 0`.\n\n",
+     "page": "sig/ASN1_TAG.md#val-make"
+    },
+    {
+     "kind": "val",
+     "name": "makeInf",
+     "spec": "val makeInf : tag_class * bool * IntInf.int -> tag",
+     "doc": "`makeInf (cls, constructed, n)` constructs a tag with arbitrary-precision `n >= 0`.\n\n**Raises** `Asn1Pos.Asn1Error` (`Tag`) if `n < 0`.\n\n",
+     "page": "sig/ASN1_TAG.md#val-makeinf"
+    },
+    {
+     "kind": "val",
+     "name": "context",
+     "spec": "val context : bool * int -> tag",
+     "doc": "`context (constructed, n)` builds a context-specific tag `[n]`.\n\n",
+     "page": "sig/ASN1_TAG.md#val-context"
+    },
+    {
+     "kind": "val",
+     "name": "application",
+     "spec": "val application : bool * int -> tag",
+     "doc": "`application (constructed, n)` builds an application tag `[APPLICATION n]`.\n\n",
+     "page": "sig/ASN1_TAG.md#val-application"
+    },
+    {
+     "kind": "val",
+     "name": "privateTag",
+     "spec": "val privateTag : bool * int -> tag",
+     "doc": "`privateTag (constructed, n)` builds a private tag `[PRIVATE n]`.\n\n",
+     "page": "sig/ASN1_TAG.md#val-privatetag"
+    },
+    {
+     "kind": "val",
+     "name": "boolTag",
+     "spec": "val boolTag : tag",
+     "doc": "Universal tag 1 (`BOOLEAN`, primitive).\n\n",
+     "page": "sig/ASN1_TAG.md#val-booltag"
+    },
+    {
+     "kind": "val",
+     "name": "integerTag",
+     "spec": "val integerTag : tag",
+     "doc": "Universal tag 2 (`INTEGER`, primitive).\n\n",
+     "page": "sig/ASN1_TAG.md#val-integertag"
+    },
+    {
+     "kind": "val",
+     "name": "bitStringTag",
+     "spec": "val bitStringTag : tag",
+     "doc": "Universal tag 3 (`BIT STRING`, primitive).\n\n",
+     "page": "sig/ASN1_TAG.md#val-bitstringtag"
+    },
+    {
+     "kind": "val",
+     "name": "octetStringTag",
+     "spec": "val octetStringTag : tag",
+     "doc": "Universal tag 4 (`OCTET STRING`, primitive).\n\n",
+     "page": "sig/ASN1_TAG.md#val-octetstringtag"
+    },
+    {
+     "kind": "val",
+     "name": "nullTag",
+     "spec": "val nullTag : tag",
+     "doc": "Universal tag 5 (`NULL`, primitive).\n\n",
+     "page": "sig/ASN1_TAG.md#val-nulltag"
+    },
+    {
+     "kind": "val",
+     "name": "oidTag",
+     "spec": "val oidTag : tag",
+     "doc": "Universal tag 6 (`OBJECT IDENTIFIER`, primitive).\n\n",
+     "page": "sig/ASN1_TAG.md#val-oidtag"
+    },
+    {
+     "kind": "val",
+     "name": "objectDescriptorTag",
+     "spec": "val objectDescriptorTag : tag",
+     "doc": "Universal tag 7 (`ObjectDescriptor`, primitive).\n\n",
+     "page": "sig/ASN1_TAG.md#val-objectdescriptortag"
+    },
+    {
+     "kind": "val",
+     "name": "externalTag",
+     "spec": "val externalTag : tag",
+     "doc": "Universal tag 8 (`EXTERNAL`, constructed).\n\n",
+     "page": "sig/ASN1_TAG.md#val-externaltag"
+    },
+    {
+     "kind": "val",
+     "name": "realTag",
+     "spec": "val realTag : tag",
+     "doc": "Universal tag 9 (`REAL`, primitive).\n\n",
+     "page": "sig/ASN1_TAG.md#val-realtag"
+    },
+    {
+     "kind": "val",
+     "name": "enumeratedTag",
+     "spec": "val enumeratedTag : tag",
+     "doc": "Universal tag 10 (`ENUMERATED`, primitive).\n\n",
+     "page": "sig/ASN1_TAG.md#val-enumeratedtag"
+    },
+    {
+     "kind": "val",
+     "name": "embeddedPdvTag",
+     "spec": "val embeddedPdvTag : tag",
+     "doc": "Universal tag 11 (`EMBEDDED PDV`, constructed).\n\n",
+     "page": "sig/ASN1_TAG.md#val-embeddedpdvtag"
+    },
+    {
+     "kind": "val",
+     "name": "utf8StringTag",
+     "spec": "val utf8StringTag : tag",
+     "doc": "Universal tag 12 (`UTF8String`, primitive).\n\n",
+     "page": "sig/ASN1_TAG.md#val-utf8stringtag"
+    },
+    {
+     "kind": "val",
+     "name": "relOidTag",
+     "spec": "val relOidTag : tag",
+     "doc": "Universal tag 13 (`RELATIVE-OID`, primitive).\n\n",
+     "page": "sig/ASN1_TAG.md#val-reloidtag"
+    },
+    {
+     "kind": "val",
+     "name": "timeTag",
+     "spec": "val timeTag : tag",
+     "doc": "Universal tag 14 (`TIME`, primitive).\n\n",
+     "page": "sig/ASN1_TAG.md#val-timetag"
+    },
+    {
+     "kind": "val",
+     "name": "sequenceTag",
+     "spec": "val sequenceTag : tag",
+     "doc": "Universal tag 16 (`SEQUENCE` / `SEQUENCE OF`, constructed).\n\n",
+     "page": "sig/ASN1_TAG.md#val-sequencetag"
+    },
+    {
+     "kind": "val",
+     "name": "setTag",
+     "spec": "val setTag : tag",
+     "doc": "Universal tag 17 (`SET` / `SET OF`, constructed).\n\n",
+     "page": "sig/ASN1_TAG.md#val-settag"
+    },
+    {
+     "kind": "val",
+     "name": "numericStringTag",
+     "spec": "val numericStringTag : tag",
+     "doc": "Universal tag 18 (`NumericString`, primitive).\n\n",
+     "page": "sig/ASN1_TAG.md#val-numericstringtag"
+    },
+    {
+     "kind": "val",
+     "name": "printableStringTag",
+     "spec": "val printableStringTag : tag",
+     "doc": "Universal tag 19 (`PrintableString`, primitive).\n\n",
+     "page": "sig/ASN1_TAG.md#val-printablestringtag"
+    },
+    {
+     "kind": "val",
+     "name": "teletexStringTag",
+     "spec": "val teletexStringTag : tag",
+     "doc": "Universal tag 20 (`TeletexString` / `T61String`, primitive).\n\n",
+     "page": "sig/ASN1_TAG.md#val-teletexstringtag"
+    },
+    {
+     "kind": "val",
+     "name": "videotexStringTag",
+     "spec": "val videotexStringTag : tag",
+     "doc": "Universal tag 21 (`VideotexString`, primitive).\n\n",
+     "page": "sig/ASN1_TAG.md#val-videotexstringtag"
+    },
+    {
+     "kind": "val",
+     "name": "ia5StringTag",
+     "spec": "val ia5StringTag : tag",
+     "doc": "Universal tag 22 (`IA5String`, primitive).\n\n",
+     "page": "sig/ASN1_TAG.md#val-ia5stringtag"
+    },
+    {
+     "kind": "val",
+     "name": "utcTimeTag",
+     "spec": "val utcTimeTag : tag",
+     "doc": "Universal tag 23 (`UTCTime`, primitive).\n\n",
+     "page": "sig/ASN1_TAG.md#val-utctimetag"
+    },
+    {
+     "kind": "val",
+     "name": "generalizedTimeTag",
+     "spec": "val generalizedTimeTag : tag",
+     "doc": "Universal tag 24 (`GeneralizedTime`, primitive).\n\n",
+     "page": "sig/ASN1_TAG.md#val-generalizedtimetag"
+    },
+    {
+     "kind": "val",
+     "name": "graphicStringTag",
+     "spec": "val graphicStringTag : tag",
+     "doc": "Universal tag 25 (`GraphicString`, primitive).\n\n",
+     "page": "sig/ASN1_TAG.md#val-graphicstringtag"
+    },
+    {
+     "kind": "val",
+     "name": "visibleStringTag",
+     "spec": "val visibleStringTag : tag",
+     "doc": "Universal tag 26 (`VisibleString` / `ISO646String`, primitive).\n\n",
+     "page": "sig/ASN1_TAG.md#val-visiblestringtag"
+    },
+    {
+     "kind": "val",
+     "name": "generalStringTag",
+     "spec": "val generalStringTag : tag",
+     "doc": "Universal tag 27 (`GeneralString`, primitive).\n\n",
+     "page": "sig/ASN1_TAG.md#val-generalstringtag"
+    },
+    {
+     "kind": "val",
+     "name": "universalStringTag",
+     "spec": "val universalStringTag : tag",
+     "doc": "Universal tag 28 (`UniversalString`, primitive).\n\n",
+     "page": "sig/ASN1_TAG.md#val-universalstringtag"
+    },
+    {
+     "kind": "val",
+     "name": "characterStringTag",
+     "spec": "val characterStringTag : tag",
+     "doc": "Universal tag 29 (`CHARACTER STRING`, constructed).\n\n",
+     "page": "sig/ASN1_TAG.md#val-characterstringtag"
+    },
+    {
+     "kind": "val",
+     "name": "bmpStringTag",
+     "spec": "val bmpStringTag : tag",
+     "doc": "Universal tag 30 (`BMPString`, primitive).\n\n",
+     "page": "sig/ASN1_TAG.md#val-bmpstringtag"
+    },
+    {
+     "kind": "val",
+     "name": "dateTag",
+     "spec": "val dateTag : tag",
+     "doc": "Universal tag 31 (`DATE`, primitive).\n\n",
+     "page": "sig/ASN1_TAG.md#val-datetag"
+    },
+    {
+     "kind": "val",
+     "name": "timeOfDayTag",
+     "spec": "val timeOfDayTag : tag",
+     "doc": "Universal tag 32 (`TIME-OF-DAY`, primitive).\n\n",
+     "page": "sig/ASN1_TAG.md#val-timeofdaytag"
+    },
+    {
+     "kind": "val",
+     "name": "dateTimeTag",
+     "spec": "val dateTimeTag : tag",
+     "doc": "Universal tag 33 (`DATE-TIME`, primitive).\n\n",
+     "page": "sig/ASN1_TAG.md#val-datetimetag"
+    },
+    {
+     "kind": "val",
+     "name": "durationTag",
+     "spec": "val durationTag : tag",
+     "doc": "Universal tag 34 (`DURATION`, primitive).\n\n",
+     "page": "sig/ASN1_TAG.md#val-durationtag"
+    },
+    {
+     "kind": "val",
+     "name": "sameIdentity",
+     "spec": "val sameIdentity : tag * tag -> bool",
+     "doc": "`sameIdentity (a, b)` tests equality of `(tagClass, number)` ignoring `constructed`.\n\n",
+     "page": "sig/ASN1_TAG.md#val-sameidentity"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : tag * tag -> bool",
+     "doc": "`equal (a, b)` tests exact equality of class, constructed bit, and number.\n\n",
+     "page": "sig/ASN1_TAG.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "compareCanonical",
+     "spec": "val compareCanonical : tag * tag -> order",
+     "doc": "`compareCanonical (a, b)` orders tags per X.690 section 6.4 / 11.5:\n`Universal < Application < Context < Private`, then ascending `number`.\n\n",
+     "page": "sig/ASN1_TAG.md#val-comparecanonical"
+    },
+    {
+     "kind": "val",
+     "name": "encodeTag",
+     "spec": "val encodeTag : tag -> Word8Vector.vector",
+     "doc": "`encodeTag t` encodes `t` in minimal ITU-T X.690 short or long form.\n\n**Example** `Word8Vector.sub (Asn1Tag.encodeTag Asn1Tag.sequenceTag, 0) = 0wx30`\n\n",
+     "page": "sig/ASN1_TAG.md#val-encodetag"
+    },
+    {
+     "kind": "val",
+     "name": "decodeTag",
+     "spec": "val decodeTag : Word8Vector.vector * int -> tag * int",
+     "doc": "`decodeTag (bytes, offset)` decodes an X.690 tag starting at `offset`,\nreturning `(tag, nextOffset)`. Rejects non-minimal long forms and leading `0x80`.\n\n**Raises** `Asn1Pos.Asn1Error` (`Tag`) on truncation or invalid tag octets.\n\n",
+     "page": "sig/ASN1_TAG.md#val-decodetag"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : tag -> string",
+     "doc": "`toString t` formats `t` for diagnostics (for example `\"UNIVERSAL 16 (SEQUENCE)\"`\nor `\"[0] CONSTRUCTED\"`).\n\n",
+     "page": "sig/ASN1_TAG.md#val-tostring"
+    }
+   ]
+  },
+  "ASN1_TIME": {
+   "doc": "Strict ITU-T X.690 `UTCTime`, `GeneralizedTime`, and ITU-T X.680:2008+\n`TIME`, `DATE`, `TIME-OF-DAY`, `DATE-TIME`, and `DURATION` codecs bridged\ndirectly to `lib/calendar`.\n\n",
+   "page": "sig/ASN1_TIME.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "zone",
+     "spec": "datatype zone =\n    Utc\n  | OffsetMinutes of int\n  | Local",
+     "doc": "Time zone offset representation preserved for BER round-tripping.\n\n",
+     "page": "sig/ASN1_TIME.md#type-zone"
+    },
+    {
+     "kind": "type",
+     "name": "utc_time",
+     "spec": "type utc_time = {\n  date : CivilDate.t,\n  time : TimeOfDay.t,\n  hasSeconds : bool,\n  zone : zone\n}",
+     "doc": "Decoded `UTCTime` bridged to `lib/calendar`.\n\n",
+     "page": "sig/ASN1_TIME.md#type-utc_time"
+    },
+    {
+     "kind": "type",
+     "name": "generalized_time",
+     "spec": "type generalized_time = {\n  date : CivilDate.t,\n  time : TimeOfDay.t,\n  fracDigits : string option,\n  zone : zone\n}",
+     "doc": "Decoded `GeneralizedTime` bridged to `lib/calendar`.\n\n",
+     "page": "sig/ASN1_TIME.md#type-generalized_time"
+    },
+    {
+     "kind": "val",
+     "name": "parseUtcTime",
+     "spec": "val parseUtcTime : Asn1Config.config -> string -> utc_time",
+     "doc": "`parseUtcTime cfg s` parses a `UTCTime` string under `cfg` (enforcing DER\nseconds + `Z` when `rule = Der | Cer`, using `utcTimePivot` for 2-digit years).\n\n**Raises** `Asn1Pos.Asn1Error` (`Content` or `Canonical`) on invalid syntax or date.\n\n**Example** `CivilDate.toYmd (#date (Asn1Time.parseUtcTime Asn1Config.der \"261212103000Z\")) = {year = 2026, month = 12, day = 12}`\n\n",
+     "page": "sig/ASN1_TIME.md#val-parseutctime"
+    },
+    {
+     "kind": "val",
+     "name": "formatUtcTimeDer",
+     "spec": "val formatUtcTimeDer : utc_time -> string",
+     "doc": "`formatUtcTimeDer u` formats `u` in strict canonical DER `YYMMDDhhmmssZ` UTC form.\n\n**Raises** `Asn1Pos.Asn1Error` (`Serialization`) if the UTC year falls outside 1950..2049.\n\n",
+     "page": "sig/ASN1_TIME.md#val-formatutctimeder"
+    },
+    {
+     "kind": "val",
+     "name": "formatUtcTimeBer",
+     "spec": "val formatUtcTimeBer : utc_time -> string",
+     "doc": "`formatUtcTimeBer u` formats `u` preserving `hasSeconds` and `zone`.\n\n",
+     "page": "sig/ASN1_TIME.md#val-formatutctimeber"
+    },
+    {
+     "kind": "val",
+     "name": "utcTimeFromInstant",
+     "spec": "val utcTimeFromInstant : DateTime.instant -> utc_time",
+     "doc": "`utcTimeFromInstant inst` constructs a canonical UTC `utc_time` from a `DateTime.instant`.\n\n",
+     "page": "sig/ASN1_TIME.md#val-utctimefrominstant"
+    },
+    {
+     "kind": "val",
+     "name": "utcTimeToInstant",
+     "spec": "val utcTimeToInstant : utc_time -> DateTime.instant",
+     "doc": "`utcTimeToInstant u` converts `u` to an exact `lib/calendar` `DateTime.instant`.\n\n",
+     "page": "sig/ASN1_TIME.md#val-utctimetoinstant"
+    },
+    {
+     "kind": "val",
+     "name": "parseGeneralizedTime",
+     "spec": "val parseGeneralizedTime : Asn1Config.config -> string -> generalized_time",
+     "doc": "`parseGeneralizedTime cfg s` parses a `GeneralizedTime` string under `cfg`\n(enforcing DER `YYYYMMDDhhmmss[.f...]Z` with no trailing fractional zeros).\n\n**Raises** `Asn1Pos.Asn1Error` (`Content` or `Canonical`) on invalid syntax or non-DER form.\n\n",
+     "page": "sig/ASN1_TIME.md#val-parsegeneralizedtime"
+    },
+    {
+     "kind": "val",
+     "name": "formatGeneralizedTimeDer",
+     "spec": "val formatGeneralizedTimeDer : generalized_time -> string",
+     "doc": "`formatGeneralizedTimeDer g` formats `g` in strict canonical DER `YYYYMMDDhhmmss[.f...]Z`.\n\n**Raises** `Asn1Pos.Asn1Error` (`Serialization`) if `zone = Local` or year outside `0000..9999`.\n\n",
+     "page": "sig/ASN1_TIME.md#val-formatgeneralizedtimeder"
+    },
+    {
+     "kind": "val",
+     "name": "formatGeneralizedTimeBer",
+     "spec": "val formatGeneralizedTimeBer : generalized_time -> string",
+     "doc": "`formatGeneralizedTimeBer g` formats `g` preserving `zone` and precision.\n\n",
+     "page": "sig/ASN1_TIME.md#val-formatgeneralizedtimeber"
+    },
+    {
+     "kind": "val",
+     "name": "generalizedTimeFromInstant",
+     "spec": "val generalizedTimeFromInstant : DateTime.instant -> generalized_time",
+     "doc": "`generalizedTimeFromInstant inst` constructs a canonical UTC `generalized_time`.\n\n",
+     "page": "sig/ASN1_TIME.md#val-generalizedtimefrominstant"
+    },
+    {
+     "kind": "val",
+     "name": "generalizedTimeToInstant",
+     "spec": "val generalizedTimeToInstant : generalized_time -> DateTime.instant option",
+     "doc": "`generalizedTimeToInstant g` converts `g` to `SOME instant`, or `NONE` if `zone = Local`.\n\n",
+     "page": "sig/ASN1_TIME.md#val-generalizedtimetoinstant"
+    },
+    {
+     "kind": "val",
+     "name": "generalizedTimeToPlain",
+     "spec": "val generalizedTimeToPlain : generalized_time -> DateTime.plain",
+     "doc": "`generalizedTimeToPlain g` projects the wall-clock `DateTime.plain` of `g`.\n\n",
+     "page": "sig/ASN1_TIME.md#val-generalizedtimetoplain"
+    },
+    {
+     "kind": "val",
+     "name": "parseDate",
+     "spec": "val parseDate : string -> CivilDate.t",
+     "doc": "`parseDate s` parses an X.680 `DATE` (`YYYY-MM-DD`) into `CivilDate.t`.\n\n**Raises** `Asn1Pos.Asn1Error` (`Content`) on invalid syntax or date.\n\n",
+     "page": "sig/ASN1_TIME.md#val-parsedate"
+    },
+    {
+     "kind": "val",
+     "name": "formatDate",
+     "spec": "val formatDate : CivilDate.t -> string",
+     "doc": "`formatDate d` formats `d` as X.680 `DATE` (`YYYY-MM-DD`).\n\n",
+     "page": "sig/ASN1_TIME.md#val-formatdate"
+    },
+    {
+     "kind": "val",
+     "name": "parseTimeOfDay",
+     "spec": "val parseTimeOfDay : string -> TimeOfDay.t",
+     "doc": "`parseTimeOfDay s` parses an X.680 `TIME-OF-DAY` (`HH:MM:SS[.fff]`) into `TimeOfDay.t`.\n\n**Raises** `Asn1Pos.Asn1Error` (`Content`) on invalid syntax or time.\n\n",
+     "page": "sig/ASN1_TIME.md#val-parsetimeofday"
+    },
+    {
+     "kind": "val",
+     "name": "formatTimeOfDay",
+     "spec": "val formatTimeOfDay : TimeOfDay.t -> string",
+     "doc": "`formatTimeOfDay t` formats `t` as X.680 `TIME-OF-DAY`.\n\n",
+     "page": "sig/ASN1_TIME.md#val-formattimeofday"
+    },
+    {
+     "kind": "val",
+     "name": "parseDateTime",
+     "spec": "val parseDateTime : string -> DateTime.plain",
+     "doc": "`parseDateTime s` parses an X.680 `DATE-TIME` (`YYYY-MM-DDTHH:MM:SS[.fff]`) into `DateTime.plain`.\n\n**Raises** `Asn1Pos.Asn1Error` (`Content`) on invalid syntax.\n\n",
+     "page": "sig/ASN1_TIME.md#val-parsedatetime"
+    },
+    {
+     "kind": "val",
+     "name": "formatDateTime",
+     "spec": "val formatDateTime : DateTime.plain -> string",
+     "doc": "`formatDateTime p` formats `p` as X.680 `DATE-TIME`.\n\n",
+     "page": "sig/ASN1_TIME.md#val-formatdatetime"
+    },
+    {
+     "kind": "val",
+     "name": "parseDuration",
+     "spec": "val parseDuration : string -> DateTime.duration",
+     "doc": "`parseDuration s` parses an X.680 `DURATION` (ISO 8601 `P...`) into `DateTime.duration`.\n\n**Raises** `Asn1Pos.Asn1Error` (`Content`) on invalid duration syntax.\n\n",
+     "page": "sig/ASN1_TIME.md#val-parseduration"
+    },
+    {
+     "kind": "val",
+     "name": "formatDuration",
+     "spec": "val formatDuration : DateTime.duration -> string",
+     "doc": "`formatDuration d` formats `d` as ISO 8601 `DURATION`.\n\n",
+     "page": "sig/ASN1_TIME.md#val-formatduration"
+    },
+    {
+     "kind": "val",
+     "name": "compareUtcTime",
+     "spec": "val compareUtcTime : utc_time * utc_time -> order",
+     "doc": "`compareUtcTime (a, b)` orders two `utc_time` values chronologically.\n\n",
+     "page": "sig/ASN1_TIME.md#val-compareutctime"
+    },
+    {
+     "kind": "val",
+     "name": "compareGeneralizedTime",
+     "spec": "val compareGeneralizedTime : generalized_time * generalized_time -> order",
+     "doc": "`compareGeneralizedTime (a, b)` orders two `generalized_time` values deterministically.\n\n",
+     "page": "sig/ASN1_TIME.md#val-comparegeneralizedtime"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Asn1": "ASN1",
+  "Asn1Build": "ASN1_BUILD",
+  "Asn1Codec": "ASN1_CODEC",
+  "Asn1Config": "ASN1_CONFIG",
+  "Asn1Cursor": "ASN1_CURSOR",
+  "Asn1Doc": "ASN1_DOC",
+  "Asn1Oid": "ASN1_OID",
+  "Asn1Path": "ASN1_PATH",
+  "Asn1Pos": "ASN1_POS",
+  "Asn1Schema": "ASN1_SCHEMA",
+  "Asn1SchemaCursor": "ASN1_SCHEMA_CURSOR",
+  "Asn1SchemaDoc": "ASN1_SCHEMA_DOC",
+  "Asn1Stream": "ASN1_STREAM",
+  "Asn1Tag": "ASN1_TAG",
+  "Asn1Time": "ASN1_TIME"
+ }
+}

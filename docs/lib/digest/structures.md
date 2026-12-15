@@ -14,8 +14,11 @@ the signature names and no others.
 
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
-| [`Hex`](str/Hex.md) | :> | [`HEX`](sig/HEX.md) |  |  | [lib/digest/hex.sml](../../../lib/digest/hex.sml) |
+| [`ConstantTime`](str/ConstantTime.md) | :> | [`CONSTANT_TIME`](sig/CONSTANT_TIME.md) |  |  | [lib/digest/constant\_time.sml](../../../lib/digest/constant_time.sml) |
+| [`Fnv1a`](str/Fnv1a.md) | :> | [`FNV1A`](sig/FNV1A.md) |  |  | [lib/digest/fnv1a.sml](../../../lib/digest/fnv1a.sml) |
+| [`HmacMd5`](str/HmacMd5.md) | : | [`HMAC`](sig/HMAC.md) |  | an application of `HmacFn` | [lib/digest/hmac\_fn.sml](../../../lib/digest/hmac_fn.sml) |
 | [`HmacSha256`](str/HmacSha256.md) | : | [`HMAC`](sig/HMAC.md) |  | an application of `HmacFn` | [lib/digest/hmac\_fn.sml](../../../lib/digest/hmac_fn.sml) |
+| [`Md5`](str/Md5.md) | :> | [`DIGEST`](sig/DIGEST.md) |  |  | [lib/digest/md5.sml](../../../lib/digest/md5.sml) |
 | [`Murmur2`](str/Murmur2.md) | :> | [`MURMUR2`](sig/MURMUR2.md) |  |  | [lib/digest/murmur2.sml](../../../lib/digest/murmur2.sml) |
 | [`Sha256`](str/Sha256.md) | :> | [`DIGEST`](sig/DIGEST.md) |  |  | [lib/digest/sha256.sml](../../../lib/digest/sha256.sml) |
 

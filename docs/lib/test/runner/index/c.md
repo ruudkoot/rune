@@ -1,12 +1,15 @@
 # Index: C
 
-[Overview](../README.md) &middot; [a](a.md) **c** [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [j](j.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [q](q.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) **c** [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [q](q.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md)
 
 - `Cancelled` (con): [SUPERVISOR](../sig/SUPERVISOR.md#con-cancelled)
 - `capability` (type): [REQUIREMENTS](../sig/REQUIREMENTS.md#type-capability)
 - `Capped` (con): [SUPERVISOR](../sig/SUPERVISOR.md#con-capped)
+- `Check` (con): [LEVELS](../sig/LEVELS.md#con-check)
+- `check` (val): [COMPONENTS](../sig/COMPONENTS.md#val-check)
 - `command` (type): [RUN](../sig/RUN.md#type-command), [SUPERVISOR](../sig/SUPERVISOR.md#type-command)
-- `cost` (val): [HISTORY](../sig/HISTORY.md#val-cost)
+- `cost` (val): [HISTORY](../sig/HISTORY.md#val-cost), [LEVELS](../sig/LEVELS.md#val-cost)
+- `criticalPath` (val): [COSTS](../sig/COSTS.md#val-criticalpath)
 
 ---
 

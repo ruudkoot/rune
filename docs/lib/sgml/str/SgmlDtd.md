@@ -1,0 +1,62 @@
+# structure SgmlDtd
+
+[SGML](../README.md) &rsaquo; XML and Web &rsaquo; [Structures](../structures.md) &rsaquo; **SgmlDtd**
+
+|  |  |
+| --- | --- |
+| Signature | [`SGML_DTD`](../sig/SGML_DTD.md) |
+| Status | required |
+| Members | 32 |
+| Tests | not listed |
+| Source | [lib/sgml/sgml\_dtd.sml](../../../../lib/sgml/sgml_dtd.sml) |
+
+## Synopsis
+
+```sml
+structure SgmlDtd : SGML_DTD
+```
+
+Full ISO 8879 DTD &amp; LPD representation and standalone compilation.
+
+## Members
+
+What each means is on [`SGML_DTD`](../sig/SGML_DTD.md); the types are this structure's own.
+
+|  | Member | Is |
+| --- | --- | --- |
+| type | [`attr_decl`](../sig/SGML_DTD.md#type-attr_decl) | `{attrType : attr_type, default : default_decl, name : string}` |
+| datatype | [`attr_type`](../sig/SGML_DTD.md#type-attr_type) | `CData` &#124; `Entity` &#124; `Entities` &#124; `Id` &#124; `IdRef` &#124; `IdRefs` &#124; `Name` &#124; `Names` &#124; `Nmtoken` &#124; `Nmtokens` &#124; `Number` &#124; `Numbers` &#124; `Nutoken` &#124; `Nutokens` &#124; `NotationAttr` &#124; `NameTokenGroup` &#124; `DataNotation` |
+| datatype | [`content_particle`](../sig/SGML_DTD.md#type-content_particle) | `PcDataCp` &#124; `NameCp` &#124; `DataTagCp` &#124; `SeqCp` &#124; `ChoiceCp` &#124; `AndCp` &#124; `OptCp` &#124; `StarCp` &#124; `PlusCp` |
+| datatype | [`content_spec`](../sig/SGML_DTD.md#type-content_spec) | `EmptySpec` &#124; `AnySpec` &#124; `CDataSpec` &#124; `RCDataSpec` &#124; `ModelSpec` |
+| datatype | [`default_decl`](../sig/SGML_DTD.md#type-default_decl) | `Required` &#124; `Implied` &#124; `Current` &#124; `ConRef` &#124; `Default` &#124; `Fixed` |
+| type | [`dtd`](../sig/SGML_DTD.md#type-dtd) | *a type of its own* |
+| type | [`element_decl`](../sig/SGML_DTD.md#type-element_decl) | `{content : content_spec, endMin : tag_min, gi : string, rankStem : string option, rankSuffix : string option, startMin : tag_min}` |
+| type | [`entity_decl`](../sig/SGML_DTD.md#type-entity_decl) | `{isDefault : bool, isParameter : bool, name : string, value : entity_value}` |
+| datatype | [`entity_value`](../sig/SGML_DTD.md#type-entity_value) | `InternalEntity` &#124; `ExternalEntity` |
+| datatype | [`external_entity_kind`](../sig/SGML_DTD.md#type-external_entity_kind) | `ParsedExternal` &#124; `NDataExternal` &#124; `CDataExternal` &#124; `SDataExternal` &#124; `SubdocExternal` |
+| type | [`external_id`](../sig/SGML_DTD.md#type-external_id) | `{publicId : string option, systemId : string option}` |
+| datatype | [`internal_entity_kind`](../sig/SGML_DTD.md#type-internal_entity_kind) | `GeneralText` &#124; `CDataEntity` &#124; `SDataEntity` &#124; `PIEntity` &#124; `StartTagEntity` &#124; `EndTagEntity` &#124; `MSEntity` &#124; `MDEntity` |
+| datatype | [`link_kind`](../sig/SGML_DTD.md#type-link_kind) | `SimpleLink` &#124; `ImplicitLink` &#124; `ExplicitLink` |
+| type | [`link_rule`](../sig/SGML_DTD.md#type-link_rule) | `{linkAttrs : (string * string) list, postLinkSet : string option, resultGi : string option, sourceGi : string}` |
+| type | [`linktype_decl`](../sig/SGML_DTD.md#type-linktype_decl) | `{attlists : (string * attr_decl list) list, idLinks : (string * link_rule list) list, kind : link_kind, linkSets : (string * link_rule list) list, name : string}` |
+| type | [`notation_decl`](../sig/SGML_DTD.md#type-notation_decl) | `{dataAttrDecls : attr_decl list, name : string, publicId : string option, systemId : string option}` |
+| type | [`shortref_map`](../sig/SGML_DTD.md#type-shortref_map) | `{mappings : (string * string) list, name : string}` |
+| datatype | [`tag_min`](../sig/SGML_DTD.md#type-tag_min) | `RequiredTag` &#124; `OmissibleTag` |
+| val | [`attlistOf`](../sig/SGML_DTD.md#val-attlistof) | `dtd * string -> attr_decl list` |
+| val | [`capacityTotals`](../sig/SGML_DTD.md#val-capacitytotals) | `dtd -> (string * int) list` |
+| val | [`defaultEntity`](../sig/SGML_DTD.md#val-defaultentity) | `dtd -> entity_decl option` |
+| val | [`doctypeName`](../sig/SGML_DTD.md#val-doctypename) | `dtd -> string option` |
+| val | [`elements`](../sig/SGML_DTD.md#val-elements) | `dtd -> element_decl list` |
+| val | [`empty`](../sig/SGML_DTD.md#val-empty) | `dtd` |
+| val | [`generalEntities`](../sig/SGML_DTD.md#val-generalentities) | `dtd -> entity_decl list` |
+| val | [`linktypes`](../sig/SGML_DTD.md#val-linktypes) | `dtd -> linktype_decl list` |
+| val | [`lookupElement`](../sig/SGML_DTD.md#val-lookupelement) | `dtd * string -> element_decl option` |
+| val | [`notations`](../sig/SGML_DTD.md#val-notations) | `dtd -> notation_decl list` |
+| val | [`parameterEntities`](../sig/SGML_DTD.md#val-parameterentities) | `dtd -> entity_decl list` |
+| val | [`parseDtd`](../sig/SGML_DTD.md#val-parsedtd) | `SgmlConfig.config -> string -> dtd` |
+| val | [`shortrefMaps`](../sig/SGML_DTD.md#val-shortrefmaps) | `dtd -> shortref_map list` |
+| val | [`useMapOf`](../sig/SGML_DTD.md#val-usemapof) | `dtd * string -> string option` |
+
+---
+
+<sub>Generated by runedoc from lib/sgml/sgml\_dtd.sml; do not edit.</sub>

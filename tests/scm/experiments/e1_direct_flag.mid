@@ -1,0 +1,291 @@
+(* Experiment E1d: Selective Direct-Style with global error-flag check
+   (exception-handler-safe direct calls returning scm directly + checking errFlag).
+   Used with E1a/E1b/E1c to settle D19. *)
+
+(datatype scm ()
+  (0 "Nil")
+  (1 "Bool" : bool)
+  (2 "Fix" : int)
+  (3 "Pair" : scm ref * scm ref))
+
+(val gNil : scm (return (con0 0 : scm)))
+(val gErrFlag : bool ref (return (prim ref_new (con0 0 : bool) : bool -> bool ref)))
+(val gErrVal : scm ref (return (prim ref_new gNil : scm -> scm ref)))
+
+(funs
+  (fn gmkPair ((vpA : scm) (vpD : scm)) : scm "mk_pair"
+    (let (vpRA : scm ref) (prim ref_new vpA : scm -> scm ref)
+    (let (vpRD : scm ref) (prim ref_new vpD : scm -> scm ref)
+    (let (vpT : scm ref * scm ref) (tuple vpRA vpRD)
+    (return (con 3 vpT : scm))))))
+
+  (fn gcar ((vcP : scm)) : scm "car"
+    (case vcP
+      (3 (let (vcT : scm ref * scm ref) (decon 3 vcP : scm)
+         (let (vcR : scm ref) (select 0 vcT)
+         (return (prim ref_get vcR : scm ref -> scm)))))
+      (else (return gNil))))
+
+  (fn gcdr ((vdP : scm)) : scm "cdr"
+    (case vdP
+      (3 (let (vdT : scm ref * scm ref) (decon 3 vdP : scm)
+         (let (vdR : scm ref) (select 1 vdT)
+         (return (prim ref_get vdR : scm ref -> scm)))))
+      (else (return gNil))))
+
+  (fn gtoInt ((viV : scm)) : int "to_int"
+    (case viV
+      (2 (return (decon 2 viV : scm)))
+      (else (return 0))))
+
+  (* tak_flag(x, y, z) : scm *)
+  (fn gtakFlag ((vtX : scm) (vtY : scm) (vtZ : scm)) : scm "tak_flag"
+    (let (vtXi : int) (app gtoInt vtX)
+    (let (vtYi : int) (app gtoInt vtY)
+    (let (vtLt : bool) (prim int_lt vtYi vtXi : (int * int) -> bool)
+    (if vtLt
+      (let (vtXm1 : int) (prim int_sub vtXi 1 : (int * int) -> int)
+      (let (vtX1 : scm) (con 2 vtXm1 : scm)
+      (let (vtA : scm) (app gtakFlag vtX1 vtY vtZ)
+      (let (vtE1 : bool) (prim ref_get gErrFlag : bool ref -> bool)
+      (if vtE1 (return gNil)
+        (let (vtYm1 : int) (prim int_sub vtYi 1 : (int * int) -> int)
+        (let (vtY1 : scm) (con 2 vtYm1 : scm)
+        (let (vtB : scm) (app gtakFlag vtY1 vtZ vtX)
+        (let (vtE2 : bool) (prim ref_get gErrFlag : bool ref -> bool)
+        (if vtE2 (return gNil)
+          (let (vtZi : int) (app gtoInt vtZ)
+          (let (vtZm1 : int) (prim int_sub vtZi 1 : (int * int) -> int)
+          (let (vtZ1 : scm) (con 2 vtZm1 : scm)
+          (let (vtC : scm) (app gtakFlag vtZ1 vtX vtY)
+          (let (vtE3 : bool) (prim ref_get gErrFlag : bool ref -> bool)
+          (if vtE3 (return gNil)
+            (return (app gtakFlag vtA vtB vtC))))))))))))))))))
+      (return vtZ))))))
+
+  (* fib_flag(n) : scm *)
+  (fn gfibFlag ((vfN : scm)) : scm "fib_flag"
+    (let (vfNi : int) (app gtoInt vfN)
+    (let (vfBase : bool) (prim int_lt vfNi 2 : (int * int) -> bool)
+    (if vfBase
+      (return vfN)
+      (let (vfN1i : int) (prim int_sub vfNi 1 : (int * int) -> int)
+      (let (vfN1 : scm) (con 2 vfN1i : scm)
+      (let (vfA : scm) (app gfibFlag vfN1)
+      (let (vfE1 : bool) (prim ref_get gErrFlag : bool ref -> bool)
+      (if vfE1 (return gNil)
+        (let (vfN2i : int) (prim int_sub vfNi 2 : (int * int) -> int)
+        (let (vfN2 : scm) (con 2 vfN2i : scm)
+        (let (vfB : scm) (app gfibFlag vfN2)
+        (let (vfE2 : bool) (prim ref_get gErrFlag : bool ref -> bool)
+        (if vfE2 (return gNil)
+          (let (vfAi : int) (app gtoInt vfA)
+          (let (vfBi : int) (app gtoInt vfB)
+          (let (vfSum : int) (prim int_add vfAi vfBi : (int * int) -> int)
+          (return (con 2 vfSum : scm)))))))))))))))))))
+
+  (* append_flag(xs, ys) : scm *)
+  (fn gappendFlag ((vaXs : scm) (vaYs : scm)) : scm "append_flag"
+    (case vaXs
+      (0 (return vaYs))
+      (3 (let (vaH : scm) (app gcar vaXs)
+         (let (vaT : scm) (app gcdr vaXs)
+         (let (vaRest : scm) (app gappendFlag vaT vaYs)
+         (let (vaE : bool) (prim ref_get gErrFlag : bool ref -> bool)
+         (if vaE (return gNil)
+           (return (app gmkPair vaH vaRest))))))))
+      (else (return vaYs))))
+
+  (* nrev_flag(xs) : scm *)
+  (fn gnrevFlag ((vnXs : scm)) : scm "nrev_flag"
+    (case vnXs
+      (0 (return gNil))
+      (3 (let (vnH : scm) (app gcar vnXs)
+         (let (vnT : scm) (app gcdr vnXs)
+         (let (vnRevT : scm) (app gnrevFlag vnT)
+         (let (vnE : bool) (prim ref_get gErrFlag : bool ref -> bool)
+         (if vnE (return gNil)
+           (let (vnSingle : scm) (app gmkPair vnH gNil)
+           (return (app gappendFlag vnRevT vnSingle)))))))))
+      (else (return gNil))))
+
+  (fn gcpstakAux ((vcX : int) (vcY : int) (vcZ : int) (vcK : int -> unit)) : unit "cpstak_aux"
+    (let (vcLt : bool) (prim int_lt vcY vcX : (int * int) -> bool)
+    (if vcLt
+      (let (vcXm1 : int) (prim int_sub vcX 1 : (int * int) -> int)
+      (fun (fn vcK1 ((vcV1 : int)) : unit
+             (let (vcYm1 : int) (prim int_sub vcY 1 : (int * int) -> int)
+             (fun (fn vcK2 ((vcV2 : int)) : unit
+                    (let (vcZm1 : int) (prim int_sub vcZ 1 : (int * int) -> int)
+                    (fun (fn vcK3 ((vcV3 : int)) : unit
+                           (return (app gcpstakAux vcV1 vcV2 vcV3 vcK)))
+                    (return (app gcpstakAux vcZm1 vcX vcY vcK3)))))
+             (return (app gcpstakAux vcYm1 vcZ vcX vcK2)))))
+      (return (app gcpstakAux vcXm1 vcY vcZ vcK1))))
+      (return (app vcK vcZ)))))
+
+  (fn gctakAux ((vkCap : scm -> unit) (vkX : int) (vkY : int) (vkZ : int) (vkCur : scm -> unit)) : unit "ctak_aux"
+    (let (vkLt : bool) (prim int_lt vkY vkX : (int * int) -> bool)
+    (if vkLt
+      (let (vkXm1 : int) (prim int_sub vkX 1 : (int * int) -> int)
+      (fun (fn vkK1 ((vkV1s : scm)) : unit
+             (let (vkV1 : int) (app gtoInt vkV1s)
+             (let (vkYm1 : int) (prim int_sub vkY 1 : (int * int) -> int)
+             (fun (fn vkK2 ((vkV2s : scm)) : unit
+                    (let (vkV2 : int) (app gtoInt vkV2s)
+                    (let (vkZm1 : int) (prim int_sub vkZ 1 : (int * int) -> int)
+                    (fun (fn vkK3 ((vkV3s : scm)) : unit
+                           (let (vkV3 : int) (app gtoInt vkV3s)
+                           (return (app gctakAux vkCap vkV1 vkV2 vkV3 vkCur))))
+                    (return (app gctakAux vkK3 vkZm1 vkX vkY vkK3))))))
+             (return (app gctakAux vkK2 vkYm1 vkZ vkX vkK2))))))
+      (return (app gctakAux vkK1 vkXm1 vkY vkZ vkK1))))
+      (let (vkZscm : scm) (con 2 vkZ : scm)
+      (return (app vkCap vkZscm))))))
+
+  (fn gmkList ((vmK : int) (vmN : int)) : scm "mk_list"
+    (let (vmDone : bool) (prim int_gt vmK vmN : (int * int) -> bool)
+    (if vmDone
+      (return gNil)
+      (let (vmK1 : int) (prim int_add vmK 1 : (int * int) -> int)
+      (let (vmTail : scm) (app gmkList vmK1 vmN)
+      (let (vmHead : scm) (con 2 vmK : scm)
+      (return (app gmkPair vmHead vmTail))))))))
+
+  (fn glistCheck ((vlL : scm) (vlPos : int) (vlAcc : int)) : int "list_check"
+    (case vlL
+      (3 (let (vlH : scm) (app gcar vlL)
+         (let (vlT : scm) (app gcdr vlL)
+         (let (vlHi : int) (app gtoInt vlH)
+         (let (vlTerm : int) (prim int_mul vlPos vlHi : (int * int) -> int)
+         (let (vlAcc1 : int) (prim int_add vlAcc vlTerm : (int * int) -> int)
+         (let (vlPos1 : int) (prim int_add vlPos 1 : (int * int) -> int)
+         (return (app glistCheck vlT vlPos1 vlAcc1)))))))))
+      (else (return vlAcc))))
+
+  (fn grunTak ((vrtI : int) (vrtAcc : int)) : int "run_tak"
+    (let (vrtDone : bool) (prim int_le vrtI 0 : (int * int) -> bool)
+    (if vrtDone
+      (return vrtAcc)
+      (let (vrt18 : scm) (con 2 18 : scm)
+      (let (vrt12 : scm) (con 2 12 : scm)
+      (let (vrt6 : scm) (con 2 6 : scm)
+      (let (vrtV : scm) (app gtakFlag vrt18 vrt12 vrt6)
+      (let (vrtE : bool) (prim ref_get gErrFlag : bool ref -> bool)
+      (if vrtE (return ~1)
+        (let (vrtVi : int) (app gtoInt vrtV)
+        (let (vrtSum : int) (prim int_add vrtAcc vrtVi : (int * int) -> int)
+        (let (vrtI1 : int) (prim int_sub vrtI 1 : (int * int) -> int)
+        (return (app grunTak vrtI1 vrtSum))))))))))))))
+
+  (fn grunNrev ((vrnI : int) (vrnL : scm) (vrnAcc : int)) : int "run_nrev"
+    (let (vrnDone : bool) (prim int_le vrnI 0 : (int * int) -> bool)
+    (if vrnDone
+      (return vrnAcc)
+      (let (vrnRes : scm) (app gnrevFlag vrnL)
+      (let (vrnE : bool) (prim ref_get gErrFlag : bool ref -> bool)
+      (if vrnE (return ~1)
+        (let (vrnC : int) (app glistCheck vrnRes 1 0)
+        (let (vrnSum : int) (prim int_add vrnAcc vrnC : (int * int) -> int)
+        (let (vrnI1 : int) (prim int_sub vrnI 1 : (int * int) -> int)
+        (return (app grunNrev vrnI1 vrnL vrnSum)))))))))))
+
+  (fn grunCpstak ((vrcI : int) (vrcAcc : int ref)) : unit "run_cpstak"
+    (let (vrcDone : bool) (prim int_le vrcI 0 : (int * int) -> bool)
+    (if vrcDone
+      (return ())
+      (fun (fn vrcK ((vrcV : int)) : unit
+             (let (vrcPrev : int) (prim ref_get vrcAcc : int ref -> int)
+             (let (vrcSum : int) (prim int_add vrcPrev vrcV : (int * int) -> int)
+             (return (prim ref_set vrcAcc vrcSum : (int ref * int) -> unit)))))
+      (let (vrcU : unit) (app gcpstakAux 18 12 6 vrcK)
+      (let (vrcI1 : int) (prim int_sub vrcI 1 : (int * int) -> int)
+      (return (app grunCpstak vrcI1 vrcAcc))))))))
+
+  (fn grunCtak ((vrkI : int) (vrkAcc : int ref)) : unit "run_ctak"
+    (let (vrkDone : bool) (prim int_le vrkI 0 : (int * int) -> bool)
+    (if vrkDone
+      (return ())
+      (fun (fn vrkK ((vrkV : scm)) : unit
+             (let (vrkVi : int) (app gtoInt vrkV)
+             (let (vrkPrev : int) (prim ref_get vrkAcc : int ref -> int)
+             (let (vrkSum : int) (prim int_add vrkPrev vrkVi : (int * int) -> int)
+             (return (prim ref_set vrkAcc vrkSum : (int ref * int) -> unit))))))
+      (let (vrkU : unit) (app gctakAux vrkK 18 12 6 vrkK)
+      (let (vrkI1 : int) (prim int_sub vrkI 1 : (int * int) -> int)
+      (return (app grunCtak vrkI1 vrkAcc))))))))
+
+  (fn gprintKV ((vpkK : string) (vpkV : int)) : unit "print_kv"
+    (let (vpkS1 : string) (prim int_to_string vpkV : int -> string)
+    (let (vpkS2 : string) (prim string_concat vpkK vpkS1 : (string * string) -> string)
+    (let (vpkS3 : string) (prim string_concat vpkS2 "\n" : (string * string) -> string)
+    (return (prim print vpkS3 : string -> unit))))))
+)
+
+(val gMain : unit
+  (let (vL30 : scm) (app gmkList 1 30)
+  (let (vCpstakAcc : int ref) (prim ref_new 0 : int -> int ref)
+  (let (vCtakAcc : int ref) (prim ref_new 0 : int -> int ref)
+
+  (let (vTI0 : int) (prim rt_instructions () : unit -> int)
+  (let (vTT0 : int) (prim rt_clock_ns () : unit -> int)
+  (let (vC1 : int) (app grunTak 10 0)
+  (let (vTT1 : int) (prim rt_clock_ns () : unit -> int)
+  (let (vTI1 : int) (prim rt_instructions () : unit -> int)
+
+  (let (vFI0 : int) (prim rt_instructions () : unit -> int)
+  (let (vFT0 : int) (prim rt_clock_ns () : unit -> int)
+  (let (vF30 : scm) (con 2 30 : scm)
+  (let (vFV : scm) (app gfibFlag vF30)
+  (let (vC2 : int) (app gtoInt vFV)
+  (let (vFT1 : int) (prim rt_clock_ns () : unit -> int)
+  (let (vFI1 : int) (prim rt_instructions () : unit -> int)
+
+  (let (vNI0 : int) (prim rt_instructions () : unit -> int)
+  (let (vNT0 : int) (prim rt_clock_ns () : unit -> int)
+  (let (vC3 : int) (app grunNrev 1000 vL30 0)
+  (let (vNT1 : int) (prim rt_clock_ns () : unit -> int)
+  (let (vNI1 : int) (prim rt_instructions () : unit -> int)
+
+  (let (vCI0 : int) (prim rt_instructions () : unit -> int)
+  (let (vCT0 : int) (prim rt_clock_ns () : unit -> int)
+  (let (vU4 : unit) (app grunCpstak 5 vCpstakAcc)
+  (let (vCT1 : int) (prim rt_clock_ns () : unit -> int)
+  (let (vCI1 : int) (prim rt_instructions () : unit -> int)
+
+  (let (vKI0 : int) (prim rt_instructions () : unit -> int)
+  (let (vKT0 : int) (prim rt_clock_ns () : unit -> int)
+  (let (vU5 : unit) (app grunCtak 5 vCtakAcc)
+  (let (vKT1 : int) (prim rt_clock_ns () : unit -> int)
+  (let (vKI1 : int) (prim rt_instructions () : unit -> int)
+
+  (let (vC4 : int) (prim ref_get vCpstakAcc : int ref -> int)
+  (let (vC5 : int) (prim ref_get vCtakAcc : int ref -> int)
+  (let (vS12 : int) (prim int_add vC1 vC2 : (int * int) -> int)
+  (let (vS34 : int) (prim int_add vC3 vC4 : (int * int) -> int)
+  (let (vS1234 : int) (prim int_add vS12 vS34 : (int * int) -> int)
+  (let (vChk : int) (prim int_add vS1234 vC5 : (int * int) -> int)
+
+  (let (vTDT : int) (prim int_sub vTT1 vTT0 : (int * int) -> int)
+  (let (vTDI : int) (prim int_sub vTI1 vTI0 : (int * int) -> int)
+  (let (vFDT : int) (prim int_sub vFT1 vFT0 : (int * int) -> int)
+  (let (vFDI : int) (prim int_sub vFI1 vFI0 : (int * int) -> int)
+  (let (vNDT : int) (prim int_sub vNT1 vNT0 : (int * int) -> int)
+  (let (vNDI : int) (prim int_sub vNI1 vNI0 : (int * int) -> int)
+  (let (vCDT : int) (prim int_sub vCT1 vCT0 : (int * int) -> int)
+  (let (vCDI : int) (prim int_sub vCI1 vCI0 : (int * int) -> int)
+  (let (vKDT : int) (prim int_sub vKT1 vKT0 : (int * int) -> int)
+  (let (vKDI : int) (prim int_sub vKI1 vKI0 : (int * int) -> int)
+
+  (let (vP0 : unit) (prim print "=== E1d: Selective Direct (Flag) ===\n" : string -> unit)
+  (let (vP1 : unit) (app gprintKV "checksum=" vChk)
+  (let (vP2 : unit) (app gprintKV "tak_ns=" vTDT)
+  (let (vP3 : unit) (app gprintKV "tak_ins=" vTDI)
+  (let (vP4 : unit) (app gprintKV "fib_ns=" vFDT)
+  (let (vP5 : unit) (app gprintKV "fib_ins=" vFDI)
+  (let (vP6 : unit) (app gprintKV "nrev_ns=" vNDT)
+  (let (vP7 : unit) (app gprintKV "nrev_ins=" vNDI)
+  (let (vP8 : unit) (app gprintKV "cpstak_ns=" vCDT)
+  (let (vP9 : unit) (app gprintKV "cpstak_ins=" vCDI)
+  (let (vPa : unit) (app gprintKV "ctak_ns=" vKDT)
+  (return (app gprintKV "ctak_ins=" vKDI))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))

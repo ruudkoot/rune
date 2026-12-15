@@ -20,11 +20,12 @@ marks incrementally and keeps pauses to a few milliseconds
 
 ```
 make doctor   # what the machine lacks, and the command that installs it
-make hosts    # once: the SML systems that build Rune, under ~/.local/rune-hosts
+make hosts    # once: the Rune release stage 0 starts from, under ~/.local/rune-hosts
 make          # the compiler bin/rune and the VM bin/runevm
 make repl     # the REPL, bin/rune-repl
 make rhc      # the Haskell 98 compiler, bin/rhc
-make check    # every test
+make check    # the tests of a milestone, with no other host
+make hosts HOSTS=all && make check-hosts   # the SML hosts, and the tests that compare with them
 ```
 
 Prerequisites, every `make` target, Windows, installing and the distribution

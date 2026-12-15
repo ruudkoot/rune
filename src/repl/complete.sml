@@ -85,6 +85,40 @@ struct
     end
     handle OS.SysErr _ => []
 
+  (* the library names under ReplSession.libDir () that begin with what is typed *)
+  fun libraries (typed : string) : string list =
+    let
+      val root = ReplSession.libDir ()
+      val {dir, file} = OS.Path.splitDirFile typed
+      val baseDir = if dir = "" then root else OS.Path.concat (root, dir)
+      val d = OS.FileSys.openDir baseDir
+      fun hasBuild p = OS.FileSys.access (OS.Path.concat (p, "library.build"), []) handle OS.SysErr _ => false
+      fun read acc =
+        case OS.FileSys.readDir d of
+          NONE => acc
+        | SOME f =>
+            if String.isPrefix "." f orelse (dir = "" andalso (f = "basis" orelse f = "cache")) then read acc
+            else if String.isPrefix file f then
+              let
+                val full = OS.Path.concat (baseDir, f)
+                val isDir = (OS.FileSys.isDir full handle OS.SysErr _ => false)
+              in
+                if not isDir then read acc
+                else
+                  let
+                    val rel = if dir = "" then f else dir ^ "/" ^ f
+                  in
+                    if hasBuild full then read (rel :: acc)
+                    else read ((rel ^ "/") :: acc)
+                  end
+              end
+            else read acc
+    in
+      (read [] before OS.FileSys.closeDir d) handle OS.SysErr _ => (OS.FileSys.closeDir d; [])
+    end
+    handle OS.SysErr _ => []
+         | OS.Path.Path => []
+
   (* where a string the cursor is in began, if it is in one: the line's
      pieces of the lexer for the eye up to the cursor *)
   fun stringStart (text : string, i : int) : int option =
@@ -105,8 +139,8 @@ struct
      beginning the entry), a file's name in a string after `use`, a name --
      after a structure's path, a type's where one is expected -- or
      nothing; with where it begins. *)
-  datatype word = Command of int * string | File of int * string | Name of int * string list * string * bool
-                | Nothing of int
+  datatype word = Command of int * string | File of int * string | Library of int * string
+                | Name of int * string list * string * bool | Nothing of int
 
   fun wordAt (text : string, i : int) : word =
     let
@@ -115,9 +149,29 @@ struct
       val first = let fun skip j = if j < i andalso Char.isSpace (String.sub (text, j)) then skip (j + 1) else j
                   in skip 0 end
     in
-      if first < i andalso String.sub (text, first) = #":" andalso
-         CharVector.all isNameChar (String.substring (text, first + 1, i - first - 1)) then
-        Command (first, String.substring (text, first, i - first))
+      if first < i andalso String.sub (text, first) = #":" then
+        let
+          val body = String.substring (text, first + 1, i - first - 1)
+        in
+          if CharVector.all isNameChar body then
+            Command (first, String.substring (text, first, i - first))
+          else
+            let
+              fun cmdEnd j =
+                if j < i andalso (isNameChar (String.sub (text, j)) orelse String.sub (text, j) = #"-")
+                then cmdEnd (j + 1) else j
+              val cEnd = cmdEnd (first + 1)
+              val cmd = String.substring (text, first + 1, cEnd - first - 1)
+              fun skipSp j = if j < i andalso Char.isSpace (String.sub (text, j)) then skipSp (j + 1) else j
+              val argStart = skipSp cEnd
+            in
+              if cEnd < i andalso Char.isSpace (String.sub (text, cEnd))
+                 andalso (cmd = "load" orelse cmd = "lo" orelse cmd = "loa")
+                 andalso not (CharVector.exists Char.isSpace (String.substring (text, argStart, i - argStart)))
+              then Library (argStart, String.substring (text, argStart, i - argStart))
+              else Nothing i
+            end
+        end
       else
         case stringStart (text, i) of
           SOME s =>
@@ -144,6 +198,7 @@ struct
     case wordAt (text, i) of
       Command (s, w) => {start = s, candidates = ranked (w, !commands)}
     | File (s, w) => {start = s, candidates = ranked (w, files w)}
+    | Library (s, w) => {start = s, candidates = ranked (w, libraries w)}
     | Name (s, path, last, types) =>
         (case ReplHighlight.structureAt (env, path) of
            SOME e => {start = s, candidates = ranked (last, namesIn (e, types))}
@@ -195,6 +250,7 @@ struct
     let
       val last : (string * string option) option ref = ref NONE
       val listings : (string * string list) list ref = ref []
+      val libListings : (string * string list) list ref = ref []
       fun kept (cache, key, make) =
         case List.find (fn (k, _) => k = key) (!cache) of
           SOME (_, v) => v
@@ -203,6 +259,12 @@ struct
         let
           val {dir, ...} = OS.Path.splitDirFile typed
           val entries = kept (listings, dir, fn () => files (if dir = "" then "" else OS.Path.joinDirFile {dir = dir, file = ""}))
+        in List.filter (String.isPrefix typed) entries end
+        handle OS.Path.Path => []
+      fun librariesFor typed =
+        let
+          val {dir, ...} = OS.Path.splitDirFile typed
+          val entries = kept (libListings, dir, fn () => libraries (if dir = "" then "" else dir ^ "/"))
         in List.filter (String.isPrefix typed) entries end
         handle OS.Path.Path => []
       fun rest (typed, NONE) = NONE
@@ -217,6 +279,7 @@ struct
           case wordAt (text, String.size text) of
             Command (_, w) => rest (w, common (List.filter (offered w) (!commands)))
           | File (_, w) => rest (w, common (filesFor w))
+          | Library (_, w) => rest (w, common (librariesFor w))
           | Name (_, path, word, types) =>
               (case ReplHighlight.structureAt (env, path) of
                  SOME e => rest (word, common (edges (Env.vals e, word) @ edges (Env.strs e, word)

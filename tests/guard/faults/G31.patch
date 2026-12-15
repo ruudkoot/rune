@@ -1,0 +1,25 @@
+diff --git a/lib/compiler/core/simplify.sml b/lib/compiler/core/simplify.sml
+index d12e4341c1..7c3406806a 100644
+--- a/lib/compiler/core/simplify.sml
++++ b/lib/compiler/core/simplify.sml
+@@ -1479,18 +1479,10 @@ struct
+ 
+   and keepFun (c, env, fs, body) =
+     let
+-      (* a function's body is in no handler's region of its own, and knows
+-         no tag of a Case around it (tagFacts): its code is a function's of
+-         its own, which Lower lowers alone, so a Decon in it keeps the test
+-         before it in that function (the shapes lint) -- a copy of it
+-         specialised elsewhere too *)
++      (* a function's body is in no handler's region of its own *)
+       fun inside b =
+         let val saved = !inHandler
+-            val facts = !tagFacts
+-        in
+-          inHandler := 0; tagFacts := IntMap.empty;
+-          let val b = simp (c, env, b) in inHandler := saved; tagFacts := facts; b end
+-        end
++        in inHandler := 0; let val b = simp (c, env, b) in inHandler := saved; b end end
+       val fs =
+         List.map (fn {name, label, tyvars, params, result, body = b} =>
+                     {name = name, label = label, tyvars = tyvars, params = params, result = result, body = inside b}) fs
