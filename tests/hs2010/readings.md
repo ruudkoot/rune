@@ -191,13 +191,13 @@ them. The lead's ruling on M16b's question (2026-12-15): a reading, not a deviat
 
 ### R163. `floatToDigits`' first digit is not 0: base's estimate of the exponent
 
-98's 14.1 says the digits `floatToDigits` returns begin with one that is not 0, and its 14.4 code estimates the
-exponent as ``(p - 1 + e0) * 3 `div` 10``, which below about 1e-294 can pass the exponent, so that the first digit is
-0 at 23 Doubles: `floatToDigits 10` of `2^-1070` is `([0,8],-321)` and its `show` is `0.8e-322`. The 98 text is
-contradictory. 2010's 38.1 prints no code and gives `n >= 1`, `x = 0.d1d2...dn * (base**e)` and
-`0 <= di <= base-1`, no `d1 /= 0` (T10:16006-16017); rhc's Numeric of 2010 is 98's code (`provenance.tsv`), so it
-carried the leading zero. rhc takes base's estimate, base 4.3's (`GHC/Float.lhs:635-637`), the code of the library
-whose documentation 38 is, in both editions, by the owner's word of 2026-12-15 ("fix floatToDigits B"): `2^-1070` is
-`([8],-322)` and `8.0e-323`, as GHC 9.4.7 gives, and every other result is the code's. The argument and the oracles
-are in `tests/hs/readings.md`, R163. Rows: `lib.r.numeric.floattodigits.d1.h2010`,
+2010 prints no code for Numeric, and its 38.1 states `n >= 1`, `x = 0.d1d2...dn * (base**e)` and
+`0 <= di <= base-1`, with no `d1 /= 0` (T10:16006-16017), so 2010's text has no ground here of its own: the ground,
+contradictory, is 98's, where 14.1's `d1 /= 0` meets 14.4's estimate ``(p - 1 + e0) * 3 `div` 10``, which below about
+1e-294 gives 23 Doubles a leading zero (`floatToDigits 10` of `2^-1070` is `([0,8],-321)`, shown `0.8e-322`). 2010's
+library is base's, whose documentation 38 is: rhc's Numeric of 2010 is 98's code with base 4.3's estimate,
+``(lx * 8651) `quot` 28738`` (`provenance.tsv`, `GHC/Float.lhs:635-637`), and base gives no leading zero. So rhc gives
+the same digits in both editions, by the owner's word of 2026-12-15 ("fix floatToDigits B"): `2^-1070` is `([8],-322)`
+and `8.0e-323`, as GHC 9.4.7 gives. 98's `d1 /= 0` row is no clause of 2010 (`lib.r.numeric.floattodigits.d1.h2010`,
+Removed). The argument and the oracles are in `tests/hs/readings.md`, R163. Rows:
 `lib.r.numeric.floattodigits.shortest.h2010`, `lib.numeric.floattodigits.h2010`.

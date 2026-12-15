@@ -2290,15 +2290,16 @@ Its new programs of `tests/hs2010/lang` are named apart from 98's (`NAME_h2010`,
 `tests/hs/lang-nightly.txt` lists them, nightly by the lead's word on the budget: the 2010 clause families stood near
 D41's 2,259 s in `make check`.
 
-Of the table's 5,255 rows, 4,978 are `Supported`, 260 `Removed` and 17 `Planned`, the declared gaps above. Three rows
+Of the table's 5,255 rows, 4,977 are `Supported`, 261 `Removed` and 17 `Planned`, the declared gaps above. Three rows
 that say a program is refused, `dec.note.patbind.npk.h2010`, `exp.parse.letnonassoc.h2010` and
 `lay.parseerror.fixity.h2010`, test `reject`, as 2010 has no deviation for the last two (98's R1 and R9 are its text).
 The table reads N7 onto `lib.r.datachar.isspace` and `lib.datachar.isspace.def` and N15 onto
-`lib.r.dataratio.approx.interval`, which E1 gave no reading. The 260 rows whose delta is `removed-in-2010` are
-`Removed`: E1's 254, and six that the lead's rulings on G2's audit gave it, 98's `system` and `bracket`, which E1
+`lib.r.dataratio.approx.interval`, which E1 gave no reading. The 261 rows whose delta is `removed-in-2010` are
+`Removed`: E1's 254, six that the lead's rulings on G2's audit gave it, 98's `system` and `bracket`, which E1
 mapped onto 2010's System.Environment and System.IO as renames though no 2010 module has them, and
 `dec.note.funbind.star`, whose `(n + 1) * y = ...` is an n+k pattern, which 2010 refuses, and whose note is not in
-2010's text. Five rows of buffering that no 2010 program can see (2010 has no `system`, and 41.3.4 gives a file open
+2010's text; and `lib.r.numeric.floattodigits.d1.h2010`, 98's `d1 /= 0`, which 2010's 38.1 does not state (the
+lead's word of 2026-12-15, R163). Five rows of buffering that no 2010 program can see (2010 has no `system`, and 41.3.4 gives a file open
 for writing one handle) have no test, and are met by reading, as are 48 rows of ruling 49 and three whose `how` says
 why. 2010's copies of 13 programs of `tests/hs` that name 98's ids, use n+k patterns or import 98's modules serve 212
 rows, and copies of seven that cannot pin N18, with two programs of its own that pin it, serve that reading's ten
