@@ -1422,7 +1422,9 @@ language*).
   `lib/language/haskell`, `src/rhc`, `share/rhc`, `rhc.build`, and rhc's
   harnesses in `tests/runner`): its tests are tagged `component:rhc`, so that
   `--changed` runs rhc's tests alone for a change there, and
-  `--component rhc` lists them (*Components and what changed*).
+  `--component rhc` lists them (*Components and what changed*);
+  `scenarios/dist/rhc`, which packs rhc and its snapshot and compiles and
+  runs a program with the installed rhc, is `rhc`'s as well as `dist`'s.
 * **The runner's own suite.** The same machinery is held to its work without
   rhc: `hs/runner/...` is a suite of the same kind over `tests/hs/runner`,
   whose compiler and VM are a stub, commands of `bin/rune-test`
