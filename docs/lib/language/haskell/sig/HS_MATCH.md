@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 19 of 19 entries documented |
+| Documentation | 21 of 21 entries documented |
 | Tests | not listed |
 | Source | [lib/language/haskell/match\_sig.sml](../../../../../lib/language/haskell/match_sig.sml) |
 
@@ -44,15 +44,27 @@ field's selector ([`oneField`](#val-onefield)), each marked for the collector (t
 roadmap's D17, C); `x@p` binds `x`
 to the value (rule (e)); `n+k` compares by `>=` and binds `n` to the
 value less `k` (rule (s)); a record pattern tests its constructor and
-matches its fields in the pattern's order (rules (m) to (o)).
+matches its fields in the pattern's order (rules (m) to (o)); `!p`
+(BangPatterns) evaluates the value, where matching `p` would not, and
+then matches `p` (GHC's rule (w), its users' guide's strict.rst);
+`(e -> p)` (ViewPatterns) applies `e` to the value and matches its
+result against `p`, `e` in the scope of the variables the patterns
+before it bind (GHC's users' guide, view\_patterns.rst); `(p1; ...; pn)`
+(OrPatterns) matches where the first of its alternatives that matches
+does, none binding a variable, and what follows it is made once, no
+alternative tried again where it falls (GHC's users' guide,
+or\_patterns.rst).
 
 Sestoft's order (Sestoft 1996) matches the same patterns in the same
 order, but makes no test whose outcome the tests made already decide:
 a decision tree whose right-hand sides are functions of their
 variables, so that none is copied. Its only freedom is in tests on
 values already forced (D34). A clause with a pattern it does not take
-apart (a literal, `~p`, `n+k`, a newtype's or a record's) is matched
-from there on in the Report's way. A pattern guard whose expression is
+apart (a literal, `~p`, `n+k`, a newtype's or a record's, a view or an
+or-pattern) is matched
+from there on in the Report's way. A bang is taken apart: it evaluates
+the value where no test on the tree's path has, and the value is then
+known evaluated. A pattern guard whose expression is
 a variable of the clause's patterns is a test of the tree too, made
 once the clause's patterns have matched, where the Report's order
 makes it, so that what a guard that fails tested is known to the
@@ -66,6 +78,8 @@ sig
   datatype <a href="#type-order">order</a> = <a href="#con-report">Report</a> | <a href="#con-sestoft">Sestoft</a>
   val <a href="#val-order">order</a> : order ref
   type <a href="#type-occurrence">occurrence</a> = Core.atom * Core.ty
+  type <a href="#type-viewer">viewer</a> = HsDsEnv.env * HsAst.exp -&gt; HsDsCore.texp
+  val <a href="#val-viewexp">viewExp</a> : viewer ref
   val <a href="#val-tupleform">tupleForm</a> : int -&gt; bool
   val <a href="#val-plaintuple">plainTuple</a> : HsAst.pat -&gt; bool
   val <a href="#val-selector">selector</a> : string * Core.ty * (string * Core.ty) list * int -&gt; HsDsCore.texp
@@ -116,6 +130,24 @@ type occurrence = Core.atom * Core.ty
 ```
 
 What is matched: an atom of Core and its type.
+
+### <a name="type-viewer"></a>`viewer`
+
+```sml
+type viewer = HsDsEnv.env * HsAst.exp -> HsDsCore.texp
+```
+
+How the expression of a view pattern is desugared: given `env` and
+the `e` of `(e -> p)`, `e` desugared in `env`, which binds the
+variables the patterns before it bind.
+
+### <a name="val-viewexp"></a>`viewExp`
+
+```sml
+val viewExp : viewer ref
+```
+
+The desugarer's [`viewer`](#type-viewer) (HsDesugar), which sets it.
 
 ### <a name="val-tupleform"></a>`tupleForm`
 

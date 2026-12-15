@@ -9,7 +9,7 @@ AlternativeLayoutRuleTransitional	extension	AlternativeLayoutRuleTransitional	U	
 ApplicativeDo	extension	ApplicativeDo	U	U
 Arrows	extension	Arrows	U	U
 AutoDeriveTypeable	extension	AutoDeriveTypeable	I	U
-BangPatterns	extension	BangPatterns	U	U
+BangPatterns	extension	BangPatterns	S	S
 BinaryLiterals	extension	BinaryLiterals	S	S
 BlockArguments	extension	BlockArguments	S	S
 CApiFFI	extension	CApiFFI	U	U
@@ -59,7 +59,7 @@ Haskell2010	edition	Haskell2010	E	-
 Haskell98	edition	Haskell98	E	-
 HexFloatLiterals	extension	HexFloatLiterals	S	S
 ImplicitParams	extension	ImplicitParams	U	U
-ImplicitPrelude	extension	ImplicitPrelude	S	U
+ImplicitPrelude	extension	ImplicitPrelude	S	S
 ImplicitStagePersistence	extension	ImplicitStagePersistence	I	U
 ImportQualifiedPost	extension	ImportQualifiedPost	S	S
 ImpredicativeTypes	extension	ImpredicativeTypes	U	U
@@ -70,7 +70,7 @@ JavaScriptFFI	extension	JavaScriptFFI	U	I
 KindSignatures	extension	KindSignatures	S	S
 LambdaCase	extension	LambdaCase	S	S
 LexicalNegation	extension	LexicalNegation	S	S
-LiberalTypeSynonyms	extension	LiberalTypeSynonyms	U	U
+LiberalTypeSynonyms	extension	LiberalTypeSynonyms	S	S
 LinearTypes	extension	LinearTypes	U	U
 ListTuplePuns	extension	ListTuplePuns	U	U
 MagicHash	extension	MagicHash	U	U
@@ -89,7 +89,7 @@ NondecreasingIndentation	extension	NondecreasingIndentation	S	S
 NullaryTypeClasses	extension	NullaryTypeClasses	U	U
 NumDecimals	extension	NumDecimals	S	S
 NumericUnderscores	extension	NumericUnderscores	S	S
-OrPatterns	extension	OrPatterns	U	U
+OrPatterns	extension	OrPatterns	S	S
 OverlappingInstances	extension	OverlappingInstances	S	S
 OverloadedLabels	extension	OverloadedLabels	U	U
 OverloadedLists	extension	OverloadedLists	U	U
@@ -122,11 +122,11 @@ RoleAnnotations	extension	RoleAnnotations	U	U
 Safe	safety	Safe	U	-
 ScopedTypeVariables	extension	ScopedTypeVariables	S	S
 StandaloneDeriving	extension	StandaloneDeriving	S	S
-StandaloneKindSignatures	extension	StandaloneKindSignatures	U	U
+StandaloneKindSignatures	extension	StandaloneKindSignatures	S	S
 StarIsType	extension	StarIsType	S	S
 StaticPointers	extension	StaticPointers	U	U
-Strict	extension	Strict	U	U
-StrictData	extension	StrictData	U	U
+Strict	extension	Strict	S	S
+StrictData	extension	StrictData	S	S
 TemplateHaskell	extension	TemplateHaskell	U	U
 TemplateHaskellQuotes	extension	TemplateHaskellQuotes	U	U
 TraditionalRecordSyntax	extension	TraditionalRecordSyntax	S	S
@@ -139,7 +139,7 @@ TypeData	extension	TypeData	U	U
 TypeFamilies	extension	TypeFamilies	U	U
 TypeFamilyDependencies	extension	TypeFamilyDependencies	U	U
 TypeInType	extension	TypeInType	I	U
-TypeOperators	extension	TypeOperators	U	U
+TypeOperators	extension	TypeOperators	S	S
 TypeSynonymInstances	extension	TypeSynonymInstances	S	S
 UnboxedSums	extension	UnboxedSums	U	U
 UnboxedTuples	extension	UnboxedTuples	U	U
@@ -150,4 +150,4 @@ UnliftedDatatypes	extension	UnliftedDatatypes	U	U
 UnliftedFFITypes	extension	UnliftedFFITypes	U	U
 UnliftedNewtypes	extension	UnliftedNewtypes	U	U
 Unsafe	safety	Unsafe	M	-
-ViewPatterns	extension	ViewPatterns	U	U
+ViewPatterns	extension	ViewPatterns	S	S

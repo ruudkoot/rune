@@ -1,6 +1,6 @@
--- The 2010 library's seventeen modules compiled (the haskell2010 roadmap's M12, M13 and M14, and M22's Data.String):
--- each imported and a name of each used, so that rhc checks, desugars and compiles every module's code, and its
--- exports are read (hs2010/library/compile, hs2010/library/exports).
+-- The 2010 library's eighteen modules compiled (the haskell2010 roadmap's M12, M13 and M14, M22's Data.String and
+-- M19's Data.Kind): each imported and a name of each used, so that rhc checks, desugars and compiles every module's
+-- code, and its exports are read (hs2010/library/compile, hs2010/library/exports).
 module Main (main) where
 import Control.Monad
 import Data.Array
@@ -9,6 +9,7 @@ import Data.Char
 import Data.Complex
 import Data.Int
 import Data.Ix
+import Data.Kind
 import Data.List
 import Data.Maybe
 import Data.Ratio
@@ -33,6 +34,7 @@ main = do
   withFile "/dev/null" WriteMode (\h -> hPutStr h "x")
   forM_ [1, 2 :: Int] print
   putStrLn (fromString "fromString")
+  print (length ([] :: [Type]))
   hSetBuffering stdout LineBuffering
   t <- hTell stdin `catch` (\_ -> return (-1))
   when (t < -1) exitFailure

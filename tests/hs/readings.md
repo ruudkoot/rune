@@ -661,3 +661,30 @@ modes, as unsound (D8, re-decided; M30). No oracle compiles a cycle as written (
 (`accept/mod.recursive_least`: A and B export each other's module, and at the least A exports B's `b` as well as its
 own `a`), `mod.exp.module.cycle` (`errors/mod.exp.module.cycle`: the same A and B, and a C that neither imports, whose
 `c` Main uses through A, as `hs/names/cyc` has them export it at the greatest, 7 pairs to the least's 5).
+
+## The owner's ruling of 2026-12-15 (rhc stops on no literal)
+
+### R162. A floating literal at Float or Double is the type's nearest value, an infinity past its range
+> The floating point literal f is equivalent to fromRational (n Ratio.% d), where fromRational is a method in class Fractional and Ratio.% constructs a rational from two integers, as defined in the Ratio library. The integers n and d are chosen so that n/d = f. (3.2)
+> Float is implementation-defined; it is desirable that this type be at least equal in range and precision to the IEEE single-precision type. Similarly, Double should cover IEEE double-precision. The results of exceptional conditions (such as overflow or underflow) on the fixed-precision numeric types are undefined; an implementation may choose error (⊥, semantically), a truncated value, or a special value such as infinity, indefinite, etc. (6.4)
+
+**What the text says.** A literal is its exact rational, of any number of digits, and `fromRational` at Float or
+Double makes a number of the type of it; 6.4 leaves the types' range and rounding to the implementation, and the
+results of overflow and underflow undefined, for it to choose ⊥, a truncated value or a special value. So the text
+does not say what `1e50 :: Float` is, past single precision's largest finite value, or `1e-50 :: Float`, below its
+least subnormal: it is underspecified (D38's ground).
+**GHC** 9.4.7 gives IEEE's nearest value, under `-XHaskell98` and `-XHaskell2010` alike: `1e50 :: Float` is
+`Infinity` and `negate 1e50 :: Float` `-Infinity`; `3.4028236e38 :: Float`, past the midpoint of the largest Float and
+2^128, is `Infinity`; `1e-50 :: Float` and `1e-400 :: Double` are `0.0`, and `1e400 :: Double` `Infinity`; a literal of
+70 digits is the Double nearest it (`0.12345678901234568`); and under `HexFloatLiterals` and `NegativeLiterals` a
+literal past the range is an infinity of its sign. A literal pattern matches by that value: `1e60` matches
+`1e50 :: Float`.
+**The owner's call (2026-12-15).** "1e50 :: Float should not crash rhc." rhc gives GHC's values: Float and Double are
+IEEE binary32 and binary64 (`std.float.ieee`), and a literal is rounded once from its exact value, to the nearest,
+past the largest finite value to an infinity and below the least subnormal to a zero, with the literal's sign. Core's
+interpreter gave these values before, but a compile of `1e50 :: Float` stopped rhc ("Mid's reader refuses what Core
+to Mid wrote": Core to Mid wrote the infinity as `inf`, which Mid's text reads as no number), and a Double literal of
+more than 64 characters compiled to bytecode that both VMs refused ("bad real constant"). Core to Mid now writes an
+infinity as `1E400`, past every double, and a literal longer than its value's 17 digits as those digits, which read
+back to it. The 2010 Report keeps 3.2's and 6.4's text, and rhc reads them so in both editions. Rows: `tr.lit.float`,
+`std.float.ieee` (`lang/tr.lit.float_range`, in both suites; and `ext/lang/hexfloatliterals.range`).

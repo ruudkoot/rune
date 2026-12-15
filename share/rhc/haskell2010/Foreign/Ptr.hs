@@ -7,10 +7,13 @@
 --
 -- A Ptr and a FunPtr are PreludeRuntime2010's newtypes of a Word64, a
 -- native address, nullPtr 0; their arithmetic is modulo 2^64, and minusPtr
--- an Int modulo 2^63 as Int's arithmetic is (D21). IntPtr is an Int64 and
--- WordPtr a Word64, C99's intptr_t and uintptr_t on a target of 64-bit
--- pointers, each converted to and from a Ptr losslessly. Their Storable
--- instances are Foreign.Storable's.
+-- an Int modulo 2^63 as Int's arithmetic is (D21). IntPtr and WordPtr are
+-- C99's intptr_t and uintptr_t on the target, newtypes of the types
+-- ForeignProfile gives them, the profile --ffi-profile names (M16b): an
+-- Int64 and a Word64 where a pointer is 64 bits, an Int32 and a Word32
+-- where it is 32, each converted to and from a Ptr losslessly on its
+-- target. Show writes a pointer's hexadecimal digits, two to each of its
+-- bytes. Their Storable instances are Foreign.Storable's.
 
 module Foreign.Ptr (
     Ptr, nullPtr, castPtr, plusPtr, alignPtr, minusPtr,
@@ -29,6 +32,7 @@ import Data.Bits
 import Data.Int (Int64)
 import Data.Word (Word64)
 import Numeric (showHex)
+import ForeignProfile (pointerBytes, CIntPtrRep, CUIntPtrRep)
 
 -- Core's primitive (CorePrimFfi): the callback of a wrapper's address
 -- released
@@ -72,9 +76,10 @@ instance Ord (Ptr a) where
     Ptr a >  Ptr b         =  a >  b
     Ptr a >= Ptr b         =  a >= b
 
--- base's form: 0x and the address's sixteen hexadecimal digits
+-- base's form: 0x and the address's hexadecimal digits, two to each byte
+-- of a pointer, sixteen on a 64-bit target
 instance Show (Ptr a) where
-    showsPrec _ (Ptr a) rs = '0' : 'x' : replicate (16 - length ds) '0' ++ ds ++ rs
+    showsPrec _ (Ptr a) rs = '0' : 'x' : replicate (2 * pointerBytes - length ds) '0' ++ ds ++ rs
       where ds = showHex a ""
 
 -- ---- 35.2, function pointers ----
@@ -112,23 +117,25 @@ instance Show (FunPtr a) where
 
 -- ---- 35.3, integral types of pointers ----
 
-newtype IntPtr = IntPtr Int64
+newtype IntPtr = IntPtr CIntPtrRep
 
-newtype WordPtr = WordPtr Word64
+newtype WordPtr = WordPtr CUIntPtrRep
 
+-- an address's bits, the low ones where a pointer is 32 bits; and back,
+-- an IntPtr's bits read unsigned, as C's cast of intptr_t to a pointer
 ptrToIntPtr :: Ptr a -> IntPtr
 ptrToIntPtr (Ptr a) = IntPtr (fromIntegral a)
 
 intPtrToPtr :: IntPtr -> Ptr a
-intPtrToPtr (IntPtr n) = Ptr (fromIntegral n)
+intPtrToPtr (IntPtr n) = Ptr (fromIntegral (fromIntegral n :: CUIntPtrRep))
 
 ptrToWordPtr :: Ptr a -> WordPtr
-ptrToWordPtr (Ptr a) = WordPtr a
+ptrToWordPtr (Ptr a) = WordPtr (fromIntegral a)
 
 wordPtrToPtr :: WordPtr -> Ptr a
-wordPtrToPtr (WordPtr w) = Ptr w
+wordPtrToPtr (WordPtr w) = Ptr (fromIntegral w)
 
--- IntPtr's instances, Int64's
+-- IntPtr's instances, its representation's
 instance Eq IntPtr where
     IntPtr x == IntPtr y   =  x == y
     IntPtr x /= IntPtr y   =  x /= y
@@ -200,7 +207,7 @@ instance Bits IntPtr where
     rotateL (IntPtr x) i   =  IntPtr (rotateL x i)
     rotateR (IntPtr x) i   =  IntPtr (rotateR x i)
 
--- WordPtr's instances, Word64's
+-- WordPtr's instances, its representation's
 instance Eq WordPtr where
     WordPtr x == WordPtr y =  x == y
     WordPtr x /= WordPtr y =  x /= y

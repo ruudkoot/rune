@@ -1,0 +1,3 @@
+Main.hs:2:13: error: an operator in a type, a name in backquotes, which TypeOperators allows
+hint: `TypeOperators` would allow it: {-# LANGUAGE TypeOperators #-} or -XTypeOperators
+status 1

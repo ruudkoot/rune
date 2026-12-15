@@ -616,12 +616,28 @@ struct
               ^ quote (String.implode (bytes (IntInf.abs i))) ^ " : (bool * string) -> IntInf.int)"
         in "(val " ^ g ^ " : IntInf.int (return " ^ rhs ^ "))\n" end
 
+      (* A real as Mid's text, which Mid's reader takes as a real (a `.` or
+         an `E`) and a VM's strtod reads back to it: a finite value as its
+         17 digits, at most 24 characters; an infinity, which has no digits
+         and which Real.fmt writes as `inf`, as 1E400, past the largest
+         double, as the desugarer writes one (HsDesugarEnv.coreText) *)
+      fun realText v =
+        if Real.isFinite v then Real.fmt (StringCvt.SCI (SOME 16)) v
+        else if Real.signBit v then "~1E400" else "1E400"
+      (* A Double's literal is written as it is (the nearest double, as Core's
+         interpreter reads it) where it is no longer than 24 characters, the
+         most its value's text takes, and else as its value's text, so that
+         no literal's digits pass what bytecode holds of a real's text (64
+         characters, the VMs' loader); a Float's as its value, rounded to
+         binary32 *)
       fun constText l =
         case l of
           LInt i => IntInf.toString i
         | LChar c => Int.toString c
-        | LDouble s => String.translate (fn #"-" => "~" | #"e" => "E" | #"+" => "" | c => String.str c) s
-        | LFloat s => Real.fmt (StringCvt.SCI (SOME 16)) (Real32.toLarge (valOf (Real32.fromString s)))
+        | LDouble s =>
+            let val written = String.translate (fn #"-" => "~" | #"e" => "E" | #"+" => "" | c => String.str c) s
+            in if size written <= 24 then written else realText (valOf (Real.fromString s)) end
+        | LFloat s => realText (Real32.toLarge (valOf (Real32.fromString s)))
         | LStr s => quote s
         | LInteger i => integerGlobal i
 

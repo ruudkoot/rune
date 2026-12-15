@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 52 of 52 entries documented |
+| Documentation | 54 of 54 entries documented |
 | Tests | not listed |
 | Source | [lib/language/haskell/ast\_sig.sml](../../../../../lib/language/haskell/ast_sig.sml) |
 
@@ -65,6 +65,7 @@ sig
       <a href="#con-kstar">KStar</a>
     | <a href="#con-kfun">KFun</a> of kind * kind
     | <a href="#con-kparen">KParen</a> of kind
+    | <a href="#con-kcon">KCon</a> of name
   datatype <a href="#type-ty">ty</a> = <a href="#con-t">T</a> of ann * ty_
   and <a href="#type-ty_">ty_</a> =
       <a href="#con-tvar">TVar</a> of name
@@ -76,6 +77,8 @@ sig
     | <a href="#con-tparen">TParen</a> of ty
     | <a href="#con-tsig">TSig</a> of ty * kind
     | <a href="#con-tforall">TForall</a> of name list * ty option * ty
+    | <a href="#con-tseq">TSeq</a> of tyitem list
+  and <a href="#type-tyitem">tyitem</a> = <a href="#con-ta">TA</a> of ty | <a href="#con-to">TO</a> of qop
   datatype <a href="#type-binder">binder</a> =
       <a href="#con-bare">Bare</a> of name
     | <a href="#con-kinded">Kinded</a> of ann * name * kind
@@ -92,14 +95,17 @@ sig
     | <a href="#con-pparen">PParen</a> of pat
     | <a href="#con-pas">PAs</a> of name * pat
     | <a href="#con-plazy">PLazy</a> of pat
+    | <a href="#con-pbang">PBang</a> of pat
     | <a href="#con-pnplusk">PNPlusK</a> of name * lit
     | <a href="#con-pseq">PSeq</a> of patitem list
     | <a href="#con-pjux">PJux</a> of pat list
     | <a href="#con-ppun">PPun</a>
     | <a href="#con-precwild">PRecWild</a>
     | <a href="#con-psig">PSig</a> of pat * ty
+    | <a href="#con-pview">PView</a> of exp * pat
+    | <a href="#con-por">POr</a> of pat list
   and <a href="#type-patitem">patitem</a> = <a href="#con-pa">PA</a> of pat | <a href="#con-po">PO</a> of qop
-  datatype <a href="#type-exp">exp</a> = <a href="#con-e">E</a> of ann * exp_
+  and <a href="#type-exp">exp</a> = <a href="#con-e">E</a> of ann * exp_
   and <a href="#type-exp_">exp_</a> =
       <a href="#con-evar">EVar</a> of name
     | <a href="#con-econ">ECon</a> of name
@@ -155,6 +161,7 @@ sig
     | <a href="#con-dfun">DFun</a> of funlhs * rhs
     | <a href="#con-dpat">DPat</a> of pat * rhs
     | <a href="#con-dtype">DType</a> of name * binder list * ty
+    | <a href="#con-dkindsig">DKindSig</a> of name list * kind
     | <a href="#con-ddata">DData</a> of ty option * name * binder list * constr list * deriv list
     | <a href="#con-dnewtype">DNewtype</a> of ty option * name * binder list * constr * deriv list
     | <a href="#con-dclass">DClass</a> of ty option * name * (binder list * fundep list) * decl list option
@@ -167,10 +174,11 @@ sig
   and <a href="#type-fundep">fundep</a> = <a href="#con-fundep">FunDep</a> of name list * name list
   and <a href="#type-constr">constr</a> = <a href="#con-c">C</a> of ann * constr_
   and <a href="#type-constr_">constr_</a> =
-      <a href="#con-cplain">CPlain</a> of name * (bool * ty) list
-    | <a href="#con-cinfix">CInfix</a> of (bool * ty) * name * (bool * ty)
+      <a href="#con-cplain">CPlain</a> of name * (strictness * ty) list
+    | <a href="#con-cinfix">CInfix</a> of (strictness * ty) * name * (strictness * ty)
     | <a href="#con-crec">CRec</a> of name * field list
-  and <a href="#type-field">field</a> = <a href="#con-field">Field</a> of ann * name list * bool * ty
+  and <a href="#type-field">field</a> = <a href="#con-field">Field</a> of ann * name list * strictness * ty
+  and <a href="#type-strictness">strictness</a> = <a href="#con-strict">Strict</a> | <a href="#con-lazy">Lazy</a> | <a href="#con-unmarked">Unmarked</a>
   and <a href="#type-strategy">strategy</a> = <a href="#con-stock">Stock</a> | <a href="#con-newtype">Newtype</a> | <a href="#con-anyclass">Anyclass</a> | <a href="#con-via">Via</a> of ty
   and <a href="#type-deriv">deriv</a> = <a href="#con-deriv">Deriv</a> of ann * strategy option * bool * (name * ty list) list
   datatype <a href="#type-entity">entity</a> = <a href="#con-ent">Ent</a> of ann * entity_
@@ -315,7 +323,7 @@ datatype kind = K of ann * kind_
 ```
 
 A kind, written in a binder's signature or a type's under
-KindSignatures.
+KindSignatures, or a type's own under StandaloneKindSignatures.
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
@@ -328,15 +336,21 @@ datatype kind_ =
     KStar
   | KFun of kind * kind
   | KParen of kind
+  | KCon of name
 ```
 
-The forms of a kind: `*` under StarIsType, `k1 -> k2`, `(k)`.
+The forms of a kind: `*` under StarIsType, `k1 -> k2`, `(k)`, and a
+name.
+
+The renamer makes a name [`KStar`](#con-kstar) where it is Data.Kind's `Type` and
+refuses it otherwise: no stage after it sees one.
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
 | <a name="con-kstar"></a>`KStar` |  |  |
 | <a name="con-kfun"></a>`KFun` | `kind * kind` |  |
 | <a name="con-kparen"></a>`KParen` | `kind` |  |
+| <a name="con-kcon"></a>`KCon` | `name` |  |
 
 ### <a name="type-ty"></a>`ty`
 
@@ -363,6 +377,7 @@ datatype ty_ =
   | TParen of ty
   | TSig of ty * kind
   | TForall of name list * ty option * ty
+  | TSeq of tyitem list
 ```
 
 The forms of a type.
@@ -378,9 +393,22 @@ The forms of a type.
 | <a name="con-tparen"></a>`TParen` | `ty` | `(t)` |
 | <a name="con-tsig"></a>`TSig` | `ty * kind` | `(t :: k)` under KindSignatures: `t`, of the kind `k` |
 | <a name="con-tforall"></a>`TForall` | `name list * ty option * ty` |  |
+| <a name="con-tseq"></a>`TSeq` | `tyitem list` | `forall a b. context => t`, heading a signature's type (ExplicitForAll); a signature that has one is `DSig (vs, NONE, T (_, TForall _))`<br><br>operands and operators before fixity (TypeOperators), which HsFixity makes applications of the operators: no stage after it sees one |
 
-`forall a b. context => t`, heading a signature's type (ExplicitForAll); a
-signature that has one is `DSig (vs, NONE, T (_, TForall _))`
+### <a name="type-tyitem"></a>`tyitem`
+
+```sml
+datatype tyitem = TA of ty | TO of qop
+```
+
+An item of a sequence of types: an operand, or an operator, a
+constructor's ([`ConOp`](#con-conop): a symbol, `+` or `:+:`, or `` [`T`](#con-t) ``) or a type
+variable's ([`VarOp`](#con-varop): `` `a` ``).
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-ta"></a>`TA` | `ty` |  |
+| <a name="con-to"></a>`TO` | `qop` |  |
 
 ### <a name="type-binder"></a>`binder`
 
@@ -426,12 +454,15 @@ datatype pat_ =
   | PParen of pat
   | PAs of name * pat
   | PLazy of pat
+  | PBang of pat
   | PNPlusK of name * lit
   | PSeq of patitem list
   | PJux of pat list
   | PPun
   | PRecWild
   | PSig of pat * ty
+  | PView of exp * pat
+  | POr of pat list
 ```
 
 The forms of a pattern.
@@ -449,12 +480,15 @@ The forms of a pattern.
 | <a name="con-pparen"></a>`PParen` | `pat` | `(p)` |
 | <a name="con-pas"></a>`PAs` | `name * pat` | `x@p` |
 | <a name="con-plazy"></a>`PLazy` | `pat` | `~p` |
+| <a name="con-pbang"></a>`PBang` | `pat` | `!p`, which forces its value before matching `p` (BangPatterns) |
 | <a name="con-pnplusk"></a>`PNPlusK` | `name * lit` | `n+k` |
 | <a name="con-pseq"></a>`PSeq` | `patitem list` | operands and constructor operators, before fixity |
 | <a name="con-pjux"></a>`PJux` | `pat list` | juxtaposed patterns: the parser's, and a `\cases` alternative's |
 | <a name="con-ppun"></a>`PPun` |  | a punned field's pattern, `f` of `C {f}`: the variable `f` (NamedFieldPuns) |
 | <a name="con-precwild"></a>`PRecWild` |  | the last field of `C {f1 = p1, ..}`, named `..`: each field not named the variable of its name (RecordWildCards) |
 | <a name="con-psig"></a>`PSig` | `pat * ty` | `p :: t`, in parentheses or before `<-` (ScopedTypeVariables) |
+| <a name="con-pview"></a>`PView` | `exp * pat` | `e -> p`, in parentheses, a tuple's, a list's or a field's: e applied to the value, its result matched against p (ViewPatterns) |
+| <a name="con-por"></a>`POr` | `pat list` | `(p1; ...; pn)`, its parentheses its own: the first that matches, none binding a variable (OrPatterns) |
 
 ### <a name="type-patitem"></a>`patitem`
 
@@ -698,6 +732,7 @@ datatype decl_ =
   | DFun of funlhs * rhs
   | DPat of pat * rhs
   | DType of name * binder list * ty
+  | DKindSig of name list * kind
   | DData of ty option * name * binder list * constr list * deriv list
   | DNewtype of ty option * name * binder list * constr * deriv list
   | DClass of ty option * name * (binder list * fundep list) * decl list option
@@ -717,6 +752,7 @@ The forms of a declaration.
 | <a name="con-dfun"></a>`DFun` | `funlhs * rhs` | an equation of a function |
 | <a name="con-dpat"></a>`DPat` | `pat * rhs` | a pattern binding, a variable's among them |
 | <a name="con-dtype"></a>`DType` | `name * binder list * ty` | `type T a = t` |
+| <a name="con-dkindsig"></a>`DKindSig` | `name list * kind` | `type T1, ..., Tn :: k`, the kinds of types of the module (StandaloneKindSignatures) |
 | <a name="con-ddata"></a>`DData` | `ty option * name * binder list * constr list * deriv list` | `data`, with its deriving clauses |
 | <a name="con-dnewtype"></a>`DNewtype` | `ty option * name * binder list * constr * deriv list` | `newtype`, with its deriving clauses |
 | <a name="con-dclass"></a>`DClass` | `ty option * name * (binder list * fundep list) * decl list option` |  |
@@ -793,8 +829,8 @@ A constructor of `data` or `newtype`.
 
 ```sml
 datatype constr_ =
-    CPlain of name * (bool * ty) list
-  | CInfix of (bool * ty) * name * (bool * ty)
+    CPlain of name * (strictness * ty) list
+  | CInfix of (strictness * ty) * name * (strictness * ty)
   | CRec of name * field list
 ```
 
@@ -802,21 +838,39 @@ The forms of a constructor.
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
-| <a name="con-cplain"></a>`CPlain` | `name * (bool * ty) list` | `K t1 ... tn`, each argument strict with `!` or not |
-| <a name="con-cinfix"></a>`CInfix` | `(bool * ty) * name * (bool * ty)` | `t1 :+ t2` |
+| <a name="con-cplain"></a>`CPlain` | `name * (strictness * ty) list` | `K t1 ... tn`, each argument with its mark |
+| <a name="con-cinfix"></a>`CInfix` | `(strictness * ty) * name * (strictness * ty)` | `t1 :+ t2` |
 | <a name="con-crec"></a>`CRec` | `name * field list` | `K {f1, f2 :: t, ...}` |
 
 ### <a name="type-field"></a>`field`
 
 ```sml
-datatype field = Field of ann * name list * bool * ty
+datatype field = Field of ann * name list * strictness * ty
 ```
 
 The fields of a record constructor that one type has.
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
-| <a name="con-field"></a>`Field` | `ann * name list * bool * ty` |  |
+| <a name="con-field"></a>`Field` | `ann * name list * strictness * ty` |  |
+
+### <a name="type-strictness"></a>`strictness`
+
+```sml
+datatype strictness = Strict | Lazy | Unmarked
+```
+
+How a constructor's field is marked: `!t`, strict; `~t`, lazy; or
+neither.
+
+Only StrictData allows `~t`. A field marked neither is lazy, and strict
+under StrictData, as the renamer makes it (HsRename).
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-strict"></a>`Strict` |  |  |
+| <a name="con-lazy"></a>`Lazy` |  |  |
+| <a name="con-unmarked"></a>`Unmarked` |  |  |
 
 ### <a name="type-strategy"></a>`strategy`
 

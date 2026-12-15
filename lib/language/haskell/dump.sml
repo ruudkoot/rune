@@ -47,6 +47,7 @@ struct
       A.KStar => "*"
     | A.KFun (k1, k2) => kindText k1 ^ " -> " ^ kindText k2
     | A.KParen k => "(" ^ kindText k ^ ")"
+    | A.KCon n => nameText n
 
   fun ty (A.T (a, x)) =
     case x of
@@ -60,6 +61,7 @@ struct
     | A.TSig (t, k) => line (a, "TSig " ^ kindText k, fn () => ty t)
     | A.TForall (bs, c, t) =>
         line (a, "TForall " ^ String.concatWith " " (List.map nameText bs), fn () => (context c; ty t))
+    | A.TSeq items => line (a, "TSeq", fn () => List.app (fn A.TA t => ty t | A.TO q => qop q) items)
 
   and context c = opt ("context", ty, c)
 
@@ -76,14 +78,17 @@ struct
     | A.PParen p => line (a, "PParen", fn () => pat p)
     | A.PAs (v, p) => line (a, "PAs " ^ nameText v, fn () => pat p)
     | A.PLazy p => line (a, "PLazy", fn () => pat p)
+    | A.PBang p => line (a, "PBang", fn () => pat p)
     | A.PNPlusK (v, k) => line (a, "PNPlusK " ^ nameText v, fn () => lit k)
     | A.PSeq items => line (a, "PSeq", fn () => List.app (fn A.PA p => pat p | A.PO q => qop q) items)
     | A.PJux ps => line (a, "PJux", fn () => List.app pat ps)
     | A.PPun => leafLine (a, "PPun")
     | A.PRecWild => leafLine (a, "PRecWild")
     | A.PSig (p, t) => line (a, "PSig", fn () => (pat p; ty t))
+    | A.PView (e, p) => line (a, "PView", fn () => (exp e; pat p))
+    | A.POr ps => line (a, "POr", fn () => List.app pat ps)
 
-  fun exp (A.E (a, x)) =
+  and exp (A.E (a, x)) =
     case x of
       A.EVar v => leafLine (a, "EVar " ^ nameText v)
     | A.ECon c => leafLine (a, "ECon " ^ nameText c)
@@ -145,7 +150,11 @@ struct
     | A.FInfix (l, q, r) => line (a, "FInfix", fn () => (pat l; qop q; pat r))
     | A.FParen (l, ps) => line (a, "FParen", fn () => (funlhs l; List.app pat ps))
 
-  and strict (b, t) = if b then line (A.noAnn, "strict", fn () => ty t) else ty t
+  and strict (m, t) =
+    case m of
+      A.Strict => line (A.noAnn, "strict", fn () => ty t)
+    | A.Lazy => line (A.noAnn, "lazy", fn () => ty t)
+    | A.Unmarked => ty t
 
   and constr (A.C (a, x)) =
     case x of
@@ -198,6 +207,7 @@ struct
     | A.DFun (l, r) => line (a, "DFun", fn () => (funlhs l; rhs r))
     | A.DPat (p, r) => line (a, "DPat", fn () => (pat p; rhs r))
     | A.DType (c, vs, t) => line (a, "DType " ^ simple (c, vs), fn () => ty t)
+    | A.DKindSig (cs, k) => leafLine (a, "DKindSig " ^ String.concatWith ", " (List.map nameText cs) ^ " :: " ^ kindText k)
     | A.DData (cx, c, vs, cs, d) =>
         line (a, "DData " ^ simple (c, vs), fn () => (context cx; List.app constr cs; deriving d))
     | A.DNewtype (cx, c, vs, k, d) =>

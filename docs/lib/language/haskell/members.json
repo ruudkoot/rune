@@ -766,14 +766,14 @@
      "kind": "datatype",
      "name": "kind",
      "spec": "datatype kind = K of ann * kind_",
-     "doc": "A kind, written in a binder's signature or a type's under\nKindSignatures.\n\n",
+     "doc": "A kind, written in a binder's signature or a type's under\nKindSignatures, or a type's own under StandaloneKindSignatures.\n\n",
      "page": "sig/HS_AST.md#type-kind"
     },
     {
      "kind": "datatype",
      "name": "kind_",
-     "spec": "datatype kind_ =\n    KStar\n  | KFun of kind * kind\n  | KParen of kind",
-     "doc": "The forms of a kind: `*` under StarIsType, `k1 -> k2`, `(k)`.\n\n",
+     "spec": "datatype kind_ =\n    KStar\n  | KFun of kind * kind\n  | KParen of kind\n  | KCon of name",
+     "doc": "The forms of a kind: `*` under StarIsType, `k1 -> k2`, `(k)`, and a\nname.\n\nThe renamer makes a name `KStar` where it is Data.Kind's `Type` and\nrefuses it otherwise: no stage after it sees one.\n\n",
      "page": "sig/HS_AST.md#type-kind_"
     },
     {
@@ -786,9 +786,16 @@
     {
      "kind": "datatype",
      "name": "ty_",
-     "spec": "datatype ty_ =\n    TVar of name\n  | TCon of name\n  | TApp of ty * ty\n  | TFun of ty * ty\n  | TList of ty\n  | TTuple of ty list\n  | TParen of ty\n  | TSig of ty * kind\n  | TForall of name list * ty option * ty",
+     "spec": "datatype ty_ =\n    TVar of name\n  | TCon of name\n  | TApp of ty * ty\n  | TFun of ty * ty\n  | TList of ty\n  | TTuple of ty list\n  | TParen of ty\n  | TSig of ty * kind\n  | TForall of name list * ty option * ty\n  | TSeq of tyitem list",
      "doc": "The forms of a type.\n\n",
      "page": "sig/HS_AST.md#type-ty_"
+    },
+    {
+     "kind": "datatype",
+     "name": "tyitem",
+     "spec": "datatype tyitem = TA of ty | TO of qop",
+     "doc": "An item of a sequence of types: an operand, or an operator, a\nconstructor's (`ConOp`: a symbol, `+` or `:+:`, or `` `T` ``) or a type\nvariable's (`VarOp`: `` `a` ``).\n\n",
+     "page": "sig/HS_AST.md#type-tyitem"
     },
     {
      "kind": "datatype",
@@ -807,7 +814,7 @@
     {
      "kind": "datatype",
      "name": "pat_",
-     "spec": "datatype pat_ =\n    PVar of name\n  | PWild\n  | PLit of lit\n  | PNegLit of lit\n  | PCon of name * pat list\n  | PRec of name * (name * pat) list\n  | PTuple of pat list\n  | PList of pat list\n  | PParen of pat\n  | PAs of name * pat\n  | PLazy of pat\n  | PNPlusK of name * lit\n  | PSeq of patitem list\n  | PJux of pat list\n  | PPun\n  | PRecWild\n  | PSig of pat * ty",
+     "spec": "datatype pat_ =\n    PVar of name\n  | PWild\n  | PLit of lit\n  | PNegLit of lit\n  | PCon of name * pat list\n  | PRec of name * (name * pat) list\n  | PTuple of pat list\n  | PList of pat list\n  | PParen of pat\n  | PAs of name * pat\n  | PLazy of pat\n  | PBang of pat\n  | PNPlusK of name * lit\n  | PSeq of patitem list\n  | PJux of pat list\n  | PPun\n  | PRecWild\n  | PSig of pat * ty\n  | PView of exp * pat\n  | POr of pat list",
      "doc": "The forms of a pattern.\n\n",
      "page": "sig/HS_AST.md#type-pat_"
     },
@@ -905,7 +912,7 @@
     {
      "kind": "datatype",
      "name": "decl_",
-     "spec": "datatype decl_ =\n    DSig of name list * ty option * ty\n  | DDefaultSig of name list * ty option * ty\n  | DFixity of fixity * lit option * qop list\n  | DFun of funlhs * rhs\n  | DPat of pat * rhs\n  | DType of name * binder list * ty\n  | DData of ty option * name * binder list * constr list * deriv list\n  | DNewtype of ty option * name * binder list * constr * deriv list\n  | DClass of ty option * name * (binder list * fundep list) * decl list option\n  | DInstance of overlap option * ty option * name * ty list * decl list option\n  | DDefault of ty list\n  | DForeign of {export : bool, callconv : name, safety : name option, entity : lit option, var : name, ty : ty}\n  | DDeriving of strategy option * ty option * name * ty list * ty",
+     "spec": "datatype decl_ =\n    DSig of name list * ty option * ty\n  | DDefaultSig of name list * ty option * ty\n  | DFixity of fixity * lit option * qop list\n  | DFun of funlhs * rhs\n  | DPat of pat * rhs\n  | DType of name * binder list * ty\n  | DKindSig of name list * kind\n  | DData of ty option * name * binder list * constr list * deriv list\n  | DNewtype of ty option * name * binder list * constr * deriv list\n  | DClass of ty option * name * (binder list * fundep list) * decl list option\n  | DInstance of overlap option * ty option * name * ty list * decl list option\n  | DDefault of ty list\n  | DForeign of {export : bool, callconv : name, safety : name option, entity : lit option, var : name, ty : ty}\n  | DDeriving of strategy option * ty option * name * ty list * ty",
      "doc": "The forms of a declaration.\n\n",
      "page": "sig/HS_AST.md#type-decl_"
     },
@@ -940,16 +947,23 @@
     {
      "kind": "datatype",
      "name": "constr_",
-     "spec": "datatype constr_ =\n    CPlain of name * (bool * ty) list\n  | CInfix of (bool * ty) * name * (bool * ty)\n  | CRec of name * field list",
+     "spec": "datatype constr_ =\n    CPlain of name * (strictness * ty) list\n  | CInfix of (strictness * ty) * name * (strictness * ty)\n  | CRec of name * field list",
      "doc": "The forms of a constructor.\n\n",
      "page": "sig/HS_AST.md#type-constr_"
     },
     {
      "kind": "datatype",
      "name": "field",
-     "spec": "datatype field = Field of ann * name list * bool * ty",
+     "spec": "datatype field = Field of ann * name list * strictness * ty",
      "doc": "The fields of a record constructor that one type has.\n\n",
      "page": "sig/HS_AST.md#type-field"
+    },
+    {
+     "kind": "datatype",
+     "name": "strictness",
+     "spec": "datatype strictness = Strict | Lazy | Unmarked",
+     "doc": "How a constructor's field is marked: `!t`, strict; `~t`, lazy; or\nneither.\n\nOnly StrictData allows `~t`. A field marked neither is lazy, and strict\nunder StrictData, as the renamer makes it (HsRename).\n\n",
+     "page": "sig/HS_AST.md#type-strictness"
     },
     {
      "kind": "datatype",
@@ -2407,7 +2421,7 @@
    ]
   },
   "HS_FIXITY": {
-   "doc": "Haskell 98's fixity resolution (the Report's 10.6, 3.4, 3.5 and 4.4.2;\nthe haskell98 roadmap's M12): the flat sequences of operators the parser\nleaves, `HsAst.ESeq` and `HsAst.PSeq`, made into trees by the fixities of\nthe operators' entities, read after names (D29), so that a renamed tree\nis resolved with no iteration.\n\nA resolved sequence is a tree of sequences of two kinds only: an\noperator with its operands, `[EA l, EO op, EA r]`, and a negation,\n`[ENeg, EA e]`; in a pattern `[PA l, PO op, PA r]`, a negative literal\nstaying a `PNegLit`. What is refused, each where the source has it:\n\n- two operators of one precedence, either of them non-associative or\n  the two of different associativity (10.6), `do a == b == c` among\n  them, which the Report's 9.3 gives a parse and every oracle refuses\n  (R1, and R9 for `let`, as D38 pins);\n- a negation where the grammar has none: after an operator of\n  precedence 6 or more, `a * - b` (R10, 3.4);\n- a section whose operator does not bind more loosely than its\n  operand's, or as loosely on the side it associates to: `(a + b ^)`,\n  `(-5 ^)`, `(+ a + b)` (3.5, R10);\n- a left-hand side `p1 op p2` whose operands bind more loosely than\n  its operator, `x : xs +++ ys = ...` with `+++` tighter (4.4.3);\n- a negative literal as the left operand of an operator tighter than\n  negation, in a pattern: `-1 :* x` (the grammar's `lpat`).\n\n",
+   "doc": "Haskell 98's fixity resolution (the Report's 10.6, 3.4, 3.5 and 4.4.2;\nthe haskell98 roadmap's M12): the flat sequences of operators the parser\nleaves, `HsAst.ESeq` and `HsAst.PSeq`, made into trees by the fixities of\nthe operators' entities, read after names (D29), so that a renamed tree\nis resolved with no iteration.\n\nA resolved sequence is a tree of sequences of two kinds only: an\noperator with its operands, `[EA l, EO op, EA r]`, and a negation,\n`[ENeg, EA e]`; in a pattern `[PA l, PO op, PA r]`, a negative literal\nstaying a `PNegLit`. What is refused, each where the source has it:\n\n- two operators of one precedence, either of them non-associative or\n  the two of different associativity (10.6), `do a == b == c` among\n  them, which the Report's 9.3 gives a parse and every oracle refuses\n  (R1, and R9 for `let`, as D38 pins);\n- a negation where the grammar has none: after an operator of\n  precedence 6 or more, `a * - b` (R10, 3.4);\n- a section whose operator does not bind more loosely than its\n  operand's, or as loosely on the side it associates to: `(a + b ^)`,\n  `(-5 ^)`, `(+ a + b)` (3.5, R10);\n- a left-hand side `p1 op p2` whose operands bind more loosely than\n  its operator, `x : xs +++ ys = ...` with `+++` tighter (4.4.3);\n- a negative literal as the left operand of an operator tighter than\n  negation, in a pattern: `-1 :* x` (the grammar's `lpat`).\n\nA type's sequence of operators (TypeOperators, `HsAst.TSeq`) is made\neach operator applied to its operands, a constructor's `TCon` or a\ntype variable's `TVar` in backquotes, by the same rules: no stage after\nthis sees one. A type operator shares its fixity with the constructor\nof its name; a type variable's is `infixl 9`.\n\n",
    "page": "sig/HS_FIXITY.md",
    "members": [
     {
@@ -2435,7 +2449,7 @@
      "kind": "val",
      "name": "resolve",
      "spec": "val resolve : {fixityOf : HsAst.qname -> fixity option} -> HsAst.module\n              -> HsAst.module * (HsSource.span * string) list",
-     "doc": "`resolve {fixityOf} m` is the renamed module `m` with every sequence\nof operators resolved, and the errors of resolution in source order.\n\n`fixityOf q` is the fixity of the operator named `q` in the renamed\ntree, `NONE` for the default.\n\n",
+     "doc": "`resolve {fixityOf} m` is the renamed module `m` with every sequence\nof operators resolved, and the errors of resolution in source order.\n\n`fixityOf q` is the fixity of the operator named `q` in the renamed\ntree, a value's or a type's, `NONE` for the default.\n\n",
      "page": "sig/HS_FIXITY.md#val-resolve"
     }
    ]
@@ -2773,8 +2787,15 @@
      "kind": "val",
      "name": "infer",
      "spec": "val infer : {env : env, classKind : string -> HsTypes.kind list option, decls : (string * HsAst.decl) list}\n            -> {env : env, classKinds : (string * HsTypes.kind list) list, errors : (HsSource.span * string) list}",
-     "doc": "`infer {env, classKind, decls}` infers the kinds of `decls`, the\ntype-level declarations of a unit, each with its module's identity.\n\nIt gives the environment with their type constructors, the kinds of\nthe unit's classes' parameters, by the class's key, and the errors.\n`classKind` gives the kinds of a class of an earlier unit.\n\n",
+     "doc": "`infer {env, classKind, decls}` infers the kinds of `decls`, the\ntype-level declarations of a unit, each with its module's identity.\n\nA type's standalone kind signature (StandaloneKindSignatures) gives\nits parameters' kinds, and a synonym's the kind of its right-hand\nside; a class's is refused.\n\nIt gives the environment with their type constructors, the kinds of\nthe unit's classes' parameters, by the class's key, and the errors.\n`classKind` gives the kinds of a class of an earlier unit.\n\n",
      "page": "sig/HS_KINDS.md#val-infer"
+    },
+    {
+     "kind": "val",
+     "name": "setLanguages",
+     "spec": "val setLanguages : (string -> HsLanguage.t option) -> unit",
+     "doc": "`setLanguages f` makes `f file` the language of the module of\n`file`, which the checker sets before `infer`.\n\nUnder LiberalTypeSynonyms a synonym of such a module's types is\nchecked to be applied to all its parameters after the synonyms are\nexpanded, so a synonym given fewer may be the argument of another\nthat applies it to all; without it, the refusal hints at it. Until it\nis set, no module has it.\n\n",
+     "page": "sig/HS_KINDS.md#val-setlanguages"
     },
     {
      "kind": "val",
@@ -2794,7 +2815,7 @@
      "kind": "val",
      "name": "convert",
      "spec": "val convert : env * (string -> HsTypes.ty) -> HsAst.ty -> HsTypes.ty",
-     "doc": "`convert (env, var) t` is the type `t` as the checker's, its\nvariables by `var`.\n\nIts synonyms are expanded.\n\n**Raises** `HsSource.Error` for a synonym not applied to all its\nparameters.\n\n",
+     "doc": "`convert (env, var) t` is the type `t` as the checker's, its\nvariables by `var`.\n\nIts synonyms are expanded.\n\n**Raises** `HsSource.Error` for a synonym not applied to all its\nparameters, under LiberalTypeSynonyms after the expansion.\n\n",
      "page": "sig/HS_KINDS.md#val-convert"
     },
     {
@@ -2827,8 +2848,8 @@
     {
      "kind": "datatype",
      "name": "feature",
-     "spec": "datatype feature =\n    AllowAmbiguousTypes\n  | BinaryLiterals\n  | BlockArguments\n  | ConstrainedClassMethods\n  | Cpp\n  | CycleDefaultScc\n  | DatatypeContexts\n  | DeriveAnyClass\n  | DefaultSignatures\n  | DeriveFunctor\n  | DerivingStrategies\n  | DerivingVia\n  | DisambiguateRecordFields\n  | DoAndIfThenElse\n  | DuplicateRecordFields\n  | EmptyDataDecls\n  | EmptyDataDeriving\n  | ExplicitForAll\n  | FieldSelectors\n  | FlexibleContexts\n  | FlexibleInstances\n  | ForeignFunctionInterface\n  | FunctionalDependencies\n  | GADTSyntax\n  | GeneralizedNewtypeDeriving\n  | HexFloatLiterals\n  | HierarchicalModules\n  | ImportQualifiedPost\n  | InstanceSigs\n  | KindSignatures\n  | LambdaCase\n  | LexicalNegation\n  | MonoLocalBinds\n  | MonomorphismRestriction\n  | MultiParamTypeClasses\n  | MultilineStrings\n  | NamedFieldPuns\n  | NPlusKPatterns\n  | NegativeLiterals\n  | NondecreasingIndentation\n  | NumDecimals\n  | NumericUnderscores\n  | OverlappingInstances\n  | OverloadedStrings\n  | ParallelListComp\n  | PatternGuards\n  | PostfixOperators\n  | RecordWildCards\n  | RelaxedPolyRec\n  | ScopedTypeVariables\n  | ShebangLine\n  | StandaloneDeriving\n  | StarIsType\n  | TraditionalRecordSyntax\n  | TupleSections\n  | TypeApplications\n  | TypeSynonymInstances\n  | UndecidableInstances\n  | UnicodeSyntax",
-     "doc": "A rule a stage of rhc tests, which a module's language has or not.\n\nHaskell 2010's are on in its edition, Haskell 98's n+k patterns in\nHaskell 98's, and the Reports' rules that GHC names (DatatypeContexts,\nFieldSelectors, TraditionalRecordSyntax, MonomorphismRestriction, and\nStarIsType, the kind of types as `*`) in both, so that only their `No`\nforms change a module; the setting of a cycle, its one `default`, is\nrhc's own option, set from the command line alone (the roadmap's D8),\nand a cycle's modules agree on it. The extensions (the roadmap's M19,\nM21, M22, M23, M24 and M27) are off unless a module asks for them;\nturning on MultiParamTypeClasses turns on ConstrainedClassMethods,\nFunctionalDependencies MultiParamTypeClasses and so\nConstrainedClassMethods, FlexibleInstances TypeSynonymInstances,\nScopedTypeVariables ExplicitForAll, and RecordWildCards and\nDuplicateRecordFields DisambiguateRecordFields, as GHC's implications\ndo.\n\n",
+     "spec": "datatype feature =\n    AllowAmbiguousTypes\n  | BangPatterns\n  | BinaryLiterals\n  | BlockArguments\n  | ConstrainedClassMethods\n  | Cpp\n  | CycleDefaultScc\n  | DatatypeContexts\n  | DeriveAnyClass\n  | DefaultSignatures\n  | DeriveFunctor\n  | DerivingStrategies\n  | DerivingVia\n  | DisambiguateRecordFields\n  | DoAndIfThenElse\n  | DuplicateRecordFields\n  | EmptyDataDecls\n  | EmptyDataDeriving\n  | ExplicitForAll\n  | FieldSelectors\n  | FlexibleContexts\n  | FlexibleInstances\n  | ForeignFunctionInterface\n  | FunctionalDependencies\n  | GADTSyntax\n  | GeneralizedNewtypeDeriving\n  | HexFloatLiterals\n  | HierarchicalModules\n  | ImplicitPrelude\n  | ImportQualifiedPost\n  | InstanceSigs\n  | KindSignatures\n  | LambdaCase\n  | LexicalNegation\n  | LiberalTypeSynonyms\n  | MonoLocalBinds\n  | MonomorphismRestriction\n  | MultiParamTypeClasses\n  | MultilineStrings\n  | NamedFieldPuns\n  | NPlusKPatterns\n  | NegativeLiterals\n  | NondecreasingIndentation\n  | NumDecimals\n  | NumericUnderscores\n  | OrPatterns\n  | OverlappingInstances\n  | OverloadedStrings\n  | ParallelListComp\n  | PatternGuards\n  | PostfixOperators\n  | RecordWildCards\n  | RelaxedPolyRec\n  | ScopedTypeVariables\n  | ShebangLine\n  | StandaloneDeriving\n  | StandaloneKindSignatures\n  | StarIsType\n  | Strict\n  | StrictData\n  | TraditionalRecordSyntax\n  | TupleSections\n  | TypeApplications\n  | TypeOperators\n  | TypeSynonymInstances\n  | UndecidableInstances\n  | UnicodeSyntax\n  | ViewPatterns",
+     "doc": "A rule a stage of rhc tests, which a module's language has or not.\n\nHaskell 2010's are on in its edition, Haskell 98's n+k patterns in\nHaskell 98's, and the Reports' rules that GHC names (DatatypeContexts,\nFieldSelectors, ImplicitPrelude, TraditionalRecordSyntax,\nMonomorphismRestriction, and StarIsType, the kind of types as `*`)\nin both, so that only their `No` forms change a module; the setting\nof a cycle, its one `default`, is\nrhc's own option, set from the command line alone (the roadmap's D8),\nand a cycle's modules agree on it. The extensions (the roadmap's M19,\nM21, M22, M23, M24 and M27) are off unless a module asks for them;\nturning on MultiParamTypeClasses turns on ConstrainedClassMethods,\nFunctionalDependencies MultiParamTypeClasses and so\nConstrainedClassMethods, FlexibleInstances TypeSynonymInstances,\nScopedTypeVariables and LiberalTypeSynonyms ExplicitForAll,\nRecordWildCards and DuplicateRecordFields DisambiguateRecordFields, and\nStrict StrictData, as GHC's implications do. TypeOperators implies\nExplicitNamespaces, a name rhc does not support, which stands in the\nset as no feature: its `type` in an import or export list is refused\nwhere it is written (the roadmap's C4). StandaloneKindSignatures'\nNoCUSKs changes nothing, as rhc has no kind polymorphism for a\ncomplete kind signature to decide.\n\n",
      "page": "sig/HS_LANGUAGE.md#type-feature"
     },
     {
@@ -3417,7 +3438,7 @@
    ]
   },
   "HS_MATCH": {
-   "doc": "Pattern matching in the Report's order (the haskell98 roadmap's M15,\nD34), and decision trees in Sestoft's order.\n\nThe rules of 3.17.3 are taken literally at `-O0` and `-O1`; the trees\nare rhc's at `-O2` and above (D34, the owner's decision of 2026-11-15).\n\nThe Report's order: the clauses one after another, and in each the\npatterns from left to right, each from the outside in (3.17.2). A\nclause that fails goes to the next, which a lazy `let` of the rest of\nthe match holds (rule (c)'s `y`), so no clause is copied (defect 14).\nA constructor's pattern forces its value and matches its fields left\nto right (rule (g)); a newtype's casts and forces nothing (rules (k),\n(l)); a numeric literal compares by `==` at its type with the\ndictionaries the checker chose (rule (h)), a character literal by a\ncase on its code point, a string literal as the list of its characters\n(defect 7); `~p` binds each variable of `p` to a match of its own that\nis made only when the variable is forced (rule (d)), but where `p` has\ntwo variables or more, the tuple form's selectors (`tupleForm`), and\nwhere its one variable is a field of what a variable holds, that\nfield's selector (`oneField`), each marked for the collector (the\nroadmap's D17, C); `x@p` binds `x`\nto the value (rule (e)); `n+k` compares by `>=` and binds `n` to the\nvalue less `k` (rule (s)); a record pattern tests its constructor and\nmatches its fields in the pattern's order (rules (m) to (o)).\n\nSestoft's order (Sestoft 1996) matches the same patterns in the same\norder, but makes no test whose outcome the tests made already decide:\na decision tree whose right-hand sides are functions of their\nvariables, so that none is copied. Its only freedom is in tests on\nvalues already forced (D34). A clause with a pattern it does not take\napart (a literal, `~p`, `n+k`, a newtype's or a record's) is matched\nfrom there on in the Report's way. A pattern guard whose expression is\na variable of the clause's patterns is a test of the tree too, made\nonce the clause's patterns have matched, where the Report's order\nmakes it, so that what a guard that fails tested is known to the\nclauses after it (the haskell2010 roadmap's D14, C).\n\n",
+   "doc": "Pattern matching in the Report's order (the haskell98 roadmap's M15,\nD34), and decision trees in Sestoft's order.\n\nThe rules of 3.17.3 are taken literally at `-O0` and `-O1`; the trees\nare rhc's at `-O2` and above (D34, the owner's decision of 2026-11-15).\n\nThe Report's order: the clauses one after another, and in each the\npatterns from left to right, each from the outside in (3.17.2). A\nclause that fails goes to the next, which a lazy `let` of the rest of\nthe match holds (rule (c)'s `y`), so no clause is copied (defect 14).\nA constructor's pattern forces its value and matches its fields left\nto right (rule (g)); a newtype's casts and forces nothing (rules (k),\n(l)); a numeric literal compares by `==` at its type with the\ndictionaries the checker chose (rule (h)), a character literal by a\ncase on its code point, a string literal as the list of its characters\n(defect 7); `~p` binds each variable of `p` to a match of its own that\nis made only when the variable is forced (rule (d)), but where `p` has\ntwo variables or more, the tuple form's selectors (`tupleForm`), and\nwhere its one variable is a field of what a variable holds, that\nfield's selector (`oneField`), each marked for the collector (the\nroadmap's D17, C); `x@p` binds `x`\nto the value (rule (e)); `n+k` compares by `>=` and binds `n` to the\nvalue less `k` (rule (s)); a record pattern tests its constructor and\nmatches its fields in the pattern's order (rules (m) to (o)); `!p`\n(BangPatterns) evaluates the value, where matching `p` would not, and\nthen matches `p` (GHC's rule (w), its users' guide's strict.rst);\n`(e -> p)` (ViewPatterns) applies `e` to the value and matches its\nresult against `p`, `e` in the scope of the variables the patterns\nbefore it bind (GHC's users' guide, view\\_patterns.rst); `(p1; ...; pn)`\n(OrPatterns) matches where the first of its alternatives that matches\ndoes, none binding a variable, and what follows it is made once, no\nalternative tried again where it falls (GHC's users' guide,\nor\\_patterns.rst).\n\nSestoft's order (Sestoft 1996) matches the same patterns in the same\norder, but makes no test whose outcome the tests made already decide:\na decision tree whose right-hand sides are functions of their\nvariables, so that none is copied. Its only freedom is in tests on\nvalues already forced (D34). A clause with a pattern it does not take\napart (a literal, `~p`, `n+k`, a newtype's or a record's, a view or an\nor-pattern) is matched\nfrom there on in the Report's way. A bang is taken apart: it evaluates\nthe value where no test on the tree's path has, and the value is then\nknown evaluated. A pattern guard whose expression is\na variable of the clause's patterns is a test of the tree too, made\nonce the clause's patterns have matched, where the Report's order\nmakes it, so that what a guard that fails tested is known to the\nclauses after it (the haskell2010 roadmap's D14, C).\n\n",
    "page": "sig/HS_MATCH.md",
    "members": [
     {
@@ -3440,6 +3461,20 @@
      "spec": "type occurrence = Core.atom * Core.ty",
      "doc": "What is matched: an atom of Core and its type.\n\n",
      "page": "sig/HS_MATCH.md#type-occurrence"
+    },
+    {
+     "kind": "type",
+     "name": "viewer",
+     "spec": "type viewer = HsDsEnv.env * HsAst.exp -> HsDsCore.texp",
+     "doc": "How the expression of a view pattern is desugared: given `env` and\nthe `e` of `(e -> p)`, `e` desugared in `env`, which binds the\nvariables the patterns before it bind.\n\n",
+     "page": "sig/HS_MATCH.md#type-viewer"
+    },
+    {
+     "kind": "val",
+     "name": "viewExp",
+     "spec": "val viewExp : viewer ref",
+     "doc": "The desugarer's `viewer` (HsDesugar), which sets it.\n\n",
+     "page": "sig/HS_MATCH.md#val-viewexp"
     },
     {
      "kind": "val",
@@ -3831,8 +3866,8 @@
     {
      "kind": "val",
      "name": "rename",
-     "spec": "val rename : {id : string, scope : HsModules.scope, defOf : string -> HsModules.def option, language : HsLanguage.t,\n              fieldsOf : string -> string list option}\n             -> HsAst.module -> renamed",
-     "doc": "`rename {id, scope, defOf, language, fieldsOf} m` renames the module\n`m` of identity `id`, whose scope is `scope`, read under `language`.\n\n`defOf` gives the definition of every entity of the program by\n`HsModules.key`, and `fieldsOf` the fields' names of a constructor\ndeclared with fields, in order, by its key (HsModules.recordFields),\nNONE for any other.\n\n",
+     "spec": "val rename : {id : string, scope : HsModules.scope, defOf : string -> HsModules.def option, language : HsLanguage.t,\n              fieldsOf : string -> string list option, withheld : HsModules.entity list}\n             -> HsAst.module -> renamed",
+     "doc": "`rename {id, scope, defOf, language, fieldsOf, withheld} m` renames\nthe module `m` of identity `id`, whose scope is `scope`, read under\n`language`.\n\n`defOf` gives the definition of every entity of the program by\n`HsModules.key`, and `fieldsOf` the fields' names of a constructor\ndeclared with fields, in order, by its key (HsModules.recordFields),\nNONE for any other. `withheld` is what the Prelude exports where the\nmodule's language leaves out its implicit import (NoImplicitPrelude),\nelse nothing: the error of a name not in scope that is one of these\ngives the hint of ImplicitPrelude (the haskell2010 roadmap's D11).\n\n",
      "page": "sig/HS_RENAME.md#val-rename"
     },
     {
@@ -4016,7 +4051,7 @@
     {
      "kind": "datatype",
      "name": "token",
-     "spec": "datatype token =\n    VARID of string\n  | CONID of string\n  | QVARID of string * string\n  | QCONID of string * string\n  | VARSYM of string\n  | CONSYM of string\n  | QVARSYM of string * string\n  | QCONSYM of string * string\n  | INTEGER of IntInf.int * string\n  | FLOAT of string\n  | CHAR of int * string\n  | STRING of int list * string\n  | LPAREN | RPAREN | COMMA | SEMI | LBRACKET | RBRACKET | BACKQUOTE | LBRACE\n  | RBRACE\n  | DOTDOT | COLON | DCOLON | EQUALS | BACKSLASH | BAR | LARROW | RARROW | AT | TILDE\n  | DARROW\n  | CASE | CLASS | DATA | DEFAULT | DERIVING | DO | ELSE | IF | IMPORT | IN | INFIX\n  | INFIXL | INFIXR | INSTANCE | LET | MODULE | NEWTYPE | OF | THEN | TYPE | WHERE\n  | UNDERSCORE\n  | FOREIGN\n  | PREFIXMINUS\n  | VLBRACE\n  | VSEMI\n  | VRBRACE\n  | EOF",
+     "spec": "datatype token =\n    VARID of string\n  | CONID of string\n  | QVARID of string * string\n  | QCONID of string * string\n  | VARSYM of string\n  | CONSYM of string\n  | QVARSYM of string * string\n  | QCONSYM of string * string\n  | INTEGER of IntInf.int * string\n  | FLOAT of string\n  | CHAR of int * string\n  | STRING of int list * string\n  | LPAREN | RPAREN | COMMA | SEMI | LBRACKET | RBRACKET | BACKQUOTE | LBRACE\n  | RBRACE\n  | DOTDOT | COLON | DCOLON | EQUALS | BACKSLASH | BAR | LARROW | RARROW | AT | TILDE\n  | DARROW\n  | CASE | CLASS | DATA | DEFAULT | DERIVING | DO | ELSE | IF | IMPORT | IN | INFIX\n  | INFIXL | INFIXR | INSTANCE | LET | MODULE | NEWTYPE | OF | THEN | TYPE | WHERE\n  | UNDERSCORE\n  | FOREIGN\n  | BANG\n  | PREFIXMINUS\n  | VLBRACE\n  | VSEMI\n  | VRBRACE\n  | EOF",
      "doc": "A lexeme. A qualified name is its qualifier and its name; a literal\nkeeps its value and its text as written.\n\n",
      "page": "sig/HS_TOKEN.md#type-token"
     },

@@ -22,6 +22,7 @@ struct
       KStar
     | KFun of kind * kind
     | KParen of kind
+    | KCon of name
 
   datatype ty = T of ann * ty_
   and ty_ =
@@ -34,6 +35,8 @@ struct
     | TParen of ty
     | TSig of ty * kind
     | TForall of name list * ty option * ty
+    | TSeq of tyitem list
+  and tyitem = TA of ty | TO of qop
 
   datatype binder =
       Bare of name
@@ -52,15 +55,18 @@ struct
     | PParen of pat
     | PAs of name * pat
     | PLazy of pat
+    | PBang of pat
     | PNPlusK of name * lit
     | PSeq of patitem list
     | PJux of pat list
     | PPun
     | PRecWild
     | PSig of pat * ty
+    | PView of exp * pat
+    | POr of pat list
   and patitem = PA of pat | PO of qop
 
-  datatype exp = E of ann * exp_
+  and exp = E of ann * exp_
   and exp_ =
       EVar of name
     | ECon of name
@@ -116,6 +122,7 @@ struct
     | DFun of funlhs * rhs
     | DPat of pat * rhs
     | DType of name * binder list * ty
+    | DKindSig of name list * kind
     | DData of ty option * name * binder list * constr list * deriv list
     | DNewtype of ty option * name * binder list * constr * deriv list
     | DClass of ty option * name * (binder list * fundep list) * decl list option
@@ -128,10 +135,11 @@ struct
   and fundep = FunDep of name list * name list
   and constr = C of ann * constr_
   and constr_ =
-      CPlain of name * (bool * ty) list
-    | CInfix of (bool * ty) * name * (bool * ty)
+      CPlain of name * (strictness * ty) list
+    | CInfix of (strictness * ty) * name * (strictness * ty)
     | CRec of name * field list
-  and field = Field of ann * name list * bool * ty
+  and field = Field of ann * name list * strictness * ty
+  and strictness = Strict | Lazy | Unmarked
   and strategy = Stock | Newtype | Anyclass | Via of ty
   and deriv = Deriv of ann * strategy option * bool * (name * ty list) list
 

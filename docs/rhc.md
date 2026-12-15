@@ -261,6 +261,7 @@ of them is a bug of rhc's.
 |---|---|
 | `--share DIR` | where the libraries are, `DIR/haskell98` and `DIR/haskell2010`, and the runtime layer both take, `DIR/runtime` (`bin/rhc` gives it) |
 | `--foreign-library NAME` | a library a foreign import's symbol is looked for in, after the program's own namespace, by the name the system opens it by (`libz.so.1`); given again, in order (the haskell2010 roadmap's D27). A unit's configuration in the store holds them |
+| `--ffi-profile=P` | the C ABI of Haskell 2010's `Foreign.C.Types` and of `Foreign.Storable`'s pointers: `native`, the host's (the default), or one of Rune's targets, `linux32`, `windows32`, `windows64`, `aarch64` or `ppc64` (*C types and profiles*, below) |
 | `--library-modules` | print the modules a program may import of the library `--language` selects, which make's snapshot imports |
 | `--snapshot DIR` | the store the library's units are taken from, read only (`bin/rhc` gives it) |
 | `--whole` | read, check and desugar the library too, not take it from the snapshot |
@@ -276,9 +277,9 @@ kept in, in place of `.rhc`; empty, none (above). `RHC_LANGUAGE`,
 `haskell98` or `haskell2010`, is the language of a command line that names
 none, as `--language` names it, which wins over it; unset or empty, rhc's
 default, `haskell98` (the haskell2010 roadmap's D3); any other value is
-refused. `bin/rune-test` sets it to `haskell98` for its jobs
-([testing.md](testing.md)), so that a test that names no language is of
-Haskell 98 whatever the default.
+refused. `bin/rune-test` sets it to `haskell98` for its jobs, as do the
+wrappers of the runner's other entries ([testing.md](testing.md)), so that
+a test that names no language is of Haskell 98 whatever the default.
 
 **The Core simplifier.** At `-O0` and `-O1` the Core is the desugaring's,
 the Report's translation taken literally but in one thing: a run of
@@ -722,8 +723,117 @@ that nothing uses has that kind, not `*`. A type in parentheses may be
 given its kind too, `(t :: k)`, wherever a type is written: the checker
 and HsLint check the type at that kind, and it is otherwise the type
 itself, so that a type variable with its kind is a type variable in a
-context or an instance's head. A kind variable (PolyKinds) and `Type`
-(Data.Kind's, which neither library has) are refused where written.
+context or an instance's head. A kind variable (PolyKinds) is refused
+where written.
+
+A kind may name `Type`, the kind of types, where Data.Kind's is in scope:
+2010's library has that module, rhc's own, which exports `Type` alone, and
+98's has none. The renamer knows it by the entity the name resolves to and
+never by its spelling, so `K.Type` under `import qualified Data.Kind as K`
+and a module's re-export of it are it too, and makes it `*`: a kind written
+either way gives the same Core and the same interface. Any other name in a
+kind, a type of the program's named `Type` among them, is refused where it
+is written (a type as a kind is DataKinds'), and so is an import of
+Data.Kind's `Constraint`, which the module does not export, as rhc has no
+kind of constraints.
+
+StandaloneKindSignatures, off in both editions until `-X` or a header names
+it, declares a type's kind apart from its declaration, `type T :: k`, of a
+type, or an operator in parentheses, that the module declares, once;
+several types in one signature, `type T1, T2 :: k`, are refused, as GHC
+refuses them. The kind gives the parameters the declaration binds their
+kinds, before the inference of its group, so that one nothing uses has that
+kind: a data type's or newtype's declaration binds all the parameters its
+kind has, its kind then ending in `*`, and a synonym's right-hand side has
+the kind left after those it binds. A kind a parameter writes is the
+signature's. A class's kind signature, whose kind would end in Data.Kind's
+`Constraint`, is refused. Its NoCUSKs changes nothing, as rhc has no kind
+polymorphism for a complete kind signature to decide.
+
+TypeOperators, off in both editions until `-X` or a header names it, lets a
+type be written with operators, as GHC reads them: a symbol, `+` or `:+:`,
+is a type constructor's, and a name between backquotes a constructor's, as
+`Either` is, or a type variable's; an application of each binds as the
+fixity declarations of the module and its imports say, a type operator
+sharing its fixity with the value of its name and `infixl 9` where none is
+declared, more tightly than `->` and less than an application, and HsFixity
+makes each the operator applied to its operands, so no later stage sees
+one. `(+)` alone in a type is the type constructor; a declaration's head
+may be an operator's, `data a :+: b = ...`, `type (f :.: g) a = ...`,
+`class a :=: b`, in parentheses with more parameters; an operator is a
+fixity declaration's where the module declares it a type, and an import or
+export list names one of a constructor's symbol in parentheses, `(:+:)` or
+`(:+:)(..)`. There `(+)` is a value, with items or not, as GHC has it.
+TypeOperators implies ExplicitNamespaces, which rhc does not support, so
+the keyword `type` that would name a type there is refused where it is
+written, naming both (the haskell2010 roadmap's C4): a type operator of a
+variable's symbol, `+`, is imported and exported with its module's every
+name alone.
+
+LiberalTypeSynonyms, off in both editions until `-X` or a header names it,
+checks that a synonym is applied to all its parameters after the synonyms
+of a type are expanded, not before: a synonym given fewer may be the
+argument of another that applies it to all of them, `type Apply f a = f a`
+then `Apply Id Int`. It implies ExplicitForAll. A `forall` heading a
+synonym's right-hand side, a polymorphic type through a synonym, needs
+RankNTypes (the roadmap's M26) and is refused where it is written.
+
+GHC's names of strictness (the haskell2010 roadmap's M19), off in both
+editions until `-X` or a header names them, change what programs of
+Haskell 2010 mean, so each is a probe's (`tests/hs/language`, `bang-*`,
+`strict-*`, `strictdata-*`):
+
+- BangPatterns: `!p` evaluates the value it matches, then matches `p`
+  (GHC's strict.rst), as a function's argument, a lambda's, an
+  alternative's, a statement's, a guard's, or nested in a constructor's;
+  HsMatch evaluates it in the Report's order and in Sestoft's trees,
+  where no test before it has. `let !x = e` and `where !x = e` evaluate
+  `x` before the body, and `let !p = e` matches `p` against its value
+  before it, what `p` binds staying lazy (SPLIT-STRICT); a strict binding
+  of the top level, a class or an instance has no body, and is refused, as
+  GHC refuses it. A `!` is a bang where a space or an opening token is
+  before it and none after it (GHC's proposal 229), so that `a !b = a + b`,
+  in Haskell 2010 the operator's definition, defines `a`, and `1 !2` is
+  refused in an expression; `a ! b` and `a!b` are the operator still. A
+  field's `!` is the Report's, whatever the spaces round it.
+- StrictData: the fields of the module's `data` declarations are strict
+  unless marked lazy, `~t`, a prefix occurrence; a newtype's field takes
+  no mark, and `~` on a field is refused without StrictData, with the hint.
+- Strict, which turns on StrictData: each match's outermost pattern is a
+  bang (GHC's decideBangHood), a function's arguments, a lambda's, an
+  alternative's, a statement's and a guard's `p <- e`, and each binding of
+  `let` and `where` is strict; `~p` is lazy again, a nested pattern is
+  left as it is, and the top level's bindings are lazy. The renamer
+  writes the bangs and the fields' marks, so the checker, HsLint and the
+  desugarer see bangs and strict fields alone. A derived instance's
+  methods are made after the renamer and stay lazy, where GHC's are
+  compiled under Strict too: with Strict, `fmap undefined (C 1)` of a
+  derived Functor of `data T a = C ~a` is `C` of a bottom in rhc and a
+  bottom in GHC.
+
+Two of GHC's names of patterns, off in both editions until `-X` or a header
+names them, change no program of Haskell 2010, which the byte-identical
+sweep holds (the haskell2010 roadmap's D36):
+
+- ViewPatterns: `(e -> p)` applies `e` to the value and matches its result
+  against `p`, written in parentheses or as an element of a tuple's, a
+  list's or a field's pattern (GHC's view_patterns.rst). The parser reads
+  a pattern there first, and an expression where `->` follows it or no
+  pattern reads. In `e` are the variables the patterns before it bind:
+  those to its left in its pattern, and a function's or a lambda's
+  arguments before it; a pattern binding's views see none of their own
+  group's. A view applies `e` only where its result is matched, in the
+  Report's order; Sestoft's trees match a clause with a view in that order
+  where they reach it, and pass it over where what they know refutes it
+  before the view. The checker records the type a view matches, which the
+  desugarer reads. A view of a pattern binding of the top level may name
+  the module's own values, which GHC's renamer has not in scope there.
+- OrPatterns (GHC 9.12's, judged from its guide, or_patterns.rst, since
+  9.4.7 has it not): `(p1; ...; pn)` matches where the first of its
+  alternatives that matches does; an alternative binds no variable, and
+  one that does is refused. What follows the or-pattern is made once, and
+  a guard that fails after it tries no other alternative (no
+  backtracking). A `;` of layout between alternatives counts as one.
 
 The lexer's and layout's names of M19, each off in both editions until
 `-X` or a header names it, change how the lexer reads a literal, a `-` or a
@@ -759,15 +869,25 @@ does, so `0b1` is `0` applied to `b1` and `1_000` is `1` applied to `_000`
 - NondecreasingIndentation: a `do` block opens at the column of the block
   around it as well as at a greater one (10.3's `n > m`).
 
-Four of the Report's rules that GHC names are features in both editions'
+Five of the Report's rules that GHC names are features in both editions'
 own sets, so that only their `No` forms change a module:
 NoTraditionalRecordSyntax refuses a record's declaration, construction,
 update and pattern, NoDatatypeContexts a context on `data` or `newtype`,
-NoStarIsType a `*` in a kind (where it would be an operator, and no other
-name of the kind of types is in scope), and NoFieldSelectors takes a
-field's selector away (2010's 3.15.1): a field is then no value, its name
-alone in an expression any other value of its name, and another value of
-the module may have its name.
+NoStarIsType a `*` in a kind (where it is an operator, the kind of types
+then Data.Kind's `Type`), NoFieldSelectors takes a field's
+selector away (2010's 3.15.1): a field is then no value, its name alone
+in an expression any other value of its name, and another value of the
+module may have its name, and NoImplicitPrelude leaves out the Prelude's
+implicit import (5.6.1), so that a module that does not import the
+Prelude itself has none of its names in scope, unqualified or as
+`Prelude.x`, and may declare its own. The Prelude is still in the
+program, imported as by `import Prelude ()`: its instances are in scope
+(5.4), and a literal, a literal's pattern, an arithmetic sequence, `do`, a
+comprehension and the other syntax the Report gives by the Prelude's
+classes and functions stand for the Prelude's, as in GHC, whatever is in
+scope (RebindableSyntax, which would take what is in scope, is not
+supported). The sixth, MonomorphismRestriction, is M27's: its `No` form
+changes how a group is generalised (above).
 
 ## The library
 
@@ -796,12 +916,17 @@ M12, M13 and M14), which a program of `--language=haskell2010` reads: the
 Prelude, and the sixteen modules it may import, `Control.Monad`,
 `Data.Array`, `Data.Bits`, `Data.Char`, `Data.Complex`, `Data.Int`,
 `Data.Ix`, `Data.List`, `Data.Maybe`, `Data.Ratio`, `Data.Word`, `Numeric`,
-`System.Environment`, `System.Exit`, `System.IO` and `System.IO.Error`. The
+`System.Environment`, `System.Exit`, `System.IO` and `System.IO.Error`; and
+two modules the Report does not have, `Data.String`, OverloadedStrings'
+class (M22), and `Data.Kind`, whose `Type` is the kind of types (M19). The
 `Foreign` modules are that roadmap's M16: its M16a brings `Foreign.Ptr`,
 `Foreign.Storable` and `Foreign.Marshal.Alloc` (*Pointers and memory*,
-below), and M16b to M16d the rest. The snapshot holds its units
-beside 98's (*The snapshot*, above), so a 2010 program takes them as a 98
-program takes 98's. Its `Data.Char` is Unicode's: `generalCategory` and the
+below), its M16b `Foreign.C.Types` (*C types and profiles*, below),
+`Foreign.C.String`, `Foreign.C.Error` and `Foreign.C` (*C strings and
+errno*, below), and M16c and M16d the rest; a program imports them, and
+the snapshot holds none of them, since their units are a profile's. The
+snapshot holds its units beside 98's (*The snapshot*, above), so a 2010
+program takes them as a 98 program takes 98's. Its `Data.Char` is Unicode's: `generalCategory` and the
 predicates over it, and `isSpace` Unicode's White_Space property (D26). The
 arithmetic of its `Data.Int` and `Data.Word` types is modulo 2^n, n the type's
 bits, as chapters 18 and 23 say: `Word` is 63 bits, the size of `Int`, and
@@ -868,10 +993,77 @@ that was given it returned (an `on_exit` handler) or from a signal handler,
 does not run Haskell: Rune refuses the entry and C sees the failure value
 (D31's B; `ffi.ccall.wrapper.run`, a deviation on the ground "ambiguous").
 Of Foreign.*'s modules, the Report's chapters 24 to 37, the roadmap's M16a
-brings `Foreign.Ptr`, `Foreign.Storable` and `Foreign.Marshal.Alloc`;
-`Foreign.C.Types` and the rest are its M16b to M16d. Until M16b's profiles
-(`--ffi-profile`), rhc assumes a target of 64-bit pointers and `long`s,
-x86-64's and AArch64's.
+brings `Foreign.Ptr`, `Foreign.Storable` and `Foreign.Marshal.Alloc`, its
+M16b `Foreign.C.Types` (*C types and profiles*, below); the rest are its
+M16c and M16d.
+
+## C types and profiles
+
+`Foreign.C.Types` has the 26 types of the Report's chapter 28, each C type
+a newtype of the type of `Data.Int` or `Data.Word` of its width and
+signedness on the target, or of `Float` or `Double`, with every instance
+28 lists derived from its representation's by GeneralizedNewtypeDeriving,
+as base derives them, `Show` and `Read` among them, so that `show (CInt 5)`
+is `5`; `CFile`, `CFpos` and `CJmpBuf` have no instance and are only the
+targets of pointers. The constructors are exported, where 28's export list
+names the types alone and base 4.3 exports them abstractly: 8.4.2 says the
+module follows the convention of not exporting its newtypes abstractly
+(T10:6911-6912), its list says otherwise, and the chapter's own examples,
+`strlen`'s `CSize` and `sin` over `CDouble`, are marshallable only with
+them: a reading of the contradictory text, not a deviation (N27 of
+`tests/hs2010/readings.md`, the lead's ruling of 2026-12-15), which
+`lib.foreignctypes.data.cint_constructor` pins and
+`tests/hs/ffi/programs/Report8` runs.
+
+The widths that differ between targets are a profile's, which
+`--ffi-profile=P` names (the roadmap's M16b): Rune's targets'
+(`docs/ffi/layout.md`), each one of `ffi/targets`'s layouts.
+
+| Profile | Layout | `long` | pointer, `size_t` | `char` | `wchar_t` | `time_t` | 64-bit alignment |
+|---|---|---|---|---|---|---|---|
+| `native` on x86-64 Linux | `linux-x86_64` | 64 | 64 | signed | `int` | 64 | 8 |
+| `linux32` | `linux-x86` | 32 | 32 | signed | `int` | 32 | 4 |
+| `windows32` | `windows-x86` | 32 | 32 | signed | `unsigned short` | 64 | 8 |
+| `windows64` | `windows-x86_64` | 32 | 64 | signed | `unsigned short` | 64 | 8 |
+| `aarch64` | `linux-aarch64` | 64 | 64 | unsigned | `unsigned int` | 64 | 8 |
+| `ppc64` | `linux-ppc64` | 64 | 64 | unsigned | `int` | 64 | 8 |
+
+`CLong` and `CULong`, `CPtrdiff`, `CSize`, `CIntPtr` and `CUIntPtr`,
+`CChar`, `CWchar`, `CClock` and `CTime` are the profile's; a pointer's size,
+`Ptr`'s, `FunPtr`'s, `IntPtr`'s and `WordPtr`'s, and `Show`'s digits of a
+pointer, two to a byte; and the alignment of a 64-bit integer and of a
+`double`, which 32-bit x86 Linux puts at 4 in a struct. The rest are the same
+on every target: `short` 16 bits, `int` and `sig_atomic_t` 32, `long long`
+and `intmax_t` 64, `float` and `double` IEEE's. Each profile is a module of
+rhc's, `ForeignProfile`, in `share/rhc/ffi/LAYOUT`, which a program cannot
+import, of the representations and sizes: its facts are clang's predefined
+types for the target, `ffi/targets`'s alignments and the C library's
+`clock_t` and `time_t` (glibc's `long`; MSVC's `long` and its 64-bit
+`__time64_t`), and `hs/ffi/profiles` holds each profile's sizes,
+signedness and bounds to `ffi/targets`'s facts.
+
+`native` is the layout whose facts the host's C has (`RuneForeign.abiFacts`:
+the architecture, `char`'s signedness and the sizes of C's scalar types);
+on a host whose facts are no layout's, a program that imports a module of
+`Foreign.*`, each of which reaches `ForeignProfile`, is refused, naming
+`--ffi-profile=P`, and a program that imports none compiles as anywhere.
+A host's `time_t` and `clock_t` are taken as its layout's, Linux's or
+Windows': rhc reads no system's headers.
+
+**An `.rbc` carries no target.** Its header names the instruction set (its
+fingerprint) and nothing of C: the sizes a program's units were compiled
+with are in its code, the profile's, and the VM that runs it does C's
+memory and calls at its own C's widths. So a program that uses C types runs
+as C does only on a VM of its profile's C: `Ptr`'s `peek` reads a pointer
+of the VM's width at the profile's stride. A program that imports no
+`Foreign.*` module is the same bytes under every profile.
+
+No unit's configuration in the store names the profile: the text of the
+profile's `ForeignProfile` is what keys the units that read it, so a
+library unit that does not reach it is the same under every profile, and
+bin/rhc's snapshot, which holds no `Foreign.*` module, serves every profile
+(`hs/ffi/profiles/snapshot`); one store holds the units of several profiles
+side by side (`hs/ffi/profiles/store`).
 
 ## Pointers and memory
 
@@ -881,8 +1073,10 @@ roadmap's M16 and D29). A pointer C returns, a pointer a callback is given,
 the address of a `&` import and a pointer read from memory, as `environ`'s
 strings, are addresses alike, and `Foreign.Ptr`'s arithmetic is the
 address's: `plusPtr`, `minusPtr`, `alignPtr`, the order of `Ord`, and
-`Show`'s sixteen hex digits, `0x0000000000001000`, as GHC's. `IntPtr` and
-`WordPtr` are newtypes of `Int64` and `Word64`, with base's instances.
+`Show`'s hex digits, two to each byte of a pointer, `0x0000000000001000` on
+a 64-bit profile, as GHC's. `IntPtr` and `WordPtr` are newtypes of `Int64`
+and `Word64` where a pointer is 64 bits and of `Int32` and `Word32` where it
+is 32, the profile's, with base's instances.
 
 `Foreign.Storable`'s `peek` and `poke` read and write at an address through
 D29's primitives, which refuse an address in the null page (below 4096),
@@ -893,10 +1087,13 @@ nothing of an allocation's extent, so a peek past an allocation's end reads
 what C would read there, and one far past it faults as C would:
 `tests/hs/ffi/programs/FarPeek`, a peek a gigabyte past `getenv`'s string,
 ends in a segmentation fault, status 139. The Report leaves both undefined
-(35, 37). The instances are base's on x86-64, each aligned to its size: the
-Prelude's `Bool` (4 bytes, an `int`), `Char` (4), `Int` (8), `Word` (8),
-`Float` (4) and `Double` (8); `Int8` to `Int64` and `Word8` to `Word64`;
-`Ptr`, `FunPtr`, `IntPtr` and `WordPtr` (8). An `Int` and a `Word` are 63
+(35, 37). The instances are base's on the profile's target, each aligned
+to its size but where the profile says otherwise: the Prelude's `Bool` (4
+bytes, an `int`), `Char` (4), `Int` (8), `Word` (8), `Float` (4) and
+`Double` (8); `Int8` to `Int64` and `Word8` to `Word64`; `Ptr`, `FunPtr`,
+`IntPtr` and `WordPtr` (a pointer's size); a 64-bit integer's and a
+`Double`'s alignment 4 under `linux32`; and the C types', their
+representations'. An `Int` and a `Word` are 63
 bits (D21, D22) stored in 8 bytes: a peek of 64 stored bits wraps modulo
 2^63, as `Int`'s arithmetic does, and a poke writes the 63-bit value
 sign-extended to 64 bits (zero-extended for `Word`), so that a poke then a
@@ -951,8 +1148,8 @@ so their memory is freed at `finalizeForeignPtr` or at the end;
 A `StablePtr a` (36; D30's (i)) is the number of a slot of a table of
 values in Haskell (`share/rhc/haskell2010/Foreign/StablePtr.hs`), a newtype
 of `Word64` as an address is: 8.4.2's basic foreign type, passed to C and
-back as a pointer, as an argument, a result or 8 bytes of memory
-(`Storable`'s), and `castStablePtrToPtr` gives an address of the same bits,
+back as a pointer, as an argument, a result or a pointer's bytes of
+memory, the profile's (`Storable`'s), and `castStablePtrToPtr` gives an address of the same bits,
 which `castPtrToStablePtr` takes back. Slot 0 holds nothing, so that no
 StablePtr is `nullPtr`'s. A value is held unevaluated, in a box at `()`'s
 type, which Core's primitive `stable_cast` (Mid's `unsafe_cast`) gives back
@@ -962,6 +1159,39 @@ where none is free. A value the program never frees is held until it ends.
 freed one among them, raise an IOError, where 36.1 leaves them undefined
 (`tests/hs/ffi/programs/Stable`). An `&` import's type is a `Ptr` or a
 `FunPtr`, not a `StablePtr` (8.5.1).
+
+## C strings and errno
+
+`Foreign.C.String`'s C strings are Latin-1, as base 4.3's are: the
+functions of 27.1.1, which the Report says will one day use the locale's
+encoding, are 27.1.2's, as it says they currently are, so a character is
+one byte, the first 256 are representable (`charIsRepresentable`), and
+`castCharToCChar` cuts a later one to its low byte. GHC's base has since
+taken the locale's encoding, UTF-8 here, so GHC 9.4.7 differs in three lines
+of `lib.foreigncstring.newcstring_latin1`. A wide string is UTF-16 where
+the profile's `wchar_t` is 16 bits (`windows32` and `windows64`) and UTF-32
+where it is 32, as base's is on Windows and elsewhere. The
+functions that allocate raise an IOError where storage cannot be had, as
+base's do, where `Foreign.Marshal.Alloc`'s give `nullPtr`.
+
+`Foreign.C.Error`'s `getErrno` is the `errno` C left as the program's last
+foreign call returned: the VM takes it then, before anything of its own
+can change it (the roadmap's G28), and a callback's calls are calls too.
+`resetErrno` sets C's `errno` to 0 through C's own pointer to it
+(`__errno_location`, `_errno` on Windows), so that a call that sets none
+leaves 0, as `strtol`'s success does, and makes that the last call's. The
+errno symbols' values are the profile's system's: glibc's, the same on
+Rune's four Linux targets, and the Windows CRT's, each -1 where the system
+has none, as base's configure gives (`eBADRPC`, `eFTYPE` and seven more on
+both, `eADV` and fifteen more on Windows alone), and `Eq` is base's, an
+invalid value equal to none, itself among them. `errnoToIOError` makes rhc's own
+IOError of a system's error, as a failing `openFile` raises: its kind by
+the error's name (`ENOENT` and `ENOTDIR` does not exist, `EACCES`, `EPERM`
+and `EROFS` permission, ...) and its text the location and the system's
+message, `fopen: No such file or directory`
+(`lib.foreigncerror.geterrno_guards`; the guards' retries over `EINTR`
+and `EAGAIN`, on Linux, `tests/hs/ffi/programs/Errno`). `Foreign.C`
+re-exports the three modules of C, as 25 says.
 
 ## Where rhc departs from the Report
 
@@ -1033,8 +1263,10 @@ where no default does: `--eta=ghc` breaks `seq` on a partial application
   variable of a declaration's head with its kind, `(a :: k)`, a type with
   its kind, `(t :: k)`, two definitions of a name that are fields of two
   types or a field and another value, a field named alone where its
-  selector is gone (NoFieldSelectors), and an ambiguous field of a record
-  that the record's type, or the update's other fields, would tell. Where
+  selector is gone (NoFieldSelectors), an ambiguous field of a record
+  that the record's type, or the update's other fields, would tell, and a
+  name not in scope that the Prelude's implicit import would have given,
+  where NoImplicitPrelude left it out. Where
   Haskell 2010's first line already names what would allow it (M22's `,
   which FlexibleContexts allows`), the hint says it again, with how to turn
   it on.

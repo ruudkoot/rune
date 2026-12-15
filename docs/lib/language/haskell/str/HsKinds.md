@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`HS_KINDS`](../sig/HS_KINDS.md) |
 | Status | required |
-| Members | 10 |
+| Members | 11 |
 | Tests | not listed |
 | Source | [lib/language/haskell/kinds.sml](../../../../../lib/language/haskell/kinds.sml) |
 
@@ -31,6 +31,7 @@ What each means is on [`HS_KINDS`](../sig/HS_KINDS.md); the types are this struc
 | val | [`find`](../sig/HS_KINDS.md#val-find) | `env * string -> tycon option` |
 | val | [`infer`](../sig/HS_KINDS.md#val-infer) | `{classKind : string -> HsTypes.kind list option, decls : (string * HsAst.decl) list, env : env} -> {classKinds : (string * HsTypes.kind list) list, env : env, errors : ({file : string, start : int, stop : int} * string) list}` |
 | val | [`keyOf`](../sig/HS_KINDS.md#val-keyof) | `HsAst.name -> string` |
+| val | [`setLanguages`](../sig/HS_KINDS.md#val-setlanguages) | `(string -> HsLanguage.t option) -> unit` |
 | val | [`tyVars`](../sig/HS_KINDS.md#val-tyvars) | `HsAst.ty -> string list` |
 
 ---
