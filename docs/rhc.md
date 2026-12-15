@@ -10,10 +10,10 @@ bytecode an SML program becomes, run by the same `bin/runevm`. How the parts
 fit is in [architecture.md](architecture.md), *rhc*; the plan it was built to
 is [plans/language/haskell98.md](plans/language/haskell98.md). It compiles
 Haskell 2010 too, by the plan of
-[plans/language/haskell2010.md](plans/language/haskell2010.md):
-`--language=haskell2010`, or `RHC_LANGUAGE=haskell2010` in the
-environment, selects it, and a command line that names neither is of
-Haskell 98, rhc's default until that plan's G3 (*A module's language*,
+[plans/language/haskell2010.md](plans/language/haskell2010.md), and by
+default since that plan's G3: a command line that names no language is
+of Haskell 2010, and `--language=haskell98`, or `RHC_LANGUAGE=haskell98`
+in the environment, makes it Haskell 98's (*A module's language*,
 below).
 
 `make dist` ships rhc (`lib/rhc/rhc.rbc`), its libraries
@@ -35,8 +35,8 @@ bin/rhc --target=stack Main.hs -o prog.rbc && bin/runevm-stack prog.rbc
 bin/rhc --typecheck-only Main.hs   # check it, and run nothing
 ```
 
-Each is of Haskell 98, rhc's default, unless `RHC_LANGUAGE` names
-another; `--language=haskell2010` makes any of them Haskell 2010's.
+Each is of Haskell 2010, rhc's default, unless `RHC_LANGUAGE` names
+another; `--language=haskell98` makes any of them Haskell 98's.
 
 A program is a file and the modules it imports. A module `M` is the file
 `M.hs`, or `M.lhs`, a literate file, beside the first file given; failing
@@ -197,7 +197,7 @@ and the library never sees (*A module's language*, below).
 
 | Option | What it does |
 |---|---|
-| `--language=haskell98\|haskell2010` | the edition every module of the program starts from, and the program's library, `DIR/EDITION` of `--share` (the haskell2010 roadmap's D1); `RHC_LANGUAGE`'s where none is given, and `haskell98` where neither is (below). The 2010 library is written by that roadmap's M12 to M16 |
+| `--language=haskell98\|haskell2010` | the edition every module of the program starts from, and the program's library, `DIR/EDITION` of `--share` (the haskell2010 roadmap's D1); `RHC_LANGUAGE`'s where none is given, and `haskell2010` where neither is (below). The 2010 library is written by that roadmap's M12 to M16 |
 | `-XNAME`, `-XNoNAME` | a feature of the language on or off in every module of the program, as a `LANGUAGE` pragma names it; `-XHaskell98` and `-XHaskell2010` an edition, which leaves the library to `--language` |
 | `--cycle-default=module\|scc` | in a cycle of modules, each module's `default` declaration and Rule 2 at its end (the default), or the cycle's, an extension (D30) |
 | `--dotted-names` | read a module name with dots, `Data.List`, as one, which Haskell 98's `modid` is not; module `A.B` is the file `A/B.hs` (D35): HierarchicalModules in the record |
@@ -262,7 +262,7 @@ of them is a bug of rhc's.
 | `--share DIR` | where the libraries are, `DIR/haskell98` and `DIR/haskell2010`, and the runtime layer both take, `DIR/runtime` (`bin/rhc` gives it) |
 | `--foreign-library NAME` | a library a foreign import's symbol is looked for in, after the program's own namespace, by the name the system opens it by (`libz.so.1`); given again, in order (the haskell2010 roadmap's D27). A unit's configuration in the store holds them |
 | `--ffi-profile=P` | the C ABI of Haskell 2010's `Foreign.C.Types` and of `Foreign.Storable`'s pointers: `native`, the host's (the default), or one of Rune's targets, `linux32`, `windows32`, `windows64`, `aarch64` or `ppc64` (*C types and profiles*, below) |
-| `--library-modules` | print the modules a program may import of the library `--language` selects, which make's snapshot imports: all but `Foreign`'s 14, whose units are the profile's |
+| `--library-modules` | print the modules a program may import of the library `--language` selects (Haskell 2010's by default), which make's snapshot imports: all but `Foreign`'s 14, whose units are the profile's |
 | `--snapshot DIR` | the store the library's units are taken from, read only (`bin/rhc` gives it) |
 | `--whole` | read, check and desugar the library too, not take it from the snapshot |
 | `--read-core FILE` | read `FILE` as Core text; given again, the files make one program |
@@ -276,10 +276,10 @@ took on standard error. `RHC_STORE` names the store a program's units are
 kept in, in place of `.rhc`; empty, none (above). `RHC_LANGUAGE`,
 `haskell98` or `haskell2010`, is the language of a command line that names
 none, as `--language` names it, which wins over it; unset or empty, rhc's
-default, `haskell98` (the haskell2010 roadmap's D3); any other value is
-refused. `bin/rune-test` sets it to `haskell98` for its jobs, as do the
-wrappers of the runner's other entries ([testing.md](testing.md)), so that
-a test that names no language is of Haskell 98 whatever the default.
+default, `haskell2010` since the haskell2010 roadmap's G3 (its D3); any
+other value is refused. `bin/rune-test` sets it to `haskell98` for its jobs,
+as do the wrappers of the runner's other entries ([testing.md](testing.md)),
+so that a test that names no language is of Haskell 98 whatever the default.
 
 **The Core simplifier.** At `-O0` and `-O1` the Core is the desugaring's,
 the Report's translation taken literally but in one thing: a run of
@@ -346,7 +346,7 @@ the module that imports, the checker and HsLint of the module a binding
 belongs to. It is resolved once, as GHC resolves a module's, from
 
 1. the edition `--language` names, else `RHC_LANGUAGE`'s, else
-   `haskell98`, rhc's default (*Options*, the environment);
+   `haskell2010`, rhc's default (*Options*, the environment);
 2. the command line's steps in order: `-XNAME` and `-XNoNAME`, and rhc's
    own options of the language, `--dotted-names` and `--cycle-default=`;
    `-XHaskell2010` names an edition;
