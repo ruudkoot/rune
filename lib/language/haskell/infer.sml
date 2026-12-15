@@ -1400,8 +1400,20 @@ struct
       val ctx = List.map (T.mapPred (fn t => T.substGen (tys, t))) (#ctx s)
       val dnames = List.map (fn _ => fresh "d") ctx
       val () = givens := ListPair.map (fn (n, p) => (p, IParam n)) (dnames, ctx) @ !givens
+      (* the hidden types, as Core's case binds them, in Core's order
+         (Core.existentials): as they first occur in the context and then
+         the fields, not the `forall`'s, one no field has left out *)
+      val inCore =
+        List.foldl (fn (t, acc) =>
+                      case T.repr t of
+                        T.TRigid {id, ...} =>
+                          if List.exists (fn T.TRigid {id = j, ...} => j = id | _ => false) sk
+                             andalso not (List.exists (fn T.TRigid {id = j, ...} => j = id | _ => false) acc)
+                          then acc @ [T.repr t] else acc
+                      | _ => acc)
+          [] (List.concat (List.map gensOf (List.concat (List.map #tys ctx) @ args)))
       val () = record ("conpat", nameSpan c,
-                       fn () => E.Binding {scheme = {vars = List.map rigidName sk, ctx = List.map (T.mapPred T.zonk) ctx,
+                       fn () => E.Binding {scheme = {vars = List.map rigidName inCore, ctx = List.map (T.mapPred T.zonk) ctx,
                                                      ty = T.zonk res},
                                            params = dnames})
     in
@@ -2853,25 +2865,16 @@ struct
                                                     "`forall` binds)")
                         | NONE => ())
               exCtx0
-          (* the hidden variables numbered as they first occur in the
-             context and then the fields, as Core's convention has them
-             (Core.existentials), and one that occurs in neither dropped *)
-          val order =
-            List.foldl (fn (i, acc) => if i < nparams orelse List.exists (fn j => j = i) acc then acc else acc @ [i]) []
-              (List.concat (List.map genIndices (List.concat (List.map #tys exCtx0) @ fts0)))
-          val renumber =
-            List.tabulate (nparams + length exs,
-                           fn i => if i < nparams then T.TGen i
-                                   else case List.find (fn (j, _) => j = i)
-                                               (ListPair.zip (order, List.tabulate (length order, fn p => p))) of
-                                          SOME (_, p) => T.TGen (nparams + p)
-                                        | NONE => T.TGen i)
-          val fts = List.map (fn t => T.substGen (renumber, t)) fts0
-          val exCtx = List.map (T.mapPred (fn t => T.substGen (renumber, t))) exCtx0
+          (* the hidden variables numbered in the order the `forall` binds
+             them, after the type's parameters, as GHC's are for a type
+             argument (M24), one no field has among them; Core's order is
+             another (hiddenInCore) *)
+          val fts = fts0
+          val exCtx = exCtx0
           val used = List.concat (List.map genIndices fts)
           val cctx = List.filter (fn {tys, ...} => case tys of [T.TGen i] => List.exists (fn j => j = i) used | _ => false) ctx
           val ckey = nameKey n
-          val scheme = {vars = nparams + length order, ctx = if existential then exCtx else cctx, ty = List.foldr T.fn_ result fts}
+          val scheme = {vars = nparams + length exs, ctx = if existential then exCtx else cctx, ty = List.foldr T.fn_ result fts}
           val fields = List.map (fn SOME f => nameKey f | NONE => "") fieldNames
           val {values, tycons, classes, cons, fields = fs, methods, specified} = !genv
           val fs' =

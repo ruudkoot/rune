@@ -293,6 +293,36 @@ struct
       else NONE
     end
 
+  (* M25: the variables an existential constructor's scheme `s` binds
+     beyond its type's `nparams` parameters, in Core's order
+     (Core.existentials): as they first occur in its context and then its
+     fields, one that neither has left out *)
+  fun hiddenInCore (s : T.scheme, nparams) =
+    let
+      fun leaves t = case T.repr t of T.TAp (a, b) => leaves a @ leaves b | t' => [t']
+      fun fields t =
+        case T.spine t of
+          (T.TCon c, [a, b]) => if c = T.arrowCon then a :: fields b else []
+        | _ => []
+    in
+      List.foldl (fn (t, acc) =>
+                    case t of
+                      T.TGen i => if i < nparams orelse List.exists (fn j => j = i) acc then acc else acc @ [i]
+                    | _ => acc)
+        [] (List.concat (List.map leaves (List.concat (List.map #tys (#ctx s)) @ fields (#ty s))))
+    end
+
+  (* M25: the types `tys` the checker gives the constructor of the key
+     `key` (Core's `cname`) at a use, in Core's order: an existential
+     constructor's hidden types the checker has in its `forall`'s order *)
+  fun coreTys (key, cname, tys) =
+    case (V.valueScheme key, C.conInfo cname) of
+      (SOME s, SOME {params, ...}) =>
+        if #vars s > length params then
+          List.take (tys, length params) @ List.map (fn i => List.nth (tys, i)) (hiddenInCore (s, length params))
+        else tys
+    | _ => tys
+
   (* ---- Expressions ---- *)
 
   fun exp (env, want) (e as A.E ({span, ...}, x)) : C.texp =
@@ -435,8 +465,8 @@ struct
     let
       val key = V.valueKey n
       val {tys, ...} = V.useOf (nameSpan n)
-      val ctys = List.map (V.ty env) tys
       val cname = V.conName key
+      val ctys = List.map (V.ty env) (coreTys (key, cname, tys))
     in
       case C.conInfo cname of
         SOME {fields = [], ...} => C.con (cname, ctys, [])
@@ -521,7 +551,7 @@ struct
       val key = V.valueKey c
       val cname = V.conName key
       val {tys, ...} = V.useOf (nameSpan c)
-      val ctys = List.map (V.ty env) tys
+      val ctys = List.map (V.ty env) (coreTys (key, cname, tys))
     in
       case C.conInfo cname of
         SOME {fields, tycon, ...} =>
@@ -745,7 +775,7 @@ struct
       val key = V.valueKey c
       val cname = V.conName key
       val {tys, ...} = V.useOf (nameSpan c)
-      val ctys = List.map (V.ty env) tys
+      val ctys = List.map (V.ty env) (coreTys (key, cname, tys))
       val fts = C.fieldsAt (cname, ctys)
       val fieldKeys = V.fieldsOf key
       val values =

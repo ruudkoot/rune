@@ -263,7 +263,7 @@ struct
      at fresh variables for its type's parameters *)
   (* a constructor the library names and does not define, until M17's
      overlay: its arguments are what they are given *)
-  val unknown = {args = [], result = T.TGen ~1, con = NONE}
+  val unknown = {args = [], result = T.TGen ~1, con = NONE, hidden = []}
 
   (* M25: the skolems of the existential patterns being inferred, each a
      constant of its own (HsLint's second inference has no rigid variables),
@@ -275,15 +275,15 @@ struct
   fun isSkolem t = case T.prune t of T.TCon {id = {qual = "'sk", ...}, ...} => true | _ => false
   fun hasSkolem t = case T.prune t of T.TAp (a, b) => hasSkolem a orelse hasSkolem b | t' => isSkolem t'
 
-  fun conInst (A.Name ({span, ...}, q)) : {args : T.ty list, result : T.ty, con : E.con option} =
+  fun conInst (A.Name ({span, ...}, q)) : {args : T.ty list, result : T.ty, con : E.con option, hidden : T.ty list} =
     case (#qual q, #name q) of
-      ("", "()") => {args = [], result = T.tUnit, con = NONE}
-    | ("", "[]") => {args = [], result = T.list (T.newTVar T.Star), con = NONE}
-    | ("", ":") => let val a = T.newTVar T.Star in {args = [a, T.list a], result = T.list a, con = NONE} end
+      ("", "()") => {args = [], result = T.tUnit, con = NONE, hidden = []}
+    | ("", "[]") => {args = [], result = T.list (T.newTVar T.Star), con = NONE, hidden = []}
+    | ("", ":") => let val a = T.newTVar T.Star in {args = [a, T.list a], result = T.list a, con = NONE, hidden = []} end
     | ("", n) =>
         if String.isPrefix "(," n then
           let val ts = List.tabulate (size n - 1, fn _ => T.newTVar T.Star)
-          in {args = ts, result = T.tuple ts, con = NONE} end
+          in {args = ts, result = T.tuple ts, con = NONE, hidden = []} end
         else if !inLibrary then unknown
         else refuse (span, "`" ^ n ^ "` is not a constructor")
     | _ =>
@@ -302,17 +302,18 @@ struct
                   (* in a pattern its hidden types are skolems and its context a given;
                      in an expression fresh variables, and its context wanted *)
                   let
-                    val vs = Vector.fromList (univ @ List.map (if !inPattern then skolem else T.newTVar) kinds)
+                    val hidden = List.map (if !inPattern then skolem else T.newTVar) kinds
+                    val vs = Vector.fromList (univ @ hidden)
                     val ps = List.map (T.instPred vs) excx
                   in
                     if !inPattern then localGivens := ps @ !localGivens else push ps;
-                    {args = List.map (T.inst vs) args, result = result, con = SOME c}
+                    {args = List.map (T.inst vs) args, result = result, con = SOME c, hidden = hidden}
                   end
               | NONE =>
               let val vs = Vector.fromList univ
               in
               push (List.map (T.instPred vs) context);
-              {args = List.map (T.inst vs) args, result = result, con = SOME c}
+              {args = List.map (T.inst vs) args, result = result, con = SOME c, hidden = []}
               end
             end
         | NONE =>
@@ -366,8 +367,8 @@ struct
           val () = inPattern := true
           val inst = conInst c handle e => (inPattern := saved; raise e)
           val () = inPattern := saved
-          val {args, result, con} =
-            case inst of {result = T.TGen ~1, ...} => {args = [], result = T.newTVar T.Star, con = NONE} | r => r
+          val {args, result, con, ...} =
+            case inst of {result = T.TGen ~1, ...} => {args = [], result = T.newTVar T.Star, con = NONE, hidden = []} | r => r
           val fs = case con of SOME {fields, ...} => fields | NONE => []
           fun position (f, i, []) =
                 refuse (spanOfName f, "the field `" ^ #name (nameOf f) ^ "` is not one of the constructor's " ^
@@ -431,7 +432,7 @@ struct
       val () = inPattern := saved
       val {args, result, ...} =
         case inst of
-          {result = T.TGen ~1, ...} => {args = List.map (fn _ => T.newTVar T.Star) ps, result = T.newTVar T.Star, con = NONE}
+          {result = T.TGen ~1, ...} => {args = List.map (fn _ => T.newTVar T.Star) ps, result = T.newTVar T.Star, con = NONE, hidden = []}
         | r => r
       val () = if length args = length ps then ()
                else refuse (span, "the constructor `" ^ #name (nameOf c) ^ "` takes " ^ Int.toString (length args) ^
@@ -818,8 +819,8 @@ struct
         end
     | A.ERecCon (c, fes) =>
         let
-          val {args, result, con} =
-            case conInst c of {result = T.TGen ~1, ...} => {args = [], result = T.newTVar T.Star, con = NONE} | r => r
+          val {args, result, con, ...} =
+            case conInst c of {result = T.TGen ~1, ...} => {args = [], result = T.newTVar T.Star, con = NONE, hidden = []} | r => r
           val (fs, strict) = case con of SOME {fields, strict, ...} => (fields, strict) | NONE => ([], [])
           fun position (f, i, []) =
                 refuse (spanOfName f, "the field `" ^ #name (nameOf f) ^ "` is not one of the constructor's " ^
@@ -973,7 +974,10 @@ struct
     in
       case conInst n of
         {result = T.TGen ~1, ...} => T.newTVar T.Star
-      | {args = tys, result, ...} => (applyArgs (span, what, #2 (T.spine result), args); T.fnMany (tys, result))
+      | {args = tys, result, hidden, ...} =>
+          (* M25: an existential constructor's hidden types follow its
+             type's parameters, in its `forall`'s order, as GHC's *)
+          (applyArgs (span, what, #2 (T.spine result) @ hidden, args); T.fnMany (tys, result))
     end
 
   (* e { f1 = e1, ... } by its translation (3.15.3): the constructors that

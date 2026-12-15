@@ -644,12 +644,15 @@ GHC accepts them: a constructor's context on a parameter of its type (a
 GADT's local given, the roadmap's T4b, D37's (i)), a hidden type of a kind
 other than `*`, a record constructor that hides types (the roadmap refuses
 an existential's selectors; rhc its record syntax whole) and `K {}` that
-builds one, and such a constructor in a type with a datatype context. In Core a
-constructor's existentials are its fields' free type variables beyond its
-type's parameters, its context's dictionaries its first fields, and a
-`case` binds them by an AltConEx alternative, which the simplifier does not
-reduce against a known constructor; the matcher takes the clauses of such
-a pattern in the Report's order. In Mid a hidden type is unit, the fields
+builds one, and such a constructor in a type with a datatype context. A type
+argument (TypeApplications, in a module of 2010) names such a constructor's
+type's parameters and then the types it hides in its `forall`'s order, one
+no field has among them, as GHC's. In Core a constructor's existentials are
+its fields' free type variables beyond its type's parameters, its
+context's dictionaries its first fields, and a `case` binds them by an
+AltConEx alternative, which the simplifier does not reduce against a known
+constructor; the matcher takes the clauses of such a pattern in the
+Report's order. In Mid a hidden type is unit, the fields
 of that type cast at construction (`unsafe_cast`). HsLint checks the same
 by its own rules, Laeufer 1996's CONS and PAT with the escape check.
 

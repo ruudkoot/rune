@@ -2714,9 +2714,10 @@ refusal, in a module of 98 (`hint98-forall`, `hint98-patsig`) and of 2010
 M25's are X1's `forall.hs` under ExistentialQuantification, refused as
 under ExplicitForAll, which it implies (`exist-forall`); the name by a
 pragma in a module of 2010 (`exist-on`) and unread in one of 98
-(`exist-98`); and existential constructors used from another module
-through the store (`exist-units`); `hint2010-exist`'s hint now says how to
-turn the name on.
+(`exist-98`); existential constructors used from another module
+through the store (`exist-units`); type arguments to them, the hidden
+types in the `forall`'s order, as GHC 9.4.7's (`exist-tyapp`); and
+`hint2010-exist`'s hint now says how to turn the name on.
 `hs/language/edits/PROGRAM` is E13's edit test:
 twelve programs edited step by step, a pragma added, dropped or changed, an
 edition by pragma, an ordinary edit, a file CPP includes edited (an import
