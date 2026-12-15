@@ -21,7 +21,8 @@ struct
 
   (* ---- types as text, read back ---- *)
 
-  datatype ty = V of string | C of string | A of ty * ty
+  (* M26: `F (vs, ps, t)`, a polytype inside a type, `forall vs. ps => t` *)
+  datatype ty = V of string | C of string | A of ty * ty | F of string list * ty list * ty
 
   exception Bad of string
 
@@ -54,13 +55,51 @@ struct
 
   fun isVar w = size w > 0 andalso (Char.isLower (String.sub (w, 0)) orelse String.sub (w, 0) = #"_")
 
-  (* type := btype [-> type]; btype := atype atype*; atype := name | ( ... ) | [ ... ] *)
+  (* type := forall name+ . [context =>] type | btype [-> type];
+     btype := atype atype*; atype := name | ( ... ) | [ ... ] *)
   fun parseType ts =
+    case ts of
+      "forall" :: rest =>
+        let
+          fun binders (acc, w :: more) =
+                if w = "." then (List.rev acc, more)
+                else if String.isSuffix "." w then (List.rev (String.substring (w, 0, size w - 1) :: acc), more)
+                else binders (w :: acc, more)
+            | binders (_, []) = raise Bad "a `forall` with no dot"
+          val (vs, rest') = binders ([], rest)
+          (* its context: what comes before a `=>` of its own depth, before
+             the type ends *)
+          fun arrow (acc, depth, w :: more) =
+                if depth = 0 andalso w = "=>" then SOME (List.rev acc, more)
+                else if depth = 0 andalso (w = ")" orelse w = "]" orelse w = ",") then NONE
+                else arrow (w :: acc, if w = "(" orelse w = "[" then depth + 1
+                                      else if w = ")" orelse w = "]" then depth - 1 else depth, more)
+            | arrow (_, _, []) = NONE
+          val (ps, rest'') = case arrow ([], 0, rest') of
+                               SOME (c, more) => (context c, more)
+                             | NONE => ([], rest')
+          val (t, rest3) = parseType rest''
+        in
+          (F (vs, ps, t), rest3)
+        end
+    | _ =>
     let
       val (b, rest) = btype ts
     in
       case rest of
         "->" :: more => let val (r, rest') = parseType more in (A (A (C "(->)", b), r), rest') end
+        (* M26: a context inside a type with no `forall` of its own
+           (`() -> Bar a => a`), a polytype that binds nothing *)
+      | "=>" :: more =>
+          let
+            fun go (A (f, a), args) = go (f, a :: args) | go (h, args) = (h, args)
+            val ps = case go (b, []) of
+                       (C n, args as _ :: _) => if String.isPrefix "(," n andalso length args = size n - 1 then args else [b]
+                     | _ => [b]
+            val (t, rest') = parseType more
+          in
+            (F ([], ps, t), rest')
+          end
       | _ => (b, rest)
     end
   and btype ts =
@@ -76,6 +115,23 @@ struct
     in
       more (h, rest)
     end
+  (* a context's tokens: its predicates *)
+  and context ts =
+    case ts of
+      "(" :: rest =>
+        let
+          fun preds (acc, ts) =
+            let val (p, rest) = btype ts
+            in
+              case rest of
+                "," :: more => preds (p :: acc, more)
+              | [")"] => List.rev (p :: acc)
+              | _ => raise Bad "a context not closed"
+            end
+        in
+          preds ([], rest)
+        end
+    | _ => (case btype ts of (p, []) => [p] | _ => raise Bad "a context of one predicate")
   and atype ts =
     case ts of
       "(" :: ")" :: rest => (C "()", rest)
@@ -88,6 +144,10 @@ struct
         in
           commas (1, rest)
         end
+    | "(" :: (rest as "forall" :: _) =>
+        (case parseType rest of
+           (t, ")" :: more) => (t, more)
+         | _ => raise Bad "a parenthesis not closed")
     | "(" :: rest =>
         let
           fun items (acc, ts) =
@@ -115,30 +175,20 @@ struct
     | [] => raise Bad "a type that ends early"
 
   (* `ctx => type` or `type` *)
-  fun parseScheme s : ty list * ty =
+  and parseScheme s : ty list * ty =
     let
       val ts = tokens s
-      fun split (acc, []) = NONE
-        | split (acc, "=>" :: rest) = SOME (List.rev acc, rest)
-        | split (acc, w :: rest) = split (w :: acc, rest)
-      fun context ts =
-        case ts of
-          "(" :: rest =>
-            let
-              fun preds (acc, ts) =
-                let val (p, rest) = btype ts
-                in
-                  case rest of
-                    "," :: more => preds (p :: acc, more)
-                  | [")"] => List.rev (p :: acc)
-                  | _ => raise Bad "a context not closed"
-                end
-            in
-              preds ([], rest)
-            end
-        | _ => (case btype ts of (p, []) => [p] | _ => raise Bad "a context of one predicate")
+      (* the scheme's context: before a `=>` outside parentheses and
+         before an arrow; one after an arrow or inside parentheses, or after
+         a `forall`, is a polytype's own (M26) *)
+      fun split (_, _, []) = NONE
+        | split (acc, 0, "=>" :: rest) = SOME (List.rev acc, rest)
+        | split (_, 0, "->" :: _) = NONE
+        | split (_, _, "forall" :: _) = NONE
+        | split (acc, d, w :: rest) =
+            split (w :: acc, if w = "(" orelse w = "[" then d + 1 else if w = ")" orelse w = "]" then d - 1 else d, rest)
     in
-      case split ([], ts) of
+      case split ([], 0, ts) of
         SOME (c, t) => (context c, case parseType t of (ty, []) => ty | _ => raise Bad "text after a type")
       | NONE => ([], case parseType ts of (ty, []) => ty | _ => raise Bad "text after a type")
     end
@@ -158,6 +208,12 @@ struct
             else paren (p > 1, String.concatWith " " (n :: List.map (fn a => go (2, a)) args))
         | (V v, []) => v
         | (C n, []) => n
+        | (F (vs, ps, b), []) =>
+            paren (p > 0, "forall " ^ String.concatWith " " vs ^ ". " ^
+                          (case ps of
+                             [] => ""
+                           | [q] => go (0, q) ^ " => "
+                           | _ => "(" ^ String.concatWith ", " (List.map (fn q => go (0, q)) ps) ^ ") => ") ^ go (0, b))
         | (h, args) => paren (p > 1, String.concatWith " " (go (2, h) :: List.map (fn a => go (2, a)) args))
     in
       go (0, t)
@@ -173,6 +229,10 @@ struct
       fun see (V v) = if List.exists (fn w => w = v) (!order) then () else order := !order @ [v]
         | see (A (f, a)) = (see f; see a)
         | see (C _) = ()
+        | see (F _) = ()
+      fun hasF (F _) = true
+        | hasF (A (f, a)) = hasF f orelse hasF a
+        | hasF _ = false
       val () = (see t; List.app see ps)
       fun name v =
         let fun find (_, []) = v | find (i, w :: ws) = if w = v then T.genName i else find (i + 1, ws)
@@ -180,12 +240,34 @@ struct
       fun rename (V v) = V (name v)
         | rename (A (f, a)) = A (rename f, rename a)
         | rename c = c
+      (* M26: with a polytype inside, every variable named in the order it
+         is first met, a `forall`'s where it binds it, within its scope *)
+      val count = ref 0
+      fun fresh () = T.genName (!count) before count := !count + 1
+      val free : (string * string) list ref = ref []
+      fun freeName v =
+        case List.find (fn (w, _) => w = v) (!free) of
+          SOME (_, n) => n
+        | NONE => let val n = fresh () in free := !free @ [(v, n)]; n end
+      fun scoped env (V v) = V (case List.find (fn (w, _) => w = v) env of SOME (_, n) => n | NONE => freeName v)
+        | scoped env (A (f, a)) = let val f' = scoped env f in A (f', scoped env a) end
+        | scoped env (C c) = C c
+        | scoped env (F (vs, qs, b)) =
+            let
+              val bound = List.map (fn v => (v, fresh ())) vs
+              val env' = List.rev bound @ env
+            in
+              F (List.map #2 bound, List.map (scoped env') qs, scoped env' b)
+            end
+      val polytype = hasF t orelse List.exists hasF ps
+      val t' = if polytype then scoped [] t else rename t
+      val rename = if polytype then scoped [] else rename
       val qs = T.sortStrings (List.map (fn p => case spine (rename p) of
                                                  (C c, [a]) => c ^ " " ^ (case a of A _ => "(" ^ show a ^ ")" | _ => show a)
                                                | _ => show (rename p))
                                 ps)
     in
-      (case qs of [] => "" | [q] => q ^ " => " | _ => "(" ^ String.concatWith ", " qs ^ ") => ") ^ show (rename t)
+      (case qs of [] => "" | [q] => q ^ " => " | _ => "(" ^ String.concatWith ", " qs ^ ") => ") ^ show t'
     end
     handle Bad _ => s
 

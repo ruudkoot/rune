@@ -2351,6 +2351,18 @@ ExplicitForAll and `⊸`, an unterminated multiline string and a tab inside one.
 NoImplicitPrelude's (`noimplicitprelude*`, M19b): a module that imports no Prelude,
 its own names of the Prelude's, and the syntax the Report gives by the Prelude's classes still the Prelude's; X1's
 probe refused, each name not in scope with the hint of ImplicitPrelude; and the same names ambiguous without it.
+RankNTypes' (`rankntypes*`, M26): a function's argument of a polytype used at several types, with and without a
+context, a lambda and a variable of the top level as such arguments, and a constructor's field of a polytype
+(`rankntypes`, E12's rank2.hs's programs); a `forall` in a function's result, instantiated where the function is
+applied and skolemised before its clauses' later patterns (`rankntypes.result`); polytypes through type synonyms
+(`rankntypes.synonym`) and records' polymorphic fields, their construction, selection, update, patterns and pattern
+bindings, and a newtype's (`rankntypes.field`), each at GHC 9.4.7's output; rank 3, checked (`rankntypes.rank3`,
+which Core to Mid does not yet compile); the refusals: the name off and ExplicitForAll alone (D11's hint), a list of
+polytypes, `id` at a polytype, a polytype's variable escaping, an argument not polymorphic enough, a context the
+polytype does not give, and a lambda's variable at two types with no annotation; and the tests of GHC's testsuite E12
+chose for T5 (`rankntypes.T*`, `rankntypes.tc*`): 28 of its 31 should_compile accepted (DeepSubsumption08 and T14488
+want names 2010's library lacks, T2595 an existential constructor), and its 17 should_fail refused, T18455's
+`SPECIALISE instance` pragma by its nested `forall`.
 
 ## rhc's Core
 

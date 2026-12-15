@@ -84,6 +84,7 @@
 - `SubAll` (con): [HS_AST](../sig/HS_AST.md#con-suball)
 - `SubList` (con): [HS_AST](../sig/HS_AST.md#con-sublist)
 - `substGen` (val): [HS_TYPES](../sig/HS_TYPES.md#val-substgen)
+- `substRigid` (val): [HS_TYPES](../sig/HS_TYPES.md#val-substrigid)
 - `substTy` (val): [CORE](../sig/CORE.md#val-substty)
 - `superclasses` (val): [HS_CLASSES](../sig/HS_CLASSES.md#val-superclasses)
 - `superDict` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-superdict)

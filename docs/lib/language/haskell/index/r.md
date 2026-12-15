@@ -4,6 +4,7 @@
 
 - `Raised` (con): [CORE_INTERP](../sig/CORE_INTERP.md#con-raised)
 - `raisers` (val): [HS_DS_CORE](../sig/HS_DS_CORE.md#val-raisers)
+- `RankNTypes` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-rankntypes)
 - `RARROW` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-rarrow)
 - `rationalLit` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-rationallit)
 - `RBRACE` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-rbrace)
@@ -44,6 +45,7 @@
 - `rhs` (type): [HS_AST](../sig/HS_AST.md#type-rhs)
 - `rhs_` (type): [HS_AST](../sig/HS_AST.md#type-rhs_)
 - `rigid` (type): [HS_TYPES](../sig/HS_TYPES.md#type-rigid)
+- `rigidIn` (val): [HS_TYPES](../sig/HS_TYPES.md#val-rigidin)
 - `RPAREN` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-rparen)
 - `rules` (val): [CORE_LINT](../sig/CORE_LINT.md#val-rules), [HS_LINT](../sig/HS_LINT.md#val-rules)
 - `run` (val): [CORE_INTERP](../sig/CORE_INTERP.md#val-run), [HS_CPP](../sig/HS_CPP.md#val-run)

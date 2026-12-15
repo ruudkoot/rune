@@ -387,7 +387,29 @@ struct
       | _ => expected ("a kind, `*` or `k1 -> k2`", "")
     end
 
+  (* the variables of a `forall`, to its `.` *)
+  fun forallBinders () =
+    let
+      fun binders acc =
+        case !cur of
+          T.VARID "forall" => fail "`forall` as a variable of `forall`, where it is a keyword (ExplicitForAll)"
+        | T.VARID v =>
+            if List.exists (fn A.Name (_, {name, ...}) => name = v) acc then
+              fail ("the type variable `" ^ v ^ "` twice in one `forall`")
+            else let val m = mark () in advance (); binders (mkName m (q0 v) :: acc) end
+        | T.VARSYM "." => (advance (); List.rev acc)
+        | T.LPAREN => fail "a variable of `forall` with a kind, which rhc does not read (KindSignatures)"
+        | _ => expected ("a type variable or `.`", "after `forall`")
+    in
+      binders []
+    end
+
+  (* checkContext, below, for a context inside a type *)
+  val checkNested : (A.ty -> unit) ref = ref (fn _ => ())
+
   fun ty () : A.ty =
+    if !cur = T.VARID "forall" andalso on HsLanguage.RankNTypes then polyty ()
+    else
     let
       val s = mark ()
       val b = btype ()
@@ -395,8 +417,37 @@ struct
       case !cur of
         T.RARROW =>
           if !stopArrow then b
-          else (advance (); let val r = ty () in mkT s (A.TFun (b, r)) end)
+          else (advance (); let val r = polyty () in mkT s (A.TFun (b, r)) end)
       | _ => b
+    end
+
+  (* a type where RankNTypes lets a polytype stand (the haskell2010
+     roadmap's M26): after `->`, in parentheses, as a record's field and as
+     a synonym's right side, `forall a. t` and `context => t`, the second
+     `TForall ([], SOME context, t)`; without the name a type as before *)
+  and polyty () : A.ty =
+    if not (on HsLanguage.RankNTypes) then ty ()
+    else
+      let val s = mark ()
+      in
+        case !cur of
+          T.VARID "forall" =>
+            (advance ();
+             let val bs = forallBinders ()
+                 val (c, t) = nestedCtype ()
+             in mkT s (A.TForall (bs, c, t)) end)
+        | _ =>
+            (case nestedCtype () of
+               (NONE, t) => t
+             | (c, t) => mkT s (A.TForall ([], c, t)))
+      end
+
+  and nestedCtype () =
+    let val t = ty ()
+    in
+      case !cur of
+        T.DARROW => (!checkNested t; advance (); (SOME t, polyty ()))
+      | _ => (NONE, t)
     end
 
   and btype () =
@@ -414,8 +465,11 @@ struct
     in
       case !cur of
         T.VARID "forall" =>
-          if on HsLanguage.ExplicitForAll then
-            fail "`forall` inside a type, where only a signature's type may begin with it: a type of higher rank (RankNTypes)"
+          if on HsLanguage.RankNTypes then
+            fail "`forall` as an argument of a type, which takes it in parentheses (RankNTypes)"
+          else if on HsLanguage.ExplicitForAll then
+            fail (hinted ("`forall` inside a type, where only a signature's type may begin with it: a type of higher rank",
+                          HsLanguage.One "RankNTypes"))
           else (advance (); mkT s (A.TVar (mkName s (q0 "forall"))))
       | T.VARID v => (advance (); mkT s (A.TVar (mkName s (q0 v))))
       | T.CONID c => (advance (); mkT s (A.TCon (mkName s (q0 c))))
@@ -434,7 +488,7 @@ struct
                (advance (); expect (T.RPAREN, "after `(->`"); mkT s (A.TCon (mkName s (q0 "(->)"))))
            | T.COMMA => let val n = commaTuple () in mkT s (A.TCon (mkName s (q0 n))) end
            | _ =>
-               let val t = ty ()
+               let val t = polyty ()
                in
                  case !cur of
                    T.RPAREN => (advance (); mkT s (A.TParen t))
@@ -456,6 +510,18 @@ struct
                          | _ => expected ("`,` or `)`", "in a tuple type")
                      in
                        mkT s (A.TTuple (more [t]))
+                     end
+                 (* `(forall a. t)` without ExplicitForAll: `forall` a type
+                    variable, and the `.` after the type it begins left
+                    unread, with the hint (D11, M26) *)
+                 | T.VARSYM "." =>
+                     let
+                       fun headForall (A.T (_, A.TApp (f, _))) = headForall f
+                         | headForall (A.T (_, A.TVar (A.Name (_, {name = "forall", ...})))) = true
+                         | headForall _ = false
+                     in
+                       expectedOr ("`,` or `)`", "in a type in parentheses",
+                                   fn _ => if headForall t then SOME (HsLanguage.One "RankNTypes") else NONE)
                      end
                  | _ => expected ("`,` or `)`", "in a type in parentheses")
                end))
@@ -545,12 +611,14 @@ struct
     | A.TApp _ => checkClass simple t
     | _ => failAt (a, "a context that is not class assertions, a class applied to a type variable")
 
+  val () = checkNested := checkContext false
+
   (* [context =>] type *)
   fun ctype () : A.ty option * A.ty =
     let val t = ty ()
     in
       case !cur of
-        T.DARROW => (checkContext false t; advance (); let val r = ty () in (SOME t, r) end)
+        T.DARROW => (checkContext false t; advance (); let val r = polyty () in (SOME t, r) end)
       | _ => (NONE, t)
     end
 
@@ -568,17 +636,7 @@ struct
           let
             val s = mark ()
             val () = advance ()
-            fun binders acc =
-              case !cur of
-                T.VARID "forall" => fail "`forall` as a variable of `forall`, where it is a keyword (ExplicitForAll)"
-              | T.VARID v =>
-                  if List.exists (fn A.Name (_, {name, ...}) => name = v) acc then
-                    fail ("the type variable `" ^ v ^ "` twice in one `forall`")
-                  else let val m = mark () in advance (); binders (mkName m (q0 v) :: acc) end
-              | T.VARSYM "." => (advance (); List.rev acc)
-              | T.LPAREN => fail "a variable of `forall` with a kind, which rhc does not read (KindSignatures)"
-              | _ => expected ("a type variable or `.`", "after `forall`")
-            val bs = binders []
+            val bs = forallBinders ()
             val (c, t) = ctype ()
           in
             (NONE, mkT s (A.TForall (bs, c, t)))
@@ -1711,7 +1769,7 @@ struct
       val () = expect (T.DCOLON, "after the fields of a record declaration")
     in
       if isBang (!cur) then (advance (); let val t = atype () in A.Field (ann s, vs, true, t) end)
-      else let val t = ty () in A.Field (ann s, vs, false, t) end
+      else let val t = polyty () in A.Field (ann s, vs, false, t) end
     end
 
   (* a side of an infix constructor: ! atype, or a btype *)
@@ -2177,7 +2235,7 @@ struct
            let
              val (c, vs) = simpletype "in a type synonym declaration"
              val () = expectOr (T.EQUALS, "in a type synonym declaration", kindSigned)
-             val t = ty ()
+             val t = polyty ()
            in
              mkD s (A.DType (c, vs, t))
            end)

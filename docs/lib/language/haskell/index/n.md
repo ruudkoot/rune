@@ -11,6 +11,7 @@
 - `nameText` (val): [HS_AST](../sig/HS_AST.md#val-nametext)
 - `NegativeLiterals` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-negativeliterals)
 - `negativeZero` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-negativezero)
+- `newBound` (val): [HS_TYPES](../sig/HS_TYPES.md#val-newbound)
 - `newKind` (val): [HS_TYPES](../sig/HS_TYPES.md#val-newkind)
 - `newMeta` (val): [HS_TYPES](../sig/HS_TYPES.md#val-newmeta)
 - `NewS` (con): [HS_DS_CORE](../sig/HS_DS_CORE.md#con-news)

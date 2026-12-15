@@ -122,6 +122,15 @@ struct
 
   (* ---- Types ---- *)
 
+  (* a polytype's own variable in Core: its name and its number, apart
+     from the checker's rigid variables', `a_12` *)
+  fun boundName (id, name) = name ^ "_f" ^ Int.toString (~ id)
+
+  fun kindOf k =
+    case T.defaultKind k of
+      T.KFun (a, b) => Core.Arrow (kindOf a, kindOf b)
+    | _ => Core.Star
+
   fun conv (env : env, gens : Core.ty list) t =
     let
       val (h, args) = T.spine t
@@ -135,8 +144,9 @@ struct
                [a, b] => Core.TFun (a, b)
              | _ => Core.apply (Core.TCon "->", cargs))
           else applied (Core.TCon (tyconName k))
-      | T.TRigid {name, ...} =>
-          if M.member (#tyvars env, name) then applied (Core.TVar name)
+      | T.TRigid {id, name} =>
+          if id < 0 then applied (Core.TVar (boundName (id, name)))
+          else if M.member (#tyvars env, name) then applied (Core.TVar name)
           else if null cargs then C.unitTy
           else applied (Core.TVar name)
       | T.TGen i =>
@@ -144,6 +154,17 @@ struct
           else raise Fail "HsDsEnv: a scheme's variable out of range"
       | T.TMeta _ => C.unitTy
       | T.TAp _ => raise Fail "HsDsEnv: a type's spine"
+      (* a polytype (M26): Core's forall over its variables, its context's
+         dictionaries its first parameters, as a scheme's are *)
+      | T.TForall (vs, ps, b) =>
+          let
+            val names = List.map (fn ({id, name}, k) => (boundName (id, name), kindOf k)) vs
+            val env' = bindTypes (env, names)
+            val dts = List.map (fn {cls, tys} => List.foldl (fn (t, f) => Core.TApp (f, t)) (Core.TCon (tyconName cls))
+                                                   (List.map (conv (env', gens)) tys)) ps
+          in
+            applied (List.foldr (fn ((a, k), r) => Core.TForall (a, k, r)) (List.foldr Core.TFun (conv (env', gens) b) dts) names)
+          end
     end
 
   fun ty env t = conv (env, []) t

@@ -47,6 +47,40 @@ struct
   fun peel (Core.TForall (a, k, b)) = let val (ks, body) = peel b in ((a, k) :: ks, body) end
     | peel t = ([], t)
 
+  (* RankNTypes (the haskell2010 roadmap's M26): binders that end in a
+     type's, eta-expanded by one parameter where the body is a function,
+     since Core to Mid lowers a type lambda inside a function only before
+     a value's lambda *)
+  fun etaTyped (binders, body as (_, bt) : C.texp) =
+    case (List.rev binders, Core.stripEval bt) of
+      (Core.TyBinder _ :: _, Core.TFun (p, _)) =>
+        let val y = C.fresh "eta"
+        in
+          (binders @ [Core.ValBinder (y, C.lazyTy p)],
+           C.atom (body, fn (f, ft) => C.app ((Core.Atom f, ft), [Core.ValArg (Core.Var y)])))
+        end
+    | _ => (binders, body)
+
+  (* M26: a value of a polytype that a match makes, a field's or a pattern
+     binding's variable: the binders of a lambda that makes it, a type
+     lambda over the polytype's variables with the parameter etaTyped
+     gives; the type of what the match then gives; and its leaf, the value
+     applied to them. Core to Mid lowers a polymorphic value only where it
+     is a type lambda. NONE where the type has no forall at its top. *)
+  fun polyShape (t : Core.ty) =
+    case Core.stripEval t of
+      t' as Core.TForall _ =>
+        let
+          val (ks, inst) = peel t'
+          val eta = case Core.stripEval inst of Core.TFun (p, r) => SOME (C.fresh "eta", C.lazyTy p, r) | _ => NONE
+          val args = List.map (Core.TyArg o Core.TVar o #1) ks @ (case eta of SOME (y, _, _) => [Core.ValArg (Core.Var y)] | NONE => [])
+        in
+          SOME {binders = List.map Core.TyBinder ks @ (case eta of SOME (y, p, _) => [Core.ValBinder (y, p)] | NONE => []),
+                result = case eta of SOME (_, _, r) => r | NONE => inst,
+                leaf = fn (e : C.texp) => C.atom (e, fn (f, ft) => C.app ((Core.Atom f, ft), args))}
+        end
+    | _ => NONE
+
   (* ---- Bindings as the checker groups them ---- *)
 
   datatype binding =
@@ -295,7 +329,21 @@ struct
 
   (* ---- Expressions ---- *)
 
-  fun exp (env, want) (e as A.E ({span, ...}, x)) : C.texp =
+  (* an expression the checker checked against a polytype (RankNTypes,
+     the haskell2010 roadmap's M26), "gen" at it: System F's type lambda
+     over the polytype's variables and its context's dictionaries *)
+  fun exp (env, want) (e as A.E ({span, ...}, _)) : C.texp =
+    let
+      fun inner (env, want) =
+        if null (V.records ("inst", span)) then exp0 (env, want) e else instantiated (env, e, exp0 (env, NONE) e)
+      (* nested, outermost first, as the checker recorded them *)
+      fun gens (env, want, r :: rest) = #2 (withSchemeBy (true, env, SOME r, fn (env', mono) => gens (env', SOME mono, rest)))
+        | gens (env, want, []) = inner (env, want)
+    in
+      gens (env, want, List.filter (fn E.Binding _ => true | _ => false) (V.records ("gen", span)))
+    end
+
+  and exp0 (env, want) (e as A.E ({span, ...}, x)) : C.texp =
     case x of
       A.EVar n => variable (env, n)
     | A.ECon n => constructor (env, n)
@@ -489,10 +537,17 @@ struct
 
   and application (env, want, e) =
     let
-      fun spine (A.E (_, A.EApp (f, a)), args) = spine (f, a :: args)
-        | spine (A.E (_, A.EParen f), args) = spine (f, args)
-        | spine (A.E (_, A.ETyApp (f, _)), args) = spine (f, args)
-        | spine (f, args) = (f, args)
+      (* a part whose type the checker instantiated, a polytype that an
+         application of a function of higher rank gave (M26), heads what
+         is applied to it *)
+      fun spine (f as A.E ({span, ...}, x), args) =
+        if not (null args) andalso not (null (V.records ("inst", span))) then (f, args)
+        else
+          case x of
+            A.EApp (g, a) => spine (g, a :: args)
+          | A.EParen g => spine (g, args)
+          | A.ETyApp (g, _) => spine (g, args)
+          | _ => (f, args)
       val (head, args) = spine (e, [])
     in
       case head of
@@ -509,6 +564,12 @@ struct
           end
       | _ => applyTo (env, exp (env, NONE) head, args)
     end
+
+  (* an expression's polytype instantiated where the checker recorded it,
+     a `forall` at a time (M26) *)
+  and instantiated (env, e, f) =
+    List.foldl (fn (E.Use {tys, dicts}, f) => V.instantiate env (f, tys, dicts) | (_, f) => f) f
+      (V.records ("inst", A.spanOfExp e))
 
   (* a constructor applied: saturated and with no strict field, the
      constructor itself; a newtype's, a cast; otherwise its function *)
@@ -860,7 +921,11 @@ struct
 
   (* a binding's value: a type lambda over its scheme's variables and a
      lambda over its dictionaries, the body made at its monotype *)
-  and withScheme (env, r, mk : V.env * Core.ty -> C.texp) : Core.ty * C.texp =
+  and withScheme (env, r, mk : V.env * Core.ty -> C.texp) : Core.ty * C.texp = withSchemeBy (false, env, r, mk)
+
+  (* the same, its lambda eta-expanded by etaTyped where `eta` (M26: an
+     expression checked against a polytype) *)
+  and withSchemeBy (eta, env, r, mk : V.env * Core.ty -> C.texp) : Core.ty * C.texp =
     case r of
       SOME (E.Binding {scheme, params}) =>
         let
@@ -871,26 +936,66 @@ struct
           val env2 = ListPair.foldl (fn (p, dt, e) => V.bind (e, p, Core.Var p, dt)) env1 (params, dts)
           val mono = V.ty env1 (#ty scheme)
           val body = mk (env2, mono)
+          val binders = List.map Core.TyBinder ks @ ListPair.map Core.ValBinder (params, dts)
         in
-          (t, C.lam (List.map Core.TyBinder ks @ ListPair.map Core.ValBinder (params, dts), body))
+          (t, C.lam (if eta then etaTyped (binders, body) else (binders, body)))
         end
     | SOME (E.Mono t) => let val ct = V.ty env t in (ct, mk (env, ct)) end
     | _ => bug "a binder with no record"
 
-  (* a function's clauses: one lambda, its parameters matched (4.4.3.1) *)
-  and functionBody (env, fty, clauses, what) =
+  (* a function's clauses: one lambda, its parameters matched (4.4.3.1);
+     a `forall` among its parameters' types (M26) a type lambda over the
+     variables the checker made rigid there, for all the clauses, and a
+     lambda over its context's dictionaries, as `gens` records them in
+     order ("genat") *)
+  and functionBody (env, fty, clauses, what, gens) =
     let
       val k = length (funArgs (#1 (hd clauses)))
-      val (ptys, rty) = C.params (fty, k)
-      val ptys = List.map C.lazyTy ptys
-      val names = List.map (fn _ => C.fresh "a") ptys
-      val occs = ListPair.map (fn (n, t) => (Core.Var n, t)) (names, ptys)
+      fun walk (env, t, n, gens, acc) =
+            let
+              (* the polytype "genat" records here: its variables and its
+                 dictionaries bound *)
+              fun polytype (scheme, params, rest) =
+                let
+                  val (_, ks) = V.scheme env scheme
+                  val env1 = V.bindTypes (env, ks)
+                  val dts = List.map (V.predTy env1) (#ctx scheme)
+                  val () = if length dts = length params then () else bug "a polytype's dictionaries and its context differ"
+                  val env2 = ListPair.foldl (fn (p, dt, e) => V.bind (e, p, Core.Var p, dt)) env1 (params, dts)
+                in
+                  walk (env2, V.ty env1 (#ty scheme), n, rest,
+                        List.revAppend (List.map (fn kb => (NONE, Core.TyBinder kb)) ks
+                                        @ ListPair.map (fn (p, dt) => (NONE, Core.ValBinder (p, dt))) (params, dts), acc))
+                end
+              fun parameter () =
+                if n = 0 then (env, List.rev acc, t)
+                else
+                let
+                  val (p, r) = case C.params (t, 1) of ([p], r) => (C.lazyTy p, r) | _ => bug "a parameter"
+                  val x = C.fresh "a"
+                in
+                  walk (env, r, n - 1, gens, (SOME (x, p), Core.ValBinder (x, p)) :: acc)
+                end
+            in
+              case (Core.stripEval t, gens) of
+                (Core.TForall _, E.Binding {scheme, params} :: rest) => polytype (scheme, params, rest)
+                (* a context with no `forall` of its own (T3692's `Bar a =>
+                   a`): Core's function of its dictionaries *)
+              | (Core.TFun (d, _), E.Binding {scheme, params} :: rest) =>
+                  (case (#2 (V.scheme env scheme), #ctx scheme) of
+                     ([], q :: _) => if Core.equalTy (Core.stripEval d, V.predTy env q) then polytype (scheme, params, rest)
+                                     else parameter ()
+                   | _ => parameter ())
+              | _ => parameter ()
+            end
+      val (env, binders, rty) = walk (env, fty, k, List.filter (fn E.Binding _ => true | _ => false) gens, [])
+      val occs = List.mapPartial (fn (SOME (x, p), _) => SOME (Core.Var x, p) | _ => NONE) binders
       val rows =
         List.map (fn (lhs, r) => ((funArgs lhs, fn (env', fl) => rhs (env', SOME rty, r, fl)), arms (SOME rty, funArgs lhs, r)))
           clauses
       val m = Mt.guarded (env, occs, rows, fn t => C.fail ("exn_pattern", "no match in " ^ what, t))
     in
-      C.lam (ListPair.map Core.ValBinder (names, ptys), m)
+      C.lam (etaTyped (List.map #2 binders, m))
     end
 
   (* the definitions of a binding: each name of Core it binds, its type,
@@ -908,7 +1013,8 @@ struct
           val t = recordType (env, r)
           val x = coreOf name
         in
-          ([(x, SOME t, fn env' => #2 (withScheme (env', r, fn (env'', mono) => functionBody (env'', mono, clauses, nameText name))))],
+          ([(x, SOME t, fn env' => #2 (withScheme (env', r, fn (env'', mono) => functionBody (env'', mono, clauses, nameText name,
+                                                                                                 V.records ("genat", nameSpan name)))))],
            [(name, x, t)])
         end
     | PatB {pat, rhs = r, ...} =>
@@ -943,6 +1049,12 @@ struct
     let
       val vars = Mt.variables pat
       val records = List.map (fn v => V.bindOf (nameSpan v)) vars
+      (* a variable of a polymorphic field (M26): no tuple holds it, nor a
+         field's selector, rule (d) *)
+      val polytyped =
+        List.exists (fn SOME (E.Binding {scheme = {ty, ...}, ...}) => T.hasForall ty
+                      | SOME (E.Mono t) => T.hasForall t
+                      | _ => false) records
       val gvars =
         List.foldl (fn (E.Binding {scheme = {vars, ...}, ...}, acc) => acc @ List.filter (fn a => not (List.exists (fn b => b = a) acc)) vars
                      | (_, acc) => acc) [] (List.mapPartial (fn x => x) records)
@@ -993,14 +1105,21 @@ struct
                 (* M27: its own dictionaries, the group's *)
                 val dicts = case rec_ of SOME (E.Binding {params, ...}) => params | _ => []
                 val value = C.app (C.var (tname, tt), List.map Core.TyArg inst @ List.map (Core.ValArg o Core.Var) dicts)
+                (* M26: a variable of a polymorphic field, a type lambda
+                   whose match gives the field at its types *)
+                val shape = polyShape mono
+                val leaf = case shape of SOME {leaf, ...} => leaf | NONE => (fn e => e)
+                val failTy = case shape of SOME {result, ...} => result | NONE => mono
+                val made =
+                  C.atom (value, fn occ =>
+                    C.atom (C.fail ("exn_pattern", "irrefutable pattern failed", failTy), fn (fa, ft) =>
+                      Mt.pattern (env'', occ, pat,
+                                  fn env3 => (case V.lookup (env3, nameText v) of
+                                                SOME (a, at) => leaf (Core.Atom a, at)
+                                              | NONE => bug "a pattern binding's variable"),
+                                  (Core.Atom fa, ft))))
               in
-                C.atom (value, fn occ =>
-                  C.atom (C.fail ("exn_pattern", "irrefutable pattern failed", mono), fn (fa, ft) =>
-                    Mt.pattern (env'', occ, pat,
-                                fn env3 => (case V.lookup (env3, nameText v) of
-                                              SOME (a, at) => (Core.Atom a, at)
-                                            | NONE => bug "a pattern binding's variable"),
-                                (Core.Atom fa, ft))))
+                case shape of SOME {binders, ...} => C.lam (binders, made) | NONE => made
               end))
         in
           ((x, SOME t, mk), (v, x, t))
@@ -1036,6 +1155,7 @@ struct
          collector (D17's C for one variable); y's monomorphic type the
          field's data type *)
       fun fieldOfVariable () =
+        if polytyped then NONE else
         case (vars, records, gvars, Mt.oneField pat, plainVariable r) of
           ([v], [rec_], [], SOME (k, i), SOME y) =>
             (case V.lookup (env, nameText y) of
@@ -1125,9 +1245,9 @@ struct
             end
         end
     in
-      if Mt.tupleForm (length vars) andalso null gvars then tupleBinding ()
+      if Mt.tupleForm (length vars) andalso null gvars andalso not polytyped then tupleBinding ()
       else
-        case (if Mt.tupleForm (length vars) andalso !localGroup andalso !generalisedSelectors then generalisedTuple ()
+        case (if Mt.tupleForm (length vars) andalso !localGroup andalso !generalisedSelectors andalso not polytyped then generalisedTuple ()
               else NONE) of
           SOME made => made
         | NONE =>
@@ -1798,17 +1918,25 @@ struct
                    val tycon = case C.dataArgs (hd ps) of SOME (t, _) => t | NONE => bug "a field of no data type"
                    val holders = List.filter (fn k => List.exists (fn f => f = fk) (V.fieldsOf k)) (getOpt (M.find (!tyconCons, tycon), []))
                    fun index k = #2 (valOf (List.find (fn (f, _) => f = fk) (ListPair.zip (V.fieldsOf k, List.tabulate (length (V.fieldsOf k), fn i => i)))))
+                   (* M26: a field of a polytype, a type lambda after the
+                      record's parameter, each alternative the field at its
+                      types *)
+                   val shape = polyShape (C.lazyTy (#2 (C.params (body, 1))))
+                   val leaf = case shape of SOME {leaf, ...} => leaf | NONE => (fn e => e)
                    fun mk () =
-                     C.lam (List.map Core.TyBinder ks @ [Core.ValBinder (r, hd ps)],
+                     C.lam (List.map Core.TyBinder ks @ [Core.ValBinder (r, hd ps)]
+                            @ (case shape of SOME {binders, ...} => binders | NONE => []),
                             case C.unfold (hd ps) of
                               (* a newtype's field: a cast, which forces nothing *)
-                              SOME rep => C.cast (C.var (r, hd ps), rep)
+                              SOME rep => leaf (C.cast (C.var (r, hd ps), rep))
                             | NONE =>
                             C.caseCon (Core.Var r, hd ps,
-                                       List.map (fn k => (V.conName k, fn fields => let val (f, t) = List.nth (fields, index k) in C.var (f, t) end))
+                                       List.map (fn k => (V.conName k, fn fields => let val (f, t) = List.nth (fields, index k) in leaf (C.var (f, t)) end))
                                          holders,
                                        SOME (C.fail ("exn_pattern", "no match in the field " ^ HsModules.label (V.nameOf fk),
-                                                     C.lazyTy (#2 (C.params (body, 1)))))))
+                                                     case shape of
+                                                       SOME {result, ...} => result
+                                                     | NONE => C.lazyTy (#2 (C.params (body, 1)))))))
                  in
                    value (V.coreName fk, ty, mk)
                  end

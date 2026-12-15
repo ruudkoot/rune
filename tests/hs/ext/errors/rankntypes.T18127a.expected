@@ -1,0 +1,1 @@
+the binding of `a` in `a`: the type `(forall a. a) -> ()` would stand for a type variable, a type with `forall` in it where only a type without one may (an impredicative type, ImpredicativeTypes, which rhc does not support): RankNTypes gives a polytype to an argument, a field or a variable whose type is written

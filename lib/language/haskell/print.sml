@@ -252,6 +252,9 @@ struct
       | A.TTuple ts => (tk ("(", Open); commas ty ts; tk (")", Close))
       | A.TParen t => (tk ("(", Open); ty t; tk (")", Close))
       | A.TSig (t, k) => (tk ("(", Open); ty t; kw "::"; kind k; tk (")", Close))
+      (* a context inside a type with no `forall` of its own (RankNTypes,
+         the haskell2010 roadmap's M26) is `TForall ([], SOME c, t)` *)
+      | A.TForall ([], c, t) => (context c; ty t)
       | A.TForall (bs, c, t) => (kw "forall"; List.app plain bs; tk (".", Close); context c; ty t))
 
   and context NONE = ()

@@ -92,7 +92,8 @@ struct
   (* a rigid variable's name, unique to the program: the checker's names
      carry their numbers already *)
   fun rigidName ({id, name} : H.rigid) =
-    if String.isSuffix ("_" ^ Int.toString id) name then name else name ^ "_" ^ Int.toString id
+    if id < 0 then name ^ "_f" ^ Int.toString (~ id)   (* M26: a polytype's bound variable *)
+    else if String.isSuffix ("_" ^ Int.toString id) name then name else name ^ "_" ^ Int.toString id
 
   (* a rigid variable as a constant of its own *)
   fun rigid n = T.TCon {id = {qual = "'", name = n}, kind = T.Star}
@@ -104,6 +105,15 @@ struct
     | H.TRigid r => rigid (rigidName r)
     | H.TGen i => T.TGen i
     | H.TMeta m => (case !m of H.Link t' => conv t' | H.Free {id, ...} => rigid ("?" ^ Int.toString id))
+    (* M26: a polytype, its bound variables constants of their own *)
+    | H.TForall (vs, ps, b) =>
+        T.TForall (List.map (fn (r, k) => {id = {qual = "'", name = rigidName r}, kind = convKind k}) vs,
+                   List.map (fn {cls, tys} => (idOfKey cls, List.map conv tys)) ps, conv b)
+
+  and convKind k =
+    case H.kindRepr k of
+      H.KFun (a, b) => T.KFun (convKind a, convKind b)
+    | _ => T.Star
 
   fun convPred ({cls, tys} : H.pred) = T.IsIn (idOfKey cls, List.map conv tys)
 
@@ -576,6 +586,12 @@ struct
               (case recordsAt ("bind", b) of
                  V.Binding {scheme = {vars, ctx, ...}, ...} :: _ =>
                    SOME (List.map (convPred o H.mapPred (substNamed (vars, tys))) ctx)
+               (* M26: a variable a polytype was given for, used at its
+                  types: the polytype's context at them *)
+               | V.Mono (H.TForall (vs, ps, _)) :: _ =>
+                   if length vs <> length tys then NONE
+                   else SOME (List.map (convPred o H.mapPred (fn t => H.substRigid (ListPair.map (fn (({id, ...}, _), u) => (id, u))
+                                                                                                    (vs, tys), t))) ps)
                | V.Mono _ :: _ => SOME []
                | _ => NONE)
           | NONE => NONE
@@ -593,6 +609,33 @@ struct
           val span = spanOfKey rest
         in
           if #file span = "" then ()
+          else if kind = "inst" orelse kind = "patinst" then
+            (* M26: a polytype instantiated where an expression has it, a
+               `forall` at a time: the dictionaries of each one's context
+               at its instance's types *)
+            let
+              val uses = List.mapPartial (fn V.Use u => SOME u | _ => NONE) recs
+              val polys = List.mapPartial (fn V.Mono t => SOME t | _ => NONE) recs
+            in
+              if length uses <> length polys then
+                breach (span, "dict tuple", "an instance of a polytype with no polytype recorded")
+              else
+                ListPair.app
+                  (fn ({tys, dicts}, H.TForall (vs, ps, _)) =>
+                        let
+                          val s = ListPair.map (fn (({id, ...}, _), u) => (id, u)) (vs, tys)
+                          val wanted = List.map (convPred o H.mapPred (fn t => H.substRigid (s, t))) ps
+                        in
+                          if length dicts = length wanted andalso length vs = length tys then
+                            ListPair.app (fn (d, p) => proves (span, d, p)) (dicts, wanted)
+                          else breach (span, "dict tuple", "a polytype is instantiated at " ^ Int.toString (length tys) ^
+                                                           " types with " ^ Int.toString (length dicts) ^
+                                                           " dictionaries, and its context has " ^
+                                                           Int.toString (length wanted) ^ " predicates")
+                        end
+                    | _ => breach (span, "dict tuple", "an instance of a type that is not a polytype"))
+                  (uses, polys)
+            end
           else
             List.app
               (fn r =>

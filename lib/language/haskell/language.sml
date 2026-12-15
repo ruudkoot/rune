@@ -52,6 +52,7 @@ struct
     | ParallelListComp
     | PatternGuards
     | PostfixOperators
+    | RankNTypes
     | RecordWildCards
     | RelaxedPolyRec
     | ScopedTypeVariables
@@ -126,6 +127,7 @@ struct
     | ParallelListComp => "ParallelListComp"
     | PatternGuards => "PatternGuards"
     | PostfixOperators => "PostfixOperators"
+    | RankNTypes => "RankNTypes"
     | RecordWildCards => "RecordWildCards"
     | RelaxedPolyRec => "RelaxedPolyRec"
     | ScopedTypeVariables => "ScopedTypeVariables"
@@ -168,7 +170,7 @@ struct
                 MonoLocalBinds, MonomorphismRestriction, MultiParamTypeClasses, MultilineStrings, NPlusKPatterns,
                 NamedFieldPuns, NegativeLiterals, NondecreasingIndentation,
                 NumDecimals, NumericUnderscores, OverlappingInstances, OverloadedStrings, ParallelListComp,
-                PatternGuards, PostfixOperators, RecordWildCards, RelaxedPolyRec, ScopedTypeVariables, ShebangLine,
+                PatternGuards, PostfixOperators, RankNTypes, RecordWildCards, RelaxedPolyRec, ScopedTypeVariables, ShebangLine,
                 StandaloneDeriving, StarIsType, TraditionalRecordSyntax, TupleSections, TypeApplications,
                 TypeSynonymInstances, UndecidableInstances, UnicodeSyntax]
       fun insert (f, []) = [f]
@@ -295,13 +297,13 @@ struct
             SOME (BothForms, "use ScopedTypeVariables")),
      row ("PatternSynonyms", U, U, [], NONE),
      row ("PolyKinds", U, U, [(true, "KindSignatures")], NONE),
-     alias ("PolymorphicComponents", "RankNTypes", U, U, [(true, "ExplicitForAll")], NONE),
+     alias ("PolymorphicComponents", "RankNTypes", S, S, [(true, "ExplicitForAll")], NONE),
      row ("PostfixOperators", S, S, [], NONE),
      row ("QualifiedDo", U, U, [], NONE),
      row ("QuantifiedConstraints", U, U, [(true, "ExplicitForAll")], NONE),
      row ("QuasiQuotes", U, U, [], NONE),
-     alias ("Rank2Types", "RankNTypes", U, U, [(true, "ExplicitForAll")], NONE),
-     row ("RankNTypes", U, U, [(true, "ExplicitForAll")], NONE),
+     alias ("Rank2Types", "RankNTypes", S, S, [(true, "ExplicitForAll")], NONE),
+     row ("RankNTypes", S, S, [(true, "ExplicitForAll")], NONE),
      row ("RebindableSyntax", U, U, [(false, "ImplicitPrelude")], NONE),
      alias ("RecordPuns", "NamedFieldPuns", S, S, [], SOME (BothForms, "use NamedFieldPuns")),
      row ("RecordWildCards", S, S, [(true, "DisambiguateRecordFields")], NONE),

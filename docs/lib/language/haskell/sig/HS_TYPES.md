@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 46 of 46 entries documented |
+| Documentation | 53 of 53 entries documented |
 | Tests | not listed |
 | Source | [lib/language/haskell/types\_sig.sml](../../../../../lib/language/haskell/types_sig.sml) |
 
@@ -54,6 +54,7 @@ sig
     | <a href="#con-tmeta">TMeta</a> of meta ref
     | <a href="#con-tgen">TGen</a> of int
     | <a href="#con-trigid">TRigid</a> of rigid
+    | <a href="#con-tforall">TForall</a> of (rigid * kind) list * {cls : string, tys : ty list} list * ty
   and <a href="#type-meta">meta</a> =
       <a href="#con-free">Free</a> of {<a href="#fld-free.id">id</a> : int, <a href="#fld-free.level">level</a> : int, <a href="#fld-free.home">home</a> : string}
     | <a href="#con-link">Link</a> of ty
@@ -73,6 +74,13 @@ sig
   val <a href="#val-newmeta">newMeta</a> : int * string -&gt; ty
   val <a href="#val-renumber">renumber</a> : int -&gt; unit
   val <a href="#val-numberfrom">numberFrom</a> : int -&gt; unit
+  val <a href="#val-newbound">newBound</a> : string -&gt; rigid
+  val <a href="#val-substrigid">substRigid</a> : (int * ty) list * ty -&gt; ty
+  val <a href="#val-freshen">freshen</a> : ty -&gt; ty
+  val <a href="#val-impredicativeat">impredicativeAt</a> : ty -&gt; string option
+  val <a href="#val-isforall">isForall</a> : ty -&gt; bool
+  val <a href="#val-hasforall">hasForall</a> : ty -&gt; bool
+  val <a href="#val-rigidin">rigidIn</a> : int list * ty -&gt; bool
   val <a href="#val-repr">repr</a> : ty -&gt; ty
   val <a href="#val-zonk">zonk</a> : ty -&gt; ty
   val <a href="#val-metas">metas</a> : ty -&gt; meta ref list
@@ -194,9 +202,16 @@ datatype ty =
   | TMeta of meta ref
   | TGen of int
   | TRigid of rigid
+  | TForall of (rigid * kind) list * {cls : string, tys : ty list} list * ty
 ```
 
 A type. `TGen i` is the `i`th variable a scheme binds.
+
+`TForall (vs, ps, t)` is a polytype under RankNTypes (the haskell2010
+roadmap's M26), `forall vs. ps => t`: its variables, each with its
+kind, are rigid variables of its own ([`newBound`](#val-newbound)), which its context
+and type name; it stands where a type of higher rank has one, never
+for a unification variable (no impredicative type).
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
@@ -205,6 +220,7 @@ A type. `TGen i` is the `i`th variable a scheme binds.
 | <a name="con-tmeta"></a>`TMeta` | `meta ref` |  |
 | <a name="con-tgen"></a>`TGen` | `int` |  |
 | <a name="con-trigid"></a>`TRigid` | `rigid` |  |
+| <a name="con-tforall"></a>`TForall` | `(rigid * kind) list * {cls : string, tys : ty list} list * ty` |  |
 
 ### <a name="type-meta"></a>`meta`
 
@@ -373,6 +389,71 @@ number from `n`, whatever came before.
 
 The caller sees that no variable it numbered at or past `n` stands.
 
+### <a name="val-newbound"></a>`newBound`
+
+```sml
+val newBound : string -> rigid
+```
+
+`newBound name` is a fresh variable for a polytype to bind: its number
+below zero, apart from every rigid variable the checker makes.
+
+### <a name="val-substrigid"></a>`substRigid`
+
+```sml
+val substRigid : (int * ty) list * ty -> ty
+```
+
+`substRigid (s, t)` replaces each rigid variable of `t` that `s`
+numbers by its type there.
+
+### <a name="val-freshen"></a>`freshen`
+
+```sml
+val freshen : ty -> ty
+```
+
+`freshen t` is `t` with each `forall`'s variables made afresh (M26).
+
+### <a name="val-impredicativeat"></a>`impredicativeAt`
+
+```sml
+val impredicativeAt : ty -> string option
+```
+
+`impredicativeAt t` is where `t` gives a polytype as a type's
+argument (M26).
+
+It is the key of the type constructor other than the arrow that `t`
+gives a type with `forall` in it as an argument, which
+ImpredicativeTypes would allow, if there is one, "" for a type
+variable applied to it.
+
+### <a name="val-isforall"></a>`isForall`
+
+```sml
+val isForall : ty -> bool
+```
+
+`isForall t` holds where `t` is a polytype at its head.
+
+### <a name="val-hasforall"></a>`hasForall`
+
+```sml
+val hasForall : ty -> bool
+```
+
+`hasForall t` holds where `t` has a polytype anywhere.
+
+### <a name="val-rigidin"></a>`rigidIn`
+
+```sml
+val rigidIn : int list * ty -> bool
+```
+
+`rigidIn (ids, t)` holds where `t` names a rigid variable numbered in
+`ids`.
+
 ### <a name="val-repr"></a>`repr`
 
 ```sml
@@ -461,6 +542,10 @@ val unify : (meta ref * ty -> unit) -> ty * ty -> unit
 ```
 
 `unify watch (a, b)` makes `a` and `b` one type, solving variables.
+
+Two polytypes are one where, their variables renamed alike, their
+kinds, contexts and types are; a variable outside them is never
+solved to a type that names their variables.
 
 On each variable it solves, `watch` is told it and the type.
 

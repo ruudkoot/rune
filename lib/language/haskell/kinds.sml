@@ -51,9 +51,9 @@ struct
     | A.TFun _ => "(" ^ showTy t ^ ")"
     | _ => showTy t
 
-  fun tyVars t =
+  fun tyVars t0 =
     let
-      fun go (A.T (_, x), acc) =
+      fun go (t as A.T (_, x), acc) =
         case x of
           A.TVar (A.Name (_, {name, ...})) => if List.exists (fn v => v = name) acc then acc else acc @ [name]
         | A.TCon _ => acc
@@ -63,19 +63,27 @@ struct
         | A.TTuple ts => List.foldl go acc ts
         | A.TParen t => go (t, acc)
         | A.TSig (t, _) => go (t, acc)
-        (* a `forall`'s variables in its order, then those it does not bind
-           (M24) *)
-        | A.TForall (bs, c, t) =>
+        (* a `forall` heading the type: its variables in its order, then
+           those it does not bind (M24); a `forall` inside it (RankNTypes,
+           M26) only those it does not bind *)
+        | A.TForall (bs, c, t') =>
             let
               val bound = List.map (fn A.Name (_, {name, ...}) => name) bs
-              val inner = go (t, case c of SOME c => go (c, []) | NONE => [])
+              val inner = go (t', case c of SOME c => go (c, []) | NONE => [])
               fun add (v, acc) = if List.exists (fn w => w = v) acc then acc else acc @ [v]
+              val own = if isRoot t then bound else []
             in
-              List.foldl add (List.foldl add acc bound) (List.filter (fn v => not (List.exists (fn b => b = v) bound)) inner)
+              List.foldl add (List.foldl add acc own) (List.filter (fn v => not (List.exists (fn b => b = v) bound)) inner)
             end
+      and isRoot (A.T ({span, ...}, _)) = case t0 of A.T ({span = s0, ...}, _) => span = s0
     in
-      go (t, [])
+      go (t0, [])
     end
+
+  (* the kinds of the variables a `forall` inside a type binds (M26), by
+     the place each is written, as kindOf found them for convert *)
+  val boundKinds : T.kind M.map ref = ref M.empty
+  fun placeKey (A.Name ({span = {file, start, ...}, ...}, _)) = file ^ ":" ^ Int.toString start
 
   (* the class assertions of a context *)
   fun assertions (A.T (_, x)) =
@@ -112,7 +120,10 @@ struct
     | A.TCon (A.Name (_, {name, ...})) => SOME name
     | _ => NONE
 
-  fun kindOf ({env, classKind, vars} : kenv) t =
+  fun isForallT (A.T (_, A.TForall _)) = true
+    | isForallT _ = false
+
+  fun kindOf ({env, classKind, vars} : kenv) t0 =
     let
       (* a synonym is applied to all its parameters (4.2.2) *)
       fun synonymApplied (A.T ({span, ...}, x), args) =
@@ -167,11 +178,30 @@ struct
         (* KindSignatures: `t` at the kind written *)
         | A.TSig (t, k) => let val w = writtenKind k in check (t, w); w end
         (* a signature's `forall` (M24): its variables, its context's
-           assertions at their classes' kinds, its type of kind * *)
+           assertions at their classes' kinds, its type of kind *; one
+           inside the type (RankNTypes, M26) binds its variables there
+           alone, each at a kind of its own *)
         | A.TForall (bs, c, t) =>
+            if spanOfTy t0 <> span orelse not (isForallT t0) then
+              let
+                val saved = List.map (fn A.Name (_, {name, ...}) => (name, M.find (!vars, name))) bs
+                val fresh = List.map (fn b as A.Name (_, {name, ...}) => (b, name, T.newKind ())) bs
+                val () = List.app (fn (_, n, k) => vars := M.insert (!vars, n, k)) fresh
+                val () = assertsThen (bs, c, t)
+              in
+                List.app (fn (b, _, k) => boundKinds := M.insert (!boundKinds, placeKey b, k)) fresh;
+                List.app (fn (n, SOME k) => vars := M.insert (!vars, n, k)
+                           | (n, NONE) => vars := M.foldl (fn (m, k, acc) => if m = n then acc else M.insert (acc, m, k)) M.empty (!vars))
+                  saved;
+                T.KStar
+              end
+            else
             (List.app (fn A.Name (_, {name, ...}) =>
                          if M.member (!vars, name) then () else vars := M.insert (!vars, name, T.newKind ())) bs;
-             List.app (fn a =>
+             assertsThen (bs, c, t);
+             T.KStar)
+      and assertsThen (_, c, t) =
+            (List.app (fn a =>
                          case splitAssertion a of
                            SOME (cls, args) =>
                              (case classKind (keyOf cls) of
@@ -184,8 +214,7 @@ struct
                               | NONE => List.app (fn arg => ignore (go arg)) args)
                          | NONE => ())
                (assertionsOf c);
-             check (t, T.KStar);
-             T.KStar)
+             check (t, T.KStar))
       and check (t, want) =
         let val k = go t
         in
@@ -195,7 +224,7 @@ struct
                              T.showKind want ^ " is wanted")
         end
     in
-      go t
+      go t0
     end
 
   fun checkType (kenv : kenv) (t, want) =
@@ -236,7 +265,22 @@ struct
         | A.TTuple ts => T.tuple (List.map go ts)
         | A.TParen t => go t
         | A.TSig (t, _) => go t
-        | A.TForall _ => err (span, "`forall` inside a type: a type of higher rank (RankNTypes)")
+        (* a polytype (RankNTypes, M26): its variables fresh, at the kinds
+           kindOf found for them *)
+        | A.TForall (bs, c, body) =>
+            let
+              val vs = List.map (fn b as A.Name (_, {name, ...}) =>
+                                   (name, T.newBound name,
+                                    case M.find (!boundKinds, placeKey b) of SOME k => T.defaultKind k | NONE => T.KStar))
+                         bs
+              fun var' n = case List.find (fn (m, _, _) => m = n) vs of SOME (_, r, _) => T.TRigid r | NONE => var n
+              val ps = List.mapPartial (fn a => case splitAssertion a of
+                                                  SOME (cls, args) => SOME {cls = keyOf cls, tys = List.map (convert (env, var')) args}
+                                                | NONE => NONE)
+                         (assertionsOf c)
+            in
+              T.TForall (List.map (fn (_, r, k) => (r, k)) vs, ps, convert (env, var') body)
+            end
       and app (A.T ({span, ...}, x), args) =
         case x of
           A.TApp (f, a) => app (f, a :: args)
@@ -251,12 +295,27 @@ struct
                     err (span, "the type synonym `" ^ T.nameOfKey key ^ "` is applied to " ^ Int.toString (length args) ^
                                " of its " ^ Int.toString params ^ " parameters: a synonym is always applied to all of them")
                   else
-                    T.apply (T.substGen (List.map go (List.take (args, params)), rhs), List.map go (List.drop (args, params)))
+                    let val expanded = T.substGen (List.map go (List.take (args, params)), rhs)
+                    in
+                      (* a synonym for a polytype (M26): its `forall`s
+                         afresh wherever it is expanded *)
+                      T.apply (if T.hasForall expanded then T.freshen expanded else expanded, List.map go (List.drop (args, params)))
+                    end
               | _ => T.apply (T.TCon key, List.map go args)
             end
         | _ => T.apply (go (A.T (A.noAnn, x)), List.map go args)
+      val r = go t
     in
-      go t
+      (* RankNTypes (M26): a polytype only as a function's argument or
+         result, at the top or a field's type, once synonyms are expanded *)
+      if T.hasForall r then
+        case T.impredicativeAt r of
+          SOME c => err (spanOfTy t, "a type with `forall` in it as an argument of " ^
+                                     (if c = "" then "a type variable" else "`" ^ T.nameOfKey c ^ "`") ^ ", an impredicative " ^
+                                     "type, which rhc does not support (ImpredicativeTypes): under RankNTypes a polytype stands " ^
+                                     "only as a function's argument or result, or as a field's type")
+        | NONE => r
+      else r
     end
 
   fun contextPreds (env, var) ctx =

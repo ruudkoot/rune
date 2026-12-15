@@ -4,6 +4,7 @@ struct
   structure A = HsAst
   structure C = HsDsCore
   structure V = HsDsEnv
+  structure E = HsEvidence
 
   datatype order = Report | Sestoft
 
@@ -162,7 +163,19 @@ struct
 
   (* ---- The Report's order ---- *)
 
+  (* a pattern on a value of a polytype that takes it apart (RankNTypes,
+     the haskell2010 roadmap's M26): matched against the instance the
+     checker made of it, "patinst" at the pattern *)
+  fun instanceAt span = List.filter (fn E.Use _ => true | _ => false) (V.records ("patinst", span))
+
   fun pattern (env, occ as (a, t), p as A.P ({span, ...}, x), success, failure) : C.texp =
+    case instanceAt span of
+      [] => pattern0 (env, occ, p, success, failure)
+    | uses =>
+        C.atom (List.foldl (fn (E.Use {tys, dicts}, f) => V.instantiate env (f, tys, dicts) | (_, f) => f) (Core.Atom a, t) uses,
+                fn occ' => pattern0 (env, occ', p, success, failure))
+
+  and pattern0 (env, occ as (a, t), p as A.P ({span, ...}, x), success, failure) : C.texp =
     case x of
       A.PVar v => success (V.bind (env, nameText v, a, t))
     | A.PWild => success env
@@ -354,7 +367,8 @@ struct
   (* the constructor a clause's first pattern tests, and its patterns of
      the fields, where it is a data type's constructor applied to variables
      and `_` alone (no literal, lazy or nested pattern there) *)
-  fun plainCon (A.P (_, x)) =
+  fun plainCon (A.P ({span, ...}, x)) =
+    if not (null (instanceAt span)) then NONE else
     let
       fun plain (A.P (_, y)) = case y of A.PVar _ => true | A.PWild => true | A.PParen p => plain p | _ => false
       fun con (c, ps) = if not (newtypeOf (V.valueKey c)) andalso List.all plain ps then SOME (c, ps) else NONE
@@ -440,7 +454,8 @@ struct
 
   (* a pattern the tree takes apart: variables, wildcards, `x@p`, and a data
      type's constructors *)
-  fun treeable (A.P (_, x)) =
+  fun treeable (A.P ({span, ...}, x)) =
+    if not (null (instanceAt span)) then false else
     case x of
       A.PVar _ => true
     | A.PWild => true

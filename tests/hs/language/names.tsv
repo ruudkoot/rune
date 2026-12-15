@@ -104,13 +104,13 @@ PatternGuards	extension	PatternGuards	S	S
 PatternSignatures	deprecated	ScopedTypeVariables	S	S
 PatternSynonyms	extension	PatternSynonyms	U	U
 PolyKinds	extension	PolyKinds	U	U
-PolymorphicComponents	alternate	RankNTypes	U	U
+PolymorphicComponents	alternate	RankNTypes	S	S
 PostfixOperators	extension	PostfixOperators	S	S
 QualifiedDo	extension	QualifiedDo	U	U
 QuantifiedConstraints	extension	QuantifiedConstraints	U	U
 QuasiQuotes	extension	QuasiQuotes	U	U
-Rank2Types	alternate	RankNTypes	U	U
-RankNTypes	extension	RankNTypes	U	U
+Rank2Types	alternate	RankNTypes	S	S
+RankNTypes	extension	RankNTypes	S	S
 RebindableSyntax	extension	RebindableSyntax	U	U
 RecordPuns	deprecated	NamedFieldPuns	S	S
 RecordWildCards	extension	RecordWildCards	S	S

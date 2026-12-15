@@ -51,9 +51,9 @@ documented when a comment describes it, alone or together with the entry before 
 | [`HS_SOURCE`](sig/HS_SOURCE.md) | 11 | 11 | 100% | 7 | 7 |
 | [`HS_STRING_MAP`](sig/HS_STRING_MAP.md) | 9 | 9 | 100% | 7 | 7 |
 | [`HS_TOKEN`](sig/HS_TOKEN.md) | 10 | 10 | 100% | 6 | 6 |
-| [`HS_TYPES`](sig/HS_TYPES.md) | 46 | 46 | 100% | 32 | 32 |
+| [`HS_TYPES`](sig/HS_TYPES.md) | 53 | 53 | 100% | 39 | 39 |
 | [`HS_USAGE`](sig/HS_USAGE.md) | 5 | 5 | 100% | 4 | 4 |
-| **all** | 596 | 596 | 100% | 390 | 390 |
+| **all** | 603 | 603 | 100% | 397 | 397 |
 
 ## Members a signature describes
 
@@ -62,7 +62,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-47 structures have a page, with 596 members, of which 596 (100%) are described by a signature.
+47 structures have a page, with 603 members, of which 603 (100%) are described by a signature.
 
 ## Examples that are run
 

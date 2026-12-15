@@ -83,9 +83,15 @@ struct
     | T.TVar _ => K.TCon "()"
     | T.TAp (T.TAp (T.TCon {id = {qual = "", name = "(->)"}, ...}, a), b) => K.TFun (ty gens a, ty gens b)
     | T.TAp (f, a) => K.TApp (ty gens f, ty gens a)
+    (* M26: a polytype's bound variable, and the polytype, a `forall` over
+       a function of its context's dictionaries, as a scheme is *)
+    | T.TCon {id = {qual = "'fa", name}, ...} => K.TVar name
     | T.TCon {id, ...} => K.TCon (tycon id)
+    | T.TForall (vs, ps, b) =>
+        List.foldr (fn ({id = {name, ...}, kind = k}, acc) => K.TForall (name, kind k, acc))
+          (List.foldr (fn ((c, ts), acc) => K.TFun (predTy gens (T.IsIn (c, ts)), acc)) (ty gens b) ps) vs
 
-  fun predTy gens (T.IsIn (c, ts)) = List.foldl (fn (t, f) => K.TApp (f, ty gens t)) (K.TCon (coreName c)) ts
+  and predTy gens (T.IsIn (c, ts)) = List.foldl (fn (t, f) => K.TApp (f, ty gens t)) (K.TCon (coreName c)) ts
 
   (* a scheme, its variables `g1` on, and how many dictionaries it takes;
      those of `fixed` are given, not bound *)

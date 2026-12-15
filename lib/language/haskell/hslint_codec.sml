@@ -54,6 +54,10 @@ struct
     | T.TCon {id = i, kind = k} => (byte (w, 1); id (w, i); kind (w, k))
     | T.TAp (a, b) => (byte (w, 2); ty (w, a); ty (w, b))
     | T.TGen n => (byte (w, 3); nat (w, n))
+    (* M26: a polytype after the mark 5, 4 being a predicate's *)
+    | T.TForall (vs, ps, b) =>
+        (byte (w, 5); list (fn (w, {id = i, kind = k}) => (id (w, i); kind (w, k))) (w, vs);
+         list (fn (w, (c, ts)) => (id (w, c); list ty (w, ts))) (w, ps); ty (w, b))
   (* a predicate of one argument as Haskell 98's, so that a Haskell 98
      unit's part keeps its bytes; another's arguments after the mark 4, which
      no type begins with *)
@@ -207,6 +211,9 @@ struct
     | 1 => let val i = rid r in T.TCon {id = i, kind = rkind r} end
     | 2 => let val a = rty r in T.TAp (a, rty r) end
     | 3 => T.TGen (rnat r)
+    | 5 => let val vs = rlist (fn r => let val i = rid r in {id = i, kind = rkind r} : T.tycon end) r
+               val ps = rlist (fn r => let val c = rid r in (c, rlist rty r) end) r
+           in T.TForall (vs, ps, rty r) end
     | _ => raise Bad "a type"
   fun rpred (r as {s, pos, ...} : reader) =
     let val c = rid r

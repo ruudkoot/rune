@@ -187,9 +187,56 @@ struct
                 else if c = 45 andalso byte (!i + 1) = 125 then (i := !i + 2; col := !col + 2; loop (depth - 1))
                 else (step (); loop depth)
               end
-          (* a pragma of overlap: its one word, between white space *)
+          (* GHC's SPECIALISE instance pragma (M26), read where the module
+             has ExplicitForAll only as far as GHC's refusal of a nested
+             `forall` or context in its type, which T18455 tests; a comment
+             else, as every other SPECIALISE pragma *)
+          fun specialiseInstance () =
+            let
+              val stop = !i - 3
+              fun isWord c = (c >= 65 andalso c <= 90) orelse (c >= 97 andalso c <= 122) orelse (c >= 48 andalso c <= 57)
+                             orelse c = 95 orelse c = 39
+              fun isSym c = c > 32 andalso c < 127 andalso CharVector.exists (fn d => ord d = c) "!#$%&*+./<=>?@\\^|-~:"
+              fun run (p, k) = if k < stop andalso p (byte k) then run (p, k + 1) else k
+              fun words (k, acc) =
+                if k >= stop then List.rev acc
+                else
+                  let
+                    val c = byte k
+                    val j = if isWord c then run (isWord, k) else if isSym c then run (isSym, k) else k + 1
+                  in
+                    if c = 32 orelse (c >= 9 andalso c <= 13) then words (k + 1, acc)
+                    else words (j, (k, String.substring (src, k, j - k)) :: acc)
+                  end
+              (* past a `forall` heading the type, and then a context *)
+              fun pastForall ((_, "forall") :: r) =
+                    let fun dot ((_, ".") :: r) = r | dot (_ :: r) = dot r | dot [] = [] in dot r end
+                | pastForall r = r
+              fun pastContext r =
+                let
+                  fun go ([], _) = r
+                    | go ((_, "=>") :: r', 0) = r'
+                    | go ((_, "(") :: r', d) = go (r', d + 1)
+                    | go ((_, ")") :: r', d) = go (r', d - 1)
+                    | go (_ :: r', d) = go (r', d)
+                in go (r, 0) end
+            in
+              case words (a + 3, []) of
+                (_, w) :: (_, "instance") :: rest =>
+                  if w <> "SPECIALISE" andalso w <> "SPECIALIZE" then ()
+                  else
+                    (case List.find (fn (_, x) => x = "forall" orelse x = "=>") (pastContext (pastForall rest)) of
+                       SOME (k, x) =>
+                         failAt (k, k + size x, "a SPECIALISE instance pragma's type with a nested `forall` or context, "
+                                                ^ "which GHC refuses")
+                     | NONE => ())
+              | _ => ()
+            end
+          (* a pragma of overlap: its one word, between white space; a
+             SPECIALISE instance pragma read first *)
           fun overlap () =
             let
+              val () = if explicitForAll then specialiseInstance () else ()
               fun white k = k < !i andalso (byte k = 32 orelse byte k = 9 orelse byte k = 10 orelse byte k = 13)
               fun skip k = if white k then skip (k + 1) else k
               fun upper k = if k < !i andalso byte k >= 65 andalso byte k <= 90 then upper (k + 1) else k

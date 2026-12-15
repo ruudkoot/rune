@@ -1,0 +1,1 @@
+holds a variable of a signature, which would escape its scope: the binding is less polymorphic than its signature says

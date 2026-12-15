@@ -1,0 +1,1 @@
+a type with `forall` in it as an argument of `[]`, an impredicative type, which rhc does not support (ImpredicativeTypes): under RankNTypes a polytype stands only as a function's argument or result, or as a field's type

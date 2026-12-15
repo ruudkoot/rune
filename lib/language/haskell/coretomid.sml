@@ -373,10 +373,29 @@ struct
          arguments than its parameters; one of another unit is as that unit
          made it, a fact of its interface (M21), and one it did not box is
          never given fewer here *)
+      (* a newtype whose field has a forall (RankNTypes, M26): a box, its
+         field a slot of a forall as a constructor's is, since erased it
+         would put the forall where a type's parameter stands, and Mid is
+         predicative *)
+      fun forallNewtype t =
+        let
+          fun has ty =
+            case ty of
+              TForall _ => true
+            | TApp (a, b) => has a orelse has b
+            | TFun (a, b) => has a orelse has b
+            | TEval a => has a
+            | TUTuple ts => List.exists has ts
+            | _ => false
+        in
+          case List.find (fn (m, _) => m = t) newtypeFields of
+            SOME (_, f) => has f
+          | NONE => false
+        end
       fun boxedNewtype t =
         case List.find (fn (n, _) => n = t) newtypes of
           SOME (_, l) => l <> Bare
-        | NONE => recursiveNewtype t orelse member (t, partialNewtypes)
+        | NONE => recursiveNewtype t orelse member (t, partialNewtypes) orelse forallNewtype t
       val () =
         List.app (fn (t, Bare) => if member (t, partialNewtypes)
                                    then raise Unsupported ("the newtype " ^ t ^ " of another unit, which that unit does not box, "
@@ -561,7 +580,17 @@ struct
         case t of
           TEval u => valTy env u
         | TForall _ => let val (ms, env', body) = forallOf (env, t) in "(forall [" ^ ms ^ "] " ^ slotTy env' body ^ ")" end
-        | _ => if isUnlifted t then valTy env t else "(" ^ valTy env t ^ " susp)"
+        | _ => if isUnlifted t then valTy env t else suspTy (valTy env t)
+
+      (* the type of a suspension of a value of Mid type V: none where V has
+         a forall in it, a function of a polytype's argument (RankNTypes of
+         rank 3 or more), lazy, since Mid is predicative and susp is given no
+         such type (M26) *)
+      and suspTy V =
+        if String.isSubstring "(forall [" V
+        then unlowered ("a suspension of " ^ V ^ ", a function of a polymorphic argument (rank 3 or more), where Mid, "
+                        ^ "predicative, suspends no type with a forall in it")
+        else "(" ^ V ^ " susp)"
 
       (* the type a let gives what a slot of t holds: a forall's a scheme,
          the variables it binds the let's own *)
@@ -574,13 +603,13 @@ struct
       (* ---- Suspensions, form C's (M9) ---- *)
 
       (* make the suspension of the code fun (of type unit -> V) *)
-      fun makeSusp (V, code) = "(prim thunk_make " ^ code ^ " : (unit -> " ^ V ^ ") -> (" ^ V ^ " susp))"
+      fun makeSusp (V, code) = "(prim thunk_make " ^ code ^ " : (unit -> " ^ V ^ ") -> " ^ suspTy V ^ ")"
       fun forceSusp (V, s) =
         case fault of
           SOME ThunkInSlot => s
         | SOME ForceBehindCast => "(prim unsafe_cast " ^ s ^ " : (" ^ V ^ " susp) -> " ^ V ^ ")"
         | _ => "(prim thunk_force " ^ s ^ " : (" ^ V ^ " susp) -> " ^ V ^ ")"
-      fun valueToSusp (V, a) = "(prim unsafe_cast " ^ a ^ " : " ^ V ^ " -> (" ^ V ^ " susp))"
+      fun valueToSusp (V, a) = "(prim unsafe_cast " ^ a ^ " : " ^ V ^ " -> " ^ suspTy V ^ ")"
       (* the code of a suspension: what it does first, and with its value *)
       fun thunkEntry (body : text) : text =
         Join [Str ("(let (" ^ freshVar () ^ " : unit) (prim thunk_blackhole () : unit -> unit) "), body, Str ")"]
@@ -1091,17 +1120,25 @@ struct
           fun tyArgs (TyArg t :: rest, acc) = tyArgs (rest, t :: acc)
             | tyArgs (rest, acc) = (List.rev acc, rest)
           val (tys, vals) = tyArgs (args, [])
-          val vals = List.map (fn ValArg a => a | TyArg t => unlowered ("a type argument " ^ CoreText.showTy t
-                                                                         ^ " after a value argument")) vals
+          (* the value arguments, one at a time; type arguments after one
+             (RankNTypes, the haskell2010 roadmap's M26: a function whose
+             result is a polytype) at the value it gives, a variable of a
+             polytype's type, as a polymorphic parameter is *)
           fun applyArgs (fv, fty, [], c) = deliver (env, c, fv, fty)
-            | applyArgs (fv, fty, a :: rest, c) =
+            | applyArgs (fv, fty, args as TyArg _ :: _, c) =
+                (case stripEval fty of
+                   TForall _ =>
+                     let val (ts, rest) = tyArgs (args, [])
+                     in applyArgs (fv ^ typeArgs (fv, List.map (valTy env) ts), applyTy (stripEval fty, List.map TyArg ts), rest, c) end
+                 | t => raise Fail ("CoreToMid: " ^ CoreText.showTy t ^ " given a type"))
+            | applyArgs (fv, fty, ValArg a :: rest, c) =
                 (case stripEval fty of
                    TFun (p, r) =>
                      atomSlot (env, a, p, fn av =>
                        if null rest andalso #tail c andalso valTy env r = valTy env (#want c)
                        then Str ("(return (app " ^ fv ^ " " ^ av ^ "))")
                        else letv (valTy env r, "(app " ^ fv ^ " " ^ av ^ ")", fn rv => applyArgs (rv, r, rest, c)))
-                 | TForall _ => unlowered "a function polymorphic in a type after a value argument"
+                 | TForall _ => unlowered "a function polymorphic in a type before a value argument"
                  | t => raise Fail ("CoreToMid: " ^ CoreText.showTy t ^ " applied"))
         in
           case f of
@@ -1139,9 +1176,9 @@ struct
                 let val x = "lambda " ^ freshVar ()
                 in polyBind (env, x, typeOf env f, f, fn env' => app (env', Atom (Var x), args, c)) end
           | _ =>
-              if not (null tys) then unlowered "type arguments to an expression"
-              else exp (env, f, {dup = false, tail = false, want = stripEval (typeOf env f),
-                                 k = fn fv => applyArgs (fv, stripEval (typeOf env f), vals, c)})
+              (* an expression of a polytype, applied to types first (M26) *)
+              exp (env, f, {dup = false, tail = false, want = stripEval (typeOf env f),
+                            k = fn fv => applyArgs (fv, stripEval (typeOf env f), args, c)})
         end
 
       (* the Mid function of a lambda of binders bs and body body, wanted at
@@ -1151,6 +1188,15 @@ struct
          returning the next *)
       and fundef (env : env, name : string option, label : string, bs : binder list, body : exp, want : ty) : text * string =
         let
+          (* a lambda whose body is a lambda of types after values, or of
+             values after types alone, one function (RankNTypes, M26: a
+             polymorphic result; no Core of rank 1 has either) *)
+          val (bs, body) =
+            case (List.rev bs, body) of
+              (ValBinder _ :: _, Lam (bs' as TyBinder _ :: _, inner)) => (bs @ bs', inner)
+            | (TyBinder _ :: _, Lam (bs' as ValBinder _ :: _, inner)) =>
+                if List.all (fn TyBinder _ => true | _ => false) bs then (bs @ bs', inner) else (bs, body)
+            | _ => (bs, body)
           val name = case name of SOME n => n | NONE => freshVar ()
           fun tyPrefix (TyBinder (a, _) :: rest, env, want, tvs) =
                 (case stripEval want of
@@ -1182,7 +1228,7 @@ struct
                    end
                | _ => raise Fail "CoreToMid: a value binder where no function is wanted")
           | TyBinder _ :: _ => unlowered "a lambda that binds a type after a value"
-          | [] => raise Fail "CoreToMid: a lambda of type binders alone"
+          | [] => unlowered "a function whose result is a polymorphic value that is no function"
         end
 
       (* let x : t = rhs, then k in the environment with x *)
@@ -1316,7 +1362,21 @@ struct
                 | Partial (v, pre) => k (bindVal (env, x, {rep = Partial (v, pre @ given), ty = t, arity = #arity b - length tys}))
                 | _ => unlowered ("the polymorphic " ^ x ^ ", a suspension at some of its types")
             end
-        | _ => unlowered ("the polymorphic " ^ x ^ ", bound to what is no type lambda")
+        | _ =>
+            (* any other expression of a polytype (RankNTypes, M26: a
+               newtype's field a cast takes out, say): a lambda of the
+               forall's types, the expression at them, a polymorphic
+               suspension as above *)
+            let
+              fun binders (TForall (b, kd, w), acc) =
+                    let val a = b ^ "'" ^ freshVar ()
+                    in binders (stripEval (substTy ([(b, TVar a)], w)), (a, kd) :: acc) end
+                | binders (_, acc) = List.rev acc
+              val bs = binders (stripEval t, [])
+            in
+              if null bs then unlowered ("the polymorphic " ^ x ^ ", bound to what is no type lambda")
+              else polyBind (env, x, t, Lam (List.map TyBinder bs, App (rhs, List.map (fn (a, _) => TyArg (TVar a)) bs)), k)
+            end
 
       (* a letrec: its functions one group, its values suspensions made
          through cells (D6's A), each cell set once all are made *)

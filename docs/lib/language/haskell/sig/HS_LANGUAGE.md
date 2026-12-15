@@ -111,6 +111,7 @@ sig
     | <a href="#con-parallellistcomp">ParallelListComp</a>
     | <a href="#con-patternguards">PatternGuards</a>
     | <a href="#con-postfixoperators">PostfixOperators</a>
+    | <a href="#con-rankntypes">RankNTypes</a>
     | <a href="#con-recordwildcards">RecordWildCards</a>
     | <a href="#con-relaxedpolyrec">RelaxedPolyRec</a>
     | <a href="#con-scopedtypevariables">ScopedTypeVariables</a>
@@ -234,6 +235,7 @@ datatype feature =
   | ParallelListComp
   | PatternGuards
   | PostfixOperators
+  | RankNTypes
   | RecordWildCards
   | RelaxedPolyRec
   | ScopedTypeVariables
@@ -316,6 +318,7 @@ do.
 | <a name="con-parallellistcomp"></a>`ParallelListComp` |  | `[e \| qs1 \| qs2]`, the branches' bindings zipped |
 | <a name="con-patternguards"></a>`PatternGuards` |  | a guard of qualifiers (2010's 3.13) |
 | <a name="con-postfixoperators"></a>`PostfixOperators` |  | a left section `(e op)` is `op e`, not 3.5's `\y -> e op y` |
+| <a name="con-rankntypes"></a>`RankNTypes` |  | `forall` inside a type, arguments checked against polytypes (M26) |
 | <a name="con-recordwildcards"></a>`RecordWildCards` |  | `C {f1 = e1, ..}`, the fields not named each the variable of its name |
 | <a name="con-relaxedpolyrec"></a>`RelaxedPolyRec` |  | a signature cuts a dependency between bindings (2010's 4.5.1) |
 | <a name="con-scopedtypevariables"></a>`ScopedTypeVariables` |  | a `forall`'s, a class's, an instance's variables over a body; `(p :: t)` (M24) |

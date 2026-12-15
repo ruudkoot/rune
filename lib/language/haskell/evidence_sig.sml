@@ -21,6 +21,17 @@
    enumeration, a `do`, a record update, a pattern, an instance
    declaration.
 
+   Under RankNTypes (the haskell2010 roadmap's M26) four kinds more, each
+   of an expression or a pattern of a polytype, several at one node in the
+   order they nest: "gen", a Binding at an expression checked against a
+   polytype, its variables made rigid and its context's dictionary
+   parameters; "genat", the same at a function's name for a `forall` in
+   its result that a pattern comes before, made once for all its clauses;
+   "inst", at an expression whose type is a polytype, a Use (the types and
+   dictionaries it is instantiated at) and then a Mono (the polytype);
+   and "patinst", the same at a pattern on a polytype, which matches an
+   instance of it.
+
    Area: Languages *)
 signature HS_EVIDENCE =
 sig

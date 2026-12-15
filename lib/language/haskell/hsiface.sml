@@ -77,19 +77,36 @@ struct
     | T.KFun (a, b) => (tag (w, #"F"); kind (w, a); kind (w, b))
     | T.KVar (ref (T.KLink k')) => kind (w, k')
     | T.KVar (ref (T.KFree _)) => tag (w, #"*")   (* Haskell 98 defaults an unsolved kind to * (4.6) *)
-  fun ty (w, t : T.ty) =
+  (* a polytype (M26), `P`: its variables' names and kinds, its context and
+     its type, a variable of its own `B` and its place among those bound,
+     innermost first; written only where a type has one, so that no
+     interface without one moves (D9) *)
+  fun tyIn bound (w, t : T.ty) =
     case t of
       T.TCon c => (tag (w, #"C"); str (w, c))
-    | T.TAp (a, b) => (tag (w, #"A"); ty (w, a); ty (w, b))
+    | T.TAp (a, b) => (tag (w, #"A"); tyIn bound (w, a); tyIn bound (w, b))
     | T.TGen i => (tag (w, #"G"); int (w, i))
-    | T.TMeta (ref (T.Link t')) => ty (w, t')
+    | T.TMeta (ref (T.Link t')) => tyIn bound (w, t')
     | T.TMeta (ref (T.Free {id, ...})) => raise Bad ("an interface's type holds the unsolved variable " ^ Int.toString id)
-    | T.TRigid {id, name} => (tag (w, #"R"); int (w, id); str (w, name))
-  fun pred (w, {cls, tys} : T.pred) =
+    | T.TRigid {id, name} =>
+        (case List.find (fn (i, _) => i = id) (ListPair.zip (bound, List.tabulate (length bound, fn i => i))) of
+           SOME (_, k) => (tag (w, #"B"); int (w, k))
+         | NONE => (tag (w, #"R"); int (w, id); str (w, name)))
+    | T.TForall (vs, ps, b) =>
+        let val bound' = List.rev (List.map (fn ({id, ...}, _) => id) vs) @ bound
+        in
+          tag (w, #"P");
+          list (fn (w, ({name, ...} : T.rigid, k)) => (str (w, name); kind (w, k))) (w, vs);
+          list (predIn bound') (w, ps);
+          tyIn bound' (w, b)
+        end
+  and predIn bound (w, {cls, tys} : T.pred) =
     (str (w, cls);
      case tys of
-       [t] => ty (w, t)
-     | _ => (tag (w, #"#"); list ty (w, tys)))
+       [t] => tyIn bound (w, t)
+     | _ => (tag (w, #"#"); list (tyIn bound) (w, tys)))
+  fun ty (w, t) = tyIn [] (w, t)
+  fun pred (w, p) = predIn [] (w, p)
   fun scheme (w, {vars, ctx, ty = t} : T.scheme) = (int (w, vars); list pred (w, ctx); ty (w, t))
   fun space (w, s) = tag (w, case s of Mo.Value => #"v" | Mo.Type => #"t")
   fun entity (w, {space = sp, home, name} : Mo.entity) = (space (w, sp); str (w, home); str (w, name))
@@ -195,14 +212,26 @@ struct
       #"*" => T.KStar
     | #"F" => let val a = rkind r in T.KFun (a, rkind r) end
     | _ => bad (r, "a kind")
-  fun rty r =
+  fun rtyIn bound r =
     case rtag r of
       #"C" => T.TCon (rstr r)
-    | #"A" => let val a = rty r in T.TAp (a, rty r) end
+    | #"A" => let val a = rtyIn bound r in T.TAp (a, rtyIn bound r) end
     | #"G" => T.TGen (rint r)
     | #"R" => let val i = rint r in T.TRigid {id = i, name = rstr r} end
+    | #"B" => let val i = rint r in if i < length bound then T.TRigid (List.nth (bound, i)) else bad (r, "a bound variable") end
+    | #"P" =>
+        let
+          val vs = rlist (fn r => let val n = rstr r in (T.newBound n, rkind r) end) r
+          val bound' = List.rev (List.map #1 vs) @ bound
+          val ps = rlist (rpredIn bound') r
+        in
+          T.TForall (vs, ps, rtyIn bound' r)
+        end
     | _ => bad (r, "a type")
-  fun rpred r = let val c = rstr r in {cls = c, tys = if rmark (r, #"#") then rlist rty r else [rty r]} end
+  and rpredIn bound r =
+    let val c = rstr r in {cls = c, tys = if rmark (r, #"#") then rlist (rtyIn bound) r else [rtyIn bound r]} end
+  fun rty r = rtyIn [] r
+  fun rpred r = rpredIn [] r
   fun rscheme r = let val v = rint r val c = rlist rpred r in {vars = v, ctx = c, ty = rty r} end
   fun rspace r = case rtag r of #"v" => Mo.Value | #"t" => Mo.Type | _ => bad (r, "v or t")
   fun rentity r = let val sp = rspace r val h = rstr r in {space = sp, home = h, name = rstr r} end
