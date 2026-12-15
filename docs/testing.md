@@ -2435,7 +2435,7 @@ applied and skolemised before its clauses' later patterns (`rankntypes.result`);
 (`rankntypes.synonym`) and records' polymorphic fields, their construction, selection, update, patterns and pattern
 bindings, and a newtype's (`rankntypes.field`), existential constructors (M25) with polymorphic fields, one hiding a
 type that only its field's `forall` names first (`rankntypes.existential`), each at GHC 9.4.7's output; rank 3,
-checked (`rankntypes.rank3`, which Core to Mid does not yet compile); the refusals: the name off and ExplicitForAll
+checked and refused by Core to Mid, a recorded limit (`rankntypes.rank3`, its `.typecheck-ok`); the refusals: the name off and ExplicitForAll
 alone (D11's hint), a list of polytypes, `id` at a polytype, a polytype's variable escaping, an argument not
 polymorphic enough, a context the polytype does not give, and a lambda's variable at two types with no annotation; and
 the tests of GHC's testsuite E12 chose for T5 (`rankntypes.T*`, `rankntypes.tc*`): 28 of its 31 should_compile

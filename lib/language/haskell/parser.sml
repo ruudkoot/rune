@@ -139,6 +139,9 @@ struct
      reads: set with `language` *)
   val lexicalNeg = ref false
   val numDecimals = ref false
+  (* the module's RankNTypes, which every type in it asks of (M26): set
+     with `language` *)
+  val rankN = ref false
 
   (* a construct an extension would read, which a module lacking it leaves
      unread where it starts, so that the module's body ends there: the
@@ -504,7 +507,7 @@ struct
   val checkNested : (A.ty -> unit) ref = ref (fn _ => ())
 
   fun ty () : A.ty =
-    if !cur = T.VARID "forall" andalso on HsLanguage.RankNTypes then polyty ()
+    if !rankN andalso !cur = T.VARID "forall" then polyty ()
     else
     let
       val s = mark ()
@@ -522,7 +525,7 @@ struct
      a synonym's right side, `forall a. t` and `context => t`, the second
      `TForall ([], SOME context, t)`; without the name a type as before *)
   and polyty () : A.ty =
-    if not (on HsLanguage.RankNTypes) then ty ()
+    if not (!rankN) then ty ()
     else
       let val s = mark ()
       in
@@ -3218,6 +3221,7 @@ struct
      language := lang; dotted := HsLanguage.has (lang, HsLanguage.HierarchicalModules); leftOver := NONE;
      lexicalNeg := HsLanguage.has (lang, HsLanguage.LexicalNegation);
      numDecimals := HsLanguage.has (lang, HsLanguage.NumDecimals);
+     rankN := HsLanguage.has (lang, HsLanguage.RankNTypes);
      seq := 0; pending := []; tracing := traced; trace := []; stopArrow := false; gadtOps := [];
      starts := (case annotations of Bare => Array.array (0, 0) | _ => Array.array (2 * Vector.length items + 64, 0));
      L.start (!file, items, lang);

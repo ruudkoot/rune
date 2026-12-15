@@ -686,12 +686,15 @@ such an `f`, which GHC's Quick Look takes), and a lambda's variable used
 at two types with no annotation are refused (ImpredicativeTypes, which rhc
 does not support). Core and Mid carry polytypes as type and dictionary
 lambdas and their applications (M26a), with no box. Two forms are checked
-and run on Core's interpreter and not yet compiled: a function whose
-result is a polymorphic value that is no function (`forall a. Maybe a`),
-and a suspension of a function of a polymorphic argument, a lazy argument
-of rank 3 (`((forall a. a -> a) -> Int) -> Int`'s), since Mid,
-predicative, suspends no type with a `forall` in it; the simplifier at
-`-O2` may remove the suspension. A module with ExplicitForAll reads GHC's
+and run on Core's interpreter, and Core to Mid refuses them ("rhc cannot
+compile this yet"): a function whose result is a polymorphic value that
+is no function (`forall a. Maybe a`), and a suspension of a function of a
+polymorphic argument, a lazy argument of rank 3 (`((forall a. a -> a) ->
+Int) -> Int`'s), since Mid, predicative, suspends no type with a `forall`
+in it; the simplifier at `-O2` may remove the suspension. The second is a
+recorded limit of the roadmap (no Mid change in it): lifting it would
+exempt `susp` from Mid's predicativity or give such an argument another
+slot. A module with ExplicitForAll reads GHC's
 `SPECIALISE instance` pragma as far as GHC's refusal of a nested `forall`
 or context in its type (T18455), and no further: rhc specialises no
 instance. HsLint checks polytypes by its own rules, after Serrano et al.
