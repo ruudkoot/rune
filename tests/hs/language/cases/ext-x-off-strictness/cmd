@@ -1,0 +1,1 @@
+-XBangPatterns -XStrict -XNoBangPatterns -XNoStrict -XNoStrictData Main.hs

@@ -3,7 +3,7 @@ unlit reads its header, whose refusal is said, where the Report's would
 fail at the line of CPP beside a program line (the haskell2010 roadmap's
 C10).
 
-> {-# LANGUAGE Haskell2010, CPP, BangPatterns #-}
+> {-# LANGUAGE Haskell2010, CPP, TemplateHaskell #-}
 > module Main (main) where
 
 > main :: IO ()

@@ -9,7 +9,7 @@ AlternativeLayoutRuleTransitional	extension	AlternativeLayoutRuleTransitional	U	
 ApplicativeDo	extension	ApplicativeDo	U	U
 Arrows	extension	Arrows	U	U
 AutoDeriveTypeable	extension	AutoDeriveTypeable	I	U
-BangPatterns	extension	BangPatterns	U	U
+BangPatterns	extension	BangPatterns	S	S
 BinaryLiterals	extension	BinaryLiterals	S	S
 BlockArguments	extension	BlockArguments	S	S
 CApiFFI	extension	CApiFFI	U	U
@@ -89,7 +89,7 @@ NondecreasingIndentation	extension	NondecreasingIndentation	S	S
 NullaryTypeClasses	extension	NullaryTypeClasses	U	U
 NumDecimals	extension	NumDecimals	S	S
 NumericUnderscores	extension	NumericUnderscores	S	S
-OrPatterns	extension	OrPatterns	U	U
+OrPatterns	extension	OrPatterns	S	S
 OverlappingInstances	extension	OverlappingInstances	S	S
 OverloadedLabels	extension	OverloadedLabels	U	U
 OverloadedLists	extension	OverloadedLists	U	U
@@ -125,8 +125,8 @@ StandaloneDeriving	extension	StandaloneDeriving	S	S
 StandaloneKindSignatures	extension	StandaloneKindSignatures	S	S
 StarIsType	extension	StarIsType	S	S
 StaticPointers	extension	StaticPointers	U	U
-Strict	extension	Strict	U	U
-StrictData	extension	StrictData	U	U
+Strict	extension	Strict	S	S
+StrictData	extension	StrictData	S	S
 TemplateHaskell	extension	TemplateHaskell	U	U
 TemplateHaskellQuotes	extension	TemplateHaskellQuotes	U	U
 TraditionalRecordSyntax	extension	TraditionalRecordSyntax	S	S
@@ -150,4 +150,4 @@ UnliftedDatatypes	extension	UnliftedDatatypes	U	U
 UnliftedFFITypes	extension	UnliftedFFITypes	U	U
 UnliftedNewtypes	extension	UnliftedNewtypes	U	U
 Unsafe	safety	Unsafe	M	-
-ViewPatterns	extension	ViewPatterns	U	U
+ViewPatterns	extension	ViewPatterns	S	S

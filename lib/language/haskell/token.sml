@@ -12,7 +12,7 @@ struct
     | DOTDOT | COLON | DCOLON | EQUALS | BACKSLASH | BAR | LARROW | RARROW | AT | TILDE | DARROW
     | CASE | CLASS | DATA | DEFAULT | DERIVING | DO | ELSE | IF | IMPORT | IN | INFIX
     | INFIXL | INFIXR | INSTANCE | LET | MODULE | NEWTYPE | OF | THEN | TYPE | WHERE | UNDERSCORE
-    | FOREIGN
+    | FOREIGN | BANG
     | PREFIXMINUS
     | VLBRACE | VSEMI | VRBRACE
     | EOF
@@ -78,7 +78,7 @@ struct
     | INFIX => "infix" | INFIXL => "infixl" | INFIXR => "infixr"
     | INSTANCE => "instance" | LET => "let" | MODULE => "module"
     | NEWTYPE => "newtype" | OF => "of" | THEN => "then" | TYPE => "type"
-    | WHERE => "where" | UNDERSCORE => "_" | FOREIGN => "foreign" | PREFIXMINUS => "-"
+    | WHERE => "where" | UNDERSCORE => "_" | FOREIGN => "foreign" | BANG => "!" | PREFIXMINUS => "-"
     | VLBRACE => "{v" | VSEMI => "v;" | VRBRACE => "v}"
     | EOF => "<eof>"
 

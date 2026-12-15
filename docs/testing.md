@@ -2356,12 +2356,23 @@ construction stands, over records of other modules by what is in scope, and its 
 several types, through exports and re-exports, an update told by its fields, and the ambiguities; a field named by
 its constructor's type; a field without its selector, beside a value of its name, and NoFieldSelectors' probe, the
 Report's selector (`fieldselectors.on`) against GHC's refusal (`nofieldselectors.selector`); and from the extension
-corpus GHC's rn065 and T24381. Those of M19g's type-level names: TypeOperators' (`typeoperators*`) operators of a
-constructor's symbol, a variable's and in backquotes, at the fixities declared, across modules, in heads, contexts
-and instances of a class operator, and their refusals, `type` in an import or export list among them (C4);
-StandaloneKindSignatures' (`standalonekindsignatures*`) kinds of an unused parameter and of a synonym, and their
-refusals, several types in one signature and a class's; and LiberalTypeSynonyms' (`liberaltypesynonyms*`) synonyms
-given fewer arguments as another's argument, and their refusals, a `forall` heading a synonym (M26's).
+corpus GHC's rn065 and T24381. Those of M19f's names of strictness (`bangpatterns.*`, `strict.*`, `strictdata.*`):
+bangs in each place a pattern stands, strict bindings of `let` and `where`, and the operator `!` beside them, also
+in Sestoft's trees (`bangpatterns.tree`, `--match=sestoft`); Strict's bangs and StrictData's strict fields, each
+undone by `~`; their refusals, a strict binding of the top level or an instance, a bang in an expression, and a
+field's `~` without StrictData, with a space after it, and on a newtype's field; and from the extension corpus GHC's
+read042. Those of M19f's names of patterns (`viewpatterns.*`, `orpatterns.*`): views in each place a pattern stands,
+naming the arguments and the variables to their left, nested, of sections and of a class's method, and or-patterns
+of constructors and literals, nested and on lines of their own, matching anything first and with no backtracking
+past a guard, both also in Sestoft's trees (`*.tree`, `--match=sestoft`), the or-patterns' judged from GHC 9.12's
+guide; their refusals, each name off, a view naming a variable to its right or of its own group, and an or-pattern
+that binds; and from the extension corpus GHC's T3342. Those of M19g's type-level names: TypeOperators'
+(`typeoperators*`) operators of a constructor's symbol, a variable's and in backquotes, at the fixities declared,
+across modules, in heads, contexts and instances of a class operator, and their refusals, `type` in an import or
+export list among them (C4); StandaloneKindSignatures' (`standalonekindsignatures*`) kinds of an unused parameter
+and of a synonym, and their refusals, several types in one signature and a class's; and LiberalTypeSynonyms'
+(`liberaltypesynonyms*`) synonyms given fewer arguments as another's argument, and their refusals, a `forall`
+heading a synonym (M26's).
 The lexer's and layout's names (M19d: `binaryliterals.*`, `hexfloatliterals.*`, `numericunderscores.*`,
 `negativeliterals.*`, `lexicalnegation.*`, `multilinestrings.*`, `unicodesyntax.*`, `numdecimals.*` and
 `nondecreasingindentation.*`) each have D36's probe both ways, the Report's reading of a valid program off and the

@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`HS_MATCH`](../sig/HS_MATCH.md) |
 | Status | required |
-| Members | 19 |
+| Members | 21 |
 | Tests | not listed |
 | Source | [lib/language/haskell/match.sml](../../../../../lib/language/haskell/match.sml) |
 
@@ -26,6 +26,7 @@ What each means is on [`HS_MATCH`](../sig/HS_MATCH.md); the types are this struc
 | type | [`clause`](../sig/HS_MATCH.md#type-clause) | `HsAst.pat list * (HsDsEnv.env * (Core.exp * Core.ty) -> Core.exp * Core.ty)` |
 | type | [`occurrence`](../sig/HS_MATCH.md#type-occurrence) | `Core.atom * Core.ty` |
 | datatype | [`order`](../sig/HS_MATCH.md#type-order) | `Report` &#124; `Sestoft` |
+| type | [`viewer`](../sig/HS_MATCH.md#type-viewer) | `HsDsEnv.env * HsAst.exp -> Core.exp * Core.ty` |
 | val | [`clauses`](../sig/HS_MATCH.md#val-clauses) | `HsDsEnv.env * occurrence list * clause list * (Core.ty -> Core.exp * Core.ty) -> Core.exp * Core.ty` |
 | val | [`field`](../sig/HS_MATCH.md#val-field) | `Core.atom * Core.ty * string * int -> Core.exp * Core.ty` |
 | val | [`guardTests`](../sig/HS_MATCH.md#val-guardtests) | `bool ref` |
@@ -41,6 +42,7 @@ What each means is on [`HS_MATCH`](../sig/HS_MATCH.md); the types are this struc
 | val | [`takes`](../sig/HS_MATCH.md#val-takes) | `HsAst.pat -> bool` |
 | val | [`tupleForm`](../sig/HS_MATCH.md#val-tupleform) | `int -> bool` |
 | val | [`variables`](../sig/HS_MATCH.md#val-variables) | `HsAst.pat -> HsAst.name list` |
+| val | [`viewExp`](../sig/HS_MATCH.md#val-viewexp) | `viewer ref` |
 
 ---
 

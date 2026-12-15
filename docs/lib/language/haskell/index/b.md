@@ -5,6 +5,8 @@
 - `BACKQUOTE` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-backquote)
 - `BACKSLASH` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-backslash)
 - `Bad` (exn): [HS_IFACE](../sig/HS_IFACE.md#exn-bad)
+- `BANG` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-bang)
+- `BangPatterns` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-bangpatterns)
 - `BAR` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-bar)
 - `Bare` (con): [CORE_TO_MID](../sig/CORE_TO_MID.md#con-bare), [HS_AST](../sig/HS_AST.md#con-bare), [HS_PARSER](../sig/HS_PARSER.md#con-bare)
 - `basic` (type): [HS_FOREIGN](../sig/HS_FOREIGN.md#type-basic)

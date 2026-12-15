@@ -316,8 +316,11 @@ struct
     | A.PParen p => A.P (a, A.PParen (pat p))
     | A.PAs (v, p) => A.P (a, A.PAs (v, pat p))
     | A.PLazy p => A.P (a, A.PLazy (pat p))
+    | A.PBang p => A.P (a, A.PBang (pat p))
     | A.PJux ps => A.P (a, A.PJux (List.map pat ps))
     | A.PSig (p, t) => A.P (a, A.PSig (pat p, ty t))
+    | A.PView (e, p) => A.P (a, A.PView (exp e, pat p))
+    | A.POr ps => A.P (a, A.POr (List.map pat ps))
     | _ => A.P (a, x)
 
   (* `p1 op p2` on the left of an equation: op at the root, by precedence *)

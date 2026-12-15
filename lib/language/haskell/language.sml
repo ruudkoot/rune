@@ -5,6 +5,7 @@ struct
 
   datatype feature =
       AllowAmbiguousTypes
+    | BangPatterns
     | BinaryLiterals
     | BlockArguments
     | ConstrainedClassMethods
@@ -48,6 +49,7 @@ struct
     | NondecreasingIndentation
     | NumDecimals
     | NumericUnderscores
+    | OrPatterns
     | OverlappingInstances
     | OverloadedStrings
     | ParallelListComp
@@ -60,6 +62,8 @@ struct
     | StandaloneDeriving
     | StandaloneKindSignatures
     | StarIsType
+    | Strict
+    | StrictData
     | TraditionalRecordSyntax
     | TupleSections
     | TypeApplications
@@ -67,6 +71,7 @@ struct
     | TypeSynonymInstances
     | UndecidableInstances
     | UnicodeSyntax
+    | ViewPatterns
 
   datatype step = On of feature | Off of feature | Written of bool * string
 
@@ -82,6 +87,7 @@ struct
   fun featureName f =
     case f of
       AllowAmbiguousTypes => "AllowAmbiguousTypes"
+    | BangPatterns => "BangPatterns"
     | BinaryLiterals => "BinaryLiterals"
     | BlockArguments => "BlockArguments"
     | ConstrainedClassMethods => "ConstrainedClassMethods"
@@ -125,6 +131,7 @@ struct
     | NondecreasingIndentation => "NondecreasingIndentation"
     | NumDecimals => "NumDecimals"
     | NumericUnderscores => "NumericUnderscores"
+    | OrPatterns => "OrPatterns"
     | OverlappingInstances => "OverlappingInstances"
     | OverloadedStrings => "OverloadedStrings"
     | ParallelListComp => "ParallelListComp"
@@ -137,6 +144,8 @@ struct
     | StandaloneDeriving => "StandaloneDeriving"
     | StandaloneKindSignatures => "StandaloneKindSignatures"
     | StarIsType => "StarIsType"
+    | Strict => "Strict"
+    | StrictData => "StrictData"
     | TraditionalRecordSyntax => "TraditionalRecordSyntax"
     | TupleSections => "TupleSections"
     | TypeApplications => "TypeApplications"
@@ -144,6 +153,7 @@ struct
     | TypeSynonymInstances => "TypeSynonymInstances"
     | UndecidableInstances => "UndecidableInstances"
     | UnicodeSyntax => "UnicodeSyntax"
+    | ViewPatterns => "ViewPatterns"
 
   fun editionName Haskell98 = "Haskell98"
     | editionName Haskell2010 = "Haskell2010"
@@ -165,18 +175,20 @@ struct
   (* every feature, in order of its name: the canonical order *)
   val all =
     let
-      val fs = [AllowAmbiguousTypes, BinaryLiterals, BlockArguments, ConstrainedClassMethods, Cpp, CycleDefaultScc,
-                DatatypeContexts, DefaultSignatures, DeriveAnyClass, DeriveFunctor, DerivingStrategies, DerivingVia,
-                DisambiguateRecordFields, DoAndIfThenElse, DuplicateRecordFields, EmptyDataDecls, EmptyDataDeriving,
-                ExplicitForAll, FieldSelectors, FlexibleContexts, FlexibleInstances, ForeignFunctionInterface,
-                FunctionalDependencies, GADTSyntax, GeneralizedNewtypeDeriving, HexFloatLiterals, HierarchicalModules,
-                ImplicitPrelude, ImportQualifiedPost, InstanceSigs, KindSignatures, LambdaCase, LexicalNegation,
-                LiberalTypeSynonyms, MonoLocalBinds, MonomorphismRestriction, MultiParamTypeClasses,
-                MultilineStrings, NPlusKPatterns, NamedFieldPuns, NegativeLiterals, NondecreasingIndentation,
-                NumDecimals, NumericUnderscores, OverlappingInstances, OverloadedStrings, ParallelListComp,
-                PatternGuards, PostfixOperators, RecordWildCards, RelaxedPolyRec, ScopedTypeVariables, ShebangLine,
-                StandaloneDeriving, StandaloneKindSignatures, StarIsType, TraditionalRecordSyntax, TupleSections,
-                TypeApplications, TypeOperators, TypeSynonymInstances, UndecidableInstances, UnicodeSyntax]
+      val fs = [AllowAmbiguousTypes, BangPatterns, BinaryLiterals, BlockArguments, ConstrainedClassMethods, Cpp,
+                CycleDefaultScc, DatatypeContexts, DefaultSignatures, DeriveAnyClass, DeriveFunctor, DerivingStrategies,
+                DerivingVia, DisambiguateRecordFields, DoAndIfThenElse, DuplicateRecordFields, EmptyDataDecls,
+                EmptyDataDeriving, ExplicitForAll, FieldSelectors, FlexibleContexts, FlexibleInstances,
+                ForeignFunctionInterface, FunctionalDependencies, GADTSyntax, GeneralizedNewtypeDeriving,
+                HexFloatLiterals, HierarchicalModules, ImplicitPrelude, ImportQualifiedPost, InstanceSigs,
+                KindSignatures, LambdaCase, LexicalNegation, LiberalTypeSynonyms, MonoLocalBinds,
+                MonomorphismRestriction, MultiParamTypeClasses, MultilineStrings, NPlusKPatterns, NamedFieldPuns,
+                NegativeLiterals, NondecreasingIndentation, NumDecimals, NumericUnderscores, OrPatterns,
+                OverlappingInstances, OverloadedStrings, ParallelListComp, PatternGuards, PostfixOperators,
+                RecordWildCards, RelaxedPolyRec, ScopedTypeVariables, ShebangLine, StandaloneDeriving,
+                StandaloneKindSignatures, StarIsType, Strict, StrictData, TraditionalRecordSyntax, TupleSections,
+                TypeApplications, TypeOperators, TypeSynonymInstances, UndecidableInstances, UnicodeSyntax,
+                ViewPatterns]
       fun insert (f, []) = [f]
         | insert (f, g :: gs) = if String.< (featureName f, featureName g) then f :: g :: gs else g :: insert (f, gs)
     in
@@ -209,7 +221,7 @@ struct
      row ("ApplicativeDo", U, U, [], NONE),
      row ("Arrows", U, U, [], NONE),
      row ("AutoDeriveTypeable", I, U, [(true, "DeriveDataTypeable")], SOME (OnForm, "")),
-     row ("BangPatterns", U, U, [], NONE),
+     row ("BangPatterns", S, S, [], NONE),
      row ("BinaryLiterals", S, S, [], NONE),
      row ("BlockArguments", S, S, [], NONE),
      row ("CApiFFI", U, U, [], NONE),
@@ -285,7 +297,7 @@ struct
      row ("NullaryTypeClasses", U, U, [], SOME (BothForms, "use MultiParamTypeClasses")),
      row ("NumDecimals", S, S, [], NONE),
      row ("NumericUnderscores", S, S, [], NONE),
-     row ("OrPatterns", U, U, [], NONE),
+     row ("OrPatterns", S, S, [], NONE),
      row ("OverlappingInstances", S, S, [], SOME (BothForms, "")),
      row ("OverloadedLabels", U, U, [], NONE),
      row ("OverloadedLists", U, U, [], NONE),
@@ -321,8 +333,8 @@ struct
      row ("StandaloneKindSignatures", S, S, [(false, "CUSKs")], NONE),
      row ("StarIsType", S, S, [], NONE),
      row ("StaticPointers", U, U, [], NONE),
-     row ("Strict", U, U, [(true, "StrictData")], NONE),
-     row ("StrictData", U, U, [], NONE),
+     row ("Strict", S, S, [(true, "StrictData")], NONE),
+     row ("StrictData", S, S, [], NONE),
      row ("TemplateHaskell", U, U, [(true, "TemplateHaskellQuotes")], NONE),
      row ("TemplateHaskellQuotes", U, U, [], NONE),
      row ("TraditionalRecordSyntax", S, S, [], NONE),
@@ -346,7 +358,7 @@ struct
      row ("UnliftedDatatypes", U, U, [(true, "DataKinds"), (true, "StandaloneKindSignatures")], NONE),
      row ("UnliftedFFITypes", U, U, [], NONE),
      row ("UnliftedNewtypes", U, U, [], NONE),
-     row ("ViewPatterns", U, U, [], NONE)]
+     row ("ViewPatterns", S, S, [], NONE)]
 
   fun rowOf name = List.find (fn (r : row) => #name r = name) rows
 
