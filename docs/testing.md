@@ -1382,7 +1382,14 @@ directory (`hs/units/*`, `hs/hslint/faults`'s units), or unsets
   where the list names it (a new 2010 program no row needs in `check`,
   while the 2010 clause tier is near D41's budget);
   `hs/errors/register/NAME` is `check` and `hs/errors/typecheck/NAME`
-  `nightly`; `hs/accept/NAME` is `check`. The register way and the refused
+  `nightly`; `hs/accept/NAME` is `check`. A program's stack compile
+  (`hs/compile/stack/NAME`) and its way `test` are `check` for one program
+  in `HsLang.stackOneIn` (8), by the hash of the sample below, and for
+  a program whose stack job a line of `tests/runner/levels.tsv` names (a
+  catalogued fault's catcher, a mutant's cheapest, a pair of E3's), and
+  `nightly` and `campaign-only` for the others: the stack VM is the
+  register VM's differential oracle, and the level campaign runs them all.
+  2010's suites and the extensions' have these tiers too. The register way and the refused
   programs of the sample below (ruling 47's) are also `quick`. The families that repeat a program
   (`hs/desugar/orders`, `hs/meta`'s relations, `hs/roundtrip/rhc`,
   `hs/interp-vm`, and the shards of `hs/snapshot` and `hs/hslint`) run in
@@ -1802,12 +1809,15 @@ rhc never compiles itself. Each names the jobs that must fail on it, jobs
 that run (rows out of `Planned`). Its job builds it, says how many of rhc's
 outputs (tokens, tree, check) on an even sample of `tests/hs`'s programs
 differ from the good rhc's, and runs the jobs it names in a tree of links to
-the root in which `bin/rhc.rbc` is the mutant's and there is no
-`bin/rhc.layer`, so that the mutant makes the library's units itself rather
-than take the good rhc's snapshot: `CAUGHT` by the first that
+the root in which `bin/rhc.rbc` is the mutant's and `bin/rhc.layer` an empty
+file, so that the mutant makes the library's units itself rather
+than take the good rhc's snapshot. That run makes nothing (`--no-build`): a make in a
+tree of links would write through them into the root and make `bin/rhc.rbc`
+again from the sources unedited. `CAUGHT` by the first that
 fails, else `UNCAUGHT`, or `UNEXERCISED` where no output differs, or
-`STILLBORN`, each but the first a failure, as is a named job that does not
-run. A mutant that names no job is `EQUIVALENT` once it builds, its note
+`STILLBORN`, or `ERROR` where the run made a target or lacked one, each but
+the first a failure, as is a named job that does not
+run; `hs-mutants/tree` checks the tree itself. A mutant that names no job is `EQUIVALENT` once it builds, its note
 arguing, after `equivalent:`, that no program tells it from rhc. `make check` holds the list to the sources (`hs-mutants/prepare`, and
 the first mutant's `built-ID`, a canary); `make test-rhc-mutants`, nightly,
 builds the others and judges them
@@ -2198,10 +2208,11 @@ roadmap's M6: a compile 2.5 s of CPU a program and a check 0.5 s, where reading 
 compile and kept the stack compile, the way `test` and the check nightly from M13b to M6). `hs2010/shared/...`
 runs the programs of `tests/hs` the table shares, under the same flag, to the same siblings, their checks
 (`--typecheck-only`) in `make check` and their compiles and runs nightly, since `make check` runs them in 98 mode
-(D41). Since the levels (*Levels*), what of both was `make check`'s is the level milestone's for one program in
-16, the sample of ruling 47 (`HsLang.sampled`), and the others' jobs are `nightly` and `campaign-only`, which
-`bin/rune-test run --level campaign --component rhc` runs: all of them in the milestone, about 2,400 s of CPU,
-would pass its budget and push E3's programs out of it (`HsLang.milestoneSample`, as for `hs/ext/...` below). Every job of both is listed and pending until `bin/rhc --language=haskell2010 --typecheck-only` accepts a
+(D41). Since the levels (*Levels*), `hs2010/...` has 98's tiers, with the stack's sample (*Tiers*), and
+`hs2010/shared/...`'s checks and accepted programs are the level milestone's for one program in
+`HsLang.sharedOneIn` (4), by the hash of ruling 47's sample, since the milestone checks every one of them in 98
+mode with the same checker: so a change to rhc is likely to fail the milestone quickly, and the level campaign
+runs every job of both (the owner, 2026-12-14). Every job of both is listed and pending until `bin/rhc --language=haskell2010 --typecheck-only` accepts a
 Main of `main` alone, which it does once the roadmap's M10 and M12 give it a 2010 Prelude (M4 gave it the flag;
 the probe's answer is kept in `tests/out/hs2010-probe` while `bin/rhc.rbc` and `share/rhc/haskell2010` are as they
 were), and then while every row it names is `Planned` in the 2010 table, as every row is until its program has
@@ -2279,7 +2290,7 @@ name no 2010 module exports, and a program that needs nothing of 2010.
 ### The extensions' programs
 
 `tests/hs/ext/{lang,errors,accept}` (the haskell2010 roadmap's track X; `HsLang.rhcExt`, the family `hs/ext/...`,
-all of it the level campaign's and the milestone's for the sample of `hs2010/...` above) are programs of rhc's names of GHC's, in the forms of `tests/hs` (*rhc's tests*): each
+in 98's tiers, with the stack's sample: *Tiers*) are programs of rhc's names of GHC's, in the forms of `tests/hs` (*rhc's tests*): each
 compiled to both targets and run at both levels, or refused with its `.expected` text, by `bin/rhc` with the flags
 of its `.cargs` (`-XNAME`), in 98 mode until a 2010 Main compiles (the roadmap's M12). No row of a table names them;
 each says in its header what it pins and that GHC 9.4.7 prints the same, or refuses it too. Those of M21's deriving

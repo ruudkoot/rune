@@ -42,7 +42,8 @@
      whose language its header's pragmas give, printed by `--print` and by
      `--print-layout`, each print compiled to the bytes the module compiles
      to, at level 2: the printers keep the header's pragmas, and with them
-     the module's language (D6), which without them would be another. *)
+     the module's language (D6), which without them would be another; and
+     a module not literate by `--print-exact`, which must be its text. *)
 structure HsLanguageJobs =
 struct
   open Sh
@@ -419,14 +420,21 @@ struct
     in
       if not (compile ("module", file)) then no ("does not compile: " ^ firstLine (d ^ "/module.compile.err"))
       else
-        List.app (fn view =>
+        (List.app (fn view =>
                     if not (printed view) then ()
                     else if not (compile (view, "Main.hs")) then
                       no ("its --" ^ view ^ " does not compile: " ^ firstLine (d ^ "/" ^ view ^ ".compile.err"))
                     else if bytesOf (d ^ "/" ^ view ^ ".rbc") <> bytesOf (d ^ "/module.rbc") then
                       no ("its --" ^ view ^ " compiles to other bytes than the module")
                     else ())
-          ["print", "print-layout"]
+          ["print", "print-layout"];
+        (* the exact print, of a module that is not literate: its text *)
+        if file <> "Main.hs" then ()
+        else if rhcIn (d ^ "/module", ["--print-exact", file], d ^ "/print-exact.view") <> 0 then
+          no ("--print-exact fails: " ^ firstLine (d ^ "/print-exact.view.err"))
+        else if read (d ^ "/print-exact.view.out") <> read (src ^ "/" ^ file) then
+          no "its --print-exact is not its text"
+        else ())
     end
 
   (* ---- the tree ---- *)

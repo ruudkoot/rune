@@ -3012,7 +3012,7 @@ struct
      FlexibleInstances, a deriving declaration's neither. *)
   fun headOfShape ({synonyms, flexible}, span, t : A.ty) : (string * string list) option =
     let
-      fun astHead (A.T (_, x)) = case x of A.TApp (f, _) => astHead f | A.TParen u => astHead u | A.TCon n => SOME n | _ => NONE
+      fun astHead (A.T (_, x)) = case x of A.TApp (f, _) => astHead f | A.TParen u => astHead u | A.TSig (u, _) => astHead u | A.TCon n => SOME n | _ => NONE
       val () =
         case astHead t of
           SOME n =>

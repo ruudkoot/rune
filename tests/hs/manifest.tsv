@@ -3985,9 +3985,9 @@ views/lang/lib.r.char.table.other.upper_categories.hs/dump-ast	0	392f940b9946260
 views/lang/lib.r.char.table.other.upper_categories.hs/print	0	ef7a289767437d5d	e3b0c44298fc1c14
 views/lang/lib.r.char.table.other.upper_categories.hs/print-exact	0	c1b2234e9744d2ad	e3b0c44298fc1c14
 views/lang/lib.r.char.table.other.upper_categories.hs/print-layout	0	bffad0372cef7b26	e3b0c44298fc1c14
-views/lang/lib.r.char.table.other.upper_unicode.hs/dump-ast	0	b8b58d2838cd5d69	e3b0c44298fc1c14
+views/lang/lib.r.char.table.other.upper_unicode.hs/dump-ast	0	4f66e78678b47bba	e3b0c44298fc1c14
 views/lang/lib.r.char.table.other.upper_unicode.hs/print	0	6fe0c640aa28c2a1	e3b0c44298fc1c14
-views/lang/lib.r.char.table.other.upper_unicode.hs/print-exact	0	8e02078555ee0930	e3b0c44298fc1c14
+views/lang/lib.r.char.table.other.upper_unicode.hs/print-exact	0	ecc660f6e65cccd0	e3b0c44298fc1c14
 views/lang/lib.r.char.table.other.upper_unicode.hs/print-layout	0	93012b98cf23b1c3	e3b0c44298fc1c14
 views/lang/lib.r.complex.show_negative.hs/dump-ast	0	e448bffec3033f4f	e3b0c44298fc1c14
 views/lang/lib.r.complex.show_negative.hs/print	0	b21d43e8ade24836	e3b0c44298fc1c14

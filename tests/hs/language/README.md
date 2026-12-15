@@ -28,8 +28,8 @@ prints, a unit at a time and `--whole` alike, at level 2: standard output, stand
 | `misplaced-2010` | a LANGUAGE pragma after the header, warned of in a module of 2010 |
 | `dump-mixed` | `--dump-language` of a program of both editions |
 | `implications` | inert names implying names rhc does not support, which stand in the set and set no feature (C4) |
-| `hint98-*` | D11's hint in a module of Haskell 98, naming `-X` or the edition, at each 2010 construct it refuses, and at contexts, instance heads, instances at a synonym and a class's variable with its kind (`hint98-kindsig`) |
-| `hint2010-*` | D11's hint in a module of Haskell 2010: n+k patterns, and E5's probes of extensions, each named as rhc has it (GND's, DerivingVia's and DeriveAnyClass's supported since M21b, the hint saying how to turn them on), and a class given types in a deriving clause (`hint2010-mptcderive`, MultiParamTypeClasses) |
+| `hint98-*` | D11's hint in a module of Haskell 98, naming `-X` or the edition, at each 2010 construct it refuses, and at contexts, instance heads, instances at a synonym, a class's variable with its kind (`hint98-kindsig`) and a type with its kind (`hint98-tsig`) |
+| `hint2010-*` | D11's hint in a module of Haskell 2010: n+k patterns, a type with its kind (`hint2010-tsig`), and E5's probes of extensions, each named as rhc has it (GND's, DerivingVia's and DeriveAnyClass's supported since M21b, the hint saying how to turn them on), and a class given types in a deriving clause (`hint2010-mptcderive`, MultiParamTypeClasses) |
 | `c6-anyclass-gnd` | C6: DeriveAnyClass and GeneralizedNewtypeDeriving both on, a class the scheme has not derived for a newtype with no strategy named: anyclass's, with GHC's warning (M21b) |
 | `unknown-view`, `unsupported-view`, `unknown-literate` | a name refused at its line and column in a view and in a literate file |
 | `shebang-*` | a first line `#!`, which a module of Haskell 2010 may have and one of 98 not |
@@ -47,5 +47,6 @@ prints, a unit at a time and `--whole` alike, at level 2: standard output, stand
 
 The edit test's programs are written in the runner itself (`HsLanguageJobs.programs`). `names.tsv` is the closed table
 as rhc classes it, which `hs/language/names` holds rhc to, name by name; `prints/NAME` a module whose `--print` and
-`--print-layout` must compile to its bytes. `probes/` are E5's probe files (results/E5/probes/cases of the haskell2010
+`--print-layout` must compile to its bytes, and whose `--print-exact`, where it is not literate, must be its text
+(`gadt-kinds`: declarations in GADT syntax and types with their kinds). `probes/` are E5's probe files (results/E5/probes/cases of the haskell2010
 drafts) whose resolution `resolution.sml` holds to GHC's.
