@@ -1245,9 +1245,26 @@ The family is `tests/runner/hsfilter.sml` and `hsoracles2010.sml`:
   holds it to E8's 167 and `cpp-admitted.tsv` to the candidates the switch admits, `hs2010-corpus/vendored` holds
   the vendored programs to the trees' bytes, and `hs2010-corpus/cpp-samples` holds rhc's CPP to `ghc -cpp -E` line
   by line on E3's sixteen samples, but at the lines `tests/hs2010/corpus/cpp-samples.tsv` names (M20).
+- `hs-rhc-corpus2010/KIND-SET/K` and `@stale` (`tests/runner/hsrhccorpus2010.sml`; the roadmap's G2, *The
+  corpus*), in the tier `nightly`, each needing `bin/rhc` made and its set's trees: each row of `accept.tsv`,
+  Hackage's 355 components g10 accepts among them, compiled by `bin/rhc --language=haskell2010` and never run, and
+  each row of `reject.tsv` put through the same compile and held to be refused. A candidate is copied as g10's is,
+  after the filter, its pragmas blanked; each main whose module is `Main` is compiled to a program of its own and the
+  others (a library's exposed modules) are imported by one `Main` of `main = return ()` the harness writes, against
+  one store in the copy; a main the filter's scan takes for `Main` and rhc reads as another module (a no-break space
+  after `module`, white space to 2010's lexer) is copied to that module's path and imported by a `Main` of its own.
+  An accept row rhc does not compile (`ID::compile`), or a reject row it does not refuse (`ID::refuse`), fails its
+  job unless a line of `tests/hs/rhc-corpus2010.txt`, in the form of `oracles.txt`, gives its cause, the outcome
+  first (`rhc | ID::compile | RUNE-DEV | reject: ...`); `@stale` fails a line that explains no finding of a job that
+  ran. A set's rows are in shards, a row to the shard of its place in the set modulo their count
+  (`HsRhcCorpus2010.shards`), and `hs-rhc-corpus2010/data` (in `check`) holds the file to its form, every set of the
+  tables to its shards, and the harness to a fake rhc on planted rows (a refusal in a library's module, the filter
+  before rhc, a crash, a main that is another module, a reject row compiled, a line of another outcome, a stale
+  line). Their output is under `RUNE_HS2010_RHC_OUT` (the run's `hs-rhc-corpus2010/` if unset).
 
 A job is also a command: `bin/rune-test hs-oracle2010 judge g10 ghc-h2010`, `hs-oracle2010 probes hugs`,
-`hs-oracle2010 run gbase`, `hs-oracle2010 stale g10`, `hs-oracle2010 ghc-shim`, `hs-oracle2010 mhs-cache`; and
+`hs-oracle2010 run gbase`, `hs-oracle2010 stale g10`, `hs-oracle2010 ghc-shim`, `hs-oracle2010 mhs-cache`,
+`hs-rhc-corpus2010 accept hackage 3`, `hs-rhc-corpus2010 stale`; and
 `hs-oracle2010 judge-cpp g10` is a command alone;
 `RUNE_HS_ONLY` narrows a job to the candidates its glob names.
 
@@ -1380,8 +1397,15 @@ language*).
   --target=stack` (`stack`) and `bin/rhc` (`register`);
   `hs/errors/register/NAME`; `hs/lang/WAY/NAME` in the three ways of the
   roadmap's D56, `test` (`bin/runevm-stack`), `register` (`bin/runevm`) and
-  `register-opt` (tier 2); `hs/lang/typecheck/NAME`,
-  `hs/errors/typecheck/NAME` and `hs/accept/NAME`. They need `bin/rhc`
+  `register-opt` (tier 2), and nightly under gc-stress on both bytecodes
+  (the haskell2010 roadmap's G2), `gc-stress` (`bin/runevm --jit=all
+  --jit-tier=2 --gc-stress 3`) and `stack-gc-stress` (`bin/runevm-stack
+  --gc-stress 3`), as `hs/core/vm45/NAME` runs Core's programs but without
+  its `--gc-verify`, whose walk of the heap at each collection takes a
+  program of 0.3 s past two minutes; `hs/lang/typecheck/NAME`,
+  `hs/errors/typecheck/NAME` and `hs/accept/NAME`. The suites of 2010
+  (`hs2010/...`, `hs2010/shared/...`) have the same ways; the extensions'
+  (`hs/ext/...`) D56's three. They need `bin/rhc`
   made (`Test.needs`); where there is no program there is no job. With
   `--accept`, the way `register` writes `.expected`. A compile writes
   `NAME/prog.rbc` in the run's directory (`Lang.suite`'s `binary`), so that
