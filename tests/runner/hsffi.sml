@@ -21,7 +21,11 @@
      exceptions of callbacks, TwoUnits' pending exception across units,
      Opt's seven configurations, imports of each basic type, Int64's and
      Word64's among them (Wide), pointers as addresses (Gaps, FarPeek), and
-     chapter 8's strlen and sin over Foreign.C.Types (Report8).
+     chapter 8's strlen and sin over Foreign.C.Types (Report8), and
+     Foreign.C.Error's guards and their retries over errno set through
+     glibc's pointer to it (Errno). A program's `requires`, if it has one,
+     names the capabilities it runs only where the host has: Errno's
+     `linux`, since __errno_location is Linux's C libraries' name alone.
    - `hs/ffi/refused/NAME`: each program of tests/hs/ffi/refused, refused
      by rhc: what it prints and its status, `expected`, the same by units
      and `--whole` (8.4.2's visibility crosses the interfaces). Its `flags`,
@@ -478,13 +482,25 @@ struct
 
   (* ---- the tree ---- *)
 
+  (* what a program's `requires` may name: Errno reads errno through
+     glibc's pointer to it, __errno_location, as Linux's C libraries name it *)
+  val capabilities =
+    [{name = "linux", probe = "test \"$(uname -s)\" = Linux",
+      hint = "the program reads errno through __errno_location, Linux's C library's: it runs on Linux alone"}]
+
   (* rhc's foreign imports test rhc and the VM's foreign calls *)
   val components = ["component:rhc", "component:ffi"]
 
   fun tree () =
     let
       fun tagged tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
-      val programs = List.map (fn p => Tools.job ("programs/" ^ p, ["hs-ffi-program", p], [], 700, 2400)) (namesIn "programs")
+      (* a program's `requires`, if any, the capabilities it runs only
+         where the host has *)
+      fun required p =
+        let val f = fromRoot (dir ^ "/programs/" ^ p ^ "/requires")
+        in if exists f then Test.requires (String.tokens Char.isSpace (read f)) else fn t => t end
+      val programs =
+        List.map (fn p => required p (Tools.job ("programs/" ^ p, ["hs-ffi-program", p], [], 700, 2400))) (namesIn "programs")
       val refused = List.map (fn p => Tools.job ("refused/" ^ p, ["hs-ffi-refused", p], [], 600, 900)) (namesIn "refused")
       val cost = Tools.job ("cost", ["hs-ffi-cost"], [], 600, 1200)
       val sizes = List.map (fn (p, _) => Tools.job ("profiles/sizes/" ^ p, ["hs-ffi-sizes", p], [], 600, 900)) profiles
