@@ -2743,8 +2743,12 @@ after a call that Rune refuses; the basic types E10 had not, `Bool`,
 63-bit `Int` and `Word` through memory by the lead's ruling, with a
 callback's 64-bit and pointer arguments and results (`Wide`); `Gaps`'
 pointers as addresses, their order, difference and alignment, and one
-read from memory (`environ`); and a peek a gigabyte past `getenv`'s
-string, a segmentation fault, status 139 (`FarPeek`).
+read from memory (`environ`); a peek a gigabyte past `getenv`'s
+string, a segmentation fault, status 139 (`FarPeek`); and
+`Foreign.Marshal`'s modules over C, an array of `withArrayLen` sorted by
+`qsort`, `frexp`'s exponent through `with` under `unsafeLocalState`,
+`memcpy` and `memmove` under `copyArray` and `moveArray`, and the
+identities `alloca` takes all released (`ForeignMarshal`).
 `hs/ffi/refused/NAME` compiles each program of
 `tests/hs/ffi/refused` a unit at a time and `--whole`: both print its
 `expected`, a refusal (8.4.2's types and visibility across units, 8.5.1's
@@ -2766,7 +2770,13 @@ D28, which their `how` says. M16a's library rows, `Foreign.Ptr`'s,
 of `tests/hs2010/lang` (`lib.foreignptr.plusptr_addresses`,
 `lib.foreignstorable.peek_instances`,
 `lib.foreignmarshalalloc.malloc_blocks`) and one of `accept` for their
-exports (`lib.foreignptr.export.ptr_imported`).
+exports (`lib.foreignptr.export.ptr_imported`); M16c1's, those of
+`Foreign.Marshal` and its `Array`, `Error` and `Utils`, have four
+(`lib.foreignmarshalarray.peekarray_lists`,
+`lib.foreignmarshalerror.throwifneg_results`,
+`lib.foreignmarshalutils.with_values`,
+`lib.foreignmarshal.unsafelocalstate_pure`) and one of `accept`
+(`lib.foreignmarshalarray.export.mallocarray_imported`).
 
 ## rprolog's tests
 
