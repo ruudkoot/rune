@@ -267,6 +267,10 @@ Rows: `der.show.record.chars`, `.form`, `.prec`, `.neg`, `.opfield`, `.opcon`, `
 ### R88. Negative floats in derived Show and Read
 **Ruling.** R42's seed, 10.4's text over chapter 8's code: a negative `Float` or `Double` is parenthesised above
 precedence 6, as `showSigned showFloat`, and derived Read takes the parenthesised form, so `read . show` holds.
+A negative zero is parenthesised too, by the owner's word of 2026-12-15 ("fix the Just (-0.0) one in both modes"):
+the test is `x < 0 || isNegativeZero x`, base 4.3's `showSignedFloat`'s (`GHC/Float.lhs:999-1002`), so `Just (-0.0)`
+as GHC 9.4.7 prints it, where `showSigned`'s `x < 0` gives `Just -0.0`, as Hugs prints it
+(`lang/der.show.neg.float_zero`).
 Rows: `der.show.neg.float`, `der.show.readable`, `der.read.neg`.
 
 ### R89. Comments in read's input

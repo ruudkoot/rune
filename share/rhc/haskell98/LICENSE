@@ -24,6 +24,10 @@ What was changed:
     GHC's library base, version 4.3.1.0 (GHC/Float.lhs:635-637), in place of
     the Report's estimate, which errs (overlay.tsv's
     ov.numeric.floattodigits.k0).
+  * PreludeText.hs's showsPrec of Float and Double tests a negative number
+    with base's test, x < 0 || isNegativeZero x (base 4.3.1.0,
+    GHC/Float.lhs:999-1002), so that a negative zero is parenthesised too
+    (overlay.tsv's ov.preludetext.showfloat).
   * PreludeEnum.hs holds 14 lines of the Report's Prelude, moved there; it
     is in share/rhc/runtime, the layer this library shares with Haskell
     2010's, under its LICENSE.
@@ -48,9 +52,9 @@ The Report's notice, as the online Report gives it:
   a definition of the language Haskell 98.
 
 The other files of this directory are distributed under that notice, and
-Numeric.hs, which holds base's three lines, under base's licence as well. The
-CC0 dedication of the rest of the Rune repository, in the LICENSE at its top,
-does not apply to them.
+Numeric.hs and PreludeText.hs, which hold base's lines, under base's licence
+as well. The CC0 dedication of the rest of the Rune repository, in the
+LICENSE at its top, does not apply to them.
 
 base's licence, the LICENSE of base 4.3.0.0 and 4.3.1.0 (the same text in
 each, and in Hugs's packages/base):

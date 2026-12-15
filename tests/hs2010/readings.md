@@ -7,7 +7,8 @@ one names it on its first line (`-- rows: N22`), as 98's do with `tests/hs/readi
 2010 table also uses on the rows whose text 2010 keeps. N1 to N21 are E1's (the roadmap's *The readings of 2010*,
 which argues each and gives its probe); N22 to N25 are the four corrections of the Report's sources that the owner
 had 2010's text read with (answer 4 of 2026-11-24; D38's record). R160 to R163, the owner's of 2026-12-07,
-2026-12-06 and 2026-12-15 on text both editions share or code both libraries carry, are written in both files.
+2026-12-06 and 2026-12-15 on text both editions share or code both libraries carry, are written in both files, as
+is R88's negative zero, the owner's of 2026-12-15.
 
 ### N1. The FFI chapter is underspecified
 
@@ -210,3 +211,14 @@ shows them under the 2010 shim (`lang/lib.r.numeric.signed.float.h2010_zero`); `
 `([0],0)` in each base, as GHC 9.4.7 gives over its base (`lang/lib.r.numeric.floattodigits.n.h2010_zero`). 98's
 `([],0)` row is no clause of 2010 (`lib.r.numeric.floattodigits.zero.h2010`, Removed). Rows:
 `lib.r.numeric.floattodigits.shortest.h2010`, `lib.numeric.floattodigits.h2010`.
+
+### R88. Negative floats in derived Show and Read: a negative zero too
+
+11.4 keeps 98's 10.4, "syntactically correct", and 9.2's Show Float and Show Double are 98's printed code, which
+R42 and R88 read with `showSigned showFloat`, so that a negative `Float` or `Double` is parenthesised above
+precedence 6. A negative zero is parenthesised too, by the owner's word of 2026-12-15 ("fix the Just (-0.0) one in
+both modes"): the test is `x < 0 || isNegativeZero x`, base 4.3's `showSignedFloat`'s (`GHC/Float.lhs:999-1002`,
+`provenance.tsv`), so `Just (-0.0)` as GHC 9.4.7 prints it under the 2010 shim, where `showSigned`'s `x < 0` gives
+`Just -0.0`, as Hugs prints it. 98's program `lang/der.show.neg.float_zero`, which the table shares, pins it in
+both modes. The ruling is in `tests/hs/readings.md`, R88. Rows: `der.show.neg.float`, `der.show.readable`,
+`der.read.neg`.

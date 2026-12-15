@@ -2174,8 +2174,9 @@ DECISION one of the roadmap's decided exceptions (`D6`, `D8`, `D11`,
 `D13a`, `D21`, `D22`, `D26`, `D29`, `D42`, `D43`, `D44`, `D45`, `D46`,
 `D47`, `M18` for the two checker defects of the owner's answer 2,
 `M31a` for the merge of master that moved rhc's bytecode, `R162` for the
-owner's word on real literals Mid did not read, and `R163` for the owner's
-word on `floatToDigits`' estimate), ITEM-GLOB a glob of *Expectations*
+owner's word on real literals Mid did not read, `R163` for the owner's
+word on `floatToDigits`' estimate, and `R88` for the owner's word on a
+negative zero's parentheses), ITEM-GLOB a glob of *Expectations*
 over the items, and PARTS those the line lets move, by commas, or `*`.
 Each decision may move only its own parts at all: D11
 `stderr` alone, its hint line, never a verdict or a byte; D6 `stdout`
@@ -2194,9 +2195,13 @@ R162 `status`, `stderr` and `bytes`, a real literal out of `Float`'s range
 or of over 64 characters, on which rhc stopped before (the owner,
 2026-12-15); R163 `bytes` and `entries`, `floatToDigits`' estimate of the
 exponent base's, Numeric's code, and with it a program's that shows a
-`Float` or a `Double` and the snapshot's (the owner, 2026-12-15); a line
-that asks more is refused, and a decision not in the list is refused too,
-since a move no decision names is the owner's. So the D11 change of M5
+`Float` or a `Double` and the snapshot's (the owner, 2026-12-15); R88
+`bytes` and `entries`, a negative zero parenthesised above precedence 6
+by base's test, PreludeText's code, and with it a program's that reaches
+`Show Float`'s or `Show Double`'s `showsPrec` and the snapshot's (the
+owner, 2026-12-15); a line that asks more is refused, and a decision
+not in the list is refused too, since a move no decision names is the
+owner's. So the D11 change of M5
 runs with a file of one line,
 
     D11 | errors/* | stderr | the hint line in 98's refusals

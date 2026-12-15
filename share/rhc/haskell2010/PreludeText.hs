@@ -170,7 +170,10 @@ instance  Read Integer  where
 
 
 instance  Show Float  where 
-    showsPrec p         = showSigned showFloat p   -- parenthesised (R42)
+    showsPrec p x                    -- parenthesised (R42), -0 too (R88):
+      | x < 0 || isNegativeZero x    -- base's showSignedFloat's test
+          = showParen (p > 6) (showChar '-' . showFloat (-x))
+      | otherwise = showFloat x
            
 
 instance  Read Float  where
@@ -178,7 +181,10 @@ instance  Read Float  where
 
 
 instance  Show Double  where
-    showsPrec p         = showSigned showFloat p   -- parenthesised (R42)
+    showsPrec p x                    -- parenthesised (R42), -0 too (R88):
+      | x < 0 || isNegativeZero x    -- base's showSignedFloat's test
+          = showParen (p > 6) (showChar '-' . showFloat (-x))
+      | otherwise = showFloat x
 
 
 instance  Read Double  where

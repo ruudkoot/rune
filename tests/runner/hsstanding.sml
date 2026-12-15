@@ -240,7 +240,11 @@ struct
      ("R163", ["bytes", "entries"],
       "floatToDigits' estimate k0 base's, where the Report's errs high below about 1e-294 and gives a leading zero "
       ^ "digit: Numeric's code moves, and with it the bytecode of a program that shows a Float or a Double and the "
-      ^ "snapshot's entries, in both modes (the owner, 2026-12-15)")]
+      ^ "snapshot's entries, in both modes (the owner, 2026-12-15)"),
+     ("R88", ["bytes", "entries"],
+      "a negative zero parenthesised above precedence 6, as a negative Float or Double is, by base's test x < 0 || "
+      ^ "isNegativeZero x: PreludeText's code moves, and with it the bytecode of a program that reaches Show Float's "
+      ^ "or Show Double's showsPrec and the snapshot's entries, in both modes (the owner, 2026-12-15)")]
 
   type line = {decision : string, glob : string, parts : string list, reason : string, place : string}
   fun trim s = Substring.string (Substring.dropl Char.isSpace (Substring.dropr Char.isSpace (Substring.full s)))
