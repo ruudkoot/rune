@@ -80,8 +80,10 @@ of names, and a numeric one is `Num` or has `Num` among its superclasses
 Data.Bits's `Bits`, whose superclass is `Num`, takes part:
 `print (shiftL 1 3 .|. 1)` defaults to `Integer` and prints 9, which GHC
 refuses as ambiguous (its `Bits` has no `Num` superclass;
-`tests/hs2010/readings.md`, N9). `(Num a, Storable a)` will default to
-`Double` once the library has Foreign.Storable (the roadmap's M16).
+`tests/hs2010/readings.md`, N9). `(Num a, Storable a)` defaults to
+`Double`, Foreign.Storable having no instance at `Integer`
+(`lib.foreignstorable.inst.storabledouble_default`), which GHC refuses as
+ambiguous (`Storable` is not among the classes its defaulting takes).
 
 ## The snapshot, `--whole` and units
 
@@ -761,7 +763,9 @@ Prelude, and the sixteen modules it may import, `Control.Monad`,
 `Data.Array`, `Data.Bits`, `Data.Char`, `Data.Complex`, `Data.Int`,
 `Data.Ix`, `Data.List`, `Data.Maybe`, `Data.Ratio`, `Data.Word`, `Numeric`,
 `System.Environment`, `System.Exit`, `System.IO` and `System.IO.Error`. The
-`Foreign` modules are that roadmap's M16. The snapshot holds its units
+`Foreign` modules are that roadmap's M16: its M16a brings `Foreign.Ptr`,
+`Foreign.Storable` and `Foreign.Marshal.Alloc` (*Pointers and memory*,
+below), and M16b to M16d the rest. The snapshot holds its units
 beside 98's (*The snapshot*, above), so a 2010 program takes them as a 98
 program takes 98's. Its `Data.Char` is Unicode's: `generalCategory` and the
 predicates over it, and `isSpace` Unicode's White_Space property (D26). The
@@ -796,12 +800,12 @@ static part, as glibc keeps `atexit`), then in each library
 `--foreign-library NAME` names, in order, an IOError where none has it.
 
 The types are 8.4.2's: the Prelude's `Char` (C's 32-bit unsigned),
-`Int` (64 bits), `Double`, `Float` (passed as a `float`, never promoted)
-and `Bool` (an `int`); `Foreign.Ptr`'s `Ptr a` and `FunPtr a`;
-`Data.Int`'s `Int8`, `Int16` and `Int32` and `Data.Word`'s `Word8`,
-`Word16` and `Word32`, at their widths (`Int64` and `Word64`, 64 bits, more
-than an `Int` holds, are refused: rhc does not pass them yet);
-and a newtype of a marshallable type whose constructor is in scope where
+`Int` (C's 64 bits: the 63 of rhc's `Int` sign-extended, and a result
+reduced modulo 2^63, as `Int`'s arithmetic is), `Double`, `Float` (passed
+as a `float`, never promoted) and `Bool` (an `int`); `Foreign.Ptr`'s
+`Ptr a` and `FunPtr a`, an address (*Pointers and memory*, below);
+`Data.Int`'s `Int8` to `Int64` and `Data.Word`'s `Word8` to `Word64`, at
+their widths, `Int64` and `Word64` whole; and a newtype of a marshallable type whose constructor is in scope where
 the import is, so that a newtype exported abstractly is marshallable in its
 own module alone. A result may also be `()`, and an import's type `IO` of
 its result. The checker refuses any other, and HsLint checks the rule again
@@ -813,8 +817,9 @@ program's; a pure import's call is made when its value is demanded, and
 once for a value shared. An exception a wrapper's function raises while C
 runs is kept, C given a failure value, and raised when the foreign call
 that ran it returns (D31). The VMs run the imports over Rune's `foreign`
-primitive, and Core's interpreter (`bin/rhc --language=haskell2010 Main.hs`) over the same layer,
-so a program that imports C runs both ways.
+primitive, and a call whose arguments or result hold a pointer over
+`address_call` (D29), and Core's interpreter (`bin/rhc --language=haskell2010
+Main.hs`) over the same primitives, so a program that imports C runs both ways.
 
 rhc refuses `foreign export` (8.4.4) and has no `HsFFI.h` (8.7): a program
 of Rune's bytecode has no symbol C can call (D28). Their rows of the 2010
@@ -828,7 +833,56 @@ callback C makes when no foreign call of the program runs, after the call
 that was given it returned (an `on_exit` handler) or from a signal handler,
 does not run Haskell: Rune refuses the entry and C sees the failure value
 (D31's B; `ffi.ccall.wrapper.run`, a deviation on the ground "ambiguous").
-Foreign.*'s modules, the Report's chapters 24 to 37, are the roadmap's M16.
+Of Foreign.*'s modules, the Report's chapters 24 to 37, the roadmap's M16a
+brings `Foreign.Ptr`, `Foreign.Storable` and `Foreign.Marshal.Alloc`;
+`Foreign.C.Types` and the rest are its M16b to M16d. Until M16b's profiles
+(`--ffi-profile`), rhc assumes a target of 64-bit pointers and `long`s,
+x86-64's and AArch64's.
+
+## Pointers and memory
+
+A `Ptr a` or a `FunPtr a` is a native address, a newtype of `Word64`
+(`share/rhc/runtime/PreludeRuntime2010.hs`), 0 C's NULL (the haskell2010
+roadmap's M16 and D29). A pointer C returns, a pointer a callback is given,
+the address of a `&` import and a pointer read from memory, as `environ`'s
+strings, are addresses alike, and `Foreign.Ptr`'s arithmetic is the
+address's: `plusPtr`, `minusPtr`, `alignPtr`, the order of `Ord`, and
+`Show`'s sixteen hex digits, `0x0000000000001000`, as GHC's. `IntPtr` and
+`WordPtr` are newtypes of `Int64` and `Word64`, with base's instances.
+
+`Foreign.Storable`'s `peek` and `poke` read and write at an address through
+D29's primitives, which refuse an address in the null page (below 4096),
+one wider than the machine's, or a range that wraps around, with a fatal
+error of the VM's that names it (`address_peek_int: the address 0x0 is in
+the null page`), compiled and on Core's interpreter alike. They know
+nothing of an allocation's extent, so a peek past an allocation's end reads
+what C would read there, and one far past it faults as C would:
+`tests/hs/ffi/programs/FarPeek`, a peek a gigabyte past `getenv`'s string,
+ends in a segmentation fault, status 139. The Report leaves both undefined
+(35, 37). The instances are base's on x86-64, each aligned to its size: the
+Prelude's `Bool` (4 bytes, an `int`), `Char` (4), `Int` (8), `Word` (8),
+`Float` (4) and `Double` (8); `Int8` to `Int64` and `Word8` to `Word64`;
+`Ptr`, `FunPtr`, `IntPtr` and `WordPtr` (8). An `Int` and a `Word` are 63
+bits (D21, D22) stored in 8 bytes: a peek of 64 stored bits wraps modulo
+2^63, as `Int`'s arithmetic does, and a poke writes the 63-bit value
+sign-extended to 64 bits (zero-extended for `Word`), so that a poke then a
+peek is the identity (`lib.foreignstorable.peek_instances` and
+`tests/hs/ffi/programs/Wide`, a C value past 2^62 among them).
+
+`Foreign.Marshal.Alloc`'s `malloc`, `mallocBytes`, `realloc`,
+`reallocBytes` and `free` are C's own, and `finalizerFree` the address of
+C's `free` (the roadmap's G19); `alloca` and `allocaBytes` take a zeroed
+block from Rune's `foreign` layer and release it when the action returns or
+raises. An allocation that fails gives `nullPtr`, as 31 says, where base
+raises an IOError, and `reallocBytes p 0` frees `p` and gives `nullPtr`
+(`lib.foreignmarshalalloc.malloc_blocks`).
+
+A wrapper's `FunPtr` is the address of the C entry Rune makes for it, until
+`freeHaskellFunPtr` frees it. A pointer a callback returns reaches C as the
+address it is, through an identity of Rune's that rhc holds until the next
+callback's pointer result. Core's interpreter reaches D29's primitives
+through `src/rhc/address.sml`, rhc's one unit annotated `allowAddress`
+([ffi/addresses.md](ffi/addresses.md), *The interpreter's door*).
 
 ## Where rhc departs from the Report
 
@@ -922,8 +976,9 @@ where no default does: `--eta=ghc` breaks `seq` on a partial application
   language*) and the part of its library above: the rest of its library and
   most of its features are the haskell2010 roadmap's later milestones; no
   hierarchical module names but by `--dotted-names` or in a module of
-  Haskell 2010, and no module of a library but the Report's: no `Foreign`,
-  no `IORef`, no concurrency.
+  Haskell 2010, and no module of a library but the Report's: of `Foreign`'s
+  only `Foreign.Ptr`, `Foreign.Storable` and `Foreign.Marshal.Alloc`, no
+  `IORef`, no concurrency.
 - Optimise a unit with what its imports export: the Core simplifier and
   the strictness analysis work on a program's Core whole, and the
   unfoldings and strictness signatures a unit can write (`--unfoldings`)
