@@ -70,7 +70,7 @@ JavaScriptFFI	extension	JavaScriptFFI	U	I
 KindSignatures	extension	KindSignatures	S	S
 LambdaCase	extension	LambdaCase	S	S
 LexicalNegation	extension	LexicalNegation	S	S
-LiberalTypeSynonyms	extension	LiberalTypeSynonyms	U	U
+LiberalTypeSynonyms	extension	LiberalTypeSynonyms	S	S
 LinearTypes	extension	LinearTypes	U	U
 ListTuplePuns	extension	ListTuplePuns	U	U
 MagicHash	extension	MagicHash	U	U
@@ -122,7 +122,7 @@ RoleAnnotations	extension	RoleAnnotations	U	U
 Safe	safety	Safe	U	-
 ScopedTypeVariables	extension	ScopedTypeVariables	S	S
 StandaloneDeriving	extension	StandaloneDeriving	S	S
-StandaloneKindSignatures	extension	StandaloneKindSignatures	U	U
+StandaloneKindSignatures	extension	StandaloneKindSignatures	S	S
 StarIsType	extension	StarIsType	S	S
 StaticPointers	extension	StaticPointers	U	U
 Strict	extension	Strict	U	U
@@ -139,7 +139,7 @@ TypeData	extension	TypeData	U	U
 TypeFamilies	extension	TypeFamilies	U	U
 TypeFamilyDependencies	extension	TypeFamilyDependencies	U	U
 TypeInType	extension	TypeInType	I	U
-TypeOperators	extension	TypeOperators	U	U
+TypeOperators	extension	TypeOperators	S	S
 TypeSynonymInstances	extension	TypeSynonymInstances	S	S
 UnboxedSums	extension	UnboxedSums	U	U
 UnboxedTuples	extension	UnboxedTuples	U	U

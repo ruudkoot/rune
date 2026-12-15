@@ -1797,11 +1797,12 @@ naming its entry; and `pristine`,
 the transcription byte for byte as `pristine/MANIFEST.tsv` records it. And
 what a program of `--language=haskell2010` reads of it, from
 `tests/hs2010/library`: `exports`, the exports of the Prelude and the
-seventeen modules a program may import, by `bin/rhc --dump-names` of
+eighteen modules a program may import, by `bin/rhc --dump-names` of
 `All2010.hs`, which imports each, are the Report's (`exports.tsv`, 650
-pairs from the pristine's export lists and T10's synopses) and Data.String's,
-which is base 4.3's (2 pairs, M22's OverloadedStrings), but for those a
-row marks with a later milestone (none since M14); `compile`,
+pairs from the pristine's export lists and T10's synopses), Data.String's,
+which is base 4.3's (2 pairs, M22's OverloadedStrings), and Data.Kind's,
+rhc's own (1 pair, M19's name of the kind of types), but for those a row
+marks with a later milestone (none since M14); `compile`,
 `All2010` on Core's interpreter and on the VM, its output and its status;
 `chars`, Data.Char's predicates over every code point against their
 definitions over `generalCategory`, and `isSpace` against Unicode's
@@ -2353,7 +2354,12 @@ construction stands, over records of other modules by what is in scope, and its 
 several types, through exports and re-exports, an update told by its fields, and the ambiguities; a field named by
 its constructor's type; a field without its selector, beside a value of its name, and NoFieldSelectors' probe, the
 Report's selector (`fieldselectors.on`) against GHC's refusal (`nofieldselectors.selector`); and from the extension
-corpus GHC's rn065 and T24381.
+corpus GHC's rn065 and T24381. Those of M19g's type-level names: TypeOperators' (`typeoperators*`) operators of a
+constructor's symbol, a variable's and in backquotes, at the fixities declared, across modules, in heads, contexts
+and instances of a class operator, and their refusals, `type` in an import or export list among them (C4);
+StandaloneKindSignatures' (`standalonekindsignatures*`) kinds of an unused parameter and of a synonym, and their
+refusals, several types in one signature and a class's; and LiberalTypeSynonyms' (`liberaltypesynonyms*`) synonyms
+given fewer arguments as another's argument, and their refusals, a `forall` heading a synonym (M26's).
 The lexer's and layout's names (M19d: `binaryliterals.*`, `hexfloatliterals.*`, `numericunderscores.*`,
 `negativeliterals.*`, `lexicalnegation.*`, `multilinestrings.*`, `unicodesyntax.*`, `numdecimals.*` and
 `nondecreasingindentation.*`) each have D36's probe both ways, the Report's reading of a valid program off and the
@@ -2698,7 +2704,7 @@ refusal, in a module of 98 (`hint98-forall`, `hint98-patsig`) and of 2010
 (`hint2010-forall`, `hint2010-patbind`, `hint2010-tyapp`,
 `ambiguous-sig-off`, and the `-off` cases above).
 `hs/language/edits/PROGRAM` is E13's edit test:
-eleven programs edited step by step, a pragma added, dropped or changed, an
+twelve programs edited step by step, a pragma added, dropped or changed, an
 edition by pragma, an ordinary edit, a file CPP includes edited (an import
 it makes among it), the command line changed, each step
 compiled against a store kept from step to step and with `--no-store`, at
@@ -2707,7 +2713,9 @@ warm compile makes are those the step names, the edited module's and no
 importer whose reads give what they gave; and the library's units are
 taken from the snapshot at every step. Two spellings of one set share a
 unit, and a feature turned on against a store made with it off is refused
-as without the store. `hs/language/names` gives each of GHC 9.14.1's 148
+as without the store. A kind written with Data.Kind's `Type` in place of
+`*` gives the step before's bytecode, interface and Core (`p12`, M19g).
+`hs/language/names` gives each of GHC 9.14.1's 148
 names of `tests/hs/language/names.tsv`, and the `No` form of each
 extension, as `-X` to `bin/rhc --dump-ast` of a module of 2010: what is
 supported or inert is taken, with its canonical name on (a supported `No`

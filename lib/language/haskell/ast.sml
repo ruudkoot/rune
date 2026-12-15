@@ -22,6 +22,7 @@ struct
       KStar
     | KFun of kind * kind
     | KParen of kind
+    | KCon of name
 
   datatype ty = T of ann * ty_
   and ty_ =
@@ -34,6 +35,8 @@ struct
     | TParen of ty
     | TSig of ty * kind
     | TForall of name list * ty option * ty
+    | TSeq of tyitem list
+  and tyitem = TA of ty | TO of qop
 
   datatype binder =
       Bare of name
@@ -116,6 +119,7 @@ struct
     | DFun of funlhs * rhs
     | DPat of pat * rhs
     | DType of name * binder list * ty
+    | DKindSig of name list * kind
     | DData of ty option * name * binder list * constr list * deriv list
     | DNewtype of ty option * name * binder list * constr * deriv list
     | DClass of ty option * name * (binder list * fundep list) * decl list option

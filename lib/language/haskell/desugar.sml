@@ -1374,6 +1374,8 @@ struct
     | A.TFun _ => SOME T.arrowCon
     | A.TVar _ => NONE
     | A.TForall _ => NONE
+    (* HsFixity resolved type operators before (TypeOperators) *)
+    | A.TSeq _ => NONE
 
   fun foralls (ks, t) = List.foldr (fn ((a, k), r) => Core.TForall (a, k, r)) t ks
 
@@ -1386,6 +1388,8 @@ struct
   fun astKind (A.K (_, A.KStar)) = Core.Star
     | astKind (A.K (_, A.KFun (a, b))) = Core.Arrow (astKind a, astKind b)
     | astKind (A.K (_, A.KParen k)) = astKind k
+    (* Data.Kind's `Type`, which the renamer made `*` before *)
+    | astKind (A.K (_, A.KCon _)) = Core.Star
 
   (* the declarations of a part of the program, the library's (`first`, with
      Core's own types and the leaves') or a program's, after the library's:

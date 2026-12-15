@@ -1,0 +1,5 @@
+R (L True)
+P (P (P 4 False) 'f') ()
+Plus 1 (Plus True 'c')
+P 2 2
+[1,2]

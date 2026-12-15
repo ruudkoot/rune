@@ -47,9 +47,13 @@ sig
      turning on MultiParamTypeClasses turns on ConstrainedClassMethods,
      FunctionalDependencies MultiParamTypeClasses and so
      ConstrainedClassMethods, FlexibleInstances TypeSynonymInstances,
-     ScopedTypeVariables ExplicitForAll, and RecordWildCards and
-     DuplicateRecordFields DisambiguateRecordFields, as GHC's implications
-     do. *)
+     ScopedTypeVariables and LiberalTypeSynonyms ExplicitForAll, and
+     RecordWildCards and DuplicateRecordFields DisambiguateRecordFields, as
+     GHC's implications do. TypeOperators implies ExplicitNamespaces, a
+     name rhc does not support, which stands in the set as no feature: its
+     `type` in an import or export list is refused where it is written (the
+     roadmap's C4). StandaloneKindSignatures' NoCUSKs changes nothing, as
+     rhc has no kind polymorphism for a complete kind signature to decide. *)
   datatype feature =
       AllowAmbiguousTypes        (* a context on a variable the type lacks, a method's type without its class's (M24) *)
     | BinaryLiterals             (* `0b101`, a binary integer literal, which the Report reads as `0` then `b101` *)
@@ -84,6 +88,7 @@ sig
     | KindSignatures             (* `(a :: k)` binding a declaration's type variable at the kind `k` *)
     | LambdaCase                 (* `\case` alternatives and `\cases`, a lambda that matches *)
     | LexicalNegation            (* `-x` after no closing token a negation tighter than any operator; `- x` subtracts *)
+    | LiberalTypeSynonyms        (* a synonym's application checked after expansion, a synonym an argument (M19g) *)
     | MonoLocalBinds             (* a local group generalised only where its free variables are closed (M27) *)
     | MonomorphismRestriction    (* Rule 1 and Rule 2 (4.5.5); its No form generalises a restricted group (M27) *)
     | MultiParamTypeClasses      (* a class of several parameters (M22) *)
@@ -104,10 +109,12 @@ sig
     | ScopedTypeVariables        (* a `forall`'s, a class's, an instance's variables over a body; `(p :: t)` (M24) *)
     | ShebangLine                (* a first line `#!`, as GHC allows one (the haskell2010 roadmap's D6), which 98 has not *)
     | StandaloneDeriving         (* `deriving instance cx => C t`, a derived instance apart from its type *)
-    | StarIsType                 (* `*` in a kind is the kind of types; its No form refuses it, there being no `Type` *)
+    | StandaloneKindSignatures   (* `type T :: k`, a type's kind apart from its declaration (M19g) *)
+    | StarIsType                 (* `*` in a kind is the kind of types; its No form refuses it, Data.Kind's `Type` left *)
     | TraditionalRecordSyntax    (* records' syntax (2010's 3.15, 4.2.1); its No form refuses it *)
     | TupleSections              (* `(, e)` and `(e1, , e3)`, a tuple with components missing as a function *)
     | TypeApplications           (* `f @t`, a type for the next specified variable of `f`'s type (M24) *)
+    | TypeOperators              (* operators in types, constructors all, `a + b` and `` a `T` b ``, and declared so *)
     | TypeSynonymInstances       (* an instance at a type synonym, expanded (M22) *)
     | UndecidableInstances       (* an instance's context past the Paterson conditions, a depth of 200 (M22) *)
     | UnicodeSyntax              (* `∷`, `⇒`, `→`, `←` as `::`, `=>`, `->`, `<-`, `★` as `*` in a kind, `∀` as `forall` *)

@@ -96,6 +96,7 @@ sig
     | <a href="#con-kindsignatures">KindSignatures</a>
     | <a href="#con-lambdacase">LambdaCase</a>
     | <a href="#con-lexicalnegation">LexicalNegation</a>
+    | <a href="#con-liberaltypesynonyms">LiberalTypeSynonyms</a>
     | <a href="#con-monolocalbinds">MonoLocalBinds</a>
     | <a href="#con-monomorphismrestriction">MonomorphismRestriction</a>
     | <a href="#con-multiparamtypeclasses">MultiParamTypeClasses</a>
@@ -116,10 +117,12 @@ sig
     | <a href="#con-scopedtypevariables">ScopedTypeVariables</a>
     | <a href="#con-shebangline">ShebangLine</a>
     | <a href="#con-standalonederiving">StandaloneDeriving</a>
+    | <a href="#con-standalonekindsignatures">StandaloneKindSignatures</a>
     | <a href="#con-staristype">StarIsType</a>
     | <a href="#con-traditionalrecordsyntax">TraditionalRecordSyntax</a>
     | <a href="#con-tuplesections">TupleSections</a>
     | <a href="#con-typeapplications">TypeApplications</a>
+    | <a href="#con-typeoperators">TypeOperators</a>
     | <a href="#con-typesynonyminstances">TypeSynonymInstances</a>
     | <a href="#con-undecidableinstances">UndecidableInstances</a>
     | <a href="#con-unicodesyntax">UnicodeSyntax</a>
@@ -219,6 +222,7 @@ datatype feature =
   | KindSignatures
   | LambdaCase
   | LexicalNegation
+  | LiberalTypeSynonyms
   | MonoLocalBinds
   | MonomorphismRestriction
   | MultiParamTypeClasses
@@ -239,10 +243,12 @@ datatype feature =
   | ScopedTypeVariables
   | ShebangLine
   | StandaloneDeriving
+  | StandaloneKindSignatures
   | StarIsType
   | TraditionalRecordSyntax
   | TupleSections
   | TypeApplications
+  | TypeOperators
   | TypeSynonymInstances
   | UndecidableInstances
   | UnicodeSyntax
@@ -262,9 +268,13 @@ M21, M22, M23, M24 and M27) are off unless a module asks for them;
 turning on MultiParamTypeClasses turns on ConstrainedClassMethods,
 FunctionalDependencies MultiParamTypeClasses and so
 ConstrainedClassMethods, FlexibleInstances TypeSynonymInstances,
-ScopedTypeVariables ExplicitForAll, and RecordWildCards and
-DuplicateRecordFields DisambiguateRecordFields, as GHC's implications
-do.
+ScopedTypeVariables and LiberalTypeSynonyms ExplicitForAll, and
+RecordWildCards and DuplicateRecordFields DisambiguateRecordFields, as
+GHC's implications do. TypeOperators implies ExplicitNamespaces, a
+name rhc does not support, which stands in the set as no feature: its
+`type` in an import or export list is refused where it is written (the
+roadmap's C4). StandaloneKindSignatures' NoCUSKs changes nothing, as
+rhc has no kind polymorphism for a complete kind signature to decide.
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
@@ -301,6 +311,7 @@ do.
 | <a name="con-kindsignatures"></a>`KindSignatures` |  | `(a :: k)` binding a declaration's type variable at the kind `k` |
 | <a name="con-lambdacase"></a>`LambdaCase` |  | `\case` alternatives and `\cases`, a lambda that matches |
 | <a name="con-lexicalnegation"></a>`LexicalNegation` |  | `-x` after no closing token a negation tighter than any operator; `- x` subtracts |
+| <a name="con-liberaltypesynonyms"></a>`LiberalTypeSynonyms` |  | a synonym's application checked after expansion, a synonym an argument (M19g) |
 | <a name="con-monolocalbinds"></a>`MonoLocalBinds` |  | a local group generalised only where its free variables are closed (M27) |
 | <a name="con-monomorphismrestriction"></a>`MonomorphismRestriction` |  | Rule 1 and Rule 2 (4.5.5); its No form generalises a restricted group (M27) |
 | <a name="con-multiparamtypeclasses"></a>`MultiParamTypeClasses` |  | a class of several parameters (M22) |
@@ -321,10 +332,12 @@ do.
 | <a name="con-scopedtypevariables"></a>`ScopedTypeVariables` |  | a `forall`'s, a class's, an instance's variables over a body; `(p :: t)` (M24) |
 | <a name="con-shebangline"></a>`ShebangLine` |  | a first line `#!`, as GHC allows one (the haskell2010 roadmap's D6), which 98 has not |
 | <a name="con-standalonederiving"></a>`StandaloneDeriving` |  | `deriving instance cx => C t`, a derived instance apart from its type |
-| <a name="con-staristype"></a>`StarIsType` |  | `*` in a kind is the kind of types; its No form refuses it, there being no `Type` |
+| <a name="con-standalonekindsignatures"></a>`StandaloneKindSignatures` |  | `type T :: k`, a type's kind apart from its declaration (M19g) |
+| <a name="con-staristype"></a>`StarIsType` |  | `*` in a kind is the kind of types; its No form refuses it, Data.Kind's `Type` left |
 | <a name="con-traditionalrecordsyntax"></a>`TraditionalRecordSyntax` |  | records' syntax (2010's 3.15, 4.2.1); its No form refuses it |
 | <a name="con-tuplesections"></a>`TupleSections` |  | `(, e)` and `(e1, , e3)`, a tuple with components missing as a function |
 | <a name="con-typeapplications"></a>`TypeApplications` |  | `f @t`, a type for the next specified variable of `f`'s type (M24) |
+| <a name="con-typeoperators"></a>`TypeOperators` |  | operators in types, constructors all, `a + b` and `` a `T` b ``, and declared so |
 | <a name="con-typesynonyminstances"></a>`TypeSynonymInstances` |  | an instance at a type synonym, expanded (M22) |
 | <a name="con-undecidableinstances"></a>`UndecidableInstances` |  | an instance's context past the Paterson conditions, a depth of 200 (M22) |
 | <a name="con-unicodesyntax"></a>`UnicodeSyntax` |  | `∷`, `⇒`, `→`, `←` as `::`, `=>`, `->`, `<-`, `★` as `*` in a kind, `∀` as `forall` |
