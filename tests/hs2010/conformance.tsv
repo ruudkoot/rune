@@ -367,7 +367,7 @@ exp.op.qvarop	3.2	qvarop is a qvarsym or a backquoted qvarid	syntax	accept	x Pre
 exp.op.varop	3.2	varop is a varsym or a backquoted varid	syntax	accept	x + y, x `op` y	hand	Supported			exp.op.varop	same
 exp.var.operator	3.2	var and qvar include a parenthesised symbol	syntax	accept	(+), (Prelude.+)	hand	Supported			exp.var.operator	same
 exp.var.qualified	3.2	A variable in an expression may be qualified	syntax	accept	Prelude.id x, Prelude.map f xs	hand	Supported			exp.var.qualified	same
-tr.lit.float	3.2	The floating literal f is equivalent to fromRational (n Ratio.% d)	dynamic	run	user Fractional instance sees the call; see readings.md: Ratio.% is not in the Prelude though 3 says free names are	hand	Supported	R14		tr.lit.float	same
+tr.lit.float	3.2	The floating literal f is equivalent to fromRational (n Ratio.% d)	dynamic	run	user Fractional instance sees the call; see readings.md: Ratio.% is not in the Prelude though 3 says free names are	hand	Supported	R14 R162		tr.lit.float	same
 tr.lit.float.exact	3.2	n and d are chosen so that n/d = f, exactly	dynamic	run	(0.1 :: Rational) == 1 % 10; a literal of many digits keeps them all at Rational	hand	Supported			tr.lit.float.exact	same
 tr.lit.int	3.2	The integer literal i is equivalent to fromInteger i	dynamic	run	user Num instance sees the call; see readings.md: read literally the identity does not terminate, as i on the right is an Integer constant the kernel must hold	hand	Supported	R14		tr.lit.int	same
 exp.app.con.partial	3.3	A data constructor may be partially applied	dynamic	run	map (C 1) xs, (:) 1	hand	Supported			exp.app.con.partial	same
@@ -1700,7 +1700,7 @@ std.bounded.derive.single	6.3.7	Bounded may be derived for a single-constructor 
 std.bounded.inst	6.3.7	Int, Char, Bool, (), Ordering and all tuples are in Bounded	prelude	run	each	hand	Supported			std.bounded.inst	same
 std.bounded.noord	6.3.7	Ord is not a superclass of Bounded	static	accept	instance Bounded T with no Ord T	hand	Supported			std.bounded.noord	same
 std.double.ieee	6.4	Double should cover IEEE double	prelude	run	floatDigits and floatRange at Double	hand	Supported			std.double.ieee	same
-std.float.ieee	6.4	Float is implementation-defined; it is desirable that it be at least IEEE single	prelude	run	floatDigits and floatRange at Float; 'desirable' binds nobody, a choice to record	hand	Supported			std.float.ieee	same
+std.float.ieee	6.4	Float is implementation-defined; it is desirable that it be at least IEEE single	prelude	run	floatDigits and floatRange at Float; 'desirable' binds nobody, a choice to record	hand	Supported	R162		std.float.ieee	same
 std.int.bounded	6.4	maxBound and minBound give the exact range of Int	prelude	run	arithmetic reaches them	hand	Supported			std.int.bounded	same
 std.int.range	6.4	Int covers at least [-2^29, 2^29-1]	prelude	run	minBound <= -2^29 and maxBound >= 2^29-1	hand	Supported			std.int.range	same
 std.integer.arbitrary	6.4	Integer is arbitrary precision	prelude	run	2^1000 prints exactly	hand	Supported			std.integer.arbitrary	same
