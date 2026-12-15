@@ -862,6 +862,7 @@ core/lang/tr.lambda	0	6410a772c2b651cd	e3b0c44298fc1c14
 core/lang/tr.lambda.fail_nothing	0	0ac8cf33a82fceee	e3b0c44298fc1c14
 core/lang/tr.lambda.partial_more	0	24684f1f5554ccdc	e3b0c44298fc1c14
 core/lang/tr.lit.float.exact	0	ca4fde4fb6e581ca	e3b0c44298fc1c14
+core/lang/tr.lit.float_range	0	2e350d7287c68a8f	e3b0c44298fc1c14
 core/lang/tr.lit.int	0	63b6446284114e2a	e3b0c44298fc1c14
 core/lang/tr.op.neg	0	c5e349a1957e9154	e3b0c44298fc1c14
 core/lang/tr.sec.right	0	fcb875bc5efc0d07	e3b0c44298fc1c14
@@ -898,7 +899,7 @@ errors/cls.inst.body.methodsonly_class	1	e3b0c44298fc1c14	e52230e2ff51a82e
 errors/cls.inst.body.methodsonly_other	1	e3b0c44298fc1c14	b7e13832248d3107
 errors/cls.inst.body.nofixity	1	e3b0c44298fc1c14	b6e8ffdbf769cd55
 errors/cls.inst.body.nopattern	1	e3b0c44298fc1c14	185a538984a95db0
-errors/cls.inst.body.nosig	1	e3b0c44298fc1c14	ab42c5c51c144ab7
+errors/cls.inst.body.nosig	1	e3b0c44298fc1c14	2350364eda4d20d8
 errors/cls.inst.body.notinscope	1	e3b0c44298fc1c14	3aaf3ce471cb456f
 errors/cls.inst.ctx.mandatory	1	e3b0c44298fc1c14	4a3b77c4073675cb
 errors/cls.inst.ctx.simple	1	e3b0c44298fc1c14	b1e44d1e974a30d7
@@ -928,7 +929,7 @@ errors/cls.method.clash.method_twice	1	e3b0c44298fc1c14	10df778a2f5bcb6a
 errors/cls.method.clash.method_two	1	e3b0c44298fc1c14	2449b8ec351236c4
 errors/cls.method.clash.top	1	e3b0c44298fc1c14	df8b402b462dcce8
 errors/cls.method.ctx.notu	1	e3b0c44298fc1c14	2922da31d573fea5
-errors/cls.method.mentions	1	e3b0c44298fc1c14	23c1698352e2a3bc
+errors/cls.method.mentions	1	e3b0c44298fc1c14	5b83383a1331653b
 errors/dec.ctx.derive.simple	1	e3b0c44298fc1c14	96bc8fe7096575b3
 errors/dec.ctx.hnf.notlist	1	e3b0c44298fc1c14	9eee9d87d71bafdc
 errors/dec.ctx.noinstance	1	e3b0c44298fc1c14	c7afe9a9990193f6
@@ -1023,7 +1024,7 @@ errors/dec.type.rec.self	1	e3b0c44298fc1c14	6af4f2a9caab48d3
 errors/dec.type.vars.distinct	1	e3b0c44298fc1c14	16533372f20a7214
 errors/dec.type.vars.scope	1	e3b0c44298fc1c14	ad621429ce3f69bf
 errors/def.ambig.def_inferred	1	e3b0c44298fc1c14	369295f6eabb64c4
-errors/def.ambig.def_written	1	e3b0c44298fc1c14	7cdc7e4f3d74a734
+errors/def.ambig.def_written	1	e3b0c44298fc1c14	6504f18548ad27b8
 errors/def.ambig.expr	1	e3b0c44298fc1c14	7877a770bc3bcd81
 errors/def.cond.formcv	1	e3b0c44298fc1c14	b8e065047ccaeee9
 errors/def.cond.numeric_list	1	e3b0c44298fc1c14	593a324098dadefe
@@ -1139,6 +1140,12 @@ errors/intro.values	1	e3b0c44298fc1c14	ff5b68e1ece3b11b
 errors/io.exc.abstract	1	e3b0c44298fc1c14	0cf053e24cd7c750
 errors/io.print.type	1	e3b0c44298fc1c14	23c70a9117470b17
 errors/kind.checked	1	e3b0c44298fc1c14	9b5f02fbb2e30ba2
+errors/kind.checked_class	1	e3b0c44298fc1c14	da97b5d95b08c8c9
+errors/kind.checked_classfield	1	e3b0c44298fc1c14	b66bd92a7142a2ca
+errors/kind.checked_classsynonym	1	e3b0c44298fc1c14	d762d55ee4244c88
+errors/kind.checked_typecontext	1	e3b0c44298fc1c14	f021a85a5e1249c6
+errors/kind.checked_typederiving	1	e3b0c44298fc1c14	3b07b2fe31ae98d3
+errors/kind.checked_typeinstance	1	e3b0c44298fc1c14	8c4ee9937af39645
 errors/kind.consistent	1	e3b0c44298fc1c14	e9faede7a86e67aa
 errors/kind.default.apptype	1	e3b0c44298fc1c14	3bd2ceeeed876f96
 errors/kind.default.class	1	e3b0c44298fc1c14	69e7a84a1497b640
@@ -1189,7 +1196,7 @@ errors/lex.graphic.gap	1	e3b0c44298fc1c14	130873f4409b6b34
 errors/lex.ident.wildcard_expr	1	e3b0c44298fc1c14	dc758bc82ae06621
 errors/lex.ident.wildcard_type	1	e3b0c44298fc1c14	cbfd831ba0f73d15
 errors/lex.int.unidigit	1	e3b0c44298fc1c14	733674f35d550c2f
-errors/lex.names.infix	1	e3b0c44298fc1c14	799424dd97db9ae6
+errors/lex.names.infix	1	e3b0c44298fc1c14	02e2804e63b6a6a8
 errors/lex.op.otherstart	1	e3b0c44298fc1c14	39bc3d1d9d5c9dc5
 errors/lex.qual.enum	1	e3b0c44298fc1c14	35dd3c8f9d7a1188
 errors/lex.qual.modname	1	e3b0c44298fc1c14	de84013442a624cf
@@ -1462,7 +1469,7 @@ errors/syn.r.fexp.noblock_lambda	1	e3b0c44298fc1c14	be19e929b437ecbb
 errors/syn.r.funlhs.prec	1	e3b0c44298fc1c14	e4e4a05bc217640b
 errors/syn.r.gcon.arity	1	e3b0c44298fc1c14	be7ea08c701b02aa
 errors/syn.r.gd.exp0	1	e3b0c44298fc1c14	d13c106721ae2393
-errors/syn.r.idecl.nosig	1	e3b0c44298fc1c14	6b5e771b199163e0
+errors/syn.r.idecl.nosig	1	e3b0c44298fc1c14	1986b115d429669b
 errors/syn.r.import.nomodule	1	e3b0c44298fc1c14	6ce75f1bdf361e9a
 errors/syn.r.import.noqual	1	e3b0c44298fc1c14	2e4844fb5f478cd5
 errors/syn.r.imports.first	1	e3b0c44298fc1c14	16e1f6735f77e8c1
@@ -1501,12 +1508,12 @@ errors/ty.ctx.reject.const	1	e3b0c44298fc1c14	c3a1bf1ee4dc3ec0
 errors/ty.ctx.reject.list_list	1	e3b0c44298fc1c14	fc9ea5a6bb10c4e9
 errors/ty.ctx.reject.list_tuple	1	e3b0c44298fc1c14	e75bfe0e891bc9c4
 errors/ty.ctx.reject.twoargs	1	e3b0c44298fc1c14	b95ebd1d1df01efe
-errors/ty.ctx.vars	1	e3b0c44298fc1c14	e23431e22aa4553e
+errors/ty.ctx.vars	1	e3b0c44298fc1c14	ca2a9b520efa533a
 errors/ty.form.infix.none_decl	1	e3b0c44298fc1c14	e96ccdb53a7c79b5
-errors/ty.form.infix.none_use	1	e3b0c44298fc1c14	23a4e70b9fddeb8e
+errors/ty.form.infix.none_use	1	e3b0c44298fc1c14	f0c25765ebad4990
 errors/ty.kind.const	1	e3b0c44298fc1c14	b01d9a0e36cc5301
-errors/ty.quant.noforall	1	e3b0c44298fc1c14	031e031f30efd07a
-errors/ty.sem.form	1	e3b0c44298fc1c14	9cef13885aebfd39
+errors/ty.quant.noforall	1	e3b0c44298fc1c14	994487b430e5735f
+errors/ty.sem.form	1	e3b0c44298fc1c14	1d19b84ec846bad5
 errors/ty.sem.instance.only	1	e3b0c44298fc1c14	be2f4cfcf739ed9b
 errors/ty.sem.instantiate.fail	1	e3b0c44298fc1c14	bda3ab448ae20918
 errors/ty.sem.preorder.ctx	1	e3b0c44298fc1c14	956aa1fa0a24ec8e
@@ -5414,6 +5421,10 @@ views/lang/tr.lit.float.exact.hs/dump-ast	0	d6f3fb8c6890ec79	e3b0c44298fc1c14
 views/lang/tr.lit.float.exact.hs/print	0	b62d9db07520ace9	e3b0c44298fc1c14
 views/lang/tr.lit.float.exact.hs/print-exact	0	753e8b3faa7eab05	e3b0c44298fc1c14
 views/lang/tr.lit.float.exact.hs/print-layout	0	7ae0c21d3594c77a	e3b0c44298fc1c14
+views/lang/tr.lit.float_range.hs/dump-ast	0	c6c2057524b4bada	e3b0c44298fc1c14
+views/lang/tr.lit.float_range.hs/print	0	74edf733d10f9667	e3b0c44298fc1c14
+views/lang/tr.lit.float_range.hs/print-exact	0	d0a6266a2a7a04e7	e3b0c44298fc1c14
+views/lang/tr.lit.float_range.hs/print-layout	0	576c4c5e43c71683	e3b0c44298fc1c14
 views/lang/tr.lit.int.hs/dump-ast	0	b79dcc3752f8c047	e3b0c44298fc1c14
 views/lang/tr.lit.int.hs/print	0	f4bd1e35253b2a87	e3b0c44298fc1c14
 views/lang/tr.lit.int.hs/print-exact	0	8456047876b14b0e	e3b0c44298fc1c14
