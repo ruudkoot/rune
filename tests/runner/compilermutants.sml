@@ -718,13 +718,16 @@ struct
     | ["cache-mutants-final"] => SOME (protect cacheFinal)
     | _ => NONE
 
-  fun job (name, args, after, memory) =
+  (* a job of a command of this file's, its verdict by judge (job's by its
+     FAIL lines) *)
+  fun judgedJob judge (name, args, after, memory) =
     Test.needs ["bin/rune", "bin/runevm", "bin/runevm-stack", "bin/rune.rbc", "bin/rune-incremental", "bin/rune-repl",
                 "bin/rune-repl.load.rbc"] (Test.it name
       {program = "/bin/sh",
        args = ["sh", "-c", "exec \"$RUNE_TEST_ROOT\"/bin/rune-test " ^ String.concatWith " " (List.map quote args)],
        env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds 21600, cap = 0, cpus = 1, memory = memory,
-       pools = [], exclusive = false, after = after, judge = failLines} : Run.command Test.tree)
+       pools = [], exclusive = false, after = after, judge = judge} : Run.command Test.tree)
+  fun job x = judgedJob failLines x
   fun tree () =
     let
       val goods = List.map (fn p => "compiler-mutants/good-" ^ p) parts

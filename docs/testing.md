@@ -1801,14 +1801,24 @@ built by the good Rune from that plan's files
 rhc never compiles itself. Each names the jobs that must fail on it, jobs
 that run (rows out of `Planned`). Its job builds it, says how many of rhc's
 outputs (tokens, tree, check) on an even sample of `tests/hs`'s programs
-differ from the good rhc's, and runs the jobs it names in a tree of links to
+differ from the good rhc's, the checks run with `--share` against the
+library and with a store each side's own, which a one-line `Main`'s check
+fills first, so that each side compiles the library once (a mutant has the
+good rhc's Config, which keys a store, so the two never share one). Where
+that `Main` fails, the library does not compile under that rhc and no
+file's check is run: under the good rhc, `hs-mutants/good` is `ERROR`, with
+no baseline, as is any mutant judged against none (`hs-mutants/baseline`
+checks that); under a mutant, its verdict says "library does not compile
+under the mutant (the good rhc's does): 160 checks not run", comparing the
+tokens and trees alone, and that is the corpus catching it, never a count
+of lines that were not run. The job then runs the jobs it names in a tree of links to
 the root in which `bin/rhc.rbc` is the mutant's and `bin/rhc.layer` an empty
 file, so that the mutant makes the library's units itself rather
 than take the good rhc's snapshot. That run makes nothing (`--no-build`): a make in a
 tree of links would write through them into the root and make `bin/rhc.rbc`
 again from the sources unedited. `CAUGHT` by the first that
-fails, else `UNCAUGHT`, or `UNEXERCISED` where no output differs, or
-`STILLBORN`, or `ERROR` where the run made a target or lacked one, each but
+fails, or else by the corpus where the library does not compile under it, else `UNCAUGHT`, or `UNEXERCISED` where no output differs, or
+`STILLBORN`, or `ERROR` where the run made a target or lacked one, or there is no baseline, each but
 the first a failure, as is a named job that does not
 run; `hs-mutants/tree` checks the tree itself. A mutant that names no job is `EQUIVALENT` once it builds, its note
 arguing, after `equivalent:`, that no program tells it from rhc. `make check` holds the list to the sources (`hs-mutants/prepare`, and
