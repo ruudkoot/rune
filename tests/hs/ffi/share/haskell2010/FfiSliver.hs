@@ -1,11 +1,9 @@
 -- A test's sliver of the 2010 Report's Foreign.* (chapters 24 to 37) for the
 -- FFI's tests (tests/hs/ffi; the haskell2010 roadmap's M15 and M16): what
--- the library has not yet, C's types as newtypes, their constructors
--- exported (D32's (i)), with Storable instances of their widths on x86-64,
--- and C strings, until M16b and M16c write Foreign.C.Types and
--- Foreign.C.String. Foreign.Ptr, Foreign.Storable and Foreign.Marshal.Alloc
--- are the library's (M16a), re-exported, with short names for a CInt's
--- peek and poke that E10's programs use.
+-- the library has not yet, C strings, until M16c writes Foreign.C.String.
+-- Foreign.Ptr, Foreign.Storable and Foreign.Marshal.Alloc (M16a) and four
+-- of Foreign.C.Types's C types (M16b) are the library's, re-exported, with
+-- short names for a CInt's peek and poke that E10's programs use.
 
 module FfiSliver (
     module Foreign.Ptr, module Foreign.Storable, module Foreign.Marshal.Alloc,
@@ -24,6 +22,7 @@ import Data.Word (Word8, Word16, Word32, Word64)
 import Foreign.Ptr
 import Foreign.Storable
 import Foreign.Marshal.Alloc
+import Foreign.C.Types (CInt(..), CChar(..), CSize(..), CDouble(..))
 import qualified System.IO.Error (catch)
 
 -- ---- Core's primitives (CorePrimFfi) ----
@@ -36,70 +35,7 @@ ffi_poke_bytes :: Word64 -> Str -> IO ()
 liveResources :: IO Int
 liveResources = ffi_live
 
--- ---- Foreign.C.Types (28), for x86-64 ----
-
-newtype CInt    = CInt Int32
-newtype CChar   = CChar Int8
-newtype CSize   = CSize Word64
-newtype CDouble = CDouble Double
-
 type CString = Ptr CChar
-
-instance Eq CInt where
-  CInt a == CInt b = a == b
-instance Ord CInt where
-  compare (CInt a) (CInt b) = compare a b
-instance Show CInt where
-  showsPrec p (CInt n) = showsPrec p n
-instance Num CInt where
-  CInt a + CInt b = CInt (a + b)
-  CInt a - CInt b = CInt (a - b)
-  CInt a * CInt b = CInt (a * b)
-  negate (CInt a) = CInt (negate a)
-  abs (CInt a) = CInt (abs a)
-  signum (CInt a) = CInt (signum a)
-  fromInteger n = CInt (fromInteger n)
-instance Storable CInt where
-  sizeOf _ = 4
-  alignment _ = 4
-  peekElemOff p i = peekElemOff (castPtr p) i >>= \n -> return (CInt n)
-  pokeElemOff p i (CInt n) = pokeElemOff (castPtr p) i n
-
-instance Eq CChar where
-  CChar a == CChar b = a == b
-instance Show CChar where
-  showsPrec p (CChar n) = showsPrec p n
-instance Storable CChar where
-  sizeOf _ = 1
-  alignment _ = 1
-  peekElemOff p i = peekElemOff (castPtr p) i >>= \n -> return (CChar n)
-  pokeElemOff p i (CChar n) = pokeElemOff (castPtr p) i n
-
-instance Eq CSize where
-  CSize a == CSize b = a == b
-instance Show CSize where
-  showsPrec p (CSize n) = showsPrec p n
-instance Num CSize where
-  CSize a + CSize b = CSize (a + b)
-  CSize a - CSize b = CSize (a - b)
-  CSize a * CSize b = CSize (a * b)
-  negate (CSize a) = CSize (negate a)
-  abs (CSize a) = CSize (abs a)
-  signum (CSize a) = CSize (signum a)
-  fromInteger n = CSize (fromInteger n)
-
-instance Eq CDouble where
-  CDouble a == CDouble b = a == b
-instance Show CDouble where
-  showsPrec p (CDouble d) = showsPrec p d
-instance Num CDouble where
-  CDouble a + CDouble b = CDouble (a + b)
-  CDouble a - CDouble b = CDouble (a - b)
-  CDouble a * CDouble b = CDouble (a * b)
-  negate (CDouble a) = CDouble (negate a)
-  abs (CDouble a) = CDouble (abs a)
-  signum (CDouble a) = CDouble (signum a)
-  fromInteger n = CDouble (fromInteger n)
 
 peekCInt :: Ptr CInt -> IO CInt
 peekCInt = peek

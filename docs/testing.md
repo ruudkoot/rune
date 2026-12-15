@@ -2750,11 +2750,10 @@ tier `check`, where `rhc` and `ffi-runtime` are; pending, as the 2010
 suites' programs are, until `bin/rhc` checks a 2010 Main). Each program is compiled
 with `--language=haskell2010` over a farm of `share/rhc` with
 `tests/hs/ffi/share` laid over it: a test's sliver of Foreign.*
-(`FfiSliver`, E10's prototype's), C's types as newtypes of `Data.Int`'s
-and `Data.Word`'s with their `Storable` instances, and C's strings, which
-M16b and M16c replace, over the library's `Foreign.Ptr`,
-`Foreign.Storable` and `Foreign.Marshal.Alloc` (M16a), which it
-re-exports. `hs/ffi/programs/NAME` compiles each program of
+(`FfiSliver`, E10's prototype's), C's strings, which M16c replaces, over
+the library's `Foreign.Ptr`, `Foreign.Storable` and
+`Foreign.Marshal.Alloc` (M16a) and four of `Foreign.C.Types`'s types
+(M16b), which it re-exports. `hs/ffi/programs/NAME` compiles each program of
 `tests/hs/ffi/programs`, a directory with its `Main.hs` and modules, in
 each of its ways, the lines of its `ways` or `-O0`, `-O1`, `-O2`, `-O1
 --target=stack`, `units -O1` (a unit at a time into a store of its own)
@@ -2775,7 +2774,9 @@ after a call that Rune refuses; the basic types E10 had not, `Bool`,
 callback's 64-bit and pointer arguments and results (`Wide`); `Gaps`'
 pointers as addresses, their order, difference and alignment, and one
 read from memory (`environ`); and a peek a gigabyte past `getenv`'s
-string, a segmentation fault, status 139 (`FarPeek`).
+string, a segmentation fault, status 139 (`FarPeek`); and chapter 8's
+examples, `strlen` with its `CSize` and `sin` over `CDouble`, imported as
+the chapter writes them (`Report8`).
 `hs/ffi/refused/NAME` compiles each program of
 `tests/hs/ffi/refused` a unit at a time and `--whole`: both print its
 `expected`, a refusal (8.4.2's types and visibility across units, 8.5.1's
@@ -2785,7 +2786,20 @@ compiled over `share/rhc` alone, without the sliver (none is, since M16a
 passes `Int64` and `Word64`). `hs/ffi/cost` holds a pure
 import's call at `-O2`, over Haskell's own `abs`, to E10's marginal
 figures under `bin/runevm --count`: 146.6 instructions, 344 bytes and 19
-objects a call. Chapter 8's rows have programs of their own in
+objects a call. `hs/ffi/profiles/*` holds `--ffi-profile` (M16b;
+[rhc.md](rhc.md), *C types and profiles*): `profiles/sizes/P` runs
+`tests/hs/ffi/profiles/Sizes` on Core's interpreter under each profile P,
+each C type's size, alignment, signedness and bounds and `Storable`'s
+that differ between targets, held to `ffi/targets`'s facts of P's layout
+and to the layout's `LAYOUT.expected`, `native`'s layout found by the
+runner from the host's facts and `ffi/targets` (where none is, rhc must
+refuse by name); `profiles/snapshot` compiles `Plain`, of no Foreign.*,
+with no store under no profile named, `native`, `linux32` and `ppc64`,
+every unit of the library taken from the snapshot and the bytes the same
+each time, and `--ffi-profile=sparc` refused; `profiles/store` compiles
+`Sizes` into one store under `native`, `linux32` and `windows64` in turn,
+twice, each compile's bytes its profile's with no store, every unit taken
+the second time round, and two layouts' bytes different. Chapter 8's rows have programs of their own in
 `tests/hs2010` (`ffi.*`), over the Prelude's types, `Foreign.Ptr`'s and
 `Data.Int`'s and `Data.Word`'s, `Int64` and `Word64` among them
 (`ffi.type.basic_intn`), and 10.5's
@@ -2797,7 +2811,11 @@ D28, which their `how` says. M16a's library rows, `Foreign.Ptr`'s,
 of `tests/hs2010/lang` (`lib.foreignptr.plusptr_addresses`,
 `lib.foreignstorable.peek_instances`,
 `lib.foreignmarshalalloc.malloc_blocks`) and one of `accept` for their
-exports (`lib.foreignptr.export.ptr_imported`).
+exports (`lib.foreignptr.export.ptr_imported`). M16b's, `Foreign.C.Types`'s
+301 and its types' 23 `Storable` and 19 `Bits` rows, have two
+(`lib.foreignctypes.inst.integralcint_every` and
+`lib.foreignctypes.inst.realfloatcdouble_numeric`), whose lines hold under
+every profile.
 
 ## rprolog's tests
 

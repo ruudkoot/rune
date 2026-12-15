@@ -261,6 +261,7 @@ of them is a bug of rhc's.
 |---|---|
 | `--share DIR` | where the libraries are, `DIR/haskell98` and `DIR/haskell2010`, and the runtime layer both take, `DIR/runtime` (`bin/rhc` gives it) |
 | `--foreign-library NAME` | a library a foreign import's symbol is looked for in, after the program's own namespace, by the name the system opens it by (`libz.so.1`); given again, in order (the haskell2010 roadmap's D27). A unit's configuration in the store holds them |
+| `--ffi-profile=P` | the C ABI of Haskell 2010's `Foreign.C.Types` and of `Foreign.Storable`'s pointers: `native`, the host's (the default), or one of Rune's targets, `linux32`, `windows32`, `windows64`, `aarch64` or `ppc64` (*C types and profiles*, below) |
 | `--library-modules` | print the modules a program may import of the library `--language` selects, which make's snapshot imports |
 | `--snapshot DIR` | the store the library's units are taken from, read only (`bin/rhc` gives it) |
 | `--whole` | read, check and desugar the library too, not take it from the snapshot |
@@ -863,7 +864,9 @@ two modules the Report does not have, `Data.String`, OverloadedStrings'
 class (M22), and `Data.Kind`, whose `Type` is the kind of types (M19). The
 `Foreign` modules are that roadmap's M16: its M16a brings `Foreign.Ptr`,
 `Foreign.Storable` and `Foreign.Marshal.Alloc` (*Pointers and memory*,
-below), and M16b to M16d the rest. The snapshot holds its units
+below), its M16b `Foreign.C.Types` (*C types and profiles*, below), and
+M16c and M16d the rest; a program imports them, and the snapshot holds
+none of them, since their units are a profile's. The snapshot holds its units
 beside 98's (*The snapshot*, above), so a 2010 program takes them as a 98
 program takes 98's. Its `Data.Char` is Unicode's: `generalCategory` and the
 predicates over it, and `isSpace` Unicode's White_Space property (D26). The
@@ -932,10 +935,75 @@ that was given it returned (an `on_exit` handler) or from a signal handler,
 does not run Haskell: Rune refuses the entry and C sees the failure value
 (D31's B; `ffi.ccall.wrapper.run`, a deviation on the ground "ambiguous").
 Of Foreign.*'s modules, the Report's chapters 24 to 37, the roadmap's M16a
-brings `Foreign.Ptr`, `Foreign.Storable` and `Foreign.Marshal.Alloc`;
-`Foreign.C.Types` and the rest are its M16b to M16d. Until M16b's profiles
-(`--ffi-profile`), rhc assumes a target of 64-bit pointers and `long`s,
-x86-64's and AArch64's.
+brings `Foreign.Ptr`, `Foreign.Storable` and `Foreign.Marshal.Alloc`, its
+M16b `Foreign.C.Types` (*C types and profiles*, below); the rest are its
+M16c and M16d.
+
+## C types and profiles
+
+`Foreign.C.Types` has the 26 types of the Report's chapter 28, each C type
+a newtype of the type of `Data.Int` or `Data.Word` of its width and
+signedness on the target, or of `Float` or `Double`, with every instance
+28 lists derived from its representation's by GeneralizedNewtypeDeriving,
+as base derives them, `Show` and `Read` among them, so that `show (CInt 5)`
+is `5`; `CFile`, `CFpos` and `CJmpBuf` have no instance and are only the
+targets of pointers. The constructors are exported, where 28's export list
+names the types alone and base 4.3 exports them abstractly: 8.4.2 says the
+module follows the convention of not exporting its newtypes abstractly
+(T10:6911-6912), its list says otherwise, and the chapter's own examples,
+`strlen`'s `CSize` and `sin` over `CDouble`, are marshallable only with
+them (the roadmap's ruling on Foreign.C.Types, on the ground
+"contradictory"; `tests/hs/ffi/programs/Report8`).
+
+The widths that differ between targets are a profile's, which
+`--ffi-profile=P` names (the roadmap's M16b): Rune's targets'
+(`docs/ffi/layout.md`), each one of `ffi/targets`'s layouts.
+
+| Profile | Layout | `long` | pointer, `size_t` | `char` | `wchar_t` | `time_t` | 64-bit alignment |
+|---|---|---|---|---|---|---|---|
+| `native` on x86-64 Linux | `linux-x86_64` | 64 | 64 | signed | `int` | 64 | 8 |
+| `linux32` | `linux-x86` | 32 | 32 | signed | `int` | 32 | 4 |
+| `windows32` | `windows-x86` | 32 | 32 | signed | `unsigned short` | 64 | 8 |
+| `windows64` | `windows-x86_64` | 32 | 64 | signed | `unsigned short` | 64 | 8 |
+| `aarch64` | `linux-aarch64` | 64 | 64 | unsigned | `unsigned int` | 64 | 8 |
+| `ppc64` | `linux-ppc64` | 64 | 64 | unsigned | `int` | 64 | 8 |
+
+`CLong` and `CULong`, `CPtrdiff`, `CSize`, `CIntPtr` and `CUIntPtr`,
+`CChar`, `CWchar`, `CClock` and `CTime` are the profile's; a pointer's size,
+`Ptr`'s, `FunPtr`'s, `IntPtr`'s and `WordPtr`'s, and `Show`'s digits of a
+pointer, two to a byte; and the alignment of a 64-bit integer and of a
+`double`, which 32-bit x86 Linux puts at 4 in a struct. The rest are the same
+on every target: `short` 16 bits, `int` and `sig_atomic_t` 32, `long long`
+and `intmax_t` 64, `float` and `double` IEEE's. Each profile is a module of
+rhc's, `ForeignProfile`, in `share/rhc/ffi/LAYOUT`, which a program cannot
+import, of the representations and sizes: its facts are clang's predefined
+types for the target, `ffi/targets`'s alignments and the C library's
+`clock_t` and `time_t` (glibc's `long`; MSVC's `long` and its 64-bit
+`__time64_t`), and `hs/ffi/profiles` holds each profile's sizes,
+signedness and bounds to `ffi/targets`'s facts.
+
+`native` is the layout whose facts the host's C has (`RuneForeign.abiFacts`:
+the architecture, `char`'s signedness and the sizes of C's scalar types);
+on a host whose facts are no layout's, a program that imports a module of
+`Foreign.*`, each of which reaches `ForeignProfile`, is refused, naming
+`--ffi-profile=P`, and a program that imports none compiles as anywhere.
+A host's `time_t` and `clock_t` are taken as its layout's, Linux's or
+Windows': rhc reads no system's headers.
+
+**An `.rbc` carries no target.** Its header names the instruction set (its
+fingerprint) and nothing of C: the sizes a program's units were compiled
+with are in its code, the profile's, and the VM that runs it does C's
+memory and calls at its own C's widths. So a program that uses C types runs
+as C does only on a VM of its profile's C: `Ptr`'s `peek` reads a pointer
+of the VM's width at the profile's stride. A program that imports no
+`Foreign.*` module is the same bytes under every profile.
+
+No unit's configuration in the store names the profile: the text of the
+profile's `ForeignProfile` is what keys the units that read it, so a
+library unit that does not reach it is the same under every profile, and
+bin/rhc's snapshot, which holds no `Foreign.*` module, serves every profile
+(`hs/ffi/profiles/snapshot`); one store holds the units of several profiles
+side by side (`hs/ffi/profiles/store`).
 
 ## Pointers and memory
 
@@ -945,8 +1013,10 @@ roadmap's M16 and D29). A pointer C returns, a pointer a callback is given,
 the address of a `&` import and a pointer read from memory, as `environ`'s
 strings, are addresses alike, and `Foreign.Ptr`'s arithmetic is the
 address's: `plusPtr`, `minusPtr`, `alignPtr`, the order of `Ord`, and
-`Show`'s sixteen hex digits, `0x0000000000001000`, as GHC's. `IntPtr` and
-`WordPtr` are newtypes of `Int64` and `Word64`, with base's instances.
+`Show`'s hex digits, two to each byte of a pointer, `0x0000000000001000` on
+a 64-bit profile, as GHC's. `IntPtr` and `WordPtr` are newtypes of `Int64`
+and `Word64` where a pointer is 64 bits and of `Int32` and `Word32` where it
+is 32, the profile's, with base's instances.
 
 `Foreign.Storable`'s `peek` and `poke` read and write at an address through
 D29's primitives, which refuse an address in the null page (below 4096),
@@ -957,10 +1027,13 @@ nothing of an allocation's extent, so a peek past an allocation's end reads
 what C would read there, and one far past it faults as C would:
 `tests/hs/ffi/programs/FarPeek`, a peek a gigabyte past `getenv`'s string,
 ends in a segmentation fault, status 139. The Report leaves both undefined
-(35, 37). The instances are base's on x86-64, each aligned to its size: the
-Prelude's `Bool` (4 bytes, an `int`), `Char` (4), `Int` (8), `Word` (8),
-`Float` (4) and `Double` (8); `Int8` to `Int64` and `Word8` to `Word64`;
-`Ptr`, `FunPtr`, `IntPtr` and `WordPtr` (8). An `Int` and a `Word` are 63
+(35, 37). The instances are base's on the profile's target, each aligned
+to its size but where the profile says otherwise: the Prelude's `Bool` (4
+bytes, an `int`), `Char` (4), `Int` (8), `Word` (8), `Float` (4) and
+`Double` (8); `Int8` to `Int64` and `Word8` to `Word64`; `Ptr`, `FunPtr`,
+`IntPtr` and `WordPtr` (a pointer's size); a 64-bit integer's and a
+`Double`'s alignment 4 under `linux32`; and the C types', their
+representations'. An `Int` and a `Word` are 63
 bits (D21, D22) stored in 8 bytes: a peek of 64 stored bits wraps modulo
 2^63, as `Int`'s arithmetic does, and a poke writes the 63-bit value
 sign-extended to 64 bits (zero-extended for `Word`), so that a poke then a
