@@ -107,8 +107,14 @@ struct
      one ("HM01", "desugaring",
           "a match's clauses tried last first: the Report's top-to-bottom order reversed, in either order of matching (3.17.2, 4.4.3.1)",
           "match.sml",
-          "      Report => report (env, occs, List.map #1 rows, failure)\n    | Sestoft => sestoft (env, occs, rows, failure)",
-          "      Report => report (env, occs, List.rev (List.map #1 rows), failure)\n    | Sestoft => sestoft (env, occs, List.rev rows, failure)",
+          "      Report => report (env, occs, List.map #1 rows, failure)\n" ^
+          "    | Sestoft =>\n" ^
+          "        if List.exists (fn ((ps, _), _) => List.exists existential ps) rows then report (env, occs, List.map #1 rows, failure)\n" ^
+          "        else sestoft (env, occs, rows, failure)",
+          "      Report => report (env, occs, List.rev (List.map #1 rows), failure)\n" ^
+          "    | Sestoft =>\n" ^
+          "        if List.exists (fn ((ps, _), _) => List.exists existential ps) rows then report (env, occs, List.rev (List.map #1 rows), failure)\n" ^
+          "        else sestoft (env, occs, List.rev rows, failure)",
           ["hs/desugar/report/order", "hs/desugar/report/guards", "hs/desugar/report/patterns"]),
      one ("HM02", "desugaring", "~p made strict: an irrefutable pattern matched at once (3.17.2's 4, 3.17.3's rule (d))",
           "match.sml", "    | A.PLazy q =>\n        if lazy q then", "    | A.PLazy q =>\n        if true then",
