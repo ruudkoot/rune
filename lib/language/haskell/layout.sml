@@ -22,8 +22,6 @@ struct
   val pendBol = ref false
   (* the } of an empty block is owed *)
   val pendClose = ref false
-  (* a multi-way `if`'s context is owed at its first `|` *)
-  val pendIf = ref false
   val stop = ref 0
   (* whether `\case` and `\cases` open a block (LambdaCase) *)
   val lambdaCase = ref false
@@ -94,8 +92,18 @@ struct
              | T.DO => opener ()
              | T.QDO _ => opener ()
              (* GHC's layout_if: a context at the `|` of `if |`, which
-                its guards' lines at its column continue *)
-             | T.IF => if !multiWayIf andalso next = T.BAR then pendIf := true else pendBol := first
+                its guards' lines at its column continue, opened here, so
+                that fetch tests nothing more for it; where the `|` begins a
+                line at or left of the context it is in, a program GHC
+                refuses, it is read as any such token, which ends the `if` *)
+             | T.IF =>
+                 if !multiWayIf andalso next = T.BAR then
+                   let val n = #column (item (!idx))
+                   in
+                     if n > (case !ctx of m :: _ => colOf m | [] => 0) then ctx := ~n :: !ctx
+                     else pendBol := first
+                   end
+                 else pendBol := first
              | T.CASE => lambdaOpener ()
              | T.VARID "cases" => lambdaOpener ()
              | _ => pendBol := first
@@ -130,26 +138,18 @@ struct
       (pendClose := false;
        (case #token (item (!idx)) of T.EOF => () | _ => pendBol := true);
        setVirtual T.VRBRACE)
-    else if !pendIf then
-      let
-        val () = pendIf := false
-        val n = #column (item (!idx))
-      in
-        (* the guards' context, where the `|` is right of the one it is
-           in; otherwise it begins a line at or left of that context, a
-           program GHC refuses, and the `|` is read as any such token,
-           which ends the `if` *)
-        if n > (case !ctx of m :: _ => colOf m | [] => 0) then (ctx := ~n :: !ctx; rawNext ())
-        else (pendBol := #first (item (!idx)); fetch ())
-      end
     else if !pendBol then
       (case !ctx of
          m :: ms =>
            let val n = #column (item (!idx))
            in
-             if n = colOf m then (pendBol := false; if m < 0 then rawNext () else setVirtual T.VSEMI)
-             else if n < colOf m then (ctx := ms; setVirtual T.VRBRACE)
-             else (pendBol := false; rawNext ())
+             (* a context's own column first, as the Report's L; a
+                multi-way `if`'s, negated, after: a line at its column goes
+                on with the guard before it, with no `;` *)
+             if n = m then (pendBol := false; setVirtual T.VSEMI)
+             else if n < m then (ctx := ms; setVirtual T.VRBRACE)
+             else if m >= 0 orelse n >= ~m then (pendBol := false; rawNext ())
+             else (ctx := ms; setVirtual T.VRBRACE)
            end
        | [] => (pendBol := false; rawNext ()))
     else rawNext ()
@@ -181,23 +181,22 @@ struct
 
   type mark =
     {idx : int, ctx : int list, current : T.token, curIdx : int, pendOpen : bool,
-     pendBol : bool, pendClose : bool, pendIf : bool, stop : int}
+     pendBol : bool, pendClose : bool, stop : int}
 
   fun save () : mark =
     {idx = !idx, ctx = !ctx, current = !current, curIdx = !curIdx, pendOpen = !pendOpen,
-     pendBol = !pendBol, pendClose = !pendClose, pendIf = !pendIf, stop = !stop}
+     pendBol = !pendBol, pendClose = !pendClose, stop = !stop}
 
   fun restore (m : mark) =
     (idx := #idx m; ctx := #ctx m; current := #current m; curIdx := #curIdx m;
-     pendOpen := #pendOpen m; pendBol := #pendBol m; pendClose := #pendClose m; pendIf := #pendIf m;
-     stop := #stop m)
+     pendOpen := #pendOpen m; pendBol := #pendBol m; pendClose := #pendClose m; stop := #stop m)
 
   fun start (f, v, language) =
     (file := f; toks := v; lambdaCase := HsLanguage.has (language, HsLanguage.LambdaCase);
      multiWayIf := HsLanguage.has (language, HsLanguage.MultiWayIf);
      nondecreasing := HsLanguage.has (language, HsLanguage.NondecreasingIndentation);
      idx := 0; ctx := []; current := T.EOF; curIdx := 0;
-     pendOpen := false; pendBol := false; pendClose := false; pendIf := false; stop := 0;
+     pendOpen := false; pendBol := false; pendClose := false; stop := 0;
      case #token (item 0) of
        T.LBRACE => ()
      | T.MODULE => ()
