@@ -9,6 +9,7 @@
 - `haskell98` (val): [HS_LIBRARY_NAMES](../sig/HS_LIBRARY_NAMES.md#val-haskell98)
 - `haskellForm` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-haskellform)
 - `here` (val): [HS_LAYOUT](../sig/HS_LAYOUT.md#val-here)
+- `HexFloatLiterals` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-hexfloatliterals)
 - `HierarchicalModules` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-hierarchicalmodules)
 - `hint` (val): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#val-hint)
 - `homeOf` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-homeof)

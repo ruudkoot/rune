@@ -9,6 +9,8 @@
 - `nameOfKey` (val): [HS_TYPES](../sig/HS_TYPES.md#val-nameofkey)
 - `names` (val): [HS_DS_CORE](../sig/HS_DS_CORE.md#val-names), [HS_LANGUAGE](../sig/HS_LANGUAGE.md#val-names)
 - `nameText` (val): [HS_AST](../sig/HS_AST.md#val-nametext)
+- `NegativeLiterals` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-negativeliterals)
+- `negativeZero` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-negativezero)
 - `newKind` (val): [HS_TYPES](../sig/HS_TYPES.md#val-newkind)
 - `newMeta` (val): [HS_TYPES](../sig/HS_TYPES.md#val-newmeta)
 - `NewS` (con): [HS_DS_CORE](../sig/HS_DS_CORE.md#con-news)
@@ -17,10 +19,13 @@
 - `nextTight` (val): [HS_LAYOUT](../sig/HS_LAYOUT.md#val-nexttight)
 - `noAnn` (val): [HS_AST](../sig/HS_AST.md#val-noann)
 - `node` (val): [HS_EVIDENCE](../sig/HS_EVIDENCE.md#val-node)
+- `NondecreasingIndentation` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-nondecreasingindentation)
 - `noSpan` (val): [HS_SOURCE](../sig/HS_SOURCE.md#val-nospan)
 - `NotSupported` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-notsupported)
 - `NPlusKPatterns` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-npluskpatterns)
 - `numberFrom` (val): [HS_INFER](../sig/HS_INFER.md#val-numberfrom), [HS_TYPES](../sig/HS_TYPES.md#val-numberfrom)
+- `NumDecimals` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-numdecimals)
+- `NumericUnderscores` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-numericunderscores)
 
 ---
 

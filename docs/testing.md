@@ -2334,6 +2334,16 @@ several types, through exports and re-exports, an update told by its fields, and
 its constructor's type; a field without its selector, beside a value of its name, and NoFieldSelectors' probe, the
 Report's selector (`fieldselectors.on`) against GHC's refusal (`nofieldselectors.selector`); and from the extension
 corpus GHC's rn065 and T24381.
+The lexer's and layout's names (M19d: `binaryliterals.*`, `hexfloatliterals.*`, `numericunderscores.*`,
+`negativeliterals.*`, `lexicalnegation.*`, `multilinestrings.*`, `unicodesyntax.*`, `numdecimals.*` and
+`nondecreasingindentation.*`) each have D36's probe both ways, the Report's reading of a valid program off and the
+name's on (`*.off`, `*.on`), and GHC's own tests of the name where it has them (`*.ghc`: BinaryLiterals1,
+HexFloatLiterals, NumericUnderscores0, LexNegLit; `multilinestrings` GHC 9.14.1's MultilineStrings, judged from its
+source, as 9.4.7 has no MultilineStrings); the extension corpus's Unicode.hs of haskell-src-exts, accepted
+(`unicodesyntax.hse`), and its UnicodeSyntax.hs, accepted with ExplicitForAll and refused at its `∀` without
+(`unicodesyntax.hsesyntax`, `unicodesyntax.hse`); `∀` as `forall` (`unicodesyntax.forall`); a negative literal of
+zero (`negativeliterals.zero`), NumDecimals' typing and its bounds, and the lexer's refusals: `∀` without
+ExplicitForAll and `⊸`, an unterminated multiline string and a tab inside one.
 
 ## rhc's Core
 

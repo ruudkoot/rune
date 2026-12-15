@@ -87,6 +87,7 @@ struct
     | ETupleSec of exp option list
     | EParComp of exp * stmt list list
     | EPostfixSec of exp * qop
+    | EPrefixNeg of exp
     | EPun
     | ERecWild
     | ETyApp of exp * ty option

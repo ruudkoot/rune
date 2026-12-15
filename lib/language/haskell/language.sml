@@ -5,6 +5,7 @@ struct
 
   datatype feature =
       AllowAmbiguousTypes
+    | BinaryLiterals
     | BlockArguments
     | ConstrainedClassMethods
     | Cpp
@@ -28,16 +29,23 @@ struct
     | FunctionalDependencies
     | GADTSyntax
     | GeneralizedNewtypeDeriving
+    | HexFloatLiterals
     | HierarchicalModules
     | ImportQualifiedPost
     | InstanceSigs
     | KindSignatures
     | LambdaCase
+    | LexicalNegation
     | MonoLocalBinds
     | MonomorphismRestriction
     | MultiParamTypeClasses
+    | MultilineStrings
     | NPlusKPatterns
     | NamedFieldPuns
+    | NegativeLiterals
+    | NondecreasingIndentation
+    | NumDecimals
+    | NumericUnderscores
     | OverlappingInstances
     | OverloadedStrings
     | ParallelListComp
@@ -54,6 +62,7 @@ struct
     | TypeApplications
     | TypeSynonymInstances
     | UndecidableInstances
+    | UnicodeSyntax
 
   datatype step = On of feature | Off of feature | Written of bool * string
 
@@ -69,6 +78,7 @@ struct
   fun featureName f =
     case f of
       AllowAmbiguousTypes => "AllowAmbiguousTypes"
+    | BinaryLiterals => "BinaryLiterals"
     | BlockArguments => "BlockArguments"
     | ConstrainedClassMethods => "ConstrainedClassMethods"
     | Cpp => "Cpp"
@@ -92,16 +102,23 @@ struct
     | FunctionalDependencies => "FunctionalDependencies"
     | GADTSyntax => "GADTSyntax"
     | GeneralizedNewtypeDeriving => "GeneralizedNewtypeDeriving"
+    | HexFloatLiterals => "HexFloatLiterals"
     | HierarchicalModules => "HierarchicalModules"
     | ImportQualifiedPost => "ImportQualifiedPost"
     | InstanceSigs => "InstanceSigs"
     | KindSignatures => "KindSignatures"
     | LambdaCase => "LambdaCase"
+    | LexicalNegation => "LexicalNegation"
     | MonoLocalBinds => "MonoLocalBinds"
     | MonomorphismRestriction => "MonomorphismRestriction"
     | MultiParamTypeClasses => "MultiParamTypeClasses"
+    | MultilineStrings => "MultilineStrings"
     | NPlusKPatterns => "NPlusKPatterns"
     | NamedFieldPuns => "NamedFieldPuns"
+    | NegativeLiterals => "NegativeLiterals"
+    | NondecreasingIndentation => "NondecreasingIndentation"
+    | NumDecimals => "NumDecimals"
+    | NumericUnderscores => "NumericUnderscores"
     | OverlappingInstances => "OverlappingInstances"
     | OverloadedStrings => "OverloadedStrings"
     | ParallelListComp => "ParallelListComp"
@@ -118,6 +135,7 @@ struct
     | TypeApplications => "TypeApplications"
     | TypeSynonymInstances => "TypeSynonymInstances"
     | UndecidableInstances => "UndecidableInstances"
+    | UnicodeSyntax => "UnicodeSyntax"
 
   fun editionName Haskell98 = "Haskell98"
     | editionName Haskell2010 = "Haskell2010"
@@ -139,16 +157,18 @@ struct
   (* every feature, in order of its name: the canonical order *)
   val all =
     let
-      val fs = [AllowAmbiguousTypes, BlockArguments, ConstrainedClassMethods, Cpp, CycleDefaultScc, DatatypeContexts,
-                DefaultSignatures, DeriveAnyClass, DeriveFunctor, DerivingStrategies, DerivingVia,
+      val fs = [AllowAmbiguousTypes, BinaryLiterals, BlockArguments, ConstrainedClassMethods, Cpp, CycleDefaultScc,
+                DatatypeContexts, DefaultSignatures, DeriveAnyClass, DeriveFunctor, DerivingStrategies, DerivingVia,
                 DisambiguateRecordFields, DoAndIfThenElse, DuplicateRecordFields, EmptyDataDecls, EmptyDataDeriving,
                 ExplicitForAll, FieldSelectors, FlexibleContexts, FlexibleInstances, ForeignFunctionInterface,
-                FunctionalDependencies, GADTSyntax, GeneralizedNewtypeDeriving, HierarchicalModules,
-                ImportQualifiedPost, InstanceSigs, KindSignatures, LambdaCase, MonoLocalBinds, MonomorphismRestriction,
-                MultiParamTypeClasses, NPlusKPatterns, NamedFieldPuns, OverlappingInstances, OverloadedStrings,
-                ParallelListComp, PatternGuards, PostfixOperators, RecordWildCards, RelaxedPolyRec, ScopedTypeVariables,
-                ShebangLine, StandaloneDeriving, StarIsType, TraditionalRecordSyntax, TupleSections, TypeApplications,
-                TypeSynonymInstances, UndecidableInstances]
+                FunctionalDependencies, GADTSyntax, GeneralizedNewtypeDeriving, HexFloatLiterals, HierarchicalModules,
+                ImportQualifiedPost, InstanceSigs, KindSignatures, LambdaCase, LexicalNegation, MonoLocalBinds,
+                MonomorphismRestriction, MultiParamTypeClasses,
+                MultilineStrings, NPlusKPatterns, NamedFieldPuns, NegativeLiterals, NondecreasingIndentation,
+                NumDecimals, NumericUnderscores, OverlappingInstances, OverloadedStrings, ParallelListComp,
+                PatternGuards, PostfixOperators, RecordWildCards, RelaxedPolyRec, ScopedTypeVariables, ShebangLine,
+                StandaloneDeriving, StarIsType, TraditionalRecordSyntax, TupleSections, TypeApplications,
+                TypeSynonymInstances, UndecidableInstances, UnicodeSyntax]
       fun insert (f, []) = [f]
         | insert (f, g :: gs) = if String.< (featureName f, featureName g) then f :: g :: gs else g :: insert (f, gs)
     in
@@ -182,7 +202,7 @@ struct
      row ("Arrows", U, U, [], NONE),
      row ("AutoDeriveTypeable", I, U, [(true, "DeriveDataTypeable")], SOME (OnForm, "")),
      row ("BangPatterns", U, U, [], NONE),
-     row ("BinaryLiterals", U, U, [], NONE),
+     row ("BinaryLiterals", S, S, [], NONE),
      row ("BlockArguments", S, S, [], NONE),
      row ("CApiFFI", U, U, [], NONE),
      alias ("CPP", "Cpp", S, S, [], NONE),
@@ -225,7 +245,7 @@ struct
      row ("GHCForeignImportPrim", U, U, [], NONE),
      alias ("GeneralisedNewtypeDeriving", "GeneralizedNewtypeDeriving", S, S, [], NONE),
      row ("GeneralizedNewtypeDeriving", S, S, [], NONE),
-     row ("HexFloatLiterals", U, U, [], NONE),
+     row ("HexFloatLiterals", S, S, [], NONE),
      row ("ImplicitParams", U, U, [], NONE),
      row ("ImplicitPrelude", S, U, [], NONE),
      row ("ImplicitStagePersistence", I, U, [], NONE),
@@ -237,7 +257,7 @@ struct
      row ("JavaScriptFFI", U, I, [(true, "InterruptibleFFI")], NONE),
      row ("KindSignatures", S, S, [], NONE),
      row ("LambdaCase", S, S, [], NONE),
-     row ("LexicalNegation", U, U, [], NONE),
+     row ("LexicalNegation", S, S, [], NONE),
      row ("LiberalTypeSynonyms", U, U, [(true, "ExplicitForAll")], NONE),
      row ("LinearTypes", U, U, [(true, "MonoLocalBinds")], NONE),
      row ("ListTuplePuns", U, U, [], NONE),
@@ -247,16 +267,16 @@ struct
      row ("MonomorphismRestriction", S, S, [], NONE),
      row ("MultiParamTypeClasses", S, S, [(true, "ConstrainedClassMethods")], NONE),
      row ("MultiWayIf", U, U, [], NONE),
-     row ("MultilineStrings", U, U, [], NONE),
+     row ("MultilineStrings", S, S, [], NONE),
      row ("NPlusKPatterns", S, S, [], NONE),
      row ("NamedDefaults", U, U, [], NONE),
      row ("NamedFieldPuns", S, S, [], NONE),
      row ("NamedWildCards", U, U, [], NONE),
-     row ("NegativeLiterals", U, U, [], NONE),
-     row ("NondecreasingIndentation", U, U, [], NONE),
+     row ("NegativeLiterals", S, S, [], NONE),
+     row ("NondecreasingIndentation", S, S, [], NONE),
      row ("NullaryTypeClasses", U, U, [], SOME (BothForms, "use MultiParamTypeClasses")),
-     row ("NumDecimals", U, U, [], NONE),
-     row ("NumericUnderscores", U, U, [], NONE),
+     row ("NumDecimals", S, S, [], NONE),
+     row ("NumericUnderscores", S, S, [], NONE),
      row ("OrPatterns", U, U, [], NONE),
      row ("OverlappingInstances", S, S, [], SOME (BothForms, "")),
      row ("OverloadedLabels", U, U, [], NONE),
@@ -314,7 +334,7 @@ struct
      row ("UnboxedTuples", U, U, [(true, "UnboxedSums")], NONE),
      row ("UndecidableInstances", S, S, [], NONE),
      row ("UndecidableSuperClasses", U, U, [], NONE),
-     row ("UnicodeSyntax", U, U, [], NONE),
+     row ("UnicodeSyntax", S, S, [], NONE),
      row ("UnliftedDatatypes", U, U, [(true, "DataKinds"), (true, "StandaloneKindSignatures")], NONE),
      row ("UnliftedFFITypes", U, U, [], NONE),
      row ("UnliftedNewtypes", U, U, [], NONE),

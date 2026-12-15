@@ -134,6 +134,11 @@ struct
      for each file: what a feature allows is the module's own *)
   val language = ref (HsLanguage.ofEdition HsLanguage.Haskell98)
   fun on f = HsLanguage.has (!language, f)
+  (* the module's LexicalNegation, under which a `VARSYM "-"` is an
+     operator and never a negation, and its NumDecimals, which `literal`
+     reads: set with `language` *)
+  val lexicalNeg = ref false
+  val numDecimals = ref false
 
   (* a construct an extension would read, which a module lacking it leaves
      unread where it starts, so that the module's body ends there: the
@@ -370,6 +375,11 @@ struct
           if on HsLanguage.StarIsType then (advance (); A.K (ann s, A.KStar))
           else fail ("`*` in a kind, with StarIsType off: `*` is then an operator, and the kind of types has no "
                      ^ "other name here (no module has Data.Kind's `Type`)")
+      (* UnicodeSyntax's star, U+2605, which is `*` where StarIsType is on *)
+      | T.VARSYM "\226\152\133" =>
+          if not (on HsLanguage.UnicodeSyntax) then expected ("a kind, `*` or `k1 -> k2`", "")
+          else if on HsLanguage.StarIsType then (advance (); A.K (ann s, A.KStar))
+          else fail ("`\226\152\133` in a kind, with StarIsType off: it is then an operator, as `*` is")
       | T.LPAREN =>
           (advance ();
            let val k = kind ()
@@ -584,7 +594,26 @@ struct
     | T.UNDERSCORE => true | T.LPAREN => true | T.LBRACKET => true | T.TILDE => true
     | _ => false
 
-  fun isMinus t = case t of T.VARSYM "-" => true | _ => false
+  (* a `-` of 3.4's negation; under LexicalNegation only the lexer's
+     `PREFIXMINUS` is *)
+  fun isMinus t = case t of T.VARSYM "-" => not (!lexicalNeg) | _ => false
+
+  (* NumDecimals' integer of a floating literal's text: where its exponent,
+     less its fraction's digits, is -100 to 100 and its value integral, as
+     GHC's renamer has it (`GHC/Rename/Pat.hs`, generalizeOverLitVal) *)
+  fun numDecimal text =
+    let
+      val {negative, mantissa, exponent, binary} = T.floating text
+      val base = IntInf.fromInt (if binary then 2 else 10)
+      fun signed v = if negative then IntInf.~ v else v
+    in
+      if IntInf.< (exponent, IntInf.fromInt ~100) orelse IntInf.> (exponent, IntInf.fromInt 100) then NONE
+      else if IntInf.>= (exponent, IntInf.fromInt 0) then
+        SOME (signed (IntInf.* (mantissa, IntInf.pow (base, IntInf.toInt exponent))))
+      else
+        let val d = IntInf.pow (base, IntInf.toInt (IntInf.~ exponent))
+        in if IntInf.mod (mantissa, d) = IntInf.fromInt 0 then SOME (signed (IntInf.div (mantissa, d))) else NONE end
+    end
 
   fun literal ctx : A.lit =
     let
@@ -592,7 +621,10 @@ struct
       val l =
         case !cur of
           T.INTEGER (n, s) => A.LInt (n, s)
-        | T.FLOAT s => A.LFloat s
+        | T.FLOAT s =>
+            (case if !numDecimals then numDecimal s else NONE of
+               SOME n => A.LInt (n, s)
+             | NONE => A.LFloat s)
         | T.CHAR (c, s) => A.LChar (c, s)
         | T.STRING (cs, s) => A.LString (cs, s)
         | _ => expected ("a literal", ctx)
@@ -779,7 +811,7 @@ struct
         failAt (na, "in a pattern, the variable `" ^ name ^ "` applied to arguments: only a constructor can be")
     | A.PJux _ => failAt (sp, "in a pattern, arguments applied to something other than a constructor")
     | A.PSeq [A.PA (A.P (va, A.PVar v)), A.PO (A.VarOp (A.Name (pa, {qual = "", name = "+"}))),
-              A.PA (A.P (ka, A.PLit (k as A.Lit (_, A.LInt (kv, _)))))] =>
+              A.PA (A.P (ka, A.PLit (k as A.Lit (_, A.LInt (kv, ktext)))))] =>
         if not nk then failAt (sp, "an n+k pattern where only an atomic pattern or a constructor's may stand")
         (* Haskell 2010 removed them (its preface), and -XNoNPlusKPatterns turns them off *)
         else if not (on HsLanguage.NPlusKPatterns) then
@@ -789,7 +821,9 @@ struct
                               | HsLanguage.Haskell98 => "an n+k pattern, with NPlusKPatterns turned off",
                               HsLanguage.One "NPlusKPatterns"))
         (* 3.17.2's positive integer literal, over the grammar's integer (R15, as Hugs) *)
-        else if kv = IntInf.fromInt 0 then failAt (ka, "an n+k pattern's k is a positive integer literal (3.17.2), and 0 is not")
+        else if IntInf.<= (kv, IntInf.fromInt 0) then
+          failAt (ka, "an n+k pattern's k is a positive integer literal (3.17.2), and " ^
+                      (if kv = IntInf.fromInt 0 then "0" else ktext) ^ " is not")
         else A.P (absorb (sp, mergeToks (toksOf va, mergeToks (toksOf pa, toksOf ka))), A.PNPlusK (v, k))
     | A.PSeq items =>
         A.P (sp, A.PSeq (List.map
@@ -846,14 +880,14 @@ struct
     | T.INTEGER _ => true | T.FLOAT _ => true | T.CHAR _ => true | T.STRING _ => true
     | T.LPAREN => true | T.LBRACKET => true
     | T.LET => true | T.IF => true | T.CASE => true | T.DO => true | T.BACKSLASH => true
-    | T.VARSYM "-" => true
+    | T.VARSYM "-" => true | T.PREFIXMINUS => true
     | _ => false
 
   fun startsAexp t =
     case t of
       T.VARID _ => true | T.QVARID _ => true | T.CONID _ => true | T.QCONID _ => true
     | T.INTEGER _ => true | T.FLOAT _ => true | T.CHAR _ => true | T.STRING _ => true
-    | T.LPAREN => true | T.LBRACKET => true
+    | T.LPAREN => true | T.LBRACKET => true | T.PREFIXMINUS => true
     | _ => false
 
   fun startsDecl t =
@@ -1165,6 +1199,9 @@ struct
       | T.FLOAT _ => let val l = literal "" in mkE s (A.ELit l) end
       | T.CHAR _ => let val l = literal "" in mkE s (A.ELit l) end
       | T.STRING _ => let val l = literal "" in mkE s (A.ELit l) end
+      (* LexicalNegation's `-x`, tighter than any operator (GHC's
+         `PREFIX_MINUS aexp`) *)
+      | T.PREFIXMINUS => (advance (); let val e = aexp () in mkE s (A.EPrefixNeg e) end)
       | _ => expected ("an expression", "")
     end
 
@@ -1543,9 +1580,10 @@ struct
       val () = advance ()
       val prec =
         case !cur of
-          T.INTEGER (n, _) =>
-            if IntInf.> (n, IntInf.fromInt 9) then
-              fail ("the precedence `" ^ IntInf.toString n ^ "` in a fixity declaration, where a precedence is 0 to 9")
+          T.INTEGER (n, text) =>
+            if IntInf.> (n, IntInf.fromInt 9) orelse IntInf.< (n, IntInf.fromInt 0) then
+              fail ("the precedence `" ^ (if IntInf.< (n, IntInf.fromInt 0) then text else IntInf.toString n) ^
+                    "` in a fixity declaration, where a precedence is 0 to 9")
             else SOME (literal "")
         | _ => NONE
       fun oneOp () =
@@ -2511,6 +2549,8 @@ struct
   fun run ({lexer = {language = lang}, annotations} : options, f, items, traced) =
     (mode := annotations; file := (if f = "" then "<input>" else f);
      language := lang; dotted := HsLanguage.has (lang, HsLanguage.HierarchicalModules); leftOver := NONE;
+     lexicalNeg := HsLanguage.has (lang, HsLanguage.LexicalNegation);
+     numDecimals := HsLanguage.has (lang, HsLanguage.NumDecimals);
      seq := 0; pending := []; tracing := traced; trace := []; stopArrow := false; gadtOps := [];
      starts := (case annotations of Bare => Array.array (0, 0) | _ => Array.array (2 * Vector.length items + 64, 0));
      L.start (!file, items, lang);

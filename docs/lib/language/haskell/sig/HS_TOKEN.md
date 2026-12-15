@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 9 of 9 entries documented |
+| Documentation | 10 of 10 entries documented |
 | Tests | not listed |
 | Source | [lib/language/haskell/token\_sig.sml](../../../../../lib/language/haskell/token_sig.sml) |
 
@@ -57,6 +57,7 @@ sig
     | <a href="#con-infixl">INFIXL</a> | <a href="#con-infixr">INFIXR</a> | <a href="#con-instance">INSTANCE</a> | <a href="#con-let">LET</a> | <a href="#con-module">MODULE</a> | <a href="#con-newtype">NEWTYPE</a> | <a href="#con-of">OF</a> | <a href="#con-then">THEN</a> | <a href="#con-type">TYPE</a> | <a href="#con-where">WHERE</a>
     | <a href="#con-underscore">UNDERSCORE</a>
     | <a href="#con-foreign">FOREIGN</a>
+    | <a href="#con-prefixminus">PREFIXMINUS</a>
     | <a href="#con-vlbrace">VLBRACE</a>
     | <a href="#con-vsemi">VSEMI</a>
     | <a href="#con-vrbrace">VRBRACE</a>
@@ -79,6 +80,7 @@ sig
   val <a href="#val-show">show</a> : token -&gt; string
   val <a href="#val-describe">describe</a> : token -&gt; string
   val <a href="#val-plain">plain</a> : token -&gt; token
+  val <a href="#val-floating">floating</a> : string -&gt; {<a href="#fld-floating.negative">negative</a> : bool, <a href="#fld-floating.mantissa">mantissa</a> : IntInf.int, <a href="#fld-floating.exponent">exponent</a> : IntInf.int, <a href="#fld-floating.binary">binary</a> : bool}
 end
 </pre>
 
@@ -106,6 +108,7 @@ datatype token =
   | INFIXL | INFIXR | INSTANCE | LET | MODULE | NEWTYPE | OF | THEN | TYPE | WHERE
   | UNDERSCORE
   | FOREIGN
+  | PREFIXMINUS
   | VLBRACE
   | VSEMI
   | VRBRACE
@@ -172,6 +175,7 @@ keeps its value and its text as written.
 | <a name="con-where"></a>`WHERE` |  |  |
 | <a name="con-underscore"></a>`UNDERSCORE` |  | `reservedid` |
 | <a name="con-foreign"></a>`FOREIGN` |  | Haskell 2010's `foreign` (8.3), reserved where the module's language has ForeignFunctionInterface |
+| <a name="con-prefixminus"></a>`PREFIXMINUS` |  | LexicalNegation's `-` of a negation: after no closing token and before an opening one, as in `f -x` and `(-x)`; its other `-` is a [`VARSYM`](#con-varsym), an operator |
 | <a name="con-vlbrace"></a>`VLBRACE` |  | layout's `{` |
 | <a name="con-vsemi"></a>`VSEMI` |  | layout's `;` |
 | <a name="con-vrbrace"></a>`VRBRACE` |  | layout's `}` |
@@ -285,6 +289,29 @@ val plain : token -> token
 
 `plain t` is the written token that layout's `t` stands for, and `t`
 when it is not layout's.
+
+### <a name="val-floating"></a>`floating`
+
+```sml
+val floating : string -> {negative : bool, mantissa : IntInf.int, exponent : IntInf.int, binary : bool}
+```
+
+`floating s` is the value of the text `s` of a [`FLOAT`](#con-float): its sign,
+and `m` and `e` where it is `m * 10 ^ e`, or `m * 2 ^ e`.
+
+The second is a hexadecimal literal's (HexFloatLiterals, `binary`);
+underscores (NumericUnderscores) are passed over.
+
+`e` is the exponent written less the digits after the point, each
+of 4 bits in a hexadecimal literal, as GHC reads it
+(`GHC/Utils/Misc.hs`, readSignificandExponentPair).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-floating.negative"></a>`negative` | `bool` |  |
+| <a name="fld-floating.mantissa"></a>`mantissa` | `IntInf.int` |  |
+| <a name="fld-floating.exponent"></a>`exponent` | `IntInf.int` |  |
+| <a name="fld-floating.binary"></a>`binary` | `bool` |  |
 
 ---
 
