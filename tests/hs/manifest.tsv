@@ -605,6 +605,7 @@ core/lang/lib.r.maybe.monadic_text	0	c30da69e68d62c21	e3b0c44298fc1c14
 core/lang/lib.r.monad.filterm_text	0	f1f9ac3dc4c264fc	e3b0c44298fc1c14
 core/lang/lib.r.monad.foldm.order_io	0	f5597979efb198df	e3b0c44298fc1c14
 core/lang/lib.r.numeric.digs.just_ties	0	c98ceaa7f540ee5d	e3b0c44298fc1c14
+core/lang/lib.r.numeric.floattodigits.d1_estimate	0	f3bbaa35a6905b59	e3b0c44298fc1c14
 core/lang/lib.r.numeric.floattodigits.shortest_power	0	e29a4bde39920a7a	e3b0c44298fc1c14
 core/lang/lib.r.numeric.floattodigits.zero_exact	0	b381764689ade755	e3b0c44298fc1c14
 core/lang/lib.r.numeric.nan_ieee	0	fbec975888958eb5	e3b0c44298fc1c14
@@ -4249,6 +4250,10 @@ views/lang/lib.r.numeric.digs.just_ties.hs/dump-ast	0	1f0f75ab076649f1	e3b0c4429
 views/lang/lib.r.numeric.digs.just_ties.hs/print	0	c53331aa034f0cb4	e3b0c44298fc1c14
 views/lang/lib.r.numeric.digs.just_ties.hs/print-exact	0	7a3b1270478c5c80	e3b0c44298fc1c14
 views/lang/lib.r.numeric.digs.just_ties.hs/print-layout	0	af6444a0288b3302	e3b0c44298fc1c14
+views/lang/lib.r.numeric.floattodigits.d1_estimate.hs/dump-ast	0	ff6985984423b6c1	e3b0c44298fc1c14
+views/lang/lib.r.numeric.floattodigits.d1_estimate.hs/print	0	c06ec24908496915	e3b0c44298fc1c14
+views/lang/lib.r.numeric.floattodigits.d1_estimate.hs/print-exact	0	95a82ec0a080769b	e3b0c44298fc1c14
+views/lang/lib.r.numeric.floattodigits.d1_estimate.hs/print-layout	0	5726433e2b2292bf	e3b0c44298fc1c14
 views/lang/lib.r.numeric.floattodigits.shortest_power.hs/dump-ast	0	31525b6140cc47f0	e3b0c44298fc1c14
 views/lang/lib.r.numeric.floattodigits.shortest_power.hs/print	0	dde43a5bbbe158d8	e3b0c44298fc1c14
 views/lang/lib.r.numeric.floattodigits.shortest_power.hs/print-exact	0	8982c94f1e64c36a	e3b0c44298fc1c14

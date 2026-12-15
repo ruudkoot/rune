@@ -2899,7 +2899,7 @@ lib.r.numeric.digs.just	14.1	digs = Just d shows at most d digits after the deci
 lib.r.numeric.signed.float	14.1	The three functions show signed RealFloat values	library	run	negative values and negative zero	hand	Supported		
 lib.r.numeric.floattodigits.value	14.1	floatToDigits b r = ([d1..dn],e) has r = 0.d1...dn * b^e	library	run	reconstruct in Rational on a sample	hand	Supported	R151	
 lib.r.numeric.floattodigits.n	14.1	n >= 0	library	run	on a sample with zero	hand	Supported		
-lib.r.numeric.floattodigits.d1	14.1	d1 /= 0 when n > 0	library	run	on a sample	hand	Supported		
+lib.r.numeric.floattodigits.d1	14.1	d1 /= 0 when n > 0	library	run	on a sample	hand	Supported	R163	
 lib.r.numeric.floattodigits.range	14.1	0 <= di <= b-1	library	run	on a sample in bases 2, 10, 16	hand	Supported		
 lib.r.numeric.readsigned	14.2	readSigned reads a signed Real value given a reader for an unsigned one	library	run	`readSigned readDec "-3 x"`	hand	Supported		
 lib.r.numeric.readint	14.2	readInt base isdig d2i reads an unsigned Integral in an arbitrary base	library	run	base 3 sample	hand	Supported		
@@ -2913,7 +2913,7 @@ lib.r.numeric.fromrat	14.3	fromRat converts a Rational into any RealFloat type	l
 lib.r.numeric.showintatbase.neg	14.4	showIntAtBase is an error on a negative number	library	run	exits as error	hand	Supported		
 lib.r.numeric.nan	14.4	NaN and infinities are shown as "NaN", "Infinity", "-Infinity"	library	run	from formatRealFloat	hand	Supported		
 lib.r.numeric.floattodigits.zero	14.4	floatToDigits _ 0 = ([],0)	library	run	exact	hand	Supported		
-lib.r.numeric.floattodigits.shortest	14.4	The code is the shortest-uniquely-identifying digit generation of its citation	library	run	`show 0.1` is "0.1" at Float and Double	hand	Supported	R157	
+lib.r.numeric.floattodigits.shortest	14.4	The code is the shortest-uniquely-identifying digit generation of its citation	library	run	`show 0.1` is "0.1" at Float and Double	hand	Supported	R157 R163	
 lib.r.numeric.readfloat.special	14.4	readFloat reads "NaN" and "Infinity"	library	run	from the code	hand	Supported		
 lib.numeric.fromrat	14.4	fromRat has its Report type and its Report definition's meaning	library	run	differential against the literal definition on sample values, with bottom probes for its strictness	generated	Supported		
 lib.numeric.fromratp	14.4	fromRat' has its Report type and its Report definition's meaning	library	run	differential against the literal definition on sample values, with bottom probes for its strictness	generated	Supported		
@@ -2940,7 +2940,7 @@ lib.numeric.showfloat	14.4	showFloat has its Report type and its Report definiti
 lib.numeric.data.ffformat	14.4	type FFFormat is declared as the Report gives it	library	accept	constructors, deriving and kinds used by a test program	generated	Supported		
 lib.numeric.formatrealfloat	14.4	formatRealFloat has its Report type and its Report definition's meaning	library	run	differential against the literal definition on sample values, with bottom probes for its strictness	generated	Supported		
 lib.numeric.roundto	14.4	roundTo has its Report type and its Report definition's meaning	library	run	differential against the literal definition on sample values, with bottom probes for its strictness	generated	Supported		
-lib.numeric.floattodigits	14.4	floatToDigits has its Report type and its Report definition's meaning	library	run	differential against the literal definition on sample values, with bottom probes for its strictness	generated	Supported		
+lib.numeric.floattodigits	14.4	floatToDigits has its Report type and its Report definition's meaning	library	run	differential against the literal definition on sample values, with bottom probes for its strictness	generated	Supported	R163	
 lib.numeric.readfloat	14.4	readFloat has its Report type and its Report definition's meaning	library	run	differential against the literal definition on sample values, with bottom probes for its strictness	generated	Supported		
 lib.numeric.lexdigits	14.4	lexDigits has its Report type and its Report definition's meaning	library	run	differential against the literal definition on sample values, with bottom probes for its strictness	generated	Supported		
 lib.numeric.nonnull	14.4	nonnull has its Report type and its Report definition's meaning	library	run	differential against the literal definition on sample values, with bottom probes for its strictness	generated	Supported		

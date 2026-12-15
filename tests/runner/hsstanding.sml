@@ -236,7 +236,11 @@ struct
       ^ "only a default its alternative once; rhc's code, Core and snapshot move, its output not"),
      ("R162", ["status", "stderr", "bytes"],
       "a real literal out of Float's range or of over 64 characters written so that Mid's reader and the loader read "
-      ^ "it: rhc no longer stops on one, in both modes (the owner, 2026-12-15)")]
+      ^ "it: rhc no longer stops on one, in both modes (the owner, 2026-12-15)"),
+     ("R163", ["bytes", "entries"],
+      "floatToDigits' estimate k0 base's, where the Report's errs high below about 1e-294 and gives a leading zero "
+      ^ "digit: Numeric's code moves, and with it the bytecode of a program that shows a Float or a Double and the "
+      ^ "snapshot's entries, in both modes (the owner, 2026-12-15)")]
 
   type line = {decision : string, glob : string, parts : string list, reason : string, place : string}
   fun trim s = Substring.string (Substring.dropl Char.isSpace (Substring.dropr Char.isSpace (Substring.full s)))

@@ -3,11 +3,11 @@
 The readings of the 2010 table, `tests/hs2010/conformance.tsv` (the haskell2010 roadmap's D38 and M1): places where
 the text of 2010 is wrong, contradictory, ambiguous or underspecified, or where rhc reads it with a correction the
 Report's editors made and never published. A row names its readings in its column `reading`, and a program that pins
-one names it on its first line (`-- rows: N22`), as 98's do with `tests/hs/readings.md`, whose readings R1 to R162 the
+one names it on its first line (`-- rows: N22`), as 98's do with `tests/hs/readings.md`, whose readings R1 to R163 the
 2010 table also uses on the rows whose text 2010 keeps. N1 to N21 are E1's (the roadmap's *The readings of 2010*,
 which argues each and gives its probe); N22 to N25 are the four corrections of the Report's sources that the owner
-had 2010's text read with (answer 4 of 2026-11-24; D38's record). R160 to R162, the owner's of 2026-12-07,
-2026-12-06 and 2026-12-15 on text both editions share, are written in both files.
+had 2010's text read with (answer 4 of 2026-11-24; D38's record). R160 to R163, the owner's of 2026-12-07,
+2026-12-06 and 2026-12-15 on text both editions share or code both libraries carry, are written in both files.
 
 ### N1. The FFI chapter is underspecified
 
@@ -188,3 +188,16 @@ them. The lead's ruling on M16b's question (2026-12-15): a reading, not a deviat
 `lang/lib.foreignctypes.data.cint_constructor`, a foreign import outside Foreign.C.Types at CInt's constructor;
 `tests/hs/ffi/programs/Report8` runs chapter 8's two examples. Rows: the 23 `lib.foreignctypes.data.*` of 28.1.1 to
 28.1.3.
+
+### R163. `floatToDigits`' first digit is not 0: base's estimate of the exponent
+
+98's 14.1 says the digits `floatToDigits` returns begin with one that is not 0, and its 14.4 code estimates the
+exponent as ``(p - 1 + e0) * 3 `div` 10``, which below about 1e-294 can pass the exponent, so that the first digit is
+0 at 23 Doubles: `floatToDigits 10` of `2^-1070` is `([0,8],-321)` and its `show` is `0.8e-322`. The 98 text is
+contradictory. 2010's 38.1 prints no code and gives `n >= 1`, `x = 0.d1d2...dn * (base**e)` and
+`0 <= di <= base-1`, no `d1 /= 0` (T10:16006-16017); rhc's Numeric of 2010 is 98's code (`provenance.tsv`), so it
+carried the leading zero. rhc takes base's estimate, base 4.3's (`GHC/Float.lhs:635-637`), the code of the library
+whose documentation 38 is, in both editions, by the owner's word of 2026-12-15 ("fix floatToDigits B"): `2^-1070` is
+`([8],-322)` and `8.0e-323`, as GHC 9.4.7 gives, and every other result is the code's. The argument and the oracles
+are in `tests/hs/readings.md`, R163. Rows: `lib.r.numeric.floattodigits.d1.h2010`,
+`lib.r.numeric.floattodigits.shortest.h2010`, `lib.numeric.floattodigits.h2010`.

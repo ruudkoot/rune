@@ -688,3 +688,34 @@ more than 64 characters compiled to bytecode that both VMs refused ("bad real co
 infinity as `1E400`, past every double, and a literal longer than its value's 17 digits as those digits, which read
 back to it. The 2010 Report keeps 3.2's and 6.4's text, and rhc reads them so in both editions. Rows: `tr.lit.float`,
 `std.float.ieee` (`lang/tr.lit.float_range`, in both suites; and `ext/lang/hexfloatliterals.range`).
+
+## The owner's word of 2026-12-15 (floatToDigits' estimate)
+
+### R163. `floatToDigits`' first digit is not 0: base's estimate of the exponent
+> d1 /= 0 (when n > 0) (14.1)
+> -- logBase 10 2 is slightly bigger than 3/10 so the following will err on the low side. (14.4, Numeric, floatToDigits)
+> (p - 1 + e0) * 3 `div` 10 (14.4, Numeric, floatToDigits)
+
+**What the text says.** 14.1 says the digits `floatToDigits` returns begin with one that is not 0, and 14.4's code
+estimates the exponent in base 10 as ``(p - 1 + e0) * 3 `div` 10``, which its comment says errs on the low side, so that
+`fixup`, which only raises the estimate, finds the exponent. Where `p - 1 + e0` is negative the comment is wrong: 3/10
+is less than logBase 10 2, so the estimate is the larger, and below about 1e-294 (`p - 1 + e0` below about -970) it
+can pass the exponent, which `fixup` keeps, and the first digit is 0. Of 2,550 Doubles and Floats swept (every power
+of two, values just above the powers of two at the estimate's bands, and controls), 23 Doubles take it: `2^-1070` to
+`2^-980` by steps of `2^10`, and 13 values just above `2^-1020` to `2^-980`. So `floatToDigits 10` of `2^-1070` is
+`([0,8],-321)` and its `show` is `0.8e-322`. The code contradicts the text (D38's ground).
+**GHC** 9.4.7 and **MicroHs** take base's estimate, ``(lx * 8651) `quot` 28738`` with `lx = p - 1 + e0`, one more
+where `lx` is not negative (base-4.3.1.0:GHC/Float.lhs:635-637, whose comment names the cases: "With the approximation
+3/10, this happened for 0.5^1030, 0.5^1040, ..., 0.5^1070 and values close above", and bounds the estimate below the
+exponent for IEEE's types): `([8],-322)` and `8.0e-323`, and GHC's digits at all 23. **Hugs** has the printed code,
+`([0,8],-321)` at all 23 (its `show` is C's `%.15g`, R55); nhc98's Numeric has the printed line too [inferred, from
+its source; its build here did not run the program]. MicroHs's `read` misses two of the 23 by an ulp.
+**The owner's call (2026-12-15).** "fix floatToDigits B": rhc follows 14.1, with base's estimate in place of the
+printed one in both editions (`share/rhc/haskell98/overlay.tsv`'s `ov.numeric.floattodigits.k0`; 2010's
+`provenance.tsv`). `fixup` gives the least exponent at or above where it starts and base's estimate never passes the
+exponent, so the result is the printed code's wherever that has no leading zero: of the sweep, the 23 alone move.
+R157's `mDn = b` stands, so a power of two from `2^p` up keeps the code's digits. 2010's 38.1 gives `n >= 1`,
+`x = 0.d1d2...dn * (base**e)` and `0 <= di <= base-1`, and no `d1 /= 0` (T10:16006-16017); its Numeric is 98's code,
+as `provenance.tsv` says, with base 4.3's estimate, the code of the library whose documentation 38 is.
+Rows: `lib.r.numeric.floattodigits.d1`, `lib.r.numeric.floattodigits.shortest`, `lib.numeric.floattodigits`
+(`lang/lib.r.numeric.floattodigits.d1_estimate`, the 23 against GHC's digits).
