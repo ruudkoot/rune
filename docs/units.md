@@ -1289,7 +1289,8 @@ records replayed, its Core held to the inference; and what it found of its
 own modules is kept as a part of its entry (`HsLint.encode`), so the
 library, whose part the snapshot keeps, is never inferred again.
 
-**What it costs.** As it ships, `bin/rhc hello.hs -o OUT`, of Haskell 98, at
+**What it costs.** As it ships,
+`bin/rhc --language=haskell98 hello.hs -o OUT`, of Haskell 98, at
 `RUNE_LINT=2` runs 59M VM instructions (42M at level 0; with
 `--typecheck-only` 20M; with `--whole` 288M), 1.26G of the machine's
 (`perf stat -e instructions:u`, the process whole) against 4.34G whole and

@@ -79,7 +79,7 @@ struct
 
   (* the program's setting as the command line gives it (HsLanguage): the
      last edition it names and its steps in order *)
-  val edition = ref HsLanguage.Haskell98
+  val edition = ref HsLanguage.Haskell2010
   val steps : HsLanguage.step list ref = ref []
   (* the mode of Safe Haskell -X gave, a marker, which two unlike refuse *)
   val marker : string option ref = ref NONE

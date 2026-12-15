@@ -148,7 +148,7 @@ struct
                  "Foreign.Marshal.Utils", "Foreign.Ptr", "Foreign.StablePtr", "Foreign.Storable"]}
 
   (* the program's library *)
-  val current = ref haskell98
+  val current = ref haskell2010
 
   (* the library of the edition `e` *)
   fun ofEdition HsLanguage.Haskell98 = haskell98

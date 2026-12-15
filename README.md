@@ -23,7 +23,7 @@ make doctor   # what the machine lacks, and the command that installs it
 make hosts    # once: the Rune release stage 0 starts from, under ~/.local/rune-hosts
 make          # the compiler bin/rune and the VM bin/runevm
 make repl     # the REPL, bin/rune-repl
-make rhc      # the Haskell 98 compiler, bin/rhc
+make rhc      # the Haskell compiler, bin/rhc (Haskell 2010; 98 by --language=haskell98)
 make check    # the tests of a milestone, with no other host
 make hosts HOSTS=all && make check-hosts   # the SML hosts, and the tests that compare with them
 ```
@@ -51,7 +51,8 @@ Hello, world!
 val it = () : unit
 ```
 
-Haskell 98, run on rhc's interpreter or compiled to the same bytecode:
+Haskell 2010, rhc's default (`--language=haskell98` for Haskell 98), run on rhc's interpreter or compiled to the same
+bytecode:
 
 ```
 $ bin/rhc examples/hello.hs
