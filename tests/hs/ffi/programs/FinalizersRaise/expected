@@ -1,0 +1,6 @@
+main raises
+b: after the error, first
+a: before the finalizer that raises
+a: after the error, the oldest's, last
+stderr: rhc: bottom: ErrorCall: boom in main
+status 1

@@ -1140,6 +1140,51 @@ callback's pointer result. Core's interpreter reaches D29's primitives
 through `src/rhc/address.sml`, rhc's one unit annotated `allowAddress`
 ([ffi/addresses.md](ffi/addresses.md), *The interpreter's door*).
 
+A `ForeignPtr` (29; the roadmap's M16d) is an address and a cell of its
+finalizers, which `castForeignPtr` shares; a finalizer is C's function at
+its address, called through a `dynamic` import. rhc's collector runs no
+finalizer (D30's B): a ForeignPtr's finalizers run when
+`finalizeForeignPtr` is called on it, or else when the program ends, after
+`main` returns, after it raises an exception no handler takes, or at
+`exitWith`, each once: a ForeignPtr's the newest first, as base runs them,
+and of the ForeignPtrs the newest first. One a finalizer raises does not
+stop the rest: `finalizeForeignPtr` raises again the first, once the rest
+have run, and the end of the program drops it. The run at the end is a
+list of actions of `PreludeRuntime2010`'s, which `Foreign.ForeignPtr`
+registers its table with: a program whose modules include
+`Foreign.ForeignPtr`, the units its link takes, has Core's `main`, the
+desugarer's wrapper of its `main`, run that `main` under `rtMain`, which
+runs the list after it returns or raises (`RhcDesugar.atExit`), and
+`exitWith` runs it before it ends the program. That is the one criterion,
+the program's modules, the same by units, whole, from a store and with
+`--no-store`, and not what Core reaches, before or after the simplifier: a
+program that imports `Foreign.ForeignPtr` and names nothing of it runs
+under `rtMain` too, and any other program's `main` is the wrapper as it was
+(`hs/ffi/ending`). Standard output is flushed before the finalizers run, so
+that what the program wrote comes before what a finalizer's C writes, and
+C's own buffers are flushed by the process's normal end, C's `exit`, both
+VMs' and Core's interpreter's (`tests/hs/ffi/programs/Finalizers`,
+`FinalizersExit`, `FinalizersRaise`). An end that is the VM's own, a fatal
+error (a peek in the null page) or a signal, runs none. `mallocForeignPtr`
+and its kin are base's portable ones, C's `malloc` with `finalizerFree`,
+so their memory is freed at `finalizeForeignPtr` or at the end;
+`touchForeignPtr` does nothing.
+
+A `StablePtr a` (36; D30's (i)) is the number of a slot of a table of
+values in Haskell (`share/rhc/haskell2010/Foreign/StablePtr.hs`), a newtype
+of `Word64` as an address is: 8.4.2's basic foreign type, passed to C and
+back as a pointer, as an argument, a result or a pointer's bytes of
+memory, the profile's (`Storable`'s), and `castStablePtrToPtr` gives an address of the same bits,
+which `castPtrToStablePtr` takes back. Slot 0 holds nothing, so that no
+StablePtr is `nullPtr`'s. A value is held unevaluated, in a box at `()`'s
+type, which Core's primitive `stable_cast` (Mid's `unsafe_cast`) gives back
+at the value's own type; a freed slot is used again, and the table doubles
+where none is free. A value the program never frees is held until it ends.
+`deRefStablePtr` and `freeStablePtr` of a number the table does not hold, a
+freed one among them, raise an IOError, where 36.1 leaves them undefined
+(`tests/hs/ffi/programs/Stable`). An `&` import's type is a `Ptr` or a
+`FunPtr`, not a `StablePtr` (8.5.1).
+
 ## C strings and errno
 
 `Foreign.C.String`'s C strings are Latin-1, as base 4.3's are: the

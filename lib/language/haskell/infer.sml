@@ -2840,7 +2840,9 @@ struct
     let
       val () = home := h
       val (s, names) = schemeOf (NONE, t)
-      datatype verdict = Basic of HsForeign.basic | Unit | Hidden of string * string | No
+      (* a basic type with its name, which tells `StablePtr` from the
+         other pointers *)
+      datatype verdict = Basic of HsForeign.basic * string | Unit | Hidden of string * string | No
       fun basicKey k =
         let val owner = homeOfKey k
         in
@@ -2875,7 +2877,7 @@ struct
               case T.spine (T.repr t) of
                 (T.TCon k, args) =>
                   (case basicKey k of
-                     SOME b => Basic b
+                     SOME b => Basic (b, T.nameOfKey k)
                    | NONE =>
                        case newtypeOf (k, args) of
                          SOME (c, field) => if !entityInScope (h, c) then view (field, false, io) else Hidden (k, c)
@@ -2898,11 +2900,15 @@ struct
       fun result t = case view (t, true, true) of Basic _ => () | Unit => () | v => refused ("result", t, v, "result type")
       fun function t = let val (args, r) = arrows t in List.app argument args; result r end
       fun pointer (what, t) =
-        case view (t, false, false) of
-          Basic HsForeign.Pointer => ()
-        | v as Hidden _ => refused (what, t, v, "type")
-        | _ => err (span, "a foreign declaration's " ^ what ^ " of the type " ^ T.show t ^ ", where 8.5.1 has `Ptr a` or " ^
-                          "`FunPtr a`")
+        let
+          fun no () = err (span, "a foreign declaration's " ^ what ^ " of the type " ^ T.show t ^ ", where 8.5.1 has `Ptr a` or " ^
+                                 "`FunPtr a`")
+        in
+          case view (t, false, false) of
+            Basic (HsForeign.Pointer, n) => if n = "StablePtr" then no () else ()
+          | v as Hidden _ => refused (what, t, v, "type")
+          | _ => no ()
+        end
       (* `FunPtr a`'s `a` *)
       fun funPtrArg t =
         case T.spine (T.repr t) of

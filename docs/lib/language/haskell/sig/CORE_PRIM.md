@@ -122,6 +122,10 @@ val prims : prim list
   position of a value's constructor among its type's, from 0, Mid's
   `tag`; and `tag_con`, the constructor at a position, of a type whose
   constructors take no field, a table of them in Mid;
+- `stable_cast`, a value as one of another type, unchanged, Mid's
+  `unsafe_cast`: Foreign.StablePtr's table holds each value in a box
+  at `()`'s type, and gives it back at its own (the haskell2010
+  roadmap's D30, M16);
 - I/O: `print_str`, `print_err`, `exit`; the handles of files, 0 to 2
   standard input, output and error, `h_open`, `h_close`, `h_read`,
   `h_write`, `h_flush`, `h_error`; `interleave`, which defers an

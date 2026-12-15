@@ -2795,10 +2795,25 @@ string, a segmentation fault, status 139 (`FarPeek`); and chapter 8's
 examples, `strlen` with its `CSize` and `sin` over `CDouble`, imported as
 the chapter writes them (`Report8`); and `Foreign.C.Error`'s guards over
 errno set through glibc's `__errno_location`, `EINTR` and `EAGAIN` among
-them, so that their retries are taken (`Errno`). A program's `requires`,
-if it has one, names the capabilities it runs only where the host has, as
+them, so that their retries are taken (`Errno`); and M16d's
+`Foreign.ForeignPtr` and `Foreign.StablePtr`: finalizers, C's `puts` and
+`fputs` at their addresses and a wrapper's, at `finalizeForeignPtr` and
+at the end of the program after `main` returns (`Finalizers`), at
+`exitWith` (`FinalizersExit`) and after an exception no handler takes
+(`FinalizersRaise`), each after what the program wrote; and a `StablePtr`
+through C as an argument and a result, as `bsearch`'s key to a wrapper's
+comparator, and through memory (`Stable`). A program's `requires`, if
+it has one, names the capabilities it runs only where the host has, as
 `Test.requires` does: `Errno`'s is `linux`, since `__errno_location` is
 the name of Linux's C libraries alone (`doctor` probes it, `uname -s`).
+`hs/ffi/ending/NAME` holds each program of `tests/hs/ffi/ending` to the
+criterion of the end's run (rhc.md, *Pointers and memory*), its file
+`ending` saying whether its modules include `Foreign.ForeignPtr`: its
+Core by units and `--whole` names `rtMain` exactly then, its bytecode by
+units with `--no-store`, into a store and from that store, the link
+taken, is the same bytes, and it runs to its `expected`, from the store
+and `--whole` (`Used`, `Imported`, which names nothing of the module,
+and `Without`).
 `hs/ffi/refused/NAME` compiles each program of
 `tests/hs/ffi/refused` a unit at a time and `--whole`: both print its
 `expected`, a refusal (8.4.2's types and visibility across units, 8.5.1's
@@ -2854,7 +2869,14 @@ leaves it before calls that set none, the guards over `fopen`'s failure,
 their paths and successes, and their retries, which `ENOENT` does not
 take, so that its lines are any system's, and GHC's. The retries taken,
 over `EINTR` and `EAGAIN`, which no portable call of C gives, are
-`hs/ffi/programs/Errno`'s, on Linux.
+`hs/ffi/programs/Errno`'s, on Linux. M16d's,
+`Foreign.ForeignPtr`'s and `Foreign.StablePtr`'s, with `Storable
+(StablePtr a)` and 8.4.2's `StablePtr a` (`ffi.type.basic`), have two
+(`lib.foreignforeignptr.finalizeforeignptr_order`, a finalizer left to the
+end of the program among them, and
+`lib.foreignstableptr.newstableptr_roundtrip`), whose output is GHC
+9.4.7's, and one of `accept`
+(`lib.foreignforeignptr.export.foreignptr_imported`).
 
 ## rprolog's tests
 
