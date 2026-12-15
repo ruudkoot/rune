@@ -2817,12 +2817,16 @@ after a call that Rune refuses; the basic types E10 had not, `Bool`,
 63-bit `Int` and `Word` through memory by the lead's ruling, with a
 callback's 64-bit and pointer arguments and results (`Wide`); `Gaps`'
 pointers as addresses, their order, difference and alignment, and one
-read from memory (`environ`); and a peek a gigabyte past `getenv`'s
-string, a segmentation fault, status 139 (`FarPeek`); and chapter 8's
+read from memory (`environ`); a peek a gigabyte past `getenv`'s
+string, a segmentation fault, status 139 (`FarPeek`); chapter 8's
 examples, `strlen` with its `CSize` and `sin` over `CDouble`, imported as
-the chapter writes them (`Report8`); and `Foreign.C.Error`'s guards over
+the chapter writes them (`Report8`); `Foreign.C.Error`'s guards over
 errno set through glibc's `__errno_location`, `EINTR` and `EAGAIN` among
-them, so that their retries are taken (`Errno`); and M16d's
+them, so that their retries are taken (`Errno`); `Foreign.Marshal`'s
+modules over C, an array of `withArrayLen` sorted by `qsort`, `frexp`'s
+exponent through `with` under `unsafeLocalState`, `memcpy` and `memmove`
+under `copyArray` and `moveArray`, and the identities `alloca` takes all
+released (`ForeignMarshal`); and M16d's
 `Foreign.ForeignPtr` and `Foreign.StablePtr`: finalizers, C's `puts` and
 `fputs` at their addresses and a wrapper's, at `finalizeForeignPtr` and
 at the end of the program after `main` returns (`Finalizers`), at
@@ -2876,7 +2880,7 @@ D28, which their `how` says. M16a's library rows, `Foreign.Ptr`'s,
 of `tests/hs2010/lang` (`lib.foreignptr.plusptr_addresses`,
 `lib.foreignstorable.peek_instances`,
 `lib.foreignmarshalalloc.malloc_blocks`) and one of `accept` for their
-exports (`lib.foreignptr.export.ptr_imported`). M16b's, `Foreign.C.Types`'s
+exports (`lib.foreignptr.export.ptr_imported`); M16b's, `Foreign.C.Types`'s
 301 and its types' 23 `Storable` and 19 `Bits` rows, have two
 (`lib.foreignctypes.inst.integralcint_every` and
 `lib.foreignctypes.inst.realfloatcdouble_numeric`), whose lines hold under
@@ -2896,7 +2900,13 @@ leaves it before calls that set none, the guards over `fopen`'s failure,
 their paths and successes, and their retries, which `ENOENT` does not
 take, so that its lines are any system's, and GHC's. The retries taken,
 over `EINTR` and `EAGAIN`, which no portable call of C gives, are
-`hs/ffi/programs/Errno`'s, on Linux. M16d's,
+`hs/ffi/programs/Errno`'s, on Linux. M16c1's, those of `Foreign.Marshal`
+and its `Array`, `Error` and `Utils`, have four
+(`lib.foreignmarshalarray.peekarray_lists`,
+`lib.foreignmarshalerror.throwifneg_results`,
+`lib.foreignmarshalutils.with_values`,
+`lib.foreignmarshal.unsafelocalstate_pure`) and one of `accept`
+(`lib.foreignmarshalarray.export.mallocarray_imported`). M16d's,
 `Foreign.ForeignPtr`'s and `Foreign.StablePtr`'s, with `Storable
 (StablePtr a)` and 8.4.2's `StablePtr a` (`ffi.type.basic`), have two
 (`lib.foreignforeignptr.finalizeforeignptr_order`, a finalizer left to the

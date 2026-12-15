@@ -4384,8 +4384,8 @@ lib.foreignforeignptr.mallocforeignptr	29.1.3	mallocForeignPtr :: Storable a => 
 lib.foreignforeignptr.mallocforeignptrarray	29.1.3	mallocForeignPtrArray :: Storable a => Int -> IO (ForeignPtr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.foreignforeignptr.mallocforeignptrarray0	29.1.3	mallocForeignPtrArray0 :: Storable a => Int -> IO (ForeignPtr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.foreignforeignptr.mallocforeignptrbytes	29.1.3	mallocForeignPtrBytes :: Int -> IO (ForeignPtr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
-lib.foreignmarshal.export.unsafelocalstate	30	module Foreign.Marshal exports unsafeLocalState	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshal.unsafelocalstate	30	unsafeLocalState :: IO a -> a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
+lib.foreignmarshal.export.unsafelocalstate	30	module Foreign.Marshal exports unsafeLocalState	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshal.unsafelocalstate	30	unsafeLocalState :: IO a -> a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.foreignmarshalalloc.alloca	31.1.1	alloca :: Storable a => (Ptr a -> IO b) -> IO b, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.foreignmarshalalloc.allocabytes	31.1.1	allocaBytes :: Int -> (Ptr a -> IO b) -> IO b, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.foreignmarshalalloc.export.alloca	31.1.1	module Foreign.Marshal.Alloc exports alloca	module	accept	export with no 98 row	generated	Supported			-	new
@@ -4402,77 +4402,77 @@ lib.foreignmarshalalloc.malloc	31.1.2	malloc :: Storable a => IO (Ptr a), with t
 lib.foreignmarshalalloc.mallocbytes	31.1.2	mallocBytes :: Int -> IO (Ptr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.foreignmarshalalloc.realloc	31.1.2	realloc :: Storable b => Ptr a -> IO (Ptr b), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.foreignmarshalalloc.reallocbytes	31.1.2	reallocBytes :: Ptr a -> Int -> IO (Ptr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
-lib.foreignmarshalarray.allocaarray	32.1.1	allocaArray :: Storable a => Int -> (Ptr a -> IO b) -> IO b, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignmarshalarray.allocaarray0	32.1.1	allocaArray0 :: Storable a => Int -> (Ptr a -> IO b) -> IO b, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignmarshalarray.export.allocaarray	32.1.1	module Foreign.Marshal.Array exports allocaArray	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshalarray.export.allocaarray0	32.1.1	module Foreign.Marshal.Array exports allocaArray0	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshalarray.export.mallocarray	32.1.1	module Foreign.Marshal.Array exports mallocArray	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshalarray.export.mallocarray0	32.1.1	module Foreign.Marshal.Array exports mallocArray0	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshalarray.export.reallocarray	32.1.1	module Foreign.Marshal.Array exports reallocArray	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshalarray.export.reallocarray0	32.1.1	module Foreign.Marshal.Array exports reallocArray0	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshalarray.mallocarray	32.1.1	mallocArray :: Storable a => Int -> IO (Ptr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignmarshalarray.mallocarray0	32.1.1	mallocArray0 :: Storable a => Int -> IO (Ptr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignmarshalarray.reallocarray	32.1.1	reallocArray :: Storable a => Ptr a -> Int -> IO (Ptr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignmarshalarray.reallocarray0	32.1.1	reallocArray0 :: Storable a => Ptr a -> Int -> IO (Ptr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignmarshalarray.export.peekarray	32.1.2	module Foreign.Marshal.Array exports peekArray	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshalarray.export.peekarray0	32.1.2	module Foreign.Marshal.Array exports peekArray0	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshalarray.export.pokearray	32.1.2	module Foreign.Marshal.Array exports pokeArray	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshalarray.export.pokearray0	32.1.2	module Foreign.Marshal.Array exports pokeArray0	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshalarray.peekarray	32.1.2	peekArray :: Storable a => Int -> Ptr a -> IO [a], with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignmarshalarray.peekarray0	32.1.2	peekArray0 :: (Storable a, Eq a) => a -> Ptr a -> IO [a], with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignmarshalarray.pokearray	32.1.2	pokeArray :: Storable a => Ptr a -> [a] -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignmarshalarray.pokearray0	32.1.2	pokeArray0 :: Storable a => a -> Ptr a -> [a] -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignmarshalarray.export.newarray	32.1.3	module Foreign.Marshal.Array exports newArray	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshalarray.export.newarray0	32.1.3	module Foreign.Marshal.Array exports newArray0	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshalarray.export.witharray	32.1.3	module Foreign.Marshal.Array exports withArray	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshalarray.export.witharray0	32.1.3	module Foreign.Marshal.Array exports withArray0	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshalarray.export.witharraylen	32.1.3	module Foreign.Marshal.Array exports withArrayLen	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshalarray.export.witharraylen0	32.1.3	module Foreign.Marshal.Array exports withArrayLen0	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshalarray.newarray	32.1.3	newArray :: Storable a => [a] -> IO (Ptr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignmarshalarray.newarray0	32.1.3	newArray0 :: Storable a => a -> [a] -> IO (Ptr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignmarshalarray.witharray	32.1.3	withArray :: Storable a => [a] -> (Ptr a -> IO b) -> IO b, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignmarshalarray.witharray0	32.1.3	withArray0 :: Storable a => a -> [a] -> (Ptr a -> IO b) -> IO b, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignmarshalarray.witharraylen	32.1.3	withArrayLen :: Storable a => [a] -> (Int -> Ptr a -> IO b) -> IO b, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignmarshalarray.witharraylen0	32.1.3	withArrayLen0 :: Storable a => a -> [a] -> (Int -> Ptr a -> IO b) -> IO b, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignmarshalarray.copyarray	32.1.4	copyArray :: Storable a => Ptr a -> Ptr a -> Int -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignmarshalarray.export.copyarray	32.1.4	module Foreign.Marshal.Array exports copyArray	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshalarray.export.movearray	32.1.4	module Foreign.Marshal.Array exports moveArray	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshalarray.movearray	32.1.4	moveArray :: Storable a => Ptr a -> Ptr a -> Int -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignmarshalarray.export.lengtharray0	32.1.5	module Foreign.Marshal.Array exports lengthArray0	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshalarray.lengtharray0	32.1.5	lengthArray0 :: (Storable a, Eq a) => a -> Ptr a -> IO Int, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignmarshalarray.advanceptr	32.1.6	advancePtr :: Storable a => Ptr a -> Int -> Ptr a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignmarshalarray.export.advanceptr	32.1.6	module Foreign.Marshal.Array exports advancePtr	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshalerror.export.throwif	33	module Foreign.Marshal.Error exports throwIf	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshalerror.export.throwifneg	33	module Foreign.Marshal.Error exports throwIfNeg	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshalerror.export.throwifnegu	33	module Foreign.Marshal.Error exports throwIfNeg_	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshalerror.export.throwifnull	33	module Foreign.Marshal.Error exports throwIfNull	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshalerror.export.throwifu	33	module Foreign.Marshal.Error exports throwIf_	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshalerror.export.void	33	module Foreign.Marshal.Error exports void	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshalerror.throwifneg	33	throwIfNeg :: (Ord a, Num a) => (a -> String) -> IO a -> IO a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignmarshalerror.throwifnegu	33	throwIfNeg_ :: (Ord a, Num a) => (a -> String) -> IO a -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignmarshalerror.throwifnull	33	throwIfNull :: String -> IO (Ptr a) -> IO (Ptr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignmarshalerror.throwifu	33	throwIf_ :: (a -> Bool) -> (a -> String) -> IO a -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignmarshalerror.void	33	void :: IO a -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignmarshalutils.export.new	34.1.1	module Foreign.Marshal.Utils exports new	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshalutils.export.with	34.1.1	module Foreign.Marshal.Utils exports with	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshalutils.new	34.1.1	new :: Storable a => a -> IO (Ptr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignmarshalutils.with	34.1.1	with :: Storable a => a -> (Ptr a -> IO b) -> IO b, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignmarshalutils.export.frombool	34.1.2	module Foreign.Marshal.Utils exports fromBool	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshalutils.export.tobool	34.1.2	module Foreign.Marshal.Utils exports toBool	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshalutils.frombool	34.1.2	fromBool :: Num a => Bool -> a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignmarshalutils.tobool	34.1.2	toBool :: Num a => a -> Bool, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignmarshalutils.export.maybenew	34.1.3	module Foreign.Marshal.Utils exports maybeNew	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshalutils.export.maybepeek	34.1.3	module Foreign.Marshal.Utils exports maybePeek	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshalutils.export.maybewith	34.1.3	module Foreign.Marshal.Utils exports maybeWith	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshalutils.maybenew	34.1.3	maybeNew :: (a -> IO (Ptr a)) -> Maybe a -> IO (Ptr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignmarshalutils.maybepeek	34.1.3	maybePeek :: (Ptr a -> IO b) -> Ptr a -> IO (Maybe b), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignmarshalutils.maybewith	34.1.3	maybeWith :: (a -> (Ptr b -> IO c) -> IO c) -> Maybe a -> (Ptr b -> IO c) -> IO c, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignmarshalutils.export.withmany	34.1.4	module Foreign.Marshal.Utils exports withMany	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshalutils.withmany	34.1.4	withMany :: (a -> (b -> res) -> res) -> [a] -> ([b] -> res) -> res, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignmarshalutils.copybytes	34.1.5	copyBytes :: Ptr a -> Ptr a -> Int -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreignmarshalutils.export.copybytes	34.1.5	module Foreign.Marshal.Utils exports copyBytes	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshalutils.export.movebytes	34.1.5	module Foreign.Marshal.Utils exports moveBytes	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreignmarshalutils.movebytes	34.1.5	moveBytes :: Ptr a -> Ptr a -> Int -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
+lib.foreignmarshalarray.allocaarray	32.1.1	allocaArray :: Storable a => Int -> (Ptr a -> IO b) -> IO b, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignmarshalarray.allocaarray0	32.1.1	allocaArray0 :: Storable a => Int -> (Ptr a -> IO b) -> IO b, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignmarshalarray.export.allocaarray	32.1.1	module Foreign.Marshal.Array exports allocaArray	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshalarray.export.allocaarray0	32.1.1	module Foreign.Marshal.Array exports allocaArray0	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshalarray.export.mallocarray	32.1.1	module Foreign.Marshal.Array exports mallocArray	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshalarray.export.mallocarray0	32.1.1	module Foreign.Marshal.Array exports mallocArray0	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshalarray.export.reallocarray	32.1.1	module Foreign.Marshal.Array exports reallocArray	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshalarray.export.reallocarray0	32.1.1	module Foreign.Marshal.Array exports reallocArray0	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshalarray.mallocarray	32.1.1	mallocArray :: Storable a => Int -> IO (Ptr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignmarshalarray.mallocarray0	32.1.1	mallocArray0 :: Storable a => Int -> IO (Ptr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignmarshalarray.reallocarray	32.1.1	reallocArray :: Storable a => Ptr a -> Int -> IO (Ptr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignmarshalarray.reallocarray0	32.1.1	reallocArray0 :: Storable a => Ptr a -> Int -> IO (Ptr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignmarshalarray.export.peekarray	32.1.2	module Foreign.Marshal.Array exports peekArray	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshalarray.export.peekarray0	32.1.2	module Foreign.Marshal.Array exports peekArray0	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshalarray.export.pokearray	32.1.2	module Foreign.Marshal.Array exports pokeArray	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshalarray.export.pokearray0	32.1.2	module Foreign.Marshal.Array exports pokeArray0	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshalarray.peekarray	32.1.2	peekArray :: Storable a => Int -> Ptr a -> IO [a], with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignmarshalarray.peekarray0	32.1.2	peekArray0 :: (Storable a, Eq a) => a -> Ptr a -> IO [a], with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignmarshalarray.pokearray	32.1.2	pokeArray :: Storable a => Ptr a -> [a] -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignmarshalarray.pokearray0	32.1.2	pokeArray0 :: Storable a => a -> Ptr a -> [a] -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignmarshalarray.export.newarray	32.1.3	module Foreign.Marshal.Array exports newArray	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshalarray.export.newarray0	32.1.3	module Foreign.Marshal.Array exports newArray0	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshalarray.export.witharray	32.1.3	module Foreign.Marshal.Array exports withArray	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshalarray.export.witharray0	32.1.3	module Foreign.Marshal.Array exports withArray0	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshalarray.export.witharraylen	32.1.3	module Foreign.Marshal.Array exports withArrayLen	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshalarray.export.witharraylen0	32.1.3	module Foreign.Marshal.Array exports withArrayLen0	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshalarray.newarray	32.1.3	newArray :: Storable a => [a] -> IO (Ptr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignmarshalarray.newarray0	32.1.3	newArray0 :: Storable a => a -> [a] -> IO (Ptr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignmarshalarray.witharray	32.1.3	withArray :: Storable a => [a] -> (Ptr a -> IO b) -> IO b, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignmarshalarray.witharray0	32.1.3	withArray0 :: Storable a => a -> [a] -> (Ptr a -> IO b) -> IO b, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignmarshalarray.witharraylen	32.1.3	withArrayLen :: Storable a => [a] -> (Int -> Ptr a -> IO b) -> IO b, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignmarshalarray.witharraylen0	32.1.3	withArrayLen0 :: Storable a => a -> [a] -> (Int -> Ptr a -> IO b) -> IO b, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignmarshalarray.copyarray	32.1.4	copyArray :: Storable a => Ptr a -> Ptr a -> Int -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignmarshalarray.export.copyarray	32.1.4	module Foreign.Marshal.Array exports copyArray	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshalarray.export.movearray	32.1.4	module Foreign.Marshal.Array exports moveArray	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshalarray.movearray	32.1.4	moveArray :: Storable a => Ptr a -> Ptr a -> Int -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignmarshalarray.export.lengtharray0	32.1.5	module Foreign.Marshal.Array exports lengthArray0	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshalarray.lengtharray0	32.1.5	lengthArray0 :: (Storable a, Eq a) => a -> Ptr a -> IO Int, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignmarshalarray.advanceptr	32.1.6	advancePtr :: Storable a => Ptr a -> Int -> Ptr a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignmarshalarray.export.advanceptr	32.1.6	module Foreign.Marshal.Array exports advancePtr	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshalerror.export.throwif	33	module Foreign.Marshal.Error exports throwIf	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshalerror.export.throwifneg	33	module Foreign.Marshal.Error exports throwIfNeg	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshalerror.export.throwifnegu	33	module Foreign.Marshal.Error exports throwIfNeg_	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshalerror.export.throwifnull	33	module Foreign.Marshal.Error exports throwIfNull	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshalerror.export.throwifu	33	module Foreign.Marshal.Error exports throwIf_	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshalerror.export.void	33	module Foreign.Marshal.Error exports void	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshalerror.throwifneg	33	throwIfNeg :: (Ord a, Num a) => (a -> String) -> IO a -> IO a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignmarshalerror.throwifnegu	33	throwIfNeg_ :: (Ord a, Num a) => (a -> String) -> IO a -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignmarshalerror.throwifnull	33	throwIfNull :: String -> IO (Ptr a) -> IO (Ptr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignmarshalerror.throwifu	33	throwIf_ :: (a -> Bool) -> (a -> String) -> IO a -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignmarshalerror.void	33	void :: IO a -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignmarshalutils.export.new	34.1.1	module Foreign.Marshal.Utils exports new	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshalutils.export.with	34.1.1	module Foreign.Marshal.Utils exports with	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshalutils.new	34.1.1	new :: Storable a => a -> IO (Ptr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignmarshalutils.with	34.1.1	with :: Storable a => a -> (Ptr a -> IO b) -> IO b, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignmarshalutils.export.frombool	34.1.2	module Foreign.Marshal.Utils exports fromBool	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshalutils.export.tobool	34.1.2	module Foreign.Marshal.Utils exports toBool	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshalutils.frombool	34.1.2	fromBool :: Num a => Bool -> a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignmarshalutils.tobool	34.1.2	toBool :: Num a => a -> Bool, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignmarshalutils.export.maybenew	34.1.3	module Foreign.Marshal.Utils exports maybeNew	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshalutils.export.maybepeek	34.1.3	module Foreign.Marshal.Utils exports maybePeek	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshalutils.export.maybewith	34.1.3	module Foreign.Marshal.Utils exports maybeWith	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshalutils.maybenew	34.1.3	maybeNew :: (a -> IO (Ptr a)) -> Maybe a -> IO (Ptr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignmarshalutils.maybepeek	34.1.3	maybePeek :: (Ptr a -> IO b) -> Ptr a -> IO (Maybe b), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignmarshalutils.maybewith	34.1.3	maybeWith :: (a -> (Ptr b -> IO c) -> IO c) -> Maybe a -> (Ptr b -> IO c) -> IO c, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignmarshalutils.export.withmany	34.1.4	module Foreign.Marshal.Utils exports withMany	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshalutils.withmany	34.1.4	withMany :: (a -> (b -> res) -> res) -> [a] -> ([b] -> res) -> res, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignmarshalutils.copybytes	34.1.5	copyBytes :: Ptr a -> Ptr a -> Int -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignmarshalutils.export.copybytes	34.1.5	module Foreign.Marshal.Utils exports copyBytes	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshalutils.export.movebytes	34.1.5	module Foreign.Marshal.Utils exports moveBytes	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreignmarshalutils.movebytes	34.1.5	moveBytes :: Ptr a -> Ptr a -> Int -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.foreignptr.export.funptr	35	module Foreign.Ptr exports FunPtr	module	accept	export with no 98 row	generated	Supported			-	new
 lib.foreignptr.export.intptr	35	module Foreign.Ptr exports IntPtr	module	accept	export with no 98 row	generated	Supported			-	new
 lib.foreignptr.export.ptr	35	module Foreign.Ptr exports Ptr	module	accept	export with no 98 row	generated	Supported			-	new

@@ -946,10 +946,13 @@ two modules the Report does not have, `Data.String`, OverloadedStrings'
 class (M22), and `Data.Kind`, whose `Type` is the kind of types (M19). The
 `Foreign` modules are that roadmap's M16: its M16a brings `Foreign.Ptr`,
 `Foreign.Storable` and `Foreign.Marshal.Alloc` (*Pointers and memory*,
-below), its M16b `Foreign.C.Types` (*C types and profiles*, below),
+below), its M16b `Foreign.C.Types` (*C types and profiles*, below), its
+M16c1 `Foreign.Marshal` with its `Array`, `Error` and `Utils`, its M16c2
 `Foreign.C.String`, `Foreign.C.Error` and `Foreign.C` (*C strings and
-errno*, below), and M16c and M16d the rest; a program imports them, and
-the snapshot holds none of them, since their units are a profile's. The
+errno*, below), and its M16d `Foreign.ForeignPtr` and `Foreign.StablePtr`
+(*Pointers and memory*); `Foreign`, which re-exports them, is the rest of
+M16c. A program imports them, and the snapshot holds none of them, since
+their units are a profile's. The
 snapshot holds its units beside 98's (*The snapshot*, above), so a 2010
 program takes them as a 98 program takes 98's. Its `Data.Char` is Unicode's: `generalCategory` and the
 predicates over it, and `isSpace` Unicode's White_Space property (D26). The
@@ -1019,8 +1022,12 @@ does not run Haskell: Rune refuses the entry and C sees the failure value
 (D31's B; `ffi.ccall.wrapper.run`, a deviation on the ground "ambiguous").
 Of Foreign.*'s modules, the Report's chapters 24 to 37, the roadmap's M16a
 brings `Foreign.Ptr`, `Foreign.Storable` and `Foreign.Marshal.Alloc`, its
-M16b `Foreign.C.Types` (*C types and profiles*, below); the rest are its
-M16c and M16d.
+M16b `Foreign.C.Types` (*C types and profiles*, below), its M16c1
+`Foreign.Marshal`, `Foreign.Marshal.Array`, `Foreign.Marshal.Error` and
+`Foreign.Marshal.Utils`, and its M16c2 `Foreign.C.String`,
+`Foreign.C.Error` and `Foreign.C` (*C strings and errno*, below), and its
+M16d `Foreign.ForeignPtr` and `Foreign.StablePtr` (*Pointers and memory*,
+below); `Foreign` is the rest of its M16c.
 
 ## C types and profiles
 
@@ -1132,6 +1139,19 @@ block from Rune's `foreign` layer and release it when the action returns or
 raises. An allocation that fails gives `nullPtr`, as 31 says, where base
 raises an IOError, and `reallocBytes p 0` frees `p` and gives `nullPtr`
 (`lib.foreignmarshalalloc.malloc_blocks`).
+
+`Foreign.Marshal.Array`, `Foreign.Marshal.Utils` and
+`Foreign.Marshal.Error` are base 4.3's code over those: an array's
+`malloc` and `realloc` C's, its `alloca` and `with`'s Rune's, released
+however the action ends; `copyBytes` and `moveBytes`, and so `copyArray`
+and `moveArray`, C's `memcpy` and `memmove` with a `CSize`, the
+profile's `size_t`; and `throwIf` and its kin raise
+the Prelude's `userError` (C's `errno` is `Foreign.C.Error`'s). Of
+`Foreign.Marshal`'s own, `unsafeLocalState` is rhc's
+`unsafePerformIO`, which the Prelude's handles are made with; an action
+it is given that does more than 30 allows is undefined, as 30 says
+(`lib.foreignmarshal.unsafelocalstate_pure`, and
+`tests/hs/ffi/programs/ForeignMarshal` with C's `qsort`, `frexp` and `strlen`).
 
 A wrapper's `FunPtr` is the address of the C entry Rune makes for it, until
 `freeHaskellFunPtr` frees it. A pointer a callback returns reaches C as the
@@ -1314,8 +1334,7 @@ where no default does: `--eta=ghc` breaks `seq` on a partial application
   most of its features are the haskell2010 roadmap's later milestones; no
   hierarchical module names but by `--dotted-names` or in a module of
   Haskell 2010, and no module of a library but the Report's: of `Foreign`'s
-  only `Foreign.Ptr`, `Foreign.Storable` and `Foreign.Marshal.Alloc`, no
-  `IORef`, no concurrency.
+  modules every one but `Foreign` itself, no `IORef`, no concurrency.
 - Optimise a unit with what its imports export: the Core simplifier and
   the strictness analysis work on a program's Core whole, and the
   unfoldings and strictness signatures a unit can write (`--unfoldings`)
