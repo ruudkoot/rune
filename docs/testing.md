@@ -2247,7 +2247,11 @@ declarations with condition 6, `foreign` reserved, White_Space, and fixity resol
 `dec.note.patbind.npk.h2010`, `exp.parse.letnonassoc.h2010` and `lay.parseerror.fixity.h2010`, test `reject`, as
 2010 has no deviation for the last two (98's R1 and R9 are its text). M14a's commit after its merge takes the 178
 rows of `Data.Bits`, `Data.Int` and `Data.Word` (chapters 15, 18 and 23, and 19's of `Ix` at their types) out of
-`Planned` with its 11 programs, 61 jobs, about 64 s of CPU in `make check`'s tiers and 102 s nightly.
+`Planned` with its 11 programs, 61 jobs, about 64 s of CPU in `make check`'s tiers and 102 s nightly. M14b's
+commit after its merge takes 36 rows of 41.1, 41.4 and 42 out of `Planned` with its three programs, 18 jobs:
+System.IO's `fixIO`, `hSetFileSize`, `hIsTerminalDevice`, `hGetEcho`, `hSetEcho` and `hShow`, and System.IO.Error's
+`IOErrorType` with its eight values and its `Eq` and `Show`, `mkIOError`, `annotateIOError` (N26) and
+`isAlreadyExistsError`.
 
 G2's audit (the roadmap's Status) took the 2,123 rows whose programs passed on the tip out of `Planned`, and its
 follow-up, by the lead's rulings on it, the rows no milestone holds. The 254 `removed-in-2010` rows are `Removed`, and
