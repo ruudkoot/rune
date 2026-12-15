@@ -759,8 +759,8 @@ does, so `0b1` is `0` applied to `b1` and `1_000` is `1` applied to `_000`
 - NondecreasingIndentation: a `do` block opens at the column of the block
   around it as well as at a greater one (10.3's `n > m`).
 
-Five of the Report's rules that GHC names are features in both editions'
-own sets, so that only their `No` forms change a module:
+The Report's rules that GHC names are features in both editions' own
+sets, so that only their `No` forms change a module:
 NoTraditionalRecordSyntax refuses a record's declaration, construction,
 update and pattern, NoDatatypeContexts a context on `data` or `newtype`,
 NoStarIsType a `*` in a kind (where it would be an operator, and no other
@@ -776,8 +776,8 @@ program, imported as by `import Prelude ()`: its instances are in scope
 comprehension and the other syntax the Report gives by the Prelude's
 classes and functions stand for the Prelude's, as in GHC, whatever is in
 scope (RebindableSyntax, which would take what is in scope, is not
-supported). The sixth, MonomorphismRestriction, rhc cannot yet turn off:
-its `No` form is refused.
+supported). The sixth, NoMonomorphismRestriction, is one of the two names
+that change how a group is generalised, above (M27).
 
 ## The library
 
