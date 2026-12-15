@@ -7,9 +7,14 @@
 -- Core's interpreter.
 module Main (main) where
 
-import FfiSliver
+import Data.Int (Int16, Int32, Int64)
+import Data.Word (Word8)
+import Foreign.Ptr
+import Foreign.Storable
 import Foreign.Marshal
-import Foreign.C.Types (CTime(..))
+import Foreign.C.Types (CInt(..), CSize(..), CTime(..))
+import System.IO.Error (catch)
+import FfiProbe (liveResources)
 
 type Cmp = Ptr Int32 -> Ptr Int32 -> IO CInt
 foreign import ccall "stdlib.h qsort" c_qsort :: Ptr Int32 -> CSize -> CSize -> FunPtr Cmp -> IO ()
@@ -57,16 +62,16 @@ main = do
   -- C's results through throwIfNeg and throwIfNull
   throwIfNeg (\n -> "negative " ++ show n) (c_abs (-12)) >>= print
   throwIfNeg_ (const "strcmp: less") (withArray0 0 [97] (\a -> withArray0 0 [98] (c_strcmp a)))
-    `catchIO` (\e -> putStrLn ("raised: " ++ show e))
+    `catch` (\e -> putStrLn ("raised: " ++ show e))
   void (throwIfNull "no such character" (withArray0 0 [104, 105] (\p -> c_strchr p 122)))
-    `catchIO` (\e -> putStrLn ("raised: " ++ show e))
+    `catch` (\e -> putStrLn ("raised: " ++ show e))
   -- maybeWith: nullPtr to time(), a pointer to it
   t0 <- maybeWith with (Nothing :: Maybe CTime) c_time
   t1 <- maybeWith with (Just 0) (\p -> c_time p >>= \t -> peek p >>= \u -> return (t == u))
   print (t0 > 1000000000, t1)
   -- the identities alloca takes: all released, an exception's way out among them
   liveA <- liveResources
-  withArray [1, 2, 3 :: Int] (\_ -> ioError (userError "out of withArray")) `catchIO` (\e -> putStrLn ("raised: " ++ show e))
+  withArray [1, 2, 3 :: Int] (\_ -> ioError (userError "out of withArray")) `catch` (\e -> putStrLn ("raised: " ++ show e))
   allocaArray 4 (\a -> pokeArray a [1, 2, 3, 4 :: Int16] >> peekArray 4 a) >>= print
   liveB <- liveResources
   print (liveB - liveA)

@@ -3,21 +3,25 @@
 -- must still work after.
 module Main (main) where
 
-import FfiSliver
+import Foreign.Ptr
+import Foreign.Storable
+import Foreign.Marshal.Alloc
+import Foreign.C.Types (CInt(..), CSize(..))
+import System.IO.Error (catch)
 import Wrap
 
 foreign import ccall "qsort" c_qsort :: Ptr CInt -> CSize -> CSize -> FunPtr Cmp -> IO ()
 
 attempt :: Ptr CInt -> FunPtr Cmp -> Int -> IO Bool
-attempt arr cmp i = (c_qsort arr 4 4 cmp >> return False) `catchIO` \_ -> return True
+attempt arr cmp i = (c_qsort arr 4 4 cmp >> return False) `catch` \_ -> return True
 
 main :: IO ()
 main = do
   arr <- mallocBytes 16
-  sequence_ [pokeElemOffCInt arr i (fromInteger (toInteger (4 - i))) | i <- [0 .. 3]]
+  sequence_ [pokeElemOff arr i (fromInteger (toInteger (4 - i))) | i <- [0 .. 3]]
   bad <- mkCmp (\_ _ -> ioError (userError "raised in Wrap's comparator"))
   rs <- mapM (attempt arr bad) [1 .. 70]
   putStrLn ("raised to the caller in " ++ show (length (filter id rs)) ++ " of 70 calls")
-  ok <- mkCmp (\a b -> do x <- peekCInt a; y <- peekCInt b; return (signum (x - y)))
+  ok <- mkCmp (\a b -> do x <- peek a; y <- peek b; return (signum (x - y)))
   c_qsort arr 4 4 ok
-  mapM (peekElemOffCInt arr) [0 .. 3] >>= print
+  mapM (peekElemOff arr) [0 .. 3] >>= print

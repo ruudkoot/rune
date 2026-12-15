@@ -3,7 +3,7 @@
 -- Abstract's unit.
 module Main (main) where
 
-import FfiSliver
+import Foreign.C.Types (CInt(..))
 import Abstract
 
 foreign import ccall "abs" c_open :: Open -> Open

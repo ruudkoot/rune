@@ -2,7 +2,8 @@
 -- unit at a time its trampoline is in this unit's Mid, and the call that runs it in Main's.
 module Wrap (Cmp, mkCmp) where
 
-import FfiSliver
+import Foreign.Ptr
+import Foreign.C.Types (CInt(..))
 
 type Cmp = Ptr CInt -> Ptr CInt -> IO CInt
 foreign import ccall "wrapper" mkCmp :: Cmp -> IO (FunPtr Cmp)

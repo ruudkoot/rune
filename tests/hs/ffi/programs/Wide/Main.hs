@@ -5,8 +5,12 @@
 -- results, and of a pointer argument and result, through a wrapper's FunPtr called by a dynamic import.
 module Main (main) where
 
-import FfiSliver
-import Data.Word (Word)
+import Data.Int (Int64)
+import Data.Word (Word, Word64)
+import Foreign.Ptr
+import Foreign.Storable
+import Foreign.Marshal.Alloc
+import Foreign.C.Types (CSize(..))
 
 foreign import ccall "stdlib.h llabs" llabs64 :: Int64 -> Int64
 foreign import ccall "stdlib.h llabs" llabsInt :: Int -> Int

@@ -2,7 +2,11 @@
 -- and foreign_callback.
 module Main (main) where
 
-import FfiSliver
+import Foreign.Ptr
+import Foreign.Storable
+import Foreign.Marshal.Alloc
+import Foreign.C.Types (CInt(..), CSize(..))
+import Foreign.C.String (CString, newCString)
 
 -- a pure static import (8.4.3's own example)
 foreign import ccall "math.h sin" c_sin :: Double -> Double
@@ -28,18 +32,18 @@ foreign import ccall "wrapper" mkCmp :: Cmp -> IO (FunPtr Cmp)
 
 compareCInt :: Cmp
 compareCInt a b = do
-  x <- peekCInt a
-  y <- peekCInt b
+  x <- peek a
+  y <- peek b
   return (if x < y then -1 else if x > y then 1 else 0)
 
 descending :: Cmp
 descending a b = compareCInt b a
 
 fill :: Ptr CInt -> [CInt] -> IO ()
-fill p xs = sequence_ [pokeElemOffCInt p i x | (i, x) <- zip [0 ..] xs]
+fill p xs = sequence_ [pokeElemOff p i x | (i, x) <- zip [0 ..] xs]
 
 dump :: Ptr CInt -> Int -> IO [CInt]
-dump p n = mapM (peekElemOffCInt p) [0 .. n - 1]
+dump p n = mapM (peekElemOff p) [0 .. n - 1]
 
 main :: IO ()
 main = do

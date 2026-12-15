@@ -4,7 +4,9 @@
 -- it an honest probe of evaluation.
 module Main (main) where
 
-import FfiSliver
+import Foreign.Ptr
+import Foreign.C.Types (CInt(..))
+import Foreign.C.String (CString, newCString)
 
 foreign import ccall "puts" c_puts :: CString -> IO CInt
 foreign import ccall "puts" pure_puts :: CString -> CInt

@@ -3,7 +3,10 @@
 -- here a segmentation fault, status 139, compiled and on Core's interpreter alike (docs/rhc.md).
 module Main (main) where
 
-import FfiSliver
+import Foreign.Ptr
+import Foreign.Storable
+import Foreign.C.Types (CInt(..), CChar(..))
+import Foreign.C.String (CString, newCString)
 import System.IO (hFlush, stdout)
 
 foreign import ccall "getenv" c_getenv :: CString -> IO (Ptr CChar)

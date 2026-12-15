@@ -3,7 +3,10 @@
 -- globals), not one per unit.
 module Main (main) where
 
-import FfiSliver
+import Foreign.Ptr
+import Foreign.Storable
+import Foreign.Marshal.Alloc
+import Foreign.C.Types (CInt(..), CSize(..))
 import Wrap
 
 foreign import ccall "qsort" c_qsort :: Ptr CInt -> CSize -> CSize -> FunPtr Cmp -> IO ()
@@ -11,7 +14,7 @@ foreign import ccall "qsort" c_qsort :: Ptr CInt -> CSize -> CSize -> FunPtr Cmp
 main :: IO ()
 main = do
   arr <- mallocBytes 16
-  sequence_ [pokeElemOffCInt arr i (fromInteger (toInteger (4 - i))) | i <- [0 .. 3]]
+  sequence_ [pokeElemOff arr i (fromInteger (toInteger (4 - i))) | i <- [0 .. 3]]
   cmp <- mkCmp (\a b -> error "boom in Wrap's callback")
   putStrLn "before qsort"
   c_qsort arr 4 4 cmp
