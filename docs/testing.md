@@ -1133,8 +1133,9 @@ three fields, of every way) by the engine for the laws
 
 ## rhc's oracles and corpus
 
-rhc, the Haskell 98 compiler of `docs/plans/language/haskell98.md`, is judged against oracles and a corpus that
-stay outside the tree (M3, D52). The corpus's licences, its manifests and its compat layer are
+rhc's Haskell 98 mode is judged against oracles and a corpus that stay outside the tree (the haskell98 roadmap's M3,
+D52; Haskell 2010's are below, *rhc's Haskell 2010 oracles and corpus*). The corpus's licences, its manifests and its
+compat layer are
 `tests/hs/corpus/` (README.md there): the programs are read through `RUNE_HS_CORPUS`, a directory holding the trees
 that `tests/hs/corpus/trees.tsv` pins, but for the 188 of D56's set, vendored in `tests/hs/corpus/vendored/` under
 a notice each, the nearest `LICENSE` or `PROVENANCE` above them: 45 with their trees' licence files (GHC's
@@ -1169,8 +1170,7 @@ rhc goes through the same corpus (`tests/runner/hsrhccorpus.sml`, `hslazyports.s
 
 - `hs-rhc-corpus/m13-SET` and `rest-SET`, needing `bin/rhc` made and requiring `hs-corpus`: each program of
   `tests/hs/corpus/accept.tsv`, prepared in the variants the oracles judge it in and last under D35's
-  `--dotted-names`, through `bin/rhc --typecheck-only`, which stops after names and fixity until M13 lands and then
-  checks types.
+  `--dotted-names`, through `bin/rhc --typecheck-only`, which checks its names, fixity and types.
   `m13-SET` are the rows of M13's done-when, both judges accepting and nothing needed (815 in all, in `h98`);
   `rest-SET` the others. A program both judges accept and rhc refuses is a finding: it fails its job unless a
   line of `tests/hs/rhc-corpus.txt` names its cause, in the format of *Expectations* with the outcome first
@@ -1189,7 +1189,7 @@ rhc goes through the same corpus (`tests/runner/hsrhccorpus.sml`, `hslazyports.s
   rewritten, then under `--dotted-names`, D35's flag for the corpus), and run in D56's three ways, its output E8's
   expected one (the same, the same words, or numbers equal to about five digits) and its status 0; all 188 vendored
   and in `check`, but those `tests/hs/corpus-nightly.txt` names, whose run is over D56's second in a way of `check`
-  (the lead's ruling 47), `nightly`; held while the row `prog.main.value` is Planned. Each step's wall time is kept
+  (the lead's ruling 47), `nightly`. Each step's wall time is kept
   beside the logs (`LOG.times`). A program both judges ran right (GHC's and Hugs's outputs E8's) that rhc refuses
   (`compile`), ends otherwise (`exit`) or prints otherwise (`diff`) is a finding, and fails its job unless a line of
   `tests/hs/rhc-corpus.txt` gives its cause (`rhc | ID::run | CATEGORY | OUTCOME: ...`); what it does where the
@@ -1222,7 +1222,7 @@ pragmas (gext), MicroHs, Hugs and nhc98, as E8 asked them, on E8's 3,217 candida
 unpacked packages of `tests/hs2010/corpus/hackage.tsv`), and pass the untrusted-code filter before any compiler sees
 them (`tests/runner/hsfilter.sml`: Template Haskell, quasi-quotes, CPP, `capi` and options that name a
 preprocessor, a plugin or an option file keep a candidate out; ANN, INCLUDE and OPTIONS pragmas are blanked in every
-copy; by D40's B the CPP rule is a switch, `HsFilter.cppAdmitted`, which M20 turns to admit CPP without `#include`).
+copy; by D40's B the CPP rule is a switch, `HsFilter.cppAdmitted`, which is on, admitting CPP without `#include`).
 The family is `tests/runner/hsfilter.sml` and `hsoracles2010.sml`:
 
 - `hs-oracles2010/ORACLE/judge-SET`, `probes`, `run` and `@stale`, with `@ghc2010-shim` and `@mhs2010-cache` first,
@@ -1232,7 +1232,7 @@ The family is `tests/runner/hsfilter.sml` and `hsoracles2010.sml`:
   difference is a failure unless a line of `tests/hs/oracles.txt` explains it, its reason beginning with the outcome
   (`g10 | limits/L04_show_record::h10probe | HOST-BUG | output: ...`); `@stale` fails a line that explains no failure
   of a job that ran. Their output is under `RUNE_HS2010_OUT` (the run's `hs-oracles2010/` if unset).
-  With D40's switch on (M20), `judge-SET` asks g10, gbase and gext of the 91 candidates it admits among the set's,
+  With D40's switch on, `judge-SET` asks g10, gbase and gext of the 91 candidates it admits among the set's,
   with `-XCPP` under rhc's macros, held to `tests/hs2010/corpus/cpp-admitted.tsv`, and asks the other oracles of
   none of them; `hs-oracle2010 judge-cpp ORACLE` asks of the 91 alone, the switch on whatever the filter's is.
 - `hs2010-corpus/data` (in `check` and `quick`): the data is whole and agrees with itself, the run tier's licences are
@@ -1245,7 +1245,7 @@ The family is `tests/runner/hsfilter.sml` and `hsoracles2010.sml`:
   macros and none whose text would have its cpp read a file. Nightly, `hs2010-corpus/filter` runs the filter over the
   trees and holds it to E8's 167 and `cpp-admitted.tsv` to the candidates the switch admits, `hs2010-corpus/vendored`
   holds the vendored programs to the trees' bytes, and `hs2010-corpus/cpp-samples` holds rhc's CPP to `ghc -cpp -E`
-  line by line on E3's sixteen samples, but at the lines `tests/hs2010/corpus/cpp-samples.tsv` names (M20).
+  line by line on E3's sixteen samples, but at the lines `tests/hs2010/corpus/cpp-samples.tsv` names.
 - `hs-rhc-corpus2010/KIND-SET/K` and `@stale` (`tests/runner/hsrhccorpus2010.sml`; the roadmap's G2, *The
   corpus*), in the tier `nightly`, each needing `bin/rhc` made and its set's trees: each row of `accept.tsv`,
   Hackage's 355 components g10 accepts among them, compiled by `bin/rhc --language=haskell2010` and never run, and
@@ -1341,8 +1341,8 @@ failure's replay token `HEX:N`, as it was drawn.
 
 ## rhc's tests
 
-rhc, the Haskell 98 compiler of [plans/language/haskell98.md](plans/language/haskell98.md),
-has its programs under `tests/hs`, run by the machinery that runs
+rhc has its programs under `tests/hs`, and those of Haskell 2010 alone under
+`tests/hs2010` (*Haskell 2010's table and suites*), run by the machinery that runs
 `tests/lang` (`tests/runner/lang.sml`): a suite there is a value of the
 record `Lang.suite`, which says where its programs are and what their files
 end with, who compiles and runs them, and its tags, and `Lang.tree` makes its
@@ -1360,9 +1360,9 @@ The jobs' rhc is Haskell 98's: `bin/rune-test` sets `RHC_LANGUAGE` to
 `haskell98` for itself and its jobs too ([rhc.md](rhc.md); the
 haskell2010 roadmap's D3), so that a command of `bin/rhc` this file names
 without a language, and a job's that names none, is of Haskell 98 whatever
-rhc's default is (Haskell 2010's since the roadmap's G3, so that such a
-command typed outside the runner, its variable unset, is of 2010 unless it
-says `--language=haskell98`). So do the wrappers of the runner's other
+rhc's default is (Haskell 2010's, so that such a command typed outside
+the runner, its variable unset, is of 2010 unless it says
+`--language=haskell98`). So do the wrappers of the runner's other
 entries, which run its jobs with their caller's environment (the Makefile's `RHC_PIN`):
 `bin/rune-scenarios`, whose `scenarios/dist/rhc` compiles Haskell 98 with
 the installed rhc, `bin/rune-windows` and `bin/rune-terminal`, which run
@@ -1371,7 +1371,7 @@ that scenario, `bin/rune-matrix`, `bin/rune-suite`, `bin/rune-bench-check`,
 names it: `--language=haskell2010` (the 2010 suites and `hs/ffi/*`,
 *Haskell 2010's table and suites*),
 `-XHaskell2010`, the 2010 language over 98's library
-(`hs/guards/*`), or a case's `cmd` (`hs/language/*`).
+(`hs2010/guards/*`), or a case's `cmd` (`hs/language/*`).
 `hs/language/environment` holds rhc to the variable (*A module's
 language*).
 
@@ -1575,11 +1575,12 @@ return, a line feed or a form feed.
 `hs/conformance/faults` plants each breach in a private tree and wants it
 refused, and a tree that keeps every rule, with a row of each class
 supported and a deviation pinned, accepted. A row leaves `Planned` when its
-program exists and the judges have seen it (roadmap, M19); the roadmap's
-G2 is the state in which none is `Planned`. Until then the program's jobs,
-and its round trips, are listed and held (`SKIP`, not run: a program whose
-every row is `Planned`), so that a program can land with its clause before
-rhc passes it, and a row's leaving `Planned` is what turns them on.
+program exists and the judges have seen it (the haskell98 roadmap's M19),
+and that roadmap's G2, no row `Planned`, holds: every row is `Supported`.
+A program whose every row is `Planned`, in either table, has its jobs and
+its round trips listed and held (`SKIP`, not run), so that a program can
+land with its clause before rhc passes it, and a row's leaving `Planned`
+is what turns them on.
 
 A clause program cites its clause in a comment at its head (`-- Report
 2.4: ...`), after its first line if that names rows, and is a whole program,
@@ -2269,60 +2270,39 @@ class, a program of
 98's faults plant a `Removed` row in 98's table.
 
 The suites: `hs2010/...` compiles, runs and checks the programs of `tests/hs2010` with `bin/rhc
---language=haskell2010` in the tiers of 98's, its library's units taken from the snapshot as 98's are (the
-roadmap's M6: a compile 2.5 s of CPU a program and a check 0.5 s, where reading the 2010 library had cost 5.3 s a
-compile and kept the stack compile, the way `test` and the check nightly from M13b to M6). `hs2010/shared/...`
-runs the programs of `tests/hs` the table shares, under the same flag, to the same siblings, their checks
-(`--typecheck-only`) in `make check` and their compiles and runs nightly, since `make check` runs them in 98 mode
-(D41). Since the levels (*Levels*), `hs2010/...` has 98's tiers, with the stack's sample (*Tiers*), and
-`hs2010/shared/...`'s checks and accepted programs are the level milestone's for one program in
-`HsLang.sharedOneIn` (4), by the hash of ruling 47's sample, since the milestone checks every one of them in 98
-mode with the same checker: so a change to rhc is likely to fail the milestone quickly, and the level campaign
-runs every job of both (the owner, 2026-12-14). Every job of both is listed and pending until `bin/rhc --language=haskell2010 --typecheck-only` accepts a
-Main of `main` alone, which it does once the roadmap's M10 and M12 give it a 2010 Prelude (M4 gave it the flag;
-the probe's answer is kept in `tests/out/hs2010-probe` while `bin/rhc.rbc` and `share/rhc/haskell2010` are as they
-were), and then while every row it names is `Planned` in the 2010 table, as every row is until its program has
-run under 2010. M13b takes the rows of the chapters of the library that 2010 continues or adds (the Prelude's 9,
-and 13, 14, 16, 17, 19 to 22 and 38 to 42) out of `Planned`: 1,551 are `Supported`, and 59 stay `Planned`, for
-M14 and M16 or with the reason in their `how` (rows E1 took from 98's text that 2010 does not have, buffering
-that no 2010 program can see without `system`, and three of no test with a reading, which no program may name);
-the generator's programs, 43 written by hand and the programs of `tests/hs` that those rows share run with them,
-about 3,000 s of CPU in all, about 1,300 s of it in `make check`. It reads N7 onto `lib.r.datachar.isspace` and
-`lib.datachar.isspace.def` and N15 onto `lib.r.dataratio.approx.interval`, which E1 gave no reading. M7, M8 and M9
-take their features' rows out: M8's 33 of pattern guards (E1's Delta 3), M9's 8 of relaxed dependency analysis
-(Delta 8), and M7's 69 of chapters 2 to 6, 10 and 11, for n+k patterns gone, DoAndIfThenElse, empty data
-declarations with condition 6, `foreign` reserved, White_Space, and fixity resolution with 10.5's productions (Deltas
-7 and 10), each with a program of `tests/hs2010` where 98's is not shared. Three rows that say a program is refused,
-`dec.note.patbind.npk.h2010`, `exp.parse.letnonassoc.h2010` and `lay.parseerror.fixity.h2010`, test `reject`, as
-2010 has no deviation for the last two (98's R1 and R9 are its text). M14a's commit after its merge takes the 178
-rows of `Data.Bits`, `Data.Int` and `Data.Word` (chapters 15, 18 and 23, and 19's of `Ix` at their types) out of
-`Planned` with its 11 programs, 61 jobs, about 64 s of CPU in `make check`'s tiers and 102 s nightly. M14b's
-commit after its merge takes 36 rows of 41.1, 41.4 and 42 out of `Planned` with its three programs, 18 jobs:
-System.IO's `fixIO`, `hSetFileSize`, `hIsTerminalDevice`, `hGetEcho`, `hSetEcho` and `hShow`, and System.IO.Error's
-`IOErrorType` with its eight values and its `Eq` and `Show`, `mkIOError`, `annotateIOError` (N26) and
-`isAlreadyExistsError`.
+--language=haskell2010` in the tiers of 98's, with the stack's sample (*Tiers*), its library's units taken from the
+snapshot as 98's are (a compile about 2.5 s of CPU a program, a check 0.5 s). `hs2010/shared/...` runs the programs
+of `tests/hs` the table shares, under the same flag, to the same siblings, their checks (`--typecheck-only`) and
+accepted programs the level milestone's for one program in `HsLang.sharedOneIn` (4), by the hash of ruling 47's
+sample, and their compiles and runs nightly, since the milestone checks every one of them in 98 mode with the same
+checker (D41): so a change to rhc is likely to fail the milestone quickly, and the level campaign runs every job of
+both (the owner, 2026-12-14). Every job of both is listed and pending until `bin/rhc --language=haskell2010
+--typecheck-only` accepts a Main of `main` alone (the probe's answer is kept in `tests/out/hs2010-probe` while
+`bin/rhc.rbc` and `share/rhc/haskell2010` are as they were), and a program's while every row it names is `Planned`.
+Its new programs of `tests/hs2010/lang` are named apart from 98's (`NAME_h2010`, or a 2010 row's id), and
+`tests/hs/lang-nightly.txt` lists them, nightly by the lead's word on the budget: the 2010 clause families stood near
+D41's 2,259 s in `make check`.
 
-G2's audit (the roadmap's Status) took the 2,123 rows whose programs passed on the tip out of `Planned`, and its
-follow-up, by the lead's rulings on it, the rows no milestone holds. The 254 `removed-in-2010` rows are `Removed`, and
-five more with them, 98's `system` and `bracket`, which E1 mapped onto 2010's System.Environment and System.IO as
-renames though no 2010 module has them. Five rows of buffering that no 2010 program can see (2010 has no `system`, and
-41.3.4 gives a file open for writing one handle) have no test, and are met by reading, as are 48 rows of ruling 49 and
-three whose `how` now says why. 2010's copies of 13 programs of `tests/hs` that name 98's ids, use n+k patterns or
-import 98's modules serve 212 rows (`dec.note.funbind.star` is `Removed` by the lead's ruling on the follow-up: its
-`(n + 1) * y = ...` is an n+k pattern, which 2010 refuses, and its note is not in 2010's text, a map of E1's as wrong
-as `system`'s), and copies of seven that cannot pin N18, with two
-programs of its own that now pin it, serve that reading's ten rows, the seven then named in `unshared.tsv`; programs
-of the table serve the flat `pat`, rules (t) to (v) of pattern guards and the LANGUAGE pragma's cases
-(`tests/hs/language`'s, copied), N11's three rows as rhc reads the defects, `dec.gen.sig.identical` (a pattern binding
-of two signed variables of unequal contexts, which 4.5.5 refuses before 4.5.2) and `mod.preludemods.98` (an import of
-PreludeIO refused, pinning N23); and of the five programs of `tests/hs` that failed in 2010 mode, `mod.exp.trailing`
-is no longer shared, its import after `{ ;` now seen, with a 2010 copy, and four are named in `unshared.tsv`, their
-rows' other programs passing. Two more are named there since M19g, `lex.names.infix` and `ty.form.infix.none_use`,
-whose operator in a type 2010 refuses at the same place with D11's message (TypeOperators would allow it) where 98
-reads the end of the module: their 2010 copies (`NAME_h2010` in `tests/hs2010/errors`) hold 2010's message. Its new
-programs of `tests/hs2010/lang` are named apart from 98's (`NAME_h2010`, or a 2010 row's id), and
-`tests/hs/lang-nightly.txt` lists them, nightly by the lead's word on the budget: the 2010 clause families stood
-near D41's 2,259 s in `make check`.
+Of the table's 5,255 rows, 4,978 are `Supported`, 260 `Removed` and 17 `Planned`, the declared gaps above. Three rows
+that say a program is refused, `dec.note.patbind.npk.h2010`, `exp.parse.letnonassoc.h2010` and
+`lay.parseerror.fixity.h2010`, test `reject`, as 2010 has no deviation for the last two (98's R1 and R9 are its text).
+The table reads N7 onto `lib.r.datachar.isspace` and `lib.datachar.isspace.def` and N15 onto
+`lib.r.dataratio.approx.interval`, which E1 gave no reading. The 260 rows whose delta is `removed-in-2010` are
+`Removed`: E1's 254, and six that the lead's rulings on G2's audit gave it, 98's `system` and `bracket`, which E1
+mapped onto 2010's System.Environment and System.IO as renames though no 2010 module has them, and
+`dec.note.funbind.star`, whose `(n + 1) * y = ...` is an n+k pattern, which 2010 refuses, and whose note is not in
+2010's text. Five rows of buffering that no 2010 program can see (2010 has no `system`, and 41.3.4 gives a file open
+for writing one handle) have no test, and are met by reading, as are 48 rows of ruling 49 and three whose `how` says
+why. 2010's copies of 13 programs of `tests/hs` that name 98's ids, use n+k patterns or import 98's modules serve 212
+rows, and copies of seven that cannot pin N18, with two programs of its own that pin it, serve that reading's ten
+rows, the seven then named in `unshared.tsv`; programs of the table serve the flat `pat`, rules (t) to (v) of pattern
+guards and the LANGUAGE pragma's cases (`tests/hs/language`'s, copied), N11's three rows as rhc reads the defects,
+`dec.gen.sig.identical` (a pattern binding of two signed variables of unequal contexts, which 4.5.5 refuses before
+4.5.2) and `mod.preludemods.98` (an import of PreludeIO refused, pinning N23). `mod.exp.trailing` is not shared, its
+import after `{ ;` seen, and has a 2010 copy; `unshared.tsv` names four more whose rows' other programs pass, and
+`lex.names.infix` and `ty.form.infix.none_use`, whose operator in a type 2010 refuses at the same place with D11's
+message (TypeOperators would allow it) where 98 reads the end of the module: their 2010 copies (`NAME_h2010` in
+`tests/hs2010/errors`) hold 2010's message.
 
 **Pattern guards in the trees** (`tests/runner/hsguards.sml`, `hs2010/guards/*`; the roadmap's D14). At `-O2` a
 clause's pattern guard `p <- v` of a variable of its patterns is a test of Sestoft's tree (`HsMatch.guarded`), and
@@ -2368,8 +2348,9 @@ name no 2010 module exports, and a program that needs nothing of 2010.
 `tests/hs/ext/{lang,errors,accept}` (the haskell2010 roadmap's track X; `HsLang.rhcExt`, the family `hs/ext/...`,
 in 98's tiers, with the stack's sample: *Tiers*) are programs of rhc's names of GHC's, in the forms of `tests/hs` (*rhc's tests*): each
 compiled to both targets and run at both levels, or refused with its `.expected` text, by `bin/rhc` with the flags
-of its `.cargs` (`-XNAME`), in 98 mode until a 2010 Main compiles (the roadmap's M12). No row of a table names them;
-each says in its header what it pins and that GHC 9.4.7 prints the same, or refuses it too. Those of M21's deriving
+of its `.cargs` (`-XNAME`), in 98 mode, the runner's, over 98's library, a module's header read only where it names
+`Haskell2010` (D6). No row of a table names them;
+each says in its header what it pins and that GHC 9.4.7 prints the same, or refuses it too. Those of the deriving
 names (`derive.*`): DeriveAnyClass's instances and their contexts, DeriveFunctor's `fmap` over each shape of field
 and its refusals, DerivingStrategies' several clauses and each strategy, StandaloneDeriving's declarations with
 their contexts as written, and each name off; GeneralizedNewtypeDeriving's (`derive.gnd.*`) and DerivingVia's
@@ -2379,31 +2360,31 @@ the data type in a clause (`derive.*.mptc`, GHC's tcrun031 among them, and `deri
 parameters bound at their kinds, KindSignatures), its refusals and the clause without MultiParamTypeClasses
 (`derive.mptc.*`); and DefaultSignatures' (`defaultsignatures.*`) defaults at their own
 contexts, an instance that takes one and DeriveAnyClass's, and their refusals. EmptyDataDeriving's
-(`derive.empty.*`) derive for a data type of no constructor, which EmptyDataDecls reads (the roadmap's M7), and
-refuse it without the name. Those of M19c's record names (`recordwildcards.*`, `duplicaterecordfields.*`,
+(`derive.empty.*`) derive for a data type of no constructor, which EmptyDataDecls reads, and
+refuse it without the name. Those of the record names (`recordwildcards.*`, `duplicaterecordfields.*`,
 `disambiguaterecordfields.*`, `nofieldselectors.*`, `fieldselectors.*`): `..` in each place a pattern or a
 construction stands, over records of other modules by what is in scope, and its refusals; fields of one name in
 several types, through exports and re-exports, an update told by its fields, and the ambiguities; a field named by
 its constructor's type; a field without its selector, beside a value of its name, and NoFieldSelectors' probe, the
 Report's selector (`fieldselectors.on`) against GHC's refusal (`nofieldselectors.selector`); and from the extension
-corpus GHC's rn065 and T24381. Those of M19f's names of strictness (`bangpatterns.*`, `strict.*`, `strictdata.*`):
+corpus GHC's rn065 and T24381. Those of the names of strictness (`bangpatterns.*`, `strict.*`, `strictdata.*`):
 bangs in each place a pattern stands, strict bindings of `let` and `where`, and the operator `!` beside them, also
 in Sestoft's trees (`bangpatterns.tree`, `--match=sestoft`); Strict's bangs and StrictData's strict fields, each
 undone by `~`; their refusals, a strict binding of the top level or an instance, a bang in an expression, and a
 field's `~` without StrictData, with a space after it, and on a newtype's field; and from the extension corpus GHC's
-read042. Those of M19f's names of patterns (`viewpatterns.*`, `orpatterns.*`): views in each place a pattern stands,
+read042. Those of the names of patterns (`viewpatterns.*`, `orpatterns.*`): views in each place a pattern stands,
 naming the arguments and the variables to their left, nested, of sections and of a class's method, and or-patterns
 of constructors and literals, nested and on lines of their own, matching anything first and with no backtracking
 past a guard, both also in Sestoft's trees (`*.tree`, `--match=sestoft`), the or-patterns' judged from GHC 9.12's
 guide; their refusals, each name off, a view naming a variable to its right or of its own group, and an or-pattern
-that binds; and from the extension corpus GHC's T3342. Those of M19g's type-level names: TypeOperators'
+that binds; and from the extension corpus GHC's T3342. Those of the type-level names: TypeOperators'
 (`typeoperators*`) operators of a constructor's symbol, a variable's and in backquotes, at the fixities declared,
 across modules, in heads, contexts and instances of a class operator, and their refusals, `type` in an import or
 export list among them (C4); StandaloneKindSignatures' (`standalonekindsignatures*`) kinds of an unused parameter
 and of a synonym, and their refusals, several types in one signature and a class's; and LiberalTypeSynonyms'
 (`liberaltypesynonyms*`) synonyms given fewer arguments as another's argument, and their refusals, a `forall`
-heading a synonym (M26's).
-The lexer's and layout's names (M19d: `binaryliterals.*`, `hexfloatliterals.*`, `numericunderscores.*`,
+heading a synonym without RankNTypes.
+The lexer's and layout's names (`binaryliterals.*`, `hexfloatliterals.*`, `numericunderscores.*`,
 `negativeliterals.*`, `lexicalnegation.*`, `multilinestrings.*`, `unicodesyntax.*`, `numdecimals.*` and
 `nondecreasingindentation.*`) each have D36's probe both ways, the Report's reading of a valid program off and the
 name's on (`*.off`, `*.on`), and GHC's own tests of the name where it has them (`*.ghc`: BinaryLiterals1,
@@ -2413,16 +2394,16 @@ source, as 9.4.7 has no MultilineStrings); the extension corpus's Unicode.hs of 
 (`unicodesyntax.hsesyntax`, `unicodesyntax.hse`); `∀` as `forall` (`unicodesyntax.forall`); a negative literal of
 zero (`negativeliterals.zero`), NumDecimals' typing and its bounds, and the lexer's refusals: `∀` without
 ExplicitForAll and `⊸`, an unterminated multiline string and a tab inside one.
-NoImplicitPrelude's (`noimplicitprelude*`, M19b): a module that imports no Prelude,
+NoImplicitPrelude's (`noimplicitprelude*`): a module that imports no Prelude,
 its own names of the Prelude's, and the syntax the Report gives by the Prelude's classes still the Prelude's; X1's
 probe refused, each name not in scope with the hint of ImplicitPrelude; and the same names ambiguous without it.
-Those of M19e's expression names: EmptyCase's (`emptycase.*`) absurd of a type of no
+Those of the expression names: EmptyCase's (`emptycase.*`) absurd of a type of no
 constructors, its scrutinee forced and its match failing, and its refusals, `\cases` among them; MultiWayIf's
 (`multiwayif.*`) layout and guards, GHC's ParserMultiWayIf, T10807 and DsMultiWayIf, braces without semicolons, and a
 pattern guard refused in 98 mode without PatternGuards; QualifiedDo's (`qualifieddo.*`) blocks of a logger of no Monad
 instance and of a module of no `fail`, GHC's qdorun004, `fail` named for a constructor's pattern, `M.do` as a block
 argument, and its probe (`qualifieddo.probe.off` against `qualifieddo.probe.on`).
-Those of M25's ExistentialQuantification (`existentialquantification.*`): constructors
+Those of ExistentialQuantification (`existentialquantification.*`): constructors
 that hide types, taken apart by `case`, clauses, a lambda, `do`, a comprehension, a pattern guard and `K {}`, a
 hidden variable that shadows a parameter, one no field has, and contexts of several classes, and under a bang
 pattern and as a view's result, a view naming a variable of a hidden type (`existentialquantification.patterns`);
@@ -2430,12 +2411,12 @@ refused, an escape from each of a clause, a lambda, `do` and a comprehension, a 
 does not give, a pattern binding, a lazy pattern and one over a view (`lazyview`), an or-pattern's alternative
 (`orpattern`), deriving, a newtype, a context on a parameter (T4b), a hidden type of a kind other than `*`, a
 record and the name off.
-RankNTypes' (`rankntypes*`, M26): a function's argument of a polytype used at several types, with and without a
+RankNTypes' (`rankntypes*`): a function's argument of a polytype used at several types, with and without a
 context, a lambda and a variable of the top level as such arguments, and a constructor's field of a polytype
 (`rankntypes`, E12's rank2.hs's programs); a `forall` in a function's result, instantiated where the function is
 applied and skolemised before its clauses' later patterns (`rankntypes.result`); polytypes through type synonyms
 (`rankntypes.synonym`) and records' polymorphic fields, their construction, selection, update, patterns and pattern
-bindings, and a newtype's (`rankntypes.field`), existential constructors (M25) with polymorphic fields, one hiding a
+bindings, and a newtype's (`rankntypes.field`), existential constructors with polymorphic fields, one hiding a
 type that only its field's `forall` names first (`rankntypes.existential`), each at GHC 9.4.7's output; rank 3,
 checked and refused by Core to Mid, a recorded limit (`rankntypes.rank3`, its `.typecheck-ok`); the refusals: the name off and ExplicitForAll
 alone (D11's hint), a list of polytypes, `id` at a polytype, a polytype's variable escaping, an argument not
@@ -2446,8 +2427,8 @@ refuses too), and its 17 should_fail refused, T18455's `SPECIALISE instance` pra
 
 ## rhc's Core
 
-rhc, the Haskell 98 compiler of the haskell98 roadmap
-([plans/language/haskell98.md](plans/language/haskell98.md), M8), has its
+rhc's Core (the haskell98 roadmap's M8,
+[plans/language/haskell98.md](plans/language/haskell98.md)) has its
 tests under `tests/hs/core`, in `tests/ir`'s form, run by the family
 `hs/core/*` (`tests/runner/hscore.sml`; tier `test-rhc`, of the tag
 `check`; `make test-rhc`), beside the families of `tests/hs` (*rhc's tests*,

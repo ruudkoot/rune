@@ -883,7 +883,7 @@ that differ.
 
 ### Suspensions
 
-A lazy front end -- rhc, the Haskell 98 compiler of
+A lazy front end -- rhc, the Haskell compiler of
 [plans/language/haskell98.md](plans/language/haskell98.md) (D3, D11, D13) -- hands Mid
 its lazy positions as suspensions, and Mid stays strict: a suspension is a value of a type of
 its own, and forcing one is one step.

@@ -7,6 +7,13 @@ accepts; `make check-docs` verifies that every feature marked *Supported* or
 *Partial* has a test in `tests/lang/` named `<id>_<something>.sml`, and that
 every test corresponds to a row here.
 
+Haskell, the other language Rune's bytecode is compiled from, is rhc's:
+[rhc.md](rhc.md), *A module's language*, says what a Haskell module's
+language is, its edition, Haskell 2010 or Haskell 98, and its features,
+GHC's names, and in what order rhc resolves them, and the tables
+`tests/hs2010/conformance.tsv` and `tests/hs/conformance.tsv` hold it to
+each Report, as this page's rows hold Rune to the Definition.
+
 Status values: **Supported** (implemented, tested), **Partial** (implemented
 with documented restrictions), **Planned** (not yet implemented; using it is a
 compile-time error). The order in which the *Planned* rows and the deviations

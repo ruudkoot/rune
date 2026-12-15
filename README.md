@@ -5,7 +5,8 @@
 * **Standard ML '97**, as defined by
   [*The Definition of Standard ML (Revised)*](https://smlfamily.github.io/sml97-defn.pdf),
   with the [Standard ML Basis Library](https://smlfamily.github.io/Basis/);
-* **Haskell 98**, as defined by
+* **Haskell 2010** and **Haskell 98**, as defined by
+  [*Haskell 2010 Language Report*](https://www.haskell.org/onlinereport/haskell2010/) and
   [*Haskell 98 Language and Libraries: The Revised Report*](https://www.haskell.org/onlinereport/),
   with **rhc**.
 
@@ -70,7 +71,7 @@ Hello, world!
 | `lib/` | the Basis Library (`lib/basis/`) and the other libraries, among them rhc's front end (`lib/language/haskell/`) |
 | `lib/compiler/` | the compiler as a library: front end, elaboration, the intermediate representations and their passes, the back ends, units and builds |
 | `runtime/` | the VM in C: the shared runtime and its collector (`gc/`), the register VM and its JIT (`register/`), the stack VM (`stack/`), and what native programs link (`native/`) |
-| `share/` | man pages, shell completions, and the Haskell 98 Report's Prelude and libraries (`share/rhc/haskell98/`, under the Report's notice) |
+| `share/` | man pages, shell completions, and rhc's libraries: the Haskell 2010 and Haskell 98 Reports' Prelude and libraries (`share/rhc/haskell2010/` and `share/rhc/haskell98/`, each under its Report's notice), the runtime layer both take (`share/rhc/runtime/`) and the C profiles of `Foreign` (`share/rhc/ffi/`) |
 | `tests/` | the suites, run by `bin/rune-test`: `lang/` and `errors/` the language, `basis/` the Basis Library, `hs/` rhc (its third-party corpus under its own licences, `hs/corpus/README.md`), `perf/` benchmarks with budgets |
 | `examples/` | small programs, and `benchmarks/`, the benchmark catalogue |
 | `ffi/` | original C headers, target ABI profiles and binding policy for Runeffi |
@@ -96,7 +97,7 @@ Hello, world!
 * [Native executables with runeopt](docs/native.md)
 * [Calling C: generating foreign bindings](docs/ffi/generation.md), and [installing Runeffi](docs/ffi/release.md)
 * [Performance against the other SML systems](docs/performance.md)
-* [rhc, the Haskell 98 compiler](docs/rhc.md)
+* [rhc, the Haskell 2010 and Haskell 98 compiler](docs/rhc.md)
 
 **Editors and other front ends**
 
