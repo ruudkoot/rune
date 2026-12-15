@@ -412,6 +412,9 @@ struct
           val () = lifted (env, "the type of a cast", "cast") t
           val te = stripEval (typeOf env e)
           fun to (a, b) = case unfold (env, a) of SOME u => equalTy (u, b) | NONE => false
+          (* into a newtype, a value more evaluated than its field, as sub
+             lets one stand for it: a worker's `!` result under IO's cast *)
+          fun into () = case unfold (env, t) of SOME u => sub (te, u) | NONE => false
           (* D37: a whole dictionary, to its class at a type of the same
              representation (GND, DerivingVia) *)
           fun whole () =
@@ -420,7 +423,7 @@ struct
                 c = d andalso length xs = length ys andalso ListPair.all (fn (x, y) => sameRep (env, x, y)) (xs, ys)
             | _ => false
         in
-          if to (te, t) orelse to (t, te) orelse whole () then t
+          if to (te, t) orelse to (t, te) orelse into () orelse whole () then t
           else breach (env, "cast", "a cast from " ^ ty te ^ " to " ^ ty t ^ " unfolds no newtype at its head, nor is it a " ^
                                     "dictionary's to its class at a type of its representation")
         end
