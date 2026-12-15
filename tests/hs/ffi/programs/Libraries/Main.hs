@@ -3,7 +3,10 @@
 -- names; abs, found in the program's own namespace first; and a symbol neither has, an IOError.
 module Main (main) where
 
-import FfiSliver
+import Foreign.Marshal.Alloc
+import Foreign.C.Types (CInt(..))
+import Foreign.C.String (CString, newCString)
+import System.IO.Error (catch)
 import System.IO (hFlush, stdout)
 
 foreign import ccall "zlib.h crc32" crc32 :: Int -> CString -> CInt -> IO Int
@@ -18,5 +21,5 @@ main = do
   putStrLn ("crc32 of abc: " ++ show c ++ " (891568578)")
   putStrLn ("abs: " ++ show (cAbs (-5)))
   hFlush stdout
-  n <- missing `catchIO` \e -> putStrLn ("missing: " ++ show e) >> return (-1)
+  n <- missing `catch` \e -> putStrLn ("missing: " ++ show e) >> return (-1)
   putStrLn ("missing gave " ++ show n)

@@ -2,7 +2,7 @@
 -- and ok2 are marshallable; bad1 to bad4 are refused.
 module Main (main) where
 
-import FfiSliver
+import Foreign.C.Types (CInt(..))
 
 newtype Age = Age CInt
 data Box = Box CInt

@@ -3,7 +3,7 @@
 -- refusals).
 module Main (main) where
 
-import FfiSliver
+import Foreign.C.Types (CInt(..))
 
 newtype Age = Age CInt
 

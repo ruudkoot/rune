@@ -4,10 +4,11 @@
    and on Core's interpreter.
 
    Each program is compiled with `--language=haskell2010` over a farm of
-   share/rhc with tests/hs/ffi/share laid over it: the test's sliver of
-   Foreign.* (FfiSliver, E10's prototype's), C's strings, which M16c
-   replaces, over the library's Foreign.Ptr, Foreign.Storable and
-   Foreign.Marshal.Alloc (M16a) and Foreign.C.Types (M16b).
+   share/rhc with tests/hs/ffi/share laid over it, the library's Foreign.*
+   (the haskell2010 roadmap's M16) and the tests' one module of their own,
+   FfiProbe, the number of the foreign layer's live identities, which no
+   module of the library gives. E10's prototype's sliver of Foreign.*,
+   FfiSliver, is gone since M16 wrote the library's.
 
    - `hs/ffi/programs/NAME`: each program of tests/hs/ffi/programs, a
      directory of its Main.hs and modules, compiled and run in each of its
@@ -182,11 +183,8 @@ struct
     let
       val src = fromRoot (dir ^ "/refused/" ^ name)
       val d = out ^ "/refused/" ^ name
-      (* a case with a file `plain` is compiled over share/rhc alone, the
-         library's own Data.Int and Data.Word, without the sliver *)
-      val plain = exists (src ^ "/plain")
-      val share = if plain then fromRoot "share/rhc" else d ^ "/share"
-      val () = (rmTree d handle OS.SysErr _ => (); copyFiles (src, d); if plain then () else farm share)
+      val share = d ^ "/share"
+      val () = (rmTree d handle OS.SysErr _ => (); copyFiles (src, d); farm share)
       val flags = if exists (d ^ "/flags") then String.tokens Char.isSpace (read (d ^ "/flags")) else ["--language=haskell2010"]
       fun way (args, log) =
         let val n = rhcIn (d, share, flags @ args @ ["Main.hs", "-o", d ^ "/" ^ log ^ ".rbc"], d ^ "/" ^ log)

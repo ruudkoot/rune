@@ -2,7 +2,8 @@
 -- argument's error comes before any call.
 module Main (main) where
 
-import FfiSliver
+import Foreign.C.Types (CInt(..))
+import Foreign.C.String (CString)
 
 foreign import ccall "abs" c_abs :: CInt -> CInt
 foreign import ccall "puts" pure_puts :: CString -> CInt

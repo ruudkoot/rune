@@ -4,7 +4,12 @@
 -- as C reads it, and no identity a pointer C returns.
 module Main (main) where
 
-import FfiSliver
+import Foreign.Ptr
+import Foreign.Storable
+import Foreign.C.Types (CInt(..), CChar(..), CSize(..))
+import Foreign.C.String (CString, newCString, peekCString)
+import System.IO.Error (catch)
+import FfiProbe (liveResources)
 import System.IO (hFlush, stdout)
 
 type Cmp = Ptr CInt -> Ptr CInt -> IO CInt
@@ -28,7 +33,7 @@ probe :: String -> IO () -> IO ()
 probe what act = do
   putStr (what ++ ": ")
   hFlush stdout
-  act `catchIO` \e -> putStrLn ("IOError: " ++ show e)
+  act `catch` \e -> putStrLn ("IOError: " ++ show e)
   hFlush stdout
 
 main :: IO ()
@@ -43,10 +48,10 @@ main = do
     callFree p_free p
     putStrLn "ok"
   probe "peek at an & import of data (optind)" $ do
-    v <- peekCInt p_optind
+    v <- peek p_optind
     print v
   probe "an & import of errno (a macro in glibc)" $ do
-    v <- peekCInt p_errno
+    v <- peek p_errno
     print v
   name <- newCString "HOME"
   probe "getenv twice: == on addresses" $ do
@@ -81,8 +86,8 @@ main = do
     print (env /= nullPtr, '=' `elem` s)
   probe "a C malloc'd block peeked and poked (no extent known)" $ do
     p <- c_malloc 16
-    pokeElemOffCInt p 3 77
-    v <- peekElemOffCInt p 3
+    pokeElemOff p 3 77
+    v <- peekElemOff p 3
     c_free p
     print v
   probe "live identities after 1000 getenv calls (none: an address is no identity)" $ do

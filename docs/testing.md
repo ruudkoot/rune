@@ -2809,11 +2809,12 @@ rhc's foreign imports (the haskell2010 roadmap's M15; [rhc.md](rhc.md),
 tier `check`, where `rhc` and `ffi-runtime` are; pending, as the 2010
 suites' programs are, until `bin/rhc` checks a 2010 Main). Each program is compiled
 with `--language=haskell2010` over a farm of `share/rhc` with
-`tests/hs/ffi/share` laid over it: a test's sliver of Foreign.*
-(`FfiSliver`, E10's prototype's), C's strings, which M16c replaces, over
-the library's `Foreign.Ptr`, `Foreign.Storable` and
-`Foreign.Marshal.Alloc` (M16a) and four of `Foreign.C.Types`'s types
-(M16b), which it re-exports. `hs/ffi/programs/NAME` compiles each program of
+`tests/hs/ffi/share` laid over it: the programs import the library's
+Foreign.* (M16), and the tests' one module of their own, `FfiProbe`,
+gives the number of the foreign layer's live identities, which no module
+of the library gives, so that a program sees `alloca`'s blocks and
+wrappers released (E10's prototype's sliver of Foreign.*, `FfiSliver`,
+is gone). `hs/ffi/programs/NAME` compiles each program of
 `tests/hs/ffi/programs`, a directory with its `Main.hs` and modules, in
 each of its ways, the lines of its `ways` or `-O0`, `-O1`, `-O2`, `-O1
 --target=stack`, `units -O1` (a unit at a time into a store of its own)
@@ -2868,9 +2869,7 @@ and `Without`).
 `tests/hs/ffi/refused` a unit at a time and `--whole`: both print its
 `expected`, a refusal (8.4.2's types and visibility across units, 8.5.1's
 entities and shapes, 8.4.3's uniqueness, `stdcall`, `foreign export`, an
-unknown convention, and 98's parse error); a case with a file `plain` is
-compiled over `share/rhc` alone, without the sliver (none is, since M16a
-passes `Int64` and `Word64`). `hs/ffi/cost` holds a pure
+unknown convention, and 98's parse error). `hs/ffi/cost` holds a pure
 import's call at `-O2`, over Haskell's own `abs`, to E10's marginal
 figures under `bin/runevm --count`: 146.6 instructions, 344 bytes and 19
 objects a call. `hs/ffi/profiles/*` holds `--ffi-profile` (M16b;

@@ -2,7 +2,7 @@
 -- client does not see (8.4.2: then it is no marshallable foreign type there).
 module Abstract (Secret, mkSecret, Open(..)) where
 
-import FfiSliver
+import Foreign.C.Types (CInt(..))
 
 newtype Secret = MkSecret CInt
 newtype Open = MkOpen CInt

@@ -3,7 +3,8 @@
 -- (docs/ffi/callbacks.md) rejects both entries and returns the declared failure value without running Haskell.
 module Main (main) where
 
-import FfiSliver
+import Foreign.Ptr
+import Foreign.C.Types (CInt(..))
 import System.IO (hFlush, stdout)
 
 type OnExit = CInt -> Ptr () -> IO ()

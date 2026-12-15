@@ -2,7 +2,7 @@
 -- of an IO import (abs again), against 100000 of Haskell's own abs.
 module Main (main) where
 
-import FfiSliver
+import Foreign.C.Types (CInt(..))
 import System.Environment (getArgs)
 
 foreign import ccall "abs" c_abs :: CInt -> CInt
