@@ -1235,16 +1235,17 @@ The family is `tests/runner/hsfilter.sml` and `hsoracles2010.sml`:
   With D40's switch on (M20), `judge-SET` asks g10, gbase and gext of the 91 candidates it admits among the set's,
   with `-XCPP` under rhc's macros, held to `tests/hs2010/corpus/cpp-admitted.tsv`, and asks the other oracles of
   none of them; `hs-oracle2010 judge-cpp ORACLE` asks of the 91 alone, the switch on whatever the filter's is.
-- `hs2010-corpus/data` (in `check` and `quick`): the data is whole and agrees with itself, the run tier's licences
-  are surveyed and only its 25 new 2010 programs are vendored, under their trees' `LICENSE` files, nothing else lands
-  under `tests/hs2010/corpus/`, and the 2010 lines of `tests/hs/oracles.txt` agree with the record, every departure
-  E8 recorded on a probe among them. `hs2010-corpus/faults` (in `check`): the filter on planted text, the switch's
-  two ways and a cabal file's `-optP` flags, and the filter before a fake GHC, which must see no Template Haskell, no
-  `#include` and no ANN pragma, and with the switch on sees a candidate CPP admits under `-XCPP` and rhc's macros and
-  none whose text would have its cpp read a file. Nightly, `hs2010-corpus/filter` runs the filter over the trees and
-  holds it to E8's 167 and `cpp-admitted.tsv` to the candidates the switch admits, `hs2010-corpus/vendored` holds
-  the vendored programs to the trees' bytes, and `hs2010-corpus/cpp-samples` holds rhc's CPP to `ghc -cpp -E` line
-  by line on E3's sixteen samples, but at the lines `tests/hs2010/corpus/cpp-samples.tsv` names (M20).
+- `hs2010-corpus/data` (in `check` and `quick`): the data is whole and agrees with itself, the run tier's licences are
+  surveyed and only its 25 new 2010 programs are vendored, under their trees' `LICENSE` files, nothing else lands
+  under `tests/hs2010/corpus/`, and the 2010 lines of `tests/hs/oracles.txt` agree with the record, every departure E8
+  recorded on a probe among them. `hs2010-corpus/faults` (in `check`): the filter on planted text, the switch's two
+  ways and a Hackage component's cabal flags as Cabal resolves them on the host (its own section, the common stanzas
+  it imports, conditionals, braces, the old flat form), and the filter before a fake GHC, which must see no Template
+  Haskell, no `#include` and no ANN pragma, and with the switch on sees a candidate CPP admits under `-XCPP` and rhc's
+  macros and none whose text would have its cpp read a file. Nightly, `hs2010-corpus/filter` runs the filter over the
+  trees and holds it to E8's 167 and `cpp-admitted.tsv` to the candidates the switch admits, `hs2010-corpus/vendored`
+  holds the vendored programs to the trees' bytes, and `hs2010-corpus/cpp-samples` holds rhc's CPP to `ghc -cpp -E`
+  line by line on E3's sixteen samples, but at the lines `tests/hs2010/corpus/cpp-samples.tsv` names (M20).
 - `hs-rhc-corpus2010/KIND-SET/K` and `@stale` (`tests/runner/hsrhccorpus2010.sml`; the roadmap's G2, *The
   corpus*), in the tier `nightly`, each needing `bin/rhc` made and its set's trees: each row of `accept.tsv`,
   Hackage's 355 components g10 accepts among them, compiled by `bin/rhc --language=haskell2010` and never run, and

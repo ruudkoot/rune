@@ -133,12 +133,22 @@ struct
       val (seen, ext) = List.foldl (fn (m, (seen, ext)) => go ([m], seen, ext)) ([], []) (mainsOf c)
     in (seen, List.filter (fn m => not (List.exists (fn (_, s : HsFilter.scan) => #module s = m) seen)) (HsSource.dedup ext)) end
 
+  (* a Hackage candidate's component, as its id names it after the
+     package: library, library:NAME, executable:NAME, test-suite:NAME or
+     benchmark:NAME *)
+  fun componentOf (c : candidate) =
+    case String.fields (fn ch => ch = #"/") (#id c) of
+      _ :: _ :: rest => String.concatWith "/" rest
+    | _ => ""
+  (* the flags a Hackage candidate's cabal files give its component's
+     compiles on the host (HsFilter.cabalFlags) *)
+  fun cabalOf (c : candidate) =
+    HsFilter.cabalFlags (componentOf c, List.map read (glob (place (#root c), ".cabal")))
+
   (* the words a candidate is compiled with: its suite's, and with CPP
      admitted a Hackage component's cabal flags *)
   fun flagsOf (c : candidate) =
-    #tflags c @ (if !cpp andalso #set c = "hackage" then
-                   List.concat (List.map (fn f => HsFilter.cabalFlags (read f)) (glob (place (#root c), ".cabal")))
-                 else [])
+    #tflags c @ (if !cpp andalso #set c = "hackage" then cabalOf c else [])
 
   (* where a module goes in a copy: a main module at its file's name, any
      other at its module's path *)
@@ -649,8 +659,7 @@ struct
           val (seen, _) = gather c
           val scans = List.map #2 seen
           val why = HsFilter.untrustedWith {cpp = false} (scans, #tflags c)
-          val switched = #tflags c @ List.concat (List.map (fn f => HsFilter.cabalFlags (read f))
-                                                           (if #set c = "hackage" then glob (place (#root c), ".cabal") else []))
+          val switched = #tflags c @ (if #set c = "hackage" then cabalOf c else [])
           val admitted = HsFilter.untrustedWith {cpp = true} (scans, switched)
           val want = case lookup (judged, #id c) of SOME r => field r "untrusted" | NONE => "?"
           val (n, inc, adm) = !counts
@@ -1040,9 +1049,34 @@ struct
       val () = eq ("CPP with the switch on", on (cppOnly, []), "")
       val () = eq ("CPP with #include, the switch on", on (included, []), "CPP")
       val () = eq ("the switch turned by M20", HsFilter.untrusted ([cppOnly], []) ^ "/" ^ HsFilter.untrusted ([included], []), "/CPP")
+      (* a component's cabal flags: its own section's, as Cabal resolves
+         them on the host (Linux, x86_64, GHC 9.4.7, the flags at their
+         defaults), and every field's where no file has its section *)
+      fun flags (component, text) = String.concatWith " " (HsFilter.cabalFlags (component, [text]))
       val cabal = "library\n  exposed-modules: M\n  cpp-options: -DX\n     -include evil.h\nexecutable e\n  GHC-Options: -O2 -optP-Ievil\n"
-      val () = eq ("a cabal file's flags", String.concatWith " " (HsFilter.cabalFlags cabal), "-optP-DX -optP-include -optPevil.h -O2 -optP-Ievil")
-      val () = eq ("a cabal file's -optP, the switch on", on (cppOnly, HsFilter.cabalFlags cabal), "option:-optP-DX")
+      val () = eq ("a cabal file's flags, the library's", flags ("library", cabal), "-optP-DX -optP-include -optPevil.h")
+      val () = eq ("a cabal file's flags, an executable's", flags ("executable:e", cabal), "-O2 -optP-Ievil")
+      val () = eq ("a component no cabal file has: every field's", flags ("test-suite:t", cabal),
+                   "-optP-DX -optP-include -optPevil.h -O2 -optP-Ievil")
+      val () = eq ("a cabal file's -optP, the switch on", on (cppOnly, HsFilter.cabalFlags ("library", [cabal])), "option:-optP-DX")
+      val conds = String.concatWith "\n"
+        ["flag fast", "  default: False", "flag Docs", "  description: d", "common warnings", "  ghc-options: -Wall", "",
+         "library", "  import: warnings", "  if os(windows)", "    cpp-options: -DWINDOWS", "  elif os(Linux) && arch(x86_64)",
+         "    cpp-options: -DLINUX", "  else", "    cpp-options: -DOTHER", "  -- a comment", "  if flag(fast)",
+         "    ghc-options: -pgmL fast", "  if flag(docs) && impl(ghc >= 9.2 && < 9.6)", "    ghc-options: \"-optP-DDOCS\"",
+         "  if impl(ghc ^>= 9.6) || !impl(ghc == 9.4.*)", "    ghc-options: -fplugin=New", "  if os(haiku) || cond(x)",
+         "    ghc-options: -pgmP maybe", "test-suite t", "  ghc-options: -pgmL t", ""]
+      val () = eq ("a component's conditionals on the host, one not known taken", flags ("library", conds),
+                   "-Wall -optP-DLINUX -optP-DDOCS -pgmP maybe")
+      val braced = "Library {\n  Ghc-Options: -O1\n  if os(windows) {\n    cpp-options: -DW\n  } else {\n    cpp-options: -DU\n  }\n}\n"
+                   ^ "common c { ghc-options: -Wc }\nTest-Suite t {\n  import: c\n}\n"
+      val () = eq ("a cabal file in braces", flags ("library", braced) ^ "/" ^ flags ("test-suite:t", braced), "-O1 -optP-DU/-Wc")
+      val () = eq ("a package of the old form", flags ("library", "Name: p\nExposed-modules: M\nGHC-Options: -Wall\nExecutable x\n  ghc-options: -O9\n"),
+                   "-Wall")
+      val readme = "library\n  exposed-modules: M\ntest-suite readme\n  ghc-options: -pgmL markdown-unlit\n"
+      val () = eq ("a preprocessor of another component's, the switch on", on (cppOnly, HsFilter.cabalFlags ("library", [readme])), "")
+      val () = eq ("a preprocessor of the component's, the switch on", on (cppOnly, HsFilter.cabalFlags ("test-suite:readme", [readme])),
+                   "option:-pgmL")
       val () = eq ("an -optP pragma, the switch on",
                    on (HsFilter.scanText ("M.hs", "{-# LANGUAGE CPP #-}\n{-# OPTIONS_GHC -optP-include -optPx.h #-}\n#if 0\n#endif\n"), []),
                    "option:-optP-include")
