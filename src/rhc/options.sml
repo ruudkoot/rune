@@ -103,6 +103,9 @@ struct
     \  --foreign-library NAME  a library a foreign import's symbol is looked for in, after\n\
     \                        the program's own namespace, by the name the system opens it\n\
     \                        by (libz.so.1); given again, in order (D27)\n\
+    \  --ffi-profile=P       the C ABI of Haskell 2010's Foreign.C.Types and Storable's\n\
+    \                        pointers: native, the host's (the default), linux32,\n\
+    \                        windows32, windows64, aarch64 or ppc64, Rune's targets\n\
     \  --library-modules     print the modules a program may import of the library\n\
     \                        --language selects\n\
     \  --read-core FILE      read FILE as Core text; given again, the files make one program\n\
