@@ -172,3 +172,19 @@ is underspecified. rhc gives IEEE's nearest value, as GHC 9.4.7 does in both mod
 of 70 digits the Double nearest it, and a hexadecimal or negative literal past the range an infinity of its sign; a
 compile of the first stopped rhc before, and the VMs refused the third. The argument and the oracle are in
 `tests/hs/readings.md`, R162. Rows: `tr.lit.float`, `std.float.ieee`.
+
+### N27. Foreign.C.Types' newtypes are not exported abstractly
+
+8.4.2 says "in order for a type defined by newtype to be used in a foreign declaration outside of the module that
+defines it, the type must not be exported abstractly. The module Foreign.C.Types that defines the Haskell equivalents
+for C types follows this convention; see Chapter 28" (T10:6910-6912). Chapter 28's export list names `CChar` to
+`CDouble` alone, as an abstract type's, and its synopsis declares each `data CChar`, `data CInt`, ...
+(T10:14480-14485, 14523, 14600), so that no foreign declaration outside the module could marshal one: the text is
+contradictory. rhc follows 8.4.2, which names the module as one that follows its rule, and whose own examples,
+`strlen`'s `CSize` and `sin` over `CDouble` (T10:6936-6946), need the constructors: each of the 23 C types of 28.1.1
+to 28.1.3 is a newtype of its representation exported with its constructor (`CInt(..)`), where base 4.3 exports them
+abstractly; `CFile`, `CFpos` and `CJmpBuf` (28.1.4), the targets of pointers alone, stay abstract `data`, as 28 gives
+them. The lead's ruling on M16b's question (2026-12-15): a reading, not a deviation. The pin is
+`lang/lib.foreignctypes.data.cint_constructor`, a foreign import outside Foreign.C.Types at CInt's constructor;
+`tests/hs/ffi/programs/Report8` runs chapter 8's two examples. Rows: the 23 `lib.foreignctypes.data.*` of 28.1.1 to
+28.1.3.

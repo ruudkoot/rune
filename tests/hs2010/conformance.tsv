@@ -3839,213 +3839,213 @@ lib.dataword.modulo	23.1	Word, Word8-Word64: all arithmetic is performed modulo 
 lib.dataword.shift.wide	23.1	Shifts by the width or more give 0	library	run		hand	Supported			-	new
 lib.dataword.size	23.1	Word is an unsigned integral type with the same size as Int	library	run	readings2010.md (Word and rhc's Int)	hand	Supported	N6		-	new
 lib.foreign.reexport	24	Foreign re-exports Data.Bits, Data.Int, Data.Word, Foreign.Ptr, Foreign.ForeignPtr, Foreign.StablePtr, Foreign.Storable and Foreign.Marshal	module	accept		hand	Planned			-	new
-lib.foreigncerror.export.errnotoioerror	26	module Foreign.C.Error exports errnoToIOError	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.throwerrno	26	module Foreign.C.Error exports throwErrno	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.throwerrnoif	26	module Foreign.C.Error exports throwErrnoIf	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.throwerrnoifretrymayblock	26	module Foreign.C.Error exports throwErrnoIfRetryMayBlock	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.inst.eqerrno	26.1	instance Eq Errno exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncerror.newtype.errno	26.1	newtype Errno is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.e2big	26.1.1	module Foreign.C.Error exports e2BIG	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.eacces	26.1.1	module Foreign.C.Error exports eACCES	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.eaddrinuse	26.1.1	module Foreign.C.Error exports eADDRINUSE	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.eaddrnotavail	26.1.1	module Foreign.C.Error exports eADDRNOTAVAIL	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.eadv	26.1.1	module Foreign.C.Error exports eADV	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.eafnosupport	26.1.1	module Foreign.C.Error exports eAFNOSUPPORT	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.eagain	26.1.1	module Foreign.C.Error exports eAGAIN	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.ealready	26.1.1	module Foreign.C.Error exports eALREADY	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.ebadf	26.1.1	module Foreign.C.Error exports eBADF	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.ebadmsg	26.1.1	module Foreign.C.Error exports eBADMSG	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.ebadrpc	26.1.1	module Foreign.C.Error exports eBADRPC	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.ebusy	26.1.1	module Foreign.C.Error exports eBUSY	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.echild	26.1.1	module Foreign.C.Error exports eCHILD	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.ecomm	26.1.1	module Foreign.C.Error exports eCOMM	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.econnaborted	26.1.1	module Foreign.C.Error exports eCONNABORTED	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.econnrefused	26.1.1	module Foreign.C.Error exports eCONNREFUSED	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.econnreset	26.1.1	module Foreign.C.Error exports eCONNRESET	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.edeadlk	26.1.1	module Foreign.C.Error exports eDEADLK	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.edestaddrreq	26.1.1	module Foreign.C.Error exports eDESTADDRREQ	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.edirty	26.1.1	module Foreign.C.Error exports eDIRTY	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.edom	26.1.1	module Foreign.C.Error exports eDOM	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.edquot	26.1.1	module Foreign.C.Error exports eDQUOT	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.eexist	26.1.1	module Foreign.C.Error exports eEXIST	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.efault	26.1.1	module Foreign.C.Error exports eFAULT	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.efbig	26.1.1	module Foreign.C.Error exports eFBIG	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.eftype	26.1.1	module Foreign.C.Error exports eFTYPE	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.ehostdown	26.1.1	module Foreign.C.Error exports eHOSTDOWN	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.ehostunreach	26.1.1	module Foreign.C.Error exports eHOSTUNREACH	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.eidrm	26.1.1	module Foreign.C.Error exports eIDRM	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.eilseq	26.1.1	module Foreign.C.Error exports eILSEQ	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.einprogress	26.1.1	module Foreign.C.Error exports eINPROGRESS	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.eintr	26.1.1	module Foreign.C.Error exports eINTR	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.einval	26.1.1	module Foreign.C.Error exports eINVAL	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.eio	26.1.1	module Foreign.C.Error exports eIO	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.eisconn	26.1.1	module Foreign.C.Error exports eISCONN	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.eisdir	26.1.1	module Foreign.C.Error exports eISDIR	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.eloop	26.1.1	module Foreign.C.Error exports eLOOP	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.emfile	26.1.1	module Foreign.C.Error exports eMFILE	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.emlink	26.1.1	module Foreign.C.Error exports eMLINK	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.emsgsize	26.1.1	module Foreign.C.Error exports eMSGSIZE	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.emultihop	26.1.1	module Foreign.C.Error exports eMULTIHOP	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.enametoolong	26.1.1	module Foreign.C.Error exports eNAMETOOLONG	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.enetdown	26.1.1	module Foreign.C.Error exports eNETDOWN	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.enetreset	26.1.1	module Foreign.C.Error exports eNETRESET	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.enetunreach	26.1.1	module Foreign.C.Error exports eNETUNREACH	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.enfile	26.1.1	module Foreign.C.Error exports eNFILE	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.enobufs	26.1.1	module Foreign.C.Error exports eNOBUFS	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.enodata	26.1.1	module Foreign.C.Error exports eNODATA	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.enodev	26.1.1	module Foreign.C.Error exports eNODEV	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.enoent	26.1.1	module Foreign.C.Error exports eNOENT	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.enoexec	26.1.1	module Foreign.C.Error exports eNOEXEC	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.enolck	26.1.1	module Foreign.C.Error exports eNOLCK	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.enolink	26.1.1	module Foreign.C.Error exports eNOLINK	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.enomem	26.1.1	module Foreign.C.Error exports eNOMEM	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.enomsg	26.1.1	module Foreign.C.Error exports eNOMSG	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.enonet	26.1.1	module Foreign.C.Error exports eNONET	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.enoprotoopt	26.1.1	module Foreign.C.Error exports eNOPROTOOPT	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.enospc	26.1.1	module Foreign.C.Error exports eNOSPC	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.enosr	26.1.1	module Foreign.C.Error exports eNOSR	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.enostr	26.1.1	module Foreign.C.Error exports eNOSTR	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.enosys	26.1.1	module Foreign.C.Error exports eNOSYS	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.enotblk	26.1.1	module Foreign.C.Error exports eNOTBLK	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.enotconn	26.1.1	module Foreign.C.Error exports eNOTCONN	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.enotdir	26.1.1	module Foreign.C.Error exports eNOTDIR	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.enotempty	26.1.1	module Foreign.C.Error exports eNOTEMPTY	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.enotsock	26.1.1	module Foreign.C.Error exports eNOTSOCK	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.enotty	26.1.1	module Foreign.C.Error exports eNOTTY	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.enxio	26.1.1	module Foreign.C.Error exports eNXIO	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.eok	26.1.1	module Foreign.C.Error exports eOK	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.eopnotsupp	26.1.1	module Foreign.C.Error exports eOPNOTSUPP	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.eperm	26.1.1	module Foreign.C.Error exports ePERM	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.epfnosupport	26.1.1	module Foreign.C.Error exports ePFNOSUPPORT	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.epipe	26.1.1	module Foreign.C.Error exports ePIPE	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.eproclim	26.1.1	module Foreign.C.Error exports ePROCLIM	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.eprocunavail	26.1.1	module Foreign.C.Error exports ePROCUNAVAIL	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.eprogmismatch	26.1.1	module Foreign.C.Error exports ePROGMISMATCH	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.eprogunavail	26.1.1	module Foreign.C.Error exports ePROGUNAVAIL	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.eproto	26.1.1	module Foreign.C.Error exports ePROTO	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.eprotonosupport	26.1.1	module Foreign.C.Error exports ePROTONOSUPPORT	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.eprototype	26.1.1	module Foreign.C.Error exports ePROTOTYPE	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.erange	26.1.1	module Foreign.C.Error exports eRANGE	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.eremchg	26.1.1	module Foreign.C.Error exports eREMCHG	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.eremote	26.1.1	module Foreign.C.Error exports eREMOTE	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.erofs	26.1.1	module Foreign.C.Error exports eROFS	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.erpcmismatch	26.1.1	module Foreign.C.Error exports eRPCMISMATCH	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.erremote	26.1.1	module Foreign.C.Error exports eRREMOTE	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.eshutdown	26.1.1	module Foreign.C.Error exports eSHUTDOWN	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.esocktnosupport	26.1.1	module Foreign.C.Error exports eSOCKTNOSUPPORT	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.espipe	26.1.1	module Foreign.C.Error exports eSPIPE	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.esrch	26.1.1	module Foreign.C.Error exports eSRCH	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.esrmnt	26.1.1	module Foreign.C.Error exports eSRMNT	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.estale	26.1.1	module Foreign.C.Error exports eSTALE	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.etime	26.1.1	module Foreign.C.Error exports eTIME	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.etimedout	26.1.1	module Foreign.C.Error exports eTIMEDOUT	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.etoomanyrefs	26.1.1	module Foreign.C.Error exports eTOOMANYREFS	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.etxtbsy	26.1.1	module Foreign.C.Error exports eTXTBSY	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.eusers	26.1.1	module Foreign.C.Error exports eUSERS	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.ewouldblock	26.1.1	module Foreign.C.Error exports eWOULDBLOCK	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.exdev	26.1.1	module Foreign.C.Error exports eXDEV	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.geterrno	26.1.2	module Foreign.C.Error exports getErrno	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.isvaliderrno	26.1.2	module Foreign.C.Error exports isValidErrno	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.reseterrno	26.1.2	module Foreign.C.Error exports resetErrno	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.geterrno	26.1.2	getErrno :: IO Errno, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncerror.isvaliderrno	26.1.2	isValidErrno :: Errno -> Bool, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncerror.reseterrno	26.1.2	resetErrno :: IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.throwerrnoifminus1	26.1.3	module Foreign.C.Error exports throwErrnoIfMinus1	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.throwerrnoifminus1retry	26.1.3	module Foreign.C.Error exports throwErrnoIfMinus1Retry	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.throwerrnoifminus1retrymayblock	26.1.3	module Foreign.C.Error exports throwErrnoIfMinus1RetryMayBlock	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.throwerrnoifminus1retrymayblocku	26.1.3	module Foreign.C.Error exports throwErrnoIfMinus1RetryMayBlock_	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.throwerrnoifminus1retryu	26.1.3	module Foreign.C.Error exports throwErrnoIfMinus1Retry_	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.throwerrnoifminus1u	26.1.3	module Foreign.C.Error exports throwErrnoIfMinus1_	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.throwerrnoifnull	26.1.3	module Foreign.C.Error exports throwErrnoIfNull	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.throwerrnoifnullretry	26.1.3	module Foreign.C.Error exports throwErrnoIfNullRetry	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.throwerrnoifnullretrymayblock	26.1.3	module Foreign.C.Error exports throwErrnoIfNullRetryMayBlock	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.throwerrnoifretry	26.1.3	module Foreign.C.Error exports throwErrnoIfRetry	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.throwerrnoifretrymayblocku	26.1.3	module Foreign.C.Error exports throwErrnoIfRetryMayBlock_	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.throwerrnoifretryu	26.1.3	module Foreign.C.Error exports throwErrnoIfRetry_	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.throwerrnoifu	26.1.3	module Foreign.C.Error exports throwErrnoIf_	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.throwerrnopath	26.1.3	module Foreign.C.Error exports throwErrnoPath	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.throwerrnopathif	26.1.3	module Foreign.C.Error exports throwErrnoPathIf	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.throwerrnopathifminus1	26.1.3	module Foreign.C.Error exports throwErrnoPathIfMinus1	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.throwerrnopathifminus1u	26.1.3	module Foreign.C.Error exports throwErrnoPathIfMinus1_	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.throwerrnopathifnull	26.1.3	module Foreign.C.Error exports throwErrnoPathIfNull	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.export.throwerrnopathifu	26.1.3	module Foreign.C.Error exports throwErrnoPathIf_	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncerror.throwerrnoifminus1	26.1.3	throwErrnoIfMinus1 :: Num a => String -> IO a -> IO a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncerror.throwerrnoifminus1retry	26.1.3	throwErrnoIfMinus1Retry :: Num a => String -> IO a -> IO a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncerror.throwerrnoifminus1retrymayblock	26.1.3	throwErrnoIfMinus1RetryMayBlock :: Num a => String -> IO a -> IO b -> IO a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncerror.throwerrnoifminus1retrymayblocku	26.1.3	throwErrnoIfMinus1RetryMayBlock_ :: Num a => String -> IO a -> IO b -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncerror.throwerrnoifminus1retryu	26.1.3	throwErrnoIfMinus1Retry_ :: Num a => String -> IO a -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncerror.throwerrnoifminus1u	26.1.3	throwErrnoIfMinus1_ :: Num a => String -> IO a -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncerror.throwerrnoifnull	26.1.3	throwErrnoIfNull :: String -> IO (Ptr a) -> IO (Ptr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncerror.throwerrnoifnullretry	26.1.3	throwErrnoIfNullRetry :: String -> IO (Ptr a) -> IO (Ptr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncerror.throwerrnoifnullretrymayblock	26.1.3	throwErrnoIfNullRetryMayBlock :: String -> IO (Ptr a) -> IO b -> IO (Ptr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncerror.throwerrnoifretry	26.1.3	throwErrnoIfRetry :: (a -> Bool) -> String -> IO a -> IO a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncerror.throwerrnoifretrymayblocku	26.1.3	throwErrnoIfRetryMayBlock_ :: (a -> Bool) -> String -> IO a -> IO b -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncerror.throwerrnoifretryu	26.1.3	throwErrnoIfRetry_ :: (a -> Bool) -> String -> IO a -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncerror.throwerrnoifu	26.1.3	throwErrnoIf_ :: (a -> Bool) -> String -> IO a -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncerror.throwerrnopath	26.1.3	throwErrnoPath :: String -> FilePath -> IO a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncerror.throwerrnopathif	26.1.3	throwErrnoPathIf :: (a -> Bool) -> String -> FilePath -> IO a -> IO a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncerror.throwerrnopathifminus1	26.1.3	throwErrnoPathIfMinus1 :: Num a => String -> FilePath -> IO a -> IO a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncerror.throwerrnopathifminus1u	26.1.3	throwErrnoPathIfMinus1_ :: Num a => String -> FilePath -> IO a -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncerror.throwerrnopathifnull	26.1.3	throwErrnoPathIfNull :: String -> FilePath -> IO (Ptr a) -> IO (Ptr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncerror.throwerrnopathifu	26.1.3	throwErrnoPathIf_ :: (a -> Bool) -> String -> FilePath -> IO a -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncstring.export.cstring	27	module Foreign.C.String exports CString	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncstring.export.cstringlen	27	module Foreign.C.String exports CStringLen	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncstring.export.cwstring	27	module Foreign.C.String exports CWString	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncstring.export.cwstringlen	27	module Foreign.C.String exports CWStringLen	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncstring.type.cstring	27.1	type CString = Ptr CChar is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncstring.type.cstringlen	27.1	type CStringLen = (Ptr CChar, Int) is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncstring.charisrepresentable	27.1.1	charIsRepresentable :: Char -> IO Bool, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncstring.export.charisrepresentable	27.1.1	module Foreign.C.String exports charIsRepresentable	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncstring.export.newcstring	27.1.1	module Foreign.C.String exports newCString	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncstring.export.newcstringlen	27.1.1	module Foreign.C.String exports newCStringLen	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncstring.export.peekcstring	27.1.1	module Foreign.C.String exports peekCString	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncstring.export.peekcstringlen	27.1.1	module Foreign.C.String exports peekCStringLen	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncstring.export.withcstring	27.1.1	module Foreign.C.String exports withCString	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncstring.export.withcstringlen	27.1.1	module Foreign.C.String exports withCStringLen	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncstring.newcstring	27.1.1	newCString :: String -> IO CString, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncstring.newcstringlen	27.1.1	newCStringLen :: String -> IO CStringLen, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncstring.peekcstring	27.1.1	peekCString :: CString -> IO String, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncstring.peekcstringlen	27.1.1	peekCStringLen :: CStringLen -> IO String, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncstring.withcstring	27.1.1	withCString :: String -> (CString -> IO a) -> IO a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncstring.withcstringlen	27.1.1	withCStringLen :: String -> (CStringLen -> IO a) -> IO a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncstring.castcchartochar	27.1.2	castCCharToChar :: CChar -> Char, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncstring.castchartocchar	27.1.2	castCharToCChar :: Char -> CChar, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncstring.castchartocschar	27.1.2	castCharToCSChar :: Char -> CSChar, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncstring.castchartocuchar	27.1.2	castCharToCUChar :: Char -> CUChar, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncstring.castcschartochar	27.1.2	castCSCharToChar :: CSChar -> Char, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncstring.castcuchartochar	27.1.2	castCUCharToChar :: CUChar -> Char, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncstring.export.castcchartochar	27.1.2	module Foreign.C.String exports castCCharToChar	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncstring.export.castchartocchar	27.1.2	module Foreign.C.String exports castCharToCChar	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncstring.export.castchartocschar	27.1.2	module Foreign.C.String exports castCharToCSChar	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncstring.export.castchartocuchar	27.1.2	module Foreign.C.String exports castCharToCUChar	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncstring.export.castcschartochar	27.1.2	module Foreign.C.String exports castCSCharToChar	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncstring.export.castcuchartochar	27.1.2	module Foreign.C.String exports castCUCharToChar	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncstring.export.newcastring	27.1.2	module Foreign.C.String exports newCAString	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncstring.export.newcastringlen	27.1.2	module Foreign.C.String exports newCAStringLen	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncstring.export.peekcastring	27.1.2	module Foreign.C.String exports peekCAString	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncstring.export.peekcastringlen	27.1.2	module Foreign.C.String exports peekCAStringLen	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncstring.export.withcastring	27.1.2	module Foreign.C.String exports withCAString	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncstring.export.withcastringlen	27.1.2	module Foreign.C.String exports withCAStringLen	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncstring.newcastring	27.1.2	newCAString :: String -> IO CString, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncstring.newcastringlen	27.1.2	newCAStringLen :: String -> IO CStringLen, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncstring.peekcastring	27.1.2	peekCAString :: CString -> IO String, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncstring.peekcastringlen	27.1.2	peekCAStringLen :: CStringLen -> IO String, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncstring.withcastring	27.1.2	withCAString :: String -> (CString -> IO a) -> IO a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncstring.withcastringlen	27.1.2	withCAStringLen :: String -> (CStringLen -> IO a) -> IO a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncstring.export.newcwstring	27.2	module Foreign.C.String exports newCWString	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncstring.export.newcwstringlen	27.2	module Foreign.C.String exports newCWStringLen	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncstring.export.peekcwstring	27.2	module Foreign.C.String exports peekCWString	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncstring.export.peekcwstringlen	27.2	module Foreign.C.String exports peekCWStringLen	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncstring.export.withcwstring	27.2	module Foreign.C.String exports withCWString	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncstring.export.withcwstringlen	27.2	module Foreign.C.String exports withCWStringLen	module	accept	export with no 98 row	generated	Planned			-	new
-lib.foreigncstring.newcwstring	27.2	newCWString :: String -> IO CWString, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncstring.newcwstringlen	27.2	newCWStringLen :: String -> IO CWStringLen, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncstring.peekcwstring	27.2	peekCWString :: CWString -> IO String, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncstring.peekcwstringlen	27.2	peekCWStringLen :: CWStringLen -> IO String, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncstring.type.cwstring	27.2	type CWString = Ptr CWchar is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncstring.type.cwstringlen	27.2	type CWStringLen = (Ptr CWchar, Int) is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncstring.withcwstring	27.2	withCWString :: String -> (CWString -> IO a) -> IO a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.foreigncstring.withcwstringlen	27.2	withCWStringLen :: String -> (CWStringLen -> IO a) -> IO a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
+lib.foreigncerror.export.errnotoioerror	26	module Foreign.C.Error exports errnoToIOError	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.throwerrno	26	module Foreign.C.Error exports throwErrno	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.throwerrnoif	26	module Foreign.C.Error exports throwErrnoIf	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.throwerrnoifretrymayblock	26	module Foreign.C.Error exports throwErrnoIfRetryMayBlock	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.inst.eqerrno	26.1	instance Eq Errno exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncerror.newtype.errno	26.1	newtype Errno is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.e2big	26.1.1	module Foreign.C.Error exports e2BIG	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.eacces	26.1.1	module Foreign.C.Error exports eACCES	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.eaddrinuse	26.1.1	module Foreign.C.Error exports eADDRINUSE	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.eaddrnotavail	26.1.1	module Foreign.C.Error exports eADDRNOTAVAIL	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.eadv	26.1.1	module Foreign.C.Error exports eADV	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.eafnosupport	26.1.1	module Foreign.C.Error exports eAFNOSUPPORT	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.eagain	26.1.1	module Foreign.C.Error exports eAGAIN	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.ealready	26.1.1	module Foreign.C.Error exports eALREADY	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.ebadf	26.1.1	module Foreign.C.Error exports eBADF	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.ebadmsg	26.1.1	module Foreign.C.Error exports eBADMSG	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.ebadrpc	26.1.1	module Foreign.C.Error exports eBADRPC	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.ebusy	26.1.1	module Foreign.C.Error exports eBUSY	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.echild	26.1.1	module Foreign.C.Error exports eCHILD	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.ecomm	26.1.1	module Foreign.C.Error exports eCOMM	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.econnaborted	26.1.1	module Foreign.C.Error exports eCONNABORTED	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.econnrefused	26.1.1	module Foreign.C.Error exports eCONNREFUSED	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.econnreset	26.1.1	module Foreign.C.Error exports eCONNRESET	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.edeadlk	26.1.1	module Foreign.C.Error exports eDEADLK	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.edestaddrreq	26.1.1	module Foreign.C.Error exports eDESTADDRREQ	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.edirty	26.1.1	module Foreign.C.Error exports eDIRTY	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.edom	26.1.1	module Foreign.C.Error exports eDOM	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.edquot	26.1.1	module Foreign.C.Error exports eDQUOT	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.eexist	26.1.1	module Foreign.C.Error exports eEXIST	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.efault	26.1.1	module Foreign.C.Error exports eFAULT	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.efbig	26.1.1	module Foreign.C.Error exports eFBIG	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.eftype	26.1.1	module Foreign.C.Error exports eFTYPE	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.ehostdown	26.1.1	module Foreign.C.Error exports eHOSTDOWN	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.ehostunreach	26.1.1	module Foreign.C.Error exports eHOSTUNREACH	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.eidrm	26.1.1	module Foreign.C.Error exports eIDRM	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.eilseq	26.1.1	module Foreign.C.Error exports eILSEQ	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.einprogress	26.1.1	module Foreign.C.Error exports eINPROGRESS	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.eintr	26.1.1	module Foreign.C.Error exports eINTR	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.einval	26.1.1	module Foreign.C.Error exports eINVAL	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.eio	26.1.1	module Foreign.C.Error exports eIO	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.eisconn	26.1.1	module Foreign.C.Error exports eISCONN	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.eisdir	26.1.1	module Foreign.C.Error exports eISDIR	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.eloop	26.1.1	module Foreign.C.Error exports eLOOP	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.emfile	26.1.1	module Foreign.C.Error exports eMFILE	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.emlink	26.1.1	module Foreign.C.Error exports eMLINK	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.emsgsize	26.1.1	module Foreign.C.Error exports eMSGSIZE	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.emultihop	26.1.1	module Foreign.C.Error exports eMULTIHOP	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.enametoolong	26.1.1	module Foreign.C.Error exports eNAMETOOLONG	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.enetdown	26.1.1	module Foreign.C.Error exports eNETDOWN	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.enetreset	26.1.1	module Foreign.C.Error exports eNETRESET	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.enetunreach	26.1.1	module Foreign.C.Error exports eNETUNREACH	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.enfile	26.1.1	module Foreign.C.Error exports eNFILE	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.enobufs	26.1.1	module Foreign.C.Error exports eNOBUFS	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.enodata	26.1.1	module Foreign.C.Error exports eNODATA	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.enodev	26.1.1	module Foreign.C.Error exports eNODEV	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.enoent	26.1.1	module Foreign.C.Error exports eNOENT	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.enoexec	26.1.1	module Foreign.C.Error exports eNOEXEC	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.enolck	26.1.1	module Foreign.C.Error exports eNOLCK	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.enolink	26.1.1	module Foreign.C.Error exports eNOLINK	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.enomem	26.1.1	module Foreign.C.Error exports eNOMEM	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.enomsg	26.1.1	module Foreign.C.Error exports eNOMSG	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.enonet	26.1.1	module Foreign.C.Error exports eNONET	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.enoprotoopt	26.1.1	module Foreign.C.Error exports eNOPROTOOPT	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.enospc	26.1.1	module Foreign.C.Error exports eNOSPC	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.enosr	26.1.1	module Foreign.C.Error exports eNOSR	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.enostr	26.1.1	module Foreign.C.Error exports eNOSTR	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.enosys	26.1.1	module Foreign.C.Error exports eNOSYS	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.enotblk	26.1.1	module Foreign.C.Error exports eNOTBLK	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.enotconn	26.1.1	module Foreign.C.Error exports eNOTCONN	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.enotdir	26.1.1	module Foreign.C.Error exports eNOTDIR	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.enotempty	26.1.1	module Foreign.C.Error exports eNOTEMPTY	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.enotsock	26.1.1	module Foreign.C.Error exports eNOTSOCK	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.enotty	26.1.1	module Foreign.C.Error exports eNOTTY	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.enxio	26.1.1	module Foreign.C.Error exports eNXIO	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.eok	26.1.1	module Foreign.C.Error exports eOK	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.eopnotsupp	26.1.1	module Foreign.C.Error exports eOPNOTSUPP	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.eperm	26.1.1	module Foreign.C.Error exports ePERM	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.epfnosupport	26.1.1	module Foreign.C.Error exports ePFNOSUPPORT	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.epipe	26.1.1	module Foreign.C.Error exports ePIPE	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.eproclim	26.1.1	module Foreign.C.Error exports ePROCLIM	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.eprocunavail	26.1.1	module Foreign.C.Error exports ePROCUNAVAIL	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.eprogmismatch	26.1.1	module Foreign.C.Error exports ePROGMISMATCH	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.eprogunavail	26.1.1	module Foreign.C.Error exports ePROGUNAVAIL	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.eproto	26.1.1	module Foreign.C.Error exports ePROTO	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.eprotonosupport	26.1.1	module Foreign.C.Error exports ePROTONOSUPPORT	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.eprototype	26.1.1	module Foreign.C.Error exports ePROTOTYPE	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.erange	26.1.1	module Foreign.C.Error exports eRANGE	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.eremchg	26.1.1	module Foreign.C.Error exports eREMCHG	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.eremote	26.1.1	module Foreign.C.Error exports eREMOTE	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.erofs	26.1.1	module Foreign.C.Error exports eROFS	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.erpcmismatch	26.1.1	module Foreign.C.Error exports eRPCMISMATCH	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.erremote	26.1.1	module Foreign.C.Error exports eRREMOTE	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.eshutdown	26.1.1	module Foreign.C.Error exports eSHUTDOWN	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.esocktnosupport	26.1.1	module Foreign.C.Error exports eSOCKTNOSUPPORT	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.espipe	26.1.1	module Foreign.C.Error exports eSPIPE	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.esrch	26.1.1	module Foreign.C.Error exports eSRCH	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.esrmnt	26.1.1	module Foreign.C.Error exports eSRMNT	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.estale	26.1.1	module Foreign.C.Error exports eSTALE	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.etime	26.1.1	module Foreign.C.Error exports eTIME	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.etimedout	26.1.1	module Foreign.C.Error exports eTIMEDOUT	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.etoomanyrefs	26.1.1	module Foreign.C.Error exports eTOOMANYREFS	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.etxtbsy	26.1.1	module Foreign.C.Error exports eTXTBSY	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.eusers	26.1.1	module Foreign.C.Error exports eUSERS	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.ewouldblock	26.1.1	module Foreign.C.Error exports eWOULDBLOCK	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.exdev	26.1.1	module Foreign.C.Error exports eXDEV	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.geterrno	26.1.2	module Foreign.C.Error exports getErrno	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.isvaliderrno	26.1.2	module Foreign.C.Error exports isValidErrno	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.reseterrno	26.1.2	module Foreign.C.Error exports resetErrno	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.geterrno	26.1.2	getErrno :: IO Errno, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncerror.isvaliderrno	26.1.2	isValidErrno :: Errno -> Bool, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncerror.reseterrno	26.1.2	resetErrno :: IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.throwerrnoifminus1	26.1.3	module Foreign.C.Error exports throwErrnoIfMinus1	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.throwerrnoifminus1retry	26.1.3	module Foreign.C.Error exports throwErrnoIfMinus1Retry	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.throwerrnoifminus1retrymayblock	26.1.3	module Foreign.C.Error exports throwErrnoIfMinus1RetryMayBlock	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.throwerrnoifminus1retrymayblocku	26.1.3	module Foreign.C.Error exports throwErrnoIfMinus1RetryMayBlock_	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.throwerrnoifminus1retryu	26.1.3	module Foreign.C.Error exports throwErrnoIfMinus1Retry_	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.throwerrnoifminus1u	26.1.3	module Foreign.C.Error exports throwErrnoIfMinus1_	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.throwerrnoifnull	26.1.3	module Foreign.C.Error exports throwErrnoIfNull	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.throwerrnoifnullretry	26.1.3	module Foreign.C.Error exports throwErrnoIfNullRetry	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.throwerrnoifnullretrymayblock	26.1.3	module Foreign.C.Error exports throwErrnoIfNullRetryMayBlock	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.throwerrnoifretry	26.1.3	module Foreign.C.Error exports throwErrnoIfRetry	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.throwerrnoifretrymayblocku	26.1.3	module Foreign.C.Error exports throwErrnoIfRetryMayBlock_	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.throwerrnoifretryu	26.1.3	module Foreign.C.Error exports throwErrnoIfRetry_	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.throwerrnoifu	26.1.3	module Foreign.C.Error exports throwErrnoIf_	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.throwerrnopath	26.1.3	module Foreign.C.Error exports throwErrnoPath	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.throwerrnopathif	26.1.3	module Foreign.C.Error exports throwErrnoPathIf	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.throwerrnopathifminus1	26.1.3	module Foreign.C.Error exports throwErrnoPathIfMinus1	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.throwerrnopathifminus1u	26.1.3	module Foreign.C.Error exports throwErrnoPathIfMinus1_	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.throwerrnopathifnull	26.1.3	module Foreign.C.Error exports throwErrnoPathIfNull	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.export.throwerrnopathifu	26.1.3	module Foreign.C.Error exports throwErrnoPathIf_	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncerror.throwerrnoifminus1	26.1.3	throwErrnoIfMinus1 :: Num a => String -> IO a -> IO a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncerror.throwerrnoifminus1retry	26.1.3	throwErrnoIfMinus1Retry :: Num a => String -> IO a -> IO a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncerror.throwerrnoifminus1retrymayblock	26.1.3	throwErrnoIfMinus1RetryMayBlock :: Num a => String -> IO a -> IO b -> IO a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncerror.throwerrnoifminus1retrymayblocku	26.1.3	throwErrnoIfMinus1RetryMayBlock_ :: Num a => String -> IO a -> IO b -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncerror.throwerrnoifminus1retryu	26.1.3	throwErrnoIfMinus1Retry_ :: Num a => String -> IO a -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncerror.throwerrnoifminus1u	26.1.3	throwErrnoIfMinus1_ :: Num a => String -> IO a -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncerror.throwerrnoifnull	26.1.3	throwErrnoIfNull :: String -> IO (Ptr a) -> IO (Ptr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncerror.throwerrnoifnullretry	26.1.3	throwErrnoIfNullRetry :: String -> IO (Ptr a) -> IO (Ptr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncerror.throwerrnoifnullretrymayblock	26.1.3	throwErrnoIfNullRetryMayBlock :: String -> IO (Ptr a) -> IO b -> IO (Ptr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncerror.throwerrnoifretry	26.1.3	throwErrnoIfRetry :: (a -> Bool) -> String -> IO a -> IO a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncerror.throwerrnoifretrymayblocku	26.1.3	throwErrnoIfRetryMayBlock_ :: (a -> Bool) -> String -> IO a -> IO b -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncerror.throwerrnoifretryu	26.1.3	throwErrnoIfRetry_ :: (a -> Bool) -> String -> IO a -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncerror.throwerrnoifu	26.1.3	throwErrnoIf_ :: (a -> Bool) -> String -> IO a -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncerror.throwerrnopath	26.1.3	throwErrnoPath :: String -> FilePath -> IO a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncerror.throwerrnopathif	26.1.3	throwErrnoPathIf :: (a -> Bool) -> String -> FilePath -> IO a -> IO a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncerror.throwerrnopathifminus1	26.1.3	throwErrnoPathIfMinus1 :: Num a => String -> FilePath -> IO a -> IO a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncerror.throwerrnopathifminus1u	26.1.3	throwErrnoPathIfMinus1_ :: Num a => String -> FilePath -> IO a -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncerror.throwerrnopathifnull	26.1.3	throwErrnoPathIfNull :: String -> FilePath -> IO (Ptr a) -> IO (Ptr a), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncerror.throwerrnopathifu	26.1.3	throwErrnoPathIf_ :: (a -> Bool) -> String -> FilePath -> IO a -> IO (), with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncstring.export.cstring	27	module Foreign.C.String exports CString	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncstring.export.cstringlen	27	module Foreign.C.String exports CStringLen	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncstring.export.cwstring	27	module Foreign.C.String exports CWString	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncstring.export.cwstringlen	27	module Foreign.C.String exports CWStringLen	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncstring.type.cstring	27.1	type CString = Ptr CChar is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncstring.type.cstringlen	27.1	type CStringLen = (Ptr CChar, Int) is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncstring.charisrepresentable	27.1.1	charIsRepresentable :: Char -> IO Bool, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncstring.export.charisrepresentable	27.1.1	module Foreign.C.String exports charIsRepresentable	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncstring.export.newcstring	27.1.1	module Foreign.C.String exports newCString	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncstring.export.newcstringlen	27.1.1	module Foreign.C.String exports newCStringLen	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncstring.export.peekcstring	27.1.1	module Foreign.C.String exports peekCString	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncstring.export.peekcstringlen	27.1.1	module Foreign.C.String exports peekCStringLen	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncstring.export.withcstring	27.1.1	module Foreign.C.String exports withCString	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncstring.export.withcstringlen	27.1.1	module Foreign.C.String exports withCStringLen	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncstring.newcstring	27.1.1	newCString :: String -> IO CString, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncstring.newcstringlen	27.1.1	newCStringLen :: String -> IO CStringLen, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncstring.peekcstring	27.1.1	peekCString :: CString -> IO String, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncstring.peekcstringlen	27.1.1	peekCStringLen :: CStringLen -> IO String, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncstring.withcstring	27.1.1	withCString :: String -> (CString -> IO a) -> IO a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncstring.withcstringlen	27.1.1	withCStringLen :: String -> (CStringLen -> IO a) -> IO a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncstring.castcchartochar	27.1.2	castCCharToChar :: CChar -> Char, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncstring.castchartocchar	27.1.2	castCharToCChar :: Char -> CChar, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncstring.castchartocschar	27.1.2	castCharToCSChar :: Char -> CSChar, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncstring.castchartocuchar	27.1.2	castCharToCUChar :: Char -> CUChar, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncstring.castcschartochar	27.1.2	castCSCharToChar :: CSChar -> Char, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncstring.castcuchartochar	27.1.2	castCUCharToChar :: CUChar -> Char, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncstring.export.castcchartochar	27.1.2	module Foreign.C.String exports castCCharToChar	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncstring.export.castchartocchar	27.1.2	module Foreign.C.String exports castCharToCChar	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncstring.export.castchartocschar	27.1.2	module Foreign.C.String exports castCharToCSChar	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncstring.export.castchartocuchar	27.1.2	module Foreign.C.String exports castCharToCUChar	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncstring.export.castcschartochar	27.1.2	module Foreign.C.String exports castCSCharToChar	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncstring.export.castcuchartochar	27.1.2	module Foreign.C.String exports castCUCharToChar	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncstring.export.newcastring	27.1.2	module Foreign.C.String exports newCAString	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncstring.export.newcastringlen	27.1.2	module Foreign.C.String exports newCAStringLen	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncstring.export.peekcastring	27.1.2	module Foreign.C.String exports peekCAString	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncstring.export.peekcastringlen	27.1.2	module Foreign.C.String exports peekCAStringLen	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncstring.export.withcastring	27.1.2	module Foreign.C.String exports withCAString	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncstring.export.withcastringlen	27.1.2	module Foreign.C.String exports withCAStringLen	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncstring.newcastring	27.1.2	newCAString :: String -> IO CString, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncstring.newcastringlen	27.1.2	newCAStringLen :: String -> IO CStringLen, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncstring.peekcastring	27.1.2	peekCAString :: CString -> IO String, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncstring.peekcastringlen	27.1.2	peekCAStringLen :: CStringLen -> IO String, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncstring.withcastring	27.1.2	withCAString :: String -> (CString -> IO a) -> IO a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncstring.withcastringlen	27.1.2	withCAStringLen :: String -> (CStringLen -> IO a) -> IO a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncstring.export.newcwstring	27.2	module Foreign.C.String exports newCWString	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncstring.export.newcwstringlen	27.2	module Foreign.C.String exports newCWStringLen	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncstring.export.peekcwstring	27.2	module Foreign.C.String exports peekCWString	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncstring.export.peekcwstringlen	27.2	module Foreign.C.String exports peekCWStringLen	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncstring.export.withcwstring	27.2	module Foreign.C.String exports withCWString	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncstring.export.withcwstringlen	27.2	module Foreign.C.String exports withCWStringLen	module	accept	export with no 98 row	generated	Supported			-	new
+lib.foreigncstring.newcwstring	27.2	newCWString :: String -> IO CWString, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncstring.newcwstringlen	27.2	newCWStringLen :: String -> IO CWStringLen, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncstring.peekcwstring	27.2	peekCWString :: CWString -> IO String, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncstring.peekcwstringlen	27.2	peekCWStringLen :: CWStringLen -> IO String, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncstring.type.cwstring	27.2	type CWString = Ptr CWchar is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncstring.type.cwstringlen	27.2	type CWStringLen = (Ptr CWchar, Int) is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncstring.withcwstring	27.2	withCWString :: String -> (CWString -> IO a) -> IO a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreigncstring.withcwstringlen	27.2	withCWStringLen :: String -> (CWStringLen -> IO a) -> IO a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.foreignctypes.export.cchar	28	module Foreign.C.Types exports CChar	module	accept	export with no 98 row	generated	Supported			-	new
 lib.foreignctypes.export.cclock	28	module Foreign.C.Types exports CClock	module	accept	export with no 98 row	generated	Supported			-	new
 lib.foreignctypes.export.cdouble	28	module Foreign.C.Types exports CDouble	module	accept	export with no 98 row	generated	Supported			-	new
@@ -4072,25 +4072,25 @@ lib.foreignctypes.export.cullong	28	module Foreign.C.Types exports CULLong	modul
 lib.foreignctypes.export.culong	28	module Foreign.C.Types exports CULong	module	accept	export with no 98 row	generated	Supported			-	new
 lib.foreignctypes.export.cushort	28	module Foreign.C.Types exports CUShort	module	accept	export with no 98 row	generated	Supported			-	new
 lib.foreignctypes.export.cwchar	28	module Foreign.C.Types exports CWchar	module	accept	export with no 98 row	generated	Supported			-	new
-lib.foreignctypes.data.cchar	28.1.1	data CChar is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
-lib.foreignctypes.data.cint	28.1.1	data CInt is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
-lib.foreignctypes.data.cintmax	28.1.1	data CIntMax is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
-lib.foreignctypes.data.cintptr	28.1.1	data CIntPtr is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
-lib.foreignctypes.data.cllong	28.1.1	data CLLong is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
-lib.foreignctypes.data.clong	28.1.1	data CLong is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
-lib.foreignctypes.data.cptrdiff	28.1.1	data CPtrdiff is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
-lib.foreignctypes.data.cschar	28.1.1	data CSChar is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
-lib.foreignctypes.data.cshort	28.1.1	data CShort is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
-lib.foreignctypes.data.csigatomic	28.1.1	data CSigAtomic is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
-lib.foreignctypes.data.csize	28.1.1	data CSize is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
-lib.foreignctypes.data.cuchar	28.1.1	data CUChar is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
-lib.foreignctypes.data.cuint	28.1.1	data CUInt is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
-lib.foreignctypes.data.cuintmax	28.1.1	data CUIntMax is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
-lib.foreignctypes.data.cuintptr	28.1.1	data CUIntPtr is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
-lib.foreignctypes.data.cullong	28.1.1	data CULLong is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
-lib.foreignctypes.data.culong	28.1.1	data CULong is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
-lib.foreignctypes.data.cushort	28.1.1	data CUShort is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
-lib.foreignctypes.data.cwchar	28.1.1	data CWchar is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignctypes.data.cchar	28.1.1	data CChar is declared as the Report gives it	library	accept	2010 library entity with no 98 row; met by reading N27: a newtype exported with its constructor, as 8.4.2 says the module's are, where 28's synopsis gives data	generated	Supported	N27		-	new
+lib.foreignctypes.data.cint	28.1.1	data CInt is declared as the Report gives it	library	accept	2010 library entity with no 98 row; met by reading N27: a newtype exported with its constructor, as 8.4.2 says the module's are, where 28's synopsis gives data	generated	Supported	N27		-	new
+lib.foreignctypes.data.cintmax	28.1.1	data CIntMax is declared as the Report gives it	library	accept	2010 library entity with no 98 row; met by reading N27: a newtype exported with its constructor, as 8.4.2 says the module's are, where 28's synopsis gives data	generated	Supported	N27		-	new
+lib.foreignctypes.data.cintptr	28.1.1	data CIntPtr is declared as the Report gives it	library	accept	2010 library entity with no 98 row; met by reading N27: a newtype exported with its constructor, as 8.4.2 says the module's are, where 28's synopsis gives data	generated	Supported	N27		-	new
+lib.foreignctypes.data.cllong	28.1.1	data CLLong is declared as the Report gives it	library	accept	2010 library entity with no 98 row; met by reading N27: a newtype exported with its constructor, as 8.4.2 says the module's are, where 28's synopsis gives data	generated	Supported	N27		-	new
+lib.foreignctypes.data.clong	28.1.1	data CLong is declared as the Report gives it	library	accept	2010 library entity with no 98 row; met by reading N27: a newtype exported with its constructor, as 8.4.2 says the module's are, where 28's synopsis gives data	generated	Supported	N27		-	new
+lib.foreignctypes.data.cptrdiff	28.1.1	data CPtrdiff is declared as the Report gives it	library	accept	2010 library entity with no 98 row; met by reading N27: a newtype exported with its constructor, as 8.4.2 says the module's are, where 28's synopsis gives data	generated	Supported	N27		-	new
+lib.foreignctypes.data.cschar	28.1.1	data CSChar is declared as the Report gives it	library	accept	2010 library entity with no 98 row; met by reading N27: a newtype exported with its constructor, as 8.4.2 says the module's are, where 28's synopsis gives data	generated	Supported	N27		-	new
+lib.foreignctypes.data.cshort	28.1.1	data CShort is declared as the Report gives it	library	accept	2010 library entity with no 98 row; met by reading N27: a newtype exported with its constructor, as 8.4.2 says the module's are, where 28's synopsis gives data	generated	Supported	N27		-	new
+lib.foreignctypes.data.csigatomic	28.1.1	data CSigAtomic is declared as the Report gives it	library	accept	2010 library entity with no 98 row; met by reading N27: a newtype exported with its constructor, as 8.4.2 says the module's are, where 28's synopsis gives data	generated	Supported	N27		-	new
+lib.foreignctypes.data.csize	28.1.1	data CSize is declared as the Report gives it	library	accept	2010 library entity with no 98 row; met by reading N27: a newtype exported with its constructor, as 8.4.2 says the module's are, where 28's synopsis gives data	generated	Supported	N27		-	new
+lib.foreignctypes.data.cuchar	28.1.1	data CUChar is declared as the Report gives it	library	accept	2010 library entity with no 98 row; met by reading N27: a newtype exported with its constructor, as 8.4.2 says the module's are, where 28's synopsis gives data	generated	Supported	N27		-	new
+lib.foreignctypes.data.cuint	28.1.1	data CUInt is declared as the Report gives it	library	accept	2010 library entity with no 98 row; met by reading N27: a newtype exported with its constructor, as 8.4.2 says the module's are, where 28's synopsis gives data	generated	Supported	N27		-	new
+lib.foreignctypes.data.cuintmax	28.1.1	data CUIntMax is declared as the Report gives it	library	accept	2010 library entity with no 98 row; met by reading N27: a newtype exported with its constructor, as 8.4.2 says the module's are, where 28's synopsis gives data	generated	Supported	N27		-	new
+lib.foreignctypes.data.cuintptr	28.1.1	data CUIntPtr is declared as the Report gives it	library	accept	2010 library entity with no 98 row; met by reading N27: a newtype exported with its constructor, as 8.4.2 says the module's are, where 28's synopsis gives data	generated	Supported	N27		-	new
+lib.foreignctypes.data.cullong	28.1.1	data CULLong is declared as the Report gives it	library	accept	2010 library entity with no 98 row; met by reading N27: a newtype exported with its constructor, as 8.4.2 says the module's are, where 28's synopsis gives data	generated	Supported	N27		-	new
+lib.foreignctypes.data.culong	28.1.1	data CULong is declared as the Report gives it	library	accept	2010 library entity with no 98 row; met by reading N27: a newtype exported with its constructor, as 8.4.2 says the module's are, where 28's synopsis gives data	generated	Supported	N27		-	new
+lib.foreignctypes.data.cushort	28.1.1	data CUShort is declared as the Report gives it	library	accept	2010 library entity with no 98 row; met by reading N27: a newtype exported with its constructor, as 8.4.2 says the module's are, where 28's synopsis gives data	generated	Supported	N27		-	new
+lib.foreignctypes.data.cwchar	28.1.1	data CWchar is declared as the Report gives it	library	accept	2010 library entity with no 98 row; met by reading N27: a newtype exported with its constructor, as 8.4.2 says the module's are, where 28's synopsis gives data	generated	Supported	N27		-	new
 lib.foreignctypes.inst.bitscchar	28.1.1	instance Bits CChar exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.foreignctypes.inst.bitscint	28.1.1	instance Bits CInt exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.foreignctypes.inst.bitscintmax	28.1.1	instance Bits CIntMax exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
@@ -4300,8 +4300,8 @@ lib.foreignctypes.inst.storablecullong	28.1.1	instance Storable CULLong exists a
 lib.foreignctypes.inst.storableculong	28.1.1	instance Storable CULong exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.foreignctypes.inst.storablecushort	28.1.1	instance Storable CUShort exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.foreignctypes.inst.storablecwchar	28.1.1	instance Storable CWchar exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
-lib.foreignctypes.data.cclock	28.1.2	data CClock is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
-lib.foreignctypes.data.ctime	28.1.2	data CTime is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignctypes.data.cclock	28.1.2	data CClock is declared as the Report gives it	library	accept	2010 library entity with no 98 row; met by reading N27: a newtype exported with its constructor, as 8.4.2 says the module's are, where 28's synopsis gives data	generated	Supported	N27		-	new
+lib.foreignctypes.data.ctime	28.1.2	data CTime is declared as the Report gives it	library	accept	2010 library entity with no 98 row; met by reading N27: a newtype exported with its constructor, as 8.4.2 says the module's are, where 28's synopsis gives data	generated	Supported	N27		-	new
 lib.foreignctypes.inst.enumcclock	28.1.2	instance Enum CClock exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.foreignctypes.inst.enumctime	28.1.2	instance Enum CTime exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.foreignctypes.inst.eqcclock	28.1.2	instance Eq CClock exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
@@ -4318,8 +4318,8 @@ lib.foreignctypes.inst.showcclock	28.1.2	instance Show CClock exists and behaves
 lib.foreignctypes.inst.showctime	28.1.2	instance Show CTime exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.foreignctypes.inst.storablecclock	28.1.2	instance Storable CClock exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.foreignctypes.inst.storablectime	28.1.2	instance Storable CTime exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
-lib.foreignctypes.data.cdouble	28.1.3	data CDouble is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
-lib.foreignctypes.data.cfloat	28.1.3	data CFloat is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
+lib.foreignctypes.data.cdouble	28.1.3	data CDouble is declared as the Report gives it	library	accept	2010 library entity with no 98 row; met by reading N27: a newtype exported with its constructor, as 8.4.2 says the module's are, where 28's synopsis gives data	generated	Supported	N27		-	new
+lib.foreignctypes.data.cfloat	28.1.3	data CFloat is declared as the Report gives it	library	accept	2010 library entity with no 98 row; met by reading N27: a newtype exported with its constructor, as 8.4.2 says the module's are, where 28's synopsis gives data	generated	Supported	N27		-	new
 lib.foreignctypes.inst.enumcdouble	28.1.3	instance Enum CDouble exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.foreignctypes.inst.enumcfloat	28.1.3	instance Enum CFloat exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.foreignctypes.inst.eqcdouble	28.1.3	instance Eq CDouble exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
