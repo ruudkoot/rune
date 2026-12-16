@@ -729,6 +729,41 @@ struct
           before rmTree dir
         end
 
+  (* ---- 9. Compiled from outside the tree's root ---- *)
+
+  (* The support layer's manifest names each unit by its path from the tree's
+     root (`bin/rprolog.support.layer/registers/0000-initial.rbu`); `bin/rprolog`
+     run from another directory finds each unit by its name in the layer's
+     directory (mid-proposals M8). *)
+  fun testOutsideTreeRoot () =
+    let
+      val root = OS.FileSys.getDir ()
+      val rprolog = root ^ "/bin/rprolog"
+      val dir = mkTempDir "rpl_outside"
+      fun here (args : string list) : {ok : bool, stdout : string, stderr : string} =
+        runCmd ("sh -c " ^ shellQuote ("cd " ^ shellQuote dir ^ " && exec "
+                                       ^ String.concatWith " " (List.map shellQuote args)),
+                dir)
+    in
+      (let
+         val () = check ("bin/rprolog and its support layer are built",
+                         fileExists rprolog
+                         andalso fileExists (root ^ "/bin/rprolog.support.layer/registers/units"))
+         val () = writeFile (OS.Path.joinDirFile {dir = dir, file = "app.pl"},
+           "app([], Y, Y).\n\
+           \app([H|T], Y, [H|R]) :- app(T, Y, R).\n\
+           \nrev([], []).\n\
+           \nrev([H|T], R) :- nrev(T, RT), app(RT, [H], R).\n")
+         val c = here [rprolog, "--no-store", "-O2", "app.pl", "-g", "nrev([1, 2, 3], R)", "-o", "app.rbc"]
+         val () = check ("compiles from outside the tree's root", #ok c)
+         val () = check ("no InvalidArc", not (contains (#stderr c, "InvalidArc")))
+         val r = here [root ^ "/bin/runevm", "--heap-limit", "536870912", "app.rbc"]
+       in
+         check ("the program compiled there runs", #ok r andalso #stdout r = "R = [3, 2, 1].\n")
+       end)
+      before rmTree dir
+    end
+
   val tests =
     Test.describe "prolog/driver" [
       Test.it "admin-and-errors" testAdminAndErrors,
@@ -738,7 +773,8 @@ struct
       Test.it "modules-iso-and-quintus" testModules,
       Test.it "swi-parity-extensions" testSwiExtensions,
       Test.it "store-snapshot-verify-whole-prune" testStoreAndSnapshot,
-      Test.it "compiled-bytecode-equivalence" testCompiledEquivalence
+      Test.it "compiled-bytecode-equivalence" testCompiledEquivalence,
+      Test.it "compiles-outside-the-tree-root" testOutsideTreeRoot
     ]
 end
 

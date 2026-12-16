@@ -362,7 +362,12 @@ Compiled Prolog programs combine two prebuilt layers:
    recording exported `{unit, number}` link keys, `Mid` schemes, and `Low.rep`
    signatures. `WamToMid` imports these symbols through `SupportAbi`, and
    Rune's `Link` validates every cross-unit call and global read against
-   `Code.expects` and `Code.meta`. Passing `--standalone` omits the support
+   `Code.expects` and `Code.meta`. The `units` list in each target directory
+   names a unit by its path from the build tree's root
+   (`bin/rprolog.support.layer/registers/0000-initial.rbu`); `SupportAbi.loadDir`
+   takes that path from the working directory when a file is there, and
+   otherwise the file of that name in the layer's directory, so `bin/rprolog`
+   compiles from any directory. Passing `--standalone` omits the support
    layer for self-contained pure structural WAM kernels (which also compile
    quickly to native x86-64 via `bin/runeopt`).
 2. **Precompiled Prolog library snapshot (`bin/rprolog.layer`):** Built once by
