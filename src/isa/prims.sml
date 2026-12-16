@@ -1105,6 +1105,11 @@ struct
      them, so they have no number and are in no fingerprint; they have no
      effect, and Simplify and Shake may drop one nothing uses
      (Prims.removable). A cast of its own, each by its origin, is checked
-     by its origin's rule (IrRules.cast), the program's unsafe_cast not *)
-  val compilerOwn = ["functor_cast", "functor_marker", "open_boxed", "open_layout", "dynamic_cast", "open_cast"]
+     by its origin's rule (IrRules.cast), the program's unsafe_cast not.
+     unreachable, of no argument and of any result, is a branch a front end
+     knows cannot happen, which Lower makes the raise of Match a failed
+     match is (D12 of the mid-proposals roadmap): it raises, so it is not
+     removable (compilerOwnRaises) *)
+  val compilerOwn = ["functor_cast", "functor_marker", "open_boxed", "open_layout", "dynamic_cast", "open_cast", "unreachable"]
+  val compilerOwnRaises = ["unreachable"]
 end

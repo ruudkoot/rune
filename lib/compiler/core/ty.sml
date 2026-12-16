@@ -665,6 +665,9 @@ struct
   val string = con (#stamp Types.stringTycon, "string", [])
   val exn = con (#stamp Types.exnTycon, "exn", [])
   val unit = tuple []
+  (* the erased type (Types.anyTycon) *)
+  val any = con (#stamp Types.anyTycon, #name Types.anyTycon, [])
+  fun isAny (t : ty) : bool = case view t of Con (s, _, _) => s = #stamp Types.anyTycon | _ => false
   fun list t = con (#stamp Types.listTycon, "list", [t])
   fun refTy t = con (#stamp Types.refTycon, "ref", [t])
 

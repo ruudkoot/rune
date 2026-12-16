@@ -1,0 +1,22 @@
+(* after lower *)
+function f0 <toplevel> (v1, 0 captured)
+  b0:
+    v2 = const 2.5
+    v3 = const 40
+    v4 = ()
+    v5 = tuple v2 v3 v4
+    v6 = setglobal g1 v5
+    v7 = global g1
+    v8 = select 1 v7
+    v9 = prim unsafe_cast v8
+    v10 = global g1
+    v11 = select 0 v10
+    v12 = prim unsafe_cast v11
+    v13 = prim real_trunc v12
+    v14 = prim int_add v9 v13
+    v15 = prim int_to_string v14
+    v16 = prim print v15
+    v17 = setglobal g2 v16
+    v18 = ()
+    return v18
+  reps v2:real v3:int v4:unit v5:ptr v9:int v12:real v13:int v14:int v15:ptr v16:unit

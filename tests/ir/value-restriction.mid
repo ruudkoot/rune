@@ -1,0 +1,7 @@
+(* fail: at a scheme of 1 variables, is bound to primitive ref_new, which is no value *)
+(* The value restriction (D9 B of the mid-proposals roadmap), on what a front
+   end hands over (the mid stage): a Let at a scheme over a ref's allocation,
+   which would make one ref of every type, is refused. *)
+(val g1 : int
+  (let (v1 : ['a] 'a list ref) (prim ref_new (con0 0 : 'a list) : 'a list -> 'a list ref)
+  (return 1)))

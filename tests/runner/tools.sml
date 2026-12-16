@@ -1840,27 +1840,27 @@ struct
          ("jump-out", "that is not in tail position of its scope"), ("con", "has no constructor"),
          ("select", "of a tuple of"), ("const-type", "a constant 1 of type string"), ("const-kind", "a constant 0w"),
          ("const-range", range), ("mkexn", payload), ("prim-name", word),
-         ("functor-cast", "a functor_cast from string to int, neither unit"), ("open-cast", "neither unit nor flat"),
+         ("functor-cast", "a functor_cast from string to int, neither any"), ("open-cast", "neither unit nor flat"),
          ("inst", "a use at exn of what has type"),
          ("letrec", "binds what is no function"), ("global", "has no type")]
-      @ at ("translate", "dynamic") [("dynamic-cast", "a dynamic_cast from string to int, neither unit")]
+      @ at ("translate", "dynamic") [("dynamic-cast", "a dynamic_cast from string to int, neither any")]
       @ at ("mid", "faults")
           [("scope", notInScope), ("twice", "is bound twice"), ("jump", "arguments"),
            ("jump-out", "join point j999999937 is not in scope"), ("type", "where string is wanted"),
            poly, rebind, ("tyargs", "abstracts over"), ("select", "of a tuple of"),
            ("con", "has no constructor"), ("mkexn", payload), ("prim-name", word), ("const-kind", "a constant 0w"),
            ("const-range", range), ("do-drop", "is not defined"), ("do-unset", unset),
-           ("functor-cast", "neither unit"), ("open-cast", "neither unit nor flat")]
-      @ at ("mid", "dynamic") [("dynamic-cast", "a dynamic_cast from string to int, neither unit")]
+           ("functor-cast", "neither any"), ("open-cast", "neither unit nor flat")]
+      @ at ("mid", "dynamic") [("dynamic-cast", "a dynamic_cast from string to int, neither any")]
       @ at ("midcanon", "faults")
           [("scope", "renamed to"), ("twice", "is the new name of"), ("jump", "a list of another length"),
            ("type", "renamed two ways"), ("select", "a field changed"), ("con", "a tag changed"),
            ("mkexn", "an atom of another kind"), ("prim-name", "a primitive changed"), ("const-kind", "a constant changed"),
            ("do-unset", "a right-hand side of another kind"), ("functor-cast", "renamed two ways")]
       @ at ("expand", "faults")
-          [("scope", notInScope), ("mkexn-copy", payload), ("functor-cast", "neither unit"),
+          [("scope", notInScope), ("mkexn-copy", payload), ("functor-cast", "neither any"),
            ("open-cast", "neither unit nor flat"), poly, ("do-unset", unset)]
-      @ at ("expand", "dynamic") [("dynamic-cast", "a dynamic_cast from string to int, neither unit")]
+      @ at ("expand", "dynamic") [("dynamic-cast", "a dynamic_cast from string to int, neither any")]
       @ at ("shake", "faults") [("scope", notInScope), poly]
       @ at ("lift", "faults") [("scope", notInScope), ("mkexn-copy", payload), ("nary", "used as a value")]
       @ at ("workers", "faults") [("nary", "used as a value"), ("tyargs", "abstracts over")]

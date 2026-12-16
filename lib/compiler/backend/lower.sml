@@ -596,9 +596,15 @@ struct
     (* a cast into a suspension is no instruction: its value, under another
        name (docs/ir.md, Suspensions), of the representation of the type it
        is cast from where it has none yet -- a value the function captured,
-       read here -- so that a force of it is the value itself *)
+       read here -- so that a force of it is the value itself. So is a cast
+       into the erased type, any (The erased type; D12 of the mid-proposals
+       roadmap), which costs nothing: a value of every representation is
+       held where any is as it is (Low's order, x <= any), its variable
+       keeping its own, which a register's home in tier 2 goes by, so that
+       no representation changes; and, as any may hold a suspension, it is
+       not checked either (--check-casts) *)
     | M.Prim ("unsafe_cast", pt, [a]) =>
-        if castsToSusp pt then
+        if castsToSusp pt orelse castsToAny pt then
           let val v = atom (b, cx, a)
           in (case Ty.view pt of Ty.Arrow (from, _) => setRep (b, v, repOfTy from) | _ => ()); v end
         else if !checkCasts then tyOfRhs (b, defAs (b, L.Prim ("any_check", [atom (b, cx, a)]), repOfRhs r), r)
@@ -638,6 +644,10 @@ struct
     case Ty.view pt of
       Ty.Arrow (_, res) => (case Ty.view res of Ty.Con (stamp, _, _) => stamp = #stamp Types.suspTycon | _ => false)
     | _ => false
+
+  (* whether a cast's type, at its use, gives the erased type *)
+  and castsToAny (pt : Ty.ty) : bool =
+    case Ty.view pt of Ty.Arrow (_, res) => Ty.isAny res | _ => false
 
   (* its type where the operation's own says, as repOfRhs: a primitive's
      result at this use, a constructor's datatype, an exception's argument *)
@@ -706,7 +716,11 @@ struct
      whose rest fills it on. *)
   and exp (b : builder, e : M.exp, cx : cx) : unit =
     case e of
-      M.Let (x, scheme, r, body) =>
+      (* unreachable (D12 of the mid-proposals roadmap): what a failed match
+         does, Match raised; what follows it is dead *)
+      M.Let (_, _, M.Prim ("unreachable", _, _), _) => unreachable b
+    | M.Return (M.Prim ("unreachable", _, _)) => unreachable b
+    | M.Let (x, scheme, r, body) =>
         (case (r, case r of M.App (M.Global (g, _), _) => IntMap.find (!sumFuns, g) | _ => NONE) of
            (M.App (M.Global (g, _), xs), SOME stamp) =>
              (* its tag, and what each global holds, read at once -- each
@@ -750,6 +764,12 @@ struct
             SOME kind => valueCaseOf (b, cx, kind, a, v, arms, d)
           | NONE => caseOf (b, cx, v, arms, d)
         end
+
+  and unreachable (b : builder) : unit =
+    let
+      val c = defAs (b, L.BuiltinExn Lambda.exnMatch, L.RPtr)
+      val u = defAs (b, L.Unit, L.RUnit)
+    in finish (b, L.Raise (defAs (b, L.MkExn (c, u), L.RPtr))) end
 
   (* A test of a tag: a Switch where three tags or more fit a table about
      four times their number, else a test of the first and the rest after
