@@ -225,7 +225,21 @@ Key design invariants across the pipeline (settled by `E1`–`E4`, Decisions
   direct-style twins on Rune's value stack: total procedures return `scm_val`
   unchecked, while fallible `ContFree` procedures use a global error-flag
   bailout (`errFlag : bool ref` + `errVal : scm_val ref`) to enter the enclosing
-  CPS exception handler in exact dynamic extent (`D19`).
+  CPS exception handler in exact dynamic extent (`D19`). A unit fetches the
+  flag's cell once (`ScmSupport.rt_err_flag_ref`) and reads it inline after
+  each fallible call; the support layer's procedures are imported as known
+  functions, so a call of one is a direct call.
+- **Multiple values without `MultiVal`:** a local procedure every return of
+  which gives the same n values (2 to 16; a loop that ends in `values`
+  counts), called by the producer of a `call-with-values` whose consumer takes
+  n, gets a second direct twin that returns the n values as a tuple; the
+  producer then runs direct and the consumer is called with the tuple's parts.
+  Calls of `values` and `call-with-values` through the libraries' globals
+  become the core forms when the global is set once before the call. Neither
+  fusion runs at `-O0`.
+- **Flonum fast path:** `+`, `-`, `*`, `<`, `>`, `<=`, `>=` and `=` on two
+  flonums use the VM's real operations inline, beside the fixnum path; a
+  mixed or exact operand goes through the numeric tower.
 - **Flat `ScmVal` layout (`D20`):** `Fix of int` (63-bit fixnum) and
   `Flo of real` (IEEE-754 binary64) live directly on `ScmVal.scm_val`, pairs
   use two mutable `ref` cells (`Pair of scm_val ref * scm_val ref * bool`), and

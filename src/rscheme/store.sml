@@ -192,6 +192,7 @@ struct
        ("intbits", Int.toString (!Target.intBits)),
        ("support", supportDigest),
        ("evalsupport", evalDigest)]
+    @ (if ScmOpt.midBaseline then [("midbaseline", "1")] else [])
 
   fun unitConfiguration (opts : O.options) : string =
     S.configuration (hash, unitSettings opts)

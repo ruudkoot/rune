@@ -389,7 +389,8 @@ struct
     info : O.lam_info,
     clauses : clause_entry list,
     procCell : int option,  (* ref scm_val cell if escaping inside sibling body *)
-    isGlobal : bool         (* true iff emitted in top-level Mid.Funs for EntryLibrary *)
+    isGlobal : bool,        (* true iff emitted in top-level Mid.Funs for EntryLibrary *)
+    twin : int option       (* its direct twin that returns its `results` values as a tuple *)
   }
 
   type imported_proc_entry = {
@@ -421,8 +422,26 @@ struct
     importedProcs : imported_proc_entry StringMap.map,
     optRes : O.opt_result,
     lamTable : lam_lowering IntMap.map,
-    topFuns : M.fundef list ref
+    topFuns : M.fundef list ref,
+    errRef : int option ref,  (* the global holding the support layer's `errFlag` cell *)
+    bail : unit -> M.exp      (* what direct code does on an error: return a value of the function's type *)
   }
+
+  (* `withBail (cx, b)` is `cx` for the body of a function that bails out by `b` *)
+  fun withBail (cx : ctx, b : unit -> M.exp) : ctx =
+    {st = #st cx, support = #support cx, imports = #imports cx, importByKey = #importByKey cx,
+     supportSyms = #supportSyms cx, valDefs = #valDefs cx, symCache = #symCache cx,
+     strCache = #strCache cx, gNil = #gNil cx, gVoid = #gVoid cx, gEof = #gEof cx,
+     gUninit = #gUninit cx, gTrue = #gTrue cx, gFalse = #gFalse cx, gEmptyVec = #gEmptyVec cx,
+     gEmptyMulti = #gEmptyMulti cx, schemeGlobals = #schemeGlobals cx,
+     importedProcs = #importedProcs cx, optRes = #optRes cx, lamTable = #lamTable cx,
+     topFuns = #topFuns cx, errRef = #errRef cx, bail = b}
+
+  (* The bail of a function that returns a Scheme value *)
+  fun valueBail (cx : ctx) () : M.exp = M.Return (M.Atom (aGlob (#gVoid cx)))
+
+  (* The tuple of `n` values a twin or a fused producer gives back *)
+  fun resultsTy (cx : ctx, n : int) : Ty.ty = Ty.tuple (List.tabulate (n, fn _ => #scmTy (#st cx)))
 
   fun keyStr ({unit, number} : Link.key) : string =
     unit ^ "\000" ^ Int.toString number
@@ -455,7 +474,7 @@ struct
     | NONE =>
         (case ScmSupportAbi.find (#support cx, name) of
            SOME s =>
-             let val st = registerImport (cx, #key s, [argTy], resTy, false) in
+             let val st = registerImport (cx, #key s, [argTy], resTy, not O.midBaseline) in
                #supportSyms cx := StringMap.insert (!(#supportSyms cx), name, st);
                st
              end
@@ -463,6 +482,7 @@ struct
 
   fun rtInit (cx : ctx) = supportSym (cx, "ScmSupport.rt_init", Ty.unit, Ty.unit)
   fun rtErrFlag (cx : ctx) = supportSym (cx, "ScmSupport.rt_err_flag", Ty.unit, Ty.bool)
+  fun rtErrFlagRef (cx : ctx) = supportSym (cx, "ScmSupport.rt_err_flag_ref", Ty.unit, Ty.refTy Ty.bool)
   fun rtErrVal (cx : ctx) = supportSym (cx, "ScmSupport.rt_err_val", Ty.unit, #scmTy (#st cx))
   fun rtClearErr (cx : ctx) = supportSym (cx, "ScmSupport.rt_clear_err", Ty.unit, Ty.unit)
   fun rtRaiseErr (cx : ctx) = supportSym (cx, "ScmSupport.rt_raise_err", Ty.string, Ty.unit)
@@ -497,6 +517,26 @@ struct
       #valDefs cx := M.Val (g, ([], ty), exp) :: !(#valDefs cx);
       g
     end
+
+  (* `emitErrFlag (cx, k)` polls the direct-style error flag: a read of the
+     support layer's cell, which a global of the unit takes once *)
+  fun emitErrFlag (cx : ctx, k : M.atom -> M.exp) : M.exp =
+    if O.midBaseline then
+      let1 (Ty.bool, M.App (aGlob (rtErrFlag cx), [M.Unit]), k)
+    else
+      let
+        val cellTy = Ty.refTy Ty.bool
+        val g =
+          case !(#errRef cx) of
+            SOME g => g
+          | NONE =>
+              let val g = addValDef (cx, cellTy, M.Return (M.App (aGlob (rtErrFlagRef cx), [M.Unit]))) in
+                #errRef cx := SOME g;
+                g
+              end
+      in
+        let1 (Ty.bool, prim1 ("ref_get", cellTy, Ty.bool, aGlob g), k)
+      end
 
   fun internSymAtom (cx : ctx, s : string) : M.atom =
     case StringMap.find (!(#symCache cx), s) of
@@ -809,11 +849,11 @@ struct
         emitVector (scmTy, aGlob (#gVoid cx), vecElems, fn vec =>
           let
             fun handleRes resAtom =
-              let1 (Ty.bool, M.App (aGlob (rtErrFlag cx), [M.Unit]), fn hasErr =>
+              emitErrFlag (cx, fn hasErr =>
                 M.If (hasErr,
                   (case modeIsCps of
                      SOME kAtom => emitCpsRaisePendingErr (cx, kAtom)
-                   | NONE => M.Return (M.Atom (aGlob (#gVoid cx)))),
+                   | NONE => #bail cx ()),
                   cont resAtom))
           in
             if isBool then
@@ -866,6 +906,34 @@ struct
           M.Case (a, List.map (fn t => (t, j (aGlob (#gTrue cx)))) tags,
                   SOME (j (aGlob (#gFalse cx)))))
 
+      (* The `Flo` fast path (mid-proposals M7): two flonums go to the real
+         primitive of the fixnum one, inline; an `fx` operation takes fixnums
+         only, and a mix of the two goes to the slow path *)
+      val floFast = not O.midBaseline andalso not (String.isPrefix "fx" nm)
+
+      fun realOf (opName : string) : string =
+        case opName of
+          "int_add" => "real_add"
+        | "int_sub" => "real_sub"
+        | "int_mul" => "real_mul"
+        | "int_lt" => "real_lt"
+        | "int_gt" => "real_gt"
+        | "int_le" => "real_le"
+        | "int_ge" => "real_ge"
+        | "imm_eq" => "real_eq"
+        | _ => raise LowerError ("no real primitive of " ^ opName)
+
+      (* `floArm (a, b, slow, k)`: the arm of `a`'s case for a `Flo`, which
+         hands `k` the two reals when `b` is one too *)
+      fun floArm (a : M.atom, b : M.atom, slow : unit -> M.exp, k : M.atom * M.atom -> M.exp) =
+        if floFast then
+          [(tagFlo,
+            let1 (realTy, M.Decon (tagFlo, scmTy, a), fn ar =>
+              M.Case (b, [
+                (tagFlo, let1 (realTy, M.Decon (tagFlo, scmTy, b), fn br => k (ar, br)))
+              ], SOME (slow ()))))]
+        else []
+
       fun emitFixArith2 (opName : string, a : M.atom, b : M.atom, lo : IntInf.int, hi : IntInf.int) =
         withJoin (fn j =>
           let
@@ -877,7 +945,7 @@ struct
                     M.If (ok2, k (), slow ())),
                   slow ()))
           in
-            M.Case (a, [
+            M.Case (a,
               (tagFix,
                let1 (Ty.int, M.Decon (tagFix, scmTy, a), fn ai =>
                  M.Case (b, [
@@ -888,13 +956,16 @@ struct
                           let1 (Ty.int, prim2 (opName, Ty.int, Ty.int, Ty.int, ai, bi), fn ri =>
                             let1 (scmTy, M.Con (tagFix, scmTy, ri), j))))))
                  ], SOME (slow ()))))
-            ], SOME (slow ()))
+              :: floArm (a, b, slow, fn (ar, br) =>
+                   let1 (realTy, prim2 (realOf opName, realTy, realTy, realTy, ar, br), fn rr =>
+                     let1 (scmTy, M.Con (tagFlo, scmTy, rr), j))),
+              SOME (slow ()))
           end)
 
       fun emitFixCmp2 (cmpOp : string, a : M.atom, b : M.atom) =
         withJoin (fn j =>
           let fun slow () = emitPrimSlowCall (cx, modeIsCps, nm, [a, b], j) in
-            M.Case (a, [
+            M.Case (a,
               (tagFix,
                let1 (Ty.int, M.Decon (tagFix, scmTy, a), fn ai =>
                  M.Case (b, [
@@ -903,7 +974,10 @@ struct
                       let1 (Ty.bool, prim2 (cmpOp, Ty.int, Ty.int, Ty.bool, ai, bi), fn res =>
                         M.If (res, j (aGlob (#gTrue cx)), j (aGlob (#gFalse cx))))))
                  ], SOME (slow ()))))
-            ], SOME (slow ()))
+              :: floArm (a, b, slow, fn (ar, br) =>
+                   let1 (Ty.bool, prim2 (realOf cmpOp, realTy, realTy, Ty.bool, ar, br), fn res =>
+                     M.If (res, j (aGlob (#gTrue cx)), j (aGlob (#gFalse cx))))),
+              SOME (slow ()))
           end)
     in
       case (nm, args) of
@@ -1388,7 +1462,21 @@ struct
     | C.WithExnHandler _ => false
     | C.Raise _ => false
     | C.RaiseContinuable _ => false
-    | C.CallWithValues _ => false
+    | C.CallWithValues (p, c, _) =>
+        isSome (fusedProducer (cx, p, c))
+        andalso (case c of
+                   C.Lam {id, ...} =>
+                     (case IntMap.find (#lamTable cx, id) of
+                        SOME ll => #canDirect (#info ll)
+                      | NONE => false)
+                 | C.Var v =>
+                     (case IntMap.find (#varToLam (#optRes cx), v) of
+                        SOME lid =>
+                          (case IntMap.find (#lamTable cx, lid) of
+                             SOME ll => #canDirect (#info ll)
+                           | NONE => false)
+                      | NONE => false)
+                 | _ => false)
     | C.PrimOp (nm, args, _) =>
         nm <> "apply" andalso nm <> "$apply" andalso List.all (fn x => expIsContFree (cx, x)) args
     | C.App (f, args, _) =>
@@ -1419,10 +1507,29 @@ struct
             | _ => false
         end
 
+  (* `fusedProducer (cx, p, c)` is `SOME n` when `(call-with-values p c)`
+     takes its `n` values from a tuple: `p` runs as a direct function that
+     gives them (`lowerResults`), each call in its tails being of a
+     procedure's twin (mid-proposals M7) *)
+  and fusedProducer (cx : ctx, p : C.core_exp, c : C.core_exp) : int option =
+    case O.fusedResults (#optRes cx, p, c) of
+      SOME n =>
+        let
+          val direct =
+            case p of
+              C.Lam {clauses = [(_, _, body)], ...} => expIsContFree (cx, body)
+            | _ => expIsContFree (cx, C.App (p, [], C.noSpan))
+        in
+          if direct then SOME n else NONE
+        end
+    | NONE => NONE
+
   fun buildLamFunsAndWrapper (cx : ctx, env : lex_env, lamId : int,
                               rawClauses : (C.arity * int list * C.core_exp) list)
       : M.fundef list * (lex_env -> (M.atom -> M.exp) -> M.exp) =
     let
+      (* its bodies are functions of their own, which bail out with a value *)
+      val cx = withBail (cx, valueBail cx)
       val st = #st cx
       val scmTy = #scmTy st
       val procTy = #procTy st
@@ -1490,7 +1597,7 @@ struct
                   let1 (scmTy, M.App (dCallAtom, dCallArgs), fn res =>
                     if isTot then M.Return (M.App (aVar kVar, [res]))
                     else
-                      let1 (Ty.bool, M.App (aGlob (rtErrFlag cx), [M.Unit]), fn hasErr =>
+                      emitErrFlag (cx, fn hasErr =>
                         M.If (hasErr,
                           emitCpsRaisePendingErr (cx, aVar kVar),
                           M.Return (M.App (aVar kVar, [res])))))
@@ -1504,11 +1611,29 @@ struct
           | (NONE, NONE) => raise LowerError ("invalid stamp assignment for lam #" ^ Int.toString lamId)
         end
 
+      (* its twin, which gives its `results` values as a tuple *)
+      val twinDefs =
+        case (#twin ll, #results info, clList, rawClauses) of
+          (SOME tSt, SOME n, [ce], [(_, ps, body)]) =>
+            let
+              val ps' = List.map (fn p => (p, fresh ())) ps
+              val env' = List.foldl (fn ((p, mp), m) => IntMap.insert (m, p, VBAtom (aVar mp))) env ps'
+              val midParams =
+                case (#arity ce, ps') of
+                  (C.Fixed 0, []) => [(fresh (), Ty.unit)]
+                | _ => List.map (fn (_, mp) => (mp, scmTy)) ps'
+            in
+              [{name = tSt, label = SOME (baseLabel ^ "$t"), tyvars = [], params = midParams,
+                result = resultsTy (cx, n), body = lowerResults (cx, env', body, n)}]
+            end
+        | _ => []
+
       val rawDefs =
         if #isGlobal ll then []
         else
           List.concat (ListPair.map (fn ((i, ce), rc) => clauseFundef (i, ce, rc))
                                     (ListPair.zip (List.tabulate (List.length clList, fn i => i), clList), rawClauses))
+          @ twinDefs
 
       fun emitInvokeClause (ce : clause_entry, kAtom : M.atom, argAtoms : M.atom list) : M.exp =
         let
@@ -1531,7 +1656,7 @@ struct
                 let1 (scmTy, M.App (aFun dSt, finalArgs), fn res =>
                   if isTot then M.Return (M.App (kAtom, [res]))
                   else
-                    let1 (Ty.bool, M.App (aGlob (rtErrFlag cx), [M.Unit]), fn hasErr =>
+                    emitErrFlag (cx, fn hasErr =>
                       M.If (hasErr,
                         emitCpsRaisePendingErr (cx, kAtom),
                         M.Return (M.App (kAtom, [res])))))
@@ -1562,7 +1687,7 @@ struct
                   let1 (scmTy, M.App (aFun dSt, dArgs), fn res =>
                     if isTot then M.Return (M.App (kAtom, [res]))
                     else
-                      let1 (Ty.bool, M.App (aGlob (rtErrFlag cx), [M.Unit]), fn hasErr =>
+                      emitErrFlag (cx, fn hasErr =>
                         M.If (hasErr,
                           emitCpsRaisePendingErr (cx, kAtom),
                           M.Return (M.App (kAtom, [res])))))
@@ -1810,9 +1935,9 @@ struct
                 let1 (#scmTy (#st cx), M.App (dFunAtom, finalArgs), fn res =>
                   if #total info orelse callerIsTotal then cont res
                   else
-                    let1 (Ty.bool, M.App (aGlob (rtErrFlag cx), [M.Unit]), fn hasErr =>
+                    emitErrFlag (cx, fn hasErr =>
                       M.If (hasErr,
-                        M.Return (M.Atom (aGlob (#gVoid cx))),
+                        #bail cx (),
                         cont res)))
           in
             case #arity ce of
@@ -1822,6 +1947,99 @@ struct
                 emitSmlList (cx, List.drop (argAtoms, n), fn restList =>
                   invoke (List.take (argAtoms, n) @ [restList]))
           end
+    end
+
+  (* `lowerResults (cx, env, body, n)`: the body of a direct function that
+     gives back the `n` values of every return of `body` as a tuple (a twin,
+     or a fused producer): a `values` makes the tuple, and a call in a tail
+     goes to the callee's twin; anything else is evaluated directly. Its bail
+     gives back a tuple too, with the error flag set. *)
+  and lowerResults (cx0 : ctx, env : lex_env, body : C.core_exp, n : int) : M.exp =
+    let
+      fun giveBack (atoms : M.atom list) : M.exp =
+        let1 (resultsTy (cx0, n), M.Tuple atoms, fn t => M.Return (M.Atom t))
+      val cx = withBail (cx0, fn () => giveBack (List.tabulate (n, fn _ => aGlob (#gVoid cx0))))
+      fun evalList (_, [], acc, k) = k (List.rev acc)
+        | evalList (env, e :: rest, acc, k) =
+            lowerDirect (cx, env, e, false, fn a => evalList (env, rest, a :: acc, k))
+      fun go (env : lex_env, e : C.core_exp) : M.exp =
+        case e of
+          C.Values es =>
+            if List.length es = n then evalList (env, es, [], giveBack)
+            else raise LowerError "values of another count in a tail of a twin"
+        | C.App (C.Var v, args, _) =>
+            let
+              val twin =
+                case IntMap.find (#varToLam (#optRes cx), v) of
+                  SOME lid =>
+                    (case IntMap.find (#lamTable cx, lid) of
+                       SOME ll => #twin ll
+                     | NONE => NONE)
+                | NONE => NONE
+            in
+              case twin of
+                SOME tSt =>
+                  evalList (env, args, [], fn argAtoms =>
+                    M.Return (M.App (aVar tSt, if null argAtoms then [M.Unit] else argAtoms)))
+              | NONE => raise LowerError "call of a procedure without a twin in a tail of a twin"
+            end
+        | C.If (c, t, f) =>
+            lowerDirect (cx, env, c, false, fn cv =>
+              isTruthyJoin (cx, cv, fn () => go (env, t), fn () => go (env, f)))
+        | C.Begin [e] => go (env, e)
+        | C.Begin (e :: rest) =>
+            lowerDirect (cx, env, e, false, fn _ => go (env, C.Begin rest))
+        | C.Let (bs, b) => lowerBindings (cx, env, bs, false, fn env' => go (env', b))
+        | C.LetrecStar (bs, b) => lowerBindings (cx, env, bs, true, fn env' => go (env', b))
+        | _ => raise LowerError "a tail of a twin that gives no values"
+    in
+      go (env, body)
+    end
+
+  (* `emitFusedProducer (cx, env, p, n, onErr, k)` runs the producer `p` of a
+     fused `call-with-values` and hands `k` its `n` values; on an error it
+     does `onErr` *)
+  and emitFusedProducer (cx : ctx, env : lex_env, p : C.core_exp, n : int,
+                         onErr : unit -> M.exp, k : M.atom list -> M.exp) : M.exp =
+    let
+      val scmTy = #scmTy (#st cx)
+      val tupTy = resultsTy (cx, n)
+      fun take (t : M.atom) : M.exp =
+        let
+          fun sel (i, acc) =
+            if i >= n then k (List.rev acc)
+            else let1 (scmTy, M.Select (i, t), fn a => sel (i + 1, a :: acc))
+        in
+          sel (0, [])
+        end
+      (* a total producer sets no error flag *)
+      fun callAndTake (f : M.atom, total : bool) : M.exp =
+        let1 (tupTy, M.App (f, [M.Unit]), fn t =>
+          if total then take t
+          else emitErrFlag (cx, fn hasErr => M.If (hasErr, onErr (), take t)))
+      fun isTotal (lid : int) : bool =
+        case IntMap.find (#lamTable cx, lid) of
+          SOME ll => #total (#info ll)
+        | NONE => false
+    in
+      case p of
+        C.Lam {id, clauses = [(_, _, body)], ...} =>
+          let
+            val f = fresh ()
+            val u = fresh ()
+          in
+            M.Fun ([{name = f, label = SOME "cwv_producer", tyvars = [], params = [(u, Ty.unit)],
+                     result = tupTy, body = lowerResults (cx, env, body, n)}],
+                   callAndTake (aVar f, isTotal id))
+          end
+      | C.Var v =>
+          (case IntMap.find (#varToLam (#optRes cx), v) of
+             SOME lid =>
+               (case IntMap.find (#lamTable cx, lid) of
+                  SOME {twin = SOME tSt, ...} => callAndTake (aVar tSt, isTotal lid)
+                | _ => raise LowerError "fused producer without a twin")
+           | NONE => raise LowerError "fused producer without a twin")
+      | _ => raise LowerError "fused producer neither a thunk nor bound to one"
     end
 
   and lowerDirect (cx : ctx, env : lex_env, exp : C.core_exp, inTail : bool,
@@ -1849,7 +2067,7 @@ struct
               M.Case (aGlob gStamp, [
                 (tagUninit,
                  letU (M.App (aGlob (rtRaiseErr cx), [cStr ("uninitialized global " ^ C.libRefToString lib)]),
-                   M.Return (M.Atom (aGlob (#gVoid cx)))))
+                   #bail cx ()))
               ], SOME (M.Jump (j, [aGlob gStamp]))))
           end
       | C.SetGlobal (lib, slot, rhs) =>
@@ -1907,6 +2125,26 @@ struct
           evalList (es, [], fn vs =>
             emitVector (scmTy, aGlob (#gVoid cx), vs, fn vec =>
               let1 (scmTy, M.Con (tagMultiVal, scmTy, vec), cont)))
+      | C.CallWithValues (p, c, _) =>
+          (* fused, its consumer a known direct procedure (expIsContFree) *)
+          (case fusedProducer (cx, p, c) of
+             SOME n =>
+               let
+                 fun consume (lid : int) (atoms : M.atom list) : M.exp =
+                   emitKnownDirectCall (cx, lid, atoms, inTail, false, cont)
+               in
+                 case c of
+                   C.Lam {id, clauses, ...} =>
+                     let val (funs, _) = buildLamFunsAndWrapper (cx, env, id, clauses) in
+                       M.Fun (funs, emitFusedProducer (cx, env, p, n, #bail cx, consume id))
+                     end
+                 | C.Var v =>
+                     (case IntMap.find (#varToLam (#optRes cx), v) of
+                        SOME lid => emitFusedProducer (cx, env, p, n, #bail cx, consume lid)
+                      | NONE => raise LowerError "unknown consumer of a direct call-with-values")
+                 | _ => raise LowerError "unknown consumer of a direct call-with-values"
+               end
+           | NONE => raise LowerError "unfused call-with-values in lowerDirect")
       | C.PrimOp (nm, args, _) =>
           evalList (args, [], fn argAtoms =>
             emitPrimOp (cx, NONE, nm, argAtoms, cont))
@@ -1934,8 +2172,8 @@ struct
                                   let1 (scmTy, M.App (aGlob dSt, finalArgs), fn res =>
                                     if #total ip then cont res
                                     else
-                                      let1 (Ty.bool, M.App (aGlob (rtErrFlag cx), [M.Unit]), fn hasErr =>
-                                        M.If (hasErr, M.Return (M.Atom (aGlob (#gVoid cx))), cont res)))
+                                      emitErrFlag (cx, fn hasErr =>
+                                        M.If (hasErr, #bail cx (), cont res)))
                             in
                               case #arity ip of
                                 C.Fixed 0 => callImp [M.Unit]
@@ -1962,11 +2200,11 @@ struct
     in
       M.Fun ([{name = fDir, label = SOME "dir_eval", tyvars = [],
                params = [(uArg, Ty.unit)], result = scmTy,
-               body = lowerDirect (cx, env, e, false, fn res => M.Return (M.Atom res))}],
+               body = lowerDirect (withBail (cx, valueBail cx), env, e, false, fn res => M.Return (M.Atom res))}],
         let1 (scmTy, M.App (aVar fDir, [M.Unit]), fn res =>
           if isTot then cont res
           else
-            let1 (Ty.bool, M.App (aGlob (rtErrFlag cx), [M.Unit]), fn hasErr =>
+            emitErrFlag (cx, fn hasErr =>
               M.If (hasErr,
                 emitCpsRaisePendingErr (cx, kAtom),
                 cont res))))
@@ -2010,6 +2248,49 @@ struct
         | go (e :: rest, acc) = evalNonTail (cx, env, e, fn a => go (rest, a :: acc))
     in
       go (es, [])
+    end
+
+  (* `emitKnownCpsCall (cx, lamId, argAtoms, kAtom)` calls the procedure
+     `lamId` with `argAtoms`, its result to `kAtom` *)
+  and emitKnownCpsCall (cx : ctx, lamId : int, argAtoms : M.atom list, kAtom : M.atom) : M.exp =
+    let
+      val scmTy = #scmTy (#st cx)
+      val argc = List.length argAtoms
+      fun retK (v : M.atom) : M.exp = M.Return (M.App (kAtom, [v]))
+      val ll = Option.valOf (IntMap.find (#lamTable cx, lamId))
+      val info = #info ll
+      val paired = ListPair.zip (List.tabulate (List.length (#clauses ll), fn i => i), #clauses ll)
+    in
+      case List.find (fn (_, ce) => C.arityAccepts (#arity ce, argc)) paired of
+        NONE => emitPrimSlowCall (cx, SOME kAtom, "$case-lambda-error", [], retK)
+      | SOME (_, ce) =>
+          let
+            fun callWith (finalArgs : M.atom list) =
+              let fun aFn st = if #isGlobal ll then aGlob st else aVar st in
+                case (#cpsStamp ce, #dirStamp ce) of
+                  (SOME cSt, _) =>
+                    M.Return (M.App (aFn cSt, kAtom :: finalArgs))
+                | (NONE, SOME dSt) =>
+                    let
+                      val dArgs = case (#arity ce, finalArgs) of (C.Fixed 0, []) => [M.Unit] | _ => finalArgs
+                    in
+                      let1 (scmTy, M.App (aFn dSt, dArgs), fn res =>
+                        if #total info then M.Return (M.App (kAtom, [res]))
+                        else
+                          emitErrFlag (cx, fn hasErr =>
+                            M.If (hasErr,
+                              emitCpsRaisePendingErr (cx, kAtom),
+                              M.Return (M.App (kAtom, [res])))))
+                    end
+                | _ => raise LowerError "missing clause stamp in CPS call"
+              end
+          in
+            case #arity ce of
+              C.AtLeast n =>
+                emitSmlList (cx, List.drop (argAtoms, n), fn restList =>
+                  callWith (List.take (argAtoms, n) @ [restList]))
+            | _ => callWith argAtoms
+          end
     end
 
   and lowerCps (cx : ctx, env : lex_env, exp : C.core_exp, kAtom : M.atom) : M.exp =
@@ -2130,97 +2411,83 @@ struct
               emitVector (scmTy, aGlob (#gVoid cx), [kProc, exVal], fn vec =>
                 M.Return (M.App (aGlob (rtRaiseCont cx), [vec])))))
       | C.CallWithValues (prodExp, consExp, _) =>
-          evalNonTail (cx, env, prodExp, fn pVal =>
-            evalNonTail (cx, env, consExp, fn cVal =>
-              let
-                val kCwv = fresh ()
-                val resV = fresh ()
-                val vecScmTy = vectorTy scmTy
-                fun dispatchMulti (vec : M.atom) : M.exp =
-                  let1 (Ty.int, prim1 ("vector_length", vecScmTy, Ty.int, vec), fn len =>
-                    let
-                      fun byCount 0 = emitDynamicCall (cx, cVal, [], kAtom)
-                        | byCount n =
-                            let
-                              fun pull (i, acc) =
-                                if i >= n then emitDynamicCall (cx, cVal, List.rev acc, kAtom)
-                                else
-                                  let1 (scmTy, prim2 ("vector_sub", vecScmTy, Ty.int, scmTy, vec, cInt i), fn ai =>
-                                    pull (i + 1, ai :: acc))
-                            in
-                              pull (0, [])
-                            end
-                    in
-                      M.Case (len, [
-                        (0, byCount 0),
-                        (1, byCount 1),
-                        (2, byCount 2),
-                        (3, byCount 3),
-                        (4, byCount 4)
-                      ], SOME (emitDynamicCallVec (cx, cVal, vec, kAtom)))
-                    end)
-                val cwvBody =
-                  M.Case (aVar resV, [
-                    (tagMultiVal,
-                     let1 (vecScmTy, M.Decon (tagMultiVal, scmTy, aVar resV), dispatchMulti))
-                  ], SOME (emitDynamicCall (cx, cVal, [aVar resV], kAtom)))
-              in
-                M.Fun ([{name = kCwv, label = SOME "k_cwv", tyvars = [],
-                         params = [(resV, scmTy)], result = Ty.unit, body = cwvBody}],
-                       emitDynamicCall (cx, pVal, [], aVar kCwv))
-              end))
+          (case fusedProducer (cx, prodExp, consExp) of
+             SOME n =>
+               (* the consumer's value as unfused, then the producer called direct *)
+               let
+                 fun produce (k : M.atom list -> M.exp) : M.exp =
+                   emitFusedProducer (cx, env, prodExp, n, fn () => emitCpsRaisePendingErr (cx, kAtom), k)
+               in
+                 case consExp of
+                   C.Lam {id, clauses, ...} =>
+                     let val (funs, _) = buildLamFunsAndWrapper (cx, env, id, clauses) in
+                       M.Fun (funs, produce (fn atoms => emitKnownCpsCall (cx, id, atoms, kAtom)))
+                     end
+                 | C.Var v =>
+                     (case IntMap.find (#varToLam (#optRes cx), v) of
+                        SOME lid => produce (fn atoms => emitKnownCpsCall (cx, lid, atoms, kAtom))
+                      | NONE =>
+                          readVarBinding (cx, env, v, fn cVal =>
+                            produce (fn atoms => emitDynamicCall (cx, cVal, atoms, kAtom))))
+                 | _ =>
+                     evalNonTail (cx, env, consExp, fn cVal =>
+                       produce (fn atoms => emitDynamicCall (cx, cVal, atoms, kAtom)))
+               end
+           | NONE =>
+               evalNonTail (cx, env, prodExp, fn pVal =>
+                 evalNonTail (cx, env, consExp, fn cVal =>
+                   let
+                     val kCwv = fresh ()
+                     val resV = fresh ()
+                     val vecScmTy = vectorTy scmTy
+                     fun dispatchMulti (vec : M.atom) : M.exp =
+                       let1 (Ty.int, prim1 ("vector_length", vecScmTy, Ty.int, vec), fn len =>
+                         let
+                           fun byCount 0 = emitDynamicCall (cx, cVal, [], kAtom)
+                             | byCount n =
+                                 let
+                                   fun pull (i, acc) =
+                                     if i >= n then emitDynamicCall (cx, cVal, List.rev acc, kAtom)
+                                     else
+                                       let1 (scmTy, prim2 ("vector_sub", vecScmTy, Ty.int, scmTy, vec, cInt i), fn ai =>
+                                         pull (i + 1, ai :: acc))
+                                 in
+                                   pull (0, [])
+                                 end
+                         in
+                           M.Case (len, [
+                             (0, byCount 0),
+                             (1, byCount 1),
+                             (2, byCount 2),
+                             (3, byCount 3),
+                             (4, byCount 4)
+                           ], SOME (emitDynamicCallVec (cx, cVal, vec, kAtom)))
+                         end)
+                     val cwvBody =
+                       M.Case (aVar resV, [
+                         (tagMultiVal,
+                          let1 (vecScmTy, M.Decon (tagMultiVal, scmTy, aVar resV), dispatchMulti))
+                       ], SOME (emitDynamicCall (cx, cVal, [aVar resV], kAtom)))
+                   in
+                     M.Fun ([{name = kCwv, label = SOME "k_cwv", tyvars = [],
+                              params = [(resV, scmTy)], result = Ty.unit, body = cwvBody}],
+                            emitDynamicCall (cx, pVal, [], aVar kCwv))
+                   end)))
       | C.App (f, args, _) =>
           let
             val argc = List.length args
-            fun dispatchKnown (lamId : int, argAtoms : M.atom list) : M.exp =
-              let
-                val ll = Option.valOf (IntMap.find (#lamTable cx, lamId))
-                val info = #info ll
-                val paired = ListPair.zip (List.tabulate (List.length (#clauses ll), fn i => i), #clauses ll)
-              in
-                case List.find (fn (_, ce) => C.arityAccepts (#arity ce, argc)) paired of
-                  NONE => emitPrimSlowCall (cx, SOME kAtom, "$case-lambda-error", [], retK)
-                | SOME (_, ce) =>
-                    let
-                      fun callWith (finalArgs : M.atom list) =
-                        let fun aFn st = if #isGlobal ll then aGlob st else aVar st in
-                          case (#cpsStamp ce, #dirStamp ce) of
-                            (SOME cSt, _) =>
-                              M.Return (M.App (aFn cSt, kAtom :: finalArgs))
-                          | (NONE, SOME dSt) =>
-                              let
-                                val dArgs = case (#arity ce, finalArgs) of (C.Fixed 0, []) => [M.Unit] | _ => finalArgs
-                              in
-                                let1 (scmTy, M.App (aFn dSt, dArgs), fn res =>
-                                  if #total info then M.Return (M.App (kAtom, [res]))
-                                  else
-                                    let1 (Ty.bool, M.App (aGlob (rtErrFlag cx), [M.Unit]), fn hasErr =>
-                                      M.If (hasErr,
-                                        emitCpsRaisePendingErr (cx, kAtom),
-                                        M.Return (M.App (kAtom, [res])))))
-                              end
-                          | _ => raise LowerError "missing clause stamp in CPS call"
-                        end
-                    in
-                      case #arity ce of
-                        C.AtLeast n =>
-                          emitSmlList (cx, List.drop (argAtoms, n), fn restList =>
-                            callWith (List.take (argAtoms, n) @ [restList]))
-                      | _ => callWith argAtoms
-                    end
-              end
           in
             case f of
               C.Lam {id, clauses, ...} =>
                 evalNonTailList (cx, env, args, fn argAtoms =>
                   let val (funs, _) = buildLamFunsAndWrapper (cx, env, id, clauses) in
-                    M.Fun (funs, dispatchKnown (id, argAtoms))
+                    M.Fun (funs, emitKnownCpsCall (cx, id, argAtoms, kAtom))
                   end)
             | C.Var v =>
                 (case IntMap.find (#varToLam (#optRes cx), v) of
                    SOME lid =>
                      evalNonTailList (cx, env, args, fn argAtoms =>
-                       dispatchKnown (lid, argAtoms))
+                       emitKnownCpsCall (cx, lid, argAtoms, kAtom))
                  | NONE =>
                      evalNonTail (cx, env, f, fn fVal =>
                        evalNonTailList (cx, env, args, fn argAtoms =>
@@ -2240,7 +2507,7 @@ struct
                                    let1 (scmTy, M.App (aGlob dSt, dArgs), fn res =>
                                      if #total ip then M.Return (M.App (kAtom, [res]))
                                      else
-                                       let1 (Ty.bool, M.App (aGlob (rtErrFlag cx), [M.Unit]), fn hasErr =>
+                                       emitErrFlag (cx, fn hasErr =>
                                          M.If (hasErr,
                                            emitCpsRaisePendingErr (cx, kAtom),
                                            M.Return (M.App (kAtom, [res])))))
@@ -2495,8 +2762,11 @@ struct
                 else
                   {arity = ar, params = ps, dirStamp = NONE, cpsStamp = SOME (fresh ())}
               ) (#clauses info)
+            val twin =
+              if isSome (#results info) andalso #canDirect info andalso not isGlob then SOME (fresh ())
+              else NONE
           in
-            {info = info, clauses = clEntries, procCell = NONE, isGlobal = isGlob}
+            {info = info, clauses = clEntries, procCell = NONE, isGlobal = isGlob, twin = twin}
           end
         ) (#lamInfo optRes)
 
@@ -2521,7 +2791,9 @@ struct
         importedProcs = importedProcs,
         optRes = optRes,
         lamTable = lamTable,
-        topFuns = ref []
+        topFuns = ref [],
+        errRef = ref NONE,
+        bail = fn () => M.Return (M.Atom (aGlob gVoid))
       }
 
       (* Emit top-level Mid.Funs for exported closed library procedures *)
@@ -2578,7 +2850,7 @@ struct
                       let1 (scmTy, M.App (aGlob dSt, dCallArgs), fn res =>
                         if #total info then M.Return (M.App (aVar kVar, [res]))
                         else
-                          let1 (Ty.bool, M.App (aGlob (rtErrFlag cx), [M.Unit]), fn hasErr =>
+                          emitErrFlag (cx, fn hasErr =>
                             M.If (hasErr,
                               emitCpsRaisePendingErr (cx, aVar kVar),
                               M.Return (M.App (aVar kVar, [res])))))

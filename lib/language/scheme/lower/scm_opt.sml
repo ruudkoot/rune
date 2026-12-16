@@ -42,8 +42,13 @@ struct
     total : bool,
     canDirect : bool,
     escaping : bool,
-    clauses : (C.arity * int list) list
+    clauses : (C.arity * int list) list,
+    results : int option
   }
+
+  (* The switch of mid-proposals M7's landing commit (D5): set, rscheme makes
+     the code it made before M7 *)
+  val midBaseline : bool = isSome (OS.Process.getEnv "RSCHEME_MID_BASELINE")
 
   type opt_result = {
     program : C.program,
@@ -51,7 +56,8 @@ struct
     varToLam : int IntMap.map,
     progContFree : bool,
     progTotal : bool,
-    evalReachable : bool
+    evalReachable : bool,
+    fusesValues : bool
   }
 
   val fixMin : IntInf.int = IntInf.~ (IntInf.pow (IntInf.fromInt 2, 62))
@@ -717,6 +723,234 @@ struct
   fun globalKey (lib : C.lib_ref, slot : int) : string =
     C.libRefToString lib ^ "#" ^ Int.toString slot
 
+  (* ---- `values` and `call-with-values` called through their globals ---- *)
+
+  (* A clause that gives back its parameters, in order, as its values *)
+  fun givesParams (C.Fixed n, ps, body) =
+        (case body of
+           C.Values es =>
+             List.length es = n
+             andalso ListPair.all (fn (C.Var v, p) => v = p | _ => false) (es, ps)
+         | C.Var v => ps = [v]
+         | _ => false)
+    | givesParams _ = false
+
+  (* A clause that passes its two parameters to `call-with-values` *)
+  fun passesToCwv (C.Fixed 2, [p, c], C.CallWithValues (C.Var p', C.Var c', _)) =
+        p = p' andalso c = c'
+    | passesToCwv _ = false
+
+  (* Whether `call-with-values` is fused beyond a literal producer *)
+  fun fusesValues (opts : options) : bool = #fuseCallWithValues opts andalso not midBaseline
+
+  (* `resolveValuesGlobals prog`: a call of a global set once, to a lambda
+     whose clause for the call gives back its parameters (the libraries'
+     `values`) or passes them to `call-with-values`, becomes that form, where
+     the set comes first: the global is set on the program's straight line
+     (not under a branch or a lambda), before the call is reached or the
+     lambda that makes it is made. *)
+  fun resolveValuesGlobals ({globals, init} : C.program) : C.program =
+    let
+      val sets : int StringMap.map ref = ref StringMap.empty
+      fun countSets (e : C.core_exp) : C.core_exp =
+        (case e of
+           C.SetGlobal (lib, slot, _) =>
+             let val k = globalKey (lib, slot) in
+               sets := StringMap.insert (!sets, k, getOpt (StringMap.find (!sets, k), 0) + 1)
+             end
+         | _ => ();
+         ignore (C.mapChildren countSets e);
+         e)
+      val _ = countSets init
+      val known : (C.arity * int list * C.core_exp) list StringMap.map ref = ref StringMap.empty
+
+      fun resolve (f : C.core_exp, args : C.core_exp list, sp : C.span) : C.core_exp =
+        case f of
+          C.Global (lib, slot) =>
+            (case StringMap.find (!known, globalKey (lib, slot)) of
+               SOME clauses =>
+                 (case findMatchingClause (clauses, List.length args) of
+                    SOME (_, ar, ps, body) =>
+                      if givesParams (ar, ps, body) then C.Values args
+                      else if passesToCwv (ar, ps, body) then
+                        (case args of
+                           [p, c] => C.CallWithValues (p, c, sp)
+                         | _ => C.App (f, args, sp))
+                      else C.App (f, args, sp)
+                  | NONE => C.App (f, args, sp))
+             | NONE => C.App (f, args, sp))
+        | _ => C.App (f, args, sp)
+
+      (* `straight`: `e` is evaluated, once, wherever the program gets to it *)
+      fun go (straight : bool) (e : C.core_exp) : C.core_exp =
+        case e of
+          C.SetGlobal (lib, slot, rhs) =>
+            let
+              val k = globalKey (lib, slot)
+              val rhs' = go false rhs
+            in
+              (case rhs' of
+                 C.Lam {clauses, ...} =>
+                   if straight andalso StringMap.find (!sets, k) = SOME 1 then
+                     known := StringMap.insert (!known, k, clauses)
+                   else ()
+               | _ => ());
+              C.SetGlobal (lib, slot, rhs')
+            end
+        | C.App (f, args, sp) =>
+            let
+              val f' = go false f
+              val args' = List.map (go false) args
+            in
+              resolve (f', args', sp)
+            end
+        | C.Begin es => C.Begin (List.map (go straight) es)
+        | C.Let (bs, body) =>
+            let val bs' = List.map (fn (v, r) => (v, go straight r)) bs in
+              C.Let (bs', go straight body)
+            end
+        | C.LetrecStar (bs, body) =>
+            let val bs' = List.map (fn (v, r) => (v, go straight r)) bs in
+              C.LetrecStar (bs', go straight body)
+            end
+        | C.If (c, t, f) =>
+            let val c' = go straight c in
+              C.If (c', go false t, go false f)
+            end
+        | _ => C.mapChildren (go false) e
+    in
+      {globals = globals, init = go true init}
+    end
+
+  (* ---- Procedures every return of which gives several values ---- *)
+
+  (* The most values a procedure gives back through a tuple *)
+  val maxResults = 16
+
+  (* How many values every return of an expression gives: not known yet (a
+     call of a procedure being worked out), the same n, or no one n *)
+  datatype results = Unknown | Exactly of int | Varies
+
+  fun meetResults (Unknown, r) = r
+    | meetResults (r, Unknown) = r
+    | meetResults (Exactly a, Exactly b) = if a = b then Exactly a else Varies
+    | meetResults _ = Varies
+
+  (* `tailResults call e`: how many values every tail of `e` gives, where
+     `call (v, argc)` says it of a call of the variable `v` with `argc`
+     arguments *)
+  fun tailResults (call : int * int -> results) (e : C.core_exp) : results =
+    case e of
+      C.Values es =>
+        let val n = List.length es in
+          if n >= 2 andalso n <= maxResults then Exactly n else Varies
+        end
+    | C.App (C.Var v, args, _) => call (v, List.length args)
+    | C.If (_, t, f) => meetResults (tailResults call t, tailResults call f)
+    | C.Begin [] => Varies
+    | C.Begin es => tailResults call (List.last es)
+    | C.Let (_, body) => tailResults call body
+    | C.LetrecStar (_, body) => tailResults call body
+    | _ => Varies
+
+  (* The body of a lambda of one fixed clause, and its arity *)
+  fun oneClause (clauses : (C.arity * int list * C.core_exp) list) : (int * C.core_exp) option =
+    case clauses of
+      [(C.Fixed k, _, body)] => if k <= maxResults then SOME (k, body) else NONE
+    | _ => NONE
+
+  (* `callResults (lams, varToLam, results) (v, argc)`: what a call of `v`
+     with `argc` arguments gives back, `v` bound to a lambda of one fixed
+     clause that takes `argc` *)
+  fun callResults (lamClauses : int -> (C.arity * int list * C.core_exp) list option,
+                   varToLam : int IntMap.map, results : int -> results) (v : int, argc : int) : results =
+    case IntMap.find (varToLam, v) of
+      SOME lid =>
+        (case Option.mapPartial oneClause (lamClauses lid) of
+           SOME (k, _) => if k = argc then results lid else Varies
+         | NONE => Varies)
+    | NONE => Varies
+
+  (* Whether `e` makes a lambda: a twin's body is lowered a second time, and
+     a lambda's functions are named once *)
+  fun makesLam (e : C.core_exp) : bool =
+    case e of
+      C.Lam _ => true
+    | _ =>
+        let val found = ref false in
+          ignore (C.mapChildren (fn x => (if makesLam x then found := true else (); x)) e);
+          !found
+        end
+
+  (* `resultsOf (lamClauses, ids, varToLam)`: the n of values every return of
+     each lambda of one fixed clause that makes no lambda gives, by the
+     greatest fixed point over the calls in its tails, so that a loop that
+     ends in `values` keeps it *)
+  fun resultsOf (lamClauses : int -> (C.arity * int list * C.core_exp) list option,
+                 ids : int list, varToLam : int IntMap.map) : int IntMap.map =
+    let
+      val start =
+        List.foldl (fn (id, m) =>
+          case Option.mapPartial oneClause (lamClauses id) of
+            SOME (_, body) => if makesLam body then m else IntMap.insert (m, id, Unknown)
+          | NONE => m) IntMap.empty ids
+      fun round (cur : results IntMap.map) : results IntMap.map =
+        let
+          fun results lid = getOpt (IntMap.find (cur, lid), Varies)
+          val call = callResults (lamClauses, varToLam, results)
+        in
+          IntMap.mapi (fn (id, r) =>
+            case (r, Option.mapPartial oneClause (lamClauses id)) of
+              (Varies, _) => Varies
+            | (_, SOME (_, body)) => meetResults (r, tailResults call body)
+            | (_, NONE) => Varies) cur
+        end
+      fun fix (cur : results IntMap.map) : results IntMap.map =
+        let val next = round cur in
+          if IntMap.listItems next = IntMap.listItems cur then cur else fix next
+        end
+    in
+      IntMap.foldli (fn (id, Exactly n, m) => IntMap.insert (m, id, n) | (_, _, m) => m)
+                    IntMap.empty (fix start)
+    end
+
+  (* `fusedResultsWith (lamClauses, varToLam, results) (p, c)`: `SOME n` when
+     `(call-with-values p c)` can take its values from a tuple: `p` is a
+     thunk, a lambda or a variable bound to one, every return of which gives
+     `n` values, and `c` takes `n` arguments if it is a lambda or bound to one *)
+  fun fusedResultsWith (lamClauses : int -> (C.arity * int list * C.core_exp) list option,
+                        varToLam : int IntMap.map, results : int -> int option)
+                       (p : C.core_exp, c : C.core_exp) : int option =
+    let
+      fun res lid = case results lid of SOME n => Exactly n | NONE => Varies
+      val call = callResults (lamClauses, varToLam, res)
+      val produced =
+        case p of
+          C.Lam {clauses = [(C.Fixed 0, [], body)], ...} => tailResults call body
+        | C.Var v => call (v, 0)
+        | _ => Varies
+      fun accepts (clauses, n) = isSome (findMatchingClause (clauses, n))
+    in
+      case produced of
+        Exactly n =>
+          let
+            val takes =
+              case c of
+                C.Lam {clauses, ...} => accepts (clauses, n)
+              | C.Var v =>
+                  (case IntMap.find (varToLam, v) of
+                     SOME lid =>
+                       (case lamClauses lid of
+                          SOME clauses => accepts (clauses, n)
+                        | NONE => false)
+                   | NONE => true)
+              | _ => true
+          in
+            if takes then SOME n else NONE
+          end
+      | _ => NONE
+    end
+
   fun analyzeProgram (opts : options, {globals, init} : C.program)
       : lam_info IntMap.map * int IntMap.map * bool * bool =
     let
@@ -852,6 +1086,17 @@ struct
 
       val () = walkEsc init
 
+      (* Pass D, before C, whose fusions of `call-with-values` it gives: how
+         many values every return of each lambda of one fixed clause gives *)
+      fun lamClauses id = Option.map #clauses (IntMap.find (!lamDefs, id))
+      val fuses = fusesValues opts
+      val resultsMap : int IntMap.map =
+        if fuses then resultsOf (lamClauses, IntMap.listKeys (!lamDefs), !varToLam)
+        else IntMap.empty
+      fun fusedResults (p, c) =
+        if fuses then fusedResultsWith (lamClauses, !varToLam, fn id => IntMap.find (resultsMap, id)) (p, c)
+        else NONE
+
       (* Pass C: fixed-point ContFree & Total analysis *)
       val knownGlobMap : (bool * bool) StringMap.map =
         List.foldl (fn ({lib, slot, contFree, total}, m) =>
@@ -915,7 +1160,28 @@ struct
         | C.WithExnHandler _ => (false, false)
         | C.Raise _ => (false, false)
         | C.RaiseContinuable _ => (false, false)
-        | C.CallWithValues _ => (false, false)
+        | C.CallWithValues (p, c, sp) =>
+            (* a fused one is direct where its producer's body and its
+               consumer are (ScmToMid.expIsContFree) *)
+            (case fusedResults (p, c) of
+               SOME _ =>
+                 let
+                   val (pcf, ptot) =
+                     case p of
+                       C.Lam {clauses = [(_, _, body)], ...} => analyzeExp body
+                     | _ => analyzeExp (C.App (p, [], sp))
+                   val (ccf, ctot) =
+                     case c of
+                       C.Lam {id, ...} => (getCf id, getTot id)
+                     | C.Var v =>
+                         (case IntMap.find (!varToLam, v) of
+                            SOME lid => (getCf lid, getTot lid)
+                          | NONE => (false, false))
+                     | _ => (false, false)
+                 in
+                   (pcf andalso ccf, ptot andalso ctot)
+                 end
+             | NONE => (false, false))
         | C.PrimOp (nm, args, _) =>
             if nm = "apply" orelse nm = "$apply" then
               (false, false)
@@ -982,6 +1248,40 @@ struct
           end
         else ()
 
+      (* Pass E: the lambdas whose twins a fused `call-with-values` calls,
+         from its producer or from another twin's tail; only these keep
+         their `results`, so that no other gets a twin *)
+      val twinned : IntSet.set ref = ref IntSet.empty
+      fun tailCallees (e : C.core_exp) : int list =
+        case e of
+          C.App (C.Var v, _, _) => (case IntMap.find (!varToLam, v) of SOME lid => [lid] | NONE => [])
+        | C.If (_, t, f) => tailCallees t @ tailCallees f
+        | C.Begin [] => []
+        | C.Begin es => tailCallees (List.last es)
+        | C.Let (_, body) => tailCallees body
+        | C.LetrecStar (_, body) => tailCallees body
+        | _ => []
+      fun twin (lid : int) : unit =
+        if IntSet.member (!twinned, lid) orelse not (IntMap.member (resultsMap, lid)) then ()
+        else
+          (twinned := IntSet.add (!twinned, lid);
+           case lamClauses lid of
+             SOME [(_, _, body)] => List.app twin (tailCallees body)
+           | _ => ())
+      fun walkTwins (e : C.core_exp) : C.core_exp =
+        (case e of
+           C.CallWithValues (p, c, _) =>
+             if isSome (fusedResults (p, c)) then
+               case p of
+                 C.Lam {clauses = [(_, _, body)], ...} => List.app twin (tailCallees body)
+               | C.Var v => Option.app twin (IntMap.find (!varToLam, v))
+               | _ => ()
+             else ()
+         | _ => ();
+         ignore (C.mapChildren walkTwins e);
+         e)
+      val () = if IntMap.isEmpty resultsMap then () else ignore (walkTwins init)
+
       fun clauseEligible (C.Fixed n, _, _) = n >= 0 andalso n <= 16
         | clauseEligible (C.AtLeast n, _, _) = n >= 0 andalso n <= 16
 
@@ -999,7 +1299,8 @@ struct
               total = tot,
               canDirect = canDir,
               escaping = IntSet.member (!escaping, id),
-              clauses = List.map (fn (ar, ps, _) => (ar, ps)) clauses
+              clauses = List.map (fn (ar, ps, _) => (ar, ps)) clauses,
+              results = if IntSet.member (!twinned, id) then IntMap.find (resultsMap, id) else NONE
             }
           end
         ) (!lamDefs)
@@ -1017,6 +1318,7 @@ struct
       val p2 = if #assignConv opts then ScmAssignConv.convertProgram p1 else p1
       val (p3, startStamp) = freshenProgram p2
       val nextStamp = ref startStamp
+      val p3 = if fusesValues opts then resolveValuesGlobals p3 else p3
 
       fun loop (roundsLeft : int, {globals, init} : C.program) : C.program =
         if roundsLeft <= 0 then {globals = globals, init = init}
@@ -1039,10 +1341,23 @@ struct
         varToLam = varToLam,
         progContFree = progCf,
         progTotal = progTot,
-        evalReachable = evalReach
+        evalReachable = evalReach,
+        fusesValues = fusesValues opts
       }
     end
 
   fun optimizeExp (opts : options, exp : C.core_exp) : opt_result =
     optimize (opts, {globals = [], init = exp})
+
+  fun fusedResults ({fusesValues = false, ...} : opt_result, _ : C.core_exp, _ : C.core_exp) : int option = NONE
+    | fusedResults ({lamInfo, varToLam, ...}, p, c) =
+        let
+          (* `lamInfo` keeps the clauses' shapes, not their bodies, which are not read *)
+          fun lamClauses id =
+            Option.map (fn (info : lam_info) => List.map (fn (ar, ps) => (ar, ps, C.Lit C.CVoid)) (#clauses info))
+                       (IntMap.find (lamInfo, id))
+          fun results id = Option.mapPartial #results (IntMap.find (lamInfo, id))
+        in
+          fusedResultsWith (lamClauses, varToLam, results) (p, c)
+        end
 end

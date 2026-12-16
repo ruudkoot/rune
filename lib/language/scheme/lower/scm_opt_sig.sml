@@ -6,10 +6,14 @@
    assignment conversion (`ScmAssignConv.convertProgram`), normalizes unique
    binder stamps and `Lam` identifiers, folds pure exact/boolean/char
    constants, specializes variadic arithmetic and core structural primitives,
-   fuses `(call-with-values (lambda () body) consumer)` without `MultiVal`
-   allocation, beta-reduces immediate lambda applications, resolves known
-   `case-lambda` call clauses, and computes `ContFree` / `Total` / `Escaping`
-   facts for `ScmToMid`.
+   makes a call of the libraries' `values` or `call-with-values` through its
+   global the core form, fuses `(call-with-values (lambda () body) consumer)`
+   without `MultiVal` allocation, beta-reduces immediate lambda applications,
+   resolves known `case-lambda` call clauses, and computes `ContFree` /
+   `Total` / `Escaping` facts for `ScmToMid`, with the n of values every
+   return of a procedure gives (`results`), which lets `ScmToMid` pass them
+   through a tuple where the producer is no literal `values`
+   (docs/plans/ir/mid-proposals.md, M7).
 
    Area: Languages *)
 signature SCM_OPT =
@@ -47,8 +51,17 @@ sig
     total : bool,
     canDirect : bool,
     escaping : bool,
-    clauses : (ScmCore.arity * int list) list
+    clauses : (ScmCore.arity * int list) list,
+    results : int option          (* n, 2 to 16, when every return of its one fixed clause gives n values
+                                     and a fused `call-with-values` reaches it, for its twin *)
   }
+
+  (* Set (`RSCHEME_MID_BASELINE`, read once), rscheme makes the code it made
+     before mid-proposals M7: no `Flo` fast path, the support library called
+     as closures (the error flag read through one), and `call-with-values`
+     fused only with a literal producer
+     (docs/plans/ir/mid-proposals.md, D5). *)
+  val midBaseline : bool
 
   (* Result of optimizing a `ScmCore.program`. *)
   type opt_result = {
@@ -57,7 +70,8 @@ sig
     varToLam : int IntMap.map,
     progContFree : bool,
     progTotal : bool,
-    evalReachable : bool
+    evalReachable : bool,
+    fusesValues : bool  (* `call-with-values` is fused beyond a literal producer *)
   }
 
   (* ---- Optimization and static queries ---- *)
@@ -74,6 +88,14 @@ sig
 
   (* `optimizeExp (opts, exp)` optimizes a standalone closed expression `exp`. *)
   val optimizeExp : options * ScmCore.core_exp -> opt_result
+
+  (* `fusedResults (r, producer, consumer)` is `SOME n` when
+     `(call-with-values producer consumer)` in `r`'s program can pass its
+     values through a tuple: `producer` is a thunk, or a variable bound to
+     one, every return of which gives `n` values (a `values` of n, or a call
+     of a procedure whose `results` is n), and `consumer`, where it is a
+     lambda or bound to one, takes `n` arguments. *)
+  val fusedResults : opt_result * ScmCore.core_exp * ScmCore.core_exp -> int option
 
   (* `findMatchingClause (clauses, argc)` returns `SOME (idx, arity, params, body)`
      for the first clause in `clauses` accepting `argc` arguments, or `NONE`. *)
