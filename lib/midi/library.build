@@ -2,7 +2,7 @@
    RIFF-RMID, Universal SysEx, GM1/GM2, RPN/NRPN/MPE, Exact Rational Timeline,
    Surgical Editing, Composition DSL, UMP, MIDI-CI, .midi2 Clip Files, and
    midicsv/JSON/MIDI-XML interchange (docs/plans/lib/midi.md). Rune-only (AGENTS.md). *)
-requires binary collections unicode encoding pretty json xml rational end
+requires binary collections unicode encoding pretty json xml rational riff end
 exports (signature MIDI_ERROR, structure MidiError,
          signature MIDI_LIMITS, structure MidiLimits,
          signature MIDI_GM, structure MidiGm,

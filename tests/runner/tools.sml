@@ -1498,6 +1498,27 @@ struct
       else fail ("lib.midi: bounded-memory bomb check failed: " ^ firstLine out)
     end
 
+  fun libWavBombBound () =
+    let
+      val rbc = libOut ^ "/wav-bomb-bound.rbc"
+      val cerr = libOut ^ "/wav-bomb-bound.cerr"
+      val out = libOut ^ "/wav-bomb-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "binary", "--library", "collections", "--library", "unicode",
+                      "--library", "encoding", "--library", "random", "--library", "rational",
+                      "--library", "riff", "--library", "audio", "--library", "wav",
+                      fromRoot "tests/runner/wav-bomb-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.wav: bomb-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.wav: bounded-memory bomb check failed: " ^ firstLine out)
+    end
+
   fun libRuneOnlyExample build =
     case ExampleProjects.find build of
       NONE => fail ("lib.examples: unknown example project " ^ build)
@@ -2942,6 +2963,7 @@ struct
     | ["lib-mathml-bomb-bound"] => SOME libMathmlBombBound
     | ["lib-rdf-bomb-bound"] => SOME libRdfBombBound
     | ["lib-midi-bomb-bound"] => SOME libMidiBombBound
+    | ["lib-wav-bomb-bound"] => SOME libWavBombBound
     | ["lib-rune-only-example", build] => SOME (fn () => libRuneOnlyExample build)
     | ["flexrec-one", mode, p, how] => SOME (fn () => flexrecOne (mode, p, how))
     | ["flexrec-repl", p] => SOME (fn () => flexrecRepl p)
@@ -3062,8 +3084,11 @@ struct
     | "rdf" => ["binary", "collections", "unicode", "encoding", "uri", "entities", "pretty", "xml", "xdm", "xsd", "regex", "json", "digest", "random", "calendar"]
     | "rdf/http" => ["binary", "collections", "unicode", "uri", "json", "xml", "http", "rdf"]
     | "rdf/sqlite" => ["collections", "binary", "unicode", "sqlite", "rdf"]
-    | "midi" => ["binary", "collections", "unicode", "encoding", "pretty", "json", "xml", "rational"]
+    | "riff" => ["binary", "collections", "unicode", "encoding"]
+    | "midi" => ["binary", "collections", "unicode", "encoding", "pretty", "json", "xml", "rational", "riff"]
     | "midi/net" => ["binary", "collections", "unicode", "net/addr", "net", "midi"]
+    | "audio" => ["binary", "collections", "random", "rational"]
+    | "wav" => ["binary", "collections", "unicode", "encoding", "rational", "riff", "audio"]
     | "net" => ["net/addr"]
     | "net/sim" => ["net/addr", "net", "random"]
     | _ => []
@@ -3095,7 +3120,7 @@ struct
         Test.describe (lib ^ "/@examples")
           (List.tabulate (n, fn i => let val k = Int.toString (i + 1) and m = Int.toString n
                                      in job (k ^ "of" ^ m, ["lib-examples-part", lib, "guarded", k, m] @ exampleLibraries lib, [], 300, 600) end))
-  val replLibs = ["collections", "binary", "unicode", "encoding", "idna", "uri", "entities", "json", "yaml", "toml", "ini", "asn1", "sgml", "terminal", "digest", "crypto", "pki", "tls", "quic", "http", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "relaxng", "xquery", "xslt", "xproc", "compress", "archive", "zip", "arj", "lha", "7z", "tar", "xmldsig", "opc", "ooxml", "odf", "mathml", "rdf", "rdf/http", "rdf/sqlite", "midi", "midi/net", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "pdf", "calendar", "plot", "finance", "logic", "sqlite", "zmtp", "jupyter", "lsp", "rational", "realinf", "bdd", "simplex", "fd", "language/c", "language/haskell", "language/prolog", "language/scheme", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common", "net/addr", "net", "net/sim"]
+  val replLibs = ["collections", "binary", "unicode", "encoding", "idna", "uri", "entities", "json", "yaml", "toml", "ini", "asn1", "sgml", "terminal", "digest", "crypto", "pki", "tls", "quic", "http", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "relaxng", "xquery", "xslt", "xproc", "compress", "archive", "zip", "arj", "lha", "7z", "tar", "xmldsig", "opc", "ooxml", "odf", "mathml", "rdf", "rdf/http", "rdf/sqlite", "riff", "midi", "midi/net", "audio", "wav", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "pdf", "calendar", "plot", "finance", "logic", "sqlite", "zmtp", "jupyter", "lsp", "rational", "realinf", "bdd", "simplex", "fd", "language/c", "language/haskell", "language/prolog", "language/scheme", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common", "net/addr", "net", "net/sim"]
   val native = Lang.native
 
   (* the libraries' suites that compare with programs of other systems, which
@@ -3256,6 +3281,8 @@ struct
                                            then [job ("rdf/@bomb-bound", ["lib-rdf-bomb-bound"], [], 300, 600)]
                                            else if lib="midi"
                                            then [job ("midi/@bomb-bound", ["lib-midi-bomb-bound"], [], 300, 600)]
+                                           else if lib="wav"
+                                           then [job ("wav/@bomb-bound", ["lib-wav-bomb-bound"], [], 300, 600)]
                                            else if lib="net/sim"
                                            then [job ("net/sim/@determinism", ["lib-net-sim-determinism"], [], 500, 600)]
                                            else [])

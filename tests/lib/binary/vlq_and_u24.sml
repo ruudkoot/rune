@@ -45,16 +45,28 @@ struct
 
   fun testU24AndFourcc () =
     let
-      val b = ByteBuf.new 16
+      val b = ByteBuf.new 32
       val () = ByteBuf.pushString (b, "MThd")
       val () = ByteBuf.pushU24BE (b, 0x07A120) (* 500,000 us = 120 BPM *)
       val () = ByteBuf.pushU24LE (b, 0x123456)
+      val () = ByteBuf.pushU24LE (b, ~8388608)
+      val () = ByteBuf.pushU24BE (b, ~1)
+      val () = ByteBuf.pushF32LE (b, 1.5)
+      val () = ByteBuf.pushF64LE (b, ~2.25)
+      val () = ByteBuf.pushZeros (b, 8)
+      val () = ByteBuf.setU64LE (b, 28, Option.valOf (IntInf.fromString "5000000000"))
       val v = ByteBuf.toVector b
     in
-      check ("FourCC, getU24BE, and getU24LE roundtrip",
+      check ("FourCC, u24/i24, swap24, pushF32LE/F64LE, and setU64LE roundtrip",
              Binary.fourcc (v, 0) = "MThd"
              andalso Binary.getU24BE (v, 4) = 500000
-             andalso Binary.getU24LE (v, 7) = 0x123456)
+             andalso Binary.getU24LE (v, 7) = 0x123456
+             andalso Binary.getI24LE (v, 10) = ~8388608
+             andalso Binary.getI24BE (v, 13) = ~1
+             andalso Binary.swap24 (Word8Vector.fromList [0w1, 0w2, 0w3, 0w4, 0w5, 0w6]) = Word8Vector.fromList [0w3, 0w2, 0w1, 0w6, 0w5, 0w4]
+             andalso Real.== (BinaryFloat.getF32LE (v, 16), 1.5)
+             andalso Real.== (BinaryFloat.getF64LE (v, 20), ~2.25)
+             andalso Binary.getU64LE (v, 28) = Option.valOf (IntInf.fromString "5000000000"))
     end
 
   val tests =

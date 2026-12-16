@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`SPECIAL`](../sig/SPECIAL.md) |
 | Status | required |
-| Members | 15 |
+| Members | 16 |
 | Tests | not listed |
 | Source | [lib/math/special.sml](../../../../lib/math/special.sml) |
 
@@ -22,6 +22,7 @@ What each means is on [`SPECIAL`](../sig/SPECIAL.md); the types are this structu
 
 |  | Member | Is |
 | --- | --- | --- |
+| val | [`besselI0`](../sig/SPECIAL.md#val-besseli0) | `real -> real` |
 | val | [`besselJ0`](../sig/SPECIAL.md#val-besselj0) | `real -> real` |
 | val | [`besselJ1`](../sig/SPECIAL.md#val-besselj1) | `real -> real` |
 | val | [`besselJn`](../sig/SPECIAL.md#val-besseljn) | `int * real -> real` |

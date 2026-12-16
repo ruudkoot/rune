@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`BINARY`](../sig/BINARY.md) |
 | Status | required |
-| Members | 44 |
+| Members | 47 |
 | Tests | not listed |
 | Source | [lib/binary/binary.sml](../../../../lib/binary/binary.sml) |
 
@@ -30,6 +30,8 @@ What each means is on [`BINARY`](../sig/BINARY.md); the types are this structure
 | val | [`getI16`](../sig/BINARY.md#val-geti16) | `Binary.order -> Word8Vector.vector * int -> int` |
 | val | [`getI16BE`](../sig/BINARY.md#val-geti16be) | `Word8Vector.vector * int -> int` |
 | val | [`getI16LE`](../sig/BINARY.md#val-geti16le) | `Word8Vector.vector * int -> int` |
+| val | [`getI24BE`](../sig/BINARY.md#val-geti24be) | `Word8Vector.vector * int -> int` |
+| val | [`getI24LE`](../sig/BINARY.md#val-geti24le) | `Word8Vector.vector * int -> int` |
 | val | [`getI32`](../sig/BINARY.md#val-geti32) | `Binary.order -> Word8Vector.vector * int -> Int32.int` |
 | val | [`getI32BE`](../sig/BINARY.md#val-geti32be) | `Word8Vector.vector * int -> Int32.int` |
 | val | [`getI32LE`](../sig/BINARY.md#val-geti32le) | `Word8Vector.vector * int -> Int32.int` |
@@ -64,6 +66,7 @@ What each means is on [`BINARY`](../sig/BINARY.md); the types are this structure
 | val | [`setU64BE`](../sig/BINARY.md#val-setu64be) | `Word8Array.array * int * IntInf.int -> unit` |
 | val | [`setU64LE`](../sig/BINARY.md#val-setu64le) | `Word8Array.array * int * IntInf.int -> unit` |
 | val | [`swap16`](../sig/BINARY.md#val-swap16) | `Word8Vector.vector -> Word8Vector.vector` |
+| val | [`swap24`](../sig/BINARY.md#val-swap24) | `Word8Vector.vector -> Word8Vector.vector` |
 | val | [`swap32`](../sig/BINARY.md#val-swap32) | `Word8Vector.vector -> Word8Vector.vector` |
 | val | [`u32ToInt`](../sig/BINARY.md#val-u32toint) | `Word32.word -> int option` |
 | val | [`vlqBELength`](../sig/BINARY.md#val-vlqbelength) | `IntInf.int -> int` |

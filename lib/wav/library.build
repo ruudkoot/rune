@@ -1,0 +1,15 @@
+(* WAVE, WAVEFORMATEXTENSIBLE, EBU Tech 3306 RF64, Broadcast Wave (BWF),
+   PCM/Float/G.711/IMA-ADPCM/MS-ADPCM, surgical metadata update, and O(1)
+   streaming codec over lib/riff and lib/audio (docs/plans/lib/audio.md, M5-M8).
+   Counterpart to lib/png. Rune-only (D4). *)
+requires binary collections unicode encoding rational riff audio end
+exports (signature WAV, structure Wav,
+         signature WAV_STREAM, structure WavStream)
+annotate "demand" in
+  wav_codecs.sml
+  wav_meta.sml
+  wav_sig.sml
+  wav.sml
+  wav_stream_sig.sml
+  wav_stream.sml
+end

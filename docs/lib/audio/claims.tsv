@@ -1,0 +1,7 @@
+name	kind	signature	realisations	status	origin	source
+AUDIO	signature			required	declared	lib/audio/audio_sig.sml
+AUDIO_CONVERT	signature			required	declared	lib/audio/audio_convert_sig.sml
+AUDIO_RESAMPLE	signature			required	declared	lib/audio/audio_resample_sig.sml
+Audio	structure	AUDIO		required	claimed	lib/audio/audio.sml
+AudioConvert	structure	AUDIO_CONVERT		required	claimed	lib/audio/audio_convert.sml
+AudioResample	structure	AUDIO_RESAMPLE		required	claimed	lib/audio/audio_resample.sml

@@ -208,6 +208,22 @@ struct
   fun pushU64 Binary.BigEndian = pushU64BE
     | pushU64 Binary.LittleEndian = pushU64LE
 
+  fun pushF32BE (b as {buf, len, ...} : t, x : real) : unit =
+    let val cur = !len val () = ensure (b, 4)
+    in BinaryFloat.setF32BE (!buf, cur, x); len := cur + 4 end
+
+  fun pushF32LE (b as {buf, len, ...} : t, x : real) : unit =
+    let val cur = !len val () = ensure (b, 4)
+    in BinaryFloat.setF32LE (!buf, cur, x); len := cur + 4 end
+
+  fun pushF64BE (b as {buf, len, ...} : t, x : real) : unit =
+    let val cur = !len val () = ensure (b, 8)
+    in BinaryFloat.setF64BE (!buf, cur, x); len := cur + 8 end
+
+  fun pushF64LE (b as {buf, len, ...} : t, x : real) : unit =
+    let val cur = !len val () = ensure (b, 8)
+    in BinaryFloat.setF64LE (!buf, cur, x); len := cur + 8 end
+
   fun pushBytes (b as {buf, len, ...} : t, v : Word8Vector.vector) : unit =
     let
       val n = Word8Vector.length v
@@ -282,6 +298,14 @@ struct
   fun setU32LE ({buf, len, ...} : t, i : int, w : Word32.word) : unit =
     if i < 0 orelse i > !len - 4 then raise Subscript
     else Binary.setU32LE (!buf, i, w)
+
+  fun setU64BE ({buf, len, ...} : t, i : int, n : IntInf.int) : unit =
+    if i < 0 orelse i > !len - 8 then raise Subscript
+    else Binary.setU64BE (!buf, i, n)
+
+  fun setU64LE ({buf, len, ...} : t, i : int, n : IntInf.int) : unit =
+    if i < 0 orelse i > !len - 8 then raise Subscript
+    else Binary.setU64LE (!buf, i, n)
 
   fun copySelf (b as {buf, len, ...} : t, dist : int, count : int) : unit =
     let

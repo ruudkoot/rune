@@ -19,7 +19,7 @@ structure MidiRiff :> MIDI_RIFF
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`MidiRiff`](../str/MidiRiff.md) | Microsoft RIFF-RMID (.rmi) container codec (docs/plans/lib/midi.md, M4). | [lib/midi/midi\_riff.sml](../../../../lib/midi/midi_riff.sml) |
+| [`MidiRiff`](../str/MidiRiff.md) | Microsoft RIFF-RMID (.rmi) container codec delegated onto lib/riff (docs/plans/lib/midi.md, M4; docs/plans/lib/audio.md, M1). | [lib/midi/midi\_riff.sml](../../../../lib/midi/midi_riff.sml) |
 
 Microsoft RIFF-RMID (`.rmi`) container reader and writer with [`LIST`](../../basis/sig/LIST.md)/`INFO`
 metadata tags, lossless extra chunk preservation, and unified SMF/RMID
@@ -129,7 +129,7 @@ val parseRmid : MidiSmf.parse_options -> Word8Vector.vector -> rmid
 val encodeRmid : MidiSmf.write_options -> rmid -> Word8Vector.vector
 ```
 
-`encodeRmid opts doc` serializes `doc` into a compliant `RIFF`/`RMID` binary buffer.
+`encodeRmid opts doc` serializes `doc` into a compliant [`RIFF`](../../riff/sig/RIFF.md)/`RMID` binary buffer.
 
 ### <a name="val-parseany"></a>`parseAny`
 

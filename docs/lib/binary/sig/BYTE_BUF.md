@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 34 of 34 entries documented |
+| Documentation | 40 of 40 entries documented |
 | Tests | not listed |
 | Source | [lib/binary/byte\_buf\_sig.sml](../../../../lib/binary/byte_buf_sig.sml) |
 
@@ -50,6 +50,10 @@ sig
   val <a href="#val-pushu16">pushU16</a> : Binary.order -&gt; t * int -&gt; unit
   val <a href="#val-pushu32">pushU32</a> : Binary.order -&gt; t * Word32.word -&gt; unit
   val <a href="#val-pushu64">pushU64</a> : Binary.order -&gt; t * IntInf.int -&gt; unit
+  val <a href="#val-pushf32be">pushF32BE</a> : t * real -&gt; unit
+  val <a href="#val-pushf32le">pushF32LE</a> : t * real -&gt; unit
+  val <a href="#val-pushf64be">pushF64BE</a> : t * real -&gt; unit
+  val <a href="#val-pushf64le">pushF64LE</a> : t * real -&gt; unit
   val <a href="#val-pushbytes">pushBytes</a> : t * Word8Vector.vector -&gt; unit
   val <a href="#val-pushslice">pushSlice</a> : t * Word8VectorSlice.slice -&gt; unit
   val <a href="#val-pushstring">pushString</a> : t * string -&gt; unit
@@ -59,6 +63,8 @@ sig
   val <a href="#val-setu16le">setU16LE</a> : t * int * int -&gt; unit
   val <a href="#val-setu32be">setU32BE</a> : t * int * Word32.word -&gt; unit
   val <a href="#val-setu32le">setU32LE</a> : t * int * Word32.word -&gt; unit
+  val <a href="#val-setu64be">setU64BE</a> : t * int * IntInf.int -&gt; unit
+  val <a href="#val-setu64le">setU64LE</a> : t * int * IntInf.int -&gt; unit
   val <a href="#val-copyself">copySelf</a> : t * int * int -&gt; unit
   val <a href="#val-clear">clear</a> : t -&gt; unit
   val <a href="#val-tovector">toVector</a> : t -&gt; Word8Vector.vector
@@ -260,6 +266,42 @@ val pushU64 : Binary.order -> t * IntInf.int -> unit
 
 `pushU64 ord (b, n)` appends 64-bit integer in byte order `ord`.
 
+### <a name="val-pushf32be"></a>`pushF32BE`
+
+```sml
+val pushF32BE : t * real -> unit
+```
+
+`pushF32BE (b, x)` appends 4-byte IEEE-754 big-endian float `x`.
+
+### <a name="val-pushf32le"></a>`pushF32LE`
+
+```sml
+val pushF32LE : t * real -> unit
+```
+
+`pushF32LE (b, x)` appends 4-byte IEEE-754 little-endian float `x`.
+
+**Example** `let val b = ByteBuf.new 4 in ByteBuf.pushF32LE (b, 1.5); Real.== (BinaryFloat.getF32LE (ByteBuf.toVector b, 0), 1.5) end`
+
+### <a name="val-pushf64be"></a>`pushF64BE`
+
+```sml
+val pushF64BE : t * real -> unit
+```
+
+`pushF64BE (b, x)` appends 8-byte IEEE-754 big-endian double `x`.
+
+### <a name="val-pushf64le"></a>`pushF64LE`
+
+```sml
+val pushF64LE : t * real -> unit
+```
+
+`pushF64LE (b, x)` appends 8-byte IEEE-754 little-endian double `x`.
+
+**Example** `let val b = ByteBuf.new 8 in ByteBuf.pushF64LE (b, ~0.25); Real.== (BinaryFloat.getF64LE (ByteBuf.toVector b, 0), ~0.25) end`
+
 ### <a name="val-pushbytes"></a>`pushBytes`
 
 ```sml
@@ -333,6 +375,24 @@ val setU32LE : t * int * Word32.word -> unit
 ```
 
 `setU32LE (b, i, w)` patches 4 bytes at offset `i` in little-endian order.
+
+### <a name="val-setu64be"></a>`setU64BE`
+
+```sml
+val setU64BE : t * int * IntInf.int -> unit
+```
+
+`setU64BE (b, i, n)` patches 8 bytes at offset `i` in big-endian order.
+
+### <a name="val-setu64le"></a>`setU64LE`
+
+```sml
+val setU64LE : t * int * IntInf.int -> unit
+```
+
+`setU64LE (b, i, n)` patches 8 bytes at offset `i` in little-endian order.
+
+**Example** `let val b = ByteBuf.new 8 in ByteBuf.pushZeros (b, 8); ByteBuf.setU64LE (b, 0, IntInf.fromInt 123456); Binary.getU64LE (ByteBuf.toVector b, 0) = IntInf.fromInt 123456 end`
 
 ### <a name="val-copyself"></a>`copySelf`
 

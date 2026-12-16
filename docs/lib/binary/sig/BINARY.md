@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 44 of 44 entries documented |
+| Documentation | 47 of 47 entries documented |
 | Tests | not listed |
 | Source | [lib/binary/binary\_sig.sml](../../../../lib/binary/binary_sig.sml) |
 
@@ -41,6 +41,8 @@ sig
   val <a href="#val-geti16le">getI16LE</a> : Word8Vector.vector * int -&gt; int
   val <a href="#val-getu24be">getU24BE</a> : Word8Vector.vector * int -&gt; int
   val <a href="#val-getu24le">getU24LE</a> : Word8Vector.vector * int -&gt; int
+  val <a href="#val-geti24be">getI24BE</a> : Word8Vector.vector * int -&gt; int
+  val <a href="#val-geti24le">getI24LE</a> : Word8Vector.vector * int -&gt; int
   val <a href="#val-getu32be">getU32BE</a> : Word8Vector.vector * int -&gt; Word32.word
   val <a href="#val-getu32le">getU32LE</a> : Word8Vector.vector * int -&gt; Word32.word
   val <a href="#val-geti32be">getI32BE</a> : Word8Vector.vector * int -&gt; Int32.int
@@ -70,6 +72,7 @@ sig
   val <a href="#val-int32toword32">int32ToWord32</a> : Int32.int -&gt; Word32.word
   val <a href="#val-word32toreal">word32ToReal</a> : Word32.word -&gt; real
   val <a href="#val-swap16">swap16</a> : Word8Vector.vector -&gt; Word8Vector.vector
+  val <a href="#val-swap24">swap24</a> : Word8Vector.vector -&gt; Word8Vector.vector
   val <a href="#val-swap32">swap32</a> : Word8Vector.vector -&gt; Word8Vector.vector
   val <a href="#val-reversebitsbyte">reverseBitsByte</a> : Word8.word -&gt; Word8.word
   val <a href="#val-reversebitsvec">reverseBitsVec</a> : Word8Vector.vector -&gt; Word8Vector.vector
@@ -161,6 +164,26 @@ val getU24LE : Word8Vector.vector * int -> int
 `getU24LE (v, i)` reads unsigned 24-bit little-endian integer at offset `i`.
 
 **Example** `Binary.getU24LE (Word8Vector.fromList [0wx56, 0wx34, 0wx12], 0) = 0x123456`
+
+### <a name="val-geti24be"></a>`getI24BE`
+
+```sml
+val getI24BE : Word8Vector.vector * int -> int
+```
+
+`getI24BE (v, i)` reads signed 24-bit big-endian integer (`~8388608..8388607`) at offset `i`.
+
+**Example** `Binary.getI24BE (Word8Vector.fromList [0wxFF, 0wxFF, 0wxFF], 0) = ~1`
+
+### <a name="val-geti24le"></a>`getI24LE`
+
+```sml
+val getI24LE : Word8Vector.vector * int -> int
+```
+
+`getI24LE (v, i)` reads signed 24-bit little-endian integer (`~8388608..8388607`) at offset `i`.
+
+**Example** `Binary.getI24LE (Word8Vector.fromList [0wx00, 0wx00, 0wx80], 0) = ~8388608`
 
 ### <a name="val-getu32be"></a>`getU32BE`
 
@@ -395,6 +418,18 @@ val swap16 : Word8Vector.vector -> Word8Vector.vector
 `swap16 v` swaps adjacent byte pairs across `v`.
 
 **Raises** [`Size`](../../basis/sig/GENERAL.md#exn-size) if `Word8Vector.length v` is odd.
+
+### <a name="val-swap24"></a>`swap24`
+
+```sml
+val swap24 : Word8Vector.vector -> Word8Vector.vector
+```
+
+`swap24 v` reverses byte order of every 3-byte group in `v`.
+
+**Raises** [`Size`](../../basis/sig/GENERAL.md#exn-size) if `Word8Vector.length v` is not a multiple of 3.
+
+**Example** `Binary.swap24 (Word8Vector.fromList [0wx01, 0wx02, 0wx03]) = Word8Vector.fromList [0wx03, 0wx02, 0wx01]`
 
 ### <a name="val-swap32"></a>`swap32`
 

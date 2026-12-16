@@ -15,13 +15,14 @@
 - `setU32BE` (val): [BINARY](../sig/BINARY.md#val-setu32be), [BYTE_BUF](../sig/BYTE_BUF.md#val-setu32be)
 - `setU32LE` (val): [BINARY](../sig/BINARY.md#val-setu32le), [BYTE_BUF](../sig/BYTE_BUF.md#val-setu32le)
 - `setU64` (val): [BINARY](../sig/BINARY.md#val-setu64)
-- `setU64BE` (val): [BINARY](../sig/BINARY.md#val-setu64be)
-- `setU64LE` (val): [BINARY](../sig/BINARY.md#val-setu64le)
+- `setU64BE` (val): [BINARY](../sig/BINARY.md#val-setu64be), [BYTE_BUF](../sig/BYTE_BUF.md#val-setu64be)
+- `setU64LE` (val): [BINARY](../sig/BINARY.md#val-setu64le), [BYTE_BUF](../sig/BYTE_BUF.md#val-setu64le)
 - `Standard` (con): [BASE64](../sig/BASE64.md#con-standard)
 - `standardLenient` (val): [BASE64](../sig/BASE64.md#val-standardlenient)
 - `standardStrict` (val): [BASE64](../sig/BASE64.md#val-standardstrict)
 - `sub` (val): [BYTE_BUF](../sig/BYTE_BUF.md#val-sub)
 - `swap16` (val): [BINARY](../sig/BINARY.md#val-swap16)
+- `swap24` (val): [BINARY](../sig/BINARY.md#val-swap24)
 - `swap32` (val): [BINARY](../sig/BINARY.md#val-swap32)
 
 ---

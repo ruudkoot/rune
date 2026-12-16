@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 15 of 15 entries documented |
+| Documentation | 16 of 16 entries documented |
 | Tests | not listed |
 | Source | [lib/math/special\_sig.sml](../../../../lib/math/special_sig.sml) |
 
@@ -43,6 +43,7 @@ sig
   val <a href="#val-besselj0">besselJ0</a> : real -&gt; real
   val <a href="#val-besselj1">besselJ1</a> : real -&gt; real
   val <a href="#val-besseljn">besselJn</a> : int * real -&gt; real
+  val <a href="#val-besseli0">besselI0</a> : real -&gt; real
   val <a href="#val-sinc">sinc</a> : real -&gt; real
 end
 </pre>
@@ -172,6 +173,16 @@ val besselJn : int * real -> real
 ```
 
 `besselJn (n, x)` evaluates the Bessel function of the first kind of integer order `n`, `J_n(x)`.
+
+### <a name="val-besseli0"></a>`besselI0`
+
+```sml
+val besselI0 : real -> real
+```
+
+`besselI0 x` evaluates the modified Bessel function of the first kind of order zero `I_0(x)`.
+
+**Example** `Real.abs (besselI0 0.0 - 1.0) < 1.0e~15 andalso Real.abs (besselI0 1.0 - 1.2660658777520084) < 1.0e~14`
 
 ### <a name="val-sinc"></a>`sinc`
 

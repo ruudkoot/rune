@@ -36,6 +36,16 @@ sig
      Example: `Binary.getU24LE (Word8Vector.fromList [0wx56, 0wx34, 0wx12], 0) = 0x123456` *)
   val getU24LE : Word8Vector.vector * int -> int
 
+  (* `getI24BE (v, i)` reads signed 24-bit big-endian integer (`~8388608..8388607`) at offset `i`.
+
+     Example: `Binary.getI24BE (Word8Vector.fromList [0wxFF, 0wxFF, 0wxFF], 0) = ~1` *)
+  val getI24BE : Word8Vector.vector * int -> int
+
+  (* `getI24LE (v, i)` reads signed 24-bit little-endian integer (`~8388608..8388607`) at offset `i`.
+
+     Example: `Binary.getI24LE (Word8Vector.fromList [0wx00, 0wx00, 0wx80], 0) = ~8388608` *)
+  val getI24LE : Word8Vector.vector * int -> int
+
   (* `getU32BE (v, i)` reads unsigned 32-bit big-endian word at offset `i`. *)
   val getU32BE : Word8Vector.vector * int -> Word32.word
 
@@ -124,6 +134,13 @@ sig
 
      Raises: `Size` if `Word8Vector.length v` is odd. *)
   val swap16 : Word8Vector.vector -> Word8Vector.vector
+
+  (* `swap24 v` reverses byte order of every 3-byte group in `v`.
+
+     Raises: `Size` if `Word8Vector.length v` is not a multiple of 3.
+
+     Example: `Binary.swap24 (Word8Vector.fromList [0wx01, 0wx02, 0wx03]) = Word8Vector.fromList [0wx03, 0wx02, 0wx01]` *)
+  val swap24 : Word8Vector.vector -> Word8Vector.vector
 
   (* `swap32 v` reverses byte order of every 4-byte group in `v`.
 

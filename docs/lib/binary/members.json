@@ -152,6 +152,20 @@
     },
     {
      "kind": "val",
+     "name": "getI24BE",
+     "spec": "val getI24BE : Word8Vector.vector * int -> int",
+     "doc": "`getI24BE (v, i)` reads signed 24-bit big-endian integer (`~8388608..8388607`) at offset `i`.\n\n**Example** `Binary.getI24BE (Word8Vector.fromList [0wxFF, 0wxFF, 0wxFF], 0) = ~1`\n\n",
+     "page": "sig/BINARY.md#val-geti24be"
+    },
+    {
+     "kind": "val",
+     "name": "getI24LE",
+     "spec": "val getI24LE : Word8Vector.vector * int -> int",
+     "doc": "`getI24LE (v, i)` reads signed 24-bit little-endian integer (`~8388608..8388607`) at offset `i`.\n\n**Example** `Binary.getI24LE (Word8Vector.fromList [0wx00, 0wx00, 0wx80], 0) = ~8388608`\n\n",
+     "page": "sig/BINARY.md#val-geti24le"
+    },
+    {
+     "kind": "val",
      "name": "getU32BE",
      "spec": "val getU32BE : Word8Vector.vector * int -> Word32.word",
      "doc": "`getU32BE (v, i)` reads unsigned 32-bit big-endian word at offset `i`.\n\n",
@@ -352,6 +366,13 @@
      "spec": "val swap16 : Word8Vector.vector -> Word8Vector.vector",
      "doc": "`swap16 v` swaps adjacent byte pairs across `v`.\n\n**Raises** `Size` if `Word8Vector.length v` is odd.\n\n",
      "page": "sig/BINARY.md#val-swap16"
+    },
+    {
+     "kind": "val",
+     "name": "swap24",
+     "spec": "val swap24 : Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`swap24 v` reverses byte order of every 3-byte group in `v`.\n\n**Raises** `Size` if `Word8Vector.length v` is not a multiple of 3.\n\n**Example** `Binary.swap24 (Word8Vector.fromList [0wx01, 0wx02, 0wx03]) = Word8Vector.fromList [0wx03, 0wx02, 0wx01]`\n\n",
+     "page": "sig/BINARY.md#val-swap24"
     },
     {
      "kind": "val",
@@ -647,6 +668,34 @@
     },
     {
      "kind": "val",
+     "name": "pushF32BE",
+     "spec": "val pushF32BE : t * real -> unit",
+     "doc": "`pushF32BE (b, x)` appends 4-byte IEEE-754 big-endian float `x`.\n\n",
+     "page": "sig/BYTE_BUF.md#val-pushf32be"
+    },
+    {
+     "kind": "val",
+     "name": "pushF32LE",
+     "spec": "val pushF32LE : t * real -> unit",
+     "doc": "`pushF32LE (b, x)` appends 4-byte IEEE-754 little-endian float `x`.\n\n**Example** `let val b = ByteBuf.new 4 in ByteBuf.pushF32LE (b, 1.5); Real.== (BinaryFloat.getF32LE (ByteBuf.toVector b, 0), 1.5) end`\n\n",
+     "page": "sig/BYTE_BUF.md#val-pushf32le"
+    },
+    {
+     "kind": "val",
+     "name": "pushF64BE",
+     "spec": "val pushF64BE : t * real -> unit",
+     "doc": "`pushF64BE (b, x)` appends 8-byte IEEE-754 big-endian double `x`.\n\n",
+     "page": "sig/BYTE_BUF.md#val-pushf64be"
+    },
+    {
+     "kind": "val",
+     "name": "pushF64LE",
+     "spec": "val pushF64LE : t * real -> unit",
+     "doc": "`pushF64LE (b, x)` appends 8-byte IEEE-754 little-endian double `x`.\n\n**Example** `let val b = ByteBuf.new 8 in ByteBuf.pushF64LE (b, ~0.25); Real.== (BinaryFloat.getF64LE (ByteBuf.toVector b, 0), ~0.25) end`\n\n",
+     "page": "sig/BYTE_BUF.md#val-pushf64le"
+    },
+    {
+     "kind": "val",
      "name": "pushBytes",
      "spec": "val pushBytes : t * Word8Vector.vector -> unit",
      "doc": "`pushBytes (b, v)` appends all bytes of `v` to `b`.\n\n",
@@ -707,6 +756,20 @@
      "spec": "val setU32LE : t * int * Word32.word -> unit",
      "doc": "`setU32LE (b, i, w)` patches 4 bytes at offset `i` in little-endian order.\n\n",
      "page": "sig/BYTE_BUF.md#val-setu32le"
+    },
+    {
+     "kind": "val",
+     "name": "setU64BE",
+     "spec": "val setU64BE : t * int * IntInf.int -> unit",
+     "doc": "`setU64BE (b, i, n)` patches 8 bytes at offset `i` in big-endian order.\n\n",
+     "page": "sig/BYTE_BUF.md#val-setu64be"
+    },
+    {
+     "kind": "val",
+     "name": "setU64LE",
+     "spec": "val setU64LE : t * int * IntInf.int -> unit",
+     "doc": "`setU64LE (b, i, n)` patches 8 bytes at offset `i` in little-endian order.\n\n**Example** `let val b = ByteBuf.new 8 in ByteBuf.pushZeros (b, 8); ByteBuf.setU64LE (b, 0, IntInf.fromInt 123456); Binary.getU64LE (ByteBuf.toVector b, 0) = IntInf.fromInt 123456 end`\n\n",
+     "page": "sig/BYTE_BUF.md#val-setu64le"
     },
     {
      "kind": "val",

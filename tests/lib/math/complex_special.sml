@@ -202,6 +202,10 @@ struct
         approx (1.0e~14, Special.besselJn (~3, x), ~(Special.besselJn (3, x))));
       check ("besselJ0 Hankel continuity near 40",
         approx (1.0e~6, Special.besselJ0 39.999999, Special.besselJ0 40.000001));
+      check ("besselI0(0) = 1", approx (1.0e~15, Special.besselI0 0.0, 1.0));
+      check ("besselI0(5) matches reference", approx (1.0e~12, Special.besselI0 5.0, 27.239871823604442));
+      check ("besselI0(25) matches asymptotic reference",
+        Real.abs (Special.besselI0 25.0 - 5774560606.4663105) / 5774560606.4663105 < 1.0e~12);
       check ("sinc 0 = 1", approx (0.0, Special.sinc 0.0, 1.0));
       check ("sinc 1 = 0", approx (1.0e~15, Special.sinc 1.0, 0.0));
       check ("sinc -3 = 0", approx (1.0e~15, Special.sinc ~3.0, 0.0));

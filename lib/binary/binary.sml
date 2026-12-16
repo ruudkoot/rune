@@ -126,6 +126,14 @@ struct
     (checkVec (v, i, 3);
      byteToInt (v, i) + byteToInt (v, i + 1) * 256 + byteToInt (v, i + 2) * 65536)
 
+  fun getI24BE (v, i) =
+    let val u = getU24BE (v, i)
+    in if u >= 8388608 then u - 16777216 else u end
+
+  fun getI24LE (v, i) =
+    let val u = getU24LE (v, i)
+    in if u >= 8388608 then u - 16777216 else u end
+
   fun getU32BE (v, i) =
     (checkVec (v, i, 4);
      Word32.orb (
@@ -321,6 +329,28 @@ struct
               Word8Array.update (arr, i, Word8Vector.sub (v, i + 1));
               Word8Array.update (arr, i + 1, Word8Vector.sub (v, i));
               go (i + 2)
+            )
+        in
+          go 0
+        end
+    end
+
+  fun swap24 (v : Word8Vector.vector) : Word8Vector.vector =
+    let
+      val n = Word8Vector.length v
+    in
+      if n mod 3 <> 0 then raise Size
+      else if n = 0 then v
+      else
+        let
+          val arr = Word8Array.array (n, 0w0)
+          fun go i =
+            if i >= n then Word8Array.vector arr
+            else (
+              Word8Array.update (arr, i, Word8Vector.sub (v, i + 2));
+              Word8Array.update (arr, i + 1, Word8Vector.sub (v, i + 1));
+              Word8Array.update (arr, i + 2, Word8Vector.sub (v, i));
+              go (i + 3)
             )
         in
           go 0

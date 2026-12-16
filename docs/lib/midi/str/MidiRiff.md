@@ -16,7 +16,8 @@
 structure MidiRiff :> MIDI_RIFF
 ```
 
-Microsoft RIFF-RMID (.rmi) container codec (docs/plans/lib/midi.md, M4).
+Microsoft RIFF-RMID (.rmi) container codec delegated onto lib/riff
+(docs/plans/lib/midi.md, M4; docs/plans/lib/audio.md, M1).
 
 ## Members
 

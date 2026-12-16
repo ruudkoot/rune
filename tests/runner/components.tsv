@@ -485,6 +485,14 @@ examples/midi/*	midi
 tests/runner/midi*	midi
 lib/midi/net/*	midi/net
 tests/lib/midi/net/*	midi/net
+lib/riff/*	riff
+tests/lib/riff/*	riff
+lib/audio/*	audio
+tests/lib/audio/*	audio
+examples/audio/*	audio
+lib/wav/*	wav
+tests/lib/wav/*	wav
+tests/runner/wav*	wav
 lib/toml/*	toml
 tests/lib/toml/*	toml
 examples/toml/*	toml
