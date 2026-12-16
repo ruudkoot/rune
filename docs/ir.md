@@ -397,7 +397,11 @@ compiler shows as a node whose parts do not fit. The types are `Ty.ty`
   (`unsafe_cast`), the placeholder a cell of rhc's `letrec` holds until it
   is set (`()` cast to `any`, then to the cell's type). It is equal to itself alone, never a wildcard; Lower
   gives it no representation of its own (`RAny`), as a type name with no
-  datatype; Mid's text writes it `any`; and no program of SML names it.
+  datatype, and makes an `unsafe_cast` to it no instruction, as one into a
+  suspension (*Suspensions*, below): the value under another name, of its
+  own representation, which every representation is held as where `any`
+  is (Low's order, `x <= any`), so that the erased type costs nothing;
+  Mid's text writes it `any`; and no program of SML names it.
   Before it, these casts were to `unit`, which a representation that gives
   `unit` no storage would lose.
 * **Shared:** a type is hash-consed ([plans/performance.md](plans/performance.md),
@@ -963,7 +967,7 @@ its own, and forcing one is one step.
   a closure captures, is forced as it is: `FORCE` jumps where it is evaluated, and
   `RegVerify` takes its way on for a test that the value is a pointer, which `ENTER`
   reads. `rune --check-casts` makes each other cast `any_check`, which stops the
-  program where the value is a suspension; without it the code is what it is with none.
+  program where the value is a suspension, but one to `any`, which may hold one; without it the code is what it is with none.
 * **The rules `MidLint` adds** where a program has a primitive of suspensions: a
   function `thunk_make` is given is named by nothing else, so that no copy of it, and
   no call of it, runs a suspension's code twice; and `thunk_blackhole` and

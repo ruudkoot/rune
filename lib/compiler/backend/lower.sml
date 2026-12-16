@@ -592,9 +592,15 @@ struct
     (* a cast into a suspension is no instruction: its value, under another
        name (docs/ir.md, Suspensions), of the representation of the type it
        is cast from where it has none yet -- a value the function captured,
-       read here -- so that a force of it is the value itself *)
+       read here -- so that a force of it is the value itself. So is a cast
+       into the erased type, any (The erased type; D12 of the mid-proposals
+       roadmap), which costs nothing: a value of every representation is
+       held where any is as it is (Low's order, x <= any), its variable
+       keeping its own, which a register's home in tier 2 goes by, so that
+       no representation changes; and, as any may hold a suspension, it is
+       not checked either (--check-casts) *)
     | M.Prim ("unsafe_cast", pt, [a]) =>
-        if castsToSusp pt then
+        if castsToSusp pt orelse castsToAny pt then
           let val v = atom (b, cx, a)
           in (case Ty.view pt of Ty.Arrow (from, _) => setRep (b, v, repOfTy from) | _ => ()); v end
         else if !checkCasts then tyOfRhs (b, defAs (b, L.Prim ("any_check", [atom (b, cx, a)]), repOfRhs r), r)
@@ -634,6 +640,10 @@ struct
     case Ty.view pt of
       Ty.Arrow (_, res) => (case Ty.view res of Ty.Con (stamp, _, _) => stamp = #stamp Types.suspTycon | _ => false)
     | _ => false
+
+  (* whether a cast's type, at its use, gives the erased type *)
+  and castsToAny (pt : Ty.ty) : bool =
+    case Ty.view pt of Ty.Arrow (_, res) => Ty.isAny res | _ => false
 
   (* its type where the operation's own says, as repOfRhs: a primitive's
      result at this use, a constructor's datatype, an exception's argument *)

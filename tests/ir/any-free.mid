@@ -1,0 +1,20 @@
+(* dump: --dump-after=lower *)
+(* A cast into the erased type, any, is no instruction (docs/ir.md, The erased type; D12 of the mid-proposals
+   roadmap), as one into a suspension: Lower gives the value another name, of its own representation, which every
+   representation is held as where any is (Low's order, x <= any). Here a real, an int and unit go into a record of
+   any's slots as they are (v2, v3, v4 with their representations, no unsafe_cast before the tuple); a cast back
+   from any to a type is the instruction it was (v9, v12). *)
+(val g1 : any * any * any
+  (let (v1 : any) (prim unsafe_cast 2.5 : real -> any)
+  (let (v2 : any) (prim unsafe_cast 40 : int -> any)
+  (let (v3 : any) (prim unsafe_cast () : unit -> any)
+  (return (tuple v1 v2 v3))))))
+(val g2 : unit
+  (let (v4 : any) (select 1 g1)
+  (let (v5 : int) (prim unsafe_cast v4 : any -> int)
+  (let (v6 : any) (select 0 g1)
+  (let (v7 : real) (prim unsafe_cast v6 : any -> real)
+  (let (v8 : int) (prim real_trunc v7 : real -> int)
+  (let (v9 : int) (prim int_add v5 v8 : (int * int) -> int)
+  (let (v10 : string) (prim int_to_string v9 : int -> string)
+  (return (prim print v10 : string -> unit))))))))))
