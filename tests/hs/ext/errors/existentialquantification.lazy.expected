@@ -1,0 +1,1 @@
+a lazy pattern `~p` that takes apart an existential constructor, whose hidden types it cannot bind, as GHC has it (ExistentialQuantification)

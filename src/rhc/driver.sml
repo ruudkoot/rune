@@ -19,6 +19,44 @@ struct
 
   exception Failed of string
 
+  (* ---- the library's errors (the haskell2010 roadmap's M12c) ----
+     A library that does not compile, a module of it missing or a name of it
+     that does not resolve, is a fault of rhc's library and not of the
+     program's: nothing is checked against it, and rhc says so, status 1,
+     where it once went on with the library's errors left out.
+     `libraryErrors (files, diags)` raises Failed where a diagnostic of
+     diags is the library's: a line naming the library, its directories and
+     the modules at fault, and each error as FILE:LINE:COL: error: MESSAGE,
+     with files each library file's module identity *)
+  fun libraryErrors (files : (string * string) list, diags : G.diag list) : unit =
+    case List.filter #library diags of
+      [] => ()
+    | errs =>
+        let
+          fun moduleOf file =
+            case List.find (fn (f, _) => f = file) files of
+              SOME (_, id) => (case String.fields (fn c => c = #":") id of [_, m] => m | _ => id)
+            | NONE => file
+          fun add (x, xs) = if List.exists (fn y => y = x) xs then xs else xs @ [x]
+          val modules = List.foldl (fn ({span, ...} : G.diag, ms) => add (moduleOf (#file span), ms)) [] errs
+          (* --share's DIR as bin/rhc gives it, bin/../share/rhc, as the
+             directories it names *)
+          fun canonical p = OS.Path.mkCanonical p handle OS.Path.Path => p
+          fun line ({span, msg, ...} : G.diag) =
+            case G.textOf (#file span) of
+              SOME t => let val {line, column} = HsSource.position (t, #start span)
+                        in canonical (#file span) ^ ":" ^ Int.toString line ^ ":" ^ Int.toString column ^ ": error: " ^ msg end
+            | NONE => canonical (#file span) ^ ": error: " ^ msg
+          fun count (n, what) = Int.toString n ^ " " ^ what ^ (if n = 1 then "" else "s")
+        in
+          raise Failed ("the library " ^ RhcLibrary.name () ^ " ("
+                        ^ String.concatWith ", " (List.map (canonical o #1) (RhcLibrary.sources ()))
+                        ^ ") does not compile, and no program is checked against it: "
+                        ^ count (length errs, "error") ^ " in its "
+                        ^ (if length modules = 1 then "module " else "modules ") ^ String.concatWith ", " modules ^ "\n"
+                        ^ String.concatWith "\n" (List.map line errs))
+        end
+
   (* ---- the desugaring's interface as text (D's HsDesugar.interface) ---- *)
 
   fun put (w : string list ref, s : string) = w := (Int.toString (size s) ^ ":" ^ s ^ " ") :: !w
@@ -170,10 +208,17 @@ struct
      read by headers, a state of the units before, a unit taken ---- *)
 
   (* what of rhc's front end changes a unit's interface or Core: the
-     strings' form, the match's order, the driver (RhcStoreConfig) *)
+     strings' form, the match's order, the driver (RhcStoreConfig); and the
+     program's library, but Haskell 98's, so that a store of Haskell 98's
+     keeps its configurations (the haskell2010 roadmap's D9). A module's
+     language is in its unit's key (unitKey), not here *)
   fun extraOf (strings : CoreRuntime.strings) : (string * string) list =
     [("strings", case strings of CoreRuntime.Lazy => "lazy" | CoreRuntime.Whole => "whole"),
      ("match", case !HsMatch.order of HsMatch.Report => "report" | HsMatch.Sestoft => "sestoft"), ("driver", "hs")]
+    @ (if RhcLibrary.name () = "haskell98" then [] else [("library", RhcLibrary.name ())])
+    (* the trees' pattern guards in their clauses' right-hand sides
+       (--guards=opaque, D14's oracle): kept apart likewise *)
+    @ (if !HsMatch.guardTests then [] else [("guards", "opaque")])
     (* the interface's unfoldings and strictness signatures, which only
        --unfoldings at -O2 writes: an entry with them shares with none
        without *)
@@ -181,6 +226,9 @@ struct
     (* a generalised binding's tuple form (--selectors=generalised), which
        changes a unit's Core: likewise *)
     @ (if !HsDesugar.generalisedSelectors then [("selectors", "generalised")] else [])
+    (* the libraries --foreign-library names, which a foreign import's
+       Core looks its symbol up in: likewise *)
+    @ (case !HsDsForeign.libraries of [] => [] | ls => [("foreign-libraries", String.concatWith "\n" ls)])
 
   (* A module's header kept in the store: by the name it is read for, the
      way it is read and its text's hash, not by its file (ruling 67), so a
@@ -189,14 +237,22 @@ struct
   fun headerKey ({name, mode, hash, ...} : headerAt) : string = RhcStore.key ("module:" ^ mode, [(name, hash)])
 
   (* a header as bytes, and the header of bytes, its spans in `file`, the
-     file read now; NONE where they are not one *)
-  fun headerText ({name, at, imports} : G.header) : string =
+     file read now; NONE where they are not one. The names of its LANGUAGE
+     pragmas are kept where it has any, so that a header without is the
+     bytes it was before the language was read (the haskell2010
+     roadmap's D9) *)
+  fun headerText ({name, at, imports, pragmas, misplaced} : G.header) : string =
     let
       val w = Pickle.writer ()
       fun span (w, {start, stop, ...} : HsSource.span) = (Pickle.int (w, start); Pickle.int (w, stop))
+      fun item (w, i) =
+        let val (tag, {name, at}) = case i of HsHeader.Name n => ("n", n) | HsHeader.Flag n => ("f", n)
+        in Pickle.string (w, tag); Pickle.string (w, name); Pickle.int (w, at) end
     in
       Pickle.string (w, name); span (w, at);
       Pickle.list (fn (w, (m, s)) => (Pickle.string (w, m); span (w, s))) (w, imports);
+      if null pragmas andalso null misplaced then ()
+      else (Pickle.list item (w, pragmas); Pickle.list Pickle.int (w, misplaced));
       Pickle.contents w
     end
 
@@ -207,8 +263,19 @@ struct
       val name = Pickle.rstring r
       val at = span r
       val imports = Pickle.rlist (fn r => let val m = Pickle.rstring r in (m, span r) end) r
+      fun item r =
+        let
+          val tag = Pickle.rstring r
+          val n = Pickle.rstring r
+          val a = Pickle.rint r
+        in
+          if tag = "f" then HsHeader.Flag {name = n, at = a} else HsHeader.Name {name = n, at = a}
+        end
+      val (pragmas, misplaced) = if Pickle.atEnd r then ([], [])
+                                 else let val p = Pickle.rlist item r in (p, Pickle.rlist Pickle.rint r) end
     in
-      if Pickle.atEnd r then SOME {name = name, at = at, imports = imports} else NONE
+      if Pickle.atEnd r then SOME {name = name, at = at, imports = imports, pragmas = pragmas, misplaced = misplaced}
+      else NONE
     end
     handle Pickle.Bad _ => NONE | Subscript => NONE | Overflow => NONE
 
@@ -217,14 +284,16 @@ struct
      store by that hash, else made and kept where `keep` keeps, so that a
      module whose unit is taken with no usage asked of its modules is never
      read past its stat, and none is parsed but where its unit is made or
-     its usages asked *)
+     its usages asked; a module's text after CPP, which holds what it
+     includes, is hashed each time (RhcGraph's mode ` cpp`) *)
   fun readerOf ({memo, lookup, keep}
                 : {memo : UnitStore.memo option,
                    lookup : string * (RhcStore.head -> UnitStore.verdict) -> (RhcStore.head, RhcStore.sections) UnitStore.found option,
                    keep : string * RhcStore.sections -> unit}) : G.reader =
-    {hash = fn ({file, text, ...} : {file : string, mode : string, text : unit -> string}) =>
+    {hash = fn ({file, mode, text} : {file : string, mode : string, text : unit -> string}) =>
               case memo of
-                SOME m => UnitStore.hashBy m (file, "rhc", text, Pickle.hash)
+                SOME m => if String.isSuffix " cpp" mode then Pickle.hash (text ())
+                          else UnitStore.hashBy m (file, "rhc", text, Pickle.hash)
               | NONE => Pickle.hash (text ()),
      header = fn (k as {file, ...} : headerAt) =>
                 case lookup (headerKey k, fn _ => UnitStore.Stands) of
@@ -233,26 +302,28 @@ struct
                 | _ => NONE,
      keep = fn (k : headerAt, h) => keep (headerKey k, {iface = headerText h, parts = fn _ => "", count = 0})}
 
-  (* A unit's key: its name, and each member with the hash of its text and
+  (* A unit's key: its name, and each member with the hash of its text,
      whether the text is literate, which reads it as another program
-     (build-cache-issues.md, issue 27), over every member of an SCC (H8), a
-     module's `default` in its text (H4) *)
+     (build-cache-issues.md, issue 27), and its language's set, by which it
+     is read and checked (the haskell2010 roadmap's D9: nothing for Haskell
+     98's own, so that a key of Haskell 98's is what it was), over every
+     member of an SCC (H8), a module's `default` in its text (H4) *)
+  fun memberId (f : G.found) =
+    G.keyed (#id f ^ (if HsLiterate.isLiterate (#file f) then " literate" else ""), HsLanguage.key (#language f))
   fun unitKey (name : string, found : G.found list) : string =
-    RhcStore.key ("hs:" ^ name,
-                  List.map (fn (f : G.found) => (#id f ^ (if HsLiterate.isLiterate (#file f) then " literate" else ""), #hash f))
-                    found)
+    RhcStore.key ("hs:" ^ name, List.map (fn (f : G.found) => (memberId f, #hash f)) found)
 
   (* rhc's leaves the program's modules import (RhcNames.leavesOf, of the
      imports found) *)
   fun leavesOf (groups : G.found list list) =
     List.filter (fn (l, _) => List.exists (fn (f : G.found) => List.exists (fn t => t = RhcLibrary.identity l) (#imports f))
                                 (List.concat groups))
-      RhcLibrary.leaves
+      (RhcLibrary.leaves ())
 
   (* a state with the interfaces of the units before installed, as F's
      turns, and an evidence table of its own *)
   fun startOf evidence (s : N.state) : N.state =
-    {defs = #defs s, universe = #universe s, fixities = #fixities s, library = #library s, exports = #exports s,
+    {defs = #defs s, fixities = #fixities s, library = #library s, exports = #exports s,
      scopes = #scopes s, diags = #diags s, modules = #modules s, derived = #derived s, evidence = evidence,
      types = #types s}
 
@@ -314,7 +385,7 @@ struct
              let
                val {target, part = mine, ...} =
                  HsLint.check
-                   {groups = [modules], main = main, cycleDefault = false,
+                   {groups = [modules], main = main, names = RhcLibrary.names (),
                     records = Option.map (fn env => {table = #evidence r, env = env, derived = #derived r}) (#types r),
                     claims = Option.map (HsLint.claims o RhcLint.readFile) (!RhcLint.claims),
                     where_ = fn sp => getOpt (RhcLint.lineColumn sp, "0:0"), fault = RhcLint.fault (),
@@ -329,7 +400,9 @@ struct
 
   (* the modules of a unit's state as HsLint reads them *)
   fun lintModules (own : string -> bool, r : N.result) : HsLint.module list =
-    List.mapPartial (fn (n : G.node, ast) => if own (#id n) then SOME {id = #id n, ast = ast, library = #library n} else NONE)
+    List.mapPartial (fn (n : G.node, ast) => if own (#id n) then SOME {id = #id n, ast = ast, library = #library n,
+                                                                        language = #language n}
+                                             else NONE)
       (#modules r)
 
   (* the program's main in a unit, where the unit holds the root named Main *)
@@ -430,14 +503,14 @@ struct
      stands for the entities it stood for, and only their fingerprints can
      have moved, which the units before give without the unit's modules
      read or named. Where one moved, the unit is named and each usage
-     asked, as before. Not under the greatest fixpoint of exports, whose
-     start is every entity of the program. *)
+     asked, as before. *)
   val scopePrefix = "scope "
   fun isScope (k : string) = String.isPrefix scopePrefix k
 
   fun sortText s =
     case s of
-      HsModules.Var => "var" | HsModules.Con => "con" | HsModules.Field => "field" | HsModules.Method => "method"
+      HsModules.Var => "var" | HsModules.Con => "con" | HsModules.Field => "field" | HsModules.Label => "label"
+    | HsModules.Method => "method"
     | HsModules.TyCon => "tycon" | HsModules.Synonym => "synonym" | HsModules.Class => "class"
 
   (* the digest of what the module m exports in the state s, of the units
@@ -488,7 +561,7 @@ struct
         String.concatWith " " (RhcIface.sortStrings (List.map one (String.tokens (fn c => c = #" ") v)))
       end
 
-  fun front {roots : string list, dotted : bool, fixpoint : HsModules.fixpoint, check : HsInfer.cycleDefault option,
+  fun front {roots : string list, setting : HsLanguage.setting, check : bool,
              store : string option, layers : string list, strings : CoreRuntime.strings, show : bool} : front =
     let
       val mark = ref (!Pass.instructions ())
@@ -496,8 +569,9 @@ struct
       fun counted what = if show then what ^ ", " ^ Int.toString (since ()) ^ " instructions" else what
       fun say (name, what) = if show then TextIO.output (TextIO.stdErr, "rhc: unit " ^ name ^ ": " ^ counted what ^ "\n") else ()
       fun said what = if show then TextIO.output (TextIO.stdErr, "rhc: link: " ^ counted what ^ "\n") else ()
-      (* and --dotted-names, by which a module's text is read otherwise *)
-      val extra = extraOf strings @ (if dotted then [("names", "dotted")] else [])
+      (* a module's language, --dotted-names and the rest of the command
+         line's setting among it, is its unit's key's *)
+      val extra = extraOf strings
       (* a unit's entries in the configuration of units, which no back end's
          setting divides; the link's in the whole one, made where the link
          is looked up or kept: after the compile's own options have set the
@@ -527,8 +601,12 @@ struct
       fun recorded f = if isSome store then RhcIface.recording f else (f (), [])
       val reader = readerOf {memo = statMemo, lookup = lookup,
                              keep = fn (k, sections) => if isSome store then ignore (keepUnit (k, [], "", sections)) else ()}
-      val plan = G.scan {roots = roots, dotted = dotted, known = M.empty, library = false, reader = reader}
+      val plan = G.scan {roots = roots, setting = setting, known = M.empty, library = false, reader = reader}
       val () = if show then TextIO.output (TextIO.stdErr, "rhc: " ^ counted "the graph read" ^ "\n") else ()
+      (* the library's errors stop the compile: of its graph here, of a
+         unit of it as the unit is made (M12c) *)
+      val libraryFiles = List.map (fn (f : G.found) => (#file f, #id f)) (List.concat (#groups plan))
+      val () = libraryErrors (libraryFiles, #diags plan)
       (* the interfaces of the units before a unit installed once, as each
          is done, and not again from all of them for each unit, which made
          a build of n modules cost as n * n installs, a warm build's too
@@ -547,7 +625,6 @@ struct
         case M.find (!digests, m) of
           SOME d => d
         | NONE => let val d = scopeDigest (s, m) in digests := M.insert (!digests, m, d); d end
-      val twoPhase = case fixpoint of HsModules.Least => true | HsModules.Greatest => false
       (* RHC_HIT=asked: each usage of an entry asked, as a hit was judged
          before issue 37's A and B, what they keep kept alike: so that a
          test holds a hit to where it stood (hs/units/holes) *)
@@ -556,7 +633,10 @@ struct
          it, where each has an entry: a unit taken, or made and kept (keep),
          in order; NONE after one that has none, a unit made by this
          compile not yet kept *)
-      val namesSetting = "names " ^ (case fixpoint of HsModules.Least => "least" | HsModules.Greatest => "greatest")
+      (* the seed of the chain: the text the setting of names gave it while
+         rhc had --names (the haskell2010 roadmap's D8, M30), kept so that
+         no store entry moves *)
+      val namesSetting = "names least"
       fun priorAfter (p : string option, u : unit_) : string option =
         case (p, !(#entry u)) of
           (SOME p, SOME s) => SOME (RhcStore.priorNext (p, (#name u, #key u, s)))
@@ -577,7 +657,7 @@ struct
           fun now () =
             case !nowCell of
               SOME s => s
-            | NONE => let val s = N.groups (N.extend (start installed, nodes ()), [nodes ()], fixpoint, NONE)
+            | NONE => let val s = N.groups (N.extend (start installed, nodes ()), [nodes ()], false)
                       in nowCell := SOME s; s end
           fun current k = case HsUsage.fromKey k of SOME r => answerIn (now ()) r | NONE => "?"
           (* the modules the unit imports, and the digest of each now *)
@@ -602,7 +682,7 @@ struct
           fun judge usages =
             let
               val (kept, reads) = List.partition (fn (k, _) => isScope k) usages
-              val same = twoPhase andalso not askAll andalso kept = scopes ()
+              val same = not askAll andalso kept = scopes ()
             in
               if same then
                 case RhcStore.differing cheap reads of
@@ -626,11 +706,11 @@ struct
           fun make (why, stored) =
             let
               val (s, reads) =
-                recorded (fn () => N.groups (N.extend (start installed, nodes ()), [nodes ()], fixpoint,
-                                             if failed then NONE else check))
+                recorded (fn () => N.groups (N.extend (start installed, nodes ()), [nodes ()], not failed andalso check))
               val r : N.result = {modules = List.rev (#modules s), exports = #exports s, diags = #diags s,
-                                  types = if failed orelse not (isSome check) then NONE else SOME (#types s),
+                                  types = if failed orelse not check then NONE else SOME (#types s),
                                   evidence = #evidence s, derived = #derived s}
+              val () = libraryErrors (libraryFiles, #diags s)
               val ds = List.filter (fn d => not (#library d)) (#diags s)
               val mods = RhcIface.ofModules (s, ids)
               val own' = printsFor (mods, prints)
@@ -648,7 +728,7 @@ struct
               (u, SOME {name = name, key = key, ids = ids, nodes = nodes (), r = r, reads = reads, answer = fn x => answerIn (now ()) x,
                         earlier = done, mods = mods, prints = own', desugared = desugared, linted = linted, sum = sum,
                         stored = stored, index = length done,
-                        scopes = if twoPhase andalso isSome store then scopes () else []},
+                        scopes = if isSome store then scopes () else []},
                ds, #exports s)
             end
           (* a unit taken: its modules' exports those its entry keeps *)
@@ -831,14 +911,18 @@ struct
            else raise Failed ("--verify-store: the store's entry of a unit is not what compiling it gives: "
                               ^ String.concatWith "; " (!unverified));
            Option.app UnitStore.memoWrite statMemo)
-      (* what main reaches of every unit, the program's Core: once *)
+      (* what main reaches of every unit, the program's Core: once; with
+         Foreign.ForeignPtr among the units, main run under rtMain, which
+         the link reaches too (RhcDesugar.atExit, D30) *)
       val link =
         once (fn () =>
           let
             val () = keep ()
+            val ending = RhcDesugar.atExit (List.concat (List.map (fn (u : unit_) => #ids u) units))
             val p = CoreUnits.reachIndexed (CoreUnits.InHand (CoreRuntime.program strings) :: List.map (fn (u : unit_) => #indexed u ()) units,
-                                            ["main"])
+                                            if ending then ["main", RhcDesugar.rtMain ()] else ["main"])
                     handle CoreUnits.Error msg => raise Failed msg
+            val p = if ending then (RhcDesugar.withExit p handle Fail msg => raise Failed msg) else p
           in
             said "reached"; p
           end)

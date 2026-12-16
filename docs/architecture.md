@@ -297,7 +297,7 @@ each file in its scope, for each of the compiler's ways through the libraries.
 
 ## rhc
 
-rhc, the Haskell 98 compiler ([rhc.md](rhc.md) for its use), is a second
+rhc, the Haskell 2010 and Haskell 98 compiler ([rhc.md](rhc.md) for its use), is a second
 front end on the same compiler, built by Rune alone (`rhc.build`, D42 of
 [plans/language/haskell98.md](plans/language/haskell98.md)):
 
@@ -334,6 +334,12 @@ and desugaring (`desugar.build`: the Report's translations and its order
 of matching). `src/rhc` is the driver: the module graph and its strongly
 connected groups (`RhcGraph`), names and checking over the graph
 (`RhcNames`), units (`RhcDriver`), the options (`RhcOptions`) and `main`.
+Every module has a language (`HsLanguage`): an edition, Haskell 2010 or
+Haskell 98, and a set of features, GHC's names, resolved from the command
+line and the module's header, which each stage asks of the module it is
+working on ([rhc.md](rhc.md), *A module's language*). The library a program
+reads, `share/rhc/haskell2010` or `share/rhc/haskell98`, is its
+`--language`'s, whatever a module's edition (`RhcLibrary`).
 
 **Core** (D2) is rhc's own typed lazy language: System F with a type
 variable applied, lazy `let` and `letrec`, and `case` as the one place a
@@ -362,17 +368,20 @@ head and key of rhc's (`RhcStore`), keeps its interfaces (`HsIface`), its
 desugaring's interface, HsLint's part of it and its Core, and is taken
 again where every read its compile made (`HsUsage`) gives what it gave.
 The link joins the units' Core and compiles what `main` reaches whole,
-behind a memo of its own. The library is compiled once by make into a
-store, the snapshot `bin/rhc.layer`, from which every check and compile of
-`bin/rhc` takes the library's units, so that a program's compile reads its
-own modules alone (`RhcDriver.front`); `--whole` reads the library too, the
-reference. [units.md](units.md), *rhc's units*, has the store's details
-and what a compile costs.
+behind a memo of its own. Each language's library is compiled once by make
+into one store, the snapshot `bin/rhc.layer`, from which every check and
+compile of `bin/rhc` takes the library's units, whatever `--language`
+says, so that a program's compile reads its own modules alone
+(`RhcDriver.front`); `--whole` reads the library too, the reference.
+[units.md](units.md), *rhc's units*, has the store's details and what a
+compile costs.
 
 **Tests** are `tests/hs` and the `hs*` families of `tests/runner`
-([testing.md](testing.md), *rhc's tests*): the Report's statements as rows
-of `tests/hs/conformance.tsv`, each held by tests, the corpus against the
-oracles, and the snapshot, the units and the interpreter against the whole
+([testing.md](testing.md), *rhc's tests*): each Report's statements as rows
+of a table, `tests/hs/conformance.tsv` and `tests/hs2010/conformance.tsv`,
+each held by tests, the extensions' programs (`tests/hs/ext`), the corpora
+against the oracles, Haskell 98 mode held byte for byte from one rhc to the
+next, and the snapshot, the units and the interpreter against the whole
 compile.
 
 ## rprolog

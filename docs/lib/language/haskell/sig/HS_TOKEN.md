@@ -1,12 +1,12 @@
 # signature HS_TOKEN
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; **HS_TOKEN**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **HS_TOKEN**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 9 of 9 entries documented |
+| Documentation | 10 of 10 entries documented |
 | Tests | not listed |
 | Source | [lib/language/haskell/token\_sig.sml](../../../../../lib/language/haskell/token_sig.sml) |
 
@@ -53,9 +53,13 @@ sig
     | <a href="#con-rbrace">RBRACE</a>
     | <a href="#con-dotdot">DOTDOT</a> | <a href="#con-colon">COLON</a> | <a href="#con-dcolon">DCOLON</a> | <a href="#con-equals">EQUALS</a> | <a href="#con-backslash">BACKSLASH</a> | <a href="#con-bar">BAR</a> | <a href="#con-larrow">LARROW</a> | <a href="#con-rarrow">RARROW</a> | <a href="#con-at">AT</a> | <a href="#con-tilde">TILDE</a>
     | <a href="#con-darrow">DARROW</a>
-    | <a href="#con-case">CASE</a> | <a href="#con-class">CLASS</a> | <a href="#con-data">DATA</a> | <a href="#con-default">DEFAULT</a> | <a href="#con-deriving">DERIVING</a> | <a href="#con-do">DO</a> | <a href="#con-else">ELSE</a> | <a href="#con-if">IF</a> | <a href="#con-import">IMPORT</a> | <a href="#con-in">IN</a> | <a href="#con-infix">INFIX</a>
+    | <a href="#con-case">CASE</a> | <a href="#con-class">CLASS</a> | <a href="#con-data">DATA</a> | <a href="#con-default">DEFAULT</a> | <a href="#con-deriving">DERIVING</a> | <a href="#con-else">ELSE</a> | <a href="#con-if">IF</a> | <a href="#con-import">IMPORT</a> | <a href="#con-in">IN</a> | <a href="#con-infix">INFIX</a>
     | <a href="#con-infixl">INFIXL</a> | <a href="#con-infixr">INFIXR</a> | <a href="#con-instance">INSTANCE</a> | <a href="#con-let">LET</a> | <a href="#con-module">MODULE</a> | <a href="#con-newtype">NEWTYPE</a> | <a href="#con-of">OF</a> | <a href="#con-then">THEN</a> | <a href="#con-type">TYPE</a> | <a href="#con-where">WHERE</a>
     | <a href="#con-underscore">UNDERSCORE</a>
+    | <a href="#con-do">DO</a> of string option
+    | <a href="#con-foreign">FOREIGN</a>
+    | <a href="#con-bang">BANG</a>
+    | <a href="#con-prefixminus">PREFIXMINUS</a>
     | <a href="#con-vlbrace">VLBRACE</a>
     | <a href="#con-vsemi">VSEMI</a>
     | <a href="#con-vrbrace">VRBRACE</a>
@@ -65,6 +69,10 @@ sig
     | <a href="#con-linecomment">LineComment</a>
     | <a href="#con-blockcomment">BlockComment</a>
     | <a href="#con-pragma">Pragma</a>
+    | <a href="#con-overlappingpragma">OverlappingPragma</a>
+    | <a href="#con-overlappablepragma">OverlappablePragma</a>
+    | <a href="#con-overlapspragma">OverlapsPragma</a>
+    | <a href="#con-incoherentpragma">IncoherentPragma</a>
     | <a href="#con-byteordermark">ByteOrderMark</a>
   type <a href="#type-trivium">trivium</a> = {<a href="#fld-trivium.kind">kind</a> : trivia, <a href="#fld-trivium.start">start</a> : int, <a href="#fld-trivium.stop">stop</a> : int}
   type <a href="#type-item">item</a> = {<a href="#fld-item.token">token</a> : token, <a href="#fld-item.start">start</a> : int, <a href="#fld-item.stop">stop</a> : int, <a href="#fld-item.line">line</a> : int, <a href="#fld-item.column">column</a> : int, <a href="#fld-item.first">first</a> : bool,
@@ -74,6 +82,7 @@ sig
   val <a href="#val-show">show</a> : token -&gt; string
   val <a href="#val-describe">describe</a> : token -&gt; string
   val <a href="#val-plain">plain</a> : token -&gt; token
+  val <a href="#val-floating">floating</a> : string -&gt; {<a href="#fld-floating.negative">negative</a> : bool, <a href="#fld-floating.mantissa">mantissa</a> : IntInf.int, <a href="#fld-floating.exponent">exponent</a> : IntInf.int, <a href="#fld-floating.binary">binary</a> : bool}
 end
 </pre>
 
@@ -97,9 +106,13 @@ datatype token =
   | RBRACE
   | DOTDOT | COLON | DCOLON | EQUALS | BACKSLASH | BAR | LARROW | RARROW | AT | TILDE
   | DARROW
-  | CASE | CLASS | DATA | DEFAULT | DERIVING | DO | ELSE | IF | IMPORT | IN | INFIX
+  | CASE | CLASS | DATA | DEFAULT | DERIVING | ELSE | IF | IMPORT | IN | INFIX
   | INFIXL | INFIXR | INSTANCE | LET | MODULE | NEWTYPE | OF | THEN | TYPE | WHERE
   | UNDERSCORE
+  | DO of string option
+  | FOREIGN
+  | BANG
+  | PREFIXMINUS
   | VLBRACE
   | VSEMI
   | VRBRACE
@@ -148,7 +161,6 @@ keeps its value and its text as written.
 | <a name="con-data"></a>`DATA` |  |  |
 | <a name="con-default"></a>`DEFAULT` |  |  |
 | <a name="con-deriving"></a>`DERIVING` |  |  |
-| <a name="con-do"></a>`DO` |  |  |
 | <a name="con-else"></a>`ELSE` |  |  |
 | <a name="con-if"></a>`IF` |  |  |
 | <a name="con-import"></a>`IMPORT` |  |  |
@@ -165,6 +177,10 @@ keeps its value and its text as written.
 | <a name="con-type"></a>`TYPE` |  |  |
 | <a name="con-where"></a>`WHERE` |  |  |
 | <a name="con-underscore"></a>`UNDERSCORE` |  | `reservedid` |
+| <a name="con-do"></a>`DO` | `string option` | `do`, the last `reservedid`; `M.do`, `SOME "M"`, a `do` qualified by the module name `M`, read where the module's language has QualifiedDo, as GHC's `ITdo` carries its qualifier |
+| <a name="con-foreign"></a>`FOREIGN` |  | Haskell 2010's `foreign` (8.3), reserved where the module's language has ForeignFunctionInterface |
+| <a name="con-bang"></a>`BANG` |  | `!` where it is a prefix occurrence, a space or an opening token before it and an opening token right after it, in a module whose language has BangPatterns (GHC's proposal 229): a bang pattern or a strict field; any other `!` is the operator, `VARSYM "!"` |
+| <a name="con-prefixminus"></a>`PREFIXMINUS` |  | LexicalNegation's `-` of a negation: after no closing token and before an opening one, as in `f -x` and `(-x)`; its other `-` is a [`VARSYM`](#con-varsym), an operator |
 | <a name="con-vlbrace"></a>`VLBRACE` |  | layout's `{` |
 | <a name="con-vsemi"></a>`VSEMI` |  | layout's `;` |
 | <a name="con-vrbrace"></a>`VRBRACE` |  | layout's `}` |
@@ -178,6 +194,10 @@ datatype trivia =
   | LineComment
   | BlockComment
   | Pragma
+  | OverlappingPragma
+  | OverlappablePragma
+  | OverlapsPragma
+  | IncoherentPragma
   | ByteOrderMark
 ```
 
@@ -189,6 +209,10 @@ What a stretch of trivia is.
 | <a name="con-linecomment"></a>`LineComment` |  | `--` to the end of the line |
 | <a name="con-blockcomment"></a>`BlockComment` |  | `{-` to its `-}` |
 | <a name="con-pragma"></a>`Pragma` |  | `{-#` to its `#-}`, which the Report's chapter 11 reads as a comment |
+| <a name="con-overlappingpragma"></a>`OverlappingPragma` |  | `{-# OVERLAPPING #-}`, GHC's pragma of an instance that may overlap, read after `instance` |
+| <a name="con-overlappablepragma"></a>`OverlappablePragma` |  | `{-# OVERLAPPABLE #-}`, likewise |
+| <a name="con-overlapspragma"></a>`OverlapsPragma` |  | `{-# OVERLAPS #-}`, likewise |
+| <a name="con-incoherentpragma"></a>`IncoherentPragma` |  | `{-# INCOHERENT #-}`, likewise |
 | <a name="con-byteordermark"></a>`ByteOrderMark` |  | the bytes EF BB BF at the head of the file |
 
 ### <a name="type-trivium"></a>`trivium`
@@ -270,6 +294,29 @@ val plain : token -> token
 
 `plain t` is the written token that layout's `t` stands for, and `t`
 when it is not layout's.
+
+### <a name="val-floating"></a>`floating`
+
+```sml
+val floating : string -> {negative : bool, mantissa : IntInf.int, exponent : IntInf.int, binary : bool}
+```
+
+`floating s` is the value of the text `s` of a [`FLOAT`](#con-float): its sign,
+and `m` and `e` where it is `m * 10 ^ e`, or `m * 2 ^ e`.
+
+The second is a hexadecimal literal's (HexFloatLiterals, `binary`);
+underscores (NumericUnderscores) are passed over.
+
+`e` is the exponent written less the digits after the point, each
+of 4 bits in a hexadecimal literal, as GHC reads it
+(`GHC/Utils/Misc.hs`, readSignificandExponentPair).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-floating.negative"></a>`negative` | `bool` |  |
+| <a name="fld-floating.mantissa"></a>`mantissa` | `IntInf.int` |  |
+| <a name="fld-floating.exponent"></a>`exponent` | `IntInf.int` |  |
+| <a name="fld-floating.binary"></a>`binary` | `bool` |  |
 
 ---
 

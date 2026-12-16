@@ -20,18 +20,20 @@ struct
         else Unknown
       end)
 
-  (* Above ASCII, by the general category of lib/unicode (D21): uniSmall a
-     lowercase letter, uniLarge an uppercase or titlecase one, uniDigit a
-     decimal digit, uniSymbol a symbol or a punctuation mark, uniWhite a
-     space separator. *)
+  (* Above ASCII, by lib/unicode: uniWhite a character of the property
+     White_Space (the reading R159; the haskell2010 roadmap's D26), and by
+     the general category (D21) uniSmall a lowercase letter, uniLarge an
+     uppercase or titlecase one, uniDigit a decimal digit, uniSymbol a
+     symbol or a punctuation mark. *)
   fun wide c =
-    case CodePoint.category c of
-      CodePoint.LowercaseLetter => Small
-    | CodePoint.UppercaseLetter => Large
-    | CodePoint.TitlecaseLetter => Large
-    | CodePoint.DecimalNumber => Digit
-    | CodePoint.SpaceSeparator => White
-    | g => (case CodePoint.major g of CodePoint.Punctuation => Symbol | CodePoint.Symbol => Symbol | _ => Unknown)
+    if CodePoint.isWhiteSpace c then White
+    else
+      case CodePoint.category c of
+        CodePoint.LowercaseLetter => Small
+      | CodePoint.UppercaseLetter => Large
+      | CodePoint.TitlecaseLetter => Large
+      | CodePoint.DecimalNumber => Digit
+      | g => (case CodePoint.major g of CodePoint.Punctuation => Symbol | CodePoint.Symbol => Symbol | _ => Unknown)
 
   fun classify c =
     if c < 0 then Unknown

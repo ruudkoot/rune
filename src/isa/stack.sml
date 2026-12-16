@@ -226,7 +226,7 @@ struct
            "   here (Runtime.restore); RELOAD takes its code again, and the",
            "   pc with it. */",
            "(void)prim_table[a](vm);",
-           "if (a == PRIM_foreign) count = vm->instructions; /* bounded callbacks executed instructions */",
+           "if (a == PRIM_foreign || a == PRIM_address_call) count = vm->instructions; /* bounded callbacks executed instructions */",
            "RELOAD();"]),
      inst ("JUMPIFNOTTAG", [("o", Label), ("t", Tag)], (Fixed 1, 0), Branch,
            "Pop a constructor value; jump to o unless its tag is t.")

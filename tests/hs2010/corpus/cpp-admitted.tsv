@@ -1,0 +1,92 @@
+id	set	asks	g10	gbase	gext	why_g10
+ghc/safeHaskell/safeLanguage/SafeLang18.hs	ghc-h2010	pragma	accept	accept	accept	
+nofib/spectral/mandel2	nofib-2025	pragma	reject	reject	reject	Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+nofib/spectral/knights	nofib-2025	pragma	accept	accept	accept	
+nofib/spectral/calendar	nofib-2025	pragma	accept	accept	accept	
+nofib/spectral/sorting	nofib-2025	pragma	reject	accept	accept	Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+nofib/real/fem	nofib-2025	pragma	reject	accept	accept	Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+nofib/real/linear	nofib-2025	pragma	reject	accept	accept	Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+nofib/real/fluid	nofib-2025	pragma	reject	accept	accept	Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+nofib/real/ben-raytrace	nofib-2025	pragma	reject	reject	reject	Illegal `..' in record pattern / Suggested fix: Perhaps you intended to use RecordWildCards
+nofib/real/hpg	nofib-2025	pragma	reject	reject	reject	Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+nofib/real/gamteb	nofib-2025	pragma	reject	accept	accept	Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+nofib/real/fulsom	nofib-2025	pragma	reject	accept	accept	Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+nofib/real/symalg	nofib-2025	pragma	reject	reject	reject	Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+nofib/real/reptile	nofib-2025	pragma	reject	accept	accept	Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+nofib/real/pic	nofib-2025	pragma	reject	accept	accept	Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+nofib/real/bspt	nofib-2025	pragma	reject	accept	accept	Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+nofib/real/infer	nofib-2025	pragma	reject	accept	accept	Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+nofib/real/compress2	nofib-2025	pragma	reject	reject	accept	parse error on input `#'
+nofib/real/hidden	nofib-2025	pragma	reject	accept	accept	Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+nofib/real/compress	nofib-2025	pragma	reject	accept	accept	Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+nofib/real/rsa	nofib-2025	pragma	reject	accept	accept	Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+nofib/real/prolog	nofib-2025	pragma	reject	accept	accept	Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+nofib/real/parser	nofib-2025	pragma	reject	accept	accept	Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+nofib/real/veritas	nofib-2025	pragma	reject	reject	reject	Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+nofib/real/lift	nofib-2025	pragma	reject	reject	reject	Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+nofib/real/gg	nofib-2025	pragma	reject	accept	accept	Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+nofib/real/grep	nofib-2025	pragma	reject	accept	accept	Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+nofib/real/anna	nofib-2025	pragma	reject	accept	accept	Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+nofib/parallel/warshall	nofib-2025	option	reject	reject	reject	Could not find module `Control.Parallel.Strategies' / Use -v (or `:set -v` in ghci) to see a list of the files searched for.
+nofib/parallel/matmult	nofib-2025	option	reject	reject	reject	Illegal bang-pattern / !acc / Suggested fix: Perhaps you intended to use BangPatterns
+nofib/parallel/prsa	nofib-2025	pragma	reject	reject	reject	Could not find module `Control.Parallel' / Use -v (or `:set -v` in ghci) to see a list of the files searched for.
+nofib/parallel/nbody	nofib-2025	pragma	reject	reject	reject	Could not load module `Control.DeepSeq' / It is a member of the hidden package `deepseq-1.4.8.0'. / You can run `:set -package deepseq' to expose it. / (Note: this unloads all the modules in the current scope.) / Use -v (or `:set -v` in ghci) to see a list of the files searched for.
+nofib/parallel/OLD/soda7	nofib-2025	flags	reject	reject	reject	Could not find module `Control.Parallel' / Use -v (or `:set -v` in ghci) to see a list of the files searched for.
+nofib/parallel/OLD/NESL	nofib-2025	lines	reject	reject	reject	Not in scope: type constructor or class `Complex'
+nofib/parallel/OLD/bom	nofib-2025	lines	reject	reject	reject	parse error on input `Strategies..'
+nofib/parallel/dcbm	nofib-2025	flags,lines	reject	reject	reject	Could not find module `Parallel' / Use -v (or `:set -v` in ghci) to see a list of the files searched for.
+nofib/parallel/mandel	nofib-2025	pragma	reject	reject	reject	Could not find module `Control.Parallel' / Use -v (or `:set -v` in ghci) to see a list of the files searched for.
+nofib/parallel/ray	nofib-2025	pragma	reject	reject	reject	Could not find module `Control.Parallel' / Use -v (or `:set -v` in ghci) to see a list of the files searched for.
+nofib/parallel/minimax	nofib-2025	pragma,lines	reject	reject	reject	Could not find module `Control.Parallel' / Use -v (or `:set -v` in ghci) to see a list of the files searched for.
+nofib/parallel/linsolv	nofib-2025	flags,lines	reject	reject	reject	Could not load module `Control.DeepSeq' / It is a member of the hidden package `deepseq-1.4.8.0'. / You can run `:set -package deepseq' to expose it. / (Note: this unloads all the modules in the current scope.) / Use -v (or `:set -v` in ghci) to see a list of the files searched for.
+nofib/parallel/transclos	nofib-2025	pragma	reject	accept	accept	Could not load module `Data.Set' / It is a member of the hidden package `containers-0.6.7'. / You can run `:set -package containers' to expose it. / (Note: this unloads all the modules in the current scope.) / Use -v (or `:set -v` in ghci) to see a list of the files searched for.
+nofib/parallel/gray	nofib-2025	pragma	reject	reject	reject	Could not load module `Debug.Trace' / It is a member of the hidden package `base-4.17.2.0'. / You can run `:set -package base' to expose it. / (Note: this unloads all the modules in the current scope.) / Use -v (or `:set -v` in ghci) to see a list of the files searched for.
+nofib/gc/happy	nofib-2025	pragma,flags	reject	reject	reject	`unlit' failed in phase `Literate pre-processor'. (Exit code: 1)
+nofib/gc/hash	nofib-2025	pragma	reject	reject	reject	Could not load module `Data.Tuple' / It is a member of the hidden package `base-4.17.2.0'. / You can run `:set -package base' to expose it. / (Note: this unloads all the modules in the current scope.) / Use -v (or `:set -v` in ghci) to see a list of the files searched for.
+nofib/imaginary/gen_regexps	nofib-2025	pragma	reject	accept	accept	Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+nofib/imaginary/digits-of-e2	nofib-2025	pragma	reject	accept	accept	Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+nofib/imaginary/digits-of-e1	nofib-2025	pragma	reject	accept	accept	Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+nofib/imaginary/bernouilli	nofib-2025	pragma	reject	accept	accept	Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+mhs/tests/Cpp.hs	mhs-tests	pragma	accept	accept	accept	
+h98/ghc/typecheck/should_compile/tc190	h98-corpus	pragma	reject	reject	accept	Could not load module `Data.Kind' / It is a member of the hidden package `base-4.17.2.0'. / You can run `:set -package base' to expose it. / (Note: this unloads all the modules in the current scope.) / Use -v (or `:set -v` in ghci) to see a list of the files searched for.
+h98/ghc/typecheck/should_compile/tc192	h98-corpus	pragma	reject	reject	accept	parse error on input `->'
+h98/jhc/1_typecheck/2_pass/ghc/uncat/tc190.hs	h98-corpus	option	reject	reject	accept	Illegal kind signature: `* -> *' / Perhaps you intended to use KindSignatures / In the data type declaration for `HT'
+h98/nofib/gc/hash	h98-corpus	pragma	reject	reject	reject	Could not load module `Data.Tuple' / It is a member of the hidden package `base-4.17.2.0'. / You can run `:set -package base' to expose it. / (Note: this unloads all the modules in the current scope.) / Use -v (or `:set -v` in ghci) to see a list of the files searched for.
+h98/nofib/real/mkhprog	h98-corpus	pragma	reject	reject	reject	Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+h98acc/conformance98/hmake	h98-accept	lines	accept	accept		
+h98acc/ghc/parser/should_compile/read039	h98-accept	pragma	accept	accept		
+h98acc/hse/CStyleLinePragmas.hs	h98-accept	lines	reject	reject		The IO action `main' is not defined in module `Main'
+h98acc/jhc/0_parse/2_pass/ghc/read039.hs	h98-accept	pragma	accept	accept		
+h98acc/jhc/2_language/CPP.hs	h98-accept	lines	accept	accept		
+h98acc/nhcnofib/real/infer	h98-accept	lines	reject	reject		Could not find module `Char' / Use -v (or `:set -v` in ghci) to see a list of the files searched for.
+h98acc/nhcnofib/spectral/calendar	h98-accept	lines	reject	reject		Could not find module `IO' / Use -v (or `:set -v` in ghci) to see a list of the files searched for.
+h98acc/nhcnofib/spectral/knights	h98-accept	lines	reject	reject		Could not find module `Array' / Use -v (or `:set -v` in ghci) to see a list of the files searched for.
+h98acc/nofib/gc/happy	h98-accept	lines	accept	accept		
+h98acc/nofib/imaginary/bernouilli	h98-accept	pragma	reject	accept		Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+h98acc/nofib/imaginary/digits-of-e1	h98-accept	pragma	reject	accept		Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+h98acc/nofib/imaginary/digits-of-e2	h98-accept	pragma	reject	accept		Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+h98acc/nofib/imaginary/gen_regexps	h98-accept	pragma	reject	accept		Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+h98acc/nofib/real/anna	h98-accept	pragma	reject	reject		Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+h98acc/nofib/real/bspt	h98-accept	pragma	reject	accept		Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+h98acc/nofib/real/compress	h98-accept	pragma	reject	accept		Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+h98acc/nofib/real/fem	h98-accept	pragma	reject	accept		Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+h98acc/nofib/real/fluid	h98-accept	pragma	reject	accept		Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+h98acc/nofib/real/fulsom	h98-accept	pragma	reject	accept		Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+h98acc/nofib/real/gamteb	h98-accept	pragma	reject	accept		Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+h98acc/nofib/real/gg	h98-accept	pragma	reject	accept		Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+h98acc/nofib/real/grep	h98-accept	pragma	reject	accept		Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+h98acc/nofib/real/hidden	h98-accept	pragma	reject	reject		Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+h98acc/nofib/real/hpg	h98-accept	pragma	reject	reject		Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+h98acc/nofib/real/infer	h98-accept	pragma	reject	accept		Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+h98acc/nofib/real/lift	h98-accept	pragma	reject	reject		Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+h98acc/nofib/real/linear	h98-accept	pragma	reject	accept		Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+h98acc/nofib/real/parser	h98-accept	pragma	reject	accept		Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+h98acc/nofib/real/pic	h98-accept	pragma	reject	accept		Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+h98acc/nofib/real/prolog	h98-accept	pragma	reject	accept		Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+h98acc/nofib/real/reptile	h98-accept	pragma	reject	accept		Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+h98acc/nofib/real/rsa	h98-accept	pragma	reject	accept		Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+h98acc/nofib/real/symalg	h98-accept	pragma	reject	reject		Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+h98acc/nofib/real/veritas	h98-accept	pragma	reject	reject		Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int
+h98acc/nofib/spectral/calendar	h98-accept	lines	accept	accept		
+h98acc/nofib/spectral/knights	h98-accept	lines	accept	accept		
+h98acc/nofib/spectral/sorting	h98-accept	pragma	reject	accept		Variable not in scope: / (<$>) :: ([a0] -> Int) -> IO [String] -> IO Int

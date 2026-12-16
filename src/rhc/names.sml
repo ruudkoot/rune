@@ -1,11 +1,11 @@
 (* The names of a program (the haskell98 roadmap's M12): each group of
    RhcGraph's, dependencies first, solved for its exports and scopes by
-   HsModules at the fixpoint asked for (D29: `--names=least`, the default,
-   or `--names=greatest`), each of its modules renamed by HsRename, and
-   then resolved by HsFixity, with the fixities of every entity of the
-   program, which their modules declare, read after names and with no
-   iteration. Instances are not names: every one a module declares is
-   visible to the whole program, and `--dump-names` lists them.
+   HsModules at the least fixpoint (D29's A; the haskell2010 roadmap's D8),
+   each of its modules renamed by HsRename, and then resolved by HsFixity,
+   with the fixities of every entity of the program, which their modules
+   declare, read after names and with no iteration. Instances are not
+   names: every one a module declares is visible to the whole program, and
+   `--dump-names` lists them.
 
    `rhc --dump-names FILE...` prints what this finds, sorted, a line each:
 
@@ -36,10 +36,9 @@ struct
   fun entityText ({space, home, name} : Mo.entity) = spaceText space ^ home ^ " " ^ name
 
   (* What the groups of a graph leave for the groups after them: the
-     tables of every module's entities and fixities (and the entities as
-     added, the latest first), whether a file is the library's, and what
-     names and the checker have found so far. *)
-  type state = {defs : Mo.def M.map, universe : Mo.entity list list, fixities : (A.fixity * int) M.map,
+     tables of every module's entities and fixities, whether a file is the
+     library's, and what names and the checker have found so far. *)
+  type state = {defs : Mo.def M.map, fixities : (A.fixity * int) M.map,
                 library : bool M.map, exports : Mo.entity list M.map, scopes : Mo.scope M.map, diags : G.diag list,
                 modules : (G.node * A.module) list, derived : (string * string * A.decl list) list,
                 evidence : HsEvidence.table, types : HsInfer.env}
@@ -54,17 +53,22 @@ struct
   fun leavesOf (nodes : G.node list) =
     List.filter (fn (l, _) => List.exists (fn (n : G.node) => List.exists (fn (_, t) => t = RhcLibrary.identity l) (#imports n))
                                 nodes)
-      RhcLibrary.leaves
+      (RhcLibrary.leaves ())
 
   (* `extend (s, nodes)` is `s` with the entities and fixities of `nodes`,
      which follow its groups *)
   fun extend (s : state, nodes : G.node list) : state =
     let
-      val defs = List.concat (List.map (fn (n : G.node) => Mo.defs (#id n, #ast n)) nodes)
+      val defs = List.concat (List.map (fn (n : G.node) => Mo.defs (#id n, #language n, #ast n)) nodes)
+      val defTable = List.foldl (fn (d : Mo.def, t) => M.insert (t, Mo.key (#entity d), d)) (#defs s) defs
+      (* a fixity of a name the module defines as a type alone, a type
+         operator's (TypeOperators), is the type's: an entity's key *)
+      fun owner k =
+        if M.member (defTable, k) orelse not (String.isPrefix "v" k) then k
+        else let val t = "t" ^ String.extract (k, 1, NONE) in if M.member (defTable, t) then t else k end
     in
-      {defs = List.foldl (fn (d : Mo.def, t) => M.insert (t, Mo.key (#entity d), d)) (#defs s) defs,
-       universe = List.map #entity defs :: #universe s,
-       fixities = List.foldl (fn ((k, f), t) => M.insert (t, k, f)) (#fixities s)
+      {defs = defTable,
+       fixities = List.foldl (fn ((k, f), t) => M.insert (t, owner k, f)) (#fixities s)
                     (List.concat (List.map (fn (n : G.node) => HsRename.topFixities (#id n, #ast n)) nodes)),
        library = List.foldl (fn (n : G.node, t) => M.insert (t, #file n, #library n)) (#library s) nodes,
        exports = #exports s, scopes = #scopes s, diags = #diags s, modules = #modules s, derived = #derived s,
@@ -79,7 +83,6 @@ struct
     List.foldl
       (fn ({id, exports, defs, fixities, checked} : HsModIface.t, s : state) =>
          {defs = List.foldl (fn (d : Mo.def, t) => M.insert (t, Mo.key (#entity d), d)) (#defs s) defs,
-          universe = List.map #entity defs :: #universe s,
           fixities = List.foldl (fn ((k, f), t) => M.insert (t, k, f)) (#fixities s) fixities,
           library = #library s, exports = M.insert (#exports s, id, exports), scopes = #scopes s, diags = #diags s,
           modules = #modules s, derived = #derived s, evidence = #evidence s, types = HsInfer.extend (#types s, checked)})
@@ -93,7 +96,7 @@ struct
                        (leafEntities leaves)
     in
       {defs = List.foldl (fn (d : Mo.def, t) => M.insert (t, Mo.key (#entity d), d)) M.empty leafDefs,
-       universe = [List.map #entity leafDefs], fixities = M.empty, library = M.empty,
+       fixities = M.empty, library = M.empty,
        exports = List.foldl (fn ((l, names), m) =>
                                M.insert (m, RhcLibrary.identity l,
                                          List.map (fn n => {space = Mo.Value, home = RhcLibrary.identity l, name = n}) names))
@@ -146,18 +149,32 @@ struct
       1000000 * (1 + least)
     end
 
-  (* `groups (s, gs, fixpoint, check)`: each group of `gs` solved for its
-     exports and scopes, its modules renamed and resolved, and with
-     `check`, each group checked too, its types, classes and instances
-     (HsInfer, M13), under the setting of --cycle-default *)
-  fun groups (s : state, gs : G.node list list, fixpoint : Mo.fixpoint, check : HsInfer.cycleDefault option) : state =
+  (* `ofCycle (members, f)`: whether the group `members` has the feature
+     `f` of a cycle's own (the haskell2010 roadmap's D8, D10: its one
+     default, --cycle-default=scc), and the error where its modules differ
+     on it, said at the first module's header (E13's combination C2) *)
+  fun ofCycle (members : G.node list, f : HsLanguage.feature) : bool * (HsSource.span * string) list =
+    let
+      val ons = List.map (fn (n : G.node) => HsLanguage.has (#language n, f)) members
+      val on = List.all (fn b => b) ons
+    in
+      if on orelse List.all not ons then (on, [])
+      else
+        (false,
+         [(G.headerSpan (#ast (hd members)),
+           "the modules of a cycle, " ^ String.concatWith ", " (List.map #name members) ^ ", differ on " ^
+           HsLanguage.featureName f ^ ", which is the cycle's setting: a combination rhc cannot support (12.3)")])
+    end
+
+  (* `groups (s, gs, check)`: each group of `gs` solved for its exports
+     and scopes, its modules renamed and resolved, and with `check`, each
+     group checked too, its types, classes and instances (HsInfer, M13),
+     each binding under its module's language, a cycle's default by its
+     modules' agreement (ofCycle) *)
+  fun groups (s : state, gs : G.node list list, check : bool) : state =
     let
       val defTable = #defs s
       fun defOf k = M.find (defTable, k)
-      (* every entity, which the greatest fixpoint of exports starts from:
-         Mo.solve asks for it there alone, so that the least pays nothing
-         for it and the fixpoint is chosen in one place *)
-      fun universe () = List.concat (List.rev (#universe s))
       val fixTable = #fixities s
       fun isLibrary (span : HsSource.span) = getOpt (M.find (#library s, #file span), false)
       val exports = ref (#exports s)
@@ -169,34 +186,100 @@ struct
       val derivedOut = ref (#derived s)
       val evidence = #evidence s
       val types = ref (#types s)
-      (* the entity the Prelude exports under a name; Ix's Ix too *)
+      (* the entity the Prelude exports under a name; Ix's Ix too, and
+         Data.String's IsString and fromString (M22c); and PreludeRuntime's
+         primitives of a data type's tags, by which an enumeration's
+         instances are derived (D42), read as entities no program can
+         shadow *)
       fun prelude (space, name) =
         let
-          val from =
-            if List.exists (fn n => n = name) ["Ix", "range", "index", "inRange", "rangeSize"] then RhcLibrary.identity "Ix"
-            else RhcLibrary.identity "Prelude"
           val sp = if space = "t" then Mo.Type else Mo.Value
+          fun exported from = List.find (fn (e : Mo.entity) => #space e = sp andalso #name e = name) (exportsOf from)
         in
-          HsUsage.read (HsUsage.Standard {space = space, name = name});
-          Option.map Mo.key (List.find (fn (e : Mo.entity) => #space e = sp andalso #name e = name) (exportsOf from))
+          if space = "v" andalso (name = "con_tag" orelse name = "tag_con") then
+            let val found = Option.map Mo.key (exported (RhcLibrary.identity "PreludeRuntime"))
+            in Option.app (HsUsage.read o HsUsage.Entity) found; found end
+          else
+            let
+              val from =
+                if List.exists (fn n => n = name) ["Ix", "range", "index", "inRange", "rangeSize"]
+                then RhcLibrary.identity (RhcLibrary.roleModule "Ix")
+                else if name = "IsString" orelse name = "fromString"   (* OverloadedStrings' (M22c) *)
+                then RhcLibrary.identity "Data.String"
+                else RhcLibrary.identity (RhcLibrary.roleModule "Prelude")
+            in
+              HsUsage.read (HsUsage.Standard {space = space, name = name});
+              Option.map Mo.key (exported from)
+            end
         end
+      (* the fields of each constructor declared with fields, by its key
+         (RecordWildCards' `C {..}`): of the modules named before, by their
+         trees, and of those present by their interfaces, by the checker's
+         part of them *)
+      val recordFields : string list M.map ref =
+        ref (List.foldl (fn ((n : G.node, m), t) =>
+                           List.foldl (fn ((k, fs), t) => M.insert (t, k, fs)) t (Mo.recordFields (#id n, #language n, m)))
+               M.empty (#modules s))
+      val partsRead : unit M.map ref = ref M.empty
+      fun fieldsOf k =
+        case M.find (!recordFields, k) of
+          SOME fs => SOME fs
+        | NONE =>
+            let
+              val home = case CharVector.findi (fn (_, c) => c = #"\t") k of SOME (i, _) => String.substring (k, 1, i - 1) | NONE => ""
+              fun after key = case CharVector.findi (fn (_, c) => c = #"\t") key of SOME (i, _) => String.extract (key, i + 1, NONE) | NONE => key
+            in
+              if home = "" orelse M.member (!partsRead, home) then NONE
+              else
+                (partsRead := M.insert (!partsRead, home, ());
+                 List.app (fn (ck, {fields, ...}) =>
+                             if List.exists (fn f => f <> "") fields then recordFields := M.insert (!recordFields, ck, List.map after fields)
+                             else ())
+                   (#cons (HsInfer.part (!types, home)));
+                 M.find (!recordFields, k))
+            end
       fun group members =
         let
-          val units = List.map (fn (n : G.node) => {id = #id n, name = #name n, ast = #ast n, imports = #imports n}) members
-          val solved = Mo.solve {group = units, exportsOf = exportsOf, defOf = defOf, universe = universe,
-                                 fixpoint = fixpoint}
+          val units = List.map (fn (n : G.node) => {id = #id n, name = #name n, language = #language n, ast = #ast n,
+                                                     imports = #imports n}) members
+          val () = List.app (fn (n : G.node) =>
+                               List.app (fn (k, fs) => recordFields := M.insert (!recordFields, k, fs))
+                                 (Mo.recordFields (#id n, #language n, #ast n)))
+                     members
+          val (scc, cerrs) = ofCycle (members, HsLanguage.CycleDefaultScc)
+          val () = add cerrs
+          val solved = Mo.solve {group = units, exportsOf = exportsOf, defOf = defOf}
           val () = exports := M.foldl (fn (id, es, m) => M.insert (m, id, es)) (!exports) (#exports solved)
           val () = scopes := M.foldl (fn (id, sc, m) => M.insert (m, id, sc)) (!scopes) (#scopes solved)
           val () = add (#errors solved)
+          (* what the Prelude exports, where the module's language leaves
+             out its implicit import, which it imports with no name
+             (RhcGraph; NoImplicitPrelude): the renamer hints at
+             ImplicitPrelude of a name not in scope of these (D11) *)
+          fun withheld (n : G.node) =
+            let
+              val A.Module (_, {imports = written, ...}) = #ast n
+              fun prelude (A.Import (_, {module = A.Name (_, {name, ...}), ...})) = name = "Prelude"
+            in
+              if HsLanguage.has (#language n, HsLanguage.ImplicitPrelude) orelse List.exists prelude written then []
+              else case List.find (prelude o #1) (#imports n) of SOME (_, id) => exportsOf id | NONE => []
+            end
           fun one (n : G.node) =
             let
               val scope = getOpt (M.find (#scopes solved, #id n), M.empty)
-              val r = HsRename.rename {id = #id n, scope = scope, defOf = defOf} (#ast n)
+              val r = HsRename.rename {id = #id n, scope = scope, defOf = defOf, language = #language n, fieldsOf = fieldsOf,
+                                       withheld = withheld n}
+                        (#ast n)
               val () = add (#errors r)
+              (* a type operator's too, its own or a constructor's of its
+                 name, which shares it (TypeOperators) *)
               fun fixityOf ({qual, name} : A.qname) =
                 if qual = "" then
                   if name = ":" then SOME (A.Infixr, 5) else M.find (#localFixities r, name)
-                else M.find (fixTable, Mo.key {space = Mo.Value, home = qual, name = name})
+                else
+                  case M.find (fixTable, Mo.key {space = Mo.Value, home = qual, name = name}) of
+                    SOME f => SOME f
+                  | NONE => M.find (fixTable, Mo.key {space = Mo.Type, home = qual, name = name})
               val (m, errs) = HsFixity.resolve {fixityOf = fixityOf} (#module r)
             in
               add errs;
@@ -207,19 +290,30 @@ struct
           val failed = List.exists (fn d => not (#library d)) (!diags)
         in
           case (check, failed) of
-            (NONE, _) => ()
+            (false, _) => ()
           | (_, true) => ()
-          | (SOME cycleDefault, false) =>
+          | (true, false) =>
               let
                 val () = if List.all #library members then HsInfer.numberFrom (librarySlot members)
                          else HsInfer.numberFrom (programSlot members)
                 val resolved = List.filter (fn (n, _) => List.exists (fn (m : G.node) => #id m = #id n) members) (!out)
                 (* 5.4: an instance in scope where imports reach it *)
                 val () = HsInfer.setReaches RhcGraph.reaches
+                (* 8.4.2: a newtype's constructor in scope where a foreign
+                   declaration passes it, by the renamer's scopes *)
+                val () = HsInfer.setInScope (fn (m, k) =>
+                                               case M.find (!scopes, m) of
+                                                 SOME sc => M.foldl (fn (_, es, found) => found orelse List.exists (fn e => Mo.key e = k) es)
+                                                              false sc
+                                               | NONE => true)
                 val {env, errors, derived} =
-                  HsInfer.check {env = !types, cycleDefault = cycleDefault, prelude = prelude, evidence = evidence,
-                                 fixity = fn k => M.find (fixTable, k),
-                                 unit = List.map (fn (n : G.node, m) => {id = #id n, ast = m, library = #library n}) resolved}
+                  HsInfer.check {env = !types, cycleDefault = if scc then HsInfer.PerGroup else HsInfer.PerModule,
+                                 prelude = prelude, evidence = evidence, fixity = fn k => M.find (fixTable, k),
+                                 (* 4.3.4's standard classes: the program's library's (D20) *)
+                                 standard = fn cls => String.isPrefix ("t" ^ RhcLibrary.name () ^ ":") cls,
+                                 unit = List.map (fn (n : G.node, m) => {id = #id n, ast = m, library = #library n,
+                                                                         language = #language n})
+                                          resolved}
               in
                 types := env;
                 derivedOut := !derivedOut @ derived;
@@ -228,7 +322,7 @@ struct
         end
     in
       List.app group gs;
-      {defs = defTable, universe = #universe s, fixities = fixTable, library = #library s, exports = !exports,
+      {defs = defTable, fixities = fixTable, library = #library s, exports = !exports,
        scopes = !scopes, diags = !diags, modules = !out, derived = !derivedOut, evidence = evidence, types = !types}
     end
 
@@ -237,12 +331,11 @@ struct
     {modules = List.rev (#modules s), exports = #exports s, diags = #diags s,
      types = if checked then SOME (#types s) else NONE, evidence = #evidence s, derived = #derived s}
 
-  (* `run (g, fixpoint, check)`: with `check`, each group is checked too,
-     its types, classes and instances (HsInfer, M13), under the setting
-     of --cycle-default *)
-  fun run (g : G.graph, fixpoint : Mo.fixpoint, check : HsInfer.cycleDefault option) : result =
+  (* `run (g, check)`: with `check`, each group is checked too, its types,
+     classes and instances (HsInfer, M13), under its modules' languages *)
+  fun run (g : G.graph, check : bool) : result =
     let val nodes = List.concat (#groups g)
-    in result (groups (extend (initial (leavesOf nodes), nodes), #groups g, fixpoint, check), isSome check) end
+    in result (groups (extend (initial (leavesOf nodes), nodes), #groups g, check), check) end
 
   (* ---- --dump-names ---- *)
 
@@ -255,24 +348,32 @@ struct
       A.TCon (A.Name (_, q)) => SOME q
     | A.TApp (f, _) => headOf f
     | A.TParen t => headOf t
+    | A.TSig (t, _) => headOf t
     | A.TList _ => SOME {qual = "", name = "[]"}
     | A.TTuple ts => SOME {qual = "", name = "(" ^ CharVector.tabulate (length ts - 1, fn _ => #",") ^ ")"}
     | A.TFun _ => SOME {qual = "", name = "(->)"}
     | A.TVar _ => NONE
+    | A.TForall _ => NONE
 
   fun typeText ({qual, name} : A.qname) = "t" ^ qual ^ " " ^ name
 
   fun instances (n : G.node, A.Module (_, {decls, ...})) =
     let
       fun line (cls : A.qname, ty, how) = "INSTANCE\t" ^ #id n ^ "\t" ^ typeText cls ^ "\t" ^ ty ^ "\t" ^ how
+      fun heads ts = List.map (fn t => case headOf t of SOME q => typeText q | NONE => "?") ts
+      (* a derived instance's types: those its class is given before the
+         data type's (MultiParamTypeClasses), then the data type's *)
+      fun clauses (tq, ds) =
+        List.concat (List.map (fn A.Deriv (_, _, _, cs) =>
+                                 List.map (fn (A.Name (_, c), us) => line (c, String.concatWith " " (heads us @ [typeText tq]), "derived"))
+                                   cs)
+                       ds)
       fun one (A.D (_, x)) =
         case x of
-          A.DInstance (_, A.Name (_, cls), t, _) =>
-            [line (cls, case headOf t of SOME q => typeText q | NONE => "?", "written")]
-        | A.DData (_, A.Name (_, tq), _, _, SOME (A.Deriv (_, _, cs))) =>
-            List.map (fn A.Name (_, c) => line (c, typeText tq, "derived")) cs
-        | A.DNewtype (_, A.Name (_, tq), _, _, SOME (A.Deriv (_, _, cs))) =>
-            List.map (fn A.Name (_, c) => line (c, typeText tq, "derived")) cs
+          A.DInstance (_, _, A.Name (_, cls), ts, _) => [line (cls, String.concatWith " " (heads ts), "written")]
+        | A.DData (_, A.Name (_, tq), _, _, ds) => clauses (tq, ds)
+        | A.DNewtype (_, A.Name (_, tq), _, _, ds) => clauses (tq, ds)
+        | A.DDeriving (_, _, A.Name (_, cls), us, t) => [line (cls, String.concatWith " " (heads (us @ [t])), "derived")]
         | _ => []
     in
       List.concat (List.map one decls)
@@ -353,19 +454,20 @@ struct
                                   case (sort, HsInfer.valueScheme (env, Mo.key entity)) of
                                     (Mo.Var, SOME s) => SOME ("TYPE\t" ^ #id n ^ "\t" ^ #name entity ^ "\t" ^ HsTypes.showScheme s)
                                   | _ => NONE)
-                               (Mo.defs (#id n, #ast n)))
+                               (Mo.defs (#id n, #language n, #ast n)))
                  (#modules r))
           val idOfFile = List.foldl (fn (n : G.node, s) => M.insert (s, #file n, #id n)) M.empty (List.concat (#groups g))
           val programIds = List.mapPartial (fn (n : G.node, _) => if #library n then NONE else SOME (#id n)) (#modules r)
           val insts =
             List.mapPartial
-              (fn {cls = c, tycon, home, ctx, vars, derived, ...} : HsClasses.instance =>
+              (fn {cls = c, head = args, home, ctx, vars, derived, ...} : HsClasses.instance =>
                  if not (List.exists (fn m => m = home) programIds) then NONE
                  else
                    let
                      val names = List.tabulate (vars, fn k => HsTypes.TCon (str (Char.chr (97 + k))))
-                     val shown = List.map (fn {cls, ty} => HsTypes.showPred {cls = cls, ty = HsTypes.substGen (names, ty)}) ctx
-                     val head = HsTypes.showPred {cls = c, ty = HsTypes.apply (HsTypes.TCon tycon, names)}
+                     fun named t = HsTypes.substGen (names, t)
+                     val shown = List.map (HsTypes.showPred o HsTypes.mapPred named) ctx
+                     val head = HsTypes.showPred {cls = c, tys = List.map named args}
                    in
                      SOME ("INSTANCE\t" ^ home ^ "\t" ^
                            (case shown of [] => "" | [c] => c ^ " => " | cs => "(" ^ String.concatWith ", " cs ^ ") => ") ^

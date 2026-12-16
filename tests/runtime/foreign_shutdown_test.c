@@ -42,7 +42,7 @@ static void *late_thread(void *state) {
 }
 int main(int argc, char **argv) {
     if (argc != 2) return 2;
-    ForeignSystem system = {open_provider,sys_library_symbol,close_provider,sys_library_error,sys_foreign_capture};
+    ForeignSystem system = {open_provider,sys_library_symbol,close_provider,sys_library_error,sys_foreign_capture,sys_library_program};
     context = foreign_create(&system);
     CHECK(context != NULL && foreign_quarantined() == 0);
     ForeignType args[] = {FOREIGN_POINTER, FOREIGN_I32};

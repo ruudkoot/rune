@@ -173,6 +173,7 @@ but through the names it gives.
 | Annotation | What it does |
 |---|---|
 | `allowPrim` | the units may use `_prim` and `_overload` (the Basis Library's) |
+| `allowAddress` | the units may name the raw-address primitives with `_prim` (and `allowPrim`), which the elaborator refuses to every other unit: rhc's door for its Core interpreter alone, which no library under `lib/` takes ([raw addresses](ffi/addresses.md), *The interpreter's door*). A program's units alone take it (in a library's build file it is not read, as `allowPrim` is not), and it is in their cache keys; the editor's analysis does not read it, and marks the primitives there as refused |
 | `noWarnings` | their warnings are not printed |
 | `prelude` | the units define the language for what follows: what they leave, a fixity among it, is everyone's after them, and they need not be well-formed ([units.md](units.md), *Well-formed units*) |
 | `ascii`, `unicode` (or `unicode=utf8`), `unicode=latin1` | the mode the units are read in, over the command line's `--unicode[=ENC]`; the last such annotation in force wins ([units.md](units.md), *Source modes*) |

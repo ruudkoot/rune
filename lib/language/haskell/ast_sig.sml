@@ -13,7 +13,12 @@
 
    Patterns are read relaxed and checked after, so a sequence of patterns
    with operators, `PSeq`, holds constructor operators only, and `PJux`
-   never leaves the parser.
+   never leaves the parser but as the patterns of a `\cases` alternative.
+   The forms of the extensions a module asks for (the haskell2010
+   roadmap's M19) are nodes of their own, which the renamer rewrites to
+   the Report's forms (HsRename): no stage after it sees them. Those
+   that carry a type for the checker (M24's `forall`, a pattern's
+   signature, a type argument) stay, and every stage reads them.
 
    Area: Languages *)
 signature HS_AST =
@@ -53,6 +58,20 @@ sig
      or a constructor's, `:+` or `` `Cons` ``. *)
   datatype qop = VarOp of name | ConOp of name
 
+  (* A kind, written in a binder's signature or a type's under
+     KindSignatures, or a type's own under StandaloneKindSignatures. *)
+  datatype kind = K of ann * kind_
+  (* The forms of a kind: `*` under StarIsType, `k1 -> k2`, `(k)`, and a
+     name.
+
+     The renamer makes a name `KStar` where it is Data.Kind's `Type` and
+     refuses it otherwise: no stage after it sees one. *)
+  and kind_ =
+      KStar
+    | KFun of kind * kind
+    | KParen of kind
+    | KCon of name
+
   (* A type, a context among them, as written. *)
   datatype ty = T of ann * ty_
   (* The forms of a type. *)
@@ -64,6 +83,23 @@ sig
     | TList of ty                    (* `[t]` *)
     | TTuple of ty list              (* `(t1, ..., tn)` *)
     | TParen of ty                   (* `(t)` *)
+    | TSig of ty * kind              (* `(t :: k)` under KindSignatures: `t`, of the kind `k` *)
+    | TForall of name list * ty option * ty
+                                     (* `forall a b. context => t`, heading a signature's type (ExplicitForAll); a
+                                        signature that has one is `DSig (vs, NONE, T (_, TForall _))` *)
+    | TSeq of tyitem list            (* operands and operators before fixity (TypeOperators), which HsFixity makes
+                                        applications of the operators: no stage after it sees one *)
+  (* An item of a sequence of types: an operand, or an operator, a
+     constructor's (`ConOp`: a symbol, `+` or `:+:`, or `` `T` ``) or a type
+     variable's (`VarOp`: `` `a` ``). *)
+  and tyitem = TA of ty | TO of qop
+
+  (* A type variable a declaration's head binds: `a`, or under
+     KindSignatures `(a :: k)`, its parentheses and `::` the annotation's
+     tokens. *)
+  datatype binder =
+      Bare of name
+    | Kinded of ann * name * kind
 
   (* A pattern. *)
   datatype pat = P of ann * pat_
@@ -80,14 +116,23 @@ sig
     | PParen of pat                  (* `(p)` *)
     | PAs of name * pat              (* `x@p` *)
     | PLazy of pat                   (* `~p` *)
+    | PBang of pat                   (* `!p`, which forces its value before matching `p` (BangPatterns) *)
     | PNPlusK of name * lit          (* `n+k` *)
     | PSeq of patitem list           (* operands and constructor operators, before fixity *)
-    | PJux of pat list               (* juxtaposed patterns, between the parser's two stages only *)
+    | PJux of pat list               (* juxtaposed patterns: the parser's, and a `\cases` alternative's *)
+    | PPun                           (* a punned field's pattern, `f` of `C {f}`: the variable `f` (NamedFieldPuns) *)
+    | PRecWild                       (* the last field of `C {f1 = p1, ..}`, named `..`: each field not named the
+                                        variable of its name (RecordWildCards) *)
+    | PSig of pat * ty               (* `p :: t`, in parentheses or before `<-` (ScopedTypeVariables) *)
+    | PView of exp * pat             (* `e -> p`, in parentheses, a tuple's, a list's or a field's: e applied to
+                                        the value, its result matched against p (ViewPatterns) *)
+    | POr of pat list                (* `(p1; ...; pn)`, its parentheses its own: the first that matches, none
+                                        binding a variable (OrPatterns) *)
   (* An item of a sequence of patterns. *)
   and patitem = PA of pat | PO of qop
 
   (* An expression. *)
-  datatype exp = E of ann * exp_
+  and exp = E of ann * exp_
   (* The forms of an expression. *)
   and exp_ =
       EVar of name                   (* a variable, `(+)` among them *)
@@ -110,6 +155,18 @@ sig
     | ERecCon of name * (name * exp) list (* `C {f1 = e1, ...}` *)
     | ERecUpd of exp * (name * exp) list (* `e {f1 = e1, ...}` *)
     | ESig of exp * ty option * ty   (* `e :: context => t` *)
+    | ELamCase of alt list           (* `\case alts` (LambdaCase) *)
+    | ELamCases of alt list          (* `\cases alts`, each alternative's patterns a `PJux` (LambdaCase) *)
+    | ETupleSec of exp option list   (* `(e1, , e3)`, a missing component `NONE` (TupleSections) *)
+    | EParComp of exp * stmt list list (* `[e | quals1 | quals2 ...]` (ParallelListComp) *)
+    | EPostfixSec of exp * qop       (* `(e op)` that means `op e` (PostfixOperators) *)
+    | EPrefixNeg of exp              (* `-e` of an `aexp`, tighter than any operator (LexicalNegation) *)
+    | EPun                           (* a punned field's value, `f` of `C {f}`: the variable `f` (NamedFieldPuns) *)
+    | ERecWild                       (* the last field of `C {f1 = e1, ..}`, named `..`: each field not named the
+                                        variable of its name bound there (RecordWildCards) *)
+    | ETyApp of exp * ty option      (* `e @t`, a type argument, `NONE` for `@_` (TypeApplications) *)
+    | EMultiIf of guard list         (* `if | g1 -> e1 | g2 -> e2`, each guard's arrow `->` (MultiWayIf) *)
+    | EQualDo of string * stmt list  (* `M.do stmts`, the qualifier as written (QualifiedDo) *)
   (* An item of a sequence: an operand, an operator, or `-` as negation. *)
   and expitem = EA of exp | EO of qop | ENeg
   (* A statement of `do`, or a qualifier of a comprehension. *)
@@ -128,8 +185,10 @@ sig
   and rhs_ =
       Plain of exp * decl list option (* `= e where ds` *)
     | Guarded of guard list * decl list option (* `| g1 = e1 ... where ds` *)
-  (* A guard and its expression: `| g = e`. *)
-  and guard = Guard of ann * exp * exp
+  (* A guard and its expression: `| g = e`, the guard its qualifiers,
+     Haskell 2010's pattern guards (3.13): a boolean guard, Haskell 98's
+     only one, is a single `SExp`. *)
+  and guard = Guard of ann * stmt list * exp
   (* The left-hand side of a function's equation. *)
   and funlhs = F of ann * funlhs_
   (* The forms of a left-hand side. *)
@@ -142,29 +201,67 @@ sig
   (* The forms of a declaration. *)
   and decl_ =
       DSig of name list * ty option * ty (* `v1, ..., vn :: context => t` *)
+    | DDefaultSig of name list * ty option * ty (* `default v :: context => t` in a class (DefaultSignatures) *)
     | DFixity of fixity * lit option * qop list (* `infixl 6 +, -` *)
     | DFun of funlhs * rhs           (* an equation of a function *)
     | DPat of pat * rhs              (* a pattern binding, a variable's among them *)
-    | DType of name * name list * ty (* `type T a = t` *)
-    | DData of ty option * name * name list * constr list * deriv option (* `data` *)
-    | DNewtype of ty option * name * name list * constr * deriv option (* `newtype` *)
-    | DClass of ty option * name * name * decl list option (* `class context => C a where ds` *)
-    | DInstance of ty option * name * ty * decl list option (* `instance context => C t where ds` *)
+    | DType of name * binder list * ty (* `type T a = t` *)
+    | DKindSig of name list * kind   (* `type T1, ..., Tn :: k`, the kinds of types of the module
+                                        (StandaloneKindSignatures) *)
+    | DData of ty option * name * binder list * constr list * deriv list (* `data`, with its deriving clauses *)
+    | DNewtype of ty option * name * binder list * constr * deriv list (* `newtype`, with its deriving clauses *)
+    | DClass of ty option * name * (binder list * fundep list) * decl list option
+                                     (* `class context => C a where ds`; `C a b` under MultiParamTypeClasses,
+                                        and `C a b | a -> b` under FunctionalDependencies *)
+    | DInstance of overlap option * ty option * name * ty list * decl list option
+                                     (* `instance context => C t where ds`; `C t u` under MultiParamTypeClasses,
+                                        and a pragma of overlap after `instance` *)
     | DDefault of ty list            (* `default (t1, ..., tn)` *)
+    | DForeign of {export : bool, callconv : name, safety : name option, entity : lit option, var : name, ty : ty}
+                                     (* Haskell 2010's `foreign import callconv [safety] [entity] var :: ftype` and
+                                        `foreign export callconv [entity] var :: ftype` (8.4): the calling convention
+                                        and the safety as written, the entity a string *)
+    | DDeriving of strategy option * ty option * name * ty list * ty
+                                     (* `deriving [strategy] instance context => C t` (StandaloneDeriving); `C u t`
+                                        under MultiParamTypeClasses, the class's arguments before the type's *)
+
   (* The associativity of a fixity declaration. *)
   and fixity = Infix | Infixl | Infixr
+  (* The pragma of an instance that may overlap another: `{-# OVERLAPPABLE #-}`
+     and the rest, GHC's. *)
+  and overlap = Overlappable | Overlapping | Overlaps | Incoherent
+  (* A functional dependency of a class: `a1 ... ak -> b1 ... bm`, the
+     parameters that determine and those they determine. *)
+  and fundep = FunDep of name list * name list
   (* A constructor of `data` or `newtype`. *)
   and constr = C of ann * constr_
   (* The forms of a constructor. *)
   and constr_ =
-      CPlain of name * (bool * ty) list (* `K t1 ... tn`, each argument strict with `!` or not *)
-    | CInfix of (bool * ty) * name * (bool * ty) (* `t1 :+ t2` *)
+      CPlain of name * (strictness * ty) list (* `K t1 ... tn`, each argument with its mark *)
+    | CInfix of (strictness * ty) * name * (strictness * ty) (* `t1 :+ t2` *)
     | CRec of name * field list      (* `K {f1, f2 :: t, ...}` *)
+    | CEx of name list * ty option * constr (* M25: `forall a ... . context => K t ...`, existential *)
   (* The fields of a record constructor that one type has. *)
-  and field = Field of ann * name list * bool * ty
-  (* A `deriving` clause: whether its classes are in parentheses, and
-     them. *)
-  and deriv = Deriv of ann * bool * name list
+  and field = Field of ann * name list * strictness * ty
+  (* How a constructor's field is marked: `!t`, strict; `~t`, lazy; or
+     neither.
+
+     Only StrictData allows `~t`. A field marked neither is lazy, and strict
+     under StrictData, as the renamer makes it (HsRename). *)
+  and strictness = Strict | Lazy | Unmarked
+  (* How a `deriving` clause or declaration derives (DerivingStrategies).
+
+     By the Report's scheme and DeriveFunctor's (`stock`), as an instance
+     of no method of its own (`anyclass`), through the newtype's
+     representation (`newtype`), or as another type's instance of the same
+     representation (`via t`, DerivingVia). *)
+  and strategy = Stock | Newtype | Anyclass | Via of ty
+  (* A `deriving` clause: its strategy, if it names one, whether its
+     classes are in parentheses, and them.
+
+     Each class comes with the arguments it is given before the type's
+     (`deriving (C u)`, MultiParamTypeClasses). *)
+  and deriv = Deriv of ann * strategy option * bool * (name * ty list) list
 
   (* What an export or an import names. *)
   datatype entity = Ent of ann * entity_
@@ -210,4 +307,12 @@ sig
   val spanOfPat : pat -> HsSource.span
   val spanOfTy : ty -> HsSource.span
   val spanOfDecl : decl -> HsSource.span
+
+  (* `binderName b` is the type variable the binder `b` binds, bare or
+     with its kind. *)
+  val binderName : binder -> name
+
+  (* `binderKind b` is the kind the binder `b` writes, `SOME k` for
+     `(a :: k)`, and `NONE` for a bare `a`. *)
+  val binderKind : binder -> kind option
 end

@@ -1,0 +1,3 @@
+Main.hs:9:18: error: expected the end of the module, found `.`
+hint: `ExplicitForAll` would allow it: {-# LANGUAGE ExplicitForAll #-} or -XExplicitForAll
+status 1

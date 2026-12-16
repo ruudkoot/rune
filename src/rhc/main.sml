@@ -12,6 +12,10 @@ structure RhcMain =
 struct
   fun eprint s = TextIO.output (TextIO.stdErr, s)
 
+  (* a refusal of the command line's, the options' or the library's
+     (RhcLibrary.Usage): said, with where to read what rhc takes, status 1 *)
+  fun usage msg = (eprint ("rhc: " ^ msg ^ "\n" ^ "rhc --help says what rhc takes\n"); 1)
+
   (* a fault of the input, said already *)
   exception Failed
 
@@ -76,11 +80,13 @@ struct
                   check = Pass.checkAt ("read", 3) roundTrip, size = List.length} read ()
     end
 
-  (* CoreLint on what was read, a check of the input's, unless --lint=off *)
+  (* CoreLint on what was read, a check of the input's, unless --lint=off:
+     a check of its own, `corelint`, which --pass-stats counts *)
   fun lint (files : string list, p : Core.program) =
-    if not (Pass.linting' 0) then ()
-    else CoreLint.check p
-         handle CoreLint.Error msg => (eprint (String.concatWith ", " files ^ ": error: " ^ msg ^ "\n"); raise Failed)
+    Pass.checkAt ("corelint", 0)
+      (fn p => CoreLint.check p
+               handle CoreLint.Error msg => (eprint (String.concatWith ", " files ^ ": error: " ^ msg ^ "\n"); raise Failed))
+      p
 
   (* `-- ARG...`: what follows is the program's own, its arguments where rhc
      interprets it (getArgs: command_arg_count and command_arg), as runevm
@@ -105,6 +111,8 @@ struct
       val err = fn s => (TextIO.flushOut TextIO.stdOut; TextIO.output (TextIO.stdErr, s))
       (* the program's name, command_name's: the file read last (ruling 33) *)
       val () = case #readCore opts of [] => () | files => CorePrimSys.program := {name = List.last files, args = !programArgs}
+      (* the foreign calls' door to C (src/rhc/address.sml, D29) *)
+      val () = CorePrimFfi.openDoor RhcAddress.door
       val {outcome, ...} =
         Pass.stage {name = "interpret", showIn = NONE, show = fn _ => "", check = fn _ => (), size = fn _ => 0}
                    CoreInterp.run {program = p, steps = #steps opts, depth = #depth opts, out = out, err = err}
@@ -218,7 +226,7 @@ struct
         | SOME (u, _) =>
             #name u ^ " " ^ (case List.find (fn (x, _) => x = n) (printsOf u) of SOME (_, f) => f | NONE => "?")
             ^ (case List.find (fn (x, _) => x = n) (#abi u) of SOME (_, a) => " " ^ RhcUnits.abiName a | NONE => "")
-            ^ (case List.find (fn (t, _) => t = n) (#newtypes u) of SOME (_, b) => if b then " box" else " bare" | NONE => "")
+            ^ (case List.find (fn (t, _) => t = n) (#newtypes u) of SOME (_, l) => " " ^ RhcUnits.layoutName l | NONE => "")
       (* what p takes of the units before it, the latest first *)
       fun taken (earlier : RhcUnits.compiled list, p : Core.program) : Core.program =
         let
@@ -341,13 +349,19 @@ struct
   (* --match=report|sestoft: the order of a match (D34), and the options
      without it; where none is given, the level's, which `byLevel` sets once
      the options have set the level: Sestoft's trees at -O2 and above, the
-     Report's order at -O0 and -O1 (the owner's decision of 2026-11-15) *)
+     Report's order at -O0 and -O1 (the owner's decision of 2026-11-15).
+     --guards=tree|opaque: whether the trees test a clause's pattern guards
+     (the haskell2010 roadmap's D14, C), the last given *)
   fun matchOptions (args : string list) : string list * (unit -> unit) =
     let
       val (orders, rest) = List.partition (String.isPrefix "--match=") args
       val () = List.app (fn "--match=report" => HsMatch.order := HsMatch.Report
                           | "--match=sestoft" => HsMatch.order := HsMatch.Sestoft
                           | a => raise RhcOptions.Usage ("--match takes report or sestoft: " ^ a)) orders
+      val (guards, rest) = List.partition (String.isPrefix "--guards=") rest
+      val () = List.app (fn "--guards=tree" => HsMatch.guardTests := true
+                          | "--guards=opaque" => HsMatch.guardTests := false
+                          | a => raise RhcOptions.Usage ("--guards takes tree or opaque: " ^ a)) guards
       fun byLevel () =
         if null orders then HsMatch.order := (if !Pass.level >= 2 then HsMatch.Sestoft else HsMatch.Report) else ()
     in (rest, byLevel) end
@@ -366,7 +380,8 @@ struct
   fun memoFits (args : string list) : bool =
     null (!Pass.dumpAfter)
     andalso not (List.exists (fn a => List.exists (fn b => a = b) ["--desugar-only", "--desugar-units", "--canonical-core",
-                                                                    "--pass-stats", "--simplify-stats", "--no-cheap-eagerness"]
+                                                                    "--pass-stats", "--pass-stats=count", "--simplify-stats",
+                                                                    "--no-cheap-eagerness"]
                                       orelse List.exists (fn p => String.isPrefix p a) ["--eta=", "--fuel=", "--fault=", "--strictness="])
                    args)
 
@@ -435,7 +450,8 @@ struct
       Pass.finish (); status
     end
     end
-    handle RhcOptions.Usage msg => (eprint ("rhc: " ^ msg ^ "\n" ^ "rhc --help says what rhc takes\n"); 1)
+    handle RhcOptions.Usage msg => usage msg
+         | RhcLibrary.Usage msg => usage msg
          | Failed => 1
 
   (* the snapshot (D45's A, rulings 66 and 67): the store of the library
@@ -443,13 +459,17 @@ struct
      and compile, after those --layer names in units *)
   val snapshot : string option ref = ref NONE
 
-  (* --share DIR, where rhc's library is, and --snapshot DIR, which the
-     wrapper bin/rhc gives *)
+  (* --share DIR, where rhc's libraries are, and --snapshot DIR, which the
+     wrapper bin/rhc gives; and --language=EDITION, which selects the
+     library DIR/EDITION (the haskell2010 roadmap's D1), the last one given,
+     and which RhcSyntax reads as the edition every module starts from *)
   fun share args =
     case args of
       "--share" :: d :: rest => (RhcLibrary.share := SOME d; share rest)
     | "--snapshot" :: d :: rest => (snapshot := SOME d; share rest)
     | ["--share"] => raise RhcOptions.Usage "--share takes a directory"
+    | "--language=haskell98" :: rest => (RhcLibrary.select HsLanguage.Haskell98; "--language=haskell98" :: share rest)
+    | "--language=haskell2010" :: rest => (RhcLibrary.select HsLanguage.Haskell2010; "--language=haskell2010" :: share rest)
     | a :: rest => a :: share rest
     | [] => []
 
@@ -461,13 +481,64 @@ struct
     | a :: rest => a :: whole rest
     | [] => []
 
+  (* --foreign-library NAME, a library a static or `&` foreign import's
+     symbol is looked for in after the program's own namespace, by the name
+     the system opens it by; given again, in order (the haskell2010
+     roadmap's D27, G02). A unit's Core names them, so its configuration
+     in the store does (RhcDriver.extraOf) *)
+  fun foreignLibraries args =
+    case args of
+      "--foreign-library" :: l :: rest => (HsDsForeign.libraries := !HsDsForeign.libraries @ [l]; foreignLibraries rest)
+    | ["--foreign-library"] => raise RhcOptions.Usage "--foreign-library takes a library's name"
+    | a :: rest => a :: foreignLibraries rest
+    | [] => []
+
+  (* --ffi-profile=P, the C ABI of 2010's Foreign.C.Types and of
+     Foreign.Storable's pointers (the haskell2010 roadmap's M16b): native,
+     the host's, or one of Rune's targets; the last one given. No unit's
+     configuration names it: the text of the profile's ForeignProfile
+     keys the units that read it, and those alone (RhcLibrary.sources) *)
+  fun ffiProfile args =
+    case args of
+      a :: rest =>
+        if String.isPrefix "--ffi-profile=" a then
+          let val p = String.extract (a, size "--ffi-profile=", NONE)
+          in
+            if List.exists (fn n => n = p) RhcLibrary.profileNames then (RhcLibrary.profile := p; ffiProfile rest)
+            else raise RhcOptions.Usage ("--ffi-profile takes " ^ String.concatWith ", " RhcLibrary.profileNames ^ ": " ^ p)
+          end
+        else a :: ffiProfile rest
+    | [] => []
+
+  (* RHC_LANGUAGE, the edition of a command line that names none, as
+     RHC_STORE gives the store of one that names none
+     (RhcStoreConfig.storeFor; the haskell2010 roadmap's D3): `haskell98`
+     or `haskell2010` selects the library and the edition every module
+     starts from as --language= does, which wins over it; unset or empty,
+     rhc's own default, haskell2010 since G3 (M28). bin/rune-test's wrapper,
+     and those of the runner's other entries, set it to haskell98, so that
+     a job that names no language stays 98's under 2010's default *)
+  fun languageOfEnvironment () =
+    case OS.Process.getEnv "RHC_LANGUAGE" of
+      NONE => ()
+    | SOME "" => ()
+    | SOME "haskell98" => (RhcLibrary.select HsLanguage.Haskell98; RhcSyntax.edition := HsLanguage.Haskell98)
+    | SOME "haskell2010" => (RhcLibrary.select HsLanguage.Haskell2010; RhcSyntax.edition := HsLanguage.Haskell2010)
+    | SOME v => raise RhcOptions.Usage ("RHC_LANGUAGE takes haskell98 or haskell2010: " ^ v)
+
   fun run (args : string list) : int =
     let
+      val () = languageOfEnvironment ()
       val (args, ownArgs) = splitArgs args
       val () = programArgs := ownArgs
-      val args = whole (share args)
+      val args = ffiProfile (foreignLibraries (whole (share args)))
       val () = RhcSyntax.layers := (case !snapshot of SOME d => [d] | NONE => [])
     in
+    (* the modules a program may import of the library --language selects,
+       which make's snapshot imports *)
+    if List.filter (fn a => not (String.isPrefix "--language=" a)) args = ["--library-modules"] then
+      (List.app (fn m => print (m ^ "\n")) (RhcLibrary.modules ()); 0)
+    else
     case args of
       ["--identity"] => (print (Config.identity ^ "\n"); 0)
       (* the store DIR with the configurations of rhc's own identity alone:
@@ -547,7 +618,8 @@ struct
 
   fun main (_ : string, args : string list) : int =
     counted args
-    handle RhcOptions.Usage msg => (eprint ("rhc: " ^ msg ^ "\n" ^ "rhc --help says what rhc takes\n"); 1)
+    handle RhcOptions.Usage msg => usage msg
+         | RhcLibrary.Usage msg => usage msg
          | Failed => 1
          | Error.Bug msg => (eprint ("rhc: " ^ msg ^ "\n"); 1)
          | RhcStore.Damaged dir => (eprint ("rhc: error: the store " ^ dir ^ " holds a damaged entry, which rhc does not write: "

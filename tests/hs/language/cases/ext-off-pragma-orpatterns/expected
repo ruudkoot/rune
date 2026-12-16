@@ -1,0 +1,3 @@
+Main.hs:6:11: error: expected `,` or `)` in a pattern in parentheses, found `;`
+hint: `OrPatterns` would allow it: {-# LANGUAGE OrPatterns #-} or -XOrPatterns
+status 1

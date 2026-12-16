@@ -252,7 +252,7 @@ struct
     A.Rhs (noAnn,
       if chance (1, 3) then
         (* before an alternative's `->`, a guard's type would go on *)
-        A.Guarded (several (1, 2, fn () => A.Guard (noAnn, opExpWith (d, inAlt), exp d)), wheres d)
+        A.Guarded (several (1, 2, fn () => A.Guard (noAnn, [S (A.SExp (opExpWith (d, inAlt)))], exp d)), wheres d)
       else A.Plain (exp d, wheres d))
 
   and wheres d = if d > 0 andalso chance (1, 4) then SOME (decls (d - 1)) else NONE
@@ -293,24 +293,25 @@ struct
 
   fun constr d =
     let
-      fun strict () = if chance (1, 4) then (true, atype 1) else (false, atype 1)
+      fun strict () = if chance (1, 4) then (A.Strict, atype 1) else (A.Unmarked, atype 1)
     in
       A.C (noAnn,
         oneOf [(3, fn () => A.CPlain (if chance (1, 6) then plainName (pick conSyms) else plainName (pick conNames),
                                       several (0, 3, strict))),
-               (1, fn () => A.CInfix ((if chance (1, 4) then (true, atype 1) else (false, btype 1)),
+               (1, fn () => A.CInfix ((if chance (1, 4) then (A.Strict, atype 1) else (A.Unmarked, btype 1)),
                                       plainName (pick (conSyms @ ["K"])),
-                                      (if chance (1, 4) then (true, atype 1) else (false, btype 1)))),
+                                      (if chance (1, 4) then (A.Strict, atype 1) else (A.Unmarked, btype 1)))),
                (1, fn () => A.CRec (plainName (pick conNames),
                                     several (0, 2, fn () =>
                                       let val s = chance (1, 3)
-                                      in A.Field (noAnn, several (1, 2, var), s, if s then atype 1 else ty 2) end)))])
+                                      in A.Field (noAnn, several (1, 2, var), if s then A.Strict else A.Unmarked,
+                                                  if s then atype 1 else ty 2) end)))])
     end
 
   fun deriving () =
-    if chance (2, 3) then NONE
-    else if chance (1, 3) then SOME (A.Deriv (noAnn, false, [plainName (pick classes)]))
-    else SOME (A.Deriv (noAnn, true, several (0, 3, fn () => plainName (pick classes))))
+    if chance (2, 3) then []
+    else if chance (1, 3) then [A.Deriv (noAnn, NONE, false, [(plainName (pick classes), [])])]
+    else [A.Deriv (noAnn, NONE, true, several (0, 3, fn () => (plainName (pick classes), [])))]
 
   fun tyvars () = several (0, 2, tyvar)
 
@@ -325,7 +326,7 @@ struct
            (1, fn () => T (A.TTuple [T (A.TVar (plainName "a")), T (A.TVar (plainName "b"))]))]
 
   fun classDecl d =
-    D (A.DClass (context true, plainName "C", tyvar (),
+    D (A.DClass (context true, plainName "C", ([A.Bare (tyvar ())], []),
                  if chance (1, 3) then NONE
                  else SOME (several (0, 3, fn () =>
                    oneOf [(2, sigDecl), (1, fixityDecl),
@@ -333,7 +334,7 @@ struct
                           (1, fn () => D (A.DPat (P (A.PVar (var ())), rhs (d, false))))]))))
 
   fun instanceDecl d =
-    D (A.DInstance (context true, if chance (1, 5) then name ("M", "Eq") else plainName (pick classes), inst (),
+    D (A.DInstance (NONE, context true, if chance (1, 5) then name ("M", "Eq") else plainName (pick classes), [inst ()],
                     if chance (1, 3) then NONE
                     else SOME (several (0, 3, fn () =>
                       oneOf [(2, fn () => D (A.DFun (funlhs d, rhs (d, false)))),
@@ -341,12 +342,12 @@ struct
 
   fun topdecl d =
     oneOf [(6, fn () => decl d),
-           (1, fn () => D (A.DType (plainName (pick tyCons), tyvars (), ty 3))),
-           (2, fn () => D (A.DData (context false, plainName (pick tyCons), tyvars (), several (1, 3, fn () => constr d),
+           (1, fn () => D (A.DType (plainName (pick tyCons), List.map A.Bare (tyvars ()), ty 3))),
+           (2, fn () => D (A.DData (context false, plainName (pick tyCons), List.map A.Bare (tyvars ()), several (1, 3, fn () => constr d),
                                     deriving ()))),
-           (1, fn () => D (A.DNewtype (context false, plainName "N", tyvars (),
-                                       if chance (1, 2) then A.C (noAnn, A.CPlain (plainName "N", [(false, atype 1)]))
-                                       else A.C (noAnn, A.CRec (plainName "N", [A.Field (noAnn, [var ()], false, ty 2)])),
+           (1, fn () => D (A.DNewtype (context false, plainName "N", List.map A.Bare (tyvars ()),
+                                       if chance (1, 2) then A.C (noAnn, A.CPlain (plainName "N", [(A.Unmarked, atype 1)]))
+                                       else A.C (noAnn, A.CRec (plainName "N", [A.Field (noAnn, [var ()], A.Unmarked, ty 2)])),
                                        deriving ()))),
            (1, fn () => classDecl d),
            (1, fn () => instanceDecl d),

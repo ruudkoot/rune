@@ -546,8 +546,8 @@ struct
                SOME t => [t]
              | NONE => raise Syntax ("an undefined abbreviation " ^ n ^ where' ()))
         | LBRACE => let val t = ty () in eat RBRACE; [Ty.tuple [t]] end
-        (* a field's polymorphic type (Ty.Forall), which no type name
-           followed by [ is *)
+        (* a polymorphic type (Ty.Forall), which no type name followed
+           by [ is *)
         | LP =>
             if peek () = SOME ARROW then (ignore (next ()); eat RP; [arrowNamed []])
             else if peek () = SOME LAZYARROW then (ignore (next ()); eat RP; [lazyArrowNamed []])

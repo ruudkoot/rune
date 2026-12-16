@@ -8,9 +8,11 @@ struct
   fun join (a : span, b : span) : span =
     {file = #file a, start = Int.min (#start a, #start b), stop = Int.max (#stop a, #stop b)}
 
-  type text = {file : string, bytes : string, lines : int vector}
+  (* where each line starts, and each line's number where a preprocessor
+     moved lines (none where it did not: line k is line k + 1) *)
+  type text = {file : string, bytes : string, lines : int vector, numbers : int vector}
 
-  fun text {file, bytes} : text =
+  fun preprocessed {file, bytes, lines = numbers} : text =
     let
       val n = size bytes
       fun go (i, acc) =
@@ -18,8 +20,10 @@ struct
         else if String.sub (bytes, i) = #"\n" then go (i + 1, (i + 1) :: acc)
         else go (i + 1, acc)
     in
-      {file = file, bytes = bytes, lines = go (0, [0])}
+      {file = file, bytes = bytes, lines = go (0, [0]), numbers = numbers}
     end
+
+  fun text {file, bytes} = preprocessed {file = file, bytes = bytes, lines = Vector.fromList []}
 
   fun file (t : text) = #file t
   fun bytes (t : text) = #bytes t
@@ -39,7 +43,7 @@ struct
       go (from, 0)
     end
 
-  fun position ({bytes, lines, ...} : text, offset) =
+  fun position ({bytes, lines, numbers, ...} : text, offset) =
     let
       val offset = Int.max (0, Int.min (offset, size bytes))
       (* the last line that starts at or before offset *)
@@ -49,8 +53,10 @@ struct
           let val mid = (lo + hi + 1) div 2
           in if Vector.sub (lines, mid) <= offset then search (mid, hi) else search (lo, mid - 1) end
       val line = search (0, Vector.length lines - 1)
+      val n = Vector.length numbers
     in
-      {line = line + 1, column = characters (bytes, Vector.sub (lines, line), offset) + 1}
+      {line = if n = 0 then line + 1 else Vector.sub (numbers, Int.min (line, n - 1)),
+       column = characters (bytes, Vector.sub (lines, line), offset) + 1}
     end
 
   exception Error of span * string

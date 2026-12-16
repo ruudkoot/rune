@@ -1,0 +1,6 @@
+1
+(0,2)
+a wildcard forces nothing
+3
+rhc: bottom: ErrorCall: Prelude.undefined
+status 1

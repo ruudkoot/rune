@@ -1,0 +1,2 @@
+Main.hs:6:6: error: the type variable `b` is not in scope: a signature with `forall` binds every variable it names but those in scope (ExplicitForAll)
+status 1

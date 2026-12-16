@@ -1,12 +1,12 @@
 # signature HS_LAYOUT
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; **HS_LAYOUT**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **HS_LAYOUT**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 13 of 13 entries documented |
+| Documentation | 16 of 16 entries documented |
 | Tests | not listed |
 | Source | [lib/language/haskell/layout\_sig.sml](../../../../../lib/language/haskell/layout_sig.sml) |
 
@@ -34,7 +34,8 @@ The equations and where they are kept:
 - `{n}` with `n > m`, `n > 0`, and otherwise: a token after `let`,
   `where`, `do` or `of` that is not `{`, and the first of a module that
   is neither `{` nor `module`; an empty block makes the next token's
-  `{n}` an `<n>`;
+  `{n}` an `<n>`. Under LambdaCase, the `case` of `\case` and the
+  `cases` of `\cases` open a block too, as GHC's layout opens one;
 - `}` with an explicit context on top, `{`, and the end of the input:
   [`advance`](#val-advance);
 - `t` with an implicit context on top and `parse-error(t)`:
@@ -44,7 +45,11 @@ It makes two readings of the roadmap's evidence (`results/E9/readings.md`):
 R2, an explicit `}` may close an implicit block, as section 2.7 reads,
 where 9.3's Note 3 alone would refuse it; and R3, a block opens only
 at a column strictly greater than the enclosing one, so that a `do`
-at the column of its context is empty.
+at the column of its context is empty; but under
+NondecreasingIndentation a `do` block opens at the column of the
+block around it too (`n >= m`), as GHC's layout does for `do`
+(new\_layout\_context, in GHC's GHC/Parser/Lexer.x), and no other
+block.
 
 There is one stream at a time: [`start`](#val-start) begins it, and the parser reads
 and moves it.
@@ -54,14 +59,17 @@ and moves it.
 <pre>
 signature HS_LAYOUT =
 sig
-  val <a href="#val-start">start</a> : string * HsToken.item vector -&gt; unit
+  val <a href="#val-start">start</a> : string * HsToken.item vector * HsLanguage.t -&gt; unit
   val <a href="#val-current">current</a> : HsToken.token ref
   val <a href="#val-here">here</a> : unit -&gt; HsSource.span
   val <a href="#val-currentstart">currentStart</a> : unit -&gt; int
   val <a href="#val-trivia">trivia</a> : unit -&gt; HsToken.trivium list
   val <a href="#val-laststop">lastStop</a> : unit -&gt; int
+  val <a href="#val-nexttight">nextTight</a> : unit -&gt; bool
   val <a href="#val-advance">advance</a> : unit -&gt; unit
   val <a href="#val-closeimplicit">closeImplicit</a> : unit -&gt; bool
+  val <a href="#val-openif">openIf</a> : unit -&gt; unit
+  val <a href="#val-closeif">closeIf</a> : unit -&gt; bool
   val <a href="#val-peek">peek</a> : int -&gt; HsToken.token
   type <a href="#type-mark">mark</a>
   val <a href="#val-save">save</a> : unit -&gt; mark
@@ -73,11 +81,12 @@ end
 ### <a name="val-start"></a>`start`
 
 ```sml
-val start : string * HsToken.item vector -> unit
+val start : string * HsToken.item vector * HsLanguage.t -> unit
 ```
 
-`start (file, tokens)` begins the stream of the tokens of the file
-`file`, laid out, and reads its first token.
+`start (file, tokens, language)` begins the stream of the tokens of
+the file `file`, laid out under the module's language `language`,
+and reads its first token.
 
 ### <a name="val-current"></a>`current`
 
@@ -122,6 +131,17 @@ val lastStop : unit -> int
 `lastStop ()` is where the last written token that [`advance`](#val-advance) passed
 ends: 0 before the first.
 
+### <a name="val-nexttight"></a>`nextTight`
+
+```sml
+val nextTight : unit -> bool
+```
+
+`nextTight ()` is whether the next written token begins where the
+current one ends (TypeApplications' `@t`).
+
+No space and no comment stands between them.
+
 ### <a name="val-advance"></a>`advance`
 
 ```sml
@@ -145,6 +165,29 @@ parser can go no further with the current token in its block.
 Where that block is implicit it is closed and the result is `true`;
 where it is explicit, or there is none, nothing changes and the
 result is `false`.
+
+### <a name="val-openif"></a>`openIf`
+
+```sml
+val openIf : unit -> unit
+```
+
+`openIf ()` opens the context of a multi-way `if`'s guards at the `|`
+after the current `if` (MultiWayIf, GHC's layout\_if).
+
+A line at its column goes on with the guard before it, with no `;`.
+Where the `|` is at or left of the context it is in, none opens.
+
+### <a name="val-closeif"></a>`closeIf`
+
+```sml
+val closeIf : unit -> bool
+```
+
+`closeIf ()` closes the context of a multi-way `if`'s guards where it
+is on top, and is whether it did (MultiWayIf).
+
+It is [`closeImplicit`](#val-closeimplicit) for that context alone.
 
 ### <a name="val-peek"></a>`peek`
 

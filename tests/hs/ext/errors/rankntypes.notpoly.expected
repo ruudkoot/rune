@@ -1,0 +1,1 @@
+an argument of `both` in `main`: the type `a -> a` does not match `Bool -> Bool`, for `a` is not `Bool`

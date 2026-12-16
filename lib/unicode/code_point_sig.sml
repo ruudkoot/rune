@@ -1,5 +1,5 @@
-(* Code points: the general category of each, and its simple case
-   mappings, by the Unicode Character Database.
+(* Code points: the general category of each, its simple case mappings,
+   and whether it is white space, by the Unicode Character Database.
 
    The general category sorts every code point into one of 30 categories,
    each in one of seven classes: letters, marks, numbers, punctuation,
@@ -15,6 +15,9 @@
    are not here; nor is case folding. The simple mappings are not
    inverses of each other: `toLower 0x130` is `0x69`, i, whose uppercase
    is I and not İ.
+
+   White space is the property White_Space, which PropList.txt gives: the
+   characters Unicode defines as white space, whatever their category.
 
    The data is that of the version `version`, and changes with it: a code
    point unassigned today may be a letter in a later version.
@@ -144,4 +147,25 @@ sig
 
      Example: `toTitle 0x1C6 = 0x1C5 andalso toTitle 0x61 = 0x41 andalso toTitle 0x10D0 = 0x10D0` *)
   val toTitle : int -> int
+
+  (* ---- White space ---- *)
+
+  (* `isWhiteSpace c` is the property White_Space of the code point `c`:
+     whether Unicode defines it as white space; false for an integer that
+     is no code point.
+
+     At 18.0.0 those are the space separators (Zs), the line separator
+     U+2028 (Zl), the paragraph separator U+2029 (Zp), and six controls:
+     tab, line feed, vertical tab, form feed, carriage return and next line,
+     U+0085. The zero width space U+200B, a format character (Cf), is not
+     white space.
+
+     A binary search over ranges, built at the first use.
+
+     Example: `isWhiteSpace 0x20 andalso isWhiteSpace 0x9 andalso isWhiteSpace 0xA0 andalso isWhiteSpace 0x3000`
+
+     Example: `isWhiteSpace 0x85 andalso isWhiteSpace 0x2028 andalso isWhiteSpace 0x2029`, next line and the two separators
+
+     Example: `not (isWhiteSpace 0x200B) andalso not (isWhiteSpace 0x41) andalso not (isWhiteSpace ~1)` *)
+  val isWhiteSpace : int -> bool
 end

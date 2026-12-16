@@ -663,6 +663,11 @@ typedef struct VM {
        LEN_ESCAPE, which the walk takes when nothing else waits (runtime.c) */
     struct EqTail *eq_tails;
     size_t eq_ntails, eq_tails_cap;
+    /* a primitive of the address family ran (runtime/address_prim.h): the
+       heap may hold native addresses, which no image carries, so save,
+       restore and fork refuse from then on (image.c); last, so that no
+       field before moves */
+    int addresses_used;
 } VM;
 
 /* Whether p points into the room objects are made in (alloc). Young and
@@ -769,6 +774,10 @@ void heap_log_open(VM *vm, const char *path);
 void heap_log_close(VM *vm);
 /* --gc-verify: what of the heap does not hold, and where, or NULL (docs/runtime.md, *Watching it*) */
 const char *heap_check(VM *vm, const void **at);
+/* what of the VM's own memory, a chunk of the heap, the value stack or the
+   frames, length bytes at at overlap, or NULL (runtime/gc/check.c; the
+   raw-address family's guard, runtime/address_prim.h) */
+const char *heap_overlap(const VM *vm, uintptr_t at, uint64_t length);
 /* The handles (VM.handles): a value kept for C across collections. */
 size_t vm_handle_new(VM *vm, Value v);            /* a handle for the value */
 Value vm_handle_get(const VM *vm, size_t h);      /* the value, where it is now */

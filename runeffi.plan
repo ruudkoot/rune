@@ -309,7 +309,7 @@ end
 provenance
   input runeffi.build 3b2f96f732a39540b7e65eb7c80adf4b2cf72a550a3ba188bf59b5122adb11bd
   input lib/collections/library.build a494abcab84a2405a3942c85cbbc99729b0159f846fce088b55b84982106d07c
-  input lib/unicode/library.build 448ee85ad415928c28983a3f6b0de9d5af757e544e325035ae98c4318ad819a6
+  input lib/unicode/library.build 597631d855c1a46841d0147573ce25ab7dd960b4d685c80b423723e767c04637
   input lib/pretty/library.build 6d72921bdcce36b0b9809383df9f8931d48509635503621899581d94519f2b8f
   input lib/regex/library.build 42980d3555a02be625d3bbf1e18791f676680c7abb6b5efd3f978993ecdb035b
   input lib/json/library.build 89a23db43fafdd4083211d91d7555aea0d2dc357963cb08de9c2959d3f2e3cd1

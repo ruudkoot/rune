@@ -1,0 +1,3 @@
+Main.hs:7:21: error: expected the end of the module, found `@`
+hint: `TypeApplications` would allow it: {-# LANGUAGE TypeApplications #-} or -XTypeApplications
+status 1

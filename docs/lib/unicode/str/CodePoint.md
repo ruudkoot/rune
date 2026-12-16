@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`CODE_POINT`](../sig/CODE_POINT.md) |
 | Status | required |
-| Members | 10 |
+| Members | 11 |
 | Tests | not listed |
 | Source | [lib/unicode/code\_point.sml](../../../../lib/unicode/code_point.sml) |
 
@@ -27,6 +27,7 @@ What each means is on [`CODE_POINT`](../sig/CODE_POINT.md); the types are this s
 | val | [`abbreviation`](../sig/CODE_POINT.md#val-abbreviation) | `category -> string` |
 | val | [`category`](../sig/CODE_POINT.md#val-category) | `int -> category` |
 | val | [`fromAbbreviation`](../sig/CODE_POINT.md#val-fromabbreviation) | `string -> category option` |
+| val | [`isWhiteSpace`](../sig/CODE_POINT.md#val-iswhitespace) | `int -> bool` |
 | val | [`major`](../sig/CODE_POINT.md#val-major) | `category -> major` |
 | val | [`toLower`](../sig/CODE_POINT.md#val-tolower) | `int -> int` |
 | val | [`toTitle`](../sig/CODE_POINT.md#val-totitle) | `int -> int` |

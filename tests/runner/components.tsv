@@ -148,10 +148,13 @@ rhc.build	rhc
 rhc.plan	rhc
 src/rhc/*	rhc
 lib/language/haskell/*	rhc
+lib/language/cpp/*	rhc
 share/rhc/*	rhc
 src/main/rhc-main.sml	rhc
 tests/hs/*	rhc
+tests/hs2010/*	rhc
 tests/lib/language/haskell/*	rhc
+tests/lib/language/cpp/*	rhc
 examples/hello.hs	rhc
 tests/runner/hs*	rhc
 rprolog.build	rprolog

@@ -50,7 +50,8 @@ struct
     | main ("xml-entities"::args)=GenerateFixtures.xmlEntities args
     | main ("regex-unicode"::args)=GenerateFixtures.regexUnicode args
     | main ("digest-vectors"::args)=GenerateFixtures.digest args
-    | main _=raise MeasureCommon.Usage "rune-generate perf|adt|fxp|entities|xml-entities|regex-unicode|digest-vectors [ARGS]"
+    | main ("hs2010-programs"::args)=GenerateHs2010.main args
+    | main _=raise MeasureCommon.Usage "rune-generate perf|adt|fxp|entities|xml-entities|regex-unicode|digest-vectors|hs2010-programs [ARGS]"
 end
 val ()=let val status=GenerateMain.main (CommandLine.arguments ())
        in if status=0 then () else Posix.Process.exit (Word8.fromInt status) end

@@ -6,8 +6,9 @@
 
    They are Rune's primitives where Mid has one of the same name, and do
    what it does: `int_add` raises `Overflow` past `Int`'s range, as
-   `Int.+` does, and a division by zero raises `Div`. Core to Mid lowers
-   each; the Core interpreter runs each (CoreInterp).
+   `Int.+` does, `int_add_wrap` gives the sum modulo 2^63, as Mid's
+   `int_add_wrap` does, and a division by zero raises `Div`. Core to Mid
+   lowers each; the Core interpreter runs each (CoreInterp).
 
    Area: Languages *)
 signature CORE_PRIM =
@@ -20,6 +21,23 @@ sig
      - on `Int`: `int_add`, `int_sub`, `int_mul`, `int_quot`, `int_rem`,
        `int_div`, `int_mod`, `int_neg`, and the comparisons `int_eq`,
        `int_ne`, `int_lt`, `int_le`, `int_gt`, `int_ge`;
+     - on `Int` modulo 2^63, its 63 bits in two's complement, which the
+       Prelude's `Int` is over (the haskell2010 roadmap's D21 and D22):
+       `int_add_wrap`, `int_sub_wrap`, `int_mul_wrap`, `int_quot_wrap`,
+       `int_div_wrap`, `int_neg_wrap`, `int_abs_wrap` and
+       `integer_to_int_wrap`, none raising `Overflow`; and the bits,
+       `int_andb`, `int_orb`, `int_xorb`, `int_notb`, `int_lsl`, `int_lsr`
+       and `int_asr`;
+     - on `Word`, Mid's 63-bit word, and `Word64`, Mid's Word64.word,
+       modulo 2^63 and 2^64 (the haskell2010 roadmap's D22): `word_add`,
+       `word_sub`, `word_mul`, `word_div`, `word_mod` (unsigned),
+       `word_andb`, `word_orb`, `word_xorb`, `word_neg`, `word_notb`,
+       `word_eq` to `word_ge`, `word_lsl`, `word_lsr`, `word_from_int`
+       and `word_to_int_x`; `word64_add` to `word64_ge` the same, and
+       `word64_lsl`, `word64_lsr`, `word64_asr` (a count a Word),
+       `word64_from_int`, `word64_to_int`, `word64_to_int_x`; and of a
+       Word64's bits read signed, Data.Int's Int64, `int64_lt` to
+       `int64_ge`, `int64_quot`, `int64_rem`, `int64_div` and `int64_mod`;
      - on `Integer`: the same, `integer_add` to `integer_ge`, and
        `integer_from_int`, `integer_to_int`;
      - on `Char`: `char_ord`, `char_chr`, and `char_eq` to `char_ge`;
@@ -46,6 +64,15 @@ sig
      - on `Arr a`, an array of cells each holding a value, unforced, as
        `Ref a` does one: `arr_new`, `arr_set`, `arr_read`, `arr_get`,
        `arr_size`;
+     - on a data type, an enumeration's tags, by which rhc derives its Eq,
+       Ord, Enum and Ix (the haskell2010 roadmap's D42): `con_tag`, the
+       position of a value's constructor among its type's, from 0, Mid's
+       `tag`; and `tag_con`, the constructor at a position, of a type whose
+       constructors take no field, a table of them in Mid;
+     - `stable_cast`, a value as one of another type, unchanged, Mid's
+       `unsafe_cast`: Foreign.StablePtr's table holds each value in a box
+       at `()`'s type, and gives it back at its own (the haskell2010
+       roadmap's D30, M16);
      - I/O: `print_str`, `print_err`, `exit`; the handles of files, 0 to 2
        standard input, output and error, `h_open`, `h_close`, `h_read`,
        `h_write`, `h_flush`, `h_error`; `interleave`, which defers an
@@ -62,13 +89,28 @@ sig
   (* `find name` is the primitive called `name`, if there is one. *)
   val find : string -> prim option
 
+  (* `wrap i` is the Int of `i` modulo 2^63: its low bits in two's
+     complement, as `integer_to_int_wrap` gives them. *)
+  val wrap : IntInf.int -> int
+
+  (* `intWrapping name` is what the primitive `name` of Int modulo 2^63, or
+     of its bits, gives of two Ints.
+
+     The second is ignored by a primitive of one, `int_neg_wrap`,
+     `int_abs_wrap` and `int_notb`. It is what the Core interpreter runs and
+     constant folding folds, as Mid's primitives of the same names do: a
+     shift's count of 63 or more, or a negative one, shifts every bit out,
+     and a division by 0 raises Div. NONE for any other primitive. *)
+  val intWrapping : string -> (int * int -> int) option
+
   (* `families` is the families of primitives (CORE_PRIM_FAMILY), each of a
      file of its own.
 
      `prims` lists their primitives after its own: the IO library's
      handles and the system's errors (CorePrimIo), and the operating
      system's file system, process, clock and randomness, which Directory,
-     System, Time, CPUTime and Random read (CorePrimSys). *)
+     System, Time, CPUTime and Random read (CorePrimSys), and Haskell
+     2010's foreign calls (CorePrimFfi). *)
   val families : CorePrimFamily.family list
 
   (* `familyOf name` is the family of the primitive called `name` and the

@@ -1,0 +1,1 @@
+where a default signature has the method's type, `a -> [Char]`, with a context of its own

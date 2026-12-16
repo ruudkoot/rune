@@ -1,0 +1,2 @@
+Main.hs:2:14: error: Safe Haskell's `Unsafe` after `Trustworthy`, two modes that exclude each other: a combination rhc cannot support (12.3)
+status 1

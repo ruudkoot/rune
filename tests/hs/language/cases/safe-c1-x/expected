@@ -1,0 +1,3 @@
+rhc: -XTrustworthy: Safe Haskell's `Trustworthy` after `Unsafe`, two modes that exclude each other: a combination rhc cannot support (12.3)
+rhc --help says what rhc takes
+status 1

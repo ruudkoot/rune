@@ -32,8 +32,8 @@ struct
           "literate.sml", "(if prev = Commentary then", "(if false then",
           ["hs/errors/register/lit.bird.adjacent.after"]),
      one ("HY01", "layout", "a block whose first lexeme is at its enclosing context's column opens, not {} (9.3, L's n > m)",
-          "layout.sml", "m :: _ => if n > m then openBlock () else emptyBlock ()",
-          "m :: _ => if n >= m then openBlock () else emptyBlock ()",
+          "layout.sml", "m :: _ => if n > colOf m then openBlock () else emptyBlock ()",
+          "m :: _ => if n >= colOf m then openBlock () else emptyBlock ()",
           ["hs/accept/lay.informal.empty"]),
      one ("HY02", "layout", "an explicit { opens no context of its own: layout goes on inside braces (9.3, Note 3)",
           "layout.sml", "T.LBRACE => ctx := 0 :: !ctx", "T.LBRACE => ()",
@@ -69,32 +69,38 @@ struct
           "if false then fail (l, \"a word of the syntax where a name is wanted: \"",
           ["hs/core/text-keyword"]),
      one ("HD01", "deriving", "a derived instance's context leaves out its data type's own context (4.3.3)",
-          "infer.sml", "simplify (dataCtx @ List.concat", "simplify (List.concat",
+          "infer.sml", "val ctx = simplify (dataCtx @ List.concat", "val ctx = simplify (List.concat",
           ["hs/types/derive/module"]),
      one ("HD02", "deriving", "a derived instance's context too wide: each parameter's, not the fields' types' (10.1)",
-          "infer.sml", "reduce h {cls = cls, ty = f}) fields)", "reduce h {cls = cls, ty = f}) (fields @ List.tabulate (vars, T.TGen)))",
+          "infer.sml", "else List.map (fn f => {cls = cls, tys = [f]}) fields",
+          "else List.map (fn f => {cls = cls, tys = [f]}) (fields @ List.filter (fn T.TGen _ => true | _ => false) (List.concat (List.map gensOf head)))",
           ["hs/types/derive/module"]),
      (* the roadmap's seeds for types and classes (M16), in F's checker, each
         seen by HsLint's second inference or its replay, as M16's done-when
         asks (H's hs/hslint/dump jobs, which run the checker at level 2) *)
      one ("HK01", "checker", "Rule 1 off: a restricted group's constrained variables are generalised (4.5.5)",
-          "infer.sml", "val restricted = List.exists (fn PatB _ => true | _ => false) bs", "val restricted = false",
+          "infer.sml", "val restricted = isSome restrictedBy", "val restricted = false",
           ["hs/hslint/dump/restricted", "hs/hslint/dump/simple", "hs/types/defaults/module"]),
      one ("HK02", "checker", "Rule 2 by group: what a group leaves open is defaulted at its end, not the module's (4.5.5, R20)",
           "infer.sml", "      wanted := deferred @ savedW\n    end", "      (defaultAll (deferred, \" by group\"); wanted := savedW)\n    end",
           ["hs/hslint/dump/rule2", "hs/types/rule2/module"]),
      one ("HK03", "checker", "defaulting without a numeric class: an ambiguity of standard classes alone is defaulted (4.3.4, R22)",
-          "infer.sml", "if not simple orelse not (List.exists isNumeric classes) orelse not (List.all isStandard classes) then false",
+          "infer.sml", "if not simple orelse not (List.exists numeric classes) orelse not (List.all isStandard classes) then false",
           "if not simple orelse not (List.all isStandard classes) then false",
           ["hs/hslint/dump/ambiguous"]),
+     (* since M22 the checker finds a superclass's dictionary itself
+        (throughSupers), not by HsClasses.superPath, which the desugarer
+        alone takes now *)
      one ("HK04", "checker", "a superclass path wrong: the path to a superclass drops its steps (4.3.1)",
-          "classes.sml", "| (d, NONE) => Option.map (fn p => c :: p) (superPath (env, d, s)))",
-          "| (d, NONE) => Option.map (fn p => p) (superPath (env, d, s)))",
+          "infer.sml", "case throughSupers (p, (q, ISuper (d, #cls g, s))) of", "case throughSupers (p, (q, d)) of",
           ["hs/hslint/dump/dicts"]),
      one ("HK05", "checker", "a method slot swapped: a class's methods reversed, and its dictionary's slots with them (D31)",
-          "infer.sml", "methods = List.map #1 methods, kind = kind,", "methods = List.rev (List.map #1 methods), kind = kind,",
+          "infer.sml", "methods = List.map #1 methods, kinds = kinds,", "methods = List.rev (List.map #1 methods), kinds = kinds,",
           ["hs/hslint/dump/dicts"]),
-     one ("HD03", "deriving", "a derived Ord's and Ix's constructor positions are bare literals, which the module's default types",
+     (* an enumeration's positions are its tags since D42 (con_tag), so the
+        literals are a derived Ord's of a type of fields, which
+        tests/hs/types/derive's NoDefault holds *)
+     one ("HD03", "deriving", "a derived Ord's constructor positions are bare literals, which the module's default types",
           "derive.sml",
           "fun tag x =\n        e (A.ESig (e (A.EParen (ecase (x, ListPair.map (fn (c, i) => alt (pany c, int i))\n" ^
           "                                             (constrs, List.tabulate (length constrs, fn i => i))))),\n" ^
@@ -103,9 +109,17 @@ struct
           ["hs/types/derive/module"]),
      (* D's seeds of M15 (rhc's desugaring, D34): each caught by
         tests/hs/desugar, the Report's translation run on the interpreter *)
-     one ("HM01", "desugaring", "a match's clauses tried last first: the Report's top-to-bottom order reversed (3.17.2, 4.4.3.1)",
-          "match.sml", "      case rows of\n        [] => raise Fail \"HsMatch: a match of no clause\"",
-          "      case List.rev rows of\n        [] => raise Fail \"HsMatch: a match of no clause\"",
+     one ("HM01", "desugaring",
+          "a match's clauses tried last first: the Report's top-to-bottom order reversed, in either order of matching (3.17.2, 4.4.3.1)",
+          "match.sml",
+          "      Report => report (env, occs, List.map #1 rows, failure)\n" ^
+          "    | Sestoft =>\n" ^
+          "        if List.exists (fn ((ps, _), _) => List.exists existential ps) rows then report (env, occs, List.map #1 rows, failure)\n" ^
+          "        else sestoft (env, occs, rows, failure)",
+          "      Report => report (env, occs, List.rev (List.map #1 rows), failure)\n" ^
+          "    | Sestoft =>\n" ^
+          "        if List.exists (fn ((ps, _), _) => List.exists existential ps) rows then report (env, occs, List.rev (List.map #1 rows), failure)\n" ^
+          "        else sestoft (env, occs, List.rev rows, failure)",
           ["hs/desugar/report/order", "hs/desugar/report/guards", "hs/desugar/report/patterns"]),
      one ("HM02", "desugaring", "~p made strict: an irrefutable pattern matched at once (3.17.2's 4, 3.17.3's rule (d))",
           "match.sml", "    | A.PLazy q =>\n        if lazy q then", "    | A.PLazy q =>\n        if true then",
@@ -117,6 +131,37 @@ struct
           "              SOME rep => C.atom (C.cast ((Core.Atom a, t), rep),\n" ^
           "                                  fn occ' => C.force ((Core.Atom (#1 occ'), #2 occ'), fn (v, vt) => pattern (env, (Core.Var v, vt), hd ps, success, failure)))",
           ["hs/desugar/report/newtype"]),
+     (* F's seeds of the haskell2010 roadmap's M8 (D14's C: a pattern
+        guard's test in Sestoft's trees at -O2), HM04 to HM08 each caught
+        by D14's oracle test, tests/hs2010/guards, the trees held to A's
+        translation; HM09, A's own, by a sharing budget there *)
+     one ("HM04", "desugaring", "a clause's arms after its first dropped: the guards after one a tree's test leads never tried " ^
+                   "(D14's C)",
+          "match.sml", "        | (tests, r) :: more => row (ps, tests, r, not (null more)) :: armRows (ps, more)",
+          "        | (tests, r) :: more => [row (ps, tests, r, false)]",
+          ["hs2010/guards/arms"]),
+     one ("HM05", "desugaring", "an arm's test made of the variable the tree bound last, not of the guard's own (D14's C)",
+          "match.sml", "                (case List.find (fn (n, _) => n = nameText v) bound of",
+          "                (case List.find (fn _ => true) bound of",
+          ["hs2010/guards/arms"]),
+     one ("HM06", "desugaring", "a clause with a where taken as arms: its bindings made again in each, so that what one " ^
+                   "guard forced the next makes again (D14's C)",
+          "desugar.sml", "        if isSome w then NONE", "        if false then NONE",
+          ["hs2010/guards/where"]),
+     one ("HM07", "desugaring", "a run of guards with no test, an arm of its own, tried last first (D14's C)",
+          "desugar.sml", "            | plain run = [arm ([], List.rev run)]", "            | plain run = [arm ([], run)]",
+          ["hs2010/guards/arms"]),
+     one ("HM08", "desugaring", "a clause the tree does not take apart taken as arms, their tests never made (D14's C)",
+          "match.sml",
+          "                          if !guardTests andalso List.all treeable ps then armRows (ps, arms) else [row (ps, [], rhs, false)]",
+          "                          if !guardTests then armRows (ps, arms) else [row (ps, [], rhs, false)]",
+          ["hs2010/guards/arms"]),
+     one ("HM09", "desugaring", "a pattern guard's fall-through evaluated before its guard, so where the guard holds too: " ^
+                   "rule (c)'s `y` bound strictly, its work done twice down a recursion (3.17.3)",
+          "desugar.sml",
+          "if C.mentions (f, b) then C.let_ (f, t, guards (env, want, rest, fl), (b, t)) else (b, t)",
+          "if C.mentions (f, b) then C.force (guards (env, want, rest, fl), fn (g, gt) => C.let_ (f, t, C.var (g, gt), (b, t))) else (b, t)",
+          ["hs2010/guards/fallthrough"]),
      (* P's seeds of M23 (the Core simplifier; D51: what stops a copy of a
         thunk), the first of P's HS01 to HS06 *)
      one ("HS01", "simplifier", "a thunk copied into a lambda: a binding used once inside a lambda is inlined there though it is no value",
@@ -141,8 +186,8 @@ struct
         caught by its case of tests/hs/units/holes, the units' compile
         against the whole one (M21) *)
      one ("HU01", "units", "H1: a name looked up is no read: a name an import comes to give, or to clash with, is not seen (5.5.2)",
-          "rename.sml", "case (HsUsage.read (HsUsage.Name {within = !home, space = spaceText space, qual = qual, name = name});",
-          "case ((); ", [holes ^ "h1-name"]),
+          "rename.sml", "(HsUsage.read (HsUsage.Name {within = !home, space = spaceText space, qual = qual, name = name});",
+          "((); ", [holes ^ "h1-name"]),
      one ("HU02", "units", "H2: an instance looked up is no read: one absent, then present two imports away, moves no default (4.3.4)",
           "classes.sml", "(HsUsage.read (HsUsage.Instance {cls = cls, tycon = tycon}); M.find (instances, instanceId (cls, tycon)))",
           "(M.find (instances, instanceId (cls, tycon)))", [holes ^ "h2-default", holes ^ "h5-context"]),
@@ -151,7 +196,7 @@ struct
           "case List.find (fn (k, v) => false) usages of",
           [holes ^ "h1-name", holes ^ "h2-default"]),
      rhc ("HU04", "units", "H4: a unit's key without its members' texts, the default declaration's among them",
-          "driver.sml", "then \" literate\" else \"\"), #hash f))", "then \" literate\" else \"\"), \"\"))", [holes ^ "h2-default"]),
+          "driver.sml", "(memberId f, #hash f)", "(memberId f, \"\")", [holes ^ "h2-default"]),
      one ("HU05", "units", "H5: an instance's fingerprint without its context: a context moved from one variable to another, " ^
                    "naming the same classes, is not seen, and a derived instance keeps the old one",
           "modiface.sml", "context (#ctx i) ^ (if #derived i", "\"\" ^ (if #derived i", [holes ^ "h5-context"]),
@@ -160,7 +205,7 @@ struct
      one ("HU07", "units", "H7: `module M` in an export list reads none of M's exports: a module that re-exports one stays as it was",
           "modules.sml", "then HsUsage.read (HsUsage.Exports target)", "then ()", [holes ^ "h7-reexport"]),
      rhc ("HU08", "units", "H8: a cycle's key over its first member alone",
-          "driver.sml", "#hash f))\n                    found)", "#hash f))\n                    [hd found])", [holes ^ "h8-cycle"]),
+          "driver.sml", "(memberId f, #hash f)) found)", "(memberId f, #hash f)) [hd found])", [holes ^ "h8-cycle"]),
      rhc ("HU09", "units", "H9: the Prelude's names the translations ask for are no reads",
           "names.sml", "HsUsage.read (HsUsage.Standard {space = space, name = name});", "();",
           ["hs/iface/usages/reads"]),
@@ -186,8 +231,8 @@ struct
           "h = \"\" orelse !reaches (h, #home i)", [holes ^ "instance-chain", holes ^ "instance-chain-refused"]),
      rhc ("HU14", "units", "H8: a unit's key without whether its member is literate: the same text read literate takes the " ^
                    "plain reading's entry (build-cache-issues.md, issue 27)",
-          "driver.sml", "(#id f ^ (if HsLiterate.isLiterate (#file f) then \" literate\" else \"\"), #hash f)",
-          "(#id f, #hash f)", [holes ^ "literate"]),
+          "driver.sml", "G.keyed (#id f ^ (if HsLiterate.isLiterate (#file f) then \" literate\" else \"\"), ",
+          "G.keyed (#id f, ", [holes ^ "literate"]),
      rhc ("HU15", "units", "a module's header kept without whether its text is literate: the same text read literate takes " ^
                    "the plain reading's name and imports (build-cache-issues.md, issue 27)",
           "graph.sml", "^ (if HsLiterate.isLiterate file then \" literate\" else \"\")", "^ \"\"", [holes ^ "literate"]),
@@ -208,8 +253,8 @@ struct
           []),
      rhc ("HU18", "units", "A: the digests of the modules an entry names, not whether those are the modules imported now: " ^
                    "an import that comes to name the program's own module in place of the library's keeps its scope",
-          "driver.sml", "val same = twoPhase andalso not askAll andalso kept = scopes ()",
-          "val same = twoPhase andalso not askAll andalso " ^
+          "driver.sml", "val same = not askAll andalso kept = scopes ()",
+          "val same = not askAll andalso " ^
           "List.all (fn (k, v) => digestIn installed (String.extract (k, size scopePrefix, NONE)) = v) kept",
           [holes ^ "a-shadow"]),
      rhc ("HU19", "units", "A: a name's entities as they were, their fingerprints with them: an operator's fixity moved " ^
@@ -220,16 +265,6 @@ struct
                    "are: an instance given or taken on the way moves no default",
           "driver.sml", "| SOME r => answerIn installed r", "| SOME r => v",
           [holes ^ "instance-chain", holes ^ "h2-default"]),
-     rhc ("HU21", "units",
-          "equivalent: a hit in two phases under the greatest fixpoint of a cycle's exports, which starts from every " ^
-          "entity of the program. Not seen by any program: a cycle's exports move with the fixpoint only where its members " ^
-          "export each other by `module M`, and such a cycle exports at the greatest every entity of the program, the " ^
-          "library's among them, which has two of some names (primAppendFile, PreludeBuiltin's and PreludeRuntime's), and " ^
-          "is refused (5.2); every cycle accepted exports the same at both, so its scopes are what its imports' exports " ^
-          "make them, as at the least",
-          "driver.sml", "val twoPhase = case fixpoint of HsModules.Least => true | HsModules.Greatest => false",
-          "val twoPhase = case fixpoint of HsModules.Least => true | HsModules.Greatest => true",
-          []),
      rhc ("HU22", "units", "B: the digest of the units before asked before the lint's level: an entry checked at level 0 " ^
                    "taken by a compile at level 2",
           "store.sml",
@@ -251,13 +286,6 @@ struct
           "store.sml", "else if b <> \"\" andalso prior () = SOME b then S.Stands",
           "else if b <> \"\" andalso (case prior () of SOME x => x = b | NONE => true) then S.Stands",
           [holes ^ "a-exports", holes ^ "h1-name"]),
-     rhc ("HU25", "units",
-          "equivalent: the digest of the units before without the fixpoint of a cycle's exports. Not seen by any program, as " ^
-          "HU21: a unit accepted at both fixpoints has the same exports and scopes at each",
-          "driver.sml",
-          "val namesSetting = \"names \" ^ (case fixpoint of HsModules.Least => \"least\" | HsModules.Greatest => \"greatest\")",
-          "val namesSetting = \"names\"",
-          []),
      one ("HU26", "units", "a value's type in its unit's interface as the checker numbered its variables, not named by " ^
                    "place: a unit that imports it, taken after the unit grew a value before it, is other Core than compiling " ^
                    "it gives (issue 40)",
@@ -274,5 +302,17 @@ struct
      rhc ("HU29", "units", "an instance read without the module that declares it: one moved to a module the reading " ^
                    "module's imports do not reach, the same, leaves the unit taken (issue 41)",
           "iface.sml", "id ^ \" in \" ^ home ^ \"=\" ^ getOpt (fingerprint id, \"?\")", "id ^ \"=\" ^ getOpt (fingerprint id, \"?\")",
-          [holes ^ "instance-moved"])]
+          [holes ^ "instance-moved"]),
+     (* a module's language (the haskell2010 roadmap's M4; tests/hs/language) *)
+     one ("HG01", "language", "the 98 rule dropped: a module of Haskell 98 reads every name of its header, and refuses one " ^
+                   "rhc does not know, which it must leave unread (the haskell2010 roadmap's D6)",
+          "language.sml", "if e = Haskell98 then ([], NONE, []) else List.foldl one ([], NONE, []) names",
+          "List.foldl one ([], NONE, []) names", ["hs/language/cases/npk-98rule"]),
+     rhc ("HG02", "units", "a unit's key without its members' languages: a unit made under one setting is taken under " ^
+                   "another of the same texts (the haskell2010 roadmap's D9)",
+          "driver.sml", ", HsLanguage.key (#language f))", ", \"\")", ["hs/language/edits/p09-cmdline"]),
+     rhc ("HG03", "units", "a module's text after CPP hashed by its file's stat: an edit of a file it includes leaves its " ^
+                   "unit taken (the haskell2010 roadmap's M20)",
+          "driver.sml", "SOME m => if String.isSuffix \" cpp\" mode then", "SOME m => if false then",
+          ["hs/language/edits/p11-cpp"])]
 end

@@ -1,0 +1,17 @@
+True
+True
+finalizeForeignPtr:
+addForeignPtrFinalizerEnv's, the newest, first
+newForeignPtrEnv's finalizer, the oldest, last
+and again, nothing:
+finalizeForeignPtr (castForeignPtr b):
+newForeignPtr's puts and addForeignPtrFinalizer's, at finalizeForeignPtr of castForeignPtr's
+newForeignPtr's puts and addForeignPtrFinalizer's, at finalizeForeignPtr of castForeignPtr's
+(True,True,LT,GT,True,True)
+(True,True)
+42
+[0,10,20]
+7
+255
+main returns
+a finalizer left to the end of the program, after main

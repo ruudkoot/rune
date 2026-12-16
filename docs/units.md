@@ -1104,14 +1104,15 @@ as the edit says, and `--verify-cache` holds to the files' texts.
 
 ## rhc's units
 
-rhc, the Haskell 98 compiler of the haskell98 roadmap
+rhc, the compiler of Haskell 2010 and Haskell 98
 ([plans/language/haskell98.md](plans/language/haskell98.md), M21;
 [rhc.md](rhc.md)), keeps its units in the same store as a client of its own
 (`src/rhc/store.sml`, `RhcStore`): its own format, head, `holds`, key and
 settings, in configurations of rhc's (`RhcStoreConfig`): a unit's of its
 `Config.identity` and what changes a unit's Core (the form of string
-literals, the order of matching), a link's of those and the instruction
-set, the level and passes besides. A unit is an SCC of a
+literals, the order of matching, the program's library where it is not
+Haskell 98's), a link's of those and the instruction set, the level and
+passes besides. A unit is an SCC of a
 program's modules; Core in units (`lib/language/haskell/coreunits.sml`)
 names another unit's value by `(import x TYPE)` and its type by a copy of
 the declaration. `rhc --units` takes `--read-core` files as units, after
@@ -1119,7 +1120,17 @@ rhc's runtime's.
 
 **What a hit must satisfy.** A key is a unit's name and the hash of every
 member's text, with whether the text is literate, which reads the same
-bytes as another program (H8; a module's `default` is in its text, H4).
+bytes as another program (H8; a module's `default` is in its text, H4),
+and the set of the member's language, by which it is read and checked: its
+features' names in their canonical order, braced (`HsLanguage.key`), and
+nothing where the set is Haskell 98's own, so that a key of Haskell 98's
+is the key it had before rhc read languages (the haskell2010 roadmap's
+D9). The edition is not in it, nor the setting's spelling: two spellings of
+one set share a unit, and a unit made under one set is taken by no compile
+under another. The library is in the configuration (`library haskell2010`,
+none for Haskell 98's), so that a store of Haskell 98's keeps its
+configurations, and a program of one library takes no unit made for the
+other's.
 An entry's
 head holds its usages, one for each name its compile took of another unit,
 a value or a type, and what that gave: the unit it came from, the
@@ -1161,8 +1172,9 @@ is an entry keyed by the hash of the units' Core, which is all the back
 end reads, holding the program's bytecode. No change to Rune's Link
 is needed for it, where a Shake over linked bytecode would be one.
 
-**A program of Haskell.** `rhc --units FILE.hs` (`src/rhc/driver.sml`)
-takes each group of the module graph as a unit: named and checked from the
+**A program of Haskell.** `rhc --units FILE.hs` (`src/rhc/driver.sml`),
+of either language, its modules' sets in a unit's key and its library in
+the configuration (above), takes each group of the module graph as a unit: named and checked from the
 interfaces of the units before it (`RhcIface`), desugared alone
 (`RhcDesugar.unit`), its interface (`HsIface`: each module's `HsModIface`,
 in bytes, each string once in a table), the desugaring's interface, its
@@ -1194,7 +1206,8 @@ Asking a usage names the unit's modules, its own scopes, and an entry is
 judged in up to two cheaper ways first, which stand exactly where asking
 every usage stands (issue 37). B: an entry's head keeps a digest of the
 units before it in its compile, each one's name, key and entry's sum
-(`RhcStore.priorOf`, with the fixpoint of a cycle's exports), and where the
+(`RhcStore.priorOf`, seeded with the text `names least`, the setting of
+names while rhc had `--names`), and where the
 units before it now are those entries, every usage gives what it gave,
 and the entry stands asking none; after a unit made by this compile, which
 has no entry yet, or another, it is asked. A: a module's scope is a
@@ -1206,8 +1219,7 @@ every name a usage asked stands for the entities it stood for, and only
 their fingerprints are asked, of the units before, with nothing of the
 unit read or named; where one moved, the unit is named and its usages
 asked. The scope's usages are not the entry's own: one moved refuses
-nothing. Under `--names=greatest`, which starts a cycle's exports from
-every entity of the program, A is not taken. `RHC_HIT=asked` judges each
+nothing. `RHC_HIT=asked` judges each
 entry by asking every usage, keeping the same entries: the holes' cases and
 `hs/units/configs` hold each hit of A and B to where it asks one.
 The graph is read by its modules' headers (`RhcGraph.scan`): a module's
@@ -1217,9 +1229,12 @@ parsed only where its unit is made or its usages are asked, and the
 library's, whose unit keeps none, never once it is taken.
 
 **The snapshot** (D45's A, rulings 66 and 67). `make bin/rhc` compiles
-the library once into a store, `bin/rhc.layer`, from a Main that imports
-every module of it, at `RUNE_LINT=2`, and `bin/rhc` names it
-(`--snapshot`). Every check and compile of `bin/rhc FILE.hs`, with `-o`,
+each language's library once into one store, `bin/rhc.layer`, from a Main
+of that language that imports every module of it, at `RUNE_LINT=2`, and
+`bin/rhc` names it (`--snapshot`) whatever `--language` says: the library
+is in a unit's configuration, so Haskell 98's units and Haskell 2010's are
+configurations of their own, side by side (the haskell2010 roadmap's D1
+and M6). Every check and compile of `bin/rhc FILE.hs`, with `-o`,
 `--typecheck-only` or neither (a run on Core's interpreter), takes the
 library's units from it, read only, and reads, names, checks and desugars
 the program's own modules a unit at a time (`RhcDriver.front`), and keeps
@@ -1285,7 +1300,8 @@ records replayed, its Core held to the inference; and what it found of its
 own modules is kept as a part of its entry (`HsLint.encode`), so the
 library, whose part the snapshot keeps, is never inferred again.
 
-**What it costs.** As it ships, `bin/rhc hello.hs -o OUT` at
+**What it costs.** As it ships,
+`bin/rhc --language=haskell98 hello.hs -o OUT`, of Haskell 98, at
 `RUNE_LINT=2` runs 59M VM instructions (42M at level 0; with
 `--typecheck-only` 20M; with `--whole` 288M), 1.26G of the machine's
 (`perf stat -e instructions:u`, the process whole) against 4.34G whole and

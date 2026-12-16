@@ -679,7 +679,32 @@ struct
       checked ("forms: the arrow as a type name through Mid's text",
                fn () => MidText.roundTrip [M.Funs [ident 51], M.Funs [over],
                                            valR (66, Ty.arrow (Ty.int, Ty.int),
-                                                 M.App (M.Global (63, [Ty.arrowName [Ty.int], Ty.int]), [M.Global (51, [Ty.int])]))], "")
+                                                 M.App (M.Global (63, [Ty.arrowName [Ty.int], Ty.int]), [M.Global (51, [Ty.int])]))], "");
+      (* rank-N types (D37 (b) of the haskell2010 roadmap): a parameter of
+         the identity's type, used at int, and given the identity at no
+         types; a type with a forall where a use or a type name is given
+         one is refused (Mid is predicative), and so is a use of the
+         parameter at another number of types *)
+      let
+        fun both (body : M.exp) : M.fundef =
+          {name = 88, label = NONE, tyvars = [], params = [(89, idTy)], result = Ty.int, body = body}
+        val atInt = M.Return (M.App (M.Var (89, [Ty.int]), [one]))
+        fun call g = valR (90, Ty.int, M.App (M.Global (88, []), [g]))
+      in
+        midP ("a parameter of a forall's type, used at its types and given a function at no types",
+              [M.Funs [ident 51], M.Funs [both atInt], call (M.Global (51, []))], "");
+        checked ("forms: a parameter of a forall's type through Mid's text",
+                 fn () => MidText.roundTrip [M.Funs [ident 51], M.Funs [both atInt], call (M.Global (51, []))], "");
+        sameThrough ("a parameter and a result of a forall's type", fn1 (91, [], [(92, idTy)], idTy));
+        midP ("a parameter of a forall's type used at two types where it binds one",
+              [M.Funs [both (M.Return (M.App (M.Var (89, [Ty.int, Ty.int]), [one])))]],
+              "abstracts over 1 variables and is given 2 types");
+        midP ("a use given a type with a forall in it",
+              [M.Funs [ident 51], M.Funs [both atInt], call (M.Global (51, [idTy]))], "Mid is predicative");
+        midP ("a type name given a type with a forall in a field of it",
+              [valR (93, Ty.list (Ty.tuple [idTy, Ty.int]), M.Atom (M.Con0 (Types.nilTag (), Ty.list (Ty.tuple [idTy, Ty.int]))))],
+              "Mid is predicative")
+      end
     end
 
   (* ---- MidText's reader (the haskell98 roadmap's M7): a type takes the

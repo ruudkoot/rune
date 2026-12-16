@@ -1,0 +1,7 @@
+(* fail: a type with a forall in it, where a type variable or a type name's parameter stands for a type: Mid is predicative *)
+(* Nor does a type name's parameter stand for a type with a forall in it,
+   though it be only a field's: a list of pairs of the identity and an int
+   is refused (D37 (b) of the haskell2010 roadmap). *)
+(val g1 : int
+  (let (v1 : ((forall ['b] 'b -> 'b) * int) list) (con0 0 : ((forall ['b] 'b -> 'b) * int) list)
+  (return 0)))

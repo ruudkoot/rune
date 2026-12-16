@@ -1,0 +1,22 @@
+The files of this directory are rhc's runtime layer, the modules of what its
+libraries of Haskell 98 (share/rhc/haskell98) and Haskell 2010
+(share/rhc/haskell2010) build on, beside the primitives of rhc's runtime in
+Core (lib/language/haskell/coreruntime.sml). Each library takes the modules
+of it its descriptor names (src/rhc/library.sml; the haskell2010 roadmap's
+D25): PreludeRuntime and PreludeEnum both, PreludeRuntime2010 2010's alone.
+
+PreludeRuntime.hs is rhc's own, not a Report's (the primitives the libraries
+build on, and in Haskell over them IOError's details, the handles of the
+system's input and output and the system's calls), and is under the CC0 1.0
+Universal dedication of the rest of the Rune repository.
+
+PreludeEnum.hs holds 14 lines of the Prelude's code, which the Haskell 98
+Report and the Haskell 2010 Report print alike, moved there: it is a
+modified version of both Reports, which does not define Haskell 98 or
+Haskell 2010, under their notices, as share/rhc/haskell98/LICENSE and
+share/rhc/haskell2010/LICENSE give them.
+
+PreludeRuntime2010.hs is rhc's own, but for the declaration of BufferMode,
+which both Reports print: it is distributed under the Haskell 2010 Report's
+notice, as share/rhc/haskell2010/LICENSE gives it, and the CC0 dedication
+of the rest of the Rune repository does not apply to it.
