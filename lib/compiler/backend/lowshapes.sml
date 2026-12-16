@@ -432,6 +432,13 @@ struct
              was: its region, where it is entered from, comes after the push,
              and a variable's tag never changes *)
           val backInto = Array.array (Int.max (nb, 1), false)
+          (* of those, a handler's block, and of a loop's head (a loop of
+             Mid.JoinRec, whose head is no function's entry; mid-proposals M4)
+             each parameter every jump back passes on as it is: its tags are
+             those the ways in from before give it, a variable's tag never
+             changing *)
+          val handlerInto = Array.array (Int.max (nb, 1), false)
+          val passedOn : bool list option array = Array.array (Int.max (nb, 1), NONE)
           (* reached on a way from the entry: a block that is not is dead,
              and nothing is known of its tags *)
           val reached = Array.array (Int.max (nb, 1), false)
@@ -632,6 +639,8 @@ struct
                  | _ => ())
             | _ => ()
 
+          fun zip3 (a :: r, b :: s, c :: t) = (a, b, c) :: zip3 (r, s, t)
+            | zip3 _ = []
           fun block (i, {label, params, instrs, transfer} : block) =
             let
               fun here () = named f ^ ", b" ^ Int.toString label
@@ -643,7 +652,15 @@ struct
               val facts =
                 case Array.sub (paramTags, i) of
                   SOME ts =>
-                    if Array.sub (backInto, i) then facts
+                    if Array.sub (backInto, i) then
+                      if Array.sub (handlerInto, i) then facts
+                      else
+                        (case Array.sub (passedOn, i) of
+                           SOME ks =>
+                             {tags = List.foldl (fn ((p, SOME t, true), m) => (say (); IntMap.insert (m, p, t)) | (_, m) => m)
+                                                (#tags facts) (zip3 (params, ts, ks)),
+                              eqs = #eqs facts}
+                         | NONE => facts)
                     else {tags = ListPair.foldl (fn (p, SOME t, m) => (say (); IntMap.insert (m, p, t)) | (_, NONE, m) => m) (#tags facts) (params, ts),
                           eqs = #eqs facts}
                 | NONE => facts
@@ -688,9 +705,27 @@ struct
             end
           (* the loops' heads and the handlers' blocks *)
           val () = Vector.appi (fn (i, {instrs, transfer, ...} : block) =>
-                                  (List.app (fn Push h => (case blockOf h of SOME j => if j <= i then Array.update (backInto, j, true) else ()
+                                  (List.app (fn Push h => (case blockOf h of
+                                                             SOME j => if j <= i then (Array.update (backInto, j, true);
+                                                                                       Array.update (handlerInto, j, true))
+                                                                       else ()
                                                          | NONE => ())
                                               | _ => ()) instrs;
+                                   (case transfer of
+                                      Goto (l, xs) =>
+                                        (case blockOf l of
+                                           SOME j =>
+                                             if j <= i then
+                                               let val ps = #params (Vector.sub (bv, j))
+                                                   val same = if List.length ps = List.length xs then ListPair.map (op =) (ps, xs)
+                                                              else List.map (fn _ => false) ps
+                                               in Array.update (passedOn, j, SOME (case Array.sub (passedOn, j) of
+                                                                                     NONE => same
+                                                                                   | SOME ks => ListPair.map (fn (a, b) => a andalso b) (ks, same)))
+                                               end
+                                             else ()
+                                         | NONE => ())
+                                    | _ => ());
                                    List.app (fn l => case blockOf l of SOME j => if j <= i then Array.update (backInto, j, true) else ()
                                                                      | NONE => ())
                                             (succs transfer)))
@@ -701,7 +736,11 @@ struct
                                                      | NONE => ())
                        | _ => ()) (#instrs (Vector.sub (bv, i)))
           val () = Vector.appi (fn (i, b) =>
-                                  (if Array.sub (backInto, i) then Array.update (entries, i, SOME nothing) else ();
+                                  (* a loop's head keeps what held on the ways in from before
+                                     it (mid-proposals M4): a variable made before the head is not made again
+                                     on the way round, and its tag never changes *)
+                                  (if Array.sub (backInto, i) andalso (Array.sub (handlerInto, i) orelse not (isSome (Array.sub (passedOn, i))))
+                                   then Array.update (entries, i, SOME nothing) else ();
                                    block (i, b);
                                    pushes i))
                                bv

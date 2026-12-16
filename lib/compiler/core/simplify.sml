@@ -74,6 +74,7 @@ struct
           Let (_, _, r, b) => (rhs r; exp b)
         | Fun (fs, b) => (List.app (fn f => exp (#body f)) fs; exp b)
         | Join (_, _, body, s) => (exp body; exp s)
+        | JoinRec (_, _, body, s) => (exp body; exp s)
         | Jump (j, xs) => (List.app atom xs; bump (labels, j))
         | If (a, t, f) => (atom a; exp t; exp f)
         | Handle (a, _, h) => (exp a; exp h)
@@ -570,6 +571,7 @@ struct
           Let (x, (tvs, t), r, b) => Let (x, (tvs, ty t), rhs r, exp b)
         | Fun (fs, b) => Fun (List.map fundef fs, exp b)
         | Join (j, ps, body, sc) => Join (j, List.map (fn (x, t) => (x, ty t)) ps, exp body, exp sc)
+        | JoinRec (j, ps, body, sc) => JoinRec (j, List.map (fn (x, t) => (x, ty t)) ps, exp body, exp sc)
         | Jump (j, xs) => Jump (j, List.map f xs)
         | If (c, t, e) => If (f c, exp t, exp e)
         | Handle (a, x, h) => Handle (exp a, x, exp h)
@@ -590,6 +592,7 @@ struct
                              {name = name, label = label, tyvars = tyvars, params = params, result = result, body = go body}) fs,
                  go b)
         | Join (j, ps, jb, sc) => Join (j, ps, go jb, go sc)
+        | JoinRec (j, ps, jb, sc) => JoinRec (j, ps, go jb, go sc)
         | Jump _ => e
         | If (a, t, e) => If (a, go t, go e)
         | Handle (a, x, h) => Handle (go a, x, go h)
@@ -630,6 +633,7 @@ struct
           | Let (_, _, _, b) => go b
           | Fun (fs, b) => (List.app (fn (f : fundef) => go (#body f)) fs; go b)
           | Join (_, _, b, sc) => (go b; go sc)
+          | JoinRec (_, _, b, sc) => (go b; go sc)
           | Jump _ => ()
           | If (_, t, f) => (go t; go f)
           | Handle (a, _, h) => (go a; go h)
@@ -693,6 +697,9 @@ struct
         | Join (j, ps, body, sc) =>
             let val j' = fresh j val ps' = params ps
             in Join (j', ps', exp body, exp sc) end
+        | JoinRec (j, ps, body, sc) =>
+            let val j' = fresh j val ps' = params ps
+            in JoinRec (j', ps', exp body, exp sc) end
         | Jump (j, xs) => Jump (name j, List.map atom xs)
         | If (c, th, el) => If (atom c, exp th, exp el)
         | Handle (a, x, h) => let val y = fresh x in Handle (exp a, y, exp h) end
@@ -712,6 +719,7 @@ struct
           Let (x, s, r, b) => Let (x, s, r, go b)
         | Fun (fs, b) => Fun (fs, go b)
         | Join (j, ps, body, sc) => Join (j, ps, go body, go sc)
+        | JoinRec (j, ps, body, sc) => JoinRec (j, ps, go body, go sc)
         | Jump _ => e
         | If (c, t, f) => If (c, go t, go f)
         | Handle (a, x, h) => Handle (go a, x, go h)
@@ -732,6 +740,7 @@ struct
           Let (x, s, r, b) => Let (x, s, r, go b)
         | Fun (fs, b) => Fun (fs, go b)
         | Join (j, ps, jb, sc) => Join (j, ps, go jb, go sc)
+        | JoinRec (j, ps, jb, sc) => JoinRec (j, ps, go jb, go sc)
         | Jump _ => e
         | If (c, t, f) => If (c, go t, go f)
         | Handle (a, x, h) => Handle (a, x, go h)
@@ -767,6 +776,7 @@ struct
             Let (_, _, _, b) => go (b, k + 1)
           | Fun (fs, b) => List.foldl (fn (f, k) => go (#body f, k)) (go (b, k + 1)) fs
           | Join (_, _, b, s) => go (s, go (b, k + 1))
+          | JoinRec (_, _, b, s) => go (s, go (b, k + 1))
           | If (_, t, f) => go (f, go (t, k + 1))
           | Handle (a, _, h) => go (h, go (a, k + 1))
           | Mark (_, a) => go (a, k)
@@ -807,6 +817,7 @@ struct
       Let (_, _, _, b) => raises b
     | Fun (_, b) => raises b
     | Join (_, _, body, s) => raises body andalso raises s
+    | JoinRec (_, _, body, s) => raises body andalso raises s
     | If (_, t, f) => raises t andalso raises f
     | Handle (a, _, h) => raises a andalso raises h
     | Raise _ => true
@@ -869,6 +880,7 @@ struct
               Let (x, s, r, b) => Let (x, s, r, go b)
             | Fun (fs, b) => Fun (fs, go b)
             | Join (j, ps, jb, s) => Join (j, ps, go jb, go s)
+            | JoinRec (j, ps, jb, s) => JoinRec (j, ps, go jb, go s)
             | If (a, t, e) => If (a, go t, go e)
             | Handle (a, x, h) => Handle (go a, x, go h)
             | Return r => k r
@@ -984,6 +996,7 @@ struct
                                                      exp (#body f))) fs;
                                   exp b)
                 | Join (_, ps, jb, sc) => (List.app (fn (y, u) => bind (y, ([], u))) ps; exp jb; exp sc)
+                | JoinRec (_, ps, jb, sc) => (List.app (fn (y, u) => bind (y, ([], u))) ps; exp jb; exp sc)
                 | Jump _ => ()
                 | If (_, a, b) => (exp a; exp b)
                 | Handle (a, y, h) => (exp a; bind (y, ([], Ty.exn)); exp h)
@@ -1067,6 +1080,7 @@ struct
         | Fun (fs, b) => (List.app (fn g => bind (#name g)) fs;
                           List.app (fn g => (List.app (fn (x, _) => bind x) (#params g); exp (#body g))) fs; exp b)
         | Join (_, ps, jb, sc) => (List.app (fn (x, _) => bind x) ps; exp jb; exp sc)
+        | JoinRec (_, ps, jb, sc) => (List.app (fn (x, _) => bind x) ps; exp jb; exp sc)
         | Jump (_, xs) => List.app atom xs
         | If (a, t, e) => (atom a; exp t; exp e)
         | Handle (a, x, h) => (exp a; bind x; exp h)
@@ -1113,6 +1127,7 @@ struct
           Let (_, _, r, b) => rhs r andalso exp b
         | Fun (fs, b) => List.all (fn g => exp (#body g)) fs andalso exp b
         | Join (_, _, jb, sc) => exp jb andalso exp sc
+        | JoinRec (_, _, jb, sc) => exp jb andalso exp sc
         | Jump (_, xs) => List.all no xs
         | If (a, t, e) => no a andalso exp t andalso exp e
         | Handle (a, _, h) => exp a andalso exp h
@@ -1135,6 +1150,7 @@ struct
           Let (_, _, r, b) => rhs r andalso exp b
         | Fun (fs, b) => List.all (fn g => exp (#body g)) fs andalso exp b
         | Join (_, _, jb, sc) => exp jb andalso exp sc
+        | JoinRec (_, _, jb, sc) => exp jb andalso exp sc
         | Jump (_, xs) => List.all no xs
         | If (a, t, e) => no a andalso exp t andalso exp e
         | Handle (a, _, h) => exp a andalso exp h
@@ -1237,6 +1253,7 @@ struct
                              {name = name, label = label, tyvars = tyvars, params = params, result = result, body = exp body}) fs,
                  exp b)
         | Join (j, ps, jb, sc) => Join (j, ps, exp jb, exp sc)
+        | JoinRec (j, ps, jb, sc) => JoinRec (j, ps, exp jb, exp sc)
         | If (a, t, e) => If (a, exp t, exp e)
         | Handle (a, x, h) => Handle (exp a, x, exp h)
         | Return r => call (r, Return)
@@ -1433,6 +1450,7 @@ struct
                                | Let (y, s, r, b) => Let (y, s, r, redirect b)
                                | Fun (fs, b) => Fun (fs, redirect b)
                                | Join (k, qs, kb, sc) => Join (k, qs, redirect kb, redirect sc)
+                               | JoinRec (k, qs, kb, sc) => JoinRec (k, qs, redirect kb, redirect sc)
                                | If (a, t, f) => If (a, redirect t, redirect f)
                                | Handle (a, y, h) => Handle (redirect a, y, redirect h)
                                | Mark (sp, a) => Mark (sp, redirect a)
@@ -1443,6 +1461,15 @@ struct
                            in simp (c, env, redirect scope) end
                          else simpJoin (c, env, j, ps, jbody, scope)
                      | _ => simpJoin (c, env, j, ps, jbody, scope))
+    (* a loop (mid-proposals M4), conservatively: one its scope never
+       jumps to goes, one its body never jumps to is a join point, and else
+       its body and scope are simplified as they are -- its body is put at
+       no jump, its parameters are not flattened, and simpJoin, which puts
+       a join point jumped to once where the jump is, never takes it *)
+    | JoinRec (j, ps, jbody, scope) =>
+        if not (jumpsTo (j, scope)) andalso spend () then simp (c, env, scope)
+        else if not (jumpsTo (j, jbody)) andalso spend () then simp (c, env, Join (j, ps, jbody, scope))
+        else JoinRec (j, ps, simp (c, env, jbody), simp (c, env, scope))
     | Jump (j, xs) => Jump (j, List.map (fn a => substAtom (env, a)) xs)
     | If (cond, t, f) =>
         (case substAtom (env, cond) of
@@ -1681,6 +1708,7 @@ struct
         | Let (_, _, r, b) => (appAtomsOfRhs check r; go b)
         | Fun (_, b) => go b
         | Join (_, _, body, s) => go body orelse go s
+        | JoinRec (_, _, body, s) => go body orelse go s
         | If (a, t, e) => (check a; go t orelse go e)
         | Handle (a, _, h) => go a orelse go h
         | Return (r as App (Var (g, _), [_])) => g = f orelse (appAtomsOfRhs check r; false)
@@ -1710,6 +1738,7 @@ struct
           Let (x, s, r, b) => Let (x, s, r, returnsTo (b, k))
         | Fun (fs, b) => Fun (fs, returnsTo (b, k))
         | Join (j, ps, jb, s) => Join (j, ps, returnsTo (jb, k), returnsTo (s, k))
+        | JoinRec (j, ps, jb, s) => JoinRec (j, ps, returnsTo (jb, k), returnsTo (s, k))
         | If (a, t, e) => If (a, returnsTo (t, k), returnsTo (e, k))
         | Handle (a, x, h) => Handle (returnsTo (a, k), x, returnsTo (h, k))
         | Return r => k r
@@ -1748,6 +1777,10 @@ struct
             (case place (jb, p, region) of
                SOME jb' => SOME (Join (j, ps, jb', s))
              | NONE => Option.map (fn s' => Join (j, ps, jb, s')) (place (s, p, region)))
+        | JoinRec (j, ps, jb, s) =>
+            (case place (jb, p, region) of
+               SOME jb' => SOME (JoinRec (j, ps, jb', s))
+             | NONE => Option.map (fn s' => JoinRec (j, ps, jb, s')) (place (s, p, region)))
         | If (a, t, e) =>
             (case place (t, p, region) of
                SOME t' => SOME (If (a, t', e))
@@ -1793,6 +1826,7 @@ struct
               | Let (y, s, r, b) => Let (y, s, r, redirect b)
               | Fun (fs, b) => Fun (fs, redirect b)
               | Join (k, qs, kb, s) => Join (k, qs, redirect kb, redirect s)
+              | JoinRec (k, qs, kb, s) => JoinRec (k, qs, redirect kb, redirect s)
               | If (a, t, f) => If (a, redirect t, redirect f)
               | Handle (a, y, h) => Handle (redirect a, y, redirect h)
               | Mark (sp, a) => Mark (sp, redirect a)
@@ -1827,6 +1861,7 @@ struct
               | Let (y, s, r, b) => Let (y, s, r, redirect b)
               | Fun (fs, b) => Fun (fs, redirect b)
               | Join (k, qs, kb, s) => Join (k, qs, redirect kb, redirect s)
+              | JoinRec (k, qs, kb, s) => JoinRec (k, qs, redirect kb, redirect s)
               | If (a, t, f) => If (a, redirect t, redirect f)
               | Handle (a, y, h) => Handle (a, y, redirect h)
               | Mark (sp, a) => Mark (sp, redirect a)
@@ -1872,6 +1907,7 @@ struct
         | Let (_, _, _, b) => collect b
         | Fun (_, b) => collect b
         | Join (_, _, jb, sc) => (collect jb; collect sc)
+        | JoinRec (_, _, jb, sc) => (collect jb; collect sc)
         | If (_, t, f) => (collect t; collect f)
         | Handle (a, _, h) => (collect a; collect h)
         | Mark (_, a) => collect a
@@ -1928,6 +1964,7 @@ struct
             | Let (y, s, r, b) => Let (y, s, r, redirect b)
             | Fun (fs, b) => Fun (fs, redirect b)
             | Join (k, qs, kb, sc) => Join (k, qs, redirect kb, redirect sc)
+            | JoinRec (k, qs, kb, sc) => JoinRec (k, qs, redirect kb, redirect sc)
             | If (a, t, f) => If (a, redirect t, redirect f)
             | Handle (a, y, h) => Handle (redirect a, y, redirect h)
             | Mark (sp, a) => Mark (sp, redirect a)
@@ -1954,6 +1991,7 @@ struct
           Let (_, _, r, b) => rhs r andalso go b
         | Fun (fs, b) => List.all (fn f => go (#body f)) fs andalso go b
         | Join (_, _, jb, sc) => go jb andalso go sc
+        | JoinRec (_, _, jb, sc) => go jb andalso go sc
         | Jump (_, xs) => List.all atom xs
         | If (a, t, f) => atom a andalso go t andalso go f
         | Handle (a, _, h) => go a andalso go h
@@ -1963,6 +2001,10 @@ struct
         | Case (a, arms, d) => atom a andalso List.all go (caseExps (arms, d))
     in go e end
 
+  (* Whether e jumps to j (a function made in it cannot) *)
+  and jumpsTo (j : label, e : exp) : bool =
+    Mid.fold {rhs = fn (_, b) => b, atom = fn (_, b) => b, jump = fn (j', b) => b orelse j' = j, fundef = fn (_, b) => b} false e
+
   (* Whether a jump in e, not in a handler's region, gives j a nullary
      constructor. *)
   and constantOutside (j : label, e : exp) : bool =
@@ -1971,6 +2013,7 @@ struct
     | Let (_, _, _, b) => constantOutside (j, b)
     | Fun (_, b) => constantOutside (j, b)
     | Join (_, _, kb, s) => constantOutside (j, kb) orelse constantOutside (j, s)
+    | JoinRec (_, _, kb, s) => constantOutside (j, kb) orelse constantOutside (j, s)
     | If (_, t, f) => constantOutside (j, t) orelse constantOutside (j, f)
     | Handle (_, _, h) => constantOutside (j, h)
     | Mark (_, a) => constantOutside (j, a)
@@ -1986,6 +2029,7 @@ struct
     | Let (_, _, _, b) => jumpsWith (j, b)
     | Fun (_, b) => jumpsWith (j, b)
     | Join (_, _, kb, s) => jumpsWith (j, kb) orelse jumpsWith (j, s)
+    | JoinRec (_, _, kb, s) => jumpsWith (j, kb) orelse jumpsWith (j, s)
     | If (_, t, f) => jumpsWith (j, t) orelse jumpsWith (j, f)
     | Handle (a, _, h) => jumpsWith (j, a) orelse jumpsWith (j, h)
     | Mark (_, a) => jumpsWith (j, a)
@@ -2003,6 +2047,7 @@ struct
     | Let (_, _, _, b) => raisesHere b
     | Fun (_, b) => raisesHere b
     | Join (_, _, jb, s) => raisesHere jb orelse raisesHere s
+    | JoinRec (_, _, jb, s) => raisesHere jb orelse raisesHere s
     | If (_, t, f) => raisesHere t orelse raisesHere f
     | Handle (_, _, h) => raisesHere h
     | Mark (_, a) => raisesHere a
@@ -2017,6 +2062,7 @@ struct
     | Let (x, s, r, b) => Let (x, s, r, raisesTo jh b)
     | Fun (fs, b) => Fun (fs, raisesTo jh b)
     | Join (j, ps, jb, s) => Join (j, ps, raisesTo jh jb, raisesTo jh s)
+    | JoinRec (j, ps, jb, s) => JoinRec (j, ps, raisesTo jh jb, raisesTo jh s)
     | If (a, t, f) => If (a, raisesTo jh t, raisesTo jh f)
     | Handle (a, x, h) => Handle (a, x, raisesTo jh h)
     | Mark (sp, a) => Mark (sp, raisesTo jh a)
@@ -2041,6 +2087,10 @@ struct
             (case go jb of
                SOME jb' => SOME (Join (j', ps', jb', s))
              | NONE => Option.map (fn s' => Join (j', ps', jb, s')) (go s))
+        | JoinRec (j', ps', jb, s) =>
+            (case go jb of
+               SOME jb' => SOME (JoinRec (j', ps', jb', s))
+             | NONE => Option.map (fn s' => JoinRec (j', ps', jb, s')) (go s))
         | If (a, t, f) =>
             (case go t of
                SOME t' => SOME (If (a, t', f))
@@ -2086,6 +2136,7 @@ struct
           Let (_, _, r, b) => rhs r orelse go b
         | Fun (fs, b) => List.exists (fn f => go (#body f)) fs orelse go b
         | Join (_, _, body, s) => go body orelse go s
+        | JoinRec (_, _, body, s) => go body orelse go s
         | Jump (_, xs) => List.exists atom xs
         | If (c, t, f) => atom c orelse go t orelse go f
         | Handle (a, _, h) => go a orelse go h
@@ -2114,6 +2165,7 @@ struct
           Let (_, _, r, b) => (rhs r; exp b)
         | Fun (fs, b) => (List.app (fn f => exp (#body f)) fs; exp b)
         | Join (_, _, body, s) => (exp body; exp s)
+        | JoinRec (_, _, body, s) => (exp body; exp s)
         | Jump (_, xs) => List.app atom xs
         | If (a, t, f) => (atom a; exp t; exp f)
         | Handle (a, _, h) => (exp a; exp h)

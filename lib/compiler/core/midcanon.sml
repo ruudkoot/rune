@@ -86,6 +86,7 @@ struct
           Let (x, s, r, b) => let val x' = stamp x val s' = scheme s val r' = rhs r in Let (x', s', r', exp b) end
         | Fun (fs, b) => let val fs' = fundefs fs in Fun (fs', exp b) end
         | Join (j, ps, b, sc) => let val j' = stamp j val ps' = params ps val b' = exp b in Join (j', ps', b', exp sc) end
+        | JoinRec (j, ps, b, sc) => let val j' = stamp j val ps' = params ps val b' = exp b in JoinRec (j', ps', b', exp sc) end
         | Jump (j, args) => let val j' = stamp j in Jump (j', atoms args) end
         | If (a, t, f) => let val a' = atom a val t' = exp t in If (a', t', exp f) end
         | Handle (b, x, h) => let val b' = exp b val x' = stamp x in Handle (b', x', exp h) end
@@ -322,6 +323,7 @@ struct
           (Let (x, s, r, b), Let (x', s', r', b')) => (stamp (x, x'); scheme (s, s'); rhs (r, r'); exp (b, b'))
         | (Fun (fs, b), Fun (fs', b')) => (lists fundef (fs, fs'); exp (b, b'))
         | (Join (j, ps, b, sc), Join (j', ps', b', sc')) => (stamp (j, j'); params (ps, ps'); exp (b, b'); exp (sc, sc'))
+        | (JoinRec (j, ps, b, sc), JoinRec (j', ps', b', sc')) => (stamp (j, j'); params (ps, ps'); exp (b, b'); exp (sc, sc'))
         | (Jump (j, xs), Jump (j', xs')) => (stamp (j, j'); atoms (xs, xs'))
         | (If (a, t, f), If (a', t', f')) => (atom (a, a'); exp (t, t'); exp (f, f'))
         | (Handle (b, x, h), Handle (b', x', h')) => (exp (b, b'); stamp (x, x'); exp (h, h'))

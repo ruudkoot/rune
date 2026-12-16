@@ -75,6 +75,7 @@ struct
             (sel r; IntTable.insert (!binderFn, x, 2 * f + (case r of M.App _ => 1 | _ => 0)); go b)
         | M.Fun (fs, b) => (List.app (countSelects o #body) fs; go b)
         | M.Join (_, _, jb, sc) => (go jb; go sc)
+        | M.JoinRec (_, _, jb, sc) => (go jb; go sc)
         | M.If (_, t, e) => (go t; go e)
         | M.Handle (a, _, h) => (go a; go h)
         | M.Return r => sel r
@@ -97,6 +98,7 @@ struct
       M.Let (_, _, r, b) => (countRhs r; countExp b)
     | M.Fun (fs, b) => (List.app (countExp o #body) fs; countExp b)
     | M.Join (_, _, body, s) => (countExp body; countExp s)
+    | M.JoinRec (_, _, body, s) => (countExp body; countExp s)
     | M.Jump (_, xs) => List.app countAtom xs
     | M.If (c, t, f) => (countAtom c; countExp t; countExp f)
     | M.Handle (a, _, h) => (countExp a; countExp h)
@@ -199,6 +201,8 @@ struct
           M.Let (_, _, r, b) => rhs r + go b
         | M.Fun (fs, b) => List.foldl (fn (f, n) => n + (if mentions (#body f) then 1 else 0)) 0 fs + go b
         | M.Join (_, _, jb, sc) => go sc + go jb
+        (* a loop's body runs again and again: a use there is never the one *)
+        | M.JoinRec (_, _, jb, sc) => go sc + 2 * go jb
         | M.Jump (_, xs) => atoms xs
         | M.If (c, t, f) => a c + Int.max (go t, go f)
         | M.Handle (h, _, k) => go h + go k
@@ -242,6 +246,7 @@ struct
         | M.Let (_, _, _, b) => visit own b
         | M.Fun (fs, b) => (List.app (fn f => visit NONE (#body f)) fs; visit own b)
         | M.Join (_, _, jb, sc) => (visit own jb; visit own sc)
+        | M.JoinRec (_, _, jb, sc) => (visit own jb; visit own sc)
         | M.If (_, a, c) => (visit own a; visit own c)
         | M.Handle (a, _, h) => (visit own a; visit own h)
         | M.Return r =>
@@ -314,6 +319,7 @@ struct
           M.Let (_, _, r, b) => (rhs r; exp b)
         | M.Fun (fs, b) => (List.app (exp o #body) fs; exp b)
         | M.Join (_, _, jb, sc) => (exp jb; exp sc)
+        | M.JoinRec (_, _, jb, sc) => (exp jb; exp sc)
         | M.Jump (_, xs) => List.app atom xs
         | M.If (a, t, f) => (atom a; exp t; exp f)
         | M.Handle (a, _, h) => (exp a; exp h)
@@ -330,6 +336,7 @@ struct
           M.Let (_, _, _, b) => returns (cands, n) b
         | M.Fun (_, b) => returns (cands, n) b
         | M.Join (_, _, jb, sc) => returns (cands, n) jb andalso returns (cands, n) sc
+        | M.JoinRec (_, _, jb, sc) => returns (cands, n) jb andalso returns (cands, n) sc
         | M.If (_, t, f) => returns (cands, n) t andalso returns (cands, n) f
         | M.Handle (a, _, h) => returns (cands, n) a andalso returns (cands, n) h
         | M.Return (M.Tuple xs) => List.length xs = n
@@ -378,6 +385,7 @@ struct
             | M.Let (_, _, _, b) => visit own b
             | M.Fun (fs, b) => (List.app (fn f => visit (ownOf (#name f)) (#body f)) fs; visit own b)
             | M.Join (_, _, jb, sc) => (visit own jb; visit own sc)
+            | M.JoinRec (_, _, jb, sc) => (visit own jb; visit own sc)
             | M.If (_, t, f) => (visit own t; visit own f)
             | M.Handle (a, _, h) => (visit own a; visit own h)
             | M.Return (M.App (M.Global (g, _), _)) =>
@@ -423,6 +431,7 @@ struct
         | M.Let (_, _, _, b) => callIn own b
         | M.Fun (fs, b) => (List.app (fn f => callIn (IntMap.find (!slotFuns, #name f)) (#body f)) fs; callIn own b)
         | M.Join (_, _, jb, sc) => (callIn own jb; callIn own sc)
+        | M.JoinRec (_, _, jb, sc) => (callIn own jb; callIn own sc)
         | M.If (_, t, f) => (callIn own t; callIn own f)
         | M.Handle (a, _, h) => (callIn own a; callIn own h)
         | M.Return (M.App (M.Global (g, _), _)) =>

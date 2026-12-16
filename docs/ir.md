@@ -635,6 +635,11 @@ top level a list of definitions (decision D1 of the plan).
   with its parameters: a rule of a match, with its variables, or the rest
   of a match where a rule fails, with none; the rest of an expression that
   branches, where more follows it, is one whose parameter is the value.
+* **Loops:** `JoinRec (j, params, body, scope)` is a join point whose
+  body may jump to it too, a loop ([plans/ir/mid-proposals.md](plans/ir/mid-proposals.md),
+  D3, M4): its label is in scope in its body and its scope, and every
+  jump to it, from either, is in tail position. No pass makes one yet;
+  Mid's text writes it `(joinrec jN ((x : t) ...) body scope)`.
 * **`Handle`** is a region: its body and handler are in tail position of
   it, and a jump out of the body leaves it. A call in tail position of the
   body is no tail call.
@@ -759,7 +764,8 @@ its body: no type is passed.
   global used is defined, once, by a definition of the top level.
 * **Unique stamps:** every binder's stamp is bound once in the program.
 * **Join points:** a jump is to a join point in scope, never to one of a
-  function around the jump's own, and with an argument for each parameter.
+  function around the jump's own, and with an argument for each parameter;
+  a `JoinRec`'s label is in scope in its body as well as in its scope.
 * **Types:** each expression is checked against the type its context wants
   -- the function's result, the global's type, `unit` for a `Do` -- and each
   step's type is found from its atoms, so nothing is inferred. A use of a
@@ -1239,7 +1245,10 @@ does.
   and `=` of strings `string_eq`, which compares lengths and bytes and
   walks nothing else ([plans/performance.md](plans/performance.md), M5); a join point nothing
   jumps to goes, and one jumped to once is put where the jump is, unless
-  the jump is in a handler's region the join point is not; a function
+  the jump is in a handler's region the join point is not; a `JoinRec`
+  its scope never jumps to goes, and one its body never jumps to is a
+  `Join`, but no other rewrite takes one: its body is put at no jump and
+  its parameters are not flattened ([plans/ir/mid-proposals.md](plans/ir/mid-proposals.md), M4); a function
   nothing uses goes, and one called once, where it is made and not from a
   function inside it, is put where the call is -- its returns jumps to a
   join point for what followed the call; a function that only calls
@@ -1399,10 +1408,21 @@ leaves implicit is explicit.
   `SwitchWord`) where three values or more span less than about four times
   their number from the lowest, from -2^30 (a char's and a word's from 0)
   to 2^30 - 1, else a test of each value in turn (`imm_eq`).
-  Every edge goes forward in the order of the blocks, but one: a function
-  that calls itself in tail position, where no handler is pushed, is a
-  loop -- its entry jumps to a head block whose parameters are the
-  function's, and each such call jumps back to the head.
+  Every edge goes forward in the order of the blocks, but the jumps back
+  to a loop's head: a function that calls itself in tail position, where
+  no handler is pushed, is a loop -- its entry jumps to a head block whose
+  parameters are the function's, and each such call jumps back to the
+  head; and a `JoinRec` is a loop whose head is a block after its scope's
+  blocks and before its body's ([plans/ir/mid-proposals.md](plans/ir/mid-proposals.md),
+  M4). The head's parameters are the `JoinRec`'s, each of its type's
+  representation, and then what its body reads of the variables the
+  function binds before it -- a variable, or what stands for a value not
+  made (*Constructors*, above; *Results in globals*, below): a tuple's
+  parts, the constructed value whose fields are taken, a call's tag and
+  globals read -- each of the representation of what it carries, so that
+  only the head's parameters live across a jump back; a jump to it,
+  forward or back, passes those too. A captured value, a global and the
+  function itself are read again where they are used.
 * **Handlers:** a `Handle` is a `Push` of the handler's block, the blocks of
   its region, and that block, whose one parameter is the exception; a jump
   or a return out of a region pops what it leaves, and a call in tail
@@ -1518,7 +1538,10 @@ makes it says:
   compared with a constant or with another's `ConTag`), or that
   constructor made it, or every jump to the block's parameter it is passes
   such a value -- the ways into a handler's block being those to where it
-  was pushed; a datatype whose layout a functor's argument gives is left
+  was pushed, and those into a loop's head that is no function's entry
+  those from before it, where every jump back passes on the parameter as
+  it is (a `JoinRec`'s; [plans/ir/mid-proposals.md](plans/ir/mid-proposals.md),
+  M4); a datatype whose layout a functor's argument gives is left
   out.
 
 What it knows of the tags a value may have is a set -- of tags below 30,

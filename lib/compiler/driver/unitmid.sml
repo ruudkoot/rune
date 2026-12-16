@@ -19,7 +19,7 @@ struct
   open Mid
 
   val magic = "RBM"
-  val version = 5
+  val version = 6   (* 6: Mid's JoinRec, a tag of its own in MidCodec (mid-proposals M4) *)
 
   exception Bad of string
 

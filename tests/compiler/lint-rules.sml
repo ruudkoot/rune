@@ -5,6 +5,9 @@
    * LambdaLint's, MidLint's, LowLint's and the renaming's (M4), with
      what is near each taken: constants at each end of their range, the
      casts by origin, an exception's payload and a copy's, a Do's globals;
+   * a loop of Mid (JoinRec; mid-proposals M4): its label in scope in its
+     body and its scope only, every jump to it a tail jump with an argument
+     of each parameter's type, through Mid's text and its codec;
    * a check moves none of the compiler's counters of names (Pass.checkAt),
      and runs from its level up (M3);
    * a part of a program checked in its context (MidLint.checkIn, inside
@@ -1004,6 +1007,85 @@ struct
       case' ("siblings: another list under the stamp, not checked below lint 2", false, fn () => put [("A", false), ("C", true)], "")
     end
 
+  (* ---- JoinRec, a loop (mid-proposals M4): its label in scope in its
+     body and its scope and nowhere else -- not where neither is, and not in
+     a function made in its body, the one place in Mid where a jump would
+     be no tail of the code around it -- each jump to it with an argument of
+     each parameter's type; through Mid's text and its codec; and a Do
+     sets its global on every way out of a loop in it *)
+  fun midLoops () =
+    let
+      val zero = M.Const (Literal.CInt (IntInf.fromInt 0), Ty.int)
+      fun v x = M.Var (x, [])
+      val yes = M.Con0 (1, Ty.bool)
+      (* fn (n : int) : int, a loop j100 of one parameter v96 *)
+      fun counting (body : M.exp, scope : M.exp) : M.fundef =
+        {name = 94, label = NONE, tyvars = [], params = [(95, Ty.int)], result = Ty.int,
+         body = M.JoinRec (100, [(96, Ty.int)], body, scope)}
+      (* the loop's body: its parameter at 0, else a jump back with it less one *)
+      val down =
+        M.Let (97, ([], Ty.bool), M.Prim ("int_gt", Ty.arrow (Ty.tuple [Ty.int, Ty.int], Ty.bool), [v 96, zero]),
+               M.If (v 97, M.Let (98, ([], Ty.int), M.Prim ("int_sub", pairToInt, [v 96, one]), M.Jump (100, [v 98])),
+                     M.Return (M.Atom (v 96))))
+      val loop = counting (down, M.Jump (100, [v 95]))
+      (* a loop in a loop, whose body jumps to the outer one *)
+      val nested =
+        counting (M.JoinRec (101, [(102, Ty.int)],
+                             M.If (yes, M.Jump (100, [v 102]), M.Jump (101, [v 96])),
+                             M.Jump (101, [v 96])),
+                  M.Jump (100, [v 95]))
+      (* a loop whose body is under a handler, its jump back leaving it *)
+      val handled = counting (M.Handle (down, 105, M.Return (M.Atom zero)), M.Jump (100, [v 95]))
+      (* a loop whose body never jumps back *)
+      val once = counting (M.Return (M.Atom (v 96)), M.Jump (100, [v 95]))
+      fun codec (f : M.fundef) : M.fundef =
+        let
+          val w = Pickle.writer ()
+          fun n x = Pickle.nat (w, x)
+          val () = MidCodec.write (w, {stamp = n, tycon = n, tvar = n, file = fn _ => (), position = fn _ => ()}) f
+          val r = Pickle.reader (Pickle.contents w)
+          fun rn () = Pickle.rnat r
+        in MidCodec.read (r, {stamp = rn, tycon = rn, tvar = rn, file = fn () => "", local' = fn i => 1000 + i}) end
+      fun sameThrough (what, f) =
+        report ("loops: " ^ what ^ " through the codec", MidText.show [M.Funs [codec f]] = MidText.show [M.Funs [f]],
+                MidText.show [M.Funs [codec f]])
+      val unitRet = M.Return (M.Atom M.Unit)
+      fun setting x = M.Let (x, ([], Ty.unit), M.SetGlobal (48, one), unitRet)
+      val g48 = [(48, ([], Ty.int))]
+    in
+      midP ("a loop, its label in scope in its body and its scope", [M.Funs [loop]], "");
+      midP ("a loop in a loop, the inner one's body jumping to both", [M.Funs [nested]], "");
+      midP ("a loop whose body is under a handler", [M.Funs [handled]], "");
+      midP ("a loop whose body never jumps back", [M.Funs [once]], "");
+      checked ("loops: each through Mid's text",
+               fn () => MidText.roundTrip [M.Funs [loop], M.Funs [nested], M.Funs [handled], M.Funs [once]], "");
+      sameThrough ("a loop", loop);
+      sameThrough ("a loop in a loop", nested);
+      sameThrough ("a loop under a handler", handled);
+      sameThrough ("a loop that never jumps back", once);
+      midP ("a jump to a loop from outside its scope",
+            [M.Funs [{name = 94, label = NONE, tyvars = [], params = [(95, Ty.int)], result = Ty.int,
+                      body = M.If (yes, M.JoinRec (100, [(96, Ty.int)], down, M.Jump (100, [v 95])), M.Jump (100, [v 95]))}]],
+            "join point j100 is not in scope");
+      midP ("a jump to a loop from a function made in its body",
+            [M.Funs [counting (M.Fun ([{name = 103, label = NONE, tyvars = [], params = [(104, Ty.int)], result = Ty.int,
+                                         body = M.Jump (100, [v 104])}],
+                                      M.Return (M.App (M.Var (103, []), [v 96]))),
+                               M.Jump (100, [v 95]))]],
+            "join point j100 is not in scope");
+      midP ("a jump back given two arguments for one", [M.Funs [counting (M.Jump (100, [v 96, v 96]), M.Jump (100, [v 95]))]],
+            "join point j100 given 2 arguments");
+      midP ("a jump back with an argument of another type", [M.Funs [counting (M.Jump (100, [M.Unit]), M.Jump (100, [v 95]))]],
+            "an argument of join point j100 has type unit where int is wanted");
+      midP ("a loop's parameter used in its scope", [M.Funs [counting (down, M.Return (M.Atom (v 96)))]],
+            "variable v96 is not in scope");
+      (* a way out of the loop sets the global, a way round sets nothing *)
+      midP ("a Do whose loop sets its global on its way out",
+            [M.Do (g48, M.JoinRec (100, [], M.If (yes, M.Jump (100, []), setting 53), M.Jump (100, [])))], "");
+      midP ("a Do whose loop has a way out that does not set its global",
+            [M.Do (g48, M.JoinRec (100, [], M.If (yes, M.Jump (100, []), unitRet), M.Jump (100, [])))], "does not set")
+    end
+
   fun main () =
     (parts ();
      siblingsSharing ();
@@ -1013,6 +1095,7 @@ struct
      midForms ();
      textRules ();
      midCases ();
+     midLoops ();
      lowRules ();
      codes ();
      bases ();
