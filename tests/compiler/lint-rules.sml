@@ -21,7 +21,9 @@
      and f2 (globals 101 and 102) return 3 fields, fields 1 and 2 in
      globals 501 and 502, which some call reads; f3 (global 103) returns
      its datatype in globals 601 and 602; f4 (global 104) returns as any
-     function does. *)
+     function does. And the same where the values go through the return
+     area (mid-proposals M6): f1 and f2 fill 2 places of it, and f3 2;
+     with LowLint's own rules of Extra and ReturnN. *)
 structure LintRulesTest =
 struct
   open Low
@@ -31,7 +33,11 @@ struct
      fields = fn g => if g = 101 orelse g = 102 then SOME 3 else NONE,
      slots = fn n => if n = 3 then [501, 502] else [],
      needed = fn (n, i) => n = 3 andalso (i = 1 orelse i = 2),
-     sum = fn g => if g = 103 then SOME [601, 602] else NONE}
+     sum = fn g => if g = 103 then SOME [601, 602] else NONE,
+     area = false, places = fn _ => 0}
+  val areaFacts : LowLint.results =
+    {global = #global facts, fields = #fields facts, slots = #slots facts, needed = #needed facts, sum = #sum facts,
+     area = true, places = fn g => if g >= 101 andalso g <= 103 then 2 else 0}
 
   fun func (id, blocks) : func =
     {id = id, name = "f" ^ Int.toString id, params = [0], ncaptured = 0, nvars = 10, blocks = blocks, pos = NONE,
@@ -1024,6 +1030,77 @@ struct
       case' ("siblings: another list under the stamp, not checked below lint 2", false, fn () => put [("A", false), ("C", true)], "")
     end
 
+  fun acceptedIn (what, p) =
+    (LowLint.results areaFacts p; report ("area: " ^ what, true, ""))
+    handle Error.Bug m => report ("area: " ^ what, false, "refused: " ^ m)
+  fun refusedIn (what, p, wanted) =
+    (LowLint.results areaFacts p; report ("area: " ^ what, false, "accepted"))
+    handle Error.Bug m => report ("area: " ^ what, String.isSubstring wanted m, "refused otherwise: " ^ m)
+  (* in the area, f1 fills its places, and the top level reads f1's and
+     f3's at once *)
+  val f1A = func (1, [block (0, [Def (1, Unit)], ReturnN [1, 1, 1])])
+  val topA = func (0, [block (0, [Def (1, Unit), Def (2, CallK (1, [1])), At here, Def (3, Extra 1), Def (4, Extra 2),
+                                  Def (5, CallK (3, [1])), Def (6, Extra 1)], Return 1)])
+  fun f3A transfer = func (3, [block (0, [Def (1, Unit)], transfer)])
+  fun area () =
+    (acceptedIn ("what Lower makes", [topA, f1A]);
+     acceptedIn ("a tail call of another of 3 fields", [f2 ([], TailCallK (1, [1]))]);
+     acceptedIn ("a return of what a call of another of 3 fields gave", [f2 ([Def (2, CallK (1, [1])), Pop], Return 2)]);
+     acceptedIn ("a datatype's constructor of one field", [f3A (ReturnN [1, 1])]);
+     acceptedIn ("a datatype's nullary constructor", [f3A (Return 1)]);
+     acceptedIn ("a function that returns as any does", [func (4, [block (0, [Def (1, Unit)], Return 1)])]);
+     (* a read follows a call of a function that fills the place *)
+     refusedIn ("a read where no call is", [func (0, [block (0, [Def (1, Unit), Def (2, Extra 1)], Return 1)])],
+                "read where no call");
+     refusedIn ("a read past the places a call fills",
+                [func (0, [block (0, [Def (1, Unit), Def (2, CallK (1, [1])), Def (3, Extra 3)], Return 1)])],
+                "which fills 2");
+     refusedIn ("a read after a call of a function of no results",
+                [func (0, [block (0, [Def (1, Unit), Def (2, CallK (4, [1])), Def (3, Extra 1)], Return 1)])],
+                "read where no call");
+     refusedIn ("a read with something between it and the call",
+                [func (0, [block (0, [Def (1, Unit), Def (2, CallK (1, [1])), Def (3, Unit), Def (4, Extra 1)], Return 1)])],
+                "read where no call");
+     refusedIn ("a global read for results",
+                [func (0, [block (0, [Def (1, Unit), Def (2, CallK (1, [1])), Def (3, Slot 501)], Return 1)])],
+                "read where results go through the return area");
+     (* a return fills every place, or passes on what a call filled *)
+     refusedIn ("a return of one field of the two read", [f2 ([], ReturnN [1, 1])], "which fills 2 places");
+     refusedIn ("a return of its first field alone", [f2 ([], Return 1)], "fills none of the 2 places");
+     refusedIn ("a return of what a call of another kind gave", [f2 ([Def (2, CallK (4, [1]))], Return 2)], "fills none");
+     refusedIn ("a return of an earlier call's result",
+                [f2 ([Def (2, CallK (1, [1])), Def (3, CallK (4, [1]))], Return 2)], "fills none");
+     refusedIn ("a datatype's return of more than its places", [f3A (ReturnN [1, 1, 1, 1])], "that fills 2 places");
+     refusedIn ("several values from a function of no results", [func (4, [block (0, [Def (1, Unit)], ReturnN [1, 1])])],
+                "from a function that returns one");
+     refusedIn ("a tail call of a function of no results", [f2 ([], TailCallK (4, [1]))], "returns no 3 fields");
+     (* and none of it where the values go through globals *)
+     refused ("a place read where results go through globals",
+              [func (0, [block (0, [Def (1, Unit), Def (2, CallK (1, [1])), Def (3, Extra 1)], Return 1)])],
+              "read where results go through globals");
+     refused ("several values returned where results go through globals", [f2 ([], ReturnN [1, 1, 1])],
+              "where results go through globals");
+     (* LowLint's own: a ReturnN of 2 to 16 values, with no handler pushed,
+        and an Extra right after a known call, or an Extra of a lower place *)
+     low ("several values, read right after a known call",
+          [block (0, [Def (1, Unit), Def (2, CallK (0, [1])), At here, Def (3, Extra 1), Def (4, Extra 2)], ReturnN [1, 3, 4])], "");
+     low ("an extra where no known call comes just before", [block (0, [Def (1, Unit), Def (2, Extra 1)], Return 1)],
+          "where no known call comes just before");
+     low ("an extra after something else than a known call",
+          [block (0, [Def (1, Unit), Def (2, CallK (0, [1])), Def (3, Unit), Def (4, Extra 1)], Return 1)],
+          "where no known call comes just before");
+     low ("extras out of order", [block (0, [Def (1, Unit), Def (2, CallK (0, [1])), Def (3, Extra 2), Def (4, Extra 1)], Return 1)],
+          "extra 1 after extra 2");
+     low ("an extra of place 0", [block (0, [Def (1, Unit), Def (2, CallK (0, [1])), Def (3, Extra 0)], Return 1)],
+          "extra 0 after extra 0");
+     low ("an extra of place 16", [block (0, [Def (1, Unit), Def (2, CallK (0, [1])), Def (3, Extra 16)], Return 1)],
+          "extra 16 after extra 0");
+     low ("a ReturnN of 16 values", [block (0, [Def (1, Unit)], ReturnN (List.tabulate (16, fn _ => 1)))], "");
+     low ("a ReturnN of one value", [block (0, [Def (1, Unit)], ReturnN [1])], "a ReturnN of 1 value,");
+     low ("a ReturnN of 17 values", [block (0, [Def (1, Unit)], ReturnN (List.tabulate (17, fn _ => 1)))], "a ReturnN of 17 values");
+     low ("a ReturnN with a handler pushed", [block (0, [Def (1, Unit), Push 1], ReturnN [1, 1]), blockP (1, [2], [], Return 2)],
+          "a return with a handler pushed"))
+
   fun main () =
     (parts ();
      siblingsSharing ();
@@ -1075,6 +1152,7 @@ struct
      refused ("a tail call of a function of no results", [f2 ([], TailCallK (4, [1]))], "returns no 3 fields");
      refused ("a tail call of a function of its datatype", [f2 ([], TailCallK (3, [1]))], "returns no 3 fields");
      refused ("a tail call through a closure", [f2 ([], TailCall (1, 1))], "through a closure");
+     area ();
      if !failed = 0 then () else OS.Process.exit OS.Process.failure)
 end
 val () = LintRulesTest.main ()

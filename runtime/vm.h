@@ -211,6 +211,9 @@ typedef struct JitOptions {
 /* the most arguments a call through a closure hands the general path's
    shared cases in compiled code (VM.apply_args; item 24) */
 #define VM_APPLY_ARGS 8
+/* the most values a RETN of the register bytecode returns, the first among
+   them (VM.rets; mid-proposals M6) */
+#define VM_RETS 16
 
 /* Where the next object goes: the state of the thread that allocates. There
    is one thread, and one of these, in the VM; a nursery of a thread's own or
@@ -668,6 +671,18 @@ typedef struct VM {
        restore and fork refuse from then on (image.c); last, so that no
        field before moves */
     int addresses_used;
+    /* The return area (docs/bytecode.md, Calls; mid-proposals M6, D6 E):
+       the values after the first that a RETN of the register bytecode
+       returns, at 1 to n - 1, which a RESULTX after its caller's RESULT
+       reads; the area results-in-globals' values go through on the register
+       target, where they went through globals. A value stays until another
+       RETN writes its place, and a caller may read a place that the RETN
+       before did not write (a datatype's constructor of fewer fields than
+       another's), so the places are roots, as the globals were, unit when
+       the VM begins and when an image is restored (no RESULTX waits across
+       a primitive). One VM's: a worker's own when there are workers.
+       Last, so that no field before moves. */
+    Value rets[VM_RETS];
 } VM;
 
 /* Whether p points into the room objects are made in (alloc). Young and

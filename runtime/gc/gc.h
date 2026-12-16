@@ -619,6 +619,7 @@ static inline void minor_globals(VM *vm, void (*take)(VM *, Value *)) {
             if ((vm)->limit_exn[i_]) O(&(vm)->limit_exn[i_]); \
         if ((vm)->loop_exn) O(&(vm)->loop_exn); \
         for (size_t i_ = 0; i_ < (vm)->nhandles; i_++) V(&(vm)->handles[i_]); \
+        for (int i_ = 0; i_ < VM_RETS; i_++) V(&(vm)->rets[i_]); \
     } while (0)
 #define OTHER_ROOTS_FROM(vm, V, O, frame0) \
     do { \
@@ -644,6 +645,7 @@ static inline void minor_globals(VM *vm, void (*take)(VM *, Value *)) {
             if ((vm)->limit_exn[i_]) O(&(vm)->limit_exn[i_]); \
         if ((vm)->loop_exn) O(&(vm)->loop_exn); \
         for (size_t i_ = 0; i_ < (vm)->nhandles; i_++) V(&(vm)->handles[i_]); \
+        for (int i_ = 0; i_ < VM_RETS; i_++) V(&(vm)->rets[i_]); \
     } while (0)
 
 #endif

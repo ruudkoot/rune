@@ -784,3 +784,65 @@ CASE(SWITCHWORD) {
     else pc += 5 * (uint32_t)b;
     NEXT;
 }
+CASE(RETN) {
+    int32_t a = read_i32(code + pc + 1);
+    const uint8_t *L = code + pc + 5;
+    uint32_t n = (uint32_t)a;
+    TRACE(ROP_RETN, a, 0, 0);
+    pc += 5 + 4 * n;
+    count++;
+    if (n < 2 || n > VM_RETS) FATAL("RETN of %u values", n);
+    for (uint32_t i = 1; i < n; i++) vm->rets[i] = R(LIST(i));
+    Value v = R(LIST(0));
+    if (vm->callback_depth && vm_frame_id(vm) == vm->callback_frame) { vm->callback_result = v; SYNC(); return 3; }
+    CENSUS_CALL(4, v, CENSUS_REP(p, vm->func, LIST(0)));
+    /* the caller, as the frame's header says (native-frames.md, M4):
+       the interpreter's, whose info word names it, or compiled code,
+       which takes the value at its landing where the loop runs code
+       (RETURN_LANDING), and else says what its landing is of */
+    size_t at = vm->fp;
+    Value w = vm->stack[at - 1], info = vm->stack[at - 3];
+    /* the frame at the stack's watermark returns through its barrier,
+       which lowers the watermark (native-frames.md, M5) */
+    if (w == vm->barrier_stub && at == vm->barrier_at) w = reg_barrier_pass(vm);
+    uint32_t cf, back;
+    size_t head = at - FRAME_HEADER, cb;
+    if (reg_interp_word(vm, w)) {
+      cf = reg_info_func(info);
+      back = reg_info_pc(info);
+      int kind = reg_info_kind(info);
+      /* the top level's: the program ends, the value above the frame's
+         header, which stays whole for what walks the frames after the
+         end (the census's last collection, vm_exit) */
+      if (kind == REG_INFO_BOTTOM) { vm->sp = at; vm->pc = back; vm->instructions = count; vm_push(vm, v); return 0; }
+      if (kind == REG_INFO_EXPLICIT) { head--; cb = (size_t)val_imm(vm->stack[head]); }
+      else cb = head - p->funcs[cf].nlocals;
+    } else {
+      RETURN_LANDING(w, v);
+      if (!jit_landing_info(vm, w, &cf, &back)) FATAL("a frame returns to no code");
+      cb = head - p->funcs[cf].nlocals;
+    }
+    vm->fp = cb;
+    vm->func = cf;
+    reg_frames_lower(vm, cb);
+    base = vm->stack + cb;
+    sp = vm->stack + head;
+    /* the caller goes on at RESULT d, which takes the value: written
+       into d here, and RESULT passed over; anything else takes it from
+       the stack, as an image resumed at RESULT does */
+    if (code[back] == ROP_RESULT) { R(read_i32(code + back + 1)) = v; pc = back + 5; }
+    else { PUSH(v); pc = back; }
+    /* a caller whose function has code goes on in it where a run begins (M6) */
+    RESUME_NATIVE(cf, pc);
+    NEXT;
+}
+CASE(RESULTX) {
+    int32_t a = read_i32(code + pc + 1);
+    int32_t b = read_i32(code + pc + 5);
+    TRACE(ROP_RESULTX, a, b, 0);
+    pc += 9;
+    count++;
+    if (b < 1 || b >= VM_RETS) FATAL("RESULTX of place %d", b);
+    R(a) = vm->rets[b];
+    NEXT;
+}

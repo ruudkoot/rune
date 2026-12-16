@@ -17,7 +17,8 @@ struct
       val facts : LowLint.results =
         {global = fn f => IntMap.find (globals, f), fields = fn g => IntMap.find (!Lower.slotFuns, g),
          slots = fn n => getOpt (IntMap.find (!Lower.slotGlobals, n), []), needed = Lower.needed,
-         sum = fn g => Option.map Lower.sumsOf (IntMap.find (!Lower.sumFuns, g))}
+         sum = fn g => Option.map Lower.sumsOf (IntMap.find (!Lower.sumFuns, g)),
+         area = !Lower.areaOn, places = Lower.placesOf}
     in
       Pass.checkAt ("results", 0) (LowLint.results facts) low;
       low
@@ -74,7 +75,10 @@ struct
   (* what Simplify and Lower are told to do besides *)
   fun simplifyOptions () : Simplify.options =
     {inline = partEnabled "inline", specialise = partEnabled "specialise", equality = partEnabled "equality"}
-  fun lowerOptions () : {results : bool} = {results = partEnabled "results" andalso !Pass.whole}
+  (* results' values go through the VM's return area on the register
+     target (Results.areaOn; mid-proposals M6) *)
+  fun lowerOptions () : {results : bool, area : bool} =
+    {results = partEnabled "results" andalso !Pass.whole, area = !CompilerSettings.target = "registers"}
 
   (* The passes on Mid that any front end may run, in order, each where it
      is enabled (Pass.enabled, --passes). A client makes its own list with

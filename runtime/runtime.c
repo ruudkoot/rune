@@ -885,6 +885,7 @@ void vm_init(VM *vm, size_t heap) {
     vm->apply_kmax = vm->apply_rmax = 0;
     vm->apply_return = UINT32_MAX;
     vm->apply_nfuncs = 0;
+    for (int i = 0; i < VM_RETS; i++) vm->rets[i] = mk_unit();
     heap_init(vm, heap);
 }
 

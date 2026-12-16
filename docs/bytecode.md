@@ -555,7 +555,7 @@ Opcode numbers are assigned in the order of `src/isa/stack.sml`.
 ## The register bytecode (runtime/register)
 
 `runtime/register`'s loop (`bin/runevm`, `runtime/register/interp.c`; `runtime/register/README.md`
-is the VM as built) runs a second instruction set, of 48 registers
+is the VM as built) runs a second instruction set, of 52 registers
 instructions (`src/isa/regs.sml`; decision D4 of
 [plans/middle-end.md](plans/middle-end.md)). `rune` makes it unless told
 `--target=stack`, from `-O1`. Its `.rbc` is laid out as the stack bytecode's, with the
@@ -581,7 +581,16 @@ refuses the other's file and image.
   The loop's `RET` writes the value into the register of the `RESULT` the
   caller goes on at and passes over that `RESULT`, so `--count` counts one
   instruction fewer for each call than the code has; a program resumed from
-  an image at a `RESULT` takes its value from the stack as before.
+  an image at a `RESULT` takes its value from the stack as before. A
+  function whose results go through the return area ([ir.md](ir.md),
+  *Results in globals*; plans/ir/mid-proposals.md, M6) returns its first
+  value so and the others with it, `RETN n s...`, into the VM's return
+  area (`VM.rets`, 16 places, roots of the collector, `unit` at the start
+  and after an image is loaded): places 1 to `n-1`, which the `RESULTX d
+  i` right after the caller's `RESULT` take into registers. Those are
+  counted, in the loop and in compiled code alike; nothing else writes the
+  area, so a place no `RETN` wrote since holds what one wrote before. The
+  stack bytecode has no return area: there results keep their globals.
 * **Primitives** done in the loop: the common case of the primitives
   `runeopt` does in line (`runeopt --inlined`; [native.md](native.md)) is
   done from the registers, with nothing pushed (`runtime/register/fastprim.h`), and
@@ -670,6 +679,7 @@ refuses the other's file and image.
 | `CALLK f n a...` / `TAILCALLK f n a...` | function, count, registers | Call function `f` with the registers `a...` as its registers 0 to `n-1`, and no closure (replacing the frame for `TAILCALLK`). |
 | `RESULT d` | register | `d :=` what the call or `PRIMPUSH` before it left. |
 | `RET s` | register | Return `s` to the caller. |
+| `RETN n s...` / `RESULTX d i` | count, registers / register, place | Return the first of the `n` registers `s...`, `n` from 2 to 16, as `RET` does, and the others in places 1 to `n-1` of the VM's return area / `d :=` place `i` of the return area, `i` from 1 to 15 (*Calls*, above). |
 | `PRIM p d a...` | primitive, register, registers | `d :=` primitive `p` of the registers `a...`, or raise; the common case of some in the loop. |
 | `PRIMPUSH p a...` | primitive, registers | Primitive `p` of `a...`, its result left for `RESULT`. |
 | `TUPLE d n a...` | register, count, registers | `d :=` a tuple of `a...`; `n = 0` gives `()`. |

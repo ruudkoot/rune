@@ -119,6 +119,25 @@ struct
      stops could come between a return and the reads. *)
   val resultsOn = ref false
   val () = CompilerState.cellRoot ("Results.resultsOn", resultsOn)
+  (* On the register target the values go through the VM's return area
+     instead of globals (mid-proposals M6, D6 E): a function returns them
+     with its first (Low's ReturnN, the instruction RETN) and its call reads
+     them at once (Extra, RESULTX), the area being one VM's, a worker's own
+     where there are workers, where the globals were every function's of as
+     many results. Of a tuple's fields the area holds those some call reads,
+     each at its place among them (slotPlace), and of a datatype's
+     constructor its first fields, as many as some call reads (sumPlaces):
+     what results in globals sets, and no more. It holds 15 values, beside
+     the first: a function of more fields, or of a datatype whose widest
+     constructor has more, is not chosen, and returns its tuple. The stack
+     target keeps its globals. *)
+  val areaOn = ref false
+  val () = CompilerState.cellRoot ("Results.areaOn", areaOn)
+  val areaMax = 16
+  (* The area's bound on what is chosen holds on every target, the
+     stack's too, so that the two targets choose the same functions and a
+     program allocates the same on both VMs (the oracle register of
+     tests/runner/oracles.sml); only where the values go differs *)
   val slotFuns : int IntMap.map ref = ref IntMap.empty
   val () = CompilerState.cellRoot ("Results.slotFuns", slotFuns)
   val slotGlobals : int list IntMap.map ref = ref IntMap.empty
@@ -128,6 +147,17 @@ struct
   val () = CompilerState.cellRoot ("Results.slotNeeded", slotNeeded)
   fun needed (n : int, i : int) : bool =
     case IntMap.find (!slotNeeded, n) of SOME is => List.exists (fn j => j = i) is | NONE => false
+  (* in the area, the place of field i of n, which some call reads: its
+     rank among those of n from 1; and how many places a function of n
+     fills *)
+  fun slotPlace (n : int, i : int) : int =
+    case IntMap.find (!slotNeeded, n) of
+      SOME is => List.foldl (fn (j, k) => if j >= 1 andalso j <= i then k + 1 else k) 0 is
+    | NONE => 0
+  fun slotPlaces (n : int) : int =
+    case IntMap.find (!slotNeeded, n) of
+      SOME is => List.foldl (fn (j, k) => if j >= 1 then k + 1 else k) 0 is
+    | NONE => 0
   (* the fields a call's result has taken, where it is only taken apart *)
   fun takenOnly (x : int) : int list option =
     if usesOf x = selectsOf x then SOME (case IntTable.find (!selectFields, x) of SOME is => is | NONE => []) else NONE
@@ -151,6 +181,11 @@ struct
   val () = CompilerState.cellRoot ("Results.sumGlobals", sumGlobals)
   val currentSum : int option ref = ref NONE
   val () = CompilerState.cellRoot ("Results.currentSum", currentSum)
+  (* in the area, of each datatype, how many of its first fields some call
+     reads, which each return of a constructor fills *)
+  val sumPlaces : int IntMap.map ref = ref IntMap.empty
+  val () = CompilerState.cellRoot ("Results.sumPlaces", sumPlaces)
+  fun sumPlacesOf (stamp : int) : int = case IntMap.find (!sumPlaces, stamp) of SOME k => k | NONE => 0
 
   fun sumWidth (t : Ty.ty) : int option =
     case Ty.view t of
@@ -212,6 +247,12 @@ struct
   val lazyCalls : unit IntTable.table ref = ref (IntTable.table 16)
   val () = CompilerState.refRoot ("Results.lazyCalls", lazyCalls, IntTable.copy)
 
+  (* how many places of the area a function fills, by its global *)
+  fun placesOf (g : int) : int =
+    case IntMap.find (!slotFuns, g) of
+      SOME n => slotPlaces n
+    | NONE => (case IntMap.find (!sumFuns, g) of SOME stamp => sumPlacesOf stamp | NONE => 0)
+
   fun findSumFuns (p : M.program, asValue : unit IntTable.table) : unit =
     let
       (* the candidates: functions of a datatype with a constructor of an
@@ -223,7 +264,8 @@ struct
                                    case (Ty.view (#result f), IntTable.find (asValue, #name f), IntMap.member (!slotFuns, #name f)) of
                                      (Ty.Con (stamp, _, _), NONE, false) =>
                                        (case sumWidth (#result f) of
-                                          SOME w => IntTable.insert (cands, #name f, (stamp, w))
+                                          SOME w => if w + 1 > areaMax then ()
+                                                    else IntTable.insert (cands, #name f, (stamp, w))
                                         | NONE => ())
                                    | _ => ()) fs
                    | _ => ()) p
@@ -299,7 +341,9 @@ struct
         List.foldl (fn (M.Funs fs, m) =>
                          List.foldl (fn (f, m) =>
                                        case Ty.view (#result f) of
-                                         Ty.Tuple (ts as _ :: _ :: _) => IntMap.insert (m, #name f, (List.length ts, #body f))
+                                         Ty.Tuple (ts as _ :: _ :: _) =>
+                                           if List.length ts > areaMax then m
+                                           else IntMap.insert (m, #name f, (List.length ts, #body f))
                                        | _ => m) m fs
                      | (_, m) => m) IntMap.empty p
       (* the globals used other than as the function a call calls *)
@@ -413,12 +457,17 @@ struct
         let val old = case IntMap.find (!slotNeeded, n) of SOME js => js | NONE => []
         in slotNeeded := IntMap.insert (!slotNeeded, n, List.foldl (fn (i, acc) => if List.exists (fn j => j = i) acc then acc else i :: acc) old is) end
       fun all n = List.tabulate (n, fn i => i)
+      (* and of a datatype's, how many of its first fields: those its
+         deconstructions read, of the widest *)
+      fun reads (x, stamp) =
+        let val k = Int.min (case IntTable.find (!sumRead, x) of SOME k => k | NONE => 0, List.length (sumsOf stamp))
+        in if k > sumPlacesOf stamp then sumPlaces := IntMap.insert (!sumPlaces, stamp, k) else () end
       fun callIn (own : int option) e =
         case e of
           M.Let (x, _, M.App (M.Global (g, _), _), b) =>
             ((case IntMap.find (!slotFuns, g) of
                 SOME n => need (n, case takenOnly x of SOME is => is | NONE => all n)
-              | NONE => ());
+              | NONE => (case IntMap.find (!sumFuns, g) of SOME stamp => reads (x, stamp) | NONE => ()));
              callIn own b)
         | M.Let (_, _, _, b) => callIn own b
         | M.Fun (fs, b) => (List.app (fn f => callIn (IntMap.find (!slotFuns, #name f)) (#body f)) fs; callIn own b)
@@ -435,7 +484,7 @@ struct
         | M.Raise _ => ()
         | M.Return _ => ()
     in
-      sumFuns := IntMap.empty; sumGlobals := IntMap.empty;
+      sumFuns := IntMap.empty; sumGlobals := IntMap.empty; sumPlaces := IntMap.empty;
       if !resultsOn then findSumFuns (p, asValue) else ();
       slotNeeded := IntMap.empty;
       List.app (fn M.Val (_, _, e) => callIn NONE e
