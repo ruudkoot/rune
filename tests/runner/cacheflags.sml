@@ -167,7 +167,9 @@ struct
      apart ("RUNE_FP_ORACLE", "checks each unit's fingerprints, and leaves the tables as they were"),
      apart ("RUNE_STATIC_LOAD", "a load where no code is made; a compile makes code"),
      apart ("RUNE_FAULT", testSwitch), apart ("RUNE_REGVERIFY_INJECT", testSwitch), apart ("RUNE_RBCCHECK_INJECT", testSwitch),
-     apart ("RUNE_ASTLINT_FAULT", testSwitch)]
+     apart ("RUNE_ASTLINT_FAULT", testSwitch),
+     apart ("RUNE_JOINREP", "D5's switch of mid-proposals M3, for one commit, used without a cache: \
+                            \it gives the code made before M3")]
 
   val prefix = "flag-"
   val all = prefix ^ "all"

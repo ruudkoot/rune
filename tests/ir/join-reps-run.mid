@@ -1,0 +1,143 @@
+(* run: alone *)
+(* A join point's parameters of their types' representations (mid-proposals M3), as a loop head's: in g8, of int,
+   real, char, con0 (way), con (t) and ptr (string); j1's from a polymorphic function's result too (any into int, a
+   downcast RegVerify trusts), and j7's from a handler's region, where its jump pops the handler, and from the
+   handler. g8 runs once for each arm of its ifs; at -O1 and -O2 Simplify may put what it can in place. *)
+(datatype way () (0 "Hi") (1 "Lo"))
+(datatype t () (0 "A") (1 "B" : int))
+(val g5 : exncon
+  (return (newexn "E")))
+(funs
+  (fn g6 ['a] ((v7 : 'a)) : 'a "id"
+    (let (v8 : 'a) v7
+    (return v8))))
+(funs
+  (fn g7 ((v9 : int)) : int "boom"
+    (let (v10 : int) v9
+    (let (v11 : bool) (prim int_gt v10 100 : (int * int) -> bool)
+    (if v11
+      (let (v12 : exn) (mkexn g5 v10)
+      (raise v12))
+      (return v10))))))
+(funs
+  (fn g8 ((v13 : bool * int * real * char * string)) : string "pick"
+    (let (v14 : bool) (select 0 v13)
+    (let (v15 : bool) v14
+    (let (v16 : int) (select 1 v13)
+    (let (v17 : int) v16
+    (let (v18 : real) (select 2 v13)
+    (let (v19 : real) v18
+    (let (v20 : char) (select 3 v13)
+    (let (v21 : char) v20
+    (let (v22 : string) (select 4 v13)
+    (let (v23 : string) v22
+    (join j1 ((v24 : int))
+      (join j2 ((v25 : real))
+        (join j3 ((v26 : char))
+          (join j4 ((v27 : way))
+            (join j5 ((v28 : t))
+              (join j6 ((v29 : string))
+                (join j7 ((v30 : int))
+                  (let (v31 : string) (prim int_to_string v24 : int -> string)
+                  (let (v32 : string) (prim real_to_string v25 : real -> string)
+                  (let (v33 : bool) (prim poly_eq v26 #"a" : (char * char) -> bool)
+                  (join j8 ((v34 : string))
+                    (let (v35 : way) v27
+                    (join j9 ((v36 : string))
+                      (let (v37 : t) v28
+                      (join j10 ((v38 : string))
+                        (let (v39 : string) (prim int_to_string v30 : int -> string)
+                        (let (v40 : string) (prim string_concat v39 "\n" : (string * string) -> string)
+                        (let (v41 : string) (prim string_concat " " v40 : (string * string) -> string)
+                        (let (v42 : string) (prim string_concat v29 v41 : (string * string) -> string)
+                        (let (v43 : string) (prim string_concat " " v42 : (string * string) -> string)
+                        (let (v44 : string) (prim string_concat v38 v43 : (string * string) -> string)
+                        (let (v45 : string) (prim string_concat v36 v44 : (string * string) -> string)
+                        (let (v46 : string) (prim string_concat v34 v45 : (string * string) -> string)
+                        (let (v47 : string) (prim string_concat " " v46 : (string * string) -> string)
+                        (let (v48 : string) (prim string_concat v32 v47 : (string * string) -> string)
+                        (let (v49 : string) (prim string_concat " " v48 : (string * string) -> string)
+                        (return (prim string_concat v31 v49 : (string * string) -> string)))))))))))))
+                      (join j11 ()
+                        (join j12 ()
+                          (let (v50 : exncon) (builtinexn 0)
+                          (let (v51 : exn) (mkexn v50 ())
+                          (raise v51)))
+                        (case v37
+                          (1
+                            (let (v52 : int) (decon 1 v37 : t)
+                            (let (v53 : int) v52
+                            (let (v54 : string) (prim int_to_string v53 : int -> string)
+                            (let (v55 : string) (prim string_concat " B" v54 : (string * string) -> string)
+                            (jump j10 v55))))))
+                          (else
+                            (jump j12))))
+                      (case v37
+                        (0
+                          (jump j10 " A"))
+                        (else
+                          (jump j11))))))
+                    (join j13 ()
+                      (join j14 ()
+                        (let (v56 : exncon) (builtinexn 0)
+                        (let (v57 : exn) (mkexn v56 ())
+                        (raise v57)))
+                      (case v35
+                        (0
+                          (jump j9 " hi"))
+                        (else
+                          (jump j14))))
+                    (case v35
+                      (1
+                        (jump j9 " lo"))
+                      (else
+                        (jump j13))))))
+                  (if v33
+                    (jump j8 "a")
+                    (jump j8 "c"))))))
+                (handle v58
+                  (let (v59 : int) (prim int_mul v24 50 : (int * int) -> int)
+                  (let (v60 : int) (app g7 v59)
+                  (jump j7 v60)))
+                  (join j15 ()
+                    (raise v58)
+                  (let (v61 : exncon) (exncon v58)
+                  (let (v62 : bool) (prim ptr_eq v61 g5 : (exncon * exncon) -> bool)
+                  (if v62
+                    (let (v63 : int) (exnarg v58 : int)
+                    (let (v64 : int) v63
+                    (let (v65 : int) (prim int_sub v64 1 : (int * int) -> int)
+                    (jump j7 v65))))
+                    (jump j15)))))))
+              (if v15
+                (jump j6 v23)
+                (jump j6 "z")))
+            (if v15
+              (jump j5 (con0 0 : t))
+              (let (v66 : t) (con 1 v24 : t)
+              (jump j5 v66))))
+          (if v15
+            (jump j4 (con0 1 : way))
+            (jump j4 (con0 0 : way))))
+        (if v15
+          (jump j3 v21)
+          (jump j3 #"a")))
+      (if v15
+        (let (v67 : real) (prim real_mul v19 2.0 : (real * real) -> real)
+        (jump j2 v67))
+        (jump j2 v19)))
+    (if v15
+      (let (v68 : int) (prim int_add v17 1 : (int * int) -> int)
+      (jump j1 v68))
+      (let (v69 : int) (app g6[int] v17)
+      (jump j1 v69))))))))))))))))
+(do ()
+  (let (v70 : bool * int * real * char * string) (tuple (con0 1 : bool) 1 1.5 #"c" "s")
+  (let (v71 : string) (app g8 v70)
+  (let (v72 : unit) (prim print v71 : string -> unit)
+  (return ())))))
+(do ()
+  (let (v73 : bool * int * real * char * string) (tuple (con0 0 : bool) 3 2.5 #"c" "s")
+  (let (v74 : string) (app g8 v73)
+  (let (v75 : unit) (prim print v74 : string -> unit)
+  (return ())))))

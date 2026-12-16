@@ -48,7 +48,7 @@ function f0 <toplevel> (v1, 0 captured)
     v30 = setglobal g5 v29
     v31 = ()
     return v31
-  reps v8:con v9:int v10:int v11:int v13:ptr v14:ptr v15:con0 v16:int v20:int v21:con0 v22:int v23:ptr v24:int v25:ptr v27:int
+  reps v8:con v9:int v10:int v11:int v13:ptr v14:ptr v15:con0 v16:int v20:int v21:con0 v22:int v23:ptr v24:int v25:ptr v26:ptr v27:int
 function f1 adder (v1, 0 captured)
   b0:
     v2 = closure f2 v1
