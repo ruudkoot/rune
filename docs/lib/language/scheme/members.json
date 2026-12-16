@@ -4782,6 +4782,13 @@
     },
     {
      "kind": "val",
+     "name": "rt_err_flag_ref",
+     "spec": "val rt_err_flag_ref : unit -> bool ref",
+     "doc": "`rt_err_flag_ref ()` is the flag's cell, which a unit fetches once and\nthen reads directly (mid-proposals M7).\n\n",
+     "page": "sig/SCM_SUPPORT.md#val-rt_err_flag_ref"
+    },
+    {
+     "kind": "val",
      "name": "rt_err_val",
      "spec": "val rt_err_val : unit -> ScmVal.scm_val",
      "doc": "`rt_err_val ()` reads the pending Scheme error condition object.\n\n",
