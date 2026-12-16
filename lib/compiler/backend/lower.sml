@@ -367,11 +367,6 @@ struct
      evaluated (any_check). Off, the code is what it would be without it. *)
   val checkCasts = ref false
   val () = CompilerState.cellRoot ("Lower.checkCasts", checkCasts)
-  (* RUNE_JOINREP=0 (docs/plans/ir/mid-proposals.md, D5's switch for the
-     commit of M3 alone, used without a cache): a join point's parameters
-     get no representation, so that the code is what it was before M3.
-     Read once. *)
-  val joinReps : bool = OS.Process.getEnv "RUNE_JOINREP" <> SOME "0"
   val debugVars : {id : int, vars : (int * L.var) list, env : (int * int) list} list ref = ref []
   val () = CompilerState.cellRoot ("Lower.debugVars", debugVars)
   (* and, from the register target, the register of each variable of Low
@@ -972,8 +967,7 @@ struct
              took the register of a value passed to it, and each jump moved
              each argument *)
           let val () = List.app noteKind ps
-              val vs = List.map (fn (_, t) => let val v = newVar b
-                                              in if joinReps then setRep (b, v, repOfTy t) else (); setTy (b, v, t); v end) ps
+              val vs = List.map (fn (_, t) => let val v = newVar b in setRep (b, v, repOfTy t); setTy (b, v, t); v end) ps
           in
             start (b, l, vs);
             exp (b, jbody, ListPair.foldl (fn ((x, _), v, cx) => bindAs (cx, x, v)) cx (ps, vs))
