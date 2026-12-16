@@ -702,7 +702,11 @@ struct
      whose rest fills it on. *)
   and exp (b : builder, e : M.exp, cx : cx) : unit =
     case e of
-      M.Let (x, scheme, r, body) =>
+      (* unreachable (D12 of the mid-proposals roadmap): what a failed match
+         does, Match raised; what follows it is dead *)
+      M.Let (_, _, M.Prim ("unreachable", _, _), _) => unreachable b
+    | M.Return (M.Prim ("unreachable", _, _)) => unreachable b
+    | M.Let (x, scheme, r, body) =>
         (case (r, case r of M.App (M.Global (g, _), _) => IntMap.find (!sumFuns, g) | _ => NONE) of
            (M.App (M.Global (g, _), xs), SOME stamp) =>
              (* its tag, and what each global holds, read at once *)
@@ -743,6 +747,12 @@ struct
             SOME kind => valueCaseOf (b, cx, kind, a, v, arms, d)
           | NONE => caseOf (b, cx, v, arms, d)
         end
+
+  and unreachable (b : builder) : unit =
+    let
+      val c = defAs (b, L.BuiltinExn Lambda.exnMatch, L.RPtr)
+      val u = defAs (b, L.Unit, L.RUnit)
+    in finish (b, L.Raise (defAs (b, L.MkExn (c, u), L.RPtr))) end
 
   (* A test of a tag: a Switch where three tags or more fit a table about
      four times their number, else a test of the first and the rest after

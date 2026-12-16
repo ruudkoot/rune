@@ -78,8 +78,9 @@ struct
      constructor's information with its datatype's stamp, a type name by its
      anchor, which its list of siblings is written once by (big-adts D6 C);
      25: a Case's keys signed (zigzag), as an int's value may be below 0
-     (big-adts F3) *)
-  val version = 25
+     (big-adts F3); 26: a functor's record of slots of the erased type, any
+     (D12 of the mid-proposals roadmap) *)
+  val version = 26
   val magic = "RBI"
 
   (* ---- the kinds of names ---- *)

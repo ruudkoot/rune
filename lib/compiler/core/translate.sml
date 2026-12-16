@@ -582,8 +582,8 @@ struct
           | NONE => bug (sp, "functor application not elaborated"))
     | StrLet (decs, e, _, _) => transTopDecs (decs, fn () => transStrexp (e, k))
     (* a dynamic module (D17, D18): what RuneDynamic.load gives -- or
-       RuneDynamic.take, for a virtual module -- a tuple of the slots as
-       units, and each slot's global set from it *)
+       RuneDynamic.take, for a virtual module -- a tuple of the slots as the
+       erased type, and each slot's global set from it *)
     | StrDynamic (DynamicVirtual name, _, slot, sp, _) => dynamicCode (name, DynamicVirtual name, slot, sp, k)
     | StrDynamic (from, _, slot, sp, _) => dynamicCode ("", from, slot, sp, k)
     | StrExport (name, _, body, slot, sp, _) => transStrexp (body, fn () => exportCode (name, slot, sp, k))
@@ -606,13 +606,13 @@ struct
                  let
                    fun vs ([], i) = ss (subs, i)
                      | vs ((s, t, isExn) :: rest, i) =
-                         Seq (SetGlobal (s, Prim ("dynamic_cast", SOME (Ty.arrow (Ty.unit, slotTy (t, isExn))),
+                         Seq (SetGlobal (s, Prim ("dynamic_cast", SOME (Ty.arrow (Ty.any, slotTy (t, isExn))),
                                                   [Select (i, from)])),
                               vs (rest, i + 1))
                    and ss ([], _) = k ()
                      | ss (r :: rest, i) =
                          let val x = MatchComp.freshVar ()
-                         in Let (x, Prim ("dynamic_cast", SOME (Ty.arrow (Ty.unit, Ty.fromTypes (dynamicTuple r))), [Select (i, from)]),
+                         in Let (x, Prim ("dynamic_cast", SOME (Ty.arrow (Ty.any, Ty.fromTypes (dynamicTuple r))), [Select (i, from)]),
                                  set (Var x, r, fn () => ss (rest, i + 1)))
                          end
                  in vs (vals, 0) end
@@ -644,7 +644,7 @@ struct
              end)
 
   (* an implementation's (StrExport), after its body, or an exported
-     functor's, after its function: its slots, each cast to unit -- a
+     functor's, after its function: its slots, each cast to any -- a
      polymorphic one at unit, which changes nothing of its value -- given to
      RuneDynamic.export with the fingerprint, under the name *)
   and exportCode (name : string, slot, sp, k : unit -> lexp) : lexp =
@@ -655,17 +655,17 @@ struct
                 val tupleTy = dynamicTuple slots
                 val exportTy = Types.TArrow (Types.tupleTy [Types.stringTy, Types.stringTy, tupleTy], Types.unitTy)
                 fun cast (s, t, isExn) =
-                  if isExn then Prim ("dynamic_cast", SOME (Ty.arrow (Ty.exnCon, Ty.unit)), [Global s])
+                  if isExn then Prim ("dynamic_cast", SOME (Ty.arrow (Ty.exnCon, Ty.any)), [Global s])
                   else
                     let val m = monoOf t
-                    in Prim ("dynamic_cast", SOME (Ty.arrow (Ty.fromTypes m, Ty.unit)), [useOf (Global s, s, m)]) end
+                    in Prim ("dynamic_cast", SOME (Ty.arrow (Ty.fromTypes m, Ty.any)), [useOf (Global s, s, m)]) end
                 (* a record of its slots, then its substructures' records,
-                   each cast to unit (D3) *)
+                   each cast to any (D3) *)
                 fun record (r as DynRecord (vals, subs)) =
                   let
                     val n = Int.max (length vals + length subs, 2)
                     val elems = List.map cast vals
-                                @ List.map (fn s => Prim ("dynamic_cast", SOME (Ty.arrow (Ty.fromTypes (dynamicTuple s), Ty.unit)),
+                                @ List.map (fn s => Prim ("dynamic_cast", SOME (Ty.arrow (Ty.fromTypes (dynamicTuple s), Ty.any)),
                                                           [record s])) subs
                   in Tuple (elems @ List.tabulate (n - length elems, fn _ => Unit)) end
                 val elems = case record slots of Tuple es => es | _ => bug (sp, "a dynamic record not a tuple")
@@ -678,37 +678,37 @@ struct
 
   (* ---- functors compiled once (docs/ir.md, Functors compiled once) ---- *)
 
-  (* the tuple type of a dynamic module's record (D3): a unit a slot, its
-     values' and its substructures', at least two *)
-  and dynamicTuple (DynRecord (vals, subs)) : Types.ty =
-    Types.tupleTy (List.tabulate (Int.max (length vals + length subs, 2), fn _ => Types.unitTy))
+  (* the tuple type of a dynamic module's record (D3): a slot of the erased
+     type (any) for each of its values and substructures, padded with units
+     to two, as Elaborate.recordTyOf *)
+  and dynamicTuple (DynRecord (vals, subs)) : Types.ty = Elaborate.recordTyOf (length vals + length subs)
 
   (* a record of n slots, as Elaborate.recordTy *)
-  and recordTyN (n : int) : Ty.ty = Ty.tuple (List.tabulate (Int.max (n, 2), fn _ => Ty.unit))
-  (* a record's slot cast to and from unit: functor_cast, an unsafe_cast
-     (Lower) that only these make, which the expansion folds and MidLint
-     checks (D3) *)
-  and toUnit (e : lexp, t : Ty.ty) : lexp = Prim ("functor_cast", SOME (Ty.arrow (t, Ty.unit)), [e])
-  and fromUnit (e : lexp, t : Ty.ty) : lexp = Prim ("functor_cast", SOME (Ty.arrow (Ty.unit, t)), [e])
+  and recordTyN (n : int) : Ty.ty = Ty.tuple (List.tabulate (Int.max (n, 2), fn i => if i < n then Ty.any else Ty.unit))
+  (* a record's slot cast to and from the erased type: functor_cast, an
+     unsafe_cast (Lower) that only these make, which the expansion folds and
+     MidLint checks (D3; D12 of the mid-proposals roadmap) *)
+  and toAny (e : lexp, t : Ty.ty) : lexp = Prim ("functor_cast", SOME (Ty.arrow (t, Ty.any)), [e])
+  and fromAny (e : lexp, t : Ty.ty) : lexp = Prim ("functor_cast", SOME (Ty.arrow (Ty.any, t)), [e])
 
   (* the record a reach reaches *)
   and reachExp ({var, global, path} : Elaborate.reach, n : int) : lexp =
-    #1 (List.foldl (fn ((i, k), (e, _)) => (fromUnit (Select (i, e), recordTyN k), k))
+    #1 (List.foldl (fn ((i, k), (e, _)) => (fromAny (Select (i, e), recordTyN k), k))
                    (if global then Global var else Var var, n) path)
 
-  (* what a slot of a record holds, cast to unit: a polymorphic value at
+  (* what a slot of a record holds, cast to any: a polymorphic value at
      unit for its type variables, which changes nothing of it *)
   and slotValue (v : Env.valstatus) : lexp =
     case v of
       Env.Val {stamp, global, scheme} =>
         let val m = monoOf scheme
         in if global then () else noteRead stamp;
-           toUnit (useOf (if global then Global stamp else Var stamp, stamp, m), Ty.fromTypes m)
+           toAny (useOf (if global then Global stamp else Var stamp, stamp, m), Ty.fromTypes m)
         end
-    | Env.Exn {info, ...} => toUnit (exnConExp info, Ty.exnCon)
-    | Env.ExnAsVal {ty, info} => let val t = Ty.fromTypes (monoOf ty) in toUnit (exnExp (info, t), t) end
-    | Env.ConAsVal {scheme, info} => let val t = Ty.fromTypes (monoOf scheme) in toUnit (conExp (info, t), t) end
-    | Env.Prim {scheme, name} => let val m = monoOf scheme in toUnit (builtinValue (name, m), Ty.fromTypes m) end
+    | Env.Exn {info, ...} => toAny (exnConExp info, Ty.exnCon)
+    | Env.ExnAsVal {ty, info} => let val t = Ty.fromTypes (monoOf ty) in toAny (exnExp (info, t), t) end
+    | Env.ConAsVal {scheme, info} => let val t = Ty.fromTypes (monoOf scheme) in toAny (conExp (info, t), t) end
+    | Env.Prim {scheme, name} => let val m = monoOf scheme in toAny (builtinValue (name, m), Ty.fromTypes m) end
     | Env.Con _ => Error.bug "a constructor as a slot of a record"
 
   (* a record made, or the one in reach *)
@@ -719,10 +719,10 @@ struct
         let
           fun desc (Elaborate.DescLayout {stamp, name, arity, tag}) =
                 let val dt = Ty.con (stamp, name, List.tabulate (arity, fn _ => Ty.unit))
-                in toUnit (Prim ("open_layout", SOME (Ty.arrow (dt, Ty.int)), [Const (CInt (IntInf.fromInt tag), dt)]), Ty.int) end
-            | desc (Elaborate.DescVar d) = (noteRead d; toUnit (Var d, Ty.int))
+                in toAny (Prim ("open_layout", SOME (Ty.arrow (dt, Ty.int)), [Const (CInt (IntInf.fromInt tag), dt)]), Ty.int) end
+            | desc (Elaborate.DescVar d) = (noteRead d; toAny (Var d, Ty.int))
           val elems = List.map (fn (_, v) => slotValue v) vals @ List.map desc descs
-                      @ List.map (fn (_, s) => toUnit (recordExp s, recordTyN (Elaborate.slotsOf s))) strs
+                      @ List.map (fn (_, s) => toAny (recordExp s, recordTyN (Elaborate.slotsOf s))) strs
         in Tuple (elems @ List.tabulate (Int.max (2 - List.length elems, 0), fn _ => Unit)) end
 
   (* the variables of a record's values and exceptions set from what src
@@ -734,19 +734,19 @@ struct
         | go ((_, v) :: rest, i) =
             case v of
               Env.Val {stamp, global, scheme} =>
-                MatchComp.bindVar (stamp, global, fromUnit (Select (i, src), Ty.fromTypes scheme), go (rest, i + 1))
+                MatchComp.bindVar (stamp, global, fromAny (Select (i, src), Ty.fromTypes scheme), go (rest, i + 1))
             | Env.Exn {info, ...} =>
                 if isSome (#builtin info) then go (rest, i + 1)
-                else MatchComp.bindVar (#stamp info, #isGlobal info, fromUnit (Select (i, src), Ty.exnCon), go (rest, i + 1))
+                else MatchComp.bindVar (#stamp info, #isGlobal info, fromAny (Select (i, src), Ty.exnCon), go (rest, i + 1))
             | _ => go (rest, i + 1)
       and ds ([], i) = subs (strs, i)
-        | ds (Elaborate.DescVar d :: rest, i) = Let (d, fromUnit (Select (i, src), Ty.int), ds (rest, i + 1))
+        | ds (Elaborate.DescVar d :: rest, i) = Let (d, fromAny (Select (i, src), Ty.int), ds (rest, i + 1))
         | ds (Elaborate.DescLayout _ :: rest, i) = ds (rest, i + 1)
       and subs ([], _) = k ()
         | subs ((_, s) :: rest, i) =
             let
               val n = Elaborate.slotsOf s
-              val e = fromUnit (Select (i, src), recordTyN n)
+              val e = fromAny (Select (i, src), recordTyN n)
               fun global (Elaborate.Record {vals, strs, ...}) =
                 List.exists (fn (_, Env.Val {global, ...}) => global | (_, Env.Exn {info, ...}) => #isGlobal info | _ => false) vals
                 orelse List.exists (fn (_, s) => global s) strs
@@ -780,17 +780,17 @@ struct
                   val rest =
                     case v of
                       Env.Val {stamp, scheme, ...} =>
-                        if wasRead stamp then Let (stamp, fromUnit (Select (i, src), Ty.fromTypes scheme), rest) else rest
+                        if wasRead stamp then Let (stamp, fromAny (Select (i, src), Ty.fromTypes scheme), rest) else rest
                     | Env.Exn {info, ...} =>
                         if isSome (#builtin info) orelse not (wasRead (#stamp info)) then rest
-                        else Let (#stamp info, fromUnit (Select (i, src), Ty.exnCon), rest)
+                        else Let (#stamp info, fromAny (Select (i, src), Ty.exnCon), rest)
                     | _ => rest
                 in slots (more, i + 1, rest) end
           val (i, rest) = slots (vals, 0, rest)
           val (i, rest) =
             List.foldl (fn (d, (i, rest)) =>
                           (i + 1, case d of
-                                    Elaborate.DescVar d => if wasRead d then Let (d, fromUnit (Select (i, src), Ty.int), rest) else rest
+                                    Elaborate.DescVar d => if wasRead d then Let (d, fromAny (Select (i, src), Ty.int), rest) else rest
                                   | Elaborate.DescLayout _ => rest))
                        (i, rest) descs
           val (_, rest) =
@@ -799,7 +799,7 @@ struct
                            if not (used s) then rest
                            else
                              let val t = MatchComp.freshVar ()
-                             in Let (t, fromUnit (Select (i, src), recordTyN (Elaborate.slotsOf s)), go (s, Var t, rest)) end))
+                             in Let (t, fromAny (Select (i, src), recordTyN (Elaborate.slotsOf s)), go (s, Var t, rest)) end))
                        (i, rest) strs
         in rest end
     in go (r, src, rest) end

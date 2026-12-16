@@ -656,8 +656,9 @@ its fields' free type variables beyond its type's parameters, its
 context's dictionaries its first fields, and a `case` binds them by an
 AltConEx alternative, which the simplifier does not reduce against a known
 constructor; the matcher takes the clauses of such a pattern in the
-Report's order. In Mid a hidden type is unit, the fields
-of that type cast at construction (`unsafe_cast`). HsLint checks the same
+Report's order. In Mid a hidden type is `any`, Mid's erased type (D12 of
+plans/ir/mid-proposals.md), the fields of that type cast at construction
+(`unsafe_cast`). HsLint checks the same
 by its own rules, Laeufer 1996's CONS and PAT with the escape check.
 
 RankNTypes, off in both editions, with

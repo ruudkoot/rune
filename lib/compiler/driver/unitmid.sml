@@ -19,7 +19,9 @@ struct
   open Mid
 
   val magic = "RBM"
-  val version = 5
+  (* 6: a record's slots and a dynamic module's of the erased type, any,
+     a cast's target (D12 of the mid-proposals roadmap) *)
+  val version = 6
 
   exception Bad of string
 

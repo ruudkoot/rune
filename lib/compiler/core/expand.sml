@@ -20,7 +20,7 @@
      binding, each group of functions, the value a join point gives the
      rest; what does not fit stays one definition of the record;
    * a slot read from a record whose value is known is that value, and a
-     cast of it back through unit is the value cast from (at an instance of
+     cast of it back through any is the value cast from (at an instance of
      its scheme, for a polymorphic one): the casts the substitution made
      trivial go, in the copy and in what reads the application's result.
    The copies' applications are expanded in turn, all of them within
@@ -265,7 +265,7 @@ struct
      globalized : unit IntTable.table,
      (* what a variable dropped is, at the types it is used at *)
      alias : (Ty.ty list -> atom) IntTable.table,
-     (* a global known to be a tuple of these, or a cast to unit of this
+     (* a global known to be a tuple of these, or a cast to any of this
         atom of this type *)
      tuples : atom vector IntTable.table,
      casts : (atom * Ty.ty) IntTable.table,
@@ -589,8 +589,8 @@ struct
     end
 
   (* A step made simpler by what is known, and whether it was: a field of a
-     known tuple; a cast to the same type; a cast back through unit of what
-     was cast to unit from the type wanted, or from a polymorphic global's
+     known tuple; a cast to the same type; a cast back through any of what
+     was cast to any from the type wanted, or from a polymorphic global's
      instance at it, or of a nullary constructor at another instance *)
   fun fold (st : state) (r : rhs) : rhs * bool =
     case r of
@@ -602,7 +602,7 @@ struct
         (case Ty.view t of
            Ty.Arrow (d, c) =>
              if Ty.equal (d, c) then (Atom a, true)
-             else if not (Ty.equal (d, Ty.unit)) then (r, false)
+             else if not (Ty.isAny d) then (r, false)
              else
                (case a of
                   Global (g, _) =>
@@ -722,7 +722,7 @@ struct
        Tuple xs => IntTable.insert (#tuples st, g, Vector.fromList xs)
      | Prim ("functor_cast", t, [a]) =>
          (case Ty.view t of
-            Ty.Arrow (d, c) => if Ty.equal (c, Ty.unit) andalso not (Ty.equal (d, Ty.unit))
+            Ty.Arrow (d, c) => if Ty.isAny c andalso not (Ty.isAny d)
                                then IntTable.insert (#casts st, g, (a, d)) else ()
           | _ => ())
      | _ => ())
@@ -844,7 +844,7 @@ struct
 
   (* The type variables a binder's type names and it does not abstract
      over: ToMid lets a local be of such a type, a type of its own (of a
-     lambda a typed pattern binds, or a slot cast from unit), which a
+     lambda a typed pattern binds, or a slot cast from any), which a
      polymorphic variable is then bound to *)
   fun freeGens ((tvs, t) : scheme) : int list =
     List.filter (fn g => not (List.exists (fn v => v = g) tvs)) (Ty.gens t)

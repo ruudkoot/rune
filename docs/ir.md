@@ -353,9 +353,18 @@ records for it only at 2.
     `exception E of 'a` in a function is checked at `'a` in the function
     and at the types of each copy made of it;
   - a cast the compiler makes is of its origin's kind (below): a
-    `functor_cast` or a `dynamic_cast` is to `unit` or from it, an
-    `open_cast` to or from a flat type (`unit`, a tuple of units,
-    `Ty.flat n`); the program's own `unsafe_cast` is anything.
+    `functor_cast` or a `dynamic_cast` is to `any` or from it (*The erased
+    type*, below), an `open_cast` to or from a flat type (`unit`, a tuple
+    of units, `Ty.flat n`); the program's own `unsafe_cast` is anything;
+  - a value of type `any` is made only by a cast and used only by one: a
+    primitive that is no cast gives one only as what it takes out of what
+    holds it (a `ref`, an array, a vector, a suspension: its description's
+    result a type variable that a parameter has inside a type), and is
+    given one only as what it puts in such a holder or in the suspension it
+    updates (`thunk_self_update`), never one it compares (`poly_eq`) or
+    makes of its own, nor where its description names a type
+    (`IrRules.anyUse`);
+  - `unreachable` takes no argument and gives any type.
 
 A breach is a bug of the compiler, never of the program.
 
@@ -379,6 +388,18 @@ compiler shows as a node whose parts do not fit. The types are `Ty.ty`
   themselves (`Ty.extrasOf`): those its constructors name, and those of the
   datatypes they name. An instance of the function -- inlined, specialised
   -- then gives its constructors' arguments the instance's types.
+* **The erased type, `any`** (`Ty.any`, `Types.anyTycon`; D12 of
+  [plans/ir/mid-proposals.md](plans/ir/mid-proposals.md)): a type name of no
+  constructors and no arguments, which a value is cast to where its type is
+  not known and cast back from at its use -- a slot of a structure's record
+  (`functor_cast`, below), a dynamic module's (`dynamic_cast`), the field
+  of a hidden type of one of rhc's existential constructors
+  (`unsafe_cast`), the placeholder a cell of rhc's `letrec` holds until it
+  is set (`()` cast to `any`, then to the cell's type). It is equal to itself alone, never a wildcard; Lower
+  gives it no representation of its own (`RAny`), as a type name with no
+  datatype; Mid's text writes it `any`; and no program of SML names it.
+  Before it, these casts were to `unit`, which a representation that gives
+  `unit` no storage would lose.
 * **Shared:** a type is hash-consed ([plans/performance.md](plans/performance.md),
   M4): each node is made once, through a table, and has a number of its
   own (`Ty.id`), so that two types are equal where their numbers are
@@ -447,14 +468,14 @@ gone rather than kept as no-ops, since no release had them: a compile that
 gives one is refused as for any option it does not know.
 
 * **A structure's record.** A structure that reaches a functor is a value
-  at run time: a tuple of its slots, each cast to `unit` by `functor_cast`
+  at run time: a tuple of its slots, each cast to `any` by `functor_cast`
   (a polymorphic value at `unit` for its type variables, which changes
   nothing of it; an `unsafe_cast` that only a record's slots are given,
   which Lower makes one, the expansion folds and MidLint checks: a value
-  cast to `unit` is cast back at its own type) -- its values, its exceptions (their constructors), and the
+  cast to `any` is cast back at its own type) -- its values, its exceptions (their constructors), and the
   constructors, exceptions and primitives a value specification gave as
   values, by name; then each substructure's record, a record of its own, by
-  name; at least two slots. A constructor has no slot: tags are the
+  name; at least two slots, a record of fewer padded with units. A constructor has no slot: tags are the
   datatype's, the same in every instance. A parameter's record holds a
   descriptor after its values for each open constructor (below).
 * **The function** (`Elaborate.functorCode`, named `functor F`) takes the
@@ -819,7 +840,7 @@ join point's parameter has no scheme (`inlineCall`'s `place`).
   handler's alone. A global a function sets is the exception: a dynamic
   module's slots are set by the function the runtime is given, at the load
   and at each reload (`Translate`, `RuneDynamic.take`; a `dynamic_cast` of
-  each slot from `unit`), which `Lift` may take out of the `Do`.
+  each slot from `any`), which `Lift` may take out of the `Do`.
 * **Suspensions:** no cast gives what is no suspension of a suspension, and
   where the program has a primitive of suspensions, a function `thunk_make`
   is given is named by nothing else, and `thunk_blackhole` and
@@ -841,10 +862,28 @@ join point's parameter has no scheme (`inlineCall`'s `place`).
   no global; read before the definition that gives it its value, a global
   is a fatal at `-O0` that a pass from `-O1` may hide, so that the levels
   disagree.
-* **Casts** (D3): no value cast to `unit` is
-  cast back to another ground type. A record's slot is cast to `unit` and
+* **Casts** (D3): no value cast to `any` is
+  cast back to another ground type. A record's slot is cast to `any` and
   back; where the expansion knows the slot's value, a cast left between two
-  ground types that differ is a bug of the expansion.
+  ground types that differ is a bug of the expansion. `any` is given no
+  argument.
+* **The value restriction** (D9 B of
+  [plans/ir/mid-proposals.md](plans/ir/mid-proposals.md)), on what the
+  front ends hand over alone -- after `mid` and after `expand`
+  (`MidLint.checkHandedOver`, `MidPipeline.handedOver`), not after the
+  other passes, which may make a sound scheme over what is no value: a
+  `Let` or a `Val` whose scheme abstracts over a variable binds a value
+  (an atom, a tuple, a field, a constructor's value or its argument, a tag,
+  an exception's value, constructor or payload; a `Val`'s expression of
+  such steps and functions, returning one, with no test, join point or
+  raise), or one of the forms the rule sanctions, each known by its form:
+  a `functor_cast` (a record's slot); a call of an open datatype's
+  constructor (`Translate.openFuns`), a function, local or global, every
+  result of which is an `open_cast`'s, which only those functions make and
+  the expansion's copies keep; rhc's `thunk_make`, and its `unsafe_cast` to
+  a suspension; and a call, at the `Let`'s own variables, of the local
+  function of `unit` defined just before it (rhc's polymorphic results,
+  `CoreToMid.polyResult` and `polyValue`).
 
 It keeps its tables in hash tables, and what is in scope in one table,
 entered and left as it walks: stamps' being unique, which it checks, makes
@@ -1075,9 +1114,10 @@ names the elaborator does not compile (`compiler/mid-client` of
 compiler's library (`lib/compiler/library.build`) and lists a `Config` of
 its own first, which `Link` names.
 
-**What a front end hands over** is a `Mid.program` that `MidLint.check`
-accepts; the lints are the contract's checker, and what they do not see is
-said here.
+**What a front end hands over** is a `Mid.program` that
+`MidLint.checkHandedOver` accepts: `MidLint.check`, and the value
+restriction (*What a `Mid` keeps*, above); the lints are the contract's
+checker, and what they do not see is said here.
 
 | What | Rule | Checked by |
 |---|---|---|
@@ -1088,7 +1128,8 @@ said here.
 | Recursion | only functions are recursive | `MidLint`, and the datatype's shape |
 | Strictness | `Let` is strict and in order, and a variable of a datatype's type is evaluated: `ConTag` and `Decon` read it as it is, a step nothing uses may go (`Prims.removable`), and tier 2 trusts its representation | nothing: the types alone, by `Lower.repOfTy`, so a value not yet evaluated must have a type that is no datatype |
 | `Decon` | under a test of its tag, of the only constructor, or of the rest | `LowShapes`, after `Lower` |
-| Primitives | a name of `src/isa/prims.sml` at an instance of its type; not the casts and markers of Rune's functors (`functor_cast`, `dynamic_cast`, `open_cast`, `functor_marker`, `open_boxed`, `open_layout`) | `IrRules` |
+| Primitives | a name of `src/isa/prims.sml` at an instance of its type; not the casts and markers of Rune's functors (`functor_cast`, `dynamic_cast`, `open_cast`, `functor_marker`, `open_boxed`, `open_layout`); `unreachable` (`PrimIsa.compilerOwn`), of no argument and of any result, for a branch the front end knows cannot happen, which Lower makes the raise of `Match` a failed match is, and no pass drops (`PrimIsa.compilerOwnRaises`) | `IrRules` |
+| The erased type | a value whose type is not known where it is is cast to `any` and back (*The erased type*, above), never to `unit` | `IrRules.anyUse` |
 | Constants | a `Literal.const` (`lib/compiler/util/literal.sml`, which Lambda, Mid and Low share) of its type's kind, as `Ty.constAt` makes it for the 64-bit kinds, and in range | `IrRules.const` |
 | Labels | `fundef`'s `label`, the name the function table and a trace show; none is `fn`. A label that begins `functor ` is a functor's function to `Simplify` and `Expand`, which treat it so | none |
 | Marks | a `Mark`'s place and frames, for traces; optional | none |

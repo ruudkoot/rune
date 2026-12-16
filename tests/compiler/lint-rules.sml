@@ -407,7 +407,10 @@ struct
       (* the casts, by their origin *)
       lam ("an open_cast to a flat datatype", L.Prim ("open_cast", SOME (Ty.arrow (Ty.int, Ty.flat 2)), [i1]), "");
       lam ("an open_cast to a tuple of units", L.Prim ("open_cast", SOME (Ty.arrow (Ty.int, Ty.flatArg 2)), [i1]), "");
-      lam ("a dynamic_cast from unit", L.Prim ("dynamic_cast", SOME (Ty.arrow (Ty.unit, Ty.int)), [L.Unit]), "");
+      lam ("a dynamic_cast from any",
+           L.Prim ("dynamic_cast", SOME (Ty.arrow (Ty.any, Ty.int)), [L.Prim ("dynamic_cast", SOME (Ty.arrow (Ty.int, Ty.any)), [i1])]), "");
+      lam ("a dynamic_cast from unit, which is not any", L.Prim ("dynamic_cast", SOME (Ty.arrow (Ty.unit, Ty.int)), [L.Unit]),
+           "a dynamic_cast from unit to int, neither any");
       lam ("a functor_cast of a type that is no arrow", L.Prim ("functor_cast", SOME Ty.int, [i1]), "a functor_cast of type int");
       lam ("the program's unsafe_cast from string to int", L.Prim ("unsafe_cast", SOME (Ty.arrow (Ty.string, Ty.int)), [s1]), "");
       (* an exception's payload, and a copy's (Ty.copyExn) *)
@@ -451,8 +454,8 @@ struct
         {name = f, label = NONE, tyvars = [], params = [(f + 1, Ty.int)], result = Ty.int,
          body = M.Return (M.Prim ("int_add", pairToInt, [M.Var (f + 1, []), one]))}
       fun castBack t =
-        [M.Val (46, ([], t), M.Let (47, ([], Ty.unit), M.Prim ("functor_cast", Ty.arrow (Ty.int, Ty.unit), [one]),
-                                    M.Return (M.Prim ("functor_cast", Ty.arrow (Ty.unit, t), [M.Var (47, [])]))))]
+        [M.Val (46, ([], t), M.Let (47, ([], Ty.any), M.Prim ("functor_cast", Ty.arrow (Ty.int, Ty.any), [one]),
+                                    M.Return (M.Prim ("functor_cast", Ty.arrow (Ty.any, t), [M.Var (47, [])]))))]
     in
       midP ("a global defined twice", [valR (41, Ty.int, M.Atom one), valR (41, Ty.int, M.Atom one)], "is defined twice");
       midP ("a function of no parameter", [M.Funs [{name = 42, label = NONE, tyvars = [], params = [], result = Ty.int, body = M.Return (M.Atom one)}]],
@@ -559,6 +562,106 @@ struct
       midP ("a force of a suspension", [made, valR (77, Ty.int, M.Prim ("thunk_force", Ty.arrow (susp, Ty.int), [M.Global (70, [])]))], "");
       midP ("a force of what is no suspension", [valR (77, Ty.int, M.Prim ("thunk_force", Ty.arrow (Ty.int, Ty.int), [one]))],
             "which is no instance of its description")
+    end
+
+  (* ---- the mid-proposals roadmap's M2: any, the erased type, made and
+     used only by a cast and given no argument (D12 B); unreachable, of no
+     argument, at two result types; and the value restriction on what the
+     front ends hand over (MidLint.checkHandedOver; D9 B): each form it
+     sanctions taken, a scheme over a ref's allocation, over a call of a
+     function it does not sanction and over a test refused *)
+  fun handed (what, q, wanted) = checked ("value restriction: " ^ what, fn () => MidLint.checkHandedOver q, wanted)
+  fun erased () =
+    let
+      val toAny = M.Prim ("functor_cast", Ty.arrow (Ty.int, Ty.any), [one])
+      fun anyThen (x, k) = M.Let (x, ([], Ty.any), toAny, k)
+      val anySusp = Ty.con (#stamp Types.suspTycon, "susp", [Ty.any])
+      fun unreachable t = M.Prim ("unreachable", Ty.arrow (Ty.unit, t), [])
+    in
+      midP ("any made by a cast and cast back",
+            [M.Val (46, ([], Ty.int), anyThen (47, M.Return (M.Prim ("functor_cast", Ty.arrow (Ty.any, Ty.int), [M.Var (47, [])]))))], "");
+      midP ("any made by a primitive that is no cast",
+            [valR (46, Ty.any, M.Prim ("int_from_string", Ty.arrow (Ty.string, Ty.any), [M.Const (Literal.CString "1", Ty.string)]))],
+            "makes a value of type any, which only a cast does");
+      midP ("any taken out of a suspension that holds it",
+            [M.Val (46, ([], Ty.any), anyThen (47, M.Let (48, ([], anySusp), M.Prim ("unsafe_cast", Ty.arrow (Ty.any, anySusp), [M.Var (47, [])]),
+                                                          M.Return (M.Prim ("thunk_force", Ty.arrow (anySusp, Ty.any), [M.Var (48, [])])))))],
+            "");
+      midP ("any compared",
+            [M.Val (46, ([], Ty.bool), anyThen (47, M.Return (M.Prim ("poly_eq", Ty.arrow (Ty.tuple [Ty.any, Ty.any], Ty.bool),
+                                                                      [M.Var (47, []), M.Var (47, [])]))))],
+            "is given a value of type any, which only a cast is");
+      midP ("any put in a ref",
+            [M.Val (46, ([], Ty.refTy Ty.any), anyThen (47, M.Return (M.Prim ("ref_new", Ty.arrow (Ty.any, Ty.refTy Ty.any), [M.Var (47, [])]))))],
+            "");
+      midP ("unit where any is wanted", [valR (46, Ty.any, M.Atom M.Unit)], "has type unit where any is wanted");
+      midP ("any given an argument", [valR (46, Ty.con (#stamp Types.anyTycon, "any", [Ty.int]), toAny)],
+            "gives type name any 1 arguments, of its 0");
+      midP ("a functor_cast from int to string, neither any",
+            [valR (46, Ty.string, M.Prim ("functor_cast", Ty.arrow (Ty.int, Ty.string), [one]))], "neither any");
+      midP ("unreachable at int", [valR (46, Ty.int, unreachable Ty.int)], "");
+      midP ("unreachable at string", [valR (46, Ty.string, unreachable Ty.string)], "");
+      midP ("unreachable given an argument", [valR (46, Ty.int, M.Prim ("unreachable", Ty.arrow (Ty.int, Ty.int), [one]))],
+            "given an argument");
+      valueRestriction ()
+    end
+  and valueRestriction () =
+    let
+      val gb = Ty.gen 79
+      val listB = Ty.list gb
+      val nilB = M.Con0 (Types.nilTag (), listB)
+      val susp = Ty.con (#stamp Types.suspTycon, "susp", [listB])
+      fun unitTo (f, result, body) : M.fundef =
+        {name = f, label = NONE, tyvars = [80], params = [(f + 1, Ty.unit)], result = result, body = body}
+      (* code: fn ['c] (_ : unit) : 'c list = nil, a function of unit over
+         a variable of its own *)
+      val code = unitTo (60, Ty.list (Ty.gen 80), M.Return (M.Atom (M.Con0 (Types.nilTag (), Ty.list (Ty.gen 80)))))
+      (* a Let at the scheme ['b] of type t over r, in a global of unit *)
+      fun schemed (t, r) = M.Let (62, ([79], t), r, M.Return (M.Atom M.Unit))
+      fun inVal e = [M.Val (70, ([], Ty.unit), e)]
+      (* an open constructor's function (Translate.openFuns), each result an
+         open_cast's, and one that returns its argument *)
+      fun conFun (f, opened) : M.fundef =
+        {name = f, label = NONE, tyvars = [81], params = [(f + 1, Ty.list (Ty.gen 81))], result = Ty.unit,
+         body = if opened then M.Return (M.Prim ("open_cast", Ty.arrow (Ty.list (Ty.gen 81), Ty.unit), [M.Var (f + 1, [])]))
+                else M.Let (f + 2, ([], Ty.unit), M.Prim ("print", Ty.arrow (Ty.string, Ty.unit), [M.Const (Literal.CString "", Ty.string)]),
+                            M.Return (M.Atom M.Unit))}
+      val callB = M.App (M.Var (64, [gb]), [nilB])
+      val refNew = M.Prim ("ref_new", Ty.arrow (listB, Ty.refTy listB), [nilB])
+    in
+      handed ("a functor_cast at a scheme",
+              [M.Val (46, ([], Ty.any), M.Return (M.Prim ("functor_cast", Ty.arrow (Ty.list Ty.int, Ty.any), [M.Con0 (Types.nilTag (), Ty.list Ty.int)]))),
+               M.Val (47, ([79], listB), M.Return (M.Prim ("functor_cast", Ty.arrow (Ty.any, listB), [M.Global (46, [])])))], "");
+      handed ("a call of an open constructor's function at a scheme",
+              inVal (M.Fun ([conFun (64, true)], schemed (Ty.unit, callB))), "");
+      handed ("a call of an open constructor's global function at a scheme",
+              [M.Funs [conFun (64, true)], M.Val (70, ([], Ty.unit), schemed (Ty.unit, M.App (M.Global (64, [gb]), [nilB])))], "");
+      handed ("a thunk_make at a scheme",
+              inVal (M.Fun ([code], schemed (susp, M.Prim ("thunk_make", Ty.arrow (Ty.arrow (Ty.unit, listB), susp), [M.Var (60, [gb])])))), "");
+      handed ("an unsafe_cast to a suspension at a scheme",
+              inVal (schemed (susp, M.Prim ("unsafe_cast", Ty.arrow (listB, susp), [nilB]))), "");
+      handed ("a call of the function of unit just before it, at its variables (M1's encoding)",
+              inVal (M.Fun ([code], schemed (listB, M.App (M.Var (60, [gb]), [M.Unit])))), "");
+      handed ("a value at a scheme", inVal (schemed (listB, M.Atom nilB)), "");
+      handed ("a Val of a value at a scheme", [M.Val (47, ([79], listB), M.Return (M.Atom nilB))], "");
+      (* refused: what no rule sanctions *)
+      handed ("a ref's allocation at a scheme", inVal (schemed (Ty.refTy listB, refNew)),
+              "v62, at a scheme of 1 variables, is bound to primitive ref_new, which is no value");
+      handed ("a Val of a ref's allocation at a scheme", [M.Val (47, ([79], Ty.refTy listB), M.Return refNew)],
+              "g47, at a scheme of 1 variables, is bound to primitive ref_new");
+      handed ("a call of a function that is no open constructor's at a scheme",
+              inVal (M.Fun ([conFun (64, false)], schemed (Ty.unit, callB))), "is bound to a call of v64, which is no value");
+      handed ("a call of the function of unit, not just before it",
+              inVal (M.Fun ([code], M.Let (63, ([], Ty.int), M.Atom one, schemed (listB, M.App (M.Var (60, [gb]), [M.Unit]))))),
+              "is bound to a call of v60, which is no value");
+      handed ("an unsafe_cast to what is no suspension at a scheme",
+              inVal (schemed (Ty.list listB, M.Prim ("unsafe_cast", Ty.arrow (listB, Ty.list listB), [nilB]))),
+              "is bound to primitive unsafe_cast");
+      handed ("a Val of a test at a scheme",
+              [M.Val (47, ([79], listB), M.If (M.Con0 (1, Ty.bool), M.Return (M.Atom nilB), M.Return (M.Atom nilB)))],
+              "g47, at a scheme of 1 variables, is bound to a test");
+      (* the rule is the boundary's alone: after another pass, not checked *)
+      midP ("a ref's allocation at a scheme, after a pass", inVal (schemed (Ty.refTy listB, refNew)), "")
     end
 
   (* ---- the forms of Ty another front end makes (haskell98 M28, D4): a
@@ -1031,6 +1134,7 @@ struct
      lambdaRules ();
      midRules ();
      midForms ();
+     erased ();
      textRules ();
      midCases ();
      lowRules ();

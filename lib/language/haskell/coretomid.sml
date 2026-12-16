@@ -719,12 +719,12 @@ struct
                       val fs = instFields (params, args, fields)
                     in typeOf (ListPair.foldl (fn (x, f, env) => bindVal (env, x, {rep = Erased, ty = f, arity = 0})) env' (xs, fs)) rhs end
                 | altTy (AltConEx (c, ts, xs, rhs)) =
-                    (* M25: the hidden types bound, Mid's unit *)
+                    (* M25: the hidden types bound, Mid's any (the erased type) *)
                     let
                       val {params, fields, ...} = conInfo c
                       val args = #2 (spine st)
                       val fs = instFields (params @ existentials (params, fields), args @ List.map TVar ts, fields)
-                      val envT = List.foldl (fn (a, env) => bindTyvar (env, a, "unit")) env' ts
+                      val envT = List.foldl (fn (a, env) => bindTyvar (env, a, "any")) env' ts
                     in typeOf (ListPair.foldl (fn (x, f, env) => bindVal (env, x, {rep = Erased, ty = f, arity = 0})) envT (xs, fs)) rhs end
                 | altTy (AltUTuple (xs, rhs)) =
                     (case st of
@@ -1522,14 +1522,17 @@ struct
           else
             let
               val () = List.app (fn (x, t, _) => case t of TForall _ => unlowered ("the polymorphic " ^ x ^ " of a letrec") | _ => ()) vals
-              (* a cell for each value, holding a placeholder until it is set *)
+              (* a cell for each value, holding a placeholder until it is
+                 set: a value of the erased type (any), cast to the cell's
+                 (D12 of the mid-proposals roadmap) *)
               fun cells ([], env, acc) = finish (env, List.rev acc)
                 | cells ((x, t, rhs) :: rest, env, acc) =
                     let val S = slotTy env t
                     in
-                      letv (S, "(prim unsafe_cast () : unit -> " ^ S ^ ")", fn p =>
-                        letv ("(" ^ S ^ " ref)", "(prim ref_new " ^ p ^ " : " ^ S ^ " -> (" ^ S ^ " ref))", fn c =>
-                          cells (rest, bindVal (env, x, {rep = Cell c, ty = t, arity = 0}), (x, t, rhs, c) :: acc)))
+                      letv ("any", "(prim unsafe_cast () : unit -> any)", fn a =>
+                        letv (S, "(prim unsafe_cast " ^ a ^ " : any -> " ^ S ^ ")", fn p =>
+                          letv ("(" ^ S ^ " ref)", "(prim ref_new " ^ p ^ " : " ^ S ^ " -> (" ^ S ^ " ref))", fn c =>
+                            cells (rest, bindVal (env, x, {rep = Cell c, ty = t, arity = 0}), (x, t, rhs, c) :: acc))))
                     end
               and finish (cellEnv, made) =
                 let
@@ -1638,9 +1641,9 @@ struct
                          fun conBranch (env, k, ts, xs, rhs, c) =
                            let
                              val {tag, fields, ...} = conInfo k
-                             (* M25: an existential constructor's hidden types are Mid's unit here *)
+                             (* M25: an existential constructor's hidden types are Mid's any here *)
                              val exs = existentials (params, fields)
-                             val env = List.foldl (fn (a, env) => bindTyvar (env, a, "unit")) env ts
+                             val env = List.foldl (fn (a, env) => bindTyvar (env, a, "any")) env ts
                              val fs = instFields (params @ exs, args @ List.map TVar ts, fields)
                              val n = length fs
                              fun withArg body =
@@ -1725,7 +1728,8 @@ struct
         end
 
       (* M25: an existential constructor's value: its fields of hidden
-         types cast to Mid's unit, as the datatype declares them *)
+         types cast to Mid's any, the erased type, as the datatype declares
+         them (D12 of the mid-proposals roadmap) *)
       and conEx (env, k, tys, atoms, kk : string * ty -> text) : text =
         let
           val {tycon, tag, params, fields, ...} = conInfo k
@@ -1734,7 +1738,7 @@ struct
           val t = apply (TCon tycon, univ)
           val T = valTy env t
           val fsActual = instFields (params @ exs, tys, fields)
-          val envE = List.foldl (fn ((a, _), env) => bindTyvar (env, a, "unit")) env exs
+          val envE = List.foldl (fn ((a, _), env) => bindTyvar (env, a, "any")) env exs
           val fsErased = instFields (params, univ, fields)
           fun hides f = List.exists (fn (a, _) => List.exists (fn b => b = a) (freeTyVars f)) exs
           fun casts ([], [], [], acc) = (fn k => k (List.rev acc))
@@ -2197,7 +2201,7 @@ struct
           val env = ListPair.foldl (fn ((a, _), m, env) => bindTyvar (env, a, m)) empty (ps, tvs)
           val name = #name (valOf (tyconInfo t))
           fun conText (i, (c, fields)) =
-            let val env = List.foldl (fn ((a, _), env) => bindTyvar (env, a, "unit")) env (existentials (ps, fields))   (* M25 *)
+            let val env = List.foldl (fn ((a, _), env) => bindTyvar (env, a, "any")) env (existentials (ps, fields))   (* M25 *)
             in
             "(" ^ Int.toString i ^ " " ^ quote c
             ^ (case fields of
