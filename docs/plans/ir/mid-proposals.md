@@ -60,12 +60,12 @@ the owner took every decision as recommended (*Decisions*). haskell2010 merged i
 | M1. rhc's two rank-N limits | D1, D2, D10 | done: merged `7aee4b18ed`, 2026-12-16 |
 | M2. `any`, and the value restriction checked | D9, D12 | done: merged `2937942960`, 2026-12-16 |
 | M3. Representations for join points' parameters | D13 | done: merged `d79631e450`, 2026-12-16 |
-| M4. `JoinRec` in Mid and below | D3 | built; lands with M5 |
-| M5. Loopification | D4 | built; its tier-2 times being judged |
+| M4. `JoinRec` in Mid and below | D3 | done: merged with M5 as `060077813f`, 2026-12-16 |
+| M5. Loopification | D4 | done: merged `060077813f`, 2026-12-16; rule A narrowed by D4's round of guards |
 | M6. Results-in-globals' values in the return area | D6 | done: merged `1748711932`, 2026-12-16 |
 | M7. rscheme takes what Mid gives | D10, D7, D6 | done: merged `35492c7c42`, 2026-12-16; the named `let` as a `JoinRec` not kept: no kernel gains |
 | M8. rprolog takes what Mid gives | D10 | done: merged `961120b3b9`, 2026-12-16; the runtime's loops as `JoinRec`s not kept: no program gains |
-| M9. The close | D11, D8 | not started |
+| M9. The close | D11, D8 | done, 2026-12-16 (*At the close*) |
 
 **Conditions.** Two decisions hold on conditions that their milestones test. D4 lands if rule A alone keeps its tier-2
 times on a quiet machine. D6 lands if the transport costs the bootstrap nothing at tier 2; concurrent-runtime's D42,
@@ -2647,6 +2647,10 @@ Lands in M4.
 **Decided (the owner, 2026-12-16):** B, as recommended, on its condition: M5 lands only if rule A alone keeps its tier-2
 gains on a quiet machine.
 
+**The condition (2026-12-16):** not met cleanly: `mandelbrot`'s gain held, but rule A made eight of MLton's benchmarks
+1.0-3.6% slower at tier 2. The owner chose one bounded round of guards; rule A landed narrowed to loops that carry a
+`real` in few general registers (*At the close*).
+
 **Question.** Which pass turns functions into recursive join points, and which?
 
 - **A. None for now:** the form waits for ir-and-optimization.
@@ -3344,7 +3348,129 @@ programs: E3); `levels/rt.*` and `levels/basis.*` with join parameters' represen
 
 ## At the close
 
-Written when M9 is done.
+Written 2026-12-16 on branch `mid-proposals` (not pushed: no push was asked for). Its code is that of `060077813f`, the
+merge of M4 and M5; the commits after it change compiler mutant M01's text and this document. Each milestone was
+implemented by an agent in its own worktree, tested there, and merged by the lead, who ran one `make check` per merge,
+with `check-levels` (D5) for each merge that touched the compiler and the front ends' tiers for M7a's and M8a's, which
+touched only rscheme and rprolog. The raw outputs, the agents' progress files and the scripts are under
+`~/.cache/claude-rune-drafts/mid-proposals/impl/`.
+
+The campaign's tiers ran once, on `060077813f` (`impl/checks/m45.log`) [counted]:
+
+| Tier | Result |
+|---|---|
+| `make check` | 12,970 pass, 1 fails: compiler mutant M01's text, which M5 moved; re-pointed after (`ca974bd2d3`; its preparation and M01 pass, 17 of 17) |
+| `check-levels` | 444 of 444 |
+| `make test-rhc` | 314 of 314 |
+| `make test-rscheme` | 91 of 93: `scm/unit/eval_layer` and its `@short`, which fail before this roadmap (*Found on the way*) |
+| `make test-rprolog` | 24 of 24 |
+| `make check-campaign` | 60,168 pass, 416 skipped, 3 fail: the same three |
+
+### What landed
+
+| Milestone | Merge | What | Figures |
+|---|---|---|---|
+| M1 | `7aee4b18ed` | Mid impredicative: MidLint's forall test on type arguments gone, a substitution renames where it puts a forall under a binder of the same variable; rhc's lazy slots of a forall's type and its polymorphic results (a Let at a scheme) | 27 of GHC's 28 rank-N tests compile and run (with E1's measuring hook, not landed); SML's bytes unchanged [counted] |
+| M2 | `2937942960` | `any` (`Types.anyTycon`), `unreachable`, casts through `any` (a cast into `any` is no instruction in Lower); the value restriction checked where the front ends hand Mid over | UnitMid 6, UnitBasis 26; rhc's bytes the baseline's on 720 of 723 programs, the other 3 existentials differ in representations only; `@boot` +0.031% [counted] |
+| M3 | `d79631e450` | representations for join points' parameters | MLton's benchmarks -0.76% instructions by geometric mean (interpreted), `@boot`'s compile -1.50%; 28 budgets re-based [counted] |
+| M6 | `1748711932` | results-in-globals' values in a return area of 16 in `struct VM` (`RETN`, `RESULTX`; Low's `ReturnN` and `Extra`) | D6's condition held: the bootstrap at tier 2 -0.38% (31,193.9M to 31,073.9M instructions); MLton's benchmarks -0.63% to -1.73% at tier 2 [counted] |
+| M7a | `35492c7c42` | rscheme: a `Flo` fast path, the support library as known functions, `values` fused beyond a literal producer | `sumfp` -90.59%, `mbrot` -87.27%, `nboyer` -21.49%, `puzzle` -12.05%, `gcbench` -9.74%, `wc` -7.29% instructions [counted] |
+| M8a | `961120b3b9` | rprolog finds its support layer from any directory (E7's `InvalidArc` reproducer); `prolog.md`'s lists answered item by item | the reproducer compiles and runs [counted] |
+| M4, M5 | `060077813f` | M4: `JoinRec`, a recursive join point, in Mid (MidLint, MidText, MidCodec's tag 10, every pass's arms) and below (Lower carries what a loop's body reads as extra head parameters; LowShapes keeps a head's facts); M5: rule A, a self-recursive function of the top level called once, put at its call as a `JoinRec`, under seven guards, two of them for tier 2 (a parameter of type `real`; at most four general registers) | MLton's benchmarks at tier 2: `mandelbrot` -34.99%, `simple` -0.34%, `nucleic` -0.02%, the other 38 the same bytes; the compiler the same bytes; UnitMid 7, UnitBasis 27 [counted] |
+
+### What did not land, and why
+
+- **M7b, a named `let` as a `JoinRec`** (`impl/m7b/m7b-named-let-joinrec.patch`). The 20 r7rs kernels' own run is the
+  same on 13 and up to 12,000 instructions more on the other 7; tier 2 moves -0.02% to +0.01% of the whole process
+  [counted]. Lower already makes a named `let`'s self tail calls a loop: a loop entered by one tail call gains nothing
+  from a `JoinRec`.
+- **M8b, a predicate's blocks as joins** (`impl/m8/m8b-joins-prototype.patch`): tier 2 +0.10% to +0.18% [counted]. The
+  hot predicates have no such blocks; the library's functions grow.
+- **M8c, WamToMid's local loops called once as `JoinRec`s** (`impl/m8c/m8c-loops-as-joinrecs.patch`): 21 per program,
+  all on cold runtime paths (`pl_acyclic_go`, `pl_ground_go`, ...); the programs' run +6 instructions, rprolog's
+  compile +1.4% [counted]. The hot loops (`pl_deref`, `pl_trail_undo`) are top-level functions, which only M5's rule A
+  reaches.
+- **SML's `functor_cast` and `dynamic_cast` into `any`** still lower to an instruction: one line in Lower, but it moves
+  SML's `--units` bytes and would need D5's switch.
+- **Rule A as M5 wrote it, without the two tier-2 guards** (`impl/m5/m5-as-built-6d914a260d.patch`): eight of MLton's
+  benchmarks 1.0-3.6% slower at tier 2 than without it (`tensor`, `mlyacc`, `fft-realarray`, `fft`, `vliw`, `hamlet`,
+  `ratio-regions`, `lexgen`) [counted]. The cost is inferred to be the JIT's larger code for the function a loop is
+  put in: `vliw`'s tier-2 code is 16% larger, and its loop alone costs nothing under `--jit=all` [counted; the cause
+  inferred].
+- **The inline-once table counted again after specialisation, and stale inline entries refreshed** (the same patch).
+  The recount took 3.4% more tier-2 instructions on the compiler's own compile and about 10% more on
+  `matrix-multiply` and `tensor`; the refresh took 65% more on `vector32-concat` [counted]. Their gains go with them:
+  `vector64-concat` -17.8%, `model-elimination` -13.8%, `psdes-random` -8.5%, `checksum` -5.9% [counted].
+- **Rule A for Prolog's runtime:** as landed it takes no loop without a `real`, so it does not reach `pl_deref` or
+  `pl_trail_undo`, which M8c found are the hot loops [read].
+
+### What moved
+
+- **Budgets.** M3 re-based 28 (measured + measured div 10, instructions only, where it lowered the count); M6 its own,
+  and its merge took the lower of each of 20 budgets both had changed; M5 as landed changes none.
+  `tests/perf/intinf_fact.budget` was lowered by M3 from a run without `RUNEVM_INTINF=sml` and restored
+  (`437b78c237`): `make check` exports it (`Makefile:2619`) and counted 69,278 at M3's merge.
+- **Versions.** UnitMid 5 to 6 and UnitBasis 25 to 26 (M2), then to 7 and 27 (M4: MidCodec's tag for `JoinRec`, which a
+  basis writes in the bodies of functors and of functions to be inlined).
+- **Compiler mutants L07 and M01** point at the code M6 and M5 moved: L07 at the return area's read of a datatype's
+  results (`678e705f8c`), M01 at the plain inline copy, which M5 split from a loop's (`ca974bd2d3`).
+
+### Departures from the milestones as written
+
+- **M1:** the front end's delivery compares texts with foralls' variables renamed (`sameTy`), not `Ty.equal`, because
+  Core to Mid has only texts; a third gap was fixed in about 45 lines; `tc158`'s twin uses `\c -> const c`, because
+  rhc's checker refuses `\c _ -> c` against `u -> forall x. x -> u`, which GHC accepts (a checker limit, not M1's).
+- **M2:** casts into `any` are free only from rhc's and Mid's own casts, not SML's (above).
+- **M4:** a jump that is not a tail call cannot be written in Mid, so M4 has no form for it.
+- **M6:** the area's bound of 16 values also holds on the stack target, so that the register oracle sees both VMs
+  allocate alike (`wide17`).
+- **M5:** D4's condition did not hold cleanly. On the quiet machine's wall times `mandelbrot`'s gain held (-38.6%) and
+  nothing was slower beyond the 10-20% spread of the times, but the tier-2 instruction counts, which agree to 0.001%
+  between rounds, showed the losses above; and the compiler built with all of M5 ran its own compile in 1.95% more
+  tier-2 instructions [counted]. The milestone stopped and D4 went back to the owner, who chose one bounded round to
+  find guards: no MLton benchmark more than 1% slower than without M5, the compiler no slower, `mandelbrot`'s gain kept.
+  The round met them by the two tier-2 guards and by dropping the recount and the refresh. The guards were set on the
+  41 benchmarks they were then judged by, and rule A takes four loops among them and none in the compiler: that it
+  helps SML beyond loops of reals like `mandelbrot`'s is not shown [inferred]. The guard on a call from a definition of
+  the top level stays: without it `tests/perf`'s `real_nbody` ran in 26.6% more instructions at tier 2 [counted].
+
+### Found on the way
+
+- `@boot`'s instruction count follows the compiler's identity in `build/config.sml`: the same sources count
+  2,601.4M with one config and 2,694.9M with the config of two hours before (+3.6%); `--no-cache` changes neither
+  [counted]. Compare `@boot` counts only between compilers built with one config. Cause not traced.
+- M6: the tier-2 count of one binary is bimodal in some sessions (-2.6%), the same in tiering, collections and
+  children [counted]; cause not found.
+- `scm/unit/eval_layer` fails before this roadmap: 46 delta units against a limit of 45, on both targets [counted].
+- `mutants/listpair` 5 and 7 survive, before and after every milestone.
+- `RPROLOG_TEST_COMPILE` is set by no runner.
+- R7RS programs whose top level is boxed miss M7a's `values` fusion.
+- `pidigits` of `tests/perf/mlton-bench.txt` does not compile, with or without M5.
+- `pl/ext/ext_tabling`'s compile under a 30 s timeout fails at a load of 10-14.
+- Timing at this machine's usual load spreads 10-20% within one setting: wall times cannot resolve the 1-4% that
+  tier-2 instruction counts show deterministically (M5's condition).
+
+### Handed over
+
+- **To ir-and-optimization** (D11, D8 A), each with its figures in *The experiments* and its patch under
+  `~/.cache/claude-rune-drafts/mid-proposals/results/`:
+  - representation (E5's census, `E5/e5-census-and-rscheme.patch`; 47-bit fixnums; unboxed single-constructor
+    datatypes; polymorphic constructors over tuples; Prolog's `Var` as the `ref`);
+  - effects and CSE (E6, `E6/e6-cse-and-vr.v2.patch`: 0.48% off the compiler's run, 0.87% off MLton's benchmarks, for
+    2.6-4.0% more compile) [counted];
+  - results-in-globals' datatype half (0.30% at tier 2 on the compiler, 2.50% on `hamlet`, E4) and results per unit for
+    functions a unit does not export;
+  - general loop liveness in Regs and Stack, and E3's Regs hint (+0.95% of compile for -0.04%);
+  - GHC's rule before Lift and contification by dominators, neither prototyped;
+  - M5's rule A without its tier-2 guards, the recount after specialisation and the refresh of stale inline entries,
+    with the figures above (`impl/m5/m5-as-built-6d914a260d.patch`, and the round's `m5-fix-round-4d910fb92c.patch`):
+    what makes a loop cost tier 2 more than it saves is the question; `JoinRec` itself is in Mid for any rule that
+    answers it.
+- **To the JIT's plan:** unboxed arguments across known calls (`docs/plans/jit.md:2347-2357`).
+- **To rscheme's and rprolog's lists:** per-unit lowering and a binary unit IR; closure flattening and `Proc0..4`;
+  Prolog's mode analysis before any cross-unit return.
+- **To rhc's list:** reading its Mid back from text (38-43% of a compile, E7); `tc146`'s kind error; the library gaps
+  that refuse 6 of 29 nofib programs.
 
 ## References
 
