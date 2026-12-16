@@ -20,9 +20,11 @@
      type of a binder -- a Let's, a parameter's, a join point's -- of a
      function's result, of either side of an arrow and of a tuple's
      component, and a variable bound at one is used at its types or at
-     none, as the polymorphic value it is; Mid is predicative, so no type a
-     use is given, and no type a type name or a type variable is given,
-     has a forall in it (Odersky and Laufer 1996).
+     none, as the polymorphic value it is; Mid is impredicative, as System
+     F and GHC's Core are (D1 of the mid-proposals roadmap), so a type a
+     use is given, and a type a type name or a type variable is given, may
+     be or have a forall, checked as a forall elsewhere is (no forall in
+     it binds a variable in scope or one of a forall around it).
    * calls: a function of other than one parameter (a worker, M8) is
      called with an argument for each; one of two or more is a value only
      as the closure a call of as many arguments enters, of the curried
@@ -190,10 +192,10 @@ struct
          application's head is a type variable, applied to as many types
          wherever it is; a type name is given no more arguments than its
          datatype has parameters, and as many where it is a value's type; and
-         what a type name, a type variable applied or a use is given has no
-         forall in it (argTy: Mid is predicative, D37 (b) of the haskell2010
-         roadmap). Each node once as a value's type and once as an argument,
-         so that a type of 2^n nodes as a tree is n here. *)
+         what a type name, a type variable applied or a use is given may be a
+         forall, checked as one (argTy: Mid is impredicative, D1 of the
+         mid-proposals roadmap). Each node once as a value's type and once as
+         an argument, so that a type of 2^n nodes as a tree is n here. *)
       val formed : unit IntTable.table = IntTable.table 256
       val formedArg : unit IntTable.table = IntTable.table 64
       val arities : int IntTable.table = IntTable.table 16
@@ -253,21 +255,17 @@ struct
         | _ => valueTy (what, t)
       (* a type given a type name or a type variable, or at which a use is:
          of a higher kind where it is a type name given fewer arguments, and
-         with no forall in it, since a type variable stands for a type of
-         no forall (Mid is predicative: D37 (b) of the haskell2010 roadmap,
-         after Odersky and Laufer 1996, whose substitutions range over types
-         and not type schemes) *)
+         a forall where it is one, since a type variable may stand for a
+         polymorphic type (Mid is impredicative, as System F and GHC's Core
+         are: D1 of the mid-proposals roadmap) *)
       and argTy (what, t) =
         if isSome (IntTable.find (formedArg, Ty.id t)) then ()
         else
           (IntTable.insert (formedArg, Ty.id t, ());
-           if Ty.hasForall t then
-             bug (what () ^ " gives " ^ Ty.toString t ^ ", a type with a forall in it, where a type variable or a type name's "
-                  ^ "parameter stands for a type: Mid is predicative")
-           else
            case Ty.view t of
              Ty.Con (s, n, args) => (given (what, t, s, n, args, false); List.app (fn a => argTy (what, a)) args)
            | Ty.Gen _ => ()
+           | Ty.Forall _ => forallTy (what, t)
            | _ => valueTy (what, t))
 
       (* the functions, global and local, of other than one parameter: the

@@ -1721,7 +1721,11 @@ struct
          not: f's body there, in a frame of f (framed) *)
       fun place (e : exp, p : pos, region : bool) : exp option =
         case e of
-          Let (x, s as (_, t), App (Var (g, ts), [arg]), rest) =>
+          (* a call bound at a scheme (rhc's code of a polymorphic value
+             that is no function, D2 of the mid-proposals roadmap) is not
+             put in place: a join point's parameter has no scheme, so the
+             scheme's variables would be bound by nothing *)
+          Let (x, s as ([], t), App (Var (g, ts), [arg]), rest) =>
             if g = #name f then
               if not (spend ()) then NONE
               else

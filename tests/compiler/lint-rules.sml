@@ -682,14 +682,21 @@ struct
                                                  M.App (M.Global (63, [Ty.arrowName [Ty.int], Ty.int]), [M.Global (51, [Ty.int])]))], "");
       (* rank-N types (D37 (b) of the haskell2010 roadmap): a parameter of
          the identity's type, used at int, and given the identity at no
-         types; a type with a forall where a use or a type name is given
-         one is refused (Mid is predicative), and so is a use of the
-         parameter at another number of types *)
+         types; a use of the parameter at another number of types is
+         refused. Mid is impredicative (D1 of the mid-proposals roadmap): a
+         use may be given a type with a forall in it, and so may a type
+         name; a forall nested in one that binds the same variable is
+         refused, and a substitution under a forall renames its variables
+         where a forall it puts there binds one (Ty.under) *)
       let
         fun both (body : M.exp) : M.fundef =
           {name = 88, label = NONE, tyvars = [], params = [(89, idTy)], result = Ty.int, body = body}
         val atInt = M.Return (M.App (M.Var (89, [Ty.int]), [one]))
         fun call g = valR (90, Ty.int, M.App (M.Global (88, []), [g]))
+        (* forall 'b. 'b -> (forall 'b. 'b -> 'b), by hand and by a
+           substitution of the identity's type for 'a in forall 'b. 'b -> 'a *)
+        val again = Ty.forall ([79], Ty.arrow (gb, idTy))
+        val substituted = Ty.subst (IntMap.insert (IntMap.empty, 77, idTy)) (Ty.forall ([79], Ty.arrow (gb, ga)))
       in
         midP ("a parameter of a forall's type, used at its types and given a function at no types",
               [M.Funs [ident 51], M.Funs [both atInt], call (M.Global (51, []))], "");
@@ -699,11 +706,24 @@ struct
         midP ("a parameter of a forall's type used at two types where it binds one",
               [M.Funs [both (M.Return (M.App (M.Var (89, [Ty.int, Ty.int]), [one])))]],
               "abstracts over 1 variables and is given 2 types");
-        midP ("a use given a type with a forall in it",
-              [M.Funs [ident 51], M.Funs [both atInt], call (M.Global (51, [idTy]))], "Mid is predicative");
+        midP ("a use given a type with a forall in it: the identity at the identity's type",
+              [M.Funs [ident 51],
+               M.Val (94, ([], Ty.int), M.Let (95, ([], idTy), M.App (M.Global (51, [idTy]), [M.Global (51, [])]),
+                                               M.Return (M.App (M.Var (95, [Ty.int]), [one]))))], "");
         midP ("a type name given a type with a forall in a field of it",
               [valR (93, Ty.list (Ty.tuple [idTy, Ty.int]), M.Atom (M.Con0 (Types.nilTag (), Ty.list (Ty.tuple [idTy, Ty.int]))))],
-              "Mid is predicative")
+              "");
+        checked ("forms: a type name given a type with a forall in it through Mid's text",
+                 fn () => MidText.roundTrip [valR (93, Ty.list (Ty.tuple [idTy, Ty.int]),
+                                                   M.Atom (M.Con0 (Types.nilTag (), Ty.list (Ty.tuple [idTy, Ty.int]))))], "");
+        midP ("a forall nested in one that binds the same variable", [M.Funs [fn1 (96, [], [(97, again)], again)]],
+              "binds 'a79 again");
+        report ("forms: a substitution under a forall renames a variable a forall it puts there binds",
+                Ty.equal (substituted, Ty.forall ([81], Ty.arrow (Ty.gen 81, idTy)))
+                andalso (case Ty.view substituted of Ty.Forall ([v], _) => v <> 79 | _ => false),
+                Ty.toString substituted);
+        midP ("a parameter and a result of a forall a substitution put under one that binds its variable",
+              [M.Funs [fn1 (98, [], [(99, substituted)], substituted)]], "")
       end
     end
 
