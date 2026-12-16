@@ -129,14 +129,39 @@ struct
     let
       val cur = !len
       val () = ensure (b, 3)
-      val arr = !buf
-      val w = Word.fromInt n
     in
-      Word8Array.update (arr, cur, Word8.fromInt (Word.toInt (Word.andb (Word.>> (w, 0w16), 0wxFF))));
-      Word8Array.update (arr, cur + 1, Word8.fromInt (Word.toInt (Word.andb (Word.>> (w, 0w8), 0wxFF))));
-      Word8Array.update (arr, cur + 2, Word8.fromInt (Word.toInt (Word.andb (w, 0wxFF))));
+      Binary.setU24BE (!buf, cur, n);
       len := cur + 3
     end
+
+  fun pushU24LE (b as {buf, len, ...} : t, n : int) : unit =
+    let
+      val cur = !len
+      val () = ensure (b, 3)
+    in
+      Binary.setU24LE (!buf, cur, n);
+      len := cur + 3
+    end
+
+  val vlqZero = IntInf.fromInt 0
+  val vlqBase = IntInf.fromInt 128
+
+  fun pushVlqBE (b : t, n : IntInf.int) : unit =
+    if IntInf.< (n, vlqZero) then raise Domain
+    else
+      let
+        fun split (k, acc) =
+          let
+            val (q, r) = IntInf.quotRem (k, vlqBase)
+            val w = Word8.fromInt (IntInf.toInt r)
+            val acc' = if null acc then [w] else Word8.orb (0wx80, w) :: acc
+          in
+            if q = vlqZero then acc' else split (q, acc')
+          end
+        val bytes = split (n, [])
+      in
+        List.app (fn w => pushByte (b, w)) bytes
+      end
 
   fun pushU32BE (b as {buf, len, ...} : t, w : Word32.word) : unit =
     let

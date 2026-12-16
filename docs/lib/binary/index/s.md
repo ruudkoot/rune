@@ -1,6 +1,6 @@
 # Index: S
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [i](i.md) [l](l.md) [n](n.md) [o](o.md) [p](p.md) [r](r.md) **s** [t](t.md) [u](u.md) [w](w.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [i](i.md) [l](l.md) [n](n.md) [o](o.md) [p](p.md) [r](r.md) **s** [t](t.md) [u](u.md) [v](v.md) [w](w.md)
 
 - `setF32BE` (val): [BINARY_FLOAT](../sig/BINARY_FLOAT.md#val-setf32be)
 - `setF32LE` (val): [BINARY_FLOAT](../sig/BINARY_FLOAT.md#val-setf32le)
@@ -9,6 +9,8 @@
 - `setU16` (val): [BINARY](../sig/BINARY.md#val-setu16)
 - `setU16BE` (val): [BINARY](../sig/BINARY.md#val-setu16be), [BYTE_BUF](../sig/BYTE_BUF.md#val-setu16be)
 - `setU16LE` (val): [BINARY](../sig/BINARY.md#val-setu16le), [BYTE_BUF](../sig/BYTE_BUF.md#val-setu16le)
+- `setU24BE` (val): [BINARY](../sig/BINARY.md#val-setu24be)
+- `setU24LE` (val): [BINARY](../sig/BINARY.md#val-setu24le)
 - `setU32` (val): [BINARY](../sig/BINARY.md#val-setu32)
 - `setU32BE` (val): [BINARY](../sig/BINARY.md#val-setu32be), [BYTE_BUF](../sig/BYTE_BUF.md#val-setu32be)
 - `setU32LE` (val): [BINARY](../sig/BINARY.md#val-setu32le), [BYTE_BUF](../sig/BYTE_BUF.md#val-setu32le)

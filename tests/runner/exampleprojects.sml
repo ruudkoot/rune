@@ -131,7 +131,12 @@ struct
      {build="examples/rdf/jsonld_framing_and_rdfa.build",libraries=["json","xml","rdf"],sources=["examples/rdf/jsonld_framing_and_rdfa.sml"],gate=RuneOnly},
      {build="examples/rdf/sparql_shacl_and_owlrl.build",libraries=["rdf"],sources=["examples/rdf/sparql_shacl_and_owlrl.sml"],gate=RuneOnly},
      {build="examples/rdf/http_endpoint_and_sqlite_store.build",libraries=["uri","http","sqlite","rdf","rdf/http","rdf/sqlite"],sources=["examples/rdf/http_endpoint_and_sqlite_store.sml"],gate=RuneOnly},
-     {build="examples/rdf/odf_and_pdf_xmp_bridge.build",libraries=["xml","odf","pdf","rdf"],sources=["examples/rdf/odf_and_pdf_xmp_bridge.sml"],gate=RuneOnly}]
+     {build="examples/rdf/odf_and_pdf_xmp_bridge.build",libraries=["xml","odf","pdf","rdf"],sources=["examples/rdf/odf_and_pdf_xmp_bridge.sml"],gate=RuneOnly},
+     {build="examples/midi/read_inspect_and_update.build",libraries=["binary","rational","midi"],sources=["examples/midi/read_inspect_and_update.sml"],gate=RuneOnly},
+     {build="examples/midi/compose_bach_canon.build",libraries=["rational","xml","midi"],sources=["examples/midi/compose_bach_canon.sml"],gate=RuneOnly},
+     {build="examples/midi/midi2_ump_and_clip.build",libraries=["json","midi"],sources=["examples/midi/midi2_ump_and_clip.sml"],gate=RuneOnly},
+     {build="examples/midi/rtp_midi_simnet.build",libraries=["binary","net/addr","net","net/sim","midi","midi/net"],sources=["examples/midi/rtp_midi_simnet.sml"],gate=RuneOnly},
+     {build="examples/midi/piano_roll_svg_png.build",libraries=["binary","color","geom2d","image","png","font","draw","svg","rational","midi"],sources=["examples/midi/piano_roll_svg_png.sml"],gate=RuneOnly}]
   fun need(ok,message)=if ok then () else raise Fail("example inventory: " ^ message)
   fun member value values=List.exists(fn other=>other=value)values
   fun paths suffix=

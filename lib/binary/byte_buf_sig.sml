@@ -52,6 +52,16 @@ sig
   (* `pushU24BE (b, n)` appends low 24 bits of `n` in big-endian order. *)
   val pushU24BE : t * int -> unit
 
+  (* `pushU24LE (b, n)` appends low 24 bits of `n` in little-endian order. *)
+  val pushU24LE : t * int -> unit
+
+  (* `pushVlqBE (b, n)` appends non-negative `n` in canonical big-endian base-128 VLQ (`0x80` continuation bit).
+
+     Raises: `Domain` if `n < 0`; `CapacityExceeded` on cap overflow.
+
+     Example: `let val b = ByteBuf.new 4 in ByteBuf.pushVlqBE (b, IntInf.fromInt 16384); Word8Vector.length (ByteBuf.toVector b) = 3 end` *)
+  val pushVlqBE : t * IntInf.int -> unit
+
   (* `pushU32BE (b, w)` appends 32-bit word `w` in big-endian order. *)
   val pushU32BE : t * Word32.word -> unit
 

@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 32 of 32 entries documented |
+| Documentation | 34 of 34 entries documented |
 | Tests | not listed |
 | Source | [lib/binary/byte\_buf\_sig.sml](../../../../lib/binary/byte_buf_sig.sml) |
 
@@ -41,6 +41,8 @@ sig
   val <a href="#val-pushu16be">pushU16BE</a> : t * int -&gt; unit
   val <a href="#val-pushu16le">pushU16LE</a> : t * int -&gt; unit
   val <a href="#val-pushu24be">pushU24BE</a> : t * int -&gt; unit
+  val <a href="#val-pushu24le">pushU24LE</a> : t * int -&gt; unit
+  val <a href="#val-pushvlqbe">pushVlqBE</a> : t * IntInf.int -&gt; unit
   val <a href="#val-pushu32be">pushU32BE</a> : t * Word32.word -&gt; unit
   val <a href="#val-pushu32le">pushU32LE</a> : t * Word32.word -&gt; unit
   val <a href="#val-pushu64be">pushU64BE</a> : t * IntInf.int -&gt; unit
@@ -181,6 +183,26 @@ val pushU24BE : t * int -> unit
 ```
 
 `pushU24BE (b, n)` appends low 24 bits of `n` in big-endian order.
+
+### <a name="val-pushu24le"></a>`pushU24LE`
+
+```sml
+val pushU24LE : t * int -> unit
+```
+
+`pushU24LE (b, n)` appends low 24 bits of `n` in little-endian order.
+
+### <a name="val-pushvlqbe"></a>`pushVlqBE`
+
+```sml
+val pushVlqBE : t * IntInf.int -> unit
+```
+
+`pushVlqBE (b, n)` appends non-negative `n` in canonical big-endian base-128 VLQ (`0x80` continuation bit).
+
+**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `n < 0`; [`CapacityExceeded`](#exn-capacityexceeded) on cap overflow.
+
+**Example** `let val b = ByteBuf.new 4 in ByteBuf.pushVlqBE (b, IntInf.fromInt 16384); Word8Vector.length (ByteBuf.toVector b) = 3 end`
 
 ### <a name="val-pushu32be"></a>`pushU32BE`
 

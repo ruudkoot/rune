@@ -479,6 +479,12 @@ lib/rdf/http/*	rdf/http
 tests/lib/rdf/http/*	rdf/http
 lib/rdf/sqlite/*	rdf/sqlite
 tests/lib/rdf/sqlite/*	rdf/sqlite
+lib/midi/*	midi
+tests/lib/midi/*	midi
+examples/midi/*	midi
+tests/runner/midi*	midi
+lib/midi/net/*	midi/net
+tests/lib/midi/net/*	midi/net
 lib/toml/*	toml
 tests/lib/toml/*	toml
 examples/toml/*	toml

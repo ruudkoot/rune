@@ -31,6 +31,11 @@ sig
   (* `getU24BE (v, i)` reads unsigned 24-bit big-endian integer at offset `i`. *)
   val getU24BE : Word8Vector.vector * int -> int
 
+  (* `getU24LE (v, i)` reads unsigned 24-bit little-endian integer at offset `i`.
+
+     Example: `Binary.getU24LE (Word8Vector.fromList [0wx56, 0wx34, 0wx12], 0) = 0x123456` *)
+  val getU24LE : Word8Vector.vector * int -> int
+
   (* `getU32BE (v, i)` reads unsigned 32-bit big-endian word at offset `i`. *)
   val getU32BE : Word8Vector.vector * int -> Word32.word
 
@@ -75,6 +80,12 @@ sig
 
   (* `setU16LE (a, i, n)` writes low 16 bits of `n` in little-endian order at `a[i..i+1]`. *)
   val setU16LE : Word8Array.array * int * int -> unit
+
+  (* `setU24BE (a, i, n)` writes low 24 bits of `n` in big-endian order at `a[i..i+2]`. *)
+  val setU24BE : Word8Array.array * int * int -> unit
+
+  (* `setU24LE (a, i, n)` writes low 24 bits of `n` in little-endian order at `a[i..i+2]`. *)
+  val setU24LE : Word8Array.array * int * int -> unit
 
   (* `setU32BE (a, i, w)` writes 32-bit word `w` in big-endian order at `a[i..i+3]`. *)
   val setU32BE : Word8Array.array * int * Word32.word -> unit
@@ -126,4 +137,28 @@ sig
 
   (* `reverseBitsVec v` reverses the 8 bits of every byte in `v`. *)
   val reverseBitsVec : Word8Vector.vector -> Word8Vector.vector
+
+  (* ---- Big-Endian Base-128 VLQ & FourCC Helpers ---- *)
+
+  (* `vlqBELength n` returns the canonical encoded byte count of non-negative `n` in big-endian base-128 VLQ (`0x80` continuation bit).
+
+     Raises: `Domain` if `n < 0`.
+
+     Example: `Binary.vlqBELength (IntInf.fromInt 0) = 1 andalso Binary.vlqBELength (IntInf.fromInt 128) = 2` *)
+  val vlqBELength : IntInf.int -> int
+
+  (* `getVlqBE {maxBytes, allowNonMinimal} (v, i)` decodes a big-endian base-128 VLQ at offset `i`.
+
+     Returns `SOME (value, nextOffset)`, or `NONE` on truncation, exceeding
+     `maxBytes`, or leading `0x80` when `allowNonMinimal` is `false`.
+
+     Example: `Binary.getVlqBE {maxBytes = 4, allowNonMinimal = false} (Word8Vector.fromList [0wx81, 0wx00], 0) = SOME (IntInf.fromInt 128, 2)` *)
+  val getVlqBE : {maxBytes : int, allowNonMinimal : bool} -> Word8Vector.vector * int -> (IntInf.int * int) option
+
+  (* `fourcc (v, i)` reads a 4-byte ASCII FourCC tag (`MThd`, `MTrk`, `RIFF`, etc.) starting at offset `i`.
+
+     Raises: `Subscript` if fewer than 4 bytes remain.
+
+     Example: `Binary.fourcc (Byte.stringToBytes "MThd", 0) = "MThd"` *)
+  val fourcc : Word8Vector.vector * int -> string
 end

@@ -1,6 +1,6 @@
 # Index: P
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [i](i.md) [l](l.md) [n](n.md) [o](o.md) **p** [r](r.md) [s](s.md) [t](t.md) [u](u.md) [w](w.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [i](i.md) [l](l.md) [n](n.md) [o](o.md) **p** [r](r.md) [s](s.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md)
 
 - `padAlign` (val): [BYTE_BUF](../sig/BYTE_BUF.md#val-padalign)
 - `pushByte` (val): [BYTE_BUF](../sig/BYTE_BUF.md#val-pushbyte)
@@ -12,12 +12,14 @@
 - `pushU16BE` (val): [BYTE_BUF](../sig/BYTE_BUF.md#val-pushu16be)
 - `pushU16LE` (val): [BYTE_BUF](../sig/BYTE_BUF.md#val-pushu16le)
 - `pushU24BE` (val): [BYTE_BUF](../sig/BYTE_BUF.md#val-pushu24be)
+- `pushU24LE` (val): [BYTE_BUF](../sig/BYTE_BUF.md#val-pushu24le)
 - `pushU32` (val): [BYTE_BUF](../sig/BYTE_BUF.md#val-pushu32)
 - `pushU32BE` (val): [BYTE_BUF](../sig/BYTE_BUF.md#val-pushu32be)
 - `pushU32LE` (val): [BYTE_BUF](../sig/BYTE_BUF.md#val-pushu32le)
 - `pushU64` (val): [BYTE_BUF](../sig/BYTE_BUF.md#val-pushu64)
 - `pushU64BE` (val): [BYTE_BUF](../sig/BYTE_BUF.md#val-pushu64be)
 - `pushU64LE` (val): [BYTE_BUF](../sig/BYTE_BUF.md#val-pushu64le)
+- `pushVlqBE` (val): [BYTE_BUF](../sig/BYTE_BUF.md#val-pushvlqbe)
 - `pushZeros` (val): [BYTE_BUF](../sig/BYTE_BUF.md#val-pushzeros)
 
 ---

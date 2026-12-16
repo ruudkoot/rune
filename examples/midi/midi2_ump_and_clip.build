@@ -1,0 +1,4 @@
+libraries json midi end
+files
+  midi2_ump_and_clip.sml
+end

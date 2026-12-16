@@ -1,0 +1,166 @@
+# signature MIDI_ERROR
+
+[Musical Instrument Digital Interface](../README.md) &rsaquo; Data formats &rsaquo; **MIDI_ERROR**
+
+|  |  |
+| --- | --- |
+| Status | required |
+| Implementations | 1 |
+| Documentation | 7 of 7 entries documented |
+| Tests | not listed |
+| Source | [lib/midi/midi\_error\_sig.sml](../../../../lib/midi/midi_error_sig.sml) |
+
+## Synopsis
+
+```sml
+signature MIDI_ERROR
+structure MidiError :> MIDI_ERROR
+```
+
+| Implementation |  | Source |
+| --- | --- | --- |
+| [`MidiError`](../str/MidiError.md) | Structured diagnostics for lib/midi (docs/plans/lib/midi.md, M2). | [lib/midi/midi\_error.sml](../../../../lib/midi/midi_error.sml) |
+
+Structured error kinds, byte/track/tick context, and exception helpers for `lib/midi`.
+
+## Interface
+
+<pre>
+signature MIDI_ERROR =
+sig
+  datatype <a href="#type-kind">kind</a> =
+      <a href="#con-syntaxerror">SyntaxError</a>
+    | <a href="#con-truncatedinput">TruncatedInput</a>
+    | <a href="#con-invalidvlq">InvalidVlq</a>
+    | <a href="#con-invalidstatus">InvalidStatus</a>
+    | <a href="#con-invaliddatabyte">InvalidDataByte</a>
+    | <a href="#con-invalidchunk">InvalidChunk</a>
+    | <a href="#con-invalidchecksum">InvalidChecksum</a>
+    | <a href="#con-invalidump">InvalidUmp</a>
+    | <a href="#con-invalidclip">InvalidClip</a>
+    | <a href="#con-invalidedit">InvalidEdit</a>
+    | <a href="#con-limitexceeded">LimitExceeded</a>
+    | <a href="#con-ioerror">IoError</a>
+  type <a href="#type-error">error</a> = {
+    <a href="#fld-error.kind">kind</a> : kind,
+    <a href="#fld-error.code">code</a> : string,
+    <a href="#fld-error.offset">offset</a> : int option,
+    <a href="#fld-error.track">track</a> : int option,
+    <a href="#fld-error.message">message</a> : string
+  }
+  exception <a href="#exn-error">Error</a> of error
+  val <a href="#val-fail">fail</a> : kind * string * string -&gt; 'a
+  val <a href="#val-failat">failAt</a> : kind * string * int option * int option * string -&gt; 'a
+  val <a href="#val-kindtostring">kindToString</a> : kind -&gt; string
+  val <a href="#val-tostring">toString</a> : error -&gt; string
+end
+</pre>
+
+### <a name="type-kind"></a>`kind`
+
+```sml
+datatype kind =
+    SyntaxError
+  | TruncatedInput
+  | InvalidVlq
+  | InvalidStatus
+  | InvalidDataByte
+  | InvalidChunk
+  | InvalidChecksum
+  | InvalidUmp
+  | InvalidClip
+  | InvalidEdit
+  | LimitExceeded
+  | IoError
+```
+
+Category of a MIDI parse, encode, edit, or protocol error.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-syntaxerror"></a>`SyntaxError` |  |  |
+| <a name="con-truncatedinput"></a>`TruncatedInput` |  |  |
+| <a name="con-invalidvlq"></a>`InvalidVlq` |  |  |
+| <a name="con-invalidstatus"></a>`InvalidStatus` |  |  |
+| <a name="con-invaliddatabyte"></a>`InvalidDataByte` |  |  |
+| <a name="con-invalidchunk"></a>`InvalidChunk` |  |  |
+| <a name="con-invalidchecksum"></a>`InvalidChecksum` |  |  |
+| <a name="con-invalidump"></a>`InvalidUmp` |  |  |
+| <a name="con-invalidclip"></a>`InvalidClip` |  |  |
+| <a name="con-invalidedit"></a>`InvalidEdit` |  |  |
+| <a name="con-limitexceeded"></a>`LimitExceeded` |  |  |
+| <a name="con-ioerror"></a>`IoError` |  |  |
+
+### <a name="type-error"></a>`error`
+
+```sml
+type error = {
+  kind : kind,
+  code : string,
+  offset : int option,
+  track : int option,
+  message : string
+}
+```
+
+Detailed diagnostic payload carried by [`Error`](#exn-error).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-error.kind"></a>`kind` | `kind` |  |
+| <a name="fld-error.code"></a>`code` | `string` |  |
+| <a name="fld-error.offset"></a>`offset` | `int option` |  |
+| <a name="fld-error.track"></a>`track` | `int option` |  |
+| <a name="fld-error.message"></a>`message` | `string` |  |
+
+### <a name="exn-error"></a>`Error`
+
+```sml
+exception Error of error
+```
+
+Raised on any MIDI parse, validation, edit, or limit failure.
+
+### <a name="val-fail"></a>`fail`
+
+```sml
+val fail : kind * string * string -> 'a
+```
+
+`fail (kind, code, msg)` raises [`Error`](#exn-error) without offset or track context.
+
+### <a name="val-failat"></a>`failAt`
+
+```sml
+val failAt : kind * string * int option * int option * string -> 'a
+```
+
+`failAt (kind, code, offset, track, msg)` raises [`Error`](#exn-error) with explicit byte offset and track index.
+
+### <a name="val-kindtostring"></a>`kindToString`
+
+```sml
+val kindToString : kind -> string
+```
+
+`kindToString k` returns a lowercase name for `k`.
+
+**Example** `MidiError.kindToString MidiError.InvalidVlq = "invalid-vlq"`
+
+### <a name="val-tostring"></a>`toString`
+
+```sml
+val toString : error -> string
+```
+
+`toString e` formats `e` as a concise single-line diagnostic string.
+
+**Example** `MidiError.toString {kind = MidiError.InvalidVlq, code = "MIDI-VLQ", offset = SOME 12, track = NONE, message = "overflow"} = "[MIDI-VLQ] @12 overflow"`
+
+## See also
+
+[`MIDI_LIMITS`](../sig/MIDI_LIMITS.md), [`MIDI_SMF`](../sig/MIDI_SMF.md)
+
+---
+
+<sub>Generated by runedoc from lib/midi/midi\_error\_sig.sml; do not edit.</sub>

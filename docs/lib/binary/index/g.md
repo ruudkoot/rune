@@ -1,6 +1,6 @@
 # Index: G
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) **g** [i](i.md) [l](l.md) [n](n.md) [o](o.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) [w](w.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) **g** [i](i.md) [l](l.md) [n](n.md) [o](o.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md)
 
 - `getF32` (val): [BINARY_FLOAT](../sig/BINARY_FLOAT.md#val-getf32)
 - `getF32BE` (val): [BINARY_FLOAT](../sig/BINARY_FLOAT.md#val-getf32be)
@@ -21,6 +21,7 @@
 - `getU16BE` (val): [BINARY](../sig/BINARY.md#val-getu16be)
 - `getU16LE` (val): [BINARY](../sig/BINARY.md#val-getu16le)
 - `getU24BE` (val): [BINARY](../sig/BINARY.md#val-getu24be)
+- `getU24LE` (val): [BINARY](../sig/BINARY.md#val-getu24le)
 - `getU32` (val): [BINARY](../sig/BINARY.md#val-getu32)
 - `getU32BE` (val): [BINARY](../sig/BINARY.md#val-getu32be)
 - `getU32LE` (val): [BINARY](../sig/BINARY.md#val-getu32le)
@@ -28,6 +29,7 @@
 - `getU64BE` (val): [BINARY](../sig/BINARY.md#val-getu64be)
 - `getU64LE` (val): [BINARY](../sig/BINARY.md#val-getu64le)
 - `getU8` (val): [BINARY](../sig/BINARY.md#val-getu8)
+- `getVlqBE` (val): [BINARY](../sig/BINARY.md#val-getvlqbe)
 
 ---
 
