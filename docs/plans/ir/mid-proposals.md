@@ -45,15 +45,15 @@
 - the inlining of functions called once misses the 944 that specialisation leaves.
 
 It was written on 2026-12-16 against `5029347373`, the tip of the haskell2010 branch on 2026-12-15, on branch
-`mid-proposals`. No decision is taken.
+`mid-proposals`. The owner took every decision as recommended on 2026-12-16.
 
 ## Status
 
 Written 2026-12-16 against `5029347373`, the tip of the haskell2010 branch on 2026-12-15, which merges into master
 before any milestone starts. The branch has since gained two commits (`236b3d5f5b`) that touch only its docs, tests and
-rhc's `share/`; they move `docs/plans/language/haskell2010.md`'s lines past `:12304` down by one. Not decided: each
-decision is recommended (*Decisions*). The owner decides, and a second commit records the answers and amends the
-milestones.
+rhc's `share/`; they move `docs/plans/language/haskell2010.md`'s lines past `:12304` down by one. Decided 2026-12-16:
+the owner took every decision as recommended (*Decisions*). haskell2010 merged into master the same day (PR #104,
+`e4fef62fcb`), and this branch was rebased on it; the citations hold there but for that shift in `haskell2010.md`.
 
 | Milestone | Decision | State |
 |---|---|---|
@@ -67,9 +67,9 @@ milestones.
 | M8. rprolog takes what Mid gives | D10 | not started |
 | M9. The close | D11, D8 | not started |
 
-**Open with the owner.** Every decision. Two are recommended on conditions that their milestones test. D4 lands if rule
-A alone keeps its tier-2 times on a quiet machine. D6 lands if the transport costs the bootstrap nothing at tier 2; it
-also waits on concurrent-runtime's D42.
+**Conditions.** Two decisions hold on conditions that their milestones test. D4 lands if rule A alone keeps its tier-2
+times on a quiet machine. D6 lands if the transport costs the bootstrap nothing at tier 2; concurrent-runtime's D42,
+which shares its question, is not decided.
 
 ## Found while writing this roadmap
 
@@ -2507,12 +2507,12 @@ called once (D4, *Against*).
 
 ## Decisions
 
-Each decision is recommended, not taken: the owner decides, and a second commit records the answers and amends the
-milestones. Each is judged on the brief's four tests: **SML '97** (does it help Rune's SML, or at least not hinder it),
-**later optimisation** (easier or harder for ir-and-optimization), **compile time**, **correctness** (a check gained, or
-a new bug surface).
+The owner took every decision as recommended on 2026-12-16 ("i take all decisions as you recommended"); each section
+opens with its Decided line, which wins over the argued text where the two differ. Each is judged on the brief's four
+tests: **SML '97** (does it help Rune's SML, or at least not hinder it), **later optimisation** (easier or harder for
+ir-and-optimization), **compile time**, **correctness** (a check gained, or a new bug surface).
 
-| | Question | Recommended | Lands in |
+| | Question | Decided | Lands in |
 |---|---|---|---|
 | D1 | Limit 1: a forall under `susp` | C: Mid impredicative | M1 |
 | D2 | Limit 2: a polymorphic result that is not a function | A: an encoding in Core to Mid, and `place` keeps the scheme | M1 |
@@ -2529,6 +2529,8 @@ a new bug surface).
 | D13 | Representations for join points' parameters | B: from their types | M3 |
 
 ### D1. Limit 1: a forall under a suspension
+
+**Decided (the owner, 2026-12-16):** C, as recommended.
 
 **Question.** rhc refuses a lazy slot whose type has a forall in it, because Mid may not give `susp` (or `ref`) such a
 type. How should it be lifted?
@@ -2574,6 +2576,8 @@ Lands in M1.
 
 ### D2. Limit 2: a function whose result is a polymorphic value that is not a function
 
+**Decided (the owner, 2026-12-16):** A, as recommended.
+
 **Question.** Core to Mid cannot place the type abstraction of `\x -> /\a -> e` when `e` is not a function. How should
 it?
 
@@ -2607,6 +2611,8 @@ Lands in M1, with the guard in `place` whichever option is taken.
 
 ### D3. Recursive join points
 
+**Decided (the owner, 2026-12-16):** B, as recommended.
+
 **Question.** Should Mid have join points that jump to themselves, and how should the back end take them?
 
 - **A. No:** Lower's self tail calls stay the only loops.
@@ -2637,6 +2643,9 @@ loop-invariant code motion will want it anyway: a change to Regs' and Stack's tw
 Lands in M4.
 
 ### D4. Which pass makes them
+
+**Decided (the owner, 2026-12-16):** B, as recommended, on its condition: M5 lands only if rule A alone keeps its tier-2
+gains on a quiet machine.
 
 **Question.** Which pass turns functions into recursive join points, and which?
 
@@ -2680,6 +2689,8 @@ Lands in M5.
 
 ### D5. The levels, and the standing gate
 
+**Decided (the owner, 2026-12-16):** A, as recommended.
+
 **Question.** At which levels do the new rules run, and what replaces "SML's bytes unchanged" as the gate of a change
 meant to move them?
 
@@ -2700,6 +2711,10 @@ Lands in every milestone.
 
 
 ### D6. Multi-value returns, and where results-in-globals keeps its values
+
+**Decided (the owner, 2026-12-16):** E, as recommended, on its condition: M6 lands only if the transport costs the
+bootstrap nothing at tier 2. Concurrent-runtime's D42 is not decided: M6 puts the area in `struct VM`, which becomes a
+worker's own when there are workers, so that D42 can take it as its home.
 
 **Question.** Should a known call return several values, in Mid and below; and where should results-in-globals keep the
 values it returns beside the first?
@@ -2764,6 +2779,8 @@ Lands in M6 (E's transport) and M7 (rscheme's part, under D as under E).
 
 ### D7. Immediates and unboxed constructors
 
+**Decided (the owner, 2026-12-16):** A, as recommended.
+
 **Question.** Should constructors with small arguments, or Scheme's and Prolog's numbers and variables, become
 immediates now?
 
@@ -2793,6 +2810,8 @@ Lands in M7 (rscheme's part only).
 
 ### D8. Effect summaries and the elimination of common pure steps
 
+**Decided (the owner, 2026-12-16):** A, as recommended.
+
 **Question.** Should Mid's passes get per-function effect summaries and a CSE of dominated pure steps now?
 
 - **A. To ir-and-optimization,** whose brief asks whether Mid becomes a type-and-effect IR and which passes it needs;
@@ -2821,6 +2840,8 @@ Lands in no milestone; M9 hands E6's prototype and figures over.
 
 ### D9. MidLint and the value restriction
 
+**Decided (the owner, 2026-12-16):** B, as recommended.
+
 **Question.** Should MidLint refuse a non-empty scheme over a step that is not a value?
 
 - **A. As today:** the front ends are trusted.
@@ -2845,6 +2866,8 @@ Lands in M2.
 
 ### D10. What each front end changes
 
+**Decided (the owner, 2026-12-16):** as recommended.
+
 **Question.** What do Rune SML '97, rhc, rscheme and rprolog change to use what Mid gains?
 
 - **Rune SML '97:** nothing in its front end; it gains through the passes (D13's representations at every level; D4's
@@ -2866,6 +2889,8 @@ Lands in M1, M7 and M8.
 
 ### D11. What is routed elsewhere
 
+**Decided (the owner, 2026-12-16):** as recommended.
+
 - **To ir-and-optimization,** with this roadmap's measurements: representation (E5's census; 47-bit fixnums; unboxed
   single-constructor datatypes; polymorphic constructors over tuples; Prolog's `Var` as the `ref`); effects and CSE
   (E6's prototype and figures); results-in-globals' datatype half, which costs 0.30% at tier 2 on the compiler and 2.50%
@@ -2883,6 +2908,8 @@ Lands in M1, M7 and M8.
 Lands in M9, which hands each item over with its figures.
 
 ### D12. Mid and a dependently typed front end
+
+**Decided (the owner, 2026-12-16):** B, as recommended.
 
 **Question.** What should Mid offer the Lean 4 or Rocq front end that comes next?
 
@@ -2910,6 +2937,8 @@ not yet begun.
 Lands in M2.
 
 ### D13. Representations for the parameters of join points
+
+**Decided (the owner, 2026-12-16):** B, as recommended.
 
 **Question.** Lower gives a join point's parameters a type but no representation (`lib/compiler/backend/lower.sml:964`),
 unlike a loop head's (`lower.sml:449`). Should it give them one?
@@ -3132,10 +3161,9 @@ other parts first. M9 is last.
     (`src/isa/regs.sml`), with what `make isa` generates in the same commit: the bootstrap compiles
     `lib/compiler/backend/regs.sml` before `make isa` has made a new instruction (E4).
   - **The return area.** The values after the first travel through `rets` in `struct VM` (`runtime/vm.h`), 16 at most; a
-    function of more is not chosen and returns its tuple. The area is decided with concurrent-runtime's D42. If the
-    owner takes that roadmap's A, the worker's slots read and written by `SETSLOT` and `SLOT`, results takes those
-    slots, and M6 replaces them only if its speed alone makes the case (D6, *Against*); if E, the area is the worker's,
-    reached from the VM register, and the two roadmaps build it once.
+    function of more is not chosen and returns its tuple. Concurrent-runtime's D42 is not decided (2026-12-16), so the
+    area is `struct VM`'s: one VM's today, a worker's when there are workers, where D42 can take it as its home rather
+    than build its own `SETSLOT` and `SLOT`.
   - **The JIT** reads and writes the area as the interpreter does (`runtime/register/jit/emit.c`). runeopt compiles
     stack bytecode only and takes nothing but `struct VM`'s new offsets.
   - **Low.** `Extra i` and `ReturnN` (`lib/compiler/backend/low.sml`), which LowLint checks (an `Extra` follows a
