@@ -6,7 +6,10 @@
    set after (`SetEnv`): flat closures.
 
    A join point becomes a block with its parameters, each of its type's
-   representation, as a loop head's parameters are; a Handle a Push, the
+   representation, as a loop head's parameters are; a recursive one
+   (JoinRec) the head of a loop, its scope's blocks before it and its
+   body's after, whose parameters are its own and what its body reads of
+   the variables bound before it (joinRecOf); a Handle a Push, the
    blocks of its body, and the handler's block, whose parameter is the
    exception; a jump or a return out of a handler's region pops what it
    leaves. A variable bound to another is the other (no copy), and one
@@ -23,8 +26,9 @@
 
    A call of a function of itself in tail position, where no handler is
    pushed, is a jump back to its head: a block after the entry whose
-   parameters are the function's, so that the function is a loop -- the
-   only edge of Low that goes backward. *)
+   parameters are the function's, so that the function is a loop; a jump
+   to a JoinRec from its body is one back to its head. Those are the only
+   edges of Low that go backward. *)
 structure Lower =
 struct
   structure M = Mid
@@ -101,6 +105,22 @@ struct
   datatype virt = Parts of L.var list | Fields of int * int * L.var | Sum of L.var * L.var list
   val virtuals : (int * virt) IntTable.table ref = ref (IntTable.table 16)
   val () = CompilerState.refRoot ("Lower.virtuals", virtuals, IntTable.copy)
+  (* the Low variables of a virt, in order, and a virt of others *)
+  fun virtVars (v : virt) : L.var list =
+    case v of Parts vs => vs | Fields (_, _, v) => [v] | Sum (v, vs) => v :: vs
+  fun virtWith (v : virt, hs : L.var list) : virt =
+    case (v, hs) of
+      (Parts _, _) => Parts hs
+    | (Fields (tag, n, _), [h]) => Fields (tag, n, h)
+    | (Sum _, h :: rest) => Sum (h, rest)
+    | _ => Error.bug "Lower: a virt of other parts"
+  (* What a loop (Mid.JoinRec; mid-proposals M4) carries round as
+     parameters of its head besides its own: by its label, each variable of
+     Mid its body reads that is bound in the function before it, whole or
+     as the parts of a value not made (virt) *)
+  datatype carry = CWhole of int | CVirt of int * virt
+  val loopCarries : carry list IntTable.table ref = ref (IntTable.table 16)
+  val () = CompilerState.refRoot ("Lower.loopCarries", loopCarries, IntTable.copy)
 
   val int32Max : IntInf.int = IntInf.fromInt 1073741823
 
@@ -147,6 +167,7 @@ struct
                                   List.foldl (fn (x, acc) => if isBound x then acc else IntMap.insert (acc, x, ()))
                                              acc (capturesOf f)) acc fs))
         | M.Join (_, ps, body, s) => (List.app (fn (x, _) => bind x) ps; go (s, go (body, acc)))
+        | M.JoinRec (_, ps, body, s) => (List.app (fn (x, _) => bind x) ps; go (s, go (body, acc)))
         | M.Jump (_, xs) => atoms (xs, acc)
         | M.If (c, t, f) => go (f, go (t, atom (c, acc)))
         | M.Handle (a, x, h) => let val acc = go (a, acc) in bind x; go (h, acc) end
@@ -310,6 +331,17 @@ struct
         | NONE => (case IntTable.find (#reps b, x) of SOME L.RAny => () | _ => Array.update (a, x, SOME t))
       end
 
+  (* to what from is, its representation and its type, where known: a
+     loop's parameter for a value it carries (joinRecOf) *)
+  fun copyRepTy (b : builder, from : L.var, to : L.var) : unit =
+    ((case IntTable.find (#reps b, from) of
+        SOME L.RAny => IntTable.insert (#reps b, to, L.RAny)
+      | SOME r => setRep (b, to, r)
+      | NONE => ());
+     if !keepTys andalso from >= 0 andalso from < Array.length (!(#tys b)) then
+       (case Array.sub (!(#tys b), from) of SOME t => setTy (b, to, t) | NONE => ())
+     else ())
+
   fun newLabel (b : builder) = let val l = !(#nextLabel b) in #nextLabel b := l + 1; l end
   (* a variable of Low: numbered from 0 in each function, so that a target
      keeps what it knows of them in arrays *)
@@ -391,6 +423,7 @@ struct
     | M.Mark (_, a) => straight a
     | M.Return _ => true
     | M.Join _ => false
+    | M.JoinRec _ => false
     | M.Jump _ => false
     | M.If _ => false
     | M.Handle _ => false
@@ -409,6 +442,7 @@ struct
           M.Let (_, _, _, b) => tail b
         | M.Fun (_, b) => tail b
         | M.Join (_, _, body, s) => tail body orelse tail s
+        | M.JoinRec (_, _, body, s) => tail body orelse tail s
         | M.If (_, t, e) => tail t orelse tail e
         | M.Handle (_, _, h) => tail h      (* its body is no tail position *)
         | M.Return (M.App (g, xs)) => self g andalso List.length xs = List.length (#params f)
@@ -743,6 +777,7 @@ struct
          | _ => letRest (b, cx, x, scheme, r, body))
     | M.Fun (fs, body) => exp (b, body, closures (b, cx, fs))
     | M.Join (j, ps, jbody, scope) => joinOf (b, cx, j, ps, jbody, scope)
+    | M.JoinRec (j, ps, jbody, scope) => joinRecOf (b, cx, j, ps, jbody, scope)
     | M.Jump (j, xs) => jumpOf (b, cx, j, xs)
     | M.If (c, t, f) => ifOf (b, cx, c, t, f)
     | M.Handle (a, x, h) => handleOf (b, cx, a, x, h)
@@ -1012,11 +1047,103 @@ struct
           end
         end
 
+  (* A loop (Mid.JoinRec; mid-proposals M4): its scope first, which jumps
+     forward to its head, then the head and its body, whose jumps to it go
+     back. What the body reads of the function's variables bound before it
+     is carried round the loop as parameters of the head after its own, so
+     that only the head's parameters live across a jump back, as Regs and
+     Stack assume of every loop: a variable, as it is (one not made, a tuple
+     some use needs whole, made at each way in), or the parts of one not
+     made (virt), which the body takes as its own. A captured value, a
+     global and the function itself are read again where they are used.
+     The head's parameters are of their types' representations, as a join
+     point's are, and a carried one of what it carries. *)
+  and joinRecOf (b, cx, j, ps, jbody, scope) =
+        let
+          val l = newLabel b
+          val own = List.foldl (fn ((x, _), m) => IntMap.insert (m, x, ())) IntMap.empty ps
+          fun carryOf x =
+            case IntTable.find (#subst cx, x) of
+              SOME _ => SOME (CWhole x)
+            | NONE =>
+                case virtualVar (b, x) of
+                  SOME (v as Parts _) => if selectsOf x = usesOf x then SOME (CVirt (x, v)) else SOME (CWhole x)
+                | SOME v => SOME (CVirt (x, v))
+                | NONE => NONE
+          (* and what an outer loop carries that the body jumps to: its
+             jump reads them here *)
+          val outer = M.fold {rhs = fn (_, acc) => acc, atom = fn (_, acc) => acc, fundef = fn (_, acc) => acc,
+                              jump = fn (j', acc) =>
+                                       case IntTable.find (!loopCarries, j') of
+                                         SOME cs => List.foldl (fn (CWhole x, acc) => IntMap.insert (acc, x, ())
+                                                                 | (CVirt (x, _), acc) => IntMap.insert (acc, x, ())) acc cs
+                                       | NONE => acc}
+                             IntMap.empty jbody
+          val carries = List.mapPartial carryOf (IntMap.listKeys (free (jbody, own, outer)))
+          val () = IntTable.insert (!loopCarries, j, carries)
+          val labels = IntMap.insert (#labels cx, j, (l, #depth cx))
+          val () = exp (b, scope, {ret = #ret cx, depth = #depth cx, labels = labels, subst = #subst cx})
+          val () = List.app noteKind ps
+          val vs = List.map (fn (_, t) => let val v = newVar b in setRep (b, v, repOfTy t); setTy (b, v, t); v end) ps
+          (* a parameter for each value carried, of what it was outside *)
+          fun like v = let val h = newVar b in copyRepTy (b, v, h); h end
+          val saved = ref []
+          val extra =
+            List.concat
+              (List.map (fn CWhole x =>
+                              let
+                                val old = IntTable.find (#subst cx, x)
+                                val oldVirt = IntTable.find (!virtuals, x)
+                                val h = case old of
+                                          SOME v => like v
+                                        | NONE => let val h = newVar b in setRep (b, h, L.RPtr); h end
+                              in
+                                saved := (x, old, oldVirt) :: !saved;
+                                (* a tuple not made outside is the parameter whole inside *)
+                                (case oldVirt of SOME (_, v) => IntTable.insert (!virtuals, x, (~1, v)) | NONE => ());
+                                ignore (bindAs (cx, x, h));
+                                [h]
+                              end
+                          | CVirt (x, v) =>
+                              let
+                                val hs = List.map like (virtVars v)
+                              in
+                                saved := (x, NONE, IntTable.find (!virtuals, x)) :: !saved;
+                                setVirtual (b, x, virtWith (v, hs));
+                                hs
+                              end) carries)
+        in
+          start (b, l, vs @ extra);
+          exp (b, jbody, ListPair.foldl (fn ((x, _), v, cx) => bindAs (cx, x, v))
+                                        {ret = #ret cx, depth = #depth cx, labels = labels, subst = #subst cx} (ps, vs));
+          (* what follows the loop sees the variables as they were *)
+          List.app (fn (x, old, oldVirt) =>
+                      ((case old of
+                          SOME v => IntTable.insert (#subst cx, x, v)
+                        | NONE => IntTable.removeRange (#subst cx, x, x + 1));
+                       case oldVirt of
+                         SOME ov => IntTable.insert (!virtuals, x, ov)
+                       | NONE => IntTable.removeRange (!virtuals, x, x + 1)))
+                   (!saved)
+        end
+
   and jumpOf (b, cx, j, xs) =
         (case IntMap.find (#labels cx, j) of
            SOME (l, d) =>
-             let val vs = List.map (fn a => atom (b, cx, a)) xs
-             in pops (b, #depth cx - d); finish (b, L.Goto (l, vs)) end
+             let
+               val vs = List.map (fn a => atom (b, cx, a)) xs
+               (* a loop's: what it carries, as it is here *)
+               val extra =
+                 case IntTable.find (!loopCarries, j) of
+                   NONE => []
+                 | SOME carries =>
+                     List.concat (List.map (fn CWhole x => [var (b, cx, x)]
+                                             | CVirt (x, _) =>
+                                                 (case virtualVar (b, x) of
+                                                    SOME v => virtVars v
+                                                  | NONE => bug ("v" ^ Int.toString x ^ ", carried round a loop, is made")))
+                                           carries)
+             in pops (b, #depth cx - d); finish (b, L.Goto (l, vs @ extra)) end
          | NONE => bug "a jump to a join point not in scope")
 
   and ifOf (b, cx, c, t, f) =
@@ -1276,6 +1403,7 @@ struct
           M.Let (_, _, r, e) => (rhs r; exp e)
         | M.Fun (fs, e) => (List.app (exp o #body) fs; exp e)
         | M.Join (_, _, body, scope) => (exp body; exp scope)
+        | M.JoinRec (_, _, body, scope) => (exp body; exp scope)
         | M.Jump (_, xs) => List.app atom xs
         | M.If (a, t, e) => (atom a; exp t; exp e)
         | M.Handle (body, _, h) => (exp body; exp h)
@@ -1308,7 +1436,7 @@ struct
                                                             | _ => if IntMap.member (naryAsValues, #name f) then IntMap.insert (m, #name f, L.RPtr) else m) m fs
                                | (M.Do (gs, _), m) => List.foldl (fn ((g, (_, t)), m) => IntMap.insert (m, g, repOfTy t)) m gs)
                              IntMap.empty p;
-                selectUses := IntTable.table 1024; selectFields := IntTable.table 1024; sumUses := IntTable.table 1024; sumRead := IntTable.table 1024; binderFn := IntTable.table 4096; nextFn := 0; virtuals := IntTable.table 1024;
+                selectUses := IntTable.table 1024; selectFields := IntTable.table 1024; sumUses := IntTable.table 1024; sumRead := IntTable.table 1024; binderFn := IntTable.table 4096; nextFn := 0; virtuals := IntTable.table 1024; loopCarries := IntTable.table 16;
                 nextFuncId := 0; globalFids := IntMap.empty; imported := IntMap.empty;
                 debugVars := []; binds := [];
                 knownFuns := List.foldl (fn (M.Funs fs, m) => List.foldl (fn (f, m) => IntMap.insert (m, #name f, ())) m fs

@@ -70,6 +70,7 @@ struct
                                       acc inGroup
             in List.app (fn f => bind (#name f)) fs; go (b, acc) end
         | Join (_, ps, body, s) => (List.app (fn (x, _) => bind x) ps; go (s, go (body, acc)))
+        | JoinRec (_, ps, body, s) => (List.app (fn (x, _) => bind x) ps; go (s, go (body, acc)))
         | Jump (_, xs) => List.foldl atom acc xs
         | If (c, t, f) => go (f, go (t, atom (c, acc)))
         | Handle (a, x, h) => let val acc = go (a, acc) in bind x; go (h, acc) end
@@ -114,6 +115,7 @@ struct
           gensOf (b, IntMap.unionWith #1 (acc, without (tvs, rhs (r, gensOfTy (t, IntMap.empty)))))
       | Fun (fs, b) => gensOf (b, IntMap.unionWith #1 (acc, groupGensOf fs))
       | Join (_, ps, body, s) => gensOf (s, gensOf (body, List.foldl (fn ((_, t), acc) => gensOfTy (t, acc)) acc ps))
+      | JoinRec (_, ps, body, s) => gensOf (s, gensOf (body, List.foldl (fn ((_, t), acc) => gensOfTy (t, acc)) acc ps))
       | Jump (_, xs) => List.foldl atom acc xs
       | If (c, t, f) => gensOf (f, gensOf (t, atom (c, acc)))
       | Handle (a, _, h) => gensOf (h, gensOf (a, acc))
@@ -138,6 +140,7 @@ struct
       Let (_, _, _, b) => hasFun b
     | Fun _ => true
     | Join (_, _, body, s) => hasFun body orelse hasFun s
+    | JoinRec (_, _, body, s) => hasFun body orelse hasFun s
     | If (_, t, f) => hasFun t orelse hasFun f
     | Handle (a, _, h) => hasFun a orelse hasFun h
     | Mark (_, a) => hasFun a
@@ -177,6 +180,7 @@ struct
              scan b)
         | Fun (fs, b) => (List.app (fn f => IntTable.insert (funs, #name f, ())) fs; List.app scanFun fs; scan b)
         | Join (_, ps, body, s) => (List.app (fn (x, t) => IntTable.insert (schemes, x, ([], t))) ps; scan body; scan s)
+        | JoinRec (_, ps, body, s) => (List.app (fn (x, t) => IntTable.insert (schemes, x, ([], t))) ps; scan body; scan s)
         | Jump (_, xs) => List.app useAtom xs
         | If (c, t, f) => (useAtom c; scan t; scan f)
         | Handle (a, x, h) => (IntTable.insert (schemes, x, ([], Ty.exn)); scan a; scan h)
@@ -252,6 +256,7 @@ struct
              List.app (fn f => find (#body f)) fs;
              find b)
         | Join (_, _, body, s) => (find body; find s)
+        | JoinRec (_, _, body, s) => (find body; find s)
         | If (_, t, f) => (find t; find f)
         | Handle (a, _, h) => (find a; find h)
         | Mark (_, a) => find a
@@ -311,6 +316,7 @@ struct
                                  {name = name, label = label, tyvars = tyvars, params = params, result = result, body = go body}) fs,
                      go b)
             | Join (j, ps, body, sc) => Join (j, ps, go body, go sc)
+            | JoinRec (j, ps, body, sc) => JoinRec (j, ps, go body, go sc)
             | Jump (j, xs) => Jump (j, List.map atom xs)
             | If (c, t, f) => If (atom c, go t, go f)
             | Handle (a, x, h) => Handle (go a, x, go h)
@@ -330,6 +336,7 @@ struct
                  else Fun (List.map fundef fs, exp b)
              | [] => exp b)
         | Join (j, ps, body, sc) => Join (j, ps, exp body, exp sc)
+        | JoinRec (j, ps, body, sc) => JoinRec (j, ps, exp body, exp sc)
         | Jump (j, xs) => Jump (j, List.map atom xs)
         | If (c, t, f) => If (atom c, exp t, exp f)
         | Handle (a, x, h) => Handle (exp a, x, exp h)

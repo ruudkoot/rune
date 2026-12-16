@@ -150,6 +150,12 @@ struct
          atom (c, a');
          P.list (fn (_, x_12) => (case x_12 of (x_13, x_14) => (P.int (#w c, x_13); exp (c, x_14)))) (#w c, arms');
          P.option (fn (_, x_15) => exp (c, x_15)) (#w c, d'))
+    | Mid.JoinRec (j', ps', b', sc') =>
+        (P.byte (#w c, 10);
+         #stamp c j';
+         P.list (fn (_, x_16) => (case x_16 of (x_17, x_18) => (#stamp c x_17; ty (c, x_18)))) (#w c, ps');
+         exp (c, b');
+         exp (c, sc'))
 
   and fundef (c : wctx, v : Mid.fundef) : unit =
     case v of
@@ -291,6 +297,13 @@ struct
           val arms' = P.rlist (fn _ => let val x_7 = P.rint (#r c) val x_8 = rexp c in (x_7, x_8) end) (#r c)
           val d' = P.roption (fn _ => rexp c) (#r c)
         in Mid.Case (a', arms', d') end
+    | 10 =>
+        let
+          val j' = #stamp c ()
+          val ps' = P.rlist (fn _ => let val x_9 = #stamp c () val x_10 = rty c in (x_9, x_10) end) (#r c)
+          val b' = rexp c
+          val sc' = rexp c
+        in Mid.JoinRec (j', ps', b', sc') end
     | _ => raise Bad "not an expression"
 
   and rfundef (c : rctx) : Mid.fundef =
@@ -347,6 +360,11 @@ struct
     | Mid.Case (_, arms', d') =>
         (List.app (fn x_4 => (case x_4 of (_, x_5) => bindsExp (t, x_5))) arms';
          Option.app (fn x_6 => bindsExp (t, x_6)) d')
+    | Mid.JoinRec (j', ps', b', sc') =>
+        (IntTable.insert (t, j', ());
+         List.app (fn x_7 => (case x_7 of (x_8, _) => IntTable.insert (t, x_8, ()))) ps';
+         bindsExp (t, b');
+         bindsExp (t, sc'))
 
   and bindsFundef (t : unit IntTable.table, v : Mid.fundef) : unit =
     case v of

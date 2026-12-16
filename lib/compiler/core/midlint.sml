@@ -5,7 +5,7 @@
    * unique stamps: every binder's stamp is bound once in the program;
    * join points: a jump is to a join point in scope, which is never one of
      a function around the function the jump is in, with an argument for
-     each parameter;
+     each parameter; a recursive one's (JoinRec) is in scope in its body;
    * types: every expression is checked against the type its context wants
      -- a function's result, the join point's, the global's -- and every
      step's type is found from its atoms; a use of a variable gives a type
@@ -589,6 +589,20 @@ struct
              exp (labels, body, want);
              List.app (fn (x, _) => leave x) params;
              exp (IntMap.insert (labels, j, List.map #2 params), sc, want))
+        (* a loop (mid-proposals M4): its label in scope in its body too, which
+           is in tail position as its scope is; its parameters' types are
+           what every jump to it gives, from inside or out *)
+        | JoinRec (j, params, body, sc) =>
+            (bind j;
+             List.app (fn (x, t) => (bind x; scoped (fn () => "the type of v" ^ Int.toString x, t);
+                                     polyTy (fn () => "the type of v" ^ Int.toString x, t))) params;
+             List.app (fn (x, t) => enter (x, ([], t))) params;
+             let val labels' = IntMap.insert (labels, j, List.map #2 params)
+             in
+               exp (labels', body, want);
+               List.app (fn (x, _) => leave x) params;
+               exp (labels', sc, want)
+             end)
         | Jump (j, args) =>
             (case IntMap.find (labels, j) of
                SOME ts =>
@@ -703,6 +717,9 @@ struct
             Let (_, _, r, b) => step (r, sets (joins, b))
           | Fun (_, b) => sets (joins, b)
           | Join (j, _, body, sc) => sets (IntMap.insert (joins, j, sets (joins, body)), sc)
+          (* a way round the loop and out sets what a way out of the body
+             does, and more: the body's own ways out are what it sets *)
+          | JoinRec (j, _, body, sc) => sets (IntMap.insert (joins, j, sets (IntMap.insert (joins, j, NONE), body)), sc)
           | Jump (j, _) => (case IntMap.find (joins, j) of SOME k => k | NONE => SOME IntMap.empty)
           | If (_, t, f) => meet (sets (joins, t), sets (joins, f))
           | Handle (a, _, h) => meet (sets (joins, a), sets (joins, h))
@@ -793,6 +810,7 @@ struct
               Let (_, _, r, b) => (rhs r; exp b)
             | Fun (_, b) => exp b
             | Join (_, _, b, sc) => (exp b; exp sc)
+            | JoinRec (_, _, b, sc) => (exp b; exp sc)
             | Jump (_, args) => List.app atom args
             | If (a, t, f) => (atom a; exp t; exp f)
             | Handle (a, _, h) => (exp a; exp h)
@@ -842,6 +860,7 @@ struct
               Let (_, _, _, b) => go b
             | Fun (_, b) => go b
             | Join (_, _, body, sc) => go body andalso go sc
+            | JoinRec (_, _, body, sc) => go body andalso go sc
             | Jump _ => true
             | If (_, t, f) => go t andalso go f
             | Handle (a, _, h) => go a andalso go h
@@ -855,6 +874,7 @@ struct
               Let (_, _, _, b) => some b
             | Fun (_, b) => some b
             | Join (_, _, body, sc) => some body orelse some sc
+            | JoinRec (_, _, body, sc) => some body orelse some sc
             | If (_, t, f) => some t orelse some f
             | Handle (a, _, h) => some a orelse some h
             | Return (Prim ("open_cast", _, _)) => true
@@ -913,6 +933,7 @@ struct
             (List.app (noteOpen opens) fs; List.app (fn f => exp (NONE, #body f)) fs;
              exp (case fs of [f] => SOME f | _ => NONE, b))
         | Join (_, _, body, sc) => (exp (NONE, body); exp (NONE, sc))
+        | JoinRec (_, _, body, sc) => (exp (NONE, body); exp (NONE, sc))
         | Jump _ => ()
         | If (_, t, f) => (exp (NONE, t); exp (NONE, f))
         | Handle (a, _, h) => (exp (NONE, a); exp (NONE, h))
@@ -929,6 +950,7 @@ struct
         | Mark (_, a) => valueExp (prior, tvs, a)
         | Return r => if sanctioned (prior, tvs, r) then NONE else SOME (what r)
         | Join _ => SOME "a join point"
+        | JoinRec _ => SOME "a join point"
         | Jump _ => SOME "a jump"
         | If _ => SOME "a test"
         | Handle _ => SOME "a handler"

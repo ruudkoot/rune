@@ -20,8 +20,9 @@ struct
 
   val magic = "RBM"
   (* 6: a record's slots and a dynamic module's of the erased type, any,
-     a cast's target (D12 of the mid-proposals roadmap) *)
-  val version = 6
+     a cast's target (D12 of the mid-proposals roadmap); 7: Mid's JoinRec,
+     a tag of its own in MidCodec (mid-proposals M4) *)
+  val version = 7
 
   exception Bad of string
 

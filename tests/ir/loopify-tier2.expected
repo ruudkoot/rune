@@ -1,0 +1,98 @@
+(* after simplify *)
+(funs
+  (fn g1 ((v1 : int) (v2 : int) (v3 : int)) : int "count"
+    (let (v4 : bool) (prim int_ge v1 v2 : (int * int) -> bool)
+    (if v4
+      (return v3)
+      (let (v5 : int) (prim int_add v1 1 : (int * int) -> int)
+      (let (v6 : int) (prim int_add v3 v1 : (int * int) -> int)
+      (return (app g1 v5 v2 v6))))))))
+(funs
+  (fn g2 ((v7 : int) (v8 : int)) : int "steps"
+    (let (v9 : int) (prim int_mul v7 2 : (int * int) -> int)
+    (let (v10 : int) (prim int_add v8 7 : (int * int) -> int)
+    (let (v11 : int) (app g1 v9 v10 0)
+    (let (v12 : int) (prim int_mul v11 v9 : (int * int) -> int)
+    (let (v13 : int) (prim int_mul v10 v8 : (int * int) -> int)
+    (let (v14 : int) (prim int_add v12 v13 : (int * int) -> int)
+    (return (prim int_sub v14 v7 : (int * int) -> int))))))))))
+(funs
+  (fn g3 ((v15 : int list) (v16 : int list) (v17 : int) (v18 : int) (v19 : real)) : real "dot"
+    (join j1 ()
+      (return v19)
+    (case v15
+      (1
+        (let (v20 : int * int list) (decon 1 v15 : int list)
+        (let (v21 : int) (select 0 v20)
+        (let (v22 : int list) (select 1 v20)
+        (case v16
+          (1
+            (let (v23 : int * int list) (decon 1 v16 : int list)
+            (let (v24 : int) (select 0 v23)
+            (let (v25 : int list) (select 1 v23)
+            (let (v26 : bool) (prim int_ge v17 v18 : (int * int) -> bool)
+            (if v26
+              (return v19)
+              (let (v27 : int) (prim int_add v17 1 : (int * int) -> int)
+              (let (v28 : bool) (prim int_gt v21 v24 : (int * int) -> bool)
+              (join j2 ((v29 : real))
+                (return (app g3 v22 v25 v27 v18 v29))
+              (if v28
+                (let (v30 : real) (prim real_mul v19 2.0 : (real * real) -> real)
+                (jump j2 v30))
+                (let (v31 : real) (prim real_add v19 1.0 : (real * real) -> real)
+                (jump j2 v31))))))))))))
+          (else
+            (jump j1)))))))
+      (else
+        (jump j1))))))
+(funs
+  (fn g4 ((v32 : int list) (v33 : int list) (v34 : int)) : int "norm"
+    (let (v35 : int) (prim int_mul v34 2 : (int * int) -> int)
+    (let (v36 : int) (prim int_add v34 7 : (int * int) -> int)
+    (let (v37 : int) (prim int_add v35 v36 : (int * int) -> int)
+    (let (v38 : real) (app g3 v32 v33 0 v37 0.5)
+    (let (v39 : bool) (prim real_gt v38 4.0 : (real * real) -> bool)
+    (if v39
+      (let (v40 : int) (prim int_mul v35 v36 : (int * int) -> int)
+      (return (prim int_sub v40 v34 : (int * int) -> int)))
+      (let (v41 : int) (prim int_mul v36 v34 : (int * int) -> int)
+      (return (prim int_add v35 v41 : (int * int) -> int)))))))))))
+(val g5 : int * int * int * int
+  (let (v42 : int) (app g1 20 8 0)
+  (let (v43 : int) (prim int_mul v42 20 : (int * int) -> int)
+  (let (v44 : int) (prim int_add v43 8 : (int * int) -> int)
+  (let (v45 : int) (prim int_sub v44 10 : (int * int) -> int)
+  (let (v46 : int) (app g1 40 9 0)
+  (let (v47 : int) (prim int_mul v46 40 : (int * int) -> int)
+  (let (v48 : int) (prim int_add v47 18 : (int * int) -> int)
+  (let (v49 : int) (prim int_sub v48 20 : (int * int) -> int)
+  (let (v50 : int * int list) (tuple 2 (con0 0 : int list))
+  (let (v51 : int list) (con 1 v50 : int list)
+  (let (v52 : int * int list) (tuple 5 v51)
+  (let (v53 : int list) (con 1 v52 : int list)
+  (let (v54 : int * int list) (tuple 1 v53)
+  (let (v55 : int list) (con 1 v54 : int list)
+  (let (v56 : int * int list) (tuple 4 (con0 0 : int list))
+  (let (v57 : int list) (con 1 v56 : int list)
+  (let (v58 : int * int list) (tuple 1 v57)
+  (let (v59 : int list) (con 1 v58 : int list)
+  (let (v60 : int * int list) (tuple 3 v59)
+  (let (v61 : int list) (con 1 v60 : int list)
+  (join j3 ((v62 : int))
+    (let (v63 : int * int list) (tuple 2 (con0 0 : int list))
+    (let (v64 : int list) (con 1 v63 : int list)
+    (let (v65 : int * int list) (tuple 1 (con0 0 : int list))
+    (let (v66 : int list) (con 1 v65 : int list)
+    (join j4 ((v67 : int))
+      (return (tuple v45 v49 v62 v67))
+    (let (v68 : real) (app g3 v64 v66 0 34 0.5)
+    (let (v69 : bool) (prim real_gt v68 4.0 : (real * real) -> bool)
+    (if v69
+      (jump j4 279)
+      (jump j4 162)))))))))
+  (let (v70 : real) (app g3 v55 v61 0 13 0.5)
+  (let (v71 : bool) (prim real_gt v70 4.0 : (real * real) -> bool)
+  (if v71
+    (jump j3 34)
+    (jump j3 22))))))))))))))))))))))))))

@@ -253,7 +253,10 @@ fingerprinted (`rune-codecs --test`, `--toy`). MidCodec and UnitMid write one
 encoding of Mid by one codec, each with its own hooks for names. A `Case`'s
 keys are signed, written as an int is (zigzag): a datatype's tags are from 0,
 but an int's value it tests may be below 0 (big-adts F3, `UnitBasis.version`
-25; until then they were naturals).
+25; until then they were naturals). A `JoinRec`, a loop, has a tag of its own
+([plans/ir/mid-proposals.md](plans/ir/mid-proposals.md), M4; `UnitBasis.version` 26, `UnitMid.version` 6): a
+basis keeps its functors' bodies and the functions it inlines by MidCodec, and
+a unit's cache entry its Mid by UnitMid, so both rose with it.
 
 What stays by hand, and why: a type of the elaborator (`ty`, `keyedTy`, `rty`,
 `fpTy`, `sameType`), whose parts are written once by a key of their structure

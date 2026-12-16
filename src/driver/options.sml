@@ -192,6 +192,8 @@ struct
     \                    those it left calls, and the most it copied for one\n\
     \  --pass-stats=count  and the instructions each stage and check ran and the\n\
     \                    bytes it allocated, where the runtime counts them\n\
+    \  --pass-stats=loopify  and the functions Simplify put where they are\n\
+    \                    called as loops, and those it left functions, by why\n\
     \  --read-mid FILE   read a Mid program as --dump-after=mid prints it, and\n\
     \                    make and check it as the pass mid would; with -o, its\n\
     \                    bytecode too, as a whole program's\n\
@@ -366,7 +368,8 @@ struct
          | SOME ("--pass-stats", "hash") => (Pass.stats := true; Pickle.counting := true; parse rest)
          | SOME ("--pass-stats", "expand") => (Pass.stats := true; Expand.stats := true; parse rest)
          | SOME ("--pass-stats", "count") => (Pass.stats := true; Pass.counting := true; parse rest)
-         | SOME ("--pass-stats", _) => raise Usage "--pass-stats= requires elab, hash, expand or count"
+         | SOME ("--pass-stats", "loopify") => (Pass.stats := true; Simplify.loopStats := true; parse rest)
+         | SOME ("--pass-stats", _) => raise Usage "--pass-stats= requires elab, hash, expand, loopify or count"
          | SOME ("--lint", v) =>
              if List.exists (fn l => l = v) ["off", "0", "1", "2", "3"] then (Pass.lintGiven := Pass.levelOf v; parse rest)
              else raise Usage "--lint= requires off, 0, 1, 2 or 3"

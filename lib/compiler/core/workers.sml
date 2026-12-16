@@ -42,6 +42,7 @@ struct
           Let (_, _, r, b) => rhs r andalso exp b
         | Fun (fs, b) => List.all (fn f => exp (#body f)) fs andalso exp b
         | Join (_, _, body, s) => exp body andalso exp s
+        | JoinRec (_, _, body, s) => exp body andalso exp s
         | Jump (_, xs) => oks xs
         | If (c, t, f) => ok c andalso exp t andalso exp f
         | Handle (a, _, h) => exp a andalso exp h
@@ -85,6 +86,7 @@ struct
           Let (v, (_, t), r, b) => rhs (v, t) r andalso exp b
         | Fun (fs, b) => List.all (fn f => exp (#body f)) fs andalso exp b
         | Join (_, _, body, s) => exp body andalso exp s
+        | JoinRec (_, _, body, s) => exp body andalso exp s
         | Jump (_, xs) => oks xs
         | If (c, t, f) => ok c andalso exp t andalso exp f
         | Handle (a, _, h) => exp a andalso exp h
@@ -135,6 +137,7 @@ struct
           Let (_, _, r, b) => (rhs r; exp b)
         | Fun (fs, b) => (List.app (fn f => exp (#body f)) fs; exp b)
         | Join (_, _, body, s) => (exp body; exp s)
+        | JoinRec (_, _, body, s) => (exp body; exp s)
         | Jump (_, xs) => List.app atom xs
         | If (c, t, f) => (atom c; exp t; exp f)
         | Handle (a, _, h) => (exp a; exp h)
@@ -218,6 +221,7 @@ struct
               Let (_, _, r, b) => (rhs r; exp b)
             | Fun (fs, b) => (List.app (fn f => exp (#body f)) fs; exp b)
             | Join (_, _, body, s) => (exp body; exp s)
+            | JoinRec (_, _, body, s) => (exp body; exp s)
             | Jump (_, xs) => List.app atom xs
             | If (c, t, f) => (atom c; exp t; exp f)
             | Handle (a, _, h) => (exp a; exp h)
@@ -329,6 +333,7 @@ struct
         | Let (x, s, r, b) => Let (x, s, r, exp b)
         | Fun (fs, b) => Fun (List.map fundef fs, exp b)
         | Join (j, ps, body, sc) => Join (j, ps, exp body, exp sc)
+        | JoinRec (j, ps, body, sc) => JoinRec (j, ps, exp body, exp sc)
         | If (c, t, f) => If (c, exp t, exp f)
         | Handle (a, x, h) => Handle (exp a, x, exp h)
         | Return (r as App (Global (f, ts), args)) =>
@@ -382,6 +387,7 @@ struct
                                      {name = name, label = label, tyvars = tyvars, params = params, result = result, body = sel body}) fs,
                          sel b)
                 | Join (j, ps, jb, sc) => Join (j, ps, sel jb, sel sc)
+                | JoinRec (j, ps, jb, sc) => JoinRec (j, ps, sel jb, sel sc)
                 | If (c, t, e) => If (c, sel t, sel e)
                 | Handle (a, v, h) => Handle (sel a, v, sel h)
                 | Return (Select (i, Var (x', _))) =>
@@ -553,6 +559,7 @@ struct
              appAtomsOfRhs atom r; exp b)
         | Fun (fs, b) => (List.app (fn f => IntTable.insert (t, #name f, 0)) fs; List.app (fn f => exp (#body f)) fs; exp b)
         | Join (_, _, body, s) => (exp body; exp s)
+        | JoinRec (_, _, body, s) => (exp body; exp s)
         | Jump (_, xs) => List.app atom xs
         | If (c, a, b) => (atom c; exp a; exp b)
         | Handle (a, _, h) => (exp a; exp h)
@@ -660,6 +667,7 @@ struct
               val fs' = group fs
             in List.app (fn f => IntTable.insert (localFuns, #name f, ())) fs'; Fun (fs', twinsIn b) end
         | Join (j, ps, body, s) => Join (j, ps, twinsIn body, twinsIn s)
+        | JoinRec (j, ps, body, s) => JoinRec (j, ps, twinsIn body, twinsIn s)
         | If (c, a, b) => If (c, twinsIn a, twinsIn b)
         | Handle (a, x, h) => Handle (twinsIn a, x, twinsIn h)
         | Mark (sp, a) => Mark (sp, twinsIn a)
@@ -779,6 +787,7 @@ struct
         | Let (x, s, r, b) => Let (x, s, rhs r, exp b)
         | Fun (fs, b) => let val fs = List.map fundef fs in keep (fs, exp b) end
         | Join (j, ps, body, s) => Join (j, ps, exp body, exp s)
+        | JoinRec (j, ps, body, s) => JoinRec (j, ps, exp body, exp s)
         | Jump (j, xs) => Jump (j, List.map twinAtom xs)
         | If (c, a, b) => If (twinAtom c, exp a, exp b)
         | Handle (a, x, h) => Handle (exp a, x, exp h)

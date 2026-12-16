@@ -161,6 +161,7 @@ struct
           Let (x, s, r, b) => Let (x, s, r, go b)
         | Fun (fs, b) => Fun (fs, go b)
         | Join (j, ps, body, sc) => Join (j, ps, go body, go sc)
+        | JoinRec (j, ps, body, sc) => JoinRec (j, ps, go body, go sc)
         | If (c, t, f) => If (c, go t, go f)
         | Handle (a, x, h) => Handle (go a, x, go h)
         | Mark ((sp, frames), a) => Mark ((sp, frames @ frame :: outer), go a)
@@ -508,6 +509,12 @@ struct
               val b' = exp b
               val j' = label j
             in Join (j', ps', b', exp sc) end
+        | JoinRec (j, ps, b, sc) =>
+            let
+              val ps' = List.map (fn (x, t) => (rename x, ty t)) ps
+              val j' = label j
+              val b' = exp b
+            in JoinRec (j', ps', b', exp sc) end
         | Jump (j, xs) =>
             (case IntTable.find (labels, j) of
                SOME j' => Jump (j', List.map atom xs)
@@ -659,6 +666,7 @@ struct
           Let (_, _, _, b) => outside b
         | Fun (fs, b) => (List.app inFun fs; outside b)
         | Join (_, _, b, sc) => (outside b; outside sc)
+        | JoinRec (_, _, b, sc) => (outside b; outside sc)
         | Jump _ => ()
         | If (_, t, f) => (outside t; outside f)
         | Handle (a, _, h) => (outside a; outside h)
@@ -795,6 +803,7 @@ struct
                  | NONE => Let (x, s, r', exp b))
         | Fun (fs, b) => Fun (List.map fundef fs, exp b)
         | Join (j, ps, b, sc) => Join (j, ps, exp b, exp sc)
+        | JoinRec (j, ps, b, sc) => JoinRec (j, ps, exp b, exp sc)
         | Jump (j, xs) => Jump (j, List.map atom xs)
         | If (a, t, f) => If (atom a, exp t, exp f)
         | Handle (b, x, h) => Handle (exp b, x, exp h)
@@ -819,6 +828,7 @@ struct
     | Fun (_, b) => returns b
     | Mark (_, b) => returns b
     | Join (_, _, b, sc) => returns b orelse returns sc
+    | JoinRec (_, _, b, sc) => returns b orelse returns sc
     | If (_, t, f) => returns t orelse returns f
     | Handle (a, _, h) => returns a orelse returns h
     | Jump _ => false
@@ -833,6 +843,7 @@ struct
           Let (x, s, r, b) => Let (x, s, r, go b)
         | Fun (fs, b) => Fun (fs, go b)
         | Join (j', ps, b, sc) => Join (j', ps, go b, go sc)
+        | JoinRec (j', ps, b, sc) => JoinRec (j', ps, go b, go sc)
         | Jump (j', xs) => if j' = j then k xs else e
         | If (a, t, f) => If (a, go t, go f)
         | Handle (b, x, h) => Handle (go b, x, go h)
@@ -964,6 +975,7 @@ struct
             else if returns sc andalso not (returns b) andalso small b then
               go (mark, jumpsTo (j, fn xs => copyExp (st, IntMap.empty, ListPair.zip (List.map #1 ps, xs), b)) sc)
             else rest (mark, e)
+        | JoinRec _ => rest (mark, e)
         | If (a, t, f) =>
             if returns t andalso not (returns f) then
               (emit (Do ([], place (mark, If (rwAtom st a, Return (Atom Unit), rewrite st f)))); go (mark, t))
@@ -1046,6 +1058,7 @@ struct
               Let (x, s, r, b) => Let (x, s, rhs r, exp b)
             | Fun (fs, b) => Fun (List.map fundef fs, exp b)
             | Join (j, ps, b, sc) => Join (j, ps, exp b, exp sc)
+            | JoinRec (j, ps, b, sc) => JoinRec (j, ps, exp b, exp sc)
             | Jump (j, xs) => Jump (j, List.map atom xs)
             | If (a, t, f) => If (atom a, exp t, exp f)
             | Handle (b, x, h) => Handle (exp b, x, exp h)
@@ -1084,6 +1097,7 @@ struct
           Let (x, s, r, b) => Let (x, s, rhs r, exp b)
         | Fun (fs, b) => Fun (List.map fundef fs, exp b)
         | Join (j, ps, b, sc) => Join (j, ps, exp b, exp sc)
+        | JoinRec (j, ps, b, sc) => JoinRec (j, ps, exp b, exp sc)
         | Jump (j, xs) => Jump (j, List.map fa xs)
         | If (a, t, f) => If (fa a, exp t, exp f)
         | Handle (b, x, h) => Handle (exp b, x, exp h)

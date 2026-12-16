@@ -79,8 +79,10 @@ struct
      anchor, which its list of siblings is written once by (big-adts D6 C);
      25: a Case's keys signed (zigzag), as an int's value may be below 0
      (big-adts F3); 26: a functor's record of slots of the erased type, any
-     (D12 of the mid-proposals roadmap) *)
-  val version = 26
+     (D12 of the mid-proposals roadmap); 27: Mid's JoinRec, a tag of its own
+     in MidCodec, which writes the bodies of functors and of functions to be
+     inlined that a basis keeps (mid-proposals M4, UnitMid's version 7) *)
+  val version = 27
   val magic = "RBI"
 
   (* ---- the kinds of names ---- *)
