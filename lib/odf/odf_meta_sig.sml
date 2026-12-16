@@ -72,9 +72,18 @@ sig
     about : string option
   }
 
-  (* `parseManifestRdf doc` parses an ODF Part 2 manifest.rdf RDF/XML metadata manifest. *)
+  (* `parseManifestRdf doc` parses an ODF Part 2 manifest.rdf RDF/XML metadata manifest via `lib/rdf`. *)
   val parseManifestRdf : Xml.document -> rdf_part list
 
   (* `writeManifestRdf parts` builds a compliant ODF manifest.rdf RDF/XML document. *)
   val writeManifestRdf : rdf_part list -> Xml.document
+
+  (* `parseRdfMetadata doc` parses an ODF RDF/XML metadata file into an `RdfGraph.graph`. *)
+  val parseRdfMetadata : Xml.document -> RdfGraph.graph
+
+  (* `writeRdfMetadata g` serializes an `RdfGraph.graph` as an ODF RDF/XML `Xml.document`. *)
+  val writeRdfMetadata : RdfGraph.graph -> Xml.document
+
+  (* `extractRdfa {baseIri} doc` extracts ODF 1.2/1.3/1.4 inline RDFa metadata (`xhtml:about`, `xhtml:property`, etc.) from `doc`. *)
+  val extractRdfa : {baseIri : string} -> Xml.document -> RdfGraph.graph
 end

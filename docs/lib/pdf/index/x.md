@@ -4,6 +4,7 @@
 
 - `xmp_info` (type): [PDF](../sig/PDF.md#type-xmp_info)
 - `xmpMetadata` (val): [PDF](../sig/PDF.md#val-xmpmetadata)
+- `xmpRdfGraph` (val): [PDF](../sig/PDF.md#val-xmprdfgraph)
 - `xref_mode` (type): [PDF](../sig/PDF.md#type-xref_mode)
 - `XrefStream` (con): [PDF](../sig/PDF.md#con-xrefstream)
 

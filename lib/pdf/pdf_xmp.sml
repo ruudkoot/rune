@@ -149,151 +149,139 @@ struct
       Byte.stringToBytes serialized
     end
 
-  (* ---- XMP Packet Parser via Xml.parseBytes ---- *)
+  (* ---- XMP Packet Parser & Graph Bridge delegated onto lib/rdf ---- *)
 
-  fun qnameMatches (qn : XmlName.qname, uri : string, localNm : string) : bool =
-    #uri qn = SOME uri andalso #localName qn = localNm
+  val xmpBaseIri = "urn:xmp:document"
 
-  fun extractRdfListItems (el : Xml.element) : string list =
+  fun buildXmpRdfPacket (g : RdfGraph.graph) : Word8Vector.vector =
     let
-      val childEls = Xml.childElements el
-      fun liTexts container =
-        List.map Xml.textContent
-          (Xml.findChildren (container, {uri = SOME nsRdf, localName = "li"}))
-      val containerOpt =
-        List.find (fn c =>
-          qnameMatches (#name c, nsRdf, "Alt")
-          orelse qnameMatches (#name c, nsRdf, "Seq")
-          orelse qnameMatches (#name c, nsRdf, "Bag")) childEls
+      val xNs = XmlBuild.ns {prefix = SOME "x", uri = nsX}
+      val rdfDoc = RdfXml.toXml {
+        baseIri = NONE,
+        prefixes = [
+          ("dc", nsDc), ("pdf", nsPdf), ("xmp", nsXmp), ("pdfaid", nsPdfaid)
+        ] @ RdfVocab.standardPrefixes
+      } g
+      val rootEl = #el xNs "xmpmeta" [#decl xNs] [Xml.Element (#root rdfDoc)]
+      val beginPi = Xml.PrologPI {
+        target = "xpacket",
+        data = "begin=\"\239\187\191\" id=\"W5M0MpCehiHzreSzNTczkc9d\""
+      }
+      val endPi = Xml.PrologPI {
+        target = "xpacket",
+        data = "end=\"w\""
+      }
+      val xmlDoc = XmlBuild.docWith {
+        version = XmlName.V1_0,
+        standalone = NONE,
+        prolog = [beginPi],
+        doctype = NONE,
+        epilog = [endPi]
+      } rootEl
+      val wcfg : Xml.write_config = {
+        writeXmlDecl = false,
+        emptyElementSyntax = true,
+        escapeNonAscii = false
+      }
+      val serialized =
+        (Xml.write wcfg xmlDoc ^ "\n")
+        handle XmlPos.XmlError {message, ...} =>
+          PdfLex.fail PdfCos.SyntaxError NONE ("XMP serialization failed: " ^ message)
     in
-      case containerOpt of
-        SOME container => liTexts container
-      | NONE =>
-          let val t = Ascii.trim (Xml.textContent el)
-          in if String.size t > 0 then [t] else [] end
+      Byte.stringToBytes serialized
     end
 
-  fun extractRdfAltFirst (el : Xml.element) : string option =
-    let
-      val altOpt = Xml.findChild (el, {uri = SOME nsRdf, localName = "Alt"})
-    in
-      case altOpt of
-        SOME alt =>
-          let
-            val lis = Xml.findChildren (alt, {uri = SOME nsRdf, localName = "li"})
-            fun isXDefault (li : Xml.element) =
-              List.exists (fn a =>
-                #uri (#name a) = SOME XmlName.xmlNamespace
-                andalso #localName (#name a) = "lang"
-                andalso #value a = "x-default") (#attributes li)
-          in
-            case List.find isXDefault lis of
-              SOME li => SOME (Xml.textContent li)
-            | NONE =>
-                (case lis of
-                   li :: _ => SOME (Xml.textContent li)
-                 | [] => NONE)
-          end
-      | NONE =>
-          (case extractRdfListItems el of
-             x :: _ => SOME x
-           | [] => NONE)
-    end
-
-  fun parseXmpPacket (bytes : Word8Vector.vector) : xmp_info =
+  fun parseXmpRdfGraph (bytes : Word8Vector.vector) : RdfGraph.graph =
     let
       val xmlDoc =
         Xml.parseBytes XmlConfig.default bytes
         handle XmlPos.XmlError {message, ...} =>
           PdfLex.fail PdfCos.SyntaxError NONE ("XMP XML parse failed: " ^ message)
+      fun findRdfRoot (el : Xml.element) : Xml.element option =
+        if #uri (#name el) = SOME nsRdf andalso #localName (#name el) = "RDF" then SOME el
+        else
+          let
+            fun lp [] = NONE
+              | lp (c :: cs) = case findRdfRoot c of SOME r => SOME r | NONE => lp cs
+          in lp (Xml.childElements el) end
+      val rdfRoot =
+        case findRdfRoot (#root xmlDoc) of
+          SOME r => r
+        | NONE => #root xmlDoc
+      val rdfDoc : Xml.document = {
+        version = #version xmlDoc, encoding = #encoding xmlDoc, standalone = #standalone xmlDoc,
+        baseUri = SOME xmpBaseIri, prolog = [], doctype = NONE, root = rdfRoot, epilog = []
+      }
+    in
+      RdfXml.parseXml {baseIri = SOME xmpBaseIri, profile = RdfTerm.Rdf1_2, limits = RdfLimits.defaults} rdfDoc
+      handle RdfError.Error e =>
+        PdfLex.fail PdfCos.SyntaxError NONE ("XMP RDF/XML parse failed: " ^ RdfError.toString e)
+    end
 
-      val titleRef       : string option ref = ref NONE
-      val authorsRef     : string list ref   = ref []
-      val subjectRef     : string option ref = ref NONE
-      val keywordsRef    : string list ref   = ref []
-      val creatorToolRef : string option ref = ref NONE
-      val producerRef    : string option ref = ref NONE
-      val createDateRef  : string option ref = ref NONE
-      val modifyDateRef  : string option ref = ref NONE
-      val pdfaPartNumRef : int option ref    = ref NONE
-      val pdfaConfRef    : string option ref = ref NONE
+  fun parseXmpPacket (bytes : Word8Vector.vector) : xmp_info =
+    let
+      val g = parseXmpRdfGraph bytes
 
-      fun setIfNone (r, v) =
-        case !r of NONE => r := SOME v | SOME _ => ()
+      fun objectsForPred (predUri : string) : RdfTerm.term list =
+        List.map #obj (RdfGraph.match g {s = NONE, p = SOME (RdfTerm.Iri predUri), obj = NONE})
 
-      fun processAttr (a : Xml.attribute) : unit =
-        let val qn = #name a val v = #value a
-        in
-          if qnameMatches (qn, nsDc, "title") then setIfNone (titleRef, v)
-          else if qnameMatches (qn, nsDc, "description") then setIfNone (subjectRef, v)
-          else if qnameMatches (qn, nsPdf, "Keywords") then
-            (if List.null (!keywordsRef) then keywordsRef := splitKeywords v else ())
-          else if qnameMatches (qn, nsPdf, "Producer") then setIfNone (producerRef, v)
-          else if qnameMatches (qn, nsXmp, "CreatorTool") then setIfNone (creatorToolRef, v)
-          else if qnameMatches (qn, nsXmp, "CreateDate") then setIfNone (createDateRef, v)
-          else if qnameMatches (qn, nsXmp, "ModifyDate") then setIfNone (modifyDateRef, v)
-          else if qnameMatches (qn, nsPdfaid, "part") then
-            (case Int.fromString (Ascii.trim v) of
-               SOME p => setIfNone (pdfaPartNumRef, p)
-             | NONE => ())
-          else if qnameMatches (qn, nsPdfaid, "conformance") then
-            setIfNone (pdfaConfRef, Ascii.trim v)
-          else ()
-        end
+      fun extractContainerStrings (obj : RdfTerm.term) : string list =
+        case obj of
+          RdfTerm.Literal {lex, ...} => if String.size (Ascii.trim lex) > 0 then [lex] else []
+        | _ => List.map RdfTerm.lexicalForm (RdfGraph.readContainer (g, obj))
 
-      fun processPropElem (el : Xml.element) : unit =
-        let val qn = #name el
-        in
-          if qnameMatches (qn, nsDc, "title") then
-            (case extractRdfAltFirst el of SOME t => setIfNone (titleRef, t) | NONE => ())
-          else if qnameMatches (qn, nsDc, "creator") then
-            (if List.null (!authorsRef) then authorsRef := extractRdfListItems el else ())
-          else if qnameMatches (qn, nsDc, "description") then
-            (case extractRdfAltFirst el of SOME s => setIfNone (subjectRef, s) | NONE => ())
-          else if qnameMatches (qn, nsDc, "subject") then
-            (if List.null (!keywordsRef) then keywordsRef := extractRdfListItems el else ())
-          else if qnameMatches (qn, nsPdf, "Keywords") then
-            keywordsRef := splitKeywords (Xml.textContent el)
-          else if qnameMatches (qn, nsPdf, "Producer") then
-            setIfNone (producerRef, Xml.textContent el)
-          else if qnameMatches (qn, nsXmp, "CreatorTool") then
-            setIfNone (creatorToolRef, Xml.textContent el)
-          else if qnameMatches (qn, nsXmp, "CreateDate") then
-            setIfNone (createDateRef, Xml.textContent el)
-          else if qnameMatches (qn, nsXmp, "ModifyDate") then
-            setIfNone (modifyDateRef, Xml.textContent el)
-          else if qnameMatches (qn, nsPdfaid, "part") then
-            (case Int.fromString (Ascii.trim (Xml.textContent el)) of
-               SOME p => setIfNone (pdfaPartNumRef, p)
-             | NONE => ())
-          else if qnameMatches (qn, nsPdfaid, "conformance") then
-            setIfNone (pdfaConfRef, Ascii.trim (Xml.textContent el))
-          else ()
-        end
+      fun extractAltFirst (predUri : string) : string option =
+        case objectsForPred predUri of
+          [] => NONE
+        | obj :: _ =>
+            (case obj of
+               RdfTerm.Literal {lex, ...} => SOME lex
+             | _ =>
+                 let val items = RdfGraph.readContainer (g, obj)
+                     val xdef = List.find (fn RdfTerm.Literal {lang = SOME lg, ...} => Ascii.toLower lg = "x-default" | _ => false) items
+                 in
+                   case xdef of
+                     SOME t => SOME (RdfTerm.lexicalForm t)
+                   | NONE => (case items of t :: _ => SOME (RdfTerm.lexicalForm t) | [] => NONE)
+                 end)
 
-      fun walkElem (el : Xml.element) : unit =
-        if qnameMatches (#name el, nsRdf, "Description") then (
-          List.app processAttr (#attributes el);
-          List.app processPropElem (Xml.childElements el)
-        ) else
-          List.app walkElem (Xml.childElements el)
+      fun firstText (predUri : string) : string option =
+        case objectsForPred predUri of
+          obj :: _ => SOME (RdfTerm.lexicalForm obj)
+        | [] => NONE
 
-      val () = walkElem (#root xmlDoc)
-      val pdfaOpt =
-        case !pdfaPartNumRef of
-          SOME p => SOME (p, case !pdfaConfRef of SOME c => c | NONE => "")
+      val title = extractAltFirst (nsDc ^ "title")
+      val authors =
+        case objectsForPred (nsDc ^ "creator") of
+          obj :: _ => extractContainerStrings obj
+        | [] => []
+      val subject = extractAltFirst (nsDc ^ "description")
+      val keywords =
+        case objectsForPred (nsPdf ^ "Keywords") of
+          obj :: _ => splitKeywords (RdfTerm.lexicalForm obj)
+        | [] =>
+            (case objectsForPred (nsDc ^ "subject") of
+               obj :: _ => extractContainerStrings obj
+             | [] => [])
+      val producer = firstText (nsPdf ^ "Producer")
+      val creatorTool = firstText (nsXmp ^ "CreatorTool")
+      val createDate = firstText (nsXmp ^ "CreateDate")
+      val modifyDate = firstText (nsXmp ^ "ModifyDate")
+      val pdfaPart =
+        case Option.mapPartial (Int.fromString o Ascii.trim) (firstText (nsPdfaid ^ "part")) of
+          SOME p => SOME (p, Option.getOpt (Option.map Ascii.trim (firstText (nsPdfaid ^ "conformance")), ""))
         | NONE => NONE
     in
       {
-        title = !titleRef,
-        authors = !authorsRef,
-        subject = !subjectRef,
-        keywords = !keywordsRef,
-        creatorTool = !creatorToolRef,
-        producer = !producerRef,
-        createDate = !createDateRef,
-        modifyDate = !modifyDateRef,
-        pdfaPart = pdfaOpt
+        title = title,
+        authors = authors,
+        subject = subject,
+        keywords = keywords,
+        creatorTool = creatorTool,
+        producer = producer,
+        createDate = createDate,
+        modifyDate = modifyDate,
+        pdfaPart = pdfaPart
       }
     end
 end

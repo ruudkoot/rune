@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 12 of 12 entries documented |
+| Documentation | 15 of 15 entries documented |
 | Tests | not listed |
 | Source | [lib/odf/odf\_meta\_sig.sml](../../../../lib/odf/odf_meta_sig.sml) |
 
@@ -77,6 +77,9 @@ sig
   }
   val <a href="#val-parsemanifestrdf">parseManifestRdf</a> : Xml.document -&gt; rdf_part list
   val <a href="#val-writemanifestrdf">writeManifestRdf</a> : rdf_part list -&gt; Xml.document
+  val <a href="#val-parserdfmetadata">parseRdfMetadata</a> : Xml.document -&gt; RdfGraph.graph
+  val <a href="#val-writerdfmetadata">writeRdfMetadata</a> : RdfGraph.graph -&gt; Xml.document
+  val <a href="#val-extractrdfa">extractRdfa</a> : {<a href="#fld-extractrdfa.baseiri">baseIri</a> : string} -&gt; Xml.document -&gt; RdfGraph.graph
 end
 </pre>
 
@@ -254,7 +257,7 @@ One RDF metadata file entry in manifest.rdf.
 val parseManifestRdf : Xml.document -> rdf_part list
 ```
 
-`parseManifestRdf doc` parses an ODF Part 2 manifest.rdf RDF/XML metadata manifest.
+`parseManifestRdf doc` parses an ODF Part 2 manifest.rdf RDF/XML metadata manifest via `lib/rdf`.
 
 ### <a name="val-writemanifestrdf"></a>`writeManifestRdf`
 
@@ -263,6 +266,34 @@ val writeManifestRdf : rdf_part list -> Xml.document
 ```
 
 `writeManifestRdf parts` builds a compliant ODF manifest.rdf RDF/XML document.
+
+### <a name="val-parserdfmetadata"></a>`parseRdfMetadata`
+
+```sml
+val parseRdfMetadata : Xml.document -> RdfGraph.graph
+```
+
+`parseRdfMetadata doc` parses an ODF RDF/XML metadata file into an [`RdfGraph.graph`](../../rdf/sig/RDF_GRAPH.md#type-graph).
+
+### <a name="val-writerdfmetadata"></a>`writeRdfMetadata`
+
+```sml
+val writeRdfMetadata : RdfGraph.graph -> Xml.document
+```
+
+`writeRdfMetadata g` serializes an [`RdfGraph.graph`](../../rdf/sig/RDF_GRAPH.md#type-graph) as an ODF RDF/XML [`Xml.document`](../../xml/sig/XML.md#type-document).
+
+### <a name="val-extractrdfa"></a>`extractRdfa`
+
+```sml
+val extractRdfa : {baseIri : string} -> Xml.document -> RdfGraph.graph
+```
+
+`extractRdfa {baseIri} doc` extracts ODF 1.2/1.3/1.4 inline RDFa metadata (`xhtml:about`, `xhtml:property`, etc.) from `doc`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-extractrdfa.baseiri"></a>`baseIri` | `string` |  |
 
 ---
 

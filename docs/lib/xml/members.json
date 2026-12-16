@@ -255,6 +255,20 @@
      "spec": "val canonicalElement : canonical_form * (string option * string) list -> element -> string",
      "doc": "`canonicalElement (form, inheritedNs) elem` canonicalizes element subtree\n`elem` given ancestor in-scope namespace bindings `inheritedNs`.\n\nUsed by W3C XML Signature (`xml-exc-c14n#` / `c14n`) to canonicalize\nembedded `<ds:SignedInfo>` and `<ds:Object>` subtrees.\n\n",
      "page": "sig/XML.md#val-canonicalelement"
+    },
+    {
+     "kind": "val",
+     "name": "canonicalNodes",
+     "spec": "val canonicalNodes : canonical_form * (string option * string) list -> node list -> string",
+     "doc": "`canonicalNodes (form, inheritedNs) nodes` canonicalizes node sequence\n`nodes` given ancestor in-scope namespace bindings `inheritedNs`.\n\nUsed by W3C RDF 1.1/1.2 `rdf:XMLLiteral` (`rdf:parseType=\"Literal\"`) to\napply Exclusive XML C14N 1.0 without comments to a property element's\nchildren.\n\n**Example** `canonicalNodes (W3cExcC14n1_0 {withComments = false, inclusivePrefixes = []}, [(SOME \"ex\", \"http://example.org/\")]) (#children (#root (parse \"<p xmlns:ex=\\\"http://example.org/\\\"><ex:a b=\\\"2\\\" a=\\\"1\\\"/></p>\"))) = \"<ex:a xmlns:ex=\\\"http://example.org/\\\" a=\\\"1\\\" b=\\\"2\\\"></ex:a>\"`\n\n",
+     "page": "sig/XML.md#val-canonicalnodes"
+    },
+    {
+     "kind": "val",
+     "name": "inScopeNamespaces",
+     "spec": "val inScopeNamespaces : (string option * string) list * element -> (string option * string) list",
+     "doc": "`inScopeNamespaces (inheritedNs, elem)` computes the updated in-scope\nnamespace bindings active inside `elem` after applying `#namespaces elem`\nto `inheritedNs`.\n\n",
+     "page": "sig/XML.md#val-inscopenamespaces"
     }
    ]
   },

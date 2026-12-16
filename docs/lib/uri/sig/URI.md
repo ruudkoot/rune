@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 24 of 24 entries documented |
+| Documentation | 25 of 25 entries documented |
 | Tests | not listed |
 | Source | [lib/uri/uri\_sig.sml](../../../../lib/uri/uri_sig.sml) |
 
@@ -58,6 +58,7 @@ sig
   val <a href="#val-components">components</a> : t -&gt; components
   val <a href="#val-tostring">toString</a> : t -&gt; string
   val <a href="#val-resolve">resolve</a> : {<a href="#fld-resolve.base">base</a> : t, <a href="#fld-resolve.reference">reference</a> : t} -&gt; t
+  val <a href="#val-relativize">relativize</a> : {<a href="#fld-relativize.base">base</a> : t, <a href="#fld-relativize.target">target</a> : t} -&gt; t
   val <a href="#val-iritouri">iriToUri</a> : t -&gt; t
   val <a href="#val-isunreserved">isUnreserved</a> : char -&gt; bool
   val <a href="#val-percentencode">percentEncode</a> : (char -&gt; bool) -&gt; string -&gt; string
@@ -217,6 +218,22 @@ RFC 3986 section 5.2 (including dot-segment removal).
 | --- | --- | --- |
 | <a name="fld-resolve.base"></a>`base` | `t` |  |
 | <a name="fld-resolve.reference"></a>`reference` | `t` |  |
+
+### <a name="val-relativize"></a>`relativize`
+
+```sml
+val relativize : {base : t, target : t} -> t
+```
+
+`relativize {base, target}` computes a relative URI/IRI reference from
+`base` to `target` when scheme and authority match, else returns `target`.
+
+**Example** `toString (relativize {base = parse (Rfc3986, "http://a/b/c/d"), target = parse (Rfc3986, "http://a/b/e/f")}) = "../e/f"`
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-relativize.base"></a>`base` | `t` |  |
+| <a name="fld-relativize.target"></a>`target` | `t` |  |
 
 ### <a name="val-iritouri"></a>`iriToUri`
 

@@ -1,0 +1,118 @@
+{
+ "signatures": {
+  "RDF_SQLITE": {
+   "doc": "Persistent ACID B-tree RDF 1.1/1.2 quadstore backed by `lib/sqlite` with\n`GSPO`, `SPO`, `POS`, and `OSP` indexes, transactions, and direct SPARQL\n1\\.1/1.2 query/update support.\n\n**See also** `RDF_GRAPH`, `RDF_SPARQL`, `SQLITE`\n\n",
+   "page": "sig/RDF_SQLITE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "store",
+     "spec": "type store",
+     "doc": "Handle to an open SQLite-backed RDF quadstore.\n\n",
+     "page": "sig/RDF_SQLITE.md#type-store"
+    },
+    {
+     "kind": "val",
+     "name": "openDb",
+     "spec": "val openDb : string -> store",
+     "doc": "`openDb path` opens or creates a persistent SQLite RDF quadstore at `path` and initializes its indexes.\n\n",
+     "page": "sig/RDF_SQLITE.md#val-opendb"
+    },
+    {
+     "kind": "val",
+     "name": "openMemory",
+     "spec": "val openMemory : unit -> store",
+     "doc": "`openMemory ()` opens a private in-memory SQLite RDF quadstore.\n\n",
+     "page": "sig/RDF_SQLITE.md#val-openmemory"
+    },
+    {
+     "kind": "val",
+     "name": "close",
+     "spec": "val close : store -> unit",
+     "doc": "`close st` closes the underlying SQLite connection.\n\n",
+     "page": "sig/RDF_SQLITE.md#val-close"
+    },
+    {
+     "kind": "val",
+     "name": "withTransaction",
+     "spec": "val withTransaction : store -> (store -> 'a) -> 'a",
+     "doc": "`withTransaction st f` runs `f st` inside an atomic SQLite transaction (committing on return, rolling back on raise).\n\n",
+     "page": "sig/RDF_SQLITE.md#val-withtransaction"
+    },
+    {
+     "kind": "val",
+     "name": "addQuad",
+     "spec": "val addQuad : store * RdfTerm.quad -> unit",
+     "doc": "`addQuad (st, q)` inserts quad `q` (ignoring duplicates).\n\n",
+     "page": "sig/RDF_SQLITE.md#val-addquad"
+    },
+    {
+     "kind": "val",
+     "name": "addQuads",
+     "spec": "val addQuads : store * RdfTerm.quad list -> unit",
+     "doc": "`addQuads (st, qs)` inserts all quads in `qs` inside a single transaction.\n\n",
+     "page": "sig/RDF_SQLITE.md#val-addquads"
+    },
+    {
+     "kind": "val",
+     "name": "removeQuad",
+     "spec": "val removeQuad : store * RdfTerm.quad -> unit",
+     "doc": "`removeQuad (st, q)` deletes quad `q` if present.\n\n",
+     "page": "sig/RDF_SQLITE.md#val-removequad"
+    },
+    {
+     "kind": "val",
+     "name": "containsQuad",
+     "spec": "val containsQuad : store * RdfTerm.quad -> bool",
+     "doc": "`containsQuad (st, q)` returns `true` iff `q` is stored in `st`.\n\n",
+     "page": "sig/RDF_SQLITE.md#val-containsquad"
+    },
+    {
+     "kind": "val",
+     "name": "quadCount",
+     "spec": "val quadCount : store -> int",
+     "doc": "`quadCount st` returns the total number of quads stored in `st`.\n\n",
+     "page": "sig/RDF_SQLITE.md#val-quadcount"
+    },
+    {
+     "kind": "val",
+     "name": "matchQuads",
+     "spec": "val matchQuads : store -> {\n  s : RdfTerm.term option,\n  p : RdfTerm.term option,\n  obj : RdfTerm.term option,\n  g : RdfTerm.graph_name option\n} -> RdfTerm.quad list",
+     "doc": "`matchQuads st {s, p, obj, g}` queries indexed quads matching the optional pattern fields.\n\n",
+     "page": "sig/RDF_SQLITE.md#val-matchquads"
+    },
+    {
+     "kind": "val",
+     "name": "loadDataset",
+     "spec": "val loadDataset : store * RdfGraph.dataset -> unit",
+     "doc": "`loadDataset (st, ds)` imports all quads of `ds` into `st` inside one transaction.\n\n",
+     "page": "sig/RDF_SQLITE.md#val-loaddataset"
+    },
+    {
+     "kind": "val",
+     "name": "dumpDataset",
+     "spec": "val dumpDataset : store -> RdfGraph.dataset",
+     "doc": "`dumpDataset st` materializes all quads stored in `st` as an `RdfGraph.dataset`.\n\n",
+     "page": "sig/RDF_SQLITE.md#val-dumpdataset"
+    },
+    {
+     "kind": "val",
+     "name": "sparqlQuery",
+     "spec": "val sparqlQuery : RdfSparql.eval_options -> store -> string -> RdfSparql.query_result",
+     "doc": "`sparqlQuery opts st q` executes SPARQL query string `q` against `st`.\n\n",
+     "page": "sig/RDF_SQLITE.md#val-sparqlquery"
+    },
+    {
+     "kind": "val",
+     "name": "sparqlUpdate",
+     "spec": "val sparqlUpdate : RdfSparql.eval_options -> store -> string -> unit",
+     "doc": "`sparqlUpdate opts st u` executes SPARQL update script `u` atomically against `st`.\n\n",
+     "page": "sig/RDF_SQLITE.md#val-sparqlupdate"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "RdfSqlite": "RDF_SQLITE"
+ }
+}

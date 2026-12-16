@@ -624,7 +624,7 @@
      "kind": "val",
      "name": "parseManifestRdf",
      "spec": "val parseManifestRdf : Xml.document -> rdf_part list",
-     "doc": "`parseManifestRdf doc` parses an ODF Part 2 manifest.rdf RDF/XML metadata manifest.\n\n",
+     "doc": "`parseManifestRdf doc` parses an ODF Part 2 manifest.rdf RDF/XML metadata manifest via `lib/rdf`.\n\n",
      "page": "sig/ODF_META.md#val-parsemanifestrdf"
     },
     {
@@ -633,6 +633,27 @@
      "spec": "val writeManifestRdf : rdf_part list -> Xml.document",
      "doc": "`writeManifestRdf parts` builds a compliant ODF manifest.rdf RDF/XML document.\n\n",
      "page": "sig/ODF_META.md#val-writemanifestrdf"
+    },
+    {
+     "kind": "val",
+     "name": "parseRdfMetadata",
+     "spec": "val parseRdfMetadata : Xml.document -> RdfGraph.graph",
+     "doc": "`parseRdfMetadata doc` parses an ODF RDF/XML metadata file into an `RdfGraph.graph`.\n\n",
+     "page": "sig/ODF_META.md#val-parserdfmetadata"
+    },
+    {
+     "kind": "val",
+     "name": "writeRdfMetadata",
+     "spec": "val writeRdfMetadata : RdfGraph.graph -> Xml.document",
+     "doc": "`writeRdfMetadata g` serializes an `RdfGraph.graph` as an ODF RDF/XML `Xml.document`.\n\n",
+     "page": "sig/ODF_META.md#val-writerdfmetadata"
+    },
+    {
+     "kind": "val",
+     "name": "extractRdfa",
+     "spec": "val extractRdfa : {baseIri : string} -> Xml.document -> RdfGraph.graph",
+     "doc": "`extractRdfa {baseIri} doc` extracts ODF 1.2/1.3/1.4 inline RDFa metadata (`xhtml:about`, `xhtml:property`, etc.) from `doc`.\n\n",
+     "page": "sig/ODF_META.md#val-extractrdfa"
     }
    ]
   },

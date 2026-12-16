@@ -6,7 +6,7 @@
 - `IdRef` (con): [XML_DTD](../sig/XML_DTD.md#con-idref)
 - `IdRefs` (con): [XML_DTD](../sig/XML_DTD.md#con-idrefs)
 - `Implied` (con): [XML_DTD](../sig/XML_DTD.md#con-implied)
-- `inScopeNamespaces` (val): [XML_CURSOR](../sig/XML_CURSOR.md#val-inscopenamespaces)
+- `inScopeNamespaces` (val): [XML](../sig/XML.md#val-inscopenamespaces), [XML_CURSOR](../sig/XML_CURSOR.md#val-inscopenamespaces)
 - `insertAfter` (val): [XML_CURSOR](../sig/XML_CURSOR.md#val-insertafter)
 - `insertBefore` (val): [XML_CURSOR](../sig/XML_CURSOR.md#val-insertbefore)
 - `intText` (val): [XML_BUILD](../sig/XML_BUILD.md#val-inttext)

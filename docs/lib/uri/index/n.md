@@ -1,6 +1,6 @@
 # Index: N
 
-[Overview](../README.md) &middot; [a](a.md) [c](c.md) [e](e.md) [h](h.md) [i](i.md) **n** [p](p.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md)
+[Overview](../README.md) &middot; [a](a.md) [c](c.md) [e](e.md) [h](h.md) [i](i.md) [m](m.md) **n** [p](p.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md)
 
 - `normalizeHost` (val): [URI](../sig/URI.md#val-normalizehost)
 

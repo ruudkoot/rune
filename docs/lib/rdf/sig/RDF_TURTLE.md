@@ -1,0 +1,153 @@
+# signature RDF_TURTLE
+
+[Resource Description Framework](../README.md) &rsaquo; XML and Web &rsaquo; **RDF_TURTLE**
+
+|  |  |
+| --- | --- |
+| Status | required |
+| Implementations | 1 |
+| Documentation | 9 of 9 entries documented |
+| Tests | not listed |
+| Source | [lib/rdf/rdf\_turtle\_sig.sml](../../../../lib/rdf/rdf_turtle_sig.sml) |
+
+## Synopsis
+
+```sml
+signature RDF_TURTLE
+structure RdfTurtle :> RDF_TURTLE
+```
+
+| Implementation |  | Source |
+| --- | --- | --- |
+| [`RdfTurtle`](../str/RdfTurtle.md) | W3C Turtle 1.1/1.2 and TriG 1.1/1.2 parser and compact Pretty serializer (docs/plans/lib/rdf.md, M5). | [lib/rdf/rdf\_turtle.sml](../../../../lib/rdf/rdf_turtle.sml) |
+
+W3C Turtle 1.1/1.2 (`text/turtle`) and TriG 1.1/1.2 (`application/trig`)
+parsers and compact `lib/pretty` serializers.
+
+## Interface
+
+<pre>
+signature RDF_TURTLE =
+sig
+  type <a href="#type-parse_options">parse_options</a> = {
+    <a href="#fld-parse_options.baseiri">baseIri</a> : string option,
+    <a href="#fld-parse_options.profile">profile</a> : RdfTerm.profile,
+    <a href="#fld-parse_options.generalized">generalized</a> : bool,
+    <a href="#fld-parse_options.limits">limits</a> : RdfLimits.limits
+  }
+  type <a href="#type-write_options">write_options</a> = {
+    <a href="#fld-write_options.baseiri">baseIri</a> : string option,
+    <a href="#fld-write_options.prefixes">prefixes</a> : (string * string) list,
+    <a href="#fld-write_options.width">width</a> : int
+  }
+  val <a href="#val-defaultparseoptions">defaultParseOptions</a> : parse_options
+  val <a href="#val-rdf11parseoptions">rdf11ParseOptions</a> : parse_options
+  val <a href="#val-defaultwriteoptions">defaultWriteOptions</a> : write_options
+  val <a href="#val-parseturtle">parseTurtle</a> : parse_options -&gt; string -&gt; RdfGraph.graph
+  val <a href="#val-parsetrig">parseTriG</a> : parse_options -&gt; string -&gt; RdfGraph.dataset
+  val <a href="#val-toturtle">toTurtle</a> : write_options -&gt; RdfGraph.graph -&gt; string
+  val <a href="#val-totrig">toTriG</a> : write_options -&gt; RdfGraph.dataset -&gt; string
+end
+</pre>
+
+### <a name="type-parse_options"></a>`parse_options`
+
+```sml
+type parse_options = {
+  baseIri : string option,
+  profile : RdfTerm.profile,
+  generalized : bool,
+  limits : RdfLimits.limits
+}
+```
+
+Options controlling Turtle / TriG parsing.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-parse_options.baseiri"></a>`baseIri` | `string option` |  |
+| <a name="fld-parse_options.profile"></a>`profile` | `RdfTerm.profile` |  |
+| <a name="fld-parse_options.generalized"></a>`generalized` | `bool` |  |
+| <a name="fld-parse_options.limits"></a>`limits` | `RdfLimits.limits` |  |
+
+### <a name="type-write_options"></a>`write_options`
+
+```sml
+type write_options = {
+  baseIri : string option,
+  prefixes : (string * string) list,
+  width : int
+}
+```
+
+Options controlling compact Turtle / TriG serialization.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-write_options.baseiri"></a>`baseIri` | `string option` |  |
+| <a name="fld-write_options.prefixes"></a>`prefixes` | `(string * string) list` |  |
+| <a name="fld-write_options.width"></a>`width` | `int` |  |
+
+### <a name="val-defaultparseoptions"></a>`defaultParseOptions`
+
+```sml
+val defaultParseOptions : parse_options
+```
+
+Default parse options (`baseIri = NONE`, [`RdfTerm.Rdf1_2`](../sig/RDF_TERM.md#con-rdf1_2), strict RDF, [`RdfLimits.defaults`](../sig/RDF_LIMITS.md#val-defaults)).
+
+### <a name="val-rdf11parseoptions"></a>`rdf11ParseOptions`
+
+```sml
+val rdf11ParseOptions : parse_options
+```
+
+Strict RDF 1.1 parse options.
+
+### <a name="val-defaultwriteoptions"></a>`defaultWriteOptions`
+
+```sml
+val defaultWriteOptions : write_options
+```
+
+Default write options (`baseIri = NONE`, [`RdfVocab.standardPrefixes`](../sig/RDF_VOCAB.md#val-standardprefixes), width `80`).
+
+### <a name="val-parseturtle"></a>`parseTurtle`
+
+```sml
+val parseTurtle : parse_options -> string -> RdfGraph.graph
+```
+
+`parseTurtle opts s` parses a Turtle 1.1/1.2 document into an [`RdfGraph.graph`](../sig/RDF_GRAPH.md#type-graph).
+
+### <a name="val-parsetrig"></a>`parseTriG`
+
+```sml
+val parseTriG : parse_options -> string -> RdfGraph.dataset
+```
+
+`parseTriG opts s` parses a TriG 1.1/1.2 document into an [`RdfGraph.dataset`](../sig/RDF_GRAPH.md#type-dataset).
+
+### <a name="val-toturtle"></a>`toTurtle`
+
+```sml
+val toTurtle : write_options -> RdfGraph.graph -> string
+```
+
+`toTurtle opts g` formats graph `g` as compact pretty-printed Turtle.
+
+### <a name="val-totrig"></a>`toTriG`
+
+```sml
+val toTriG : write_options -> RdfGraph.dataset -> string
+```
+
+`toTriG opts ds` formats dataset `ds` as compact pretty-printed TriG.
+
+## See also
+
+[`RDF_TERM`](../sig/RDF_TERM.md), [`RDF_GRAPH`](../sig/RDF_GRAPH.md), [`RDF_NTRIPLES`](../sig/RDF_NTRIPLES.md), [`RDF_FORMAT`](../sig/RDF_FORMAT.md)
+
+---
+
+<sub>Generated by runedoc from lib/rdf/rdf\_turtle\_sig.sml; do not edit.</sub>

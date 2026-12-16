@@ -50,6 +50,7 @@
 - `eval_env` (type): [ODF_FORMULA](../sig/ODF_FORMULA.md#type-eval_env)
 - `evaluateCell` (val): [ODF_ODS](../sig/ODF_ODS.md#val-evaluatecell)
 - `expr` (type): [ODF_FORMULA](../sig/ODF_FORMULA.md#type-expr)
+- `extractRdfa` (val): [ODF_META](../sig/ODF_META.md#val-extractrdfa)
 - `extractShapeText` (val): [ODF_DRAW](../sig/ODF_DRAW.md#val-extractshapetext)
 - `extractText` (val): [ODF](../sig/ODF.md#val-extracttext), [ODF_ODP](../sig/ODF_ODP.md#val-extracttext), [ODF_ODS](../sig/ODF_ODS.md#val-extracttext), [ODF_ODT](../sig/ODF_ODT.md#val-extracttext)
 

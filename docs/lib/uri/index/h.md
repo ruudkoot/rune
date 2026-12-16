@@ -1,6 +1,6 @@
 # Index: H
 
-[Overview](../README.md) &middot; [a](a.md) [c](c.md) [e](e.md) **h** [i](i.md) [n](n.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md)
+[Overview](../README.md) &middot; [a](a.md) [c](c.md) [e](e.md) **h** [i](i.md) [m](m.md) [n](n.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md)
 
 - `hasScheme` (val): [URI](../sig/URI.md#val-hasscheme)
 - `host` (type): [URI](../sig/URI.md#type-host)

@@ -126,7 +126,12 @@ struct
      {build="examples/mathml/parse_validate_and_render.build",libraries=["binary","unicode","xml","relaxng","color","geom2d","css","opentype","image","png","font","draw","svg","pdf","mathml"],sources=["examples/mathml/parse_validate_and_render.sml"],gate=RuneOnly},
      {build="examples/mathml/content_cas_and_ctop.build",libraries=["rational","realinf","mathml"],sources=["examples/mathml/content_cas_and_ctop.sml"],gate=RuneOnly},
      {build="examples/mathml/mathml4_intent_speech.build",libraries=["mathml"],sources=["examples/mathml/mathml4_intent_speech.sml"],gate=RuneOnly},
-     {build="examples/mathml/office_omml_odf_bridge.build",libraries=["xml","odf","ooxml","mathml"],sources=["examples/mathml/office_omml_odf_bridge.sml"],gate=RuneOnly}]
+     {build="examples/mathml/office_omml_odf_bridge.build",libraries=["xml","odf","ooxml","mathml"],sources=["examples/mathml/office_omml_odf_bridge.sml"],gate=RuneOnly},
+     {build="examples/rdf/parse_convert_and_canon.build",libraries=["rdf"],sources=["examples/rdf/parse_convert_and_canon.sml"],gate=RuneOnly},
+     {build="examples/rdf/jsonld_framing_and_rdfa.build",libraries=["json","xml","rdf"],sources=["examples/rdf/jsonld_framing_and_rdfa.sml"],gate=RuneOnly},
+     {build="examples/rdf/sparql_shacl_and_owlrl.build",libraries=["rdf"],sources=["examples/rdf/sparql_shacl_and_owlrl.sml"],gate=RuneOnly},
+     {build="examples/rdf/http_endpoint_and_sqlite_store.build",libraries=["uri","http","sqlite","rdf","rdf/http","rdf/sqlite"],sources=["examples/rdf/http_endpoint_and_sqlite_store.sml"],gate=RuneOnly},
+     {build="examples/rdf/odf_and_pdf_xmp_bridge.build",libraries=["xml","odf","pdf","rdf"],sources=["examples/rdf/odf_and_pdf_xmp_bridge.sml"],gate=RuneOnly}]
   fun need(ok,message)=if ok then () else raise Fail("example inventory: " ^ message)
   fun member value values=List.exists(fn other=>other=value)values
   fun paths suffix=

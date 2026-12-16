@@ -5,6 +5,7 @@
 - `canonical` (val): [XML](../sig/XML.md#val-canonical)
 - `canonical_form` (type): [XML](../sig/XML.md#type-canonical_form)
 - `canonicalElement` (val): [XML](../sig/XML.md#val-canonicalelement)
+- `canonicalNodes` (val): [XML](../sig/XML.md#val-canonicalnodes)
 - `CData` (con): [XML_DTD](../sig/XML_DTD.md#con-cdata)
 - `Characters` (con): [XML_STREAM](../sig/XML_STREAM.md#con-characters)
 - `checkNamespaceUrisOf` (val): [XML_CONFIG](../sig/XML_CONFIG.md#val-checknamespaceurisof)

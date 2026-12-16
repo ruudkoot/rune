@@ -59,6 +59,8 @@ Library is what every program starts with.
 | [XProc](xproc/README.md) `xproc` | XProc 3.0 XML Pipeline Language compiler, multi-content-type port scheduler, and Standard Step Library over `lib/xml`, `lib/xinclude`, `lib/xdm`, `lib/xpath`, `lib/xsd`, `lib/relaxng`, `lib/xquery`, and `lib/xslt`. |
 | [CSS](css/README.md) `css` | Non-rendering W3C CSS parsing, value evaluation, selector matching, media query evaluation, structured stylesheets, and Level 4 cascading over `Xml.document`. |
 | [XML Digital Signatures](xmldsig/README.md) `xmldsig` | W3C XML Digital Signatures 1.1 (`xmldsig-core1`), ETSI EN 319 132-1 XAdES-BES (`QualifyingProperties`), X.509 DER certificate inspection and generation (`lib/asn1`), Canonical XML 1.0 / 1.1 / Exclusive C14N 1.0 (`lib/xml`), SHA-1/256/384/512 (`lib/digest`), and pure Standard ML '97 RSA PKCS\#1 v1.5 and deterministic RFC 6979 ECDSA P-256/P-384 signing and verification. Shared by `lib/opc` and `lib/odf`. |
+| [Resource Description Framework](rdf/README.md) `rdf` | Pure Standard ML '97 implementation of W3C RDF 1.1 and RDF 1.2 (Concepts, N-Triples, N-Quads, Turtle, TriG, RDF/XML, JSON-LD 1.1 &amp; Framing 1.1, RDFa 1.1 Core, RDFC-1.0 Dataset Canonicalization, RDF Patch 1.0, RDF/RDFS/D-Entailment &amp; OWL 2 RL reasoning, SHACL Core validation, and SPARQL 1.1/1.2 Query, Update, and JSON/XML/CSV/TSV Results) built over `lib/xml`, `lib/uri`, `lib/xdm`, `lib/xsd`, `lib/json`, `lib/regex`, `lib/digest`, and `lib/pretty`. |
+| [RDF HTTP Protocol](rdf-http/README.md) `rdf/http` | W3C SPARQL 1.1/1.2 Protocol client and `HttpRouter` server, Graph Store HTTP Protocol, allowlist-guarded JSON-LD remote `@context` loader, and federated SPARQL `SERVICE` executor over `lib/http` and `lib/rdf`. |
 
 ## Protocols
 
@@ -94,6 +96,13 @@ Library is what every program starts with.
 | Library |  |
 | --- | --- |
 | [Mathematical Markup Language](mathml/README.md) `mathml` | Pure Standard ML '97 implementation of W3C MathML 3.0 (2nd Edition), W3C MathML Core, and W3C MathML 4.0 (`intent` and `arg` accessibility) built over `lib/xml`, `lib/entities`, `lib/relaxng`, `lib/css`, `lib/opentype` (`OpenTypeMath`), `lib/font`, `lib/draw`, `lib/svg`, `lib/rational`, `lib/math`, `lib/realinf`, and `lib/logic`. |
+
+## Databases
+
+| Library |  |
+| --- | --- |
+| [RDF SQLite Quadstore](rdf-sqlite/README.md) `rdf/sqlite` | Persistent ACID B-tree RDF 1.1/1.2 quadstore backed by `lib/sqlite` with `SPO`/`POS`/`OSP`/`GSPO` indexes, transactions, dataset import/export, and direct SPARQL 1.1/1.2 query and update execution. |
+| [SQLite 3 database engine](sqlite/README.md) `sqlite` | Pure native Standard ML SQLite 3 relational database engine with byte-exact on-disk, Rollback Journal, and cross-process WAL/SHM compatibility, built over `lib/collections`, `lib/binary`, `lib/unicode`, `lib/encoding`, `lib/json`, `lib/calendar`, `lib/random`, `lib/pretty`, `lib/regex`, and `Shm`, with zero dependency on C `libsqlite3`. |
 
 ## Compiler tools
 
@@ -165,12 +174,6 @@ Library is what every program starts with.
 | Library |  |
 | --- | --- |
 | [Financial instruments, derivatives pricing, risk, and XVA](finance/README.md) `finance` | Pure native Standard ML quantitative finance, derivatives pricing, risk, and XVA library built over `lib/calendar`, `lib/math`, `lib/random`, `lib/digest`, and `lib/unicode`, with zero graphics dependencies and zero C FFI. |
-
-## Databases
-
-| Library |  |
-| --- | --- |
-| [SQLite 3 database engine](sqlite/README.md) `sqlite` | Pure native Standard ML SQLite 3 relational database engine with byte-exact on-disk, Rollback Journal, and cross-process WAL/SHM compatibility, built over `lib/collections`, `lib/binary`, `lib/unicode`, `lib/encoding`, `lib/json`, `lib/calendar`, `lib/random`, `lib/pretty`, `lib/regex`, and `Shm`, with zero dependency on C `libsqlite3`. |
 
 ## Logic and solvers
 

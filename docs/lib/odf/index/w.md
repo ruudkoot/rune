@@ -12,6 +12,7 @@
 - `writeManifestRdf` (val): [ODF_META](../sig/ODF_META.md#val-writemanifestrdf)
 - `writeMeta` (val): [ODF_META](../sig/ODF_META.md#val-writemeta)
 - `writer` (type): [ODF_ODS_STREAM](../sig/ODF_ODS_STREAM.md#type-writer)
+- `writeRdfMetadata` (val): [ODF_META](../sig/ODF_META.md#val-writerdfmetadata)
 - `writeRow` (val): [ODF_ODS_STREAM](../sig/ODF_ODS_STREAM.md#val-writerow)
 - `writeToBytes` (val): [ODF_ODS_STREAM](../sig/ODF_ODS_STREAM.md#val-writetobytes)
 - `writeToFile` (val): [ODF_ODS_STREAM](../sig/ODF_ODS_STREAM.md#val-writetofile)

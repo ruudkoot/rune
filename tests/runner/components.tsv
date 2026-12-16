@@ -471,6 +471,14 @@ lib/mathml/*	mathml
 tests/lib/mathml/*	mathml
 examples/mathml/*	mathml
 tests/runner/mathml*	mathml
+lib/rdf/*	rdf
+tests/lib/rdf/*	rdf
+examples/rdf/*	rdf
+tests/runner/rdf*	rdf
+lib/rdf/http/*	rdf/http
+tests/lib/rdf/http/*	rdf/http
+lib/rdf/sqlite/*	rdf/sqlite
+tests/lib/rdf/sqlite/*	rdf/sqlite
 lib/toml/*	toml
 tests/lib/toml/*	toml
 examples/toml/*	toml

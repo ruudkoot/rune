@@ -13,7 +13,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`ODF_DRAW`](sig/ODF_DRAW.md) | 5 | 5 | 100% | 3 | 3 |
 | [`ODF_FORMULA`](sig/ODF_FORMULA.md) | 19 | 19 | 100% | 11 | 11 |
 | [`ODF_MATH`](sig/ODF_MATH.md) | 9 | 9 | 100% | 8 | 8 |
-| [`ODF_META`](sig/ODF_META.md) | 12 | 12 | 100% | 6 | 6 |
+| [`ODF_META`](sig/ODF_META.md) | 15 | 15 | 100% | 9 | 9 |
 | [`ODF_NS`](sig/ODF_NS.md) | 36 | 36 | 100% | 6 | 6 |
 | [`ODF_ODP`](sig/ODF_ODP.md) | 34 | 34 | 100% | 31 | 31 |
 | [`ODF_ODS`](sig/ODF_ODS.md) | 43 | 43 | 100% | 35 | 35 |
@@ -24,7 +24,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`ODF_STYLE`](sig/ODF_STYLE.md) | 17 | 17 | 100% | 7 | 7 |
 | [`ODF_UNIT`](sig/ODF_UNIT.md) | 12 | 12 | 100% | 10 | 10 |
 | [`ODF_VALIDATE`](sig/ODF_VALIDATE.md) | 7 | 7 | 100% | 3 | 3 |
-| **all** | 345 | 345 | 100% | 230 | 230 |
+| **all** | 348 | 348 | 100% | 233 | 233 |
 
 ## Members a signature describes
 
@@ -33,7 +33,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-18 structures have a page, with 345 members, of which 345 (100%) are described by a signature.
+18 structures have a page, with 348 members, of which 348 (100%) are described by a signature.
 
 ## Examples that are run
 

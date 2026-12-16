@@ -1,0 +1,53 @@
+(* Pure Standard ML '97 W3C RDF 1.1/1.2, Serializations, RDFC-1.0, RDFS/OWL 2 RL,
+   SHACL Core, and SPARQL 1.1/1.2 library (docs/plans/lib/rdf.md). Rune-only (AGENTS.md). *)
+requires binary collections unicode encoding uri entities pretty xml xdm xsd regex json digest random calendar end
+exports (signature RDF_ERROR, structure RdfError,
+         signature RDF_LIMITS, structure RdfLimits,
+         signature RDF_VOCAB, structure RdfVocab,
+         signature RDF_TERM, structure RdfTerm,
+         signature RDF_GRAPH, structure RdfGraph,
+         signature RDF_CANON, structure RdfCanon,
+         signature RDF_NTRIPLES, structure RdfNTriples,
+         signature RDF_PATCH, structure RdfPatch,
+         signature RDF_TURTLE, structure RdfTurtle,
+         signature RDF_XML, structure RdfXml,
+         signature RDF_RDFA, structure RdfRdfa,
+         signature RDF_JSONLD, structure RdfJsonLd,
+         signature RDF_REASON, structure RdfReason,
+         signature RDF_SHACL, structure RdfShacl,
+         signature RDF_SPARQL, structure RdfSparql,
+         signature RDF_FORMAT, structure RdfFormat)
+annotate "demand" in
+  rdf_error_sig.sml
+  rdf_error.sml
+  rdf_limits_sig.sml
+  rdf_limits.sml
+  rdf_vocab_sig.sml
+  rdf_vocab.sml
+  rdf_term_sig.sml
+  rdf_term.sml
+  rdf_graph_sig.sml
+  rdf_graph.sml
+  rdf_canon_sig.sml
+  rdf_canon.sml
+  rdf_ntriples_sig.sml
+  rdf_ntriples.sml
+  rdf_patch_sig.sml
+  rdf_patch.sml
+  rdf_turtle_sig.sml
+  rdf_turtle.sml
+  rdf_xml_sig.sml
+  rdf_xml.sml
+  rdf_rdfa_sig.sml
+  rdf_rdfa.sml
+  rdf_jsonld_sig.sml
+  rdf_jsonld.sml
+  rdf_reason_sig.sml
+  rdf_reason.sml
+  rdf_shacl_sig.sml
+  rdf_shacl.sml
+  rdf_sparql_sig.sml
+  rdf_sparql.sml
+  rdf_format_sig.sml
+  rdf_format.sml
+end

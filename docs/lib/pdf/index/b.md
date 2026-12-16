@@ -9,6 +9,7 @@
 - `box` (type): [PDF_PAGE](../sig/PDF_PAGE.md#type-box)
 - `buildToUnicodeCMap` (val): [PDF_FONT](../sig/PDF_FONT.md#val-buildtounicodecmap)
 - `buildXmpPacket` (val): [PDF](../sig/PDF.md#val-buildxmppacket)
+- `buildXmpRdfPacket` (val): [PDF](../sig/PDF.md#val-buildxmprdfpacket)
 
 ---
 

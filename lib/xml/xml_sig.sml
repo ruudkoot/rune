@@ -217,4 +217,19 @@ sig
      Used by W3C XML Signature (`xml-exc-c14n#` / `c14n`) to canonicalize
      embedded `<ds:SignedInfo>` and `<ds:Object>` subtrees. *)
   val canonicalElement : canonical_form * (string option * string) list -> element -> string
+
+  (* `canonicalNodes (form, inheritedNs) nodes` canonicalizes node sequence
+     `nodes` given ancestor in-scope namespace bindings `inheritedNs`.
+
+     Used by W3C RDF 1.1/1.2 `rdf:XMLLiteral` (`rdf:parseType="Literal"`) to
+     apply Exclusive XML C14N 1.0 without comments to a property element's
+     children.
+
+     Example: `canonicalNodes (W3cExcC14n1_0 {withComments = false, inclusivePrefixes = []}, [(SOME "ex", "http://example.org/")]) (#children (#root (parse "<p xmlns:ex=\"http://example.org/\"><ex:a b=\"2\" a=\"1\"/></p>"))) = "<ex:a xmlns:ex=\"http://example.org/\" a=\"1\" b=\"2\"></ex:a>"` *)
+  val canonicalNodes : canonical_form * (string option * string) list -> node list -> string
+
+  (* `inScopeNamespaces (inheritedNs, elem)` computes the updated in-scope
+     namespace bindings active inside `elem` after applying `#namespaces elem`
+     to `inheritedNs`. *)
+  val inScopeNamespaces : (string option * string) list * element -> (string option * string) list
 end

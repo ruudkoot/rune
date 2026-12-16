@@ -22,6 +22,7 @@
 - `parseManifestRdf` (val): [ODF_META](../sig/ODF_META.md#val-parsemanifestrdf)
 - `parseMeta` (val): [ODF_META](../sig/ODF_META.md#val-parsemeta)
 - `parseMetaElement` (val): [ODF_META](../sig/ODF_META.md#val-parsemetaelement)
+- `parseRdfMetadata` (val): [ODF_META](../sig/ODF_META.md#val-parserdfmetadata)
 - `parseRegistry` (val): [ODF_DATA_STYLE](../sig/ODF_DATA_STYLE.md#val-parseregistry)
 - `parseShapes` (val): [ODF_DRAW](../sig/ODF_DRAW.md#val-parseshapes)
 - `parseStyleSheet` (val): [ODF_STYLE](../sig/ODF_STYLE.md#val-parsestylesheet)

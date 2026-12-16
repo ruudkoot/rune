@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 39 of 39 entries documented |
+| Documentation | 43 of 43 entries documented |
 | Tests | not listed |
 | Source | [lib/pdf/pdf\_sig.sml](../../../../lib/pdf/pdf_sig.sml) |
 
@@ -129,6 +129,10 @@ sig
   val <a href="#val-extractpagetext">extractPageText</a> : document * int -&gt; string
   val <a href="#val-buildxmppacket">buildXmpPacket</a> : xmp_info -&gt; Word8Vector.vector
   val <a href="#val-parsexmppacket">parseXmpPacket</a> : Word8Vector.vector -&gt; xmp_info
+  val <a href="#val-parsexmprdfgraph">parseXmpRdfGraph</a> : Word8Vector.vector -&gt; RdfGraph.graph
+  val <a href="#val-buildxmprdfpacket">buildXmpRdfPacket</a> : RdfGraph.graph -&gt; Word8Vector.vector
+  val <a href="#val-xmprdfgraph">xmpRdfGraph</a> : document -&gt; RdfGraph.graph option
+  val <a href="#val-withxmprdfgraph">withXmpRdfGraph</a> : RdfGraph.graph -&gt; document -&gt; document
 end
 </pre>
 
@@ -606,9 +610,41 @@ val buildXmpPacket : xmp_info -> Word8Vector.vector
 val parseXmpPacket : Word8Vector.vector -> xmp_info
 ```
 
-`parseXmpPacket bytes` parses an ISO 16684-1 XMP packet into an [`xmp_info`](#type-xmp_info) record using `lib/xml`.
+`parseXmpPacket bytes` parses an ISO 16684-1 XMP packet into an [`xmp_info`](#type-xmp_info) record via `lib/rdf`.
 
-**Raises** [`PdfCos.PdfError`](../sig/PDF_COS.md#exn-pdferror) with [`PdfCos.SyntaxError`](../sig/PDF_COS.md#con-syntaxerror) on malformed XML.
+**Raises** [`PdfCos.PdfError`](../sig/PDF_COS.md#exn-pdferror) with [`PdfCos.SyntaxError`](../sig/PDF_COS.md#con-syntaxerror) on malformed XML or RDF/XML.
+
+### <a name="val-parsexmprdfgraph"></a>`parseXmpRdfGraph`
+
+```sml
+val parseXmpRdfGraph : Word8Vector.vector -> RdfGraph.graph
+```
+
+`parseXmpRdfGraph bytes` parses an ISO 16684-1 XMP packet into a full [`RdfGraph.graph`](../../rdf/sig/RDF_GRAPH.md#type-graph) supporting arbitrary custom XMP schemas.
+
+### <a name="val-buildxmprdfpacket"></a>`buildXmpRdfPacket`
+
+```sml
+val buildXmpRdfPacket : RdfGraph.graph -> Word8Vector.vector
+```
+
+`buildXmpRdfPacket g` serializes an [`RdfGraph.graph`](../../rdf/sig/RDF_GRAPH.md#type-graph) into an ISO 16684-1 UTF-8 XMP packet wrapped in `<?xpacket ...?>`.
+
+### <a name="val-xmprdfgraph"></a>`xmpRdfGraph`
+
+```sml
+val xmpRdfGraph : document -> RdfGraph.graph option
+```
+
+`xmpRdfGraph doc` reads and parses the catalog `/Metadata` XMP stream of `doc` as an [`RdfGraph.graph`](../../rdf/sig/RDF_GRAPH.md#type-graph), or returns `NONE` if absent.
+
+### <a name="val-withxmprdfgraph"></a>`withXmpRdfGraph`
+
+```sml
+val withXmpRdfGraph : RdfGraph.graph -> document -> document
+```
+
+`withXmpRdfGraph g doc` attaches an uncompressed UTF-8 XMP `/Metadata` stream serialized from [`RdfGraph.graph`](../../rdf/sig/RDF_GRAPH.md#type-graph) `g` to `doc`.
 
 ---
 

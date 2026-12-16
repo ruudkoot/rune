@@ -502,6 +502,49 @@ struct
                      query = tQuery, fragment = #fragment reference}
         end
 
+  fun relativize {base : t, target : t} : t =
+    if #scheme base <> #scheme target orelse #authority base <> #authority target orelse not (Option.isSome (#scheme base)) then
+      target
+    else
+      let
+        val bp = #path base
+        val tp = #path target
+      in
+        if bp = tp then
+          if #query base = #query target then
+            case #fragment target of
+              SOME f => recompose {scheme = NONE, authority = NONE, path = "", query = NONE, fragment = SOME f}
+            | NONE => recompose {scheme = NONE, authority = NONE, path = "", query = NONE, fragment = NONE}
+          else
+            recompose {scheme = NONE, authority = NONE, path = "", query = #query target, fragment = #fragment target}
+        else if String.size bp > 0 andalso String.sub (bp, 0) = #"/"
+                andalso String.size tp > 0 andalso String.sub (tp, 0) = #"/" then
+          let
+            fun splitDir p =
+              let
+                val segs = String.fields (fn c => c = #"/") (String.extract (p, 1, NONE))
+                fun init [] = [] | init [_] = [] | init (x :: xs) = x :: init xs
+                fun last [] = "" | last [x] = x | last (_ :: xs) = last xs
+              in (init segs, last segs) end
+            val (bDirs, _) = splitDir bp
+            val (tDirs, tFile) = splitDir tp
+            fun stripCommon (b :: bs, t :: ts) = if b = t then stripCommon (bs, ts) else (b :: bs, t :: ts)
+              | stripCommon pair = pair
+            val (remB, remT) = stripCommon (bDirs, tDirs)
+            val ups = List.tabulate (length remB, fn _ => "..")
+            val relSegs = ups @ remT @ [tFile]
+            val relPath0 = String.concatWith "/" relSegs
+            val relPath =
+              if relPath0 = "" then "./"
+              else if not (String.isPrefix "." relPath0) andalso CharVector.exists (fn c => c = #":") (case relSegs of s :: _ => s | [] => "") then
+                "./" ^ relPath0
+              else relPath0
+          in
+            recompose {scheme = NONE, authority = NONE, path = relPath, query = #query target, fragment = #fragment target}
+          end
+        else target
+      end
+
   val hexDigits = "0123456789ABCDEF"
 
   fun percentEncode keep s =

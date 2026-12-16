@@ -1,6 +1,6 @@
 # Index: E
 
-[Overview](../README.md) &middot; [a](a.md) [c](c.md) **e** [h](h.md) [i](i.md) [n](n.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md)
+[Overview](../README.md) &middot; [a](a.md) [c](c.md) **e** [h](h.md) [i](i.md) [m](m.md) [n](n.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md)
 
 - `encodeForUri` (val): [URI](../sig/URI.md#val-encodeforuri)
 - `escapeHtmlUri` (val): [URI](../sig/URI.md#val-escapehtmluri)

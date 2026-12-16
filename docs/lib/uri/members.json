@@ -1,5 +1,67 @@
 {
  "signatures": {
+  "BCP47": {
+   "doc": "IETF BCP 47 (RFC 5646) language tag validation, parsing, canonicalization,\nand RFC 4647 Basic / Extended language-range filtering.\n\nShared by W3C RDF 1.1/1.2 (`rdf:langString`, `rdf:dirLangString`), SPARQL\n`LANGMATCHES`, SHACL `sh:languageIn`, CSS Selectors `:lang(...)`, and\nXSD `xs:language`.\n\n**See also** `URI`\n\n",
+   "page": "sig/BCP47.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "tag",
+     "spec": "type tag = {\n  raw : string,\n  language : string,\n  extlangs : string list,\n  script : string option,\n  region : string option,\n  variants : string list,\n  extensions : (char * string list) list,\n  privateUse : string list,\n  grandfathered : bool\n}",
+     "doc": "Structured components of a validated RFC 5646 language tag.\n\n",
+     "page": "sig/BCP47.md#type-tag"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> tag option",
+     "doc": "`parse s` parses and validates `s` against the RFC 5646 section 2.1 ABNF.\n\n**Example** `case Bcp47.parse \"zh-Hans-CN\" of SOME t => #script t = SOME \"Hans\" andalso #region t = SOME \"CN\" | NONE => false`\n\n",
+     "page": "sig/BCP47.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "isValid",
+     "spec": "val isValid : string -> bool",
+     "doc": "`isValid s` is `true` iff `s` is a well-formed RFC 5646 language tag.\n\n**Example** `Bcp47.isValid \"en-US\" andalso Bcp47.isValid \"x-default\" andalso not (Bcp47.isValid \"en-\")`\n\n",
+     "page": "sig/BCP47.md#val-isvalid"
+    },
+    {
+     "kind": "val",
+     "name": "isXsdLanguage",
+     "spec": "val isXsdLanguage : string -> bool",
+     "doc": "`isXsdLanguage s` checks the W3C XSD 1.1 `xs:language` lexical space\n(`[a-zA-Z]{1,8}(-[a-zA-Z0-9]{1,8})*`).\n\n**Example** `Bcp47.isXsdLanguage \"en-US\" andalso not (Bcp47.isXsdLanguage \"123\")`\n\n",
+     "page": "sig/BCP47.md#val-isxsdlanguage"
+    },
+    {
+     "kind": "val",
+     "name": "canonicalize",
+     "spec": "val canonicalize : string -> string option",
+     "doc": "`canonicalize s` formats a valid BCP 47 tag with RFC 5646 section 2.1.1\nrecommended casing (`ll-Ssss-RR`).\n\n**Example** `Bcp47.canonicalize \"ZH-hans-cn\" = SOME \"zh-Hans-CN\"`\n\n",
+     "page": "sig/BCP47.md#val-canonicalize"
+    },
+    {
+     "kind": "val",
+     "name": "toLower",
+     "spec": "val toLower : string -> string",
+     "doc": "`toLower s` converts ASCII letters in language tag `s` to lowercase.\n\n**Example** `Bcp47.toLower \"en-GB\" = \"en-gb\"`\n\n",
+     "page": "sig/BCP47.md#val-tolower"
+    },
+    {
+     "kind": "val",
+     "name": "matchBasic",
+     "spec": "val matchBasic : {tag : string, range : string} -> bool",
+     "doc": "`matchBasic {tag, range}` implements RFC 4647 section 3.3.1 Basic Filtering\n(normative for SPARQL 1.1/1.2 `LANGMATCHES` and SHACL `sh:languageIn`).\n\n**Example** `Bcp47.matchBasic {tag = \"en-US\", range = \"en\"} andalso Bcp47.matchBasic {tag = \"fr\", range = \"*\"} andalso not (Bcp47.matchBasic {tag = \"en-US\", range = \"de\"})`\n\n",
+     "page": "sig/BCP47.md#val-matchbasic"
+    },
+    {
+     "kind": "val",
+     "name": "matchExtended",
+     "spec": "val matchExtended : {tag : string, range : string} -> bool",
+     "doc": "`matchExtended {tag, range}` implements RFC 4647 section 3.3.2 Extended\nFiltering (normative for CSS Selectors Level 4 `:lang(...)`).\n\n**Example** `Bcp47.matchExtended {tag = \"de-Latn-DE-1996\", range = \"de-*-DE\"} andalso Bcp47.matchExtended {tag = \"zh-Hant-TW\", range = \"*-Hant\"}`\n\n",
+     "page": "sig/BCP47.md#val-matchextended"
+    }
+   ]
+  },
   "URI": {
    "doc": "Uniform Resource Identifiers (RFC 3986) and Internationalized Resource\nIdentifiers (RFC 3987): strict parsing, component inspection, relative\nreference resolution and IRI-to-URI mapping.\n\n`parse` validates the full generic grammar of RFC 3986 (ASCII URI\nreferences) or RFC 3987 (UTF-8 IRI references, admitting `ucschar` in\nauthority, path, query and fragment and `iprivate` in query only).\n`resolve` implements RFC 3986 section 5.2 relative reference resolution\nwith dot-segment removal, as required by XML Base (`xml:base`) and\nexternal entity `SYSTEM` identifier resolution.\n\n",
    "page": "sig/URI.md",
@@ -80,6 +142,13 @@
      "spec": "val resolve : {base : t, reference : t} -> t",
      "doc": "`resolve {base, reference}` resolves `reference` against `base` per\nRFC 3986 section 5.2 (including dot-segment removal).\n\n**Raises** `InvalidUri` if `base` has no scheme.\n\n**Example** `toString (resolve {base = parse (Rfc3986, \"http://a/b/c/d;p?q\"), reference = parse (Rfc3986, \"../g\")}) = \"http://a/b/g\"`\n\n",
      "page": "sig/URI.md#val-resolve"
+    },
+    {
+     "kind": "val",
+     "name": "relativize",
+     "spec": "val relativize : {base : t, target : t} -> t",
+     "doc": "`relativize {base, target}` computes a relative URI/IRI reference from\n`base` to `target` when scheme and authority match, else returns `target`.\n\n**Example** `toString (relativize {base = parse (Rfc3986, \"http://a/b/c/d\"), target = parse (Rfc3986, \"http://a/b/e/f\")}) = \"../e/f\"`\n\n",
+     "page": "sig/URI.md#val-relativize"
     },
     {
      "kind": "val",
@@ -176,6 +245,7 @@
   }
  },
  "structures": {
+  "Bcp47": "BCP47",
   "Uri": "URI"
  }
 }

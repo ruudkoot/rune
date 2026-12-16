@@ -1,6 +1,6 @@
 # Index: A
 
-[Overview](../README.md) &middot; **a** [c](c.md) [e](e.md) [h](h.md) [i](i.md) [n](n.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md)
+[Overview](../README.md) &middot; **a** [c](c.md) [e](e.md) [h](h.md) [i](i.md) [m](m.md) [n](n.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md)
 
 - `authority` (val): [URI](../sig/URI.md#val-authority)
 - `authority_parts` (type): [URI](../sig/URI.md#type-authority_parts)

@@ -914,7 +914,7 @@ struct
   (* W3C Canonical XML 1.0 / 1.1 and Exclusive XML Canonicalization 1.0 (`xml-exc-c14n#`) *)
   fun canonicalW3cCore (withComments : bool, exclusive : bool, inclusivePrefixes : string list,
                         inheritedNs : (string option * string) list,
-                        prolog : prolog_item list, rootElem : element, epilog : prolog_item list) : string =
+                        prolog : prolog_item list, nodes : node list, epilog : prolog_item list) : string =
     let
       val partsRev = ref ([] : string list)
       fun emit s = partsRev := s :: !partsRev
@@ -1113,7 +1113,14 @@ struct
           emit ("</" ^ qstr ^ ">")
         end
 
-      val () = emitElem (initDef, initPref, "", XmlMap.empty, rootElem)
+      val () =
+        List.app
+          (fn Text s => emit (escC14nText s)
+            | Comment body => if withComments then emit ("<!--" ^ body ^ "-->") else ()
+            | PI {target, data} => emitPI (target, data)
+            | UnexpandedEntity nm => emit ("&" ^ nm ^ ";")
+            | Element el => emitElem (initDef, initPref, "", XmlMap.empty, el))
+          nodes
 
       val () =
         List.app
@@ -1129,11 +1136,11 @@ struct
     case form of
       JamesClarkXmlTest => canonicalJamesClark doc
     | W3cC14n1_0 {withComments} =>
-        canonicalW3cCore (withComments, false, [], [], #prolog doc, #root doc, #epilog doc)
+        canonicalW3cCore (withComments, false, [], [], #prolog doc, [Element (#root doc)], #epilog doc)
     | W3cC14n1_1 {withComments} =>
-        canonicalW3cCore (withComments, false, [], [], #prolog doc, #root doc, #epilog doc)
+        canonicalW3cCore (withComments, false, [], [], #prolog doc, [Element (#root doc)], #epilog doc)
     | W3cExcC14n1_0 {withComments, inclusivePrefixes} =>
-        canonicalW3cCore (withComments, true, inclusivePrefixes, [], #prolog doc, #root doc, #epilog doc)
+        canonicalW3cCore (withComments, true, inclusivePrefixes, [], #prolog doc, [Element (#root doc)], #epilog doc)
 
   fun canonicalElement (form, inheritedNs) elem =
     case form of
@@ -1143,9 +1150,32 @@ struct
           baseUri = NONE, prolog = [], doctype = NONE, root = elem, epilog = []
         }
     | W3cC14n1_0 {withComments} =>
-        canonicalW3cCore (withComments, false, [], inheritedNs, [], elem, [])
+        canonicalW3cCore (withComments, false, [], inheritedNs, [], [Element elem], [])
     | W3cC14n1_1 {withComments} =>
-        canonicalW3cCore (withComments, false, [], inheritedNs, [], elem, [])
+        canonicalW3cCore (withComments, false, [], inheritedNs, [], [Element elem], [])
     | W3cExcC14n1_0 {withComments, inclusivePrefixes} =>
-        canonicalW3cCore (withComments, true, inclusivePrefixes, inheritedNs, [], elem, [])
+        canonicalW3cCore (withComments, true, inclusivePrefixes, inheritedNs, [], [Element elem], [])
+
+  fun canonicalNodes (form, inheritedNs) nodes =
+    case form of
+      JamesClarkXmlTest =>
+        canonicalW3cCore (false, false, [], inheritedNs, [], nodes, [])
+    | W3cC14n1_0 {withComments} =>
+        canonicalW3cCore (withComments, false, [], inheritedNs, [], nodes, [])
+    | W3cC14n1_1 {withComments} =>
+        canonicalW3cCore (withComments, false, [], inheritedNs, [], nodes, [])
+    | W3cExcC14n1_0 {withComments, inclusivePrefixes} =>
+        canonicalW3cCore (withComments, true, inclusivePrefixes, inheritedNs, [], nodes, [])
+
+  fun inScopeNamespaces (inheritedNs : (string option * string) list, elem : element) : (string option * string) list =
+    let
+      fun setBind ({prefix, uri} : XmlStream.ns_decl, acc) =
+        let val rest = List.filter (fn (p, _) => p <> prefix) acc
+        in
+          if uri = "" then rest
+          else (prefix, uri) :: rest
+        end
+    in
+      List.foldl setBind inheritedNs (#namespaces elem)
+    end
 end

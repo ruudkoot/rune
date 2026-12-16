@@ -274,8 +274,36 @@
      "kind": "val",
      "name": "parseXmpPacket",
      "spec": "val parseXmpPacket : Word8Vector.vector -> xmp_info",
-     "doc": "`parseXmpPacket bytes` parses an ISO 16684-1 XMP packet into an `xmp_info` record using `lib/xml`.\n\n**Raises** `PdfCos.PdfError` with `PdfCos.SyntaxError` on malformed XML.\n\n",
+     "doc": "`parseXmpPacket bytes` parses an ISO 16684-1 XMP packet into an `xmp_info` record via `lib/rdf`.\n\n**Raises** `PdfCos.PdfError` with `PdfCos.SyntaxError` on malformed XML or RDF/XML.\n\n",
      "page": "sig/PDF.md#val-parsexmppacket"
+    },
+    {
+     "kind": "val",
+     "name": "parseXmpRdfGraph",
+     "spec": "val parseXmpRdfGraph : Word8Vector.vector -> RdfGraph.graph",
+     "doc": "`parseXmpRdfGraph bytes` parses an ISO 16684-1 XMP packet into a full `RdfGraph.graph` supporting arbitrary custom XMP schemas.\n\n",
+     "page": "sig/PDF.md#val-parsexmprdfgraph"
+    },
+    {
+     "kind": "val",
+     "name": "buildXmpRdfPacket",
+     "spec": "val buildXmpRdfPacket : RdfGraph.graph -> Word8Vector.vector",
+     "doc": "`buildXmpRdfPacket g` serializes an `RdfGraph.graph` into an ISO 16684-1 UTF-8 XMP packet wrapped in `<?xpacket ...?>`.\n\n",
+     "page": "sig/PDF.md#val-buildxmprdfpacket"
+    },
+    {
+     "kind": "val",
+     "name": "xmpRdfGraph",
+     "spec": "val xmpRdfGraph : document -> RdfGraph.graph option",
+     "doc": "`xmpRdfGraph doc` reads and parses the catalog `/Metadata` XMP stream of `doc` as an `RdfGraph.graph`, or returns `NONE` if absent.\n\n",
+     "page": "sig/PDF.md#val-xmprdfgraph"
+    },
+    {
+     "kind": "val",
+     "name": "withXmpRdfGraph",
+     "spec": "val withXmpRdfGraph : RdfGraph.graph -> document -> document",
+     "doc": "`withXmpRdfGraph g doc` attaches an uncompressed UTF-8 XMP `/Metadata` stream serialized from `RdfGraph.graph` `g` to `doc`.\n\n",
+     "page": "sig/PDF.md#val-withxmprdfgraph"
     }
    ]
   },

@@ -75,6 +75,12 @@ sig
      Example: `toString (resolve {base = parse (Rfc3986, "http://a/b/c/d;p?q"), reference = parse (Rfc3986, "../g")}) = "http://a/b/g"` *)
   val resolve : {base : t, reference : t} -> t
 
+  (* `relativize {base, target}` computes a relative URI/IRI reference from
+     `base` to `target` when scheme and authority match, else returns `target`.
+
+     Example: `toString (relativize {base = parse (Rfc3986, "http://a/b/c/d"), target = parse (Rfc3986, "http://a/b/e/f")}) = "../e/f"` *)
+  val relativize : {base : t, target : t} -> t
+
   (* `iriToUri u` converts an IRI reference to an RFC 3986 ASCII URI
      reference by percent-encoding every non-ASCII UTF-8 byte per RFC 3987
      section 3.1.

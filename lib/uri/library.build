@@ -3,8 +3,10 @@
    authority parsing, and IDNA host conversion over lib/unicode and lib/idna;
    its files in load order, in the form of lib/basis/library.build. *)
 requires unicode idna end
-exports (structure Uri, signature URI)
+exports (structure Uri, signature URI, structure Bcp47, signature BCP47)
 annotate "demand" in
   uri_sig.sml
   uri.sml
+  bcp47_sig.sml
+  bcp47.sml
 end

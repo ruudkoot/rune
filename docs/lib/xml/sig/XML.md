@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 36 of 36 entries documented |
+| Documentation | 38 of 38 entries documented |
 | Tests | not listed |
 | Source | [lib/xml/xml\_sig.sml](../../../../lib/xml/xml_sig.sml) |
 
@@ -129,6 +129,8 @@ sig
     | <a href="#con-w3cexcc14n1_0">W3cExcC14n1_0</a> of {<a href="#fld-w3cexcc14n1_0.withcomments">withComments</a> : bool, <a href="#fld-w3cexcc14n1_0.inclusiveprefixes">inclusivePrefixes</a> : string list}
   val <a href="#val-canonical">canonical</a> : canonical_form -&gt; document -&gt; string
   val <a href="#val-canonicalelement">canonicalElement</a> : canonical_form * (string option * string) list -&gt; element -&gt; string
+  val <a href="#val-canonicalnodes">canonicalNodes</a> : canonical_form * (string option * string) list -&gt; node list -&gt; string
+  val <a href="#val-inscopenamespaces">inScopeNamespaces</a> : (string option * string) list * element -&gt; (string option * string) list
 end
 </pre>
 
@@ -620,6 +622,31 @@ val canonicalElement : canonical_form * (string option * string) list -> element
 
 Used by W3C XML Signature (`xml-exc-c14n#` / `c14n`) to canonicalize
 embedded `<ds:SignedInfo>` and `<ds:Object>` subtrees.
+
+### <a name="val-canonicalnodes"></a>`canonicalNodes`
+
+```sml
+val canonicalNodes : canonical_form * (string option * string) list -> node list -> string
+```
+
+`canonicalNodes (form, inheritedNs) nodes` canonicalizes node sequence
+`nodes` given ancestor in-scope namespace bindings `inheritedNs`.
+
+Used by W3C RDF 1.1/1.2 `rdf:XMLLiteral` (`rdf:parseType="Literal"`) to
+apply Exclusive XML C14N 1.0 without comments to a property element's
+children.
+
+**Example** `canonicalNodes (W3cExcC14n1_0 {withComments = false, inclusivePrefixes = []}, [(SOME "ex", "http://example.org/")]) (#children (#root (parse "<p xmlns:ex=\"http://example.org/\"><ex:a b=\"2\" a=\"1\"/></p>"))) = "<ex:a xmlns:ex=\"http://example.org/\" a=\"1\" b=\"2\"></ex:a>"`
+
+### <a name="val-inscopenamespaces"></a>`inScopeNamespaces`
+
+```sml
+val inScopeNamespaces : (string option * string) list * element -> (string option * string) list
+```
+
+`inScopeNamespaces (inheritedNs, elem)` computes the updated in-scope
+namespace bindings active inside `elem` after applying `#namespaces elem`
+to `inheritedNs`.
 
 ---
 

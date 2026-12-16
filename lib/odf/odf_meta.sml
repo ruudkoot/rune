@@ -214,7 +214,7 @@ struct
       }
     end
 
-  (* ---- manifest.rdf (ODF Part 2 section 3.6) ---- *)
+  (* ---- manifest.rdf & RDFa (ODF Part 2 section 3.6 & Part 3, delegated onto lib/rdf) ---- *)
 
   type rdf_part = {
     path : string,
@@ -222,43 +222,43 @@ struct
     about : string option
   }
 
+  val odfRdfBase = "urn:odf:package/"
+
+  fun parseRdfMetadata (doc : Xml.document) : RdfGraph.graph =
+    RdfXml.parseXml {baseIri = SOME odfRdfBase, profile = RdfTerm.Rdf1_2, limits = RdfLimits.defaults} doc
+
+  fun writeRdfMetadata (g : RdfGraph.graph) : Xml.document =
+    RdfXml.toXml {
+      baseIri = NONE,
+      prefixes = ("pkg", OdfNs.nsPkg) :: ("odf", OdfNs.nsOdfRdf) :: RdfVocab.standardPrefixes
+    } g
+
+  fun extractRdfa {baseIri : string} (doc : Xml.document) : RdfGraph.graph =
+    RdfRdfa.extractXml {baseIri = baseIri, defaultVocab = NONE, limits = RdfLimits.defaults} doc
+
   fun parseManifestRdf (doc : Xml.document) : rdf_part list =
     let
-      fun collect (el : Xml.element, acc) =
-        let
-          val loc = #localName (#name el)
-          val uri = Option.getOpt (#uri (#name el), "")
-          val acc' =
-            if uri = OdfNs.nsPkg andalso (loc = "MetadataFile" orelse loc = "File" orelse loc = "Document") then
-              let
-                val pathOpt = Xml.attrValQ (el, {uri = SOME OdfNs.nsPkg, localName = "path"})
-                val about = Xml.attrValQ (el, {uri = SOME OdfNs.nsRdf, localName = "about"})
-                val rdfTy =
-                  case Xml.findChild (el, {uri = SOME OdfNs.nsRdf, localName = "type"}) of
-                    SOME te => Option.getOpt (Xml.attrValQ (te, {uri = SOME OdfNs.nsRdf, localName = "resource"}), uri ^ loc)
-                  | NONE => uri ^ loc
-              in
-                case pathOpt of
-                  SOME p => {path = p, rdfType = rdfTy, about = about} :: acc
-                | NONE => acc
-              end
-            else if uri = OdfNs.nsRdf andalso loc = "Description" then
-              (case Xml.findChild (el, {uri = SOME OdfNs.nsPkg, localName = "path"}) of
-                 SOME pe =>
-                   let
-                     val about = Xml.attrValQ (el, {uri = SOME OdfNs.nsRdf, localName = "about"})
-                     val rdfTy =
-                       case Xml.findChild (el, {uri = SOME OdfNs.nsRdf, localName = "type"}) of
-                         SOME te => Option.getOpt (Xml.attrValQ (te, {uri = SOME OdfNs.nsRdf, localName = "resource"}), OdfNs.nsPkg ^ "MetadataFile")
-                       | NONE => OdfNs.nsPkg ^ "MetadataFile"
-                   in {path = Xml.textContent pe, rdfType = rdfTy, about = about} :: acc end
-               | NONE => acc)
-            else acc
-        in
-          List.foldl collect acc' (Xml.childElements el)
-        end
+      val g = parseRdfMetadata doc
+      val pPath = RdfTerm.Iri (OdfNs.nsPkg ^ "path")
+      val pType = RdfTerm.Iri RdfVocab.rdfType
+      val pathTriples = RdfGraph.match g {s = NONE, p = SOME pPath, obj = NONE}
+      fun stripBase (RdfTerm.Iri u) =
+            if String.isPrefix odfRdfBase u then SOME (String.extract (u, String.size odfRdfBase, NONE))
+            else SOME u
+        | stripBase _ = NONE
     in
-      List.rev (collect (#root doc, []))
+      List.map (fn {s, obj, ...} =>
+        let
+          val pathStr = RdfTerm.lexicalForm obj
+          val tys = List.mapPartial (fn RdfTerm.Iri u => SOME u | _ => NONE) (RdfGraph.objectsOf (g, s, pType))
+          val nonGeneric = List.find (fn u => u <> OdfNs.nsPkg ^ "MetadataFile" andalso u <> OdfNs.nsPkg ^ "File" andalso u <> OdfNs.nsPkg ^ "Document") tys
+          val rdfTy =
+            case nonGeneric of
+              SOME u => u
+            | NONE => (case tys of u :: _ => u | [] => OdfNs.nsPkg ^ "MetadataFile")
+        in
+          {path = pathStr, rdfType = rdfTy, about = stripBase s}
+        end) pathTriples
     end
 
   fun writeManifestRdf (parts : rdf_part list) : Xml.document =

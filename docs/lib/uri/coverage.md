@@ -6,8 +6,9 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`URI`](sig/URI.md) | 24 | 24 | 100% | 18 | 18 |
-| **all** | 24 | 24 | 100% | 18 | 18 |
+| [`BCP47`](sig/BCP47.md) | 8 | 8 | 100% | 7 | 7 |
+| [`URI`](sig/URI.md) | 25 | 25 | 100% | 19 | 19 |
+| **all** | 33 | 33 | 100% | 26 | 26 |
 
 ## Members a signature describes
 
@@ -16,12 +17,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-1 structures have a page, with 24 members, of which 24 (100%) are described by a signature.
+2 structures have a page, with 33 members, of which 33 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 18 of them, in [`URI`](sig/URI.md) (18).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 26 of them, in [`BCP47`](sig/BCP47.md) (7), [`URI`](sig/URI.md) (19).
 
 ---
 

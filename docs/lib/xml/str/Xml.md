@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`XML`](../sig/XML.md) |
 | Status | required |
-| Members | 36 |
+| Members | 38 |
 | Tests | not listed |
 | Source | [lib/xml/xml.sml](../../../../lib/xml/xml.sml) |
 
@@ -37,11 +37,13 @@ What each means is on [`XML`](../sig/XML.md); the types are this structure's own
 | val | [`attrValQ`](../sig/XML.md#val-attrvalq) | `element * {localName : string, uri : string option} -> string option` |
 | val | [`canonical`](../sig/XML.md#val-canonical) | `canonical_form -> document -> string` |
 | val | [`canonicalElement`](../sig/XML.md#val-canonicalelement) | `canonical_form * (string option * string) list -> element -> string` |
+| val | [`canonicalNodes`](../sig/XML.md#val-canonicalnodes) | `canonical_form * (string option * string) list -> node list -> string` |
 | val | [`childElements`](../sig/XML.md#val-childelements) | `element -> element list` |
 | val | [`defaultPrettyConfig`](../sig/XML.md#val-defaultprettyconfig) | `pretty_config` |
 | val | [`defaultWriteConfig`](../sig/XML.md#val-defaultwriteconfig) | `write_config` |
 | val | [`findChild`](../sig/XML.md#val-findchild) | `element * {localName : string, uri : string option} -> element option` |
 | val | [`findChildren`](../sig/XML.md#val-findchildren) | `element * {localName : string, uri : string option} -> element list` |
+| val | [`inScopeNamespaces`](../sig/XML.md#val-inscopenamespaces) | `(string option * string) list * element -> (string option * string) list` |
 | val | [`parse`](../sig/XML.md#val-parse) | `string -> document` |
 | val | [`parseBinStream`](../sig/XML.md#val-parsebinstream) | `XmlConfig.config -> BinIO.instream -> document` |
 | val | [`parseBytes`](../sig/XML.md#val-parsebytes) | `XmlConfig.config -> Word8Vector.vector -> document` |
