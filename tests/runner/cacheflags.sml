@@ -143,9 +143,6 @@ struct
      variable ("RUNE_PARALLEL_MIN", "RUNE_PARALLEL_MIN", "1", Free),
      variable ("RUNE_COLORS", "RUNE_COLORS", "light", Free),
      chatty (variable ("RUNE_MEM", "RUNE_MEM", "1", Free)),
-     (* where results go (mid-proposals M6, D5's switch for one commit):
-        results acts on a whole program only, never on a unit *)
-     variable ("RUNE_RESULTS_IN_GLOBALS", "RUNE_RESULTS_IN_GLOBALS", "1", Free),
      (* not run *)
      apart ("-o", "says where the program goes"),
      apart ("--lib", naming), apart ("--library", naming), apart ("--no-prelude", naming), apart ("-I", naming),

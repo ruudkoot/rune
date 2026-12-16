@@ -1264,11 +1264,11 @@ struct
       IntMap.filteri (fn (g, ()) => IntMap.member (nary, g)) (!acc)
     end
 
-  fun program {results : bool, area : bool, bounded : bool} (p : M.program) : L.program =
+  fun program {results : bool, area : bool} (p : M.program) : L.program =
     let
       val naryAsValues = naryValues p
       val () = resultsOn := (results andalso not (!debugInfo))
-      val () = (areaOn := (area andalso !resultsOn); Results.bounded := bounded)
+      val () = areaOn := (area andalso !resultsOn)
       (* the types of the variables, kept where their shapes are checked *)
       val () = (keepTys := !shapesChecked (); lastTys := IntTable.table (if !keepTys then 256 else 1))
       val () = (useCounts := IntTable.table 4096; captures := IntMap.empty; selfRefs := IntMap.empty; funcs := [];

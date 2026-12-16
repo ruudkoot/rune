@@ -134,14 +134,10 @@ struct
   val areaOn = ref false
   val () = CompilerState.cellRoot ("Results.areaOn", areaOn)
   val areaMax = 16
-  (* The area's bound on what is chosen holds on every target (bounded),
-     the stack's too, so that the two targets choose the same functions and
-     a program allocates the same on both VMs (the oracle register of
-     tests/runner/oracles.sml); only where the values go differs. Off where
-     RUNE_RESULTS_IN_GLOBALS=1 (MidPipeline.lowerOptions), which gives the
-     baseline's choice *)
-  val bounded = ref false
-  val () = CompilerState.cellRoot ("Results.bounded", bounded)
+  (* The area's bound on what is chosen holds on every target, the
+     stack's too, so that the two targets choose the same functions and a
+     program allocates the same on both VMs (the oracle register of
+     tests/runner/oracles.sml); only where the values go differs *)
   val slotFuns : int IntMap.map ref = ref IntMap.empty
   val () = CompilerState.cellRoot ("Results.slotFuns", slotFuns)
   val slotGlobals : int list IntMap.map ref = ref IntMap.empty
@@ -268,7 +264,7 @@ struct
                                    case (Ty.view (#result f), IntTable.find (asValue, #name f), IntMap.member (!slotFuns, #name f)) of
                                      (Ty.Con (stamp, _, _), NONE, false) =>
                                        (case sumWidth (#result f) of
-                                          SOME w => if !bounded andalso w + 1 > areaMax then ()
+                                          SOME w => if w + 1 > areaMax then ()
                                                     else IntTable.insert (cands, #name f, (stamp, w))
                                         | NONE => ())
                                    | _ => ()) fs
@@ -346,7 +342,7 @@ struct
                          List.foldl (fn (f, m) =>
                                        case Ty.view (#result f) of
                                          Ty.Tuple (ts as _ :: _ :: _) =>
-                                           if !bounded andalso List.length ts > areaMax then m
+                                           if List.length ts > areaMax then m
                                            else IntMap.insert (m, #name f, (List.length ts, #body f))
                                        | _ => m) m fs
                      | (_, m) => m) IntMap.empty p

@@ -76,17 +76,9 @@ struct
   fun simplifyOptions () : Simplify.options =
     {inline = partEnabled "inline", specialise = partEnabled "specialise", equality = partEnabled "equality"}
   (* results' values go through the VM's return area on the register
-     target (Results.areaOn; mid-proposals M6), and what it chooses is held
-     to the area's bound on every target (Results.bounded), but where
-     RUNE_RESULTS_IN_GLOBALS=1 keeps them in globals as before, unbounded,
-     which gives the baseline's bytes (D5's switch, for the milestone's
-     landing commit only), read once a lower *)
-  fun lowerOptions () : {results : bool, area : bool, bounded : bool} =
-    let val globals = OS.Process.getEnv "RUNE_RESULTS_IN_GLOBALS" = SOME "1"
-    in {results = partEnabled "results" andalso !Pass.whole,
-        area = !CompilerSettings.target = "registers" andalso not globals,
-        bounded = not globals}
-    end
+     target (Results.areaOn; mid-proposals M6) *)
+  fun lowerOptions () : {results : bool, area : bool} =
+    {results = partEnabled "results" andalso !Pass.whole, area = !CompilerSettings.target = "registers"}
 
   (* The passes on Mid that any front end may run, in order, each where it
      is enabled (Pass.enabled, --passes). A client makes its own list with
