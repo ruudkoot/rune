@@ -1394,8 +1394,10 @@ leaves implicit is explicit.
   function that captures it is given it whole, made where its closure is,
   and takes it apart.
 * **Blocks:** a join point of Mid is a block whose parameters are the join
-  point's; an `If` two blocks; a `Case` an `IfTag` for each arm, each in
-  the else of the one before, but that three arms or more -- from the
+  point's, each of its type's representation, as a loop head's are
+  ([plans/ir/mid-proposals.md](plans/ir/mid-proposals.md), M3); an `If`
+  two blocks; a `Case` an `IfTag` for each arm, each in the else of the
+  one before, but that three arms or more -- from the
   first, or from one after it -- are one `Switch` where the highest of
   their tags is no more than about four times their number; from 32 arms,
   one where it is no more than about eight times (its holes the
@@ -1547,7 +1549,10 @@ Low carries no types, but what each variable holds, as a representation
 (`Low.rep`, from Mid's types in `Lower.repOfTy`; plans/jit.md, M8): an
 int, a word, a real, a char, a nullary constructor, a value in the heap,
 either, unit, or anything (a polymorphic variable, or one nothing is said
-of). The dump lists them after a function's header (`reps v3:int ...`),
+of). A function's parameters, a loop head's and a join point's have their
+types', so that a value passed to one may share its register, which the
+register target shares only within one representation (*The register
+target*). The dump lists them after a function's header (`reps v3:int ...`),
 the variables of representation anything left out.
 
 ### The stack target

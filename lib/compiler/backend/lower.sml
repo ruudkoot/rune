@@ -5,7 +5,8 @@
    of a group made together capture each other, and those not made yet are
    set after (`SetEnv`): flat closures.
 
-   A join point becomes a block with its parameters; a Handle a Push, the
+   A join point becomes a block with its parameters, each of its type's
+   representation, as a loop head's parameters are; a Handle a Push, the
    blocks of its body, and the handler's block, whose parameter is the
    exception; a jump or a return out of a handler's region pops what it
    leaves. A variable bound to another is the other (no copy), and one
@@ -960,8 +961,13 @@ struct
         in
           exp (b, scope, {ret = #ret cx, depth = #depth cx, labels = IntMap.insert (#labels cx, j, (l, #depth cx)),
                           subst = #subst cx});
+          (* its parameters of their types' representations, as a loop
+             head's are (mid-proposals M3, D13): Regs shares a register
+             only within one representation, so that one of anything never
+             took the register of a value passed to it, and each jump moved
+             each argument *)
           let val () = List.app noteKind ps
-              val vs = List.map (fn (_, t) => let val v = newVar b in setTy (b, v, t); v end) ps
+              val vs = List.map (fn (_, t) => let val v = newVar b in setRep (b, v, repOfTy t); setTy (b, v, t); v end) ps
           in
             start (b, l, vs);
             exp (b, jbody, ListPair.foldl (fn ((x, _), v, cx) => bindAs (cx, x, v)) cx (ps, vs))
