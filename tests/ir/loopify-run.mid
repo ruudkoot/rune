@@ -1,13 +1,13 @@
 (* run: alone *)
 (* Loopification, rule A (mid-proposals M5): each loop here is a function of the top level that calls itself in tail
    position alone, called once from a function too big to be put where it is called (each works out some of what it
-   passes the loop the long way round, to be so); from -O1 Simplify puts the loop at that call as a JoinRec
-   (--pass-stats=loopify: A-tail 2, A-nontail 4), at -O0 it stays a function, and each level prints the same, at tier 2
-   too. gcount: called in tail position;
-   gfind: called not in tail position, what it returns given to what follows the call; gpick: a loop that returns a
-   datatype, called in tail position; gscan: called in a handler's region, and left by a raise from a call in it
-   (gcheck); gouter and ginner: a loop called from another, not in tail position, the inner one carrying what the
-   outer one passes it. *)
+   passes the loop the long way round, to be so), and carries a real, a count it stops at a million, as a loop must for
+   the guards for tier 2; from -O1 Simplify puts the loop at that call as a JoinRec (--pass-stats=loopify: A-tail 2,
+   A-nontail 3), at -O0 it stays a function, and each level prints the same, at tier 2 too. gcount: called in tail
+   position; gfind: called not in tail position, what it returns given to what follows the call; gpick: a loop that
+   returns a datatype, called in tail position; gscan: called in a handler's region, and left by a raise from a call in
+   it (gcheck); gouter: a loop called from another function, not in tail position, which calls ginner, a loop with no
+   real, which stays a function (real-left). *)
 (datatype shape () (0 "Dot") (1 "Box" : int * int))
 (val gE : exncon (return (newexn "E")))
 (funs
@@ -26,14 +26,18 @@
       (raise v13))
       (return v11)))))
 (funs
-  (fn gcount ((v101 : int) (v102 : int) (v103 : int)) : int "count"
+  (fn gcount ((v101 : int) (v102 : int) (v103 : int) (v401 : real)) : int "count"
     (let (v104 : bool) (prim int_gt v101 v102 : (int * int) -> bool)
     (if v104
       (return v103)
       (let (v105 : int) (prim int_add v101 1 : (int * int) -> int)
       (let (v106 : int) (prim int_mul v101 v101 : (int * int) -> int)
       (let (v107 : int) (prim int_add v103 v106 : (int * int) -> int)
-      (return (app gcount v105 v102 v107)))))))))
+      (let (v402 : real) (prim real_add v401 1.0 : (real * real) -> real)
+      (let (v403 : bool) (prim real_gt v402 1000000.0 : (real * real) -> bool)
+      (if v403
+        (return v103)
+        (return (app gcount v105 v102 v107 v402))))))))))))
 (funs
   (fn gtail ((v111 : int)) : int "tail"
     (let (v112 : int) (prim int_mul v111 3 : (int * int) -> int)
@@ -51,9 +55,9 @@
     (let (v117 : bool) (prim int_gt v306 1000 : (int * int) -> bool)
     (if v117
       (return 0)
-      (return (app gcount v111 v113 v306))))))))))))))))))
+      (return (app gcount v111 v113 v306 0.5))))))))))))))))))
 (funs
-  (fn gfind ((v121 : int) (v122 : int) (v123 : int)) : int "find"
+  (fn gfind ((v121 : int) (v122 : int) (v123 : int) (v404 : real)) : int "find"
     (let (v124 : bool) (prim int_gt v121 v122 : (int * int) -> bool)
     (if v124
       (return ~1)
@@ -62,7 +66,11 @@
       (if v126
         (return v121)
         (let (v127 : int) (prim int_add v121 1 : (int * int) -> int)
-        (return (app gfind v127 v122 v123))))))))))
+        (let (v405 : real) (prim real_add v404 1.0 : (real * real) -> real)
+      (let (v406 : bool) (prim real_gt v405 1000000.0 : (real * real) -> bool)
+      (if v406
+        (return ~1)
+        (return (app gfind v127 v122 v123 v405)))))))))))))
 (funs
   (fn gnontail ((v131 : int)) : int "nontail"
     (let (v132 : int) (prim int_mul v131 v131 : (int * int) -> int)
@@ -74,13 +82,13 @@
     (let (v314 : int) (prim int_mul v313 3 : (int * int) -> int)
     (let (v315 : int) (prim int_sub v314 v313 : (int * int) -> int)
     (let (v316 : int) (prim int_sub v315 v313 : (int * int) -> int)
-    (let (v134 : int) (app gfind 0 v316 v132)
+    (let (v134 : int) (app gfind 0 v316 v132 0.5)
     (let (v135 : int) (prim int_mul v134 100 : (int * int) -> int)
     (let (v136 : int) (prim int_add v135 v316 : (int * int) -> int)
     (let (v137 : int) (prim int_sub v136 v131 : (int * int) -> int)
     (return (prim int_add v137 v134 : (int * int) -> int)))))))))))))))))
 (funs
-  (fn gpick ((v141 : int) (v142 : int)) : shape "pick"
+  (fn gpick ((v141 : int) (v142 : int) (v407 : real)) : shape "pick"
     (let (v143 : bool) (prim int_gt v141 v142 : (int * int) -> bool)
     (if v143
       (return (con0 0 : shape))
@@ -90,7 +98,11 @@
         (let (v146 : int * int) (tuple v141 v144)
         (return (con 1 v146 : shape)))
         (let (v147 : int) (prim int_add v141 1 : (int * int) -> int)
-        (return (app gpick v147 v142))))))))))
+        (let (v408 : real) (prim real_add v407 1.0 : (real * real) -> real)
+      (let (v409 : bool) (prim real_gt v408 1000000.0 : (real * real) -> bool)
+      (if v409
+        (return (con0 0 : shape))
+        (return (app gpick v147 v142 v408)))))))))))))
 (funs
   (fn gdata ((v151 : int)) : shape "data"
     (let (v152 : int) (prim int_mul v151 2 : (int * int) -> int)
@@ -107,15 +119,19 @@
     (let (v156 : bool) (prim int_gt v326 10000 : (int * int) -> bool)
     (if v156
       (return (con0 0 : shape))
-      (return (app gpick 1 v326)))))))))))))))))
+      (return (app gpick 1 v326 0.5)))))))))))))))))
 (funs
-  (fn gscan ((v161 : int) (v162 : int)) : int "scan"
+  (fn gscan ((v161 : int) (v162 : int) (v410 : real)) : int "scan"
     (let (v163 : bool) (prim int_gt v161 v162 : (int * int) -> bool)
     (if v163
       (return v161)
       (let (v164 : int) (app gcheck v161)
       (let (v165 : int) (prim int_add v164 1 : (int * int) -> int)
-      (return (app gscan v165 v162))))))))
+      (let (v411 : real) (prim real_add v410 1.0 : (real * real) -> real)
+      (let (v412 : bool) (prim real_gt v411 1000000.0 : (real * real) -> bool)
+      (if v412
+        (return v161)
+        (return (app gscan v165 v162 v411)))))))))))
 (funs
   (fn gunder ((v171 : int)) : int "under"
     (let (v172 : int) (prim int_mul v171 2 : (int * int) -> int)
@@ -124,7 +140,7 @@
       (let (v179 : int) (prim int_add v174 v173 : (int * int) -> int)
       (return (prim int_sub v179 v172 : (int * int) -> int)))
     (handle v175
-      (let (v250 : int) (app gscan 0 v171)
+      (let (v250 : int) (app gscan 0 v171 0.5)
       (jump j1 v250))
       (let (v176 : exncon) (exncon v175)
       (let (v177 : bool) (prim ptr_eq v176 gE : (exncon * exncon) -> bool)
@@ -143,7 +159,7 @@
       (let (v187 : int) (prim int_add v183 v186 : (int * int) -> int)
       (return (app ginner v181 v185 v187)))))))))
 (funs
-  (fn gouter ((v191 : int) (v192 : int) (v193 : int)) : int "outer"
+  (fn gouter ((v191 : int) (v192 : int) (v193 : int) (v413 : real)) : int "outer"
     (let (v194 : bool) (prim int_ge v191 v192 : (int * int) -> bool)
     (if v194
       (return v193)
@@ -154,7 +170,11 @@
       (let (v199 : int) (prim int_add v191 1 : (int * int) -> int)
       (let (v200 : int) (prim int_mul v199 2 : (int * int) -> int)
       (let (v201 : int) (prim int_sub v200 v199 : (int * int) -> int)
-      (return (app gouter v201 v192 v198)))))))))))))
+      (let (v414 : real) (prim real_add v413 1.0 : (real * real) -> real)
+      (let (v415 : bool) (prim real_gt v414 1000000.0 : (real * real) -> bool)
+      (if v415
+        (return v198)
+        (return (app gouter v201 v192 v198 v414))))))))))))))))
 (funs
   (fn gnest ((v211 : int)) : int "nest"
     (let (v212 : int) (prim int_add v211 1 : (int * int) -> int)
@@ -167,7 +187,7 @@
     (let (v334 : int) (prim int_mul v333 3 : (int * int) -> int)
     (let (v335 : int) (prim int_sub v334 v333 : (int * int) -> int)
     (let (v336 : int) (prim int_sub v335 v333 : (int * int) -> int)
-    (let (v215 : int) (app gouter 0 v212 v336)
+    (let (v215 : int) (app gouter 0 v212 v336 0.5)
     (let (v216 : int) (prim int_mul v215 v212 : (int * int) -> int)
     (let (v217 : int) (prim int_add v216 v213 : (int * int) -> int)
     (return (prim int_sub v217 v336 : (int * int) -> int)))))))))))))))))

@@ -2285,6 +2285,13 @@ struct
     case Ty.view t of
       Ty.Con (s, _, _) => (case Ty.datatypeOf s of SOME {withArg, ...} => withArg | NONE => false)
     | _ => false
+  (* the parameters of f tier 2 would keep in its general registers, of
+     which it has six (runtime/register/README.md, Tier 2): those that are
+     no real, which has registers of its own *)
+  fun isRealTy (t : Ty.ty) : bool =
+    case Ty.view t of Ty.Con (s, _, []) => s = #stamp Types.realTycon | _ => false
+  fun generalParams (f : fundef) : int =
+    List.length (List.filter (fn (_, t) => not (isRealTy t)) (#params f))
 
   (* Where p calls each global from outside itself (the last such call): the
      function of the top level it is in, or ~1 for a definition; and the
@@ -2314,28 +2321,6 @@ struct
       (owner, tail)
     end
 
-  (* The functions of the top level p reaches from its definitions, each
-     a root, as Shake finds what a program reaches (Shake.program, without
-     its aliases, and with every value kept): a function it does not reach
-     no code that stays names *)
-  fun reachedFuns (p : program) : unit IntTable.table =
-    let
-      val defs : int list IntTable.table = IntTable.table 1024
-      val roots = ref []
-      fun scan (e, effect) = Shake.scan (e, IntMap.empty, effect)
-      val () =
-        List.app (fn Val (g, _, e) => (IntTable.insert (defs, g, IntMap.listKeys (#1 (scan (e, false)))); roots := g :: !roots)
-                   | Funs fs => List.app (fn f => IntTable.insert (defs, #name f, IntMap.listKeys (#1 (scan (#body f, false))))) fs
-                   | Do (_, e) => roots := IntMap.listKeys (#1 (scan (e, true))) @ !roots) p
-      val live : unit IntTable.table = IntTable.table 4096
-      fun reach [] = ()
-        | reach (g :: rest) =
-            if isSome (IntTable.find (live, g)) then reach rest
-            else (IntTable.insert (live, g, ()); reach (getOpt (IntTable.find (defs, g), []) @ rest))
-    in
-      reach (!roots); live
-    end
-
   (* a functor's function (Translate.functorFun
      names it so), which is not put where it is called: that is the
      expansion's (functors-units.md, M6), with its budget, and M5's
@@ -2350,22 +2335,20 @@ struct
   fun program ({inline, specialise, equality} : options) (p : program) : program =
     let
       val () = inlining := inline
-      (* loops (rule A, above), where the whole program is here; and the
-         table of the functions called once made again after
-         specialisation, and a function's entry to be put where it is called
-         dropped where it grew too big (mid-proposals M5). RUNE_LOOPIFY:
-         0 none of them (D5's switch, for M5's landing commit), a rule A and
-         the entries kept fresh, not the table made again; RUNE_LOOPIFY_SMALL
-         and RUNE_LOOPIFY_TOP 1 take what the guards on a call from a small
-         function and from a definition leave (for M5's measures) *)
+      (* loops (rule A, above), where the whole program is here (mid-proposals
+         M5). RUNE_LOOPIFY: 0 none (D5's switch, for M5's landing commit), a
+         rule A without its guards for tier 2 (below); RUNE_LOOPIFY_SMALL and
+         RUNE_LOOPIFY_TOP 1 take what the guards on a call from a small
+         function and from a definition leave; RUNE_LOOPIFY_LIMIT N the first
+         N loops rule A takes, the others left (limit-left); and
+         RUNE_LOOPIFY_TRACE 1 names each loop taken (for M5's measures) *)
       val loopEnv = OS.Process.getEnv "RUNE_LOOPIFY"
       val loopifying = inline andalso !Pass.whole andalso loopEnv <> SOME "0"
-      val onceAgain = loopifying andalso loopEnv <> SOME "a"
+      val tierTwo = loopEnv <> SOME "a"
       val smallToo = OS.Process.getEnv "RUNE_LOOPIFY_SMALL" = SOME "1"
       val topToo = OS.Process.getEnv "RUNE_LOOPIFY_TOP" = SOME "1"
-      (* RUNE_LOOPIFY_LIMIT N: the first N loops rule A takes, the others
-         left (limit-left): a measure, to find the loop that costs *)
       val limit = Option.mapPartial Int.fromString (OS.Process.getEnv "RUNE_LOOPIFY_LIMIT")
+      val trace = OS.Process.getEnv "RUNE_LOOPIFY_TRACE" = SOME "1"
       val taken = ref 0
       val () = (loopFuns := IntTable.table 64; loopCounts := StringMap.empty; currentFun := ~1)
       val uses = globalUses p
@@ -2384,14 +2367,28 @@ struct
          mid-way; and a result of a datatype a constructor of which has an
          argument, where the call is no tail call: its result would be
          given to a join point's parameter, which is made, not returned in
-         globals (wc-input1 3,000,000 objects more) -- E3's measures *)
+         globals (wc-input1 3,000,000 objects more) -- E3's measures. And
+         for tier 2, whose code for the caller is the larger (M5's fix
+         round, counted at tier 2): a loop with no real parameter (those
+         that gained carry reals, mandelbrot's 35% fewer instructions; those
+         without one saved little and cost tensor 3.6%, fft-realarray 2.8%,
+         mlyacc 1.7% more); and one whose general parameters and its
+         caller's are more than tier 2's six registers less two (vliw 1.6%,
+         barnes-hut 0.96% more) *)
       (* the functions a guard has left, each counted once of the two tables *)
       val judged : unit IntTable.table = IntTable.table 64
+      val defs : fundef IntTable.table = IntTable.table 1024
+      val () = if loopifying then List.app (fn Funs fs => List.app (fn f => IntTable.insert (defs, #name f, f)) fs | _ => ()) p
+               else ()
       fun loopCandidate (uses, (owner, tail) : int IntTable.table * unit IntTable.table) (f : fundef) : bool =
         let
           fun left what =
             (if isSome (IntTable.find (judged, #name f)) then () else (IntTable.insert (judged, #name f, ()); loopCount what);
              false)
+          val host = case IntTable.find (owner, #name f) of SOME h => IntTable.find (defs, h) | NONE => NONE
+          val general = generalParams f + (case host of SOME h => generalParams h | NONE => 0)
+          val hostSize = case host of SOME h => size (#body h) | NONE => 0
+          val homes = 4
         in
           case selfTailCalls f of
             SOME s =>
@@ -2404,8 +2401,19 @@ struct
                 then left "small-left"
                 else if not topToo andalso IntTable.find (owner, #name f) = SOME ~1 then left "top-left"
                 else if isSumTy (#result f) andalso not (isSome (IntTable.find (tail, #name f))) then left "sum-left"
+                else if tierTwo andalso not (List.exists (fn (_, t) => isRealTy t) (#params f)) then left "real-left"
+                else if tierTwo andalso general > homes then left "homes-left"
                 else if isSome limit andalso !taken >= valOf limit then left "limit-left"
-                else (taken := !taken + 1; IntTable.insert (!once, #name f, SOME f); IntTable.insert (!loopFuns, #name f, ()); true)
+                else (taken := !taken + 1; IntTable.insert (!once, #name f, SOME f); IntTable.insert (!loopFuns, #name f, ());
+                      if trace then
+                        TextIO.output (TextIO.stdErr,
+                                       "loopify: take " ^ Int.toString (!taken) ^ " " ^ nameOf f ^ " in "
+                                       ^ (case host of SOME h => nameOf h | NONE => "-") ^ " params "
+                                       ^ Int.toString (length (#params f)) ^ " general " ^ Int.toString general
+                                       ^ " size " ^ Int.toString (size (#body f)) ^ " host " ^ Int.toString hostSize
+                                       ^ (if isSome (IntTable.find (tail, #name f)) then " tail" else " nontail") ^ "\n")
+                      else ();
+                      true)
               else false
           | NONE => false
         end
@@ -2478,15 +2486,7 @@ struct
           if inline andalso size (#body f') <= inlineLimit f' andalso not (names (name, #body f'))
              andalso (isSome (IntTable.find (!inlinable, name)) orelse not (raises (#body f')))
              andalso not (functorFun f')
-          then IntTable.insert (!inlinable, name, f')
-          (* one that grew too big is put nowhere more as it was: it may
-             call what was put in it since, a loop among them, which would
-             stay beside its copy (M5). Refreshed only where a loop was put
-             in it, the compiler's own compile took 3.3% more instructions,
-             not 1.2%, over its budget's bytes; only where a function called
-             once was, MLton's fxp allocated as much more (7.6%) as here *)
-          else if loopifying then IntTable.removeRange (!inlinable, name, name + 1)
-          else ();
+          then IntTable.insert (!inlinable, name, f') else ();
           if specialise andalso size (#body f') <= specialiseSize then
             (case staticParams f' of
                [] => ()
@@ -2523,194 +2523,17 @@ struct
                     | Funs fs => Funs (List.map fundef fs)
                     | Do (gs, e) => Do (gs, simplifyDef e))
       val p' = List.concat (List.map simplified p)
-      (* Each call in e of a function of the table of functions called once
-         put in place, as simp puts one (inlined, a loop's too), and only
-         the copy simplified, alone: what is around it was simplified
-         already, and simplifying every such definition again made the
-         compiler's own compile 7.4% more instructions (M5). inHandler is
-         where e starts: 1 for a definition's code, as simplifyDef has it;
-         owner the function e is the body of (~1: none). *)
-      fun placeOnce (owner : var, depth : int) (e : exp) : exp =
-        let
-          (* the variables given to a call put in place: a local function
-             among them may be named no more, once the copy is simplified
-             (a closure passed, whose code is put in it) *)
-          val locals : unit IntTable.table = IntTable.table 16
-          val given : unit IntTable.table = IntTable.table 16
-          val anyGiven = ref false
-          fun note args =
-            List.app (fn Var (x, _) => if isSome (IntTable.find (locals, x)) then (IntTable.insert (given, x, ()); anyGiven := true)
-                                       else ()
-                       | _ => ()) args
-          fun alone b =
-            let
-              val facts = !tagFacts
-              val () = (tagFacts := IntMap.empty; budget := size b + 32; roundParams := [];
-                        changed := false; roundInput := b; roundTypes := NONE)
-              val b' = simp (census b, {subst = IntTable.table 64, known = IntTable.table 64}, b)
-            in
-              tagFacts := facts; b'
-            end
-          fun go e =
-            case e of
-              Let (x, s as ([], t), r as App (Global (g, ts), args), body) =>
-                if isSome (onceOf g) then
-                  let
-                    val j = freshStamp ()
-                    val site = !here
-                    fun give (Atom a) = Jump (j, [a])
-                      | give r = let val v = freshStamp () in Let (v, ([], t), r, Jump (j, [Var (v, [])])) end
-                  in
-                    case inlined (g, ts, args, SOME give) of
-                      SOME b => (note args; Join (j, [(x, t)], Mark (site, go body), alone b))
-                    | NONE => Let (x, s, r, go body)
-                  end
-                else Let (x, s, r, go body)
-            | Let (x, s, r, body) => Let (x, s, r, go body)
-            | Fun (fs, body) =>
-                let
-                  fun inside (f : fundef) =
-                    let val saved = !inHandler
-                        val () = inHandler := 0
-                        val b = go (#body f)
-                    in inHandler := saved;
-                       {name = #name f, label = #label f, tyvars = #tyvars f, params = #params f, result = #result f, body = b}
-                    end
-                in
-                  List.app (fn f => IntTable.insert (locals, #name f, ())) fs;
-                  Fun (List.map inside fs, go body)
-                end
-            | Join (j, ps, jb, sc) => Join (j, ps, go jb, go sc)
-            | JoinRec (j, ps, jb, sc) => JoinRec (j, ps, go jb, go sc)
-            | If (a, t, f) => If (a, go t, go f)
-            | Handle (a, x, h) =>
-                let
-                  val () = inHandler := !inHandler + 1
-                  val a = go a
-                  val () = inHandler := !inHandler - 1
-                in Handle (a, x, go h) end
-            | Return (App (Global (g, ts), args)) =>
-                if isSome (onceOf g) then (case inlined (g, ts, args, NONE) of SOME b => (note args; alone b) | NONE => e) else e
-            | Mark (sp, a) =>
-                let
-                  val saved = !here
-                  val () = here := sp
-                  val a = go a
-                in here := saved; Mark (sp, a) end
-            | Case (a, arms, d) => let val (arms, d) = mapCase go (arms, d) in Case (a, arms, d) end
-            | _ => e
-          (* a group of local functions one of which was given to a call
-             put in place, and which nothing names now, gone *)
-          fun unused (c : census) e =
-            let
-              fun drop e =
-                case e of
-                  Let (x, s, r, b) => Let (x, s, r, drop b)
-                | Fun (fs, b) =>
-                    if List.exists (fn f => isSome (IntTable.find (given, #name f))) fs
-                       andalso List.all (fn f => getOpt (IntTable.find (#vars c, #name f), 0) = 0) fs
-                    then drop b
-                    else Fun (List.map (fn {name, label, tyvars, params, result, body} =>
-                                          {name = name, label = label, tyvars = tyvars, params = params, result = result,
-                                           body = drop body}) fs, drop b)
-                | Join (j, ps, jb, sc) => Join (j, ps, drop jb, drop sc)
-                | JoinRec (j, ps, jb, sc) => JoinRec (j, ps, drop jb, drop sc)
-                | If (a, t, f) => If (a, drop t, drop f)
-                | Handle (a, x, h) => Handle (drop a, x, drop h)
-                | Mark (sp, a) => Mark (sp, drop a)
-                | Case (a, arms, d) => let val (arms, d) = mapCase drop (arms, d) in Case (a, arms, d) end
-                | _ => e
-            in drop e end
-          val () = (currentFun := owner; currentDepth := depth; here := (Source.noSpan, []))
-          val e' = go e
-          val e' = if !anyGiven then unused (census e') e' else e'
-        in
-          currentFun := ~1; currentDepth := 0; e'
-        end
-      (* The table of functions called once made again (M5): the functions
-         the program as simplified still reaches, called once now that
-         specialisation's copies call them, or copies called once (E2: 944
-         functions of the compiler were left so at Lower) -- loops among
-         them by rule A -- each put where it is called (placeOnce); where
-         one calls another, the one defined first is put in place with
-         what it calls put in it, its entry kept fresh. *)
-      fun again (p : program) : program =
-        let
-          (* the functions the program still reaches, as Shake finds them:
-             not those put in place, nor those whose calls specialisation's
-             copies took *)
-          val reached = reachedFuns p
-          fun dead f = not (isSome (IntTable.find (reached, #name f)))
-          val live = List.mapPartial (fn Funs fs => (case List.filter (not o dead) fs of [] => NONE | fs => SOME (Funs fs))
-                                       | d => SOME d) p
-          val uses = globalUses live
-          val sites = callSites live
-          val () = once := IntTable.table 256
-          val () = loopFuns := IntTable.table 64
-          val any = ref false
-          (* of every function of the top level, a copy among others too *)
-          val () =
-            List.app (fn Funs fs =>
-                           List.app (fn f =>
-                                       if functorFun f then ()
-                                       else if IntTable.find (uses, #name f) = SOME (1, 1) andalso not (names (#name f, #body f))
-                                       then (IntTable.insert (!once, #name f, SOME f); any := true; loopCount "again-once")
-                                       else if loopCandidate (uses, sites) f then (any := true; loopCount "again-loops")
-                                       else ()) fs
-                       | _ => ()) live
-          fun callsOnce e = existsRhs (fn App (Global (g, _), _) => isSome (onceOf g) | _ => false) e
-          (* a function whose calls were put in place: its entries, to be
-             put where it is called, of what it is now *)
-          fun placed (f : fundef) : fundef =
-            let
-              val name = #name f
-              val () = inHandler := 0
-              val f' = {name = name, label = #label f, tyvars = #tyvars f, params = #params f, result = #result f,
-                        body = placeOnce (name, getOpt (IntTable.find (!closureDepth, name), 0)) (#body f)}
-            in
-              if isSome (onceOf name) then IntTable.insert (!once, name, SOME f') else ();
-              if not (isSome (IntTable.find (!inlinable, name))) then ()
-              else if size (#body f') <= inlineLimit f' andalso not (names (name, #body f'))
-              then IntTable.insert (!inlinable, name, f')
-              else IntTable.removeRange (!inlinable, name, name + 1);
-              f'
-            end
-          fun inDef e = (inHandler := 1; placeOnce (~1, 0) e)
-          (* of a group, those it still reaches alone: one it no longer
-             does would take a call put in place *)
-          fun again d =
-            case d of
-              Funs fs => if List.exists (fn f => not (dead f) andalso callsOnce (#body f)) fs
-                         then (loopCount "again-defs"; withCopies (Funs (List.map (fn f => if dead f then f else placed f) fs)))
-                         else [d]
-            | Val (g, s, e) => if callsOnce e then (loopCount "again-defs"; withCopies (Val (g, s, inDef e))) else [d]
-            | Do (gs, e) => if callsOnce e then (loopCount "again-defs"; withCopies (Do (gs, inDef e))) else [d]
-          (* what is left, without the functions no definition reaches now
-             -- those put in place among them -- which Refs and Uncurry,
-             before the Shake after Simplify, would go through *)
-          fun reachedOnly (p : program) : program =
-            let val reached = reachedFuns p
-            in
-              List.mapPartial (fn Funs fs => (case List.filter (fn f => isSome (IntTable.find (reached, #name f))) fs of
-                                                [] => NONE
-                                              | fs => SOME (Funs fs))
-                                | d => SOME d) p
-            end
-        in
-          if not (!any) then p else reachedOnly (List.concat (List.map again p))
-        end
-      val p'' = if onceAgain then again p' else p'
       val () =
         if loopifying andalso !loopStats then
           TextIO.output (TextIO.stdErr,
                          String.concatWith " "
                            ("loopify:" :: List.concat (List.map (fn w => [w, Int.toString (getOpt (StringMap.find (!loopCounts, w), 0))])
                                                                 (["A-tail", "A-nontail", "refs-left", "static-left", "small-left",
-                                                                  "top-left", "sum-left", "again-once", "again-loops", "again-defs"]
+                                                                  "top-left", "sum-left", "real-left", "homes-left"]
                                                                  @ (if isSome limit then ["limit-left"] else []))))
                          ^ "\n")
         else ()
     in
-      p''
+      p'
     end
 end
