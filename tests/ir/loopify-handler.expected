@@ -1,0 +1,99 @@
+(* after simplify *)
+(val g1 : exncon
+  (return (newexn "Stop")))
+(funs
+  (fn g2 ((v1 : int list) (v2 : int)) : int "scan"
+    (case v1
+      (0
+        (return v2))
+      (else
+        (let (v3 : int * int list) (decon 1 v1 : int list)
+        (let (v4 : int) (select 0 v3)
+        (let (v5 : int list) (select 1 v3)
+        (let (v6 : bool) (prim imm_eq v4 99 : (int * int) -> bool)
+        (if v6
+          (let (v7 : exn) (mkexn g1 v2)
+          (raise v7))
+          (let (v8 : int) (prim int_add v2 v4 : (int * int) -> int)
+          (return (app g2 v5 v8))))))))))))
+(funs
+  (fn g3 ((v9 : int list) (v10 : int)) : int "guarded"
+    (let (v11 : int) (prim int_mul v10 2 : (int * int) -> int)
+    (join j1 ((v12 : int))
+      (let (v13 : int) (prim int_mul v12 v10 : (int * int) -> int)
+      (let (v14 : int) (prim int_add v11 v13 : (int * int) -> int)
+      (let (v15 : int) (prim int_mul v11 v11 : (int * int) -> int)
+      (return (prim int_sub v14 v15 : (int * int) -> int)))))
+    (join j2 ((v16 : exn))
+      (let (v17 : exncon) (exncon v16)
+      (let (v18 : bool) (prim ptr_eq v17 g1 : (exncon * exncon) -> bool)
+      (if v18
+        (let (v19 : int) (exnarg v16 : int)
+        (let (v20 : int) (prim int_mul v19 1000 : (int * int) -> int)
+        (jump j1 v20)))
+        (raise v16))))
+    (handle v21
+      (joinrec j3 ((v22 : int list) (v23 : int))
+        (case v22
+          (0
+            (jump j1 v23))
+          (else
+            (let (v24 : int * int list) (decon 1 v22 : int list)
+            (let (v25 : int) (select 0 v24)
+            (let (v26 : int list) (select 1 v24)
+            (let (v27 : bool) (prim imm_eq v25 99 : (int * int) -> bool)
+            (if v27
+              (let (v28 : exn) (mkexn g1 v23)
+              (jump j2 v28))
+              (let (v29 : int) (prim int_add v23 v25 : (int * int) -> int)
+              (jump j3 v26 v29)))))))))
+      (jump j3 v9 v11))
+      (jump j2 v21)))))))
+(funs
+  (fn g4 ((v30 : int) (v31 : int)) : int "retry"
+    (let (v32 : bool) (prim imm_eq v30 0 : (int * int) -> bool)
+    (if v32
+      (return v31)
+      (handle v33
+        (let (v34 : int) (prim int_sub v30 1 : (int * int) -> int)
+        (let (v35 : int) (prim int_add v31 1 : (int * int) -> int)
+        (return (app g4 v34 v35))))
+        (let (v36 : exncon) (exncon v33)
+        (let (v37 : bool) (prim ptr_eq v36 g1 : (exncon * exncon) -> bool)
+        (if v37
+          (let (v38 : int) (exnarg v33 : int)
+          (return v38))
+          (raise v33)))))))))
+(funs
+  (fn g5 ((v39 : int) (v40 : int)) : int "again"
+    (let (v41 : int) (prim int_mul v39 3 : (int * int) -> int)
+    (let (v42 : int) (prim int_add v40 5 : (int * int) -> int)
+    (let (v43 : int) (app g4 v41 v42)
+    (let (v44 : int) (prim int_mul v43 v41 : (int * int) -> int)
+    (let (v45 : int) (prim int_mul v42 v40 : (int * int) -> int)
+    (let (v46 : int) (prim int_add v44 v45 : (int * int) -> int)
+    (return (prim int_sub v46 v39 : (int * int) -> int))))))))))
+(val g6 : int * int * int * int
+  (let (v47 : int * int list) (tuple 3 (con0 0 : int list))
+  (let (v48 : int list) (con 1 v47 : int list)
+  (let (v49 : int * int list) (tuple 2 v48)
+  (let (v50 : int list) (con 1 v49 : int list)
+  (let (v51 : int * int list) (tuple 1 v50)
+  (let (v52 : int list) (con 1 v51 : int list)
+  (let (v53 : int) (app g3 v52 1)
+  (let (v54 : int * int list) (tuple 4 (con0 0 : int list))
+  (let (v55 : int list) (con 1 v54 : int list)
+  (let (v56 : int * int list) (tuple 99 v55)
+  (let (v57 : int list) (con 1 v56 : int list)
+  (let (v58 : int * int list) (tuple 1 v57)
+  (let (v59 : int list) (con 1 v58 : int list)
+  (let (v60 : int) (app g3 v59 2)
+  (let (v61 : int) (app g4 6 8)
+  (let (v62 : int) (prim int_mul v61 6 : (int * int) -> int)
+  (let (v63 : int) (prim int_add v62 24 : (int * int) -> int)
+  (let (v64 : int) (prim int_sub v63 2 : (int * int) -> int)
+  (let (v65 : int) (app g4 12 10)
+  (let (v66 : int) (prim int_mul v65 12 : (int * int) -> int)
+  (let (v67 : int) (prim int_add v66 50 : (int * int) -> int)
+  (let (v68 : int) (prim int_sub v67 4 : (int * int) -> int)
+  (return (tuple v53 v60 v64 v68)))))))))))))))))))))))))

@@ -72,6 +72,7 @@ list in another order is a compiler no test has seen.
 | `--pass-stats=elab` | `--pass-stats`, and a line for each top-level declaration elaborated: where its processor time went, by context and operation, and what the elaborator counted (*The elaborator's counters* below) |
 | `--pass-stats=expand` | `--pass-stats`, and after the expansion a line `expand: N applications expanded, M left calls (B past the budget), P copies not all definitions; at most S nodes copied for a top-level application` (*Functors compiled once* below) |
 | `--pass-stats=count` | `--pass-stats`, and on each stage's line the instructions it ran and the bytes it allocated, `pass NAME: N nodes, T s, I instructions, B bytes` (`startup`'s: the process's until then), and on each check's the bytes after its instructions, where the runtime counts them, as Rune's own build does: what the scaling guard holds each stage to (*Tests* below) |
+| `--pass-stats=loopify` | `--pass-stats`, and after `simplify` a line `loopify: A-tail N A-nontail N refs-left N static-left N small-left N top-left N sum-left N again-once N again-loops N again-defs N`: the loops put where they are called, in tail position and not; the loops each guard left functions; and of the functions called once counted again after every definition, those to put where they are called, the loops among them, and the definitions simplified again (`inline`, *The optimisations of Mid*) |
 | `--pass-stats=hash` | `--pass-stats`, and at the end what the compile hashed: a line `hash PHASE:SITE: B bytes, N hashes` for each part of a compile in units (`usages`, `find`, `export`, `load`, `cache`) and place that hashed, and `memo PHASE: H hits, M misses` for the memo of fingerprints (*What a compile in units hashes* below) |
 | `--units` | run the pipeline on one unit, a file, at a time, and link them ([units.md](units.md)): the passes see a unit, with `Pass.whole` false, and `--pass-stats` names each unit before its passes |
 | `--read-mid FILE` | read a Mid program in the text a dump prints, and make and check it as the pass `mid` would; with `-o`, make its code too, as a whole program's: the passes on Mid, `Lower` and the target, as from `Lambda` |
@@ -1332,7 +1333,35 @@ does.
   put where it is called, the functions it makes are known there. A local
   function
   small enough is put where it is called too, in the scope of its `Fun`,
-  where what it names is in scope (M12).
+  where what it names is in scope (M12). On a whole program (`Pass.whole`),
+  a function of the top level that calls itself only in tail position, at
+  no handler's depth, with an argument for each parameter and at its own
+  types, and is called once from outside itself, is put at that call as a
+  loop: a `JoinRec` whose calls of itself are jumps to it, entered with
+  the call's arguments, its returns, where the call's value goes on, given
+  to a join point for what follows
+  ([plans/ir/mid-proposals.md](plans/ir/mid-proposals.md), M5, rule A). It
+  stays a function where it has a `ref` parameter (`refs` gives a
+  function's copy the values), a static parameter of function type, there
+  before it is simplified or after
+  (`specialise` copies a function, not a join point: MLton's `peek` would
+  allocate 1.28 GB, not 1,128 bytes), where its call is in a function
+  small enough to be put where it is called or in a definition of the top
+  level, and where its result is of a datatype a constructor of which has
+  an argument and its call is no tail call (`lower`'s results in globals
+  return such a value from a call, not to a join point's parameter, which
+  is made). After every definition the functions called once are counted
+  again, in what the program as simplified still reaches from its
+  definitions, as `shake` finds it: those that only `specialise`'s copies
+  call now, and the copies called once, loops among them, are put where
+  they are called, each copy simplified alone, what is around it as it was
+  (E2 of the plan: 944 functions of the compiler were left called once at
+  `lower`); the functions no definition reaches then go, before `refs`
+  and `uncurry`, not at the `shake` after them. A function that grew too
+  big to be put where it is called is put nowhere more as it was, since
+  what was put in it since -- a loop among them -- would stay beside its
+  copy. `--pass-stats=loopify` says what was put where and what was left,
+  by why.
 * **`specialise`** (in `simplify`, M10): a function of the top level of no
   more than 64 nodes that calls itself, each time passing some parameters
   of function type on unchanged, is copied for a call that gives those

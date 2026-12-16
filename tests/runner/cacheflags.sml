@@ -167,7 +167,15 @@ struct
      apart ("RUNE_FP_ORACLE", "checks each unit's fingerprints, and leaves the tables as they were"),
      apart ("RUNE_STATIC_LOAD", "a load where no code is made; a compile makes code"),
      apart ("RUNE_FAULT", testSwitch), apart ("RUNE_REGVERIFY_INJECT", testSwitch), apart ("RUNE_RBCCHECK_INJECT", testSwitch),
-     apart ("RUNE_ASTLINT_FAULT", testSwitch)]
+     apart ("RUNE_ASTLINT_FAULT", testSwitch),
+     apart ("RUNE_LOOPIFY", "D5's switch of mid-proposals M5, for one commit, used without a cache: \
+                            \0 gives the code made before M5, a rule A alone"),
+     apart ("RUNE_LOOPIFY_SMALL", "a measure of mid-proposals M5, for one commit, used without a cache: \
+                                  \it takes what a guard of rule A leaves"),
+     apart ("RUNE_LOOPIFY_TOP", "a measure of mid-proposals M5, for one commit, used without a cache: \
+                                \it takes what a guard of rule A leaves"),
+     apart ("RUNE_LOOPIFY_LIMIT", "a measure of mid-proposals M5, for one commit, used without a cache: \
+                                  \it leaves loops rule A would take")]
 
   val prefix = "flag-"
   val all = prefix ^ "all"
