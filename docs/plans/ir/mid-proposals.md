@@ -58,13 +58,13 @@ the owner took every decision as recommended (*Decisions*). haskell2010 merged i
 | Milestone | Decision | State |
 |---|---|---|
 | M1. rhc's two rank-N limits | D1, D2, D10 | done: merged `7aee4b18ed`, 2026-12-16 |
-| M2. `any`, and the value restriction checked | D9, D12 | in progress |
+| M2. `any`, and the value restriction checked | D9, D12 | done: merged `2937942960`, 2026-12-16 |
 | M3. Representations for join points' parameters | D13 | done: merged `d79631e450`, 2026-12-16 |
 | M4. `JoinRec` in Mid and below | D3 | built; lands with M5 |
-| M5. Loopification | D4 | in progress |
+| M5. Loopification | D4 | built; its tier-2 times being judged |
 | M6. Results-in-globals' values in the return area | D6 | done: merged `1748711932`, 2026-12-16 |
-| M7. rscheme takes what Mid gives | D10, D7, D6 | M7a merged `35492c7c42`, 2026-12-16; M7b in progress |
-| M8. rprolog takes what Mid gives | D10 | M8a merged `961120b3b9`, 2026-12-16 (M8b not kept); M8c in progress |
+| M7. rscheme takes what Mid gives | D10, D7, D6 | done: merged `35492c7c42`, 2026-12-16; the named `let` as a `JoinRec` not kept: no kernel gains |
+| M8. rprolog takes what Mid gives | D10 | done: merged `961120b3b9`, 2026-12-16; the runtime's loops as `JoinRec`s not kept: no program gains |
 | M9. The close | D11, D8 | not started |
 
 **Conditions.** Two decisions hold on conditions that their milestones test. D4 lands if rule A alone keeps its tier-2
