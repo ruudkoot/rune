@@ -57,14 +57,14 @@ the owner took every decision as recommended (*Decisions*). haskell2010 merged i
 
 | Milestone | Decision | State |
 |---|---|---|
-| M1. rhc's two rank-N limits | D1, D2, D10 | not started |
-| M2. `any`, and the value restriction checked | D9, D12 | not started |
-| M3. Representations for join points' parameters | D13 | not started |
-| M4. `JoinRec` in Mid and below | D3 | not started |
-| M5. Loopification | D4 | not started |
-| M6. Results-in-globals' values in the return area | D6 | not started |
-| M7. rscheme takes what Mid gives | D10, D7, D6 | not started |
-| M8. rprolog takes what Mid gives | D10 | not started |
+| M1. rhc's two rank-N limits | D1, D2, D10 | done: merged `7aee4b18ed`, 2026-12-16 |
+| M2. `any`, and the value restriction checked | D9, D12 | in progress |
+| M3. Representations for join points' parameters | D13 | done: merged `d79631e450`, 2026-12-16 |
+| M4. `JoinRec` in Mid and below | D3 | built; lands with M5 |
+| M5. Loopification | D4 | in progress |
+| M6. Results-in-globals' values in the return area | D6 | in progress |
+| M7. rscheme takes what Mid gives | D10, D7, D6 | in progress |
+| M8. rprolog takes what Mid gives | D10 | in progress |
 | M9. The close | D11, D8 | not started |
 
 **Conditions.** Two decisions hold on conditions that their milestones test. D4 lands if rule A alone keeps its tier-2
